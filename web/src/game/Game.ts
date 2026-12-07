@@ -90,6 +90,9 @@ import { StageA } from "./systems/net";
 import { EngageQueue, mpB } from "./systems/net/engage";
 import { ClaimQueue, DownWatch, EncounterJoiner, ParryGate, ReviveChannel, REVIVE, partyDmg, standHp } from "./systems/net/events";
 import type { DownAnswer } from "./systems/net/events";
+import { HARVEST, isWild } from "./systems/wildlife/species";
+import { admit } from "./systems/wildlife/habitat";
+import { Carcasses, emitHarvest, roll, type Stack as WildStack } from "./systems/wildlife/harvest";
 import type { PeerSession } from "./systems/net/events";
 import { CRIT_MUL, TALENTS, TREES, cleanTalents, learnTalent, talentFree, talentMods, type TalentBook } from "./data/talents";
 import { BOUNTIES, FINDS, pickBounties, type Find } from "./data/explore";
@@ -691,6 +694,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     return out;
   }
   const mobs: Mob[] = [];
+  // wildlife (WILDLIFE-01): carcasses waiting to be dressed
+  let carcasses = new Carcasses();
+  /** spawn keys whose animal lies dead here; a carcass entry is forgotten once its animal lives again */
+  const lying = new Set<string>();
+  let pendingDress: Mob | null = null;
   const npcs: Npc[] = [];
   /** background villagers per village zone (play/crowd.ts): scenery, outside the NPC list */
   const crowds = new Map<ZoneId, Crowd>();
@@ -1111,6 +1119,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     col: null as unknown as Env["col"],
     groundAt: (x, z) => groundAt(x, z),
     blocked: (x, z) => blockedAt(x, z),
+    // Hearthfen's houses and the castle's halls stand inside the outdoor map: nothing wild lives there
+    sheltered: (x, z, zn) => zn === "over" && ["hearthfen", "dungeon", "nursery"].includes(regionAt(x, z)),
     shake: (a) => (shake = Math.max(shake, a)),
     heard: (x, z, zn, r = 45) => zn === P.zone && Math.hypot(x - P.x, z - P.z) < r,
     floater: (t, x, y, z, k) => floater(t, x, y, z, k),
@@ -2138,16 +2148,21 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function spawnMobs() {
     for (const m of mobs) m.dispose(deferDispose);
     mobs.length = 0;
+    carcasses = new Carcasses();
+    lying.clear();
     mobKey.clear();
     mobByKey.clear();
     for (const z of zones.keys()) spawnZoneMobs(z);
   }
 
+  /** Wild animals: how many each land holds (WILDLIFE-01 population caps; every other foe is admitted). */
+  const admitted = admit(MOB_SPAWNS);
+
   /** Places one zone's foes (spawn positions are local to their zone; see data/world.ts). */
   function spawnZoneMobs(only: ZoneId) {
     for (const [key, k, x0, z0, zone] of MOB_SPAWNS) {
       // foes of zones not built yet, or of kinds this build cannot draw, wait for their zone
-      if (zone !== only || mobByKey.has(key) || !zones.has(zone) || !(k in MOBS)) continue;
+      if (zone !== only || mobByKey.has(key) || !zones.has(zone) || !(k in MOBS) || !admitted.has(key)) continue;
       const kind = k as MobKind;
       const w = toWorld(zone, x0, z0);
       const m = new Mob(kind, w.x, w.z, zone, env, !ZONES[zone].indoor && kind !== "soldier" && k !== "kennelmaster");
@@ -3010,6 +3025,22 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           pendingRevive = r.cid;
         };
       }
+    // a carcass to dress (WILDLIFE-01)
+    for (const m of mobs) {
+      if (!m.carcass || m.zone !== P.zone) continue;
+      const key = m.key || mobKey.get(m);
+      if (!key || !carcasses.ready(key, env.time)) continue;
+      const d = Math.hypot(m.x - P.x, m.z - P.z);
+      if (d > 2.4 || d >= best) continue;
+      best = d;
+      prompt = HARVEST[m.species!].verb;
+      promptAct = () => {
+        if (P.action !== "none" || !m.carcass) return;
+        P.yaw = Math.atan2(m.x - P.x, m.z - P.z);
+        startAction("gather", 1.1, hitWindow("gather.revive").at);
+        pendingDress = m;
+      };
+    }
     if (!promptAct && fallback) {
       prompt = fallback.label;
       promptAct = fallback.act;
@@ -3743,6 +3774,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     // a new action forgets what an interrupted gather or revive was aimed at
     pendingGather = null;
     pendingRevive = null;
+    pendingDress = null;
     actionCount++;
     P.action = a;
     P.at = 0;
@@ -3766,7 +3798,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         best = { x, z, r, y };
       }
     };
-    for (const m of mobs) if (m.alive && m.zone === P.zone && m.kind !== "deer") consider(m.x, m.z, m.cfg.radius, m.y);
+    for (const m of mobs) if (m.alive && m.zone === P.zone && !m.cfg.flees) consider(m.x, m.z, m.cfg.radius, m.y);
     const zb = zoneBoss();
     if (zb && zb.fighting) {
       consider(zb.x, zb.z, 1.1, zb.y);
@@ -3803,7 +3835,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (ang > 1.3 && d > 4) return;
       out.push({ ref, sc: d + ang * 6 });
     };
-    for (const m of mobs) if (m.alive && m.zone === P.zone && m.kind !== "deer") consider({ mob: m }, m.x, m.z);
+    for (const m of mobs) if (m.alive && m.zone === P.zone && !m.cfg.flees) consider({ mob: m }, m.x, m.z);
     const zb = zoneBoss();
     if (zb && zb.fighting) {
       consider({ boss: zb }, zb.x, zb.z);
@@ -4114,9 +4146,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       forgetEngage(m.key);
       const key = mobKey.get(m);
       if (key && ZONES[m.zone].indoor) deadMobs.add(key);
-      const drops: [string, number][] = [];
-      for (const [id, n, ch] of m.cfg.loot) if (rng() < ch) drops.push([id, n]);
-      if (drops.length) loot(drops);
+      // a wild animal leaves a carcass to dress; other foes drop their loot where they fall
+      if (m.wild && key) carcasses.fall(key, m.wild.species, env.time, true);
+      else {
+        const drops: [string, number][] = [];
+        for (const [id, n, ch] of m.cfg.loot) if (rng() < ch) drops.push([id, n]);
+        if (drops.length) loot(drops);
+      }
       if (m.kind === "horse") {
         say("The rocking horse is still. The painted door is free.");
         audio.quest();
@@ -5244,6 +5280,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           finishGather(pendingGather);
           pendingGather = null;
         }
+        if (P.action === "gather" && pendingDress) {
+          const m = pendingDress;
+          pendingDress = null;
+          if (m.carcass && m.zone === P.zone && m.distTo(P.x, P.z) < 3.2) dressCarcass(m, "dress");
+        }
         if (P.action === "gather" && pendingRevive && online) {
           const r = online.remotes.get(pendingRevive);
           if (r && r.state.dead) {
@@ -5820,7 +5861,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
             continue;
           }
           if (!localNear) m.rig.group.visible = false;
-          else if (m.state !== "dead" || m.deadT < 5) m.rig.group.visible = true;
+          else if (m.bodyShown) m.rig.group.visible = true;
           m.update(dt);
           const key = mobKey.get(m);
           if (m.alive && key) reloadedTimers.delete(key);
@@ -5850,6 +5891,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
             }
         }
         nanCheck("mobs");
+        tendCarcasses();
         updateBolts(dt);
         updateHazards(dt);
         if (bossLine && performance.now() - bossLine.at > 4200) bossLine = null;
@@ -6509,6 +6551,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       deadLeft.set("dh", Infinity);
     }
     if (!online || !mobByKey.has(key)) return;
+    // WILDLIFE-01: a wild animal's kill is claimed when its carcass is dressed (or spoils): see dressCarcass
+    const wkind = m?.kind ?? MOB_SPAWNS.find((x) => x[0] === key)?.[1] ?? "";
+    if (isWild(wkind) && (m ? !!m.wild : true)) {
+      carcasses.fall(key, wkind, env.time, true);
+      carcasses.claimHunter(key);
+      return;
+    }
     if (online.claims) {
       // MP-12: the realm splits the foe's reward among those who fought it; this client asks for its own share
       online.claims.claim(key, performance.now());
@@ -6517,6 +6566,79 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     rpc<LootJson>("vm_loot", { p_mob: key })
       .then((r) => applyLoot(r, key, m))
       .catch(netError);
+  }
+
+  /** WILDLIFE-01: claims a carcass from the realm (vm_loot, once per life per world) and applies it like any kill. */
+  function claimLoot(key: string, m?: Mob): Promise<LootJson> {
+    return rpc<LootJson>("vm_loot", { p_mob: key }).then((r) => {
+      applyLoot(r, key, m);
+      return r;
+    });
+  }
+
+  // ------------------------------------------------------------ wildlife: carcasses (WILDLIFE-01)
+  /**
+   * Dresses a carcass: the realm pays meat, hide and bone once per animal (vm_loot answers `dup` to any
+   * later claim, from anyone), then every client lets the carcass sink. "spoil": its hunter walked
+   * off; their claim is settled for them so kill credit is never lost.
+   */
+  function dressCarcass(m: Mob, how: "dress" | "spoil") {
+    const key = m.key || mobKey.get(m) || "";
+    const sp = m.species;
+    if (!key || !sp || !carcasses.begin(key, env.time, how === "spoil")) return;
+    const done = (stacks: WildStack[], dup: boolean) => {
+      carcasses.settle(key, true);
+      m.strip();
+      online?.room.event({ k: "harv", m: key }, true);
+      if (dup) {
+        if (how === "dress") say("Someone has already dressed this one.");
+        return;
+      }
+      if (how === "spoil") say(`You dress the ${sp} you left behind before it spoils.`);
+      emitHarvest({ key, species: sp, stacks, how });
+    };
+    if (!online) {
+      const stacks = roll(m.cfg.loot, rng);
+      if (stacks.length) loot(stacks.map((x) => [x.id, x.n]));
+      audio.gather("mat_fibre");
+      done(stacks, false);
+      return;
+    }
+    if (how === "dress") audio.gather("mat_fibre");
+    claimLoot(key, m)
+      .then((r) => done(r.dup ? [] : r.drops.map((d) => ({ id: d.item, n: d.n })), r.dup))
+      .catch((e) => {
+        carcasses.settle(key, false);
+        // a spoil claim from too far away is simply lost; a knelt-for harvest says why it failed
+        if (how === "spoil") {
+          carcasses.forfeit(key);
+          m.strip();
+        } else netError(e);
+      });
+  }
+
+  /** Once a frame: notes new carcasses, forgets old ones whose animal lives again, lets stale ones spoil. */
+  function tendCarcasses() {
+    for (const m of mobs) {
+      if (!m.wild) continue;
+      const key = m.key || mobKey.get(m);
+      if (!key) continue;
+      if (m.alive) {
+        if (lying.delete(key)) carcasses.clear(key);
+        continue;
+      }
+      lying.add(key);
+      if (!m.stripped && carcasses.state(key) === null) carcasses.fall(key, m.wild.species, env.time, false);
+      if (!m.stripped && carcasses.done(key)) m.strip();
+    }
+    for (const key of carcasses.spoil(env.time)) {
+      const m = mobByKey.get(key);
+      if (m && m.zone === P.zone && !P.dead && m.distTo(P.x, P.z) < 60) dressCarcass(m, "spoil");
+      else {
+        carcasses.forfeit(key);
+        m?.strip();
+      }
+    }
   }
 
   type LootJson = { items: StackJson[]; drops: { item: string; n: number }[]; full?: number; dup: boolean; xp_gained?: number; level?: number; xp?: number; shared?: number };
@@ -6727,6 +6849,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       case "kill":
         if (ev.to === me) claimKill(String(ev.m), findMob(ev.m));
         return;
+      case "harv": {
+        // another player dressed this carcass (the realm paid them; this only lets it sink here)
+        const key = String(ev.m ?? "");
+        const m = findMob(key);
+        carcasses.taken(key);
+        if (m && !m.alive) m.strip();
+        return;
+      }
       case "bhp": {
         // applied even after the world flag: the runner needs the killing blow to finish the fight
         const b = bosses.get(String(ev.b ?? "cookie"));
@@ -8006,6 +8136,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     music: () => audio.soundtrackState, // AUD
     sfx: () => audio.samplesState, // AUD recorded effects
     zoneMobs: (z: ZoneId) => mobs.filter((m) => m.zone === z).map((m) => ({ key: mobKey.get(m) ?? m.key, k: m.kind, x: m.x, z: m.z, hp: m.hp, alive: m.alive, st: m.state })),
+    // WILDLIFE-01: wild animals in a land, their calm-side state and whether a carcass waits to be dressed
+    wild: (z: ZoneId = P.zone) => mobs.filter((m) => m.wild && m.zone === z).map((m) => ({
+      key: mobKey.get(m) ?? m.key, k: m.kind, x: m.x, z: m.z, hp: m.hp, alive: m.alive, st: m.state, ws: m.wild!.state, why: m.wild!.why,
+      carcass: m.carcass, claim: carcasses.state(mobKey.get(m) ?? m.key), shown: m.rig.group.visible,
+    })),
     face: (yaw: number, pitch?: number, body?: number) => {
       P.yaw = body ?? yaw;
       camYaw = yaw;

@@ -5,6 +5,12 @@
 ### Chapter II online
 
 - Shared worlds now open the road down from the Black Keep to the Undead Wasteland and the Dead Citadel once Finlay has fallen, with The Grave King, Last Rites and Caldus's three party missions. The realm says it carries Chapter II (`vm_content`), so an older realm keeps the roads shut instead of breaking. Naming the dead stays in Single Player for now.
+### Wildlife: deer, rabbits and wolves that behave like animals
+
+- Deer graze, stroll and rest, lift their heads when someone comes near, and bolt as a herd. A creeping player gets much closer than a running one. Rabbits nibble, freeze, then run in short zig-zag bursts and hide. Wolves stay wary: a lone wolf away from its ground follows at a distance, and a wolf turns on you on its own ground, with its pack, when you are hurt, or when you come too close.
+- Rabbits are new, in Hearthfen, the Medieval Kingdom and the King's Hunting Grounds (no experience; they are food).
+- Hunting uses the existing weapons. A felled animal leaves a carcass: kneel to dress it once for meat, hide and bone (`mat_meat`, `mat_leather`, `mat_bone`). The realm pays each carcass once, whoever asks and however often; a carcass left alone spoils after a couple of minutes, and the hunter is still credited with the kill.
+- Each land has a population cap, a new animal appears a few minutes after the last one is gone, out of sight of players, and never in water, on cliffs, in buildings, in Hearthfen village or underground. Calm animals far from every player think less often.
 
 ### Marks: no class, only evidence
 

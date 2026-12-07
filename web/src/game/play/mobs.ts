@@ -22,6 +22,11 @@ import { GOB, groundActor, loadGobkit, gobkitReady } from "./gobkit";
 import {
   approachDist, assessDelay, attackGate, canTransition, chaseIntent, flankSide, pickAttack, pickTarget, profileOf, retreatDecision, retreatTime, spacingPush, type Profile,
 } from "./mobai";
+import { ZONES } from "../data/zones";
+import { HABITATS, PROFILES, WILD_LIMITS, cadence, isWild, type Species } from "../systems/wildlife/species";
+import { bolt, fight, isCalm, makeBrain, readWildSnap, settle, think, wildSnap, type Brain, type Senses, type Threat } from "../systems/wildlife/brain";
+import { place, respawnDelay, unseen, type Ground } from "../systems/wildlife/habitat";
+import { HARVEST } from "../systems/wildlife/species";
 
 /**
  * Enemies. Every attack has a tell (a pose, a ground shape and a sound), an active window,
@@ -32,7 +37,8 @@ export type MobKind =
   | "wolf" | "goblin" | "redcap" | "soldier" | "mouse" | "horse" | "deer"
   | "bandit" | "deserter" | "hound" | "boar" | "blackwolf" | "kennel_hound" | "kennelmaster" | "warlord"
   | "drowned" | "croc" | "witch" | "black_guard" | "keep_knight" | "crypt_dead"
-  | "skeleton" | "zombie" | "ghost" | "necromancer" | "undead_knight" | "standard_bearer" | "grave_confessor";
+  | "skeleton" | "zombie" | "ghost" | "necromancer" | "undead_knight" | "standard_bearer" | "grave_confessor"
+  | "rabbit";
 
 type Attack = {
   name: string;
@@ -151,6 +157,11 @@ export const MOBS: Record<MobKind, Cfg> = {
   deer: {
     hp: 20, speed: 1.4, run: 7.5, aggro: 12, leash: 60, radius: 0.5, height: 1.5, fireWeak: 1, flees: true, xp: "deer",
     loot: MOB_LOOT.deer,
+    attacks: [],
+  },
+  rabbit: {
+    hp: 6, speed: 1.6, run: 7.8, aggro: 10, leash: 40, radius: 0.25, height: 0.45, fireWeak: 1.5, flees: true, xp: "rabbit",
+    loot: MOB_LOOT.rabbit,
     attacks: [],
   },
 
@@ -340,7 +351,70 @@ export const MOBS: Record<MobKind, Cfg> = {
   },
 };
 
-function makeRig(kind: MobKind, seed: number): { rig: Rig; mat: THREE.MeshLambertMaterial; mouse?: THREE.Group } {
+/** A procedural body with no skeleton (the mouse, the rabbit), wrapped as a rig. */
+function critterRig(g: THREE.Group, height: number): Rig {
+  g.traverse((o) => ((o as THREE.Mesh).castShadow = true));
+  const holder = new THREE.Group();
+  holder.add(g);
+  return { group: holder, mesh: null as unknown as THREE.SkinnedMesh, bones: {}, rest: {}, sockets: {}, height };
+}
+
+/** A wild rabbit: brown back, pale belly, long ears that stand up when it listens and lie flat when it hides. */
+function rabbitBody(): THREE.Group {
+  const v = 0.9 + rng() * 0.2;
+  const fur = new THREE.MeshLambertMaterial({ color: new THREE.Color(0x8a7258).multiplyScalar(v) });
+  const pale = new THREE.MeshLambertMaterial({ color: 0xd8ccb8 });
+  const pink = new THREE.MeshLambertMaterial({ color: 0xc89a8a });
+  const dark = new THREE.MeshLambertMaterial({ color: 0x1a1410 });
+  const g = new THREE.Group();
+  g.name = "rabbit";
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), fur);
+  body.scale.set(0.95, 0.9, 1.35);
+  body.position.set(0, 0.17, -0.03);
+  const belly = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), pale);
+  belly.scale.set(0.9, 0.7, 1.2);
+  belly.position.set(0, 0.12, 0.0);
+  const head = new THREE.Group();
+  head.name = "head";
+  head.position.set(0, 0.27, 0.16);
+  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8), fur);
+  skull.scale.set(0.95, 0.95, 1.15);
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.02, 6, 4), pink);
+  nose.position.set(0, -0.01, 0.095);
+  const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.016, 6, 4), dark);
+  eyeL.position.set(0.05, 0.025, 0.055);
+  const eyeR = eyeL.clone();
+  eyeR.position.x = -0.05;
+  head.add(skull, nose, eyeL, eyeR);
+  for (const sx of [1, -1]) {
+    const ear = new THREE.Group();
+    ear.name = sx > 0 ? "earL" : "earR";
+    ear.position.set(0.035 * sx, 0.06, -0.02);
+    const outer = new THREE.Mesh(new THREE.CapsuleGeometry(0.022, 0.13, 3, 6), fur);
+    outer.scale.set(1, 1, 0.55);
+    outer.position.y = 0.085;
+    const inner = new THREE.Mesh(new THREE.CapsuleGeometry(0.013, 0.1, 3, 6), pink);
+    inner.scale.set(1, 1, 0.4);
+    inner.position.set(0, 0.085, 0.008);
+    ear.add(outer, inner);
+    head.add(ear);
+  }
+  const tail = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 5), pale);
+  tail.position.set(0, 0.2, -0.24);
+  const legs: THREE.Mesh[] = [];
+  for (const sx of [1, -1]) {
+    const hind = new THREE.Mesh(new THREE.SphereGeometry(0.06, 6, 5), fur);
+    hind.scale.set(0.7, 0.8, 1.5);
+    hind.position.set(0.09 * sx, 0.06, -0.1);
+    const fore = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.02, 0.12, 5), fur);
+    fore.position.set(0.05 * sx, 0.06, 0.1);
+    legs.push(hind, fore);
+  }
+  g.add(body, belly, head, tail, ...legs);
+  return g;
+}
+
+function makeRig(kind: MobKind, seed: number): { rig: Rig; mat: THREE.MeshLambertMaterial; mouse?: THREE.Group; rabbit?: boolean } {
   const mat = characterMaterial.clone() as THREE.MeshLambertMaterial;
   let rig: Rig;
   // Asset Upgrade 4: wildlife are seeded individuals — the wolf/deer coat shade and the deer's
@@ -356,6 +430,7 @@ function makeRig(kind: MobKind, seed: number): { rig: Rig; mat: THREE.MeshLamber
     rig = buildHuman({ skin: 0x6e7a4e, hair: 0x2a2018, hairStyle: "bald", shirt: 0x4a3a30, coat: 0x5a4636, trousers: 0x3a3024, boots: 0x2a2420, ears: "goblin", headScale: 1.3, height: 1.85, frame: 1.25, hat: "redcap", belt: 0x2a1a10 });
   else if (kind === "soldier")
     rig = buildHuman({ skin: 0xe4d7c3, hair: 0x1c1916, hairStyle: "bald", shirt: 0xe4d7c3, coat: 0x8e2f2f, trousers: 0x2a2c3a, boots: 0x1c1916, face: "toy", hat: "bearskin", height: 1.35, frame: 0.95, belt: 0xe4d7c3 });
+  else if (kind === "rabbit") return { rig: critterRig(rabbitBody(), 0.45), mat, mouse: undefined, rabbit: true };
   else if (kind !== "mouse") rig = buildNew(kind);
   else {
     const g = new THREE.Group();
@@ -717,15 +792,48 @@ const PACK = new Set<Mob>();
 /** Kinds that lose their nerve once when badly hurt. */
 const COWARDS = new Set<string>(["goblin", "bandit", "wolf", "hound", "mouse"]);
 
+/** How fast each player has been moving lately (wild animals hear a sprint long before a creep). */
+const PACE = new WeakMap<PlayerState, { x: number; z: number; t: number; v: number }>();
+function paceOf(q: PlayerState, now: number): number {
+  const rec = PACE.get(q);
+  if (!rec) {
+    PACE.set(q, { x: q.x, z: q.z, t: now, v: 0 });
+    return 0;
+  }
+  const dt = now - rec.t;
+  if (dt >= 0.15 || dt < 0) {
+    rec.v = dt > 0 && dt < 3 ? Math.hypot(q.x - rec.x, q.z - rec.z) / dt : 0;
+    rec.x = q.x;
+    rec.z = q.z;
+    rec.t = now;
+  }
+  return rec.v;
+}
+
+/** Wild cries are rare: one of each kind every few seconds at most, however many animals there are. */
+const CRIED = new Map<string, number>();
+const CRY_GAP = 5;
+function mayCry(kind: string, now: number): boolean {
+  const last = CRIED.get(kind);
+  if (last !== undefined && now - last < CRY_GAP && now >= last) return false;
+  CRIED.set(kind, now);
+  return true;
+}
+
 export const MOB_STATES = ["idle", "chase", "tell", "active", "recover", "stagger", "flee", "dead", "return"] as const;
 /** Network order of kinds: append only, never reorder (snapshots send the index). */
 export const MOB_KINDS: MobKind[] = [
   "wolf", "goblin", "redcap", "soldier", "mouse", "horse", "deer",
   "bandit", "deserter", "hound", "boar", "blackwolf", "kennel_hound", "kennelmaster", "drowned", "croc", "witch", "black_guard", "keep_knight", "crypt_dead",
   "skeleton", "zombie", "ghost", "necromancer", "undead_knight", "standard_bearer", "grave_confessor",
+  "rabbit",
 ];
-/** ax, az: where an aimed attack (a witch's hex) lands; sent only while one is told or struck. */
-export type MobSnap = [key: string, x: number, z: number, yaw: number, st: number, hp: number, atk: number, t: number, kind: number, ax?: number, az?: number];
+/**
+ * ax, az: where an aimed attack (a witch's hex) lands; sent only while one is told or struck (null otherwise).
+ * ws: a wild animal's calm state (WILD_STATES index: grazing, alert, resting...) so other players see it too;
+ * lc: 1 while its carcass still lies there to be dressed.
+ */
+export type MobSnap = [key: string, x: number, z: number, yaw: number, st: number, hp: number, atk: number, t: number, kind: number, ax?: number | null, az?: number | null, ws?: number, lc?: number];
 
 /** Foes drawn from a modelled, clip-animated glTF instead of the procedural rig. `adv`: an adventurer body on the shared rig. */
 type Worn = {
@@ -857,6 +965,16 @@ export class Mob {
   idleT = rng() * 5;
   /** stable network key: a spawn key ("w1") or a toy key ("t3") */
   key = "";
+  /** WILDLIFE-01: a wild animal's calm-side brain (deer, rabbits, wolves); null for every other foe */
+  wild: Brain | null = null;
+  /** procedural rabbit body (no skeleton) */
+  private bunny: THREE.Group | null = null;
+  private thinkT = rng() * WILD_LIMITS.think;
+  private lodT = 0;
+  private wildStruck = false;
+  /** the carcass was dressed (or spoiled): it sinks away */
+  stripped = false;
+  private sinkT = 0;
   /** the player this foe is after (multiplayer: the nearest one, re-picked now and then) */
   target: PlayerState | null = null;
   private retargetT = 0;
@@ -886,7 +1004,17 @@ export class Mob {
     this.rig = made.rig;
     this.mat = made.mat;
     this.mouse = made.mouse;
-    this.poser = made.mouse ? null : new Poser(this.rig);
+    if (made.rabbit) this.bunny = this.rig.group.children[0] as THREE.Group;
+    this.poser = made.mouse || made.rabbit ? null : new Poser(this.rig);
+    if (isWild(kind) && HABITATS[kind].zones.includes(zone)) {
+      this.wild = makeBrain(kind, rng);
+      // a new animal stands where its kind may live: never in water, a wall, a building or under a roof
+      const at = place(kind, homeX, homeZ, this.ground(), this.cfg.radius, rng);
+      if (at) {
+        this.homeX = homeX = at.x;
+        this.homeZ = homeZ = at.z;
+      }
+    }
     this.x = this.wx = homeX;
     this.z = this.wz = homeZ;
     this.yaw = rng() * Math.PI * 2;
@@ -950,7 +1078,13 @@ export class Mob {
       else if (this.state === "active") a.pose(bite, dt, 0.35 + k * 0.45, 1, 30);
       else if (this.speed > this.cfg.run * 0.75) a.pose("Gallop", dt, undefined, Math.max(0.6, this.speed / 5.5));
       else if (this.speed > 0.2) a.pose("Walk", dt, undefined, Math.max(0.6, this.speed / 1.4));
-      else a.pose(this.aggro || this.id % 3 ? "Idle" : "Eating", dt, undefined, 1, 5);
+      else if (this.wild && this.state !== "flee") {
+        // grazing heads down, an alert stare held still, a slow idle at rest
+        const ws = this.wild.state;
+        if (ws === "graze" && a.has("Eating")) a.pose("Eating", dt, undefined, 1, 5);
+        else if (ws === "alert") a.pose("Idle", dt, 0.15, 0, 6);
+        else a.pose("Idle", dt, undefined, ws === "rest" ? 0.45 : 1, 5);
+      } else a.pose(this.aggro || this.id % 3 ? "Idle" : "Eating", dt, undefined, 1, 5);
       return;
     }
     // Shared pose name first; a Meshy-named clip (the Warlord) when the shared
@@ -988,6 +1122,46 @@ export class Mob {
 
   get max() {
     return this.cfg.hp;
+  }
+
+  get species(): Species | null {
+    return this.wild ? this.wild.species : null;
+  }
+
+  /** Whether its body (alive, or a carcass not yet dressed) should be drawn when someone is near. */
+  get bodyShown() {
+    if (this.state !== "dead") return true;
+    return this.wild ? !this.stripped || this.sinkT < 1.5 : this.deadT < 5;
+  }
+
+  /** A carcass that can still be dressed. */
+  get carcass() {
+    return !!this.wild && this.state === "dead" && !this.stripped;
+  }
+
+  /** The ground as the habitat rules see it. */
+  private ground(): Ground {
+    const env = this.env;
+    const zone = this.zone;
+    return {
+      indoor: ZONES[zone].indoor,
+      groundAt: env.groundAt,
+      blocked: env.blocked,
+      solid: (x, z, r) => {
+        if (!env.col) return false;
+        const o = env.col.resolve(x, z, r);
+        return Math.abs(o.x - x) + Math.abs(o.z - z) > 0.01;
+      },
+      sheltered: env.sheltered ? (x, z) => env.sheltered!(x, z, zone) : undefined,
+    };
+  }
+
+  /** The carcass was dressed or spoiled: it sinks into the grass and a new animal can come sooner. */
+  strip() {
+    if (!this.wild || this.stripped) return;
+    this.stripped = true;
+    this.sinkT = 0;
+    if (!this.puppet && this.respawns) this.respawnT = Math.min(this.respawnT, respawnDelay(this.wild.species));
   }
 
   distTo(x: number, z: number) {
@@ -1034,8 +1208,28 @@ export class Mob {
     this.alive = true;
     this.state = "idle";
     this.target = null;
-    this.x = this.homeX;
-    this.z = this.homeZ;
+    if (this.wild) {
+      // a new animal, not the old one stood up again: a fresh mind, a spot near the old home
+      this.wild = makeBrain(this.wild.species, rng);
+      this.stripped = false;
+      this.sinkT = 0;
+      this.wildStruck = false;
+      this.rig.group.rotation.z = 0;
+      const at = place(this.wild.species, this.homeX, this.homeZ, this.ground(), this.cfg.radius, rng, false);
+      if (at) {
+        this.x = at.x;
+        this.z = at.z;
+      } else {
+        this.x = this.homeX;
+        this.z = this.homeZ;
+      }
+      this.wx = this.x;
+      this.wz = this.z;
+      this.y = this.env.groundAt(this.x, this.z);
+    } else {
+      this.x = this.homeX;
+      this.z = this.homeZ;
+    }
     this.aggro = false;
     this.cowed = false;
     this.struck.clear();
@@ -1128,9 +1322,11 @@ export class Mob {
     this.kx += (dx / len) * push;
     this.kz += (dz / len) * push;
     this.aggro = true;
+    this.wildStruck = true;
     if (this.cfg.flees) {
       this.state = "flee";
       this.t = 4;
+      if (this.wild) bolt(this.wild, 4 + rng() * 2, "struck");
     } else if (
       this.poise && ff("poise")
         // CB-03: a foe reels when its poise breaks, not on any heavy blow; hyper-armour drains the bar but cannot break it
@@ -1161,9 +1357,14 @@ export class Mob {
     this.hp = 0;
     this.state = "dead";
     this.deadT = 0;
-    this.respawnT = this.respawns && !this.puppet ? 150 : Infinity;
+    this.respawnT = this.respawns && !this.puppet ? (this.wild ? HARVEST[this.wild.species].keeps + respawnDelay(this.wild.species) : 150) : Infinity;
     this.env.decals.release(this.decal);
     this.decal = null;
+    if (this.wild) {
+      this.stripped = false;
+      this.sinkT = 0;
+    }
+    if (this.kind === "rabbit") this.sfx.squeak();
     if (this.cfg.family === "hound") this.sfx.yelp();
     if (this.kind === "soldier" || this.kind === "mouse" || this.kind === "horse" || this.kind === "crypt_dead") {
       this.env.dust.burst(26, this.x, this.y + 0.8, this.z, 4, 0xd8c8a8, 1.0, 0.18, { up: 2, grav: 7 });
@@ -1233,13 +1434,20 @@ export class Mob {
   snap(): MobSnap {
     const r = (v: number) => Math.round(v * 100) / 100;
     const sn: MobSnap = [this.key, r(this.x), r(this.z), r(this.yaw), MOB_STATES.indexOf(this.state), Math.round(this.hp), this.atk ? this.cfg.attacks.indexOf(this.atk) : -1, r(Math.max(0, this.t)), MOB_KINDS.indexOf(this.kind)];
-    if (this.atk?.target && (this.state === "tell" || this.state === "active")) sn.push(r(this.aimX), r(this.aimZ));
+    const aimed = this.atk?.target && (this.state === "tell" || this.state === "active");
+    if (aimed) sn.push(r(this.aimX), r(this.aimZ));
+    if (this.wild) {
+      if (!aimed) sn.push(null, null);
+      sn.push(...wildSnap(this.wild, this.carcass));
+    }
     return sn;
   }
 
   /** Applies a snapshot from the client that runs the world. */
   applySnap(sn: MobSnap) {
-    const [, x, z, yaw, st, hp, atk, t, , ax, az] = sn;
+    const [, x, z, yaw, st, hp, atk, t, , ax, az, ws, lc] = sn;
+    const wildIn = readWildSnap(ws, lc);
+    if (this.wild && wildIn.state) this.wild.state = wildIn.state;
     if (typeof ax === "number" && typeof az === "number") {
       this.aimX = ax;
       this.aimZ = az;
@@ -1255,6 +1463,14 @@ export class Mob {
     if (state === "dead" && this.alive) {
       this.die();
       this.respawnT = Infinity;
+      // joined late: the runner says this carcass was already dressed, so it is not drawn at all
+      if (this.wild && wildIn.stripped) {
+        this.strip();
+        this.sinkT = 1.5;
+      }
+    } else if (state === "dead" && this.wild && wildIn.stripped && !this.stripped) {
+      // dressed elsewhere and the word was missed: the runner's snapshot still says so
+      this.strip();
     } else if (state !== "dead" && !this.alive) {
       this.reset();
       this.x = x;
@@ -1285,7 +1501,7 @@ export class Mob {
       this.state = "chase";
       this.cd = 0.6;
     }
-    if (!on && !this.alive) this.respawnT = this.respawns ? 150 : Infinity;
+    if (!on && !this.alive) this.respawnT = !this.respawns ? Infinity : this.wild ? respawnDelay(this.wild.species) + (this.stripped ? 0 : HARVEST[this.wild.species].keeps) : 150;
   }
 
   private puppetUpdate(dt: number) {
@@ -1294,9 +1510,7 @@ export class Mob {
     this.mat.emissive.setHex(this.flash > 0 ? 0xff8866 : 0x000000);
     this.mat.emissiveIntensity = this.flash > 0 ? 0.9 : 0;
     if (this.state === "dead") {
-      this.deadT += dt;
-      if (this.deadT > 3.5) this.rig.group.position.y = this.y - (this.deadT - 3.5) * 0.6;
-      if (this.deadT > 5) this.rig.group.visible = false;
+      this.lie(dt);
       this.animate(dt);
       return;
     }
@@ -1322,6 +1536,155 @@ export class Mob {
     this.animate(dt);
   }
 
+  /** Distance to the nearest player in this land (any player: the runner simulates for all of them). */
+  private nearest(): number {
+    let best = Infinity;
+    for (const q of this.env.players()) if (q.zone === this.zone) best = Math.min(best, this.distTo(q.x, q.z));
+    return best;
+  }
+
+  /** What a wild animal notices: the nearest player it could see, and what its kin are doing. */
+  private senses(): Senses {
+    const b = this.wild!;
+    const prof = PROFILES[b.species];
+    const env = this.env;
+    let threat: Threat | null = null;
+    for (const q of env.players()) {
+      if (q.dead || q.zone !== this.zone || this.ignores(q)) continue;
+      const d = this.distTo(q.x, q.z);
+      if (d > prof.sight || (threat && d >= threat.d)) continue;
+      threat = { d, x: q.x, z: q.z, speed: paceOf(q, env.time), hp: q.maxHp > 0 ? q.hp / q.maxHp : 1 };
+    }
+    let pack = 0;
+    let kinFleeing = false;
+    let kinHunting: { x: number; z: number } | null = null;
+    for (const o of PACK) {
+      if (o === this || !o.wild || o.kind !== this.kind || !o.alive || o.zone !== this.zone || o.env !== env) continue;
+      if (Math.hypot(o.x - this.x, o.z - this.z) > prof.kin) continue;
+      pack++;
+      if (o.wild.state === "flee" && o.cfg.flees) kinFleeing = true;
+      if (o.state === "chase" || o.state === "tell" || o.state === "active" || o.state === "recover") kinHunting = { x: o.x, z: o.z };
+    }
+    const struck = this.wildStruck;
+    this.wildStruck = false;
+    return { x: this.x, z: this.z, homeX: this.homeX, homeZ: this.homeZ, threat, struck, kinFleeing, kinHunting, pack, hp: this.hp / this.max };
+  }
+
+  private threatAt: { x: number; z: number } | null = null;
+
+  /**
+   * One frame of a wild animal's calm life (grazing, wandering, alert, shadowing, resting, a prey's
+   * flight). Returns how it wants to move; a wolf that decides to hunt hands over to the foe's own chase.
+   */
+  private wildStep(dt: number, face: (x: number, z: number, rate: number) => void): [number, number, number] {
+    const b = this.wild!;
+    const cfg = this.cfg;
+    const env = this.env;
+    this.thinkT += dt;
+    const was = b.state;
+    if (this.thinkT >= WILD_LIMITS.think || this.wildStruck) {
+      const s = this.senses();
+      this.threatAt = s.threat ? { x: s.threat.x, z: s.threat.z } : null;
+      think(b, s, this.thinkT, rng);
+      this.thinkT = 0;
+    }
+    if (b.state !== was) this.onWildChange(was);
+    if (b.state === "hunt") return [0, 0, 0];
+    // prey: the foe's own state follows the brain's flight
+    if (cfg.flees) {
+      if (b.state === "flee" && this.state !== "flee") {
+        this.state = "flee";
+        this.t = b.t;
+      } else if (b.state !== "flee" && this.state === "flee") {
+        this.state = "idle";
+        this.aggro = false;
+      }
+    }
+    const th = this.threatAt;
+    let want = 0;
+    let wx = 0;
+    let wz = 0;
+    if (b.move === "goal") {
+      wx = b.goalX - this.x;
+      wz = b.goalZ - this.z;
+    } else if (b.move === "away" && th) {
+      wx = this.x - th.x;
+      wz = this.z - th.z;
+      if (b.species === "rabbit") {
+        // a rabbit jinks: each dash veers off to one side of straight away
+        const a = b.zig * 0.7;
+        const c = Math.cos(a);
+        const sn = Math.sin(a);
+        [wx, wz] = [wx * c - wz * sn, wx * sn + wz * c];
+      }
+    }
+    if (b.move !== "stay" && Math.hypot(wx, wz) > 0.01) {
+      want = (b.run ? cfg.run : cfg.speed) * b.pace;
+      face(this.x + wx, this.z + wz, b.run ? 7 : 3);
+    } else if (th && (b.state === "alert" || b.state === "investigate")) face(th.x, th.z, 4);
+    void env;
+    return [want, wx, wz];
+  }
+
+  /** What a change of mind sounds and looks like; a wolf that decides to hunt becomes a foe that chases. */
+  private onWildChange(was: string) {
+    const b = this.wild!;
+    const env = this.env;
+    const now = env.time;
+    if (b.state === "alert" && was !== "alert" && b.why === "noticed") {
+      // a deer snorts, a wolf growls low; a rabbit only freezes
+      if (b.species === "deer" && this.heard && mayCry("deer", now)) this.sfx.hiss(0.16, 620, 0.06, { type: "lowpass", to: 380 });
+      if (b.species === "wolf" && this.heard && mayCry("wolf", now)) this.sfx.growl();
+    }
+    if (b.state === "hunt" && !this.cfg.flees) {
+      this.state = "chase";
+      this.aggro = true;
+      this.cd = 0.4 + rng() * 0.6;
+      if (was !== "alert" && this.heard && mayCry(this.kind, now)) this.sfx.growl();
+      env.floater("!", this.x, this.y + this.cfg.height + 0.6, this.z, "info");
+      this.rally();
+    }
+  }
+
+  /** Keeps the brain in step with the foe's own combat states. */
+  private syncWild() {
+    const b = this.wild!;
+    switch (this.state) {
+      case "chase":
+        if (b.state !== "hunt") fight(b, false);
+        break;
+      case "tell":
+      case "active":
+      case "recover":
+        if (b.state !== "attack") fight(b, true);
+        break;
+      case "flee":
+        if (b.state !== "flee") bolt(b, Math.max(1, this.t));
+        break;
+      case "idle":
+        if (b.state === "hunt" || b.state === "attack" || (b.state === "flee" && !this.cfg.flees)) settle(b);
+        break;
+    }
+  }
+
+  /** A body on the ground: foes sink away after a few seconds; a wild carcass lies until it is dressed or spoils. */
+  private lie(dt: number) {
+    this.deadT += dt;
+    const g = this.rig.group;
+    if (!this.wild) {
+      if (this.deadT > 3.5) g.position.y = this.y - (this.deadT - 3.5) * 0.6;
+      if (this.deadT > 5) g.visible = false;
+      return;
+    }
+    if (!this.stripped) {
+      g.position.y = this.y;
+      return;
+    }
+    this.sinkT += dt;
+    g.position.y = this.y - this.sinkT * 0.5;
+    if (this.sinkT > 1.5) g.visible = false;
+  }
+
   update(dt: number) {
     if (this.puppet) return this.puppetUpdate(dt);
     if (this.poise) poiseTick(this.poise, dt);
@@ -1331,13 +1694,22 @@ export class Mob {
     this.mat.emissive.setHex(this.flash > 0 ? 0xff8866 : 0x000000);
     this.mat.emissiveIntensity = this.flash > 0 ? 0.9 : 0;
     if (this.state === "dead") {
-      this.deadT += dt;
-      if (this.deadT > 3.5) this.rig.group.position.y = this.y - (this.deadT - 3.5) * 0.6;
-      if (this.deadT > 5) this.rig.group.visible = false;
+      this.lie(dt);
       this.respawnT -= dt;
-      if (this.respawnT <= 0 && env.players().every((q) => this.distTo(q.x, q.z) > 45 || q.zone !== this.zone)) this.reset();
+      const hidden = this.wild ? unseen(this.wild.species, this, env.players()) : env.players().every((q) => this.distTo(q.x, q.z) > 45 || q.zone !== this.zone);
+      if (this.respawnT <= 0 && hidden) this.reset();
       this.animate(dt);
       return;
+    }
+    if (this.wild) {
+      // calm animals far from everyone think and move less often (WILD_LIMITS)
+      const step = cadence(this.nearest(), this.state === "idle" && isCalm(this.wild.state));
+      if (step > 0) {
+        this.lodT += dt;
+        if (this.lodT < step) return;
+        dt = Math.min(this.lodT, 0.5);
+      }
+      this.lodT = 0;
     }
     const sameZone = p.zone === this.zone && !p.dead && !this.ignores(p);
     const d = this.distTo(p.x, p.z);
@@ -1354,6 +1726,10 @@ export class Mob {
     };
     switch (this.state) {
       case "idle": {
+        if (this.wild) {
+          [want, wantX, wantZ] = this.wildStep(dt, face);
+          break;
+        }
         this.idleT -= dt;
         if (this.idleT <= 0) {
           this.idleT = 3 + rng() * 5;
@@ -1389,6 +1765,10 @@ export class Mob {
         break;
       }
       case "flee": {
+        if (this.wild && cfg.flees) {
+          [want, wantX, wantZ] = this.wildStep(dt, face);
+          break;
+        }
         want = cfg.run;
         wantX = this.x - p.x;
         wantZ = this.z - p.z;
@@ -1574,6 +1954,7 @@ export class Mob {
         want = Math.hypot(wantX, wantZ);
       }
     }
+    if (this.wild) this.syncWild();
     // movement
     let vx = 0;
     let vz = 0;
@@ -1606,6 +1987,28 @@ export class Mob {
     this.animate(dt);
   }
 
+  /** The rabbit's body: hops while it moves, ears up to listen, flat to hide, a nibble while it grazes. */
+  private animateRabbit(g: THREE.Group, dt: number, t: number) {
+    const ws = this.wild?.state ?? "idle";
+    const head = g.getObjectByName("head");
+    const ears = [g.getObjectByName("earL"), g.getObjectByName("earR")];
+    if (this.state === "dead") {
+      g.rotation.set(0, 0, Math.PI / 2);
+      g.position.y = 0.12;
+      return;
+    }
+    g.rotation.z = 0;
+    const moving = this.speed > 0.3;
+    const k = Math.abs(Math.sin(this.phase * 1.2));
+    g.position.y = moving ? k * (this.speed > 3 ? 0.17 : 0.07) : 0;
+    g.rotation.x = moving ? -Math.cos(this.phase * 1.2) * 0.22 : 0;
+    const flat = ws === "rest" || (ws === "flee" && !moving);
+    g.scale.y += ((flat ? 0.8 : 1) - g.scale.y) * Math.min(1, dt * 8);
+    const earAim = flat ? -1.35 : ws === "alert" ? -0.05 : -0.45 + Math.sin(t * 1.7 + this.homeX) * 0.12;
+    for (const e of ears) if (e) e.rotation.x += (earAim - e.rotation.x) * Math.min(1, dt * 10);
+    if (head) head.rotation.x = ws === "graze" && !moving ? 0.55 + Math.sin(t * 11 + this.homeZ) * 0.06 : ws === "alert" ? -0.15 : 0;
+  }
+
   animate(dt: number) {
     const g = this.rig.group;
     g.position.set(this.x, this.state === "dead" && this.deadT > 3.5 ? g.position.y : this.y, this.z);
@@ -1628,8 +2031,9 @@ export class Mob {
     const t = this.env.time;
     const stride =
       this.kind === "wolf" || this.kind === "deer" || this.kind === "hound" || this.kind === "blackwolf" || this.kind === "kennel_hound" ? 1.6
-      : this.kind === "mouse" ? 0.5 : this.kind === "croc" || this.kind === "boar" ? 0.9 : 1.1;
+      : this.kind === "mouse" || this.kind === "rabbit" ? 0.5 : this.kind === "croc" || this.kind === "boar" ? 0.9 : 1.1;
     this.phase += (this.speed / stride) * dt * Math.PI;
+    if (this.bunny) return this.animateRabbit(this.bunny, dt, t);
     // The procedural mouse bob runs only while no GLB actor has loaded: once
     // the Meshy rat (MODELS.mouse) wears in, animateModel drives it instead,
     // and this early return would freeze the rat in its bind pose.
@@ -1666,7 +2070,8 @@ export class Mob {
       } else if (this.state === "dead") {
         action = "dead";
         at = this.deadT;
-      } else if (this.kind === "deer" && this.speed < 0.3 && Math.sin(t * 0.3 + this.homeX) > 0.2) action = "graze";
+      } else if (this.wild && this.speed < 0.3 && this.state === "idle") action = this.wild.state === "graze" ? "graze" : "none";
+      else if (this.kind === "deer" && this.speed < 0.3 && Math.sin(t * 0.3 + this.homeX) > 0.2) action = "graze";
       else if (this.kind === "boar" && this.speed < 0.3 && Math.sin(t * 0.4 + this.homeZ) > 0.3) action = "graze";
       else if (this.cfg.family === "hound" && this.state === "idle" && this.speed < 0.3 && Math.sin(t * 0.21 + this.homeX * 1.7) > 0.93) action = "howl";
       const gait = this.kind === "deer" ? 2.4 : this.kind === "croc" ? 1.6 : this.kind === "boar" ? 2.2 : 2.8;

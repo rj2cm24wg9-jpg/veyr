@@ -6,6 +6,8 @@ export const BASE_STATIONS = {
   base_furnace: { kind: "base_furnace", name: "Stone Furnace", cost: [["mat_stone", 12], ["mat_coal", 1]], upgrade: [["mat_brick", 10], ["mat_iron", 3], ["mat_coal", 4]] },
   base_sawmill: { kind: "base_sawmill", name: "Sawmill", cost: [["mat_wood", 10], ["mat_stone", 4], ["mat_copper", 1]], upgrade: [["mat_plank", 8], ["mat_iron", 2]] },
   base_jeweller: { kind: "base_jeweller", name: "Jeweller's Bench", cost: [["mat_plank", 6], ["mat_bronze_bar", 2], ["gem_amethyst", 1]], upgrade: [["mat_silver_bar", 3], ["mat_glass", 2]] },
+  // SURVIVAL-01: the homestead campfire cooks; tier 2 adds a spit for roasts and stews
+  base_campfire: { kind: "campfire", name: "Campfire", cost: [["mat_stone", 4], ["mat_wood", 2]], upgrade: [["mat_stone", 6], ["mat_iron", 2]] },
   base_rack: { kind: "base_rack", name: "Tanning Rack", cost: [["mat_wood", 6], ["mat_fibre", 4], ["mat_bone", 2]], upgrade: [["mat_wood", 4], ["mat_fibre", 4], ["mat_hound_hide", 2]] },
 } as const satisfies Record<string, { kind: string; name: string; cost: readonly (readonly [string, number])[]; upgrade: readonly (readonly [string, number])[] }>;
 

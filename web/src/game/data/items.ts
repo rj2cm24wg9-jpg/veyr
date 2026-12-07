@@ -264,6 +264,11 @@ export const BASE_ITEMS = [
   food("cons_home_amethyst_tonic", "Amethyst Tonic", 95, 30, { stack: 10, rarity: "uncommon" }),
   food("cons_home_ruby_elixir", "Ruby Elixir", 150, 80, { stack: 10, rarity: "rare" }),
   food("cons_home_miner_pie", "Miner's Pie", 55, 14),
+
+  // ---- SURVIVAL-01: cooked at the homestead campfire and furnace (see systems/hunger.ts for how much each fills)
+  food("cons_home_flatbread", "Campfire Flatbread", 18, 4),
+  food("cons_home_spit_haunch", "Spit-Roast Haunch", 70, 26, { rarity: "uncommon" }),
+  food("cons_home_hearth_feast", "Hearthkeeper's Feast", 110, 60, { rarity: "rare" }),
 ];
 
 export const PLAY_ITEMS = { ...ITEMS, ...Object.fromEntries(BASE_ITEMS.map((d) => [d.id, d])) };
@@ -321,6 +326,12 @@ export const BASE_RECIPES: readonly BaseRecipe[] = [
   { id: "recipe_home_amethyst_tonic", name: "Amethyst Tonic", out: "cons_home_amethyst_tonic", station: "base_alchemy", stationTier: 1, level: 4, n: 2, inputs: [{ id: "gem_amethyst", n: 1 }, { id: "herb_marigold", n: 2 }] },
   { id: "recipe_home_ruby_elixir", name: "Ruby Elixir", out: "cons_home_ruby_elixir", station: "base_alchemy", stationTier: 2, level: 10, n: 2, inputs: [{ id: "gem_ruby", n: 1 }, { id: "herb_widowsveil", n: 2 }, { id: "cons_home_amethyst_tonic", n: 1 }] },
   { id: "recipe_home_miner_pie", name: "Miner's Pie", out: "cons_home_miner_pie", station: "base_furnace", stationTier: 1, n: 2, inputs: [{ id: "mat_wheat", n: 2 }, { id: "mat_meat", n: 1 }] },
+  // SURVIVAL-01 cooking: a plain fire, a spit (campfire tier 2), and a feast baked in the furnace
+  { id: "recipe_home_camp_roast", name: "Roast Meat", out: "cons_roast", station: "base_campfire", stationTier: 1, inputs: [{ id: "mat_meat", n: 1 }] },
+  { id: "recipe_home_flatbread", name: "Campfire Flatbread", out: "cons_home_flatbread", station: "base_campfire", stationTier: 1, n: 2, inputs: [{ id: "mat_wheat", n: 2 }] },
+  { id: "recipe_home_camp_stew", name: "Hunter's Stew", out: "cons_stew", station: "base_campfire", stationTier: 2, level: 5, inputs: [{ id: "mat_meat", n: 2 }, { id: "mat_wheat", n: 1 }, { id: "herb_marigold", n: 1 }] },
+  { id: "recipe_home_spit_haunch", name: "Spit-Roast Haunch", out: "cons_home_spit_haunch", station: "base_campfire", stationTier: 2, level: 5, inputs: [{ id: "mat_boar_haunch", n: 1 }, { id: "herb_marigold", n: 1 }] },
+  { id: "recipe_home_hearth_feast", name: "Hearthkeeper's Feast", out: "cons_home_hearth_feast", station: "base_furnace", stationTier: 2, level: 8, inputs: [{ id: "mat_boar_haunch", n: 1 }, { id: "mat_meat", n: 2 }, { id: "mat_wheat", n: 2 }, { id: "herb_marigold", n: 2 }] },
 ];
 
 export const RECIPES: RecipeDef[] = [
@@ -432,7 +443,7 @@ export const DESCRIPTIONS: Record<string, string> = {
   mat_coal: "Kingdom coal from the quarry seams. Steel wants it.",
   mat_steel: "Iron and coal, folded at Holt's anvil.",
   mat_wheat: "Kingdom wheat. Bread, if you have a fire.",
-  mat_meat: "Raw. Roast it at a campfire or any cooking fire.",
+  mat_meat: "Raw. Cook it first: it barely fills you as it is.",
   mat_hound_hide: "Black, thick, still smells of the kennel.",
   mat_boe_fang: "Boe's baby tooth, the size of a thumb. Holt says it would make a pick that bites black iron.",
   mat_black_iron: "The Keep's iron. It drinks the light.",
@@ -471,6 +482,9 @@ export const DESCRIPTIONS: Record<string, string> = {
   cons_greater_draught: "Restores 110 health.",
   cons_rot_tonic: "Restores 25 health and clears rot.",
   cons_bread: "Restores 30 health.",
+  cons_home_flatbread: "Wheat pressed flat and charred on a campfire stone. Restores 18 health.",
+  cons_home_spit_haunch: "Boar turned slowly over a spit with marigold. Restores 70 health and fills you well.",
+  cons_home_hearth_feast: "Boar, meat, bread and herbs from the furnace. Restores 110 health and keeps you fed for a long road.",
   cons_roast: "Restores 42 health.",
   cons_stew: "Restores 75 health.",
   wpn_steel_spear: "A narrow steel point on a long ash shaft.",

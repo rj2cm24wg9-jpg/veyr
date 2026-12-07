@@ -2920,9 +2920,32 @@ input {
   background: linear-gradient(90deg, #7a2420, #c9483a 70%, #e0705a);
   box-shadow: 0 0 8px rgba(201, 72, 58, 0.5);
 }
-.vm-vbar.stam, .vm-vbar.mana {
+.vm-vbar.stam, .vm-vbar.mana, .vm-vbar.food {
   height: 12px;
 }
+/* SURVIVAL-01: hunger, green when fed, amber when hungry, a slow red pulse when starving */
+.vm-vbar.food i {
+  background: linear-gradient(90deg, #4f6b2a, #9cbf55);
+}
+.vm-vbar.food.well_fed i {
+  background: linear-gradient(90deg, #5a7a2c, #b8d86a);
+  box-shadow: 0 0 6px rgba(184, 216, 106, 0.45);
+}
+.vm-vbar.food.hungry i {
+  background: linear-gradient(90deg, #8a5a1c, #d99a3a);
+}
+.vm-vbar.food.starving i {
+  background: linear-gradient(90deg, #6a1e18, #c0452f);
+  animation: vm-starve 1.6s ease-in-out infinite;
+}
+@keyframes vm-starve {
+  50% { opacity: 0.45; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vm-vbar.food.starving i { animation: none; }
+}
+.vm-hunger-stat.hungry { color: #d99a3a; }
+.vm-hunger-stat.starving { color: #e0705a; }
 .vm-vbar.stam i {
   background: linear-gradient(90deg, #8a6a22, #e2bd58);
 }

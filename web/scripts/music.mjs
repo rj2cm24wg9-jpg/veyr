@@ -78,7 +78,7 @@ try {
   // a new character wakes to a fight, which has its own music (scripts/music-fight.mjs); the rest of this run is away from any foe
   await V("god", true);
   {
-    const CALM = new Set(["deer", "horse", "mouse"]);
+    const CALM = new Set(["deer", "horse", "mouse", "rabbit"]);
     const p0 = await V("state");
     const foes = (await V("mobs")).filter((m) => !CALM.has(m.k));
     const far = (x, z) => Math.min(...foes.map((m) => Math.hypot(m.x - x, m.z - z)));

@@ -747,7 +747,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     return b && b.fighting && b.st === "intro" && Math.hypot(P.x - b.x, P.z - b.z) < b.def.r + 20 ? b.def.id : null;
   }
   /** Which theme the moment wants, and how hard the fighting is. */
-  const CALM_KINDS = new Set<string>(["deer", "horse", "mouse"]);
+  const CALM_KINDS = new Set<string>(["deer", "horse", "mouse", "rabbit"]);
   function musicNow(): { theme: ThemeId; intensity: number; boss?: string } {
     if (mode === "loading") return { theme: "none", intensity: 0 };
     if (mode === "title" || mode === "create") return { theme: "title", intensity: 0 };

@@ -1,0 +1,100 @@
+﻿Microsoft Visual Studio Solution File, Format Version 12.00
+# 
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Veyr.Content", "Veyr.Content\Veyr.Content.csproj", "{A1B2C3D4-E5F6-7890-ABCD-EF1234567890}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Veyr.Sim", "Veyr.Sim\Veyr.Sim.csproj", "{B1B2C3D4-E5F6-7890-ABCD-EF1234567890}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Veyr.Tests.Sim", "Veyr.Tests.Sim\Veyr.Tests.Sim.csproj", "{C1B2C3D4-E5F6-7890-ABCD-EF1234567890}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Veyr.Loop", "Veyr.Loop\Veyr.Loop.csproj", "{D1B2C3D4-E5F6-7890-ABCD-EF1234567890}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Veyr.Check", "Veyr.Check\Veyr.Check.csproj", "{E1B2C3D4-E5F6-7890-ABCD-EF1234567890}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Veyr.Tests.UnityCheck", "Veyr.Tests.UnityCheck\Veyr.Tests.UnityCheck.csproj", "{337731C5-A423-4D29-9B17-5C59DA427422}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Veyr.Net", "Veyr.Net\Veyr.Net.csproj", "{9BBBF512-FEB9-4930-8210-057CAF714566}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Veyr.Server", "Veyr.Server\Veyr.Server.csproj", "{CCC6EFD8-370B-4125-89AA-BDE87D22C7A8}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Veyr.Client.Core", "Veyr.Client.Core\Veyr.Client.Core.csproj", "{8693038E-110C-4717-95B9-4727BBB8D719}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Veyr.Tests.Core", "Veyr.Tests.Core\Veyr.Tests.Core.csproj", "{805FC1D6-BB6B-4A8A-85D6-E006CE161F5B}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Veyr.UnityStubs", "UnityStubs\Veyr.UnityStubs.csproj", "{47A35838-3508-4DE1-8087-41E4DB413D55}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Veyr.Client", "UnityCheck.Client\Veyr.Client.csproj", "{F6595297-4DCF-47C4-84AE-7E11DC5D6143}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Veyr.App", "UnityCheck.App\Veyr.App.csproj", "{28DEE6A9-F110-485A-A2CD-91920DE4ACB4}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Veyr.Editor", "UnityCheck.Editor\Veyr.Editor.csproj", "{A5DC29D2-15FC-4BC4-BA13-9DFE0CD16287}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Veyr.Tests.Play", "UnityCheck.Play\Veyr.Tests.Play.csproj", "{D33DD395-17C2-4C50-828D-C7A98EF4241F}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{A1B2C3D4-E5F6-7890-ABCD-EF1234567890}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A1B2C3D4-E5F6-7890-ABCD-EF1234567890}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A1B2C3D4-E5F6-7890-ABCD-EF1234567890}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A1B2C3D4-E5F6-7890-ABCD-EF1234567890}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B1B2C3D4-E5F6-7890-ABCD-EF1234567890}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B1B2C3D4-E5F6-7890-ABCD-EF1234567890}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B1B2C3D4-E5F6-7890-ABCD-EF1234567890}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B1B2C3D4-E5F6-7890-ABCD-EF1234567890}.Release|Any CPU.Build.0 = Release|Any CPU
+		{C1B2C3D4-E5F6-7890-ABCD-EF1234567890}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{C1B2C3D4-E5F6-7890-ABCD-EF1234567890}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{C1B2C3D4-E5F6-7890-ABCD-EF1234567890}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C1B2C3D4-E5F6-7890-ABCD-EF1234567890}.Release|Any CPU.Build.0 = Release|Any CPU
+		{D1B2C3D4-E5F6-7890-ABCD-EF1234567890}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{D1B2C3D4-E5F6-7890-ABCD-EF1234567890}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{D1B2C3D4-E5F6-7890-ABCD-EF1234567890}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{D1B2C3D4-E5F6-7890-ABCD-EF1234567890}.Release|Any CPU.Build.0 = Release|Any CPU
+		{E1B2C3D4-E5F6-7890-ABCD-EF1234567890}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{E1B2C3D4-E5F6-7890-ABCD-EF1234567890}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{E1B2C3D4-E5F6-7890-ABCD-EF1234567890}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{E1B2C3D4-E5F6-7890-ABCD-EF1234567890}.Release|Any CPU.Build.0 = Release|Any CPU
+		{337731C5-A423-4D29-9B17-5C59DA427422}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{337731C5-A423-4D29-9B17-5C59DA427422}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{337731C5-A423-4D29-9B17-5C59DA427422}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{337731C5-A423-4D29-9B17-5C59DA427422}.Release|Any CPU.Build.0 = Release|Any CPU
+		{9BBBF512-FEB9-4930-8210-057CAF714566}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{9BBBF512-FEB9-4930-8210-057CAF714566}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{9BBBF512-FEB9-4930-8210-057CAF714566}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{9BBBF512-FEB9-4930-8210-057CAF714566}.Release|Any CPU.Build.0 = Release|Any CPU
+		{CCC6EFD8-370B-4125-89AA-BDE87D22C7A8}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{CCC6EFD8-370B-4125-89AA-BDE87D22C7A8}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{CCC6EFD8-370B-4125-89AA-BDE87D22C7A8}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{CCC6EFD8-370B-4125-89AA-BDE87D22C7A8}.Release|Any CPU.Build.0 = Release|Any CPU
+		{8693038E-110C-4717-95B9-4727BBB8D719}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{8693038E-110C-4717-95B9-4727BBB8D719}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{8693038E-110C-4717-95B9-4727BBB8D719}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{8693038E-110C-4717-95B9-4727BBB8D719}.Release|Any CPU.Build.0 = Release|Any CPU
+		{805FC1D6-BB6B-4A8A-85D6-E006CE161F5B}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{805FC1D6-BB6B-4A8A-85D6-E006CE161F5B}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{805FC1D6-BB6B-4A8A-85D6-E006CE161F5B}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{805FC1D6-BB6B-4A8A-85D6-E006CE161F5B}.Release|Any CPU.Build.0 = Release|Any CPU
+		{47A35838-3508-4DE1-8087-41E4DB413D55}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{47A35838-3508-4DE1-8087-41E4DB413D55}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{47A35838-3508-4DE1-8087-41E4DB413D55}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{47A35838-3508-4DE1-8087-41E4DB413D55}.Release|Any CPU.Build.0 = Release|Any CPU
+		{F6595297-4DCF-47C4-84AE-7E11DC5D6143}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{F6595297-4DCF-47C4-84AE-7E11DC5D6143}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{F6595297-4DCF-47C4-84AE-7E11DC5D6143}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{F6595297-4DCF-47C4-84AE-7E11DC5D6143}.Release|Any CPU.Build.0 = Release|Any CPU
+		{28DEE6A9-F110-485A-A2CD-91920DE4ACB4}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{28DEE6A9-F110-485A-A2CD-91920DE4ACB4}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{28DEE6A9-F110-485A-A2CD-91920DE4ACB4}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{28DEE6A9-F110-485A-A2CD-91920DE4ACB4}.Release|Any CPU.Build.0 = Release|Any CPU
+		{A5DC29D2-15FC-4BC4-BA13-9DFE0CD16287}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A5DC29D2-15FC-4BC4-BA13-9DFE0CD16287}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A5DC29D2-15FC-4BC4-BA13-9DFE0CD16287}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A5DC29D2-15FC-4BC4-BA13-9DFE0CD16287}.Release|Any CPU.Build.0 = Release|Any CPU
+		{D33DD395-17C2-4C50-828D-C7A98EF4241F}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{D33DD395-17C2-4C50-828D-C7A98EF4241F}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{D33DD395-17C2-4C50-828D-C7A98EF4241F}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{D33DD395-17C2-4C50-828D-C7A98EF4241F}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+EndGlobal

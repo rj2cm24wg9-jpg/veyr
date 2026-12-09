@@ -1,0 +1,43 @@
+{
+ "quality": "low",
+ "viewport": [
+  844,
+  390
+ ],
+ "label": "HEADLESS (SwiftShader) - counts and look only",
+ "stats": {
+  "01-hearthfen-square": {
+   "calls": 261,
+   "tris": 787537,
+   "geos": 304,
+   "tex": 292,
+   "progs": 37,
+   "fps": 3.380376912025683
+  },
+  "06-forest-edge": {
+   "calls": 241,
+   "tris": 798649,
+   "geos": 319,
+   "tex": 347,
+   "progs": 37,
+   "fps": 2.5352826840192777
+  },
+  "13-harrenvale-market": {
+   "calls": 226,
+   "tris": 430005,
+   "geos": 435,
+   "tex": 464,
+   "progs": 39,
+   "fps": 5.5391432791727615
+  },
+  "21-wasteland": {
+   "calls": 275,
+   "tris": 337406,
+   "geos": 541,
+   "tex": 630,
+   "progs": 46,
+   "fps": 6.3642149286299095
+  }
+ },
+ "errors": []
+}

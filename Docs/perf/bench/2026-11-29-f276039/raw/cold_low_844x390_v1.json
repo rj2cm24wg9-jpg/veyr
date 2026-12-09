@@ -1,0 +1,1080 @@
+{
+ "evidence": "HEADLESS",
+ "renderer": "swiftshader",
+ "commit": "f276039",
+ "run": "cold",
+ "tier": "low",
+ "viewport": [
+  844,
+  390
+ ],
+ "seed": 1,
+ "views": [
+  1
+ ],
+ "method": "README §3: info.autoReset off, one reset per frame, shadow isolated by wrapping shadowMap.render, each composer pass labelled; 30 frames waited, median of frames 31-40",
+ "reads": [
+  {
+   "view": 1,
+   "name": "hearthfen_square",
+   "zone": "over",
+   "label": "1",
+   "tier": "low",
+   "frames": [
+    534,
+    543
+   ],
+   "passes": {
+    "main": {
+     "calls": 166,
+     "tris": 647500
+    },
+    "shadow": {
+     "calls": 0,
+     "tris": 0
+    },
+    "ui": {
+     "calls": 0,
+     "tris": 0
+    }
+   },
+   "calls": 166,
+   "tris": 647500,
+   "perFrame": [
+    {
+     "main": [
+      166,
+      647500
+     ],
+     "shadow": [
+      0,
+      0
+     ],
+     "ui": [
+      0,
+      0
+     ]
+    },
+    {
+     "main": [
+      166,
+      647500
+     ],
+     "shadow": [
+      0,
+      0
+     ],
+     "ui": [
+      0,
+      0
+     ]
+    },
+    {
+     "main": [
+      166,
+      647500
+     ],
+     "shadow": [
+      0,
+      0
+     ],
+     "ui": [
+      0,
+      0
+     ]
+    },
+    {
+     "main": [
+      166,
+      647500
+     ],
+     "shadow": [
+      0,
+      0
+     ],
+     "ui": [
+      0,
+      0
+     ]
+    },
+    {
+     "main": [
+      166,
+      647500
+     ],
+     "shadow": [
+      0,
+      0
+     ],
+     "ui": [
+      0,
+      0
+     ]
+    },
+    {
+     "main": [
+      166,
+      647500
+     ],
+     "shadow": [
+      0,
+      0
+     ],
+     "ui": [
+      0,
+      0
+     ]
+    },
+    {
+     "main": [
+      166,
+      647500
+     ],
+     "shadow": [
+      0,
+      0
+     ],
+     "ui": [
+      0,
+      0
+     ]
+    },
+    {
+     "main": [
+      166,
+      647500
+     ],
+     "shadow": [
+      0,
+      0
+     ],
+     "ui": [
+      0,
+      0
+     ]
+    },
+    {
+     "main": [
+      166,
+      647500
+     ],
+     "shadow": [
+      0,
+      0
+     ],
+     "ui": [
+      0,
+      0
+     ]
+    },
+    {
+     "main": [
+      166,
+      647500
+     ],
+     "shadow": [
+      0,
+      0
+     ],
+     "ui": [
+      0,
+      0
+     ]
+    }
+   ],
+   "programs": 33,
+   "programKeys": [
+    "036390d2",
+    "0c3a797e",
+    "0f0ffddf",
+    "10f844e2",
+    "15c6872b",
+    "1a0bb9fd",
+    "2316a77c",
+    "245cf18d",
+    "280f9cee",
+    "2e02e0fb",
+    "31d2a0e8",
+    "32242926",
+    "487d265e",
+    "48b7bdc2",
+    "5107e3e6",
+    "52e7bae4",
+    "567666b1",
+    "573b581f",
+    "68ad0acb",
+    "73f50104",
+    "75fa1490",
+    "79c2cb3c",
+    "82729e8a",
+    "9239ae2e",
+    "9d52aebc",
+    "a137249e",
+    "cf83d684",
+    "d7ffc0c5",
+    "e4efc96f",
+    "e6dc7e3c",
+    "e906cbd9",
+    "ea643ab4",
+    "ea80e5cf"
+   ],
+   "textures": 116,
+   "geometries": 85,
+   "jsHeapUsed": 167000000,
+   "attribution": {
+    "calls": 166,
+    "tris": 647500,
+    "attributedCalls": 1,
+    "attributedTris": 1,
+    "byCat": {
+     "sky": {
+      "calls": 2,
+      "tris": 9552
+     },
+     "building": {
+      "calls": 7,
+      "tris": 10004
+     },
+     "prop": {
+      "calls": 18,
+      "tris": 76786
+     },
+     "foliage": {
+      "calls": 18,
+      "tris": 437396
+     },
+     "terrain": {
+      "calls": 1,
+      "tris": 49416
+     },
+     "actor": {
+      "calls": 115,
+      "tris": 64154
+     },
+     "water": {
+      "calls": 2,
+      "tris": 192
+     },
+     "fx": {
+      "calls": 3,
+      "tris": 0
+     }
+    },
+    "byOwner": {
+     "shared": {
+      "calls": 4,
+      "tris": 960
+     },
+     "over": {
+      "calls": 162,
+      "tris": 646540
+     }
+    },
+    "byPass": {
+     "main": {
+      "calls": 166,
+      "tris": 647500
+     }
+    },
+    "byCatOwner": {
+     "sky/shared": {
+      "calls": 1,
+      "tris": 960
+     },
+     "building/over": {
+      "calls": 7,
+      "tris": 10004
+     },
+     "prop/over": {
+      "calls": 18,
+      "tris": 76786
+     },
+     "foliage/over": {
+      "calls": 18,
+      "tris": 437396
+     },
+     "terrain/over": {
+      "calls": 1,
+      "tris": 49416
+     },
+     "sky/over": {
+      "calls": 1,
+      "tris": 8592
+     },
+     "actor/over": {
+      "calls": 115,
+      "tris": 64154
+     },
+     "water/over": {
+      "calls": 2,
+      "tris": 192
+     },
+     "fx/shared": {
+      "calls": 3,
+      "tris": 0
+     }
+    },
+    "heaviest": [
+     {
+      "name": "overworld>BufferGeometry/MeshLambertMaterial",
+      "cat": "foliage",
+      "owner": "over",
+      "pass": "main",
+      "calls": 11,
+      "tris": 356094,
+      "inst": 3001
+     },
+     {
+      "name": "leaf",
+      "cat": "foliage",
+      "owner": "over",
+      "pass": "main",
+      "calls": 7,
+      "tris": 81302,
+      "inst": 7
+     },
+     {
+      "name": "flat",
+      "cat": "prop",
+      "owner": "over",
+      "pass": "main",
+      "calls": 7,
+      "tris": 56514,
+      "inst": 7
+     },
+     {
+      "name": "terrain",
+      "cat": "terrain",
+      "owner": "over",
+      "pass": "main",
+      "calls": 1,
+      "tris": 49416,
+      "inst": 1
+     },
+     {
+      "name": "bark",
+      "cat": "prop",
+      "owner": "over",
+      "pass": "main",
+      "calls": 1,
+      "tris": 17376,
+      "inst": 1
+     },
+     {
+      "name": "Rogue_Body",
+      "cat": "actor",
+      "owner": "over",
+      "pass": "main",
+      "calls": 8,
+      "tris": 9376,
+      "inst": 8
+     },
+     {
+      "name": "far",
+      "cat": "sky",
+      "owner": "over",
+      "pass": "main",
+      "calls": 1,
+      "tris": 8592,
+      "inst": 1
+     },
+     {
+      "name": "Wolf_1",
+      "cat": "actor",
+      "owner": "over",
+      "pass": "main",
+      "calls": 5,
+      "tris": 6490,
+      "inst": 5
+     },
+     {
+      "name": "stone",
+      "cat": "building",
+      "owner": "over",
+      "pass": "main",
+      "calls": 1,
+      "tris": 4776,
+      "inst": 1
+     },
+     {
+      "name": "Rogue_ArmLeft",
+      "cat": "actor",
+      "owner": "over",
+      "pass": "main",
+      "calls": 8,
+      "tris": 4640,
+      "inst": 8
+     },
+     {
+      "name": "Rogue_ArmRight",
+      "cat": "actor",
+      "owner": "over",
+      "pass": "main",
+      "calls": 8,
+      "tris": 4640,
+      "inst": 8
+     },
+     {
+      "name": "Rogue_Head",
+      "cat": "actor",
+      "owner": "over",
+      "pass": "main",
+      "calls": 4,
+      "tris": 4460,
+      "inst": 4
+     },
+     {
+      "name": "Rogue_LegLeft",
+      "cat": "actor",
+      "owner": "over",
+      "pass": "main",
+      "calls": 8,
+      "tris": 3264,
+      "inst": 8
+     },
+     {
+      "name": "Rogue_LegRight",
+      "cat": "actor",
+      "owner": "over",
+      "pass": "main",
+      "calls": 8,
+      "tris": 3264,
+      "inst": 8
+     },
+     {
+      "name": "Wolf_2",
+      "cat": "actor",
+      "owner": "over",
+      "pass": "main",
+      "calls": 5,
+      "tris": 3150,
+      "inst": 5
+     },
+     {
+      "name": "Barbarian_Head",
+      "cat": "actor",
+      "owner": "over",
+      "pass": "main",
+      "calls": 3,
+      "tris": 3099,
+      "inst": 3
+     },
+     {
+      "name": "Rogue_Head_Hooded",
+      "cat": "actor",
+      "owner": "over",
+      "pass": "main",
+      "calls": 4,
+      "tris": 3092,
+      "inst": 4
+     },
+     {
+      "name": "Barbarian_Body",
+      "cat": "actor",
+      "owner": "over",
+      "pass": "main",
+      "calls": 3,
+      "tris": 3012,
+      "inst": 3
+     },
+     {
+      "name": "metal",
+      "cat": "prop",
+      "owner": "over",
+      "pass": "main",
+      "calls": 1,
+      "tris": 2716,
+      "inst": 1
+     },
+     {
+      "name": "planks",
+      "cat": "building",
+      "owner": "over",
+      "pass": "main",
+      "calls": 1,
+      "tris": 1988,
+      "inst": 1
+     }
+    ],
+    "untagged": []
+   },
+   "heavy": [
+    {
+     "name": "overworld>",
+     "tris": 119088,
+     "inst": 827,
+     "shadow": false,
+     "cat": "foliage",
+     "owner": "over"
+    },
+    {
+     "name": "overworld>",
+     "tris": 99216,
+     "inst": 689,
+     "shadow": false,
+     "cat": "foliage",
+     "owner": "over"
+    },
+    {
+     "name": "terrain",
+     "tris": 49416,
+     "inst": 1,
+     "shadow": false,
+     "cat": "terrain",
+     "owner": "over"
+    },
+    {
+     "name": "overworld>",
+     "tris": 35910,
+     "inst": 285,
+     "shadow": false,
+     "cat": "foliage",
+     "owner": "over"
+    },
+    {
+     "name": "overworld>",
+     "tris": 34398,
+     "inst": 273,
+     "shadow": false,
+     "cat": "foliage",
+     "owner": "over"
+    },
+    {
+     "name": "overworld>",
+     "tris": 24192,
+     "inst": 192,
+     "shadow": false,
+     "cat": "foliage",
+     "owner": "over"
+    },
+    {
+     "name": "leaf",
+     "tris": 23584,
+     "inst": 1,
+     "shadow": true,
+     "cat": "foliage",
+     "owner": "over"
+    },
+    {
+     "name": "overworld>",
+     "tris": 23562,
+     "inst": 187,
+     "shadow": false,
+     "cat": "foliage",
+     "owner": "over"
+    },
+    {
+     "name": "leaf",
+     "tris": 23156,
+     "inst": 1,
+     "shadow": true,
+     "cat": "foliage",
+     "owner": "over"
+    },
+    {
+     "name": "flat",
+     "tris": 22088,
+     "inst": 1,
+     "shadow": true,
+     "cat": "prop",
+     "owner": "over"
+    },
+    {
+     "name": "leaf",
+     "tris": 21178,
+     "inst": 1,
+     "shadow": true,
+     "cat": "foliage",
+     "owner": "over"
+    },
+    {
+     "name": "leaf",
+     "tris": 20464,
+     "inst": 1,
+     "shadow": true,
+     "cat": "foliage",
+     "owner": "over"
+    },
+    {
+     "name": "leaf",
+     "tris": 18349,
+     "inst": 1,
+     "shadow": true,
+     "cat": "foliage",
+     "owner": "over"
+    },
+    {
+     "name": "bark",
+     "tris": 17376,
+     "inst": 1,
+     "shadow": true,
+     "cat": "prop",
+     "owner": "over"
+    },
+    {
+     "name": "leaf",
+     "tris": 16042,
+     "inst": 1,
+     "shadow": true,
+     "cat": "foliage",
+     "owner": "over"
+    },
+    {
+     "name": "flat",
+     "tris": 14566,
+     "inst": 1,
+     "shadow": false,
+     "cat": "prop",
+     "owner": "over"
+    },
+    {
+     "name": "leaf",
+     "tris": 12951,
+     "inst": 1,
+     "shadow": true,
+     "cat": "foliage",
+     "owner": "over"
+    },
+    {
+     "name": "flat",
+     "tris": 12460,
+     "inst": 1,
+     "shadow": false,
+     "cat": "prop",
+     "owner": "over"
+    },
+    {
+     "name": "leaf",
+     "tris": 11512,
+     "inst": 1,
+     "shadow": true,
+     "cat": "foliage",
+     "owner": "over"
+    },
+    {
+     "name": "flat",
+     "tris": 10646,
+     "inst": 1,
+     "shadow": false,
+     "cat": "prop",
+     "owner": "over"
+    }
+   ],
+   "programList": [
+    {
+     "key": "036390d2",
+     "type": "MeshPhongMaterial",
+     "name": "",
+     "usedTimes": 2,
+     "materials": {
+      "MeshPhongMaterial <onBeforeCompile(){}>": 17
+     }
+    },
+    {
+     "key": "0c3a797e",
+     "type": "MeshStandardMaterial",
+     "name": "mage_texture",
+     "usedTimes": 12,
+     "materials": {
+      "MeshStandardMaterial:barbarian_texture <onBeforeCompile(){}>": 39,
+      "MeshStandardMaterial:mage_texture <onBeforeCompile(){}>": 12,
+      "MeshStandardMaterial:rogue_texture <onBeforeCompile(){}>": 96
+     }
+    },
+    {
+     "key": "0f0ffddf",
+     "type": "MeshLambertMaterial",
+     "name": "",
+     "usedTimes": 1,
+     "materials": {
+      "MeshLambertMaterial <onBeforeCompile(){}>": 24
+     }
+    },
+    {
+     "key": "10f844e2",
+     "type": "MeshBasicMaterial",
+     "name": "",
+     "usedTimes": 1,
+     "materials": {
+      "MeshBasicMaterial <onBeforeCompile(){}>": 2
+     }
+    },
+    {
+     "key": "15c6872b",
+     "type": "MeshLambertMaterial",
+     "name": "",
+     "usedTimes": 1,
+     "materials": {
+      "MeshLambertMaterial <windyBaked0.35|paint0.7>": 32
+     }
+    },
+    {
+     "key": "1a0bb9fd",
+     "type": "MeshLambertMaterial",
+     "name": "",
+     "usedTimes": 1,
+     "materials": {
+      "MeshLambertMaterial <windy0.12_0.05_0.6>": 137
+     }
+    },
+    {
+     "key": "2316a77c",
+     "type": "MeshPhongMaterial",
+     "name": "",
+     "usedTimes": 1,
+     "materials": {
+      "MeshPhongMaterial <(r,l)=>{t==null||t.call(i,r,l),Object.assign(r.uniforms,xc),r.vertexShader=r.vertexShader.replace(\"#include <common>\",`#include <common>\nvarying vec3 vWPos;\nvarying vec2 vWUv;`).replace(\"#include <begin_vertex>\",`#include <begin_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvWUv = uv;`),r.fragmentShader=r.fragmentShader.replace(\"#include <common>\",`#include <common>\n        varying vec3 vWPos;\n        varying vec2 vWUv;\n        uniform float uWTime;\n        uniform vec3 uWSun;\n        uniform vec3 uWSunCol;\n        uniform vec3 uWZenith;`).replace(\"#include <opaque_fragment>\",`{\n        vec2 wp = vWPos.xz * ${a};\n        vec2 fl = vec2(${s[0].toFixed(3)}, ${s[1].toFixed(3)}) * uWTime;\n        #ifdef USE_NORMALMAP\n          vec3 n1 = texture2D(normalMap, wp * 0.11 + fl * 0.11).xyz * 2.0 - 1.0;\n          vec3 n2 = texture2D(normalMap, wp.yx * 0.047 - fl.yx * 0.03 + 0.37).xyz * 2.0 - 1.0;\n          vec3 n3 = texture2D(normalMap, wp * 0.31 + fl * 0.4 + 0.11).xyz * 2.0 - 1.0;\n          vec2 rip = n1.xy * 0.5 + n2.xy * 0.7 + n3.xy * 0.22;\n        #else\n          vec2 rip = vec2(sin(wp.x * 1.7 + fl.x * 4.0) + sin(wp.y * 2.3 + fl.y * 4.0), cos(wp.x * 2.1 - fl.y * 3.0)) * 0.2;\n        #endif\n        vec3 wN = normalize(vec3(rip.x * 0.32, 1.0, rip.y * 0.32));\n        vec3 wV = normalize(cameraPosition - vWPos);\n        float cosV = clamp(dot(wN, wV), 0.0, 1.0);\n        float wf = 0.03 + 0.97 * pow(1.0 - cosV, 4.0);\n        vec3 wR = reflect(-wV, wN);\n        #ifdef USE_FOG\n          vec3 hor = fogColor;\n        #else\n          vec3 hor = uWZenith;\n        #endif\n        vec3 skyC = mix(hor * 0.92, uWZenith, pow(clamp(wR.y, 0.0, 1.0), 0.55));\n        float sunUp = smoothstep(-0.05, 0.15, uWSun.y);\n        float sd = max(dot(wR, normalize(uWSun)), 0.0);\n        vec3 glit = uWSunCol * (pow(sd, 420.0) * 3.0 + pow(sd, 36.0) * 0.22) * sunUp;\n        // looking down: the lit body colour, a little greener where the ripples face you\n        vec3 body = outgoingLight * (0.75 + 0.5 * cosV) + diffuseColor.rgb * hor * 0.18;\n        outgoingLight = mix(body, skyC, wf * (1.0 - ${o})) + glit;\n        float al = mix(diffuseColor.a, 1.0, clamp(wf * 1.4 + dot(glit, vec3(0.3)), 0.0, 1.0));\n        ${e.bank?\"float bk = smoothstep(0.0, 0.16, vWUv.x) * smoothstep(1.0, 0.84, vWUv.x); float foam = (1.0 - smoothstep(0.0, 0.3, bk)) * smoothstep(0.1, 0.6, rip.x + rip.y + 0.5); outgoingLight = mix(outgoingLight, hor * 1.1 + 0.08, foam * 0.35); al *= smoothstep(0.0, 0.5, bk);\":\"\"}\n        diffuseColor.a = al;\n      }\n      #include <opaque_fragment>`)}|water2|0.08,-0.6|1.000|0.000|1>": 2
+     }
+    },
+    {
+     "key": "245cf18d",
+     "type": "MeshLambertMaterial",
+     "name": "",
+     "usedTimes": 7,
+     "materials": {
+      "MeshLambertMaterial <onBeforeCompile(){}>": 26
+     }
+    },
+    {
+     "key": "280f9cee",
+     "type": "MeshLambertMaterial",
+     "name": "",
+     "usedTimes": 12,
+     "materials": {
+      "MeshLambertMaterial <(s,a)=>{t==null||t.call(i,s,a),s.vertexShader=s.vertexShader.replace(\"#include <common>\",`#include <common>\nvarying vec3 vPaintW;`).replace(\"#include <project_vertex>\",`#include <project_vertex>\n        {\n          vec4 pw = vec4(transformed, 1.0);\n          #ifdef USE_INSTANCING\n            pw = instanceMatrix * pw;\n          #endif\n          vPaintW = (modelMatrix * pw).xyz;\n        }`),s.fragmentShader=s.fragmentShader.replace(\"#include <common>\",`#include <common>\n        varying vec3 vPaintW;\n        float pHash(vec2 p) { p = mod(p, 289.0); return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }\n        float pNoise(vec2 p) {\n          vec2 i = floor(p), f = fract(p);\n          f = f * f * (3.0 - 2.0 * f);\n          return mix(mix(pHash(i), pHash(i + vec2(1.0, 0.0)), f.x), mix(pHash(i + vec2(0.0, 1.0)), pHash(i + vec2(1.0, 1.0)), f.x), f.y);\n        }`).replace(\"#include <color_fragment>\",`#include <color_fragment>\n        vec3 pFn = normalize(cross(dFdx(vPaintW), dFdy(vPaintW)));\n        {\n          vec3 an = abs(pFn);\n          vec2 pu = an.y > 0.6 ? vPaintW.xz : (an.x > an.z ? vPaintW.zy : vPaintW.xy);\n          float n1 = pNoise(pu * 0.55);\n          float n2 = pNoise(pu * vec2(2.3, 0.9) + 17.0);\n          float n3 = pNoise(pu * 7.0 + 51.0);\n          float m = n1 * 0.55 + n2 * 0.3 + n3 * 0.15;\n          float k = ${e.toFixed(2)};\n          diffuseColor.rgb *= 1.0 + (m - 0.5) * 0.3 * k;\n          diffuseColor.rgb += (n1 - 0.5) * vec3(0.018, 0.004, -0.022) * k;\n        }`).replace(\"#include <opaque_fragment>\",`{\n          float up = pFn.y * 0.5 + 0.5;\n          outgoingLight += diffuseColor.rgb * mix(vec3(0.075, 0.05, 0.03), vec3(0.03, 0.05, 0.085), up);\n        }\n        #include <opaque_fragment>`)}|paint1>": 25
+     }
+    },
+    {
+     "key": "2e02e0fb",
+     "type": "MeshLambertMaterial",
+     "name": "",
+     "usedTimes": 27,
+     "materials": {
+      "MeshLambertMaterial <onBeforeCompile(){}>": 43
+     }
+    },
+    {
+     "key": "31d2a0e8",
+     "type": "MeshStandardMaterial",
+     "name": "Main_Light",
+     "usedTimes": 7,
+     "materials": {
+      "MeshStandardMaterial:Eye_Black <onBeforeCompile(){}>": 1,
+      "MeshStandardMaterial:Eye_Lighter <onBeforeCompile(){}>": 1,
+      "MeshStandardMaterial:Eye_White <onBeforeCompile(){}>": 1,
+      "MeshStandardMaterial:Hooves <onBeforeCompile(){}>": 1,
+      "MeshStandardMaterial:Main <onBeforeCompile(){}>": 1,
+      "MeshStandardMaterial:Main_Dark <onBeforeCompile(){}>": 1,
+      "MeshStandardMaterial:Main_Light <onBeforeCompile(){}>": 1
+     }
+    },
+    {
+     "key": "32242926",
+     "type": "MeshLambertMaterial",
+     "name": "",
+     "usedTimes": 3,
+     "materials": {}
+    },
+    {
+     "key": "487d265e",
+     "type": "MeshBasicMaterial",
+     "name": "",
+     "usedTimes": 1,
+     "materials": {
+      "MeshBasicMaterial <onBeforeCompile(){}>": 1
+     }
+    },
+    {
+     "key": "48b7bdc2",
+     "type": "MeshStandardMaterial",
+     "name": "",
+     "usedTimes": 1,
+     "materials": {
+      "MeshStandardMaterial <onBeforeCompile(){}>": 8
+     }
+    },
+    {
+     "key": "5107e3e6",
+     "type": "MeshStandardMaterial",
+     "name": "Main",
+     "usedTimes": 20,
+     "materials": {
+      "MeshStandardMaterial:Eyes_Black <onBeforeCompile(){}>": 5,
+      "MeshStandardMaterial:Main <onBeforeCompile(){}>": 5,
+      "MeshStandardMaterial:Main_Light <onBeforeCompile(){}>": 5,
+      "MeshStandardMaterial:Nose <onBeforeCompile(){}>": 5
+     }
+    },
+    {
+     "key": "52e7bae4",
+     "type": "ShaderMaterial",
+     "name": "",
+     "usedTimes": 1,
+     "materials": {
+      "ShaderMaterial <onBeforeCompile(){}>": 1
+     }
+    },
+    {
+     "key": "567666b1",
+     "type": "MeshLambertMaterial",
+     "name": "",
+     "usedTimes": 8,
+     "materials": {
+      "MeshLambertMaterial <onBeforeCompile(){}>": 8
+     }
+    },
+    {
+     "key": "573b581f",
+     "type": "MeshStandardMaterial",
+     "name": "mage_texture",
+     "usedTimes": 12,
+     "materials": {
+      "MeshStandardMaterial:barbarian_texture <onBeforeCompile(){}>": 39,
+      "MeshStandardMaterial:mage_texture <onBeforeCompile(){}>": 12,
+      "MeshStandardMaterial:rogue_texture <onBeforeCompile(){}>": 96
+     }
+    },
+    {
+     "key": "68ad0acb",
+     "type": "MeshBasicMaterial",
+     "name": "",
+     "usedTimes": 1,
+     "materials": {
+      "MeshBasicMaterial <onBeforeCompile(){}>": 1
+     }
+    },
+    {
+     "key": "73f50104",
+     "type": "MeshLambertMaterial",
+     "name": "",
+     "usedTimes": 1,
+     "materials": {
+      "MeshLambertMaterial <windy0.16_0.2_1.2|paint0.6>": 13
+     }
+    },
+    {
+     "key": "75fa1490",
+     "type": "MeshBasicMaterial",
+     "name": "",
+     "usedTimes": 1,
+     "materials": {
+      "MeshBasicMaterial <onBeforeCompile(){}>": 1
+     }
+    },
+    {
+     "key": "79c2cb3c",
+     "type": "ShaderMaterial",
+     "name": "",
+     "usedTimes": 1,
+     "materials": {
+      "ShaderMaterial <onBeforeCompile(){}>": 1
+     }
+    },
+    {
+     "key": "82729e8a",
+     "type": "MeshPhongMaterial",
+     "name": "",
+     "usedTimes": 12,
+     "materials": {
+      "MeshPhongMaterial <onBeforeCompile(){}>": 30
+     }
+    },
+    {
+     "key": "9239ae2e",
+     "type": "MeshLambertMaterial",
+     "name": "",
+     "usedTimes": 1,
+     "materials": {
+      "MeshLambertMaterial <windy0.08_0.1_1|paint0.6>": 24
+     }
+    },
+    {
+     "key": "9d52aebc",
+     "type": "ShaderMaterial",
+     "name": "",
+     "usedTimes": 2,
+     "materials": {
+      "ShaderMaterial <onBeforeCompile(){}>": 2
+     }
+    },
+    {
+     "key": "a137249e",
+     "type": "MeshLambertMaterial",
+     "name": "",
+     "usedTimes": 1,
+     "materials": {
+      "MeshLambertMaterial <(s,a)=>{t==null||t.call(i,s,a),s.vertexShader=s.vertexShader.replace(\"#include <common>\",`#include <common>\nvarying vec3 vPaintW;`).replace(\"#include <project_vertex>\",`#include <project_vertex>\n        {\n          vec4 pw = vec4(transformed, 1.0);\n          #ifdef USE_INSTANCING\n            pw = instanceMatrix * pw;\n          #endif\n          vPaintW = (modelMatrix * pw).xyz;\n        }`),s.fragmentShader=s.fragmentShader.replace(\"#include <common>\",`#include <common>\n        varying vec3 vPaintW;\n        float pHash(vec2 p) { p = mod(p, 289.0); return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }\n        float pNoise(vec2 p) {\n          vec2 i = floor(p), f = fract(p);\n          f = f * f * (3.0 - 2.0 * f);\n          return mix(mix(pHash(i), pHash(i + vec2(1.0, 0.0)), f.x), mix(pHash(i + vec2(0.0, 1.0)), pHash(i + vec2(1.0, 1.0)), f.x), f.y);\n        }`).replace(\"#include <color_fragment>\",`#include <color_fragment>\n        vec3 pFn = normalize(cross(dFdx(vPaintW), dFdy(vPaintW)));\n        {\n          vec3 an = abs(pFn);\n          vec2 pu = an.y > 0.6 ? vPaintW.xz : (an.x > an.z ? vPaintW.zy : vPaintW.xy);\n          float n1 = pNoise(pu * 0.55);\n          float n2 = pNoise(pu * vec2(2.3, 0.9) + 17.0);\n          float n3 = pNoise(pu * 7.0 + 51.0);\n          float m = n1 * 0.55 + n2 * 0.3 + n3 * 0.15;\n          float k = ${e.toFixed(2)};\n          diffuseColor.rgb *= 1.0 + (m - 0.5) * 0.3 * k;\n          diffuseColor.rgb += (n1 - 0.5) * vec3(0.018, 0.004, -0.022) * k;\n        }`).replace(\"#include <opaque_fragment>\",`{\n          float up = pFn.y * 0.5 + 0.5;\n          outgoingLight += diffuseColor.rgb * mix(vec3(0.075, 0.05, 0.03), vec3(0.03, 0.05, 0.085), up);\n        }\n        #include <opaque_fragment>`)}|paint0.85>": 1
+     }
+    },
+    {
+     "key": "cf83d684",
+     "type": "MeshLambertMaterial",
+     "name": "",
+     "usedTimes": 1,
+     "materials": {
+      "MeshLambertMaterial <onBeforeCompile(){}>": 2
+     }
+    },
+    {
+     "key": "d7ffc0c5",
+     "type": "MeshLambertMaterial",
+     "name": "",
+     "usedTimes": 1,
+     "materials": {
+      "MeshLambertMaterial <i=>{i.uniforms.uRim=K1.color,i.uniforms.uRimK=K1.power,i.fragmentShader=i.fragmentShader.replace(\"#include <common>\",`#include <common>\nuniform vec3 uRim; uniform float uRimK;`).replace(\"#include <opaque_fragment>\",`float rimF = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 2.6);\n       float rimUp = 0.35 + 0.65 * saturate(normal.y * 0.5 + 0.6);\n       outgoingLight += uRim * rimF * rimUp * uRimK * (0.35 + diffuseColor.rgb);\n       // soft cloth shading: a touch of colour back into the shade side\n       outgoingLight += diffuseColor.rgb * 0.06;\n       #include <opaque_fragment>`)}>": 15
+     }
+    },
+    {
+     "key": "e4efc96f",
+     "type": "ShaderMaterial",
+     "name": "",
+     "usedTimes": 1,
+     "materials": {
+      "ShaderMaterial <onBeforeCompile(){}>": 1
+     }
+    },
+    {
+     "key": "e6dc7e3c",
+     "type": "ShaderMaterial",
+     "name": "",
+     "usedTimes": 1,
+     "materials": {
+      "ShaderMaterial <onBeforeCompile(){}>": 1
+     }
+    },
+    {
+     "key": "e906cbd9",
+     "type": "MeshLambertMaterial",
+     "name": "",
+     "usedTimes": 1,
+     "materials": {
+      "MeshLambertMaterial <onBeforeCompile(){}>": 1
+     }
+    },
+    {
+     "key": "ea643ab4",
+     "type": "MeshLambertMaterial",
+     "name": "",
+     "usedTimes": 2,
+     "materials": {
+      "MeshLambertMaterial <(s,a)=>{t==null||t.call(i,s,a),s.vertexShader=s.vertexShader.replace(\"#include <common>\",`#include <common>\nvarying vec3 vPaintW;`).replace(\"#include <project_vertex>\",`#include <project_vertex>\n        {\n          vec4 pw = vec4(transformed, 1.0);\n          #ifdef USE_INSTANCING\n            pw = instanceMatrix * pw;\n          #endif\n          vPaintW = (modelMatrix * pw).xyz;\n        }`),s.fragmentShader=s.fragmentShader.replace(\"#include <common>\",`#include <common>\n        varying vec3 vPaintW;\n        float pHash(vec2 p) { p = mod(p, 289.0); return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }\n        float pNoise(vec2 p) {\n          vec2 i = floor(p), f = fract(p);\n          f = f * f * (3.0 - 2.0 * f);\n          return mix(mix(pHash(i), pHash(i + vec2(1.0, 0.0)), f.x), mix(pHash(i + vec2(0.0, 1.0)), pHash(i + vec2(1.0, 1.0)), f.x), f.y);\n        }`).replace(\"#include <color_fragment>\",`#include <color_fragment>\n        vec3 pFn = normalize(cross(dFdx(vPaintW), dFdy(vPaintW)));\n        {\n          vec3 an = abs(pFn);\n          vec2 pu = an.y > 0.6 ? vPaintW.xz : (an.x > an.z ? vPaintW.zy : vPaintW.xy);\n          float n1 = pNoise(pu * 0.55);\n          float n2 = pNoise(pu * vec2(2.3, 0.9) + 17.0);\n          float n3 = pNoise(pu * 7.0 + 51.0);\n          float m = n1 * 0.55 + n2 * 0.3 + n3 * 0.15;\n          float k = ${e.toFixed(2)};\n          diffuseColor.rgb *= 1.0 + (m - 0.5) * 0.3 * k;\n          diffuseColor.rgb += (n1 - 0.5) * vec3(0.018, 0.004, -0.022) * k;\n        }`).replace(\"#include <opaque_fragment>\",`{\n          float up = pFn.y * 0.5 + 0.5;\n          outgoingLight += diffuseColor.rgb * mix(vec3(0.075, 0.05, 0.03), vec3(0.03, 0.05, 0.085), up);\n        }\n        #include <opaque_fragment>`)}|paint1>": 26
+     }
+    },
+    {
+     "key": "ea80e5cf",
+     "type": "MeshLambertMaterial",
+     "name": "",
+     "usedTimes": 24,
+     "materials": {
+      "MeshLambertMaterial <onBeforeCompile(){}>": 1
+     }
+    }
+   ],
+   "resources": {
+    "zone": "over",
+    "loaded": [
+     "over",
+     "castle"
+    ],
+    "geometries": {
+     "shared": 21,
+     "over": 320,
+     "castle": 125
+    },
+    "textures": {
+     "over": 24,
+     "shared": 10,
+     "castle": 2
+    }
+   },
+   "geometriesDrawn": [
+    "over/Barbarian_ArmLeft>BufferGeometry/445",
+    "over/Barbarian_ArmRight>BufferGeometry/393",
+    "over/Barbarian_Body>BufferGeometry/1012",
+    "over/Barbarian_Cape>BufferGeometry/53",
+    "over/Barbarian_Hat>BufferGeometry/529",
+    "over/Barbarian_Head>BufferGeometry/746",
+    "over/Barbarian_LegLeft>BufferGeometry/335",
+    "over/Barbarian_LegRight>BufferGeometry/411",
+    "over/Deer_1>BufferGeometry/828",
+    "over/Deer_2>BufferGeometry/2654",
+    "over/Deer_3>BufferGeometry/156",
+    "over/Deer_4>BufferGeometry/366",
+    "over/Deer_5>BufferGeometry/160",
+    "over/Deer_6>BufferGeometry/100",
+    "over/Deer_7>BufferGeometry/12",
+    "over/Mage_ArmLeft>BufferGeometry/330",
+    "over/Mage_ArmRight>BufferGeometry/330",
+    "over/Mage_Body>BufferGeometry/1275",
+    "over/Mage_Cape>BufferGeometry/56",
+    "over/Mage_Hat>BufferGeometry/402",
+    "over/Mage_Head>BufferGeometry/761",
+    "over/Mage_LegLeft>BufferGeometry/326",
+    "over/Mage_LegRight>BufferGeometry/326",
+    "over/Rogue_ArmLeft>BufferGeometry/440",
+    "over/Rogue_ArmLeft>BufferGeometry/440",
+    "over/Rogue_ArmRight>BufferGeometry/440",
+    "over/Rogue_ArmRight>BufferGeometry/440",
+    "over/Rogue_Body>BufferGeometry/1124",
+    "over/Rogue_Body>BufferGeometry/1124",
+    "over/Rogue_Cape>BufferGeometry/56",
+    "over/Rogue_Cape>BufferGeometry/56",
+    "over/Rogue_Head>BufferGeometry/907",
+    "over/Rogue_Head_Hooded>BufferGeometry/592",
+    "over/Rogue_LegLeft>BufferGeometry/300",
+    "over/Rogue_LegLeft>BufferGeometry/300",
+    "over/Rogue_LegRight>BufferGeometry/300",
+    "over/Rogue_LegRight>BufferGeometry/300",
+    "over/Wolf_1>BufferGeometry/2642",
+    "over/Wolf_2>BufferGeometry/1282",
+    "over/Wolf_3>BufferGeometry/32",
+    "over/Wolf_4>BufferGeometry/38",
+    "over/bark>BufferGeometry/31342",
+    "over/ember>BufferGeometry/78",
+    "over/far>BufferGeometry/9168",
+    "over/flat>BufferGeometry/15172",
+    "over/flat>BufferGeometry/18646",
+    "over/flat>BufferGeometry/20396",
+    "over/flat>BufferGeometry/2488",
+    "over/flat>BufferGeometry/2492",
+    "over/flat>BufferGeometry/3188",
+    "over/flat>BufferGeometry/45601",
+    "over/leaf>BufferGeometry/2552",
+    "over/leaf>BufferGeometry/36144",
+    "over/leaf>BufferGeometry/39150",
+    "over/leaf>BufferGeometry/41176",
+    "over/leaf>BufferGeometry/6532",
+    "over/leaf>BufferGeometry/7620",
+    "over/leaf>BufferGeometry/8752",
+    "over/metal>BufferGeometry/2991",
+    "over/overworld>BoxGeometry/24",
+    "over/overworld>BoxGeometry/24",
+    "over/overworld>BoxGeometry/24",
+    "over/overworld>BoxGeometry/24",
+    "over/overworld>BufferGeometry/110",
+    "over/overworld>BufferGeometry/378",
+    "over/overworld>BufferGeometry/378",
+    "over/overworld>BufferGeometry/432",
+    "over/overworld>BufferGeometry/48",
+    "over/overworld>BufferGeometry/86",
+    "over/overworld>CylinderGeometry/40",
+    "over/overworld>CylinderGeometry/40",
+    "over/overworld>CylinderGeometry/40",
+    "over/overworld>CylinderGeometry/40",
+    "over/planks>BufferGeometry/3604",
+    "over/planksDark>BufferGeometry/1136",
+    "over/plaster>BufferGeometry/888",
+    "over/shingle>BufferGeometry/654",
+    "over/stone>BufferGeometry/8260",
+    "over/terrain>BufferGeometry/25025",
+    "over/thatch>BufferGeometry/1571",
+    "over/window>BufferGeometry/1368",
+    "shared/>BufferGeometry/70",
+    "shared/>BufferGeometry/700",
+    "shared/>BufferGeometry/900",
+    "shared/sky>SphereGeometry/561"
+   ]
+  }
+ ],
+ "errors": []
+}

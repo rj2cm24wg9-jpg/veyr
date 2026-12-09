@@ -1,0 +1,195 @@
+{
+ "quality": "low",
+ "viewport": [
+  1280,
+  720
+ ],
+ "label": "HEADLESS (SwiftShader) - counts and look only",
+ "stats": {
+  "01-hearthfen-square": {
+   "calls": 254,
+   "tris": 779425,
+   "geos": 300,
+   "tex": 292,
+   "progs": 36,
+   "fps": 1.9673421207948514
+  },
+  "02-hearthfen-street": {
+   "calls": 265,
+   "tris": 777377,
+   "geos": 315,
+   "tex": 315,
+   "progs": 36,
+   "fps": 1.7909913136921096
+  },
+  "03-smithy-npc": {
+   "calls": 265,
+   "tris": 792776,
+   "geos": 315,
+   "tex": 322,
+   "progs": 36,
+   "fps": 1.9355463079454394
+  },
+  "04-hero-closeup": {
+   "calls": 153,
+   "tris": 604396,
+   "geos": 315,
+   "tex": 322,
+   "progs": 36,
+   "fps": 1.9047619047619047
+  },
+  "05-creek-water": {
+   "calls": 257,
+   "tris": 735226,
+   "geos": 324,
+   "tex": 341,
+   "progs": 36,
+   "fps": 1.4286734766769114
+  },
+  "06-forest-edge": {
+   "calls": 233,
+   "tris": 759253,
+   "geos": 329,
+   "tex": 347,
+   "progs": 36,
+   "fps": 1.1765397964586193
+  },
+  "07-deep-forest": {
+   "calls": 172,
+   "tris": 685118,
+   "geos": 331,
+   "tex": 347,
+   "progs": 36,
+   "fps": 1.5190642564180397
+  },
+  "08-castle-approach": {
+   "calls": 156,
+   "tris": 644520,
+   "geos": 337,
+   "tex": 347,
+   "progs": 36,
+   "fps": 1.6668055671306024
+  },
+  "09-dusk-village": {
+   "calls": 171,
+   "tris": 634542,
+   "geos": 337,
+   "tex": 347,
+   "progs": 36,
+   "fps": 2.727272727272727
+  },
+  "10-night-village": {
+   "calls": 225,
+   "tris": 716746,
+   "geos": 337,
+   "tex": 347,
+   "progs": 36,
+   "fps": 1.8181818181818181
+  },
+  "11-castle-hall-interior": {
+   "calls": 122,
+   "tris": 38143,
+   "geos": 444,
+   "tex": 382,
+   "progs": 37,
+   "fps": 4.411894467484383
+  },
+  "12-cookie-arena": {
+   "calls": 78,
+   "tris": 35589,
+   "geos": 444,
+   "tex": 382,
+   "progs": 37,
+   "fps": 4.477879276374569
+  },
+  "13-harrenvale-market": {
+   "calls": 223,
+   "tris": 407591,
+   "geos": 542,
+   "tex": 499,
+   "progs": 39,
+   "fps": 2.250056251406207
+  },
+  "14-kingsroad": {
+   "calls": 165,
+   "tris": 270248,
+   "geos": 577,
+   "tex": 539,
+   "progs": 39,
+   "fps": 1.7647577869937532
+  },
+  "15-blackwood": {
+   "calls": 67,
+   "tris": 233644,
+   "geos": 651,
+   "tex": 560,
+   "progs": 42,
+   "fps": 4.166666666666667
+  },
+  "16-hunt-deep": {
+   "calls": 106,
+   "tris": 257597,
+   "geos": 652,
+   "tex": 600,
+   "progs": 42,
+   "fps": 1.39538128793694
+  },
+  "17-kennels-interior": {
+   "calls": 85,
+   "tris": 77628,
+   "geos": 687,
+   "tex": 638,
+   "progs": 43,
+   "fps": 3.692421305270971
+  },
+  "18-mire-drear": {
+   "calls": 140,
+   "tris": 217376,
+   "geos": 731,
+   "tex": 707,
+   "progs": 46,
+   "fps": 2.64713668049063
+  },
+  "19-mire-water": {
+   "calls": 164,
+   "tris": 221511,
+   "geos": 772,
+   "tex": 727,
+   "progs": 46,
+   "fps": 2.903319461918159
+  },
+  "20-keep-court": {
+   "calls": 159,
+   "tris": 111619,
+   "geos": 834,
+   "tex": 828,
+   "progs": 49,
+   "fps": 3.692421305270971
+  },
+  "21-wasteland": {
+   "calls": 268,
+   "tris": 337202,
+   "geos": 901,
+   "tex": 984,
+   "progs": 56,
+   "fps": 3.5298270384750787
+  },
+  "22-waste-camp": {
+   "calls": 202,
+   "tris": 295372,
+   "geos": 925,
+   "tex": 1007,
+   "progs": 56,
+   "fps": 3.809886655872115
+  },
+  "23-citadel-hall": {
+   "calls": 196,
+   "tris": 93153,
+   "geos": 953,
+   "tex": 1114,
+   "progs": 57,
+   "fps": 3.692421305270971
+  }
+ },
+ "errors": []
+}

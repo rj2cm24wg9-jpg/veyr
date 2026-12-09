@@ -1,0 +1,800 @@
+{
+  "label": "HEADLESS",
+  "quality": "low",
+  "renderer": "Chromium headless, ANGLE on SwiftShader (software)",
+  "note": "bytes are computed from texture data for textures on scene materials that the renderer has uploaded; not read from a GPU",
+  "runs": [
+    {
+      "flag": false,
+      "blockTranscoder": false,
+      "toPlayMs": 48037,
+      "scene": {
+        "ktx2": {
+          "enabled": false,
+          "size": "1k",
+          "loaded": [],
+          "failed": []
+        },
+        "count": 35,
+        "bytes": 46792700,
+        "compressed": 0,
+        "compressedBytes": 0,
+        "canvas1k": 1,
+        "compressedSizes": []
+      },
+      "rendererTextures": 309,
+      "fetched": [
+        {
+          "file": "/models/adv_mage.glb",
+          "host": "same",
+          "bytes": 138704,
+          "ms": 299
+        },
+        {
+          "file": "/models/adv_knight.glb",
+          "host": "same",
+          "bytes": 716720,
+          "ms": 303
+        },
+        {
+          "file": "/models/adv_rogue.glb",
+          "host": "same",
+          "bytes": 144788,
+          "ms": 298
+        },
+        {
+          "file": "/models/adv_barbarian.glb",
+          "host": "same",
+          "bytes": 146272,
+          "ms": 292
+        },
+        {
+          "file": "/models/adv_rogue_hooded.glb",
+          "host": "same",
+          "bytes": 140004,
+          "ms": 284
+        },
+        {
+          "file": "/models/animal_wolf.glb",
+          "host": "same",
+          "bytes": 217172,
+          "ms": 250
+        },
+        {
+          "file": "/models/animal_stag.glb",
+          "host": "same",
+          "bytes": 200232,
+          "ms": 231
+        },
+        {
+          "file": "/models/animal_deer.glb",
+          "host": "same",
+          "bytes": 189432,
+          "ms": 290
+        },
+        {
+          "file": "/models/animal_horse.glb",
+          "host": "same",
+          "bytes": 221564,
+          "ms": 582
+        },
+        {
+          "file": "/models/skeleton_warrior.glb",
+          "host": "same",
+          "bytes": 596248,
+          "ms": 65
+        }
+      ],
+      "errors": []
+    },
+    {
+      "flag": true,
+      "blockTranscoder": false,
+      "toPlayMs": 55117,
+      "scene": {
+        "ktx2": {
+          "enabled": true,
+          "size": "512",
+          "loaded": [
+            "textures/shared_atlas_knight_512.ktx2",
+            "textures/shared_atlas_barbarian_512.ktx2",
+            "textures/shared_atlas_rogue_512.ktx2",
+            "textures/shared_atlas_rogue_512.ktx2",
+            "textures/shared_atlas_mage_512.ktx2",
+            "textures/shared_atlas_skeleton_512.ktx2"
+          ],
+          "failed": []
+        },
+        "count": 34,
+        "bytes": 20228883,
+        "compressed": 4,
+        "compressedBytes": 1398208,
+        "canvas1k": 1,
+        "compressedSizes": [
+          512,
+          512,
+          512,
+          512
+        ]
+      },
+      "rendererTextures": 308,
+      "fetched": [
+        {
+          "file": "/models/adv_mage.glb",
+          "host": "same",
+          "bytes": 138704,
+          "ms": 325
+        },
+        {
+          "file": "/models/adv_knight.glb",
+          "host": "same",
+          "bytes": 716720,
+          "ms": 261
+        },
+        {
+          "file": "/models/adv_rogue.glb",
+          "host": "same",
+          "bytes": 144788,
+          "ms": 254
+        },
+        {
+          "file": "/models/adv_barbarian.glb",
+          "host": "same",
+          "bytes": 146272,
+          "ms": 247
+        },
+        {
+          "file": "/models/adv_rogue_hooded.glb",
+          "host": "same",
+          "bytes": 140004,
+          "ms": 239
+        },
+        {
+          "file": "/models/animal_wolf.glb",
+          "host": "same",
+          "bytes": 217172,
+          "ms": 207
+        },
+        {
+          "file": "/models/animal_stag.glb",
+          "host": "same",
+          "bytes": 200232,
+          "ms": 189
+        },
+        {
+          "file": "/models/animal_deer.glb",
+          "host": "same",
+          "bytes": 189432,
+          "ms": 189
+        },
+        {
+          "file": "/models/animal_horse.glb",
+          "host": "same",
+          "bytes": 221564,
+          "ms": 155
+        },
+        {
+          "file": "/textures/shared_atlas_knight_512.ktx2",
+          "host": "same",
+          "bytes": 18312,
+          "ms": 13
+        },
+        {
+          "file": "/textures/shared_atlas_rogue_512.ktx2",
+          "host": "same",
+          "bytes": 23009,
+          "ms": 8
+        },
+        {
+          "file": "/textures/shared_atlas_barbarian_512.ktx2",
+          "host": "same",
+          "bytes": 19364,
+          "ms": 9
+        },
+        {
+          "file": "/textures/shared_atlas_mage_512.ktx2",
+          "host": "same",
+          "bytes": 22529,
+          "ms": 5
+        },
+        {
+          "file": "/basis/basis_transcoder.js",
+          "host": "same",
+          "bytes": 57529,
+          "ms": 16
+        },
+        {
+          "file": "/basis/basis_transcoder.wasm",
+          "host": "same",
+          "bytes": 527333,
+          "ms": 12
+        },
+        {
+          "file": "/models/skeleton_warrior.glb",
+          "host": "same",
+          "bytes": 596248,
+          "ms": 109
+        },
+        {
+          "file": "/textures/shared_atlas_skeleton_512.ktx2",
+          "host": "same",
+          "bytes": 25685,
+          "ms": 9
+        }
+      ],
+      "errors": []
+    },
+    {
+      "flag": false,
+      "blockTranscoder": false,
+      "toPlayMs": 48519,
+      "scene": {
+        "ktx2": {
+          "enabled": false,
+          "size": "1k",
+          "loaded": [],
+          "failed": []
+        },
+        "count": 35,
+        "bytes": 46792700,
+        "compressed": 0,
+        "compressedBytes": 0,
+        "canvas1k": 1,
+        "compressedSizes": []
+      },
+      "rendererTextures": 309,
+      "fetched": [
+        {
+          "file": "/models/adv_mage.glb",
+          "host": "same",
+          "bytes": 138704,
+          "ms": 410
+        },
+        {
+          "file": "/models/adv_knight.glb",
+          "host": "same",
+          "bytes": 716720,
+          "ms": 413
+        },
+        {
+          "file": "/models/adv_rogue.glb",
+          "host": "same",
+          "bytes": 144788,
+          "ms": 328
+        },
+        {
+          "file": "/models/adv_barbarian.glb",
+          "host": "same",
+          "bytes": 146272,
+          "ms": 322
+        },
+        {
+          "file": "/models/adv_rogue_hooded.glb",
+          "host": "same",
+          "bytes": 140004,
+          "ms": 312
+        },
+        {
+          "file": "/models/animal_wolf.glb",
+          "host": "same",
+          "bytes": 217172,
+          "ms": 271
+        },
+        {
+          "file": "/models/animal_stag.glb",
+          "host": "same",
+          "bytes": 200232,
+          "ms": 227
+        },
+        {
+          "file": "/models/animal_deer.glb",
+          "host": "same",
+          "bytes": 189432,
+          "ms": 227
+        },
+        {
+          "file": "/models/animal_horse.glb",
+          "host": "same",
+          "bytes": 221564,
+          "ms": 286
+        },
+        {
+          "file": "/models/skeleton_warrior.glb",
+          "host": "same",
+          "bytes": 596248,
+          "ms": 93
+        }
+      ],
+      "errors": []
+    },
+    {
+      "flag": true,
+      "blockTranscoder": false,
+      "toPlayMs": 53207,
+      "scene": {
+        "ktx2": {
+          "enabled": true,
+          "size": "512",
+          "loaded": [
+            "textures/shared_atlas_mage_512.ktx2",
+            "textures/shared_atlas_barbarian_512.ktx2",
+            "textures/shared_atlas_rogue_512.ktx2",
+            "textures/shared_atlas_rogue_512.ktx2",
+            "textures/shared_atlas_knight_512.ktx2",
+            "textures/shared_atlas_skeleton_512.ktx2"
+          ],
+          "failed": []
+        },
+        "count": 34,
+        "bytes": 20228883,
+        "compressed": 4,
+        "compressedBytes": 1398208,
+        "canvas1k": 1,
+        "compressedSizes": [
+          512,
+          512,
+          512,
+          512
+        ]
+      },
+      "rendererTextures": 308,
+      "fetched": [
+        {
+          "file": "/models/adv_mage.glb",
+          "host": "same",
+          "bytes": 138704,
+          "ms": 253
+        },
+        {
+          "file": "/models/adv_knight.glb",
+          "host": "same",
+          "bytes": 716720,
+          "ms": 782
+        },
+        {
+          "file": "/models/adv_rogue.glb",
+          "host": "same",
+          "bytes": 144788,
+          "ms": 311
+        },
+        {
+          "file": "/models/adv_barbarian.glb",
+          "host": "same",
+          "bytes": 146272,
+          "ms": 309
+        },
+        {
+          "file": "/models/adv_rogue_hooded.glb",
+          "host": "same",
+          "bytes": 140004,
+          "ms": 300
+        },
+        {
+          "file": "/models/animal_wolf.glb",
+          "host": "same",
+          "bytes": 217172,
+          "ms": 473
+        },
+        {
+          "file": "/models/animal_stag.glb",
+          "host": "same",
+          "bytes": 200232,
+          "ms": 454
+        },
+        {
+          "file": "/models/animal_deer.glb",
+          "host": "same",
+          "bytes": 189432,
+          "ms": 248
+        },
+        {
+          "file": "/models/animal_horse.glb",
+          "host": "same",
+          "bytes": 221564,
+          "ms": 422
+        },
+        {
+          "file": "/textures/shared_atlas_mage_512.ktx2",
+          "host": "same",
+          "bytes": 22529,
+          "ms": 13
+        },
+        {
+          "file": "/textures/shared_atlas_rogue_512.ktx2",
+          "host": "same",
+          "bytes": 23009,
+          "ms": 7
+        },
+        {
+          "file": "/textures/shared_atlas_barbarian_512.ktx2",
+          "host": "same",
+          "bytes": 19364,
+          "ms": 7
+        },
+        {
+          "file": "/basis/basis_transcoder.js",
+          "host": "same",
+          "bytes": 57529,
+          "ms": 10
+        },
+        {
+          "file": "/basis/basis_transcoder.wasm",
+          "host": "same",
+          "bytes": 527333,
+          "ms": 24
+        },
+        {
+          "file": "/textures/shared_atlas_knight_512.ktx2",
+          "host": "same",
+          "bytes": 18312,
+          "ms": 5
+        },
+        {
+          "file": "/models/skeleton_warrior.glb",
+          "host": "same",
+          "bytes": 596248,
+          "ms": 117
+        },
+        {
+          "file": "/textures/shared_atlas_skeleton_512.ktx2",
+          "host": "same",
+          "bytes": 25685,
+          "ms": 15
+        }
+      ],
+      "errors": []
+    },
+    {
+      "flag": false,
+      "blockTranscoder": false,
+      "toPlayMs": 47597,
+      "scene": {
+        "ktx2": {
+          "enabled": false,
+          "size": "1k",
+          "loaded": [],
+          "failed": []
+        },
+        "count": 35,
+        "bytes": 46792700,
+        "compressed": 0,
+        "compressedBytes": 0,
+        "canvas1k": 1,
+        "compressedSizes": []
+      },
+      "rendererTextures": 309,
+      "fetched": [
+        {
+          "file": "/models/adv_mage.glb",
+          "host": "same",
+          "bytes": 138704,
+          "ms": 271
+        },
+        {
+          "file": "/models/adv_knight.glb",
+          "host": "same",
+          "bytes": 716720,
+          "ms": 799
+        },
+        {
+          "file": "/models/adv_rogue.glb",
+          "host": "same",
+          "bytes": 144788,
+          "ms": 355
+        },
+        {
+          "file": "/models/adv_barbarian.glb",
+          "host": "same",
+          "bytes": 146272,
+          "ms": 348
+        },
+        {
+          "file": "/models/adv_rogue_hooded.glb",
+          "host": "same",
+          "bytes": 140004,
+          "ms": 244
+        },
+        {
+          "file": "/models/animal_wolf.glb",
+          "host": "same",
+          "bytes": 217172,
+          "ms": 556
+        },
+        {
+          "file": "/models/animal_stag.glb",
+          "host": "same",
+          "bytes": 200232,
+          "ms": 176
+        },
+        {
+          "file": "/models/animal_deer.glb",
+          "host": "same",
+          "bytes": 189432,
+          "ms": 175
+        },
+        {
+          "file": "/models/animal_horse.glb",
+          "host": "same",
+          "bytes": 221564,
+          "ms": 148
+        },
+        {
+          "file": "/models/skeleton_warrior.glb",
+          "host": "same",
+          "bytes": 596248,
+          "ms": 115
+        }
+      ],
+      "errors": []
+    },
+    {
+      "flag": true,
+      "blockTranscoder": false,
+      "toPlayMs": 54332,
+      "scene": {
+        "ktx2": {
+          "enabled": true,
+          "size": "512",
+          "loaded": [
+            "textures/shared_atlas_rogue_512.ktx2",
+            "textures/shared_atlas_rogue_512.ktx2",
+            "textures/shared_atlas_barbarian_512.ktx2",
+            "textures/shared_atlas_knight_512.ktx2",
+            "textures/shared_atlas_mage_512.ktx2",
+            "textures/shared_atlas_skeleton_512.ktx2"
+          ],
+          "failed": []
+        },
+        "count": 34,
+        "bytes": 20228883,
+        "compressed": 4,
+        "compressedBytes": 1398208,
+        "canvas1k": 1,
+        "compressedSizes": [
+          512,
+          512,
+          512,
+          512
+        ]
+      },
+      "rendererTextures": 308,
+      "fetched": [
+        {
+          "file": "/models/adv_mage.glb",
+          "host": "same",
+          "bytes": 138704,
+          "ms": 320
+        },
+        {
+          "file": "/models/adv_knight.glb",
+          "host": "same",
+          "bytes": 716720,
+          "ms": 631
+        },
+        {
+          "file": "/models/adv_rogue.glb",
+          "host": "same",
+          "bytes": 144788,
+          "ms": 315
+        },
+        {
+          "file": "/models/adv_barbarian.glb",
+          "host": "same",
+          "bytes": 146272,
+          "ms": 307
+        },
+        {
+          "file": "/models/adv_rogue_hooded.glb",
+          "host": "same",
+          "bytes": 140004,
+          "ms": 292
+        },
+        {
+          "file": "/models/animal_wolf.glb",
+          "host": "same",
+          "bytes": 217172,
+          "ms": 252
+        },
+        {
+          "file": "/models/animal_stag.glb",
+          "host": "same",
+          "bytes": 200232,
+          "ms": 235
+        },
+        {
+          "file": "/models/animal_deer.glb",
+          "host": "same",
+          "bytes": 189432,
+          "ms": 293
+        },
+        {
+          "file": "/models/animal_horse.glb",
+          "host": "same",
+          "bytes": 221564,
+          "ms": 562
+        },
+        {
+          "file": "/textures/shared_atlas_mage_512.ktx2",
+          "host": "same",
+          "bytes": 22529,
+          "ms": 6
+        },
+        {
+          "file": "/textures/shared_atlas_rogue_512.ktx2",
+          "host": "same",
+          "bytes": 23009,
+          "ms": 5
+        },
+        {
+          "file": "/textures/shared_atlas_barbarian_512.ktx2",
+          "host": "same",
+          "bytes": 19364,
+          "ms": 7
+        },
+        {
+          "file": "/textures/shared_atlas_knight_512.ktx2",
+          "host": "same",
+          "bytes": 18312,
+          "ms": 14
+        },
+        {
+          "file": "/basis/basis_transcoder.js",
+          "host": "same",
+          "bytes": 57529,
+          "ms": 20
+        },
+        {
+          "file": "/basis/basis_transcoder.wasm",
+          "host": "same",
+          "bytes": 527333,
+          "ms": 32
+        },
+        {
+          "file": "/models/skeleton_warrior.glb",
+          "host": "same",
+          "bytes": 596248,
+          "ms": 88
+        },
+        {
+          "file": "/textures/shared_atlas_skeleton_512.ktx2",
+          "host": "same",
+          "bytes": 25685,
+          "ms": 17
+        }
+      ],
+      "errors": []
+    }
+  ],
+  "fallback": {
+    "flag": true,
+    "blockTranscoder": true,
+    "toPlayMs": 50234,
+    "scene": {
+      "ktx2": {
+        "enabled": true,
+        "size": "512",
+        "loaded": [],
+        "failed": [
+          "textures/shared_atlas_rogue_512.ktx2",
+          "textures/shared_atlas_mage_512.ktx2",
+          "textures/shared_atlas_knight_512.ktx2",
+          "textures/shared_atlas_rogue_512.ktx2",
+          "textures/shared_atlas_barbarian_512.ktx2",
+          "textures/shared_atlas_skeleton_512.ktx2"
+        ]
+      },
+      "count": 35,
+      "bytes": 46792700,
+      "compressed": 0,
+      "compressedBytes": 0,
+      "canvas1k": 1,
+      "compressedSizes": []
+    },
+    "rendererTextures": 309,
+    "fetched": [
+      {
+        "file": "/models/adv_mage.glb",
+        "host": "same",
+        "bytes": 138704,
+        "ms": 326
+      },
+      {
+        "file": "/models/adv_knight.glb",
+        "host": "same",
+        "bytes": 716720,
+        "ms": 327
+      },
+      {
+        "file": "/models/adv_rogue.glb",
+        "host": "same",
+        "bytes": 144788,
+        "ms": 323
+      },
+      {
+        "file": "/models/adv_barbarian.glb",
+        "host": "same",
+        "bytes": 146272,
+        "ms": 318
+      },
+      {
+        "file": "/models/adv_rogue_hooded.glb",
+        "host": "same",
+        "bytes": 140004,
+        "ms": 309
+      },
+      {
+        "file": "/models/animal_wolf.glb",
+        "host": "same",
+        "bytes": 217172,
+        "ms": 276
+      },
+      {
+        "file": "/models/animal_stag.glb",
+        "host": "same",
+        "bytes": 200232,
+        "ms": 253
+      },
+      {
+        "file": "/models/animal_deer.glb",
+        "host": "same",
+        "bytes": 189432,
+        "ms": 250
+      },
+      {
+        "file": "/models/animal_horse.glb",
+        "host": "same",
+        "bytes": 221564,
+        "ms": 218
+      },
+      {
+        "file": "/textures/shared_atlas_mage_512.ktx2",
+        "host": "same",
+        "bytes": 22529,
+        "ms": 12
+      },
+      {
+        "file": "/textures/shared_atlas_knight_512.ktx2",
+        "host": "same",
+        "bytes": 18312,
+        "ms": 9
+      },
+      {
+        "file": "/textures/shared_atlas_rogue_512.ktx2",
+        "host": "same",
+        "bytes": 23009,
+        "ms": 8
+      },
+      {
+        "file": "/textures/shared_atlas_barbarian_512.ktx2",
+        "host": "same",
+        "bytes": 19364,
+        "ms": 8
+      },
+      {
+        "file": "/basis/basis_transcoder.js",
+        "host": "same",
+        "bytes": 0,
+        "ms": 8
+      },
+      {
+        "file": "/basis/basis_transcoder.wasm",
+        "host": "same",
+        "bytes": 0,
+        "ms": 9
+      },
+      {
+        "file": "/models/skeleton_warrior.glb",
+        "host": "same",
+        "bytes": 596248,
+        "ms": 87
+      },
+      {
+        "file": "/textures/shared_atlas_skeleton_512.ktx2",
+        "host": "same",
+        "bytes": 25685,
+        "ms": 10
+      }
+    ],
+    "errors": []
+  }
+}

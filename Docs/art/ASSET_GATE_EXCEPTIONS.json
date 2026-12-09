@@ -1,0 +1,318 @@
+{
+ "_": "Files that are in web/public today and fail a rule of the asset gate (web/scripts/check-assets.mjs, Docs/art/ASSET_GATE.md). Each entry covers one file, only for the rules listed, only while its content has this sha256. Do not add an entry to get a new asset through: fix the asset or its register row.",
+ "exceptions": [
+  {
+   "path": "art/keyart-sm.webp",
+   "sha256": "43c6fed326c1233ae79b7bef1c7a01378140ae2fbdad0300679f7109241987d8",
+   "rules": [
+    "rights"
+   ],
+   "decision": "D26",
+   "tracked_by": "D26",
+   "reason": "Source and rights are not recorded in the repository (\"provenance: ask owner\"). Shipped before the gate existed; stays only until the owner answers D26, then gets a source and rights or is replaced."
+  },
+  {
+   "path": "art/keyart.webp",
+   "sha256": "9fb31c811bd9f2e184c25e3d2d1c9f7e0c776d76e3d8cb6a818b14a16e4162a8",
+   "rules": [
+    "rights"
+   ],
+   "decision": "D26",
+   "tracked_by": "D26",
+   "reason": "Source and rights are not recorded in the repository (\"provenance: ask owner\"). Shipped before the gate existed; stays only until the owner answers D26, then gets a source and rights or is replaced."
+  },
+  {
+   "path": "art/panel.webp",
+   "sha256": "3d10ee2159899f3305842f5cf983873dab61c24bb3b5da4c7c3a703c978e5913",
+   "rules": [
+    "rights"
+   ],
+   "decision": "D26",
+   "tracked_by": "D26",
+   "reason": "Source and rights are not recorded in the repository (\"provenance: ask owner\"). Shipped before the gate existed; stays only until the owner answers D26, then gets a source and rights or is replaced. D26 as worded names only keyart*.webp and zone-*.webp; this file has the same unknown provenance and needs the same answer."
+  },
+  {
+   "path": "art/zone-castle.webp",
+   "sha256": "878728d33c8d64b4d3cff274927c9ced400dd19e00d75a0cce2a377f09fcd780",
+   "rules": [
+    "rights"
+   ],
+   "decision": "D26",
+   "tracked_by": "D26",
+   "reason": "Source and rights are not recorded in the repository (\"provenance: ask owner\"). Shipped before the gate existed; stays only until the owner answers D26, then gets a source and rights or is replaced."
+  },
+  {
+   "path": "art/zone-citadel.webp",
+   "sha256": "12eb629e8cbc59c2efeee4fae96d232f63044ab75d3029df717c2d7b089df087",
+   "rules": [
+    "rights"
+   ],
+   "decision": "D26",
+   "tracked_by": "D26",
+   "reason": "Source and rights are not recorded in the repository (\"provenance: ask owner\"). Shipped before the gate existed; stays only until the owner answers D26, then gets a source and rights or is replaced."
+  },
+  {
+   "path": "art/zone-hunt.webp",
+   "sha256": "fea8b05126a9ed41d1332b6cbe561a0ddc0e8274d652bde1dac0bc3d5031d2bd",
+   "rules": [
+    "rights"
+   ],
+   "decision": "D26",
+   "tracked_by": "D26",
+   "reason": "Source and rights are not recorded in the repository (\"provenance: ask owner\"). Shipped before the gate existed; stays only until the owner answers D26, then gets a source and rights or is replaced."
+  },
+  {
+   "path": "art/zone-keep.webp",
+   "sha256": "0dd904e8eff093d1f17ea8b08735b405f3956975ce84463a3ab562289125cfc7",
+   "rules": [
+    "rights"
+   ],
+   "decision": "D26",
+   "tracked_by": "D26",
+   "reason": "Source and rights are not recorded in the repository (\"provenance: ask owner\"). Shipped before the gate existed; stays only until the owner answers D26, then gets a source and rights or is replaced."
+  },
+  {
+   "path": "art/zone-kennel.webp",
+   "sha256": "baf391de22150aa273fcedaaa8a0cf4aedce28359c9336856fdc2731a0371514",
+   "rules": [
+    "rights"
+   ],
+   "decision": "D26",
+   "tracked_by": "D26",
+   "reason": "Source and rights are not recorded in the repository (\"provenance: ask owner\"). Shipped before the gate existed; stays only until the owner answers D26, then gets a source and rights or is replaced."
+  },
+  {
+   "path": "art/zone-kingdom.webp",
+   "sha256": "e24c51dda9536fc2663515e32bc0a1637fcc7460dd640845e459ae17dd8d53b1",
+   "rules": [
+    "rights"
+   ],
+   "decision": "D26",
+   "tracked_by": "D26",
+   "reason": "Source and rights are not recorded in the repository (\"provenance: ask owner\"). Shipped before the gate existed; stays only until the owner answers D26, then gets a source and rights or is replaced."
+  },
+  {
+   "path": "art/zone-mire.webp",
+   "sha256": "88b1ebdb6f8c5f46dcc45bb4f0a2bc98958de3f00ecd80d5f55089854caa3b7f",
+   "rules": [
+    "rights"
+   ],
+   "decision": "D26",
+   "tracked_by": "D26",
+   "reason": "Source and rights are not recorded in the repository (\"provenance: ask owner\"). Shipped before the gate existed; stays only until the owner answers D26, then gets a source and rights or is replaced."
+  },
+  {
+   "path": "art/zone-over.webp",
+   "sha256": "7f9ca78e77a5689a7f51a7c89cd2ef5ace6387eab57d82cc52efbbbce8646d54",
+   "rules": [
+    "rights"
+   ],
+   "decision": "D26",
+   "tracked_by": "D26",
+   "reason": "Source and rights are not recorded in the repository (\"provenance: ask owner\"). Shipped before the gate existed; stays only until the owner answers D26, then gets a source and rights or is replaced."
+  },
+  {
+   "path": "art/zone-waste.webp",
+   "sha256": "d00a9195f68838797a1622172742d257ce2f12b979a81253e370441246043109",
+   "rules": [
+    "rights"
+   ],
+   "decision": "D26",
+   "tracked_by": "D26",
+   "reason": "Source and rights are not recorded in the repository (\"provenance: ask owner\"). Shipped before the gate existed; stays only until the owner answers D26, then gets a source and rights or is replaced."
+  },
+  {
+   "path": "icon-180.png",
+   "sha256": "0c5167bfb5e8c2762b69f6cfe97d3ab94522ee7f320fcb94cbc85e018999b872",
+   "rules": [
+    "rights"
+   ],
+   "decision": "D26",
+   "tracked_by": "D26",
+   "reason": "Source and rights are not recorded in the repository (\"provenance: ask owner\"). Shipped before the gate existed; stays only until the owner answers D26, then gets a source and rights or is replaced. D26 as worded names only keyart*.webp and zone-*.webp; this file has the same unknown provenance and needs the same answer."
+  },
+  {
+   "path": "icon-512.png",
+   "sha256": "b14c2a41023381998a1a4905e862e389cd74758c2374765e925e2c13bd761553",
+   "rules": [
+    "rights"
+   ],
+   "decision": "D26",
+   "tracked_by": "D26",
+   "reason": "Source and rights are not recorded in the repository (\"provenance: ask owner\"). Shipped before the gate existed; stays only until the owner answers D26, then gets a source and rights or is replaced. D26 as worded names only keyart*.webp and zone-*.webp; this file has the same unknown provenance and needs the same answer."
+  },
+  {
+   "path": "icon.svg",
+   "sha256": "2ee5f8c934a64bb952b02ae81a4285b3c3f756f328cd7857a55450a479e8306e",
+   "rules": [
+    "rights"
+   ],
+   "decision": "D26",
+   "tracked_by": "D26",
+   "reason": "Source and rights are not recorded in the repository (\"provenance: ask owner\"). Shipped before the gate existed; stays only until the owner answers D26, then gets a source and rights or is replaced. D26 as worded names only keyart*.webp and zone-*.webp; this file has the same unknown provenance and needs the same answer."
+  },
+  {
+   "path": "models/adv_barbarian.glb",
+   "sha256": "7292a7f320fb8df067188a501fb704507e8f2b70d5708e6bed57a18928fa6ef7",
+   "rules": [
+    "lod",
+    "naming",
+    "ktx2"
+   ],
+   "decision": null,
+   "tracked_by": "GX-D08",
+   "reason": "Greybox model that predates the V6 asset rules: no LOD chain, pre-V6 file name, WebP atlas embedded (KTX2 arrives with GX-B02). Kept until its replacement lands (GX-D01 to GX-D06); retired by GX-D08."
+  },
+  {
+   "path": "models/adv_knight.glb",
+   "sha256": "29eb6466d0410ab81a13543f18245a811973fa038e255d0f631019ec83df1b16",
+   "rules": [
+    "lod",
+    "naming",
+    "ktx2"
+   ],
+   "decision": null,
+   "tracked_by": "GX-D08",
+   "reason": "Greybox model that predates the V6 asset rules: no LOD chain, pre-V6 file name, WebP atlas embedded (KTX2 arrives with GX-B02). Kept until its replacement lands (GX-D01 to GX-D06); retired by GX-D08."
+  },
+  {
+   "path": "models/adv_mage.glb",
+   "sha256": "acd13f4c99794715958a2b975ef4f76bd8f877d947af6711440b660926f5a4ea",
+   "rules": [
+    "lod",
+    "naming",
+    "ktx2"
+   ],
+   "decision": null,
+   "tracked_by": "GX-D08",
+   "reason": "Greybox model that predates the V6 asset rules: no LOD chain, pre-V6 file name, WebP atlas embedded (KTX2 arrives with GX-B02). Kept until its replacement lands (GX-D01 to GX-D06); retired by GX-D08."
+  },
+  {
+   "path": "models/adv_rogue.glb",
+   "sha256": "54bdc1b6399f112e3a41f6440dba76e8006b548950262c028784dc1dd6c86a77",
+   "rules": [
+    "lod",
+    "naming",
+    "ktx2"
+   ],
+   "decision": null,
+   "tracked_by": "GX-D08",
+   "reason": "Greybox model that predates the V6 asset rules: no LOD chain, pre-V6 file name, WebP atlas embedded (KTX2 arrives with GX-B02). Kept until its replacement lands (GX-D01 to GX-D06); retired by GX-D08."
+  },
+  {
+   "path": "models/adv_rogue_hooded.glb",
+   "sha256": "64e77cc062a324a37c7c608dad978851e00efbf43c7531f1523ac4efd2cea1bb",
+   "rules": [
+    "lod",
+    "naming",
+    "ktx2"
+   ],
+   "decision": null,
+   "tracked_by": "GX-D08",
+   "reason": "Greybox model that predates the V6 asset rules: no LOD chain, pre-V6 file name, WebP atlas embedded (KTX2 arrives with GX-B02). Kept until its replacement lands (GX-D01 to GX-D06); retired by GX-D08."
+  },
+  {
+   "path": "models/animal_deer.glb",
+   "sha256": "6dc932c70275aeba6c03a9205e8c744a621f8d75eefe674e989a1a314f5fea4a",
+   "rules": [
+    "lod",
+    "naming"
+   ],
+   "decision": null,
+   "tracked_by": "GX-D08",
+   "reason": "Greybox model that predates the V6 asset rules: no LOD chain, pre-V6 file name. Kept until its replacement lands (GX-D01 to GX-D06); retired by GX-D08."
+  },
+  {
+   "path": "models/animal_horse.glb",
+   "sha256": "7bd818c5ad57ce8b515c3c0692fa04db26fa7790c55e8a040ad55097f522b702",
+   "rules": [
+    "lod",
+    "naming"
+   ],
+   "decision": null,
+   "tracked_by": "GX-D08",
+   "reason": "Greybox model that predates the V6 asset rules: no LOD chain, pre-V6 file name. Kept until its replacement lands (GX-D01 to GX-D06); retired by GX-D08."
+  },
+  {
+   "path": "models/animal_husky.glb",
+   "sha256": "7bbd597dc09b28a255533706693185840ae43f03051b78f7ccef0e3a95701b23",
+   "rules": [
+    "lod",
+    "naming"
+   ],
+   "decision": null,
+   "tracked_by": "GX-D08",
+   "reason": "Greybox model that predates the V6 asset rules: no LOD chain, pre-V6 file name. Kept until its replacement lands (GX-D01 to GX-D06); retired by GX-D08."
+  },
+  {
+   "path": "models/animal_stag.glb",
+   "sha256": "0fe52425fc733f38bc45b8498693fad14f901af5ca1f70ec79e6e50ccb147866",
+   "rules": [
+    "lod",
+    "naming"
+   ],
+   "decision": null,
+   "tracked_by": "GX-D08",
+   "reason": "Greybox model that predates the V6 asset rules: no LOD chain, pre-V6 file name. Kept until its replacement lands (GX-D01 to GX-D06); retired by GX-D08."
+  },
+  {
+   "path": "models/animal_wolf.glb",
+   "sha256": "f94a7b28d6ea1d5a419707104644c51cbee5b7d59347b8153e9c8b068a24e30d",
+   "rules": [
+    "lod",
+    "naming"
+   ],
+   "decision": null,
+   "tracked_by": "GX-D08",
+   "reason": "Greybox model that predates the V6 asset rules: no LOD chain, pre-V6 file name. Kept until its replacement lands (GX-D01 to GX-D06); retired by GX-D08."
+  },
+  {
+   "path": "models/skeleton_mage.glb",
+   "sha256": "7416c10f59a6faf1a9d84f73e8e930737e9fd66aad9b26f512cbf1e4ed84057b",
+   "rules": [
+    "lod",
+    "naming",
+    "ktx2"
+   ],
+   "decision": null,
+   "tracked_by": "GX-D08",
+   "reason": "Greybox model that predates the V6 asset rules: no LOD chain, pre-V6 file name, WebP atlas embedded (KTX2 arrives with GX-B02). Kept until its replacement lands (GX-D01 to GX-D06); retired by GX-D08."
+  },
+  {
+   "path": "models/skeleton_minion.glb",
+   "sha256": "b54853fb6c8087e824fcf90a28963141c95bb7630e6b9dba00d237967de551d6",
+   "rules": [
+    "lod",
+    "naming",
+    "ktx2"
+   ],
+   "decision": null,
+   "tracked_by": "GX-D08",
+   "reason": "Greybox model that predates the V6 asset rules: no LOD chain, pre-V6 file name, WebP atlas embedded (KTX2 arrives with GX-B02). Kept until its replacement lands (GX-D01 to GX-D06); retired by GX-D08."
+  },
+  {
+   "path": "models/skeleton_rogue.glb",
+   "sha256": "9d5ec9464d493841e058b471e6b17330229d27479cac131babee9553448f8f04",
+   "rules": [
+    "lod",
+    "naming",
+    "ktx2"
+   ],
+   "decision": null,
+   "tracked_by": "GX-D08",
+   "reason": "Greybox model that predates the V6 asset rules: no LOD chain, pre-V6 file name, WebP atlas embedded (KTX2 arrives with GX-B02). Kept until its replacement lands (GX-D01 to GX-D06); retired by GX-D08."
+  },
+  {
+   "path": "models/skeleton_warrior.glb",
+   "sha256": "2daad4a4a4f6dc39a3a73e6bf93f9623281efb808a8329f356202ba22af4927d",
+   "rules": [
+    "lod",
+    "naming",
+    "ktx2"
+   ],
+   "decision": null,
+   "tracked_by": "GX-D08",
+   "reason": "Greybox model that predates the V6 asset rules: no LOD chain, pre-V6 file name, WebP atlas embedded (KTX2 arrives with GX-B02). Kept until its replacement lands (GX-D01 to GX-D06); retired by GX-D08."
+  }
+ ]
+}

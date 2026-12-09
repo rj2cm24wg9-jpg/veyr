@@ -1,0 +1,1587 @@
+{
+ "label": "HEADLESS (software renderer: layout and shading only, never performance, never the approval image)",
+ "headless": true,
+ "device": "software renderer, no GPU",
+ "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+ "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/151.0.7922.34 Safari/537.36",
+ "tier": "low",
+ "viewport": {
+  "w": 1280,
+  "h": 720,
+  "dpr": 1
+ },
+ "url": "http://127.0.0.1:4173/",
+ "commit": "60dcf9b",
+ "gameCommit": "60dcf9b",
+ "dirty": false,
+ "capturedAt": "2026-12-06T08:51:11.079Z",
+ "scenesSha256": "0f677613246b9fdb279ae253f970f354f7626ddb8626f7f0accbdc7c5351cd6b",
+ "settle": "lighting, fog, exposure and loaded geometry/texture counts unchanged over 3 readings 6 frames apart, with the hour re-applied before every frame",
+ "shots": {
+  "VQ-over-1": {
+   "scene": "VQ-over-1",
+   "set": "regional",
+   "title": "Hearthfen square",
+   "file": "VQ-over-1.jpg",
+   "zone": "over",
+   "hour": 10,
+   "weather": "zone",
+   "weatherApplied": true,
+   "seed": 1,
+   "at": {
+    "x": 1.5,
+    "z": -16
+   },
+   "settled": true,
+   "settleFrames": 44,
+   "lights": {
+    "intro": 0,
+    "sun": 3.995963718820862,
+    "hemi": 1.7244954648526076,
+    "exp": 1.0410518989188018,
+    "fog": 0.006467192565248088,
+    "fogC": "d0cbba",
+    "lantern": 0.000040938487299031455
+   },
+   "perf": {
+    "calls": 161,
+    "tris": 646064,
+    "geos": 305,
+    "tex": 292,
+    "progs": 37,
+    "fps": 2.142857142857143
+   },
+   "lum": 82.49
+  },
+  "VQ-over-2": {
+   "scene": "VQ-over-2",
+   "set": "regional",
+   "title": "Creek bridge",
+   "file": "VQ-over-2.jpg",
+   "zone": "over",
+   "hour": 9,
+   "weather": "zone",
+   "weatherApplied": true,
+   "seed": 1,
+   "at": {
+    "x": 3,
+    "z": 42
+   },
+   "settled": true,
+   "settleFrames": 42,
+   "lights": {
+    "intro": 0,
+    "sun": 3.9143310657596375,
+    "hemi": 1.7142913832199547,
+    "exp": 1.0570550463786998,
+    "fog": 0.010422551320844946,
+    "fogC": "c7c0ab",
+    "lantern": 5.969171789958014e-10
+   },
+   "perf": {
+    "calls": 257,
+    "tris": 735226,
+    "geos": 315,
+    "tex": 341,
+    "progs": 37,
+    "fps": 0.7143367383384409
+   },
+   "lum": 84.6
+  },
+  "VQ-over-3": {
+   "scene": "VQ-over-3",
+   "set": "regional",
+   "title": "Deep forest",
+   "file": "VQ-over-3.jpg",
+   "zone": "over",
+   "hour": 16,
+   "weather": "zone",
+   "weatherApplied": true,
+   "seed": 1,
+   "at": {
+    "x": -30,
+    "z": 100
+   },
+   "settled": true,
+   "settleFrames": 64,
+   "lights": {
+    "intro": 0,
+    "sun": 3.8888395061728396,
+    "hemi": 1.6722098765432098,
+    "exp": 1.0466812433454276,
+    "fog": 0.010499890762573379,
+    "fogC": "c7b99e",
+    "lantern": 6.983551317951608e-16
+   },
+   "perf": {
+    "calls": 184,
+    "tris": 685614,
+    "geos": 324,
+    "tex": 347,
+    "progs": 37,
+    "fps": 1.1429224527115873
+   },
+   "lum": 74.66
+  },
+  "VQ-castle-1": {
+   "scene": "VQ-castle-1",
+   "set": "regional",
+   "title": "Castle hall",
+   "file": "VQ-castle-1.jpg",
+   "zone": "castle",
+   "hour": 12,
+   "weather": "zone",
+   "weatherApplied": true,
+   "seed": 1,
+   "at": {
+    "x": 1200,
+    "z": 40
+   },
+   "settled": true,
+   "settleFrames": 63,
+   "lights": {
+    "intro": 0,
+    "sun": 0.45,
+    "hemi": 0.95,
+    "exp": 1.3198270421833842,
+    "fog": 0.02991638136353876,
+    "fogC": "1e1914",
+    "lantern": 6.999917848764334
+   },
+   "perf": {
+    "calls": 122,
+    "tris": 38143,
+    "geos": 403,
+    "tex": 382,
+    "progs": 37,
+    "fps": 9.231053263177428
+   },
+   "lum": 60.21
+  },
+  "VQ-castle-2": {
+   "scene": "VQ-castle-2",
+   "set": "regional",
+   "title": "Cookie's arena from the gallery",
+   "file": "VQ-castle-2.jpg",
+   "zone": "castle",
+   "hour": 12,
+   "weather": "zone",
+   "weatherApplied": true,
+   "seed": 1,
+   "at": {
+    "x": 1200,
+    "z": 86
+   },
+   "settled": true,
+   "settleFrames": 28,
+   "lights": {
+    "intro": 0,
+    "sun": 0.45,
+    "hemi": 0.95,
+    "exp": 1.3199995520383834,
+    "fog": 0.02999898362356954,
+    "fogC": "1e1814",
+    "lantern": 6.999999991490813
+   },
+   "perf": {
+    "calls": 78,
+    "tris": 35589,
+    "geos": 403,
+    "tex": 382,
+    "progs": 37,
+    "fps": 6.666666666666668
+   },
+   "lum": 59.17
+  },
+  "VQ-castle-3": {
+   "scene": "VQ-castle-3",
+   "set": "regional",
+   "title": "Castle exterior on its hill, from the forest approach",
+   "file": "VQ-castle-3.jpg",
+   "zone": "over",
+   "hour": 17.5,
+   "weather": "zone",
+   "weatherApplied": true,
+   "seed": 1,
+   "at": {
+    "x": 2,
+    "z": 138
+   },
+   "settled": true,
+   "settleFrames": 65,
+   "lights": {
+    "intro": 0,
+    "sun": 3.5080092592592598,
+    "hemi": 1.5874305555555557,
+    "exp": 1.0789593174600154,
+    "fog": 0.010597991884086735,
+    "fogC": "c3ae8f",
+    "lantern": 0.00011518178067629249
+   },
+   "perf": {
+    "calls": 157,
+    "tris": 644522,
+    "geos": 410,
+    "tex": 382,
+    "progs": 37,
+    "fps": 2.6869682042095833
+   },
+   "lum": 56.22
+  },
+  "VQ-kingdom-1": {
+   "scene": "VQ-kingdom-1",
+   "set": "regional",
+   "title": "Harrenvale market",
+   "file": "VQ-kingdom-1.jpg",
+   "zone": "kingdom",
+   "hour": 15,
+   "weather": "zone",
+   "weatherApplied": true,
+   "seed": 1,
+   "at": {
+    "x": 3000,
+    "z": 0
+   },
+   "settled": true,
+   "settleFrames": 49,
+   "lights": {
+    "intro": 0,
+    "sun": 3.977728395061728,
+    "hemi": 1.6944320987654322,
+    "exp": 1.0334324815473186,
+    "fog": 0.0065527176200653615,
+    "fogC": "d1c5b0",
+    "lantern": 5.115520526492327e-10
+   },
+   "perf": {
+    "calls": 223,
+    "tris": 407591,
+    "geos": 503,
+    "tex": 498,
+    "progs": 39,
+    "fps": 3.116964076989041
+   },
+   "lum": 118.24
+  },
+  "VQ-kingdom-2": {
+   "scene": "VQ-kingdom-2",
+   "set": "regional",
+   "title": "Kingsroad",
+   "file": "VQ-kingdom-2.jpg",
+   "zone": "kingdom",
+   "hour": 11,
+   "weather": "zone",
+   "weatherApplied": true,
+   "seed": 1,
+   "at": {
+    "x": 3000,
+    "z": -120
+   },
+   "settled": true,
+   "settleFrames": 28,
+   "lights": {
+    "intro": 0,
+    "sun": 4.077596371882087,
+    "hemi": 1.7346995464852608,
+    "exp": 1.0246618290322638,
+    "fog": 0.006500655341970368,
+    "fogC": "d0cdbf",
+    "lantern": 5.5030497053890495e-14
+   },
+   "perf": {
+    "calls": 165,
+    "tris": 270248,
+    "geos": 534,
+    "tex": 538,
+    "progs": 39,
+    "fps": 2.7695716395863808
+   },
+   "lum": 127.02
+  },
+  "VQ-kingdom-3": {
+   "scene": "VQ-kingdom-3",
+   "set": "regional",
+   "title": "West gatehouse close-up",
+   "file": "VQ-kingdom-3.jpg",
+   "zone": "kingdom",
+   "hour": 15,
+   "weather": "zone",
+   "weatherApplied": true,
+   "seed": 1,
+   "at": {
+    "x": 2942,
+    "z": 0
+   },
+   "settled": true,
+   "settleFrames": 28,
+   "lights": {
+    "intro": 0,
+    "sun": 3.977728395061728,
+    "hemi": 1.6944320987654322,
+    "exp": 1.033160422534527,
+    "fog": 0.006500007733970621,
+    "fogC": "d1c5b1",
+    "lantern": 5.321535831682823e-18
+   },
+   "perf": {
+    "calls": 214,
+    "tris": 376799,
+    "geos": 545,
+    "tex": 549,
+    "progs": 39,
+    "fps": 2.3076923076923075
+   },
+   "lum": 125.55
+  },
+  "VQ-hunt-1": {
+   "scene": "VQ-hunt-1",
+   "set": "regional",
+   "title": "Blackwood lodge",
+   "file": "VQ-hunt-1.jpg",
+   "zone": "hunt",
+   "hour": 14,
+   "weather": "zone",
+   "weatherApplied": true,
+   "seed": 1,
+   "at": {
+    "x": 4972,
+    "z": -70
+   },
+   "settled": true,
+   "settleFrames": 50,
+   "lights": {
+    "intro": 0,
+    "sun": 4.066617283950617,
+    "hemi": 1.7166543209876541,
+    "exp": 1.0200372091113368,
+    "fog": 0.01439768000445237,
+    "fogC": "707369",
+    "lantern": 2.515881753229345e-23
+   },
+   "perf": {
+    "calls": 67,
+    "tris": 233644,
+    "geos": 594,
+    "tex": 569,
+    "progs": 41,
+    "fps": 3.7502343896494352
+   },
+   "lum": 56.22
+  },
+  "VQ-hunt-2": {
+   "scene": "VQ-hunt-2",
+   "set": "regional",
+   "title": "Deep Blackwood",
+   "file": "VQ-hunt-2.jpg",
+   "zone": "hunt",
+   "hour": 17,
+   "weather": "zone",
+   "weatherApplied": true,
+   "seed": 1,
+   "at": {
+    "x": 5010,
+    "z": 40
+   },
+   "settled": true,
+   "settleFrames": 28,
+   "lights": {
+    "intro": 0,
+    "sun": 3.799891759259258,
+    "hemi": 1.6499768055555553,
+    "exp": 1.0593364477024665,
+    "fog": 0.014499018522741507,
+    "fogC": "706f61",
+    "lantern": 1.5788413571185763e-27
+   },
+   "perf": {
+    "calls": 106,
+    "tris": 257597,
+    "geos": 614,
+    "tex": 610,
+    "progs": 42,
+    "fps": 0.8053799379857297
+   },
+   "lum": 26.23
+  },
+  "VQ-hunt-3": {
+   "scene": "VQ-hunt-3",
+   "set": "regional",
+   "title": "Kennel cave mouth",
+   "file": "VQ-hunt-3.jpg",
+   "zone": "hunt",
+   "hour": 14,
+   "weather": "zone",
+   "weatherApplied": true,
+   "seed": 1,
+   "at": {
+    "x": 5010,
+    "z": 114
+   },
+   "settled": true,
+   "settleFrames": 28,
+   "lights": {
+    "intro": 0,
+    "sun": 4.066617283950617,
+    "hemi": 1.7166543209876541,
+    "exp": 1.0208197959559089,
+    "fog": 0.014499986116331914,
+    "fogC": "6f7369",
+    "lantern": 2.219945779202824e-31
+   },
+   "perf": {
+    "calls": 83,
+    "tris": 131279,
+    "geos": 615,
+    "tex": 610,
+    "progs": 42,
+    "fps": 3.7502343896494352
+   },
+   "lum": 111.02
+  },
+  "VQ-kennel-1": {
+   "scene": "VQ-kennel-1",
+   "set": "regional",
+   "title": "Kennel runs",
+   "file": "VQ-kennel-1.jpg",
+   "zone": "kennel",
+   "hour": 20,
+   "weather": "zone",
+   "weatherApplied": true,
+   "seed": 1,
+   "at": {
+    "x": 7000,
+    "z": 40
+   },
+   "settled": true,
+   "settleFrames": 71,
+   "lights": {
+    "intro": 0,
+    "sun": 0.45,
+    "hemi": 0.95,
+    "exp": 1.3199124568516216,
+    "fog": 0.02996048649619909,
+    "fogC": "1e1814",
+    "lantern": 6.999973765302943
+   },
+   "perf": {
+    "calls": 85,
+    "tris": 77628,
+    "geos": 649,
+    "tex": 648,
+    "progs": 43,
+    "fps": 4.999583368052759
+   },
+   "lum": 26.56
+  },
+  "VQ-kennel-2": {
+   "scene": "VQ-kennel-2",
+   "set": "regional",
+   "title": "Boe's den from its entry",
+   "file": "VQ-kennel-2.jpg",
+   "zone": "kennel",
+   "hour": 20,
+   "weather": "zone",
+   "weatherApplied": true,
+   "seed": 1,
+   "at": {
+    "x": 7000,
+    "z": 100.5
+   },
+   "settled": true,
+   "settleFrames": 28,
+   "lights": {
+    "intro": 0,
+    "sun": 0.45,
+    "hemi": 0.95,
+    "exp": 1.3199997487794368,
+    "fog": 0.029999481495863525,
+    "fogC": "1e1814",
+    "lantern": 6.9999999968265225
+   },
+   "perf": {
+    "calls": 65,
+    "tris": 72728,
+    "geos": 649,
+    "tex": 648,
+    "progs": 43,
+    "fps": 6.269030986924395
+   },
+   "lum": 29
+  },
+  "VQ-kennel-3": {
+   "scene": "VQ-kennel-3",
+   "set": "regional",
+   "title": "Bell gate",
+   "file": "VQ-kennel-3.jpg",
+   "zone": "kennel",
+   "hour": 20,
+   "weather": "zone",
+   "weatherApplied": true,
+   "seed": 1,
+   "at": {
+    "x": 7000,
+    "z": 88
+   },
+   "settled": true,
+   "settleFrames": 28,
+   "lights": {
+    "intro": 0,
+    "sun": 0.45,
+    "hemi": 0.95,
+    "exp": 1.3199999992525489,
+    "fog": 0.029999993013175602,
+    "fogC": "1e1814",
+    "lantern": 6.999999999999594
+   },
+   "perf": {
+    "calls": 74,
+    "tris": 73604,
+    "geos": 649,
+    "tex": 648,
+    "progs": 43,
+    "fps": 7.274049827241009
+   },
+   "lum": 27.89
+  },
+  "VQ-mire-1": {
+   "scene": "VQ-mire-1",
+   "set": "regional",
+   "title": "Drear",
+   "file": "VQ-mire-1.jpg",
+   "zone": "mire",
+   "hour": 14,
+   "weather": "zone",
+   "weatherApplied": true,
+   "seed": 1,
+   "at": {
+    "x": 8964,
+    "z": 50
+   },
+   "settled": true,
+   "settleFrames": 42,
+   "lights": {
+    "intro": 0,
+    "sun": 4.066617283950617,
+    "hemi": 1.7166543209876541,
+    "exp": 1.0216781263286987,
+    "fog": 0.02804289629802534,
+    "fogC": "5d5e52",
+    "lantern": 0.002347583015068457
+   },
+   "perf": {
+    "calls": 140,
+    "tris": 217376,
+    "geos": 700,
+    "tex": 717,
+    "progs": 46,
+    "fps": 2.5354969574037507
+   },
+   "lum": 57.02
+  },
+  "VQ-mire-2": {
+   "scene": "VQ-mire-2",
+   "set": "regional",
+   "title": "Open water",
+   "file": "VQ-mire-2.jpg",
+   "zone": "mire",
+   "hour": 14,
+   "weather": "zone",
+   "weatherApplied": true,
+   "seed": 1,
+   "at": {
+    "x": 9000,
+    "z": 0
+   },
+   "settled": true,
+   "settleFrames": 28,
+   "lights": {
+    "intro": 0,
+    "sun": 4.066617283950617,
+    "hemi": 1.7166543209876541,
+    "exp": 1.0200106321388764,
+    "fog": 0.028000420563135592,
+    "fogC": "5e5f52",
+    "lantern": 1.5281029070687837e-7
+   },
+   "perf": {
+    "calls": 164,
+    "tris": 221511,
+    "geos": 740,
+    "tex": 737,
+    "progs": 46,
+    "fps": 4.1094764527000835
+   },
+   "lum": 68.43
+  },
+  "VQ-mire-3": {
+   "scene": "VQ-mire-3",
+   "set": "regional",
+   "title": "Drowned bell and the leaning tower",
+   "file": "VQ-mire-3.jpg",
+   "zone": "mire",
+   "hour": 14,
+   "weather": "zone",
+   "weatherApplied": true,
+   "seed": 1,
+   "at": {
+    "x": 9007,
+    "z": -3
+   },
+   "settled": true,
+   "settleFrames": 28,
+   "lights": {
+    "intro": 0,
+    "sun": 4.066617283950617,
+    "hemi": 1.7166543209876541,
+    "exp": 1.0200074139164539,
+    "fog": 0.02800000445691185,
+    "fogC": "5e5f52",
+    "lantern": 1.1698446170543276e-11
+   },
+   "perf": {
+    "calls": 152,
+    "tris": 241391,
+    "geos": 750,
+    "tex": 737,
+    "progs": 46,
+    "fps": 2.6089225150012516
+   },
+   "lum": 71.33
+  },
+  "VQ-keep-1": {
+   "scene": "VQ-keep-1",
+   "set": "regional",
+   "title": "Keep courtyard",
+   "file": "VQ-keep-1.jpg",
+   "zone": "keep",
+   "hour": 12,
+   "weather": "zone",
+   "weatherApplied": true,
+   "seed": 1,
+   "at": {
+    "x": 11000,
+    "z": 40
+   },
+   "settled": true,
+   "settleFrames": 42,
+   "lights": {
+    "intro": 0,
+    "sun": 1.15,
+    "hemi": 1.5999999999999999,
+    "exp": 1.4978316108132883,
+    "fog": 0.020146562613152133,
+    "fogC": "3a4048",
+    "lantern": 4.898822202126613
+   },
+   "perf": {
+    "calls": 159,
+    "tris": 111615,
+    "geos": 796,
+    "tex": 834,
+    "progs": 49,
+    "fps": 3.1169640769891824
+   },
+   "lum": 16.79
+  },
+  "VQ-keep-2": {
+   "scene": "VQ-keep-2",
+   "set": "regional",
+   "title": "Broken ring (Finlay's arena) from its entry",
+   "file": "VQ-keep-2.jpg",
+   "zone": "keep",
+   "hour": 12,
+   "weather": "zone",
+   "weatherApplied": true,
+   "seed": 1,
+   "at": {
+    "x": 11000,
+    "z": 107
+   },
+   "settled": true,
+   "settleFrames": 29,
+   "lights": {
+    "intro": 0,
+    "sun": 1.15,
+    "hemi": 1.5999999999999999,
+    "exp": 1.4999931127322592,
+    "fog": 0.02000207466253807,
+    "fogC": "3a4048",
+    "lantern": 4.899999833882792
+   },
+   "perf": {
+    "calls": 144,
+    "tris": 109053,
+    "geos": 796,
+    "tex": 834,
+    "progs": 49,
+    "fps": 4.18614386381065
+   },
+   "lum": 16.35
+  },
+  "VQ-keep-3": {
+   "scene": "VQ-keep-3",
+   "set": "regional",
+   "title": "Outer bailey and walls overview",
+   "file": "VQ-keep-3.jpg",
+   "zone": "keep",
+   "hour": 12,
+   "weather": "zone",
+   "weatherApplied": true,
+   "seed": 1,
+   "at": {
+    "x": 11000,
+    "z": 25
+   },
+   "settled": true,
+   "settleFrames": 49,
+   "lights": {
+    "intro": 0,
+    "sun": 1.15,
+    "hemi": 1.5999999999999999,
+    "exp": 1.499999997026207,
+    "fog": 0.020000006700217135,
+    "fogC": "3a4048",
+    "lantern": 4.899999999998916
+   },
+   "perf": {
+    "calls": 164,
+    "tris": 112263,
+    "geos": 801,
+    "tex": 834,
+    "progs": 49,
+    "fps": 4.615952732644216
+   },
+   "lum": 15.9
+  },
+  "VQ-waste-1": {
+   "scene": "VQ-waste-1",
+   "set": "regional",
+   "title": "Ash Road",
+   "file": "VQ-waste-1.jpg",
+   "zone": "waste",
+   "hour": 13,
+   "weather": "zone",
+   "weatherApplied": true,
+   "seed": 1,
+   "at": {
+    "x": 13000,
+    "z": 0
+   },
+   "settled": true,
+   "settleFrames": 50,
+   "lights": {
+    "intro": 0,
+    "sun": 3.324431328395062,
+    "hemi": 1.7388847901234568,
+    "exp": 1.0081414686132617,
+    "fog": 0.015067367404613095,
+    "fogC": "8d8980",
+    "lantern": 0.0006272813761467847
+   },
+   "perf": {
+    "calls": 267,
+    "tris": 337156,
+    "geos": 862,
+    "tex": 988,
+    "progs": 56,
+    "fps": 4.477879276374803
+   },
+   "lum": 96.18
+  },
+  "VQ-waste-2": {
+   "scene": "VQ-waste-2",
+   "set": "regional",
+   "title": "Last rites camp",
+   "file": "VQ-waste-2.jpg",
+   "zone": "waste",
+   "hour": 18,
+   "weather": "zone",
+   "weatherApplied": true,
+   "seed": 1,
+   "at": {
+    "x": 12974,
+    "z": -92
+   },
+   "settled": true,
+   "settleFrames": 28,
+   "lights": {
+    "intro": 0,
+    "sun": 2.5730740740740745,
+    "hemi": 1.5249305555555557,
+    "exp": 1.0957909024593753,
+    "fog": 0.015000860761890429,
+    "fogC": "8c8175",
+    "lantern": 7.178500493462922e-8
+   },
+   "perf": {
+    "calls": 202,
+    "tris": 295372,
+    "geos": 885,
+    "tex": 1011,
+    "progs": 56,
+    "fps": 7.2005760460842225
+   },
+   "lum": 76.9
+  },
+  "VQ-waste-3": {
+   "scene": "VQ-waste-3",
+   "set": "regional",
+   "title": "Citadel on its mesa, from the Ash Road",
+   "file": "VQ-waste-3.jpg",
+   "zone": "waste",
+   "hour": 13,
+   "weather": "zone",
+   "weatherApplied": true,
+   "seed": 1,
+   "at": {
+    "x": 13000,
+    "z": 96
+   },
+   "settled": true,
+   "settleFrames": 28,
+   "lights": {
+    "intro": 0,
+    "sun": 3.324418133333334,
+    "hemi": 1.7388806666666667,
+    "exp": 1.0082224902151615,
+    "fog": 0.015000009639001674,
+    "fogC": "8d8980",
+    "lantern": 6.211878463412701e-12
+   },
+   "perf": {
+    "calls": 172,
+    "tris": 300420,
+    "geos": 888,
+    "tex": 1053,
+    "progs": 56,
+    "fps": 5.6
+   },
+   "lum": 78.23
+  },
+  "VQ-citadel-1": {
+   "scene": "VQ-citadel-1",
+   "set": "regional",
+   "title": "Citadel nave",
+   "file": "VQ-citadel-1.jpg",
+   "zone": "citadel",
+   "hour": 12,
+   "weather": "zone",
+   "weatherApplied": true,
+   "seed": 1,
+   "at": {
+    "x": 15000,
+    "z": 40
+   },
+   "settled": true,
+   "settleFrames": 50,
+   "lights": {
+    "intro": 0,
+    "sun": 1.15,
+    "hemi": 1.5999999999999999,
+    "exp": 1.4983653562071975,
+    "fog": 0.01992702464393841,
+    "fogC": "3b4048",
+    "lantern": 4.899255647960538
+   },
+   "perf": {
+    "calls": 196,
+    "tris": 93153,
+    "geos": 916,
+    "tex": 1160,
+    "progs": 57,
+    "fps": 6.562910181886512
+   },
+   "lum": 23.86
+  },
+  "VQ-citadel-2": {
+   "scene": "VQ-citadel-2",
+   "set": "regional",
+   "title": "Throne arena from the nave",
+   "file": "VQ-citadel-2.jpg",
+   "zone": "citadel",
+   "hour": 12,
+   "weather": "zone",
+   "weatherApplied": true,
+   "seed": 1,
+   "at": {
+    "x": 15000,
+    "z": 94
+   },
+   "settled": true,
+   "settleFrames": 28,
+   "lights": {
+    "intro": 0,
+    "sun": 1.15,
+    "hemi": 1.5999999999999999,
+    "exp": 1.4999953070870002,
+    "fog": 0.019999042100074384,
+    "fogC": "3a4048",
+    "lantern": 4.899999909899292
+   },
+   "perf": {
+    "calls": 189,
+    "tris": 92481,
+    "geos": 916,
+    "tex": 1160,
+    "progs": 57,
+    "fps": 8.30794793685924
+   },
+   "lum": 31.23
+  },
+  "VQ-citadel-3": {
+   "scene": "VQ-citadel-3",
+   "set": "regional",
+   "title": "Gate hall approach",
+   "file": "VQ-citadel-3.jpg",
+   "zone": "citadel",
+   "hour": 12,
+   "weather": "zone",
+   "weatherApplied": true,
+   "seed": 1,
+   "at": {
+    "x": 15000,
+    "z": 8
+   },
+   "settled": true,
+   "settleFrames": 28,
+   "lights": {
+    "intro": 0,
+    "sun": 1.15,
+    "hemi": 1.5999999999999999,
+    "exp": 1.499999990902919,
+    "fog": 0.019999990586353857,
+    "fogC": "3a4048",
+    "lantern": 4.899999999994078
+   },
+   "perf": {
+    "calls": 201,
+    "tris": 93503,
+    "geos": 920,
+    "tex": 1160,
+    "progs": 57,
+    "fps": 6.7750677506770485
+   },
+   "lum": 23.29
+  },
+  "VQ-char-1-front": {
+   "scene": "VQ-char-1",
+   "set": "character",
+   "title": "Player close-up: front and three-quarter",
+   "file": "VQ-char-1-front.jpg",
+   "zone": "over",
+   "hour": 10,
+   "weather": "zone",
+   "weatherApplied": true,
+   "seed": 1,
+   "at": {
+    "x": 1.5,
+    "z": -20
+   },
+   "closeCam": true,
+   "dist": 2.4,
+   "settled": true,
+   "settleFrames": 63,
+   "lights": {
+    "intro": 0,
+    "sun": 3.995963718820862,
+    "hemi": 1.7244954648526076,
+    "exp": 1.0410793329260228,
+    "fog": 0.006555062265845307,
+    "fogC": "d0cbba",
+    "lantern": 0.00005197302605060635
+   },
+   "perf": {
+    "calls": 155,
+    "tris": 604756,
+    "geos": 920,
+    "tex": 1160,
+    "progs": 57,
+    "fps": 1.7648096946878986
+   },
+   "lum": 72.07
+  },
+  "VQ-char-1-threequarter": {
+   "scene": "VQ-char-1",
+   "set": "character",
+   "title": "Player close-up: front and three-quarter",
+   "file": "VQ-char-1-threequarter.jpg",
+   "zone": "over",
+   "hour": 10,
+   "weather": "zone",
+   "weatherApplied": true,
+   "seed": 1,
+   "at": {
+    "x": 1.5,
+    "z": -20
+   },
+   "closeCam": true,
+   "dist": 2.4,
+   "settled": true,
+   "settleFrames": 30,
+   "lights": {
+    "intro": 0,
+    "sun": 3.9959485714285714,
+    "hemi": 1.7244935714285714,
+    "exp": 1.0408096982696442,
+    "fog": 0.006501491881473824,
+    "fogC": "d1cbba",
+    "lantern": 2.8330448619319055e-8
+   },
+   "perf": {
+    "calls": 155,
+    "tris": 604756,
+    "geos": 920,
+    "tex": 1160,
+    "progs": 57,
+    "fps": 1.1881423394522335
+   },
+   "lum": 71.99
+  },
+  "VQ-char-2": {
+   "scene": "VQ-char-2",
+   "set": "character",
+   "title": "Tanic close-up",
+   "file": "VQ-char-2.jpg",
+   "zone": "over",
+   "hour": 11,
+   "weather": "zone",
+   "weatherApplied": true,
+   "seed": 1,
+   "at": {
+    "x": -1.75,
+    "z": 6.42
+   },
+   "closeCam": true,
+   "dist": 2.4,
+   "settled": true,
+   "settleFrames": 29,
+   "lights": {
+    "intro": 0,
+    "sun": 4.077596371882087,
+    "hemi": 1.7346995464852608,
+    "exp": 1.0244809250296067,
+    "fog": 0.006500000000724091,
+    "fogC": "d0cdbf",
+    "lantern": 2.017113188995388e-21
+   },
+   "perf": {
+    "calls": 212,
+    "tris": 718959,
+    "geos": 926,
+    "tex": 1160,
+    "progs": 57,
+    "fps": 1.0084711577249128
+   },
+   "tries": 1,
+   "npcAt": {
+    "x": -3.35,
+    "z": 5.12
+   },
+   "lum": 83.67
+  },
+  "VQ-char-3": {
+   "scene": "VQ-char-3",
+   "set": "character",
+   "title": "Crowd at 10 m: Harrenvale market",
+   "file": "VQ-char-3.jpg",
+   "zone": "kingdom",
+   "hour": 12,
+   "weather": "zone",
+   "weatherApplied": true,
+   "seed": 1,
+   "at": {
+    "x": 2994,
+    "z": -5
+   },
+   "settled": true,
+   "settleFrames": 30,
+   "lights": {
+    "intro": 0,
+    "sun": 4.159229024943311,
+    "hemi": 1.744903628117914,
+    "exp": 1.008500669075873,
+    "fog": 0.00650000000001366,
+    "fogC": "cfcfc4",
+    "lantern": 5.200795250089672e-25
+   },
+   "perf": {
+    "calls": 242,
+    "tris": 407821,
+    "geos": 931,
+    "tex": 1160,
+    "progs": 57,
+    "fps": 2.857142857142857
+   },
+   "lum": 129.18
+  },
+  "VQ-x-dusk": {
+   "scene": "VQ-x-dusk",
+   "set": "extra",
+   "title": "Hearthfen square at dusk (19:36)",
+   "file": "VQ-x-dusk.jpg",
+   "zone": "over",
+   "hour": 19.6,
+   "weather": "zone",
+   "weatherApplied": true,
+   "seed": 1,
+   "at": {
+    "x": 1.5,
+    "z": -16
+   },
+   "settled": true,
+   "settleFrames": 43,
+   "lights": {
+    "intro": 0,
+    "sun": 2.1493055555555545,
+    "hemi": 1.299861111111111,
+    "exp": 1.1744402062440025,
+    "fog": 0.006500000000000057,
+    "fogC": "ab8773",
+    "lantern": 1.9130777680379458
+   },
+   "perf": {
+    "calls": 163,
+    "tris": 646424,
+    "geos": 931,
+    "tex": 1160,
+    "progs": 57,
+    "fps": 1.8460402436772725
+   },
+   "lum": 40.78
+  },
+  "VQ-x-night": {
+   "scene": "VQ-x-night",
+   "set": "extra",
+   "title": "Hearthfen square at night (22:30)",
+   "file": "VQ-x-night.jpg",
+   "zone": "over",
+   "hour": 22.5,
+   "weather": "zone",
+   "weatherApplied": true,
+   "seed": 1,
+   "at": {
+    "x": 1.5,
+    "z": -16
+   },
+   "settled": true,
+   "settleFrames": 58,
+   "lights": {
+    "intro": 0,
+    "sun": 0.9,
+    "hemi": 1.0220506535947713,
+    "exp": 1.327730525358029,
+    "fog": 0.006500000000000005,
+    "fogC": "30384c",
+    "lantern": 3.149948811760787
+   },
+   "perf": {
+    "calls": 156,
+    "tris": 642077,
+    "geos": 931,
+    "tex": 1160,
+    "progs": 57,
+    "fps": 1.7647577869936626
+   },
+   "lum": 42.49
+  },
+  "VQ-boss-cookie-intro": {
+   "scene": "VQ-boss-cookie",
+   "set": "boss",
+   "title": "Cookie: intro frame and fight frame",
+   "file": "VQ-boss-cookie-intro.jpg",
+   "zone": "castle",
+   "hour": 12,
+   "weather": "zone",
+   "weatherApplied": true,
+   "seed": 1,
+   "at": {
+    "x": 1200,
+    "z": 91.5
+   },
+   "settled": true,
+   "settleFrames": 51,
+   "lights": {
+    "intro": 1.5000000000002363,
+    "sun": 1.6,
+    "hemi": 0.9,
+    "exp": 1.150017688239397,
+    "fog": 0.011994016361595812,
+    "fogC": "4a3438",
+    "lantern": 54.807139851417766
+   },
+   "perf": {
+    "calls": 77,
+    "tris": 35233,
+    "geos": 931,
+    "tex": 1160,
+    "progs": 57,
+    "fps": 6.88569742278119
+   },
+   "boss": {
+    "x": 1200,
+    "y": 0,
+    "z": 99.4,
+    "yaw": 3.141592653589793,
+    "hp": 280,
+    "max": 280,
+    "st": "intro",
+    "phase": 1,
+    "puppet": false
+   },
+   "after": "intro-start",
+   "t": 1.6,
+   "lum": 147.61
+  },
+  "VQ-boss-cookie-fight": {
+   "scene": "VQ-boss-cookie",
+   "set": "boss",
+   "title": "Cookie: intro frame and fight frame",
+   "file": "VQ-boss-cookie-fight.jpg",
+   "zone": "castle",
+   "hour": 12,
+   "weather": "zone",
+   "weatherApplied": true,
+   "seed": 1,
+   "at": {
+    "x": 1200,
+    "z": 91.5
+   },
+   "settled": true,
+   "settleFrames": 51,
+   "lights": {
+    "intro": 0,
+    "sun": 1.6,
+    "hemi": 0.9,
+    "exp": 1.1500000001348172,
+    "fog": 0.011999999025848815,
+    "fogC": "4a3438",
+    "lantern": 7.000020852516666
+   },
+   "perf": {
+    "calls": 100,
+    "tris": 45475,
+    "geos": 933,
+    "tex": 1172,
+    "progs": 57,
+    "fps": 5.373455131650323
+   },
+   "boss": {
+    "x": 1200.2548827655446,
+    "y": 0,
+    "z": 94.84701693070919,
+    "yaw": 3.217598176143433,
+    "hp": 280,
+    "max": 280,
+    "st": "pecktell",
+    "phase": 1,
+    "puppet": false
+   },
+   "after": "intro-end",
+   "t": 4,
+   "lum": 83.64
+  },
+  "VQ-boss-boe-intro": {
+   "scene": "VQ-boss-boe",
+   "set": "boss",
+   "title": "Boe: intro frame and fight frame",
+   "file": "VQ-boss-boe-intro.jpg",
+   "zone": "kennel",
+   "hour": 12,
+   "weather": "zone",
+   "weatherApplied": true,
+   "seed": 1,
+   "at": {
+    "x": 7000,
+    "z": 104.5
+   },
+   "settled": true,
+   "settleFrames": 44,
+   "lights": {
+    "intro": 1.516699999999957,
+    "sun": 1.15,
+    "hemi": 1.5999999999999999,
+    "exp": 1.4999492773448846,
+    "fog": 0.019988475770971674,
+    "fogC": "3a4048",
+    "lantern": 54.78809071571016
+   },
+   "perf": {
+    "calls": 64,
+    "tris": 71214,
+    "geos": 933,
+    "tex": 1172,
+    "progs": 57,
+    "fps": 9.374707040405397
+   },
+   "boss": {
+    "x": 7000,
+    "y": 0,
+    "z": 120.83,
+    "yaw": 3.141592653589793,
+    "hp": 520,
+    "max": 520,
+    "st": "play",
+    "phase": 1,
+    "puppet": false
+   },
+   "after": "intro-start",
+   "t": 1.6,
+   "lum": 21.29
+  },
+  "VQ-boss-boe-fight": {
+   "scene": "VQ-boss-boe",
+   "set": "boss",
+   "title": "Boe: intro frame and fight frame",
+   "file": "VQ-boss-boe-fight.jpg",
+   "zone": "kennel",
+   "hour": 12,
+   "weather": "zone",
+   "weatherApplied": true,
+   "seed": 1,
+   "at": {
+    "x": 7000,
+    "z": 104.5
+   },
+   "settled": true,
+   "settleFrames": 44,
+   "lights": {
+    "intro": 0,
+    "sun": 1.15,
+    "hemi": 1.5999999999999999,
+    "exp": 1.4999999995984024,
+    "fog": 0.019999998071143988,
+    "fogC": "3a4048",
+    "lantern": 4.900025845231568
+   },
+   "perf": {
+    "calls": 70,
+    "tris": 73276,
+    "geos": 933,
+    "tex": 1172,
+    "progs": 57,
+    "fps": 11.42857142857143
+   },
+   "boss": {
+    "x": 7000,
+    "y": 0,
+    "z": 106.49591383733204,
+    "yaw": 3.141592653589793,
+    "hp": 520,
+    "max": 520,
+    "st": "play",
+    "phase": 1,
+    "puppet": false
+   },
+   "after": "intro-end",
+   "t": 4,
+   "lum": 34.67
+  },
+  "VQ-boss-finlay-intro": {
+   "scene": "VQ-boss-finlay",
+   "set": "boss",
+   "title": "Finlay: intro frame and fight frame",
+   "file": "VQ-boss-finlay-intro.jpg",
+   "zone": "keep",
+   "hour": 12,
+   "weather": "zone",
+   "weatherApplied": true,
+   "seed": 1,
+   "at": {
+    "x": 11000,
+    "z": 110.5
+   },
+   "settled": true,
+   "settleFrames": 28,
+   "lights": {
+    "intro": 1.5332999999998171,
+    "sun": 1.15,
+    "hemi": 1.5999999999999999,
+    "exp": 1.499999999999974,
+    "fog": 0.019999999998467324,
+    "fogC": "3a4048",
+    "lantern": 54.775046871299736
+   },
+   "perf": {
+    "calls": 141,
+    "tris": 107343,
+    "geos": 933,
+    "tex": 1172,
+    "progs": 57,
+    "fps": 5.29474055771289
+   },
+   "boss": {
+    "x": 11000,
+    "y": 0,
+    "z": 126.5,
+    "yaw": 3.141592653589793,
+    "hp": 1100,
+    "max": 1100,
+    "st": "intro",
+    "phase": 1,
+    "puppet": false
+   },
+   "after": "intro-start",
+   "t": 1.6,
+   "lum": 49.46
+  },
+  "VQ-boss-finlay-fight": {
+   "scene": "VQ-boss-finlay",
+   "set": "boss",
+   "title": "Finlay: intro frame and fight frame",
+   "file": "VQ-boss-finlay-fight.jpg",
+   "zone": "keep",
+   "hour": 12,
+   "weather": "zone",
+   "weatherApplied": true,
+   "seed": 1,
+   "at": {
+    "x": 11000,
+    "z": 110.5
+   },
+   "settled": true,
+   "settleFrames": 28,
+   "lights": {
+    "intro": 0,
+    "sun": 1.15,
+    "hemi": 1.5999999999999999,
+    "exp": 1.4999999999999991,
+    "fog": 0.019999999999999768,
+    "fogC": "3a4048",
+    "lantern": 4.900022007750673
+   },
+   "perf": {
+    "calls": 145,
+    "tris": 109055,
+    "geos": 933,
+    "tex": 1172,
+    "progs": 57,
+    "fps": 4.688232536333802
+   },
+   "boss": {
+    "x": 11000,
+    "y": 0,
+    "z": 114.18608800000031,
+    "yaw": 3.141592653589793,
+    "hp": 1100,
+    "max": 1100,
+    "st": "stalk",
+    "phase": 1,
+    "puppet": false
+   },
+   "after": "intro-end",
+   "t": 4,
+   "lum": 24.16
+  },
+  "VQ-boss-grave_king-intro": {
+   "scene": "VQ-boss-grave_king",
+   "set": "boss",
+   "title": "The Grave King: intro frame and fight frame",
+   "file": "VQ-boss-grave_king-intro.jpg",
+   "zone": "citadel",
+   "hour": 12,
+   "weather": "zone",
+   "weatherApplied": true,
+   "seed": 1,
+   "at": {
+    "x": 15000,
+    "z": 98.5
+   },
+   "settled": true,
+   "settleFrames": 28,
+   "lights": {
+    "intro": 1.5498000000000502,
+    "sun": 1.15,
+    "hemi": 1.5999999999999999,
+    "exp": 1.4999999999999991,
+    "fog": 0.01999999999999998,
+    "fogC": "3a4048",
+    "lantern": 54.76333184235321
+   },
+   "perf": {
+    "calls": 165,
+    "tris": 90827,
+    "geos": 934,
+    "tex": 1172,
+    "progs": 57,
+    "fps": 8.852168781349812
+   },
+   "boss": {
+    "x": 15000,
+    "y": 0,
+    "z": 114.5,
+    "yaw": 3.141592653589793,
+    "hp": 1800,
+    "max": 1800,
+    "st": "intro",
+    "phase": 1,
+    "puppet": false
+   },
+   "after": "intro-start",
+   "t": 1.6,
+   "lum": 19.07
+  },
+  "VQ-boss-grave_king-fight": {
+   "scene": "VQ-boss-grave_king",
+   "set": "boss",
+   "title": "The Grave King: intro frame and fight frame",
+   "file": "VQ-boss-grave_king-fight.jpg",
+   "zone": "citadel",
+   "hour": 12,
+   "weather": "zone",
+   "weatherApplied": true,
+   "seed": 1,
+   "at": {
+    "x": 15000,
+    "z": 98.5
+   },
+   "settled": true,
+   "settleFrames": 28,
+   "lights": {
+    "intro": 0,
+    "sun": 1.15,
+    "hemi": 1.5999999999999999,
+    "exp": 1.4999999999999991,
+    "fog": 0.01999999999999998,
+    "fogC": "3a4048",
+    "lantern": 4.9000219610365106
+   },
+   "perf": {
+    "calls": 190,
+    "tris": 92483,
+    "geos": 934,
+    "tex": 1172,
+    "progs": 57,
+    "fps": 8.853039543577845
+   },
+   "boss": {
+    "x": 15000,
+    "y": 0,
+    "z": 102.14322700000041,
+    "yaw": 3.141592653589793,
+    "hp": 1800,
+    "max": 1800,
+    "st": "stalk",
+    "phase": 1,
+    "puppet": false
+   },
+   "after": "intro-end",
+   "t": 4,
+   "lum": 30.21
+  }
+ },
+ "errors": [],
+ "nightCheck": {
+  "camera": "VQ-over-1 (Hearthfen square)",
+  "dayLum": 82.49,
+  "rule": "night reads as night when its mean luminance is under 35% of the same camera by day",
+  "VQ-x-dusk": {
+   "lum": 40.78,
+   "ofDay": 0.49
+  },
+  "VQ-x-night": {
+   "lum": 42.49,
+   "ofDay": 0.52
+  },
+  "nightReadsAsNight": false
+ }
+}

@@ -519,3 +519,11 @@
   - The `hitAt` lint rule (after CB-01).
   - BS-00 bosses on the marker interface.
   - `HitEvent.poise` stays 0 until CB-03.
+---
+
+## 2026-12-09 — J1-1 (Maker's Hands): the realm keeps the craft count
+
+- **Files:** `web/server/schema.sql`, `web/server/gen-seed.mjs`, `web/server/migrations/GP-maker_hands.sql` (generated), `web/server/rpc.test.mjs`.
+- **What changed:** `vm_characters` gains `crafts int` and `craft_counts jsonb` (both default 0/`'{}'`); new internal `vm_note_craft(p_char, p_recipe)` increments both under the caller's `vm_lock_char` and returns the new total; `vm_craft` returns `'crafts'` in its result; `vm_char_json` exposes `'crafts'`. `vm_note_craft` is not in the client API list, so the privileges loop revokes it.
+- **Owner SQL:** `web/server/migrations/GP-maker_hands.sql`, after `MP-06_hp_bounds.sql` and `GP-craft_level.sql`, then the new `seed.sql`; until it is run the realm crafts as today and counts nothing. Re-run `GP-maker_hands.sql` after any re-run of `GP-heal_cap.sql`, `GP-craft_level.sql` or `MP-06_hp_bounds.sql` — those migrations carry the older `vm_craft`, and the maker's version is the current one.
+- **Not done:** J1-2 (`vm_maker_pct`, `mark_maker` config, `vm_use` heal bonus), J1-3 (client rank display), J2 homestead.

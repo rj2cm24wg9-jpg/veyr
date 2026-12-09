@@ -159,6 +159,27 @@ alter table vm_members alter column zone set not null;
 -- Phase B: experience, kills by kind, and quest progress live on the character
 alter table vm_characters add column if not exists kill_counts jsonb not null default '{}'::jsonb;
 alter table vm_characters add column if not exists quests jsonb not null default '{}'::jsonb;
+
+-- GP-maker begin
+alter table vm_characters add column if not exists crafts int not null default 0;
+alter table vm_characters add column if not exists craft_counts jsonb not null default '{}'::jsonb;
+
+-- Internal: record one completed craft for a character. Not callable by clients (it is
+-- not in the api list, and the privileges loop revokes it). The caller must already
+-- hold vm_lock_char, so two crafts at once cannot race.
+create or replace function vm_note_craft(p_char uuid, p_recipe text) returns int
+language plpgsql security definer set search_path = public as $$
+declare v_n int;
+begin
+  update vm_characters
+    set crafts = crafts + 1,
+        craft_counts = jsonb_set(coalesce(craft_counts, '{}'::jsonb), array[p_recipe],
+                                 to_jsonb(coalesce((craft_counts ->> p_recipe)::int, 0) + 1))
+    where id = p_char
+    returning crafts into v_n;
+  return v_n;
+end $$;
+-- GP-maker end
 do $$
 begin
   if not exists (select 1 from pg_attribute where attrelid = to_regclass('vm_characters') and attname = 'xp' and not attisdropped) then
@@ -356,7 +377,7 @@ begin
     'flags', v_c.flags - 'gather_at', 'kills', v_c.kills, 'deaths', v_c.deaths, 'play_seconds', v_c.play_seconds,
     'level', v_l, 'xp', v_c.xp, 'xp_lo', v_lo, 'xp_hi', coalesce((v_lx->>v_l)::int, v_lo),
     'crowns', vm_count(p_char, 'coin_crown'), 'kill_counts', v_c.kill_counts, 'quests', v_c.quests,
-    'weapon', coalesce(v_w, 'Fists'), 'items', vm_items_json(p_char),
+    'crafts', v_c.crafts, 'weapon', coalesce(v_w, 'Fists'), 'items', vm_items_json(p_char),
     'last_world', v_c.last_world, 'place', v_place);
 end $$;
 
@@ -1192,7 +1213,8 @@ begin
                                              order by length(uid) desc, uid desc limit 1);
   end if;
   if v_d.slot <> 'none' and v_d.moveset not like '%pick%' then perform vm_equip_def(p_char, v_r.out_item); end if;
-  return jsonb_build_object('items', vm_items_json(p_char), 'made', v_r.out_item, 'n', v_n, 'mod', v_mod);
+  return jsonb_build_object('items', vm_items_json(p_char), 'made', v_r.out_item, 'n', v_n, 'mod', v_mod,
+                            'crafts', vm_note_craft(p_char, p_recipe));
 end $$;
 
 create or replace function vm_equip(p_player uuid, p_secret text, p_char uuid, p_uid text) returns jsonb

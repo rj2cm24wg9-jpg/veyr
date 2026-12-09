@@ -2036,8 +2036,9 @@ test("GP-heal: the owner's migration is the schema's own functions and runs twic
   await db.pg.exec(sql);
   const s = await setup("After");
   assert.equal((await db.pg.query("select vm_add_item($1::uuid, 'cons_bandage', 9) as n", [s.c.id])).rows[0].n, 4);
-  // the owner runs the later migration after this one: put today's vm_craft back for the tests that follow
+  // the owner runs the later migrations after this one: put today's vm_craft back for the tests that follow
   await db.pg.exec(readFileSync(new URL("./migrations/GP-craft_level.sql", import.meta.url), "utf8"));
+  await db.pg.exec(readFileSync(new URL("./migrations/GP-maker_hands.sql", import.meta.url), "utf8"));
 });
 
 test("migration API arrays match schema.sql", () => {
@@ -2323,16 +2324,133 @@ test("GP-craft-level: the realm refuses a craft below the recipe's level, takes 
   assert.equal((await call("vm_craft", { ...t.args, p_recipe: "recipe_stone_knife", p_station: "hand" })).made, "wpn_stone_knife");
 });
 
-test("GP-craft-level: the owner's migration is schema.sql's vm_craft and items.ts's levels, and runs twice", async () => {
+test("GP-craft-level: the owner's migration is items.ts's levels, and runs twice", async () => {
   const sql = readFileSync(new URL("./migrations/GP-craft_level.sql", import.meta.url), "utf8");
   const src = readFileSync(new URL("./schema.sql", import.meta.url), "utf8");
   const fns = sql.match(/create or replace function [\s\S]*?\n(?:end )?\$\$;/g);
   assert.equal(fns.length, 1);
   assert.ok(fns[0].startsWith("create or replace function vm_craft("));
-  assert.ok(src.includes(fns[0]), "vm_craft differs from schema.sql");
+  // vm_craft in this file is superseded by GP-maker_hands.sql (J1-1): the current
+  // vm_craft lives in schema.sql and GP-maker_hands.sql, and is checked there.
+  assert.ok(!src.includes(fns[0]), "GP-craft_level.sql's vm_craft must stay superseded");
   // a realm from before: no level anywhere
   await db.exec("update vm_recipes set level = 1");
   await db.exec(sql);
   await db.exec(sql);
   for (const r of RECIPES) assert.equal((await one("select level from vm_recipes where id = $1", [r.id])).level, r.level ?? 1, r.id);
+});
+
+// ------------------------------------------------------------------ GP-maker (J1-1): the realm keeps the craft count
+test("GP-maker: vm_craft counts one craft per call, returns the total, and vm_char_json exposes it", async () => {
+  // the GP-craft-level test above put the superseded vm_craft back; restore today's
+  await db.pg.exec(readFileSync(new URL("./migrations/GP-maker_hands.sql", import.meta.url), "utf8"));
+  const s = await setup("Maker");
+  const craft = () => call("vm_craft", { ...s.args, p_recipe: "recipe_stone_knife", p_station: "hand" });
+  const craftsOf = async () => one("select crafts, craft_counts from vm_characters where id = $1", [s.c.id]);
+  assert.equal((await craftsOf()).crafts, 0);
+  assert.deepEqual((await craftsOf()).craft_counts, {});
+  await give(s.c.id, "mat_flint", 4);
+  await give(s.c.id, "mat_wood", 2);
+  const first = await craft();
+  assert.equal(first.made, "wpn_stone_knife");
+  assert.equal(first.crafts, 1);
+  const second = await craft();
+  assert.equal(second.crafts, 2);
+  const row = await craftsOf();
+  assert.equal(row.crafts, 2);
+  assert.deepEqual(row.craft_counts, { recipe_stone_knife: 2 });
+  assert.equal((await me(s)).crafts, 2, "vm_char_json exposes crafts");
+  // using an item does not count as a craft
+  await give(s.c.id, "cons_bandage", 1);
+  const uid = (await me(s)).items.find((i) => i.def === "cons_bandage").uid;
+  await call("vm_use", { ...s.p, p_char: s.c.id, p_uid: uid });
+  assert.equal((await craftsOf()).crafts, 2, "vm_use never changes crafts");
+});
+
+test("GP-maker: a refused craft leaves the count unchanged", async () => {
+  const s = await setup("Refused");
+  const craftsOf = async () => (await one("select crafts from vm_characters where id = $1", [s.c.id])).crafts;
+  const craft = (recipe, station) => call("vm_craft", { ...s.args, p_recipe: recipe, p_station: station });
+  await assert.rejects(craft("recipe_nope", "hand"), /Unknown recipe/);
+  assert.equal(await craftsOf(), 0);
+  await assert.rejects(craft("recipe_stone_knife", "hand"), /materials/);
+  assert.equal(await craftsOf(), 0);
+  await give(s.c.id, "mat_steel", 3);
+  await give(s.c.id, "mat_leather", 1);
+  await assert.rejects(craft("recipe_steel_sword", "blacksmith"), /You need to be level 7/);
+  assert.equal(await craftsOf(), 0);
+  await setXp(s.c.id, LEVEL_XP[7 - 1]);
+  await assert.rejects(craft("recipe_steel_sword", "blacksmith"), /station/, "at the level, still no station in reach");
+  assert.equal(await craftsOf(), 0);
+  const smith = STATIONS.find((x) => x.id === "hv_smith");
+  await place(s.c.id, s.w.id, smith.zone, smith.x, smith.z);
+  await give(s.c.id, "wpn_fangbreaker");
+  await give(s.c.id, "mat_boe_fang", 1);
+  await give(s.c.id, "mat_steel", 2);
+  await give(s.c.id, "mat_wood", 2);
+  await assert.rejects(craft("recipe_fangbreaker", "blacksmith"), /already have one/);
+  assert.equal(await craftsOf(), 0);
+  assert.equal((await me(s)).crafts, 0);
+});
+
+test("GP-maker: trading, buying and enchanting do not count", async () => {
+  const s = await setup("NotCrafting");
+  await give(s.c.id, "mat_flint", 2);
+  await give(s.c.id, "mat_wood", 1);
+  assert.equal((await call("vm_craft", { ...s.args, p_recipe: "recipe_stone_knife", p_station: "hand" })).crafts, 1);
+  await give(s.c.id, "mat_bone", 2);
+  const traded = await call("vm_trade", { ...s.args, p_trade: "t_bandage" });
+  assert.equal(count(traded.items, "cons_bandage"), 1);
+  await place(s.c.id, s.w.id, "over", 4.6 + 13.5, -4.2);
+  await give(s.c.id, "coin_crown", 100);
+  await call("vm_buy", { ...s.args, p_shop: "hf_corrin", p_item: "cons_bandage", p_n: 1 });
+  const lectern = STATIONS.find((x) => x.kind === "enchanter");
+  await give(s.c.id, "wpn_iron_sword", 1, true);
+  await place(s.c.id, s.w.id, lectern.zone, lectern.x, lectern.z);
+  await give(s.c.id, "mat_ember_shard", 1);
+  await give(s.c.id, "mat_steel", 1);
+  const sword = (await me(s)).items.find((x) => x.def === "wpn_iron_sword");
+  await call("vm_enchant", { ...s.args, p_uid: sword.uid, p_mod: "keen" });
+  assert.equal((await one("select crafts from vm_characters where id = $1", [s.c.id])).crafts, 1);
+});
+
+test("GP-maker: vm_import_character starts a character at zero crafts", async () => {
+  const p = await player();
+  const imported = await call("vm_import_character", { ...p, p_payload: { source: "slot0:Maker", name: "Maker", look: {},
+    items: [{ def: "mat_wood", count: 5 }] } });
+  assert.equal(imported.crafts, 0, "an imported character starts earning from zero");
+});
+
+test("GP-maker: the migration runs twice on a schema without the block and leaves existing crafts alone", async () => {
+  const sql = readFileSync(new URL("./migrations/GP-maker_hands.sql", import.meta.url), "utf8");
+  const schema = readFileSync(new URL("./schema.sql", import.meta.url), "utf8");
+  const block = schema.split("-- GP-maker begin\n")[1].split("\n-- GP-maker end")[0];
+  assert.ok(sql.includes(block));
+  // every function the migration carries is the schema's own
+  for (const m of sql.matchAll(/create or replace function (vm_\w+)\([\s\S]*?\$\$[\s\S]*?\$\$;\n/g)) {
+    assert.ok(schema.includes(m[0]), m[1] + " differs from schema.sql");
+  }
+  // vm_note_craft is internal: it is not in the client API list
+  const api = [...sql.match(/api text\[\]\s*:=\s*array\[([\s\S]*?)\]/)[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
+  assert.ok(!api.includes("vm_note_craft"), "vm_note_craft must not be granted to clients");
+  const pg = new PGlite();
+  try {
+    await pg.exec(schema.replace(block, ""));
+    await assert.rejects(pg.query("select vm_note_craft('00000000-0000-0000-0000-000000000000'::uuid, 'recipe_stone_knife')"), /does not exist/);
+    await pg.exec(sql);
+    await pg.exec(sql);
+    const cols = (await pg.query("select column_name from information_schema.columns where table_name = 'vm_characters' and column_name in ('crafts', 'craft_counts')")).rows;
+    assert.equal(cols.length, 2);
+    // a character made before the migration keeps its count across a re-run
+    const { rows: [pl] } = await pg.query("select vm_register('maker-secret-that-is-long-enough') as id");
+    const { rows: [ch] } = await pg.query("insert into vm_characters (player_id, name, look) values ($1, 'Maker', '{}'::jsonb) returning id", [pl.id]);
+    await pg.query("update vm_characters set crafts = 5, craft_counts = '{\"recipe_stone_knife\": 5}'::jsonb where id = $1", [ch.id]);
+    await pg.exec(sql);
+    const row = (await pg.query("select crafts, craft_counts from vm_characters where id = $1", [ch.id])).rows[0];
+    assert.equal(row.crafts, 5);
+    assert.deepEqual(row.craft_counts, { recipe_stone_knife: 5 });
+    assert.equal((await pg.query("select vm_note_craft($1::uuid, 'recipe_stone_knife') as n", [ch.id])).rows[0].n, 6);
+  } finally {
+    await pg.close();
+  }
 });

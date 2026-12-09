@@ -1,0 +1,66 @@
+import { Armchair, Axe, Bed, Box, BrickWall, DoorOpen, Flag, Flame, Flower2, Hammer, House, Lamp, Layers, Package, RotateCw, Table, X } from "lucide-react";
+import type { GameApi, Hud } from "../game/Game";
+import { BUILD, pieceKinds } from "../game/systems/homestead";
+
+const glyphs = { floor: Layers, wall: BrickWall, doorway: DoorOpen, roof: House, stairs: Layers, fence: BrickWall, chest: Box, campfire: Flame, bed: Bed, bench: Hammer,
+  stone_floor: Layers, stone_wall: BrickWall, window: BrickWall, palisade: BrickWall, barrel: Package, strongbox: Box, table: Table, chair: Armchair,
+  torch: Flame, lantern: Lamp, planter: Flower2, banner: Flag };
+
+export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; api: GameApi; pad: boolean }) {
+  if (home.chest) return (
+    <div className="vm-home-modal" role="dialog" aria-modal="true" aria-label={home.chest.name}>
+      <section className="vm-home-panel vm-storage vm-scroll" onKeyDown={(event) => {
+        if (event.key !== "Tab") return;
+        const buttons = event.currentTarget.querySelectorAll<HTMLButtonElement>("button:not(:disabled)");
+        const first = buttons[0];
+        const last = buttons[buttons.length - 1];
+        if (event.target !== (event.shiftKey ? first : last)) return;
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      }}>
+        <header><div><small>HEARTHFEN · PERSONAL PLOT</small><h2>{home.chest.name} <span>{home.chest.stock.length} / {home.chest.slots}</span></h2></div><button autoFocus aria-label="Close chest" onClick={() => api.build("closeChest")}><X size={18} /></button></header>
+        <p>Transfer one item at a time. Equipped, modified and key items stay with you.</p>
+        <div className="vm-storage-columns">
+          <section aria-label="Chest contents"><h3>In the chest</h3>{home.chest.stock.length === 0 && <p>Nothing stored yet.</p>}
+            {home.chest.stock.map(({ id, name, n }) => <button key={id} disabled={home.busy} onClick={() => api.chest("withdraw", id)} aria-label={`Take ${name}`}>{name} <span>×{n} ↗</span></button>)}
+          </section>
+          <section aria-label="Bag contents"><h3>In your bag</h3>{home.chest.bag.length === 0 && <p>No storable items.</p>}
+            {home.chest.bag.map(({ id, name }) => <button key={id} disabled={home.busy} onClick={() => api.chest("deposit", id)} aria-label={`Store ${name}`}>{name}<span>↙</span></button>)}
+          </section>
+        </div>
+      </section>
+    </div>
+  );
+  if (!home.enabled) return <aside className="vm-home-entry">Personal homesteads are available in Single Player and do not sync to online realms.</aside>;
+  if (!home.building) return <button className="vm-home-entry vm-home-toggle" onClick={() => api.build("toggle")}><Hammer size={17} /> Homestead <kbd>{pad ? "L3" : "B"}</kbd></button>;
+  return (
+    <>
+      <div className="vm-home-reticle" aria-hidden="true" />
+      <section className="vm-home-panel vm-builder" aria-label="Homestead building" data-piece-count={home.count} data-valid={home.valid}>
+        <header>
+          <div><small>HEARTHFEN · PERSONAL PLOT</small><h2>Homestead <span>{home.count} / {home.limit}</span></h2></div>
+          <button aria-label="Exit build mode" onClick={() => api.build("toggle")}><X size={18} /></button>
+        </header>
+        <div className="vm-build-picker" aria-label="Building pieces">
+          {pieceKinds().filter((kind) => home.known.includes(kind) || kind === home.kind).map((kind) => {
+            const Glyph = glyphs[kind as keyof typeof glyphs] ?? Hammer;
+            return <button key={kind} aria-label={BUILD[kind].name} aria-pressed={kind === home.kind && !home.removing}
+              onClick={() => api.build("select", kind)}><Glyph size={17} /><span>{BUILD[kind].name}</span></button>;
+          })}
+        </div>
+        {pieceKinds().length > home.known.length && <small className="vm-build-help">{pieceKinds().length - home.known.length} more pieces to discover: carry new materials to see them.</small>}
+        <div className="vm-build-pricing" title={home.removing ? "Half of each material, rounded down" : "Available / needed"}>
+          <strong>{home.removing ? "Salvage" : BUILD[home.kind].name}</strong>
+          {home.cost.map(({ name, n, have }) => <span key={name} className={!home.removing && have < n ? "is-invalid" : ""}>{name} {home.removing ? `+${n}` : `${have}/${n}`}</span>)}
+        </div>
+        <p className={`vm-build-status ${home.valid ? "is-valid" : ""}`}>{home.status || (home.removing ? "Ready to salvage" : "Ready to place")}</p>
+        <div className="vm-build-actions">
+          <button aria-label="Rotate" onClick={() => api.build("rotate")}><RotateCw size={15} /> Rotate <kbd>{pad ? "Y" : "R"}</kbd></button>
+          <button aria-label="Salvage mode" aria-pressed={home.removing} onClick={() => api.build("removal")}><Axe size={15} /> Salvage <kbd>X</kbd></button>
+          <button aria-label={home.removing ? "Remove piece" : "Place piece"} disabled={!home.valid || home.busy} onClick={() => api.build("place")}>{home.removing ? "Remove" : "Place"} <kbd>{pad ? "A" : "E"}</kbd></button>
+        </div>
+        <small className="vm-build-help">{pad ? "Right stick to aim · ← / → pick" : "Aim and click to place · [ / ] pick"}</small>
+      </section>
+    </>
+  );
+}

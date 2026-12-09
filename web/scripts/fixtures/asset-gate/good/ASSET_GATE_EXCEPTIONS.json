@@ -1,0 +1,13 @@
+{
+ "exceptions": [
+  {
+   "path": "art/old-painting.png",
+   "rules": [
+    "rights"
+   ],
+   "decision": "D26",
+   "reason": "Shipped before the gate; waits for the owner's answer.",
+   "sha256": "f2d70010255690b946578c4161aa547c5dd613cd01008ab3170e25319eaa2beb"
+  }
+ ]
+}

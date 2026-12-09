@@ -1,0 +1,490 @@
+import type { Station } from "./zones.ts";
+import type { BaseStation } from "./base-stations.ts";
+
+/**
+ * Every item in the slice. Shared with the server (server/gen-seed.mjs writes vm_item_defs and
+ * the recipes from these), so a number changed here changes on both sides.
+ *
+ * Tiers: 0 village, 1 flint and leather, 2 stone tools, 3 copper, 4 iron, 5 steel, 6 black iron
+ * and the last uniques. A pick mines nodes up to its tier.
+ */
+
+export type Slot = "main" | "off" | "head" | "chest" | "hands" | "legs" | "feet" | "trinket" | "none";
+export type Rarity = "common" | "uncommon" | "rare" | "epic" | "legendary" | "unique";
+export type Family = "fists" | "dagger" | "sword" | "axe" | "mace" | "spear" | "greatsword" | "pick" | "shield" | "";
+export type Kind = "mat" | "weapon" | "armour" | "key" | "consumable" | "coin" | "trinket";
+
+export type ItemDef = {
+  id: string;
+  name: string;
+  kind: Kind;
+  stack: number;
+  damage: number;
+  stamLight: number;
+  stamHeavy: number;
+  range: number;
+  defence: number;
+  heal: number;
+  tier: number;
+  slot: Slot;
+  /** model and swing set (sword, knife, pick, smacko...) */
+  moveset: string;
+  family: Family;
+  element: "none" | "fire";
+  soulbound: boolean;
+  rarity: Rarity;
+  /** price in crowns at a shop; selling pays 30% */
+  value: number;
+  /** armour set this piece belongs to */
+  set?: string;
+  /** a unique weapon's or set's special rule, shown in the bag */
+  passive?: string;
+};
+
+export type RecipeDef<S extends string = Station> = {
+  id: string;
+  name: string;
+  out: string;
+  n?: number;
+  station: S;
+  inputs: { id: string; n: number }[];
+  /** the character level the recipe unlocks at (1 when absent); the craft list hides it until then and the realm refuses it */
+  level?: number;
+};
+
+export const RARITY_COLOR: Record<Rarity, string> = {
+  common: "#e8e0d0", uncommon: "#8fd18a", rare: "#7fb2ff", epic: "#c38cff", legendary: "#ffb052", unique: "#ffd86a",
+};
+
+const base = {
+  stack: 1, damage: 0, stamLight: 0, stamHeavy: 0, range: 0, defence: 0, heal: 0, tier: 0, slot: "none" as Slot, moveset: "", family: "" as Family,
+  element: "none" as const, soulbound: false, rarity: "common" as Rarity, value: 1,
+};
+
+function mat(id: string, name: string, value: number, tier = 0, rarity: Rarity = "common", stack = 99): ItemDef {
+  return { ...base, id, name, kind: "mat", stack, tier, value, rarity };
+}
+
+function weapon(
+  id: string, name: string, family: Family, damage: number, range: number, light: number, heavy: number, tier: number, value: number,
+  o: Partial<ItemDef> = {},
+): ItemDef {
+  const moveset = o.moveset ?? (family === "dagger" ? "knife" : family === "pick" ? "pick" : family);
+  return { ...base, id, name, kind: "weapon", family, damage, range, stamLight: light, stamHeavy: heavy, tier, slot: "main", value, ...o, moveset };
+}
+
+function armour(id: string, name: string, slot: Slot, defence: number, tier: number, value: number, o: Partial<ItemDef> = {}): ItemDef {
+  return { ...base, id, name, kind: "armour", slot, defence, tier, value, ...o };
+}
+
+function food(id: string, name: string, heal: number, value: number, o: Partial<ItemDef> = {}): ItemDef {
+  return { ...base, id, name, kind: "consumable", stack: 20, heal, value, ...o };
+}
+
+function key(id: string, name: string, o: Partial<ItemDef> = {}): ItemDef {
+  return { ...base, id, name, kind: "key", tier: 4, soulbound: true, rarity: "unique", value: 0, ...o };
+}
+
+/** A five-piece armour set: [head, chest, hands, legs, feet] defences. */
+function set(prefix: string, names: [string, string, string, string, string], defs: number[], tier: number, value: number, o: Partial<ItemDef> = {}) {
+  const slots: Slot[] = ["head", "chest", "hands", "legs", "feet"];
+  const share = [0.18, 0.34, 0.12, 0.24, 0.12];
+  return slots.map((slot, i) => armour(`arm_${prefix}_${slot}`, names[i], slot, defs[i], tier, Math.round(value * share[i]), o));
+}
+
+const LIST: ItemDef[] = [
+  // ---- coin
+  { ...base, id: "coin_crown", name: "Crowns", kind: "coin", stack: 99999, value: 1 },
+
+  // ---- materials
+  mat("mat_wood", "Wood", 1),
+  mat("mat_flint", "Flint", 1),
+  mat("mat_fibre", "Fibre", 1),
+  mat("mat_stone", "Stone", 1),
+  mat("mat_bone", "Bone", 2),
+  mat("mat_leather", "Leather", 4),
+  mat("mat_copper", "Copper", 4, 3),
+  mat("mat_iron", "Iron", 9, 4),
+  mat("mat_coal", "Coal", 5, 3),
+  mat("mat_steel", "Steel Ingot", 26, 5, "uncommon"),
+  mat("mat_wheat", "Wheat", 1),
+  mat("mat_meat", "Raw Meat", 3),
+  mat("mat_hound_hide", "Hound Hide", 14, 5, "uncommon"),
+  mat("mat_boe_fang", "Boe's Fang", 120, 5, "unique", 5),
+  mat("mat_black_iron", "Black Iron", 40, 6, "rare"),
+  mat("mat_ember_shard", "Ember Shard", 30, 5, "uncommon"),
+  mat("herb_marigold", "Marigold", 2),
+  mat("herb_rotcap", "Rotcap", 6, 0, "uncommon"),
+  mat("herb_widowsveil", "Widowsveil", 9, 0, "uncommon"),
+
+  // ---- weapons
+  weapon("wpn_fists", "Fists", "fists", 4, 1.2, 6, 14, 0, 0, { moveset: "fists" }),
+  weapon("wpn_stone_knife", "Stone Knife", "dagger", 10, 1.5, 7, 14, 1, 6),
+  weapon("wpn_stone_pick", "Stone Pick", "pick", 7, 1.6, 8, 16, 2, 8),
+  weapon("wpn_copper_pick", "Copper Pick", "pick", 9, 1.6, 8, 16, 3, 30),
+  weapon("wpn_copper_sword", "Copper Sword", "sword", 14, 1.9, 9, 18, 3, 40),
+  weapon("wpn_iron_sword", "Iron Sword", "sword", 19, 2, 10, 20, 4, 90),
+  weapon("wpn_iron_pick", "Iron Pick", "pick", 12, 1.6, 8, 16, 4, 80),
+  weapon("wpn_iron_axe", "Iron Axe", "axe", 23, 1.9, 12, 24, 4, 110, { passive: "Cleave: heavy swings hit everything in a wide arc." }),
+  weapon("wpn_iron_mace", "Iron Mace", "mace", 21, 1.8, 11, 22, 4, 105, { passive: "Stun: heavy swings stagger longer." }),
+  weapon("wpn_iron_spear", "Iron Spear", "spear", 18, 2.7, 9, 18, 4, 100, { passive: "Reach: strikes from further away." }),
+  weapon("wpn_steel_sword", "Steel Sword", "sword", 26, 2.05, 10, 20, 5, 240, { rarity: "uncommon" }),
+  weapon("wpn_steel_dagger", "Steel Dagger", "dagger", 19, 1.55, 6, 12, 5, 200, { rarity: "uncommon" }),
+  weapon("wpn_steel_greatsword", "Steel Greatsword", "greatsword", 35, 2.45, 15, 30, 5, 320, { rarity: "uncommon", passive: "Heavy: slow, but each heavy swing breaks guards." }),
+  weapon("wpn_ember_sword", "Emberforged Sword", "sword", 28, 2.05, 10, 20, 5, 480, { rarity: "rare", element: "fire", passive: "Ember edge: every hit burns, more so against cloth and wax." }),
+  weapon("wpn_blackiron_sword", "Black Iron Sword", "sword", 33, 2.1, 10, 20, 6, 700, { rarity: "rare" }),
+  weapon("wpn_fangbreaker", "Fangbreaker Pickaxe", "pick", 18, 1.7, 8, 16, 6, 0, { rarity: "rare", soulbound: true, passive: "Mines black iron." }),
+  weapon("wpn_cookie_blade", "Cookie's Blade", "sword", 22, 2, 9, 20, 4, 0, { moveset: "cookie_blade", soulbound: true, rarity: "unique", passive: "Lullaby: hits sometimes leave foes dizzy." }),
+  weapon("wpn_cookie_pick", "Cookie's Pickaxe", "pick", 16, 1.7, 8, 16, 4, 0, { moveset: "cookie_pick", soulbound: true, rarity: "unique", passive: "Breaks iron the seal kept from you." }),
+  weapon("wpn_smacko", "Smacko", "sword", 28, 1.9, 6, 13, 5, 0, { moveset: "smacko", soulbound: true, rarity: "unique", passive: "Smack: every fourth hit lands twice, and charged hits knock foes flying." }),
+  weapon("wpn_finlay_longsword", "Finlay's Longsword", "greatsword", 40, 2.35, 10, 21, 6, 0, { moveset: "finlay", soulbound: true, rarity: "unique", passive: "Captain's Riposte: after a parry, your next hit deals double." }),
+
+  // ---- shields
+  armour("arm_stump_shield", "Stump Shield", "off", 6, 0, 10, { moveset: "shield", family: "shield" }),
+  armour("arm_iron_shield", "Iron Heater Shield", "off", 10, 4, 120, { moveset: "shield", family: "shield" }),
+  armour("arm_steel_kite", "Steel Kite Shield", "off", 14, 5, 280, { moveset: "shield", family: "shield", rarity: "uncommon" }),
+
+  // ---- body armour
+  armour("arm_cloth", "Village Wool", "chest", 0, 0, 2),
+  ...set("leather", ["Leather Cap", "Leather Jerkin", "Leather Gloves", "Leather Trousers", "Leather Boots"], [2, 5, 1, 3, 1], 1, 70),
+  ...set("iron", ["Iron Helm", "Iron Mail", "Iron Gauntlets", "Iron Greaves", "Iron Boots"], [4, 9, 2, 6, 3], 4, 420),
+  ...set("steel", ["Steel Helm", "Steel Cuirass", "Steel Gauntlets", "Steel Legplates", "Steel Sabatons"], [6, 13, 3, 9, 4], 5, 980, { rarity: "uncommon" }),
+  ...set("hound", ["Houndhide Hood", "Houndhide Coat", "Houndhide Grips", "Houndhide Leggings", "Houndhide Boots"], [5, 11, 3, 7, 3], 5, 1100, { rarity: "rare", set: "hound" }),
+  ...set("bk", ["Black Knight Helm", "Black Knight Cuirass", "Black Knight Gauntlets", "Black Knight Greaves", "Black Knight Sabatons"], [8, 17, 4, 12, 5], 6, 0, { rarity: "legendary", set: "bk", soulbound: true }),
+
+  // ---- trinkets
+  { ...base, id: "trk_hound_bell", name: "Elspeth's Hound Bell", kind: "trinket", slot: "trinket", tier: 5, rarity: "rare", soulbound: true, value: 0, passive: "Hounds and wolves leave you be until you strike them." },
+
+  // ---- consumables
+  food("cons_bandage", "Bandage", 28, 6, { stack: 10 }),
+  food("cons_draught", "Healing Draught", 60, 28, { stack: 10, rarity: "uncommon" }),
+  food("cons_greater_draught", "Greater Draught", 110, 90, { stack: 10, rarity: "rare" }),
+  food("cons_rot_tonic", "Rot Tonic", 25, 40, { stack: 10, rarity: "uncommon", passive: "Clears rot and the Mire's sickness." }),
+  food("cons_bread", "Harrenvale Loaf", 30, 8),
+  food("cons_roast", "Roast Meat", 42, 12),
+  food("cons_stew", "Hunter's Stew", 75, 30, { rarity: "uncommon" }),
+
+  // ---- keys and quest items
+  key("key_cookie_core", "Cookie's Core"),
+  key("key_red_collar", "Boe's Red Collar"),
+  key("key_crown_shard", "Crown Shard", { tier: 7 }),
+
+  // ---- Chapter II: the Undead Wasteland
+  mat("mat_grave_iron", "Grave Iron", 60, 7, "rare"),
+  mat("mat_grave_dust", "Grave Dust", 8, 6, "uncommon"),
+  mat("mat_tallow", "Tallow", 6, 5),
+  mat("mat_ruined_banner", "Ruined Banner", 40, 6, "rare", 10),
+  food("cons_last_rites", "Last Rites Draught", 160, 140, { stack: 10, rarity: "epic" }),
+  weapon("wpn_graveiron_sword", "Grave Iron Sword", "sword", 39, 2.15, 10, 20, 7, 1100, { rarity: "epic" }),
+  weapon("wpn_graveiron_axe", "Grave Iron Axe", "axe", 44, 1.95, 12, 24, 7, 1150, { rarity: "epic" }),
+  weapon("wpn_grave_blade", "Grave King's Blade", "greatsword", 52, 2.45, 11, 22, 7, 0, { moveset: "greatsword", soulbound: true, rarity: "unique", passive: "Soul Harvest: each kill restores 12 health." }),
+  weapon("wpn_soulbreaker_pick", "Soulbreaker Pickaxe", "pick", 22, 1.7, 8, 16, 7, 0, { soulbound: true, rarity: "unique", passive: "Breaks grave iron and the ore under noble tombs." }),
+  armour("arm_gi_head", "Grave Iron Helm", "head", 15, 7, 600, { rarity: "epic" }),
+  armour("arm_gi_chest", "Grave Iron Hauberk", "chest", 26, 7, 1000, { rarity: "epic" }),
+  armour("arm_gi_hands", "Grave Iron Gauntlets", "hands", 10, 7, 450, { rarity: "epic" }),
+  armour("arm_gi_legs", "Grave Iron Greaves", "legs", 18, 7, 700, { rarity: "epic" }),
+  armour("arm_gi_feet", "Grave Iron Sabatons", "feet", 10, 7, 450, { rarity: "epic" }),
+
+  weapon("wpn_steel_spear", "Steel Pike", "spear", 24, 2.8, 10, 20, 5, 260, { rarity: "uncommon", passive: "Reach: strikes from further away." }),
+  weapon("wpn_blackiron_mace", "Black Iron Mace", "mace", 30, 1.85, 11, 22, 6, 720, { rarity: "rare", passive: "Stun: heavy swings stagger longer." }),
+  weapon("wpn_graveiron_dagger", "Grave Iron Dirk", "dagger", 28, 1.6, 7, 14, 7, 850, { rarity: "epic" }),
+  armour("arm_gi_shield", "Grave Iron Ward", "off", 18, 7, 760, { moveset: "shield", family: "shield", rarity: "epic" }),
+  mat("mat_boar_haunch", "Boar Haunch", 4, 0, "uncommon"),
+
+  // ---- the deep ores: mined from seams, smelted into bars at a homestead furnace
+  mat("mat_tin", "Tin Ore", 3, 2),
+  mat("mat_silver", "Silver Ore", 14, 4, "uncommon"),
+  mat("mat_gold", "Gold Ore", 24, 5, "uncommon"),
+  mat("gem_amethyst", "Amethyst", 30, 3, "uncommon", 50),
+  mat("gem_sapphire", "Sapphire", 60, 5, "rare", 50),
+  mat("gem_ruby", "Ruby", 90, 6, "rare", 50),
+  food("cons_boar_roast", "Herbed Boar Roast", 90, 36, { rarity: "uncommon" }),
+];
+
+export const ITEMS: Record<string, ItemDef> = Object.fromEntries(LIST.map((d) => [d.id, d]));
+
+export const BASE_ITEMS = [
+  armour("arm_home_buckler", "Oak Buckler", "off", 6, 2, 8, { moveset: "shield" }),
+  weapon("wpn_home_forged_blade", "Hearthforged Blade", "sword", 21, 2.4, 12, 23, 4, 24),
+  weapon("wpn_home_forged_axe", "Riveted War Axe", "axe", 29, 2.5, 15, 27, 5, 38, { rarity: "uncommon" }),
+  food("cons_home_salve", "Hearth Salve", 32, 6),
+  armour("arm_home_hardened_vest", "Hardened Hide Vest", "chest", 8, 3, 16),
+  armour("arm_home_band_shield", "Ironband Shield", "off", 14, 4, 24, { moveset: "shield" }),
+  weapon("wpn_home_tongspear", "Ember-Tip Spear", "spear", 30, 3.3, 14, 25, 5, 40, { rarity: "uncommon" }),
+  armour("arm_home_rivet_legs", "Riveted Greaves", "legs", 11, 4, 25),
+  food("cons_home_balm", "Ember Balm", 65, 18, { rarity: "uncommon" }),
+  armour("arm_home_hound_boots", "Trailrunner Boots", "feet", 11, 5, 29, { rarity: "uncommon" }),
+
+  // ---- furnace and sawmill goods
+  mat("mat_bronze_bar", "Bronze Bar", 12, 3),
+  mat("mat_silver_bar", "Silver Bar", 40, 4, "uncommon"),
+  mat("mat_gold_bar", "Gold Bar", 70, 5, "uncommon"),
+  mat("mat_brick", "Stone Brick", 2, 2),
+  mat("mat_glass", "Glass Pane", 4, 3),
+  mat("mat_plank", "Oak Plank", 2, 1),
+
+  // ---- tools and weapons forged at home
+  weapon("wpn_home_bronze_pick", "Bronze Pick", "pick", 10, 1.6, 8, 16, 3, 22),
+  weapon("wpn_home_steel_pick", "Steel Pick", "pick", 15, 1.65, 8, 16, 5, 90, { rarity: "uncommon" }),
+  weapon("wpn_home_blackiron_pick", "Black Iron Pick", "pick", 19, 1.7, 8, 16, 6, 260, { rarity: "rare" }),
+  weapon("wpn_home_bronze_sword", "Bronze Sword", "sword", 16, 1.95, 9, 18, 3, 30),
+  weapon("wpn_home_bronze_mace", "Bronze Mace", "mace", 18, 1.8, 11, 22, 3, 32, { passive: "Stun: heavy swings stagger longer." }),
+  weapon("wpn_home_silver_sword", "Silver Longsword", "sword", 27, 2.1, 10, 20, 5, 160, { rarity: "uncommon" }),
+  weapon("wpn_home_silver_spear", "Silver Glaive", "spear", 25, 2.85, 10, 20, 5, 170, { rarity: "uncommon", passive: "Reach: strikes from further away." }),
+  weapon("wpn_home_gold_greatsword", "Gilded Greatsword", "greatsword", 40, 2.5, 15, 30, 6, 420, { rarity: "rare", passive: "Heavy: slow, but each heavy swing breaks guards." }),
+  weapon("wpn_home_ruby_blade", "Rubyheart Blade", "sword", 35, 2.15, 10, 20, 6, 520, { rarity: "epic", element: "fire", passive: "Ember edge: every hit burns, more so against cloth and wax." }),
+  armour("arm_home_bronze_shield", "Bronze Round Shield", "off", 9, 3, 24, { moveset: "shield", family: "shield" }),
+  armour("arm_home_silver_shield", "Silver Kite Shield", "off", 15, 5, 140, { moveset: "shield", family: "shield", rarity: "uncommon" }),
+
+  // ---- armour sets
+  ...set("home_bronze", ["Bronze Helm", "Bronze Scale Coat", "Bronze Bracers", "Bronze Greaves", "Bronze Boots"], [3, 7, 2, 5, 2], 3, 110),
+  ...set("home_silver", ["Silver Helm", "Silver Breastplate", "Silver Gauntlets", "Silver Legplates", "Silver Sabatons"], [6, 13, 3, 9, 4], 5, 700, { rarity: "uncommon" }),
+  ...set("home_gold", ["Gilded Helm", "Gilded Cuirass", "Gilded Gauntlets", "Gilded Greaves", "Gilded Sabatons"], [8, 16, 4, 11, 5], 6, 1400, { rarity: "rare" }),
+
+  // ---- the jeweller's work: a trinket that guards
+  armour("trk_home_amethyst_ring", "Amethyst Ring", "trinket", 2, 3, 60, { rarity: "uncommon" }),
+  armour("trk_home_sapphire_amulet", "Sapphire Amulet", "trinket", 4, 5, 160, { rarity: "rare" }),
+  armour("trk_home_ruby_amulet", "Ruby Amulet", "trinket", 6, 6, 300, { rarity: "epic" }),
+  armour("arm_home_gold_circlet", "Jewelled Circlet", "head", 9, 6, 380, { rarity: "epic" }),
+
+  // ---- the alchemist's shelf
+  food("cons_home_amethyst_tonic", "Amethyst Tonic", 95, 30, { stack: 10, rarity: "uncommon" }),
+  food("cons_home_ruby_elixir", "Ruby Elixir", 150, 80, { stack: 10, rarity: "rare" }),
+  food("cons_home_miner_pie", "Miner's Pie", 55, 14),
+];
+
+export const PLAY_ITEMS = { ...ITEMS, ...Object.fromEntries(BASE_ITEMS.map((d) => [d.id, d])) };
+
+export type BaseRecipe = RecipeDef<BaseStation> & { stationTier: 1 | 2 };
+export const BASE_RECIPES: readonly BaseRecipe[] = [
+  { id: "recipe_home_oak_buckler", name: "Oak Buckler", out: "arm_home_buckler", station: "base_workbench", stationTier: 1, inputs: [{ id: "mat_wood", n: 5 }, { id: "mat_fibre", n: 2 }] },
+  { id: "recipe_home_blade", name: "Hearthforged Blade", out: "wpn_home_forged_blade", station: "base_forge", stationTier: 1, inputs: [{ id: "mat_copper", n: 4 }, { id: "mat_coal", n: 1 }, { id: "mat_wood", n: 2 }] },
+  { id: "recipe_home_axe", name: "Riveted War Axe", out: "wpn_home_forged_axe", station: "base_anvil", stationTier: 2, level: 8, inputs: [{ id: "mat_iron", n: 5 }, { id: "mat_coal", n: 3 }, { id: "mat_wood", n: 2 }] },
+  { id: "recipe_home_salve", name: "Hearth Salve", out: "cons_home_salve", station: "base_alchemy", stationTier: 1, inputs: [{ id: "herb_marigold", n: 3 }, { id: "mat_fibre", n: 1 }] },
+  { id: "recipe_home_vest", name: "Hardened Hide Vest", out: "arm_home_hardened_vest", station: "base_rack", stationTier: 1, inputs: [{ id: "mat_leather", n: 4 }, { id: "mat_bone", n: 2 }] },
+  { id: "recipe_home_ember_spear", name: "Ember-Tip Spear", out: "wpn_home_tongspear", station: "base_forge", stationTier: 2, level: 8, inputs: [{ id: "mat_iron", n: 4 }, { id: "mat_coal", n: 3 }, { id: "mat_wood", n: 3 }] },
+  { id: "recipe_home_balm", name: "Ember Balm", out: "cons_home_balm", station: "base_alchemy", stationTier: 2, level: 5, inputs: [{ id: "cons_home_salve", n: 1 }, { id: "herb_widowsveil", n: 2 }] },
+  { id: "recipe_home_trail_boots", name: "Trailrunner Boots", out: "arm_home_hound_boots", station: "base_rack", stationTier: 2, level: 6, inputs: [{ id: "mat_hound_hide", n: 2 }, { id: "mat_bone", n: 2 }] },
+  { id: "recipe_home_ironband", name: "Ironband Shield", out: "arm_home_band_shield", station: "base_workbench", stationTier: 2, level: 5, inputs: [{ id: "mat_iron", n: 3 }, { id: "mat_wood", n: 3 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_home_rivet_iron", name: "Riveted Greaves", out: "arm_home_rivet_legs", station: "base_anvil", stationTier: 1, inputs: [{ id: "mat_iron", n: 3 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_home_charcoal", name: "Charcoal", out: "mat_coal", station: "base_furnace", stationTier: 1, inputs: [{ id: "mat_wood", n: 4 }] },
+  { id: "recipe_home_bronze_bar", name: "Bronze Bar", out: "mat_bronze_bar", station: "base_furnace", stationTier: 1, n: 2, inputs: [{ id: "mat_copper", n: 3 }, { id: "mat_tin", n: 1 }, { id: "mat_coal", n: 1 }] },
+  { id: "recipe_home_brick", name: "Stone Brick", out: "mat_brick", station: "base_furnace", stationTier: 1, n: 4, inputs: [{ id: "mat_stone", n: 3 }, { id: "mat_coal", n: 1 }] },
+  { id: "recipe_home_glass", name: "Glass Pane", out: "mat_glass", station: "base_furnace", stationTier: 1, n: 2, inputs: [{ id: "mat_stone", n: 2 }, { id: "mat_coal", n: 1 }] },
+  { id: "recipe_home_steel", name: "Steel Ingot", out: "mat_steel", station: "base_furnace", stationTier: 2, level: 6, inputs: [{ id: "mat_iron", n: 2 }, { id: "mat_coal", n: 2 }] },
+  { id: "recipe_home_silver_bar", name: "Silver Bar", out: "mat_silver_bar", station: "base_furnace", stationTier: 2, level: 7, inputs: [{ id: "mat_silver", n: 3 }, { id: "mat_coal", n: 1 }] },
+  { id: "recipe_home_gold_bar", name: "Gold Bar", out: "mat_gold_bar", station: "base_furnace", stationTier: 2, level: 9, inputs: [{ id: "mat_gold", n: 3 }, { id: "mat_coal", n: 2 }] },
+  { id: "recipe_home_plank", name: "Oak Plank", out: "mat_plank", station: "base_sawmill", stationTier: 1, n: 3, inputs: [{ id: "mat_wood", n: 2 }] },
+  { id: "recipe_home_bronze_pick", name: "Bronze Pick", out: "wpn_home_bronze_pick", station: "base_workbench", stationTier: 1, inputs: [{ id: "mat_bronze_bar", n: 3 }, { id: "mat_plank", n: 2 }] },
+  { id: "recipe_home_bronze_shield", name: "Bronze Round Shield", out: "arm_home_bronze_shield", station: "base_workbench", stationTier: 1, inputs: [{ id: "mat_bronze_bar", n: 3 }, { id: "mat_plank", n: 3 }] },
+  { id: "recipe_home_bronze_sword", name: "Bronze Sword", out: "wpn_home_bronze_sword", station: "base_anvil", stationTier: 1, inputs: [{ id: "mat_bronze_bar", n: 4 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_home_bronze_mace", name: "Bronze Mace", out: "wpn_home_bronze_mace", station: "base_anvil", stationTier: 1, inputs: [{ id: "mat_bronze_bar", n: 5 }, { id: "mat_plank", n: 1 }] },
+  { id: "recipe_home_bronze_head", name: "Bronze Helm", out: "arm_home_bronze_head", station: "base_anvil", stationTier: 1, inputs: [{ id: "mat_bronze_bar", n: 4 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_home_bronze_chest", name: "Bronze Scale Coat", out: "arm_home_bronze_chest", station: "base_anvil", stationTier: 1, inputs: [{ id: "mat_bronze_bar", n: 7 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_home_bronze_hands", name: "Bronze Bracers", out: "arm_home_bronze_hands", station: "base_anvil", stationTier: 1, inputs: [{ id: "mat_bronze_bar", n: 3 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_home_bronze_legs", name: "Bronze Greaves", out: "arm_home_bronze_legs", station: "base_anvil", stationTier: 1, inputs: [{ id: "mat_bronze_bar", n: 5 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_home_bronze_feet", name: "Bronze Boots", out: "arm_home_bronze_feet", station: "base_anvil", stationTier: 1, inputs: [{ id: "mat_bronze_bar", n: 3 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_home_steel_pick", name: "Steel Pick", out: "wpn_home_steel_pick", station: "base_anvil", stationTier: 2, level: 7, inputs: [{ id: "mat_steel", n: 3 }, { id: "mat_plank", n: 2 }] },
+  { id: "recipe_home_blackiron_pick", name: "Black Iron Pick", out: "wpn_home_blackiron_pick", station: "base_anvil", stationTier: 2, level: 11, inputs: [{ id: "mat_black_iron", n: 4 }, { id: "mat_steel", n: 2 }, { id: "mat_plank", n: 2 }] },
+  { id: "recipe_home_silver_sword", name: "Silver Longsword", out: "wpn_home_silver_sword", station: "base_anvil", stationTier: 2, level: 8, inputs: [{ id: "mat_silver_bar", n: 4 }, { id: "mat_steel", n: 1 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_home_silver_spear", name: "Silver Glaive", out: "wpn_home_silver_spear", station: "base_anvil", stationTier: 2, level: 8, inputs: [{ id: "mat_silver_bar", n: 3 }, { id: "mat_plank", n: 3 }] },
+  { id: "recipe_home_silver_shield", name: "Silver Kite Shield", out: "arm_home_silver_shield", station: "base_anvil", stationTier: 2, level: 8, inputs: [{ id: "mat_silver_bar", n: 4 }, { id: "mat_plank", n: 2 }] },
+  { id: "recipe_home_silver_head", name: "Silver Helm", out: "arm_home_silver_head", station: "base_anvil", stationTier: 2, level: 8, inputs: [{ id: "mat_silver_bar", n: 3 }, { id: "mat_leather", n: 2 }] },
+  { id: "recipe_home_silver_chest", name: "Silver Breastplate", out: "arm_home_silver_chest", station: "base_anvil", stationTier: 2, level: 8, inputs: [{ id: "mat_silver_bar", n: 6 }, { id: "mat_leather", n: 2 }] },
+  { id: "recipe_home_silver_hands", name: "Silver Gauntlets", out: "arm_home_silver_hands", station: "base_anvil", stationTier: 2, level: 8, inputs: [{ id: "mat_silver_bar", n: 2 }, { id: "mat_leather", n: 2 }] },
+  { id: "recipe_home_silver_legs", name: "Silver Legplates", out: "arm_home_silver_legs", station: "base_anvil", stationTier: 2, level: 8, inputs: [{ id: "mat_silver_bar", n: 4 }, { id: "mat_leather", n: 2 }] },
+  { id: "recipe_home_silver_feet", name: "Silver Sabatons", out: "arm_home_silver_feet", station: "base_anvil", stationTier: 2, level: 8, inputs: [{ id: "mat_silver_bar", n: 2 }, { id: "mat_leather", n: 2 }] },
+  { id: "recipe_home_gold_greatsword", name: "Gilded Greatsword", out: "wpn_home_gold_greatsword", station: "base_anvil", stationTier: 2, level: 11, inputs: [{ id: "mat_gold_bar", n: 5 }, { id: "mat_steel", n: 2 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_home_gold_head", name: "Gilded Helm", out: "arm_home_gold_head", station: "base_anvil", stationTier: 2, level: 11, inputs: [{ id: "mat_gold_bar", n: 3 }, { id: "mat_steel", n: 1 }, { id: "mat_hound_hide", n: 1 }] },
+  { id: "recipe_home_gold_chest", name: "Gilded Cuirass", out: "arm_home_gold_chest", station: "base_anvil", stationTier: 2, level: 11, inputs: [{ id: "mat_gold_bar", n: 6 }, { id: "mat_steel", n: 1 }, { id: "mat_hound_hide", n: 1 }] },
+  { id: "recipe_home_gold_hands", name: "Gilded Gauntlets", out: "arm_home_gold_hands", station: "base_anvil", stationTier: 2, level: 11, inputs: [{ id: "mat_gold_bar", n: 2 }, { id: "mat_steel", n: 1 }, { id: "mat_hound_hide", n: 1 }] },
+  { id: "recipe_home_gold_legs", name: "Gilded Greaves", out: "arm_home_gold_legs", station: "base_anvil", stationTier: 2, level: 11, inputs: [{ id: "mat_gold_bar", n: 4 }, { id: "mat_steel", n: 1 }, { id: "mat_hound_hide", n: 1 }] },
+  { id: "recipe_home_gold_feet", name: "Gilded Sabatons", out: "arm_home_gold_feet", station: "base_anvil", stationTier: 2, level: 11, inputs: [{ id: "mat_gold_bar", n: 2 }, { id: "mat_steel", n: 1 }, { id: "mat_hound_hide", n: 1 }] },
+  { id: "recipe_home_amethyst_ring", name: "Amethyst Ring", out: "trk_home_amethyst_ring", station: "base_jeweller", stationTier: 1, level: 4, inputs: [{ id: "gem_amethyst", n: 2 }, { id: "mat_bronze_bar", n: 1 }] },
+  { id: "recipe_home_sapphire_amulet", name: "Sapphire Amulet", out: "trk_home_sapphire_amulet", station: "base_jeweller", stationTier: 1, level: 8, inputs: [{ id: "gem_sapphire", n: 2 }, { id: "mat_silver_bar", n: 2 }] },
+  { id: "recipe_home_ruby_amulet", name: "Ruby Amulet", out: "trk_home_ruby_amulet", station: "base_jeweller", stationTier: 2, level: 11, inputs: [{ id: "gem_ruby", n: 2 }, { id: "mat_gold_bar", n: 2 }] },
+  { id: "recipe_home_gold_circlet", name: "Jewelled Circlet", out: "arm_home_gold_circlet", station: "base_jeweller", stationTier: 2, level: 12, inputs: [{ id: "mat_gold_bar", n: 3 }, { id: "gem_sapphire", n: 1 }, { id: "gem_ruby", n: 1 }] },
+  { id: "recipe_home_ruby_blade", name: "Rubyheart Blade", out: "wpn_home_ruby_blade", station: "base_jeweller", stationTier: 2, level: 12, inputs: [{ id: "gem_ruby", n: 3 }, { id: "mat_steel", n: 3 }, { id: "mat_ember_shard", n: 2 }] },
+  { id: "recipe_home_amethyst_tonic", name: "Amethyst Tonic", out: "cons_home_amethyst_tonic", station: "base_alchemy", stationTier: 1, level: 4, n: 2, inputs: [{ id: "gem_amethyst", n: 1 }, { id: "herb_marigold", n: 2 }] },
+  { id: "recipe_home_ruby_elixir", name: "Ruby Elixir", out: "cons_home_ruby_elixir", station: "base_alchemy", stationTier: 2, level: 10, n: 2, inputs: [{ id: "gem_ruby", n: 1 }, { id: "herb_widowsveil", n: 2 }, { id: "cons_home_amethyst_tonic", n: 1 }] },
+  { id: "recipe_home_miner_pie", name: "Miner's Pie", out: "cons_home_miner_pie", station: "base_furnace", stationTier: 1, n: 2, inputs: [{ id: "mat_wheat", n: 2 }, { id: "mat_meat", n: 1 }] },
+];
+
+export const RECIPES: RecipeDef[] = [
+  { id: "recipe_graveiron_sword", name: "Grave Iron Sword", out: "wpn_graveiron_sword", station: "blacksmith", level: 14, inputs: [{ id: "mat_grave_iron", n: 4 }, { id: "mat_black_iron", n: 2 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_graveiron_axe", name: "Grave Iron Axe", out: "wpn_graveiron_axe", station: "blacksmith", level: 14, inputs: [{ id: "mat_grave_iron", n: 4 }, { id: "mat_black_iron", n: 2 }, { id: "mat_wood", n: 2 }] },
+  { id: "recipe_gi_head", name: "Grave Iron Helm", out: "arm_gi_head", station: "armourer", level: 14, inputs: [{ id: "mat_grave_iron", n: 3 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_gi_chest", name: "Grave Iron Hauberk", out: "arm_gi_chest", station: "armourer", level: 14, inputs: [{ id: "mat_grave_iron", n: 5 }, { id: "mat_leather", n: 2 }] },
+  { id: "recipe_gi_hands", name: "Grave Iron Gauntlets", out: "arm_gi_hands", station: "armourer", level: 14, inputs: [{ id: "mat_grave_iron", n: 2 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_gi_legs", name: "Grave Iron Greaves", out: "arm_gi_legs", station: "armourer", level: 14, inputs: [{ id: "mat_grave_iron", n: 4 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_gi_feet", name: "Grave Iron Sabatons", out: "arm_gi_feet", station: "armourer", level: 14, inputs: [{ id: "mat_grave_iron", n: 2 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_last_rites", name: "Last Rites Draught", out: "cons_last_rites", station: "alchemist", level: 14, inputs: [{ id: "cons_greater_draught", n: 1 }, { id: "mat_grave_dust", n: 2 }, { id: "mat_tallow", n: 1 }] },
+  // by hand
+  { id: "recipe_stone_knife", name: "Stone Knife", out: "wpn_stone_knife", station: "hand", inputs: [{ id: "mat_flint", n: 2 }, { id: "mat_wood", n: 1 }] },
+  { id: "recipe_bandage", name: "Bandage", out: "cons_bandage", station: "hand", inputs: [{ id: "mat_fibre", n: 2 }] },
+  // Hearthfen workbench
+  { id: "recipe_stump_shield", name: "Stump Shield", out: "arm_stump_shield", station: "bench", inputs: [{ id: "mat_wood", n: 3 }, { id: "mat_fibre", n: 1 }] },
+  { id: "recipe_stone_pick", name: "Stone Pick", out: "wpn_stone_pick", station: "bench", inputs: [{ id: "mat_flint", n: 3 }, { id: "mat_wood", n: 2 }, { id: "mat_fibre", n: 1 }] },
+  { id: "recipe_leather_head", name: "Leather Cap", out: "arm_leather_head", station: "bench", level: 2, inputs: [{ id: "mat_leather", n: 2 }, { id: "mat_fibre", n: 1 }] },
+  { id: "recipe_leather_chest", name: "Leather Jerkin", out: "arm_leather_chest", station: "bench", level: 2, inputs: [{ id: "mat_leather", n: 4 }, { id: "mat_fibre", n: 2 }] },
+  { id: "recipe_leather_hands", name: "Leather Gloves", out: "arm_leather_hands", station: "bench", level: 2, inputs: [{ id: "mat_leather", n: 1 }, { id: "mat_fibre", n: 1 }] },
+  { id: "recipe_leather_legs", name: "Leather Trousers", out: "arm_leather_legs", station: "bench", level: 2, inputs: [{ id: "mat_leather", n: 3 }, { id: "mat_fibre", n: 1 }] },
+  { id: "recipe_leather_feet", name: "Leather Boots", out: "arm_leather_feet", station: "bench", level: 2, inputs: [{ id: "mat_leather", n: 1 }, { id: "mat_bone", n: 1 }] },
+  // forges (Hearthfen and Holt's)
+  { id: "recipe_copper_sword", name: "Copper Sword", out: "wpn_copper_sword", station: "forge", level: 3, inputs: [{ id: "mat_copper", n: 5 }, { id: "mat_wood", n: 1 }, { id: "mat_flint", n: 1 }] },
+  { id: "recipe_copper_pick", name: "Copper Pick", out: "wpn_copper_pick", station: "forge", level: 2, inputs: [{ id: "mat_copper", n: 4 }, { id: "mat_wood", n: 2 }, { id: "wpn_stone_pick", n: 1 }] },
+  { id: "recipe_iron_sword", name: "Iron Sword", out: "wpn_iron_sword", station: "forge", level: 5, inputs: [{ id: "mat_iron", n: 3 }, { id: "mat_leather", n: 1 }, { id: "mat_wood", n: 1 }] },
+  { id: "recipe_iron_pick", name: "Iron Pick", out: "wpn_iron_pick", station: "forge", level: 5, inputs: [{ id: "mat_iron", n: 3 }, { id: "mat_wood", n: 2 }] },
+  // Holt, the blacksmith of Harrenvale
+  { id: "recipe_steel", name: "Steel Ingot", out: "mat_steel", station: "blacksmith", level: 6, inputs: [{ id: "mat_iron", n: 2 }, { id: "mat_coal", n: 1 }] },
+  { id: "recipe_iron_axe", name: "Iron Axe", out: "wpn_iron_axe", station: "blacksmith", level: 5, inputs: [{ id: "mat_iron", n: 4 }, { id: "mat_wood", n: 2 }] },
+  { id: "recipe_iron_mace", name: "Iron Mace", out: "wpn_iron_mace", station: "blacksmith", level: 5, inputs: [{ id: "mat_iron", n: 4 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_iron_spear", name: "Iron Spear", out: "wpn_iron_spear", station: "blacksmith", level: 5, inputs: [{ id: "mat_iron", n: 2 }, { id: "mat_wood", n: 3 }] },
+  { id: "recipe_steel_sword", name: "Steel Sword", out: "wpn_steel_sword", station: "blacksmith", level: 7, inputs: [{ id: "mat_steel", n: 3 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_steel_dagger", name: "Steel Dagger", out: "wpn_steel_dagger", station: "blacksmith", level: 7, inputs: [{ id: "mat_steel", n: 2 }, { id: "mat_bone", n: 1 }] },
+  { id: "recipe_steel_greatsword", name: "Steel Greatsword", out: "wpn_steel_greatsword", station: "blacksmith", level: 7, inputs: [{ id: "mat_steel", n: 5 }, { id: "mat_leather", n: 2 }] },
+  { id: "recipe_fangbreaker", name: "Fangbreaker Pickaxe", out: "wpn_fangbreaker", station: "blacksmith", level: 7, inputs: [{ id: "mat_boe_fang", n: 1 }, { id: "mat_steel", n: 2 }, { id: "mat_wood", n: 2 }] },
+  { id: "recipe_blackiron_sword", name: "Black Iron Sword", out: "wpn_blackiron_sword", station: "blacksmith", level: 10, inputs: [{ id: "mat_black_iron", n: 4 }, { id: "mat_steel", n: 2 }, { id: "mat_leather", n: 1 }] },
+  // Brannoc, the armourer
+  { id: "recipe_iron_shield", name: "Iron Heater Shield", out: "arm_iron_shield", station: "armourer", level: 5, inputs: [{ id: "mat_iron", n: 3 }, { id: "mat_wood", n: 2 }] },
+  { id: "recipe_steel_kite", name: "Steel Kite Shield", out: "arm_steel_kite", station: "armourer", level: 7, inputs: [{ id: "mat_steel", n: 3 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_iron_head", name: "Iron Helm", out: "arm_iron_head", station: "armourer", level: 5, inputs: [{ id: "mat_iron", n: 2 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_iron_chest", name: "Iron Mail", out: "arm_iron_chest", station: "armourer", level: 5, inputs: [{ id: "mat_iron", n: 5 }, { id: "mat_leather", n: 2 }] },
+  { id: "recipe_iron_hands", name: "Iron Gauntlets", out: "arm_iron_hands", station: "armourer", level: 5, inputs: [{ id: "mat_iron", n: 1 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_iron_legs", name: "Iron Greaves", out: "arm_iron_legs", station: "armourer", level: 5, inputs: [{ id: "mat_iron", n: 3 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_iron_feet", name: "Iron Boots", out: "arm_iron_feet", station: "armourer", level: 5, inputs: [{ id: "mat_iron", n: 2 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_steel_head", name: "Steel Helm", out: "arm_steel_head", station: "armourer", level: 7, inputs: [{ id: "mat_steel", n: 2 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_steel_chest", name: "Steel Cuirass", out: "arm_steel_chest", station: "armourer", level: 7, inputs: [{ id: "mat_steel", n: 4 }, { id: "mat_leather", n: 2 }] },
+  { id: "recipe_steel_hands", name: "Steel Gauntlets", out: "arm_steel_hands", station: "armourer", level: 7, inputs: [{ id: "mat_steel", n: 1 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_steel_legs", name: "Steel Legplates", out: "arm_steel_legs", station: "armourer", level: 7, inputs: [{ id: "mat_steel", n: 3 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_steel_feet", name: "Steel Sabatons", out: "arm_steel_feet", station: "armourer", level: 7, inputs: [{ id: "mat_steel", n: 2 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_hound_head", name: "Houndhide Hood", out: "arm_hound_head", station: "armourer", level: 7, inputs: [{ id: "mat_hound_hide", n: 2 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_hound_chest", name: "Houndhide Coat", out: "arm_hound_chest", station: "armourer", level: 7, inputs: [{ id: "mat_hound_hide", n: 4 }, { id: "mat_steel", n: 1 }] },
+  { id: "recipe_hound_hands", name: "Houndhide Grips", out: "arm_hound_hands", station: "armourer", level: 7, inputs: [{ id: "mat_hound_hide", n: 1 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_hound_legs", name: "Houndhide Leggings", out: "arm_hound_legs", station: "armourer", level: 7, inputs: [{ id: "mat_hound_hide", n: 3 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_hound_feet", name: "Houndhide Boots", out: "arm_hound_feet", station: "armourer", level: 7, inputs: [{ id: "mat_hound_hide", n: 1 }, { id: "mat_bone", n: 2 }] },
+  // alchemy
+  { id: "recipe_draught", name: "Healing Draught", out: "cons_draught", station: "alchemist", inputs: [{ id: "herb_marigold", n: 3 }] },
+  { id: "recipe_greater_draught", name: "Greater Draught", out: "cons_greater_draught", station: "alchemist", level: 8, inputs: [{ id: "cons_draught", n: 1 }, { id: "herb_widowsveil", n: 2 }] },
+  { id: "recipe_rot_tonic", name: "Rot Tonic", out: "cons_rot_tonic", station: "alchemist", level: 8, inputs: [{ id: "herb_rotcap", n: 2 }, { id: "herb_marigold", n: 1 }] },
+  // enchanting
+  { id: "recipe_ember_shard", name: "Ember Shard", out: "mat_ember_shard", station: "enchanter", level: 8, inputs: [{ id: "mat_coal", n: 3 }, { id: "herb_marigold", n: 2 }] },
+  { id: "recipe_ember_sword", name: "Emberforged Sword", out: "wpn_ember_sword", station: "enchanter", level: 9, inputs: [{ id: "wpn_steel_sword", n: 1 }, { id: "mat_ember_shard", n: 3 }] },
+  // cooking
+  { id: "recipe_bread", name: "Harrenvale Loaf", out: "cons_bread", station: "cook", inputs: [{ id: "mat_wheat", n: 3 }] },
+  { id: "recipe_roast", name: "Roast Meat", out: "cons_roast", station: "cook", inputs: [{ id: "mat_meat", n: 1 }] },
+  { id: "recipe_stew", name: "Hunter's Stew", out: "cons_stew", station: "cook", level: 5, inputs: [{ id: "mat_meat", n: 2 }, { id: "mat_wheat", n: 1 }, { id: "herb_marigold", n: 1 }] },
+  { id: "recipe_steel_spear", name: "Steel Pike", out: "wpn_steel_spear", station: "blacksmith", level: 7, inputs: [{ id: "mat_steel", n: 3 }, { id: "mat_wood", n: 3 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_blackiron_mace", name: "Black Iron Mace", out: "wpn_blackiron_mace", station: "blacksmith", level: 10, inputs: [{ id: "mat_black_iron", n: 4 }, { id: "mat_steel", n: 2 }, { id: "mat_wood", n: 1 }] },
+  { id: "recipe_graveiron_dagger", name: "Grave Iron Dirk", out: "wpn_graveiron_dagger", station: "blacksmith", level: 14, inputs: [{ id: "mat_grave_iron", n: 3 }, { id: "mat_black_iron", n: 1 }, { id: "mat_bone", n: 2 }] },
+  { id: "recipe_gi_shield", name: "Grave Iron Ward", out: "arm_gi_shield", station: "armourer", level: 14, inputs: [{ id: "mat_grave_iron", n: 4 }, { id: "mat_black_iron", n: 1 }, { id: "mat_leather", n: 2 }] },
+  { id: "recipe_boar_roast", name: "Herbed Boar Roast", out: "cons_boar_roast", station: "cook", level: 5, inputs: [{ id: "mat_boar_haunch", n: 1 }, { id: "mat_wheat", n: 2 }, { id: "herb_marigold", n: 2 }] },
+];
+
+export const DESCRIPTIONS: Record<string, string> = {
+  mat_grave_iron: "Iron from the dead river's ribs. Cold in the hand, colder in a wound.",
+  mat_grave_dust: "What is left when the naming is forgotten.",
+  mat_tallow: "Candle fat. The priests trade it for anything.",
+  mat_ruined_banner: "A standard of a kingdom nobody remembers. The thread is still gold.",
+  cons_last_rites: "Restores 160 health. Tastes of smoke and myrrh.",
+  wpn_graveiron_sword: "A long, cold blade. Undead hesitate before it.",
+  wpn_graveiron_axe: "Heavy enough to end an argument with a skeleton.",
+  wpn_grave_blade: "The Grave King's own blade. It drinks what it cuts.",
+  wpn_soulbreaker_pick: "A pick with a priest's blessing on the haft. Grave iron splits under it.",
+  key_crown_shard: "A shard of the Grave King's crown. It points south-west, toward the salt road.",
+  arm_gi_head: "A grave iron helm with a narrow slit.",
+  arm_gi_chest: "Grave iron rings over black cloth.",
+  arm_gi_hands: "Gauntlets that never warm.",
+  arm_gi_legs: "Grave iron greaves, scored by bone blades.",
+  arm_gi_feet: "Sabatons that leave no print in ash.",
+  coin_crown: "The King's silver. Harrenvale's shops take it; so does everyone else.",
+  wpn_fists: "Knuckles. Better than nothing, barely.",
+  mat_wood: "Seasoned limb wood.",
+  mat_flint: "Creek flint. Knaps to an edge.",
+  mat_fibre: "Flax and nettle, twisted.",
+  mat_stone: "Field stone.",
+  mat_bone: "Wolf bone. Corrin buys it.",
+  mat_leather: "Rough hide.",
+  mat_copper: "Creek copper, green at the edges.",
+  mat_iron: "Iron the seal kept from you.",
+  mat_coal: "Kingdom coal from the quarry seams. Steel wants it.",
+  mat_steel: "Iron and coal, folded at Holt's anvil.",
+  mat_wheat: "Kingdom wheat. Bread, if you have a fire.",
+  mat_meat: "Raw. Cook it first.",
+  mat_hound_hide: "Black, thick, still smells of the kennel.",
+  mat_boe_fang: "Boe's baby tooth, the size of a thumb. Holt says it would make a pick that bites black iron.",
+  mat_black_iron: "The Keep's iron. It drinks the light.",
+  mat_ember_shard: "A coal that remembers Ember. The enchanter can set it into steel.",
+  herb_marigold: "Orange and bitter. The infirmary boils it.",
+  herb_rotcap: "A mushroom that only grows on things that drowned.",
+  herb_widowsveil: "Pale fronds from the witch pools. Strong medicine, if you survive picking it.",
+  wpn_stone_knife: "Flint on a stick. Fast and honest.",
+  wpn_stone_pick: "Breaks copper loose.",
+  wpn_copper_pick: "A better pick. Still not enough for iron.",
+  wpn_copper_sword: "Mara's work. Longer reach, harder hits.",
+  wpn_iron_sword: "Grey, heavy, and yours.",
+  wpn_iron_pick: "Iron on iron. Breaks the kingdom's quarry seams.",
+  wpn_iron_axe: "A woodsman's head on a soldier's haft.",
+  wpn_iron_mace: "Flanged. Makes armour a problem for the wearer.",
+  wpn_iron_spear: "Ash shaft, iron leaf. Keeps teeth away.",
+  wpn_steel_sword: "Holt's best plain blade. It sings a clean note.",
+  wpn_steel_dagger: "Quick. Very quick.",
+  wpn_steel_greatsword: "Two hands, a long breath, a short argument.",
+  wpn_ember_sword: "Steel with a coal set in the fuller. It never quite cools.",
+  wpn_blackiron_sword: "Forged from the Keep's own iron. It hums near Finlay's men.",
+  wpn_fangbreaker: "Boe's fang set in steel. It bites black iron.",
+  wpn_cookie_blade: "Painted wood over brass. It hums a lullaby when it hits.",
+  wpn_cookie_pick: "Brass head, nursery-red haft. It breaks iron.",
+  wpn_smacko: "A fast sword with a collar-bell guard. Boe's last game, and his best.",
+  wpn_finlay_longsword: "A captain's longsword, black from the hilt down. It parries before you think.",
+  key_cookie_core: "A brass heart that still ticks. The Green Gate answers it.",
+  key_red_collar: "Red leather, a brass tag: BOE. Elspeth will want this back.",
+  arm_stump_shield: "A stump with a strap. Hold block to raise it. Block just as a blow lands to parry.",
+  arm_iron_shield: "A heater shield, riveted. Holds a block longer.",
+  arm_steel_kite: "Tall and tapered. A knight's shield.",
+  arm_cloth: "Village wool.",
+  trk_hound_bell: "A small brass bell from Boe's collar. Hounds hear it and remember being good.",
+  cons_bandage: "Restores 28 health.",
+  cons_draught: "Restores 60 health.",
+  cons_greater_draught: "Restores 110 health.",
+  cons_rot_tonic: "Restores 25 health and clears rot.",
+  cons_bread: "Restores 30 health.",
+  cons_roast: "Restores 42 health.",
+  cons_stew: "Restores 75 health.",
+  wpn_steel_spear: "A narrow steel point on a long ash shaft.",
+  wpn_blackiron_mace: "Black iron flanges buckle the edges of a guard.",
+  wpn_graveiron_dagger: "A short grave iron blade for fighting up close.",
+  arm_gi_shield: "A shield of cold grave iron to match the Wasteland plate.",
+  mat_boar_haunch: "A cut from a wild boar. Roast it with wheat and marigold at a cooking fire.",
+  cons_boar_roast: "Restores 90 health.",
+};
+
+for (const d of LIST) {
+  if (DESCRIPTIONS[d.id]) continue;
+  if (d.kind === "armour") DESCRIPTIONS[d.id] = `${d.slot[0].toUpperCase()}${d.slot.slice(1)} armour, +${d.defence} defence.`;
+}
+
+/** Armour set bonuses: worn pieces needed and what they grant. */
+export const SET_BONUS: Record<string, { name: string; pieces: number; text: string }> = {
+  hound: { name: "Pack Runner", pieces: 5, text: "Stamina returns 25% faster." },
+  bk: { name: "Black Knight's Oath", pieces: 5, text: "Hits deal 15% more, and blocking costs half the stamina." },
+};
+
+/**
+ * Modifiers: one per piece of gear. Smiths and armourers sometimes turn out a better piece than
+ * the recipe promised (a quarter of the time); the enchanter sets the one you choose, for a price,
+ * replacing any it had. Uniques (soulbound) keep their own rule and take none. Shared with the server.
+ */
+export type ModDef = { id: string; name: string; suffix?: boolean; on: "weapon" | "armour"; dmg?: number; stam?: number; def?: number; regen?: number; text: string; cost: [string, number][] };
+export const MODIFIERS: Record<string, ModDef> = {
+  keen: { id: "keen", name: "Keen", on: "weapon", dmg: 0.1, text: "+10% damage", cost: [["mat_ember_shard", 1], ["mat_steel", 1]] },
+  heavy: { id: "heavy", name: "Heavy", on: "weapon", dmg: 0.18, stam: 0.12, text: "+18% damage; swings cost 12% more stamina", cost: [["mat_iron", 3], ["mat_coal", 2]] },
+  balanced: { id: "balanced", name: "Balanced", on: "weapon", stam: -0.15, text: "Swings cost 15% less stamina", cost: [["mat_leather", 2], ["mat_steel", 1]] },
+  sturdy: { id: "sturdy", name: "Sturdy", on: "armour", def: 2, text: "+2 defence", cost: [["mat_iron", 2], ["mat_leather", 1]] },
+  fleet: { id: "fleet", name: "of the Fleet", suffix: true, on: "armour", regen: 0.1, text: "Stamina returns 10% faster", cost: [["herb_widowsveil", 2], ["mat_fibre", 3]] },
+};
+/** A piece's name with its modifier ("Keen Iron Sword", "Leather Boots of the Fleet"). */
+export function moddedName(name: string, mod?: string | null): string {
+  const m = mod ? MODIFIERS[mod] : undefined;
+  return !m ? name : m.suffix ? `${name} ${m.name}` : `${m.name} ${name}`;
+}

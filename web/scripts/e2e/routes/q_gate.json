@@ -1,0 +1,108 @@
+{
+ "quest": "q_gate",
+ "steps": [
+  {
+   "step": 0,
+   "text": "Take the Core to the Green Gate",
+   "do": [
+    {
+     "op": "use",
+     "when": {
+      "zone": "castle"
+     },
+     "anchor": "dun.exitGate",
+     "dz": -1.3,
+     "r": 1,
+     "label": "Out to the hill",
+     "zone": "over"
+    },
+    {
+     "op": "go",
+     "anchor": "footbridge",
+     "r": 3
+    },
+    {
+     "op": "go",
+     "x": -5,
+     "z": 14,
+     "r": 2
+    },
+    {
+     "op": "go",
+     "x": 3,
+     "z": 0,
+     "r": 2
+    },
+    {
+     "op": "go",
+     "x": 56,
+     "z": 0,
+     "r": 2
+    },
+    {
+     "op": "go",
+     "anchor": "bridge",
+     "dx": -6,
+     "r": 1.5
+    },
+    {
+     "op": "use",
+     "anchor": "gate",
+     "dx": -3.5,
+     "r": 1.5,
+     "label": "The Green Gate"
+    },
+    {
+     "op": "wait",
+     "s": 5
+    }
+   ]
+  },
+  {
+   "step": 1,
+   "text": "Walk the Kingsroad to Harrenvale",
+   "do": [
+    {
+     "op": "go",
+     "when": {
+      "zone": "over"
+     },
+     "x": 97,
+     "z": 0,
+     "r": 1.5
+    },
+    {
+     "op": "go",
+     "when": {
+      "zone": "over"
+     },
+     "x": 112,
+     "z": 0,
+     "r": 2
+    },
+    {
+     "op": "portal",
+     "x": 228,
+     "z": 3,
+     "zone": "kingdom"
+    },
+    {
+     "op": "go",
+     "x": 2925,
+     "z": 0,
+     "r": 3
+    }
+   ]
+  },
+  {
+   "step": 2,
+   "text": "Speak to Castellan Voss",
+   "do": [
+    {
+     "op": "talk",
+     "npc": "voss"
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,51 @@
+{
+ "quest": "q_bell",
+ "steps": [
+  {
+   "step": 0,
+   "text": "Speak to Tanic",
+   "do": [
+    {
+     "op": "talk",
+     "npc": "tanic"
+    }
+   ]
+  },
+  {
+   "step": 1,
+   "text": "Make an edge",
+   "do": [
+    {
+     "op": "gather",
+     "kind": "flint",
+     "item": "mat_flint",
+     "n": 2
+    },
+    {
+     "op": "gather",
+     "kind": "wood",
+     "item": "mat_wood",
+     "n": 1
+    },
+    {
+     "op": "craft",
+     "name": "Stone Knife"
+    }
+   ]
+  },
+  {
+   "step": 2,
+   "text": "Show Tanic your knife",
+   "do": [
+    {
+     "op": "talk",
+     "npc": "tanic"
+    },
+    {
+     "op": "talk",
+     "npc": "tanic"
+    }
+   ]
+  }
+ ]
+}

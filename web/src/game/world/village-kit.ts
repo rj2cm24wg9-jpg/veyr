@@ -1,0 +1,107 @@
+import * as THREE from "three";
+import { boxUV } from "../engine/kit";
+import type { Ctx } from "./props";
+import { Frame, groundMin, put } from "./props";
+
+/** K1's small, reusable vocabulary. All pieces are code-built and batched by material. */
+export type VillageHouseSpec = {
+  roof?: "thatch" | "shingle";
+  chimney?: boolean;
+  doorX?: number;
+  h?: number;
+  seed?: number;
+  stoneGround?: boolean;
+};
+
+export type VillageHouse = { frame: Frame; door: THREE.Vector3; base: number };
+
+const WOOD = 0x4a3f34;
+const bevelCache = new Map<string, THREE.BufferGeometry>();
+
+/** A deliberately shallow bevel: it catches the physical-sky light without making a costly hero mesh. */
+export function bevelledBox(w: number, h: number, d: number, bevel = 0.08) {
+  const key = `${w}|${h}|${d}|${bevel}`;
+  const cached = bevelCache.get(key);
+  if (cached) return cached.clone();
+  const s = new THREE.Shape();
+  const x = w / 2, y = h / 2, b = Math.min(bevel, x * 0.35, y * 0.35);
+  s.moveTo(-x + b, -y); s.lineTo(x - b, -y); s.quadraticCurveTo(x, -y, x, -y + b);
+  s.lineTo(x, y - b); s.quadraticCurveTo(x, y, x - b, y); s.lineTo(-x + b, y);
+  s.quadraticCurveTo(-x, y, -x, y - b); s.lineTo(-x, -y + b); s.quadraticCurveTo(-x, -y, -x + b, -y);
+  const g = new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: true, bevelSize: bevel * 0.45, bevelThickness: bevel * 0.35, bevelSegments: 1, curveSegments: 1 });
+  g.translate(0, 0, -d / 2);
+  g.rotateX(Math.PI / 2);
+  bevelCache.set(key, g);
+  return g.clone();
+}
+
+export function wallPanel(ctx: Ctx, f: Frame, w: number, h: number, d: number, y: number, stone = false) {
+  put(ctx, stone ? "stone" : "plaster", bevelledBox(w, h, d, 0.1), f, 0, y, 0, 0, 0, 0, stone ? 0xd5c7ae : 0xffffff);
+}
+
+export function timberFrame(ctx: Ctx, f: Frame, w: number, h: number, z: number, braces = true) {
+  for (const x of [-w / 2, w / 2]) put(ctx, "flat", boxUV(0.18, h, 0.16), f, x, h / 2, z, 0, 0, 0, WOOD, false);
+  put(ctx, "flat", boxUV(w + 0.18, 0.18, 0.16), f, 0, h, z, 0, 0, 0, WOOD, false);
+  put(ctx, "flat", boxUV(w + 0.12, 0.14, 0.14), f, 0, h * 0.42, z, 0, 0, 0, WOOD, false);
+  if (braces) for (const side of [-1, 1]) {
+    const g = boxUV(Math.hypot(0.72, h * 0.34), 0.14, 0.14);
+    put(ctx, "flat", g, f, side * (w / 2 - 0.5), h * 0.7, z, 0, 0, side * 0.6, WOOD, false);
+  }
+}
+
+export function roofModule(ctx: Ctx, f: Frame, w: number, d: number, top: number, pitch: number, roof: "thatch" | "shingle") {
+  const over = 0.55, half = d / 2 + over, rise = (d / 2) * Math.tan(pitch), ridge = top + rise;
+  const length = half / Math.cos(pitch), thick = roof === "thatch" ? 0.42 : 0.18;
+  const key = roof === "thatch" ? "thatch" : "shingle";
+  for (const side of [-1, 1]) {
+    const n = new THREE.Vector3(0, Math.cos(pitch), side * Math.sin(pitch));
+    put(ctx, key, boxUV(w + over * 2, thick, length, 2, 2), f, 0, ridge - (half * Math.tan(pitch)) / 2 + n.y * thick * 0.5, side * (half / 2) + n.z * thick * 0.5, side * pitch, 0, 0, roof === "thatch" ? 0xf0e4cc : 0xffffff);
+  }
+  put(ctx, key, new THREE.CylinderGeometry(thick * 0.8, thick * 0.8, w + over * 2, 6), f, 0, ridge + thick * 0.45, 0, 0, 0, Math.PI / 2, roof === "thatch" ? 0xc8b48c : 0xbbbbbb);
+  return { rise, ridge };
+}
+
+export function doorModule(ctx: Ctx, f: Frame, x: number, z: number, plinth: number) {
+  put(ctx, "planksDark", bevelledBox(1.05, 1.95, 0.14, 0.06), f, x, plinth + 0.98, z);
+  put(ctx, "flat", boxUV(1.34, 0.18, 0.2), f, x, plinth + 2.0, z + 0.03, 0, 0, 0, WOOD);
+  for (const y of [0.45, 1.5]) put(ctx, "metal", boxUV(0.6, 0.07, 0.03), f, x - 0.2, plinth + y, z + 0.09, 0, 0, 0, 0x2e3034, false);
+  put(ctx, "metal", new THREE.SphereGeometry(0.05, 6, 4), f, x + 0.35, plinth + 1, z + 0.1, 0, 0, 0, 0xb87333, false);
+  put(ctx, "stone", boxUV(1.6, 0.18, 0.7), f, x, plinth - 0.05, z + 0.42);
+  return f.at(x, 0, z + 1.2);
+}
+
+export function windowModule(ctx: Ctx, f: Frame, x: number, z: number, y: number, rot = 0) {
+  put(ctx, "window", new THREE.BoxGeometry(0.76, 0.64, 0.08), f, x, y, z, 0, rot, 0, 0xffffff, false);
+  put(ctx, "flat", boxUV(0.94, 0.1, 0.18), f, x, y - 0.37, z, 0, rot, 0, WOOD);
+  put(ctx, "flat", boxUV(0.08, 0.68, 0.12), f, x, y, z, 0, rot, 0, WOOD);
+  for (const side of [-1, 1]) put(ctx, "flat", boxUV(0.08, 0.68, 0.12), f, x + (rot === 0 ? side * 0.44 : 0), y, z + (rot === 0 ? 0 : side * 0.44), 0, rot, 0, WOOD, false);
+}
+
+export function chimneyModule(ctx: Ctx, f: Frame, x: number, z: number, top: number, rise: number) {
+  const h = rise + 1.6;
+  put(ctx, "stone", bevelledBox(0.76, h, 0.76, 0.07), f, x, top + h / 2 - 0.4, z);
+  put(ctx, "stone", boxUV(0.92, 0.15, 0.92), f, x, top + h - 0.35, z);
+  ctx.smoke.push(f.at(x, top + h - 0.2, z));
+}
+
+/** Assemble one Hearthfen house from the K1 pieces. The same function is usable by future zones. */
+export function buildVillageHouse(ctx: Ctx, x: number, z: number, w: number, d: number, rot: number, spec: VillageHouseSpec = {}): VillageHouse {
+  const base = groundMin(ctx, x, z, w, d, rot), f = new Frame(x, base, z, rot);
+  const plinth = 0.55, H = spec.h ?? 2.7, top = plinth + H, pitch = 0.92;
+  wallPanel(ctx, f, w + 0.42, 0.9, d + 0.42, plinth - 0.45, true);
+  wallPanel(ctx, f, w, H, d, plinth + H / 2, !!spec.stoneGround);
+  for (const side of [-1, 1]) timberFrame(ctx, f, w, H, side * (d / 2 + 0.035), !spec.stoneGround);
+  const roof = roofModule(ctx, f, w, d, top, pitch, spec.roof ?? "thatch");
+  const dx = spec.doorX ?? 0;
+  const door = doorModule(ctx, f, dx, d / 2 + 0.08, plinth);
+  for (const [wx, wz, wr] of [[-w / 2 + 1.1, d / 2 + 0.06, 0], [w / 2 - 1.1, d / 2 + 0.06, 0], [0, -d / 2 - 0.06, Math.PI]]) {
+    if (Math.abs(wx - dx) < 1.25 && wr === 0) continue;
+    windowModule(ctx, f, wx, wz, plinth + 1.55, wr);
+    const p = f.at(wx, plinth + 1.55, wz);
+    ctx.glows.push({ x: p.x, y: p.y, z: p.z, size: 2.2, color: 0xffa040 });
+  }
+  if (spec.chimney !== false) chimneyModule(ctx, f, w / 2 - 0.9, -d * 0.18, top, roof.rise);
+  ctx.col.box(x, z, w + 0.5, d + 0.5, rot);
+  return { frame: f, door, base };
+}
+

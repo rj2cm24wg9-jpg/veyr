@@ -1,0 +1,141 @@
+{
+ "quest": "q_cookie",
+ "steps": [
+  {
+   "step": 0,
+   "text": "Find Cookie's Castle",
+   "do": [
+    {
+     "op": "go",
+     "anchor": "footbridge",
+     "r": 3
+    },
+    {
+     "op": "go",
+     "anchor": "castleDoor",
+     "dz": -4,
+     "r": 2.5
+    },
+    {
+     "op": "use",
+     "anchor": "castleDoor",
+     "label": "Enter",
+     "r": 1,
+     "zone": "castle"
+    }
+   ]
+  },
+  {
+   "step": 1,
+   "text": "Move the brass weight",
+   "zone": "castle",
+   "entry": [
+    {
+     "op": "use",
+     "anchor": "castleDoor",
+     "label": "Enter",
+     "r": 1,
+     "zone": "castle"
+    }
+   ],
+   "do": [
+    {
+     "op": "heave"
+    }
+   ]
+  },
+  {
+   "step": 2,
+   "text": "Silence the rocking horse",
+   "zone": "castle",
+   "entry": [
+    {
+     "op": "use",
+     "anchor": "castleDoor",
+     "label": "Enter",
+     "r": 1,
+     "zone": "castle"
+    }
+   ],
+   "do": [
+    {
+     "op": "go",
+     "anchor": "dun.nurseryDoor",
+     "dz": -16,
+     "r": 2
+    },
+    {
+     "op": "kill",
+     "key": "dh"
+    },
+    {
+     "op": "clear"
+    },
+    {
+     "op": "use",
+     "anchor": "dun.nurseryDoor",
+     "dz": -1.5,
+     "label": "Painted door"
+    }
+   ]
+  },
+  {
+   "step": 3,
+   "text": "Defeat Cookie",
+   "zone": "castle",
+   "entry": [
+    {
+     "op": "use",
+     "anchor": "castleDoor",
+     "label": "Enter",
+     "r": 1,
+     "zone": "castle"
+    }
+   ],
+   "do": [
+    {
+     "op": "go",
+     "anchor": "dun.arenaEntry",
+     "dz": -3,
+     "r": 1.5
+    },
+    {
+     "op": "rest",
+     "hp": 0.95,
+     "s": 90
+    },
+    {
+     "op": "go",
+     "anchor": "dun.arenaEntry",
+     "dz": 3,
+     "r": 1.5
+    },
+    {
+     "op": "boss",
+     "id": "cookie",
+     "plan": {
+      "toys": true,
+      "pecktell": "parry",
+      "peck": "parried",
+      "slidetell": "side",
+      "slide": "side",
+      "beamtell": "strafe",
+      "beam": "strafe",
+      "bow": "back",
+      "spin": "away",
+      "slamtell": "flee",
+      "slam": "flee",
+      "clear": 8,
+      "arena": {
+       "anchor": "dun.arena",
+       "r": 12.5
+      },
+      "roll": [
+       "beam"
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

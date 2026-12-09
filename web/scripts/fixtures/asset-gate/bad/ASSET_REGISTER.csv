@@ -1,0 +1,13 @@
+path,source_url,licence,author,version_or_date,modifications,ai_assisted,notes,class,web_delivery_ok,rights_evidence,placement
+models/shared_kit_wall_a.glb,https://polyhaven.com/a/example,CC0-1.0,Fixture,2026-11-29,none,n,fixture,kit_piece,yes,,near
+models/shared_prop_cart_a.glb,https://example.com/cart,,Fixture,2026-11-29,none,n,fixture,hero_prop,,,near
+models/shared_prop_crate_a.glb,https://example.com/pack,Example Marketplace Licence,Fixture,2026-11-29,none,n,fixture,hero_prop,yes,,near
+models/shared_prop_lamp_a.glb,https://example.com/pack,Example Marketplace Licence,Fixture,2026-11-29,none,n,fixture,hero_prop,confirmed,rights/missing.md,near
+models/shared_prop_sign_a.glb,provenance: ask owner,provenance: ask owner,unknown,2026-11-29,unknown,unknown,fixture,hero_prop,unknown,,near
+models/shared_tree_pine_a.glb,https://polyhaven.com/a/example,CC0-1.0,Fixture,2026-11-29,none,n,fixture,tree,yes,,far
+models/Barrel.glb,https://polyhaven.com/a/example,CC0-1.0,Fixture,2026-11-29,none,n,fixture,hero_prop,yes,,near
+models/shared_rock_slab_a.glb,https://polyhaven.com/a/example,CC0-1.0,Fixture,2026-11-29,none,n,fixture,rock,yes,,near
+models/shared_prop_shield_a.glb,https://polyhaven.com/a/example,CC0-1.0,Fixture,2026-11-29,none,n,fixture,hero_prop,yes,,near
+textures/shared_ground_moss_a.png,https://polyhaven.com/a/example,CC0-1.0,Fixture,2026-11-29,none,n,fixture,texture,yes,,
+art/huge.png,this repository,project,Fixture,2026-11-29,n/a,n,fixture,ui_art,yes,,
+models/shared_prop_ghost_a.glb,https://polyhaven.com/a/example,CC0-1.0,Fixture,2026-11-29,none,n,fixture,hero_prop,yes,,near

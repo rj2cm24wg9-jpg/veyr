@@ -1,0 +1,4 @@
+{
+  "note": "Scenarios that pass on today's code and must keep passing in CI. The full baseline is Docs/perf/MP_BASELINE_<date>.md; scenarios with tight time limits are left out of this gate because CI runners vary.",
+  "pass": ["MPT-02", "MPT-03", "MPT-06", "MPT-10", "MPT-14"]
+}

@@ -1,0 +1,32 @@
+{
+ "commit": "10afe53",
+ "name": "Bot",
+ "after": "q_cookie",
+ "level": 5,
+ "xp": 885,
+ "zone": "castle",
+ "quests": {
+  "q_bell": {
+   "s": 3,
+   "done": true
+  },
+  "q_gate": {
+   "s": 0,
+   "done": false
+  },
+  "q_cookie": {
+   "s": 4,
+   "done": true
+  }
+ },
+ "bag": [
+  "arm_cloth:1",
+  "wpn_stone_knife:1",
+  "coin_crown:145",
+  "mat_bone:4",
+  "mat_leather:1",
+  "wpn_cookie_blade:1",
+  "wpn_cookie_pick:1",
+  "key_cookie_core:1"
+ ]
+}

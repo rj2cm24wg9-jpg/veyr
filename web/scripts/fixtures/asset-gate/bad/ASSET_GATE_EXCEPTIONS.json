@@ -1,0 +1,13 @@
+{
+ "exceptions": [
+  {
+   "path": "models/shared_prop_sign_a.glb",
+   "rules": [
+    "rights"
+   ],
+   "decision": "D90",
+   "reason": "Trying to wave it through.",
+   "sha256": "09a02329a2ac0637ca87c0473b51f48ed5ff18c560dd355e4302b83d5cae3e85"
+  }
+ ]
+}

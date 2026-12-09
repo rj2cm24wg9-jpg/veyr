@@ -1,0 +1,49 @@
+{
+  "name": "veyrmarch-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0 --port 5173",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host 0.0.0.0 --port 4173",
+"test": "node --experimental-strip-types --test src/game/engine/rng.test.ts src/game/engine/perfhud.test.ts src/game/engine/tag.test.ts src/game/engine/dispose.test.ts src/game/engine/skin.test.ts src/game/engine/refcount.test.ts src/game/world/collide.test.ts src/audio/director.test.ts src/audio/samples.test.ts src/net/ident.test.ts src/game/rules.test.ts src/game/systems/quests.test.ts src/game/data/talents.test.ts src/game/data/marks.test.ts src/game/data/bosstune.test.ts src/game/data/renown.test.ts src/game/data/naming.test.ts src/game/data/mining.test.ts src/game/data/steed.test.ts src/game/data/codex.test.ts src/game/data/chart.test.ts src/game/play/npcs.test.ts src/game/play/npcplan.test.ts src/game/play/crowd.test.ts src/game/play/companion.test.ts src/game/play/wildlife.test.ts src/game/systems/net/net.test.ts server/rpc.test.mjs server/fixtures.test.mjs server/cp08.test.mjs scripts/sim/campaign.test.mjs scripts/check-assets.test.mjs scripts/mp/forge.test.mjs scripts/build-textures.test.mjs src/game/engine/anim/markers.test.ts src/game/systems/combat/types.test.ts src/game/data/death.test.ts src/game/systems/homestead.test.ts src/game/systems/recipe-book.test.ts src/game/engine/kit.test.ts src/game/systems/combat/cues.test.ts",
+    "zone-soak": "node scripts/zone-soak.mjs",
+    "build:textures": "node scripts/build-textures.mjs",
+    "check:assets": "node scripts/check-assets.mjs",
+    "check:bundle": "node scripts/check-bundle.mjs",
+    "check:decisions": "node scripts/check-decisions.mjs",
+    "bench": "node scripts/bench.mjs",
+    "bench:validate": "node scripts/bench/validate.mjs",
+    "bench:matrix": "node scripts/bench/matrix.mjs",
+    "sim": "node --experimental-strip-types scripts/sim/campaign.mjs",
+    "e2e:bot": "node scripts/e2e/bot.mjs --act I --quality low --w 960 --h 540",
+    "fixtures": "node --experimental-strip-types scripts/e2e/capture.mjs",
+    "seed": "node --experimental-strip-types server/gen-seed.mjs",
+    "realm": "node --experimental-strip-types server/dev-server.mjs",
+    "mp:build": "VITE_MP_TEST=1 vite build --logLevel error --outDir scripts/mp/.build/test --emptyOutDir",
+    "mp": "npm run mp:build && node scripts/mp/run.mjs"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.117.2",
+    "lucide-react": "^0.510.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "three": "^0.186.1"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.5.8",
+    "@fontsource/alegreya-sans": "^5.3.0",
+    "@fontsource/cinzel": "^5.3.0",
+    "@tailwindcss/vite": "^4.3.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@types/three": "^0.186.0",
+    "@types/ws": "^8.18.2",
+    "@vitejs/plugin-react": "^5.2.0",
+    "playwright": "^1.62.1",
+    "tailwindcss": "^4.3.0",
+    "typescript": "^5.7.0",
+    "vite": "^6.3.5",
+    "ws": "^8.22.0"
+  }
+}

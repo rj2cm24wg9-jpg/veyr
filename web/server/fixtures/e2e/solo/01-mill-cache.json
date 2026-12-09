@@ -1,0 +1,14 @@
+{
+ "commit": "dfef095",
+ "name": "Fixture",
+ "x": 1.5,
+ "z": -16,
+ "zone": "over",
+ "cache": "c_over_mill",
+ "bag": [
+  "arm_cloth:1",
+  "cons_bandage:2",
+  "mat_copper:2",
+  "coin_crown:15"
+ ]
+}

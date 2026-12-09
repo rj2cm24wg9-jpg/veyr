@@ -1,0 +1,12 @@
+{
+  "_": "HEADLESS whole-frame counts from Docs/perf/BENCH_BASELINE_2026-11-29.md: Low, 1280x720, one context visiting views 1-6 in order.",
+  "tolerance": 0.02,
+  "views": {
+    "hearthfen_square": { "calls": 254, "tris": 779425 },
+    "forest_edge": { "calls": 233, "tris": 759253 },
+    "harrenvale": { "calls": 221, "tris": 407231 },
+    "mire": { "calls": 164, "tris": 221511 },
+    "keep": { "calls": 146, "tris": 108877 },
+    "waste": { "calls": 253, "tris": 335456 }
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "_": "Frozen benchmark views (Docs/perf/README.md §4). x and z are local to the zone; yaw 0 faces +z. Changing a coordinate creates a new baseline.",
+  "frozen": "2026-11-29",
+  "pitch": 0.3,
+  "traversal": [1, 3, 4, 5, 6, 10, 1],
+  "viewports": ["390x844", "844x390", "1280x720", "1920x1080"],
+  "tiers": ["low", "medium", "high"],
+  "views": [
+    { "id": 1, "name": "hearthfen_square", "zone": "over", "x": 1.5, "z": -16, "yaw": 3.3, "hour": 10, "neighbour": "castle" },
+    { "id": 2, "name": "forest_edge", "zone": "over", "x": -4, "z": 72, "yaw": 0.1, "hour": 13, "neighbour": "castle" },
+    { "id": 3, "name": "harrenvale", "zone": "kingdom", "x": 0, "z": 0, "yaw": 0.5, "hour": 15, "neighbour": "over" },
+    { "id": 4, "name": "mire", "zone": "mire", "x": 0, "z": 0, "yaw": 0.4, "hour": 14, "neighbour": "kingdom" },
+    { "id": 5, "name": "keep", "zone": "keep", "x": 0, "z": 40, "yaw": 0, "hour": 12, "neighbour": "mire" },
+    { "id": 6, "name": "waste", "zone": "waste", "x": 0, "z": 0, "yaw": 0.3, "hour": 13, "neighbour": "keep" },
+    { "id": 7, "name": "kingsroad_open", "zone": "over", "x": 1.5, "z": -22, "yaw": 0, "hour": 10, "neighbour": "castle", "source": "SPAWN in src/game/world/layout.ts" },
+    { "id": 8, "name": "nursery_arena", "zone": "castle", "x": 0, "z": 104, "yaw": 0, "hour": 12, "neighbour": "over", "source": "BOSSES.cookie arena centre in src/game/data/bosses.ts; Cookie stands at COOKIE_Z" },
+    { "id": 9, "name": "kennel_runs", "zone": "kennel", "x": 0, "z": 104.5, "yaw": 0, "hour": 20, "neighbour": "hunt", "source": "anchors.arenaEntry in src/game/world/zones/kennel.ts (ARENA.z - ARENA.r + 2.5); Boe's HOME is (0, 121)" },
+    { "id": 10, "name": "citadel_throne", "zone": "citadel", "x": 0, "z": 100, "yaw": 0, "hour": 12, "neighbour": "waste", "source": "anchors.throne (0, 112) in src/game/world/zones/citadel.ts, 12 m back" },
+    { "id": 11, "name": "combat_stress", "zone": "hunt", "x": -24, "z": -78, "yaw": 0, "hour": 14, "neighbour": "kingdom", "source": "anchors.firepit in src/game/world/zones/hunt.ts", "spawnTest": ["bandit", 8] },
+    { "id": 12, "name": "party_of_four", "zone": "over", "x": 1.5, "z": -16, "yaw": 3.3, "hour": 10, "neighbour": "castle", "fakePeers": 3 }
+  ]
+}

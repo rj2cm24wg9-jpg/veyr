@@ -1,0 +1,157 @@
+/**
+ * The recorded soundtrack as data. Adding a boss, combat, region or atmosphere track is a new
+ * entry in TRACKS (with its files under web/public/audio/music) and a new or edited entry in CUES;
+ * no code changes. Scenes that no cue claims keep the synthesised theme from engine/music.ts.
+ * Docs/audio/AUDIO_MANIFEST.md describes every track and how it was measured.
+ */
+
+export type TrackFile = { src: string; type: string };
+
+export type TrackDef = {
+  title: string;
+  /** delivery files, best first; the first one the browser says it can play is used */
+  files: TrackFile[];
+  /** the untouched original this was encoded from (not fetched by the game) */
+  source: string;
+  durationSec: number;
+  /** linear gain on top of the player's music volume */
+  gain: number;
+  /** fade applied by the player over the last seconds, for a recording that stops at full level */
+  outroFadeSec: number;
+};
+
+export const TRACKS = {
+  veyrmarch_chronicle: {
+    title: "Veyrmarch Chronicle",
+    files: [
+      { src: "/audio/music/veyrmarch-chronicle.opus", type: 'audio/ogg; codecs="opus"' },
+      { src: "/audio/music/veyrmarch-chronicle.m4a", type: 'audio/mp4; codecs="mp4a.40.2"' },
+    ],
+    source: "Docs/audio/source/Veyrmarch Chronicle.mp3",
+    durationSec: 348.03,
+    gain: 0.5,
+    // the recording fades itself to silence over its last 7 s
+    outroFadeSec: 0,
+  },
+  the_forgotten_kingdom: {
+    title: "The Forgotten Kingdom",
+    files: [
+      { src: "/audio/music/the-forgotten-kingdom.opus", type: 'audio/ogg; codecs="opus"' },
+      { src: "/audio/music/the-forgotten-kingdom.m4a", type: 'audio/mp4; codecs="mp4a.40.2"' },
+    ],
+    source: "Docs/audio/source/The Forgotten Kingdom.mp3",
+    durationSec: 155.04,
+    gain: 0.5,
+    // the recording is still at full level in its last quarter second
+    outroFadeSec: 5,
+  },
+  war_of_the_veyrmarch: {
+    title: "War of the Veyrmarch",
+    files: [
+      { src: "/audio/music/war-of-the-veyrmarch.opus", type: 'audio/ogg; codecs="opus"' },
+      { src: "/audio/music/war-of-the-veyrmarch.m4a", type: 'audio/mp4; codecs="mp4a.40.2"' },
+    ],
+    source: "Docs/audio/source/War of the Veyrmarch.mp3",
+    durationSec: 180.04,
+    gain: 0.5,
+    // the recording falls to silence by itself over its last second
+    outroFadeSec: 0,
+  },
+  the_grave_kings_awakening: {
+    title: "The Grave King's Awakening",
+    files: [
+      { src: "/audio/music/the-grave-kings-awakening.opus", type: 'audio/ogg; codecs="opus"' },
+      { src: "/audio/music/the-grave-kings-awakening.m4a", type: 'audio/mp4; codecs="mp4a.40.2"' },
+    ],
+    source: "Docs/audio/source/The Grave King's Awakening.mp3",
+    durationSec: 210.05,
+    gain: 0.5,
+    // the recording falls to silence by itself over its last second
+    outroFadeSec: 0,
+  },
+} satisfies Record<string, TrackDef>;
+
+export type TrackId = keyof typeof TRACKS;
+
+/** What the game is doing this frame, as far as music is concerned. */
+export type Scene = {
+  /** the game's Mode: title, create, play, bag, dead, ... */
+  mode: string;
+  zone: string;
+  region: string;
+  indoor: boolean;
+  /** id of the boss being fought, or null */
+  boss: string | null;
+  /** 0..1, how hard the fighting is */
+  combat: number;
+};
+
+/** Every field given must match; a list matches any of its members. */
+export type CueWhen = {
+  modes?: string[];
+  zones?: string[];
+  regions?: string[];
+  indoor?: boolean;
+  /** true: any boss fight; false: no boss fight; a list: those bosses */
+  boss?: boolean | string[];
+  /** at least this much combat intensity */
+  combatMin?: number;
+};
+
+export type CueDef<T extends string = string> = {
+  id: string;
+  when: CueWhen;
+  /** played in order, round and round; a track already playing that is in the list is left alone */
+  playlist: T[];
+  /** silence (ambience only) between one track ending and the next beginning */
+  gapSec: number;
+  /** once playing, the cue keeps the music this long after `combatMin` stops being met (the rest of `when` must still hold) */
+  holdSec?: number;
+};
+
+/** every mode in which the player is in the world, menus over play and death included */
+export const WORLD_MODES = ["play", "bag", "talk", "dead", "reward", "pause", "shop", "journal", "map"];
+
+/** First match wins, so put the narrow cues (a boss, a region, combat) above the broad ones. */
+export const CUES: CueDef<TrackId>[] = [
+  { id: "menu", when: { modes: ["title", "create"] }, playlist: ["veyrmarch_chronicle"], gapSec: 6 },
+  // the Grave King has his own piece, from his introduction to his fall; no other boss uses it
+  { id: "grave_king", when: { modes: WORLD_MODES, boss: ["grave_king"] }, playlist: ["the_grave_kings_awakening"], gapSec: 0 },
+  // fighting outside a boss room; the other bosses keep their synthesised themes
+  { id: "combat", when: { modes: WORLD_MODES, boss: false, combatMin: 0.5 }, playlist: ["war_of_the_veyrmarch"], gapSec: 0, holdSec: 8 },
+  { id: "world", when: { modes: WORLD_MODES, indoor: false, boss: false }, playlist: ["the_forgotten_kingdom", "veyrmarch_chronicle"], gapSec: 20 },
+];
+
+export function cueMatches(w: CueWhen, s: Scene): boolean {
+  if (w.modes && !w.modes.includes(s.mode)) return false;
+  if (w.zones && !w.zones.includes(s.zone)) return false;
+  if (w.regions && !w.regions.includes(s.region)) return false;
+  if (w.indoor !== undefined && w.indoor !== s.indoor) return false;
+  if (w.boss !== undefined) {
+    if (typeof w.boss === "boolean" ? w.boss !== (s.boss !== null) : s.boss === null || !w.boss.includes(s.boss)) return false;
+  }
+  if (w.combatMin !== undefined && s.combat < w.combatMin) return false;
+  return true;
+}
+
+/** Problems in the tables, as text; empty when they are sound. */
+export function validateManifest(tracks: Record<string, TrackDef> = TRACKS, cues: CueDef[] = CUES): string[] {
+  const out: string[] = [];
+  const ids = new Set<string>();
+  for (const [id, t] of Object.entries(tracks)) {
+    if (!t.files.length) out.push(`${id}: no delivery file`);
+    for (const f of t.files) if (!f.src.startsWith("/audio/")) out.push(`${id}: ${f.src} is outside /audio/`);
+    if (!(t.durationSec > 0)) out.push(`${id}: no duration`);
+    if (!(t.gain > 0 && t.gain <= 1)) out.push(`${id}: gain outside (0, 1]`);
+    if (t.outroFadeSec < 0 || t.outroFadeSec >= t.durationSec) out.push(`${id}: bad outro fade`);
+  }
+  for (const c of cues) {
+    if (ids.has(c.id)) out.push(`cue ${c.id}: defined twice`);
+    ids.add(c.id);
+    if (!c.playlist.length) out.push(`cue ${c.id}: empty playlist`);
+    for (const t of c.playlist) if (!(t in tracks)) out.push(`cue ${c.id}: unknown track ${t}`);
+    if (c.gapSec < 0) out.push(`cue ${c.id}: negative gap`);
+    if (c.holdSec !== undefined && !(c.holdSec >= 0 && c.when.combatMin !== undefined)) out.push(`cue ${c.id}: holdSec needs combatMin`);
+  }
+  return out;
+}

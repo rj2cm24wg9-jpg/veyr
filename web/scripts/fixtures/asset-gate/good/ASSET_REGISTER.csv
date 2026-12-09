@@ -1,0 +1,10 @@
+path,source_url,licence,author,version_or_date,modifications,ai_assisted,notes,class,web_delivery_ok,rights_evidence,placement
+models/shared_tree_oak_a_lod0.glb,https://polyhaven.com/a/example,CC0-1.0,Fixture,2026-11-29,none,n,fixture,tree,yes,,far
+models/shared_tree_oak_a_lod1.glb,https://polyhaven.com/a/example,CC0-1.0,Fixture,2026-11-29,none,n,fixture,tree,yes,,far
+models/shared_tree_oak_a_lod2.glb,https://polyhaven.com/a/example,CC0-1.0,Fixture,2026-11-29,none,n,fixture,tree,yes,,far
+models/shared_tree_oak_a_impostor.ktx2,https://polyhaven.com/a/example,CC0-1.0,Fixture,2026-11-29,none,n,fixture,impostor,yes,,
+models/over_village_wall_a.glb,https://polyhaven.com/a/example,CC0-1.0,Fixture,2026-11-29,none,n,fixture,kit_piece,yes,,near
+models/keep_prop_banner_a.glb,https://example.com/pack,Example Marketplace Licence,Fixture,2026-11-29,none,n,fixture,hero_prop,confirmed,rights/banner-letter.md,near
+textures/shared_ground_mud_a.ktx2,https://polyhaven.com/a/example,CC0-1.0,Fixture,2026-11-29,none,n,fixture,texture,yes,,
+art/title.png,this repository,project,Fixture,2026-11-29,n/a,n,fixture,ui_art,yes,,
+art/old-painting.png,provenance: ask owner,provenance: ask owner,unknown,2026-11-29,unknown,unknown,fixture,ui_art,unknown,,

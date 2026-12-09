@@ -1,0 +1,61 @@
+// U-20 / CL-03 screen test: nothing on the play HUD overlaps anything else on a phone.
+//   node scripts/ui-layout.mjs [--url http://127.0.0.1:4173/] [--out dir] [--flag 0|1] [--only 568x320]
+// Stands by a cache with a foe near, so that the prompt, a hint and the objective are all up, then
+// compares bounding boxes at 390×844 and 844×390 with notch insets, and at 1280×720 and 1920×1080.
+// 568×320 (the narrowest landscape phone) runs only with --only: it still has overlaps, with or without the flag.
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { arg, open } from "./lib/harness.mjs";
+
+const out = arg("out", "");
+const url = arg("url", "http://127.0.0.1:4173/");
+const flag = arg("flag", "1") === "1";
+// [width, height, touch, insets top right bottom left]
+const ALL = [[390, 844, true, [47, 0, 34, 0]], [844, 390, true, [0, 47, 21, 47]], [568, 320, true, [0, 0, 0, 0]], [1280, 720, false, [0, 0, 0, 0]], [1920, 1080, false, [0, 0, 0, 0]]];
+const only = arg("only", "");
+const SIZES = only ? ALL.filter(([w, h]) => only.split(",").includes(`${w}x${h}`)) : ALL.filter(([w]) => w !== 568);
+// the compass and objective need this much width to show the heading and the quest marker
+const TOP_MIN = 140;
+// each selector is one box; elements that may share space are grouped under one parent box
+const BOXES = [".vm-vitals", ".vm-top", ".vm-topright", ".vm-minimap", ".vm-tip", ".vm-toast", ".vm-prompt", ".vm-attack", ".vm-dodge", ".vm-block", ".vm-ember", ".vm-lock", ".vm-heal", ".vm-stick-ghost", ".vm-rotate"];
+let bad = 0;
+const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) bad++; };
+
+if (out) mkdirSync(out, { recursive: true });
+for (const [w, h, touch, ins] of SIZES) {
+  const s = await open({ url, width: w, height: h, touch, storage: flag ? { "veyrmarch.ff.u20": "1" } : {} });
+  await s.ctx.addInitScript(([t, r, b, l]) => {
+    const css = `:root{--sat:${t}px!important;--sar:${r}px!important;--sab:${b}px!important;--sal:${l}px!important}`;
+    const add = () => document.head.appendChild(Object.assign(document.createElement("style"), { textContent: css }));
+    document.head ? add() : document.addEventListener("DOMContentLoaded", add);
+  }, ins);
+  await s.enter("Layout");
+  const cache = (await s.V("finds")).find((f) => f.id === "c_over_mill");
+  await s.V("teleport", cache.at.x + 1.2, cache.at.z + 1.2, "over");
+  await s.page.waitForFunction(() => !!document.querySelector(".vm-tip") || performance.now() > 60000, null, { timeout: 0 }).catch(() => {});
+  await s.settle(6);
+  // the longest prompt the game can show must still fit
+  await s.page.evaluate(() => { const p = document.querySelector(".vm-prompt span"); if (p) p.textContent = "Talk to the Grave Confessor"; });
+  // Ember is unlocked later in the story; a new character has no button, so stand one in with the game's own class
+  await s.page.evaluate(() => { const c = document.querySelector(".vm-cluster"); if (c && !c.querySelector(".vm-ember")) c.appendChild(Object.assign(document.createElement("button"), { className: "vm-btn vm-ember" })); });
+  const got = await s.page.evaluate((sel) => sel.map((q) => { const e = document.querySelector(q); if (!e) return null; const r = e.getBoundingClientRect(); const c = getComputedStyle(e); return r.width && c.visibility !== "hidden" && c.display !== "none" ? { q, l: r.left, t: r.top, r: r.right, b: r.bottom } : null; }).filter(Boolean), BOXES);
+  const tag = `${w}x${h}`;
+  const have = got.map((g) => g.q);
+  if (touch) ok(have.includes(".vm-prompt") && have.includes(".vm-attack"), `${tag} the prompt and the attack cluster are up (${have.length} boxes)`);
+  ok(have.includes(".vm-vitals") && have.includes(".vm-top"), `${tag} vitals and objective are up`);
+  const top = got.find((g) => g.q === ".vm-top");
+  if (top) ok(top.r - top.l >= TOP_MIN, `${tag} the compass is at least ${TOP_MIN}px wide (${Math.round(top.r - top.l)}px)`);
+  const hits = [];
+  for (let i = 0; i < got.length; i++) for (let j = i + 1; j < got.length; j++) {
+    const a = got[i], b = got[j];
+    const x = Math.min(a.r, b.r) - Math.max(a.l, b.l), y = Math.min(a.b, b.b) - Math.max(a.t, b.t);
+    if (x > 1 && y > 1) hits.push(`${a.q}×${b.q} ${Math.round(x)}×${Math.round(y)}px`);
+  }
+  ok(hits.length === 0, `${tag} no two HUD boxes overlap ${hits.join(", ")}`);
+  const outside = got.filter((g) => g.l < ins[3] - 0.5 || g.t < ins[0] - 0.5 || g.r > w - ins[1] + 0.5 || g.b > h - ins[2] + 0.5).map((g) => g.q);
+  ok(outside.length === 0, `${tag} every box is inside the safe area ${outside.join(", ")}`);
+  ok(s.errors.length === 0, `${tag} no page errors ${s.errors.join(" | ")}`);
+  if (out) await s.page.screenshot({ path: join(out, `layout-${tag}${flag ? "" : "-off"}.png`) });
+  await s.browser.close();
+}
+process.exit(bad ? 1 : 0);

@@ -1,0 +1,22 @@
+{
+  "note": "GitHub issue filed for each scenario that fails in Docs/perf/MP_BASELINE_2026-11-29.md (MP-T1); baseline.mjs links them",
+  "repo": "https://github.com/charliebrock2004/veymarch/issues/",
+  "issues": {
+    "MPT-05": 12,
+    "MPT-07": 13,
+    "MPT-08": 14,
+    "MPT-09": 15,
+    "MPT-10": 16,
+    "MPT-11": 17,
+    "MPT-13": 18,
+    "MPT-14": 19,
+    "MPT-15": 20,
+    "MPT-16": 21,
+    "MPT-17": 22,
+    "MPT-18": 23,
+    "MPT-19": 24,
+    "MPT-20": 25,
+    "MPT-21": 26,
+    "MPT-22": 27
+  }
+}

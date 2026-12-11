@@ -35,6 +35,10 @@ export const BOSSES: Record<string, BossDef> = {
     id: "boe", name: "Boe, the Collared Hound", title: "He wags. The collar glows.", zone: "kennel", x: 0, z: 116, r: 14, reach: 32,
     hp: 720, scale: 0.6, xp: 900, crowns: 200, rewards: [["wpn_smacko", 1], ["mat_boe_fang", 1], ["key_red_collar", 1]], flag: "boe", music: "boss_boe",
   },
+  bram: {
+    id: "bram", name: "Bram, Warden of the Giant Forest", title: "The trees lean in. He was a man once.", zone: "over", x: 40, z: 114, r: 10, reach: 30,
+    hp: 600, scale: 0.6, xp: 700, crowns: 150, rewards: [["wpn_bram_maul", 1]], flag: "bram", music: "boss_boe",
+  },
   finlay: {
     id: "finlay", name: "Finlay, Captain of the March", title: "He is already here. He is furious you are late.", zone: "keep", x: 0, z: 124, r: 16, reach: 36,
     hp: 1500, scale: 0.65, xp: 2500, crowns: 600,

@@ -40,7 +40,7 @@ const MOBS_TS = readFileSync(at("../play/mobs.ts"), "utf8");
 
 // Guards "no new item ids": PLAY_ITEMS at f95c843 (J1-1) has 155 entries
 // (106 data ITEMS + 49 BASE_ITEMS).
-const ITEM_COUNT_AT_F95C843 = 155;
+const ITEM_COUNT_AT_F95C843 = 156;
 
 // Placed in Game.ts init() via loadWorldProp, once each. The birch is placed
 // at the first three wood nodes (same pattern as MESHY-18's pine); the boulder

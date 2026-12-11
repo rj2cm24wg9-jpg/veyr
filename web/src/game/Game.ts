@@ -332,6 +332,7 @@ const REWARD_TEXT: Record<string, { title: string; sub: string; seal: string }> 
   cookie: { title: "Cookie is defeated", sub: "The music box winds down. The toys go still.", seal: "Seal broken · The Green Gate answers the Core." },
   boe: { title: "Boe rests", sub: "The collar goes dark. He licks your hand, once, and lies down.", seal: "The red collar · Elspeth will want it back." },
   finlay: { title: "Finlay falls", sub: "The captain of the March kneels in the black rain and does not get up.", seal: "The Black Keep is silent. Beyond the ring, a stair runs down into ash." },
+  bram: { title: "Bram falls", sub: "The warden kneels among the old stones. The trees lean back, and let go.", seal: "The thorn maul · The shrine is quiet again." },
   grave_king: { title: "The Grave King falls", sub: "The court stops kneeling. One by one, the dead lie down.", seal: "The crown is broken · A shard points south-west, toward the salt road." },
 };
 

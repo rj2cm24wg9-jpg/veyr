@@ -43,6 +43,7 @@ insert into vm_item_defs (id, name, kind, stack, damage, tier, slot, moveset, he
   ('wpn_cookie_pick', 'Cookie''s Pickaxe', 'weapon', 1, 16, 4, 'main', 'cookie_pick', 0, true, 0, 'unique', 0, 'pick'),
   ('wpn_smacko', 'Smacko', 'weapon', 1, 28, 5, 'main', 'smacko', 0, true, 0, 'unique', 0, 'sword'),
   ('wpn_finlay_longsword', 'Finlay''s Longsword', 'weapon', 1, 40, 6, 'main', 'finlay', 0, true, 0, 'unique', 0, 'greatsword'),
+  ('wpn_bram_maul', 'Bram''s Thorn Maul', 'weapon', 1, 30, 4, 'main', 'mace', 0, true, 0, 'unique', 0, 'mace'),
   ('arm_stump_shield', 'Stump Shield', 'armour', 1, 0, 0, 'off', 'shield', 0, false, 6, 'common', 10, 'shield'),
   ('arm_iron_shield', 'Iron Heater Shield', 'armour', 1, 0, 4, 'off', 'shield', 0, false, 10, 'common', 120, 'shield'),
   ('arm_steel_kite', 'Steel Kite Shield', 'armour', 1, 0, 5, 'off', 'shield', 0, false, 14, 'uncommon', 280, 'shield'),
@@ -1029,6 +1030,7 @@ on conflict (npc, zone, x1, z1, x2, z2) do nothing;
 insert into vm_bosses (id, name, zone, x, z, r, reach, hp, scale, xp, crowns, rewards, flag) values
   ('cookie', 'Evil Toy Penguin Caller Cookie', 'castle', 1200, 104, 15, 34, 380, 0.6, 400, 80, '[["wpn_cookie_blade",1],["wpn_cookie_pick",1],["key_cookie_core",1]]'::jsonb, 'cookie'),
   ('boe', 'Boe, the Collared Hound', 'kennel', 7000, 116, 14, 32, 720, 0.6, 900, 200, '[["wpn_smacko",1],["mat_boe_fang",1],["key_red_collar",1]]'::jsonb, 'boe'),
+  ('bram', 'Bram, Warden of the Giant Forest', 'over', 40, 114, 10, 30, 600, 0.6, 700, 150, '[["wpn_bram_maul",1]]'::jsonb, 'bram'),
   ('finlay', 'Finlay, Captain of the March', 'keep', 11000, 124, 16, 36, 1500, 0.65, 2500, 600, '[["wpn_finlay_longsword",1],["arm_bk_head",1],["arm_bk_chest",1],["arm_bk_hands",1],["arm_bk_legs",1],["arm_bk_feet",1]]'::jsonb, 'finlay'),
   ('grave_king', 'The Grave King', 'citadel', 15000, 112, 16, 36, 2600, 0.65, 4200, 1000, '[["wpn_grave_blade",1],["wpn_soulbreaker_pick",1],["key_crown_shard",1]]'::jsonb, 'grave_king')
 on conflict (id) do update set name = excluded.name, zone = excluded.zone, x = excluded.x, z = excluded.z, r = excluded.r, reach = excluded.reach, hp = excluded.hp, scale = excluded.scale, xp = excluded.xp, crowns = excluded.crowns, rewards = excluded.rewards, flag = excluded.flag;

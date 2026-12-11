@@ -1,0 +1,265 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import * as THREE from "three";
+import { seedRng } from "../../engine/rng.ts";
+import { BOSSES, bossHp } from "../../data/bosses.ts";
+import { bossTune } from "../../data/bosstune.ts";
+import { ITEMS } from "../../data/items.ts";
+import { TROPHY_IDS } from "../../data/renown.ts";
+import { BEASTS } from "../../data/codex.ts";
+import { Bram } from "./bram.ts";
+import type { BossEnv } from "../bossapi";
+import type { PlayerState } from "../env";
+
+/**
+ * Bram, Warden of the Giant Forest — driven through the public Boss surface with a
+ * minimal fake BossEnv. The rng is seeded so attack choices are deterministic.
+ */
+
+type Call = { kind: string; [k: string]: unknown };
+
+function makeWorld(foeAt: { x: number; z: number }) {
+  const calls: Call[] = [];
+  const foe = { x: foeAt.x, z: foeAt.z, zone: "over", dead: false } as unknown as PlayerState;
+  const foes = [foe];
+  const decals = {
+    get: () => ({
+      show: (shape: number, x: number, y: number, z: number, yaw: number, len: number, k: number, o: unknown) => {
+        calls.push({ kind: "decal", shape, x, y, z, yaw, len, k, o });
+      },
+    }),
+    release: () => {},
+  };
+  const audio = {
+    swing: () => {}, charge: () => {}, thud: () => {}, block: () => {}, dodge: () => {},
+    parry: () => {}, growl: () => {}, bell: () => {}, clack: () => {}, death: () => {},
+  };
+  const env = {
+    time: 0,
+    player: foe,
+    players: () => foes,
+    heard: () => true,
+    audio,
+    speak: (text: string) => calls.push({ kind: "speak", text }),
+    hazard: (target: PlayerState, h: unknown) => calls.push({ kind: "hazard", target, h }),
+    decals,
+    hurt: (q: PlayerState, dmg: number, x: number, z: number, o: unknown) => calls.push({ kind: "hurt", q, dmg, x, z, o }),
+    floater: (text: string, x: number, y: number, z: number, k: string) => calls.push({ kind: "floater", text, x, y, z, k }),
+    sparks: { burst: () => {}, emit: () => {} },
+    dust: { burst: () => {}, emit: () => {} },
+    flashes: { ring: () => {}, arc: () => {} },
+    shake: () => {},
+    col: { resolve: (x: number, z: number) => ({ x, z }) },
+    groundAt: () => 0,
+  };
+  const parent = new THREE.Group();
+  const bram = new Bram(env as unknown as BossEnv, parent);
+  return { bram, foe, foes, env, calls, parent };
+}
+
+/** Advance the world `n` steps of `dt`, returning every state the boss was in. */
+function step(world: ReturnType<typeof makeWorld>, n: number, dt = 0.1): string[] {
+  const seen: string[] = [];
+  for (let i = 0; i < n; i++) {
+    world.env.time += dt;
+    world.bram.update(dt, true);
+    seen.push(world.bram.st);
+  }
+  return seen;
+}
+
+function toStalk(world: ReturnType<typeof makeWorld>) {
+  world.bram.startIntro();
+  const seen = step(world, 100);
+  assert.ok(seen.includes("stalk"), "boss reaches stalk, saw: " + [...new Set(seen)].join(","));
+  assert.equal(world.bram.st, "stalk");
+  return seen;
+}
+
+/** Step until the boss is stalking again (it may finish a combo first). */
+function untilStalk(world: ReturnType<typeof makeWorld>, max = 100): string[] {
+  const seen: string[] = [];
+  for (let i = 0; i < max; i++) {
+    world.env.time += 0.1;
+    world.bram.update(0.1, true);
+    seen.push(world.bram.st);
+    if (world.bram.st === "stalk") break;
+  }
+  assert.equal(world.bram.st, "stalk", "boss returns to stalk, saw: " + [...new Set(seen)].join(","));
+  return seen;
+}
+
+test("bram def: early boss in the Giant Forest, maul reward, once-only flag", () => {
+  const def = BOSSES.bram;
+  assert.ok(def, "BOSSES.bram exists");
+  assert.equal(def.zone, "over");
+  assert.equal(def.x, 40);
+  assert.equal(def.z, 114);
+  assert.equal(def.hp, 600);
+  assert.equal(def.flag, "bram");
+  assert.deepEqual(def.rewards, [["wpn_bram_maul", 1]]);
+  // the flag is unique across bosses, so the kill is recorded once
+  const flags = Object.values(BOSSES).map((b) => b.flag);
+  assert.equal(new Set(flags).size, flags.length, "boss flags are unique");
+  // the reward is a real unique weapon
+  const maul = ITEMS["wpn_bram_maul"];
+  assert.ok(maul, "wpn_bram_maul exists");
+  assert.equal(maul.kind, "weapon");
+  assert.equal(maul.rarity, "unique");
+  assert.equal(maul.soulbound, true);
+  // health scales with the party, never times four
+  assert.equal(bossHp(def, 1), 600);
+  assert.equal(bossHp(def, 4), Math.round(600 * (1 + 0.6 * 3)));
+  assert.ok(bossHp(def, 4) < 600 * 4);
+  // a trophy and a codex entry keep the boss lists in sync
+  assert.ok(TROPHY_IDS.includes("bram"));
+  assert.deepEqual([...TROPHY_IDS].sort(), Object.keys(BOSSES).sort());
+  assert.ok(BEASTS["boss_bram"]?.boss, "codex has boss_bram");
+  // his pressure attack is his own: roots under the nearest fighter
+  const tune = bossTune("bram", 1)!;
+  assert.ok(tune);
+  assert.equal(tune.press.pattern, "near");
+  assert.equal(tune.press.from, 2);
+});
+
+test("phase transition: enrage at half health, exactly once", () => {
+  seedRng(11);
+  try {
+    const world = makeWorld({ x: 41, z: 116.5 });
+    toStalk(world);
+    assert.equal(world.bram.phaseN, 1);
+    assert.equal(world.bram.enraged, false);
+    // still above half: no enrage
+    world.bram.netHit(301, 41, 116.5, false, false);
+    step(world, 10);
+    assert.equal(world.bram.phaseN, 1);
+    assert.equal(world.bram.enraged, false);
+    // at half: the forest rages, once
+    world.bram.netHit(300, 41, 116.5, false, false);
+    const seen = step(world, 5);
+    assert.ok(seen.includes("enrage"), "enrage starts at half health, saw: " + [...new Set(seen)].join(","));
+    assert.equal(world.bram.phaseN, 2);
+    assert.equal(world.bram.enraged, true);
+    // back to stalking, still phase two
+    const back = step(world, 40);
+    assert.ok(back.includes("stalk"));
+    assert.equal(world.bram.phaseN, 2);
+    // a second crossing does not re-enrage
+    untilStalk(world);
+    world.bram.netHit(100, 41, 116.5, false, false);
+    const after = step(world, 30);
+    assert.ok(!after.includes("enrage"), "enrage fires exactly once");
+    assert.equal(world.bram.phaseN, 2);
+  } finally {
+    seedRng(null);
+  }
+});
+
+test("attacks: combo tells land, charge only at range, leap only in phase two", () => {
+  seedRng(11);
+  try {
+    // close foe, phase one: tell -> swing hits, never a charge or a leap
+    const close = makeWorld({ x: 41, z: 116.5 });
+    toStalk(close);
+    const seen = step(close, 200);
+    assert.ok(seen.includes("tell"), "a close foe draws a tell");
+    assert.ok(seen.includes("swing"), "the tell becomes a swing");
+    const hits = close.calls.filter((c) => c.kind === "hurt");
+    assert.ok(hits.length > 0, "the swing lands on the foe in the arc");
+    assert.ok(hits.every((c) => c.q === close.foe), "swings hit the foe, nobody else");
+    assert.ok(!seen.includes("chargetell") && !seen.includes("charge"), "no charge at close range");
+    assert.ok(!seen.includes("leaptell") && !seen.includes("leap"), "no leap in phase one");
+    // a foe at 9 m draws the charge (it may already have charged during the intro
+    // walk-in, when the boss first held the range — count those states too)
+    const mid = makeWorld({ x: 49, z: 116.5 });
+    const walkIn = toStalk(mid);
+    const midSeen = step(mid, 300);
+    assert.ok(walkIn.includes("chargetell") || midSeen.includes("chargetell"), "a foe at 9 m draws a charge, saw: " + [...new Set([...walkIn, ...midSeen])].join(","));
+    assert.ok(walkIn.includes("charge") || midSeen.includes("charge"), "the charge runs");
+    // phase two unlocks the leap: the leap is chosen from range, so prove its mechanics
+    // by handing a phase-two boss a leap snapshot, and prove the ranged decision
+    // engages live (charge or leap) once the boss holds the range
+    const leapW = makeWorld({ x: 49, z: 116.5 });
+    leapW.bram.startIntro();
+    step(leapW, 32); // intro ends; the boss has not closed the range yet
+    leapW.bram.netHit(300, 49, 116.5, false, false);
+    const rageIn = step(leapW, 40);
+    assert.ok(rageIn.includes("enrage"), "phase two begins");
+    assert.ok(rageIn.includes("stalk"), "the boss stalks again after the enrage");
+    const ranged = step(leapW, 200);
+    const rangedAll = [...rageIn, ...ranged];
+    assert.ok(rangedAll.includes("chargetell") || rangedAll.includes("leaptell"), "phase two uses a ranged attack from range, saw: " + [...new Set(rangedAll)].join(","));
+    // the charge is a gap-closer: after it lands the boss is in close combat, so the
+    // ranged window is the enrage-to-first-decision stretch counted above
+    const snapW = makeWorld({ x: 49, z: 116.5 });
+    snapW.bram.startIntro();
+    step(snapW, 32);
+    snapW.bram.netHit(300, 49, 116.5, false, false);
+    step(snapW, 40);
+    const snap = snapW.bram.snap();
+    const leaping = makeWorld({ x: 49, z: 116.5 });
+    leaping.bram.applySnap({ ...snap, s: 7, t: 0.2, d: 0.3, tx: 49, tz: 116.5, ph: 2, eg: 1, hp: 300 });
+    assert.equal(leaping.bram.st, "leaptell");
+    const flight = step(leaping, 40);
+    assert.ok(flight.includes("leap"), "the leap runs, saw: " + [...new Set(flight)].join(","));
+    assert.ok(flight.includes("slam"), "the leap ends in a slam");
+    const slamHits = leaping.calls.filter((c) => c.kind === "hurt" && c.q === leaping.foe);
+    assert.ok(slamHits.length > 0, "the slam lands on the foe under the landing circle");
+    assert.equal(slamHits[0].dmg, 32, "slam damage 28 x phase tuning 1.15");
+  } finally {
+    seedRng(null);
+  }
+});
+
+test("death happens once: a second killing blow does not restart the dying", () => {
+  seedRng(11);
+  try {
+    const world = makeWorld({ x: 41, z: 116.5 });
+    toStalk(world);
+    world.bram.netHit(0, 41, 116.5, false, false);
+    assert.equal(world.bram.st, "dying");
+    assert.equal(world.bram.hp, 0);
+    step(world, 10); // 1 s into the 3.5 s dying
+    assert.equal(world.bram.st, "dying");
+    // a second killing blow while dying changes nothing
+    world.bram.netHit(0, 41, 116.5, false, false);
+    assert.equal(world.bram.st, "dying");
+    const rest = step(world, 40);
+    assert.ok(rest.includes("dead"), "the boss dies ~3.5 s after the killing blow");
+    assert.equal(world.bram.hp, 0);
+    // blows after death change nothing
+    world.bram.netHit(0, 41, 116.5, false, false);
+    assert.equal(world.bram.st, "dead");
+    assert.equal(world.bram.hp, 0);
+    assert.equal(world.bram.canTakeHit(), false);
+  } finally {
+    seedRng(null);
+  }
+});
+
+test("snap round-trip: a fresh boss takes on the runner's fight", () => {
+  seedRng(11);
+  try {
+    const world = makeWorld({ x: 41, z: 116.5 });
+    toStalk(world);
+    step(world, 30);
+    const snap = world.bram.snap();
+    const other = makeWorld({ x: 41, z: 116.5 });
+    other.bram.applySnap(snap);
+    assert.equal(other.bram.st, world.bram.st);
+    assert.equal(other.bram.hp, world.bram.hp);
+    assert.equal(other.bram.phaseN, world.bram.phaseN);
+    assert.equal(other.bram.x, snap.x);
+    assert.equal(other.bram.z, snap.z);
+    assert.equal(other.bram.yaw, snap.yw);
+    assert.equal(other.bram.comboI, snap.cb);
+    // a puppet applies the same snapshot without throwing
+    const puppet = makeWorld({ x: 41, z: 116.5 });
+    puppet.bram.setPuppet(true);
+    puppet.bram.applySnap(snap);
+    assert.equal(puppet.bram.st, world.bram.st);
+    assert.equal(puppet.bram.hp, world.bram.hp);
+  } finally {
+    seedRng(null);
+  }
+});

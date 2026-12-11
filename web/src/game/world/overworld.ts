@@ -638,6 +638,18 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean }): Overwor
     ctx.glows.push({ x: fp.x, y: fp.y, z: fp.z, size: 3, color: 0xffc070 });
     ctx.fires.push(fp);
   }
+  // ring of standing stones around the shrine
+  {
+    const c = CLEARINGS[2];
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const hh = i % 2 === 0 ? 1.2 : 2.2;
+      const tilt = (r() - 0.5) * 0.1;
+      const f = new Frame(c.x, h(c.x, c.z), c.z, 0);
+      put(ctx, "stone", new THREE.CylinderGeometry(0.42, 0.5, hh, 8), f, Math.cos(a) * 9.5, hh / 2 - 0.2, Math.sin(a) * 9.5, tilt, 0, tilt);
+      col.circle(f.at(Math.cos(a) * 9.5, 0, Math.sin(a) * 9.5).x, f.at(Math.cos(a) * 9.5, 0, Math.sin(a) * 9.5).z, 0.55);
+    }
+  }
   // giant tree hollow with a cache
   {
     const [x, z] = giants[0];

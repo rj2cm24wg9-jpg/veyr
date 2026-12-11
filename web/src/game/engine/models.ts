@@ -1,13 +1,13 @@
 import * as THREE from "three";
-import { tag } from "./tag";
+import { tag } from "./tag.ts";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
-import { ktx2Plugin } from "./ktx2";
+import { ktx2Plugin } from "./ktx2.ts";
 import type { DisposeLater } from "./dispose";
 import { foldBind, usedBones } from "./skin.ts";
 import { acquireRef, releaseRef, zeroAfterUse } from "./refcount.ts";
-import { meshy19Ktx2Urls } from "./meshy19";
+import { meshy19Ktx2Urls } from "./meshy19.ts";
 
 /** A loaded glTF character: the scene to clone per actor and its animation clips by name. */
 export type ModelTemplate = { scene: THREE.Object3D; clips: Map<string, THREE.AnimationClip> };
@@ -143,9 +143,13 @@ export class ModelActor {
   private head: THREE.Object3D | undefined;
   handR: THREE.Object3D | undefined;
   handL: THREE.Object3D | undefined;
+  private tpl: ModelTemplate;
+  private headScale: number;
 
   /** `headScale` shrinks a stock model's oversized head toward the game's own proportions; `tint` mutes its colours. */
-  constructor(private tpl: ModelTemplate, scale: number, private headScale = 1, tint = 0xffffff, anim?: ModelTemplate) {
+  constructor(tpl: ModelTemplate, scale: number, headScale = 1, tint = 0xffffff, anim?: ModelTemplate) {
+    this.tpl = tpl;
+    this.headScale = headScale;
     this.templateRefs = [tpl, ...(anim ? [anim] : [])];
     for (const template of this.templateRefs) acquireRef(users, template);
     if (anim) this.tpl = { scene: tpl.scene, clips: anim.clips };

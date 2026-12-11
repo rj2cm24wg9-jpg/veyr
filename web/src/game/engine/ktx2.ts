@@ -1,8 +1,8 @@
 import * as THREE from "three";
 import type { GLTFLoaderPlugin, GLTFParser } from "three/examples/jsm/loaders/GLTFLoader.js";
 import type { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
-import { ff } from "../../ui/flags";
-import { KTX2_MANIFEST } from "./ktx2-manifest";
+import { ff } from "../../ui/flags.ts";
+import { KTX2_MANIFEST } from "./ktx2-manifest.ts";
 
 /**
  * GX-B02. KTX2 (Basis) textures: transcoded in a worker to whatever compressed format the GPU has, so a map costs a

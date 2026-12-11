@@ -36,6 +36,7 @@ export const BEASTS: Record<string, Beast> = {
   grave_confessor: { name: "The Grave Confessor", where: "The Bone Gate", lore: "While he chants, the gate stays shut. End the sermon." },
   boss_cookie: { name: "Evil Toy Penguin Caller Cookie", where: "The Nursery", lore: "It bows. Then the toys stand up.", boss: true },
   boss_boe: { name: "Boe, the Collared Hound", where: "The Kennels", lore: "He wags. The collar glows.", boss: true },
+  boss_bram: { name: "Bram, Warden of the Giant Forest", where: "The Giant Forest", lore: "The trees lean in. He was a man once.", boss: true },
   boss_finlay: { name: "Finlay, Captain of the March", where: "The Black Keep", lore: "He is already here. He is furious you are late.", boss: true },
   boss_grave_king: { name: "The Grave King", where: "The Dead Citadel", lore: "The court kneels. The femurs creak. He stands.", boss: true },
 };

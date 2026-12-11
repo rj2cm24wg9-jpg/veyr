@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { tag } from "./tag";
+import { tag } from "./tag.ts";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 /**
@@ -746,7 +746,10 @@ const ea = new THREE.Euler();
 
 export class Poser {
   private k = 1;
-  constructor(public rig: Rig) {}
+  public rig: Rig;
+  constructor(rig: Rig) {
+    this.rig = rig;
+  }
   begin(dt: number, speed = 14) {
     this.k = 1 - Math.exp(-dt * speed);
     return this;

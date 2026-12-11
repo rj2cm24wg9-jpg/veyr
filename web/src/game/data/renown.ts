@@ -152,6 +152,7 @@ export type Trophy = { id: string; name: string; what: string; color: number; wo
 const TROPHIES: [string, string, string, number][] = [
   ["cookie", "Cookie", "A cracked music box. It still tries to play.", 0x8fb7d8],
   ["boe", "Boe", "A red collar, far too big for any dog you would want to meet.", 0xb02a22],
+  ["bram", "Bram", "A thorn maul, still warm from the old wood.", 0x5a6a42],
   ["finlay", "Finlay", "A captain's black helm, dented where you dented it.", 0x2a2830],
   ["grave_king", "The Grave King", "Half a crown of bone. The other half is still pointing south-west.", 0xd8d2b8],
 ];
@@ -162,7 +163,7 @@ export function trophies(k: Record<string, number>): Trophy[] {
 /** What you read when you look the rack over. */
 export function trophyLines(t: Trophy[]): string[] {
   const won = t.filter((x) => x.won);
-  if (!won.length) return ["Four empty pegs. Somebody expected you to fill them."];
+  if (!won.length) return [`${t.length} empty pegs. Somebody expected you to fill them.`];
   const left = t.length - won.length;
   return [...won.map((x) => `${x.name}: ${x.what}${x.gilded ? " Gilded: you beat it twice." : ""}`), left ? `${left} peg${left > 1 ? "s" : ""} still empty.` : "Every peg is full. The March has run out of great ones, for now."];
 }

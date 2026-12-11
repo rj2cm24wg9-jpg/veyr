@@ -1,0 +1,939 @@
+import { rng } from "../../engine/rng.ts";
+import * as THREE from "three";
+import { ADV, ADV_ANIMS, ModelActor, loadModel } from "../../engine/models.ts";
+import { selectDisposable, type DisposeLater } from "../../engine/dispose.ts";
+import type { Decal } from "../../engine/fx.ts";
+import { Poser, buildHuman, characterMaterial, poseHuman, type HumanAction, type HumanLook, type Rig } from "../../engine/rig.ts";
+import { BOSSES, type BossDef } from "../../data/bosses.ts";
+import { Pressure } from "../../data/bosstune.ts";
+import { ZONES } from "../../data/zones.ts";
+import type { Boss, BossEnv } from "../bossapi.ts";
+import { SILENT, type HurtOpts, type PlayerState } from "../env.ts";
+import type { Mob } from "../mobs.ts";
+import { weaponModel } from "../weapons.ts";
+
+/**
+ * Bram, Warden of the Giant Forest (the first memorable boss: the ruined shrine
+ * clearing in Hearthfen's Giant Forest).
+ *  1. The warden wakes: slow, heavy two-hit maul combos with clear arc tells, and a
+ *     charge across the clearing when his foe keeps its distance.
+ *  2. The forest rages: faster, three-hit combos, and a leap slam onto whoever stands
+ *     farthest off — while the roots answer under whoever crowds him.
+ * Death: one knee, maul planted, head bowed. The trees lean back, and let go.
+ */
+
+type St =
+  | "dormant" | "intro" | "stalk" | "tell" | "swing" | "chargetell" | "charge"
+  | "leaptell" | "leap" | "slam" | "recover" | "enrage" | "stagger" | "hurt" | "dying" | "dead";
+
+/** Network order of Bram.st. */
+const STATES: St[] = [
+  "dormant", "intro", "stalk", "tell", "swing", "chargetell", "charge",
+  "leaptell", "leap", "slam", "recover", "enrage", "stagger", "hurt", "dying", "dead",
+];
+/** States that draw a ground telegraph (the leap keeps its landing circle while airborne). */
+const TELLS: St[] = ["tell", "chargetell", "leaptell", "leap"];
+/** States a blow cannot interrupt. */
+const COMMITTED: St[] = ["intro", "enrage", "leap", "slam", "charge", "dying", "dead", "dormant"];
+
+const CHARGE_LEN = 11;
+const CHARGE_T = 0.5;
+const LEAP_TELL = 0.3;
+const LEAP_AIR = 0.45;
+
+export type BramSnap = {
+  s: number; t: number; d: number; x: number; z: number; y: number; yw: number; hp: number; ph: number;
+  eg: number; tx: number; tz: number; mv: number; cb: number; sd: number;
+  /** the party size the runner is fighting at, so a new runner carries it on; absent from older clients */
+  pp?: number;
+};
+
+const LOOK: HumanLook = {
+  skin: 0x8a6a48,
+  hair: 0x4a3a28,
+  hairStyle: "long",
+  shirt: 0x4a3d28,
+  coat: 0x3a4a2a,
+  coatLong: true,
+  trousers: 0x2e2a22,
+  boots: 0x241c14,
+  belt: 0x3a2a1a,
+  frame: 1.35,
+  height: 2.05,
+  beard: true,
+};
+
+export class Bram implements Boss {
+  readonly def: BossDef;
+  readonly phaseNames: string[];
+  readonly adds: Mob[] = [];
+  readonly cx: number;
+  readonly cz: number;
+  rig: Rig;
+  poser: Poser;
+  mat: THREE.MeshLambertMaterial;
+  holder = new THREE.Group();
+  actor: ModelActor | null = null;
+  x: number;
+  z: number;
+  y = 0;
+  yaw = Math.PI;
+  hp: number;
+  max: number;
+  st: St = "dormant";
+  t = 0;
+  dur = 1;
+  phaseN = 1;
+  /** phase two has begun (the enrage fires exactly once) */
+  enraged = false;
+  puppet = false;
+  /** combo: which blow of how many */
+  comboI = 0;
+  comboN = 2;
+  cd = 1.2;
+  mv = 0;
+  /** sideways step while circling (sign) */
+  side = 1;
+  gait = 0;
+  flash = 0;
+  kx = 0;
+  kz = 0;
+  tx = 0;
+  tz = 0;
+  sx = 0;
+  sz = 0;
+  deadT = 0;
+  hitDone = false;
+  decal: Decal | null = null;
+  /** how hard he fights for this many fighters, and his pressure attack (data/bosstune.ts) */
+  private tide: Pressure<PlayerState>;
+  private net: { x: number; z: number; y: number; yaw: number } | null = null;
+  private hitSet = new Set<PlayerState>();
+  private target: PlayerState | null = null;
+  private retargetT = 0;
+  private lastHit = new Map<PlayerState, number>();
+  private disposed = false;
+
+  /** Bram's body and fight. */
+  private env: BossEnv;
+  private parent: THREE.Object3D;
+  private greeting: string;
+  constructor(env: BossEnv, parent: THREE.Object3D, def: BossDef = BOSSES.bram, o: { weapon?: string; phases?: string[]; greeting?: string } = {}) {
+    this.env = env;
+    this.parent = parent;
+    this.def = def;
+    this.tide = new Pressure<PlayerState>(def.id);
+    this.greeting = o.greeting ?? "You cut the old wood. Now the old wood cuts back.";
+    this.phaseNames = o.phases ?? ["", "The Warden wakes", "The forest rages"];
+    this.cx = ZONES[this.def.zone].ox + this.def.x;
+    this.cz = this.def.z;
+    this.x = this.cx;
+    this.z = this.cz + 2.5;
+    this.hp = this.def.hp;
+    this.max = this.def.hp;
+    this.rig = buildHuman(LOOK);
+    this.mat = characterMaterial.clone() as THREE.MeshLambertMaterial;
+    this.rig.mesh.material = this.mat;
+    this.rig.group.updateMatrixWorld(true);
+    this.holder.add(weaponModel(o.weapon ?? "wpn_bram_maul"));
+    this.rig.sockets.gripR.add(this.holder);
+    this.poser = new Poser(this.rig);
+    parent.add(this.rig.group);
+    this.place();
+    this.pose(1, "none", 0);
+  }
+
+  // ------------------------------------------------------------ the Boss surface
+
+  get heard() {
+    return this.env.heard(this.x, this.z, this.def.zone, 70);
+  }
+  private get sfx() {
+    return this.heard ? this.env.audio : SILENT;
+  }
+  get alive() {
+    return this.st !== "dead" && this.st !== "dying";
+  }
+  get active() {
+    return this.st !== "dormant" && this.st !== "dead";
+  }
+  get fighting() {
+    return this.active && this.st !== "dying";
+  }
+
+  setMax(max: number) {
+    if (!(max > 0)) return;
+    const k = this.max > 0 ? this.hp / this.max : 1;
+    this.max = max;
+    this.hp = this.fighting ? Math.round(max * k) : this.st === "dead" ? 0 : max;
+  }
+
+  private clearFight() {
+    this.env.decals.release(this.decal);
+    this.decal = null;
+    this.lastHit.clear();
+  }
+
+  dispose(defer?: DisposeLater) {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.clearFight();
+    for (const mob of this.adds) mob.dispose(defer);
+    this.adds.length = 0;
+    const actor = this.actor;
+    actor?.dispose(defer);
+    this.actor = null;
+    const actorObjects = new Set<THREE.Object3D>();
+    actor?.root.traverse((o) => actorObjects.add(o));
+    const geometries = new Set<THREE.BufferGeometry>();
+    this.rig.group.traverse((o) => {
+      if (actorObjects.has(o)) return;
+      const mesh = o as THREE.Mesh;
+      if (mesh.isMesh) geometries.add(mesh.geometry);
+    });
+    this.rig.group.parent?.remove(this.rig.group);
+    const dispose = (resource: { dispose: () => void }) => defer ? defer(resource) : resource.dispose();
+    for (const geometry of selectDisposable(geometries, new Set())) dispose(geometry);
+    dispose(this.rig.mesh.skeleton);
+    dispose(this.mat);
+  }
+
+  reset() {
+    this.clearFight();
+    this.tide.reset();
+    this.hp = this.max;
+    this.st = "dormant";
+    this.phaseN = 1;
+    this.enraged = false;
+    this.x = this.cx;
+    this.z = this.cz + 2.5;
+    this.y = this.ground(this.x, this.z);
+    this.yaw = Math.PI;
+    this.kx = this.kz = 0;
+    this.mv = 0;
+    this.deadT = 0;
+    this.place();
+  }
+
+  setDead() {
+    this.clearFight();
+    this.st = "dead";
+    this.hp = 0;
+    this.phaseN = 2;
+    this.enraged = true;
+    this.x = this.cx;
+    this.z = this.cz + 1.5;
+    this.y = this.ground(this.x, this.z);
+    this.yaw = Math.PI;
+    this.deadT = 10;
+    this.place();
+    this.poseKneel(1, 1);
+  }
+
+  startIntro() {
+    if (this.st !== "dormant") return;
+    this.go("intro", 3);
+    this.env.speak(this.greeting);
+  }
+
+  canTakeHit() {
+    if (!this.fighting) return false;
+    return this.st !== "intro" && this.st !== "enrage";
+  }
+
+  hitFlags(fromX: number, fromZ: number) {
+    const ang = Math.atan2(fromX - this.x, fromZ - this.z);
+    const behind = Math.abs(wrap(ang - this.yaw)) > 2.1;
+    const grounded = this.st !== "leap" && this.st !== "leaptell";
+    return { behind: behind && grounded, perched: false, dizzy: this.st === "stagger" };
+  }
+
+  netHit(hp: number, fromX: number, fromZ: number, heavy: boolean, fire: boolean) {
+    if (!this.alive) return;
+    const f = this.hitFlags(fromX, fromZ);
+    // who struck: the standing player nearest the blow's origin
+    let who: PlayerState | null = null;
+    let bd = 4;
+    for (const q of this.foes()) {
+      const d = Math.hypot(q.x - fromX, q.z - fromZ);
+      if (d < bd) {
+        bd = d;
+        who = q;
+      }
+    }
+    if (who) this.lastHit.set(who, this.env.time);
+    if (!this.puppet) {
+      if (heavy && !fire && f.behind && !COMMITTED.includes(this.st) && this.st !== "stagger") {
+        this.env.floater("Staggered!", this.x, this.y + 2.6, this.z, "crit");
+        this.go("hurt", 0.75);
+      }
+    }
+    this.hp = Math.max(0, Math.min(this.hp, hp));
+    this.flash = 0.12;
+    this.env.sparks.burst(fire ? 6 : 10, this.x + (fromX - this.x) * 0.3, this.y + 1.3, this.z + (fromZ - this.z) * 0.3, 4, 0xffe6b8, 0.35, 0.14, { up: 1, grav: 6 });
+    if (this.hp <= 0 && !this.puppet) this.beginDeath();
+  }
+
+  parry(s: number) {
+    if (!this.fighting) return;
+    if (this.st === "leap" || this.st === "slam" || this.st === "charge" || this.st === "enrage" || this.st === "intro") return;
+    this.env.floater("Parried!", this.x, this.y + 2.6, this.z, "crit");
+    this.go("stagger", s + 0.4);
+  }
+
+  setPuppet(on: boolean) {
+    if (this.puppet === on) return;
+    this.puppet = on;
+    this.net = null;
+    this.target = null;
+    if (!on && this.fighting && !["intro", "stalk", "enrage", "stagger", "hurt", "recover"].includes(this.st)) {
+      // took over mid-attack: settle and decide afresh
+      this.recover(0.5);
+      this.y = this.ground(this.x, this.z);
+    }
+  }
+
+  snap(): BramSnap {
+    const r = (v: number) => Math.round(v * 100) / 100;
+    return {
+      s: STATES.indexOf(this.st), t: r(Math.max(0, this.t)), d: r(this.dur), x: r(this.x), z: r(this.z), y: r(this.y), yw: r(this.yaw),
+      hp: this.hp, ph: this.phaseN, eg: this.enraged ? 1 : 0, tx: r(this.tx), tz: r(this.tz), mv: r(this.mv), cb: this.comboI, sd: this.side,
+      pp: this.tide.party,
+    };
+  }
+
+  applySnap(raw: unknown) {
+    const sn = raw as BramSnap;
+    if (!sn || typeof sn.s !== "number") return;
+    if (sn.pp) this.tide.party = sn.pp;
+    const st = STATES[sn.s] ?? "dormant";
+    if (!this.net || Math.hypot(sn.x - this.x, sn.z - this.z) > 12) {
+      this.x = sn.x;
+      this.z = sn.z;
+      this.y = sn.y;
+      this.yaw = sn.yw;
+    }
+    this.net = { x: sn.x, z: sn.z, y: sn.y, yaw: sn.yw };
+    const prev = this.st;
+    this.st = st;
+    if (st !== prev) this.enter(st, prev);
+    if (st !== prev || Math.abs(this.t - sn.t) > 0.25) {
+      this.t = sn.t;
+      this.dur = Math.max(0.001, sn.d);
+    }
+    this.hp = Math.min(this.hp, sn.hp);
+    if (sn.hp > this.hp + 40) this.hp = sn.hp;
+    this.phaseN = sn.ph;
+    this.enraged = !!sn.eg;
+    this.tx = sn.tx;
+    this.tz = sn.tz;
+    this.mv = sn.mv;
+    this.comboI = sn.cb;
+    this.side = sn.sd || 1;
+  }
+
+  update(dt: number, inArena: boolean) {
+    void inArena;
+    if (this.flash > 0) this.flash -= dt;
+    const glow = this.phaseN === 2 && this.fighting ? 0x1a2408 : 0x000000;
+    this.mat.emissive.setHex(this.flash > 0 ? 0xff9966 : glow);
+    this.mat.emissiveIntensity = this.flash > 0 ? 0.9 : 0.6;
+    if (this.puppet) return this.puppetUpdate(dt);
+    // the roots answer under whoever crowds him, from phase two on
+    if (this.fighting && this.st !== "intro" && this.st !== "enrage") {
+      for (const h of this.tide.step(dt, this.phaseN, this.foes().filter((q) => Math.hypot(q.x - this.cx, q.z - this.cz) <= this.def.reach), this.x, this.z)) {
+        this.env.hazard(h.target, { kind: "rite", x: h.target.x, z: h.target.z, r: h.r, t: h.t, dmg: h.dmg, text: h.text });
+      }
+    }
+    // took over a fight whose last blow landed while this client was a puppet
+    if (this.fighting && this.hp <= 0) this.beginDeath();
+    if (this.st === "dormant") {
+      this.y = this.ground(this.x, this.z);
+      this.place();
+      this.pose(dt, "none", 0);
+      return;
+    }
+    if (this.st === "dead") {
+      this.place();
+      this.poseKneel(dt, 1);
+      return;
+    }
+    this.think(dt);
+  }
+
+  // ------------------------------------------------------------ helpers
+
+  private ground(x: number, z: number) {
+    const g = this.env.groundAt(x, z);
+    return Number.isFinite(g) ? g : 0;
+  }
+
+  /** Swap the code-built body for a modelled one once it has loaded; the rig stays as the fallback. */
+  wear(url: string, anim: string, height: number, tint: number, dress?: (a: ModelActor) => void) {
+    Promise.all([loadModel(url), loadModel(anim)]).then(([tpl, clips]) => {
+      if (this.disposed) return;
+      const g = this.rig.group;
+      for (const c of g.children) c.visible = false;
+      const a = new ModelActor(tpl, height / 1.72, 0.62, tint, clips).emptyHands();
+      dress?.(a);
+      if (a.handR) {
+        this.holder.scale.multiplyScalar(1.72 / height);
+        a.handR.add(this.holder);
+        a.ownGeometry(this.holder);
+      }
+      g.add(a.root);
+      this.actor = a;
+    }, () => {});
+  }
+
+  private poseModel(a: ModelActor, dt: number, action: HumanAction, at: number, over: Over) {
+    const k = Math.min(1, Math.max(0, at));
+    const pick = (...n: string[]) => n.find((x) => a.has(x)) ?? "Idle";
+    if (over === "roar") return a.pose(pick("Spellcast_Raise", "Spellcast_Shoot"), dt, 0.5 + Math.sin(this.env.time * 3) * 0.2, 1, 10);
+    switch (action) {
+      case "light1":
+      case "light2": return a.pose(pick("2H_Melee_Attack_Chop", "1H_Melee_Attack_Slice_Diagonal"), dt, 0.12 + k * 0.6, 1, 26);
+      case "light3":
+      case "thrust": return a.pose(pick("2H_Melee_Attack_Chop", "1H_Melee_Attack_Stab"), dt, 0.1 + k * 0.65, 1, 26);
+      case "charge":
+      case "windup": return a.pose(pick("2H_Melee_Attack_Chop"), dt, k * 0.3, 1, 14);
+      case "heavy": return a.pose(pick("2H_Melee_Attack_Chop"), dt, 0.1 + k * 0.7, 1, 26);
+      case "hurt": return a.pose(pick("Hit_A"), dt, k * 0.8, 1, 24);
+      case "dodge": return a.pose(pick("Dodge_Forward", "Running_A"), dt, a.has("Dodge_Forward") ? k * 0.9 : undefined, 1, 26);
+    }
+    if (this.mv > 2.2) return a.pose(pick("Running_A"), dt, undefined, this.mv / 3.6);
+    if (this.mv > 0.2) return a.pose(pick("Walking_A"), dt, undefined, Math.max(0.5, this.mv / 1.5));
+    a.pose(this.fighting && this.st !== "dormant" ? pick("Idle_Combat", "Idle") : "Idle", dt, undefined, 1, 6);
+  }
+
+  private place() {
+    this.rig.group.position.set(this.x, this.y, this.z);
+    this.rig.group.rotation.y = this.yaw;
+  }
+
+  private go(st: St, dur: number) {
+    const prev = this.st;
+    this.st = st;
+    this.t = dur;
+    this.dur = Math.max(0.001, dur);
+    this.hitDone = false;
+    this.hitSet.clear();
+    this.enter(st, prev);
+  }
+
+  /** What every client does when the state changes: telegraphs, sounds, dust. */
+  private enter(st: St, prev: St) {
+    const env = this.env;
+    const keepDecal = prev === "leaptell" && st === "leap";
+    if (TELLS.includes(prev) && !keepDecal) {
+      env.decals.release(this.decal);
+      this.decal = null;
+    }
+    if (TELLS.includes(st) && !this.decal) this.decal = env.decals.get();
+    switch (st) {
+      case "swing":
+        this.sfx.swing(this.comboI >= 2);
+        break;
+      case "chargetell":
+        this.sfx.charge();
+        break;
+      case "charge":
+        this.sfx.swing(true);
+        break;
+      case "leaptell":
+        this.sfx.charge();
+        break;
+      case "slam":
+        env.flashes.ring(this.x, this.y + 0.1, this.z, 3, 0x8aa040, 0.5);
+        env.dust.burst(26, this.x, this.y + 0.3, this.z, 6, 0x4a4438, 0.9, 0.35, { up: 1.5 });
+        this.sfx.thud();
+        if (this.heard) env.shake(0.5);
+        break;
+      case "stagger":
+        this.sfx.parry();
+        break;
+      case "enrage":
+        this.sfx.growl();
+        env.floater("The forest rages!", this.x, this.y + 2.6, this.z, "info");
+        break;
+      case "dying":
+        this.deadT = 0;
+        this.sfx.death();
+        break;
+    }
+  }
+
+  /** Players he can hurt: in the Giant Forest and standing. */
+  private foes() {
+    return this.env.players().filter((q) => q.zone === this.def.zone && !q.dead);
+  }
+  private inRing(q: PlayerState) {
+    return Math.hypot(q.x - this.cx, q.z - this.cz) < this.def.r + 1.5;
+  }
+
+  /** The nearest player among those who struck him lately (else the nearest), re-picked every ~5 s. */
+  private choose(dt: number): PlayerState | null {
+    const foes = this.foes().filter((q) => this.inRing(q));
+    if (this.target && !foes.includes(this.target)) this.target = null;
+    this.retargetT -= dt;
+    if (!this.target || this.retargetT <= 0) {
+      this.retargetT = 5;
+      const now = this.env.time;
+      const hitters = foes.filter((q) => now - (this.lastHit.get(q) ?? -1e9) < 12);
+      const pool = hitters.length ? hitters : foes;
+      let best: PlayerState | null = null;
+      let bd = 1e9;
+      for (const q of pool) {
+        const d = Math.hypot(q.x - this.x, q.z - this.z);
+        if (d < bd) {
+          bd = d;
+          best = q;
+        }
+      }
+      this.target = best;
+    }
+    return this.target;
+  }
+
+  private strike(test: (q: PlayerState) => boolean, dmg: number, o: HurtOpts) {
+    let any = false;
+    for (const q of this.foes()) {
+      if (this.hitSet.has(q) || !test(q)) continue;
+      this.hitSet.add(q);
+      this.env.hurt(q, Math.round(dmg * (this.tide.tune()?.dmg ?? 1)), this.x, this.z, { ...o, src: this.def.id });
+      any = true;
+    }
+    return any;
+  }
+
+  private inCone(q: PlayerState, r: number, half: number) {
+    const dx = q.x - this.x;
+    const dz = q.z - this.z;
+    if (Math.hypot(dx, dz) > r) return false;
+    return Math.abs(wrap(Math.atan2(dx, dz) - this.yaw)) < half;
+  }
+
+  private faceTo(x: number, z: number, rate: number, dt: number) {
+    const d = wrap(Math.atan2(x - this.x, z - this.z) - this.yaw);
+    this.yaw += Math.sign(d) * Math.min(Math.abs(d), rate * dt);
+  }
+
+  private get pace() {
+    return this.phaseN === 1 ? 1 : 1.2;
+  }
+
+  private recover(t: number) {
+    this.cd = (t + (this.phaseN === 1 ? 0.55 : 0.35) + rng() * 0.35) * (this.tide.tune()?.pace ?? 1);
+    this.go("stalk", 0);
+  }
+
+  private beginDeath() {
+    if (this.st === "dying" || this.st === "dead") return;
+    this.env.decals.release(this.decal);
+    this.decal = null;
+    this.kx = this.kz = 0;
+    this.mv = 0;
+    this.go("dying", 3.5);
+  }
+
+  /** Starts the next combo blow's tell (≥ 0.5 s). */
+  private startBlow(first: boolean) {
+    const t = first ? 0.55 : 0.5;
+    this.go("tell", t);
+  }
+
+  // ------------------------------------------------------------ the fight (runs where the world runs)
+
+  private think(dt: number) {
+    const env = this.env;
+    this.t -= dt;
+    const k = 1 - Math.max(0, this.t) / this.dur;
+    const p = this.choose(dt);
+    this.mv = 0;
+    let strafe = 0;
+
+    // phase change: the forest rages, once
+    if (this.fighting && !COMMITTED.includes(this.st) && !this.enraged && this.hp <= this.max * 0.5) {
+      this.enraged = true;
+      this.phaseN = 2;
+      this.go("enrage", 1.5);
+    }
+
+    const d = p ? Math.hypot(p.x - this.x, p.z - this.z) : 99;
+    switch (this.st) {
+      case "intro":
+        if (p) this.faceTo(p.x, p.z, 1.5, dt);
+        if (this.t <= 0) this.recover(0.2);
+        break;
+      case "stalk": {
+        if (!p) {
+          // nobody in the ring: walk back to his mark and wait
+          const hd = Math.hypot(this.cx - this.x, this.cz + 2.5 - this.z);
+          if (hd > 0.6) {
+            this.faceTo(this.cx, this.cz + 2.5, 3, dt);
+            this.mv = 2.2;
+          } else this.faceTo(this.cx, this.cz - 10, 2, dt);
+          break;
+        }
+        this.faceTo(p.x, p.z, 4.5 * this.pace, dt);
+        this.cd -= dt;
+        if (this.cd <= 0) {
+          // one roll per decision; nothing fits yet: look again shortly
+          const r = rng();
+          this.cd = 0.35;
+          if (d > 5 && d < 14 && r < 0.45) {
+            this.tx = p.x;
+            this.tz = p.z;
+            this.go("chargetell", 0.6);
+            break;
+          }
+          if (this.phaseN === 2 && d > 3.5 && d < 13 && r >= 0.45 && r < 0.8) {
+            this.tx = p.x;
+            this.tz = p.z;
+            this.sx = this.x;
+            this.sz = this.z;
+            this.go("leaptell", LEAP_TELL);
+            break;
+          }
+          if (d < 3.4) {
+            this.comboI = 0;
+            this.comboN = this.phaseN === 2 ? 3 : 2;
+            this.startBlow(true);
+            break;
+          }
+        }
+        if (d > 13) this.mv = (this.phaseN === 1 ? 2.4 : 3.2) * 1.15;
+        else if (d > 5) strafe = 1.2; // hold the range and circle: the charge and the leap decide from here
+        else if (d > 2.6) this.mv = this.phaseN === 1 ? 2.4 : 3.2;
+        else strafe = 1.2;
+        if (rng() < dt * 0.4) this.side = -this.side;
+        break;
+      }
+      case "tell": {
+        if (p && k < 0.7) this.faceTo(p.x, p.z, 5 * this.pace, dt);
+        if (p && d > 2.4 && k < 0.6) this.mv = 2.2;
+        if (this.t <= 0) {
+          this.go("swing", 0.3);
+          this.kx += Math.sin(this.yaw) * 4;
+          this.kz += Math.cos(this.yaw) * 4;
+        }
+        break;
+      }
+      case "swing": {
+        const last = this.comboI >= this.comboN - 1;
+        if (k < 0.7)
+          this.strike((q) => this.inCone(q, last ? 3.4 : 3.1, last ? 0.75 : 1.05), (this.comboI === 2 ? 22 : this.comboI === 1 ? 18 : 16) + (this.phaseN - 1) * 2, { knock: last ? 2.8 : 1.6, parryable: true, source: { stagger: (s) => this.parry(s) } });
+        if (k > 0.4 && !this.hitDone) {
+          this.hitDone = true;
+          env.flashes.arc(this.x + Math.sin(this.yaw) * 0.6, this.y + 1.15, this.z + Math.cos(this.yaw) * 0.6, this.yaw, 2.6, last, 0x8aa040, this.comboI === 1);
+        }
+        if (this.t <= 0) {
+          this.comboI++;
+          if (this.comboI < this.comboN) this.startBlow(false);
+          else if (this.phaseN === 2 && rng() < 0.35 && p && d > 4) {
+            this.tx = p.x;
+            this.tz = p.z;
+            this.go("chargetell", 0.6);
+          } else this.go("recover", this.phaseN === 2 ? 0.35 : 0.6);
+        }
+        break;
+      }
+      case "chargetell":
+        if (p && k < 0.65) {
+          this.faceTo(p.x, p.z, 4, dt);
+          this.tx = p.x;
+          this.tz = p.z;
+        }
+        if (this.t <= 0) {
+          this.sx = this.x;
+          this.sz = this.z;
+          this.go("charge", CHARGE_T);
+        }
+        break;
+      case "charge": {
+        const sp = CHARGE_LEN / CHARGE_T;
+        const nx = this.x + Math.sin(this.yaw) * sp * dt;
+        const nz = this.z + Math.cos(this.yaw) * sp * dt;
+        const s = env.col.resolve(nx, nz, 0.7);
+        const bumped = Math.abs(s.x - nx) + Math.abs(s.z - nz) > 0.05;
+        this.x = s.x;
+        this.z = s.z;
+        if (rng() < 0.6) env.dust.emit({ x: this.x, y: this.y + 0.15, z: this.z, vx: rng() - 0.5, vy: 0.8, vz: rng() - 0.5, life: 0.5, size: 0.35, color: 0x4a4438, a: 0.5, grav: 1 });
+        this.strike((q) => Math.hypot(q.x - this.x, q.z - this.z) < 1.6, 22 + (this.phaseN - 1) * 2, { knock: 3 });
+        if (this.t <= 0 || bumped) this.go("recover", 0.7);
+        break;
+      }
+      case "leaptell":
+        this.faceTo(this.tx, this.tz, 6, dt);
+        if (p) {
+          this.tx += (p.x - this.tx) * Math.min(1, dt * 4);
+          this.tz += (p.z - this.tz) * Math.min(1, dt * 4);
+        }
+        this.clampTarget();
+        if (this.t <= 0) {
+          this.sx = this.x;
+          this.sz = this.z;
+          this.kx = this.kz = 0;
+          this.go("leap", LEAP_AIR);
+          this.sfx.swing(true);
+        }
+        break;
+      case "leap": {
+        this.x = this.sx + (this.tx - this.sx) * k;
+        this.z = this.sz + (this.tz - this.sz) * k;
+        this.faceTo(this.tx, this.tz, 8, dt);
+        if (this.t <= 0) {
+          this.x = this.tx;
+          this.z = this.tz;
+          this.go("slam", 0.3);
+          this.strike((q) => Math.hypot(q.x - this.x, q.z - this.z) < 2.8, 28, { knock: 3.2 });
+        }
+        break;
+      }
+      case "slam":
+        if (this.t <= 0) this.go("recover", 0.9);
+        break;
+      case "recover":
+        if (p && k > 0.4) this.faceTo(p.x, p.z, 3, dt);
+        if (this.t <= 0) this.recover(0);
+        break;
+      case "enrage":
+        if (p) this.faceTo(p.x, p.z, 1.5, dt);
+        if (this.t <= 0) this.recover(0.1);
+        break;
+      case "stagger":
+      case "hurt":
+        if (this.t <= 0) this.recover(0.2);
+        break;
+      case "dying":
+        this.deadT += dt;
+        if (this.t <= 0) {
+          this.st = "dead";
+          env.dust.burst(30, this.x, this.y + 0.3, this.z, 3, 0x4a4438, 1.2, 0.3, { up: 1 });
+        }
+        break;
+    }
+
+    // motion
+    if (this.mv > 0 || strafe) {
+      const fx = Math.sin(this.yaw);
+      const fz = Math.cos(this.yaw);
+      const vx = fx * this.mv + fz * strafe * this.side;
+      const vz = fz * this.mv - fx * strafe * this.side;
+      const s = env.col.resolve(this.x + vx * dt, this.z + vz * dt, 0.7);
+      this.x = s.x;
+      this.z = s.z;
+      if (strafe) this.mv = Math.max(this.mv, strafe);
+    }
+    if ((this.kx || this.kz) && this.st !== "leap") {
+      const s = env.col.resolve(this.x + this.kx * dt, this.z + this.kz * dt, 0.7);
+      this.x = s.x;
+      this.z = s.z;
+      const decay = 7;
+      this.kx *= Math.exp(-dt * decay);
+      this.kz *= Math.exp(-dt * decay);
+      if (Math.abs(this.kx) + Math.abs(this.kz) < 0.05) this.kx = this.kz = 0;
+    }
+    // the ring holds him
+    const dx = this.x - this.cx;
+    const dz = this.z - this.cz;
+    const dd = Math.hypot(dx, dz);
+    const lim = this.def.r - 1.2;
+    if (dd > lim) {
+      this.x = this.cx + (dx / dd) * lim;
+      this.z = this.cz + (dz / dd) * lim;
+    }
+    if (!Number.isFinite(this.x) || !Number.isFinite(this.z)) {
+      this.x = this.cx;
+      this.z = this.cz;
+    }
+    const g = this.ground(this.x, this.z);
+    this.y = this.st === "leap" ? g + Math.sin(k * Math.PI) * 3.2 : g;
+    this.present(dt);
+  }
+
+  private clampTarget() {
+    const dx = this.tx - this.cx;
+    const dz = this.tz - this.cz;
+    const dd = Math.hypot(dx, dz);
+    const lim = this.def.r - 1.6;
+    if (dd > lim) {
+      this.tx = this.cx + (dx / dd) * lim;
+      this.tz = this.cz + (dz / dd) * lim;
+    }
+  }
+
+  // ------------------------------------------------------------ puppets
+
+  private puppetUpdate(dt: number) {
+    if (this.st === "dormant") {
+      this.y = this.ground(this.x, this.z);
+      this.place();
+      this.pose(dt, "none", 0);
+      return;
+    }
+    if (this.st === "dead") {
+      this.place();
+      this.poseKneel(dt, 1);
+      return;
+    }
+    this.t -= dt;
+    if (this.net) {
+      const k = Math.min(1, dt * (this.st === "charge" || this.st === "leap" ? 16 : 9));
+      this.x += (this.net.x - this.x) * k;
+      this.z += (this.net.z - this.z) * k;
+      this.y += (this.net.y - this.y) * k;
+      this.yaw += wrap(this.net.yaw - this.yaw) * Math.min(1, dt * 10);
+    }
+    if (this.st === "dying") {
+      this.deadT += dt;
+      if (this.t <= 0 && this.deadT > 3.4) this.st = "dead";
+    }
+    this.present(dt);
+  }
+
+  // ------------------------------------------------------------ what everyone sees
+
+  /** Telegraphs, particles and the pose for the current state (runner and puppets alike). */
+  private present(dt: number) {
+    const env = this.env;
+    const k = 1 - Math.max(0, this.t) / this.dur;
+    const blow: HumanAction = this.comboI === 0 ? "light1" : this.comboI === 1 ? "light2" : "light3";
+    const split = blow === "light3" ? 0.35 : 0.3;
+    let action: HumanAction = "none";
+    let at = 0;
+    let over: Over = null;
+    const green = 0x8aa040;
+    switch (this.st) {
+      case "intro":
+        over = k < 0.7 ? "low" : null;
+        break;
+      case "stalk":
+      case "recover":
+        break;
+      case "tell":
+        action = blow;
+        at = split * ease(k);
+        this.decal?.show(1, this.x, this.y, this.z, this.yaw, this.comboI >= 2 ? 3.4 : 3.1, k, { half: this.comboI >= 2 ? 0.75 : 1.05, color: green });
+        break;
+      case "swing":
+        action = blow;
+        at = split + (1 - split) * k;
+        break;
+      case "chargetell":
+        action = "thrust";
+        at = 0.35 * ease(k);
+        this.decal?.show(2, this.x, this.y, this.z, this.yaw, CHARGE_LEN + 1, k, { w: 1.1, color: green });
+        break;
+      case "charge":
+        action = "thrust";
+        at = 0.35 + 0.65 * Math.min(1, k * 1.5);
+        break;
+      case "leaptell": {
+        action = "charge";
+        at = k * 0.5;
+        const pk = (k * LEAP_TELL) / (LEAP_TELL + LEAP_AIR);
+        this.decal?.show(0, this.tx, this.ground(this.tx, this.tz), this.tz, 0, 2.8, pk, { color: green });
+        break;
+      }
+      case "leap": {
+        action = "heavy";
+        at = 0.2 * k;
+        const pk = (LEAP_TELL + k * LEAP_AIR) / (LEAP_TELL + LEAP_AIR);
+        this.decal?.show(0, this.tx, this.ground(this.tx, this.tz), this.tz, 0, 2.8, pk, { color: green });
+        break;
+      }
+      case "slam":
+        action = "heavy";
+        at = 0.2 + 0.8 * Math.min(1, k * 2);
+        break;
+      case "enrage":
+        over = "roar";
+        if (rng() < dt * 14) {
+          const hx = this.x + Math.sin(this.yaw) * 0.3 + Math.cos(this.yaw) * 0.2;
+          const hz = this.z + Math.cos(this.yaw) * 0.3 - Math.sin(this.yaw) * 0.2;
+          env.sparks.emit({ x: hx + (rng() - 0.5) * 0.3, y: this.y + 2.3 + rng() * 0.3, z: hz + (rng() - 0.5) * 0.3, vy: 0.6, life: 0.9, size: 0.16, color: 0x8aa040, grav: -0.4 });
+        }
+        break;
+      case "stagger":
+      case "hurt":
+        action = "hurt";
+        at = 0.5 + Math.sin(env.time * 5) * 0.25;
+        break;
+      case "dying":
+        this.place();
+        this.poseKneel(dt, Math.min(1, k * 1.6));
+        return;
+    }
+    this.gait += this.mv * dt * 3.2;
+    this.place();
+    this.pose(dt, action, at, over);
+  }
+
+  private pose(dt: number, action: HumanAction, at: number, over: Over = null) {
+    const env = this.env;
+    const p = this.poser;
+    const fighting = this.fighting && this.st !== "intro";
+    if (this.actor) {
+      const hold = this.st === "dormant" || (this.st === "intro" && over === "low") ? 1.15 : 0;
+      this.holder.rotation.x += (hold - this.holder.rotation.x) * Math.min(1, dt * 6);
+      return this.poseModel(this.actor, dt, action, at, over);
+    }
+    poseHuman(p, { t: env.time, move: this.mv / 2.6, phase: this.gait, action, at, block: false, armed: true }, dt);
+    // the maul: point down before the fight, level in it
+    const hold = this.st === "dormant" || (this.st === "intro" && over === "low") ? 1.15 : 0;
+    this.holder.rotation.x += (hold - this.holder.rotation.x) * Math.min(1, dt * 6);
+    if (!fighting && this.st !== "intro" && this.st !== "dormant") return;
+    p.begin(dt, 18);
+    switch (over) {
+      case "low":
+        p.set("armR", -0.15, 0, -0.12).set("foreR", -0.25);
+        p.set("head", 0.12, 0, 0);
+        break;
+      case "roar":
+        // both arms thrown up, head back: the forest answers
+        p.set("armR", -2.7, 0, -0.3).set("foreR", -0.4);
+        p.set("armL", -2.7, 0, 0.3).set("foreL", -0.4);
+        p.set("head", -0.25, 0, 0).set("chest", -0.12, 0, 0);
+        break;
+      default:
+        if (this.st === "stalk" && this.mv < 0.3) {
+          // a warden's ready stance: maul grounded, weight forward
+          p.set("armR", -0.5, 0.2, -0.2).set("foreR", -0.6);
+        }
+        if (this.phaseN >= 2 && this.st === "stalk") p.set("chest", 0.12, 0, 0);
+    }
+  }
+
+  /** One knee down, maul planted, head bowed. `k` 0..1 how far down. */
+  private poseKneel(dt: number, k: number) {
+    if (this.actor) return void this.actor.pose("Death_A", dt, Math.min(1, k) * 0.95, 1, 10);
+    const p = this.poser.begin(dt, 5);
+    const e = ease(Math.min(1, k));
+    p.set("root", 0, 0, 0).offset("root", 0, 0, 0);
+    p.set("hips", 0.05 * e, 0, 0).offset("hips", 0, -0.47 * e, 0);
+    p.set("spine", 0.18 * e, 0, 0);
+    p.set("chest", 0.22 * e, 0, 0);
+    p.set("neck", 0.3 * e, 0, 0);
+    p.set("head", 0.45 * e, 0, 0);
+    p.set("thighL", -1.5 * e, 0, 0.05).set("shinL", 1.5 * e).set("footL", 0);
+    p.set("thighR", 0.15 * e, 0, -0.05).set("shinR", 1.45 * e).set("footR", 0.6 * e);
+    p.set("armR", -1.0 * e, 0, -0.1).set("foreR", -0.45 * e);
+    p.set("armL", -0.7 * e, 0, 0.25).set("foreL", -0.7 * e);
+    this.holder.rotation.x += (Math.PI * e - this.holder.rotation.x) * Math.min(1, dt * 5);
+  }
+}
+
+type Over = null | "low" | "roar";
+
+const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+const ease = (x: number) => x * x * (3 - 2 * x);
+
+const BRAM_TALL = 2.1;
+
+export function createBram(env: BossEnv, parent: THREE.Object3D): Boss {
+  const b = new Bram(env, parent);
+  // the warden in moss and bark; the code-built body stays as the fallback
+  b.wear(ADV.barbarian, ADV_ANIMS, BRAM_TALL, 0x6a7a52);
+  return b;
+}

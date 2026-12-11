@@ -7,6 +7,7 @@ import { glowTex, waterNormalTex } from "../../engine/textures";
 import { ZONES } from "../../data/zones.ts";
 import { CACHE_DEFS, MOB_SPAWNS, NODE_DEFS } from "../../data/world.ts";
 import { zoneNodes } from "../nodes";
+import { buildPlacedLandmarks } from "../landmark-kit";
 import { Frame, barrel, crate, lamp, put, sack, type Ctx, type Glow } from "../props";
 import type { ZoneBuild, ZoneEnv } from "../zone";
 import { MIRE_NPCS } from "./mire_npcs";
@@ -1289,6 +1290,10 @@ export function buildMire(env: ZoneEnv): ZoneBuild {
 
   // ------------------------------------------------------------ nodes, then merge it all
   const nodes = zoneNodes(M, root, col, "mire", groundAt);
+  // Batch 7 landmarks: the shipped placements that clear existing geometry
+  // (skipped rows are listed in LANDMARK_SKIP in landmark-placement.ts).
+  const placedLandmarks = buildPlacedLandmarks("mire", { M, col, h: groundAt }, X);
+  if (placedLandmarks) root.add(placedLandmarks);
   if (bannerGeos.length) {
     const m = new THREE.Mesh(merge(bannerGeos), new THREE.MeshLambertMaterial({ map: keepBannerTex(), side: THREE.DoubleSide, vertexColors: true, alphaTest: 0.4 }));
     m.castShadow = true;

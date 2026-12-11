@@ -5,6 +5,7 @@ import { ZONES } from "../../data/zones.ts";
 import { Batch, boxUV } from "../../engine/kit";
 import { rng } from "../../engine/noise";
 import { zoneNodes } from "../nodes";
+import { buildPlacedLandmarks } from "../landmark-kit";
 import { Frame, put, type Ctx, type Glow } from "../props";
 import type { ZoneBuild, ZoneEnv } from "../zone";
 
@@ -174,6 +175,12 @@ export function buildCitadel(env: ZoneEnv): ZoneBuild {
   }
 
   batch.build(root);
+  // Batch 7 landmarks: the shipped placements that clear existing geometry
+  // (skipped rows are listed in LANDMARK_SKIP in landmark-placement.ts).
+  // The citadel's only wired row is the nave bell-posts (704); the
+  // grave-king-arena row (709) never wires — the arena is built above.
+  const placedLandmarks = buildPlacedLandmarks("citadel", { M, col, h: groundAt }, X);
+  if (placedLandmarks) root.add(placedLandmarks);
   const nodes = zoneNodes(M, root, col, "citadel", groundAt);
 
   // the spectral court: kneeling ghosts that circle the throne room slowly

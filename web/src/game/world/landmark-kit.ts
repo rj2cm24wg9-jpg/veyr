@@ -1,7 +1,8 @@
 import * as THREE from "three";
-import { tag } from "../engine/tag";
-import type { Mats } from "../engine/materials";
-import type { Colliders } from "./collide";
+import { tag } from "../engine/tag.ts";
+import type { Mats } from "../engine/materials.ts";
+import type { Colliders } from "./collide.ts";
+import { wiredLandmarkPlacements, type LandmarkPlacement } from "./landmark-placement.ts";
 
 export type LandmarkKitContext = { M: Mats; col?: Colliders; h: (x: number, z: number) => number };
 export type LandmarkInstance = { x: number; z: number; rot?: number; scale?: number };
@@ -39,4 +40,21 @@ export function buildLandmarkKit(ctx: LandmarkKitContext, stones: LandmarkInstan
     root.add(g);
   }
   return root;
+}
+
+export type LandmarkRegion = LandmarkPlacement["region"];
+
+/**
+ * Build the shipped Batch 7 placements for one region into a group, in WORLD
+ * coordinates (placement x is local, so it is shifted by the zone origin `ox`).
+ * The context `h` must take world coordinates, as every zone's `groundAt` does.
+ * Returns null when the region has no wired placements. Skipped rows (see
+ * LANDMARK_SKIP) are never built, and `grave-king-arena` rows never build.
+ */
+export function buildPlacedLandmarks(region: LandmarkRegion, ctx: LandmarkKitContext, ox: number): THREE.Group | null {
+  const rows = wiredLandmarkPlacements().filter((p) => p.region === region);
+  if (!rows.length) return null;
+  const byKind = (kind: LandmarkPlacement["kind"]): LandmarkInstance[] =>
+    rows.filter((p) => p.kind === kind).map((p) => ({ x: p.x + ox, z: p.z, rot: p.rot, scale: p.scale }));
+  return buildLandmarkKit(ctx, byKind("standing-stones"), byKind("ruined-tower"), byKind("roadside-shrine"), byKind("waystones"), byKind("bell-posts"));
 }

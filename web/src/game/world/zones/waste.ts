@@ -8,6 +8,7 @@ import { glowTex } from "../../engine/textures";
 import { buildFieldTerrain } from "../../engine/terrain";
 import type { NpcDef, Stop } from "../../play/npcs";
 import { zoneNodes } from "../nodes";
+import { buildPlacedLandmarks } from "../landmark-kit";
 import { Frame, put, type Ctx, type Glow } from "../props";
 import type { ZoneBuild, ZoneEnv } from "../zone";
 
@@ -335,6 +336,10 @@ export function buildWaste(env: ZoneEnv): ZoneBuild {
   for (const c of cacheDefs) anchors["cache_" + c.id] = new V3(X + c.x, H(c.x, c.z), c.z);
   anchors.arrive = new V3(X, H(0, -146), -146);
 
+  // Batch 7 landmarks: the shipped placements that clear existing geometry
+  // (skipped rows are listed in LANDMARK_SKIP in landmark-placement.ts).
+  const placedLandmarks = buildPlacedLandmarks("waste", { M, col, h: groundAt }, X);
+  if (placedLandmarks) root.add(placedLandmarks);
   batch.build(root);
   const nodes = zoneNodes(M, root, col, "waste", groundAt);
 

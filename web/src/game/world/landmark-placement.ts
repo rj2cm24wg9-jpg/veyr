@@ -10,8 +10,35 @@ export const LANDMARK_PLACEMENTS: readonly LandmarkPlacement[] = [
   { region: "keep", kind: "standing-stones", seed: 706, x: -46, z: 18, rot: -0.3, scale: 0.9 },
   { region: "waste", kind: "roadside-shrine", seed: 707, x: 61, z: 34, rot: 2.1, scale: 1.2 },
   { region: "mire", kind: "waystones", seed: 708, x: -28, z: -57, rot: -1.1, scale: 0.85 },
-  { region: "keep", kind: "grave-king-arena", seed: 709, x: 0, z: 112, rot: 0, scale: 1 },
+  { region: "citadel", kind: "grave-king-arena", seed: 709, x: 0, z: 112, rot: 0, scale: 1 },
 ];
+
+/**
+ * Placements that must NOT be wired, by seed, with the reason. Checked by
+ * landmark-wire.test.ts. Never invent a new position for a skipped row and
+ * never move existing geometry to make room for one.
+ */
+export const LANDMARK_SKIP: Record<number, string> = {
+  // citadel nave is |x| < 14 for z 30..94 (zones/citadel.ts); the tower would
+  // stand in the dead strip between the wall (x -14.6) and the floor edge,
+  // invisible from inside.
+  703: "outside the citadel nave walls (|x| 18 > 14) — would sit invisible in the dead strip",
+  // the Black Keep's bounds are minX -44 and its widest floor ends at x -34
+  // (zones/keep.ts); the stones would float in the void outside the keep.
+  706: "outside the Black Keep (local x -46 beyond bounds minX -44 and the widest floor)",
+  // the waste river channel runs through (61, 34): ground there is ~3.2 m
+  // below the surrounding plain (zones/waste.ts heightLocal) — the shrine
+  // would sit hidden at the bottom of the channel.
+  707: "sits in the waste river channel, ~3.2 m below the surrounding plain",
+  // the Grave King arena is already built inline in zones/citadel.ts
+  // (ARENA 0,112 r 19, braziers, Throne of Femurs); the kit would double it.
+  709: "grave-king-arena already built inline in zones/citadel.ts — the kit would duplicate it",
+};
+
+/** The placements that are safe to wire. `grave-king-arena` rows never wire. */
+export function wiredLandmarkPlacements(): LandmarkPlacement[] {
+  return LANDMARK_PLACEMENTS.filter((p) => p.kind !== "grave-king-arena" && !(p.seed in LANDMARK_SKIP));
+}
 
 export const INTERIOR_PLACEMENTS = [
   { region: "citadel" as const, kind: "castle-interior" as const, seed: 731, x: 0, z: 0, rot: 0 },

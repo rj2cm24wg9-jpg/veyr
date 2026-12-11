@@ -17,6 +17,7 @@ import {
   Frame, barrel, bellFrame, bench, cabbages, cart, cottage, crate, fence, hay, lamp, palisade, put, sack, signpost, skep, smithy, stall, toyBlock, trough, well, woodpile, workbench, type Ctx, type Glow,
 } from "./props";
 import { buildVillageHouse } from "./village-kit";
+import { buildPlacedLandmarks } from "./landmark-kit";
 
 export type NodeKind = "flint" | "wood" | "fibre" | "stone" | "copper" | "iron";
 export type { NodeDef } from "./nodes";
@@ -1017,6 +1018,11 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean }): Overwor
     baked.frustumCulled = false;
     root.add(baked);
   }
+
+  // Batch 7 landmarks: the shipped placements that clear existing geometry
+  // (skipped rows are listed in LANDMARK_SKIP in landmark-placement.ts).
+  const placedLandmarks = buildPlacedLandmarks("hearthfen", { M, col, h }, 0);
+  if (placedLandmarks) root.add(placedLandmarks);
 
   // ------------------------------------------------------------ finish
   for (const s of scatters) (s as Scatter | ChunkBatch).build(root);

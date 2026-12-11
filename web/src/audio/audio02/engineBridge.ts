@@ -7,6 +7,7 @@
  * they run under `node --test`.
  */
 import { distance, distanceGain } from './spatialAudio.ts';
+import type { SfxId } from '../samples.ts';
 import type { SurfaceId } from './sfxCatalog.ts';
 import type { Vec3 } from './types.ts';
 
@@ -175,4 +176,70 @@ export function spentVoice(kind: string): { main: GatherVoice; thud: null | { ra
   if (v.family === 'fibre') return { main, thud: null };
   // a falling trunk is a deep, full thud; settling rubble is a smaller, higher one
   return { main, thud: v.family === 'wood' ? { rate: 0.9, vol: 0.55 } : { rate: 1.25, vol: 0.35 } };
+}
+
+// ------------------------------------------------------------- nature (Batch 5)
+
+export type NatureId = Extract<SfxId, 'owl' | 'wolf' | 'crow' | 'thunder' | 'drip'>;
+export const NATURE_IDS: readonly NatureId[] = ['owl', 'wolf', 'crow', 'thunder', 'drip'];
+
+/** Placed voices (owl, wolf, crow) are heard from 35-70 m away. */
+export const FAR_MIN = 35;
+export const FAR_MAX = 70;
+
+export interface NatureVoice {
+  /** true: played from a spot in the world (3D); false: panned left or right, not placed */
+  placed: boolean;
+  /** playback level; placed voices start well above 1 because distance takes ~-25 to -30 dB off them */
+  vol: number;
+  /** pitch spread, as in rec1 */
+  spread: number;
+  /** placed voices: height above the listener, metres [min, max] */
+  height: readonly [number, number];
+  /** panned voices: widest pan, 0..1 */
+  pan: number;
+}
+
+/**
+ * How each nature cue is voiced. Heights: the owl calls from the trees, the wolf from the ground, the crow
+ * from the air. The levels are set by calculation (see natureGain), not yet by ear.
+ */
+export function natureVoice(id: NatureId): NatureVoice {
+  switch (id) {
+    case 'owl':
+      return { placed: true, vol: 6, spread: 0.06, height: [6, 12], pan: 0 };
+    case 'wolf':
+      return { placed: true, vol: 8, spread: 0.06, height: [0, 0], pan: 0 };
+    case 'crow':
+      return { placed: true, vol: 6, spread: 0.08, height: [8, 20], pan: 0 };
+    case 'thunder':
+      return { placed: false, vol: 0.8, spread: 0.04, height: [0, 0], pan: 0.7 };
+    case 'drip':
+      return { placed: false, vol: 0.5, spread: 0.12, height: [0, 0], pan: 0.8 };
+  }
+}
+
+/**
+ * Where a placed voice sounds: 35-70 m from the listener (flat distance, uniform in the ring), in a
+ * random direction, at the voice's height above the listener. `r` are three numbers in [0, 1).
+ * Panned voices (thunder, drips) have no place; they return null.
+ */
+export function farSpot(listener: Vec3, id: NatureId, r: readonly [number, number, number]): Vec3 | null {
+  const v = natureVoice(id);
+  if (!v.placed) return null;
+  const a = Math.min(0.999999, Math.max(0, r[0])) * Math.PI * 2;
+  const d = FAR_MIN + Math.min(0.999999, Math.max(0, r[1])) * (FAR_MAX - FAR_MIN);
+  const h = v.height[0] + Math.min(0.999999, Math.max(0, r[2])) * (v.height[1] - v.height[0]);
+  return { x: listener.x + Math.sin(a) * d, y: listener.y + h, z: listener.z + Math.cos(a) * d };
+}
+
+/** Left/right pan of a panned voice from `r` in [0, 1): -max .. +max, the synthesised cue's range. */
+export function sidePan(id: NatureId, r: number): number {
+  const m = natureVoice(id).pan;
+  return Math.max(-m, Math.min(m, (r * 2 - 1) * m));
+}
+
+/** distance gain x level of a placed voice at distance `d`, as spatialPlan and the panner compute it */
+export function natureGain(id: NatureId, d: number): number {
+  return distanceGain(d, 'inverse', SPATIAL.refDistance, SPATIAL.maxDistance, SPATIAL.rolloff) * natureVoice(id).vol;
 }

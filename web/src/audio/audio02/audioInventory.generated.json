@@ -1,6 +1,6 @@
 {
   "root": "web/public/audio",
-  "fileCount": 178,
+  "fileCount": 184,
   "stems": {
     "amb/amb_crypt": [
       "m4a",
@@ -23,6 +23,18 @@
       "opus"
     ],
     "amb/amb_wind": [
+      "m4a",
+      "opus"
+    ],
+    "music/cc0-battle-theme-a": [
+      "m4a",
+      "opus"
+    ],
+    "music/cc0-battle-theme-b": [
+      "m4a",
+      "opus"
+    ],
+    "music/cc0-sinister-boss-appears": [
       "m4a",
       "opus"
     ],

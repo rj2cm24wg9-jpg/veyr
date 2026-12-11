@@ -1,0 +1,5 @@
+{
+  "_readme": "Chosen CC0 takes for owl, wolf, crow, thunder and citadel drips. See tools/audio02/nature.mjs. Empty = the game plays its synthesised versions. 'packs': one entry per OpenGameArt page (page = its https://opengameart.org/content/ URL; archive = the file name listed on that page). 'takes': per sound a list of {pack, file (name inside the archive), start and duration (seconds, optional: cut one section out of a long recording), note}. Add a CC0 page for the owl or the crow here to give them recordings; CC-BY or CC-BY-SA pages are rejected.",
+  "packs": {},
+  "takes": { "owl": [], "wolf": [], "crow": [], "thunder": [], "drip": [] }
+}

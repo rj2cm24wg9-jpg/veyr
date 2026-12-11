@@ -8,15 +8,19 @@ import type { Vec3 } from "../../audio/audio02/types";
 import {
   DEFAULT_LISTENER,
   DEFAULT_VOLUMES,
+  farSpot,
   footstepCue,
   gatherVoice,
+  natureVoice,
   mixLevels,
   setVolumeState,
+  sidePan,
   spatialPlan,
   spentVoice,
   type At,
   type GatherVoice,
   type Listener,
+  type NatureId,
   type SpatialPlan,
   type VolumeKind,
   type VolumeState,
@@ -80,6 +84,8 @@ export class Audio {
   }
   /** positional playback for recorded takes; null until the first gesture */
   private spatial: SpatialAudio | null = null;
+  /** placed nature voices (owl, wolf, crow) go into the ambience bus, so the ambience slider and ducking reach them */
+  private spatialAmb: SpatialAudio | null = null;
   private listener: Listener = { ...DEFAULT_LISTENER };
   /** while a positional cue runs: where it is, and the level and pan for its synthesised layers */
   private scope: (SpatialPlan & { at: At }) | null = null;
@@ -199,6 +205,7 @@ export class Audio {
       this.samples = new Samples(c);
       // positional takes go into the effects bus, so they share its room and compressor
       this.spatial = new SpatialAudio(c, this.sfx);
+      this.spatialAmb = new SpatialAudio(c, this.amb);
       this.applyListener();
       const sm = this.samples;
       this.bed = {
@@ -408,6 +415,29 @@ export class Audio {
     return this.samples.play(id, this.sfx, { ...o, vol, rate });
   }
 
+  /**
+   * AUDIO-02 Batch 5: a recorded nature one-shot. Owl, wolf and crow play from a random spot 35-70 m away
+   * through spatial audio; thunder and citadel drips are panned left or right. False when no take is loaded
+   * (every pool is empty until tools/audio02/nature.mjs imports some), and the caller synthesises as before.
+   */
+  private nature(id: NatureId): boolean {
+    const sm = this.samples;
+    if (!this.ctx || !this.enabled || !sm || !sm.has(id)) return false;
+    const v = natureVoice(id);
+    const rate = 1 - v.spread / 2 + Math.random() * v.spread;
+    if (v.placed) {
+      const sp = this.spatialAmb;
+      const pos = farSpot(this.listener.pos, id, [Math.random(), Math.random(), Math.random()]);
+      // no spatial audio: synthesise rather than play a faraway call centred at full level
+      if (!sp || !pos) return false;
+      const take = sm.take(id);
+      if (!take) return false;
+      sp.play(take.buffer, pos, { key: id, volume: v.vol * take.trim, playbackRate: rate });
+      return true;
+    }
+    return sm.play(id, this.amb, { vol: v.vol, rate, pan: sidePan(id, Math.random()) });
+  }
+
   // ------------------------------------------------------------ position (AUDIO-02)
   /** where the player hears from: the camera, each frame. Until called, the origin facing -z. */
   setListener(pos: Vec3, forward: Vec3 = this.listener.forward, up: Vec3 = this.listener.up) {
@@ -416,6 +446,7 @@ export class Audio {
   }
   private applyListener() {
     this.spatial?.setListener(this.listener.pos, this.listener.forward, this.listener.up);
+    this.spatialAmb?.setListener(this.listener.pos, this.listener.forward, this.listener.up);
   }
   /** steps for a character the game does not step itself (a remote player, an NPC); call each frame */
   stepFor(id: string, input: FootstepInput) {
@@ -785,26 +816,34 @@ export class Audio {
     if (storm && t > this.thunderNext) {
       this.thunderNext = t + 14 + Math.random() * 22;
       const pan = Math.random() * 1.4 - 0.7;
-      this.hiss(3.2, 140, 0.5, { type: "lowpass", to: 50, dest: this.amb, pan });
-      this.tone(52, 2.6, "sine", 0.3, { to: 30, dest: this.amb, attack: 0.1, pan });
-      this.hiss(0.5, 900, 0.14, { type: "lowpass", to: 200, dest: this.amb, pan });
+      if (!this.nature("thunder")) {
+        this.hiss(3.2, 140, 0.5, { type: "lowpass", to: 50, dest: this.amb, pan });
+        this.tone(52, 2.6, "sine", 0.3, { to: 30, dest: this.amb, attack: 0.1, pan });
+        this.hiss(0.5, 900, 0.14, { type: "lowpass", to: 200, dest: this.amb, pan });
+      }
     }
     if (o.theme === "citadel" && t > this.dripNext) {
       this.dripNext = t + 1.5 + Math.random() * 5;
       const f = 1500 + Math.random() * 1400;
-      this.tone(f, 0.09, "sine", 0.05, { to: f * 1.7, dest: this.amb, pan: Math.random() * 1.6 - 0.8 });
+      if (!this.nature("drip")) this.tone(f, 0.09, "sine", 0.05, { to: f * 1.7, dest: this.amb, pan: Math.random() * 1.6 - 0.8 });
     }
     // far-off voices: an owl or a wolf at night, a crow over the ash by day
     if (!o.indoor && t > this.farNext) {
       this.farNext = t + 9 + Math.random() * 16;
       const pan = Math.random() * 1.6 - 0.8;
+      // each branch is one species: the crow over the ash, then the owl and the wolf at night (the
+      // synthesised voices are the fallback until a recording exists, see nature())
       if (grave) {
-        for (let i = 0; i < 2 + Math.floor(Math.random() * 2); i++) this.tone(620, 0.2, "sawtooth", 0.012, { to: 480, delay: i * 0.3, dest: this.amb, pan });
+        if (!this.nature("crow"))
+          for (let i = 0; i < 2 + Math.floor(Math.random() * 2); i++) this.tone(620, 0.2, "sawtooth", 0.012, { to: 480, delay: i * 0.3, dest: this.amb, pan });
       } else if (o.day < 0.3 && Math.random() < 0.5) {
-        this.tone(330, 1.8, "sine", 0.03, { to: 440, attack: 0.5, dest: this.amb, pan });
-        this.tone(440, 1.4, "sine", 0.025, { to: 300, attack: 0.2, delay: 1.5, dest: this.amb, pan });
+        if (!this.nature("owl")) {
+          this.tone(330, 1.8, "sine", 0.03, { to: 440, attack: 0.5, dest: this.amb, pan });
+          this.tone(440, 1.4, "sine", 0.025, { to: 300, attack: 0.2, delay: 1.5, dest: this.amb, pan });
+        }
       } else if (o.day < 0.3) {
-        for (const [d, l] of [[0, 0.22], [0.42, 0.12], [0.62, 0.4]] as const) this.tone(392, l, "sine", 0.03, { to: 340, attack: 0.04, delay: d, dest: this.amb, pan });
+        if (!this.nature("wolf"))
+          for (const [d, l] of [[0, 0.22], [0.42, 0.12], [0.62, 0.4]] as const) this.tone(392, l, "sine", 0.03, { to: 340, attack: 0.04, delay: d, dest: this.amb, pan });
       }
     }
     this.waterGain.gain.setTargetAtTime(o.water * 0.35 * (recWater ? 0 : 1), t, 0.3);

@@ -1,0 +1,362 @@
+{
+  "root": "web/public/audio",
+  "fileCount": 178,
+  "stems": {
+    "amb/amb_crypt": [
+      "m4a",
+      "opus"
+    ],
+    "amb/amb_forest": [
+      "m4a",
+      "opus"
+    ],
+    "amb/amb_night": [
+      "m4a",
+      "opus"
+    ],
+    "amb/amb_rain": [
+      "m4a",
+      "opus"
+    ],
+    "amb/amb_water": [
+      "m4a",
+      "opus"
+    ],
+    "amb/amb_wind": [
+      "m4a",
+      "opus"
+    ],
+    "music/the-forgotten-kingdom": [
+      "m4a",
+      "opus"
+    ],
+    "music/the-grave-kings-awakening": [
+      "m4a",
+      "opus"
+    ],
+    "music/veyrmarch-chronicle": [
+      "m4a",
+      "opus"
+    ],
+    "music/war-of-the-veyrmarch": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/block_1": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/block_2": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/block_3": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/chop_1": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/chop_2": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/chop_3": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/chop_4": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/chop_5": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/craft_1": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/craft_2": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/crit_1": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/crit_2": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/death_1": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/death_2": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/deny_1": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/deny_2": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/dodge_1": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/dodge_2": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/ember_1": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/ember_2": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/fibre_1": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/fibre_2": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/gate_1": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/gate_2": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/growl_1": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/growl_2": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/hit_h_1": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/hit_h_2": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/hit_h_3": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/hit_h_4": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/hit_l_1": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/hit_l_2": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/hit_l_3": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/hit_l_4": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/hit_l_5": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/hurt_1": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/hurt_2": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/mine_1": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/mine_2": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/mine_3": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/mine_4": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/mine_5": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/parry_1": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/parry_2": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/pickup_1": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/pickup_2": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/quest_1": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/quest_2": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/reward_1": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/reward_2": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/step_dirt_1": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/step_dirt_2": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/step_dirt_3": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/step_dirt_4": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/step_dirt_5": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/step_grass_1": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/step_grass_2": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/step_grass_3": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/step_grass_4": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/step_grass_5": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/step_stone_1": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/step_stone_2": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/step_stone_3": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/step_stone_4": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/step_stone_5": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/step_wood_1": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/step_wood_2": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/step_wood_3": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/step_wood_4": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/step_wood_5": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/swing_h_1": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/swing_h_2": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/swing_l_1": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/swing_l_2": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/thud_1": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/thud_2": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/ui_1": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/ui_2": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/ui_3": [
+      "m4a",
+      "opus"
+    ]
+  }
+}

@@ -344,7 +344,7 @@ export function Online({ api, back, newCharacter, solo = false }: { api: GameApi
                     Really delete
                   </button>
                 ) : (
-                  <button className="vm-mbtn small" onClick={() => setConfirmDel(c.id)} aria-label={"Delete " + c.name}>
+                  <button className="vm-mbtn small" onClick={(e) => { e.currentTarget.blur(); setConfirmDel(c.id); }} aria-label={"Delete " + c.name}>
                     Delete
                   </button>
                 )}
@@ -354,7 +354,7 @@ export function Online({ api, back, newCharacter, solo = false }: { api: GameApi
         </div>
         {err && <p className="vm-err">{err}</p>}
         <div className="vm-row">
-          <button className="vm-mbtn primary" disabled={(profile?.characters.length ?? 0) >= 6} onClick={newCharacter} autoFocus>
+          <button className="vm-mbtn primary" disabled={(profile?.characters.length ?? 0) >= 6} onClick={newCharacter}>
             New Character
           </button>
         </div>
@@ -390,7 +390,7 @@ export function Online({ api, back, newCharacter, solo = false }: { api: GameApi
                     {w.mine ? "Really delete" : "Really leave"}
                   </button>
                 ) : (
-                  <button className="vm-mbtn small" onClick={() => setConfirmDel(w.id)} aria-label={(w.mine ? "Delete " : "Leave ") + w.name}>
+                  <button className="vm-mbtn small" onClick={(e) => { e.currentTarget.blur(); setConfirmDel(w.id); }} aria-label={(w.mine ? "Delete " : "Leave ") + w.name}>
                     {w.mine ? "Delete" : "Leave"}
                   </button>
                 )}

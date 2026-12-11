@@ -88,3 +88,20 @@ test("the earliest contact is reported", () => {
   const later = sweepHit(w, blade(-5), blade(5), { ...foe, pos: V(3, 0, 0) })!;
   assert.ok(two.t < later.t);
 });
+
+import { sweepArc } from "./sweep.ts";
+
+test("sweepArc: a foe walking across the swing arc between frames is caught; one outside is not", () => {
+  const o = { x: 0, y: 1.2, z: 0, yaw: 0, arc: 1.2, reach: 2.4 };
+  // starts left of the arc, ends right of it, crossing in front at 1.5 m
+  assert.ok(sweepArc(o, { x: -6, z: 1.5 }, { x: 6, z: 1.5 }, 0.4, 1.8));
+  assert.equal(sweepArc(o, { x: -6, z: 1.5 }, { x: -5, z: 1.5 }, 0.4, 1.8), null);
+  assert.equal(sweepArc(o, { x: -6, z: 6 }, { x: 6, z: 6 }, 0.4, 1.8), null); // beyond reach
+  assert.equal(sweepArc(o, { x: 0, z: -3 }, { x: 0, z: -3 }, 0.4, 1.8), null); // behind
+  assert.ok(sweepArc(o, { x: 0, z: 2 }, { x: 0, z: 2 }, 0.4, 1.8)); // in front, standing
+  // a short foe (mouse, 0.4 m) stands under a blade at P.y + 1.2: no hit; a 2 m body there would be hit
+  assert.equal(sweepArc(o, { x: 0, z: 2 }, { x: 0, z: 2 }, 0.4, 0.4), null);
+  assert.ok(sweepArc(o, { x: 0, z: 2 }, { x: 0, z: 2 }, 0.4, 2));
+  // a wide axe arc reaches around to the side
+  assert.ok(sweepArc({ ...o, arc: 2.3 }, { x: 2, z: -0.5 }, { x: 2, z: -0.5 }, 0.4, 1.8));
+});

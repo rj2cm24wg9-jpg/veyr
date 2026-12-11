@@ -4,6 +4,7 @@ import { selectDisposable, type Disposable, type DisposeLater, type DisposeResou
 import { rng, seedRng } from "./engine/rng";
 import { hitWindow } from "./engine/anim/markers";
 import { cuesDue, hitFeedback, isSwing, stepIndex, strideFor, swingHit, trailOn } from "./systems/combat/cues";
+import { sweepArc } from "./systems/combat/sweep";
 import type { HitEvent } from "./systems/combat/types";
 import { createPost, DEFAULT_GRADE, ZONE_GRADES } from "./engine/post";
 import { ATMOSPHERE, WeatherScaffold, type WeatherKind } from "./engine/atmosphere";
@@ -3349,7 +3350,29 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   /** Sounds the swing's clip asks for between two fractions of the action (markers `sfxAt`). */
   function swingCues(prev: number, next: number) {
     if (!isSwing(P.action)) return;
+    trackFoes();
     for (const c of cuesDue(P.action, prev, next, mainWeapon().id !== "wpn_fists")) if (c.id === "swing") audio.swing(P.action === "heavy");
+  }
+
+  /** Where each foe was on the previous swing frame, so a foe crossing the blade between frames is swept, not skipped (CB-01). */
+  const foeTrail = new WeakMap<object, { x: number; z: number; px: number; pz: number; t: number }>();
+  function trackFoes() {
+    const note = (m: { x: number; z: number }) => {
+      const f = foeTrail.get(m);
+      if (f && playTime - f.t < 0.25) {
+        f.px = f.x;
+        f.pz = f.z;
+        f.x = m.x;
+        f.z = m.z;
+        f.t = playTime;
+      } else foeTrail.set(m, { x: m.x, z: m.z, px: m.x, pz: m.z, t: playTime });
+    };
+    for (const m of mobs) if (m.alive && m.zone === P.zone) note(m);
+    const zb = zoneBoss();
+    if (zb) {
+      note(zb);
+      for (const m of zb.adds) if (m.alive) note(m);
+    }
   }
 
   /** The last blows that connected, newest last (test hook `hits`; the shape MP-07 will validate). */
@@ -3372,13 +3395,18 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     // level, the Black Knight's Oath and a Finlay riposte all add to the weapon's own number
     const ripo = riposte > 0 ? (w.id === "wpn_finlay_longsword" ? 2 : 1) + tm.riposte : 1;
     const dmgBase = strikeDamage({ weapon: w, heavy, skillRank: 0, weakness: false, blocking: false, shield: false, defence: 0 }) * statsFor(level).power * (setWorn("bk") ? 1.15 : 1) * ripo * tm.dmg * (1 + (MODIFIERS[mainMod()]?.dmg ?? 0));
-    const tryHit = (x: number, z: number, r: number, hit: (dmg: number) => number, open = false, target = "foe") => {
+    const tryHit = (x: number, z: number, r: number, hit: (dmg: number) => number, open = false, target = "foe", who?: { x: number; z: number }, height = 1.8) => {
       const dx = x - P.x;
       const dz = z - P.z;
       const d = Math.hypot(dx, dz);
       if (d > reach + r) return;
       const ang = Math.abs(Math.atan2(Math.sin(Math.atan2(dx, dz) - P.yaw), Math.cos(Math.atan2(dx, dz) - P.yaw)));
-      if (ang > arc && d > r + 0.4) return;
+      if (ang > arc && d > r + 0.4) {
+        // out of the arc where the foe stands now: did it cross the swung blade since the last frame? (CB-01)
+        const f = who && foeTrail.get(who);
+        const moved = !!f && playTime - f.t < 0.25 && Math.hypot(who!.x - f.px, who!.z - f.pz) < 4;
+        if (!moved || !sweepArc({ x: P.x, y: P.y + 1.2, z: P.z, yaw: P.yaw, arc, reach }, { x: f!.px, z: f!.pz }, { x: who!.x, z: who!.z }, r, height)) return;
+      }
       let dmg = Math.max(1, Math.round(dmgBase * chain * (0.92 + rng() * 0.16)));
       // Smacko: every fourth connecting hit lands twice
       if (w.id === "wpn_smacko" && hits === 0 && (hitChain + 1) % 4 === 0) {
@@ -3418,11 +3446,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (behind && (m.state === "idle" || m.state === "tell" || m.state === "active" || m.state === "recover")) return ((openWord = "Backstab"), true);
       return false;
     };
-    for (const m of mobs) if (m.alive && m.zone === P.zone) tryHit(m.x, m.z, m.cfg.radius, (d) => onMobHit(m, marked(d, m.kind, heavy), heavy), opening(m), m.key || m.kind);
+    for (const m of mobs) if (m.alive && m.zone === P.zone) tryHit(m.x, m.z, m.cfg.radius, (d) => onMobHit(m, marked(d, m.kind, heavy), heavy), opening(m), m.key || m.kind, m, m.cfg.height);
     const zb = zoneBoss();
     if (zb) {
-      if (zb.fighting) tryHit(zb.x, zb.z, 1.1, (d) => bossHit(zb, marked(d, "boss_" + zb.def.id, heavy), heavy, false), false, "boss_" + zb.def.id);
-      for (const m of zb.adds) if (m.alive) tryHit(m.x, m.z, m.cfg.radius, (d) => onMobHit(m, marked(d, m.kind, heavy), heavy), opening(m), m.key || m.kind);
+      if (zb.fighting) tryHit(zb.x, zb.z, 1.1, (d) => bossHit(zb, marked(d, "boss_" + zb.def.id, heavy), heavy, false), false, "boss_" + zb.def.id, zb, 1.8);
+      for (const m of zb.adds) if (m.alive) tryHit(m.x, m.z, m.cfg.radius, (d) => onMobHit(m, marked(d, m.kind, heavy), heavy), opening(m), m.key || m.kind, m, m.cfg.height);
     }
     flashes.arc(ax, P.y + 1.15, az, P.yaw, reach * 0.8, P.action === "light3" || heavy, w.id === "wpn_cookie_blade" ? 0xffb0a0 : 0xffe6b8, P.action === "light2");
     if (hits) {

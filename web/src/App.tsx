@@ -388,13 +388,13 @@ function Compass({ hud }: { hud: Hud }) {
         const rel = Math.atan2(Math.sin(a - hud.camYaw), Math.cos(a - hud.camYaw));
         if (Math.abs(rel) > span / 2) return null;
         return (
-          <span key={l} className="vm-cmark" style={{ left: `${50 - (rel / span) * 100}%` }}>
+          <span key={l} className="vm-cmark" style={{ left: `${50 + (rel / span) * 100}%` }}>
             {l}
           </span>
         );
       })}
       {hud.bearing !== null && (
-        <span className={`vm-cobj ${Math.abs(hud.bearing) > span / 2 ? "edge" : ""}`} style={{ left: `${50 - (Math.max(-span / 2, Math.min(span / 2, hud.bearing)) / span) * 100}%` }}>
+        <span className={`vm-cobj ${Math.abs(hud.bearing) > span / 2 ? "edge" : ""}`} style={{ left: `${50 + (Math.max(-span / 2, Math.min(span / 2, hud.bearing)) / span) * 100}%` }}>
           ◆<small>{hud.dist > 3 ? `${Math.round(hud.dist)}m` : ""}</small>
         </span>
       )}
@@ -437,7 +437,7 @@ function Minimap({ hud, onOpen }: { hud: Hud; onOpen: () => void }) {
     g.font = "bold 9px Georgia, serif";
     g.textAlign = "center";
     g.textBaseline = "middle";
-    g.fillText("N", c + Math.sin(na) * (c - 8), c - Math.cos(na) * (c - 8));
+    g.fillText("N", c - Math.sin(na) * (c - 8), c - Math.cos(na) * (c - 8));
     for (const [x, y, t] of radar.pts) {
       const px = c + x * k;
       const py = c - y * k;

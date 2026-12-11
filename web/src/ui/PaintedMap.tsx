@@ -19,7 +19,7 @@ const symbol: Record<Kind, React.ReactNode> = {
 
 function Seal({ kind, yaw }: { kind: Kind; yaw?: number }) {
   return <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"
-    aria-hidden="true" style={yaw ? { transform: `rotate(${-yaw}rad)` } : undefined}>{symbol[kind]}</svg>;
+    aria-hidden="true" style={yaw ? { transform: `rotate(${yaw}rad)` } : undefined}>{symbol[kind]}</svg>;
 }
 
 function layOut(c: Chart, size: { w: number; h: number; dpr: number }) {

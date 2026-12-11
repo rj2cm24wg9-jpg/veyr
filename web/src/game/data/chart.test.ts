@@ -54,7 +54,7 @@ test("companions in this land are marked; those elsewhere are listed, not placed
   assert.equal(chartOf(base).marks.filter((m) => m.k === "ally").length, 0);
 });
 
-test("everything drawn falls inside the picture, north up and +x to the left", () => {
+test("everything drawn falls inside the picture, north up and +x (east) to the right", () => {
   for (const id of ZONE_IDS) {
     const b = ZONES[id].bounds;
     for (const [x, z] of [[b.minX, b.minZ], [b.maxX, b.maxZ], [b.minX, b.maxZ], [b.maxX, b.minZ]]) {
@@ -64,7 +64,7 @@ test("everything drawn falls inside the picture, north up and +x to the left", (
   }
   const b = ZONES.kingdom.bounds;
   assert.ok(chartPoint(b, 0, 100, 300, 220)[1] < chartPoint(b, 0, -100, 300, 220)[1]);
-  assert.ok(chartPoint(b, 100, 0, 300, 220)[0] < chartPoint(b, -100, 0, 300, 220)[0]);
+  assert.ok(chartPoint(b, 100, 0, 300, 220)[0] > chartPoint(b, -100, 0, 300, 220)[0], "east (+x) draws to the right of west");
 });
 
 test("an objective reached through a door is named by its land, not marked at the door", () => {

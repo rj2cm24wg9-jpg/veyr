@@ -84,8 +84,8 @@ function compass(g: CanvasRenderingContext2D, x: number, y: number, scale = 1) {
   g.textAlign = "center";
   g.fillText("N", 0, -21);
   g.fillText("S", 0, 24);
-  g.fillText("E", -20, 3);
-  g.fillText("W", 20, 3);
+  g.fillText("E", 20, 3);
+  g.fillText("W", -20, 3);
   g.restore();
 }
 
@@ -135,8 +135,8 @@ function frame(g: CanvasRenderingContext2D, w: number, h: number) {
 
 function field(zone: ZoneId, size: Size) {
   const b = ZONES[zone].bounds;
-  const [left, top] = mapPoint(zone, size, b.maxX, b.maxZ);
-  const [right, bottom] = mapPoint(zone, size, b.minX, b.minZ);
+  const [left, top] = mapPoint(zone, size, b.minX, b.maxZ);
+  const [right, bottom] = mapPoint(zone, size, b.maxX, b.minZ);
   return { left, top, width: right - left, height: bottom - top };
 }
 
@@ -211,7 +211,7 @@ function fog(g: CanvasRenderingContext2D, zone: ZoneId, size: Size, encoded: Cha
   cloud.globalCompositeOperation = "destination-out";
   for (let row = 0; row < SURVEY_SIZE; row++) {
     for (let col = 0; col < SURVEY_SIZE; col++) {
-      const x = left + (SURVEY_SIZE - col - 0.5) * dx;
+      const x = left + (col + 0.5) * dx;
       const y = top + (SURVEY_SIZE - row - 0.5) * dy;
       const edge = 0.94 + random() * 0.16;
       if (cellRevealed(bytes, col, row)) {

@@ -6255,7 +6255,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         d = RADAR_R;
       }
       const rel = Math.atan2(dx, dz) - camYaw;
-      pts.push([Math.round(-Math.sin(rel) * d * 10) / 10, Math.round(Math.cos(rel) * d * 10) / 10, k]);
+      pts.push([Math.round(Math.sin(rel) * d * 10) / 10, Math.round(Math.cos(rel) * d * 10) / 10, k]);
     };
     for (const sh of SHRINES) if (sh.zone === P.zone) add(toWorld(sh.zone, sh.x, sh.z).x, sh.z, "s");
     for (const p of PORTALS) if (p.from === P.zone) add(toWorld(p.from, p.x, p.z).x, p.z, "p");

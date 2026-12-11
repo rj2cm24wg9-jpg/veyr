@@ -252,9 +252,9 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
             Off
           </button>
         </div>
-        {(["music", "sfx"] as const).map((k) => (
+        {(["master", "music", "ambience", "sfx"] as const).map((k) => (
           <label className="vm-vol" key={k}>
-            <span>{k === "music" ? "Music" : "Effects"}</span>
+            <span>{{ master: "Master", music: "Music", ambience: "Ambience", sfx: "Effects" }[k]}</span>
             <input type="range" min={0} max={100} step={5} value={Math.round(hud.vol[k] * 100)} onChange={(e) => api.setVolume(k, Number(e.target.value) / 100)} />
           </label>
         ))}

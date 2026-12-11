@@ -84,7 +84,7 @@ Instead each piece plays to its end, then there is a pause of silence (the world
 - **The Grave King.** His piece takes the music at once when his entrance begins, with a 2 s crossfade if something was playing, and plays round without a pause for as long as the fight lasts. It is not restarted by his phase changes, by the player dying and waking inside the fight, or by a dropped connection that does not reload the page. When he falls, or the player leaves his hall, it fades over 0.6 s.
 - **Multiplayer.** There is no music message between players. Each client chooses from the boss and creature state it already shares, so players in the same fight get the same piece within the settle and crossfade times above. Their playback positions are not aligned: a player who arrives late, or reloads the page, starts the piece from its beginning.
 - **Phases.** The Grave King's piece does not change with his phases; it is one recording with no stems or markers to move between.
-- **Boss fights and dungeons.** The recorded piece fades out and is paused in place; the synthesised theme takes over. Coming back within 10 minutes resumes it from where it was; later than that, or within 10 s of its end, the next piece starts instead.
+- **Boss fights and dungeons.** In a boss fight the recorded boss piece plays (the Grave King's own piece for him, Sinister Boss Appears! for every other boss); in a dungeon with no boss the synthesised theme takes over. The recorded piece fades out and is paused in place; coming back within 10 minutes resumes it from where it was; later than that, or within 10 s of its end, the next piece starts instead.
 - **Volumes.** Music and effects have separate sliders (as before). Music now also has its own on/off switch. The recorded bus bypasses the reverb and compressor used for the synthesised sound. Delivery files carry -1.5 dB of headroom and each track has a `gain` in the manifest (0.5 for both).
 - **Preferences** are in `localStorage` under the existing keys `veyrmarch.muted`, `veyrmarch.vol.music`, `veyrmarch.vol.sfx`, plus one new key beside them, `veyrmarch.muted.music`. No save format changed.
 - **Loading and memory.** Pieces are streamed through `<audio>` elements made only when a piece is due, never decoded whole into memory. A file is requested only when its piece is first due. A paused piece is kept for resuming; a finished or failed one is released.
@@ -106,6 +106,14 @@ In `web/public/audio/music/`. Transcoded from the MP3s with ffmpeg, `volume=-1.5
 | `war-of-the-veyrmarch.m4a` | AAC-LC 128 kbps | 2.8 MB |
 | `the-grave-kings-awakening.opus` | Opus 96 kbps | 2.2 MB |
 | `the-grave-kings-awakening.m4a` | AAC-LC 128 kbps | 3.2 MB |
+| `cc0-battle-theme-a.opus` | Opus 128 kbps | 1.5 MB |
+| `cc0-battle-theme-a.m4a` | AAC-LC 160 kbps | 1.9 MB |
+| `cc0-battle-theme-b.opus` | Opus 128 kbps | 1.0 MB |
+| `cc0-battle-theme-b.m4a` | AAC-LC 160 kbps | 1.3 MB |
+| `cc0-sinister-boss-appears.opus` | Opus 128 kbps | 0.7 MB |
+| `cc0-sinister-boss-appears.m4a` | AAC-LC 160 kbps | 0.9 MB |
+
+The CC0 tracks (Battle Theme A, Battle Theme B for RPG, Sinister Boss Appears!, all by cynicmusic via OpenGameArt, CC0) were encoded as loop music at 128 kbps Opus / 160 kbps AAC with gains matched to War of the Veyrmarch (manifest gains 0.42, 0.54, 0.83). Their originals are not kept under `Docs/audio/source/`; the page URL, original file URL, SHA-256 and licence check are recorded in `tools/audio02/cc0-music.lock.json` and `AUDIO_ASSET_CREDITS.md`.
 
 The player picks the first file the browser says it can play: Ogg/Opus, else M4A/AAC (older Safari). These are second-generation lossy encodes of a 192 kbps MP3; if lossless masters exist, re-encode from those.
 

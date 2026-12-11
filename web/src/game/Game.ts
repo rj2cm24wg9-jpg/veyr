@@ -182,7 +182,7 @@ export type Hud = {
   musicMuted: boolean;
   nowPlaying: string | null;
   perfHud: boolean;
-  vol: { music: number; sfx: number };
+  vol: { master: number; music: number; ambience: number; sfx: number };
   combat: boolean;
   charge: number;
   inDungeon: boolean;
@@ -259,7 +259,7 @@ export type GameApi = {
   perfLog: (seconds: number) => void;
   setMuted: (m: boolean) => void;
   setMusicMuted: (m: boolean) => void;
-  setVolume: (kind: "music" | "sfx", v: number) => void;
+  setVolume: (kind: "master" | "music" | "ambience" | "sfx", v: number) => void;
   /** Enters a persistent world with a server character (the result of vm_join / vm_enter). */
   startOnline: (realm: Realm, enter: EnterJson, isCurrent: () => boolean) => Promise<void>;
 };
@@ -463,7 +463,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const audio = new Audio();
   audio.setMuted(localStorage.getItem("veyrmarch.muted") === "1");
   audio.setMusicMuted(localStorage.getItem("veyrmarch.muted.music") === "1"); // AUD
-  for (const k of ["music", "sfx"] as const) {
+  for (const k of ["master", "music", "ambience", "sfx"] as const) {
     const v = Number(localStorage.getItem("veyrmarch.vol." + k) ?? NaN);
     if (Number.isFinite(v)) audio.setVolume(k, v);
   }
@@ -613,6 +613,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function groundAt(x: number, z: number) {
     const b = zones.get(zoneAt(x));
     return b ? b.groundAt(x, z) : 0;
+  }
+  /** The surface under a point, by the same rule as the local player's own footsteps (AUDIO-02). */
+  function surfaceAt(zone: ZoneId, x: number, z: number): "grass" | "dirt" | "stone" | "wood" {
+    if (zone === "castle") return z > DUN.doorZ && z < DUN.galleryZ1 ? "wood" : "stone";
+    if (zone !== "over") return zones.get(zone)?.surfaceAt?.(x, z) ?? "stone";
+    if (!world) return "grass";
+    if (world.decks.some((d) => x >= d.minX && x <= d.maxX && z >= d.minZ && z <= d.maxZ)) return "wood";
+    return world.terrain.pathAt(x, z) > 0.3 ? "dirt" : "grass";
   }
   function blockedAt(x: number, z: number) {
     const b = zones.get(zoneAt(x));
@@ -883,6 +891,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const placeFound = (id: string) => codex.f.includes(id) || cacheFlags.has(id) || !!(flags as Record<string, boolean>)[id];
   const camPos = new THREE.Vector3(0, 8, -40);
   const camTgt = new THREE.Vector3();
+  /** reused for the audio listener's forward vector each frame (AUDIO-02) */
+  const camFwd = new THREE.Vector3();
+  /** AUDIO-02: where the player hears from (their head), so the trailing camera does not push every sound away */
+  const earPos = new THREE.Vector3();
+  /** AUDIO-02: a resource node as a place a sound comes from */
+  const nodeAt = (n: { x: number; y: number; z: number }, eventId?: string) => ({ pos: { x: n.x, y: n.y + 0.8, z: n.z }, eventId });
 
   // input
   let stickX = 0;
@@ -2112,6 +2126,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     for (let i = npcs.length - 1; i >= 0; i--) {
       if (npcs[i].zone !== z) continue;
       npcs[i].dispose(deferDispose);
+      audio.forgetSteps("npc:" + npcs[i].def.id);
       npcs.splice(i, 1);
     }
     crowds.get(z)?.dispose(deferDispose);
@@ -2679,7 +2694,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const key = strikeIds.get(n.id) ?? crypto.randomUUID();
     strikeIds.set(n.id, key);
     miningBusy = true;
-    audio.gather(n.item);
+    audio.gather(n.item, nodeAt(n));
     const d = Math.max(0.01, Math.hypot(n.x - P.x, n.z - P.z));
     const x = n.x + (P.x - n.x) * 0.8 / d, z = n.z + (P.z - n.z) * 0.8 / d;
     dust.burst(16, x, n.y + 0.9, z, 4, ORES[n.kind].color, 0.65, 0.16, { up: 2.8, grav: 10 });
@@ -2695,6 +2710,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       setItems(r.items);
       if (!r.drops.length) return;
       audio.pickup();
+      audio.spent(n.item, nodeAt(n)); // AUDIO-02: the seam gives way
       dust.burst(26, x, n.y + 0.8, z, 5, ORES[n.kind].color, 0.85, 0.2, { up: 3.8, grav: 9 });
       const drops = r.drops.map(([id, count]) => `+${count} ${item(id).name}`).join(" · ");
       floater(drops, n.x, n.y + 1.65, n.z, "heal");
@@ -2714,7 +2730,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const st = nodeState.get(n.id) ?? { left: n.max, regrow: 0 };
     if (st.left <= 0) return;
     if (soloSession() && !gatherFits(items, n.item, !hasEdge())) return say("Your material pack is full. Make room before gathering.");
-    audio.gather(n.item);
+    audio.gather(n.item, nodeAt(n));
     const col = n.kind === "wood" ? 0x8a6a48 : n.kind === "fibre" ? 0x9aa05a : n.kind === "copper" ? 0xc07a42 : n.kind === "iron" ? 0x8a9098 : 0x9a948a;
     dust.burst(12, n.x, n.y + 0.5, n.z, 3, col, 0.7, 0.16, { up: 2, grav: 8 });
     if (n.kind !== "wood" && n.kind !== "fibre") sparks.burst(6, n.x, n.y + 0.5, n.z, 4, 0xffe0b0, 0.3, 0.12, { up: 2 });
@@ -2730,7 +2746,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           nodeState.set(n.id, { left: r.node.left, regrow: rg });
           online?.room.event({ k: "node", id: n.id, l: r.node.left, rg: Math.round(rg) });
           floater(`+1 ${item(r.item).name}`, n.x, n.y + 1.4, n.z, "heal");
-          if (r.node.left <= 0) say(item(r.item).name + " · the node is spent for now");
+          if (r.node.left <= 0) {
+            say(item(r.item).name + " · the node is spent for now");
+            audio.spent(n.item, nodeAt(n)); // AUDIO-02
+          }
           if (!hasEdge() && countOf(items, "mat_flint") >= 2 && countOf(items, "mat_wood") >= 1) say("Enough for a knife. Open the bag → Craft.");
         })
         .catch((e: Error) => {
@@ -2748,7 +2767,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     nodeState.set(n.id, st);
     items = addItem(items, n.item, 1, uid);
     floater(`+1 ${item(n.item).name}`, n.x, n.y + 1.4, n.z, "heal");
-    if (st.left <= 0) say(item(n.item).name + " · the node is spent for now");
+    if (st.left <= 0) {
+      say(item(n.item).name + " · the node is spent for now");
+      audio.spent(n.item, nodeAt(n)); // AUDIO-02
+    }
     if (!hasEdge() && countOf(items, "mat_flint") >= 2 && countOf(items, "mat_wood") >= 1) say("Enough for a knife. Open the bag → Craft.");
     push();
   }
@@ -4549,7 +4571,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const footfall = stepIndex(P.phase / (2 * Math.PI), P.sprint);
     if (sp > 1 && footfall !== P.lastStep) {
       P.lastStep = footfall;
-      const surf = P.zone === "castle" ? (P.z > DUN.doorZ && P.z < DUN.galleryZ1 ? "wood" : "stone") : P.zone !== "over" ? (zones.get(P.zone)?.surfaceAt?.(P.x, P.z) ?? "stone") : world.decks.some((d) => P.x >= d.minX && P.x <= d.maxX && P.z >= d.minZ && P.z <= d.maxZ) ? "wood" : world.terrain.pathAt(P.x, P.z) > 0.3 ? "dirt" : "grass";
+      const surf = surfaceAt(P.zone, P.x, P.z);
       audio.step(surf);
       if (P.sprint && !ZONES[P.zone].indoor && Math.random() < 0.5) dust.emit({ x: P.x, y: P.y + 0.1, z: P.z, vx: (Math.random() - 0.5) * 0.6, vy: 0.5, vz: (Math.random() - 0.5) * 0.6, life: 0.7, size: 0.35, grow: 0.4, color: 0x9a8a70, a: 0.35, grav: 0 });
     }
@@ -5051,6 +5073,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
       const pr = renderer.getPixelRatio();
       pxScale.value = canvas.height / pr / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) * pr;
+      // AUDIO-02: ears at the player's head, facing where the camera looks. The camera trails 5.6-12 m behind,
+      // so hearing from it made a remote player at your side sound several metres away. Menus keep the camera.
+      camera.getWorldDirection(camFwd);
+      if (mode === "title" || mode === "create") audio.setListener(camera.position, camFwd);
+      else audio.setListener(earPos.set(P.x, P.y + 1.6, P.z), camFwd);
       audio.tick({
         day: (hour > 6 && hour < 20) ? 1 : 0,
         forest: region === "forest" || region === "castle" ? 1 : 0,
@@ -5068,6 +5095,15 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
       // network timers run on wall time, even when a slow frame stretches game time
       if (online) netFrame(Math.min(real, 1));
+      // AUDIO-02: remote players and NPCs step from their own positions (never the local player: it is stepped above)
+      if (online) for (const r of online.remotes.values()) {
+        if (!r.live(now) || r.state.zone !== P.zone) continue;
+        audio.stepFor("remote:" + r.cid, { position: r.state, grounded: Math.abs(r.state.y - groundAt(r.state.x, r.state.z)) < 0.5, surface: surfaceAt(P.zone, r.state.x, r.state.z) });
+      }
+      for (const n of npcs) {
+        if (n.zone !== P.zone) continue;
+        audio.stepFor("npc:" + n.def.id, { position: { x: n.x, y: n.y, z: n.z }, grounded: true, surface: surfaceAt(n.zone, n.x, n.z) });
+      }
       // labels must use this frame's camera, not the last render's
       camera.updateMatrixWorld();
       updateOverlay(rdt);
@@ -5692,7 +5728,17 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         return;
       case "node": {
         const id = String(ev.id);
-        if (world?.nodes.some((n) => n.id === id)) nodeState.set(id, { left: num(ev.l), regrow: num(ev.rg, 75) });
+        const n = world?.nodes.find((x) => x.id === id);
+        if (n) {
+          nodeState.set(id, { left: num(ev.l), regrow: num(ev.rg, 75) });
+          // AUDIO-02: another player gathering, heard from the node. Our own echo and replayed events stay silent;
+          // nodes are overworld, so a player in a dungeon does not hear them through the walls.
+          if (from !== me && !again && P.zone === "over") {
+            const key = "node:" + from + ":" + id + ":" + num(ev.l);
+            audio.gather(n.item, nodeAt(n, key));
+            if (num(ev.l) <= 0) audio.spent(n.item, nodeAt(n, key + ":spent"));
+          }
+        }
         return;
       }
       case "wx":
@@ -5729,6 +5775,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         if (r.charId === meta.ch) {
           r.remove();
           o.remotes.delete(old);
+          audio.forgetSteps("remote:" + old);
         }
       o.remotes.set(cid, new RemotePlayer(cid, meta.ch, meta.name, lookToHuman(meta.look as Look), (meta.look as Look).body, (z) => zones.get(z)?.root ?? null, overlay));
       if (!o.names.has(meta.ch)) say(meta.name + " joined the world.");
@@ -5738,6 +5785,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (!o.room.peers.has(cid)) {
         r.remove();
         o.remotes.delete(cid);
+        audio.forgetSteps("remote:" + cid);
         o.sa?.gone(cid, Date.now());
         if (![...o.remotes.values()].some((x) => x.charId === r.charId)) {
           o.names.delete(r.charId);

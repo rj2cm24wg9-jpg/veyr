@@ -71,9 +71,12 @@ test("frequent actions have at least three takes", () => {
 });
 
 test("every recorded effect is played by a cue in engine/audio.ts", () => {
-  const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../game/engine/audio.ts"), "utf8");
+  const here = dirname(fileURLToPath(import.meta.url));
+  const src = readFileSync(join(here, "../game/engine/audio.ts"), "utf8");
+  // AUDIO-02 Batch 4: gather and spent pick their pool through gatherVoice() in the engine bridge
+  const bridge = readFileSync(join(here, "audio02/engineBridge.ts"), "utf8");
   for (const id of Object.keys(SFX) as SfxId[]) {
-    const used = src.includes(`"${id}"`) || (id.startsWith("step_") && src.includes("`step_${surface}`"));
+    const used = src.includes(`"${id}"`) || bridge.includes(`id: '${id}'`) || (id.startsWith("step_") && src.includes("`step_${surface}`"));
     assert.ok(used, `${id} is declared but no cue plays it`);
   }
 });

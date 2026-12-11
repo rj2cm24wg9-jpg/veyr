@@ -1,0 +1,53 @@
+{
+  "cc0_battle_theme_a": {
+    "title": "Battle Theme A",
+    "page": "https://opengameart.org/content/battle-theme-a",
+    "fileUrl": "https://opengameart.org/sites/default/files/battleThemeA.mp3",
+    "author": "cynicmusic",
+    "licenceText": "CC0",
+    "notice": "cynicmusic.com pixelsphere.org",
+    "licenceCheckedOn": "2026-12-11",
+    "originalName": "battleThemeA.mp3",
+    "sha256": "6042399782e581d753d616bc703e66483d5eccb5fb687a20c9a552d68c49e620",
+    "bytes": 3289143,
+    "durationSec": 95.86,
+    "lufs": -11.8,
+    "gain": 0.42,
+    "outroFadeSec": 0,
+    "importedOn": "2026-12-11"
+  },
+  "cc0_battle_theme_b": {
+    "title": "Battle Theme B for RPG",
+    "page": "https://opengameart.org/content/battle-theme-b-for-rpg",
+    "fileUrl": "https://opengameart.org/sites/default/files/battleThemeB.mp3",
+    "author": "cynicmusic",
+    "licenceText": "CC0",
+    "notice": "http://pixelsphere.org http://cynicmusic.com",
+    "licenceCheckedOn": "2026-12-11",
+    "originalName": "battleThemeB.mp3",
+    "sha256": "8476ce29692d8d317a7d79628af967448ec09d9f66efe692a597336c5cea2629",
+    "bytes": 1584901,
+    "durationSec": 66.04,
+    "lufs": -14.1,
+    "gain": 0.54,
+    "outroFadeSec": 0,
+    "importedOn": "2026-12-11"
+  },
+  "cc0_sinister_boss_appears": {
+    "title": "Sinister Boss Appears!",
+    "page": "https://opengameart.org/content/sinister-boss-appears",
+    "fileUrl": "https://opengameart.org/sites/default/files/Sinister%20Boss%20Appears.wav",
+    "author": "cynicmusic",
+    "licenceText": "CC0",
+    "notice": "http://cynicmusic.com http://pixelsphere.org",
+    "licenceCheckedOn": "2026-12-11",
+    "originalName": "Sinister Boss Appears.wav",
+    "sha256": "32449627faddd1458b00b12513c991457a84b0036e6a40cfa250f9f057b30e27",
+    "bytes": 15749120,
+    "durationSec": 44.64,
+    "lufs": -17.8,
+    "gain": 0.83,
+    "outroFadeSec": 0,
+    "importedOn": "2026-12-11"
+  }
+}

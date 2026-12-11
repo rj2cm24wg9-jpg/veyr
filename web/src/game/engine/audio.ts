@@ -2,12 +2,37 @@ import type { Music, ThemeId } from "./music";
 import { Soundtrack, type SoundtrackState } from "../../audio/player";
 import type { Scene } from "../../audio/manifest";
 import { Samples, type SfxId, type PlayOpts } from "../../audio/samples";
+import { SpatialAudio } from "../../audio/audio02/spatialAudio";
+import { FootstepDriver, type FootstepInput } from "../../audio/audio02/footsteps";
+import type { Vec3 } from "../../audio/audio02/types";
+import {
+  DEFAULT_LISTENER,
+  DEFAULT_VOLUMES,
+  footstepCue,
+  mixLevels,
+  setVolumeState,
+  spatialPlan,
+  type At,
+  type Listener,
+  type SpatialPlan,
+  type VolumeKind,
+  type VolumeState,
+} from "../../audio/audio02/engineBridge";
+
+export type { At } from "../../audio/audio02/engineBridge";
 
 /**
  * Sound effects and ambience. Recorded effects and beds (ElevenLabs and CC0, audio/samples.ts) load after
  * the first gesture; until they arrive, or if they fail, every cue is built from oscillators and
  * filtered noise, so sound starts instantly on a phone and is never missing. iOS only allows audio
  * after a touch, so `unlock` is called from the Start button.
+ *
+ * AUDIO-02: four levels (master, music, ambience, effects), and positional sound. Combat, gathering
+ * and creature cues take an optional last argument `at` ({ pos, eventId?, vol? }): with it, the
+ * recorded take plays through a PannerNode from that place (distance fade, direction, culled when
+ * too far), the synthesised layers are panned and faded to match, and a replicated `eventId` plays
+ * once. Without it a cue sounds exactly as before. `setListener` places the ears; `stepFor` steps
+ * characters the game does not step itself (remote players).
  */
 
 const LULLABY = [
@@ -45,7 +70,28 @@ export class Audio {
   private gust = 0;
   /** how far the ambience is pulled down under a fight, 0..1 */
   private duck = 0;
-  private vol = { music: 0.7, sfx: 0.8 };
+  /** levels 0..1; ambience follows effects until it is set on its own (AUDIO-02) */
+  private volState: VolumeState = { vol: { ...DEFAULT_VOLUMES }, ambienceLinked: true };
+  private get vol() {
+    return this.volState.vol;
+  }
+  /** positional playback for recorded takes; null until the first gesture */
+  private spatial: SpatialAudio | null = null;
+  private listener: Listener = { ...DEFAULT_LISTENER };
+  /** while a positional cue runs: where it is, and the level and pan for its synthesised layers */
+  private scope: (SpatialPlan & { at: At }) | null = null;
+  /** replicated event ids already sounded, oldest first (a multiplayer echo plays once) */
+  private seen: string[] = [];
+  private seenSet = new Set<string>();
+  /** footsteps for characters the game does not step itself, driven by distance travelled */
+  readonly footsteps = new FootstepDriver({
+    play: (cue, o = {}) => {
+      const f = footstepCue(cue);
+      if (!f) return "silent-cue";
+      this.step(f.surface, o.pos ? { pos: o.pos, vol: (o.volume ?? 1) * (f.land ? 1.4 : 1) } : undefined);
+      return "played";
+    },
+  });
   enabled = true;
   muted = false;
   /** music alone switched off; effects and ambience carry on */
@@ -60,7 +106,10 @@ export class Audio {
   private scene: Scene | null = null;
   /** ambience sits under the effects at a fixed share of the effects level */
   private get ambLevel() {
-    return 0.62 * this.vol.sfx;
+    return 0.62 * this.vol.ambience;
+  }
+  private levels() {
+    return mixLevels(this.vol, { muted: this.muted, musicMuted: this.musicMuted, duck: this.duck });
   }
   private get musicOn() {
     return this.enabled && !this.muted && !this.musicMuted && this.vol.music > 0;
@@ -81,7 +130,7 @@ export class Audio {
       this.ctx = new AC();
       const c = this.ctx;
       this.master = c.createGain();
-      this.master.gain.value = this.muted ? 0 : 0.9;
+      this.master.gain.value = this.levels().master;
       this.master.connect(c.destination);
       // the mix bus: glue compression, then a little weight below and air above
       const low = c.createBiquadFilter();
@@ -145,6 +194,9 @@ export class Audio {
       this.rec.connect(this.master);
       this.soundtrack = new Soundtrack(c, this.rec);
       this.samples = new Samples(c);
+      // positional takes go into the effects bus, so they share its room and compressor
+      this.spatial = new SpatialAudio(c, this.sfx);
+      this.applyListener();
       const sm = this.samples;
       this.bed = {
         wind: sm.loop("amb_wind", this.amb),
@@ -176,18 +228,24 @@ export class Audio {
 
   setMuted(m: boolean) {
     this.muted = m;
-    if (this.ctx) this.master.gain.setTargetAtTime(m ? 0 : 0.9, this.ctx.currentTime, 0.05);
+    if (this.ctx) this.master.gain.setTargetAtTime(this.levels().master, this.ctx.currentTime, 0.05);
   }
 
-  /** Sound and music levels, 0..1 each. */
-  setVolume(kind: "music" | "sfx", v: number) {
-    this.vol[kind] = Math.max(0, Math.min(1, v));
+  /**
+   * Levels, 0..1 each. "music" and "sfx" behave as they always have; "master" and "ambience" are
+   * new (AUDIO-02). Until "ambience" is set on its own it follows "sfx", so an old settings panel
+   * that only knows two sliders still moves the ambience with the effects.
+   */
+  setVolume(kind: VolumeKind, v: number) {
+    this.volState = setVolumeState(this.volState, kind, v);
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
+    const l = this.levels();
     if (kind === "music") this.musicLevel();
+    else if (kind === "master") this.master.gain.setTargetAtTime(l.master, t, 0.05);
     else {
-      this.sfx.gain.setTargetAtTime(this.vol.sfx, t, 0.05);
-      this.amb.gain.setTargetAtTime(this.ambLevel * (1 - this.duck), t, 0.05);
+      if (kind === "sfx") this.sfx.gain.setTargetAtTime(l.sfx, t, 0.05);
+      this.amb.gain.setTargetAtTime(l.amb, t, 0.05);
     }
   }
   setMusicMuted(m: boolean) {
@@ -197,9 +255,9 @@ export class Audio {
   private musicLevel() {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
-    const v = this.musicMuted ? 0 : this.vol.music;
-    this.mus.gain.setTargetAtTime(0.46 * v, t, 0.05);
-    this.rec.gain.setTargetAtTime(v, t, 0.05);
+    const l = this.levels();
+    this.mus.gain.setTargetAtTime(l.mus, t, 0.05);
+    this.rec.gain.setTargetAtTime(l.rec, t, 0.05);
   }
   /** the recorded soundtrack's state (for the settings panel, tests and the debug overlay) */
   get soundtrackState(): SoundtrackState | null {
@@ -301,9 +359,9 @@ export class Audio {
     o.frequency.setValueAtTime(freq, t);
     if (opts.to) o.frequency.exponentialRampToValueAtTime(opts.to, t + dur);
     if (opts.detune) o.detune.value = opts.detune;
-    this.env(g, t, opts.attack ?? 0.005, vol, dur);
+    this.env(g, t, opts.attack ?? 0.005, vol * this.scopeGain(), dur);
     o.connect(g);
-    this.out(g, opts.dest ?? this.sfx, opts.pan);
+    this.out(g, opts.dest ?? this.sfx, this.scopePan(opts.pan));
     o.start(t);
     o.stop(t + dur + 0.05);
   }
@@ -321,18 +379,80 @@ export class Audio {
     if (opts.to) f.frequency.exponentialRampToValueAtTime(opts.to, t + dur);
     f.Q.value = opts.q ?? 1.2;
     const g = c.createGain();
-    this.env(g, t, 0.004, vol, dur);
+    this.env(g, t, 0.004, vol * this.scopeGain(), dur);
     src.connect(f).connect(g);
-    this.out(g, opts.dest ?? this.sfx, opts.pan);
+    this.out(g, opts.dest ?? this.sfx, this.scopePan(opts.pan));
     src.start(t, Math.random() * 3);
     src.stop(t + dur + 0.05);
   }
 
-  /** A recorded effect, slightly varied in pitch so repeats never sound identical; false when not loaded. */
+  /**
+   * A recorded effect, slightly varied in pitch so repeats never sound identical; false when not
+   * loaded. Inside a positional cue the take plays through a PannerNode from the cue's place.
+   */
   private rec1(id: SfxId, vol: number, o: PlayOpts & { spread?: number } = {}) {
     if (!this.ctx || !this.enabled || !this.samples) return false;
     const spread = o.spread ?? 0.06;
-    return this.samples.play(id, this.sfx, { ...o, vol, rate: (o.rate ?? 1) * (1 - spread / 2 + Math.random() * spread) });
+    const rate = (o.rate ?? 1) * (1 - spread / 2 + Math.random() * spread);
+    const sc = this.scope;
+    if (sc && this.spatial) {
+      const take = this.samples.take(id);
+      if (!take) return false;
+      // the panner does distance and direction, so no extra distance gain here
+      this.spatial.play(take.buffer, sc.at.pos, { key: id, volume: vol * take.trim * (sc.at.vol ?? 1), playbackRate: rate });
+      return true;
+    }
+    return this.samples.play(id, this.sfx, { ...o, vol, rate });
+  }
+
+  // ------------------------------------------------------------ position (AUDIO-02)
+  /** where the player hears from: the camera, each frame. Until called, the origin facing -z. */
+  setListener(pos: Vec3, forward: Vec3 = this.listener.forward, up: Vec3 = this.listener.up) {
+    this.listener = { pos: { ...pos }, forward: { ...forward }, up: { ...up } };
+    this.applyListener();
+  }
+  private applyListener() {
+    this.spatial?.setListener(this.listener.pos, this.listener.forward, this.listener.up);
+  }
+  /** steps for a character the game does not step itself (a remote player, an NPC); call each frame */
+  stepFor(id: string, input: FootstepInput) {
+    this.footsteps.update(id, input);
+  }
+  /** that character has gone */
+  forgetSteps(id: string) {
+    this.footsteps.forget(id);
+  }
+  /** Run a cue from a place: culled when too far, played once per eventId, faded and panned. */
+  private at(at: At | undefined, cue: () => void) {
+    if (!at) return cue();
+    if (at.eventId !== undefined) {
+      if (this.seenSet.has(at.eventId)) return;
+      this.seen.push(at.eventId);
+      this.seenSet.add(at.eventId);
+      if (this.seen.length > 256) this.seenSet.delete(this.seen.shift()!);
+    }
+    const plan = spatialPlan(this.listener, at);
+    if (plan.cull) return;
+    const outer = this.scope;
+    this.scope = { ...plan, at };
+    try {
+      cue();
+    } finally {
+      this.scope = outer;
+    }
+  }
+  private scopeGain() {
+    return this.scope?.gain ?? 1;
+  }
+  private scopePan(pan?: number) {
+    const s = this.scope;
+    return s ? Math.max(-1, Math.min(1, s.pan + (pan ?? 0) * 0.3)) : pan;
+  }
+  /** what positional sound is doing (for tests and the debug overlay) */
+  get spatialState() {
+    return this.spatial
+      ? { voices: this.spatial.activeVoiceCount(), ...this.spatial.stats, listener: this.listener, tracked: this.footsteps.trackedCount() }
+      : null;
   }
   /** what the recorded sounds are doing (for tests and the debug overlay) */
   get samplesState() {
@@ -345,26 +465,30 @@ export class Audio {
     for (const [m, v] of [[1, 1], [2.32, 0.6], [3.87, 0.4], [5.19, 0.25], [6.71, 0.15]] as const)
       this.tone(base * m * (0.99 + Math.random() * 0.02), dur * (1 - m * 0.08), "sine", vol * v, { delay, attack: 0.002, pan: (Math.random() - 0.5) * 0.5 });
   }
-  swing(heavy: boolean) {
-    if (this.rec1(heavy ? "swing_h" : "swing_l", heavy ? 0.6 : 0.45, { pan: (Math.random() - 0.5) * 0.4 })) return;
-    const pan = (Math.random() - 0.5) * 0.4;
-    this.hiss(heavy ? 0.34 : 0.18, heavy ? 700 : 1300, heavy ? 0.4 : 0.28, { to: heavy ? 2600 : 3400, q: 2.4, pan: -pan });
-    this.hiss(heavy ? 0.3 : 0.15, heavy ? 2200 : 3800, heavy ? 0.22 : 0.16, { to: heavy ? 500 : 900, q: 1.2, delay: heavy ? 0.08 : 0.04, pan });
-    if (heavy) this.tone(120, 0.3, "sine", 0.18, { to: 60 });
+  swing(heavy: boolean, at?: At) {
+    this.at(at, () => {
+      if (this.rec1(heavy ? "swing_h" : "swing_l", heavy ? 0.6 : 0.45, { pan: (Math.random() - 0.5) * 0.4 })) return;
+      const pan = (Math.random() - 0.5) * 0.4;
+      this.hiss(heavy ? 0.34 : 0.18, heavy ? 700 : 1300, heavy ? 0.4 : 0.28, { to: heavy ? 2600 : 3400, q: 2.4, pan: -pan });
+      this.hiss(heavy ? 0.3 : 0.15, heavy ? 2200 : 3800, heavy ? 0.22 : 0.16, { to: heavy ? 500 : 900, q: 1.2, delay: heavy ? 0.08 : 0.04, pan });
+      if (heavy) this.tone(120, 0.3, "sine", 0.18, { to: 60 });
+    });
   }
-  hit(heavy: boolean, soft = false) {
-    const r = 0.92 + Math.random() * 0.16;
-    if (this.rec1(heavy ? "hit_h" : "hit_l", heavy ? 0.85 : 0.7, { rate: soft ? 0.85 : 1, spread: 0.12 })) {
-      // a little synthesised weight under the recording, so every blow lands in the chest
-      this.tone((heavy ? 90 : 140) * r, heavy ? 0.22 : 0.14, "sine", heavy ? 0.45 : 0.3, { to: 42 });
-      return;
-    }
-    this.tone((heavy ? 95 : 150) * r, heavy ? 0.26 : 0.17, "sine", heavy ? 0.75 : 0.55, { to: 42 });
-    this.tone((heavy ? 190 : 260) * r, 0.09, "triangle", 0.32, { to: 80 });
-    this.hiss(0.05, soft ? 1400 : 3400, 0.5, { type: "bandpass", q: 0.7 });
-    this.hiss(heavy ? 0.22 : 0.13, soft ? 600 : 1500, soft ? 0.4 : 0.36, { type: "lowpass", to: 300 });
-    if (!soft) this.ring((heavy ? 620 : 880) * r, heavy ? 0.5 : 0.3, heavy ? 0.07 : 0.05);
-    if (heavy) this.hiss(0.4, 180, 0.35, { type: "lowpass", delay: 0.02 });
+  hit(heavy: boolean, soft = false, at?: At) {
+    this.at(at, () => {
+      const r = 0.92 + Math.random() * 0.16;
+      if (this.rec1(heavy ? "hit_h" : "hit_l", heavy ? 0.85 : 0.7, { rate: soft ? 0.85 : 1, spread: 0.12 })) {
+        // a little synthesised weight under the recording, so every blow lands in the chest
+        this.tone((heavy ? 90 : 140) * r, heavy ? 0.22 : 0.14, "sine", heavy ? 0.45 : 0.3, { to: 42 });
+        return;
+      }
+      this.tone((heavy ? 95 : 150) * r, heavy ? 0.26 : 0.17, "sine", heavy ? 0.75 : 0.55, { to: 42 });
+      this.tone((heavy ? 190 : 260) * r, 0.09, "triangle", 0.32, { to: 80 });
+      this.hiss(0.05, soft ? 1400 : 3400, 0.5, { type: "bandpass", q: 0.7 });
+      this.hiss(heavy ? 0.22 : 0.13, soft ? 600 : 1500, soft ? 0.4 : 0.36, { type: "lowpass", to: 300 });
+      if (!soft) this.ring((heavy ? 620 : 880) * r, heavy ? 0.5 : 0.3, heavy ? 0.07 : 0.05);
+      if (heavy) this.hiss(0.4, 180, 0.35, { type: "lowpass", delay: 0.02 });
+    });
   }
   hurt() {
     if (this.rec1("hurt", 0.6, { spread: 0.1 })) {
@@ -376,67 +500,79 @@ export class Audio {
     this.hiss(0.16, 800, 0.36, { type: "lowpass", to: 250 });
     this.hiss(0.05, 2600, 0.3);
   }
-  block() {
-    if (this.rec1("block", 0.7)) return;
-    this.tone(210, 0.14, "triangle", 0.35, { to: 110 });
-    this.hiss(0.07, 2600, 0.4, { q: 0.8 });
-    this.ring(540 + Math.random() * 80, 0.35, 0.07);
+  block(at?: At) {
+    this.at(at, () => {
+      if (this.rec1("block", 0.7)) return;
+      this.tone(210, 0.14, "triangle", 0.35, { to: 110 });
+      this.hiss(0.07, 2600, 0.4, { q: 0.8 });
+      this.ring(540 + Math.random() * 80, 0.35, 0.07);
+    });
   }
-  crit() {
-    if (this.rec1("crit", 0.8)) {
-      this.tone(70, 0.22, "sine", 0.35, { to: 38 });
-      return;
-    }
-    this.hiss(0.04, 5200, 0.3, { type: "highpass" });
-    this.ring(1560, 0.45, 0.08);
-    this.tone(70, 0.22, "sine", 0.5, { to: 38 });
+  crit(at?: At) {
+    this.at(at, () => {
+      if (this.rec1("crit", 0.8)) {
+        this.tone(70, 0.22, "sine", 0.35, { to: 38 });
+        return;
+      }
+      this.hiss(0.04, 5200, 0.3, { type: "highpass" });
+      this.ring(1560, 0.45, 0.08);
+      this.tone(70, 0.22, "sine", 0.5, { to: 38 });
+    });
   }
-  parry() {
-    if (this.rec1("parry", 0.75, { spread: 0.04 })) return;
-    this.hiss(0.05, 6000, 0.4, { type: "highpass" });
-    this.ring(1320, 0.9, 0.11);
-    this.ring(1976, 0.7, 0.06, 0.03);
-    this.tone(2640, 0.6, "sine", 0.06, { delay: 0.05, to: 2700 });
-    this.tone(90, 0.2, "sine", 0.4, { to: 50 });
+  parry(at?: At) {
+    this.at(at, () => {
+      if (this.rec1("parry", 0.75, { spread: 0.04 })) return;
+      this.hiss(0.05, 6000, 0.4, { type: "highpass" });
+      this.ring(1320, 0.9, 0.11);
+      this.ring(1976, 0.7, 0.06, 0.03);
+      this.tone(2640, 0.6, "sine", 0.06, { delay: 0.05, to: 2700 });
+      this.tone(90, 0.2, "sine", 0.4, { to: 50 });
+    });
   }
-  dodge() {
-    if (this.rec1("dodge", 0.5)) return;
-    this.hiss(0.26, 420, 0.3, { to: 1900, type: "bandpass", q: 0.9, pan: -0.3 });
-    this.hiss(0.2, 1800, 0.14, { to: 500, type: "bandpass", q: 0.9, delay: 0.1, pan: 0.3 });
-    this.hiss(0.09, 700, 0.2, { type: "lowpass", delay: 0.24 });
+  dodge(at?: At) {
+    this.at(at, () => {
+      if (this.rec1("dodge", 0.5)) return;
+      this.hiss(0.26, 420, 0.3, { to: 1900, type: "bandpass", q: 0.9, pan: -0.3 });
+      this.hiss(0.2, 1800, 0.14, { to: 500, type: "bandpass", q: 0.9, delay: 0.1, pan: 0.3 });
+      this.hiss(0.09, 700, 0.2, { type: "lowpass", delay: 0.24 });
+    });
   }
-  step(surface: "grass" | "dirt" | "stone" | "wood") {
-    const r = 0.85 + Math.random() * 0.3;
-    const pan = (Math.random() - 0.5) * 0.24;
-    if (this.rec1(`step_${surface}`, surface === "grass" ? 0.22 : 0.28, { pan, spread: 0.16 })) return;
-    if (surface === "grass") {
-      this.hiss(0.09, 2600 * r, 0.07, { q: 0.7, pan });
-      this.hiss(0.05, 500, 0.08, { type: "lowpass", pan });
-    } else if (surface === "dirt") {
-      this.hiss(0.07, 1100 * r, 0.1, { q: 1.1, pan });
-      this.tone(95 * r, 0.06, "sine", 0.1, { to: 60, pan });
-    } else if (surface === "stone") {
-      this.hiss(0.035, 3200 * r, 0.11, { q: 1.6, pan });
-      this.tone(210 * r, 0.05, "triangle", 0.07, { to: 130, pan });
-      this.hiss(0.05, 900, 0.05, { type: "lowpass", delay: 0.03, pan });
-    } else {
-      this.hiss(0.05, 800 * r, 0.1, { type: "lowpass", pan });
-      this.tone(150 * r, 0.09, "sine", 0.13, { to: 105, pan });
-      this.tone(305 * r, 0.05, "triangle", 0.04, { pan });
-    }
+  step(surface: "grass" | "dirt" | "stone" | "wood", at?: At) {
+    this.at(at, () => {
+      const r = 0.85 + Math.random() * 0.3;
+      const pan = (Math.random() - 0.5) * 0.24;
+      if (this.rec1(`step_${surface}`, surface === "grass" ? 0.22 : 0.28, { pan, spread: 0.16 })) return;
+      if (surface === "grass") {
+        this.hiss(0.09, 2600 * r, 0.07, { q: 0.7, pan });
+        this.hiss(0.05, 500, 0.08, { type: "lowpass", pan });
+      } else if (surface === "dirt") {
+        this.hiss(0.07, 1100 * r, 0.1, { q: 1.1, pan });
+        this.tone(95 * r, 0.06, "sine", 0.1, { to: 60, pan });
+      } else if (surface === "stone") {
+        this.hiss(0.035, 3200 * r, 0.11, { q: 1.6, pan });
+        this.tone(210 * r, 0.05, "triangle", 0.07, { to: 130, pan });
+        this.hiss(0.05, 900, 0.05, { type: "lowpass", delay: 0.03, pan });
+      } else {
+        this.hiss(0.05, 800 * r, 0.1, { type: "lowpass", pan });
+        this.tone(150 * r, 0.09, "sine", 0.13, { to: 105, pan });
+        this.tone(305 * r, 0.05, "triangle", 0.04, { pan });
+      }
+    });
   }
-  gather(kind: string) {
-    if (this.rec1(kind === "mat_wood" ? "chop" : kind === "mat_fibre" ? "fibre" : "mine", 0.6, { spread: 0.1 })) return;
-    if (kind === "mat_wood") {
-      this.tone(180, 0.1, "triangle", 0.3, { to: 120 });
-      this.hiss(0.1, 1100, 0.3);
-    } else if (kind === "mat_fibre") {
-      this.hiss(0.18, 3200, 0.22, { to: 1800 });
-    } else {
-      this.ring(1400 + Math.random() * 300, 0.25, 0.06);
-      this.tone(260, 0.12, "triangle", 0.25, { to: 160 });
-      this.hiss(0.08, 4200, 0.3);
-    }
+  gather(kind: string, at?: At) {
+    this.at(at, () => {
+      if (this.rec1(kind === "mat_wood" ? "chop" : kind === "mat_fibre" ? "fibre" : "mine", 0.6, { spread: 0.1 })) return;
+      if (kind === "mat_wood") {
+        this.tone(180, 0.1, "triangle", 0.3, { to: 120 });
+        this.hiss(0.1, 1100, 0.3);
+      } else if (kind === "mat_fibre") {
+        this.hiss(0.18, 3200, 0.22, { to: 1800 });
+      } else {
+        this.ring(1400 + Math.random() * 300, 0.25, 0.06);
+        this.tone(260, 0.12, "triangle", 0.25, { to: 160 });
+        this.hiss(0.08, 4200, 0.3);
+      }
+    });
   }
   pickup() {
     if (this.rec1("pickup", 0.45)) return;
@@ -472,19 +608,25 @@ export class Audio {
   burn() {
     this.hiss(0.35, 1800, 0.3, { to: 600 });
   }
-  growl() {
-    if (this.rec1("growl", 0.55, { spread: 0.12 })) return;
-    this.tone(85, 0.55, "sawtooth", 0.12, { to: 68, attack: 0.08 });
-    this.tone(88, 0.55, "sawtooth", 0.09, { to: 73, attack: 0.08, detune: 35 });
-    this.hiss(0.5, 300, 0.15, { type: "lowpass" });
+  growl(at?: At) {
+    this.at(at, () => {
+      if (this.rec1("growl", 0.55, { spread: 0.12 })) return;
+      this.tone(85, 0.55, "sawtooth", 0.12, { to: 68, attack: 0.08 });
+      this.tone(88, 0.55, "sawtooth", 0.09, { to: 73, attack: 0.08, detune: 35 });
+      this.hiss(0.5, 300, 0.15, { type: "lowpass" });
+    });
   }
-  yelp() {
-    this.tone(900, 0.18, "triangle", 0.12, { to: 500, attack: 0.01 });
-    this.hiss(0.1, 1200, 0.06, { to: 700 });
+  yelp(at?: At) {
+    this.at(at, () => {
+      this.tone(900, 0.18, "triangle", 0.12, { to: 500, attack: 0.01 });
+      this.hiss(0.1, 1200, 0.06, { to: 700 });
+    });
   }
-  shriek() {
-    this.tone(700, 0.25, "triangle", 0.1, { to: 1100, attack: 0.02 });
-    this.tone(706, 0.25, "sawtooth", 0.03, { to: 1110, attack: 0.02 });
+  shriek(at?: At) {
+    this.at(at, () => {
+      this.tone(700, 0.25, "triangle", 0.1, { to: 1100, attack: 0.02 });
+      this.tone(706, 0.25, "sawtooth", 0.03, { to: 1110, attack: 0.02 });
+    });
   }
   wind() {
     for (const [f, d] of [[1800, 0], [2100, 0.08], [1900, 0.16]] as const) this.tone(f, 0.07, "triangle", 0.05, { delay: d, attack: 0.004 });
@@ -501,15 +643,17 @@ export class Audio {
   bell(vol = 0.25, base = 392) {
     for (const [m, v] of [[1, 1], [2.76, 0.4], [5.4, 0.2], [0.5, 0.5]] as const) this.tone(base * m, 2.4, "sine", vol * v, { attack: 0.002 });
   }
-  thud() {
-    if (this.rec1("thud", 0.75, { spread: 0.1 })) {
-      this.tone(60, 0.5, "sine", 0.35, { to: 30 });
-      return;
-    }
-    this.tone(64, 0.75, "sine", 0.7, { to: 30 });
-    this.tone(128, 0.18, "triangle", 0.3, { to: 50 });
-    this.hiss(0.5, 260, 0.45, { type: "lowpass", to: 90 });
-    this.hiss(0.9, 1400, 0.1, { type: "bandpass", q: 0.5, delay: 0.05, to: 400 });
+  thud(at?: At) {
+    this.at(at, () => {
+      if (this.rec1("thud", 0.75, { spread: 0.1 })) {
+        this.tone(60, 0.5, "sine", 0.35, { to: 30 });
+        return;
+      }
+      this.tone(64, 0.75, "sine", 0.7, { to: 30 });
+      this.tone(128, 0.18, "triangle", 0.3, { to: 50 });
+      this.hiss(0.5, 260, 0.45, { type: "lowpass", to: 90 });
+      this.hiss(0.9, 1400, 0.1, { type: "bandpass", q: 0.5, delay: 0.05, to: 400 });
+    });
   }
   charge() {
     this.tone(300, 0.6, "sawtooth", 0.07, { to: 1200, attack: 0.3 });
@@ -519,12 +663,14 @@ export class Audio {
     this.tone(700, 0.5, "sawtooth", 0.025, { to: 650 });
     this.hiss(0.5, 4200, 0.08);
   }
-  death() {
-    if (this.rec1("death", 0.8, { spread: 0 })) return;
-    this.tone(220, 1.6, "triangle", 0.2, { to: 55 });
-    this.tone(110, 2.2, "sine", 0.3, { to: 41, attack: 0.05 });
-    this.bell(0.14, 98);
-    this.hiss(1.4, 900, 0.14, { type: "lowpass", to: 120 });
+  death(at?: At) {
+    this.at(at, () => {
+      if (this.rec1("death", 0.8, { spread: 0 })) return;
+      this.tone(220, 1.6, "triangle", 0.2, { to: 55 });
+      this.tone(110, 2.2, "sine", 0.3, { to: 41, attack: 0.05 });
+      this.bell(0.14, 98);
+      this.hiss(1.4, 900, 0.14, { type: "lowpass", to: 120 });
+    });
   }
   reward() {
     if (this.rec1("reward", 0.55, { spread: 0 })) return;

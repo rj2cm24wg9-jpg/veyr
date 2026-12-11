@@ -180,7 +180,7 @@ export type Hud = {
   musicMuted: boolean;
   nowPlaying: string | null;
   perfHud: boolean;
-  vol: { music: number; sfx: number };
+  vol: { master: number; music: number; ambience: number; sfx: number };
   combat: boolean;
   charge: number;
   inDungeon: boolean;
@@ -257,7 +257,7 @@ export type GameApi = {
   perfLog: (seconds: number) => void;
   setMuted: (m: boolean) => void;
   setMusicMuted: (m: boolean) => void;
-  setVolume: (kind: "music" | "sfx", v: number) => void;
+  setVolume: (kind: "master" | "music" | "ambience" | "sfx", v: number) => void;
   /** Enters a persistent world with a server character (the result of vm_join / vm_enter). */
   startOnline: (realm: Realm, enter: EnterJson, isCurrent: () => boolean) => Promise<void>;
 };
@@ -461,7 +461,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const audio = new Audio();
   audio.setMuted(localStorage.getItem("veyrmarch.muted") === "1");
   audio.setMusicMuted(localStorage.getItem("veyrmarch.muted.music") === "1"); // AUD
-  for (const k of ["music", "sfx"] as const) {
+  for (const k of ["master", "music", "ambience", "sfx"] as const) {
     const v = Number(localStorage.getItem("veyrmarch.vol." + k) ?? NaN);
     if (Number.isFinite(v)) audio.setVolume(k, v);
   }
@@ -611,6 +611,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function groundAt(x: number, z: number) {
     const b = zones.get(zoneAt(x));
     return b ? b.groundAt(x, z) : 0;
+  }
+  /** The surface under a point, by the same rule as the local player's own footsteps (AUDIO-02). */
+  function surfaceAt(zone: ZoneId, x: number, z: number): "grass" | "dirt" | "stone" | "wood" {
+    if (zone === "castle") return z > DUN.doorZ && z < DUN.galleryZ1 ? "wood" : "stone";
+    if (zone !== "over") return zones.get(zone)?.surfaceAt?.(x, z) ?? "stone";
+    if (!world) return "grass";
+    if (world.decks.some((d) => x >= d.minX && x <= d.maxX && z >= d.minZ && z <= d.maxZ)) return "wood";
+    return world.terrain.pathAt(x, z) > 0.3 ? "dirt" : "grass";
   }
   function blockedAt(x: number, z: number) {
     const b = zones.get(zoneAt(x));
@@ -881,6 +889,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const placeFound = (id: string) => codex.f.includes(id) || cacheFlags.has(id) || !!(flags as Record<string, boolean>)[id];
   const camPos = new THREE.Vector3(0, 8, -40);
   const camTgt = new THREE.Vector3();
+  /** reused for the audio listener's forward vector each frame (AUDIO-02) */
+  const camFwd = new THREE.Vector3();
 
   // input
   let stickX = 0;
@@ -2110,6 +2120,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     for (let i = npcs.length - 1; i >= 0; i--) {
       if (npcs[i].zone !== z) continue;
       npcs[i].dispose(deferDispose);
+      audio.forgetSteps("npc:" + npcs[i].def.id);
       npcs.splice(i, 1);
     }
     crowds.get(z)?.dispose(deferDispose);
@@ -4513,7 +4524,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const footfall = stepIndex(P.phase / (2 * Math.PI), P.sprint);
     if (sp > 1 && footfall !== P.lastStep) {
       P.lastStep = footfall;
-      const surf = P.zone === "castle" ? (P.z > DUN.doorZ && P.z < DUN.galleryZ1 ? "wood" : "stone") : P.zone !== "over" ? (zones.get(P.zone)?.surfaceAt?.(P.x, P.z) ?? "stone") : world.decks.some((d) => P.x >= d.minX && P.x <= d.maxX && P.z >= d.minZ && P.z <= d.maxZ) ? "wood" : world.terrain.pathAt(P.x, P.z) > 0.3 ? "dirt" : "grass";
+      const surf = surfaceAt(P.zone, P.x, P.z);
       audio.step(surf);
       if (P.sprint && !ZONES[P.zone].indoor && Math.random() < 0.5) dust.emit({ x: P.x, y: P.y + 0.1, z: P.z, vx: (Math.random() - 0.5) * 0.6, vy: 0.5, vz: (Math.random() - 0.5) * 0.6, life: 0.7, size: 0.35, grow: 0.4, color: 0x9a8a70, a: 0.35, grav: 0 });
     }
@@ -5015,6 +5026,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
       const pr = renderer.getPixelRatio();
       pxScale.value = canvas.height / pr / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) * pr;
+      // AUDIO-02: the listener follows the camera, so positional cues are heard from where the player looks
+      camera.getWorldDirection(camFwd);
+      audio.setListener(camera.position, camFwd);
       audio.tick({
         day: (hour > 6 && hour < 20) ? 1 : 0,
         forest: region === "forest" || region === "castle" ? 1 : 0,
@@ -5032,6 +5046,15 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
       // network timers run on wall time, even when a slow frame stretches game time
       if (online) netFrame(Math.min(real, 1));
+      // AUDIO-02: remote players and NPCs step from their own positions (never the local player: it is stepped above)
+      if (online) for (const r of online.remotes.values()) {
+        if (!r.live(now) || r.state.zone !== P.zone) continue;
+        audio.stepFor("remote:" + r.cid, { position: r.state, grounded: Math.abs(r.state.y - groundAt(r.state.x, r.state.z)) < 0.5, surface: surfaceAt(P.zone, r.state.x, r.state.z) });
+      }
+      for (const n of npcs) {
+        if (n.zone !== P.zone) continue;
+        audio.stepFor("npc:" + n.def.id, { position: { x: n.x, y: n.y, z: n.z }, grounded: true, surface: surfaceAt(n.zone, n.x, n.z) });
+      }
       // labels must use this frame's camera, not the last render's
       camera.updateMatrixWorld();
       updateOverlay(rdt);
@@ -5693,6 +5716,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         if (r.charId === meta.ch) {
           r.remove();
           o.remotes.delete(old);
+          audio.forgetSteps("remote:" + old);
         }
       o.remotes.set(cid, new RemotePlayer(cid, meta.ch, meta.name, lookToHuman(meta.look as Look), (meta.look as Look).body, (z) => zones.get(z)?.root ?? null, overlay));
       if (!o.names.has(meta.ch)) say(meta.name + " joined the world.");
@@ -5702,6 +5726,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (!o.room.peers.has(cid)) {
         r.remove();
         o.remotes.delete(cid);
+        audio.forgetSteps("remote:" + cid);
         o.sa?.gone(cid, Date.now());
         if (![...o.remotes.values()].some((x) => x.charId === r.charId)) {
           o.names.delete(r.charId);

@@ -51,10 +51,18 @@ function rig(opts = {}) {
 
 test("the shipped manifest is sound, and every delivery file exists", async () => {
   assert.deepEqual(validateManifest(), []);
-  const { existsSync } = await import("node:fs");
+  const { existsSync, readFileSync } = await import("node:fs");
+  // A track's source is either a source file kept in the repo, or a URL
+  // recorded in the CC0 licence lock file (tools/audio02/cc0-music.lock.json).
+  const lock = JSON.parse(readFileSync(new URL("../../../tools/audio02/cc0-music.lock.json", import.meta.url), "utf8")) as Record<string, { page: string }>;
+  const lockedPages = new Set(Object.values(lock).map((e) => e.page));
   for (const t of Object.values(TRACKS)) {
     for (const f of t.files) assert.ok(existsSync(new URL("../../public" + f.src, import.meta.url)), f.src);
-    assert.ok(existsSync(new URL("../../../" + t.source, import.meta.url)), t.source);
+    if (t.source.startsWith("http://") || t.source.startsWith("https://")) {
+      assert.ok(lockedPages.has(t.source.split(" ")[0]), t.source);
+    } else {
+      assert.ok(existsSync(new URL("../../../" + t.source, import.meta.url)), t.source);
+    }
   }
 });
 
@@ -126,14 +134,16 @@ test("returning to the title crossfades to the menu piece; going back in keeps i
   assert.equal(tape.log.length, 3);
 });
 
-test("a boss or a dungeon hands over to the synthesised theme at once, and the piece resumes after", () => {
+test("a boss hands over to the recorded boss piece at once, a dungeon to the synthesised theme, and the piece resumes after", () => {
   const { tape, run, d } = rig();
   d.unlock();
   run(scene(), 40);
-  assert.deepEqual(d.update(scene({ boss: "cookie" }), 40.2, true), { cue: null, track: null, synth: true });
-  assert.equal(tape.playing.size, 0);
+  // AUDIO-02: every boss but the Grave King gets the recorded boss piece, not the synth.
+  assert.deepEqual(d.update(scene({ boss: "cookie" }), 40.2, true), { cue: "boss", track: "cc0_sinister_boss_appears", synth: false });
+  assert.equal(tape.playing.size, 1);
   run(scene({ boss: "cookie" }), 60);
-  assert.equal(run(scene(), 1).track, "the_forgotten_kingdom");
+  // the boss piece holds for the 1.5s settle after the fight ends, then the world piece resumes where it parked
+  assert.equal(run(scene(), 2).track, "the_forgotten_kingdom");
   assert.match(tape.log.at(-1)!, /^play the_forgotten_kingdom @4\d fade 2$/);
   run(scene({ zone: "castle", indoor: true }), 5);
   assert.equal(tape.log.at(-1), "park the_forgotten_kingdom");
@@ -282,7 +292,8 @@ test("the Grave King's piece is his alone: at once on his introduction, held thr
   assert.equal(tape.playing.size, 0);
   for (const boss of ["cookie", "boe", "finlay"]) {
     const st = run(scene({ zone: "castle", indoor: true, boss, combat: 1 }), 30);
-    assert.deepEqual(st, { cue: null, track: null, synth: true }, boss);
+    // AUDIO-02: the recorded boss piece, not the synthesised theme; the Grave King's piece stays his alone.
+    assert.deepEqual(st, { cue: "boss", track: "cc0_sinister_boss_appears", synth: false }, boss);
   }
   assert.equal(tape.plays(KING), 1);
   assert.equal(tape.plays(WAR), 0);

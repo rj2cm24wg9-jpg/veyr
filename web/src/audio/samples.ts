@@ -141,20 +141,31 @@ export class Samples {
     return (this.bufs.get(id)?.length ?? 0) > 0;
   }
 
+  /**
+   * Choose the next take of a recorded effect, never the one that played last, with the gain that
+   * matches it to its siblings; null when none is loaded. `play` uses this, and so does positional
+   * playback (engine/audio.ts), so there is one variation system for every cue.
+   */
+  take(id: SfxId, r: number = Math.random()): { buffer: AudioBuffer; trim: number } | null {
+    const list = this.bufs.get(id);
+    if (!list?.length) return null;
+    const i = pickTake(list.length, this.last.get(id), r);
+    this.last.set(id, i);
+    return { buffer: list[i], trim: this.trim(id, i) };
+  }
+
   /** Play one take of a recorded effect; false when it is not available (the caller synthesises instead). */
   play(id: SfxId, dest: AudioNode, o: PlayOpts = {}): boolean {
-    const list = this.bufs.get(id);
-    if (!list?.length) return false;
     // never the same take twice running when there is a choice
-    const i = pickTake(list.length, this.last.get(id), Math.random());
-    this.last.set(id, i);
+    const take = this.take(id);
+    if (!take) return false;
     const c = this.ctx;
     const t = c.currentTime + (o.delay ?? 0);
     const src = c.createBufferSource();
-    src.buffer = list[i];
+    src.buffer = take.buffer;
     src.playbackRate.value = o.rate ?? 1;
     const g = c.createGain();
-    g.gain.value = (o.vol ?? 1) * this.trim(id, i);
+    g.gain.value = (o.vol ?? 1) * take.trim;
     src.connect(g);
     if (o.pan && c.createStereoPanner) {
       const p = c.createStereoPanner();

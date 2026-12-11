@@ -69,6 +69,48 @@ export const TRACKS = {
     // the recording falls to silence by itself over its last second
     outroFadeSec: 0,
   },
+  // CC0, cynicmusic via OpenGameArt (AUDIO_ASSET_CREDITS.md). Numbers are measured on import:
+  // `node tools/audio02/fetch-cc0-music.mjs --fill` writes them; until then validateManifest() fails.
+  cc0_battle_theme_a: {
+    title: "Battle Theme A",
+    files: [
+      { src: "/audio/music/cc0-battle-theme-a.opus", type: 'audio/ogg; codecs="opus"' },
+      { src: "/audio/music/cc0-battle-theme-a.m4a", type: 'audio/mp4; codecs="mp4a.40.2"' },
+    ],
+    source: "https://opengameart.org/content/battle-theme-a (battleThemeA.mp3)",
+    durationSec: 95.86,
+    // matched to War of the Veyrmarch's integrated loudness
+    gain: 0.42,
+    outroFadeSec: 0,
+  },
+  // CC0, cynicmusic via OpenGameArt (AUDIO_ASSET_CREDITS.md). Numbers are measured on import:
+  // `node tools/audio02/fetch-cc0-music.mjs --fill` writes them; until then validateManifest() fails.
+  cc0_battle_theme_b: {
+    title: "Battle Theme B for RPG",
+    files: [
+      { src: "/audio/music/cc0-battle-theme-b.opus", type: 'audio/ogg; codecs="opus"' },
+      { src: "/audio/music/cc0-battle-theme-b.m4a", type: 'audio/mp4; codecs="mp4a.40.2"' },
+    ],
+    source: "https://opengameart.org/content/battle-theme-b-for-rpg (battleThemeB.mp3)",
+    durationSec: 66.04,
+    // matched to War of the Veyrmarch's integrated loudness
+    gain: 0.54,
+    outroFadeSec: 0,
+  },
+  // CC0, cynicmusic via OpenGameArt (AUDIO_ASSET_CREDITS.md). Numbers are measured on import:
+  // `node tools/audio02/fetch-cc0-music.mjs --fill` writes them; until then validateManifest() fails.
+  cc0_sinister_boss_appears: {
+    title: "Sinister Boss Appears!",
+    files: [
+      { src: "/audio/music/cc0-sinister-boss-appears.opus", type: 'audio/ogg; codecs="opus"' },
+      { src: "/audio/music/cc0-sinister-boss-appears.m4a", type: 'audio/mp4; codecs="mp4a.40.2"' },
+    ],
+    source: "https://opengameart.org/content/sinister-boss-appears (Sinister Boss Appears.wav)",
+    durationSec: 44.64,
+    // matched to War of the Veyrmarch's integrated loudness
+    gain: 0.83,
+    outroFadeSec: 0,
+  },
 } satisfies Record<string, TrackDef>;
 
 export type TrackId = keyof typeof TRACKS;
@@ -117,8 +159,11 @@ export const CUES: CueDef<TrackId>[] = [
   { id: "menu", when: { modes: ["title", "create"] }, playlist: ["veyrmarch_chronicle"], gapSec: 6 },
   // the Grave King has his own piece, from his introduction to his fall; no other boss uses it
   { id: "grave_king", when: { modes: WORLD_MODES, boss: ["grave_king"] }, playlist: ["the_grave_kings_awakening"], gapSec: 0 },
-  // fighting outside a boss room; the other bosses keep their synthesised themes
-  { id: "combat", when: { modes: WORLD_MODES, boss: false, combatMin: 0.5 }, playlist: ["war_of_the_veyrmarch"], gapSec: 0, holdSec: 8 },
+  // every other boss (AUDIO-02): one recorded boss piece in place of their synthesised themes.
+  // Remove this line to give those bosses their synthesised themes back.
+  { id: "boss", when: { modes: WORLD_MODES, boss: true }, playlist: ["cc0_sinister_boss_appears"], gapSec: 0 },
+  // fighting outside a boss room; three pieces in rotation so long fights don't loop one track (AUDIO-02)
+  { id: "combat", when: { modes: WORLD_MODES, boss: false, combatMin: 0.5 }, playlist: ["war_of_the_veyrmarch", "cc0_battle_theme_a", "cc0_battle_theme_b"], gapSec: 0, holdSec: 8 },
   { id: "world", when: { modes: WORLD_MODES, indoor: false, boss: false }, playlist: ["the_forgotten_kingdom", "veyrmarch_chronicle"], gapSec: 20 },
 ];
 

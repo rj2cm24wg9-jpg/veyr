@@ -90,10 +90,10 @@ export function chartOf(i: ChartInput): Chart {
   };
 }
 
-/** Where a zone-local point falls in a w × h drawing with a margin. North (+z) is up; +x is to the left, as on the compass and the minimap. */
+/** Where a zone-local point falls in a w × h drawing with a margin. North (+z) is up; +x (east) is to the right, as on a real compass. */
 export function chartPoint(b: Chart["bounds"], x: number, z: number, w: number, h: number, pad = 14): [number, number] {
   const k = Math.min((w - pad * 2) / (b.maxX - b.minX), (h - pad * 2) / (b.maxZ - b.minZ));
   const cx = (b.minX + b.maxX) / 2;
   const cz = (b.minZ + b.maxZ) / 2;
-  return [w / 2 - (x - cx) * k, h / 2 - (z - cz) * k];
+  return [w / 2 + (x - cx) * k, h / 2 - (z - cz) * k];
 }

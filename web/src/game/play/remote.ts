@@ -1,5 +1,5 @@
 import type * as THREE from "three";
-import { Poser, buildHuman, poseHuman, type HumanAction, type HumanLook, type Rig } from "../engine/rig";
+import { Poser, buildRealisticHuman, poseHuman, type HumanAction, type HumanLook, type Rig } from "../engine/rig";
 import type { PlayerState } from "./env";
 import type { ZoneId } from "../data/zones";
 import { weaponModel } from "./weapons";
@@ -63,7 +63,7 @@ export class RemotePlayer {
   private actor: ModelActor | null = null;
 
   constructor(public cid: string, public charId: string, public name: string, private look: HumanLook, private body: number, private parent: (zone: ZoneId) => THREE.Object3D | null, overlay: HTMLElement) {
-    this.rig = buildHuman(look);
+    this.rig = buildRealisticHuman(look);
     this.poser = new Poser(this.rig);
     this.state = { x: 0, y: 0, z: 0, yaw: 0, hp: 100, maxHp: 100, iframe: 0, blocking: false, blockT: 0, shield: false, dead: false, zone: "over", cid };
     this.rig.group.visible = false;
@@ -154,7 +154,7 @@ export class RemotePlayer {
       // armour is part of the body mesh: rebuild it, then hang the weapon and shield again
       this.armour = n.ar ?? "";
       const old = this.rig.group;
-      this.rig = buildHuman({ ...this.look, armour: armourFromCode(n.ar) });
+      this.rig = buildRealisticHuman({ ...this.look, armour: armourFromCode(n.ar) });
       this.poser = new Poser(this.rig);
       this.rig.group.position.copy(old.position);
       this.rig.group.rotation.y = old.rotation.y;

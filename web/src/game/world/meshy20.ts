@@ -107,7 +107,7 @@ export function buildMeshy20(parent: THREE.Object3D, groundAt: (x: number, z: nu
     { x: -9, z: 35, yaw: 0.5 }, { x: 8, z: 36, yaw: 2.2, scale: 1.2 }, { x: -15, z: 29, yaw: 4.1, scale: 0.8 },
     { x: 15, z: 30, yaw: 1.3, scale: 0.9 }, { x: -4, z: 26, yaw: 5.6, scale: 1.1 }, { x: 20, z: 36, yaw: 3.3 },
   ], 0.7);
-  void single(MESHY20.badger, { x: 42.5, z: 68.5, yaw: 2.4 });
+  void single(MESHY20.badger, { x: 44.2, z: 64.6, yaw: 2.4 });
   void single(MESHY20.badger, { x: -31, z: 120.5, yaw: 5.0 });
   parent.add(root);
 }

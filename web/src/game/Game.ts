@@ -22,7 +22,8 @@ import type { ThemeId } from "./engine/music";
 import { TRACKS, type TrackId } from "../audio/manifest";
 import { armourCode, armourLook } from "./play/gear";
 import { Beam, DecalPool, Flashes, Trail } from "./engine/fx";
-import { evictUnusedModels, ModelActor, modelsLoading, poseAdventurer } from "./engine/models";
+import { evictUnusedModels, loadModel, ModelActor, modelsLoading, poseAdventurer, setModelRenderer } from "./engine/models";
+import { meshy19Url } from "./engine/meshy19";
 import { initKtx2, ktx2Stats, sceneTextureStats } from "./engine/ktx2"; // GX-B02
 import { WATER, installHeightFog, rockGeo, shared } from "./engine/kit";
 import { makeMaterials } from "./engine/materials";
@@ -441,6 +442,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   };
   initKtx2(renderer, quality); // GX-B02: does nothing unless veyrmarch.ff.ktx2 is on
   setNpcRenderer(renderer); // the Adventurers 2.0 NPC bodies carry KTX2 textures whatever that flag says
+  setModelRenderer(renderer); // MESHY-19 GLBs carry embedded KTX2 textures whatever that flag says (engine/models.ts)
   post.setLite(quality !== "high");
   const lightPool: THREE.PointLight[] = [];
   for (let i = 0; i < 4; i++) {
@@ -1530,6 +1532,17 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const tick = () => new Promise<void>((res) => requestAnimationFrame(() => res()));
   const blockMats = ["A", "B", "C"].map((L, i) => own(new THREE.MeshLambertMaterial({ map: blockTex(L, ["#8e2f2f", "#b5893a", "#cdbba6"][i]) }), "shared"));
 
+  function loadWorldProp(url: string, parent: THREE.Object3D, position: THREE.Vector3, scale = 1, yaw = 0) {
+    void loadModel(url).then((tpl) => {
+      const model = tpl.scene.clone(true);
+      model.position.copy(position);
+      model.rotation.y = yaw;
+      model.scale.setScalar(scale);
+      model.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
+      parent.add(model);
+    }, () => {});
+  }
+
   async function init() {
     loading = 0.05;
     push();
@@ -1544,6 +1557,16 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     env.col = world.col;
     tagRest(world.root, "prop");
     scene.add(own(world.root, "over"));
+    // MESHY-19 world props reuse existing node positions and anchors; they have no interaction of their own.
+    const woods = world.nodes.filter((n) => n.kind === "wood").slice(0, 3);
+    for (const n of woods) loadWorldProp(meshy19Url("over_tree_birch_a.glb"), world.root, new THREE.Vector3(n.x, n.y, n.z), 1, n.x * 0.37);
+    const stone = world.nodes.find((n) => n.item === "mat_stone");
+    if (stone) loadWorldProp(meshy19Url("over_rock_boulder_weathered.glb"), world.root, new THREE.Vector3(stone.x, stone.y, stone.z), 1, stone.x);
+    // Hammer and crossbow have no item ids in items.ts, so they ship as homestead props (fallback).
+    loadWorldProp(meshy19Url("shared_tool_hammer_builder.glb"), world.root, new THREE.Vector3(11.2, world.groundAt(11.2, 7.2), 7.2), 1, 0.5);
+    loadWorldProp(meshy19Url("shared_weapon_crossbow_a.glb"), world.root, new THREE.Vector3(7.8, world.groundAt(7.8, 15.2), 15.2), 1, -0.4);
+    loadWorldProp(meshy19Url("shared_prop_drum_a.glb"), world.root, new THREE.Vector3(16, world.groundAt(16, -43), -43), 1, 0.3);
+    loadWorldProp(meshy19Url("shared_npc_guardian_mossmound.glb"), world.root, new THREE.Vector3(10, world.groundAt(10, -34), -34), 1, 0);
     addFireAnchors("over", world.root, world.fires);
     homeView = createHomesteadView(world.col);
     homeView.refresh(homestead, homeReady);

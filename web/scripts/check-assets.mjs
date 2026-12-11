@@ -79,6 +79,14 @@ export function imageSize(b) {
 }
 
 const mul = (a, b) => { const o = new Array(16).fill(0); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) o[c * 4 + r] += a[k * 4 + r] * b[c * 4 + k]; return o; };
+// KHR_mesh_quantization stores POSITION accessors as normalized integer values. Bounds in the
+// JSON are therefore encoded component ranges, not metres; decode them before applying node TRS.
+const normalisedBound = (v, a) => {
+  if (!a.normalized) return v;
+  const signed = a.componentType === 5120 || a.componentType === 5122;
+  const max = a.componentType === 5120 ? 127 : a.componentType === 5121 ? 255 : a.componentType === 5122 ? 32767 : 65535;
+  return signed ? Math.max(-1, v / max) : v / max;
+};
 const local = (n) => {
   if (n.matrix) return n.matrix;
   const [x, y, z, w] = n.rotation ?? [0, 0, 0, 1], [sx, sy, sz] = n.scale ?? [1, 1, 1], [tx, ty, tz] = n.translation ?? [0, 0, 0];
@@ -128,7 +136,8 @@ export function readGlb(b) {
           for (let k = 0; k < a.count; k++) add(w, [0, 4, 8].map((o) => bin.readFloatLE(at + k * stride + o)));
         } else if (a.min && a.max) {
           if ([0, 1, 2].some((c) => [0, 1, 2].filter((r) => Math.abs(w[c * 4 + r]) > 1e-6).length > 1)) exact = false;
-          for (let c = 0; c < 8; c++) add(w, [c & 1 ? a.max[0] : a.min[0], c & 2 ? a.max[1] : a.min[1], c & 4 ? a.max[2] : a.min[2]]);
+          const mn = a.min.map((v) => normalisedBound(v, a)), mx = a.max.map((v) => normalisedBound(v, a));
+          for (let c = 0; c < 8; c++) add(w, [c & 1 ? mx[0] : mn[0], c & 2 ? mx[1] : mn[1], c & 4 ? mx[2] : mn[2]]);
         }
       }
       for (const c of n.children ?? []) walk(c, w);

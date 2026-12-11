@@ -36,12 +36,25 @@ When each plays is unchanged (`tick()`): crow over the ash (grave themes), owl o
 Tested offline (fake OpenGameArt pages and packs): `node --test tools/audio02/nature.test.mjs`. That file is not in
 `npm test` (package.json is unchanged).
 
+## Imported (2026-12-11), all CC0, each page's licence field read exactly "CC0" by the tool
+
+| Sound | Takes | Source |
+| --- | --- | --- |
+| wolf | `wolf_1` (`howl.ogg`), `wolf_2` (`wolf_monster_6.mp3`) | rubberduck "80 CC0 creature SFX"; CaveboyTup "Wolf Monster Sound" |
+| thunder | `thunder_1`: 14 s cut from 20 s of `rain-thunder.ogg` | WuxiaScrub "Rain + Long Thunder" |
+| drip | `drip_1` (`bubble_02.ogg`), `drip_2` (`bubble_03.ogg`) | rubberduck "40 CC0 water / splash / slime SFX" |
+
+Credits: `AUDIO_ASSET_CREDITS.md` (Batch 5 block). Register rows: `Docs/art/ASSET_REGISTER.csv`.
+
+The tool needs `NODE_USE_ENV_PROXY=1` where Node's `fetch` must go through a proxy (Node 22.21+).
+
 ## Not done, and why
 
-- **No recordings are imported yet.** `nature-picks.json` is empty: the pack page URLs were not in the Batch 5 brief and
-  this session cannot reach OpenGameArt. Candidates named in the brief: wolf, rubberduck's two creature packs and
-  CaveboyTup's "Wolf Mon..." pack; drip, rubberduck's water pack; thunder, WuxiaScrub's rain recording (loud, long thunder
-  from the 20 s mark, cut with `start`/`duration`). Each page's licence must be re-checked by the tool.
 - **Owl and crow stay synthesised**: no CC0 recording was found (the good owl is CC-BY-SA 4.0, and ShareAlike is not
   allowed). Add a CC0 page to the picks file to give them recordings.
-- Placed levels (owl 6, wolf 8, crow 6 times) are calculated to leave 0.14-0.38 gain at 35-70 m, not tuned by ear.
+- **Picked without listening.** Nobody has auditioned these takes in the game. In particular: the water pack has no
+  true drip, so the drips are its two smallest bubble plops; the wolf howl in `howl.ogg` is only 0.7 s. Listen via
+  `node tools/audio02/nature.mjs --fetch` (writes `audition.html`) and swap picks if needed; `--import` replaces the
+  previous import. `80 CC0 creture SFX #2` is listed in the picks file but no take uses it.
+- `wolf_2.m4a` peaks at -0.5 dBFS (its source is full scale; `process.sh` stops after 3 correction passes).
+- Placed levels (wolf 8 times, owl and crow 6 times) are calculated to leave 0.14-0.38 gain at 35-70 m, not tuned by ear.

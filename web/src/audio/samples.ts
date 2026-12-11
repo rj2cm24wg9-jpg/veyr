@@ -46,10 +46,10 @@ export const SFX = {
   // rewrites these five lines); with 0 the engine plays the synthesised versions exactly as before.
   // nature:begin
   owl: 0,
-  wolf: 0,
+  wolf: 2,
   crow: 0,
-  thunder: 0,
-  drip: 0,
+  thunder: 1,
+  drip: 2,
   // nature:end
 } as const;
 export type SfxId = keyof typeof SFX;

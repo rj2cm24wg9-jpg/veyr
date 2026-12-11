@@ -1,6 +1,6 @@
 {
   "root": "web/public/audio",
-  "fileCount": 184,
+  "fileCount": 194,
   "stems": {
     "amb/amb_crypt": [
       "m4a",
@@ -123,6 +123,14 @@
       "opus"
     ],
     "sfx/dodge_2": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/drip_1": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/drip_2": [
       "m4a",
       "opus"
     ],
@@ -358,6 +366,10 @@
       "m4a",
       "opus"
     ],
+    "sfx/thunder_1": [
+      "m4a",
+      "opus"
+    ],
     "sfx/ui_1": [
       "m4a",
       "opus"
@@ -367,6 +379,14 @@
       "opus"
     ],
     "sfx/ui_3": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/wolf_1": [
+      "m4a",
+      "opus"
+    ],
+    "sfx/wolf_2": [
       "m4a",
       "opus"
     ]

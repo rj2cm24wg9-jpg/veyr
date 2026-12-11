@@ -323,9 +323,9 @@ export async function main(argv, { fetch: fetchFn = globalThis.fetch, log = cons
   const picks = validatePicks(JSON.parse(readFileSync(picksPath, 'utf8')));
   const importing = args.includes('--import');
   const today = new Date().toISOString().slice(0, 10);
-  // packs a take uses; --fetch looks at all of them
+  // an import looks only at the packs a take uses; checking and --fetch look at every listed pack
   const used = new Set(IDS.flatMap((id) => picks.takes[id].map((t) => t.pack)));
-  const scoped = { ...picks, packs: Object.fromEntries(Object.entries(picks.packs).filter(([k]) => args.includes('--fetch') || used.has(k))) };
+  const scoped = { ...picks, packs: Object.fromEntries(Object.entries(picks.packs).filter(([k]) => !importing || used.has(k))) };
 
   // 1. licences, every run
   let checked = { ok: true, packs: {} };

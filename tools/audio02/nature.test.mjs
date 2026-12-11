@@ -9,9 +9,16 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { IDS, main, noComma, validatePicks } from './nature.mjs';
+import { IDS, main, noComma, updateCredits, updateRegister, updateSamples, validatePicks } from './nature.mjs';
 
 const REAL = fileURLToPath(new URL('../..', import.meta.url));
+/** the real files with no nature takes in them, so the tests do not depend on what has been imported */
+const BASE = {
+  'web/src/audio/samples.ts': (t) => updateSamples(t, Object.fromEntries(IDS.map((id) => [id, 0]))),
+  'AUDIO_ASSET_CREDITS.md': (t) => updateCredits(t, []),
+  'Docs/art/ASSET_REGISTER.csv': (t) => updateRegister(t, []),
+};
+const base = (f) => BASE[f](readFileSync(join(REAL, f), 'utf8'));
 const tmp = mkdtempSync(join(tmpdir(), 'nature-test-'));
 
 // ---- fake OpenGameArt: pages with a licence field, and packs that are real zips of real (generated) audio
@@ -54,7 +61,7 @@ function scratch(name) {
   const repo = join(tmp, name);
   for (const f of ['web/src/audio/samples.ts', 'AUDIO_ASSET_CREDITS.md', 'Docs/art/ASSET_REGISTER.csv']) {
     mkdirSync(join(repo, f, '..'), { recursive: true });
-    cpSync(join(REAL, f), join(repo, f));
+    writeFileSync(join(repo, f), base(f));
   }
   mkdirSync(join(repo, 'web/public/audio/sfx'), { recursive: true });
   mkdirSync(join(repo, 'web/src/audio/audio02'), { recursive: true });
@@ -188,7 +195,7 @@ test('imports 5 takes with thunder cut to exactly 14 s; smaller re-imports delet
   assert.equal(r.code, 0);
   assert.deepEqual(sfx(repo), []);
   assert.equal(natureRows(repo).length, 0);
-  for (const f of ['AUDIO_ASSET_CREDITS.md', 'Docs/art/ASSET_REGISTER.csv', 'web/src/audio/samples.ts']) assert.equal(readFileSync(join(repo, f), 'utf8'), readFileSync(join(REAL, f), 'utf8'), f);
+  for (const f of ['AUDIO_ASSET_CREDITS.md', 'Docs/art/ASSET_REGISTER.csv', 'web/src/audio/samples.ts']) assert.equal(readFileSync(join(repo, f), 'utf8'), base(f), f);
   assert.deepEqual(inventory(), []);
 });
 

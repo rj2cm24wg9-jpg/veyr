@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { flatten } from "../engine/kit.ts";
 import { PLAY_ITEMS as ITEMS } from "../data/items.ts";
+import { loadGobkit } from "./gobkit";
 
 const heldMat = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 50, specular: 0x444444 });
 
@@ -38,7 +39,27 @@ export function weaponModel(id: string): THREE.Group {
   const m = flatten(raw, heldMat);
   m.castShadow = true;
   out.add(m);
+  if (id === "hammer") meshyHammer(out, m);
   return out;
+}
+
+/** MESHY-20: the smith's hammer is the Stonebound Hammer model once it has loaded (the code-built one stands in until then, or if it fails). */
+const HAMMER = "/models/shared_weapon_hammer_stonebound.glb";
+function meshyHammer(out: THREE.Group, stand: THREE.Object3D) {
+  loadGobkit(HAMMER).then((t) => {
+    t.scene.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      mesh.geometry.userData.owner = "shared";
+      for (const mat of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) mat.userData.owner = "shared";
+    });
+    const h = t.scene.clone(true);
+    // modelled from the handle's foot (y = 0); the hand holds it a hand's width up
+    h.scale.setScalar(0.9);
+    h.position.y = -0.11;
+    out.remove(stand);
+    out.add(h);
+  }, () => {});
 }
 
 function buildWeapon(id: string): THREE.Group {

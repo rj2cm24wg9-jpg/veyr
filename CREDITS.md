@@ -29,3 +29,21 @@ https://3dassets.dev/packs/swords-shields-and-melee-arms.
 | --- | --- | --- |
 | `shared_weapon_seax_a.glb` | Seax | `wpn_steel_dagger` |
 | `shared_shield_buckler_steel.glb` | Steel Buckler | `arm_home_band_shield` |
+## 3D models — Meshy (CC BY 4.0) — batch MESHY-20
+
+Model created with Meshy – CC BY 4.0 License
+
+Basis: owner's library-plus-Terms policy decision of 11 Dec 2026 14:38 plus Meshy's Terms, not per-file proof (`Docs/art/evidence/meshy-licence-decision-2026-12-11.md`). Source URL and author per file: unknown.
+
+| File | Use |
+| --- | --- |
+| `web/public/models/shared_weapon_hammer_stonebound.glb` | Smith's hammer, held |
+| `web/public/models/shared_tool_scythe_a.glb` | Scythe leaning at a Hearthfen plot |
+| `web/public/models/over_crop_pumpkin_mature.glb` | Pumpkin patches, Hearthfen plots |
+| `web/public/models/shared_creature_badger_a.glb` | Static badger, overworld |
+| `web/public/models/shared_npc_exorcist_silent.glb` | The Silent Exorcist, static NPC in Hearthfen |
+| `web/public/models/shared_boss_demon_red.glb` | Red demon statue (landmark) |
+| `web/public/models/over_rock_boulder_crystal.glb` | Crystal-studded boulders, overworld scatter |
+| `web/public/models/over_prop_well_wishing.glb` | Wishing well, Hearthfen |
+
+Other third-party assets are listed in `THIRD-PARTY-NOTICES.md`.

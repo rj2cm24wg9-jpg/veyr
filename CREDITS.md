@@ -1,0 +1,21 @@
+# Credits
+
+## 3D models — Meshy (CC BY 4.0) — batch MESHY-19
+
+Model created with Meshy – CC BY 4.0 License
+
+Licence: Creative Commons Attribution 4.0 International — https://creativecommons.org/licenses/by/4.0/
+Made with: Meshy — https://www.meshy.ai
+
+Licence basis: recorded under the Meshy library's published policy and Terms of Service (decision of 11 Dec 2026). It is not per-file proof: none of these files could be matched to its own Meshy source page.
+
+- shared_tool_hammer_builder.glb — modified: embedded textures capped at 1024 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres; rescaled to 0.7
+- shared_weapon_crossbow_a.glb — modified: embedded textures capped at 1024 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres; rescaled to 0.5
+- over_tree_birch_a.glb — modified: embedded textures capped at 1024 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres; rescaled to 7; LOD1, LOD2 and impostor derived (over_tree_birch_a_lod1.glb, over_tree_birch_a_lod2.glb, over_tree_birch_a_impostor.glb)
+- shared_mob_wolf_a.glb — modified: embedded textures capped at 1024 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres; animation clip renamed from "Armature|Unreal Take|baselayer" to "Walk"
+- shared_npc_guardian_mossmound.glb — modified: embedded textures capped at 1024 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres; rescaled to 3
+- shared_boss_warlord_ironclad.glb — modified: embedded textures capped at 1024 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres
+- over_rock_boulder_weathered.glb — modified: embedded textures capped at 1024 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres; rescaled to 1.5
+- shared_prop_drum_a.glb — modified: embedded textures capped at 1024 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres; rescaled to 0.6
+
+Per-file licence evidence: Docs/art/RIGHTS_MESHY_19.md and Docs/art/ASSET_REGISTER.csv. All eight source models are Meshy free-library downloads; the project records them as CC BY 4.0 with attribution per the owner's decision of 11 Dec 2026 (see RIGHTS_MESHY_19.md). Shipped filenames were renamed from the pack's keys where the asset gate requires region_family_name_variant with a real region (npc_wolf_a → shared_mob_wolf_a, npc_guardian_mossmound → shared_npc_guardian_mossmound, boss_orc_warlord_ironclad → shared_boss_warlord_ironclad).

@@ -7,6 +7,7 @@ import { ktx2Plugin } from "./ktx2";
 import type { DisposeLater } from "./dispose";
 import { foldBind, usedBones } from "./skin.ts";
 import { acquireRef, releaseRef, zeroAfterUse } from "./refcount.ts";
+import { meshy19Ktx2Urls } from "./meshy19";
 
 /** A loaded glTF character: the scene to clone per actor and its animation clips by name. */
 export type ModelTemplate = { scene: THREE.Object3D; clips: Map<string, THREE.AnimationClip> };
@@ -15,6 +16,29 @@ const cache = new Map<string, ModelTemplate>();
 const pending = new Map<string, Promise<ModelTemplate>>();
 const users = new Map<ModelTemplate, number>();
 let loader: GLTFLoader | null = null;
+
+// MESHY-19 GLBs carry embedded KTX2 textures, so they need a KTX2Loader whatever
+// the ktx2 flag says — the flag governs the older models' optional atlas swap
+// (engine/ktx2.ts), not embedded textures. Same pattern as npcdress bodies2().
+// The game hands over its renderer (Game.ts, next to setNpcRenderer); until then,
+// or if the transcoder fails, these loads reject and callers fall back.
+let modelRenderer: THREE.WebGLRenderer | null = null;
+export const setModelRenderer = (r: THREE.WebGLRenderer) => {
+  modelRenderer = r;
+};
+let ktx2LoaderP: Promise<GLTFLoader> | null = null;
+function ktx2CapableLoader(): Promise<GLTFLoader> {
+  if (!modelRenderer) return Promise.reject(new Error("no renderer yet"));
+  const r = modelRenderer;
+  return (ktx2LoaderP ??= import("three/examples/jsm/loaders/KTX2Loader.js").then(({ KTX2Loader: K }) => {
+    const ktx2 = new K().setTranscoderPath(`${import.meta.env.BASE_URL}basis/`).setWorkerLimit(2).detectSupport(r);
+    return new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).setKTX2Loader(ktx2);
+  }));
+}
+/** URLs whose embedded textures are KTX2 (MESHY-19 LOD0 + LODs, impostor included). */
+const KTX2_URLS = new Set(meshy19Ktx2Urls());
+/** True when a URL must load through the KTX2-capable loader. */
+export const modelNeedsKtx2 = (url: string) => KTX2_URLS.has(url);
 
 export function loadModel(url: string): Promise<ModelTemplate> {
   const hit = pending.get(url);
@@ -28,7 +52,8 @@ export function loadModel(url: string): Promise<ModelTemplate> {
     // ahead of the loader's own WebP texture plugin: the first to answer wins (`pluginCallbacks` is not in three's types)
     (l as unknown as { pluginCallbacks: unknown[] }).pluginCallbacks.unshift(plugin);
   }
-  const p = l.loadAsync(url).then((g) => {
+  const load = KTX2_URLS.has(url) ? ktx2CapableLoader().then((kl) => kl.loadAsync(url)) : l.loadAsync(url);
+  const p = load.then((g) => {
     g.scene.traverse((o) => {
       const m = o as THREE.Mesh;
       if (!m.isMesh) return;
@@ -41,6 +66,10 @@ export function loadModel(url: string): Promise<ModelTemplate> {
     return t;
   });
   pending.set(url, p);
+  // A failed load leaves no stale entry: a later call retries instead of reusing the rejection.
+  p.catch(() => {
+    if (pending.get(url) === p) pending.delete(url);
+  });
   return p;
 }
 

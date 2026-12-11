@@ -712,7 +712,9 @@ type Worn = {
 const SK = { minion: "/models/skeleton_minion.glb", warrior: "/models/skeleton_warrior.glb", rogue: "/models/skeleton_rogue.glb", mage: "/models/skeleton_mage.glb" };
 const MODELS: Partial<Record<MobKind, Worn>> = {
   // Existing animal GLBs: keep one shared surface treatment per family and use colour/eyes for reads at distance.
-  wolf: { urls: ["/models/animal_wolf.glb"], quad: true, tint: 0xc8b6a0, roughness: 0.92 },
+  // MESHY-19: the wolf visual is the Meshy Low Poly Wolf (CC BY 4.0, library-plus-Terms);
+  // its single clip was renamed to Walk in the shipped GLB. Blackwolf keeps animal_wolf.
+  wolf: { urls: ["/models/shared_mob_wolf_a.glb"], quad: true, tint: 0xc8b6a0, roughness: 0.92 },
   blackwolf: { urls: ["/models/animal_wolf.glb"], quad: true, tint: 0x6a6878, eyes: 0xff4030, roughness: 0.94, emissive: 0x260408, emissiveIntensity: 0.22 },
   hound: { urls: ["/models/animal_husky.glb"], quad: true, tint: 0xb89878, roughness: 0.9 },
   kennel_hound: { urls: ["/models/animal_husky.glb"], quad: true, tint: 0x5a5058, eyes: 0xff7030, roughness: 0.94, emissive: 0x1e0804, emissiveIntensity: 0.18 },

@@ -8,7 +8,7 @@ import { SHOPS } from "../data/shops.ts";
 import { BOSSES, bossHp } from "../data/bosses.ts";
 import { LEVEL_CAP, LEVEL_XP, levelOf, MOB_XP } from "../data/progression.ts";
 import { RECIPES } from "../data/items.ts";
-import { autoStarts, aheadDone, canStart, hostedQuestCatalogue, levelWarning, journal, looksDone, nextWork, npcBusiness, readyToStep, tracked, type QuestBook, type QuestCtx } from "./quests.ts";
+import { autoStarts, aheadDone, canStart, hostedQuestCatalogue, isDone, levelWarning, journal, looksDone, nextWork, npcBusiness, readyToStep, stepOf, tracked, type QuestBook, type QuestCtx } from "./quests.ts";
 
 const ctx = (o: Partial<QuestCtx> = {}): QuestCtx => ({
   level: 1, content: 2, zone: "over", x: 0, z: 0, count: () => 0, charFlag: () => false, worldFlag: () => false, kills: () => 0, boss: () => false, ...o,
@@ -63,6 +63,9 @@ test("shared data is consistent: every id points at something real", () => {
       if (s.boss) assert.ok(BOSSES[s.boss], "unknown boss " + s.boss);
       if (s.zone) assert.ok(ZONES[s.zone], "unknown zone " + s.zone);
       if (s.kind) assert.ok(MOB_XP[s.kind] !== undefined, "no xp for " + s.kind);
+      // NPC ids are checked against the tables gen-seed.mjs parses as text (the tables sit
+      // beside rendering code that does not load outside a browser); this list mirrors them.
+      if (s.npc) assert.ok(["tanic", "voss", "elspeth", "phem", "holt", "odo", "brannoc", "wenna", "v3", "v2", "bramble", "sera", "mara", "penn", "maree", "aldo", "caldus", "liss", "tam", "wenda", "gorse", "nell_abb", "watch1", "watch3", "bran", "merren"].includes(s.npc), "unknown NPC " + s.npc);
     }
     for (const [id] of q.rewards.items) item(id);
   }
@@ -335,4 +338,164 @@ test("the journal says which quests are party missions", () => {
   const j = journal(book, ctx());
   assert.equal(j.find((e) => e.id === "q_wolves")?.shared, true);
   assert.equal(j.find((e) => e.id === "q_mara")?.shared, false);
+});
+
+test("The Bells of Ashenhollow quest progression works correctly", () => {
+  // Test that q_ashen cannot start before q_causeway is done
+  assert.equal(canStart({}, QUEST_BY_ID.q_ashen, 10), false);
+  assert.equal(canStart(done("q_causeway"), QUEST_BY_ID.q_ashen, 10), true);
+  
+  // Test steps advance in order
+  const book: QuestBook = { q_causeway: { s: 9, b: 0, done: true }, q_ashen: { s: 0, b: 0, done: false } };
+  assert.equal(stepOf(book, QUEST_BY_ID.q_ashen)?.k, "reach");
+  
+  // Advance to next step
+  book.q_ashen.s = 1;
+  assert.equal(stepOf(book, QUEST_BY_ID.q_ashen)?.k, "talk");
+  
+  // Advance to next step
+  book.q_ashen.s = 2;
+  assert.equal(stepOf(book, QUEST_BY_ID.q_ashen)?.k, "kill");
+  
+  // Advance to next step
+  book.q_ashen.s = 3;
+  assert.equal(stepOf(book, QUEST_BY_ID.q_ashen)?.k, "talk");
+  
+  // Mark as done
+  book.q_ashen.done = true;
+  assert.equal(stepOf(book, QUEST_BY_ID.q_ashen), null);
+});
+
+test("The Bells of Ashenhollow quest rewards work correctly", () => {
+  // Once done, isDone is true
+  const book: QuestBook = { q_ashen: { s: 9, b: 0, done: true } };
+  assert.equal(isDone(book, "q_ashen"), true);
+
+  // Bran has no q_ashen business left: the done quest is never offered or stepped again.
+  // He offers the truth branch instead (it requires q_ashen done).
+  const business = npcBusiness(book, "bran", 10, ctx());
+  assert.equal(business?.kind, "offer");
+  assert.equal(business?.kind === "offer" && business.quest.id, "q_ashen_truth");
+
+  // canStart is false (cannot re-take)
+  assert.equal(canStart(book, QUEST_BY_ID.q_ashen, 10), false);
+});
+
+test("The Bells of Ashenhollow branching works correctly", () => {
+  const book: QuestBook = { 
+    q_causeway: { s: 9, b: 0, done: true },
+    q_ashen: { s: 9, b: 0, done: true }
+  };
+  
+  // Starting q_ashen_truth makes canStart false for q_ashen_mercy
+  const bookWithTruth: QuestBook = { 
+    ...book, 
+    q_ashen_truth: { s: 0, b: 0, done: false } 
+  };
+  assert.equal(canStart(bookWithTruth, QUEST_BY_ID.q_ashen_mercy, 10), false);
+  
+  // Starting q_ashen_mercy makes canStart false for q_ashen_truth
+  const bookWithMercy: QuestBook = { 
+    ...book, 
+    q_ashen_mercy: { s: 0, b: 0, done: false } 
+  };
+  assert.equal(canStart(bookWithMercy, QUEST_BY_ID.q_ashen_truth, 10), false);
+  
+  // When q_ashen_truth is done, q_ashen_mercy cannot be started
+  const bookWithTruthDone: QuestBook = { 
+    ...book, 
+    q_ashen_truth: { s: 9, b: 0, done: true } 
+  };
+  assert.equal(canStart(bookWithTruthDone, QUEST_BY_ID.q_ashen_mercy, 10), false);
+  
+  // When q_ashen_mercy is done, q_ashen_truth cannot be started
+  const bookWithMercyDone: QuestBook = { 
+    ...book, 
+    q_ashen_mercy: { s: 9, b: 0, done: true } 
+  };
+  assert.equal(canStart(bookWithMercyDone, QUEST_BY_ID.q_ashen_truth, 10), false);
+  
+  // The two branches have different givers
+  assert.equal(QUEST_BY_ID.q_ashen_truth.giver, "bran");
+  assert.equal(QUEST_BY_ID.q_ashen_mercy.giver, "merren");
+  
+  // The two branches have different rewards
+  assert.notDeepEqual(QUEST_BY_ID.q_ashen_truth.rewards, QUEST_BY_ID.q_ashen_mercy.rewards);
+  
+  // Test that npcBusiness offers only the non-excluded branch: talking to Merren while
+  // the truth branch is active offers nothing (the mercy branch is excluded, q_ashen done)
+  const bookForTruthTest: QuestBook = { 
+    q_causeway: { s: 9, b: 0, done: true },
+    q_ashen: { s: 9, b: 0, done: true },
+    q_ashen_truth: { s: 0, b: 0, done: false } 
+  };
+  assert.equal(npcBusiness(bookForTruthTest, "merren", 10, ctx()), null);
+});
+
+test("The Bells of Ashenhollow dialogue works correctly", () => {
+  const book: QuestBook = { q_causeway: { s: 9, b: 0, done: true } };
+  
+  // npcBusiness returns the offer for bran when q_ashen is available
+  const business = npcBusiness(book, "bran", 10, ctx({ zone: "mire" }));
+  assert.equal(business?.kind, "offer");
+  assert.equal(business?.quest.id, "q_ashen");
+  
+  // The merren talk step carries revelation lines
+  const q_ashen = QUEST_BY_ID.q_ashen;
+  const talkStep = q_ashen.steps.find(step => step.k === "talk" && step.npc === "merren");
+  assert.ok(talkStep);
+  assert.ok(talkStep.lines && talkStep.lines.length > 0);
+  
+  // Thanks lines exist for q_ashen
+  assert.ok(q_ashen.thanks && q_ashen.thanks.length > 0);
+});
+
+test("The Bells of Ashenhollow references are valid", () => {
+  const q_ashen = QUEST_BY_ID.q_ashen;
+  const q_ashen_truth = QUEST_BY_ID.q_ashen_truth;
+  const q_ashen_mercy = QUEST_BY_ID.q_ashen_mercy;
+  
+  // Check that all NPCs referenced in steps exist
+  for (const step of [...q_ashen.steps, ...q_ashen_truth.steps, ...q_ashen_mercy.steps]) {
+    if (step.npc) {
+      assert.ok(
+        ["tanic", "voss", "elspeth", "phem", "holt", "odo", "brannoc", "wenna", "v3", "v2", "bramble", "sera", "mara", "penn", "maree", "aldo", "caldus", "liss", "tam", "wenda", "gorse", "nell_abb", "watch1", "watch3", "bran", "merren"].includes(step.npc) ||
+        QUESTS.some(q => q.steps.some(s => s.npc === step.npc)),
+        `Unknown NPC ${step.npc}`
+      );
+    }
+  }
+  
+  // Check that all items referenced exist
+  for (const step of [...q_ashen.steps, ...q_ashen_truth.steps, ...q_ashen_mercy.steps]) {
+    if (step.item) {
+      for (const id of step.item.split("|")) {
+        assert.ok(ITEMS[id], `Unknown item ${id}`);
+      }
+    }
+  }
+  
+  // Check that all zones referenced exist
+  for (const step of [...q_ashen.steps, ...q_ashen_truth.steps, ...q_ashen_mercy.steps]) {
+    if (step.zone) {
+      assert.ok(ZONES[step.zone], `Unknown zone ${step.zone}`);
+    }
+  }
+  
+  // Check that all mob kinds referenced exist
+  for (const step of [...q_ashen.steps, ...q_ashen_truth.steps, ...q_ashen_mercy.steps]) {
+    if (step.kind) {
+      assert.ok(MOB_XP[step.kind] !== undefined, `Unknown mob kind ${step.kind}`);
+    }
+  }
+  
+  // Check that all required quests exist
+  for (const req of [...q_ashen.requires, ...q_ashen_truth.requires, ...q_ashen_mercy.requires]) {
+    assert.ok(QUESTS.some(q => q.id === req), `Unknown required quest ${req}`);
+  }
+  
+  // Check that reward items exist
+  for (const [id] of [...q_ashen.rewards.items, ...q_ashen_truth.rewards.items, ...q_ashen_mercy.rewards.items]) {
+    assert.ok(ITEMS[id], `Unknown reward item ${id}`);
+  }
 });

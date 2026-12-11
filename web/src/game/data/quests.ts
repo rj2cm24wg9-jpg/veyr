@@ -59,6 +59,12 @@ export type QuestDef = {
   shared?: boolean;
   /** a world flag the giver sets when the quest starts (the Castellan's writ opens the causeway) */
   startFlag?: string;
+  /**
+   * Quests this one refuses once taken or finished (the Ashenhollow branch: taking the
+   * truth closes the mercy, and the other way round). Client-enforced only — the server
+   * has no choice op, and the client is the only caller of vm_quest 'start'.
+   */
+  excludes?: string[];
   steps: QuestStep[];
   rewards: { xp: number; crowns: number; items: [string, number][] };
 };
@@ -311,6 +317,83 @@ export const QUESTS: QuestDef[] = [
       { k: "talk", npc: "liss", text: "Tell Liss", sub: "Her boat at Drear" },
     ],
     rewards: { xp: 500, crowns: 160, items: [["cons_greater_draught", 1]] },
+  },
+  // ------------------------------------------------------------ the Bells of Ashenhollow
+  {
+    id: "q_ashen", name: "The Bells of Ashenhollow", main: false, giver: "bran", requires: ["q_causeway"], level: 10,
+    offer: [
+      "You're going down the causeway? Then listen. Ashenhollow's cart hasn't come in three weeks.",
+      "Travellers hear our chapel bell after dark. The chapel went under with its tower. There is no bell left to ring.",
+      "Drear won't speak of it. Go and look, and come back and tell me what you find. Somebody has to say it plain.",
+    ],
+    thanks: [
+      "So she stayed. And we left her there. God forgive us, we left her there.",
+      "Now you have to choose, and I can't choose it for you. Tell Voss, and the law comes down on all of us. Or let her ring it once, and let it rest.",
+    ],
+    steps: [
+      { k: "reach", zone: "mire", x: 31, z: 2, r: 10, text: "Find the sunken chapel of Ashenhollow", sub: "East of the causeway, where the chapel went under" },
+      {
+        k: "talk", npc: "merren", text: "Speak to the chapel keeper", sub: "She keeps the candles at the sunken chapel",
+        lines: [
+          "Anselm rings it. My husband. He drowned three winters back, and still he walks up from the water when the rope is left down.",
+          "The bell calls them. Every time it rings, the drowned walk. I keep the candles lit so he can find his way back to the chapel.",
+          "Drear left me here. They took the cart road and never looked back. I don't blame them. I stayed because somebody had to.",
+        ],
+      },
+      { k: "kill", kind: "drowned", n: 3, text: "Lay three of the drowned to rest", sub: "They walk when the bell rings" },
+      {
+        k: "talk", npc: "bran", text: "Tell Bran what you found", sub: "Back in Drear, on the village deck",
+        lines: [
+          "Then it's true. The bell rings itself, and the dead walk for it.",
+          "Voss would post a watch and take the bell down. The folk here would answer for leaving her. Or — let her ring it once, properly, and let it rest. Your call. I'll stand by either.",
+        ],
+      },
+    ],
+    rewards: { xp: 400, crowns: 100, items: [["cons_draught", 1]] },
+  },
+  {
+    id: "q_ashen_truth", name: "The Bell Tolls True", main: false, giver: "bran", requires: ["q_ashen"], excludes: ["q_ashen_mercy"], level: 10,
+    offer: [
+      "Then tell him. Voss keeps the road; let him keep this too.",
+      "Walk the Kingsroad and tell the Castellan what Ashenhollow hid. He'll post a watch and take the bell down.",
+    ],
+    thanks: [
+      "A bell that calls the dead is a bell that comes down. I'll post a watch on the causeway road.",
+      "The folk of Drear will answer for leaving a woman alone with the drowned. That is the law, and the law is mine to carry.",
+    ],
+    steps: [
+      { k: "reach", zone: "kingdom", x: -40, z: 0, r: 40, text: "Walk the Kingsroad to Harrenvale", sub: "East through the barricade, then the wheat" },
+      {
+        k: "talk", npc: "voss", text: "Tell Castellan Voss", sub: "His hall at the top of town",
+        lines: [
+          "A drowned bell that rings itself. I have heard worse, and I have heard it from better men.",
+          "I'll post a watch on the causeway and take the bell down. The folk who left her will answer for it. That is the law.",
+        ],
+      },
+    ],
+    rewards: { xp: 300, crowns: 180, items: [["cons_draught", 2]] },
+  },
+  {
+    id: "q_ashen_mercy", name: "Let the Bell Rest", main: false, giver: "merren", requires: ["q_ashen"], excludes: ["q_ashen_truth"], level: 10,
+    offer: [
+      "You heard him, then. Anselm. He only wants to be remembered properly.",
+      "Three rotcap, for the candles. It grows on what drowned, and there is no shortage of that here. Then stand with me, and we will ring it once.",
+    ],
+    thanks: [
+      "One ring. Properly. Then quiet.",
+      "Thank you. Tell Drear I kept the candles lit, and tell them they can stop being ashamed now.",
+    ],
+    steps: [
+      { k: "give", item: "herb_rotcap", n: 3, npc: "merren", text: "Bring Merren three rotcap for the chapel candles", sub: "It grows on what drowned" },
+      {
+        k: "talk", npc: "merren", text: "Ring the bell with Merren", sub: "The sunken chapel",
+        lines: [
+          "Three rotcap. The candles will burn all night. That is enough.",
+          "Stand with me. One ring, for Anselm, and then the rope comes down. Let him rest, and let me go home.",
+        ],
+      },
+    ],
+    rewards: { xp: 500, crowns: 60, items: [["cons_rot_tonic", 2]] },
   },
   // ---------------------------------------------------------------- Chapter II: the Undead Wasteland
   {

@@ -134,4 +134,38 @@ export const MIRE_NPCS: NpcDef[] = [
       "You smell of dry land. Enjoy it. It doesn't last down here.",
     ],
   },
+  {
+    id: "bran", name: "Bran", role: "Carter of Ashenhollow",
+    look: { skin: 0xc8a088, hair: 0x4a3a2a, hairStyle: "short", shirt: 0x8a7a6a, coat: 0x5a4a3a, trousers: 0x3a3026, boots: 0x2a2018, frame: 1.1, height: 1.8, beard: true },
+    stops: [
+      S(-38.0, 60.0, 16, "none", look(-38.0, 60.0, -40.0, 64.0)),
+      S(-44.0, 68.0, 10, "gather", look(-44.0, 68.0, -40.0, 68.0)),
+      S(-35.0, 74.0, 8, "none", 0),
+    ],
+    night: "stay",
+    speed: 1.0,
+    zone: "mire",
+    lines: [
+      "Three weeks, no cart. Ashenhollow fed Drear, and now Drear feeds itself and pretends not to notice.",
+      "I drove that road for ten years. I know every rut. Something changed out there, and nobody will say what.",
+      "If you're going east, keep to the chapel walk. The planks are half gone, but the water is worse.",
+    ],
+  },
+  {
+    id: "merren", name: "Merren", role: "Chapel keeper",
+    look: { skin: 0xd6bea6, hair: 0x8a8070, hairStyle: "hood", shirt: 0x5a5444, coat: 0x2a2e26, coatLong: true, trousers: 0x2a2620, boots: 0x1c1814, frame: 0.9, height: 1.66 },
+    stops: [
+      S(31.0, 2.0, 20, "none", look(31.0, 2.0, 21.8, 1.5)),
+      S(20.0, 1.5, 10, "gather", look(20.0, 1.5, 31.0, 2.0)),
+      S(12.0, 1.5, 8, "none", look(12.0, 1.5, 31.0, 2.0)),
+    ],
+    night: "stay",
+    speed: 0.8,
+    zone: "mire",
+    lines: [
+      "The candles are lit. Somebody has to keep them lit.",
+      "Anselm liked the bell at dusk. He always said a bell should be rung, not left to rust.",
+      "Drear thinks I stayed out of stubbornness. I stayed because the chapel is mine to keep.",
+    ],
+  },
 ];

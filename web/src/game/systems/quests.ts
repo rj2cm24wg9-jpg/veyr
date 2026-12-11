@@ -65,7 +65,9 @@ export function stepOf(book: QuestBook, q: QuestDef): QuestStep | null {
 export const questOpen = (q: QuestDef, content: number) => !q.chapter || content >= q.chapter;
 
 export function canStart(book: QuestBook, q: QuestDef, level: number, content = 2) {
-  return questOpen(q, content) && !book[q.id] && q.requires.every((r) => isDone(book, r)) && (q.main || level >= q.level);
+  // an excluded quest that is taken or finished closes this branch (Ashenhollow's choice)
+  const excluded = (q.excludes ?? []).some((id) => !!book[id]);
+  return !excluded && questOpen(q, content) && !book[q.id] && q.requires.every((r) => isDone(book, r)) && (q.main || level >= q.level);
 }
 
 /** The main road never refuses for level (CP-08); below the advised level the offer carries this line. */

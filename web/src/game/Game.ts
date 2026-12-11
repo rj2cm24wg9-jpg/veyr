@@ -17,7 +17,7 @@ import { buriedProgress, resolveKillerName, resolveWakeTarget, type BuriedProgre
 import { LEVEL_XP, armourCut, levelOf, statsFor } from "./data/progression.ts";
 import { QUEST_BY_ID, type QuestStep } from "./data/quests.ts";
 import { SELL_RATE, SHOPS } from "./data/shops.ts";
-import { autoStarts, hostedQuestCatalogue, journal, levelWarning, nextWork, npcBusiness, questOpen, readyToStep, tracked, type JournalEntry, type QuestBook, type QuestCtx } from "./systems/quests.ts";
+import { autoStarts, hostedQuestCatalogue, isActive, isDone, journal, levelWarning, nextWork, npcBusiness, questOpen, readyToStep, tracked, type JournalEntry, type QuestBook, type QuestCtx } from "./systems/quests.ts";
 import { HEAL_FULL, LOAD_LIMIT, addItem, canMine, chopSeconds, consume, countOf, craftList, equip, equipped, gatherFits, gateOpen, grantUniques, isHeal, item, packLoad, recipeHint, recipeLevel, roomFor, strikeDamage, tryCraft, type Stack } from "./rules";
 import { Audio } from "./engine/audio";
 import type { ThemeId } from "./engine/music";
@@ -2905,6 +2905,19 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     } else if (id.startsWith("child")) lines = flags.cookie ? L.childAfter : L.child;
     else if (id === "hale") lines = flags.gate ? L.haleOpen : L.haleShut;
     else if (id.startsWith("guard")) lines = flags.gate ? L.guardOpen : pick(L.guard);
+    else if (id === "bran") {
+      if (isDone(quests, "q_ashen_truth")) lines = ["Voss has it now. The watch is posted, and the bell comes down. I hope she forgives me."];
+      else if (isDone(quests, "q_ashen_mercy")) lines = ["She rang it once, properly, and then it was quiet. She's coming home. That's worth more than the cart."];
+      else if (isActive(quests, "q_ashen_truth")) lines = ["You told Voss, then. The watch will be posted soon. I hope we did right."];
+      else if (isActive(quests, "q_ashen_mercy")) lines = ["Merren's waiting at the chapel. Three rotcap, and she'll ring it once. Go on."];
+      else if (isDone(quests, "q_ashen")) lines = ["Well? Voss, or the bell? I'll stand by either, but choose soon — the drowned don't wait on us."];
+      else lines = pick(npc.def.lines!);
+    } else if (id === "merren") {
+      if (isDone(quests, "q_ashen_mercy")) lines = ["The chapel is quiet now. Anselm rests, and so do I. Thank you for standing with me."];
+      else if (isActive(quests, "q_ashen_mercy")) lines = ["Three rotcap, for the candles. Then we ring it once, and I go home."];
+      else if (isDone(quests, "q_ashen_truth")) lines = ["The bell comes down, then. Voss's men, Voss's law. I kept the candles lit as long as I could."];
+      else lines = pick(npc.def.lines!);
+    }
     else if (npc.def.after && (worldFlags[npc.def.after.flag] || (flags as Record<string, boolean>)[npc.def.after.flag])) lines = pick(npc.def.after.lines);
     else if (npc.def.lines?.length) lines = pick(npc.def.lines);
     else lines = pick(L.villager);

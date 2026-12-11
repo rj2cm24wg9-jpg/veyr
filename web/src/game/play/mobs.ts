@@ -11,6 +11,8 @@ import type { ZoneId } from "../data/zones";
 import { weaponModel } from "./weapons";
 import { flatten, tint } from "../engine/kit";
 import { selectDisposable, type DisposeLater } from "../engine/dispose";
+import { poiseFor, poiseHit, poiseTick, type Poise } from "../systems/combat/poise";
+import { ff } from "../../ui/flags";
 import { shadeTint, wildlifeVariant } from "./wildlife";
 import { GOB, groundActor, loadGobkit, gobkitReady } from "./gobkit";
 import {
@@ -814,6 +816,8 @@ export class Mob {
   private waitT = 0;
   /** AI-01: how this kind behaves (decisions only), and the attack it used last */
   private ai: Profile;
+  /** CB-03 poise bar (null for kinds with none: they keep the old heavy-blow rule). Used only with veyrmarch.ff.poise on. */
+  private poise: Poise | null = null;
   private lastAtk = "";
   /** has already broken and run once this life */
   private cowed = false;
@@ -851,6 +855,7 @@ export class Mob {
     PACK.add(this);
     this.cfg = MOBS[kind];
     this.ai = profileOf(kind);
+    this.poise = poiseFor(kind);
     const made = makeRig(kind, this.id);
     this.rig = made.rig;
     this.mat = made.mat;
@@ -1061,7 +1066,7 @@ export class Mob {
   }
 
   /** Returns damage dealt. */
-  takeHit(dmg: number, fromX: number, fromZ: number, heavy: boolean, fire = false, by?: PlayerState) {
+  takeHit(dmg: number, fromX: number, fromZ: number, heavy: boolean, fire = false, by?: PlayerState, family?: string) {
     if (!this.alive) return 0;
     const env = this.env;
     const cfg = this.cfg;
@@ -1098,8 +1103,11 @@ export class Mob {
       this.state = "flee";
       this.t = 4;
     } else if (
-      heavy && this.kind !== "horse" && (this.kind !== "redcap" || this.state !== "active") &&
-      !(cfg.hyper === "active" && this.state === "active") && !(cfg.hyper === "attack" && (this.state === "active" || this.state === "tell"))
+      this.poise && ff("poise")
+        // CB-03: a foe reels when its poise breaks, not on any heavy blow; hyper-armour drains the bar but cannot break it
+        ? poiseHit(this.poise, { heavy, family, armoured: (cfg.hyper === "active" && this.state === "active") || (cfg.hyper === "attack" && (this.state === "active" || this.state === "tell")) })
+        : heavy && this.kind !== "horse" && (this.kind !== "redcap" || this.state !== "active") &&
+          !(cfg.hyper === "active" && this.state === "active") && !(cfg.hyper === "attack" && (this.state === "active" || this.state === "tell"))
     ) {
       this.stagger(this.kind === "redcap" ? 0.5 : 0.7);
     } else if (this.state === "idle" || this.state === "chase") {
@@ -1287,6 +1295,7 @@ export class Mob {
 
   update(dt: number) {
     if (this.puppet) return this.puppetUpdate(dt);
+    if (this.poise) poiseTick(this.poise, dt);
     const env = this.env;
     const p = this.choose(dt);
     if (this.flash > 0) this.flash -= dt;

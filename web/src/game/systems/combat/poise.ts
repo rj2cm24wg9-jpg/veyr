@@ -14,9 +14,8 @@
  * MP design §4.5). Poise never changes damage: it only decides *when* a foe is staggered.
  * Poise regenerates after 3 s without a poise blow. A stagger refills the bar.
  *
- * Not wired into `Mob` yet: `mobs.ts` is owned by the AI lane. `Mob.takeHit` keeps its current
- * rule (a heavy staggers unless hyper-armoured) until the wire-up is accepted behind
- * `veyrmarch.ff.poise`; this module is the data and the rules it will call.
+ * Wired into `Mob.takeHit` (`play/mobs.ts`) behind `veyrmarch.ff.poise`, off by default: with the flag
+ * off a heavy blow staggers a foe unless it is hyper-armoured, exactly as before.
  */
 
 /** Poise for a foe kind, as hits to break. */

@@ -71,3 +71,14 @@ test("poise never changes damage: the module has no damage input or output", () 
   assert.ok(!/\bdmg\b|\bdamage\(/.test(src.replace(/\/\*[\s\S]*?\*\//g, "")), "no damage terms outside the doc comment");
   for (const d of Object.values(POISE)) assert.ok(d.light >= d.heavy && d.heavy >= 1);
 });
+
+test("Mob.takeHit reads poise only behind veyrmarch.ff.poise, keeps the old heavy rule otherwise, and Game passes the weapon family", () => {
+  const mobs = readFileSync(new URL("../../play/mobs.ts", import.meta.url), "utf8");
+  assert.ok(mobs.includes('ff("poise")') && mobs.includes("poiseHit(this.poise") && mobs.includes("poiseTick(this.poise, dt)"));
+  assert.ok(mobs.includes('heavy && this.kind !== "horse" && (this.kind !== "redcap"'), "old rule kept for flag off");
+  assert.ok(mobs.includes("family?: string"));
+  const game = readFileSync(new URL("../../Game.ts", import.meta.url), "utf8");
+  assert.ok(game.includes("heavy, fire, P, mainWeapon().family)"));
+  const flags = readFileSync(new URL("../../../ui/flags.ts", import.meta.url), "utf8");
+  assert.ok(flags.includes('"poise"'));
+});

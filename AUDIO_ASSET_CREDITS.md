@@ -76,6 +76,20 @@ No sound file was added. Batch 4 gives files that are already credited above new
 
 **Modifications:** none to any file. Changes happen at playback only: playback rate 0.83 to 1.12 (a few semitones) and quiet synthesised accents (a ring for ore, a crack for flint), made by the engine, not recorded.
 
+<!-- nature:begin -->
+## Batch AUDIO-02 Batch 5: nature sounds
+
+Every file here is **CC0 1.0**; the licence field of each pack's OpenGameArt page read exactly `CC0` when imported (`node tools/audio02/nature.mjs`). Each sound ships as `<name>.opus` and `<name>.m4a`.
+
+| File (under `web/public/`) | Original name | Pack | Creator | Source URL | Licence / version | Attribution | Date imported | Modifications | Use in game |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `audio/sfx/wolf_1` (.opus, .m4a) | `howl.ogg` | 80 CC0 creature SFX | rubberduck | https://opengameart.org/content/80-cc0-creature-sfx (file: https://opengameart.org/sites/default/files/80-CC0-creature-SFX_0.zip) | CC0 1.0; OGA page checked 2026-12-11 | Not required (CC0). Credited: rubberduck | 2026-12-11 | Leading and trailing silence trimmed (-60 dB). Peak-normalised to -1 dBFS, resampled to 48 kHz mono; encoded to Opus 96 kbps in Ogg and AAC-LC 128 kbps in MP4; 0.56 s | Far-off wolf at night: played from a random spot 35-70 m away |
+| `audio/sfx/wolf_2` (.opus, .m4a) | `wolf_monster_6.mp3` | Wolf Monster Sound | CaveboyTup | https://opengameart.org/content/wolf-monster-sound (file: https://opengameart.org/sites/default/files/wolf_monster_6.mp3) | CC0 1.0; OGA page checked 2026-12-11 | Not required (CC0). Credited: CaveboyTup | 2026-12-11 | Leading and trailing silence trimmed (-60 dB). Peak-normalised to -1 dBFS, resampled to 48 kHz mono; encoded to Opus 96 kbps in Ogg and AAC-LC 128 kbps in MP4; 1.51 s | Far-off wolf at night: played from a random spot 35-70 m away |
+| `audio/sfx/thunder_1` (.opus, .m4a) | `rain-thunder.ogg` | Rain + Long Thunder | WuxiaScrub | https://opengameart.org/content/rain-long-thunder (file: https://opengameart.org/sites/default/files/rain-thunder.ogg) | CC0 1.0; OGA page checked 2026-12-11 | Not required (CC0). Credited: WuxiaScrub | 2026-12-11 | Cut 20 s to 34 s; fades 30 ms in and out. Peak-normalised to -1 dBFS, resampled to 48 kHz stereo; encoded to Opus 128 kbps in Ogg and AAC-LC 160 kbps in MP4; 14.01 s | Thunder in the keep and Finlay storms: panned left or right |
+| `audio/sfx/drip_1` (.opus, .m4a) | `bubble_02.ogg` | 40 CC0 water / splash / slime SFX | rubberduck | https://opengameart.org/content/40-cc0-water-splash-slime-sfx (file: https://opengameart.org/sites/default/files/water-splash-slime-sfx.zip) | CC0 1.0; OGA page checked 2026-12-11 | Not required (CC0). Credited: rubberduck | 2026-12-11 | Leading and trailing silence trimmed (-60 dB). Peak-normalised to -1 dBFS, resampled to 48 kHz stereo; encoded to Opus 96 kbps in Ogg and AAC-LC 128 kbps in MP4; 0.26 s | Water dripping in the citadel: panned left or right |
+| `audio/sfx/drip_2` (.opus, .m4a) | `bubble_03.ogg` | 40 CC0 water / splash / slime SFX | rubberduck | https://opengameart.org/content/40-cc0-water-splash-slime-sfx (file: https://opengameart.org/sites/default/files/water-splash-slime-sfx.zip) | CC0 1.0; OGA page checked 2026-12-11 | Not required (CC0). Credited: rubberduck | 2026-12-11 | Leading and trailing silence trimmed (-60 dB). Peak-normalised to -1 dBFS, resampled to 48 kHz stereo; encoded to Opus 96 kbps in Ogg and AAC-LC 128 kbps in MP4; 0.53 s | Water dripping in the citadel: panned left or right |
+<!-- nature:end -->
+
 ## Licence evidence
 
 | Pack | Where the licence is stated |

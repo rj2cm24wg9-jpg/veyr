@@ -3,16 +3,27 @@ import assert from 'node:assert/strict';
 import {
   DEFAULT_LISTENER,
   DEFAULT_VOLUMES,
+  FAR_MAX,
+  FAR_MIN,
+  NATURE_IDS,
   SPATIAL,
+  farSpot,
   footstepCue,
   gatherVoice,
   spentVoice,
   mixLevels,
+  natureGain,
+  natureVoice,
   setVolumeState,
+  sidePan,
   spatialPlan,
   type VolumeState,
 } from '../engineBridge.ts';
 import { distanceGain } from '../spatialAudio.ts';
+import { SFX, sfxFiles } from '../../samples.ts';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
 
 const fresh = (): VolumeState => ({ vol: { ...DEFAULT_VOLUMES }, ambienceLinked: true });
 const flags = { muted: false, musicMuted: false, duck: 0 };
@@ -136,5 +147,100 @@ describe('Batch 4: spentVoice', () => {
     const wood = spentVoice('mat_wood').thud!;
     const rock = spentVoice('mat_stone').thud!;
     assert.ok(wood.rate < rock.rate && wood.vol > rock.vol, 'a trunk lands deeper and fuller than rubble');
+  });
+});
+
+// ------------------------------------------------------------------ Batch 5: nature
+const L = { x: 100, y: 3, z: -40 };
+/** a deterministic spread of [0, 1) triples */
+const grid = (n: number) => Array.from({ length: n }, (_, i) => [((i * 0.6180339887) % 1), ((i * 0.7548776662) % 1), ((i * 0.5698402910) % 1)] as const);
+
+describe('Batch 5: nature one-shots', () => {
+  it('owl, wolf and crow are placed in the world; thunder and drips are panned', () => {
+    for (const id of NATURE_IDS) assert.equal(natureVoice(id).placed, id === 'owl' || id === 'wolf' || id === 'crow', id);
+    assert.equal(farSpot(L, 'thunder', [0.5, 0.5, 0.5]), null);
+    assert.equal(farSpot(L, 'drip', [0.5, 0.5, 0.5]), null);
+  });
+
+  it('a placed voice is always 35-70 m away, and the whole ring is used', () => {
+    let lo = Infinity;
+    let hi = 0;
+    for (const id of ['owl', 'wolf', 'crow'] as const)
+      for (const r of grid(2000)) {
+        const p = farSpot(L, id, r)!;
+        const d = Math.hypot(p.x - L.x, p.z - L.z);
+        assert.ok(d >= FAR_MIN - 1e-9 && d <= FAR_MAX + 1e-9, `${id} at ${d} m`);
+        lo = Math.min(lo, d);
+        hi = Math.max(hi, d);
+      }
+    assert.ok(lo < FAR_MIN + 1 && hi > FAR_MAX - 1, `used ${lo}..${hi}`);
+    // the edges of the random range stay inside too
+    for (const r of [0, 0.999999, 1, -1] as const) {
+      const p = farSpot(L, 'owl', [r, r, r])!;
+      const d = Math.hypot(p.x - L.x, p.z - L.z);
+      assert.ok(d >= FAR_MIN - 1e-9 && d <= FAR_MAX + 1e-9, `r=${r}: ${d}`);
+    }
+  });
+
+  it('every direction is used', () => {
+    const q = new Set<string>();
+    for (const r of grid(400)) {
+      const p = farSpot(L, 'wolf', r)!;
+      q.add(`${p.x > L.x}${p.z > L.z}`);
+    }
+    assert.equal(q.size, 4);
+  });
+
+  it('heights are sensible: owl in the trees, wolf on the ground, crow in the air', () => {
+    for (const r of grid(500)) {
+      const owl = farSpot(L, 'owl', r)!.y - L.y;
+      const wolf = farSpot(L, 'wolf', r)!.y - L.y;
+      const crow = farSpot(L, 'crow', r)!.y - L.y;
+      assert.ok(owl >= 6 && owl <= 12, `owl ${owl}`);
+      assert.equal(wolf, 0);
+      assert.ok(crow >= 8 && crow <= 20, `crow ${crow}`);
+    }
+  });
+
+  it('placed voices are neither culled nor inaudible anywhere in the 35-70 m ring', () => {
+    for (const id of ['owl', 'wolf', 'crow'] as const)
+      for (const r of grid(300)) {
+        const pos = farSpot(DEFAULT_LISTENER.pos, id, r)!;
+        const plan = spatialPlan(DEFAULT_LISTENER, { pos, vol: natureVoice(id).vol });
+        assert.equal(plan.cull, false, `${id} culled at ${Math.hypot(pos.x, pos.y, pos.z)} m`);
+      }
+    for (const id of ['owl', 'wolf', 'crow'] as const)
+      for (const d of [FAR_MIN, (FAR_MIN + FAR_MAX) / 2, FAR_MAX]) assert.ok(natureGain(id, d) >= 0.1, `${id} at ${d} m is ${natureGain(id, d)}`);
+  });
+
+  it('thunder and drips pan to either side, within the range the synthesised cues used', () => {
+    for (const [id, max] of [['thunder', 0.7], ['drip', 0.8]] as const) {
+      const pans = grid(400).map((r) => sidePan(id, r[0]));
+      assert.ok(pans.every((p) => Math.abs(p) <= max + 1e-12), id);
+      assert.ok(pans.some((p) => p < -0.5 * max) && pans.some((p) => p > 0.5 * max), `${id} uses both sides`);
+    }
+  });
+
+  it('the five pools exist and are empty until takes are imported', () => {
+    for (const id of NATURE_IDS) {
+      assert.ok(id in SFX, id);
+      assert.equal(sfxFiles(id).length, SFX[id], id);
+    }
+  });
+
+  it('the engine tries a recording first for each cue and keeps the synthesised voice as the fallback', () => {
+    const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../../game/engine/audio.ts'), 'utf8');
+    for (const id of NATURE_IDS) assert.ok(src.includes(`!this.nature("${id}")`), `${id} is not tried first`);
+    // the synthesised voices are still there: crow, owl, wolf, thunder and drip
+    for (const marker of ['tone(620, 0.2, "sawtooth"', 'tone(330, 1.8, "sine"', 'tone(392, l, "sine"', 'this.tone(52, 2.6', 'tone(f, 0.09, "sine"'])
+      assert.ok(src.includes(marker), `lost the synthesised fallback ${marker}`);
+  });
+
+  it('spatial audio is not asked for thunder or drips', () => {
+    // panned cues go through Samples.play with a pan; only placed voices touch the spatial bus
+    const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../../game/engine/audio.ts'), 'utf8');
+    const body = src.slice(src.indexOf('private nature('), src.indexOf('// ---------------------------------------------------------- position'));
+    assert.match(body, /if \(v\.placed\)/);
+    assert.match(body, /sm\.play\(id, this\.amb, \{ vol: v\.vol, rate, pan: sidePan\(id, Math\.random\(\)\) \}\)/);
   });
 });

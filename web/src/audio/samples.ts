@@ -42,6 +42,15 @@ export const SFX = {
   step_dirt: 5,
   step_stone: 5,
   step_wood: 5,
+  // AUDIO-02 Batch 5, nature one-shots. 0 takes until tools/audio02/nature.mjs imports CC0 recordings (it
+  // rewrites these five lines); with 0 the engine plays the synthesised versions exactly as before.
+  // nature:begin
+  owl: 0,
+  wolf: 2,
+  crow: 0,
+  thunder: 1,
+  drip: 2,
+  // nature:end
 } as const;
 export type SfxId = keyof typeof SFX;
 

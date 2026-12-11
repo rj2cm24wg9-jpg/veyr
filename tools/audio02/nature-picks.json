@@ -1,0 +1,72 @@
+{
+  "_readme": "Chosen CC0 takes for owl, wolf, crow, thunder and citadel drips. See tools/audio02/nature.mjs. Empty = the game plays its synthesised versions. 'packs': one entry per OpenGameArt page (page = its https://opengameart.org/content/ URL; archive = the file name listed on that page). 'takes': per sound a list of {pack, file (name inside the archive), start and duration (seconds, optional: cut one section out of a long recording), note}. Add a CC0 page for the owl or the crow here to give them recordings; CC-BY or CC-BY-SA pages are rejected.",
+  "packs": {
+    "creature-1": {
+      "page": "https://opengameart.org/content/80-cc0-creature-sfx",
+      "archive": "80-CC0-creature-SFX_0.zip",
+      "title": "80 CC0 creature SFX",
+      "author": "rubberduck"
+    },
+    "creature-2": {
+      "page": "https://opengameart.org/content/80-cc0-creture-sfx-2",
+      "archive": "80-CC0-creature-sfx-2.zip",
+      "title": "80 CC0 creture SFX #2",
+      "author": "rubberduck"
+    },
+    "wolf-monster": {
+      "page": "https://opengameart.org/content/wolf-monster-sound",
+      "archive": "wolf_monster_6.mp3",
+      "title": "Wolf Monster Sound",
+      "author": "CaveboyTup"
+    },
+    "water": {
+      "page": "https://opengameart.org/content/40-cc0-water-splash-slime-sfx",
+      "archive": "water-splash-slime-sfx.zip",
+      "title": "40 CC0 water / splash / slime SFX",
+      "author": "rubberduck"
+    },
+    "rain-thunder": {
+      "page": "https://opengameart.org/content/rain-long-thunder",
+      "archive": "rain-thunder.ogg",
+      "title": "Rain + Long Thunder",
+      "author": "WuxiaScrub"
+    }
+  },
+  "takes": {
+    "owl": [],
+    "crow": [],
+    "wolf": [
+      {
+        "pack": "creature-1",
+        "file": "howl.ogg",
+        "note": "tagged howl, 0.7 s"
+      },
+      {
+        "pack": "wolf-monster",
+        "file": "wolf_monster_6.mp3",
+        "note": "tagged wolf howl growl, 1.6 s"
+      }
+    ],
+    "thunder": [
+      {
+        "pack": "rain-thunder",
+        "file": "rain-thunder.ogg",
+        "start": 20,
+        "duration": 14,
+        "note": "loud long thunder at the 20 s mark"
+      }
+    ],
+    "drip": [
+      {
+        "pack": "water",
+        "file": "bubble_02.ogg",
+        "note": "no true drip in the pack; smallest plop"
+      },
+      {
+        "pack": "water",
+        "file": "bubble_03.ogg",
+        "note": "no true drip in the pack; small plop"
+      }
+    ]
+  }
+}

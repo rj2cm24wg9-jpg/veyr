@@ -109,3 +109,25 @@ export function sweepHit(weapon: Weapon, a: WeaponPose, b: WeaponPose, from: Bod
   }
   return null;
 }
+
+/**
+ * A swing's blade sweeping the arc `yaw ± arc` out to `reach` from `o`, against a round foe of
+ * radius `r` and real `height` (m.cfg.height) walking `from`→`to` during the update. The blade is cut into slices of at most 0.6 rad
+ * so each slice turns by a small angle; returns the earliest touch (t in [0, 1] of the update).
+ */
+export function sweepArc(o: { x: number; y: number; z: number; yaw: number; arc: number; reach: number }, from: { x: number; z: number }, to: { x: number; z: number }, r: number, height: number): Sweep | null {
+  const half = Math.min(Math.max(o.arc, 0), Math.PI - 1e-3);
+  const n = Math.max(1, Math.ceil((2 * half) / 0.6));
+  const dir = (a: number): Vec3 => ({ x: o.x + Math.sin(a) * o.reach, y: o.y, z: o.z + Math.cos(a) * o.reach });
+  const base: Vec3 = { x: o.x, y: o.y, z: o.z };
+  const y0 = o.y - 1.2;
+  const b0: Body = { pos: { x: from.x, y: y0, z: from.z }, height, radius: r };
+  const b1: Body = { pos: { x: to.x, y: y0, z: to.z }, height, radius: r };
+  let best: Sweep | null = null;
+  for (let k = 0; k < n; k++) {
+    const a0 = o.yaw - half + (2 * half * k) / n, a1 = o.yaw - half + (2 * half * (k + 1)) / n;
+    const h = sweepHit({ radius: 0 }, { base, tip: dir(a0) }, { base, tip: dir(a1) }, b0, b1);
+    if (h && (!best || h.t < best.t)) best = h;
+  }
+  return best;
+}

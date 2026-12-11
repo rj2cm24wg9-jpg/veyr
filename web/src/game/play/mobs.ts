@@ -738,6 +738,20 @@ const MODELS: Partial<Record<MobKind, Worn>> = {
   black_guard: { urls: [ADV.knight], adv: true, tint: 0x5a5a66 },
   keep_knight: { urls: [GOB.knight], gob: true, tint: 0xffffff },
 };
+/**
+ * MESHY-19: two Meshy-library bodies (CC-BY-4.0, CREDITS.md) worn by chosen existing spawns only: the wolves at w1 and w3,
+ * and the redcap g4 (the warlord). Their rigs are Mixamo/Unreal, not Gobkit or KayKit, and each carries its own few clips,
+ * so the states map onto those clips here and nothing else about the mob changes (stats, AI, collision, loot).
+ * `idle` is a clip held at its first frame; a state with no clip keeps the last pose. Size scales the mob's height.
+ */
+type MeshyClips = { idle: string; walk: string; run: string; attack?: string; special?: string };
+type MeshySlot = { kind: MobKind; zone: ZoneId; x: number; z: number; url: string; size: number; quad?: boolean; clips: MeshyClips };
+const WOLF_CLIP = "Armature|Unreal Take|baselayer";
+const MESHY_SLOTS: MeshySlot[] = [
+  { kind: "wolf", zone: "over", x: 14, z: 58, url: "/models/shared_mob_wolf_a.glb", size: 1, quad: true, clips: { idle: WOLF_CLIP, walk: WOLF_CLIP, run: WOLF_CLIP, attack: WOLF_CLIP } },
+  { kind: "wolf", zone: "over", x: 16, z: 82, url: "/models/shared_mob_wolf_a.glb", size: 1, quad: true, clips: { idle: WOLF_CLIP, walk: WOLF_CLIP, run: WOLF_CLIP, attack: WOLF_CLIP } },
+  { kind: "redcap", zone: "over", x: -43, z: 96, url: "/models/shared_boss_warlord_ironclad.glb", size: 1.2, clips: { idle: "Walking", walk: "Walking", run: "Running", attack: "Attack", special: "Axe_Spin_Attack" } },
+];
 // height of the stock model once its head is shrunk to the game's proportions
 const MODEL_HEIGHT = 1.72;
 
@@ -745,6 +759,7 @@ export class Mob {
   actor: ModelActor | null = null;
   private beast = false;
   private gob = false;
+  private meshy: MeshyClips | null = null;
   private swing = "1H_Melee_Attack_Chop";
   id = nextId++;
   cfg: Cfg;
@@ -821,7 +836,13 @@ export class Mob {
     env.parent(zone).add(this.rig.group);
     this.y = env.groundAt(this.x, this.z);
     this.rig.group.position.set(this.x, this.y, this.z);
-    const worn = MODELS[kind];
+    const slot = MESHY_SLOTS.find((m) => m.kind === kind && m.zone === zone && Math.hypot(m.x - homeX, m.z - homeZ) < 0.5);
+    if (slot) {
+      this.meshy = slot.clips;
+      const w: Worn = { urls: [slot.url], gob: true, quad: slot.quad, size: slot.size, tint: 0xffffff, roughness: 0.9 };
+      loadGobkit(slot.url).then((b) => this.wear(w, b, b), () => {});
+    }
+    const worn = slot ? undefined : MODELS[kind];
     if (worn) {
       const url = worn.urls[this.id % worn.urls.length];
       if (worn.gob) {
@@ -850,7 +871,7 @@ export class Mob {
     const actor = new ModelActor(tpl, this.cfg.height / MODEL_HEIGHT, worn.quad ? 1 : (worn.head ?? 0.58), shadeTint(worn.tint ?? 0xb8b0a0, wildlifeVariant(this.kind, this.id).shade), clips);
     if (worn.quad) actor.fit(this.cfg.height);
     if (worn.gob) groundActor(actor, this.cfg.height * (worn.size ?? 1));
-    this.beast = !!worn.quad;
+    this.beast = !!worn.quad && !this.meshy;
     this.gob = !!worn.gob;
     if (worn.adv) actor.emptyHands();
     if (worn.ears !== undefined || worn.eyes !== undefined) actor.monster(worn.ears, worn.eyes);
@@ -867,6 +888,7 @@ export class Mob {
 
   private animateModel(a: ModelActor, dt: number, k: number) {
     a.flash(this.flash > 0);
+    if (this.meshy) return this.animateMeshy(a, dt, k, this.meshy);
     if (this.gob) return this.animateGob(a, dt, k);
     if (this.beast) {
       const bite = a.has("Attack") ? "Attack" : "Attack_Headbutt";
@@ -891,6 +913,17 @@ export class Mob {
       else if (this.speed > 0.25) a.pose(a.has("Walking_D_Skeletons") ? "Walking_D_Skeletons" : "Walking_A", dt, undefined, this.speed / 1.5);
       else a.pose(this.aggro && a.has("Idle_Combat") ? "Idle_Combat" : "Idle", dt, undefined, 1, 5);
     }
+  }
+
+  /** A Meshy body on its own clips (MESHY_SLOTS). Death and hit have no clip: the body keeps its last pose until it is removed. */
+  private animateMeshy(a: ModelActor, dt: number, k: number, c: MeshyClips) {
+    if (this.state === "dead") return;
+    const swing = this.atk?.tellPose === "cast" && c.special ? c.special : c.attack;
+    if (this.state === "tell" && swing) a.pose(swing, dt, k * 0.35, 1, 14);
+    else if (this.state === "active" && swing) a.pose(swing, dt, 0.35 + k * 0.45, 1, 30);
+    else if (this.speed > this.cfg.run * 0.75) a.pose(c.run, dt, undefined, Math.max(0.7, this.speed / 4.2));
+    else if (this.speed > 0.25) a.pose(c.walk, dt, undefined, Math.max(0.7, this.speed / 1.4));
+    else a.pose(c.idle, dt, 0, 1, 5);
   }
 
   /** A Gobkit body: Idle, Walk, Run, Attack, Hit, Death and Special (the minion: idle, attack, dead only). */

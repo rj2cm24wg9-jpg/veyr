@@ -17,6 +17,7 @@ import {
   Frame, barrel, bellFrame, bench, cabbages, cart, cottage, crate, fence, hay, lamp, palisade, put, sack, signpost, skep, smithy, stall, toyBlock, trough, well, woodpile, workbench, type Ctx, type Glow,
 } from "./props";
 import { buildVillageHouse } from "./village-kit";
+import { MESHY, placeMeshy, type Spot } from "./meshyprops";
 
 export type NodeKind = "flint" | "wood" | "fibre" | "stone" | "copper" | "iron";
 export type { NodeDef } from "./nodes";
@@ -114,6 +115,16 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean }): Overwor
   for (let i = 0; i < 4; i++) crate(ctx, 13.8 + (i % 2) * 0.8, 3.2 + Math.floor(i / 2) * 0.8, 0.65, i);
   barrel(ctx, 8.6, 3.1);
   sack(ctx, 9.4, 2.7);
+  // MESHY-19 (Meshy library, CC-BY-4.0): drums by the barrel, a hammer leaning at the workbench, a crossbow on the crates
+  const at = (x: number, z: number, yaw: number, s = 1, up = 0, lean = 0): Spot => ({ x, y: h(x, z) + up, z, yaw, s, lean });
+  void placeMeshy(root, MESHY.drum, [at(10.1, 3.4, 0.4), at(10.7, 2.5, 2.1)], "prop");
+  col.circle(10.1, 3.4, 0.45);
+  col.circle(10.7, 2.5, 0.45);
+  void placeMeshy(root, MESHY.hammer, [at(4.7, 15.1, -0.5, 1, 0, 0.18)], "prop");
+  // the Mossmound Guardian (unrigged, so a standing figure, not an actor): inside the south gate, beside the road
+  void placeMeshy(root, MESHY.guardian, [at(-6.4, -21.6, -0.9)], "prop");
+  col.circle(-6.4, -21.6, 1.0);
+  void placeMeshy(root, MESHY.crossbow, [at(13.8, 3.2, 0.5, 1, 0.65)], "prop");
   anchors.chest = new THREE.Vector3(-7.9, 0, -15.6);
   anchors.bed = new THREE.Vector3(-7.4, 0, -11.9);
   // bedroll and chest outside the home door
@@ -182,6 +193,9 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean }): Overwor
     col.circle(x, z, giant.radius + 0.8);
   }
 
+  const birches: Spot[] = [];
+  const birchesFar: Spot[] = [];
+  const boulders: Spot[] = [];
   const spacing = 6.2;
   for (let gx = BOUNDS.minX + 3; gx < GATE.x - 4; gx += spacing)
     for (let gz = BOUNDS.minZ + 3; gz < BOUNDS.maxZ - 2; gz += spacing) {
@@ -204,6 +218,12 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean }): Overwor
       const yaw = r() * Math.PI * 2;
       const sy = s * (0.9 + r() * 0.25);
       if (pointInPlot(x, z, 2)) continue;
+      // MESHY-19: some of the young trees and beeches round the village are Meshy birches (same spot, same trunk circle)
+      if ((k === "young" || k === "beech") && nearVillage && ((Math.floor(x * 7.3) ^ Math.floor(z * 5.1)) & 3) === 0) {
+        (dv < 36 ? birches : birchesFar).push({ x, y: h(x, z) - 0.1, z, yaw, s: s * 0.9 + 0.1 });
+        col.circle(x, z, 0.3 * s + 0.15);
+        continue;
+      }
       forest.add("leaf", M.foliage, tg.whole, x, h(x, z) - 0.15, z, yaw, s, sy, true, sway(k));
       col.circle(x, z, radiusOf(k) * s + 0.15);
     }
@@ -239,8 +259,14 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean }): Overwor
       const sc = 0.35 + r() * 0.85;
       const yaw = r() * 6, sy = sc * (0.75 + r() * 0.5);
       if (!plot) {
-        flat(rockGeos[i % 2], x, y - 0.1 * sc, z, yaw, sc, sy);
-        if (sc > 0.8) col.circle(x, z, sc * 0.75);
+        // MESHY-19: now and then a big rock near the village is a Meshy boulder (the same collision circle)
+        if (sc > 0.95 && dv < 80 && (i & 7) === 0) {
+          boulders.push({ x, y: y - 0.12, z, yaw, s: sc * 0.85 });
+          col.circle(x, z, sc * 0.75);
+        } else {
+          flat(rockGeos[i % 2], x, y - 0.1 * sc, z, yaw, sc, sy);
+          if (sc > 0.8) col.circle(x, z, sc * 0.75);
+        }
       }
     } else if (roll < 0.473) {
       const yaw = r() * 6, s = 0.6 + r() * 0.6;
@@ -256,6 +282,9 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean }): Overwor
       if (!plot) flat(mushG, x, y, z, yaw, s);
     }
   }
+  void placeMeshy(root, MESHY.birch, birches, "foliage");
+  void placeMeshy(root, MESHY.birchLod1, birchesFar, "foliage");
+  void placeMeshy(root, MESHY.boulder, boulders, "prop");
   // grass: village verges, clearings, path edges, the road
   for (let i = 0; i < 34000; i++) {
     const x = BOUNDS.minX + 10 + r() * (GATE.x - BOUNDS.minX - 14);

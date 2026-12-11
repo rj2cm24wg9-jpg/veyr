@@ -101,11 +101,11 @@ export function buildMeshy20(parent: THREE.Object3D, groundAt: (x: number, z: nu
     col.circle(2.6, 11.2, 0.4);
   }, () => {});
   // outside the east gate, facing the village
-  void single(MESHY20.demon, { x: 38, z: -6, yaw: -Math.PI / 2 }, 1.4);
+  void single(MESHY20.demon, { x: 37, z: -2.5, yaw: -Math.PI / 2 - 0.2 }, 1.4);
   // south road scatter and the wildlife
   void instanced(MESHY20.boulder, [
-    { x: -12, z: 40, yaw: 0.5 }, { x: 14, z: 46, yaw: 2.2, scale: 1.2 }, { x: -6, z: 56, yaw: 4.1, scale: 0.8 },
-    { x: 22, z: 30, yaw: 1.3, scale: 0.9 }, { x: -26, z: 34, yaw: 5.6, scale: 1.1 }, { x: 30, z: 52, yaw: 3.3 },
+    { x: -9, z: 35, yaw: 0.5 }, { x: 8, z: 36, yaw: 2.2, scale: 1.2 }, { x: -15, z: 29, yaw: 4.1, scale: 0.8 },
+    { x: 15, z: 30, yaw: 1.3, scale: 0.9 }, { x: -4, z: 26, yaw: 5.6, scale: 1.1 }, { x: 20, z: 36, yaw: 3.3 },
   ], 0.7);
   void single(MESHY20.badger, { x: 42.5, z: 68.5, yaw: 2.4 });
   void single(MESHY20.badger, { x: -31, z: 120.5, yaw: 5.0 });

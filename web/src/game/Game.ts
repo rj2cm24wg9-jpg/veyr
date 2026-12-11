@@ -4,6 +4,8 @@ import { selectDisposable, type Disposable, type DisposeLater, type DisposeResou
 import { rng, seedRng } from "./engine/rng";
 import { hitWindow } from "./engine/anim/markers";
 import { cuesDue, hitFeedback, isSwing, stepIndex, strideFor, swingHit, trailOn } from "./systems/combat/cues";
+import { sweepArc } from "./systems/combat/sweep";
+import { FeedbackGate, clampHitStop, guardFeedback } from "./systems/combat/impact";
 import type { HitEvent } from "./systems/combat/types";
 import { createPost, DEFAULT_GRADE, ZONE_GRADES } from "./engine/post";
 import { ATMOSPHERE, WeatherScaffold, type WeatherKind } from "./engine/atmosphere";
@@ -3371,11 +3373,35 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   /** Sounds the swing's clip asks for between two fractions of the action (markers `sfxAt`). */
   function swingCues(prev: number, next: number) {
     if (!isSwing(P.action)) return;
+    trackFoes();
     for (const c of cuesDue(P.action, prev, next, mainWeapon().id !== "wpn_fists")) if (c.id === "swing") audio.swing(P.action === "heavy");
+  }
+
+  /** Where each foe was on the previous swing frame, so a foe crossing the blade between frames is swept, not skipped (CB-01). */
+  const foeTrail = new WeakMap<object, { x: number; z: number; px: number; pz: number; t: number }>();
+  function trackFoes() {
+    const note = (m: { x: number; z: number }) => {
+      const f = foeTrail.get(m);
+      if (f && playTime - f.t < 0.25) {
+        f.px = f.x;
+        f.pz = f.z;
+        f.x = m.x;
+        f.z = m.z;
+        f.t = playTime;
+      } else foeTrail.set(m, { x: m.x, z: m.z, px: m.x, pz: m.z, t: playTime });
+    };
+    for (const m of mobs) if (m.alive && m.zone === P.zone) note(m);
+    const zb = zoneBoss();
+    if (zb) {
+      note(zb);
+      for (const m of zb.adds) if (m.alive) note(m);
+    }
   }
 
   /** The last blows that connected, newest last (test hook `hits`; the shape MP-07 will validate). */
   const hitEvents: HitEvent[] = [];
+  /** One blow's feedback plays once, however often the same event is reported (CB-02). */
+  const impactGate = new FeedbackGate();
 
   /** A strike, made harder by the marks this character has earned against that kind of foe. */
   const marked = (d: number, kind: string, heavy: boolean) => Math.max(1, Math.round(d * (1 + markVs(marks, kind) + (heavy ? marks.heavy : 0))));
@@ -3394,13 +3420,18 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     // level, the Black Knight's Oath and a Finlay riposte all add to the weapon's own number
     const ripo = riposte > 0 ? (w.id === "wpn_finlay_longsword" ? 2 : 1) + tm.riposte : 1;
     const dmgBase = strikeDamage({ weapon: w, heavy, skillRank: 0, weakness: false, blocking: false, shield: false, defence: 0 }) * statsFor(level).power * (setWorn("bk") ? 1.15 : 1) * ripo * tm.dmg * (1 + (MODIFIERS[mainMod()]?.dmg ?? 0));
-    const tryHit = (x: number, z: number, r: number, hit: (dmg: number) => number, open = false, target = "foe") => {
+    const tryHit = (x: number, z: number, r: number, hit: (dmg: number) => number, open = false, target = "foe", who?: { x: number; z: number }, height = 1.8) => {
       const dx = x - P.x;
       const dz = z - P.z;
       const d = Math.hypot(dx, dz);
       if (d > reach + r) return;
       const ang = Math.abs(Math.atan2(Math.sin(Math.atan2(dx, dz) - P.yaw), Math.cos(Math.atan2(dx, dz) - P.yaw)));
-      if (ang > arc && d > r + 0.4) return;
+      if (ang > arc && d > r + 0.4) {
+        // out of the arc where the foe stands now: did it cross the swung blade since the last frame? (CB-01)
+        const f = who && foeTrail.get(who);
+        const moved = !!f && playTime - f.t < 0.25 && Math.hypot(who!.x - f.px, who!.z - f.pz) < 4;
+        if (!moved || !sweepArc({ x: P.x, y: P.y + 1.2, z: P.z, yaw: P.yaw, arc, reach }, { x: f!.px, z: f!.pz }, { x: who!.x, z: who!.z }, r, height)) return;
+      }
       let dmg = Math.max(1, Math.round(dmgBase * chain * (0.92 + rng() * 0.16)));
       // Smacko: every fourth connecting hit lands twice
       if (w.id === "wpn_smacko" && hits === 0 && (hitChain + 1) % 4 === 0) {
@@ -3440,19 +3471,22 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (behind && (m.state === "idle" || m.state === "tell" || m.state === "active" || m.state === "recover")) return ((openWord = "Backstab"), true);
       return false;
     };
-    for (const m of mobs) if (m.alive && m.zone === P.zone) tryHit(m.x, m.z, m.cfg.radius, (d) => onMobHit(m, marked(d, m.kind, heavy), heavy), opening(m), m.key || m.kind);
+    for (const m of mobs) if (m.alive && m.zone === P.zone) tryHit(m.x, m.z, m.cfg.radius, (d) => onMobHit(m, marked(d, m.kind, heavy), heavy), opening(m), m.key || m.kind, m, m.cfg.height);
     const zb = zoneBoss();
     if (zb) {
-      if (zb.fighting) tryHit(zb.x, zb.z, 1.1, (d) => bossHit(zb, marked(d, "boss_" + zb.def.id, heavy), heavy, false), false, "boss_" + zb.def.id);
-      for (const m of zb.adds) if (m.alive) tryHit(m.x, m.z, m.cfg.radius, (d) => onMobHit(m, marked(d, m.kind, heavy), heavy), opening(m), m.key || m.kind);
+      if (zb.fighting) tryHit(zb.x, zb.z, 1.1, (d) => bossHit(zb, marked(d, "boss_" + zb.def.id, heavy), heavy, false), false, "boss_" + zb.def.id, zb, 1.8);
+      for (const m of zb.adds) if (m.alive) tryHit(m.x, m.z, m.cfg.radius, (d) => onMobHit(m, marked(d, m.kind, heavy), heavy), opening(m), m.key || m.kind, m, m.cfg.height);
     }
     flashes.arc(ax, P.y + 1.15, az, P.yaw, reach * 0.8, P.action === "light3" || heavy, w.id === "wpn_cookie_blade" ? 0xffb0a0 : 0xffe6b8, P.action === "light2");
     if (hits) {
       if (riposte > 0) riposte = 0;
-      audio.hit(heavy);
-      const fb = hitFeedback(hitEvents[hitEvents.length - 1]);
-      hitStop = fb.hitStop;
-      shake = Math.max(shake, fb.shake);
+      const last = hitEvents[hitEvents.length - 1];
+      if (impactGate.take(last)) {
+        audio.hit(heavy);
+        const fb = hitFeedback(last);
+        hitStop = clampHitStop(fb.hitStop);
+        shake = Math.max(shake, fb.shake);
+      }
       combatT = 3;
     }
   }
@@ -3669,8 +3703,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         checkDeeds();
         sparks.burst(20, P.x + Math.sin(P.yaw) * 0.7, P.y + 1.3, P.z + Math.cos(P.yaw) * 0.7, 6, 0xfff0c0, 0.4, 0.2, { up: 1 });
         floater("Parried!", P.x, P.y + 2.2, P.z, "crit");
-        hitStop = 0.12;
-        shake = 0.15;
+        const pg = guardFeedback("parry");
+        hitStop = pg.hitStop;
+        shake = pg.shake;
         return false;
       }
       d = Math.round(d * (P.shield ? 0.3 : 0.6));
@@ -3678,6 +3713,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       P.stamT = 0.8;
       audio.block();
       sparks.burst(8, P.x + Math.sin(P.yaw) * 0.6, P.y + 1.2, P.z + Math.cos(P.yaw) * 0.6, 3, 0xffe0b0, 0.3, 0.15);
+      shake = Math.max(shake, guardFeedback("block").shake);
       if (P.stam <= 0) {
         P.stam = 0;
         P.blocking = false;

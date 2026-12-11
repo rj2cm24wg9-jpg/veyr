@@ -5,6 +5,7 @@ import { rng, seedRng } from "./engine/rng";
 import { hitWindow } from "./engine/anim/markers";
 import { cuesDue, hitFeedback, isSwing, stepIndex, strideFor, swingHit, trailOn } from "./systems/combat/cues";
 import { sweepArc } from "./systems/combat/sweep";
+import { FeedbackGate, clampHitStop, guardFeedback } from "./systems/combat/impact";
 import type { HitEvent } from "./systems/combat/types";
 import { createPost, DEFAULT_GRADE, ZONE_GRADES } from "./engine/post";
 import { ATMOSPHERE, WeatherScaffold, type WeatherKind } from "./engine/atmosphere";
@@ -3377,6 +3378,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   /** The last blows that connected, newest last (test hook `hits`; the shape MP-07 will validate). */
   const hitEvents: HitEvent[] = [];
+  /** One blow's feedback plays once, however often the same event is reported (CB-02). */
+  const impactGate = new FeedbackGate();
 
   /** A strike, made harder by the marks this character has earned against that kind of foe. */
   const marked = (d: number, kind: string, heavy: boolean) => Math.max(1, Math.round(d * (1 + markVs(marks, kind) + (heavy ? marks.heavy : 0))));
@@ -3455,10 +3458,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     flashes.arc(ax, P.y + 1.15, az, P.yaw, reach * 0.8, P.action === "light3" || heavy, w.id === "wpn_cookie_blade" ? 0xffb0a0 : 0xffe6b8, P.action === "light2");
     if (hits) {
       if (riposte > 0) riposte = 0;
-      audio.hit(heavy);
-      const fb = hitFeedback(hitEvents[hitEvents.length - 1]);
-      hitStop = fb.hitStop;
-      shake = Math.max(shake, fb.shake);
+      const last = hitEvents[hitEvents.length - 1];
+      if (impactGate.take(last)) {
+        audio.hit(heavy);
+        const fb = hitFeedback(last);
+        hitStop = clampHitStop(fb.hitStop);
+        shake = Math.max(shake, fb.shake);
+      }
       combatT = 3;
     }
   }
@@ -3675,8 +3681,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         checkDeeds();
         sparks.burst(20, P.x + Math.sin(P.yaw) * 0.7, P.y + 1.3, P.z + Math.cos(P.yaw) * 0.7, 6, 0xfff0c0, 0.4, 0.2, { up: 1 });
         floater("Parried!", P.x, P.y + 2.2, P.z, "crit");
-        hitStop = 0.12;
-        shake = 0.15;
+        const pg = guardFeedback("parry");
+        hitStop = pg.hitStop;
+        shake = pg.shake;
         return false;
       }
       d = Math.round(d * (P.shield ? 0.3 : 0.6));
@@ -3684,6 +3691,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       P.stamT = 0.8;
       audio.block();
       sparks.burst(8, P.x + Math.sin(P.yaw) * 0.6, P.y + 1.2, P.z + Math.cos(P.yaw) * 0.6, 3, 0xffe0b0, 0.3, 0.15);
+      shake = Math.max(shake, guardFeedback("block").shake);
       if (P.stam <= 0) {
         P.stam = 0;
         P.blocking = false;

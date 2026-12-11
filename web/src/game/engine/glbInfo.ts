@@ -16,15 +16,56 @@ export interface GlbInfo {
   images: GlbImage[];
 }
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
-type Gltf = any;
+/** Minimal glTF 2.0 JSON shape — only the fields this reader actually uses. */
+export interface GltfAccessor {
+  count: number;
+}
+export interface GltfPrimitive {
+  indices?: number;
+  attributes?: { POSITION?: number };
+  mode?: number;
+}
+export interface GltfMesh {
+  primitives: GltfPrimitive[];
+}
+export interface GltfNode {
+  mesh?: number;
+  children?: number[];
+  extensions?: {
+    EXT_mesh_gpu_instancing?: { attributes: Record<string, number> };
+  };
+}
+export interface GltfScene {
+  nodes?: number[];
+}
+export interface GltfBufferView {
+  byteOffset?: number;
+  byteLength: number;
+}
+export interface GltfImage {
+  bufferView?: number;
+  uri?: string;
+}
+export interface Gltf {
+  accessors?: GltfAccessor[];
+  meshes?: GltfMesh[];
+  nodes?: GltfNode[];
+  scenes?: GltfScene[];
+  scene?: number;
+  skins?: unknown[];
+  animations?: unknown[];
+  extensionsUsed?: string[];
+  extensionsRequired?: string[];
+  images?: GltfImage[];
+  bufferViews?: GltfBufferView[];
+}
 
 export function readGlb(path: string): GlbInfo {
   const buf = readFileSync(path);
   if (buf.length < 20 || buf.readUInt32LE(0) !== 0x46546c67) throw new Error(`${path}: not a GLB`);
   if (buf.readUInt32LE(4) !== 2) throw new Error(`${path}: glTF version is not 2`);
   let off = 12;
-  let json: Gltf = null;
+  let json: Gltf | null = null;
   let bin: Buffer | null = null;
   while (off + 8 <= buf.length) {
     const len = buf.readUInt32LE(off);
@@ -44,12 +85,13 @@ export function readGlb(path: string): GlbInfo {
     animations: json.animations?.length ?? 0,
     extensionsUsed: json.extensionsUsed ?? [],
     extensionsRequired: json.extensionsRequired ?? [],
-    images: (json.images ?? []).map((img: Gltf) => imageSize(imageBytes(json, bin, img))),
+    images: (json.images ?? []).map((img: GltfImage) => imageSize(imageBytes(json, bin, img))),
   };
 }
 
-function primTris(g: Gltf, p: Gltf): number {
-  const acc = p.indices !== undefined ? g.accessors[p.indices] : g.accessors[p.attributes?.POSITION];
+function primTris(g: Gltf, p: GltfPrimitive): number {
+  const idx = p.indices ?? p.attributes?.POSITION;
+  const acc = idx !== undefined ? g.accessors?.[idx] : undefined;
   if (!acc) return 0;
   const mode = p.mode ?? 4;
   if (mode === 4) return Math.floor(acc.count / 3);
@@ -61,7 +103,7 @@ function sceneTris(g: Gltf): { tris: number; primitives: number } {
   let tris = 0;
   let primitives = 0;
   const addMesh = (mi: number, copies: number) => {
-    for (const p of g.meshes[mi].primitives) { tris += primTris(g, p) * copies; primitives += 1; }
+    for (const p of g.meshes?.[mi]?.primitives ?? []) { tris += primTris(g, p) * copies; primitives += 1; }
   };
   const scene = g.scenes?.[g.scene ?? 0];
   if (scene && g.nodes) {
@@ -69,10 +111,11 @@ function sceneTris(g: Gltf): { tris: number; primitives: number } {
     const visit = (ni: number) => {
       if (seen.has(ni)) return;
       seen.add(ni);
-      const n = g.nodes[ni];
+      const n = g.nodes?.[ni];
+      if (!n) return;
       if (n.mesh !== undefined) {
         const inst = n.extensions?.EXT_mesh_gpu_instancing;
-        const copies = inst ? g.accessors[Object.values(inst.attributes)[0] as number]?.count ?? 1 : 1;
+        const copies = inst ? g.accessors?.[Object.values(inst.attributes)[0]]?.count ?? 1 : 1;
         addMesh(n.mesh, copies);
       }
       for (const c of n.children ?? []) visit(c);
@@ -84,9 +127,10 @@ function sceneTris(g: Gltf): { tris: number; primitives: number } {
   return { tris, primitives };
 }
 
-function imageBytes(g: Gltf, bin: Buffer | null, img: Gltf): Buffer | null {
+function imageBytes(g: Gltf, bin: Buffer | null, img: GltfImage): Buffer | null {
   if (img.bufferView !== undefined && bin) {
-    const bv = g.bufferViews[img.bufferView];
+    const bv = g.bufferViews?.[img.bufferView];
+    if (!bv) return null;
     const start = bv.byteOffset ?? 0;
     return bin.subarray(start, start + bv.byteLength);
   }

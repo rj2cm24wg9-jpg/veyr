@@ -97,9 +97,10 @@ export const MESHY19: readonly Meshy19Asset[] = [
   },
   {
     // Renamed from boss_orc_warlord_ironclad: check:assets needs a real region
-    // (boss is not one). Unwired for now — no existing boss/elite GLB slot
-    // (Finlay wears the knight body by identity; Boe is a procedural cookie
-    // rig); see the gaps table in meshy19-pack.md §7.
+    // (boss is not one). Wired as the rare elite mob kind "warlord" (WARLORD-01):
+    // MOBS.warlord + MODELS.warlord in play/mobs.ts, spawn wl1 in data/world.ts.
+    // Its Meshy clip names are mapped in CLIP_ALIAS (mobs.ts); the shared clips
+    // target a Blender rig this model does not have, so `adv` cannot animate it.
     key: 'shared_boss_warlord_ironclad', file: 'shared_boss_warlord_ironclad.glb', gateClass: 'boss', tris: 30234,
     sourceFile: '07-bosses-elites/browser-download-20261208T104920.971370150Z-14-Meshy_AI_Ironclad_Orc_Warlord_20261117_animate.glb',
     role: { kind: 'encounter', slot: 'boss_or_elite' },

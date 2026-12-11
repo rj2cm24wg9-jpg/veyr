@@ -24,7 +24,7 @@ import {
 
 export type MobKind =
   | "wolf" | "goblin" | "redcap" | "soldier" | "mouse" | "horse" | "deer"
-  | "bandit" | "deserter" | "hound" | "boar" | "blackwolf" | "kennel_hound" | "kennelmaster"
+  | "bandit" | "deserter" | "hound" | "boar" | "blackwolf" | "kennel_hound" | "kennelmaster" | "warlord"
   | "drowned" | "croc" | "witch" | "black_guard" | "keep_knight" | "crypt_dead"
   | "skeleton" | "zombie" | "ghost" | "necromancer" | "undead_knight" | "standard_bearer" | "grave_confessor";
 
@@ -206,6 +206,20 @@ export const MOBS: Record<MobKind, Cfg> = {
     attacks: [
       A({ name: "whip", range: 4.2, tell: 0.75, active: 0.3, recover: 0.9, shape: 1, size: 4.8, half: 1.15, dmg: 18, lunge: 1, knock: 2, tellPose: "windup", hitPose: "light1", cooldown: 1.6 }),
       A({ name: "slam", range: 3.0, tell: 1.0, active: 0.3, recover: 1.3, shape: 0, size: 2.8, dmg: 22, lunge: 2, knock: 3, tellPose: "charge", hitPose: "heavy", ground: true, cooldown: 2.2 }),
+    ],
+  },
+
+  warlord: {
+    // Rare elite (WARLORD-01): the Meshy Ironclad Orc Warlord, standing with the
+    // redcaps in the Giant Forest. Weaker than the Kennelmaster, far tougher than
+    // a redcap — a fight to walk into on purpose, not a wall. Height 1.85 renders
+    // ~2.2 m: the stock model is ~2.05 units tall (head joint at 1.99) and the
+    // actor scales by height / 1.72.
+    hp: 300, speed: 1.7, run: 3.2, aggro: 14, leash: 30, radius: 0.75, height: 1.85, fireWeak: 1.1, mix: true, mass: 0.4, reel: 0.6, hyper: "attack", cry: "growl", xp: "warlord",
+    loot: MOB_LOOT.warlord,
+    attacks: [
+      A({ name: "chop", range: 3.2, tell: 0.7, active: 0.3, recover: 0.9, shape: 1, size: 4.2, half: 1.0, dmg: 20, lunge: 1, knock: 2, tellPose: "windup", hitPose: "light1", cooldown: 1.6 }),
+      A({ name: "slam", range: 3.0, tell: 1.0, active: 0.3, recover: 1.3, shape: 0, size: 2.8, dmg: 26, lunge: 2, knock: 3, tellPose: "charge", hitPose: "heavy", ground: true, cooldown: 2.4 }),
     ],
   },
 
@@ -739,9 +753,28 @@ const MODELS: Partial<Record<MobKind, Worn>> = {
   bandit: { urls: [GOB.boar, GOB.queen], gob: true, tint: 0xffffff },
   deserter: { urls: [ADV.knight], adv: true, tint: 0xa88868 },
   kennelmaster: { urls: [GOB.werewolf], gob: true, tint: 0xffffff },
+  // WARLORD-01: the Meshy Ironclad Orc Warlord as a rare elite. Its own colours
+  // (tint 0xffffff) and its designed head proportions (head: 1 — no 0.58 shrink).
+  // Its clips are Meshy-named, not the shared set; see CLIP_ALIAS below.
+  warlord: { urls: ["/models/shared_boss_warlord_ironclad.glb"], tint: 0xffffff, head: 1 },
   witch: { urls: [ADV.mage], adv: true, tint: 0x8a70a0, head: 0.7, roughness: 0.96, emissive: 0x261033, emissiveIntensity: 0.12 },
   black_guard: { urls: [ADV.knight], adv: true, tint: 0x5a5a66 },
   keep_knight: { urls: [GOB.knight], gob: true, tint: 0xffffff },
+};
+/** Meshy-named clips: the Warlord's GLB carries its own clip names (Running, Walking,
+ *  Attack, Axe_Spin_Attack), not the shared adventurer set — and the shared clips
+ *  target a Blender rig the Warlord does not have, so `adv` cannot animate it.
+ *  Death/Hit/Idle have no Warlord equivalent: those states hold the last pose
+ *  (the corpse sinks after 3.5 s, as for every mob). */
+const CLIP_ALIAS: Partial<Record<MobKind, Partial<Record<string, string>>>> = {
+  warlord: {
+    Walking_A: "Walking",
+    Running_A: "Running",
+    "1H_Melee_Attack_Chop": "Attack",
+    "1H_Melee_Attack_Slice_Diagonal": "Attack",
+    "1H_Melee_Attack_Stab": "Attack",
+    "2H_Melee_Attack_Chop": "Axe_Spin_Attack",
+  },
 };
 // height of the stock model once its head is shrunk to the game's proportions
 const MODEL_HEIGHT = 1.72;
@@ -888,17 +921,21 @@ export class Mob {
       else a.pose(this.aggro || this.id % 3 ? "Idle" : "Eating", dt, undefined, 1, 5);
       return;
     }
-    if (this.state === "dead") a.pose("Death_A", dt, Math.min(1, this.deadT / a.duration("Death_A")), 1, 20);
-    else if (this.state === "stagger") a.pose("Hit_A", dt, Math.min(1, 1 - this.t / 0.7), 1, 20);
+    // Shared pose name first; a Meshy-named clip (the Warlord) when the shared
+    // name is absent — the animateGob `clip()` precedent. Unmapped names pass
+    // through unchanged, so every other kind poses exactly as before.
+    const cn = (name: string) => (a.has(name) ? name : CLIP_ALIAS[this.kind]?.[name] ?? name);
+    if (this.state === "dead") a.pose(cn("Death_A"), dt, Math.min(1, this.deadT / a.duration(cn("Death_A"))), 1, 20);
+    else if (this.state === "stagger") a.pose(cn("Hit_A"), dt, Math.min(1, 1 - this.t / 0.7), 1, 20);
     else if (this.state === "tell" && this.atk?.tellPose === "cast") a.pose(a.has("Spellcast_Raise") ? "Spellcast_Raise" : "Spellcast_Shoot", dt, k * (a.has("Spellcast_Raise") ? 0.9 : 0.15), 1, 14);
     else if (this.state === "active" && this.atk?.tellPose === "cast") a.pose("Spellcast_Shoot", dt, 0.15 + k * 0.5, 1, 30);
-    else if (this.state === "tell") a.pose(this.swing, dt, k * 0.42, 1, 14);
-    else if (this.state === "active") a.pose(this.swing, dt, 0.42 + k * 0.38, 1, 30);
+    else if (this.state === "tell") a.pose(cn(this.swing), dt, k * 0.42, 1, 14);
+    else if (this.state === "active") a.pose(cn(this.swing), dt, 0.42 + k * 0.38, 1, 30);
     else {
       if (this.state === "recover") this.swing = this.cfg.unarmed && a.has("Unarmed_Melee_Attack_Punch_A") ? (rng() < 0.5 ? "Unarmed_Melee_Attack_Punch_A" : "Unarmed_Melee_Attack_Punch_B") : this.kind === "undead_knight" || this.kind === "kennelmaster" ? "2H_Melee_Attack_Chop" : this.id % 2 ? "1H_Melee_Attack_Slice_Diagonal" : rng() < 0.5 ? "1H_Melee_Attack_Chop" : "1H_Melee_Attack_Stab";
-      if (this.speed > this.cfg.run * 0.75) a.pose("Running_A", dt, undefined, this.speed / 4.2);
-      else if (this.speed > 0.25) a.pose(a.has("Walking_D_Skeletons") ? "Walking_D_Skeletons" : "Walking_A", dt, undefined, this.speed / 1.5);
-      else a.pose(this.aggro && a.has("Idle_Combat") ? "Idle_Combat" : "Idle", dt, undefined, 1, 5);
+      if (this.speed > this.cfg.run * 0.75) a.pose(cn("Running_A"), dt, undefined, this.speed / 4.2);
+      else if (this.speed > 0.25) a.pose(a.has("Walking_D_Skeletons") ? "Walking_D_Skeletons" : cn("Walking_A"), dt, undefined, this.speed / 1.5);
+      else a.pose(this.aggro && a.has("Idle_Combat") ? "Idle_Combat" : cn("Idle"), dt, undefined, 1, 5);
     }
   }
 

@@ -317,7 +317,7 @@ export function Online({ api, back, newCharacter, solo = false }: { api: GameApi
   else if (phase === "chars")
     body = (
       <>
-        {head("My Characters", back)}
+        {head(solo ? "My Characters · Single Player" : "My Characters · Online", back)}
         {imported > 0 && (
           <p className="vm-note">
             {solo
@@ -326,7 +326,7 @@ export function Online({ api, back, newCharacter, solo = false }: { api: GameApi
           </p>
         )}
         <div className="vm-cards vm-scroll">
-          {profile?.characters.length === 0 && <p className="vm-sub">No characters yet. Make one; it can visit any world.</p>}
+          {profile?.characters.length === 0 && <p className="vm-sub">No characters yet. Make one; it can visit any world. {solo ? "Characters made under Play are kept in a separate list." : "Characters made in Single Player are kept in a separate list."}</p>}
           {profile?.characters.map((c) => (
             <div key={c.id} className={`vm-card ${c.id === charId ? "last" : ""}`}>
               <div className="vm-card-main">

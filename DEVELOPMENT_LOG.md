@@ -540,3 +540,15 @@
 - **Owner SQL:** re-run `web/server/migrations/GP-maker_hands.sql` (safe to run twice; it does not touch existing `crafts`), after `MP-06_hp_bounds.sql`, then the new `seed.sql`. Until it is run, `vm_use` heals the base amount as today. Re-running `MP-06_hp_bounds.sql` afterwards puts the base `vm_use` back: re-run `GP-maker_hands.sql` after it.
 - **Behaviour note:** existing realm characters start at `crafts = 0` (compatibility policy P1: crafts recorded only on a device are not imported), so nobody gets a bonus on the realm until they craft there. Today's client still heals from its local codex rank; where that is higher than the realm's, the next heartbeat trims HP to what the realm credited. J1-3 makes the client use the realm's count in shared realms.
 - **Not done:** J1-3 (client `makerHeal`, realm rank display, solo backfill), Job 2 (homestead).
+
+## 2026-12-11 — J1-3 (Maker's Hands): the client uses the realm's craft count
+
+- **Task:** issue #50, step J1-3 (after J1-2 above). Client only; no server change (only `rpc.test.mjs` gains client-parity assertions).
+- **Files:** `web/src/game/data/marks.ts`, `web/src/game/data/marks.test.ts`, `web/src/game/Game.ts`, `web/src/net/realm.ts`, `web/src/net/solo.ts`, `web/src/net/solo-crafts.ts` (new), `web/src/net/solo-crafts.test.ts` (new), `web/server/rpc.test.mjs`, `web/package.json`.
+- **What changed:**
+  - `marks.ts`: `makerPct(crafts)` (whole percent), `makerHeal(base, crafts)` = `round(base * (100 + pct) / 100)`, the same integer formula as `vm_use`, and `makerReconcile(...)` to move HP from the heal shown to the heal the realm saved.
+  - `Game.ts`: `realmCrafts` holds the realm's count in a shared realm, set from `character.crafts` on entry and on every character refresh, and updated from the `crafts` a craft response carries. Healing, the marks view and the mark banners read it in place of the device codex. When `vm_use` answers with `maker_pct` and a different `heal`, HP is moved to what the realm saved. In solo, or on a realm whose character JSON has no `crafts` (feature detection, policy P5), `realmCrafts` stays empty and everything works from the codex exactly as before.
+  - `realm.ts`: optional `crafts` on the character JSON.
+  - `solo.ts` / `solo-crafts.ts`: on solo start, each saved codex's `crafts` is raised into its solo character with `greatest()` (policy P2). It never lowers a count, ignores non-UUID ids and bad codexes, and does nothing on a save without a `crafts` column. Shared realms import nothing from the device (policy P1).
+- **Tests:** `marks.test.ts` (makerPct boundaries, makerHeal equal to the old float formula for every heal item, integer rounding, reconcile), `solo-crafts.test.ts` (backfill on PGlite), and `rpc.test.mjs` now checks `vm_maker_pct` and `vm_use` against the client's `makerPct` and `makerHeal`.
+- **Not done:** Job 2 (homestead, `vm_home_craft`). The homestead craft path already passes its response through the same `crafts` update, so it will follow the realm once that RPC returns `crafts`.

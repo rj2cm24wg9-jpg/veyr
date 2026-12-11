@@ -2,6 +2,7 @@ import { IdbFs, PGlite } from "@electric-sql/pglite";
 import schemaSql from "../../server/schema.sql?raw";
 import seedSql from "../../server/seed.sql?raw";
 import { newerCodex, primeCodex } from "../game/data/codex";
+import { backfillSoloCrafts } from "./solo-crafts";
 import type { ZoneId } from "../game/data/zones";
 import { REALM_API } from "./api";
 import { RealmError, type Backend, type Channel, type ChannelStatus, type PresenceMeta } from "./backend";
@@ -302,6 +303,8 @@ export function soloBackend(): Promise<SoloBackend> {
     } catch {
       /* local storage blocked: the save's own copies stand */
     }
+    // GP-maker (P2): this save is on this device, so its craft counts start from the device's codexes (never lowered)
+    await backfillSoloCrafts(pg, kept);
     const waiting = new Map<string, string>();
     let timer: ReturnType<typeof setTimeout> | null = null;
     const flush = () => {

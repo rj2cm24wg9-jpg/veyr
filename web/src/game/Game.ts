@@ -73,7 +73,7 @@ import { GRAVES, NAME_ALL, NAME_CROWNS, canName, graveLabel, laid, namesLeft } f
 import { BEASTS, DEEDS, TIPS, freshCodex, loadCodex, saveCodex, type Codex } from "./data/codex";
 import { REMATCH, RUMOURS, rematchCrowns, cardView, charmKey, charms, trophies, trophyLines, nextRumour, placesView, remark, studyNext, studyNotes, studyRank } from "./data/renown.ts";
 import type { Card, Charm, PlaceView } from "./data/renown.ts";
-import { MARKS, RANK_NAMES, markBonuses, markBoon, markRank, markVs, marksView, type MarkView } from "./data/marks.ts";
+import { MARKS, RANK_NAMES, makerHeal, makerReconcile, markBonuses, markBoon, markRank, markVs, marksView, type MarkView } from "./data/marks.ts";
 import { BUILD, BUILD_LIMIT, PLOT, emptyHomestead, homesteadBed, pieceKey, pieceKinds, piecePoint, piecesNear, pieceTier, placementIssue, pointInPlot, price, removalIssue, snapPiece, storageOf, type BuildAction, type Piece, type PieceKind } from "./systems/homestead";
 import { BASE_STATION_REACH, baseStationForPiece } from "./data/base-stations";
 import { baseCraftLock, baseStationNeed, storedCount } from "./systems/base-craft";
@@ -709,6 +709,20 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let banner: Hud["banner"] = null;
   let codex: Codex = freshCodex();
   let codexId = "local";
+  /**
+   * GP-maker: the craft count a shared realm keeps for this character (vm_char_json's `crafts`). Null in
+   * single player, offline, and on a realm that keeps no count: there the device's codex counts, as before.
+   * Device crafts are never sent to a shared realm; the realm's own count is the one it heals by.
+   */
+  let realmCrafts: number | null = null;
+  /** The craft count Maker's Hands is judged on here. */
+  const makerCrafts = () => realmCrafts ?? codex.crafts;
+  /** The codex as the marks read it: in a shared realm that keeps a count, its count stands for Maker's Hands. */
+  const markCodex = (): Codex => (realmCrafts === null ? codex : { ...codex, crafts: realmCrafts });
+  /** A count the shared realm reported (in a character, or after a craft); ignored where it keeps none. */
+  function noteRealmCrafts(n: unknown) {
+    if (realmCrafts !== null && typeof n === "number" && Number.isFinite(n)) realmCrafts = Math.max(0, Math.floor(n));
+  }
   let marks = markBonuses({ c: codex, deaths: 0 });
   let dodgedAt = 0;
   let tip: Hud["tip"] = null;
@@ -1190,7 +1204,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function syncBelt() {
     const hips = playerActor?.node("chest");
     if (!hips || !playerActor) return;
-    const cs = charms(marksView({ c: codex, deaths }));
+    const cs = charms(marksView({ c: markCodex(), deaths }));
     const key = charmKey(cs);
     if (key === beltKey && belt?.parent === hips) return;
     beltKey = key;
@@ -3035,7 +3049,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     else lines = pick(L.villager);
     // people notice what the March has made of you, once per change
     if (!end && lines.length === 1) {
-      const r = remark(marksView({ c: codex, deaths }));
+      const r = remark(marksView({ c: markCodex(), deaths }));
       if (r && remarked[id] !== r.key) {
         remarked[id] = r.key;
         lines = [r.line, ...lines];
@@ -4066,6 +4080,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           setItems(res.items);
           audio.craft();
           codex.crafts++;
+          // a realm homestead craft (vm_home_craft) will report the realm's count; the solo one has none
+          noteRealmCrafts((res as { crafts?: unknown }).crafts);
           checkDeeds();
           say(item(res.made).name + " crafted at home.");
           push();
@@ -4093,12 +4109,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
       // the server checks the station from your last known position, so tell it where you are first
       const go = r.station === "hand" ? Promise.resolve() : heartbeat();
-      go.then(() => rpc<{ items: StackJson[]; made: string }>("vm_craft", { p_recipe: id, p_station: stationNear }))
+      go.then(() => rpc<{ items: StackJson[]; made: string; crafts?: number }>("vm_craft", { p_recipe: id, p_station: stationNear }))
         .then((res) => {
           setItems(res.items);
           const made = item(res.made);
           audio.craft();
           codex.crafts++;
+          noteRealmCrafts(res.crafts);
           checkDeeds();
           say(made.name + " crafted" + (made.slot === "main" && !made.moveset.includes("pick") ? " and equipped" : ""));
           if (made.id === "wpn_stone_knife") {
@@ -4214,8 +4231,18 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const next = consume(items, d.id, 1);
       if (!next) return;
       items = next;
-      if (online) rpc<{ items: StackJson[] }>("vm_use", { p_uid: id }, false).then((r) => setItems(r.items)).catch(netError);
-      const heal = Math.round(d.heal * (1 + marks.draught));
+      const heal = makerHeal(d.heal, makerCrafts());
+      const before = P.hp;
+      const o = online;
+      if (o) rpc<{ items: StackJson[]; heal?: number; maker_pct?: number }>("vm_use", { p_uid: id }, false).then((r) => {
+        setItems(r.items);
+        // A realm that adds the Maker's Hands bonus itself (it reports maker_pct) saved its own heal: show that one,
+        // so the next heartbeat neither loses a bonus nor reports one the realm did not give. An older realm reports
+        // no maker_pct and is left exactly as before.
+        if (online !== o || typeof r.maker_pct !== "number" || typeof r.heal !== "number" || r.heal === heal || P.hp <= 0) return;
+        P.hp = makerReconcile(P.hp, before, heal, r.heal, P.maxHp);
+        push();
+      }).catch(netError);
       P.hp = Math.min(P.maxHp, P.hp + heal);
       elementsVisuals.cast("Aegis", new THREE.Vector3(P.x, P.y + 1, P.z));
       floater("+" + heal, P.x, P.y + 2, P.z, "heal");
@@ -6093,7 +6120,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (RUMOURS[id]) showBanner("HIDDEN PLACE FOUND", RUMOURS[id].name);
   }
   function checkMarks(fallen: number, quiet = false) {
-    const x = { c: codex, deaths: fallen };
+    const x = { c: markCodex(), deaths: fallen };
     marks = markBonuses(x);
     for (const m of MARKS) {
       const r = markRank(m, m.count(x));
@@ -6174,7 +6201,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (playTime > 45) showTip("radar");
   }
   function codexView(): NonNullable<Hud["codex"]> {
-    const mv = marksView({ c: codex, deaths });
+    const mv = marksView({ c: markCodex(), deaths });
     const places = placesView(codex.r, placeFound);
     return {
       beasts: Object.entries(BEASTS).map(([id, b]) => {
@@ -6328,6 +6355,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   function applyChar(c: CharacterJson, announce = true) {
     bookQuietUntil = performance.now() + 5000;
+    noteRealmCrafts(c.crafts);
     applyProgress({ xp: c.xp, level: c.level, xp_lo: c.xp_lo, xp_hi: c.xp_hi, max_hp: c.max_hp, quests: c.quests, kill_counts: c.kill_counts }, announce);
   }
 
@@ -6523,6 +6551,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     for (const r of o.remotes.values()) r.remove();
     o.remotes.clear();
     online = null;
+    realmCrafts = null;
     seamState.clear();
     strikeIds.clear();
     miningBusy = false;
@@ -6807,6 +6836,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         if (saved) Object.assign(companion.save, readCompanion(JSON.parse(saved)));
       } catch { /* storage is optional */ }
       codex = loadCodex(codexId);
+      // GP-maker: a shared realm that keeps a craft count heals by it; single player and older realms keep the codex
+      realmCrafts = !realm.solo && typeof c.crafts === "number" && Number.isFinite(c.crafts) ? Math.max(0, Math.floor(c.crafts)) : null;
       talents = cleanTalents(codex.tal, c.level);
       baseMaxHp = c.max_hp;
       applyTalents();
@@ -7073,7 +7104,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     },
     prompt: () => prompt,
     /** read-only, for the campaign bot's report */
-    progress: () => ({ level, xp, deaths, marks: marksView({ c: codex, deaths }).map((m) => ({ id: m.id, rank: m.rank, have: m.have })) }),
+    progress: () => ({ level, xp, deaths, marks: marksView({ c: markCodex(), deaths }).map((m) => ({ id: m.id, rank: m.rank, have: m.have })) }),
     objective: () => {
       const s = snapshot();
       return { text: s.objective, sub: s.objectiveSub, bearing: s.bearing, dist: s.dist, quests: { ...quests }, level };

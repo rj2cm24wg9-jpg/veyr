@@ -9,7 +9,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { openDb } from "./db.mjs";
 import { BOSSES, bossHp } from "../src/game/data/bosses.ts";
 import { ITEMS, RECIPES } from "../src/game/data/items.ts";
-import { MARKS, markRank } from "../src/game/data/marks.ts";
+import { MARKS, makerHeal, makerPct, markRank } from "../src/game/data/marks.ts";
 import { ORES, SEAMS, seamDrops } from "../src/game/data/mining.ts";
 import { LEVEL_CAP, LEVEL_XP, MOB_XP, levelOf, statsFor } from "../src/game/data/progression.ts";
 import { QUESTS } from "../src/game/data/quests.ts";
@@ -2458,7 +2458,7 @@ test("GP-maker: the migration runs twice on a schema without the block and leave
 
 // ------------------------------------------------------------------ GP-maker (J1-2): the realm adds the verified bonus
 const MAKER = MARKS.find((m) => m.id === "maker");
-/** The bonus marks.ts gives for a craft count, in whole percent. */
+/** The bonus marks.ts gives for a craft count, in whole percent, worked out here from the mark itself. */
 const makerPctOf = (n) => { const r = markRank(MAKER, n); return r ? Math.round(MAKER.give[r - 1] * 100) : 0; };
 /** What a heal item heals at that bonus, rounded as the realm rounds. */
 const makerHealOf = (heal, pct) => Math.round((heal * (100 + pct)) / 100);
@@ -2477,7 +2477,9 @@ test("GP-maker J1-2: vm_maker_pct follows marks.ts at every count, from the seed
   const cfg = (await one("select value from vm_config where key = 'mark_maker'")).value;
   assert.deepEqual(cfg, { at: [...MAKER.at], pct: MAKER.give.map((g) => Math.round(g * 100)) });
   for (let n = 0; n <= 100; n++) {
-    assert.equal((await one("select vm_maker_pct($1) as p", [n])).p, makerPctOf(n), "crafts " + n);
+    const p = (await one("select vm_maker_pct($1) as p", [n])).p;
+    assert.equal(p, makerPctOf(n), "crafts " + n);
+    assert.equal(p, makerPct(n), "the client's makerPct agrees at " + n);
   }
   for (const n of [500, 100000]) assert.equal((await one("select vm_maker_pct($1) as p", [n])).p, 30);
   assert.equal((await one("select vm_maker_pct(null) as p")).p, 0);
@@ -2517,6 +2519,8 @@ test("GP-maker J1-2: every heal item at every rank heals what the client compute
       await setHp(s.c.id, 1, 1000);
       const used = await useOne(s, d.id);
       assert.equal(used.heal, makerHealOf(d.heal, pct), `${d.id} at +${pct}%`);
+      assert.equal(used.heal, makerHeal(d.heal, crafts), `the client's makerHeal agrees: ${d.id} at ${crafts} crafts`);
+      assert.equal(used.maker_pct, makerPct(crafts));
       assert.equal((await hpRow(s.c.id)).hp, 1 + makerHealOf(d.heal, pct));
     }
   }

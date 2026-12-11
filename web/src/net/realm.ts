@@ -32,6 +32,8 @@ export type CharacterJson = {
   xp_hi?: number;
   crowns?: number;
   kill_counts?: Record<string, number>;
+  /** GP-maker: crafts the realm has counted for this character (absent on a realm that keeps no count) */
+  crafts?: number;
   quests?: Record<string, { s: number; b: number; done: boolean }>;
 };
 

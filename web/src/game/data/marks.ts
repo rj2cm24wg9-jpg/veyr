@@ -47,6 +47,36 @@ export function markRank(m: MarkDef, n: number): number {
   return n >= m.at[2] ? 3 : n >= m.at[1] ? 2 : n >= m.at[0] ? 1 : 0;
 }
 
+const MAKER = MARKS.find((m) => m.id === "maker")!;
+
+/**
+ * Maker's Hands in whole percent for a craft count (0 below rank I). The realm's vm_maker_pct reads the
+ * same ranks from vm_config 'mark_maker', which gen-seed.mjs builds from this mark.
+ */
+export function makerPct(crafts: number): number {
+  const r = markRank(MAKER, crafts);
+  return r ? Math.round(MAKER.give[r - 1] * 100) : 0;
+}
+
+/**
+ * What a heal item heals with the Maker's Hands bonus earned by `crafts`. Whole percent, so
+ * heal * (100 + pct) is exact and this rounds exactly as the realm's vm_use does.
+ */
+export function makerHeal(base: number, crafts: number): number {
+  return Math.round((base * (100 + makerPct(crafts))) / 100);
+}
+
+/**
+ * HP after the realm reports the heal it saved (`realmHeal`) for a use the client already showed as `shownHeal`,
+ * starting from `before`. Moves the current HP by the difference the two heals made (each capped at max HP, as
+ * the realm caps it), so damage taken meanwhile stands; never below 1 or above max.
+ */
+export function makerReconcile(hpNow: number, before: number, shownHeal: number, realmHeal: number, maxHp: number): number {
+  const shown = Math.min(maxHp, before + shownHeal);
+  const saved = Math.min(maxHp, before + realmHeal);
+  return Math.max(1, Math.min(maxHp, hpNow + saved - shown));
+}
+
 export function markBoon(m: MarkDef, rank: number): string {
   if (rank <= 0) return "";
   const g = m.give[rank - 1];

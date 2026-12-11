@@ -535,3 +535,41 @@
 - **Decisions:** a mark behaves exactly like `mod` — it is lost when the item is traded, bought, sold, looted or used up. Stacking is a documented limitation: crafting into a traded bandage's stack marks the whole stack (pinned by a test using real trade and craft calls). `vm_use` still works on a realm without the maker column (no bonus, no error, whichever migration runs first).
 - **Tests:** `server/rpc.test.mjs` 96 passed, 0 failed (87 baseline + 9 new J1-2 tests); new tests were checked to fail when the mark/bonus is broken in a scratch copy. `tsc --noEmit` clean. Two J1-1 tests now re-run `GP-maker_marks.sql` when restoring today's functions; the J1-1 frozen-file check skips the two functions J1-2 replaced; the B14 test ignores `maker` on old items, as it already did for `mod`.
 - **Not done:** J1-3 (client rank display). Migration order: `MP-06_hp_bounds.sql`, `GP-craft_level.sql` → `GP-maker_hands.sql` → `seed.sql` → `GP-maker_marks.sql`.
+
+# J1-3 — Client maker rank display
+Date: 2026-12-11. Base: J1-2 committed locally (316dd40).
+
+## Summary
+The maker's rank is now shown in the client, read from the character JSON the client already fetches (`vm_character` returns `vm_char_json`, which has carried `maker_pct` and `maker_rank` since J1-2). No new RPC, no schema or server changes, no save changes. The rank appears as a gold pill beside the character's name and level in the HUD vitals, and as one line in the marks tab.
+
+## What changed
+- web/src/net/realm.ts — `CharacterJson` gains optional `maker_pct?: number` and `maker_rank?: string` (J1-2 server fields; absent on old realms).
+- web/src/game/Game.ts — `Hud` gains `makerRank: string | null` and `makerPct: number`; module state beside `xp`/`xpHi`; `applyChar` (the character-refresh funnel) captures `c.maker_rank` / `c.maker_pct`; `snapshot()` exposes them beside level/xp.
+- web/src/App.tsx — vitals: rank pill reusing `vm-lvl` in the `vm-name` div; marks tab: one `vm-sub` line.
+- web/src/game/data/makerRank.ts (new) — pure formatter: `MAKER_RANKS`, `makerPctClamped`, `makerRankTitle`, `makerRankLine`. No imports, no DOM, no network.
+- web/src/game/data/makerRank.test.ts (new) — 10 tests; added to the `package.json` test list (line 9 kept at column 0 with its trailing comma, exactly as in the file).
+- web/package.json — test script gains `src/game/data/makerRank.test.ts` after `marks.test.ts`.
+
+## Design decisions
+- The pill shows for all four ranks including "Unmarked" (it advertises the system and proves the feature on a fresh character). It is hidden only when `maker_rank` is absent — old realms without J1-2.
+- The pill shows the rank name only; the percent lives in its title tooltip, e.g. "Maker 42% — Journeyman Maker". At 0%, or with no percent, the tooltip shows just the rank name.
+- Marks tab line: "Maker — Journeyman Maker (42%)", percent omitted at 0. It sits outside the codex card block, so it shows even with no codex card.
+- No new CSS: the pill reuses `vm-lvl` (gold pill), the marks line reuses `vm-sub`.
+- `maker_rank` is used exactly as the server returns it (display name, not a key); there is no client-side rank mapping. `maker_pct` is a 0–100 integer; the helper clamps and rounds defensively.
+- The corrected `snapshot()` bearing line (`bearing = Math.atan2(Math.sin(ang - camYaw), Math.cos(ang - camYaw));`) is in the repo as-is; this patch does not touch it.
+
+## Tests
+- 10 new tests in `makerRank.test.ts`: ladder order; title with and without pct; pct clamping and rounding; null rank (old realm); marks line; `CharacterJson` with and without maker fields (JSON.parse literals, per the `marks.test.ts` precedent); `Hud` carrying the fields, and `Hud` without them.
+- Hud population itself is NOT unit-tested: `snapshot()` is a closure inside `mountGame`, and `Game.ts` cannot be imported in a node test (three.js + DOM). It is covered by `tsc` (Hud type + snapshot return) and by the in-game check below — stated plainly, not claimed otherwise.
+
+## Verification — read this before applying
+- NOT run in this session. This patch was written in a browser session with no terminal or repo checkout, so `git apply --check`, `tsc`, `npm test` and `vite build` could NOT be run here. Nothing below is claimed as passing.
+- After applying, from your repo root (the folder that contains `web/`):
+  git apply --check j1-3-client-rank.patch && git apply j1-3-client-rank.patch
+  cd web
+  node --experimental-strip-types --test src/game/data/makerRank.test.ts
+  npm test
+  npx tsc --noEmit && npx vite build
+- Expect 371 tests in the full checkout (361 from J1-2 + 10 new). In the web/-only zip the 6 pre-existing baseline failures remain (missing repo-root files and the audio delivery check), as in J1-2.
+- In-game check: on a J1-2 realm, enter a character and confirm the rank pill beside the name/level and the marks-tab line; on an old realm without J1-2, confirm no pill or line and no error.
+- No server, schema, RPC, save, item, stat, recipe, AI or homestead changes. Nothing pushed, deployed or spent. J2 not started.

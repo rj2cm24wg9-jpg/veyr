@@ -147,6 +147,8 @@ export type Hud = {
   xp: number;
   xpLo: number;
   xpHi: number;
+  makerRank: string | null;
+  makerPct: number;
   crowns: number;
   load: number | null;
   homeTravel: boolean;
@@ -684,6 +686,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let level = 1;
   let xpLo = 0;
   let xpHi = LEVEL_XP[1];
+  let makerRank: string | null = null;
+  let makerPct = 0;
   let quests: QuestBook = {};
   /** caches this character already opened in this world */
   const cacheFlags = new Set<string>();
@@ -1438,7 +1442,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
             : [],
         };
       }),
-      level, xp, xpLo, xpHi, crowns: countOf(items, "coin_crown"), load: soloSession() ? packLoad(items) : null, homeTravel: homeTravelEnabled, waystoneNote, defence: gearDefence(), banner,
+      level, xp, xpLo, xpHi, makerRank, makerPct, crowns: countOf(items, "coin_crown"), load: soloSession() ? packLoad(items) : null, homeTravel: homeTravelEnabled, waystoneNote, defence: gearDefence(), banner,
       journal: online && (mode === "journal" || mode === "pause") ? journal(quests, questCtx()) : [],
       shop: mode === "shop" && shopId ? shopView(shopId) : null,
       map: mode === "map" ? mapView() : null,
@@ -6097,6 +6101,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function applyChar(c: CharacterJson, announce = true) {
     bookQuietUntil = performance.now() + 5000;
     applyProgress({ xp: c.xp, level: c.level, xp_lo: c.xp_lo, xp_hi: c.xp_hi, max_hp: c.max_hp, quests: c.quests, kill_counts: c.kill_counts }, announce);
+    makerRank = c.maker_rank ?? null;
+    makerPct = c.maker_pct ?? 0;
   }
 
   let questSyncAt = 0;

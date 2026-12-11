@@ -31,6 +31,9 @@ export type CharacterJson = {
   xp_lo?: number;
   xp_hi?: number;
   crowns?: number;
+  /** maker progress (J1-2): 0-100 percent and display rank name; absent on old realms */
+  maker_pct?: number;
+  maker_rank?: string;
   kill_counts?: Record<string, number>;
   quests?: Record<string, { s: number; b: number; done: boolean }>;
 };

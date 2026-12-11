@@ -5,6 +5,7 @@ import { RARITY_COLOR, SET_BONUS, type Rarity } from "./game/data/items";
 import type { GameApi, Hud, Look, Quality } from "./game/Game";
 import { LOAD_LIMIT } from "./game/rules";
 import { RANK_NAMES } from "./game/data/marks";
+import { makerRankLine, makerRankTitle } from "./game/data/makerRank";
 import { Controls } from "./ui/Controls";
 import { ZoneLoading } from "./ui/ZoneLoading";
 import { Homestead } from "./ui/Homestead";
@@ -532,6 +533,11 @@ function Play({ api, hud }: { api: GameApi; hud: Hud }) {
           <div className="vm-name">
             {hud.name}
             <span className="vm-lvl">Lv {hud.level}</span>
+            {hud.makerRank != null && (
+              <span className="vm-lvl" title={makerRankTitle(hud.makerRank, hud.makerPct) ?? undefined}>
+                {hud.makerRank}
+              </span>
+            )}
           </div>
           <Bar v={hud.hp} max={hud.maxHp} kind="hp" />
           <Bar v={hud.stam} max={hud.maxStam} kind="stam" />
@@ -1081,6 +1087,9 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
         {tab === "marks" && (
           <div className="vm-journal vm-scroll">
             <p className="vm-sub">The March has no classes. What you do, often enough, leaves a mark.</p>
+            {hud.makerRank != null && (
+              <p className="vm-sub">{makerRankLine(hud.makerRank, hud.makerPct)}</p>
+            )}
             {hud.codex?.card && (
               <div className="vm-card">
                 <b>{hud.name}</b>

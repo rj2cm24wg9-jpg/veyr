@@ -13,6 +13,9 @@ import { flatten, tint } from "../engine/kit";
 import { selectDisposable, type DisposeLater } from "../engine/dispose";
 import { shadeTint, wildlifeVariant } from "./wildlife";
 import { GOB, groundActor, loadGobkit, gobkitReady } from "./gobkit";
+import {
+  approachDist, assessDelay, attackGate, canTransition, chaseIntent, flankSide, pickAttack, pickTarget, profileOf, retreatDecision, retreatTime, spacingPush, type Profile,
+} from "./mobai";
 
 /**
  * Enemies. Every attack has a tell (a pose, a ground shape and a sound), an active window,
@@ -776,6 +779,9 @@ export class Mob {
   aggro = false;
   /** circling while others take their turn */
   private waitT = 0;
+  /** AI-01: how this kind behaves (decisions only), and the attack it used last */
+  private ai: Profile;
+  private lastAtk = "";
   /** has already broken and run once this life */
   private cowed = false;
   strafeDir = rng() < 0.5 ? 1 : -1;
@@ -811,6 +817,7 @@ export class Mob {
   constructor(public kind: MobKind, public homeX: number, public homeZ: number, public zone: ZoneId, private env: Env, public respawns = true) {
     PACK.add(this);
     this.cfg = MOBS[kind];
+    this.ai = profileOf(kind);
     const made = makeRig(kind, this.id);
     this.rig = made.rig;
     this.mat = made.mat;
@@ -990,6 +997,24 @@ export class Mob {
     return n;
   }
 
+  /** Living packmates of this world and zone within 10 m (AI-01: spacing, flanking, morale). */
+  private allyPoints() {
+    const out: { x: number; z: number; r: number }[] = [];
+    for (const o of PACK) {
+      if (o === this || o.env !== this.env || !o.alive || o.puppet || o.zone !== this.zone) continue;
+      if (Math.hypot(o.x - this.x, o.z - this.z) > 10) continue;
+      out.push({ x: o.x, z: o.z, r: o.cfg.radius });
+    }
+    return out;
+  }
+
+  /** Players within 10 m that could fight this foe. */
+  private foesNear() {
+    let n = 0;
+    for (const q of this.env.players()) if (!q.dead && q.zone === this.zone && this.distTo(q.x, q.z) < 10) n++;
+    return n;
+  }
+
   stagger(t: number) {
     if (!this.alive) return;
     this.state = "stagger";
@@ -1081,17 +1106,7 @@ export class Mob {
     this.retargetT -= dt;
     if (!this.target || this.retargetT <= 0) {
       this.retargetT = 0.8;
-      let best = this.target;
-      let bd = best ? this.distTo(best.x, best.z) - 3 : 1e9;
-      for (const q of all)
-        if (ok(q)) {
-          const d = this.distTo(q.x, q.z);
-          if (d < bd) {
-            bd = d;
-            best = q;
-          }
-        }
-      this.target = best;
+      this.target = pickTarget(this.target, all.filter(ok), this, 3);
     }
     return this.target ?? env.player;
   }
@@ -1285,7 +1300,8 @@ export class Mob {
           } else {
             this.state = "chase";
             this.aggro = true;
-            this.cd = 0.4 + rng() * 0.6;
+            // AI-01: it watches its target for a moment before it commits to a first attack
+            this.cd = Math.max(0.4 + rng() * 0.6, assessDelay(this.ai, rng()));
             if (this.kind === "wolf") this.sfx.growl();
             else if (this.kind === "goblin" || this.kind === "redcap") this.sfx.shriek();
             else if (this.kind === "soldier" || this.kind === "mouse") this.sfx.wind();
@@ -1326,20 +1342,27 @@ export class Mob {
         }
         if (p === env.player) env.combat(true);
         face(p.x, p.z, 7);
-        let atk: Attack | null = null;
-        if (cfg.mix) {
-          const ok = cfg.attacks.filter((a) => d <= a.range && d >= (a.min ?? 0));
-          atk = ok.length ? ok[Math.floor(rng() * ok.length)] : null;
-        } else atk = cfg.attacks.find((a) => d <= a.range && (this.kind !== "horse" || a.name !== "charge" || d > 4)) ?? null;
+        // AI-01: a foe that is hurt, or outnumbered where its kind allows, breaks off before it commits
+        if (!this.cowed && retreatDecision({ state: this.state, hpFrac: this.hp / this.max, profile: this.ai, foesNear: this.foesNear(), alliesNear: this.allyPoints().length }) === "retreat") {
+          this.cowed = true;
+          this.state = "flee";
+          this.t = retreatTime(rng());
+          env.floater("…", this.x, this.y + cfg.height + 0.6, this.z, "info");
+          break;
+        }
+        const eligible = cfg.attacks.filter((a) => d <= a.range && d >= (a.min ?? 0) && (this.kind !== "horse" || a.name !== "charge" || d > 4));
+        let atk: Attack | null = pickAttack(eligible, !!cfg.mix, this.lastAtk, rng);
         this.waitT -= dt;
-        // melee foes take turns: no more than two wind up on one target at a time
-        if (atk && this.cd <= 0 && !cfg.keep && this.busyOn(p) >= 2) {
+        // melee foes take turns: the profile says how many may wind up on one target at a time
+        const gate = attackGate({ state: this.state, hasTarget: sameZone, cd: this.cd, busy: cfg.keep ? 0 : this.busyOn(p), keeper: !!cfg.keep, maxAttackers: this.ai.maxAttackers, roll: rng() });
+        if (atk && gate.reason === "turn") {
           atk = null;
-          this.cd = 0.35 + rng() * 0.5;
+          this.cd = gate.retry;
           this.waitT = 1;
         }
-        if (atk && this.cd <= 0) {
+        if (atk && gate.ok && canTransition(this.state, "tell")) {
           this.atk = atk;
+          this.lastAtk = atk.name;
           this.state = "tell";
           this.t = atk.tell;
           this.hitDone = false;
@@ -1370,15 +1393,22 @@ export class Mob {
           }
           break;
         }
-        const close = cfg.attacks.length ? Math.min(...cfg.attacks.map((a) => a.range)) * 0.85 : 1;
-        if ((cfg.strafe || this.waitT > 0) && d < 5.5 && this.cd > 0) {
+        const close = approachDist(this.ai, cfg.attacks);
+        const intent = chaseIntent({ d, close, cd: this.cd, waitT: this.waitT, strafe: !!cfg.strafe, circle: this.ai.circle, backoff: this.ai.backoff });
+        if (intent === "circle") {
           want = cfg.speed * 1.3;
           const tx = -(p.z - this.z) * this.strafeDir;
           const tz = (p.x - this.x) * this.strafeDir;
           wantX = tx + (d < 3.2 ? this.x - p.x : p.x - this.x) * 0.6;
           wantZ = tz + (d < 3.2 ? this.z - p.z : p.z - this.z) * 0.6;
-          if (rng() < dt * 0.3) this.strafeDir *= -1;
-        } else if (d > close) {
+          // now and then it picks the side of the target with fewer packmates, so a group fans out
+          if (rng() < dt * 0.3) this.strafeDir = flankSide(this, p, this.allyPoints()) || -this.strafeDir;
+        } else if (intent === "back") {
+          // a deliberate foe steps back out of reach while its attack recovers
+          want = cfg.speed * 0.8;
+          wantX = this.x - p.x;
+          wantZ = this.z - p.z;
+        } else if (intent === "close") {
           want = d > 6 ? cfg.run : cfg.run * 0.7;
           wantX = p.x - this.x;
           wantZ = p.z - this.z;
@@ -1458,6 +1488,16 @@ export class Mob {
       case "stagger":
         if (this.t <= 0) this.state = "chase";
         break;
+    }
+    // AI-01: waiting foes spread out instead of stacking on one spot
+    if (this.state === "chase") {
+      const push = spacingPush(this, this.allyPoints(), cfg.radius, this.ai.personal);
+      if (push.x || push.z) {
+        const l = Math.hypot(wantX, wantZ) || 1;
+        wantX = (want > 0 ? (wantX / l) * want : 0) + push.x * cfg.speed;
+        wantZ = (want > 0 ? (wantZ / l) * want : 0) + push.z * cfg.speed;
+        want = Math.hypot(wantX, wantZ);
+      }
     }
     // movement
     let vx = 0;

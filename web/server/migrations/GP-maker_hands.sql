@@ -21,6 +21,23 @@ begin
   return v_n;
 end $$;
 
+-- Internal: the Maker's Hands bonus, in whole percent, for a craft count the realm kept.
+-- The ranks come from vm_config 'mark_maker' ({"at": [...], "pct": [...]}, seeded from
+-- src/game/data/marks.ts). Without that row there is no bonus: none is safer than a wrong one.
+-- (plpgsql, like vm_note_craft: this block runs before vm_cfg exists, and only a plpgsql body waits until it is called)
+create or replace function vm_maker_pct(p_crafts int) returns int
+language plpgsql stable security definer set search_path = public as $$
+declare v_m jsonb := vm_cfg('mark_maker'); v_r int;
+begin
+  if v_m is null or jsonb_typeof(v_m->'at') <> 'array' then return 0; end if;
+  for v_r in reverse jsonb_array_length(v_m->'at') .. 1 loop
+    if coalesce(p_crafts, 0) >= (v_m->'at'->>(v_r - 1))::int then
+      return coalesce((v_m->'pct'->>(v_r - 1))::int, 0);
+    end if;
+  end loop;
+  return 0;
+end $$;
+
 create or replace function vm_craft(p_player uuid, p_secret text, p_world uuid, p_char uuid, p_recipe text, p_station text) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare v_r vm_recipes; v_in record; v_m vm_members; v_d vm_item_defs; v_n int; v_mod text;
@@ -85,6 +102,36 @@ begin
     'crafts', v_c.crafts, 'weapon', coalesce(v_w, 'Fists'), 'items', vm_items_json(p_char),
     'last_world', v_c.last_world, 'place', v_place);
 end $$;
+
+create or replace function vm_use(p_player uuid, p_secret text, p_char uuid, p_uid text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_d vm_item_defs; v_pct int := 0; v_heal int;
+begin
+  perform vm_own_char(p_player, p_secret, p_char);
+  perform vm_lock_char(p_char);
+  select d.* into v_d from vm_items i join vm_item_defs d on d.id = i.def where i.character_id = p_char and i.uid = p_uid;
+  if not found then raise exception 'You do not have that'; end if;
+  v_heal := case when v_d.kind = 'consumable' then v_d.heal else 0 end;
+  if v_d.kind = 'consumable' and v_d.heal > 0 then
+    if not vm_take_item(p_char, v_d.id, 1) then raise exception 'You do not have that'; end if;
+    -- GP-maker: Maker's Hands, from the craft count the realm kept (read under the lock), never from the client
+    v_pct := vm_maker_pct((select crafts from vm_characters where id = p_char));
+    -- whole percent: heal * (100 + pct) is exact, so the realm and the client can round alike
+    v_heal := round(v_d.heal * (100 + v_pct) / 100.0)::int;
+    -- Keep the RPC's immediate save; any heal clipped here still counts once toward the next heartbeat.
+    update vm_characters set hp = least(max_hp, hp + v_heal),
+      hp_heal_overflow = hp_heal_overflow + greatest(0, hp + v_heal - max_hp)
+      where id = p_char;
+  elsif v_d.slot <> 'none' then
+    perform vm_equip_uid(p_char, p_uid);
+  end if;
+  return jsonb_build_object('items', vm_items_json(p_char), 'heal', v_heal,
+                            'base', case when v_d.kind = 'consumable' then v_d.heal else 0 end, 'maker_pct', v_pct);
+end $$;
+
+insert into vm_config (key, value) values
+  ('mark_maker', '{"at":[8,30,80],"pct":[10,20,30]}'::jsonb)
+on conflict (key) do update set value = excluded.value;
 
 -- ------------------------------------------------------------------ privileges
 do $$

@@ -527,3 +527,16 @@
 - **What changed:** `vm_characters` gains `crafts int` and `craft_counts jsonb` (both default 0/`'{}'`); new internal `vm_note_craft(p_char, p_recipe)` increments both under the caller's `vm_lock_char` and returns the new total; `vm_craft` returns `'crafts'` in its result; `vm_char_json` exposes `'crafts'`. `vm_note_craft` is not in the client API list, so the privileges loop revokes it.
 - **Owner SQL:** `web/server/migrations/GP-maker_hands.sql`, after `MP-06_hp_bounds.sql` and `GP-craft_level.sql`, then the new `seed.sql`; until it is run the realm crafts as today and counts nothing. Re-run `GP-maker_hands.sql` after any re-run of `GP-heal_cap.sql`, `GP-craft_level.sql` or `MP-06_hp_bounds.sql` — those migrations carry the older `vm_craft`, and the maker's version is the current one.
 - **Not done:** J1-2 (`vm_maker_pct`, `mark_maker` config, `vm_use` heal bonus), J1-3 (client rank display), J2 homestead.
+
+## 2026-12-11 — J1-2 (Maker's Hands): the realm adds the verified bonus
+
+- **Task:** issue #50, step J1-2 (after J1-1 above). Server only; no client change.
+- **Files:** `web/server/schema.sql`, `web/server/gen-seed.mjs`, `web/server/seed.sql` (generated), `web/server/migrations/build.mjs`, `web/server/migrations/GP-maker_hands.sql` (generated), `web/server/migrations/MP-06_hp_bounds.sql` (generated), `web/server/rpc.test.mjs`.
+- **What changed:**
+  - New internal `vm_maker_pct(p_crafts)` in the GP-maker block: the Maker's Hands bonus in whole percent, read from `vm_config 'mark_maker'` = `{"at":[8,30,80],"pct":[10,20,30]}`, which `gen-seed.mjs` builds from `MARKS` in `src/game/data/marks.ts`. With no config row it returns 0 (no bonus rather than a wrong one). Not in the client API list, so the privileges loop revokes it.
+  - `vm_use` (same signature) reads the character's `crafts` under its lock and heals `round(heal * (100 + pct) / 100)`, then saves `hp` and `hp_heal_overflow` with that amount, so MP-06's next heartbeat keeps the bonus instead of clamping it away. It returns `heal` (what was healed), `base` (the item's heal) and `maker_pct`. No rank or count is taken from the client.
+  - `GP-maker_hands.sql` now also carries `vm_use` and the `mark_maker` row, so the bonus works before the new `seed.sql` is run.
+  - `build.mjs` `buildHp()` takes the two GP-maker lines out of the `vm_use` it writes into `MP-06_hp_bounds.sql`, and refuses to build if it cannot. MP-06 therefore still runs on a realm without GP-maker and heals the base amount there.
+- **Owner SQL:** re-run `web/server/migrations/GP-maker_hands.sql` (safe to run twice; it does not touch existing `crafts`), after `MP-06_hp_bounds.sql`, then the new `seed.sql`. Until it is run, `vm_use` heals the base amount as today. Re-running `MP-06_hp_bounds.sql` afterwards puts the base `vm_use` back: re-run `GP-maker_hands.sql` after it.
+- **Behaviour note:** existing realm characters start at `crafts = 0` (compatibility policy P1: crafts recorded only on a device are not imported), so nobody gets a bonus on the realm until they craft there. Today's client still heals from its local codex rank; where that is higher than the realm's, the next heartbeat trims HP to what the realm credited. J1-3 makes the client use the realm's count in shared realms.
+- **Not done:** J1-3 (client `makerHeal`, realm rank display, solo backfill), Job 2 (homestead).

@@ -37,13 +37,25 @@ export function build(src = readFileSync(new URL("../schema.sql", here), "utf8")
   ].join("\n\n");
 }
 
+/**
+ * vm_use as MP-06 carries it: the GP-maker lines (the Maker's Hands bonus from the realm's craft count)
+ * are taken out, so MP-06 still runs on a realm without GP-maker_hands.sql and heals the base amount.
+ * GP-maker_hands.sql carries the full vm_use.
+ */
+export function hpUse(src) {
+  const full = cut(src, "create or replace function vm_use(");
+  const use = full.replace(/^ +-- GP-maker:[^\n]*\n +v_pct := vm_maker_pct\([^\n]*\n/m, "");
+  if (use === full || /vm_maker_pct|crafts/.test(use)) throw new Error("build.mjs: could not take the GP-maker lines out of vm_use");
+  return use;
+}
+
 export function buildHp(src = readFileSync(new URL("../schema.sql", here), "utf8")) {
   return [
     "-- MP-06 bounded HP persistence; apply after MP-03. Generated from schema.sql by build.mjs.",
     "-- Safe to run more than once; no existing saved HP is changed.",
     "begin;",
     ...["last_hp_at", "hp_heal_overflow"].map((c) => cut(src, `alter table vm_characters add column if not exists ${c} `, /;\s*$/)),
-    ...["vm_sync_stats", "vm_save_health", "vm_heartbeat", "vm_rest", "vm_use", "vm_died"].map((name) => cut(src, `create or replace function ${name}(`)),
+    ...["vm_sync_stats", "vm_save_health", "vm_heartbeat", "vm_rest", "vm_use", "vm_died"].map((name) => name === "vm_use" ? hpUse(src) : cut(src, `create or replace function ${name}(`)),
     "do $$\n" + cut(src, "declare f record; api text[] := array[", /^end \$\$;\s*$/),
     "commit;",
   ].join("\n\n") + "\n";

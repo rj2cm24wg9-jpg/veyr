@@ -1143,7 +1143,8 @@ on conflict (flag) do update set needs_mob = excluded.needs_mob, needs_flag = ex
 insert into vm_config (key, value) values
   ('cookie_hp', '380'::jsonb),
   ('level_xp', '[0,100,260,490,800,1200,1700,2310,3040,3900,4900,6050,7360,8840,10500,12350,14400,16660,19140,21850,24800,28000,31460,35190,39200]'::jsonb),
-  ('sell_rate', '0.3'::jsonb)
+  ('sell_rate', '0.3'::jsonb),
+  ('mark_maker', '{"at":[8,30,80],"pct":[10,20,30]}'::jsonb)
 on conflict (key) do update set value = excluded.value;
 
 commit;

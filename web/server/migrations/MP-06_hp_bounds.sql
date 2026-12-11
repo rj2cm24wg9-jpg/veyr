@@ -138,22 +138,26 @@ end $$;
 
 create or replace function vm_use(p_player uuid, p_secret text, p_char uuid, p_uid text) returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare v_d vm_item_defs;
+declare v_d vm_item_defs; v_pct int := 0; v_heal int;
 begin
   perform vm_own_char(p_player, p_secret, p_char);
   perform vm_lock_char(p_char);
   select d.* into v_d from vm_items i join vm_item_defs d on d.id = i.def where i.character_id = p_char and i.uid = p_uid;
   if not found then raise exception 'You do not have that'; end if;
+  v_heal := case when v_d.kind = 'consumable' then v_d.heal else 0 end;
   if v_d.kind = 'consumable' and v_d.heal > 0 then
     if not vm_take_item(p_char, v_d.id, 1) then raise exception 'You do not have that'; end if;
+    -- whole percent: heal * (100 + pct) is exact, so the realm and the client can round alike
+    v_heal := round(v_d.heal * (100 + v_pct) / 100.0)::int;
     -- Keep the RPC's immediate save; any heal clipped here still counts once toward the next heartbeat.
-    update vm_characters set hp = least(max_hp, hp + v_d.heal),
-      hp_heal_overflow = hp_heal_overflow + greatest(0, hp + v_d.heal - max_hp)
+    update vm_characters set hp = least(max_hp, hp + v_heal),
+      hp_heal_overflow = hp_heal_overflow + greatest(0, hp + v_heal - max_hp)
       where id = p_char;
   elsif v_d.slot <> 'none' then
     perform vm_equip_uid(p_char, p_uid);
   end if;
-  return jsonb_build_object('items', vm_items_json(p_char), 'heal', case when v_d.kind = 'consumable' then v_d.heal else 0 end);
+  return jsonb_build_object('items', vm_items_json(p_char), 'heal', v_heal,
+                            'base', case when v_d.kind = 'consumable' then v_d.heal else 0 end, 'maker_pct', v_pct);
 end $$;
 
 create or replace function vm_died(p_player uuid, p_secret text, p_world uuid, p_char uuid) returns jsonb

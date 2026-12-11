@@ -9,6 +9,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { openDb } from "./db.mjs";
 import { BOSSES, bossHp } from "../src/game/data/bosses.ts";
 import { ITEMS, RECIPES } from "../src/game/data/items.ts";
+import { MARKS, markRank } from "../src/game/data/marks.ts";
 import { ORES, SEAMS, seamDrops } from "../src/game/data/mining.ts";
 import { LEVEL_CAP, LEVEL_XP, MOB_XP, levelOf, statsFor } from "../src/game/data/progression.ts";
 import { QUESTS } from "../src/game/data/quests.ts";
@@ -2450,6 +2451,190 @@ test("GP-maker: the migration runs twice on a schema without the block and leave
     assert.equal(row.crafts, 5);
     assert.deepEqual(row.craft_counts, { recipe_stone_knife: 5 });
     assert.equal((await pg.query("select vm_note_craft($1::uuid, 'recipe_stone_knife') as n", [ch.id])).rows[0].n, 6);
+  } finally {
+    await pg.close();
+  }
+});
+
+// ------------------------------------------------------------------ GP-maker (J1-2): the realm adds the verified bonus
+const MAKER = MARKS.find((m) => m.id === "maker");
+/** The bonus marks.ts gives for a craft count, in whole percent. */
+const makerPctOf = (n) => { const r = markRank(MAKER, n); return r ? Math.round(MAKER.give[r - 1] * 100) : 0; };
+/** What a heal item heals at that bonus, rounded as the realm rounds. */
+const makerHealOf = (heal, pct) => Math.round((heal * (100 + pct)) / 100);
+const HEAL_ITEMS = Object.values(ITEMS).filter((d) => d.kind === "consumable" && d.heal > 0);
+const setCrafts = (charId, n) => db.pg.query("update vm_characters set crafts = $2 where id = $1", [charId, n]);
+const setHp = (charId, hp, max) => db.pg.query("update vm_characters set hp = $2, max_hp = coalesce($3, max_hp) where id = $1", [charId, hp, max ?? null]);
+const hpRow = (charId) => one("select hp, max_hp, hp_heal_overflow, crafts from vm_characters where id = $1", [charId]);
+/** Give one of def and use it, as the client's useItem does. */
+async function useOne(s, def) {
+  await give(s.c.id, def, 1);
+  const uid = (await me(s)).items.find((i) => i.def === def).uid;
+  return call("vm_use", { ...s.p, p_char: s.c.id, p_uid: uid });
+}
+
+test("GP-maker J1-2: vm_maker_pct follows marks.ts at every count, from the seeded config", async () => {
+  const cfg = (await one("select value from vm_config where key = 'mark_maker'")).value;
+  assert.deepEqual(cfg, { at: [...MAKER.at], pct: MAKER.give.map((g) => Math.round(g * 100)) });
+  for (let n = 0; n <= 100; n++) {
+    assert.equal((await one("select vm_maker_pct($1) as p", [n])).p, makerPctOf(n), "crafts " + n);
+  }
+  for (const n of [500, 100000]) assert.equal((await one("select vm_maker_pct($1) as p", [n])).p, 30);
+  assert.equal((await one("select vm_maker_pct(null) as p")).p, 0);
+  assert.equal((await one("select vm_maker_pct(-5) as p")).p, 0);
+  // without the config row there is no bonus, rather than a wrong one
+  await db.exec("delete from vm_config where key = 'mark_maker'");
+  try {
+    assert.equal((await one("select vm_maker_pct(80) as p")).p, 0);
+  } finally {
+    await db.pg.query("insert into vm_config (key, value) values ('mark_maker', $1::jsonb)", [JSON.stringify(cfg)]);
+  }
+});
+
+test("GP-maker J1-2: vm_use heals each rank's bonus at the rank boundaries", async () => {
+  const s = await setup("MakerRanks");
+  for (const [crafts, pct] of [[0, 0], [7, 0], [8, 10], [29, 10], [30, 20], [79, 20], [80, 30], [500, 30]]) {
+    assert.equal(makerPctOf(crafts), pct, "marks.ts agrees at " + crafts);
+    for (const def of ["cons_bandage", "cons_bread"]) {
+      await setCrafts(s.c.id, crafts);
+      await setHp(s.c.id, 10);
+      const used = await useOne(s, def);
+      const heal = makerHealOf(ITEMS[def].heal, pct);
+      assert.equal(used.heal, heal, `${def} at ${crafts} crafts`);
+      assert.equal(used.base, ITEMS[def].heal);
+      assert.equal(used.maker_pct, pct);
+      assert.equal((await hpRow(s.c.id)).hp, 10 + heal, `${def} at ${crafts} crafts saves the bonus`);
+    }
+  }
+});
+
+test("GP-maker J1-2: every heal item at every rank heals what the client computes", async () => {
+  const s = await setup("MakerParity");
+  for (const d of HEAL_ITEMS) {
+    for (const crafts of [0, ...MAKER.at]) {
+      const pct = makerPctOf(crafts);
+      await setCrafts(s.c.id, crafts);
+      await setHp(s.c.id, 1, 1000);
+      const used = await useOne(s, d.id);
+      assert.equal(used.heal, makerHealOf(d.heal, pct), `${d.id} at +${pct}%`);
+      assert.equal((await hpRow(s.c.id)).hp, 1 + makerHealOf(d.heal, pct));
+    }
+  }
+});
+
+test("GP-maker J1-2: vm_use takes exactly one, never counts, and takes no rank from the client", async () => {
+  const s = await setup("MakerConsume");
+  await setCrafts(s.c.id, 30);
+  await setHp(s.c.id, 10);
+  await give(s.c.id, "cons_bandage", 2);
+  const uid = (await me(s)).items.find((i) => i.def === "cons_bandage").uid;
+  const use = (extra = {}) => call("vm_use", { ...s.p, p_char: s.c.id, p_uid: uid, ...extra });
+  const first = await use();
+  assert.equal(count(first.items, "cons_bandage"), 1, "one taken from the stack");
+  const second = await use();
+  assert.equal(count(second.items, "cons_bandage"), 0, "the last one removes the stack");
+  assert.ok(!second.items.some((i) => i.uid === uid));
+  const after = await hpRow(s.c.id);
+  assert.equal(after.hp, 10 + 2 * makerHealOf(ITEMS.cons_bandage.heal, 20));
+  assert.equal(after.crafts, 30, "using never changes the craft count");
+  // nothing left: refused, and nothing moves
+  await assert.rejects(use(), /You do not have that/);
+  assert.deepEqual(await hpRow(s.c.id), after);
+  // a rank or count sent by a client is not an argument vm_use has
+  await give(s.c.id, "cons_bandage", 1);
+  const fresh = (await me(s)).items.find((i) => i.def === "cons_bandage").uid;
+  for (const extra of [{ p_rank: 3 }, { p_crafts: 80 }, { p_pct: 30 }]) {
+    await assert.rejects(call("vm_use", { ...s.p, p_char: s.c.id, p_uid: fresh, ...extra }), /does not exist/);
+  }
+  assert.equal((await hpRow(s.c.id)).hp, after.hp, "a refused call heals nothing");
+  const sigs = (await db.pg.query("select pg_get_function_identity_arguments(oid) as a from pg_proc where proname = 'vm_use'")).rows.map((r) => r.a);
+  assert.deepEqual(sigs, ["p_player uuid, p_secret text, p_char uuid, p_uid text"]);
+  const { REALM_API } = await import("../src/net/api.ts");
+  assert.ok(!REALM_API.includes("vm_maker_pct"), "vm_maker_pct stays internal");
+  // gear is still equipped through vm_use, with no heal and no bonus
+  const knife = await useOne(s, "wpn_stone_knife");
+  assert.deepEqual([knife.heal, knife.base, knife.maker_pct], [0, 0, 0]);
+  assert.ok(knife.items.find((i) => i.def === "wpn_stone_knife").equipped);
+});
+
+test("GP-maker J1-2: a heal clipped at max HP keeps its bonus in the overflow", async () => {
+  const s = await setup("MakerOverflow");
+  await setCrafts(s.c.id, 80);
+  const { max_hp: max } = await hpRow(s.c.id);
+  await setHp(s.c.id, max - 10);
+  const before = (await hpRow(s.c.id)).hp_heal_overflow;
+  const heal = makerHealOf(ITEMS.cons_bandage.heal, 30);
+  assert.equal((await useOne(s, "cons_bandage")).heal, heal);
+  const row = await hpRow(s.c.id);
+  assert.equal(row.hp, max);
+  assert.ok(Math.abs(row.hp_heal_overflow - (before + heal - 10)) < 1e-9, `overflow ${row.hp_heal_overflow}`);
+});
+
+test("GP-maker J1-2 regression: the next heartbeat keeps the verified bonus, and only the verified bonus", async () => {
+  const heal = (pct) => makerHealOf(ITEMS.cons_bandage.heal, pct);
+  // a rank III maker: what the client shows after the bandage is what the realm keeps
+  const a = await setup("MakerBeat");
+  await setCrafts(a.c.id, 80);
+  await call("vm_heartbeat", hpBeatArgs(a, 50));
+  await hpAnchor(a, 60);
+  assert.equal((await useOne(a, "cons_bandage")).heal, heal(30));
+  const shown = 50 + heal(30);
+  assert.equal((await me(a)).hp, shown);
+  await call("vm_heartbeat", hpBeatArgs(a, shown));
+  assert.equal((await me(a)).hp, shown, "the bonus is no longer clamped away");
+  await call("vm_heartbeat", hpBeatArgs(a, shown + 5));
+  assert.equal((await me(a)).hp, shown, "nothing beyond the verified bonus");
+  // no crafts on the realm: the same report is clamped to the base heal
+  const b = await setup("NoMakerBeat");
+  await call("vm_heartbeat", hpBeatArgs(b, 50));
+  await hpAnchor(b, 60);
+  assert.equal((await useOne(b, "cons_bandage")).heal, heal(0));
+  await call("vm_heartbeat", hpBeatArgs(b, shown));
+  assert.equal((await me(b)).hp, 50 + heal(0), "a client-side rank earns nothing");
+});
+
+test("GP-maker J1-2: MP-06 still equals buildHp and runs without GP-maker; GP-maker_hands.sql then adds the bonus", async () => {
+  const { buildHp, hpUse, HP_FILE } = await import("./migrations/build.mjs");
+  const schema = readFileSync(new URL("./schema.sql", import.meta.url), "utf8");
+  const mp06 = readFileSync(HP_FILE, "utf8");
+  assert.equal(mp06, buildHp(schema), "run `node server/migrations/build.mjs`");
+  assert.ok(!/vm_maker_pct|crafts/.test(mp06), "MP-06 carries no GP-maker lines");
+  assert.throws(() => hpUse(schema.replace(/^ +-- GP-maker:[^\n]*\n/m, "")), /GP-maker/, "the build refuses a vm_use it cannot strip");
+  const maker = readFileSync(new URL("./migrations/GP-maker_hands.sql", import.meta.url), "utf8");
+  const fn = /create or replace function vm_use\([\s\S]*?\nend \$\$;/.exec(schema)[0];
+  assert.ok(maker.includes(fn), "GP-maker_hands.sql carries schema.sql's vm_use");
+  assert.match(maker, /\('mark_maker', '\{"at":\[8,30,80\],"pct":\[10,20,30\]\}'::jsonb\)/);
+  const block = schema.split("-- GP-maker begin\n")[1].split("\n-- GP-maker end")[0];
+  const pg = new PGlite();
+  try {
+    // a realm from before GP-maker: no columns, no helpers
+    await pg.exec(schema.replace(block, ""));
+    await pg.exec(readFileSync(new URL("./seed.sql", import.meta.url), "utf8"));
+    await pg.exec("delete from vm_config where key = 'mark_maker'");
+    const q = async (sql, values = []) => (await pg.query(sql, values)).rows[0];
+    const secret = "before-maker-0123456789abcdef";
+    const { id: playerId } = await q("select vm_register($1) as id", [secret]);
+    const { id: charId } = await q("insert into vm_characters (player_id, name, look, hp) values ($1, 'Old', '{}'::jsonb, 10) returning id", [playerId]);
+    const use = async () => {
+      await q("select vm_add_item($1::uuid, 'cons_bandage', 1)", [charId]);
+      const { uid } = await q("select uid from vm_items where character_id = $1 and def = 'cons_bandage'", [charId]);
+      return (await q("select vm_use($1, $2, $3, $4) as r", [playerId, secret, charId, uid])).r;
+    };
+    await assert.rejects(use(), /(crafts|vm_maker_pct).*does not exist/, "schema.sql's own vm_use needs GP-maker");
+    await pg.exec(mp06);
+    await pg.exec(mp06);
+    const base = await use();
+    assert.deepEqual([base.heal, base.maker_pct], [ITEMS.cons_bandage.heal, 0], "MP-06 alone heals the base amount");
+    assert.equal((await q("select hp from vm_characters where id = $1", [charId])).hp, 10 + ITEMS.cons_bandage.heal);
+    // the owner then runs GP-maker_hands.sql (twice), before any new seed.sql
+    await pg.exec(maker);
+    await pg.exec(maker);
+    await q("update vm_characters set crafts = 30, hp = 10 where id = $1", [charId]);
+    const bonus = await use();
+    assert.deepEqual([bonus.heal, bonus.maker_pct], [makerHealOf(ITEMS.cons_bandage.heal, 20), 20]);
+    // re-running MP-06 afterwards puts the base vm_use back: the owner note says to re-run GP-maker_hands.sql
+    await pg.exec(mp06);
+    assert.equal((await use()).maker_pct, 0);
   } finally {
     await pg.close();
   }

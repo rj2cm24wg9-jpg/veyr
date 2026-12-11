@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import { TRADES } from "../src/game/content.ts";
 import { BOSSES } from "../src/game/data/bosses.ts";
 import { ITEMS, MODIFIERS, RECIPES } from "../src/game/data/items.ts";
+import { MARKS } from "../src/game/data/marks.ts";
 import { ORES, SEAMS, SEAM_RESPAWN_SECONDS, seamDrops } from "../src/game/data/mining.ts";
 import { LEVEL_XP, MOB_XP } from "../src/game/data/progression.ts";
 import { QUESTS } from "../src/game/data/quests.ts";
@@ -221,10 +222,15 @@ upsert("vm_quests", ["id", "def"], ["id"], QUESTS.map((qd) => [qd.id, json(qd)])
 upsert("vm_world_flag_rules", ["flag", "needs_mob", "needs_flag"], ["flag"], WORLD_FLAGS.map((f) => [f.flag, f.needsMob ?? null, f.needsFlag ?? null]));
 
 // cookie_hp is kept for anything that still reads it; vm_bosses is the truth
+// GP-maker: Maker's Hands ranks for vm_maker_pct, in whole percent (so vm_use and the client round alike)
+const maker = MARKS.find((m) => m.id === "maker");
+if (!maker) throw new Error("gen-seed: no maker mark in data/marks.ts");
+const makerConfig = ["mark_maker", json({ at: [...maker.at], pct: maker.give.map((g) => Math.round(g * 100)) })];
 upsert("vm_config", ["key", "value"], ["key"], [
   ["cookie_hp", json(BOSSES.cookie.hp)],
   ["level_xp", json(LEVEL_XP)],
   ["sell_rate", json(SELL_RATE)],
+  makerConfig,
 ]);
 out.push("commit;", "");
 
@@ -259,10 +265,11 @@ end $$;`,
 ].join("\n\n") + "\n");
 console.log("wrote", migration);
 
-// GP-maker_hands: the craft counter. The block holds the columns and vm_note_craft;
-// vm_craft and vm_char_json are cut verbatim from schema.sql, and the privileges pass
-// is copied too, so the migration locks vm_note_craft away from clients on a live
-// realm that never re-runs all of schema.sql.
+// GP-maker_hands: the craft counter and the bonus it earns. The block holds the columns,
+// vm_note_craft and vm_maker_pct; vm_craft, vm_char_json and vm_use are cut verbatim from
+// schema.sql, the Maker's Hands ranks are written as in seed.sql (so the bonus works before
+// the new seed.sql is run), and the privileges pass is copied too, so the migration locks the
+// internal helpers away from clients on a live realm that never re-runs all of schema.sql.
 const fnSql = (sql, name) => {
   const m = sql.match(new RegExp(`create or replace function ${name}\\([\\s\\S]*?\\nend \\$\\$;`));
   if (!m) throw new Error(`gen-seed: ${name} not found in schema.sql`);
@@ -282,6 +289,8 @@ writeFileSync(makerMigration, [
   makerSchema,
   fnSql(schema, "vm_craft"),
   fnSql(schema, "vm_char_json"),
+  fnSql(schema, "vm_use"),
+  upsertSql("vm_config", ["key", "value"], ["key"], [makerConfig]),
   privilegesSql(schema),
   "notify pgrst, 'reload schema';",
   "commit;",

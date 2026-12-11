@@ -1,5 +1,28 @@
 {
   "_readme": "Chosen CC0 takes for owl, wolf, crow, thunder and citadel drips. See tools/audio02/nature.mjs. Empty = the game plays its synthesised versions. 'packs': one entry per OpenGameArt page (page = its https://opengameart.org/content/ URL; archive = the file name listed on that page). 'takes': per sound a list of {pack, file (name inside the archive), start and duration (seconds, optional: cut one section out of a long recording), note}. Add a CC0 page for the owl or the crow here to give them recordings; CC-BY or CC-BY-SA pages are rejected.",
   "packs": {},
-  "takes": { "owl": [], "wolf": [], "crow": [], "thunder": [], "drip": [] }
+  "takes": {
+    "owl": [],
+    "wolf": [],
+    "crow": [],
+    "thunder": [],
+    "drip": []
+  },
+  "_candidates": {
+    "note": "Pages supplied by the project owner, licence read as CC0 on each page. Not yet imported: the tool must re-check each page, and the archive name (as listed on the page) and the file names inside each archive are still needed. Move an entry into 'packs' with its 'archive' once known. Owl and crow: no CC0 recording, stay synthesised.",
+    "wolf": [
+      "https://opengameart.org/content/80-cc0-creature-sfx",
+      "https://opengameart.org/content/80-cc0-creture-sfx-2",
+      "https://opengameart.org/content/wolf-monster-sound"
+    ],
+    "drip": [
+      "https://opengameart.org/content/40-cc0-water-splash-slime-sfx"
+    ],
+    "thunder": {
+      "page": "https://opengameart.org/content/rain-long-thunder",
+      "file": "rain-thunder.ogg",
+      "start": 20,
+      "duration": 14
+    }
+  }
 }

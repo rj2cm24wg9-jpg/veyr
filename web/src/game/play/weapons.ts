@@ -1,7 +1,6 @@
 import * as THREE from "three";
 import { flatten } from "../engine/kit.ts";
 import { PLAY_ITEMS as ITEMS } from "../data/items.ts";
-import { loadGobkit } from "./gobkit";
 
 const heldMat = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 50, specular: 0x444444 });
 
@@ -49,7 +48,8 @@ const HAMMER = "/models/shared_weapon_hammer_stonebound.glb";
 export const heldModels = { hammer: true };
 function meshyHammer(out: THREE.Group, stand: THREE.Object3D) {
   if (!heldModels.hammer) return;
-  loadGobkit(HAMMER).then((t) => {
+  // loaded on demand: gobkit.ts needs the browser (loaders, import.meta.env), and the node tests import this file
+  import("./gobkit").then((g) => g.loadGobkit(HAMMER)).then((t) => {
     t.scene.traverse((o) => {
       const mesh = o as THREE.Mesh;
       if (!mesh.isMesh) return;

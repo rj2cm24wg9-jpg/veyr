@@ -1,6 +1,6 @@
 export type LandmarkPlacement = { region: "hearthfen" | "citadel" | "hunt" | "keep" | "waste" | "mire"; kind: "standing-stones" | "ruined-tower" | "roadside-shrine" | "bell-posts" | "waystones" | "grave-king-arena"; seed: number; x: number; z: number; rot: number; scale: number };
 
-/** Batch 7 handoff data. Coordinates are deterministic and intentionally not wired into zones. */
+/** Batch 7 handoff data. Coordinates are deterministic. Wired placements are built per region by buildPlacedLandmarks (landmark-kit.ts); skipped rows are listed in LANDMARK_SKIP, and grave-king-arena rows never wire. */
 export const LANDMARK_PLACEMENTS: readonly LandmarkPlacement[] = [
   { region: "hearthfen", kind: "standing-stones", seed: 701, x: -34, z: 28, rot: 0.2, scale: 1.1 },
   { region: "hearthfen", kind: "roadside-shrine", seed: 702, x: 26, z: -20, rot: -0.4, scale: 1 },

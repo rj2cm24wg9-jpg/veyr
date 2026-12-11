@@ -20,6 +20,8 @@ The script was run on Node 22.23 and Python 3. Run on `eb6ca56`, the output is `
 
 `RESULTS_2026-11-29_corrected.md` is the filed result. `node web/scripts/sim/campaign.mjs --reference` reproduces it, and `npm test` fails if it does not.
 
+Two newer dated filings supersede it as the current campaign tables: `RESULTS_2026-12-06_act1_missions.md` (the three Act I side missions) and `RESULTS_2026-12-11_warlord.md` (the Ironclad Orc Warlord elite, 120 XP + 60 crowns). The current-tables test in `web/scripts/sim/campaign.test.mjs` points at the Warlord filing; the 2026-11-29 filings are kept as historical records and still reproduce exactly (the original-roster replay excludes anything added after 2026-11-29).
+
 `RESULTS_2026-11-29.md` is the output of the Python here and is kept as the first filing; `campaign.mjs --python --reference` reproduces it. The Python has two faults, which the filed results put right:
 
 - `report.py` `mid_levels` credits `q_wasteland`'s 3,000 XP at the Act IV midpoint. The game pays it after the Grave King. The corrected Act IV midpoint is one level lower (two for profile C).

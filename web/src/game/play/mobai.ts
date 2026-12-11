@@ -1,0 +1,176 @@
+/**
+ * AI-01 enemy decisions. Pure functions over plain data: no three.js, no `Env`, no timers of their
+ * own. `Mob` (mobs.ts) keeps its nine states, its tell / active / recover windows (the readable
+ * attack timing, 0.4 s lethal-tell floor), its attack shapes and every damage and health number;
+ * this module only decides *when* a foe may start an attack, *where* it stands, *who* may attack
+ * together, and *when* it breaks off. Hits still resolve through `env.hurt` / `inAttack` and the
+ * player's side still goes through CB-01 sweeps and CB-02 feedback; nothing here touches them.
+ */
+
+export type StateName = "idle" | "chase" | "tell" | "active" | "recover" | "stagger" | "flee" | "dead" | "return";
+export type Pt = { x: number; z: number };
+export type Attackish = { name: string; range: number; min?: number };
+
+/** Behaviour of a kind. Numbers are behaviour only (seconds, fractions, counts), never damage or hp. */
+export type Profile = {
+  /** seconds spent watching the target after noticing it, before the first attack */
+  assess: number;
+  /** fraction of its melee reach it holds while it waits for its attack */
+  standoff: number;
+  /** circles the target while it waits */
+  circle: boolean;
+  /** steps back out of reach while its attack is on cooldown */
+  backoff: boolean;
+  /** most foes that may be winding up or striking on one target at once, itself included */
+  maxAttackers: number;
+  /** breaks off below this fraction of hp (0 = never) */
+  retreatAt: number;
+  /** breaks off when outnumbered (and hurt) */
+  outnumbered: boolean;
+  /** extra room it keeps from packmates */
+  personal: number;
+};
+
+const BASE: Profile = { assess: 0.15, standoff: 0.85, circle: false, backoff: false, maxAttackers: 2, retreatAt: 0, outnumbered: false, personal: 0.8 };
+const P = (o: Partial<Profile>): Profile => ({ ...BASE, ...o });
+
+/** Aggressive but not reckless: presses, circles, gives way when hurt. */
+const RAIDER = P({ assess: 0.2, standoff: 0.9, circle: true, retreatAt: 0.35, outnumbered: true });
+/** Deliberate and defensive: stalls at the edge of its reach, backs off a hurt-free step, one at a time. */
+const DELIBERATE = P({ assess: 0.55, standoff: 0.95, backoff: true, maxAttackers: 1, personal: 1.1 });
+/** Light and mobile: darts about, opportunistic. */
+const SKIRMISH = P({ assess: 0.1, standoff: 0.9, circle: true, retreatAt: 0.3, outnumbered: true, personal: 0.7 });
+/** Pack animals: stalk first, then rush; two at a time. */
+const PACK_BEAST = P({ assess: 0.35, standoff: 0.9, circle: true, retreatAt: 0.3, personal: 0.9 });
+
+export const PROFILES: Record<string, Profile> = {
+  bandit: RAIDER,
+  deserter: P({ assess: 0.5, standoff: 0.95, backoff: true, maxAttackers: 1, retreatAt: 0.25, outnumbered: true, personal: 1.0 }),
+  goblin: SKIRMISH,
+  mouse: SKIRMISH,
+  wolf: PACK_BEAST,
+  hound: PACK_BEAST,
+  blackwolf: P({ ...PACK_BEAST, retreatAt: 0 }),
+  kennel_hound: P({ ...PACK_BEAST, retreatAt: 0 }),
+  soldier: DELIBERATE,
+  black_guard: DELIBERATE,
+  keep_knight: DELIBERATE,
+  undead_knight: DELIBERATE,
+  kennelmaster: DELIBERATE,
+  standard_bearer: DELIBERATE,
+  grave_confessor: DELIBERATE,
+};
+export const profileOf = (kind: string): Profile => PROFILES[kind] ?? BASE;
+
+/** Extra seconds to observe before the first attack (0.6x to 1.4x the profile's value). */
+export const assessDelay = (p: Profile, roll: number) => p.assess * (0.6 + 0.8 * Math.min(1, Math.max(0, roll)));
+
+/** The distance a foe's weapon actually reaches: its longest attack within 6 m, else its shortest. */
+export function meleeReach(attacks: readonly Attackish[]): number {
+  if (!attacks.length) return 1;
+  const near = attacks.filter((a) => a.range <= 6);
+  return near.length ? Math.max(...near.map((a) => a.range)) : Math.min(...attacks.map((a) => a.range));
+}
+/** How close a foe closes in before it waits: a fraction of its reach, never right on top of the target. */
+export const approachDist = (p: Profile, attacks: readonly Attackish[]) => (attacks.length ? Math.max(1, meleeReach(attacks) * p.standoff) : 1);
+
+/** Which of the attacks in range to start. Non-`mix` foes keep their listed order; `mix` foes vary and do not repeat. */
+export function pickAttack<T extends Attackish>(eligible: readonly T[], mix: boolean, last: string, roll: () => number): T | null {
+  if (!eligible.length) return null;
+  if (!mix) return eligible[0];
+  let pool = eligible.filter((a) => a.name !== last);
+  if (!pool.length) pool = eligible.slice();
+  return pool[Math.min(pool.length - 1, Math.floor(roll() * pool.length))];
+}
+
+/** The states and moves the existing machine makes (anything may reach `dead`, `stagger` or `flee` by a blow). */
+const FLOW: Record<StateName, readonly StateName[]> = {
+  idle: ["chase", "flee", "return", "stagger", "dead"],
+  chase: ["tell", "flee", "return", "stagger", "dead"],
+  tell: ["active", "chase", "stagger", "dead", "flee"],
+  active: ["recover", "chase", "stagger", "dead", "flee"],
+  recover: ["chase", "stagger", "dead", "flee"],
+  stagger: ["chase", "flee", "dead"],
+  flee: ["chase", "idle", "stagger", "dead"],
+  return: ["idle", "chase", "stagger", "dead", "flee"],
+  dead: ["idle"],
+};
+export const canTransition = (from: StateName, to: StateName) => from === to || FLOW[from].includes(to);
+
+export type Gate = { ok: boolean; reason: null | "state" | "target" | "cooldown" | "turn"; retry: number };
+/** May this foe start an attack now? Only from `chase`, with a target, off cooldown, and when it is its turn. */
+export function attackGate(c: { state: StateName; hasTarget: boolean; cd: number; busy: number; keeper: boolean; maxAttackers: number; roll: number }): Gate {
+  if (c.state !== "chase") return { ok: false, reason: "state", retry: 0 };
+  if (!c.hasTarget) return { ok: false, reason: "target", retry: 0 };
+  if (c.cd > 0) return { ok: false, reason: "cooldown", retry: 0 };
+  // casters keep away and are not part of the melee queue; others wait while the quota is taken
+  if (!c.keeper && c.busy >= Math.max(1, c.maxAttackers)) return { ok: false, reason: "turn", retry: 0.35 + 0.5 * c.roll };
+  return { ok: true, reason: null, retry: 0 };
+}
+
+export type Intent = "circle" | "back" | "close" | "hold";
+/** What a waiting foe does with its feet. */
+export function chaseIntent(c: { d: number; close: number; cd: number; waitT: number; strafe: boolean; circle: boolean; backoff: boolean }): Intent {
+  if ((c.strafe || c.circle || c.waitT > 0) && c.d < 5.5 && c.cd > 0) return "circle";
+  if (c.backoff && c.cd > 0 && c.d < c.close * 0.7) return "back";
+  if (c.d > c.close) return "close";
+  return "hold";
+}
+
+/** Whether to break off. Never mid-attack, never twice in a life, and only for kinds that allow it. */
+export function retreatDecision(c: { state: StateName; hpFrac: number; profile: Profile; foesNear: number; alliesNear: number; used?: boolean }): "retreat" | "none" {
+  if (c.used || c.state !== "chase") return "none";
+  const p = c.profile;
+  if (p.retreatAt > 0 && c.hpFrac < p.retreatAt) return "retreat";
+  if (p.outnumbered && c.hpFrac < 0.7 && c.foesNear > c.alliesNear + 1) return "retreat";
+  return "none";
+}
+export const retreatTime = (roll: number) => 1.3 + 1.2 * Math.min(1, Math.max(0, roll));
+
+/** A push away from packmates that stand too close, magnitude 0 to 1 (so foes spread rather than stack). */
+export function spacingPush(self: Pt, others: readonly (Pt & { r: number })[], selfR: number, personal: number): Pt {
+  let px = 0, pz = 0;
+  for (const o of others) {
+    const dx = self.x - o.x, dz = self.z - o.z;
+    const lim = selfR + o.r + personal;
+    const d = Math.hypot(dx, dz);
+    if (d >= lim) continue;
+    const w = 1 - d / lim;
+    if (d < 1e-4) { px += w; continue; }
+    px += (dx / d) * w;
+    pz += (dz / d) * w;
+  }
+  const m = Math.hypot(px, pz);
+  return m > 1 ? { x: px / m, z: pz / m } : { x: px, z: pz };
+}
+
+/**
+ * Which way to circle (the sign `Mob.strafeDir` uses): toward the side of the target with fewer
+ * packmates, so a group fans out around the target (limited flanking). 0 when it is a tie.
+ */
+export function flankSide(self: Pt, target: Pt, allies: readonly Pt[]): -1 | 0 | 1 {
+  const ang = (o: Pt) => Math.atan2(o.z - target.z, o.x - target.x);
+  const a0 = ang(self);
+  let pos = 0, neg = 0;
+  for (const o of allies) {
+    let d = ang(o) - a0;
+    d = Math.atan2(Math.sin(d), Math.cos(d));
+    if (Math.abs(d) > Math.PI / 2) continue;
+    if (d < 0) pos++; else if (d > 0) neg++;
+  }
+  // strafeDir +1 moves toward decreasing angle around the target (the `pos` side)
+  return pos > neg ? -1 : neg > pos ? 1 : 0;
+}
+
+/** Keep the current target while it is a candidate and nobody is clearly nearer; else the nearest (null if none). */
+export function pickTarget<T extends Pt>(current: T | null, candidates: readonly T[], self: Pt, margin = 3): T | null {
+  const dist = (q: Pt) => Math.hypot(q.x - self.x, q.z - self.z);
+  const cur = current && candidates.includes(current) ? current : null;
+  let best = cur;
+  let bd = cur ? dist(cur) - margin : Infinity;
+  for (const q of candidates) {
+    const d = dist(q);
+    if (d < bd) { bd = d; best = q; }
+  }
+  return best;
+}

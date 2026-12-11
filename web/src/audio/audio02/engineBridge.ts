@@ -130,3 +130,49 @@ export function footstepCue(cue: string): { surface: EngineSurface; land: boolea
   const surface: EngineSurface = s === 'grass' || s === 'stone' || s === 'wood' ? s : 'dirt';
   return { surface, land: m[1] === 'land' };
 }
+
+// ------------------------------------------------------------- gathering (Batch 4)
+
+export type GatherFamily = 'wood' | 'fibre' | 'rock';
+
+export interface GatherVoice {
+  /** recorded pool in samples.ts */
+  id: 'chop' | 'fibre' | 'mine';
+  family: GatherFamily;
+  /** base playback rate: lower = heavier, higher = more brittle */
+  rate: number;
+  vol: number;
+  /** a quiet synthesised layer that gives the material its own character */
+  accent: null | { kind: 'ring'; freq: number } | { kind: 'crack' };
+}
+
+/**
+ * One recorded pool per family, voiced per material, so iron, copper, stone and flint stop sounding
+ * identical without any new files: iron is lower and rings, copper a little lighter, flint brittle
+ * with a crack. Unknown materials (new ores) get the plain stone voice.
+ */
+export function gatherVoice(kind: string): GatherVoice {
+  switch (kind) {
+    case 'mat_wood':
+      return { id: 'chop', family: 'wood', rate: 1, vol: 0.6, accent: null };
+    case 'mat_fibre':
+      return { id: 'fibre', family: 'fibre', rate: 1, vol: 0.6, accent: null };
+    case 'mat_iron':
+      return { id: 'mine', family: 'rock', rate: 0.86, vol: 0.62, accent: { kind: 'ring', freq: 980 } };
+    case 'mat_copper':
+      return { id: 'mine', family: 'rock', rate: 0.94, vol: 0.6, accent: { kind: 'ring', freq: 1320 } };
+    case 'mat_flint':
+      return { id: 'mine', family: 'rock', rate: 1.12, vol: 0.56, accent: { kind: 'crack' } };
+    default:
+      return { id: 'mine', family: 'rock', rate: 1, vol: 0.6, accent: null };
+  }
+}
+
+/** The last blow on a node: the material's own sound lower and longer, and a settling thud under it. */
+export function spentVoice(kind: string): { main: GatherVoice; thud: null | { rate: number; vol: number } } {
+  const v = gatherVoice(kind);
+  const main = { ...v, rate: Math.round(v.rate * 0.82 * 1000) / 1000, vol: v.vol * 0.95 };
+  if (v.family === 'fibre') return { main, thud: null };
+  // a falling trunk is a deep, full thud; settling rubble is a smaller, higher one
+  return { main, thud: v.family === 'wood' ? { rate: 0.9, vol: 0.55 } : { rate: 1.25, vol: 0.35 } };
+}

@@ -5,6 +5,8 @@ import {
   DEFAULT_VOLUMES,
   SPATIAL,
   footstepCue,
+  gatherVoice,
+  spentVoice,
   mixLevels,
   setVolumeState,
   spatialPlan,
@@ -95,5 +97,44 @@ describe('footstepCue', () => {
     assert.deepEqual(footstepCue('land.stone'), { surface: 'stone', land: true });
     for (const s of ['sand', 'snow', 'water', 'dirt']) assert.equal(footstepCue(`footstep.${s}`)!.surface, 'dirt');
     assert.equal(footstepCue('combat.hit'), null);
+  });
+});
+
+describe('Batch 4: gatherVoice', () => {
+  it('keeps wood and fibre exactly as before (same pool, rate 1, level 0.6, no accent)', () => {
+    assert.deepEqual(gatherVoice('mat_wood'), { id: 'chop', family: 'wood', rate: 1, vol: 0.6, accent: null });
+    assert.deepEqual(gatherVoice('mat_fibre'), { id: 'fibre', family: 'fibre', rate: 1, vol: 0.6, accent: null });
+  });
+  it('gives each rock material its own voice from the shared mine takes', () => {
+    const [stone, flint, copper, iron] = ['mat_stone', 'mat_flint', 'mat_copper', 'mat_iron'].map(gatherVoice);
+    for (const v of [stone, flint, copper, iron]) assert.equal(v.id, 'mine');
+    assert.ok(iron.rate < copper.rate && copper.rate < stone.rate && stone.rate < flint.rate, 'heavier is lower');
+    assert.equal(iron.accent?.kind, 'ring');
+    assert.equal(copper.accent?.kind, 'ring');
+    assert.equal(flint.accent?.kind, 'crack');
+    assert.equal(stone.accent, null);
+  });
+  it('unknown materials fall back to the plain stone voice', () => {
+    assert.deepEqual(gatherVoice('mat_mithril'), gatherVoice('mat_stone'));
+  });
+  it('rates stay in a range that still sounds like the same recording', () => {
+    for (const k of ['mat_wood', 'mat_fibre', 'mat_stone', 'mat_flint', 'mat_copper', 'mat_iron']) {
+      const r = gatherVoice(k).rate;
+      assert.ok(r >= 0.8 && r <= 1.2, `${k} ${r}`);
+    }
+  });
+});
+
+describe('Batch 4: spentVoice', () => {
+  it('is lower than a normal strike, with a thud for wood and rock but not fibre', () => {
+    for (const k of ['mat_wood', 'mat_stone', 'mat_iron', 'mat_fibre']) {
+      const s = spentVoice(k);
+      assert.ok(s.main.rate < gatherVoice(k).rate, k);
+      assert.equal(s.main.id, gatherVoice(k).id);
+    }
+    assert.equal(spentVoice('mat_fibre').thud, null);
+    const wood = spentVoice('mat_wood').thud!;
+    const rock = spentVoice('mat_stone').thud!;
+    assert.ok(wood.rate < rock.rate && wood.vol > rock.vol, 'a trunk lands deeper and fuller than rubble');
   });
 });

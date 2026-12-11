@@ -9,10 +9,13 @@ import {
   DEFAULT_LISTENER,
   DEFAULT_VOLUMES,
   footstepCue,
+  gatherVoice,
   mixLevels,
   setVolumeState,
   spatialPlan,
+  spentVoice,
   type At,
+  type GatherVoice,
   type Listener,
   type SpatialPlan,
   type VolumeKind,
@@ -559,18 +562,43 @@ export class Audio {
       }
     });
   }
+  /** one strike on a resource node; each material has its own voice (gatherVoice) over the shared takes */
   gather(kind: string, at?: At) {
     this.at(at, () => {
-      if (this.rec1(kind === "mat_wood" ? "chop" : kind === "mat_fibre" ? "fibre" : "mine", 0.6, { spread: 0.1 })) return;
-      if (kind === "mat_wood") {
+      const v = gatherVoice(kind);
+      if (this.rec1(v.id, v.vol, { rate: v.rate, spread: 0.1 })) {
+        this.accent(v);
+        return;
+      }
+      if (v.family === "wood") {
         this.tone(180, 0.1, "triangle", 0.3, { to: 120 });
         this.hiss(0.1, 1100, 0.3);
-      } else if (kind === "mat_fibre") {
+      } else if (v.family === "fibre") {
         this.hiss(0.18, 3200, 0.22, { to: 1800 });
       } else {
-        this.ring(1400 + Math.random() * 300, 0.25, 0.06);
-        this.tone(260, 0.12, "triangle", 0.25, { to: 160 });
+        this.ring((1400 + Math.random() * 300) * v.rate, 0.25, 0.06);
+        this.tone(260 * v.rate, 0.12, "triangle", 0.25, { to: 160 * v.rate });
         this.hiss(0.08, 4200, 0.3);
+      }
+    });
+  }
+  /** a material's own character on top of the recorded strike: a faint ring for ore, a crack for flint */
+  private accent(v: GatherVoice) {
+    if (!v.accent) return;
+    if (v.accent.kind === "ring") this.ring(v.accent.freq * (0.97 + Math.random() * 0.06), 0.22, 0.022);
+    else this.hiss(0.03, 5200, 0.12, { type: "highpass" });
+  }
+  /** the last blow: the node gives way (a tree comes down, rock or ore breaks off and settles) */
+  spent(kind: string, at?: At) {
+    this.at(at, () => {
+      const { main, thud } = spentVoice(kind);
+      if (!this.rec1(main.id, main.vol, { rate: main.rate, spread: 0.06 })) {
+        if (main.family === "fibre") this.hiss(0.4, 2200, 0.2, { to: 900 });
+        else this.tone(main.family === "wood" ? 150 : 230, 0.18, "triangle", 0.25, { to: 80 });
+      } else this.accent(main);
+      if (thud && !this.rec1("thud", thud.vol, { rate: thud.rate, spread: 0.08 })) {
+        this.tone(thud.rate < 1 ? 58 : 80, 0.45, "sine", 0.3 * thud.vol, { to: 32 });
+        this.hiss(0.35, 300, 0.25 * thud.vol, { type: "lowpass", to: 90 });
       }
     });
   }

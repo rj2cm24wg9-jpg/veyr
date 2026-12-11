@@ -326,7 +326,7 @@ export function Online({ api, back, newCharacter, solo = false }: { api: GameApi
           </p>
         )}
         <div className="vm-cards vm-scroll">
-          {profile?.characters.length === 0 && <p className="vm-sub">No characters yet. Make one; it can visit any world. {solo ? "Characters made under Play are kept in a separate list." : "Characters made in Single Player are kept in a separate list."}</p>}
+          {profile?.characters.length === 0 && <p className="vm-sub">No characters yet. Make one; it can visit any world. {solo ? "Characters made under Play are kept in a separate list." : "Characters made in Single Player are kept in a separate list."} Characters live on this device. {solo ? "Moved devices? Use Load from file below." : "Moved devices? Paste your player key in Settings."}</p>}
           {profile?.characters.map((c) => (
             <div key={c.id} className={`vm-card ${c.id === charId ? "last" : ""}`}>
               <div className="vm-card-main">

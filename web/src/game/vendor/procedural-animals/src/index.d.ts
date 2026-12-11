@@ -47,6 +47,106 @@ export type PlayResult = 'done' | 'interrupted' | 'stopped' | 'refused';
 
 export interface PlayOptions { target?: Vector3; direction?: Vector3; loop?: boolean; speed?: number; [k: string]: unknown; }
 
+/**
+ * A species module: the default export of a species file (e.g. species/wolf/index.js).
+ * Only `id` is read by the registry; the rest are the hooks the build pipeline calls
+ * (`rig`, `sculpt`, `regions`, `coat`, `eyeSpecs`, `surfaces`, `render`) plus species-specific data.
+ */
+export interface SpeciesModule {
+  id: string;
+  variation?: unknown;
+  rig?: unknown;
+  sculpt?: unknown;
+  regions?: unknown;
+  coat?: unknown;
+  render?: unknown;
+  eyeSpecs?: unknown;
+  surfaces?: unknown;
+  [k: string]: unknown;
+}
+
+/** A species module as passed directly, or as returned by a dynamic import (namespace with `default`). */
+export type SpeciesModuleLike = SpeciesModule | { default: SpeciesModule };
+
+export interface AnimalBone {
+  name: string;
+  parent: string | null;
+  headJ: number;
+  tailJ: number;
+  region: string;
+  group: string;
+}
+
+export interface AnimalEye {
+  side: number;
+  bone: string;
+  c: [number, number, number];
+  x: [number, number, number];
+  y: [number, number, number];
+  z: [number, number, number];
+  scale: number;
+  spec: Record<string, unknown>;
+  look: Record<string, unknown>;
+}
+
+export interface AnimalPrim {
+  type: number;
+  P: number[];
+  bone: string;
+  group: string;
+  part: string;
+  carve: unknown;
+  tag: string;
+  k: number;
+}
+
+export interface AnimalDataStats {
+  nV: number;
+  tris: number;
+  prims: number;
+  bones: number;
+  weightsMs: number;
+  coatMs: number;
+  buildMs?: number;
+  furSlopeShortened?: number;
+  furSlopeMaxCutMm?: number;
+  seamMaxMm?: number;
+  seamSinkMm?: number;
+  [k: string]: unknown;
+}
+
+/**
+ * One built individual: the object returned by buildAnimalData / buildSync
+ * (core/build/pipeline.js `finish`) and round-tripped by writeBake / readBake.
+ * The ten ARRAY_KEYS fields (pos, nrm, index, skinIndex, skinWeight, comb, tint,
+ * coat, pat, surf) are the transferable typed arrays; everything else is JSON.
+ */
+export interface AnimalData {
+  version: number;
+  species: string;
+  seed: number;
+  quality: Quality;
+  params: Record<string, unknown>;
+  nV: number;
+  pos: Float32Array;
+  nrm: Float32Array;
+  index: Uint32Array;
+  skinIndex: Uint16Array;
+  skinWeight: Float32Array;
+  comb: Float32Array;
+  tint: Float32Array;
+  coat: Float32Array;
+  pat: Float32Array;
+  surf: Float32Array;
+  seamSink: number;
+  joints: Record<string, [number, number, number]>;
+  bones: AnimalBone[];
+  refJoints: Record<string, [number, number, number]>;
+  eyes: AnimalEye[];
+  prims: AnimalPrim[];
+  stats: AnimalDataStats;
+}
+
 export declare class Animal {
   readonly id: string;
   readonly seed: number;
@@ -86,13 +186,13 @@ export declare class Animal {
 }
 
 export declare function createAnimal(species: SpeciesId | string | object, opts?: CreateAnimalOptions): Promise<Animal>;
-export declare function registerSpecies(mod: object): object;
+export declare function registerSpecies(mod: SpeciesModuleLike): SpeciesModule;
 export declare function listSpecies(): string[];
-export declare function loadSpecies(id: string | object): Promise<any>;
-export declare function addLoader(id: string, loader: () => Promise<any>): void;
-export declare function buildAnimalData(species: string | object, opts?: CreateAnimalOptions, onProgress?: (m: string) => void): Promise<any>;
+export declare function loadSpecies(id: SpeciesId | string | SpeciesModuleLike): Promise<SpeciesModule>;
+export declare function addLoader(id: string, loader: () => Promise<SpeciesModuleLike>): void;
+export declare function buildAnimalData(species: SpeciesId | string | SpeciesModuleLike, opts?: CreateAnimalOptions, onProgress?: (m: string) => void): Promise<AnimalData>;
 export declare function setWorkerFactory(fn: (() => Worker) | null): void;
 export declare function clearBuildCache(): void;
-export declare function writeBake(data: any): ArrayBuffer;
-export declare function readBake(buf: ArrayBuffer): any;
+export declare function writeBake(data: AnimalData): ArrayBuffer;
+export declare function readBake(buf: ArrayBuffer): AnimalData;
 export declare const QUALITY: Record<Quality, { res: number; shells: number; fins: boolean; eyePatches: boolean }>;

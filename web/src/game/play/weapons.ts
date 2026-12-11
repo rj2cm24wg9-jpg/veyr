@@ -45,7 +45,10 @@ export function weaponModel(id: string): THREE.Group {
 
 /** MESHY-20: the smith's hammer is the Stonebound Hammer model once it has loaded (the code-built one stands in until then, or if it fails). */
 const HAMMER = "/models/shared_weapon_hammer_stonebound.glb";
+/** Off on the Low tier (set by Game.ts): there the modelled hammer is a net addition (+1 call, +1.8k tris in the Hearthfen square), so the code-built one stays. */
+export const heldModels = { hammer: true };
 function meshyHammer(out: THREE.Group, stand: THREE.Object3D) {
+  if (!heldModels.hammer) return;
   loadGobkit(HAMMER).then((t) => {
     t.scene.traverse((o) => {
       const mesh = o as THREE.Mesh;

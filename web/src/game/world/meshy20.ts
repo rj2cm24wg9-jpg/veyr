@@ -9,9 +9,9 @@ import type { Colliders } from "./collide";
  * MESHY-20 (visuals only): eight Meshy library models (CC-BY-4.0, CREDITS.md) placed in the overworld. No new items, stats,
  * AI, quests, spawns or saves. They load through the KTX2-aware loader in play/gobkit.ts (their atlas is embedded KTX2).
  *
- *   hammer    held by the smith NPC in place of the code-built hammer (play/weapons.ts), every tier
+ *   hammer    held by the smith NPC in place of the code-built hammer (play/weapons.ts); Medium and High
  *   well      one fixed placement in Hearthfen             \
- *   pumpkins  patches on the Hearthfen plot at the west     |  hidden on Low: the tier is over budget, so
+ *   pumpkins  patches on the Hearthfen plot at the west     |  hidden on Low (as is the hammer: measured +1 call, +1.8k tris there): the tier is over budget, so
  *   scythe    leaning on that plot's fence                  |  nothing is added there that does not replace
  *   exorcist  one static NPC, rest of the Walking clip      |  a model in the same role
  *   demon     one static landmark statue, outside the east gate (no encounter slot takes a static model)
@@ -42,7 +42,7 @@ function share(t: ModelTemplate) {
 }
 
 export function buildMeshy20(parent: THREE.Object3D, groundAt: (x: number, z: number) => number, col: Colliders, quality: "low" | "medium" | "high") {
-  if (quality === "low") return; // see the header: Low keeps only the held hammer
+  if (quality === "low") return; // see the header: Low shows none of them
   const root = new THREE.Group();
   root.name = "meshy20";
   const place = (o: THREE.Object3D, p: At, lift = 0) => {

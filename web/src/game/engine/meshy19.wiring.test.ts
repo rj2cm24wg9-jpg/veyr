@@ -12,9 +12,10 @@
 //   from, and real loading is covered by the bench + visual check.
 // - No hammer, builder-tool or crossbow ids exist in items.ts, so the hammer
 //   and crossbow ship as their fallback homestead props (one placement each).
-// - The warlord has no existing boss/elite GLB slot (Finlay wears the knight
-//   body by identity; Boe is a procedural cookie rig), so it is data-only in
-//   this batch — recorded as a gap, not wired, not tested here.
+// - The warlord has no boss encounter to wear it (Finlay wears the knight
+//   body by identity; Boe is a procedural cookie rig), so it is worn by ONE
+//   existing elite spawn, the redcap g4 (MESHY19_WARLORD_SLOT; tested at the
+//   end of this file).
 // - There is no NPC/statue placement list and no homestead prop list, so the
 //   guardian, drum and fallback props are fixed loadWorldProp placements in
 //   Game.ts init(), following MESHY-18's lantern/chest pattern.
@@ -27,7 +28,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { MESHY19, MESHY19_HELD, MESHY19_HELD_FALLBACKS, meshy19Ktx2Urls, meshy19Url } from "./meshy19.ts";
+import { MESHY19, MESHY19_HELD, MESHY19_HELD_FALLBACKS, MESHY19_WARLORD_SLOT, meshy19Ktx2Urls, meshy19Url } from "./meshy19.ts";
+import { MOB_SPAWNS } from "../data/world.ts";
 // Game.ts imports ITEMS from content.ts, which re-exports PLAY_ITEMS
 // (data ITEMS + BASE_ITEMS), so lookups here use PLAY_ITEMS too.
 import { PLAY_ITEMS as ITEMS } from "../data/items.ts";
@@ -96,4 +98,20 @@ test("KTX2 routing covers all 11 shipped GLBs and no non-Meshy model", () => {
 test("Game.ts hands its renderer to the KTX2-capable loader", () => {
   assert.ok(GAME_TS.includes("setModelRenderer(renderer)"), "Game.ts does not call setModelRenderer");
   assert.ok(MODELS_TS.includes("setModelRenderer"), "models.ts does not export setModelRenderer");
+});
+
+test("the warlord is worn by exactly one existing redcap spawn, on clips the GLB has", () => {
+  const w = MESHY19_WARLORD_SLOT;
+  const hits = MOB_SPAWNS.filter(([, kind, x, z, zone]) => kind === w.kind && zone === w.zone && Math.hypot(x - w.x, z - w.z) < 0.5);
+  assert.equal(hits.length, 1, "one spawn matches the slot");
+  assert.equal(hits[0][0], "g4");
+  assert.equal(MESHY19.find((a) => a.file === w.file)?.role.kind, "encounter");
+  // the clip names are the GLB's own
+  const b = readFileSync(at(`../../../public/models/${w.file}`));
+  const json = JSON.parse(b.toString("utf8", 20, 20 + b.readUInt32LE(12)));
+  const have = new Set<string>(json.animations.map((a: { name: string }) => a.name));
+  for (const c of Object.values(w.clips)) assert.ok(have.has(c), `${c} is a clip of ${w.file}`);
+  // mobs.ts reads the slot, and the redcap's own stats are not touched by it
+  assert.match(MOBS_TS, /MESHY19_WARLORD_SLOT/);
+  assert.match(MOBS_TS, /animateMeshy/);
 });

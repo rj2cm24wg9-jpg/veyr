@@ -12,6 +12,7 @@ import { weaponModel } from "./weapons";
 import { flatten, tint } from "../engine/kit";
 import { selectDisposable, type DisposeLater } from "../engine/dispose";
 import { shadeTint, wildlifeVariant } from "./wildlife";
+import { MESHY19_WARLORD_SLOT, meshy19Url } from "../engine/meshy19";
 import { GOB, groundActor, loadGobkit, gobkitReady } from "./gobkit";
 import {
   approachDist, assessDelay, attackGate, canTransition, chaseIntent, flankSide, pickAttack, pickTarget, profileOf, retreatDecision, retreatTime, spacingPush, type Profile,
@@ -743,6 +744,16 @@ const MODELS: Partial<Record<MobKind, Worn>> = {
   black_guard: { urls: [ADV.knight], adv: true, tint: 0x5a5a66 },
   keep_knight: { urls: [GOB.knight], gob: true, tint: 0xffffff },
 };
+/**
+ * MESHY-19 follow-up: the Ironclad Orc Warlord (Meshy library, CC-BY-4.0, CREDITS.md) worn by ONE existing spawn: the redcap g4
+ * in the overworld deep forest. Its rig is Mixamo, not Gobkit or KayKit, with four clips of its own, so the mob's states are
+ * mapped onto them here. Visual only: stats, AI, collision, loot and respawn stay the redcap's. A state with no clip keeps the
+ * last pose (there is no death or hit clip); `idle` is the walk clip held at its first frame.
+ */
+type MeshyClips = { idle: string; walk: string; run: string; attack: string; special: string };
+type MeshySlot = { kind: MobKind; zone: ZoneId; x: number; z: number; url: string; size: number; clips: MeshyClips };
+const W = MESHY19_WARLORD_SLOT;
+export const MESHY_SLOTS: readonly MeshySlot[] = [{ kind: W.kind, zone: W.zone, x: W.x, z: W.z, url: meshy19Url(W.file), size: W.size, clips: W.clips }];
 // height of the stock model once its head is shrunk to the game's proportions
 const MODEL_HEIGHT = 1.72;
 
@@ -750,6 +761,7 @@ export class Mob {
   actor: ModelActor | null = null;
   private beast = false;
   private gob = false;
+  private meshy: MeshyClips | null = null;
   private swing = "1H_Melee_Attack_Chop";
   id = nextId++;
   cfg: Cfg;
@@ -830,7 +842,13 @@ export class Mob {
     env.parent(zone).add(this.rig.group);
     this.y = env.groundAt(this.x, this.z);
     this.rig.group.position.set(this.x, this.y, this.z);
-    const worn = MODELS[kind];
+    const slot = MESHY_SLOTS.find((m) => m.kind === kind && m.zone === zone && Math.hypot(m.x - homeX, m.z - homeZ) < 0.5);
+    if (slot) {
+      this.meshy = slot.clips;
+      const w: Worn = { urls: [slot.url], gob: true, size: slot.size, tint: 0xffffff, roughness: 0.9 };
+      loadGobkit(slot.url).then((b) => this.wear(w, b, b), () => {});
+    }
+    const worn = slot ? undefined : MODELS[kind];
     if (worn) {
       const url = worn.urls[this.id % worn.urls.length];
       if (worn.gob) {
@@ -876,6 +894,7 @@ export class Mob {
 
   private animateModel(a: ModelActor, dt: number, k: number) {
     a.flash(this.flash > 0);
+    if (this.meshy) return this.animateMeshy(a, dt, k, this.meshy);
     if (this.gob) return this.animateGob(a, dt, k);
     if (this.beast) {
       const bite = a.has("Attack") ? "Attack" : "Attack_Headbutt";
@@ -900,6 +919,17 @@ export class Mob {
       else if (this.speed > 0.25) a.pose(a.has("Walking_D_Skeletons") ? "Walking_D_Skeletons" : "Walking_A", dt, undefined, this.speed / 1.5);
       else a.pose(this.aggro && a.has("Idle_Combat") ? "Idle_Combat" : "Idle", dt, undefined, 1, 5);
     }
+  }
+
+  /** A Meshy body on its own clips (MESHY_SLOTS). */
+  private animateMeshy(a: ModelActor, dt: number, k: number, c: MeshyClips) {
+    if (this.state === "dead") return;
+    const swing = this.atk?.tellPose === "cast" ? c.special : c.attack;
+    if (this.state === "tell") a.pose(swing, dt, k * 0.35, 1, 14);
+    else if (this.state === "active") a.pose(swing, dt, 0.35 + k * 0.45, 1, 30);
+    else if (this.speed > this.cfg.run * 0.75) a.pose(c.run, dt, undefined, Math.max(0.7, this.speed / 4.2));
+    else if (this.speed > 0.25) a.pose(c.walk, dt, undefined, Math.max(0.7, this.speed / 1.4));
+    else a.pose(c.idle, dt, 0, 1, 5);
   }
 
   /** A Gobkit body: Idle, Walk, Run, Attack, Hit, Death and Special (the minion: idle, attack, dead only). */

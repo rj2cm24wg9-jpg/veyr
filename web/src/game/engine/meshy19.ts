@@ -97,9 +97,10 @@ export const MESHY19: readonly Meshy19Asset[] = [
   },
   {
     // Renamed from boss_orc_warlord_ironclad: check:assets needs a real region
-    // (boss is not one). Unwired for now — no existing boss/elite GLB slot
-    // (Finlay wears the knight body by identity; Boe is a procedural cookie
-    // rig); see the gaps table in meshy19-pack.md §7.
+    // (boss is not one). Wired to ONE existing elite spawn, the redcap g4 (see
+    // MESHY19_WARLORD_SLOT below and MESHY_SLOTS in play/mobs.ts): no boss
+    // encounter exists to wear it (Finlay wears the knight body by identity;
+    // Boe is a procedural cookie rig).
     key: 'shared_boss_warlord_ironclad', file: 'shared_boss_warlord_ironclad.glb', gateClass: 'boss', tris: 30234,
     sourceFile: '07-bosses-elites/browser-download-20261208T104920.971370150Z-14-Meshy_AI_Ironclad_Orc_Warlord_20261117_animate.glb',
     role: { kind: 'encounter', slot: 'boss_or_elite' },
@@ -144,3 +145,13 @@ export function meshy19ByKey(key: string): Meshy19Asset | undefined {
 export function meshy19Ktx2Urls(): string[] {
   return MESHY19.flatMap((a) => [meshy19Url(a.file), ...(a.lods ?? []).map(meshy19Url)]);
 }
+
+/**
+ * The one existing spawn that wears the Ironclad Orc Warlord: the redcap g4 (data/world.ts), overworld deep forest.
+ * Visual only. `clips` maps the mob's states onto the model's four own clips (Mixamo rig, no idle/hit/death clip).
+ */
+export const MESHY19_WARLORD_SLOT = {
+  kind: 'redcap', zone: 'over', x: -43, z: 96, size: 1.2,
+  file: 'shared_boss_warlord_ironclad.glb',
+  clips: { idle: 'Walking', walk: 'Walking', run: 'Running', attack: 'Attack', special: 'Axe_Spin_Attack' },
+} as const;

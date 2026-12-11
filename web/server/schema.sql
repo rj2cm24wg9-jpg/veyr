@@ -290,9 +290,51 @@ create or replace function vm_cfg(p_key text) returns jsonb language sql stable 
   select value from vm_config where key = p_key
 $$;
 
+-- GP-maker-marks begin
+-- J1-2 Maker's Hands. vm_items.maker is the character who crafted that stack (null: not maker-made).
+-- Like mod, it lives on the row: it stays while its maker holds the item, and is gone once the item is
+-- traded, bought, sold, looted or used up, because every grant inserts fresh rows through vm_put_item.
+alter table vm_items add column if not exists maker uuid;
+
+-- The mark_maker config (seeded by gen-seed.mjs) laid over built-in defaults with the same numbers,
+-- so a realm that has run this migration without the new seed still works.
+create or replace function vm_maker_cfg() returns jsonb
+language sql stable security definer set search_path = public as $$
+  select '{"cap": 50, "heal_bonus_pct": 20,
+           "ranks": [{"crafts": 0, "name": "Unmarked"},
+                     {"crafts": 10, "name": "Apprentice Maker"},
+                     {"crafts": 25, "name": "Journeyman Maker"},
+                     {"crafts": 50, "name": "Master Maker"}]}'::jsonb
+         || coalesce(vm_cfg('mark_maker'), '{}'::jsonb)
+$$;
+
+-- Internal: progress toward the top maker rank, 0..100 (least(100, crafts * 100 / cap)). Not in the api list.
+create or replace function vm_maker_pct(p_char uuid) returns int
+language plpgsql stable security definer set search_path = public as $$
+declare v_crafts int;
+begin
+  select crafts into v_crafts from vm_characters where id = p_char;
+  if not found then return null; end if;
+  return least(100, coalesce(v_crafts, 0) * 100 / greatest(1, coalesce((vm_maker_cfg() ->> 'cap')::int, 50)));
+end $$;
+
+-- Internal: the name of the highest mark_maker rank whose crafts threshold the character has reached.
+create or replace function vm_maker_rank(p_char uuid) returns text
+language plpgsql stable security definer set search_path = public as $$
+declare v_crafts int; v_name text;
+begin
+  select crafts into v_crafts from vm_characters where id = p_char;
+  if not found then return null; end if;
+  select r ->> 'name' into v_name from jsonb_array_elements(vm_maker_cfg() -> 'ranks') r
+    where (r ->> 'crafts')::int <= coalesce(v_crafts, 0)
+    order by (r ->> 'crafts')::int desc limit 1;
+  return v_name;
+end $$;
+-- GP-maker-marks end
+
 create or replace function vm_items_json(p_char uuid) returns jsonb
 language sql stable security definer set search_path = public as $$
-  select coalesce(jsonb_agg(jsonb_build_object('uid', uid, 'def', def, 'count', count, 'equipped', equipped, 'mod', mod) order by length(uid), uid), '[]'::jsonb)
+  select coalesce(jsonb_agg(jsonb_build_object('uid', uid, 'def', def, 'count', count, 'equipped', equipped, 'mod', mod, 'maker', maker) order by length(uid), uid), '[]'::jsonb)
   from vm_items where character_id = p_char
 $$;
 
@@ -377,7 +419,7 @@ begin
     'flags', v_c.flags - 'gather_at', 'kills', v_c.kills, 'deaths', v_c.deaths, 'play_seconds', v_c.play_seconds,
     'level', v_l, 'xp', v_c.xp, 'xp_lo', v_lo, 'xp_hi', coalesce((v_lx->>v_l)::int, v_lo),
     'crowns', vm_count(p_char, 'coin_crown'), 'kill_counts', v_c.kill_counts, 'quests', v_c.quests,
-    'crafts', v_c.crafts, 'weapon', coalesce(v_w, 'Fists'), 'items', vm_items_json(p_char),
+    'crafts', v_c.crafts, 'maker_pct', vm_maker_pct(p_char), 'maker_rank', vm_maker_rank(p_char), 'weapon', coalesce(v_w, 'Fists'), 'items', vm_items_json(p_char),
     'last_world', v_c.last_world, 'place', v_place);
 end $$;
 
@@ -1212,6 +1254,11 @@ begin
       where character_id = p_char and uid = (select uid from vm_items where character_id = p_char and def = v_r.out_item and mod is null
                                              order by length(uid) desc, uid desc limit 1);
   end if;
+  -- J1-2: the maker's mark goes on the newest row of what was made (the same pick as the mod roll).
+  -- A stack the craft topped up is marked whole, whatever else it held.
+  update vm_items set maker = p_char
+    where character_id = p_char and uid = (select uid from vm_items where character_id = p_char and def = v_r.out_item
+                                           order by length(uid) desc, uid desc limit 1);
   if v_d.slot <> 'none' and v_d.moveset not like '%pick%' then perform vm_equip_def(p_char, v_r.out_item); end if;
   return jsonb_build_object('items', vm_items_json(p_char), 'made', v_r.out_item, 'n', v_n, 'mod', v_mod,
                             'crafts', vm_note_craft(p_char, p_recipe));
@@ -1228,22 +1275,32 @@ end $$;
 
 create or replace function vm_use(p_player uuid, p_secret text, p_char uuid, p_uid text) returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare v_d vm_item_defs;
+declare v_d vm_item_defs; v_heal int; v_maker uuid; v_bonus int := 0;
 begin
   perform vm_own_char(p_player, p_secret, p_char);
   perform vm_lock_char(p_char);
   select d.* into v_d from vm_items i join vm_item_defs d on d.id = i.def where i.character_id = p_char and i.uid = p_uid;
   if not found then raise exception 'You do not have that'; end if;
   if v_d.kind = 'consumable' and v_d.heal > 0 then
-    if not vm_take_item(p_char, v_d.id, 1) then raise exception 'You do not have that'; end if;
+    v_heal := v_d.heal;
+    -- J1-2: a maker-made consumable heals heal_bonus_pct more (floor). Read before the take, which
+    -- deletes an emptied row; read through to_jsonb so this still runs on a realm without the column.
+    select (to_jsonb(i) ->> 'maker')::uuid into v_maker from vm_items i where i.character_id = p_char and i.uid = p_uid;
+    if v_maker is not null then
+      v_bonus := v_heal * coalesce((vm_maker_cfg() ->> 'heal_bonus_pct')::int, 20) / 100;
+      v_heal := v_heal + v_bonus;
+    end if;
+    -- from the stack that was used, so the mark read above is the one consumed
+    if not vm_take_item(p_char, v_d.id, 1, p_uid) then raise exception 'You do not have that'; end if;
     -- Keep the RPC's immediate save; any heal clipped here still counts once toward the next heartbeat.
-    update vm_characters set hp = least(max_hp, hp + v_d.heal),
-      hp_heal_overflow = hp_heal_overflow + greatest(0, hp + v_d.heal - max_hp)
+    update vm_characters set hp = least(max_hp, hp + v_heal),
+      hp_heal_overflow = hp_heal_overflow + greatest(0, hp + v_heal - max_hp)
       where id = p_char;
   elsif v_d.slot <> 'none' then
     perform vm_equip_uid(p_char, p_uid);
   end if;
-  return jsonb_build_object('items', vm_items_json(p_char), 'heal', case when v_d.kind = 'consumable' then v_d.heal else 0 end);
+  return jsonb_build_object('items', vm_items_json(p_char), 'heal', case when v_d.kind = 'consumable' then coalesce(v_heal, v_d.heal) else 0 end,
+                            'maker_bonus', v_bonus);
 end $$;
 
 create or replace function vm_trade(p_player uuid, p_secret text, p_world uuid, p_char uuid, p_trade text) returns jsonb

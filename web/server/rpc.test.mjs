@@ -1414,8 +1414,9 @@ test("B14 an older realm database is migrated in place, and the schema re-applie
   const e = await rpc("vm_enter", { ...A, p_world: w.id, p_char: ca.id });
   assert.equal(e.member.zone, "castle");
   assert.deepEqual([e.character.level, e.character.max_hp, e.character.mana_max], [levelOf(xpA), statsFor(levelOf(xpA)).maxHp, statsFor(levelOf(xpA)).mana]);
-  assert.deepEqual(e.character.items.map(({ mod, ...s }) => s), itemsA, "the bag is untouched");
+  assert.deepEqual(e.character.items.map(({ mod, maker, ...s }) => s), itemsA, "the bag is untouched");
   assert.ok(e.character.items.every((s) => s.mod === null), "no modifiers on old items");
+  assert.ok(e.character.items.every((s) => s.maker === null), "no maker marks on old items (J1-2)");
   for (const b of Object.values(BOSSES)) assert.ok(e.world.boss[b.id], b.id);
   const bh = await rpc("vm_boss_hit", { ...A, p_world: w.id, p_char: ca.id, p_heavy: true, p_fire: false, p_behind: false, p_perched: false, p_dizzy: false });
   assert.equal(bh.boss, "cookie");
@@ -2039,6 +2040,7 @@ test("GP-heal: the owner's migration is the schema's own functions and runs twic
   // the owner runs the later migrations after this one: put today's vm_craft back for the tests that follow
   await db.pg.exec(readFileSync(new URL("./migrations/GP-craft_level.sql", import.meta.url), "utf8"));
   await db.pg.exec(readFileSync(new URL("./migrations/GP-maker_hands.sql", import.meta.url), "utf8"));
+  await db.pg.exec(readFileSync(new URL("./migrations/GP-maker_marks.sql", import.meta.url), "utf8"));
 });
 
 test("migration API arrays match schema.sql", () => {
@@ -2342,8 +2344,9 @@ test("GP-craft-level: the owner's migration is items.ts's levels, and runs twice
 
 // ------------------------------------------------------------------ GP-maker (J1-1): the realm keeps the craft count
 test("GP-maker: vm_craft counts one craft per call, returns the total, and vm_char_json exposes it", async () => {
-  // the GP-craft-level test above put the superseded vm_craft back; restore today's
+  // the GP-craft-level test above put the superseded vm_craft back; restore today's (J1-2 supersedes J1-1's)
   await db.pg.exec(readFileSync(new URL("./migrations/GP-maker_hands.sql", import.meta.url), "utf8"));
+  await db.pg.exec(readFileSync(new URL("./migrations/GP-maker_marks.sql", import.meta.url), "utf8"));
   const s = await setup("Maker");
   const craft = () => call("vm_craft", { ...s.args, p_recipe: "recipe_stone_knife", p_station: "hand" });
   const craftsOf = async () => one("select crafts, craft_counts from vm_characters where id = $1", [s.c.id]);
@@ -2426,9 +2429,10 @@ test("GP-maker: the migration runs twice on a schema without the block and leave
   const schema = readFileSync(new URL("./schema.sql", import.meta.url), "utf8");
   const block = schema.split("-- GP-maker begin\n")[1].split("\n-- GP-maker end")[0];
   assert.ok(sql.includes(block));
-  // every function the migration carries is the schema's own
+  // every function the migration carries is the schema's own, except vm_craft and vm_char_json: this file is
+  // frozen (gen-seed writes a migration once), and GP-maker_marks.sql (J1-2) supersedes both, checked there
   for (const m of sql.matchAll(/create or replace function (vm_\w+)\([\s\S]*?\$\$[\s\S]*?\$\$;\n/g)) {
-    assert.ok(schema.includes(m[0]), m[1] + " differs from schema.sql");
+    if (m[1] !== "vm_craft" && m[1] !== "vm_char_json") assert.ok(schema.includes(m[0]), m[1] + " differs from schema.sql");
   }
   // vm_note_craft is internal: it is not in the client API list
   const api = [...sql.match(/api text\[\]\s*:=\s*array\[([\s\S]*?)\]/)[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
@@ -2450,6 +2454,200 @@ test("GP-maker: the migration runs twice on a schema without the block and leave
     assert.equal(row.crafts, 5);
     assert.deepEqual(row.craft_counts, { recipe_stone_knife: 5 });
     assert.equal((await pg.query("select vm_note_craft($1::uuid, 'recipe_stone_knife') as n", [ch.id])).rows[0].n, 6);
+  } finally {
+    await pg.close();
+  }
+});
+
+// ------------------------------------------------------------------ GP-maker-marks (J1-2): maker marks, rank and heal bonus
+const MM_SQL = readFileSync(new URL("./migrations/GP-maker_marks.sql", import.meta.url), "utf8");
+const MM_CONFIG = {
+  cap: 50,
+  heal_bonus_pct: 20,
+  ranks: [
+    { crafts: 0, name: "Unmarked" },
+    { crafts: 10, name: "Apprentice Maker" },
+    { crafts: 25, name: "Journeyman Maker" },
+    { crafts: 50, name: "Master Maker" },
+  ],
+};
+const mmCraft = (s) => call("vm_craft", { ...s.args, p_recipe: "recipe_bandage", p_station: "hand" });
+const mmCraftBandage = async (s) => {
+  await give(s.c.id, "mat_fibre", 2);
+  return mmCraft(s);
+};
+const mmUse = (s, uid) => call("vm_use", { ...s.p, p_char: s.c.id, p_uid: uid });
+const mmBandage = (charId) => one(`select uid, count, maker from vm_items where character_id = $1 and def = 'cons_bandage'
+  order by length(uid) desc, uid desc limit 1`, [charId]);
+const mmHp = async (charId) => one("select hp, max_hp, hp_heal_overflow from vm_characters where id = $1", [charId]);
+
+test("GP-maker-marks: maker_pct and maker_rank follow the crafts thresholds", async () => {
+  await db.pg.exec(MM_SQL);
+  const s = await setup("MarkRanks");
+  let c = await me(s);
+  assert.equal(c.crafts, 0);
+  assert.equal(c.maker_pct, 0);
+  assert.equal(c.maker_rank, "Unmarked");
+  // the heal cap (4) refuses a fifth bandage, so set crafts just below each threshold and cross it with one real craft
+  for (const [start, pctBefore, rankBefore, pct, rank] of [
+    [9, 18, "Unmarked", 20, "Apprentice Maker"],
+    [24, 48, "Apprentice Maker", 50, "Journeyman Maker"],
+    [49, 98, "Journeyman Maker", 100, "Master Maker"],
+  ]) {
+    await db.pg.query("update vm_characters set crafts = $1 where id = $2", [start, s.c.id]);
+    await db.pg.query("delete from vm_items where character_id = $1 and def = 'cons_bandage'", [s.c.id]);
+    c = await me(s);
+    assert.deepEqual([c.maker_pct, c.maker_rank], [pctBefore, rankBefore], "before " + (start + 1));
+    const made = await mmCraftBandage(s);
+    assert.equal(made.crafts, start + 1);
+    c = await me(s);
+    assert.deepEqual([c.crafts, c.maker_pct, c.maker_rank], [start + 1, pct, rank]);
+  }
+  await db.pg.query("update vm_characters set crafts = 80 where id = $1", [s.c.id]);
+  c = await me(s);
+  assert.deepEqual([c.maker_pct, c.maker_rank], [100, "Master Maker"], "capped at 100");
+});
+
+test("GP-maker-marks: mark_maker is seeded, and the same defaults apply when the row is gone", async () => {
+  await db.pg.exec(MM_SQL);
+  assert.deepEqual((await one("select vm_cfg('mark_maker') as v")).v, MM_CONFIG);
+  await db.exec("delete from vm_config where key = 'mark_maker'");
+  try {
+    assert.equal((await one("select vm_cfg('mark_maker') as v")).v, null);
+    assert.deepEqual((await one("select vm_maker_cfg() as v")).v, MM_CONFIG);
+    const s = await setup("MarkDefaults");
+    await db.pg.query("update vm_characters set crafts = 25 where id = $1", [s.c.id]);
+    const c = await me(s);
+    assert.deepEqual([c.maker_pct, c.maker_rank], [50, "Journeyman Maker"]);
+    await mmCraftBandage(s);
+    await db.pg.query("update vm_characters set hp = 1 where id = $1", [s.c.id]);
+    assert.equal((await mmUse(s, (await mmBandage(s.c.id)).uid)).maker_bonus, 5, "the default bonus applies too");
+  } finally {
+    await db.pg.query(`insert into vm_config (key, value) values ('mark_maker', $1::jsonb)
+      on conflict (key) do update set value = excluded.value`, [JSON.stringify(MM_CONFIG)]);
+  }
+});
+
+test("GP-maker-marks: a crafted bandage carries its maker, and vm_items_json exposes it", async () => {
+  await db.pg.exec(MM_SQL);
+  const s = await setup("Marked");
+  const made = await mmCraftBandage(s);
+  assert.equal(made.made, "cons_bandage");
+  assert.equal((await mmBandage(s.c.id)).maker, s.c.id);
+  assert.equal(made.items.find((i) => i.def === "cons_bandage").maker, s.c.id, "vm_craft's items show the mark");
+  assert.equal((await me(s)).items.find((i) => i.def === "cons_bandage").maker, s.c.id, "vm_char_json's items show it");
+  // materials and other items carry no mark
+  await give(s.c.id, "mat_wood", 1);
+  assert.equal((await me(s)).items.find((i) => i.def === "mat_wood").maker, null);
+});
+
+test("GP-maker-marks (f1): a bandage from vm_trade is unmarked and heals 28 with maker_bonus 0", async () => {
+  await db.pg.exec(MM_SQL);
+  const s = await setup("Trader");
+  await give(s.c.id, "mat_bone", 2);
+  const traded = await call("vm_trade", { ...s.args, p_trade: "t_bandage" });
+  assert.equal(count(traded.items, "cons_bandage"), 1);
+  const row = await mmBandage(s.c.id);
+  assert.equal(row.maker, null);
+  await db.pg.query("update vm_characters set hp = 1 where id = $1", [s.c.id]);
+  const used = await mmUse(s, row.uid);
+  assert.equal(used.heal, 28);
+  assert.equal(used.maker_bonus, 0);
+  assert.equal((await mmHp(s.c.id)).hp, 29);
+});
+
+test("GP-maker-marks (f2): a bandage used by its maker heals 28 + 5 = 33 with maker_bonus 5", async () => {
+  await db.pg.exec(MM_SQL);
+  const s = await setup("OwnUse");
+  await mmCraftBandage(s);
+  const row = await mmBandage(s.c.id);
+  assert.equal(row.maker, s.c.id);
+  await db.pg.query("update vm_characters set hp = 1 where id = $1", [s.c.id]);
+  const used = await mmUse(s, row.uid);
+  assert.equal(used.heal, 33);
+  assert.equal(used.maker_bonus, 5);
+  assert.equal((await mmHp(s.c.id)).hp, 34);
+  assert.equal(count(used.items, "cons_bandage"), 0, "the row is gone, and its mark with it");
+});
+
+test("GP-maker-marks: the bonus is clipped at max_hp and the excess goes to hp_heal_overflow", async () => {
+  await db.pg.exec(MM_SQL);
+  const s = await setup("Clipped");
+  await mmCraftBandage(s);
+  await db.pg.query("update vm_characters set hp = max_hp - 10 where id = $1", [s.c.id]);
+  const before = await mmHp(s.c.id);
+  const used = await mmUse(s, (await mmBandage(s.c.id)).uid);
+  assert.deepEqual([used.heal, used.maker_bonus], [33, 5]);
+  const after = await mmHp(s.c.id);
+  assert.equal(after.hp, before.max_hp);
+  assert.equal(after.hp_heal_overflow, before.hp_heal_overflow + 23);
+});
+
+test("GP-maker-marks: refused crafts leave crafts, maker_pct, marks and materials unchanged", async () => {
+  await db.pg.exec(MM_SQL);
+  const s = await setup("MarkRefused");
+  await db.pg.query("update vm_characters set crafts = 9 where id = $1", [s.c.id]);
+  await assert.rejects(mmCraft(s), /materials/);
+  await give(s.c.id, "cons_bandage", 4);
+  await give(s.c.id, "mat_fibre", 2);
+  await assert.rejects(mmCraft(s), /only 4 healing items/);
+  const c = await me(s);
+  assert.deepEqual([c.crafts, c.maker_pct, c.maker_rank], [9, 18, "Unmarked"]);
+  assert.equal(count(c.items, "mat_fibre"), 2, "nothing was taken");
+  assert.equal((await one("select count(*)::int as n from vm_items where character_id = $1 and maker is not null", [s.c.id])).n, 0);
+});
+
+test("GP-maker-marks: known limitation, a craft that tops up a stack marks the whole stack", async () => {
+  await db.pg.exec(MM_SQL);
+  const s = await setup("TopUp");
+  await give(s.c.id, "mat_bone", 2);
+  await call("vm_trade", { ...s.args, p_trade: "t_bandage" });
+  await mmCraftBandage(s);
+  const row = await mmBandage(s.c.id);
+  // vm_put_item tops the traded bandage's stack up, so one row holds both and carries the mark
+  assert.deepEqual([row.count, row.maker], [2, s.c.id]);
+  await db.pg.query("update vm_characters set hp = 1 where id = $1", [s.c.id]);
+  assert.equal((await mmUse(s, row.uid)).heal, 33);
+  assert.equal((await mmUse(s, row.uid)).heal, 33, "the traded one heals as maker-made too (bounded by the heal cap)");
+});
+
+test("GP-maker-marks: the migration runs twice on a schema without the block and leaves existing crafts and marks alone", async () => {
+  const sql = MM_SQL;
+  const schema = readFileSync(new URL("./schema.sql", import.meta.url), "utf8");
+  const block = schema.split("-- GP-maker-marks begin\n")[1].split("\n-- GP-maker-marks end")[0];
+  assert.ok(sql.includes(block));
+  // every function the migration carries is the schema's own
+  for (const m of sql.matchAll(/create or replace function (vm_\w+)\([\s\S]*?\$\$[\s\S]*?\$\$;\n/g)) {
+    assert.ok(schema.includes(m[0]), m[1] + " differs from schema.sql");
+  }
+  // the new functions are internal: not in the client API list
+  const api = [...sql.match(/api text\[\]\s*:=\s*array\[([\s\S]*?)\]/)[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
+  for (const f of ["vm_maker_cfg", "vm_maker_pct", "vm_maker_rank"]) assert.ok(!api.includes(f), f + " must not be granted to clients");
+  // GP-maker_hands.sql stays frozen at J1-1: it never gains J1-2 code
+  assert.ok(!readFileSync(new URL("./migrations/GP-maker_hands.sql", import.meta.url), "utf8").includes("set maker = "));
+  const pg = new PGlite();
+  try {
+    // vm_items_json is language sql and today's body already names vm_items.maker, so a realm from before
+    // J1-2 is loaded with body checks off (that realm held the older body); they are on again for the migration
+    await pg.exec("set check_function_bodies = off;\n" + schema.replace(block, "") + "\nset check_function_bodies = on;");
+    await pg.exec(readFileSync(new URL("./seed.sql", import.meta.url), "utf8"));
+    await assert.rejects(pg.query("select vm_maker_pct('00000000-0000-0000-0000-000000000000'::uuid)"), /does not exist/);
+    await pg.exec(sql);
+    await pg.exec(sql);
+    const cols = (await pg.query("select column_name from information_schema.columns where table_name = 'vm_items' and column_name = 'maker'")).rows;
+    assert.equal(cols.length, 1);
+    // a character and a marked stack from before a re-run are kept
+    const { rows: [pl] } = await pg.query("select vm_register('marks-secret-that-is-long-enough') as id");
+    const { rows: [ch] } = await pg.query("insert into vm_characters (player_id, name, look) values ($1, 'Marker', '{}'::jsonb) returning id", [pl.id]);
+    await pg.query("update vm_characters set crafts = 12 where id = $1", [ch.id]);
+    await pg.query("select vm_add_item($1::uuid, 'cons_bandage', 1)", [ch.id]);
+    await pg.query("update vm_items set maker = $1 where character_id = $1", [ch.id]);
+    await pg.exec(sql);
+    assert.equal((await pg.query("select crafts from vm_characters where id = $1", [ch.id])).rows[0].crafts, 12);
+    assert.equal((await pg.query("select maker from vm_items where character_id = $1", [ch.id])).rows[0].maker, ch.id);
+    const json = (await pg.query("select vm_char_json($1::uuid) as j", [ch.id])).rows[0].j;
+    assert.deepEqual([json.crafts, json.maker_pct, json.maker_rank], [12, 24, "Apprentice Maker"]);
+    assert.equal(json.items[0].maker, ch.id);
   } finally {
     await pg.close();
   }

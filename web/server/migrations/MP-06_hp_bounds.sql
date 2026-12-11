@@ -138,22 +138,32 @@ end $$;
 
 create or replace function vm_use(p_player uuid, p_secret text, p_char uuid, p_uid text) returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare v_d vm_item_defs;
+declare v_d vm_item_defs; v_heal int; v_maker uuid; v_bonus int := 0;
 begin
   perform vm_own_char(p_player, p_secret, p_char);
   perform vm_lock_char(p_char);
   select d.* into v_d from vm_items i join vm_item_defs d on d.id = i.def where i.character_id = p_char and i.uid = p_uid;
   if not found then raise exception 'You do not have that'; end if;
   if v_d.kind = 'consumable' and v_d.heal > 0 then
-    if not vm_take_item(p_char, v_d.id, 1) then raise exception 'You do not have that'; end if;
+    v_heal := v_d.heal;
+    -- J1-2: a maker-made consumable heals heal_bonus_pct more (floor). Read before the take, which
+    -- deletes an emptied row; read through to_jsonb so this still runs on a realm without the column.
+    select (to_jsonb(i) ->> 'maker')::uuid into v_maker from vm_items i where i.character_id = p_char and i.uid = p_uid;
+    if v_maker is not null then
+      v_bonus := v_heal * coalesce((vm_maker_cfg() ->> 'heal_bonus_pct')::int, 20) / 100;
+      v_heal := v_heal + v_bonus;
+    end if;
+    -- from the stack that was used, so the mark read above is the one consumed
+    if not vm_take_item(p_char, v_d.id, 1, p_uid) then raise exception 'You do not have that'; end if;
     -- Keep the RPC's immediate save; any heal clipped here still counts once toward the next heartbeat.
-    update vm_characters set hp = least(max_hp, hp + v_d.heal),
-      hp_heal_overflow = hp_heal_overflow + greatest(0, hp + v_d.heal - max_hp)
+    update vm_characters set hp = least(max_hp, hp + v_heal),
+      hp_heal_overflow = hp_heal_overflow + greatest(0, hp + v_heal - max_hp)
       where id = p_char;
   elsif v_d.slot <> 'none' then
     perform vm_equip_uid(p_char, p_uid);
   end if;
-  return jsonb_build_object('items', vm_items_json(p_char), 'heal', case when v_d.kind = 'consumable' then v_d.heal else 0 end);
+  return jsonb_build_object('items', vm_items_json(p_char), 'heal', case when v_d.kind = 'consumable' then coalesce(v_heal, v_d.heal) else 0 end,
+                            'maker_bonus', v_bonus);
 end $$;
 
 create or replace function vm_died(p_player uuid, p_secret text, p_world uuid, p_char uuid) returns jsonb

@@ -57,6 +57,9 @@ export async function loadData(webRoot = WEB_ROOT) {
 // ---- model (campaign.py) ---------------------------------------------------------------------------------------
 
 const ACT_I_ADDITIONS = ["q_first_hearth", "q_stilt_camp", "q_bridge_timber"];
+/** mobs added after the 2026-11-29 filing (the Ironclad Orc Warlord, Dec 11): excluded from the original-roster
+ *  replay, like ACT_I_ADDITIONS — the filed 2026-11-29 tables had no such mob. */
+const POST_2026_11_29_MOBS = ["warlord"];
 const ACTS = [
   { act: "I", zones: ["over", "castle"], mains: ["q_bell", "q_cookie", "q_gate"], sides: ["q_wolves", "q_mara", "q_penn", ...ACT_I_ADDITIONS], bosses: ["cookie"] },
   { act: "II", zones: ["kingdom", "hunt", "kennel"], mains: ["q_oath", "q_collar"], sides: ["q_coal", "q_patrol", "q_hounds", "q_stew", "q_hides"], bosses: ["boe"] },
@@ -255,7 +258,15 @@ export function referenceReport(data, corrected = true, originalRoster = false) 
   if (originalRoster) {
     const quests = { ...data.quests };
     for (const id of ACT_I_ADDITIONS) delete quests[id];
-    data = { ...data, quests };
+    const mobXp = { ...data.mobXp };
+    for (const kind of POST_2026_11_29_MOBS) delete mobXp[kind];
+    data = {
+      ...data,
+      quests,
+      spawns: data.spawns.filter((s) => !POST_2026_11_29_MOBS.includes(s.kind)),
+      mobXp,
+      loot: data.loot.filter((row) => !POST_2026_11_29_MOBS.includes(row[0])),
+    };
   }
   const m = model(data, data.mobXp, {}, corrected);
   const ec = model(data, { ...data.mobXp, ...EC07_MOB }, EC07_QUEST, corrected);

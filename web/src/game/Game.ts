@@ -7,6 +7,8 @@ import { cuesDue, hitFeedback, isSwing, stepIndex, strideFor, swingHit, trailOn 
 import { sweepArc } from "./systems/combat/sweep";
 import { FeedbackGate, clampHitStop, guardFeedback } from "./systems/combat/impact";
 import type { HitEvent } from "./systems/combat/types";
+import { GUARD_BREAK_STAGGER, guardBroken, openRiposte, riposteFor } from "./systems/combat/riposte";
+import { ff } from "../ui/flags";
 import { createPost, DEFAULT_GRADE, ZONE_GRADES } from "./engine/post";
 import { ATMOSPHERE, WeatherScaffold, type WeatherKind } from "./engine/atmosphere";
 import * as THREE from "three";
@@ -735,6 +737,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   /** consecutive connecting hits (Smacko's fourth hit lands twice) and a riposte after a parry (Finlay's Longsword) */
   let hitChain = 0;
   let riposte = 0;
+  /** CB-04 (veyrmarch.ff.riposte): the game-clock second a parry's riposte window closes */
+  let ripUntil = 0;
   let talents: TalentBook = {};
   let tm = talentMods(talents);
   let baseMaxHp = 0;
@@ -3580,7 +3584,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     let hits = 0;
     const chain = P.action === "light3" ? 1.2 : 1;
     // level, the Black Knight's Oath and a Finlay riposte all add to the weapon's own number
-    const ripo = riposte > 0 ? (w.id === "wpn_finlay_longsword" ? 2 : 1) + tm.riposte : 1;
+    const ripOld = riposte > 0 ? (w.id === "wpn_finlay_longsword" ? 2 : 1) + tm.riposte : 1;
+    // CB-04: with the flag on, any parry opens a 0.8 s riposte for the next light blow; the larger of the two applies
+    const ripNew = ff("riposte") ? riposteFor(ripUntil, playTime, w.family, heavy) : 1;
+    const ripo = Math.max(ripOld, ripNew);
     const dmgBase = strikeDamage({ weapon: w, heavy, skillRank: 0, weakness: false, blocking: false, shield: false, defence: 0 }) * statsFor(level).power * (setWorn("bk") ? 1.15 : 1) * ripo * tm.dmg * (1 + (MODIFIERS[mainMod()]?.dmg ?? 0));
     const tryHit = (x: number, z: number, r: number, hit: (dmg: number) => number, open = false, target = "foe", who?: { x: number; z: number }, height = 1.8) => {
       const dx = x - P.x;
@@ -3642,6 +3649,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     flashes.arc(ax, P.y + 1.15, az, P.yaw, reach * 0.8, P.action === "light3" || heavy, w.id === "wpn_cookie_blade" ? 0xffb0a0 : 0xffe6b8, P.action === "light2");
     if (hits) {
       if (riposte > 0) riposte = 0;
+      if (ripNew > 1) ripUntil = 0;
       const last = hitEvents[hitEvents.length - 1];
       if (impactGate.take(last)) {
         audio.hit(heavy);
@@ -3860,6 +3868,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (P.blockT < 0.22 + marks.parry && o.parryable && o.source) {
         o.source.stagger(1.3);
         if (mainWeapon().id === "wpn_finlay_longsword" || tm.riposte > 0) riposte = 3;
+        if (ff("riposte")) ripUntil = openRiposte(playTime);
         audio.parry();
         codex.parries++;
         checkDeeds();
@@ -3881,6 +3890,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         P.blocking = false;
         d = dmg;
         say("Guard broken");
+        // CB-04: a guard broken at 0 stamina staggers the player for 0.9 s
+        if (ff("riposte") && guardBroken(P.stam)) {
+          startAction("hurt", GUARD_BREAK_STAGGER, 2);
+          P.holding = false;
+        }
       }
     }
     // armour takes its share of whatever got through

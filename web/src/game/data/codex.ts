@@ -70,6 +70,8 @@ export type Codex = {
   tal?: Record<string, number>;
   /** hidden caches opened and lore stones read */
   fd?: string[];
+  /** living-world encounters already met */
+  en?: string[];
   /** bounties: board stamp, the three picked, progress and which are paid */
   b?: { day: string; ids: string[]; n: number[]; paid: boolean[] };
   /** graves whose name has been given back to one of the dead */

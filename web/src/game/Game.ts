@@ -66,6 +66,8 @@ import { StageA } from "./systems/net";
 import type { PeerSession } from "./systems/net/events";
 import { CRIT_MUL, TALENTS, TREES, cleanTalents, learnTalent, talentFree, talentMods, type TalentBook } from "./data/talents";
 import { BOUNTIES, FINDS, pickBounties, type Find } from "./data/explore";
+import { ENCOUNTERS, type EncounterDef } from "./data/encounters";
+import { encounterLabel, encounterVisible, tollOutcome, travellerOutcome, type EncounterCtx } from "./systems/encounters";
 import { ORES, SEAM_REACH, VEINS, broken, seamDamage, veinRefusal, type SeamState, type Vein } from "./data/mining";
 import { GRAVES, NAME_ALL, NAME_CROWNS, canName, graveLabel, laid, namesLeft } from "./data/naming";
 import { BEASTS, DEEDS, TIPS, freshCodex, loadCodex, saveCodex, type Codex } from "./data/codex";
@@ -1846,6 +1848,21 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     stone: own(new THREE.MeshStandardMaterial({ color: 0x6e6a62, roughness: 0.95, flatShading: true }), "shared"),
   };
   const found = (id: string) => !!codex.fd?.includes(id);
+  /** Living-world encounters already met (codex.en, like the finds in codex.fd). */
+  const encounterDone = (id: string) => !!(codex.en ?? []).includes(id);
+  const markEncounter = (id: string) => {
+    if (encounterDone(id)) return;
+    (codex.en ??= []).push(id);
+    saveCodex(codexId, codex);
+  };
+  /** What the game can see when judging an encounter: the hour, today's date, the bag. */
+  const encounterCtx = (): EncounterCtx => ({
+    hour,
+    day: new Date().toISOString().slice(0, 10),
+    crowns: countOf(items, "coin_crown"),
+    count: (itemId: string) => countOf(items, itemId),
+    done: encounterDone,
+  });
   /** Where a find really stands: its listed spot, nudged off walls, trees and water. */
   function findSpot(f: Find) {
     const w = toWorld(f.zone, f.x, f.z);
@@ -1957,6 +1974,93 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     say(f.text);
     checkDeeds();
     push();
+  }
+
+  // ---------------------------------------------------------- living-world encounters
+  const encounterMeshes = new Map<string, { root: THREE.Group; glow: THREE.Mesh; x: number; z: number }>();
+  /** A small prop marks the meeting: an overturned cart, or a waystone post with a brass lamp. */
+  function buildEncounter(e: EncounterDef) {
+    const zb = zones.get(e.zone);
+    if (!zb || encounterMeshes.has(e.id)) return encounterMeshes.get(e.id);
+    const { x, z } = findSpot({ id: e.id, zone: e.zone, x: e.x, z: e.z, kind: "cache", text: "" });
+    const root = tag(new THREE.Group(), "prop");
+    root.position.set(x, zb.groundAt(x, z), z);
+    root.rotation.y = (x * 7.3 + z * 3.1) % 6.28;
+    const glow = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffd98a, transparent: true, opacity: 0.9, depthWrite: false }));
+    if (e.kind === "cart") {
+      const bed = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.5, 1.2), findMat.wood);
+      bed.position.y = 0.7;
+      bed.rotation.z = 0.5;
+      bed.rotation.y = 0.4;
+      root.add(bed);
+      for (const s of [-0.7, 0.7]) {
+        const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.15, 10), findMat.wood);
+        wheel.rotation.x = Math.PI / 2;
+        wheel.position.set(s, 0.55, 0.7);
+        root.add(wheel);
+      }
+      glow.position.y = 1.6;
+    } else {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.35, 1.6, 0.35), findMat.stone);
+      post.position.y = 0.8;
+      root.add(post);
+      const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.3), findMat.brass);
+      lamp.position.y = 1.8;
+      root.add(lamp);
+      glow.position.y = 2.1;
+    }
+    root.add(glow);
+    root.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh && o !== glow) o.castShadow = true;
+    });
+    zb.root.add(root);
+    const rec = { root, glow, x, z };
+    encounterMeshes.set(e.id, rec);
+    return rec;
+  }
+
+  /** Meet whoever — or whatever — is at the encounter's spot. */
+  function takeEncounter(e: EncounterDef) {
+    if (!encounterVisible(e, encounterCtx())) return;
+    if (e.kind === "traveller" && travellerOutcome(countOf(items, e.need!) > 0) === "ask") {
+      openTalkLines(e.name, e.role, e.needLines ?? e.lines);
+      return;
+    }
+    if (e.kind === "toll" && tollOutcome(countOf(items, "coin_crown"), e.toll!) === "fight") {
+      openTalkLines(e.name, e.role, ["\"No coin? Then the road takes its price in steel.\"", "\"Boys. Earn your supper.\""], () => {
+        markEncounter(e.id);
+        const mesh = encounterMeshes.get(e.id);
+        if (mesh) mesh.root.visible = false;
+        for (let i = 0; i < 2; i++) {
+          const a = (i / 2) * Math.PI * 2;
+          const m = new Mob("bandit", P.x + Math.sin(a) * 7, P.z + Math.cos(a) * 7, P.zone, env, !ZONES[P.zone].indoor);
+          m.key = `enc_${e.id}-bandit-${i}`;
+          m.respawns = false;
+          m.state = "chase";
+          own(tag(m.rig.group, "actor"), P.zone);
+          mobs.push(m);
+        }
+        push();
+      });
+      return;
+    }
+    openTalkLines(e.name, e.role, e.lines, () => {
+      if (e.kind === "traveller" && e.need) {
+        const next = consume(items, e.need, 1);
+        if (next) items = next;
+      }
+      if (e.kind === "toll" && e.toll) {
+        const next = consume(items, "coin_crown", e.toll);
+        if (next) items = next;
+      }
+      if (e.reward?.length) grant(e.reward);
+      markEncounter(e.id);
+      const mesh = encounterMeshes.get(e.id);
+      if (mesh) mesh.root.visible = false;
+      audio.reward();
+      checkDeeds();
+      push();
+    });
   }
   /** Breaks an ore wall open if a pick in the bag is good enough. */
   function breakVein(v: Vein) {
@@ -2275,6 +2379,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         const m = buildFind(f);
         if (!m) continue;
         interacts.push({ x: m.x, z: m.z, r: 2.2, zone: f.zone, label: () => (found(f.id) ? null : f.kind === "cache" ? "Open the cache" : "Read the rune stone"), act: () => takeFind(f) });
+      }
+    if (!sharedNow())
+      for (const e of ENCOUNTERS) {
+        if (!encounterVisible(e, encounterCtx())) continue;
+        const m = buildEncounter(e);
+        if (!m) continue;
+        interacts.push({ x: m.x, z: m.z, r: 2.2, zone: e.zone, label: () => encounterLabel(e, encounterCtx()), act: () => takeEncounter(e) });
       }
     if (!sharedNow())
       for (const v of VEINS) {

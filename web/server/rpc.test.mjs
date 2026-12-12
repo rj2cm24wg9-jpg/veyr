@@ -8,7 +8,10 @@ import { test } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import { openDb } from "./db.mjs";
 import { BOSSES, bossHp } from "../src/game/data/bosses.ts";
-import { ITEMS, RECIPES } from "../src/game/data/items.ts";
+import { BASE_STATIONS, BASE_STATION_REACH } from "../src/game/data/base-stations.ts";
+import { BASE_ITEMS, BASE_RECIPES, ITEMS, PLAY_ITEMS, RECIPES } from "../src/game/data/items.ts";
+import { SELL_RATE } from "../src/game/data/shops.ts";
+import { BUILD, BUILD_LIMIT, PLOT } from "../src/game/systems/homestead.ts";
 import { MARKS, makerHeal, makerPct, markRank } from "../src/game/data/marks.ts";
 import { ORES, SEAMS, seamDrops } from "../src/game/data/mining.ts";
 import { LEVEL_CAP, LEVEL_XP, MOB_XP, levelOf, statsFor } from "../src/game/data/progression.ts";
@@ -1898,7 +1901,8 @@ test("GP-bosses: the owner's migration gives the realm the health in bosses.ts, 
   assert.equal(cfg.value, BOSSES.cookie.hp);
 });
 // ------------------------------------------------------------------ GP-heal: four healing items in all
-const HEALS = Object.values(ITEMS).filter((d) => d.kind === "consumable" && d.heal > 0).map((d) => d.id);
+// the client counts PLAY_ITEMS (content.ts), so the realm does too once GP-homesteads seeds them
+const HEALS = Object.values(PLAY_ITEMS).filter((d) => d.kind === "consumable" && d.heal > 0).map((d) => d.id);
 const heals = (items) => items.filter((s) => HEALS.includes(s.def)).reduce((a, s) => a + s.count, 0);
 const put = (charId, def, n) => db.pg.query("select vm_put_item($1::uuid, $2, $3)", [charId, def, n]);
 
@@ -2639,6 +2643,126 @@ test("GP-maker J1-2: MP-06 still equals buildHp and runs without GP-maker; GP-ma
     // re-running MP-06 afterwards puts the base vm_use back: the owner note says to re-run GP-maker_hands.sql
     await pg.exec(mp06);
     assert.equal((await use()).maker_pct, 0);
+  } finally {
+    await pg.close();
+  }
+});
+
+// ------------------------------------------------------------------ GP-homesteads (J2-1): homestead content
+const homeItemRow = (d) => ({ id: d.id, name: d.name, kind: d.kind, stack: d.stack, damage: d.damage, tier: d.tier, slot: d.slot, moveset: d.moveset,
+  heal: d.heal, soulbound: d.soulbound, defence: d.defence, rarity: d.rarity, value: d.value, family: d.family });
+const homeItemSql = "select id, name, kind, stack, damage, tier, slot, moveset, heal, soulbound, defence, rarity, value, family from vm_item_defs";
+const stationOf = (kind) => Object.entries(BASE_STATIONS).find(([, st]) => st.kind === kind);
+
+/** Checks a database's homestead content against the TypeScript data. */
+async function assertHomeContent(pg) {
+  const items = new Map((await pg.query(homeItemSql)).rows.map((r) => [r.id, r]));
+  for (const d of BASE_ITEMS) {
+    const row = items.get(d.id);
+    assert.ok(row, d.id + " is seeded");
+    // real columns come back as floats: compare at the precision they are stored
+    assert.deepEqual({ ...row, damage: Math.fround(row.damage) }, { ...homeItemRow(d), damage: Math.fround(d.damage) }, d.id);
+  }
+  const pieces = (await pg.query("select * from vm_home_piece_defs order by kind")).rows;
+  assert.deepEqual(pieces.map((r) => r.kind), Object.keys(BUILD).sort());
+  for (const r of pieces) {
+    const d = BUILD[r.kind];
+    const st = stationOf(r.kind);
+    assert.deepEqual([r.name, r.footprint, r.wall, r.storage, r.cost], [d.name, d.footprint, !!d.wall, d.storage ?? 0, d.cost.map(([i, n]) => [i, n])], r.kind);
+    assert.deepEqual([r.station, r.upgrade], st ? [st[0], st[1].upgrade.map(([i, n]) => [i, n])] : [null, null], r.kind + " station");
+  }
+  assert.equal(pieces.find((r) => r.kind === "bench").station, "base_workbench", "the bench is the home workbench");
+  assert.equal(pieces.filter((r) => r.station).length, Object.keys(BASE_STATIONS).length);
+  const recipes = (await pg.query("select * from vm_home_recipes order by id")).rows;
+  assert.deepEqual(recipes.map((r) => r.id), BASE_RECIPES.map((r) => r.id).sort());
+  const inputs = (await pg.query("select recipe, item, n from vm_home_recipe_inputs")).rows;
+  assert.equal(inputs.length, BASE_RECIPES.reduce((a, r) => a + r.inputs.length, 0));
+  for (const r of BASE_RECIPES) {
+    const row = recipes.find((x) => x.id === r.id);
+    assert.deepEqual([row.out_item, row.n, row.station, row.station_tier, row.level], [r.out, r.n ?? 1, r.station, r.stationTier, r.level ?? 1], r.id);
+    const mine = inputs.filter((x) => x.recipe === r.id).map((x) => [x.item, x.n]).sort();
+    assert.deepEqual(mine, r.inputs.map((i) => [i.id, i.n]).sort(), r.id + " inputs");
+  }
+  const cfg = (await pg.query("select value from vm_config where key = 'homestead'")).rows[0]?.value;
+  assert.deepEqual(cfg, { x: ZONES.over.ox + PLOT.x, z: PLOT.z, cells: PLOT.cells, step: PLOT.step, reach: PLOT.reach,
+    station_reach: BASE_STATION_REACH, limit: BUILD_LIMIT, margin: 2, chest_stack: 99 });
+}
+
+test("GP-homesteads J2-1: the seeded homestead content equals the TypeScript data", async () => {
+  await assertHomeContent(db.pg);
+  // every playable item is in the realm, town items unchanged
+  const ids = new Set((await db.pg.query("select id from vm_item_defs")).rows.map((r) => r.id));
+  for (const id of Object.keys(PLAY_ITEMS)) assert.ok(ids.has(id), id);
+  for (const d of Object.values(ITEMS)) assert.equal((await one(homeItemSql + " where id = $1", [d.id])).value, d.value, d.id);
+  // the two plot numbers the solo build rules use without naming them
+  const save = readFileSync(new URL("../src/net/homestead-save.ts", import.meta.url), "utf8");
+  assert.match(save, /pointInPlot\(actor\.x, actor\.z, 2\)/, "margin 2 as in homestead-save.ts");
+  assert.match(save, /slot\.n >= 99\b/, "99 per chest stack as in homestead-save.ts");
+});
+
+test("GP-homesteads J2-1: town crafting never matches a homestead recipe", async () => {
+  const s = await setup("Hearth");
+  for (const r of BASE_RECIPES) for (const i of r.inputs) await give(s.c.id, i.id, i.n);
+  const before = (await me(s)).crafts;
+  for (const r of BASE_RECIPES) {
+    await assert.rejects(call("vm_craft", { ...s.args, p_recipe: r.id, p_station: r.station }), /Unknown recipe/, r.id);
+  }
+  assert.equal((await me(s)).crafts, before, "a refused home recipe is not counted");
+  assert.equal((await one("select count(*)::int as n from vm_recipes where id like 'recipe\\_home\\_%'")).n, 0, "vm_recipes holds no home recipe");
+});
+
+test("GP-homesteads J2-1: the content tables hold their own rules and are closed to clients", async () => {
+  await assert.rejects(db.exec("insert into vm_home_recipes (id, out_item, station, station_tier) values ('x_bad', 'mat_coal', 'base_nowhere', 1)"), /foreign key/);
+  await assert.rejects(db.exec("insert into vm_home_recipes (id, out_item, station, station_tier) values ('x_bad', 'mat_coal', 'base_forge', 3)"), /check/);
+  await assert.rejects(db.exec("insert into vm_home_piece_defs (kind, name, footprint, cost, station) values ('x_bad', 'X', 'prop', '[]', 'base_x')"), /check/);
+  await assert.rejects(db.exec("insert into vm_home_piece_defs (kind, name, footprint, cost) values ('x_bad', 'X', 'tower', '[]')"), /check/);
+  await assert.rejects(db.exec("insert into vm_home_recipe_inputs (recipe, item, n) values ('recipe_home_charcoal', 'mat_wood', 0)"), /check|duplicate/);
+  const rls = (await db.pg.query("select relname, relrowsecurity from pg_class where relname in ('vm_home_piece_defs', 'vm_home_recipes', 'vm_home_recipe_inputs')")).rows;
+  assert.equal(rls.length, 3);
+  for (const r of rls) assert.equal(r.relrowsecurity, true, r.relname);
+  // content only: no homestead function exists yet
+  const fns = (await db.pg.query("select proname from pg_proc where proname like 'vm\\_home%'")).rows;
+  assert.deepEqual(fns, []);
+});
+
+test("GP-homesteads J2-1 (Q2-5): a home good sells at its value, and an imported save still brings none", async () => {
+  // sold through vm_sell at value x sell_rate, like solo; gen-seed refuses any recipe that would print crowns
+  const row = await one("select value, soulbound from vm_item_defs where id = 'mat_bronze_bar'");
+  assert.equal(Math.floor(row.value * SELL_RATE), Math.floor(PLAY_ITEMS.mat_bronze_bar.value * SELL_RATE));
+  assert.equal(row.soulbound, false);
+  const p = await player();
+  const imported = await call("vm_import_character", { ...p, p_payload: { source: "slot1:Hearth", name: "Hearth", look: {},
+    items: [{ def: "arm_home_buckler", count: 1 }, { def: "mat_bronze_bar", count: 20 }, { def: "mat_wood", count: 3 }] } });
+  const defs = (await db.pg.query("select def from vm_items where character_id = $1", [imported.id])).rows.map((r) => r.def);
+  assert.ok(defs.includes("mat_wood"));
+  assert.ok(!defs.some((d) => BASE_ITEMS.some((b) => b.id === d)), "no homestead item comes in from a device save");
+});
+
+test("GP-homesteads J2-1: the migration runs twice on a schema without the block, then the new seed", async () => {
+  const sql = readFileSync(new URL("./migrations/GP-homesteads.sql", import.meta.url), "utf8");
+  const schema = readFileSync(new URL("./schema.sql", import.meta.url), "utf8");
+  const seed = readFileSync(new URL("./seed.sql", import.meta.url), "utf8");
+  const block = schema.split("-- GP-homesteads begin\n")[1].split("\n-- GP-homesteads end")[0];
+  assert.ok(sql.includes(block), "the migration carries the schema block verbatim");
+  assert.ok(!/create or replace function/.test(block), "J2-1 adds no functions");
+  const pg = new PGlite();
+  try {
+    await pg.exec(schema.replace(block, ""));
+    await assert.rejects(pg.query("select 1 from vm_home_recipes"), /does not exist/);
+    // a realm seeded before the base items holds the town items; one of them must survive untouched
+    for (const d of Object.values(ITEMS)) {
+      const r = homeItemRow(d);
+      await pg.query(`insert into vm_item_defs (${Object.keys(r).join(", ")}) values (${Object.keys(r).map((_, i) => "$" + (i + 1)).join(", ")})`, Object.values(r));
+    }
+    await pg.exec("update vm_item_defs set value = 1 where id = 'mat_wood'");
+    await pg.exec(sql);
+    await pg.exec(sql);
+    await assertHomeContent(pg);
+    assert.equal((await pg.query("select value from vm_item_defs where id = 'mat_wood'")).rows[0].value, 1, "town items are not rewritten");
+    assert.equal((await pg.query("select count(*)::int as n from vm_recipes")).rows[0].n, 0, "town recipes are not touched");
+    await pg.exec(seed);
+    await pg.exec(sql);
+    await assertHomeContent(pg);
   } finally {
     await pg.close();
   }

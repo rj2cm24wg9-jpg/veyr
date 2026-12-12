@@ -8,6 +8,7 @@ import { sweepArc } from "./systems/combat/sweep";
 import { FeedbackGate, clampHitStop, guardFeedback } from "./systems/combat/impact";
 import type { HitEvent } from "./systems/combat/types";
 import { GUARD_BREAK_STAGGER, guardBroken, openRiposte, riposteFor } from "./systems/combat/riposte";
+import { attackDuration, attackOf, attackStamina } from "./systems/combat/movesets";
 import { ff } from "../ui/flags";
 import { createPost, DEFAULT_GRADE, ZONE_GRADES } from "./engine/post";
 import { ATMOSPHERE, WeatherScaffold, type WeatherKind } from "./engine/atmosphere";
@@ -3513,6 +3514,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function attack(heavy: boolean) {
     if (mode !== "play" || P.dead) return;
     const w = mainWeapon();
+    // CB-02: with veyrmarch.ff.movesets on, sword, mace and spear (and their mapped families) swing their own moveset
+    const msOn = ff("movesets");
     const cost = Math.round(((heavy ? w.stamHeavy * 1.3 : w.stamLight * 1.4) + 2) * (1 + (MODIFIERS[mainMod()]?.stam ?? 0)));
     if (P.action !== "none" && P.action !== "charge") {
       if (P.action.startsWith("light") && P.at > P.dur * 0.45) P.queued = true;
@@ -3522,16 +3525,25 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       say("Out of breath");
       return;
     }
-    P.stam = Math.max(0, P.stam - cost);
+    // the combo step this press would start, so the moveset can price and time it
+    const step = heavy ? 0 : P.comboT > 0 ? (P.combo % 3) + 1 : 1;
+    const slotNow = heavy ? "heavy" : step === 1 ? "light1" : step === 2 ? "light2" : "light3";
+    const msDef = msOn ? attackOf(w.family, slotNow) : undefined;
+    const spend = msDef ? attackStamina(msDef, heavy ? w.stamHeavy : w.stamLight, heavy, MODIFIERS[mainMod()]?.stam ?? 0) : cost;
+    if (msDef && P.stam < spend * 0.5) {
+      say("Out of breath");
+      return;
+    }
+    P.stam = Math.max(0, P.stam - spend);
     P.stamT = 0.7;
     softLock();
     if (heavy) {
-      startAction("heavy", 0.62 * swingScale(w), hitWindow("heavy", w.id !== "wpn_fists").at);
+      startAction("heavy", msDef ? attackDuration(w.family, "heavy") : 0.62 * swingScale(w), hitWindow("heavy", w.id !== "wpn_fists").at);
       P.combo = 0;
     } else {
-      P.combo = P.comboT > 0 ? (P.combo % 3) + 1 : 1;
+      P.combo = step;
       const a: HumanAction = P.combo === 1 ? "light1" : P.combo === 2 ? "light2" : "light3";
-      startAction(a, (P.combo === 3 ? 0.5 : 0.38) * swingScale(w), hitWindow(a, w.id !== "wpn_fists").at);
+      startAction(a, msDef ? attackDuration(w.family, a) : (P.combo === 3 ? 0.5 : 0.38) * swingScale(w), hitWindow(a, w.id !== "wpn_fists").at);
     }
     swingCues(-1, 0);
   }
@@ -3575,14 +3587,15 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function resolveSwing() {
     const w = mainWeapon();
     const heavy = P.action === "heavy";
-    const reach = w.range + (heavy ? 0.9 : 0.7);
-    const arc = heavy ? (w.family === "axe" ? 2.3 : 1.7) : w.family === "spear" ? 0.8 : 1.2;
+    const msDef = ff("movesets") ? attackOf(w.family, heavy ? "heavy" : (P.action as "light1" | "light2" | "light3")) : undefined;
+    const reach = w.range + (msDef ? msDef.reach : heavy ? 0.9 : 0.7);
+    const arc = msDef?.arc ?? (heavy ? (w.family === "axe" ? 2.3 : 1.7) : w.family === "spear" ? 0.8 : 1.2);
     const fx = Math.sin(P.yaw);
     const fz = Math.cos(P.yaw);
     const ax = P.x + fx * 0.5;
     const az = P.z + fz * 0.5;
     let hits = 0;
-    const chain = P.action === "light3" ? 1.2 : 1;
+    const chain = msDef ? msDef.dmgMul : P.action === "light3" ? 1.2 : 1;
     // level, the Black Knight's Oath and a Finlay riposte all add to the weapon's own number
     const ripOld = riposte > 0 ? (w.id === "wpn_finlay_longsword" ? 2 : 1) + tm.riposte : 1;
     // CB-04: with the flag on, any parry opens a 0.8 s riposte for the next light blow; the larger of the two applies

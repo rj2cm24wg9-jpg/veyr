@@ -24,6 +24,7 @@ try {
   for (const [name, zone, x, z, yaw, hour] of VIEWS) {
     if (views.length && !views.includes(name)) continue;
     await view(zone, x, z, yaw, hour);
+    await V("setHour", hour);
     await settle(30);
     const lights = await V("lights");
     const buf = await page.screenshot({ path: join(out, `${tag}-${name}.png`), timeout: 180000 });

@@ -5265,7 +5265,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     // a zone may bring its own air: Blackwood mist, the Mire's green murk, rain over the Keep
     const zf = mode !== "title" && mode !== "select" && mode !== "create" && !openSky ? zones.get(P.zone)?.fog : undefined;
     if (zf) {
-      fogC.lerp(cA.setHex(zf.color), ZONES[P.zone].indoor ? 1 : Math.min(1, profile.fogMix + 0.18 * dayK));
+      // a zone's own air keeps its colour but follows the sun down: a fixed mid-grey mist would glow pale all night
+      cA.setHex(zf.color);
+      if (!ZONES[P.zone].indoor) cA.multiplyScalar(THREE.MathUtils.lerp(0.28, 1, dayK));
+      fogC.lerp(cA, ZONES[P.zone].indoor ? 1 : Math.min(1, profile.fogMix + 0.18 * dayK));
       density = THREE.MathUtils.lerp(zf.density, profile.fog, profile.haze * 0.35);
     }
     const zs = mode !== "title" && mode !== "select" && mode !== "create" && !ZONES[P.zone].indoor ? zones.get(P.zone)?.sky : undefined;

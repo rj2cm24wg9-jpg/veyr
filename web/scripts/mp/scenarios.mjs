@@ -269,6 +269,12 @@ export const SCENARIOS = [
 
   ["MPT-15", "Reconnect during a boss fight", async (S) => {
     const id = "boe", [A, B] = S.P;
+    // (stand in the arena so the fight is on and its size locked, whatever ran before)
+    await outOfArena(S.P, id);
+    await sleep(1500);
+    await asleep(S.P, id);
+    await intoArena(S.P, id);
+    await fightOn(S.P, id, 40000);
     let srv = await serverBoss(B, id);
     // bring the pool to 60% with realm calls from B
     for (let i = 0; i < 150 && srv.hp > srv.max * 0.6; i++) { const r = await B.rpc("vm_boss_hit", { ...HIT, p_boss: id }); srv = { ...srv, hp: r.hp }; await sleep(265); }
@@ -318,7 +324,19 @@ export const SCENARIOS = [
       await outOfArena(S.P, id);
     }
     S.check("damage to players × party.dmg[n−1], logged by the runner", false, "no party.dmg table and no runner damage log exist today");
-    S.check("after 20 s n is frozen", false, "the server keeps no n_locked today; the pool is only sized when a fight resets");
+    {
+      // MP-30: n is frozen 20 s after the lock (a third player walks in late; the size stays at four's neighbour, two)
+      await asleep(S.P, id);
+      await intoArena(S.P.slice(0, 2), id);
+      const locked = await until(async () => { const s = await serverBoss(S.P[0], id); return s?.n_locked === 2 ? s : null; }, { timeout: 30000, every: 500 });
+      const wait = locked.ok ? Math.max(0, 23000 - (Date.now() / 1000 - locked.value.lock_at) * 1000) : 0;
+      await sleep(wait);
+      await intoArena(S.P.slice(2, 3), id);
+      await sleep(4000);
+      const after = await serverBoss(S.P[0], id);
+      S.check("after 20 s n is frozen", locked.ok && after.n_locked === 2 && after.max === bossHp(b, 2), `n_locked ${after?.n_locked}, max ${after?.max}, expected 2 and ${bossHp(b, 2)}`);
+      await outOfArena(S.P, id);
+    }
     S.note(`server max at n = 1..4: ${got.join(", ")}`);
   }],
 

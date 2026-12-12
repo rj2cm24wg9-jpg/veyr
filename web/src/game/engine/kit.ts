@@ -199,7 +199,10 @@ export function painted<T extends THREE.Material>(mat: T, amount = 1): T {
         "#include <opaque_fragment>",
         `{
           float up = pFn.y * 0.5 + 0.5;
-          outgoingLight += diffuseColor.rgb * mix(vec3(0.075, 0.05, 0.03), vec3(0.03, 0.05, 0.085), up);
+          // LIGHTING-01: this unlit hemisphere tint was halved — it is added
+          // to outgoingLight on every painted surface regardless of the sun,
+          // so at full strength it lifted even night and shadowed faces.
+          outgoingLight += diffuseColor.rgb * mix(vec3(0.035, 0.024, 0.014), vec3(0.014, 0.024, 0.04), up);
         }
         #include <opaque_fragment>`,
       );
@@ -686,8 +689,14 @@ export class Scatter {
     this.items.clear();
   }
 
-  /** Hide chunks beyond the draw distance; thin instance counts with distance. */
+  /** Hide chunks beyond the draw distance; thin instance counts with distance. A distance of 0 hides
+   * everything: that is how Low gets its zero grass ring (Docs/perf/README.md §2) instead of drawing a
+   * quarter of every tuft within 36 m. */
   cull(px: number, pz: number, dist = this.maxDist) {
+    if (dist <= 0) {
+      for (const m of this.meshes) m.mesh.visible = false;
+      return;
+    }
     const lim = dist + this.chunk * 0.75;
     for (const m of this.meshes) {
       const d = Math.hypot(m.cx - px, m.cz - pz);

@@ -59,7 +59,11 @@ export function loadModel(url: string): Promise<ModelTemplate> {
       if (!m.isMesh) return;
       m.castShadow = true;
       m.receiveShadow = true;
-      m.frustumCulled = false;
+      // PERF-01: only skinned meshes skip frustum culling. A skinned mesh's
+      // bounds follow its bones, so three.js cannot cull it reliably from the
+      // bind-pose geometry; every other loaded mesh culls normally, so
+      // off-screen props and actors stop drawing (twice: main + shadow pass).
+      if ((m as THREE.SkinnedMesh).isSkinnedMesh) m.frustumCulled = false;
     });
     const t = { scene: g.scene, clips: new Map(g.animations.map((c) => [c.name, c])) };
     cache.set(url, t);

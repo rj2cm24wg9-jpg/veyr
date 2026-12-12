@@ -101,6 +101,9 @@ import { createHomesteadView } from "./world/homestead-view";
 import { GALLOP_STAM, RIDER_HIP, STEED_CALL, STEED_LEVEL, STEED_TURN, mountRefusal, rideSpeed } from "./data/steed.ts";
 import { SteedBody } from "./play/steed";
 import { DogCompanion, readCompanion } from "./play/companion";
+import { clone as cloneSkinnedModel } from "three/examples/jsm/utils/SkeletonUtils.js";
+import { loadGobkit } from "./play/gobkit";
+import { REAL_SKIN_URL, RealSkin, realSkinOn } from "./engine/realskin";
 
 // ------------------------------------------------------------------ public types
 
@@ -339,14 +342,19 @@ type Projectile = { x: number; y: number; z: number; vx: number; vz: number; lif
 
 type Floater = { el: HTMLDivElement; x: number; y: number; z: number; life: number; max: number };
 
+// Daylight light budget (LIGHTING-01): sun + hemisphere + IBL must stay in one
+// coherent budget. The old noon keys (sun 4.2, hemi 1.75) stacked on top of the
+// sunset IBL and an exposure above 1.0, so sunlit surfaces clipped to white and
+// the grade shader's shadow lift washed the rest grey. Noon is now sun 2.6 /
+// hemi 0.85 with exposure 0.97; night keys are untouched, so night stays dark.
 const TIME_KEYS: { h: number; el: number; sun: number; si: number; hs: number; hg: number; hi: number; zen: number; hor: number; fog: number; ex: number }[] = [
   { h: 0, el: -20, sun: 0x7890c0, si: 0.06, hs: 0x4a5a88, hg: 0x161b2a, hi: 0.16, zen: 0x070c1d, hor: 0x121d38, fog: 0x141c30, ex: 0.56 },
   { h: 5, el: -6, sun: 0x7890c0, si: 0.12, hs: 0x566898, hg: 0x20243a, hi: 0.24, zen: 0x111b38, hor: 0x30385a, fog: 0x292f4a, ex: 0.68 },
-  { h: 6.2, el: 4, sun: 0xffa868, si: 2.1, hs: 0xb0a8b8, hg: 0x4a3c32, hi: 1.1, zen: 0x506c9c, hor: 0xd8a878, fog: 0xb89c86, ex: 0.95 },
-  { h: 7.6, el: 16, sun: 0xffd6a4, si: 3.8, hs: 0xd8dce4, hg: 0x625440, hi: 1.7, zen: 0x6d94c4, hor: 0xeed8b8, fog: 0xd2c6ae, ex: 1.08 },
-  { h: 12.5, el: 58, sun: 0xfff2e0, si: 4.2, hs: 0xdce4ec, hg: 0x6a5e4a, hi: 1.75, zen: 0x6a98cc, hor: 0xe4e0d2, fog: 0xcfd0c6, ex: 1.0 },
-  { h: 17, el: 22, sun: 0xffd496, si: 3.8, hs: 0xd8d0c8, hg: 0x66543e, hi: 1.65, zen: 0x6a8cbc, hor: 0xeed4a8, fog: 0xd2bc9c, ex: 1.06 },
-  { h: 19.4, el: 3, sun: 0xff9058, si: 2.4, hs: 0xb4a4b4, hg: 0x4a3c30, hi: 1.35, zen: 0x4a5480, hor: 0xeca070, fog: 0xb89078, ex: 1.15 },
+  { h: 6.2, el: 4, sun: 0xffa868, si: 1.5, hs: 0xb0a8b8, hg: 0x4a3c32, hi: 0.6, zen: 0x506c9c, hor: 0xd8a878, fog: 0xb89c86, ex: 0.92 },
+  { h: 7.6, el: 16, sun: 0xffd6a4, si: 2.4, hs: 0xd8dce4, hg: 0x625440, hi: 0.85, zen: 0x6d94c4, hor: 0xeed8b8, fog: 0xd2c6ae, ex: 1.0 },
+  { h: 12.5, el: 58, sun: 0xfff2e0, si: 2.6, hs: 0xdce4ec, hg: 0x6a5e4a, hi: 0.85, zen: 0x6a98cc, hor: 0xe4e0d2, fog: 0xcfd0c6, ex: 0.97 },
+  { h: 17, el: 22, sun: 0xffd496, si: 2.3, hs: 0xd8d0c8, hg: 0x66543e, hi: 0.8, zen: 0x6a8cbc, hor: 0xeed4a8, fog: 0xd2bc9c, ex: 1.0 },
+  { h: 19.4, el: 3, sun: 0xff9058, si: 1.6, hs: 0xb4a4b4, hg: 0x4a3c30, hi: 0.65, zen: 0x4a5480, hor: 0xeca070, fog: 0xb89078, ex: 1.0 },
   { h: 20.6, el: -6, sun: 0x7890c0, si: 0.12, hs: 0x566898, hg: 0x20243a, hi: 0.24, zen: 0x111b38, hor: 0x30385a, fog: 0x292f4a, ex: 0.68 },
   { h: 24, el: -20, sun: 0x7890c0, si: 0.06, hs: 0x4a5a88, hg: 0x161b2a, hi: 0.16, zen: 0x070c1d, hor: 0x121d38, fog: 0x141c30, ex: 0.56 },
 ];
@@ -383,11 +391,16 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const FIXED = QS.get("fixed") === "1" && (QS.has("seed") || BENCH);
   const HOLD = FIXED && QS.get("hold") === "1";
   const BATCH_STEPS = BENCH && HOLD && QS.get("batchSteps") === "1";
+  // PERF-01: zone unloading is on by default in solo play (opt out with veyrmarch.ff.zoneUnload=0).
+  // Without it a traversal never releases a zone: textures 116 -> 662 and geometries 80 -> 368 across
+  // the bench route, nothing released after 130 s idle (Docs/perf baseline 29 Nov 2026). unloadZone only
+  // runs after a 120 s absence and refuses damaged mobs, damaged bosses, rematches and travel, and the
+  // dispose queue never frees resources still in use or owned by `shared` (engine/dispose.ts).
   const zoneUnloadEnabled = (() => {
     try {
-      return localStorage.getItem("veyrmarch.ff.zoneUnload") === "1";
+      return localStorage.getItem("veyrmarch.ff.zoneUnload") !== "0";
     } catch {
-      return false;
+      return true;
     }
   })();
   let simMs = 0;
@@ -404,6 +417,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   renderer.toneMappingExposure = 1.0;
   renderer.shadowMap.enabled = quality !== "low";
   renderer.shadowMap.type = THREE.PCFShadowMap;
+  // PERF-01: the shadow map only re-renders when draw() asks for it (every other frame outside bench runs —
+  // the sun moves slowly and actors move metres per second, so a 1-frame-old shadow is invisible), and High
+  // uses a 2048 map, not 4096: 16M texels per shadow render for a 110 m span was the single biggest GPU cost.
+  renderer.shadowMap.autoUpdate = false;
   const scene = new THREE.Scene();
   scene.fog = new THREE.FogExp2(0xc8bea8, 0.007);
   scene.background = new THREE.Color(0x1c1916);
@@ -412,7 +429,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const hemi = new THREE.HemisphereLight(0xc8d0d8, 0x4e4434, 1.0);
   const sun = new THREE.DirectionalLight(0xffd2a0, 2.6);
   sun.castShadow = quality !== "low";
-  sun.shadow.mapSize.set(quality === "high" ? 4096 : 1024, quality === "high" ? 4096 : 1024);
+  sun.shadow.mapSize.set(quality === "high" ? 2048 : 1024, quality === "high" ? 2048 : 1024);
   const sc = sun.shadow.camera;
   // High quality throws shadows across a 110 m square; lower settings keep the tighter 68 m one
   const shadowSpan = () => {
@@ -450,20 +467,39 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       fireEntries.push({ anchor, fire, zone });
     }
   };
+  // PERF-01: the nearest-fire sort runs at most 4x/s (or when the zone changes or the player has moved 4 m);
+  // the fire layer itself still updates every frame. The old code filtered, sorted and built a Set over
+  // every fire anchor on every frame.
+  let fireCacheT = -1;
+  let fireCacheX = 0;
+  let fireCacheZ = 0;
+  let fireCacheZone: ZoneId | null = null;
+  let fireActive = new Set<Fire>();
   const updateFireFx = (dt: number) => {
     const budget = quality === "low" ? 5 : quality === "medium" ? 9 : 14;
-    const candidates = fireEntries
-      .filter((e) => e.zone === P.zone)
-      .sort((a, b) => Math.hypot(a.anchor.x - P.x, a.anchor.z - P.z) - Math.hypot(b.anchor.x - P.x, b.anchor.z - P.z));
-    const active = new Set(candidates.slice(0, budget).map((e) => e.fire));
-    for (const e of fireEntries) e.fire.visible = active.has(e.fire);
+    const now = performance.now();
+    if (fireCacheZone !== P.zone || now - fireCacheT > 250 || Math.hypot(P.x - fireCacheX, P.z - fireCacheZ) > 4) {
+      fireCacheT = now;
+      fireCacheX = P.x;
+      fireCacheZ = P.z;
+      fireCacheZone = P.zone;
+      const candidates = fireEntries
+        .filter((e) => e.zone === P.zone)
+        .sort((a, b) => Math.hypot(a.anchor.x - P.x, a.anchor.z - P.z) - Math.hypot(b.anchor.x - P.x, b.anchor.z - P.z));
+      fireActive = new Set(candidates.slice(0, budget).map((e) => e.fire));
+      for (const e of fireEntries) e.fire.visible = fireActive.has(e.fire);
+    }
     fireLayer.update(dt);
     elementsVisuals.update(dt);
   };
   post.setOverlay((color, depth, view, target) => fireLayer.drawOver(color, depth, view, target));
   /** one frame's drawing: every caller (the frame loop, the method-validation scene) goes through the same counters */
+  let shadowTick = 0;
   const draw = (rdt: number) => {
     passCounter.begin();
+    // PERF-01: re-render the shadow map every other frame (bench runs keep every frame so their counts stay
+    // deterministic and the method validation still expects a shadow pass per frame).
+    if (renderer.shadowMap.enabled) renderer.shadowMap.needsUpdate = BENCH || shadowTick++ % 2 === 0;
     if (post.enabled) post.render(rdt);
     else if (fireLayer.fires.some((fire) => fire.visible)) fireLayer.render(scene, camera);
     else renderer.render(scene, camera);
@@ -1195,6 +1231,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
   }
 
+  let playerSkin: RealSkin | null = null;
   function buildPlayer() {
     if (!world) return;
     const pose = playerRig ? { p: playerRig.group.position.clone(), r: playerRig.group.rotation.y, v: playerRig.group.visible } : null;
@@ -1211,6 +1248,23 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     heldMain = heldOff = null;
     playerActor = null;
     syncGear();
+    // realistic skin: the Meshy humanoid worn over the procedural rig (falls back to the procedural body)
+    playerSkin?.dispose();
+    playerSkin = null;
+    if (realSkinOn()) {
+      const rig = playerRig;
+      void loadGobkit(REAL_SKIN_URL).then((t) => {
+        if (rig !== playerRig) return;
+        const model = cloneSkinnedModel(t.scene);
+        model.traverse((o) => {
+          const m = o as THREE.Mesh;
+          if (!m.isMesh) return;
+          m.geometry.userData.owner = "shared";
+          for (const mat of Array.isArray(m.material) ? m.material : [m.material]) mat.userData.owner = "shared";
+        });
+        playerSkin = new RealSkin(rig, model);
+      }, () => {});
+    }
   }
 
   const RACK = { x: -4.6, z: -15.2, yaw: -0.5 };
@@ -1515,6 +1569,26 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     return { text: `${who} has side work at level ${w.quest.level}`, sub: `${where ? where + " · " : ""}not needed for the main road`, at: null };
   }
 
+  // PERF-01: the known-recipe list is rebuilt from RECIPES on every snapshot (10x/s) although it only
+  // changes when the inventory, the known recipes, the level or the nearby station changes. Cache it on
+  // those inputs; the homestead half stays live because its lock follows the player's position.
+  let craftsKnownKey = "";
+  let craftsKnownCache: Hud["crafts"] = [];
+  function craftsKnown(): Hud["crafts"] {
+    const key = items.map((s) => `${s.def}:${s.count}:${s.equipped ? 1 : 0}:${s.mod ?? ""}`).join("|") + "#" + level + "#" + (stationNear ?? "") + "#" + craftBook().join(",");
+    if (key === craftsKnownKey) return craftsKnownCache;
+    craftsKnownKey = key;
+    const book = new Set(craftBook());
+    craftsKnownCache = RECIPES.filter((r) => book.has(r.id)).map((r) => {
+      const have = r.inputs.every((i) => countOf(items, i.id) >= i.n);
+      const can = r.station === "hand" || r.station === stationNear;
+      const required = recipeLevel(r);
+      const locked = required > level;
+      return { id: r.id, name: r.name, out: r.out, ok: !locked && have && can, have: recipeHint(r, items), station: r.station, can, level: required, locked };
+    });
+    return craftsKnownCache;
+  }
+
   // ------------------------------------------------------------ hud
   function snapshot(): Hud {
     learnRecipes();
@@ -1565,16 +1639,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       shop: mode === "shop" && shopId ? shopView(shopId) : null,
       map: mode === "map" ? mapView() : null,
       craftsHidden: RECIPES.length + homesteadCraftList().length - craftBook().length,
-      crafts: [...(() => {
-        const book = new Set(craftBook());
-        return RECIPES.filter((r) => book.has(r.id)).map((r) => {
-          const have = r.inputs.every((i) => countOf(items, i.id) >= i.n);
-          const can = r.station === "hand" || r.station === stationNear;
-          const required = recipeLevel(r);
-          const locked = required > level;
-          return { id: r.id, name: r.name, out: r.out, ok: !locked && have && can, have: recipeHint(r, items), station: r.station, can, level: required, locked };
-        });
-      })(), ...homesteadCraftList().filter((r) => craftBook().includes(r.id)).map((r) => {
+      crafts: [...craftsKnown(), ...homesteadCraftList().filter((r) => craftBook().includes(r.id)).map((r) => {
         const lock = baseCraftLock(r, homestead, { x: P.x, z: P.z, zone: P.zone, level }, !!online?.realm.solo);
         const counts = r.inputs.map(({ id, n }) => ({ id, n, have: countOf(items, id) + (lock ? 0 : storedCount(homestead, id)) }));
         return {
@@ -4637,6 +4702,18 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const fogC = new THREE.Color();
   const sunDir = new THREE.Vector3();
   const sunNdc = new THREE.Vector3();
+  // PERF-01: updateLighting ran a linear child scan, a fresh grade object and a fresh sorted
+  // light-candidate list on every frame. The window mesh is looked up once, the night grade is one
+  // reused object, and the light list is re-sorted at most 4x/s (or on zone / day-night change).
+  let windowMesh: THREE.Mesh | undefined;
+  let windowMeshSearched = false;
+  const nightGrade = { ...DEFAULT_GRADE };
+  let lightCands: { p: THREE.Vector3; fire: boolean }[] = [];
+  let lightCandsT = -1;
+  let lightCandsX = 0;
+  let lightCandsZ = 0;
+  let lightCandsZone: ZoneId | null = null;
+  let lightCandsNight = false;
   function lerpHex(a: number, b: number, t: number, out: THREE.Color) {
     return out.copy(cA.setHex(a)).lerp(cB.setHex(b), t);
   }
@@ -4671,28 +4748,32 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const openSky = ZONES[P.zone].indoor && P.zone !== "castle" && (zones.get(P.zone)?.ceiling?.(P.x, P.z) ?? 0) >= 10;
     if (ZONES[P.zone].indoor && mode !== "title" && openSky) {
       sun.color.setHex(0xc8d0dc);
-      sun.intensity = 0.55 + 0.6 * dayK;
+      sun.intensity = 0.45 + 0.4 * dayK;
       hemi.color.setHex(0x9aa4b4);
       hemi.groundColor.setHex(0x2a2a30);
-      hemi.intensity = 1.15 + 0.45 * dayK;
+      hemi.intensity = 0.7 + 0.3 * dayK;
       zen.setHex(0x3a4250);
       hor.setHex(0x6a7280);
       fogC.setHex(0x3a4048);
       density = 0.02;
-      exposure = 1.5;
+      // LIGHTING-01: was 1.5 — interiors must never expose brighter than the
+      // daylight outside; the open-sky roof already lets the sun in.
+      exposure = 0.95;
       sunDir.set(0.3, 0.9, -0.3).normalize();
     } else if (ZONES[P.zone].indoor && mode !== "title") {
       const court = P.zone === "castle" && P.z > DUN.galleryZ1 + 4;
       sun.color.setHex(court ? 0xffc890 : 0xffb070);
-      sun.intensity = court ? 1.6 : 0.45;
+      sun.intensity = court ? 1.1 : 0.45;
       hemi.color.setHex(0x9a8c7c);
       hemi.groundColor.setHex(0x3a3028);
-      hemi.intensity = court ? 0.9 : 0.95;
+      hemi.intensity = 0.6;
       zen.setHex(0x3a3050);
       hor.setHex(0xb07a5a);
       fogC.setHex(court ? 0x4a3438 : 0x1e1814);
       density = court ? 0.012 : 0.03;
-      exposure = court ? 1.15 : 1.32;
+      // LIGHTING-01: was 1.15 (court) / 1.32 — an interior lit by torches and
+      // a dim sun must read darker than the overworld, not brighter.
+      exposure = 0.95;
       sunDir.set(0.35, 0.9, -0.25).normalize();
     } else {
       if (reg === "forest" || reg === "castle") {
@@ -4730,15 +4811,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     post.setSun(sunNdc.x * 0.5 + 0.5, sunNdc.y * 0.5 + 0.5, sunSeen && openAir ? profile.shafts * (0.25 + 0.45 * (1 - Math.min(1, sunDir.y * 1.4))) * dayK : 0, sun.color);
     const night = 1 - dayK;
     const baseGrade = mode === "title" || mode === "create" ? DEFAULT_GRADE : (ZONE_GRADES[P.zone] ?? DEFAULT_GRADE);
-    const nightGrade = {
-      ...baseGrade,
-      tint: 0x9aadd2,
-      sat: baseGrade.sat * 0.82,
-      contrast: Math.max(1.04, baseGrade.contrast),
-      vignette: Math.min(0.42, baseGrade.vignette + 0.1),
-      bloom: baseGrade.bloom * 0.65,
-      lift: -0.018,
-    };
+    nightGrade.tint = 0x9aadd2;
+    nightGrade.sat = baseGrade.sat * 0.82;
+    nightGrade.contrast = Math.max(1.04, baseGrade.contrast);
+    nightGrade.vignette = Math.min(0.42, baseGrade.vignette + 0.1);
+    nightGrade.bloom = baseGrade.bloom * 0.65;
+    nightGrade.lift = -0.018;
     post.setGrade(night > 0.35 ? nightGrade : baseGrade);
     const weatherKind: WeatherKind = requestedWeather === "zone"
       ? (P.zone === "keep" ? "rain" : "clear")
@@ -4747,14 +4825,17 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     post.setWeatherGrade(weatherKind === "rain" ? { tint: profile.weatherTint, haze: profile.haze, lift: -profile.haze * 0.02 } : {});
     const fx = mode === "play" || mode === "bag" || mode === "talk" || mode === "dead" || mode === "reward" || mode === "end" ? P.x : camera.position.x;
     const fz = mode === "play" || mode === "bag" || mode === "talk" || mode === "dead" || mode === "reward" || mode === "end" ? P.z : camera.position.z;
-    const snap = quality === "high" ? 110 / 4096 : 68 / 1024;
+    const snap = quality === "high" ? 110 / 2048 : 68 / 1024;
     const sx = Math.round(fx / snap) * snap;
     const sz = Math.round(fz / snap) * snap;
     sun.target.position.set(sx, 0, sz);
     sun.position.set(sx + sunDir.x * 100, sunDir.y * 100, sz + sunDir.z * 100);
     glowI.value = ZONES[P.zone].indoor ? 1.1 : 0.15 + night * 1.1;
-    const wm = world.root.children.find((c) => c.name === "window") as THREE.Mesh | undefined;
-    if (wm) (wm.material as THREE.MeshLambertMaterial).emissiveIntensity = 0.15 + night * 1.6;
+    if (!windowMeshSearched) {
+      windowMeshSearched = true;
+      windowMesh = world.root.children.find((c) => c.name === "window") as THREE.Mesh | undefined;
+    }
+    if (windowMesh) (windowMesh.material as THREE.MeshLambertMaterial).emissiveIntensity = 0.15 + night * 1.6;
     for (const s of world.shafts) s.visible = P.zone === "over" && dayK > 0.5 && quality !== "low";
     (world.shafts[0]?.material as THREE.MeshBasicMaterial | undefined)?.opacity !== undefined &&
       ((world.shafts[0].material as THREE.MeshBasicMaterial).opacity = 0.1 * dayK * (reg === "forest" ? 1 : 0.5));
@@ -4770,12 +4851,23 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     lantern.distance = keyed ? 26 : 13;
     if (keyed) lantern.position.set(camera.position.x, camera.position.y + 0.8, camera.position.z);
     else lantern.position.set(P.x, P.y + 2.1, P.z);
-    // point lights: nearest fires (always) and lamps (at night)
-    const cands: { p: THREE.Vector3; fire: boolean }[] = [];
-    const zb = zones.get(P.zone);
-    for (const p of zb?.fires ?? []) cands.push({ p, fire: true });
-    if (!ZONES[P.zone].indoor && night > 0.3) for (const p of zb?.lamps ?? []) cands.push({ p, fire: false });
-    cands.sort((u, v) => u.p.distanceToSquared(camTgt) - v.p.distanceToSquared(camTgt));
+    // point lights: nearest fires (always) and lamps (at night). The candidate list is re-sorted at most
+    // 4x/s (or on zone / day-night change / 2 m of movement); the four pool lights still retarget every frame.
+    const lampsNow = !ZONES[P.zone].indoor && night > 0.3;
+    const nowMs = performance.now();
+    if (lightCandsZone !== P.zone || lightCandsNight !== lampsNow || nowMs - lightCandsT > 250 || Math.hypot(P.x - lightCandsX, P.z - lightCandsZ) > 2) {
+      lightCandsT = nowMs;
+      lightCandsX = P.x;
+      lightCandsZ = P.z;
+      lightCandsZone = P.zone;
+      lightCandsNight = lampsNow;
+      const zb = zones.get(P.zone);
+      lightCands = [];
+      for (const p of zb?.fires ?? []) lightCands.push({ p, fire: true });
+      if (lampsNow) for (const p of zb?.lamps ?? []) lightCands.push({ p, fire: false });
+      lightCands.sort((u, v) => u.p.distanceToSquared(camTgt) - v.p.distanceToSquared(camTgt));
+    }
+    const cands = lightCands;
     const tnow = wallT();
     lightPool.forEach((l, k) => {
       const c = cands[k];
@@ -5016,6 +5108,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     };
     if (playerActor) poseAdventurer(playerActor, riding ? { ...hp, action: "sit" } : hp, dt);
     else poseHuman(playerPoser, hp, dt);
+    playerSkin?.sync();
   }
 
   function worldUpdate(dt: number, rdt: number) {
@@ -5453,24 +5546,30 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           const key = mobKey.get(m);
           if (m.alive && key) reloadedTimers.delete(key);
         }
-        // keep mobs apart
-        for (let i = 0; i < mobs.length; i++)
-          for (let j = i + 1; j < mobs.length; j++) {
-            const a = mobs[i];
-            const b = mobs[j];
-            if (!a.alive || !b.alive || a.zone !== b.zone || a.puppet || b.puppet) continue;
-            const dx = b.x - a.x;
-            const dz = b.z - a.z;
-            const d = Math.hypot(dx, dz);
-            const min = a.cfg.radius + b.cfg.radius;
-            if (d < min && d > 0.001) {
+        // keep mobs apart (PERF-01: squared distances with a cheap axis reject, no sqrt on the
+        // reject path, and every other frame — separation is cosmetic at 30 Hz)
+        if (frameN % 2 === 0) {
+          for (let i = 0; i < mobs.length; i++)
+            for (let j = i + 1; j < mobs.length; j++) {
+              const a = mobs[i];
+              const b = mobs[j];
+              if (!a.alive || !b.alive || a.zone !== b.zone || a.puppet || b.puppet) continue;
+              const dx = b.x - a.x;
+              const dz = b.z - a.z;
+              const min = a.cfg.radius + b.cfg.radius;
+              if (Math.abs(dx) >= min || Math.abs(dz) >= min) continue;
+              const d2 = dx * dx + dz * dz;
+              if (d2 >= min * min || d2 < 0.000001) continue;
+              const d = Math.sqrt(d2);
               const push = (min - d) / 2;
-              a.x -= (dx / d) * push;
-              a.z -= (dz / d) * push;
-              b.x += (dx / d) * push;
-              b.z += (dz / d) * push;
+              const kx = (dx / d) * push;
+              const kz = (dz / d) * push;
+              a.x -= kx;
+              a.z -= kz;
+              b.x += kx;
+              b.z += kz;
             }
-          }
+        }
         nanCheck("mobs");
         updateBolts(dt);
         updateHazards(dt);
@@ -7232,7 +7331,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       renderer.shadowMap.enabled = q !== "low";
       sun.castShadow = q !== "low";
       renderer.shadowMap.type = THREE.PCFShadowMap;
-      const size = q === "high" ? 4096 : 1024;
+      const size = q === "high" ? 2048 : 1024;
       shadowSpan();
       if (sun.shadow.mapSize.x !== size) {
         sun.shadow.mapSize.set(size, size);

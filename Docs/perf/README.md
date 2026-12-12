@@ -22,7 +22,7 @@ Every number in every report carries one of these labels.
 
 | Setting | Low | Medium | High | Ultra (G-17, optional) |
 | --- | --- | --- | --- | --- |
-| Shadows | Blob decals (G-03); none today | CSM 2 × 1024, 40 m (G-03); today one 1024 map with radius 34 | CSM 3 × 2048 (G-03); today one 4096 map with radius 55 | CSM 4 × 4096 |
+| Shadows | Blob decals (G-03); none today | CSM 2 × 1024, 40 m (G-03); today one 1024 map with radius 34 | CSM 3 × 2048 (G-03); today one 2048 map with radius 55 (PERF-01, Dec 2026 — was 4096; the map re-renders every other frame outside bench runs) | CSM 4 × 4096 |
 | Post | Grade in the output pass; none today | Lite: bloom half-res + grade (exists: `post.setLite`) | Full (exists) | Full + SMAA |
 | MSAA | Off | 4× | 4× | 4× |
 | Pixel-ratio cap | 1.0 | 1.5 | 2.0 | Device |

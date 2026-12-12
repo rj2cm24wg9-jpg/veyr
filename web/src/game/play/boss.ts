@@ -252,7 +252,7 @@ export class Cookie implements Boss {
       if (!again && this.hitSet.has(q)) continue;
       if (!test(q)) continue;
       this.hitSet.add(q);
-      this.env.hurt(q, Math.round(dmg * (this.press.tune()?.dmg ?? 1)), sx, sz, { ...o, src: "cookie" });
+      this.env.hurt(q, Math.round(dmg * this.press.dmgMult((this.env.party?.("cookie") ?? 1) >= 2)), sx, sz, { ...o, src: "cookie" });
       any = true;
     }
     return any;

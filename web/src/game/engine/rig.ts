@@ -181,7 +181,12 @@ export type HumanLook = {
   kit?: boolean;
   /** worn armour, drawn as part of the body */
   armour?: ArmourLook;
+  /** GX-D04: an issue kit on top of the armour (tabard, gorget, quiver, shield, plume), drawn as body parts */
+  soldier?: SoldierKind;
 };
+
+/** The three soldier families of GX-D04. Looks live in `soldiers.ts`. */
+export type SoldierKind = "footman" | "archer" | "knight";
 
 export function buildHuman(look: HumanLook): Rig {
   const b = new RigBuilder();
@@ -380,6 +385,7 @@ export function buildHuman(look: HumanLook): Rig {
     }
   }
   if (look.armour) armourParts(b, look.armour, f, hs);
+  if (look.soldier) soldierParts(b, look.soldier, f, hs, look);
   const height = (look.height ?? 1.8) / 1.8;
   const rig = b.build(charMat, 1.8 * height);
   rig.group.scale.setScalar(height);
@@ -545,6 +551,61 @@ function armourParts(b: RigBuilder, a: ArmourLook, f: number, hs: number) {
       b.part("foot" + s, ell(0.063, 0.052, 0.132, 0, 0.0, 0.05, 8), a.feet === "leather" || a.feet === "hound" ? c.base : c.trim);
       if (a.feet === "steel" || a.feet === "bk") b.part("foot" + s, box(0.09, 0.015, 0.1, 0, 0.04, 0.09), c.base);
     }
+  }
+}
+
+/**
+ * GX-D04 soldier kits: licence-free procedural parts, every piece rigidly bound to a bone so a
+ * soldier stays one skinned mesh and one draw call. Colours come from the look (tabard = `coat`,
+ * leather = `belt`) so one kit serves every faction.
+ */
+function soldierParts(b: RigBuilder, kind: SoldierKind, f: number, hs: number, look: HumanLook) {
+  const tabard = look.coat;
+  const leather = look.belt ?? 0x4a3524;
+  const steel = 0x9aa0a8;
+  const dark = 0x232326;
+  const brass = 0xa07e36;
+  const H = 0.118 * hs;
+  if (kind === "footman") {
+    // tabard front and back over the mail, a gorget, a belt-hung scabbard and a round shield on the left forearm
+    b.part("hips", at(rot(box(0.24 * f, 0.5, 0.02), 0.08, 0, 0), 0, -0.24, 0.285 * f), tabard);
+    b.part("hips", at(rot(box(0.24 * f, 0.5, 0.02), -0.08, 0, 0), 0, -0.24, -0.285 * f), tabard);
+    b.part("chest", box(0.26 * f, 0.34, 0.02, 0, 0.06, 0.165), tabard);
+    b.part("chest", box(0.26 * f, 0.016, 0.022, 0, 0.18, 0.167), brass);
+    b.part("neck", cyl(0.14, 0.12, 0.08, 0, -0.02, 0, 10, true), steel);
+    b.part("hips", at(rot(box(0.05, 0.7, 0.03), 0, 0, 0.3), -0.26 * f, -0.22, -0.02), leather);
+    b.part("hips", at(rot(box(0.035, 0.04, 0.05), 0, 0, 0.3), -0.18 * f, 0.1, 0), brass);
+    b.part("foreL", at(rot(cyl(0.2, 0.2, 0.035, 0, 0, 0, 16), Math.PI / 2, 0, 0), 0.02, -0.14, 0.13), leather);
+    b.part("foreL", at(rot(cyl(0.2, 0.2, 0.02, 0, 0, 0, 16), Math.PI / 2, 0, 0), 0.02, -0.14, 0.15), tabard);
+    b.part("foreL", at(rot(cyl(0.05, 0.05, 0.03, 0, 0, 0, 8), Math.PI / 2, 0, 0), 0.02, -0.14, 0.165), steel);
+  } else if (kind === "archer") {
+    // quiver and fletching across the back, a bracer, a cowl and a hip pouch
+    b.part("chest", at(rot(cyl(0.05, 0.06, 0.5, 0, 0, 0, 8), 0.12, 0, 0.35), 0.1 * f, 0.12, -0.17), leather);
+    for (const dx of [-0.02, 0.0, 0.02]) b.part("chest", at(rot(cone(0.018, 0.1, 0, 0, 0, 5), 0.12, 0, 0.35), 0.17 * f + dx, 0.4, -0.19), 0xd8d0b8);
+    b.part("chest", at(rot(box(0.045, 0.62, 0.012), 0, 0, -0.62), 0, 0.05, -0.148), leather);
+    b.part("foreL", cyl(0.06 * f, 0.068 * f, 0.15, 0, -0.18, 0, 8), leather);
+    b.part("foreL", box(0.1, 0.018, 0.05, 0, -0.12, 0.02), dark);
+    b.part("neck", cyl(0.15, 0.11, 0.1, 0, 0.0, 0, 10, true), tabard);
+    b.part("head", at(rot(cone(H * 1.2, 0.17 * hs, 0, 0, 0, 8), -0.5, 0, 0), 0, 0.2 * hs, -0.12 * hs), tabard);
+    b.part("hips", box(0.11, 0.12, 0.07, 0.22 * f, 0.0, 0.05), leather);
+  } else {
+    // black-plate knight: long surcoat in two panels, heavy pauldrons with ridges, couters, a plumed crest, a cape-clasp gorget
+    b.part("hips", at(rot(box(0.24 * f, 0.62, 0.02), 0.06, 0, 0), 0, -0.3, 0.29 * f), tabard);
+    b.part("hips", at(rot(box(0.24 * f, 0.62, 0.02), -0.06, 0, 0), 0, -0.3, -0.29 * f), tabard);
+    b.part("chest", box(0.28 * f, 0.36, 0.02, 0, 0.06, 0.162), tabard);
+    b.part("chest", box(0.12 * f, 0.1, 0.024, 0, 0.1, 0.168), brass);
+    b.part("neck", cyl(0.16, 0.13, 0.1, 0, -0.01, 0, 10, true), dark);
+    for (const sx of [1, -1]) {
+      b.part("chest", at(rot(ell(0.17 * f, 0.1, 0.16, 0, 0, 0), 0, 0, sx * 0.4), sx * 0.24 * f, 0.15, 0), dark);
+      b.part("chest", at(rot(box(0.2 * f, 0.016, 0.17), 0, 0, sx * 0.4), sx * 0.25 * f, 0.2, 0), brass);
+    }
+    for (const s of ["L", "R"]) {
+      b.part("fore" + s, ell(0.07 * f, 0.07, 0.07, 0, 0.0, -0.02), dark);
+      b.part("arm" + s, cap(0.072 * f, 0.18, 0, -0.14, 0), dark);
+      b.part("thigh" + s, ell(0.08 * f, 0.07, 0.09, 0, -0.43, 0.04), dark);
+    }
+    // a crest running over the helm, fore to aft
+    b.part("head", at(rot(box(0.024, 0.14, 0.34), -0.12, 0, 0), 0, 0.36 * hs, -0.02), 0x7a1c1c);
   }
 }
 

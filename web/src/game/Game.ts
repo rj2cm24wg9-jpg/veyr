@@ -13,6 +13,7 @@ import { attackDuration, attackOf, attackStamina } from "./systems/combat/movese
 import { axeAttack, axeDuration } from "./systems/combat/axe";
 import { feelFor } from "./systems/combat/feel";
 import { ff } from "../ui/flags";
+import { switchTarget } from "./systems/combat/lock";
 import { createPost, DEFAULT_GRADE, ZONE_GRADES } from "./engine/post";
 import { ATMOSPHERE, WeatherScaffold, type WeatherKind } from "./engine/atmosphere";
 import * as THREE from "three";
@@ -228,7 +229,7 @@ export type Hud = {
 };
 
 export type Press =
-  | "attackDown" | "attackUp" | "dodge" | "interact" | "blockDown" | "blockUp" | "ember" | "bag" | "close" | "talk" | "wake" | "pause" | "resume" | "endClose" | "rewardClose" | "title" | "heal" | "lock" | "steed";
+  | "attackDown" | "attackUp" | "dodge" | "interact" | "blockDown" | "blockUp" | "ember" | "bag" | "close" | "talk" | "wake" | "pause" | "resume" | "endClose" | "rewardClose" | "title" | "heal" | "lock" | "lockLeft" | "lockRight" | "steed";
 
 export type GameApi = {
   dispose: () => void;
@@ -734,6 +735,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let tip: Hud["tip"] = null;
   let tipT = 0;
   let padX = 0;
+  let padFlick = 0;
   let padY = 0;
   let padOn = false;
   const padHeld = new Set<number>();
@@ -3480,6 +3482,20 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     audio.ui();
     push();
   }
+  /** CB-06: with a foe held, step the lock to the nearest foe to its left or right on screen (within 16 m). */
+  function switchLock(dir: "left" | "right") {
+    if (mode !== "play" || P.dead || !lockOn) return;
+    const foes = lockCandidates().map((ref) => {
+      const q = "mob" in ref ? ref.mob : ref.boss;
+      return { ref, x: q.x, z: q.z };
+    });
+    const cur = foes.find((f) => sameLock(f.ref, lockOn))?.ref ?? null;
+    const pick = switchTarget(foes, cur, dir, P, camYaw);
+    if (!pick) return;
+    lockOn = pick;
+    audio.ui();
+    push();
+  }
   function updateLock(rdt: number) {
     if (!lockOn) return;
     const t = lockPos();
@@ -5434,6 +5450,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (e.code === "KeyH") press("heal");
     if (e.code === "KeyG") press("steed");
     if (e.code === "KeyT" || e.code === "KeyR") press("lock");
+    if (e.code === "KeyZ") press("lockLeft");
+    if (e.code === "KeyX") press("lockRight");
     if (e.code === "Escape") press(mode === "play" ? "pause" : "close");
   };
   const onKeyUp = (e: KeyboardEvent) => {
@@ -5456,6 +5474,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
     }
   };
+  // CB-06: the wheel steps the lock left or right while a foe is held (it does nothing otherwise)
+  const onWheel = (e: WheelEvent) => {
+    if (!lockOn || mode !== "play" || Math.abs(e.deltaY) < 1) return;
+    e.preventDefault();
+    switchLock(e.deltaY > 0 ? "right" : "left");
+  };
+  canvas.addEventListener("wheel", onWheel, { passive: false });
   window.addEventListener("keydown", onKeyDown);
   window.addEventListener("keyup", onKeyUp);
   window.addEventListener("blur", onBlur);
@@ -5550,6 +5575,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       case "lock":
         toggleLock();
         break;
+      case "lockLeft":
+      case "lockRight":
+        switchLock(p === "lockLeft" ? "left" : "right");
+        return;
       case "heal":
         if (mode === "play" || mode === "bag") quickHeal();
         return;
@@ -6343,6 +6372,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     padY = -dead(gp.axes[1] ?? 0);
     const rx = dead(gp.axes[2] ?? 0);
     const ry = dead(gp.axes[3] ?? 0);
+    // CB-06: a flick of the right stick while a foe is held switches targets (once per flick)
+    const flick = Math.abs(rx) > 0.8 ? Math.sign(rx) : 0;
+    if (flick && !padFlick && lockOn && mode === "play") switchLock(flick > 0 ? "right" : "left");
+    padFlick = flick;
     if (rx || ry) {
       if (building) buildAim = null;
       camYaw -= rx * 2.6 * rdt;
@@ -6677,6 +6710,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       companion.dispose();
       leaveOnline();
       homeView?.dispose();
+      canvas.removeEventListener("wheel", onWheel);
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("blur", onBlur);

@@ -276,8 +276,8 @@ export const SCENARIOS = [
     await intoArena(S.P, id);
     await fightOn(S.P, id, 40000);
     let srv = await serverBoss(B, id);
-    // bring the pool to 60% with realm calls from B
-    for (let i = 0; i < 150 && srv.hp > srv.max * 0.6; i++) { const r = await B.rpc("vm_boss_hit", { ...HIT, p_boss: id }); srv = { ...srv, hp: r.hp }; await sleep(265); }
+    // bring the pool to 60% with realm calls from A (it must have contributed, by the strict rule of MP-13, to be paid at the end)
+    for (let i = 0; i < 500 && srv.hp > srv.max * 0.6; i++) { const r = await A.rpc("vm_boss_hit", { ...HIT, p_boss: id }); srv = { ...srv, hp: r.hp }; await sleep(265); }
     S.check("setup: boss at 60%", srv.hp <= srv.max * 0.6 && srv.hp > 0, `${srv.hp}/${srv.max}`);
     await A.V("strike", id, 10);
     await sleep(800);

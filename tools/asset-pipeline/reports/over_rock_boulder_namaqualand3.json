@@ -1,0 +1,94 @@
+{
+  "name": "over_rock_boulder_namaqualand3",
+  "source": "../sources/namaqualand_boulder_03/namaqualand_boulder_03_1k.gltf",
+  "sourceUrl": "https://polyhaven.com/a/namaqualand_boulder_03",
+  "licence": "CC0-1.0",
+  "author": "Greg Zaal (photography), Rico Cilliers (modeling) via Poly Haven",
+  "scale": 1,
+  "stage": "/home/hatch/workspace/veyrmarch-toolkit/tools/asset-pipeline/.staging/veyr-pipe-over_rock_boulder_namaqualand_03-8RhsbS",
+  "lods": [
+    {
+      "suffix": "",
+      "blenderRatio": 0.07,
+      "maxDim": 1024,
+      "blender": {
+        "IMPORT": "objs=1 verts=33166 tris=64826 materials=1 images=3 size=3777880",
+        "DECIMATED": "objs=1 verts=2628 tris=4537 materials=1 images=3",
+        "EXPORTED": "/home/hatch/workspace/veyrmarch-toolkit/tools/asset-pipeline/.staging/veyr-pipe-over_rock_boulder_namaqualand_03-8RhsbS/blender_lod0.glb size=2670664",
+        "REIMPORT": "objs=1 verts=2628 tris=4537 materials=1 images=3"
+      },
+      "optimizeBytes": [
+        2670664,
+        2488952
+      ],
+      "optimizeTris": [
+        4537,
+        4537
+      ],
+      "shippedBytes": 2488952,
+      "shipped": "web/public/models/over_rock_boulder_namaqualand3.glb",
+      "validation": {
+        "errors": 1,
+        "allowedErrors": 1,
+        "warnings": 7,
+        "infos": 5
+      }
+    },
+    {
+      "suffix": "_lod1",
+      "blenderRatio": 0.035,
+      "maxDim": 512,
+      "blender": {
+        "IMPORT": "objs=1 verts=33166 tris=64826 materials=1 images=3 size=3777880",
+        "DECIMATED": "objs=1 verts=1377 tris=2268 materials=1 images=3",
+        "EXPORTED": "/home/hatch/workspace/veyrmarch-toolkit/tools/asset-pipeline/.staging/veyr-pipe-over_rock_boulder_namaqualand_03-8RhsbS/blender_lod1.glb size=2617016",
+        "REIMPORT": "objs=1 verts=1377 tris=2268 materials=1 images=3"
+      },
+      "optimizeBytes": [
+        2617016,
+        690880
+      ],
+      "optimizeTris": [
+        2268,
+        2268
+      ],
+      "shippedBytes": 690880,
+      "shipped": "web/public/models/over_rock_boulder_namaqualand3_lod1.glb",
+      "validation": {
+        "errors": 1,
+        "allowedErrors": 1,
+        "warnings": 7,
+        "infos": 5
+      }
+    },
+    {
+      "suffix": "_lod2",
+      "blenderRatio": 0.0175,
+      "maxDim": 256,
+      "blender": {
+        "IMPORT": "objs=1 verts=33166 tris=64826 materials=1 images=3 size=3777880",
+        "DECIMATED": "objs=1 verts=725 tris=1134 materials=1 images=3",
+        "EXPORTED": "/home/hatch/workspace/veyrmarch-toolkit/tools/asset-pipeline/.staging/veyr-pipe-over_rock_boulder_namaqualand_03-8RhsbS/blender_lod2.glb size=2589340",
+        "REIMPORT": "objs=1 verts=725 tris=1134 materials=1 images=3"
+      },
+      "optimizeBytes": [
+        2589340,
+        188268
+      ],
+      "optimizeTris": [
+        1134,
+        1134
+      ],
+      "shippedBytes": 188268,
+      "shipped": "web/public/models/over_rock_boulder_namaqualand3_lod2.glb",
+      "validation": {
+        "errors": 1,
+        "allowedErrors": 1,
+        "warnings": 7,
+        "infos": 5
+      }
+    }
+  ],
+  "sourceBytes": 3777880,
+  "sourcePackedBytes": 3777880
+}

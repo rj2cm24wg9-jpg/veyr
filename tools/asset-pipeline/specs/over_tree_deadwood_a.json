@@ -1,0 +1,26 @@
+{
+  "author": "Jenelle van Heerden (photography), Rico Cilliers (processing) via Poly Haven",
+  "impostor": true,
+  "licence": "CC0-1.0",
+  "lods": [
+    {
+      "blenderRatio": 0.11,
+      "maxDim": 1024,
+      "suffix": ""
+    },
+    {
+      "blenderRatio": 0.055,
+      "maxDim": 512,
+      "suffix": "_lod1"
+    },
+    {
+      "blenderRatio": 0.0275,
+      "maxDim": 256,
+      "suffix": "_lod2"
+    }
+  ],
+  "name": "over_tree_deadwood_a",
+  "scale": 1,
+  "source": "../sources/dead_tree_trunk_02/dead_tree_trunk_02_1k.gltf",
+  "sourceUrl": "https://polyhaven.com/a/dead_tree_trunk_02"
+}

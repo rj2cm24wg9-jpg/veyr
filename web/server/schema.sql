@@ -665,6 +665,20 @@ language sql stable security definer set search_path = public as $$
     then coalesce((select (kill_counts->>(p_step->>'kind'))::int from vm_characters where id = p_char), 0) else 0 end
 $$;
 
+-- MP-10: which chapters this realm carries. 2 once the Chapter II rows are all present (the Wasteland
+-- and the Citadel, their five roads, the Grave King, the citadel_gate rule); vm_config 'content_version'
+-- overrides it (set it to 1 to shut the Chapter II roads again; no data is removed). The client opens the
+-- chapter's roads and quests in a shared world when this is at least the chapter's number.
+create or replace function vm_content() returns int
+language sql stable security definer set search_path = public as $$
+  select coalesce((select (value #>> '{}')::int from vm_config where key = 'content_version'),
+    case when (select count(*) from vm_zones where id in ('waste', 'citadel')) = 2
+          and (select count(*) from vm_portals where id in ('keep_waste', 'waste_keep', 'waste_citadel', 'citadel_waste', 'citadel_waste_back')) = 5
+          and exists (select 1 from vm_bosses where id = 'grave_king')
+          and exists (select 1 from vm_world_flag_rules where flag = 'citadel_gate')
+    then 2 else 1 end)
+$$;
+
 -- ------------------------------------------------------------------ client API
 create or replace function vm_register(p_secret text) returns uuid
 language plpgsql security definer set search_path = public as $$
@@ -2689,7 +2703,7 @@ do $$
 declare f record; api text[] := array['vm_register','vm_profile','vm_create_character','vm_import_character','vm_delete_character','vm_character',
   'vm_create_world','vm_join','vm_enter','vm_heartbeat','vm_leave','vm_gather','vm_craft','vm_equip','vm_use','vm_trade','vm_loot',
   'vm_world_flag','vm_char_flag','vm_member_flag','vm_boss_hit','vm_boss_reset','vm_died','vm_leave_world','vm_kick','vm_rest','vm_delete_world','vm_enchant',
-  'vm_quest','vm_quest_sync','vm_buy','vm_sell','vm_travel','vm_shrine_rest','vm_mine','vm_claim_runner','vm_peer_sessions','vm_mob_engage','vm_mob_killed','vm_mob_reward','vm_boss_rules','vm_down','vm_revive_start','vm_revive_finish','vm_revive_cancel','vm_down_status','vm_encounter_join'];
+  'vm_quest','vm_quest_sync','vm_buy','vm_sell','vm_travel','vm_shrine_rest','vm_mine','vm_claim_runner','vm_peer_sessions','vm_mob_engage','vm_mob_killed','vm_mob_reward','vm_boss_rules','vm_down','vm_revive_start','vm_revive_finish','vm_revive_cancel','vm_down_status','vm_encounter_join','vm_content'];
 begin
   for f in select p.oid::regprocedure as sig, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
            where n.nspname = 'public' and p.proname like 'vm\_%' loop

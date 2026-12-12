@@ -3577,3 +3577,107 @@ test("MP-30 the revive pool follows n_locked; the API surface", async () => {
   assert.equal((await bossJson(lead.w.id)).n_locked, 3);
   assert.equal(all.length, 3);
 });
+
+// ---- MP-10: Chapter II online
+test("MP-10 vm_content reports Chapter II from the seeded rows; content_version overrides it; the migration matches schema.sql and reruns", async () => {
+  assert.equal(await call("vm_content", {}), 2, "the seed carries the Wasteland, the Citadel, their roads, the Grave King and the bone gate rule");
+  const schema = readFileSync(new URL("./schema.sql", import.meta.url), "utf8");
+  const mig = readFileSync(new URL("./migrations/MP-10_content.sql", import.meta.url), "utf8");
+  const fn = mig.match(/create or replace function vm_content\(\)[\s\S]*?\n\$\$;/)[0];
+  assert.ok(schema.includes(fn), "MP-10_content.sql carries the vm_content in schema.sql");
+  const pg = new PGlite();
+  try {
+    // a realm from before the Wasteland: no Chapter II rows, no vm_content
+    await pg.exec(schema.replace(fn, ""));
+    await pg.exec(readFileSync(new URL("./seed.sql", import.meta.url), "utf8"));
+    assert.deepEqual((await pg.query("select to_regprocedure('vm_content()') as probe")).rows, [{ probe: null }]);
+    await pg.exec("delete from vm_portals where from_zone in ('waste', 'citadel') or to_zone in ('waste', 'citadel')");
+    await pg.exec(mig);
+    await pg.exec(mig);
+    const content = async () => (await pg.query("select vm_content() as n")).rows[0].n;
+    assert.equal(await content(), 1, "the roads are missing: Chapter II stays shut");
+    await pg.exec(readFileSync(new URL("./seed.sql", import.meta.url), "utf8"));
+    assert.equal(await content(), 2, "seeded: Chapter II opens");
+    await pg.exec(`insert into vm_config values ('content_version', '1') on conflict (key) do update set value = excluded.value`);
+    assert.equal(await content(), 1, "the owner can shut it again without a deploy");
+    await pg.exec(`delete from vm_config where key = 'content_version'`);
+    assert.equal(await content(), 2);
+  } finally {
+    await pg.close();
+  }
+});
+
+test("MP-10 two players go down to the Wasteland online and finish The Grave King, every step checked by the realm", async () => {
+  const main = QUESTS.find((x) => x.id === "q_wasteland");
+  const king = BOSSES.grave_king;
+  const { a, b } = await duo("Ashroad");
+  const w = a.w;
+  const beat = (s, zone, x, z) =>
+    call("vm_heartbeat", { ...s.args, p_x: ZONES[zone].ox + x, p_z: z, p_yaw: 0, p_hp: 100, p_play: 1, p_zone: zone });
+  for (const s of [a, b]) {
+    await setXp(s.c.id, LEVEL_XP[main.level - 1]);
+    await db.pg.query("update vm_characters set quests = quests || '{\"q_keep\":{\"s\":4,\"b\":0,\"done\":true}}'::jsonb where id = $1", [s.c.id]);
+  }
+  // the broken ring opens only once Finlay has fallen in this world
+  const down = PORTALS.find((p) => p.id === "keep_waste");
+  assert.equal(down.chapter, 2);
+  await place(a.c.id, w.id, "keep", down.x, down.z - 2, { ago: 1 });
+  assert.equal((await beat(a, "waste", down.tx, down.tz)).ok, false, "Finlay still holds the stair");
+  await db.exec(`update vm_worlds set flags = flags || '{"finlay": true}' where id = '${w.id}'`);
+  for (const s of [a, b]) {
+    await place(s.c.id, w.id, "keep", down.x, down.z - 2, { ago: 1 });
+    const r = await beat(s, "waste", down.tx, down.tz);
+    assert.equal(r.ok, true);
+    assert.equal(r.zone, "waste");
+  }
+  for (const s of [a, b]) assert.equal((await q(s, main.id, "start")).step, 0);
+  for (const s of [a, b]) assert.equal((await q(s, main.id, "step")).step, 1, "reached the Wasteland");
+  // talk: only by Caldus
+  await assert.rejects(q(a, main.id, "step"), /not yet/i);
+  await place(a.c.id, w.id, "waste", -26, -96);
+  assert.equal((await q(a, main.id, "step")).step, 2);
+  // six skeletons, then two necromancers, each claimed at its own ground
+  for (const key of ["ws1", "ws2", "ws3", "ws4", "ws5"]) await loot(a, key);
+  await assert.rejects(q(a, main.id, "step"), /not yet/i);
+  await loot(a, "ws6");
+  assert.equal((await q(a, main.id, "step")).step, 3);
+  for (const key of ["wn1", "wn2"]) await loot(a, key);
+  assert.equal((await q(a, main.id, "step")).step, 4);
+  // the bone gate: not while the Grave Confessor stands
+  await place(a.c.id, w.id, "waste", 0, 120);
+  await assert.rejects(call("vm_world_flag", { ...a.args, p_flag: "citadel_gate" }));
+  await assert.rejects(q(a, main.id, "step"), /not yet/i);
+  await loot(a, "wgc");
+  await place(a.c.id, w.id, "waste", 0, 120);
+  assert.equal((await call("vm_world_flag", { ...a.args, p_flag: "citadel_gate" })).citadel_gate, true);
+  assert.equal((await q(a, main.id, "step")).step, 5);
+  // into the Citadel through the opened gate
+  const gate = PORTALS.find((p) => p.id === "waste_citadel");
+  await place(a.c.id, w.id, "waste", gate.x, gate.z - 2, { ago: 1 });
+  assert.equal((await beat(a, "citadel", gate.tx, gate.tz)).ok, true);
+  assert.equal((await q(a, main.id, "step")).step, 6);
+  // the Grave King: one shared pool; both fighters are paid once
+  await place(a.c.id, w.id, "citadel", king.x, king.z - 4);
+  await place(b.c.id, w.id, "citadel", king.x + 3, king.z - 4);
+  const hit = (s) => call("vm_boss_hit", { ...s.args, p_boss: "grave_king", p_heavy: true, p_fire: false, p_behind: false, p_perched: false, p_dizzy: false });
+  const first = await hit(b);
+  assert.equal(first.dead, false);
+  assert.ok(first.dealt > 0);
+  // skip the long middle of the fight: one blow from the end
+  await db.exec(`update vm_worlds set boss = jsonb_set(boss, '{grave_king,hp}', '1') where id = '${w.id}'`);
+  const last = await hit(a);
+  assert.equal(last.dead, true);
+  assert.ok(last.dealt > 0);
+  assert.equal((await one("select (flags->>'grave_king')::boolean as f from vm_worlds where id = $1", [w.id])).f, true);
+  const before = await me(a);
+  const done = await q(a, main.id, "step");
+  assert.equal(done.done, true);
+  const after = await me(a);
+  assert.equal(after.xp - before.xp, main.rewards.xp);
+  assert.equal(count(after.items, "coin_crown") - count(before.items, "coin_crown"), main.rewards.crowns);
+  // b fought too: the boss step counts for them, and the way back out opens for the world
+  assert.equal((await one("select count(*)::int as n from vm_grants where world_id = $1 and boss = 'grave_king'", [w.id])).n, 2);
+  const back = PORTALS.find((p) => p.id === "citadel_waste_back");
+  await place(b.c.id, w.id, "citadel", back.x, back.z - 2, { ago: 1 });
+  assert.equal((await beat(b, "waste", back.tx, back.tz)).ok, true);
+});

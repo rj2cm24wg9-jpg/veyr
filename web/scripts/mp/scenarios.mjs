@@ -522,6 +522,37 @@ export const SCENARIOS = [
     await B.teleport("over", 4, -34);
   }],
 
+  ["MPT-23", "Chapter II road online", async (S) => {
+    // MP-10: the realm reports Chapter II (vm_content), so the road down from the Black Keep opens online once Finlay has fallen
+    const [A, B] = S.P;
+    const content = await until(async () => (await all([A, B], (p) => p.net())).every((n) => n.content >= 2), { timeout: 10000 });
+    S.check("the realm reports Chapter II to every client", content.ok, `${content.ms} ms`);
+    const down = { x: 0, z: 142 - 2 };
+    await all([A, B], (p, i) => p.teleport("keep", down.x + i * 1.2, down.z));
+    const net = await A.net();
+    if (!net.flags.finlay) {
+      const before = await A.V("travel", "keep_waste");
+      S.check("the road stays shut while Finlay holds it, for the story's reason (not the chapter gate)", before?.open === false && !/Chapter II/.test(before.shut ?? ""), before?.shut);
+      await A.clearModals();
+      await S.stack.dev("flag", { world: net.world, flag: "finlay" });
+      await all([A, B], (p) => p.V("beat"));
+    }
+    const flagged = await until(async () => (await all([A, B], (p) => p.net())).every((n) => n.flags.finlay === true), { timeout: 10000 });
+    S.check("both clients learn Finlay has fallen", flagged.ok, `${flagged.ms} ms`);
+    for (const p of [A, B]) {
+      await p.clearModals();
+      const r = await p.V("travel", "keep_waste");
+      const there = await until(async () => (await p.state()).zone === "waste", { timeout: 30000, every: 300 });
+      S.check(`${p.name} goes down the stair into the Wasteland`, r?.open === true && there.ok, `${r?.open ? "open" : r?.shut}; ${there.ms} ms`);
+    }
+    await all([A, B], (p) => p.V("beat"));
+    const saved = await A.rpc("vm_heartbeat", { p_x: OX.waste + 0, p_z: -140, p_yaw: 0, p_zone: "waste", p_hp: 100, p_play: 0 }).catch((e) => ({ ok: false, error: String(e) }));
+    S.check("the realm accepts the Wasteland position", saved.ok === true && saved.zone === "waste", JSON.stringify(saved).slice(0, 120));
+    const seen = await until(async () => (await B.net()).peers.some((x) => x.ch === A.char && x.zone === "waste"), { timeout: 10000 });
+    S.check("B sees A in the Wasteland", seen.ok, `${seen.ms} ms`);
+    await all([A, B], (p, i) => p.teleport("over", i * 2, -30));
+  }],
+
   ["MPT-13", "Disconnect and reconnect", async (S) => {
     const [A, B, C, D] = S.P;
     await all(S.P, (p, i) => p.teleport("over", -6 + i * 3, -32));

@@ -858,6 +858,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     /** foes seen dead here (cleared, with their claims, when the foe stands again) */
     reported: Set<string>;
     act1Missions: boolean;
+    /** MP-10: the chapters this realm carries (vm_content); 1 until it answers, or on a realm without it */
+    content: number;
   };
   let online: Online | null = null;
   let homestead = emptyHomestead();
@@ -6448,7 +6450,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   // ------------------------------------------------------------ progression, quests and shops
-  const questContent = () => soloSession() ? 2 : online && "content" in online && typeof online.content === "number" ? online.content : 1;
+  const questContent = () => soloSession() ? 2 : online?.content ?? 1;
 
   function questCtx(): QuestCtx {
     return {
@@ -7274,11 +7276,19 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         boss: Object.fromEntries(Object.entries(w.boss ?? {}).filter(([, v]) => !!v)) as Record<string, BossJson>, arenaEmptyT: 0, wxSent: weightX, runner: false, lastBeat: 0, sa: room.stageA ? new StageA(room, rpc, P.zone) : null, eng: mpB() && !realm.solo ? new EngageQueue() : null, claims: mpB() && !realm.solo && room.stageA ? new ClaimQueue() : null, reported: new Set<string>(),
         names: new Set(w.members.filter((m) => m.online && m.character_id !== c.id).map((m) => m.character_id)),
         act1Missions: realm.solo,
+        content: realm.solo ? 2 : 1,
         mining: null,
       };
       const session = online;
       // MP-13 (veyrmarch.ff.mpB): ask for the strict boss reward rule (present for half the fight and contributing); the old rule otherwise
       if (mpB() && !realm.solo) void rpc("vm_boss_rules", {}).catch(() => {});
+      // MP-10: a realm that carries Chapter II says so; until then (or on older SQL) its roads stay shut online
+      if (!realm.solo) void realm.backend.rpc<number>("vm_content", {}).then((content) => {
+        if (online === session && typeof content === "number" && content > session.content) {
+          session.content = content;
+          push();
+        }
+      }).catch(() => {});
       if (!realm.solo) void realm.backend.rpc<boolean>("vm_act1_missions", {}).then((available) => {
         if (online === session && available === true) {
           session.act1Missions = true;
@@ -7368,6 +7378,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (it) items = equip(items, it.uid);
       syncGear();
       push();
+    },
+    /** test hook: use a door or road as the player standing in it would; says whether it is open */
+    travel: (id: string) => {
+      const p = PORTALS.find((x) => x.id === id);
+      if (!p) return null;
+      const open = portalOpen(p);
+      travel(p);
+      return { open, shut: open ? null : shutText(p) };
     },
     /** build a zone now (as walking toward it would) */
     loadZone: (z: ZoneId) => ensureZone(z),
@@ -7560,7 +7578,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         cid: o.room.cid, status: o.room.status, zone: o.room.zone, runner: o.room.runner, isRunner: o.room.isRunner, runnerSince: o.room.runnerSince, rate: o.room.rate, lease: o.sa?.lease.view(now) ?? null, stale: o.sa ? o.room.seq.stale : null, dup: o.sa ? o.room.seq.dup : null, refused: o.sa ? { ...o.sa.refused } : null, snapAge: null,
         peers: [...o.room.peers.values()].map((p) => ({ cid: p.cid, ch: p.ch, name: p.name, look: p.look, zone: p.z, seenAgo: now - p.seen, q: o.sa ? o.room.seq.q(p.cid) : null })),
         sessionDrops: o.room.sessionDrops,
-        world: o.worldId, char: o.charId, code: o.code, dead: P.dead, hp: P.hp, maxHp: P.maxHp, iframe: P.iframe, flags: { ...worldFlags },
+        world: o.worldId, char: o.charId, code: o.code, dead: P.dead, hp: P.hp, maxHp: P.maxHp, iframe: P.iframe, flags: { ...worldFlags }, content: o.content,
       };
     },
     /** the server's boss JSON as last heard (enter, heartbeat), beside this client's own boss. `n_locked` and `revive` are null: the server keeps neither today. */

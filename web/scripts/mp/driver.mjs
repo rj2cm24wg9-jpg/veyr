@@ -247,7 +247,8 @@ export class Player {
         if (every > 12) await this.page.evaluate((e) => window.__veyr.renderMin(e), every);
         return { code: this.code, ms: Date.now() - t0, joinMs: askedAt ? Date.now() - askedAt : null };
       }
-      if (asked && s.err && (code || create)) return { refused: s.err, ms: Date.now() - t0 };
+      // a refusal can land before the Join click reports back, so a typed code counts as asked
+      if ((asked || (code && typed)) && s.err && (code || create)) return { refused: s.err, ms: Date.now() - t0 };
       if (s.creator) { await this.page.fill(".vm-creator input", this.name).catch(() => {}); await this.press(/^(Create|Wake in Hearthfen)$/); }
       else if (s.codein) {
         if (!typed) { await this.page.fill(".vm-codein", code); typed = true; }

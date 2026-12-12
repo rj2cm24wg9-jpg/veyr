@@ -60,6 +60,11 @@ timeout — it hung on stdin); the overhaul was implemented directly.
 - `scripts/ui-layout.mjs`: `.vm-hotbar` and `.vm-home-entry` added to the
   overlap boxes; the run now stocks the bar via `__veyr.wield`/`give` and
   asserts the hotbar is up.
+- Follow-up fix (visual check, 12 Dec ~18:09): the phone check found the
+  transient tip and toast overlapping on portrait (tip 98,388 195x80 vs
+  toast 98,413 195x56 — the toast started at 360px, inside the tip lane).
+  The portrait toast now starts at 490px, below the tip and clear of the
+  rotate note (ends 524px) and the thumb cluster (starts 626px).
 
 ## Known residuals (accepted, not hidden)
 

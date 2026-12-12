@@ -19,7 +19,8 @@ import { atHomesteadBench, changeHomestead, craftAtHomestead, homesteadBed, load
 const API = new Set(REALM_API);
 /** Calls that make or remove a character or world: they resolve only once the save holds the result. */
 /**
- * Calls that only keep routine state fresh (where you stand, your health, play time, leases and engagements).
+ * Calls that only keep routine state fresh (where you stand, your health, play time, leases and engagements;
+ * the codex copies below are treated the same way).
  * Each save is a snapshot of the whole database that holds the main thread for a noticeable moment (about
  * 100 ms on a desktop, several times that on a phone), so these do not ask for one on their own: they are
  * written with the next real change, when the page is hidden, or at the latest after ROUTINE_SAVE_MS.
@@ -331,9 +332,11 @@ export function soloBackend(): Promise<SoloBackend> {
       timer = null;
       const batch = [...waiting];
       waiting.clear();
+      // routine: each codex is already on the device (local storage) the moment it changes, and a newer device copy
+      // is brought into the save when it opens; exploring rewrites it every few steps (the map's fog)
       return run(async () => {
         for (const [id, json] of batch) await pg.query(upsert, ["codex." + id, json]).catch(() => {});
-      });
+      }, true);
     };
     primeCodex(kept, (id, json) => {
       waiting.set(id, json);

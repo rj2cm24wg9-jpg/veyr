@@ -7,6 +7,7 @@ import { bannerTex } from "../../engine/textures";
 import { ZONES } from "../../data/zones.ts";
 import { MOB_SPAWNS, NODE_DEFS } from "../../data/world.ts";
 import { zoneNodes } from "../nodes";
+import { buildPlacedLandmarks } from "../landmark-kit";
 import { Frame, barrel, crate, lamp, put, sack, woodpile, type Ctx, type Glow } from "../props";
 import type { ZoneBuild, ZoneEnv } from "../zone";
 
@@ -1044,6 +1045,10 @@ export function buildHunt(env: ZoneEnv): ZoneBuild {
 
   // ------------------------------------------------------------ nodes, then merge it all
   const nodes = zoneNodes(M, root, col, "hunt", groundAt);
+  // Batch 7 landmarks: the shipped placements that clear existing geometry
+  // (skipped rows are listed in LANDMARK_SKIP in landmark-placement.ts).
+  const placedLandmarks = buildPlacedLandmarks("hunt", { M, col, h }, X);
+  if (placedLandmarks) root.add(placedLandmarks);
   batch.build(root);
   for (const s of scatters) (s as ChunkBatch | Scatter).build(root);
   for (const s of grassSets) s.build(root);

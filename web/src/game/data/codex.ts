@@ -10,6 +10,7 @@ export const BEASTS: Record<string, Beast> = {
   wolf: { name: "Forest Wolf", where: "Hearthfen forest", lore: "Circles before it pounces. Step aside as it crouches, then answer. Fire sends it back." },
   goblin: { name: "Goblin", where: "Hearthfen forest", lore: "Quick knife, thin skin. It stabs in a line; side-step and it has nothing left." },
   redcap: { name: "Redcap", where: "Deep forest", lore: "A slow overhead slam that shakes the ground. Roll through it and strike its back." },
+  warlord: { name: "Ironclad Warlord", where: "The Giant Forest", lore: "An orc in iron plate, standing with the redcaps. He swings an axe like a door coming off its hinges — and he does not go down easy." },
   soldier: { name: "Toy Soldier", where: "The Nursery", lore: "Painted tin and a bayonet. It only knows how to march forward." },
   mouse: { name: "Clockwork Mouse", where: "The Nursery", lore: "Small, fast and in numbers. A wide swing clears them." },
   horse: { name: "Rocking Horse", where: "The Nursery", lore: "It rocks before it charges. Stand by a wall and let it meet the wall." },

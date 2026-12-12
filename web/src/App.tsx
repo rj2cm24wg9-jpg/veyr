@@ -123,6 +123,37 @@ function Screens({ api, hud }: { api: GameApi; hud: Hud }) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [hud.mode, screen, creating, api]);
+  // Browser Back returns to the previous menu screen instead of leaving the
+  // site (playtest: Back from Settings went to chrome://newtab). The menu is
+  // a single page with no routing, so entering a sub-screen from the main
+  // menu pushes one history entry; a popstate (Back) steps back to main, or
+  // out of the character creator to the character list — the same step the
+  // Escape handler above takes. In-app back buttons still set the screen
+  // directly; the pushed entry is then consumed silently by the next Back.
+  // No entry is pushed for play mode: Back during play is out of scope.
+  const prevScreen = useRef(screen);
+  useEffect(() => {
+    if (prevScreen.current === "main" && screen !== "main") {
+      try {
+        history.pushState({ veyrScreen: screen }, "");
+      } catch {
+        /* history unavailable (e.g. sandboxed frame): the menu still works */
+      }
+    }
+    prevScreen.current = screen;
+  }, [screen]);
+  useEffect(() => {
+    const onPop = () => {
+      if (hud.mode === "create") {
+        api.toTitle();
+        setScreen(creating);
+      } else {
+        setScreen("main");
+      }
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, [hud.mode, creating, api]);
   if (hud.mode === "loading") return null;
   if (hud.mode === "title") {
     if (screen === "main")
@@ -184,6 +215,17 @@ function Screens({ api, hud }: { api: GameApi; hud: Hud }) {
 function Main({ toOnline, toSingle, toSettings }: { toOnline: () => void; toSingle: () => void; toSettings: () => void }) {
   const standalone = typeof window !== "undefined" && (window.matchMedia("(display-mode: standalone)").matches || (navigator as { standalone?: boolean }).standalone);
   const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
+  // The landscape note is advice for portrait screens only — it used to show
+  // unconditionally, even on a wide landscape viewport where it says nothing
+  // useful (playtest). The iOS Add-to-Home-Screen tip stays visible in any
+  // orientation, since fullscreen is the point there, not the aspect ratio.
+  const [portrait, setPortrait] = useState(() => typeof window !== "undefined" && window.matchMedia("(orientation: portrait)").matches);
+  useEffect(() => {
+    const mq = window.matchMedia("(orientation: portrait)");
+    const onChange = () => setPortrait(mq.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
   return (
     <div className="vm-title">
       <TitleBackdrop />
@@ -204,9 +246,11 @@ function Main({ toOnline, toSingle, toSettings }: { toOnline: () => void; toSing
           Settings
         </button>
       </div>
-      <div className="vm-title-foot">
-        {ios && !standalone ? "For full screen: Share → Add to Home Screen. Play in landscape." : "Best played in landscape."}
-      </div>
+      {ios && !standalone ? (
+        <div className="vm-title-foot">For full screen: Share → Add to Home Screen. Play in landscape.</div>
+      ) : portrait ? (
+        <div className="vm-title-foot">Best played in landscape.</div>
+      ) : null}
     </div>
   );
 }

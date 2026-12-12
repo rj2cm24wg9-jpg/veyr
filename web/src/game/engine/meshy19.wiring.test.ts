@@ -12,9 +12,10 @@
 //   from, and real loading is covered by the bench + visual check.
 // - No hammer, builder-tool or crossbow ids exist in items.ts, so the hammer
 //   and crossbow ship as their fallback homestead props (one placement each).
-// - The warlord has no existing boss/elite GLB slot (Finlay wears the knight
-//   body by identity; Boe is a procedural cookie rig), so it is data-only in
-//   this batch — recorded as a gap, not wired, not tested here.
+// - The warlord is wired as the rare elite mob kind "warlord" (WARLORD-01):
+//   MOBS.warlord + MODELS.warlord in play/mobs.ts, spawn wl1, clip alias in
+//   CLIP_ALIAS — see play/warlord.test.ts. (It was data-only in this batch
+//   because no boss/elite GLB slot existed yet.)
 // - There is no NPC/statue placement list and no homestead prop list, so the
 //   guardian, drum and fallback props are fixed loadWorldProp placements in
 //   Game.ts init(), following MESHY-18's lantern/chest pattern.

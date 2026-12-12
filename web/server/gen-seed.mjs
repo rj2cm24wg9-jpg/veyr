@@ -10,7 +10,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { TRADES } from "../src/game/content.ts";
 import { BOSSES } from "../src/game/data/bosses.ts";
-import { ITEMS, MODIFIERS, RECIPES } from "../src/game/data/items.ts";
+import { BASE_STATIONS, BASE_STATION_REACH } from "../src/game/data/base-stations.ts";
+import { BASE_ITEMS, BASE_RECIPES, ITEMS, MODIFIERS, PLAY_ITEMS, RECIPES } from "../src/game/data/items.ts";
 import { MARKS } from "../src/game/data/marks.ts";
 import { ORES, SEAMS, SEAM_RESPAWN_SECONDS, seamDrops } from "../src/game/data/mining.ts";
 import { LEVEL_XP, MOB_XP } from "../src/game/data/progression.ts";
@@ -18,6 +19,8 @@ import { QUESTS } from "../src/game/data/quests.ts";
 import { SELL_RATE, SHOPS } from "../src/game/data/shops.ts";
 import { CACHE_DEFS, MOB_LOOT, MOB_SPAWNS, NODE_DEFS, WORLD_FLAGS } from "../src/game/data/world.ts";
 import { PORTALS, SHRINES, STATIONS, ZONES } from "../src/game/data/zones.ts";
+// the piece table only: its geometry is built on first draw, so this loads under Node
+import { BUILD, BUILD_LIMIT, PLOT } from "../src/game/systems/homestead.ts";
 
 // ------------------------------------------------------------------ checks: a bad reference fails here, not in the database
 const problems = [];
@@ -56,6 +59,24 @@ for (const s of SHOPS) {
   zone(s.zone, s.id);
   for (const [id] of s.stock) item(id, s.id);
 }
+// homestead content (GP-homesteads): its items are PLAY_ITEMS, ITEMS plus BASE_ITEMS
+const playItem = (id, where) => {
+  if (!PLAY_ITEMS[id]) problems.push(`${where}: unknown item ${id}`);
+};
+for (const d of BASE_ITEMS) if (ITEMS[d.id]) problems.push(`${d.id}: in both ITEMS and BASE_ITEMS`);
+const homeIds = new Set();
+for (const r of BASE_RECIPES) {
+  if (homeIds.has(r.id) || RECIPES.some((t) => t.id === r.id)) problems.push(`${r.id}: recipe id used twice`);
+  homeIds.add(r.id);
+  if (!BASE_STATIONS[r.station]) problems.push(`${r.id}: unknown homestead station ${r.station}`);
+  playItem(r.out, r.id);
+  for (const i of r.inputs) playItem(i.id, r.id);
+}
+for (const [id, st] of Object.entries(BASE_STATIONS)) {
+  if (!BUILD[st.kind]) problems.push(`${id}: no homestead piece ${st.kind}`);
+  for (const [i] of [...st.cost, ...st.upgrade]) playItem(i, id);
+}
+for (const [kind, def] of Object.entries(BUILD)) for (const [i] of def.cost) playItem(i, "piece " + kind);
 for (const b of Object.values(BOSSES)) {
   zone(b.zone, b.id);
   for (const [id] of b.rewards) item(id, b.id);
@@ -163,6 +184,23 @@ const wx = (z, x) => ZONES[z].ox + x;
     const gain = sell(r.out) * (r.n ?? 1);
     if (gain >= cost) bad.push(`${r.id}: inputs ${cost}, sells for ${gain}`);
   }
+  // Q2-5: the homestead's goods sell in shared realms too (vm_sell), so no home recipe may
+  // either, counting what a crafted input costs at best (bars, planks and coal from shop goods).
+  const playSell = (id) => (PLAY_ITEMS[id] && !PLAY_ITEMS[id].soulbound ? Math.floor(PLAY_ITEMS[id].value * SELL_RATE) : 0);
+  const best = { ...buy };
+  const all = [...RECIPES, ...BASE_RECIPES];
+  const costOf = (r) => (r.inputs.every((i) => best[i.id] !== undefined) ? r.inputs.reduce((a, i) => a + best[i.id] * i.n, 0) : undefined);
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (const r of all) {
+      const each = costOf(r) === undefined ? undefined : costOf(r) / (r.n ?? 1);
+      if (each !== undefined && each < (best[r.out] ?? Infinity)) { best[r.out] = each; changed = true; }
+    }
+  }
+  for (const r of BASE_RECIPES) {
+    const cost = costOf(r);
+    if (cost !== undefined && playSell(r.out) * (r.n ?? 1) >= cost) bad.push(`${r.id}: inputs ${cost}, sells for ${playSell(r.out) * (r.n ?? 1)}`);
+  }
   if (bad.length) {
     console.error("crowns from nothing:\n  " + bad.join("\n  "));
     process.exit(1);
@@ -171,7 +209,7 @@ const wx = (z, x) => ZONES[z].ox + x;
 
 const itemCols = ["id", "name", "kind", "stack", "damage", "tier", "slot", "moveset", "heal", "soulbound", "defence", "rarity", "value", "family"];
 const itemRow = (d) => [d.id, d.name, d.kind, d.stack, d.damage, d.tier, d.slot, d.moveset, d.heal, d.soulbound, d.defence, d.rarity, d.value, d.family];
-upsert("vm_item_defs", itemCols, ["id"], Object.values(ITEMS).map(itemRow));
+upsert("vm_item_defs", itemCols, ["id"], Object.values(PLAY_ITEMS).map(itemRow));
 upsert("vm_recipes", ["id", "out_item", "station", "n", "level"], ["id"], RECIPES.map((r) => [r.id, r.out, r.station, r.n ?? 1, r.level ?? 1]));
 upsert("vm_recipe_inputs", ["recipe", "item", "n"], ["recipe", "item"], RECIPES.flatMap((r) => r.inputs.map((i) => [r.id, i.id, i.n])));
 upsert("vm_trades", ["id", "get_item", "get_n"], ["id"], TRADES.map((t) => [t.id, t.get.id, t.get.n]));
@@ -204,6 +242,25 @@ const portalSql = (ps) => upsertSql("vm_portals", ["id", "from_zone", "x", "z", 
 out.push(portalSql(PORTALS));
 upsert("vm_shrines", ["id", "zone", "x", "z"], ["id"], SHRINES.map((s) => [s.id, s.zone, wx(s.zone, s.x), s.z]));
 
+// GP-homesteads: pieces (stations carry their base-station key and upgrade), then recipes
+const stationOfKind = Object.fromEntries(Object.entries(BASE_STATIONS).map(([id, st]) => [st.kind, [id, st]]));
+const pairs = (list) => json(list.map(([id, n]) => [id, n]));
+const homePieces = upsertSql("vm_home_piece_defs", ["kind", "name", "footprint", "wall", "storage", "cost", "station", "upgrade"], ["kind"],
+  Object.entries(BUILD).map(([kind, d]) => {
+    const [station, st] = stationOfKind[kind] ?? [null, null];
+    return [kind, d.name, d.footprint, !!d.wall, d.storage ?? 0, pairs(d.cost), station, st ? pairs(st.upgrade) : null];
+  }));
+const homeRecipes = upsertSql("vm_home_recipes", ["id", "out_item", "n", "station", "station_tier", "level"], ["id"],
+  BASE_RECIPES.map((r) => [r.id, r.out, r.n ?? 1, r.station, r.stationTier, r.level ?? 1]));
+const homeInputs = upsertSql("vm_home_recipe_inputs", ["recipe", "item", "n"], ["recipe", "item"],
+  BASE_RECIPES.flatMap((r) => r.inputs.map((i) => [r.id, i.id, i.n])));
+// margin and chest_stack are the numbers net/homestead-save.ts uses (rpc.test.mjs checks them)
+const homeConfig = ["homestead", json({
+  x: wx("over", PLOT.x), z: PLOT.z, cells: PLOT.cells, step: PLOT.step, reach: PLOT.reach,
+  station_reach: BASE_STATION_REACH, limit: BUILD_LIMIT, margin: 2, chest_stack: 99,
+})];
+out.push(homePieces, homeRecipes, homeInputs);
+
 // NPC stop and night positions are already world positions (the zone files add the origin)
 const npcLegs = npcDefs.flatMap((n) => {
   const z = n.zone ?? "over";
@@ -231,6 +288,7 @@ upsert("vm_config", ["key", "value"], ["key"], [
   ["level_xp", json(LEVEL_XP)],
   ["sell_rate", json(SELL_RATE)],
   makerConfig,
+  homeConfig,
 ]);
 out.push("commit;", "");
 
@@ -296,3 +354,25 @@ writeFileSync(makerMigration, [
   "commit;",
 ].join("\n\n") + "\n");
 console.log("wrote", makerMigration);
+
+// GP-homesteads: the homestead content tables (J2-1) and each character's plot tables and the
+// plot geometry helpers (J2-2). The block is cut verbatim from schema.sql;
+// the base items are upserted too, so a realm seeded before them can hold what a home recipe
+// makes, and the pieces, recipes and plot constants are written as in seed.sql.
+const homeSchema = schema.split("-- GP-homesteads begin\n")[1].split("\n-- GP-homesteads end")[0];
+const homeMigration = join(dirname(file), "migrations", "GP-homesteads.sql");
+writeFileSync(homeMigration, [
+  "-- GP-homesteads: generated by server/gen-seed.mjs from schema.sql and the homestead data; do not edit.",
+  "begin;",
+  homeSchema,
+  upsertSql("vm_item_defs", itemCols, ["id"], BASE_ITEMS.map(itemRow)),
+  homePieces,
+  homeRecipes,
+  homeInputs,
+  upsertSql("vm_config", ["key", "value"], ["key"], [homeConfig]),
+  // J2-2: the geometry helpers are internal, so the migration locks them away from clients too
+  privilegesSql(schema),
+  "notify pgrst, 'reload schema';",
+  "commit;",
+].join("\n\n") + "\n");
+console.log("wrote", homeMigration);

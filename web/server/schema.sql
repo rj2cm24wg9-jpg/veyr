@@ -60,6 +60,8 @@ create table if not exists vm_characters (
 create index if not exists vm_characters_player on vm_characters (player_id);
 alter table vm_characters add column if not exists last_hp_at timestamptz not null default now();
 alter table vm_characters add column if not exists hp_heal_overflow double precision not null default 0;
+-- CB-16: the alternate weapon (a vm_items uid); additive, null for every existing character. Nothing writes it yet.
+alter table vm_characters add column if not exists alt_uid text;
 create table if not exists vm_items (
   character_id uuid not null references vm_characters on delete cascade,
   uid text not null,
@@ -1184,6 +1186,121 @@ begin
 end $$;
 -- GP-mining end
 
+-- GP-homesteads begin
+-- Homestead content (issue #57, J2-1): the recipes made at a character's own stations and the
+-- pieces a plot is built from, seeded by gen-seed.mjs from data/items.ts, data/base-stations.ts
+-- and systems/homestead.ts. Kept apart from vm_recipes so vm_craft (town crafting) can never
+-- match a homestead recipe. Content only: no per-character state and no functions yet.
+create table if not exists vm_home_piece_defs (
+  kind text primary key, name text not null,
+  footprint text not null check (footprint in ('edge', 'floor', 'roof', 'prop')),
+  wall boolean not null default false, storage int not null default 0 check (storage >= 0),
+  cost jsonb not null, station text unique, upgrade jsonb,
+  check ((station is null) = (upgrade is null))
+);
+create table if not exists vm_home_recipes (
+  id text primary key, out_item text not null references vm_item_defs,
+  n int not null default 1 check (n > 0),
+  station text not null references vm_home_piece_defs (station),
+  station_tier int not null check (station_tier in (1, 2)),
+  level int not null default 1 check (level >= 1)
+);
+create table if not exists vm_home_recipe_inputs (
+  recipe text not null references vm_home_recipes on delete cascade,
+  item text not null references vm_item_defs, n int not null check (n > 0),
+  primary key (recipe, item)
+);
+
+alter table vm_home_piece_defs enable row level security;
+alter table vm_home_recipes enable row level security;
+alter table vm_home_recipe_inputs enable row level security;
+revoke all on vm_home_piece_defs, vm_home_recipes, vm_home_recipe_inputs from public;
+do $$
+begin
+  if exists (select 1 from pg_roles where rolname = 'anon') then
+    revoke all on vm_home_piece_defs, vm_home_recipes, vm_home_recipe_inputs from anon;
+  end if;
+  if exists (select 1 from pg_roles where rolname = 'authenticated') then
+    revoke all on vm_home_piece_defs, vm_home_recipes, vm_home_recipe_inputs from authenticated;
+  end if;
+end $$;
+
+-- J2-2: each character's plot, in rows the database can check. One vm_home_plots row per
+-- character is the lock the build and craft functions will take and carries a revision the
+-- client can use to spot stale data. Plots belong to the character, not to a world (DDR-2).
+create table if not exists vm_home_plots (
+  character_id uuid primary key references vm_characters on delete cascade,
+  rev int not null default 0 check (rev >= 0),
+  updated_at timestamptz not null default now()
+);
+create table if not exists vm_home_pieces (
+  character_id uuid not null references vm_home_plots on delete cascade,
+  key text not null, kind text not null references vm_home_piece_defs,
+  i int not null, j int not null, turn int not null check (turn between 0 and 3),
+  tier int not null default 1 check (tier in (1, 2)),
+  primary key (character_id, key)
+);
+-- A stack in a chest. The piece reference is checked at the end of the statement (not
+-- "restrict"), so removing a chest that still holds a stack is refused, while deleting a
+-- whole plot or character takes its pieces and their stock together.
+create table if not exists vm_home_stock (
+  character_id uuid not null references vm_home_plots on delete cascade, piece_key text not null,
+  item text not null references vm_item_defs, n int not null check (n between 1 and 99),
+  primary key (character_id, piece_key, item),
+  foreign key (character_id, piece_key) references vm_home_pieces (character_id, key) on delete no action
+);
+
+alter table vm_home_plots enable row level security;
+alter table vm_home_pieces enable row level security;
+alter table vm_home_stock enable row level security;
+revoke all on vm_home_plots, vm_home_pieces, vm_home_stock from public;
+do $$
+begin
+  if exists (select 1 from pg_roles where rolname = 'anon') then
+    revoke all on vm_home_plots, vm_home_pieces, vm_home_stock from anon;
+  end if;
+  if exists (select 1 from pg_roles where rolname = 'authenticated') then
+    revoke all on vm_home_plots, vm_home_pieces, vm_home_stock from authenticated;
+  end if;
+end $$;
+
+-- Plot geometry, equal to systems/homestead.ts: vm_home_key = pieceKey, vm_home_point =
+-- piecePoint, vm_home_inside = inside, vm_home_supports = supports (a wall holding up the roof
+-- in cell r_i, r_j). Internal: not in the client API list, so the privileges pass revokes them.
+-- An edge piece lies along a cell's north edge (turn 0 or 2) or west edge (turn 1 or 3).
+create or replace function vm_home_edge(p_kind text) returns boolean
+language sql stable set search_path = public as $$
+  select coalesce((select footprint = 'edge' from vm_home_piece_defs where kind = p_kind), false)
+$$;
+create or replace function vm_home_key(p_kind text, p_i int, p_j int, p_turn int) returns text
+language sql stable set search_path = public as $$
+  select case when vm_home_edge(p_kind) then (case when p_turn % 2 <> 0 then 'e' else 'n' end) else d.footprint end
+         || ':' || p_i || ':' || p_j
+  from vm_home_piece_defs d where d.kind = p_kind
+$$;
+create or replace function vm_home_point(p_kind text, p_i int, p_j int, p_turn int, out x double precision, out z double precision)
+language sql stable set search_path = public as $$
+  select (c->>'x')::double precision + (p_i + case when vm_home_edge(p_kind) and p_turn % 2 <> 0 then 0 else 0.5 end) * (c->>'step')::double precision,
+         (c->>'z')::double precision + (p_j + case when vm_home_edge(p_kind) and p_turn % 2 = 0 then 0 else 0.5 end) * (c->>'step')::double precision
+  from (select value as c from vm_config where key = 'homestead') cfg
+$$;
+create or replace function vm_home_inside(p_kind text, p_i int, p_j int, p_turn int) returns boolean
+language sql stable set search_path = public as $$
+  select coalesce((
+    select p_turn between 0 and 3 and p_i >= 0 and p_j >= 0
+       and p_i < (c->>'cells')::int + case when vm_home_edge(p_kind) and p_turn % 2 <> 0 then 1 else 0 end
+       and p_j < (c->>'cells')::int + case when vm_home_edge(p_kind) and p_turn % 2 = 0 then 1 else 0 end
+    from (select value as c from vm_config where key = 'homestead') cfg
+    where exists (select 1 from vm_home_piece_defs where kind = p_kind)), false)
+$$;
+create or replace function vm_home_supports(p_kind text, p_i int, p_j int, p_turn int, p_roof_i int, p_roof_j int) returns boolean
+language sql stable set search_path = public as $$
+  select coalesce((select wall from vm_home_piece_defs where kind = p_kind), false) and
+    case when p_turn % 2 <> 0 then p_j = p_roof_j and (p_i = p_roof_i or p_i = p_roof_i + 1)
+         else p_i = p_roof_i and (p_j = p_roof_j or p_j = p_roof_j + 1) end
+$$;
+-- GP-homesteads end
+
 -- Crafting by hand works anywhere. Everything else needs a station of the recipe's kind (any of
 -- them: Hearthfen's forge or Holt's), in your zone, within its reach plus a few seconds' walk
 -- (the last saved position is a little old). p_station is only the client's hint. A recipe
@@ -1347,6 +1464,573 @@ begin
                             'xp', (select xp from vm_characters where id = p_char), 'crowns', vm_count(p_char, 'coin_crown'));
 end $$;
 
+-- ------------------------------------------------------------------ MP-11: who actually fought
+-- A reward should go to the players who fought a foe, not to whoever sends the last claim (MP design
+-- §2.3 stage B). A player who hits a foe tells the realm once (vm_mob_engage); the realm remembers it
+-- for this foe's current spawn generation. Nothing here pays or refuses anything yet: MP-12 reads
+-- vm_engagements when it moves the reward onto vm_mob_killed and vm_mob_reward, and vm_loot (the solo
+-- and legacy path) is untouched. All additive: one table, three columns, one trigger, one function.
+--
+-- A spawn generation counts a foe's deaths in a world: the foe standing now is generation
+-- (deaths so far) + 1. The count is kept by a trigger on vm_worlds.dead_mobs, so any path that records
+-- a death (vm_loot today, vm_mob_killed later) advances it and no path has to remember to.
+alter table vm_worlds add column if not exists mob_gen jsonb not null default '{}'::jsonb;
+alter table vm_members add column if not exists engage_at timestamptz;
+alter table vm_members add column if not exists engage_n int not null default 0;
+
+create table if not exists vm_engagements (
+  world_id uuid not null references vm_worlds on delete cascade,
+  mob text not null,
+  spawn_gen int not null,
+  character_id uuid not null references vm_characters on delete cascade,
+  first_at timestamptz not null default now(),
+  last_at timestamptz not null default now(),
+  primary key (world_id, mob, spawn_gen, character_id)
+);
+create index if not exists vm_engagements_mob on vm_engagements (world_id, mob, spawn_gen);
+alter table vm_engagements enable row level security;
+revoke all on vm_engagements from public;
+do $$ begin
+  if exists (select 1 from pg_roles where rolname = 'anon') then revoke all on vm_engagements from anon; end if;
+  if exists (select 1 from pg_roles where rolname = 'authenticated') then revoke all on vm_engagements from authenticated; end if;
+end $$;
+
+create or replace function vm_worlds_mob_gen() returns trigger
+language plpgsql set search_path = public as $$
+declare k text;
+begin
+  if new.dead_mobs is not distinct from old.dead_mobs then return new; end if;
+  -- a death is a key that is new, or whose value (the respawn time) was just written again
+  for k in select e.key from jsonb_each(new.dead_mobs) e where (old.dead_mobs -> e.key) is distinct from e.value loop
+    new.mob_gen := new.mob_gen || jsonb_build_object(k, coalesce((new.mob_gen ->> k)::int, 0) + 1);
+  end loop;
+  return new;
+end $$;
+drop trigger if exists vm_worlds_mob_gen on vm_worlds;
+create trigger vm_worlds_mob_gen before update of dead_mobs on vm_worlds for each row execute function vm_worlds_mob_gen();
+
+/** The spawn generation of the foe standing in a world now: its deaths so far, plus one. Internal. */
+create or replace function vm_spawn_gen(p_world uuid, p_mob text) returns int
+language sql stable security definer set search_path = public as $$
+  select coalesce((mob_gen ->> p_mob)::int, 0) + 1 from vm_worlds where id = p_world
+$$;
+
+/** Did this character engage this foe in its current spawn generation? Internal: MP-12 asks it before paying. */
+create or replace function vm_engaged(p_world uuid, p_mob text, p_char uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from vm_engagements where world_id = p_world and mob = p_mob and character_id = p_char
+                   and spawn_gen = vm_spawn_gen(p_world, p_mob))
+$$;
+
+-- "I am fighting this foe." Once per foe per character per spawn generation (a repeat only refreshes the
+-- time and costs nothing). The caller must be a member standing in the foe's zone, at a point they could
+-- have reached since their last saved position, and near the foe's ground; at most 4 new engagements a
+-- second. A foe that is dead right now is not engaged (its next life is a new generation).
+create or replace function vm_mob_engage(p_player uuid, p_secret text, p_world uuid, p_char uuid, p_mob text, p_x real, p_z real) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_s vm_mob_spawns; v_m vm_members; v_w vm_worlds; v_dead jsonb; v_gen int; v_dt double precision;
+begin
+  perform vm_own_char(p_player, p_secret, p_char);
+  v_m := vm_member(p_world, p_char);
+  select * into v_s from vm_mob_spawns where key = p_mob;
+  if not found then raise exception 'Unknown foe'; end if;
+  if p_x is null or p_z is null or v_m.x is null or v_m.zone is distinct from coalesce(v_s.zone, v_m.zone) then
+    raise exception 'That foe is not near you';
+  end if;
+  -- the claimed point must be one the heartbeat would accept from the last saved position (9.5 m/s plus 8 m)
+  v_dt := greatest(extract(epoch from now() - v_m.pos_at), 0);
+  if vm_dist(p_x, p_z, v_m.x, v_m.z) > 9.5 * v_dt + 8 then raise exception 'That foe is not near you'; end if;
+  -- and be near the foe's ground (foes chase, so the reach is as wide as vm_loot's)
+  if v_s.x is not null and vm_dist(p_x, p_z, v_s.x, v_s.z) > 70 then raise exception 'That foe is not near you'; end if;
+  select * into v_w from vm_worlds where id = p_world;
+  v_gen := coalesce((v_w.mob_gen ->> p_mob)::int, 0) + 1;
+  v_dead := v_w.dead_mobs -> p_mob;
+  if v_dead is not null and (jsonb_typeof(v_dead) = 'null' or (v_dead #>> '{}')::timestamptz > now()) then
+    return jsonb_build_object('ok', true, 'dead', true, 'gen', v_gen);
+  end if;
+  update vm_engagements set last_at = now()
+    where world_id = p_world and mob = p_mob and spawn_gen = v_gen and character_id = p_char;
+  if found then return jsonb_build_object('ok', true, 'gen', v_gen, 'new', false); end if;
+  -- a new engagement counts against the character's rate: 4 in any second
+  if v_m.engage_at is null or now() - v_m.engage_at >= interval '1 second' then
+    update vm_members set engage_at = now(), engage_n = 1 where world_id = p_world and character_id = p_char;
+  elsif v_m.engage_n >= 4 then
+    return jsonb_build_object('ok', false, 'limited', true, 'gen', v_gen);
+  else
+    update vm_members set engage_n = engage_n + 1 where world_id = p_world and character_id = p_char;
+  end if;
+  insert into vm_engagements (world_id, mob, spawn_gen, character_id) values (p_world, p_mob, v_gen, p_char)
+    on conflict do nothing;
+  -- earlier lives of this foe no longer matter
+  delete from vm_engagements where world_id = p_world and mob = p_mob and spawn_gen < v_gen;
+  return jsonb_build_object('ok', true, 'gen', v_gen, 'new', true);
+end $$;
+
+-- ------------------------------------------------------------------ MP-12: personal rewards, one death per foe
+-- Stage B, second half (MP design §2.3 B and §5). A foe dies once per spawn (vm_mob_killed, reported by the
+-- client that holds the zone's runner lease); then each player who fought it claims their own share once
+-- (vm_mob_reward): personal XP split by party size, a personal loot roll, kill credit for quests. vm_loot is
+-- NOT changed and stays the single-player and legacy path: a foe killed this way is already dead to it, so
+-- nobody is paid twice. Additive only: three tables and a log, one data table, five functions. The limits
+-- below are plausibility bounds on reward rate, not proof of attacks (design §2.0, §13.2).
+create table if not exists vm_mob_hp (kind text primary key, hp int not null);
+insert into vm_mob_hp (kind, hp) values
+  ('wolf', 34), ('goblin', 30), ('redcap', 90), ('soldier', 30), ('mouse', 12), ('horse', 120), ('deer', 20), ('bandit', 55),
+  ('deserter', 110), ('hound', 50), ('boar', 70), ('blackwolf', 80), ('kennel_hound', 85), ('kennelmaster', 420), ('warlord', 300),
+  ('drowned', 120), ('croc', 160), ('witch', 140), ('black_guard', 170), ('keep_knight', 260), ('crypt_dead', 130), ('skeleton', 150),
+  ('zombie', 210), ('ghost', 130), ('necromancer', 260), ('undead_knight', 380), ('standard_bearer', 900), ('grave_confessor', 1100)
+  on conflict (kind) do nothing;
+
+-- One row per death: which spawn generation died, where, and how many fought it (the divisor of the XP split).
+create table if not exists vm_kills (
+  world_id uuid not null references vm_worlds on delete cascade, mob text not null, spawn_gen int not null,
+  kind text not null, zone text, x real, z real, killed_at timestamptz not null default now(),
+  killer uuid references vm_characters on delete set null, n int not null,
+  primary key (world_id, mob, spawn_gen)
+);
+-- What each character was paid for a death, kept so a retry or a reconnect gets the very same answer.
+create table if not exists vm_rewards (
+  world_id uuid not null, mob text not null, spawn_gen int not null,
+  character_id uuid not null references vm_characters on delete cascade, result jsonb not null, paid_at timestamptz not null default now(),
+  primary key (world_id, mob, spawn_gen, character_id)
+);
+-- Refusals worth looking at (a kill faster than anyone could manage, a claim for a foe nobody fought).
+create table if not exists vm_kill_log (
+  id bigserial primary key, world_id uuid, mob text, character_id uuid, why text not null, detail jsonb, at timestamptz not null default now()
+);
+create index if not exists vm_kill_log_at on vm_kill_log (at);
+do $$ declare t text; begin
+  foreach t in array array['vm_mob_hp','vm_kills','vm_rewards','vm_kill_log'] loop
+    execute format('alter table %I enable row level security', t);
+    execute format('revoke all on %I from public', t);
+    if exists (select 1 from pg_roles where rolname = 'anon') then execute format('revoke all on %I from anon', t); end if;
+    if exists (select 1 from pg_roles where rolname = 'authenticated') then execute format('revoke all on %I from authenticated', t); end if;
+  end loop;
+end $$;
+
+-- Experience shared by a party of n (design §5.2): each fighter earns the kind's XP divided by this. Config A data.
+create or replace function vm_xp_split(p_n int) returns double precision
+language sql immutable set search_path = public as $$
+  select (array[1.0, 1.6, 2.1, 2.6])[least(greatest(coalesce(p_n, 1), 1), 4)]::double precision
+$$;
+-- The shared revive pool of a boss encounter by party size (design §4.7): data only here; the encounter and
+-- the downed state that spend it are MP-13 and MP-14.
+create or replace function vm_revive_pool(p_n int) returns int
+language sql immutable set search_path = public as $$
+  select (array[0, 2, 2, 3])[least(greatest(coalesce(p_n, 1), 1), 4)]
+$$;
+
+create or replace function vm_kill_refuse(p_world uuid, p_mob text, p_char uuid, p_why text, p_detail jsonb default null) returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  insert into vm_kill_log (world_id, mob, character_id, why, detail) values (p_world, p_mob, p_char, p_why, p_detail);
+  delete from vm_kill_log where at < now() - interval '1 day';
+  return jsonb_build_object('ok', false, 'why', p_why);
+end $$;
+
+-- "My simulation just killed this foe." Only the member who holds the zone's runner lease may say so, the foe
+-- must be alive in this spawn generation and have been engaged, and the kill must not be faster than the
+-- people who engaged it could manage: foe health / (sum of their best damage per second) x 0.7. Their best
+-- is generous on purpose (weapon damage at their level x 3 for crits, openings and talents, 2.5 swings a
+-- second, plus 30 a second of spells), so an honest fight is never refused; it bounds a forged kill.
+create or replace function vm_mob_killed(p_player uuid, p_secret text, p_world uuid, p_char uuid, p_mob text, p_x real, p_z real) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_s vm_mob_spawns; v_m vm_members; v_w vm_worlds; v_dead jsonb; v_gen int; v_lease jsonb; v_hp int; v_dps double precision;
+        v_first timestamptz; v_n int; v_need double precision; v_until timestamptz; v_zone text;
+begin
+  perform vm_own_char(p_player, p_secret, p_char);
+  v_m := vm_member(p_world, p_char);
+  select * into v_s from vm_mob_spawns where key = p_mob;
+  if not found then raise exception 'Unknown foe'; end if;
+  v_zone := coalesce(v_s.zone, v_m.zone);
+  select * into v_w from vm_worlds where id = p_world for update;
+  v_gen := coalesce((v_w.mob_gen ->> p_mob)::int, 0) + 1;
+  v_lease := vm_lease_of(p_world, v_zone);
+  if v_lease is null or (v_lease ->> 'ch')::uuid is distinct from p_char then
+    return vm_kill_refuse(p_world, p_mob, p_char, 'lease');
+  end if;
+  if p_x is null or p_z is null or (v_s.x is not null and vm_dist(p_x, p_z, v_s.x, v_s.z) > 90) then
+    return vm_kill_refuse(p_world, p_mob, p_char, 'far');
+  end if;
+  v_dead := v_w.dead_mobs -> p_mob;
+  if v_dead is not null and (jsonb_typeof(v_dead) = 'null' or (v_dead #>> '{}')::timestamptz > now()) then
+    -- already dead: a repeat of the report is harmless; a foe that fell to vm_loot is not ours to confirm
+    if exists (select 1 from vm_kills where world_id = p_world and mob = p_mob and spawn_gen = v_gen - 1) then
+      return jsonb_build_object('ok', true, 'dup', true, 'gen', v_gen - 1);
+    end if;
+    return jsonb_build_object('ok', false, 'why', 'dead');
+  end if;
+  select count(*), min(first_at) into v_n, v_first from vm_engagements where world_id = p_world and mob = p_mob and spawn_gen = v_gen;
+  if v_n = 0 then return vm_kill_refuse(p_world, p_mob, p_char, 'unengaged'); end if;
+  select hp into v_hp from vm_mob_hp where kind = v_s.kind;
+  if coalesce(v_hp, 0) > 0 then
+    select coalesce(sum(coalesce((select max(d.damage) from vm_items i join vm_item_defs d on d.id = i.def
+                                   where i.character_id = e.character_id and i.equipped and d.kind = 'weapon'), 4)::double precision
+                        * (1 + 0.03 * (vm_level_of(c.xp) - 1)) * 3.0 * 2.5 + 30), 0)
+      into v_dps from vm_engagements e join vm_characters c on c.id = e.character_id
+     where e.world_id = p_world and e.mob = p_mob and e.spawn_gen = v_gen;
+    v_need := v_hp / greatest(v_dps, 1) * 0.7;
+    if extract(epoch from now() - v_first) < v_need then
+      return vm_kill_refuse(p_world, p_mob, p_char, 'too_fast',
+        jsonb_build_object('gen', v_gen, 'n', v_n, 'need_s', round(v_need::numeric, 2), 'took_s', round(extract(epoch from now() - v_first)::numeric, 2)));
+    end if;
+  end if;
+  v_until := case when v_s.respawns then now() + interval '150 seconds' else null end;
+  -- the trigger on dead_mobs moves the spawn generation on
+  update vm_worlds set dead_mobs = dead_mobs || jsonb_build_object(p_mob, v_until), updated_at = now() where id = p_world;
+  insert into vm_kills (world_id, mob, spawn_gen, kind, zone, x, z, killer, n) values (p_world, p_mob, v_gen, v_s.kind, v_zone, p_x, p_z, p_char, v_n)
+    on conflict do nothing;
+  delete from vm_kills where world_id = p_world and mob = p_mob and spawn_gen < v_gen;
+  delete from vm_rewards where world_id = p_world and mob = p_mob and spawn_gen < v_gen;
+  return jsonb_build_object('ok', true, 'gen', v_gen, 'n', v_n);
+end $$;
+
+-- "Pay me for the foe that just died." Once per character per death; a retry gets the stored answer. Eligible:
+-- engaged this foe in the generation that died, or standing within 30 m of where it fell (by the last
+-- heartbeat) having engaged another of its pack in the 20 s before. Anyone else is refused. XP is the kind's
+-- XP divided by vm_xp_split(n); each material drop rolls at chance x max(1/n, 0.4); no unique drops here;
+-- kill credit is full for everyone.
+create or replace function vm_mob_reward(p_player uuid, p_secret text, p_world uuid, p_char uuid, p_mob text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_s vm_mob_spawns; v_m vm_members; v_w vm_worlds; v_gen int; v_k vm_kills; v_res jsonb; v_r record; v_drops jsonb := '[]'::jsonb;
+        v_xp int; v_level int; v_got int; v_full int := 0; v_n int; v_chance double precision; v_ok boolean;
+begin
+  perform vm_own_char(p_player, p_secret, p_char);
+  v_m := vm_member(p_world, p_char);
+  select * into v_s from vm_mob_spawns where key = p_mob;
+  if not found then raise exception 'Unknown foe'; end if;
+  perform vm_lock_char(p_char);
+  select * into v_w from vm_worlds where id = p_world;
+  v_gen := coalesce((v_w.mob_gen ->> p_mob)::int, 0);
+  select result into v_res from vm_rewards where world_id = p_world and mob = p_mob and spawn_gen = v_gen and character_id = p_char;
+  if found then return v_res; end if;
+  select * into v_k from vm_kills where world_id = p_world and mob = p_mob and spawn_gen = v_gen;
+  if not found then return vm_kill_refuse(p_world, p_mob, p_char, 'not_killed'); end if;
+  if v_k.killed_at < now() - interval '30 seconds' then return vm_kill_refuse(p_world, p_mob, p_char, 'late'); end if;
+  v_ok := exists (select 1 from vm_engagements where world_id = p_world and mob = p_mob and spawn_gen = v_gen and character_id = p_char);
+  if not v_ok then
+    v_ok := v_m.x is not null and v_m.zone is not distinct from v_k.zone and v_m.pos_at > now() - interval '30 seconds'
+            and vm_dist(v_m.x, v_m.z, v_k.x, v_k.z) <= 30
+            and exists (select 1 from vm_engagements e join vm_mob_spawns s2 on s2.key = e.mob
+                         where e.world_id = p_world and e.character_id = p_char and e.last_at >= v_k.killed_at - interval '20 seconds'
+                           and s2.zone is not distinct from v_s.zone and (s2.x is null or v_s.x is null or vm_dist(s2.x, s2.z, v_s.x, v_s.z) <= 30));
+  end if;
+  if not v_ok then return vm_kill_refuse(p_world, p_mob, p_char, 'not_eligible'); end if;
+  v_n := greatest(v_k.n, 1);
+  for v_r in select l.item, l.n, l.chance, d.kind as ikind from vm_loot l join vm_item_defs d on d.id = l.item
+              where l.kind = v_s.kind and not d.soulbound loop
+    v_chance := v_r.chance * case when v_r.ikind = 'mat' then greatest(1.0 / v_n, 0.4) else 1 end;
+    if random() < v_chance then
+      v_got := vm_add_item(p_char, v_r.item, v_r.n);
+      v_full := v_full + v_r.n - v_got;
+      if v_got > 0 then v_drops := v_drops || jsonb_build_array(jsonb_build_object('item', v_r.item, 'n', v_got)); end if;
+    end if;
+  end loop;
+  v_xp := coalesce((select xp from vm_mob_kinds where kind = v_s.kind), 0);
+  if v_xp > 0 then v_xp := greatest(1, round(v_xp / vm_xp_split(v_n))::int); end if;
+  update vm_characters set kills = kills + 1,
+                           kill_counts = kill_counts || jsonb_build_object(v_s.kind, coalesce((kill_counts->>v_s.kind)::int, 0) + 1)
+    where id = p_char;
+  v_level := vm_add_xp(p_char, v_xp);
+  v_res := jsonb_build_object('ok', true, 'items', vm_items_json(p_char), 'drops', v_drops, 'full', v_full, 'dup', false, 'xp_gained', v_xp, 'level', v_level,
+                              'xp', (select xp from vm_characters where id = p_char), 'crowns', vm_count(p_char, 'coin_crown'), 'n', v_n, 'gen', v_gen);
+  insert into vm_rewards (world_id, mob, spawn_gen, character_id, result) values (p_world, p_mob, v_gen, p_char, v_res) on conflict do nothing;
+  return v_res;
+end $$;
+
+-- ------------------------------------------------------------------ MP-13: standing still in a boss fight no longer pays
+-- Today (MP design §2.2 F7) the killing blow pays everyone who landed any blow this fight (a single one counts) and
+-- everyone who stood in the arena in the last 60 s. With the strict rule (below) it pays a member only if they
+-- were present for at least half of the fight AND contributed: server-priced damage of at least
+-- max(3%, 35% of a fair share) of the boss's health. Opt-in per world, so nothing changes for a world nobody has
+-- asked: the old rule stays the default and is exactly what runs today. vm_grants and the soulbound unique index are
+-- unchanged, so a payment is still once per character and a unique is never doubled. (Mechanic actions and revives
+-- also count as contribution in the design; they have no server record yet, so they arrive with MP-14 and the
+-- encounter work, and are not evaluated here.)
+alter table vm_worlds add column if not exists boss_elig text not null default 'legacy';
+
+-- Seconds each member was seen in a boss's arena while its fight was on, from their saved positions.
+create table if not exists vm_boss_presence (
+  world_id uuid not null references vm_worlds on delete cascade, boss text not null, fight int not null,
+  character_id uuid not null references vm_characters on delete cascade,
+  secs double precision not null default 0, last_at timestamptz not null,
+  primary key (world_id, boss, fight, character_id)
+);
+alter table vm_boss_presence enable row level security;
+revoke all on vm_boss_presence from public;
+do $$ begin
+  if exists (select 1 from pg_roles where rolname = 'anon') then revoke all on vm_boss_presence from anon; end if;
+  if exists (select 1 from pg_roles where rolname = 'authenticated') then revoke all on vm_boss_presence from authenticated; end if;
+end $$;
+
+-- Every saved position inside a boss's reach, while that boss's fight is on (it has been hit and is not dead),
+-- adds the time since the member's previous saved position, if that was within 10 s. Lives on vm_members so the
+-- heartbeat itself is not touched.
+create or replace function vm_members_presence() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare v_def vm_bosses; v_b jsonb; v_fight int;
+begin
+  if new.x is null or new.left_at is not null or new.pos_at is not distinct from old.pos_at then return new; end if;
+  for v_def in select * from vm_bosses where zone = new.zone loop
+    continue when vm_dist(new.x, new.z, v_def.x, v_def.z) > v_def.reach;
+    select boss -> v_def.id into v_b from vm_worlds where id = new.world_id;
+    continue when v_b is null or coalesce((v_b ->> 'dead')::boolean, false);
+    v_fight := coalesce((v_b ->> 'fight')::int, 1);
+    continue when not exists (select 1 from vm_boss_hits where world_id = new.world_id and boss = v_def.id and fight = v_fight);
+    insert into vm_boss_presence (world_id, boss, fight, character_id, secs, last_at)
+      values (new.world_id, v_def.id, v_fight, new.character_id, 0, new.pos_at)
+      on conflict (world_id, boss, fight, character_id) do update
+        set secs = vm_boss_presence.secs + case when new.pos_at > vm_boss_presence.last_at and new.pos_at - vm_boss_presence.last_at <= interval '10 seconds'
+                                                 then extract(epoch from new.pos_at - vm_boss_presence.last_at) else 0 end,
+            last_at = greatest(vm_boss_presence.last_at, new.pos_at);
+  end loop;
+  return new;
+end $$;
+drop trigger if exists vm_members_presence on vm_members;
+create trigger vm_members_presence after update of pos_at on vm_members for each row execute function vm_members_presence();
+
+-- Who a boss's killing blow pays under the strict rule: present for half the fight, and contributing.
+-- The fight runs from its first blow to now. n is the party the pool was sized for (the roster), at least the
+-- number of distinct fighters, at most 4. Internal.
+create or replace function vm_boss_eligible(p_world uuid, p_boss text, p_fight int) returns setof uuid
+language plpgsql stable security definer set search_path = public as $$
+declare v_b jsonb; v_max double precision; v_n int; v_t double precision; v_first timestamptz;
+begin
+  select boss -> p_boss into v_b from vm_worlds where id = p_world;
+  select min(at) into v_first from vm_boss_hits where world_id = p_world and boss = p_boss and fight = p_fight;
+  if v_b is null or v_first is null then return; end if;
+  v_max := greatest((v_b ->> 'max')::double precision, 1);
+  v_t := greatest(extract(epoch from now() - v_first), 0);
+  select least(4, greatest(1, coalesce(jsonb_array_length(v_b -> 'roster'), 0), count(distinct character_id)))
+    into v_n from vm_boss_hits where world_id = p_world and boss = p_boss and fight = p_fight;
+  return query
+    select h.character_id from vm_boss_hits h
+     where h.world_id = p_world and h.boss = p_boss and h.fight = p_fight
+     group by h.character_id
+    having sum(h.dmg) >= greatest(0.03, 0.35 / v_n) * v_max
+       and coalesce((select p.secs + least(10, greatest(0, extract(epoch from now() - p.last_at)))
+                       from vm_boss_presence p where p.world_id = p_world and p.boss = p_boss and p.fight = p_fight and p.character_id = h.character_id), 0)
+           >= 0.5 * v_t;
+end $$;
+
+-- A client playing with veyrmarch.ff.mpB asks for the strict rule when it enters a shared world. One way: a world
+-- that has it keeps it. Cheap and idempotent.
+create or replace function vm_boss_rules(p_player uuid, p_secret text, p_world uuid, p_char uuid) returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  perform vm_own_char(p_player, p_secret, p_char);
+  perform vm_member(p_world, p_char);
+  update vm_worlds set boss_elig = 'fight' where id = p_world and boss_elig <> 'fight';
+  return jsonb_build_object('rule', 'fight');
+end $$;
+
+-- ------------------------------------------------------------------ MP-14: downed players can be rescued, fairly
+-- MP design §6 (the rules are the §6.1 table, owner decision D12 pending: they are data here, not final).
+-- Nothing here revives anyone on a client's word: the server holds who is downed, where, since when, and who is
+-- channelling a revive on whom; a target stands up only when vm_revive_finish has succeeded (the token it returns
+-- is stored, and vm_down_status gives it to the target, so a forged peer event does nothing: SEC-04). The old
+-- peer 'revive' event is untouched on the realm side; a client playing with mpB ignores it. All additive.
+alter table vm_members add column if not exists downed_at timestamptz;
+alter table vm_members add column if not exists down_x real;
+alter table vm_members add column if not exists down_z real;
+alter table vm_members add column if not exists down_zone text;
+alter table vm_members add column if not exists down_arena text;
+alter table vm_members add column if not exists down_bleed real;
+alter table vm_members add column if not exists down_revived_at timestamptz;
+alter table vm_members add column if not exists down_revive jsonb;
+
+-- One row per revive attempt: open until it is finished or cancelled. The cooldown is read from the finished ones.
+create table if not exists vm_revives (
+  id uuid primary key default gen_random_uuid(),
+  world_id uuid not null references vm_worlds on delete cascade,
+  rescuer uuid not null references vm_characters on delete cascade,
+  target uuid not null references vm_characters on delete cascade,
+  down_at timestamptz not null, arena text, need_s real not null,
+  started_at timestamptz not null default now(), finished_at timestamptz, cancelled_at timestamptz, why text, token uuid
+);
+create index if not exists vm_revives_target on vm_revives (world_id, target, started_at);
+-- Charges of a boss fight's shared revive pool that have been spent (the pool is vm_revive_pool(party size)).
+create table if not exists vm_revive_use (
+  world_id uuid not null references vm_worlds on delete cascade, boss text not null, fight int not null, used int not null default 0,
+  primary key (world_id, boss, fight)
+);
+do $$ declare t text; begin
+  foreach t in array array['vm_revives','vm_revive_use'] loop
+    execute format('alter table %I enable row level security', t);
+    execute format('revoke all on %I from public', t);
+    if exists (select 1 from pg_roles where rolname = 'anon') then execute format('revoke all on %I from anon', t); end if;
+    if exists (select 1 from pg_roles where rolname = 'authenticated') then execute format('revoke all on %I from authenticated', t); end if;
+  end loop;
+end $$;
+
+-- The boss whose live fight this point is inside, if any (the arena rules apply there). Internal.
+create or replace function vm_down_arena(p_world uuid, p_zone text, p_x double precision, p_z double precision) returns text
+language plpgsql stable security definer set search_path = public as $$
+declare v_def vm_bosses; v_b jsonb;
+begin
+  for v_def in select * from vm_bosses where zone = p_zone loop
+    continue when vm_dist(p_x, p_z, v_def.x, v_def.z) > v_def.reach;
+    select boss -> v_def.id into v_b from vm_worlds where id = p_world;
+    continue when v_b is null or coalesce((v_b ->> 'dead')::boolean, false);
+    if exists (select 1 from vm_boss_hits where world_id = p_world and boss = v_def.id and fight = coalesce((v_b ->> 'fight')::int, 1)) then
+      return v_def.id;
+    end if;
+  end loop;
+  return null;
+end $$;
+
+-- Is this member downed right now: down recorded, not yet revived, not bled out, and not walked away from it
+-- (a character that woke at a shrine is not downed any more). Internal.
+create or replace function vm_is_downed(p_m vm_members) returns boolean
+language sql stable set search_path = public as $$
+  select p_m.downed_at is not null and p_m.left_at is null
+     and (p_m.down_revived_at is null or p_m.down_revived_at < p_m.downed_at)
+     and now() - p_m.downed_at < p_m.down_bleed * interval '1 second'
+     and not (p_m.x is null or (p_m.pos_at > p_m.downed_at + interval '2 seconds' and vm_dist(p_m.x, p_m.z, p_m.down_x, p_m.down_z) > 4))
+$$;
+
+-- "I am down." Only in a world with someone else in it (alone, death works as it always has: the answer says so).
+-- Bleed-out is 30 s in the open and 20 s in a boss fight's arena; a second down within 60 s halves it.
+create or replace function vm_down(p_player uuid, p_secret text, p_world uuid, p_char uuid, p_x real, p_z real) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_m vm_members; v_arena text; v_bleed double precision; v_dt double precision;
+begin
+  perform vm_own_char(p_player, p_secret, p_char);
+  v_m := vm_member(p_world, p_char);
+  if p_x is null or p_z is null or v_m.x is null then raise exception 'You are not where you say'; end if;
+  v_dt := greatest(extract(epoch from now() - v_m.pos_at), 0);
+  if vm_dist(p_x, p_z, v_m.x, v_m.z) > 9.5 * v_dt + 8 then raise exception 'You are not where you say'; end if;
+  if vm_is_downed(v_m) then
+    return jsonb_build_object('ok', true, 'already', true, 'bleed_left', round((v_m.down_bleed - extract(epoch from now() - v_m.downed_at))::numeric, 1));
+  end if;
+  if not exists (select 1 from vm_members o where o.world_id = p_world and o.character_id <> p_char and o.left_at is null
+                    and o.last_seen > now() - interval '40 seconds') then
+    return jsonb_build_object('ok', false, 'why', 'solo');
+  end if;
+  v_arena := vm_down_arena(p_world, v_m.zone, p_x, p_z);
+  v_bleed := case when v_arena is null then 30 else 20 end;
+  if v_m.downed_at is not null and now() - v_m.downed_at < interval '60 seconds' then v_bleed := v_bleed / 2; end if;
+  update vm_members set downed_at = now(), down_x = p_x, down_z = p_z, down_zone = v_m.zone, down_arena = v_arena, down_bleed = v_bleed,
+                        down_revived_at = null, down_revive = null
+    where world_id = p_world and character_id = p_char;
+  return jsonb_build_object('ok', true, 'bleed', v_bleed, 'arena', v_arena);
+end $$;
+
+-- "I am kneeling by this player to pull them up." Checks the rescuer is up and the target is down, both at
+-- the saved places a revive allows (within 2 m of the fallen, plus 1 m for latency), the cooldown for that
+-- target (60 s; 45 s in an arena) and, in an arena, a charge in the fight's revive pool. One rescuer at a time.
+create or replace function vm_revive_start(p_player uuid, p_secret text, p_world uuid, p_char uuid, p_target uuid) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_r vm_members; v_t vm_members; v_need real; v_cd double precision; v_b jsonb; v_pool int; v_used int; v_fight int; v_id uuid;
+begin
+  perform vm_own_char(p_player, p_secret, p_char);
+  v_r := vm_member(p_world, p_char);
+  if p_target = p_char then return jsonb_build_object('ok', false, 'why', 'self'); end if;
+  select * into v_t from vm_members where world_id = p_world and character_id = p_target and left_at is null for update;
+  if not found then raise exception 'Not in this world'; end if;
+  if vm_is_downed(v_r) then return jsonb_build_object('ok', false, 'why', 'downed'); end if;
+  if not vm_is_downed(v_t) then return jsonb_build_object('ok', false, 'why', 'not_downed'); end if;
+  if v_r.x is null or v_r.zone is distinct from v_t.down_zone or v_r.last_seen < now() - interval '20 seconds'
+     or vm_dist(v_r.x, v_r.z, v_t.down_x, v_t.down_z) > 3.0 then
+    return jsonb_build_object('ok', false, 'why', 'far');
+  end if;
+  v_need := case when v_t.down_arena is null then 3.0 else 4.0 end;
+  v_cd := case when v_t.down_arena is null then 60 else 45 end;
+  if exists (select 1 from vm_revives where world_id = p_world and rescuer = p_char and target = p_target and finished_at is not null
+               and finished_at > now() - v_cd * interval '1 second') then
+    return jsonb_build_object('ok', false, 'why', 'cooldown');
+  end if;
+  if exists (select 1 from vm_revives where world_id = p_world and target = p_target and down_at = v_t.downed_at and rescuer <> p_char
+               and finished_at is null and cancelled_at is null and started_at > now() - interval '8 seconds') then
+    return jsonb_build_object('ok', false, 'why', 'busy');
+  end if;
+  if v_t.down_arena is not null then
+    select boss -> v_t.down_arena into v_b from vm_worlds where id = p_world;
+    v_fight := coalesce((v_b ->> 'fight')::int, 1);
+    v_pool := vm_revive_pool(least(4, greatest(1, coalesce((v_b ->> 'n_locked')::int, jsonb_array_length(v_b -> 'roster'), 1))));
+    select coalesce(used, 0) into v_used from vm_revive_use where world_id = p_world and boss = v_t.down_arena and fight = v_fight;
+    if coalesce(v_used, 0) >= v_pool then return jsonb_build_object('ok', false, 'why', 'pool'); end if;
+  end if;
+  -- an attempt of this rescuer's that was left open is closed
+  update vm_revives set cancelled_at = now(), why = 'restarted' where world_id = p_world and rescuer = p_char and finished_at is null and cancelled_at is null;
+  insert into vm_revives (world_id, rescuer, target, down_at, arena, need_s) values (p_world, p_char, p_target, v_t.downed_at, v_t.down_arena, v_need) returning id into v_id;
+  return jsonb_build_object('ok', true, 'need', v_need, 'attempt', v_id);
+end $$;
+
+-- "I knelt for the whole time." At least 3 s (4 s in an arena) after the start, with the attempt still open, both
+-- still where a revive allows, the target still down. Stands the target up at 30% health (25% in an arena),
+-- spends the pool charge, sets the cooldown and leaves the token the target will read.
+create or replace function vm_revive_finish(p_player uuid, p_secret text, p_world uuid, p_char uuid, p_target uuid) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_r vm_members; v_t vm_members; v_a vm_revives; v_b jsonb; v_fight int; v_frac double precision; v_res jsonb; v_token uuid := gen_random_uuid();
+begin
+  perform vm_own_char(p_player, p_secret, p_char);
+  v_r := vm_member(p_world, p_char);
+  select * into v_a from vm_revives where world_id = p_world and rescuer = p_char and target = p_target and finished_at is null and cancelled_at is null
+    order by started_at desc limit 1 for update;
+  if not found then return jsonb_build_object('ok', false, 'why', 'no_attempt'); end if;
+  if now() - v_a.started_at < v_a.need_s * interval '1 second' then return jsonb_build_object('ok', false, 'why', 'too_soon'); end if;
+  select * into v_t from vm_members where world_id = p_world and character_id = p_target and left_at is null for update;
+  if not found or not vm_is_downed(v_t) or v_t.downed_at <> v_a.down_at then
+    update vm_revives set cancelled_at = now(), why = 'gone' where id = v_a.id;
+    return jsonb_build_object('ok', false, 'why', 'gone');
+  end if;
+  if vm_is_downed(v_r) or v_r.x is null or v_r.zone is distinct from v_t.down_zone or vm_dist(v_r.x, v_r.z, v_t.down_x, v_t.down_z) > 3.0 then
+    update vm_revives set cancelled_at = now(), why = 'moved' where id = v_a.id;
+    return jsonb_build_object('ok', false, 'why', 'moved');
+  end if;
+  if v_a.arena is not null then
+    select boss -> v_a.arena into v_b from vm_worlds where id = p_world;
+    v_fight := coalesce((v_b ->> 'fight')::int, 1);
+    insert into vm_revive_use (world_id, boss, fight, used) values (p_world, v_a.arena, v_fight, 1)
+      on conflict (world_id, boss, fight) do update set used = vm_revive_use.used + 1;
+  end if;
+  v_frac := case when v_a.arena is null then 0.30 else 0.25 end;
+  v_res := jsonb_build_object('token', v_token, 'hp_frac', v_frac, 'iframe', case when v_a.arena is null then 2.0 else 1.5 end,
+                              'shaken_s', case when v_a.arena is null then 10 else 15 end, 'by', p_char, 'arena', v_a.arena);
+  update vm_revives set finished_at = now(), token = v_token where id = v_a.id;
+  update vm_members set down_revived_at = now(), down_revive = v_res where world_id = p_world and character_id = p_target;
+  update vm_characters set hp = greatest(1, round(max_hp * v_frac)), last_hp_at = clock_timestamp(), hp_heal_overflow = 0, updated_at = now() where id = p_target;
+  return jsonb_build_object('ok', true) || v_res;
+end $$;
+
+-- "I was hit" / "I let go". The rescuer cancels their own attempt; the member holding the zone's runner lease may
+-- cancel it for them (its simulation saw the rescuer take a blow). No charge is spent and the target stays down.
+create or replace function vm_revive_cancel(p_player uuid, p_secret text, p_world uuid, p_char uuid, p_target uuid, p_rescuer uuid default null) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_who uuid := coalesce(p_rescuer, p_char); v_m vm_members; v_lease jsonb; v_n int;
+begin
+  perform vm_own_char(p_player, p_secret, p_char);
+  v_m := vm_member(p_world, p_char);
+  if v_who <> p_char then
+    v_lease := vm_lease_of(p_world, v_m.zone);
+    if v_lease is null or (v_lease ->> 'ch')::uuid is distinct from p_char then return jsonb_build_object('ok', false, 'why', 'lease'); end if;
+  end if;
+  update vm_revives set cancelled_at = now(), why = case when v_who = p_char then 'cancelled' else 'hit' end
+    where world_id = p_world and rescuer = v_who and target = p_target and finished_at is null and cancelled_at is null;
+  get diagnostics v_n = row_count;
+  return jsonb_build_object('ok', true, 'cancelled', v_n);
+end $$;
+
+-- What a downed player asks while they lie there: still down (and how long they have), or pulled up (the revive's
+-- terms and token), or bled out. Cheap; only downed clients poll it.
+create or replace function vm_down_status(p_player uuid, p_secret text, p_world uuid, p_char uuid) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_m vm_members; v_left double precision;
+begin
+  perform vm_own_char(p_player, p_secret, p_char);
+  v_m := vm_member(p_world, p_char);
+  if v_m.downed_at is null then return jsonb_build_object('state', 'up'); end if;
+  if v_m.down_revived_at is not null and v_m.down_revived_at >= v_m.downed_at then
+    return jsonb_build_object('state', 'revived') || coalesce(v_m.down_revive, '{}'::jsonb);
+  end if;
+  v_left := v_m.down_bleed - extract(epoch from now() - v_m.downed_at);
+  if v_left <= 0 then return jsonb_build_object('state', 'bled_out'); end if;
+  return jsonb_build_object('state', 'down', 'bleed_left', round(v_left::numeric, 1),
+    'rescuer', (select rescuer from vm_revives where world_id = p_world and target = p_char and down_at = v_m.downed_at
+                   and finished_at is null and cancelled_at is null and started_at > now() - interval '8 seconds' order by started_at desc limit 1));
+end $$;
+
 -- World flags a player may set (doors, levers, puzzles): only those with a rule, and only once
 -- the rule's foe is dead or its prerequisite flag is set. Boss flags fall with the boss; the
 -- causeway opens with the Castellan's quest.
@@ -1495,6 +2179,7 @@ begin
     v_b := v_b || jsonb_build_object('dead', true, 'hp', 0);
     update vm_worlds set boss = boss || jsonb_build_object(v_def.id, v_b), flags = flags || jsonb_build_object(v_def.flag, true), updated_at = now()
       where id = p_world;
+    -- MP-13: a world that asked for the strict rule pays only the members who were present and contributed
     for v_rec in
       select character_id from (
         select distinct h.character_id from vm_boss_hits h where h.world_id = p_world and h.boss = v_def.id and h.fight = v_fight
@@ -1502,7 +2187,9 @@ begin
         select m.character_id from vm_members m
           where m.world_id = p_world and m.left_at is null and m.zone = v_def.zone and m.x is not null
             and m.last_seen > now() - interval '60 seconds' and vm_dist(m.x, m.z, v_def.x, v_def.z) <= v_def.reach
-      ) f order by character_id
+      ) f
+      where v_w.boss_elig <> 'fight' or f.character_id in (select vm_boss_eligible(p_world, v_def.id, v_fight))
+      order by character_id
     loop
       insert into vm_grants (world_id, boss, character_id) values (p_world, v_def.id, v_rec.character_id) on conflict do nothing;
       if found then
@@ -1547,8 +2234,124 @@ begin
   v_n := least(4, greatest(1, v_n));
   v_max := round((v_def.hp * (1 + v_def.scale * (v_n - 1)))::numeric)::int;
   v_b := v_b || jsonb_build_object('hp', v_max, 'max', v_max, 'dead', false, 'fight', coalesce((v_b->>'fight')::int, 0) + 1, 'roster', v_roster);
+  -- MP-30: a world that asked for the strict rule (veyrmarch.ff.mpB) runs the encounter system: the party is the
+  -- members who have joined from inside the arena in the last 10 s (at least the one who asked), the size is locked
+  -- in the boss JSON and the party table (Config A, data) sizes the health. Everyone else keeps the rule above.
+  if v_w.boss_elig = 'fight' then
+    select count(*)::int into v_n from vm_encounter_members e join vm_members m on m.world_id = e.world_id and m.character_id = e.character_id
+      where e.world_id = p_world and e.boss = v_def.id and e.last_at > now() - interval '10 seconds' and vm_enc_here(m, v_def);
+    v_n := least(4, greatest(1, v_n));
+    v_max := round((v_def.hp * (vm_party(v_def.id, v_n) ->> 'hp')::numeric))::int;
+    v_b := v_b || jsonb_build_object('hp', v_max, 'max', v_max, 'n_locked', v_n, 'lock_at', extract(epoch from now()), 'low_since', null, 'downscaled', false);
+    update vm_encounter_members e set counted_fight = (v_b->>'fight')::int
+      from vm_members m where e.world_id = p_world and e.boss = v_def.id and e.last_at > now() - interval '10 seconds'
+       and m.world_id = e.world_id and m.character_id = e.character_id and vm_enc_here(m, v_def);
+  end if;
   update vm_worlds set boss = boss || jsonb_build_object(v_def.id, v_b), updated_at = now() where id = p_world returning * into v_w;
   return v_w.boss;
+end $$;
+
+-- ------------------------------------------------------------------ MP-30: boss fights scale with the party
+-- MP design §4.2. One encounter per boss: the party joins from inside the arena, the size is locked in the boss
+-- JSON (`n_locked`, so a reload or a new runner keeps it), a member who walks in during the first 20 s raises it
+-- by one (health scales proportionally, the fraction left is kept), and after that it is frozen. A member who leaves
+-- or drops does not lower it; if fewer than n_locked - 1 stay for 30 s it comes down once, by one step.
+-- Only worlds that asked for the strict rule (vm_boss_rules, veyrmarch.ff.mpB) use it. All additive.
+alter table vm_bosses add column if not exists party jsonb;
+create table if not exists vm_encounter_members (
+  world_id uuid not null references vm_worlds on delete cascade, boss text not null,
+  character_id uuid not null references vm_characters on delete cascade,
+  joined_at timestamptz not null default now(), last_at timestamptz not null default now(), counted_fight int,
+  primary key (world_id, boss, character_id)
+);
+do $$ declare t text; begin
+  foreach t in array array['vm_encounter_members'] loop
+    execute format('alter table %I enable row level security', t);
+    execute format('revoke all on %I from public', t);
+    if exists (select 1 from pg_roles where rolname = 'anon') then execute format('revoke all on %I from anon', t); end if;
+    if exists (select 1 from pg_roles where rolname = 'authenticated') then execute format('revoke all on %I from authenticated', t); end if;
+  end loop;
+end $$;
+
+-- The party table for a boss at size n (design §4.2, Config A as data): boss.party if set, else vm_config 'party', else this.
+create or replace function vm_party(p_boss text, p_n int) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare v_n int := least(4, greatest(1, coalesce(p_n, 1))); v_c jsonb; v_d jsonb := '{"hp":[1.0,2.0,3.1,4.3],"dmg":[1.0,1.10,1.20,1.30],"poise":[1.0,1.6,2.2,2.8],"adds":[0,1,2,3],"revives":[0,2,2,3]}';
+begin
+  select party into v_c from vm_bosses where id = p_boss;
+  v_c := coalesce(v_c, vm_cfg('party'), v_d);
+  return jsonb_build_object('n', v_n,
+    'hp', coalesce(v_c -> 'hp' ->> (v_n - 1), v_d -> 'hp' ->> (v_n - 1))::numeric,
+    'dmg', coalesce(v_c -> 'dmg' ->> (v_n - 1), v_d -> 'dmg' ->> (v_n - 1))::numeric,
+    'poise', coalesce(v_c -> 'poise' ->> (v_n - 1), v_d -> 'poise' ->> (v_n - 1))::numeric,
+    'adds', coalesce(v_c -> 'adds' ->> (v_n - 1), v_d -> 'adds' ->> (v_n - 1))::int,
+    'revives', coalesce(v_c -> 'revives' ->> (v_n - 1), v_d -> 'revives' ->> (v_n - 1))::int);
+end $$;
+
+-- Is this member, by their saved place, connected and inside the boss's arena? Internal.
+create or replace function vm_enc_here(p_m vm_members, p_def vm_bosses) returns boolean
+language sql stable set search_path = public as $$
+  select p_m.left_at is null and p_m.zone = p_def.zone and p_m.x is not null and p_m.last_seen > now() - interval '10 seconds'
+     and vm_dist(p_m.x, p_m.z, p_def.x, p_def.z) <= p_def.reach
+$$;
+
+-- "I am inside this boss's arena." Called by each client as it crosses in (and every few seconds while it stays).
+-- The place is the one claimed, bounded by the saved place as for vm_down. Inside the 20 s grace a new participant
+-- raises n_locked by one; after it the size is frozen. Answers the encounter so the client can follow the health.
+create or replace function vm_encounter_join(p_player uuid, p_secret text, p_world uuid, p_char uuid, p_boss text, p_x real, p_z real) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_m vm_members; v_def vm_bosses; v_w vm_worlds; v_b jsonb; v_dt double precision; v_age double precision; v_n int; v_fight int;
+        v_cf int; v_counted boolean := false; v_max int; v_hp int; v_act int; v_low double precision; v_new int; v_chg boolean := false;
+begin
+  perform vm_own_char(p_player, p_secret, p_char);
+  v_m := vm_member(p_world, p_char);
+  select * into v_def from vm_bosses where id = coalesce(p_boss, 'cookie');
+  if not found then raise exception 'Unknown foe'; end if;
+  if p_x is null or p_z is null or v_m.x is null then raise exception 'You are not where you say'; end if;
+  v_dt := greatest(extract(epoch from now() - v_m.pos_at), 0);
+  if vm_dist(p_x, p_z, v_m.x, v_m.z) > 9.5 * v_dt + 8 then raise exception 'You are not where you say'; end if;
+  select * into v_w from vm_worlds where id = p_world for update;
+  v_b := v_w.boss -> v_def.id;
+  if v_w.boss_elig <> 'fight' then return jsonb_build_object('ok', false, 'why', 'rules'); end if;
+  if coalesce((v_b ->> 'dead')::boolean, false) then return jsonb_build_object('ok', false, 'why', 'dead'); end if;
+  if v_m.zone <> v_def.zone or vm_dist(p_x, p_z, v_def.x, v_def.z) > v_def.reach then return jsonb_build_object('ok', false, 'why', 'away'); end if;
+  insert into vm_encounter_members (world_id, boss, character_id) values (p_world, v_def.id, p_char)
+    on conflict (world_id, boss, character_id) do update set last_at = now();
+  if v_b is null or v_b -> 'n_locked' is null then return jsonb_build_object('ok', true, 'locked', false); end if;
+  v_fight := coalesce((v_b ->> 'fight')::int, 0);
+  v_n := (v_b ->> 'n_locked')::int;
+  v_max := (v_b ->> 'max')::int;
+  v_hp := (v_b ->> 'hp')::int;
+  v_age := extract(epoch from now()) - coalesce((v_b ->> 'lock_at')::double precision, 0);
+  select counted_fight into v_cf from vm_encounter_members where world_id = p_world and boss = v_def.id and character_id = p_char;
+  if v_cf is distinct from v_fight then
+    if v_age <= 20 and v_n < 4 then
+      v_new := v_n + 1;
+      v_counted := true;
+      v_chg := true;
+    end if;
+    if v_age <= 20 then update vm_encounter_members set counted_fight = v_fight where world_id = p_world and boss = v_def.id and character_id = p_char; end if;
+  end if;
+  if not v_chg and v_age > 20 and v_n > 1 and not coalesce((v_b ->> 'downscaled')::boolean, false) then
+    select count(*)::int into v_act from vm_encounter_members e join vm_members m on m.world_id = e.world_id and m.character_id = e.character_id
+      where e.world_id = p_world and e.boss = v_def.id and e.counted_fight = v_fight and e.last_at > now() - interval '10 seconds' and vm_enc_here(m, v_def);
+    if v_act < v_n - 1 then
+      v_low := (v_b ->> 'low_since')::double precision;
+      if v_low is null then v_b := v_b || jsonb_build_object('low_since', extract(epoch from now())); v_chg := true;
+      elsif extract(epoch from now()) - v_low >= 30 then v_new := v_n - 1; v_b := v_b || jsonb_build_object('downscaled', true, 'low_since', null); v_chg := true; end if;
+    elsif v_b ->> 'low_since' is not null then
+      v_b := v_b || jsonb_build_object('low_since', null); v_chg := true;
+    end if;
+  end if;
+  if v_new is not null and v_new <> v_n then
+    v_max := round(v_def.hp * (vm_party(v_def.id, v_new) ->> 'hp')::numeric)::int;
+    v_hp := greatest(1, round(v_hp::numeric * v_max / greatest((v_b ->> 'max')::int, 1))::int);
+    v_b := v_b || jsonb_build_object('n_locked', v_new, 'max', v_max, 'hp', v_hp);
+    v_n := v_new;
+  end if;
+  if v_chg then update vm_worlds set boss = boss || jsonb_build_object(v_def.id, v_b), updated_at = now() where id = p_world; end if;
+  return jsonb_build_object('ok', true, 'locked', true, 'n_locked', v_n, 'max', v_max, 'hp', v_hp, 'fight', v_fight, 'counted', v_counted,
+                            'frozen', v_age > 20, 'boss', v_b);
 end $$;
 
 create or replace function vm_died(p_player uuid, p_secret text, p_world uuid, p_char uuid) returns jsonb
@@ -1886,7 +2689,7 @@ do $$
 declare f record; api text[] := array['vm_register','vm_profile','vm_create_character','vm_import_character','vm_delete_character','vm_character',
   'vm_create_world','vm_join','vm_enter','vm_heartbeat','vm_leave','vm_gather','vm_craft','vm_equip','vm_use','vm_trade','vm_loot',
   'vm_world_flag','vm_char_flag','vm_member_flag','vm_boss_hit','vm_boss_reset','vm_died','vm_leave_world','vm_kick','vm_rest','vm_delete_world','vm_enchant',
-  'vm_quest','vm_quest_sync','vm_buy','vm_sell','vm_travel','vm_shrine_rest','vm_mine','vm_claim_runner','vm_peer_sessions'];
+  'vm_quest','vm_quest_sync','vm_buy','vm_sell','vm_travel','vm_shrine_rest','vm_mine','vm_claim_runner','vm_peer_sessions','vm_mob_engage','vm_mob_killed','vm_mob_reward','vm_boss_rules','vm_down','vm_revive_start','vm_revive_finish','vm_revive_cancel','vm_down_status','vm_encounter_join'];
 begin
   for f in select p.oid::regprocedure as sig, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
            where n.nspname = 'public' and p.proname like 'vm\_%' loop

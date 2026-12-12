@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { FootstepDriver, surfaceFromHint } from '../footsteps.ts';
+import type { SurfaceId } from '../sfxCatalog.ts';
 import { GameAudioRouter, cuesForEvent } from '../gameAudioEvents.ts';
 import type { SfxPlayOptions } from '../sfxPlayer.ts';
 
@@ -12,7 +13,7 @@ class SpySfx {
   }
 }
 
-const drive = (speed: number, seconds: number, opts: { fps?: number; grounded?: boolean; surface?: any } = {}) => {
+const drive = (speed: number, seconds: number, opts: { fps?: number; grounded?: boolean; surface?: SurfaceId } = {}) => {
   const fps = opts.fps ?? 60;
   let t = 0;
   const spy = new SpySfx();
@@ -140,7 +141,7 @@ describe('GameAudioRouter', () => {
   it('boss roar ducks music and ambience, plays nothing itself', () => {
     const spy = new SpySfx();
     const ducks: [string, number][] = [];
-    const r = new GameAudioRouter(spy, { duckFor: (bus: any, s: number) => (ducks.push([bus, s]), { release() {} }) });
+    const r = new GameAudioRouter(spy, { duckFor: (bus: string, s: number) => (ducks.push([bus, s]), { release() {} }) });
     assert.deepEqual(r.handle({ type: 'bossRoar' }), []);
     assert.deepEqual(ducks, [['music', 2.5], ['ambience', 2.5]]);
     assert.equal(spy.calls.length, 0);

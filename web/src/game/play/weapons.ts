@@ -33,11 +33,36 @@ function blade(len: number, w: number, color: number, shininess = 70) {
 export function weaponModel(id: string): THREE.Group {
   const raw = buildWeapon(id);
   const out = new THREE.Group();
+  if (GLB_HELD[id]) wearGlb(out, id);
   if (!raw.children.length) return out;
   const m = flatten(raw, heldMat);
   m.castShadow = true;
   out.add(m);
+  if (id === "hammer") meshyHammer(out, m);
   return out;
+}
+
+/** MESHY-20: the smith's hammer is the Stonebound Hammer model once it has loaded (the code-built one stands in until then, or if it fails). */
+const HAMMER = "/models/shared_weapon_hammer_stonebound.glb";
+/** Off on the Low tier (set by Game.ts): there the modelled hammer is a net addition (+1 call, +1.8k tris in the Hearthfen square), so the code-built one stays. */
+export const heldModels = { hammer: true };
+function meshyHammer(out: THREE.Group, stand: THREE.Object3D) {
+  if (!heldModels.hammer) return;
+  // loaded on demand: gobkit.ts needs the browser (loaders, import.meta.env), and the node tests import this file
+  import("./gobkit").then((g) => g.loadGobkit(HAMMER)).then((t) => {
+    t.scene.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      mesh.geometry.userData.owner = "shared";
+      for (const mat of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) mat.userData.owner = "shared";
+    });
+    const h = t.scene.clone(true);
+    // modelled from the handle's foot (y = 0); the hand holds it a hand's width up
+    h.scale.setScalar(0.9);
+    h.position.y = -0.11;
+    out.remove(stand);
+    out.add(h);
+  }, () => {});
 }
 
 function buildWeapon(id: string): THREE.Group {
@@ -214,4 +239,52 @@ function familyModel(g: THREE.Group, id: string, grip: THREE.Material) {
       break;
     }
   }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Artwork 18: held items whose model is a CC0 GLB (3dassets.dev, CREDITS.md). The hand-built model above is what shows until
+// the GLB has loaded (and for good if it never does); then the GLB, merged into one vertex-coloured mesh like the rest, replaces it.
+// The files lie flat with their base on y = 0 (the asset gate); `rot` and `at` stand them up on the held-item frame
+// (built along +y from the grip, a shield's face on +z), `scale` sizes them to the item.
+
+type GlbHeld = { url: string; rot: [number, number, number]; at: [number, number, number]; scale: number };
+export const GLB_HELD: Record<string, GlbHeld> = {
+  // the seax is a long knife: it stands in for the Steel Dagger. Grip at the origin, blade tip about 0.43 m up like the dagger's.
+  wpn_steel_dagger: { url: "/models/shared_weapon_seax_a.glb", rot: [-Math.PI / 2, 0, 0], at: [0, 0.17, 0], scale: 0.75 },
+  // the steel buckler stands in for the Ironband Shield (a banded round shield): disc face on +z, centred on the hand
+  arm_home_band_shield: { url: "/models/shared_shield_buckler_steel.glb", rot: [Math.PI / 2, 0, 0], at: [0, 0, -0.101], scale: 1.5 },
+};
+
+const glbGeo = new Map<string, Promise<THREE.BufferGeometry | null>>();
+
+/** The merged geometry of a held GLB, loaded once. Null when it cannot be loaded. */
+function loadHeldGeometry(url: string) {
+  let p = glbGeo.get(url);
+  if (!p) {
+    // the loader pulls in the whole engine: it is imported when first needed, so that this file stays light for its tests
+    p = import("../engine/models").then(({ loadModel }) => loadModel(url)).then(
+      (tpl) => flatten(tpl.scene, heldMat).geometry,
+      () => null,
+    );
+    glbGeo.set(url, p);
+  }
+  return p;
+}
+
+/** Puts the GLB model of held item `id` in `out` once loaded, in place of whatever was built there. */
+function wearGlb(out: THREE.Group, id: string) {
+  const h = GLB_HELD[id];
+  void loadHeldGeometry(h.url).then((geo) => {
+    if (!geo) return;
+    const m = new THREE.Mesh(geo.clone(), heldMat);
+    m.castShadow = true;
+    m.rotation.set(...h.rot);
+    m.scale.setScalar(h.scale);
+    m.position.set(...h.at);
+    for (const c of [...out.children]) {
+      out.remove(c);
+      (c as THREE.Mesh).geometry?.dispose();
+    }
+    out.add(m);
+  });
 }

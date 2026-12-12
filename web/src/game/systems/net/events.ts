@@ -163,3 +163,193 @@ export function refuse(ev: { k: string; [key: string]: unknown }, from: string, 
 }
 
 export const isSwing = (a: string) => a.startsWith("light") || a === "heavy" || a === "charge" || a === "thrust" || a === "sweep";
+
+// ---- MP-12 (veyrmarch.ff.mpB): kill reports and reward claims -----------------------------------------------
+// The client that runs a zone says once when a foe it simulates has died (vm_mob_killed); every client that
+// fought the foe asks once for its own share (vm_mob_reward). The two race, so a claim that arrives before the
+// report, or a report that arrives before the fighters' engagements have landed, is tried again a few times.
+// Nothing here decides an outcome: the realm answers, and a refusal that is final is simply dropped.
+
+export type ClaimOp = "killed" | "reward";
+export type ClaimTask = { op: ClaimOp; key: string };
+export type ClaimAnswer = { ok?: boolean; why?: string; dup?: boolean } | null;
+
+/** Refusals that may clear on their own: the other half has not landed yet. */
+const RETRY: Record<ClaimOp, ReadonlySet<string>> = {
+  killed: new Set(["too_fast", "unengaged"]),
+  reward: new Set(["not_killed"]),
+};
+export const CLAIM_RETRY_MS = { killed: 1500, reward: 1000 } as const;
+export const CLAIM_TRIES = { killed: 6, reward: 8 } as const;
+
+export class ClaimQueue {
+  private tasks = new Map<string, { op: ClaimOp; key: string; tries: number; next: number }>();
+  private finished = new Set<string>();
+  sent = 0;
+
+  private id = (op: ClaimOp, key: string) => op + ":" + key;
+
+  private add(op: ClaimOp, key: string, now: number): boolean {
+    const id = this.id(op, key);
+    if (this.tasks.has(id) || this.finished.has(id)) return false;
+    this.tasks.set(id, { op, key, tries: 0, next: now });
+    return true;
+  }
+
+  /** The foe this client simulates has died: report it (once per life). */
+  report(key: string, now: number): boolean {
+    return this.add("killed", key, now);
+  }
+
+  /** This client fought the foe and it has died: claim its share (once per life). */
+  claim(key: string, now: number): boolean {
+    return this.add("reward", key, now);
+  }
+
+  /** The calls to make now. */
+  take(now: number): ClaimTask[] {
+    const out: ClaimTask[] = [];
+    for (const t of this.tasks.values()) {
+      if (t.next > now) continue;
+      t.tries++;
+      t.next = Infinity; // until its answer arrives
+      this.sent++;
+      out.push({ op: t.op, key: t.key });
+    }
+    return out;
+  }
+
+  /** The realm's answer (null: the call failed). Returns true when the task is over. */
+  result(task: ClaimTask, r: ClaimAnswer, now: number): boolean {
+    const id = this.id(task.op, task.key);
+    const t = this.tasks.get(id);
+    if (!t) return true;
+    const again = !r || (r.ok === false && !!r.why && RETRY[task.op].has(r.why));
+    if (again && t.tries < CLAIM_TRIES[task.op]) {
+      t.next = now + CLAIM_RETRY_MS[task.op];
+      return false;
+    }
+    this.tasks.delete(id);
+    this.finished.add(id);
+    return true;
+  }
+
+  /** The foe lives again: its next death is a new report and a new claim. */
+  reset(key: string) {
+    for (const op of ["killed", "reward"] as const) {
+      this.tasks.delete(this.id(op, key));
+      this.finished.delete(this.id(op, key));
+    }
+  }
+
+  get pending(): number {
+    return this.tasks.size;
+  }
+}
+
+/**
+ * MP-14 (veyrmarch.ff.mpB): downed players and validated revives. The realm owns the downed state, positions and
+ * timing (vm_down, vm_revive_*); these are the client's halves. Pure so they can be tested without a game.
+ * The numbers mirror the realm's starting data (multiplayer design §6.1, owner decision D12 still open).
+ */
+export const REVIVE = { range: 2, slack: 1, channelS: 3, arenaChannelS: 4, hitTaken: 1.25, pollMs: 1000, giveUpS: 45 };
+
+export type DownAnswer = { state?: string; bleed_left?: number; hp_frac?: number; iframe?: number; shaken_s?: number; by?: string; token?: string } | null;
+
+/** While downed: ask the realm about once a second whether anyone has pulled you up; stand only on its word. */
+export class DownWatch {
+  private since = 0;
+  private waited = 0;
+  private asking = false;
+
+  /** advance by `dtMs`; true when a poll should be sent now */
+  due(dtMs: number): boolean {
+    this.waited += dtMs;
+    this.since += dtMs;
+    if (this.asking || this.waited < REVIVE.pollMs) return false;
+    this.waited = 0;
+    this.asking = true;
+    return true;
+  }
+
+  /** the realm's answer: "stand" (revived), "gone" (bled out or never downed), or "wait" */
+  answer(a: DownAnswer): "stand" | "gone" | "wait" {
+    this.asking = false;
+    if (!a) return this.since > REVIVE.giveUpS * 1000 ? "gone" : "wait";
+    if (a.state === "revived") return "stand";
+    if (a.state === "bled_out" || a.state === "up") return "gone";
+    return "wait";
+  }
+
+  failed() {
+    this.asking = false;
+  }
+}
+
+export const standHp = (maxHp: number, frac: number | undefined) => Math.max(1, Math.round(maxHp * Math.min(1, Math.max(0.05, frac ?? 0.3))));
+
+/** The rescuer's channel: hold still beside the fallen for `need` seconds, then ask the realm to finish it. */
+export class ReviveChannel {
+  target: string | null = null;
+  need = REVIVE.channelS;
+  t = 0;
+  private from = { x: 0, z: 0 };
+
+  get active(): boolean {
+    return this.target !== null;
+  }
+
+  begin(target: string, need: number, x: number, z: number) {
+    this.target = target;
+    this.need = need > 0 ? need : REVIVE.channelS;
+    this.t = 0;
+    this.from = { x, z };
+  }
+
+  /** "run" while channelling, "done" once the time is served, "cancel" if the rescuer moved off or the fallen is gone */
+  tick(dt: number, x: number, z: number, fallenHere: boolean): "idle" | "run" | "done" | "cancel" {
+    if (!this.target) return "idle";
+    if (!fallenHere || Math.hypot(x - this.from.x, z - this.from.z) > 1) return "cancel";
+    this.t += dt;
+    return this.t >= this.need ? "done" : "run";
+  }
+
+  end() {
+    this.target = null;
+    this.t = 0;
+  }
+
+  /** a rescuer takes more damage while channelling */
+  hurtScale(): number {
+    return this.target ? REVIVE.hitTaken : 1;
+  }
+}
+
+/**
+ * MP-30 (veyrmarch.ff.mpB): each client tells the realm when it is inside a boss's arena (vm_encounter_join), as it
+ * crosses in and then every few seconds while it stays, so the party size no longer waits on a heartbeat. The realm
+ * locks the size (n_locked), lets it grow for 20 s and freezes it. Pure: the game says whether it is inside.
+ */
+export const ENCOUNTER = { rejoinMs: 5000 };
+
+export class EncounterJoiner {
+  private waited = Infinity;
+  private asking = false;
+
+  /** advance by `dtMs`; true when a join should be sent now (at once on entering, then every rejoinMs) */
+  due(dtMs: number, inside: boolean): boolean {
+    if (!inside) {
+      this.waited = Infinity;
+      return false;
+    }
+    this.waited += dtMs;
+    if (this.asking || this.waited < ENCOUNTER.rejoinMs) return false;
+    this.waited = 0;
+    this.asking = true;
+    return true;
+  }
+
+  done() {
+    this.asking = false;
+  }
+}

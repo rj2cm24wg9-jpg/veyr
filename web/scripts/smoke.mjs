@@ -23,6 +23,21 @@ try {
   await page.waitForFunction(() => getComputedStyle(document.querySelector(".vm-title-painting")).transform !== "none");
   check(!(await titleStill()), "title parallax resumes when motion is allowed");
 
+  // LANDSCAPE-01: the "Best played in landscape." note shows only on portrait
+  // screens. The iOS Add-to-Home-Screen tip is a separate element that stays
+  // visible in any orientation, so these checks target the note's own text.
+  const landscapeNote = () => page.locator(".vm-title-foot", { hasText: "Best played in landscape." });
+  check((await landscapeNote().count()) === 0, "landscape note hidden on a landscape screen");
+  await page.setViewportSize({ width: 540, height: 960 });
+  await page.goto(arg("url", "http://127.0.0.1:4173/"));
+  await page.locator(".vm-title").waitFor();
+  await page.waitForFunction(() => [...document.querySelectorAll(".vm-title-foot")].some((el) => el.textContent.includes("Best played in landscape.")), null, { timeout: 30000 });
+  check((await landscapeNote().count()) === 1, "landscape note shown on a portrait screen");
+  await page.setViewportSize({ width: 960, height: 540 });
+  await page.goto(arg("url", "http://127.0.0.1:4173/"));
+  await page.locator(".vm-title").waitFor();
+  check((await landscapeNote().count()) === 0, "landscape note hidden again on a landscape screen");
+
   await h.enter("Smoke");
   check(true, "new solo character reaches the world");
   await V("god", true);

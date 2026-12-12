@@ -11,6 +11,10 @@ import type { ZoneId } from "../data/zones";
 import { weaponModel } from "./weapons";
 import { flatten, tint } from "../engine/kit";
 import { selectDisposable, type DisposeLater } from "../engine/dispose";
+import { poiseFor, poiseHit, poiseTick, type Poise } from "../systems/combat/poise";
+import { reactDone, reactOffset, reactSide, type ReactSide } from "../systems/combat/react";
+import { ff } from "../../ui/flags";
+import { CLEAVE_PIERCE, guardFactor } from "../systems/combat/axe";
 import { shadeTint, wildlifeVariant } from "./wildlife";
 import { GOB, groundActor, loadGobkit, gobkitReady } from "./gobkit";
 import {
@@ -24,7 +28,7 @@ import {
 
 export type MobKind =
   | "wolf" | "goblin" | "redcap" | "soldier" | "mouse" | "horse" | "deer"
-  | "bandit" | "deserter" | "hound" | "boar" | "blackwolf" | "kennel_hound" | "kennelmaster"
+  | "bandit" | "deserter" | "hound" | "boar" | "blackwolf" | "kennel_hound" | "kennelmaster" | "warlord"
   | "drowned" | "croc" | "witch" | "black_guard" | "keep_knight" | "crypt_dead"
   | "skeleton" | "zombie" | "ghost" | "necromancer" | "undead_knight" | "standard_bearer" | "grave_confessor";
 
@@ -206,6 +210,20 @@ export const MOBS: Record<MobKind, Cfg> = {
     attacks: [
       A({ name: "whip", range: 4.2, tell: 0.75, active: 0.3, recover: 0.9, shape: 1, size: 4.8, half: 1.15, dmg: 18, lunge: 1, knock: 2, tellPose: "windup", hitPose: "light1", cooldown: 1.6 }),
       A({ name: "slam", range: 3.0, tell: 1.0, active: 0.3, recover: 1.3, shape: 0, size: 2.8, dmg: 22, lunge: 2, knock: 3, tellPose: "charge", hitPose: "heavy", ground: true, cooldown: 2.2 }),
+    ],
+  },
+
+  warlord: {
+    // Rare elite (WARLORD-01): the Meshy Ironclad Orc Warlord, standing with the
+    // redcaps in the Giant Forest. Weaker than the Kennelmaster, far tougher than
+    // a redcap — a fight to walk into on purpose, not a wall. Height 1.85 renders
+    // ~2.2 m: the stock model is ~2.05 units tall (head joint at 1.99) and the
+    // actor scales by height / 1.72.
+    hp: 300, speed: 1.7, run: 3.2, aggro: 14, leash: 30, radius: 0.75, height: 1.85, fireWeak: 1.1, mix: true, mass: 0.4, reel: 0.6, hyper: "attack", cry: "growl", xp: "warlord",
+    loot: MOB_LOOT.warlord,
+    attacks: [
+      A({ name: "chop", range: 3.2, tell: 0.7, active: 0.3, recover: 0.9, shape: 1, size: 4.2, half: 1.0, dmg: 20, lunge: 1, knock: 2, tellPose: "windup", hitPose: "light1", cooldown: 1.6 }),
+      A({ name: "slam", range: 3.0, tell: 1.0, active: 0.3, recover: 1.3, shape: 0, size: 2.8, dmg: 26, lunge: 2, knock: 3, tellPose: "charge", hitPose: "heavy", ground: true, cooldown: 2.4 }),
     ],
   },
 
@@ -739,9 +757,28 @@ const MODELS: Partial<Record<MobKind, Worn>> = {
   bandit: { urls: [GOB.boar, GOB.queen], gob: true, tint: 0xffffff },
   deserter: { urls: [ADV.knight], adv: true, tint: 0xa88868 },
   kennelmaster: { urls: [GOB.werewolf], gob: true, tint: 0xffffff },
+  // WARLORD-01: the Meshy Ironclad Orc Warlord as a rare elite. Its own colours
+  // (tint 0xffffff) and its designed head proportions (head: 1 — no 0.58 shrink).
+  // Its clips are Meshy-named, not the shared set; see CLIP_ALIAS below.
+  warlord: { urls: ["/models/shared_boss_warlord_ironclad.glb"], tint: 0xffffff, head: 1 },
   witch: { urls: [ADV.mage], adv: true, tint: 0x8a70a0, head: 0.7, roughness: 0.96, emissive: 0x261033, emissiveIntensity: 0.12 },
   black_guard: { urls: [ADV.knight], adv: true, tint: 0x5a5a66 },
   keep_knight: { urls: [GOB.knight], gob: true, tint: 0xffffff },
+};
+/** Meshy-named clips: the Warlord's GLB carries its own clip names (Running, Walking,
+ *  Attack, Axe_Spin_Attack), not the shared adventurer set — and the shared clips
+ *  target a Blender rig the Warlord does not have, so `adv` cannot animate it.
+ *  Death/Hit/Idle have no Warlord equivalent: those states hold the last pose
+ *  (the corpse sinks after 3.5 s, as for every mob). */
+const CLIP_ALIAS: Partial<Record<MobKind, Partial<Record<string, string>>>> = {
+  warlord: {
+    Walking_A: "Walking",
+    Running_A: "Running",
+    "1H_Melee_Attack_Chop": "Attack",
+    "1H_Melee_Attack_Slice_Diagonal": "Attack",
+    "1H_Melee_Attack_Stab": "Attack",
+    "2H_Melee_Attack_Chop": "Axe_Spin_Attack",
+  },
 };
 // height of the stock model once its head is shrunk to the game's proportions
 const MODEL_HEIGHT = 1.72;
@@ -781,6 +818,10 @@ export class Mob {
   private waitT = 0;
   /** AI-01: how this kind behaves (decisions only), and the attack it used last */
   private ai: Profile;
+  /** CB-03 poise bar (null for kinds with none: they keep the old heavy-blow rule). Used only with veyrmarch.ff.poise on. */
+  private poise: Poise | null = null;
+  /** CB-05 directional flinch (veyrmarch.ff.reacts): side of the last blow, seconds since, and whether it was heavy */
+  private react: { side: ReactSide; t: number; heavy: boolean } | null = null;
   private lastAtk = "";
   /** has already broken and run once this life */
   private cowed = false;
@@ -818,6 +859,7 @@ export class Mob {
     PACK.add(this);
     this.cfg = MOBS[kind];
     this.ai = profileOf(kind);
+    this.poise = poiseFor(kind);
     const made = makeRig(kind, this.id);
     this.rig = made.rig;
     this.mat = made.mat;
@@ -888,17 +930,21 @@ export class Mob {
       else a.pose(this.aggro || this.id % 3 ? "Idle" : "Eating", dt, undefined, 1, 5);
       return;
     }
-    if (this.state === "dead") a.pose("Death_A", dt, Math.min(1, this.deadT / a.duration("Death_A")), 1, 20);
-    else if (this.state === "stagger") a.pose("Hit_A", dt, Math.min(1, 1 - this.t / 0.7), 1, 20);
+    // Shared pose name first; a Meshy-named clip (the Warlord) when the shared
+    // name is absent — the animateGob `clip()` precedent. Unmapped names pass
+    // through unchanged, so every other kind poses exactly as before.
+    const cn = (name: string) => (a.has(name) ? name : CLIP_ALIAS[this.kind]?.[name] ?? name);
+    if (this.state === "dead") a.pose(cn("Death_A"), dt, Math.min(1, this.deadT / a.duration(cn("Death_A"))), 1, 20);
+    else if (this.state === "stagger") a.pose(cn("Hit_A"), dt, Math.min(1, 1 - this.t / 0.7), 1, 20);
     else if (this.state === "tell" && this.atk?.tellPose === "cast") a.pose(a.has("Spellcast_Raise") ? "Spellcast_Raise" : "Spellcast_Shoot", dt, k * (a.has("Spellcast_Raise") ? 0.9 : 0.15), 1, 14);
     else if (this.state === "active" && this.atk?.tellPose === "cast") a.pose("Spellcast_Shoot", dt, 0.15 + k * 0.5, 1, 30);
-    else if (this.state === "tell") a.pose(this.swing, dt, k * 0.42, 1, 14);
-    else if (this.state === "active") a.pose(this.swing, dt, 0.42 + k * 0.38, 1, 30);
+    else if (this.state === "tell") a.pose(cn(this.swing), dt, k * 0.42, 1, 14);
+    else if (this.state === "active") a.pose(cn(this.swing), dt, 0.42 + k * 0.38, 1, 30);
     else {
       if (this.state === "recover") this.swing = this.cfg.unarmed && a.has("Unarmed_Melee_Attack_Punch_A") ? (rng() < 0.5 ? "Unarmed_Melee_Attack_Punch_A" : "Unarmed_Melee_Attack_Punch_B") : this.kind === "undead_knight" || this.kind === "kennelmaster" ? "2H_Melee_Attack_Chop" : this.id % 2 ? "1H_Melee_Attack_Slice_Diagonal" : rng() < 0.5 ? "1H_Melee_Attack_Chop" : "1H_Melee_Attack_Stab";
-      if (this.speed > this.cfg.run * 0.75) a.pose("Running_A", dt, undefined, this.speed / 4.2);
-      else if (this.speed > 0.25) a.pose(a.has("Walking_D_Skeletons") ? "Walking_D_Skeletons" : "Walking_A", dt, undefined, this.speed / 1.5);
-      else a.pose(this.aggro && a.has("Idle_Combat") ? "Idle_Combat" : "Idle", dt, undefined, 1, 5);
+      if (this.speed > this.cfg.run * 0.75) a.pose(cn("Running_A"), dt, undefined, this.speed / 4.2);
+      else if (this.speed > 0.25) a.pose(a.has("Walking_D_Skeletons") ? "Walking_D_Skeletons" : cn("Walking_A"), dt, undefined, this.speed / 1.5);
+      else a.pose(this.aggro && a.has("Idle_Combat") ? "Idle_Combat" : cn("Idle"), dt, undefined, 1, 5);
     }
   }
 
@@ -1024,7 +1070,7 @@ export class Mob {
   }
 
   /** Returns damage dealt. */
-  takeHit(dmg: number, fromX: number, fromZ: number, heavy: boolean, fire = false, by?: PlayerState) {
+  takeHit(dmg: number, fromX: number, fromZ: number, heavy: boolean, fire = false, by?: PlayerState, family?: string, hard = false) {
     if (!this.alive) return 0;
     const env = this.env;
     const cfg = this.cfg;
@@ -1043,13 +1089,15 @@ export class Mob {
       const fz = fromZ - this.z;
       const l = Math.hypot(fx, fz) || 1;
       if ((fx * Math.sin(this.yaw) + fz * Math.cos(this.yaw)) / l > 0.3) {
-        d = Math.max(1, Math.round(d * cfg.front));
+        // CB-10: an axe's cleave ignores 40% of the frontal guard (veyrmarch.ff.cb10)
+        d = Math.max(1, Math.round(d * (family === "axe" && ff("cb10") ? guardFactor(cfg.front, CLEAVE_PIERCE) : cfg.front)));
         env.sparks.burst(8, this.x + (fx / l) * 0.6, this.y + 1.2, this.z + (fz / l) * 0.6, 3, 0xffd8a0, 0.3, 0.06, { up: 1, grav: 6 });
         this.sfx.block();
       }
     }
     this.hp -= d;
     this.flash = 0.12;
+    if (ff("reacts")) this.react = { side: reactSide(this, { x: fromX, z: fromZ }), t: 0, heavy };
     const dx = this.x - fromX;
     const dz = this.z - fromZ;
     const len = Math.hypot(dx, dz) || 1;
@@ -1061,8 +1109,11 @@ export class Mob {
       this.state = "flee";
       this.t = 4;
     } else if (
-      heavy && this.kind !== "horse" && (this.kind !== "redcap" || this.state !== "active") &&
-      !(cfg.hyper === "active" && this.state === "active") && !(cfg.hyper === "attack" && (this.state === "active" || this.state === "tell"))
+      this.poise && ff("poise")
+        // CB-03: a foe reels when its poise breaks, not on any heavy blow; hyper-armour drains the bar but cannot break it
+        ? poiseHit(this.poise, { heavy: heavy || hard, family, armoured: (cfg.hyper === "active" && this.state === "active") || (cfg.hyper === "attack" && (this.state === "active" || this.state === "tell")) })
+        : heavy && this.kind !== "horse" && (this.kind !== "redcap" || this.state !== "active") &&
+          !(cfg.hyper === "active" && this.state === "active") && !(cfg.hyper === "attack" && (this.state === "active" || this.state === "tell"))
     ) {
       this.stagger(this.kind === "redcap" ? 0.5 : 0.7);
     } else if (this.state === "idle" || this.state === "chase") {
@@ -1250,6 +1301,7 @@ export class Mob {
 
   update(dt: number) {
     if (this.puppet) return this.puppetUpdate(dt);
+    if (this.poise) poiseTick(this.poise, dt);
     const env = this.env;
     const p = this.choose(dt);
     if (this.flash > 0) this.flash -= dt;
@@ -1535,6 +1587,21 @@ export class Mob {
     const g = this.rig.group;
     g.position.set(this.x, this.state === "dead" && this.deadT > 3.5 ? g.position.y : this.y, this.z);
     g.rotation.y = this.yaw;
+    // CB-05: lean away from the blow, over whatever pose the foe is in (cleared the moment it ends)
+    if (this.react) {
+      this.react.t += dt;
+      const staggered = this.state === "stagger";
+      if (this.state === "dead" || reactDone(this.react.t, staggered)) {
+        this.react = null;
+        g.rotation.x = 0;
+        g.rotation.z = 0;
+      } else {
+        const o = reactOffset(this.react.side, this.react.t, { heavy: this.react.heavy, staggered });
+        g.rotation.order = "YXZ";
+        g.rotation.x = o.pitch;
+        g.rotation.z = o.roll;
+      }
+    }
     const t = this.env.time;
     const stride =
       this.kind === "wolf" || this.kind === "deer" || this.kind === "hound" || this.kind === "blackwolf" || this.kind === "kennel_hound" ? 1.6
@@ -1602,7 +1669,7 @@ export class Mob {
       const block = !!cfg.guard && (this.state === "chase" || this.state === "idle" && this.aggro);
       poseHuman(poser, { t, move: this.speed / (this.kind === "drowned" ? 1.6 : 2.2), phase: this.phase, action, at, block, armed: !cfg.unarmed }, dt);
       // the drowned shamble: a slow side-to-side lurch of the whole body (set absolutely each frame)
-      if (this.kind === "drowned") g.rotation.z = this.state === "dead" ? 0 : Math.sin(this.phase * 0.5 + t * 0.9 + this.homeX) * 0.09;
+      if (this.kind === "drowned") g.rotation.z = this.state === "dead" ? 0 : Math.sin(this.phase * 0.5 + t * 0.9 + this.homeX) * 0.09 + (this.react ? g.rotation.z : 0);
       const key = this.rig.sockets.back?.getObjectByName("key");
       if (key) key.rotation.z += dt * (this.state === "dead" ? 0 : this.state === "recover" ? 1 : 5);
     }

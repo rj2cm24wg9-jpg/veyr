@@ -1,0 +1,59 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { screenX, switchTarget, type Foe } from "./lock.ts";
+
+const P = { x: 0, z: 0 };
+// camera yaw 0 looks along +z; screen right is -x (the movement code's convention)
+const at = (id: string, sx: number, d: number): Foe<string> => ({ ref: id, x: -Math.sin(sx) * d, z: Math.cos(sx) * d });
+
+test("screen sides: a foe at -x is right of centre when the camera looks along +z", () => {
+  assert.ok(screenX(P, 0, -3, 5) > 0);
+  assert.ok(screenX(P, 0, 3, 5) < 0);
+  assert.ok(Math.abs(screenX(P, 0, 0, 5)) < 1e-9);
+  assert.ok(screenX(P, Math.PI / 2, 5, 0) < 1e-9 && Math.abs(screenX(P, Math.PI / 2, 5, 0)) < 1e-9, "turning the camera moves the centre");
+});
+
+test("right picks the nearest foe to the right, left the nearest to the left", () => {
+  const foes = [at("mid", 0, 6), at("r1", 0.3, 7), at("r2", 0.7, 5), at("l1", -0.4, 8), at("l2", -0.9, 4)];
+  assert.equal(switchTarget(foes, "mid", "right", P, 0), "r1");
+  assert.equal(switchTarget(foes, "mid", "left", P, 0), "l1");
+  assert.equal(switchTarget(foes, "r1", "right", P, 0), "r2");
+  assert.equal(switchTarget(foes, "l1", "left", P, 0), "l2");
+});
+
+test("at the edge there is nowhere to go: the lock stays (null)", () => {
+  const foes = [at("a", 0, 6), at("b", 0.5, 6)];
+  assert.equal(switchTarget(foes, "b", "right", P, 0), null);
+  assert.equal(switchTarget(foes, "a", "left", P, 0), null);
+});
+
+test("foes beyond 16 m are never picked", () => {
+  const foes = [at("a", 0, 6), at("far", 0.4, 17), at("near", 0.9, 10)];
+  assert.equal(switchTarget(foes, "a", "right", P, 0), "near");
+});
+
+test("a foe straight behind the held one is not 'to the right'; a nearer tie wins", () => {
+  const foes = [at("a", 0.2, 6), at("behind", 0.2, 12), at("t1", 0.6, 9), at("t2", 0.6, 5)];
+  assert.equal(switchTarget(foes, "a", "right", P, 0), "t2");
+});
+
+test("it follows the camera yaw, not world axes", () => {
+  const yaw = 1.1;
+  const rel = (id: string, sx: number, d: number): Foe<string> => ({ ref: id, x: Math.sin(yaw) * Math.cos(sx) * d - Math.cos(yaw) * Math.sin(sx) * d, z: Math.cos(yaw) * Math.cos(sx) * d + Math.sin(yaw) * Math.sin(sx) * d });
+  const foes = [rel("c", 0, 6), rel("r", 0.4, 6), rel("l", -0.4, 6)];
+  assert.equal(switchTarget(foes, "c", "right", P, yaw), "r");
+  assert.equal(switchTarget(foes, "c", "left", P, yaw), "l");
+});
+
+test("with no held foe (or one not in the list) nothing switches", () => {
+  const foes = [at("a", 0, 6), at("b", 0.4, 6)];
+  assert.equal(switchTarget(foes, null, "right", P, 0), null);
+  assert.equal(switchTarget(foes, "gone", "right", P, 0), null);
+});
+
+test("Game.ts binds Z/X, the wheel and a right-stick flick to a switch that only acts while locked", () => {
+  const src = readFileSync(new URL("../../Game.ts", import.meta.url), "utf8");
+  assert.ok(src.includes("switchTarget(") && src.includes('"lockLeft"') && src.includes('"lockRight"'));
+  assert.ok(src.includes('e.code === "KeyZ"') && src.includes('e.code === "KeyX"') && src.includes('addEventListener("wheel"'));
+});

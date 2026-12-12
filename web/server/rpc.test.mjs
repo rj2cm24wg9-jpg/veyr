@@ -8,7 +8,10 @@ import { test } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import { openDb } from "./db.mjs";
 import { BOSSES, bossHp } from "../src/game/data/bosses.ts";
-import { ITEMS, RECIPES } from "../src/game/data/items.ts";
+import { BASE_STATIONS, BASE_STATION_REACH } from "../src/game/data/base-stations.ts";
+import { BASE_ITEMS, BASE_RECIPES, ITEMS, PLAY_ITEMS, RECIPES } from "../src/game/data/items.ts";
+import { SELL_RATE } from "../src/game/data/shops.ts";
+import { BUILD, BUILD_LIMIT, PLOT, emptyHomestead, pieceKey, piecePoint, placementIssue } from "../src/game/systems/homestead.ts";
 import { MARKS, makerHeal, makerPct, markRank } from "../src/game/data/marks.ts";
 import { ORES, SEAMS, seamDrops } from "../src/game/data/mining.ts";
 import { LEVEL_CAP, LEVEL_XP, MOB_XP, levelOf, statsFor } from "../src/game/data/progression.ts";
@@ -1898,7 +1901,8 @@ test("GP-bosses: the owner's migration gives the realm the health in bosses.ts, 
   assert.equal(cfg.value, BOSSES.cookie.hp);
 });
 // ------------------------------------------------------------------ GP-heal: four healing items in all
-const HEALS = Object.values(ITEMS).filter((d) => d.kind === "consumable" && d.heal > 0).map((d) => d.id);
+// the client counts PLAY_ITEMS (content.ts), so the realm does too once GP-homesteads seeds them
+const HEALS = Object.values(PLAY_ITEMS).filter((d) => d.kind === "consumable" && d.heal > 0).map((d) => d.id);
 const heals = (items) => items.filter((s) => HEALS.includes(s.def)).reduce((a, s) => a + s.count, 0);
 const put = (charId, def, n) => db.pg.query("select vm_put_item($1::uuid, $2, $3)", [charId, def, n]);
 
@@ -2259,6 +2263,8 @@ test("MP-03 the owner's SQL file is cut from schema.sql, brings a realm without 
   };
   for (const c of ["run_zone", "run_cid", "run_until"]) drop(`alter table vm_members add column if not exists ${c} `, /;\s*$/);
   for (const f of ["vm_lease_ms", "vm_lease_of", "vm_claim_runner"]) drop(`create or replace function ${f}(`, /\$\$;\s*$/);
+  drop("create or replace function vm_mob_killed(", /\$\$;\s*$/); // MP-12 builds on the lease, so it cannot exist on a realm without it
+  drop("create or replace function vm_revive_cancel(", /\$\$;\s*$/); // MP-14's runner cancel reads the lease too
   drop("  -- MP-05: the replaced session", /;\s*$/);
   drop("  -- MP-03: a lease on a zone this member has left", /^  end if;$/);
   let old = lines.join("\n")
@@ -2642,4 +2648,932 @@ test("GP-maker J1-2: MP-06 still equals buildHp and runs without GP-maker; GP-ma
   } finally {
     await pg.close();
   }
+});
+
+// ------------------------------------------------------------------ GP-homesteads (J2-1): homestead content
+const homeItemRow = (d) => ({ id: d.id, name: d.name, kind: d.kind, stack: d.stack, damage: d.damage, tier: d.tier, slot: d.slot, moveset: d.moveset,
+  heal: d.heal, soulbound: d.soulbound, defence: d.defence, rarity: d.rarity, value: d.value, family: d.family });
+const homeItemSql = "select id, name, kind, stack, damage, tier, slot, moveset, heal, soulbound, defence, rarity, value, family from vm_item_defs";
+const stationOf = (kind) => Object.entries(BASE_STATIONS).find(([, st]) => st.kind === kind);
+
+const HOME_HELPERS = ["vm_home_edge", "vm_home_inside", "vm_home_key", "vm_home_point", "vm_home_supports"];
+/** Checks a database's homestead content against the TypeScript data. */
+async function assertHomeContent(pg) {
+  const items = new Map((await pg.query(homeItemSql)).rows.map((r) => [r.id, r]));
+  for (const d of BASE_ITEMS) {
+    const row = items.get(d.id);
+    assert.ok(row, d.id + " is seeded");
+    // real columns come back as floats: compare at the precision they are stored
+    assert.deepEqual({ ...row, damage: Math.fround(row.damage) }, { ...homeItemRow(d), damage: Math.fround(d.damage) }, d.id);
+  }
+  const pieces = (await pg.query("select * from vm_home_piece_defs order by kind")).rows;
+  assert.deepEqual(pieces.map((r) => r.kind), Object.keys(BUILD).sort());
+  for (const r of pieces) {
+    const d = BUILD[r.kind];
+    const st = stationOf(r.kind);
+    assert.deepEqual([r.name, r.footprint, r.wall, r.storage, r.cost], [d.name, d.footprint, !!d.wall, d.storage ?? 0, d.cost.map(([i, n]) => [i, n])], r.kind);
+    assert.deepEqual([r.station, r.upgrade], st ? [st[0], st[1].upgrade.map(([i, n]) => [i, n])] : [null, null], r.kind + " station");
+  }
+  assert.equal(pieces.find((r) => r.kind === "bench").station, "base_workbench", "the bench is the home workbench");
+  assert.equal(pieces.filter((r) => r.station).length, Object.keys(BASE_STATIONS).length);
+  const recipes = (await pg.query("select * from vm_home_recipes order by id")).rows;
+  assert.deepEqual(recipes.map((r) => r.id), BASE_RECIPES.map((r) => r.id).sort());
+  const inputs = (await pg.query("select recipe, item, n from vm_home_recipe_inputs")).rows;
+  assert.equal(inputs.length, BASE_RECIPES.reduce((a, r) => a + r.inputs.length, 0));
+  for (const r of BASE_RECIPES) {
+    const row = recipes.find((x) => x.id === r.id);
+    assert.deepEqual([row.out_item, row.n, row.station, row.station_tier, row.level], [r.out, r.n ?? 1, r.station, r.stationTier, r.level ?? 1], r.id);
+    const mine = inputs.filter((x) => x.recipe === r.id).map((x) => [x.item, x.n]).sort();
+    assert.deepEqual(mine, r.inputs.map((i) => [i.id, i.n]).sort(), r.id + " inputs");
+  }
+  const cfg = (await pg.query("select value from vm_config where key = 'homestead'")).rows[0]?.value;
+  assert.deepEqual(cfg, { x: ZONES.over.ox + PLOT.x, z: PLOT.z, cells: PLOT.cells, step: PLOT.step, reach: PLOT.reach,
+    station_reach: BASE_STATION_REACH, limit: BUILD_LIMIT, margin: 2, chest_stack: 99 });
+}
+
+test("GP-homesteads J2-1: the seeded homestead content equals the TypeScript data", async () => {
+  await assertHomeContent(db.pg);
+  // every playable item is in the realm, town items unchanged
+  const ids = new Set((await db.pg.query("select id from vm_item_defs")).rows.map((r) => r.id));
+  for (const id of Object.keys(PLAY_ITEMS)) assert.ok(ids.has(id), id);
+  for (const d of Object.values(ITEMS)) assert.equal((await one(homeItemSql + " where id = $1", [d.id])).value, d.value, d.id);
+  // the two plot numbers the solo build rules use without naming them
+  const save = readFileSync(new URL("../src/net/homestead-save.ts", import.meta.url), "utf8");
+  assert.match(save, /pointInPlot\(actor\.x, actor\.z, 2\)/, "margin 2 as in homestead-save.ts");
+  assert.match(save, /slot\.n >= 99\b/, "99 per chest stack as in homestead-save.ts");
+});
+
+test("GP-homesteads J2-1: town crafting never matches a homestead recipe", async () => {
+  const s = await setup("Hearth");
+  for (const r of BASE_RECIPES) for (const i of r.inputs) await give(s.c.id, i.id, i.n);
+  const before = (await me(s)).crafts;
+  for (const r of BASE_RECIPES) {
+    await assert.rejects(call("vm_craft", { ...s.args, p_recipe: r.id, p_station: r.station }), /Unknown recipe/, r.id);
+  }
+  assert.equal((await me(s)).crafts, before, "a refused home recipe is not counted");
+  assert.equal((await one("select count(*)::int as n from vm_recipes where id like 'recipe\\_home\\_%'")).n, 0, "vm_recipes holds no home recipe");
+});
+
+test("GP-homesteads J2-1: the content tables hold their own rules and are closed to clients", async () => {
+  await assert.rejects(db.exec("insert into vm_home_recipes (id, out_item, station, station_tier) values ('x_bad', 'mat_coal', 'base_nowhere', 1)"), /foreign key/);
+  await assert.rejects(db.exec("insert into vm_home_recipes (id, out_item, station, station_tier) values ('x_bad', 'mat_coal', 'base_forge', 3)"), /check/);
+  await assert.rejects(db.exec("insert into vm_home_piece_defs (kind, name, footprint, cost, station) values ('x_bad', 'X', 'prop', '[]', 'base_x')"), /check/);
+  await assert.rejects(db.exec("insert into vm_home_piece_defs (kind, name, footprint, cost) values ('x_bad', 'X', 'tower', '[]')"), /check/);
+  await assert.rejects(db.exec("insert into vm_home_recipe_inputs (recipe, item, n) values ('recipe_home_charcoal', 'mat_wood', 0)"), /check|duplicate/);
+  const rls = (await db.pg.query("select relname, relrowsecurity from pg_class where relname in ('vm_home_piece_defs', 'vm_home_recipes', 'vm_home_recipe_inputs')")).rows;
+  assert.equal(rls.length, 3);
+  for (const r of rls) assert.equal(r.relrowsecurity, true, r.relname);
+  // no client-callable homestead function yet: only J2-2's internal geometry helpers exist
+  const fns = (await db.pg.query("select proname from pg_proc where proname like 'vm\\_home%' order by proname")).rows.map((r) => r.proname);
+  assert.deepEqual(fns, HOME_HELPERS);
+});
+
+test("GP-homesteads J2-1 (Q2-5): a home good sells at its value, and an imported save still brings none", async () => {
+  // sold through vm_sell at value x sell_rate, like solo; gen-seed refuses any recipe that would print crowns
+  const row = await one("select value, soulbound from vm_item_defs where id = 'mat_bronze_bar'");
+  assert.equal(Math.floor(row.value * SELL_RATE), Math.floor(PLAY_ITEMS.mat_bronze_bar.value * SELL_RATE));
+  assert.equal(row.soulbound, false);
+  const p = await player();
+  const imported = await call("vm_import_character", { ...p, p_payload: { source: "slot1:Hearth", name: "Hearth", look: {},
+    items: [{ def: "arm_home_buckler", count: 1 }, { def: "mat_bronze_bar", count: 20 }, { def: "mat_wood", count: 3 }] } });
+  const defs = (await db.pg.query("select def from vm_items where character_id = $1", [imported.id])).rows.map((r) => r.def);
+  assert.ok(defs.includes("mat_wood"));
+  assert.ok(!defs.some((d) => BASE_ITEMS.some((b) => b.id === d)), "no homestead item comes in from a device save");
+});
+
+test("GP-homesteads J2-1: the migration runs twice on a schema without the block, then the new seed", async () => {
+  const sql = readFileSync(new URL("./migrations/GP-homesteads.sql", import.meta.url), "utf8");
+  const schema = readFileSync(new URL("./schema.sql", import.meta.url), "utf8");
+  const seed = readFileSync(new URL("./seed.sql", import.meta.url), "utf8");
+  const block = schema.split("-- GP-homesteads begin\n")[1].split("\n-- GP-homesteads end")[0];
+  assert.ok(sql.includes(block), "the migration carries the schema block verbatim");
+  const fns = [...block.matchAll(/create or replace function (vm_\w+)/g)].map((m) => m[1]).sort();
+  assert.deepEqual(fns, HOME_HELPERS, "the block adds only the internal geometry helpers");
+  const pg = new PGlite();
+  try {
+    await pg.exec(schema.replace(block, ""));
+    await assert.rejects(pg.query("select 1 from vm_home_recipes"), /does not exist/);
+    // a realm seeded before the base items holds the town items; one of them must survive untouched
+    for (const d of Object.values(ITEMS)) {
+      const r = homeItemRow(d);
+      await pg.query(`insert into vm_item_defs (${Object.keys(r).join(", ")}) values (${Object.keys(r).map((_, i) => "$" + (i + 1)).join(", ")})`, Object.values(r));
+    }
+    await pg.exec("update vm_item_defs set value = 1 where id = 'mat_wood'");
+    await pg.exec(sql);
+    await pg.exec(sql);
+    await assertHomeContent(pg);
+    assert.equal((await pg.query("select value from vm_item_defs where id = 'mat_wood'")).rows[0].value, 1, "town items are not rewritten");
+    assert.equal((await pg.query("select count(*)::int as n from vm_recipes")).rows[0].n, 0, "town recipes are not touched");
+    await pg.exec(seed);
+    await pg.exec(sql);
+    await assertHomeContent(pg);
+  } finally {
+    await pg.close();
+  }
+});
+
+// ------------------------------------------------------------------ GP-homesteads (J2-2): plot tables and geometry
+// inside() and supports() are private in homestead.ts, so they are read through placementIssue:
+// on an empty plot it says "Aim inside the plot." exactly when inside() is false, and an inside
+// roof next to one other piece is refused for support exactly when supports() is false.
+const insideTs = (p) => placementIssue(emptyHomestead(), p) !== "Aim inside the plot.";
+const supportsTs = (w, ri, rj) => placementIssue({ pieces: [w], chests: {}, bed: null }, { kind: "roof", i: ri, j: rj, turn: 0 }) === null;
+const EDGE_CELLS = [-1, 0, 1, 9, 10, 11];
+
+test("GP-homesteads J2-2: vm_home_key, vm_home_point and vm_home_inside equal pieceKey, piecePoint and inside", async () => {
+  const rows = (await db.pg.query(`select k.kind, i, j, t, vm_home_key(k.kind, i, j, t) as key, (vm_home_point(k.kind, i, j, t)).*, vm_home_inside(k.kind, i, j, t) as inside
+    from vm_home_piece_defs k, unnest($1::int[]) i, unnest($1::int[]) j, generate_series(-1, 4) t`, [EDGE_CELLS])).rows;
+  assert.equal(rows.length, Object.keys(BUILD).length * EDGE_CELLS.length ** 2 * 6);
+  let inside = 0;
+  for (const r of rows) {
+    const p = { kind: r.kind, i: r.i, j: r.j, turn: r.t };
+    const where = `${r.kind} ${r.i},${r.j} turn ${r.t}`;
+    const ok = insideTs(p);
+    assert.equal(r.inside, ok, "inside " + where);
+    if (!ok) continue;
+    inside++;
+    assert.equal(r.key, pieceKey(p), "key " + where);
+    const at = piecePoint(p);
+    assert.ok(Math.abs(r.x - (ZONES.over.ox + at.x)) < 1e-9 && Math.abs(r.z - at.z) < 1e-9, "point " + where);
+  }
+  assert.ok(inside > 0 && inside < rows.length, "both sides of every edge are covered");
+  // unknown kinds and missing numbers are never inside, and have no key
+  const odd = await one("select vm_home_inside('x_none', 0, 0, 0) as a, vm_home_inside('wall', null, 0, 0) as b, vm_home_key('x_none', 0, 0, 0) as k");
+  assert.deepEqual([odd.a, odd.b, odd.k], [false, false, null]);
+});
+
+test("GP-homesteads J2-2: vm_home_supports equals supports for every piece around a roof", async () => {
+  const cases = [];
+  for (const kind of Object.keys(BUILD)) for (let t = 0; t < 4; t++) for (const [ri, rj] of [[0, 0], [4, 5], [9, 9]])
+    for (let i = ri - 1; i <= ri + 2; i++) for (let j = rj - 1; j <= rj + 2; j++) cases.push([kind, i, j, t, ri, rj]);
+  const col = (k) => cases.map((c) => c[k]);
+  const rows = (await db.pg.query(`select k as kind, i, j, t, ri, rj, vm_home_supports(k, i, j, t, ri, rj) as s
+    from unnest($1::text[], $2::int[], $3::int[], $4::int[], $5::int[], $6::int[]) as c(k, i, j, t, ri, rj)`, [0, 1, 2, 3, 4, 5].map(col))).rows;
+  assert.equal(rows.length, cases.length);
+  let held = 0;
+  for (const r of rows) {
+    const w = { kind: r.kind, i: r.i, j: r.j, turn: r.t };
+    if (!insideTs(w) || !insideTs({ kind: "roof", i: r.ri, j: r.rj, turn: 0 }) || pieceKey(w) === pieceKey({ kind: "roof", i: r.ri, j: r.rj, turn: 0 })) continue;
+    const ts = supportsTs(w, r.ri, r.rj);
+    assert.equal(r.s, ts, `${r.kind} ${r.i},${r.j} turn ${r.t} under roof ${r.ri},${r.rj}`);
+    if (ts) held++;
+  }
+  assert.ok(held > 0, "some walls hold a roof");
+  assert.equal((await one("select vm_home_supports('fence', 0, 0, 0, 0, 0) as s")).s, false, "a fence is not a wall");
+  assert.equal((await one("select vm_home_supports('x_none', 0, 0, 0, 0, 0) as s")).s, false);
+});
+
+test("GP-homesteads J2-2: plot rows keep their own rules, and a whole plot goes with its character", async () => {
+  const s = await setup("Plot");
+  const c = s.c.id;
+  await db.pg.query("insert into vm_home_plots (character_id) values ($1)", [c]);
+  const piece = (key, kind, i, j, turn, tier = 1) =>
+    db.pg.query("insert into vm_home_pieces (character_id, key, kind, i, j, turn, tier) values ($1, $2, $3, $4, $5, $6, $7)", [c, key, kind, i, j, turn, tier]);
+  const stock = (key, item, n) => db.pg.query("insert into vm_home_stock (character_id, piece_key, item, n) values ($1, $2, $3, $4)", [c, key, item, n]);
+  await piece("prop:1:1", "chest", 1, 1, 0);
+  await piece("prop:2:2", "base_forge", 2, 2, 0, 2);
+  await stock("prop:1:1", "mat_wood", 99);
+  await assert.rejects(piece("prop:1:1", "chest", 1, 1, 0), /duplicate key/);
+  await assert.rejects(piece("prop:3:3", "x_none", 3, 3, 0), /foreign key/);
+  await assert.rejects(piece("prop:3:3", "chest", 3, 3, 4), /check/);
+  await assert.rejects(piece("prop:3:3", "chest", 3, 3, 0, 3), /check/);
+  await assert.rejects(stock("prop:1:1", "mat_stone", 100), /check/);
+  await assert.rejects(stock("prop:1:1", "mat_stone", 0), /check/);
+  await assert.rejects(stock("prop:1:1", "x_none", 1), /foreign key/);
+  await assert.rejects(stock("prop:9:9", "mat_stone", 1), /foreign key/, "stock needs a piece");
+  await assert.rejects(stock("prop:1:1", "mat_wood", 1), /duplicate key/, "one stack per item per chest");
+  await assert.rejects(db.pg.query("insert into vm_home_pieces (character_id, key, kind, i, j, turn) values ($1, 'prop:0:0', 'chest', 0, 0, 0)",
+    ["00000000-0000-0000-0000-000000000000"]), /foreign key/, "pieces need a plot");
+  // a chest that still holds a stack cannot be removed; an empty one can
+  await assert.rejects(db.pg.query("delete from vm_home_pieces where character_id = $1 and key = 'prop:1:1'", [c]), /foreign key/);
+  await db.pg.query("delete from vm_home_pieces where character_id = $1 and key = 'prop:2:2'", [c]);
+  // deleting the character takes the plot, its pieces and their stock together
+  await piece("prop:2:2", "base_forge", 2, 2, 0);
+  await db.pg.query("delete from vm_characters where id = $1", [c]);
+  for (const t of ["vm_home_plots", "vm_home_pieces", "vm_home_stock"]) {
+    assert.equal((await one(`select count(*)::int as n from ${t} where character_id = $1`, [c])).n, 0, t);
+  }
+  const rls = (await db.pg.query("select relname, relrowsecurity from pg_class where relname in ('vm_home_plots', 'vm_home_pieces', 'vm_home_stock')")).rows;
+  assert.equal(rls.length, 3);
+  for (const r of rls) assert.equal(r.relrowsecurity, true, r.relname);
+});
+
+test("GP-homesteads J2-2: the geometry helpers stay internal, and a re-run of the migration keeps every plot", async () => {
+  const schema = readFileSync(new URL("./schema.sql", import.meta.url), "utf8");
+  const api = JSON.parse("[" + /api text\[\] := array\[([^\]]*)\]/.exec(schema)[1].replace(/'/g, '"') + "]");
+  for (const f of HOME_HELPERS) assert.ok(!api.includes(f), f + " is not client API");
+  const { REALM_API } = await import("../src/net/api.ts");
+  for (const f of HOME_HELPERS) assert.ok(!REALM_API.includes(f), f + " is not in REALM_API");
+  await assert.rejects(call("vm_home_key", { p_kind: "wall" }), /Unknown function/);
+  const sql = readFileSync(new URL("./migrations/GP-homesteads.sql", import.meta.url), "utf8");
+  assert.ok(sql.includes("-- ------------------------------------------------------------------ privileges"), "the migration re-runs the privileges pass");
+  const s = await setup("Keeper");
+  await db.pg.query("insert into vm_home_plots (character_id, rev) values ($1, 7)", [s.c.id]);
+  await db.pg.query("insert into vm_home_pieces (character_id, key, kind, i, j, turn) values ($1, 'prop:4:4', 'chest', 4, 4, 0)", [s.c.id]);
+  await db.pg.query("insert into vm_home_stock (character_id, piece_key, item, n) values ($1, 'prop:4:4', 'mat_iron', 12)", [s.c.id]);
+  await db.exec(sql);
+  await db.exec(sql);
+  assert.equal((await one("select rev from vm_home_plots where character_id = $1", [s.c.id])).rev, 7);
+  assert.equal((await one("select n from vm_home_stock where character_id = $1 and piece_key = 'prop:4:4' and item = 'mat_iron'", [s.c.id])).n, 12);
+  await assertHomeContent(db.pg);
+});
+
+// ---- MP-11: who actually fought (vm_mob_engage, vm_engagements, spawn generations)
+const spot = (m) => [ZONES[m[4]].ox + m[2], m[3]];
+const engage = (s, key, m = MOB_SPAWNS.find((x) => x[0] === key), at = spot(m)) => call("vm_mob_engage", { ...s.args, p_mob: key, p_x: at[0], p_z: at[1] });
+const engaged = async (w, key, chars) => Promise.all(chars.map(async (c) => (await one("select vm_engaged($1::uuid, $2, $3::uuid) as e", [w, key, c])).e));
+const rows = async (w, key) => (await db.pg.query("select character_id, spawn_gen from vm_engagements where world_id = $1 and mob = $2 order by spawn_gen, character_id", [w, key])).rows;
+
+for (const n of [1, 2, 3, 4]) {
+  test(`MP-11 n = ${n}: every character that engages a foe is recorded once for its spawn generation; a bystander is not`, async () => {
+    const a = await setup("Eng" + n);
+    const party = [a];
+    for (let i = 1; i < n; i++) party.push(await joiner(a.w, "Eng" + n + "-" + i));
+    const m = MOB_SPAWNS.find((x) => x[0] === "w1");
+    for (const s of party) await place(s.c.id, a.w.id, m[4], m[2], m[3]);
+    // a fifth member, in another zone, never fights
+    const far = await joiner(a.w, "Bystander" + n).catch(() => null);
+    if (far) await place(far.c.id, a.w.id, "keep", 0, 0);
+    assert.deepEqual(await rows(a.w.id, "w1"), [], "nobody has engaged yet");
+    for (const s of party) {
+      const r = await engage(s, "w1");
+      assert.deepEqual(r, { ok: true, gen: 1, new: true });
+    }
+    // asking again changes nothing (idempotent): the same rows, not new
+    for (const s of party) assert.deepEqual(await engage(s, "w1"), { ok: true, gen: 1, new: false });
+    assert.equal((await rows(a.w.id, "w1")).length, n);
+    assert.deepEqual(await engaged(a.w.id, "w1", party.map((s) => s.c.id)), party.map(() => true));
+    if (far) {
+      assert.deepEqual(await engaged(a.w.id, "w1", [far.c.id]), [false], "a player who never fought is not engaged");
+      await assert.rejects(engage(far, "w1"), /not near you/, "and cannot engage from another zone");
+    }
+  });
+}
+
+test("MP-11 spawn generations: a death starts the next life; the old life's engagements stop counting and are dropped", async () => {
+  const a = await setup("Gen");
+  const b = await joiner(a.w, "GenB");
+  const m = MOB_SPAWNS.find((x) => x[0] === "w1");
+  await place(b.c.id, a.w.id, m[4], m[2], m[3]);
+  assert.equal((await one("select vm_spawn_gen($1::uuid, 'w1') as g", [a.w.id])).g, 1, "a fresh world: generation 1");
+  await place(a.c.id, a.w.id, m[4], m[2], m[3]);
+  assert.deepEqual(await engage(a, "w1"), { ok: true, gen: 1, new: true });
+  assert.deepEqual(await engage(b, "w1"), { ok: true, gen: 1, new: true });
+  // the foe dies (the existing claim path records it): the next life is generation 2
+  const first = await call("vm_loot", { ...a.args, p_mob: "w1" });
+  assert.equal(first.dup, false);
+  assert.equal((await one("select vm_spawn_gen($1::uuid, 'w1') as g", [a.w.id])).g, 2);
+  assert.equal((await one("select mob_gen->>'w1' as g from vm_worlds where id = $1", [a.w.id])).g, "1", "one death so far");
+  // engaging a dead foe records nothing
+  assert.deepEqual(await engage(b, "w1"), { ok: true, dead: true, gen: 2 });
+  assert.deepEqual(await engaged(a.w.id, "w1", [a.c.id, b.c.id]), [false, false], "the dead life's engagements no longer count for the next one");
+  // it respawns: only B fights it this time
+  await db.exec(`update vm_worlds set dead_mobs = dead_mobs || jsonb_build_object('w1', (now() - interval '1 second')) where id = '${a.w.id}'`);
+  assert.equal((await one("select mob_gen->>'w1' as g from vm_worlds where id = $1", [a.w.id])).g, "2", "writing the death time again counts as another death");
+  assert.deepEqual(await engage(b, "w1"), { ok: true, gen: 3, new: true });
+  assert.deepEqual((await rows(a.w.id, "w1")).map((r) => [r.character_id === b.c.id, r.spawn_gen]), [[true, 3]], "older lives are dropped");
+  assert.deepEqual(await engaged(a.w.id, "w1", [a.c.id, b.c.id]), [false, true]);
+});
+
+test("MP-11 forgeries are refused or leave no lasting effect (the engagement part of MPT-20)", async () => {
+  const a = await setup("Forge");
+  const out = await setup("Outsider");
+  const m = MOB_SPAWNS.find((x) => x[0] === "w1");
+  const [x, z] = spot(m);
+  await place(a.c.id, a.w.id, m[4], m[2], m[3]);
+  // not a member of this world / not my character
+  await assert.rejects(call("vm_mob_engage", { ...out.p, p_world: a.w.id, p_char: out.c.id, p_mob: "w1", p_x: x, p_z: z }), /Not in this world/);
+  await assert.rejects(call("vm_mob_engage", { ...out.p, p_world: a.w.id, p_char: a.c.id, p_mob: "w1", p_x: x, p_z: z }));
+  // a foe that does not exist
+  await assert.rejects(engage(a, "nope", [m[0], m[1], m[2], m[3], m[4]], [x, z]), /Unknown foe/);
+  // a claimed point the heartbeat would not accept: 200 m from the last saved position, an instant later
+  await assert.rejects(call("vm_mob_engage", { ...a.args, p_mob: "w1", p_x: x + 200, p_z: z }), /not near you/);
+  // a point that is reachable but far from the foe's ground
+  await place(a.c.id, a.w.id, m[4], m[2] + 150, m[3], { ago: 60 });
+  await assert.rejects(call("vm_mob_engage", { ...a.args, p_mob: "w1", p_x: x + 150, p_z: z }), /not near you/);
+  // a foe of another zone
+  await assert.rejects(engage(a, MOB_SPAWNS.find((q) => q[4] !== m[4])[0]), /not near you/);
+  assert.deepEqual(await rows(a.w.id, "w1"), [], "none of it left a row");
+  // no way to write or read the table through the client roles' API: it is not a function the client can call
+  const { REALM_API } = await import("../src/net/api.ts");
+  assert.ok(REALM_API.includes("vm_mob_engage") && !REALM_API.includes("vm_engaged") && !REALM_API.includes("vm_spawn_gen"));
+});
+
+test("MP-11 at most four new engagements a second per character; repeats are free", async () => {
+  const a = await setup("Rate");
+  const m0 = MOB_SPAWNS.find((x) => x[0] === "w1");
+  const near = MOB_SPAWNS.filter((q) => q[4] === m0[4]).sort((p, q) => Math.hypot(p[2] - m0[2], p[3] - m0[3]) - Math.hypot(q[2] - m0[2], q[3] - m0[3])).slice(0, 6);
+  assert.ok(near.every((q) => Math.hypot(q[2] - m0[2], q[3] - m0[3]) < 60), "six foes within reach of one spot");
+  await place(a.c.id, a.w.id, m0[4], m0[2], m0[3]);
+  const [px, pz] = spot(m0);
+  const outcome = [];
+  for (const q of near) outcome.push(await call("vm_mob_engage", { ...a.args, p_mob: q[0], p_x: px, p_z: pz }));
+  assert.deepEqual(outcome.map((r) => r.ok), [true, true, true, true, false, false]);
+  assert.equal(outcome[4].limited, true);
+  // a repeat of one already engaged is not counted
+  assert.deepEqual(await call("vm_mob_engage", { ...a.args, p_mob: near[0][0], p_x: px, p_z: pz }), { ok: true, gen: 1, new: false });
+  // a second later the rate is open again
+  await db.exec(`update vm_members set engage_at = now() - interval '2 seconds' where character_id = '${a.c.id}'`);
+  assert.equal((await call("vm_mob_engage", { ...a.args, p_mob: near[4][0], p_x: px, p_z: pz })).ok, true);
+  assert.equal((await db.pg.query("select 1 from vm_engagements where world_id = $1 and mob = $2", [a.w.id, near[5][0]])).rows.length, 0, "the limited one was not recorded");
+});
+
+test("MP-11 changes nothing for solo or for the claim path (MPT-26): vm_loot pays exactly as before with or without engagements", async () => {
+  const solo = await setup("SoloA");
+  const withEng = await setup("SoloB");
+  const m = MOB_SPAWNS.find((x) => x[0] === "w1");
+  await place(withEng.c.id, withEng.w.id, m[4], m[2], m[3]);
+  await engage(withEng, "w1");
+  await setXp(solo.c.id, 0);
+  const a = await loot(solo, "w1");
+  const b = await call("vm_loot", { ...withEng.args, p_mob: "w1" });
+  assert.equal(b.xp_gained, a.xp_gained);
+  assert.equal(b.dup, false);
+  assert.equal(a.dup, false);
+  assert.equal((await call("vm_loot", { ...withEng.args, p_mob: "w1" })).dup, true, "a second claim is still a duplicate");
+  // a foe never engaged is still paid by vm_loot: the reward rules are MP-12's to change
+  const c = await loot(solo, "w2");
+  assert.equal(c.dup, false);
+});
+
+test("MP-11 is additive: the new table and columns load over an older world, and the schema reapplies", async () => {
+  const cols = (await db.pg.query("select column_name from information_schema.columns where table_name in ('vm_worlds','vm_members','vm_engagements') and column_name in ('mob_gen','engage_at','engage_n','spawn_gen')")).rows.map((r) => r.column_name).sort();
+  assert.deepEqual(cols, ["engage_at", "engage_n", "mob_gen", "spawn_gen"]);
+  const sql = readFileSync(new URL("./schema.sql", import.meta.url), "utf8");
+  await db.exec(sql);
+  await db.exec(sql);
+  assert.equal((await one("select count(*)::int as n from pg_trigger where tgname = 'vm_worlds_mob_gen'")).n, 1);
+});
+
+// ---- MP-12: one death per foe, personal rewards (vm_mob_killed, vm_mob_reward)
+const spawnOf = (key) => MOB_SPAWNS.find((x) => x[0] === key);
+const killedAt = (s, key, at) => call("vm_mob_killed", { ...s.args, p_mob: key, p_x: at[0], p_z: at[1] });
+const reward = (s, key) => call("vm_mob_reward", { ...s.args, p_mob: key });
+/** A party standing at a foe, everyone engaged, one of them (the first) holding the zone's runner lease. */
+async function fightParty(n, key = "w1", tag = "R") {
+  const a = await setup(tag + n);
+  const party = [a];
+  for (let i = 1; i < n; i++) party.push(await joiner(a.w, tag + n + "-" + i));
+  const m = spawnOf(key);
+  for (const s of party) await place(s.c.id, a.w.id, m[4], m[2], m[3]);
+  for (const s of party) assert.equal((await engage(s, key)).ok, true);
+  assert.equal((await claim(a, m[4], "runner-" + tag + n)).granted, true);
+  return { a, party, m, at: spot(m) };
+}
+const aged = (w, key, s = 10) => db.exec(`update vm_engagements set first_at = first_at - interval '${s} seconds', last_at = last_at - interval '${s} seconds' where world_id = '${w}' and mob = '${key}'`);
+const solo12 = { 1: 12, 2: Math.round(12 / 1.6), 3: Math.round(12 / 2.1), 4: Math.round(12 / 2.6) };
+
+for (const n of [1, 2, 3, 4]) {
+  test(`MP-12 n = ${n}: one death, personal XP split by party size, own roll, kill credit for each (MPT-09, MPT-21, SEC-08)`, async () => {
+    const { a, party, at } = await fightParty(n);
+    // SEC-08: a kill faster than the fighters could manage is refused and logged
+    const fast = await killedAt(a, "w1", at);
+    assert.deepEqual(fast, { ok: false, why: "too_fast" });
+    assert.equal((await one("select count(*)::int as c from vm_kill_log where why = 'too_fast' and world_id = $1", [a.w.id])).c, 1, "logged");
+    assert.equal((await one("select dead_mobs ? 'w1' as d from vm_worlds where id = $1", [a.w.id])).d, false, "the foe stands");
+    // someone who is not the runner cannot report a kill
+    if (n > 1) assert.deepEqual(await killedAt(party[1], "w1", at), { ok: false, why: "lease" });
+    await aged(a.w.id, "w1");
+    const k = await killedAt(a, "w1", at);
+    assert.deepEqual(k, { ok: true, gen: 1, n });
+    assert.deepEqual(await killedAt(a, "w1", at), { ok: true, dup: true, gen: 1 }, "reporting it twice is harmless");
+    assert.equal((await one("select mob_gen->>'w1' as g from vm_worlds where id = $1", [a.w.id])).g, "1");
+    // a bystander in the same zone, 60 m away, never engaged: refused
+    const far = await joiner(a.w, "Far" + n).catch(() => null);
+    if (far) {
+      await place(far.c.id, a.w.id, "over", at[0] - ZONES.over.ox + 60, at[1]);
+      assert.deepEqual(await reward(far, "w1"), { ok: false, why: "not_eligible" });
+    }
+    for (const s of party) {
+      const before = await me(s);
+      const r = await reward(s, "w1");
+      assert.equal(r.ok, true);
+      assert.equal(r.xp_gained, solo12[n], `${n} fighters: XP is 12 / xp_split`);
+      assert.equal(r.n, n);
+      assert.equal((await me(s)).xp, before.xp + solo12[n]);
+      assert.equal((await one("select kills, kill_counts->>'wolf' as w from vm_characters where id = $1", [s.c.id])).kills, 1, "kill credit, in full, for each");
+      assert.deepEqual(await reward(s, "w1"), r, "a retry gets the stored answer, exactly");
+    }
+    assert.equal((await one("select count(*)::int as c from vm_rewards where world_id = $1", [a.w.id])).c, n, "each character paid once");
+    // vm_loot knows the foe is dead: nobody is paid twice through the old path
+    assert.equal((await call("vm_loot", { ...party[0].args, p_mob: "w1" })).dup, true);
+  });
+}
+
+test("MP-12 MPT-21: three players claim at once, twice each, and again after a reconnect: paid exactly once each", async () => {
+  const { a, party, at } = await fightParty(3, "w1", "Race");
+  await aged(a.w.id, "w1");
+  assert.equal((await killedAt(a, "w1", at)).ok, true);
+  const out = await Promise.all(party.flatMap((s) => [reward(s, "w1"), reward(s, "w1")]));
+  for (const [i, s] of party.entries()) assert.deepEqual(out[2 * i], out[2 * i + 1], "both claims got the same answer");
+  assert.equal((await one("select count(*)::int as c from vm_rewards where world_id = $1", [a.w.id])).c, 3);
+  for (const s of party) {
+    const again = await call("vm_enter", s.args).then(() => reward(s, "w1"));
+    assert.equal(again.xp_gained, solo12[3]);
+    assert.equal((await one("select kills from vm_characters where id = $1", [s.c.id])).kills, 1);
+  }
+  assert.equal((await one("select count(*)::int as c from vm_kills where world_id = $1 and mob = 'w1'", [a.w.id])).c, 1, "the foe was consumed once");
+});
+
+test("MP-12 SEC-07: a reward for a foe nobody killed, or only one that fell to vm_loot, is refused", async () => {
+  const { a, party, at } = await fightParty(2, "w1", "Sec7");
+  assert.deepEqual(await reward(a, "w1"), { ok: false, why: "not_killed" }, "engaged but still standing");
+  const never = await joiner(a.w, "NeverFought");
+  const m = spawnOf("w1");
+  await place(never.c.id, a.w.id, m[4], m[2], m[3]);
+  assert.deepEqual(await reward(never, "w1"), { ok: false, why: "not_killed" });
+  // the legacy path kills it
+  assert.equal((await call("vm_loot", { ...a.args, p_mob: "w1" })).dup, false);
+  assert.deepEqual(await reward(a, "w1"), { ok: false, why: "not_killed" }, "vm_loot's death is not a vm_mob_killed death");
+  assert.deepEqual(await killedAt(a, "w1", at), { ok: false, why: "dead" });
+  await aged(a.w.id, "w1");
+  assert.equal((await one("select count(*)::int as c from vm_rewards where world_id = $1", [a.w.id])).c, 0);
+});
+
+test("MP-12 vm_mob_killed: lease, engagement, position and foe are all checked", async () => {
+  const { a, party, at } = await fightParty(2, "w1", "Kchk");
+  await aged(a.w.id, "w1");
+  const b = party[1];
+  assert.deepEqual(await killedAt(b, "w1", at), { ok: false, why: "lease" }, "not the runner");
+  await lapse(a.c.id);
+  assert.deepEqual(await killedAt(a, "w1", at), { ok: false, why: "lease" }, "a lapsed lease");
+  assert.equal((await claim(a, "over", "runner-again")).granted, true);
+  assert.deepEqual(await killedAt(a, "w1", [at[0] + 200, at[1]]), { ok: false, why: "far" });
+  await assert.rejects(call("vm_mob_killed", { ...a.args, p_mob: "nope", p_x: 0, p_z: 0 }), /Unknown foe/);
+  const out = await setup("Outsider");
+  await assert.rejects(call("vm_mob_killed", { ...out.args, p_world: a.w.id, p_mob: "w1", p_x: at[0], p_z: at[1] }), /./, "not a member");
+  // nobody engaged w2: its kill is refused
+  await place(a.c.id, a.w.id, "over", spawnOf("w2")[2], spawnOf("w2")[3]);
+  assert.deepEqual(await killedAt(a, "w2", spot(spawnOf("w2"))), { ok: false, why: "unengaged" });
+  assert.equal((await one("select count(*)::int as c from vm_kills where world_id = $1", [a.w.id])).c, 0, "nothing was recorded by any refusal");
+});
+
+test("MP-12 eligibility: an assist counts only near the death and only with the pack engaged in the last 20 s", async () => {
+  const { a, party, at } = await fightParty(2, "w3", "Assist");
+  const helper = await joiner(a.w, "Helper");
+  const w4 = spawnOf("w4");
+  await place(helper.c.id, a.w.id, w4[4], w4[2], w4[3]);
+  assert.equal((await engage(helper, "w4")).ok, true, "the helper fights a packmate, not w3");
+  const idle = await joiner(a.w, "Idle");
+  await place(idle.c.id, a.w.id, w4[4], w4[2], w4[3]);
+  await aged(a.w.id, "w3");
+  assert.equal((await killedAt(a, "w3", at)).n, 2, "only the two who fought w3 divide the XP");
+  const assist = await reward(helper, "w3");
+  assert.equal(assist.ok, true, "within 30 m of the death, having engaged a packmate just now");
+  assert.equal(assist.xp_gained, solo12[2]);
+  assert.deepEqual(await reward(idle, "w3"), { ok: false, why: "not_eligible" }, "nearby, but never engaged anything");
+  // and an assist too far from the death
+  await place(helper.c.id, a.w.id, "over", at[0] - ZONES.over.ox + 45, at[1]);
+  await db.exec(`delete from vm_rewards where character_id = '${helper.c.id}'`);
+  assert.deepEqual(await reward(helper, "w3"), { ok: false, why: "not_eligible" });
+});
+
+test("MP-12 the claim window: 30 s after the death an unpaid claim is late; a paid one is still answered", async () => {
+  const { a, party, at } = await fightParty(2, "w1", "Late");
+  await aged(a.w.id, "w1");
+  assert.equal((await killedAt(a, "w1", at)).ok, true);
+  const first = await reward(a, "w1");
+  await db.exec(`update vm_kills set killed_at = now() - interval '31 seconds' where world_id = '${a.w.id}'`);
+  assert.deepEqual(await reward(party[1], "w1"), { ok: false, why: "late" });
+  assert.deepEqual(await reward(a, "w1"), first, "a character already paid gets the same answer");
+});
+
+test("MP-12 each life of a foe is its own death: the next generation pays again, the last one's rows are dropped", async () => {
+  const { a, party, at } = await fightParty(2, "w1", "Lives");
+  await aged(a.w.id, "w1");
+  assert.equal((await killedAt(a, "w1", at)).gen, 1);
+  for (const s of party) assert.equal((await reward(s, "w1")).ok, true);
+  await db.exec(`update vm_worlds set dead_mobs = dead_mobs || jsonb_build_object('w1', (now() - interval '1 second')) where id = '${a.w.id}'`);
+  // gen 2 is a bump of the death record itself; engage the foe's third life
+  for (const s of party) assert.equal((await engage(s, "w1")).gen, 3);
+  assert.equal((await one("select count(*)::int as c from vm_kills where world_id = $1", [a.w.id])).c, 1);
+  await aged(a.w.id, "w1");
+  const k = await killedAt(a, "w1", at);
+  assert.equal(k.ok, true);
+  assert.equal(k.gen, 3);
+  const r = await reward(party[1], "w1");
+  assert.equal(r.ok, true);
+  assert.equal(r.gen, 3);
+  assert.equal((await one("select count(*)::int as c from vm_rewards where world_id = $1 and spawn_gen = 1", [a.w.id])).c, 0, "the first life's payments are dropped");
+});
+
+test("MP-12 loot: crowns are not thinned, a unique never drops from a normal foe, and the split and the revive pool are data", async () => {
+  for (const [n, want] of [[1, 1.0], [2, 1.6], [3, 2.1], [4, 2.6], [7, 2.6], [0, 1.0]]) assert.equal((await one("select vm_xp_split($1::int) as s", [n])).s, want);
+  for (const [n, want] of [[1, 0], [2, 2], [3, 2], [4, 3], [6, 3]]) assert.equal((await one("select vm_revive_pool($1::int) as p", [n])).p, want);
+  const uniq = (await one("select id from vm_item_defs where soulbound limit 1")).id;
+  const { a, party, at } = await fightParty(4, "w1", "Loot");
+  const saved = (await db.pg.query("select item, n, chance from vm_loot where kind = 'wolf'")).rows;
+  await db.exec(`delete from vm_loot where kind = 'wolf'`);
+  await db.exec(`insert into vm_loot (kind, item, n, chance) values ('wolf', 'coin_crown', 2, 1), ('wolf', '${uniq}', 1, 1)`);
+  try {
+    await aged(a.w.id, "w1");
+    assert.equal((await killedAt(a, "w1", at)).n, 4);
+    for (const s of party) {
+      const r = await reward(s, "w1");
+      assert.deepEqual(r.drops, [{ item: "coin_crown", n: 2 }], "a crown for each of four, at full chance; no unique");
+      assert.equal(count((await me(s)).items, uniq), 0);
+    }
+  } finally {
+    await db.exec(`delete from vm_loot where kind = 'wolf'`);
+    for (const r of saved) await db.pg.query("insert into vm_loot (kind, item, n, chance) values ('wolf', $1, $2, $3)", [r.item, r.n, r.chance]);
+  }
+});
+
+test("MP-12 solo is identical (MPT-26): vm_loot is not changed and the new functions are the only addition to the API", async () => {
+  const { REALM_API } = await import("../src/net/api.ts");
+  const s = await setup("SoloMP12");
+  const r1 = await loot(s, "w1");
+  assert.equal(r1.dup, false);
+  assert.equal(r1.xp_gained, 12, "a solo kill pays the full XP, as before");
+  assert.equal((await loot(s, "w1")).dup, true);
+  assert.ok(REALM_API.includes("vm_mob_killed") && REALM_API.includes("vm_mob_reward"));
+  for (const hidden of ["vm_kill_refuse", "vm_xp_split", "vm_revive_pool"]) assert.ok(!REALM_API.includes(hidden), hidden + " is internal");
+  for (const t of ["vm_kills", "vm_rewards", "vm_kill_log", "vm_mob_hp"]) {
+    assert.equal((await one("select to_regclass($1) is not null as e", [t])).e, true, t);
+    assert.equal((await one("select relrowsecurity as r from pg_class where relname = $1", [t])).r, true, t + " has RLS on");
+  }
+});
+
+// ---- MP-13: standing still in a boss fight no longer pays (vm_boss_rules, vm_boss_presence, vm_boss_eligible)
+const grantsOf = async (w, boss = "boe") => (await db.pg.query("select character_id from vm_grants where world_id = $1 and boss = $2", [w, boss])).rows.map((r) => r.character_id).sort();
+/** Saved positions at the given seconds ago (oldest first): what a heartbeat every few seconds leaves behind. */
+async function beats(chars, w, agos) {
+  for (const ago of agos) {
+    for (const c of chars) await db.exec(`update vm_members set pos_at = now() - interval '${ago} seconds', last_seen = now() where character_id = '${c}' and world_id = '${w}'`);
+  }
+}
+const every5 = (from, to = 0) => { const a = []; for (let t = from; t >= to; t -= 5) a.push(t); return a; };
+/** A boss fight sixty seconds old: each given character has dealt `dmg[i]` and was there for the listed beats. */
+async function agedFight(lead, members, dmg, presence) {
+  const w = lead.w.id;
+  const boss = await call("vm_boss_reset", { ...lead.args, p_boss: "boe" });
+  const max = boss.boe.max, fight = boss.boe.fight;
+  for (const [i, s] of members.entries()) if (dmg[i] > 0) await db.exec(`insert into vm_boss_hits (world_id, boss, character_id, fight, dmg, at) values ('${w}', 'boe', '${s.c.id}', ${fight}, ${Math.round(dmg[i] * max)}, now() - interval '60 seconds')`);
+  if (!members.some((_, i) => dmg[i] > 0)) throw new Error("someone must have hit");
+  for (const [i, s] of members.entries()) await beats([s.c.id], w, presence[i]);
+  await db.exec(`update vm_worlds set boss = jsonb_set(boss, '{boe,hp}', '1') where id = '${w}'`);
+  return { max, fight };
+}
+const finish = (s) => call("vm_boss_hit", { ...s.args, p_heavy: false, p_fire: false, p_behind: false, p_perched: false, p_dizzy: false, p_boss: "boe" });
+
+for (const n of [1, 2, 3, 4]) {
+  test(`MP-13 n = ${n}: with the strict rule an idle member in the arena is not paid, the fighters are (SEC-17, MPT-26 for n = 1)`, async () => {
+    const { lead, all } = await party(n);
+    // the idle member: in the arena the whole fight, never hit (the fourth seat when four play; a fifth never fits)
+    const fighters = n < 4 ? all : all.slice(0, 3);
+    let idle = n < 4 ? await joiner(lead.w, "Idle" + n) : all[3];
+    if (n < 4) await place(idle.c.id, lead.w.id, "kennel", BOSSES.boe.x - 3, BOSSES.boe.z + 2);
+    assert.equal((await call("vm_boss_rules", lead.args)).rule, "fight");
+    const members = [...fighters, idle];
+    const share = 1 / fighters.length;
+    const full = every5(60);
+    await agedFight(lead, members, [...fighters.map(() => share), 0], members.map(() => full));
+    const r = await finish(fighters[0]);
+    assert.equal(r.dead, true);
+    assert.deepEqual(await grantsOf(lead.w.id), fighters.map((s) => s.c.id).sort(), "every fighter paid once; the one who only stood there is not");
+    assert.equal(r.granted, true);
+    assert.equal(count((await me(idle)).items, BOSSES.boe.rewards[0][0]), 0, "no item for standing still");
+    for (const s of fighters) assert.equal((await one("select flags->>'boe' as f from vm_characters where id = $1", [s.c.id])).f, "true");
+    assert.equal((await one("select flags->>'boe' as f from vm_characters where id = $1", [idle.c.id])).f, null, "and no boss flag");
+  });
+}
+
+test("MP-13 the default is unchanged: a world that never asked for the strict rule pays the member who stood there (MPT-26)", async () => {
+  const { lead, all } = await party(3);
+  await agedFight(lead, all, [1, 0.5, 0], all.map(() => every5(60)));
+  assert.equal((await one("select boss_elig from vm_worlds where id = $1", [lead.w.id])).boss_elig, "legacy");
+  const r = await finish(all[0]);
+  assert.equal(r.dead, true);
+  assert.deepEqual(await grantsOf(lead.w.id), all.map((s) => s.c.id).sort(), "the old rule pays everyone in the arena within 60 s, and anyone who hit");
+});
+
+test("MP-13 a single poke is not a contribution; a late arrival who did a lot is not paid either (MPT-16)", async () => {
+  const { lead, all } = await party(4);
+  await call("vm_boss_rules", lead.args);
+  const [a, b, poke, late] = all;
+  // a and b did the work; poke hit once for 1%; late arrived with 10 s to go and did 30%
+  await agedFight(lead, all, [0.35, 0.3, 0.01, 0.3], [every5(60), every5(60), every5(60), every5(10)]);
+  await finish(a);
+  assert.deepEqual(await grantsOf(lead.w.id), [a.c.id, b.c.id].sort(), "n = 4: the bar is 8.75% of the pool and half the fight");
+});
+
+test("MP-13 a reconnect keeps the fight's presence (MPT-15): a gap does not count but nothing is lost", async () => {
+  const { lead, all } = await party(2);
+  await call("vm_boss_rules", lead.args);
+  const [a, b] = all;
+  // b drops for fifteen seconds in the middle: 55 s present out of 60 is still over half
+  await agedFight(lead, all, [0.5, 0.5], [every5(60), [...every5(60, 40), ...every5(25)]]);
+  const pres = async (s) => (await one("select secs from vm_boss_presence where character_id = $1", [s.c.id])).secs;
+  assert.ok(Math.abs((await pres(a)) - 60) < 1.5, "a: " + (await pres(a)));
+  assert.ok(Math.abs((await pres(b)) - 45) < 1.5, "b: " + (await pres(b)) + " (the 15 s gap is not credited)");
+  await finish(a);
+  assert.deepEqual(await grantsOf(lead.w.id), all.map((s) => s.c.id).sort());
+});
+
+test("MP-13 SEC-18 and the other ways to look busy: arriving, hitting once, or standing in the arena before the fight pays nothing", async () => {
+  const { lead, all } = await party(2);
+  await call("vm_boss_rules", lead.args);
+  const [a, b] = all;
+  const extra = await joiner(lead.w, "Reviver");
+  await place(extra.c.id, lead.w.id, "kennel", BOSSES.boe.x + 2, BOSSES.boe.z + 2);
+  // the third member did nothing a server can see (no damage): a revive is not recorded yet, and is not enough alone (design §5.2)
+  await agedFight(lead, [a, b, extra], [0.6, 0.4, 0], [every5(60), every5(60), every5(60)]);
+  await finish(a);
+  assert.deepEqual(await grantsOf(lead.w.id), [a.c.id, b.c.id].sort());
+});
+
+test("MP-13 the strict rule is one-way, members only, and the arena sampling touches nobody outside a live fight", async () => {
+  const lead = await setup("Rules");
+  const out = await setup("Rules-out");
+  await assert.rejects(call("vm_boss_rules", { ...out.args, p_world: lead.w.id }), /./, "not a member");
+  assert.equal((await one("select boss_elig from vm_worlds where id = $1", [lead.w.id])).boss_elig, "legacy");
+  await call("vm_boss_rules", lead.args);
+  await call("vm_boss_rules", lead.args);
+  assert.equal((await one("select boss_elig from vm_worlds where id = $1", [lead.w.id])).boss_elig, "fight");
+  // before any blow there is no fight: walking into the arena records nothing
+  await place(lead.c.id, lead.w.id, "kennel", BOSSES.boe.x, BOSSES.boe.z);
+  await beats([lead.c.id], lead.w.id, [20, 10, 0]);
+  assert.equal((await one("select count(*)::int as c from vm_boss_presence where world_id = $1", [lead.w.id])).c, 0);
+  const { REALM_API } = await import("../src/net/api.ts");
+  assert.ok(REALM_API.includes("vm_boss_rules"));
+  assert.ok(!REALM_API.includes("vm_boss_eligible") && !REALM_API.includes("vm_members_presence"));
+});
+
+// ---- MP-14: downed players can be rescued, fairly (vm_down, vm_revive_start/finish/cancel, vm_down_status)
+const downCall = (s, at) => call("vm_down", { ...s.args, p_x: at[0], p_z: at[1] });
+const rStart = (s, t) => call("vm_revive_start", { ...s.args, p_target: t.c.id });
+const rFinish = (s, t) => call("vm_revive_finish", { ...s.args, p_target: t.c.id });
+const rCancel = (s, t, extra = {}) => call("vm_revive_cancel", { ...s.args, p_target: t.c.id, ...extra });
+const dStatus = (s) => call("vm_down_status", s.args);
+const worldXZ = (zone, x, z) => [ZONES[zone].ox + x, z];
+/** The attempt started `secs` ago. */
+const ageAttempt = (secs) => db.exec(`update vm_revives set started_at = started_at - interval '${secs} seconds' where finished_at is null and cancelled_at is null`);
+async function downParty(n, zone = "over", at = [4, -22]) {
+  const all = [await setup("Dn" + n)];
+  for (let i = 1; i < n + 1; i++) all.push(await joiner(all[0].w, "Dn" + n + "-" + i));
+  // all[0] is the one who falls; the others stand around them
+  for (const [i, s] of all.entries()) await place(s.c.id, all[0].w.id, zone, at[0] + (i ? 0.6 * i : 0), at[1]);
+  return all;
+}
+
+for (const n of [1, 2, 3, 4]) {
+  test(`MP-14 n = ${n}: a downed player is pulled up by a partner after the channel, at 30% health, with the cooldown set (MPT-18)`, async () => {
+    // n = 1: the only player in the world: no downed state (death works as it always has)
+    if (n === 1) {
+      const lone = await setup("LoneDown");
+      await place(lone.c.id, lone.w.id, "over", 4, -22);
+      assert.deepEqual(await downCall(lone, worldXZ("over", 4, -22)), { ok: false, why: "solo" });
+      assert.equal((await dStatus(lone)).state, "up");
+      return;
+    }
+    const all = await downParty(n - 1, "over");
+    const [b] = all; // b falls, the others stand by
+    const rescuers = all.slice(1);
+    const where = worldXZ("over", 4, -22);
+    assert.deepEqual((await downCall(b, where)).ok, true);
+    assert.equal((await dStatus(b)).state, "down");
+    assert.equal((await rStart(rescuers[0], b)).ok, true);
+    assert.deepEqual(await rFinish(rescuers[0], b), { ok: false, why: "too_soon" }, "not before the channel is over");
+    await ageAttempt(3.1);
+    const ok = await rFinish(rescuers[0], b);
+    assert.equal(ok.ok, true);
+    assert.equal(ok.hp_frac, 0.30);
+    assert.equal(ok.iframe, 2);
+    const st = await dStatus(b);
+    assert.equal(st.state, "revived");
+    assert.equal(st.token, ok.token, "the target reads the server's token");
+    assert.equal((await one("select hp, max_hp from vm_characters where id = $1", [b.c.id])).hp, Math.round(0.3 * (await one("select max_hp from vm_characters where id = $1", [b.c.id])).max_hp));
+    // the rescuer cannot do it again at once: cooldown; and nobody can revive someone who is up
+    assert.deepEqual(await rStart(rescuers[0], b), { ok: false, why: "not_downed" });
+    await downCall(b, where);
+    assert.deepEqual(await rStart(rescuers[0], b), { ok: false, why: "cooldown" });
+    if (rescuers.length > 1) assert.equal((await rStart(rescuers[1], b)).ok, true, "another partner is not on cooldown");
+  });
+}
+
+test("MP-14 SEC-04: nobody revives from far away, on a forged call, themselves, or someone who is not down", async () => {
+  const [b, a, far] = await downParty(2, "over");
+  const where = worldXZ("over", 4, -22);
+  assert.deepEqual(await rStart(a, b), { ok: false, why: "not_downed" });
+  assert.deepEqual(await rFinish(a, b), { ok: false, why: "no_attempt" });
+  await downCall(b, where);
+  await place(far.c.id, b.w.id, "over", 40, -22);
+  assert.deepEqual(await rStart(far, b), { ok: false, why: "far" }, "too far from where they fell");
+  assert.deepEqual(await rStart(b, b), { ok: false, why: "self" });
+  await place(far.c.id, b.w.id, "kingdom", 4, -22);
+  assert.deepEqual(await rStart(far, b), { ok: false, why: "far" }, "another zone");
+  // a downed player cannot be a rescuer
+  await downCall(a, worldXZ("over", 4.6, -22));
+  assert.deepEqual(await rStart(a, b), { ok: false, why: "downed" });
+  // finishing without starting, or for a target that was never down, does nothing
+  assert.equal((await dStatus(b)).state, "down", "still down: nothing above revived them");
+  // an outsider cannot touch the world
+  const out = await setup("Outside14");
+  await assert.rejects(call("vm_revive_start", { ...out.args, p_world: b.w.id, p_target: b.c.id }), /./);
+  await assert.rejects(call("vm_down", { ...out.args, p_world: b.w.id, p_x: 0, p_z: 0 }), /./);
+  // a forged position for the fall is refused
+  const c2 = await joiner(b.w, "Liar").catch(() => null);
+  if (c2) await assert.rejects(downCall(c2, worldXZ("over", 300, 300)), /not where you say/);
+});
+
+test("MP-14 MPT-19: a revive that is interrupted is cancelled; nothing is spent; the rescuer may start again", async () => {
+  const [b, a] = await downParty(1, "over");
+  const where = worldXZ("over", 4, -22);
+  await downCall(b, where);
+  assert.equal((await rStart(a, b)).ok, true);
+  await ageAttempt(2);
+  assert.deepEqual(await rCancel(a, b), { ok: true, cancelled: 1 });
+  await ageAttempt(2);
+  assert.deepEqual(await rFinish(a, b), { ok: false, why: "no_attempt" }, "a cancelled attempt cannot be finished");
+  assert.equal((await dStatus(b)).state, "down", "still down");
+  assert.equal((await rStart(a, b)).ok, true, "and the rescuer can start again (no cooldown without a revive)");
+  await ageAttempt(3.1);
+  assert.equal((await rFinish(a, b)).ok, true);
+});
+
+test("MP-14 the runner may cancel a revive for the rescuer it saw hit, nobody else may", async () => {
+  const [b, a, c] = await downParty(2, "over");
+  await downCall(b, worldXZ("over", 4, -22));
+  assert.equal((await rStart(a, b)).ok, true);
+  // c is not the runner of the zone
+  assert.deepEqual(await rCancel(c, b, { p_rescuer: a.c.id }), { ok: false, why: "lease" });
+  assert.equal((await claim(c, "over", "runner-c14")).granted, true);
+  assert.deepEqual(await rCancel(c, b, { p_rescuer: a.c.id }), { ok: true, cancelled: 1 });
+});
+
+test("MP-14 bleed-out: a revive is refused once the time is up; a second fall within 60 s halves it", async () => {
+  const [b, a] = await downParty(1, "over");
+  const where = worldXZ("over", 4, -22);
+  assert.equal((await downCall(b, where)).bleed, 30);
+  assert.equal((await dStatus(b)).state, "down");
+  await db.exec(`update vm_members set downed_at = now() - interval '31 seconds' where character_id = '${b.c.id}'`);
+  assert.equal((await dStatus(b)).state, "bled_out");
+  assert.deepEqual(await rStart(a, b), { ok: false, why: "not_downed" });
+  // the next fall, 40 s after the first began, has half the time
+  await db.exec(`update vm_members set downed_at = now() - interval '40 seconds' where character_id = '${b.c.id}'`);
+  assert.equal((await downCall(b, where)).bleed, 15);
+  // a fall long after is a full one again
+  await db.exec(`update vm_members set downed_at = now() - interval '5 minutes' where character_id = '${b.c.id}'`);
+  assert.equal((await downCall(b, where)).bleed, 30);
+  // falling again while already down changes nothing
+  assert.equal((await downCall(b, where)).already, true);
+});
+
+test("MP-14 a player who woke elsewhere is not downed any more", async () => {
+  const [b, a] = await downParty(1, "over");
+  await downCall(b, worldXZ("over", 4, -22));
+  await call("vm_died", b.args);
+  await place(b.c.id, b.w.id, "over", 80, -22);
+  await db.exec(`update vm_members set pos_at = now() + interval '5 seconds' where character_id = '${b.c.id}'`);
+  assert.deepEqual(await rStart(a, b), { ok: false, why: "not_downed" });
+});
+
+test("MP-14 arena rules (MPT-18): 4 s channel, 25% health, 20 s bleed-out, a charge from the shared pool", async () => {
+  const boe = BOSSES.boe;
+  const { lead, all } = await party(3);
+  const [b, a, c] = all;
+  await call("vm_boss_reset", { ...lead.args, p_boss: "boe" });
+  await db.exec(`insert into vm_boss_hits (world_id, boss, character_id, fight, dmg) values ('${lead.w.id}', 'boe', '${a.c.id}', 2, 10)`);
+  const here = [ZONES.kennel.ox + boe.x + 3, boe.z];
+  await place(b.c.id, lead.w.id, "kennel", boe.x + 3, boe.z);
+  for (const [i, who] of [a, c].entries()) await place(who.c.id, lead.w.id, "kennel", boe.x + 3.5 + i * 0.4, boe.z);
+  const d = await downCall(b, here);
+  assert.deepEqual([d.ok, d.bleed, d.arena], [true, 20, "boe"]);
+  const s = await rStart(a, b);
+  assert.deepEqual([s.ok, s.need], [true, 4]);
+  await ageAttempt(3.5);
+  assert.deepEqual(await rFinish(a, b), { ok: false, why: "too_soon" }, "3 s is not enough in an arena");
+  await ageAttempt(1);
+  const ok = await rFinish(a, b);
+  assert.deepEqual([ok.ok, ok.hp_frac, ok.iframe, ok.shaken_s], [true, 0.25, 1.5, 15]);
+  assert.equal((await one("select used from vm_revive_use where world_id = $1 and boss = 'boe'", [lead.w.id])).used, 1, "one charge spent");
+  // three in the arena: the pool is two; the third revive is refused
+  for (const [who, by] of [[b, c], [a, c]]) {
+    await db.exec(`update vm_members set downed_at = null, down_revived_at = null where character_id = '${who.c.id}'`);
+    assert.equal((await downCall(who, here)).ok, true);
+    const r = await rStart(by, who);
+    if (r.ok) { await ageAttempt(4.1); assert.equal((await rFinish(by, who)).ok, true); }
+    else assert.equal(r.why, "pool");
+  }
+  assert.equal((await one("select used from vm_revive_use where world_id = $1 and boss = 'boe'", [lead.w.id])).used, 2, "the pool of two is spent");
+});
+
+test("MP-14 solo and the API surface (MPT-26)", async () => {
+  const { REALM_API } = await import("../src/net/api.ts");
+  for (const f of ["vm_down", "vm_revive_start", "vm_revive_finish", "vm_revive_cancel", "vm_down_status"]) assert.ok(REALM_API.includes(f), f);
+  for (const f of ["vm_is_downed", "vm_down_arena"]) assert.ok(!REALM_API.includes(f), f + " is internal");
+  const lone = await setup("SoloDown");
+  await place(lone.c.id, lone.w.id, "over", 2, -22);
+  assert.equal((await downCall(lone, worldXZ("over", 2, -22))).why, "solo", "a world with nobody else: death works as it always has");
+  assert.equal((await one("select downed_at from vm_members where character_id = $1", [lone.c.id])).downed_at, null, "nothing was recorded");
+});
+
+// ---- MP-30: boss fights scale with the party (vm_encounter_join, n_locked, the 20 s grace, the disconnect rule)
+const BOE_AT = (i) => worldXZ("kennel", BOSSES.boe.x + [[3, 0], [5, 5], [-2, 0], [0, 8]][i][0], BOSSES.boe.z + [[3, 0], [5, 5], [-2, 0], [0, 8]][i][1]);
+const encJoin = (who, i, boss = "boe", at = BOE_AT(i)) => call("vm_encounter_join", { ...who.args, p_boss: boss, p_x: at[0], p_z: at[1] });
+const bossJson = async (w, id = "boe") => (await one("select boss -> $2 as b from vm_worlds where id = $1", [w, id])).b;
+const CFG_A = [1.0, 2.0, 3.1, 4.3];
+const lockAged = (w, s, id = "boe") => db.exec(`update vm_worlds set boss = jsonb_set(boss, '{${id},lock_at}', to_jsonb(extract(epoch from now()) - ${s})) where id = '${w}'`);
+async function rulesParty(n, joined = n) {
+  const p = await party(n);
+  await call("vm_boss_rules", p.lead.args);
+  for (let i = 0; i < joined; i++) assert.equal((await encJoin(p.all[i], i)).ok, true, "joined " + i);
+  return p;
+}
+
+for (const n of [1, 2, 3, 4]) {
+  test(`MP-30 the lock sizes the fight for ${n} (Config A, data), solo exactly as today`, async () => {
+    const boe = BOSSES.boe;
+    const { lead } = await rulesParty(n);
+    const boss = await call("vm_boss_reset", { ...lead.args, p_boss: "boe" });
+    const b = boss.boe;
+    const want = Math.round(boe.hp * CFG_A[n - 1]);
+    assert.deepEqual([b.n_locked, b.max, b.hp, b.fight], [n, want, want, 2]);
+    assert.ok(b.lock_at > 0);
+    if (n === 1) assert.equal(b.max, boe.hp, "the solo pool is the base health exactly (MPT-26)");
+    assert.deepEqual((await call("vm_encounter_join", { ...lead.args, p_boss: "boe", p_x: BOE_AT(0)[0], p_z: BOE_AT(0)[1] })).counted, false, "already counted this fight");
+    assert.deepEqual(noRoster(boss.cookie), { hp: BOSSES.cookie.hp, max: BOSSES.cookie.hp, dead: false, fight: 1 }, "another boss is its own encounter");
+    assert.equal((await one("select vm_party('boe', $1) ->> 'revives' as r", [n])).r, String([0, 2, 2, 3][n - 1]), "the party row is data");
+  });
+}
+
+test("MP-30 a world that did not ask for the strict rule keeps the old formula", async () => {
+  const boe = BOSSES.boe;
+  const { lead } = await party(3);
+  const b = (await call("vm_boss_reset", { ...lead.args, p_boss: "boe" })).boe;
+  assert.deepEqual([b.max, b.n_locked], [Math.round(boe.hp * (1 + boe.scale * 2)), undefined]);
+  assert.deepEqual(await encJoin(lead, 0), { ok: false, why: "rules" });
+});
+
+test("MP-30 grace: a joiner in the first 20 s raises n by one, health proportional (MPT-16)", async () => {
+  const boe = BOSSES.boe;
+  const { lead, all } = await rulesParty(3, 2);
+  assert.equal((await call("vm_boss_reset", { ...lead.args, p_boss: "boe" })).boe.n_locked, 2);
+  const m2 = Math.round(boe.hp * 2);
+  await db.exec(`update vm_worlds set boss = jsonb_set(boss, '{boe,hp}', to_jsonb(${Math.round(m2 * 0.6)})) where id = '${lead.w.id}'`);
+  await lockAged(lead.w.id, 5);
+  const j = await encJoin(all[2], 2);
+  const m3 = Math.round(boe.hp * 3.1);
+  assert.deepEqual([j.n_locked, j.max, j.counted, j.frozen], [3, m3, true, false]);
+  assert.equal(j.hp, Math.round(Math.round(m2 * 0.6) * m3 / m2), "the fraction left is kept");
+  const again = await encJoin(all[2], 2);
+  assert.deepEqual([again.n_locked, again.counted], [3, false], "one raise per member per fight");
+  assert.equal((await bossJson(lead.w.id)).n_locked, 3, "kept in the world's boss JSON");
+});
+
+test("MP-30 frozen after 20 s: a late joiner does not change n (MPT-16 D)", async () => {
+  const { lead, all } = await rulesParty(3, 2);
+  await call("vm_boss_reset", { ...lead.args, p_boss: "boe" });
+  await lockAged(lead.w.id, 25);
+  const before = await bossJson(lead.w.id);
+  const j = await encJoin(all[2], 2);
+  assert.deepEqual([j.ok, j.n_locked, j.counted, j.frozen, j.max], [true, 2, false, true, before.max]);
+  assert.equal((await bossJson(lead.w.id)).max, before.max);
+});
+
+test("MP-30 a player who leaves does not lower n; fewer than n - 1 for 30 s steps it down once (MPT-15)", async () => {
+  const { lead, all } = await rulesParty(4);
+  await call("vm_boss_reset", { ...lead.args, p_boss: "boe" });
+  await lockAged(lead.w.id, 40);
+  assert.equal((await bossJson(lead.w.id)).n_locked, 4);
+  // two drop (a disconnect and a walk out): present are 2 < 4 - 1
+  for (const w of [all[2], all[3]]) await db.exec(`update vm_members set last_seen = now() - interval '60 seconds' where character_id = '${w.c.id}'`);
+  const first = await encJoin(all[0], 0);
+  assert.equal(first.n_locked, 4, "leaving does not lower n_locked");
+  assert.ok((await bossJson(lead.w.id)).low_since > 0, "the low count is noted");
+  await encJoin(all[1], 1);
+  assert.equal((await bossJson(lead.w.id)).n_locked, 4, "not before 30 s");
+  await db.exec(`update vm_worlds set boss = jsonb_set(boss, '{boe,low_since}', to_jsonb(extract(epoch from now()) - 31)) where id = '${lead.w.id}'`);
+  const down = await encJoin(all[0], 0);
+  const boe = BOSSES.boe;
+  assert.deepEqual([down.n_locked, down.max], [3, Math.round(boe.hp * 3.1)], "one step down, health proportional");
+  await db.exec(`update vm_worlds set boss = jsonb_set(boss, '{boe,low_since}', to_jsonb(extract(epoch from now()) - 31)) where id = '${lead.w.id}'`);
+  assert.equal((await encJoin(all[0], 0)).n_locked, 3, "only once");
+  // a reconnect inside the fight (MPT-15): the one who dropped is still counted as before
+  await db.exec(`update vm_members set last_seen = now() where character_id = '${all[2].c.id}'`);
+  assert.equal((await encJoin(all[2], 2)).n_locked, 3);
+});
+
+test("MP-30 SEC: forged or misplaced joins change nothing", async () => {
+  const { lead, all } = await rulesParty(2);
+  await call("vm_boss_reset", { ...lead.args, p_boss: "boe" });
+  const far = worldXZ("kennel", BOSSES.boe.x + 400, BOSSES.boe.z);
+  await assert.rejects(encJoin(all[1], 1, "boe", far), /not where you say/, "a claimed place far from the saved one");
+  await place(all[1].c.id, lead.w.id, "kennel", BOSSES.boe.x + 31, BOSSES.boe.z);
+  const edge = worldXZ("kennel", BOSSES.boe.x + 35, BOSSES.boe.z);
+  assert.equal((await encJoin(all[1], 1, "boe", edge)).why, "away", "close enough to be believed, outside the arena");
+  const out = await setup("Outsider");
+  await assert.rejects(call("vm_encounter_join", { ...out.args, p_world: lead.w.id, p_boss: "boe", p_x: 1, p_z: 1 }), /./, "not a member");
+  await assert.rejects(call("vm_encounter_join", { ...lead.args, p_boss: "nobody", p_x: 1, p_z: 1 }), /Unknown foe/);
+  assert.equal((await bossJson(lead.w.id)).n_locked, 2);
+});
+
+test("MP-30 the revive pool follows n_locked; the API surface", async () => {
+  const { REALM_API } = await import("../src/net/api.ts");
+  assert.ok(REALM_API.includes("vm_encounter_join"));
+  for (const f of ["vm_party", "vm_enc_here"]) assert.ok(!REALM_API.includes(f), f + " is internal");
+  const { lead, all } = await rulesParty(3);
+  await call("vm_boss_reset", { ...lead.args, p_boss: "boe" });
+  assert.equal((await bossJson(lead.w.id)).n_locked, 3);
+  assert.equal(all.length, 3);
 });

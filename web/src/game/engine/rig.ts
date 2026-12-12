@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { tag } from "./tag.ts";
+import { swingKeys } from "./procedural-locomotion.ts";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 /**
@@ -781,17 +782,21 @@ export type HumanAction =
   | "none" | "light1" | "light2" | "light3" | "heavy" | "charge" | "cast" | "gather" | "hammer" | "talk" | "hurt"
   | "dodge" | "dead" | "windup" | "thrust" | "cheer" | "sweep" | "march";
 
-export type HumanPose = { t: number; move: number; phase: number; action: HumanAction; at: number; block: boolean; armed: boolean };
+/**
+ * GX-D02 extras, all optional so NPCs, remotes, mobs and bosses pose exactly as before:
+ * `strikeAt` retimes attacks to the combat hit moment, `plant` is the foot-planted thigh swing (rad),
+ * `lean`/`bank`/`brake` are the start, stop and turn blends from `stepGait`.
+ */
+export type HumanPose = { t: number; move: number; phase: number; action: HumanAction; at: number; block: boolean; armed: boolean; strikeAt?: number; plant?: number; lean?: number; bank?: number; brake?: number };
 
 const sinE = (x: number) => Math.sin(x * Math.PI);
 const ease = (x: number) => x * x * (3 - 2 * x);
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
-/** Two-key swing: wind to `a` over the first `split` of the action, then strike to `b`, then recover. */
-function swingKeys(at: number, split: number) {
-  if (at < split) return { w: ease(at / split), s: 0 };
-  const s = (at - split) / (1 - split);
-  return { w: 1, s: ease(Math.min(1, s * 1.6)), r: Math.max(0, (s - 0.6) / 0.4) };
+/** Ankle pitch that keeps the sole level while the foot is planted (stance) and toes down in swing. */
+function footPitch(thigh: number, shin: number, swingVel: number) {
+  const stance = swingVel < 0 ? 1 : 0;
+  return stance * (thigh - shin) * 0.8 + (swingVel > 0 ? 0.18 : 0);
 }
 
 export function poseHuman(p: Poser, pose: HumanPose, dt: number) {
@@ -824,6 +829,25 @@ export function poseHuman(p: Poser, pose: HumanPose, dt: number) {
   let rootY = 0;
   let hipsX = 0;
   let chestX = breathe;
+  let footLift = true;
+  if (pose.plant !== undefined && pose.plant > 0 && (action === "none" || action === "charge" || action === "cast")) {
+    // foot planting: stride-matched swing, knee bends through the swing (forward) half, sole levelled in stance
+    const a = pose.plant;
+    thighL = sw * a;
+    thighR = sw2 * a;
+    const bend = 0.55 + run * 0.6;
+    shinL = Math.max(0, Math.cos(phase)) * bend + 0.04;
+    shinR = Math.max(0, -Math.cos(phase)) * bend + 0.04;
+    footLift = false;
+  }
+  if (pose.lean) lean += pose.lean;
+  if (pose.bank) rootZ += pose.bank;
+  if (pose.brake) {
+    lean -= pose.brake * 0.14;
+    hipsY -= pose.brake * 0.05;
+    armLx -= pose.brake * 0.25;
+    armRx -= pose.brake * 0.25;
+  }
   if (pose.armed && move < 0.3 && action === "none") {
     armRx = -0.35;
     foreR = -0.55;
@@ -837,7 +861,7 @@ export function poseHuman(p: Poser, pose: HumanPose, dt: number) {
   switch (action) {
     case "light1":
     case "light2": {
-      const k = swingKeys(at, 0.3);
+      const k = swingKeys(at, 0.3, pose.strikeAt);
       const dir = action === "light1" ? 1 : -1;
       const wx = -1.5;
       const wz = -0.9 * dir;
@@ -856,7 +880,7 @@ export function poseHuman(p: Poser, pose: HumanPose, dt: number) {
     }
     case "light3":
     case "thrust": {
-      const k = swingKeys(at, 0.35);
+      const k = swingKeys(at, 0.35, pose.strikeAt);
       armRx = lerp(lerp(armRx, -2.7, k.w), -1.05, k.s);
       armRz = -0.15;
       foreR = lerp(-1.0, -0.05, k.s);
@@ -884,7 +908,7 @@ export function poseHuman(p: Poser, pose: HumanPose, dt: number) {
       break;
     }
     case "heavy": {
-      const k = swingKeys(at, 0.2);
+      const k = swingKeys(at, 0.2, pose.strikeAt);
       armRx = lerp(-2.9, -0.55, k.s);
       armLx = lerp(-2.4, -0.7, k.s);
       armRz = -0.2;
@@ -1027,8 +1051,8 @@ export function poseHuman(p: Poser, pose: HumanPose, dt: number) {
   p.set("head", headX * 0.6, headY - chestY * 0.5, 0);
   p.set("armL", armLx, 0, armLz).set("foreL", foreL, 0, 0);
   p.set("armR", armRx, armRy, armRz).set("foreR", foreR, 0, 0);
-  p.set("thighL", -thighL, 0, 0.02).set("shinL", shinL, 0, 0).set("footL", -0.1 + (move > 0.05 ? Math.max(0, Math.sin(phase)) * 0.4 : 0), 0, 0);
-  p.set("thighR", -thighR, 0, -0.02).set("shinR", shinR, 0, 0).set("footR", -0.1 + (move > 0.05 ? Math.max(0, Math.sin(phase + Math.PI)) * 0.4 : 0), 0, 0);
+  p.set("thighL", -thighL, 0, 0.02).set("shinL", shinL, 0, 0).set("footL", -0.1 + (footLift ? (move > 0.05 ? Math.max(0, Math.sin(phase)) * 0.4 : 0) : footPitch(thighL, shinL, Math.cos(phase))), 0, 0);
+  p.set("thighR", -thighR, 0, -0.02).set("shinR", shinR, 0, 0).set("footR", -0.1 + (footLift ? (move > 0.05 ? Math.max(0, Math.sin(phase + Math.PI)) * 0.4 : 0) : footPitch(thighR, shinR, -Math.cos(phase))), 0, 0);
 }
 
 export type QuadAction = "none" | "crouch" | "pounce" | "bite" | "hurt" | "dead" | "graze" | "howl" | "lick";

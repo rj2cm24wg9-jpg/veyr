@@ -7,6 +7,19 @@ import { cuesDue, hitFeedback, isSwing, stepIndex, strideFor, swingHit, trailOn 
 import { sweepArc } from "./systems/combat/sweep";
 import { FeedbackGate, clampHitStop, guardFeedback } from "./systems/combat/impact";
 import type { HitEvent } from "./systems/combat/types";
+import { DAGGER, QUICKSTEP, daggerDuration, openingMul } from "./systems/combat/dagger";
+import { GUARD_BREAK_STAGGER, guardBroken, openRiposte, riposteFor } from "./systems/combat/riposte";
+import { attackDuration, attackOf, attackStamina } from "./systems/combat/movesets";
+import { axeAttack, axeDuration } from "./systems/combat/axe";
+import { finishDamage, finishIframe, finishable } from "./systems/combat/finisher";
+import { altAfterEquip, rollAllowed, swapPlan, swapping } from "./systems/combat/weapon-swap";
+import { hardPoise, isUnaware, openingMulFor } from "./systems/combat/crit-backstab";
+import { specialFor, specialOf, type SpecialKind } from "./systems/combat/charged-run";
+import { rollFor, rollSpeedMul } from "./systems/combat/equip-load";
+import { BARE_BLOCK, HYPER_DAMAGE, blockOf, gsAttack, gsDuration, hyperActive } from "./systems/combat/greatsword";
+import { feelFor } from "./systems/combat/feel";
+import { ff } from "../ui/flags";
+import { switchTarget } from "./systems/combat/lock";
 import { createPost, DEFAULT_GRADE, ZONE_GRADES } from "./engine/post";
 import { ATMOSPHERE, WeatherScaffold, type WeatherKind } from "./engine/atmosphere";
 import * as THREE from "three";
@@ -33,7 +46,7 @@ import { Particles, buildGlows } from "./engine/particles";
 import { ElementsVisuals } from "./engine/elements";
 import { FireLayer, type Fire } from "./vendor/patch-fire/index.js";
 import { Poser, buildRealisticHuman, poseHuman, type ArmourLook, type HumanAction, type HumanLook, type Rig } from "./engine/rig";
-import { advanceHumanGait } from "./engine/procedural-locomotion";
+import { advanceHumanGait, newGait, stepGait, strideAmp } from "./engine/procedural-locomotion";
 import { buildSky } from "./engine/sky";
 import { installIbl } from "./engine/ibl";
 import { blockTex } from "./engine/textures";
@@ -44,6 +57,8 @@ import { HOME, mayRecall } from "./data/home";
 import { revealSurvey } from "./data/discovery";
 import { PORTALS, SHRINES, STATIONS, STATION_NAMES, ZONES, toWorld, zoneAt, type PortalDef, type Station, type ZoneId } from "./data/zones";
 import { buildOverworld, type NodeDef, type Overworld } from "./world/overworld";
+import { buildMeshy20 } from "./world/meshy20";
+import { heldModels } from "./play/weapons";
 import type { SeamNode } from "./world/nodes";
 import { ZONE_BUILDERS, type ZoneBuild, type ZoneEnv } from "./world/zone";
 import "./world/zones/index";
@@ -63,6 +78,9 @@ import type { BossJson, CharacterJson, EnterJson, HeartbeatJson, QuestJson, Real
 import type { SoloBackend } from "../net/solo";
 import { Room, type Bundle, type Ev } from "../net/room";
 import { StageA } from "./systems/net";
+import { EngageQueue, mpB } from "./systems/net/engage";
+import { ClaimQueue, DownWatch, EncounterJoiner, ReviveChannel, REVIVE, standHp } from "./systems/net/events";
+import type { DownAnswer } from "./systems/net/events";
 import type { PeerSession } from "./systems/net/events";
 import { CRIT_MUL, TALENTS, TREES, cleanTalents, learnTalent, talentFree, talentMods, type TalentBook } from "./data/talents";
 import { BOUNTIES, FINDS, pickBounties, type Find } from "./data/explore";
@@ -222,7 +240,7 @@ export type Hud = {
 };
 
 export type Press =
-  | "attackDown" | "attackUp" | "dodge" | "interact" | "blockDown" | "blockUp" | "ember" | "bag" | "close" | "talk" | "wake" | "pause" | "resume" | "endClose" | "rewardClose" | "title" | "heal" | "lock" | "steed";
+  | "attackDown" | "attackUp" | "dodge" | "interact" | "blockDown" | "blockUp" | "ember" | "bag" | "close" | "talk" | "wake" | "pause" | "resume" | "endClose" | "rewardClose" | "title" | "heal" | "lock" | "lockLeft" | "lockRight" | "steed" | "swap";
 
 export type GameApi = {
   dispose: () => void;
@@ -728,6 +746,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let tip: Hud["tip"] = null;
   let tipT = 0;
   let padX = 0;
+  let padFlick = 0;
   let padY = 0;
   let padOn = false;
   const padHeld = new Set<number>();
@@ -735,6 +754,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   /** consecutive connecting hits (Smacko's fourth hit lands twice) and a riposte after a parry (Finlay's Longsword) */
   let hitChain = 0;
   let riposte = 0;
+  /** CB-04 (veyrmarch.ff.riposte): the game-clock second a parry's riposte window closes */
+  let ripUntil = 0;
   let talents: TalentBook = {};
   let tm = talentMods(talents);
   let baseMaxHp = 0;
@@ -771,6 +792,20 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let gateT = 0;
   let gateOpening = false;
   let weightX = 0;
+  /** CB-12: speed scale of the roll in progress, so a longer roll covers the same ground */
+  let rollMul = 1;
+  /** CB-13: the special the swing in progress is (a running or a charged blow), or null */
+  let swingSpecial: SpecialKind | null = null;
+  /** CB-14: the blow being struck takes poise as a heavy one does (a crit, or a backstab on an unaware foe) */
+  let blowHard = false;
+  /** CB-16: the alternate weapon's uid (alt_uid), and when the swap in progress began (-1 for none) */
+  let altUid: string | null = null;
+  let swapAt = -1;
+  const altKey = () => "veyrmarch.alt." + (online?.charId ?? "local");
+  const getAlt = () => {
+    if (!altUid) { try { altUid = localStorage.getItem(altKey()); } catch { /* storage may be off */ } }
+    return altUid;
+  };
   let respawnShrine = false;
   /** shrines this character has rested at in this world (fast travel targets), and where it wakes */
   const discovered = new Set<string>(["hearthfen"]);
@@ -816,6 +851,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     mining: boolean | null;
     /** Stage A receiver rules and the runner lease (MP-01..03); null unless `veyrmarch.ff.mpA` is on */
     sa: StageA | null;
+    /** MP-11: the foes this player has hit, told to the realm once each; null unless `veyrmarch.ff.mpB` is on in a shared world */
+    eng: EngageQueue | null;
+    /** MP-12: kill reports and reward claims; null unless `veyrmarch.ff.mpB` and Stage A are on in a shared world (then vm_loot is not used) */
+    claims: ClaimQueue | null;
+    /** foes seen dead here (cleared, with their claims, when the foe stands again) */
+    reported: Set<string>;
     act1Missions: boolean;
   };
   let online: Online | null = null;
@@ -841,6 +882,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const unloadedMobKeys = new Set<string>();
   const reloadedTimers = new Set<string>();
   let pendingRevive: string | null = null;
+  // MP-14 (veyrmarch.ff.mpB): the realm decides who is downed and who may stand them up
+  const downWatch = new DownWatch();
+  const revChan = new ReviveChannel();
+  let downed = false;
+  const encJoin = new EncounterJoiner();
+  let reviveBusy = false;
   let lastBossSt = "";
   /** A reward that arrived while the player was down or in a menu waits for them. */
   let rewardWaiting = false;
@@ -849,6 +896,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const r2 = (v: number) => Math.round(v * 100) / 100;
 
   // player
+  const playerGait = newGait();
   const P: PlayerState & {
     stam: number; maxStam: number; mana: number; maxMana: number; vx: number; vz: number; kx: number; kz: number; speed: number;
     action: HumanAction; at: number; dur: number; hitAt: number; hitDone: boolean; combo: number; comboT: number; queued: boolean;
@@ -1604,6 +1652,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     homeView = createHomesteadView(world.col);
     homeView.refresh(homestead, homeReady);
     world.root.add(homeView.root);
+    heldModels.hammer = quality !== "low";
+    buildMeshy20(world.root, world.groundAt, world.col, quality);
     zones.set("over", { root: world.root, groundAt: world.groundAt, blocked: world.inRiver, fires: world.fires, lamps: world.lamps, glows: [], nodes: world.nodes, anchors: world.anchors });
     loading = 0.6;
     push();
@@ -2648,6 +2698,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         promptAct = () => {
           if (P.action !== "none") return;
           P.yaw = Math.atan2(r.state.x - P.x, r.state.z - P.z);
+          if (mpB() && online && !online.realm.solo) {
+            beginRevive(r.charId, r.name);
+            return;
+          }
           startAction("gather", 1.1, hitWindow("gather.revive").at);
           pendingRevive = r.cid;
         };
@@ -3471,6 +3525,20 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     audio.ui();
     push();
   }
+  /** CB-06: with a foe held, step the lock to the nearest foe to its left or right on screen (within 16 m). */
+  function switchLock(dir: "left" | "right") {
+    if (mode !== "play" || P.dead || !lockOn) return;
+    const foes = lockCandidates().map((ref) => {
+      const q = "mob" in ref ? ref.mob : ref.boss;
+      return { ref, x: q.x, z: q.z };
+    });
+    const cur = foes.find((f) => sameLock(f.ref, lockOn))?.ref ?? null;
+    const pick = switchTarget(foes, cur, dir, P, camYaw);
+    if (!pick) return;
+    lockOn = pick;
+    audio.ui();
+    push();
+  }
   function updateLock(rdt: number) {
     if (!lockOn) return;
     const t = lockPos();
@@ -3508,7 +3576,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   function attack(heavy: boolean) {
     if (mode !== "play" || P.dead) return;
+    if (ff("cb16") && swapping(playTime - swapAt)) return;
     const w = mainWeapon();
+    // CB-02: with veyrmarch.ff.movesets on, sword, mace and spear (and their mapped families) swing their own moveset
+    const msOn = ff("movesets");
     const cost = Math.round(((heavy ? w.stamHeavy * 1.3 : w.stamLight * 1.4) + 2) * (1 + (MODIFIERS[mainMod()]?.stam ?? 0)));
     if (P.action !== "none" && P.action !== "charge") {
       if (P.action.startsWith("light") && P.at > P.dur * 0.45) P.queued = true;
@@ -3518,16 +3589,35 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       say("Out of breath");
       return;
     }
-    P.stam = Math.max(0, P.stam - cost);
+    // the combo step this press would start, so the moveset can price and time it
+    const step = heavy ? 0 : P.comboT > 0 ? (P.combo % 3) + 1 : 1;
+    const slotNow = heavy ? "heavy" : step === 1 ? "light1" : step === 2 ? "light2" : "light3";
+    // CB-10: with veyrmarch.ff.cb10 on, axes swing their own wide, slower moveset
+    const axeOn = w.family === "axe" && ff("cb10");
+    // CB-11: with veyrmarch.ff.cb11 on, greatswords swing their own slow moveset
+    const gsOn = w.family === "greatsword" && ff("cb11");
+    // CB-13: with veyrmarch.ff.cb13 on, a full-held heavy is a charged attack and a sprinting light a running one
+    const spKind = ff("cb13") ? specialFor(w.family, heavy, P.holdT, P.sprint, Math.hypot(P.vx, P.vz)) : undefined;
+    const spDef = spKind ? specialOf(w.family, spKind) : undefined;
+    swingSpecial = spDef && spKind ? spKind : null;
+    const msDef = spDef ? spDef : axeOn ? axeAttack(slotNow) : gsOn ? gsAttack(slotNow) : msOn ? attackOf(w.family, slotNow) : undefined;
+    const spend = msDef ? attackStamina(msDef, heavy ? w.stamHeavy : w.stamLight, heavy, MODIFIERS[mainMod()]?.stam ?? 0) : cost;
+    if (msDef && P.stam < spend * 0.5) {
+      say("Out of breath");
+      return;
+    }
+    P.stam = Math.max(0, P.stam - spend);
     P.stamT = 0.7;
     softLock();
+    // CB-09: with veyrmarch.ff.cb09 on, daggers use their own quicker moveset
+    const dagger = w.family === "dagger" && ff("cb09");
     if (heavy) {
-      startAction("heavy", 0.62 * swingScale(w), hitWindow("heavy", w.id !== "wpn_fists").at);
+      startAction("heavy", spDef ? spDef.dur : axeOn ? axeDuration("heavy") : gsOn ? gsDuration("heavy") : dagger ? daggerDuration("heavy") : msDef ? attackDuration(w.family, "heavy") : 0.62 * swingScale(w), hitWindow("heavy", w.id !== "wpn_fists").at);
       P.combo = 0;
     } else {
-      P.combo = P.comboT > 0 ? (P.combo % 3) + 1 : 1;
+      P.combo = step;
       const a: HumanAction = P.combo === 1 ? "light1" : P.combo === 2 ? "light2" : "light3";
-      startAction(a, (P.combo === 3 ? 0.5 : 0.38) * swingScale(w), hitWindow(a, w.id !== "wpn_fists").at);
+      startAction(a, spDef ? spDef.dur : axeOn ? axeDuration(a as "light1") : gsOn ? gsDuration(a as "light1") : dagger ? daggerDuration(a as "light1") : msDef ? attackDuration(w.family, a) : (P.combo === 3 ? 0.5 : 0.38) * swingScale(w), hitWindow(a, w.id !== "wpn_fists").at);
     }
     swingCues(-1, 0);
   }
@@ -3571,16 +3661,26 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function resolveSwing() {
     const w = mainWeapon();
     const heavy = P.action === "heavy";
-    const reach = w.range + (heavy ? 0.9 : 0.7);
-    const arc = heavy ? (w.family === "axe" ? 2.3 : 1.7) : w.family === "spear" ? 0.8 : 1.2;
+    const swingSlot = heavy ? "heavy" : (P.action as "light1" | "light2" | "light3");
+    const msDef = ff("movesets") ? attackOf(w.family, swingSlot) : undefined;
+    const dgDef = w.family === "dagger" && ff("cb09") ? (heavy ? DAGGER.heavy : DAGGER.light[Math.max(0, Math.min(2, Number(P.action.slice(5)) - 1))]) : undefined;
+    const axDef = w.family === "axe" && ff("cb10") ? axeAttack(swingSlot) : undefined;
+    const gsDef = w.family === "greatsword" && ff("cb11") ? gsAttack(swingSlot) : undefined;
+    const spDef = swingSpecial && ff("cb13") ? specialOf(w.family, swingSpecial) : undefined;
+    const reach = w.range + (spDef ? spDef.reach : gsDef ? gsDef.reach : axDef ? axDef.reach : dgDef ? dgDef.reach : msDef ? msDef.reach : heavy ? 0.9 : 0.7);
+    const arc = spDef?.arc ?? gsDef?.arc ?? axDef?.arc ?? dgDef?.arc ?? msDef?.arc ?? (heavy ? (w.family === "axe" ? 2.3 : 1.7) : w.family === "spear" ? 0.8 : 1.2);
     const fx = Math.sin(P.yaw);
     const fz = Math.cos(P.yaw);
     const ax = P.x + fx * 0.5;
     const az = P.z + fz * 0.5;
     let hits = 0;
-    const chain = P.action === "light3" ? 1.2 : 1;
+    let swingCrit = false;
+    const chain = spDef ? spDef.dmgMul : gsDef ? gsDef.dmgMul : axDef ? axDef.dmgMul : dgDef ? dgDef.dmgMul : msDef ? msDef.dmgMul : P.action === "light3" ? 1.2 : 1;
     // level, the Black Knight's Oath and a Finlay riposte all add to the weapon's own number
-    const ripo = riposte > 0 ? (w.id === "wpn_finlay_longsword" ? 2 : 1) + tm.riposte : 1;
+    const ripOld = riposte > 0 ? (w.id === "wpn_finlay_longsword" ? 2 : 1) + tm.riposte : 1;
+    // CB-04: with the flag on, any parry opens a 0.8 s riposte for the next light blow; the larger of the two applies
+    const ripNew = ff("riposte") ? riposteFor(ripUntil, playTime, w.family, heavy) : 1;
+    const ripo = Math.max(ripOld, ripNew);
     const dmgBase = strikeDamage({ weapon: w, heavy, skillRank: 0, weakness: false, blocking: false, shield: false, defence: 0 }) * statsFor(level).power * (setWorn("bk") ? 1.15 : 1) * ripo * tm.dmg * (1 + (MODIFIERS[mainMod()]?.dmg ?? 0));
     const tryHit = (x: number, z: number, r: number, hit: (dmg: number) => number, open = false, target = "foe", who?: { x: number; z: number }, height = 1.8) => {
       const dx = x - P.x;
@@ -3602,9 +3702,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
       // a critical blow by luck; an opening by craft (a reeling foe, or a blade in the back)
       const crit = rng() < tm.crit;
+      if (crit) swingCrit = true;
       if (crit) dmg = Math.round(dmg * CRIT_MUL);
-      if (open) dmg = Math.round(dmg * 1.25 * tm.opening);
+      if (open) dmg = Math.round(dmg * (ff("cb14") ? openingMulFor(openWord, !!dgDef, openUnaware) : dgDef ? openingMul(w.family, openWord) : 1.25) * tm.opening);
+      // CB-14: a crit, or a backstab on an unaware foe, takes poise as a heavy blow (veyrmarch.ff.cb14)
+      blowHard = ff("cb14") && hardPoise(crit, open && openWord === "Backstab", openUnaware);
       const dealt = hit(dmg);
+      blowHard = false;
       if (combatLog.length < 2000) combatLog.push({ dmg, dealt, crit, open });
       if (dealt <= 0) return;
       const hx = P.x + (dx / (d || 1)) * Math.min(d, 1.2);
@@ -3625,7 +3729,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (open && !crit) floater(openWord, x, P.y + 2.6, z, "info");
     };
     let openWord = "Opening";
+    let openUnaware = false;
     const opening = (m: Mob) => {
+      openUnaware = isUnaware(m);
       if (m.state === "stagger") return ((openWord = "Reeling"), true);
       // behind it, and it has not turned on you yet
       const l = Math.hypot(P.x - m.x, P.z - m.z) || 1;
@@ -3633,27 +3739,46 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (behind && (m.state === "idle" || m.state === "tell" || m.state === "active" || m.state === "recover")) return ((openWord = "Backstab"), true);
       return false;
     };
-    for (const m of mobs) if (m.alive && m.zone === P.zone) tryHit(m.x, m.z, m.cfg.radius, (d) => onMobHit(m, marked(d, m.kind, heavy), heavy), opening(m), m.key || m.kind, m, m.cfg.height);
+    // CB-15: a staggered humanoid under 30% HP falls to this blow, and the player is untouchable while it plays (veyrmarch.ff.cb15)
+    const foeBlow = (m: Mob, d: number) => {
+      if (ff("cb15") && finishable(m)) {
+        d = finishDamage(m, d);
+        P.iframe = finishIframe(P.iframe);
+        floater("Finisher", m.x, P.y + 2.6, m.z, "crit");
+      }
+      return onMobHit(m, marked(d, m.kind, heavy), heavy);
+    };
+    for (const m of mobs) if (m.alive && m.zone === P.zone) tryHit(m.x, m.z, m.cfg.radius, (d) => foeBlow(m, d), opening(m), m.key || m.kind, m, m.cfg.height);
     const zb = zoneBoss();
     if (zb) {
       if (zb.fighting) tryHit(zb.x, zb.z, 1.1, (d) => bossHit(zb, marked(d, "boss_" + zb.def.id, heavy), heavy, false), false, "boss_" + zb.def.id, zb, 1.8);
-      for (const m of zb.adds) if (m.alive) tryHit(m.x, m.z, m.cfg.radius, (d) => onMobHit(m, marked(d, m.kind, heavy), heavy), opening(m), m.key || m.kind, m, m.cfg.height);
+      for (const m of zb.adds) if (m.alive) tryHit(m.x, m.z, m.cfg.radius, (d) => foeBlow(m, d), opening(m), m.key || m.kind, m, m.cfg.height);
     }
     flashes.arc(ax, P.y + 1.15, az, P.yaw, reach * 0.8, P.action === "light3" || heavy, w.id === "wpn_cookie_blade" ? 0xffb0a0 : 0xffe6b8, P.action === "light2");
     if (hits) {
       if (riposte > 0) riposte = 0;
+      if (ripNew > 1) ripUntil = 0;
       const last = hitEvents[hitEvents.length - 1];
       if (impactGate.take(last)) {
         audio.hit(heavy);
         const fb = hitFeedback(last);
         hitStop = clampHitStop(fb.hitStop);
         shake = Math.max(shake, fb.shake);
+        if (ff("feel")) {
+          // CB-07: by weapon family; shake 0% and haptics off (veyrmarch.shake 0..100, veyrmarch.haptics "0") are honoured
+          const pct = Number(localStorage.getItem("veyrmarch.shake") ?? 100);
+          const fl = feelFor(last, { crit: swingCrit, shakeScale: Number.isFinite(pct) ? pct / 100 : 1, haptics: localStorage.getItem("veyrmarch.haptics") !== "0", baseShake: fb.shake });
+          hitStop = clampHitStop(fl.hitStop);
+          shake = fl.shake;
+          if (fl.haptic > 0 && typeof navigator !== "undefined" && "vibrate" in navigator) navigator.vibrate(fl.haptic);
+        }
       }
       combatT = 3;
     }
   }
 
   function onMobHit(m: Mob, dmg: number, heavy: boolean, fire = false) {
+    online?.eng?.note(m.key, performance.now());
     if (online && m.puppet) {
       // another client runs this foe: show the blow now, let the runner apply it
       if (!m.alive) return 0;
@@ -3666,7 +3791,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
     // a carried name ends it in one blow
     if (carried && sayName(m)) dmg = Math.max(dmg, m.hp * 20);
-    const dealt = m.takeHit(dmg, P.x, P.z, heavy, fire, P);
+    const dealt = m.takeHit(dmg, P.x, P.z, heavy, fire, P, mainWeapon().family, blowHard);
     // Smacko's charged hits and a mace's heavy blows keep foes reeling
     const w = mainWeapon();
     if (heavy && m.alive && (w.id === "wpn_smacko" || w.family === "mace")) m.stagger(w.family === "mace" ? 1.4 : 1.1);
@@ -3679,6 +3804,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       kills++;
       killHeal();
       noteKill(m.kind);
+      forgetEngage(m.key);
       const key = mobKey.get(m);
       if (key && ZONES[m.zone].indoor) deadMobs.add(key);
       const drops: [string, number][] = [];
@@ -3860,6 +3986,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (P.blockT < 0.22 + marks.parry && o.parryable && o.source) {
         o.source.stagger(1.3);
         if (mainWeapon().id === "wpn_finlay_longsword" || tm.riposte > 0) riposte = 3;
+        if (ff("riposte")) ripUntil = openRiposte(playTime);
         audio.parry();
         codex.parries++;
         checkDeeds();
@@ -3870,8 +3997,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         shake = pg.shake;
         return false;
       }
-      d = Math.round(d * (P.shield ? 0.3 : 0.6));
-      P.stam -= dmg * (P.shield ? 0.9 : 1.3) * (setWorn("bk") ? 0.5 : 1) * tm.blockCost;
+      // CB-11: a greatsword blocks without a shield as a half guard (flag off: the bare block)
+      const gb = ff("cb11") ? blockOf(mainWeapon().family, P.shield, true) : null;
+      d = Math.round(d * (P.shield ? 0.3 : gb ? gb.cut : BARE_BLOCK.cut));
+      P.stam -= dmg * (P.shield ? 0.9 : gb ? gb.stam : BARE_BLOCK.stam) * (setWorn("bk") ? 0.5 : 1) * tm.blockCost;
       P.stamT = 0.8;
       audio.block();
       sparks.burst(8, P.x + Math.sin(P.yaw) * 0.6, P.y + 1.2, P.z + Math.cos(P.yaw) * 0.6, 3, 0xffe0b0, 0.3, 0.15);
@@ -3881,10 +4010,22 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         P.blocking = false;
         d = dmg;
         say("Guard broken");
+        // CB-04: a guard broken at 0 stamina staggers the player for 0.9 s
+        if (ff("riposte") && guardBroken(P.stam)) {
+          startAction("hurt", GUARD_BREAK_STAGGER, 2);
+          P.holding = false;
+        }
       }
     }
+    // CB-11: a greatsword heavy in its armoured part shrugs the blow (less damage, no knock-back)
+    const hyper = ff("cb11") && mainWeapon().family === "greatsword" && hyperActive(P.action, P.at / P.dur);
+    if (hyper && d > 0) d = Math.max(1, Math.round(d * HYPER_DAMAGE));
     // armour takes its share of whatever got through
     if (d > 0) d = Math.max(1, Math.round(d * (1 - armourCut(gearDefence())) * (1 - marks.guard)));
+    if (d > 0 && revChan.active) {
+      d = Math.max(1, Math.round(d * revChan.hurtScale()));
+      cancelRevive("hit");
+    }
     P.hp -= d;
     if (riding) dismount(true);
     hurtAt = performance.now();
@@ -3897,7 +4038,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const dx = P.x - sx;
     const dz = P.z - sz;
     const l = Math.hypot(dx, dz) || 1;
-    const k = o.knock ?? 1;
+    const k = hyper ? 0 : (o.knock ?? 1);
     P.kx += (dx / l) * k * 4;
     P.kz += (dz / l) * k * 4;
     if (P.action === "none" || P.action === "charge" || P.action === "gather") {
@@ -3925,6 +4066,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     mode = "dead";
     talk = null;
     audio.death();
+    cancelRevive("died");
+    goDown();
     if (!online)
       for (const m of mobs) {
         m.aggro = false;
@@ -4249,11 +4392,36 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       audio.pickup();
       say("Bandaged. +" + d.heal);
     } else if (d.slot !== "none") {
+      // CB-16: the weapon this replaces becomes the alternate (veyrmarch.ff.cb16)
+      if (ff("cb16") && d.slot === "main") setAlt(altAfterEquip(items, id, getAlt()));
       items = equip(items, id);
       if (online) rpc<{ items: StackJson[] }>("vm_equip", { p_uid: id }, false).then((r) => setItems(r.items)).catch(netError);
       syncGear();
       audio.ui();
     }
+    push();
+  }
+
+  /** CB-16: remember the alternate weapon (alt_uid) beside this character, until the realm saves it (see the PR) */
+  function setAlt(uid: string | null) {
+    altUid = uid;
+    try { if (uid) localStorage.setItem(altKey(), uid); else localStorage.removeItem(altKey()); } catch { /* storage may be off */ }
+  }
+
+  function swapWeapon() {
+    if (!ff("cb16") || mode !== "play" || P.dead || riding) return;
+    if (P.action !== "none" && P.action !== "charge") return;
+    if (swapping(playTime - swapAt)) return;
+    const plan = swapPlan(items, getAlt());
+    if (!plan) { say("No second weapon"); return; }
+    items = equip(items, plan.equipUid);
+    if (online) rpc<{ items: StackJson[] }>("vm_equip", { p_uid: plan.equipUid }, false).then((r) => setItems(r.items)).catch(netError);
+    setAlt(plan.newAlt);
+    swapAt = playTime;
+    P.holding = false;
+    P.blocking = false;
+    syncGear();
+    audio.ui();
     push();
   }
 
@@ -4611,7 +4779,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       swingCues(was, k);
       if (P.action === "dodge") {
         canMove = false;
-        const sp = 9 * (1 - k * 0.55);
+        const sp = 9 * (1 - k * 0.55) * rollMul;
         const nx = P.x + P.dodgeX * sp * dt;
         const nz = P.z + P.dodgeZ * sp * dt;
         if (!blockedAt(nx, nz)) {
@@ -4627,7 +4795,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         canMove = k > 0.7;
         speedMul = 0.35;
         if (!P.hitDone && P.at >= P.dur * P.hitAt * 0.95) {
-          const lunge = P.action === "heavy" ? 2.4 : 1.5;
+          const spL = swingSpecial && ff("cb13") ? specialOf(mainWeapon().family, swingSpecial) : undefined;
+          const lunge = spL ? spL.lunge : P.action === "heavy" ? 2.4 : 1.5;
           P.kx += Math.sin(P.yaw) * lunge;
           P.kz += Math.cos(P.yaw) * lunge;
         }
@@ -4743,6 +4912,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (!inCombat && P.regenT <= 0 && P.hp > 0 && P.hp < P.maxHp) P.hp = Math.min(P.maxHp, P.hp + 2 * dt);
     // footsteps
     P.phase = advanceHumanGait(P.phase, sp, P.sprint, dt);
+    stepGait(playerGait, sp, P.yaw, dt);
     const footfall = stepIndex(P.phase / (2 * Math.PI), P.sprint);
     if (sp > 1 && footfall !== P.lastStep) {
       P.lastStep = footfall;
@@ -4767,6 +4937,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       t, move: riding ? 0 : sp / SPEEDS.walk * (P.sprint ? 1.45 : 1), phase: P.phase,
       action: P.action === "gather" && miningSwing ? "heavy" : P.action,
       at: P.action === "dead" ? P.at : P.at / P.dur, block: P.blocking && P.action === "none", armed: armed || isPick,
+      // GX-D02: attacks peak where the combat data resolves the blow; foot planting and start/stop/turn blends while on foot
+      strikeAt: P.action.startsWith("light") || P.action === "heavy" || (P.action === "gather" && miningSwing) ? P.hitAt : undefined,
+      ...(riding ? {} : { plant: strideAmp(sp, P.sprint), lean: playerGait.lean, bank: playerGait.bank, brake: playerGait.brake }),
     };
     if (playerActor) poseAdventurer(playerActor, riding ? { ...hp, action: "sit" } : hp, dt);
     else poseHuman(playerPoser, hp, dt);
@@ -4894,6 +5067,25 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const arena = (q: PlayerState) => q.zone === zb.def.zone && !q.dead && Math.hypot(q.x - A.x, q.z - A.z) < A.r - 1.5;
       const inArena = online ? env.players().some(arena) : arena(P);
       const runs = !online || online.room.isRunner;
+      // MP-30: tell the realm we are inside this arena (it locks the party size and lets it grow for 20 s)
+      if (online && mpB() && !online.realm.solo && !rematch) {
+        const here = !P.dead && !worldFlags[zb.def.flag] && arena(P);
+        if (encJoin.due(dt * 1000, here)) {
+          const id = zb.def.id;
+          rpc<{ ok?: boolean; max?: number; boss?: BossJson }>("vm_encounter_join", { p_boss: id, p_x: r2(P.x), p_z: r2(P.z) })
+            .then((a) => {
+              encJoin.done();
+              if (!online || !a?.ok || !a.boss) return;
+              online.boss[id] = a.boss;
+              const b = bosses.get(id);
+              if (b && a.max && a.max !== b.max && !a.boss.dead && online.room.isRunner) {
+                b.setMax(a.max);
+                online.room.event({ k: "bmax", b: id, m: a.max }, true);
+              }
+            })
+            .catch(() => encJoin.done());
+        }
+      }
       if (rematch === zb.def.id && zb.st === "dead") endRematch(true);
       // some bosses set their own health as they wake
       else if (rematch === zb.def.id && zb.fighting && zb.max !== Math.round(rematchBase * REMATCH.hp)) zb.setMax(Math.round(rematchBase * REMATCH.hp));
@@ -5154,6 +5346,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (sim && P.zone === "over") companion.update(dt, P);
       nanCheck("player");
       if (P.dead) P.deadT += rdt;
+      reviveTick(rdt);
       if (sim) {
         const everyone = env.players();
         if (zoneUnloadEnabled && soloSession()) {
@@ -5381,7 +5574,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
     if (e.code === "KeyH") press("heal");
     if (e.code === "KeyG") press("steed");
-    if (e.code === "KeyT" || e.code === "KeyR") press("lock");
+    if (e.code === "KeyR" && ff("cb16")) press("swap");
+    else if (e.code === "KeyT" || e.code === "KeyR") press("lock");
+    if (e.code === "KeyZ") press("lockLeft");
+    if (e.code === "KeyX") press("lockRight");
     if (e.code === "Escape") press(mode === "play" ? "pause" : "close");
   };
   const onKeyUp = (e: KeyboardEvent) => {
@@ -5404,6 +5600,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
     }
   };
+  // CB-06: the wheel steps the lock left or right while a foe is held (it does nothing otherwise)
+  const onWheel = (e: WheelEvent) => {
+    if (!lockOn || mode !== "play" || Math.abs(e.deltaY) < 1) return;
+    e.preventDefault();
+    switchLock(e.deltaY > 0 ? "right" : "left");
+  };
+  canvas.addEventListener("wheel", onWheel, { passive: false });
   window.addEventListener("keydown", onKeyDown);
   window.addEventListener("keyup", onKeyUp);
   window.addEventListener("blur", onBlur);
@@ -5441,11 +5644,15 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         if (riding) return dismount();
         if (P.action === "dodge" || P.action === "hurt" && P.at < 0.15) return;
         if (P.action !== "none" && P.action !== "charge" && P.action !== "gather" && !(P.hitDone && P.at > P.dur * 0.5)) return;
+        // CB-16: a roll may cancel a swap from 0.15 s in, not before
+        if (ff("cb16") && swapping(playTime - swapAt)) { if (!rollAllowed(playTime - swapAt)) return; swapAt = -1; }
         if (P.stam < 12) {
           say("Out of breath");
           return;
         }
-        P.stam = Math.max(0, P.stam - 20 * tm.rollCost * (1 - marks.roll));
+        // CB-09: a dagger steps instead of rolling (veyrmarch.ff.cb09): shorter, cheaper, fewer invulnerable frames
+        const qstep = mainWeapon().family === "dagger" && ff("cb09");
+        P.stam = Math.max(0, P.stam - 20 * (qstep ? QUICKSTEP.staminaMul : 1) * tm.rollCost * (1 - marks.roll));
         P.stamT = 0.6;
         P.holding = false;
         let dx = P.vx;
@@ -5463,8 +5670,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         P.dodgeX = dx / l;
         P.dodgeZ = dz / l;
         if (mag > 0.2) P.yaw = Math.atan2(P.dodgeX, P.dodgeZ);
-        startAction("dodge", 0.46, 9);
-        P.iframe = 0.32;
+        // CB-12: with veyrmarch.ff.cb12 on, body armour sets the roll's time and i-frames (a dagger's step keeps its own)
+        const load = !qstep && ff("cb12") ? rollFor(equippedDefs()) : null;
+        rollMul = load ? rollSpeedMul(load.dur) : 1;
+        startAction("dodge", qstep ? QUICKSTEP.duration : load ? load.dur : 0.46, 9);
+        P.iframe = qstep ? QUICKSTEP.iframe : load ? load.iframe : 0.32;
         audio.dodge();
         dust.burst(6, P.x, P.y + 0.1, P.z, 1.5, 0x9a8a70, 0.6, 0.35, { up: 0.5, grav: 0, a: 0.4 });
         return;
@@ -5479,8 +5689,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         return;
       case "talk":
         return advanceTalk();
+      case "swap":
+        return swapWeapon();
       case "blockDown":
         if (mode !== "play") return;
+        if (ff("cb16") && swapping(playTime - swapAt)) return;
         if (riding) return dismount();
         P.blocking = true;
         P.blockT = 0;
@@ -5496,6 +5709,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       case "lock":
         toggleLock();
         break;
+      case "lockLeft":
+      case "lockRight":
+        switchLock(p === "lockLeft" ? "left" : "right");
+        return;
       case "heal":
         if (mode === "play" || mode === "bag") quickHeal();
         return;
@@ -5565,11 +5782,154 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     return true;
   }
 
+  /** MP-14: tell the realm you fell; a lone player (why "solo") dies exactly as before */
+  function goDown() {
+    const o = online;
+    downed = false;
+    if (!o || !mpB() || o.realm.solo) return;
+    void rpc<{ ok?: boolean; why?: string }>("vm_down", { p_x: Math.round(P.x * 100) / 100, p_z: Math.round(P.z * 100) / 100 })
+      .then((a) => {
+        if (a?.ok && P.dead) {
+          downed = true;
+          downWatch.answer(null);
+        }
+      })
+      .catch(() => {});
+  }
+
+  /** MP-14: per frame, the fallen one asks the realm (about once a second) and the rescuer's channel runs */
+  function reviveTick(dt: number) {
+    if (downed && !P.dead) downed = false;
+    if (downed && P.dead && !waking && downWatch.due(dt * 1000)) {
+      void rpc<DownAnswer>("vm_down_status", {})
+        .then((a) => {
+          const r = downWatch.answer(a);
+          if (r === "gone") downed = false;
+          if (r === "stand" && P.dead && !waking && a) {
+            downed = false;
+            P.dead = false;
+            P.hp = standHp(P.maxHp, a.hp_frac);
+            P.action = "none";
+            P.iframe = a.iframe ?? 2;
+            mode = "play";
+            sparks.burst(24, P.x, P.y + 1, P.z, 3, 0xffd28a, 1, 0.2, { up: 2, grav: -0.5 });
+            audio.bell(0.12, 523);
+            say("Someone pulls you to your feet.");
+            push();
+          }
+        })
+        .catch(() => downWatch.failed());
+    }
+    if (!revChan.active || !online) return;
+    const r = [...online.remotes.values()].find((x) => x.charId === revChan.target);
+    const st = revChan.tick(dt, P.x, P.z, !!r && r.state.dead && Math.hypot(r.state.x - P.x, r.state.z - P.z) <= REVIVE.range + REVIVE.slack);
+    if (st === "cancel") cancelRevive("moved");
+    else if (st === "done") finishRevive(r?.name ?? "them");
+  }
+
+  function beginRevive(target: string, who: string) {
+    if (reviveBusy || P.dead) return;
+    reviveBusy = true;
+    void rpc<{ ok?: boolean; why?: string; need?: number }>("vm_revive_start", { p_target: target })
+      .then((a) => {
+        reviveBusy = false;
+        if (!a?.ok) {
+          say(a?.why === "cooldown" ? "You have only just pulled " + who + " up." : a?.why === "pool" ? "No more can be pulled up in this fight." : a?.why === "far" ? "Get closer to " + who + "." : "You cannot reach " + who + " now.");
+          return;
+        }
+        if (P.dead || P.action !== "none") return;
+        const need = a.need ?? REVIVE.channelS;
+        revChan.begin(target, need, P.x, P.z);
+        startAction("gather", need + 0.3, need + 0.3); // a hold, not a swing: no hit window
+        say("Pulling " + who + " up. Hold still.");
+      })
+      .catch(() => {
+        reviveBusy = false;
+      });
+  }
+
+  function cancelRevive(why: string) {
+    if (!revChan.active) return;
+    const target = revChan.target!;
+    revChan.end();
+    if (P.action === "gather") P.action = "none";
+    if (why !== "died") say(why === "hit" ? "Your hands are knocked from them." : "You let go.");
+    void rpc("vm_revive_cancel", { p_target: target }).catch(() => {});
+  }
+
+  function finishRevive(who: string) {
+    const target = revChan.target!;
+    revChan.end();
+    if (P.action === "gather") P.action = "none";
+    void rpc<{ ok?: boolean; why?: string }>("vm_revive_finish", { p_target: target })
+      .then((a) => {
+        if (a?.ok) {
+          const r = online?.remotes.get([...(online?.remotes.keys() ?? [])].find((k) => online?.remotes.get(k)?.charId === target) ?? "");
+          if (r) sparks.burst(24, r.state.x, r.state.y + 1, r.state.z, 3, 0xffd28a, 1, 0.2, { up: 2, grav: -0.5 });
+          audio.bell(0.12, 523);
+          say("You pull " + who + " to their feet.");
+        } else say("It did not take. " + who + " is still down.");
+      })
+      .catch(() => {});
+  }
+
   /** A realm call for this character (and this world unless `world` is false). */
   function rpc<T>(fn: string, args: Record<string, unknown> = {}, world = true): Promise<T> {
     const o = online;
     if (!o) return Promise.reject(new Error("offline"));
     return o.realm.call<T>(fn, { ...(world ? { p_world: o.worldId } : {}), p_char: o.charId, ...args });
+  }
+
+  function forgetEngage(key: string | undefined) {
+    if (key) online?.eng?.forget(key);
+  }
+
+  /** MP-11: send the engagements that are due (at most four a second); a failed call is not retried until the TTL.
+   *  MP-12: and, a few times a second, report the foes this client runs that have died, claim a share for the
+   *  foes it fought that have died, and send what is due. */
+  let claimScanT = 0;
+  function flushEngage() {
+    const o = online;
+    if (!o?.eng) return;
+    const q = o.eng;
+    const now = performance.now();
+    for (const key of q.take(now)) {
+      rpc<{ ok?: boolean; dead?: boolean; limited?: boolean }>("vm_mob_engage", { p_mob: key, p_x: r2(P.x), p_z: r2(P.z) })
+        .then((r) => q.result(key, r, performance.now()), () => q.result(key, null, performance.now()));
+    }
+    const cl = o.claims;
+    if (!cl) return;
+    if (now - claimScanT > 250) {
+      claimScanT = now;
+      for (const [key, m] of mobByKey) {
+        if (m.alive) {
+          if (o.reported.delete(key)) cl.reset(key);
+        } else {
+          o.reported.add(key);
+          if (!m.puppet && o.room.isRunner) cl.report(key, now);
+        }
+      }
+      // foes this client fought that have died here (a puppet's fall arrives in the runner's snapshot)
+      for (const key of q.keys()) {
+        const m = mobByKey.get(key);
+        if (m && !m.alive) {
+          cl.claim(key, now);
+          q.forget(key);
+        }
+      }
+    }
+    for (const t of cl.take(now)) {
+      const m = mobByKey.get(t.key);
+      if (t.op === "killed") {
+        rpc<{ ok?: boolean; why?: string }>("vm_mob_killed", { p_mob: t.key, p_x: r2(m ? m.x : P.x), p_z: r2(m ? m.z : P.z) })
+          .then((r) => cl.result(t, r, performance.now()), () => cl.result(t, null, performance.now()));
+      } else {
+        rpc<LootJson & { ok?: boolean; why?: string }>("vm_mob_reward", { p_mob: t.key })
+          .then((r) => {
+            if (cl.result(t, r, performance.now()) && r.ok) applyLoot(r, t.key, mobByKey.get(t.key));
+          }, () => cl.result(t, null, performance.now()));
+      }
+    }
   }
 
   function netError(e: unknown) {
@@ -5675,23 +6035,32 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       deadLeft.set("dh", Infinity);
     }
     if (!online || !mobByKey.has(key)) return;
-    rpc<{ items: StackJson[]; drops: { item: string; n: number }[]; full?: number; dup: boolean; xp_gained?: number; level?: number; xp?: number; shared?: number }>("vm_loot", { p_mob: key })
-      .then((r) => {
-        setItems(r.items);
-        if (key === "wgc") openSoloBoneGate();
-        if (r.dup) return;
-        if (r.shared) questHint();
-        lootDrops(r.drops);
-        healLeft(r.full);
-        const kind = m?.kind ?? MOB_SPAWNS.find((x) => x[0] === key)?.[1];
-        if (kind) killCounts[kind] = (killCounts[kind] ?? 0) + 1;
-        if (r.xp_gained) {
-          if (m) floater(`+${r.xp_gained} XP`, m.x, m.y + m.cfg.height + 1.2, m.z, "info");
-          // the server's total wins over our running sum (another tab, a quest, a boss)
-          applyProgress({ xp: r.xp ?? xp + r.xp_gained, level: r.level });
-        }
-      })
+    if (online.claims) {
+      // MP-12: the realm splits the foe's reward among those who fought it; this client asks for its own share
+      online.claims.claim(key, performance.now());
+      return;
+    }
+    rpc<LootJson>("vm_loot", { p_mob: key })
+      .then((r) => applyLoot(r, key, m))
       .catch(netError);
+  }
+
+  type LootJson = { items: StackJson[]; drops: { item: string; n: number }[]; full?: number; dup: boolean; xp_gained?: number; level?: number; xp?: number; shared?: number };
+
+  function applyLoot(r: LootJson, key: string, m?: Mob) {
+    setItems(r.items);
+    if (key === "wgc") openSoloBoneGate();
+    if (r.dup) return;
+    if (r.shared) questHint();
+    lootDrops(r.drops);
+    healLeft(r.full);
+    const kind = m?.kind ?? MOB_SPAWNS.find((x) => x[0] === key)?.[1];
+    if (kind) killCounts[kind] = (killCounts[kind] ?? 0) + 1;
+    if (r.xp_gained) {
+      if (m) floater(`+${r.xp_gained} XP`, m.x, m.y + m.cfg.height + 1.2, m.z, "info");
+      // the server's total wins over our running sum (another tab, a quest, a boss)
+      applyProgress({ xp: r.xp ?? xp + r.xp_gained, level: r.level });
+    }
   }
 
   function openSoloBoneGate() {
@@ -5924,6 +6293,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         if (P.zone === "over") audio.bell(0.22, 330);
         return;
       case "revive":
+        if (mpB() && !online?.realm.solo) return; // MP-14: with the realm in charge, a peer's word cannot stand anyone up
         if (ev.to === me && P.dead && !waking) {
           P.dead = false;
           P.hp = Math.round(P.maxHp * 0.4);
@@ -6063,6 +6433,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
     o.playAcc += rdt;
     o.beatT -= rdt;
+    flushEngage();
     if (o.beatT <= 0) void heartbeat();
     if (runner) runnerDuties(rdt);
     questT -= rdt;
@@ -6289,6 +6660,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     padY = -dead(gp.axes[1] ?? 0);
     const rx = dead(gp.axes[2] ?? 0);
     const ry = dead(gp.axes[3] ?? 0);
+    // CB-06: a flick of the right stick while a foe is held switches targets (once per flick)
+    const flick = Math.abs(rx) > 0.8 ? Math.sign(rx) : 0;
+    if (flick && !padFlick && lockOn && mode === "play") switchLock(flick > 0 ? "right" : "left");
+    padFlick = flick;
     if (rx || ry) {
       if (building) buildAim = null;
       camYaw -= rx * 2.6 * rdt;
@@ -6623,6 +6998,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       companion.dispose();
       leaveOnline();
       homeView?.dispose();
+      canvas.removeEventListener("wheel", onWheel);
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("blur", onBlur);
@@ -6895,12 +7271,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         ? { cid: e.session, read: () => realm.call<PeerSession[]>("vm_peer_sessions", { p_world: w.id, p_char: c.id }) } : undefined);
       online = {
         realm, room, worldId: w.id, code: w.code, worldName: w.name, charId: c.id, day: w.day, remotes: new Map(), tickT: 0, beatT: 5, playAcc: 0,
-        boss: Object.fromEntries(Object.entries(w.boss ?? {}).filter(([, v]) => !!v)) as Record<string, BossJson>, arenaEmptyT: 0, wxSent: weightX, runner: false, lastBeat: 0, sa: room.stageA ? new StageA(room, rpc, P.zone) : null,
+        boss: Object.fromEntries(Object.entries(w.boss ?? {}).filter(([, v]) => !!v)) as Record<string, BossJson>, arenaEmptyT: 0, wxSent: weightX, runner: false, lastBeat: 0, sa: room.stageA ? new StageA(room, rpc, P.zone) : null, eng: mpB() && !realm.solo ? new EngageQueue() : null, claims: mpB() && !realm.solo && room.stageA ? new ClaimQueue() : null, reported: new Set<string>(),
         names: new Set(w.members.filter((m) => m.online && m.character_id !== c.id).map((m) => m.character_id)),
         act1Missions: realm.solo,
         mining: null,
       };
       const session = online;
+      // MP-13 (veyrmarch.ff.mpB): ask for the strict boss reward rule (present for half the fight and contributing); the old rule otherwise
+      if (mpB() && !realm.solo) void rpc("vm_boss_rules", {}).catch(() => {});
       if (!realm.solo) void realm.backend.rpc<boolean>("vm_act1_missions", {}).then((available) => {
         if (online === session && available === true) {
           session.act1Missions = true;
@@ -7188,7 +7566,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     /** the server's boss JSON as last heard (enter, heartbeat), beside this client's own boss. `n_locked` and `revive` are null: the server keeps neither today. */
     encounter: (id: string) => {
       const b = bosses.get(id);
-      return online ? { server: online.boss[id] ?? null, n_locked: null, revive: null, local: b ? { hp: b.hp, max: b.max, st: b.st, puppet: b.puppet, fighting: b.fighting } : null } : null;
+      return online ? { server: online.boss[id] ?? null, n_locked: online.boss[id]?.n_locked ?? null, revive: null, local: b ? { hp: b.hp, max: b.max, st: b.st, puppet: b.puppet, fighting: b.fighting } : null } : null;
     },
     /** render-light mode for several software-rendered clients on one machine: draws one frame in `every`; simulation and networking still run every frame */
     renderMin: (every = 12) => {

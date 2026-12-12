@@ -552,3 +552,49 @@
   - `solo.ts` / `solo-crafts.ts`: on solo start, each saved codex's `crafts` is raised into its solo character with `greatest()` (policy P2). It never lowers a count, ignores non-UUID ids and bad codexes, and does nothing on a save without a `crafts` column. Shared realms import nothing from the device (policy P1).
 - **Tests:** `marks.test.ts` (makerPct boundaries, makerHeal equal to the old float formula for every heal item, integer rounding, reconcile), `solo-crafts.test.ts` (backfill on PGlite), and `rpc.test.mjs` now checks `vm_maker_pct` and `vm_use` against the client's `makerPct` and `makerHeal`.
 - **Not done:** Job 2 (homestead, `vm_home_craft`). The homestead craft path already passes its response through the same `crafts` update, so it will follow the realm once that RPC returns `crafts`.
+
+## 2026-12-11 — J2-1 (Homesteads, #57): the realm holds the homestead content
+
+- **Task:** issue #57, step J2-1, the first step of Job 2 (DDR-2). Content and content tables only: no per-character tables, no functions, no client change.
+- **Files:** `web/server/schema.sql`, `web/server/gen-seed.mjs`, `web/server/seed.sql` (generated), `web/server/migrations/GP-homesteads.sql` (new, generated), `web/server/rpc.test.mjs`.
+- **What changed:**
+  - New `-- GP-homesteads begin/end` block in `schema.sql`, holding three content tables:
+    - `vm_home_piece_defs`: every piece in `BUILD`, including the stone pieces and the stations. A station row carries its base-station key (`bench` is `base_workbench`) and its upgrade cost.
+    - `vm_home_recipes`: `BASE_RECIPES`. Its `station` must name a station piece (foreign key) and its tier must be 1 or 2.
+    - `vm_home_recipe_inputs`.
+    - All three have row-level security on and are revoked from clients.
+  - These recipes are kept apart from `vm_recipes`, so `vm_craft` answers "Unknown recipe" for every home recipe and town crafting is unchanged.
+  - `gen-seed.mjs`:
+    - seeds `vm_item_defs` from `PLAY_ITEMS` (ITEMS plus BASE_ITEMS) and seeds the three tables;
+    - adds `vm_config 'homestead'` = `{x, z, cells, step, reach, station_reach: 2.8, limit: 240, margin: 2, chest_stack: 99}`;
+    - checks every homestead reference;
+    - writes `GP-homesteads.sql`: the block verbatim, the BASE_ITEMS rows, the content and the config.
+  - **Q2-5 decision:** home goods sell in shared realms at `value × sell_rate`, as in solo. The seed's "crowns from nothing" guard now also covers every home recipe. It counts the cheapest way to make a crafted input (bars, planks and coal from shop goods). No recipe makes money today, and gen-seed refuses to build if a later value change makes one profitable. `vm_import_character`'s fixed list still brings no homestead item in from a device save.
+  - **Heal cap:** the client's heal list is `PLAY_ITEMS` (`content.ts`), so the realm's `vm_is_heal` now also counts the five home heal items, which the client already counted. The GP-heal parity test now builds its expected list from `PLAY_ITEMS`.
+- **Owner SQL:** run `web/server/migrations/GP-homesteads.sql` (safe to run twice; it changes no town rows and no character data), then the new `seed.sql`. The new `seed.sql` needs the homestead tables, so apply them in that order.
+- **Not done:** J2-2 (plot tables, geometry helpers, `vm_homestead`), J2-3 to J2-5.
+
+## 2026-12-11 — J2-2 (Homesteads, #57): plot tables and plot geometry in the realm
+
+- **Task:** issue #57, step J2-2, database part only. Server SQL files only; no client file, no client-callable function, no change to any existing function.
+- **Files:** `web/server/schema.sql`, `web/server/gen-seed.mjs`, `web/server/migrations/GP-homesteads.sql` (generated), `web/server/rpc.test.mjs`.
+- **What changed** (all inside the `GP-homesteads` block):
+  - `vm_home_plots`: one row per character, with `rev`. It is the row the later build and craft functions will lock. It is deleted with its character.
+  - `vm_home_pieces`: `(character, key)` is unique. Each piece names a kind in `vm_home_piece_defs`, has a turn of 0–3 and a tier of 1 or 2.
+  - `vm_home_stock`: one stack per item per chest, 1–99 items. Its piece reference is checked at the end of the statement, so removing a chest that still holds stock is refused, while deleting a plot or character removes its pieces and stock together.
+  - All three have row-level security on and are revoked from clients.
+  - Internal SQL helpers equal to `systems/homestead.ts`:
+    - `vm_home_key` = `pieceKey`
+    - `vm_home_point` = `piecePoint` (in world x)
+    - `vm_home_inside` = `inside`
+    - `vm_home_supports` = `supports`
+    - `vm_home_edge`
+    - None is in the client API list, and `GP-homesteads.sql` now ends with the privileges pass, so a live realm locks them too.
+- **Tests:**
+  - Geometry parity for every piece kind × turns −1 to 4 × cells −1, 0, 1, 9, 10, 11.
+  - Support parity for every kind around three roofs.
+  - Table rules: duplicates, unknown kind or item, turn, tier and stack bounds, a non-empty chest's removal refused, a character's deletion removes its whole plot.
+  - RLS is on, and the helpers are not callable by clients.
+  - Re-running the migration keeps existing plots and stock.
+- **Owner SQL:** re-run `web/server/migrations/GP-homesteads.sql`. It is safe to run twice, and on a realm that already has J2-1 it adds the new tables and helpers. Then run `seed.sql`, which is unchanged since J2-1.
+- **Not done (deliberately):** the DDR's J2-2 row also lists the `vm_homestead` read/probe function and its entry in the client API lists (`schema.sql`, `src/net/api.ts`). That is a new client-callable function plus a client-file change, so it is left for the next step.

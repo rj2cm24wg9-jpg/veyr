@@ -21,6 +21,7 @@ export const MOB_LOOT: Record<string, [string, number, number][]> = {
   blackwolf: [["mat_meat", 1, 0.6], ["mat_hound_hide", 1, 0.25], ["mat_bone", 1, 0.6]],
   kennel_hound: [["mat_hound_hide", 1, 0.6], ["mat_bone", 1, 0.5]],
   kennelmaster: [["coin_crown", 80, 1], ["mat_steel", 2, 1], ["cons_draught", 2, 1], ["mat_hound_hide", 3, 1]],
+  warlord: [["coin_crown", 60, 1], ["mat_iron", 2, 1], ["mat_steel", 1, 0.5], ["cons_draught", 1, 0.5]],
   drowned: [["coin_crown", 12, 0.8], ["herb_rotcap", 1, 0.5], ["mat_bone", 1, 0.4]],
   croc: [["mat_meat", 2, 1], ["mat_leather", 2, 0.8]],
   witch: [["coin_crown", 30, 1], ["herb_widowsveil", 1, 0.6], ["mat_ember_shard", 1, 0.2]],
@@ -44,6 +45,7 @@ export const MOB_SPAWNS: Spawn[] = [
   ["w1", "wolf", 14, 58, "over"], ["w2", "wolf", -18, 62, "over"], ["w3", "wolf", 16, 82, "over"], ["w4", "wolf", 21, 86, "over"], ["w5", "wolf", 22, 79, "over"],
   ["w6", "wolf", 30, 128, "over"], ["w7", "wolf", -36, 136, "over"],
   ["g1", "goblin", -39, 93, "over"], ["g2", "goblin", -46, 99, "over"], ["g3", "goblin", -37, 100, "over"], ["g4", "redcap", -43, 96, "over"],
+  ["wl1", "warlord", -52, 102, "over"],
   ["d1", "deer", 34, 100, "over"], ["d2", "deer", 37, 104, "over"], ["d3", "deer", -34, 124, "over"], ["d4", "deer", 46, 72, "over"], ["d5", "deer", 130, 30, "over"],
   ["s1", "soldier", -5, 150, "over"], ["s2", "soldier", 6, 154, "over"],
   // Cookie's Castle

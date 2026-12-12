@@ -101,6 +101,9 @@ import { createHomesteadView } from "./world/homestead-view";
 import { GALLOP_STAM, RIDER_HIP, STEED_CALL, STEED_LEVEL, STEED_TURN, mountRefusal, rideSpeed } from "./data/steed.ts";
 import { SteedBody } from "./play/steed";
 import { DogCompanion, readCompanion } from "./play/companion";
+import { clone as cloneSkinnedModel } from "three/examples/jsm/utils/SkeletonUtils.js";
+import { loadGobkit } from "./play/gobkit";
+import { REAL_SKIN_URL, RealSkin, realSkinOn } from "./engine/realskin";
 
 // ------------------------------------------------------------------ public types
 
@@ -1194,6 +1197,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
   }
 
+  let playerSkin: RealSkin | null = null;
   function buildPlayer() {
     if (!world) return;
     const pose = playerRig ? { p: playerRig.group.position.clone(), r: playerRig.group.rotation.y, v: playerRig.group.visible } : null;
@@ -1210,6 +1214,23 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     heldMain = heldOff = null;
     playerActor = null;
     syncGear();
+    // realistic skin: the Meshy humanoid worn over the procedural rig (falls back to the procedural body)
+    playerSkin?.dispose();
+    playerSkin = null;
+    if (realSkinOn()) {
+      const rig = playerRig;
+      void loadGobkit(REAL_SKIN_URL).then((t) => {
+        if (rig !== playerRig) return;
+        const model = cloneSkinnedModel(t.scene);
+        model.traverse((o) => {
+          const m = o as THREE.Mesh;
+          if (!m.isMesh) return;
+          m.geometry.userData.owner = "shared";
+          for (const mat of Array.isArray(m.material) ? m.material : [m.material]) mat.userData.owner = "shared";
+        });
+        playerSkin = new RealSkin(rig, model);
+      }, () => {});
+    }
   }
 
   const RACK = { x: -4.6, z: -15.2, yaw: -0.5 };
@@ -5015,6 +5036,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     };
     if (playerActor) poseAdventurer(playerActor, riding ? { ...hp, action: "sit" } : hp, dt);
     else poseHuman(playerPoser, hp, dt);
+    playerSkin?.sync();
   }
 
   function worldUpdate(dt: number, rdt: number) {

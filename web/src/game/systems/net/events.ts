@@ -353,3 +353,73 @@ export class EncounterJoiner {
     this.asking = false;
   }
 }
+
+/**
+ * MP-31 (veyrmarch.ff.mpB): the boss's damage in a party, and who it fights. The size and the multiplier are the
+ * realm's (n_locked and dmg in the boss JSON, MP-30); the runner applies the multiplier to what it sends.
+ * Solo and n = 1 never reach this: the multiplier is exactly 1.
+ */
+export function partyDmg(dmg: number, mult: number | undefined): number {
+  return mult && mult > 1 ? Math.round(dmg * mult) : dmg;
+}
+
+/** Threat sources (design §4.3): damage dealt x1, healing or reviving x1.5, a taunt x3; proximity breaks ties. */
+export const THREAT = { damage: 1, heavy: 1.6, support: 1.5, taunt: 3, halfLifeS: 10, minS: 6, maxS: 10, near: 12, nearW: 0.05 };
+
+export class ThreatTable {
+  private t = new Map<string, number>();
+  private cur: string | null = null;
+  private next = 0;
+  private force = false;
+
+  private add(k: string, v: number) {
+    this.t.set(k, (this.t.get(k) ?? 0) + v);
+  }
+  hit(k: string, heavy = false) {
+    this.add(k, heavy ? THREAT.heavy : THREAT.damage);
+  }
+  support(k: string, amount = 1) {
+    this.add(k, amount * THREAT.support);
+  }
+  taunt(k: string, amount = 1) {
+    this.add(k, amount * THREAT.taunt);
+  }
+  /** after a parry or a back-stab the boss may turn at once */
+  turn() {
+    this.force = true;
+  }
+  clear() {
+    this.t.clear();
+    this.cur = null;
+    this.next = 0;
+    this.force = false;
+  }
+  get current() {
+    return this.cur;
+  }
+
+  /** The one to fight: the current target is kept for 6 to 10 s (`rand` in 0..1), then the top threat holder. */
+  pick(cands: { key: string; dist: number }[], dt: number, rand: number): string | null {
+    const f = 0.5 ** (dt / THREAT.halfLifeS);
+    for (const [k, v] of this.t) this.t.set(k, v * f);
+    if (!cands.length) {
+      this.cur = null;
+      return null;
+    }
+    this.next -= dt;
+    if (this.cur && cands.some((c) => c.key === this.cur) && this.next > 0 && !this.force) return this.cur;
+    this.force = false;
+    this.next = THREAT.minS + (THREAT.maxS - THREAT.minS) * Math.min(1, Math.max(0, rand));
+    let best = cands[0];
+    let bs = -1;
+    for (const c of cands) {
+      const s = (this.t.get(c.key) ?? 0) + Math.max(0, THREAT.near - c.dist) * THREAT.nearW;
+      if (s > bs) {
+        bs = s;
+        best = c;
+      }
+    }
+    this.cur = best.key;
+    return this.cur;
+  }
+}

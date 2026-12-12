@@ -29,6 +29,8 @@ export interface BossEnv extends Env {
   hazard: (target: PlayerState, h: Hazard) => void;
   /** a line the boss says aloud (subtitle and sound) */
   speak: (text: string) => void;
+  /** MP-31: the party this boss was locked for (the realm's n_locked); absent, solo or flag off: 1 */
+  party?: (id: string) => number;
 }
 
 export interface Boss {

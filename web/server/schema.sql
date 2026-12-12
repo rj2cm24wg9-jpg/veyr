@@ -2242,7 +2242,7 @@ begin
       where e.world_id = p_world and e.boss = v_def.id and e.last_at > now() - interval '10 seconds' and vm_enc_here(m, v_def);
     v_n := least(4, greatest(1, v_n));
     v_max := round((v_def.hp * (vm_party(v_def.id, v_n) ->> 'hp')::numeric))::int;
-    v_b := v_b || jsonb_build_object('hp', v_max, 'max', v_max, 'n_locked', v_n, 'lock_at', extract(epoch from now()), 'low_since', null, 'downscaled', false);
+    v_b := v_b || jsonb_build_object('hp', v_max, 'max', v_max, 'n_locked', v_n, 'dmg', (vm_party(v_def.id, v_n) ->> 'dmg')::numeric, 'lock_at', extract(epoch from now()), 'low_since', null, 'downscaled', false);
     update vm_encounter_members e set counted_fight = (v_b->>'fight')::int
       from vm_members m where e.world_id = p_world and e.boss = v_def.id and e.last_at > now() - interval '10 seconds'
        and m.world_id = e.world_id and m.character_id = e.character_id and vm_enc_here(m, v_def);
@@ -2346,7 +2346,7 @@ begin
   if v_new is not null and v_new <> v_n then
     v_max := round(v_def.hp * (vm_party(v_def.id, v_new) ->> 'hp')::numeric)::int;
     v_hp := greatest(1, round(v_hp::numeric * v_max / greatest((v_b ->> 'max')::int, 1))::int);
-    v_b := v_b || jsonb_build_object('n_locked', v_new, 'max', v_max, 'hp', v_hp);
+    v_b := v_b || jsonb_build_object('n_locked', v_new, 'max', v_max, 'hp', v_hp, 'dmg', (vm_party(v_def.id, v_new) ->> 'dmg')::numeric);
     v_n := v_new;
   end if;
   if v_chg then update vm_worlds set boss = boss || jsonb_build_object(v_def.id, v_b), updated_at = now() where id = p_world; end if;

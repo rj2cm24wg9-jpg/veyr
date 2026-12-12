@@ -20,7 +20,7 @@ import { SELL_RATE, SHOPS } from "../src/game/data/shops.ts";
 import { CACHE_DEFS, MOB_LOOT, MOB_SPAWNS, NODE_DEFS, WORLD_FLAGS } from "../src/game/data/world.ts";
 import { PORTALS, SHRINES, STATIONS, ZONES } from "../src/game/data/zones.ts";
 // the piece table only: its geometry is built on first draw, so this loads under Node
-import { BUILD, BUILD_LIMIT, PLOT } from "../src/game/systems/homestead.ts";
+import { BUILD, BUILD_LIMIT, GRID_Z, PLOT, WORLD_BOUNDS } from "../src/game/systems/homestead.ts";
 
 // ------------------------------------------------------------------ checks: a bad reference fails here, not in the database
 const problems = [];
@@ -254,10 +254,11 @@ const homeRecipes = upsertSql("vm_home_recipes", ["id", "out_item", "n", "statio
   BASE_RECIPES.map((r) => [r.id, r.out, r.n ?? 1, r.station, r.stationTier, r.level ?? 1]));
 const homeInputs = upsertSql("vm_home_recipe_inputs", ["recipe", "item", "n"], ["recipe", "item"],
   BASE_RECIPES.flatMap((r) => r.inputs.map((i) => [r.id, i.id, i.n])));
-// margin and chest_stack are the numbers net/homestead-save.ts uses (rpc.test.mjs checks them)
+// chest_stack is the number net/homestead-save.ts uses per chest stack (rpc.test.mjs checks it);
+// the grid and bounds are the world-anchored build rules in systems/homestead.ts (no plot origin)
 const homeConfig = ["homestead", json({
-  x: wx("over", PLOT.x), z: PLOT.z, cells: PLOT.cells, step: PLOT.step, reach: PLOT.reach,
-  station_reach: BASE_STATION_REACH, limit: BUILD_LIMIT, margin: 2, chest_stack: 99,
+  step: PLOT.step, reach: PLOT.reach, station_reach: BASE_STATION_REACH, limit: BUILD_LIMIT, chest_stack: 99,
+  minX: WORLD_BOUNDS.minX, maxX: WORLD_BOUNDS.maxX, minZ: WORLD_BOUNDS.minZ, maxZ: WORLD_BOUNDS.maxZ, grid_z: GRID_Z,
 })];
 out.push(homePieces, homeRecipes, homeInputs);
 

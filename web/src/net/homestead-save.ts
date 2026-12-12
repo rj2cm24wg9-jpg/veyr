@@ -1,5 +1,5 @@
 import type { Transaction } from "@electric-sql/pglite";
-import { type BuildAction, type Homestead, PLOT, pieceKey, piecePoint, pieceTier, placementIssue, pointInPlot, price, readHomestead, removalIssue, storageOf } from "../game/systems/homestead.ts";
+import { type BuildAction, type Homestead, PLOT, WORLD_BOUNDS, pieceKey, piecePoint, pieceTier, placementIssue, price, readHomestead, removalIssue, storageOf } from "../game/systems/homestead.ts";
 import { BASE_STATION_REACH, baseStationForPiece } from "../game/data/base-stations.ts";
 import { BASE_RECIPES, PLAY_ITEMS } from "../game/data/items.ts";
 import { baseCraftLock, storedCount } from "../game/systems/base-craft.ts";
@@ -67,7 +67,8 @@ export async function changeHomestead(db: Transaction, char: string, actor: { x:
   const key = pieceKey(target);
   const at = piecePoint(target);
   const distance = Math.hypot(actor.x - at.x, actor.z - at.z);
-  if (!pointInPlot(actor.x, actor.z, 2) || distance > (action.type === "place" || action.type === "remove" ? PLOT.reach : BASE_STATION_REACH))
+  const inWorld = actor.x >= WORLD_BOUNDS.minX && actor.x <= WORLD_BOUNDS.maxX && actor.z >= WORLD_BOUNDS.minZ && actor.z <= WORLD_BOUNDS.maxZ;
+  if (!inWorld || distance > (action.type === "place" || action.type === "remove" ? PLOT.reach : BASE_STATION_REACH))
     throw new Error("Move closer to that piece.");
   const count = (id: string) => bag.reduce((n, s) => n + (s.def === id ? s.count : 0), 0);
 
@@ -76,7 +77,8 @@ export async function changeHomestead(db: Transaction, char: string, actor: { x:
     if (issue) throw new Error(issue);
     for (const { id, n } of price(target.kind)) await db.query("select vm_take_item($1, $2, $3)", [char, id, n]);
     const { kind, i, j, turn } = target;
-    plot.pieces.push({ kind, i, j, turn });
+    const at = piecePoint(target);
+    plot.pieces.push({ kind, i, j, turn, x: at.x, z: at.z });
   } else if (action.type === "upgrade") {
     const station = baseStationForPiece(target.kind);
     if (!station) throw new Error("That piece can't be upgraded.");
@@ -125,7 +127,7 @@ export async function atHomesteadBench(db: Query, char: string, world: string) {
   const { rows } = await db.query<{ x: number | null; z: number | null; zone: string }>(
     "select x, z, zone from vm_members where character_id = $1 and world_id = $2 and left_at is null", [char, world]);
   const loc = rows[0];
-  if (loc?.zone !== "over" || loc.x === null || loc.z === null || !pointInPlot(loc.x, loc.z, 2)) return;
+  if (loc?.zone !== "over" || loc.x === null || loc.z === null) return;
   const x = loc.x;
   const z = loc.z;
   const plot = await loadHomestead(db, char);

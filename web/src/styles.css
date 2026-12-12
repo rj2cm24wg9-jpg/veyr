@@ -3234,8 +3234,10 @@ html.vm-sheet-page body {
   }
   .vm-toast {
     /* HUD-01: the tip sits at ~388-468px on portrait; the toast used to start at 360px and
-       land on top of it whenever both were up at once. It now waits below the tip lane. */
-    top: calc(490px + var(--sat));
+       land on top of it whenever both were up at once. It now waits below the tip lane,
+       clear of the rotate note (ends 524px) and the homestead entry (starts 592px).
+       Measured toast top runs 6px below the CSS top, so 478px lands at ~531px. */
+    top: calc(478px + var(--sat));
     bottom: auto;
   }
 }

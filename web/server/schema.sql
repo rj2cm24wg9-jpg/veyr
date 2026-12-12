@@ -1947,7 +1947,7 @@ begin
   if v_t.down_arena is not null then
     select boss -> v_t.down_arena into v_b from vm_worlds where id = p_world;
     v_fight := coalesce((v_b ->> 'fight')::int, 1);
-    v_pool := vm_revive_pool(least(4, greatest(1, coalesce(jsonb_array_length(v_b -> 'roster'), 1))));
+    v_pool := vm_revive_pool(least(4, greatest(1, coalesce((v_b ->> 'n_locked')::int, jsonb_array_length(v_b -> 'roster'), 1))));
     select coalesce(used, 0) into v_used from vm_revive_use where world_id = p_world and boss = v_t.down_arena and fight = v_fight;
     if coalesce(v_used, 0) >= v_pool then return jsonb_build_object('ok', false, 'why', 'pool'); end if;
   end if;
@@ -2234,8 +2234,124 @@ begin
   v_n := least(4, greatest(1, v_n));
   v_max := round((v_def.hp * (1 + v_def.scale * (v_n - 1)))::numeric)::int;
   v_b := v_b || jsonb_build_object('hp', v_max, 'max', v_max, 'dead', false, 'fight', coalesce((v_b->>'fight')::int, 0) + 1, 'roster', v_roster);
+  -- MP-30: a world that asked for the strict rule (veyrmarch.ff.mpB) runs the encounter system: the party is the
+  -- members who have joined from inside the arena in the last 10 s (at least the one who asked), the size is locked
+  -- in the boss JSON and the party table (Config A, data) sizes the health. Everyone else keeps the rule above.
+  if v_w.boss_elig = 'fight' then
+    select count(*)::int into v_n from vm_encounter_members e join vm_members m on m.world_id = e.world_id and m.character_id = e.character_id
+      where e.world_id = p_world and e.boss = v_def.id and e.last_at > now() - interval '10 seconds' and vm_enc_here(m, v_def);
+    v_n := least(4, greatest(1, v_n));
+    v_max := round((v_def.hp * (vm_party(v_def.id, v_n) ->> 'hp')::numeric))::int;
+    v_b := v_b || jsonb_build_object('hp', v_max, 'max', v_max, 'n_locked', v_n, 'lock_at', extract(epoch from now()), 'low_since', null, 'downscaled', false);
+    update vm_encounter_members e set counted_fight = (v_b->>'fight')::int
+      from vm_members m where e.world_id = p_world and e.boss = v_def.id and e.last_at > now() - interval '10 seconds'
+       and m.world_id = e.world_id and m.character_id = e.character_id and vm_enc_here(m, v_def);
+  end if;
   update vm_worlds set boss = boss || jsonb_build_object(v_def.id, v_b), updated_at = now() where id = p_world returning * into v_w;
   return v_w.boss;
+end $$;
+
+-- ------------------------------------------------------------------ MP-30: boss fights scale with the party
+-- MP design §4.2. One encounter per boss: the party joins from inside the arena, the size is locked in the boss
+-- JSON (`n_locked`, so a reload or a new runner keeps it), a member who walks in during the first 20 s raises it
+-- by one (health scales proportionally, the fraction left is kept), and after that it is frozen. A member who leaves
+-- or drops does not lower it; if fewer than n_locked - 1 stay for 30 s it comes down once, by one step.
+-- Only worlds that asked for the strict rule (vm_boss_rules, veyrmarch.ff.mpB) use it. All additive.
+alter table vm_bosses add column if not exists party jsonb;
+create table if not exists vm_encounter_members (
+  world_id uuid not null references vm_worlds on delete cascade, boss text not null,
+  character_id uuid not null references vm_characters on delete cascade,
+  joined_at timestamptz not null default now(), last_at timestamptz not null default now(), counted_fight int,
+  primary key (world_id, boss, character_id)
+);
+do $$ declare t text; begin
+  foreach t in array array['vm_encounter_members'] loop
+    execute format('alter table %I enable row level security', t);
+    execute format('revoke all on %I from public', t);
+    if exists (select 1 from pg_roles where rolname = 'anon') then execute format('revoke all on %I from anon', t); end if;
+    if exists (select 1 from pg_roles where rolname = 'authenticated') then execute format('revoke all on %I from authenticated', t); end if;
+  end loop;
+end $$;
+
+-- The party table for a boss at size n (design §4.2, Config A as data): boss.party if set, else vm_config 'party', else this.
+create or replace function vm_party(p_boss text, p_n int) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare v_n int := least(4, greatest(1, coalesce(p_n, 1))); v_c jsonb; v_d jsonb := '{"hp":[1.0,2.0,3.1,4.3],"dmg":[1.0,1.10,1.20,1.30],"poise":[1.0,1.6,2.2,2.8],"adds":[0,1,2,3],"revives":[0,2,2,3]}';
+begin
+  select party into v_c from vm_bosses where id = p_boss;
+  v_c := coalesce(v_c, vm_cfg('party'), v_d);
+  return jsonb_build_object('n', v_n,
+    'hp', coalesce(v_c -> 'hp' ->> (v_n - 1), v_d -> 'hp' ->> (v_n - 1))::numeric,
+    'dmg', coalesce(v_c -> 'dmg' ->> (v_n - 1), v_d -> 'dmg' ->> (v_n - 1))::numeric,
+    'poise', coalesce(v_c -> 'poise' ->> (v_n - 1), v_d -> 'poise' ->> (v_n - 1))::numeric,
+    'adds', coalesce(v_c -> 'adds' ->> (v_n - 1), v_d -> 'adds' ->> (v_n - 1))::int,
+    'revives', coalesce(v_c -> 'revives' ->> (v_n - 1), v_d -> 'revives' ->> (v_n - 1))::int);
+end $$;
+
+-- Is this member, by their saved place, connected and inside the boss's arena? Internal.
+create or replace function vm_enc_here(p_m vm_members, p_def vm_bosses) returns boolean
+language sql stable set search_path = public as $$
+  select p_m.left_at is null and p_m.zone = p_def.zone and p_m.x is not null and p_m.last_seen > now() - interval '10 seconds'
+     and vm_dist(p_m.x, p_m.z, p_def.x, p_def.z) <= p_def.reach
+$$;
+
+-- "I am inside this boss's arena." Called by each client as it crosses in (and every few seconds while it stays).
+-- The place is the one claimed, bounded by the saved place as for vm_down. Inside the 20 s grace a new participant
+-- raises n_locked by one; after it the size is frozen. Answers the encounter so the client can follow the health.
+create or replace function vm_encounter_join(p_player uuid, p_secret text, p_world uuid, p_char uuid, p_boss text, p_x real, p_z real) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_m vm_members; v_def vm_bosses; v_w vm_worlds; v_b jsonb; v_dt double precision; v_age double precision; v_n int; v_fight int;
+        v_cf int; v_counted boolean := false; v_max int; v_hp int; v_act int; v_low double precision; v_new int; v_chg boolean := false;
+begin
+  perform vm_own_char(p_player, p_secret, p_char);
+  v_m := vm_member(p_world, p_char);
+  select * into v_def from vm_bosses where id = coalesce(p_boss, 'cookie');
+  if not found then raise exception 'Unknown foe'; end if;
+  if p_x is null or p_z is null or v_m.x is null then raise exception 'You are not where you say'; end if;
+  v_dt := greatest(extract(epoch from now() - v_m.pos_at), 0);
+  if vm_dist(p_x, p_z, v_m.x, v_m.z) > 9.5 * v_dt + 8 then raise exception 'You are not where you say'; end if;
+  select * into v_w from vm_worlds where id = p_world for update;
+  v_b := v_w.boss -> v_def.id;
+  if v_w.boss_elig <> 'fight' then return jsonb_build_object('ok', false, 'why', 'rules'); end if;
+  if coalesce((v_b ->> 'dead')::boolean, false) then return jsonb_build_object('ok', false, 'why', 'dead'); end if;
+  if v_m.zone <> v_def.zone or vm_dist(p_x, p_z, v_def.x, v_def.z) > v_def.reach then return jsonb_build_object('ok', false, 'why', 'away'); end if;
+  insert into vm_encounter_members (world_id, boss, character_id) values (p_world, v_def.id, p_char)
+    on conflict (world_id, boss, character_id) do update set last_at = now();
+  if v_b is null or v_b -> 'n_locked' is null then return jsonb_build_object('ok', true, 'locked', false); end if;
+  v_fight := coalesce((v_b ->> 'fight')::int, 0);
+  v_n := (v_b ->> 'n_locked')::int;
+  v_max := (v_b ->> 'max')::int;
+  v_hp := (v_b ->> 'hp')::int;
+  v_age := extract(epoch from now()) - coalesce((v_b ->> 'lock_at')::double precision, 0);
+  select counted_fight into v_cf from vm_encounter_members where world_id = p_world and boss = v_def.id and character_id = p_char;
+  if v_cf is distinct from v_fight then
+    if v_age <= 20 and v_n < 4 then
+      v_new := v_n + 1;
+      v_counted := true;
+      v_chg := true;
+    end if;
+    if v_age <= 20 then update vm_encounter_members set counted_fight = v_fight where world_id = p_world and boss = v_def.id and character_id = p_char; end if;
+  end if;
+  if not v_chg and v_age > 20 and v_n > 1 and not coalesce((v_b ->> 'downscaled')::boolean, false) then
+    select count(*)::int into v_act from vm_encounter_members e join vm_members m on m.world_id = e.world_id and m.character_id = e.character_id
+      where e.world_id = p_world and e.boss = v_def.id and e.counted_fight = v_fight and e.last_at > now() - interval '10 seconds' and vm_enc_here(m, v_def);
+    if v_act < v_n - 1 then
+      v_low := (v_b ->> 'low_since')::double precision;
+      if v_low is null then v_b := v_b || jsonb_build_object('low_since', extract(epoch from now())); v_chg := true;
+      elsif extract(epoch from now()) - v_low >= 30 then v_new := v_n - 1; v_b := v_b || jsonb_build_object('downscaled', true, 'low_since', null); v_chg := true; end if;
+    elsif v_b ->> 'low_since' is not null then
+      v_b := v_b || jsonb_build_object('low_since', null); v_chg := true;
+    end if;
+  end if;
+  if v_new is not null and v_new <> v_n then
+    v_max := round(v_def.hp * (vm_party(v_def.id, v_new) ->> 'hp')::numeric)::int;
+    v_hp := greatest(1, round(v_hp::numeric * v_max / greatest((v_b ->> 'max')::int, 1))::int);
+    v_b := v_b || jsonb_build_object('n_locked', v_new, 'max', v_max, 'hp', v_hp);
+    v_n := v_new;
+  end if;
+  if v_chg then update vm_worlds set boss = boss || jsonb_build_object(v_def.id, v_b), updated_at = now() where id = p_world; end if;
+  return jsonb_build_object('ok', true, 'locked', true, 'n_locked', v_n, 'max', v_max, 'hp', v_hp, 'fight', v_fight, 'counted', v_counted,
+                            'frozen', v_age > 20, 'boss', v_b);
 end $$;
 
 create or replace function vm_died(p_player uuid, p_secret text, p_world uuid, p_char uuid) returns jsonb
@@ -2573,7 +2689,7 @@ do $$
 declare f record; api text[] := array['vm_register','vm_profile','vm_create_character','vm_import_character','vm_delete_character','vm_character',
   'vm_create_world','vm_join','vm_enter','vm_heartbeat','vm_leave','vm_gather','vm_craft','vm_equip','vm_use','vm_trade','vm_loot',
   'vm_world_flag','vm_char_flag','vm_member_flag','vm_boss_hit','vm_boss_reset','vm_died','vm_leave_world','vm_kick','vm_rest','vm_delete_world','vm_enchant',
-  'vm_quest','vm_quest_sync','vm_buy','vm_sell','vm_travel','vm_shrine_rest','vm_mine','vm_claim_runner','vm_peer_sessions','vm_mob_engage','vm_mob_killed','vm_mob_reward','vm_boss_rules','vm_down','vm_revive_start','vm_revive_finish','vm_revive_cancel','vm_down_status'];
+  'vm_quest','vm_quest_sync','vm_buy','vm_sell','vm_travel','vm_shrine_rest','vm_mine','vm_claim_runner','vm_peer_sessions','vm_mob_engage','vm_mob_killed','vm_mob_reward','vm_boss_rules','vm_down','vm_revive_start','vm_revive_finish','vm_revive_cancel','vm_down_status','vm_encounter_join'];
 begin
   for f in select p.oid::regprocedure as sig, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
            where n.nspname = 'public' and p.proname like 'vm\_%' loop

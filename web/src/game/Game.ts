@@ -79,7 +79,7 @@ import type { SoloBackend } from "../net/solo";
 import { Room, type Bundle, type Ev } from "../net/room";
 import { StageA } from "./systems/net";
 import { EngageQueue, mpB } from "./systems/net/engage";
-import { ClaimQueue, DownWatch, ReviveChannel, REVIVE, standHp } from "./systems/net/events";
+import { ClaimQueue, DownWatch, EncounterJoiner, ReviveChannel, REVIVE, standHp } from "./systems/net/events";
 import type { DownAnswer } from "./systems/net/events";
 import type { PeerSession } from "./systems/net/events";
 import { CRIT_MUL, TALENTS, TREES, cleanTalents, learnTalent, talentFree, talentMods, type TalentBook } from "./data/talents";
@@ -886,6 +886,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const downWatch = new DownWatch();
   const revChan = new ReviveChannel();
   let downed = false;
+  const encJoin = new EncounterJoiner();
   let reviveBusy = false;
   let lastBossSt = "";
   /** A reward that arrived while the player was down or in a menu waits for them. */
@@ -5066,6 +5067,25 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const arena = (q: PlayerState) => q.zone === zb.def.zone && !q.dead && Math.hypot(q.x - A.x, q.z - A.z) < A.r - 1.5;
       const inArena = online ? env.players().some(arena) : arena(P);
       const runs = !online || online.room.isRunner;
+      // MP-30: tell the realm we are inside this arena (it locks the party size and lets it grow for 20 s)
+      if (online && mpB() && !online.realm.solo && !rematch) {
+        const here = !P.dead && !worldFlags[zb.def.flag] && arena(P);
+        if (encJoin.due(dt * 1000, here)) {
+          const id = zb.def.id;
+          rpc<{ ok?: boolean; max?: number; boss?: BossJson }>("vm_encounter_join", { p_boss: id, p_x: r2(P.x), p_z: r2(P.z) })
+            .then((a) => {
+              encJoin.done();
+              if (!online || !a?.ok || !a.boss) return;
+              online.boss[id] = a.boss;
+              const b = bosses.get(id);
+              if (b && a.max && a.max !== b.max && !a.boss.dead && online.room.isRunner) {
+                b.setMax(a.max);
+                online.room.event({ k: "bmax", b: id, m: a.max }, true);
+              }
+            })
+            .catch(() => encJoin.done());
+        }
+      }
       if (rematch === zb.def.id && zb.st === "dead") endRematch(true);
       // some bosses set their own health as they wake
       else if (rematch === zb.def.id && zb.fighting && zb.max !== Math.round(rematchBase * REMATCH.hp)) zb.setMax(Math.round(rematchBase * REMATCH.hp));
@@ -7546,7 +7566,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     /** the server's boss JSON as last heard (enter, heartbeat), beside this client's own boss. `n_locked` and `revive` are null: the server keeps neither today. */
     encounter: (id: string) => {
       const b = bosses.get(id);
-      return online ? { server: online.boss[id] ?? null, n_locked: null, revive: null, local: b ? { hp: b.hp, max: b.max, st: b.st, puppet: b.puppet, fighting: b.fighting } : null } : null;
+      return online ? { server: online.boss[id] ?? null, n_locked: online.boss[id]?.n_locked ?? null, revive: null, local: b ? { hp: b.hp, max: b.max, st: b.st, puppet: b.puppet, fighting: b.fighting } : null } : null;
     },
     /** render-light mode for several software-rendered clients on one machine: draws one frame in `every`; simulation and networking still run every frame */
     renderMin: (every = 12) => {

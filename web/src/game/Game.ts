@@ -11,6 +11,7 @@ import { DAGGER, QUICKSTEP, daggerDuration, openingMul } from "./systems/combat/
 import { GUARD_BREAK_STAGGER, guardBroken, openRiposte, riposteFor } from "./systems/combat/riposte";
 import { attackDuration, attackOf, attackStamina } from "./systems/combat/movesets";
 import { axeAttack, axeDuration } from "./systems/combat/axe";
+import { finishDamage, finishIframe, finishable } from "./systems/combat/finisher";
 import { altAfterEquip, rollAllowed, swapPlan, swapping } from "./systems/combat/weapon-swap";
 import { hardPoise, isUnaware, openingMulFor } from "./systems/combat/crit-backstab";
 import { specialFor, specialOf, type SpecialKind } from "./systems/combat/charged-run";
@@ -3722,11 +3723,20 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (behind && (m.state === "idle" || m.state === "tell" || m.state === "active" || m.state === "recover")) return ((openWord = "Backstab"), true);
       return false;
     };
-    for (const m of mobs) if (m.alive && m.zone === P.zone) tryHit(m.x, m.z, m.cfg.radius, (d) => onMobHit(m, marked(d, m.kind, heavy), heavy), opening(m), m.key || m.kind, m, m.cfg.height);
+    // CB-15: a staggered humanoid under 30% HP falls to this blow, and the player is untouchable while it plays (veyrmarch.ff.cb15)
+    const foeBlow = (m: Mob, d: number) => {
+      if (ff("cb15") && finishable(m)) {
+        d = finishDamage(m, d);
+        P.iframe = finishIframe(P.iframe);
+        floater("Finisher", m.x, P.y + 2.6, m.z, "crit");
+      }
+      return onMobHit(m, marked(d, m.kind, heavy), heavy);
+    };
+    for (const m of mobs) if (m.alive && m.zone === P.zone) tryHit(m.x, m.z, m.cfg.radius, (d) => foeBlow(m, d), opening(m), m.key || m.kind, m, m.cfg.height);
     const zb = zoneBoss();
     if (zb) {
       if (zb.fighting) tryHit(zb.x, zb.z, 1.1, (d) => bossHit(zb, marked(d, "boss_" + zb.def.id, heavy), heavy, false), false, "boss_" + zb.def.id, zb, 1.8);
-      for (const m of zb.adds) if (m.alive) tryHit(m.x, m.z, m.cfg.radius, (d) => onMobHit(m, marked(d, m.kind, heavy), heavy), opening(m), m.key || m.kind, m, m.cfg.height);
+      for (const m of zb.adds) if (m.alive) tryHit(m.x, m.z, m.cfg.radius, (d) => foeBlow(m, d), opening(m), m.key || m.kind, m, m.cfg.height);
     }
     flashes.arc(ax, P.y + 1.15, az, P.yaw, reach * 0.8, P.action === "light3" || heavy, w.id === "wpn_cookie_blade" ? 0xffb0a0 : 0xffe6b8, P.action === "light2");
     if (hits) {

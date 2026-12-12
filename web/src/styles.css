@@ -3233,7 +3233,9 @@ html.vm-sheet-page body {
     bottom: calc(336px + var(--sab));
   }
   .vm-toast {
-    top: calc(360px + var(--sat));
+    /* HUD-01: the tip sits at ~388-468px on portrait; the toast used to start at 360px and
+       land on top of it whenever both were up at once. It now waits below the tip lane. */
+    top: calc(490px + var(--sat));
     bottom: auto;
   }
 }

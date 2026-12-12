@@ -13,6 +13,7 @@ import { flatten, tint } from "../engine/kit";
 import { selectDisposable, type DisposeLater } from "../engine/dispose";
 import { poiseFor, poiseHit, poiseTick, type Poise } from "../systems/combat/poise";
 import { ff } from "../../ui/flags";
+import { CLEAVE_PIERCE, guardFactor } from "../systems/combat/axe";
 import { shadeTint, wildlifeVariant } from "./wildlife";
 import { GOB, groundActor, loadGobkit, gobkitReady } from "./gobkit";
 import {
@@ -1085,7 +1086,8 @@ export class Mob {
       const fz = fromZ - this.z;
       const l = Math.hypot(fx, fz) || 1;
       if ((fx * Math.sin(this.yaw) + fz * Math.cos(this.yaw)) / l > 0.3) {
-        d = Math.max(1, Math.round(d * cfg.front));
+        // CB-10: an axe's cleave ignores 40% of the frontal guard (veyrmarch.ff.cb10)
+        d = Math.max(1, Math.round(d * (family === "axe" && ff("cb10") ? guardFactor(cfg.front, CLEAVE_PIERCE) : cfg.front)));
         env.sparks.burst(8, this.x + (fx / l) * 0.6, this.y + 1.2, this.z + (fz / l) * 0.6, 3, 0xffd8a0, 0.3, 0.06, { up: 1, grav: 6 });
         this.sfx.block();
       }

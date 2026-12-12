@@ -10,6 +10,7 @@ import type { HitEvent } from "./systems/combat/types";
 import { DAGGER, QUICKSTEP, daggerDuration, openingMul } from "./systems/combat/dagger";
 import { GUARD_BREAK_STAGGER, guardBroken, openRiposte, riposteFor } from "./systems/combat/riposte";
 import { attackDuration, attackOf, attackStamina } from "./systems/combat/movesets";
+import { axeAttack, axeDuration } from "./systems/combat/axe";
 import { ff } from "../ui/flags";
 import { createPost, DEFAULT_GRADE, ZONE_GRADES } from "./engine/post";
 import { ATMOSPHERE, WeatherScaffold, type WeatherKind } from "./engine/atmosphere";
@@ -3529,7 +3530,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     // the combo step this press would start, so the moveset can price and time it
     const step = heavy ? 0 : P.comboT > 0 ? (P.combo % 3) + 1 : 1;
     const slotNow = heavy ? "heavy" : step === 1 ? "light1" : step === 2 ? "light2" : "light3";
-    const msDef = msOn ? attackOf(w.family, slotNow) : undefined;
+    // CB-10: with veyrmarch.ff.cb10 on, axes swing their own wide, slower moveset
+    const axeOn = w.family === "axe" && ff("cb10");
+    const msDef = axeOn ? axeAttack(slotNow) : msOn ? attackOf(w.family, slotNow) : undefined;
     const spend = msDef ? attackStamina(msDef, heavy ? w.stamHeavy : w.stamLight, heavy, MODIFIERS[mainMod()]?.stam ?? 0) : cost;
     if (msDef && P.stam < spend * 0.5) {
       say("Out of breath");
@@ -3541,12 +3544,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     // CB-09: with veyrmarch.ff.cb09 on, daggers use their own quicker moveset
     const dagger = w.family === "dagger" && ff("cb09");
     if (heavy) {
-      startAction("heavy", dagger ? daggerDuration("heavy") : msDef ? attackDuration(w.family, "heavy") : 0.62 * swingScale(w), hitWindow("heavy", w.id !== "wpn_fists").at);
+      startAction("heavy", axeOn ? axeDuration("heavy") : dagger ? daggerDuration("heavy") : msDef ? attackDuration(w.family, "heavy") : 0.62 * swingScale(w), hitWindow("heavy", w.id !== "wpn_fists").at);
       P.combo = 0;
     } else {
       P.combo = step;
       const a: HumanAction = P.combo === 1 ? "light1" : P.combo === 2 ? "light2" : "light3";
-      startAction(a, dagger ? daggerDuration(a as "light1") : msDef ? attackDuration(w.family, a) : (P.combo === 3 ? 0.5 : 0.38) * swingScale(w), hitWindow(a, w.id !== "wpn_fists").at);
+      startAction(a, axeOn ? axeDuration(a as "light1") : dagger ? daggerDuration(a as "light1") : msDef ? attackDuration(w.family, a) : (P.combo === 3 ? 0.5 : 0.38) * swingScale(w), hitWindow(a, w.id !== "wpn_fists").at);
     }
     swingCues(-1, 0);
   }
@@ -3590,16 +3593,18 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function resolveSwing() {
     const w = mainWeapon();
     const heavy = P.action === "heavy";
-    const msDef = ff("movesets") ? attackOf(w.family, heavy ? "heavy" : (P.action as "light1" | "light2" | "light3")) : undefined;
+    const swingSlot = heavy ? "heavy" : (P.action as "light1" | "light2" | "light3");
+    const msDef = ff("movesets") ? attackOf(w.family, swingSlot) : undefined;
     const dgDef = w.family === "dagger" && ff("cb09") ? (heavy ? DAGGER.heavy : DAGGER.light[Math.max(0, Math.min(2, Number(P.action.slice(5)) - 1))]) : undefined;
-    const reach = w.range + (dgDef ? dgDef.reach : msDef ? msDef.reach : heavy ? 0.9 : 0.7);
-    const arc = dgDef?.arc ?? msDef?.arc ?? (heavy ? (w.family === "axe" ? 2.3 : 1.7) : w.family === "spear" ? 0.8 : 1.2);
+    const axDef = w.family === "axe" && ff("cb10") ? axeAttack(swingSlot) : undefined;
+    const reach = w.range + (axDef ? axDef.reach : dgDef ? dgDef.reach : msDef ? msDef.reach : heavy ? 0.9 : 0.7);
+    const arc = axDef?.arc ?? dgDef?.arc ?? msDef?.arc ?? (heavy ? (w.family === "axe" ? 2.3 : 1.7) : w.family === "spear" ? 0.8 : 1.2);
     const fx = Math.sin(P.yaw);
     const fz = Math.cos(P.yaw);
     const ax = P.x + fx * 0.5;
     const az = P.z + fz * 0.5;
     let hits = 0;
-    const chain = dgDef ? dgDef.dmgMul : msDef ? msDef.dmgMul : P.action === "light3" ? 1.2 : 1;
+    const chain = axDef ? axDef.dmgMul : dgDef ? dgDef.dmgMul : msDef ? msDef.dmgMul : P.action === "light3" ? 1.2 : 1;
     // level, the Black Knight's Oath and a Finlay riposte all add to the weapon's own number
     const ripOld = riposte > 0 ? (w.id === "wpn_finlay_longsword" ? 2 : 1) + tm.riposte : 1;
     // CB-04: with the flag on, any parry opens a 0.8 s riposte for the next light blow; the larger of the two applies

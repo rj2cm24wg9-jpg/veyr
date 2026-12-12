@@ -63,8 +63,12 @@ timeout — it hung on stdin); the overhaul was implemented directly.
 - Follow-up fix (visual check, 12 Dec ~18:09): the phone check found the
   transient tip and toast overlapping on portrait (tip 98,388 195x80 vs
   toast 98,413 195x56 — the toast started at 360px, inside the tip lane).
-  The portrait toast now starts at 490px, below the tip and clear of the
-  rotate note (ends 524px) and the thumb cluster (starts 626px).
+  The portrait toast moved to 490px, below the tip — but the re-check
+  (~18:20) then caught its bottom edge clipping the homestead entry by
+  7px (toast 98,543 195x56 vs entry 16,592 113x44), so it moved again to
+  478px: measured ~531-587px, clear of the rotate note (ends 524px) and
+  the entry (starts 592px). A 3-line toast would still reach the entry;
+  toasts are 1-2 lines in practice, so that stays an accepted residual.
 
 ## Known residuals (accepted, not hidden)
 

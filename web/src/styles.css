@@ -620,7 +620,7 @@ input {
   position: absolute;
   top: 0;
   line-height: 12px;
-  font-size: 9px;
+  font-size: var(--fs-micro);
   font-weight: 700;
   letter-spacing: 0.08em;
   color: #fff4dc;
@@ -1116,7 +1116,7 @@ input {
   .vm-hot-slot .vm-hot-icon svg { width: 26px; height: 26px; }
   /* names stay in the accessible label; the icon + gold ring carry the slot on a phone. */
   .vm-hot-slot .vm-hot-name { display: none; }
-  .vm-hot-slot .vm-hot-count { right: 2px; bottom: 1px; font-size: 10px; }
+  .vm-hot-slot .vm-hot-count { right: 2px; bottom: 1px; font-size: var(--fs-micro); }
 }
 .vm-storage { width: min(565px, calc(100vw - 28px)); max-height: 85dvh; overflow: auto; padding: 14px; touch-action: pan-y; }
 .vm-storage-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
@@ -1919,7 +1919,7 @@ input {
   gap: 6px;
 }
 .vm-xp-row > span:first-child {
-  font-size: 9px;
+  font-size: var(--fs-micro);
   font-weight: 700;
   letter-spacing: 0.14em;
   color: var(--muted);
@@ -1929,7 +1929,7 @@ input {
   min-width: 0;
 }
 .vm-xp-num {
-  font-size: 9px;
+  font-size: var(--fs-micro);
   color: #c8d8f0;
   min-width: 34px;
   text-align: right;

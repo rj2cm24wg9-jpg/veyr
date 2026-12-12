@@ -3687,7 +3687,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
     // a carried name ends it in one blow
     if (carried && sayName(m)) dmg = Math.max(dmg, m.hp * 20);
-    const dealt = m.takeHit(dmg, P.x, P.z, heavy, fire, P);
+    const dealt = m.takeHit(dmg, P.x, P.z, heavy, fire, P, mainWeapon().family);
     // Smacko's charged hits and a mace's heavy blows keep foes reeling
     const w = mainWeapon();
     if (heavy && m.alive && (w.id === "wpn_smacko" || w.family === "mace")) m.stagger(w.family === "mace" ? 1.4 : 1.1);

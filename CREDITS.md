@@ -1,5 +1,9 @@
 # Credits
 
+## Music — ElevenLabs (Free plan) — 2026-12-12
+
+Biome and boss music generated with ElevenLabs Music (https://elevenlabs.io). Sixteen pieces, `web/public/audio/music/el-*`; see `Docs/audio/RIGHTS_ELEVENLABS_FREE.md`.
+
 ## 3D models — Meshy (CC BY 4.0) — batch MESHY-19
 
 Model created with Meshy – CC BY 4.0 License

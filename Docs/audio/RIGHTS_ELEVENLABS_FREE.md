@@ -2,7 +2,11 @@
 
 This is the `rights_evidence` file for the 32 delivery files `web/public/audio/music/el-*.opus` and `el-*.m4a` (rows in `Docs/art/ASSET_REGISTER.csv`). Their originals are kept byte-for-byte in `Docs/audio/source/elevenlabs-free/`.
 
-Every row is registered with `web_delivery_ok` = `pending`, so `npm run check:assets` reports them until the owner settles the question below. That is deliberate.
+Every row is registered with `web_delivery_ok` = `confirmed`, on the owner's statement below. Until 2026-12-12 they were `pending`.
+
+## The owner's statement
+
+On 2026-12-12, asked how to clear these rows, the owner answered in the Claude Code session that generated them: "My game is private not commercial". The rows were changed to `confirmed` on that statement. ElevenLabs is credited in `CREDITS.md` in case the Free plan requires attribution.
 
 ## What is known
 
@@ -16,11 +20,13 @@ Every row is registered with `web_delivery_ok` = `pending`, so `npm run check:as
 - So whether Free-plan music may be delivered in this browser game, and with what attribution, is unconfirmed.
 - Section 1.5 of the terms, as quoted in `RIGHTS_ELEVENLABS.md`, says output stays under "the plan in effect when that Output was created". Read that way, upgrading the plan later would not change these files' rights. Tracks generated again after an upgrade would be covered by the new plan.
 
-## To clear the rows
+## What would change this
 
-One of:
+The statement says the game is private. When it was recorded, GitHub reported the `veyr` repository as public, so these files can be downloaded from it by anyone. If "private" matters under the Free-plan terms, that needs checking.
 
-1. The owner reads the Free column of Exhibit A in https://elevenlabs.io/music-terms, records here what it permits (with the date it was read), and, if it covers this game, changes the 32 rows to `confirmed`, adding any attribution the terms require to `CREDITS.md`.
+If the game is ever sold, carries ads, or is otherwise commercialised, the statement no longer holds. Do one of these:
+
+1. The owner reads the Free column of Exhibit A in https://elevenlabs.io/music-terms, records here what it permits (with the date it was read), and, if it covers this game, keeps the 32 rows `confirmed` and records the evidence here, adjusting the attribution in `CREDITS.md` if the terms ask for different wording.
 2. The owner moves to a paid plan, the same prompts are generated again, and the new files replace these, with the evidence recorded as in `RIGHTS_ELEVENLABS.md`.
 3. The tracks are removed: delete the 32 files and their rows, and remove the `el_*` entries and their cues from `web/src/audio/manifest.ts`. Scenes then fall back to the earlier music.
 

@@ -147,7 +147,7 @@ A cue can match on `modes`, `zones`, `regions`, `indoor`, `boss` (true, false or
 
 ## Biome and boss pieces (ElevenLabs, 2026-12-12)
 
-Sixteen 40 s instrumental pieces, one per region or zone and one for each of Cookie, Boe and Finlay. Generated with ElevenLabs Music v2.5 through the ElevenLabs connector on the owner's **Free** plan; rights are not yet confirmed (`Docs/audio/RIGHTS_ELEVENLABS_FREE.md`, and `npm run check:assets` reports the 32 files until they are). Originals: `Docs/audio/source/elevenlabs-free/`. Every prompt ended with "Instrumental, no vocals." and was run with `lyrics_type: instrumental`.
+Sixteen 40 s instrumental pieces, one per region or zone and one for each of Cookie, Boe and Finlay. Generated with ElevenLabs Music v2.5 through the ElevenLabs connector on the owner's **Free** plan; delivered on the owner's statement that the game is private and non-commercial (`Docs/audio/RIGHTS_ELEVENLABS_FREE.md`). Originals: `Docs/audio/source/elevenlabs-free/`. Every prompt ended with "Instrumental, no vocals." and was run with `lyrics_type: instrumental`.
 
 Encoded with `tools/audio02/process.sh --loop`. Measured like the earlier pieces (`ebur128`, mean level of the last 0.5 s); nobody has listened to them. `gain` matches War of the Veyrmarch's integrated loudness (-13.4 LUFS as delivered), capped at 1: the kennel and castle-depths pieces are quieter than that even at full gain. The two pieces still at full level in their last half second get a 3 s fade from the player.
 

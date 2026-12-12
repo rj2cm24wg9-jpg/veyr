@@ -12,6 +12,7 @@ import { weaponModel } from "./weapons";
 import { flatten, tint } from "../engine/kit";
 import { selectDisposable, type DisposeLater } from "../engine/dispose";
 import { poiseFor, poiseHit, poiseTick, type Poise } from "../systems/combat/poise";
+import { reactDone, reactOffset, reactSide, type ReactSide } from "../systems/combat/react";
 import { ff } from "../../ui/flags";
 import { CLEAVE_PIERCE, guardFactor } from "../systems/combat/axe";
 import { shadeTint, wildlifeVariant } from "./wildlife";
@@ -819,6 +820,8 @@ export class Mob {
   private ai: Profile;
   /** CB-03 poise bar (null for kinds with none: they keep the old heavy-blow rule). Used only with veyrmarch.ff.poise on. */
   private poise: Poise | null = null;
+  /** CB-05 directional flinch (veyrmarch.ff.reacts): side of the last blow, seconds since, and whether it was heavy */
+  private react: { side: ReactSide; t: number; heavy: boolean } | null = null;
   private lastAtk = "";
   /** has already broken and run once this life */
   private cowed = false;
@@ -1094,6 +1097,7 @@ export class Mob {
     }
     this.hp -= d;
     this.flash = 0.12;
+    if (ff("reacts")) this.react = { side: reactSide(this, { x: fromX, z: fromZ }), t: 0, heavy };
     const dx = this.x - fromX;
     const dz = this.z - fromZ;
     const len = Math.hypot(dx, dz) || 1;
@@ -1583,6 +1587,21 @@ export class Mob {
     const g = this.rig.group;
     g.position.set(this.x, this.state === "dead" && this.deadT > 3.5 ? g.position.y : this.y, this.z);
     g.rotation.y = this.yaw;
+    // CB-05: lean away from the blow, over whatever pose the foe is in (cleared the moment it ends)
+    if (this.react) {
+      this.react.t += dt;
+      const staggered = this.state === "stagger";
+      if (this.state === "dead" || reactDone(this.react.t, staggered)) {
+        this.react = null;
+        g.rotation.x = 0;
+        g.rotation.z = 0;
+      } else {
+        const o = reactOffset(this.react.side, this.react.t, { heavy: this.react.heavy, staggered });
+        g.rotation.order = "YXZ";
+        g.rotation.x = o.pitch;
+        g.rotation.z = o.roll;
+      }
+    }
     const t = this.env.time;
     const stride =
       this.kind === "wolf" || this.kind === "deer" || this.kind === "hound" || this.kind === "blackwolf" || this.kind === "kennel_hound" ? 1.6
@@ -1650,7 +1669,7 @@ export class Mob {
       const block = !!cfg.guard && (this.state === "chase" || this.state === "idle" && this.aggro);
       poseHuman(poser, { t, move: this.speed / (this.kind === "drowned" ? 1.6 : 2.2), phase: this.phase, action, at, block, armed: !cfg.unarmed }, dt);
       // the drowned shamble: a slow side-to-side lurch of the whole body (set absolutely each frame)
-      if (this.kind === "drowned") g.rotation.z = this.state === "dead" ? 0 : Math.sin(this.phase * 0.5 + t * 0.9 + this.homeX) * 0.09;
+      if (this.kind === "drowned") g.rotation.z = this.state === "dead" ? 0 : Math.sin(this.phase * 0.5 + t * 0.9 + this.homeX) * 0.09 + (this.react ? g.rotation.z : 0);
       const key = this.rig.sockets.back?.getObjectByName("key");
       if (key) key.rotation.z += dt * (this.state === "dead" ? 0 : this.state === "recover" ? 1 : 5);
     }

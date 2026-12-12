@@ -54,4 +54,28 @@ Basis: owner's library-plus-Terms policy decision of 11 Dec 2026 14:38 plus Mesh
 | `web/public/models/over_rock_boulder_crystal.glb` | Crystal-studded boulders, overworld scatter |
 | `web/public/models/over_prop_well_wishing.glb` | Wishing well, Hearthfen |
 
+## 3D models — Meshy (CC BY 4.0) — batch MESHY-NPC-02
+
+Model created with Meshy – CC BY 4.0 License
+
+Basis: owner's library-plus-Terms policy decision of 11 Dec 2026 14:38 plus Meshy's Terms, not per-file proof (`Docs/art/evidence/meshy-licence-decision-2026-12-11.md`). Source URL and author per file: unknown. Seven models were decimated in Blender to the 12,000-tri npc gate (three rigged, with rigs and clips kept; four static); the four T-posed models had their arms lowered in Blender before shipping; all fifteen were rescaled to metres, stood on y = 0, and re-encoded to 1024 px KTX2 (see `web/scripts/build-meshy-npc.mjs`).
+
+| File | Use |
+| --- | --- |
+| `web/public/models/shared_npc_forger_a.glb` | Walking body of Brannoc the Armourer (Harrenvale), own clips |
+| `web/public/models/shared_npc_mouser_a.glb` | Walking body of Harl the Villager (Hearthfen), own clips |
+| `web/public/models/shared_npc_miner_a.glb` | Walking body of Old Mabry (Hearthfen), own clips |
+| `web/public/models/shared_npc_lumber_a.glb` | Walking body of Aldo the Farmer (Harrenvale), own clips |
+| `web/public/models/shared_npc_outrider_a.glb` | Walking body of Hob the Carter (Harrenvale), own clips |
+| `web/public/models/shared_npc_barmaid_a.glb` | Barmiad behind the Gilded Ox trestle (Harrenvale), static |
+| `web/public/models/shared_npc_ironforger_a.glb` | Smith at Holt's smithy (Harrenvale), static |
+| `web/public/models/shared_npc_warden_a.glb` | Warden at the west gate (Harrenvale), static |
+| `web/public/models/shared_npc_ironbound_a.glb` | Smith at Brannoc's armoury (Harrenvale), static |
+| `web/public/models/shared_npc_friar_a.glb` | Friar by the Church of the March (Harrenvale), static |
+| `web/public/models/shared_npc_jovial_a.glb` | Craftsman in Tanic's workshop lane (Hearthfen), static |
+| `web/public/models/shared_npc_weary_a.glb` | Peasant on the forge road (Hearthfen), static |
+| `web/public/models/shared_npc_maiden_a.glb` | Villager by the well lane (Hearthfen), static |
+| `web/public/models/shared_npc_forest_a.glb` | Villager at the forest edge (Hearthfen), static |
+| `web/public/models/shared_npc_apprentice_a.glb` | Apprentice at the forest edge (Hearthfen), static |
+
 Other third-party assets are listed in `THIRD-PARTY-NOTICES.md`.

@@ -59,6 +59,7 @@ import { revealSurvey } from "./data/discovery";
 import { PORTALS, SHRINES, STATIONS, STATION_NAMES, ZONES, toWorld, zoneAt, type PortalDef, type Station, type ZoneId } from "./data/zones";
 import { buildOverworld, type NodeDef, type Overworld } from "./world/overworld";
 import { buildMeshy20 } from "./world/meshy20";
+import { buildMeshyNpc02 } from "./world/meshy-npc02";
 import { heldModels } from "./play/weapons";
 import type { SeamNode } from "./world/nodes";
 import { ZONE_BUILDERS, type ZoneBuild, type ZoneEnv } from "./world/zone";
@@ -1766,6 +1767,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     world.root.add(homeView.root);
     heldModels.hammer = quality !== "low";
     buildMeshy20(world.root, world.groundAt, world.col, quality);
+    buildMeshyNpc02(world.root, world.groundAt, world.col, quality, "over");
     zones.set("over", { root: world.root, groundAt: world.groundAt, blocked: world.inRiver, fires: world.fires, lamps: world.lamps, glows: [], nodes: world.nodes, anchors: world.anchors });
     loading = 0.6;
     push();
@@ -1913,6 +1915,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         npcQuality.detail = quality === "low" ? 0 : 1;
         for (const d of b.npcs ?? []) npcs.push(new Npc({ ...d, zone: z }, b.root));
         if (z === "kingdom") addCrowd(z, b.npcs ?? [], b.root);
+        if (z === "kingdom" || z === "mire") buildMeshyNpc02(b.root, b.groundAt, zoneEnv(z).col, quality, z);
         for (const d of Object.values(BOSSES)) {
           const make = d.zone === z && !bosses.has(d.id) ? BOSS_FACTORIES[d.id] : undefined;
           if (!make) continue;

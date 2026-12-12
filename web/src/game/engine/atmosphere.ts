@@ -15,7 +15,7 @@ export const ATMOSPHERE: Record<string, AtmosphereProfile> = {
   kingdom: { fog: 0.0048, fogMix: 0.3, shafts: 0.62, haze: 0.035, weatherTint: 0xfff4e2 },
   mire: { fog: 0.031, fogMix: 0.84, shafts: 0.28, haze: 0.2, weatherTint: 0xd7e6d0 },
   keep: { fog: 0.018, fogMix: 0.9, shafts: 0.14, haze: 0.12, weatherTint: 0xdce4ef },
-  waste: { fog: 0.016, fogMix: 0.72, shafts: 0.2, haze: 0.14, weatherTint: 0xe6e1d9 },
+  waste: { fog: 0.009, fogMix: 0.72, shafts: 0.2, haze: 0.14, weatherTint: 0xe6e1d9 },
 };
 
 export type WeatherKind = "clear" | "rain" | "snow";

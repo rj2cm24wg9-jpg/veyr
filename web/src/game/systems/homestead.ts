@@ -173,7 +173,7 @@ export const pieceTier = (p: Piece) => p.tier ?? 1;
 export type Stock = { id: string; n: number };
 export type Homestead = { pieces: Piece[]; chests: Record<string, Stock[]>; bed: string | null };
 export type BuildAction =
-  | { type: "place"; piece: Piece }
+  | { type: "place"; piece: Piece; terrain?: readonly number[] }
   | { type: "remove" | "rest" | "upgrade"; key: string }
   | { type: "deposit" | "withdraw"; key: string; id: string };
 export const emptyHomestead = (): Homestead => ({ pieces: [], chests: {}, bed: null });
@@ -247,26 +247,61 @@ export function price(kind: PieceKind, salvage = false): Stock[] {
 /** Max height variation (metres) a piece tolerates across its footprint. */
 export const MAX_GROUND_VARIATION = 0.8;
 
+export const TERRAIN_SAMPLE_COUNT = 5;
 /**
- * Terrain check for a candidate piece: samples the footprint corners (rotated by
- * the piece's turn) plus the centre through heightAt. Roofs sit on walls, not on
- * terrain, so they skip it. Returns an issue string or null. Pure except for the
- * injected heightAt, so the server (which has no terrain) simply does not call it.
+ * Plausible ground heights (terrain.ts: roll ±6.5, hill +19, edge +16, river −4.2,
+ * castle door terrace 7). Generous on purpose: it only rejects absurd values a
+ * real heightfield can never produce, never a legitimate slope.
  */
-export function terrainIssue(kind: PieceKind, at: { x: number; z: number }, turn: number, heightAt: (x: number, z: number) => number): string | null {
-  if (!BUILD[kind] || BUILD[kind].footprint === "roof") return null;
+export const TERRAIN_HEIGHT_MIN = -20;
+export const TERRAIN_HEIGHT_MAX = 40;
+
+/**
+ * The heights terrainIssue samples: the footprint centre plus its four corners,
+ * rotated by the piece's turn. Roofs sit on walls, not on terrain, so they carry
+ * no samples. Rounded to 2dp — the payload the client sends with a place request,
+ * so the server can re-check the same rule without any terrain of its own.
+ */
+export function terrainSamples(kind: PieceKind, at: { x: number; z: number }, turn: number, heightAt: (x: number, z: number) => number): number[] {
+  if (!BUILD[kind] || BUILD[kind].footprint === "roof") return [];
   const yaw = turn * Math.PI / 2;
   const c = Math.cos(yaw);
   const s = Math.sin(yaw);
+  return ([[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]] as const).map(([dx, dz]) =>
+    Math.round(heightAt(at.x + dx * c + dz * s, at.z - dx * s + dz * c) * 100) / 100);
+}
+
+/**
+ * Server-side terrain guard, run on the samples the client sends with a place
+ * request: exactly 5 finite heights, each inside the plausible range, varying by
+ * no more than MAX_GROUND_VARIATION. It cannot prove the client sampled real
+ * terrain — a lying client can send flat numbers for steep ground, and nothing
+ * short of terrain in the server can catch that — but it does stop accidental
+ * and inconsistent placements (missing, short, non-finite or absurd samples, or
+ * samples that admit the ground is too uneven) instead of trusting one value
+ * blindly. Roofs skip it, exactly as the client-side check does.
+ */
+export function validateTerrainSamples(kind: PieceKind, samples: unknown): string | null {
+  if (!BUILD[kind] || BUILD[kind].footprint === "roof") return null;
+  if (!Array.isArray(samples) || samples.length !== TERRAIN_SAMPLE_COUNT) return "Terrain check missing.";
   let lo = Infinity;
   let hi = -Infinity;
-  for (const [dx, dz] of [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
-    const h = heightAt(at.x + dx * c + dz * s, at.z - dx * s + dz * c);
-    if (!Number.isFinite(h)) return "Ground is too uneven here.";
+  for (const h of samples) {
+    if (typeof h !== "number" || !Number.isFinite(h)) return "Ground is too uneven here.";
+    if (h < TERRAIN_HEIGHT_MIN || h > TERRAIN_HEIGHT_MAX) return "Those ground heights are not possible here.";
     lo = Math.min(lo, h);
     hi = Math.max(hi, h);
   }
   return hi - lo > MAX_GROUND_VARIATION ? "Ground is too uneven here." : null;
+}
+
+/**
+ * Terrain check for a candidate piece: samples the footprint corners (rotated by
+ * the piece's turn) plus the centre through heightAt. Roofs sit on walls, not on
+ * terrain, so they skip it. Returns an issue string or null.
+ */
+export function terrainIssue(kind: PieceKind, at: { x: number; z: number }, turn: number, heightAt: (x: number, z: number) => number): string | null {
+  return validateTerrainSamples(kind, terrainSamples(kind, at, turn, heightAt));
 }
 
 export function placementIssue(plot: Homestead, p: Piece, count?: (id: string) => number) {

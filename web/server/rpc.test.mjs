@@ -11,7 +11,7 @@ import { BOSSES, bossHp } from "../src/game/data/bosses.ts";
 import { BASE_STATIONS, BASE_STATION_REACH } from "../src/game/data/base-stations.ts";
 import { BASE_ITEMS, BASE_RECIPES, ITEMS, PLAY_ITEMS, RECIPES } from "../src/game/data/items.ts";
 import { SELL_RATE } from "../src/game/data/shops.ts";
-import { BUILD, BUILD_LIMIT, PLOT } from "../src/game/systems/homestead.ts";
+import { BUILD, BUILD_LIMIT, PLOT, emptyHomestead, pieceKey, piecePoint, placementIssue } from "../src/game/systems/homestead.ts";
 import { MARKS, makerHeal, makerPct, markRank } from "../src/game/data/marks.ts";
 import { ORES, SEAMS, seamDrops } from "../src/game/data/mining.ts";
 import { LEVEL_CAP, LEVEL_XP, MOB_XP, levelOf, statsFor } from "../src/game/data/progression.ts";
@@ -2654,6 +2654,7 @@ const homeItemRow = (d) => ({ id: d.id, name: d.name, kind: d.kind, stack: d.sta
 const homeItemSql = "select id, name, kind, stack, damage, tier, slot, moveset, heal, soulbound, defence, rarity, value, family from vm_item_defs";
 const stationOf = (kind) => Object.entries(BASE_STATIONS).find(([, st]) => st.kind === kind);
 
+const HOME_HELPERS = ["vm_home_edge", "vm_home_inside", "vm_home_key", "vm_home_point", "vm_home_supports"];
 /** Checks a database's homestead content against the TypeScript data. */
 async function assertHomeContent(pg) {
   const items = new Map((await pg.query(homeItemSql)).rows.map((r) => [r.id, r]));
@@ -2720,9 +2721,9 @@ test("GP-homesteads J2-1: the content tables hold their own rules and are closed
   const rls = (await db.pg.query("select relname, relrowsecurity from pg_class where relname in ('vm_home_piece_defs', 'vm_home_recipes', 'vm_home_recipe_inputs')")).rows;
   assert.equal(rls.length, 3);
   for (const r of rls) assert.equal(r.relrowsecurity, true, r.relname);
-  // content only: no homestead function exists yet
-  const fns = (await db.pg.query("select proname from pg_proc where proname like 'vm\\_home%'")).rows;
-  assert.deepEqual(fns, []);
+  // no client-callable homestead function yet: only J2-2's internal geometry helpers exist
+  const fns = (await db.pg.query("select proname from pg_proc where proname like 'vm\\_home%' order by proname")).rows.map((r) => r.proname);
+  assert.deepEqual(fns, HOME_HELPERS);
 });
 
 test("GP-homesteads J2-1 (Q2-5): a home good sells at its value, and an imported save still brings none", async () => {
@@ -2744,7 +2745,8 @@ test("GP-homesteads J2-1: the migration runs twice on a schema without the block
   const seed = readFileSync(new URL("./seed.sql", import.meta.url), "utf8");
   const block = schema.split("-- GP-homesteads begin\n")[1].split("\n-- GP-homesteads end")[0];
   assert.ok(sql.includes(block), "the migration carries the schema block verbatim");
-  assert.ok(!/create or replace function/.test(block), "J2-1 adds no functions");
+  const fns = [...block.matchAll(/create or replace function (vm_\w+)/g)].map((m) => m[1]).sort();
+  assert.deepEqual(fns, HOME_HELPERS, "the block adds only the internal geometry helpers");
   const pg = new PGlite();
   try {
     await pg.exec(schema.replace(block, ""));
@@ -2766,4 +2768,110 @@ test("GP-homesteads J2-1: the migration runs twice on a schema without the block
   } finally {
     await pg.close();
   }
+});
+
+// ------------------------------------------------------------------ GP-homesteads (J2-2): plot tables and geometry
+// inside() and supports() are private in homestead.ts, so they are read through placementIssue:
+// on an empty plot it says "Aim inside the plot." exactly when inside() is false, and an inside
+// roof next to one other piece is refused for support exactly when supports() is false.
+const insideTs = (p) => placementIssue(emptyHomestead(), p) !== "Aim inside the plot.";
+const supportsTs = (w, ri, rj) => placementIssue({ pieces: [w], chests: {}, bed: null }, { kind: "roof", i: ri, j: rj, turn: 0 }) === null;
+const EDGE_CELLS = [-1, 0, 1, 9, 10, 11];
+
+test("GP-homesteads J2-2: vm_home_key, vm_home_point and vm_home_inside equal pieceKey, piecePoint and inside", async () => {
+  const rows = (await db.pg.query(`select k.kind, i, j, t, vm_home_key(k.kind, i, j, t) as key, (vm_home_point(k.kind, i, j, t)).*, vm_home_inside(k.kind, i, j, t) as inside
+    from vm_home_piece_defs k, unnest($1::int[]) i, unnest($1::int[]) j, generate_series(-1, 4) t`, [EDGE_CELLS])).rows;
+  assert.equal(rows.length, Object.keys(BUILD).length * EDGE_CELLS.length ** 2 * 6);
+  let inside = 0;
+  for (const r of rows) {
+    const p = { kind: r.kind, i: r.i, j: r.j, turn: r.t };
+    const where = `${r.kind} ${r.i},${r.j} turn ${r.t}`;
+    const ok = insideTs(p);
+    assert.equal(r.inside, ok, "inside " + where);
+    if (!ok) continue;
+    inside++;
+    assert.equal(r.key, pieceKey(p), "key " + where);
+    const at = piecePoint(p);
+    assert.ok(Math.abs(r.x - (ZONES.over.ox + at.x)) < 1e-9 && Math.abs(r.z - at.z) < 1e-9, "point " + where);
+  }
+  assert.ok(inside > 0 && inside < rows.length, "both sides of every edge are covered");
+  // unknown kinds and missing numbers are never inside, and have no key
+  const odd = await one("select vm_home_inside('x_none', 0, 0, 0) as a, vm_home_inside('wall', null, 0, 0) as b, vm_home_key('x_none', 0, 0, 0) as k");
+  assert.deepEqual([odd.a, odd.b, odd.k], [false, false, null]);
+});
+
+test("GP-homesteads J2-2: vm_home_supports equals supports for every piece around a roof", async () => {
+  const cases = [];
+  for (const kind of Object.keys(BUILD)) for (let t = 0; t < 4; t++) for (const [ri, rj] of [[0, 0], [4, 5], [9, 9]])
+    for (let i = ri - 1; i <= ri + 2; i++) for (let j = rj - 1; j <= rj + 2; j++) cases.push([kind, i, j, t, ri, rj]);
+  const col = (k) => cases.map((c) => c[k]);
+  const rows = (await db.pg.query(`select k as kind, i, j, t, ri, rj, vm_home_supports(k, i, j, t, ri, rj) as s
+    from unnest($1::text[], $2::int[], $3::int[], $4::int[], $5::int[], $6::int[]) as c(k, i, j, t, ri, rj)`, [0, 1, 2, 3, 4, 5].map(col))).rows;
+  assert.equal(rows.length, cases.length);
+  let held = 0;
+  for (const r of rows) {
+    const w = { kind: r.kind, i: r.i, j: r.j, turn: r.t };
+    if (!insideTs(w) || !insideTs({ kind: "roof", i: r.ri, j: r.rj, turn: 0 }) || pieceKey(w) === pieceKey({ kind: "roof", i: r.ri, j: r.rj, turn: 0 })) continue;
+    const ts = supportsTs(w, r.ri, r.rj);
+    assert.equal(r.s, ts, `${r.kind} ${r.i},${r.j} turn ${r.t} under roof ${r.ri},${r.rj}`);
+    if (ts) held++;
+  }
+  assert.ok(held > 0, "some walls hold a roof");
+  assert.equal((await one("select vm_home_supports('fence', 0, 0, 0, 0, 0) as s")).s, false, "a fence is not a wall");
+  assert.equal((await one("select vm_home_supports('x_none', 0, 0, 0, 0, 0) as s")).s, false);
+});
+
+test("GP-homesteads J2-2: plot rows keep their own rules, and a whole plot goes with its character", async () => {
+  const s = await setup("Plot");
+  const c = s.c.id;
+  await db.pg.query("insert into vm_home_plots (character_id) values ($1)", [c]);
+  const piece = (key, kind, i, j, turn, tier = 1) =>
+    db.pg.query("insert into vm_home_pieces (character_id, key, kind, i, j, turn, tier) values ($1, $2, $3, $4, $5, $6, $7)", [c, key, kind, i, j, turn, tier]);
+  const stock = (key, item, n) => db.pg.query("insert into vm_home_stock (character_id, piece_key, item, n) values ($1, $2, $3, $4)", [c, key, item, n]);
+  await piece("prop:1:1", "chest", 1, 1, 0);
+  await piece("prop:2:2", "base_forge", 2, 2, 0, 2);
+  await stock("prop:1:1", "mat_wood", 99);
+  await assert.rejects(piece("prop:1:1", "chest", 1, 1, 0), /duplicate key/);
+  await assert.rejects(piece("prop:3:3", "x_none", 3, 3, 0), /foreign key/);
+  await assert.rejects(piece("prop:3:3", "chest", 3, 3, 4), /check/);
+  await assert.rejects(piece("prop:3:3", "chest", 3, 3, 0, 3), /check/);
+  await assert.rejects(stock("prop:1:1", "mat_stone", 100), /check/);
+  await assert.rejects(stock("prop:1:1", "mat_stone", 0), /check/);
+  await assert.rejects(stock("prop:1:1", "x_none", 1), /foreign key/);
+  await assert.rejects(stock("prop:9:9", "mat_stone", 1), /foreign key/, "stock needs a piece");
+  await assert.rejects(stock("prop:1:1", "mat_wood", 1), /duplicate key/, "one stack per item per chest");
+  await assert.rejects(db.pg.query("insert into vm_home_pieces (character_id, key, kind, i, j, turn) values ($1, 'prop:0:0', 'chest', 0, 0, 0)",
+    ["00000000-0000-0000-0000-000000000000"]), /foreign key/, "pieces need a plot");
+  // a chest that still holds a stack cannot be removed; an empty one can
+  await assert.rejects(db.pg.query("delete from vm_home_pieces where character_id = $1 and key = 'prop:1:1'", [c]), /foreign key/);
+  await db.pg.query("delete from vm_home_pieces where character_id = $1 and key = 'prop:2:2'", [c]);
+  // deleting the character takes the plot, its pieces and their stock together
+  await piece("prop:2:2", "base_forge", 2, 2, 0);
+  await db.pg.query("delete from vm_characters where id = $1", [c]);
+  for (const t of ["vm_home_plots", "vm_home_pieces", "vm_home_stock"]) {
+    assert.equal((await one(`select count(*)::int as n from ${t} where character_id = $1`, [c])).n, 0, t);
+  }
+  const rls = (await db.pg.query("select relname, relrowsecurity from pg_class where relname in ('vm_home_plots', 'vm_home_pieces', 'vm_home_stock')")).rows;
+  assert.equal(rls.length, 3);
+  for (const r of rls) assert.equal(r.relrowsecurity, true, r.relname);
+});
+
+test("GP-homesteads J2-2: the geometry helpers stay internal, and a re-run of the migration keeps every plot", async () => {
+  const schema = readFileSync(new URL("./schema.sql", import.meta.url), "utf8");
+  const api = JSON.parse("[" + /api text\[\] := array\[([^\]]*)\]/.exec(schema)[1].replace(/'/g, '"') + "]");
+  for (const f of HOME_HELPERS) assert.ok(!api.includes(f), f + " is not client API");
+  const { REALM_API } = await import("../src/net/api.ts");
+  for (const f of HOME_HELPERS) assert.ok(!REALM_API.includes(f), f + " is not in REALM_API");
+  await assert.rejects(call("vm_home_key", { p_kind: "wall" }), /Unknown function/);
+  const sql = readFileSync(new URL("./migrations/GP-homesteads.sql", import.meta.url), "utf8");
+  assert.ok(sql.includes("-- ------------------------------------------------------------------ privileges"), "the migration re-runs the privileges pass");
+  const s = await setup("Keeper");
+  await db.pg.query("insert into vm_home_plots (character_id, rev) values ($1, 7)", [s.c.id]);
+  await db.pg.query("insert into vm_home_pieces (character_id, key, kind, i, j, turn) values ($1, 'prop:4:4', 'chest', 4, 4, 0)", [s.c.id]);
+  await db.pg.query("insert into vm_home_stock (character_id, piece_key, item, n) values ($1, 'prop:4:4', 'mat_iron', 12)", [s.c.id]);
+  await db.exec(sql);
+  await db.exec(sql);
+  assert.equal((await one("select rev from vm_home_plots where character_id = $1", [s.c.id])).rev, 7);
+  assert.equal((await one("select n from vm_home_stock where character_id = $1 and piece_key = 'prop:4:4' and item = 'mat_iron'", [s.c.id])).n, 12);
+  await assertHomeContent(db.pg);
 });

@@ -573,3 +573,28 @@
   - **Heal cap:** the client's heal list is `PLAY_ITEMS` (`content.ts`), so the realm's `vm_is_heal` now also counts the five home heal items, which the client already counted. The GP-heal parity test now builds its expected list from `PLAY_ITEMS`.
 - **Owner SQL:** run `web/server/migrations/GP-homesteads.sql` (safe to run twice; it changes no town rows and no character data), then the new `seed.sql`. The new `seed.sql` needs the homestead tables, so apply them in that order.
 - **Not done:** J2-2 (plot tables, geometry helpers, `vm_homestead`), J2-3 to J2-5.
+
+## 2026-12-11 — J2-2 (Homesteads, #57): plot tables and plot geometry in the realm
+
+- **Task:** issue #57, step J2-2, database part only. Server SQL files only; no client file, no client-callable function, no change to any existing function.
+- **Files:** `web/server/schema.sql`, `web/server/gen-seed.mjs`, `web/server/migrations/GP-homesteads.sql` (generated), `web/server/rpc.test.mjs`.
+- **What changed** (all inside the `GP-homesteads` block):
+  - `vm_home_plots`: one row per character, with `rev`. It is the row the later build and craft functions will lock. It is deleted with its character.
+  - `vm_home_pieces`: `(character, key)` is unique. Each piece names a kind in `vm_home_piece_defs`, has a turn of 0–3 and a tier of 1 or 2.
+  - `vm_home_stock`: one stack per item per chest, 1–99 items. Its piece reference is checked at the end of the statement, so removing a chest that still holds stock is refused, while deleting a plot or character removes its pieces and stock together.
+  - All three have row-level security on and are revoked from clients.
+  - Internal SQL helpers equal to `systems/homestead.ts`:
+    - `vm_home_key` = `pieceKey`
+    - `vm_home_point` = `piecePoint` (in world x)
+    - `vm_home_inside` = `inside`
+    - `vm_home_supports` = `supports`
+    - `vm_home_edge`
+    - None is in the client API list, and `GP-homesteads.sql` now ends with the privileges pass, so a live realm locks them too.
+- **Tests:**
+  - Geometry parity for every piece kind × turns −1 to 4 × cells −1, 0, 1, 9, 10, 11.
+  - Support parity for every kind around three roofs.
+  - Table rules: duplicates, unknown kind or item, turn, tier and stack bounds, a non-empty chest's removal refused, a character's deletion removes its whole plot.
+  - RLS is on, and the helpers are not callable by clients.
+  - Re-running the migration keeps existing plots and stock.
+- **Owner SQL:** re-run `web/server/migrations/GP-homesteads.sql`. It is safe to run twice, and on a realm that already has J2-1 it adds the new tables and helpers. Then run `seed.sql`, which is unchanged since J2-1.
+- **Not done (deliberately):** the DDR's J2-2 row also lists the `vm_homestead` read/probe function and its entry in the client API lists (`schema.sql`, `src/net/api.ts`). That is a new client-callable function plus a client-file change, so it is left for the next step.

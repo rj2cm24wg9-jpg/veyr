@@ -7,6 +7,7 @@ import { cuesDue, hitFeedback, isSwing, stepIndex, strideFor, swingHit, trailOn 
 import { sweepArc } from "./systems/combat/sweep";
 import { FeedbackGate, clampHitStop, guardFeedback } from "./systems/combat/impact";
 import type { HitEvent } from "./systems/combat/types";
+import { DAGGER, QUICKSTEP, daggerDuration, openingMul } from "./systems/combat/dagger";
 import { GUARD_BREAK_STAGGER, guardBroken, openRiposte, riposteFor } from "./systems/combat/riposte";
 import { attackDuration, attackOf, attackStamina } from "./systems/combat/movesets";
 import { ff } from "../ui/flags";
@@ -3537,13 +3538,15 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     P.stam = Math.max(0, P.stam - spend);
     P.stamT = 0.7;
     softLock();
+    // CB-09: with veyrmarch.ff.cb09 on, daggers use their own quicker moveset
+    const dagger = w.family === "dagger" && ff("cb09");
     if (heavy) {
-      startAction("heavy", msDef ? attackDuration(w.family, "heavy") : 0.62 * swingScale(w), hitWindow("heavy", w.id !== "wpn_fists").at);
+      startAction("heavy", dagger ? daggerDuration("heavy") : msDef ? attackDuration(w.family, "heavy") : 0.62 * swingScale(w), hitWindow("heavy", w.id !== "wpn_fists").at);
       P.combo = 0;
     } else {
       P.combo = step;
       const a: HumanAction = P.combo === 1 ? "light1" : P.combo === 2 ? "light2" : "light3";
-      startAction(a, msDef ? attackDuration(w.family, a) : (P.combo === 3 ? 0.5 : 0.38) * swingScale(w), hitWindow(a, w.id !== "wpn_fists").at);
+      startAction(a, dagger ? daggerDuration(a as "light1") : msDef ? attackDuration(w.family, a) : (P.combo === 3 ? 0.5 : 0.38) * swingScale(w), hitWindow(a, w.id !== "wpn_fists").at);
     }
     swingCues(-1, 0);
   }
@@ -3588,14 +3591,15 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const w = mainWeapon();
     const heavy = P.action === "heavy";
     const msDef = ff("movesets") ? attackOf(w.family, heavy ? "heavy" : (P.action as "light1" | "light2" | "light3")) : undefined;
-    const reach = w.range + (msDef ? msDef.reach : heavy ? 0.9 : 0.7);
-    const arc = msDef?.arc ?? (heavy ? (w.family === "axe" ? 2.3 : 1.7) : w.family === "spear" ? 0.8 : 1.2);
+    const dgDef = w.family === "dagger" && ff("cb09") ? (heavy ? DAGGER.heavy : DAGGER.light[Math.max(0, Math.min(2, Number(P.action.slice(5)) - 1))]) : undefined;
+    const reach = w.range + (dgDef ? dgDef.reach : msDef ? msDef.reach : heavy ? 0.9 : 0.7);
+    const arc = dgDef?.arc ?? msDef?.arc ?? (heavy ? (w.family === "axe" ? 2.3 : 1.7) : w.family === "spear" ? 0.8 : 1.2);
     const fx = Math.sin(P.yaw);
     const fz = Math.cos(P.yaw);
     const ax = P.x + fx * 0.5;
     const az = P.z + fz * 0.5;
     let hits = 0;
-    const chain = msDef ? msDef.dmgMul : P.action === "light3" ? 1.2 : 1;
+    const chain = dgDef ? dgDef.dmgMul : msDef ? msDef.dmgMul : P.action === "light3" ? 1.2 : 1;
     // level, the Black Knight's Oath and a Finlay riposte all add to the weapon's own number
     const ripOld = riposte > 0 ? (w.id === "wpn_finlay_longsword" ? 2 : 1) + tm.riposte : 1;
     // CB-04: with the flag on, any parry opens a 0.8 s riposte for the next light blow; the larger of the two applies
@@ -3623,7 +3627,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       // a critical blow by luck; an opening by craft (a reeling foe, or a blade in the back)
       const crit = rng() < tm.crit;
       if (crit) dmg = Math.round(dmg * CRIT_MUL);
-      if (open) dmg = Math.round(dmg * 1.25 * tm.opening);
+      if (open) dmg = Math.round(dmg * (dgDef ? openingMul(w.family, openWord) : 1.25) * tm.opening);
       const dealt = hit(dmg);
       if (combatLog.length < 2000) combatLog.push({ dmg, dealt, crit, open });
       if (dealt <= 0) return;
@@ -5472,7 +5476,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           say("Out of breath");
           return;
         }
-        P.stam = Math.max(0, P.stam - 20 * tm.rollCost * (1 - marks.roll));
+        // CB-09: a dagger steps instead of rolling (veyrmarch.ff.cb09): shorter, cheaper, fewer invulnerable frames
+        const qstep = mainWeapon().family === "dagger" && ff("cb09");
+        P.stam = Math.max(0, P.stam - 20 * (qstep ? QUICKSTEP.staminaMul : 1) * tm.rollCost * (1 - marks.roll));
         P.stamT = 0.6;
         P.holding = false;
         let dx = P.vx;
@@ -5490,8 +5496,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         P.dodgeX = dx / l;
         P.dodgeZ = dz / l;
         if (mag > 0.2) P.yaw = Math.atan2(P.dodgeX, P.dodgeZ);
-        startAction("dodge", 0.46, 9);
-        P.iframe = 0.32;
+        startAction("dodge", qstep ? QUICKSTEP.duration : 0.46, 9);
+        P.iframe = qstep ? QUICKSTEP.iframe : 0.32;
         audio.dodge();
         dust.burst(6, P.x, P.y + 0.1, P.z, 1.5, 0x9a8a70, 0.6, 0.35, { up: 0.5, grav: 0, a: 0.4 });
         return;

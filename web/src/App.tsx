@@ -521,10 +521,12 @@ function Minimap({ hud, onOpen }: { hud: Hud; onOpen: () => void }) {
   );
 }
 
-function Bar({ v, max, kind }: { v: number; max: number; kind: string }) {
+function Bar({ v, max, kind, label }: { v: number; max: number; kind: string; label: string }) {
   return (
     <div className={`vm-vbar ${kind}`}>
       <i style={{ width: `${Math.max(0, Math.min(100, (v / max) * 100))}%` }} />
+      <span className="vm-vbar-tag">{label}</span>
+      <span className="vm-vbar-num">{Math.ceil(v)}/{max}</span>
     </div>
   );
 }
@@ -567,6 +569,7 @@ function Play({ api, hud }: { api: GameApi; hud: Hud }) {
   const hurt = performance.now() - hud.hurtAt < 500;
   const low = hud.hp / hud.maxHp < 0.3;
   const showControls = hud.mode === "play";
+  const hasParty = !!hud.online && !hud.online.solo;
   return (
     <>
       <div className={`vm-vignette ${hurt ? "hurt" : ""} ${low ? "low" : ""}`} />
@@ -579,11 +582,15 @@ function Play({ api, hud }: { api: GameApi; hud: Hud }) {
             {hud.name}
             <span className="vm-lvl">Lv {hud.level}</span>
           </div>
-          <Bar v={hud.hp} max={hud.maxHp} kind="hp" />
-          <Bar v={hud.stam} max={hud.maxStam} kind="stam" />
-          {hud.ember && <Bar v={hud.mana} max={hud.maxMana} kind="mana" />}
-          <div className="vm-xp" title={`${hud.xp - hud.xpLo} / ${hud.xpHi - hud.xpLo} XP`}>
-            <i style={{ width: `${hud.xpHi > hud.xpLo ? Math.min(100, ((hud.xp - hud.xpLo) / (hud.xpHi - hud.xpLo)) * 100) : 100}%` }} />
+          <Bar v={hud.hp} max={hud.maxHp} kind="hp" label="HP" />
+          <Bar v={hud.stam} max={hud.maxStam} kind="stam" label="ST" />
+          {hud.ember && <Bar v={hud.mana} max={hud.maxMana} kind="mana" label="EM" />}
+          <div className="vm-xp-row" title={`${hud.xp - hud.xpLo} / ${hud.xpHi - hud.xpLo} XP`}>
+            <span>XP</span>
+            <div className="vm-xp">
+              <i style={{ width: `${hud.xpHi > hud.xpLo ? Math.min(100, ((hud.xp - hud.xpLo) / (hud.xpHi - hud.xpLo)) * 100) : 100}%` }} />
+            </div>
+            <span className="vm-xp-num">{hud.xp - hud.xpLo}/{hud.xpHi - hud.xpLo}</span>
           </div>
           <div className="vm-weapon">
             <ItemIcon id={hud.weaponId} size={22} />
@@ -593,7 +600,7 @@ function Play({ api, hud }: { api: GameApi; hud: Hud }) {
           {hud.online && !hud.online.solo && <Party hud={hud} />}
         </div>
         {hud.boss ? (
-          <div className="vm-boss">
+          <div className={`vm-boss${hasParty ? " has-party" : ""}`}>
             <div className="vm-boss-name">{hud.boss.name}</div>
             <div className="vm-boss-bar">
               <i style={{ width: `${(hud.boss.hp / hud.boss.max) * 100}%` }} />
@@ -603,7 +610,7 @@ function Play({ api, hud }: { api: GameApi; hud: Hud }) {
             <div className="vm-boss-phase">{hud.boss.phaseName}</div>
           </div>
         ) : (
-          <div className="vm-top">
+          <div className={`vm-top${hasParty ? " has-party" : ""}${hud.home?.building ? " is-building" : ""}`}>
             <Compass hud={hud} />
             {hud.objective && (
               <div className="vm-objective">

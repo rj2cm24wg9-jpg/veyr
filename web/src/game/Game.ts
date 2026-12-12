@@ -7148,6 +7148,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         mining: null,
       };
       const session = online;
+      // MP-13 (veyrmarch.ff.mpB): ask for the strict boss reward rule (present for half the fight and contributing); the old rule otherwise
+      if (mpB() && !realm.solo) void rpc("vm_boss_rules", {}).catch(() => {});
       if (!realm.solo) void realm.backend.rpc<boolean>("vm_act1_missions", {}).then((available) => {
         if (online === session && available === true) {
           session.act1Missions = true;

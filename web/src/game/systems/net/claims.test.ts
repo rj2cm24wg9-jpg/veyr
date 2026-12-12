@@ -67,3 +67,8 @@ test("Game.ts pays through the claims only in a shared world with Stage A and mp
   assert.ok(g.includes('"vm_mob_killed"') && g.includes('"vm_mob_reward"'));
   assert.ok(g.includes('rpc<LootJson>("vm_loot"'), "the legacy call is still there");
 });
+
+test("Game.ts asks for the strict boss rule only with mpB on in a shared world (MP-13)", () => {
+  const g = readFileSync(new URL("../../Game.ts", import.meta.url), "utf8");
+  assert.ok(g.includes('if (mpB() && !realm.solo) void rpc("vm_boss_rules", {})'));
+});

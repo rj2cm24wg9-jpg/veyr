@@ -100,6 +100,52 @@ Basis: owner's library-plus-Terms policy decision of 11 Dec 2026 14:38 plus Mesh
 | `web/public/models/shared_npc_maiden_a.glb` | Villager by the well lane (Hearthfen), static |
 | `web/public/models/shared_npc_forest_a.glb` | Villager at the forest edge (Hearthfen), static |
 | `web/public/models/shared_npc_apprentice_a.glb` | Apprentice at the forest edge (Hearthfen), static |
+## 3D models — Meshy (CC BY 4.0) — batch MESHY-ENV-01
+
+Model created with Meshy – CC BY 4.0 License
+
+Basis: owner's library-plus-Terms policy decision of 11 Dec 2026 14:38 plus Meshy's Terms, not per-file proof (`Docs/art/evidence/meshy-licence-decision-2026-12-11.md`). Source URL and author per file: unknown. Per-file evidence: `Docs/art/RIGHTS_MESHY_ENV01.md` and `Docs/art/ASSET_REGISTER.csv`. All 38 source models are Meshy free-library downloads; the project records them as CC BY 4.0 with attribution per the owner's decision of 11 Dec 2026.
+
+| File | Use |
+| --- | --- |
+| `web/public/models/over_tree_apple_a.glb` | Apple trees, forest edge (with LOD1, LOD2, impostor) |
+| `web/public/models/over_tree_verdant_a.glb` | Verdant trees, forest (with LOD1, LOD2, impostor) |
+| `web/public/models/over_tree_shrine_a.glb` | Shrine tree, shrine clearing (with LOD1, LOD2, impostor) |
+| `web/public/models/over_crop_raspberry_a.glb` | Raspberry patch, Hearthfen west plots |
+| `web/public/models/over_crop_carrot_a.glb` | Carrot patch, Hearthfen west plots |
+| `web/public/models/over_crop_potato_a.glb` | Potato patch, Hearthfen west plots |
+| `web/public/models/over_crop_onion_a.glb` | Onion patch, Hearthfen west plots |
+| `web/public/models/over_crop_garlic_a.glb` | Garlic patch, Hearthfen west plots |
+| `web/public/models/over_crop_grapevine_a.glb` | Grapevine, Hearthfen west plots |
+| `web/public/models/over_crystal_amethyst_a.glb` | Amethyst crystal, iron node scatter |
+| `web/public/models/over_crystal_inferno_a.glb` | Inferno crystal, iron node scatter |
+| `web/public/models/over_crystal_teal_a.glb` | Teal crystal cluster, river bank |
+| `web/public/models/over_crystal_yellow_a.glb` | Yellow crystal, iron node scatter |
+| `web/public/models/over_rock_bricks_a.glb` | Stacked bricks, crafting yard |
+| `web/public/models/over_rock_guardian_a.glb` | Guardian stone, shrine path |
+| `web/public/models/over_rock_cave_a.glb` | Mossy rock outcrop, hollow clearing edge |
+| `web/public/models/over_prop_posts_a.glb` | Wooden post sets, village edge |
+| `web/public/models/shared_prop_bed_a.glb` | Bed, camp clearing |
+| `web/public/models/shared_prop_bed_b.glb` | Bed, camp clearing |
+| `web/public/models/shared_prop_bowl_a.glb` | Wooden bowl, on the storage crate, village |
+| `web/public/models/shared_prop_gateway_a.glb` | Timber gateway, east road |
+| `web/public/models/shared_prop_forge_a.glb` | Volcanic forge, crafting yard |
+| `web/public/models/shared_prop_block_a.glb` | Butcher's block, crafting yard |
+| `web/public/models/shared_prop_block_b.glb` | Stone block, crafting yard |
+| `web/public/models/shared_prop_block_c.glb` | Rugged stone block, crafting yard |
+| `web/public/models/shared_prop_block_d.glb` | Chipped stone block, crafting yard |
+| `web/public/models/shared_prop_crate_a.glb` | Storage crate, village |
+| `web/public/models/shared_prop_crates_a.glb` | Weathered crates, village |
+| `web/public/models/shared_prop_bottle_a.glb` | Green bottle, crafting yard |
+| `web/public/models/over_ore_iron_a.glb` | Iron ore, iron node scatter |
+| `web/public/models/over_gem_sapphire_a.glb` | Neon sapphire, iron node scatter |
+| `web/public/models/shared_prop_cherries_a.glb` | Cherries, on the storage crate, village |
+| `web/public/models/shared_prop_apple_a.glb` | Red apple, on the storage crate, village |
+| `web/public/models/shared_prop_milkcan_a.glb` | Milk can, on the storage crate, village |
+| `web/public/models/over_prop_haystack_a.glb` | Haystacks, camp clearing and road east |
+| `web/public/models/shared_prop_pie_a.glb` | Pie, on the storage crate, village |
+
+Derived tree LOD and impostor files (same CC BY 4.0 licence basis as their LOD0 source; Blender Decimate 0.5/0.25 for LOD1/LOD2, Cycles front render for the impostor): `web/public/models/over_tree_apple_a_lod1.glb`, `web/public/models/over_tree_apple_a_lod2.glb`, `web/public/models/over_tree_apple_a_impostor.glb`, `web/public/models/over_tree_verdant_a_lod1.glb`, `web/public/models/over_tree_verdant_a_lod2.glb`, `web/public/models/over_tree_verdant_a_impostor.glb`, `web/public/models/over_tree_shrine_a_lod1.glb`, `web/public/models/over_tree_shrine_a_lod2.glb`, `web/public/models/over_tree_shrine_a_impostor.glb`.
 
 ## 3D models — Meshy (CC BY 4.0) — batch MESHY-CREATURES-A
 

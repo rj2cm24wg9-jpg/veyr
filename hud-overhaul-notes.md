@@ -86,6 +86,23 @@ timeout — it hung on stdin); the overhaul was implemented directly.
   skipped in the outside test. Residual: a party lengthens the vitals
   into the compass on landscape (portrait caps party rows at two;
   landscape has no equivalent cap yet).
+- CI MUSIC FAILURE (12 Dec ~19:42, run 49012499102, head 978b0f6): the
+  browser reference client job failed at the "music (HEADLESS)" step and
+  every later step — including the HUD layout check — was SKIPPED, so CI
+  never ran the HUD check. The music FAILs are all audio-system
+  assertions (a piece restarts instead of resuming after leaving a
+  dungeon / returning to title; only 3 music pieces fetched; settings
+  stored under the existing keys vs shown after reload). This branch
+  touches no audio, music or settings code (HUD/CSS only), and other
+  PRs fail the same job at different unrelated steps (#44, a 1-line CSS
+  token change, failed at smoke reload-restore), so the music failure is
+  unrelated to this branch — a pre-existing/flaky browser-job failure.
+  Basis for merging with the job red on music: the local visual check
+  passed all four viewports with 0 overlaps / 0 outside-safe-area, and
+  core + benchmark + MP-T0 + both Vercel previews are green. Amplify
+  Gen 3 veyr preview also fails (8s, no log via API); main is not
+  branch-protected, so it blocks nothing, and Vercel veyrmarch is the
+  deployment that matters.
 
 ## Known residuals (accepted, not hidden)
 

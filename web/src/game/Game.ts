@@ -80,7 +80,7 @@ import type { SoloBackend } from "../net/solo";
 import { Room, type Bundle, type Ev } from "../net/room";
 import { StageA } from "./systems/net";
 import { EngageQueue, mpB } from "./systems/net/engage";
-import { ClaimQueue, DownWatch, EncounterJoiner, ReviveChannel, REVIVE, partyDmg, standHp } from "./systems/net/events";
+import { ClaimQueue, DownWatch, EncounterJoiner, ParryGate, ReviveChannel, REVIVE, partyDmg, standHp } from "./systems/net/events";
 import type { DownAnswer } from "./systems/net/events";
 import type { PeerSession } from "./systems/net/events";
 import { CRIT_MUL, TALENTS, TREES, cleanTalents, learnTalent, talentFree, talentMods, type TalentBook } from "./data/talents";
@@ -895,6 +895,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const revChan = new ReviveChannel();
   let downed = false;
   const encJoin = new EncounterJoiner();
+  const parryGate = new ParryGate();
   let reviveBusy = false;
   let lastBossSt = "";
   /** A reward that arrived while the player was down or in a menu waits for them. */
@@ -5170,6 +5171,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
               const st = all?.[zb.def.id];
               if (!online || !st) return;
               online.boss[zb.def.id] = st;
+              parryGate.reset(zb.def.id);
               zb.setMax(st.max);
               online.room.event({ k: "bmax", b: zb.def.id, m: st.max }, true);
             })
@@ -6300,6 +6302,21 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         if (!o.room.isRunner) return;
         const t = Math.min(2, num(ev.t, 1));
         const pb = bosses.get(String(ev.src));
+        if (pb && mpB() && !o.realm.solo) {
+          // MP-32: the realm says whether this parry may stagger the boss (window, arena, one per 8 s)
+          const id = pb.def.id;
+          const by = from === me ? o.charId : o.remotes.get(from)?.charId;
+          const now = Date.now();
+          if (!by || !parryGate.ask(id, now)) return;
+          void rpc<{ granted?: boolean }>("vm_parry", { p_boss: id, p_by: by, p_age: o.sa?.parryAge(from, id, now) ?? 0 })
+            .then((a) => {
+              if (!a?.granted) return;
+              parryGate.granted(id, Date.now());
+              pb.parry(t);
+            })
+            .catch(() => {});
+          return;
+        }
         if (pb) pb.parry(t);
         else findMob(ev.src)?.stagger(t);
         return;
@@ -6334,6 +6351,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       case "breset": {
         const b = bosses.get(String(ev.b ?? "cookie"));
         if (b && !worldFlags[b.def.flag] && b.st !== "dying") b.reset();
+        if (b) parryGate.reset(b.def.id);
         return;
       }
       case "bmax": {
@@ -6474,6 +6492,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (o.arenaEmptyT > 6) {
       o.arenaEmptyT = 0;
       b.reset();
+      parryGate.reset(b.def.id);
       rpc("vm_boss_reset", { p_boss: b.def.id }).catch(() => {});
       o.room.event({ k: "breset", b: b.def.id }, true);
     }

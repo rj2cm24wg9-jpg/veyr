@@ -2265,6 +2265,7 @@ test("MP-03 the owner's SQL file is cut from schema.sql, brings a realm without 
   for (const f of ["vm_lease_ms", "vm_lease_of", "vm_claim_runner"]) drop(`create or replace function ${f}(`, /\$\$;\s*$/);
   drop("create or replace function vm_mob_killed(", /\$\$;\s*$/); // MP-12 builds on the lease, so it cannot exist on a realm without it
   drop("create or replace function vm_revive_cancel(", /\$\$;\s*$/); // MP-14's runner cancel reads the lease too
+  drop("create or replace function vm_parry(", /\$\$;\s*$/); // MP-32 asks the lease holder too
   drop("  -- MP-05: the replaced session", /;\s*$/);
   drop("  -- MP-03: a lease on a zone this member has left", /^  end if;$/);
   let old = lines.join("\n")
@@ -3597,4 +3598,77 @@ test("MP-31 a grace joiner and a step-down move dmg with n; a world without the 
   assert.equal(Number((await encJoin(all[2], 2)).boss.dmg), 1.2, "n raised to 3");
   const old = await party(2);
   assert.equal((await call("vm_boss_reset", { ...old.lead.args, p_boss: "boe" })).boe.dmg, undefined, "the old rule keeps no multiplier: solo and unflagged worlds are exactly as before");
+});
+
+// ---- MP-32: four players cannot stun-lock a boss (vm_parry: the runner asks; one stagger per 8 s; the blow's age; the arena)
+const parryCall = (runner, by, extra = {}) => call("vm_parry", { ...runner.args, p_boss: "boe", p_by: by.c.id, p_age: 300, ...extra });
+const parryAge = (w, secs) => db.exec(`update vm_worlds set boss = jsonb_set(jsonb_set(boss, '{boe,stagger_at}', to_jsonb(coalesce((boss->'boe'->>'stagger_at')::double precision, 0) - ${secs})), '{boe,parry_at}', to_jsonb(coalesce((boss->'boe'->>'parry_at')::double precision, 0) - ${secs})) where id = '${w}'`);
+async function parryParty(n) {
+  const p = await party(n);
+  await claim(p.lead, "kennel", "cid-" + n + "-lead");
+  return p;
+}
+
+for (const n of [1, 2, 3, 4]) {
+  test(`MP-32 ${n} player${n > 1 ? "s" : ""}: one stagger per 8 s whoever parries (MPT-20, SEC-03)`, async () => {
+    const { lead, all } = await parryParty(n);
+    const w = lead.w.id;
+    let granted = 0;
+    const first = await parryCall(lead, all[0]);
+    assert.deepEqual([first.granted, first.immune_s], [true, 8]);
+    granted++;
+    // every one of the party parries the same boss, 0.4 s apart: none is granted inside the 8 s
+    for (const by of all) {
+      await parryAge(w, 0.4);
+      const r = await parryCall(lead, by);
+      assert.deepEqual([r.granted, r.why], [false, "immune"], "inside the immunity");
+      assert.ok(r.immune_s > 0 && r.immune_s <= 8);
+    }
+    await parryAge(w, 8);
+    const again = await parryCall(lead, all[n - 1]);
+    assert.equal(again.granted, true, "after 8 s the next parry staggers it again");
+    assert.ok((await bossJson(w)).stagger_at > 0, "kept in the boss JSON");
+  });
+}
+
+test("MP-32 forged parry x20/s from the runner or anyone: at most one stagger (SEC-03, MPT-20)", async () => {
+  const { lead, all } = await parryParty(4);
+  const out = [];
+  for (let i = 0; i < 20; i++) out.push(await parryCall(lead, all[i % 4]));
+  assert.equal(out.filter((r) => r.granted).length, 1, "one in twenty");
+  assert.ok(out.slice(1).every((r) => r.why === "rate" || r.why === "immune"), JSON.stringify(out.map((r) => r.why)));
+  assert.ok(out.slice(1).some((r) => r.why === "rate"), "calls inside 0.3 s are rate-limited");
+  // a member that is not the zone's runner cannot ask at all
+  assert.equal((await parryCall(all[1], all[1])).why, "lease");
+});
+
+test("MP-32 a parry must be of a recent blow, by someone in the arena, against a live boss", async () => {
+  const { lead, all } = await parryParty(3);
+  const w = lead.w.id;
+  assert.equal((await parryCall(lead, all[1], { p_age: 1600 })).why, "window", "the blow was sent too long ago");
+  assert.equal((await parryCall(lead, all[1], { p_age: -5 })).why, "window");
+  assert.equal((await parryCall(lead, all[1], { p_age: 1500 })).granted, true, "inside the window");
+  await parryAge(w, 9);
+  const out = await setup("Outsider2");
+  assert.equal((await call("vm_parry", { ...lead.args, p_boss: "boe", p_by: out.c.id, p_age: 100 })).why, "away", "not in this world");
+  await place(all[2].c.id, lead.w.id, "kennel", BOSSES.boe.x + 80, BOSSES.boe.z);
+  assert.equal((await parryCall(lead, all[2])).why, "away", "outside the arena");
+  await db.exec(`update vm_worlds set boss = jsonb_set(boss, '{boe,dead}', 'true') where id = '${w}'`);
+  assert.equal((await parryCall(lead, all[1])).why, "dead", "a dead boss is not staggered");
+  await assert.rejects(call("vm_parry", { ...lead.args, p_boss: "nobody", p_by: all[0].c.id }), /Unknown foe/);
+});
+
+test("MP-32 a new fight clears the immunity; solo and the API surface (MPT-26)", async () => {
+  const { REALM_API } = await import("../src/net/api.ts");
+  assert.ok(REALM_API.includes("vm_parry"));
+  const { lead, all } = await parryParty(2);
+  assert.equal((await parryCall(lead, all[0])).granted, true);
+  assert.ok((await bossJson(lead.w.id)).stagger_at > 0);
+  await call("vm_boss_reset", { ...lead.args, p_boss: "boe" });
+  const b = await bossJson(lead.w.id);
+  assert.deepEqual([b.stagger_at, b.parry_at], [undefined, undefined], "the next fight starts clean");
+  assert.equal((await parryCall(lead, all[1])).granted, true);
+  // a lone player's world is unchanged: nothing here is called without the flag
+  const solo = await party(1);
+  assert.equal((await call("vm_boss_reset", { ...solo.lead.args, p_boss: "boe" })).boe.max, BOSSES.boe.hp, "solo is exactly today's number");
 });

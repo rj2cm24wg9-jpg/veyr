@@ -62,6 +62,12 @@ export class StageA {
     this.parries.set(to + ":" + src, now);
   }
 
+  /** how long ago the runner sent `to` a blow from `src` that can be parried (ms), or null when it sent none */
+  parryAge(to: string, src: string, now: number): number | null {
+    const at = this.parries.get(to + ":" + src);
+    return at === undefined ? null : Math.max(0, Math.round(now - at));
+  }
+
   gone(cid: string, now: number) {
     this.acts.delete(cid);
     this.room.seq.forget(cid);

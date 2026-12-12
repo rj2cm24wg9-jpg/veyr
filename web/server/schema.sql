@@ -1738,6 +1738,92 @@ begin
   return v_res;
 end $$;
 
+-- ------------------------------------------------------------------ MP-13: standing still in a boss fight no longer pays
+-- Today (MP design §2.2 F7) the killing blow pays everyone who landed any blow this fight (a single one counts) and
+-- everyone who stood in the arena in the last 60 s. With the strict rule (below) it pays a member only if they
+-- were present for at least half of the fight AND contributed: server-priced damage of at least
+-- max(3%, 35% of a fair share) of the boss's health. Opt-in per world, so nothing changes for a world nobody has
+-- asked: the old rule stays the default and is exactly what runs today. vm_grants and the soulbound unique index are
+-- unchanged, so a payment is still once per character and a unique is never doubled. (Mechanic actions and revives
+-- also count as contribution in the design; they have no server record yet, so they arrive with MP-14 and the
+-- encounter work, and are not evaluated here.)
+alter table vm_worlds add column if not exists boss_elig text not null default 'legacy';
+
+-- Seconds each member was seen in a boss's arena while its fight was on, from their saved positions.
+create table if not exists vm_boss_presence (
+  world_id uuid not null references vm_worlds on delete cascade, boss text not null, fight int not null,
+  character_id uuid not null references vm_characters on delete cascade,
+  secs double precision not null default 0, last_at timestamptz not null,
+  primary key (world_id, boss, fight, character_id)
+);
+alter table vm_boss_presence enable row level security;
+revoke all on vm_boss_presence from public;
+do $$ begin
+  if exists (select 1 from pg_roles where rolname = 'anon') then revoke all on vm_boss_presence from anon; end if;
+  if exists (select 1 from pg_roles where rolname = 'authenticated') then revoke all on vm_boss_presence from authenticated; end if;
+end $$;
+
+-- Every saved position inside a boss's reach, while that boss's fight is on (it has been hit and is not dead),
+-- adds the time since the member's previous saved position, if that was within 10 s. Lives on vm_members so the
+-- heartbeat itself is not touched.
+create or replace function vm_members_presence() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare v_def vm_bosses; v_b jsonb; v_fight int;
+begin
+  if new.x is null or new.left_at is not null or new.pos_at is not distinct from old.pos_at then return new; end if;
+  for v_def in select * from vm_bosses where zone = new.zone loop
+    continue when vm_dist(new.x, new.z, v_def.x, v_def.z) > v_def.reach;
+    select boss -> v_def.id into v_b from vm_worlds where id = new.world_id;
+    continue when v_b is null or coalesce((v_b ->> 'dead')::boolean, false);
+    v_fight := coalesce((v_b ->> 'fight')::int, 1);
+    continue when not exists (select 1 from vm_boss_hits where world_id = new.world_id and boss = v_def.id and fight = v_fight);
+    insert into vm_boss_presence (world_id, boss, fight, character_id, secs, last_at)
+      values (new.world_id, v_def.id, v_fight, new.character_id, 0, new.pos_at)
+      on conflict (world_id, boss, fight, character_id) do update
+        set secs = vm_boss_presence.secs + case when new.pos_at > vm_boss_presence.last_at and new.pos_at - vm_boss_presence.last_at <= interval '10 seconds'
+                                                 then extract(epoch from new.pos_at - vm_boss_presence.last_at) else 0 end,
+            last_at = greatest(vm_boss_presence.last_at, new.pos_at);
+  end loop;
+  return new;
+end $$;
+drop trigger if exists vm_members_presence on vm_members;
+create trigger vm_members_presence after update of pos_at on vm_members for each row execute function vm_members_presence();
+
+-- Who a boss's killing blow pays under the strict rule: present for half the fight, and contributing.
+-- The fight runs from its first blow to now. n is the party the pool was sized for (the roster), at least the
+-- number of distinct fighters, at most 4. Internal.
+create or replace function vm_boss_eligible(p_world uuid, p_boss text, p_fight int) returns setof uuid
+language plpgsql stable security definer set search_path = public as $$
+declare v_b jsonb; v_max double precision; v_n int; v_t double precision; v_first timestamptz;
+begin
+  select boss -> p_boss into v_b from vm_worlds where id = p_world;
+  select min(at) into v_first from vm_boss_hits where world_id = p_world and boss = p_boss and fight = p_fight;
+  if v_b is null or v_first is null then return; end if;
+  v_max := greatest((v_b ->> 'max')::double precision, 1);
+  v_t := greatest(extract(epoch from now() - v_first), 0);
+  select least(4, greatest(1, coalesce(jsonb_array_length(v_b -> 'roster'), 0), count(distinct character_id)))
+    into v_n from vm_boss_hits where world_id = p_world and boss = p_boss and fight = p_fight;
+  return query
+    select h.character_id from vm_boss_hits h
+     where h.world_id = p_world and h.boss = p_boss and h.fight = p_fight
+     group by h.character_id
+    having sum(h.dmg) >= greatest(0.03, 0.35 / v_n) * v_max
+       and coalesce((select p.secs + least(10, greatest(0, extract(epoch from now() - p.last_at)))
+                       from vm_boss_presence p where p.world_id = p_world and p.boss = p_boss and p.fight = p_fight and p.character_id = h.character_id), 0)
+           >= 0.5 * v_t;
+end $$;
+
+-- A client playing with veyrmarch.ff.mpB asks for the strict rule when it enters a shared world. One way: a world
+-- that has it keeps it. Cheap and idempotent.
+create or replace function vm_boss_rules(p_player uuid, p_secret text, p_world uuid, p_char uuid) returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  perform vm_own_char(p_player, p_secret, p_char);
+  perform vm_member(p_world, p_char);
+  update vm_worlds set boss_elig = 'fight' where id = p_world and boss_elig <> 'fight';
+  return jsonb_build_object('rule', 'fight');
+end $$;
+
 -- World flags a player may set (doors, levers, puzzles): only those with a rule, and only once
 -- the rule's foe is dead or its prerequisite flag is set. Boss flags fall with the boss; the
 -- causeway opens with the Castellan's quest.
@@ -1886,6 +1972,7 @@ begin
     v_b := v_b || jsonb_build_object('dead', true, 'hp', 0);
     update vm_worlds set boss = boss || jsonb_build_object(v_def.id, v_b), flags = flags || jsonb_build_object(v_def.flag, true), updated_at = now()
       where id = p_world;
+    -- MP-13: a world that asked for the strict rule pays only the members who were present and contributed
     for v_rec in
       select character_id from (
         select distinct h.character_id from vm_boss_hits h where h.world_id = p_world and h.boss = v_def.id and h.fight = v_fight
@@ -1893,7 +1980,9 @@ begin
         select m.character_id from vm_members m
           where m.world_id = p_world and m.left_at is null and m.zone = v_def.zone and m.x is not null
             and m.last_seen > now() - interval '60 seconds' and vm_dist(m.x, m.z, v_def.x, v_def.z) <= v_def.reach
-      ) f order by character_id
+      ) f
+      where v_w.boss_elig <> 'fight' or f.character_id in (select vm_boss_eligible(p_world, v_def.id, v_fight))
+      order by character_id
     loop
       insert into vm_grants (world_id, boss, character_id) values (p_world, v_def.id, v_rec.character_id) on conflict do nothing;
       if found then
@@ -2277,7 +2366,7 @@ do $$
 declare f record; api text[] := array['vm_register','vm_profile','vm_create_character','vm_import_character','vm_delete_character','vm_character',
   'vm_create_world','vm_join','vm_enter','vm_heartbeat','vm_leave','vm_gather','vm_craft','vm_equip','vm_use','vm_trade','vm_loot',
   'vm_world_flag','vm_char_flag','vm_member_flag','vm_boss_hit','vm_boss_reset','vm_died','vm_leave_world','vm_kick','vm_rest','vm_delete_world','vm_enchant',
-  'vm_quest','vm_quest_sync','vm_buy','vm_sell','vm_travel','vm_shrine_rest','vm_mine','vm_claim_runner','vm_peer_sessions','vm_mob_engage','vm_mob_killed','vm_mob_reward'];
+  'vm_quest','vm_quest_sync','vm_buy','vm_sell','vm_travel','vm_shrine_rest','vm_mine','vm_claim_runner','vm_peer_sessions','vm_mob_engage','vm_mob_killed','vm_mob_reward','vm_boss_rules'];
 begin
   for f in select p.oid::regprocedure as sig, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
            where n.nspname = 'public' and p.proname like 'vm\_%' loop

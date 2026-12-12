@@ -3192,3 +3192,108 @@ test("MP-12 solo is identical (MPT-26): vm_loot is not changed and the new funct
     assert.equal((await one("select relrowsecurity as r from pg_class where relname = $1", [t])).r, true, t + " has RLS on");
   }
 });
+
+// ---- MP-13: standing still in a boss fight no longer pays (vm_boss_rules, vm_boss_presence, vm_boss_eligible)
+const grantsOf = async (w, boss = "boe") => (await db.pg.query("select character_id from vm_grants where world_id = $1 and boss = $2", [w, boss])).rows.map((r) => r.character_id).sort();
+/** Saved positions at the given seconds ago (oldest first): what a heartbeat every few seconds leaves behind. */
+async function beats(chars, w, agos) {
+  for (const ago of agos) {
+    for (const c of chars) await db.exec(`update vm_members set pos_at = now() - interval '${ago} seconds', last_seen = now() where character_id = '${c}' and world_id = '${w}'`);
+  }
+}
+const every5 = (from, to = 0) => { const a = []; for (let t = from; t >= to; t -= 5) a.push(t); return a; };
+/** A boss fight sixty seconds old: each given character has dealt `dmg[i]` and was there for the listed beats. */
+async function agedFight(lead, members, dmg, presence) {
+  const w = lead.w.id;
+  const boss = await call("vm_boss_reset", { ...lead.args, p_boss: "boe" });
+  const max = boss.boe.max, fight = boss.boe.fight;
+  for (const [i, s] of members.entries()) if (dmg[i] > 0) await db.exec(`insert into vm_boss_hits (world_id, boss, character_id, fight, dmg, at) values ('${w}', 'boe', '${s.c.id}', ${fight}, ${Math.round(dmg[i] * max)}, now() - interval '60 seconds')`);
+  if (!members.some((_, i) => dmg[i] > 0)) throw new Error("someone must have hit");
+  for (const [i, s] of members.entries()) await beats([s.c.id], w, presence[i]);
+  await db.exec(`update vm_worlds set boss = jsonb_set(boss, '{boe,hp}', '1') where id = '${w}'`);
+  return { max, fight };
+}
+const finish = (s) => call("vm_boss_hit", { ...s.args, p_heavy: false, p_fire: false, p_behind: false, p_perched: false, p_dizzy: false, p_boss: "boe" });
+
+for (const n of [1, 2, 3, 4]) {
+  test(`MP-13 n = ${n}: with the strict rule an idle member in the arena is not paid, the fighters are (SEC-17, MPT-26 for n = 1)`, async () => {
+    const { lead, all } = await party(n);
+    // the idle member: in the arena the whole fight, never hit (the fourth seat when four play; a fifth never fits)
+    const fighters = n < 4 ? all : all.slice(0, 3);
+    let idle = n < 4 ? await joiner(lead.w, "Idle" + n) : all[3];
+    if (n < 4) await place(idle.c.id, lead.w.id, "kennel", BOSSES.boe.x - 3, BOSSES.boe.z + 2);
+    assert.equal((await call("vm_boss_rules", lead.args)).rule, "fight");
+    const members = [...fighters, idle];
+    const share = 1 / fighters.length;
+    const full = every5(60);
+    await agedFight(lead, members, [...fighters.map(() => share), 0], members.map(() => full));
+    const r = await finish(fighters[0]);
+    assert.equal(r.dead, true);
+    assert.deepEqual(await grantsOf(lead.w.id), fighters.map((s) => s.c.id).sort(), "every fighter paid once; the one who only stood there is not");
+    assert.equal(r.granted, true);
+    assert.equal(count((await me(idle)).items, BOSSES.boe.rewards[0][0]), 0, "no item for standing still");
+    for (const s of fighters) assert.equal((await one("select flags->>'boe' as f from vm_characters where id = $1", [s.c.id])).f, "true");
+    assert.equal((await one("select flags->>'boe' as f from vm_characters where id = $1", [idle.c.id])).f, null, "and no boss flag");
+  });
+}
+
+test("MP-13 the default is unchanged: a world that never asked for the strict rule pays the member who stood there (MPT-26)", async () => {
+  const { lead, all } = await party(3);
+  await agedFight(lead, all, [1, 0.5, 0], all.map(() => every5(60)));
+  assert.equal((await one("select boss_elig from vm_worlds where id = $1", [lead.w.id])).boss_elig, "legacy");
+  const r = await finish(all[0]);
+  assert.equal(r.dead, true);
+  assert.deepEqual(await grantsOf(lead.w.id), all.map((s) => s.c.id).sort(), "the old rule pays everyone in the arena within 60 s, and anyone who hit");
+});
+
+test("MP-13 a single poke is not a contribution; a late arrival who did a lot is not paid either (MPT-16)", async () => {
+  const { lead, all } = await party(4);
+  await call("vm_boss_rules", lead.args);
+  const [a, b, poke, late] = all;
+  // a and b did the work; poke hit once for 1%; late arrived with 10 s to go and did 30%
+  await agedFight(lead, all, [0.35, 0.3, 0.01, 0.3], [every5(60), every5(60), every5(60), every5(10)]);
+  await finish(a);
+  assert.deepEqual(await grantsOf(lead.w.id), [a.c.id, b.c.id].sort(), "n = 4: the bar is 8.75% of the pool and half the fight");
+});
+
+test("MP-13 a reconnect keeps the fight's presence (MPT-15): a gap does not count but nothing is lost", async () => {
+  const { lead, all } = await party(2);
+  await call("vm_boss_rules", lead.args);
+  const [a, b] = all;
+  // b drops for fifteen seconds in the middle: 55 s present out of 60 is still over half
+  await agedFight(lead, all, [0.5, 0.5], [every5(60), [...every5(60, 40), ...every5(25)]]);
+  const pres = async (s) => (await one("select secs from vm_boss_presence where character_id = $1", [s.c.id])).secs;
+  assert.ok(Math.abs((await pres(a)) - 60) < 1.5, "a: " + (await pres(a)));
+  assert.ok(Math.abs((await pres(b)) - 45) < 1.5, "b: " + (await pres(b)) + " (the 15 s gap is not credited)");
+  await finish(a);
+  assert.deepEqual(await grantsOf(lead.w.id), all.map((s) => s.c.id).sort());
+});
+
+test("MP-13 SEC-18 and the other ways to look busy: arriving, hitting once, or standing in the arena before the fight pays nothing", async () => {
+  const { lead, all } = await party(2);
+  await call("vm_boss_rules", lead.args);
+  const [a, b] = all;
+  const extra = await joiner(lead.w, "Reviver");
+  await place(extra.c.id, lead.w.id, "kennel", BOSSES.boe.x + 2, BOSSES.boe.z + 2);
+  // the third member did nothing a server can see (no damage): a revive is not recorded yet, and is not enough alone (design §5.2)
+  await agedFight(lead, [a, b, extra], [0.6, 0.4, 0], [every5(60), every5(60), every5(60)]);
+  await finish(a);
+  assert.deepEqual(await grantsOf(lead.w.id), [a.c.id, b.c.id].sort());
+});
+
+test("MP-13 the strict rule is one-way, members only, and the arena sampling touches nobody outside a live fight", async () => {
+  const lead = await setup("Rules");
+  const out = await setup("Rules-out");
+  await assert.rejects(call("vm_boss_rules", { ...out.args, p_world: lead.w.id }), /./, "not a member");
+  assert.equal((await one("select boss_elig from vm_worlds where id = $1", [lead.w.id])).boss_elig, "legacy");
+  await call("vm_boss_rules", lead.args);
+  await call("vm_boss_rules", lead.args);
+  assert.equal((await one("select boss_elig from vm_worlds where id = $1", [lead.w.id])).boss_elig, "fight");
+  // before any blow there is no fight: walking into the arena records nothing
+  await place(lead.c.id, lead.w.id, "kennel", BOSSES.boe.x, BOSSES.boe.z);
+  await beats([lead.c.id], lead.w.id, [20, 10, 0]);
+  assert.equal((await one("select count(*)::int as c from vm_boss_presence where world_id = $1", [lead.w.id])).c, 0);
+  const { REALM_API } = await import("../src/net/api.ts");
+  assert.ok(REALM_API.includes("vm_boss_rules"));
+  assert.ok(!REALM_API.includes("vm_boss_eligible") && !REALM_API.includes("vm_members_presence"));
+});

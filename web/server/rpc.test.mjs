@@ -2264,6 +2264,7 @@ test("MP-03 the owner's SQL file is cut from schema.sql, brings a realm without 
   for (const c of ["run_zone", "run_cid", "run_until"]) drop(`alter table vm_members add column if not exists ${c} `, /;\s*$/);
   for (const f of ["vm_lease_ms", "vm_lease_of", "vm_claim_runner"]) drop(`create or replace function ${f}(`, /\$\$;\s*$/);
   drop("create or replace function vm_mob_killed(", /\$\$;\s*$/); // MP-12 builds on the lease, so it cannot exist on a realm without it
+  drop("create or replace function vm_revive_cancel(", /\$\$;\s*$/); // MP-14's runner cancel reads the lease too
   drop("  -- MP-05: the replaced session", /;\s*$/);
   drop("  -- MP-03: a lease on a zone this member has left", /^  end if;$/);
   let old = lines.join("\n")
@@ -3296,4 +3297,173 @@ test("MP-13 the strict rule is one-way, members only, and the arena sampling tou
   const { REALM_API } = await import("../src/net/api.ts");
   assert.ok(REALM_API.includes("vm_boss_rules"));
   assert.ok(!REALM_API.includes("vm_boss_eligible") && !REALM_API.includes("vm_members_presence"));
+});
+
+// ---- MP-14: downed players can be rescued, fairly (vm_down, vm_revive_start/finish/cancel, vm_down_status)
+const downCall = (s, at) => call("vm_down", { ...s.args, p_x: at[0], p_z: at[1] });
+const rStart = (s, t) => call("vm_revive_start", { ...s.args, p_target: t.c.id });
+const rFinish = (s, t) => call("vm_revive_finish", { ...s.args, p_target: t.c.id });
+const rCancel = (s, t, extra = {}) => call("vm_revive_cancel", { ...s.args, p_target: t.c.id, ...extra });
+const dStatus = (s) => call("vm_down_status", s.args);
+const worldXZ = (zone, x, z) => [ZONES[zone].ox + x, z];
+/** The attempt started `secs` ago. */
+const ageAttempt = (secs) => db.exec(`update vm_revives set started_at = started_at - interval '${secs} seconds' where finished_at is null and cancelled_at is null`);
+async function downParty(n, zone = "over", at = [4, -22]) {
+  const all = [await setup("Dn" + n)];
+  for (let i = 1; i < n + 1; i++) all.push(await joiner(all[0].w, "Dn" + n + "-" + i));
+  // all[0] is the one who falls; the others stand around them
+  for (const [i, s] of all.entries()) await place(s.c.id, all[0].w.id, zone, at[0] + (i ? 0.6 * i : 0), at[1]);
+  return all;
+}
+
+for (const n of [1, 2, 3, 4]) {
+  test(`MP-14 n = ${n}: a downed player is pulled up by a partner after the channel, at 30% health, with the cooldown set (MPT-18)`, async () => {
+    // n = 1: the only player in the world: no downed state (death works as it always has)
+    if (n === 1) {
+      const lone = await setup("LoneDown");
+      await place(lone.c.id, lone.w.id, "over", 4, -22);
+      assert.deepEqual(await downCall(lone, worldXZ("over", 4, -22)), { ok: false, why: "solo" });
+      assert.equal((await dStatus(lone)).state, "up");
+      return;
+    }
+    const all = await downParty(n - 1, "over");
+    const [b] = all; // b falls, the others stand by
+    const rescuers = all.slice(1);
+    const where = worldXZ("over", 4, -22);
+    assert.deepEqual((await downCall(b, where)).ok, true);
+    assert.equal((await dStatus(b)).state, "down");
+    assert.equal((await rStart(rescuers[0], b)).ok, true);
+    assert.deepEqual(await rFinish(rescuers[0], b), { ok: false, why: "too_soon" }, "not before the channel is over");
+    await ageAttempt(3.1);
+    const ok = await rFinish(rescuers[0], b);
+    assert.equal(ok.ok, true);
+    assert.equal(ok.hp_frac, 0.30);
+    assert.equal(ok.iframe, 2);
+    const st = await dStatus(b);
+    assert.equal(st.state, "revived");
+    assert.equal(st.token, ok.token, "the target reads the server's token");
+    assert.equal((await one("select hp, max_hp from vm_characters where id = $1", [b.c.id])).hp, Math.round(0.3 * (await one("select max_hp from vm_characters where id = $1", [b.c.id])).max_hp));
+    // the rescuer cannot do it again at once: cooldown; and nobody can revive someone who is up
+    assert.deepEqual(await rStart(rescuers[0], b), { ok: false, why: "not_downed" });
+    await downCall(b, where);
+    assert.deepEqual(await rStart(rescuers[0], b), { ok: false, why: "cooldown" });
+    if (rescuers.length > 1) assert.equal((await rStart(rescuers[1], b)).ok, true, "another partner is not on cooldown");
+  });
+}
+
+test("MP-14 SEC-04: nobody revives from far away, on a forged call, themselves, or someone who is not down", async () => {
+  const [b, a, far] = await downParty(2, "over");
+  const where = worldXZ("over", 4, -22);
+  assert.deepEqual(await rStart(a, b), { ok: false, why: "not_downed" });
+  assert.deepEqual(await rFinish(a, b), { ok: false, why: "no_attempt" });
+  await downCall(b, where);
+  await place(far.c.id, b.w.id, "over", 40, -22);
+  assert.deepEqual(await rStart(far, b), { ok: false, why: "far" }, "too far from where they fell");
+  assert.deepEqual(await rStart(b, b), { ok: false, why: "self" });
+  await place(far.c.id, b.w.id, "kingdom", 4, -22);
+  assert.deepEqual(await rStart(far, b), { ok: false, why: "far" }, "another zone");
+  // a downed player cannot be a rescuer
+  await downCall(a, worldXZ("over", 4.6, -22));
+  assert.deepEqual(await rStart(a, b), { ok: false, why: "downed" });
+  // finishing without starting, or for a target that was never down, does nothing
+  assert.equal((await dStatus(b)).state, "down", "still down: nothing above revived them");
+  // an outsider cannot touch the world
+  const out = await setup("Outside14");
+  await assert.rejects(call("vm_revive_start", { ...out.args, p_world: b.w.id, p_target: b.c.id }), /./);
+  await assert.rejects(call("vm_down", { ...out.args, p_world: b.w.id, p_x: 0, p_z: 0 }), /./);
+  // a forged position for the fall is refused
+  const c2 = await joiner(b.w, "Liar").catch(() => null);
+  if (c2) await assert.rejects(downCall(c2, worldXZ("over", 300, 300)), /not where you say/);
+});
+
+test("MP-14 MPT-19: a revive that is interrupted is cancelled; nothing is spent; the rescuer may start again", async () => {
+  const [b, a] = await downParty(1, "over");
+  const where = worldXZ("over", 4, -22);
+  await downCall(b, where);
+  assert.equal((await rStart(a, b)).ok, true);
+  await ageAttempt(2);
+  assert.deepEqual(await rCancel(a, b), { ok: true, cancelled: 1 });
+  await ageAttempt(2);
+  assert.deepEqual(await rFinish(a, b), { ok: false, why: "no_attempt" }, "a cancelled attempt cannot be finished");
+  assert.equal((await dStatus(b)).state, "down", "still down");
+  assert.equal((await rStart(a, b)).ok, true, "and the rescuer can start again (no cooldown without a revive)");
+  await ageAttempt(3.1);
+  assert.equal((await rFinish(a, b)).ok, true);
+});
+
+test("MP-14 the runner may cancel a revive for the rescuer it saw hit, nobody else may", async () => {
+  const [b, a, c] = await downParty(2, "over");
+  await downCall(b, worldXZ("over", 4, -22));
+  assert.equal((await rStart(a, b)).ok, true);
+  // c is not the runner of the zone
+  assert.deepEqual(await rCancel(c, b, { p_rescuer: a.c.id }), { ok: false, why: "lease" });
+  assert.equal((await claim(c, "over", "runner-c14")).granted, true);
+  assert.deepEqual(await rCancel(c, b, { p_rescuer: a.c.id }), { ok: true, cancelled: 1 });
+});
+
+test("MP-14 bleed-out: a revive is refused once the time is up; a second fall within 60 s halves it", async () => {
+  const [b, a] = await downParty(1, "over");
+  const where = worldXZ("over", 4, -22);
+  assert.equal((await downCall(b, where)).bleed, 30);
+  assert.equal((await dStatus(b)).state, "down");
+  await db.exec(`update vm_members set downed_at = now() - interval '31 seconds' where character_id = '${b.c.id}'`);
+  assert.equal((await dStatus(b)).state, "bled_out");
+  assert.deepEqual(await rStart(a, b), { ok: false, why: "not_downed" });
+  // the next fall, 40 s after the first began, has half the time
+  await db.exec(`update vm_members set downed_at = now() - interval '40 seconds' where character_id = '${b.c.id}'`);
+  assert.equal((await downCall(b, where)).bleed, 15);
+  // a fall long after is a full one again
+  await db.exec(`update vm_members set downed_at = now() - interval '5 minutes' where character_id = '${b.c.id}'`);
+  assert.equal((await downCall(b, where)).bleed, 30);
+  // falling again while already down changes nothing
+  assert.equal((await downCall(b, where)).already, true);
+});
+
+test("MP-14 a player who woke elsewhere is not downed any more", async () => {
+  const [b, a] = await downParty(1, "over");
+  await downCall(b, worldXZ("over", 4, -22));
+  await call("vm_died", b.args);
+  await place(b.c.id, b.w.id, "over", 80, -22);
+  await db.exec(`update vm_members set pos_at = now() + interval '5 seconds' where character_id = '${b.c.id}'`);
+  assert.deepEqual(await rStart(a, b), { ok: false, why: "not_downed" });
+});
+
+test("MP-14 arena rules (MPT-18): 4 s channel, 25% health, 20 s bleed-out, a charge from the shared pool", async () => {
+  const boe = BOSSES.boe;
+  const { lead, all } = await party(3);
+  const [b, a, c] = all;
+  await call("vm_boss_reset", { ...lead.args, p_boss: "boe" });
+  await db.exec(`insert into vm_boss_hits (world_id, boss, character_id, fight, dmg) values ('${lead.w.id}', 'boe', '${a.c.id}', 2, 10)`);
+  const here = [ZONES.kennel.ox + boe.x + 3, boe.z];
+  await place(b.c.id, lead.w.id, "kennel", boe.x + 3, boe.z);
+  for (const [i, who] of [a, c].entries()) await place(who.c.id, lead.w.id, "kennel", boe.x + 3.5 + i * 0.4, boe.z);
+  const d = await downCall(b, here);
+  assert.deepEqual([d.ok, d.bleed, d.arena], [true, 20, "boe"]);
+  const s = await rStart(a, b);
+  assert.deepEqual([s.ok, s.need], [true, 4]);
+  await ageAttempt(3.5);
+  assert.deepEqual(await rFinish(a, b), { ok: false, why: "too_soon" }, "3 s is not enough in an arena");
+  await ageAttempt(1);
+  const ok = await rFinish(a, b);
+  assert.deepEqual([ok.ok, ok.hp_frac, ok.iframe, ok.shaken_s], [true, 0.25, 1.5, 15]);
+  assert.equal((await one("select used from vm_revive_use where world_id = $1 and boss = 'boe'", [lead.w.id])).used, 1, "one charge spent");
+  // three in the arena: the pool is two; the third revive is refused
+  for (const [who, by] of [[b, c], [a, c]]) {
+    await db.exec(`update vm_members set downed_at = null, down_revived_at = null where character_id = '${who.c.id}'`);
+    assert.equal((await downCall(who, here)).ok, true);
+    const r = await rStart(by, who);
+    if (r.ok) { await ageAttempt(4.1); assert.equal((await rFinish(by, who)).ok, true); }
+    else assert.equal(r.why, "pool");
+  }
+  assert.equal((await one("select used from vm_revive_use where world_id = $1 and boss = 'boe'", [lead.w.id])).used, 2, "the pool of two is spent");
+});
+
+test("MP-14 solo and the API surface (MPT-26)", async () => {
+  const { REALM_API } = await import("../src/net/api.ts");
+  for (const f of ["vm_down", "vm_revive_start", "vm_revive_finish", "vm_revive_cancel", "vm_down_status"]) assert.ok(REALM_API.includes(f), f);
+  for (const f of ["vm_is_downed", "vm_down_arena"]) assert.ok(!REALM_API.includes(f), f + " is internal");
+  const lone = await setup("SoloDown");
+  await place(lone.c.id, lone.w.id, "over", 2, -22);
+  assert.equal((await downCall(lone, worldXZ("over", 2, -22))).why, "solo", "a world with nobody else: death works as it always has");
+  assert.equal((await one("select downed_at from vm_members where character_id = $1", [lone.c.id])).downed_at, null, "nothing was recorded");
 });

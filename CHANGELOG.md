@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Chapter II online
+
+- Shared worlds now open the road down from the Black Keep to the Undead Wasteland and the Dead Citadel once Finlay has fallen, with The Grave King, Last Rites and Caldus's three party missions. The realm says it carries Chapter II (`vm_content`), so an older realm keeps the roads shut instead of breaking. Naming the dead stays in Single Player for now.
+
 ### Marks: no class, only evidence
 
 - Ten marks with three ranks each, earned by what a character actually does (kills by kind, parries, rolls through attacks, falls, bosses, crafting, lands walked). Each rank makes them better at the thing that earned it. Shown with progress in a new Marks tab of the Journal and announced by a banner. Existing characters are marked from the record they already have.

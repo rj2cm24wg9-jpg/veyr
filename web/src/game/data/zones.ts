@@ -80,12 +80,9 @@ export type PortalDef = {
   shut?: string;
   /** walk into it rather than press a button (road edges) */
   edge?: boolean;
-  /** Chapter II roads: shut in online worlds until the realm database has the Chapter II content */
+  /** Chapter II roads: shut in online worlds whose realm does not report Chapter II content (vm_content) */
   chapter?: 2;
 };
-
-/** Flip to true once the live realm database has been migrated with the Chapter II seed. */
-export const CHAPTER2_ONLINE = false;
 
 export const PORTALS: PortalDef[] = [
   { id: "over_castle", from: "over", x: 0, z: 163.5, r: 3.2, to: "castle", tx: 0, tz: 4, tyaw: 0, label: "Enter Cookie's Castle" },

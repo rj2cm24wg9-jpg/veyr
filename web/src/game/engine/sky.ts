@@ -33,6 +33,9 @@ function stars() {
   return mesh;
 }
 
+/** Brightest value the sky may write (linear, before exposure); the sun disc sits here. */
+const SKY_MAX = 4.0;
+
 export function buildSky(): Sky {
   const physical = new PhysicalSky();
   physical.scale.setScalar(450);
@@ -42,6 +45,21 @@ export function buildSky(): Sky {
   const group = tag(new THREE.Group(), "sky", "shared");
   group.name = "sky";
   group.add(physical, nightStars);
+  // The stock shader leaves the sun disc near 60 000 and the Mie halo around it in the
+  // thousands. Under bloom that energy spread over the whole frame, so looking toward
+  // the sun washed the screen white. Roll the radiance off softly above 1, keeping hue,
+  // so the disc still reads as the brightest thing without flooding the image.
+  physical.material.fragmentShader = physical.material.fragmentShader.replace(
+    "gl_FragColor = vec4( texColor, 1.0 );",
+    `float skyPeak = max( max( texColor.r, texColor.g ), texColor.b );
+			if ( skyPeak > 1.0 ) {
+				float skyRoom = SKY_MAX - 1.0;
+				texColor *= ( 1.0 + skyRoom * ( 1.0 - exp( -( skyPeak - 1.0 ) / skyRoom ) ) ) / skyPeak;
+			}
+			gl_FragColor = vec4( texColor, 1.0 );`,
+  );
+  physical.material.defines = { ...physical.material.defines, SKY_MAX: SKY_MAX.toFixed(2) };
+  physical.material.needsUpdate = true;
   const uniforms = physical.material.uniforms as Record<string, { value: unknown }>;
   return {
     mesh: group,
@@ -50,8 +68,9 @@ export function buildSky(): Sky {
       // much warm daylight in the horizon and made the night captures read as dusk.
       uniforms.turbidity.value = THREE.MathUtils.lerp(8, 2.4, 1 - night);
       uniforms.rayleigh.value = THREE.MathUtils.lerp(0.035, 1.8, 1 - night);
-      uniforms.mieCoefficient.value = THREE.MathUtils.lerp(0.0002, 0.006, 1 - night);
-      uniforms.mieDirectionalG.value = THREE.MathUtils.lerp(0.55, 0.8, 1 - night);
+      uniforms.mieCoefficient.value = THREE.MathUtils.lerp(0.0002, 0.004, 1 - night);
+      // a tighter forward lobe would make a smaller, hotter halo; 0.7 keeps the glow soft and narrow
+      uniforms.mieDirectionalG.value = THREE.MathUtils.lerp(0.55, 0.7, 1 - night);
       (uniforms.sunPosition.value as THREE.Vector3).copy(sunDir).multiplyScalar(1000);
       nightStars.visible = night > 0.45;
       (nightStars.material as THREE.PointsMaterial).opacity = THREE.MathUtils.smoothstep(night, 0.35, 0.85);

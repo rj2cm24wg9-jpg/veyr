@@ -57,11 +57,12 @@ const GradeShader = {
         float acc = 0.0; float w = 1.0;
         for (int i = 0; i < 22; i++) {
           vec3 s = texture2D(tDiffuse, clamp(p, 0.0, 1.0)).rgb;
-          acc += smoothstep(0.72, 1.0, dot(s, vec3(0.2126, 0.7152, 0.0722))) * w;
+          // only near-white sky (the sun and its glow) feeds the shafts, not ordinary bright blue
+          acc += smoothstep(0.86, 1.0, dot(s, vec3(0.2126, 0.7152, 0.0722))) * w;
           w *= 0.95; p += stepv;
         }
-        float near = smoothstep(1.1, 0.0, length((vUv - uSun) * vec2(1.6, 1.0)));
-        c.rgb += uRayColor * acc / 22.0 * uRays * near;
+        float near = smoothstep(0.8, 0.0, length((vUv - uSun) * vec2(1.6, 1.0)));
+        c.rgb += uRayColor * min(acc / 22.0, 0.5) * uRays * near;
       }
       vec3 col = c.rgb * uTint;
       float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
@@ -99,7 +100,7 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
   ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 8 });
   ao.blendIntensity = 0.85;
   composer.addPass(ao);
-  const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), DEFAULT_GRADE.bloom, 0.62, 0.8);
+  const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), DEFAULT_GRADE.bloom, 0.55, 0.95);
   composer.addPass(bloom);
   const output = new OutputPass();
   composer.addPass(output);

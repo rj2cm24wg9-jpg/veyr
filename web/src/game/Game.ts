@@ -38,7 +38,7 @@ import type { ThemeId } from "./engine/music";
 import { TRACKS, type TrackId } from "../audio/manifest";
 import { armourCode, armourLook } from "./play/gear";
 import { Beam, DecalPool, Flashes, Trail } from "./engine/fx";
-import { evictUnusedModels, loadModel, ModelActor, modelsLoading, poseAdventurer, setModelRenderer } from "./engine/models";
+import { evictUnusedModels, loadMeshyPlayer, loadModel, makeMeshyPlayer, ModelActor, modelsLoading, poseAdventurer, poseMeshyPlayer, setModelRenderer } from "./engine/models";
 import { meshy19Url } from "./engine/meshy19";
 import { initKtx2, ktx2Stats, sceneTextureStats } from "./engine/ktx2"; // GX-B02
 import { WATER, installHeightFog, rockGeo, shared } from "./engine/kit";
@@ -339,14 +339,19 @@ type Projectile = { x: number; y: number; z: number; vx: number; vz: number; lif
 
 type Floater = { el: HTMLDivElement; x: number; y: number; z: number; life: number; max: number };
 
+// Daylight light budget (LIGHTING-01): sun + hemisphere + IBL must stay in one
+// coherent budget. The old noon keys (sun 4.2, hemi 1.75) stacked on top of the
+// sunset IBL and an exposure above 1.0, so sunlit surfaces clipped to white and
+// the grade shader's shadow lift washed the rest grey. Noon is now sun 2.6 /
+// hemi 0.85 with exposure 0.97; night keys are untouched, so night stays dark.
 const TIME_KEYS: { h: number; el: number; sun: number; si: number; hs: number; hg: number; hi: number; zen: number; hor: number; fog: number; ex: number }[] = [
   { h: 0, el: -20, sun: 0x7890c0, si: 0.06, hs: 0x4a5a88, hg: 0x161b2a, hi: 0.16, zen: 0x070c1d, hor: 0x121d38, fog: 0x141c30, ex: 0.56 },
   { h: 5, el: -6, sun: 0x7890c0, si: 0.12, hs: 0x566898, hg: 0x20243a, hi: 0.24, zen: 0x111b38, hor: 0x30385a, fog: 0x292f4a, ex: 0.68 },
-  { h: 6.2, el: 4, sun: 0xffa868, si: 2.1, hs: 0xb0a8b8, hg: 0x4a3c32, hi: 1.1, zen: 0x506c9c, hor: 0xd8a878, fog: 0xb89c86, ex: 0.95 },
-  { h: 7.6, el: 16, sun: 0xffd6a4, si: 3.8, hs: 0xd8dce4, hg: 0x625440, hi: 1.7, zen: 0x6d94c4, hor: 0xeed8b8, fog: 0xd2c6ae, ex: 1.08 },
-  { h: 12.5, el: 58, sun: 0xfff2e0, si: 4.2, hs: 0xdce4ec, hg: 0x6a5e4a, hi: 1.75, zen: 0x6a98cc, hor: 0xe4e0d2, fog: 0xcfd0c6, ex: 1.0 },
-  { h: 17, el: 22, sun: 0xffd496, si: 3.8, hs: 0xd8d0c8, hg: 0x66543e, hi: 1.65, zen: 0x6a8cbc, hor: 0xeed4a8, fog: 0xd2bc9c, ex: 1.06 },
-  { h: 19.4, el: 3, sun: 0xff9058, si: 2.4, hs: 0xb4a4b4, hg: 0x4a3c30, hi: 1.35, zen: 0x4a5480, hor: 0xeca070, fog: 0xb89078, ex: 1.15 },
+  { h: 6.2, el: 4, sun: 0xffa868, si: 1.5, hs: 0xb0a8b8, hg: 0x4a3c32, hi: 0.6, zen: 0x506c9c, hor: 0xd8a878, fog: 0xb89c86, ex: 0.92 },
+  { h: 7.6, el: 16, sun: 0xffd6a4, si: 2.4, hs: 0xd8dce4, hg: 0x625440, hi: 0.85, zen: 0x6d94c4, hor: 0xeed8b8, fog: 0xd2c6ae, ex: 1.0 },
+  { h: 12.5, el: 58, sun: 0xfff2e0, si: 2.6, hs: 0xdce4ec, hg: 0x6a5e4a, hi: 0.85, zen: 0x6a98cc, hor: 0xe4e0d2, fog: 0xcfd0c6, ex: 0.97 },
+  { h: 17, el: 22, sun: 0xffd496, si: 2.3, hs: 0xd8d0c8, hg: 0x66543e, hi: 0.8, zen: 0x6a8cbc, hor: 0xeed4a8, fog: 0xd2bc9c, ex: 1.0 },
+  { h: 19.4, el: 3, sun: 0xff9058, si: 1.6, hs: 0xb4a4b4, hg: 0x4a3c30, hi: 0.65, zen: 0x4a5480, hor: 0xeca070, fog: 0xb89078, ex: 1.0 },
   { h: 20.6, el: -6, sun: 0x7890c0, si: 0.12, hs: 0x566898, hg: 0x20243a, hi: 0.24, zen: 0x111b38, hor: 0x30385a, fog: 0x292f4a, ex: 0.68 },
   { h: 24, el: -20, sun: 0x7890c0, si: 0.06, hs: 0x4a5a88, hg: 0x161b2a, hi: 0.16, zen: 0x070c1d, hor: 0x121d38, fog: 0x141c30, ex: 0.56 },
 ];
@@ -919,6 +924,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let playerRig: Rig | null = null;
   let playerPoser: Poser | null = null;
   let playerActor: ModelActor | null = null;
+  /** Generation guard: a stale hero load (from a superseded armour rebuild) must not attach. */
+  let playerMeshyGen = 0;
   let heldMain: THREE.Object3D | null = null;
   // blade base and tip in the grip socket's space, for the swing trail
   const bladeBase = new THREE.Vector3(), bladeTip = new THREE.Vector3();
@@ -1197,6 +1204,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function buildPlayer() {
     if (!world) return;
     const pose = playerRig ? { p: playerRig.group.position.clone(), r: playerRig.group.rotation.y, v: playerRig.group.visible } : null;
+    playerActor?.root.parent?.remove(playerActor.root);
+    playerActor?.dispose();
+    playerActor = null;
     if (playerRig) playerRig.group.parent?.remove(playerRig.group);
     wornCode = armourCode(armourLook(equippedDefs()));
     playerRig = buildRealisticHuman(lookToHuman(look, armourLook(equippedDefs())));
@@ -1208,8 +1218,34 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     playerPoser = new Poser(playerRig);
     zoneRoot(P.zone).add(playerRig.group);
     heldMain = heldOff = null;
-    playerActor = null;
+    attachMeshyPlayer();
     syncGear();
+  }
+
+  /**
+   * MESHY-21: the Meshy archer takes over the procedural body once its GLB
+   * arrives. The procedural rig stays underneath as the carrier (position,
+   * yaw, collision, sockets) and as the fallback if the load fails, so a
+   * failed or slow download never leaves the player bodiless. The hero is
+   * re-attached on every armour rebuild (the body is one dressed model, so
+   * armour changes re-hang the weapon and shield but do not re-dress it).
+   */
+  function attachMeshyPlayer() {
+    const gen = ++playerMeshyGen;
+    const rig = playerRig;
+    if (!rig) return;
+    loadMeshyPlayer().then((tpl) => {
+      if (gen !== playerMeshyGen || playerRig !== rig || !world) return;
+      playerActor?.root.parent?.remove(playerActor.root);
+      playerActor?.dispose();
+      const a = makeMeshyPlayer(tpl);
+      for (const c of rig.group.children) c.visible = false;
+      rig.group.add(a.root);
+      playerActor = a;
+      heldMain = heldOff = null;
+      syncGear();
+      syncBelt();
+    }, () => { /* the procedural body stays */ });
   }
 
   const RACK = { x: -4.6, z: -15.2, yaw: -0.5 };
@@ -1281,7 +1317,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
   /** Strings one charm per earned mark round the player's shoulders. */
   function syncBelt() {
-    const hips = playerActor?.node("chest");
+    // The KayKit body has a "chest" node; the Meshy hero hangs the belt on its spine instead.
+    const hips = playerActor?.node("chest") ?? playerActor?.node("mixamorig:Spine2");
     if (!hips || !playerActor) return;
     const cs = charms(marksView({ c: markCodex(), deaths }));
     const key = charmKey(cs);
@@ -4670,28 +4707,32 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const openSky = ZONES[P.zone].indoor && P.zone !== "castle" && (zones.get(P.zone)?.ceiling?.(P.x, P.z) ?? 0) >= 10;
     if (ZONES[P.zone].indoor && mode !== "title" && openSky) {
       sun.color.setHex(0xc8d0dc);
-      sun.intensity = 0.55 + 0.6 * dayK;
+      sun.intensity = 0.45 + 0.4 * dayK;
       hemi.color.setHex(0x9aa4b4);
       hemi.groundColor.setHex(0x2a2a30);
-      hemi.intensity = 1.15 + 0.45 * dayK;
+      hemi.intensity = 0.7 + 0.3 * dayK;
       zen.setHex(0x3a4250);
       hor.setHex(0x6a7280);
       fogC.setHex(0x3a4048);
       density = 0.02;
-      exposure = 1.5;
+      // LIGHTING-01: was 1.5 — interiors must never expose brighter than the
+      // daylight outside; the open-sky roof already lets the sun in.
+      exposure = 0.95;
       sunDir.set(0.3, 0.9, -0.3).normalize();
     } else if (ZONES[P.zone].indoor && mode !== "title") {
       const court = P.zone === "castle" && P.z > DUN.galleryZ1 + 4;
       sun.color.setHex(court ? 0xffc890 : 0xffb070);
-      sun.intensity = court ? 1.6 : 0.45;
+      sun.intensity = court ? 1.1 : 0.45;
       hemi.color.setHex(0x9a8c7c);
       hemi.groundColor.setHex(0x3a3028);
-      hemi.intensity = court ? 0.9 : 0.95;
+      hemi.intensity = 0.6;
       zen.setHex(0x3a3050);
       hor.setHex(0xb07a5a);
       fogC.setHex(court ? 0x4a3438 : 0x1e1814);
       density = court ? 0.012 : 0.03;
-      exposure = court ? 1.15 : 1.32;
+      // LIGHTING-01: was 1.15 (court) / 1.32 — an interior lit by torches and
+      // a dim sun must read darker than the overworld, not brighter.
+      exposure = 0.95;
       sunDir.set(0.35, 0.9, -0.25).normalize();
     } else {
       if (reg === "forest" || reg === "castle") {
@@ -5013,7 +5054,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       strikeAt: P.action.startsWith("light") || P.action === "heavy" || (P.action === "gather" && miningSwing) ? P.hitAt : undefined,
       ...(riding ? {} : { plant: strideAmp(sp, P.sprint), lean: playerGait.lean, bank: playerGait.bank, brake: playerGait.brake }),
     };
-    if (playerActor) poseAdventurer(playerActor, riding ? { ...hp, action: "sit" } : hp, dt);
+    if (playerActor) (playerActor.meshy ? poseMeshyPlayer : poseAdventurer)(playerActor, riding ? { ...hp, action: "sit" } : hp, dt);
     else poseHuman(playerPoser, hp, dt);
   }
 

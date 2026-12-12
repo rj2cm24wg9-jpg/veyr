@@ -112,6 +112,23 @@ test("a weapon held before the skin arrives, and a shield hung after, are both d
   assert.equal(skin.holder("nope"), null);
 });
 
+test("a shield hung on the forearm before the skin arrives is carried onto the Meshy forearm", () => {
+  // buildPlayer hangs the shield off the procedural forearm until the skin loads (MAINT-34):
+  // the skin constructor must carry it into its anchor, not leave it on the procedural bone
+  const shield = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.05), new THREE.MeshBasicMaterial());
+  const { rig, skin, poser } = setup(undefined, (r) => r.bones.foreL.add(shield));
+  assert.equal(shield.parent, skin.holder("foreL"));
+  assert.ok(shown(shield), "the shield is drawn");
+  for (const action of ["none", "block"] as const) {
+    for (let i = 0; i < 30; i++) poseHuman(poser, { t: 1, move: action === "none" ? 1 : 0, phase: 0.4, action: action === "block" ? "none" : action, at: 0.4, block: action === "block", armed: true }, 1 / 30);
+    skin.sync();
+    rig.group.updateMatrixWorld(true);
+    assert.ok(shown(shield), `${action}: shield is drawn`);
+    const fore = skin.root.getObjectByName("mixamorig:LeftForeArm")!.getWorldPosition(new THREE.Vector3());
+    assert.ok(shield.getWorldPosition(new THREE.Vector3()).distanceTo(fore) < 0.01, `${action}: shield on the left forearm`);
+  }
+});
+
 test("worn armour is re-made on the Meshy skeleton and rides its bones", () => {
   const { rig, skin, poser } = setup(FULL);
   assert.ok(rig.armour && rig.armour.length > 10, "the rig kept its armour pieces");

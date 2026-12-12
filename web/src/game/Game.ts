@@ -7624,9 +7624,21 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       };
       tick();
     },
-    give: (id: string, n: number) => {
+    give: async (id: string, n: number) => {
       items = addItem(items, id, n, uid);
       push();
+      // The realm is the source of truth for items: a local-only hand-out is
+      // wiped by the next realm round-trip (vm_equip on select, heartbeat),
+      // which is what made the live Digit/wheel check see an empty hotbar
+      // after Digit2. In solo, mirror the hand-out into this device's own
+      // realm through its own vm_put_item (uid sequencing, stack merging,
+      // soulbound and room limits all handled there), so handed items survive
+      // round-trips exactly like earned items. Elsewhere the hook stays
+      // local-only, as before.
+      const o = online;
+      if (o?.realm.solo) {
+        await (o.realm.backend as SoloBackend).exec("select vm_put_item($1, $2, $3)", [o.charId, id, n]);
+      }
     },
     wield: (def: string) => {
       items = addItem(items, def, 1, uid);

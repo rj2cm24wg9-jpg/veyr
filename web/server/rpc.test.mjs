@@ -2875,3 +2875,130 @@ test("GP-homesteads J2-2: the geometry helpers stay internal, and a re-run of th
   assert.equal((await one("select n from vm_home_stock where character_id = $1 and piece_key = 'prop:4:4' and item = 'mat_iron'", [s.c.id])).n, 12);
   await assertHomeContent(db.pg);
 });
+
+// ---- MP-11: who actually fought (vm_mob_engage, vm_engagements, spawn generations)
+const spot = (m) => [ZONES[m[4]].ox + m[2], m[3]];
+const engage = (s, key, m = MOB_SPAWNS.find((x) => x[0] === key), at = spot(m)) => call("vm_mob_engage", { ...s.args, p_mob: key, p_x: at[0], p_z: at[1] });
+const engaged = async (w, key, chars) => Promise.all(chars.map(async (c) => (await one("select vm_engaged($1::uuid, $2, $3::uuid) as e", [w, key, c])).e));
+const rows = async (w, key) => (await db.pg.query("select character_id, spawn_gen from vm_engagements where world_id = $1 and mob = $2 order by spawn_gen, character_id", [w, key])).rows;
+
+for (const n of [1, 2, 3, 4]) {
+  test(`MP-11 n = ${n}: every character that engages a foe is recorded once for its spawn generation; a bystander is not`, async () => {
+    const a = await setup("Eng" + n);
+    const party = [a];
+    for (let i = 1; i < n; i++) party.push(await joiner(a.w, "Eng" + n + "-" + i));
+    const m = MOB_SPAWNS.find((x) => x[0] === "w1");
+    for (const s of party) await place(s.c.id, a.w.id, m[4], m[2], m[3]);
+    // a fifth member, in another zone, never fights
+    const far = await joiner(a.w, "Bystander" + n).catch(() => null);
+    if (far) await place(far.c.id, a.w.id, "keep", 0, 0);
+    assert.deepEqual(await rows(a.w.id, "w1"), [], "nobody has engaged yet");
+    for (const s of party) {
+      const r = await engage(s, "w1");
+      assert.deepEqual(r, { ok: true, gen: 1, new: true });
+    }
+    // asking again changes nothing (idempotent): the same rows, not new
+    for (const s of party) assert.deepEqual(await engage(s, "w1"), { ok: true, gen: 1, new: false });
+    assert.equal((await rows(a.w.id, "w1")).length, n);
+    assert.deepEqual(await engaged(a.w.id, "w1", party.map((s) => s.c.id)), party.map(() => true));
+    if (far) {
+      assert.deepEqual(await engaged(a.w.id, "w1", [far.c.id]), [false], "a player who never fought is not engaged");
+      await assert.rejects(engage(far, "w1"), /not near you/, "and cannot engage from another zone");
+    }
+  });
+}
+
+test("MP-11 spawn generations: a death starts the next life; the old life's engagements stop counting and are dropped", async () => {
+  const a = await setup("Gen");
+  const b = await joiner(a.w, "GenB");
+  const m = MOB_SPAWNS.find((x) => x[0] === "w1");
+  await place(b.c.id, a.w.id, m[4], m[2], m[3]);
+  assert.equal((await one("select vm_spawn_gen($1::uuid, 'w1') as g", [a.w.id])).g, 1, "a fresh world: generation 1");
+  await place(a.c.id, a.w.id, m[4], m[2], m[3]);
+  assert.deepEqual(await engage(a, "w1"), { ok: true, gen: 1, new: true });
+  assert.deepEqual(await engage(b, "w1"), { ok: true, gen: 1, new: true });
+  // the foe dies (the existing claim path records it): the next life is generation 2
+  const first = await call("vm_loot", { ...a.args, p_mob: "w1" });
+  assert.equal(first.dup, false);
+  assert.equal((await one("select vm_spawn_gen($1::uuid, 'w1') as g", [a.w.id])).g, 2);
+  assert.equal((await one("select mob_gen->>'w1' as g from vm_worlds where id = $1", [a.w.id])).g, "1", "one death so far");
+  // engaging a dead foe records nothing
+  assert.deepEqual(await engage(b, "w1"), { ok: true, dead: true, gen: 2 });
+  assert.deepEqual(await engaged(a.w.id, "w1", [a.c.id, b.c.id]), [false, false], "the dead life's engagements no longer count for the next one");
+  // it respawns: only B fights it this time
+  await db.exec(`update vm_worlds set dead_mobs = dead_mobs || jsonb_build_object('w1', (now() - interval '1 second')) where id = '${a.w.id}'`);
+  assert.equal((await one("select mob_gen->>'w1' as g from vm_worlds where id = $1", [a.w.id])).g, "2", "writing the death time again counts as another death");
+  assert.deepEqual(await engage(b, "w1"), { ok: true, gen: 3, new: true });
+  assert.deepEqual((await rows(a.w.id, "w1")).map((r) => [r.character_id === b.c.id, r.spawn_gen]), [[true, 3]], "older lives are dropped");
+  assert.deepEqual(await engaged(a.w.id, "w1", [a.c.id, b.c.id]), [false, true]);
+});
+
+test("MP-11 forgeries are refused or leave no lasting effect (the engagement part of MPT-20)", async () => {
+  const a = await setup("Forge");
+  const out = await setup("Outsider");
+  const m = MOB_SPAWNS.find((x) => x[0] === "w1");
+  const [x, z] = spot(m);
+  await place(a.c.id, a.w.id, m[4], m[2], m[3]);
+  // not a member of this world / not my character
+  await assert.rejects(call("vm_mob_engage", { ...out.p, p_world: a.w.id, p_char: out.c.id, p_mob: "w1", p_x: x, p_z: z }), /Not in this world/);
+  await assert.rejects(call("vm_mob_engage", { ...out.p, p_world: a.w.id, p_char: a.c.id, p_mob: "w1", p_x: x, p_z: z }));
+  // a foe that does not exist
+  await assert.rejects(engage(a, "nope", [m[0], m[1], m[2], m[3], m[4]], [x, z]), /Unknown foe/);
+  // a claimed point the heartbeat would not accept: 200 m from the last saved position, an instant later
+  await assert.rejects(call("vm_mob_engage", { ...a.args, p_mob: "w1", p_x: x + 200, p_z: z }), /not near you/);
+  // a point that is reachable but far from the foe's ground
+  await place(a.c.id, a.w.id, m[4], m[2] + 150, m[3], { ago: 60 });
+  await assert.rejects(call("vm_mob_engage", { ...a.args, p_mob: "w1", p_x: x + 150, p_z: z }), /not near you/);
+  // a foe of another zone
+  await assert.rejects(engage(a, MOB_SPAWNS.find((q) => q[4] !== m[4])[0]), /not near you/);
+  assert.deepEqual(await rows(a.w.id, "w1"), [], "none of it left a row");
+  // no way to write or read the table through the client roles' API: it is not a function the client can call
+  const { REALM_API } = await import("../src/net/api.ts");
+  assert.ok(REALM_API.includes("vm_mob_engage") && !REALM_API.includes("vm_engaged") && !REALM_API.includes("vm_spawn_gen"));
+});
+
+test("MP-11 at most four new engagements a second per character; repeats are free", async () => {
+  const a = await setup("Rate");
+  const m0 = MOB_SPAWNS.find((x) => x[0] === "w1");
+  const near = MOB_SPAWNS.filter((q) => q[4] === m0[4]).sort((p, q) => Math.hypot(p[2] - m0[2], p[3] - m0[3]) - Math.hypot(q[2] - m0[2], q[3] - m0[3])).slice(0, 6);
+  assert.ok(near.every((q) => Math.hypot(q[2] - m0[2], q[3] - m0[3]) < 60), "six foes within reach of one spot");
+  await place(a.c.id, a.w.id, m0[4], m0[2], m0[3]);
+  const [px, pz] = spot(m0);
+  const outcome = [];
+  for (const q of near) outcome.push(await call("vm_mob_engage", { ...a.args, p_mob: q[0], p_x: px, p_z: pz }));
+  assert.deepEqual(outcome.map((r) => r.ok), [true, true, true, true, false, false]);
+  assert.equal(outcome[4].limited, true);
+  // a repeat of one already engaged is not counted
+  assert.deepEqual(await call("vm_mob_engage", { ...a.args, p_mob: near[0][0], p_x: px, p_z: pz }), { ok: true, gen: 1, new: false });
+  // a second later the rate is open again
+  await db.exec(`update vm_members set engage_at = now() - interval '2 seconds' where character_id = '${a.c.id}'`);
+  assert.equal((await call("vm_mob_engage", { ...a.args, p_mob: near[4][0], p_x: px, p_z: pz })).ok, true);
+  assert.equal((await db.pg.query("select 1 from vm_engagements where world_id = $1 and mob = $2", [a.w.id, near[5][0]])).rows.length, 0, "the limited one was not recorded");
+});
+
+test("MP-11 changes nothing for solo or for the claim path (MPT-26): vm_loot pays exactly as before with or without engagements", async () => {
+  const solo = await setup("SoloA");
+  const withEng = await setup("SoloB");
+  const m = MOB_SPAWNS.find((x) => x[0] === "w1");
+  await place(withEng.c.id, withEng.w.id, m[4], m[2], m[3]);
+  await engage(withEng, "w1");
+  await setXp(solo.c.id, 0);
+  const a = await loot(solo, "w1");
+  const b = await call("vm_loot", { ...withEng.args, p_mob: "w1" });
+  assert.equal(b.xp_gained, a.xp_gained);
+  assert.equal(b.dup, false);
+  assert.equal(a.dup, false);
+  assert.equal((await call("vm_loot", { ...withEng.args, p_mob: "w1" })).dup, true, "a second claim is still a duplicate");
+  // a foe never engaged is still paid by vm_loot: the reward rules are MP-12's to change
+  const c = await loot(solo, "w2");
+  assert.equal(c.dup, false);
+});
+
+test("MP-11 is additive: the new table and columns load over an older world, and the schema reapplies", async () => {
+  const cols = (await db.pg.query("select column_name from information_schema.columns where table_name in ('vm_worlds','vm_members','vm_engagements') and column_name in ('mob_gen','engage_at','engage_n','spawn_gen')")).rows.map((r) => r.column_name).sort();
+  assert.deepEqual(cols, ["engage_at", "engage_n", "mob_gen", "spawn_gen"]);
+  const sql = readFileSync(new URL("./schema.sql", import.meta.url), "utf8");
+  await db.exec(sql);
+  await db.exec(sql);
+  assert.equal((await one("select count(*)::int as n from pg_trigger where tgname = 'vm_worlds_mob_gen'")).n, 1);
+});

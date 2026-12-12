@@ -77,6 +77,7 @@ import type { BossJson, CharacterJson, EnterJson, HeartbeatJson, QuestJson, Real
 import type { SoloBackend } from "../net/solo";
 import { Room, type Bundle, type Ev } from "../net/room";
 import { StageA } from "./systems/net";
+import { EngageQueue, mpB } from "./systems/net/engage";
 import type { PeerSession } from "./systems/net/events";
 import { CRIT_MUL, TALENTS, TREES, cleanTalents, learnTalent, talentFree, talentMods, type TalentBook } from "./data/talents";
 import { BOUNTIES, FINDS, pickBounties, type Find } from "./data/explore";
@@ -847,6 +848,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     mining: boolean | null;
     /** Stage A receiver rules and the runner lease (MP-01..03); null unless `veyrmarch.ff.mpA` is on */
     sa: StageA | null;
+    /** MP-11: the foes this player has hit, told to the realm once each; null unless `veyrmarch.ff.mpB` is on in a shared world */
+    eng: EngageQueue | null;
     act1Missions: boolean;
   };
   let online: Online | null = null;
@@ -3749,6 +3752,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   function onMobHit(m: Mob, dmg: number, heavy: boolean, fire = false) {
+    online?.eng?.note(m.key, performance.now());
     if (online && m.puppet) {
       // another client runs this foe: show the blow now, let the runner apply it
       if (!m.alive) return 0;
@@ -3774,6 +3778,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       kills++;
       killHeal();
       noteKill(m.kind);
+      forgetEngage(m.key);
       const key = mobKey.get(m);
       if (key && ZONES[m.zone].indoor) deadMobs.add(key);
       const drops: [string, number][] = [];
@@ -5732,6 +5737,21 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     return o.realm.call<T>(fn, { ...(world ? { p_world: o.worldId } : {}), p_char: o.charId, ...args });
   }
 
+  function forgetEngage(key: string | undefined) {
+    if (key) online?.eng?.forget(key);
+  }
+
+  /** MP-11: send the engagements that are due (at most four a second); a failed call is not retried until the TTL */
+  function flushEngage() {
+    const o = online;
+    if (!o?.eng) return;
+    const q = o.eng;
+    for (const key of q.take(performance.now())) {
+      rpc<{ ok?: boolean; dead?: boolean; limited?: boolean }>("vm_mob_engage", { p_mob: key, p_x: r2(P.x), p_z: r2(P.z) })
+        .then((r) => q.result(key, r, performance.now()), () => q.result(key, null, performance.now()));
+    }
+  }
+
   function netError(e: unknown) {
     const msg = String((e as Error)?.message ?? e);
     if (/Failed to fetch|NetworkError|not running|did not answer|Load failed/i.test(msg)) say("The realm is not answering. Your last change may not have saved.");
@@ -6223,6 +6243,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
     o.playAcc += rdt;
     o.beatT -= rdt;
+    flushEngage();
     if (o.beatT <= 0) void heartbeat();
     if (runner) runnerDuties(rdt);
     questT -= rdt;
@@ -7060,7 +7081,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         ? { cid: e.session, read: () => realm.call<PeerSession[]>("vm_peer_sessions", { p_world: w.id, p_char: c.id }) } : undefined);
       online = {
         realm, room, worldId: w.id, code: w.code, worldName: w.name, charId: c.id, day: w.day, remotes: new Map(), tickT: 0, beatT: 5, playAcc: 0,
-        boss: Object.fromEntries(Object.entries(w.boss ?? {}).filter(([, v]) => !!v)) as Record<string, BossJson>, arenaEmptyT: 0, wxSent: weightX, runner: false, lastBeat: 0, sa: room.stageA ? new StageA(room, rpc, P.zone) : null,
+        boss: Object.fromEntries(Object.entries(w.boss ?? {}).filter(([, v]) => !!v)) as Record<string, BossJson>, arenaEmptyT: 0, wxSent: weightX, runner: false, lastBeat: 0, sa: room.stageA ? new StageA(room, rpc, P.zone) : null, eng: mpB() && !realm.solo ? new EngageQueue() : null,
         names: new Set(w.members.filter((m) => m.online && m.character_id !== c.id).map((m) => m.character_id)),
         act1Missions: realm.solo,
         mining: null,

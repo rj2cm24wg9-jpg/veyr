@@ -16,6 +16,8 @@ export type Rig = {
   rest: Record<string, THREE.Vector3>;
   sockets: Record<string, THREE.Object3D>;
   height: number;
+  /** the worn armour pieces in bone space, kept only when the look asks (`keepArmour`) */
+  armour?: { bone: string; geo: THREE.BufferGeometry; color: THREE.Color }[];
 };
 
 type PartDef = { bone: string; geo: THREE.BufferGeometry; color: THREE.Color };
@@ -183,6 +185,8 @@ export type HumanLook = {
   armour?: ArmourLook;
   /** GX-D04: an issue kit on top of the armour (tabard, gorget, quiver, shield, plume), drawn as body parts */
   soldier?: SoldierKind;
+  /** keep a copy of the armour pieces on the rig (`Rig.armour`), so another body can wear them */
+  keepArmour?: boolean;
 };
 
 /** The three soldier families of GX-D04. Looks live in `soldiers.ts`. */
@@ -384,10 +388,14 @@ export function buildHuman(look: HumanLook): Rig {
       }
     }
   }
+  const a0 = b.parts.length;
   if (look.armour) armourParts(b, look.armour, f, hs);
   if (look.soldier) soldierParts(b, look.soldier, f, hs, look);
+  // build() bakes the parts in place, so the kept copy is taken first
+  const kept = look.keepArmour ? b.parts.slice(a0).map((p) => ({ bone: p.bone, geo: p.geo.clone(), color: p.color.clone() })) : undefined;
   const height = (look.height ?? 1.8) / 1.8;
   const rig = b.build(charMat, 1.8 * height);
+  if (kept) rig.armour = kept;
   rig.group.scale.setScalar(height);
   for (const s of ["L", "R"]) {
     const grip = new THREE.Group();

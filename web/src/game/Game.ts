@@ -1190,6 +1190,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   let wornCode = "";
+  let playerSkin: RealSkin | null = null;
   function syncGear() {
     P.calm = items.some((s) => s.equipped && s.def === "trk_hound_bell");
     if (!playerRig) return;
@@ -1227,17 +1228,16 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         heldOff.scale.multiplyScalar(1 / playerActor.root.scale.x);
         heldOff.position.set(0, 0, 0);
         playerActor.handL.add(heldOff);
-      } else playerRig.bones.foreL.add(heldOff);
+      } else (playerSkin?.holder("foreL") ?? playerRig.bones.foreL).add(heldOff);
     }
   }
 
-  let playerSkin: RealSkin | null = null;
   function buildPlayer() {
     if (!world) return;
     const pose = playerRig ? { p: playerRig.group.position.clone(), r: playerRig.group.rotation.y, v: playerRig.group.visible } : null;
     if (playerRig) playerRig.group.parent?.remove(playerRig.group);
     wornCode = armourCode(armourLook(equippedDefs()));
-    playerRig = buildRealisticHuman(lookToHuman(look, armourLook(equippedDefs())));
+    playerRig = buildRealisticHuman({ ...lookToHuman(look, armourLook(equippedDefs())), keepArmour: true });
     if (pose) {
       playerRig.group.position.copy(pose.p);
       playerRig.group.rotation.y = pose.r;

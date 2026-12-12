@@ -1562,7 +1562,7 @@ class Boe implements Boss {
     for (const q of this.foes()) {
       if (this.hitSet.has(q) || !test(q)) continue;
       this.hitSet.add(q);
-      this.env.hurt(q, Math.round(dmg * (this.press.tune()?.dmg ?? 1)), sx, sz, { ...o, src: "boe" });
+      this.env.hurt(q, Math.round(dmg * this.press.dmgMult((this.env.party?.("boe") ?? 1) >= 2)), sx, sz, { ...o, src: "boe" });
     }
   }
 

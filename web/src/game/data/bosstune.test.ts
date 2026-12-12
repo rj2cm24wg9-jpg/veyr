@@ -99,3 +99,34 @@ test("volleys take turns through the party; a chain is several circles on one fi
   const one = run(solo, 12, 3, foes.slice(0, 1));
   assert.equal(one.length, 4, "phase three: a chain of four on the lone fighter");
 });
+
+test("with the realm's multiplier in force the party adds nothing to a boss's blows (MP-31 fix)", async () => {
+  const { partyDmg } = await import("../systems/net/events.ts");
+  const CFG_A = [1, 1.1, 1.2, 1.3];
+  for (const id of ["cookie", "boe", "bram", "finlay", "grave_king"]) {
+    const solo = bossTune(id, 1)!.dmg;
+    for (let n = 1; n <= 4; n++) {
+      const t = bossTune(id, n, 1, true)!;
+      assert.equal(t.dmg, solo, `${id} n=${n}: only the boss's own base`);
+      // the blow the runner sends: base x realm dmg[n-1] = Config A exactly relative to one player
+      assert.equal(partyDmg(100, t.dmg === solo ? CFG_A[n - 1] : 1), Math.round(100 * CFG_A[n - 1]));
+    }
+    assert.ok(bossTune(id, 4)!.dmg > solo, `${id}: without the realm the old party scaling is unchanged`);
+    assert.equal(bossTune(id, 4, 1, false)!.pace, bossTune(id, 4, 1, true)!.pace, "pace follows the party either way");
+    assert.deepEqual(bossTune(id, 3, 2, false)!.press, bossTune(id, 3, 2, true)!.press, "the pressure attack too");
+  }
+  const p = new Pressure<{ x: number; z: number }>("finlay");
+  p.party = 4;
+  assert.equal(p.dmgMult(false), bossTune("finlay", 4)!.dmg);
+  assert.equal(p.dmgMult(true), bossTune("finlay", 1)!.dmg);
+  assert.equal(new Pressure("nobody").dmgMult(true), 1, "an unknown boss fights as written");
+});
+
+test("each boss asks the realm's party before applying its own party scaling (MP-31 fix)", async () => {
+  const { readFileSync } = await import("node:fs");
+  for (const f of ["../play/boss.ts", "../play/bosses/boe.ts", "../play/bosses/bram.ts", "../play/bosses/finlay.ts"]) {
+    const s = readFileSync(new URL(f, import.meta.url), "utf8");
+    assert.match(s, /\.dmgMult\(\(this\.env\.party\?\.\([^)]*\) \?\? 1\) >= 2\)/, f);
+    assert.ok(!/tune\(\)\?\.dmg/.test(s), f + " no longer reads the party factor directly");
+  }
+});

@@ -199,7 +199,10 @@ export function painted<T extends THREE.Material>(mat: T, amount = 1): T {
         "#include <opaque_fragment>",
         `{
           float up = pFn.y * 0.5 + 0.5;
-          outgoingLight += diffuseColor.rgb * mix(vec3(0.075, 0.05, 0.03), vec3(0.03, 0.05, 0.085), up);
+          // LIGHTING-01: this unlit hemisphere tint was halved — it is added
+          // to outgoingLight on every painted surface regardless of the sun,
+          // so at full strength it lifted even night and shadowed faces.
+          outgoingLight += diffuseColor.rgb * mix(vec3(0.035, 0.024, 0.014), vec3(0.014, 0.024, 0.04), up);
         }
         #include <opaque_fragment>`,
       );

@@ -101,6 +101,9 @@ import { createHomesteadView } from "./world/homestead-view";
 import { GALLOP_STAM, RIDER_HIP, STEED_CALL, STEED_LEVEL, STEED_TURN, mountRefusal, rideSpeed } from "./data/steed.ts";
 import { SteedBody } from "./play/steed";
 import { DogCompanion, readCompanion } from "./play/companion";
+import { clone as cloneSkinnedModel } from "three/examples/jsm/utils/SkeletonUtils.js";
+import { loadGobkit } from "./play/gobkit";
+import { REAL_SKIN_URL, RealSkin, realSkinOn } from "./engine/realskin";
 
 // ------------------------------------------------------------------ public types
 
@@ -339,14 +342,19 @@ type Projectile = { x: number; y: number; z: number; vx: number; vz: number; lif
 
 type Floater = { el: HTMLDivElement; x: number; y: number; z: number; life: number; max: number };
 
+// Daylight light budget (LIGHTING-01): sun + hemisphere + IBL must stay in one
+// coherent budget. The old noon keys (sun 4.2, hemi 1.75) stacked on top of the
+// sunset IBL and an exposure above 1.0, so sunlit surfaces clipped to white and
+// the grade shader's shadow lift washed the rest grey. Noon is now sun 2.6 /
+// hemi 0.85 with exposure 0.97; night keys are untouched, so night stays dark.
 const TIME_KEYS: { h: number; el: number; sun: number; si: number; hs: number; hg: number; hi: number; zen: number; hor: number; fog: number; ex: number }[] = [
   { h: 0, el: -20, sun: 0x7890c0, si: 0.06, hs: 0x4a5a88, hg: 0x161b2a, hi: 0.16, zen: 0x070c1d, hor: 0x121d38, fog: 0x141c30, ex: 0.56 },
   { h: 5, el: -6, sun: 0x7890c0, si: 0.12, hs: 0x566898, hg: 0x20243a, hi: 0.24, zen: 0x111b38, hor: 0x30385a, fog: 0x292f4a, ex: 0.68 },
-  { h: 6.2, el: 4, sun: 0xffa868, si: 2.1, hs: 0xb0a8b8, hg: 0x4a3c32, hi: 1.1, zen: 0x506c9c, hor: 0xd8a878, fog: 0xb89c86, ex: 0.95 },
-  { h: 7.6, el: 16, sun: 0xffd6a4, si: 3.8, hs: 0xd8dce4, hg: 0x625440, hi: 1.7, zen: 0x6d94c4, hor: 0xeed8b8, fog: 0xd2c6ae, ex: 1.08 },
-  { h: 12.5, el: 58, sun: 0xfff2e0, si: 4.2, hs: 0xdce4ec, hg: 0x6a5e4a, hi: 1.75, zen: 0x6a98cc, hor: 0xe4e0d2, fog: 0xcfd0c6, ex: 1.0 },
-  { h: 17, el: 22, sun: 0xffd496, si: 3.8, hs: 0xd8d0c8, hg: 0x66543e, hi: 1.65, zen: 0x6a8cbc, hor: 0xeed4a8, fog: 0xd2bc9c, ex: 1.06 },
-  { h: 19.4, el: 3, sun: 0xff9058, si: 2.4, hs: 0xb4a4b4, hg: 0x4a3c30, hi: 1.35, zen: 0x4a5480, hor: 0xeca070, fog: 0xb89078, ex: 1.15 },
+  { h: 6.2, el: 4, sun: 0xffa868, si: 1.5, hs: 0xb0a8b8, hg: 0x4a3c32, hi: 0.6, zen: 0x506c9c, hor: 0xd8a878, fog: 0xb89c86, ex: 0.92 },
+  { h: 7.6, el: 16, sun: 0xffd6a4, si: 2.4, hs: 0xd8dce4, hg: 0x625440, hi: 0.85, zen: 0x6d94c4, hor: 0xeed8b8, fog: 0xd2c6ae, ex: 1.0 },
+  { h: 12.5, el: 58, sun: 0xfff2e0, si: 2.6, hs: 0xdce4ec, hg: 0x6a5e4a, hi: 0.85, zen: 0x6a98cc, hor: 0xe4e0d2, fog: 0xcfd0c6, ex: 0.97 },
+  { h: 17, el: 22, sun: 0xffd496, si: 2.3, hs: 0xd8d0c8, hg: 0x66543e, hi: 0.8, zen: 0x6a8cbc, hor: 0xeed4a8, fog: 0xd2bc9c, ex: 1.0 },
+  { h: 19.4, el: 3, sun: 0xff9058, si: 1.6, hs: 0xb4a4b4, hg: 0x4a3c30, hi: 0.65, zen: 0x4a5480, hor: 0xeca070, fog: 0xb89078, ex: 1.0 },
   { h: 20.6, el: -6, sun: 0x7890c0, si: 0.12, hs: 0x566898, hg: 0x20243a, hi: 0.24, zen: 0x111b38, hor: 0x30385a, fog: 0x292f4a, ex: 0.68 },
   { h: 24, el: -20, sun: 0x7890c0, si: 0.06, hs: 0x4a5a88, hg: 0x161b2a, hi: 0.16, zen: 0x070c1d, hor: 0x121d38, fog: 0x141c30, ex: 0.56 },
 ];
@@ -1194,6 +1202,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
   }
 
+  let playerSkin: RealSkin | null = null;
   function buildPlayer() {
     if (!world) return;
     const pose = playerRig ? { p: playerRig.group.position.clone(), r: playerRig.group.rotation.y, v: playerRig.group.visible } : null;
@@ -1210,6 +1219,23 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     heldMain = heldOff = null;
     playerActor = null;
     syncGear();
+    // realistic skin: the Meshy humanoid worn over the procedural rig (falls back to the procedural body)
+    playerSkin?.dispose();
+    playerSkin = null;
+    if (realSkinOn()) {
+      const rig = playerRig;
+      void loadGobkit(REAL_SKIN_URL).then((t) => {
+        if (rig !== playerRig) return;
+        const model = cloneSkinnedModel(t.scene);
+        model.traverse((o) => {
+          const m = o as THREE.Mesh;
+          if (!m.isMesh) return;
+          m.geometry.userData.owner = "shared";
+          for (const mat of Array.isArray(m.material) ? m.material : [m.material]) mat.userData.owner = "shared";
+        });
+        playerSkin = new RealSkin(rig, model);
+      }, () => {});
+    }
   }
 
   const RACK = { x: -4.6, z: -15.2, yaw: -0.5 };
@@ -4670,28 +4696,32 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const openSky = ZONES[P.zone].indoor && P.zone !== "castle" && (zones.get(P.zone)?.ceiling?.(P.x, P.z) ?? 0) >= 10;
     if (ZONES[P.zone].indoor && mode !== "title" && openSky) {
       sun.color.setHex(0xc8d0dc);
-      sun.intensity = 0.55 + 0.6 * dayK;
+      sun.intensity = 0.45 + 0.4 * dayK;
       hemi.color.setHex(0x9aa4b4);
       hemi.groundColor.setHex(0x2a2a30);
-      hemi.intensity = 1.15 + 0.45 * dayK;
+      hemi.intensity = 0.7 + 0.3 * dayK;
       zen.setHex(0x3a4250);
       hor.setHex(0x6a7280);
       fogC.setHex(0x3a4048);
       density = 0.02;
-      exposure = 1.5;
+      // LIGHTING-01: was 1.5 — interiors must never expose brighter than the
+      // daylight outside; the open-sky roof already lets the sun in.
+      exposure = 0.95;
       sunDir.set(0.3, 0.9, -0.3).normalize();
     } else if (ZONES[P.zone].indoor && mode !== "title") {
       const court = P.zone === "castle" && P.z > DUN.galleryZ1 + 4;
       sun.color.setHex(court ? 0xffc890 : 0xffb070);
-      sun.intensity = court ? 1.6 : 0.45;
+      sun.intensity = court ? 1.1 : 0.45;
       hemi.color.setHex(0x9a8c7c);
       hemi.groundColor.setHex(0x3a3028);
-      hemi.intensity = court ? 0.9 : 0.95;
+      hemi.intensity = 0.6;
       zen.setHex(0x3a3050);
       hor.setHex(0xb07a5a);
       fogC.setHex(court ? 0x4a3438 : 0x1e1814);
       density = court ? 0.012 : 0.03;
-      exposure = court ? 1.15 : 1.32;
+      // LIGHTING-01: was 1.15 (court) / 1.32 — an interior lit by torches and
+      // a dim sun must read darker than the overworld, not brighter.
+      exposure = 0.95;
       sunDir.set(0.35, 0.9, -0.25).normalize();
     } else {
       if (reg === "forest" || reg === "castle") {
@@ -5015,6 +5045,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     };
     if (playerActor) poseAdventurer(playerActor, riding ? { ...hp, action: "sit" } : hp, dt);
     else poseHuman(playerPoser, hp, dt);
+    playerSkin?.sync();
   }
 
   function worldUpdate(dt: number, rdt: number) {

@@ -3727,7 +3727,15 @@
    "approach": "As MP design \u00a72.3 B and \u00a74; SQL in `schema.sql`; client glue in `systems/net/*`.",
    "files": [
     "web/src/game/play/boss.ts",
-    "web/src/game/play/bosses/finlay.ts"
+    "web/src/game/play/bosses/finlay.ts",
+    "web/server/schema.sql",
+    "web/server/rpc.test.mjs",
+    "web/src/game/Game.ts",
+    "web/src/game/systems/net/events.ts",
+    "web/src/game/systems/net/revive.test.ts",
+    "web/src/game/play/bossapi.ts",
+    "web/src/net/realm.ts",
+    "web/scripts/mp/scenarios.mjs"
    ],
    "new": [],
    "assets": "",
@@ -7510,7 +7518,7 @@
   "MP-01": [
    "partial",
    "feature/MP-01-security",
-   "Behind `veyrmarch.ff.mpA` (off for players, on in the MP driver). `systems/net/events.ts` refuses `hurt`, `hz`, `kill`, `breset`, `bmax` and snapshots from anyone but the zone's runner, never applies a peer's `flag` (it asks the server instead), takes a `parry` only for a blow the runner sent that player, and a `hit` only from a player in reach who was just seen to swing or cast. With four clients MPT-10 now passes (SEC-13) and in MPT-20 SEC-02, SEC-03, SEC-04 and SEC-05 pass; with the flag off all 22 scenarios give the baseline result. Missing: T-01 was not done, so the file holds only the new rules and `Game.ts` calls it; `revive` is not ignored but taken only from a player seen kneeling within 4 m, because the server revive (MP-12) does not exist yet; the runner still applies the damage a `hit` names (capped at 80) and does not recompute it; `bhp` is not guarded (MP-07 replaces it); SEC-02/05/13 were run at n = 4 in the driver and at n = 2, 3, 4 only in unit tests"
+   "Behind `veyrmarch.ff.mpA` (off for players, on in the MP driver). `systems/net/events.ts` refuses `hurt`, `hz`, `kill`, `breset`, `bmax` and snapshots from anyone but the zone's runner, never applies a peer's `flag` (it asks the server instead), takes a `parry` only for a blow the runner sent that player, and a `hit` only from a player in reach who was just seen to swing or cast. With four clients MPT-10 now passes (SEC-13) and in MPT-20 SEC-02, SEC-03, SEC-04 and SEC-05 pass; with the flag off all 22 scenarios give the baseline result. Missing: T-01 was not done, so the file holds only the new rules and `Game.ts` calls it; `revive` is not ignored but taken only from a player seen kneeling within 4 m; the server revive (MP-12) has since landed (PR #30), so this peer-revive guard predates it; the runner still applies the damage a `hit` names (capped at 80) and does not recompute it; `bhp` is not guarded (MP-07 replaces it); SEC-02/05/13 were run at n = 4 in the driver and at n = 2, 3, 4 only in unit tests"
   ],
   "MP-02": [
    "partial",

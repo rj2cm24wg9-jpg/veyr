@@ -500,7 +500,7 @@ export class Bram implements Boss {
     for (const q of this.foes()) {
       if (this.hitSet.has(q) || !test(q)) continue;
       this.hitSet.add(q);
-      this.env.hurt(q, Math.round(dmg * (this.tide.tune()?.dmg ?? 1)), this.x, this.z, { ...o, src: this.def.id });
+      this.env.hurt(q, Math.round(dmg * this.tide.dmgMult((this.env.party?.(this.def.id) ?? 1) >= 2)), this.x, this.z, { ...o, src: this.def.id });
       any = true;
     }
     return any;

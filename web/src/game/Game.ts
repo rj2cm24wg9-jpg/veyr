@@ -79,7 +79,8 @@ import type { SoloBackend } from "../net/solo";
 import { Room, type Bundle, type Ev } from "../net/room";
 import { StageA } from "./systems/net";
 import { EngageQueue, mpB } from "./systems/net/engage";
-import { ClaimQueue } from "./systems/net/events";
+import { ClaimQueue, DownWatch, ReviveChannel, REVIVE, standHp } from "./systems/net/events";
+import type { DownAnswer } from "./systems/net/events";
 import type { PeerSession } from "./systems/net/events";
 import { CRIT_MUL, TALENTS, TREES, cleanTalents, learnTalent, talentFree, talentMods, type TalentBook } from "./data/talents";
 import { BOUNTIES, FINDS, pickBounties, type Find } from "./data/explore";
@@ -881,6 +882,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const unloadedMobKeys = new Set<string>();
   const reloadedTimers = new Set<string>();
   let pendingRevive: string | null = null;
+  // MP-14 (veyrmarch.ff.mpB): the realm decides who is downed and who may stand them up
+  const downWatch = new DownWatch();
+  const revChan = new ReviveChannel();
+  let downed = false;
+  let reviveBusy = false;
   let lastBossSt = "";
   /** A reward that arrived while the player was down or in a menu waits for them. */
   let rewardWaiting = false;
@@ -2691,6 +2697,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         promptAct = () => {
           if (P.action !== "none") return;
           P.yaw = Math.atan2(r.state.x - P.x, r.state.z - P.z);
+          if (mpB() && online && !online.realm.solo) {
+            beginRevive(r.charId, r.name);
+            return;
+          }
           startAction("gather", 1.1, hitWindow("gather.revive").at);
           pendingRevive = r.cid;
         };
@@ -4011,6 +4021,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (hyper && d > 0) d = Math.max(1, Math.round(d * HYPER_DAMAGE));
     // armour takes its share of whatever got through
     if (d > 0) d = Math.max(1, Math.round(d * (1 - armourCut(gearDefence())) * (1 - marks.guard)));
+    if (d > 0 && revChan.active) {
+      d = Math.max(1, Math.round(d * revChan.hurtScale()));
+      cancelRevive("hit");
+    }
     P.hp -= d;
     if (riding) dismount(true);
     hurtAt = performance.now();
@@ -4051,6 +4065,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     mode = "dead";
     talk = null;
     audio.death();
+    cancelRevive("died");
+    goDown();
     if (!online)
       for (const m of mobs) {
         m.aggro = false;
@@ -5310,6 +5326,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (sim && P.zone === "over") companion.update(dt, P);
       nanCheck("player");
       if (P.dead) P.deadT += rdt;
+      reviveTick(rdt);
       if (sim) {
         const everyone = env.players();
         if (zoneUnloadEnabled && soloSession()) {
@@ -5745,6 +5762,97 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     return true;
   }
 
+  /** MP-14: tell the realm you fell; a lone player (why "solo") dies exactly as before */
+  function goDown() {
+    const o = online;
+    downed = false;
+    if (!o || !mpB() || o.realm.solo) return;
+    void rpc<{ ok?: boolean; why?: string }>("vm_down", { p_x: Math.round(P.x * 100) / 100, p_z: Math.round(P.z * 100) / 100 })
+      .then((a) => {
+        if (a?.ok && P.dead) {
+          downed = true;
+          downWatch.answer(null);
+        }
+      })
+      .catch(() => {});
+  }
+
+  /** MP-14: per frame, the fallen one asks the realm (about once a second) and the rescuer's channel runs */
+  function reviveTick(dt: number) {
+    if (downed && !P.dead) downed = false;
+    if (downed && P.dead && !waking && downWatch.due(dt * 1000)) {
+      void rpc<DownAnswer>("vm_down_status", {})
+        .then((a) => {
+          const r = downWatch.answer(a);
+          if (r === "gone") downed = false;
+          if (r === "stand" && P.dead && !waking && a) {
+            downed = false;
+            P.dead = false;
+            P.hp = standHp(P.maxHp, a.hp_frac);
+            P.action = "none";
+            P.iframe = a.iframe ?? 2;
+            mode = "play";
+            sparks.burst(24, P.x, P.y + 1, P.z, 3, 0xffd28a, 1, 0.2, { up: 2, grav: -0.5 });
+            audio.bell(0.12, 523);
+            say("Someone pulls you to your feet.");
+            push();
+          }
+        })
+        .catch(() => downWatch.failed());
+    }
+    if (!revChan.active || !online) return;
+    const r = [...online.remotes.values()].find((x) => x.charId === revChan.target);
+    const st = revChan.tick(dt, P.x, P.z, !!r && r.state.dead && Math.hypot(r.state.x - P.x, r.state.z - P.z) <= REVIVE.range + REVIVE.slack);
+    if (st === "cancel") cancelRevive("moved");
+    else if (st === "done") finishRevive(r?.name ?? "them");
+  }
+
+  function beginRevive(target: string, who: string) {
+    if (reviveBusy || P.dead) return;
+    reviveBusy = true;
+    void rpc<{ ok?: boolean; why?: string; need?: number }>("vm_revive_start", { p_target: target })
+      .then((a) => {
+        reviveBusy = false;
+        if (!a?.ok) {
+          say(a?.why === "cooldown" ? "You have only just pulled " + who + " up." : a?.why === "pool" ? "No more can be pulled up in this fight." : a?.why === "far" ? "Get closer to " + who + "." : "You cannot reach " + who + " now.");
+          return;
+        }
+        if (P.dead || P.action !== "none") return;
+        const need = a.need ?? REVIVE.channelS;
+        revChan.begin(target, need, P.x, P.z);
+        startAction("gather", need + 0.3, need + 0.3); // a hold, not a swing: no hit window
+        say("Pulling " + who + " up. Hold still.");
+      })
+      .catch(() => {
+        reviveBusy = false;
+      });
+  }
+
+  function cancelRevive(why: string) {
+    if (!revChan.active) return;
+    const target = revChan.target!;
+    revChan.end();
+    if (P.action === "gather") P.action = "none";
+    if (why !== "died") say(why === "hit" ? "Your hands are knocked from them." : "You let go.");
+    void rpc("vm_revive_cancel", { p_target: target }).catch(() => {});
+  }
+
+  function finishRevive(who: string) {
+    const target = revChan.target!;
+    revChan.end();
+    if (P.action === "gather") P.action = "none";
+    void rpc<{ ok?: boolean; why?: string }>("vm_revive_finish", { p_target: target })
+      .then((a) => {
+        if (a?.ok) {
+          const r = online?.remotes.get([...(online?.remotes.keys() ?? [])].find((k) => online?.remotes.get(k)?.charId === target) ?? "");
+          if (r) sparks.burst(24, r.state.x, r.state.y + 1, r.state.z, 3, 0xffd28a, 1, 0.2, { up: 2, grav: -0.5 });
+          audio.bell(0.12, 523);
+          say("You pull " + who + " to their feet.");
+        } else say("It did not take. " + who + " is still down.");
+      })
+      .catch(() => {});
+  }
+
   /** A realm call for this character (and this world unless `world` is false). */
   function rpc<T>(fn: string, args: Record<string, unknown> = {}, world = true): Promise<T> {
     const o = online;
@@ -6165,6 +6273,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         if (P.zone === "over") audio.bell(0.22, 330);
         return;
       case "revive":
+        if (mpB() && !online?.realm.solo) return; // MP-14: with the realm in charge, a peer's word cannot stand anyone up
         if (ev.to === me && P.dead && !waking) {
           P.dead = false;
           P.hp = Math.round(P.maxHp * 0.4);

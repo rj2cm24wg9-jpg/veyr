@@ -1824,6 +1824,213 @@ begin
   return jsonb_build_object('rule', 'fight');
 end $$;
 
+-- ------------------------------------------------------------------ MP-14: downed players can be rescued, fairly
+-- MP design §6 (the rules are the §6.1 table, owner decision D12 pending: they are data here, not final).
+-- Nothing here revives anyone on a client's word: the server holds who is downed, where, since when, and who is
+-- channelling a revive on whom; a target stands up only when vm_revive_finish has succeeded (the token it returns
+-- is stored, and vm_down_status gives it to the target, so a forged peer event does nothing: SEC-04). The old
+-- peer 'revive' event is untouched on the realm side; a client playing with mpB ignores it. All additive.
+alter table vm_members add column if not exists downed_at timestamptz;
+alter table vm_members add column if not exists down_x real;
+alter table vm_members add column if not exists down_z real;
+alter table vm_members add column if not exists down_zone text;
+alter table vm_members add column if not exists down_arena text;
+alter table vm_members add column if not exists down_bleed real;
+alter table vm_members add column if not exists down_revived_at timestamptz;
+alter table vm_members add column if not exists down_revive jsonb;
+
+-- One row per revive attempt: open until it is finished or cancelled. The cooldown is read from the finished ones.
+create table if not exists vm_revives (
+  id uuid primary key default gen_random_uuid(),
+  world_id uuid not null references vm_worlds on delete cascade,
+  rescuer uuid not null references vm_characters on delete cascade,
+  target uuid not null references vm_characters on delete cascade,
+  down_at timestamptz not null, arena text, need_s real not null,
+  started_at timestamptz not null default now(), finished_at timestamptz, cancelled_at timestamptz, why text, token uuid
+);
+create index if not exists vm_revives_target on vm_revives (world_id, target, started_at);
+-- Charges of a boss fight's shared revive pool that have been spent (the pool is vm_revive_pool(party size)).
+create table if not exists vm_revive_use (
+  world_id uuid not null references vm_worlds on delete cascade, boss text not null, fight int not null, used int not null default 0,
+  primary key (world_id, boss, fight)
+);
+do $$ declare t text; begin
+  foreach t in array array['vm_revives','vm_revive_use'] loop
+    execute format('alter table %I enable row level security', t);
+    execute format('revoke all on %I from public', t);
+    if exists (select 1 from pg_roles where rolname = 'anon') then execute format('revoke all on %I from anon', t); end if;
+    if exists (select 1 from pg_roles where rolname = 'authenticated') then execute format('revoke all on %I from authenticated', t); end if;
+  end loop;
+end $$;
+
+-- The boss whose live fight this point is inside, if any (the arena rules apply there). Internal.
+create or replace function vm_down_arena(p_world uuid, p_zone text, p_x double precision, p_z double precision) returns text
+language plpgsql stable security definer set search_path = public as $$
+declare v_def vm_bosses; v_b jsonb;
+begin
+  for v_def in select * from vm_bosses where zone = p_zone loop
+    continue when vm_dist(p_x, p_z, v_def.x, v_def.z) > v_def.reach;
+    select boss -> v_def.id into v_b from vm_worlds where id = p_world;
+    continue when v_b is null or coalesce((v_b ->> 'dead')::boolean, false);
+    if exists (select 1 from vm_boss_hits where world_id = p_world and boss = v_def.id and fight = coalesce((v_b ->> 'fight')::int, 1)) then
+      return v_def.id;
+    end if;
+  end loop;
+  return null;
+end $$;
+
+-- Is this member downed right now: down recorded, not yet revived, not bled out, and not walked away from it
+-- (a character that woke at a shrine is not downed any more). Internal.
+create or replace function vm_is_downed(p_m vm_members) returns boolean
+language sql stable set search_path = public as $$
+  select p_m.downed_at is not null and p_m.left_at is null
+     and (p_m.down_revived_at is null or p_m.down_revived_at < p_m.downed_at)
+     and now() - p_m.downed_at < p_m.down_bleed * interval '1 second'
+     and not (p_m.x is null or (p_m.pos_at > p_m.downed_at + interval '2 seconds' and vm_dist(p_m.x, p_m.z, p_m.down_x, p_m.down_z) > 4))
+$$;
+
+-- "I am down." Only in a world with someone else in it (alone, death works as it always has: the answer says so).
+-- Bleed-out is 30 s in the open and 20 s in a boss fight's arena; a second down within 60 s halves it.
+create or replace function vm_down(p_player uuid, p_secret text, p_world uuid, p_char uuid, p_x real, p_z real) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_m vm_members; v_arena text; v_bleed double precision; v_dt double precision;
+begin
+  perform vm_own_char(p_player, p_secret, p_char);
+  v_m := vm_member(p_world, p_char);
+  if p_x is null or p_z is null or v_m.x is null then raise exception 'You are not where you say'; end if;
+  v_dt := greatest(extract(epoch from now() - v_m.pos_at), 0);
+  if vm_dist(p_x, p_z, v_m.x, v_m.z) > 9.5 * v_dt + 8 then raise exception 'You are not where you say'; end if;
+  if vm_is_downed(v_m) then
+    return jsonb_build_object('ok', true, 'already', true, 'bleed_left', round((v_m.down_bleed - extract(epoch from now() - v_m.downed_at))::numeric, 1));
+  end if;
+  if not exists (select 1 from vm_members o where o.world_id = p_world and o.character_id <> p_char and o.left_at is null
+                    and o.last_seen > now() - interval '40 seconds') then
+    return jsonb_build_object('ok', false, 'why', 'solo');
+  end if;
+  v_arena := vm_down_arena(p_world, v_m.zone, p_x, p_z);
+  v_bleed := case when v_arena is null then 30 else 20 end;
+  if v_m.downed_at is not null and now() - v_m.downed_at < interval '60 seconds' then v_bleed := v_bleed / 2; end if;
+  update vm_members set downed_at = now(), down_x = p_x, down_z = p_z, down_zone = v_m.zone, down_arena = v_arena, down_bleed = v_bleed,
+                        down_revived_at = null, down_revive = null
+    where world_id = p_world and character_id = p_char;
+  return jsonb_build_object('ok', true, 'bleed', v_bleed, 'arena', v_arena);
+end $$;
+
+-- "I am kneeling by this player to pull them up." Checks the rescuer is up and the target is down, both at
+-- the saved places a revive allows (within 2 m of the fallen, plus 1 m for latency), the cooldown for that
+-- target (60 s; 45 s in an arena) and, in an arena, a charge in the fight's revive pool. One rescuer at a time.
+create or replace function vm_revive_start(p_player uuid, p_secret text, p_world uuid, p_char uuid, p_target uuid) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_r vm_members; v_t vm_members; v_need real; v_cd double precision; v_b jsonb; v_pool int; v_used int; v_fight int; v_id uuid;
+begin
+  perform vm_own_char(p_player, p_secret, p_char);
+  v_r := vm_member(p_world, p_char);
+  if p_target = p_char then return jsonb_build_object('ok', false, 'why', 'self'); end if;
+  select * into v_t from vm_members where world_id = p_world and character_id = p_target and left_at is null for update;
+  if not found then raise exception 'Not in this world'; end if;
+  if vm_is_downed(v_r) then return jsonb_build_object('ok', false, 'why', 'downed'); end if;
+  if not vm_is_downed(v_t) then return jsonb_build_object('ok', false, 'why', 'not_downed'); end if;
+  if v_r.x is null or v_r.zone is distinct from v_t.down_zone or v_r.last_seen < now() - interval '20 seconds'
+     or vm_dist(v_r.x, v_r.z, v_t.down_x, v_t.down_z) > 3.0 then
+    return jsonb_build_object('ok', false, 'why', 'far');
+  end if;
+  v_need := case when v_t.down_arena is null then 3.0 else 4.0 end;
+  v_cd := case when v_t.down_arena is null then 60 else 45 end;
+  if exists (select 1 from vm_revives where world_id = p_world and rescuer = p_char and target = p_target and finished_at is not null
+               and finished_at > now() - v_cd * interval '1 second') then
+    return jsonb_build_object('ok', false, 'why', 'cooldown');
+  end if;
+  if exists (select 1 from vm_revives where world_id = p_world and target = p_target and down_at = v_t.downed_at and rescuer <> p_char
+               and finished_at is null and cancelled_at is null and started_at > now() - interval '8 seconds') then
+    return jsonb_build_object('ok', false, 'why', 'busy');
+  end if;
+  if v_t.down_arena is not null then
+    select boss -> v_t.down_arena into v_b from vm_worlds where id = p_world;
+    v_fight := coalesce((v_b ->> 'fight')::int, 1);
+    v_pool := vm_revive_pool(least(4, greatest(1, coalesce(jsonb_array_length(v_b -> 'roster'), 1))));
+    select coalesce(used, 0) into v_used from vm_revive_use where world_id = p_world and boss = v_t.down_arena and fight = v_fight;
+    if coalesce(v_used, 0) >= v_pool then return jsonb_build_object('ok', false, 'why', 'pool'); end if;
+  end if;
+  -- an attempt of this rescuer's that was left open is closed
+  update vm_revives set cancelled_at = now(), why = 'restarted' where world_id = p_world and rescuer = p_char and finished_at is null and cancelled_at is null;
+  insert into vm_revives (world_id, rescuer, target, down_at, arena, need_s) values (p_world, p_char, p_target, v_t.downed_at, v_t.down_arena, v_need) returning id into v_id;
+  return jsonb_build_object('ok', true, 'need', v_need, 'attempt', v_id);
+end $$;
+
+-- "I knelt for the whole time." At least 3 s (4 s in an arena) after the start, with the attempt still open, both
+-- still where a revive allows, the target still down. Stands the target up at 30% health (25% in an arena),
+-- spends the pool charge, sets the cooldown and leaves the token the target will read.
+create or replace function vm_revive_finish(p_player uuid, p_secret text, p_world uuid, p_char uuid, p_target uuid) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_r vm_members; v_t vm_members; v_a vm_revives; v_b jsonb; v_fight int; v_frac double precision; v_res jsonb; v_token uuid := gen_random_uuid();
+begin
+  perform vm_own_char(p_player, p_secret, p_char);
+  v_r := vm_member(p_world, p_char);
+  select * into v_a from vm_revives where world_id = p_world and rescuer = p_char and target = p_target and finished_at is null and cancelled_at is null
+    order by started_at desc limit 1 for update;
+  if not found then return jsonb_build_object('ok', false, 'why', 'no_attempt'); end if;
+  if now() - v_a.started_at < v_a.need_s * interval '1 second' then return jsonb_build_object('ok', false, 'why', 'too_soon'); end if;
+  select * into v_t from vm_members where world_id = p_world and character_id = p_target and left_at is null for update;
+  if not found or not vm_is_downed(v_t) or v_t.downed_at <> v_a.down_at then
+    update vm_revives set cancelled_at = now(), why = 'gone' where id = v_a.id;
+    return jsonb_build_object('ok', false, 'why', 'gone');
+  end if;
+  if vm_is_downed(v_r) or v_r.x is null or v_r.zone is distinct from v_t.down_zone or vm_dist(v_r.x, v_r.z, v_t.down_x, v_t.down_z) > 3.0 then
+    update vm_revives set cancelled_at = now(), why = 'moved' where id = v_a.id;
+    return jsonb_build_object('ok', false, 'why', 'moved');
+  end if;
+  if v_a.arena is not null then
+    select boss -> v_a.arena into v_b from vm_worlds where id = p_world;
+    v_fight := coalesce((v_b ->> 'fight')::int, 1);
+    insert into vm_revive_use (world_id, boss, fight, used) values (p_world, v_a.arena, v_fight, 1)
+      on conflict (world_id, boss, fight) do update set used = vm_revive_use.used + 1;
+  end if;
+  v_frac := case when v_a.arena is null then 0.30 else 0.25 end;
+  v_res := jsonb_build_object('token', v_token, 'hp_frac', v_frac, 'iframe', case when v_a.arena is null then 2.0 else 1.5 end,
+                              'shaken_s', case when v_a.arena is null then 10 else 15 end, 'by', p_char, 'arena', v_a.arena);
+  update vm_revives set finished_at = now(), token = v_token where id = v_a.id;
+  update vm_members set down_revived_at = now(), down_revive = v_res where world_id = p_world and character_id = p_target;
+  update vm_characters set hp = greatest(1, round(max_hp * v_frac)), last_hp_at = clock_timestamp(), hp_heal_overflow = 0, updated_at = now() where id = p_target;
+  return jsonb_build_object('ok', true) || v_res;
+end $$;
+
+-- "I was hit" / "I let go". The rescuer cancels their own attempt; the member holding the zone's runner lease may
+-- cancel it for them (its simulation saw the rescuer take a blow). No charge is spent and the target stays down.
+create or replace function vm_revive_cancel(p_player uuid, p_secret text, p_world uuid, p_char uuid, p_target uuid, p_rescuer uuid default null) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_who uuid := coalesce(p_rescuer, p_char); v_m vm_members; v_lease jsonb; v_n int;
+begin
+  perform vm_own_char(p_player, p_secret, p_char);
+  v_m := vm_member(p_world, p_char);
+  if v_who <> p_char then
+    v_lease := vm_lease_of(p_world, v_m.zone);
+    if v_lease is null or (v_lease ->> 'ch')::uuid is distinct from p_char then return jsonb_build_object('ok', false, 'why', 'lease'); end if;
+  end if;
+  update vm_revives set cancelled_at = now(), why = case when v_who = p_char then 'cancelled' else 'hit' end
+    where world_id = p_world and rescuer = v_who and target = p_target and finished_at is null and cancelled_at is null;
+  get diagnostics v_n = row_count;
+  return jsonb_build_object('ok', true, 'cancelled', v_n);
+end $$;
+
+-- What a downed player asks while they lie there: still down (and how long they have), or pulled up (the revive's
+-- terms and token), or bled out. Cheap; only downed clients poll it.
+create or replace function vm_down_status(p_player uuid, p_secret text, p_world uuid, p_char uuid) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_m vm_members; v_left double precision;
+begin
+  perform vm_own_char(p_player, p_secret, p_char);
+  v_m := vm_member(p_world, p_char);
+  if v_m.downed_at is null then return jsonb_build_object('state', 'up'); end if;
+  if v_m.down_revived_at is not null and v_m.down_revived_at >= v_m.downed_at then
+    return jsonb_build_object('state', 'revived') || coalesce(v_m.down_revive, '{}'::jsonb);
+  end if;
+  v_left := v_m.down_bleed - extract(epoch from now() - v_m.downed_at);
+  if v_left <= 0 then return jsonb_build_object('state', 'bled_out'); end if;
+  return jsonb_build_object('state', 'down', 'bleed_left', round(v_left::numeric, 1),
+    'rescuer', (select rescuer from vm_revives where world_id = p_world and target = p_char and down_at = v_m.downed_at
+                   and finished_at is null and cancelled_at is null and started_at > now() - interval '8 seconds' order by started_at desc limit 1));
+end $$;
+
 -- World flags a player may set (doors, levers, puzzles): only those with a rule, and only once
 -- the rule's foe is dead or its prerequisite flag is set. Boss flags fall with the boss; the
 -- causeway opens with the Castellan's quest.
@@ -2366,7 +2573,7 @@ do $$
 declare f record; api text[] := array['vm_register','vm_profile','vm_create_character','vm_import_character','vm_delete_character','vm_character',
   'vm_create_world','vm_join','vm_enter','vm_heartbeat','vm_leave','vm_gather','vm_craft','vm_equip','vm_use','vm_trade','vm_loot',
   'vm_world_flag','vm_char_flag','vm_member_flag','vm_boss_hit','vm_boss_reset','vm_died','vm_leave_world','vm_kick','vm_rest','vm_delete_world','vm_enchant',
-  'vm_quest','vm_quest_sync','vm_buy','vm_sell','vm_travel','vm_shrine_rest','vm_mine','vm_claim_runner','vm_peer_sessions','vm_mob_engage','vm_mob_killed','vm_mob_reward','vm_boss_rules'];
+  'vm_quest','vm_quest_sync','vm_buy','vm_sell','vm_travel','vm_shrine_rest','vm_mine','vm_claim_runner','vm_peer_sessions','vm_mob_engage','vm_mob_killed','vm_mob_reward','vm_boss_rules','vm_down','vm_revive_start','vm_revive_finish','vm_revive_cancel','vm_down_status'];
 begin
   for f in select p.oid::regprocedure as sig, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
            where n.nspname = 'public' and p.proname like 'vm\_%' loop

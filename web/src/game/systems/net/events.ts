@@ -246,3 +246,81 @@ export class ClaimQueue {
     return this.tasks.size;
   }
 }
+
+/**
+ * MP-14 (veyrmarch.ff.mpB): downed players and validated revives. The realm owns the downed state, positions and
+ * timing (vm_down, vm_revive_*); these are the client's halves. Pure so they can be tested without a game.
+ * The numbers mirror the realm's starting data (multiplayer design §6.1, owner decision D12 still open).
+ */
+export const REVIVE = { range: 2, slack: 1, channelS: 3, arenaChannelS: 4, hitTaken: 1.25, pollMs: 1000, giveUpS: 45 };
+
+export type DownAnswer = { state?: string; bleed_left?: number; hp_frac?: number; iframe?: number; shaken_s?: number; by?: string; token?: string } | null;
+
+/** While downed: ask the realm about once a second whether anyone has pulled you up; stand only on its word. */
+export class DownWatch {
+  private since = 0;
+  private waited = 0;
+  private asking = false;
+
+  /** advance by `dtMs`; true when a poll should be sent now */
+  due(dtMs: number): boolean {
+    this.waited += dtMs;
+    this.since += dtMs;
+    if (this.asking || this.waited < REVIVE.pollMs) return false;
+    this.waited = 0;
+    this.asking = true;
+    return true;
+  }
+
+  /** the realm's answer: "stand" (revived), "gone" (bled out or never downed), or "wait" */
+  answer(a: DownAnswer): "stand" | "gone" | "wait" {
+    this.asking = false;
+    if (!a) return this.since > REVIVE.giveUpS * 1000 ? "gone" : "wait";
+    if (a.state === "revived") return "stand";
+    if (a.state === "bled_out" || a.state === "up") return "gone";
+    return "wait";
+  }
+
+  failed() {
+    this.asking = false;
+  }
+}
+
+export const standHp = (maxHp: number, frac: number | undefined) => Math.max(1, Math.round(maxHp * Math.min(1, Math.max(0.05, frac ?? 0.3))));
+
+/** The rescuer's channel: hold still beside the fallen for `need` seconds, then ask the realm to finish it. */
+export class ReviveChannel {
+  target: string | null = null;
+  need = REVIVE.channelS;
+  t = 0;
+  private from = { x: 0, z: 0 };
+
+  get active(): boolean {
+    return this.target !== null;
+  }
+
+  begin(target: string, need: number, x: number, z: number) {
+    this.target = target;
+    this.need = need > 0 ? need : REVIVE.channelS;
+    this.t = 0;
+    this.from = { x, z };
+  }
+
+  /** "run" while channelling, "done" once the time is served, "cancel" if the rescuer moved off or the fallen is gone */
+  tick(dt: number, x: number, z: number, fallenHere: boolean): "idle" | "run" | "done" | "cancel" {
+    if (!this.target) return "idle";
+    if (!fallenHere || Math.hypot(x - this.from.x, z - this.from.z) > 1) return "cancel";
+    this.t += dt;
+    return this.t >= this.need ? "done" : "run";
+  }
+
+  end() {
+    this.target = null;
+    this.t = 0;
+  }
+
+  /** a rescuer takes more damage while channelling */
+  hurtScale(): number {
+    return this.target ? REVIVE.hitTaken : 1;
+  }
+}

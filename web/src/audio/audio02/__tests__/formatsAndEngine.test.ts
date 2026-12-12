@@ -43,7 +43,7 @@ describe('createAudioEngine02', () => {
 
     const listeners = new Map<string, () => void>();
     const target = {
-      addEventListener: (t: string, h: any) => listeners.set(t, h),
+      addEventListener: (t: string, h: () => void) => listeners.set(t, h),
       removeEventListener: (t: string) => listeners.delete(t),
     };
     e.installUnlock(target);

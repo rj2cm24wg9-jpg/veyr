@@ -11,6 +11,7 @@ import { DAGGER, QUICKSTEP, daggerDuration, openingMul } from "./systems/combat/
 import { GUARD_BREAK_STAGGER, guardBroken, openRiposte, riposteFor } from "./systems/combat/riposte";
 import { attackDuration, attackOf, attackStamina } from "./systems/combat/movesets";
 import { axeAttack, axeDuration } from "./systems/combat/axe";
+import { feelFor } from "./systems/combat/feel";
 import { ff } from "../ui/flags";
 import { createPost, DEFAULT_GRADE, ZONE_GRADES } from "./engine/post";
 import { ATMOSPHERE, WeatherScaffold, type WeatherKind } from "./engine/atmosphere";
@@ -3605,6 +3606,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const ax = P.x + fx * 0.5;
     const az = P.z + fz * 0.5;
     let hits = 0;
+    let swingCrit = false;
     const chain = axDef ? axDef.dmgMul : dgDef ? dgDef.dmgMul : msDef ? msDef.dmgMul : P.action === "light3" ? 1.2 : 1;
     // level, the Black Knight's Oath and a Finlay riposte all add to the weapon's own number
     const ripOld = riposte > 0 ? (w.id === "wpn_finlay_longsword" ? 2 : 1) + tm.riposte : 1;
@@ -3632,6 +3634,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
       // a critical blow by luck; an opening by craft (a reeling foe, or a blade in the back)
       const crit = rng() < tm.crit;
+      if (crit) swingCrit = true;
       if (crit) dmg = Math.round(dmg * CRIT_MUL);
       if (open) dmg = Math.round(dmg * (dgDef ? openingMul(w.family, openWord) : 1.25) * tm.opening);
       const dealt = hit(dmg);
@@ -3679,6 +3682,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         const fb = hitFeedback(last);
         hitStop = clampHitStop(fb.hitStop);
         shake = Math.max(shake, fb.shake);
+        if (ff("feel")) {
+          // CB-07: by weapon family; shake 0% and haptics off (veyrmarch.shake 0..100, veyrmarch.haptics "0") are honoured
+          const pct = Number(localStorage.getItem("veyrmarch.shake") ?? 100);
+          const fl = feelFor(last, { crit: swingCrit, shakeScale: Number.isFinite(pct) ? pct / 100 : 1, haptics: localStorage.getItem("veyrmarch.haptics") !== "0", baseShake: fb.shake });
+          hitStop = clampHitStop(fl.hitStop);
+          shake = fl.shake;
+          if (fl.haptic > 0 && typeof navigator !== "undefined" && "vibrate" in navigator) navigator.vibrate(fl.haptic);
+        }
       }
       combatT = 3;
     }

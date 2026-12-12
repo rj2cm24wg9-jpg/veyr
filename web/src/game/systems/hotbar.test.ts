@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { HOTBAR_SIZE, deriveHotbar, reconcileHotbar, resolveHotbarSlot, type HotbarStack } from "./hotbar.ts";
+import { HOTBAR_SIZE, assignHotbarSlot, clearHotbarSlot, decodeHotbarAssignment, deriveHotbar, encodeHotbarAssignment, readHotbarAssignment, reconcileHotbar, resolveHotbarSlot, type HotbarStack } from "./hotbar.ts";
 
 const stack = (uid: string, def: string, count = 1, equipped = false): HotbarStack => ({ uid, def, count, equipped });
 
@@ -48,4 +48,75 @@ test("reconcile drops items no longer owned, keeps the rest, and refills determi
 test("reconcile never shows an item the player does not own", () => {
   const after = reconcileHotbar(["wpn_iron_sword", "cons_bandage", "", "", "", "", "", ""], []);
   assert.ok(after.every((id) => id === ""));
+});
+
+test("reconcile does not refill a slot that was already empty — a cleared slot stays clear", () => {
+  // The player cleared slot 2 (index 1); the derivation would put the
+  // bandage and the pick there, but a saved empty slot is a choice.
+  const stacks = [stack("u1", "wpn_copper_sword", 1, true), stack("u2", "wpn_stone_pick", 1), stack("u3", "cons_bandage", 2)];
+  const after = reconcileHotbar(["wpn_copper_sword", "", "", "", "", "", "", ""], stacks);
+  assert.equal(after[0], "wpn_copper_sword");
+  assert.ok(after.slice(1).every((id) => id === ""), JSON.stringify(after));
+  assert.deepEqual(reconcileHotbar(after, stacks), after);
+});
+
+test("reconcile refills only a slot vacated by a dropped item, and never overrides a saved choice", () => {
+  const stacks = [stack("u1", "cons_bandage", 2), stack("u2", "wpn_stone_pick", 1)];
+  // Saved order is bandage first, pick second — the derivation would put the
+  // pick first. The saved order stands; the dropped sword's slot refills.
+  const after = reconcileHotbar(["cons_bandage", "wpn_iron_sword", "", "", "", "", "", ""], stacks);
+  assert.equal(after[0], "cons_bandage");
+  assert.equal(after[1], "wpn_stone_pick");
+  assert.ok(after.slice(2).every((id) => id === ""));
+});
+
+test("assign moves an item from its old slot, replaces the target slot, and rejects the unusable and the unowned", () => {
+  const stacks = [stack("u1", "wpn_copper_sword", 1, true), stack("u2", "wpn_stone_pick", 1), stack("u3", "cons_bandage", 2)];
+  const before = ["wpn_copper_sword", "wpn_stone_pick", "", "", "", "", "", ""];
+  const moved = assignHotbarSlot(before, 5, "wpn_copper_sword", stacks);
+  assert.equal(moved[0], "");
+  assert.equal(moved[5], "wpn_copper_sword");
+  assert.equal(moved[1], "wpn_stone_pick");
+  const replaced = assignHotbarSlot(before, 1, "cons_bandage", stacks);
+  assert.equal(replaced[1], "cons_bandage");
+  assert.equal(replaced[0], "wpn_copper_sword");
+  // Materials are not hotbar-able, and an iron sword the player does not own is not either.
+  assert.equal(assignHotbarSlot(before, 2, "mat_wood", [stack("u9", "mat_wood", 40)]), before);
+  assert.equal(assignHotbarSlot(before, 2, "wpn_iron_sword", stacks), before);
+  assert.equal(assignHotbarSlot(before, 8, "cons_bandage", stacks), before);
+  assert.equal(assignHotbarSlot(before, -1, "cons_bandage", stacks), before);
+  // Assigning the item already in that slot is a no-op.
+  assert.equal(assignHotbarSlot(before, 0, "wpn_copper_sword", stacks), before);
+});
+
+test("clear empties a slot and is a no-op on an empty or out-of-range slot", () => {
+  const before = ["wpn_copper_sword", "", "", "", "", "", "", ""];
+  const cleared = clearHotbarSlot(before, 0);
+  assert.ok(cleared.every((id) => id === ""));
+  assert.equal(clearHotbarSlot(before, 1), before);
+  assert.equal(clearHotbarSlot(before, 8), before);
+});
+
+test("a saved assignment survives an encode/decode round-trip (a reload) and still reconciles to itself", () => {
+  const stacks = [stack("u1", "wpn_copper_sword", 1, true), stack("u2", "cons_bandage", 2), stack("u3", "wpn_stone_pick", 1)];
+  let saved = deriveHotbar(stacks);
+  saved = assignHotbarSlot(saved, 7, "cons_bandage", stacks);
+  saved = clearHotbarSlot(saved, 0);
+  const reloaded = decodeHotbarAssignment(encodeHotbarAssignment(saved));
+  assert.deepEqual(reloaded, saved);
+  assert.deepEqual(reconcileHotbar(reloaded!, stacks), saved);
+});
+
+test("readHotbarAssignment sanitises a stored value and rejects a non-array", () => {
+  assert.equal(readHotbarAssignment(null), null);
+  assert.equal(readHotbarAssignment("wpn_copper_sword"), null);
+  assert.equal(readHotbarAssignment(42), null);
+  // Unknown defs, materials and duplicates become empty slots; valid entries stand.
+  assert.deepEqual(
+    readHotbarAssignment(["wpn_copper_sword", "wpn_copper_sword", "mat_wood", "no_such_item", "cons_bandage"]),
+    ["wpn_copper_sword", "", "", "", "cons_bandage", "", "", ""],
+  );
+  assert.equal(decodeHotbarAssignment("not json{"), null);
+  assert.equal(decodeHotbarAssignment(""), null);
+  assert.equal(decodeHotbarAssignment(null), null);
 });

@@ -1430,6 +1430,48 @@ input {
   line-height: 1.35;
   color: #cfc4b0;
 }
+/* Hotbar assignment picker in the bag detail panel: tap an item, then tap a
+   slot to put it there (tap its slot again to take it off). Four across so
+   the buttons stay big enough for touch in the 190px detail column. */
+.vm-hot-assign {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  margin-top: 6px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(var(--parch-rgb), 0.12);
+}
+.vm-hot-pick {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+.vm-hot-pick-slot {
+  position: relative;
+  min-height: 42px;
+  display: grid;
+  place-items: center;
+  color: #f0e2c1;
+  background: #211b16e0;
+  border: 1px solid #725a39;
+  border-radius: var(--r-md-l);
+  cursor: pointer;
+}
+.vm-hot-pick-slot:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.vm-hot-pick-slot:focus-visible { outline: 2px solid #ebc879; outline-offset: 2px; }
+.vm-hot-pick-slot.is-here { border-color: #e4bd67; background: #604826; box-shadow: 0 0 0 2px rgba(var(--gold-rgb), 0.35); }
+.vm-hot-pick-slot.is-consumable { border-color: rgba(156, 192, 106, 0.55); }
+.vm-hot-pick-key {
+  position: absolute;
+  top: 1px;
+  left: 5px;
+  color: #ceb078;
+  font-size: var(--fs-micro);
+}
+.vm-hot-pick-empty { color: #ceb078; }
 .vm-crafts {
   flex: 1;
   min-height: 0;

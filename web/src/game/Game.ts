@@ -32,7 +32,7 @@ import { QUEST_BY_ID, type QuestStep } from "./data/quests.ts";
 import { SELL_RATE, SHOPS } from "./data/shops.ts";
 import { autoStarts, hostedQuestCatalogue, isActive, isDone, journal, levelWarning, nextWork, npcBusiness, questOpen, readyToStep, tracked, type JournalEntry, type QuestBook, type QuestCtx } from "./systems/quests.ts";
 import { HEAL_FULL, LOAD_LIMIT, addItem, canMine, chopSeconds, consume, countOf, craftList, equip, equipped, gatherFits, gateOpen, grantUniques, isHeal, item, packLoad, recipeHint, recipeLevel, roomFor, strikeDamage, tryCraft, type Stack } from "./rules";
-import { HOTBAR_SIZE, reconcileHotbar, resolveHotbarSlot } from "./systems/hotbar";
+import { HOTBAR_SIZE, assignHotbarSlot, clearHotbarSlot, decodeHotbarAssignment, deriveHotbar, encodeHotbarAssignment, reconcileHotbar, resolveHotbarSlot } from "./systems/hotbar";
 import { Audio } from "./engine/audio";
 import type { ThemeId } from "./engine/music";
 import { TRACKS, type TrackId } from "../audio/manifest";
@@ -264,6 +264,9 @@ export type GameApi = {
   /** hotbar: select slot i (0-7), or cycle to the next/previous filled slot */
   hotbarSelect: (i: number) => void;
   hotbarCycle: (dir: 1 | -1) => void;
+  /** hotbar: put an eligible item in a slot, or clear a slot. The choice is the player's own and persists per character (see loadHotbar). */
+  hotbarAssign: (slot: number, defId: string) => void;
+  hotbarClear: (slot: number) => void;
   craft: (id: string) => void;
   /** at the enchanter's lectern: set a modifier on a piece you carry */
   enchant: (uid: string, mod: string) => void;
@@ -914,6 +917,34 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let buildIssue = "";
   let hotbar: string[] = Array(HOTBAR_SIZE).fill("");
   let hotbarSelected = 0;
+  /**
+   * The player's own slot choices, per character, in localStorage
+   * (`veyrmarch.hotbar.<charId>`). Null until a character is in and no save
+   * was found — then the deterministic derivation fills the bar instead, so a
+   * character with no saved assignment is exactly as before. This is a
+   * client-side preference, not shared state, so it is not sent to the realm.
+   * `hotbar` (the live view in the HUD) is reconciled from this every
+   * snapshot: saved choices stand, dropped items vacate their slot and refill
+   * deterministically, and a slot the player cleared stays clear.
+   */
+  let hotbarSaved: string[] | null = null;
+  let hotbarCharId = "";
+  const hotbarKey = (id: string) => "veyrmarch.hotbar." + id;
+  function loadHotbar(id: string) {
+    hotbarCharId = id;
+    let saved: string[] | null = null;
+    try {
+      saved = decodeHotbarAssignment(localStorage.getItem(hotbarKey(id)));
+    } catch { /* storage is optional */ }
+    hotbarSaved = saved;
+    hotbar = saved ? [...saved] : Array(HOTBAR_SIZE).fill("");
+  }
+  function saveHotbar() {
+    if (!hotbarCharId || hotbarSaved === null) return;
+    try {
+      localStorage.setItem(hotbarKey(hotbarCharId), encodeHotbarAssignment(hotbarSaved));
+    } catch { /* storage is optional */ }
+  }
   let chestKey: string | null = null;
   let warmedAt = -Infinity;
   let buildAim: THREE.Vector2 | null = null;
@@ -1592,9 +1623,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   // ------------------------------------------------------------ hud
   function snapshot(): Hud {
     learnRecipes();
-    // The hotbar is a view over the inventory: drop assignments the player no
-    // longer owns and refill empty slots deterministically, every snapshot.
-    hotbar = reconcileHotbar(hotbar, items);
+    // The hotbar is a view over the inventory. With no saved assignment the
+    // deterministic derivation fills it; with one, the saved choices stand —
+    // dropped items vacate their slot (and refill deterministically) and a
+    // slot the player cleared stays clear (see reconcileHotbar).
+    hotbar = hotbarSaved === null ? deriveHotbar(items) : reconcileHotbar(hotbarSaved, items);
     if (hotbar.length && !hotbar[hotbarSelected]) {
       const first = hotbar.findIndex(Boolean);
       if (first >= 0) hotbarSelected = first;
@@ -4571,6 +4604,31 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     hotbarSelect(filled[(from + dir + filled.length) % filled.length]);
   }
 
+  /**
+   * Hotbar: the player's own slot choices. Assigning moves the item from any
+   * slot it already held; clearing leaves the slot empty (and empty it stays —
+   * reconcile only refills a slot a dropped item vacated). Both persist per
+   * character in localStorage and push a fresh HUD. Assign/clear validate
+   * against the inventory, so a choice can never name an item not carried.
+   */
+  function hotbarAssign(slot: number, defId: string) {
+    const basis = hotbarSaved ?? deriveHotbar(items);
+    const next = assignHotbarSlot(basis, slot, defId, items);
+    if (next === basis) return;
+    hotbarSaved = next;
+    saveHotbar();
+    push();
+  }
+
+  function hotbarClear(slot: number) {
+    const basis = hotbarSaved ?? deriveHotbar(items);
+    const next = clearHotbarSlot(basis, slot);
+    if (next === basis) return;
+    hotbarSaved = next;
+    saveHotbar();
+    push();
+  }
+
   // ------------------------------------------------------------ camera
   function titleCam() {
     camPos.set(-22, 9, -34);
@@ -7184,6 +7242,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     build,
     hotbarSelect,
     hotbarCycle,
+    hotbarAssign,
+    hotbarClear,
     aimBuild(x, y) {
       if (!building) return;
       const rect = canvas.getBoundingClientRect();
@@ -7412,6 +7472,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       P.mana = P.maxMana;
       for (const k of Object.keys(killCounts)) delete killCounts[k];
       codexId = c.id;
+      loadHotbar(c.id);
       try {
         const saved = localStorage.getItem("veyrmarch.companion." + codexId);
         if (saved) Object.assign(companion.save, readCompanion(JSON.parse(saved)));

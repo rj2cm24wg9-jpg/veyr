@@ -226,7 +226,7 @@ function familyModel(g: THREE.Group, id: string, grip: THREE.Material) {
 type GlbHeld = { url: string; rot: [number, number, number]; at: [number, number, number]; scale: number };
 export const GLB_HELD: Record<string, GlbHeld> = {
   // the seax is a long knife: it stands in for the Steel Dagger. Grip at the origin, blade tip about 0.43 m up like the dagger's.
-  wpn_steel_dagger: { url: "/models/shared_weapon_seax_a.glb", rot: [-Math.PI / 2, 0, 0], at: [0, 0.18, 0], scale: 0.9 },
+  wpn_steel_dagger: { url: "/models/shared_weapon_seax_a.glb", rot: [-Math.PI / 2, 0, 0], at: [0, 0.17, 0], scale: 0.75 },
   // the steel buckler stands in for the Ironband Shield (a banded round shield): disc face on +z, centred on the hand
   arm_home_band_shield: { url: "/models/shared_shield_buckler_steel.glb", rot: [Math.PI / 2, 0, 0], at: [0, 0, -0.101], scale: 1.5 },
 };

@@ -137,7 +137,9 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
       sceneRT.setSize(Math.floor(w * pr), Math.floor(h * pr));
       overlayRT.setSize(Math.floor(w * pr), Math.floor(h * pr));
       ao.setSize(Math.floor(w * pr * 0.5), Math.floor(h * pr * 0.5));
-      bloom.resolution.set(w * pr * bloomScale, h * pr * bloomScale);
+      // UnrealBloomPass sizes its chain from setSize (at half what it is given); composer.setSize just gave it the full
+      // frame, so it ran at half resolution on every tier. This applies the tier's scale (Medium: quarter).
+      bloom.setSize(Math.max(2, Math.round(w * pr * bloomScale * 2)), Math.max(2, Math.round(h * pr * bloomScale * 2)));
       u.uPx.value.set(1 / (w * pr), 1 / (h * pr));
     },
     setOverlay(fn: ((color: THREE.Texture, depth: THREE.DepthTexture, camera: THREE.Camera, target: THREE.WebGLRenderTarget) => void) | null) {

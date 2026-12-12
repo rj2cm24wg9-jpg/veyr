@@ -121,9 +121,13 @@ export class Samples {
         const list = this.bufs.get(id) ?? [];
         list.push(buf);
         this.bufs.set(id, list);
-        const lv = this.levels.get(id) ?? [];
-        lv.push(level(buf));
-        this.levels.set(id, lv);
+        // PERF-FLICKER: levels only matter between takes of one cue (trim). A looping bed has one file of tens of
+        // seconds, and scanning it allocated a buffer its size and walked every sample on the main thread mid-play.
+        if (!(LOOPS as readonly string[]).includes(id)) {
+          const lv = this.levels.get(id) ?? [];
+          lv.push(level(buf));
+          this.levels.set(id, lv);
+        }
         this.loaded++;
         const l = this.loops.get(id as LoopId);
         if (l && !l.started) this.startLoop(id as LoopId, l);

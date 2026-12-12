@@ -399,6 +399,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const wallT = () => (FREEZE ? 0 : simNow() / 1000);
   installHeightFog();
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: quality !== "low", powerPreference: "high-performance", stencil: false });
+  // PERF-FLICKER: three.js asks for every new program's link status and info log as it is made, which makes the browser
+  // finish that compile on the spot and gives up its parallel shader compile: a stall wherever a new material is first
+  // drawn. three.js recommends turning this off in production; development builds (and ?shaderdebug=1) keep it.
+  renderer.debug.checkShaderErrors = !import.meta.env.PROD || QS.get("shaderdebug") === "1";
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0;
@@ -450,23 +454,60 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       fireEntries.push({ anchor, fire, zone });
     }
   };
+  // PERF-FLICKER (F-03, fire light capped per tier): every drawn fire brought two point lights of unlimited range, so a
+  // torch-lit hall put up to 28 extra lights into every lit pixel on High, and the light count changed from zone to
+  // zone, which recompiles every material's shader. Only the nearest few fires keep their lights now (a fire 20 m away
+  // adds well under 1 % through the inverse-square fall-off), and unused slots are held by dark stand-in lights so the
+  // count three.js compiles for stays the same in every zone. The flames themselves keep the old per-tier budget.
+  const fireLightSlots = (q: Quality) => (q === "low" ? 3 : q === "medium" ? 4 : 6);
+  const fireLightPads: THREE.PointLight[] = [];
+  const fireNear: FireEntry[] = [];
+  const fireDist = new Map<FireEntry, number>();
   const updateFireFx = (dt: number) => {
     const budget = quality === "low" ? 5 : quality === "medium" ? 9 : 14;
-    const candidates = fireEntries
-      .filter((e) => e.zone === P.zone)
-      .sort((a, b) => Math.hypot(a.anchor.x - P.x, a.anchor.z - P.z) - Math.hypot(b.anchor.x - P.x, b.anchor.z - P.z));
-    const active = new Set(candidates.slice(0, budget).map((e) => e.fire));
-    for (const e of fireEntries) e.fire.visible = active.has(e.fire);
-    fireLayer.update(dt);
+    fireNear.length = 0;
+    fireDist.clear();
+    for (const e of fireEntries) {
+      e.fire.visible = false;
+      if (e.zone !== P.zone) continue;
+      fireDist.set(e, (e.anchor.x - P.x) ** 2 + (e.anchor.z - P.z) ** 2);
+      fireNear.push(e);
+    }
+    fireNear.sort((a, b) => fireDist.get(a)! - fireDist.get(b)!);
+    if (fireNear.length > budget) fireNear.length = budget;
+    for (const e of fireNear) e.fire.visible = true;
+    fireLayer.update(dt); // turns each visible fire's own two lights on
+    const slots = fireLightSlots(quality);
+    let lit = 0;
+    for (let i = 0; i < fireNear.length; i++) {
+      const f = fireNear[i].fire as Fire & { light?: THREE.PointLight | null; fill?: THREE.PointLight | null };
+      if (!f.light || !f.fill) continue;
+      const keep = lit < slots;
+      f.light.visible = keep;
+      f.fill.visible = keep;
+      if (keep) lit++;
+    }
+    while (fireLightPads.length < slots * 2) {
+      const pad = new THREE.PointLight(0xff8f45, 0, 1, 2);
+      scene.add(pad);
+      fireLightPads.push(pad);
+    }
+    for (let i = 0; i < fireLightPads.length; i++) fireLightPads[i].visible = i < (slots - lit) * 2;
     elementsVisuals.update(dt);
   };
-  post.setOverlay((color, depth, view, target) => fireLayer.drawOver(color, depth, view, target));
+  const fireOverlay = (color: THREE.Texture, depth: THREE.DepthTexture, view: THREE.Camera, target: THREE.WebGLRenderTarget) => fireLayer.drawOver(color, depth, view, target);
   /** one frame's drawing: every caller (the frame loop, the method-validation scene) goes through the same counters */
   const draw = (rdt: number) => {
     passCounter.begin();
+    const anyFire = fireLayer.fires.some((fire) => fire.visible);
+    // the fire overlay is a clear, a march and a full-screen composite: only when a fire is actually drawn
+    post.setOverlay(anyFire ? fireOverlay : null);
     if (post.enabled) post.render(rdt);
-    else if (fireLayer.fires.some((fire) => fire.visible)) fireLayer.render(scene, camera);
-    else renderer.render(scene, camera);
+    else if (anyFire) {
+      // the layer tone-maps itself: give it the renderer's exposure so this path and renderer.render look the same
+      fireLayer.exposure = renderer.toneMappingExposure;
+      fireLayer.render(scene, camera);
+    } else renderer.render(scene, camera);
     passCounter.end();
   };
   initKtx2(renderer, quality); // GX-B02: does nothing unless veyrmarch.ff.ktx2 is on
@@ -4636,6 +4677,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const fogC = new THREE.Color();
   const sunDir = new THREE.Vector3();
   const sunNdc = new THREE.Vector3();
+  /** the lighting actually applied, eased toward each frame's computed values (PERF-FLICKER) */
+  const shadowFwd = new THREE.Vector3();
+  const shadowRight = new THREE.Vector3();
+  const shadowUp = new THREE.Vector3();
+  const shadowUpW = new THREE.Vector3(0, 1, 0);
+  const shadowFocus = new THREE.Vector3();
+  const litEased = { ready: false, zone: "" as string, sunI: 0, hemiI: 0, sunC: new THREE.Color(), hemiC: new THREE.Color(), hemiG: new THREE.Color(), zen: new THREE.Color(), hor: new THREE.Color(), dir: new THREE.Vector3(0, 1, 0) };
   function lerpHex(a: number, b: number, t: number, out: THREE.Color) {
     return out.copy(cA.setHex(a)).lerp(cB.setHex(b), t);
   }
@@ -4712,6 +4760,26 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       sun.color.lerp(cA.setHex(zs.sun), zs.mix);
       sun.intensity *= zs.dim;
     }
+    // PERF-FLICKER: the key light, the ambient and the sky colours above are recomputed from scratch every frame and
+    // jump wherever their inputs jump (stepping under the Keep's open-sky courtyards and back, a zone's own sky mix),
+    // which flashed the whole picture for a frame. They now ease toward the computed values like fog and exposure do;
+    // a new zone, the menus and the frozen benchmark views still take them at once.
+    {
+      const snapLit = !litEased.ready || litEased.zone !== P.zone || mode === "title" || mode === "create" || BENCH || FREEZE;
+      const k = snapLit ? 1 : 1 - Math.exp(-rdt * 3);
+      litEased.ready = true;
+      litEased.zone = P.zone;
+      litEased.sunI += (sun.intensity - litEased.sunI) * k;
+      litEased.hemiI += (hemi.intensity - litEased.hemiI) * k;
+      sun.intensity = litEased.sunI;
+      hemi.intensity = litEased.hemiI;
+      sun.color.copy(litEased.sunC.lerp(sun.color, k));
+      hemi.color.copy(litEased.hemiC.lerp(hemi.color, k));
+      hemi.groundColor.copy(litEased.hemiG.lerp(hemi.groundColor, k));
+      zen.copy(litEased.zen.lerp(zen, k));
+      hor.copy(litEased.hor.lerp(hor, k));
+      sunDir.copy(litEased.dir.lerp(sunDir, k).normalize());
+    }
     const fog = scene.fog as THREE.FogExp2;
     fog.color.lerp(fogC, Math.min(1, rdt * 2));
     fog.density += (density - fog.density) * Math.min(1, rdt * 1.5);
@@ -4746,11 +4814,22 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     post.setWeatherGrade(weatherKind === "rain" ? { tint: profile.weatherTint, haze: profile.haze, lift: -profile.haze * 0.02 } : {});
     const fx = mode === "play" || mode === "bag" || mode === "talk" || mode === "dead" || mode === "reward" || mode === "end" ? P.x : camera.position.x;
     const fz = mode === "play" || mode === "bag" || mode === "talk" || mode === "dead" || mode === "reward" || mode === "end" ? P.z : camera.position.z;
+    // PERF-FLICKER: the shadow frustum follows the player in whole shadow-map texels measured in the light's own
+    // plane. Snapping world x and z (as before) does not line up with the texel grid of a slanted sun, so every step
+    // re-sampled the map half a texel off and shadow edges crawled and shimmered while walking.
     const snap = quality === "high" ? 110 / 4096 : 68 / 1024;
-    const sx = Math.round(fx / snap) * snap;
-    const sz = Math.round(fz / snap) * snap;
-    sun.target.position.set(sx, 0, sz);
-    sun.position.set(sx + sunDir.x * 100, sunDir.y * 100, sz + sunDir.z * 100);
+    shadowFwd.copy(sunDir).negate();
+    shadowRight.crossVectors(shadowFwd, shadowUpW);
+    if (shadowRight.lengthSq() < 1e-6) shadowRight.set(1, 0, 0);
+    shadowRight.normalize();
+    shadowUp.crossVectors(shadowRight, shadowFwd).normalize();
+    shadowFocus.set(fx, 0, fz);
+    const ra = Math.round(shadowFocus.dot(shadowRight) / snap) * snap;
+    const ua = Math.round(shadowFocus.dot(shadowUp) / snap) * snap;
+    const fa = shadowFocus.dot(shadowFwd);
+    shadowFocus.copy(shadowRight).multiplyScalar(ra).addScaledVector(shadowUp, ua).addScaledVector(shadowFwd, fa);
+    sun.target.position.copy(shadowFocus);
+    sun.position.copy(shadowFocus).addScaledVector(sunDir, 100);
     glowI.value = ZONES[P.zone].indoor ? 1.1 : 0.15 + night * 1.1;
     const wm = world.root.children.find((c) => c.name === "window") as THREE.Mesh | undefined;
     if (wm) (wm.material as THREE.MeshLambertMaterial).emissiveIntensity = 0.15 + night * 1.6;

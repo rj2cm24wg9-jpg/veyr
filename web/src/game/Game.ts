@@ -11,6 +11,7 @@ import { DAGGER, QUICKSTEP, daggerDuration, openingMul } from "./systems/combat/
 import { GUARD_BREAK_STAGGER, guardBroken, openRiposte, riposteFor } from "./systems/combat/riposte";
 import { attackDuration, attackOf, attackStamina } from "./systems/combat/movesets";
 import { axeAttack, axeDuration } from "./systems/combat/axe";
+import { BARE_BLOCK, HYPER_DAMAGE, blockOf, gsAttack, gsDuration, hyperActive } from "./systems/combat/greatsword";
 import { feelFor } from "./systems/combat/feel";
 import { ff } from "../ui/flags";
 import { switchTarget } from "./systems/combat/lock";
@@ -3554,7 +3555,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const slotNow = heavy ? "heavy" : step === 1 ? "light1" : step === 2 ? "light2" : "light3";
     // CB-10: with veyrmarch.ff.cb10 on, axes swing their own wide, slower moveset
     const axeOn = w.family === "axe" && ff("cb10");
-    const msDef = axeOn ? axeAttack(slotNow) : msOn ? attackOf(w.family, slotNow) : undefined;
+    // CB-11: with veyrmarch.ff.cb11 on, greatswords swing their own slow moveset
+    const gsOn = w.family === "greatsword" && ff("cb11");
+    const msDef = axeOn ? axeAttack(slotNow) : gsOn ? gsAttack(slotNow) : msOn ? attackOf(w.family, slotNow) : undefined;
     const spend = msDef ? attackStamina(msDef, heavy ? w.stamHeavy : w.stamLight, heavy, MODIFIERS[mainMod()]?.stam ?? 0) : cost;
     if (msDef && P.stam < spend * 0.5) {
       say("Out of breath");
@@ -3566,12 +3569,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     // CB-09: with veyrmarch.ff.cb09 on, daggers use their own quicker moveset
     const dagger = w.family === "dagger" && ff("cb09");
     if (heavy) {
-      startAction("heavy", axeOn ? axeDuration("heavy") : dagger ? daggerDuration("heavy") : msDef ? attackDuration(w.family, "heavy") : 0.62 * swingScale(w), hitWindow("heavy", w.id !== "wpn_fists").at);
+      startAction("heavy", axeOn ? axeDuration("heavy") : gsOn ? gsDuration("heavy") : dagger ? daggerDuration("heavy") : msDef ? attackDuration(w.family, "heavy") : 0.62 * swingScale(w), hitWindow("heavy", w.id !== "wpn_fists").at);
       P.combo = 0;
     } else {
       P.combo = step;
       const a: HumanAction = P.combo === 1 ? "light1" : P.combo === 2 ? "light2" : "light3";
-      startAction(a, axeOn ? axeDuration(a as "light1") : dagger ? daggerDuration(a as "light1") : msDef ? attackDuration(w.family, a) : (P.combo === 3 ? 0.5 : 0.38) * swingScale(w), hitWindow(a, w.id !== "wpn_fists").at);
+      startAction(a, axeOn ? axeDuration(a as "light1") : gsOn ? gsDuration(a as "light1") : dagger ? daggerDuration(a as "light1") : msDef ? attackDuration(w.family, a) : (P.combo === 3 ? 0.5 : 0.38) * swingScale(w), hitWindow(a, w.id !== "wpn_fists").at);
     }
     swingCues(-1, 0);
   }
@@ -3619,15 +3622,16 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const msDef = ff("movesets") ? attackOf(w.family, swingSlot) : undefined;
     const dgDef = w.family === "dagger" && ff("cb09") ? (heavy ? DAGGER.heavy : DAGGER.light[Math.max(0, Math.min(2, Number(P.action.slice(5)) - 1))]) : undefined;
     const axDef = w.family === "axe" && ff("cb10") ? axeAttack(swingSlot) : undefined;
-    const reach = w.range + (axDef ? axDef.reach : dgDef ? dgDef.reach : msDef ? msDef.reach : heavy ? 0.9 : 0.7);
-    const arc = axDef?.arc ?? dgDef?.arc ?? msDef?.arc ?? (heavy ? (w.family === "axe" ? 2.3 : 1.7) : w.family === "spear" ? 0.8 : 1.2);
+    const gsDef = w.family === "greatsword" && ff("cb11") ? gsAttack(swingSlot) : undefined;
+    const reach = w.range + (gsDef ? gsDef.reach : axDef ? axDef.reach : dgDef ? dgDef.reach : msDef ? msDef.reach : heavy ? 0.9 : 0.7);
+    const arc = gsDef?.arc ?? axDef?.arc ?? dgDef?.arc ?? msDef?.arc ?? (heavy ? (w.family === "axe" ? 2.3 : 1.7) : w.family === "spear" ? 0.8 : 1.2);
     const fx = Math.sin(P.yaw);
     const fz = Math.cos(P.yaw);
     const ax = P.x + fx * 0.5;
     const az = P.z + fz * 0.5;
     let hits = 0;
     let swingCrit = false;
-    const chain = axDef ? axDef.dmgMul : dgDef ? dgDef.dmgMul : msDef ? msDef.dmgMul : P.action === "light3" ? 1.2 : 1;
+    const chain = gsDef ? gsDef.dmgMul : axDef ? axDef.dmgMul : dgDef ? dgDef.dmgMul : msDef ? msDef.dmgMul : P.action === "light3" ? 1.2 : 1;
     // level, the Black Knight's Oath and a Finlay riposte all add to the weapon's own number
     const ripOld = riposte > 0 ? (w.id === "wpn_finlay_longsword" ? 2 : 1) + tm.riposte : 1;
     // CB-04: with the flag on, any parry opens a 0.8 s riposte for the next light blow; the larger of the two applies
@@ -3933,8 +3937,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         shake = pg.shake;
         return false;
       }
-      d = Math.round(d * (P.shield ? 0.3 : 0.6));
-      P.stam -= dmg * (P.shield ? 0.9 : 1.3) * (setWorn("bk") ? 0.5 : 1) * tm.blockCost;
+      // CB-11: a greatsword blocks without a shield as a half guard (flag off: the bare block)
+      const gb = ff("cb11") ? blockOf(mainWeapon().family, P.shield, true) : null;
+      d = Math.round(d * (P.shield ? 0.3 : gb ? gb.cut : BARE_BLOCK.cut));
+      P.stam -= dmg * (P.shield ? 0.9 : gb ? gb.stam : BARE_BLOCK.stam) * (setWorn("bk") ? 0.5 : 1) * tm.blockCost;
       P.stamT = 0.8;
       audio.block();
       sparks.burst(8, P.x + Math.sin(P.yaw) * 0.6, P.y + 1.2, P.z + Math.cos(P.yaw) * 0.6, 3, 0xffe0b0, 0.3, 0.15);
@@ -3951,6 +3957,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         }
       }
     }
+    // CB-11: a greatsword heavy in its armoured part shrugs the blow (less damage, no knock-back)
+    const hyper = ff("cb11") && mainWeapon().family === "greatsword" && hyperActive(P.action, P.at / P.dur);
+    if (hyper && d > 0) d = Math.max(1, Math.round(d * HYPER_DAMAGE));
     // armour takes its share of whatever got through
     if (d > 0) d = Math.max(1, Math.round(d * (1 - armourCut(gearDefence())) * (1 - marks.guard)));
     P.hp -= d;
@@ -3965,7 +3974,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const dx = P.x - sx;
     const dz = P.z - sz;
     const l = Math.hypot(dx, dz) || 1;
-    const k = o.knock ?? 1;
+    const k = hyper ? 0 : (o.knock ?? 1);
     P.kx += (dx / l) * k * 4;
     P.kz += (dz / l) * k * 4;
     if (P.action === "none" || P.action === "charge" || P.action === "gather") {

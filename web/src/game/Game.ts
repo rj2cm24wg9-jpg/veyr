@@ -93,7 +93,7 @@ import { BEASTS, DEEDS, TIPS, freshCodex, loadCodex, saveCodex, type Codex } fro
 import { REMATCH, RUMOURS, rematchCrowns, cardView, charmKey, charms, trophies, trophyLines, nextRumour, placesView, remark, studyNext, studyNotes, studyRank } from "./data/renown.ts";
 import type { Card, Charm, PlaceView } from "./data/renown.ts";
 import { MARKS, RANK_NAMES, makerHeal, makerReconcile, markBonuses, markBoon, markRank, markVs, marksView, type MarkView } from "./data/marks.ts";
-import { BUILD, BUILD_LIMIT, PLOT, emptyHomestead, homesteadBed, pieceKey, pieceKinds, piecePoint, piecesNear, pieceTier, placementIssue, price, removalIssue, snapPiece, storageOf, terrainIssue, type BuildAction, type Piece, type PieceKind } from "./systems/homestead";
+import { BUILD, BUILD_LIMIT, PLOT, emptyHomestead, homesteadBed, pieceKey, pieceKinds, piecePoint, piecesNear, pieceTier, placementIssue, price, removalIssue, snapPiece, storageOf, terrainIssue, terrainSamples, type BuildAction, type Piece, type PieceKind } from "./systems/homestead";
 import { BASE_STATION_REACH, baseStationForPiece } from "./data/base-stations";
 import { baseCraftLock, baseStationNeed, storedCount } from "./systems/base-craft";
 import { known as inBook, learn, learntLine, pieceKey as bookPiece, type Learnable } from "./systems/recipe-book";
@@ -2937,7 +2937,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       updateBuild();
       if (command === "place" && buildPiece && !buildIssue) {
         if (removing) void changePlot({ type: "remove", key: pieceKey(buildPiece) }, "Piece salvaged. Half of each cost returned, rounded down.");
-        else void changePlot({ type: "place", piece: buildPiece }, BUILD[buildPiece.kind].name + " placed.");
+        else void changePlot({ type: "place", piece: buildPiece, terrain: terrainSamples(buildPiece.kind, piecePoint(buildPiece), buildPiece.turn, (x, z) => groundAt(x, z)) }, BUILD[buildPiece.kind].name + " placed.");
       }
     } else homeView?.preview(null, false);
     push();

@@ -1037,7 +1037,7 @@ input {
   top: 2px;
   left: 5px;
   color: #ceb078;
-  font-size: 10px;
+  font-size: var(--fs-micro);
 }
 .vm-hot-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vm-hot-count {

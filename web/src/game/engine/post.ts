@@ -66,9 +66,12 @@ const GradeShader = {
       vec3 col = c.rgb * uTint;
       float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
       col = mix(vec3(l), col, uSat);
-      // painterly shadows: open the toe so shade reads as cool colour, never as black
+      // painterly shadows: open the toe so shade reads as cool colour, never as black.
+      // LIGHTING-01: the old lift (+55% of the colour plus a 0.05 additive in
+      // full shadow) washed every shaded surface grey-white and, stacked on
+      // the over-bright sun, left the frame with no true shadows at all.
       float sh = 1.0 - smoothstep(0.0, 0.42, l);
-      col += vec3(0.050, 0.058, 0.085) * sh * sh + col * sh * 0.55;
+      col += vec3(0.022, 0.026, 0.038) * sh * sh + col * sh * 0.22;
       col = (col - 0.5) * uContrast + 0.5 + uLift;
       // split tone: cool the shadows a touch, warm the highlights
       float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));

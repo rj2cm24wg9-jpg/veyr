@@ -11,7 +11,7 @@ import { BOSSES, bossHp } from "../src/game/data/bosses.ts";
 import { BASE_STATIONS, BASE_STATION_REACH } from "../src/game/data/base-stations.ts";
 import { BASE_ITEMS, BASE_RECIPES, ITEMS, PLAY_ITEMS, RECIPES } from "../src/game/data/items.ts";
 import { SELL_RATE } from "../src/game/data/shops.ts";
-import { BUILD, BUILD_LIMIT, PLOT, emptyHomestead, pieceKey, piecePoint, placementIssue } from "../src/game/systems/homestead.ts";
+import { BUILD, BUILD_LIMIT, GRID_Z, PLOT, WORLD_BOUNDS, emptyHomestead, pieceKey, piecePoint, placementIssue } from "../src/game/systems/homestead.ts";
 import { MARKS, makerHeal, makerPct, markRank } from "../src/game/data/marks.ts";
 import { ORES, SEAMS, seamDrops } from "../src/game/data/mining.ts";
 import { LEVEL_CAP, LEVEL_XP, MOB_XP, levelOf, statsFor } from "../src/game/data/progression.ts";
@@ -2687,8 +2687,9 @@ async function assertHomeContent(pg) {
     assert.deepEqual(mine, r.inputs.map((i) => [i.id, i.n]).sort(), r.id + " inputs");
   }
   const cfg = (await pg.query("select value from vm_config where key = 'homestead'")).rows[0]?.value;
-  assert.deepEqual(cfg, { x: ZONES.over.ox + PLOT.x, z: PLOT.z, cells: PLOT.cells, step: PLOT.step, reach: PLOT.reach,
-    station_reach: BASE_STATION_REACH, limit: BUILD_LIMIT, margin: 2, chest_stack: 99 });
+  assert.deepEqual(cfg, { step: PLOT.step, reach: PLOT.reach,
+    station_reach: BASE_STATION_REACH, limit: BUILD_LIMIT, chest_stack: 99,
+    minX: WORLD_BOUNDS.minX, maxX: WORLD_BOUNDS.maxX, minZ: WORLD_BOUNDS.minZ, maxZ: WORLD_BOUNDS.maxZ, grid_z: GRID_Z });
 }
 
 test("GP-homesteads J2-1: the seeded homestead content equals the TypeScript data", async () => {
@@ -2697,9 +2698,10 @@ test("GP-homesteads J2-1: the seeded homestead content equals the TypeScript dat
   const ids = new Set((await db.pg.query("select id from vm_item_defs")).rows.map((r) => r.id));
   for (const id of Object.keys(PLAY_ITEMS)) assert.ok(ids.has(id), id);
   for (const d of Object.values(ITEMS)) assert.equal((await one(homeItemSql + " where id = $1", [d.id])).value, d.value, d.id);
-  // the two plot numbers the solo build rules use without naming them
+  // the two numbers the solo build rules use without naming them
   const save = readFileSync(new URL("../src/net/homestead-save.ts", import.meta.url), "utf8");
-  assert.match(save, /pointInPlot\(actor\.x, actor\.z, 2\)/, "margin 2 as in homestead-save.ts");
+  assert.match(save, /WORLD_BOUNDS\.minX/, "world bounds as in homestead-save.ts");
+  assert.match(save, /PLOT\.reach/, "plot reach as in homestead-save.ts");
   assert.match(save, /slot\.n >= 99\b/, "99 per chest stack as in homestead-save.ts");
 });
 
@@ -2774,9 +2776,9 @@ test("GP-homesteads J2-1: the migration runs twice on a schema without the block
 
 // ------------------------------------------------------------------ GP-homesteads (J2-2): plot tables and geometry
 // inside() and supports() are private in homestead.ts, so they are read through placementIssue:
-// on an empty plot it says "Aim inside the plot." exactly when inside() is false, and an inside
-// roof next to one other piece is refused for support exactly when supports() is false.
-const insideTs = (p) => placementIssue(emptyHomestead(), p) !== "Aim inside the plot.";
+// on an empty plot it says "That is beyond the edge of the world." exactly when inside() is false,
+// and an inside roof next to one other piece is refused for support exactly when supports() is false.
+const insideTs = (p) => placementIssue(emptyHomestead(), p) !== "That is beyond the edge of the world.";
 const supportsTs = (w, ri, rj) => placementIssue({ pieces: [w], chests: {}, bed: null }, { kind: "roof", i: ri, j: rj, turn: 0 }) === null;
 const EDGE_CELLS = [-1, 0, 1, 9, 10, 11];
 
@@ -3680,4 +3682,23 @@ test("MP-10 two players go down to the Wasteland online and finish The Grave Kin
   const back = PORTALS.find((p) => p.id === "citadel_waste_back");
   await place(b.c.id, w.id, "citadel", back.x, back.z - 2, { ago: 1 });
   assert.equal((await beat(b, "waste", back.tx, back.tz)).ok, true);
+});
+
+// ---- MP-31: the boss's damage multiplier is the realm's (dmg in the boss JSON, from the party table)
+for (const n of [1, 2, 3, 4]) {
+  test(`MP-31 the lock carries dmg[n-1] for ${n} (Config A, data)`, async () => {
+    const { lead } = await rulesParty(n);
+    const b = (await call("vm_boss_reset", { ...lead.args, p_boss: "boe" })).boe;
+    assert.equal(Number(b.dmg), [1.0, 1.1, 1.2, 1.3][n - 1]);
+    assert.equal(b.n_locked, n);
+  });
+}
+
+test("MP-31 a grace joiner and a step-down move dmg with n; a world without the rule has none", async () => {
+  const { lead, all } = await rulesParty(3, 2);
+  await call("vm_boss_reset", { ...lead.args, p_boss: "boe" });
+  await lockAged(lead.w.id, 5);
+  assert.equal(Number((await encJoin(all[2], 2)).boss.dmg), 1.2, "n raised to 3");
+  const old = await party(2);
+  assert.equal((await call("vm_boss_reset", { ...old.lead.args, p_boss: "boe" })).boe.dmg, undefined, "the old rule keeps no multiplier: solo and unflagged worlds are exactly as before");
 });

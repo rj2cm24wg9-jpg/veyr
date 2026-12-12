@@ -2,20 +2,19 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { BASE_RECIPES } from "../data/items.ts";
 import { BASE_SOLO_ONLY, baseCraftLock, storedCount } from "./base-craft.ts";
-import { BUILD, emptyHomestead, pieceKey, pieceKinds, piecePoint, piecesNear, pieceTier, placementIssue, PLOT, price, readHomestead, removalIssue, snapPiece, storageOf } from "./homestead.ts";
+import { BUILD, emptyHomestead, legacyPiecePoint, pieceKey, pieceKinds, piecePoint, piecesNear, pieceTier, placementIssue, PLOT, price, readHomestead, removalIssue, snapPiece, storageOf, terrainIssue } from "./homestead.ts";
 
 test("cell centres and rotated edges snap independently; opposing edges share a slot", () => {
-  const { x, z } = PLOT;
-  assert.deepEqual(piecePoint(snapPiece("floor", x + 0.3, z + 3.8, 0)), { x: x + 1, z: z + 3 });
-  const edge = snapPiece("doorway", x + 1.9, z + 3.8, -1);
-  assert.deepEqual(piecePoint(edge), { x: x + 2, z: z + 3 });
-  assert.equal(pieceKey(edge), pieceKey(snapPiece("wall", x + 1.9, z + 3.8, 1)));
+  assert.deepEqual(piecePoint(snapPiece("floor", 0.3, 3.8, 0)), { x: 1, z: 4 });
+  const edge = snapPiece("doorway", 1.9, 3.8, -1);
+  assert.deepEqual(piecePoint(edge), { x: 2, z: 4 });
+  assert.equal(pieceKey(edge), pieceKey(snapPiece("wall", 1.9, 3.8, 1)));
 });
 
 test("base recipes need the matching personal station, tier, level and reach", () => {
   const blade = BASE_RECIPES.find((r) => r.id === "recipe_home_blade")!;
   const spear = BASE_RECIPES.find((r) => r.id === "recipe_home_ember_spear")!;
-  const actor = { x: PLOT.x + 1, z: PLOT.z + 1, zone: "over", level: 8 };
+  const actor = { x: 7, z: -52, zone: "over", level: 8 };
   const bench = snapPiece("bench", actor.x, actor.z, 0);
   const plot = { ...emptyHomestead(), pieces: [bench] };
   assert.equal(pieceTier(readHomestead(plot).pieces[0]), 1);
@@ -33,12 +32,11 @@ test("base recipes need the matching personal station, tier, level and reach", (
   assert.equal(storedCount({ ...plot, chests }, "mat_copper"), 5);
 });
 
-test("plots reject out-of-bounds, occupied slots, unfunded pieces, and unsupported roofs", () => {
-  const { x, z } = PLOT;
+test("pieces reject out-of-bounds, occupied slots, unfunded pieces, and unsupported roofs", () => {
   const plot = emptyHomestead();
-  const wall = snapPiece("wall", x + 1, z, 0);
-  const roof = snapPiece("roof", x + 1, z + 1, 0);
-  assert.match(placementIssue(plot, snapPiece("floor", x - 0.1, z, 0))!, /inside/);
+  const wall = snapPiece("wall", 1, 0, 0);
+  const roof = snapPiece("roof", 1, 1, 0);
+  assert.match(placementIssue(plot, snapPiece("floor", 9999, 0, 0))!, /edge of the world/);
   assert.match(placementIssue(plot, roof)!, /needs a wall/);
   assert.match(placementIssue(plot, wall, () => 0)!, /materials/);
   assert.equal(placementIssue(plot, wall, () => 4), null);
@@ -52,11 +50,54 @@ test("plots reject out-of-bounds, occupied slots, unfunded pieces, and unsupport
   assert.deepEqual(readHomestead(JSON.parse(JSON.stringify(plot))), plot);
 });
 
+test("building works anywhere in the world, far from the old plot", () => {
+  const plot = emptyHomestead();
+  const floor = snapPiece("floor", 40, 60, 0);
+  assert.deepEqual(piecePoint(floor), { x: 41, z: 60 });
+  assert.equal(placementIssue(plot, floor, () => 99), null);
+  plot.pieces.push(floor);
+  assert.match(placementIssue(plot, snapPiece("floor", 40, 60, 0))!, /occupied/);
+  assert.match(placementIssue(plot, snapPiece("floor", 40.2, 60.4, 0))!, /occupied/);
+  const farWall = snapPiece("wall", -80, 150, 0);
+  assert.equal(placementIssue(plot, farWall, () => 99), null);
+});
+
+test("uneven ground rejects a piece and roofs skip the terrain check", () => {
+  const flat = () => 3;
+  const steep = (x: number, z: number) => (x >= 41.5 ? 5 : 3);
+  const at = { x: 41, z: 61 };
+  assert.equal(terrainIssue("floor", at, 0, flat), null);
+  assert.match(terrainIssue("floor", at, 0, steep)!, /uneven/);
+  assert.match(terrainIssue("chest", at, 0, steep)!, /uneven/);
+  assert.equal(terrainIssue("roof", at, 0, steep), null);
+  assert.equal(terrainIssue("floor", at, 0, () => NaN), "Ground is too uneven here.");
+});
+
+test("a legacy plot save migrates to world coords with chest stock and bed intact", () => {
+  const chest = { kind: "chest", i: 1, j: 1, turn: 0 };
+  const bed = { kind: "bed", i: 2, j: 1, turn: 0 };
+  const raw = {
+    pieces: [chest, bed],
+    chests: { [pieceKey(chest)]: [{ id: "mat_tin", n: 5 }] },
+    bed: pieceKey(bed),
+  };
+  const plot = readHomestead(JSON.parse(JSON.stringify(raw)));
+  assert.equal(plot.pieces.length, 2);
+  const movedChest = plot.pieces.find((p) => p.kind === "chest")!;
+  const movedBed = plot.pieces.find((p) => p.kind === "bed")!;
+  // The world grid is aligned with the old plot grid, so migrated pieces keep their exact place.
+  assert.deepEqual(piecePoint(movedChest), legacyPiecePoint(chest));
+  assert.deepEqual(piecePoint(movedBed), legacyPiecePoint(bed));
+  assert.deepEqual(plot.chests[pieceKey(movedChest)], [{ id: "mat_tin", n: 5 }]);
+  assert.equal(plot.bed, pieceKey(movedBed));
+  // A second load is stable: migrated pieces already carry world coords.
+  assert.deepEqual(readHomestead(JSON.parse(JSON.stringify(plot))), plot);
+});
+
 test("the hub query returns only the matching nearby pieces and old pieces keep tier 1", () => {
-  const { x, z } = PLOT;
-  const bench = snapPiece("bench", x + 1, z + 1, 0);
-  const upgraded = { ...snapPiece("bench", x + 3, z + 1, 0), tier: 2 };
-  const chest = snapPiece("chest", x + 1, z + 3, 0);
+  const bench = snapPiece("bench", 1, 1, 0);
+  const upgraded = { ...snapPiece("bench", 3, 1, 0), tier: 2 };
+  const chest = snapPiece("chest", 1, 3, 0);
   const plot = readHomestead({ pieces: [bench, upgraded, chest] });
   assert.deepEqual(piecesNear(plot, "bench", piecePoint(bench), 2.8).map(pieceTier), [1, 2]);
   assert.deepEqual(piecesNear(plot, null, piecePoint(bench), 1), [bench]);
@@ -80,8 +121,9 @@ test("barrels and strongboxes keep their stock through a reload, with their own 
   const table = { kind: "table", i: 3, j: 1, turn: 0 };
   const raw = { pieces: [barrel, table], chests: { [pieceKey(barrel)]: [{ id: "mat_tin", n: 5 }], [pieceKey(table)]: [{ id: "mat_wood", n: 1 }] }, bed: null };
   const plot = readHomestead(JSON.parse(JSON.stringify(raw)));
-  assert.deepEqual(plot.chests[pieceKey(barrel)], [{ id: "mat_tin", n: 5 }]);
-  assert.equal(plot.chests[pieceKey(table)], undefined);
+  const moved = plot.pieces.find((p) => p.kind === "barrel")!;
+  assert.deepEqual(plot.chests[pieceKey(moved)], [{ id: "mat_tin", n: 5 }]);
+  assert.equal(plot.chests[pieceKey(plot.pieces.find((p) => p.kind === "table")!)], undefined);
 });
 
 test("every new piece and station builds a coloured mesh", () => {
@@ -93,4 +135,8 @@ test("every new piece and station builds a coloured mesh", () => {
     assert.ok(g.getAttribute("color"), kind + " has vertex colours");
     g.dispose();
   }
+});
+
+test("the old plot point still resolves through the legacy helper", () => {
+  assert.deepEqual(legacyPiecePoint({ kind: "floor", i: 0, j: 0, turn: 0 }), { x: PLOT.x + 1, z: PLOT.z + 1 });
 });

@@ -1239,9 +1239,11 @@ begin
   end if;
 end $$;
 
--- J2-2: each character's plot, in rows the database can check. One vm_home_plots row per
+-- J2-2: each character's homestead, in rows the database can check. One vm_home_plots row per
 -- character is the lock the build and craft functions will take and carries a revision the
--- client can use to spot stale data. Plots belong to the character, not to a world (DDR-2).
+-- client can use to spot stale data. A "plot" here is the character's collection of pieces,
+-- which may stand anywhere in the overworld (build-anywhere); it is not a fenced area.
+-- Plots belong to the character, not to a world (DDR-2).
 create table if not exists vm_home_plots (
   character_id uuid primary key references vm_characters on delete cascade,
   rev int not null default 0 check (rev >= 0),
@@ -1278,9 +1280,11 @@ begin
   end if;
 end $$;
 
--- Plot geometry, equal to systems/homestead.ts: vm_home_key = pieceKey, vm_home_point =
--- piecePoint, vm_home_inside = inside, vm_home_supports = supports (a wall holding up the roof
--- in cell r_i, r_j). Internal: not in the client API list, so the privileges pass revokes them.
+-- World-anchored build geometry, equal to systems/homestead.ts: vm_home_key = pieceKey,
+-- vm_home_point = piecePoint (grid-derived; a placed piece stores this world point, which
+-- snapPiece sets), vm_home_inside = inside (the piece's point inside WORLD_BOUNDS),
+-- vm_home_supports = supports (a wall holding up the roof in cell r_i, r_j). Internal: not
+-- in the client API list, so the privileges pass revokes them.
 -- An edge piece lies along a cell's north edge (turn 0 or 2) or west edge (turn 1 or 3).
 create or replace function vm_home_edge(p_kind text) returns boolean
 language sql stable set search_path = public as $$
@@ -1294,17 +1298,18 @@ language sql stable set search_path = public as $$
 $$;
 create or replace function vm_home_point(p_kind text, p_i int, p_j int, p_turn int, out x double precision, out z double precision)
 language sql stable set search_path = public as $$
-  select (c->>'x')::double precision + (p_i + case when vm_home_edge(p_kind) and p_turn % 2 <> 0 then 0 else 0.5 end) * (c->>'step')::double precision,
-         (c->>'z')::double precision + (p_j + case when vm_home_edge(p_kind) and p_turn % 2 = 0 then 0 else 0.5 end) * (c->>'step')::double precision
+  select (p_i + case when vm_home_edge(p_kind) and p_turn % 2 <> 0 then 0 else 0.5 end) * (c->>'step')::double precision,
+         (c->>'grid_z')::double precision + (p_j + case when vm_home_edge(p_kind) and p_turn % 2 = 0 then 0 else 0.5 end) * (c->>'step')::double precision
   from (select value as c from vm_config where key = 'homestead') cfg
 $$;
 create or replace function vm_home_inside(p_kind text, p_i int, p_j int, p_turn int) returns boolean
 language sql stable set search_path = public as $$
   select coalesce((
-    select p_turn between 0 and 3 and p_i >= 0 and p_j >= 0
-       and p_i < (c->>'cells')::int + case when vm_home_edge(p_kind) and p_turn % 2 <> 0 then 1 else 0 end
-       and p_j < (c->>'cells')::int + case when vm_home_edge(p_kind) and p_turn % 2 = 0 then 1 else 0 end
-    from (select value as c from vm_config where key = 'homestead') cfg
+    select p_turn between 0 and 3
+       and pt.x between (c->>'minX')::double precision and (c->>'maxX')::double precision
+       and pt.z between (c->>'minZ')::double precision and (c->>'maxZ')::double precision
+    from (select value as c from vm_config where key = 'homestead') cfg,
+         vm_home_point(p_kind, p_i, p_j, p_turn) pt
     where exists (select 1 from vm_home_piece_defs where kind = p_kind)), false)
 $$;
 create or replace function vm_home_supports(p_kind text, p_i int, p_j int, p_turn int, p_roof_i int, p_roof_j int) returns boolean
@@ -2256,7 +2261,7 @@ begin
       where e.world_id = p_world and e.boss = v_def.id and e.last_at > now() - interval '10 seconds' and vm_enc_here(m, v_def);
     v_n := least(4, greatest(1, v_n));
     v_max := round((v_def.hp * (vm_party(v_def.id, v_n) ->> 'hp')::numeric))::int;
-    v_b := v_b || jsonb_build_object('hp', v_max, 'max', v_max, 'n_locked', v_n, 'lock_at', extract(epoch from now()), 'low_since', null, 'downscaled', false);
+    v_b := v_b || jsonb_build_object('hp', v_max, 'max', v_max, 'n_locked', v_n, 'dmg', (vm_party(v_def.id, v_n) ->> 'dmg')::numeric, 'lock_at', extract(epoch from now()), 'low_since', null, 'downscaled', false);
     update vm_encounter_members e set counted_fight = (v_b->>'fight')::int
       from vm_members m where e.world_id = p_world and e.boss = v_def.id and e.last_at > now() - interval '10 seconds'
        and m.world_id = e.world_id and m.character_id = e.character_id and vm_enc_here(m, v_def);
@@ -2360,7 +2365,7 @@ begin
   if v_new is not null and v_new <> v_n then
     v_max := round(v_def.hp * (vm_party(v_def.id, v_new) ->> 'hp')::numeric)::int;
     v_hp := greatest(1, round(v_hp::numeric * v_max / greatest((v_b ->> 'max')::int, 1))::int);
-    v_b := v_b || jsonb_build_object('n_locked', v_new, 'max', v_max, 'hp', v_hp);
+    v_b := v_b || jsonb_build_object('n_locked', v_new, 'max', v_max, 'hp', v_hp, 'dmg', (vm_party(v_def.id, v_new) ->> 'dmg')::numeric);
     v_n := v_new;
   end if;
   if v_chg then update vm_worlds set boss = boss || jsonb_build_object(v_def.id, v_b), updated_at = now() where id = p_world; end if;

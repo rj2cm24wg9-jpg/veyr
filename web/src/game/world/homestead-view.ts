@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { tag } from "../engine/tag";
-import { BUILD, BUILD_LIMIT, isWall, PLOT, pieceKinds, piecePoint, pointInPlot, type Homestead, type Piece, type PieceKind } from "../systems/homestead";
+import { BUILD, BUILD_LIMIT, isWall, PLOT, pieceKinds, piecePoint, type Homestead, type Piece, type PieceKind } from "../systems/homestead";
 import type { Colliders } from "./collide";
 
 const timber = 0x805033;
@@ -87,39 +87,17 @@ function builtin(kind: PieceKind): THREE.BufferGeometry {
   });
 }
 
-export function createHomesteadView(col: Colliders) {
+export function createHomesteadView(col: Colliders, groundAt: (x: number, z: number) => number) {
   const root = new THREE.Group();
   root.name = "Hearthfen homestead";
   const solid = tag(new THREE.MeshLambertMaterial({ vertexColors: true }), "building");
   const preview = tag(new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.58, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), "building");
-  const border = model((box) => {
-    const n = PLOT.cells * PLOT.step;
-    for (let i = 0; i <= n; i += 2) {
-      for (const a of [-0.35, n + 0.35]) {
-        box(a, 0.53, i, 0.18, 1.1, 0.18, timber);
-        if (i < n) for (const y of [0.34, 0.73]) box(a, y, i + 1, 0.12, 0.15, 2, oak);
-        if (a > 0 && i <= 4) continue;
-        box(i, 0.53, a, 0.18, 1.1, 0.18, timber);
-        if (i < n) for (const y of [0.34, 0.73]) box(i + 1, y, a, 2, 0.15, 0.12, oak);
-      }
-    }
-    box(5, 1.62, n + 0.35, 1.4, 0.49, 0.12, timber);
-    box(5, 1.62, n + 0.425, 1.22, 0.36, 0.045, 0xd4a760);
-    box(5, 1.62, n + 0.46, 0.32, 0.067, 0.042, timber, 0.7);
-    box(5, 1.62, n + 0.46, 0.32, 0.067, 0.042, timber, -0.7);
-  });
-  const boundary = tag(new THREE.Mesh(border, solid), "building", "homestead");
-  boundary.position.set(PLOT.x, 0, PLOT.z);
-  root.add(boundary);
-  const lines: number[] = [];
-  for (let i = 0; i <= PLOT.cells; i++) {
-    const v = i * PLOT.step;
-    const end = PLOT.cells * PLOT.step;
-    lines.push(v, 0.027, 0, v, 0.027, end, 0, 0.027, v, end, 0.027, v);
-  }
-  const grid = tag(new THREE.LineSegments(new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(lines, 3)),
+  // A single 2 m cell outline that follows the ghost, showing the snap cell.
+  const grid = tag(new THREE.LineSegments(new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute([
+    -1, 0.027, -1, 1, 0.027, -1, 1, 0.027, -1, 1, 0.027, 1,
+    1, 0.027, 1, -1, 0.027, 1, -1, 0.027, 1, -1, 0.027, -1,
+  ], 3)),
     new THREE.LineBasicMaterial({ color: 0xe2c77f, transparent: true, opacity: 0.48 })), "building", "homestead");
-  grid.position.copy(boundary.position);
   grid.visible = false;
   root.add(grid);
   const geos = new Map<PieceKind, THREE.BufferGeometry>();
@@ -143,7 +121,9 @@ export function createHomesteadView(col: Colliders) {
   let surfaces: Piece[] = [];
   let active = false;
   function yOf(p: Piece) {
-    return BUILD[p.kind].footprint === "prop" && floorCells.has(`${p.i}:${p.j}`) && p.kind !== "stairs" ? deckY : 0;
+    const at = piecePoint(p);
+    const ground = groundAt(at.x, at.z);
+    return ground + (BUILD[p.kind].footprint === "prop" && floorCells.has(`${p.i}:${p.j}`) && p.kind !== "stairs" ? deckY : 0);
   }
   return {
     root,
@@ -157,10 +137,6 @@ export function createHomesteadView(col: Colliders) {
       for (const p of surfaces) if (BUILD[p.kind].footprint === "floor") floorCells.add(`${p.i}:${p.j}`);
       if (!enabled) return;
       const scoped = col.scoped("homestead");
-      const n = PLOT.cells * PLOT.step;
-      for (const off of [-0.35, n + 0.35]) scoped.box(PLOT.x + off, PLOT.z + n / 2, 0.19, n);
-      scoped.box(PLOT.x + n / 2, PLOT.z - 0.35, n, 0.19);
-      scoped.box(PLOT.x + (n + 6) / 2, PLOT.z + n + 0.35, n - 6, 0.19);
       for (const kind of pieceKinds()) {
         const pieces = plot.pieces.filter((p) => p.kind === kind);
         if (!pieces.length) continue;
@@ -203,25 +179,28 @@ export function createHomesteadView(col: Colliders) {
       ghost.visible = !!p;
       if (!p) return;
       const { x, z } = piecePoint(p);
+      const y = yOf(p);
+      grid.position.set(x, y + 0.005, z);
       ghost.geometry = geometry(p.kind);
-      ghost.position.set(x, yOf(p) + 0.022, z);
+      ghost.position.set(x, y + 0.022, z);
       ghost.rotation.y = radians(p);
       preview.color.setHex(ok ? removing ? 0xffba54 : 0x70ed9a : 0xff5c54);
     },
     walkHeight(x: number, z: number, previous: number, base: number) {
-      if (!active || !pointInPlot(x, z)) return base;
+      if (!active) return base;
       let y = base;
       for (const p of surfaces) {
         const at = piecePoint(p);
         const dx = x - at.x;
         const dz = z - at.z;
         if (Math.max(Math.abs(dx), Math.abs(dz)) > 1.01) continue;
-        if (BUILD[p.kind].footprint === "floor") y = Math.max(y, deckY);
-        else if (p.kind === "roof" && previous >= PLOT.height - 0.3) y = Math.max(y, PLOT.height + 0.1);
+        const ground = groundAt(at.x, at.z);
+        if (BUILD[p.kind].footprint === "floor") y = Math.max(y, ground + deckY);
+        else if (p.kind === "roof" && previous >= ground + PLOT.height - 0.3) y = Math.max(y, ground + PLOT.height + 0.1);
         else if (p.kind === "stairs") {
           const localZ = dx * Math.sin(radians(p)) + dz * Math.cos(radians(p));
           const step = THREE.MathUtils.clamp(Math.ceil((localZ + 1) * stairSteps / stairRun), 1, stairSteps) * (PLOT.height + 0.1) / stairSteps;
-          if (step <= previous + 0.42) y = Math.max(y, step);
+          if (ground + step <= previous + 0.42) y = Math.max(y, ground + step);
         }
       }
       return y;
@@ -229,7 +208,6 @@ export function createHomesteadView(col: Colliders) {
     dispose() {
       col.drop("homestead");
       root.removeFromParent();
-      border.dispose();
       grid.geometry.dispose();
       grid.material.dispose();
       for (const batch of batches.values()) batch.mesh.dispose();

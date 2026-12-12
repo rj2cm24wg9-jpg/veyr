@@ -32,6 +32,7 @@ import { QUEST_BY_ID, type QuestStep } from "./data/quests.ts";
 import { SELL_RATE, SHOPS } from "./data/shops.ts";
 import { autoStarts, hostedQuestCatalogue, isActive, isDone, journal, levelWarning, nextWork, npcBusiness, questOpen, readyToStep, tracked, type JournalEntry, type QuestBook, type QuestCtx } from "./systems/quests.ts";
 import { HEAL_FULL, LOAD_LIMIT, addItem, canMine, chopSeconds, consume, countOf, craftList, equip, equipped, gatherFits, gateOpen, grantUniques, isHeal, item, packLoad, recipeHint, recipeLevel, roomFor, strikeDamage, tryCraft, type Stack } from "./rules";
+import { HOTBAR_SIZE, reconcileHotbar, resolveHotbarSlot } from "./systems/hotbar";
 import { Audio } from "./engine/audio";
 import type { ThemeId } from "./engine/music";
 import { TRACKS, type TrackId } from "../audio/manifest";
@@ -79,7 +80,7 @@ import type { SoloBackend } from "../net/solo";
 import { Room, type Bundle, type Ev } from "../net/room";
 import { StageA } from "./systems/net";
 import { EngageQueue, mpB } from "./systems/net/engage";
-import { ClaimQueue, DownWatch, EncounterJoiner, ReviveChannel, REVIVE, standHp } from "./systems/net/events";
+import { ClaimQueue, DownWatch, EncounterJoiner, ReviveChannel, REVIVE, partyDmg, standHp } from "./systems/net/events";
 import type { DownAnswer } from "./systems/net/events";
 import type { PeerSession } from "./systems/net/events";
 import { CRIT_MUL, TALENTS, TREES, cleanTalents, learnTalent, talentFree, talentMods, type TalentBook } from "./data/talents";
@@ -92,7 +93,7 @@ import { BEASTS, DEEDS, TIPS, freshCodex, loadCodex, saveCodex, type Codex } fro
 import { REMATCH, RUMOURS, rematchCrowns, cardView, charmKey, charms, trophies, trophyLines, nextRumour, placesView, remark, studyNext, studyNotes, studyRank } from "./data/renown.ts";
 import type { Card, Charm, PlaceView } from "./data/renown.ts";
 import { MARKS, RANK_NAMES, makerHeal, makerReconcile, markBonuses, markBoon, markRank, markVs, marksView, type MarkView } from "./data/marks.ts";
-import { BUILD, BUILD_LIMIT, PLOT, emptyHomestead, homesteadBed, pieceKey, pieceKinds, piecePoint, piecesNear, pieceTier, placementIssue, pointInPlot, price, removalIssue, snapPiece, storageOf, type BuildAction, type Piece, type PieceKind } from "./systems/homestead";
+import { BUILD, BUILD_LIMIT, PLOT, emptyHomestead, homesteadBed, pieceKey, pieceKinds, piecePoint, piecesNear, pieceTier, placementIssue, price, removalIssue, snapPiece, storageOf, terrainIssue, type BuildAction, type Piece, type PieceKind } from "./systems/homestead";
 import { BASE_STATION_REACH, baseStationForPiece } from "./data/base-stations";
 import { baseCraftLock, baseStationNeed, storedCount } from "./systems/base-craft";
 import { known as inBook, learn, learntLine, pieceKey as bookPiece, type Learnable } from "./systems/recipe-book";
@@ -235,6 +236,8 @@ export type Hud = {
     cost: { name: string; n: number; have: number }[]; chest: { name: string; slots: number; stock: { id: string; name: string; n: number }[]; bag: { id: string; name: string }[] } | null;
     /** piece kinds whose materials have been in hand, so they show in the build picker */
     known: PieceKind[] } | null;
+  /** item hotbar: 8 slots assigned over the inventory, with the selected slot */
+  hotbar: { slots: { uid: string | null; id: string; name: string; count: number; equipped: boolean; kind: string; selected: boolean }[]; selected: number };
   /** the steed: `has` once it can be called here (level, single player), `riding` in the saddle, `calling` after the whistle */
   steed: { has: boolean; riding: boolean; calling: boolean };
 };
@@ -255,6 +258,9 @@ export type GameApi = {
   companion: (action?: "feed" | "follow" | "stay" | "greet" | "playbow" | "sniff" | "dig") => { state: string; mode: string; trust: number };
   equip: (uid: string) => void;
   use: (uid: string) => void;
+  /** hotbar: select slot i (0-7), or cycle to the next/previous filled slot */
+  hotbarSelect: (i: number) => void;
+  hotbarCycle: (dir: 1 | -1) => void;
   craft: (id: string) => void;
   /** at the enchanter's lectern: set a modifier on a piece you carry */
   enchant: (uid: string, mod: string) => void;
@@ -872,6 +878,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let buildTurn = 0;
   let buildPiece: Piece | null = null;
   let buildIssue = "";
+  let hotbar: string[] = Array(HOTBAR_SIZE).fill("");
+  let hotbarSelected = 0;
   let chestKey: string | null = null;
   let warmedAt = -Infinity;
   let buildAim: THREE.Vector2 | null = null;
@@ -982,14 +990,37 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const floaters: Floater[] = [];
   const bars = new Map<number, HTMLDivElement>();
 
+  // MP-31 (veyrmarch.ff.mpB): the boss's party size and damage multiplier are the realm's (n_locked, dmg in the boss
+  // JSON); the runner applies the multiplier to what it sends. Solo, flag off and n = 1 are exactly 1.
+  const bossLog: { boss: string; base: number; sent: number; to: string; n: number }[] = [];
+  const partyOf = (id: string | undefined): { n: number; dmg: number } => {
+    const st = id && online && mpB() && !online.realm.solo ? online.boss[id] : undefined;
+    return st && st.n_locked && st.n_locked > 1 ? { n: st.n_locked, dmg: st.dmg ?? 1 } : { n: 1, dmg: 1 };
+  };
+  const scaled = (src: string | undefined, base: number, to: string) => {
+    const m = partyOf(src);
+    if (m.n < 2) return base;
+    const sent = partyDmg(base, m.dmg);
+    bossLog.push({ boss: src ?? "", base, sent, to, n: m.n });
+    if (bossLog.length > 200) bossLog.shift();
+    return sent;
+  };
   const env: BossEnv = {
-    hazard: (q, h) => (q === P ? localHazard(h) : netHazard(q, h)),
+    party: (id) => partyOf(id).n,
+    hazard: (q, h) => {
+      const sent = scaled(h.kind === "rite" ? zoneBoss()?.def.id : undefined, h.dmg, q.cid ?? "self");
+      const hz = sent === h.dmg ? h : { ...h, dmg: sent };
+      return q === P ? localHazard(hz) : netHazard(q, hz);
+    },
     speak: (text) => speak(text, true),
     time: 0,
     player: P,
     hurtPlayer: (d, sx, sz, o) => hurtPlayer(d, sx, sz, o),
     players: () => (online ? [P as PlayerState, ...livePeers()] : [P]),
-    hurt: (q, d, sx, sz, o) => (q === P ? env.hurtPlayer(d, sx, sz, o) : netHurt(q, d, sx, sz, o)),
+    hurt: (q, d, sx, sz, o) => {
+      const sent = scaled(o?.src, d, q.cid ?? "self");
+      return q === P ? env.hurtPlayer(sent, sx, sz, o) : netHurt(q, sent, sx, sz, o);
+    },
     dust, sparks, decals, flashes, beam, audio,
     col: null as unknown as Env["col"],
     groundAt: (x, z) => groundAt(x, z),
@@ -1488,6 +1519,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   // ------------------------------------------------------------ hud
   function snapshot(): Hud {
     learnRecipes();
+    // The hotbar is a view over the inventory: drop assignments the player no
+    // longer owns and refill empty slots deterministically, every snapshot.
+    hotbar = reconcileHotbar(hotbar, items);
+    if (hotbar.length && !hotbar[hotbarSelected]) {
+      const first = hotbar.findIndex(Boolean);
+      if (first >= 0) hotbarSelected = first;
+    }
     const w = mainWeapon();
     const obj = objective();
     let bearing: number | null = null;
@@ -1589,7 +1627,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           waking,
         };
       })() : null,
-      home: P.zone === "over" && mode === "play" && pointInPlot(P.x, P.z, 8) ? {
+      home: P.zone === "over" && mode === "play" ? {
         enabled: homeReady, building, kind: buildKind, removing, status: buildIssue, valid: !!buildPiece && !buildIssue,
         busy: homeBusy, count: homestead.pieces.length, limit: BUILD_LIMIT,
         cost: building ? price(removing && buildPiece ? buildPiece.kind : buildKind, removing).map(({ id, n }) => ({ name: item(id).name, n, have: countOf(items, id) })) : [],
@@ -1601,6 +1639,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           bag: [...new Set(items.filter((s) => !s.equipped && !s.mod && !item(s.def).soulbound && item(s.def).kind !== "key").map((s) => s.def))].map((id) => ({ id, name: item(id).name })),
         } : null,
       } : null,
+      hotbar: {
+        selected: hotbarSelected,
+        slots: hotbar.map((id, i) => {
+          if (!id) return { uid: null, id: "", name: "", count: 0, equipped: false, kind: "", selected: i === hotbarSelected };
+          const d = item(id);
+          return { uid: resolveHotbarSlot(items, id), id, name: d.name, count: countOf(items, id), equipped: items.some((s) => s.def === id && s.equipped), kind: d.kind, selected: i === hotbarSelected };
+        }),
+      },
       steed: { has: level >= STEED_LEVEL && soloSession(), riding, calling: steedCallT > 0 },
     };
   }
@@ -1651,7 +1697,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     loadWorldProp(meshy19Url("shared_prop_drum_a.glb"), world.root, new THREE.Vector3(16, world.groundAt(16, -43), -43), 1, 0.3);
     loadWorldProp(meshy19Url("shared_npc_guardian_mossmound.glb"), world.root, new THREE.Vector3(10, world.groundAt(10, -34), -34), 1, 0);
     addFireAnchors("over", world.root, world.fires);
-    homeView = createHomesteadView(world.col);
+    homeView = createHomesteadView(world.col, (x, z) => groundAt(x, z));
     homeView.refresh(homestead, homeReady);
     world.root.add(homeView.root);
     heldModels.hammer = quality !== "low";
@@ -2718,7 +2764,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         stationNear = st.kind;
         break;
       }
-    if (P.zone === "over" && homeReady && pointInPlot(P.x, P.z, 2)) {
+    if (P.zone === "over" && homeReady) {
       const near = piecesNear(homestead, null, P, 2.8);
       if (near.some((p) => p.kind === "bench")) stationNear = "bench";
       if (building || chestKey) {
@@ -2771,7 +2817,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   function updateBuild() {
-    if (building && (mode !== "play" || P.zone !== "over" || !pointInPlot(P.x, P.z, 2))) building = false;
+    if (building && (mode !== "play" || P.zone !== "over")) building = false;
     if (!building || !homeView) {
       homeView?.preview(null, false);
       return;
@@ -2780,7 +2826,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const fallback = { x: P.x + Math.sin(camYaw) * 3.1, z: P.z + Math.cos(camYaw) * 3.1 };
     const at = aim && (buildAim || Math.hypot(aim.point.x - P.x, aim.point.z - P.z) <= PLOT.reach) ? aim.point : fallback;
     const snapped = snapPiece(buildKind, at.x, at.z, buildTurn);
-    const candidate = removing ? aim?.piece ?? (pointInPlot(at.x, at.z, 1) ? [...piecesNear(homestead, null, at, 1.35)].reverse()[0] : undefined) : snapped;
+    const candidate = removing ? aim?.piece ?? [...piecesNear(homestead, null, at, 1.35)].reverse()[0] : snapped;
     buildPiece = candidate ?? null;
     buildIssue = !candidate ? "Aim at a piece to salvage." : "";
     if (candidate) {
@@ -2789,6 +2835,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       else if (removing) buildIssue = removalIssue(homestead, candidate) ?? "";
       else {
         buildIssue = placementIssue(homestead, candidate, (id) => countOf(items, id)) ?? "";
+        if (!buildIssue) buildIssue = terrainIssue(candidate.kind, loc, candidate.turn, (x, z) => groundAt(x, z)) ?? "";
+        if (!buildIssue && world && world.col.hit(loc.x, loc.z, 0.3)) buildIssue = "Something is in the way.";
         if (!buildIssue && BUILD[candidate.kind].collision?.length) {
           const yaw = candidate.turn * Math.PI / 2;
           const dx = P.x - loc.x, dz = P.z - loc.z;
@@ -2798,7 +2846,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         }
       }
     }
-    homeView.preview(candidate && pointInPlot(piecePoint(candidate).x, piecePoint(candidate).z, 3) ? candidate : null, !buildIssue, removing);
+    homeView.preview(candidate ?? null, !buildIssue, removing);
   }
 
   function build(command: Parameters<GameApi["build"]>[0], kind?: PieceKind) {
@@ -2806,7 +2854,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (mode !== "play" || P.dead) return;
     if (command === "toggle") {
       if (!homeReady) { say("Homesteads are personal to Single Player and do not sync to online realms."); return; }
-      if (!building && (P.zone !== "over" || !pointInPlot(P.x, P.z, 2))) { say("Build inside the fenced homestead south-east of Hearthfen."); return; }
+      if (!building && P.zone !== "over") { say("Build in the open world, within reach."); return; }
       building = !building;
       buildAim = null;
       removing = false;
@@ -4435,6 +4483,30 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     else say("Nothing to heal with. Craft bandages from fibre.");
   }
 
+  /** Hotbar: select a slot. Weapons/tools equip through useItem; a consumable is only highlighted, and pressing its slot again uses it. */
+  function hotbarSelect(i: number) {
+    if (mode !== "play" || chestKey || building) return;
+    if (i < 0 || i >= HOTBAR_SIZE) return;
+    const id = hotbar[i];
+    if (!id) return;
+    const uid = resolveHotbarSlot(items, id);
+    if (!uid) return;
+    const d = item(id);
+    if (hotbarSelected === i && d.kind === "consumable") { useItem(uid); return; }
+    hotbarSelected = i;
+    if (d.slot !== "none") useItem(uid);
+    push();
+  }
+
+  function hotbarCycle(dir: 1 | -1) {
+    if (mode !== "play" || chestKey || building) return;
+    const filled = hotbar.map((id, idx) => (id ? idx : -1)).filter((x) => x >= 0);
+    if (!filled.length) return;
+    const at = filled.indexOf(hotbarSelected);
+    const from = at < 0 ? (dir > 0 ? filled.length - 1 : 0) : at;
+    hotbarSelect(filled[(from + dir + filled.length) % filled.length]);
+  }
+
   // ------------------------------------------------------------ camera
   function titleCam() {
     camPos.set(-22, 9, -34);
@@ -5539,6 +5611,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (e.code === "BracketLeft") { build("previous"); return; }
       if (e.code === "Escape") { build("toggle"); return; }
     }
+    if (e.code.startsWith("Digit")) {
+      const n = Number(e.code.slice(5));
+      if (n >= 1 && n <= HOTBAR_SIZE) { hotbarSelect(n - 1); return; }
+    }
     // Menu screens (title / character create / boot): let the browser handle
     // Tab, Enter and Space natively so menu buttons can be focused and
     // activated with the keyboard. The game bindings below (Tab = bag,
@@ -5612,6 +5688,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   window.addEventListener("keydown", onKeyDown);
   window.addEventListener("keyup", onKeyUp);
   window.addEventListener("blur", onBlur);
+  // Hotbar: the wheel cycles hotbar slots. Renamed (not onWheel) so it does not clash
+  // with CB-06's canvas wheel handler, which steps the lock while a foe is held;
+  // when locked on, the wheel belongs to the lock, not the hotbar.
+  const onHotbarWheel = (e: WheelEvent) => {
+    if (!e.deltaY || mode !== "play" || building || chestKey || lockOn) return;
+    hotbarCycle(e.deltaY > 0 ? 1 : -1);
+  };
+  window.addEventListener("wheel", onHotbarWheel, { passive: true });
   document.addEventListener("visibilitychange", onVis);
   const onLost = (e: Event) => e.preventDefault();
   const onRestored = () => location.reload();
@@ -6982,6 +7066,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const api: GameApi = {
     piecesNear: (kind, radius) => P.zone === "over" ? piecesNear(homestead, kind, P, radius) : [],
     build,
+    hotbarSelect,
+    hotbarCycle,
     aimBuild(x, y) {
       if (!building) return;
       const rect = canvas.getBoundingClientRect();
@@ -7003,6 +7089,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       canvas.removeEventListener("wheel", onWheel);
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("wheel", onHotbarWheel);
       window.removeEventListener("blur", onBlur);
       document.removeEventListener("visibilitychange", onVis);
       renderer.dispose();
@@ -7584,7 +7671,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     /** the server's boss JSON as last heard (enter, heartbeat), beside this client's own boss. `n_locked` and `revive` are null: the server keeps neither today. */
     encounter: (id: string) => {
       const b = bosses.get(id);
-      return online ? { server: online.boss[id] ?? null, n_locked: online.boss[id]?.n_locked ?? null, revive: null, local: b ? { hp: b.hp, max: b.max, st: b.st, puppet: b.puppet, fighting: b.fighting } : null } : null;
+      return online ? { server: online.boss[id] ?? null, damage: bossLog.slice(-60), n_locked: online.boss[id]?.n_locked ?? null, revive: null, local: b ? { hp: b.hp, max: b.max, st: b.st, puppet: b.puppet, fighting: b.fighting } : null } : null;
     },
     /** render-light mode for several software-rendered clients on one machine: draws one frame in `every`; simulation and networking still run every frame */
     renderMin: (every = 12) => {

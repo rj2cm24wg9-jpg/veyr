@@ -2,6 +2,16 @@ import { BoxGeometry, BufferAttribute, Color, ConeGeometry, CylinderGeometry, ty
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { BASE_STATIONS, type BaseStation } from "../data/base-stations.ts";
 
+/** Playable overworld bounds. Mirrors BOUNDS in world/layout.ts; kept here rather than imported because layout.ts pulls in engine/noise through an extensionless import, which node --test cannot resolve — and this module must stay unit-testable. */
+export const WORLD_BOUNDS = { minX: -112, maxX: 236, minZ: -72, maxZ: 212 } as const;
+
+/**
+ * Legacy homestead plot (south-east of Hearthfen). The build grid is no longer
+ * anchored here — pieces are world-anchored (see snapPiece/piecePoint) and can
+ * be placed anywhere in the overworld within reach. PLOT survives for two
+ * reasons only: migrating old plot-relative saves in readHomestead, and the
+ * terrain flattening in engine/terrain.ts that keeps the old plot level.
+ */
 export const PLOT = { x: 6, z: -53, cells: 10, step: 2, height: 2.4, reach: 7 } as const;
 export const BUILD_LIMIT = 240;
 export type PieceKind = string;
@@ -148,8 +158,16 @@ for (const [kind, def] of Object.entries(STONE_PIECES)) registerPiece(kind, def)
 export const storageOf = (kind: PieceKind) => BUILD[kind]?.storage ?? 0;
 export const isWall = (kind: PieceKind) => !!BUILD[kind]?.wall;
 
+/** Build-grid origin: cell lines at x = 2i, z = 2j - 1, so cell centres sit on odd x / even z — exactly where the legacy plot's cells were, so old saves migrate without moving. Mirrored in SQL (vm_home_point reads grid_z from vm_config). */
+export const GRID_Z = -1;
 export const pieceKinds = () => Object.keys(BUILD);
-export type Piece = { kind: PieceKind; i: number; j: number; turn: number; tier?: number };
+/**
+ * A placed piece. i/j are 2 m grid cells on the world-origin grid (i = floor(x / 2),
+ * j = floor(z / 2), with edge pieces rounding one axis — see snapPiece). x/z are the
+ * piece's world centre, written by snapPiece for every new placement; pieces saved
+ * before world-anchored building have no x/z and are migrated in readHomestead.
+ */
+export type Piece = { kind: PieceKind; i: number; j: number; turn: number; tier?: number; x?: number; z?: number };
 export const pieceTier = (p: Piece) => p.tier ?? 1;
 export type Stock = { id: string; n: number };
 export type Homestead = { pieces: Piece[]; chests: Record<string, Stock[]>; bed: string | null };
@@ -162,17 +180,32 @@ export const edgePiece = (kind: PieceKind) => BUILD[kind]?.footprint === "edge";
 export const pointInPlot = (x: number, z: number, margin = 0) =>
   x >= PLOT.x - margin && z >= PLOT.z - margin && x <= PLOT.x + PLOT.cells * PLOT.step + margin && z <= PLOT.z + PLOT.cells * PLOT.step + margin;
 
-export function snapPiece(kind: PieceKind, x: number, z: number, turns: number): Piece {
-  const turn = (turns % 4 + 4) % 4;
-  const a = (x - PLOT.x) / PLOT.step;
-  const b = (z - PLOT.z) / PLOT.step;
-  return { kind, turn, i: edgePiece(kind) && turn % 2 ? Math.round(a) : Math.floor(a), j: edgePiece(kind) && !(turn % 2) ? Math.round(b) : Math.floor(b) };
-}
-
-export function piecePoint(p: Piece) {
+/** World point of a piece saved before world-anchored building (plot-relative i/j). */
+export function legacyPiecePoint(p: Piece) {
   return {
     x: PLOT.x + (p.i + (edgePiece(p.kind) && p.turn % 2 ? 0 : 0.5)) * PLOT.step,
     z: PLOT.z + (p.j + (edgePiece(p.kind) && !(p.turn % 2) ? 0 : 0.5)) * PLOT.step,
+  };
+}
+
+export function snapPiece(kind: PieceKind, x: number, z: number, turns: number): Piece {
+  const turn = (turns % 4 + 4) % 4;
+  const a = x / PLOT.step;
+  const b = (z - GRID_Z) / PLOT.step;
+  const i = edgePiece(kind) && turn % 2 ? Math.round(a) : Math.floor(a);
+  const j = edgePiece(kind) && !(turn % 2) ? Math.round(b) : Math.floor(b);
+  const piece: Piece = { kind, turn, i, j };
+  const at = piecePoint(piece);
+  piece.x = at.x;
+  piece.z = at.z;
+  return piece;
+}
+
+export function piecePoint(p: Piece) {
+  if (typeof p.x === "number" && typeof p.z === "number") return { x: p.x, z: p.z };
+  return {
+    x: (p.i + (edgePiece(p.kind) && p.turn % 2 ? 0 : 0.5)) * PLOT.step,
+    z: GRID_Z + (p.j + (edgePiece(p.kind) && !(p.turn % 2) ? 0 : 0.5)) * PLOT.step,
   };
 }
 
@@ -182,9 +215,9 @@ export function pieceKey(p: Piece) {
 }
 
 function inside(p: Piece) {
-  return !!BUILD[p.kind] && [p.i, p.j, p.turn].every(Number.isInteger) && p.turn >= 0 && p.turn < 4 && p.i >= 0 && p.j >= 0 &&
-    p.i < PLOT.cells + (edgePiece(p.kind) && p.turn % 2 ? 1 : 0) &&
-    p.j < PLOT.cells + (edgePiece(p.kind) && !(p.turn % 2) ? 1 : 0);
+  if (!BUILD[p.kind] || ![p.i, p.j, p.turn].every(Number.isInteger) || p.turn < 0 || p.turn >= 4) return false;
+  const at = piecePoint(p);
+  return at.x >= WORLD_BOUNDS.minX && at.x <= WORLD_BOUNDS.maxX && at.z >= WORLD_BOUNDS.minZ && at.z <= WORLD_BOUNDS.maxZ;
 }
 
 export function piecesNear(plot: Homestead, kind: PieceKind | null, origin: { x: number; z: number }, radius: number) {
@@ -210,9 +243,34 @@ export function price(kind: PieceKind, salvage = false): Stock[] {
   return BUILD[kind].cost.map(([id, n]) => ({ id, n: salvage ? Math.floor(n / 2) : n })).filter(({ n }) => n > 0);
 }
 
+/** Max height variation (metres) a piece tolerates across its footprint. */
+export const MAX_GROUND_VARIATION = 0.8;
+
+/**
+ * Terrain check for a candidate piece: samples the footprint corners (rotated by
+ * the piece's turn) plus the centre through heightAt. Roofs sit on walls, not on
+ * terrain, so they skip it. Returns an issue string or null. Pure except for the
+ * injected heightAt, so the server (which has no terrain) simply does not call it.
+ */
+export function terrainIssue(kind: PieceKind, at: { x: number; z: number }, turn: number, heightAt: (x: number, z: number) => number): string | null {
+  if (!BUILD[kind] || BUILD[kind].footprint === "roof") return null;
+  const yaw = turn * Math.PI / 2;
+  const c = Math.cos(yaw);
+  const s = Math.sin(yaw);
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (const [dx, dz] of [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
+    const h = heightAt(at.x + dx * c + dz * s, at.z - dx * s + dz * c);
+    if (!Number.isFinite(h)) return "Ground is too uneven here.";
+    lo = Math.min(lo, h);
+    hi = Math.max(hi, h);
+  }
+  return hi - lo > MAX_GROUND_VARIATION ? "Ground is too uneven here." : null;
+}
+
 export function placementIssue(plot: Homestead, p: Piece, count?: (id: string) => number) {
-  if (!inside(p)) return "Aim inside the plot.";
-  if (plot.pieces.length >= BUILD_LIMIT) return "The plot is full.";
+  if (!inside(p)) return "That is beyond the edge of the world.";
+  if (plot.pieces.length >= BUILD_LIMIT) return "You have built as much as the land will hold.";
   const key = pieceKey(p);
   if (plot.pieces.some((q) => pieceKey(q) === key)) return "That snap point is occupied.";
   if (p.kind === "roof" && !plot.pieces.some((q) => supports(q, p))) return "A roof needs a wall or doorway along one edge.";
@@ -232,16 +290,36 @@ export function readHomestead(value: unknown): Homestead {
   if (!value || typeof value !== "object") return out;
   const raw = value as Partial<Homestead>;
   const keys = new Set<string>();
+  // oldKey -> newKey for pieces migrated off the legacy plot grid, so chest
+  // contents and the bed respawn follow the piece to its new key.
+  const remapped = new Map<string, string>();
   if (Array.isArray(raw.pieces)) for (const p of raw.pieces) {
-    if (!p || !inside(p) || keys.has(pieceKey(p))) continue;
-    keys.add(pieceKey(p));
-    out.pieces.push({ kind: p.kind, i: p.i, j: p.j, turn: p.turn, ...(Number.isSafeInteger(p.tier) && p.tier! > 0 ? { tier: p.tier } : {}) });
+    if (!p || !BUILD[p.kind] || ![p.i, p.j, p.turn].every(Number.isInteger) || p.turn < 0 || p.turn >= 4) continue;
+    const tier = Number.isSafeInteger(p.tier) && p.tier! > 0 ? { tier: p.tier } : {};
+    let piece: Piece;
+    let oldKey: string | null = null;
+    if (typeof p.x === "number" && typeof p.z === "number" && Number.isFinite(p.x) && Number.isFinite(p.z)) {
+      piece = { kind: p.kind, i: p.i, j: p.j, turn: p.turn, x: p.x, z: p.z, ...tier };
+      if (!inside(piece)) continue;
+    } else {
+      // Legacy plot-relative save: the piece's world point comes from the old
+      // plot origin; re-snap it onto the world-origin grid, keeping its place.
+      oldKey = pieceKey(p as Piece);
+      piece = snapPiece(p.kind, legacyPiecePoint(p as Piece).x, legacyPiecePoint(p as Piece).z, p.turn);
+      piece = { ...piece, ...tier };
+      if (!inside(piece)) continue;
+      if (oldKey !== pieceKey(piece)) remapped.set(oldKey, pieceKey(piece));
+    }
+    if (keys.has(pieceKey(piece))) continue;
+    keys.add(pieceKey(piece));
+    out.pieces.push(piece);
     if (out.pieces.length === BUILD_LIMIT) break;
   }
   for (const p of out.pieces) {
     const key = pieceKey(p);
-    if (p.kind === "bed" && raw.bed === key) out.bed = key;
-    const stock = raw.chests?.[key];
+    const oldKey = [...remapped.entries()].find(([, next]) => next === key)?.[0];
+    if (p.kind === "bed" && (raw.bed === key || (oldKey && raw.bed === oldKey))) out.bed = key;
+    const stock = raw.chests?.[key] ?? (oldKey ? raw.chests?.[oldKey] : undefined);
     if (storageOf(p.kind) && Array.isArray(stock)) out.chests[key] = stock.filter((s) => s && typeof s.id === "string" && Number.isSafeInteger(s.n) && s.n > 0);
   }
   return out;

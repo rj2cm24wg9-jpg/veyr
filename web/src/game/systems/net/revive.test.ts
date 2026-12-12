@@ -115,3 +115,24 @@ test("Cookie and Finlay use the threat table only in a locked party; Game scales
   const g = readFileSync(new URL("../../Game.ts", import.meta.url), "utf8");
   assert.ok(g.includes("partyDmg(base, m.dmg)") && g.includes("const sent = scaled(o?.src, d,") && g.includes("damage: bossLog.slice(-60)"));
 });
+
+test("ParryGate: the runner asks at most every 0.3 s and not while the boss is immune (MP-32)", async () => {
+  const { ParryGate, PARRY } = await import("./events.ts");
+  const g = new ParryGate();
+  assert.equal(g.ask("boe", 1000), true);
+  assert.equal(g.ask("boe", 1100), false, "inside 0.3 s");
+  assert.equal(g.ask("boe", 1000 + PARRY.rateMs), true);
+  g.granted("boe", 2000);
+  assert.equal(g.ask("boe", 2000 + PARRY.immuneMs - 1), false, "immune for 8 s");
+  assert.equal(g.ask("finlay", 2100), true, "each boss on its own");
+  assert.equal(g.ask("boe", 2000 + PARRY.immuneMs), true);
+  g.granted("boe", 20000);
+  g.reset("boe");
+  assert.equal(g.ask("boe", 20001), true, "a new fight starts clean");
+});
+
+test("Game staggers a boss on a parry only when the realm grants it, with mpB (MP-32)", () => {
+  const g = readFileSync(new URL("../../Game.ts", import.meta.url), "utf8");
+  assert.match(g, /if \(pb && mpB\(\) && !o\.realm\.solo\) \{[\s\S]{0,700}"vm_parry"[\s\S]{0,400}if \(!a\?\.granted\) return;\s*\n\s*parryGate\.granted\(id, Date\.now\(\)\);\s*\n\s*pb\.parry\(t\);/);
+  assert.ok(g.includes("if (pb) pb.parry(t);"), "the old path is kept for the flag off");
+});

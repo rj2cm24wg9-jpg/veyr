@@ -12,7 +12,10 @@ export async function installIbl(renderer: THREE.WebGLRenderer, scene: THREE.Sce
   const env = pmrem.fromEquirectangular(hdr).texture;
   env.name = "polyhaven-toposcope-sunset-ibl";
   scene.environment = env;
-  scene.environmentIntensity = 0.28;
+  // LIGHTING-01: was 0.28 — the sunset HDR already adds warm ambient on top of
+  // the hemisphere light, so a lower intensity keeps PBR reflections without
+  // double-lighting every sunlit surface.
+  scene.environmentIntensity = 0.18;
   hdr.dispose();
   pmrem.dispose();
   return env;

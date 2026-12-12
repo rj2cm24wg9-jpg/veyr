@@ -1,0 +1,55 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "../../..");
+const read = (p: string) => readFileSync(join(root, p), "utf8");
+
+// LIGHTING-01 regression: the daylight stack (sun + hemisphere + sunset IBL +
+// exposure + grade shadow lift + painted tint) used to clip sunlit surfaces to
+// white and wash shadows grey. These bounds keep the whole stack inside one
+// coherent budget without touching the night keys, so night stays dark.
+
+test("lighting budget: daylight sun/hemi/exposure stay inside the LIGHTING-01 budget", () => {
+  const src = read("src/game/Game.ts");
+  const block = src.slice(src.indexOf("const TIME_KEYS"), src.indexOf("];", src.indexOf("const TIME_KEYS")));
+  const rows = [...block.matchAll(/\{ h: ([\d.]+), el: [-\d.]+, sun: 0x[0-9a-f]+, si: ([\d.]+), hs: 0x[0-9a-f]+, hg: 0x[0-9a-f]+, hi: ([\d.]+), zen: 0x[0-9a-f]+, hor: 0x[0-9a-f]+, fog: 0x[0-9a-f]+, ex: ([\d.]+) \}/g)]
+    .map((m) => ({ h: Number(m[1]), si: Number(m[2]), hi: Number(m[3]), ex: Number(m[4]) }));
+  assert.equal(rows.length, 9, `expected 9 TIME_KEYS rows, got ${rows.length}`);
+  for (const r of rows) {
+    if (r.h >= 6.2 && r.h <= 19.4) {
+      assert.ok(r.si <= 2.7, `daylight sun at h=${r.h} is ${r.si}, over the 2.7 budget`);
+      assert.ok(r.hi <= 0.9, `daylight hemi at h=${r.h} is ${r.hi}, over the 0.9 budget`);
+      assert.ok(r.ex <= 1.0, `daylight exposure at h=${r.h} is ${r.ex}, over 1.0`);
+    } else {
+      // night must stay dark: the fix rebalances day, it does not brighten night
+      assert.ok(r.si <= 0.15, `night sun at h=${r.h} is ${r.si}`);
+      assert.ok(r.hi <= 0.25, `night hemi at h=${r.h} is ${r.hi}`);
+    }
+  }
+});
+
+test("lighting budget: interiors never expose brighter than the overworld", () => {
+  const src = read("src/game/Game.ts");
+  assert.ok(!src.includes("exposure = 1.5"), "open-sky interior exposure 1.5 is back");
+  assert.ok(!src.includes("exposure = court ? 1.15 : 1.32"), "interior exposure 1.15/1.32 is back");
+  const indoor = (src.match(/exposure = 0\.95;/g) ?? []).length;
+  assert.ok(indoor >= 2, `expected the two indoor branches at exposure 0.95, found ${indoor}`);
+});
+
+test("lighting budget: IBL, sky, grade lift and painted tint stay halved", () => {
+  const ibl = Number(read("src/game/engine/ibl.ts").match(/environmentIntensity = ([\d.]+)/)?.[1]);
+  assert.ok(ibl <= 0.2, `IBL environmentIntensity is ${ibl}, over 0.2`);
+  const sky = Number(read("src/game/engine/sky.ts").match(/rayleigh\.value = THREE\.MathUtils\.lerp\(0\.035, ([\d.]+), 1 - night\)/)?.[1]);
+  assert.ok(sky <= 1.2, `day rayleigh is ${sky}, over 1.2`);
+  const post = read("src/game/engine/post.ts");
+  const lift = Number(post.match(/col \* sh \* ([\d.]+)/)?.[1]);
+  assert.ok(lift <= 0.25, `grade shadow lift is ${lift}, over 0.25`);
+  const add = Number(post.match(/col \+= vec3\(([\d.]+), [\d.]+, [\d.]+\) \* sh \* sh/)?.[1]);
+  assert.ok(add <= 0.03, `grade shadow additive is ${add}, over 0.03`);
+  const kit = read("src/game/engine/kit.ts");
+  assert.ok(kit.includes("mix(vec3(0.035, 0.024, 0.014)"), "painted hemisphere tint is not the halved LIGHTING-01 value");
+  assert.ok(!kit.includes("mix(vec3(0.075, 0.05, 0.03)"), "painted hemisphere tint 0.075 is back");
+});

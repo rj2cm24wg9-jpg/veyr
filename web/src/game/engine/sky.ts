@@ -49,7 +49,9 @@ export function buildSky(): Sky {
       // Rayleigh is deliberately reduced after sunset: the old gradient kept too
       // much warm daylight in the horizon and made the night captures read as dusk.
       uniforms.turbidity.value = THREE.MathUtils.lerp(8, 2.4, 1 - night);
-      uniforms.rayleigh.value = THREE.MathUtils.lerp(0.035, 1.8, 1 - night);
+      // LIGHTING-01: day rayleigh was 1.8 (three.js Sky example default is 1),
+      // which blew the daytime sky out to near-white. 1.1 keeps the blue.
+      uniforms.rayleigh.value = THREE.MathUtils.lerp(0.035, 1.1, 1 - night);
       uniforms.mieCoefficient.value = THREE.MathUtils.lerp(0.0002, 0.006, 1 - night);
       uniforms.mieDirectionalG.value = THREE.MathUtils.lerp(0.55, 0.8, 1 - night);
       (uniforms.sunPosition.value as THREE.Vector3).copy(sunDir).multiplyScalar(1000);

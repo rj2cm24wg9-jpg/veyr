@@ -37,3 +37,16 @@ test("Scatter.cull: distance bands thin instance count and restore when near", (
   assert.equal(mesh.count, 10);
   assert.equal(mesh.visible, true);
 });
+
+test("Scatter.cull: distance 0 hides everything (Low grass ring)", () => {
+  const { sc, mesh } = build();
+  sc.cull(32, 32, 100);
+  assert.equal(mesh.visible, true);
+  assert.equal(mesh.count, 10);
+  // Low passes a grass distance of 0: nothing draws, instead of a quarter of every tuft within 36 m
+  sc.cull(32, 32, 0);
+  assert.equal(mesh.visible, false);
+  sc.cull(32, 32, 100);
+  assert.equal(mesh.visible, true);
+  assert.equal(mesh.count, 10);
+});

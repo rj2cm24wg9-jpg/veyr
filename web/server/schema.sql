@@ -2238,7 +2238,7 @@ begin
       and m.last_seen > now() - interval '20 seconds' and vm_dist(m.x, m.z, v_def.x, v_def.z) <= v_def.reach;
   v_n := least(4, greatest(1, v_n));
   v_max := round((v_def.hp * (1 + v_def.scale * (v_n - 1)))::numeric)::int;
-  v_b := v_b || jsonb_build_object('hp', v_max, 'max', v_max, 'dead', false, 'fight', coalesce((v_b->>'fight')::int, 0) + 1, 'roster', v_roster);
+  v_b := (v_b - 'stagger_at' - 'parry_at') || jsonb_build_object('hp', v_max, 'max', v_max, 'dead', false, 'fight', coalesce((v_b->>'fight')::int, 0) + 1, 'roster', v_roster);
   -- MP-30: a world that asked for the strict rule (veyrmarch.ff.mpB) runs the encounter system: the party is the
   -- members who have joined from inside the arena in the last 10 s (at least the one who asked), the size is locked
   -- in the boss JSON and the party table (Config A, data) sizes the health. Everyone else keeps the rule above.
@@ -2357,6 +2357,44 @@ begin
   if v_chg then update vm_worlds set boss = boss || jsonb_build_object(v_def.id, v_b), updated_at = now() where id = p_world; end if;
   return jsonb_build_object('ok', true, 'locked', true, 'n_locked', v_n, 'max', v_max, 'hp', v_hp, 'fight', v_fight, 'counted', v_counted,
                             'frozen', v_age > 20, 'boss', v_b);
+end $$;
+
+-- ------------------------------------------------------------------ MP-32: four players cannot stun-lock a boss
+-- MP design §4.5 and §2.3 B. The zone's runner, which holds the lease, asks before it staggers a boss on a parry: the
+-- realm answers granted or denied and the runner staggers only on a granted one. Denied: the caller is not the
+-- lease holder, the boss is not in a live fight, the parrying player is not in the arena (saved place, seen lately),
+-- the blow they parried was sent more than 1.5 s ago (the runner reports its age), another call came within 0.3 s, or
+-- the boss was staggered by a parry less than 8 s ago, whoever parried and whatever the party size. State lives in the
+-- boss JSON (`stagger_at`, `parry_at`), so a reload or a new runner keeps it; a new fight clears it. No new table.
+create or replace function vm_parry(p_player uuid, p_secret text, p_world uuid, p_char uuid, p_boss text, p_by uuid, p_age int default 0) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_def vm_bosses; v_w vm_worlds; v_b jsonb; v_lease jsonb; v_by vm_members; v_now double precision := extract(epoch from now()); v_last double precision;
+begin
+  perform vm_own_char(p_player, p_secret, p_char);
+  perform vm_member(p_world, p_char);
+  select * into v_def from vm_bosses where id = coalesce(p_boss, 'cookie');
+  if not found then raise exception 'Unknown foe'; end if;
+  select * into v_w from vm_worlds where id = p_world for update;
+  v_lease := vm_lease_of(p_world, v_def.zone);
+  if v_lease is null or (v_lease ->> 'ch')::uuid is distinct from p_char then
+    return jsonb_build_object('ok', true, 'granted', false, 'why', 'lease');
+  end if;
+  v_b := v_w.boss -> v_def.id;
+  if v_b is null or coalesce((v_b ->> 'dead')::boolean, false) or coalesce((v_b ->> 'hp')::numeric, 0) <= 0 then
+    return jsonb_build_object('ok', true, 'granted', false, 'why', 'dead');
+  end if;
+  select * into v_by from vm_members where world_id = p_world and character_id = p_by and left_at is null;
+  if not found or not vm_enc_here(v_by, v_def) then return jsonb_build_object('ok', true, 'granted', false, 'why', 'away'); end if;
+  if p_age is null or p_age < 0 or p_age > 1500 then return jsonb_build_object('ok', true, 'granted', false, 'why', 'window'); end if;
+  v_last := coalesce((v_b ->> 'parry_at')::double precision, 0);
+  if v_now - v_last < 0.3 then return jsonb_build_object('ok', true, 'granted', false, 'why', 'rate'); end if;
+  v_last := coalesce((v_b ->> 'stagger_at')::double precision, 0);
+  if v_now - v_last < 8 then
+    update vm_worlds set boss = boss || jsonb_build_object(v_def.id, v_b || jsonb_build_object('parry_at', v_now)) where id = p_world;
+    return jsonb_build_object('ok', true, 'granted', false, 'why', 'immune', 'immune_s', round((8 - (v_now - v_last))::numeric, 1));
+  end if;
+  update vm_worlds set boss = boss || jsonb_build_object(v_def.id, v_b || jsonb_build_object('parry_at', v_now, 'stagger_at', v_now)) where id = p_world;
+  return jsonb_build_object('ok', true, 'granted', true, 'immune_s', 8);
 end $$;
 
 create or replace function vm_died(p_player uuid, p_secret text, p_world uuid, p_char uuid) returns jsonb
@@ -2694,7 +2732,7 @@ do $$
 declare f record; api text[] := array['vm_register','vm_profile','vm_create_character','vm_import_character','vm_delete_character','vm_character',
   'vm_create_world','vm_join','vm_enter','vm_heartbeat','vm_leave','vm_gather','vm_craft','vm_equip','vm_use','vm_trade','vm_loot',
   'vm_world_flag','vm_char_flag','vm_member_flag','vm_boss_hit','vm_boss_reset','vm_died','vm_leave_world','vm_kick','vm_rest','vm_delete_world','vm_enchant',
-  'vm_quest','vm_quest_sync','vm_buy','vm_sell','vm_travel','vm_shrine_rest','vm_mine','vm_claim_runner','vm_peer_sessions','vm_mob_engage','vm_mob_killed','vm_mob_reward','vm_boss_rules','vm_down','vm_revive_start','vm_revive_finish','vm_revive_cancel','vm_down_status','vm_encounter_join'];
+  'vm_quest','vm_quest_sync','vm_buy','vm_sell','vm_travel','vm_shrine_rest','vm_mine','vm_claim_runner','vm_peer_sessions','vm_mob_engage','vm_mob_killed','vm_mob_reward','vm_boss_rules','vm_down','vm_revive_start','vm_revive_finish','vm_revive_cancel','vm_down_status','vm_encounter_join','vm_parry'];
 begin
   for f in select p.oid::regprocedure as sig, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
            where n.nspname = 'public' and p.proname like 'vm\_%' loop

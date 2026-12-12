@@ -11,6 +11,7 @@ import { DAGGER, QUICKSTEP, daggerDuration, openingMul } from "./systems/combat/
 import { GUARD_BREAK_STAGGER, guardBroken, openRiposte, riposteFor } from "./systems/combat/riposte";
 import { attackDuration, attackOf, attackStamina } from "./systems/combat/movesets";
 import { axeAttack, axeDuration } from "./systems/combat/axe";
+import { specialFor, specialOf, type SpecialKind } from "./systems/combat/charged-run";
 import { rollFor, rollSpeedMul } from "./systems/combat/equip-load";
 import { BARE_BLOCK, HYPER_DAMAGE, blockOf, gsAttack, gsDuration, hyperActive } from "./systems/combat/greatsword";
 import { feelFor } from "./systems/combat/feel";
@@ -787,6 +788,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let weightX = 0;
   /** CB-12: speed scale of the roll in progress, so a longer roll covers the same ground */
   let rollMul = 1;
+  /** CB-13: the special the swing in progress is (a running or a charged blow), or null */
+  let swingSpecial: SpecialKind | null = null;
   let respawnShrine = false;
   /** shrines this character has rested at in this world (fast travel targets), and where it wakes */
   const discovered = new Set<string>(["hearthfen"]);
@@ -3560,7 +3563,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const axeOn = w.family === "axe" && ff("cb10");
     // CB-11: with veyrmarch.ff.cb11 on, greatswords swing their own slow moveset
     const gsOn = w.family === "greatsword" && ff("cb11");
-    const msDef = axeOn ? axeAttack(slotNow) : gsOn ? gsAttack(slotNow) : msOn ? attackOf(w.family, slotNow) : undefined;
+    // CB-13: with veyrmarch.ff.cb13 on, a full-held heavy is a charged attack and a sprinting light a running one
+    const spKind = ff("cb13") ? specialFor(w.family, heavy, P.holdT, P.sprint, Math.hypot(P.vx, P.vz)) : undefined;
+    const spDef = spKind ? specialOf(w.family, spKind) : undefined;
+    swingSpecial = spDef && spKind ? spKind : null;
+    const msDef = spDef ? spDef : axeOn ? axeAttack(slotNow) : gsOn ? gsAttack(slotNow) : msOn ? attackOf(w.family, slotNow) : undefined;
     const spend = msDef ? attackStamina(msDef, heavy ? w.stamHeavy : w.stamLight, heavy, MODIFIERS[mainMod()]?.stam ?? 0) : cost;
     if (msDef && P.stam < spend * 0.5) {
       say("Out of breath");
@@ -3572,12 +3579,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     // CB-09: with veyrmarch.ff.cb09 on, daggers use their own quicker moveset
     const dagger = w.family === "dagger" && ff("cb09");
     if (heavy) {
-      startAction("heavy", axeOn ? axeDuration("heavy") : gsOn ? gsDuration("heavy") : dagger ? daggerDuration("heavy") : msDef ? attackDuration(w.family, "heavy") : 0.62 * swingScale(w), hitWindow("heavy", w.id !== "wpn_fists").at);
+      startAction("heavy", spDef ? spDef.dur : axeOn ? axeDuration("heavy") : gsOn ? gsDuration("heavy") : dagger ? daggerDuration("heavy") : msDef ? attackDuration(w.family, "heavy") : 0.62 * swingScale(w), hitWindow("heavy", w.id !== "wpn_fists").at);
       P.combo = 0;
     } else {
       P.combo = step;
       const a: HumanAction = P.combo === 1 ? "light1" : P.combo === 2 ? "light2" : "light3";
-      startAction(a, axeOn ? axeDuration(a as "light1") : gsOn ? gsDuration(a as "light1") : dagger ? daggerDuration(a as "light1") : msDef ? attackDuration(w.family, a) : (P.combo === 3 ? 0.5 : 0.38) * swingScale(w), hitWindow(a, w.id !== "wpn_fists").at);
+      startAction(a, spDef ? spDef.dur : axeOn ? axeDuration(a as "light1") : gsOn ? gsDuration(a as "light1") : dagger ? daggerDuration(a as "light1") : msDef ? attackDuration(w.family, a) : (P.combo === 3 ? 0.5 : 0.38) * swingScale(w), hitWindow(a, w.id !== "wpn_fists").at);
     }
     swingCues(-1, 0);
   }
@@ -3626,15 +3633,16 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const dgDef = w.family === "dagger" && ff("cb09") ? (heavy ? DAGGER.heavy : DAGGER.light[Math.max(0, Math.min(2, Number(P.action.slice(5)) - 1))]) : undefined;
     const axDef = w.family === "axe" && ff("cb10") ? axeAttack(swingSlot) : undefined;
     const gsDef = w.family === "greatsword" && ff("cb11") ? gsAttack(swingSlot) : undefined;
-    const reach = w.range + (gsDef ? gsDef.reach : axDef ? axDef.reach : dgDef ? dgDef.reach : msDef ? msDef.reach : heavy ? 0.9 : 0.7);
-    const arc = gsDef?.arc ?? axDef?.arc ?? dgDef?.arc ?? msDef?.arc ?? (heavy ? (w.family === "axe" ? 2.3 : 1.7) : w.family === "spear" ? 0.8 : 1.2);
+    const spDef = swingSpecial && ff("cb13") ? specialOf(w.family, swingSpecial) : undefined;
+    const reach = w.range + (spDef ? spDef.reach : gsDef ? gsDef.reach : axDef ? axDef.reach : dgDef ? dgDef.reach : msDef ? msDef.reach : heavy ? 0.9 : 0.7);
+    const arc = spDef?.arc ?? gsDef?.arc ?? axDef?.arc ?? dgDef?.arc ?? msDef?.arc ?? (heavy ? (w.family === "axe" ? 2.3 : 1.7) : w.family === "spear" ? 0.8 : 1.2);
     const fx = Math.sin(P.yaw);
     const fz = Math.cos(P.yaw);
     const ax = P.x + fx * 0.5;
     const az = P.z + fz * 0.5;
     let hits = 0;
     let swingCrit = false;
-    const chain = gsDef ? gsDef.dmgMul : axDef ? axDef.dmgMul : dgDef ? dgDef.dmgMul : msDef ? msDef.dmgMul : P.action === "light3" ? 1.2 : 1;
+    const chain = spDef ? spDef.dmgMul : gsDef ? gsDef.dmgMul : axDef ? axDef.dmgMul : dgDef ? dgDef.dmgMul : msDef ? msDef.dmgMul : P.action === "light3" ? 1.2 : 1;
     // level, the Black Knight's Oath and a Finlay riposte all add to the weapon's own number
     const ripOld = riposte > 0 ? (w.id === "wpn_finlay_longsword" ? 2 : 1) + tm.riposte : 1;
     // CB-04: with the flag on, any parry opens a 0.8 s riposte for the next light blow; the larger of the two applies
@@ -4707,7 +4715,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         canMove = k > 0.7;
         speedMul = 0.35;
         if (!P.hitDone && P.at >= P.dur * P.hitAt * 0.95) {
-          const lunge = P.action === "heavy" ? 2.4 : 1.5;
+          const spL = swingSpecial && ff("cb13") ? specialOf(mainWeapon().family, swingSpecial) : undefined;
+          const lunge = spL ? spL.lunge : P.action === "heavy" ? 2.4 : 1.5;
           P.kx += Math.sin(P.yaw) * lunge;
           P.kz += Math.cos(P.yaw) * lunge;
         }

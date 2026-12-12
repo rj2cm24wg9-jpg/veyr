@@ -18,6 +18,14 @@ import { atHomesteadBench, changeHomestead, craftAtHomestead, homesteadBed, load
 
 const API = new Set(REALM_API);
 /** Calls that make or remove a character or world: they resolve only once the save holds the result. */
+/**
+ * Calls that only keep routine state fresh (where you stand, your health, play time, leases and engagements).
+ * Each save is a snapshot of the whole database that holds the main thread for a noticeable moment (about
+ * 100 ms on a desktop, several times that on a phone), so these do not ask for one on their own: they are
+ * written with the next real change, when the page is hidden, or at the latest after ROUTINE_SAVE_MS.
+ */
+const ROUTINE = new Set(["vm_heartbeat", "vm_claim_runner", "vm_mob_engage", "vm_down_status", "vm_encounter_join", "vm_boss_rules"]);
+const ROUTINE_SAVE_MS = 60000;
 const LASTING = new Set(["vm_create_character", "vm_import_character", "vm_delete_character", "vm_create_world", "vm_join", "vm_leave_world", "vm_delete_world"]);
 
 function hash(s: string) {
@@ -243,6 +251,7 @@ export function soloBackend(): Promise<SoloBackend> {
     let writing: Promise<void> | null = null;
     let soon: ReturnType<typeof setTimeout> | null = null;
     let since = 0;
+    let lazy = false;
     const writeSnapshot = async () => {
       const upTo = changes;
       const dump = await queue(() => pg.dumpDataDir("gzip"));
@@ -253,6 +262,7 @@ export function soloBackend(): Promise<SoloBackend> {
       if (!durable) return;
       if (soon) clearTimeout(soon);
       soon = null;
+      lazy = false;
       const want = changes;
       while (saved < want) {
         writing ??= writeSnapshot().finally(() => (writing = null));
@@ -265,18 +275,28 @@ export function soloBackend(): Promise<SoloBackend> {
         }
       }
     };
-    const changed = () => {
+    const changed = (routine = false) => {
       changes++;
       if (!durable) return;
       const now = Date.now();
-      if (!soon) since = now;
-      else clearTimeout(soon);
+      if (routine) {
+        // a save already on its way takes this change with it; otherwise it waits for a real one
+        if (!soon) {
+          lazy = true;
+          soon = setTimeout(() => void persist(), ROUTINE_SAVE_MS);
+        }
+        return;
+      }
+      if (!soon || lazy) since = now;
+      if (soon) clearTimeout(soon);
+      lazy = false;
       // shortly after the last change, and at least every 10 s while changes keep coming
       soon = setTimeout(() => void persist(), now - since > 10000 ? 0 : 1500);
     };
-    const run = <T>(fn: () => Promise<T>) => {
+    const run = <T>(fn: () => Promise<T>, routine = false) => {
       const p = queue(fn);
-      void p.then(changed, changed);
+      const mark = () => changed(routine);
+      void p.then(mark, mark);
       return p;
     };
     if (typeof document !== "undefined") {
@@ -356,7 +376,7 @@ export function soloBackend(): Promise<SoloBackend> {
             const err = e as { message?: string; code?: string };
             throw new RealmError(err.message ?? String(e), err.code ?? "");
           }
-        });
+        }, ROUTINE.has(fn));
         // a character or world is only reported as made or removed once that is saved on this device
         return LASTING.has(fn) ? done.then(async (r) => (await persist(), r)) : done;
       },

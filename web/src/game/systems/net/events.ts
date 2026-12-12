@@ -423,3 +423,34 @@ export class ThreatTable {
     return this.cur;
   }
 }
+
+/**
+ * MP-32 (veyrmarch.ff.mpB): the runner asks the realm (vm_parry) before it staggers a boss on a parry, and staggers
+ * only when it is granted. This gate keeps the runner itself from spamming the realm: nothing within 0.3 s of the last
+ * question, nothing while the boss is immune (8 s after a granted stagger). The realm checks the same again.
+ */
+export const PARRY = { rateMs: 300, immuneMs: 8000, windowMs: 1500 };
+
+export class ParryGate {
+  private asked = new Map<string, number>();
+  private until = new Map<string, number>();
+
+  /** may the runner ask about `boss` at `now` (ms)? Records the question when it may. */
+  ask(boss: string, now: number): boolean {
+    if (now < (this.until.get(boss) ?? 0)) return false;
+    if (now - (this.asked.get(boss) ?? -1e9) < PARRY.rateMs) return false;
+    this.asked.set(boss, now);
+    return true;
+  }
+
+  /** the realm granted: the boss is immune for 8 s */
+  granted(boss: string, now: number) {
+    this.until.set(boss, now + PARRY.immuneMs);
+  }
+
+  /** a new fight */
+  reset(boss: string) {
+    this.until.delete(boss);
+    this.asked.delete(boss);
+  }
+}

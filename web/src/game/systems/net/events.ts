@@ -324,3 +324,32 @@ export class ReviveChannel {
     return this.target ? REVIVE.hitTaken : 1;
   }
 }
+
+/**
+ * MP-30 (veyrmarch.ff.mpB): each client tells the realm when it is inside a boss's arena (vm_encounter_join), as it
+ * crosses in and then every few seconds while it stays, so the party size no longer waits on a heartbeat. The realm
+ * locks the size (n_locked), lets it grow for 20 s and freezes it. Pure: the game says whether it is inside.
+ */
+export const ENCOUNTER = { rejoinMs: 5000 };
+
+export class EncounterJoiner {
+  private waited = Infinity;
+  private asking = false;
+
+  /** advance by `dtMs`; true when a join should be sent now (at once on entering, then every rejoinMs) */
+  due(dtMs: number, inside: boolean): boolean {
+    if (!inside) {
+      this.waited = Infinity;
+      return false;
+    }
+    this.waited += dtMs;
+    if (this.asking || this.waited < ENCOUNTER.rejoinMs) return false;
+    this.waited = 0;
+    this.asking = true;
+    return true;
+  }
+
+  done() {
+    this.asking = false;
+  }
+}

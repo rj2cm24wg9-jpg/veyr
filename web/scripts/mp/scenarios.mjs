@@ -11,7 +11,8 @@ const BOSS = {
   grave_king: { zone: "citadel", x: 0, z: 112, r: 16, reach: 36, hp: 2600, scale: 0.65, out: [0, 60] },
 };
 /** today's rule (bosses.ts bossHp, vm_boss_reset): each fighter past the first adds `scale` of the base */
-const bossHp = (b, n) => Math.round(b.hp * (1 + b.scale * (n - 1)));
+const bossHp = (b, n) => (process.env.MP_STAGE_B === "1" ? Math.round(b.hp * [1, 2, 3.1, 4.3][n - 1]) : Math.round(b.hp * (1 + b.scale * (n - 1))));
+// (MP-30: with veyrmarch.ff.mpB the realm sizes a fight from the party table, Config A: 1.0 / 2.0 / 3.1 / 4.3)
 const SPOTS = [[3, -6], [-3, -6], [5, -3], [-5, -3]];
 /** Added to every time limit: the driver reads state by polling four pages, which costs up to about this much. */
 const SLACK = 500;

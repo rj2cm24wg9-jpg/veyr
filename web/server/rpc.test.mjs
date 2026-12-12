@@ -3467,3 +3467,113 @@ test("MP-14 solo and the API surface (MPT-26)", async () => {
   assert.equal((await downCall(lone, worldXZ("over", 2, -22))).why, "solo", "a world with nobody else: death works as it always has");
   assert.equal((await one("select downed_at from vm_members where character_id = $1", [lone.c.id])).downed_at, null, "nothing was recorded");
 });
+
+// ---- MP-30: boss fights scale with the party (vm_encounter_join, n_locked, the 20 s grace, the disconnect rule)
+const BOE_AT = (i) => worldXZ("kennel", BOSSES.boe.x + [[3, 0], [5, 5], [-2, 0], [0, 8]][i][0], BOSSES.boe.z + [[3, 0], [5, 5], [-2, 0], [0, 8]][i][1]);
+const encJoin = (who, i, boss = "boe", at = BOE_AT(i)) => call("vm_encounter_join", { ...who.args, p_boss: boss, p_x: at[0], p_z: at[1] });
+const bossJson = async (w, id = "boe") => (await one("select boss -> $2 as b from vm_worlds where id = $1", [w, id])).b;
+const CFG_A = [1.0, 2.0, 3.1, 4.3];
+const lockAged = (w, s, id = "boe") => db.exec(`update vm_worlds set boss = jsonb_set(boss, '{${id},lock_at}', to_jsonb(extract(epoch from now()) - ${s})) where id = '${w}'`);
+async function rulesParty(n, joined = n) {
+  const p = await party(n);
+  await call("vm_boss_rules", p.lead.args);
+  for (let i = 0; i < joined; i++) assert.equal((await encJoin(p.all[i], i)).ok, true, "joined " + i);
+  return p;
+}
+
+for (const n of [1, 2, 3, 4]) {
+  test(`MP-30 the lock sizes the fight for ${n} (Config A, data), solo exactly as today`, async () => {
+    const boe = BOSSES.boe;
+    const { lead } = await rulesParty(n);
+    const boss = await call("vm_boss_reset", { ...lead.args, p_boss: "boe" });
+    const b = boss.boe;
+    const want = Math.round(boe.hp * CFG_A[n - 1]);
+    assert.deepEqual([b.n_locked, b.max, b.hp, b.fight], [n, want, want, 2]);
+    assert.ok(b.lock_at > 0);
+    if (n === 1) assert.equal(b.max, boe.hp, "the solo pool is the base health exactly (MPT-26)");
+    assert.deepEqual((await call("vm_encounter_join", { ...lead.args, p_boss: "boe", p_x: BOE_AT(0)[0], p_z: BOE_AT(0)[1] })).counted, false, "already counted this fight");
+    assert.deepEqual(noRoster(boss.cookie), { hp: BOSSES.cookie.hp, max: BOSSES.cookie.hp, dead: false, fight: 1 }, "another boss is its own encounter");
+    assert.equal((await one("select vm_party('boe', $1) ->> 'revives' as r", [n])).r, String([0, 2, 2, 3][n - 1]), "the party row is data");
+  });
+}
+
+test("MP-30 a world that did not ask for the strict rule keeps the old formula", async () => {
+  const boe = BOSSES.boe;
+  const { lead } = await party(3);
+  const b = (await call("vm_boss_reset", { ...lead.args, p_boss: "boe" })).boe;
+  assert.deepEqual([b.max, b.n_locked], [Math.round(boe.hp * (1 + boe.scale * 2)), undefined]);
+  assert.deepEqual(await encJoin(lead, 0), { ok: false, why: "rules" });
+});
+
+test("MP-30 grace: a joiner in the first 20 s raises n by one, health proportional (MPT-16)", async () => {
+  const boe = BOSSES.boe;
+  const { lead, all } = await rulesParty(3, 2);
+  assert.equal((await call("vm_boss_reset", { ...lead.args, p_boss: "boe" })).boe.n_locked, 2);
+  const m2 = Math.round(boe.hp * 2);
+  await db.exec(`update vm_worlds set boss = jsonb_set(boss, '{boe,hp}', to_jsonb(${Math.round(m2 * 0.6)})) where id = '${lead.w.id}'`);
+  await lockAged(lead.w.id, 5);
+  const j = await encJoin(all[2], 2);
+  const m3 = Math.round(boe.hp * 3.1);
+  assert.deepEqual([j.n_locked, j.max, j.counted, j.frozen], [3, m3, true, false]);
+  assert.equal(j.hp, Math.round(Math.round(m2 * 0.6) * m3 / m2), "the fraction left is kept");
+  const again = await encJoin(all[2], 2);
+  assert.deepEqual([again.n_locked, again.counted], [3, false], "one raise per member per fight");
+  assert.equal((await bossJson(lead.w.id)).n_locked, 3, "kept in the world's boss JSON");
+});
+
+test("MP-30 frozen after 20 s: a late joiner does not change n (MPT-16 D)", async () => {
+  const { lead, all } = await rulesParty(3, 2);
+  await call("vm_boss_reset", { ...lead.args, p_boss: "boe" });
+  await lockAged(lead.w.id, 25);
+  const before = await bossJson(lead.w.id);
+  const j = await encJoin(all[2], 2);
+  assert.deepEqual([j.ok, j.n_locked, j.counted, j.frozen, j.max], [true, 2, false, true, before.max]);
+  assert.equal((await bossJson(lead.w.id)).max, before.max);
+});
+
+test("MP-30 a player who leaves does not lower n; fewer than n - 1 for 30 s steps it down once (MPT-15)", async () => {
+  const { lead, all } = await rulesParty(4);
+  await call("vm_boss_reset", { ...lead.args, p_boss: "boe" });
+  await lockAged(lead.w.id, 40);
+  assert.equal((await bossJson(lead.w.id)).n_locked, 4);
+  // two drop (a disconnect and a walk out): present are 2 < 4 - 1
+  for (const w of [all[2], all[3]]) await db.exec(`update vm_members set last_seen = now() - interval '60 seconds' where character_id = '${w.c.id}'`);
+  const first = await encJoin(all[0], 0);
+  assert.equal(first.n_locked, 4, "leaving does not lower n_locked");
+  assert.ok((await bossJson(lead.w.id)).low_since > 0, "the low count is noted");
+  await encJoin(all[1], 1);
+  assert.equal((await bossJson(lead.w.id)).n_locked, 4, "not before 30 s");
+  await db.exec(`update vm_worlds set boss = jsonb_set(boss, '{boe,low_since}', to_jsonb(extract(epoch from now()) - 31)) where id = '${lead.w.id}'`);
+  const down = await encJoin(all[0], 0);
+  const boe = BOSSES.boe;
+  assert.deepEqual([down.n_locked, down.max], [3, Math.round(boe.hp * 3.1)], "one step down, health proportional");
+  await db.exec(`update vm_worlds set boss = jsonb_set(boss, '{boe,low_since}', to_jsonb(extract(epoch from now()) - 31)) where id = '${lead.w.id}'`);
+  assert.equal((await encJoin(all[0], 0)).n_locked, 3, "only once");
+  // a reconnect inside the fight (MPT-15): the one who dropped is still counted as before
+  await db.exec(`update vm_members set last_seen = now() where character_id = '${all[2].c.id}'`);
+  assert.equal((await encJoin(all[2], 2)).n_locked, 3);
+});
+
+test("MP-30 SEC: forged or misplaced joins change nothing", async () => {
+  const { lead, all } = await rulesParty(2);
+  await call("vm_boss_reset", { ...lead.args, p_boss: "boe" });
+  const far = worldXZ("kennel", BOSSES.boe.x + 400, BOSSES.boe.z);
+  await assert.rejects(encJoin(all[1], 1, "boe", far), /not where you say/, "a claimed place far from the saved one");
+  await place(all[1].c.id, lead.w.id, "kennel", BOSSES.boe.x + 31, BOSSES.boe.z);
+  const edge = worldXZ("kennel", BOSSES.boe.x + 35, BOSSES.boe.z);
+  assert.equal((await encJoin(all[1], 1, "boe", edge)).why, "away", "close enough to be believed, outside the arena");
+  const out = await setup("Outsider");
+  await assert.rejects(call("vm_encounter_join", { ...out.args, p_world: lead.w.id, p_boss: "boe", p_x: 1, p_z: 1 }), /./, "not a member");
+  await assert.rejects(call("vm_encounter_join", { ...lead.args, p_boss: "nobody", p_x: 1, p_z: 1 }), /Unknown foe/);
+  assert.equal((await bossJson(lead.w.id)).n_locked, 2);
+});
+
+test("MP-30 the revive pool follows n_locked; the API surface", async () => {
+  const { REALM_API } = await import("../src/net/api.ts");
+  assert.ok(REALM_API.includes("vm_encounter_join"));
+  for (const f of ["vm_party", "vm_enc_here"]) assert.ok(!REALM_API.includes(f), f + " is internal");
+  const { lead, all } = await rulesParty(3);
+  await call("vm_boss_reset", { ...lead.args, p_boss: "boe" });
+  assert.equal((await bossJson(lead.w.id)).n_locked, 3);
+  assert.equal(all.length, 3);
+});

@@ -38,7 +38,7 @@ import type { ThemeId } from "./engine/music";
 import { TRACKS, type TrackId } from "../audio/manifest";
 import { armourCode, armourLook } from "./play/gear";
 import { Beam, DecalPool, Flashes, Trail } from "./engine/fx";
-import { evictUnusedModels, loadMeshyPlayer, loadModel, makeMeshyPlayer, ModelActor, modelsLoading, poseAdventurer, poseMeshyPlayer, setModelRenderer } from "./engine/models";
+import { evictUnusedModels, loadModel, ModelActor, modelsLoading, poseAdventurer, setModelRenderer } from "./engine/models";
 import { meshy19Url } from "./engine/meshy19";
 import { initKtx2, ktx2Stats, sceneTextureStats } from "./engine/ktx2"; // GX-B02
 import { WATER, installHeightFog, rockGeo, shared } from "./engine/kit";
@@ -924,8 +924,6 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let playerRig: Rig | null = null;
   let playerPoser: Poser | null = null;
   let playerActor: ModelActor | null = null;
-  /** Generation guard: a stale hero load (from a superseded armour rebuild) must not attach. */
-  let playerMeshyGen = 0;
   let heldMain: THREE.Object3D | null = null;
   // blade base and tip in the grip socket's space, for the swing trail
   const bladeBase = new THREE.Vector3(), bladeTip = new THREE.Vector3();
@@ -1204,9 +1202,6 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function buildPlayer() {
     if (!world) return;
     const pose = playerRig ? { p: playerRig.group.position.clone(), r: playerRig.group.rotation.y, v: playerRig.group.visible } : null;
-    playerActor?.root.parent?.remove(playerActor.root);
-    playerActor?.dispose();
-    playerActor = null;
     if (playerRig) playerRig.group.parent?.remove(playerRig.group);
     wornCode = armourCode(armourLook(equippedDefs()));
     playerRig = buildRealisticHuman(lookToHuman(look, armourLook(equippedDefs())));
@@ -1218,34 +1213,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     playerPoser = new Poser(playerRig);
     zoneRoot(P.zone).add(playerRig.group);
     heldMain = heldOff = null;
-    attachMeshyPlayer();
+    playerActor = null;
     syncGear();
-  }
-
-  /**
-   * MESHY-21: the Meshy archer takes over the procedural body once its GLB
-   * arrives. The procedural rig stays underneath as the carrier (position,
-   * yaw, collision, sockets) and as the fallback if the load fails, so a
-   * failed or slow download never leaves the player bodiless. The hero is
-   * re-attached on every armour rebuild (the body is one dressed model, so
-   * armour changes re-hang the weapon and shield but do not re-dress it).
-   */
-  function attachMeshyPlayer() {
-    const gen = ++playerMeshyGen;
-    const rig = playerRig;
-    if (!rig) return;
-    loadMeshyPlayer().then((tpl) => {
-      if (gen !== playerMeshyGen || playerRig !== rig || !world) return;
-      playerActor?.root.parent?.remove(playerActor.root);
-      playerActor?.dispose();
-      const a = makeMeshyPlayer(tpl);
-      for (const c of rig.group.children) c.visible = false;
-      rig.group.add(a.root);
-      playerActor = a;
-      heldMain = heldOff = null;
-      syncGear();
-      syncBelt();
-    }, () => { /* the procedural body stays */ });
   }
 
   const RACK = { x: -4.6, z: -15.2, yaw: -0.5 };
@@ -1317,8 +1286,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
   /** Strings one charm per earned mark round the player's shoulders. */
   function syncBelt() {
-    // The KayKit body has a "chest" node; the Meshy hero hangs the belt on its spine instead.
-    const hips = playerActor?.node("chest") ?? playerActor?.node("mixamorig:Spine2");
+    const hips = playerActor?.node("chest");
     if (!hips || !playerActor) return;
     const cs = charms(marksView({ c: markCodex(), deaths }));
     const key = charmKey(cs);
@@ -5054,7 +5022,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       strikeAt: P.action.startsWith("light") || P.action === "heavy" || (P.action === "gather" && miningSwing) ? P.hitAt : undefined,
       ...(riding ? {} : { plant: strideAmp(sp, P.sprint), lean: playerGait.lean, bank: playerGait.bank, brake: playerGait.brake }),
     };
-    if (playerActor) (playerActor.meshy ? poseMeshyPlayer : poseAdventurer)(playerActor, riding ? { ...hp, action: "sit" } : hp, dt);
+    if (playerActor) poseAdventurer(playerActor, riding ? { ...hp, action: "sit" } : hp, dt);
     else poseHuman(playerPoser, hp, dt);
   }
 

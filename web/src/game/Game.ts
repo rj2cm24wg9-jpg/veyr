@@ -11,6 +11,7 @@ import { DAGGER, QUICKSTEP, daggerDuration, openingMul } from "./systems/combat/
 import { GUARD_BREAK_STAGGER, guardBroken, openRiposte, riposteFor } from "./systems/combat/riposte";
 import { attackDuration, attackOf, attackStamina } from "./systems/combat/movesets";
 import { axeAttack, axeDuration } from "./systems/combat/axe";
+import { rollFor, rollSpeedMul } from "./systems/combat/equip-load";
 import { BARE_BLOCK, HYPER_DAMAGE, blockOf, gsAttack, gsDuration, hyperActive } from "./systems/combat/greatsword";
 import { feelFor } from "./systems/combat/feel";
 import { ff } from "../ui/flags";
@@ -784,6 +785,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let gateT = 0;
   let gateOpening = false;
   let weightX = 0;
+  /** CB-12: speed scale of the roll in progress, so a longer roll covers the same ground */
+  let rollMul = 1;
   let respawnShrine = false;
   /** shrines this character has rested at in this world (fast travel targets), and where it wakes */
   const discovered = new Set<string>(["hearthfen"]);
@@ -4688,7 +4691,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       swingCues(was, k);
       if (P.action === "dodge") {
         canMove = false;
-        const sp = 9 * (1 - k * 0.55);
+        const sp = 9 * (1 - k * 0.55) * rollMul;
         const nx = P.x + P.dodgeX * sp * dt;
         const nz = P.z + P.dodgeZ * sp * dt;
         if (!blockedAt(nx, nz)) {
@@ -5555,8 +5558,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         P.dodgeX = dx / l;
         P.dodgeZ = dz / l;
         if (mag > 0.2) P.yaw = Math.atan2(P.dodgeX, P.dodgeZ);
-        startAction("dodge", qstep ? QUICKSTEP.duration : 0.46, 9);
-        P.iframe = qstep ? QUICKSTEP.iframe : 0.32;
+        // CB-12: with veyrmarch.ff.cb12 on, body armour sets the roll's time and i-frames (a dagger's step keeps its own)
+        const load = !qstep && ff("cb12") ? rollFor(equippedDefs()) : null;
+        rollMul = load ? rollSpeedMul(load.dur) : 1;
+        startAction("dodge", qstep ? QUICKSTEP.duration : load ? load.dur : 0.46, 9);
+        P.iframe = qstep ? QUICKSTEP.iframe : load ? load.iframe : 0.32;
         audio.dodge();
         dust.burst(6, P.x, P.y + 0.1, P.z, 1.5, 0x9a8a70, 0.6, 0.35, { up: 0.5, grav: 0, a: 0.4 });
         return;

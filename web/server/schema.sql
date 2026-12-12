@@ -1184,6 +1184,46 @@ begin
 end $$;
 -- GP-mining end
 
+-- GP-homesteads begin
+-- Homestead content (issue #57, J2-1): the recipes made at a character's own stations and the
+-- pieces a plot is built from, seeded by gen-seed.mjs from data/items.ts, data/base-stations.ts
+-- and systems/homestead.ts. Kept apart from vm_recipes so vm_craft (town crafting) can never
+-- match a homestead recipe. Content only: no per-character state and no functions yet.
+create table if not exists vm_home_piece_defs (
+  kind text primary key, name text not null,
+  footprint text not null check (footprint in ('edge', 'floor', 'roof', 'prop')),
+  wall boolean not null default false, storage int not null default 0 check (storage >= 0),
+  cost jsonb not null, station text unique, upgrade jsonb,
+  check ((station is null) = (upgrade is null))
+);
+create table if not exists vm_home_recipes (
+  id text primary key, out_item text not null references vm_item_defs,
+  n int not null default 1 check (n > 0),
+  station text not null references vm_home_piece_defs (station),
+  station_tier int not null check (station_tier in (1, 2)),
+  level int not null default 1 check (level >= 1)
+);
+create table if not exists vm_home_recipe_inputs (
+  recipe text not null references vm_home_recipes on delete cascade,
+  item text not null references vm_item_defs, n int not null check (n > 0),
+  primary key (recipe, item)
+);
+
+alter table vm_home_piece_defs enable row level security;
+alter table vm_home_recipes enable row level security;
+alter table vm_home_recipe_inputs enable row level security;
+revoke all on vm_home_piece_defs, vm_home_recipes, vm_home_recipe_inputs from public;
+do $$
+begin
+  if exists (select 1 from pg_roles where rolname = 'anon') then
+    revoke all on vm_home_piece_defs, vm_home_recipes, vm_home_recipe_inputs from anon;
+  end if;
+  if exists (select 1 from pg_roles where rolname = 'authenticated') then
+    revoke all on vm_home_piece_defs, vm_home_recipes, vm_home_recipe_inputs from authenticated;
+  end if;
+end $$;
+-- GP-homesteads end
+
 -- Crafting by hand works anywhere. Everything else needs a station of the recipe's kind (any of
 -- them: Hearthfen's forge or Holt's), in your zone, within its reach plus a few seconds' walk
 -- (the last saved position is a little old). p_station is only the client's hint. A recipe

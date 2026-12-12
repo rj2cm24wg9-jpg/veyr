@@ -18,7 +18,7 @@ STAGES = {
      'A-01 (D4), A-02/A-03 (D4, D5), MP-04 (D8), MP-06 (D13), MP-10d (D14), MP-10e (D9), G-03 fallback (D21), P0-09 (D6)'),
  3: ('Enemies and bosses',
      'Stage 1 exit; BS-00 merged before any boss change.',
-     '<ul><li>EN-01, EN-02, I-01 and I-02 merged.</li><li>BS-00..BS-05 merged, each boss passing BT-*-01..06 and the per-phase checks solo and at n = 2, 3, 4.</li><li>CB-09..CB-14 and CB-16 merged.</li><li>MP-11..MP-15 and MP-30..MP-34 merged.</li><li>Human boss sessions filed.</li></ul>',
+     '<ul><li>EN-01, EN-02, I-01 and I-02 merged.</li><li>BS-00..BS-05 merged, each boss passing BT-*-01..06 and the per-phase checks solo and at n = 2, 3, 4.</li><li>CB-09..CB-16 merged.</li><li>MP-11..MP-15 and MP-30..MP-34 merged.</li><li>Human boss sessions filed.</li></ul>',
      'Story text only: BS-03 (D18), BS-04 (D15). Mechanics never wait'),
  4: ('World, campaign, progression and endgame',
      'Stage 3 exit for boss-dependent work; CP-09, CP-10 and EX-01 can start after Stage 2\'s kit assets.',

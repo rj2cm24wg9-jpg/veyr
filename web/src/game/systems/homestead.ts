@@ -158,8 +158,8 @@ for (const [kind, def] of Object.entries(STONE_PIECES)) registerPiece(kind, def)
 export const storageOf = (kind: PieceKind) => BUILD[kind]?.storage ?? 0;
 export const isWall = (kind: PieceKind) => !!BUILD[kind]?.wall;
 
-/** Build-grid origin: cell lines at x = 2i, z = 2j - 1, so cell centres sit on odd x / even z — exactly where the legacy plot's cells were, so old saves migrate without moving. */
-const GRID_Z = -1;
+/** Build-grid origin: cell lines at x = 2i, z = 2j - 1, so cell centres sit on odd x / even z — exactly where the legacy plot's cells were, so old saves migrate without moving. Mirrored in SQL (vm_home_point reads grid_z from vm_config). */
+export const GRID_Z = -1;
 export const pieceKinds = () => Object.keys(BUILD);
 /**
  * A placed piece. i/j are 2 m grid cells on the world-origin grid (i = floor(x / 2),

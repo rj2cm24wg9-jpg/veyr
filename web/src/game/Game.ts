@@ -5663,11 +5663,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   window.addEventListener("keydown", onKeyDown);
   window.addEventListener("keyup", onKeyUp);
   window.addEventListener("blur", onBlur);
-  const onWheel = (e: WheelEvent) => {
-    if (!e.deltaY || mode !== "play" || building || chestKey) return;
+  // Hotbar: the wheel cycles hotbar slots. Renamed (not onWheel) so it does not clash
+  // with CB-06's canvas wheel handler, which steps the lock while a foe is held;
+  // when locked on, the wheel belongs to the lock, not the hotbar.
+  const onHotbarWheel = (e: WheelEvent) => {
+    if (!e.deltaY || mode !== "play" || building || chestKey || lockOn) return;
     hotbarCycle(e.deltaY > 0 ? 1 : -1);
   };
-  window.addEventListener("wheel", onWheel, { passive: true });
+  window.addEventListener("wheel", onHotbarWheel, { passive: true });
   document.addEventListener("visibilitychange", onVis);
   const onLost = (e: Event) => e.preventDefault();
   const onRestored = () => location.reload();
@@ -7061,7 +7064,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       canvas.removeEventListener("wheel", onWheel);
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
-      window.removeEventListener("wheel", onWheel);
+      window.removeEventListener("wheel", onHotbarWheel);
       window.removeEventListener("blur", onBlur);
       document.removeEventListener("visibilitychange", onVis);
       renderer.dispose();

@@ -1405,7 +1405,7 @@ insert into vm_config (key, value) values
   ('level_xp', '[0,100,260,490,800,1200,1700,2310,3040,3900,4900,6050,7360,8840,10500,12350,14400,16660,19140,21850,24800,28000,31460,35190,39200]'::jsonb),
   ('sell_rate', '0.3'::jsonb),
   ('mark_maker', '{"at":[8,30,80],"pct":[10,20,30]}'::jsonb),
-  ('homestead', '{"x":6,"z":-53,"cells":10,"step":2,"reach":7,"station_reach":2.8,"limit":240,"margin":2,"chest_stack":99}'::jsonb)
+  ('homestead', '{"step":2,"reach":7,"station_reach":2.8,"limit":240,"chest_stack":99,"minX":-112,"maxX":236,"minZ":-72,"maxZ":212,"grid_z":-1}'::jsonb)
 on conflict (key) do update set value = excluded.value;
 
 commit;

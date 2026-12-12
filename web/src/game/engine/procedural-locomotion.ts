@@ -22,7 +22,7 @@ export function advanceHumanGait(phase: number, speed: number, sprint: boolean, 
   return phase + dt * gaitCadence(speed, sprint) * Math.PI;
 }
 
-/** Hip to sole of the realistic human rig: thigh 0.04 + shin 0.44 + ankle to ground ~0.44. */
+/** Hip to foot bone of the realistic human rig: thigh 0.04 + shin 0.44 + ankle 0.443. */
 export const LEG_LENGTH = 0.92;
 
 /**

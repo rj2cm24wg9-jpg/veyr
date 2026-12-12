@@ -139,7 +139,20 @@ export class RealSkin {
     if (hips) {
       inGroup(hips.m, _inv, _q, this.hipsRest);
       this.procHipsRest.copy(rig.rest.root ?? new THREE.Vector3()).add(rig.rest.hips);
-      this.hipsK = this.hipsRest.y / Math.max(0.1, this.procHipsRest.y);
+      // GROUNDING-01: how much of the procedural hips' travel the skin
+      // follows. The textbook ratio (Meshy hips height / procedural hips
+      // height, 1.80 here) is wrong for this model twice over: the Meshy
+      // hips joint sits 0.90 m above its rendered feet because the export
+      // centres the mesh while the skeleton is feet-based, so the grounding
+      // shift leaks into the ratio; and the retargeted Meshy leg chain
+      // shortens only ~40% as much as the procedural one for the same joint
+      // rotations (shorter legs, attenuated swing — measured: the skin's
+      // foot travels 0.77x the procedural foot's in Z). At 1.80 the skin
+      // sank 0.25 m mid-stride once the procedural hips dip was fixed;
+      // at 0.40 the visible sole stays within ~0.016 m of the ground
+      // through the walk gait (idle ~0). Re-measure with the grounding
+      // probe if this model (REAL_SKIN_URL) is ever replaced.
+      this.hipsK = 0.4;
     }
     // whatever hangs off a procedural bone (sockets, held items) moves into an anchor on the Meshy bone
     for (const pr of this.pairs) {

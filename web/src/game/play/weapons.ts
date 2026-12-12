@@ -38,7 +38,31 @@ export function weaponModel(id: string): THREE.Group {
   const m = flatten(raw, heldMat);
   m.castShadow = true;
   out.add(m);
+  if (id === "hammer") meshyHammer(out, m);
   return out;
+}
+
+/** MESHY-20: the smith's hammer is the Stonebound Hammer model once it has loaded (the code-built one stands in until then, or if it fails). */
+const HAMMER = "/models/shared_weapon_hammer_stonebound.glb";
+/** Off on the Low tier (set by Game.ts): there the modelled hammer is a net addition (+1 call, +1.8k tris in the Hearthfen square), so the code-built one stays. */
+export const heldModels = { hammer: true };
+function meshyHammer(out: THREE.Group, stand: THREE.Object3D) {
+  if (!heldModels.hammer) return;
+  // loaded on demand: gobkit.ts needs the browser (loaders, import.meta.env), and the node tests import this file
+  import("./gobkit").then((g) => g.loadGobkit(HAMMER)).then((t) => {
+    t.scene.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      mesh.geometry.userData.owner = "shared";
+      for (const mat of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) mat.userData.owner = "shared";
+    });
+    const h = t.scene.clone(true);
+    // modelled from the handle's foot (y = 0); the hand holds it a hand's width up
+    h.scale.setScalar(0.9);
+    h.position.y = -0.11;
+    out.remove(stand);
+    out.add(h);
+  }, () => {});
 }
 
 function buildWeapon(id: string): THREE.Group {

@@ -60,6 +60,8 @@ create table if not exists vm_characters (
 create index if not exists vm_characters_player on vm_characters (player_id);
 alter table vm_characters add column if not exists last_hp_at timestamptz not null default now();
 alter table vm_characters add column if not exists hp_heal_overflow double precision not null default 0;
+-- CB-16: the alternate weapon (a vm_items uid); additive, null for every existing character. Nothing writes it yet.
+alter table vm_characters add column if not exists alt_uid text;
 create table if not exists vm_items (
   character_id uuid not null references vm_characters on delete cascade,
   uid text not null,

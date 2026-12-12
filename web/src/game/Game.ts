@@ -11,6 +11,7 @@ import { DAGGER, QUICKSTEP, daggerDuration, openingMul } from "./systems/combat/
 import { GUARD_BREAK_STAGGER, guardBroken, openRiposte, riposteFor } from "./systems/combat/riposte";
 import { attackDuration, attackOf, attackStamina } from "./systems/combat/movesets";
 import { axeAttack, axeDuration } from "./systems/combat/axe";
+import { altAfterEquip, rollAllowed, swapPlan, swapping } from "./systems/combat/weapon-swap";
 import { hardPoise, isUnaware, openingMulFor } from "./systems/combat/crit-backstab";
 import { specialFor, specialOf, type SpecialKind } from "./systems/combat/charged-run";
 import { rollFor, rollSpeedMul } from "./systems/combat/equip-load";
@@ -235,7 +236,7 @@ export type Hud = {
 };
 
 export type Press =
-  | "attackDown" | "attackUp" | "dodge" | "interact" | "blockDown" | "blockUp" | "ember" | "bag" | "close" | "talk" | "wake" | "pause" | "resume" | "endClose" | "rewardClose" | "title" | "heal" | "lock" | "lockLeft" | "lockRight" | "steed";
+  | "attackDown" | "attackUp" | "dodge" | "interact" | "blockDown" | "blockUp" | "ember" | "bag" | "close" | "talk" | "wake" | "pause" | "resume" | "endClose" | "rewardClose" | "title" | "heal" | "lock" | "lockLeft" | "lockRight" | "steed" | "swap";
 
 export type GameApi = {
   dispose: () => void;
@@ -793,6 +794,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let swingSpecial: SpecialKind | null = null;
   /** CB-14: the blow being struck takes poise as a heavy one does (a crit, or a backstab on an unaware foe) */
   let blowHard = false;
+  /** CB-16: the alternate weapon's uid (alt_uid), and when the swap in progress began (-1 for none) */
+  let altUid: string | null = null;
+  let swapAt = -1;
+  const altKey = () => "veyrmarch.alt." + (online?.charId ?? "local");
+  const getAlt = () => {
+    if (!altUid) { try { altUid = localStorage.getItem(altKey()); } catch { /* storage may be off */ } }
+    return altUid;
+  };
   let respawnShrine = false;
   /** shrines this character has rested at in this world (fast travel targets), and where it wakes */
   const discovered = new Set<string>(["hearthfen"]);
@@ -3547,6 +3556,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   function attack(heavy: boolean) {
     if (mode !== "play" || P.dead) return;
+    if (ff("cb16") && swapping(playTime - swapAt)) return;
     const w = mainWeapon();
     // CB-02: with veyrmarch.ff.movesets on, sword, mace and spear (and their mapped families) swing their own moveset
     const msOn = ff("movesets");
@@ -4345,11 +4355,36 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       audio.pickup();
       say("Bandaged. +" + d.heal);
     } else if (d.slot !== "none") {
+      // CB-16: the weapon this replaces becomes the alternate (veyrmarch.ff.cb16)
+      if (ff("cb16") && d.slot === "main") setAlt(altAfterEquip(items, id, getAlt()));
       items = equip(items, id);
       if (online) rpc<{ items: StackJson[] }>("vm_equip", { p_uid: id }, false).then((r) => setItems(r.items)).catch(netError);
       syncGear();
       audio.ui();
     }
+    push();
+  }
+
+  /** CB-16: remember the alternate weapon (alt_uid) beside this character, until the realm saves it (see the PR) */
+  function setAlt(uid: string | null) {
+    altUid = uid;
+    try { if (uid) localStorage.setItem(altKey(), uid); else localStorage.removeItem(altKey()); } catch { /* storage may be off */ }
+  }
+
+  function swapWeapon() {
+    if (!ff("cb16") || mode !== "play" || P.dead || riding) return;
+    if (P.action !== "none" && P.action !== "charge") return;
+    if (swapping(playTime - swapAt)) return;
+    const plan = swapPlan(items, getAlt());
+    if (!plan) { say("No second weapon"); return; }
+    items = equip(items, plan.equipUid);
+    if (online) rpc<{ items: StackJson[] }>("vm_equip", { p_uid: plan.equipUid }, false).then((r) => setItems(r.items)).catch(netError);
+    setAlt(plan.newAlt);
+    swapAt = playTime;
+    P.holding = false;
+    P.blocking = false;
+    syncGear();
+    audio.ui();
     push();
   }
 
@@ -5482,7 +5517,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
     if (e.code === "KeyH") press("heal");
     if (e.code === "KeyG") press("steed");
-    if (e.code === "KeyT" || e.code === "KeyR") press("lock");
+    if (e.code === "KeyR" && ff("cb16")) press("swap");
+    else if (e.code === "KeyT" || e.code === "KeyR") press("lock");
     if (e.code === "KeyZ") press("lockLeft");
     if (e.code === "KeyX") press("lockRight");
     if (e.code === "Escape") press(mode === "play" ? "pause" : "close");
@@ -5551,6 +5587,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         if (riding) return dismount();
         if (P.action === "dodge" || P.action === "hurt" && P.at < 0.15) return;
         if (P.action !== "none" && P.action !== "charge" && P.action !== "gather" && !(P.hitDone && P.at > P.dur * 0.5)) return;
+        // CB-16: a roll may cancel a swap from 0.15 s in, not before
+        if (ff("cb16") && swapping(playTime - swapAt)) { if (!rollAllowed(playTime - swapAt)) return; swapAt = -1; }
         if (P.stam < 12) {
           say("Out of breath");
           return;
@@ -5594,8 +5632,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         return;
       case "talk":
         return advanceTalk();
+      case "swap":
+        return swapWeapon();
       case "blockDown":
         if (mode !== "play") return;
+        if (ff("cb16") && swapping(playTime - swapAt)) return;
         if (riding) return dismount();
         P.blocking = true;
         P.blockT = 0;

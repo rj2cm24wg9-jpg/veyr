@@ -79,6 +79,7 @@ import type { SoloBackend } from "../net/solo";
 import { Room, type Bundle, type Ev } from "../net/room";
 import { StageA } from "./systems/net";
 import { EngageQueue, mpB } from "./systems/net/engage";
+import { ClaimQueue } from "./systems/net/events";
 import type { PeerSession } from "./systems/net/events";
 import { CRIT_MUL, TALENTS, TREES, cleanTalents, learnTalent, talentFree, talentMods, type TalentBook } from "./data/talents";
 import { BOUNTIES, FINDS, pickBounties, type Find } from "./data/explore";
@@ -851,6 +852,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     sa: StageA | null;
     /** MP-11: the foes this player has hit, told to the realm once each; null unless `veyrmarch.ff.mpB` is on in a shared world */
     eng: EngageQueue | null;
+    /** MP-12: kill reports and reward claims; null unless `veyrmarch.ff.mpB` and Stage A are on in a shared world (then vm_loot is not used) */
+    claims: ClaimQueue | null;
+    /** foes seen dead here (cleared, with their claims, when the foe stands again) */
+    reported: Set<string>;
     act1Missions: boolean;
   };
   let online: Online | null = null;
@@ -5751,14 +5756,51 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (key) online?.eng?.forget(key);
   }
 
-  /** MP-11: send the engagements that are due (at most four a second); a failed call is not retried until the TTL */
+  /** MP-11: send the engagements that are due (at most four a second); a failed call is not retried until the TTL.
+   *  MP-12: and, a few times a second, report the foes this client runs that have died, claim a share for the
+   *  foes it fought that have died, and send what is due. */
+  let claimScanT = 0;
   function flushEngage() {
     const o = online;
     if (!o?.eng) return;
     const q = o.eng;
-    for (const key of q.take(performance.now())) {
+    const now = performance.now();
+    for (const key of q.take(now)) {
       rpc<{ ok?: boolean; dead?: boolean; limited?: boolean }>("vm_mob_engage", { p_mob: key, p_x: r2(P.x), p_z: r2(P.z) })
         .then((r) => q.result(key, r, performance.now()), () => q.result(key, null, performance.now()));
+    }
+    const cl = o.claims;
+    if (!cl) return;
+    if (now - claimScanT > 250) {
+      claimScanT = now;
+      for (const [key, m] of mobByKey) {
+        if (m.alive) {
+          if (o.reported.delete(key)) cl.reset(key);
+        } else {
+          o.reported.add(key);
+          if (!m.puppet && o.room.isRunner) cl.report(key, now);
+        }
+      }
+      // foes this client fought that have died here (a puppet's fall arrives in the runner's snapshot)
+      for (const key of q.keys()) {
+        const m = mobByKey.get(key);
+        if (m && !m.alive) {
+          cl.claim(key, now);
+          q.forget(key);
+        }
+      }
+    }
+    for (const t of cl.take(now)) {
+      const m = mobByKey.get(t.key);
+      if (t.op === "killed") {
+        rpc<{ ok?: boolean; why?: string }>("vm_mob_killed", { p_mob: t.key, p_x: r2(m ? m.x : P.x), p_z: r2(m ? m.z : P.z) })
+          .then((r) => cl.result(t, r, performance.now()), () => cl.result(t, null, performance.now()));
+      } else {
+        rpc<LootJson & { ok?: boolean; why?: string }>("vm_mob_reward", { p_mob: t.key })
+          .then((r) => {
+            if (cl.result(t, r, performance.now()) && r.ok) applyLoot(r, t.key, mobByKey.get(t.key));
+          }, () => cl.result(t, null, performance.now()));
+      }
     }
   }
 
@@ -5865,23 +5907,32 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       deadLeft.set("dh", Infinity);
     }
     if (!online || !mobByKey.has(key)) return;
-    rpc<{ items: StackJson[]; drops: { item: string; n: number }[]; full?: number; dup: boolean; xp_gained?: number; level?: number; xp?: number; shared?: number }>("vm_loot", { p_mob: key })
-      .then((r) => {
-        setItems(r.items);
-        if (key === "wgc") openSoloBoneGate();
-        if (r.dup) return;
-        if (r.shared) questHint();
-        lootDrops(r.drops);
-        healLeft(r.full);
-        const kind = m?.kind ?? MOB_SPAWNS.find((x) => x[0] === key)?.[1];
-        if (kind) killCounts[kind] = (killCounts[kind] ?? 0) + 1;
-        if (r.xp_gained) {
-          if (m) floater(`+${r.xp_gained} XP`, m.x, m.y + m.cfg.height + 1.2, m.z, "info");
-          // the server's total wins over our running sum (another tab, a quest, a boss)
-          applyProgress({ xp: r.xp ?? xp + r.xp_gained, level: r.level });
-        }
-      })
+    if (online.claims) {
+      // MP-12: the realm splits the foe's reward among those who fought it; this client asks for its own share
+      online.claims.claim(key, performance.now());
+      return;
+    }
+    rpc<LootJson>("vm_loot", { p_mob: key })
+      .then((r) => applyLoot(r, key, m))
       .catch(netError);
+  }
+
+  type LootJson = { items: StackJson[]; drops: { item: string; n: number }[]; full?: number; dup: boolean; xp_gained?: number; level?: number; xp?: number; shared?: number };
+
+  function applyLoot(r: LootJson, key: string, m?: Mob) {
+    setItems(r.items);
+    if (key === "wgc") openSoloBoneGate();
+    if (r.dup) return;
+    if (r.shared) questHint();
+    lootDrops(r.drops);
+    healLeft(r.full);
+    const kind = m?.kind ?? MOB_SPAWNS.find((x) => x[0] === key)?.[1];
+    if (kind) killCounts[kind] = (killCounts[kind] ?? 0) + 1;
+    if (r.xp_gained) {
+      if (m) floater(`+${r.xp_gained} XP`, m.x, m.y + m.cfg.height + 1.2, m.z, "info");
+      // the server's total wins over our running sum (another tab, a quest, a boss)
+      applyProgress({ xp: r.xp ?? xp + r.xp_gained, level: r.level });
+    }
   }
 
   function openSoloBoneGate() {
@@ -7091,7 +7142,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         ? { cid: e.session, read: () => realm.call<PeerSession[]>("vm_peer_sessions", { p_world: w.id, p_char: c.id }) } : undefined);
       online = {
         realm, room, worldId: w.id, code: w.code, worldName: w.name, charId: c.id, day: w.day, remotes: new Map(), tickT: 0, beatT: 5, playAcc: 0,
-        boss: Object.fromEntries(Object.entries(w.boss ?? {}).filter(([, v]) => !!v)) as Record<string, BossJson>, arenaEmptyT: 0, wxSent: weightX, runner: false, lastBeat: 0, sa: room.stageA ? new StageA(room, rpc, P.zone) : null, eng: mpB() && !realm.solo ? new EngageQueue() : null,
+        boss: Object.fromEntries(Object.entries(w.boss ?? {}).filter(([, v]) => !!v)) as Record<string, BossJson>, arenaEmptyT: 0, wxSent: weightX, runner: false, lastBeat: 0, sa: room.stageA ? new StageA(room, rpc, P.zone) : null, eng: mpB() && !realm.solo ? new EngageQueue() : null, claims: mpB() && !realm.solo && room.stageA ? new ClaimQueue() : null, reported: new Set<string>(),
         names: new Set(w.members.filter((m) => m.online && m.character_id !== c.id).map((m) => m.character_id)),
         act1Missions: realm.solo,
         mining: null,

@@ -79,6 +79,11 @@ export class EngageQueue {
     if (i >= 0) this.pending.splice(i, 1);
   }
 
+  /** The foes this client has told the realm about (MP-12 claims a share for each once it has died). */
+  keys(): string[] {
+    return [...this.asked.keys()];
+  }
+
   get waiting(): number {
     return this.pending.length;
   }

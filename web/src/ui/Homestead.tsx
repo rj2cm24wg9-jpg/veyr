@@ -18,7 +18,7 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
         event.preventDefault();
         (event.shiftKey ? last : first).focus();
       }}>
-        <header><div><small>HEARTHFEN · PERSONAL PLOT</small><h2>{home.chest.name} <span>{home.chest.stock.length} / {home.chest.slots}</span></h2></div><button autoFocus aria-label="Close chest" onClick={() => api.build("closeChest")}><X size={18} /></button></header>
+        <header><div><small>VEYRMARCH · HOMESTEAD</small><h2>{home.chest.name} <span>{home.chest.stock.length} / {home.chest.slots}</span></h2></div><button autoFocus aria-label="Close chest" onClick={() => api.build("closeChest")}><X size={18} /></button></header>
         <p>Transfer one item at a time. Equipped, modified and key items stay with you.</p>
         <div className="vm-storage-columns">
           <section aria-label="Chest contents"><h3>In the chest</h3>{home.chest.stock.length === 0 && <p>Nothing stored yet.</p>}
@@ -38,7 +38,7 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
       <div className="vm-home-reticle" aria-hidden="true" />
       <section className="vm-home-panel vm-builder" aria-label="Homestead building" data-piece-count={home.count} data-valid={home.valid}>
         <header>
-          <div><small>HEARTHFEN · PERSONAL PLOT</small><h2>Homestead <span>{home.count} / {home.limit}</span></h2></div>
+          <div><small>VEYRMARCH · HOMESTEAD</small><h2>Homestead <span>{home.count} / {home.limit}</span></h2></div>
           <button aria-label="Exit build mode" onClick={() => api.build("toggle")}><X size={18} /></button>
         </header>
         <div className="vm-build-picker" aria-label="Building pieces">

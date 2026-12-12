@@ -1002,6 +1002,58 @@ input {
   box-shadow: 0 0 0 1px #15100b;
 }
 .vm-home-modal { position: absolute; z-index: 11; inset: 0; display: grid; place-items: center; background: #18110ac4; }
+
+/* ------------------------------------------------ item hotbar */
+.vm-hotbar {
+  position: absolute;
+  left: 50%;
+  bottom: calc(12px + var(--sab));
+  transform: translateX(-50%);
+  display: flex;
+  gap: 5px;
+  z-index: 8;
+}
+.vm-hot-slot {
+  position: relative;
+  width: 64px;
+  min-height: 52px;
+  padding: 14px 4px 4px;
+  color: #f0e2c1;
+  background: #211b16e0;
+  border: 1px solid #725a39;
+  border-radius: var(--r-md-l);
+  font-size: var(--fs-caption);
+  line-height: 1.1;
+  text-align: center;
+  cursor: pointer;
+}
+.vm-hot-slot:focus-visible { outline: 2px solid #ebc879; outline-offset: 2px; }
+.vm-hot-slot.is-selected { border-color: #e4bd67; background: #604826; box-shadow: 0 0 0 2px rgba(var(--gold-rgb), 0.35); }
+.vm-hot-slot.is-equipped { box-shadow: inset 0 -3px 0 #b7cd8e; }
+.vm-hot-slot.is-equipped.is-selected { box-shadow: 0 0 0 2px rgba(var(--gold-rgb), 0.35), inset 0 -3px 0 #b7cd8e; }
+.vm-hot-slot.is-empty { opacity: .45; }
+.vm-hot-key {
+  position: absolute;
+  top: 2px;
+  left: 5px;
+  color: #ceb078;
+  font-size: 10px;
+}
+.vm-hot-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vm-hot-count {
+  position: absolute;
+  right: 5px;
+  bottom: 3px;
+  color: #e4bd67;
+  font-weight: 700;
+}
+@media (pointer: coarse), (max-width: 620px) {
+  /* Touch screens: dock under the top compass strip so the bar never covers the thumb cluster or stick. */
+  .vm-hotbar { gap: 3px; top: calc(56px + var(--sat)); bottom: auto; }
+  .vm-hot-slot { width: 38px; min-height: 44px; padding-top: 13px; }
+  .vm-hot-slot .vm-hot-name { display: none; }
+  .vm-hot-slot.is-selected .vm-hot-name { display: block; }
+}
 .vm-storage { width: min(565px, calc(100vw - 28px)); max-height: 85dvh; overflow: auto; padding: 14px; touch-action: pan-y; }
 .vm-storage-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .vm-storage h3 { margin: 4px 0; }

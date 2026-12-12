@@ -6,6 +6,7 @@ import type { GameApi, Hud, Look, Quality } from "./game/Game";
 import { LOAD_LIMIT } from "./game/rules";
 import { RANK_NAMES } from "./game/data/marks";
 import { Controls } from "./ui/Controls";
+import { Hotbar } from "./ui/Hotbar";
 import { ZoneLoading } from "./ui/ZoneLoading";
 import { Homestead } from "./ui/Homestead";
 import { Glyph, IconDefs, ItemIcon } from "./ui/icons";
@@ -570,6 +571,7 @@ function Play({ api, hud }: { api: GameApi; hud: Hud }) {
     <>
       <div className={`vm-vignette ${hurt ? "hurt" : ""} ${low ? "low" : ""}`} />
       {showControls && <Controls api={api} hud={hud} />}
+      {showControls && !hud.home?.building && !hud.home?.chest && <Hotbar api={api} hud={hud} />}
       {showControls && hud.home && <Homestead api={api} home={hud.home} pad={hud.pad} />}
       <div className="vm-hud">
         <div className="vm-vitals">

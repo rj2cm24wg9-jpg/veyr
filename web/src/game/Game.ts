@@ -38,7 +38,7 @@ import { Particles, buildGlows } from "./engine/particles";
 import { ElementsVisuals } from "./engine/elements";
 import { FireLayer, type Fire } from "./vendor/patch-fire/index.js";
 import { Poser, buildRealisticHuman, poseHuman, type ArmourLook, type HumanAction, type HumanLook, type Rig } from "./engine/rig";
-import { advanceHumanGait } from "./engine/procedural-locomotion";
+import { advanceHumanGait, newGait, stepGait, strideAmp } from "./engine/procedural-locomotion";
 import { buildSky } from "./engine/sky";
 import { installIbl } from "./engine/ibl";
 import { blockTex } from "./engine/textures";
@@ -856,6 +856,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const r2 = (v: number) => Math.round(v * 100) / 100;
 
   // player
+  const playerGait = newGait();
   const P: PlayerState & {
     stam: number; maxStam: number; mana: number; maxMana: number; vx: number; vz: number; kx: number; kz: number; speed: number;
     action: HumanAction; at: number; dur: number; hitAt: number; hitDone: boolean; combo: number; comboT: number; queued: boolean;
@@ -4779,6 +4780,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (!inCombat && P.regenT <= 0 && P.hp > 0 && P.hp < P.maxHp) P.hp = Math.min(P.maxHp, P.hp + 2 * dt);
     // footsteps
     P.phase = advanceHumanGait(P.phase, sp, P.sprint, dt);
+    stepGait(playerGait, sp, P.yaw, dt);
     const footfall = stepIndex(P.phase / (2 * Math.PI), P.sprint);
     if (sp > 1 && footfall !== P.lastStep) {
       P.lastStep = footfall;
@@ -4803,6 +4805,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       t, move: riding ? 0 : sp / SPEEDS.walk * (P.sprint ? 1.45 : 1), phase: P.phase,
       action: P.action === "gather" && miningSwing ? "heavy" : P.action,
       at: P.action === "dead" ? P.at : P.at / P.dur, block: P.blocking && P.action === "none", armed: armed || isPick,
+      // GX-D02: attacks peak where the combat data resolves the blow; foot planting and start/stop/turn blends while on foot
+      strikeAt: P.action.startsWith("light") || P.action === "heavy" || (P.action === "gather" && miningSwing) ? P.hitAt : undefined,
+      ...(riding ? {} : { plant: strideAmp(sp, P.sprint), lean: playerGait.lean, bank: playerGait.bank, brake: playerGait.brake }),
     };
     if (playerActor) poseAdventurer(playerActor, riding ? { ...hp, action: "sit" } : hp, dt);
     else poseHuman(playerPoser, hp, dt);

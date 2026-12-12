@@ -598,3 +598,84 @@
   - Re-running the migration keeps existing plots and stock.
 - **Owner SQL:** re-run `web/server/migrations/GP-homesteads.sql`. It is safe to run twice, and on a realm that already has J2-1 it adds the new tables and helpers. Then run `seed.sql`, which is unchanged since J2-1.
 - **Not done (deliberately):** the DDR's J2-2 row also lists the `vm_homestead` read/probe function and its entry in the client API lists (`schema.sql`, `src/net/api.ts`). That is a new client-callable function plus a client-file change, so it is left for the next step.
+
+## 2026-12-12 — CB-16 (Weapon swap): swap between two weapons
+
+- **Task:** CB-16, PR #27.
+- **Files:** `web/src/game/systems/combat/weapon-swap.ts`, `web/src/game/systems/combat/weapon-swap.test.ts`, `web/src/game/Game.ts`, `web/src/ui/flags.ts`, `web/server/schema.sql`, `web/server/migrations/CB-16_alt_uid.sql`, `web/package.json`.
+- **What changed:** swapping between two weapons, behind `veyrmarch.ff.cb16`.
+- **Tests:** `weapon-swap.test.ts` in the merge.
+- **Commit:** `5218929` ("CB-16: swap between two weapons (behind veyrmarch.ff.cb16)"), merged as `6d4bcdd`.
+- **Owner SQL:** the CB-16 migration joins the outstanding Supabase apply pile (MAINT-28).
+
+## 2026-12-12 — MP-11 (Engagements): rewards know who actually fought
+
+- **Task:** MP-11, PR #28.
+- **Files:** `web/src/game/systems/net/engage.ts`, `web/src/game/systems/net/engage.test.ts`, `web/server/schema.sql`, `web/server/rpc.test.mjs`, `web/src/game/Game.ts`, `web/src/net/api.ts`, `web/package.json`, regenerated migration files.
+- **What changed:** `vm_mob_engage` plus spawn generations, so mob rewards know which players actually fought.
+- **Tests:** `engage.test.ts` and `rpc.test.mjs` in the merge.
+- **Commit:** `667a8cc` ("MP-11: rewards know who actually fought (vm_mob_engage, spawn generations)"), merged as `bfc2623`.
+- **Owner SQL:** schema changes join the outstanding Supabase apply pile (MAINT-28).
+
+## 2026-12-12 — CB-15 (Finishers): finishers on staggered humanoids
+
+- **Task:** CB-15, PR #29.
+- **Files:** `web/src/game/systems/combat/finisher.ts`, `web/src/game/systems/combat/finisher.test.ts`, `web/src/game/Game.ts`, `web/src/ui/flags.ts`, `web/package.json`.
+- **What changed:** finishers on staggered humanoids, behind `veyrmarch.ff.cb15`.
+- **Tests:** `finisher.test.ts` in the merge.
+- **Commit:** `5565e43` ("CB-15: finishers on staggered humanoids (behind veyrmarch.ff.cb15)"), merged as `591d10f`.
+
+## 2026-12-12 — MP-12 (Rewards): one death per foe, personal rewards
+
+- **Task:** MP-12, PR #30.
+- **Files:** `web/server/schema.sql`, `web/server/rpc.test.mjs`, `web/src/game/systems/net/claims.test.ts`, `web/src/game/systems/net/engage.ts`, `web/src/game/systems/net/engage.test.ts`, `web/src/game/systems/net/events.ts`, `web/src/game/Game.ts`, `web/src/net/api.ts`, `web/scripts/mp/driver.mjs`, `web/package.json`, regenerated migration files.
+- **What changed:** `vm_mob_killed` and `vm_mob_reward`: one death per foe, with personal rewards.
+- **Tests:** `claims.test.ts`, `engage.test.ts` and `rpc.test.mjs` in the merge.
+- **Commit:** `44632cd` ("MP-12: one death per foe, personal rewards (vm_mob_killed, vm_mob_reward)"), merged as `3fbcbf3`.
+- **Owner SQL:** schema changes join the outstanding Supabase apply pile (MAINT-28).
+
+## 2026-12-12 — MP-13 (Boss eligibility): standing still in a boss fight no longer pays
+
+- **Task:** MP-13, PR #31.
+- **Files:** `web/server/schema.sql`, `web/server/rpc.test.mjs`, `web/src/game/systems/net/claims.test.ts`, `web/src/game/Game.ts`, `web/src/net/api.ts`, regenerated migration files.
+- **What changed:** `vm_boss_rules` with presence tracking, so standing still in a boss fight no longer pays.
+- **Tests:** `claims.test.ts` and `rpc.test.mjs` in the merge.
+- **Commit:** `1ef5f7b` ("MP-13: standing still in a boss fight no longer pays (vm_boss_rules, presence)"), merged as `3d75a74`.
+- **Owner SQL:** schema changes join the outstanding Supabase apply pile (MAINT-28).
+
+## 2026-12-12 — MP-14 (Revive): downed state and validated revive
+
+- **Task:** MP-14, PR #32.
+- **Files:** `web/src/game/systems/net/revive.test.ts`, `web/src/game/systems/net/events.ts`, `web/server/schema.sql`, `web/server/rpc.test.mjs`, `web/src/game/Game.ts`, `web/src/net/api.ts`, `web/package.json`, regenerated migration files.
+- **What changed:** downed state and validated revive, behind `veyrmarch.ff.mpB`.
+- **Tests:** `revive.test.ts` and `rpc.test.mjs` in the merge.
+- **Commit:** `7558a18` ("MP-14: downed state and validated revive behind veyrmarch.ff.mpB"), merged as `b58891a`.
+- **Owner SQL:** schema changes join the outstanding Supabase apply pile (MAINT-28).
+
+## 2026-12-12 — MP-30 (Encounters): boss encounters scale with the party
+
+- **Task:** MP-30, PR #33.
+- **Files:** `web/server/schema.sql`, `web/server/rpc.test.mjs`, `web/src/game/systems/net/events.ts`, `web/src/game/systems/net/revive.test.ts`, `web/src/game/Game.ts`, `web/src/net/api.ts`, `web/src/net/realm.ts`, `web/scripts/mp/scenarios.mjs`, regenerated migration files.
+- **What changed:** `vm_encounter_join` with `n_locked`, grace and a disconnect rule, so boss encounters scale with the party; MPT-15 stands in the arena itself and MPT-07 checks `n` is frozen after 20 s.
+- **Tests:** `revive.test.ts`, `rpc.test.mjs` and the `scenarios.mjs` driver setup (MPT-15/MPT-07) in the merge.
+- **Commits:** `e7b7d57` ("MP-30: boss encounters scale with the party (vm_encounter_join, n_locked, grace, disconnect rule)"), `ff5c21a` ("MP-30: MPT-15 stands in the arena itself; MPT-07 checks n is frozen after 20 s"), `3e38390` ("MP-30: MPT-15 setup lets A contribute (strict rule) and raises the loop for the larger pool"), merged as `2bcc073`.
+- **Owner SQL:** schema changes join the outstanding Supabase apply pile (MAINT-28).
+
+## 2026-12-12 — MP-31 (Threat): party damage multiplier and threat-based targeting
+
+- **Task:** MP-31, PR #34.
+- **Files:** `web/src/game/systems/net/events.ts` (pure `partyDmg` helper and `ThreatTable`), `web/server/schema.sql` (adds `'dmg'` from `vm_party(...)->>'dmg'` to the boss jsonb at lock and on grace raise/step-down), `web/server/rpc.test.mjs`, `web/src/game/systems/net/revive.test.ts`, `web/src/game/Game.ts`, `web/src/game/play/boss.ts`, `web/src/game/play/bossapi.ts`, `web/src/game/play/bosses/finlay.ts`, `web/src/net/realm.ts`, `web/scripts/mp/scenarios.mjs`.
+- **What changed:** party damage multiplier and threat-based targeting, behind flag `mpB`.
+- **Tests:** 8 new tests (4 from the `for (const n of [1,2,3,4])` loop in `rpc.test.mjs` plus 4 standalone), taking the suite from 786 to 794 (MAINT-28).
+- **Commit:** `0ce6066` ("MP-31: party damage multiplier and threat-based targeting (flag mpB)"), merged as `28e15e6`.
+- **Not done:** threat is not yet fed from healing, reviving or taunts, and Boe/Bram/Grave King do not use the threat table yet; no driver scenario checks target switching (unit tests only). The intended "one multi-target and one arena-wide attack per phase at n ≥ 2" needs content decisions (MAINT-28, observation 1).
+- **Owner SQL:** no standalone migration file (schema.sql change only); joins the outstanding Supabase apply pile (MAINT-28).
+
+## 2026-12-12 — BUILD-HOTBAR-01: build anywhere in the overworld + item hotbar
+
+- **Task:** BUILD-HOTBAR-01 (Codex lane), PR #35.
+- **Files:** `web/src/game/systems/hotbar.ts` (new), `web/src/game/systems/hotbar.test.ts` (new), `web/src/ui/Hotbar.tsx` (new), `web/src/game/systems/homestead.ts`, `web/src/game/world/homestead-view.ts`, `web/src/game/Game.ts`, `web/src/App.tsx`, `web/src/ui/Homestead.tsx`, `web/src/net/homestead-save.ts`, `web/src/styles.css`, `web/server/schema.sql`, `web/server/gen-seed.mjs`, `web/server/seed.sql`, `web/server/migrations/GP-homesteads.sql`, `web/server/rpc.test.mjs`, `web/package.json`.
+- **What changed:** building anywhere in the overworld plus an item hotbar; homestead geometry is now world-anchored (`vm_home_point`/`vm_home_inside` use world bounds, no plot origin); fixed the onWheel clash with the CB-06 lock wheel.
+- **Tests:** 9 new tests (5 hotbar + 4 net homestead), taking the suite from 794 to 803 (MAINT-28).
+- **Commits:** `8d1f06a` ("BUILD-HOTBAR-01: build anywhere in the overworld + item hotbar"), `6771112` ("BUILD-HOTBAR-01: fix onWheel clash with CB-06 lock wheel; reconcile J2 homestead SQL with world-anchored building"), merged as `f87e0d4`. The branch was rebased before merging; the old Codex head `dc0ba00` is not an ancestor of main.
+- **Not done:** the Supabase re-apply for the new homestead geometry is the parent lane's job from the main chat (MAINT-28).

@@ -62,8 +62,13 @@ export function fightersOf(n: number): number {
   return Math.max(1, Math.min(4, Math.round(n) || 1));
 }
 
-/** The tuning for a boss at a party size and phase. Unknown bosses fight as written. */
-export function bossTune(id: string, fighters: number, phase = 1): BossTune | null {
+/**
+ * The tuning for a boss at a party size and phase. Unknown bosses fight as written.
+ * `realmDmg` (MP-31 fix, veyrmarch.ff.mpB with a locked party of two or more): the realm's `dmg[n-1]` is then the only
+ * party scaling of the boss's own blows, so the party-dependent part (the 0.08 per extra fighter) is left out and
+ * only the boss's own base remains. Pace and the pressure attack still follow the party.
+ */
+export function bossTune(id: string, fighters: number, phase = 1, realmDmg = false): BossTune | null {
   const b = BASE[id];
   if (!b) return null;
   const n = fightersOf(fighters);
@@ -71,7 +76,7 @@ export function bossTune(id: string, fighters: number, phase = 1): BossTune | nu
   const last = phase >= 3;
   const targets = p.pattern === "all" || (p.pattern === "tide" && last) ? n : p.pattern === "far" || p.pattern === "near" ? 1 + Math.floor((n - 1) / 3) : Math.ceil(n / 2);
   return {
-    dmg: +(b.dmg * (1 + 0.08 * (n - 1))).toFixed(3),
+    dmg: realmDmg ? b.dmg : +(b.dmg * (1 + 0.08 * (n - 1))).toFixed(3),
     pace: +(b.pace * (1 - 0.05 * (n - 1))).toFixed(3),
     press: {
       ...p,
@@ -115,6 +120,11 @@ export class Pressure<T extends PressFoe> {
 
   tune(phase = 1): BossTune | null {
     return bossTune(this.id, this.party, phase);
+  }
+
+  /** The multiplier on the boss's own blows; `realm` when the realm's party multiplier is the only party scaling (MP-31) */
+  dmgMult(realm: boolean, phase = 1): number {
+    return bossTune(this.id, this.party, phase, realm)?.dmg ?? 1;
   }
 
   step(dt: number, phase: number, foes: readonly T[], bx: number, bz: number): PressHit<T>[] {

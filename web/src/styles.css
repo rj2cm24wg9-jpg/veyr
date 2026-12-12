@@ -601,7 +601,8 @@ input {
   text-shadow: 0 1px 2px #000;
 }
 .vm-vbar {
-  height: 8px;
+  position: relative;
+  height: 12px;
   border-radius: var(--r-md);
   background: rgba(var(--shade-rgb), 0.55);
   box-shadow: inset 0 0 0 1px rgba(var(--parch-rgb), 0.12);
@@ -613,17 +614,33 @@ input {
   border-radius: var(--r-md);
   transition: width var(--t-fast);
 }
+/* HUD-01: the bars carry their own label and numbers, so HP / stamina / ember read at a glance. */
+.vm-vbar-tag,
+.vm-vbar-num {
+  position: absolute;
+  top: 0;
+  line-height: 12px;
+  font-size: var(--fs-micro);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #fff4dc;
+  text-shadow: 0 1px 2px #000, 0 0 4px rgba(var(--shade-rgb), 0.9);
+  pointer-events: none;
+  z-index: 1;
+}
+.vm-vbar-tag { left: 5px; }
+.vm-vbar-num { right: 5px; }
 .vm-vbar.hp i {
   background: linear-gradient(180deg, #c45444, #8e2f2f);
 }
 .vm-vbar.stam {
-  height: 5px;
+  height: 12px;
 }
 .vm-vbar.stam i {
   background: linear-gradient(180deg, #e8c060, #b88a30);
 }
 .vm-vbar.mana {
-  height: 5px;
+  height: 12px;
 }
 .vm-vbar.mana i {
   background: linear-gradient(180deg, #ff9a50, #c05a20);
@@ -634,6 +651,16 @@ input {
   gap: 6px;
   font-size: var(--fs-small);
   color: var(--muted);
+  min-width: 0;
+}
+.vm-weapon > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.vm-weapon .vm-crowns {
+  flex-shrink: 0;
 }
 .vm-top {
   position: absolute;
@@ -748,6 +775,10 @@ input {
   color: var(--gold);
   margin-top: 2px;
   font-style: italic;
+}
+/* HUD-01: below ~900px the centred boss bar would run under the vitals (left) at 50vw. */
+@media (max-width: 900px) {
+  .vm-boss { width: min(360px, 42vw); }
 }
 .vm-region {
   position: absolute;
@@ -1006,18 +1037,27 @@ input {
 /* ------------------------------------------------ item hotbar */
 .vm-hotbar {
   position: absolute;
-  left: 50%;
+  /* HUD-01: the bar fills the free lane between the stick zone (left) and the thumb cluster
+     (right) and centres in it, so it can never run under either at any desktop width. */
+  left: calc(176px + var(--sal));
+  right: calc(270px + var(--sar));
   bottom: calc(12px + var(--sab));
-  transform: translateX(-50%);
+  max-width: 547px;
+  margin: 0 auto;
   display: flex;
   gap: 5px;
   z-index: 8;
 }
 .vm-hot-slot {
   position: relative;
-  width: 64px;
-  min-height: 52px;
-  padding: 14px 4px 4px;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 60px;
+  padding: 4px 2px 3px;
+  display: grid;
+  grid-template-rows: 1fr auto;
+  justify-items: center;
+  align-items: center;
   color: #f0e2c1;
   background: #211b16e0;
   border: 1px solid #725a39;
@@ -1032,6 +1072,19 @@ input {
 .vm-hot-slot.is-equipped { box-shadow: inset 0 -3px 0 #b7cd8e; }
 .vm-hot-slot.is-equipped.is-selected { box-shadow: 0 0 0 2px rgba(var(--gold-rgb), 0.35), inset 0 -3px 0 #b7cd8e; }
 .vm-hot-slot.is-empty { opacity: .45; }
+/* consumables read apart from weapons at a glance: a green edge and dot. */
+.vm-hot-slot.is-consumable { border-color: rgba(156, 192, 106, 0.55); }
+.vm-hot-slot.is-consumable::after {
+  content: "";
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #9cc06a;
+  box-shadow: 0 0 4px rgba(156, 192, 106, 0.8);
+}
 .vm-hot-key {
   position: absolute;
   top: 2px;
@@ -1039,7 +1092,16 @@ input {
   color: #ceb078;
   font-size: var(--fs-micro);
 }
-.vm-hot-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vm-hot-icon {
+  display: grid;
+  place-items: center;
+  line-height: 0;
+}
+.vm-hot-icon svg {
+  width: 30px;
+  height: 30px;
+}
+.vm-hot-name { display: block; width: 100%; box-sizing: border-box; padding-right: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vm-hot-count {
   position: absolute;
   right: 5px;
@@ -1047,12 +1109,14 @@ input {
   color: #e4bd67;
   font-weight: 700;
 }
-@media (pointer: coarse), (max-width: 620px) {
-  /* Touch screens: dock under the top compass strip so the bar never covers the thumb cluster or stick. */
-  .vm-hotbar { gap: 3px; top: calc(56px + var(--sat)); bottom: auto; }
-  .vm-hot-slot { width: 38px; min-height: 44px; padding-top: 13px; }
+@media (pointer: coarse), (max-width: 720px) {
+  /* Touch / narrow screens: dock the bar along the top so it never covers the thumb cluster or stick. */
+  .vm-hotbar { left: 50%; right: auto; transform: translateX(-50%); top: calc(56px + var(--sat)); bottom: auto; max-width: none; margin: 0; gap: 3px; }
+  .vm-hot-slot { flex: 0 0 38px; width: 38px; min-height: 44px; padding: 13px 2px 3px; grid-template-rows: 1fr; }
+  .vm-hot-slot .vm-hot-icon svg { width: 26px; height: 26px; }
+  /* names stay in the accessible label; the icon + gold ring carry the slot on a phone. */
   .vm-hot-slot .vm-hot-name { display: none; }
-  .vm-hot-slot.is-selected .vm-hot-name { display: block; }
+  .vm-hot-slot .vm-hot-count { right: 2px; bottom: 1px; font-size: var(--fs-micro); }
 }
 .vm-storage { width: min(565px, calc(100vw - 28px)); max-height: 85dvh; overflow: auto; padding: 14px; touch-action: pan-y; }
 .vm-storage-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
@@ -1091,6 +1155,8 @@ input {
   margin: 0 0 0 -62px;
   opacity: 0.45;
 }
+/* while building the builder panel covers the ghost's spot entirely; hide it rather than leave dead UI under the panel. */
+.vm-stick-ghost.is-building { display: none; }
 .vm-knob {
   width: 54px;
   height: 54px;
@@ -1847,6 +1913,28 @@ input {
   background: var(--gold);
   text-shadow: none;
 }
+.vm-xp-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.vm-xp-row > span:first-child {
+  font-size: var(--fs-micro);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--muted);
+}
+.vm-xp-row .vm-xp {
+  flex: 1;
+  min-width: 0;
+}
+.vm-xp-num {
+  font-size: var(--fs-micro);
+  color: #c8d8f0;
+  min-width: 34px;
+  text-align: right;
+  white-space: nowrap;
+}
 .vm-xp {
   height: 3px;
   border-radius: var(--r-xs);
@@ -2008,14 +2096,22 @@ input {
     width: 44vw;
   }
   .vm-top {
-    top: calc(124px + var(--sat));
+    /* HUD-01: the labelled bars made the vitals taller, so the objective sits lower to stay clear. */
+    top: calc(140px + var(--sat));
     width: 62vw;
     left: calc(12px + var(--sal));
     transform: none;
   }
+  /* a party lengthens the vitals; the compass and boss bar drop below it. */
+  .vm-top.has-party {
+    top: calc(216px + var(--sat));
+  }
   .vm-boss {
     top: calc(164px + var(--sat));
     width: 86vw;
+  }
+  .vm-boss.has-party {
+    top: calc(216px + var(--sat));
   }
   .vm-bag {
     grid-template-columns: 1fr;
@@ -2757,7 +2853,7 @@ input {
   box-shadow: 0 6px 18px rgba(var(--shade-rgb), 0.45), inset 0 0 0 2px rgba(12, 10, 8, 0.8), inset 0 0 0 3px rgba(var(--gold-rgb), 0.14);
 }
 .vm-vbar {
-  height: 10px;
+  height: 12px;
   border-radius: var(--r-xs);
   background: linear-gradient(180deg, #0b0908, #1d1814);
   box-shadow: inset 0 0 0 1px rgba(var(--gold-rgb), 0.28), inset 0 2px 3px rgba(var(--shade-rgb), 0.8);
@@ -2777,7 +2873,7 @@ input {
   box-shadow: 0 0 8px rgba(201, 72, 58, 0.5);
 }
 .vm-vbar.stam, .vm-vbar.mana {
-  height: 6px;
+  height: 12px;
 }
 .vm-vbar.stam i {
   background: linear-gradient(90deg, #8a6a22, #e2bd58);
@@ -3071,38 +3167,75 @@ html.vm-sheet-page body {
   color: var(--c-text-dim);
 }
 
-/* ---- U-20: phone layout, behind veyrmarch.ff.u20. Checked by scripts/ui-layout.mjs ---- */
-/* landscape phone: the objective keeps clear of the vitals, hints drop below them, and the prompt
-   sits left of the lock and bandage buttons, clear of Ember */
-@media (orientation: landscape) and (max-height: 460px) {
-  html[data-ff~="u20"] .vm-top {
-    /* the room between the vitals (min(210px, 30vw) wide, 12px in) and their mirror on the right, never
-       narrower than the compass needs */
-    width: clamp(150px, calc(100vw - 2 * (min(210px, 30vw) + 20px + max(var(--sal), var(--sar)))), 320px);
+/* ---- HUD-01: phone layout. Was U-20 behind veyrmarch.ff.u20; the flag is retired — these rules
+   are the shipped layout now. Checked by scripts/ui-layout.mjs ---- */
+/* landscape phone: the compass + objective move under the vitals (the top-docked hotbar owns the
+   centre top), hints drop below the hotbar, and the prompt sits left of the lock and bandage
+   buttons, clear of Ember */
+@media (orientation: landscape) and (max-height: 460px) and (pointer: coarse),
+       (orientation: landscape) and (max-height: 460px) and (max-width: 720px) {
+  .vm-top {
+    top: calc(142px + var(--sat));
+    left: calc(12px + var(--sal));
+    transform: none;
+    width: min(240px, 34vw);
+    align-items: flex-start;
   }
-  html[data-ff~="u20"] .vm-tip {
-    top: calc(112px + var(--sat));
+  .vm-objective { text-align: left; }
+  .vm-tip {
+    top: calc(102px + var(--sat));
   }
-  html[data-ff~="u20"] .vm-prompt {
+  .vm-prompt {
     right: 240px;
     bottom: 112px;
     max-width: 180px;
   }
+  .vm-banner {
+    top: 27%;
+  }
+  /* while building, the builder panel covers the objective's lane: show the compass only. */
+  .vm-top.is-building .vm-objective,
+  .vm-top.is-building .vm-place { display: none; }
+  /* the "homesteads are Single Player only" notice is information, not a control: it has no free
+     lane on a short landscape screen, so it waits for portrait. The build toggle stays. */
+  .vm-home-entry:not(.vm-home-toggle) { display: none; }
+  .vm-home-entry.vm-home-toggle { bottom: calc(96px + var(--sab)); }
 }
-/* portrait phone: the resting stick clears the lock and bandage buttons; the turn-your-phone note
-   and hints stack above the prompt */
-@media (orientation: portrait) and (max-width: 460px) {
-  html[data-ff~="u20"] .vm-stick-ghost {
+/* the narrowest landscape phones: the vitals shrink so the top-docked hotbar clears them, and the
+   objective drops its sub-line so the resting stick stays clear of it. */
+@media (orientation: landscape) and (max-height: 460px) and (max-width: 600px) {
+  .vm-vitals { width: 110px; }
+  .vm-weapon > span { display: none; }
+  .vm-objective span, .vm-place span { display: none; }
+}
+/* portrait phone: one stack, top to bottom — hotbar, vitals + icon buttons, minimap, compass.
+   The resting stick clears the lock and bandage buttons; the turn-your-phone note and hints
+   stack above the prompt. */
+@media (orientation: portrait) and (pointer: coarse),
+       (orientation: portrait) and (max-width: 720px) {
+  .vm-hotbar { top: calc(8px + var(--sat)); }
+  .vm-vitals { top: calc(56px + var(--sat)); }
+  .vm-topright { top: calc(56px + var(--sat)); }
+  .vm-minimap-button { top: calc(100px + var(--sat)); }
+  .vm-top { top: calc(196px + var(--sat)); }
+  .vm-top.has-party { top: calc(260px + var(--sat)); }
+  .vm-boss { top: calc(204px + var(--sat)); }
+  .vm-boss.has-party { top: calc(264px + var(--sat)); }
+  /* a party can only lengthen the vitals so far before it meets the compass: two rows show. */
+  .vm-party { max-height: 66px; overflow: hidden; }
+  .vm-stick-ghost {
     left: calc(70px + var(--sal));
   }
-  html[data-ff~="u20"] .vm-rotate {
+  .vm-rotate {
     bottom: calc(286px + var(--sab));
   }
-  html[data-ff~="u20"] .vm-tip {
+  .vm-tip {
     bottom: calc(336px + var(--sab));
   }
-  html[data-ff~="u20"] .vm-toast {
-    top: calc(240px + var(--sat));
+  .vm-toast {
+    /* HUD-01: the tip sits at ~388-468px on portrait; the toast used to start at 360px and
+       land on top of it whenever both were up at once. It now waits below the tip lane. */
+    top: calc(490px + var(--sat));
     bottom: auto;
   }
 }

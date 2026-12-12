@@ -17,7 +17,7 @@ const SIZES = only ? ALL.filter(([w, h]) => only.split(",").includes(`${w}x${h}`
 // the compass and objective need this much width to show the heading and the quest marker
 const TOP_MIN = 140;
 // each selector is one box; elements that may share space are grouped under one parent box
-const BOXES = [".vm-vitals", ".vm-top", ".vm-topright", ".vm-minimap", ".vm-tip", ".vm-toast", ".vm-prompt", ".vm-attack", ".vm-dodge", ".vm-block", ".vm-ember", ".vm-lock", ".vm-heal", ".vm-stick-ghost", ".vm-rotate"];
+const BOXES = [".vm-vitals", ".vm-top", ".vm-topright", ".vm-minimap", ".vm-hotbar", ".vm-home-entry", ".vm-tip", ".vm-toast", ".vm-prompt", ".vm-attack", ".vm-dodge", ".vm-block", ".vm-ember", ".vm-lock", ".vm-heal", ".vm-stick-ghost", ".vm-rotate"];
 let bad = 0;
 const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) bad++; };
 
@@ -32,6 +32,12 @@ for (const [w, h, touch, ins] of SIZES) {
   await s.enter("Layout");
   const cache = (await s.V("finds")).find((f) => f.id === "c_over_mill");
   await s.V("teleport", cache.at.x + 1.2, cache.at.z + 1.2, "over");
+  // a fresh character carries no hotbar items, so stock the bar the way play does: an equipped
+  // weapon, a tool and a healing consumable, then let the HUD settle on them
+  await s.V("wield", "wpn_iron_sword");
+  await s.V("give", "wpn_stone_pick", 1);
+  await s.V("give", "cons_bandage", 3);
+  await s.settle(4);
   await s.page.waitForFunction(() => !!document.querySelector(".vm-tip") || performance.now() > 60000, null, { timeout: 0 }).catch(() => {});
   await s.settle(6);
   // the longest prompt the game can show must still fit
@@ -43,6 +49,7 @@ for (const [w, h, touch, ins] of SIZES) {
   const have = got.map((g) => g.q);
   if (touch) ok(have.includes(".vm-prompt") && have.includes(".vm-attack"), `${tag} the prompt and the attack cluster are up (${have.length} boxes)`);
   ok(have.includes(".vm-vitals") && have.includes(".vm-top"), `${tag} vitals and objective are up`);
+  ok(have.includes(".vm-hotbar"), `${tag} the hotbar is up`);
   const top = got.find((g) => g.q === ".vm-top");
   if (top) ok(top.r - top.l >= TOP_MIN, `${tag} the compass is at least ${TOP_MIN}px wide (${Math.round(top.r - top.l)}px)`);
   const hits = [];

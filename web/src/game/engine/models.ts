@@ -8,6 +8,7 @@ import type { DisposeLater } from "./dispose";
 import { foldBind, usedBones } from "./skin.ts";
 import { acquireRef, releaseRef, zeroAfterUse } from "./refcount.ts";
 import { meshy19Ktx2Urls } from "./meshy19.ts";
+import { meshy21Ktx2Urls } from "./meshy21.ts";
 
 /** A loaded glTF character: the scene to clone per actor and its animation clips by name. */
 export type ModelTemplate = { scene: THREE.Object3D; clips: Map<string, THREE.AnimationClip> };
@@ -35,8 +36,8 @@ function ktx2CapableLoader(): Promise<GLTFLoader> {
     return new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).setKTX2Loader(ktx2);
   }));
 }
-/** URLs whose embedded textures are KTX2 (MESHY-19 LOD0 + LODs, impostor included). */
-const KTX2_URLS = new Set(meshy19Ktx2Urls());
+/** URLs whose embedded textures are KTX2 (MESHY-19 + MESHY-21 LOD0 + LODs). */
+const KTX2_URLS = new Set([...meshy19Ktx2Urls(), ...meshy21Ktx2Urls()]);
 /** True when a URL must load through the KTX2-capable loader. */
 export const modelNeedsKtx2 = (url: string) => KTX2_URLS.has(url);
 
@@ -141,6 +142,8 @@ export class ModelActor {
   private ownedMaterials = new Set<THREE.Material>();
   private disposed = false;
   private templateRefs: ModelTemplate[];
+  /** True for a Meshy hero actor (makeMeshyPlayer): its own Mixamo clips drive it, never the KayKit set. */
+  meshy = false;
   /** Materials of grafted armour, which keep their own cloth colours. */
   private worn = new Set<THREE.MeshStandardMaterial>();
 
@@ -640,4 +643,71 @@ export function poseAdventurer(a: ModelActor, p: HumanLike, dt: number) {
   if (p.move > 1.15) return a.pose("Running_A", dt, undefined, p.move / 1.45);
   if (p.move > 0.08) return a.pose("Walking_A", dt, undefined, Math.max(0.5, p.move * 1.25));
   a.pose("Idle", dt, undefined, 1, 6);
+}
+
+/**
+ * MESHY-21 — the player hero: the Meshy low-poly archer (Blender-decimated
+ * 8,088 → 4,043 tris, one 2048 px KTX2 texture, 1 skin, 11 Mixamo clips). It is a fully dressed
+ * survival-game protagonist — hooded tunic, quiver, bracers, boots — where the
+ * local player used to be a code-built body and remote players a KayKit
+ * adventurer. Its own clips are the animation source: never KayKit clips,
+ * poseAdventurer or armour grafting (a different rig; see meshy19.ts).
+ * Armour keeps its stats and its held-weapon/shield visuals; the body itself
+ * does not re-dress per armour piece, which no Meshy rig supports.
+ */
+export const MESHY_PLAYER_URL = "/models/shared_player_archer_a.glb";
+export const MESHY_PLAYER_HEIGHT = 1.78;
+
+/** Load the hero body. Callers fall back to the procedural / KayKit body when this rejects. */
+export function loadMeshyPlayer(): Promise<ModelTemplate> {
+  return loadModel(MESHY_PLAYER_URL);
+}
+
+/**
+ * Build the hero actor from a loaded template: fitted to the game's player
+ * height, with the Mixamo hand bones exposed as the hand slots so held gear
+ * follows them (the GLB carries no handslot nodes of its own). The head keeps
+ * its designed proportions: no 0.58 shrink, which is a KayKit correction.
+ */
+export function makeMeshyPlayer(tpl: ModelTemplate): ModelActor {
+  const a = new ModelActor(tpl, 1);
+  a.meshy = true;
+  a.fit(MESHY_PLAYER_HEIGHT);
+  a.handR = a.root.getObjectByName("mixamorig:RightHand") ?? a.handR;
+  a.handL = a.root.getObjectByName("mixamorig:LeftHand") ?? a.handL;
+  return a;
+}
+
+/**
+ * Drives the Meshy hero from the same pose inputs the code-built human takes.
+ * Every branch resolves to a clip the archer actually carries, so the mixer
+ * never stalls on a missing clip (pose() returns early without updating when
+ * the clip is absent). States with no Meshy equivalent map to the nearest
+ * carried clip: hurt and block hold a short idle, cast draws the bow, dodge
+ * scrubs the run, sit and talk rest on the long idle.
+ */
+export function poseMeshyPlayer(a: ModelActor, p: HumanLike, dt: number) {
+  const at = Math.min(1, Math.max(0, p.at));
+  switch (p.action) {
+    case "light1": return a.pose("Right_Hand_Sword_Slash", dt, 0.1 + at * 0.6, 1, 26);
+    case "light2": return a.pose("Left_Slash", dt, 0.1 + at * 0.6, 1, 26);
+    case "light3":
+    case "thrust": return a.pose("Double_Combo_Attack", dt, 0.1 + at * 0.6, 1, 26);
+    case "charge":
+    case "windup": return a.pose("Double_Combo_Attack", dt, Math.min(0.3, at * 0.3), 1, 14);
+    case "heavy": return a.pose("Double_Combo_Attack", dt, 0.2 + at * 0.6, 1, 26);
+    case "hammer":
+    case "gather": return a.pose("Right_Hand_Sword_Slash", dt, 0.15 + ((at * 3) % 1) * 0.55, 1, 16);
+    case "cast": return a.pose("Draw_and_Shoot_from_Back", dt, at * 0.8, 1, 16);
+    case "hurt": return a.pose("Idle_11", dt, at * 0.8, 1, 24);
+    case "dodge": return a.pose("Running", dt, at * 0.9, 1, 26);
+    case "dead": return a.pose("Dead", dt, Math.min(1, p.at / a.duration("Dead")), 1, 20);
+    case "talk": return a.pose("Idle_6", dt, undefined, 0.6, 6);
+    case "cheer": return a.pose("Idle_11", dt, undefined, 1, 8);
+    case "sit": return a.pose("Idle_6", dt, undefined, 0.6, 6);
+  }
+  if (p.block) return a.pose("Idle_11", dt, undefined, 1, 14);
+  if (p.move > 1.15) return a.pose("Running", dt, undefined, p.move / 1.45);
+  if (p.move > 0.08) return a.pose("Walking", dt, undefined, Math.max(0.5, p.move * 1.25));
+  a.pose("Idle_6", dt, undefined, 1, 6);
 }

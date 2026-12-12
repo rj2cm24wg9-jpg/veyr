@@ -2,8 +2,11 @@
  * Realistic player skin: a Meshy library humanoid (Mixamo-style skeleton) worn over the procedural
  * player rig. The procedural rig keeps doing everything it did (locomotion, attacks, dodge, death,
  * sockets, collision); each frame its bone rotations are retargeted onto the Meshy skeleton by
- * bone direction, and the procedural body is hidden. No new asset, licence or animation file: the
- * GLB is the already-registered `shared_npc_exorcist_silent.glb` (CC BY 4.0, CREDITS.md).
+ * bone direction, and the procedural body is hidden. No new animation file: the GLB is the
+ * already-registered MESHY-21 hero `shared_player_archer_a.glb` (CC BY 4.0, CREDITS.md) —
+ * the low-poly archer, Blender-decimated to ~half its tris (see
+ * web/scripts/optimize-meshy21-blender.mjs). Its own 11 Mixamo clips are NOT played here;
+ * they drive remote players instead (poseMeshyPlayer, play/remote.ts).
  *
  * Retarget per mapped bone b, in the player group's space:
  *   align(b)   rotation taking the Meshy bone's rest direction onto the procedural one's
@@ -22,7 +25,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { Rig } from "./rig.ts";
 
-export const REAL_SKIN_URL = "/models/shared_npc_exorcist_silent.glb";
+export const REAL_SKIN_URL = "/models/shared_player_archer_a.glb";
 
 /** procedural bone → Meshy (Mixamo) bone, with the child each direction is measured to */
 export const SKIN_MAP: { p: string; m: string; pc: string; mc: string }[] = [

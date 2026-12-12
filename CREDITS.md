@@ -20,6 +20,14 @@ Licence basis: recorded under the Meshy library's published policy and Terms of 
 
 Per-file licence evidence: Docs/art/RIGHTS_MESHY_19.md and Docs/art/ASSET_REGISTER.csv. All eight source models are Meshy free-library downloads; the project records them as CC BY 4.0 with attribution per the owner's decision of 11 Dec 2026 (see RIGHTS_MESHY_19.md). Shipped filenames were renamed from the pack's keys where the asset gate requires region_family_name_variant with a real region (npc_wolf_a → shared_mob_wolf_a, npc_guardian_mossmound → shared_npc_guardian_mossmound, boss_orc_warlord_ironclad → shared_boss_warlord_ironclad).
 
+## 3D models — Meshy (CC BY 4.0) — batch MESHY-21
+
+Model created with Meshy – CC BY 4.0 License
+
+Basis: owner's library-plus-Terms policy decision of 11 Dec 2026 14:38 plus Meshy's Terms, not per-file proof (`Docs/art/RIGHTS_MESHY_21.md`). Source URL and author per file: unknown.
+
+- shared_player_archer_a.glb — the player hero (local player and remote players): Meshy low-poly archer, Blender-decimated 8,088 → 4,043 tris, one 2048 px texture re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres; 11 Mixamo clips (Idle_6, Idle_11, Walking, Running, Dead, Double_Combo_Attack, Left_Slash, Right_Hand_Sword_Slash, Draw_and_Shoot_from_Back, Fall_Dead_from_Abdominal_Injury, dying_backwards). Local player wears it as the RealSkin (engine/realskin.ts retarget); remote players use engine/models.ts (loadMeshyPlayer / makeMeshyPlayer / poseMeshyPlayer) and play/remote.ts dress.
+
 ## 3dassets.dev, "Swords, Shields and Melee Arms" (CC0 1.0)
 
 Not required by the licence; credited anyway. AI-generated models (Muse Spark via T3 Code), pack licence label "CC0 1.0 Universal",

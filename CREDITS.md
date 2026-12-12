@@ -19,3 +19,13 @@ Licence basis: recorded under the Meshy library's published policy and Terms of 
 - shared_prop_drum_a.glb — modified: embedded textures capped at 1024 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres; rescaled to 0.6
 
 Per-file licence evidence: Docs/art/RIGHTS_MESHY_19.md and Docs/art/ASSET_REGISTER.csv. All eight source models are Meshy free-library downloads; the project records them as CC BY 4.0 with attribution per the owner's decision of 11 Dec 2026 (see RIGHTS_MESHY_19.md). Shipped filenames were renamed from the pack's keys where the asset gate requires region_family_name_variant with a real region (npc_wolf_a → shared_mob_wolf_a, npc_guardian_mossmound → shared_npc_guardian_mossmound, boss_orc_warlord_ironclad → shared_boss_warlord_ironclad).
+
+## 3dassets.dev, "Swords, Shields and Melee Arms" (CC0 1.0)
+
+Not required by the licence; credited anyway. AI-generated models (Muse Spark via T3 Code), pack licence label "CC0 1.0 Universal",
+https://3dassets.dev/packs/swords-shields-and-melee-arms.
+
+| File in `web/public/models` | Model | Held as |
+| --- | --- | --- |
+| `shared_weapon_seax_a.glb` | Seax | `wpn_steel_dagger` |
+| `shared_shield_buckler_steel.glb` | Steel Buckler | `arm_home_band_shield` |

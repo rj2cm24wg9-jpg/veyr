@@ -3175,7 +3175,10 @@ html.vm-sheet-page body {
 @media (orientation: landscape) and (max-height: 460px) and (pointer: coarse),
        (orientation: landscape) and (max-height: 460px) and (max-width: 720px) {
   .vm-top {
-    top: calc(142px + var(--sat));
+    /* HUD-01: 126px puts the compass 4px below the vitals (which end at 122px) and
+       4px above the resting joystick (which starts at 211px). It used to sit at
+       142px, 12px into the joystick's box. */
+    top: calc(126px + var(--sat));
     left: calc(12px + var(--sal));
     transform: none;
     width: min(240px, 34vw);
@@ -3193,13 +3196,26 @@ html.vm-sheet-page body {
   .vm-banner {
     top: 27%;
   }
+  /* the vitals shrink so the top-docked hotbar clears them: at 844px wide the 210px
+     vitals ended at 269px while the centred 325px hotbar started at 260px. 190px
+     ends the vitals at 249px, 11px clear. */
+  .vm-vitals { width: 190px; }
   /* while building, the builder panel covers the objective's lane: show the compass only. */
   .vm-top.is-building .vm-objective,
   .vm-top.is-building .vm-place { display: none; }
   /* the "homesteads are Single Player only" notice is information, not a control: it has no free
      lane on a short landscape screen, so it waits for portrait. The build toggle stays. */
   .vm-home-entry:not(.vm-home-toggle) { display: none; }
-  .vm-home-entry.vm-home-toggle { bottom: calc(96px + var(--sab)); }
+  .vm-home-entry.vm-home-toggle {
+    /* HUD-01: the toggle used to sit at bottom 96px, on top of the resting joystick —
+       and the ghost IS the joystick (Controls.tsx: onPointerDown starts movement), so
+       the button stole the top half of the movement control. It now docks under the
+       minimap with the other icon controls, clear of the toast, prompt and boss bar. */
+    left: auto;
+    right: calc(12px + var(--sar));
+    top: calc(160px + var(--sat));
+    bottom: auto;
+  }
 }
 /* the narrowest landscape phones: the vitals shrink so the top-docked hotbar clears them, and the
    objective drops its sub-line so the resting stick stays clear of it. */

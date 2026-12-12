@@ -69,6 +69,23 @@ timeout — it hung on stdin); the overhaul was implemented directly.
   478px: measured ~531-587px, clear of the rotate note (ends 524px) and
   the entry (starts 592px). A 3-line toast would still reach the entry;
   toasts are 1-2 lines in practice, so that stays an accepted residual.
+- Follow-up fix (visual check, 12 Dec ~18:37): the landscape check
+  (844x390) found three more overlaps. (1) Vitals x hotbar 9x44: the
+  210px vitals ended at 269px while the centred 325px hotbar started at
+  260px — the vitals now shrink to 190px on short landscape, the same
+  fix the <=600px rule already applied, extended to all short
+  landscape. (2) Compass x stick ghost 124x12: the compass sat at
+  142px, 12px into the joystick; it now sits at 126px, 4px below the
+  vitals and 4px above the ghost. (3) Homestead toggle x stick ghost
+  95x44: the toggle sat at bottom 96px, on top of the joystick — and
+  the ghost IS the joystick (Controls.tsx onPointerDown), so the button
+  stole the top half of the movement control. The toggle now docks
+  under the minimap with the other icon controls. The check also
+  flagged .vm-rotate as outside the safe area — a checker artifact: the
+  note is display:none (0x0) on landscape, so zero-size boxes are now
+  skipped in the outside test. Residual: a party lengthens the vitals
+  into the compass on landscape (portrait caps party rows at two;
+  landscape has no equivalent cap yet).
 
 ## Known residuals (accepted, not hidden)
 

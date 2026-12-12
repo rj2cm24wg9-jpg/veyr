@@ -78,7 +78,7 @@ test("Mob.takeHit reads poise only behind veyrmarch.ff.poise, keeps the old heav
   assert.ok(mobs.includes('heavy && this.kind !== "horse" && (this.kind !== "redcap"'), "old rule kept for flag off");
   assert.ok(mobs.includes("family?: string"));
   const game = readFileSync(new URL("../../Game.ts", import.meta.url), "utf8");
-  assert.ok(game.includes("heavy, fire, P, mainWeapon().family)"));
+  assert.ok(game.includes("heavy, fire, P, mainWeapon().family"));
   const flags = readFileSync(new URL("../../../ui/flags.ts", import.meta.url), "utf8");
   assert.ok(flags.includes('"poise"'));
 });

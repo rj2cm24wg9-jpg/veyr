@@ -1070,7 +1070,7 @@ export class Mob {
   }
 
   /** Returns damage dealt. */
-  takeHit(dmg: number, fromX: number, fromZ: number, heavy: boolean, fire = false, by?: PlayerState, family?: string) {
+  takeHit(dmg: number, fromX: number, fromZ: number, heavy: boolean, fire = false, by?: PlayerState, family?: string, hard = false) {
     if (!this.alive) return 0;
     const env = this.env;
     const cfg = this.cfg;
@@ -1111,7 +1111,7 @@ export class Mob {
     } else if (
       this.poise && ff("poise")
         // CB-03: a foe reels when its poise breaks, not on any heavy blow; hyper-armour drains the bar but cannot break it
-        ? poiseHit(this.poise, { heavy, family, armoured: (cfg.hyper === "active" && this.state === "active") || (cfg.hyper === "attack" && (this.state === "active" || this.state === "tell")) })
+        ? poiseHit(this.poise, { heavy: heavy || hard, family, armoured: (cfg.hyper === "active" && this.state === "active") || (cfg.hyper === "attack" && (this.state === "active" || this.state === "tell")) })
         : heavy && this.kind !== "horse" && (this.kind !== "redcap" || this.state !== "active") &&
           !(cfg.hyper === "active" && this.state === "active") && !(cfg.hyper === "attack" && (this.state === "active" || this.state === "tell"))
     ) {

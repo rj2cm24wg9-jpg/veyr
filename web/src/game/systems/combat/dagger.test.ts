@@ -50,6 +50,6 @@ test("quickstep is shorter, cheaper and has fewer invulnerable frames than the r
 test("Game.ts uses the dagger rules only for daggers behind veyrmarch.ff.cb09 and keeps the old chain otherwise", () => {
   const g = readFileSync(new URL("../../Game.ts", import.meta.url), "utf8");
   assert.ok(g.includes('ff("cb09")') && g.includes("daggerDuration(") && g.includes("openingMul(") && g.includes("QUICKSTEP"));
-  assert.ok(g.includes("0.62 * swingScale(w)") && g.includes("dmg * (dgDef ? openingMul(w.family, openWord) : 1.25)"), "old chain and the ×1.25 opening kept for every other weapon");
+  assert.ok(g.includes("0.62 * swingScale(w)") && g.includes("dgDef ? openingMul(w.family, openWord) : 1.25"), "old chain and the ×1.25 opening kept for every other weapon");
   assert.ok(readFileSync(new URL("../../../ui/flags.ts", import.meta.url), "utf8").includes('"cb09"'));
 });

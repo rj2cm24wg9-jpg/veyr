@@ -11,6 +11,7 @@ import { DAGGER, QUICKSTEP, daggerDuration, openingMul } from "./systems/combat/
 import { GUARD_BREAK_STAGGER, guardBroken, openRiposte, riposteFor } from "./systems/combat/riposte";
 import { attackDuration, attackOf, attackStamina } from "./systems/combat/movesets";
 import { axeAttack, axeDuration } from "./systems/combat/axe";
+import { hardPoise, isUnaware, openingMulFor } from "./systems/combat/crit-backstab";
 import { specialFor, specialOf, type SpecialKind } from "./systems/combat/charged-run";
 import { rollFor, rollSpeedMul } from "./systems/combat/equip-load";
 import { BARE_BLOCK, HYPER_DAMAGE, blockOf, gsAttack, gsDuration, hyperActive } from "./systems/combat/greatsword";
@@ -790,6 +791,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let rollMul = 1;
   /** CB-13: the special the swing in progress is (a running or a charged blow), or null */
   let swingSpecial: SpecialKind | null = null;
+  /** CB-14: the blow being struck takes poise as a heavy one does (a crit, or a backstab on an unaware foe) */
+  let blowHard = false;
   let respawnShrine = false;
   /** shrines this character has rested at in this world (fast travel targets), and where it wakes */
   const discovered = new Set<string>(["hearthfen"]);
@@ -3671,8 +3674,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const crit = rng() < tm.crit;
       if (crit) swingCrit = true;
       if (crit) dmg = Math.round(dmg * CRIT_MUL);
-      if (open) dmg = Math.round(dmg * (dgDef ? openingMul(w.family, openWord) : 1.25) * tm.opening);
+      if (open) dmg = Math.round(dmg * (ff("cb14") ? openingMulFor(openWord, !!dgDef, openUnaware) : dgDef ? openingMul(w.family, openWord) : 1.25) * tm.opening);
+      // CB-14: a crit, or a backstab on an unaware foe, takes poise as a heavy blow (veyrmarch.ff.cb14)
+      blowHard = ff("cb14") && hardPoise(crit, open && openWord === "Backstab", openUnaware);
       const dealt = hit(dmg);
+      blowHard = false;
       if (combatLog.length < 2000) combatLog.push({ dmg, dealt, crit, open });
       if (dealt <= 0) return;
       const hx = P.x + (dx / (d || 1)) * Math.min(d, 1.2);
@@ -3693,7 +3699,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (open && !crit) floater(openWord, x, P.y + 2.6, z, "info");
     };
     let openWord = "Opening";
+    let openUnaware = false;
     const opening = (m: Mob) => {
+      openUnaware = isUnaware(m);
       if (m.state === "stagger") return ((openWord = "Reeling"), true);
       // behind it, and it has not turned on you yet
       const l = Math.hypot(P.x - m.x, P.z - m.z) || 1;
@@ -3743,7 +3751,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
     // a carried name ends it in one blow
     if (carried && sayName(m)) dmg = Math.max(dmg, m.hp * 20);
-    const dealt = m.takeHit(dmg, P.x, P.z, heavy, fire, P, mainWeapon().family);
+    const dealt = m.takeHit(dmg, P.x, P.z, heavy, fire, P, mainWeapon().family, blowHard);
     // Smacko's charged hits and a mace's heavy blows keep foes reeling
     const w = mainWeapon();
     if (heavy && m.alive && (w.id === "wpn_smacko" || w.family === "mace")) m.stagger(w.family === "mace" ? 1.4 : 1.1);

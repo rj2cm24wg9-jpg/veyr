@@ -9,8 +9,17 @@
  *   align(b)   rotation taking the Meshy bone's rest direction onto the procedural one's
  *   rest'(b)   align(b) * meshyRest(b)       (the Meshy bone posed like the procedural rest)
  *   target(b)  procedural(b) * rest'(b)      (procedural rest rotations are identity)
+ *
+ * Equipment. Everything that hangs off a procedural bone (grip sockets and the weapon in them,
+ * the back socket, the shield on the forearm) is moved into an anchor that sits on the matching
+ * Meshy bone each frame, so it stays visible and follows the visible hand and arm. The procedural
+ * body is hidden by drawing none of its triangles, not by hiding the mesh, because the bones and
+ * everything on them are its children. Worn armour (`Rig.armour`) is re-made as one more skinned
+ * mesh on the Meshy skeleton: each piece rides its bone, stretched along the bone to the Meshy
+ * limb's length and set a little wider so it sits outside the Meshy clothes.
  */
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { Rig } from "./rig.ts";
 
 export const REAL_SKIN_URL = "/models/shared_npc_exorcist_silent.glb";
@@ -58,8 +67,11 @@ export class RealSkin {
   private hipsRest = new THREE.Vector3();
   private procHipsRest = new THREE.Vector3();
   private hipsK = 1;
-  private grips: { socket: THREE.Object3D; hand: THREE.Bone; meshyHand: THREE.Bone; base: THREE.Vector3 }[] = [];
-  private hidden: THREE.Object3D[] = [];
+  private anchors = new Map<string, { bone: THREE.Bone; anchor: THREE.Group; meshy: THREE.Bone }>();
+  private drawCount = Infinity;
+  private lod: THREE.LOD | null = null;
+  /** the worn armour on the Meshy skeleton, when the rig wears any */
+  armour: THREE.SkinnedMesh | null = null;
 
   /** `model`: a fresh clone of the Meshy scene, in its bind pose. */
   private rig: Rig;
@@ -95,6 +107,7 @@ export class RealSkin {
     const find = (n: string) => byName.get(n) ?? byName.get(n.replace("mixamorig:", "mixamorig")) ?? null;
     // procedural rest: identity rotations, so a bone's rest direction is its child's rest offset
     const restDir = (pc: string) => _v.copy(rig.rest[pc]).normalize();
+    const fit = new Map<string, { d: THREE.Vector3; k: number }>();
     for (const e of SKIN_MAP) {
       const pb = rig.bones[e.p];
       const mb = find(e.m);
@@ -107,9 +120,11 @@ export class RealSkin {
         const a = new THREE.Vector3(), b = new THREE.Vector3();
         inGroup(mb, _inv, _q, a);
         inGroup(mc, _inv, _q, b);
+        const len = b.distanceTo(a);
         const md = b.sub(a).normalize();
         const pd = restDir(e.pc).clone();
         rest.premultiply(new THREE.Quaternion().setFromUnitVectors(md, pd));
+        fit.set(e.p, { d: pd, k: THREE.MathUtils.clamp(len / rig.rest[e.pc].length(), 0.6, 1.6) });
       }
       this.pairs.push({ p: pb, m: mb, rest, restLocal: mb.quaternion.clone() });
     }
@@ -123,14 +138,99 @@ export class RealSkin {
       this.procHipsRest.copy(rig.rest.root ?? new THREE.Vector3()).add(rig.rest.hips);
       this.hipsK = this.hipsRest.y / Math.max(0.1, this.procHipsRest.y);
     }
-    // held items follow the Meshy hands
-    for (const s of ["L", "R"] as const) {
-      const socket = rig.sockets["grip" + s];
-      const meshyHand = find(`mixamorig:${s === "L" ? "Left" : "Right"}Hand`);
-      if (socket && meshyHand) this.grips.push({ socket, hand: rig.bones["hand" + s], meshyHand, base: socket.position.clone() });
+    // whatever hangs off a procedural bone (sockets, held items) moves into an anchor on the Meshy bone
+    for (const pr of this.pairs) {
+      const anchor = new THREE.Group();
+      anchor.name = "skin-anchor:" + pr.p.name;
+      for (const c of [...pr.p.children]) if (!(c as THREE.Bone).isBone) anchor.add(c);
+      pr.p.add(anchor);
+      this.anchors.set(pr.p.name, { bone: pr.p, anchor, meshy: pr.m });
     }
-    // hide the procedural body and its crowd LOD; bones and sockets stay live
-    for (const o of [rig.mesh, g.getObjectByName("human-lod")]) if (o && o.visible) { o.visible = false; this.hidden.push(o); }
+    // worn armour, re-made on the Meshy skeleton
+    const skinned = (() => {
+      let found: THREE.SkinnedMesh | null = null;
+      model.traverse((o) => { const sm = o as THREE.SkinnedMesh; if (!found && sm.isSkinnedMesh && sm.skeleton) found = sm; });
+      return found as THREE.SkinnedMesh | null;
+    })();
+    if (rig.armour?.length && skinned) this.armour = this.wear(rig.armour, skinned.skeleton, fit);
+    // hide the procedural body: draw none of its triangles (its bones carry the equipment, so the
+    // mesh itself stays visible), and hold the crowd LOD on that full-detail level
+    const geo = rig.mesh.geometry;
+    this.drawCount = geo.drawRange.count;
+    geo.setDrawRange(0, 0);
+    const lod = g.getObjectByName("human-lod") as THREE.LOD | undefined;
+    if (lod?.isLOD) {
+      this.lod = lod;
+      lod.autoUpdate = false;
+      lod.levels.forEach((l, i) => (l.object.visible = i === 0));
+    }
+  }
+
+  /** The armour pieces as one skinned mesh bound to the Meshy skeleton. */
+  private wear(parts: NonNullable<Rig["armour"]>, skel: THREE.Skeleton, fit: Map<string, { d: THREE.Vector3; k: number }>) {
+    const g = this.rig.group;
+    g.updateMatrixWorld(true);
+    _inv.copy(g.matrixWorld).invert();
+    const bind = this.root.matrixWorld.clone();
+    const bindInv = bind.clone().invert();
+    const geos: THREE.BufferGeometry[] = [];
+    const pos = new THREE.Vector3(), rq = new THREE.Quaternion(), sc = new THREE.Vector3();
+    for (const part of parts) {
+      const pr = this.pairs.find((p) => p.p.name === part.bone);
+      const bi = pr ? skel.bones.indexOf(pr.m) : -1;
+      if (!pr || bi < 0) continue;
+      _m.multiplyMatrices(_inv, pr.m.matrixWorld).decompose(pos, rq, sc);
+      // across the bone a little wider than the procedural body; along it, to the Meshy limb's length
+      const f = fit.get(part.bone);
+      const wide = part.bone === "head" ? 1.06 : 1.12;
+      const A = new THREE.Matrix4().makeScale(wide, wide, wide);
+      if (f) {
+        const d = f.d, t = f.k - wide;
+        const e = A.elements;
+        // A = wide*I + (k - wide) d d^T  (column-major)
+        e[0] += t * d.x * d.x; e[4] += t * d.x * d.y; e[8] += t * d.x * d.z;
+        e[1] += t * d.y * d.x; e[5] += t * d.y * d.y; e[9] += t * d.y * d.z;
+        e[2] += t * d.z * d.x; e[6] += t * d.z * d.y; e[10] += t * d.z * d.z;
+      }
+      // bone-local L = S^-1 rest^-1 A v; the shader gives bone.matrixWorld * boneInverse * bind * v'
+      const M = bindInv.clone()
+        .multiply(skel.boneInverses[bi].clone().invert())
+        .multiply(new THREE.Matrix4().makeScale(1 / sc.x, 1 / sc.y, 1 / sc.z))
+        .multiply(new THREE.Matrix4().makeRotationFromQuaternion(pr.rest.clone().invert()))
+        .multiply(A);
+      const geo = part.geo.clone();
+      if (!geo.index) geo.setIndex([...Array(geo.getAttribute("position").count).keys()]);
+      for (const k of Object.keys(geo.attributes)) if (k !== "position" && k !== "normal") geo.deleteAttribute(k);
+      geo.applyMatrix4(M);
+      const n = geo.getAttribute("position").count;
+      const si = new Uint16Array(n * 4), sw = new Float32Array(n * 4), col = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) {
+        si[i * 4] = bi;
+        sw[i * 4] = 1;
+        col[i * 3] = part.color.r; col[i * 3 + 1] = part.color.g; col[i * 3 + 2] = part.color.b;
+      }
+      geo.setAttribute("skinIndex", new THREE.Uint16BufferAttribute(si, 4));
+      geo.setAttribute("skinWeight", new THREE.Float32BufferAttribute(sw, 4));
+      geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+      geos.push(geo);
+    }
+    if (!geos.length) return null;
+    const merged = mergeGeometries(geos, false);
+    for (const x of geos) x.dispose();
+    if (!merged) return null;
+    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.25 });
+    const mesh = new THREE.SkinnedMesh(merged, mat);
+    mesh.name = "real-skin-armour";
+    mesh.castShadow = true;
+    mesh.frustumCulled = false;
+    this.root.add(mesh);
+    mesh.bind(skel, bind);
+    return mesh;
+  }
+
+  /** Where to hang something on a procedural bone so it follows the skin (null when not mapped). */
+  holder(bone: string): THREE.Object3D | null {
+    return this.anchors.get(bone)?.anchor ?? null;
   }
 
   /** Bones the retarget drives (tests, diagnostics). */
@@ -168,16 +268,28 @@ export class RealSkin {
       b.updateMatrix();
       b.matrixWorld.multiplyMatrices(parent.matrixWorld, b.matrix);
     }
-    for (const gp of this.grips) {
-      gp.meshyHand.getWorldPosition(_v);
-      gp.socket.position.copy(gp.hand.worldToLocal(_v)).add(gp.base);
+    // anchors sit on the Meshy joints, keeping the procedural bones' rotation (the same direction)
+    for (const a of this.anchors.values()) {
+      _v.setFromMatrixPosition(a.meshy.matrixWorld);
+      a.anchor.position.copy(a.bone.worldToLocal(_v));
+      a.anchor.updateMatrixWorld(true);
     }
   }
 
   dispose() {
     this.root.parent?.remove(this.root);
-    for (const o of this.hidden) o.visible = true;
-    for (const gp of this.grips) gp.socket.position.copy(gp.base);
+    for (const a of this.anchors.values()) {
+      for (const c of [...a.anchor.children]) a.bone.add(c);
+      a.bone.remove(a.anchor);
+    }
+    this.anchors.clear();
+    this.rig.mesh.geometry.setDrawRange(0, this.drawCount);
+    if (this.lod) this.lod.autoUpdate = true;
+    if (this.armour) {
+      this.armour.geometry.dispose();
+      (this.armour.material as THREE.Material).dispose();
+      this.armour = null;
+    }
   }
 }
 

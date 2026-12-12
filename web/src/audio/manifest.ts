@@ -111,6 +111,184 @@ export const TRACKS = {
     gain: 0.83,
     outroFadeSec: 0,
   },
+  // ElevenLabs Music v2.5, generated 2026-12-12 on the owner's Free plan (Docs/audio/RIGHTS_ELEVENLABS_FREE.md).
+  // 40 s each; gain matched to War of the Veyrmarch's integrated loudness (capped at 1).
+  el_hearthfen_hearth: {
+    title: "Hearthfen Hearth",
+    files: [
+      { src: "/audio/music/el-hearthfen-hearth.opus", type: 'audio/ogg; codecs="opus"' },
+      { src: "/audio/music/el-hearthfen-hearth.m4a", type: 'audio/mp4; codecs="mp4a.40.2"' },
+    ],
+    source: "Docs/audio/source/elevenlabs-free/hearthfen-hearth.mp3",
+    durationSec: 40.01,
+    gain: 0.82,
+    outroFadeSec: 3,
+  },
+  el_giant_forest: {
+    title: "Under the Giant Forest",
+    files: [
+      { src: "/audio/music/el-giant-forest.opus", type: 'audio/ogg; codecs="opus"' },
+      { src: "/audio/music/el-giant-forest.m4a", type: 'audio/mp4; codecs="mp4a.40.2"' },
+    ],
+    source: "Docs/audio/source/elevenlabs-free/giant-forest.mp3",
+    durationSec: 40.01,
+    gain: 0.48,
+    outroFadeSec: 0,
+  },
+  el_cookies_hill: {
+    title: "Cookie's Hill Lullaby",
+    files: [
+      { src: "/audio/music/el-cookies-hill.opus", type: 'audio/ogg; codecs="opus"' },
+      { src: "/audio/music/el-cookies-hill.m4a", type: 'audio/mp4; codecs="mp4a.40.2"' },
+    ],
+    source: "Docs/audio/source/elevenlabs-free/cookies-hill.mp3",
+    durationSec: 40.01,
+    gain: 0.66,
+    outroFadeSec: 3,
+  },
+  el_kingsbridge_road: {
+    title: "The Kingsbridge Road",
+    files: [
+      { src: "/audio/music/el-kingsbridge-road.opus", type: 'audio/ogg; codecs="opus"' },
+      { src: "/audio/music/el-kingsbridge-road.m4a", type: 'audio/mp4; codecs="mp4a.40.2"' },
+    ],
+    source: "Docs/audio/source/elevenlabs-free/kingsbridge-road.mp3",
+    durationSec: 40.01,
+    gain: 0.55,
+    outroFadeSec: 0,
+  },
+  el_harrenvale_kingdom: {
+    title: "Harrenvale Market",
+    files: [
+      { src: "/audio/music/el-harrenvale-kingdom.opus", type: 'audio/ogg; codecs="opus"' },
+      { src: "/audio/music/el-harrenvale-kingdom.m4a", type: 'audio/mp4; codecs="mp4a.40.2"' },
+    ],
+    source: "Docs/audio/source/elevenlabs-free/harrenvale-kingdom.mp3",
+    durationSec: 40.01,
+    gain: 0.59,
+    outroFadeSec: 0,
+  },
+  el_blackwood_hunt: {
+    title: "Blackwood Horns",
+    files: [
+      { src: "/audio/music/el-blackwood-hunt.opus", type: 'audio/ogg; codecs="opus"' },
+      { src: "/audio/music/el-blackwood-hunt.m4a", type: 'audio/mp4; codecs="mp4a.40.2"' },
+    ],
+    source: "Docs/audio/source/elevenlabs-free/blackwood-hunt.mp3",
+    durationSec: 40.01,
+    gain: 0.64,
+    outroFadeSec: 0,
+  },
+  el_dark_mire: {
+    title: "Bells Under the Mire",
+    files: [
+      { src: "/audio/music/el-dark-mire.opus", type: 'audio/ogg; codecs="opus"' },
+      { src: "/audio/music/el-dark-mire.m4a", type: 'audio/mp4; codecs="mp4a.40.2"' },
+    ],
+    source: "Docs/audio/source/elevenlabs-free/dark-mire.mp3",
+    durationSec: 40.01,
+    gain: 0.45,
+    outroFadeSec: 0,
+  },
+  el_undead_wasteland: {
+    title: "Ash Without Birds",
+    files: [
+      { src: "/audio/music/el-undead-wasteland.opus", type: 'audio/ogg; codecs="opus"' },
+      { src: "/audio/music/el-undead-wasteland.m4a", type: 'audio/mp4; codecs="mp4a.40.2"' },
+    ],
+    source: "Docs/audio/source/elevenlabs-free/undead-wasteland.mp3",
+    durationSec: 40.01,
+    gain: 0.48,
+    outroFadeSec: 0,
+  },
+  el_lanternvein_mine: {
+    title: "Lanternvein",
+    files: [
+      { src: "/audio/music/el-lanternvein-mine.opus", type: 'audio/ogg; codecs="opus"' },
+      { src: "/audio/music/el-lanternvein-mine.m4a", type: 'audio/mp4; codecs="mp4a.40.2"' },
+    ],
+    source: "Docs/audio/source/elevenlabs-free/lanternvein-mine.mp3",
+    durationSec: 40.01,
+    gain: 0.51,
+    outroFadeSec: 0,
+  },
+  el_cookies_castle_depths: {
+    title: "Painted Wood, Then Brass",
+    files: [
+      { src: "/audio/music/el-cookies-castle-depths.opus", type: 'audio/ogg; codecs="opus"' },
+      { src: "/audio/music/el-cookies-castle-depths.m4a", type: 'audio/mp4; codecs="mp4a.40.2"' },
+    ],
+    source: "Docs/audio/source/elevenlabs-free/cookies-castle-depths.mp3",
+    durationSec: 40.01,
+    gain: 1.0,
+    outroFadeSec: 0,
+  },
+  el_royal_kennels: {
+    title: "The Royal Kennels",
+    files: [
+      { src: "/audio/music/el-royal-kennels.opus", type: 'audio/ogg; codecs="opus"' },
+      { src: "/audio/music/el-royal-kennels.m4a", type: 'audio/mp4; codecs="mp4a.40.2"' },
+    ],
+    source: "Docs/audio/source/elevenlabs-free/royal-kennels.mp3",
+    durationSec: 40.01,
+    gain: 1.0,
+    outroFadeSec: 0,
+  },
+  el_black_keep: {
+    title: "The Black Keep",
+    files: [
+      { src: "/audio/music/el-black-keep.opus", type: 'audio/ogg; codecs="opus"' },
+      { src: "/audio/music/el-black-keep.m4a", type: 'audio/mp4; codecs="mp4a.40.2"' },
+    ],
+    source: "Docs/audio/source/elevenlabs-free/black-keep.mp3",
+    durationSec: 40.01,
+    gain: 0.63,
+    outroFadeSec: 0,
+  },
+  el_dead_citadel: {
+    title: "The Kneeling Court",
+    files: [
+      { src: "/audio/music/el-dead-citadel.opus", type: 'audio/ogg; codecs="opus"' },
+      { src: "/audio/music/el-dead-citadel.m4a", type: 'audio/mp4; codecs="mp4a.40.2"' },
+    ],
+    source: "Docs/audio/source/elevenlabs-free/dead-citadel.mp3",
+    durationSec: 40.01,
+    gain: 0.47,
+    outroFadeSec: 0,
+  },
+  el_boss_cookie: {
+    title: "Cookie's Toy Waltz",
+    files: [
+      { src: "/audio/music/el-boss-cookie.opus", type: 'audio/ogg; codecs="opus"' },
+      { src: "/audio/music/el-boss-cookie.m4a", type: 'audio/mp4; codecs="mp4a.40.2"' },
+    ],
+    source: "Docs/audio/source/elevenlabs-free/boss-cookie.mp3",
+    durationSec: 40.01,
+    gain: 0.44,
+    outroFadeSec: 0,
+  },
+  el_boss_boe: {
+    title: "Boe Off the Leash",
+    files: [
+      { src: "/audio/music/el-boss-boe.opus", type: 'audio/ogg; codecs="opus"' },
+      { src: "/audio/music/el-boss-boe.m4a", type: 'audio/mp4; codecs="mp4a.40.2"' },
+    ],
+    source: "Docs/audio/source/elevenlabs-free/boss-boe.mp3",
+    durationSec: 40.01,
+    gain: 0.53,
+    outroFadeSec: 0,
+  },
+  el_boss_finlay: {
+    title: "Finlay, Captain of the March",
+    files: [
+      { src: "/audio/music/el-boss-finlay.opus", type: 'audio/ogg; codecs="opus"' },
+      { src: "/audio/music/el-boss-finlay.m4a", type: 'audio/mp4; codecs="mp4a.40.2"' },
+    ],
+    source: "Docs/audio/source/elevenlabs-free/boss-finlay.mp3",
+    durationSec: 40.01,
+    gain: 0.58,
+    outroFadeSec: 0,
+  },
 } satisfies Record<string, TrackDef>;
 
 export type TrackId = keyof typeof TRACKS;
@@ -161,9 +339,28 @@ export const CUES: CueDef<TrackId>[] = [
   { id: "grave_king", when: { modes: WORLD_MODES, boss: ["grave_king"] }, playlist: ["the_grave_kings_awakening"], gapSec: 0 },
   // every other boss (AUDIO-02): one recorded boss piece in place of their synthesised themes.
   // Remove this line to give those bosses their synthesised themes back.
+  // each boss with their own ElevenLabs piece (2026-12-12); any boss not named here falls through to "boss"
+  { id: "boss_cookie", when: { modes: WORLD_MODES, boss: ["cookie"] }, playlist: ["el_boss_cookie"], gapSec: 0 },
+  { id: "boss_boe", when: { modes: WORLD_MODES, boss: ["boe"] }, playlist: ["el_boss_boe"], gapSec: 0 },
+  { id: "boss_finlay", when: { modes: WORLD_MODES, boss: ["finlay"] }, playlist: ["el_boss_finlay"], gapSec: 0 },
   { id: "boss", when: { modes: WORLD_MODES, boss: true }, playlist: ["cc0_sinister_boss_appears"], gapSec: 0 },
   // fighting outside a boss room; three pieces in rotation so long fights don't loop one track (AUDIO-02)
   { id: "combat", when: { modes: WORLD_MODES, boss: false, combatMin: 0.5 }, playlist: ["war_of_the_veyrmarch", "cc0_battle_theme_a", "cc0_battle_theme_b"], gapSec: 0, holdSec: 8 },
+  // one piece per region or zone (ElevenLabs, 2026-12-12), out of combat and outside boss fights.
+  // Overworld regions come from regionAt(); other zones are matched by zone id.
+  { id: "hearthfen", when: { modes: WORLD_MODES, boss: false, regions: ["hearthfen"] }, playlist: ["el_hearthfen_hearth"], gapSec: 25 },
+  { id: "forest", when: { modes: WORLD_MODES, boss: false, zones: ["over"], regions: ["forest"] }, playlist: ["el_giant_forest"], gapSec: 25 },
+  { id: "cookies_hill", when: { modes: WORLD_MODES, boss: false, regions: ["castle", "nursery"] }, playlist: ["el_cookies_hill"], gapSec: 20 },
+  { id: "kingsbridge", when: { modes: WORLD_MODES, boss: false, regions: ["bridge", "gate"] }, playlist: ["el_kingsbridge_road"], gapSec: 25 },
+  { id: "cookies_castle", when: { modes: WORLD_MODES, boss: false, regions: ["dungeon"] }, playlist: ["el_cookies_castle_depths"], gapSec: 15 },
+  { id: "kingdom", when: { modes: WORLD_MODES, boss: false, zones: ["kingdom"] }, playlist: ["el_harrenvale_kingdom"], gapSec: 25 },
+  { id: "hunt", when: { modes: WORLD_MODES, boss: false, zones: ["hunt"] }, playlist: ["el_blackwood_hunt"], gapSec: 25 },
+  { id: "kennel", when: { modes: WORLD_MODES, boss: false, zones: ["kennel"] }, playlist: ["el_royal_kennels"], gapSec: 15 },
+  { id: "mire", when: { modes: WORLD_MODES, boss: false, zones: ["mire"] }, playlist: ["el_dark_mire"], gapSec: 25 },
+  { id: "keep", when: { modes: WORLD_MODES, boss: false, zones: ["keep"] }, playlist: ["el_black_keep"], gapSec: 15 },
+  { id: "waste", when: { modes: WORLD_MODES, boss: false, zones: ["waste"] }, playlist: ["el_undead_wasteland"], gapSec: 25 },
+  { id: "citadel", when: { modes: WORLD_MODES, boss: false, zones: ["citadel"] }, playlist: ["el_dead_citadel"], gapSec: 15 },
+  { id: "mine", when: { modes: WORLD_MODES, boss: false, zones: ["mine"] }, playlist: ["el_lanternvein_mine"], gapSec: 15 },
   { id: "world", when: { modes: WORLD_MODES, indoor: false, boss: false }, playlist: ["the_forgotten_kingdom", "veyrmarch_chronicle"], gapSec: 20 },
 ];
 

@@ -25,7 +25,9 @@ class Tape implements Deck {
   }
 }
 
-const scene = (o: Partial<Scene> = {}): Scene => ({ mode: "play", zone: "over", region: "hearthfen", indoor: false, boss: null, combat: 0, ...o });
+// region "" is out of doors where no region cue claims it, so the broad "world" cue plays; the
+// region, zone and boss cues are tested on their own further down.
+const scene = (o: Partial<Scene> = {}): Scene => ({ mode: "play", zone: "over", region: "", indoor: false, boss: null, combat: 0, ...o });
 const TITLE = scene({ mode: "title" });
 
 function rig(opts = {}) {
@@ -90,12 +92,12 @@ test("the menu piece carries into the world without restarting", () => {
   assert.equal(tape.plays(), 1);
 });
 
-test("zone and region changes, menus over play, death and respawn never restart the music", () => {
+test("menus over play, death, respawn and light fighting never restart the music", () => {
   const { tape, d, run } = rig();
   d.unlock();
   run(scene(), 10);
   assert.equal(tape.log.length, 1);
-  for (const s of [scene({ region: "forest" }), scene({ zone: "kingdom", region: "harrenvale" }), scene({ zone: "mire", region: "" }), scene({ combat: 0.4 })]) run(s, 5);
+  for (const s of [scene({ combat: 0.4 }), scene({ indoor: false }), scene({ combat: 0.2 })]) run(s, 5);
   for (const mode of WORLD_MODES) run(scene({ mode }), 3);
   assert.deepEqual(tape.log, ["play the_forgotten_kingdom @0 fade 0"]);
 });
@@ -138,8 +140,8 @@ test("a boss hands over to the recorded boss piece at once, a dungeon to the syn
   const { tape, run, d } = rig();
   d.unlock();
   run(scene(), 40);
-  // AUDIO-02: every boss but the Grave King gets the recorded boss piece, not the synth.
-  assert.deepEqual(d.update(scene({ boss: "cookie" }), 40.2, true), { cue: "boss", track: "cc0_sinister_boss_appears", synth: false });
+  // every boss gets a recorded piece, not the synth; Cookie has a piece of their own.
+  assert.deepEqual(d.update(scene({ boss: "cookie" }), 40.2, true), { cue: "boss_cookie", track: "el_boss_cookie", synth: false });
   assert.equal(tape.playing.size, 1);
   run(scene({ boss: "cookie" }), 60);
   // the boss piece holds for the 1.5s settle after the fight ends, then the world piece resumes where it parked
@@ -206,9 +208,9 @@ test("new music is a data change: a boss cue and a region cue placed above the b
   ];
   const { tape, run, d } = rig({ tracks, cues });
   d.unlock();
-  assert.equal(run(scene(), 3).track, "fen");
-  assert.equal(run(scene({ region: "forest" }), 3).track, "the_forgotten_kingdom");
-  assert.equal(run(scene({ region: "forest", combat: 1 }), 3).cue, "fight");
+  assert.equal(run(scene({ region: "hearthfen" }), 3).track, "fen");
+  assert.equal(run(scene(), 3).track, "the_forgotten_kingdom");
+  assert.equal(run(scene({ combat: 1 }), 3).cue, "fight");
   assert.equal(d.update(scene({ zone: "citadel", indoor: true, boss: "grave_king" }), 100, true).cue, "boss_king");
   assert.ok(tape.playing.size === 1 && tape.playing.has("king"));
 });
@@ -287,13 +289,14 @@ test("the Grave King's piece is his alone: at once on his introduction, held thr
   run(fight(), 5);
   assert.equal(tape.plays(KING), 1);
   assert.ok(tape.playing.size === 1 && tape.playing.has(KING));
-  // he falls: no boss, no fighting
-  assert.deepEqual(run(scene({ zone: "citadel", indoor: true }), 3), { cue: null, track: null, synth: true });
-  assert.equal(tape.playing.size, 0);
+  // he falls: no boss, no fighting; the citadel's own piece takes over
+  assert.deepEqual(run(scene({ zone: "citadel", indoor: true }), 3), { cue: "citadel", track: "el_dead_citadel", synth: false });
+  assert.ok(tape.playing.size === 1 && tape.playing.has("el_dead_citadel"));
+  const own: Record<string, string> = { cookie: "el_boss_cookie", boe: "el_boss_boe", finlay: "el_boss_finlay" };
   for (const boss of ["cookie", "boe", "finlay"]) {
     const st = run(scene({ zone: "castle", indoor: true, boss, combat: 1 }), 30);
-    // AUDIO-02: the recorded boss piece, not the synthesised theme; the Grave King's piece stays his alone.
-    assert.deepEqual(st, { cue: "boss", track: "cc0_sinister_boss_appears", synth: false }, boss);
+    // each boss has their own recorded piece; the Grave King's piece stays his alone.
+    assert.deepEqual(st, { cue: "boss_" + boss, track: own[boss], synth: false }, boss);
   }
   assert.equal(tape.plays(KING), 1);
   assert.equal(tape.plays(WAR), 0);
@@ -311,4 +314,37 @@ test("the Grave King's piece comes round again without a gap; muting silences it
   end(KING);
   assert.equal(run(fight, 0.3).track, KING);
   assert.equal(tape.log.at(-1), `play ${KING} @0 fade 0`);
+});
+
+test("every region and zone with its own piece plays it, and crossing between them crossfades", () => {
+  const { tape, d, run } = rig();
+  d.unlock();
+  const where: [Partial<Scene>, string, string][] = [
+    [{ region: "hearthfen" }, "hearthfen", "el_hearthfen_hearth"],
+    [{ region: "forest" }, "forest", "el_giant_forest"],
+    [{ region: "castle" }, "cookies_hill", "el_cookies_hill"],
+    [{ region: "bridge" }, "kingsbridge", "el_kingsbridge_road"],
+    [{ region: "gate" }, "kingsbridge", "el_kingsbridge_road"],
+    [{ zone: "castle", indoor: true, region: "dungeon" }, "cookies_castle", "el_cookies_castle_depths"],
+    [{ zone: "castle", indoor: true, region: "nursery" }, "cookies_hill", "el_cookies_hill"],
+    [{ zone: "kingdom", region: "kingdom" }, "kingdom", "el_harrenvale_kingdom"],
+    [{ zone: "hunt", region: "hunt" }, "hunt", "el_blackwood_hunt"],
+    [{ zone: "kennel", indoor: true, region: "kennel" }, "kennel", "el_royal_kennels"],
+    [{ zone: "mire", region: "mire" }, "mire", "el_dark_mire"],
+    [{ zone: "keep", indoor: true, region: "keep" }, "keep", "el_black_keep"],
+    [{ zone: "waste", region: "waste" }, "waste", "el_undead_wasteland"],
+    [{ zone: "citadel", indoor: true, region: "citadel" }, "citadel", "el_dead_citadel"],
+    [{ zone: "mine", indoor: true, region: "galleries" }, "mine", "el_lanternvein_mine"],
+  ];
+  for (const [o, cue, track] of where) assert.deepEqual(run(scene(o), 3), { cue, track, synth: false }, cue);
+  // bridge to gate is the same cue: the road piece is not restarted
+  assert.equal(tape.plays("el_kingsbridge_road"), 1);
+  assert.match(tape.log.find((l) => l.startsWith("play el_giant_forest"))!, /fade 2$/);
+});
+
+test("a boss without a piece of their own falls back to the shared boss piece; fighting in a biome is still battle music", () => {
+  const { d, run } = rig();
+  d.unlock();
+  assert.equal(run(scene({ zone: "keep", indoor: true, boss: "bram", combat: 1 }), 3).track, "cc0_sinister_boss_appears");
+  assert.equal(run(scene({ region: "forest", combat: 1 }), 3).cue, "combat");
 });

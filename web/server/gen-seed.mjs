@@ -355,7 +355,8 @@ writeFileSync(makerMigration, [
 ].join("\n\n") + "\n");
 console.log("wrote", makerMigration);
 
-// GP-homesteads: the homestead content tables (J2-1). The block is cut verbatim from schema.sql;
+// GP-homesteads: the homestead content tables (J2-1) and each character's plot tables and the
+// plot geometry helpers (J2-2). The block is cut verbatim from schema.sql;
 // the base items are upserted too, so a realm seeded before them can hold what a home recipe
 // makes, and the pieces, recipes and plot constants are written as in seed.sql.
 const homeSchema = schema.split("-- GP-homesteads begin\n")[1].split("\n-- GP-homesteads end")[0];
@@ -369,6 +370,8 @@ writeFileSync(homeMigration, [
   homeRecipes,
   homeInputs,
   upsertSql("vm_config", ["key", "value"], ["key"], [homeConfig]),
+  // J2-2: the geometry helpers are internal, so the migration locks them away from clients too
+  privilegesSql(schema),
   "notify pgrst, 'reload schema';",
   "commit;",
 ].join("\n\n") + "\n");

@@ -40,6 +40,81 @@ begin
   end if;
 end $$;
 
+-- J2-2: each character's plot, in rows the database can check. One vm_home_plots row per
+-- character is the lock the build and craft functions will take and carries a revision the
+-- client can use to spot stale data. Plots belong to the character, not to a world (DDR-2).
+create table if not exists vm_home_plots (
+  character_id uuid primary key references vm_characters on delete cascade,
+  rev int not null default 0 check (rev >= 0),
+  updated_at timestamptz not null default now()
+);
+create table if not exists vm_home_pieces (
+  character_id uuid not null references vm_home_plots on delete cascade,
+  key text not null, kind text not null references vm_home_piece_defs,
+  i int not null, j int not null, turn int not null check (turn between 0 and 3),
+  tier int not null default 1 check (tier in (1, 2)),
+  primary key (character_id, key)
+);
+-- A stack in a chest. The piece reference is checked at the end of the statement (not
+-- "restrict"), so removing a chest that still holds a stack is refused, while deleting a
+-- whole plot or character takes its pieces and their stock together.
+create table if not exists vm_home_stock (
+  character_id uuid not null references vm_home_plots on delete cascade, piece_key text not null,
+  item text not null references vm_item_defs, n int not null check (n between 1 and 99),
+  primary key (character_id, piece_key, item),
+  foreign key (character_id, piece_key) references vm_home_pieces (character_id, key) on delete no action
+);
+
+alter table vm_home_plots enable row level security;
+alter table vm_home_pieces enable row level security;
+alter table vm_home_stock enable row level security;
+revoke all on vm_home_plots, vm_home_pieces, vm_home_stock from public;
+do $$
+begin
+  if exists (select 1 from pg_roles where rolname = 'anon') then
+    revoke all on vm_home_plots, vm_home_pieces, vm_home_stock from anon;
+  end if;
+  if exists (select 1 from pg_roles where rolname = 'authenticated') then
+    revoke all on vm_home_plots, vm_home_pieces, vm_home_stock from authenticated;
+  end if;
+end $$;
+
+-- Plot geometry, equal to systems/homestead.ts: vm_home_key = pieceKey, vm_home_point =
+-- piecePoint, vm_home_inside = inside, vm_home_supports = supports (a wall holding up the roof
+-- in cell r_i, r_j). Internal: not in the client API list, so the privileges pass revokes them.
+-- An edge piece lies along a cell's north edge (turn 0 or 2) or west edge (turn 1 or 3).
+create or replace function vm_home_edge(p_kind text) returns boolean
+language sql stable set search_path = public as $$
+  select coalesce((select footprint = 'edge' from vm_home_piece_defs where kind = p_kind), false)
+$$;
+create or replace function vm_home_key(p_kind text, p_i int, p_j int, p_turn int) returns text
+language sql stable set search_path = public as $$
+  select case when vm_home_edge(p_kind) then (case when p_turn % 2 <> 0 then 'e' else 'n' end) else d.footprint end
+         || ':' || p_i || ':' || p_j
+  from vm_home_piece_defs d where d.kind = p_kind
+$$;
+create or replace function vm_home_point(p_kind text, p_i int, p_j int, p_turn int, out x double precision, out z double precision)
+language sql stable set search_path = public as $$
+  select (c->>'x')::double precision + (p_i + case when vm_home_edge(p_kind) and p_turn % 2 <> 0 then 0 else 0.5 end) * (c->>'step')::double precision,
+         (c->>'z')::double precision + (p_j + case when vm_home_edge(p_kind) and p_turn % 2 = 0 then 0 else 0.5 end) * (c->>'step')::double precision
+  from (select value as c from vm_config where key = 'homestead') cfg
+$$;
+create or replace function vm_home_inside(p_kind text, p_i int, p_j int, p_turn int) returns boolean
+language sql stable set search_path = public as $$
+  select coalesce((
+    select p_turn between 0 and 3 and p_i >= 0 and p_j >= 0
+       and p_i < (c->>'cells')::int + case when vm_home_edge(p_kind) and p_turn % 2 <> 0 then 1 else 0 end
+       and p_j < (c->>'cells')::int + case when vm_home_edge(p_kind) and p_turn % 2 = 0 then 1 else 0 end
+    from (select value as c from vm_config where key = 'homestead') cfg
+    where exists (select 1 from vm_home_piece_defs where kind = p_kind)), false)
+$$;
+create or replace function vm_home_supports(p_kind text, p_i int, p_j int, p_turn int, p_roof_i int, p_roof_j int) returns boolean
+language sql stable set search_path = public as $$
+  select coalesce((select wall from vm_home_piece_defs where kind = p_kind), false) and
+    case when p_turn % 2 <> 0 then p_j = p_roof_j and (p_i = p_roof_i or p_i = p_roof_i + 1)
+         else p_i = p_roof_i and (p_j = p_roof_j or p_j = p_roof_j + 1) end
+$$;
+
 insert into vm_item_defs (id, name, kind, stack, damage, tier, slot, moveset, heal, soulbound, defence, rarity, value, family) values
   ('arm_home_buckler', 'Oak Buckler', 'armour', 1, 0, 2, 'off', 'shield', 0, false, 6, 'common', 8, ''),
   ('wpn_home_forged_blade', 'Hearthforged Blade', 'weapon', 1, 21, 4, 'main', 'sword', 0, false, 0, 'common', 24, 'sword'),
@@ -300,6 +375,25 @@ on conflict (recipe, item) do update set n = excluded.n;
 insert into vm_config (key, value) values
   ('homestead', '{"x":6,"z":-53,"cells":10,"step":2,"reach":7,"station_reach":2.8,"limit":240,"margin":2,"chest_stack":99}'::jsonb)
 on conflict (key) do update set value = excluded.value;
+
+-- ------------------------------------------------------------------ privileges
+do $$
+declare f record; api text[] := array['vm_register','vm_profile','vm_create_character','vm_import_character','vm_delete_character','vm_character',
+  'vm_create_world','vm_join','vm_enter','vm_heartbeat','vm_leave','vm_gather','vm_craft','vm_equip','vm_use','vm_trade','vm_loot',
+  'vm_world_flag','vm_char_flag','vm_member_flag','vm_boss_hit','vm_boss_reset','vm_died','vm_leave_world','vm_kick','vm_rest','vm_delete_world','vm_enchant',
+  'vm_quest','vm_quest_sync','vm_buy','vm_sell','vm_travel','vm_shrine_rest','vm_mine','vm_claim_runner','vm_peer_sessions'];
+begin
+  for f in select p.oid::regprocedure as sig, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+           where n.nspname = 'public' and p.proname like 'vm\_%' loop
+    execute format('revoke execute on function %s from public', f.sig);
+    if exists (select 1 from pg_roles where rolname = 'anon') then execute format('revoke execute on function %s from anon', f.sig); end if;
+    if exists (select 1 from pg_roles where rolname = 'authenticated') then execute format('revoke execute on function %s from authenticated', f.sig); end if;
+    if f.proname = any (api) then
+      if exists (select 1 from pg_roles where rolname = 'anon') then execute format('grant execute on function %s to anon', f.sig); end if;
+      if exists (select 1 from pg_roles where rolname = 'authenticated') then execute format('grant execute on function %s to authenticated', f.sig); end if;
+    end if;
+  end loop;
+end $$;
 
 notify pgrst, 'reload schema';
 

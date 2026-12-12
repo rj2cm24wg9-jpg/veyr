@@ -1,5 +1,21 @@
 # Credits
 
+## 3D models — Meshy (CC BY 4.0) — batch MESHY-18
+
+Model created with Meshy – CC BY 4.0 License
+
+Licence: Creative Commons Attribution 4.0 International — https://creativecommons.org/licenses/by/4.0/
+Made with: Meshy — https://www.meshy.ai
+
+- shared_shield_round_wood.glb — modified: embedded textures downscaled to ≤2048 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres
+- over_tree_pine_solitary.glb — modified: embedded textures capped at 1024 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres; LOD1, LOD2 and impostor derived (over_tree_pine_solitary_lod1.glb, over_tree_pine_solitary_lod2.glb, over_tree_pine_solitary_impostor.ktx2)
+- over_rock_cluster_a.glb — modified: embedded textures downscaled to ≤2048 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres
+- over_crystal_amethyst_a.glb — modified: embedded textures capped at 1024 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres
+- shared_prop_lantern_rustic.glb — modified: embedded textures downscaled to ≤2048 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres
+- shared_prop_chest_woodland.glb — modified: embedded textures downscaled to ≤2048 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres
+
+Per-file licence evidence: Docs/art/RIGHTS_MESHY_18.md and Docs/art/ASSET_REGISTER.csv. All six source models are Meshy Community free-library downloads; the project records them as CC BY 4.0 with attribution per the owner's decision of 11 Dec 2026 (see RIGHTS_MESHY_18.md).
+
 ## 3D models — Meshy (CC BY 4.0) — batch MESHY-19
 
 Model created with Meshy – CC BY 4.0 License

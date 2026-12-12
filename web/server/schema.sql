@@ -1464,6 +1464,108 @@ begin
                             'xp', (select xp from vm_characters where id = p_char), 'crowns', vm_count(p_char, 'coin_crown'));
 end $$;
 
+-- ------------------------------------------------------------------ MP-11: who actually fought
+-- A reward should go to the players who fought a foe, not to whoever sends the last claim (MP design
+-- §2.3 stage B). A player who hits a foe tells the realm once (vm_mob_engage); the realm remembers it
+-- for this foe's current spawn generation. Nothing here pays or refuses anything yet: MP-12 reads
+-- vm_engagements when it moves the reward onto vm_mob_killed and vm_mob_reward, and vm_loot (the solo
+-- and legacy path) is untouched. All additive: one table, three columns, one trigger, one function.
+--
+-- A spawn generation counts a foe's deaths in a world: the foe standing now is generation
+-- (deaths so far) + 1. The count is kept by a trigger on vm_worlds.dead_mobs, so any path that records
+-- a death (vm_loot today, vm_mob_killed later) advances it and no path has to remember to.
+alter table vm_worlds add column if not exists mob_gen jsonb not null default '{}'::jsonb;
+alter table vm_members add column if not exists engage_at timestamptz;
+alter table vm_members add column if not exists engage_n int not null default 0;
+
+create table if not exists vm_engagements (
+  world_id uuid not null references vm_worlds on delete cascade,
+  mob text not null,
+  spawn_gen int not null,
+  character_id uuid not null references vm_characters on delete cascade,
+  first_at timestamptz not null default now(),
+  last_at timestamptz not null default now(),
+  primary key (world_id, mob, spawn_gen, character_id)
+);
+create index if not exists vm_engagements_mob on vm_engagements (world_id, mob, spawn_gen);
+alter table vm_engagements enable row level security;
+revoke all on vm_engagements from public;
+do $$ begin
+  if exists (select 1 from pg_roles where rolname = 'anon') then revoke all on vm_engagements from anon; end if;
+  if exists (select 1 from pg_roles where rolname = 'authenticated') then revoke all on vm_engagements from authenticated; end if;
+end $$;
+
+create or replace function vm_worlds_mob_gen() returns trigger
+language plpgsql set search_path = public as $$
+declare k text;
+begin
+  if new.dead_mobs is not distinct from old.dead_mobs then return new; end if;
+  -- a death is a key that is new, or whose value (the respawn time) was just written again
+  for k in select e.key from jsonb_each(new.dead_mobs) e where (old.dead_mobs -> e.key) is distinct from e.value loop
+    new.mob_gen := new.mob_gen || jsonb_build_object(k, coalesce((new.mob_gen ->> k)::int, 0) + 1);
+  end loop;
+  return new;
+end $$;
+drop trigger if exists vm_worlds_mob_gen on vm_worlds;
+create trigger vm_worlds_mob_gen before update of dead_mobs on vm_worlds for each row execute function vm_worlds_mob_gen();
+
+/** The spawn generation of the foe standing in a world now: its deaths so far, plus one. Internal. */
+create or replace function vm_spawn_gen(p_world uuid, p_mob text) returns int
+language sql stable security definer set search_path = public as $$
+  select coalesce((mob_gen ->> p_mob)::int, 0) + 1 from vm_worlds where id = p_world
+$$;
+
+/** Did this character engage this foe in its current spawn generation? Internal: MP-12 asks it before paying. */
+create or replace function vm_engaged(p_world uuid, p_mob text, p_char uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from vm_engagements where world_id = p_world and mob = p_mob and character_id = p_char
+                   and spawn_gen = vm_spawn_gen(p_world, p_mob))
+$$;
+
+-- "I am fighting this foe." Once per foe per character per spawn generation (a repeat only refreshes the
+-- time and costs nothing). The caller must be a member standing in the foe's zone, at a point they could
+-- have reached since their last saved position, and near the foe's ground; at most 4 new engagements a
+-- second. A foe that is dead right now is not engaged (its next life is a new generation).
+create or replace function vm_mob_engage(p_player uuid, p_secret text, p_world uuid, p_char uuid, p_mob text, p_x real, p_z real) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_s vm_mob_spawns; v_m vm_members; v_w vm_worlds; v_dead jsonb; v_gen int; v_dt double precision;
+begin
+  perform vm_own_char(p_player, p_secret, p_char);
+  v_m := vm_member(p_world, p_char);
+  select * into v_s from vm_mob_spawns where key = p_mob;
+  if not found then raise exception 'Unknown foe'; end if;
+  if p_x is null or p_z is null or v_m.x is null or v_m.zone is distinct from coalesce(v_s.zone, v_m.zone) then
+    raise exception 'That foe is not near you';
+  end if;
+  -- the claimed point must be one the heartbeat would accept from the last saved position (9.5 m/s plus 8 m)
+  v_dt := greatest(extract(epoch from now() - v_m.pos_at), 0);
+  if vm_dist(p_x, p_z, v_m.x, v_m.z) > 9.5 * v_dt + 8 then raise exception 'That foe is not near you'; end if;
+  -- and be near the foe's ground (foes chase, so the reach is as wide as vm_loot's)
+  if v_s.x is not null and vm_dist(p_x, p_z, v_s.x, v_s.z) > 70 then raise exception 'That foe is not near you'; end if;
+  select * into v_w from vm_worlds where id = p_world;
+  v_gen := coalesce((v_w.mob_gen ->> p_mob)::int, 0) + 1;
+  v_dead := v_w.dead_mobs -> p_mob;
+  if v_dead is not null and (jsonb_typeof(v_dead) = 'null' or (v_dead #>> '{}')::timestamptz > now()) then
+    return jsonb_build_object('ok', true, 'dead', true, 'gen', v_gen);
+  end if;
+  update vm_engagements set last_at = now()
+    where world_id = p_world and mob = p_mob and spawn_gen = v_gen and character_id = p_char;
+  if found then return jsonb_build_object('ok', true, 'gen', v_gen, 'new', false); end if;
+  -- a new engagement counts against the character's rate: 4 in any second
+  if v_m.engage_at is null or now() - v_m.engage_at >= interval '1 second' then
+    update vm_members set engage_at = now(), engage_n = 1 where world_id = p_world and character_id = p_char;
+  elsif v_m.engage_n >= 4 then
+    return jsonb_build_object('ok', false, 'limited', true, 'gen', v_gen);
+  else
+    update vm_members set engage_n = engage_n + 1 where world_id = p_world and character_id = p_char;
+  end if;
+  insert into vm_engagements (world_id, mob, spawn_gen, character_id) values (p_world, p_mob, v_gen, p_char)
+    on conflict do nothing;
+  -- earlier lives of this foe no longer matter
+  delete from vm_engagements where world_id = p_world and mob = p_mob and spawn_gen < v_gen;
+  return jsonb_build_object('ok', true, 'gen', v_gen, 'new', true);
+end $$;
+
 -- World flags a player may set (doors, levers, puzzles): only those with a rule, and only once
 -- the rule's foe is dead or its prerequisite flag is set. Boss flags fall with the boss; the
 -- causeway opens with the Castellan's quest.
@@ -2003,7 +2105,7 @@ do $$
 declare f record; api text[] := array['vm_register','vm_profile','vm_create_character','vm_import_character','vm_delete_character','vm_character',
   'vm_create_world','vm_join','vm_enter','vm_heartbeat','vm_leave','vm_gather','vm_craft','vm_equip','vm_use','vm_trade','vm_loot',
   'vm_world_flag','vm_char_flag','vm_member_flag','vm_boss_hit','vm_boss_reset','vm_died','vm_leave_world','vm_kick','vm_rest','vm_delete_world','vm_enchant',
-  'vm_quest','vm_quest_sync','vm_buy','vm_sell','vm_travel','vm_shrine_rest','vm_mine','vm_claim_runner','vm_peer_sessions'];
+  'vm_quest','vm_quest_sync','vm_buy','vm_sell','vm_travel','vm_shrine_rest','vm_mine','vm_claim_runner','vm_peer_sessions','vm_mob_engage'];
 begin
   for f in select p.oid::regprocedure as sig, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
            where n.nspname = 'public' and p.proname like 'vm\_%' loop

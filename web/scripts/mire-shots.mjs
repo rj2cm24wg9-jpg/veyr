@@ -18,10 +18,12 @@ try {
   await V("god", true);
   await V("setLevel", 13);
   await page.addStyleTag({ content: ".vm-hud,.vm-touch,.vm-toast,.vm-region{opacity:0!important}" });
-  const VIEWS = [["bank", 78, 76, 2.35, 12], ["bank-am", 78, 76, 2.35, 8], ["bank-dusk", 78, 76, 2.35, 18.5], ["bank-night", 78, 76, 2.35, 23], ["cause", 0, 40, 0, 12]];
-  for (const [name, x, z, yaw, hour] of VIEWS) {
+  // [name, zone, local x, local z, yaw, hour]
+  const VIEWS = [["bank", "mire", 78, 76, 2.35, 12], ["bank-dusk", "mire", 78, 76, 2.35, 18.5], ["pools-dawn", "mire", 76, 76, 0.8, 6.5], ["pools-night", "mire", 76, 76, 0.8, 23],
+    ["waste-day", "waste", -26, -90, 0, 12], ["waste-dusk", "waste", -26, -90, 0, 19], ["waste-night", "waste", -26, -90, 0, 23], ["hunt-night", "hunt", 0, 0, 0, 23], ["hunt-day", "hunt", 0, 0, 0, 12]];
+  for (const [name, zone, x, z, yaw, hour] of VIEWS) {
     if (views.length && !views.includes(name)) continue;
-    await view("mire", x, z, yaw, hour);
+    await view(zone, x, z, yaw, hour);
     await settle(30);
     const lights = await V("lights");
     const buf = await page.screenshot({ path: join(out, `${tag}-${name}.png`), timeout: 180000 });

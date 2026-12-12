@@ -75,3 +75,43 @@ test("Game joins the encounter only with mpB, off by default", () => {
   assert.match(g, /if \(online && mpB\(\) && !online\.realm\.solo && !rematch\) \{\s*\n\s*const here/);
   assert.ok(g.includes('"vm_encounter_join"') && g.includes("n_locked: online.boss[id]?.n_locked"));
 });
+
+test("partyDmg is exactly 1 alone and rounds a party's multiplier (MP-31)", async () => {
+  const { partyDmg } = await import("./events.ts");
+  assert.equal(partyDmg(42, undefined), 42);
+  assert.equal(partyDmg(42, 1), 42);
+  assert.equal(partyDmg(42, 1.1), 46);
+  assert.equal(partyDmg(42, 1.3), 55);
+});
+
+test("ThreatTable: top threat after 6 to 10 s, a turn on a parry, proximity breaks ties (MP-31)", async () => {
+  const { ThreatTable, THREAT } = await import("./events.ts");
+  const t = new ThreatTable();
+  const c = (a: number, b: number) => [{ key: "a", dist: a }, { key: "b", dist: b }];
+  assert.equal(t.pick(c(5, 5), 0.1, 0), "a", "a tie goes to the first; no history");
+  t.hit("b"); t.hit("b", true);
+  assert.equal(t.pick(c(5, 5), 1, 0), "a", "kept until the 6 s are up");
+  assert.equal(t.pick(c(5, 5), 6, 0), "b", "then the top threat holder");
+  t.hit("a"); t.hit("a"); t.hit("a"); t.hit("a");
+  assert.equal(t.pick(c(5, 5), 1, 0.99), "b", "still kept");
+  t.turn();
+  assert.equal(t.pick(c(5, 5), 0.1, 0.5), "a", "a parry lets it turn at once");
+  assert.equal(t.pick([{ key: "b", dist: 3 }], 0.1, 0), "b", "the target left: the one that remains");
+  assert.equal(t.pick([], 1, 0), null);
+  const u = new ThreatTable();
+  u.support("a"); u.taunt("b");
+  assert.equal(u.pick(c(5, 5), 0, 0), "b", "a taunt (x3) beats support (x1.5)");
+  assert.ok(THREAT.minS === 6 && THREAT.maxS === 10);
+  const v = new ThreatTable();
+  assert.equal(v.pick(c(9, 2), 0, 0), "b", "closer wins an empty table");
+});
+
+test("Cookie and Finlay use the threat table only in a locked party; Game scales the runner's damage (MP-31)", () => {
+  for (const f of ["../../play/boss.ts", "../../play/bosses/finlay.ts"]) {
+    const s = readFileSync(new URL(f, import.meta.url), "utf8");
+    assert.match(s, /this\.env\.party\?\.\([^)]*\) \?\? 1\) >= 2/, f);
+    assert.ok(s.includes("this.threat.turn()") && s.includes("this.threat.hit("), f);
+  }
+  const g = readFileSync(new URL("../../Game.ts", import.meta.url), "utf8");
+  assert.ok(g.includes("partyDmg(base, m.dmg)") && g.includes("const sent = scaled(o?.src, d,") && g.includes("damage: bossLog.slice(-60)"));
+});

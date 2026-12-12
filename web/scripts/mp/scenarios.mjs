@@ -313,6 +313,15 @@ export const SCENARIOS = [
       const s = sized.value || (await serverBoss(S.P[0], id));
       got.push(s.max);
       S.check(`n = ${n}: max = base × ${(1 + b.scale * (n - 1)).toFixed(1)}`, woke.ok && s.max === bossHp(b, n) && s.hp === s.max, `server max ${s.max}, expected ${bossHp(b, n)}`);
+      {
+        // MP-31: what the runner sent to players is the boss's damage x party.dmg[n-1] (logged by the runner), and exactly 1 alone
+        const DMG = [1, 1.1, 1.2, 1.3];
+        const seen = async () => (await all(S.P, (p) => p.encounter(id))).flatMap((e) => e?.damage ?? []).filter((d) => d.boss === id);
+        const got = await until(async () => { const l = (await seen()).filter((d) => d.n === n); return l.length ? l : null; }, { timeout: n === 1 ? 12000 : 45000, every: 1000 });
+        const l = (await seen()).filter((d) => d.n === n);
+        if (n === 1) S.check("n = 1: the runner logs nothing scaled (the multiplier is exactly 1)", l.length === 0, `${l.length} scaled entries`);
+        else S.check(`n = ${n}: damage to players × ${DMG[n - 1]}`, got.ok && l.every((d) => d.sent === Math.round(d.base * DMG[n - 1])), `${l.length} logged, e.g. ${JSON.stringify(l[0] ?? null)}`);
+      }
       if (n === 1) {
         S.check("the solo case equals today's numbers exactly", s.max === b.hp, `${s.max} vs ${b.hp}`);
         // a second player walks in 3 s into the fight
@@ -323,7 +332,6 @@ export const SCENARIOS = [
       }
       await outOfArena(S.P, id);
     }
-    S.check("damage to players × party.dmg[n−1], logged by the runner", false, "no party.dmg table and no runner damage log exist today");
     {
       // MP-30: n is frozen 20 s after the lock (a third player walks in late; the size stays at four's neighbour, two)
       await asleep(S.P, id);

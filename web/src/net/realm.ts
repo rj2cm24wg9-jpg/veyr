@@ -63,7 +63,7 @@ export type WorldCard = {
   members: { name: string; online: boolean }[];
 };
 
-export type BossJson = { hp: number; max: number; dead: boolean; fight: number; n_locked?: number };
+export type BossJson = { hp: number; max: number; dead: boolean; fight: number; n_locked?: number; dmg?: number };
 
 export type WorldJson = {
   id: string;

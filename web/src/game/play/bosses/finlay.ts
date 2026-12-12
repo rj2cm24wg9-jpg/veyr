@@ -7,6 +7,7 @@ import type { Decal } from "../../engine/fx";
 import { Poser, buildHuman, characterMaterial, rimmed, poseHuman, type HumanAction, type HumanLook, type Rig } from "../../engine/rig";
 import { BOSSES, type BossDef } from "../../data/bosses.ts";
 import { Pressure } from "../../data/bosstune.ts";
+import { ThreatTable } from "../../systems/net/events";
 import { ZONES } from "../../data/zones.ts";
 import type { Boss, BossEnv } from "../bossapi";
 import { SILENT, type HurtOpts, type PlayerState } from "../env";
@@ -256,6 +257,8 @@ export class Finlay implements Boss {
   private hitSet = new Set<PlayerState>();
   private target: PlayerState | null = null;
   private retargetT = 0;
+  /** MP-31: who he fights when a party is locked (n >= 2); alone he keeps the old rule */
+  private threat = new ThreatTable();
   private lastHit = new Map<PlayerState, number>();
   private ripTarget: PlayerState | null = null;
   /** time each remote player has spent pressing into his guard */
@@ -323,6 +326,7 @@ export class Finlay implements Boss {
     this.riteQ = [];
     this.press.clear();
     this.lastHit.clear();
+    this.threat.clear();
     this.recentHits = [];
     this.ripTarget = null;
   }
@@ -431,8 +435,10 @@ export class Finlay implements Boss {
       }
     }
     if (who) this.lastHit.set(who, this.env.time);
+    if (who && !this.puppet) this.threat.hit(who.cid ?? "self", heavy);
     if (!this.puppet) {
       this.recentHits.push(this.env.time);
+      if (heavy && !fire && f.behind) this.threat.turn();
       if (heavy && !fire && f.behind && !COMMITTED.includes(this.st) && this.st !== "weak" && this.st !== "stagger") {
         this.env.floater("Staggered!", this.x, this.y + 2.6, this.z, "crit");
         this.go("hurt", 0.75);
@@ -448,6 +454,7 @@ export class Finlay implements Boss {
     if (!this.fighting) return;
     if (this.st === "leap" || this.st === "slam" || this.st === "rite" || this.st === "helm" || this.st === "intro") return;
     this.env.floater("Parried!", this.x, this.y + 2.6, this.z, "crit");
+    this.threat.turn();
     this.go("stagger", s + 0.4);
   }
 
@@ -692,6 +699,11 @@ export class Finlay implements Boss {
   private choose(dt: number): PlayerState | null {
     const foes = this.foes().filter((q) => this.inRing(q));
     if (this.target && !foes.includes(this.target)) this.target = null;
+    if ((this.env.party?.(this.def.id) ?? 1) >= 2 && foes.length) {
+      const k = this.threat.pick(foes.map((q) => ({ key: q.cid ?? "self", dist: Math.hypot(q.x - this.x, q.z - this.z) })), dt, rng());
+      this.target = foes.find((q) => (q.cid ?? "self") === k) ?? null;
+      return this.target;
+    }
     this.retargetT -= dt;
     if (!this.target || this.retargetT <= 0) {
       this.retargetT = 5;

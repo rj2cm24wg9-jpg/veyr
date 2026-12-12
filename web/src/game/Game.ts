@@ -79,7 +79,7 @@ import type { SoloBackend } from "../net/solo";
 import { Room, type Bundle, type Ev } from "../net/room";
 import { StageA } from "./systems/net";
 import { EngageQueue, mpB } from "./systems/net/engage";
-import { ClaimQueue, DownWatch, EncounterJoiner, ReviveChannel, REVIVE, standHp } from "./systems/net/events";
+import { ClaimQueue, DownWatch, EncounterJoiner, ReviveChannel, REVIVE, partyDmg, standHp } from "./systems/net/events";
 import type { DownAnswer } from "./systems/net/events";
 import type { PeerSession } from "./systems/net/events";
 import { CRIT_MUL, TALENTS, TREES, cleanTalents, learnTalent, talentFree, talentMods, type TalentBook } from "./data/talents";
@@ -980,14 +980,37 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const floaters: Floater[] = [];
   const bars = new Map<number, HTMLDivElement>();
 
+  // MP-31 (veyrmarch.ff.mpB): the boss's party size and damage multiplier are the realm's (n_locked, dmg in the boss
+  // JSON); the runner applies the multiplier to what it sends. Solo, flag off and n = 1 are exactly 1.
+  const bossLog: { boss: string; base: number; sent: number; to: string; n: number }[] = [];
+  const partyOf = (id: string | undefined): { n: number; dmg: number } => {
+    const st = id && online && mpB() && !online.realm.solo ? online.boss[id] : undefined;
+    return st && st.n_locked && st.n_locked > 1 ? { n: st.n_locked, dmg: st.dmg ?? 1 } : { n: 1, dmg: 1 };
+  };
+  const scaled = (src: string | undefined, base: number, to: string) => {
+    const m = partyOf(src);
+    if (m.n < 2) return base;
+    const sent = partyDmg(base, m.dmg);
+    bossLog.push({ boss: src ?? "", base, sent, to, n: m.n });
+    if (bossLog.length > 200) bossLog.shift();
+    return sent;
+  };
   const env: BossEnv = {
-    hazard: (q, h) => (q === P ? localHazard(h) : netHazard(q, h)),
+    party: (id) => partyOf(id).n,
+    hazard: (q, h) => {
+      const sent = scaled(h.kind === "rite" ? zoneBoss()?.def.id : undefined, h.dmg, q.cid ?? "self");
+      const hz = sent === h.dmg ? h : { ...h, dmg: sent };
+      return q === P ? localHazard(hz) : netHazard(q, hz);
+    },
     speak: (text) => speak(text, true),
     time: 0,
     player: P,
     hurtPlayer: (d, sx, sz, o) => hurtPlayer(d, sx, sz, o),
     players: () => (online ? [P as PlayerState, ...livePeers()] : [P]),
-    hurt: (q, d, sx, sz, o) => (q === P ? env.hurtPlayer(d, sx, sz, o) : netHurt(q, d, sx, sz, o)),
+    hurt: (q, d, sx, sz, o) => {
+      const sent = scaled(o?.src, d, q.cid ?? "self");
+      return q === P ? env.hurtPlayer(sent, sx, sz, o) : netHurt(q, sent, sx, sz, o);
+    },
     dust, sparks, decals, flashes, beam, audio,
     col: null as unknown as Env["col"],
     groundAt: (x, z) => groundAt(x, z),
@@ -7566,7 +7589,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     /** the server's boss JSON as last heard (enter, heartbeat), beside this client's own boss. `n_locked` and `revive` are null: the server keeps neither today. */
     encounter: (id: string) => {
       const b = bosses.get(id);
-      return online ? { server: online.boss[id] ?? null, n_locked: online.boss[id]?.n_locked ?? null, revive: null, local: b ? { hp: b.hp, max: b.max, st: b.st, puppet: b.puppet, fighting: b.fighting } : null } : null;
+      return online ? { server: online.boss[id] ?? null, damage: bossLog.slice(-60), n_locked: online.boss[id]?.n_locked ?? null, revive: null, local: b ? { hp: b.hp, max: b.max, st: b.st, puppet: b.puppet, fighting: b.fighting } : null } : null;
     },
     /** render-light mode for several software-rendered clients on one machine: draws one frame in `every`; simulation and networking still run every frame */
     renderMin: (every = 12) => {

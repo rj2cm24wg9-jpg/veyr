@@ -5,6 +5,7 @@ import { Poser, buildCookie, characterMaterial, poseCookie, type CookieAction, t
 import { BOSSES } from "../data/bosses.ts";
 import { Pressure } from "../data/bosstune.ts";
 import type { Boss, BossEnv } from "./bossapi";
+import { ThreatTable } from "../systems/net/events";
 import { DUN } from "../world/layout";
 import { SILENT, type Env, type PlayerState } from "./env";
 import type { ZoneId } from "../data/zones";
@@ -88,6 +89,8 @@ export class Cookie implements Boss {
   private hitSet = new Set<PlayerState>();
   private target: PlayerState | null = null;
   private retargetT = 0;
+  /** MP-31: who he fights when a party is locked (n >= 2); alone he keeps the nearest */
+  private threat = new ThreatTable();
   private dropSeq = 0;
   private hitTick = 0;
   private blockGeo = new THREE.BoxGeometry(1.4, 1.4, 1.4);
@@ -220,6 +223,11 @@ export class Cookie implements Boss {
     const foes = this.foes();
     const inArena = (q: PlayerState) => Math.hypot(q.x - DUN.arena.x, q.z - DUN.arena.z) < DUN.arena.r + 2;
     if (this.target && !foes.includes(this.target)) this.target = null;
+    if ((this.env.party?.("cookie") ?? 1) >= 2 && foes.length) {
+      const k = this.threat.pick(foes.map((q) => ({ key: q.cid ?? "self", dist: Math.hypot(q.x - this.x, q.z - this.z) + (inArena(q) ? 0 : 50) })), dt, rng());
+      this.target = foes.find((q) => (q.cid ?? "self") === k) ?? null;
+      return this.target ?? env.player;
+    }
     this.retargetT -= dt;
     if (!this.target || this.retargetT <= 0) {
       this.retargetT = 2;
@@ -267,6 +275,20 @@ export class Cookie implements Boss {
   netHit(hp: number, fromX: number, fromZ: number, heavy: boolean, fire: boolean) {
     if (!this.alive) return;
     const f = this.hitFlags(fromX, fromZ);
+    if (!this.puppet) {
+      // MP-31: threat from the player nearest the blow's origin; a back-stab lets him turn at once
+      let who: PlayerState | null = null;
+      let bd = 4;
+      for (const q of this.foes()) {
+        const d = Math.hypot(q.x - fromX, q.z - fromZ);
+        if (d < bd) {
+          bd = d;
+          who = q;
+        }
+      }
+      if (who) this.threat.hit(who.cid ?? "self", heavy);
+      if (heavy && !fire && f.behind) this.threat.turn();
+    }
     if (!this.puppet && heavy && !fire && f.behind) {
       this.env.decals.release(this.decal);
       this.decal = null;
@@ -1079,6 +1101,7 @@ export class Cookie implements Boss {
 
   /** A parry from any player (online: relayed to the client that runs the world). */
   parry(s: number) {
+    this.threat.turn();
     if (this.fighting && !this.onBox) this.parried(s);
   }
 

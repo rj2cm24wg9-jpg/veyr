@@ -3577,3 +3577,22 @@ test("MP-30 the revive pool follows n_locked; the API surface", async () => {
   assert.equal((await bossJson(lead.w.id)).n_locked, 3);
   assert.equal(all.length, 3);
 });
+
+// ---- MP-31: the boss's damage multiplier is the realm's (dmg in the boss JSON, from the party table)
+for (const n of [1, 2, 3, 4]) {
+  test(`MP-31 the lock carries dmg[n-1] for ${n} (Config A, data)`, async () => {
+    const { lead } = await rulesParty(n);
+    const b = (await call("vm_boss_reset", { ...lead.args, p_boss: "boe" })).boe;
+    assert.equal(Number(b.dmg), [1.0, 1.1, 1.2, 1.3][n - 1]);
+    assert.equal(b.n_locked, n);
+  });
+}
+
+test("MP-31 a grace joiner and a step-down move dmg with n; a world without the rule has none", async () => {
+  const { lead, all } = await rulesParty(3, 2);
+  await call("vm_boss_reset", { ...lead.args, p_boss: "boe" });
+  await lockAged(lead.w.id, 5);
+  assert.equal(Number((await encJoin(all[2], 2)).boss.dmg), 1.2, "n raised to 3");
+  const old = await party(2);
+  assert.equal((await call("vm_boss_reset", { ...old.lead.args, p_boss: "boe" })).boe.dmg, undefined, "the old rule keeps no multiplier: solo and unflagged worlds are exactly as before");
+});

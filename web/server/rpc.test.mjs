@@ -2263,6 +2263,7 @@ test("MP-03 the owner's SQL file is cut from schema.sql, brings a realm without 
   };
   for (const c of ["run_zone", "run_cid", "run_until"]) drop(`alter table vm_members add column if not exists ${c} `, /;\s*$/);
   for (const f of ["vm_lease_ms", "vm_lease_of", "vm_claim_runner"]) drop(`create or replace function ${f}(`, /\$\$;\s*$/);
+  drop("create or replace function vm_mob_killed(", /\$\$;\s*$/); // MP-12 builds on the lease, so it cannot exist on a realm without it
   drop("  -- MP-05: the replaced session", /;\s*$/);
   drop("  -- MP-03: a lease on a zone this member has left", /^  end if;$/);
   let old = lines.join("\n")
@@ -3001,4 +3002,193 @@ test("MP-11 is additive: the new table and columns load over an older world, and
   await db.exec(sql);
   await db.exec(sql);
   assert.equal((await one("select count(*)::int as n from pg_trigger where tgname = 'vm_worlds_mob_gen'")).n, 1);
+});
+
+// ---- MP-12: one death per foe, personal rewards (vm_mob_killed, vm_mob_reward)
+const spawnOf = (key) => MOB_SPAWNS.find((x) => x[0] === key);
+const killedAt = (s, key, at) => call("vm_mob_killed", { ...s.args, p_mob: key, p_x: at[0], p_z: at[1] });
+const reward = (s, key) => call("vm_mob_reward", { ...s.args, p_mob: key });
+/** A party standing at a foe, everyone engaged, one of them (the first) holding the zone's runner lease. */
+async function fightParty(n, key = "w1", tag = "R") {
+  const a = await setup(tag + n);
+  const party = [a];
+  for (let i = 1; i < n; i++) party.push(await joiner(a.w, tag + n + "-" + i));
+  const m = spawnOf(key);
+  for (const s of party) await place(s.c.id, a.w.id, m[4], m[2], m[3]);
+  for (const s of party) assert.equal((await engage(s, key)).ok, true);
+  assert.equal((await claim(a, m[4], "runner-" + tag + n)).granted, true);
+  return { a, party, m, at: spot(m) };
+}
+const aged = (w, key, s = 10) => db.exec(`update vm_engagements set first_at = first_at - interval '${s} seconds', last_at = last_at - interval '${s} seconds' where world_id = '${w}' and mob = '${key}'`);
+const solo12 = { 1: 12, 2: Math.round(12 / 1.6), 3: Math.round(12 / 2.1), 4: Math.round(12 / 2.6) };
+
+for (const n of [1, 2, 3, 4]) {
+  test(`MP-12 n = ${n}: one death, personal XP split by party size, own roll, kill credit for each (MPT-09, MPT-21, SEC-08)`, async () => {
+    const { a, party, at } = await fightParty(n);
+    // SEC-08: a kill faster than the fighters could manage is refused and logged
+    const fast = await killedAt(a, "w1", at);
+    assert.deepEqual(fast, { ok: false, why: "too_fast" });
+    assert.equal((await one("select count(*)::int as c from vm_kill_log where why = 'too_fast' and world_id = $1", [a.w.id])).c, 1, "logged");
+    assert.equal((await one("select dead_mobs ? 'w1' as d from vm_worlds where id = $1", [a.w.id])).d, false, "the foe stands");
+    // someone who is not the runner cannot report a kill
+    if (n > 1) assert.deepEqual(await killedAt(party[1], "w1", at), { ok: false, why: "lease" });
+    await aged(a.w.id, "w1");
+    const k = await killedAt(a, "w1", at);
+    assert.deepEqual(k, { ok: true, gen: 1, n });
+    assert.deepEqual(await killedAt(a, "w1", at), { ok: true, dup: true, gen: 1 }, "reporting it twice is harmless");
+    assert.equal((await one("select mob_gen->>'w1' as g from vm_worlds where id = $1", [a.w.id])).g, "1");
+    // a bystander in the same zone, 60 m away, never engaged: refused
+    const far = await joiner(a.w, "Far" + n).catch(() => null);
+    if (far) {
+      await place(far.c.id, a.w.id, "over", at[0] - ZONES.over.ox + 60, at[1]);
+      assert.deepEqual(await reward(far, "w1"), { ok: false, why: "not_eligible" });
+    }
+    for (const s of party) {
+      const before = await me(s);
+      const r = await reward(s, "w1");
+      assert.equal(r.ok, true);
+      assert.equal(r.xp_gained, solo12[n], `${n} fighters: XP is 12 / xp_split`);
+      assert.equal(r.n, n);
+      assert.equal((await me(s)).xp, before.xp + solo12[n]);
+      assert.equal((await one("select kills, kill_counts->>'wolf' as w from vm_characters where id = $1", [s.c.id])).kills, 1, "kill credit, in full, for each");
+      assert.deepEqual(await reward(s, "w1"), r, "a retry gets the stored answer, exactly");
+    }
+    assert.equal((await one("select count(*)::int as c from vm_rewards where world_id = $1", [a.w.id])).c, n, "each character paid once");
+    // vm_loot knows the foe is dead: nobody is paid twice through the old path
+    assert.equal((await call("vm_loot", { ...party[0].args, p_mob: "w1" })).dup, true);
+  });
+}
+
+test("MP-12 MPT-21: three players claim at once, twice each, and again after a reconnect: paid exactly once each", async () => {
+  const { a, party, at } = await fightParty(3, "w1", "Race");
+  await aged(a.w.id, "w1");
+  assert.equal((await killedAt(a, "w1", at)).ok, true);
+  const out = await Promise.all(party.flatMap((s) => [reward(s, "w1"), reward(s, "w1")]));
+  for (const [i, s] of party.entries()) assert.deepEqual(out[2 * i], out[2 * i + 1], "both claims got the same answer");
+  assert.equal((await one("select count(*)::int as c from vm_rewards where world_id = $1", [a.w.id])).c, 3);
+  for (const s of party) {
+    const again = await call("vm_enter", s.args).then(() => reward(s, "w1"));
+    assert.equal(again.xp_gained, solo12[3]);
+    assert.equal((await one("select kills from vm_characters where id = $1", [s.c.id])).kills, 1);
+  }
+  assert.equal((await one("select count(*)::int as c from vm_kills where world_id = $1 and mob = 'w1'", [a.w.id])).c, 1, "the foe was consumed once");
+});
+
+test("MP-12 SEC-07: a reward for a foe nobody killed, or only one that fell to vm_loot, is refused", async () => {
+  const { a, party, at } = await fightParty(2, "w1", "Sec7");
+  assert.deepEqual(await reward(a, "w1"), { ok: false, why: "not_killed" }, "engaged but still standing");
+  const never = await joiner(a.w, "NeverFought");
+  const m = spawnOf("w1");
+  await place(never.c.id, a.w.id, m[4], m[2], m[3]);
+  assert.deepEqual(await reward(never, "w1"), { ok: false, why: "not_killed" });
+  // the legacy path kills it
+  assert.equal((await call("vm_loot", { ...a.args, p_mob: "w1" })).dup, false);
+  assert.deepEqual(await reward(a, "w1"), { ok: false, why: "not_killed" }, "vm_loot's death is not a vm_mob_killed death");
+  assert.deepEqual(await killedAt(a, "w1", at), { ok: false, why: "dead" });
+  await aged(a.w.id, "w1");
+  assert.equal((await one("select count(*)::int as c from vm_rewards where world_id = $1", [a.w.id])).c, 0);
+});
+
+test("MP-12 vm_mob_killed: lease, engagement, position and foe are all checked", async () => {
+  const { a, party, at } = await fightParty(2, "w1", "Kchk");
+  await aged(a.w.id, "w1");
+  const b = party[1];
+  assert.deepEqual(await killedAt(b, "w1", at), { ok: false, why: "lease" }, "not the runner");
+  await lapse(a.c.id);
+  assert.deepEqual(await killedAt(a, "w1", at), { ok: false, why: "lease" }, "a lapsed lease");
+  assert.equal((await claim(a, "over", "runner-again")).granted, true);
+  assert.deepEqual(await killedAt(a, "w1", [at[0] + 200, at[1]]), { ok: false, why: "far" });
+  await assert.rejects(call("vm_mob_killed", { ...a.args, p_mob: "nope", p_x: 0, p_z: 0 }), /Unknown foe/);
+  const out = await setup("Outsider");
+  await assert.rejects(call("vm_mob_killed", { ...out.args, p_world: a.w.id, p_mob: "w1", p_x: at[0], p_z: at[1] }), /./, "not a member");
+  // nobody engaged w2: its kill is refused
+  await place(a.c.id, a.w.id, "over", spawnOf("w2")[2], spawnOf("w2")[3]);
+  assert.deepEqual(await killedAt(a, "w2", spot(spawnOf("w2"))), { ok: false, why: "unengaged" });
+  assert.equal((await one("select count(*)::int as c from vm_kills where world_id = $1", [a.w.id])).c, 0, "nothing was recorded by any refusal");
+});
+
+test("MP-12 eligibility: an assist counts only near the death and only with the pack engaged in the last 20 s", async () => {
+  const { a, party, at } = await fightParty(2, "w3", "Assist");
+  const helper = await joiner(a.w, "Helper");
+  const w4 = spawnOf("w4");
+  await place(helper.c.id, a.w.id, w4[4], w4[2], w4[3]);
+  assert.equal((await engage(helper, "w4")).ok, true, "the helper fights a packmate, not w3");
+  const idle = await joiner(a.w, "Idle");
+  await place(idle.c.id, a.w.id, w4[4], w4[2], w4[3]);
+  await aged(a.w.id, "w3");
+  assert.equal((await killedAt(a, "w3", at)).n, 2, "only the two who fought w3 divide the XP");
+  const assist = await reward(helper, "w3");
+  assert.equal(assist.ok, true, "within 30 m of the death, having engaged a packmate just now");
+  assert.equal(assist.xp_gained, solo12[2]);
+  assert.deepEqual(await reward(idle, "w3"), { ok: false, why: "not_eligible" }, "nearby, but never engaged anything");
+  // and an assist too far from the death
+  await place(helper.c.id, a.w.id, "over", at[0] - ZONES.over.ox + 45, at[1]);
+  await db.exec(`delete from vm_rewards where character_id = '${helper.c.id}'`);
+  assert.deepEqual(await reward(helper, "w3"), { ok: false, why: "not_eligible" });
+});
+
+test("MP-12 the claim window: 30 s after the death an unpaid claim is late; a paid one is still answered", async () => {
+  const { a, party, at } = await fightParty(2, "w1", "Late");
+  await aged(a.w.id, "w1");
+  assert.equal((await killedAt(a, "w1", at)).ok, true);
+  const first = await reward(a, "w1");
+  await db.exec(`update vm_kills set killed_at = now() - interval '31 seconds' where world_id = '${a.w.id}'`);
+  assert.deepEqual(await reward(party[1], "w1"), { ok: false, why: "late" });
+  assert.deepEqual(await reward(a, "w1"), first, "a character already paid gets the same answer");
+});
+
+test("MP-12 each life of a foe is its own death: the next generation pays again, the last one's rows are dropped", async () => {
+  const { a, party, at } = await fightParty(2, "w1", "Lives");
+  await aged(a.w.id, "w1");
+  assert.equal((await killedAt(a, "w1", at)).gen, 1);
+  for (const s of party) assert.equal((await reward(s, "w1")).ok, true);
+  await db.exec(`update vm_worlds set dead_mobs = dead_mobs || jsonb_build_object('w1', (now() - interval '1 second')) where id = '${a.w.id}'`);
+  // gen 2 is a bump of the death record itself; engage the foe's third life
+  for (const s of party) assert.equal((await engage(s, "w1")).gen, 3);
+  assert.equal((await one("select count(*)::int as c from vm_kills where world_id = $1", [a.w.id])).c, 1);
+  await aged(a.w.id, "w1");
+  const k = await killedAt(a, "w1", at);
+  assert.equal(k.ok, true);
+  assert.equal(k.gen, 3);
+  const r = await reward(party[1], "w1");
+  assert.equal(r.ok, true);
+  assert.equal(r.gen, 3);
+  assert.equal((await one("select count(*)::int as c from vm_rewards where world_id = $1 and spawn_gen = 1", [a.w.id])).c, 0, "the first life's payments are dropped");
+});
+
+test("MP-12 loot: crowns are not thinned, a unique never drops from a normal foe, and the split and the revive pool are data", async () => {
+  for (const [n, want] of [[1, 1.0], [2, 1.6], [3, 2.1], [4, 2.6], [7, 2.6], [0, 1.0]]) assert.equal((await one("select vm_xp_split($1::int) as s", [n])).s, want);
+  for (const [n, want] of [[1, 0], [2, 2], [3, 2], [4, 3], [6, 3]]) assert.equal((await one("select vm_revive_pool($1::int) as p", [n])).p, want);
+  const uniq = (await one("select id from vm_item_defs where soulbound limit 1")).id;
+  const { a, party, at } = await fightParty(4, "w1", "Loot");
+  const saved = (await db.pg.query("select item, n, chance from vm_loot where kind = 'wolf'")).rows;
+  await db.exec(`delete from vm_loot where kind = 'wolf'`);
+  await db.exec(`insert into vm_loot (kind, item, n, chance) values ('wolf', 'coin_crown', 2, 1), ('wolf', '${uniq}', 1, 1)`);
+  try {
+    await aged(a.w.id, "w1");
+    assert.equal((await killedAt(a, "w1", at)).n, 4);
+    for (const s of party) {
+      const r = await reward(s, "w1");
+      assert.deepEqual(r.drops, [{ item: "coin_crown", n: 2 }], "a crown for each of four, at full chance; no unique");
+      assert.equal(count((await me(s)).items, uniq), 0);
+    }
+  } finally {
+    await db.exec(`delete from vm_loot where kind = 'wolf'`);
+    for (const r of saved) await db.pg.query("insert into vm_loot (kind, item, n, chance) values ('wolf', $1, $2, $3)", [r.item, r.n, r.chance]);
+  }
+});
+
+test("MP-12 solo is identical (MPT-26): vm_loot is not changed and the new functions are the only addition to the API", async () => {
+  const { REALM_API } = await import("../src/net/api.ts");
+  const s = await setup("SoloMP12");
+  const r1 = await loot(s, "w1");
+  assert.equal(r1.dup, false);
+  assert.equal(r1.xp_gained, 12, "a solo kill pays the full XP, as before");
+  assert.equal((await loot(s, "w1")).dup, true);
+  assert.ok(REALM_API.includes("vm_mob_killed") && REALM_API.includes("vm_mob_reward"));
+  for (const hidden of ["vm_kill_refuse", "vm_xp_split", "vm_revive_pool"]) assert.ok(!REALM_API.includes(hidden), hidden + " is internal");
+  for (const t of ["vm_kills", "vm_rewards", "vm_kill_log", "vm_mob_hp"]) {
+    assert.equal((await one("select to_regclass($1) is not null as e", [t])).e, true, t);
+    assert.equal((await one("select relrowsecurity as r from pg_class where relname = $1", [t])).r, true, t + " has RLS on");
+  }
 });

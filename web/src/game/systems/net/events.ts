@@ -163,3 +163,86 @@ export function refuse(ev: { k: string; [key: string]: unknown }, from: string, 
 }
 
 export const isSwing = (a: string) => a.startsWith("light") || a === "heavy" || a === "charge" || a === "thrust" || a === "sweep";
+
+// ---- MP-12 (veyrmarch.ff.mpB): kill reports and reward claims -----------------------------------------------
+// The client that runs a zone says once when a foe it simulates has died (vm_mob_killed); every client that
+// fought the foe asks once for its own share (vm_mob_reward). The two race, so a claim that arrives before the
+// report, or a report that arrives before the fighters' engagements have landed, is tried again a few times.
+// Nothing here decides an outcome: the realm answers, and a refusal that is final is simply dropped.
+
+export type ClaimOp = "killed" | "reward";
+export type ClaimTask = { op: ClaimOp; key: string };
+export type ClaimAnswer = { ok?: boolean; why?: string; dup?: boolean } | null;
+
+/** Refusals that may clear on their own: the other half has not landed yet. */
+const RETRY: Record<ClaimOp, ReadonlySet<string>> = {
+  killed: new Set(["too_fast", "unengaged"]),
+  reward: new Set(["not_killed"]),
+};
+export const CLAIM_RETRY_MS = { killed: 1500, reward: 1000 } as const;
+export const CLAIM_TRIES = { killed: 6, reward: 8 } as const;
+
+export class ClaimQueue {
+  private tasks = new Map<string, { op: ClaimOp; key: string; tries: number; next: number }>();
+  private finished = new Set<string>();
+  sent = 0;
+
+  private id = (op: ClaimOp, key: string) => op + ":" + key;
+
+  private add(op: ClaimOp, key: string, now: number): boolean {
+    const id = this.id(op, key);
+    if (this.tasks.has(id) || this.finished.has(id)) return false;
+    this.tasks.set(id, { op, key, tries: 0, next: now });
+    return true;
+  }
+
+  /** The foe this client simulates has died: report it (once per life). */
+  report(key: string, now: number): boolean {
+    return this.add("killed", key, now);
+  }
+
+  /** This client fought the foe and it has died: claim its share (once per life). */
+  claim(key: string, now: number): boolean {
+    return this.add("reward", key, now);
+  }
+
+  /** The calls to make now. */
+  take(now: number): ClaimTask[] {
+    const out: ClaimTask[] = [];
+    for (const t of this.tasks.values()) {
+      if (t.next > now) continue;
+      t.tries++;
+      t.next = Infinity; // until its answer arrives
+      this.sent++;
+      out.push({ op: t.op, key: t.key });
+    }
+    return out;
+  }
+
+  /** The realm's answer (null: the call failed). Returns true when the task is over. */
+  result(task: ClaimTask, r: ClaimAnswer, now: number): boolean {
+    const id = this.id(task.op, task.key);
+    const t = this.tasks.get(id);
+    if (!t) return true;
+    const again = !r || (r.ok === false && !!r.why && RETRY[task.op].has(r.why));
+    if (again && t.tries < CLAIM_TRIES[task.op]) {
+      t.next = now + CLAIM_RETRY_MS[task.op];
+      return false;
+    }
+    this.tasks.delete(id);
+    this.finished.add(id);
+    return true;
+  }
+
+  /** The foe lives again: its next death is a new report and a new claim. */
+  reset(key: string) {
+    for (const op of ["killed", "reward"] as const) {
+      this.tasks.delete(this.id(op, key));
+      this.finished.delete(this.id(op, key));
+    }
+  }
+
+  get pending(): number {
+    return this.tasks.size;
+  }
+}

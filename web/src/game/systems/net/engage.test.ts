@@ -65,3 +65,12 @@ test("Game.ts reads it only online, off the solo path, behind the flag", () => {
   assert.ok(game.includes('online?.eng?.note(m.key'), "hits note the foe");
   assert.ok(game.includes('"vm_mob_engage"'));
 });
+
+test("keys lists the foes asked about", () => {
+  const q = new EngageQueue();
+  q.note("a", 0); q.note("b", 0);
+  q.take(0);
+  assert.deepEqual(q.keys().sort(), ["a", "b"]);
+  q.forget("a");
+  assert.deepEqual(q.keys(), ["b"]);
+});

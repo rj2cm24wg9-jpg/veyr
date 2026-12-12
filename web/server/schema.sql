@@ -1566,6 +1566,178 @@ begin
   return jsonb_build_object('ok', true, 'gen', v_gen, 'new', true);
 end $$;
 
+-- ------------------------------------------------------------------ MP-12: personal rewards, one death per foe
+-- Stage B, second half (MP design §2.3 B and §5). A foe dies once per spawn (vm_mob_killed, reported by the
+-- client that holds the zone's runner lease); then each player who fought it claims their own share once
+-- (vm_mob_reward): personal XP split by party size, a personal loot roll, kill credit for quests. vm_loot is
+-- NOT changed and stays the single-player and legacy path: a foe killed this way is already dead to it, so
+-- nobody is paid twice. Additive only: three tables and a log, one data table, five functions. The limits
+-- below are plausibility bounds on reward rate, not proof of attacks (design §2.0, §13.2).
+create table if not exists vm_mob_hp (kind text primary key, hp int not null);
+insert into vm_mob_hp (kind, hp) values
+  ('wolf', 34), ('goblin', 30), ('redcap', 90), ('soldier', 30), ('mouse', 12), ('horse', 120), ('deer', 20), ('bandit', 55),
+  ('deserter', 110), ('hound', 50), ('boar', 70), ('blackwolf', 80), ('kennel_hound', 85), ('kennelmaster', 420), ('warlord', 300),
+  ('drowned', 120), ('croc', 160), ('witch', 140), ('black_guard', 170), ('keep_knight', 260), ('crypt_dead', 130), ('skeleton', 150),
+  ('zombie', 210), ('ghost', 130), ('necromancer', 260), ('undead_knight', 380), ('standard_bearer', 900), ('grave_confessor', 1100)
+  on conflict (kind) do nothing;
+
+-- One row per death: which spawn generation died, where, and how many fought it (the divisor of the XP split).
+create table if not exists vm_kills (
+  world_id uuid not null references vm_worlds on delete cascade, mob text not null, spawn_gen int not null,
+  kind text not null, zone text, x real, z real, killed_at timestamptz not null default now(),
+  killer uuid references vm_characters on delete set null, n int not null,
+  primary key (world_id, mob, spawn_gen)
+);
+-- What each character was paid for a death, kept so a retry or a reconnect gets the very same answer.
+create table if not exists vm_rewards (
+  world_id uuid not null, mob text not null, spawn_gen int not null,
+  character_id uuid not null references vm_characters on delete cascade, result jsonb not null, paid_at timestamptz not null default now(),
+  primary key (world_id, mob, spawn_gen, character_id)
+);
+-- Refusals worth looking at (a kill faster than anyone could manage, a claim for a foe nobody fought).
+create table if not exists vm_kill_log (
+  id bigserial primary key, world_id uuid, mob text, character_id uuid, why text not null, detail jsonb, at timestamptz not null default now()
+);
+create index if not exists vm_kill_log_at on vm_kill_log (at);
+do $$ declare t text; begin
+  foreach t in array array['vm_mob_hp','vm_kills','vm_rewards','vm_kill_log'] loop
+    execute format('alter table %I enable row level security', t);
+    execute format('revoke all on %I from public', t);
+    if exists (select 1 from pg_roles where rolname = 'anon') then execute format('revoke all on %I from anon', t); end if;
+    if exists (select 1 from pg_roles where rolname = 'authenticated') then execute format('revoke all on %I from authenticated', t); end if;
+  end loop;
+end $$;
+
+-- Experience shared by a party of n (design §5.2): each fighter earns the kind's XP divided by this. Config A data.
+create or replace function vm_xp_split(p_n int) returns double precision
+language sql immutable set search_path = public as $$
+  select (array[1.0, 1.6, 2.1, 2.6])[least(greatest(coalesce(p_n, 1), 1), 4)]::double precision
+$$;
+-- The shared revive pool of a boss encounter by party size (design §4.7): data only here; the encounter and
+-- the downed state that spend it are MP-13 and MP-14.
+create or replace function vm_revive_pool(p_n int) returns int
+language sql immutable set search_path = public as $$
+  select (array[0, 2, 2, 3])[least(greatest(coalesce(p_n, 1), 1), 4)]
+$$;
+
+create or replace function vm_kill_refuse(p_world uuid, p_mob text, p_char uuid, p_why text, p_detail jsonb default null) returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  insert into vm_kill_log (world_id, mob, character_id, why, detail) values (p_world, p_mob, p_char, p_why, p_detail);
+  delete from vm_kill_log where at < now() - interval '1 day';
+  return jsonb_build_object('ok', false, 'why', p_why);
+end $$;
+
+-- "My simulation just killed this foe." Only the member who holds the zone's runner lease may say so, the foe
+-- must be alive in this spawn generation and have been engaged, and the kill must not be faster than the
+-- people who engaged it could manage: foe health / (sum of their best damage per second) x 0.7. Their best
+-- is generous on purpose (weapon damage at their level x 3 for crits, openings and talents, 2.5 swings a
+-- second, plus 30 a second of spells), so an honest fight is never refused; it bounds a forged kill.
+create or replace function vm_mob_killed(p_player uuid, p_secret text, p_world uuid, p_char uuid, p_mob text, p_x real, p_z real) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_s vm_mob_spawns; v_m vm_members; v_w vm_worlds; v_dead jsonb; v_gen int; v_lease jsonb; v_hp int; v_dps double precision;
+        v_first timestamptz; v_n int; v_need double precision; v_until timestamptz; v_zone text;
+begin
+  perform vm_own_char(p_player, p_secret, p_char);
+  v_m := vm_member(p_world, p_char);
+  select * into v_s from vm_mob_spawns where key = p_mob;
+  if not found then raise exception 'Unknown foe'; end if;
+  v_zone := coalesce(v_s.zone, v_m.zone);
+  select * into v_w from vm_worlds where id = p_world for update;
+  v_gen := coalesce((v_w.mob_gen ->> p_mob)::int, 0) + 1;
+  v_lease := vm_lease_of(p_world, v_zone);
+  if v_lease is null or (v_lease ->> 'ch')::uuid is distinct from p_char then
+    return vm_kill_refuse(p_world, p_mob, p_char, 'lease');
+  end if;
+  if p_x is null or p_z is null or (v_s.x is not null and vm_dist(p_x, p_z, v_s.x, v_s.z) > 90) then
+    return vm_kill_refuse(p_world, p_mob, p_char, 'far');
+  end if;
+  v_dead := v_w.dead_mobs -> p_mob;
+  if v_dead is not null and (jsonb_typeof(v_dead) = 'null' or (v_dead #>> '{}')::timestamptz > now()) then
+    -- already dead: a repeat of the report is harmless; a foe that fell to vm_loot is not ours to confirm
+    if exists (select 1 from vm_kills where world_id = p_world and mob = p_mob and spawn_gen = v_gen - 1) then
+      return jsonb_build_object('ok', true, 'dup', true, 'gen', v_gen - 1);
+    end if;
+    return jsonb_build_object('ok', false, 'why', 'dead');
+  end if;
+  select count(*), min(first_at) into v_n, v_first from vm_engagements where world_id = p_world and mob = p_mob and spawn_gen = v_gen;
+  if v_n = 0 then return vm_kill_refuse(p_world, p_mob, p_char, 'unengaged'); end if;
+  select hp into v_hp from vm_mob_hp where kind = v_s.kind;
+  if coalesce(v_hp, 0) > 0 then
+    select coalesce(sum(coalesce((select max(d.damage) from vm_items i join vm_item_defs d on d.id = i.def
+                                   where i.character_id = e.character_id and i.equipped and d.kind = 'weapon'), 4)::double precision
+                        * (1 + 0.03 * (vm_level_of(c.xp) - 1)) * 3.0 * 2.5 + 30), 0)
+      into v_dps from vm_engagements e join vm_characters c on c.id = e.character_id
+     where e.world_id = p_world and e.mob = p_mob and e.spawn_gen = v_gen;
+    v_need := v_hp / greatest(v_dps, 1) * 0.7;
+    if extract(epoch from now() - v_first) < v_need then
+      return vm_kill_refuse(p_world, p_mob, p_char, 'too_fast',
+        jsonb_build_object('gen', v_gen, 'n', v_n, 'need_s', round(v_need::numeric, 2), 'took_s', round(extract(epoch from now() - v_first)::numeric, 2)));
+    end if;
+  end if;
+  v_until := case when v_s.respawns then now() + interval '150 seconds' else null end;
+  -- the trigger on dead_mobs moves the spawn generation on
+  update vm_worlds set dead_mobs = dead_mobs || jsonb_build_object(p_mob, v_until), updated_at = now() where id = p_world;
+  insert into vm_kills (world_id, mob, spawn_gen, kind, zone, x, z, killer, n) values (p_world, p_mob, v_gen, v_s.kind, v_zone, p_x, p_z, p_char, v_n)
+    on conflict do nothing;
+  delete from vm_kills where world_id = p_world and mob = p_mob and spawn_gen < v_gen;
+  delete from vm_rewards where world_id = p_world and mob = p_mob and spawn_gen < v_gen;
+  return jsonb_build_object('ok', true, 'gen', v_gen, 'n', v_n);
+end $$;
+
+-- "Pay me for the foe that just died." Once per character per death; a retry gets the stored answer. Eligible:
+-- engaged this foe in the generation that died, or standing within 30 m of where it fell (by the last
+-- heartbeat) having engaged another of its pack in the 20 s before. Anyone else is refused. XP is the kind's
+-- XP divided by vm_xp_split(n); each material drop rolls at chance x max(1/n, 0.4); no unique drops here;
+-- kill credit is full for everyone.
+create or replace function vm_mob_reward(p_player uuid, p_secret text, p_world uuid, p_char uuid, p_mob text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_s vm_mob_spawns; v_m vm_members; v_w vm_worlds; v_gen int; v_k vm_kills; v_res jsonb; v_r record; v_drops jsonb := '[]'::jsonb;
+        v_xp int; v_level int; v_got int; v_full int := 0; v_n int; v_chance double precision; v_ok boolean;
+begin
+  perform vm_own_char(p_player, p_secret, p_char);
+  v_m := vm_member(p_world, p_char);
+  select * into v_s from vm_mob_spawns where key = p_mob;
+  if not found then raise exception 'Unknown foe'; end if;
+  perform vm_lock_char(p_char);
+  select * into v_w from vm_worlds where id = p_world;
+  v_gen := coalesce((v_w.mob_gen ->> p_mob)::int, 0);
+  select result into v_res from vm_rewards where world_id = p_world and mob = p_mob and spawn_gen = v_gen and character_id = p_char;
+  if found then return v_res; end if;
+  select * into v_k from vm_kills where world_id = p_world and mob = p_mob and spawn_gen = v_gen;
+  if not found then return vm_kill_refuse(p_world, p_mob, p_char, 'not_killed'); end if;
+  if v_k.killed_at < now() - interval '30 seconds' then return vm_kill_refuse(p_world, p_mob, p_char, 'late'); end if;
+  v_ok := exists (select 1 from vm_engagements where world_id = p_world and mob = p_mob and spawn_gen = v_gen and character_id = p_char);
+  if not v_ok then
+    v_ok := v_m.x is not null and v_m.zone is not distinct from v_k.zone and v_m.pos_at > now() - interval '30 seconds'
+            and vm_dist(v_m.x, v_m.z, v_k.x, v_k.z) <= 30
+            and exists (select 1 from vm_engagements e join vm_mob_spawns s2 on s2.key = e.mob
+                         where e.world_id = p_world and e.character_id = p_char and e.last_at >= v_k.killed_at - interval '20 seconds'
+                           and s2.zone is not distinct from v_s.zone and (s2.x is null or v_s.x is null or vm_dist(s2.x, s2.z, v_s.x, v_s.z) <= 30));
+  end if;
+  if not v_ok then return vm_kill_refuse(p_world, p_mob, p_char, 'not_eligible'); end if;
+  v_n := greatest(v_k.n, 1);
+  for v_r in select l.item, l.n, l.chance, d.kind as ikind from vm_loot l join vm_item_defs d on d.id = l.item
+              where l.kind = v_s.kind and not d.soulbound loop
+    v_chance := v_r.chance * case when v_r.ikind = 'mat' then greatest(1.0 / v_n, 0.4) else 1 end;
+    if random() < v_chance then
+      v_got := vm_add_item(p_char, v_r.item, v_r.n);
+      v_full := v_full + v_r.n - v_got;
+      if v_got > 0 then v_drops := v_drops || jsonb_build_array(jsonb_build_object('item', v_r.item, 'n', v_got)); end if;
+    end if;
+  end loop;
+  v_xp := coalesce((select xp from vm_mob_kinds where kind = v_s.kind), 0);
+  if v_xp > 0 then v_xp := greatest(1, round(v_xp / vm_xp_split(v_n))::int); end if;
+  update vm_characters set kills = kills + 1,
+                           kill_counts = kill_counts || jsonb_build_object(v_s.kind, coalesce((kill_counts->>v_s.kind)::int, 0) + 1)
+    where id = p_char;
+  v_level := vm_add_xp(p_char, v_xp);
+  v_res := jsonb_build_object('ok', true, 'items', vm_items_json(p_char), 'drops', v_drops, 'full', v_full, 'dup', false, 'xp_gained', v_xp, 'level', v_level,
+                              'xp', (select xp from vm_characters where id = p_char), 'crowns', vm_count(p_char, 'coin_crown'), 'n', v_n, 'gen', v_gen);
+  insert into vm_rewards (world_id, mob, spawn_gen, character_id, result) values (p_world, p_mob, v_gen, p_char, v_res) on conflict do nothing;
+  return v_res;
+end $$;
+
 -- World flags a player may set (doors, levers, puzzles): only those with a rule, and only once
 -- the rule's foe is dead or its prerequisite flag is set. Boss flags fall with the boss; the
 -- causeway opens with the Castellan's quest.
@@ -2105,7 +2277,7 @@ do $$
 declare f record; api text[] := array['vm_register','vm_profile','vm_create_character','vm_import_character','vm_delete_character','vm_character',
   'vm_create_world','vm_join','vm_enter','vm_heartbeat','vm_leave','vm_gather','vm_craft','vm_equip','vm_use','vm_trade','vm_loot',
   'vm_world_flag','vm_char_flag','vm_member_flag','vm_boss_hit','vm_boss_reset','vm_died','vm_leave_world','vm_kick','vm_rest','vm_delete_world','vm_enchant',
-  'vm_quest','vm_quest_sync','vm_buy','vm_sell','vm_travel','vm_shrine_rest','vm_mine','vm_claim_runner','vm_peer_sessions','vm_mob_engage'];
+  'vm_quest','vm_quest_sync','vm_buy','vm_sell','vm_travel','vm_shrine_rest','vm_mine','vm_claim_runner','vm_peer_sessions','vm_mob_engage','vm_mob_killed','vm_mob_reward'];
 begin
   for f in select p.oid::regprocedure as sig, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
            where n.nspname = 'public' and p.proname like 'vm\_%' loop

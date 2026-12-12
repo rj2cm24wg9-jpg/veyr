@@ -2,7 +2,10 @@
 const arg = (k, d) => { const i = process.argv.indexOf("--" + k); return i > 0 ? process.argv[i + 1] : d; };
 export { arg };
 export const OX = { over: 0, castle: 1200, kingdom: 3000, hunt: 5000, kennel: 7000, mire: 9000, keep: 11000, waste: 13000, citadel: 15000 };
-const GL = ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--disable-background-timer-throttling", "--disable-renderer-backgrounding"];
+// --disable-dev-shm-usage: this VM's /dev/shm is 800 MB and the renderer crashes on heavy WebGL
+// pages when it fills; with the flag Chromium spills its shared buffers to the profile dir instead
+// (run the bench with TMPDIR on disk, not the 512 MB /tmp tmpfs). Counts are unaffected.
+const GL = ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-dev-shm-usage"];
 
 /** Clicks the first button whose text matches, through the DOM: Playwright's own click waits on frames that a software-rendered game cannot spare. */
 export async function tap(page, name, { optional = false } = {}) {

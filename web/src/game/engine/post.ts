@@ -50,18 +50,20 @@ const GradeShader = {
       vec3 blur = (texture2D(tDiffuse, vUv + vec2(uPx.x, 0.0)).rgb + texture2D(tDiffuse, vUv - vec2(uPx.x, 0.0)).rgb
         + texture2D(tDiffuse, vUv + vec2(0.0, uPx.y)).rgb + texture2D(tDiffuse, vUv - vec2(0.0, uPx.y)).rgb) * 0.25;
       c.rgb += (c.rgb - blur) * uSharp;
-      // light shafts: march toward the sun, gathering whatever bright sky is not hidden
+      // light shafts: march toward the sun, gathering whatever bright sky is not hidden.
+      // PERF-01: 16 steps, not 22 — the shafts are soft and wide, so the shorter march reads the
+      // same while saving six full-res texture taps per pixel on High (Medium/Lite skips rays).
       if (uRays > 0.004) {
-        vec2 stepv = (uSun - vUv) / 22.0;
+        vec2 stepv = (uSun - vUv) / 16.0;
         vec2 p = vUv + stepv * h(vUv * 331.0);
         float acc = 0.0; float w = 1.0;
-        for (int i = 0; i < 22; i++) {
+        for (int i = 0; i < 16; i++) {
           vec3 s = texture2D(tDiffuse, clamp(p, 0.0, 1.0)).rgb;
           acc += smoothstep(0.72, 1.0, dot(s, vec3(0.2126, 0.7152, 0.0722))) * w;
           w *= 0.95; p += stepv;
         }
         float near = smoothstep(1.1, 0.0, length((vUv - uSun) * vec2(1.6, 1.0)));
-        c.rgb += uRayColor * acc / 22.0 * uRays * near;
+        c.rgb += uRayColor * acc / 16.0 * uRays * near;
       }
       vec3 col = c.rgb * uTint;
       float l = dot(col, vec3(0.2126, 0.7152, 0.0722));

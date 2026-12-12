@@ -689,8 +689,14 @@ export class Scatter {
     this.items.clear();
   }
 
-  /** Hide chunks beyond the draw distance; thin instance counts with distance. */
+  /** Hide chunks beyond the draw distance; thin instance counts with distance. A distance of 0 hides
+   * everything: that is how Low gets its zero grass ring (Docs/perf/README.md §2) instead of drawing a
+   * quarter of every tuft within 36 m. */
   cull(px: number, pz: number, dist = this.maxDist) {
+    if (dist <= 0) {
+      for (const m of this.meshes) m.mesh.visible = false;
+      return;
+    }
     const lim = dist + this.chunk * 0.75;
     for (const m of this.meshes) {
       const d = Math.hypot(m.cx - px, m.cz - pz);

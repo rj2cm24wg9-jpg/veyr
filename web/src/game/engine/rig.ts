@@ -511,7 +511,11 @@ function armourParts(b: RigBuilder, a: ArmourLook, f: number, hs: number) {
     b.part("spine", cyl(0.18 * f, 0.2 * f, 0.26, 0, 0.05, 0, 12, true), a.chest === "iron" ? c.trim : c.base);
     switch (a.chest) {
       case "leather":
-        for (const sx of [1, -1]) b.part("chest", ell(0.1 * f, 0.06, 0.1, sx * 0.15 * f, 0.15, 0), c.trim);
+        // layered leather pauldrons: a thick domed cap over a lower lame, sloped with the shoulder
+        for (const sx of [1, -1]) {
+          b.part("chest", at(rot(ell(0.105 * f, 0.078, 0.115), 0, 0, sx * 0.42), sx * 0.165 * f, 0.15, 0), c.base);
+          b.part("chest", at(rot(ell(0.095 * f, 0.05, 0.108), 0, 0, sx * 0.7), sx * 0.2 * f, 0.1, 0), c.trim);
+        }
         b.part("chest", at(rot(box(0.045, 0.46, 0.012), 0, 0, 0.62), 0, 0.05, 0.142), c.accent);
         break;
       case "iron":
@@ -549,9 +553,10 @@ function armourParts(b: RigBuilder, a: ArmourLook, f: number, hs: number) {
   if (a.hands) {
     const c = ARM_COL[a.hands];
     for (const s of ["L", "R"]) {
-      b.part("fore" + s, cyl(0.062 * f, 0.072 * f, 0.1, 0, -0.2, 0, 8), c.base);
-      b.part("hand" + s, ell(0.053, 0.067, 0.043, 0, -0.045, 0.01, 8), a.hands === "leather" || a.hands === "hound" ? c.base : c.trim);
-      if (a.hands === "steel" || a.hands === "bk") b.part("hand" + s, box(0.08, 0.02, 0.03, 0, -0.065, 0.035), c.accent);
+      b.part("fore" + s, cyl(0.055 * f, 0.064 * f, 0.09, 0, -0.17, 0, 8), c.base);
+      // fist-sized, so a held grip still reads above and below the hand
+      b.part("hand" + s, ell(0.047, 0.058, 0.037, 0, -0.04, 0.008, 8), a.hands === "leather" || a.hands === "hound" ? c.base : c.trim);
+      if (a.hands === "steel" || a.hands === "bk") b.part("hand" + s, box(0.068, 0.018, 0.026, 0, -0.058, 0.03), c.accent);
     }
   }
   if (a.legs) {

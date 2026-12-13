@@ -3233,6 +3233,14 @@ html.vm-sheet-page body {
   .vm-hot-slot .vm-hot-icon svg { max-width: 100%; }
   .vm-hotbar ~ .vm-hud .vm-topright { top: calc(56px + var(--sat)); }
   .vm-hotbar ~ .vm-hud .vm-minimap-button { top: calc(106px + var(--sat)); }
+  .vm-hotbar ~ .vm-hud :is(.vm-top, .vm-boss) {
+    top: calc(106px + var(--sat));
+    left: calc(min(210px, 30vw) + 20px + var(--sal));
+    right: calc(108px + var(--sar));
+    width: auto;
+    transform: none;
+  }
+  .vm-hotbar ~ .vm-tip { top: calc(208px + var(--sat)); }
 }
 /* landscape phone: the compass + objective move under the vitals (the top-docked hotbar owns the
    centre top), hints drop below the hotbar, and the prompt sits left of the lock and bandage

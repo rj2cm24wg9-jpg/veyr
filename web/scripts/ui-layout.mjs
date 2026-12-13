@@ -114,7 +114,7 @@ for (const [w, h, touch, ins] of SIZES) {
       const existing = nav.querySelector('[aria-label="Journal"]');
       const journal = existing ?? document.createElement("button");
       if (!existing) {
-        journal.className = "vm-icon";
+        journal.className = "vm-icon vm-layout-test-journal";
         journal.setAttribute("aria-label", "Journal");
         nav.querySelector('[aria-label="Bag"]')?.before(journal);
       }
@@ -126,10 +126,28 @@ for (const [w, h, touch, ins] of SIZES) {
           r.bottom <= navBox.top || r.top >= navBox.bottom;
         return outsideNav && slot.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
       });
-      if (!existing) journal.remove();
       return clear;
     });
     ok(hit, "600x480 touch navigation leaves all eight slot centres tappable");
+    await s.page.setViewportSize({ width: 480, height: 470 });
+    const bossClear = await s.page.evaluate(() => {
+      const top = document.querySelector(".vm-top");
+      if (!top) return false;
+      const boss = document.createElement("div");
+      boss.className = "vm-boss";
+      boss.innerHTML = '<div class="vm-boss-name">The Iron Serpent</div><div class="vm-boss-bar"><i></i></div><div class="vm-boss-phase">Phase Two</div>';
+      top.replaceWith(boss);
+      const box = boss.getBoundingClientRect();
+      const clear = [".vm-hotbar", ".vm-topright"].every(selector => {
+        const other = document.querySelector(selector)?.getBoundingClientRect();
+        return other && (box.bottom <= other.top || box.top >= other.bottom ||
+          box.right <= other.left || box.left >= other.right);
+      });
+      boss.replaceWith(top);
+      document.querySelector(".vm-layout-test-journal")?.remove();
+      return clear;
+    });
+    ok(bossClear, "480x470 touch boss HUD clears the hotbar and navigation");
     await s.page.setViewportSize({ width: w, height: h });
   }
   if (out) {

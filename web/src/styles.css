@@ -3268,6 +3268,8 @@ html.vm-sheet-page body {
   .vm-vitals { width: 110px; }
   .vm-weapon > span { display: none; }
   .vm-objective span, .vm-place span { display: none; }
+  .vm-tip { top: calc(102px + var(--sat)); width: auto; }
+  .vm-prompt { max-width: 180px; }
 }
 /* portrait phone: one stack, top to bottom — hotbar, vitals + icon buttons, minimap, compass.
    The resting stick clears the lock and bandage buttons; the turn-your-phone note and hints

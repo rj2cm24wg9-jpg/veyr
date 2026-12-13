@@ -3234,7 +3234,7 @@ html.vm-sheet-page body {
   }
   .vm-objective { text-align: left; }
   .vm-tip {
-    top: calc(102px + var(--sat));
+    top: calc(110px + var(--sat));
     width: min(230px, 28vw);
   }
   .vm-prompt {

@@ -39,6 +39,7 @@ import { TRACKS, type TrackId } from "../audio/manifest";
 import { armourCode, armourLook } from "./play/gear";
 import { Beam, DecalPool, Flashes, Trail } from "./engine/fx";
 import { evictUnusedModels, loadModel, ModelActor, modelsLoading, poseAdventurer, setModelRenderer } from "./engine/models";
+import { setLowTierModels } from "./engine/lowTier";
 import { meshy19Url } from "./engine/meshy19";
 import { initKtx2, ktx2Stats, sceneTextureStats } from "./engine/ktx2"; // GX-B02
 import { WATER, installHeightFog, rockGeo, shared } from "./engine/kit";
@@ -508,6 +509,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   initKtx2(renderer, quality); // GX-B02: does nothing unless veyrmarch.ff.ktx2 is on
   setNpcRenderer(renderer); // the Adventurers 2.0 NPC bodies carry KTX2 textures whatever that flag says
   setModelRenderer(renderer); // MESHY-19 GLBs carry embedded KTX2 textures whatever that flag says (engine/models.ts)
+  setLowTierModels(() => quality === "low"); // PERF-02: Low wolves load shared_mob_wolf_a_lod1.glb
   post.setLite(quality !== "high");
   const lightPool: THREE.PointLight[] = [];
   for (let i = 0; i < 4; i++) {

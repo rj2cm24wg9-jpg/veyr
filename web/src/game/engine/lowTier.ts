@@ -1,0 +1,12 @@
+import { meshy19Url } from "./meshy19.ts";
+
+/** PERF-02: Low-tier stand-ins: same rig, clips and KTX2 texture as the base model, fewer triangles. */
+export const LOW_TIER_MODELS: Readonly<Record<string, string>> = {
+  [meshy19Url("shared_mob_wolf_a.glb")]: meshy19Url("shared_mob_wolf_a_lod1.glb"),
+};
+
+let isLow: () => boolean = () => false;
+/** The game hands over its quality (Game.ts init); read when each model is chosen, so a later switch to Low applies to new spawns. */
+export const setLowTierModels = (low: () => boolean) => { isLow = low; };
+/** The URL to load for a model: its Low stand-in on the Low tier, otherwise the URL itself. */
+export const tierModelUrl = (url: string): string => (isLow() && LOW_TIER_MODELS[url]) || url;

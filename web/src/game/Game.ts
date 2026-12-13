@@ -22,6 +22,7 @@ import { feelFor } from "./systems/combat/feel";
 import { ff } from "../ui/flags";
 import { switchTarget } from "./systems/combat/lock";
 import { createPost, DEFAULT_GRADE, ZONE_GRADES } from "./engine/post";
+import { ShadowCache } from "./engine/shadow-cache";
 import { ATMOSPHERE, WeatherScaffold, type WeatherKind } from "./engine/atmosphere";
 import * as THREE from "three";
 import { CACHE_DEFS, CACHES, DESCRIPTIONS, ITEMS, MOB_SPAWNS, MORE_LINES, RECIPES, SET_BONUS, SPEEDS, TRADES, type ItemDef } from "./content";
@@ -421,9 +422,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   renderer.toneMappingExposure = 1.0;
   renderer.shadowMap.enabled = quality !== "low";
   renderer.shadowMap.type = THREE.PCFShadowMap;
-  // PERF-01: the shadow map only re-renders when draw() asks for it (every other frame outside bench runs —
-  // the sun moves slowly and actors move metres per second, so a 1-frame-old shadow is invisible), and High
-  // uses a 2048 map, not 4096: 16M texels per shadow render for a 110 m span was the single biggest GPU cost.
+  // The main scene requests refreshes: always in bench, every other draw on High, and on change on Medium.
   renderer.shadowMap.autoUpdate = false;
   const scene = new THREE.Scene();
   scene.fog = new THREE.FogExp2(0xc8bea8, 0.007);
@@ -496,16 +495,39 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     fireLayer.update(dt);
     elementsVisuals.update(dt);
   };
-  post.setOverlay((color, depth, view, target) => fireLayer.drawOver(color, depth, view, target));
+  const hasFire = () => fireLayer.fires.some((fire) => {
+    for (let obj: THREE.Object3D | null = fire; obj; obj = obj.parent) {
+      if (!obj.visible) return false;
+      if (obj === scene) return true;
+    }
+    return false;
+  });
+  post.setOverlay((color, depth, view, target) => {
+    if (!hasFire()) return false;
+    fireLayer.drawOver(color, depth, view, target);
+    return true;
+  });
+  const shadowCache = new ShadowCache();
+  scene.onBeforeRender = () => {
+    if (!renderer.shadowMap.enabled) return;
+    renderer.shadowMap.needsUpdate = BENCH || (quality === "medium"
+      ? shadowCache.needsUpdate(scene, camera, sun, P.zone)
+      : shadowTick++ % 2 === 0);
+  };
   /** one frame's drawing: every caller (the frame loop, the method-validation scene) goes through the same counters */
   let shadowTick = 0;
+  const grassProjection = new THREE.Matrix4();
+  const grassView = { frustum: new THREE.Frustum(), focalPixels: 0 };
   const draw = (rdt: number) => {
+    if (quality === "medium" && world) {
+      camera.updateMatrixWorld();
+      grassView.frustum.setFromProjectionMatrix(grassProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+      grassView.focalPixels = canvas.clientHeight * camera.projectionMatrix.elements[5] * 0.5;
+      cullGrass(40, grassView);
+    }
     passCounter.begin();
-    // PERF-01: re-render the shadow map every other frame (bench runs keep every frame so their counts stay
-    // deterministic and the method validation still expects a shadow pass per frame).
-    if (renderer.shadowMap.enabled) renderer.shadowMap.needsUpdate = BENCH || shadowTick++ % 2 === 0;
     if (post.enabled) post.render(rdt);
-    else if (fireLayer.fires.some((fire) => fire.visible)) fireLayer.render(scene, camera);
+    else if (hasFire()) fireLayer.render(scene, camera);
     else renderer.render(scene, camera);
     passCounter.end();
   };
@@ -5495,16 +5517,23 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     push();
   }
 
+  function cullGrass(dist: number, view?: typeof grassView) {
+    if (!world) return;
+    for (const s of world.grass) s.cull(camera.position.x, camera.position.z, dist, view);
+    if (P.zone !== "over") {
+      for (const s of zones.get(P.zone)?.grass ?? []) s.cull(camera.position.x, camera.position.z, dist, view);
+    }
+  }
+
   function cull() {
     if (!world) return;
     const d = quality === "low" ? 95 : quality === "medium" ? 150 : 200;
     const gd = quality === "low" ? 0 : quality === "medium" ? 40 : 60;
     for (const s of world.scatters) s.cull(camera.position.x, camera.position.z, Math.min(s.maxDist, d));
-    for (const s of world.grass) s.cull(camera.position.x, camera.position.z, gd);
+    cullGrass(gd);
     const zb = zones.get(P.zone);
     if (zb && P.zone !== "over") {
       for (const s of zb.scatters ?? []) s.cull(camera.position.x, camera.position.z, Math.min(s.maxDist, d));
-      for (const s of zb.grass ?? []) s.cull(camera.position.x, camera.position.z, gd);
     }
   }
 
@@ -7472,6 +7501,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     perfLog: (seconds) => void perfHud.log(seconds),
     setQuality(q) {
       quality = q;
+      shadowCache.invalidate();
+      shadowTick = 0;
       localStorage.setItem("veyrmarch.quality", q);
       post.enabled = q !== "low";
       post.setLite(q !== "high");

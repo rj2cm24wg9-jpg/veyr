@@ -3322,6 +3322,125 @@ html.vm-sheet-page body {
   .vm-tip { top: calc(102px + var(--sat)); width: auto; }
   .vm-prompt { max-width: 180px; }
 }
+@media (orientation: landscape) and (max-width: 600px) and (max-height: 360px) {
+  .vm-root {
+    --compact-left: calc(8px + var(--sal));
+    --compact-right: calc(8px + var(--sar));
+    --compact-content: calc(130px + var(--sal));
+    --compact-actions: 194px;
+  }
+  .vm-topright {
+    right: var(--compact-right);
+    gap: 6px;
+  }
+  .vm-home-entry.vm-home-toggle {
+    right: calc(206px + var(--sar));
+  }
+  .vm-minimap-button { display: none; }
+  .vm-hotbar {
+    left: var(--compact-content);
+    right: var(--compact-right);
+    transform: none;
+  }
+  .vm-hot-slot { flex: 1 1 0; }
+  .vm-hot-slot .vm-hot-icon svg { max-width: 100%; }
+  :is(.vm-top, .vm-boss) {
+    top: calc(104px + var(--sat));
+    left: var(--compact-content);
+    right: var(--compact-right);
+    width: auto;
+    transform: none;
+  }
+  .vm-top {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .vm-compass { grid-column: 1 / -1; }
+  .vm-boss { line-height: 1.15; }
+  .vm-top .vm-place {
+    max-width: 24vw;
+    padding: 0 6px;
+    line-height: 1.15;
+  }
+  :is(.vm-objective b, .vm-place b, .vm-boss-name, .vm-boss-phase) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .vm-stick-ghost {
+    left: var(--compact-left);
+    bottom: calc(8px + var(--sab));
+    width: 92px;
+    height: 92px;
+    margin: 0;
+  }
+  .vm-cluster {
+    inset: 0;
+    width: auto;
+    height: auto;
+  }
+  .vm-cluster :is(.vm-attack, .vm-dodge, .vm-block, .vm-ember, .vm-heal, .vm-lock, .vm-steed) {
+    right: calc(var(--compact-right) + var(--compact-col, 0) * 50px);
+    bottom: calc(6px + var(--sab) + var(--compact-row, 0) * 50px);
+    width: 44px;
+    height: 44px;
+  }
+  .vm-dodge { --compact-col: 1; }
+  .vm-heal { --compact-col: 2; }
+  .vm-steed { --compact-col: 3; }
+  .vm-ember { --compact-row: 1; }
+  .vm-block { --compact-col: 1; --compact-row: 1; }
+  .vm-lock { --compact-col: 2; --compact-row: 1; }
+  .vm-attack > svg:not(.vm-charge) { width: 28px; height: 28px; }
+  .vm-prompt {
+    top: calc(154px + var(--sat));
+    left: var(--compact-content);
+    right: var(--compact-right);
+    bottom: auto;
+    min-height: 44px;
+    height: auto;
+    max-width: none;
+    padding: 4px 10px;
+    white-space: normal;
+    text-align: left;
+    animation: none;
+  }
+  .vm-prompt span { overflow: visible; }
+  .vm-tip {
+    top: calc(155px + var(--sat));
+    left: calc(50% + (var(--compact-content) - var(--compact-right)) / 2);
+    width: calc(100% - var(--compact-content) - var(--compact-right));
+    max-width: none;
+    box-sizing: border-box;
+    padding: 5px 8px;
+    line-height: 1.2;
+  }
+  .vm-tip b { display: inline; margin-right: 6px; }
+  .vm-toast:not(.vm-build-toast) {
+    left: calc(50% + (var(--compact-left) + 100px - var(--compact-right) - var(--compact-actions) - 6px) / 2);
+    bottom: calc(14px + var(--sab));
+    width: calc(100% - var(--compact-left) - 100px - var(--compact-right) - var(--compact-actions) - 6px);
+    max-width: 240px;
+    box-sizing: border-box;
+    padding: 5px 8px;
+  }
+}
+@media (orientation: landscape) and (max-width: 600px) and (max-height: 318px) {
+  .vm-root { --compact-action-step: clamp(44px, (100vw - var(--compact-left) - var(--compact-right) - 44px) / 6, 50px); }
+  .vm-cluster :is(.vm-attack, .vm-dodge, .vm-block, .vm-ember, .vm-heal, .vm-lock, .vm-steed) {
+    right: calc(var(--compact-right) + var(--compact-col, 0) * var(--compact-action-step));
+    bottom: calc(6px + var(--sab));
+  }
+  .vm-ember { --compact-col: 4; }
+  .vm-block { --compact-col: 5; }
+  .vm-lock { --compact-col: 6; }
+  .vm-stick-ghost {
+    bottom: calc(52px + var(--sab));
+    width: 50px;
+    height: 50px;
+  }
+  .vm-stick-ghost .vm-knob { width: 36px; height: 36px; }
+}
 /* portrait phone: one stack, top to bottom — hotbar, vitals + icon buttons, minimap, compass.
    The resting stick clears the lock and bandage buttons; the turn-your-phone note and hints
    stack above the prompt. */

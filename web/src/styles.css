@@ -2532,6 +2532,30 @@ input {
 .vm-map-panel { min-height: 0; color: var(--c-text); }
 .vm-map-panel .vm-journal { min-height: 0; overflow-x: hidden; }
 .vm-map-opener.vm-icon { display: none; }
+.vm-game-menu {
+  gap: var(--sp-3);
+}
+.vm-game-menu .vm-panel-head { gap: var(--sp-2); }
+.vm-game-menu .vm-panel-head > .vm-icon { flex: 0 0 44px; }
+.vm-game-menu :is(.vm-tabs, .vm-seg, .vm-menu-actions) { gap: var(--sp-2); }
+.vm-game-menu .vm-menu-actions { flex-wrap: wrap; }
+.vm-game-menu :is(.vm-tabs button, .vm-seg button, .vm-menu-actions button),
+.vm-home-panel button {
+  min-height: 44px;
+  border-radius: var(--r-sm);
+}
+.vm-game-menu :is(.vm-tabs button, .vm-seg button):focus-visible {
+  outline: var(--focus-w) solid var(--c-focus);
+  outline-offset: 2px;
+}
+.vm-game-menu :is(.vm-settings, .vm-journal, .vm-crafts) {
+  min-height: 0;
+  overscroll-behavior: contain;
+}
+.vm-home-panel .vm-build-actions button:last-child {
+  color: #21160c;
+  background: linear-gradient(180deg, #f0cb78, #c8913a);
+}
 .vm-map-panel button:focus-visible, .vm-minimap-button:focus-visible, .vm-map-opener.vm-icon:focus-visible {
   outline: var(--focus-w) solid var(--c-focus);
   outline-offset: var(--focus-off);

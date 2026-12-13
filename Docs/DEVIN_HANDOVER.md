@@ -222,3 +222,13 @@ Devin sessions; all six weapons are live via PR #64).
   `devin/1797184722-wip-armour-quality` advanced past 6838858.
 - S5's black-frame regression command was still running at 19:26 (1h20m); the WIP branch
   `devin/1797185000-black-frame-test-wip` is already pushed either way.
+
+## Final Devin state (13 Dec ~21:54)
+
+- Devin weekly quota reached **100% used**; all 8 sessions inactive. No renewal — Devin is done.
+- S5 finished its black-frame validation at ~21:49: **17 ok / 0 FAIL on current main**
+  (reduced run, not the full 25). The test itself is on
+  `devin/1797185000-black-frame-test-wip`; finishing it to the full suite is Claude's.
+- S4's starter-quest verdict branch never appeared; redo from the tracker description.
+- Check GitHub once more for any late WIP pushes (S3 armour-quality past 6838858,
+  S7 HUD slice-3 prep) before starting.

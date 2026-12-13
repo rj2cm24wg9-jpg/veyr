@@ -112,6 +112,9 @@ insert into vm_item_defs (id, name, kind, stack, damage, tier, slot, moveset, he
   ('cons_boar_roast', 'Herbed Boar Roast', 'consumable', 20, 0, 0, 'none', '', 90, false, 0, 'uncommon', 36, ''),
   ('cons_bone_broth', 'Bone Broth', 'consumable', 20, 0, 0, 'none', '', 55, false, 0, 'common', 16, ''),
   ('arm_hunter_hands', 'Bone-Studded Bracers', 'armour', 1, 0, 2, 'hands', '', 0, false, 2, 'common', 18, ''),
+  ('cons_meat_skewer', 'Herbed Meat Skewer', 'consumable', 20, 0, 0, 'none', '', 50, false, 0, 'common', 14, ''),
+  ('cons_jerky', 'Smoked Jerky', 'consumable', 20, 0, 0, 'none', '', 30, false, 0, 'common', 8, ''),
+  ('cons_marrow_pie', 'Marrow Pie', 'consumable', 20, 0, 0, 'none', '', 65, false, 0, 'common', 20, ''),
   ('arm_home_buckler', 'Oak Buckler', 'armour', 1, 0, 2, 'off', 'shield', 0, false, 6, 'common', 8, ''),
   ('wpn_home_forged_blade', 'Hearthforged Blade', 'weapon', 1, 21, 4, 'main', 'sword', 0, false, 0, 'common', 24, 'sword'),
   ('wpn_home_forged_axe', 'Riveted War Axe', 'weapon', 1, 29, 5, 'main', 'axe', 0, false, 0, 'uncommon', 38, 'axe'),
@@ -225,6 +228,9 @@ insert into vm_recipes (id, out_item, station, n, level) values
   ('recipe_gi_shield', 'arm_gi_shield', 'armourer', 1, 14),
   ('recipe_bone_broth', 'cons_bone_broth', 'cook', 1, 1),
   ('recipe_hunter_bracers', 'arm_hunter_hands', 'bench', 1, 1),
+  ('recipe_meat_skewer', 'cons_meat_skewer', 'cook', 1, 1),
+  ('recipe_jerky', 'cons_jerky', 'cook', 3, 1),
+  ('recipe_marrow_pie', 'cons_marrow_pie', 'cook', 1, 1),
   ('recipe_boar_roast', 'cons_boar_roast', 'cook', 1, 5)
 on conflict (id) do update set out_item = excluded.out_item, station = excluded.station, n = excluded.n, level = excluded.level;
 
@@ -361,6 +367,12 @@ insert into vm_recipe_inputs (recipe, item, n) values
   ('recipe_bone_broth', 'mat_meat', 1),
   ('recipe_hunter_bracers', 'mat_leather', 2),
   ('recipe_hunter_bracers', 'mat_bone', 3),
+  ('recipe_meat_skewer', 'mat_meat', 1),
+  ('recipe_meat_skewer', 'herb_marigold', 1),
+  ('recipe_jerky', 'mat_meat', 2),
+  ('recipe_marrow_pie', 'mat_meat', 1),
+  ('recipe_marrow_pie', 'mat_bone', 1),
+  ('recipe_marrow_pie', 'mat_wheat', 2),
   ('recipe_boar_roast', 'mat_boar_haunch', 1),
   ('recipe_boar_roast', 'mat_wheat', 2),
   ('recipe_boar_roast', 'herb_marigold', 2)

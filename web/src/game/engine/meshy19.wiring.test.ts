@@ -40,8 +40,9 @@ const MODELS_TS = readFileSync(at("./models.ts"), "utf8");
 const MOBS_TS = readFileSync(at("../play/mobs.ts"), "utf8");
 
 // Guards "no new item ids": PLAY_ITEMS at f95c843 (J1-1) has 155 entries
-// (106 data ITEMS + 49 BASE_ITEMS). SURVIVAL-HUNT-01 adds two (bone broth, bone-studded bracers).
-const ITEM_COUNT_AT_F95C843 = 158;
+// (106 data ITEMS + 49 BASE_ITEMS). SURVIVAL-HUNT-01 adds two (bone broth, bone-studded bracers);
+// SURVIVAL-COOK-02 adds three campfire foods.
+const ITEM_COUNT_AT_F95C843 = 161;
 
 // Placed in Game.ts init() via loadWorldProp, once each. The birch is placed
 // at the first three wood nodes (same pattern as MESHY-18's pine); the boulder

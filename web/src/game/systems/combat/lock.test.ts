@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { screenX, switchTarget, type Foe } from "./lock.ts";
-import { bindingIssue, codes, parseBindings } from "../../bindings.ts";
+import { bindingIssue, codes, isNativeControlKey, parseBindings } from "../../bindings.ts";
 
 const P = { x: 0, z: 0 };
 // camera yaw 0 looks along +z; screen right is -x (the movement code's convention)
@@ -78,4 +78,18 @@ test("keyboard storage restores valid changes and discards invalid bindings", ()
   assert.deepEqual(parseBindings('{"attack":"KeyU","bag":"Digit2","unknown":"KeyP"}'), { attack: "KeyU" });
   assert.deepEqual(parseBindings('{"forward":"Escape","attack":"KeyW"}'), {});
   assert.deepEqual(parseBindings("not json"), {});
+});
+
+test("Space and Enter go to focused controls without suppressing gameplay on the canvas", () => {
+  const element = (tagName: string, isContentEditable = false) => ({ tagName, isContentEditable });
+  const canvas = element("CANVAS");
+  for (const code of ["Space", "Enter", "NumpadEnter"]) {
+    for (const control of ["BUTTON", "INPUT", "SELECT", "TEXTAREA"].map(tag => element(tag)).concat(element("DIV", true))) {
+      assert.equal(isNativeControlKey(code, control, null), true);
+      assert.equal(isNativeControlKey(code, canvas, control), true);
+    }
+    assert.equal(isNativeControlKey(code, canvas, null), false);
+  }
+  assert.equal(isNativeControlKey("Escape", element("BUTTON")), false);
+  assert.ok(codes("dodge", {}).includes("Space"));
 });

@@ -1,5 +1,5 @@
 import { createPassCounter, createPerfHud } from "./engine/perfhud";
-import { codes, matches, type Binding } from "./bindings";
+import { codes, isNativeControlKey, matches, type Binding } from "./bindings";
 import { attribute, own, tag, tagOf, tagRest } from "./engine/tag";
 import { selectDisposable, type Disposable, type DisposeLater, type DisposeResource } from "./engine/dispose";
 import { rng, seedRng } from "./engine/rng";
@@ -5699,7 +5699,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   // ------------------------------------------------------------ input
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.repeat || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (/^(INPUT|SELECT|TEXTAREA)$/.test((e.target as HTMLElement)?.tagName)) return;
+    const target = e.target as HTMLElement | null;
+    if (/^(INPUT|SELECT|TEXTAREA)$/.test(target?.tagName ?? "") ||
+        isNativeControlKey(e.code, target, document.activeElement as HTMLElement | null)) return;
     if (mode === "map") {
       if (matches("map", e.code) || e.code === "Escape") press("close");
       return;

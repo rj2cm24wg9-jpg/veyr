@@ -77,6 +77,11 @@ export function matches(action: Binding, code: string) {
   return codes(action).includes(code);
 }
 
+export function isNativeControlKey(code: string, ...elements: (Pick<HTMLElement, "tagName" | "isContentEditable"> | null)[]) {
+  return (code === "Space" || code === "Enter" || code === "NumpadEnter") &&
+    elements.some(element => !!element && (element.isContentEditable || /^(BUTTON|INPUT|SELECT|TEXTAREA)$/.test(element.tagName)));
+}
+
 export function keyLabel(code: string) {
   if (code === "BracketLeft") return "[";
   if (code === "BracketRight") return "]";

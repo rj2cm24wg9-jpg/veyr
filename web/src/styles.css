@@ -3217,6 +3217,11 @@ html.vm-sheet-page body {
 
 /* ---- HUD-01: phone layout. Was U-20 behind veyrmarch.ff.u20; the flag is retired — these rules
    are the shipped layout now. Checked by scripts/ui-layout.mjs ---- */
+@media (orientation: landscape) and (min-height: 461px) and (pointer: coarse) {
+  .vm-hotbar { top: calc(8px + var(--sat)); }
+  .vm-hotbar ~ .vm-hud :is(.vm-top, .vm-boss) { top: calc(64px + var(--sat)); }
+  .vm-tip { top: calc(160px + var(--sat)); }
+}
 /* landscape phone: the compass + objective move under the vitals (the top-docked hotbar owns the
    centre top), hints drop below the hotbar, and the prompt sits left of the lock and bandage
    buttons, clear of Ember */
@@ -3261,6 +3266,32 @@ html.vm-sheet-page body {
     top: calc(8px + var(--sat));
     bottom: auto;
   }
+}
+@media (orientation: landscape) and (max-height: 460px) and (min-width: 601px) {
+  .vm-vitals:has(.vm-vbar.mana) ~ .vm-top {
+    top: calc(150px + var(--sat));
+  }
+  .vm-toast:not(.vm-build-toast) {
+    bottom: calc(20px + var(--sab));
+    max-width: min(340px, calc(100vw - 370px - var(--sal) - var(--sar)));
+  }
+}
+@media (orientation: landscape) and (max-height: 430px) and (min-width: 601px) {
+  .vm-top:has(.vm-place) .vm-objective span { visibility: hidden; }
+  .vm-top:has(.vm-objective) .vm-place {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    max-width: 100%;
+    padding: 0;
+    background: none;
+    line-height: 1.15;
+  }
+  .vm-top:has(.vm-objective) .vm-place b {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .vm-top:has(.vm-objective) .vm-place span { display: none; }
 }
 /* the narrowest landscape phones: the vitals shrink so the top-docked hotbar clears them, and the
    objective drops its sub-line so the resting stick stays clear of it. */

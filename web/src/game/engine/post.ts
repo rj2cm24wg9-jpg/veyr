@@ -2,7 +2,6 @@ import * as THREE from "three";
 import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
 import { GTAOPass } from "three/examples/jsm/postprocessing/GTAOPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
-import { TexturePass } from "three/examples/jsm/postprocessing/TexturePass.js";
 import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 
@@ -62,7 +61,7 @@ const GradeShader = {
           acc += smoothstep(0.72, 1.0, dot(s, vec3(0.2126, 0.7152, 0.0722))) * w;
           w *= 0.95; p += stepv;
         }
-        float near = smoothstep(1.1, 0.0, length((vUv - uSun) * vec2(1.6, 1.0)));
+        float near = 1.0 - smoothstep(0.0, 1.1, length((vUv - uSun) * vec2(1.6, 1.0)));
         c.rgb += uRayColor * acc / 16.0 * uRays * near;
       }
       vec3 col = c.rgb * uTint;
@@ -78,17 +77,16 @@ const GradeShader = {
       // split tone: cool the shadows a touch, warm the highlights
       float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
       col += mix(vec3(-0.012, 0.0, 0.02), vec3(0.018, 0.008, -0.016), smoothstep(0.15, 0.85, lum));
-      float v = smoothstep(0.85, 0.2, length(d * vec2(1.15, 1.0)));
+      float v = 1.0 - smoothstep(0.2, 0.85, length(d * vec2(1.15, 1.0)));
       col *= mix(1.0 - uVignette, 1.0, v);
       col = mix(col, uFlashColor, uFlash * (1.0 - v * 0.6));
       col += (h(vUv * 917.0) - 0.5) * 0.012;
-      gl_FragColor = vec4(clamp(col, 0.0, 1.0), c.a);
+      gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
     }`,
 };
 
 /**
- * Bloom, colour grade, vignette and a soft damage flash. Only runs on High quality:
- * phones on Medium and Low draw straight to the screen.
+ * Bloom, colour grade, vignette and a soft damage flash for Medium and High.
  */
 export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) {
   const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType }));
@@ -96,7 +94,22 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
   const depth = new THREE.DepthTexture(1, 1);
   const sceneRT = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4, depthTexture: depth });
   const overlayRT = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
-  const input = new TexturePass(sceneRT.texture);
+  const input = new ShaderPass(new THREE.ShaderMaterial({
+    uniforms: { tDiffuse: { value: sceneRT.texture } },
+    vertexShader: GradeShader.vertexShader,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D tDiffuse;
+      varying vec2 vUv;
+      float finiteRGB(float c) {
+        return c >= 0.0 && c <= 65504.0 ? c : 0.0;
+      }
+      void main() {
+        vec3 c = texture2D(tDiffuse, vUv).rgb;
+        gl_FragColor = vec4(finiteRGB(c.r), finiteRGB(c.g), finiteRGB(c.b), 1.0);
+      }`,
+    depthTest: false,
+    depthWrite: false,
+  }), "");
   composer.addPass(input);
   const ao = new GTAOPass(scene, camera, 1, 1);
   ao.setGBuffer(depth);
@@ -139,10 +152,10 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
     setSize(w: number, h: number, pr: number) {
       composer.setPixelRatio(pr);
       composer.setSize(w, h);
+      bloom.setSize(Math.max(1, Math.floor(w * pr * bloomScale * 2)), Math.max(1, Math.floor(h * pr * bloomScale * 2)));
       sceneRT.setSize(Math.floor(w * pr), Math.floor(h * pr));
       overlayRT.setSize(Math.floor(w * pr), Math.floor(h * pr));
       ao.setSize(Math.floor(w * pr * 0.5), Math.floor(h * pr * 0.5));
-      bloom.resolution.set(w * pr * bloomScale, h * pr * bloomScale);
       u.uPx.value.set(1 / (w * pr), 1 / (h * pr));
     },
     setOverlay(fn: ((color: THREE.Texture, depth: THREE.DepthTexture, camera: THREE.Camera, target: THREE.WebGLRenderTarget) => void) | null) {
@@ -173,10 +186,10 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
       u.uTime.value = (u.uTime.value + dt) % 100;
       renderer.setRenderTarget(sceneRT);
       renderer.render(scene, camera);
-      input.map = sceneRT.texture;
+      input.uniforms.tDiffuse.value = sceneRT.texture;
       if (overlay) {
         overlay(sceneRT.texture, depth, camera, overlayRT);
-        input.map = overlayRT.texture;
+        input.uniforms.tDiffuse.value = overlayRT.texture;
       }
       renderer.setRenderTarget(null);
       composer.render(dt);

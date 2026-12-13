@@ -11,6 +11,7 @@ import { mergeSkinnedParts } from "./partmerge.ts";
 import { acquireRef, releaseRef, zeroAfterUse } from "./refcount.ts";
 import { meshy19Ktx2Urls } from "./meshy19.ts";
 import { meshy21Ktx2Urls } from "./meshy21.ts";
+import { weapons01Ktx2Urls } from "./weapons01.ts";
 
 /** A loaded glTF character: the scene to clone per actor and its animation clips by name. */
 export type ModelTemplate = { scene: THREE.Object3D; clips: Map<string, THREE.AnimationClip> };
@@ -38,8 +39,8 @@ function ktx2CapableLoader(): Promise<GLTFLoader> {
     return new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).setKTX2Loader(ktx2);
   }));
 }
-/** URLs whose embedded textures are KTX2 (MESHY-19 + MESHY-21 LOD0 + LODs). */
-const KTX2_URLS = new Set([...meshy19Ktx2Urls(), ...meshy21Ktx2Urls()]);
+/** URLs whose embedded textures are KTX2 (MESHY-19 + MESHY-21 LOD0 + LODs + WEAPONS-01/02). */
+const KTX2_URLS = new Set([...meshy19Ktx2Urls(), ...meshy21Ktx2Urls(), ...weapons01Ktx2Urls()]);
 /** True when a URL must load through the KTX2-capable loader. */
 export const modelNeedsKtx2 = (url: string) => KTX2_URLS.has(url);
 

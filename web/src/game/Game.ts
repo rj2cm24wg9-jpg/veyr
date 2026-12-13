@@ -32,7 +32,7 @@ import { QUEST_BY_ID, type QuestStep } from "./data/quests.ts";
 import { SELL_RATE, SHOPS } from "./data/shops.ts";
 import { autoStarts, hostedQuestCatalogue, isActive, isDone, journal, levelWarning, nextWork, npcBusiness, questOpen, readyToStep, tracked, type JournalEntry, type QuestBook, type QuestCtx } from "./systems/quests.ts";
 import { HEAL_FULL, LOAD_LIMIT, addItem, canMine, chopSeconds, consume, countOf, craftList, equip, equipped, gatherFits, gateOpen, grantUniques, isHeal, item, packLoad, recipeHint, recipeLevel, roomFor, strikeDamage, tryCraft, type Stack } from "./rules";
-import { HOTBAR_SIZE, reconcileHotbar, resolveHotbarSlot } from "./systems/hotbar";
+import { HOTBAR_SIZE, reconcileHotbar, resolveHotbarSlot, stowedWeaponId } from "./systems/hotbar";
 import { Audio } from "./engine/audio";
 import type { ThemeId } from "./engine/music";
 import { TRACKS, type TrackId } from "../audio/manifest";
@@ -41,6 +41,7 @@ import { Beam, DecalPool, Flashes, Trail } from "./engine/fx";
 import { evictUnusedModels, loadModel, ModelActor, modelsLoading, poseAdventurer, setModelRenderer } from "./engine/models";
 import { setLowTierModels } from "./engine/lowTier";
 import { meshy19Url } from "./engine/meshy19";
+import { resolveWeapons01Held, weapons01Url } from "./engine/weapons01";
 import { initKtx2, ktx2Stats, sceneTextureStats } from "./engine/ktx2"; // GX-B02
 import { WATER, installHeightFog, rockGeo, shared } from "./engine/kit";
 import { makeMaterials } from "./engine/materials";
@@ -983,6 +984,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     swingTrail.update(dt, grip.localToWorld(_tb.copy(bladeBase)), grip.localToWorld(_tt.copy(bladeTip)), heavy ? 0xffc890 : 0xfff0dc, heavy ? 0.7 : 0.45);
   }
   let heldOff: THREE.Object3D | null = null;
+  let heldVisualSerial = 0;
+  let stowedSerial = 0;
+  let stowedMain: THREE.Object3D | null = null;
+  let stowedId: string | null = null;
+  let stowSocketBone: THREE.Object3D | null = null;
+  let stowSocketGroup: THREE.Group | null = null;
 
   // camera
   let camYaw = 0;
@@ -1193,6 +1200,75 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   let wornCode = "";
   let playerSkin: RealSkin | null = null;
+  type V3 = [number, number, number];
+  const STOW = { at: [-0.18, 1.62, -0.22] as V3, rot: [0, 0, -2.6] as V3 };
+
+  function dressWeapon(placeholder: THREE.Object3D, w: ItemDef, isCurrent: () => boolean, onSwap: (model: THREE.Object3D) => void) {
+    const held01 = resolveWeapons01Held(w);
+    if (!held01) return;
+    void loadModel(weapons01Url(held01.file)).then((tpl) => {
+      if (!isCurrent()) return;
+      const parent = placeholder.parent;
+      if (!parent) return;
+      const model = new THREE.Group();
+      const body = tpl.scene.clone(true);
+      body.rotation.set(...held01.fit.rot);
+      body.scale.setScalar(held01.fit.scale);
+      body.position.set(...held01.fit.at);
+      body.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
+      model.add(body);
+      model.name = placeholder.name.startsWith("stowed:") ? "stowed:" + held01.key : "held:" + held01.key;
+      parent.remove(placeholder);
+      onSwap(model);
+      parent.add(model);
+    }, () => {});
+  }
+
+  function stowSocket(): THREE.Object3D | null {
+    if (!playerRig) return null;
+    const bone = playerActor ? playerActor.root.getObjectByName("mixamorig:Spine2") : playerRig.bones.chest;
+    const frame = playerActor ? playerActor.root.parent : playerRig.group;
+    if (!bone || !frame) return null;
+    if (stowSocketBone === bone && stowSocketGroup) return stowSocketGroup;
+    bone.updateWorldMatrix(true, false);
+    frame.updateWorldMatrix(true, false);
+    const W = new THREE.Matrix4().compose(
+      new THREE.Vector3(...STOW.at),
+      new THREE.Quaternion().setFromEuler(new THREE.Euler(...STOW.rot)),
+      new THREE.Vector3(1, 1, 1),
+    );
+    W.premultiply(frame.matrixWorld);
+    const local = bone.matrixWorld.clone().invert().multiply(W);
+    const socket = new THREE.Group();
+    socket.name = "stow:back";
+    local.decompose(socket.position, socket.quaternion, socket.scale);
+    bone.add(socket);
+    stowSocketBone = bone;
+    stowSocketGroup = socket;
+    return socket;
+  }
+
+  function syncStowed() {
+    if (!playerRig) return;
+    const id = stowedWeaponId(hotbar, mainWeapon().id);
+    const socket = id ? stowSocket() : null;
+    if (id === stowedId && (!id || stowedMain?.parent === socket)) return;
+    stowedId = id;
+    const serial = ++stowedSerial;
+    stowedMain?.parent?.remove(stowedMain);
+    stowedMain = null;
+    if (!id || !socket) return;
+    const w = ITEMS[id];
+    if (!w) return;
+    const placeholder = weaponModel(id);
+    placeholder.name = "stowed:" + id;
+    stowedMain = placeholder;
+    socket.add(placeholder);
+    dressWeapon(placeholder, w, () => serial === stowedSerial && stowedMain === placeholder, (model) => {
+      stowedMain = model;
+    });
+  }
+
   function syncGear() {
     P.calm = items.some((s) => s.equipped && s.def === "trk_hound_bell");
     if (!playerRig) return;
@@ -1204,6 +1280,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       return;
     }
     const w = mainWeapon();
+    const serial = ++heldVisualSerial;
     if (heldMain) heldMain.parent?.remove(heldMain);
     heldMain = null;
     if (w.id !== "wpn_fists") {
@@ -1216,6 +1293,18 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         bladeTip.multiplyScalar(k);
         playerActor.handR.add(heldMain);
       } else playerRig.sockets.gripR.add(heldMain);
+      const held = heldMain;
+      dressWeapon(held, w, () => {
+        if (serial !== heldVisualSerial || heldMain !== held) return false;
+        return true;
+      }, (model) => {
+        measureBlade(model);
+        const k = 1 / (playerActor?.root.scale.x ?? 1);
+        model.scale.setScalar(k);
+        bladeBase.multiplyScalar(k);
+        bladeTip.multiplyScalar(k);
+        heldMain = model;
+      });
     }
     const shield = items.find((s) => s.equipped && ITEMS[s.def]?.moveset === "shield");
     const sh = !!shield;
@@ -1232,6 +1321,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         playerActor.handL.add(heldOff);
       } else (playerSkin?.holder("foreL") ?? playerRig.bones.foreL).add(heldOff);
     }
+    syncStowed();
   }
 
   function buildPlayer() {
@@ -1247,7 +1337,15 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
     playerPoser = new Poser(playerRig);
     zoneRoot(P.zone).add(playerRig.group);
+    ++heldVisualSerial;
+    ++stowedSerial;
+    stowedMain?.parent?.remove(stowedMain);
+    stowSocketGroup?.parent?.remove(stowSocketGroup);
     heldMain = heldOff = null;
+    stowedMain = null;
+    stowedId = null;
+    stowSocketBone = null;
+    stowSocketGroup = null;
     playerActor = null;
     // dispose the old skin first: syncGear hangs the shield off the skin's foreL anchor when
     // one exists, and disposing after would orphan it on the detached old rig (MAINT-34)
@@ -1722,6 +1820,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function push() {
     if (!subs.size) return;
     const s = snapshot();
+    if (stowedWeaponId(hotbar, mainWeapon().id) !== stowedId) syncStowed();
     for (const f of subs) f(s);
   }
 
@@ -7217,7 +7316,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     },
     subscribe(fn) {
       subs.add(fn);
-      fn(snapshot());
+      const s = snapshot();
+      if (stowedWeaponId(hotbar, mainWeapon().id) !== stowedId) syncStowed();
+      fn(s);
       return () => subs.delete(fn);
     },
     create(l) {
@@ -7541,6 +7642,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     /** with ?fixed=1&hold=1: run exactly n simulation frames, then stand still again */
     step: (n: number) => new Promise<void>((res) => (HOLD ? ((stepLeft = Math.max(1, Math.floor(n))), (stepDone = res)) : res())),
     sceneTextures: () => ({ ktx2: ktx2Stats(), ...sceneTextureStats(renderer, scene) }), // GX-B02
+    stowInfo: () => {
+      const socket = stowSocket();
+      if (!socket) return null;
+      socket.updateWorldMatrix(true, false);
+      return { position: socket.getWorldPosition(new THREE.Vector3()).toArray(), scale: socket.getWorldScale(new THREE.Vector3()).toArray(), children: socket.children.map((o) => o.name) };
+    },
     state: () => ({ x: P.x, z: P.z, y: P.y, hp: P.hp, action: P.action, hold: P.holding, holdT: P.holdT, time: env.time, frameN, mode, region, dungeon: P.zone === "castle", zone: P.zone, flags: { ...flags }, items: items.map((s) => s.def + ":" + s.count), seals: [...seals], cookie: cookie ? { hp: cookie.hp, st: cookie.st, phase: cookie.phaseN } : null, fps, notice: { name: placeName, boss: placeBoss, age: placeAt ? performance.now() - placeAt : null, shownAgo: Object.fromEntries([...placeShown].map(([r, t]) => [r, Math.round(performance.now() - t)])) } }),
     teleport: (x: number, z: number, where?: boolean | ZoneId) => {
       const zn: ZoneId = where === undefined ? zoneAt(x) : typeof where === "boolean" ? (where ? "castle" : "over") : where;

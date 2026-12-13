@@ -3425,6 +3425,22 @@ html.vm-sheet-page body {
     padding: 5px 8px;
   }
 }
+@media (orientation: landscape) and (max-width: 600px) and (max-height: 318px) {
+  .vm-root { --compact-action-step: clamp(44px, (100vw - var(--compact-left) - var(--compact-right) - 44px) / 6, 50px); }
+  .vm-cluster :is(.vm-attack, .vm-dodge, .vm-block, .vm-ember, .vm-heal, .vm-lock, .vm-steed) {
+    right: calc(var(--compact-right) + var(--compact-col, 0) * var(--compact-action-step));
+    bottom: calc(6px + var(--sab));
+  }
+  .vm-ember { --compact-col: 4; }
+  .vm-block { --compact-col: 5; }
+  .vm-lock { --compact-col: 6; }
+  .vm-stick-ghost {
+    bottom: calc(52px + var(--sab));
+    width: 50px;
+    height: 50px;
+  }
+  .vm-stick-ghost .vm-knob { width: 36px; height: 36px; }
+}
 /* portrait phone: one stack, top to bottom — hotbar, vitals + icon buttons, minimap, compass.
    The resting stick clears the lock and bandage buttons; the turn-your-phone note and hints
    stack above the prompt. */

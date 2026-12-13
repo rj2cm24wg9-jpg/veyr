@@ -11,7 +11,7 @@ const out = arg("out", "");
 const url = arg("url", "http://127.0.0.1:4173/");
 const flag = arg("flag", "1") === "1";
 // [width, height, touch, insets top right bottom left]
-const ALL = [[390, 844, true, [47, 0, 34, 0]], [844, 390, true, [0, 47, 21, 47]], [568, 320, true, [0, 0, 0, 0]], [1024, 768, true, [0, 0, 0, 0]], [1280, 720, false, [0, 0, 0, 0]], [1920, 1080, false, [0, 0, 0, 0]]];
+const ALL = [[390, 844, true, [47, 0, 34, 0]], [844, 390, true, [0, 47, 21, 47]], [568, 320, true, [0, 0, 0, 0]], [480, 280, true, [0, 0, 0, 0]], [1024, 768, true, [0, 0, 0, 0]], [1280, 720, false, [0, 0, 0, 0]], [1920, 1080, false, [0, 0, 0, 0]]];
 const only = arg("only", "");
 const SIZES = only ? ALL.filter(([w, h]) => only.split(",").includes(`${w}x${h}`)) : ALL;
 // the compass and objective need this much width to show the heading and the quest marker
@@ -29,11 +29,11 @@ async function screenshot(s, tag) {
   writeFileSync(join(out, `layout-${tag}${flag ? "" : "-off"}.png`), Buffer.from(data, "base64"));
 }
 
-async function compactChecks(s) {
-  const states = ["stocked", "progressed", "boss", "hint"];
+async function compactChecks(s, size, promptOnly) {
+  const states = promptOnly ? ["stocked"] : ["stocked", "progressed", "boss", "hint"];
   for (const notch of [false, true]) for (const state of states) {
-    const tag = `568x320-${state}${notch ? "-notch" : ""}`;
-    const result = await s.page.evaluate(({ state, notch, boxes }) => {
+    const tag = `${size}-${state}${notch ? "-notch" : ""}`;
+    const result = await s.page.evaluate(({ state, notch, boxes, promptOnly }) => {
       const hud = document.querySelector(".vm-hud");
       const top = hud.querySelector(".vm-top");
       const prompt = document.querySelector(".vm-prompt");
@@ -70,9 +70,11 @@ async function compactChecks(s) {
           stamina.after(ember);
           fixtures.push(ember);
         }
+        fixtures.push(add(hud.parentElement, "div", "vm-toast", "Cannot rest while enemies are nearby."));
+      }
+      if (state !== "stocked" || promptOnly) {
         if (!cluster.querySelector(".vm-ember")) fixtures.push(add(cluster, "button", "vm-btn vm-ember", "✦"));
         if (!cluster.querySelector(".vm-steed")) fixtures.push(add(cluster, "button", "vm-btn vm-steed", "♘"));
-        fixtures.push(add(hud.parentElement, "div", "vm-toast", "Cannot rest while enemies are nearby."));
       }
       if (state === "progressed") fixtures.push(add(top, "div", "vm-place", "<b>Hearthfen</b><span>The western march</span>"));
       if (state === "boss") {
@@ -87,8 +89,8 @@ async function compactChecks(s) {
       const rect = (el) => el?.getBoundingClientRect();
       const visible = (el) => rect(el)?.width > 0 && getComputedStyle(el).visibility !== "hidden";
       const targets = [".vm-map-opener", ".vm-home-toggle", ".vm-attack", ".vm-dodge", ".vm-block", ".vm-lock", ".vm-heal"];
-      if (state !== "hint") targets.push(".vm-prompt");
-      if (state !== "stocked") targets.push(".vm-ember", ".vm-steed");
+      const promptHit = state === "hint" || center(prompt, 44);
+      if (state !== "stocked" || promptOnly) targets.push(".vm-ember", ".vm-steed");
       const misses = targets.filter(q => !center(document.querySelector(q), 44));
       const slots = [...document.querySelectorAll(".vm-hot-slot")];
       if (slots.length !== 8 || slots.some(el => !center(el, 0))) misses.push("hotbar slots");
@@ -97,7 +99,8 @@ async function compactChecks(s) {
         const r = rect(el);
         return r.width >= min && r.height >= 44 && el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
       }
-      const got = boxes.flatMap(q => [...document.querySelectorAll(q)].filter(visible).map(el => ({ q, r: rect(el) })));
+      const checked = promptOnly ? [".vm-prompt", ".vm-stick-ghost", ...targets.slice(2)] : boxes;
+      const got = checked.flatMap(q => [...document.querySelectorAll(q)].filter(visible).map(el => ({ q, r: rect(el) })));
       const hits = [];
       for (const [i, a] of got.entries()) for (const b of got.slice(i + 1)) {
         const x = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left);
@@ -113,9 +116,10 @@ async function compactChecks(s) {
         ...(state === "stocked" ? [] : [".vm-toast"])].filter(q => !visible(document.querySelector(q)));
       for (const el of hidden) el.dataset.layoutHidden = "";
       for (const el of fixtures) el.dataset.layoutFixture = "";
-      return { hits, outside, misses, promptFits, missing };
-    }, { state, notch, boxes: [...BOXES, ".vm-boss", ".vm-steed"] });
-    ok(!result.hits.length, `${tag} no two HUD boxes overlap (${result.hits.length}) ${result.hits.join(", ")}`);
+      return { hits, outside, misses, promptHit, promptFits, missing };
+    }, { state, notch, promptOnly, boxes: [...BOXES, ".vm-boss", ".vm-steed"] });
+    ok(!result.hits.length, `${tag} no ${promptOnly ? "prompt or control" : "HUD"} overlap (${result.hits.length}) ${result.hits.join(", ")}`);
+    if (state !== "hint") ok(result.promptHit, `${tag} the prompt centre is tappable`);
     ok(!result.outside.length, `${tag} every box is inside the safe area ${result.outside.join(", ")}`);
     ok(!result.misses.length, `${tag} all eight slot centres, Map and core controls are tappable ${result.misses.join(", ")}`);
     ok(result.promptFits && !result.missing.length, `${tag} context is visible and the prompt fits ${result.missing.join(", ")}`);
@@ -132,7 +136,7 @@ async function compactChecks(s) {
 
 if (out) mkdirSync(out, { recursive: true });
 for (const [w, h, touch, ins] of SIZES) {
-  const compact = w === 568;
+  const compact = w === 568 || w === 480;
   const s = await open({ url, width: w, height: h, touch, storage: flag ? { "veyrmarch.ff.u20": "1" } : {},
     query: compact ? "?bench=1&tier=low&fixed=1&hold=1&batchSteps=1&seed=31" : "" });
   await s.ctx.addInitScript((every) => {
@@ -157,8 +161,8 @@ for (const [w, h, touch, ins] of SIZES) {
   await s.V("give", "cons_bandage", 3);
   if (compact) {
     await s.V("step", 90);
-    await compactChecks(s);
-    ok(s.errors.length === 0, `568x320 no page errors ${s.errors.join(" | ")}`);
+    await compactChecks(s, `${w}x${h}`, w === 480);
+    ok(s.errors.length === 0, `${w}x${h} no page errors ${s.errors.join(" | ")}`);
     await s.browser.close();
     continue;
   }

@@ -38,7 +38,7 @@ function ktx2CapableLoader(): Promise<GLTFLoader> {
     return new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).setKTX2Loader(ktx2);
   }));
 }
-/** URLs whose embedded textures are KTX2 (MESHY-19 + MESHY-21 LOD0 + LODs + WEAPONS-01). */
+/** URLs whose embedded textures are KTX2 (MESHY-19 + MESHY-21 LOD0 + LODs + WEAPONS-01/02). */
 const KTX2_URLS = new Set([...meshy19Ktx2Urls(), ...meshy21Ktx2Urls(), ...weapons01Ktx2Urls()]);
 /** True when a URL must load through the KTX2-capable loader. */
 export const modelNeedsKtx2 = (url: string) => KTX2_URLS.has(url);

@@ -1,4 +1,4 @@
-// WEAPONS-01 — three Meshy weapons (CC BY 4.0, attribution in CREDITS.md) as held visuals.
+// WEAPONS-01/02 — six Meshy weapons (CC BY 4.0, attribution in CREDITS.md) as held visuals.
 // Data only. Game.ts syncGear() clones the loaded scene into the hand (the MESHY-18 pattern), so each
 // model keeps its own textured material; they never go through weapons.ts wearGlb, which merges a GLB
 // into one vertex-coloured mesh. Nothing here adds item ids, stats, movesets or save data.
@@ -45,7 +45,26 @@ export const WEAPONS01: readonly Weapons01Asset[] = [
   },
 ] as const;
 
-const BY_ITEM: ReadonlyMap<string, Weapons01Asset> = new Map(WEAPONS01.flatMap((a) => a.itemIds.map((id) => [id, a] as const)));
+// The second trio (staged on devin/assets-01 at 2e446ea); same contract. The axe's grip was ~3 cm off-axis
+// and leaned 4.3 degrees, straightened in Blender 5.3.0 (scripts/weapons01/fix_handle.py).
+export const WEAPONS02: readonly Weapons01Asset[] = [
+  {
+    key: "shared_weapon_sword_oathblade_rusted", file: "shared_weapon_sword_oathblade_rusted.glb", tris: 2898,
+    itemIds: ["wpn_steel_sword"], fit: { rot: [0, 0, 0], at: [0, -0.15, 0], scale: 1 }, licence: "CC-BY-4.0",
+  },
+  {
+    key: "shared_tool_axe_hatchet_ironfang", file: "shared_tool_axe_hatchet_ironfang.glb", tris: 2899,
+    itemIds: ["wpn_iron_axe"], fit: { rot: [0, 0, 0], at: [0, -0.17, 0], scale: 1 }, licence: "CC-BY-4.0",
+  },
+  {
+    key: "shared_tool_pickaxe_copperfang", file: "shared_tool_pickaxe_copperfang.glb", tris: 2901,
+    itemIds: ["wpn_fangbreaker"], fit: { rot: [0, 0, 0], at: [0, -0.15, 0], scale: 1 }, licence: "CC-BY-4.0",
+  },
+] as const;
+
+const HELD: readonly Weapons01Asset[] = [...WEAPONS01, ...WEAPONS02];
+
+const BY_ITEM: ReadonlyMap<string, Weapons01Asset> = new Map(HELD.flatMap((a) => a.itemIds.map((id) => [id, a] as const)));
 
 /** The held model Game.ts shows for an equipped main-hand item, or null. */
 export function resolveWeapons01Held(item: { id: string }): Weapons01Asset | null {
@@ -58,5 +77,5 @@ export function weapons01Url(file: string): string {
 
 /** Shipped GLB URLs whose embedded textures are KTX2: models.ts loads these through the KTX2-capable loader. */
 export function weapons01Ktx2Urls(): string[] {
-  return WEAPONS01.map((a) => weapons01Url(a.file));
+  return HELD.map((a) => weapons01Url(a.file));
 }

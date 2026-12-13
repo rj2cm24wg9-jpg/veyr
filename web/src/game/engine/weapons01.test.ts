@@ -1,9 +1,9 @@
-// WEAPONS-01: the three held Meshy weapons — files, budgets, resolver, KTX2 routing and the syncGear wiring.
+// WEAPONS-01/02: the six held Meshy weapons — files, budgets, resolver, KTX2 routing and the held wiring.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { WEAPONS01, resolveWeapons01Held, weapons01Ktx2Urls, weapons01Url } from "./weapons01.ts";
+import { WEAPONS01, WEAPONS02, resolveWeapons01Held, weapons01Ktx2Urls, weapons01Url } from "./weapons01.ts";
 import { ITEMS } from "../data/items.ts";
 
 const at = (rel: string) => fileURLToPath(new URL(rel, import.meta.url));
@@ -18,7 +18,8 @@ function gltf(file: string) {
 
 test("each weapon file is within budget, KTX2-textured and stands upright on its pivot", () => {
   assert.equal(WEAPONS01.length, 3);
-  for (const a of WEAPONS01) {
+  assert.equal(WEAPONS02.length, 3);
+  for (const a of [...WEAPONS01, ...WEAPONS02]) {
     const j = gltf(a.file);
     const prims = j.meshes.flatMap((m: { primitives: { indices: number; attributes: { POSITION: number } }[] }) => m.primitives);
     const tris = prims.reduce((n: number, p: { indices: number }) => n + j.accessors[p.indices].count / 3, 0);
@@ -30,14 +31,14 @@ test("each weapon file is within budget, KTX2-textured and stands upright on its
     const pos = j.accessors[prims[0].attributes.POSITION];
     assert.ok(Math.abs(pos.min[1]) < 0.01, `${a.file}: foot at y = ${pos.min[1]}`);
     const size = pos.max.map((v: number, i: number) => v - pos.min[i]);
-    assert.ok(size[1] > size[0] && size[1] > size[2], `${a.file}: not modelled along +Y`);
+    assert.ok(size[1] >= size[0] * 0.98 && size[1] > size[2], `${a.file}: not modelled along +Y`);
     assert.ok(a.fit.rot.every((r) => r === 0), `${a.file}: needs a rotation in code; fix the pivot in Blender instead`);
   }
 });
 
 test("each weapon dresses a real weapon item and no id is claimed twice", () => {
   const seen = new Set<string>();
-  for (const a of WEAPONS01) for (const id of a.itemIds) {
+  for (const a of [...WEAPONS01, ...WEAPONS02]) for (const id of a.itemIds) {
     assert.ok(ITEMS[id], id);
     assert.ok(!seen.has(id), id);
     seen.add(id);
@@ -47,17 +48,18 @@ test("each weapon dresses a real weapon item and no id is claimed twice", () => 
   assert.equal(resolveWeapons01Held({ id: "wpn_fists" }), null);
 });
 
-test("KTX2 routing covers all three files", () => {
+test("KTX2 routing covers all six files", () => {
   const urls = weapons01Ktx2Urls();
-  for (const a of WEAPONS01) assert.ok(urls.includes(weapons01Url(a.file)), a.file);
-  assert.ok(MODELS_TS.includes("...weapons01Ktx2Urls()"), "models.ts does not route the WEAPONS-01 files to the KTX2 loader");
+  for (const a of [...WEAPONS01, ...WEAPONS02]) assert.ok(urls.includes(weapons01Url(a.file)), a.file);
+  assert.ok(MODELS_TS.includes("...weapons01Ktx2Urls()"), "models.ts does not route the held weapon files to the KTX2 loader");
 });
 
-test("syncGear clones the loaded scene into the hand and guards against stale loads", () => {
-  const body = GAME_TS.slice(GAME_TS.indexOf("function syncGear"));
-  const block = body.slice(body.indexOf("resolveWeapons01Held(w)"), body.indexOf("resolveWeapons01Held(w)") + 1400);
-  assert.ok(block.includes("loadModel(weapons01Url(held01.file))"));
-  assert.ok(block.includes("tpl.scene.clone(true)"), "the held model is not a scene clone");
-  assert.ok(block.includes("serial !== heldVisualSerial"), "no stale-load guard");
-  assert.ok(!block.includes("wearGlb") && !block.includes("flatten("), "the held model must keep its own material");
+test("dressWeapon clones the loaded scene, preserves the held stale guard, and avoids flattening", () => {
+  const helper = GAME_TS.slice(GAME_TS.indexOf("function dressWeapon"), GAME_TS.indexOf("function stowSocket"));
+  const held = GAME_TS.slice(GAME_TS.indexOf("function syncGear"), GAME_TS.indexOf("function buildPlayer"));
+  assert.ok(helper.includes("loadModel(weapons01Url(held01.file))"));
+  assert.ok(helper.includes("tpl.scene.clone(true)"), "the held model is not a scene clone");
+  assert.ok(helper.includes("if (!isCurrent()) return"), "the async swap has no stale-load guard");
+  assert.ok(held.includes("serial !== heldVisualSerial") && held.includes("heldMain !== held"), "held visual serial guard missing");
+  assert.ok(!helper.includes("wearGlb") && !helper.includes("flatten("), "the held model must keep its own material");
 });

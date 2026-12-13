@@ -988,7 +988,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let stowedSerial = 0;
   let stowedMain: THREE.Object3D | null = null;
   let stowedId: string | null = null;
-  let stowSocketActor: ModelActor | null = null;
+  let stowSocketBone: THREE.Object3D | null = null;
   let stowSocketGroup: THREE.Group | null = null;
 
   // camera
@@ -1201,7 +1201,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let wornCode = "";
   let playerSkin: RealSkin | null = null;
   type V3 = [number, number, number];
-  const STOW = { at: [-0.12, 1.5, -0.2] as V3, rot: [0, 0, 2.6] as V3 };
+  const STOW = { at: [-0.18, 1.62, -0.22] as V3, rot: [0, 0, -2.6] as V3 };
 
   function dressWeapon(placeholder: THREE.Object3D, w: ItemDef, isCurrent: () => boolean, onSwap: (model: THREE.Object3D) => void) {
     const held01 = resolveWeapons01Held(w);
@@ -1225,34 +1225,26 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   function stowSocket(): THREE.Object3D | null {
-    if (playerActor) {
-      if (stowSocketActor === playerActor && stowSocketGroup) return stowSocketGroup;
-      const bone = playerActor.root.getObjectByName("mixamorig:Spine2");
-      const parent = playerActor.root.parent;
-      if (bone && parent) {
-        bone.updateWorldMatrix(true, false);
-        parent.updateWorldMatrix(true, false);
-        const W = new THREE.Matrix4().compose(
-          new THREE.Vector3(...STOW.at),
-          new THREE.Quaternion().setFromEuler(new THREE.Euler(...STOW.rot)),
-          new THREE.Vector3(1, 1, 1),
-        );
-        W.premultiply(parent.matrixWorld);
-        const local = bone.matrixWorld.clone().invert().multiply(W);
-        const socket = new THREE.Group();
-        socket.name = "stow:back";
-        local.decompose(socket.position, socket.quaternion, socket.scale);
-        bone.add(socket);
-        stowSocketActor = playerActor;
-        stowSocketGroup = socket;
-        return socket;
-      }
-    }
     if (!playerRig) return null;
-    const socket = playerRig.sockets.back;
+    const bone = playerActor ? playerActor.root.getObjectByName("mixamorig:Spine2") : playerRig.bones.chest;
+    const frame = playerActor ? playerActor.root.parent : playerRig.group;
+    if (!bone || !frame) return null;
+    if (stowSocketBone === bone && stowSocketGroup) return stowSocketGroup;
+    bone.updateWorldMatrix(true, false);
+    frame.updateWorldMatrix(true, false);
+    const W = new THREE.Matrix4().compose(
+      new THREE.Vector3(...STOW.at),
+      new THREE.Quaternion().setFromEuler(new THREE.Euler(...STOW.rot)),
+      new THREE.Vector3(1, 1, 1),
+    );
+    W.premultiply(frame.matrixWorld);
+    const local = bone.matrixWorld.clone().invert().multiply(W);
+    const socket = new THREE.Group();
     socket.name = "stow:back";
-    socket.position.set(...STOW.at);
-    socket.rotation.set(...STOW.rot);
+    local.decompose(socket.position, socket.quaternion, socket.scale);
+    bone.add(socket);
+    stowSocketBone = bone;
+    stowSocketGroup = socket;
     return socket;
   }
 
@@ -1352,7 +1344,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     heldMain = heldOff = null;
     stowedMain = null;
     stowedId = null;
-    stowSocketActor = null;
+    stowSocketBone = null;
     stowSocketGroup = null;
     playerActor = null;
     syncGear();
@@ -1700,6 +1692,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   // ------------------------------------------------------------ hud
   function snapshot(): Hud {
     learnRecipes();
+    // The hotbar is a view over the inventory: drop assignments the player no
+    // longer owns and refill empty slots deterministically, every snapshot.
+    hotbar = reconcileHotbar(hotbar, items);
     if (hotbar.length && !hotbar[hotbarSelected]) {
       const first = hotbar.findIndex(Boolean);
       if (first >= 0) hotbarSelected = first;
@@ -1822,9 +1817,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const combatLog: { dmg: number; dealt: number; crit: boolean; open: boolean }[] = [];
   function push() {
     if (!subs.size) return;
-    hotbar = reconcileHotbar(hotbar, items);
-    if (stowedWeaponId(hotbar, mainWeapon().id) !== stowedId) syncStowed();
     const s = snapshot();
+    if (stowedWeaponId(hotbar, mainWeapon().id) !== stowedId) syncStowed();
     for (const f of subs) f(s);
   }
 
@@ -7320,9 +7314,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     },
     subscribe(fn) {
       subs.add(fn);
-      hotbar = reconcileHotbar(hotbar, items);
+      const s = snapshot();
       if (stowedWeaponId(hotbar, mainWeapon().id) !== stowedId) syncStowed();
-      fn(snapshot());
+      fn(s);
       return () => subs.delete(fn);
     },
     create(l) {
@@ -7650,7 +7644,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const socket = stowSocket();
       if (!socket) return null;
       socket.updateWorldMatrix(true, false);
-      return { position: socket.getWorldPosition(new THREE.Vector3()).toArray(), children: socket.children.map((o) => o.name) };
+      return { position: socket.getWorldPosition(new THREE.Vector3()).toArray(), scale: socket.getWorldScale(new THREE.Vector3()).toArray(), children: socket.children.map((o) => o.name) };
     },
     state: () => ({ x: P.x, z: P.z, y: P.y, hp: P.hp, action: P.action, hold: P.holding, holdT: P.holdT, time: env.time, frameN, mode, region, dungeon: P.zone === "castle", zone: P.zone, flags: { ...flags }, items: items.map((s) => s.def + ":" + s.count), seals: [...seals], cookie: cookie ? { hp: cookie.hp, st: cookie.st, phase: cookie.phaseN } : null, fps, notice: { name: placeName, boss: placeBoss, age: placeAt ? performance.now() - placeAt : null, shownAgo: Object.fromEntries([...placeShown].map(([r, t]) => [r, Math.round(performance.now() - t)])) } }),
     teleport: (x: number, z: number, where?: boolean | ZoneId) => {

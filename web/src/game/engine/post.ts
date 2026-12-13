@@ -152,7 +152,7 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
     setSize(w: number, h: number, pr: number) {
       composer.setPixelRatio(pr);
       composer.setSize(w, h);
-      bloom.setSize(Math.max(1, Math.floor(w * pr * bloomScale)), Math.max(1, Math.floor(h * pr * bloomScale)));
+      bloom.setSize(Math.max(1, Math.floor(w * pr * bloomScale * 2)), Math.max(1, Math.floor(h * pr * bloomScale * 2)));
       sceneRT.setSize(Math.floor(w * pr), Math.floor(h * pr));
       overlayRT.setSize(Math.floor(w * pr), Math.floor(h * pr));
       ao.setSize(Math.floor(w * pr * 0.5), Math.floor(h * pr * 0.5));

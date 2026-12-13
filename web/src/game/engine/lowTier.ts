@@ -8,5 +8,7 @@ export const LOW_TIER_MODELS: Readonly<Record<string, string>> = {
 let isLow: () => boolean = () => false;
 /** The game hands over its quality (Game.ts init); read when each model is chosen, so a later switch to Low applies to new spawns. */
 export const setLowTierModels = (low: () => boolean) => { isLow = low; };
+/** PERF-03: true on the Low tier (the getter the game hands over in Game.ts). */
+export const lowTier = (): boolean => isLow();
 /** The URL to load for a model: its Low stand-in on the Low tier, otherwise the URL itself. */
 export const tierModelUrl = (url: string): string => (isLow() && LOW_TIER_MODELS[url]) || url;

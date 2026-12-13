@@ -6,7 +6,8 @@ import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js
 import { ktx2Plugin } from "./ktx2.ts";
 import type { DisposeLater } from "./dispose";
 import { foldBind, usedBones } from "./skin.ts";
-import { LOW_TIER_MODELS } from "./lowTier.ts";
+import { LOW_TIER_MODELS, lowTier } from "./lowTier.ts";
+import { mergeSkinnedParts } from "./partmerge.ts";
 import { acquireRef, releaseRef, zeroAfterUse } from "./refcount.ts";
 import { meshy19Ktx2Urls } from "./meshy19.ts";
 import { meshy21Ktx2Urls } from "./meshy21.ts";
@@ -616,6 +617,7 @@ export function dressAdventurer(body: number, col: { skin: number; hair: number;
       // a hood replaces the whole head; a hat or helmet sits on it
       if (d) a.graft(d, u === ADV.hooded && i === 0 ? /_Head(_Hooded)?$/ : part, st === "bk" ? 0x6a6470 : 0xd8d0c4);
     });
+    if (lowTier()) mergeSkinnedParts(a); // PERF-03: one draw call per material on Low
     return a.recolour({ skin: col.skin, hair: col.hairStyle === "bald" && !hooded ? col.skin : col.hair, coat: chest ? undefined : col.coat });
   });
 }

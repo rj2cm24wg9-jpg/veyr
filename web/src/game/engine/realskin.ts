@@ -27,8 +27,13 @@ import type { Rig } from "./rig.ts";
 
 export const REAL_SKIN_URL = "/models/shared_player_archer_a.glb";
 
-/** procedural bone → Meshy (Mixamo) bone, with the child each direction is measured to */
-export const SKIN_MAP: { p: string; m: string; pc: string; mc: string }[] = [
+/**
+ * procedural bone → Meshy (Mixamo) bone, with the child each direction is measured to. A bone with
+ * no procedural child (hand, foot) names a `tip` instead: the procedural direction and length its
+ * armour is built along, and the Meshy joint it should reach ("" = the bone's own +Y, as far as
+ * the hero's vertices on it go — the hero has no finger bones).
+ */
+export const SKIN_MAP: { p: string; m: string; pc: string; mc: string; tip?: { m: string; pd: [number, number, number]; len: number } }[] = [
   { p: "hips", m: "mixamorig:Hips", pc: "spine", mc: "mixamorig:Spine" },
   { p: "spine", m: "mixamorig:Spine", pc: "chest", mc: "mixamorig:Spine2" },
   { p: "chest", m: "mixamorig:Spine2", pc: "neck", mc: "mixamorig:Neck" },
@@ -39,10 +44,10 @@ export const SKIN_MAP: { p: string; m: string; pc: string; mc: string }[] = [
     return [
       { p: "arm" + s, m: `mixamorig:${side}Arm`, pc: "fore" + s, mc: `mixamorig:${side}ForeArm` },
       { p: "fore" + s, m: `mixamorig:${side}ForeArm`, pc: "hand" + s, mc: `mixamorig:${side}Hand` },
-      { p: "hand" + s, m: `mixamorig:${side}Hand`, pc: "", mc: "" },
+      { p: "hand" + s, m: `mixamorig:${side}Hand`, pc: "", mc: "", tip: { m: "", pd: [0, -1, 0] as [number, number, number], len: 0.12 } },
       { p: "thigh" + s, m: `mixamorig:${side}UpLeg`, pc: "shin" + s, mc: `mixamorig:${side}Leg` },
       { p: "shin" + s, m: `mixamorig:${side}Leg`, pc: "foot" + s, mc: `mixamorig:${side}Foot` },
-      { p: "foot" + s, m: `mixamorig:${side}Foot`, pc: "", mc: "" },
+      { p: "foot" + s, m: `mixamorig:${side}Foot`, pc: "", mc: "", tip: { m: `mixamorig:${side}ToeBase`, pd: [0, 0, 1] as [number, number, number], len: 0.12 } },
     ];
   }),
 ];
@@ -56,6 +61,177 @@ const _v2 = new THREE.Vector3();
 const _s = new THREE.Vector3();
 
 type Pair = { p: THREE.Bone; m: THREE.Bone; rest: THREE.Quaternion; restLocal: THREE.Quaternion };
+export type ArmourBoneSegment = { bone: number; a: THREE.Vector3; b: THREE.Vector3; adjacent: readonly number[] };
+type SkinAttribute = THREE.BufferAttribute | THREE.InterleavedBufferAttribute;
+type TuckCacheEntry = { positions: Float32Array; uncachedMs: number };
+
+const TUCK_CACHE_LIMIT = 8;
+const tuckCache = new Map<string, TuckCacheEntry>();
+
+export function tuckUnderArmour(
+  heroPos: Float32Array,
+  skinIndex: SkinAttribute,
+  skinWeight: SkinAttribute,
+  armourPos: Float32Array,
+  armourIndex: ArrayLike<number> | null,
+  armourSkinIndex: SkinAttribute,
+  armourSkinWeight: SkinAttribute,
+  segments: readonly ArmourBoneSegment[],
+  inset = 0.006,
+): Float32Array {
+  const result = heroPos.slice();
+  if (!armourPos.length || !segments.length) return result;
+
+  const segmentByBone = new Map<number, ArmourBoneSegment>();
+  for (const segment of segments) segmentByBone.set(segment.bone, segment);
+  const trianglesByBone = new Map<number, Float32Array[]>();
+  const indexCount = armourIndex?.length ?? armourPos.length / 3;
+  const readIndex = (i: number) => armourIndex?.[i] ?? i;
+  for (let i = 0; i + 2 < indexCount; i += 3) {
+    const vertices = [readIndex(i), readIndex(i + 1), readIndex(i + 2)];
+    const votes = new Map<number, number>();
+    for (const vertex of vertices) {
+      for (let c = 0; c < 4; c++) {
+        const weight = armourSkinWeight.getComponent(vertex, c);
+        if (weight <= 0) continue;
+        const bone = armourSkinIndex.getComponent(vertex, c);
+        votes.set(bone, (votes.get(bone) ?? 0) + weight);
+      }
+    }
+    let bone = -1, weight = -1;
+    for (const [candidate, total] of votes) if (total > weight) { bone = candidate; weight = total; }
+    if (bone < 0) continue;
+    const triangles = trianglesByBone.get(bone) ?? [];
+    const a = vertices[0] * 3, b = vertices[1] * 3, c = vertices[2] * 3;
+    triangles.push(new Float32Array([
+      armourPos[a], armourPos[a + 1], armourPos[a + 2],
+      armourPos[b], armourPos[b + 1], armourPos[b + 2],
+      armourPos[c], armourPos[c + 1], armourPos[c + 2],
+    ]));
+    trianglesByBone.set(bone, triangles);
+  }
+
+  const px = 0, py = 1, pz = 2;
+  for (let i = 0; i < skinIndex.count; i++) {
+    let bone = -1, dominantWeight = -1;
+    for (let c = 0; c < 4; c++) {
+      const weight = skinWeight.getComponent(i, c);
+      if (weight > dominantWeight) {
+        dominantWeight = weight;
+        bone = skinIndex.getComponent(i, c);
+      }
+    }
+    const segment = segmentByBone.get(bone);
+    if (!segment || dominantWeight <= 0) continue;
+
+    const offset = i * 3;
+    const x = heroPos[offset + px], y = heroPos[offset + py], z = heroPos[offset + pz];
+    const abx = segment.b.x - segment.a.x, aby = segment.b.y - segment.a.y, abz = segment.b.z - segment.a.z;
+    const segmentLengthSq = abx * abx + aby * aby + abz * abz;
+    const t = segmentLengthSq > 1e-12
+      ? THREE.MathUtils.clamp(((x - segment.a.x) * abx + (y - segment.a.y) * aby + (z - segment.a.z) * abz) / segmentLengthSq, 0, 1)
+      : 0;
+    const ox = segment.a.x + abx * t, oy = segment.a.y + aby * t, oz = segment.a.z + abz * t;
+    const dx0 = x - ox, dy0 = y - oy, dz0 = z - oz;
+    const distance = Math.hypot(dx0, dy0, dz0);
+    if (distance < 1e-6) continue;
+    const dx = dx0 / distance, dy = dy0 / distance, dz = dz0 / distance;
+    let nearest = distance;
+
+    for (const nearby of segment.adjacent) {
+      const triangles = trianglesByBone.get(nearby);
+      if (!triangles) continue;
+      for (const tri of triangles) {
+        const e1x = tri[3] - tri[0], e1y = tri[4] - tri[1], e1z = tri[5] - tri[2];
+        const e2x = tri[6] - tri[0], e2y = tri[7] - tri[1], e2z = tri[8] - tri[2];
+        const hx = dy * e2z - dz * e2y, hy = dz * e2x - dx * e2z, hz = dx * e2y - dy * e2x;
+        const det = e1x * hx + e1y * hy + e1z * hz;
+        if (Math.abs(det) < 1e-10) continue;
+        const invDet = 1 / det;
+        const sx = ox - tri[0], sy = oy - tri[1], sz = oz - tri[2];
+        const u = (sx * hx + sy * hy + sz * hz) * invDet;
+        if (u < 0 || u > 1) continue;
+        const qx = sy * e1z - sz * e1y, qy = sz * e1x - sx * e1z, qz = sx * e1y - sy * e1x;
+        const v = (dx * qx + dy * qy + dz * qz) * invDet;
+        if (v < 0 || u + v > 1) continue;
+        const hit = (e2x * qx + e2y * qy + e2z * qz) * invDet;
+        if (hit > 1e-7 && hit < nearest) nearest = hit;
+      }
+    }
+
+    if (nearest < distance) {
+      const inside = Math.max(0, nearest - inset);
+      result[offset + px] = ox + dx * inside;
+      result[offset + py] = oy + dy * inside;
+      result[offset + pz] = oz + dz * inside;
+    }
+  }
+  return result;
+}
+
+function cachedTuck(key: string): TuckCacheEntry | undefined {
+  const entry = tuckCache.get(key);
+  if (!entry) return undefined;
+  tuckCache.delete(key);
+  tuckCache.set(key, entry);
+  return entry;
+}
+
+function cacheTuck(key: string, entry: TuckCacheEntry) {
+  tuckCache.delete(key);
+  tuckCache.set(key, entry);
+  if (tuckCache.size > TUCK_CACHE_LIMIT) tuckCache.delete(tuckCache.keys().next().value!);
+}
+
+function bindSegments(skeleton: THREE.Skeleton, rootInverse: THREE.Matrix4): ArmourBoneSegment[] {
+  const points = skeleton.boneInverses.map((inverse) => {
+    const bindWorld = inverse.clone().invert();
+    return new THREE.Vector3().setFromMatrixPosition(rootInverse.clone().multiply(bindWorld));
+  });
+  return skeleton.bones.map((bone, index) => {
+    const children = bone.children.map((child) => skeleton.bones.indexOf(child as THREE.Bone)).filter((i) => i >= 0);
+    const parent = skeleton.bones.indexOf(bone.parent as THREE.Bone);
+    const adjacent = [...new Set([index, parent, ...children].filter((i) => i >= 0))];
+    if (children.length) return { bone: index, a: points[index], b: points[children[0]], adjacent };
+    if (parent >= 0) return { bone: index, a: points[parent], b: points[index], adjacent };
+    return { bone: index, a: points[index], b: points[index].clone().add(new THREE.Vector3(0, 0.01, 0)), adjacent };
+  });
+}
+
+function transformPositions(source: ArrayLike<number>, matrix: THREE.Matrix4): Float32Array {
+  const result = new Float32Array(source.length);
+  const point = new THREE.Vector3();
+  for (let i = 0; i < source.length; i += 3) point.fromArray(source, i).applyMatrix4(matrix).toArray(result, i);
+  return result;
+}
+
+export function shrinkHoodVertices(
+  positions: Float32Array,
+  skinIndex: THREE.BufferAttribute | THREE.InterleavedBufferAttribute,
+  skinWeight: THREE.BufferAttribute | THREE.InterleavedBufferAttribute,
+  headIndex: number,
+  bindToHead: THREE.Matrix4,
+): Float32Array {
+  const result = positions.slice();
+  const headToBind = bindToHead.clone().invert();
+  const point = new THREE.Vector3();
+  const centre = new THREE.Vector3(0, 8.2, -3.3);
+  for (let i = 0; i < skinIndex.count; i++) {
+    let dominant = -1, strength = -1;
+    for (let j = 0; j < 4; j++) {
+      const weight = skinWeight.getComponent(i, j);
+      if (weight > strength) {
+        strength = weight;
+        dominant = skinIndex.getComponent(i, j);
+      }
+    }
+    if (dominant !== headIndex || strength < 0.5) continue;
+    point.fromArray(result, i * 3).applyMatrix4(bindToHead);
+    if (point.z > 3 && point.y > 2 && point.y < 13) continue;
+    point.lerp(centre, 0.12).applyMatrix4(headToBind).toArray(result, i * 3);
+  }
+  return result;
+}
 
 /** group-space quaternion and position of `o` (scale dropped) */
 function inGroup(o: THREE.Object3D, groupInv: THREE.Matrix4, q: THREE.Quaternion, v?: THREE.Vector3) {
@@ -121,7 +297,7 @@ export class RealSkin {
     const find = (n: string) => byName.get(n) ?? byName.get(n.replace("mixamorig:", "mixamorig")) ?? null;
     // procedural rest: identity rotations, so a bone's rest direction is its child's rest offset
     const restDir = (pc: string) => _v.copy(rig.rest[pc]).normalize();
-    const fit = new Map<string, { d: THREE.Vector3; k: number }>();
+    const fit = new Map<string, { d: THREE.Vector3; k: number; turn?: THREE.Quaternion; reach?: string }>();
     for (const e of SKIN_MAP) {
       const pb = rig.bones[e.p];
       const mb = find(e.m);
@@ -139,6 +315,20 @@ export class RealSkin {
         const pd = restDir(e.pc).clone();
         rest.premultiply(new THREE.Quaternion().setFromUnitVectors(md, pd));
         fit.set(e.p, { d: pd, k: THREE.MathUtils.clamp(len / rig.rest[e.pc].length(), 0.6, 1.6) });
+      } else if (e.tip) {
+        // turn the armour (not the bone: the retarget above is unchanged) onto the Meshy direction
+        const pd = new THREE.Vector3(...e.tip.pd).normalize();
+        const tc = e.tip.m ? find(e.tip.m) : null;
+        const a = new THREE.Vector3(), b = new THREE.Vector3();
+        inGroup(mb, _inv, _q, a);
+        let md = new THREE.Vector3(0, 1, 0).applyQuaternion(mRest), k = 1;
+        if (tc) {
+          inGroup(tc, _inv, _q, b);
+          md = b.sub(a);
+          k = THREE.MathUtils.clamp(md.length() / e.tip.len, 0.6, 1.8);
+          md.normalize();
+        }
+        fit.set(e.p, { d: pd, k, turn: new THREE.Quaternion().setFromUnitVectors(pd, md), reach: tc ? undefined : e.tip.m === "" ? mb.name : undefined });
       }
       this.pairs.push({ p: pb, m: mb, rest, restLocal: mb.quaternion.clone() });
     }
@@ -177,7 +367,11 @@ export class RealSkin {
       model.traverse((o) => { const sm = o as THREE.SkinnedMesh; if (!found && sm.isSkinnedMesh && sm.skeleton) found = sm; });
       return found as THREE.SkinnedMesh | null;
     })();
-    if (rig.armour?.length && skinned) this.armour = this.wear(rig.armour, skinned.skeleton, fit);
+    if (skinned) for (const [p, f] of fit) if (f.reach) f.k = this.reach(skinned, f.reach, SKIN_MAP.find((e) => e.p === p)!.tip!.len);
+    if (rig.armour?.length && skinned) {
+      this.armour = this.wear(rig.armour, skinned.skeleton, fit);
+      if (this.armour) this.tuckSkin(skinned, this.armour, rig.armourCode ?? JSON.stringify(rig.armour.map((part) => part.bone)));
+    }
     // hide the procedural body: draw none of its triangles (its bones carry the equipment, so the
     // mesh itself stays visible), and hold the crowd LOD on that full-detail level
     const geo = rig.mesh.geometry;
@@ -191,8 +385,69 @@ export class RealSkin {
     }
   }
 
+  private tuckSkin(sm: THREE.SkinnedMesh, armour: THREE.SkinnedMesh, lookCode: string) {
+    const position = sm.geometry.getAttribute("position");
+    const skinIndex = sm.geometry.getAttribute("skinIndex");
+    const skinWeight = sm.geometry.getAttribute("skinWeight");
+    const armourPosition = armour.geometry.getAttribute("position");
+    const armourSkinIndex = armour.geometry.getAttribute("skinIndex");
+    const armourSkinWeight = armour.geometry.getAttribute("skinWeight");
+    if (!position || !skinIndex || !skinWeight || !armourPosition || !armourSkinIndex || !armourSkinWeight) return;
+
+    const key = `${lookCode}:${position.count}`;
+    let entry = cachedTuck(key);
+    const cacheHit = !!entry;
+    if (!entry) {
+      const started = performance.now();
+      const rootInverse = this.root.matrixWorld.clone().invert();
+      const heroToRoot = rootInverse.clone().multiply(sm.bindMatrix);
+      const heroBindPositions = transformPositions(position.array, heroToRoot);
+      entry = {
+        positions: tuckUnderArmour(
+          heroBindPositions,
+          skinIndex,
+          skinWeight,
+          new Float32Array(armourPosition.array),
+          armour.geometry.index?.array ?? null,
+          armourSkinIndex,
+          armourSkinWeight,
+          bindSegments(armour.skeleton, rootInverse),
+        ),
+        uncachedMs: performance.now() - started,
+      };
+      cacheTuck(key, entry);
+    }
+
+    const rootToHero = sm.bindMatrix.clone().invert().multiply(this.root.matrixWorld);
+    const geometry = sm.geometry.clone();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(transformPositions(entry.positions, rootToHero), 3));
+    geometry.computeVertexNormals();
+    const info = { lookCode, cacheHit, uncachedMs: entry.uncachedMs };
+    geometry.userData.armourTuck = info;
+    sm.geometry = geometry;
+    armour.userData.armourTuck = info;
+  }
+
+  /** How far the hero's vertices on `bone` reach along its +Y, over `len` (the procedural length). */
+  private reach(sm: THREE.SkinnedMesh, bone: string, len: number): number {
+    const bi = sm.skeleton.bones.findIndex((b) => b.name === bone);
+    if (bi < 0) return 1;
+    const pos = sm.geometry.getAttribute("position"), si = sm.geometry.getAttribute("skinIndex"), sw = sm.geometry.getAttribute("skinWeight");
+    const L = new THREE.Matrix4().multiplyMatrices(sm.skeleton.boneInverses[bi], sm.bindMatrix);
+    const b = sm.skeleton.bones[bi];
+    _m.multiplyMatrices(_inv, b.matrixWorld).decompose(_v2, _q, _s);
+    let top = 0;
+    for (let i = 0; i < pos.count; i++) {
+      let w = 0, j = -1;
+      for (let c = 0; c < 4; c++) if (sw.getComponent(i, c) > w) { w = sw.getComponent(i, c); j = si.getComponent(i, c); }
+      if (j !== bi) continue;
+      top = Math.max(top, _v.fromBufferAttribute(pos, i).applyMatrix4(L).y);
+    }
+    return top > 0 ? THREE.MathUtils.clamp((top * _s.y) / len, 0.6, 1.8) : 1;
+  }
+
   /** The armour pieces as one skinned mesh bound to the Meshy skeleton. */
-  private wear(parts: NonNullable<Rig["armour"]>, skel: THREE.Skeleton, fit: Map<string, { d: THREE.Vector3; k: number }>) {
+  private wear(parts: NonNullable<Rig["armour"]>, skel: THREE.Skeleton, fit: Map<string, { d: THREE.Vector3; k: number; turn?: THREE.Quaternion }>) {
     const g = this.rig.group;
     g.updateMatrixWorld(true);
     _inv.copy(g.matrixWorld).invert();
@@ -222,28 +477,41 @@ export class RealSkin {
         .multiply(skel.boneInverses[bi].clone().invert())
         .multiply(new THREE.Matrix4().makeScale(1 / sc.x, 1 / sc.y, 1 / sc.z))
         .multiply(new THREE.Matrix4().makeRotationFromQuaternion(pr.rest.clone().invert()))
+        .multiply(f?.turn ? new THREE.Matrix4().makeRotationFromQuaternion(f.turn) : new THREE.Matrix4())
         .multiply(A);
       const geo = part.geo.clone();
       if (!geo.index) geo.setIndex([...Array(geo.getAttribute("position").count).keys()]);
       for (const k of Object.keys(geo.attributes)) if (k !== "position" && k !== "normal") geo.deleteAttribute(k);
       geo.applyMatrix4(M);
       const n = geo.getAttribute("position").count;
-      const si = new Uint16Array(n * 4), sw = new Float32Array(n * 4), col = new Float32Array(n * 3);
+      const si = new Uint16Array(n * 4), sw = new Float32Array(n * 4), col = new Float32Array(n * 3), pbr = new Float32Array(n * 2);
       for (let i = 0; i < n; i++) {
         si[i * 4] = bi;
         sw[i * 4] = 1;
         col[i * 3] = part.color.r; col[i * 3 + 1] = part.color.g; col[i * 3 + 2] = part.color.b;
+        pbr[i * 2] = part.metal ? 0.4 : 0.85;
+        pbr[i * 2 + 1] = part.metal ? 0.85 : 0;
       }
       geo.setAttribute("skinIndex", new THREE.Uint16BufferAttribute(si, 4));
       geo.setAttribute("skinWeight", new THREE.Float32BufferAttribute(sw, 4));
       geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+      geo.setAttribute("pbr", new THREE.Float32BufferAttribute(pbr, 2));
       geos.push(geo);
     }
     if (!geos.length) return null;
     const merged = mergeGeometries(geos, false);
     for (const x of geos) x.dispose();
     if (!merged) return null;
-    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.25 });
+    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0 });
+    mat.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader
+        .replace("#include <common>", "#include <common>\nattribute vec2 pbr;\nvarying vec2 vArmourPbr;")
+        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvArmourPbr = pbr;");
+      shader.fragmentShader = shader.fragmentShader
+        .replace("#include <common>", "#include <common>\nvarying vec2 vArmourPbr;")
+        .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = vArmourPbr.x;")
+        .replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\nmetalnessFactor = vArmourPbr.y;");
+    };
     const mesh = new THREE.SkinnedMesh(merged, mat);
     mesh.name = "real-skin-armour";
     mesh.castShadow = true;

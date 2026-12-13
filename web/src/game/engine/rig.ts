@@ -17,10 +17,11 @@ export type Rig = {
   sockets: Record<string, THREE.Object3D>;
   height: number;
   /** the worn armour pieces in bone space, kept only when the look asks (`keepArmour`) */
-  armour?: { bone: string; geo: THREE.BufferGeometry; color: THREE.Color }[];
+  armour?: { bone: string; geo: THREE.BufferGeometry; color: THREE.Color; metal: boolean }[];
+  armourCode?: string;
 };
 
-type PartDef = { bone: string; geo: THREE.BufferGeometry; color: THREE.Color };
+type PartDef = { bone: string; geo: THREE.BufferGeometry; color: THREE.Color; metal: boolean };
 
 class RigBuilder {
   bones: Record<string, THREE.Bone> = {};
@@ -35,8 +36,8 @@ class RigBuilder {
     this.list.push(b);
     return b;
   }
-  part(bone: string, geo: THREE.BufferGeometry, color: THREE.ColorRepresentation) {
-    this.parts.push({ bone, geo, color: new THREE.Color(color) });
+  part(bone: string, geo: THREE.BufferGeometry, color: THREE.ColorRepresentation, metal = false) {
+    this.parts.push({ bone, geo, color: new THREE.Color(color), metal });
   }
   build(mat: THREE.Material, height: number): Rig {
     const root = this.list[0];
@@ -116,6 +117,91 @@ const rot = (g: THREE.BufferGeometry, rx: number, ry: number, rz: number) => {
   return g;
 };
 const at = (g: THREE.BufferGeometry, x: number, y: number, z: number) => g.translate(x, y, z);
+
+function closedLathe(profile: readonly (readonly [number, number])[], segments = 12, zScale = 1) {
+  let area = 0;
+  for (let i = 0; i < profile.length; i++) {
+    const a = profile[i], b = profile[(i + 1) % profile.length];
+    area += a[0] * b[1] - b[0] * a[1];
+  }
+  const points = profile.map(([r, y]) => new THREE.Vector2(r, y));
+  if (area < 0) points.reverse();
+  const geo = new THREE.LatheGeometry(points, segments);
+  geo.scale(1, 1, zScale);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function curvedPlate(outline: readonly (readonly [number, number])[], thickness: number, z: number, bow = 0.006) {
+  const points = [...outline];
+  let area = 0;
+  for (let i = 0; i < points.length; i++) {
+    const a = points[i], b = points[(i + 1) % points.length];
+    area += a[0] * b[1] - b[0] * a[1];
+  }
+  if (area < 0) points.reverse();
+  const n = points.length;
+  const cx = points.reduce((sum, p) => sum + p[0], 0) / n;
+  const cy = points.reduce((sum, p) => sum + p[1], 0) / n;
+  const halfWidth = Math.max(...points.map((p) => Math.abs(p[0] - cx)), 1e-5);
+  const vertices: number[] = [];
+  for (const [x, y] of points) vertices.push(x, y, z + bow * (1 - ((x - cx) / halfWidth) ** 2));
+  vertices.push(cx, cy, z + bow);
+  const back = vertices.length / 3;
+  for (const [x, y] of points) vertices.push(x, y, z + bow * (1 - ((x - cx) / halfWidth) ** 2) - thickness);
+  vertices.push(cx, cy, z + bow - thickness);
+  const indices: number[] = [];
+  const backCenter = back + n;
+  for (let i = 0; i < n; i++) {
+    const next = (i + 1) % n;
+    indices.push(n, i, next, backCenter, back + next, back + i);
+    indices.push(i, back + i, back + next, i, back + next, next);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(vertices, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+type ShellRing = { y: number; rx: number; rz: number };
+
+function arcShell(profile: readonly ShellRing[], start: number, length: number, segments: number, thickness: number, zCenter = 0) {
+  const columns = segments + 1;
+  const surfaceSize = profile.length * columns;
+  const vertices: number[] = [];
+  const point = (ring: ShellRing, j: number, inner: boolean) => {
+    const theta = start + length * j / segments;
+    const rx = inner ? Math.max(0, ring.rx - thickness) : ring.rx;
+    const rz = inner ? Math.max(0, ring.rz - thickness) : ring.rz;
+    return [rx * Math.sin(theta), ring.y, zCenter + rz * Math.cos(theta)];
+  };
+  for (const inner of [false, true]) for (const ring of profile) {
+    for (let j = 0; j < columns; j++) vertices.push(...point(ring, j, inner));
+  }
+  const indices: number[] = [];
+  const outer = (i: number, j: number) => i * columns + j;
+  const inner = (i: number, j: number) => surfaceSize + i * columns + j;
+  const quad = (a: number, b: number, c: number, d: number) => indices.push(a, b, c, a, c, d);
+  for (let i = 0; i < profile.length - 1; i++) for (let j = 0; j < segments; j++) {
+    quad(outer(i, j), outer(i, j + 1), outer(i + 1, j + 1), outer(i + 1, j));
+    quad(inner(i, j + 1), inner(i, j), inner(i + 1, j), inner(i + 1, j + 1));
+  }
+  const last = profile.length - 1;
+  for (let j = 0; j < segments; j++) {
+    quad(outer(0, j + 1), outer(0, j), inner(0, j), inner(0, j + 1));
+    quad(outer(last, j), outer(last, j + 1), inner(last, j + 1), inner(last, j));
+  }
+  for (let i = 0; i < last; i++) {
+    quad(outer(i, 0), outer(i + 1, 0), inner(i + 1, 0), inner(i, 0));
+    quad(outer(i, segments), outer(i + 1, segments), inner(i + 1, segments), inner(i, segments));
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(vertices, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
 
 /** Sky-coloured rim light for anything alive, so figures lift off the ground behind them. */
 export const rim = { color: { value: new THREE.Color(0xbfd4ee) }, power: { value: 0.55 } };
@@ -393,13 +479,21 @@ export function buildHuman(look: HumanLook): Rig {
     }
   }
   const a0 = b.parts.length;
-  if (look.armour) armourParts(b, look.armour, f, hs);
+  if (look.armour) armourParts(b, look.armour, f);
   if (look.soldier) soldierParts(b, look.soldier, f, hs, look);
   // build() bakes the parts in place, so the kept copy is taken first
-  const kept = look.keepArmour ? b.parts.slice(a0).map((p) => ({ bone: p.bone, geo: p.geo.clone(), color: p.color.clone() })) : undefined;
+  const kept = look.keepArmour ? b.parts.slice(a0).map((p) => ({ bone: p.bone, geo: p.geo.clone(), color: p.color.clone(), metal: p.metal })) : undefined;
   const height = (look.height ?? 1.8) / 1.8;
   const rig = b.build(charMat, 1.8 * height);
-  if (kept) rig.armour = kept;
+  if (kept) {
+    rig.armour = kept;
+    rig.armourCode = JSON.stringify({
+      armour: look.armour ?? null,
+      frame: f,
+      headScale: hs,
+      height: look.height ?? 1.8,
+    });
+  }
   rig.group.scale.setScalar(height);
   for (const s of ["L", "R"]) {
     const grip = new THREE.Group();
@@ -460,119 +554,217 @@ export function buildRealisticHuman(look: HumanLook): Rig {
 }
 
 /** Armour as rigid parts of the body mesh: each piece sits just outside what it covers. */
-function armourParts(b: RigBuilder, a: ArmourLook, f: number, hs: number) {
-  const H = 0.118 * hs;
-  const dome = (r: number, cut = 0.55) => new THREE.SphereGeometry(r, 12, 8, 0, Math.PI * 2, 0, Math.PI * cut);
+function armourParts(b: RigBuilder, a: ArmourLook, f: number) {
+  const metalFor = (style: ArmourStyle) => style === "iron" || style === "steel" || style === "bk";
+  const add = (bone: string, geo: THREE.BufferGeometry, color: THREE.ColorRepresentation, metal = false) => b.part(bone, geo, color, metal);
+  const band = (bone: string, bottom: number, top: number, height: number, y: number, zScale: number, color: number, metal: boolean, segments = 10) => {
+    const lo = y - height / 2, hi = y + height / 2;
+    add(bone, closedLathe([[0, lo], [bottom, lo], [top, hi], [0, hi], [0, lo]], segments, zScale), color, metal);
+  };
+  const panel = (
+    bone: string,
+    outline: readonly (readonly [number, number])[],
+    color: number,
+    metal: boolean,
+    x: number,
+    y: number,
+    z: number,
+    thickness = 0.006,
+    bow = 0.008,
+    yaw = 0,
+    roll = 0,
+  ) => {
+    const geo = curvedPlate(outline, thickness, 0, bow);
+    geo.rotateZ(roll).rotateY(yaw).translate(x, y, z);
+    add(bone, geo, color, metal);
+  };
+  const headZ = -0.033;
+  const openArc = { start: Math.PI * 0.36, length: Math.PI * 2 - Math.PI * 0.72 };
+  const crownProfile: [number, number][] = [
+    [0, 0.183], [0.024, 0.18], [0.05, 0.168], [0.075, 0.155], [0.098, 0.144],
+    [0.102, 0.14], [0.098, 0.147], [0.08, 0.157], [0.055, 0.171], [0.027, 0.18],
+    [0, 0.183],
+  ];
+  const sideProfile: ShellRing[] = [
+    { y: -0.012, rx: 0.102, rz: 0.118 },
+    { y: 0.025, rx: 0.102, rz: 0.118 },
+    { y: 0.075, rx: 0.102, rz: 0.118 },
+    { y: 0.12, rx: 0.097, rz: 0.11 },
+    { y: 0.145, rx: 0.075, rz: 0.086 },
+    { y: 0.17, rx: 0.045, rz: 0.05 },
+    { y: 0.183, rx: 0, rz: 0 },
+  ];
+  const openCap = (segments: number, color: number, metal: boolean) => {
+    const capGeo = closedLathe(crownProfile, segments, 1.15).translate(0, 0, headZ);
+    add("head", capGeo, color, metal);
+    const sides = arcShell(sideProfile, openArc.start, openArc.length, 10, 0.006, headZ);
+    add("head", sides, color, metal);
+  };
   if (a.head) {
-    const c = ARM_COL[a.head];
+    const c = ARM_COL[a.head], metal = metalFor(a.head);
     switch (a.head) {
-      case "leather": {
-        const g = dome(H * 1.2);
-        g.scale(1, 1, 1.1);
-        b.part("head", at(g, 0, 0.115 * hs, -0.01), c.base);
-        b.part("head", cyl(H * 1.2, H * 1.2, 0.03, 0, 0.12 * hs, -0.008, 14, true), c.trim);
+      case "leather":
+        openCap(24, c.base, false);
         break;
-      }
-      case "iron": {
-        b.part("head", at(dome(H * 1.24, 0.5), 0, 0.11 * hs, -0.01), c.base);
-        b.part("head", cyl(H * 1.27, H * 1.27, 0.028, 0, 0.112 * hs, -0.01, 14, true), c.trim);
-        b.part("head", box(0.022, 0.1, 0.022, 0, 0.1 * hs, H * 1.18), c.trim);
+      case "iron":
+        openCap(14, c.base, true);
+        panel("head", [[-0.096, -0.006], [-0.09, 0.006], [0.09, 0.006], [0.096, -0.006], [0.082, -0.012], [-0.082, -0.012]], c.trim, true, 0, 0.14, 0.082, 0.006, 0.008);
+        panel("head", [[-0.014, 0.13], [0.014, 0.13], [0.01, 0.045], [0, 0.015], [-0.01, 0.045]], c.trim, true, 0, 0, 0.095, 0.007, 0.008);
         break;
-      }
-      case "steel": {
-        const g = dome(H * 1.27, 0.55);
-        g.scale(1, 1.18, 1.05);
-        b.part("head", at(g, 0, 0.1 * hs, -0.01), c.base);
-        for (const sx of [1, -1]) b.part("head", box(0.02, 0.12, 0.1, sx * H * 1.15, 0.07 * hs, 0.035), c.base);
-        b.part("head", box(0.018, 0.035, 0.24, 0, 0.27 * hs, -0.01), c.accent);
-        b.part("neck", cyl(0.13, 0.1, 0.11, 0, 0.0, 0, 10, true), c.trim);
+      case "steel":
+        openCap(14, c.base, true);
+        for (const side of [-1, 1]) {
+          panel("head", [[-0.026, -0.052], [-0.018, -0.08], [0.015, -0.088], [0.032, -0.048], [0.026, 0.025], [0, 0.05], [-0.025, 0.025]], c.base, true, side * 0.079, 0.065, 0.045, 0.006, 0.008, side * -0.28);
+        }
+        panel("head", [[-0.014, -0.022], [-0.01, 0.012], [0, 0.048], [0.01, 0.012], [0.014, -0.022], [0, -0.033]], c.accent, true, 0, 0.155, -0.026, 0.006, 0.006);
+        band("neck", 0.098, 0.106, 0.024, -0.012, 1.05, c.trim, true, 12);
+        band("neck", 0.086, 0.094, 0.022, -0.047, 1.05, c.base, true, 12);
         break;
-      }
       case "hound": {
-        b.part("head", ell(0.158, 0.168, 0.168, 0, 0.12 * hs, -0.03), c.base);
-        for (const sx of [1, -1]) b.part("head", at(rot(ell(0.045, 0.12, 0.028), 0, 0, sx * 0.18), sx * 0.16, 0.05 * hs, -0.02), c.accent);
-        b.part("head", box(0.2, 0.022, 0.02, 0, 0.19 * hs, 0.112), c.trim);
+        const helm = closedLathe([
+          [0, 0.18], [0.03, 0.177], [0.065, 0.16], [0.094, 0.132], [0.108, 0.09],
+          [0.106, 0.035], [0.096, -0.006], [0, -0.006], [0, 0.18],
+        ], 18, 1.16).translate(0, 0, headZ);
+        add("head", helm, c.base, false);
+        panel("head", [[-0.086, -0.01], [-0.08, 0.012], [-0.05, 0.024], [0, 0.03], [0.05, 0.024], [0.08, 0.012], [0.086, -0.01]], c.trim, false, 0, 0.115, 0.082, 0.008, 0.01);
         break;
       }
       case "bk": {
-        b.part("head", cyl(H * 1.36, H * 1.3, 0.3, 0, 0.12 * hs, 0, 12), c.base);
-        b.part("head", ell(H * 1.36, 0.05, H * 1.36, 0, 0.27 * hs, 0, 12), c.base);
-        b.part("head", box(0.19, 0.02, 0.02, 0, 0.145 * hs, H * 1.36), 0x050506);
-        b.part("head", box(0.014, 0.1, 0.02, 0, 0.065 * hs, H * 1.36), c.accent);
-        b.part("head", box(0.022, 0.07, 0.24, 0, 0.31 * hs, 0), c.accent);
+        const great = arcShell([
+          { y: -0.008, rx: 0.098, rz: 0.112 },
+          { y: 0.035, rx: 0.104, rz: 0.118 },
+          { y: 0.095, rx: 0.103, rz: 0.116 },
+          { y: 0.14, rx: 0.087, rz: 0.098 },
+          { y: 0.17, rx: 0.047, rz: 0.054 },
+          { y: 0.184, rx: 0, rz: 0 },
+        ], openArc.start, openArc.length, 10, 0.008, headZ);
+        add("head", great, c.base, true);
+        panel("head", [[-0.088, -0.045], [-0.082, 0.022], [-0.058, 0.045], [0.058, 0.045], [0.082, 0.022], [0.088, -0.045]], c.base, true, 0, 0.14, 0.082, 0.008, 0.008);
+        panel("head", [[-0.07, -0.06], [-0.062, 0.035], [0.062, 0.035], [0.07, -0.06], [0.052, -0.095], [-0.052, -0.095]], c.base, true, 0, 0.05, 0.082, 0.008, 0.008);
+        panel("head", [[-0.008, -0.014], [0.008, -0.014], [0.008, 0.014], [-0.008, 0.014]], c.accent, true, 0, 0.15, 0.091, 0.004, 0.004);
+        panel("head", [[-0.03, -0.006], [0.03, -0.006], [0.03, 0.006], [-0.03, 0.006]], c.accent, true, 0, 0.143, 0.092, 0.004, 0.004);
         break;
       }
     }
   }
   if (a.chest) {
-    const c = ARM_COL[a.chest];
-    const heavy = a.chest === "steel" || a.chest === "bk";
-    b.part("chest", ell(0.218 * f, 0.192, 0.145, 0, 0.06, 0.002), c.base);
-    b.part("spine", cyl(0.18 * f, 0.2 * f, 0.26, 0, 0.05, 0, 12, true), a.chest === "iron" ? c.trim : c.base);
-    switch (a.chest) {
-      case "leather":
-        // layered leather pauldrons: a thick domed cap over a lower lame, sloped with the shoulder
-        for (const sx of [1, -1]) {
-          b.part("chest", at(rot(ell(0.105 * f, 0.078, 0.115), 0, 0, sx * 0.42), sx * 0.165 * f, 0.15, 0), c.base);
-          b.part("chest", at(rot(ell(0.095 * f, 0.05, 0.108), 0, 0, sx * 0.7), sx * 0.2 * f, 0.1, 0), c.trim);
-        }
-        b.part("chest", at(rot(box(0.045, 0.46, 0.012), 0, 0, 0.62), 0, 0.05, 0.142), c.accent);
-        break;
-      case "iron":
-        b.part("hips", cyl(0.27 * f, 0.2 * f, 0.36, 0, -0.12, 0, 12, true), c.trim);
-        for (const sx of [1, -1]) b.part("chest", ell(0.12 * f, 0.07, 0.11, sx * 0.16 * f, 0.15, 0), c.base);
-        break;
-      case "steel":
-        b.part("hips", cyl(0.27 * f, 0.2 * f, 0.36, 0, -0.12, 0, 12, true), c.trim);
-        b.part("spine", ell(0.19 * f, 0.12, 0.13, 0, 0.04, 0.012), c.base);
-        b.part("chest", cyl(0.1, 0.12, 0.08, 0, 0.21, 0, 10, true), c.trim);
-        for (const sx of [1, -1]) {
-          b.part("chest", ell(0.13 * f, 0.08, 0.12, sx * 0.17 * f, 0.16, 0), c.base);
-          b.part("chest", ell(0.12 * f, 0.05, 0.11, sx * 0.18 * f, 0.1, 0), c.trim);
-          b.part("hips", at(rot(box(0.14 * f, 0.17, 0.025), -0.12, 0, 0), sx * 0.1 * f, -0.1, 0.17 * f), c.base);
-        }
-        break;
-      case "hound":
-        b.part("hips", cyl(0.3 * f, 0.19 * f, 0.62, 0, -0.22, 0, 12, true), c.base);
-        b.part("chest", ell(0.2 * f, 0.075, 0.155, 0, 0.2, -0.012), c.accent);
-        b.part("chest", box(0.03, 0.36, 0.012, 0, 0.04, 0.147), c.trim);
-        break;
-      case "bk":
-        b.part("hips", cyl(0.27 * f, 0.2 * f, 0.38, 0, -0.13, 0, 12, true), c.base);
-        b.part("hips", box(0.2 * f, 0.5, 0.02, 0, -0.2, 0.2 * f), c.trim);
-        b.part("chest", box(0.3 * f, 0.016, 0.01, 0, 0.13, 0.152), c.accent);
-        for (const sx of [1, -1]) {
-          b.part("chest", at(rot(box(0.17 * f, 0.08, 0.19), 0, 0, sx * 0.35), sx * 0.19 * f, 0.17, 0), c.base);
-          b.part("chest", at(rot(box(0.17 * f, 0.014, 0.195), 0, 0, sx * 0.35), sx * 0.19 * f, 0.215, 0), c.accent);
-        }
-        break;
+    const c = ARM_COL[a.chest], metal = metalFor(a.chest);
+    const torso = closedLathe([
+      [0, 0.22], [0.055, 0.215], [0.12, 0.195], [0.17, 0.15], [0.202, 0.08],
+      [0.196, -0.025], [0.165, -0.12], [0.15, -0.2], [0.12, -0.27], [0, -0.27], [0, 0.22],
+    ], 14, 0.66).translate(0, 0, 0.004);
+    add("chest", torso, c.base, metal);
+    panel("chest", [[-0.02, -0.14], [0.015, -0.14], [0.17, 0.15], [0.13, 0.16]], c.trim, metal, 0, 0, 0.136, 0.005, 0.004);
+    panel("chest", [[-0.17, -0.14], [-0.13, -0.16], [0.02, 0.14], [-0.015, 0.14]], c.trim, metal, 0, 0, 0.136, 0.005, 0.004);
+    if (a.chest === "leather" || a.chest === "iron" || a.chest === "steel") {
+      for (const side of [-1, 1]) {
+        const layered = a.chest === "leather";
+        panel("chest", [[-0.075, -0.045], [-0.052, 0.04], [-0.015, 0.072], [0.04, 0.05], [0.078, -0.025], [0.045, -0.075], [-0.02, -0.07]], layered ? c.base : c.trim, metal, side * 0.145 * f, 0.14, 0.083, 0.009, 0.012, side * -0.2);
+        if (layered) panel("chest", [[-0.06, -0.02], [-0.04, 0.035], [-0.01, 0.05], [0.04, 0.026], [0.06, -0.026], [0.025, -0.055], [-0.025, -0.05]], c.trim, false, side * 0.175 * f, 0.11, 0.09, 0.007, 0.01, side * -0.3);
+      }
+    } else if (a.chest === "hound") {
+      band("neck", 0.105, 0.13, 0.08, -0.01, 0.95, c.accent, false, 10);
+    } else {
+      for (const side of [-1, 1]) {
+        panel("chest", [[-0.09, -0.035], [-0.065, 0.04], [-0.025, 0.075], [0.04, 0.055], [0.092, -0.02], [0.05, -0.075], [-0.025, -0.07]], c.base, true, side * 0.16 * f, 0.145, 0.085, 0.01, 0.014, side * -0.28);
+        panel("chest", [[-0.075, -0.01], [-0.05, 0.045], [-0.018, 0.06], [0.04, 0.04], [0.07, -0.015], [0.04, -0.05], [-0.02, -0.05]], c.accent, true, side * 0.172 * f, 0.18, 0.092, 0.004, 0.008, side * -0.28);
+      }
     }
-    if (a.chest !== "leather")
-      for (const s of ["L", "R"]) b.part("arm" + s, cap(0.065 * f, 0.2, 0, -0.14, 0), heavy ? c.base : a.chest === "iron" ? c.trim : c.base);
-  }
-  if (a.hands) {
-    const c = ARM_COL[a.hands];
-    for (const s of ["L", "R"]) {
-      b.part("fore" + s, cyl(0.055 * f, 0.064 * f, 0.09, 0, -0.17, 0, 8), c.base);
-      // fist-sized, so a held grip still reads above and below the hand
-      b.part("hand" + s, ell(0.047, 0.058, 0.037, 0, -0.04, 0.008, 8), a.hands === "leather" || a.hands === "hound" ? c.base : c.trim);
-      if (a.hands === "steel" || a.hands === "bk") b.part("hand" + s, box(0.068, 0.018, 0.026, 0, -0.058, 0.03), c.accent);
+    for (const side of ["L", "R"]) {
+      const sleeveStyle = a.chest;
+      const sleeve = closedLathe([
+        [0, -0.29], [0.045, -0.29], [0.058, -0.25], [0.062, -0.12], [0.058, 0.02], [0.052, 0.06], [0, 0.06], [0, -0.29],
+      ], 8, 1.1);
+      const sleeveMetal = metalFor(sleeveStyle);
+      add("arm" + side, sleeve, sleeveStyle === "iron" ? c.trim : c.base, sleeveMetal);
+      if (sleeveStyle === "hound") band("arm" + side, 0.052, 0.061, 0.035, -0.06, 1.1, c.accent, false, 8);
     }
   }
   if (a.legs) {
-    const c = ARM_COL[a.legs];
-    const plate = a.legs === "iron" || a.legs === "steel" || a.legs === "bk";
-    for (const s of ["L", "R"]) {
-      b.part("thigh" + s, cap(0.087 * f, 0.3, 0, -0.22, 0), c.base);
-      if (plate) b.part("shin" + s, ell(0.072 * f, 0.065, 0.075, 0, -0.005, 0.03), c.trim);
+    const c = ARM_COL[a.legs], metal = metalFor(a.legs);
+    const skirt = closedLathe([
+      [0, 0.13], [0.15 * f, 0.13], [0.18 * f, 0.08], [0.2 * f, -0.13],
+      [0.24 * f, -0.34], [0.3 * f, -0.58], [0, -0.58], [0, 0.08],
+    ], 12, 0.78);
+    add("hips", skirt, c.base, metal);
+    for (const side of ["L", "R"]) {
+      const thigh = closedLathe([
+        [0, 0.005], [0.073 * f, 0.005], [0.092 * f, -0.045], [0.088 * f, -0.22],
+        [0.07 * f, -0.32], [0, -0.32], [0, 0.005],
+      ], 8, 1.15);
+      add("thigh" + side, thigh, c.base, metal);
+      if (a.legs === "steel" || a.legs === "bk") {
+        const greave = closedLathe([
+          [0, 0.135], [0.052, 0.135], [0.064, 0.015], [0.064, -0.09], [0.057, -0.22],
+          [0.045, -0.32], [0.038, -0.34], [0, -0.34], [0, 0.135],
+        ], 10, 1.14).translate(0, 0, 0.09);
+        add("shin" + side, greave, c.base, true);
+        if (a.legs === "steel") {
+          for (const z of [0.0, 0.095]) panel("hips", [[-0.055, -0.14], [-0.045, 0.025], [0.045, 0.025], [0.055, -0.14], [0.035, -0.2], [-0.035, -0.2]], c.trim, true, side === "L" ? 0.19 * f : -0.19 * f, -0.22, z + 0.11, 0.006, 0.008);
+        } else {
+          panel("hips", [[-0.06, -0.17], [-0.045, 0.025], [0.045, 0.025], [0.06, -0.17], [0.04, -0.23], [-0.04, -0.23]], c.trim, true, side === "L" ? 0.19 * f : -0.19 * f, -0.2, 0.18, 0.008, 0.01);
+        }
+      } else if (a.legs === "iron") {
+        panel("shin" + side, [[-0.052, -0.025], [-0.04, 0.035], [0.04, 0.035], [0.052, -0.025], [0.035, -0.09], [-0.035, -0.09]], c.trim, true, 0, -0.02, 0.095, 0.006, 0.007);
+      }
+    }
+  }
+  if (a.hands) {
+    const c = ARM_COL[a.hands];
+    const gloveColor = a.hands === "iron" ? ARM_COL.leather.base : c.base;
+    for (const side of ["L", "R"]) {
+      const cuffMetal = metalFor(a.hands);
+      band("fore" + side, 0.059 / 1.12, 0.071 / 1.12, 0.12, -0.245, 1, c.trim, cuffMetal, 8);
+      if (a.hands === "hound") band("fore" + side, 0.062 / 1.12, 0.073 / 1.12, 0.027, -0.202, 1, c.accent, false, 8);
+      const glove = closedLathe([
+        [0, 0.005], [0.027, -0.005], [0.042, -0.03], [0.042, -0.075], [0.038, -0.123], [0, -0.128],
+      ], 8, 1.35).scale(1, 0.98, 1);
+      add("hand" + side, glove, gloveColor, false);
+      if (a.hands === "iron") {
+        panel("fore" + side, [[-0.046, -0.045], [-0.035, 0.02], [0.035, 0.02], [0.046, -0.045], [0.03, -0.065], [-0.03, -0.065]], c.base, true, 0, -0.245, 0.044, 0.005, 0.007);
+      }
+      if (a.hands === "steel" || a.hands === "bk") {
+        panel("hand" + side, [[-0.03, -0.025], [0, 0.008], [0.03, -0.025], [0.02, -0.058], [-0.02, -0.058]], c.trim, true, 0, -0.04, 0.036, 0.003, 0.003);
+        for (const x of [-0.022, 0, 0.022]) {
+          panel("hand" + side, [[-0.009, -0.012], [0.009, -0.012], [0, 0.012]], c.base, true, x, -0.092, 0.038, 0.002, 0.002);
+        }
+        if (a.hands === "bk") panel("hand" + side, [[-0.018, -0.006], [0, 0.008], [0.018, -0.006]], c.accent, true, 0, -0.035, 0.041, 0.002, 0.002);
+      }
     }
   }
   if (a.feet) {
     const c = ARM_COL[a.feet];
-    for (const s of ["L", "R"]) {
-      b.part("shin" + s, cyl(0.074 * f, 0.08 * f, 0.27, 0, -0.29, 0, 10), c.base);
-      b.part("foot" + s, ell(0.063, 0.052, 0.132, 0, 0.0, 0.05, 8), a.feet === "leather" || a.feet === "hound" ? c.base : c.trim);
-      if (a.feet === "steel" || a.feet === "bk") b.part("foot" + s, box(0.09, 0.015, 0.1, 0, 0.04, 0.09), c.base);
+    const bootColor = a.feet === "iron" ? ARM_COL.leather.base : c.base;
+    for (const side of ["L", "R"]) {
+      if (a.feet !== "steel" && a.feet !== "bk") {
+        const shaft = closedLathe([
+          [0, -0.36], [0.043, -0.36], [0.05, -0.31], [0.058, -0.16], [0.065, -0.045],
+          [0.071, 0.025], [0.064, 0.045], [0.054, 0.02], [0.05, -0.19], [0.043, -0.32], [0, -0.36],
+        ], 10, 1.14).translate(0, 0, 0.03);
+        add("shin" + side, shaft, bootColor, false);
+        band("shin" + side, 0.062 / 1.12, 0.071 / 1.12, 0.022, 0.025, 1.14, c.trim, a.feet === "iron", 10);
+      }
+      const shoe = closedLathe([
+        [0, -0.023], [0.052, 0.002], [0.055, 0.05], [0.05, 0.103], [0.027, 0.148], [0, -0.023],
+      ], 8, 1.25).rotateX(Math.PI / 2).translate(0, -0.035, 0);
+      const shoeMetal = a.feet === "steel" || a.feet === "bk";
+      add("foot" + side, shoe, bootColor, shoeMetal);
+      if (a.feet === "iron") {
+        panel("shin" + side, [[-0.05, -0.11], [-0.04, 0.04], [0.04, 0.04], [0.05, -0.11], [0.033, -0.17], [-0.033, -0.17]], c.trim, true, 0, -0.14, 0.098, 0.006, 0.008);
+      }
+      if (a.feet === "hound") band("shin" + side, 0.065, 0.075, 0.035, 0.025, 1.14, c.accent, false, 8);
+      if (shoeMetal) {
+        for (const [z, width] of [[0, 0.048], [0.06, 0.044], [0.115, 0.032]] as const) {
+          const plate = curvedPlate([[-width, -0.014], [-width * 0.82, 0.014], [width * 0.82, 0.014], [width, -0.014]], 0.004, 0, 0.004);
+          plate.rotateX(Math.PI / 2).translate(0, 0.064, z + 0.015);
+          add("foot" + side, plate, c.base, true);
+        }
+        if (a.feet === "bk") {
+          const gilt = curvedPlate([[-0.015, -0.008], [0, 0.014], [0.015, -0.008]], 0.003, 0, 0.003);
+          gilt.rotateX(Math.PI / 2).translate(0, 0.069, 0.157);
+          add("foot" + side, gilt, c.accent, true);
+        }
+      }
     }
   }
 }

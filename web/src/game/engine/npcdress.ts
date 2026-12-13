@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import type { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
@@ -10,6 +11,10 @@ import { ff } from "../../ui/flags";
 import type { HumanLook } from "./rig";
 import { lowTier } from "./lowTier";
 import { mergeSkinnedParts } from "./partmerge";
+import { retargetClip } from "./retarget";
+import { clipGroundSpeed, gaitPick } from "./gait";
+
+export { gaitPick } from "./gait";
 
 /**
  * NPC dressing on the KayKit adventurer bodies (CC0). One body per person, a bare head swapped in for the hair
@@ -163,30 +168,106 @@ function dressG(plan: NpcPlan, body: ModelTemplate): Dressed {
   return { actor: a, pose: (p, dt) => poseGob(a, p, dt), dispose: () => {} };
 }
 
-/** Clip names on a Meshy NPC's own rig. `walk` is required; the rest fall back to a frozen first frame of `walk`. */
-export type MeshyClips = { walk: string; run?: string; idle?: string; greet?: string };
+/** Clip names on a Meshy NPC's own rig. `walk` is required; optional clips improve standing and actions. */
+export type MeshyClips = { walk: string; run?: string; idle?: string; greet?: string; talk?: string };
+
+const MESHY_DONORS = ["/models/shared_player_archer_a.glb", "/models/shared_npc_anim_talk.glb"];
+const retargetedMeshyClips = new Map<string, Promise<THREE.AnimationClip | undefined>>();
+const meshGaitSpeeds = new Map<string, Promise<{ walk: number; run?: number }>>();
+
+function retargetedMeshyClip(url: string, name: string, body: ModelTemplate): Promise<THREE.AnimationClip | undefined> {
+  const key = `${url}\0${name}`;
+  let pending = retargetedMeshyClips.get(key);
+  if (!pending) {
+    pending = (async () => {
+      for (const donorUrl of MESHY_DONORS) {
+        try {
+          const donor = await body2(donorUrl);
+          const clip = donor.clips.get(name);
+          if (clip) return retargetClip(donor.scene, clip, body.scene, { name });
+        } catch {
+          continue;
+        }
+      }
+      return undefined;
+    })();
+    retargetedMeshyClips.set(key, pending);
+  }
+  return pending;
+}
+
+function meshGaitSpeed(url: string, body: ModelTemplate, names: MeshyClips, clips: Map<string, THREE.AnimationClip>) {
+  let pending = meshGaitSpeeds.get(url);
+  if (!pending) {
+    pending = Promise.resolve().then(() => {
+      const walk = clips.get(names.walk);
+      if (!walk) return { walk: 0 };
+      const run = names.run ? clips.get(names.run) : undefined;
+      return {
+        walk: clipGroundSpeed(body.scene, walk),
+        run: run ? clipGroundSpeed(body.scene, run) : undefined,
+      };
+    }).catch(() => ({ walk: 0 }));
+    meshGaitSpeeds.set(url, pending);
+  }
+  return pending;
+}
 
 /**
- * A Meshy NPC body (MESHY-NPC-02): its own rig and clips, never the KayKit/Gobkit ones. The model
- * ships at its natural height and is fitted to the person's height; actions the model has no clip
- * for stand on the first frame of its walk, the way the static exorcist does in world/meshy20.ts.
+ * A Meshy NPC body (MESHY-NPC-02) keeps its own rig while missing clips are retargeted from shared donors.
  */
 export function dressMeshy(url: string, height: number, clips: MeshyClips): Promise<Dressed> {
-  return body2(url).then((body) => {
-    const a = new ModelActor(body, 1);
+  return body2(url).then(async (body) => {
+    const requested = new Set([clips.walk, clips.run, clips.idle, clips.greet, clips.talk].filter((name): name is string => !!name));
+    const extra = new Map<string, THREE.AnimationClip>();
+    await Promise.all([...requested].map(async (name) => {
+      if (body.clips.has(name)) return;
+      const clip = await retargetedMeshyClip(url, name, body);
+      if (clip) extra.set(name, clip);
+    }));
+    const template = { scene: body.scene, clips: new Map([...body.clips, ...extra]) };
+    const animationNames: MeshyClips = {
+      walk: clips.walk,
+      run: clips.run && template.clips.has(clips.run) ? clips.run : undefined,
+      idle: clips.idle && template.clips.has(clips.idle) ? clips.idle : undefined,
+      greet: clips.greet && template.clips.has(clips.greet) ? clips.greet : undefined,
+      talk: clips.talk && template.clips.has(clips.talk) ? clips.talk : undefined,
+    };
+    const rootSpeeds = await meshGaitSpeed(url, body, animationNames, template.clips);
+    const a = new ModelActor(template, 1);
     a.fit(height);
-    const stand = (dt: number) => a.pose(clips.walk, dt, 0, 1, 6);
+    const fitScale = a.root.scale.y;
+    const walkV = rootSpeeds.walk * fitScale;
+    const runV = rootSpeeds.run === undefined ? undefined : rootSpeeds.run * fitScale;
+    const stand = (dt: number) => a.pose(animationNames.walk, dt, 0, 1, 6);
+    let lastAction = "";
+    let talkElapsed = 0;
     const pose = (p: NpcPose, dt: number) => {
+      if (p.action === "talk") {
+        if (lastAction !== "talk") talkElapsed = 0;
+        else talkElapsed += dt;
+        lastAction = "talk";
+        if (animationNames.talk) {
+          if (animationNames.greet && talkElapsed < a.duration(animationNames.greet)) {
+            return a.pose(animationNames.greet, dt, talkElapsed / a.duration(animationNames.greet));
+          }
+          return a.pose(animationNames.talk, dt, undefined, 1);
+        }
+        return animationNames.idle ? a.pose(animationNames.idle, dt, undefined, 1, 6) : stand(dt);
+      }
+      lastAction = p.action;
       switch (p.action) {
-        case "talk":
-        case "cheer": return clips.greet ? a.pose(clips.greet, dt, undefined, 0.6, 6) : clips.idle ? a.pose(clips.idle, dt, undefined, 0.6, 6) : stand(dt);
+        case "cheer": return animationNames.greet ? a.pose(animationNames.greet, dt, undefined, 0.6, 6) : animationNames.idle ? a.pose(animationNames.idle, dt, undefined, 0.6, 6) : stand(dt);
         case "hammer":
         case "gather":
-        case "sweep": return clips.idle ? a.pose(clips.idle, dt, undefined, 0.8, 10) : stand(dt);
+        case "sweep": return animationNames.idle ? a.pose(animationNames.idle, dt, undefined, 0.8, 10) : stand(dt);
       }
-      if (p.move > 1.15 && clips.run) return a.pose(clips.run, dt, undefined, p.move / 1.45);
-      if (p.move > 0.08) return a.pose(clips.walk, dt, undefined, Math.max(0.5, p.move * 1.25));
-      if (clips.idle) a.pose(clips.idle, dt, undefined, 1, 6);
+      if (p.move > 0.08) {
+        const gait = gaitPick(p.move * 1.35, walkV, runV);
+        const name = gait.clip === "run" ? animationNames.run! : animationNames.walk;
+        return a.pose(name, dt, undefined, gait.rate);
+      }
+      if (animationNames.idle) a.pose(animationNames.idle, dt, undefined, 1, 6);
       else stand(dt);
     };
     return { actor: a, pose, dispose: () => {} };

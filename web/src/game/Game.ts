@@ -62,6 +62,7 @@ import { revealSurvey } from "./data/discovery";
 import { PORTALS, SHRINES, STATIONS, STATION_NAMES, ZONES, toWorld, zoneAt, type PortalDef, type Station, type ZoneId } from "./data/zones";
 import { buildOverworld, type NodeDef, type Overworld } from "./world/overworld";
 import { buildMeshy20 } from "./world/meshy20";
+import { buildBirchGroves } from "./world/birch_groves";
 import { heldModels } from "./play/weapons";
 import type { SeamNode } from "./world/nodes";
 import { ZONE_BUILDERS, type ZoneBuild, type ZoneEnv } from "./world/zone";
@@ -96,7 +97,7 @@ import { BEASTS, DEEDS, TIPS, freshCodex, loadCodex, nextTip, saveCodex, type Co
 import { REMATCH, RUMOURS, rematchCrowns, cardView, charmKey, charms, trophies, trophyLines, nextRumour, placesView, remark, studyNext, studyNotes, studyRank } from "./data/renown.ts";
 import type { Card, Charm, PlaceView } from "./data/renown.ts";
 import { MARKS, RANK_NAMES, makerHeal, makerReconcile, markBonuses, markBoon, markRank, markVs, marksView, type MarkView } from "./data/marks.ts";
-import { BUILD, BUILD_LIMIT, PLOT, emptyHomestead, homesteadBed, pieceKey, pieceKinds, piecePoint, piecesNear, pieceTier, placementIssue, price, removalIssue, snapPiece, storageOf, terrainIssue, type BuildAction, type Piece, type PieceKind } from "./systems/homestead";
+import { BUILD, BUILD_LIMIT, PLOT, emptyHomestead, homesteadBed, pieceKey, pieceKinds, piecePoint, pointInPlot, piecesNear, pieceTier, placementIssue, price, removalIssue, snapPiece, storageOf, terrainIssue, type BuildAction, type Piece, type PieceKind } from "./systems/homestead";
 import { BASE_STATION_REACH, baseStationForPiece } from "./data/base-stations";
 import { baseCraftLock, baseStationNeed, storedCount } from "./systems/base-craft";
 import { known as inBook, learn, learntLine, pieceKey as bookPiece, type Learnable } from "./systems/recipe-book";
@@ -1875,6 +1876,18 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     world.root.add(homeView.root);
     heldModels.hammer = quality !== "low";
     buildMeshy20(world.root, world.groundAt, world.col, quality);
+    buildBirchGroves(
+      world.root,
+      world.groundAt,
+      world.col,
+      (x, z) =>
+        world!.terrain.pathAt(x, z) <= 0.02 &&
+        world!.terrain.waterAt(x, z) <= 0.1 &&
+        !pointInPlot(x, z, 2) &&
+        ![[0, 0], [1.2, 0], [-1.2, 0], [0, 1.2], [0, -1.2]].some(([dx, dz]) => world!.col.hit(x + dx, z + dz, 1.0)) &&
+        !world!.nodes.some((n) => Math.hypot(n.x - x, n.z - z) < 3),
+      quality,
+    );
     zones.set("over", { root: world.root, groundAt: world.groundAt, blocked: world.inRiver, fires: world.fires, lamps: world.lamps, glows: [], nodes: world.nodes, anchors: world.anchors });
     loading = 0.6;
     push();

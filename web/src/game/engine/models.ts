@@ -6,6 +6,7 @@ import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js
 import { ktx2Plugin } from "./ktx2.ts";
 import type { DisposeLater } from "./dispose";
 import { foldBind, usedBones } from "./skin.ts";
+import { LOW_TIER_MODELS } from "./lowTier.ts";
 import { acquireRef, releaseRef, zeroAfterUse } from "./refcount.ts";
 import { meshy19Ktx2Urls } from "./meshy19.ts";
 import { meshy21Ktx2Urls } from "./meshy21.ts";
@@ -40,6 +41,9 @@ function ktx2CapableLoader(): Promise<GLTFLoader> {
 const KTX2_URLS = new Set([...meshy19Ktx2Urls(), ...meshy21Ktx2Urls()]);
 /** True when a URL must load through the KTX2-capable loader. */
 export const modelNeedsKtx2 = (url: string) => KTX2_URLS.has(url);
+
+// PERF-02: Low-tier stand-ins (lowTier.ts) carry their base model's embedded KTX2 texture.
+for (const u of Object.values(LOW_TIER_MODELS)) KTX2_URLS.add(u);
 
 export function loadModel(url: string): Promise<ModelTemplate> {
   const hit = pending.get(url);

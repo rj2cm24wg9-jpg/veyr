@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import type { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
 import { ADV, ADV_HEIGHT, ModelActor, loadAdventurer, loadModel, poseAdventurer, type ModelTemplate } from "./models";
 import type { DisposeLater } from "./dispose";
@@ -35,6 +36,7 @@ const glowMaterial = () => (glowMat ??= new THREE.MeshStandardMaterial({ color: 
 
 // ---------------------------------------------------------------------------------------------------------------
 // Adventurers 2.0 loading. These files hold KTX2 textures, so they need a KTX2 loader whatever the ktx2 flag says
+// They may also be Meshopt-compressed (EXT_meshopt_compression), like the Meshy NPC bodies.
 // (the flag governs the older bodies' optional atlas swap, engine/ktx2.ts). Until the game hands over its renderer,
 // or if the transcoder fails, `bodies2()` rejects and the 1.0 body is worn instead.
 
@@ -48,7 +50,7 @@ function bodies2(): Promise<GLTFLoader> {
   const r = renderer;
   return (loader2 ??= import("three/examples/jsm/loaders/KTX2Loader.js").then(({ KTX2Loader: K }) => {
     ktx2Loader = new K().setTranscoderPath(`${import.meta.env.BASE_URL}basis/`).setWorkerLimit(2).detectSupport(r);
-    return new GLTFLoader().setKTX2Loader(ktx2Loader);
+    return new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).setKTX2Loader(ktx2Loader);
   }));
 }
 const tpl2 = new Map<string, Promise<ModelTemplate>>();

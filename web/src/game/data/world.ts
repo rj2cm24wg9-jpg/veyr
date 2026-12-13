@@ -7,7 +7,7 @@ import type { ZoneId } from "./zones.ts";
 
 /** Loot rolls: [item, count, chance]. The server rolls these; clients only display them. */
 export const MOB_LOOT: Record<string, [string, number, number][]> = {
-  wolf: [["mat_bone", 1, 1], ["mat_leather", 1, 0.35]],
+  wolf: [["mat_bone", 1, 1], ["mat_leather", 1, 0.35], ["mat_meat", 1, 0.6]],
   goblin: [["mat_leather", 1, 0.8], ["mat_fibre", 2, 0.5], ["coin_crown", 3, 0.5]],
   redcap: [["mat_copper", 3, 1], ["cons_bandage", 1, 1], ["mat_leather", 2, 1], ["coin_crown", 25, 1]],
   soldier: [["cons_bandage", 1, 0.25]],
@@ -17,7 +17,7 @@ export const MOB_LOOT: Record<string, [string, number, number][]> = {
   bandit: [["coin_crown", 6, 0.9], ["mat_leather", 1, 0.4], ["cons_bread", 1, 0.2]],
   deserter: [["coin_crown", 14, 1], ["mat_iron", 1, 0.5], ["cons_draught", 1, 0.12]],
   hound: [["mat_meat", 1, 0.7], ["mat_leather", 1, 0.5], ["mat_bone", 1, 0.4]],
-  boar: [["mat_meat", 2, 1], ["mat_leather", 1, 0.6], ["mat_boar_haunch", 1, 0.5]],
+  boar: [["mat_meat", 2, 1], ["mat_leather", 1, 0.6], ["mat_boar_haunch", 1, 0.5], ["mat_bone", 1, 0.5]],
   blackwolf: [["mat_meat", 1, 0.6], ["mat_hound_hide", 1, 0.25], ["mat_bone", 1, 0.6]],
   kennel_hound: [["mat_hound_hide", 1, 0.6], ["mat_bone", 1, 0.5]],
   kennelmaster: [["coin_crown", 80, 1], ["mat_steel", 2, 1], ["cons_draught", 2, 1], ["mat_hound_hide", 3, 1]],

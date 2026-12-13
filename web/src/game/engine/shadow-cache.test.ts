@@ -1,0 +1,40 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import * as THREE from "three";
+import { ShadowCache } from "./shadow-cache.ts";
+
+test("Medium shadows cache an empty/static frustum and invalidate on caster, sun and zone changes", () => {
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera();
+  const light = new THREE.DirectionalLight();
+  light.position.set(0, 30, 30);
+  scene.add(light, light.target);
+  const cache = new ShadowCache();
+  const frame = (zone = "over") => {
+    scene.updateMatrixWorld();
+    const dirty = cache.needsUpdate(scene, camera, light, zone);
+    if (dirty) light.shadow.updateMatrices(light);
+    return dirty;
+  };
+  assert.equal(frame(), true);
+  assert.equal(frame(), false);
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.5), new THREE.MeshBasicMaterial());
+  mesh.castShadow = true;
+  scene.add(mesh);
+  assert.equal(frame(), true);
+  assert.equal(frame(), false);
+  mesh.rotation.y = 0.1;
+  assert.equal(frame(), true);
+  mesh.position.x = 1000;
+  assert.equal(frame(), true);
+  mesh.position.x += 1;
+  assert.equal(frame(), false);
+  light.target.position.x = 0.07;
+  assert.equal(frame(), true);
+  light.position.x += 1;
+  assert.equal(frame(), true);
+  assert.equal(frame("keep"), true);
+  assert.equal(frame("keep"), false);
+  cache.invalidate();
+  assert.equal(frame("keep"), true);
+});

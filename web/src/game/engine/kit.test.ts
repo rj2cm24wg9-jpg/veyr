@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
-import { Scatter } from "./kit.ts";
+import { grassGeo, Scatter } from "./kit.ts";
 
 // one chunk (size 64) centred at (32, 32) holding 10 instances
 function build() {
@@ -49,4 +49,38 @@ test("Scatter.cull: distance 0 hides everything (Low grass ring)", () => {
   sc.cull(32, 32, 100);
   assert.equal(mesh.visible, true);
   assert.equal(mesh.count, 10);
+});
+
+test("Medium grass culls tight bounds and reduces blades without dropping tufts", () => {
+  const geom = grassGeo(3, 14);
+  const sc = new Scatter([{ geo: geom, mat: new THREE.MeshBasicMaterial() }], 48);
+  sc.add(0, 0, -36);
+  sc.add(1, 0, -36);
+  const root = new THREE.Group();
+  sc.build(root);
+  const mesh = root.children[0] as THREE.InstancedMesh;
+  const camera = new THREE.PerspectiveCamera(60, 1, .1, 100);
+  camera.updateMatrixWorld();
+  const view = { frustum: new THREE.Frustum().setFromProjectionMatrix(camera.projectionMatrix), focalPixels: 320 };
+  sc.cull(0, 0, 40, view);
+  assert.equal(mesh.visible, true);
+  const tuples = [null, root, camera, geom, mesh.material, null] as unknown as Parameters<typeof mesh.onBeforeRender>;
+  mesh.onBeforeRender(...tuples);
+  assert.ok(geom.drawRange.count > 0 && geom.drawRange.count < geom.index!.count);
+  assert.equal(geom.drawRange.count % 18, 0);
+  assert.ok(mesh.count > 0);
+  mesh.onAfterRender(...tuples);
+  assert.equal(geom.drawRange.count, Infinity);
+  camera.rotateY(Math.PI);
+  camera.updateMatrixWorld();
+  view.frustum.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+  sc.cull(0, 0, 40, view);
+  assert.equal(mesh.visible, false);
+  sc.cull(0, 5, 40, view);
+  assert.equal(mesh.visible, false);
+  sc.cull(0, 0, 60);
+  assert.equal(mesh.visible, true);
+  mesh.onBeforeRender(...tuples);
+  assert.equal(geom.drawRange.count, Infinity);
+  mesh.onAfterRender(...tuples);
 });

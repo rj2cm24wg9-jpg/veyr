@@ -88,7 +88,7 @@ try {
   }
   const m1 = await music();
   check(fought && m1.track === "war_of_the_veyrmarch", `a fight brings in War of the Veyrmarch (${desc(m1)})`);
-  await page.waitForTimeout(6000);
+  await alone();
   const m2 = await music();
   const on2 = sounding(m2);
   check(m2.starts.war_of_the_veyrmarch === war0 + 1 && on2.length === 1 && on2[0].id === "war_of_the_veyrmarch", `it is the only piece sounding and was started once (${desc(m2)})`);
@@ -116,6 +116,7 @@ try {
   const m4 = await music();
   check(intro && king && m4.track === "the_grave_kings_awakening", `the Grave King's piece begins with his entrance (boss ${JSON.stringify((await V("bossState", "grave_king"))?.st)}; ${desc(m4)})`);
   await page.waitForTimeout(8000);
+  await alone();
   const m5 = await music();
   const on5 = sounding(m5);
   check(on5.length === 1 && on5[0].id === "the_grave_kings_awakening" && m5.starts.the_grave_kings_awakening === 1, `it is the only piece sounding and was started once (${desc(m5)})`);

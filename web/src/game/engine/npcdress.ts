@@ -7,6 +7,8 @@ import type { DisposeLater } from "./dispose";
 import { shade, type ClassicBody, type GobKey, type NpcPlan, type Prop } from "../play/npcplan";
 import { ff } from "../../ui/flags";
 import type { HumanLook } from "./rig";
+import { lowTier } from "./lowTier";
+import { mergeSkinnedParts } from "./partmerge";
 
 /**
  * NPC dressing on the KayKit adventurer bodies (CC0). One body per person, a bare head swapped in for the hair
@@ -204,6 +206,7 @@ function dress1(plan: NpcPlan, look: HumanLook, detail: 0 | 1): Promise<Dressed>
     const textures: THREE.Texture[] = [];
     if (detail > 0) paint(a, look, textures);
     fit(a, plan, look, detail, owned);
+    if (lowTier()) mergeSkinnedParts(a);
     return {
       actor: a,
       pose: (p: NpcPose, dt: number) => poseAdventurer(a, p, dt),

@@ -1347,10 +1347,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     stowSocketBone = null;
     stowSocketGroup = null;
     playerActor = null;
-    syncGear();
-    // realistic skin: the Meshy humanoid worn over the procedural rig (falls back to the procedural body)
+    // dispose the old skin first: syncGear hangs the shield off the skin's foreL anchor when
+    // one exists, and disposing after would orphan it on the detached old rig (MAINT-34)
     playerSkin?.dispose();
     playerSkin = null;
+    syncGear();
+    // realistic skin: the Meshy humanoid worn over the procedural rig (falls back to the procedural body)
     if (realSkinOn()) {
       const rig = playerRig;
       void loadGobkit(REAL_SKIN_URL).then((t) => {

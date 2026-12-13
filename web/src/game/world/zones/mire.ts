@@ -364,8 +364,9 @@ export function buildMire(env: ZoneEnv): ZoneBuild {
   });
   root.add(terrain.mesh);
 
-  const groundAt = (x: number, z: number) => Math.max(terrain.heightAt(x, z), deckAt(x - X, z));
-  buildMireBattlement(root, groundAt, col, X, CAUSEWAY);
+  const baseGround = (x: number, z: number) => Math.max(terrain.heightAt(x, z), deckAt(x - X, z));
+  const battlementAt = buildMireBattlement(root, baseGround, col, X, CAUSEWAY);
+  const groundAt = (x: number, z: number) => Math.max(baseGround(x, z), battlementAt(x, z));
   const onDeck = (x: number, z: number) => deckAt(x - X, z) > -Infinity;
   const H = (lx: number, lz: number) => groundAt(X + lx, lz);
   const waterAt = (x: number, z: number) => {

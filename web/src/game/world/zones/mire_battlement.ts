@@ -41,8 +41,9 @@ export function buildMireBattlement(
   col: Colliders,
   ox: number,
   path: readonly Point[],
-) {
-  if (npcQuality.detail === 0) return; // Low is already over budget and must not get heavier.
+): (x: number, z: number) => number {
+  const none = () => -Infinity;
+  if (npcQuality.detail === 0) return none; // Low is already over budget and must not get heavier.
 
   const placements = PLACEMENTS.flatMap((z) => {
     const p = placementAtZ(path, z);
@@ -60,9 +61,10 @@ export function buildMireBattlement(
         ),
       ),
     );
-    return [{ x: ox + p.x, z: p.z, y: maxGround - 0.18 + 0.04, nx, nz, yaw }];
+    return [{ x: ox + p.x, z: p.z, y: maxGround - 0.18 + 0.04, dx: p.dx, dz: p.dz, nx, nz, yaw }];
   });
 
+  let loaded = false;
   void loadGobkit(MODEL_URL).then((t) => {
     t.scene.traverse((o) => {
       const mesh = o as THREE.Mesh;
@@ -86,5 +88,17 @@ export function buildMireBattlement(
       col.box(p.x + p.nx * 1.5, p.z + p.nz * 1.5, 9, 0.5, p.yaw);
       col.box(p.x - p.nx * 1.5, p.z - p.nz * 1.5, 9, 0.5, p.yaw);
     }
+    loaded = true;
   }, () => {});
+
+  // The walkable deck top (0.12 m × 1.5) between the parapets, so feet stand on the stone, not the bank below it.
+  return (x, z) => {
+    if (!loaded) return -Infinity;
+    for (const p of placements) {
+      const along = (x - p.x) * p.dx + (z - p.z) * p.dz;
+      const across = (x - p.x) * p.nx + (z - p.z) * p.nz;
+      if (Math.abs(along) <= 4.5 && Math.abs(across) <= 1.35) return p.y + 0.18;
+    }
+    return -Infinity;
+  };
 }

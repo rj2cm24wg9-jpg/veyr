@@ -6,6 +6,7 @@ import type { GameApi, Hud, Look, Quality } from "./game/Game";
 import { LOAD_LIMIT } from "./game/rules";
 import { RANK_NAMES } from "./game/data/marks";
 import { Controls } from "./ui/Controls";
+import { Bindings } from "./ui/Bindings";
 import { Hotbar } from "./ui/Hotbar";
 import { ZoneLoading } from "./ui/ZoneLoading";
 import { Homestead } from "./ui/Homestead";
@@ -94,7 +95,7 @@ export default function App() {
       {api && hud && <Screens api={api} hud={hud} />}
       {loadingZone && <ZoneLoading zone={loadingZone} progress={booting ? hud?.loading : undefined} indeterminate={booting && !hud} />}
       <div className="vm-fade" style={{ opacity: hud?.fade ?? 0 }} />
-      {!loadingZone && hud?.mode !== "dead" && hud?.mode !== "map" && !hud?.home?.building && <div className="vm-rotate">Turn your phone sideways for the best view.</div>}
+      {!loadingZone && hud?.mode === "play" && !hud.home?.building && !hud.banner && !hud.tip && !hud.prompt && <div className="vm-rotate">Turn your phone sideways for the best view.</div>}
     </div>
   );
 }
@@ -259,7 +260,7 @@ function Main({ toOnline, toSingle, toSettings }: { toOnline: () => void; toSing
 function Settings({ hud, api, back }: { hud: Hud; api: GameApi; back: () => void }) {
   return (
     <div className="vm-panel-screen">
-      <div className="vm-panel">
+      <div className="vm-panel vm-game-menu">
         <div className="vm-panel-head">
           <h2>Settings</h2>
           <button className="vm-icon" onClick={back} aria-label="Back">
@@ -321,7 +322,7 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
         <p>
           Touch: left thumb moves (push to the edge to run), right thumb drags the view. Tap the sword for quick strikes, hold it for a heavy blow. Roll with the arrow. Hold the shield to block; block just as a blow lands to parry. The ring button holds the view on one foe; tap it again to let go.
         </p>
-        <p>Keyboard: WASD move, Shift run, mouse drag look, J or click attack (hold for heavy), Space roll, F block, Q Ember, E interact, H bandage, G steed (from level 5, outdoors), T hold a foe in view, I bag, Esc pause.</p>
+        <Bindings />
         <p>Gamepad{hud.pad ? " (connected)" : ""}: left stick move, right stick look, X or RB attack (hold for heavy), A roll, LB block, Y interact, LT Ember, D-pad up bandage, press the right stick to hold a foe in view, Back bag, Start pause.</p>
       </div>
       <div className="vm-field">
@@ -704,17 +705,14 @@ function Play({ api, hud }: { api: GameApi; hud: Hud }) {
       {hud.mode === "end" && <Ending api={api} hud={hud} />}
       {hud.mode === "pause" && (
         <div className="vm-panel-screen">
-          <div className="vm-panel">
+          <div className="vm-panel vm-game-menu">
             <div className="vm-panel-art" style={{ backgroundImage: `url(/art/zone-${hud.zone === "mine" ? "keep" : hud.zone}.webp)` }} />
             <div className="vm-panel-head">
               <h2>Paused</h2>
-              <button className="vm-icon" onClick={() => api.press("resume")} aria-label="Resume">
-                <Glyph name="close" size={22} />
-              </button>
             </div>
             {hud.online && !hud.online.solo && <WorldCodeRow hud={hud} />}
             <SettingsBody hud={hud} api={api} />
-            <div className="vm-row">
+            <div className="vm-row vm-menu-actions">
               <button className="vm-mbtn primary" onClick={() => api.press("resume")}>
                 Resume
               </button>
@@ -784,13 +782,13 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
   const sets = Object.entries(SET_BONUS).filter(([k, b]) => hud.items.filter((i) => i.equipped && i.set === k).length >= b.pieces);
   return (
     <div className="vm-panel-screen">
-      <div className="vm-panel bag">
+      <div className="vm-panel bag vm-game-menu">
         <div className="vm-panel-head">
-          <div className="vm-tabs">
-            <button className={tab === "bag" ? "on" : ""} onClick={() => setTab("bag")}>
+          <div className="vm-tabs" role="group" aria-label="Inventory and crafting">
+            <button className={tab === "bag" ? "on" : ""} aria-pressed={tab === "bag"} onClick={() => setTab("bag")}>
               Bag
             </button>
-            <button className={tab === "craft" ? "on" : ""} onClick={() => setTab("craft")}>
+            <button className={tab === "craft" ? "on" : ""} aria-pressed={tab === "craft"} onClick={() => setTab("craft")}>
               Craft {hud.station !== "hand" && <em>· {STATION_NAME[hud.station]}</em>}
             </button>
           </div>
@@ -830,7 +828,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
             <div className="vm-grid vm-scroll">
               {items.length === 0 && <p className="vm-sub vm-grid-note">Empty. Gather flint and wood in the forest.</p>}
               {items.map((i) => (
-                <button key={i.uid} className={`vm-item ${sel === i.uid ? "on" : ""} ${i.equipped ? "eq" : ""}`} style={{ borderColor: i.rarity !== "common" ? RARITY_COLOR[i.rarity as Rarity] : undefined }} onClick={() => setSel(i.uid)}>
+                <button key={i.uid} className={`vm-item ${sel === i.uid ? "on" : ""} ${i.equipped ? "eq" : ""}`} aria-label={i.name} aria-pressed={sel === i.uid} style={{ borderColor: i.rarity !== "common" ? RARITY_COLOR[i.rarity as Rarity] : undefined }} onClick={() => setSel(i.uid)}>
                   <ItemIcon id={i.id} size={38} />
                   {i.count > 1 && <b>{i.count}</b>}
                   {i.equipped && <em>E</em>}
@@ -1053,7 +1051,7 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
   const deeds = hud.codex?.deeds ?? [];
   return (
     <div className="vm-panel-screen">
-      <div className="vm-panel wide">
+      <div className="vm-panel wide vm-game-menu">
         <div className="vm-panel-head">
           <h2>Journal</h2>
           <button className="vm-icon" onClick={() => api.press("close")} aria-label="Close">

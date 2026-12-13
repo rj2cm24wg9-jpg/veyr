@@ -1,0 +1,144 @@
+# Veyrmarch — Devin to Claude handover (13 Dec 2026)
+
+Devin does not renew after 13 Dec 2026. Claude takes over the coding lane when its weekly
+allowance resets **Tue 15 Dec 2026 22:00**. Read `Docs/DEV_HANDBOOK.md` in the repo first,
+then this file. The Notion eight-stage master roadmap is the source of truth for what to build;
+local canonical copy: `~/workspace/goals/veyrmarch-game-keep-improving-it/files/VEYRMARCH_MASTER_ROADMAP_EXPANDED.md`.
+
+## State at handover (13 Dec 2026, ~18:00)
+
+- `origin/main` = **225fd63** (PR #72 uid fix). Live https://veyrmarch.vercel.app serves
+  **index-SMhDT6g6.js** (auto-deploys from main; verify the live entry asset changes after each merge).
+- **16 PRs merged on 13 Dec 2026**: settings persistence #57, hero scale #59, Boe music test #63,
+  Low wolf LOD #62, shield/skin #55, Low mesh-merge #69, crossfade timing #67, armour #68,
+  survival hunting #58, black-screen fix #70, CI speed-up #71, weapons #64, HUD slice 1 #65,
+  world environment #66, campfire recipes #61, uid fix #72.
+- Full day log: `~/workspace/goals/veyrmarch-game-keep-improving-it/hidden_files/devin-sunday-tracker.md`.
+
+## Open PRs — merge queue (one at a time, in this order)
+
+1. **PR #75** MESHY-LOADER-01 (NPC body loader Meshopt decode, 2 files: `npcdress.ts` +
+   `npcdress.loader.test.ts`). Core/MP-T0/benchmark pass; browser pending at handover.
+2. **PR #73** SURVIVAL-TREES-03 (axe-tier gated harvestable trees). Rebased to 99de1d6,
+   core/MP-T0/benchmark pass; browser pending at handover.
+3. **PR #76** HOMESTEAD-01 (homestead armour look mapping: bronze for brown wood, grey for
+   stone and metal, iron for the rest; no new colours). +31/−4, 890/890 tests in session;
+   MP-T0 failed, run in progress at handover — classify from the readable log.
+4. **PR #74** PERF-03 Fix A (free a zone's fires on unload; stops the per-reload
+   program/geometry leak). MP-T0 failed, run in progress at handover — classify from the
+   readable log. **Known caveat:** the soak test crashes deterministically at the mire step
+   (lap1:4) on BOTH main and the fix build; census-instrumentation dependent (passes without
+   `--census`). The crash is pre-existing, not a Fix A regression. Diagnostic findings were
+   being written into the PR description/comment at handover — read them before acting.
+5. **S8 Medium performance** — patch verified 891/891 against main 225fd63 (OutputPass merged
+   into GradeShader, shadow-map caching, Medium-only frustum culling and grass thinning;
+   SwiftShader-relative numbers only, never quote as device fps). Branch/PR being opened at
+   handover — check GitHub for it; if it never opened, the patch description is in the tracker.
+6. **S7 HUD slice 2** — patch clean, 888 tests, 2 files +228/−11, 568×320 overlaps now 0.
+   Branch/PR being opened at handover. 1280×720 and 1920×1080 layout checks were requested.
+7. **S5 hotbar H1/H4/H6** — patch in `ui/Hotbar.tsx` only, 17 checks pass (harness import must
+   be `harness.mjs`). Branch/PR being opened at handover.
+
+## Work pushed as WIP branches at handover (check GitHub; may not have landed)
+
+- **S2 WORLD-VEG-01** (vegetation batch + Hearthfen square props, from models already on main
+  only — do NOT wire toolkit assets from PR #56's branch). Verification was running ~1h42m;
+  birch-grove visual check may be inconclusive (after-high screenshots black/stale on headless).
+- **S3 armour-quality patch** (crude procedural armour boxes + hood through helm; was validating
+  in scratch) and **gloves/boots bone fix** (root defect: gloves/boots in `realskin.ts` name
+  child bones that do not exist, so their bones never move — glove covers only the first 6 cm of
+  a 19 cm hand, boot sits 8 cm too far back; fix changes only six entries, no art).
+- **S1 NPC talk-clip prep** (done in session, 916/916 tests; NPC audit: five walking NPCs have
+  walk/run, none idle, feet slide Hob +49%, Aldo +42%, Brannoc +30%, Harl +19%, run never plays).
+- **S5 black-frame browser test** (permanent Playwright test based on PR #70's 169-frame
+  verification: sample frames across Low/Medium/High, fail on any black or transparent frame;
+  was 16/22 checks).
+- **S4 starter-quest verdict** and any other survival scratch work.
+- **S6 soak diagnostic scripts** (pushed to the #74 branch as WIP).
+
+If a WIP branch never landed, the work is described in the tracker
+(`hidden_files/devin-sunday-tracker.md`) well enough to redo it without re-auditing.
+
+## Merge rule (non-negotiable)
+
+Merge only when checks are green, OR every remaining failure is proven from a **readable full log**
+to fail identically on main or be PR-independent. Never classify a CI failure from a withheld log
+(a run still in progress withholds its log — report it UNCLASSIFIED). Review actual diffs, not
+session reports. Merge one PR at a time, verify the live entry asset changes, then rebase the next.
+
+Known failure families (all fail identically on main; do not re-investigate):
+music-timing headless; music-fight entry-timeout on slow runners; MP-T0 join timeout / title-stick /
+scenario cap (MPT-07) / avatar visibility (MPT-02) / foe-HP sync (MPT-05) / reconnect timing;
+MP-T0 unimplemented-spec gaps (MPT-15 `n_locked`, MPT-08/09 n-scaling, events carry no id, only
+the killer gets XP/loot/quest credit); PGlite reload family; location-notice HUD defect on phone
+sizes and desktop re-entry (`web/scripts/zone-notice.mjs` — the notice sits mid-screen; nobody
+has fixed the notice itself yet); endings-step 30-minute timeout after assertions pass;
+Playwright harness errors; Amplify Gen 3 preview noise (fails in ~1s, not a required check).
+Benchmark failures are NOT assumed flakes — investigate those.
+
+## Older PR queue (after the Devin PRs)
+
+- **PR #54** MESHY-NPC-02 (15 NPCs, 5 walking): browser smoke failure verdict still owed
+  (step "smoke (title, new character, a swing, save, reload)"). Do not merge until settled.
+- **PR #52** creatures Batch A (6 Meshy creatures): MP-T0 verdict was flake, nothing on the
+  branch needs fixing; needs rebase onto current main + diff review. Creatures are NOT live.
+- **PR #45** MESHY-18 (8 Meshy models wired in): rebased at f72c07d; flag — pine and MESHY-19
+  birch both load on the same three wood nodes; needs an in-game look.
+- **PR #53** CHARSELECT-01 (draft): conflicts with main; fold in the blank-name fixes — server
+  must REJECT a blank name instead of silently substituting "Walker" (decided 13 Dec), duplicate
+  names forbidden, sideways notice fix. S5's `m1.patch` (placeholder text + save disabled when
+  empty) waits for #53 to merge, then a follow-up PR.
+- **PR #56** TOOLKIT-01 + **PR #50** Blender setup script: check overlap before merging both.
+  #56 gaps: Low before/after bench and in-game visual check not measured.
+- **PR #47** MP-10 Chapter II, **PR #49** lighting (root-cause over-bright fix, not blanket
+  darkening): both conflicting, need rebase + browser verdict.
+
+## Owed / pending decisions
+
+- **Supabase seed re-apply OWED after #58 and #61** (both changed `web/server/seed.sql`):
+  online realms lack the hunting/cooking content; single-player unaffected. Plan at
+  `hidden_files/supabase-apply-plan.md` (read before applying; note `seed.sql` cannot run as-is
+  through the dashboard http-extension route — strip the `begin;`/`commit;` wrapper lines).
+  Charlie was offered Route A (he runs it in the dashboard) vs Route B (Muse runs it with a
+  Secure Vault credential) on 13 Dec and has not answered. Do not nag repeatedly.
+- Charlie's direct in-game eyeball of the hero (post scale fix) still owed.
+- J2-2b patch awaits Charlie's plain-words yes.
+- Shields ownership (armour vs weapons stream) unresolved.
+- Location notice sits mid-screen on phone sizes — unfixed (S7's HUD work addressed overlaps,
+  not the notice itself).
+
+## Standing rules
+
+- **Decision delegation (7 Dec):** all Veyrmarch decisions are Muse's — merges, deploys, retries.
+  Only money, billing, security and genuinely ambiguous high-downside calls escalate to Charlie.
+- **Token economy:** lean prompts, one task per message, point at files, never restate the vision
+  or backlogs, never the same prompt to two sessions.
+- **Budgets:** graphics lifetime £20 (£0 spent, £0 first); audio absolute £0; Meshy generation
+  paused, never buy credits. **No Claude top-up** (Charlie, 12 Dec).
+- **Reuse:** permissive licences only (MIT, Apache 2.0, BSD, CC0) + Meshy CC BY 4.0 with
+  attribution in `CREDITS.md`. Check the licence file first, record source/licence in the PR.
+  Note: Quaternius is QAL v1.0, not CC0 — the asset register wrongly records five Quaternius
+  animals as CC0 and must be corrected.
+- **Vercel:** deploy ONLY to the veyrmarch project (`prj_oeaYJFmdFkvuggYEJEY0Mv6BZAyH`,
+  veyrmarch.vercel.app). Never the `veyr` or `web` projects. Git auto-deploy from main is proven;
+  manual CLI only if the new code is not live. Worktree deploys: `rm -rf` any existing `.vercel/`
+  then copy the main checkout's in, verify `project.json` before deploying.
+- **Roadmap:** improve the existing game, never restart; artwork first; no foundations without
+  visible playable improvements; maximum two open feature branches as a queue (already exceeded —
+  manage honestly, do not hide it); never sacrifice existing functionality for visuals.
+- **Small-coding lanes (AWS/Qwen, direct lane) are STOPPED** (Charlie, 13 Dec 06:31 — "they have
+  broken my game"). Do not restart without Charlie's explicit say-so.
+- **Lovable must not write game code.** Codex: not for performance or Meshy streams.
+- Protected files (never modify without explicit reason): `web/src/game/engine/textures.ts`,
+  `local-db.ts`, `schema.sql`, `main.ts`.
+- `/tmp` is a 512 MB tmpfs — put repo worktrees under `~/workspace/`, not `/tmp`.
+
+## Next work after the queue clears
+
+From the productivity backlog (next free slots): extend the asset gate beyond
+`check-assets.mjs` + `check-normals.mjs` (scale/orientation, missing UV/texture, material
+validation, skeleton/animation compatibility, weapon/armour attachment-point validation,
+licence/attribution records; auto-reject defective assets); land the permanent black-frame
+browser test (S5's WIP); save/reload PGlite bug still unassigned; then the next outstanding
+requirement from the eight-stage Notion roadmap. Tell every new session to read
+`Docs/DEV_HANDBOOK.md` first.

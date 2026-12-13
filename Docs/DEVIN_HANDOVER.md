@@ -211,3 +211,14 @@ Devin sessions; all six weapons are live via PR #64).
 - `hidden_files/cb02-part2-renumbered.patch` — likely superseded (CB-02 merged); verify before use.
 - J2-2b patch: `~/workspace/browser_downloads/sess-1898135228/browser-download-20261212T003253.326131239Z-0-0005-J2-2b-vm-homestead.patch`
   (25,478 bytes) — awaits Charlie's plain-words yes before applying.
+
+## Late notes (13 Dec ~19:28)
+
+- S2 left an open design question for its next world work: **well in Harrenvale vs move to
+  Hearthfen** — undecided; Claude/Charlie to settle when the Hearthfen square props work resumes.
+- S7 asked for a HUD slice-3 branch slot; told instead to push any slice-3 prep as a WIP branch
+  for Claude (Devin ends today). Check GitHub for a `devin/*hud*` WIP branch.
+- S3 was still working on the armour-tuck diagnosis at 19:10; check whether
+  `devin/1797184722-wip-armour-quality` advanced past 6838858.
+- S5's black-frame regression command was still running at 19:26 (1h20m); the WIP branch
+  `devin/1797185000-black-frame-test-wip` is already pushed either way.

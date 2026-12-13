@@ -11,6 +11,7 @@ import { buildPlacedLandmarks } from "../landmark-kit";
 import { Frame, barrel, crate, lamp, put, sack, type Ctx, type Glow } from "../props";
 import type { ZoneBuild, ZoneEnv } from "../zone";
 import { MIRE_NPCS } from "./mire_npcs";
+import { buildMireBattlement } from "./mire_battlement";
 
 /**
  * The Dark Mire: green-black water over drowned country, knee-deep almost everywhere, with
@@ -364,6 +365,7 @@ export function buildMire(env: ZoneEnv): ZoneBuild {
   root.add(terrain.mesh);
 
   const groundAt = (x: number, z: number) => Math.max(terrain.heightAt(x, z), deckAt(x - X, z));
+  buildMireBattlement(root, groundAt, col, X, CAUSEWAY);
   const onDeck = (x: number, z: number) => deckAt(x - X, z) > -Infinity;
   const H = (lx: number, lz: number) => groundAt(X + lx, lz);
   const waterAt = (x: number, z: number) => {

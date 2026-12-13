@@ -80,16 +80,21 @@ test("keyboard storage restores valid changes and discards invalid bindings", ()
   assert.deepEqual(parseBindings("not json"), {});
 });
 
-test("Space and Enter go to focused controls without suppressing gameplay on the canvas", () => {
-  const element = (tagName: string, isContentEditable = false) => ({ tagName, isContentEditable });
+test("Space and Enter activate menu controls but do not steal gameplay bindings from the HUD", () => {
+  const element = (tagName: string, isContentEditable = false) => ({ tagName, isContentEditable, closest: () => null });
   const canvas = element("CANVAS");
+  const button = element("BUTTON");
   for (const code of ["Space", "Enter", "NumpadEnter"]) {
-    for (const control of ["BUTTON", "INPUT", "SELECT", "TEXTAREA"].map(tag => element(tag)).concat(element("DIV", true))) {
-      assert.equal(isNativeControlKey(code, control, null), true);
-      assert.equal(isNativeControlKey(code, canvas, control), true);
+    assert.equal(isNativeControlKey(code, false, button, null), true);
+    assert.equal(isNativeControlKey(code, false, canvas, button), true);
+    assert.equal(isNativeControlKey(code, true, button, button), false);
+    assert.equal(isNativeControlKey(code, true, canvas, null), false);
+    assert.equal(isNativeControlKey(code, true, { ...button, closest: () => canvas as unknown as Element }, null), true);
+    for (const control of ["INPUT", "SELECT", "TEXTAREA"].map(tag => element(tag)).concat(element("DIV", true))) {
+      assert.equal(isNativeControlKey(code, true, control, null), true);
+      assert.equal(isNativeControlKey(code, true, canvas, control), true);
     }
-    assert.equal(isNativeControlKey(code, canvas, null), false);
   }
-  assert.equal(isNativeControlKey("Escape", element("BUTTON")), false);
+  assert.equal(isNativeControlKey("Escape", false, button), false);
   assert.ok(codes("dodge", {}).includes("Space"));
 });

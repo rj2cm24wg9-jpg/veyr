@@ -77,9 +77,13 @@ export function matches(action: Binding, code: string) {
   return codes(action).includes(code);
 }
 
-export function isNativeControlKey(code: string, ...elements: (Pick<HTMLElement, "tagName" | "isContentEditable"> | null)[]) {
+export function isNativeControlKey(code: string, inPlay: boolean, ...elements: (Pick<HTMLElement, "tagName" | "isContentEditable" | "closest"> | null)[]) {
   return (code === "Space" || code === "Enter" || code === "NumpadEnter") &&
-    elements.some(element => !!element && (element.isContentEditable || /^(BUTTON|INPUT|SELECT|TEXTAREA)$/.test(element.tagName)));
+    elements.some(element => !!element && (
+      element.isContentEditable ||
+      /^(INPUT|SELECT|TEXTAREA)$/.test(element.tagName) ||
+      (element.tagName === "BUTTON" && (!inPlay || !!element.closest(".vm-home-panel")))
+    ));
 }
 
 export function keyLabel(code: string) {

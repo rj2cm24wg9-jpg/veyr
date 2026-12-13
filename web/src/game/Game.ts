@@ -5701,7 +5701,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (e.repeat || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
     const target = e.target as HTMLElement | null;
     if (/^(INPUT|SELECT|TEXTAREA)$/.test(target?.tagName ?? "") ||
-        isNativeControlKey(e.code, target, document.activeElement as HTMLElement | null)) return;
+        isNativeControlKey(e.code, mode === "play", target, document.activeElement as HTMLElement | null)) return;
     if (mode === "map") {
       if (matches("map", e.code) || e.code === "Escape") press("close");
       return;

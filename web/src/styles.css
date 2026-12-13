@@ -3222,6 +3222,18 @@ html.vm-sheet-page body {
   .vm-hotbar ~ .vm-hud :is(.vm-top, .vm-boss) { top: calc(64px + var(--sat)); }
   .vm-tip { top: calc(160px + var(--sat)); }
 }
+@media (orientation: landscape) and (min-height: 461px) and (pointer: coarse) and (max-width: 760px) {
+  .vm-hotbar {
+    left: auto;
+    right: calc(12px + var(--sar));
+    transform: none;
+    max-width: calc(100vw - min(210px, 30vw) - 32px - var(--sal) - var(--sar));
+  }
+  .vm-hot-slot { flex-shrink: 1; }
+  .vm-hot-slot .vm-hot-icon svg { max-width: 100%; }
+  .vm-hotbar ~ .vm-hud .vm-topright { top: calc(56px + var(--sat)); }
+  .vm-hotbar ~ .vm-hud .vm-minimap-button { top: calc(106px + var(--sat)); }
+}
 /* landscape phone: the compass + objective move under the vitals (the top-docked hotbar owns the
    centre top), hints drop below the hotbar, and the prompt sits left of the lock and bandage
    buttons, clear of Ember */

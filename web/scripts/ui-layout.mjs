@@ -106,6 +106,32 @@ for (const [w, h, touch, ins] of SIZES) {
   const outside = got.filter((g) => g.l < ins[3] - 0.5 || g.t < ins[0] - 0.5 || g.r > w - ins[1] + 0.5 || g.b > h - ins[2] + 0.5).map((g) => g.q);
   ok(outside.length === 0, `${tag} every box is inside the safe area ${outside.join(", ")}`);
   ok(s.errors.length === 0, `${tag} no page errors ${s.errors.join(" | ")}`);
+  if (w === 1024) {
+    await s.page.setViewportSize({ width: 600, height: 480 });
+    const hit = await s.page.evaluate(() => {
+      const nav = document.querySelector(".vm-topright");
+      if (!nav) return false;
+      const existing = nav.querySelector('[aria-label="Journal"]');
+      const journal = existing ?? document.createElement("button");
+      if (!existing) {
+        journal.className = "vm-icon";
+        journal.setAttribute("aria-label", "Journal");
+        nav.querySelector('[aria-label="Bag"]')?.before(journal);
+      }
+      const slots = [...document.querySelectorAll(".vm-hot-slot")];
+      const navBox = nav.getBoundingClientRect();
+      const clear = journal.isConnected && slots.length === 8 && slots.every(slot => {
+        const r = slot.getBoundingClientRect();
+        const outsideNav = r.right <= navBox.left || r.left >= navBox.right ||
+          r.bottom <= navBox.top || r.top >= navBox.bottom;
+        return outsideNav && slot.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+      });
+      if (!existing) journal.remove();
+      return clear;
+    });
+    ok(hit, "600x480 touch navigation leaves all eight slot centres tappable");
+    await s.page.setViewportSize({ width: w, height: h });
+  }
   if (out) {
     const cdp = await s.ctx.newCDPSession(s.page);
     const { data } = await cdp.send("Page.captureScreenshot", { format: "png", fromSurface: true, optimizeForSpeed: true });

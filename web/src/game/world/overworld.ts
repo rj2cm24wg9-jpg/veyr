@@ -608,12 +608,14 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean }): Overwor
   flintSpots.forEach(([x, z], i) => mkNode("flint_" + i, "flint", x, z, 3));
   mkNode("wood_0", "wood", -9, 35, 3);
   const wood = NODE_DEFS.filter((d) => d.zone === "over" && d.kind === "wood" && d.x === undefined).slice(1);
-  nodes.push(...treeNodes(M, root, col, [[10.5, 37], [-13, 61], [21, 67], [-6.5, 88]].map(([x, z], i) => ({
-    d: wood[i], x, y: h(x, z), z,
-  }))));
-  nodes.push(...treeNodes(M, root, col, NODE_DEFS.filter((d) => d.zone === "over" && d.kind === "wood" && d.x !== undefined).map((d) => ({
-    d, x: d.x!, y: h(d.x!, d.z!), z: d.z!,
-  })), "oak"));
+  nodes.push(...treeNodes(M, root, col, [
+    ...[[10.5, 37], [-13, 61], [21, 67], [-6.5, 88]].map(([x, z], i) => ({
+      d: wood[i], x, y: h(x, z), z,
+    })),
+    ...NODE_DEFS.filter((d) => d.zone === "over" && d.kind === "wood" && d.x !== undefined).map((d) => ({
+      d, x: d.x!, y: h(d.x!, d.z!), z: d.z!,
+    })),
+  ]));
   for (const [i, [x, z]] of ([[-6.5, 31.5], [-16, 52], [11, 76], [25, 92], [-30, 102], [8, 24]] as [number, number][]).entries()) mkNode("fibre_" + i, "fibre", x, z, 3);
   for (const [i, [x, z]] of ([[15, 55], [-25, 75], [35, 121]] as [number, number][]).entries()) mkNode("stone_" + i, "stone", x, z, 3);
   const copperSpots = [creekAt(0, 2.3), creekAt(-31, 2.8), creekAt(22, -2.9), creekAt(46, 3)];

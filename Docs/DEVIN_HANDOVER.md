@@ -142,3 +142,63 @@ licence/attribution records; auto-reject defective assets); land the permanent b
 browser test (S5's WIP); save/reload PGlite bug still unassigned; then the next outstanding
 requirement from the eight-stage Notion roadmap. Tell every new session to read
 `Docs/DEV_HANDBOOK.md` first.
+
+## Last week's stranded branches (swept 13 Dec 2026, verified with `git cherry`)
+
+These branches hold commits whose content is NOT in main. Each needs a rebase onto current
+main, a diff review and CI before merging — and a content check first, because some may have
+landed via another route with tweaks (patch-id would differ). In rough value order:
+
+1. **`local/meshy-env-01`** — MESHY-ENV-01: 37 Meshy buildings/environment models integrated
+   (1 commit, b1e2ae8). The buildings stream's main output; never had a PR.
+2. **`codex/build-hotbar-followups`** — building/hotbar slot-choosing: assign any eligible item
+   to any of eight slots, clear slot, touch/mouse/keyboard, persist per character, keys 1–8/
+   wheel/click unchanged, no standalone heal button (3 commits). Worktree
+   `~/workspace/veyrmarch-build-hotbar-02`.
+3. **`claude/survival-01-hunger-food`** — SURVIVAL-01: hunger, food and cooking on the existing
+   systems (1 commit). Note: main currently has NO hunger stat (food restores health); the
+   roadmap wants hunger. Check overlap with the merged survival hunting/cooking first.
+4. **`claude/wildlife-01-living-ecosystem`** — WILDLIFE-01 living ecosystem (2 commits).
+5. **`codex/caves-01`** — caves work incl. server seed regeneration for mine spawns (4+ commits).
+   Roadmap: caves are the main ore destinations, tiered, tool-gated. Check seed overlap with the
+   owed Supabase re-apply before merging.
+6. **`claude/cool-galileo-aghj3e`** — PERF-FLICKER: fixes combat shader-compile stalls, lighting
+   pops, shadow shimmer and wasted GPU passes, plus bench validation (2 commits).
+7. **`claude/sharp-allen-5fgth3`** — ElevenLabs music for every biome and three boss fights
+   (2 commits). **Gate:** ElevenLabs commercial-use confirmation is still open — do not ship
+   until Charlie confirms the licence position.
+8. **Graphics batches** — `codex/graphics-batch2` (KTX2 decode fix + more), `codex/graphics-batch3`
+   (caves/seed), `codex/graphics-batch5` (weapons and mobs), `codex/graphics-batch7-weather`
+   (living weather; 1 of 2 commits already in main), `codex/graphics-batch8` (human base, rig
+   and locomotion), `codex/reuse-kiln-loom` (kiln props and loom materials). Verify each against
+   main before merging; the graphics transformation shipped through several routes.
+9. **`copilot/mineshut-followup`** — portal fix: don't treat solo local realm as shared for mine
+   gating (1 commit).
+10. **`devin/1797151555-shield-armour-swap`** — HERO-GEAR-01: keep the shield on an armour
+    change (1 commit, from Devin Session 3 before the shield PR merged).
+11. **`claude/wonderful-wright-ds9mib`** — character/creature/NPC models (5 commits, 9 Dec).
+    This is also the `veyr` Vercel project's (wrong) production branch — do not delete the
+    branch or the project until Charlie reviews the Vercel audit.
+
+Already landed — safe to ignore/delete after a sanity check: `claude/mp30-encounters`,
+`claude/skin-equipment-visible`, `claude/realistic-player-skin`, `codex/hud-overhaul-01`
+(5 of 6 commits in main; the 6th is a CI note, superseded by Devin's HUD work),
+`local/meshy-19-sources`, `local/meshy-20-sources`, `local/j1-2-maker`,
+`claude/gracious-dirac-pjt42m` (MESHY-19), `claude/meshy19-warlord-evidence` (screenshots/numbers).
+
+Staging only, never merge as a feature: `devin/assets-01` (game-ready weapons/bridge staged for
+Devin sessions; all six weapons are live via PR #64).
+
+## Worktree scratch worth knowing about (persists on the VM)
+
+- `~/workspace/veyrmarch-boss-anim/BOSS_AUDIT.md` — boss audit (boe, bram, cookie, finlay,
+  grave_king; do not force humanoid Mixamo onto non-humanoid bosses).
+- `~/workspace/veyrmarch-mixamo-anim/mixamo-proof/` + `web/public/models/shared_player_archer_a.glb`
+  — Mixamo retarget proof. Mixamo signs in with Google as b20ckc@gmail.com; no Adobe password.
+  Eleven animations were downloaded free on 12 Dec but the files were never located; retarget
+  onto the archer is pending. Ship clips baked into the game model only, never raw files.
+- `~/workspace/veyrmarch-hud-overhaul/` — Codex HUD lane leftovers (screenshots, visual-check
+  script); superseded by Devin's HUD slices.
+- `hidden_files/cb02-part2-renumbered.patch` — likely superseded (CB-02 merged); verify before use.
+- J2-2b patch: `~/workspace/browser_downloads/sess-1898135228/browser-download-20261212T003253.326131239Z-0-0005-J2-2b-vm-homestead.patch`
+  (25,478 bytes) — awaits Charlie's plain-words yes before applying.

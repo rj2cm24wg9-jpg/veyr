@@ -39,25 +39,30 @@ local canonical copy: `~/workspace/goals/veyrmarch-game-keep-improving-it/files/
 7. **S5 hotbar H1/H4/H6** — patch in `ui/Hotbar.tsx` only, 17 checks pass (harness import must
    be `harness.mjs`). Branch/PR being opened at handover.
 
-## Work pushed as WIP branches at handover (check GitHub; may not have landed)
+## Work pushed as WIP branches at handover (all verified on GitHub 13 Dec ~18:26)
 
-- **S2 WORLD-VEG-01** (vegetation batch + Hearthfen square props, from models already on main
-  only — do NOT wire toolkit assets from PR #56's branch). Verification was running ~1h42m;
-  birch-grove visual check may be inconclusive (after-high screenshots black/stale on headless).
-- **S3 armour-quality patch** (crude procedural armour boxes + hood through helm; was validating
-  in scratch) and **gloves/boots bone fix** (root defect: gloves/boots in `realskin.ts` name
-  child bones that do not exist, so their bones never move — glove covers only the first 6 cm of
-  a 19 cm hand, boot sits 8 cm too far back; fix changes only six entries, no art).
-- **S1 NPC talk-clip prep** (done in session, 916/916 tests; NPC audit: five walking NPCs have
-  walk/run, none idle, feet slide Hob +49%, Aldo +42%, Brannoc +30%, Harl +19%, run never plays).
-- **S5 black-frame browser test** (permanent Playwright test based on PR #70's 169-frame
-  verification: sample frames across Low/Medium/High, fail on any black or transparent frame;
-  was 16/22 checks).
-- **S4 starter-quest verdict** and any other survival scratch work.
-- **S6 soak diagnostic scripts** (pushed to the #74 branch as WIP).
-
-If a WIP branch never landed, the work is described in the tracker
-(`hidden_files/devin-sunday-tracker.md`) well enough to redo it without re-auditing.
+- **PR #77 WORLD-VEG-01** (`devin/world-veg-01`, 5a4702a) — Meshy birch groves by the creek,
+  instanced LOD chain, hidden on Low. Opened as a full PR, not just WIP. From models already on
+  main only — do NOT wire toolkit assets from PR #56's branch. Birch-grove visual check may be
+  inconclusive (after-high screenshots black/stale on headless).
+- **`devin/1797184722-wip-armour-quality`** (6838858) — armour-quality work; a crash was found
+  and fixed in session (tuck reads hero positions via getX/Y/Z; the GLB position attribute is
+  interleaved/quantised and raw `.array` crashed the live hero); hood/torso still unresolved.
+- **`devin/1797184722-wip-gloves-boots-bones`** (6484cf8) — gloves/boots bone fix (root defect:
+  gloves/boots in `realskin.ts` name child bones that do not exist, so their bones never move —
+  glove covers only the first 6 cm of a 19 cm hand, boot sits 8 cm too far back). Realskin tests
+  11/11, tsc clean; glove/boot shapes not yet redone.
+- **`devin/1797184774-npc-anim-wip`** (47d95ee) — NPC-ANIM-01: idle/talk/run + stride-matched gait
+  for the 5 walking Meshy NPCs, based on PR #54. NPC audit: five walking NPCs have walk/run,
+  none idle, feet slide Hob +49%, Aldo +42%, Brannoc +30%, Harl +19%, run never plays.
+- **`devin/1797185000-black-frame-test-wip`** (91f7899) — permanent black-frame browser test
+  (`scripts/black-frame.mjs`), unfinished; based on PR #70's 169-frame verification: sample
+  frames across Low/Medium/High, fail on any black or transparent frame.
+- **S6 soak diagnostic** — `web/scripts/zone-soak-diag.mjs` rides on the #74 branch as a WIP
+  commit (a1e2559); harmless (not a test file), merge as-is rather than burn a CI cycle.
+- **S4 starter-quest verdict** — ordered pushed as WIP at 17:58; not yet seen on GitHub at
+  18:26 (S4 was waiting on #73's CI). Check for a `devin/*starter*` or similar branch; if it
+  never landed, the verdict is described in the tracker well enough to redo.
 
 ## Merge rule (non-negotiable)
 

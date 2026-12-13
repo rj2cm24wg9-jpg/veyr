@@ -41,6 +41,7 @@ import { Beam, DecalPool, Flashes, Trail } from "./engine/fx";
 import { evictUnusedModels, loadModel, ModelActor, modelsLoading, poseAdventurer, setModelRenderer } from "./engine/models";
 import { setLowTierModels } from "./engine/lowTier";
 import { meshy19Url } from "./engine/meshy19";
+import { resolveWeapons01Held, weapons01Url } from "./engine/weapons01";
 import { initKtx2, ktx2Stats, sceneTextureStats } from "./engine/ktx2"; // GX-B02
 import { WATER, installHeightFog, rockGeo, shared } from "./engine/kit";
 import { makeMaterials } from "./engine/materials";
@@ -983,6 +984,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     swingTrail.update(dt, grip.localToWorld(_tb.copy(bladeBase)), grip.localToWorld(_tt.copy(bladeTip)), heavy ? 0xffc890 : 0xfff0dc, heavy ? 0.7 : 0.45);
   }
   let heldOff: THREE.Object3D | null = null;
+  let heldVisualSerial = 0;
 
   // camera
   let camYaw = 0;
@@ -1204,6 +1206,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       return;
     }
     const w = mainWeapon();
+    const serial = ++heldVisualSerial;
     if (heldMain) heldMain.parent?.remove(heldMain);
     heldMain = null;
     if (w.id !== "wpn_fists") {
@@ -1216,6 +1219,29 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         bladeTip.multiplyScalar(k);
         playerActor.handR.add(heldMain);
       } else playerRig.sockets.gripR.add(heldMain);
+      // WEAPONS-01: a Meshy model replaces the code-built one once loaded, as a clone of its scene (its own textured material)
+      const held = heldMain;
+      const held01 = resolveWeapons01Held(w);
+      if (held01) void loadModel(weapons01Url(held01.file)).then((tpl) => {
+        if (serial !== heldVisualSerial || heldMain !== held) return;
+        const model = new THREE.Group();
+        const body = tpl.scene.clone(true);
+        body.rotation.set(...held01.fit.rot);
+        body.scale.setScalar(held01.fit.scale);
+        body.position.set(...held01.fit.at);
+        body.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
+        model.add(body);
+        model.name = "held:" + held01.key;
+        measureBlade(model);
+        const k = 1 / (playerActor?.root.scale.x ?? 1);
+        model.scale.setScalar(k);
+        bladeBase.multiplyScalar(k);
+        bladeTip.multiplyScalar(k);
+        const hand = held.parent;
+        hand?.remove(held);
+        heldMain = model;
+        hand?.add(model);
+      }, () => {});
     }
     const shield = items.find((s) => s.equipped && ITEMS[s.def]?.moveset === "shield");
     const sh = !!shield;

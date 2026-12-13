@@ -1,6 +1,9 @@
 import { Armchair, Axe, Bed, Box, BrickWall, DoorOpen, Flag, Flame, Flower2, Hammer, House, Lamp, Layers, Package, RotateCw, Table, X } from "lucide-react";
 import type { GameApi, Hud } from "../game/Game";
 import { BUILD, pieceKinds } from "../game/systems/homestead";
+import { codes, keyLabel, type Binding } from "../game/bindings";
+
+const key = (action: Binding) => keyLabel(codes(action)[0]);
 
 const glyphs = { floor: Layers, wall: BrickWall, doorway: DoorOpen, roof: House, stairs: Layers, fence: BrickWall, chest: Box, campfire: Flame, bed: Bed, bench: Hammer,
   stone_floor: Layers, stone_wall: BrickWall, window: BrickWall, palisade: BrickWall, barrel: Package, strongbox: Box, table: Table, chair: Armchair,
@@ -32,7 +35,7 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
     </div>
   );
   if (!home.enabled) return <aside className="vm-home-entry">Personal homesteads are available in Single Player and do not sync to online realms.</aside>;
-  if (!home.building) return <button className="vm-home-entry vm-home-toggle" onClick={() => api.build("toggle")}><Hammer size={17} /> Homestead <kbd>{pad ? "L3" : "B"}</kbd></button>;
+  if (!home.building) return <button className="vm-home-entry vm-home-toggle" onClick={() => api.build("toggle")}><Hammer size={17} /> Homestead <kbd>{pad ? "L3" : key("build")}</kbd></button>;
   return (
     <>
       <div className="vm-home-reticle" aria-hidden="true" />
@@ -55,11 +58,11 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
         </div>
         <p className={`vm-build-status ${home.valid ? "is-valid" : ""}`}>{home.status || (home.removing ? "Ready to salvage" : "Ready to place")}</p>
         <div className="vm-build-actions">
-          <button aria-label="Rotate" onClick={() => api.build("rotate")}><RotateCw size={15} /> Rotate <kbd>{pad ? "Y" : "R"}</kbd></button>
-          <button aria-label="Salvage mode" aria-pressed={home.removing} onClick={() => api.build("removal")}><Axe size={15} /> Salvage <kbd>X</kbd></button>
-          <button aria-label={home.removing ? "Remove piece" : "Place piece"} disabled={!home.valid || home.busy} onClick={() => api.build("place")}>{home.removing ? "Remove" : "Place"} <kbd>{pad ? "A" : "E"}</kbd></button>
+          <button aria-label="Rotate" onClick={() => api.build("rotate")}><RotateCw size={15} /> Rotate <kbd>{pad ? "Y" : key("rotate")}</kbd></button>
+          <button aria-label="Salvage mode" aria-pressed={home.removing} onClick={() => api.build("removal")}><Axe size={15} /> Salvage {!pad && <kbd>{key("salvage")}</kbd>}</button>
+          <button aria-label={home.removing ? "Remove piece" : "Place piece"} disabled={!home.valid || home.busy} onClick={() => api.build("place")}>{home.removing ? "Remove" : "Place"} <kbd>{pad ? "A" : key("place")}</kbd></button>
         </div>
-        <small className="vm-build-help">{pad ? "Right stick to aim · ← / → pick" : "Aim and click to place · [ / ] pick"}</small>
+        <small className="vm-build-help">{pad ? "Right stick to aim · ← / → pick" : `Aim and click to place · ${key("previous")} / ${key("next")} pick`}</small>
       </section>
     </>
   );

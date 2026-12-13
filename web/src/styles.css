@@ -2552,6 +2552,21 @@ input {
   min-height: 0;
   overscroll-behavior: contain;
 }
+.vm-bindings summary { cursor: pointer; color: var(--gold); }
+.vm-bindings fieldset {
+  min-width: 0;
+  margin: var(--sp-2) 0;
+  padding: var(--sp-2);
+  border: 1px solid var(--c-line);
+}
+.vm-binding-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding-block: var(--sp-1);
+}
+.vm-binding-row button { min-height: 44px; }
 .vm-home-panel .vm-build-actions button:last-child {
   color: #21160c;
   background: linear-gradient(180deg, #f0cb78, #c8913a);

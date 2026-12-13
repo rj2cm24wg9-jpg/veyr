@@ -1,4 +1,5 @@
 import { createPassCounter, createPerfHud } from "./engine/perfhud";
+import { codes, matches, type Binding } from "./bindings";
 import { attribute, own, tag, tagOf, tagRest } from "./engine/tag";
 import { selectDisposable, type Disposable, type DisposeLater, type DisposeResource } from "./engine/dispose";
 import { rng, seedRng } from "./engine/rng";
@@ -1016,6 +1017,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let stickX = 0;
   let stickY = 0;
   const keys = new Set<string>();
+  const heldBinding = (action: Binding) => codes(action).some(code => keys.has(code));
+  const releases = new Map<string, "attackUp" | "blockUp">();
 
   // projectiles
   const bolts: Projectile[] = [];
@@ -4908,10 +4911,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     // input
     let ix = stickX + padX;
     let iy = stickY + padY;
-    if (keys.has("KeyW") || keys.has("ArrowUp")) iy += 1;
-    if (keys.has("KeyS") || keys.has("ArrowDown")) iy -= 1;
-    if (keys.has("KeyD") || keys.has("ArrowRight")) ix += 1;
-    if (keys.has("KeyA") || keys.has("ArrowLeft")) ix -= 1;
+    if (heldBinding("forward")) iy += 1;
+    if (heldBinding("back")) iy -= 1;
+    if (heldBinding("right")) ix += 1;
+    if (heldBinding("left")) ix -= 1;
     const mag = Math.min(1, Math.hypot(ix, iy));
     const playing = mode === "play" && !P.dead && !chestKey;
     const fy = Math.sin(camYaw);
@@ -5007,7 +5010,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (riding && (P.dead || online || ZONES[P.zone].indoor)) dismount();
     // movement
     // with the view held on a foe you circle it at a walk; Shift still breaks into a run
-    const sprintWant = (mag > 0.92 && !lockOn) || keys.has("ShiftLeft") || keys.has("ShiftRight");
+    const sprintWant = (mag > 0.92 && !lockOn) || heldBinding("sprint");
     P.sprint = !riding && sprintWant && (!inCombat || P.stam > 5) && P.action === "none" && !P.blocking;
     // in the saddle a gallop is free on an open road; with foes about it tires you like a run
     const gallop = riding && sprintWant && (!inCombat || P.stam > 5);
@@ -5695,23 +5698,23 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   // ------------------------------------------------------------ input
   const onKeyDown = (e: KeyboardEvent) => {
-    if (e.repeat) return;
+    if (e.repeat || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
     if (/^(INPUT|SELECT|TEXTAREA)$/.test((e.target as HTMLElement)?.tagName)) return;
     if (mode === "map") {
-      if (e.code === "KeyM" || e.code === "Escape") press("close");
+      if (matches("map", e.code) || e.code === "Escape") press("close");
       return;
     }
     if (chestKey) {
       if (e.code === "Escape") build("closeChest");
       return;
     }
-    if (e.code === "KeyB") { build("toggle"); return; }
+    if (matches("build", e.code) && mode === "play") { build("toggle"); return; }
     if (building) {
-      if (e.code === "KeyR") { build("rotate"); return; }
-      if (e.code === "KeyX") { build("removal"); return; }
-      if (e.code === "KeyE") { build("place"); return; }
-      if (e.code === "BracketRight") { build("next"); return; }
-      if (e.code === "BracketLeft") { build("previous"); return; }
+      if (matches("rotate", e.code)) { build("rotate"); return; }
+      if (matches("salvage", e.code)) { build("removal"); return; }
+      if (matches("place", e.code)) { build("place"); return; }
+      if (matches("next", e.code)) { build("next"); return; }
+      if (matches("previous", e.code)) { build("previous"); return; }
       if (e.code === "Escape") { build("toggle"); return; }
     }
     if (e.code.startsWith("Digit")) {
@@ -5728,46 +5731,54 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (mode === "title" || mode === "create" || mode === "loading") {
       if (e.code === "Tab" || e.code === "Enter" || e.code === "Space") return;
     }
-    keys.add(e.code);
-    if (e.code === "KeyJ") press("attackDown");
-    if (e.code === "KeyK" || e.code === "Space") {
-      if (e.code === "Space" && mode === "dead") {
-        e.preventDefault();
-        if (P.deadT >= 0.45) press("wake");
-        return;
-      }
-      press("dodge");
+    if (mode === "play") keys.add(e.code);
+    if (!building && mode === "play" && matches("attack", e.code)) {
+      releases.set(e.code, "attackUp");
+      press("attackDown");
     }
+    if (e.code === "Space" && mode === "dead") {
+      e.preventDefault();
+      if (P.deadT >= 0.45) press("wake");
+      return;
+    }
+    if (matches("dodge", e.code)) press("dodge");
     if (e.code === "Enter" && mode === "dead") {
       e.preventDefault();
       press("wake");
       return;
     }
-    if (e.code === "KeyE") press("interact");
-    if (e.code === "KeyF") press("blockDown");
-    if (e.code === "KeyQ") press("ember");
-    if (e.code === "KeyI" || e.code === "Tab") {
+    if (!building && matches("interact", e.code)) press("interact");
+    if (!building && mode === "play" && matches("block", e.code)) {
+      releases.set(e.code, "blockUp");
+      press("blockDown");
+    }
+    if (!building && matches("ember", e.code)) press("ember");
+    if (matches("bag", e.code) && (mode === "play" || (mode === "bag" && e.code !== "Tab"))) {
       e.preventDefault();
       press("bag");
     }
-    if (e.code === "KeyM") {
+    if (matches("map", e.code)) {
       if (mode === "play") openMap(null);
     }
-    if (e.code === "KeyH") press("heal");
-    if (e.code === "KeyG") press("steed");
-    if (e.code === "KeyR" && ff("cb16")) press("swap");
-    else if (e.code === "KeyT" || e.code === "KeyR") press("lock");
-    if (e.code === "KeyZ") press("lockLeft");
-    if (e.code === "KeyX") press("lockRight");
+    if (matches("heal", e.code)) press("heal");
+    if (matches("steed", e.code)) press("steed");
+    if (!building && mode === "play") {
+      if (e.code === "KeyR" && ff("cb16")) press("swap");
+      else if (matches("lock", e.code) || e.code === "KeyR") press("lock");
+      if (matches("lockLeft", e.code)) press("lockLeft");
+      if (matches("lockRight", e.code)) press("lockRight");
+    }
     if (e.code === "Escape") press(mode === "play" ? "pause" : "close");
   };
   const onKeyUp = (e: KeyboardEvent) => {
     keys.delete(e.code);
-    if (e.code === "KeyJ") press("attackUp");
-    if (e.code === "KeyF") press("blockUp");
+    const release = releases.get(e.code);
+    releases.delete(e.code);
+    if (release) press(release);
   };
   const onBlur = () => {
     keys.clear();
+    releases.clear();
     stickX = stickY = 0;
     P.blocking = false;
     P.holding = false;

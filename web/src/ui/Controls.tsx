@@ -2,6 +2,7 @@ import { HEAL_CAP, isHeal } from "../game/rules";
 import { useEffect, useRef, useState, type PointerEvent as RPE } from "react";
 import type { GameApi, Hud, Press } from "../game/Game";
 import { Glyph } from "./icons";
+import { codes, keyLabel } from "../game/bindings";
 
 /**
  * Touch controls: a floating stick on the left half, drag-to-look on the right half,
@@ -127,7 +128,7 @@ export function Controls({ api, hud }: { api: GameApi; hud: Hud }) {
           <button className="vm-btn vm-prompt" {...btn("interact")}>
             <Glyph name={promptIcon as "hand"} size={22} />
             <span>{hud.prompt}</span>
-            {!hud.pad && <kbd aria-hidden="true">E</kbd>}
+            {!hud.pad && <kbd aria-hidden="true">{keyLabel(codes("interact")[0])}</kbd>}
           </button>
         )}
         <button className={`vm-btn vm-attack ${hud.charge > 0 ? "is-charging" : ""}`} {...btn("attackDown", "attackUp")} aria-label="Attack">

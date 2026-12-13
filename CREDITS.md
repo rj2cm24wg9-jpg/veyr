@@ -28,6 +28,12 @@ Basis: owner's library-plus-Terms policy decision of 11 Dec 2026 14:38 plus Mesh
 
 - shared_player_archer_a.glb — the player hero (local player and remote players): Meshy low-poly archer, Blender-decimated 8,088 → 4,043 tris, one 2048 px texture re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres; 11 Mixamo clips (Idle_6, Idle_11, Walking, Running, Dead, Double_Combo_Attack, Left_Slash, Right_Hand_Sword_Slash, Draw_and_Shoot_from_Back, Fall_Dead_from_Abdominal_Injury, dying_backwards). Local player wears it as the RealSkin (engine/realskin.ts retarget); remote players use engine/models.ts (loadMeshyPlayer / makeMeshyPlayer / poseMeshyPlayer) and play/remote.ts dress.
 
+## 3D models — Meshy (CC BY 4.0) — WORLD-ENV-01
+
+Model created with Meshy – CC BY 4.0 License
+
+- shared_building_stone_bridge.glb — two crenellated stone battlement stretches on the Dark Mire causeway, approaching the Black Keep; hidden on Low.
+
 ## 3dassets.dev, "Swords, Shields and Melee Arms" (CC0 1.0)
 
 Not required by the licence; credited anyway. AI-generated models (Muse Spark via T3 Code), pack licence label "CC0 1.0 Universal",

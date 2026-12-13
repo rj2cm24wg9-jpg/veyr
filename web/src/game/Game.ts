@@ -2007,6 +2007,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (!p) {
       p = (async () => {
         const builder = await load();
+        npcQuality.detail = quality === "low" ? 0 : 1; // zone builders read it too (mire_battlement.ts)
         const b = await builder(zoneEnv(z));
         b.root.visible = P.zone === z;
         tagRest(b.root, "prop");

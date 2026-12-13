@@ -6,7 +6,7 @@
     "dev": "vite --host 0.0.0.0 --port 5173",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 0.0.0.0 --port 4173",
-    "test": "node scripts/run-tests.mjs",
+    "test": "node --experimental-strip-types --test \"src/**/*.test.ts\" \"server/**/*.test.mjs\" \"scripts/**/*.test.mjs\"",
     "zone-soak": "node scripts/zone-soak.mjs",
     "build:textures": "node scripts/build-textures.mjs",
     "check:assets": "node scripts/check-assets.mjs && npm run check:normals",

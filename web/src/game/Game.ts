@@ -2574,6 +2574,15 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       find?.root.parent?.remove(find.root);
       findMeshes.delete(f.id);
     }
+    // a zone's fires live in fireLayer's own scenes, so removing build.root never frees them: release
+    // them here, or every unload/reload leaks their ember and flame resources and stale fires keep the
+    // visible-fire slots.
+    for (let i = fireEntries.length - 1; i >= 0; i--) {
+      if (fireEntries[i].zone !== z) continue;
+      fireEntries[i].fire.dispose();
+      fireEntries.splice(i, 1);
+    }
+    fireCacheZone = null;
     deferInstancedMeshes(build.root);
     collectResources(build.root, resources);
     world!.col.drop(z);

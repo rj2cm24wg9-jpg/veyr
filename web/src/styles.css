@@ -1298,6 +1298,15 @@ input {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.vm-prompt kbd {
+  padding: 2px 5px;
+  border: 1px solid currentColor;
+  border-radius: var(--r-sm);
+}
+.vm-prompt svg { flex-shrink: 0; }
+@media (pointer: coarse) {
+  .vm-prompt kbd { display: none; }
+}
 @keyframes vm-bob {
   50% {
     transform: translateY(-3px);
@@ -3187,11 +3196,12 @@ html.vm-sheet-page body {
   .vm-objective { text-align: left; }
   .vm-tip {
     top: calc(102px + var(--sat));
+    width: min(230px, 28vw);
   }
   .vm-prompt {
     right: 240px;
     bottom: 112px;
-    max-width: 180px;
+    max-width: min(250px, calc(100vw - 310px - var(--sal) - var(--sar)));
   }
   .vm-banner {
     top: 27%;
@@ -3207,13 +3217,9 @@ html.vm-sheet-page body {
      lane on a short landscape screen, so it waits for portrait. The build toggle stays. */
   .vm-home-entry:not(.vm-home-toggle) { display: none; }
   .vm-home-entry.vm-home-toggle {
-    /* HUD-01: the toggle used to sit at bottom 96px, on top of the resting joystick —
-       and the ghost IS the joystick (Controls.tsx: onPointerDown starts movement), so
-       the button stole the top half of the movement control. It now docks under the
-       minimap with the other icon controls, clear of the toast, prompt and boss bar. */
     left: auto;
-    right: calc(12px + var(--sar));
-    top: calc(160px + var(--sat));
+    right: calc(220px + var(--sar));
+    top: calc(8px + var(--sat));
     bottom: auto;
   }
 }

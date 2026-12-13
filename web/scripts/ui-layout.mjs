@@ -3,7 +3,7 @@
 // Stands by a cache with a foe near, so that the prompt, a hint and the objective are all up, then
 // compares bounding boxes at 390×844 and 844×390 with notch insets, and at 1280×720 and 1920×1080.
 // 568×320 (the narrowest landscape phone) runs only with --only: it still has overlaps, with or without the flag.
-import { mkdirSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { arg, open } from "./lib/harness.mjs";
 
@@ -59,10 +59,17 @@ for (const [w, h, touch, ins] of SIZES) {
     if (x > 1 && y > 1) hits.push(`${a.q}×${b.q} ${Math.round(x)}×${Math.round(y)}px`);
   }
   ok(hits.length === 0, `${tag} no two HUD boxes overlap ${hits.join(", ")}`);
+  const promptFits = await s.page.locator(".vm-prompt span").evaluateAll((labels) =>
+    labels.every((label) => label.scrollWidth <= label.clientWidth + 1));
+  if (tag === "844x390") ok(promptFits, `${tag} the interaction prompt fits without truncation`);
   const outside = got.filter((g) => g.l < ins[3] - 0.5 || g.t < ins[0] - 0.5 || g.r > w - ins[1] + 0.5 || g.b > h - ins[2] + 0.5).map((g) => g.q);
   ok(outside.length === 0, `${tag} every box is inside the safe area ${outside.join(", ")}`);
   ok(s.errors.length === 0, `${tag} no page errors ${s.errors.join(" | ")}`);
-  if (out) await s.page.screenshot({ path: join(out, `layout-${tag}${flag ? "" : "-off"}.png`) });
+  if (out) {
+    const cdp = await s.ctx.newCDPSession(s.page);
+    const { data } = await cdp.send("Page.captureScreenshot", { format: "png", fromSurface: true, optimizeForSpeed: true });
+    writeFileSync(join(out, `layout-${tag}${flag ? "" : "-off"}.png`), Buffer.from(data, "base64"));
+  }
   await s.browser.close();
 }
 process.exit(bad ? 1 : 0);

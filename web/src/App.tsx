@@ -94,7 +94,7 @@ export default function App() {
       {api && hud && <Screens api={api} hud={hud} />}
       {loadingZone && <ZoneLoading zone={loadingZone} progress={booting ? hud?.loading : undefined} indeterminate={booting && !hud} />}
       <div className="vm-fade" style={{ opacity: hud?.fade ?? 0 }} />
-      {!loadingZone && hud?.mode !== "dead" && hud?.mode !== "map" && !hud?.home?.building && <div className="vm-rotate">Turn your phone sideways for the best view.</div>}
+      {!loadingZone && hud?.mode === "play" && !hud.home?.building && !hud.banner && !hud.tip && !hud.prompt && <div className="vm-rotate">Turn your phone sideways for the best view.</div>}
     </div>
   );
 }

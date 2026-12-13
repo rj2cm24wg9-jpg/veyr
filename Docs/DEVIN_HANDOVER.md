@@ -230,5 +230,5 @@ Devin sessions; all six weapons are live via PR #64).
   (reduced run, not the full 25). The test itself is on
   `devin/1797185000-black-frame-test-wip`; finishing it to the full suite is Claude's.
 - S4's starter-quest verdict branch never appeared; redo from the tracker description.
-- Check GitHub once more for any late WIP pushes (S3 armour-quality past 6838858,
-  S7 HUD slice-3 prep) before starting.
+- S7's HUD slice-3 prep IS pushed: `devin/hud-overhaul-03-wip` at 17fb4c6 (confirmed 22:31).
+- Check GitHub once more for any late WIP pushes (S3 armour-quality past 6838858) before starting.

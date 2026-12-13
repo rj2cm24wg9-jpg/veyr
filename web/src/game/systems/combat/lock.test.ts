@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { screenX, switchTarget, type Foe } from "./lock.ts";
-import { codes } from "../../bindings.ts";
+import { bindingIssue, codes, parseBindings } from "../../bindings.ts";
 
 const P = { x: 0, z: 0 };
 // camera yaw 0 looks along +z; screen right is -x (the movement code's convention)
@@ -59,4 +59,23 @@ test("Game.ts binds Z/X, the wheel and a right-stick flick to a switch that only
   assert.deepEqual(codes("lockLeft", {}), ["KeyZ"]);
   assert.deepEqual(codes("lockRight", {}), ["KeyX"]);
   assert.ok(src.includes('matches("lockLeft", e.code)') && src.includes('matches("lockRight", e.code)') && src.includes('addEventListener("wheel"'));
+});
+
+test("keyboard defaults retain alternate keys and custom bindings replace them", () => {
+  assert.deepEqual(codes("forward", {}), ["KeyW", "ArrowUp"]);
+  assert.deepEqual(codes("forward", { forward: "KeyU" }), ["KeyU"]);
+});
+
+test("keyboard conflicts follow gameplay contexts and preserve reserved shortcuts", () => {
+  assert.equal(bindingIssue("place", "KeyE", {}), "");
+  assert.equal(bindingIssue("lockRight", "KeyX", {}), "");
+  assert.match(bindingIssue("place", "KeyW", {}), /Move forward/);
+  assert.match(bindingIssue("attack", "Digit2", {}), /reserved/);
+  assert.match(bindingIssue("attack", "KeyR", {}), /reserved/);
+});
+
+test("keyboard storage restores valid changes and discards invalid bindings", () => {
+  assert.deepEqual(parseBindings('{"attack":"KeyU","bag":"Digit2","unknown":"KeyP"}'), { attack: "KeyU" });
+  assert.deepEqual(parseBindings('{"forward":"Escape","attack":"KeyW"}'), {});
+  assert.deepEqual(parseBindings("not json"), {});
 });

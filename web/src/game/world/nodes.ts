@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { tag } from "../engine/tag";
-import { flatten, flowerGeo, grassGeo, mushroomGeo, prep, rockGeo, stumpGeo, tint, treeGeo } from "../engine/kit";
+import { flatten, flowerGeo, grassGeo, mushroomGeo, prep, rockGeo, stumpGeo, tint, treeGeo, type TreeKind } from "../engine/kit";
 import type { Mats } from "../engine/materials";
 import { rng } from "../engine/noise";
 import { ZONES } from "../data/zones.ts";
@@ -110,9 +110,9 @@ export function makeNode(M: Mats, root: THREE.Object3D, col: Colliders, d: NodeD
   return { id: d.id, kind: d.kind, item: d.item, tier: d.tier, seal: d.seal, x, z, y, max: d.max, mesh: holder };
 }
 
-export function treeNodes(M: Mats, root: THREE.Object3D, col: Colliders, trees: readonly { d: NodeData; x: number; y: number; z: number }[]): NodeDef[] {
+export function treeNodes(M: Mats, root: THREE.Object3D, col: Colliders, trees: readonly { d: NodeData; x: number; y: number; z: number }[], kind: TreeKind = "young"): NodeDef[] {
   if (!trees.length) return [];
-  const geo = treeGeo("young", 47);
+  const geo = treeGeo(kind, 47);
   geo.trunk.dispose();
   geo.leaves.dispose();
   const vertices = geo.whole.getAttribute("position");
@@ -162,14 +162,17 @@ export function treeNodes(M: Mats, root: THREE.Object3D, col: Colliders, trees: 
 /** Every node of a zone that has its position in the data (Hearthfen's are placed by hand). */
 export function zoneNodes(M: Mats, root: THREE.Object3D, col: Colliders, zone: keyof typeof ZONES, groundAt: (x: number, z: number) => number): NodeDef[] {
   const out: NodeDef[] = [];
-  const trees: { d: NodeData; x: number; y: number; z: number }[] = [];
+  const trees: Record<"young" | "oak" | "pine", { d: NodeData; x: number; y: number; z: number }[]> = { young: [], oak: [], pine: [] };
   for (const d of NODE_DEFS) {
     if (d.zone !== zone || d.x === undefined || d.z === undefined) continue;
     const x = ZONES[zone].ox + d.x;
     const y = groundAt(x, d.z);
-    if (d.kind === "wood") trees.push({ d, x, y, z: d.z });
+    if (d.kind === "wood") {
+      const kind = d.tier >= 4 ? "pine" : d.tier >= 2 ? "oak" : "young";
+      trees[kind].push({ d, x, y, z: d.z });
+    }
     else out.push(makeNode(M, root, col, d, x, d.z, y));
   }
-  out.push(...treeNodes(M, root, col, trees));
+  for (const kind of ["young", "oak", "pine"] as const) out.push(...treeNodes(M, root, col, trees[kind], kind));
   return [...out, ...seamNodes(root, zone, groundAt, col)];
 }

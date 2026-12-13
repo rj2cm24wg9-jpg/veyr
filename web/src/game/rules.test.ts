@@ -4,10 +4,17 @@ import { ITEMS, RECIPES } from "./content.ts";
 import { mayRecall } from "./data/home.ts";
 import { LEVEL_CAP } from "./data/progression.ts";
 import { QUESTS } from "./data/quests.ts";
+import { nodeTool } from "./data/world.ts";
 import { HEAL_CAP, LOAD_LIMIT, addItem, canMine, chopSeconds, consume, craftList, equip, gateOpen, gatherFits, grantUniques, healCount, packLoad, recipeLevel, roomFor, strikeDamage, tryCraft, type Stack, uidMinter } from "./rules.ts";
 
 let n = 0;
 const uid = () => "u" + ++n;
+
+test("wood nodes use axes and other gatherables use picks", () => {
+  assert.equal(nodeTool({ kind: "wood" }), "axe");
+  for (const kind of ["flint", "fibre", "stone", "copper", "iron", "coal", "wheat", "marigold", "rotcap", "widowsveil", "blackiron"] as const)
+    assert.equal(nodeTool({ kind }), "pick", kind);
+});
 
 test("axes shorten a chop by tier; a pick does not", () => {
   const pick = addItem([], "wpn_soulbreaker_pick", 1, uid);

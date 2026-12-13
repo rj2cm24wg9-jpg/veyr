@@ -26,6 +26,7 @@ import { ATMOSPHERE, WeatherScaffold, type WeatherKind } from "./engine/atmosphe
 import * as THREE from "three";
 import { CACHE_DEFS, CACHES, DESCRIPTIONS, ITEMS, MOB_SPAWNS, MORE_LINES, RECIPES, SET_BONUS, SPEEDS, TRADES, type ItemDef } from "./content";
 import { BASE_RECIPES, MODIFIERS, moddedName } from "./data/items.ts";
+import { nodeTool } from "./data/world.ts";
 import { BOSSES, type BossDef } from "./data/bosses.ts";
 import { buriedProgress, resolveKillerName, resolveWakeTarget, type BuriedProgress, type WakeKind } from "./data/death.ts";
 import { LEVEL_XP, armourCut, levelOf, statsFor } from "./data/progression.ts";
@@ -1483,6 +1484,15 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     return t;
   }
 
+  function axeTier() {
+    let t = 0;
+    for (const s of items) {
+      const d = ITEMS[s.def];
+      if (d && d.family === "axe") t = Math.max(t, d.tier);
+    }
+    return t;
+  }
+
   function nodeLeft(n: NodeDef) {
     if (n.seam) {
       const st = seamState.get(n.id);
@@ -2692,7 +2702,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           label: () => {
             if (n.seam) return seamLabel(n);
             const left = nodeLeft(n);
-            return left <= 0 ? null : n.growTree ? `Chop tree · ${left}/${n.max}` : "Gather " + item(n.item).name;
+            if (left <= 0) return null;
+            if (!n.growTree) return "Gather " + item(n.item).name;
+            if (n.tier < 2) return `Chop tree · ${left}/${n.max}`;
+            return axeTier() < n.tier
+              ? `${item(n.item).name} · needs a tier ${n.tier} axe`
+              : `Chop ${item(n.item).name} · ${left}/${n.max}`;
           },
           act: () => gather(n),
           fallback: n.seam ? () => online?.mining !== true : undefined,
@@ -3088,11 +3103,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (P.action !== "none" && P.action !== "gather") return;
     if (n.growTree && (P.action !== "none" || chopping)) return;
     if (soloSession() && !gatherFits(items, n.item, !hasEdge())) return say("Your material pack is full. Make room before gathering.");
-    const tier = n.tier >= 2 ? toolTier() : 9;
+    const tier = n.tier >= 2 ? (nodeTool(n) === "axe" ? axeTier() : toolTier()) : 9;
     const why = canMine(n.tier, n.seal, tier, seals);
     if (why) {
       audio.deny();
       if (why === "sealed") openTalkLines("", "", ["The vein rings too green. A seal still holds this iron. Something must answer for it first."]);
+      else if (nodeTool(n) === "axe") say(n.tier >= 4 ? "Ironwood. It wants an Iron Axe or better." : "Seasoned oak wants an axe. Make a Stone Hatchet at the workbench.");
       else say(n.tier >= 4 ? "Iron. No pick you own will bite it." : "Copper wants a pick. Craft a Stone Pick at the workbench.");
       return;
     }

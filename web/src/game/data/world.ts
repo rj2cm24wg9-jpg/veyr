@@ -110,6 +110,8 @@ export type NodeData = { id: string; item: string; kind: NodeKind; tier: number;
 
 const N = (id: string, kind: NodeKind, item: string, tier: number, zone: ZoneId, x?: number, z?: number, max = 3, seal: string | null = null): NodeData => ({ id, item, kind, tier, seal, max, zone, x, z });
 
+export const nodeTool = (d: { kind: NodeKind }) => d.kind === "wood" ? "axe" : "pick";
+
 export const NODE_DEFS: NodeData[] = [
   ...[0, 1, 2, 3].map((i) => N("flint_" + i, "flint", "mat_flint", 0, "over")),
   ...[0, 1, 2, 3, 4].map((i) => N("wood_" + i, "wood", "mat_wood", 0, "over")),
@@ -142,6 +144,12 @@ export const NODE_DEFS: NodeData[] = [
   N("graveiron_w2", "blackiron", "mat_grave_iron", 6, "waste", -112, 104, 3), N("graveiron_w3", "blackiron", "mat_grave_iron", 6, "waste", -104, 112, 3),
   N("stone_w0", "stone", "mat_stone", 0, "waste", -40, -130), N("stone_w1", "stone", "mat_stone", 0, "waste", 60, 120),
   N("wood_w0", "wood", "mat_wood", 0, "waste", -90, -110), N("wood_w1", "wood", "mat_wood", 0, "waste", 90, -130),
+  N("oak_0", "wood", "mat_oak", 2, "over", -30, 70),
+  N("oak_1", "wood", "mat_oak", 2, "over", 31, 68),
+  N("oak_2", "wood", "mat_oak", 2, "over", -12, 108),
+  N("ironwood_h0", "wood", "mat_ironwood", 4, "hunt", -45, -60),
+  N("ironwood_h1", "wood", "mat_ironwood", 4, "hunt", 50, -45),
+  N("ironwood_h2", "wood", "mat_ironwood", 4, "hunt", -80, 76),
 ];
 
 /** One-time caches a character can loot once per world: contents, where, and how close you must stand. */

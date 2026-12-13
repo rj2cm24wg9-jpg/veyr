@@ -207,6 +207,11 @@ const LIST: ItemDef[] = [
   food("cons_meat_skewer", "Herbed Meat Skewer", 50, 14),
   food("cons_jerky", "Smoked Jerky", 30, 8),
   food("cons_marrow_pie", "Marrow Pie", 65, 20),
+  weapon("wpn_stone_hatchet", "Stone Hatchet", "axe", 10, 1.8, 10, 20, 2, 10),
+  mat("mat_oak", "Seasoned Oak", 6, 2),
+  mat("mat_ironwood", "Ironwood", 16, 4, "uncommon"),
+  armour("arm_oak_shield", "Oak Round Shield", "off", 8, 2, 24, { moveset: "shield", family: "shield" }),
+  weapon("wpn_ironwood_spear", "Ironwood Spear", "spear", 20, 2.75, 9, 18, 4, 120, { passive: "Reach: strikes from further away." }),
 ];
 
 export const ITEMS: Record<string, ItemDef> = Object.fromEntries(LIST.map((d) => [d.id, d]));
@@ -392,6 +397,9 @@ export const RECIPES: RecipeDef[] = [
   { id: "recipe_meat_skewer", name: "Herbed Meat Skewer", out: "cons_meat_skewer", station: "cook", inputs: [{ id: "mat_meat", n: 1 }, { id: "herb_marigold", n: 1 }] },
   { id: "recipe_jerky", name: "Smoked Jerky", out: "cons_jerky", n: 3, station: "cook", inputs: [{ id: "mat_meat", n: 2 }] },
   { id: "recipe_marrow_pie", name: "Marrow Pie", out: "cons_marrow_pie", station: "cook", inputs: [{ id: "mat_meat", n: 1 }, { id: "mat_bone", n: 1 }, { id: "mat_wheat", n: 2 }] },
+  { id: "recipe_stone_hatchet", name: "Stone Hatchet", out: "wpn_stone_hatchet", station: "bench", inputs: [{ id: "mat_flint", n: 2 }, { id: "mat_wood", n: 2 }, { id: "mat_fibre", n: 1 }] },
+  { id: "recipe_oak_shield", name: "Oak Round Shield", out: "arm_oak_shield", station: "bench", inputs: [{ id: "mat_oak", n: 3 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_ironwood_spear", name: "Ironwood Spear", out: "wpn_ironwood_spear", station: "blacksmith", inputs: [{ id: "mat_ironwood", n: 3 }, { id: "mat_iron", n: 2 }] },
   { id: "recipe_boar_roast", name: "Herbed Boar Roast", out: "cons_boar_roast", station: "cook", level: 5, inputs: [{ id: "mat_boar_haunch", n: 1 }, { id: "mat_wheat", n: 2 }, { id: "herb_marigold", n: 2 }] },
 ];
 
@@ -476,6 +484,11 @@ export const DESCRIPTIONS: Record<string, string> = {
   cons_jerky: "Strips of game smoked hard over a campfire. Keeps for the road. Restores 30 health.",
   cons_marrow_pie: "Game, bone marrow and a wheat crust baked in the embers. Restores 65 health.",
   arm_hunter_hands: "Hide bracers set with wolf bone. Hands armour, +2 defence.",
+  wpn_stone_hatchet: "Flint lashed to a short haft. Bites seasoned oak.",
+  mat_oak: "Old Hearthfen oak, dry and hard. Wants a hatchet.",
+  mat_ironwood: "Blackwood's dark heartwood. Only an iron axe or better will cut it.",
+  arm_oak_shield: "Oak boards on a leather grip. Off-hand, +8 defence.",
+  wpn_ironwood_spear: "An ironwood shaft with an iron head. Light, long and hard to break.",
 };
 
 for (const d of LIST) {

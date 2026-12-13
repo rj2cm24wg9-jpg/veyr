@@ -1,0 +1,131 @@
+vite v6.4.4 building for production...
+
+(!) outDir /home/ubuntu/audit/veyr-slice3/test-preview is not inside project root and will not be emptied.
+Use --emptyOutDir to override.
+
+transforming...
+node_modules/@electric-sql/pglite/dist/fs/nodefs.js (1:227): "resolve" is not exported by "__vite-browser-external", imported by "node_modules/@electric-sql/pglite/dist/fs/nodefs.js".
+node_modules/@electric-sql/pglite/dist/fs/nodefs.js (1:240): "existsSync" is not exported by "__vite-browser-external", imported by "node_modules/@electric-sql/pglite/dist/fs/nodefs.js".
+node_modules/@electric-sql/pglite/dist/fs/nodefs.js (1:253): "join" is not exported by "__vite-browser-external", imported by "node_modules/@electric-sql/pglite/dist/fs/nodefs.js".
+node_modules/@electric-sql/pglite/dist/fs/nodefs.js (1:276): "mkdirSync" is not exported by "__vite-browser-external", imported by "node_modules/@electric-sql/pglite/dist/fs/nodefs.js".
+✓ 2098 modules transformed.
+node_modules/@electric-sql/pglite/dist/chunk-DDJLRBDX.js (1:26769): Use of eval in "node_modules/@electric-sql/pglite/dist/chunk-DDJLRBDX.js" is strongly discouraged as it poses security risks and may cause issues with minification.
+node_modules/@electric-sql/pglite/dist/chunk-DDJLRBDX.js (1:27247): Use of eval in "node_modules/@electric-sql/pglite/dist/chunk-DDJLRBDX.js" is strongly discouraged as it poses security risks and may cause issues with minification.
+node_modules/@electric-sql/pglite/dist/index.js (1:89303): Use of eval in "node_modules/@electric-sql/pglite/dist/index.js" is strongly discouraged as it poses security risks and may cause issues with minification.
+node_modules/@electric-sql/pglite/dist/index.js (1:89781): Use of eval in "node_modules/@electric-sql/pglite/dist/index.js" is strongly discouraged as it poses security risks and may cause issues with minification.
+rendering chunks...
+[plugin vite:reporter]
+(!) /home/ubuntu/repos/veyr-hud-overhaul/web/src/game/engine/models.ts is dynamically imported by /home/ubuntu/repos/veyr-hud-overhaul/web/src/game/play/weapons.ts but also statically imported by /home/ubuntu/repos/veyr-hud-overhaul/web/src/game/Game.ts, /home/ubuntu/repos/veyr-hud-overhaul/web/src/game/engine/npcdress.ts, /home/ubuntu/repos/veyr-hud-overhaul/web/src/game/play/bosses/bram.ts, /home/ubuntu/repos/veyr-hud-overhaul/web/src/game/play/bosses/finlay.ts, /home/ubuntu/repos/veyr-hud-overhaul/web/src/game/play/mobs.ts, /home/ubuntu/repos/veyr-hud-overhaul/web/src/game/play/remote.ts, /home/ubuntu/repos/veyr-hud-overhaul/web/src/game/play/steed.ts, dynamic import will not move module into another chunk.
+
+[plugin vite:reporter]
+(!) /home/ubuntu/repos/veyr-hud-overhaul/web/src/game/play/gobkit.ts is dynamically imported by /home/ubuntu/repos/veyr-hud-overhaul/web/src/game/play/weapons.ts but also statically imported by /home/ubuntu/repos/veyr-hud-overhaul/web/src/game/Game.ts, /home/ubuntu/repos/veyr-hud-overhaul/web/src/game/play/mobs.ts, /home/ubuntu/repos/veyr-hud-overhaul/web/src/game/world/meshy20.ts, dynamic import will not move module into another chunk.
+
+[plugin vite:reporter]
+(!) /home/ubuntu/repos/veyr-hud-overhaul/web/src/game/vendor/procedural-animals/src/core/build/pipeline.js is dynamically imported by /home/ubuntu/repos/veyr-hud-overhaul/web/src/game/vendor/procedural-animals/src/build.js but also statically imported by /home/ubuntu/repos/veyr-hud-overhaul/web/src/game/vendor/procedural-animals/src/bake.js, /home/ubuntu/repos/veyr-hud-overhaul/web/src/game/vendor/procedural-animals/src/build.js, /home/ubuntu/repos/veyr-hud-overhaul/web/src/game/vendor/procedural-animals/src/core/render/animalObject.js, /home/ubuntu/repos/veyr-hud-overhaul/web/src/game/vendor/procedural-animals/src/index.js, /home/ubuntu/repos/veyr-hud-overhaul/web/src/game/vendor/procedural-animals/src/species/goat/index.js, /home/ubuntu/repos/veyr-hud-overhaul/web/src/game/vendor/procedural-animals/src/species/pig/index.js, /home/ubuntu/repos/veyr-hud-overhaul/web/src/game/vendor/procedural-animals/src/species/spider/sculpt.js, dynamic import will not move module into another chunk.
+
+computing gzip size...
+../../../audit/veyr-slice3/test-preview/index.html                                                 1.24 kB │ gzip:     0.57 kB
+../../../audit/veyr-slice3/test-preview/assets/coatKit-BNG41uYR.js                                 2.42 kB
+../../../audit/veyr-slice3/test-preview/assets/swimmer-DA0I3Z_Q.js                                 3.50 kB
+../../../audit/veyr-slice3/test-preview/assets/featherCards-BLIR1a_g.js                           12.93 kB
+../../../audit/veyr-slice3/test-preview/assets/cinzel-latin-500-normal-B-2dbOfA.woff2             15.04 kB
+../../../audit/veyr-slice3/test-preview/assets/cinzel-latin-700-normal-Dkw14w9r.woff2             15.18 kB
+../../../audit/veyr-slice3/test-preview/assets/index-AR7buJxO.js                                  15.68 kB
+../../../audit/veyr-slice3/test-preview/assets/cinzel-latin-500-normal-DMNTwV-V.woff              17.39 kB
+../../../audit/veyr-slice3/test-preview/assets/cinzel-latin-700-normal-C-gK7hA8.woff              17.52 kB
+../../../audit/veyr-slice3/test-preview/assets/index-FqJdwigv.js                                  20.70 kB
+../../../audit/veyr-slice3/test-preview/assets/index-DCbS0gKx.js                                  20.92 kB
+../../../audit/veyr-slice3/test-preview/assets/alegreya-sans-latin-400-normal-DmA8jeke.woff       21.55 kB
+../../../audit/veyr-slice3/test-preview/assets/alegreya-sans-latin-700-normal-BnzUNlma.woff       21.60 kB
+../../../audit/veyr-slice3/test-preview/assets/alegreya-sans-latin-400-italic-CgbdrOqg.woff       22.62 kB
+../../../audit/veyr-slice3/test-preview/assets/index-BMiK1s4G.js                                  23.11 kB
+../../../audit/veyr-slice3/test-preview/assets/index-T10WQkBa.js                                  23.51 kB
+../../../audit/veyr-slice3/test-preview/assets/alegreya-sans-latin-400-normal-DtLlO8BS.woff2      23.71 kB
+../../../audit/veyr-slice3/test-preview/assets/index-DGniC9R1.js                                  23.78 kB
+../../../audit/veyr-slice3/test-preview/assets/alegreya-sans-latin-700-normal-DEbcy2sF.woff2      23.98 kB
+../../../audit/veyr-slice3/test-preview/assets/alegreya-sans-latin-400-italic-rmlAbObI.woff2      24.38 kB
+../../../audit/veyr-slice3/test-preview/assets/index-BnA5IlwP.js                                  29.10 kB
+../../../audit/veyr-slice3/test-preview/assets/index-CRk_Y94-.js                                  34.26 kB
+../../../audit/veyr-slice3/test-preview/assets/index-DAexZCbL.js                                  34.93 kB
+../../../audit/veyr-slice3/test-preview/assets/index-C8RCXvjJ.js                                  35.97 kB
+../../../audit/veyr-slice3/test-preview/assets/index-BCCiD7VV.js                                  36.70 kB
+../../../audit/veyr-slice3/test-preview/assets/index-D-rVT6GQ.js                                  40.42 kB
+../../../audit/veyr-slice3/test-preview/assets/index-CE752DEU.js                                  40.75 kB
+../../../audit/veyr-slice3/test-preview/assets/worker-CXOXDJ1N.js                                 40.83 kB
+../../../audit/veyr-slice3/test-preview/assets/index-B8uMwQ3Q.js                                  41.25 kB
+../../../audit/veyr-slice3/test-preview/assets/index-Dq6oeIuS.js                                  41.37 kB
+../../../audit/veyr-slice3/test-preview/assets/index-BkSV7HjE.js                                  46.14 kB
+../../../audit/veyr-slice3/test-preview/assets/index-BQpwxu3c.js                                  47.03 kB
+../../../audit/veyr-slice3/test-preview/assets/index-KiT39_3X.js                                  47.91 kB
+../../../audit/veyr-slice3/test-preview/assets/index-uixxLbU7.js                                  48.23 kB
+../../../audit/veyr-slice3/test-preview/assets/index-DPSIx_5g.js                                  52.54 kB
+../../../audit/veyr-slice3/test-preview/assets/index-CbI6Kals.js                                  53.85 kB
+../../../audit/veyr-slice3/test-preview/assets/index-B378tJJu.js                                  55.45 kB
+../../../audit/veyr-slice3/test-preview/assets/basis_transcoder-o4Hde_L7.js                       57.53 kB
+../../../audit/veyr-slice3/test-preview/basis/basis_transcoder.js                                 57.53 kB
+../../../audit/veyr-slice3/test-preview/assets/index-D-4676Uj.js                                  57.85 kB
+../../../audit/veyr-slice3/test-preview/assets/index-CkdRI5dI.js                                  60.18 kB
+../../../audit/veyr-slice3/test-preview/assets/actions-03aMZdJT.js                                70.43 kB
+../../../audit/veyr-slice3/test-preview/assets/initdb-DwLcS450.wasm                              395.24 kB │ gzip:   147.20 kB
+../../../audit/veyr-slice3/test-preview/assets/basis_transcoder-VXdx5NbI.wasm                    527.33 kB │ gzip:   247.62 kB
+../../../audit/veyr-slice3/test-preview/basis/basis_transcoder.wasm                              527.33 kB │ gzip:   247.62 kB
+../../../audit/veyr-slice3/test-preview/assets/toposcope_sunset_1k-DjejaEpL.hdr                1,432.21 kB
+../../../audit/veyr-slice3/test-preview/assets/pglite-n8RDJ3Sw.data                            6,295.32 kB
+../../../audit/veyr-slice3/test-preview/assets/pglite-DgipwPsY.wasm                           10,088.16 kB │ gzip: 3,443.92 kB
+../../../audit/veyr-slice3/test-preview/assets/index-BrlLktSV.css                                 78.23 kB │ gzip:    17.07 kB
+../../../audit/veyr-slice3/test-preview/assets/__vite-browser-external-BIHI7g3E.js                 0.03 kB │ gzip:     0.05 kB
+../../../audit/veyr-slice3/test-preview/assets/nodefs-Ku8C1gk8.js                                  0.51 kB │ gzip:     0.34 kB
+../../../audit/veyr-slice3/test-preview/assets/graveking-CaT0e3-T.js                               0.84 kB │ gzip:     0.54 kB
+../../../audit/veyr-slice3/test-preview/assets/local-4wibd0Dd.js                                   1.33 kB │ gzip:     0.76 kB
+../../../audit/veyr-slice3/test-preview/assets/quadruped-IaCFewwS.js                               2.24 kB │ gzip:     0.84 kB
+../../../audit/veyr-slice3/test-preview/assets/mine-DvL-rQJl.js                                    2.26 kB │ gzip:     1.32 kB
+../../../audit/veyr-slice3/test-preview/assets/views-DWmG9Sfa.js                                   2.28 kB │ gzip:     0.87 kB
+../../../audit/veyr-slice3/test-preview/assets/bosstune-3KOPeeEP.js                                2.48 kB │ gzip:     1.10 kB
+../../../audit/veyr-slice3/test-preview/assets/swimmer-CYS4eDkw.js                                 3.50 kB │ gzip:     1.68 kB
+../../../audit/veyr-slice3/test-preview/assets/citadel-44RwgoXU.js                                 5.52 kB │ gzip:     2.50 kB
+../../../audit/veyr-slice3/test-preview/assets/Sheet-CkGsCxuO.js                                   5.93 kB │ gzip:     1.86 kB
+../../../audit/veyr-slice3/test-preview/assets/dungeon-DoEKidt5.js                                 8.04 kB │ gzip:     3.39 kB
+../../../audit/veyr-slice3/test-preview/assets/opfs-ahp-D82LOIsr.js                               10.10 kB │ gzip:     3.10 kB
+../../../audit/veyr-slice3/test-preview/assets/waste-D5g1tvus.js                                  11.76 kB │ gzip:     5.26 kB
+../../../audit/veyr-slice3/test-preview/assets/music-BeJsQQdG.js                                  14.42 kB │ gzip:     4.55 kB
+../../../audit/veyr-slice3/test-preview/assets/index-DPfW3E4M.js                                  15.66 kB │ gzip:     6.97 kB
+../../../audit/veyr-slice3/test-preview/assets/base-craft-BZyGuMJ-.js                             15.95 kB │ gzip:     6.33 kB
+../../../audit/veyr-slice3/test-preview/assets/bram-BeBRgzOg.js                                   17.64 kB │ gzip:     6.34 kB
+../../../audit/veyr-slice3/test-preview/assets/index-Bc5YXUfj.js                                  20.71 kB │ gzip:     9.19 kB
+../../../audit/veyr-slice3/test-preview/assets/index-BBZk33Zx.js                                  20.90 kB │ gzip:     9.10 kB
+../../../audit/veyr-slice3/test-preview/assets/index-Y2z7m7aA.js                                  21.41 kB │ gzip:     9.62 kB
+../../../audit/veyr-slice3/test-preview/assets/index-BMJ2EfAz.js                                  23.12 kB │ gzip:    10.04 kB
+../../../audit/veyr-slice3/test-preview/assets/boss-B3e6SyGm.js                                   23.69 kB │ gzip:     7.19 kB
+../../../audit/veyr-slice3/test-preview/assets/index-TJnox7LU.js                                  23.80 kB │ gzip:    10.35 kB
+../../../audit/veyr-slice3/test-preview/assets/kennel-CYxOOEkz.js                                 26.62 kB │ gzip:    10.70 kB
+../../../audit/veyr-slice3/test-preview/assets/finlay-zpoaqgh1.js                                 26.80 kB │ gzip:     9.39 kB
+../../../audit/veyr-slice3/test-preview/assets/hunt-Ddpgb2Yc.js                                   27.14 kB │ gzip:    11.15 kB
+../../../audit/veyr-slice3/test-preview/assets/keep-uwBuOAGg.js                                   27.93 kB │ gzip:    10.67 kB
+../../../audit/veyr-slice3/test-preview/assets/index-COTsbgW-.js                                  29.12 kB │ gzip:    13.04 kB
+../../../audit/veyr-slice3/test-preview/assets/boe-4RffEPwj.js                                    31.86 kB │ gzip:    11.32 kB
+../../../audit/veyr-slice3/test-preview/assets/mire-Eqh3088d.js                                   34.24 kB │ gzip:    14.22 kB
+../../../audit/veyr-slice3/test-preview/assets/index-BH1CzHRU.js                                  34.24 kB │ gzip:    14.51 kB
+../../../audit/veyr-slice3/test-preview/assets/index-C-LZEm0t.js                                  34.92 kB │ gzip:    14.72 kB
+../../../audit/veyr-slice3/test-preview/assets/index-BAAXANvF.js                                  35.96 kB │ gzip:    15.02 kB
+../../../audit/veyr-slice3/test-preview/assets/index-CccovxaK.js                                  36.69 kB │ gzip:    15.30 kB
+../../../audit/veyr-slice3/test-preview/assets/index-B6PvZSRR.js                                  40.40 kB │ gzip:    17.42 kB
+../../../audit/veyr-slice3/test-preview/assets/index-TGTzm1w0.js                                  40.73 kB │ gzip:    17.12 kB
+../../../audit/veyr-slice3/test-preview/assets/index-D5jopnj2.js                                  41.24 kB │ gzip:    17.50 kB
+../../../audit/veyr-slice3/test-preview/assets/index-DQhyv4TW.js                                  41.36 kB │ gzip:    17.16 kB
+../../../audit/veyr-slice3/test-preview/assets/index-4KI3fh9L.js                                  46.12 kB │ gzip:    19.01 kB
+../../../audit/veyr-slice3/test-preview/assets/kingdom-BIYodoSK.js                                46.22 kB │ gzip:    18.68 kB
+../../../audit/veyr-slice3/test-preview/assets/index-BkJOYrtC.js                                  47.01 kB │ gzip:    20.00 kB
+../../../audit/veyr-slice3/test-preview/assets/index-Df9q9z7p.js                                  47.90 kB │ gzip:    19.70 kB
+../../../audit/veyr-slice3/test-preview/assets/index-BhbqENyP.js                                  48.21 kB │ gzip:    19.83 kB
+../../../audit/veyr-slice3/test-preview/assets/index-DY5aNJKo.js                                  52.54 kB │ gzip:    22.28 kB
+../../../audit/veyr-slice3/test-preview/assets/index-BuL3TkJa.js                                  53.84 kB │ gzip:    22.09 kB
+../../../audit/veyr-slice3/test-preview/assets/three-ktx2-BEDH-j2H.js                             54.21 kB │ gzip:    22.52 kB
+../../../audit/veyr-slice3/test-preview/assets/index-slKk0X4U.js                                  55.43 kB │ gzip:    22.85 kB
+../../../audit/veyr-slice3/test-preview/assets/index-DFdZcOzA.js                                  57.83 kB │ gzip:    24.57 kB
+../../../audit/veyr-slice3/test-preview/assets/index-1i55Z9eP.js                                  60.16 kB │ gzip:    24.69 kB
+../../../audit/veyr-slice3/test-preview/assets/index-C3j_p9aJ.js                                 432.59 kB │ gzip:   133.52 kB
+../../../audit/veyr-slice3/test-preview/assets/index-CkMUN11b.js                                 504.50 kB │ gzip:   185.23 kB
+../../../audit/veyr-slice3/test-preview/assets/Game-CeMqDtkB.js                                  641.18 kB │ gzip:   236.48 kB
+../../../audit/veyr-slice3/test-preview/assets/three-CClXMCk1.js                                 788.92 kB │ gzip:   204.46 kB
+../../../audit/veyr-slice3/test-preview/assets/solo-BRlyxxGY.js                                  835.79 kB │ gzip:   198.58 kB
+✓ built in 55.15s

@@ -1,0 +1,18 @@
+{"rev":"c9362fa","size":"568x320","test":"joystick partial, sprint, release","result":"PASS","evidence":{"walk":0.9345762900813028,"sprint":2.4040498867808253}}
+{"rev":"c9362fa","size":"568x320","test":"camera drag","result":"PASS","evidence":{"delta":-0.33637499999999987}}
+{"rev":"c9362fa","size":"568x320","test":"move and look multitouch","result":"PASS","evidence":{"delta":-0.33637499999999987,"distance":1.215671996204814}}
+{"rev":"c9362fa","size":"568x320","test":"slot detail","results":[{"i":1,"target":[38,44],"label":"Iron Mace (slot 1)","selected":"true","count":8},{"i":2,"target":[38,44],"label":"Iron Spear (slot 2)","selected":"true","count":8},{"i":3,"target":[38,44],"label":"Iron Sword (slot 3)","selected":"true","count":8},{"i":4,"target":[38,44],"label":"Copper Sword (slot 4)","selected":"true","count":8},{"i":5,"target":[38,44],"label":"Stone Knife (slot 5)","selected":"true","count":8},{"i":6,"target":[38,44],"label":"Iron Axe (slot 6)","selected":"true","count":8},{"i":7,"target":[38,44],"label":"Copper Pick (slot 7)","selected":"true","count":8},{"i":8,"target":[38,44],"label":"Stone Pick (slot 8)","selected":"true","count":8}]}
+{"rev":"c9362fa","size":"568x320","test":"all eight slot taps","result":"PASS","evidence":8}
+{"rev":"c9362fa","size":"568x320","test":"attack down/up","result":"PASS","evidence":"light1"}
+{"rev":"c9362fa","size":"568x320","test":"dodge","result":"PASS","evidence":"dodge"}
+{"rev":"c9362fa","size":"568x320","test":"block hold/release","result":"PASS","evidence":{"held":0.751265647488141,"released":2.5844055449935937}}
+{"rev":"c9362fa","size":"568x320","test":"target lock","result":"PASS","evidence":{"x":12.430785176546117,"z":58.616324404495934,"r":0.55,"y":0.2379780591190161}}
+{"rev":"c9362fa","size":"568x320","test":"Bag and Craft","result":"PASS","evidence":{"craft":true,"equip":"fixture missing the item"}}
+{"rev":"c9362fa","size":"568x320","test":"Pause and Resume","result":"PASS"}
+{"rev":"c9362fa","size":"568x320","test":"Journal","result":"PASS"}
+{"rev":"c9362fa","size":"568x320","test":"Map","result":"PASS"}
+{"rev":"c9362fa","size":"568x320","test":"NPC interaction","result":"PASS","evidence":"Talk · Tanic"}
+{"rev":"c9362fa","size":"568x320","test":"Ember","result":"FAIL","message":"{\"x\":505,\"y\":171,\"w\":58,\"h\":58,\"ok\":false,\"hit\":\"vm-home-entry vm-home-toggle\"}"}
+{"rev":"c9362fa","size":"568x320","test":"Heal","result":"PASS","evidence":{"before":99,"after":100}}
+{"rev":"c9362fa","size":"568x320","test":"shrine tip deferral","result":"FAIL","message":"{\"near\":{\"prompt\":\"Rest at the ruined shrine\",\"seen\":false},\"away\":{\"seen\":true}}"}
+{"rev":"c9362fa","size":"568x320","test":"HUD screenshot","result":"PASS","evidence":"568x320"}

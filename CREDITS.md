@@ -27,6 +27,7 @@ Model created with Meshy – CC BY 4.0 License
 Basis: owner's library-plus-Terms policy decision of 11 Dec 2026 14:38 plus Meshy's Terms, not per-file proof (`Docs/art/RIGHTS_MESHY_21.md`). Source URL and author per file: unknown.
 
 - shared_player_archer_a.glb — the player hero (local player and remote players): Meshy low-poly archer, Blender-decimated 8,088 → 4,043 tris, one 2048 px texture re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres; 11 Mixamo clips (Idle_6, Idle_11, Walking, Running, Dead, Double_Combo_Attack, Left_Slash, Right_Hand_Sword_Slash, Draw_and_Shoot_from_Back, Fall_Dead_from_Abdominal_Injury, dying_backwards). Local player wears it as the RealSkin (engine/realskin.ts retarget); remote players use engine/models.ts (loadMeshyPlayer / makeMeshyPlayer / poseMeshyPlayer) and play/remote.ts dress.
+- shared_npc_anim_talk.glb — derived; gestures authored in-house in Blender 5.3 from the archer's Idle_11. Clips-only Talk donor used to retarget gestures onto Meshy NPCs, on the same CC-BY-4.0 Meshy library-plus-Terms basis as the archer.
 
 ## 3dassets.dev, "Swords, Shields and Melee Arms" (CC0 1.0)
 

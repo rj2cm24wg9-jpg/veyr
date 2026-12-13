@@ -2,7 +2,8 @@
 // Runner: node:test (the repo has no Vitest); run via `npm test` from web/.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { MESHY_NPC02, MESHY_NPC02_CREDIT_LINE } from "./meshy-npc02.ts";
 import { readGlb } from "./glbInfo.ts";
@@ -10,6 +11,7 @@ import { readGlb } from "./glbInfo.ts";
 const at = (rel: string) => fileURLToPath(new URL(rel, import.meta.url));
 // This file sits in web/src/game/engine/.
 const MODELS_DIR = at("../../../public/models/");
+const SHARED_NPC_FILES = readdirSync(MODELS_DIR).filter((file) => /^shared_npc_.*\.glb$/.test(file)).sort();
 const REGISTER_CSV = at("../../../../Docs/art/ASSET_REGISTER.csv");
 const CREDITS_MD = at("../../../../CREDITS.md");
 
@@ -44,6 +46,25 @@ for (const a of MESHY_NPC02) {
     assert.ok(g.tris <= NPC_GATE_TRIS, `${a.file}: ${g.tris} tris over the ${NPC_GATE_TRIS} npc gate`);
   });
 }
+
+test("every shipped shared_npc GLB has no nonzero emissive factor without an emissive texture", async (t) => {
+  assert.ok(SHARED_NPC_FILES.length > 0, "no shared_npc GLBs found");
+  const overrideDir = process.env.MESHY_NPC02_TEST_MODELS_DIR;
+  for (const file of SHARED_NPC_FILES) {
+    await t.test(file, () => {
+      const overridePath = overrideDir ? join(overrideDir, file) : "";
+      const g = readGlb(overridePath && existsSync(overridePath) ? overridePath : MODELS_DIR + file);
+      for (const [index, material] of g.materials.entries()) {
+        if (material.emissiveTexture !== undefined) continue;
+        const factor = material.emissiveFactor;
+        assert.ok(
+          factor === undefined || (factor.length === 3 && factor.every((value) => value === 0)),
+          `${file} material[${index}] has emissiveFactor ${JSON.stringify(factor)} without an emissiveTexture`,
+        );
+      }
+    });
+  }
+});
 
 test("the five rigged models keep their own Meshy clips; the ten static models have none", () => {
   const rigged = MESHY_NPC02.filter((a) => a.skins > 0).map((a) => [a.key, a.skins, a.animations]);

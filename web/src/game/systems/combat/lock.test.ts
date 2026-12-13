@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { screenX, switchTarget, type Foe } from "./lock.ts";
+import { codes } from "../../bindings.ts";
 
 const P = { x: 0, z: 0 };
 // camera yaw 0 looks along +z; screen right is -x (the movement code's convention)
@@ -55,5 +56,7 @@ test("with no held foe (or one not in the list) nothing switches", () => {
 test("Game.ts binds Z/X, the wheel and a right-stick flick to a switch that only acts while locked", () => {
   const src = readFileSync(new URL("../../Game.ts", import.meta.url), "utf8");
   assert.ok(src.includes("switchTarget(") && src.includes('"lockLeft"') && src.includes('"lockRight"'));
-  assert.ok(src.includes('e.code === "KeyZ"') && src.includes('e.code === "KeyX"') && src.includes('addEventListener("wheel"'));
+  assert.deepEqual(codes("lockLeft", {}), ["KeyZ"]);
+  assert.deepEqual(codes("lockRight", {}), ["KeyX"]);
+  assert.ok(src.includes('matches("lockLeft", e.code)') && src.includes('matches("lockRight", e.code)') && src.includes('addEventListener("wheel"'));
 });

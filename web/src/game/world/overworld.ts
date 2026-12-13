@@ -692,6 +692,28 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean }): Overwor
     }
     anchors.camp = new THREE.Vector3(c.x, 0, c.z);
   }
+  // the hunters' campfire in the glade (station glade_camp): game from the forest is cooked here
+  {
+    const x = -11;
+    const z = 53;
+    const f = new Frame(x, h(x, z), z, 0.4);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      put(ctx, "stoneDark", new THREE.IcosahedronGeometry(0.24, 0), f, Math.cos(a) * 0.7, 0.1, Math.sin(a) * 0.7);
+    }
+    for (let i = 0; i < 4; i++) put(ctx, "bark", new THREE.CylinderGeometry(0.06, 0.07, 0.9, 5), f, 0, 0.18, 0, 1.2, (i / 4) * Math.PI * 2, 0);
+    put(ctx, "ember", new THREE.ConeGeometry(0.34, 0.45, 6), f, 0, 0.25, 0, 0, 0, 0, 0xffffff, false);
+    // a spit over the fire and a log to sit on
+    for (const sx of [-1, 1]) put(ctx, "bark", new THREE.CylinderGeometry(0.04, 0.05, 1.1, 5), f, sx * 0.95, 0.5, 0);
+    put(ctx, "bark", new THREE.CylinderGeometry(0.03, 0.03, 2.1, 5), f, 0, 1.0, 0, 0, 0, Math.PI / 2);
+    put(ctx, "bark", new THREE.CylinderGeometry(0.22, 0.24, 1.8, 7), f, 0, 0.2, 1.9, 0, 0, Math.PI / 2);
+    const fp = f.at(0, 0.5, 0);
+    ctx.fires.push(fp);
+    ctx.smoke.push(f.at(0, 1.3, 0));
+    ctx.glows.push({ x: fp.x, y: fp.y, z: fp.z, size: 4.5, color: 0xff8a38 });
+    col.circle(x, z, 0.8);
+    anchors.gladeCamp = new THREE.Vector3(x, 0, z);
+  }
   // a toy block that does not belong, and more of them on Cookie's hill
   const toyBlocks: THREE.Mesh[] = [];
   const blockMats = [

@@ -139,6 +139,7 @@ export type StationDef = { id: string; kind: Station; zone: ZoneId; x: number; z
 export const STATIONS: StationDef[] = [
   { id: "hf_bench", kind: "bench", zone: "over", x: 6.6, z: 14.3, r: 3.4, name: "Workbench" },
   { id: "hf_forge", kind: "forge", zone: "over", x: 10, z: 5.9, r: 3.6, name: "Mara's Forge" },
+  { id: "glade_camp", kind: "cook", zone: "over", x: -11, z: 53, r: 3.4, name: "Hunters' campfire" },
   { id: "hv_smith", kind: "blacksmith", zone: "kingdom", x: -16, z: 16, r: 3.6, name: "Holt's Smithy" },
   { id: "hv_forge", kind: "forge", zone: "kingdom", x: -19, z: 18.5, r: 3.4, name: "Holt's Forge" },
   { id: "hv_armour", kind: "armourer", zone: "kingdom", x: -18, z: -12, r: 3.6, name: "Brannoc's Armoury" },

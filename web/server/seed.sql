@@ -110,6 +110,8 @@ insert into vm_item_defs (id, name, kind, stack, damage, tier, slot, moveset, he
   ('gem_sapphire', 'Sapphire', 'mat', 50, 0, 5, 'none', '', 0, false, 0, 'rare', 60, ''),
   ('gem_ruby', 'Ruby', 'mat', 50, 0, 6, 'none', '', 0, false, 0, 'rare', 90, ''),
   ('cons_boar_roast', 'Herbed Boar Roast', 'consumable', 20, 0, 0, 'none', '', 90, false, 0, 'uncommon', 36, ''),
+  ('cons_bone_broth', 'Bone Broth', 'consumable', 20, 0, 0, 'none', '', 55, false, 0, 'common', 16, ''),
+  ('arm_hunter_hands', 'Bone-Studded Bracers', 'armour', 1, 0, 2, 'hands', '', 0, false, 2, 'common', 18, ''),
   ('arm_home_buckler', 'Oak Buckler', 'armour', 1, 0, 2, 'off', 'shield', 0, false, 6, 'common', 8, ''),
   ('wpn_home_forged_blade', 'Hearthforged Blade', 'weapon', 1, 21, 4, 'main', 'sword', 0, false, 0, 'common', 24, 'sword'),
   ('wpn_home_forged_axe', 'Riveted War Axe', 'weapon', 1, 29, 5, 'main', 'axe', 0, false, 0, 'uncommon', 38, 'axe'),
@@ -221,6 +223,8 @@ insert into vm_recipes (id, out_item, station, n, level) values
   ('recipe_blackiron_mace', 'wpn_blackiron_mace', 'blacksmith', 1, 10),
   ('recipe_graveiron_dagger', 'wpn_graveiron_dagger', 'blacksmith', 1, 14),
   ('recipe_gi_shield', 'arm_gi_shield', 'armourer', 1, 14),
+  ('recipe_bone_broth', 'cons_bone_broth', 'cook', 1, 1),
+  ('recipe_hunter_bracers', 'arm_hunter_hands', 'bench', 1, 1),
   ('recipe_boar_roast', 'cons_boar_roast', 'cook', 1, 5)
 on conflict (id) do update set out_item = excluded.out_item, station = excluded.station, n = excluded.n, level = excluded.level;
 
@@ -353,6 +357,10 @@ insert into vm_recipe_inputs (recipe, item, n) values
   ('recipe_gi_shield', 'mat_grave_iron', 4),
   ('recipe_gi_shield', 'mat_black_iron', 1),
   ('recipe_gi_shield', 'mat_leather', 2),
+  ('recipe_bone_broth', 'mat_bone', 2),
+  ('recipe_bone_broth', 'mat_meat', 1),
+  ('recipe_hunter_bracers', 'mat_leather', 2),
+  ('recipe_hunter_bracers', 'mat_bone', 3),
   ('recipe_boar_roast', 'mat_boar_haunch', 1),
   ('recipe_boar_roast', 'mat_wheat', 2),
   ('recipe_boar_roast', 'herb_marigold', 2)
@@ -375,6 +383,7 @@ on conflict (trade, item) do update set n = excluded.n;
 insert into vm_loot (kind, item, n, chance) values
   ('wolf', 'mat_bone', 1, 1),
   ('wolf', 'mat_leather', 1, 0.35),
+  ('wolf', 'mat_meat', 1, 0.6),
   ('goblin', 'mat_leather', 1, 0.8),
   ('goblin', 'mat_fibre', 2, 0.5),
   ('goblin', 'coin_crown', 3, 0.5),
@@ -400,6 +409,7 @@ insert into vm_loot (kind, item, n, chance) values
   ('boar', 'mat_meat', 2, 1),
   ('boar', 'mat_leather', 1, 0.6),
   ('boar', 'mat_boar_haunch', 1, 0.5),
+  ('boar', 'mat_bone', 1, 0.5),
   ('blackwolf', 'mat_meat', 1, 0.6),
   ('blackwolf', 'mat_hound_hide', 1, 0.25),
   ('blackwolf', 'mat_bone', 1, 0.6),
@@ -873,6 +883,7 @@ on conflict (id) do update set ox = excluded.ox, indoor = excluded.indoor, min_x
 insert into vm_stations (id, kind, zone, x, z, r) values
   ('hf_bench', 'bench', 'over', 6.6, 14.3, 3.4),
   ('hf_forge', 'forge', 'over', 10, 5.9, 3.6),
+  ('glade_camp', 'cook', 'over', -11, 53, 3.4),
   ('hv_smith', 'blacksmith', 'kingdom', 2984, 16, 3.6),
   ('hv_forge', 'forge', 'kingdom', 2981, 18.5, 3.4),
   ('hv_armour', 'armourer', 'kingdom', 2982, -12, 3.6),

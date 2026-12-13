@@ -823,6 +823,7 @@ export function buildRockingHorse(): Rig {
 
 const qa = new THREE.Quaternion();
 const ea = new THREE.Euler();
+const displayedEuler = new THREE.Euler();
 
 export class Poser {
   private k = 1;
@@ -1193,6 +1194,18 @@ export function poseHuman(p: Poser, pose: HumanPose, dt: number) {
   p.set("armR", armRx, armRy, armRz).set("foreR", foreR, 0, 0);
   p.set("thighL", -thighL, 0, 0.02).set("shinL", shinL, 0, 0).set("footL", footL, 0, 0);
   p.set("thighR", -thighR, 0, -0.02).set("shinR", shinR, 0, 0).set("footR", footR, 0, 0);
+  if (action !== "dodge" && action !== "dead" && action !== "cheer") {
+    const { bones, rest } = p.rig;
+    const hips = bones.hips;
+    const hipsRest = rest.hips;
+    if (!hips || !hipsRest || !bones.thighL || !bones.shinL || !bones.footL || !bones.thighR || !bones.shinR || !bones.footR || !rest.thighL || !rest.shinL || !rest.footL) return;
+    // Bone slerp lags the target pose, so ground against the displayed angles.
+    const ax = (name: string) => displayedEuler.setFromQuaternion(bones[name].quaternion, "XYZ").x;
+    const target = groundedHipsY(p, ax("hips"), -ax("thighL"), ax("shinL"), ax("footL"), -ax("thighR"), ax("shinR"), ax("footR"));
+    const goal = hipsRest.y + target;
+    const cur = hips.position.y;
+    hips.position.y = cur + THREE.MathUtils.clamp(goal - cur, -3 * dt, 3 * dt);
+  }
 }
 
 export type QuadAction = "none" | "crouch" | "pounce" | "bite" | "hurt" | "dead" | "graze" | "howl" | "lick";

@@ -7,7 +7,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { buildRealisticHuman, Poser, poseHuman, type ArmourLook, type Rig } from "./rig.ts";
 import { RealSkin, SKIN_MAP } from "./realskin.ts";
-import { strideAmp } from "./procedural-locomotion.ts";
+import { advanceHumanGait, strideAmp } from "./procedural-locomotion.ts";
 
 /**
  * A stand-in for the Meshy model: Mixamo bone names, a T-pose, an armature scaled to centimetres,
@@ -272,4 +272,31 @@ test("the real hero's feet stay on the ground through walk and sprint", async ()
     }
   }
   skin.dispose();
+});
+
+test("the real hero's feet stay grounded through continuous walk and sprint", async () => {
+  const { rig, skin, poser, skinned } = await setupHero();
+  const results: { speed: number; min: number; max: number }[] = [];
+  const dt = 1 / 60;
+  for (const [speed, sprint, move] of [[4.2, false, 1], [6.4, true, (6.4 / 4.2) * 1.45]] as const) {
+    let phase = 0;
+    let min = Infinity;
+    let max = -Infinity;
+    for (let f = 0; f < 600; f++) {
+      phase = advanceHumanGait(phase, speed, sprint, dt);
+      poseHuman(poser, { t: f * dt, move, phase, action: "none", at: 0, block: false, armed: true, plant: strideAmp(speed, sprint) }, dt);
+      if (f >= 240) {
+        skin.sync();
+        const y = heroSole(rig, skinned);
+        min = Math.min(min, y);
+        max = Math.max(max, y);
+      }
+    }
+    results.push({ speed, min, max });
+  }
+  skin.dispose();
+  assert.ok(
+    results.every(({ min, max }) => min >= -0.03 && max <= 0.03),
+    results.map(({ speed, min, max }) => `speed ${speed} sole min ${min.toFixed(3)} max ${max.toFixed(3)}`).join("; "),
+  );
 });

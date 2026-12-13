@@ -130,6 +130,21 @@ for (const [w, h, touch, ins] of SIZES) {
     });
     ok(hit, "600x480 touch navigation leaves all eight slot centres tappable");
     await s.page.setViewportSize({ width: 480, height: 470 });
+    const promptPriority = await s.page.evaluate(() => {
+      const prompt = document.querySelector(".vm-prompt");
+      if (!prompt) return false;
+      const tip = Object.assign(document.createElement("div"), { className: "vm-tip", textContent: "Rest to restore your strength." });
+      prompt.closest(".vm-root").append(tip);
+      const hidden = getComputedStyle(tip).display === "none";
+      const next = prompt.nextSibling;
+      const parent = prompt.parentNode;
+      prompt.remove();
+      const returns = getComputedStyle(tip).display !== "none";
+      parent.insertBefore(prompt, next);
+      tip.remove();
+      return hidden && returns;
+    });
+    ok(promptPriority, "480x470 touch tip yields to the interaction prompt");
     const bossClear = await s.page.evaluate(() => {
       const top = document.querySelector(".vm-top");
       if (!top) return false;

@@ -2722,6 +2722,10 @@ input {
   text-transform: uppercase;
   color: var(--gold);
 }
+@media (pointer: coarse) and (max-height: 480px),
+       (pointer: coarse) and (orientation: landscape) and (max-width: 760px) {
+  .vm-root:has(.vm-prompt) .vm-tip { display: none; }
+}
 @keyframes vm-tip {
   0% { opacity: 0; transform: translate(-50%, -6px); }
   5% { opacity: 1; transform: translate(-50%, 0); }

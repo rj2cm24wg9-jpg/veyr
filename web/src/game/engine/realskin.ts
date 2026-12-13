@@ -94,14 +94,25 @@ export class RealSkin {
       if (sm.isSkinnedMesh) {
         sm.frustumCulled = false;
         sm.castShadow = true;
-        sm.geometry.computeBoundingBox();
-        box.union(sm.geometry.boundingBox!.clone().applyMatrix4(_m.multiplyMatrices(_inv, sm.matrixWorld)));
+        // Fit from the SKINNED bind-pose box, not the raw geometry box.
+        // Quantized exports (KHR_mesh_quantization) store positions
+        // normalized, so the raw box is in the wrong units: the archer's raw
+        // box is 0.02 m tall while its skeleton stands 1.71 m, and the old
+        // fit scaled the model x90 — the hero rendered ~154 m tall with its
+        // feet ~10 m up (and the previous skin floated ~0.9 m). The skinned
+        // box is bone-driven, so it agrees with the skeleton; this is the
+        // same measurement ModelActor.fit already uses for remote players.
+        sm.skeleton.update();
+        sm.computeBoundingBox();
+        box.union(sm.boundingBox!.clone().applyMatrix4(_m.multiplyMatrices(_inv, sm.matrixWorld)));
       }
     });
-    const h = box.max.y - box.min.y || 1;
-    const k = 1.8 / h;
-    model.scale.multiplyScalar(k);
-    model.position.y -= box.min.y * k;
+    if (!box.isEmpty()) {
+      const h = box.max.y - box.min.y || 1;
+      const k = 1.8 / h;
+      model.scale.multiplyScalar(k);
+      model.position.y -= box.min.y * k;
+    }
     g.updateMatrixWorld(true);
     _inv.copy(g.matrixWorld).invert();
 
@@ -140,19 +151,17 @@ export class RealSkin {
       inGroup(hips.m, _inv, _q, this.hipsRest);
       this.procHipsRest.copy(rig.rest.root ?? new THREE.Vector3()).add(rig.rest.hips);
       // GROUNDING-01: how much of the procedural hips' travel the skin
-      // follows. The textbook ratio (Meshy hips height / procedural hips
-      // height, 1.80 here) is wrong for this model twice over: the Meshy
-      // hips joint sits 0.90 m above its rendered feet because the export
-      // centres the mesh while the skeleton is feet-based, so the grounding
-      // shift leaks into the ratio; and the retargeted Meshy leg chain
-      // shortens only ~40% as much as the procedural one for the same joint
-      // rotations (shorter legs, attenuated swing — measured: the skin's
-      // foot travels 0.77x the procedural foot's in Z). At 1.80 the skin
-      // sank 0.25 m mid-stride once the procedural hips dip was fixed;
-      // at 0.40 the visible sole stays within ~0.016 m of the ground
-      // through the walk gait (idle ~0). Re-measure with the grounding
-      // probe if this model (REAL_SKIN_URL) is ever replaced.
-      this.hipsK = 0.4;
+      // follows, measured for the MESHY-21 archer (REAL_SKIN_URL) with the
+      // grounding probe after the fit was fixed to the skinned box (see
+      // above). Sweep 0.85-1.05: 0.90 is best — walk sole -0.008..+0.012 m,
+      // sprint -0.016..+0.012, idle -0.012 (the idle 1.2 cm is the boot's
+      // shape against the procedural foot, not hips travel). The textbook
+      // ratio (hipsRest / procHipsRest, 1.02 here) is close but slightly
+      // high: at 1.0 the skin sinks 2.4 cm at a sprint. The old 0.40 was
+      // calibrated on the exorcist model it replaced and floated the archer
+      // up to 8.6 cm at a walk. Re-measure with the grounding probe if this
+      // model (REAL_SKIN_URL) is ever replaced.
+      this.hipsK = 0.9;
     }
     // whatever hangs off a procedural bone (sockets, held items) moves into an anchor on the Meshy bone
     for (const pr of this.pairs) {

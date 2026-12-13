@@ -1,8 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import * as THREE from "three";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { buildRealisticHuman, Poser, poseHuman, type ArmourLook, type Rig } from "./rig.ts";
 import { RealSkin, SKIN_MAP } from "./realskin.ts";
+import { strideAmp } from "./procedural-locomotion.ts";
 
 /**
  * A stand-in for the Meshy model: Mixamo bone names, a T-pose, an armature scaled to centimetres,
@@ -195,4 +200,76 @@ test("standing tall and on the floor", () => {
   const inv = rig.group.matrixWorld.clone().invert();
   skin.root.traverse((o) => { if ((o as THREE.Bone).isBone) box.expandByPoint(o.getWorldPosition(new THREE.Vector3()).applyMatrix4(inv)); });
   assert.ok(box.min.y > -0.05 && box.max.y < 1.85 && box.max.y > 1.4, `${box.min.y.toFixed(2)}..${box.max.y.toFixed(2)}`);
+});
+
+/**
+ * GROUNDING-01b: the shipped hero file, loaded for real. The fit and the
+ * hips calibration only mean anything against it — the fake model above is
+ * metre-scale throughout, so it cannot catch the failure the hero had: its
+ * quantized geometry is normalized (raw box 0.02 m tall) while its skeleton
+ * is centimetre-scale, and fitting from the raw box scaled the model x90,
+ * rendering the hero ~154 m tall with its feet ~10 m up. The skinned box is
+ * bone-driven, so the fit from it puts the hero 1.8 m tall with its feet on
+ * the ground — the same measurement ModelActor.fit already uses.
+ */
+const HERO = fileURLToPath(new URL("../../../public/models/shared_player_archer_a.glb", import.meta.url));
+
+async function loadHero(): Promise<THREE.Group> {
+  const loader = new GLTFLoader();
+  loader.setMeshoptDecoder(MeshoptDecoder);
+  // the atlas is KTX2; the fit and the gait only need the skeleton and the
+  // skin, so a 1x1 stub stands in for it
+  loader.register(() => ({
+    name: "KHR_texture_basisu",
+    loadTexture: async () => new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1),
+  }));
+  const file = readFileSync(HERO);
+  const ab = file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer;
+  return (await loader.parseAsync(ab, "")).scene;
+}
+
+async function setupHero() {
+  const rig = buildRealisticHuman({ skin: 0xc9a07c, hair: 0x3a2a1a, hairStyle: "short", shirt: 0x555555, coat: 0x444444, trousers: 0x333333, boots: 0x222222 });
+  const scene = new THREE.Scene();
+  scene.add(rig.group);
+  const skin = new RealSkin(rig, await loadHero());
+  let skinned: THREE.SkinnedMesh | null = null;
+  skin.root.traverse((o) => { if ((o as THREE.SkinnedMesh).isSkinnedMesh && !skinned) skinned = o as THREE.SkinnedMesh; });
+  return { rig, skin, poser: new Poser(rig), skinned: skinned! };
+}
+
+/** Lowest point of the hero's skinned mesh above the group origin (the ground). */
+function heroSole(rig: Rig, skinned: THREE.SkinnedMesh): number {
+  rig.group.updateMatrixWorld(true);
+  skinned.skeleton.update();
+  skinned.computeBoundingBox();
+  return new THREE.Box3().setFromObject(skinned).min.y;
+}
+
+test("the real hero fits the procedural body: 1.8 m tall, feet on the ground, hips near 1 m", async () => {
+  const { rig, skin, skinned } = await setupHero();
+  rig.group.updateMatrixWorld(true);
+  skinned.skeleton.update();
+  skinned.computeBoundingBox();
+  const box = new THREE.Box3().setFromObject(skinned);
+  assert.ok(box.min.y >= -0.02 && box.min.y <= 0.02, `hero sole at bind ${box.min.y.toFixed(3)}`);
+  assert.ok(box.max.y > 1.7 && box.max.y < 1.85, `hero height ${box.max.y.toFixed(3)}`);
+  // the fit must not scale the skeleton away: hips near 1 m, not tens of metres
+  const hips = skin.root.getObjectByName("mixamorigHips")!;
+  assert.ok(hips.getWorldPosition(new THREE.Vector3()).y < 1.2, "hips near 1 m");
+  skin.dispose();
+});
+
+test("the real hero's feet stay on the ground through walk and sprint", async () => {
+  const { rig, skin, poser, skinned } = await setupHero();
+  for (const [move, plant] of [[1, strideAmp(4.2, false)], [(6.4 / 4.2) * 1.45, strideAmp(6.4, true)]] as const) {
+    for (let k = 0; k < 16; k++) {
+      const phase = (k / 16) * Math.PI * 2;
+      for (let i = 0; i < 80; i++) poseHuman(poser, { t: 1, move, phase, action: "none", at: 0, block: false, armed: true, plant }, 1 / 30);
+      skin.sync();
+      const y = heroSole(rig, skinned);
+      assert.ok(y >= -0.03 && y <= 0.03, `move ${move} phase ${phase.toFixed(2)} sole at ${y.toFixed(3)}`);
+    }
+  }
+  skin.dispose();
 });

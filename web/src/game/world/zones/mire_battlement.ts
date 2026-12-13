@@ -50,10 +50,17 @@ export function buildMireBattlement(
     const nx = -p.dz;
     const nz = p.dx;
     const yaw = Math.atan2(-p.dz, p.dx);
-    const floor = Math.min(
-      ...[-4.5, -2.25, 0, 2.25, 4.5].map((offset) => groundAt(ox + p.x + p.dx * offset, p.z + p.dz * offset)),
+    const maxGround = Math.max(
+      ...[-4.5, -2.25, 0, 2.25, 4.5].flatMap((along) =>
+        [-1.2, 0, 1.2].map((across) =>
+          groundAt(
+            ox + p.x + p.dx * along + nx * across,
+            p.z + p.dz * along + nz * across,
+          ),
+        ),
+      ),
     );
-    return [{ x: ox + p.x, z: p.z, y: floor - 0.18, nx, nz, yaw }];
+    return [{ x: ox + p.x, z: p.z, y: maxGround - 0.18 + 0.04, nx, nz, yaw }];
   });
 
   void loadGobkit(MODEL_URL).then((t) => {

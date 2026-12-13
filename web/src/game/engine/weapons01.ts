@@ -32,16 +32,16 @@ export const WEAPONS01: readonly Weapons01Asset[] = [
   {
     // pommel 0–0.10, grip 0.10–0.25, guard 0.25–0.40, blade to 1.00
     key: "shared_weapon_sword_longsword", file: "shared_weapon_sword_longsword.glb", tris: 2881,
-    itemIds: ["wpn_iron_sword"], fit: { rot: [0, 0, 0], at: [0, -0.19, 0], scale: 1.1 }, licence: "CC-BY-4.0",
+    itemIds: ["wpn_iron_sword"], fit: { rot: [0, 0, 0], at: [0, -0.14, 0], scale: 1.1 }, licence: "CC-BY-4.0",
   },
   {
     // the file leans 27° towards -x with its handle foot at x = 0.2: stood upright, the shaft is on x = 0.178
     key: "shared_weapon_mace_dragon", file: "shared_weapon_mace_dragon.glb", tris: 2898,
-    itemIds: ["wpn_iron_mace"], fit: { rot: [0, 0, 0], at: [0, -0.12, 0], scale: 1 }, licence: "CC-BY-4.0",
+    itemIds: ["wpn_iron_mace"], fit: { rot: [0, 0, 0], at: [0, -0.16, 0], scale: 1 }, licence: "CC-BY-4.0",
   },
   {
     key: "shared_weapon_spear_stonetipped", file: "shared_weapon_spear_stonetipped.glb", tris: 2850,
-    itemIds: ["wpn_iron_spear"], fit: { rot: [0, 0, 0], at: [0, -0.4, 0], scale: 1 }, licence: "CC-BY-4.0",
+    itemIds: ["wpn_iron_spear"], fit: { rot: [0, 0, 0], at: [0, -0.7, 0], scale: 1 }, licence: "CC-BY-4.0",
   },
 ] as const;
 

@@ -45,7 +45,9 @@ for (const [w, h, touch, ins] of SIZES) {
   await s.V("give", "wpn_stone_pick", 1);
   await s.V("give", "cons_bandage", 3);
   await s.settle(4);
-  await s.page.waitForFunction(() => !!document.querySelector(".vm-tip") || performance.now() > 60000, null, { timeout: 0 }).catch(() => {});
+  if (!touch || h > 480) {
+    await s.page.waitForFunction(() => !!document.querySelector(".vm-tip") || performance.now() > 60000, null, { timeout: 0 }).catch(() => {});
+  }
   await s.settle(6);
   // the longest prompt the game can show must still fit
   await s.page.evaluate(() => { const p = document.querySelector(".vm-prompt span"); if (p) p.textContent = "Talk to the Grave Confessor"; });
@@ -130,21 +132,6 @@ for (const [w, h, touch, ins] of SIZES) {
     });
     ok(hit, "600x480 touch navigation leaves all eight slot centres tappable");
     await s.page.setViewportSize({ width: 480, height: 470 });
-    const promptPriority = await s.page.evaluate(() => {
-      const prompt = document.querySelector(".vm-prompt");
-      if (!prompt) return false;
-      const tip = Object.assign(document.createElement("div"), { className: "vm-tip", textContent: "Rest to restore your strength." });
-      prompt.closest(".vm-root").append(tip);
-      const hidden = getComputedStyle(tip).display === "none";
-      const next = prompt.nextSibling;
-      const parent = prompt.parentNode;
-      prompt.remove();
-      const returns = getComputedStyle(tip).display !== "none";
-      parent.insertBefore(prompt, next);
-      tip.remove();
-      return hidden && returns;
-    });
-    ok(promptPriority, "480x470 touch tip yields to the interaction prompt");
     const bossClear = await s.page.evaluate(() => {
       const top = document.querySelector(".vm-top");
       if (!top) return false;

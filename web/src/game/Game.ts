@@ -91,7 +91,7 @@ import { ENCOUNTERS, type EncounterDef } from "./data/encounters";
 import { encounterLabel, encounterVisible, tollOutcome, travellerOutcome, type EncounterCtx } from "./systems/encounters";
 import { ORES, SEAM_REACH, VEINS, broken, seamDamage, veinRefusal, type SeamState, type Vein } from "./data/mining";
 import { GRAVES, NAME_ALL, NAME_CROWNS, canName, graveLabel, laid, namesLeft } from "./data/naming";
-import { BEASTS, DEEDS, TIPS, freshCodex, loadCodex, saveCodex, type Codex } from "./data/codex";
+import { BEASTS, DEEDS, TIPS, freshCodex, loadCodex, nextTip, saveCodex, type Codex } from "./data/codex";
 import { REMATCH, RUMOURS, rematchCrowns, cardView, charmKey, charms, trophies, trophyLines, nextRumour, placesView, remark, studyNext, studyNotes, studyRank } from "./data/renown.ts";
 import type { Card, Charm, PlaceView } from "./data/renown.ts";
 import { MARKS, RANK_NAMES, makerHeal, makerReconcile, markBonuses, markBoon, markRank, markVs, marksView, type MarkView } from "./data/marks.ts";
@@ -375,6 +375,7 @@ const REWARD_TEXT: Record<string, { title: string; sub: string; seal: string }> 
 export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): GameApi {
   // ------------------------------------------------------------ renderer and scene
   const isTouch = matchMedia("(pointer: coarse)").matches;
+  const compactTouch = matchMedia("(pointer: coarse) and (max-height: 480px), (pointer: coarse) and (orientation: landscape) and (max-width: 760px)");
   // First run starts on Low: the title screen renders the full Hearthfen
   // scene, and High by default saturates weak GPUs before the player can
   // reach Settings (playtest blocker #11 / M2). A stored choice always wins.
@@ -789,6 +790,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let marks = markBonuses({ c: codex, deaths: 0 });
   let dodgedAt = 0;
   let tip: Hud["tip"] = null;
+  let pausedTip: Hud["tip"] = null;
+  const pendingTips = new Set<string>();
   let tipT = 0;
   let padX = 0;
   let padFlick = 0;
@@ -6736,7 +6739,33 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (revealSurvey(codex.survey ??= {}, P.zone, P.x, P.z)) saveCodex(codexId, codex);
   }
   function showTip(id: string) {
-    if (codex.t.includes(id) || !TIPS[id] || mode !== "play" || (tip && performance.now() - tip.at < 9000)) return;
+    if (mode !== "play" || !TIPS[id] || codex.t.includes(id)) return;
+    if (tipBlocked()) pendingTips.add(id);
+    else if (!tip && !pausedTip) {
+      pendingTips.add(id);
+      flushTips();
+    }
+  }
+  function tipBlocked() {
+    return compactTouch.matches && !!prompt && !(P.zone === "over" && (building || chestKey));
+  }
+  function flushTips() {
+    const blocked = tipBlocked();
+    if (blocked && tip) {
+      pausedTip = tip;
+      tip = null;
+      push();
+    }
+    if (tip) return;
+    if (pausedTip) {
+      if (blocked) return;
+      tip = { ...pausedTip, at: performance.now() };
+      pausedTip = null;
+      push();
+      return;
+    }
+    const id = nextTip(pendingTips, codex.t, blocked);
+    if (!id) return;
     codex.t.push(id);
     saveCodex(codexId, codex);
     tip = { text: TIPS[id], at: performance.now() };
@@ -6746,6 +6775,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function codexTick(dt: number) {
     if (mode !== "play") return;
     if (tip && performance.now() - tip.at > 9000) tip = null;
+    flushTips();
     deedT -= dt;
     // a boss reveal has the middle of the screen to itself
     if (introCam > 0 || performance.now() - placeAt < 4200) {
@@ -7446,6 +7476,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       // marks already earned by an older save are granted without a parade of banners
       checkMarks(deaths, !("m" in (JSON.parse(localStorage.getItem("veyrmarch.codex." + codexId) ?? "{}") as object)));
       tip = null;
+      pausedTip = null;
+      pendingTips.clear();
       quests = {};
       questWait.clear();
       banner = null;

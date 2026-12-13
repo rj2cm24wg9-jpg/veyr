@@ -204,6 +204,9 @@ const LIST: ItemDef[] = [
   // ---- the hunt: what bone and hide are good for beyond the tanner's list
   food("cons_bone_broth", "Bone Broth", 55, 16),
   armour("arm_hunter_hands", "Bone-Studded Bracers", "hands", 2, 2, 18),
+  food("cons_meat_skewer", "Herbed Meat Skewer", 50, 14),
+  food("cons_jerky", "Smoked Jerky", 30, 8),
+  food("cons_marrow_pie", "Marrow Pie", 65, 20),
 ];
 
 export const ITEMS: Record<string, ItemDef> = Object.fromEntries(LIST.map((d) => [d.id, d]));
@@ -386,6 +389,9 @@ export const RECIPES: RecipeDef[] = [
   // the hunt (SURVIVAL-HUNT-01): bone and hide from game, used at any cooking fire and the workbench
   { id: "recipe_bone_broth", name: "Bone Broth", out: "cons_bone_broth", station: "cook", inputs: [{ id: "mat_bone", n: 2 }, { id: "mat_meat", n: 1 }] },
   { id: "recipe_hunter_bracers", name: "Bone-Studded Bracers", out: "arm_hunter_hands", station: "bench", inputs: [{ id: "mat_leather", n: 2 }, { id: "mat_bone", n: 3 }] },
+  { id: "recipe_meat_skewer", name: "Herbed Meat Skewer", out: "cons_meat_skewer", station: "cook", inputs: [{ id: "mat_meat", n: 1 }, { id: "herb_marigold", n: 1 }] },
+  { id: "recipe_jerky", name: "Smoked Jerky", out: "cons_jerky", n: 3, station: "cook", inputs: [{ id: "mat_meat", n: 2 }] },
+  { id: "recipe_marrow_pie", name: "Marrow Pie", out: "cons_marrow_pie", station: "cook", inputs: [{ id: "mat_meat", n: 1 }, { id: "mat_bone", n: 1 }, { id: "mat_wheat", n: 2 }] },
   { id: "recipe_boar_roast", name: "Herbed Boar Roast", out: "cons_boar_roast", station: "cook", level: 5, inputs: [{ id: "mat_boar_haunch", n: 1 }, { id: "mat_wheat", n: 2 }, { id: "herb_marigold", n: 2 }] },
 ];
 
@@ -466,6 +472,9 @@ export const DESCRIPTIONS: Record<string, string> = {
   mat_boar_haunch: "A cut from a wild boar. Roast it with wheat and marigold at a cooking fire.",
   cons_boar_roast: "Restores 90 health.",
   cons_bone_broth: "Bones boiled down with a cut of meat. Restores 55 health.",
+  cons_meat_skewer: "Meat and marigold on a green stick, turned over the coals. Restores 50 health.",
+  cons_jerky: "Strips of game smoked hard over a campfire. Keeps for the road. Restores 30 health.",
+  cons_marrow_pie: "Game, bone marrow and a wheat crust baked in the embers. Restores 65 health.",
   arm_hunter_hands: "Hide bracers set with wolf bone. Hands armour, +2 defence.",
 };
 

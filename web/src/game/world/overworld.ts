@@ -708,7 +708,6 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean }): Overwor
     put(ctx, "bark", new THREE.CylinderGeometry(0.03, 0.03, 2.1, 5), f, 0, 1.0, 0, 0, 0, Math.PI / 2);
     put(ctx, "bark", new THREE.CylinderGeometry(0.22, 0.24, 1.8, 7), f, 0, 0.2, 1.9, 0, 0, Math.PI / 2);
     const fp = f.at(0, 0.5, 0);
-    ctx.fires.push(fp);
     ctx.smoke.push(f.at(0, 1.3, 0));
     ctx.glows.push({ x: fp.x, y: fp.y, z: fp.z, size: 4.5, color: 0xff8a38 });
     col.circle(x, z, 0.8);

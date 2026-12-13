@@ -17,10 +17,10 @@ export async function tap(page, name, { optional = false } = {}) {
 }
 
 /** Opens the game with a fresh browser profile. `gpu: true` leaves the GL backend to the browser (for machines with a GPU). */
-export async function open({ url, width = 1280, height = 720, quality = "low", gpu = false, storage = {}, query = "", seed, touch = false, serviceWorkers } = {}) {
+export async function open({ url, width = 1280, height = 720, dpr = 1, quality = "low", gpu = false, storage = {}, query = "", seed, touch = false, serviceWorkers } = {}) {
   const pw = await import(process.env.PLAYWRIGHT || "playwright");
   const browser = await pw.chromium.launch({ args: gpu ? GL.slice(3) : GL });
-  const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, hasTouch: touch, isMobile: touch, serviceWorkers });
+  const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch, serviceWorkers });
   // fonts are self-hosted; a stray request to Google Fonts would hang a headless load, so it is refused and counted
   const blocked = [];
   await ctx.route(/fonts\.(googleapis|gstatic)\.com/, (r) => { blocked.push(r.request().url()); return r.abort(); });

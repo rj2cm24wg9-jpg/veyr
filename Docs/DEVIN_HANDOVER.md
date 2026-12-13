@@ -5,17 +5,20 @@ allowance resets **Tue 15 Dec 2026 22:00**. Read `Docs/DEV_HANDBOOK.md` in the r
 then this file. The Notion eight-stage master roadmap is the source of truth for what to build;
 local canonical copy: `~/workspace/goals/veyrmarch-game-keep-improving-it/files/VEYRMARCH_MASTER_ROADMAP_EXPANDED.md`.
 
-## State at handover (13 Dec 2026, ~18:00)
+## State at handover (13 Dec 2026, ~19:15 — Devin queue cleared)
 
-- `origin/main` = **225fd63** (PR #72 uid fix). Live https://veyrmarch.vercel.app serves
-  **index-SMhDT6g6.js** (auto-deploys from main; verify the live entry asset changes after each merge).
-- **16 PRs merged on 13 Dec 2026**: settings persistence #57, hero scale #59, Boe music test #63,
+- `origin/main` = **e240b11** (PR #77 vegetation). Live https://veyrmarch.vercel.app serves
+  **index-DBdLd9vc.js** (auto-deploys from main; verify the live entry asset changes after each merge).
+- **21 Devin PRs merged on 13 Dec 2026** (the 16 below plus, in the evening: loader fix #75,
+  homestead armour #76, axe-gated trees #73, hotbar hints #79, leak fix #74, Medium performance
+  #80, HUD slice 2 #78, vegetation #77 — every Devin PR opened today is merged and live).
+  The 16 merged by 17:26: settings persistence #57, hero scale #59, Boe music test #63,
   Low wolf LOD #62, shield/skin #55, Low mesh-merge #69, crossfade timing #67, armour #68,
   survival hunting #58, black-screen fix #70, CI speed-up #71, weapons #64, HUD slice 1 #65,
   world environment #66, campfire recipes #61, uid fix #72.
 - Full day log: `~/workspace/goals/veyrmarch-game-keep-improving-it/hidden_files/devin-sunday-tracker.md`.
 
-## Open PRs — merge queue (one at a time, in this order)
+## Devin PRs — all merged 13 Dec evening (kept for the record)
 
 1. **PR #75** MESHY-LOADER-01 (NPC body loader Meshopt decode, 2 files: `npcdress.ts` +
    `npcdress.loader.test.ts`). Core/MP-T0/benchmark pass; browser pending at handover.
@@ -100,8 +103,9 @@ Benchmark failures are NOT assumed flakes — investigate those.
 
 ## Owed / pending decisions
 
-- **Supabase seed re-apply OWED after #58 and #61** (both changed `web/server/seed.sql`):
-  online realms lack the hunting/cooking content; single-player unaffected. Plan at
+- **Supabase seed re-apply OWED after #58, #61 and #73** (all changed `web/server/seed.sql`;
+  #73 also changed `schema.sql` and added `web/server/migrations/GP-timber.sql`):
+  online realms lack the hunting/cooking/trees content; single-player unaffected. Plan at
   `hidden_files/supabase-apply-plan.md` (read before applying; note `seed.sql` cannot run as-is
   through the dashboard http-extension route — strip the `begin;`/`commit;` wrapper lines).
   Charlie was offered Route A (he runs it in the dashboard) vs Route B (Muse runs it with a

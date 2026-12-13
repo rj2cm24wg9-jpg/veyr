@@ -238,6 +238,17 @@ function inGroup(o: THREE.Object3D, groupInv: THREE.Matrix4, q: THREE.Quaternion
   _m.multiplyMatrices(groupInv, o.matrixWorld).decompose(v ?? _v2, q, _s);
 }
 
+/** A position attribute as tightly packed XYZ floats (GLB positions may be interleaved or quantised). */
+function packedXYZ(attr: THREE.BufferAttribute | THREE.InterleavedBufferAttribute): Float32Array {
+  const out = new Float32Array(attr.count * 3);
+  for (let i = 0; i < attr.count; i++) {
+    out[i * 3] = attr.getX(i);
+    out[i * 3 + 1] = attr.getY(i);
+    out[i * 3 + 2] = attr.getZ(i);
+  }
+  return out;
+}
+
 export class RealSkin {
   readonly root: THREE.Group;
   private pairs: Pair[] = [];
@@ -401,13 +412,13 @@ export class RealSkin {
       const started = performance.now();
       const rootInverse = this.root.matrixWorld.clone().invert();
       const heroToRoot = rootInverse.clone().multiply(sm.bindMatrix);
-      const heroBindPositions = transformPositions(position.array, heroToRoot);
+      const heroBindPositions = transformPositions(packedXYZ(position), heroToRoot);
       entry = {
         positions: tuckUnderArmour(
           heroBindPositions,
           skinIndex,
           skinWeight,
-          new Float32Array(armourPosition.array),
+          packedXYZ(armourPosition),
           armour.geometry.index?.array ?? null,
           armourSkinIndex,
           armourSkinWeight,

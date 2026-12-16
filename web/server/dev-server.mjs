@@ -37,6 +37,24 @@ const server = createServer((req, res) => {
     });
     return;
   }
+  // Test harness only (this server never runs in production): set a world flag the way its boss kill
+  // or rule would, so a test can start past it (the Chapter II road needs Finlay beaten).
+  if (req.method === "POST" && req.url === "/dev/flag") {
+    let body = "";
+    req.on("data", (c) => (body += c));
+    req.on("end", async () => {
+      try {
+        const { world, flag } = JSON.parse(body);
+        await db.pg.query("update vm_worlds set flags = flags || jsonb_build_object($2::text, true) where id = $1::uuid", [world, flag]);
+        res.writeHead(200, { ...cors, "content-type": "application/json" });
+        res.end("{}");
+      } catch (e) {
+        res.writeHead(400, cors);
+        res.end(String(e?.message ?? e));
+      }
+    });
+    return;
+  }
   // Test harness only (this server never runs in production): put a character's saved position
   // somewhere, as if it had walked there, so a test can skip the walk.
   if (req.method === "POST" && req.url === "/dev/place") {

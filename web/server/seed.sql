@@ -168,7 +168,10 @@ insert into vm_item_defs (id, name, kind, stack, damage, tier, slot, moveset, he
   ('arm_home_gold_circlet', 'Jewelled Circlet', 'armour', 1, 0, 6, 'head', '', 0, false, 9, 'epic', 380, ''),
   ('cons_home_amethyst_tonic', 'Amethyst Tonic', 'consumable', 10, 0, 0, 'none', '', 95, false, 0, 'uncommon', 30, ''),
   ('cons_home_ruby_elixir', 'Ruby Elixir', 'consumable', 10, 0, 0, 'none', '', 150, false, 0, 'rare', 80, ''),
-  ('cons_home_miner_pie', 'Miner''s Pie', 'consumable', 20, 0, 0, 'none', '', 55, false, 0, 'common', 14, '')
+  ('cons_home_miner_pie', 'Miner''s Pie', 'consumable', 20, 0, 0, 'none', '', 55, false, 0, 'common', 14, ''),
+  ('cons_home_flatbread', 'Campfire Flatbread', 'consumable', 20, 0, 0, 'none', '', 18, false, 0, 'common', 4, ''),
+  ('cons_home_spit_haunch', 'Spit-Roast Haunch', 'consumable', 20, 0, 0, 'none', '', 70, false, 0, 'uncommon', 26, ''),
+  ('cons_home_hearth_feast', 'Hearthkeeper''s Feast', 'consumable', 20, 0, 0, 'none', '', 110, false, 0, 'rare', 60, '')
 on conflict (id) do update set name = excluded.name, kind = excluded.kind, stack = excluded.stack, damage = excluded.damage, tier = excluded.tier, slot = excluded.slot, moveset = excluded.moveset, heal = excluded.heal, soulbound = excluded.soulbound, defence = excluded.defence, rarity = excluded.rarity, value = excluded.value, family = excluded.family;
 
 insert into vm_recipes (id, out_item, station, n, level) values
@@ -972,7 +975,7 @@ insert into vm_home_piece_defs (kind, name, footprint, wall, storage, cost, stat
   ('stairs', 'Stairs', 'prop', false, 0, '[["mat_wood",4],["mat_stone",2]]'::jsonb, null, null),
   ('fence', 'Fence', 'edge', false, 0, '[["mat_wood",2]]'::jsonb, null, null),
   ('chest', 'Chest', 'prop', false, 16, '[["mat_wood",4],["mat_iron",1]]'::jsonb, null, null),
-  ('campfire', 'Campfire', 'prop', false, 0, '[["mat_stone",4],["mat_wood",2]]'::jsonb, null, null),
+  ('campfire', 'Campfire', 'prop', false, 0, '[["mat_stone",4],["mat_wood",2]]'::jsonb, 'base_campfire', '[["mat_stone",6],["mat_iron",2]]'::jsonb),
   ('bed', 'Bedroll', 'prop', false, 0, '[["mat_wood",2],["mat_fibre",2]]'::jsonb, null, null),
   ('bench', 'Home Workbench', 'prop', false, 0, '[["mat_wood",4],["mat_copper",1]]'::jsonb, 'base_workbench', '[["mat_wood",6],["mat_iron",2]]'::jsonb),
   ('base_forge', 'Home Forge', 'prop', false, 0, '[["mat_stone",8],["mat_copper",3],["mat_coal",2]]'::jsonb, 'base_forge', '[["mat_stone",6],["mat_iron",4],["mat_coal",3]]'::jsonb),
@@ -1047,7 +1050,12 @@ insert into vm_home_recipes (id, out_item, n, station, station_tier, level) valu
   ('recipe_home_ruby_blade', 'wpn_home_ruby_blade', 1, 'base_jeweller', 2, 12),
   ('recipe_home_amethyst_tonic', 'cons_home_amethyst_tonic', 2, 'base_alchemy', 1, 4),
   ('recipe_home_ruby_elixir', 'cons_home_ruby_elixir', 2, 'base_alchemy', 2, 10),
-  ('recipe_home_miner_pie', 'cons_home_miner_pie', 2, 'base_furnace', 1, 1)
+  ('recipe_home_miner_pie', 'cons_home_miner_pie', 2, 'base_furnace', 1, 1),
+  ('recipe_home_camp_roast', 'cons_roast', 1, 'base_campfire', 1, 1),
+  ('recipe_home_flatbread', 'cons_home_flatbread', 2, 'base_campfire', 1, 1),
+  ('recipe_home_camp_stew', 'cons_stew', 1, 'base_campfire', 2, 5),
+  ('recipe_home_spit_haunch', 'cons_home_spit_haunch', 1, 'base_campfire', 2, 5),
+  ('recipe_home_hearth_feast', 'cons_home_hearth_feast', 1, 'base_furnace', 2, 8)
 on conflict (id) do update set out_item = excluded.out_item, n = excluded.n, station = excluded.station, station_tier = excluded.station_tier, level = excluded.level;
 
 insert into vm_home_recipe_inputs (recipe, item, n) values
@@ -1166,7 +1174,18 @@ insert into vm_home_recipe_inputs (recipe, item, n) values
   ('recipe_home_ruby_elixir', 'herb_widowsveil', 2),
   ('recipe_home_ruby_elixir', 'cons_home_amethyst_tonic', 1),
   ('recipe_home_miner_pie', 'mat_wheat', 2),
-  ('recipe_home_miner_pie', 'mat_meat', 1)
+  ('recipe_home_miner_pie', 'mat_meat', 1),
+  ('recipe_home_camp_roast', 'mat_meat', 1),
+  ('recipe_home_flatbread', 'mat_wheat', 2),
+  ('recipe_home_camp_stew', 'mat_meat', 2),
+  ('recipe_home_camp_stew', 'mat_wheat', 1),
+  ('recipe_home_camp_stew', 'herb_marigold', 1),
+  ('recipe_home_spit_haunch', 'mat_boar_haunch', 1),
+  ('recipe_home_spit_haunch', 'herb_marigold', 1),
+  ('recipe_home_hearth_feast', 'mat_boar_haunch', 1),
+  ('recipe_home_hearth_feast', 'mat_meat', 2),
+  ('recipe_home_hearth_feast', 'mat_wheat', 2),
+  ('recipe_home_hearth_feast', 'herb_marigold', 2)
 on conflict (recipe, item) do update set n = excluded.n;
 
 insert into vm_npc_paths (npc, zone, x1, z1, x2, z2) values

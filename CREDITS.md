@@ -119,3 +119,4 @@ Basis: owner's library-plus-Terms policy decision of 11 Dec 2026 14:38 plus Mesh
 | `web/public/models/shared_weapon_sword_oathblade_rusted.glb` | Steel Sword, held/stowed by the player |
 | `web/public/models/shared_tool_axe_hatchet_ironfang.glb` | Iron Axe, held/stowed by the player (grip straightened in Blender 5.3.0) |
 | `web/public/models/shared_tool_pickaxe_copperfang.glb` | Fangbreaker Pickaxe, held/stowed by the player |
+| `web/public/models/shared_weapon_bow_hunting.glb`, `shared_weapon_staff_ash.glb` | Hunting Bow and Ash Staff: own work (Blender 5.3.0, `web/scripts/weapons01/make_bow_staff.py`), no third-party licence |

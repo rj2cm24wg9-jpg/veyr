@@ -909,7 +909,7 @@ export class Mob {
     if (worn.ears !== undefined || worn.eyes !== undefined) actor.monster(worn.ears, worn.eyes);
     if (worn.fade) actor.fade(worn.fade);
     actor.finish(worn);
-    if (worn.adv && lowTier()) mergeSkinnedParts(actor); // PERF-03
+    if (lowTier()) mergeSkinnedParts(actor); // PERF-03 (all model-path mobs; skips multi-material/morph meshes)
     if (held && actor.handR) {
       held.scale.multiplyScalar(MODEL_HEIGHT / this.cfg.height);
       actor.handR.add(held);

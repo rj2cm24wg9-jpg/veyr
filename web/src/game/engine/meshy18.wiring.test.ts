@@ -29,9 +29,9 @@ const GAME_TS = readFileSync(at("../Game.ts"), "utf8");
 // Guards "no new item ids": PLAY_ITEMS at f95c843 (J1-1) had 155 entries
 // (106 data ITEMS + 49 BASE_ITEMS); current main has 156 — the +1 is
 // wpn_bram_maul, the BOSS-01 boss reward, not a MESHY-18 addition.
-// Re-baselined to 166 on rebase onto main f2b6afa, then to 169 on main 2e4b38d (SURVIVAL-01 hunger/food):
-// the extra ids landed through other merged PRs; this PR adds none (items.ts is untouched).
-const ITEM_COUNT_AT_F95C843 = 169;
+// Re-baselined on each rebase as main grows (166 at f2b6afa, 169 at 2e4b38d, 174 at 08124eb with the
+// bow/staff families): the extra ids landed through other merged PRs; this PR adds none (items.ts is untouched).
+const ITEM_COUNT_AT_F95C843 = 174;
 
 for (const a of MESHY18) {
   test(`${a.key}: Game.ts loads its shipped URL`, () => {

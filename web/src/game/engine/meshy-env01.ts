@@ -105,6 +105,12 @@ export const MESHYENV01: readonly MeshyEnv01Asset[] = [
     skins: 0, animations: 0, rig: 'none', ...LIC,
   },
   {
+    key: 'over_crystal_amethyst_b', file: 'over_crystal_amethyst_b.glb', gateClass: 'rock', tris: 3091,
+    sourceFile: '18-rocks-cliffs-crystals/browser-download-20261208T040534.144780143Z-48-Meshy_AI_cut_purple_amethyst_gemstone_faceted_20260421_texture.glb',
+    role: { kind: 'prop', area: 'hearthfen' },
+    skins: 0, animations: 0, rig: 'none', ...LIC,
+  },
+  {
     key: 'over_crystal_inferno_a', file: 'over_crystal_inferno_a.glb', gateClass: 'rock', tris: 4253,
     sourceFile: '18-rocks-cliffs-crystals/browser-download-20261208T045927.463333717Z-49-Meshy_AI_Inferno_Crystal_20260918_texture.glb',
     role: { kind: 'prop', area: 'hearthfen' },

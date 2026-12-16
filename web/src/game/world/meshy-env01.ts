@@ -33,7 +33,7 @@ export const MESHYENV01 = {
   cropOnion: "/models/over_crop_onion_a.glb",
   cropGarlic: "/models/over_crop_garlic_a.glb",
   cropGrapevine: "/models/over_crop_grapevine_a.glb",
-  crystalAmethyst: "/models/over_crystal_amethyst_a.glb",
+  crystalAmethyst: "/models/over_crystal_amethyst_b.glb",
   crystalInferno: "/models/over_crystal_inferno_a.glb",
   crystalTeal: "/models/over_crystal_teal_a.glb",
   crystalYellow: "/models/over_crystal_yellow_a.glb",

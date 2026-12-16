@@ -43,6 +43,7 @@ const assets = [
   ["17-shrubs-crops-plants/browser-download-20261208T231552.018278331Z-16-Meshy_AI_onion_mature_lowpoly_20260717_texture_remesh_tri.glb", "over_crop_onion_a", 0.35, "hero_prop", 1024],
   ["17-shrubs-crops-plants/browser-download-20261208T231711.052426686Z-17-Meshy_AI_garlic_mature_lowpoly_20260717_texture_remesh_tri.glb", "over_crop_garlic_a", 0.35, "hero_prop", 1024],
   ["17-shrubs-crops-plants/browser-download-20261208T232033.367065760Z-19-Meshy_AI_mature_grapevine_crop_2800poly_20261113_texture.glb", "over_crop_grapevine_a", 1.2, "hero_prop", 1024],
+  ["18-rocks-cliffs-crystals/browser-download-20261208T040534.144780143Z-48-Meshy_AI_cut_purple_amethyst_gemstone_faceted_20260421_texture.glb", "over_crystal_amethyst_b", 0.6, "rock", 1024],
   ["18-rocks-cliffs-crystals/browser-download-20261208T045927.463333717Z-49-Meshy_AI_Inferno_Crystal_20260918_texture.glb", "over_crystal_inferno_a", 1.0, "rock", 1024],
   ["18-rocks-cliffs-crystals/browser-download-20261208T093759.574989272Z-36-Meshy_AI_Teal_Crystal_Cluster_20261021_texture.glb", "over_crystal_teal_a", 1.0, "rock", 1024],
   ["18-rocks-cliffs-crystals/browser-download-20261208T075255.190169810Z-67-Meshy_AI_crystal_gem_yellow_400p_20261103_texture.glb", "over_crystal_yellow_a", 0.7, "hero_prop", 1024],

@@ -80,8 +80,8 @@ for (const a of MESHYENV01) {
   }
 }
 
-test("the three crystal/rock formations are gate class rock; the guardian is a decimated hero_prop", () => {
-  for (const k of ["over_crystal_inferno_a", "over_crystal_teal_a", "over_rock_cave_a"]) {
+test("the four crystal/rock formations are gate class rock; the guardian is a decimated hero_prop", () => {
+  for (const k of ["over_crystal_amethyst_b", "over_crystal_inferno_a", "over_crystal_teal_a", "over_rock_cave_a"]) {
     assert.equal(MESHYENV01.find((a) => a.key === k)!.gateClass, "rock");
   }
   assert.equal(MESHYENV01.find((a) => a.key === "over_rock_guardian_a")!.gateClass, "hero_prop");

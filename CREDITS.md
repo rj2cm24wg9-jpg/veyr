@@ -117,7 +117,7 @@ Basis: owner's library-plus-Terms policy decision of 11 Dec 2026 14:38 plus Mesh
 | `web/public/models/over_crop_onion_a.glb` | Onion patch, Hearthfen west plots |
 | `web/public/models/over_crop_garlic_a.glb` | Garlic patch, Hearthfen west plots |
 | `web/public/models/over_crop_grapevine_a.glb` | Grapevine, Hearthfen west plots |
-| `web/public/models/over_crystal_amethyst_a.glb` | Amethyst crystal, iron node scatter |
+| `web/public/models/over_crystal_amethyst_b.glb` | Amethyst crystal, iron node scatter |
 | `web/public/models/over_crystal_inferno_a.glb` | Inferno crystal, iron node scatter |
 | `web/public/models/over_crystal_teal_a.glb` | Teal crystal cluster, river bank |
 | `web/public/models/over_crystal_yellow_a.glb` | Yellow crystal, iron node scatter |

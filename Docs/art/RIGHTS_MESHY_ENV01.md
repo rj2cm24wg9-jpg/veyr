@@ -41,6 +41,7 @@ every register row instead of being called verified.
 | over_crop_onion_a.glb | 17-shrubs-crops-plants/…-16-Meshy_AI_onion_mature_lowpoly_20260717_texture_remesh_tri.glb | hero_prop |
 | over_crop_garlic_a.glb | 17-shrubs-crops-plants/…-17-Meshy_AI_garlic_mature_lowpoly_20260717_texture_remesh_tri.glb | hero_prop |
 | over_crop_grapevine_a.glb | 17-shrubs-crops-plants/…-19-Meshy_AI_mature_grapevine_crop_2800poly_20261113_texture.glb | hero_prop |
+| over_crystal_amethyst_b.glb | 18-rocks-cliffs-crystals/…-48-Meshy_AI_cut_purple_amethyst_gemstone_faceted_20260421_texture.glb | rock |
 | over_crystal_inferno_a.glb | 18-rocks-cliffs-crystals/…-49-Meshy_AI_Inferno_Crystal_20260918_texture.glb | rock |
 | over_crystal_teal_a.glb | 18-rocks-cliffs-crystals/…-36-Meshy_AI_Teal_Crystal_Cluster_20261021_texture.glb | rock |
 | over_crystal_yellow_a.glb | 18-rocks-cliffs-crystals/…-67-Meshy_AI_crystal_gem_yellow_400p_20261103_texture.glb | hero_prop |

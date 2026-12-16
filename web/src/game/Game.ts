@@ -1953,12 +1953,15 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     loadWorldProp(meshy19Url("shared_prop_drum_a.glb"), world.root, new THREE.Vector3(16, world.groundAt(16, -43), -43), 1, 0.3);
     loadWorldProp(meshy19Url("shared_npc_guardian_mossmound.glb"), world.root, new THREE.Vector3(10, world.groundAt(10, -34), -34), 1, 0);
     // MESHY-18 world props reuse existing node positions and anchors; they have no interaction of their own.
-    // The birch (MESHY-19) already stands on the first three wood nodes and the weathered boulder on the first stone
-    // node, so the pine and rock cluster take the NEXT nodes — two props never share a spot.
-    const pineWoods = world.nodes.filter((n) => n.kind === "wood").slice(3, 6);
+    // Wood nodes 0-2 carry the MESHY-19 birch and node 3 the TOOLKIT-01 deadwood; stone node 0 has the weathered
+    // boulder and nodes 1-2 the Namaqualand boulders. The pine takes wood nodes 4-6 (the overworld has 8), and with
+    // every stone node dressed the rock cluster stands 3 m beside stone node 0 — two props never share a spot.
+    const pineWoods = world.nodes.filter((n) => n.kind === "wood").slice(4, 7);
     for (const n of pineWoods) loadWorldProp(meshy18Url("over_tree_pine_solitary.glb"), world.root, new THREE.Vector3(n.x, n.y, n.z), 1, n.x * 0.37);
-    const rockNode = world.nodes.filter((n) => n.item === "mat_stone")[1];
-    if (rockNode) loadWorldProp(meshy18Url("over_rock_cluster_a.glb"), world.root, new THREE.Vector3(rockNode.x, rockNode.y, rockNode.z), 1.5, rockNode.x);
+    if (stone) {
+      const rx = stone.x + 3, rz = stone.z + 1;
+      loadWorldProp(meshy18Url("over_rock_cluster_a.glb"), world.root, new THREE.Vector3(rx, world.groundAt(rx, rz), rz), 1.5, stone.x);
+    }
     const amethyst = world.nodes.find((n) => n.item === "gem_amethyst");
     loadWorldProp(meshy18Url("over_crystal_amethyst_a.glb"), world.root, amethyst ? new THREE.Vector3(amethyst.x, amethyst.y, amethyst.z) : new THREE.Vector3(4.5, world.groundAt(4.5, -3), -3), 0.8, 0.7);
     loadWorldProp(meshy18Url("shared_prop_lantern_rustic.glb"), world.root, new THREE.Vector3(-7.4, world.groundAt(-7.4, -12.2), -12.2), 0.9, 0.2);

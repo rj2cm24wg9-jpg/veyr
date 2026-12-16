@@ -163,6 +163,36 @@ function dressG(plan: NpcPlan, body: ModelTemplate): Dressed {
   return { actor: a, pose: (p, dt) => poseGob(a, p, dt), dispose: () => {} };
 }
 
+/** Clip names on a Meshy NPC's own rig. `walk` is required; the rest fall back to a frozen first frame of `walk`. */
+export type MeshyClips = { walk: string; run?: string; idle?: string; greet?: string };
+
+/**
+ * A Meshy NPC body (MESHY-NPC-02): its own rig and clips, never the KayKit/Gobkit ones. The model
+ * ships at its natural height and is fitted to the person's height; actions the model has no clip
+ * for stand on the first frame of its walk, the way the static exorcist does in world/meshy20.ts.
+ */
+export function dressMeshy(url: string, height: number, clips: MeshyClips): Promise<Dressed> {
+  return body2(url).then((body) => {
+    const a = new ModelActor(body, 1);
+    a.fit(height);
+    const stand = (dt: number) => a.pose(clips.walk, dt, 0, 1, 6);
+    const pose = (p: NpcPose, dt: number) => {
+      switch (p.action) {
+        case "talk":
+        case "cheer": return clips.greet ? a.pose(clips.greet, dt, undefined, 0.6, 6) : clips.idle ? a.pose(clips.idle, dt, undefined, 0.6, 6) : stand(dt);
+        case "hammer":
+        case "gather":
+        case "sweep": return clips.idle ? a.pose(clips.idle, dt, undefined, 0.8, 10) : stand(dt);
+      }
+      if (p.move > 1.15 && clips.run) return a.pose(clips.run, dt, undefined, p.move / 1.45);
+      if (p.move > 0.08) return a.pose(clips.walk, dt, undefined, Math.max(0.5, p.move * 1.25));
+      if (clips.idle) a.pose(clips.idle, dt, undefined, 1, 6);
+      else stand(dt);
+    };
+    return { actor: a, pose, dispose: () => {} };
+  });
+}
+
 function dress2(plan: NpcPlan, look: HumanLook, key: keyof typeof URL_2, body: ModelTemplate, anim: ModelTemplate, way: THREE.Texture): Dressed {
   // a gentle pull toward the person's coat, so two people in one colourway still differ
   const ch = (v: number) => Math.round((255 + v * 1.6) / 2.6);

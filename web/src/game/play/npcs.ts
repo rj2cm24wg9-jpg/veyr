@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { Poser, buildHuman, buildRealisticHuman, poseHuman, type HumanAction, type HumanLook, type Rig } from "../engine/rig";
 import { weaponModel } from "./weapons";
 import type { ModelActor } from "../engine/models";
-import { dressNpc } from "../engine/npcdress";
+import { dressNpc, dressMeshy, type Dressed, type MeshyClips } from "../engine/npcdress";
 import { planNpc } from "./npcplan";
 import type { ZoneId } from "../data/zones";
 import { selectDisposable, type DisposeLater } from "../engine/dispose";
@@ -36,6 +36,12 @@ export type NpcDef = {
   after?: { flag: string; lines: string[] };
   /** Phase 1 proof family: code-built grounded human, while other NPCs retain the KayKit fallback. */
   realisticBase?: boolean;
+  /**
+   * Meshy body (MESHY-NPC-02): a rigged Meshy GLB replaces the dressed body on Medium/High,
+   * driven by its own clips. Never combined with `hold` (a Meshy rig has no weapon socket) or
+   * `realisticBase`; on Low, or if the model fails to load, the dressed body is worn instead.
+   */
+  meshyBody?: { url: string } & MeshyClips;
 };
 
 export const NPCS: NpcDef[] = [
@@ -97,6 +103,7 @@ export const NPCS: NpcDef[] = [
   {
     id: "v1", name: "Harl", role: "Villager",
     look: { skin: 0xd8b8a0, hair: 0x6a4a2a, hairStyle: "short", shirt: 0xcdbba6, coat: 0x6a5a48, trousers: 0x4a4036, boots: 0x2a2018, frame: 1.05, beard: true },
+    meshyBody: { url: "/models/shared_npc_mouser_a.glb", walk: "Walking", run: "Running", greet: "Wave_One_Hand" },
     stops: [{ x: -2.6, z: -6.2, wait: 6, act: "none", face: 1.2 }, { x: -16.5, z: 4.6, wait: 10, act: "gather", face: -1.6 }, { x: -10, z: 0.5, wait: 3 }],
     night: { x: -16, z: -1 },
   },
@@ -109,6 +116,7 @@ export const NPCS: NpcDef[] = [
   {
     id: "v3", name: "Old Mabry", role: "Villager",
     look: { skin: 0xdcc0a8, hair: 0xcdc4b4, hairStyle: "hood", shirt: 0xa89a72, coat: 0x4a4a5a, trousers: 0x3a3a3a, boots: 0x2a2018, frame: 0.95, height: 1.62 },
+    meshyBody: { url: "/models/shared_npc_miner_a.glb", walk: "Walking", run: "Running" },
     stops: [{ x: -5.6, z: 5.8, wait: 22, act: "none", face: 2.9 }, { x: -3.6, z: -3.6, wait: 6, act: "talk", face: 0.6 }],
     night: { x: -16, z: 17 },
     speed: 0.7,
@@ -173,25 +181,34 @@ export class Npc {
     // proportions and props (engine/npcdress.ts), planned from the same look (play/npcplan.ts)
     // the realistic-base guards (PR #103 proportioned adults) keep their code-built body and are never swapped
     const plan = planNpc(def);
-    if (!def.realisticBase) dressNpc(plan, def.look, npcQuality.detail).then(({ actor: a, pose, dispose: undress }) => {
-      if (this.disposed) {
-        a.dispose();
-        undress();
-        return;
+    if (!def.realisticBase) {
+      const wear = ({ actor: a, pose, dispose: undress }: Dressed) => {
+        if (this.disposed) {
+          a.dispose();
+          undress();
+          return;
+        }
+        for (const c of this.rig.group.children) c.visible = false;
+        if (held && a.handR) {
+          // the hand sits inside a body scaled by the root's scale; the weapon keeps its own proportions
+          const k = a.root.scale;
+          held.scale.multiply(new THREE.Vector3(1 / k.x, 1 / k.y, 1 / k.z));
+          a.handR.add(held);
+          a.ownGeometry(held);
+        }
+        this.rig.group.add(a.root);
+        this.actor = a;
+        this.undress = undress;
+        this.pose = pose;
+      };
+      const mb = def.meshyBody;
+      if (mb && !def.hold && npcQuality.detail > 0) {
+        // a Meshy body on its own rig; any failure falls back to the dressed body, never to nothing
+        dressMeshy(mb.url, plan.height, mb).then(wear, () => { dressNpc(plan, def.look, npcQuality.detail).then(wear, () => {}); });
+      } else {
+        dressNpc(plan, def.look, npcQuality.detail).then(wear, () => {});
       }
-      for (const c of this.rig.group.children) c.visible = false;
-      if (held && a.handR) {
-        // the hand sits inside a body scaled by the root's scale; the weapon keeps its own proportions
-        const k = a.root.scale;
-        held.scale.multiply(new THREE.Vector3(1 / k.x, 1 / k.y, 1 / k.z));
-        a.handR.add(held);
-        a.ownGeometry(held);
-      }
-      this.rig.group.add(a.root);
-      this.actor = a;
-      this.undress = undress;
-      this.pose = pose;
-    }, () => {});
+    }
     const s = def.stops[0];
     this.x = s.x;
     this.z = s.z;

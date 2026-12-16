@@ -155,7 +155,8 @@ try {
   await page.waitForSelector(".vm-vol input");
   await page.evaluate(() => {
     const set = (el, v) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, String(v)); el.dispatchEvent(new Event("input", { bubbles: true })); };
-    const [mus, sfx] = document.querySelectorAll(".vm-vol input[type=range]");
+    // by name, not by position: the panel also has Master and Ambience sliders (AUDIO-02)
+    const [mus, sfx] = ["music", "sfx"].map((k) => document.querySelector(`.vm-vol input[data-vol=${k}]`));
     set(mus, 35); set(sfx, 60);
     document.querySelector('[aria-label="Music"] button:last-child').click();
   });
@@ -164,7 +165,7 @@ try {
   check(sounding(quiet).length === 0 && quiet.track === null, `music off parks the piece (${quiet.track})`);
   const read = () => page.evaluate(() => ({
     keys: ["veyrmarch.muted", "veyrmarch.muted.music", "veyrmarch.vol.music", "veyrmarch.vol.sfx"].map((k) => localStorage.getItem(k)),
-    ui: [...document.querySelectorAll(".vm-vol input[type=range]")].map((e) => e.value).concat(document.querySelector('[aria-label="Music"] button:last-child')?.getAttribute("aria-pressed")),
+    ui: ["music", "sfx"].map((k) => document.querySelector(`.vm-vol input[data-vol=${k}]`)?.value).concat(document.querySelector('[aria-label="Music"] button:last-child')?.getAttribute("aria-pressed")),
   }));
   const before = await read();
   await page.reload();
@@ -173,6 +174,12 @@ try {
   await h.click("^Settings$");
   await page.waitForSelector(".vm-vol input");
   const after = await read();
+  // the two sliders the old panel did not have are left alone: nothing stored, both at their defaults, ambience following effects
+  const rest = await page.evaluate(() => ({
+    keys: ["veyrmarch.vol.master", "veyrmarch.vol.ambience"].map((k) => localStorage.getItem(k)),
+    ui: ["master", "ambience"].map((k) => document.querySelector(`.vm-vol input[data-vol=${k}]`)?.value),
+  }));
+  check(JSON.stringify(rest) === JSON.stringify({ keys: [null, null], ui: ["100", "60"] }), `master and ambience are untouched (${rest.keys.join(", ")}; ${rest.ui.join(", ")})`);
   check(JSON.stringify(after.keys) === JSON.stringify(["0", "1", "0.35", "0.6"]), `settings are stored under the existing keys (${after.keys.join(", ")})`);
   check(JSON.stringify(after) === JSON.stringify(before) && JSON.stringify(after.ui) === JSON.stringify(["35", "60", "true"]), `the settings panel shows them after a reload (${after.ui.join(", ")})`);
   await page.mouse.click(8, 8);

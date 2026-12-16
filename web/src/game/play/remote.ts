@@ -4,7 +4,7 @@ import type { PlayerState } from "./env";
 import type { ZoneId } from "../data/zones";
 import { weaponModel } from "./weapons";
 import { armourFromCode } from "./gear";
-import { type ModelActor, dressAdventurer, poseAdventurer } from "../engine/models";
+import { type ModelActor, dressAdventurer, loadMeshyPlayer, makeMeshyPlayer, poseAdventurer, poseMeshyPlayer } from "../engine/models";
 
 /** What a client sends about its own player every tick. */
 export type NetPlayer = {
@@ -77,12 +77,31 @@ export class RemotePlayer {
     this.dress();
   }
 
-  /** The modelled body takes over from the code-built one once it has loaded. */
+  /** The modelled body takes over from the code-built one once it has loaded.
+   *  MESHY-21: remote players wear the same Meshy hero as the local player;
+   *  the KayKit adventurer is the fallback if the hero GLB fails to load. */
   private dress() {
     const rig = this.rig;
+    this.actor?.root.parent?.remove(this.actor.root);
+    this.actor?.dispose();
     this.actor = null;
-    dressAdventurer(this.body, this.look, armourFromCode(this.armour || undefined)).then((a) => {
+    const kaykit = () => {
+      dressAdventurer(this.body, this.look, armourFromCode(this.armour || undefined)).then((a) => {
+        if (this.rig !== rig) { a.dispose(); return; }
+        for (const c of rig.group.children) c.visible = false;
+        rig.group.add(a.root);
+        this.actor = a;
+        this.held?.parent?.remove(this.held);
+        this.off?.parent?.remove(this.off);
+        this.held = this.off = null;
+        this.weapon = "";
+        this.shield = false;
+        if (this.net) this.gear(this.net);
+      }, () => {});
+    };
+    loadMeshyPlayer().then((tpl) => {
       if (this.rig !== rig) return;
+      const a = makeMeshyPlayer(tpl);
       for (const c of rig.group.children) c.visible = false;
       rig.group.add(a.root);
       this.actor = a;
@@ -92,7 +111,7 @@ export class RemotePlayer {
       this.weapon = "";
       this.shield = false;
       if (this.net) this.gear(this.net);
-    }, () => {});
+    }, kaykit);
   }
 
   private gear(n: NetPlayer) {
@@ -230,7 +249,7 @@ export class RemotePlayer {
       t: time, move: (speed / 4.2) * (n.sp ? 1.45 : 1), phase: this.phase, action: this.action, at: this.at,
       block: !!n.b && this.action === "none", armed: !!n.w && n.w !== "wpn_fists",
     };
-    if (this.actor) poseAdventurer(this.actor, hp, dt);
+    if (this.actor) (this.actor.meshy ? poseMeshyPlayer : poseAdventurer)(this.actor, hp, dt);
     else poseHuman(this.poser, hp, dt);
   }
 

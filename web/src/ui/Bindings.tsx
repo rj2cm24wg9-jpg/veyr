@@ -1,0 +1,52 @@
+import { useState } from "react";
+import { actions, BINDINGS, bindingIssue, codes, keyLabel, saveBindings, type Binding, type Overrides } from "../game/bindings";
+
+const groups = [...new Set(actions.map(action => BINDINGS[action][0]))];
+
+export function Bindings() {
+  const [editing, setEditing] = useState<Binding | null>(null);
+  const [message, setMessage] = useState("");
+  const [custom, setCustom] = useState<Overrides>(() => Object.fromEntries(actions.flatMap(action => {
+    const current = codes(action);
+    return current === BINDINGS[action][2] ? [] : [[action, current[0]]];
+  })));
+  const update = (next: typeof custom) => {
+    saveBindings(next);
+    setCustom(next);
+  };
+
+  return <details className="vm-bindings">
+    <summary>Keyboard bindings</summary>
+    <p>Select an action, then press a key. Escape cancels.</p>
+    {groups.map(group => <fieldset key={group}>
+      <legend>{group}</legend>
+      {actions.filter(action => BINDINGS[action][0] === group).map(action =>
+        <div className="vm-binding-row" key={action}>
+          <span>{BINDINGS[action][1]}</span>
+          <button type="button" className="vm-mbtn small" aria-label={`Change ${BINDINGS[action][1]}: ${codes(action, custom).map(keyLabel).join(" or ")}`}
+            onClick={() => { setEditing(action); setMessage(""); }}
+            onBlur={() => setEditing(current => current === action ? null : current)}
+            onKeyDown={event => {
+              if (editing !== action) return;
+              event.preventDefault();
+              event.stopPropagation();
+              if (event.repeat) return;
+              if (event.code === "Escape") { setEditing(null); setMessage(""); return; }
+              const issue = event.ctrlKey || event.altKey || event.metaKey
+                ? "Use a single key, not a shortcut." : bindingIssue(action, event.code, custom);
+              if (issue) { setMessage(issue); return; }
+              update({ ...custom, [action]: event.code });
+              setEditing(null);
+              setMessage(`${BINDINGS[action][1]} set to ${keyLabel(event.code)}.`);
+            }}>
+            {editing === action ? "Press a key…" : codes(action, custom).map(keyLabel).join(" / ")}
+          </button>
+        </div>)}
+    </fieldset>)}
+    <p>Fixed shortcuts: 1–8 select hotbar slots, Esc pauses or closes, and R locks a target (or swaps weapons when enabled). Drag to look; the mouse wheel cycles slots or targets.</p>
+    <button type="button" className="vm-mbtn small" onClick={() => {
+      update({}); setEditing(null); setMessage("Default bindings restored.");
+    }}>Reset to defaults</button>
+    <p role="status">{message}</p>
+  </details>;
+}

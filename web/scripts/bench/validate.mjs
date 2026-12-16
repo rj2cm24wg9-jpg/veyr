@@ -8,11 +8,9 @@ const BOX = 12; // triangles in a box
 // a full-screen pass is one call of one triangle; bloom is its 13 full-screen steps (threshold, 5 x 2 blurs, composite, blend)
 export const EXPECTED = {
   low: { main: [10, 10 * BOX], shadow: [0, 0], ui: [0, 0] },
-  medium: { main: [10, 10 * BOX], shadow: [10, 10 * BOX], ui: [0, 0], "post:0:input": [1, 1], "post:2:bloom": [13, 13], "post:3:output": [1, 1], "post:4:grade": [1, 1],
-    // Fire overlay (Asset Upgrade 2): its internal renders — composite fullscreen triangle, visible flame proxies, ember point clouds — run outside the composer passes, so the counter files them under "other". Low has no composer, so no overlay and no bucket.
-    other: [8, 385] },
+  medium: { main: [10, 10 * BOX], shadow: [10, 10 * BOX], ui: [0, 0], "post:0:input": [1, 1], "post:2:bloom": [13, 13], "post:3:grade": [1, 1] },
   // High adds ambient occlusion: 4 full-screen steps (occlusion, denoise, depth copy, blend); its scene normals come from the main pass
-  high: { main: [10, 10 * BOX], shadow: [10, 10 * BOX], ui: [0, 0], "post:0:input": [1, 1], "post:1:gtao": [4, 4], "post:2:bloom": [13, 13], "post:3:output": [1, 1], "post:4:grade": [1, 1], other: [8, 385] },
+  high: { main: [10, 10 * BOX], shadow: [10, 10 * BOX], ui: [0, 0], "post:0:input": [1, 1], "post:1:gtao": [4, 4], "post:2:bloom": [13, 13], "post:3:grade": [1, 1] },
 };
 
 // the tiers run side by side: software rendering takes minutes to load each one

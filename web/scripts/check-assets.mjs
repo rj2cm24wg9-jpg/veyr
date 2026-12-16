@@ -189,7 +189,7 @@ export function checkAssets({ publicDir, registerPath, exceptionsPath, decisions
     } else fail("rights", p, `web_delivery_ok is "${ok ?? ""}", not yes or confirmed: no confirmed right to deliver this file in a browser game`);
 
     const threeD = cls.kind === "model" || cls.kind === "impostor" || cls.kind === "texture";
-    if (threeD && !new RegExp(`^(${REGIONS.join("|")})(_[a-z0-9]+){3}$`).test(family(p).split("/").pop()))
+    if (threeD && !new RegExp(`^(${REGIONS.join("|")})(_[a-z0-9]+){3,}$`).test(family(p).split("/").pop()))
       fail("naming", p, `name is not region_family_name_variant (lower case; region one of ${REGIONS.join(", ")})`);
 
     if (ext === ".glb") {

@@ -7,7 +7,7 @@ import type { ZoneId } from "./zones.ts";
 
 /** Loot rolls: [item, count, chance]. The server rolls these; clients only display them. */
 export const MOB_LOOT: Record<string, [string, number, number][]> = {
-  wolf: [["mat_bone", 1, 1], ["mat_leather", 1, 0.35]],
+  wolf: [["mat_bone", 1, 1], ["mat_leather", 1, 0.35], ["mat_meat", 1, 0.6]],
   goblin: [["mat_leather", 1, 0.8], ["mat_fibre", 2, 0.5], ["coin_crown", 3, 0.5]],
   redcap: [["mat_copper", 3, 1], ["cons_bandage", 1, 1], ["mat_leather", 2, 1], ["coin_crown", 25, 1]],
   soldier: [["cons_bandage", 1, 0.25]],
@@ -17,7 +17,7 @@ export const MOB_LOOT: Record<string, [string, number, number][]> = {
   bandit: [["coin_crown", 6, 0.9], ["mat_leather", 1, 0.4], ["cons_bread", 1, 0.2]],
   deserter: [["coin_crown", 14, 1], ["mat_iron", 1, 0.5], ["cons_draught", 1, 0.12]],
   hound: [["mat_meat", 1, 0.7], ["mat_leather", 1, 0.5], ["mat_bone", 1, 0.4]],
-  boar: [["mat_meat", 2, 1], ["mat_leather", 1, 0.6], ["mat_boar_haunch", 1, 0.5]],
+  boar: [["mat_meat", 2, 1], ["mat_leather", 1, 0.6], ["mat_boar_haunch", 1, 0.5], ["mat_bone", 1, 0.5]],
   blackwolf: [["mat_meat", 1, 0.6], ["mat_hound_hide", 1, 0.25], ["mat_bone", 1, 0.6]],
   kennel_hound: [["mat_hound_hide", 1, 0.6], ["mat_bone", 1, 0.5]],
   kennelmaster: [["coin_crown", 80, 1], ["mat_steel", 2, 1], ["cons_draught", 2, 1], ["mat_hound_hide", 3, 1]],
@@ -110,6 +110,8 @@ export type NodeData = { id: string; item: string; kind: NodeKind; tier: number;
 
 const N = (id: string, kind: NodeKind, item: string, tier: number, zone: ZoneId, x?: number, z?: number, max = 3, seal: string | null = null): NodeData => ({ id, item, kind, tier, seal, max, zone, x, z });
 
+export const nodeTool = (d: { kind: NodeKind }) => d.kind === "wood" ? "axe" : "pick";
+
 export const NODE_DEFS: NodeData[] = [
   ...[0, 1, 2, 3].map((i) => N("flint_" + i, "flint", "mat_flint", 0, "over")),
   ...[0, 1, 2, 3, 4].map((i) => N("wood_" + i, "wood", "mat_wood", 0, "over")),
@@ -142,6 +144,12 @@ export const NODE_DEFS: NodeData[] = [
   N("graveiron_w2", "blackiron", "mat_grave_iron", 6, "waste", -112, 104, 3), N("graveiron_w3", "blackiron", "mat_grave_iron", 6, "waste", -104, 112, 3),
   N("stone_w0", "stone", "mat_stone", 0, "waste", -40, -130), N("stone_w1", "stone", "mat_stone", 0, "waste", 60, 120),
   N("wood_w0", "wood", "mat_wood", 0, "waste", -90, -110), N("wood_w1", "wood", "mat_wood", 0, "waste", 90, -130),
+  N("oak_0", "wood", "mat_oak", 2, "over", -30, 70),
+  N("oak_1", "wood", "mat_oak", 2, "over", 31, 68),
+  N("oak_2", "wood", "mat_oak", 2, "over", -12, 108),
+  N("ironwood_h0", "wood", "mat_ironwood", 4, "hunt", -45, -60),
+  N("ironwood_h1", "wood", "mat_ironwood", 4, "hunt", 50, -45),
+  N("ironwood_h2", "wood", "mat_ironwood", 4, "hunt", -80, 76),
 ];
 
 /** One-time caches a character can loot once per world: contents, where, and how close you must stand. */

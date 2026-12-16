@@ -77,6 +77,18 @@ export function addItem(items: Stack[], def: string, n: number, uid: () => strin
   return next;
 }
 
+/** Mints "i<n>" uids past the highest the bag holds: the realm mints the same form, so a repeat would make equip() pick the wrong stack. */
+export function uidMinter(bag: () => readonly Stack[]): () => string {
+  let next = 1;
+  return () => {
+    for (const s of bag()) {
+      const m = /^i(\d+)$/.exec(s.uid);
+      if (m) next = Math.max(next, Number(m[1]) + 1);
+    }
+    return "i" + next++;
+  };
+}
+
 export function consume(items: Stack[], def: string, n: number): Stack[] | null {
   if (countOf(items, def) < n) return null;
   const next = items.map((s) => ({ ...s }));

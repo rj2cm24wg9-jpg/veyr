@@ -140,6 +140,14 @@ export const TIPS: Record<string, string> = {
   radar: "The minimap shows foes in red, people in gold, shrines in blue and your goal as a diamond.",
 };
 
+export function nextTip(pending: Set<string>, seen: readonly string[], blocked: boolean) {
+  if (blocked) return;
+  for (const id of pending) {
+    pending.delete(id);
+    if (TIPS[id] && !seen.includes(id)) return id;
+  }
+}
+
 const KEY = "veyrmarch.codex.";
 
 /**

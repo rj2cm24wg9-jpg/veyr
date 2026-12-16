@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### HUD and controls redesign
+
+- One HUD, rebuilt: a compact character card (name, level, health with its number, stamina, Ember when unlocked, XP as a hairline) top-left; a slim quest tracker under it that expands or collapses on tap (progress and distance on the collapsed row, a new objective opens itself for a few seconds); one menu bar (Map, Journal online, Bag, Menu) and a smaller minimap top-right; a heading strip top-centre where there is room.
+- Hotbar: only filled slots, as icon tiles, with the selected item raised and named above the bar. On narrow landscape phones it folds to one tile with arrows. The interaction prompt is one gold pill above it, with its key on desktop.
+- Thumb controls: the strike button in the corner with dodge, block and Ember arced round it, then heal, hold-a-foe and steed on an outer ring. Only the strike is a circle. Heal, hold-a-foe and steed appear only when relevant; the combat buttons step back while exploring and come up when a foe is near. Sized from one unit, so they scale with the screen and never drop under 40px.
+- Context: explore, combat and build modes fade and reveal parts of the HUD without moving anything. Build mode has its own bar (pieces, cost, status) and Place / Rotate / Salvage in the thumb cluster.
+- Online worlds: the party panel is a small chip (code and head-count) that opens the party list. The HUD is hidden behind full-screen menus and dialogue.
+- Removed about 700 lines of layered HUD style overrides and the phone-layout flag (u20) they relied on. The "turn your phone" note is gone: portrait has a layout.
+- `scripts/ui-layout.mjs` now checks nine sizes (phone, small phone, tablet, desktop; both orientations; notch insets) for overlap, safe-area, and touch-target size.
+
 ### Marks: no class, only evidence
 
 - Ten marks with three ranks each, earned by what a character actually does (kills by kind, parries, rolls through attacks, falls, bosses, crafting, lands walked). Each rank makes them better at the thing that earned it. Shown with progress in a new Marks tab of the Journal and announced by a banner. Existing characters are marked from the record they already have.

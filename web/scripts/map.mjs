@@ -183,23 +183,17 @@ for (const [width, height, touch] of [[1280, 720, false], [390, 844, true], [844
       const cache = (await V("finds")).find((f) => f.id === "c_over_mill");
       await V("teleport", cache.at.x + 1.2, cache.at.z + 1.2, "over");
       await page.locator(".vm-prompt").waitFor({ timeout });
-      // Exercise the actual overlap with an emulated safe-area inset.
+      // Emulate a safe-area inset; the prompt lives in the bottom dock, so nothing at the top may reach it.
       await page.evaluate(() => document.documentElement.style.setProperty("--sat", "24px"));
-      const overlap = await page.evaluate(() => {
-        const [prompt, radar, opener] = [".vm-prompt", ".vm-minimap-button", ".vm-map-opener"].map((s) => document.querySelector(s));
-        const [p, r, o] = [prompt, radar, opener].map((el) => el.getBoundingClientRect());
-        const hits = (x, y) => {
-          return x.right > y.left && x.left < y.right && x.bottom > y.top && x.top < y.bottom;
-        };
-        const x = (Math.max(p.left, r.left) + Math.min(p.right, r.right)) / 2;
-        const y = (Math.max(p.top, r.top) + Math.min(p.bottom, r.bottom)) / 2;
-        return hits(p, r) && !hits(p, o) && prompt.contains(document.elementFromPoint(x, y))
-          && getComputedStyle(radar).pointerEvents === "none";
+      const clear = await page.evaluate(() => {
+        const [p, r, n] = [".vm-prompt", ".vm-minimap-button", ".vm-nav"].map((s) => document.querySelector(s).getBoundingClientRect());
+        const hits = (x, y) => x.right > y.left && x.left < y.right && x.bottom > y.top && x.top < y.bottom;
+        return !hits(p, r) && !hits(p, n);
       });
-      ok(overlap, "interaction prompt overlaps and takes priority over the minimap, without covering the map opener");
-      await hit(page, ".vm-map-opener", true);
+      ok(clear, "interaction prompt keeps clear of the minimap and the menu buttons");
+      await hit(page, "button[aria-label='Map']", true);
       await mode(page, "map");
-      ok(true, "tap on the separate map opener works with the overlapping prompt");
+      ok(true, "tap on the Map button works while a prompt is showing");
       await page.keyboard.press("Escape");
       await mode(page, "play");
     }

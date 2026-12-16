@@ -31,36 +31,48 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
       </section>
     </div>
   );
-  if (!home.enabled) return <aside className="vm-home-entry">Personal homesteads are available in Single Player and do not sync to online realms.</aside>;
-  if (!home.building) return <button className="vm-home-entry vm-home-toggle" onClick={() => api.build("toggle")}><Hammer size={17} /> Homestead <kbd>{pad ? "L3" : "B"}</kbd></button>;
+  if (!home.enabled || !home.building) return null;
+  const rem = home.removing;
+  const needs = !rem && home.cost.some(({ n, have }) => have < n);
   return (
     <>
       <div className="vm-home-reticle" aria-hidden="true" />
-      <section className="vm-home-panel vm-builder" aria-label="Homestead building" data-piece-count={home.count} data-valid={home.valid}>
-        <header>
-          <div><small>VEYRMARCH · HOMESTEAD</small><h2>Homestead <span>{home.count} / {home.limit}</span></h2></div>
-          <button aria-label="Exit build mode" onClick={() => api.build("toggle")}><X size={18} /></button>
+      <section className="vm-builder" aria-label="Homestead building" data-piece-count={home.count} data-valid={home.valid}>
+        <header className="vm-build-head">
+          <h2>Homestead <span>{home.count} / {home.limit}</span></h2>
+          <button type="button" className="vm-build-exit" aria-label="Exit build mode" onClick={() => api.build("toggle")}><X size={16} aria-hidden="true" /><span>Done</span></button>
         </header>
+        <div className={`vm-build-info${home.valid ? " is-valid" : ""}${needs ? " is-short" : ""}`} title={rem ? "Half of each material, rounded down" : "Available / needed"} role="status">
+          <strong>{rem ? "Salvage" : BUILD[home.kind].name}</strong>
+          <span className="vm-build-cost">
+            {home.cost.map(({ name, n, have }) => <span key={name} className={!rem && have < n ? "is-invalid" : ""}>{name} {rem ? `+${n}` : `${have}/${n}`}</span>)}
+          </span>
+          <em>{home.status || (rem ? "Ready to salvage" : "Ready to place")}</em>
+        </div>
         <div className="vm-build-picker" aria-label="Building pieces">
           {pieceKinds().filter((kind) => home.known.includes(kind) || kind === home.kind).map((kind) => {
             const Glyph = glyphs[kind as keyof typeof glyphs] ?? Hammer;
-            return <button key={kind} aria-label={BUILD[kind].name} aria-pressed={kind === home.kind && !home.removing}
-              onClick={() => api.build("select", kind)}><Glyph size={17} /><span>{BUILD[kind].name}</span></button>;
+            return <button key={kind} type="button" aria-label={BUILD[kind].name} aria-pressed={kind === home.kind && !rem}
+              onClick={() => api.build("select", kind)}><Glyph size={20} aria-hidden="true" /><span>{BUILD[kind].name}</span></button>;
           })}
         </div>
         {pieceKinds().length > home.known.length && <small className="vm-build-help">{pieceKinds().length - home.known.length} more pieces to discover: carry new materials to see them.</small>}
-        <div className="vm-build-pricing" title={home.removing ? "Half of each material, rounded down" : "Available / needed"}>
-          <strong>{home.removing ? "Salvage" : BUILD[home.kind].name}</strong>
-          {home.cost.map(({ name, n, have }) => <span key={name} className={!home.removing && have < n ? "is-invalid" : ""}>{name} {home.removing ? `+${n}` : `${have}/${n}`}</span>)}
-        </div>
-        <p className={`vm-build-status ${home.valid ? "is-valid" : ""}`}>{home.status || (home.removing ? "Ready to salvage" : "Ready to place")}</p>
-        <div className="vm-build-actions">
-          <button aria-label="Rotate" onClick={() => api.build("rotate")}><RotateCw size={15} /> Rotate <kbd>{pad ? "Y" : "R"}</kbd></button>
-          <button aria-label="Salvage mode" aria-pressed={home.removing} onClick={() => api.build("removal")}><Axe size={15} /> Salvage <kbd>X</kbd></button>
-          <button aria-label={home.removing ? "Remove piece" : "Place piece"} disabled={!home.valid || home.busy} onClick={() => api.build("place")}>{home.removing ? "Remove" : "Place"} <kbd>{pad ? "A" : "E"}</kbd></button>
-        </div>
-        <small className="vm-build-help">{pad ? "Right stick to aim · ← / → pick" : "Aim and click to place · [ / ] pick"}</small>
       </section>
+      <div className="vm-cluster vm-cluster-build">
+        <button type="button" className={`vm-btn vm-primary vm-place-btn${rem ? " is-remove" : ""}`} aria-label={rem ? "Remove piece" : "Place piece"} disabled={!home.valid || home.busy} onClick={() => api.build("place")}>
+          <Hammer size={26} aria-hidden="true" />
+          <span>{rem ? "Remove" : "Place"}</span>
+          <kbd className="vm-key">{pad ? "A" : "E"}</kbd>
+        </button>
+        <button type="button" className="vm-btn vm-slot-1" aria-label="Rotate" onClick={() => api.build("rotate")}>
+          <RotateCw size={22} aria-hidden="true" />
+          <kbd className="vm-key">{pad ? "Y" : "R"}</kbd>
+        </button>
+        <button type="button" className={`vm-btn vm-slot-2${rem ? " is-on" : ""}`} aria-label="Salvage mode" aria-pressed={rem} onClick={() => api.build("removal")}>
+          <Axe size={22} aria-hidden="true" />
+          <kbd className="vm-key">X</kbd>
+        </button>
+      </div>
     </>
   );
 }

@@ -8,6 +8,7 @@ import "@fontsource/alegreya-sans/latin-400.css";
 import "@fontsource/alegreya-sans/latin-400-italic.css";
 import "@fontsource/alegreya-sans/latin-700.css";
 import "./styles.css";
+import "./ui/hud/hud.css";
 
 // A tab opened before a new deployment asks for code files that are no longer served (each
 // deployment has its own), so Play would wait on "Reaching the realm…" forever. Reload once to

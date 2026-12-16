@@ -3,10 +3,16 @@ import { flushSync } from "react-dom";
 import { STATION_NAMES } from "./game/data/zones";
 import { RARITY_COLOR, SET_BONUS, type Rarity } from "./game/data/items";
 import type { GameApi, Hud, Look, Quality } from "./game/Game";
-import { LOAD_LIMIT } from "./game/rules";
+import { LOAD_LIMIT, isHeal } from "./game/rules";
 import { RANK_NAMES } from "./game/data/marks";
-import { Controls } from "./ui/Controls";
-import { Hotbar } from "./ui/Hotbar";
+import { CombatCluster, TouchLayer } from "./ui/hud/Controls";
+import { BuildEntry, Hotbar, Prompt } from "./ui/hud/Dock";
+import { Vitals } from "./ui/hud/Vitals";
+import { QuestTracker } from "./ui/hud/QuestTracker";
+import { Compass } from "./ui/hud/Compass";
+import { Minimap } from "./ui/hud/Minimap";
+import { NavBar } from "./ui/hud/NavBar";
+import { RealmChip } from "./ui/hud/RealmChip";
 import { ZoneLoading } from "./ui/ZoneLoading";
 import { Homestead } from "./ui/Homestead";
 import { Glyph, IconDefs, ItemIcon } from "./ui/icons";
@@ -94,7 +100,6 @@ export default function App() {
       {api && hud && <Screens api={api} hud={hud} />}
       {loadingZone && <ZoneLoading zone={loadingZone} progress={booting ? hud?.loading : undefined} indeterminate={booting && !hud} />}
       <div className="vm-fade" style={{ opacity: hud?.fade ?? 0 }} />
-      {!loadingZone && hud?.mode !== "dead" && hud?.mode !== "map" && !hud?.home?.building && <div className="vm-rotate">Turn your phone sideways for the best view.</div>}
     </div>
   );
 }
@@ -424,111 +429,6 @@ function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "No class
   );
 }
 
-function Compass({ hud }: { hud: Hud }) {
-  const span = Math.PI * 0.9;
-  const marks = useMemo(() => [["N", 0], ["E", Math.PI / 2], ["S", Math.PI], ["W", -Math.PI / 2]] as const, []);
-  return (
-    <div className="vm-compass">
-      {marks.map(([l, a]) => {
-        const rel = Math.atan2(Math.sin(a - hud.camYaw), Math.cos(a - hud.camYaw));
-        if (Math.abs(rel) > span / 2) return null;
-        return (
-          <span key={l} className="vm-cmark" style={{ left: `${50 + (rel / span) * 100}%` }}>
-            {l}
-          </span>
-        );
-      })}
-      {hud.bearing !== null && (
-        <span className={`vm-cobj ${Math.abs(hud.bearing) > span / 2 ? "edge" : ""}`} style={{ left: `${50 + (Math.max(-span / 2, Math.min(span / 2, hud.bearing)) / span) * 100}%` }}>
-          ◆<small>{hud.dist > 3 ? `${Math.round(hud.dist)}m` : ""}</small>
-        </span>
-      )}
-    </div>
-  );
-}
-
-const RADAR_COLOR: Record<string, string> = { m: "#d8473a", e: "#ff8a3a", b: "#ff3a2a", a: "#b9a98a", n: "#e7c35a", s: "#7fc4e8", p: "#c9b8ff", f: "#7fe08a", o: "#ffd66a" };
-
-/** A round minimap that turns with the camera: foes, people, shrines, roads out and the goal. */
-function Minimap({ hud, onOpen }: { hud: Hud; onOpen: () => void }) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  const radar = hud.radar;
-  useEffect(() => {
-    const cv = ref.current;
-    if (!cv || !radar) return;
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    const size = cv.clientWidth || 120;
-    if (cv.width !== size * dpr) cv.width = cv.height = size * dpr;
-    const g = cv.getContext("2d");
-    if (!g) return;
-    g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    g.clearRect(0, 0, size, size);
-    const c = size / 2;
-    const k = (c - 7) / radar.r;
-    g.beginPath();
-    g.arc(c, c, c - 1.5, 0, Math.PI * 2);
-    g.fillStyle = "rgba(18,15,12,0.62)";
-    g.fill();
-    g.strokeStyle = "rgba(231,220,200,0.08)";
-    g.lineWidth = 1;
-    for (const f of [0.33, 0.66]) {
-      g.beginPath();
-      g.arc(c, c, (c - 7) * f, 0, Math.PI * 2);
-      g.stroke();
-    }
-    // north tick
-    const na = hud.camYaw;
-    g.fillStyle = "rgba(231,220,200,0.75)";
-    g.font = "bold 9px Georgia, serif";
-    g.textAlign = "center";
-    g.textBaseline = "middle";
-    g.fillText("N", c - Math.sin(na) * (c - 8), c - Math.cos(na) * (c - 8));
-    for (const [x, y, t] of radar.pts) {
-      const px = c + x * k;
-      const py = c - y * k;
-      g.fillStyle = RADAR_COLOR[t] ?? "#fff";
-      g.beginPath();
-      if (t === "o") {
-        g.moveTo(px, py - 5);
-        g.lineTo(px + 4, py);
-        g.lineTo(px, py + 5);
-        g.lineTo(px - 4, py);
-        g.closePath();
-      } else if (t === "s" || t === "p") g.rect(px - 2.5, py - 2.5, 5, 5);
-      else g.arc(px, py, t === "b" ? 4.5 : t === "e" ? 3.4 : t === "a" ? 1.8 : 2.5, 0, Math.PI * 2);
-      g.fill();
-    }
-    // the player: an arrow pointing where the camera looks
-    g.fillStyle = "#f4ead8";
-    g.beginPath();
-    g.moveTo(c, c - 6);
-    g.lineTo(c + 4.5, c + 4.5);
-    g.lineTo(c, c + 2);
-    g.lineTo(c - 4.5, c + 4.5);
-    g.closePath();
-    g.fill();
-    g.strokeStyle = "rgba(215,164,65,0.55)";
-    g.lineWidth = 1.5;
-    g.beginPath();
-    g.arc(c, c, c - 1.5, 0, Math.PI * 2);
-    g.stroke();
-  }, [radar, hud.camYaw]);
-  if (!radar) return null;
-  return (
-    <button type="button" className={`vm-minimap-button${hud.prompt ? " is-prompt" : ""}`} aria-label="Minimap. Open the map" onClick={onOpen}>
-      <canvas ref={ref} className="vm-minimap" aria-hidden="true" />
-    </button>
-  );
-}
-
-function Bar({ v, max, kind }: { v: number; max: number; kind: string }) {
-  return (
-    <div className={`vm-vbar ${kind}`}>
-      <i style={{ width: `${Math.max(0, Math.min(100, (v / max) * 100))}%` }} />
-    </div>
-  );
-}
-
 function Play({ api, hud }: { api: GameApi; hud: Hud }) {
   const [toast, setToast] = useState("");
   const [title, setTitle] = useState<{ a: string; b: string; at: number; boss: boolean } | null>(null);
@@ -566,79 +466,82 @@ function Play({ api, hud }: { api: GameApi; hud: Hud }) {
   }, [hint, hud.mode]);
   const hurt = performance.now() - hud.hurtAt < 500;
   const low = hud.hp / hud.maxHp < 0.3;
-  const showControls = hud.mode === "play";
+  const inPlay = hud.mode === "play";
+  const building = !!hud.home?.building;
+  const chest = !!hud.home?.chest;
+  const touch = useMemo(() => typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches, []);
+  // what the player is doing decides what the HUD shows: build, fight (or about to), or explore
+  const foeNear = hud.radar?.pts.some(([x, y, t]) => (t === "m" || t === "e" || t === "b") && x * x + y * y < 22 * 22) ?? false;
+  const threat = hud.combat || hud.locked || !!hud.boss || foeNear;
+  const ctx = building ? "build" : threat ? "combat" : "explore";
+  const bandages = hud.items.reduce((n, i) => (isHeal(i.id) ? n + i.count : n), 0);
+  const showHeal = !building && ((bandages > 0 && (threat || hud.hp < hud.maxHp * 0.95)) || hud.hp < hud.maxHp * 0.5);
   return (
     <>
       <div className={`vm-vignette ${hurt ? "hurt" : ""} ${low ? "low" : ""}`} />
-      {showControls && <Controls api={api} hud={hud} />}
-      {showControls && !hud.home?.building && !hud.home?.chest && <Hotbar api={api} hud={hud} />}
-      {showControls && hud.home && <Homestead api={api} home={hud.home} pad={hud.pad} />}
-      <div className="vm-hud">
-        <div className="vm-vitals">
-          <div className="vm-name">
-            {hud.name}
-            <span className="vm-lvl">Lv {hud.level}</span>
-          </div>
-          <Bar v={hud.hp} max={hud.maxHp} kind="hp" />
-          <Bar v={hud.stam} max={hud.maxStam} kind="stam" />
-          {hud.ember && <Bar v={hud.mana} max={hud.maxMana} kind="mana" />}
-          <div className="vm-xp" title={`${hud.xp - hud.xpLo} / ${hud.xpHi - hud.xpLo} XP`}>
-            <i style={{ width: `${hud.xpHi > hud.xpLo ? Math.min(100, ((hud.xp - hud.xpLo) / (hud.xpHi - hud.xpLo)) * 100) : 100}%` }} />
-          </div>
-          <div className="vm-weapon">
-            <ItemIcon id={hud.weaponId} size={22} />
-            <span>{hud.weapon}</span>
-            <em className="vm-crowns">{hud.crowns}<ItemIcon id="coin_crown" size={16} /></em>
-          </div>
-          {hud.online && !hud.online.solo && <Party hud={hud} />}
-        </div>
-        {hud.boss ? (
-          <div className="vm-boss">
-            <div className="vm-boss-name">{hud.boss.name}</div>
-            <div className="vm-boss-bar">
-              <i style={{ width: `${(hud.boss.hp / hud.boss.max) * 100}%` }} />
-              <span className="pip" style={{ left: "66%" }} />
-              <span className="pip" style={{ left: "33%" }} />
+      {inPlay && (
+        <div className="vm-ui" data-ctx={ctx} data-pad={hud.pad ? "1" : undefined}>
+          <TouchLayer api={api} building={building} />
+          {!building && !chest && (
+            <CombatCluster
+              api={api}
+              ctx={threat ? "combat" : "calm"}
+              charge={hud.charge}
+              shield={hud.shield}
+              ember={hud.ember}
+              emberReady={hud.emberReady}
+              locked={hud.locked}
+              showLock={threat}
+              bandages={bandages}
+              showHeal={showHeal}
+              steedHas={hud.steed.has && !hud.inDungeon && (!hud.combat || hud.steed.riding)}
+              steedRiding={hud.steed.riding}
+            />
+          )}
+          {hud.home && <Homestead api={api} home={hud.home} pad={hud.pad} />}
+          <div className="vm-hud">
+            <div className="vm-left">
+              <Vitals name={hud.name} level={hud.level} hp={hud.hp} maxHp={hud.maxHp} stam={hud.stam} maxStam={hud.maxStam} mana={hud.mana} maxMana={hud.maxMana} ember={hud.ember} xp={hud.xp} xpLo={hud.xpLo} xpHi={hud.xpHi} weapon={hud.weapon} />
+              {hud.online && !hud.online.solo && !building && <RealmChip o={hud.online} />}
+              {!hud.boss && !building && hud.objective && <QuestTracker title={hud.objective} sub={hud.objectiveSub} bearing={hud.bearing} dist={hud.dist} />}
             </div>
-            <div className="vm-boss-phase">{hud.boss.phaseName}</div>
-          </div>
-        ) : (
-          <div className="vm-top">
-            <Compass hud={hud} />
-            {hud.objective && (
-              <div className="vm-objective">
-                <b>{hud.objective}</b>
-                <span>{hud.objectiveSub}</span>
+            {hud.boss ? (
+              <div className="vm-boss">
+                <div className="vm-boss-name">{hud.boss.name}</div>
+                <div className="vm-boss-bar">
+                  <i style={{ width: `${(hud.boss.hp / hud.boss.max) * 100}%` }} />
+                  <span className="pip" style={{ left: "66%" }} />
+                  <span className="pip" style={{ left: "33%" }} />
+                </div>
+                <div className="vm-boss-phase">{hud.boss.phaseName}</div>
+              </div>
+            ) : (
+              <div className="vm-top">
+                {!building && <Compass camYaw={hud.camYaw} bearing={hud.bearing} dist={hud.dist} />}
+                {title && !title.boss && title.a && (
+                  <div className="vm-place" key={title.at} role="status">
+                    <b>{title.a}</b>
+                    {title.b && <span>{title.b}</span>}
+                  </div>
+                )}
               </div>
             )}
-            {title && !title.boss && title.a && (
-              <div className="vm-place" key={title.at} role="status">
-                <b>{title.a}</b>
-                {title.b && <span>{title.b}</span>}
+            <div className="vm-right">
+              <NavBar api={api} journal={!!hud.online} pad={hud.pad} />
+              {!hud.boss && <Minimap radar={hud.radar} camYaw={hud.camYaw} busy={!!hud.prompt} onOpen={() => api.map()} />}
+            </div>
+            {!building && !chest && (
+              <div className="vm-dock">
+                {hud.prompt && <Prompt api={api} text={hud.prompt} pad={hud.pad} touch={touch} />}
+                <div className="vm-dock-row">
+                  {hud.home?.enabled && !threat && <BuildEntry api={api} pad={hud.pad} />}
+                  <Hotbar api={api} slots={hud.hotbar.slots} selected={hud.hotbar.selected} />
+                </div>
               </div>
             )}
           </div>
-        )}
-        <div className="vm-topright">
-          {(showControls || hud.mode === "map") && (
-            <button className="vm-icon vm-map-opener" onClick={() => api.map()} aria-label="Open map">
-              <Glyph name="map" size={24} />
-            </button>
-          )}
-          {hud.online && (
-            <button className="vm-icon" onClick={() => api.journal()} aria-label="Journal">
-              <Glyph name="book" size={24} />
-            </button>
-          )}
-          <button className="vm-icon" onClick={() => api.press("bag")} aria-label="Bag">
-            <Glyph name="bag" size={24} />
-          </button>
-          <button className="vm-icon" onClick={() => api.press("pause")} aria-label="Menu">
-            <Glyph name="menu" size={24} />
-          </button>
         </div>
-        {!hud.boss && <Minimap hud={hud} onOpen={() => api.map()} />}
-      </div>
+      )}
       {hud.tip && hud.mode === "play" && (
         <div className="vm-tip" key={hud.tip.at}>
           <b>Hint</b>
@@ -724,30 +627,6 @@ function Play({ api, hud }: { api: GameApi; hud: Hud }) {
         </div>
       )}
     </>
-  );
-}
-
-/** Other players in the world: name, health, where they are. */
-function Party({ hud }: { hud: Hud }) {
-  const o = hud.online!;
-  const others = o.players.filter((p) => !p.me);
-  return (
-    <div className="vm-party">
-      <div className="vm-party-head">
-        <span>{o.world}</span>
-        <em>{o.status === "connected" ? o.code : "Reconnecting…"}</em>
-      </div>
-      {others.length === 0 && <div className="vm-party-empty">Alone here. Share code {o.code}.</div>}
-      {others.map((p, i) => (
-        <div key={i} className={`vm-party-row ${p.dead ? "down" : ""} ${p.away ? "away" : ""}`}>
-          <span>{p.name}</span>
-          <small>{p.away ? "away" : p.dead ? "down" : p.zone}</small>
-          <i>
-            <b style={{ width: `${Math.max(0, Math.min(100, (p.hp / p.max) * 100))}%` }} />
-          </i>
-        </div>
-      ))}
-    </div>
   );
 }
 

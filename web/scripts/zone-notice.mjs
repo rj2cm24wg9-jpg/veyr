@@ -54,7 +54,7 @@ for (const [tag, width, height, touch] of [["desktop", 1280, 720, false], ["phon
     if (!kingdomLoaded) throw new Error("kingdom never loaded");
     const read = () => page.evaluate(() => {
       const box = (q) => { const e = document.querySelector(q); if (!e) return null; const r = e.getBoundingClientRect(); const c = getComputedStyle(e); return { x: r.left, y: r.top, w: r.width, h: r.height, r: r.right, b: r.bottom, font: parseFloat(getComputedStyle(e.querySelector("b") ?? e).fontSize), opacity: +c.opacity, pointerEvents: c.pointerEvents, text: e.textContent }; };
-      return { place: box(".vm-place"), big: box(".vm-region"), W: innerWidth, H: innerHeight, others: [".vm-vitals", ".vm-topright", ".vm-minimap", ".vm-objective", ".vm-compass"].map((q) => ({ q, ...box(q) })).filter((o) => o.w) };
+      return { place: box(".vm-place"), big: box(".vm-region"), W: innerWidth, H: innerHeight, others: [".vm-vitals", ".vm-nav", ".vm-minimap-button", ".vm-quest", ".vm-compass"].map((q) => ({ q, ...box(q) })).filter((o) => o.w) };
     });
     let watchNo = 0;
     let gapNo = 0;
@@ -64,7 +64,7 @@ for (const [tag, width, height, touch] of [["desktop", 1280, 720, false], ["phon
         const state = { first: null, events: [], removed: false, maxOpacity: 0 };
         const visible = new WeakSet();
         const elements = new Set();
-        const otherSelectors = [".vm-vitals", ".vm-topright", ".vm-minimap", ".vm-objective", ".vm-compass"];
+        const otherSelectors = [".vm-vitals", ".vm-nav", ".vm-minimap-button", ".vm-quest", ".vm-compass"];
         const box = (el) => {
           const r = el.getBoundingClientRect();
           const c = getComputedStyle(el);

@@ -1497,6 +1497,47 @@ test("MAGE-01 staffs: the realm knows all five, the ash staff is crafted at a be
   assert.equal(count(c.items, "gem_ruby"), 0);
 });
 
+test("boss-unique drops: Bram's heartwood and the Grave King's marrow are seeded as boss rewards and craft the unique axes, server-checked", async () => {
+  // the server's boss rows carry exactly what the client shows (the seed is generated from the same table)
+  for (const [id, drop] of [["bram", "mat_bram_heartwood"], ["grave_king", "mat_king_marrow"]]) {
+    const row = await one("select rewards from vm_bosses where id = $1", [id]);
+    assert.deepEqual(row.rewards, BOSSES[id].rewards, id + " seeded rewards match the client");
+    assert.ok(row.rewards.some(([it, n]) => it === drop && n === 1), id + " drops " + drop);
+    assert.equal((await one("select kind, rarity from vm_item_defs where id = $1", [drop])).rarity, "unique");
+  }
+  const s = await setup("Axewright");
+  const smith = STATIONS.find((x) => x.kind === "blacksmith");
+  await place(s.c.id, s.w.id, smith.zone, smith.x, smith.z);
+  const craft = (recipe) => call("vm_craft", { ...s.args, p_recipe: recipe, p_station: "blacksmith" });
+  // no drop, no axe: the materials are what the server checks
+  await give(s.c.id, "mat_iron", 2);
+  await give(s.c.id, "mat_wood", 2);
+  await setXp(s.c.id, LEVEL_XP[5 - 1]);
+  await assert.rejects(craft("recipe_heartwood_axe"), /materials/);
+  await give(s.c.id, "mat_bram_heartwood", 1);
+  await craft("recipe_heartwood_axe");
+  let c = await me(s);
+  assert.equal(count(c.items, "wpn_heartwood_axe"), 1);
+  assert.equal(count(c.items, "mat_bram_heartwood"), 0, "the heartwood is spent");
+  // soulbound: a second one is refused and nothing is taken
+  await give(s.c.id, "mat_bram_heartwood", 1);
+  await give(s.c.id, "mat_iron", 2);
+  await give(s.c.id, "mat_wood", 2);
+  await assert.rejects(craft("recipe_heartwood_axe"), /already have one/);
+  assert.equal(count((await me(s)).items, "mat_bram_heartwood"), 1);
+  // the Crownbreaker needs the king's level as well as his marrow
+  await give(s.c.id, "mat_king_marrow", 1);
+  await give(s.c.id, "mat_black_iron", 3);
+  await give(s.c.id, "mat_grave_dust", 2);
+  await assert.rejects(craft("recipe_crownbreaker_axe"), /level/);
+  await setXp(s.c.id, LEVEL_XP[14 - 1]);
+  await craft("recipe_crownbreaker_axe");
+  c = await me(s);
+  assert.equal(count(c.items, "wpn_crownbreaker_axe"), 1);
+  assert.equal(count(c.items, "mat_king_marrow"), 0);
+  assert.ok(ITEMS.wpn_crownbreaker_axe.damage < ITEMS.wpn_grave_blade.damage, "below the king's own blade");
+});
+
 test("modifiers: the enchanter sets one for its price; uniques and the wrong kind refuse; a boss feels a keen edge", async () => {
   const s = await setup("Enchanter");
   const lectern = STATIONS.find((x) => x.kind === "enchanter");

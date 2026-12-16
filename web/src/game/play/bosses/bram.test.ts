@@ -97,7 +97,7 @@ test("bram def: early boss in the Giant Forest, maul reward, once-only flag", ()
   assert.equal(def.z, 114);
   assert.equal(def.hp, 600);
   assert.equal(def.flag, "bram");
-  assert.deepEqual(def.rewards, [["wpn_bram_maul", 1]]);
+  assert.deepEqual(def.rewards, [["wpn_bram_maul", 1], ["mat_bram_heartwood", 1]]);
   // the flag is unique across bosses, so the kill is recorded once
   const flags = Object.values(BOSSES).map((b) => b.flag);
   assert.equal(new Set(flags).size, flags.length, "boss flags are unique");

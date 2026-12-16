@@ -83,6 +83,8 @@ update vm_recipes r set level = v.level from (values
   ('recipe_ironwood_staff', 9),
   ('recipe_amethyst_staff', 12),
   ('recipe_grave_staff', 15),
+  ('recipe_heartwood_axe', 5),
+  ('recipe_crownbreaker_axe', 14),
   ('recipe_blackiron_sword', 10),
   ('recipe_iron_shield', 5),
   ('recipe_steel_kite', 7),

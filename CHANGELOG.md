@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Trading and dropping between players (server side, switched off)
+
+- The realm can now move items between two players, and let a player put items on the ground for others. Every rule is checked on the server: both sides must accept the same version of the trade, any change to an offer clears both acceptances, and the items move together or not at all. Crowns trade like any other item. Soulbound items, keys and worn gear cannot change hands, and the limit of four healing items still holds.
+- A dropped stack belongs to whoever dropped it for 30 seconds, then anyone standing by it may take it (one player gets it). It is gone after 5 minutes.
+- Nothing shows in the game yet: there is no trade window, and the realm's `trading` switch is off until there is one.
+
 ### Chapter II online
 
 - Shared worlds now open the road down from the Black Keep to the Undead Wasteland and the Dead Citadel once Finlay has fallen, with The Grave King, Last Rites and Caldus's three party missions. The realm says it carries Chapter II (`vm_content`), so an older realm keeps the roads shut instead of breaking. Naming the dead stays in Single Player for now.

@@ -1298,6 +1298,15 @@ input {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.vm-prompt kbd {
+  padding: 2px 5px;
+  border: 1px solid currentColor;
+  border-radius: var(--r-sm);
+}
+.vm-prompt svg { flex-shrink: 0; }
+@media (pointer: coarse) {
+  .vm-prompt kbd { display: none; }
+}
 @keyframes vm-bob {
   50% {
     transform: translateY(-3px);
@@ -2523,6 +2532,45 @@ input {
 .vm-map-panel { min-height: 0; color: var(--c-text); }
 .vm-map-panel .vm-journal { min-height: 0; overflow-x: hidden; }
 .vm-map-opener.vm-icon { display: none; }
+.vm-game-menu {
+  gap: var(--sp-3);
+}
+.vm-game-menu .vm-panel-head { gap: var(--sp-2); }
+.vm-game-menu .vm-panel-head > .vm-icon { flex: 0 0 44px; }
+.vm-game-menu :is(.vm-tabs, .vm-seg, .vm-menu-actions) { gap: var(--sp-2); }
+.vm-game-menu .vm-menu-actions { flex-wrap: wrap; }
+.vm-game-menu :is(.vm-tabs button, .vm-seg button, .vm-menu-actions button),
+.vm-home-panel button {
+  min-height: 44px;
+  border-radius: var(--r-sm);
+}
+.vm-game-menu :is(.vm-tabs button, .vm-seg button):focus-visible {
+  outline: var(--focus-w) solid var(--c-focus);
+  outline-offset: 2px;
+}
+.vm-game-menu :is(.vm-settings, .vm-journal, .vm-crafts) {
+  min-height: 0;
+  overscroll-behavior: contain;
+}
+.vm-bindings summary { cursor: pointer; color: var(--gold); }
+.vm-bindings fieldset {
+  min-width: 0;
+  margin: var(--sp-2) 0;
+  padding: var(--sp-2);
+  border: 1px solid var(--c-line);
+}
+.vm-binding-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding-block: var(--sp-1);
+}
+.vm-binding-row button { min-height: 44px; }
+.vm-home-panel .vm-build-actions button:last-child {
+  color: #21160c;
+  background: linear-gradient(180deg, #f0cb78, #c8913a);
+}
 .vm-map-panel button:focus-visible, .vm-minimap-button:focus-visible, .vm-map-opener.vm-icon:focus-visible {
   outline: var(--focus-w) solid var(--c-focus);
   outline-offset: var(--focus-off);
@@ -3169,6 +3217,31 @@ html.vm-sheet-page body {
 
 /* ---- HUD-01: phone layout. Was U-20 behind veyrmarch.ff.u20; the flag is retired — these rules
    are the shipped layout now. Checked by scripts/ui-layout.mjs ---- */
+@media (orientation: landscape) and (min-height: 461px) and (pointer: coarse) {
+  .vm-hotbar { top: calc(8px + var(--sat)); }
+  .vm-hotbar ~ .vm-hud :is(.vm-top, .vm-boss) { top: calc(64px + var(--sat)); }
+  .vm-tip { top: calc(160px + var(--sat)); }
+}
+@media (orientation: landscape) and (min-height: 461px) and (pointer: coarse) and (max-width: 760px) {
+  .vm-hotbar {
+    left: auto;
+    right: calc(12px + var(--sar));
+    transform: none;
+    max-width: calc(100vw - min(210px, 30vw) - 32px - var(--sal) - var(--sar));
+  }
+  .vm-hot-slot { flex-shrink: 1; }
+  .vm-hot-slot .vm-hot-icon svg { max-width: 100%; }
+  .vm-hotbar ~ .vm-hud .vm-topright { top: calc(56px + var(--sat)); }
+  .vm-hotbar ~ .vm-hud .vm-minimap-button { top: calc(106px + var(--sat)); }
+  .vm-hotbar ~ .vm-hud :is(.vm-top, .vm-boss) {
+    top: calc(106px + var(--sat));
+    left: calc(min(210px, 30vw) + 20px + var(--sal));
+    right: calc(108px + var(--sar));
+    width: auto;
+    transform: none;
+  }
+  .vm-hotbar ~ .vm-tip { top: calc(208px + var(--sat)); }
+}
 /* landscape phone: the compass + objective move under the vitals (the top-docked hotbar owns the
    centre top), hints drop below the hotbar, and the prompt sits left of the lock and bandage
    buttons, clear of Ember */
@@ -3186,12 +3259,13 @@ html.vm-sheet-page body {
   }
   .vm-objective { text-align: left; }
   .vm-tip {
-    top: calc(102px + var(--sat));
+    top: calc(110px + var(--sat));
+    width: min(230px, 28vw);
   }
   .vm-prompt {
     right: 240px;
     bottom: 112px;
-    max-width: 180px;
+    max-width: min(250px, calc(100vw - 310px - var(--sal) - var(--sar)));
   }
   .vm-banner {
     top: 27%;
@@ -3207,15 +3281,37 @@ html.vm-sheet-page body {
      lane on a short landscape screen, so it waits for portrait. The build toggle stays. */
   .vm-home-entry:not(.vm-home-toggle) { display: none; }
   .vm-home-entry.vm-home-toggle {
-    /* HUD-01: the toggle used to sit at bottom 96px, on top of the resting joystick —
-       and the ghost IS the joystick (Controls.tsx: onPointerDown starts movement), so
-       the button stole the top half of the movement control. It now docks under the
-       minimap with the other icon controls, clear of the toast, prompt and boss bar. */
     left: auto;
-    right: calc(12px + var(--sar));
-    top: calc(160px + var(--sat));
+    right: calc(220px + var(--sar));
+    top: calc(8px + var(--sat));
     bottom: auto;
   }
+}
+@media (orientation: landscape) and (max-height: 460px) and (min-width: 601px) {
+  .vm-vitals:has(.vm-vbar.mana) ~ .vm-top {
+    top: calc(150px + var(--sat));
+  }
+  .vm-toast:not(.vm-build-toast) {
+    bottom: calc(20px + var(--sab));
+    max-width: min(340px, calc(100vw - 370px - var(--sal) - var(--sar)));
+  }
+}
+@media (orientation: landscape) and (max-height: 430px) and (min-width: 601px) {
+  .vm-top:has(.vm-place) .vm-objective span { visibility: hidden; }
+  .vm-top:has(.vm-objective) .vm-place {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    max-width: 100%;
+    padding: 0;
+    background: none;
+    line-height: 1.15;
+  }
+  .vm-top:has(.vm-objective) .vm-place b {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .vm-top:has(.vm-objective) .vm-place span { display: none; }
 }
 /* the narrowest landscape phones: the vitals shrink so the top-docked hotbar clears them, and the
    objective drops its sub-line so the resting stick stays clear of it. */
@@ -3223,6 +3319,127 @@ html.vm-sheet-page body {
   .vm-vitals { width: 110px; }
   .vm-weapon > span { display: none; }
   .vm-objective span, .vm-place span { display: none; }
+  .vm-tip { top: calc(102px + var(--sat)); width: auto; }
+  .vm-prompt { max-width: 180px; }
+}
+@media (orientation: landscape) and (max-width: 600px) and (max-height: 360px) {
+  .vm-root {
+    --compact-left: calc(8px + var(--sal));
+    --compact-right: calc(8px + var(--sar));
+    --compact-content: calc(130px + var(--sal));
+    --compact-actions: 194px;
+  }
+  .vm-topright {
+    right: var(--compact-right);
+    gap: 6px;
+  }
+  .vm-home-entry.vm-home-toggle {
+    right: calc(206px + var(--sar));
+  }
+  .vm-minimap-button { display: none; }
+  .vm-hotbar {
+    left: var(--compact-content);
+    right: var(--compact-right);
+    transform: none;
+  }
+  .vm-hot-slot { flex: 1 1 0; }
+  .vm-hot-slot .vm-hot-icon svg { max-width: 100%; }
+  :is(.vm-top, .vm-boss) {
+    top: calc(104px + var(--sat));
+    left: var(--compact-content);
+    right: var(--compact-right);
+    width: auto;
+    transform: none;
+  }
+  .vm-top {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .vm-compass { grid-column: 1 / -1; }
+  .vm-boss { line-height: 1.15; }
+  .vm-top .vm-place {
+    max-width: 24vw;
+    padding: 0 6px;
+    line-height: 1.15;
+  }
+  :is(.vm-objective b, .vm-place b, .vm-boss-name, .vm-boss-phase) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .vm-stick-ghost {
+    left: var(--compact-left);
+    bottom: calc(8px + var(--sab));
+    width: 92px;
+    height: 92px;
+    margin: 0;
+  }
+  .vm-cluster {
+    inset: 0;
+    width: auto;
+    height: auto;
+  }
+  .vm-cluster :is(.vm-attack, .vm-dodge, .vm-block, .vm-ember, .vm-heal, .vm-lock, .vm-steed) {
+    right: calc(var(--compact-right) + var(--compact-col, 0) * 50px);
+    bottom: calc(6px + var(--sab) + var(--compact-row, 0) * 50px);
+    width: 44px;
+    height: 44px;
+  }
+  .vm-dodge { --compact-col: 1; }
+  .vm-heal { --compact-col: 2; }
+  .vm-steed { --compact-col: 3; }
+  .vm-ember { --compact-row: 1; }
+  .vm-block { --compact-col: 1; --compact-row: 1; }
+  .vm-lock { --compact-col: 2; --compact-row: 1; }
+  .vm-attack > svg:not(.vm-charge) { width: 28px; height: 28px; }
+  .vm-prompt {
+    top: calc(154px + var(--sat));
+    left: var(--compact-content);
+    right: var(--compact-right);
+    bottom: auto;
+    min-height: 44px;
+    height: auto;
+    max-width: none;
+    padding: 4px 10px;
+    white-space: normal;
+    text-align: left;
+    animation: none;
+  }
+  .vm-prompt span { overflow: visible; }
+  .vm-tip {
+    top: calc(155px + var(--sat));
+    left: calc(50% + (var(--compact-content) - var(--compact-right)) / 2);
+    width: calc(100% - var(--compact-content) - var(--compact-right));
+    max-width: none;
+    box-sizing: border-box;
+    padding: 5px 8px;
+    line-height: 1.2;
+  }
+  .vm-tip b { display: inline; margin-right: 6px; }
+  .vm-toast:not(.vm-build-toast) {
+    left: calc(50% + (var(--compact-left) + 100px - var(--compact-right) - var(--compact-actions) - 6px) / 2);
+    bottom: calc(14px + var(--sab));
+    width: calc(100% - var(--compact-left) - 100px - var(--compact-right) - var(--compact-actions) - 6px);
+    max-width: 240px;
+    box-sizing: border-box;
+    padding: 5px 8px;
+  }
+}
+@media (orientation: landscape) and (max-width: 600px) and (max-height: 318px) {
+  .vm-root { --compact-action-step: clamp(44px, (100vw - var(--compact-left) - var(--compact-right) - 44px) / 6, 50px); }
+  .vm-cluster :is(.vm-attack, .vm-dodge, .vm-block, .vm-ember, .vm-heal, .vm-lock, .vm-steed) {
+    right: calc(var(--compact-right) + var(--compact-col, 0) * var(--compact-action-step));
+    bottom: calc(6px + var(--sab));
+  }
+  .vm-ember { --compact-col: 4; }
+  .vm-block { --compact-col: 5; }
+  .vm-lock { --compact-col: 6; }
+  .vm-stick-ghost {
+    bottom: calc(52px + var(--sab));
+    width: 50px;
+    height: 50px;
+  }
+  .vm-stick-ghost .vm-knob { width: 36px; height: 36px; }
 }
 /* portrait phone: one stack, top to bottom — hotbar, vitals + icon buttons, minimap, compass.
    The resting stick clears the lock and bandage buttons; the turn-your-phone note and hints

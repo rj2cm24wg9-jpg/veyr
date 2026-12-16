@@ -1,9 +1,18 @@
 name: ci
 
 on:
+  # Push runs CI only on main (post-merge validation). PR branches used to
+  # trigger BOTH a push run and a pull_request run on the same SHA — two
+  # identical ~50 min browser runs per PR. pull_request alone covers PRs.
   push:
-    branches: [main, "claude/**", "slice/**", "devin/**", "feature/**"]
+    branches: [main]
   pull_request:
+
+# A newer commit supersedes the older run on the same ref: cancel it instead
+# of letting stale runs finish and queue behind the new one.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   sim:
@@ -49,7 +58,17 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npm run check:bundle
-      - run: npx playwright install --with-deps chromium
+      # Cache the browser like the mp job does: previously every web run
+      # re-downloaded Chromium and its system deps from scratch.
+      - id: pw
+        run: echo "version=$(node -p "require('playwright/package.json').version")" >> "$GITHUB_OUTPUT"
+      - id: pw-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ steps.pw.outputs.version }}
+      - if: steps.pw-cache.outputs.cache-hit != 'true'
+        run: npx playwright install --with-deps chromium
       # three scripts on a software renderer took 20 min on a fast runner and over 30 on a slow one: one limit per script
       - name: smoke (title, new character, a swing, save, reload)
         timeout-minutes: 40

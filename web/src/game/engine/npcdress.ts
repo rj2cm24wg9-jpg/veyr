@@ -1,12 +1,15 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import type { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
 import { ADV, ADV_HEIGHT, ModelActor, loadAdventurer, loadModel, poseAdventurer, type ModelTemplate } from "./models";
 import type { DisposeLater } from "./dispose";
 import { shade, type ClassicBody, type GobKey, type NpcPlan, type Prop } from "../play/npcplan";
 import { ff } from "../../ui/flags";
 import type { HumanLook } from "./rig";
+import { lowTier } from "./lowTier";
+import { mergeSkinnedParts } from "./partmerge";
 
 /**
  * NPC dressing on the KayKit adventurer bodies (CC0). One body per person, a bare head swapped in for the hair
@@ -33,6 +36,7 @@ const glowMaterial = () => (glowMat ??= new THREE.MeshStandardMaterial({ color: 
 
 // ---------------------------------------------------------------------------------------------------------------
 // Adventurers 2.0 loading. These files hold KTX2 textures, so they need a KTX2 loader whatever the ktx2 flag says
+// They may also be Meshopt-compressed (EXT_meshopt_compression), like the Meshy NPC bodies.
 // (the flag governs the older bodies' optional atlas swap, engine/ktx2.ts). Until the game hands over its renderer,
 // or if the transcoder fails, `bodies2()` rejects and the 1.0 body is worn instead.
 
@@ -46,7 +50,7 @@ function bodies2(): Promise<GLTFLoader> {
   const r = renderer;
   return (loader2 ??= import("three/examples/jsm/loaders/KTX2Loader.js").then(({ KTX2Loader: K }) => {
     ktx2Loader = new K().setTranscoderPath(`${import.meta.env.BASE_URL}basis/`).setWorkerLimit(2).detectSupport(r);
-    return new GLTFLoader().setKTX2Loader(ktx2Loader);
+    return new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).setKTX2Loader(ktx2Loader);
   }));
 }
 const tpl2 = new Map<string, Promise<ModelTemplate>>();
@@ -159,6 +163,36 @@ function dressG(plan: NpcPlan, body: ModelTemplate): Dressed {
   return { actor: a, pose: (p, dt) => poseGob(a, p, dt), dispose: () => {} };
 }
 
+/** Clip names on a Meshy NPC's own rig. `walk` is required; the rest fall back to a frozen first frame of `walk`. */
+export type MeshyClips = { walk: string; run?: string; idle?: string; greet?: string };
+
+/**
+ * A Meshy NPC body (MESHY-NPC-02): its own rig and clips, never the KayKit/Gobkit ones. The model
+ * ships at its natural height and is fitted to the person's height; actions the model has no clip
+ * for stand on the first frame of its walk, the way the static exorcist does in world/meshy20.ts.
+ */
+export function dressMeshy(url: string, height: number, clips: MeshyClips): Promise<Dressed> {
+  return body2(url).then((body) => {
+    const a = new ModelActor(body, 1);
+    a.fit(height);
+    const stand = (dt: number) => a.pose(clips.walk, dt, 0, 1, 6);
+    const pose = (p: NpcPose, dt: number) => {
+      switch (p.action) {
+        case "talk":
+        case "cheer": return clips.greet ? a.pose(clips.greet, dt, undefined, 0.6, 6) : clips.idle ? a.pose(clips.idle, dt, undefined, 0.6, 6) : stand(dt);
+        case "hammer":
+        case "gather":
+        case "sweep": return clips.idle ? a.pose(clips.idle, dt, undefined, 0.8, 10) : stand(dt);
+      }
+      if (p.move > 1.15 && clips.run) return a.pose(clips.run, dt, undefined, p.move / 1.45);
+      if (p.move > 0.08) return a.pose(clips.walk, dt, undefined, Math.max(0.5, p.move * 1.25));
+      if (clips.idle) a.pose(clips.idle, dt, undefined, 1, 6);
+      else stand(dt);
+    };
+    return { actor: a, pose, dispose: () => {} };
+  });
+}
+
 function dress2(plan: NpcPlan, look: HumanLook, key: keyof typeof URL_2, body: ModelTemplate, anim: ModelTemplate, way: THREE.Texture): Dressed {
   // a gentle pull toward the person's coat, so two people in one colourway still differ
   const ch = (v: number) => Math.round((255 + v * 1.6) / 2.6);
@@ -204,6 +238,7 @@ function dress1(plan: NpcPlan, look: HumanLook, detail: 0 | 1): Promise<Dressed>
     const textures: THREE.Texture[] = [];
     if (detail > 0) paint(a, look, textures);
     fit(a, plan, look, detail, owned);
+    if (lowTier()) mergeSkinnedParts(a);
     return {
       actor: a,
       pose: (p: NpcPose, dt: number) => poseAdventurer(a, p, dt),

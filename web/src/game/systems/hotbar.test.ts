@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { HOTBAR_SIZE, deriveHotbar, reconcileHotbar, resolveHotbarSlot, type HotbarStack } from "./hotbar.ts";
+import { HOTBAR_SIZE, deriveHotbar, reconcileHotbar, resolveHotbarSlot, stowedWeaponId, type HotbarStack } from "./hotbar.ts";
 
 const stack = (uid: string, def: string, count = 1, equipped = false): HotbarStack => ({ uid, def, count, equipped });
 
@@ -31,6 +31,22 @@ test("resolve prefers the equipped stack, else the biggest stack", () => {
   const consumables = [stack("u3", "cons_bandage", 1), stack("u4", "cons_bandage", 4)];
   assert.equal(resolveHotbarSlot(consumables, "cons_bandage"), "u4");
   assert.equal(resolveHotbarSlot(consumables, "wpn_iron_sword"), null);
+});
+
+test("stowed prefers a melee weapon over an earlier tool", () => {
+  assert.equal(stowedWeaponId(["wpn_iron_axe", "wpn_iron_sword"], "wpn_fists"), "wpn_iron_sword");
+});
+
+test("stowed skips the held weapon and fists", () => {
+  assert.equal(stowedWeaponId(["wpn_iron_sword", "wpn_fists", "wpn_steel_sword"], "wpn_iron_sword"), "wpn_steel_sword");
+});
+
+test("stowed is null when there is no other weapon", () => {
+  assert.equal(stowedWeaponId(["wpn_fists", "cons_bandage"], "wpn_fists"), null);
+});
+
+test("stowed falls back to the first tool", () => {
+  assert.equal(stowedWeaponId(["wpn_iron_axe", "wpn_iron_pick"], "wpn_fists"), "wpn_iron_axe");
 });
 
 test("reconcile drops items no longer owned, keeps the rest, and refills deterministically", () => {

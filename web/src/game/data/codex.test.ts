@@ -1,8 +1,19 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { freshCodex, loadCodex, newerCodex, primeCodex, saveCodex } from "./codex.ts";
+import { freshCodex, loadCodex, newerCodex, nextTip, primeCodex, saveCodex } from "./codex.ts";
 
 const mem = new Map<string, string>();
+
+test("pending tips wait for interaction prompts without being marked seen", () => {
+  const pending = new Set(["shrine", "fight", "station"]);
+  const seen = ["fight"];
+  assert.equal(nextTip(pending, seen, true), undefined);
+  assert.deepEqual([...pending], ["shrine", "fight", "station"]);
+  assert.deepEqual(seen, ["fight"]);
+  assert.equal(nextTip(pending, seen, false), "shrine");
+  assert.equal(nextTip(pending, seen, false), "station");
+  assert.equal(nextTip(pending, seen, false), undefined);
+});
 (globalThis as { localStorage?: unknown }).localStorage = {
   getItem: (k: string) => mem.get(k) ?? null,
   setItem: (k: string, v: string) => void mem.set(k, v),

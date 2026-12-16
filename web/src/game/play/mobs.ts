@@ -5,6 +5,8 @@ import {
   Poser, buildHuman, buildQuad, buildRockingHorse, characterMaterial, poseHorse, poseHuman, poseQuad, type HumanAction, type QuadAction, type Rig,
 } from "../engine/rig";
 import { ADV, ADV_ANIMS, ModelActor, loadModel, modelReady, type ModelTemplate } from "../engine/models";
+import { lowTier, tierModelUrl } from "../engine/lowTier";
+import { mergeSkinnedParts } from "../engine/partmerge";
 import { MOB_LOOT } from "../content";
 import { SILENT, type Env, type PlayerState } from "./env";
 import type { ZoneId } from "../data/zones";
@@ -874,7 +876,7 @@ export class Mob {
     this.rig.group.position.set(this.x, this.y, this.z);
     const worn = MODELS[kind];
     if (worn) {
-      const url = worn.urls[this.id % worn.urls.length];
+      const url = tierModelUrl(worn.urls[this.id % worn.urls.length]);
       if (worn.gob) {
         const body = gobkitReady(url);
         if (body) this.wear(worn, body, body);
@@ -907,6 +909,7 @@ export class Mob {
     if (worn.ears !== undefined || worn.eyes !== undefined) actor.monster(worn.ears, worn.eyes);
     if (worn.fade) actor.fade(worn.fade);
     actor.finish(worn);
+    if (worn.adv && lowTier()) mergeSkinnedParts(actor); // PERF-03
     if (held && actor.handR) {
       held.scale.multiplyScalar(MODEL_HEIGHT / this.cfg.height);
       actor.handR.add(held);

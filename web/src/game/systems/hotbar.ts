@@ -60,6 +60,18 @@ export function resolveHotbarSlot(stacks: readonly HotbarStack[], defId: string)
   return best?.uid ?? null;
 }
 
+/** First non-tool weapon in slot order, falling back to the first tool. */
+export function stowedWeaponId(hotbar: readonly string[], heldId: string): string | null {
+  let tool: string | null = null;
+  for (const id of hotbar) {
+    const d = ITEMS[id];
+    if (!d || d.kind !== "weapon" || d.slot !== "main" || id === heldId || id === "wpn_fists" || d.moveset === "shield") continue;
+    if (!isTool(d)) return id;
+    tool ??= id;
+  }
+  return tool;
+}
+
 /**
  * Keep assignments the player still owns, drop the rest, and fill empty slots
  * from the deterministic derivation. The inventory stays the source of truth:

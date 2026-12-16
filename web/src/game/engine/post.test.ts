@@ -1,0 +1,61 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import * as THREE from "three";
+import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
+import type { Pass } from "three/examples/jsm/postprocessing/Pass.js";
+import { createPost } from "./post.ts";
+
+test("post keeps the opaque finite-RGB input before bloom and grades to screen", () => {
+  const scene = new THREE.Scene();
+  const targets: THREE.WebGLRenderTarget[] = [];
+  let target: THREE.WebGLRenderTarget | null = null;
+  const renderer = {
+    getPixelRatio: () => 1,
+    getRenderTarget: () => target,
+    setRenderTarget: (rt: THREE.WebGLRenderTarget | null) => { target = rt; },
+    render: (obj: THREE.Object3D) => { if (obj === scene && target) targets.push(target); },
+  } as unknown as THREE.WebGLRenderer;
+  const post = createPost(renderer, scene, new THREE.PerspectiveCamera());
+  const passes = new Map(post.passes());
+  assert.deepEqual([...passes.keys()], ["input", "gtao", "bloom", "grade"]);
+  const input = passes.get("input") as ShaderPass;
+  const grade = passes.get("grade") as ShaderPass;
+  assert.match(input.material.fragmentShader, /c >= 0\.0 && c <= 65504\.0 \? c : 0\.0/);
+  assert.match(input.material.fragmentShader, /vec4\(finiteRGB\(c.r\), finiteRGB\(c.g\), finiteRGB\(c.b\), 1.0\)/);
+  assert.match(grade.material.fragmentShader, /ACESFilmicToneMapping/);
+  assert.match(grade.material.fragmentShader, /sRGBTransferOETF/);
+  for (const name of ["gtao", "bloom", "grade"]) (passes.get(name) as Pass).render = () => {};
+
+  post.setLite(true);
+  post.setSize(100, 80, 1.5);
+  post.render(0);
+  const sceneRT = targets[0];
+  assert.deepEqual([sceneRT.width, sceneRT.height, sceneRT.samples], [150, 120, 2]);
+  assert.equal(input.needsSwap, false);
+  assert.equal(input.uniforms.tDiffuse.value, sceneRT.texture);
+  let disposeCount = 0;
+  sceneRT.addEventListener("dispose", () => disposeCount++);
+  post.setLite(true);
+  assert.equal(disposeCount, 0);
+  post.setLite(false);
+  assert.equal(sceneRT.samples, 4);
+  assert.equal(disposeCount, 1);
+  assert.equal(input.needsSwap, true);
+
+  let intermediateDisposals = 0;
+  const onDispose = () => intermediateDisposals++;
+  const renderInput = input.render.bind(input);
+  input.render = (...args) => {
+    if (input.needsSwap) args[1].addEventListener("dispose", onDispose);
+    renderInput(...args);
+  };
+  let overlay: THREE.WebGLRenderTarget | undefined;
+  post.setOverlay((_color, _depth, _view, rt) => { overlay = rt; return true; });
+  post.render(0);
+  assert.equal(input.uniforms.tDiffuse.value, overlay?.texture);
+  post.setOverlay(() => false);
+  post.render(0);
+  assert.equal(input.uniforms.tDiffuse.value, sceneRT.texture);
+  post.setLite(true);
+  assert.equal(intermediateDisposals, 1);
+});

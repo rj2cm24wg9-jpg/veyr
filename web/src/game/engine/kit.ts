@@ -508,6 +508,7 @@ export function grassGeo(seed: number, blades = 7, height = 0.55, spread = 0.5) 
   const nor = new Float32Array(pos.length);
   for (let i = 0; i < nor.length; i += 3) nor[i + 1] = 1;
   g.setAttribute("normal", new THREE.BufferAttribute(nor, 3));
+  g.userData.grassBlades = n;
   return prep(g);
 }
 
@@ -634,13 +635,17 @@ export function flowerGeo(seed: number) {
 
 export type Part = { geo: THREE.BufferGeometry; mat: THREE.Material; shadow?: boolean; receive?: boolean };
 
+type GrassView = { frustum: THREE.Frustum; focalPixels: number };
+const grassBounds = new THREE.Box3();
+const grassBladeIndices = 18;
+
 /**
  * Instances grouped into square chunks, one InstancedMesh per part per chunk, so the
  * renderer can cull chunks outside the view and we can drop distant chunks entirely.
  */
 export class Scatter {
   private items = new Map<string, THREE.Matrix4[]>();
-  private meshes: { mesh: THREE.InstancedMesh; cx: number; cz: number; full: number }[] = [];
+  private meshes: { mesh: THREE.InstancedMesh; cx: number; cz: number; full: number; blades: number; lod: number }[] = [];
   /** budget category of every mesh this scatter builds (engine/tag.ts) */
   cat: Cat = "foliage";
   private parts: Part[];
@@ -683,7 +688,17 @@ export class Scatter {
         mesh.computeBoundingBox();
         tag(mesh, this.cat);
         parent.add(mesh);
-        this.meshes.push({ mesh, cx: (cx + 0.5) * this.chunk, cz: (cz + 0.5) * this.chunk, full: list.length });
+        const blades = Number(part.geo.userData.grassBlades) || 0;
+        const entry = { mesh, cx: (cx + 0.5) * this.chunk, cz: (cz + 0.5) * this.chunk, full: list.length, blades, lod: blades };
+        if (blades) {
+          let start = 0, count = Infinity;
+          mesh.onBeforeRender = () => {
+            ({ start, count } = part.geo.drawRange);
+            if (entry.lod < blades) part.geo.setDrawRange(start, Math.min(count, entry.lod * grassBladeIndices));
+          };
+          mesh.onAfterRender = () => part.geo.setDrawRange(start, count);
+        }
+        this.meshes.push(entry);
       }
     }
     this.items.clear();
@@ -692,7 +707,7 @@ export class Scatter {
   /** Hide chunks beyond the draw distance; thin instance counts with distance. A distance of 0 hides
    * everything: that is how Low gets its zero grass ring (Docs/perf/README.md §2) instead of drawing a
    * quarter of every tuft within 36 m. */
-  cull(px: number, pz: number, dist = this.maxDist) {
+  cull(px: number, pz: number, dist = this.maxDist, grass?: GrassView) {
     if (dist <= 0) {
       for (const m of this.meshes) m.mesh.visible = false;
       return;
@@ -700,8 +715,22 @@ export class Scatter {
     const lim = dist + this.chunk * 0.75;
     for (const m of this.meshes) {
       const d = Math.hypot(m.cx - px, m.cz - pz);
-      m.mesh.visible = d < lim;
       m.mesh.count = d < dist * 0.5 ? m.full : Math.ceil(m.full / (d < dist * 0.8 ? 2 : 4));
+      if (!grass || !m.blades || m.mesh.castShadow || !m.mesh.boundingBox) {
+        m.mesh.visible = d < lim;
+        m.lod = m.blades;
+        continue;
+      }
+      m.mesh.updateWorldMatrix(true, false);
+      grassBounds.copy(m.mesh.boundingBox).applyMatrix4(m.mesh.matrixWorld).expandByScalar(0.3);
+      const dx = Math.max(grassBounds.min.x - px, px - grassBounds.max.x, 0);
+      const dz = Math.max(grassBounds.min.z - pz, pz - grassBounds.max.z, 0);
+      const near = Math.hypot(dx, dz);
+      m.mesh.visible = near <= dist && grass.frustum.intersectsBox(grassBounds);
+      // Thin whole blades, not tufts, as their narrow upper edges fall below a display pixel.
+      const from = Math.max(25, grass.focalPixels * 0.04);
+      const thinning = THREE.MathUtils.smoothstep(near, from, Math.max(from + 1, dist));
+      m.lod = m.blades - Math.floor(m.blades * 0.45 * thinning);
     }
   }
 }

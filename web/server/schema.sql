@@ -151,6 +151,7 @@ alter table vm_mob_spawns add column if not exists z real;
 alter table vm_nodes add column if not exists zone text;
 alter table vm_nodes add column if not exists x real;
 alter table vm_nodes add column if not exists z real;
+alter table vm_nodes add column if not exists tool text;
 
 -- Phase B: a member stands in a zone. Older rows only knew "in the castle or not".
 alter table vm_members add column if not exists zone text;
@@ -537,6 +538,11 @@ end $$;
 create or replace function vm_pick_tier(p_char uuid) returns int language sql stable security definer set search_path = public as $$
   select coalesce(max(d.tier), 0) from vm_items i join vm_item_defs d on d.id = i.def
   where i.character_id = p_char and d.moveset like '%pick%'
+$$;
+
+create or replace function vm_axe_tier(p_char uuid) returns int language sql stable security definer set search_path = public as $$
+  select coalesce(max(d.tier), 0) from vm_items i join vm_item_defs d on d.id = i.def
+  where i.character_id = p_char and d.family = 'axe'
 $$;
 
 create or replace function vm_equip_uid(p_char uuid, p_uid text) returns void
@@ -1086,7 +1092,7 @@ begin
   perform vm_lock_char(p_char);
   select * into v_c from vm_characters where id = p_char;
   if v_n.seal is not null and not coalesce((v_w.flags->>'cookie')::boolean, false) then raise exception 'sealed'; end if;
-  if v_n.tier >= 2 and vm_pick_tier(p_char) < v_n.tier then raise exception 'tier'; end if;
+  if v_n.tier >= 2 and (case when v_n.tool = 'axe' then vm_axe_tier(p_char) else vm_pick_tier(p_char) end) < v_n.tier then raise exception 'tier'; end if;
   if (v_c.flags->>'gather_at') is not null and (v_c.flags->>'gather_at')::timestamptz > now() - interval '350 milliseconds' then
     raise exception 'too fast';
   end if;

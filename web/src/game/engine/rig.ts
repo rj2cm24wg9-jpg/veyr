@@ -554,9 +554,15 @@ function armourParts(b: RigBuilder, a: ArmourLook, f: number, hs: number) {
     const c = ARM_COL[a.hands];
     for (const s of ["L", "R"]) {
       b.part("fore" + s, cyl(0.055 * f, 0.064 * f, 0.09, 0, -0.17, 0, 8), c.base);
-      // fist-sized, so a held grip still reads above and below the hand
-      b.part("hand" + s, ell(0.047, 0.058, 0.037, 0, -0.04, 0.008, 8), a.hands === "leather" || a.hands === "hound" ? c.base : c.trim);
-      if (a.hands === "steel" || a.hands === "bk") b.part("hand" + s, box(0.068, 0.018, 0.026, 0, -0.058, 0.03), c.accent);
+      // gloves, built along the hand bone (wrist at the origin, fingers down -Y): a flared cuff, the back of the
+      // hand, a finger block and a thumb. Fist-sized, so a held grip still reads above and below the hand.
+      const sx = s === "L" ? 1 : -1;
+      const gc = a.hands === "leather" || a.hands === "hound" ? c.base : c.trim;
+      b.part("hand" + s, cyl(0.057 * f, 0.05, 0.045, 0, -0.012, 0, 10), c.base);
+      b.part("hand" + s, ell(0.043, 0.05, 0.026, 0, -0.065, 0.004, 8), gc);
+      b.part("hand" + s, ell(0.04, 0.04, 0.022, 0, -0.115, 0.01, 8), gc);
+      b.part("hand" + s, cap(0.013, 0.03, sx * 0.04, -0.07, 0.016, 5), gc);
+      if (a.hands === "steel" || a.hands === "bk") b.part("hand" + s, box(0.07, 0.016, 0.03, 0, -0.088, 0.024), c.accent);
     }
   }
   if (a.legs) {
@@ -571,8 +577,14 @@ function armourParts(b: RigBuilder, a: ArmourLook, f: number, hs: number) {
     const c = ARM_COL[a.feet];
     for (const s of ["L", "R"]) {
       b.part("shin" + s, cyl(0.074 * f, 0.08 * f, 0.27, 0, -0.29, 0, 10), c.base);
-      b.part("foot" + s, ell(0.063, 0.052, 0.132, 0, 0.0, 0.05, 8), a.feet === "leather" || a.feet === "hound" ? c.base : c.trim);
-      if (a.feet === "steel" || a.feet === "bk") b.part("foot" + s, box(0.09, 0.015, 0.1, 0, 0.04, 0.09), c.base);
+      // boots, built along the foot bone (ankle at the origin, toes +Z, sole at about y = -0.056): a rolled cuff,
+      // heel and instep, a rounded toe, and a dark sole so the boot reads against the ground
+      const bc = a.feet === "leather" || a.feet === "hound" ? c.base : c.trim;
+      b.part("shin" + s, cyl(0.087 * f, 0.085 * f, 0.03, 0, -0.17, 0, 10), c.trim);
+      b.part("foot" + s, ell(0.058, 0.05, 0.08, 0, -0.008, 0.0, 8), bc);
+      b.part("foot" + s, ell(0.052, 0.038, 0.075, 0, -0.016, 0.115, 8), bc);
+      b.part("foot" + s, box(0.1, 0.016, 0.23, 0, -0.048, 0.06), 0x2a241e);
+      if (a.feet === "steel" || a.feet === "bk") b.part("foot" + s, box(0.085, 0.02, 0.07, 0, 0.012, 0.15), c.base);
     }
   }
 }

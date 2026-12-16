@@ -18,6 +18,8 @@ insert into vm_item_defs (id, name, kind, stack, damage, tier, slot, moveset, he
   ('mat_meat', 'Raw Meat', 'mat', 99, 0, 0, 'none', '', 0, false, 0, 'common', 3, ''),
   ('mat_hound_hide', 'Hound Hide', 'mat', 99, 0, 5, 'none', '', 0, false, 0, 'uncommon', 14, ''),
   ('mat_boe_fang', 'Boe''s Fang', 'mat', 5, 0, 5, 'none', '', 0, false, 0, 'unique', 120, ''),
+  ('mat_bram_heartwood', 'Bram''s Heartwood', 'mat', 5, 0, 4, 'none', '', 0, false, 0, 'unique', 120, ''),
+  ('mat_king_marrow', 'Marrow of the Grave King', 'mat', 5, 0, 7, 'none', '', 0, false, 0, 'unique', 400, ''),
   ('mat_black_iron', 'Black Iron', 'mat', 99, 0, 6, 'none', '', 0, false, 0, 'rare', 40, ''),
   ('mat_ember_shard', 'Ember Shard', 'mat', 99, 0, 5, 'none', '', 0, false, 0, 'uncommon', 30, ''),
   ('herb_marigold', 'Marigold', 'mat', 99, 0, 0, 'none', '', 0, false, 0, 'common', 2, ''),
@@ -43,6 +45,8 @@ insert into vm_item_defs (id, name, kind, stack, damage, tier, slot, moveset, he
   ('wpn_ironwood_staff', 'Ironwood Staff', 'weapon', 1, 12, 5, 'main', 'spear', 0, false, 0, 'rare', 420, 'staff'),
   ('wpn_amethyst_staff', 'Amethyst Staff', 'weapon', 1, 16, 6, 'main', 'spear', 0, false, 0, 'epic', 900, 'staff'),
   ('wpn_grave_staff', 'Grave Iron Staff', 'weapon', 1, 20, 7, 'main', 'spear', 0, false, 0, 'epic', 1600, 'staff'),
+  ('wpn_heartwood_axe', 'Heartwood Hatchet', 'weapon', 1, 30, 4, 'main', 'axe', 0, true, 0, 'rare', 0, 'axe'),
+  ('wpn_crownbreaker_axe', 'Crownbreaker Axe', 'weapon', 1, 50, 7, 'main', 'axe', 0, true, 0, 'unique', 0, 'axe'),
   ('wpn_fangbreaker', 'Fangbreaker Pickaxe', 'weapon', 1, 18, 6, 'main', 'pick', 0, true, 0, 'rare', 0, 'pick'),
   ('wpn_cookie_blade', 'Cookie''s Blade', 'weapon', 1, 22, 4, 'main', 'cookie_blade', 0, true, 0, 'unique', 0, 'sword'),
   ('wpn_cookie_pick', 'Cookie''s Pickaxe', 'weapon', 1, 16, 4, 'main', 'cookie_pick', 0, true, 0, 'unique', 0, 'pick'),
@@ -208,6 +212,8 @@ insert into vm_recipes (id, out_item, station, n, level) values
   ('recipe_steel_sword', 'wpn_steel_sword', 'blacksmith', 1, 7),
   ('recipe_steel_dagger', 'wpn_steel_dagger', 'blacksmith', 1, 7),
   ('recipe_steel_greatsword', 'wpn_steel_greatsword', 'blacksmith', 1, 7),
+  ('recipe_heartwood_axe', 'wpn_heartwood_axe', 'blacksmith', 1, 5),
+  ('recipe_crownbreaker_axe', 'wpn_crownbreaker_axe', 'blacksmith', 1, 14),
   ('recipe_fangbreaker', 'wpn_fangbreaker', 'blacksmith', 1, 7),
   ('recipe_blackiron_sword', 'wpn_blackiron_sword', 'blacksmith', 1, 10),
   ('recipe_iron_shield', 'arm_iron_shield', 'armourer', 1, 5),
@@ -318,6 +324,12 @@ insert into vm_recipe_inputs (recipe, item, n) values
   ('recipe_steel_dagger', 'mat_bone', 1),
   ('recipe_steel_greatsword', 'mat_steel', 5),
   ('recipe_steel_greatsword', 'mat_leather', 2),
+  ('recipe_heartwood_axe', 'mat_bram_heartwood', 1),
+  ('recipe_heartwood_axe', 'mat_iron', 2),
+  ('recipe_heartwood_axe', 'mat_wood', 2),
+  ('recipe_crownbreaker_axe', 'mat_king_marrow', 1),
+  ('recipe_crownbreaker_axe', 'mat_black_iron', 3),
+  ('recipe_crownbreaker_axe', 'mat_grave_dust', 2),
   ('recipe_fangbreaker', 'mat_boe_fang', 1),
   ('recipe_fangbreaker', 'mat_steel', 2),
   ('recipe_fangbreaker', 'mat_wood', 2),
@@ -1400,9 +1412,9 @@ on conflict (npc, zone, x1, z1, x2, z2) do nothing;
 insert into vm_bosses (id, name, zone, x, z, r, reach, hp, scale, xp, crowns, rewards, flag) values
   ('cookie', 'Evil Toy Penguin Caller Cookie', 'castle', 1200, 104, 15, 34, 380, 0.6, 400, 80, '[["wpn_cookie_blade",1],["wpn_cookie_pick",1],["key_cookie_core",1]]'::jsonb, 'cookie'),
   ('boe', 'Boe, the Collared Hound', 'kennel', 7000, 116, 14, 32, 720, 0.6, 900, 200, '[["wpn_smacko",1],["mat_boe_fang",1],["key_red_collar",1]]'::jsonb, 'boe'),
-  ('bram', 'Bram, Warden of the Giant Forest', 'over', 40, 114, 10, 30, 600, 0.6, 700, 150, '[["wpn_bram_maul",1]]'::jsonb, 'bram'),
+  ('bram', 'Bram, Warden of the Giant Forest', 'over', 40, 114, 10, 30, 600, 0.6, 700, 150, '[["wpn_bram_maul",1],["mat_bram_heartwood",1]]'::jsonb, 'bram'),
   ('finlay', 'Finlay, Captain of the March', 'keep', 11000, 124, 16, 36, 1500, 0.65, 2500, 600, '[["wpn_finlay_longsword",1],["arm_bk_head",1],["arm_bk_chest",1],["arm_bk_hands",1],["arm_bk_legs",1],["arm_bk_feet",1]]'::jsonb, 'finlay'),
-  ('grave_king', 'The Grave King', 'citadel', 15000, 112, 16, 36, 2600, 0.65, 4200, 1000, '[["wpn_grave_blade",1],["wpn_soulbreaker_pick",1],["key_crown_shard",1]]'::jsonb, 'grave_king')
+  ('grave_king', 'The Grave King', 'citadel', 15000, 112, 16, 36, 2600, 0.65, 4200, 1000, '[["wpn_grave_blade",1],["wpn_soulbreaker_pick",1],["key_crown_shard",1],["mat_king_marrow",1]]'::jsonb, 'grave_king')
 on conflict (id) do update set name = excluded.name, zone = excluded.zone, x = excluded.x, z = excluded.z, r = excluded.r, reach = excluded.reach, hp = excluded.hp, scale = excluded.scale, xp = excluded.xp, crowns = excluded.crowns, rewards = excluded.rewards, flag = excluded.flag;
 
 insert into vm_shops (id, zone, x, z, keeper, buys) values

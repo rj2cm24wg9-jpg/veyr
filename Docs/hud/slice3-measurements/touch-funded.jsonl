@@ -1,0 +1,45 @@
+{"rev":"29aaf76","size":"568x320","test":"joystick partial, sprint, release","result":"PASS","evidence":{"walk":0.9345762900813028,"sprint":2.4040498867808253}}
+{"rev":"29aaf76","size":"568x320","test":"camera drag","result":"PASS","evidence":{"delta":-0.33637499999999987}}
+{"rev":"29aaf76","size":"568x320","test":"move and look multitouch","result":"PASS","evidence":{"delta":-0.33637499999999987,"distance":1.215671996204814}}
+{"rev":"29aaf76","size":"568x320","test":"slot detail","results":[{"i":1,"target":[38,44],"label":"Iron Mace (slot 1)","selected":"true","count":8},{"i":2,"target":[38,44],"label":"Iron Spear (slot 2)","selected":"true","count":8},{"i":3,"target":[38,44],"label":"Iron Sword (slot 3)","selected":"true","count":8},{"i":4,"target":[38,44],"label":"Copper Sword (slot 4)","selected":"true","count":8},{"i":5,"target":[38,44],"label":"Stone Knife (slot 5)","selected":"true","count":8},{"i":6,"target":[38,44],"label":"Iron Axe (slot 6)","selected":"true","count":8},{"i":7,"target":[38,44],"label":"Copper Pick (slot 7)","selected":"true","count":8},{"i":8,"target":[38,44],"label":"Stone Pick (slot 8)","selected":"true","count":8}]}
+{"rev":"29aaf76","size":"568x320","test":"all eight slot taps","result":"PASS","evidence":8}
+{"rev":"29aaf76","size":"568x320","test":"attack down/up","result":"PASS","evidence":"light1"}
+{"rev":"29aaf76","size":"568x320","test":"dodge","result":"PASS","evidence":"dodge"}
+{"rev":"29aaf76","size":"568x320","test":"block hold/release","result":"PASS","evidence":{"held":0.751265647488141,"released":2.5844055449935937}}
+{"rev":"29aaf76","size":"568x320","test":"target lock","result":"PASS","evidence":{"x":12.563737864519133,"z":57.20470092537736,"r":0.55,"y":0.2809195614847298}}
+{"rev":"29aaf76","size":"568x320","test":"Bag and Craft","result":"PASS","evidence":{"craft":true,"equip":true}}
+{"rev":"29aaf76","size":"568x320","test":"Pause and Resume","result":"PASS"}
+{"rev":"29aaf76","size":"568x320","test":"Journal","result":"PASS"}
+{"rev":"29aaf76","size":"568x320","test":"Map","result":"PASS"}
+{"rev":"29aaf76","size":"568x320","test":"NPC interaction","result":"PASS","evidence":"Talk · Tanic"}
+{"rev":"29aaf76","size":"568x320","test":"Ember","result":"PASS","evidence":"cast"}
+{"rev":"29aaf76","size":"568x320","test":"Heal","result":"PASS","evidence":{"before":99,"after":100}}
+{"rev":"29aaf76","size":"568x320","test":"shrine tip deferral","result":"PASS","evidence":{"near":{"prompt":"Rest at the ruined shrineE","seen":false},"away":{"tip":"HintShrines heal you, set where you wake, and let you travel between them.","seen":true}}}
+{"rev":"29aaf76","size":"568x320","test":"HUD screenshot","result":"PASS","evidence":"568x320"}
+{"rev":"29aaf76","size":"768x1024","test":"joystick partial, sprint, release","result":"PASS","evidence":{"walk":0.9345762901307836,"sprint":2.4040498867808253}}
+{"rev":"29aaf76","size":"768x1024","test":"camera drag","result":"PASS","evidence":{"delta":-0.33637499999999987}}
+{"rev":"29aaf76","size":"768x1024","test":"move and look multitouch","result":"PASS","evidence":{"delta":-0.33637499999999987,"distance":1.215671996204814}}
+{"rev":"29aaf76","size":"768x1024","test":"slot detail","results":[{"i":1,"target":[38,44],"label":"Iron Mace (slot 1)","selected":"true","count":8},{"i":2,"target":[38,44],"label":"Iron Spear (slot 2)","selected":"true","count":8},{"i":3,"target":[38,44],"label":"Iron Sword (slot 3)","selected":"true","count":8},{"i":4,"target":[38,44],"label":"Copper Sword (slot 4)","selected":"true","count":8},{"i":5,"target":[38,44],"label":"Stone Knife (slot 5)","selected":"true","count":8},{"i":6,"target":[38,44],"label":"Iron Axe (slot 6)","selected":"true","count":8},{"i":7,"target":[38,44],"label":"Copper Pick (slot 7)","selected":"true","count":8},{"i":8,"target":[38,44],"label":"Stone Pick (slot 8)","selected":"true","count":8}]}
+{"rev":"29aaf76","size":"768x1024","test":"all eight slot taps","result":"PASS","evidence":8}
+{"rev":"29aaf76","size":"768x1024","test":"attack down/up","result":"PASS","evidence":"light1"}
+{"rev":"29aaf76","size":"768x1024","test":"dodge","result":"PASS","evidence":"dodge"}
+{"rev":"29aaf76","size":"768x1024","test":"block hold/release","result":"PASS","evidence":{"held":0.751265647488141,"released":2.5844055449935937}}
+{"rev":"29aaf76","size":"768x1024","test":"target lock","result":"PASS","evidence":{"x":13.665206423770439,"z":27.713495205570954,"r":0.55,"y":0.048299438011788966}}
+{"rev":"29aaf76","size":"768x1024","test":"Bag and Craft","result":"PASS","evidence":{"craft":true,"equip":true}}
+{"rev":"29aaf76","size":"768x1024","test":"Pause and Resume","result":"PASS"}
+{"rev":"29aaf76","size":"768x1024","test":"Journal","result":"PASS"}
+{"rev":"29aaf76","size":"768x1024","test":"Map","result":"PASS"}
+{"rev":"29aaf76","size":"768x1024","test":"NPC interaction","result":"PASS","evidence":"Talk · Tanic"}
+{"rev":"29aaf76","size":"768x1024","test":"Ember","result":"PASS","evidence":"cast"}
+{"rev":"29aaf76","size":"768x1024","test":"Heal","result":"PASS","evidence":{"before":99,"after":100}}
+{"rev":"29aaf76","size":"768x1024","test":"Homestead select, aim, rotate, place, exit","result":"PASS","evidence":{"initial":0,"placed":1,"spot":{"x":490.96964262521794,"y":471.32689730594166}}}
+{"rev":"29aaf76","size":"768x1024","test":"HUD screenshot","result":"PASS","evidence":"768x1024"}
+{"rev":"29aaf76","size":"1024x768","test":"joystick partial, sprint, release","result":"FAIL","message":"page.evaluate: Target page, context or browser has been closed"}
+{"rev":"29aaf76","size":"1024x768","test":"camera drag","result":"FAIL","message":"page.evaluate: Target page, context or browser has been closed"}
+{"rev":"29aaf76","size":"1024x768","test":"move and look multitouch","result":"FAIL","message":"page.evaluate: Target page, context or browser has been closed"}
+{"rev":"29aaf76","size":"1024x768","test":"slot detail","results":[{"i":1,"error":"page.evaluate: Target page, context or browser has been closed"},{"i":2,"error":"page.evaluate: Target page, context or browser has been closed"},{"i":3,"error":"page.evaluate: Target page, context or browser has been closed"},{"i":4,"error":"page.evaluate: Target page, context or browser has been closed"},{"i":5,"error":"page.evaluate: Target page, context or browser has been closed"},{"i":6,"error":"page.evaluate: Target page, context or browser has been closed"},{"i":7,"error":"page.evaluate: Target page, context or browser has been closed"},{"i":8,"error":"page.evaluate: Target page, context or browser has been closed"}]}
+{"rev":"29aaf76","size":"1024x768","test":"all eight slot taps","result":"FAIL","message":"some slots did not select; see detail"}
+{"rev":"29aaf76","size":"1024x768","test":"attack down/up","result":"FAIL","message":"page.evaluate: Target page, context or browser has been closed"}
+{"rev":"29aaf76","size":"1024x768","test":"dodge","result":"FAIL","message":"page.evaluate: Target page, context or browser has been closed"}
+{"rev":"29aaf76","size":"1024x768","test":"block hold/release","result":"FAIL","message":"page.evaluate: Target page, context or browser has been closed"}
+{"rev":"29aaf76","size":"1024x768","test":"target lock","result":"FAIL","message":"page.evaluate: Target page, context or browser has been closed"}

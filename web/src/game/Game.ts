@@ -44,6 +44,7 @@ import { Beam, DecalPool, Flashes, Trail } from "./engine/fx";
 import { evictUnusedModels, loadModel, ModelActor, modelsLoading, poseAdventurer, setModelRenderer } from "./engine/models";
 import { setLowTierModels } from "./engine/lowTier";
 import { meshy19Url } from "./engine/meshy19";
+import { toolkitUrl } from "./engine/toolkit";
 import { resolveWeapons01Held, weapons01Url } from "./engine/weapons01";
 import { initKtx2, ktx2Stats, sceneTextureStats } from "./engine/ktx2"; // GX-B02
 import { WATER, installHeightFog, rockGeo, shared } from "./engine/kit";
@@ -1910,6 +1911,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     for (const n of woods) loadWorldProp(meshy19Url("over_tree_birch_a.glb"), world.root, new THREE.Vector3(n.x, n.y, n.z), 1, n.x * 0.37);
     const stone = world.nodes.find((n) => n.item === "mat_stone");
     if (stone) loadWorldProp(meshy19Url("over_rock_boulder_weathered.glb"), world.root, new THREE.Vector3(stone.x, stone.y, stone.z), 1, stone.x);
+    // TOOLKIT-01 world props reuse existing node positions and anchors; they have no interaction of their own.
+    // Namaqualand boulders at the 2nd/3rd mat_stone nodes, deadwood trunk at the 4th wood node.
+    const stones = world.nodes.filter((n) => n.item === "mat_stone");
+    if (stones[1]) loadWorldProp(toolkitUrl("over_rock_boulder_namaqualand.glb"), world.root, new THREE.Vector3(stones[1].x, stones[1].y, stones[1].z), 1, stones[1].x);
+    if (stones[2]) loadWorldProp(toolkitUrl("over_rock_boulder_namaqualand3.glb"), world.root, new THREE.Vector3(stones[2].x, stones[2].y, stones[2].z), 1, stones[2].x);
+    const wood3 = world.nodes.filter((n) => n.kind === "wood")[3];
+    if (wood3) loadWorldProp(toolkitUrl("over_tree_deadwood_a.glb"), world.root, new THREE.Vector3(wood3.x, wood3.y, wood3.z), 1, wood3.x * 0.37);
     // Hammer and crossbow have no item ids in items.ts, so they ship as homestead props (fallback).
     loadWorldProp(meshy19Url("shared_tool_hammer_builder.glb"), world.root, new THREE.Vector3(11.2, world.groundAt(11.2, 7.2), 7.2), 1, 0.5);
     loadWorldProp(meshy19Url("shared_weapon_crossbow_a.glb"), world.root, new THREE.Vector3(7.8, world.groundAt(7.8, 15.2), 15.2), 1, -0.4);

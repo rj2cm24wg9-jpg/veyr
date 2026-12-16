@@ -1,0 +1,25 @@
+{
+  "name": "over_rock_boulder_namaqualand3",
+  "source": "../sources/namaqualand_boulder_03/namaqualand_boulder_03_1k.gltf",
+  "sourceUrl": "https://polyhaven.com/a/namaqualand_boulder_03",
+  "licence": "CC0-1.0",
+  "author": "Greg Zaal (photography), Rico Cilliers (modeling) via Poly Haven",
+  "scale": 1,
+  "lods": [
+    {
+      "suffix": "",
+      "blenderRatio": 0.07,
+      "maxDim": 1024
+    },
+    {
+      "suffix": "_lod1",
+      "blenderRatio": 0.035,
+      "maxDim": 512
+    },
+    {
+      "suffix": "_lod2",
+      "blenderRatio": 0.0175,
+      "maxDim": 256
+    }
+  ]
+}

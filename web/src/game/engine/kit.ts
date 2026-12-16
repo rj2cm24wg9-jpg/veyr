@@ -212,6 +212,12 @@ export function painted<T extends THREE.Material>(mat: T, amount = 1): T {
   return mat;
 }
 
+/**
+ * PERF-05: the chunk LOD switch distance is a per-tier value. Only Low builds far twins (ChunkBatch.add), so this is
+ * Low's distance; Medium and High keep full detail at every range.
+ */
+export const LOD_NEAR_LOW = 70;
+
 export type Cullable = { cull: (x: number, z: number, d?: number) => void; maxDist: number };
 
 /**
@@ -223,8 +229,8 @@ export class ChunkBatch implements Cullable {
   /** budget category of every mesh this batch builds (engine/tag.ts) */
   cat: Cat = "foliage";
   private meshes: { mesh: THREE.Mesh; far?: THREE.Mesh; cx: number; cz: number }[] = [];
-  /** PERF-04: on Low, chunks farther than this (m) draw their `far` geometry */
-  public lodNear = 95;
+  /** PERF-04: chunks whose centre is farther than this (m) draw their `far` geometry. Far twins are only built on Low, so Medium and High never switch. */
+  public lodNear = LOD_NEAR_LOW;
   private chunk: number;
   public maxDist: number;
   constructor(chunk = 64, maxDist = 180) {

@@ -739,11 +739,23 @@ const MODELS: Partial<Record<MobKind, Worn>> = {
   // its single clip was renamed to Walk in the shipped GLB. Blackwolf keeps animal_wolf.
   wolf: { urls: ["/models/shared_mob_wolf_a.glb"], quad: true, tint: 0xc8b6a0, roughness: 0.92 },
   blackwolf: { urls: ["/models/animal_wolf.glb"], quad: true, tint: 0x6a6878, eyes: 0xff4030, roughness: 0.94, emissive: 0x260408, emissiveIntensity: 0.22 },
-  hound: { urls: ["/models/animal_husky.glb"], quad: true, tint: 0xb89878, roughness: 0.9 },
+  hound: { urls: ["/models/animal_husky.glb", "/models/shared_mob_amberfang_a.glb"], quad: true, tint: 0xb89878, roughness: 0.9 },
   kennel_hound: { urls: ["/models/animal_husky.glb"], quad: true, tint: 0x5a5058, eyes: 0xff7030, roughness: 0.94, emissive: 0x1e0804, emissiveIntensity: 0.18 },
   deer: { urls: ["/models/animal_stag.glb", "/models/animal_deer.glb"], quad: true, tint: 0xc8a878, roughness: 0.92 },
   horse: { urls: ["/models/animal_horse.glb"], quad: true, tint: 0xb89470, roughness: 0.9 },
-  skeleton: { urls: [SK.minion, SK.warrior, SK.rogue] },
+  // MESHY-CREATURES Batch A: the Meshy rat, boar and caiman replace the procedural
+  // bodies outright (CC BY 4.0, library-plus-Terms). The rat's single clip was
+  // renamed to Walk in the shipped GLB (the MESHY-19 wolf precedent); the boar and
+  // caiman carry no clips, so they hold their bind pose while moving — the caiman
+  // reads as a lurking croc, the boar as a charging boar. The boar is unrigged, so
+  // fit() is a no-op for it: the optimiser ships it already at the kind's 1.0 m.
+  mouse: { urls: ["/models/shared_mob_rat_a.glb"], quad: true, tint: 0xffffff, roughness: 0.9 },
+  boar: { urls: ["/models/shared_mob_boar_a.glb"], quad: true, tint: 0xffffff, roughness: 0.9 },
+  croc: { urls: ["/models/shared_mob_caiman_a.glb"], quad: true, tint: 0xffffff, roughness: 0.9 },
+  // MESHY-CREATURES Batch A: the Meshy Skeleton Raider joins the skeleton variants.
+  // Its Meshy-named clips (Running, Walking, Crouch_and_Step_Back) are mapped in
+  // CLIP_ALIAS below; Death/Hit/Idle/attacks hold the last pose (Warlord precedent).
+  skeleton: { urls: [SK.minion, SK.warrior, SK.rogue, "/models/shared_mob_raider_a.glb"] },
   necromancer: { urls: [SK.mage] },
   undead_knight: { urls: [SK.warrior] },
   standard_bearer: { urls: [SK.warrior], tint: 0xc8b890 },
@@ -756,7 +768,7 @@ const MODELS: Partial<Record<MobKind, Worn>> = {
   goblin: { urls: [GOB.minion], gob: true, tint: 0xffffff, size: 0.8 },
   redcap: { urls: [GOB.orc], gob: true, tint: 0xffffff },
   soldier: { urls: [ADV.knight], adv: true, tint: 0xc8c0b8 },
-  bandit: { urls: [GOB.boar, GOB.queen], gob: true, tint: 0xffffff },
+  bandit: { urls: [GOB.boar, GOB.queen, "/models/shared_mob_pathfinder_a.glb"], gob: true, tint: 0xffffff },
   deserter: { urls: [ADV.knight], adv: true, tint: 0xa88868 },
   kennelmaster: { urls: [GOB.werewolf], gob: true, tint: 0xffffff },
   // WARLORD-01: the Meshy Ironclad Orc Warlord as a rare elite. Its own colours
@@ -771,7 +783,11 @@ const MODELS: Partial<Record<MobKind, Worn>> = {
  *  Attack, Axe_Spin_Attack), not the shared adventurer set — and the shared clips
  *  target a Blender rig the Warlord does not have, so `adv` cannot animate it.
  *  Death/Hit/Idle have no Warlord equivalent: those states hold the last pose
- *  (the corpse sinks after 3.5 s, as for every mob). */
+ *  (the corpse sinks after 3.5 s, as for every mob).
+ *  MESHY-CREATURES Batch A: the Skeleton Raider is the same shape — Running and
+ *  Walking map onto the shared names; its Crouch_and_Step_Back has no shared
+ *  equivalent and is left unmapped. The KayKit skeleton files are unaffected:
+ *  they take the `Walking_D_Skeletons` branch before `cn()` is consulted. */
 const CLIP_ALIAS: Partial<Record<MobKind, Partial<Record<string, string>>>> = {
   warlord: {
     Walking_A: "Walking",
@@ -780,6 +796,10 @@ const CLIP_ALIAS: Partial<Record<MobKind, Partial<Record<string, string>>>> = {
     "1H_Melee_Attack_Slice_Diagonal": "Attack",
     "1H_Melee_Attack_Stab": "Attack",
     "2H_Melee_Attack_Chop": "Axe_Spin_Attack",
+  },
+  skeleton: {
+    Walking_A: "Walking",
+    Running_A: "Running",
   },
 };
 // height of the stock model once its head is shrunk to the game's proportions
@@ -1610,7 +1630,10 @@ export class Mob {
       this.kind === "wolf" || this.kind === "deer" || this.kind === "hound" || this.kind === "blackwolf" || this.kind === "kennel_hound" ? 1.6
       : this.kind === "mouse" ? 0.5 : this.kind === "croc" || this.kind === "boar" ? 0.9 : 1.1;
     this.phase += (this.speed / stride) * dt * Math.PI;
-    if (this.mouse) {
+    // The procedural mouse bob runs only while no GLB actor has loaded: once
+    // the Meshy rat (MODELS.mouse) wears in, animateModel drives it instead,
+    // and this early return would freeze the rat in its bind pose.
+    if (this.mouse && !this.actor) {
       this.mouse.position.y = Math.abs(Math.sin(this.phase * 2)) * 0.05;
       this.mouse.rotation.x = this.state === "tell" ? -0.3 : 0;
       this.mouse.rotation.z = this.state === "dead" ? Math.PI / 2 : 0;

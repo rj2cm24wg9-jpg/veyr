@@ -105,6 +105,7 @@ import { BASE_STATION_REACH, baseStationForPiece } from "./data/base-stations";
 import { baseCraftLock, baseStationNeed, storedCount } from "./systems/base-craft";
 import { known as inBook, learn, learntLine, pieceKey as bookPiece, type Learnable } from "./systems/recipe-book";
 import { createHomesteadView } from "./world/homestead-view";
+import { HUNGER_RESPAWN, clampHunger, drainHunger, foodOf, hungerEffects, hungerName, hungerState, isRawFood, planEat, readHunger, starveHp, type HungerState } from "./systems/hunger";
 import { GALLOP_STAM, RIDER_HIP, STEED_CALL, STEED_LEVEL, STEED_TURN, mountRefusal, rideSpeed } from "./data/steed.ts";
 import { SteedBody } from "./play/steed";
 import { DogCompanion, readCompanion } from "./play/companion";
@@ -155,6 +156,9 @@ export type Hud = {
   maxStam: number;
   mana: number;
   maxMana: number;
+  /** SURVIVAL-01: this character's own hunger meter (0 to 100) and its state */
+  hunger: number;
+  hungerState: HungerState;
   ember: boolean;
   emberReady: boolean;
   /** the view is held on one foe */
@@ -195,7 +199,7 @@ export type Hud = {
   boss: { id: string; name: string; hp: number; max: number; phase: number; phaseName: string } | null;
   /** the boss line on screen (Finlay speaks) */
   bossLine: { text: string; at: number } | null;
-  items: { uid: string; id: string; name: string; count: number; equipped: boolean; kind: string; slot: string; desc: string; dmg: number; def: number; rarity: string; tier: number; passive: string; set: string; mod: string; modText: string; enchants: { id: string; name: string; text: string; cost: string; ok: boolean }[] }[];
+  items: { uid: string; id: string; name: string; count: number; equipped: boolean; kind: string; slot: string; desc: string; dmg: number; def: number; rarity: string; tier: number; passive: string; set: string; mod: string; modText: string; /** hunger it fills, if food; raw food is eaten as it is */ food: number; raw: boolean; enchants: { id: string; name: string; text: string; cost: string; ok: boolean }[] }[];
   /** recipes not yet in the book: their ingredients have never all been in hand */
   craftsHidden: number;
   crafts: { id: string; name: string; out: string; ok: boolean; have: string; station: string; can: boolean; level: number; locked: boolean; stationNeed?: string; stationLock?: string }[];
@@ -812,6 +816,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function noteRealmCrafts(n: unknown) {
     if (realmCrafts !== null && typeof n === "number" && Number.isFinite(n)) realmCrafts = Math.max(0, Math.floor(n));
   }
+  /** SURVIVAL-01: hunger belongs to this character alone (kept in its codex as `hu`, never sent to other players) */
+  let hunger = readHunger(undefined);
+  let hungerSaveT = 0;
+  let hungerSeen: HungerState = hungerState(hunger);
+  let rawEating = false;
   let marks = markBonuses({ c: codex, deaths: 0 });
   let dodgedAt = 0;
   let tip: Hud["tip"] = null;
@@ -1756,6 +1765,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     return {
       mode, ending, loading, loadingZone, name,
       hp: Math.ceil(P.hp), maxHp: P.maxHp, stam: P.stam, maxStam: P.maxStam, mana: P.mana, maxMana: P.maxMana,
+      hunger: Math.round(hunger), hungerState: hungerState(hunger),
       ember: flags.ember, emberReady: P.mana >= 8 && P.emberCd <= 0, locked: !!lockOn,
       weapon: w.name, weaponId: w.id, shield: P.shield,
       prompt, objective: obj.text, objectiveSub: obj.sub, bearing, dist, camYaw,
@@ -1768,6 +1778,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           uid: s.uid, id: s.def, name: moddedName(d.name, s.mod), count: s.count, equipped: s.equipped, kind: d.kind, slot: d.slot, desc: DESCRIPTIONS[s.def] ?? "",
           dmg: d.damage, def: d.defence, rarity: d.rarity, tier: d.tier, passive: d.passive ?? "", set: d.set ?? "",
           mod: s.mod ?? "", modText: s.mod && MODIFIERS[s.mod] ? MODIFIERS[s.mod].text : "",
+          food: foodOf(s.def)?.nourish ?? 0, raw: isRawFood(s.def),
           // at the enchanter's lectern: the modifiers this piece can take, and their price
           enchants: stationNear === "enchanter" && !d.soulbound && d.stack === 1 && d.moveset.indexOf("pick") < 0 && (d.kind === "weapon" || d.kind === "armour")
             ? Object.values(MODIFIERS).filter((m) => m.on === d.kind && m.id !== s.mod).map((m) => ({
@@ -4434,6 +4445,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       P.hp = P.maxHp;
       P.stam = P.maxStam;
       P.mana = P.maxMana;
+      setHunger(Math.max(hunger, HUNGER_RESPAWN), true);
       P.action = "none";
       P.kx = P.kz = 0;
       saveWake(home);
@@ -4650,35 +4662,111 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     push();
   }
 
+  // ------------------------------------------------------------ hunger (SURVIVAL-01)
+  function setHunger(v: number, save = false) {
+    hunger = clampHunger(v);
+    codex.hu = Math.round(hunger * 10) / 10;
+    const state = hungerState(hunger);
+    if (state !== hungerSeen) {
+      const worse = ["well_fed", "satisfied", "hungry", "starving"].indexOf(state) > ["well_fed", "satisfied", "hungry", "starving"].indexOf(hungerSeen);
+      hungerSeen = state;
+      if (worse && state === "hungry") say("You are getting hungry. Eat something, or cook at a fire.");
+      if (worse && state === "starving") say("You are starving. You will not heal until you eat.");
+    }
+    if (save) {
+      hungerSaveT = 0;
+      saveCodex(codexId, codex);
+    }
+  }
+
+  function tickHunger(dt: number, inCombat: boolean) {
+    setHunger(drainHunger(hunger, dt, inCombat));
+    P.hp = starveHp(P.hp, P.maxHp, hunger, dt);
+    if ((hungerSaveT += dt) >= 30) setHunger(hunger, true);
+  }
+
+  /** Fill the meter after the bag has given the food up (never before, so nothing is eaten twice or for free). */
+  function fed(nourish: number, name: string, healed: number) {
+    setHunger(hunger + nourish, true);
+    if (nourish > 0) floater("+" + Math.round(nourish) + " food", P.x, P.y + 2.4, P.z, "info");
+    say(`Ate ${name}.` + (healed > 0 ? ` +${healed} health.` : "") + ` ${hungerName(hunger)}.`);
+  }
+
+  function eatRaw(s: Stack) {
+    const d = item(s.def);
+    const plan = planEat(d.id, hunger, false, false);
+    if (!plan.ok) return say("You are too full to eat.");
+    const o = online;
+    if (!o) {
+      const next = consume(items, d.id, 1);
+      if (!next) return;
+      items = next;
+      audio.pickup();
+      fed(plan.nourish, d.name + " raw", 0);
+      push();
+      return;
+    }
+    // the realm only takes meals (vm_use); raw food is eaten from a single player save, or cooked first
+    if (!o.realm.solo) return say(d.name + " needs cooking first. Take it to a cooking fire.");
+    if (rawEating) return;
+    rawEating = true;
+    (o.realm.backend as SoloBackend).eatRawFood(o.charId, d.id, s.uid)
+      .then((r) => {
+        if (online !== o) return;
+        setItems(r.items);
+        audio.pickup();
+        fed(foodOf(d.id)?.nourish ?? 0, d.name + " raw", 0);
+      })
+      .catch((e) => { if (online === o) netError(e); })
+      .finally(() => { rawEating = false; push(); });
+  }
+
   function useItem(id: string) {
     const s = items.find((x) => x.uid === id);
     if (!s) return;
     const d = item(s.def);
+    if (d.kind !== "consumable" && isRawFood(d.id)) return eatRaw(s);
     if (d.kind === "consumable" && d.heal > 0) {
-      if (P.hp >= P.maxHp) {
+      const hurt = P.hp < P.maxHp;
+      const food = foodOf(d.id);
+      const plan = food ? planEat(d.id, hunger, hurt, true) : null;
+      if (plan && !plan.ok) {
+        say("You are too full to eat.");
+        return;
+      }
+      if (!plan && !hurt) {
         say("Already whole.");
         return;
       }
       const next = consume(items, d.id, 1);
       if (!next) return;
       items = next;
-      const heal = makerHeal(d.heal, makerCrafts());
+      const heal = hurt ? makerHeal(d.heal, makerCrafts()) : 0;
+      const healed = Math.min(heal, Math.ceil(P.maxHp - P.hp));
       const before = P.hp;
       const o = online;
-      if (o) rpc<{ items: StackJson[]; heal?: number; maker_pct?: number }>("vm_use", { p_uid: id }, false).then((r) => {
-        setItems(r.items);
-        // A realm that adds the Maker's Hands bonus itself (it reports maker_pct) saved its own heal: show that one,
-        // so the next heartbeat neither loses a bonus nor reports one the realm did not give. An older realm reports
-        // no maker_pct and is left exactly as before.
-        if (online !== o || typeof r.maker_pct !== "number" || typeof r.heal !== "number" || r.heal === heal || P.hp <= 0) return;
-        P.hp = makerReconcile(P.hp, before, heal, r.heal, P.maxHp);
-        push();
-      }).catch(netError);
-      P.hp = Math.min(P.maxHp, P.hp + heal);
-      elementsVisuals.cast("Aegis", new THREE.Vector3(P.x, P.y + 1, P.z));
-      floater("+" + heal, P.x, P.y + 2, P.z, "heal");
+      if (o) {
+        // one bag item, one vm_use; the meter fills only once the save has taken it
+        rpc<{ items: StackJson[]; heal?: number; maker_pct?: number }>("vm_use", { p_uid: id }, false)
+          .then((r) => {
+            setItems(r.items);
+            if (plan?.ok && online === o) fed(food!.nourish, d.name, healed);
+            // A realm that adds the Maker's Hands bonus itself (it reports maker_pct) saved its own heal: show that one,
+            // so the next heartbeat neither loses a bonus nor reports one the realm did not give. An older realm reports
+            // no maker_pct and is left exactly as before.
+            if (online !== o || typeof r.maker_pct !== "number" || typeof r.heal !== "number" || r.heal === heal || P.hp <= 0) return;
+            P.hp = makerReconcile(P.hp, before, heal, r.heal, P.maxHp);
+            push();
+          })
+          .catch(netError);
+      } else if (plan?.ok) fed(plan.nourish, d.name, healed);
+      if (heal > 0) {
+        P.hp = Math.min(P.maxHp, P.hp + heal);
+        elementsVisuals.cast("Aegis", new THREE.Vector3(P.x, P.y + 1, P.z));
+        floater("+" + heal, P.x, P.y + 2, P.z, "heal");
+      }
       audio.pickup();
-      say("Bandaged. +" + d.heal);
+      if (!plan) say("Bandaged. +" + d.heal);
     } else if (d.slot !== "none") {
       // CB-16: the weapon this replaces becomes the alternate (veyrmarch.ff.cb16)
       if (ff("cb16") && d.slot === "main") setAlt(altAfterEquip(items, id, getAlt()));
@@ -5246,9 +5334,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
     // stamina, health, mana
     const regenMod = 1 + items.reduce((a, it) => a + (it.equipped && it.mod ? MODIFIERS[it.mod]?.regen ?? 0 : 0), 0);
-    if (P.stamT <= 0 && !(P.sprint && inCombat)) P.stam = Math.min(P.maxStam, P.stam + (P.blocking ? 10 : 32) * dt * (setWorn("hound") ? 1.25 : 1) * regenMod * tm.stamRegen);
+    const fed = hungerEffects(hunger);
+    if (P.stamT <= 0 && !(P.sprint && inCombat)) P.stam = Math.min(P.maxStam, P.stam + (P.blocking ? 10 : 32) * dt * (setWorn("hound") ? 1.25 : 1) * regenMod * tm.stamRegen * fed.stamRegen);
     if (P.maxMana > 0) P.mana = Math.min(P.maxMana, P.mana + (inCombat ? 1.2 : 3) * dt);
-    if (!inCombat && P.regenT <= 0 && P.hp > 0 && P.hp < P.maxHp) P.hp = Math.min(P.maxHp, P.hp + 2 * dt);
+    if (!inCombat && P.regenT <= 0 && P.hp > 0 && P.hp < P.maxHp) P.hp = Math.min(P.maxHp, P.hp + 2 * fed.hpRegen * dt);
+    if (playing && mode === "play") tickHunger(dt, inCombat);
     // footsteps
     P.phase = advanceHumanGait(P.phase, sp, P.sprint, dt);
     stepGait(playerGait, sp, P.yaw, dt);
@@ -6689,6 +6779,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         if (ev.to === me && P.dead && !waking) {
           P.dead = false;
           P.hp = Math.round(P.maxHp * 0.4);
+          setHunger(Math.max(hunger, HUNGER_RESPAWN), true);
           P.action = "none";
           P.iframe = 1.2;
           mode = "play";
@@ -7641,6 +7732,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       codex = loadCodex(codexId);
       // GP-maker: a shared realm that keeps a craft count heals by it; single player and older realms keep the codex
       realmCrafts = !realm.solo && typeof c.crafts === "number" && Number.isFinite(c.crafts) ? Math.max(0, Math.floor(c.crafts)) : null;
+      hunger = readHunger(codex.hu);
+      hungerSeen = hungerState(hunger);
+      hungerSaveT = 0;
       talents = cleanTalents(codex.tal, c.level);
       baseMaxHp = c.max_hp;
       applyTalents();
@@ -8031,6 +8125,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     // test builds only (`vite` dev, or a build with VITE_MP_TEST=1): the production bundle must not carry it (web/scripts/mp/forge.test.mjs)
     ...(import.meta.env.DEV || import.meta.env.VITE_MP_TEST === "1"
       ? {
+          /** SURVIVAL-01: read this character's hunger, or set it (for the hunger harness) */
+          hungerTest: (v?: number) => {
+            if (typeof v === "number") setHunger(v, true);
+            return { hunger, state: hungerState(hunger), hp: P.hp, maxHp: P.maxHp };
+          },
           homesteadTestFund: async (materials: [string, number][]) => {
             const o = online;
             if (!o?.realm.solo || P.zone !== "over") throw new Error("Solo homestead required");

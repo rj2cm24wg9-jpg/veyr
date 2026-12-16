@@ -81,6 +81,8 @@ export type Codex = {
   mg?: string[];
   /** recipes and building pieces whose ingredients have been in hand (see systems/recipe-book.ts) */
   rc?: string[];
+  /** SURVIVAL-01: this character's hunger meter, 0 to 100 (see systems/hunger.ts) */
+  hu?: number;
   /** when this record was last saved (ms), to choose between the device copy and the save copy */
   at?: number;
   /** bounty boards posted so far */

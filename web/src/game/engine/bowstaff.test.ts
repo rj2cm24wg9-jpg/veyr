@@ -33,16 +33,17 @@ test("the bow and staff files are within budget, stand on +Y with the foot at 0,
   }
 });
 
-test("the held entries reserve their item ids, the bow in the left hand", () => {
+test("the held entries map their item ids, the bow in the left hand", () => {
   const [bow, staff] = WEAPONS03;
-  assert.deepEqual(bow.itemIds, ["wpn_hunting_bow"]);
+  assert.deepEqual(bow.itemIds, ["wpn_hunting_bow", "wpn_oak_longbow", "wpn_horn_recurve", "wpn_ironwood_warbow", "wpn_ember_bow"]);
   assert.deepEqual(staff.itemIds, ["wpn_ash_staff"]);
   assert.equal(resolveWeapons01Held({ id: "wpn_hunting_bow" }), bow);
   assert.equal(resolveWeapons01Held({ id: "wpn_ash_staff" }), staff);
   assert.equal(bow.hand, "L");
   assert.equal(staff.hand, undefined);
-  // the bow's item row is still reserved (no bow items yet); MAGE-01 (PR #96) added the ash staff as tier 1 of the staff road
-  assert.equal(ITEMS.wpn_hunting_bow, undefined);
+  // both ids are real items now: MAGE-01 (PR #96) added the ash staff as tier 1 of the staff road, ARCHER-PATH-01 the bow rows
+  assert.equal(ITEMS.wpn_hunting_bow?.family, "bow");
+  assert.equal(ITEMS.wpn_hunting_bow?.slot, "main");
   assert.equal(ITEMS.wpn_ash_staff?.family, "staff");
   assert.equal(ITEMS.wpn_ash_staff?.slot, "main");
 });

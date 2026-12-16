@@ -12,6 +12,7 @@ import { DAGGER, QUICKSTEP, daggerDuration, openingMul } from "./systems/combat/
 import { GUARD_BREAK_STAGGER, guardBroken, openRiposte, riposteFor } from "./systems/combat/riposte";
 import { attackDuration, attackOf, attackStamina } from "./systems/combat/movesets";
 import { axeAttack, axeDuration } from "./systems/combat/axe";
+import { bowAttack } from "./systems/combat/bow";
 import { finishDamage, finishIframe, finishable } from "./systems/combat/finisher";
 import { altAfterEquip, rollAllowed, swapPlan, swapping } from "./systems/combat/weapon-swap";
 import { hardPoise, isUnaware, openingMulFor } from "./systems/combat/crit-backstab";
@@ -4059,15 +4060,17 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const axDef = w.family === "axe" && ff("cb10") ? axeAttack(swingSlot) : undefined;
     const gsDef = w.family === "greatsword" && ff("cb11") ? gsAttack(swingSlot) : undefined;
     const spDef = swingSpecial && ff("cb13") ? specialOf(w.family, swingSpecial) : undefined;
-    const reach = w.range + (spDef ? spDef.reach : gsDef ? gsDef.reach : axDef ? axDef.reach : dgDef ? dgDef.reach : msDef ? msDef.reach : heavy ? 0.9 : 0.7);
-    const arc = spDef?.arc ?? gsDef?.arc ?? axDef?.arc ?? dgDef?.arc ?? msDef?.arc ?? (heavy ? (w.family === "axe" ? 2.3 : 1.7) : w.family === "spear" ? 0.8 : 1.2);
+    // a bow looses along a narrow line out to its own range (systems/combat/bow.ts)
+    const bwDef = w.family === "bow" ? bowAttack(swingSlot) : undefined;
+    const reach = w.range + (bwDef ? bwDef.reach : spDef ? spDef.reach : gsDef ? gsDef.reach : axDef ? axDef.reach : dgDef ? dgDef.reach : msDef ? msDef.reach : heavy ? 0.9 : 0.7);
+    const arc = bwDef?.arc ?? spDef?.arc ?? gsDef?.arc ?? axDef?.arc ?? dgDef?.arc ?? msDef?.arc ?? (heavy ? (w.family === "axe" ? 2.3 : 1.7) : w.family === "spear" ? 0.8 : 1.2);
     const fx = Math.sin(P.yaw);
     const fz = Math.cos(P.yaw);
     const ax = P.x + fx * 0.5;
     const az = P.z + fz * 0.5;
     let hits = 0;
     let swingCrit = false;
-    const chain = spDef ? spDef.dmgMul : gsDef ? gsDef.dmgMul : axDef ? axDef.dmgMul : dgDef ? dgDef.dmgMul : msDef ? msDef.dmgMul : P.action === "light3" ? 1.2 : 1;
+    const chain = bwDef ? bwDef.dmgMul : spDef ? spDef.dmgMul : gsDef ? gsDef.dmgMul : axDef ? axDef.dmgMul : dgDef ? dgDef.dmgMul : msDef ? msDef.dmgMul : P.action === "light3" ? 1.2 : 1;
     // level, the Black Knight's Oath and a Finlay riposte all add to the weapon's own number
     const ripOld = riposte > 0 ? (w.id === "wpn_finlay_longsword" ? 2 : 1) + tm.riposte : 1;
     // CB-04: with the flag on, any parry opens a 0.8 s riposte for the next light blow; the larger of the two applies

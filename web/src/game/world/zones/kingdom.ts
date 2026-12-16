@@ -1403,6 +1403,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
   const hedgeG = bushGeo(91, 1.2, true);
   const bushGs = [bushGeo(5, 1, true), bushGeo(6, 1, true)];
   const rocks = [rockGeo(3), rockGeo(4)];
+  const rocksFar = [rockGeo(3, true, 0x8a847a, 1), rockGeo(4, true, 0x8a847a, 1)]; // PERF-04: far clutter chunks on Low
   const logG = logGeo(4, 0.36);
   const stumpG = stumpGeo(0.45, 0.5);
   const marigold = flowerGeo(77);
@@ -1427,7 +1428,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
   };
   const tree = (k: TreeKind, x: number, z: number, scale: number, solid: boolean) => {
     const tg = trees[k][Math.floor(r() * 2)];
-    forest.add("leaf", M.foliage, tg.whole, W(x), hL(x, z) - 0.15, z, r() * Math.PI * 2, scale, scale * (0.9 + r() * 0.25), true, sway(k));
+    forest.add("leaf", M.foliage, tg.whole, W(x), hL(x, z) - 0.15, z, r() * Math.PI * 2, scale, scale * (0.9 + r() * 0.25), true, sway(k), tg.far);
     if (solid) col.circle(W(x), z, radiusOf(k) * scale + 0.15);
   };
   const spacing = 7;
@@ -1481,10 +1482,10 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
     const roll2 = r();
     if (roll2 < 0.012 && clearOf(x, z)) {
       const sc = 0.4 + r() * 0.8;
-      clutter.add("flat", M.clutter, rocks[i % 2], W(x), y - 0.1 * sc, z, r() * 6, sc, sc * (0.7 + r() * 0.5));
+      clutter.add("flat", M.clutter, rocks[i % 2], W(x), y - 0.1 * sc, z, r() * 6, sc, sc * (0.7 + r() * 0.5), false, undefined, rocksFar[i % 2]);
       if (sc > 0.85) col.circle(W(x), z, sc * 0.7);
     } else if (roll2 < 0.02) {
-      clutter.add("flat", M.clutter, wild, W(x), y, z, r() * 6, 0.9 + r() * 0.5);
+      clutter.add("flat", M.clutter, wild, W(x), y, z, r() * 6, 0.9 + r() * 0.5, undefined, false, undefined, null);
     } else if (roll2 < 0.026 && clearOf(x, z)) {
       forest.add("leaf", M.foliage, bushGs[i % 2], W(x), y - 0.15, z, r() * 6, 0.6 + r() * 0.6, 0.6 + r() * 0.5, false, { from: 0.2, scale: 5 });
     } else if (roll2 < 0.0275 && clearOf(x, z) && rd > 8) {
@@ -1520,7 +1521,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
       const x = n.x + Math.cos(a) * d;
       const z = n.z + Math.sin(a) * d;
       if (rdAt(x, z) < 3) continue;
-      clutter.add("flat", M.clutter, marigold, W(x), hL(x, z), z, r() * 6, 0.9 + r() * 0.5);
+      clutter.add("flat", M.clutter, marigold, W(x), hL(x, z), z, r() * 6, 0.9 + r() * 0.5, undefined, false, undefined, null);
     }
   }
   // grass: verges, meadows, the town's yards

@@ -845,11 +845,11 @@ export function buildHunt(env: ZoneEnv): ZoneBuild {
   scatters.push(forest, clutter);
   const pines = [1, 2, 3].map((v) => {
     const t = treeGeo("pine", v + 40);
-    return { geo: darken(t.whole, 0.52, 0.6, 0.58), r: t.radius };
+    return { geo: darken(t.whole, 0.52, 0.6, 0.58), far: darken(t.far, 0.52, 0.6, 0.58), r: t.radius };
   });
   const oaks = [1, 2].map((v) => {
     const t = treeGeo("oak", v + 60);
-    return { geo: darken(t.whole, 0.6, 0.64, 0.52), r: t.radius };
+    return { geo: darken(t.whole, 0.6, 0.64, 0.52), far: darken(t.far, 0.6, 0.64, 0.52), r: t.radius };
   });
   const deadPine = (() => {
     const t = treeGeo("pine", 77);
@@ -894,7 +894,7 @@ export function buildHunt(env: ZoneEnv): ZoneBuild {
       }
       const tg = isOak ? oaks[Math.floor(r() * oaks.length)] : pines[Math.floor(r() * pines.length)];
       const s = isOak ? 0.95 + r() * 0.45 : 1.0 + r() * 0.5;
-      forest.add("leaf", M.foliage, tg.geo, X + x, y - 0.15, z, r() * Math.PI * 2, s, s * (0.9 + r() * 0.3), true, isOak ? { from: 5, scale: 10 } : { from: 6, scale: 10 });
+      forest.add("leaf", M.foliage, tg.geo, X + x, y - 0.15, z, r() * Math.PI * 2, s, s * (0.9 + r() * 0.3), true, isOak ? { from: 5, scale: 10 } : { from: 6, scale: 10 }, tg.far);
       col.circle(X + x, z, (isOak ? 0.7 : 0.42) * s + 0.15);
       trees++;
     }
@@ -904,7 +904,7 @@ export function buildHunt(env: ZoneEnv): ZoneBuild {
     if (z > B.maxZ + 2) continue;
     const tg = pines[Math.floor(r() * pines.length)];
     const s = 0.95 + r() * 0.4;
-    forest.add("leaf", M.foliage, tg.geo, X + x, h(X + x, z) - 0.2, z, r() * 6, s, s, true, { from: 6, scale: 10 });
+    forest.add("leaf", M.foliage, tg.geo, X + x, h(X + x, z) - 0.2, z, r() * 6, s, s, true, { from: 6, scale: 10 }, tg.far);
   }
 
   // understorey: ferns, bushes, rocks, fallen logs, stumps, mushrooms
@@ -921,7 +921,8 @@ export function buildHunt(env: ZoneEnv): ZoneBuild {
   const logSmall = logGeo(4, 0.34);
   const stumpG = stumpGeo(0.55, 0.7);
   const mushG = mushroomGeo(7);
-  const flat = (g: THREE.BufferGeometry, x: number, y: number, z: number, ry: number, sc: number, sy = sc) => clutter.add("flat", M.clutter, g, X + x, y, z, ry, sc, sy);
+  const flat = (g: THREE.BufferGeometry, x: number, y: number, z: number, ry: number, sc: number, sy = sc) =>
+    clutter.add("flat", M.clutter, g, X + x, y, z, ry, sc, sy, false, undefined, g === mushG ? null : undefined); // PERF-04: no mushrooms in far chunks on Low
   const near = (x: number, z: number) => Math.min(trackDist(x, z), trailDist(x, z) + 1.4);
   for (let i = 0; i < 6500; i++) {
     const x = B.minX + 2 + r() * (B.maxX - B.minX - 4);

@@ -10,6 +10,7 @@
  */
 export const ROUTINE_SAVE_MS = 60000;
 export const RETRY_MS = 5000;
+export const WRITE_TIMEOUT_MS = 45000;
 /** how long a lasting change waits between attempts before it reports that the device did not keep it */
 export const LASTING_TRIES_MS = [0, 400, 1500];
 
@@ -46,7 +47,12 @@ export function createSaver(write: () => Promise<void>, opts: { durable: boolean
   };
   const writeOnce = async () => {
     const upTo = changes;
-    await write();
+    // a write that never settles (a blocked or dropped transaction) would hold every later save behind it
+    let hung: unknown = null;
+    await Promise.race([
+      write(),
+      new Promise<never>((_, no) => (hung = t.set(() => no(new SaveFailed("The save did not finish in time.")), WRITE_TIMEOUT_MS))),
+    ]).finally(() => t.clear(hung));
     saved = Math.max(saved, upTo);
   };
   /** Write everything changed so far. True when it is all on the device; on failure, a retry is already scheduled. */

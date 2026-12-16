@@ -115,17 +115,23 @@ function snapshotStore(op: "get" | "put", v?: Blob): Promise<Blob | null> {
     open.onerror = () => reject(open.error);
     open.onsuccess = () => {
       const db = open.result;
-      const tx = db.transaction("s", op === "get" ? "readonly" : "readwrite", { durability: "strict" });
-      const st = tx.objectStore("s");
-      const req = op === "get" ? st.get("db") : st.put(v, "db");
-      tx.oncomplete = () => {
+      // a throw in here (the store refusing the value, the database closing) must reject, not leave the save hanging
+      try {
+        const tx = db.transaction("s", op === "get" ? "readonly" : "readwrite", { durability: "strict" });
+        const st = tx.objectStore("s");
+        const req = op === "get" ? st.get("db") : st.put(v, "db");
+        tx.oncomplete = () => {
+          db.close();
+          resolve(op === "get" ? ((req.result as Blob | undefined) ?? null) : null);
+        };
+        tx.onerror = tx.onabort = () => {
+          db.close();
+          reject(tx.error);
+        };
+      } catch (e) {
         db.close();
-        resolve(op === "get" ? ((req.result as Blob | undefined) ?? null) : null);
-      };
-      tx.onerror = tx.onabort = () => {
-        db.close();
-        reject(tx.error);
-      };
+        reject(e);
+      }
     };
   });
 }

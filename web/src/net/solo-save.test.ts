@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createSaver, LASTING_TRIES_MS, RETRY_MS, ROUTINE_SAVE_MS, SaveFailed, type Timers } from "./solo-save.ts";
+import { createSaver, LASTING_TRIES_MS, RETRY_MS, ROUTINE_SAVE_MS, SaveFailed, WRITE_TIMEOUT_MS, type Timers } from "./solo-save.ts";
 
 /** Hand-cranked clock: timers fire only when `advance` passes them. */
 function clock() {
@@ -120,4 +120,16 @@ test("steady changes are written at least every 10 s, and a device that keeps no
   await memory.mustPersist();
   await c.advance(ROUTINE_SAVE_MS);
   assert.equal(none.writes(), 0);
+});
+
+test("a write that never finishes is given up on and tried again, so later saves are not stuck behind it", async () => {
+  const c = clock();
+  let calls = 0;
+  const saver = createSaver(() => (++calls === 1 ? new Promise<void>(() => {}) : Promise.resolve()), { durable: true, timers: c.timers, warn: quiet });
+  saver.changed();
+  await c.advance(1500 + WRITE_TIMEOUT_MS);
+  assert.equal(saver.pending(), 1);
+  await c.advance(RETRY_MS);
+  assert.equal(calls, 2);
+  assert.equal(saver.pending(), 0);
 });

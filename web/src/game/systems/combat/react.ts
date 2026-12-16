@@ -53,3 +53,31 @@ export function reactOffset(side: ReactSide, t: number, o: { heavy?: boolean; st
 
 /** Whether a flinch of this kind has finished (the caller can stop applying offsets). */
 export const reactDone = (t: number, staggered = false) => t >= (staggered ? REACT_STAGGER_TIME : REACT_TIME);
+
+/**
+ * A boss's flinch (veyrmarch.ff.reacts): the same lean as a mob's, for a body the boss module places
+ * itself. `hit` records a blow; `step` advances time and returns the lean to lay on the rig group, or
+ * null once it has finished (the caller then leaves the group upright). Bosses lean a little less than
+ * the lighter foes do, so a heavy boss reads as heavy.
+ */
+export const BOSS_REACT_SCALE = 0.6;
+export class Flinch {
+  private cur: { side: ReactSide; t: number; heavy: boolean } | null = null;
+  hit(foe: { x: number; z: number; yaw: number }, from: { x: number; z: number }, heavy: boolean) {
+    this.cur = { side: reactSide(foe, from), t: 0, heavy };
+  }
+  clear() {
+    this.cur = null;
+  }
+  step(dt: number, staggered: boolean): { pitch: number; roll: number } | null {
+    const c = this.cur;
+    if (!c) return null;
+    c.t += dt;
+    if (reactDone(c.t, staggered)) {
+      this.cur = null;
+      return { pitch: 0, roll: 0 };
+    }
+    const o = reactOffset(c.side, c.t, { heavy: c.heavy, staggered });
+    return { pitch: o.pitch * BOSS_REACT_SCALE, roll: o.roll * BOSS_REACT_SCALE };
+  }
+}

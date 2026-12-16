@@ -166,3 +166,61 @@ export class Pressure<T extends PressFoe> {
     return Array.from({ length: n }, (_, k) => alive[(start + k) % alive.length]);
   }
 }
+
+/**
+ * Boss poise (veyrmarch.ff.poise, off by default): a heavy blow chips a bar, and a broken bar staggers
+ * the boss for a moment, then the boss shrugs it off for `immune` seconds (the same one-per-8-s limit
+ * the realm puts on parries, so a party cannot chain it). Only the bosses listed here have a bar; the
+ * bar grows `grow` per phase, and refills when nobody has struck for `regenAfter` seconds. It lives
+ * on the runner only: puppets never stagger on their own.
+ */
+export type BossPoiseDef = { max: number; light: number; heavy: number; regenAfter: number; regen: number; immune: number; stagger: number; grow: number };
+
+export const BOSS_POISE: Record<string, BossPoiseDef> = {
+  bram: { max: 320, light: 6, heavy: 42, regenAfter: 3, regen: 14, immune: 8, stagger: 1.5, grow: 0.25 },
+  grave_king: { max: 520, light: 5, heavy: 46, regenAfter: 3, regen: 16, immune: 8, stagger: 1.25, grow: 0.25 },
+};
+
+export class BossPoise {
+  cur: number;
+  private since = 0;
+  private immuneLeft = 0;
+  private readonly def: BossPoiseDef | null;
+  constructor(id: string) {
+    this.def = BOSS_POISE[id] ?? null;
+    this.cur = this.def?.max ?? 0;
+  }
+  get has() {
+    return !!this.def;
+  }
+  /** the bar's size in a phase */
+  max(phase: number) {
+    return this.def ? Math.round(this.def.max * (1 + this.def.grow * (Math.max(1, phase) - 1))) : 0;
+  }
+  reset() {
+    this.cur = this.def?.max ?? 0;
+    this.since = 0;
+    this.immuneLeft = 0;
+  }
+  tick(dt: number, phase: number) {
+    const d = this.def;
+    if (!d) return;
+    this.immuneLeft = Math.max(0, this.immuneLeft - dt);
+    this.since += dt;
+    if (this.since >= d.regenAfter) this.cur = Math.min(this.max(phase), this.cur + d.regen * dt);
+  }
+  /** A blow lands. True when it breaks the bar: the boss staggers for `stagger` seconds. */
+  hit(heavy: boolean, phase: number): boolean {
+    const d = this.def;
+    if (!d || this.immuneLeft > 0) return false;
+    this.since = 0;
+    this.cur = Math.min(this.max(phase), this.cur) - (heavy ? d.heavy : d.light);
+    if (this.cur > 0) return false;
+    this.cur = this.max(phase);
+    this.immuneLeft = d.immune;
+    return true;
+  }
+  get stagger() {
+    return this.def?.stagger ?? 0;
+  }
+}

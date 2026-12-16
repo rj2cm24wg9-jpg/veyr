@@ -130,3 +130,34 @@ test("each boss asks the realm's party before applying its own party scaling (MP
     assert.ok(!/tune\(\)\?\.dmg/.test(s), f + " no longer reads the party factor directly");
   }
 });
+
+import { BOSS_POISE, BossPoise } from "./bosstune.ts";
+
+test("boss poise: only Bram and the Grave King have a bar; light blows chip, heavy blows break, then immunity", () => {
+  assert.deepEqual(Object.keys(BOSS_POISE).sort(), ["bram", "grave_king"]);
+  assert.equal(new BossPoise("finlay").has, false);
+  assert.equal(new BossPoise("finlay").hit(true, 1), false);
+  const p = new BossPoise("grave_king");
+  let n = 0;
+  while (!p.hit(true, 1)) n++;
+  assert.ok(n >= 6 && n <= 14, "heavy blows to break: " + (n + 1));
+  assert.equal(p.hit(true, 1), false, "immune right after a break");
+  p.tick(8.1, 1);
+  const light = new BossPoise("grave_king");
+  let l = 0;
+  while (!light.hit(false, 1)) l++;
+  assert.ok(l > 5 * n, "light blows barely matter: " + (l + 1) + " vs " + (n + 1));
+  assert.ok(p.max(3) > p.max(1), "later phases are harder to break");
+});
+
+test("boss poise: the bar refills after a pause in the fight, and a reset restores it", () => {
+  const p = new BossPoise("bram");
+  for (let i = 0; i < 4; i++) p.hit(true, 1);
+  const low = p.cur;
+  p.tick(1, 1);
+  assert.equal(p.cur, low, "no refill while blows are fresh");
+  p.tick(10, 1);
+  assert.ok(p.cur > low, "refills after a pause");
+  p.reset();
+  assert.equal(p.cur, BOSS_POISE.bram.max);
+});

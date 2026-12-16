@@ -103,6 +103,7 @@ import { GRAVES, NAME_ALL, NAME_CROWNS, canName, graveLabel, laid, namesLeft } f
 import { BEASTS, DEEDS, TIPS, freshCodex, loadCodex, nextTip, saveCodex, type Codex } from "./data/codex";
 import { REMATCH, RUMOURS, rematchCrowns, cardView, charmKey, charms, trophies, trophyLines, nextRumour, placesView, remark, studyNext, studyNotes, studyRank } from "./data/renown.ts";
 import type { Card, Charm, PlaceView } from "./data/renown.ts";
+import { emberCast, emberDamage } from "./systems/combat/staff.ts";
 import { MARKS, RANK_NAMES, makerHeal, makerReconcile, markBonuses, markBoon, markRank, markVs, marksView, type MarkView } from "./data/marks.ts";
 import { BUILD, BUILD_LIMIT, PLOT, emptyHomestead, homesteadBed, pieceKey, pieceKinds, piecePoint, pointInPlot, piecesNear, pieceTier, placementIssue, price, removalIssue, snapPiece, storageOf, terrainIssue, type BuildAction, type Piece, type PieceKind } from "./systems/homestead";
 import { BASE_STATION_REACH, baseStationForPiece } from "./data/base-stations";
@@ -353,7 +354,7 @@ function lookToHuman(l: Look, armour?: ArmourLook): HumanLook {
 
 type Interact = { x: number; z: number; r: number; zone: ZoneId; label: () => string | null; act: () => void; facing?: boolean; fallback?: () => boolean };
 
-type Projectile = { x: number; y: number; z: number; vx: number; vz: number; life: number; zone: ZoneId };
+type Projectile = { x: number; y: number; z: number; vx: number; vz: number; life: number; zone: ZoneId; /** MAGE-01: fire damage fixed at the cast (the staff then in hand) */ dmg?: number };
 
 type Floater = { el: HTMLDivElement; x: number; y: number; z: number; life: number; max: number };
 
@@ -4183,13 +4184,15 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function castEmber() {
     if (mode !== "play" || P.dead || !flags.ember) return;
     if (P.action !== "none") return;
-    if (P.mana < 8) {
+    // MAGE-01: a staff in the main hand makes Ember cheaper and quicker (none: 8 breath, 0.6 s, as before)
+    const cast = emberCast(mainWeapon().id);
+    if (P.mana < cast.cost) {
       say("No breath for Ember");
       return;
     }
     if (P.emberCd > 0) return;
-    P.mana -= 8;
-    P.emberCd = 0.6;
+    P.mana -= cast.cost;
+    P.emberCd = cast.cd;
     softLock(14);
     startAction("cast", 0.5, hitWindow("cast").at);
     audio.ember();
@@ -4200,7 +4203,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const fz = Math.cos(P.yaw);
     const from = new THREE.Vector3(P.x + fx * 0.8, P.y + 1.3, P.z + fz * 0.8);
     elementsVisuals.cast("Fireball", from, from.clone().add(new THREE.Vector3(fx, 0, fz).multiplyScalar(3.5)));
-    bolts.push({ x: from.x, y: from.y, z: from.z, vx: fx * 19, vz: fz * 19, life: 0.9, zone: P.zone });
+    bolts.push({ x: from.x, y: from.y, z: from.z, vx: fx * 19, vz: fz * 19, life: 0.9, zone: P.zone, dmg: emberDamage(tm.ember, mainWeapon().id) });
   }
 
   function updateBolts(dt: number) {
@@ -4228,7 +4231,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         }
       };
       const splash: Mob[] = [];
-      const fireDmg = Math.round(14 * tm.ember);
+      const fireDmg = b.dmg ?? Math.round(14 * tm.ember);
       const b0 = { x: b.x, z: b.z };
       for (const m of mobs)
         if (!hit && m.alive && m.zone === b.zone && Math.hypot(m.x - b.x, m.z - b.z) < m.cfg.radius + 0.5) {

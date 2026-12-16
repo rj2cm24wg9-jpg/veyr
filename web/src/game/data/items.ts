@@ -11,7 +11,7 @@ import type { BaseStation } from "./base-stations.ts";
 
 export type Slot = "main" | "off" | "head" | "chest" | "hands" | "legs" | "feet" | "trinket" | "none";
 export type Rarity = "common" | "uncommon" | "rare" | "epic" | "legendary" | "unique";
-export type Family = "fists" | "dagger" | "sword" | "axe" | "mace" | "spear" | "greatsword" | "pick" | "shield" | "";
+export type Family = "fists" | "dagger" | "sword" | "axe" | "mace" | "spear" | "greatsword" | "pick" | "bow" | "staff" | "shield" | "";
 export type Kind = "mat" | "weapon" | "armour" | "key" | "consumable" | "coin" | "trinket";
 
 export type ItemDef = {
@@ -133,6 +133,12 @@ const LIST: ItemDef[] = [
   weapon("wpn_steel_greatsword", "Steel Greatsword", "greatsword", 35, 2.45, 15, 30, 5, 320, { rarity: "uncommon", passive: "Heavy: slow, but each heavy swing breaks guards." }),
   weapon("wpn_ember_sword", "Emberforged Sword", "sword", 28, 2.05, 10, 20, 5, 480, { rarity: "rare", element: "fire", passive: "Ember edge: every hit burns, more so against cloth and wax." }),
   weapon("wpn_blackiron_sword", "Black Iron Sword", "sword", 33, 2.1, 10, 20, 6, 700, { rarity: "rare" }),
+  // MAGE-01: the staff road (systems/combat/staff.ts says what each does for Ember); a pole's swing in melee
+  weapon("wpn_ash_staff", "Ash Staff", "staff", 6, 2.0, 8, 16, 2, 40, { moveset: "spear", passive: "Ember: 15% hotter." }),
+  weapon("wpn_oak_staff", "Oak Staff", "staff", 9, 2.0, 8, 16, 3, 120, { moveset: "spear", rarity: "uncommon", passive: "Ember: 30% hotter, 7 breath, quicker." }),
+  weapon("wpn_ironwood_staff", "Ironwood Staff", "staff", 12, 2.0, 8, 16, 5, 420, { moveset: "spear", rarity: "rare", passive: "Ember: 50% hotter, 7 breath, quicker again." }),
+  weapon("wpn_amethyst_staff", "Amethyst Staff", "staff", 16, 2.0, 8, 16, 6, 900, { moveset: "spear", rarity: "epic", passive: "Ember: 75% hotter, 6 breath, quick." }),
+  weapon("wpn_grave_staff", "Grave Iron Staff", "staff", 20, 2.0, 8, 16, 7, 1600, { moveset: "spear", rarity: "epic", passive: "Ember: twice as hot, 6 breath, quickest." }),
   weapon("wpn_fangbreaker", "Fangbreaker Pickaxe", "pick", 18, 1.7, 8, 16, 6, 0, { rarity: "rare", soulbound: true, passive: "Mines black iron." }),
   weapon("wpn_cookie_blade", "Cookie's Blade", "sword", 22, 2, 9, 20, 4, 0, { moveset: "cookie_blade", soulbound: true, rarity: "unique", passive: "Lullaby: hits sometimes leave foes dizzy." }),
   weapon("wpn_cookie_pick", "Cookie's Pickaxe", "pick", 16, 1.7, 8, 16, 4, 0, { moveset: "cookie_pick", soulbound: true, rarity: "unique", passive: "Breaks iron the seal kept from you." }),
@@ -392,6 +398,11 @@ export const RECIPES: RecipeDef[] = [
   { id: "recipe_greater_draught", name: "Greater Draught", out: "cons_greater_draught", station: "alchemist", level: 8, inputs: [{ id: "cons_draught", n: 1 }, { id: "herb_widowsveil", n: 2 }] },
   { id: "recipe_rot_tonic", name: "Rot Tonic", out: "cons_rot_tonic", station: "alchemist", level: 8, inputs: [{ id: "herb_rotcap", n: 2 }, { id: "herb_marigold", n: 1 }] },
   // enchanting
+  { id: "recipe_ash_staff", name: "Ash Staff", out: "wpn_ash_staff", station: "bench", level: 3, inputs: [{ id: "mat_wood", n: 4 }, { id: "mat_flint", n: 1 }] },
+  { id: "recipe_oak_staff", name: "Oak Staff", out: "wpn_oak_staff", station: "bench", level: 6, inputs: [{ id: "mat_oak", n: 4 }, { id: "mat_copper", n: 2 }] },
+  { id: "recipe_ironwood_staff", name: "Ironwood Staff", out: "wpn_ironwood_staff", station: "enchanter", level: 9, inputs: [{ id: "mat_ironwood", n: 4 }, { id: "mat_ember_shard", n: 1 }, { id: "mat_silver", n: 2 }] },
+  { id: "recipe_amethyst_staff", name: "Amethyst Staff", out: "wpn_amethyst_staff", station: "enchanter", level: 12, inputs: [{ id: "mat_ironwood", n: 3 }, { id: "gem_amethyst", n: 1 }, { id: "mat_ember_shard", n: 3 }, { id: "mat_gold", n: 2 }] },
+  { id: "recipe_grave_staff", name: "Grave Iron Staff", out: "wpn_grave_staff", station: "enchanter", level: 15, inputs: [{ id: "mat_grave_iron", n: 3 }, { id: "gem_ruby", n: 1 }, { id: "mat_ember_shard", n: 4 }, { id: "mat_grave_dust", n: 3 }] },
   { id: "recipe_ember_shard", name: "Ember Shard", out: "mat_ember_shard", station: "enchanter", level: 8, inputs: [{ id: "mat_coal", n: 3 }, { id: "herb_marigold", n: 2 }] },
   { id: "recipe_ember_sword", name: "Emberforged Sword", out: "wpn_ember_sword", station: "enchanter", level: 9, inputs: [{ id: "wpn_steel_sword", n: 1 }, { id: "mat_ember_shard", n: 3 }] },
   // cooking
@@ -465,6 +476,11 @@ export const DESCRIPTIONS: Record<string, string> = {
   wpn_steel_greatsword: "Two hands, a long breath, a short argument.",
   wpn_ember_sword: "Steel with a coal set in the fuller. It never quite cools.",
   wpn_blackiron_sword: "Forged from the Keep's own iron. It hums near Finlay's men.",
+  wpn_ash_staff: "A length of ash with an ember stone lashed in the crook. Ember burns a little hotter through it.",
+  wpn_oak_staff: "Oak, copper-shod. The breath comes easier through it.",
+  wpn_ironwood_staff: "Ironwood that will not burn, set with an ember shard. A hedge mage's staff.",
+  wpn_amethyst_staff: "An amethyst in a cage of gold and ironwood. The fire it throws is violet at the heart.",
+  wpn_grave_staff: "Grave iron and a ruby that was a king's. Ember leaves it twice as hot.",
   wpn_fangbreaker: "Boe's fang set in steel. It bites black iron.",
   wpn_cookie_blade: "Painted wood over brass. It hums a lullaby when it hits.",
   wpn_cookie_pick: "Brass head, nursery-red haft. It breaks iron.",

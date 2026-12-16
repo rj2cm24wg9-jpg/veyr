@@ -104,6 +104,7 @@ import { BEASTS, DEEDS, TIPS, freshCodex, loadCodex, nextTip, saveCodex, type Co
 import { REMATCH, RUMOURS, rematchCrowns, cardView, charmKey, charms, trophies, trophyLines, nextRumour, placesView, remark, studyNext, studyNotes, studyRank } from "./data/renown.ts";
 import type { Card, Charm, PlaceView } from "./data/renown.ts";
 import { emberCast, emberDamage } from "./systems/combat/staff.ts";
+import { Coach, readCoach, type CoachEvent } from "./systems/combat/coach.ts";
 import { MARKS, RANK_NAMES, makerHeal, makerReconcile, markBonuses, markBoon, markRank, markVs, marksView, type MarkView } from "./data/marks.ts";
 import { BUILD, BUILD_LIMIT, PLOT, emptyHomestead, homesteadBed, pieceKey, pieceKinds, piecePoint, pointInPlot, piecesNear, pieceTier, placementIssue, price, removalIssue, snapPiece, storageOf, terrainIssue, type BuildAction, type Piece, type PieceKind } from "./systems/homestead";
 import { BASE_STATION_REACH, baseStationForPiece } from "./data/base-stations";
@@ -1135,6 +1136,26 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   };
 
   // ------------------------------------------------------------ helpers
+  // First-fight coach: one line the first time each combat idea happens to a new character (systems/combat/coach.ts)
+  const coachKey = () => "veyrmarch.coach." + (online?.charId ?? "local");
+  let coach = new Coach();
+  let coachFor = "";
+  function loadCoach() {
+    if (coachFor === coachKey()) return;
+    coachFor = coachKey();
+    let raw: string | null = null;
+    try { raw = localStorage.getItem(coachFor); } catch { /* storage may be off */ }
+    coach = new Coach(readCoach(raw));
+  }
+  function coachNote(ev: CoachEvent) {
+    loadCoach();
+    if (coach.done || mode !== "play") return;
+    const line = coach.note(ev, playTime, level);
+    if (!line) return;
+    try { localStorage.setItem(coachKey(), JSON.stringify(coach.list())); } catch { /* storage may be off */ }
+    say(line);
+  }
+
   function say(text: string) {
     toast = text;
     toastId++;
@@ -4138,6 +4159,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     // Smacko's charged hits and a mace's heavy blows keep foes reeling
     const w = mainWeapon();
     if (heavy && m.alive && (w.id === "wpn_smacko" || w.family === "mace")) m.stagger(w.family === "mace" ? 1.4 : 1.1);
+    if (dealt > 0) coachNote(m.alive ? "hit" : "kill");
     if (online) {
       if (dealt > 0) online.room.event({ k: "hx", m: m.key });
       if (!m.alive) claimKill(m.key, m);
@@ -4318,6 +4340,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (P.iframe > 0) {
       if (P.action === "dodge") {
         floater("Dodged", P.x, P.y + 2.0, P.z, "info");
+        coachNote("dodged");
         // one roll counts once, however many blades it passes through
         if (simNow() - dodgedAt > 600) {
           dodgedAt = simNow();
@@ -4376,6 +4399,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       cancelRevive("hit");
     }
     P.hp -= d;
+    if (d > 0) coachNote("hurt");
     if (riding) dismount(true);
     hurtAt = performance.now();
     combatT = 4;
@@ -5870,6 +5894,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           if (!localNear) m.rig.group.visible = false;
           else if (m.bodyShown) m.rig.group.visible = true;
           m.update(dt);
+          if (!coach.done && m.state === "tell" && m.atk && Math.hypot(m.x - P.x, m.z - P.z) < m.atk.size + 1.5) coachNote("tell");
           const key = mobKey.get(m);
           if (m.alive && key) reloadedTimers.delete(key);
         }

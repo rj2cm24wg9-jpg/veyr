@@ -103,7 +103,9 @@ test("the repository passes, and only the files that predate the gate are except
   assert.deepEqual(r.errors, []);
   // Frozen on purpose. A new asset with unknown rights must not be added here or to ASSET_GATE_EXCEPTIONS.json: this list only shrinks (D26).
   const unknownRights = ["art/keyart-sm.webp", "art/keyart.webp", "art/panel.webp", "art/zone-castle.webp", "art/zone-citadel.webp", "art/zone-hunt.webp", "art/zone-keep.webp",
-    "art/zone-kennel.webp", "art/zone-kingdom.webp", "art/zone-mire.webp", "art/zone-over.webp", "art/zone-waste.webp", "icon-180.png", "icon-512.png", "icon.svg"];
+    "art/zone-kennel.webp", "art/zone-kingdom.webp", "art/zone-mire.webp", "art/zone-over.webp", "art/zone-waste.webp", "icon-180.png", "icon-512.png", "icon.svg",
+    // Quaternius is QAL-1.0, not CC0: web delivery unconfirmed until the owner answers D28
+    "models/animal_deer.glb", "models/animal_horse.glb", "models/animal_husky.glb", "models/animal_stag.glb", "models/animal_wolf.glb"];
   const excepted = [...new Set(r.excepted.filter((e) => e.rule === "rights").map((e) => e.path))];
   for (const p of excepted) assert.ok(unknownRights.includes(p), `${p} has no confirmed web-delivery right and is not one of the files that predate the gate`);
   // the 14 greybox models are the only files excepted from a format rule, and none is excepted from a budget

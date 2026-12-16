@@ -31,7 +31,18 @@ Do not add the file to `ASSET_GATE_EXCEPTIONS.json`. If the gate fails, fix the 
 | `lod` | A `far` model without `_lod1`, `_lod2` and `_impostor` files beside it; a `_lod1`, `_lod2` or `_impostor` file with no LOD0 `.glb` beside it; a LOD that is not lighter than the one before; a model with no `placement`; a tree that is not `far` |
 | `ktx2` | A texture embedded in a `.glb` that is not `image/ktx2`; a `texture` file that is not a KTX2 file |
 | `naming` | A model, impostor or texture whose name is not `region_family_name_variant` in lower case; `variant` may contain multiple underscore-separated words. Region is a zone id (`over`, `castle`, `kingdom`, `hunt`, `kennel`, `mire`, `keep`, `waste`, `citadel`) or `shared`. LOD files add `_lod0`, `_lod1`, `_lod2` or `_impostor` |
+| `licence` | A licence that restricts commercial use, derivatives or sharing (`NC`, `ND`, `SA`, GPL, "personal use", "editorial"); a `CC-BY-*` or `QAL-1.0` file that neither `CREDITS.md` nor `THIRD_PARTY_NOTICES.md` names (by file name, or by a `` `models/animal_*.glb` `` pattern; a LOD or impostor is credited by its LOD0). Cannot be excepted. Every other licence is judged by `rights` above |
 | `pivot` | Unskinned models only: lowest point more than 0.05 m from y = 0, or largest extent outside 0.05–100 m (not exported in metres) |
+
+Second tier (`web/scripts/lib/glb-deep.mjs`; reads the glTF JSON, decodes no geometry). Each rule can be excepted per file like the first tier.
+
+| Rule | What fails |
+| --- | --- |
+| `scale` | A node with zero, non-finite or negative (mirrored: inside-out) scale; the largest extent outside the class's range in metres (`npc` 0.9–3.2, `hero_character` 1.2–3.2, `creature` 0.15–8, `boss` 1.5–20, `kit_piece` 0.4–40, `hero_prop` 0.04–8, `rock` 0.15–20, `tree` 1.2–35); an `npc`, `hero_character` or `tree` whose height is under half its footprint (a Z-up export lying down). Unskinned files only |
+| `uv` | A material samples a texture on a `TEXCOORD_n` the primitive lacks; a texture or image that does not exist or has no data |
+| `material` | A primitive's material index missing; a material or image no mesh uses; more than 8 materials or 6 images; `extensionsRequired` the loader does not handle; a lit primitive with no `NORMAL`; zero alpha; emissive over 8 |
+| `rig` | A skin without joints, without `inverseBindMatrices` of the right count, with unnamed or duplicate joint names or over 128 joints; a skinned primitive without `JOINTS_0`/`WEIGHTS_0`, or weights no node skins; an unnamed or duplicate clip, a channel on a missing node, mismatched key and value counts, a multi-key clip of zero length; a character with clips but no skin; a skinned character with no clips of its own that lacks a bone the shared clip libraries (`shared_npc_anim_*`: clips, no mesh) animate |
+| `attach` | A `weapon_`, `tool_` or `shield_` model that is skinned, outside 0.15–2.5 m (shield 0.15–1.3 m) or whose origin (the grip) is not under its footprint; an armour piece (`_armour_`, `_helm_`, `_boots_`, `_gloves_` …) that is unskinned or has a joint the hero skeleton (`shared_player_archer_a.glb`) lacks |
 
 | Class | Formats | LOD0 triangles |
 | --- | --- | --- |
@@ -52,7 +63,8 @@ A new class or format is added in `CLASSES` in the script, in the pull request t
 
 ## What the gate does not check
 
-- Skinned models are not checked for pivot or scale (their bounds depend on the bind pose).
+- Skinned models are not checked for pivot or scale (their bounds depend on the bind pose); their rigs are checked by `rig`.
+- Vertex data stays compressed: weights that do not sum to one, joint indices beyond the skin (unless the accessor states a `max`) and degenerate UVs are not seen.
 - "Applied transforms" is not checked: Meshopt quantisation legitimately leaves a transform on mesh nodes.
 - LODs are recognised only as separate files, not as LOD nodes inside one `.glb`.
 - Pivot and scale are checked from the vertices when they are stored as plain floats. For compressed or quantised geometry the gate uses the accessor's bounding box, and skips the check when a node rotates that box off the axes (its corners are then not geometry).
@@ -68,12 +80,13 @@ A new class or format is added in `CLASSES` in the script, in the pull request t
 - An entry names one file, the rules it is excused from, and the SHA-256 of the file. A changed or replaced file is no longer covered.
 - A `rights` entry must cite an owner decision that is still **open** in `Docs/programme/DECISIONS.md`. When the owner closes it, the entry fails and has to be resolved.
 - An entry for a rule the file now passes fails as stale.
-- `web/scripts/check-assets.test.mjs` freezes the set: `rights` exceptions only for the 15 files below, format exceptions only for the 14 greybox models, none for `budget` or `pivot`.
+- `web/scripts/check-assets.test.mjs` freezes the set: `rights` exceptions only for the 15 files below and the five Quaternius animals (D28), format exceptions only for the 14 greybox models, none for `budget` or `pivot`.
 
 | Files | Excused from | Until |
 | --- | --- | --- |
 | `art/keyart.webp`, `art/keyart-sm.webp`, nine `art/zone-*.webp` | `rights`: source and rights not recorded | Owner answers D26 |
 | `art/panel.webp`, `icon.svg`, `icon-180.png`, `icon-512.png` | `rights`: same unknown provenance. D26 as worded does not name these files | Owner answers D26 for them too |
+| Five `animal_*.glb` (Quaternius, **QAL-1.0, not CC0**: corrected 16 Dec 2026) | `rights`: the licence is not confirmed to allow browser delivery | Owner answers D28 |
 | 14 KayKit and Quaternius models (CC0) | `lod`, `naming`; `ktx2` for the nine with an embedded WebP atlas | Replaced by GX-D01 to GX-D06, retired by GX-D08 |
 
 ## Tests

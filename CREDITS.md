@@ -120,3 +120,11 @@ Basis: owner's library-plus-Terms policy decision of 11 Dec 2026 14:38 plus Mesh
 | `web/public/models/shared_tool_axe_hatchet_ironfang.glb` | Iron Axe, held/stowed by the player (grip straightened in Blender 5.3.0) |
 | `web/public/models/shared_tool_pickaxe_copperfang.glb` | Fangbreaker Pickaxe, held/stowed by the player |
 | `web/public/models/shared_weapon_bow_hunting.glb`, `shared_weapon_staff_ash.glb` | Hunting Bow and Ash Staff: own work (Blender 5.3.0, `web/scripts/weapons01/make_bow_staff.py`), no third-party licence |
+
+## 3D models — Quaternius animals (Quaternius Asset Licence v1.0, QAL-1.0)
+
+Models by Quaternius — https://quaternius.com. The register and notices listed these as CC0 in error; the owner states the pack is under QAL v1.0 (corrected 16 Dec 2026). Whether that licence allows delivery in a browser game is unconfirmed: owner decision D28.
+
+| File | Use |
+| --- | --- |
+| `web/public/models/animal_*.glb` (`animal_deer`, `animal_horse`, `animal_husky`, `animal_stag`, `animal_wolf`) | Greybox animals; converted to GLB with Meshopt compression |

@@ -216,55 +216,60 @@
    "sha256": "6dc932c70275aeba6c03a9205e8c744a621f8d75eefe674e989a1a314f5fea4a",
    "rules": [
     "lod",
-    "naming"
+    "naming",
+    "rights"
    ],
-   "decision": null,
-   "tracked_by": "GX-D08",
-   "reason": "Greybox model that predates the V6 asset rules: no LOD chain, pre-V6 file name. Kept until its replacement lands (GX-D01 to GX-D06); retired by GX-D08."
+   "decision": "D28",
+   "tracked_by": "D28",
+   "reason": "Greybox model that predates the V6 asset rules: no LOD chain, pre-V6 file name. Kept until its replacement lands (GX-D01 to GX-D06); retired by GX-D08. Rights: the pack is under the Quaternius Asset Licence v1.0, not CC0; whether it allows browser delivery is unconfirmed until the owner answers D28."
   },
   {
    "path": "models/animal_horse.glb",
    "sha256": "7bd818c5ad57ce8b515c3c0692fa04db26fa7790c55e8a040ad55097f522b702",
    "rules": [
     "lod",
-    "naming"
+    "naming",
+    "rights"
    ],
-   "decision": null,
-   "tracked_by": "GX-D08",
-   "reason": "Greybox model that predates the V6 asset rules: no LOD chain, pre-V6 file name. Kept until its replacement lands (GX-D01 to GX-D06); retired by GX-D08."
+   "decision": "D28",
+   "tracked_by": "D28",
+   "reason": "Greybox model that predates the V6 asset rules: no LOD chain, pre-V6 file name. Kept until its replacement lands (GX-D01 to GX-D06); retired by GX-D08. Rights: the pack is under the Quaternius Asset Licence v1.0, not CC0; whether it allows browser delivery is unconfirmed until the owner answers D28."
   },
   {
    "path": "models/animal_husky.glb",
    "sha256": "7bbd597dc09b28a255533706693185840ae43f03051b78f7ccef0e3a95701b23",
    "rules": [
     "lod",
-    "naming"
+    "naming",
+    "rights"
    ],
-   "decision": null,
-   "tracked_by": "GX-D08",
-   "reason": "Greybox model that predates the V6 asset rules: no LOD chain, pre-V6 file name. Kept until its replacement lands (GX-D01 to GX-D06); retired by GX-D08."
+   "decision": "D28",
+   "tracked_by": "D28",
+   "reason": "Greybox model that predates the V6 asset rules: no LOD chain, pre-V6 file name. Kept until its replacement lands (GX-D01 to GX-D06); retired by GX-D08. Rights: the pack is under the Quaternius Asset Licence v1.0, not CC0; whether it allows browser delivery is unconfirmed until the owner answers D28."
   },
   {
    "path": "models/animal_stag.glb",
    "sha256": "0fe52425fc733f38bc45b8498693fad14f901af5ca1f70ec79e6e50ccb147866",
    "rules": [
     "lod",
-    "naming"
+    "naming",
+    "rights"
    ],
-   "decision": null,
-   "tracked_by": "GX-D08",
-   "reason": "Greybox model that predates the V6 asset rules: no LOD chain, pre-V6 file name. Kept until its replacement lands (GX-D01 to GX-D06); retired by GX-D08."
+   "decision": "D28",
+   "tracked_by": "D28",
+   "reason": "Greybox model that predates the V6 asset rules: no LOD chain, pre-V6 file name. Kept until its replacement lands (GX-D01 to GX-D06); retired by GX-D08. Rights: the pack is under the Quaternius Asset Licence v1.0, not CC0; whether it allows browser delivery is unconfirmed until the owner answers D28."
   },
   {
    "path": "models/animal_wolf.glb",
    "sha256": "f94a7b28d6ea1d5a419707104644c51cbee5b7d59347b8153e9c8b068a24e30d",
    "rules": [
     "lod",
-    "naming"
+    "naming",
+    "rights"
    ],
-   "decision": null,
-   "tracked_by": "GX-D08",
-   "reason": "Greybox model that predates the V6 asset rules: no LOD chain, pre-V6 file name. Kept until its replacement lands (GX-D01 to GX-D06); retired by GX-D08."
+   "decision": "D28",
+   "tracked_by": "D28",
+   "reason": "Greybox model that predates the V6 asset rules: no LOD chain, pre-V6 file name. Kept until its replacement lands (GX-D01 to GX-D06); retired by GX-D08. Rights: the pack is under the Quaternius Asset Licence v1.0, not CC0; whether it allows browser delivery is unconfirmed until the owner answers D28."
   },
   {
    "path": "models/skeleton_mage.glb",

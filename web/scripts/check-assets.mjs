@@ -9,6 +9,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, extname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { attachChecks, deepGlb, rigChecks } from "./lib/glb-deep.mjs";
 
 // Triangle limits are the LOD0 ceilings of AAA_ASSET_REPLACEMENT_AND_PRODUCTION_PLAN.md §7; textures are 2k at most (same table).
 const EDGE = 2048;
@@ -26,7 +27,18 @@ export const CLASSES = {
 export const REGIONS = ["over", "castle", "kingdom", "hunt", "kennel", "mire", "keep", "waste", "citadel", "shared"];
 // licences under which web_delivery_ok may be "yes" without a letter from the licensor
 const OWN_RIGHTS = new Set(["CC0-1.0", "project", "owned-commission"]);
-const EXCEPTABLE = new Set(["rights", "budget", "lod", "ktx2", "naming", "pivot"]);
+const EXCEPTABLE = new Set(["rights", "budget", "lod", "ktx2", "naming", "pivot", "scale", "uv", "material", "rig", "attach"]);
+// Licences that can never ship in a commercial browser game, whatever a letter says: non-commercial, no-derivatives, copyleft.
+// Any other licence is judged by the rights rule (CC0 and project/commissioned work are "yes"; the rest need a confirmation on file).
+const FORBIDDEN_LICENCE = /(^|[-_ ])(NC|ND|SA)([-_ ]|\d|$)|non-?commercial|no-?deriv|personal use|editorial|share-?alike|\bA?GPL/i;
+const NEEDS_CREDIT = (l) => l.startsWith("CC-BY") || l === "QAL-1.0";
+// is the file named in the credits text, by its name or by a `models/animal_*.glb` style pattern?
+export function credited(path, text) {
+  // a LOD or impostor is credited by the model it is derived from
+  const name = path.split("/").pop().replace(/_(lod[0-2]|impostor)(?=\.)/, "");
+  if (new RegExp(`(^|[^A-Za-z0-9_])${name.replace(/\./g, "\\.")}($|[^A-Za-z0-9_.])`).test(text)) return true;
+  return [...text.matchAll(/`([^`\s]*\*[^`\s]*)`/g)].some(([, g]) => new RegExp(`^(web/public/)?${g.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, "[^/]*")}$`).test(path) || new RegExp(`^${g.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, "[^/]*")}$`).test(`web/public/${path}`));
+}
 const PIVOT_TOLERANCE = 0.05; // metres
 const SIZE_RANGE = [0.05, 100]; // metres; outside it the export is almost certainly not in metres
 
@@ -146,7 +158,7 @@ export function readGlb(b) {
     for (const r of j.scenes?.[j.scene ?? 0]?.nodes ?? []) walk(r, I);
     if (exact && Number.isFinite(lo[0])) bounds = { lo, hi };
   }
-  return { tris, images, bounds };
+  return { tris, images, bounds, json: j };
 }
 
 const walkDir = (d, base = d) => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walkDir(join(d, e.name), base) : [relative(base, join(d, e.name)).split("\\").join("/")]));
@@ -165,7 +177,9 @@ export function checkAssets({ publicDir, registerPath, exceptionsPath, decisions
   for (const r of rows) { if (byPath.has(r.path)) fail("register", r.path, "registered twice"); byPath.set(r.path, r); }
   for (const f of files) if (!byPath.has(f)) fail("register", f, "unregistered asset: no row in the asset register");
   const glb = new Map();
+  const creditsText = ["CREDITS.md", "THIRD_PARTY_NOTICES.md"].map((f) => join(repoRoot, f)).filter(existsSync).map((f) => readFileSync(f, "utf8")).join("\n");
   const bytes = new Map();
+  const models = new Map();
 
   for (const [p, r] of byPath) {
     if (!files.has(p)) { fail("register", p, "registered but absent from web/public"); continue; }
@@ -177,6 +191,12 @@ export function checkAssets({ publicDir, registerPath, exceptionsPath, decisions
     const ext = extname(p);
     const formatOk = cls.ext.includes(ext);
     if (!formatOk) fail("register", p, `format ${ext || "(none)"} is not allowed for class ${r.class} (${cls.ext.join(", ")})`);
+
+    // the licence is not a restricted one, and a licence that requires credit is credited
+    if (FORBIDDEN_LICENCE.test(r.licence ?? ""))
+      fail("licence", p, `licence "${r.licence}" restricts commercial use, derivatives or sharing: the file cannot ship in the game`);
+    else if (NEEDS_CREDIT(r.licence ?? "") && !credited(p, creditsText))
+      fail("licence", p, `${r.licence} requires attribution, but neither CREDITS.md nor THIRD_PARTY_NOTICES.md names this file`);
 
     // the right to ship the file to a browser
     const ok = r.web_delivery_ok;
@@ -196,6 +216,10 @@ export function checkAssets({ publicDir, registerPath, exceptionsPath, decisions
       let g;
       try { g = readGlb(data); } catch (e) { fail("register", p, `unreadable .glb: ${e.message}`); continue; }
       glb.set(p, g);
+      for (const f of deepGlb({ json: g.json, bounds: g.bounds, cls: r.class, path: p })) fail(f.rule, p, f.msg);
+      models.set(p, { cls: r.class, bounds: g.bounds, skinned: (g.json.skins ?? []).length > 0, joints: (g.json.skins ?? []).flatMap((s) => s.joints.map((n) => g.json.nodes[n]?.name ?? "")), clips: (g.json.animations ?? []).length,
+        isLibrary: (g.json.animations ?? []).length > 0 && !(g.json.nodes ?? []).some((n) => n.mesh !== undefined),
+        targets: [...new Set((g.json.animations ?? []).flatMap((a) => a.channels.map((c) => g.json.nodes[c.target.node]?.name ?? "")))] });
       if (cls.tris && lodOf(p) === "lod0" && g.tris > cls.tris) fail("budget", p, `${g.tris} triangles, over the ${cls.tris} allowed for class ${r.class}`);
       for (const im of g.images) {
         if (im.mime !== "image/ktx2") fail("ktx2", p, `embedded texture is ${im.mime}, not KTX2`);
@@ -218,6 +242,8 @@ export function checkAssets({ publicDir, registerPath, exceptionsPath, decisions
       else if (r.class === "tree" && r.placement !== "far") fail("lod", p, "a tree is always placed far: placement must be far");
     }
   }
+
+  for (const f of [...attachChecks(models), ...rigChecks(models)]) fail(f.rule, f.path, f.msg);
 
   // LOD chains: a far-placed model needs _lod0 (or no suffix), _lod1, _lod2 and _impostor beside it, each lighter than the last
   for (const [p, r] of byPath) {

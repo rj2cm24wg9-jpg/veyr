@@ -12,8 +12,9 @@ export function glb({ tris = 12, minY = 0, height = 2, image = null, instances =
   const img = image ? (image.type === "ktx2" ? ktx2(image.w, image.h) : png(image.w, image.h)) : null;
   const json = {
     asset: { version: "2.0" }, scene: 0, scenes: [{ nodes: Array.from({ length: instances }, (_, i) => i) }], nodes: Array.from({ length: instances }, () => ({ mesh: 0, ...(rotation ? { rotation } : {}) })),
-    meshes: [{ primitives: [{ attributes: { POSITION: 0 }, indices: 1 }] }],
-    accessors: [{ componentType: 5126, count: tris * 3, type: "VEC3", min: [-0.5, minY, -0.5], max: [0.5, minY + height, 0.5] }, { componentType: 5125, count: tris * 3, type: "SCALAR" }],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0, ...(img ? { TEXCOORD_0: 2, NORMAL: 3 } : {}) }, indices: 1, ...(img ? { material: 0 } : {}) }] }],
+    accessors: [{ componentType: 5126, count: tris * 3, type: "VEC3", min: [-0.5, minY, -0.5], max: [0.5, minY + height, 0.5] }, { componentType: 5125, count: tris * 3, type: "SCALAR" }, ...(img ? [{ componentType: 5126, count: tris * 3, type: "VEC2" }, { componentType: 5126, count: tris * 3, type: "VEC3" }] : [])],
+    ...(img ? { materials: [{ pbrMetallicRoughness: { baseColorTexture: { index: 0 } } }], textures: [{ source: 0 }] } : {}),
     ...(img ? { images: [{ bufferView: 0, mimeType: image.type === "ktx2" ? "image/ktx2" : "image/png" }], bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: img.length }], buffers: [{ byteLength: img.length }] } : {}),
   };
   let j = Buffer.from(JSON.stringify(json));

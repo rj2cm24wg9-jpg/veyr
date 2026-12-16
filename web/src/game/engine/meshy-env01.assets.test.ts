@@ -52,10 +52,10 @@ for (const a of MESHYENV01) {
   });
 }
 
-test("batch total is 72616 tris", () => {
+test("batch total is 69736 tris", () => {
   assert.equal(
     MESHYENV01.reduce((n, a) => n + a.tris, 0),
-    72616,
+    69736,
   );
 });
 

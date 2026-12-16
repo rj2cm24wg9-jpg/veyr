@@ -17,7 +17,7 @@ import { ORES, SEAMS, SEAM_RESPAWN_SECONDS, seamDrops } from "../src/game/data/m
 import { LEVEL_XP, MOB_XP } from "../src/game/data/progression.ts";
 import { QUESTS } from "../src/game/data/quests.ts";
 import { SELL_RATE, SHOPS } from "../src/game/data/shops.ts";
-import { CACHE_DEFS, MOB_LOOT, MOB_SPAWNS, NODE_DEFS, WORLD_FLAGS } from "../src/game/data/world.ts";
+import { CACHE_DEFS, MOB_LOOT, MOB_SPAWNS, NODE_DEFS, WORLD_FLAGS, nodeTool } from "../src/game/data/world.ts";
 import { PORTALS, SHRINES, STATIONS, ZONES } from "../src/game/data/zones.ts";
 // the piece table only: its geometry is built on first draw, so this loads under Node
 import { BUILD, BUILD_LIMIT, GRID_Z, PLOT, WORLD_BOUNDS } from "../src/game/systems/homestead.ts";
@@ -222,8 +222,8 @@ upsert("vm_mob_kinds", ["kind", "xp"], ["kind"], Object.entries(MOB_XP).map(([ki
 // indoor zones, soldiers and the kennelmaster do not come back
 const spawns = MOB_SPAWNS.map(([key, kind, x, z, zn]) => [key, kind, zn === "castle", !ZONES[zn].indoor && kind !== "soldier" && kind !== "kennelmaster", zn, wx(zn, x), z]);
 upsert("vm_mob_spawns", ["key", "kind", "dungeon", "respawns", "zone", "x", "z"], ["key"], spawns);
-upsert("vm_nodes", ["id", "item", "tier", "seal", "max_left", "zone", "x", "z"], ["id"],
-  NODE_DEFS.map((n) => [n.id, n.item, n.tier, n.seal, n.max, n.zone, n.x === undefined ? null : wx(n.zone, n.x), n.z ?? null]));
+upsert("vm_nodes", ["id", "item", "tier", "seal", "max_left", "zone", "x", "z", "tool"], ["id"],
+  NODE_DEFS.map((n) => [n.id, n.item, n.tier, n.seal, n.max, n.zone, n.x === undefined ? null : wx(n.zone, n.x), n.z ?? null, nodeTool(n) === "axe" ? "axe" : null]));
 const mineCatalog = upsertSql("vm_mine_defs", ["id", "zone", "x", "z", "tier", "hits", "drops", "reset_seconds"], ["id"],
   SEAMS.map((s) => {
     const ore = ORES[s.ore];

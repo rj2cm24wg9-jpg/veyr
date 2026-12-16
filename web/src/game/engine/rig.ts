@@ -16,6 +16,8 @@ export type Rig = {
   rest: Record<string, THREE.Vector3>;
   sockets: Record<string, THREE.Object3D>;
   height: number;
+  /** the worn armour pieces in bone space, kept only when the look asks (`keepArmour`) */
+  armour?: { bone: string; geo: THREE.BufferGeometry; color: THREE.Color }[];
 };
 
 type PartDef = { bone: string; geo: THREE.BufferGeometry; color: THREE.Color };
@@ -183,6 +185,8 @@ export type HumanLook = {
   armour?: ArmourLook;
   /** GX-D04: an issue kit on top of the armour (tabard, gorget, quiver, shield, plume), drawn as body parts */
   soldier?: SoldierKind;
+  /** keep a copy of the armour pieces on the rig (`Rig.armour`), so another body can wear them */
+  keepArmour?: boolean;
 };
 
 /** The three soldier families of GX-D04. Looks live in `soldiers.ts`. */
@@ -205,7 +209,11 @@ export function buildHuman(look: HumanLook): Rig {
     b.bone("hand" + s, "fore" + s, 0, -0.26, 0);
     b.bone("thigh" + s, "hips", sx * 0.1 * f, -0.04, 0);
     b.bone("shin" + s, "thigh" + s, 0, -0.44, 0);
-    b.bone("foot" + s, "shin" + s, 0, -0.42, 0);
+    // GROUNDING-01: the shin segment reaches the ground — hips 0.98, thigh
+    // joint -0.04, shin -0.44, foot -0.443 puts the foot bone 0.051 above
+    // the ground, exactly the boot sole below it. The old -0.42 left the
+    // whole figure floating 0.025 m at rest (leg chain 0.029 short).
+    b.bone("foot" + s, "shin" + s, 0, -0.443, 0);
   }
   const coat = look.coat;
   const toy = look.face === "toy";
@@ -384,10 +392,14 @@ export function buildHuman(look: HumanLook): Rig {
       }
     }
   }
+  const a0 = b.parts.length;
   if (look.armour) armourParts(b, look.armour, f, hs);
   if (look.soldier) soldierParts(b, look.soldier, f, hs, look);
+  // build() bakes the parts in place, so the kept copy is taken first
+  const kept = look.keepArmour ? b.parts.slice(a0).map((p) => ({ bone: p.bone, geo: p.geo.clone(), color: p.color.clone() })) : undefined;
   const height = (look.height ?? 1.8) / 1.8;
   const rig = b.build(charMat, 1.8 * height);
+  if (kept) rig.armour = kept;
   rig.group.scale.setScalar(height);
   for (const s of ["L", "R"]) {
     const grip = new THREE.Group();
@@ -425,8 +437,10 @@ export function buildRealisticHuman(look: HumanLook): Rig {
   const lowParts = [
     [new THREE.CapsuleGeometry(0.22, 0.58, 2, 6), 0, 0.92, 0],
     [new THREE.SphereGeometry(0.14, 6, 4), 0, 1.62, 0],
-    [new THREE.CapsuleGeometry(0.07, 0.62, 2, 5), 0.12, 0.48, 0],
-    [new THREE.CapsuleGeometry(0.07, 0.62, 2, 5), -0.12, 0.48, 0],
+    // legs stand on the ground: capsule half-height is 0.62/2 + 0.07 = 0.38,
+    // so the centre sits at 0.38 (was 0.48, floating 0.10 at 12 m+)
+    [new THREE.CapsuleGeometry(0.07, 0.62, 2, 5), 0.12, 0.38, 0],
+    [new THREE.CapsuleGeometry(0.07, 0.62, 2, 5), -0.12, 0.38, 0],
   ] as const;
   for (const [geo, x, y, z] of lowParts) {
     const part = new THREE.Mesh(geo, lowMat);
@@ -435,7 +449,11 @@ export function buildRealisticHuman(look: HumanLook): Rig {
     low.add(part);
   }
   lod.addLevel(low, 12);
-  lod.addLevel(new THREE.Mesh(new THREE.BoxGeometry(0.35, 1.7, 0.25), lowMat), 28);
+  // far proxy: a 1.7 m box centred on the ground, not on the group origin
+  // (was centred at 0, sinking 0.85 into the terrain at 28 m+)
+  const far = new THREE.Mesh(new THREE.BoxGeometry(0.35, 1.7, 0.25), lowMat);
+  far.position.y = 0.85;
+  lod.addLevel(far, 28);
   lod.name = "human-lod";
   rig.group.add(lod);
   return rig;
@@ -493,7 +511,11 @@ function armourParts(b: RigBuilder, a: ArmourLook, f: number, hs: number) {
     b.part("spine", cyl(0.18 * f, 0.2 * f, 0.26, 0, 0.05, 0, 12, true), a.chest === "iron" ? c.trim : c.base);
     switch (a.chest) {
       case "leather":
-        for (const sx of [1, -1]) b.part("chest", ell(0.1 * f, 0.06, 0.1, sx * 0.15 * f, 0.15, 0), c.trim);
+        // layered leather pauldrons: a thick domed cap over a lower lame, sloped with the shoulder
+        for (const sx of [1, -1]) {
+          b.part("chest", at(rot(ell(0.105 * f, 0.078, 0.115), 0, 0, sx * 0.42), sx * 0.165 * f, 0.15, 0), c.base);
+          b.part("chest", at(rot(ell(0.095 * f, 0.05, 0.108), 0, 0, sx * 0.7), sx * 0.2 * f, 0.1, 0), c.trim);
+        }
         b.part("chest", at(rot(box(0.045, 0.46, 0.012), 0, 0, 0.62), 0, 0.05, 0.142), c.accent);
         break;
       case "iron":
@@ -531,9 +553,10 @@ function armourParts(b: RigBuilder, a: ArmourLook, f: number, hs: number) {
   if (a.hands) {
     const c = ARM_COL[a.hands];
     for (const s of ["L", "R"]) {
-      b.part("fore" + s, cyl(0.062 * f, 0.072 * f, 0.1, 0, -0.2, 0, 8), c.base);
-      b.part("hand" + s, ell(0.053, 0.067, 0.043, 0, -0.045, 0.01, 8), a.hands === "leather" || a.hands === "hound" ? c.base : c.trim);
-      if (a.hands === "steel" || a.hands === "bk") b.part("hand" + s, box(0.08, 0.02, 0.03, 0, -0.065, 0.035), c.accent);
+      b.part("fore" + s, cyl(0.055 * f, 0.064 * f, 0.09, 0, -0.17, 0, 8), c.base);
+      // fist-sized, so a held grip still reads above and below the hand
+      b.part("hand" + s, ell(0.047, 0.058, 0.037, 0, -0.04, 0.008, 8), a.hands === "leather" || a.hands === "hound" ? c.base : c.trim);
+      if (a.hands === "steel" || a.hands === "bk") b.part("hand" + s, box(0.068, 0.018, 0.026, 0, -0.058, 0.03), c.accent);
     }
   }
   if (a.legs) {
@@ -805,6 +828,7 @@ export function buildRockingHorse(): Rig {
 
 const qa = new THREE.Quaternion();
 const ea = new THREE.Euler();
+const displayedEuler = new THREE.Euler();
 
 export class Poser {
   private k = 1;
@@ -860,6 +884,58 @@ function footPitch(thigh: number, shin: number, swingVel: number) {
   return stance * (thigh - shin) * 0.8 + (swingVel > 0 ? 0.18 : 0);
 }
 
+/**
+ * Vertical reach of one posed leg, hips joint to foot bone: the thigh segment
+ * (thigh joint -> shin joint) hangs at the thigh angle and the shin segment
+ * (shin joint -> foot joint) at the combined thigh+shin angle, both measured
+ * from vertical including the hips bone's own pitch (`hipPitch`), which the
+ * lean adds on top of the swing. Segment lengths come from the rig's rest
+ * pose, so the rule follows any rig built on this bone chain. `thigh`/`shin`
+ * are the pose values (the bone rotations applied are -thigh and shin).
+ */
+function legReach(rest: Record<string, THREE.Vector3>, hipPitch: number, thigh: number, shin: number): number {
+  const thighLen = -(rest.shinL?.y ?? -0.44);
+  const shinLen = -(rest.footL?.y ?? -0.42);
+  return thighLen * Math.cos(hipPitch - thigh) + shinLen * Math.cos(hipPitch - thigh + shin);
+}
+
+/**
+ * Lowest point of the boot below its foot bone, for a foot pitched `pitch`
+ * rad about X in world space. The boot box (centre (0,-0.04,0.05), half
+ * extents (0.05,0.011,0.115)) puts its toe (z +0.165) or heel (z -0.065)
+ * lowest depending on the pitch sign; the toe ellipsoid is checked too and
+ * the lower of the two wins. At rest pitch (-0.1) this is ~0.057, which is
+ * why a fixed 0.05 sole drop sinks the feet once the legs swing.
+ */
+function footDrop(pitch: number): number {
+  const c = Math.cos(pitch);
+  const s = Math.abs(Math.sin(pitch));
+  const toe = Math.sin(pitch) > 0;
+  const box = 0.051 * c + (toe ? 0.165 : 0.065) * s;
+  const ell = 0.045 * c + (toe ? 0.17 : 0.07) * s;
+  return Math.max(box, ell);
+}
+
+/**
+ * Hips height that plants the lowest foot's sole on the ground (group
+ * origin = terrain surface). A swung leg shortens vertically by (1 - cos)
+ * of its swing, so hips must dip by exactly that loss or the feet leave the
+ * ground — the old `bob` did the opposite, rising at max leg spread, which
+ * floated the whole body up to ~0.19 m at a walk and ~0.24 m at a sprint.
+ * The other leg is the swing leg: shorter reach, so it lifts off the ground
+ * as it should. Only valid upright: dodge (a roll), dead (lying) and cheer
+ * (a jump) keep their own hips travel.
+ */
+function groundedHipsY(p: Poser, hipPitch: number, thighL: number, shinL: number, footL: number, thighR: number, shinR: number, footR: number): number {
+  const rest = p.rig.rest;
+  const hipY = rest.hips?.y ?? 0.98;
+  const thighDrop = -(rest.thighL?.y ?? -0.04);
+  // sole height of one leg = hips + (hip height) - reach - foot drop; the
+  // leg whose sole hangs lowest sets the hips, the other stays above ground.
+  const sole = (t: number, s: number, f: number) => legReach(rest, hipPitch, t, s) + footDrop(hipPitch - t + s + f);
+  return Math.max(sole(thighL, shinL, footL), sole(thighR, shinR, footR)) - (hipY - thighDrop);
+}
+
 export function poseHuman(p: Poser, pose: HumanPose, dt: number) {
   const { t, move, phase, action, at } = pose;
   p.begin(dt, action === "dodge" || action.startsWith("light") || action === "heavy" ? 26 : 13);
@@ -868,8 +944,10 @@ export function poseHuman(p: Poser, pose: HumanPose, dt: number) {
   const sw = Math.sin(phase);
   const sw2 = Math.sin(phase + Math.PI);
   const breathe = Math.sin(t * 1.8) * 0.02;
-  const bob = move > 0.05 ? Math.abs(Math.sin(phase)) * 0.045 * (1 + run) : 0;
-  let hipsY = bob - (move > 0.05 ? 0.02 : 0);
+  // Hips height is set after the switch by groundedHipsY, from the posed leg
+  // angles — a fixed bob cannot plant the feet (see there). Actions that leave
+  // the ground on purpose (dodge, dead, cheer) still adjust it below.
+  let hipsY = 0;
   let lean = run * 0.18 + amp * 0.04;
   let chestY = sw * 0.12 * amp;
   let armLx = -sw * 0.75 * amp;
@@ -905,7 +983,6 @@ export function poseHuman(p: Poser, pose: HumanPose, dt: number) {
   if (pose.bank) rootZ += pose.bank;
   if (pose.brake) {
     lean -= pose.brake * 0.14;
-    hipsY -= pose.brake * 0.05;
     armLx -= pose.brake * 0.25;
     armRx -= pose.brake * 0.25;
   }
@@ -965,7 +1042,6 @@ export function poseHuman(p: Poser, pose: HumanPose, dt: number) {
       thighL = -0.3 * k;
       shinR = 0.4 * k;
       thighR = 0.2 * k;
-      hipsY -= 0.06 * k;
       break;
     }
     case "heavy": {
@@ -977,7 +1053,6 @@ export function poseHuman(p: Poser, pose: HumanPose, dt: number) {
       foreL = lerp(-1, -0.4, k.s);
       chestX = lerp(-0.3, 0.55, k.s);
       lean += 0.2 * k.s;
-      hipsY -= 0.12 * k.s;
       thighL = -0.6 * k.s;
       shinL = 0.5 * k.s;
       thighR = 0.35 * k.s;
@@ -1012,7 +1087,6 @@ export function poseHuman(p: Poser, pose: HumanPose, dt: number) {
         thighR = -0.2;
         shinL = 1.1;
         shinR = 0.9;
-        hipsY -= 0.25;
       }
       break;
     }
@@ -1104,6 +1178,17 @@ export function poseHuman(p: Poser, pose: HumanPose, dt: number) {
       break;
     }
   }
+  // Foot pitches first: the hips rule needs them (a swung foot's heel/toe is
+  // its lowest point), and the pose below reuses the same values.
+  const footL = -0.1 + (footLift ? (move > 0.05 ? Math.max(0, Math.sin(phase)) * 0.4 : 0) : footPitch(thighL, shinL, Math.cos(phase)));
+  const footR = -0.1 + (footLift ? (move > 0.05 ? Math.max(0, Math.sin(phase + Math.PI)) * 0.4 : 0) : footPitch(thighR, shinR, -Math.cos(phase)));
+  // Ground the feet: hips ride on the lowest foot's sole, so it stays on
+  // the terrain through the whole gait instead of floating at max leg spread.
+  // Dodge (a roll), dead (lying) and cheer (a jump) are not upright stances,
+  // so they keep their own hips travel above.
+  if (action !== "dodge" && action !== "dead" && action !== "cheer") {
+    hipsY = groundedHipsY(p, hipsX + lean * 0.4, thighL, shinL, footL, thighR, shinR, footR);
+  }
   p.set("root", rootX, 0, rootZ).offset("root", 0, rootY, 0);
   p.set("hips", hipsX + lean * 0.4, chestY * -0.35, 0).offset("hips", 0, hipsY, 0);
   p.set("spine", lean * 0.4, chestY * 0.4, 0);
@@ -1112,8 +1197,20 @@ export function poseHuman(p: Poser, pose: HumanPose, dt: number) {
   p.set("head", headX * 0.6, headY - chestY * 0.5, 0);
   p.set("armL", armLx, 0, armLz).set("foreL", foreL, 0, 0);
   p.set("armR", armRx, armRy, armRz).set("foreR", foreR, 0, 0);
-  p.set("thighL", -thighL, 0, 0.02).set("shinL", shinL, 0, 0).set("footL", -0.1 + (footLift ? (move > 0.05 ? Math.max(0, Math.sin(phase)) * 0.4 : 0) : footPitch(thighL, shinL, Math.cos(phase))), 0, 0);
-  p.set("thighR", -thighR, 0, -0.02).set("shinR", shinR, 0, 0).set("footR", -0.1 + (footLift ? (move > 0.05 ? Math.max(0, Math.sin(phase + Math.PI)) * 0.4 : 0) : footPitch(thighR, shinR, -Math.cos(phase))), 0, 0);
+  p.set("thighL", -thighL, 0, 0.02).set("shinL", shinL, 0, 0).set("footL", footL, 0, 0);
+  p.set("thighR", -thighR, 0, -0.02).set("shinR", shinR, 0, 0).set("footR", footR, 0, 0);
+  if (action !== "dodge" && action !== "dead" && action !== "cheer") {
+    const { bones, rest } = p.rig;
+    const hips = bones.hips;
+    const hipsRest = rest.hips;
+    if (!hips || !hipsRest || !bones.thighL || !bones.shinL || !bones.footL || !bones.thighR || !bones.shinR || !bones.footR || !rest.thighL || !rest.shinL || !rest.footL) return;
+    // Bone slerp lags the target pose, so ground against the displayed angles.
+    const ax = (name: string) => displayedEuler.setFromQuaternion(bones[name].quaternion, "XYZ").x;
+    const target = groundedHipsY(p, ax("hips"), -ax("thighL"), ax("shinL"), ax("footL"), -ax("thighR"), ax("shinR"), ax("footR"));
+    const goal = hipsRest.y + target;
+    const cur = hips.position.y;
+    hips.position.y = cur + THREE.MathUtils.clamp(goal - cur, -3 * dt, 3 * dt);
+  }
 }
 
 export type QuadAction = "none" | "crouch" | "pounce" | "bite" | "hurt" | "dead" | "graze" | "howl" | "lick";

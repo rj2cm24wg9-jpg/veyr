@@ -1,4 +1,5 @@
 import { createPassCounter, createPerfHud } from "./engine/perfhud";
+import { codes, isNativeControlKey, matches, type Binding } from "./bindings";
 import { attribute, own, tag, tagOf, tagRest } from "./engine/tag";
 import { selectDisposable, type Disposable, type DisposeLater, type DisposeResource } from "./engine/dispose";
 import { rng, seedRng } from "./engine/rng";
@@ -21,25 +22,29 @@ import { feelFor } from "./systems/combat/feel";
 import { ff } from "../ui/flags";
 import { switchTarget } from "./systems/combat/lock";
 import { createPost, DEFAULT_GRADE, ZONE_GRADES } from "./engine/post";
+import { ShadowCache } from "./engine/shadow-cache";
 import { ATMOSPHERE, WeatherScaffold, type WeatherKind } from "./engine/atmosphere";
 import * as THREE from "three";
 import { CACHE_DEFS, CACHES, DESCRIPTIONS, ITEMS, MOB_SPAWNS, MORE_LINES, RECIPES, SET_BONUS, SPEEDS, TRADES, type ItemDef } from "./content";
 import { BASE_RECIPES, MODIFIERS, moddedName } from "./data/items.ts";
+import { nodeTool } from "./data/world.ts";
 import { BOSSES, type BossDef } from "./data/bosses.ts";
 import { buriedProgress, resolveKillerName, resolveWakeTarget, type BuriedProgress, type WakeKind } from "./data/death.ts";
 import { LEVEL_XP, armourCut, levelOf, statsFor } from "./data/progression.ts";
 import { QUEST_BY_ID, type QuestStep } from "./data/quests.ts";
 import { SELL_RATE, SHOPS } from "./data/shops.ts";
 import { autoStarts, hostedQuestCatalogue, isActive, isDone, journal, levelWarning, nextWork, npcBusiness, questOpen, readyToStep, tracked, type JournalEntry, type QuestBook, type QuestCtx } from "./systems/quests.ts";
-import { HEAL_FULL, LOAD_LIMIT, addItem, canMine, chopSeconds, consume, countOf, craftList, equip, equipped, gatherFits, gateOpen, grantUniques, isHeal, item, packLoad, recipeHint, recipeLevel, roomFor, strikeDamage, tryCraft, type Stack } from "./rules";
-import { HOTBAR_SIZE, reconcileHotbar, resolveHotbarSlot } from "./systems/hotbar";
+import { HEAL_FULL, LOAD_LIMIT, addItem, canMine, chopSeconds, consume, countOf, craftList, equip, equipped, gatherFits, gateOpen, grantUniques, isHeal, item, packLoad, recipeHint, recipeLevel, roomFor, strikeDamage, tryCraft, type Stack, uidMinter } from "./rules";
+import { HOTBAR_SIZE, reconcileHotbar, resolveHotbarSlot, stowedWeaponId } from "./systems/hotbar";
 import { Audio } from "./engine/audio";
 import type { ThemeId } from "./engine/music";
 import { TRACKS, type TrackId } from "../audio/manifest";
 import { armourCode, armourLook } from "./play/gear";
 import { Beam, DecalPool, Flashes, Trail } from "./engine/fx";
 import { evictUnusedModels, loadModel, ModelActor, modelsLoading, poseAdventurer, setModelRenderer } from "./engine/models";
+import { setLowTierModels } from "./engine/lowTier";
 import { meshy19Url } from "./engine/meshy19";
+import { resolveWeapons01Held, weapons01Url } from "./engine/weapons01";
 import { initKtx2, ktx2Stats, sceneTextureStats } from "./engine/ktx2"; // GX-B02
 import { WATER, installHeightFog, rockGeo, shared } from "./engine/kit";
 import { makeMaterials } from "./engine/materials";
@@ -59,6 +64,8 @@ import { revealSurvey } from "./data/discovery";
 import { PORTALS, SHRINES, STATIONS, STATION_NAMES, ZONES, toWorld, zoneAt, type PortalDef, type Station, type ZoneId } from "./data/zones";
 import { buildOverworld, type NodeDef, type Overworld } from "./world/overworld";
 import { buildMeshy20 } from "./world/meshy20";
+import { buildBirchGroves } from "./world/birch_groves";
+import { buildMeshyNpc02 } from "./world/meshy-npc02";
 import { heldModels } from "./play/weapons";
 import type { SeamNode } from "./world/nodes";
 import { ZONE_BUILDERS, type ZoneBuild, type ZoneEnv } from "./world/zone";
@@ -89,11 +96,11 @@ import { ENCOUNTERS, type EncounterDef } from "./data/encounters";
 import { encounterLabel, encounterVisible, tollOutcome, travellerOutcome, type EncounterCtx } from "./systems/encounters";
 import { ORES, SEAM_REACH, VEINS, broken, seamDamage, veinRefusal, type SeamState, type Vein } from "./data/mining";
 import { GRAVES, NAME_ALL, NAME_CROWNS, canName, graveLabel, laid, namesLeft } from "./data/naming";
-import { BEASTS, DEEDS, TIPS, freshCodex, loadCodex, saveCodex, type Codex } from "./data/codex";
+import { BEASTS, DEEDS, TIPS, freshCodex, loadCodex, nextTip, saveCodex, type Codex } from "./data/codex";
 import { REMATCH, RUMOURS, rematchCrowns, cardView, charmKey, charms, trophies, trophyLines, nextRumour, placesView, remark, studyNext, studyNotes, studyRank } from "./data/renown.ts";
 import type { Card, Charm, PlaceView } from "./data/renown.ts";
 import { MARKS, RANK_NAMES, makerHeal, makerReconcile, markBonuses, markBoon, markRank, markVs, marksView, type MarkView } from "./data/marks.ts";
-import { BUILD, BUILD_LIMIT, PLOT, emptyHomestead, homesteadBed, pieceKey, pieceKinds, piecePoint, piecesNear, pieceTier, placementIssue, price, removalIssue, snapPiece, storageOf, terrainIssue, type BuildAction, type Piece, type PieceKind } from "./systems/homestead";
+import { BUILD, BUILD_LIMIT, PLOT, emptyHomestead, homesteadBed, pieceKey, pieceKinds, piecePoint, pointInPlot, piecesNear, pieceTier, placementIssue, price, removalIssue, snapPiece, storageOf, terrainIssue, type BuildAction, type Piece, type PieceKind } from "./systems/homestead";
 import { BASE_STATION_REACH, baseStationForPiece } from "./data/base-stations";
 import { baseCraftLock, baseStationNeed, storedCount } from "./systems/base-craft";
 import { known as inBook, learn, learntLine, pieceKey as bookPiece, type Learnable } from "./systems/recipe-book";
@@ -373,6 +380,7 @@ const REWARD_TEXT: Record<string, { title: string; sub: string; seal: string }> 
 export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): GameApi {
   // ------------------------------------------------------------ renderer and scene
   const isTouch = matchMedia("(pointer: coarse)").matches;
+  const compactTouch = matchMedia("(pointer: coarse) and (max-height: 480px), (pointer: coarse) and (orientation: landscape) and (max-width: 760px)");
   // First run starts on Low: the title screen renders the full Hearthfen
   // scene, and High by default saturates weak GPUs before the player can
   // reach Settings (playtest blocker #11 / M2). A stored choice always wins.
@@ -421,9 +429,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   renderer.toneMappingExposure = 1.0;
   renderer.shadowMap.enabled = quality !== "low";
   renderer.shadowMap.type = THREE.PCFShadowMap;
-  // PERF-01: the shadow map only re-renders when draw() asks for it (every other frame outside bench runs —
-  // the sun moves slowly and actors move metres per second, so a 1-frame-old shadow is invisible), and High
-  // uses a 2048 map, not 4096: 16M texels per shadow render for a 110 m span was the single biggest GPU cost.
+  // The main scene requests refreshes: always in bench, every other draw on High, and on change on Medium.
   renderer.shadowMap.autoUpdate = false;
   const scene = new THREE.Scene();
   scene.fog = new THREE.FogExp2(0xc8bea8, 0.007);
@@ -518,28 +524,50 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     for (let i = 0; i < fireLightPads.length; i++) fireLightPads[i].visible = i < (slots - lit) * 2;
     elementsVisuals.update(dt);
   };
-  const fireOverlay = (color: THREE.Texture, depth: THREE.DepthTexture, view: THREE.Camera, target: THREE.WebGLRenderTarget) => fireLayer.drawOver(color, depth, view, target);
+  const hasFire = () => fireLayer.fires.some((fire) => {
+    for (let obj: THREE.Object3D | null = fire; obj; obj = obj.parent) {
+      if (!obj.visible) return false;
+      if (obj === scene) return true;
+    }
+    return false;
+  });
+  post.setOverlay((color, depth, view, target) => {
+    if (!hasFire()) return false;
+    fireLayer.drawOver(color, depth, view, target);
+    return true;
+  });
+  const shadowCache = new ShadowCache();
+  scene.onBeforeRender = () => {
+    if (!renderer.shadowMap.enabled) return;
+    renderer.shadowMap.needsUpdate = BENCH || (quality === "medium"
+      ? shadowCache.needsUpdate(scene, camera, sun, P.zone)
+      : shadowTick++ % 2 === 0);
+  };
   /** one frame's drawing: every caller (the frame loop, the method-validation scene) goes through the same counters */
   let shadowTick = 0;
+  const grassProjection = new THREE.Matrix4();
+  const grassView = { frustum: new THREE.Frustum(), focalPixels: 0 };
   const draw = (rdt: number) => {
+    if (quality === "medium" && world) {
+      camera.updateMatrixWorld();
+      grassView.frustum.setFromProjectionMatrix(grassProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+      grassView.focalPixels = canvas.clientHeight * camera.projectionMatrix.elements[5] * 0.5;
+      cullGrass(40, grassView);
+    }
     passCounter.begin();
-    const anyFire = fireLayer.fires.some((fire) => fire.visible);
-    // the fire overlay is a clear, a march and a full-screen composite: only when a fire is actually drawn
-    post.setOverlay(anyFire ? fireOverlay : null);
-    // PERF-01: re-render the shadow map every other frame (bench runs keep every frame so their counts stay
-    // deterministic and the method validation still expects a shadow pass per frame).
-    if (renderer.shadowMap.enabled) renderer.shadowMap.needsUpdate = BENCH || shadowTick++ % 2 === 0;
     if (post.enabled) post.render(rdt);
-    else if (anyFire) {
+    else if (hasFire()) {
       // the layer tone-maps itself: give it the renderer's exposure so this path and renderer.render look the same
       fireLayer.exposure = renderer.toneMappingExposure;
       fireLayer.render(scene, camera);
-    } else renderer.render(scene, camera);
+    }
+    else renderer.render(scene, camera);
     passCounter.end();
   };
   initKtx2(renderer, quality); // GX-B02: does nothing unless veyrmarch.ff.ktx2 is on
   setNpcRenderer(renderer); // the Adventurers 2.0 NPC bodies carry KTX2 textures whatever that flag says
   setModelRenderer(renderer); // MESHY-19 GLBs carry embedded KTX2 textures whatever that flag says (engine/models.ts)
+  setLowTierModels(() => quality === "low"); // PERF-02: Low wolves load shared_mob_wolf_a_lod1.glb
   post.setLite(quality !== "high");
   const lightPool: THREE.PointLight[] = [];
   for (let i = 0; i < 4; i++) {
@@ -778,8 +806,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let items: Stack[] = [];
   let seals: string[] = [];
   let flags = freshFlags();
-  let seq = 1;
-  const uid = () => "i" + seq++;
+  const uid = uidMinter(() => items);
   let hour = 6.6;
   let playTime = 0;
   let deaths = 0;
@@ -818,6 +845,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let marks = markBonuses({ c: codex, deaths: 0 });
   let dodgedAt = 0;
   let tip: Hud["tip"] = null;
+  let pausedTip: Hud["tip"] = null;
+  const pendingTips = new Set<string>();
   let tipT = 0;
   let padX = 0;
   let padFlick = 0;
@@ -1013,6 +1042,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     swingTrail.update(dt, grip.localToWorld(_tb.copy(bladeBase)), grip.localToWorld(_tt.copy(bladeTip)), heavy ? 0xffc890 : 0xfff0dc, heavy ? 0.7 : 0.45);
   }
   let heldOff: THREE.Object3D | null = null;
+  let heldVisualSerial = 0;
+  let stowedSerial = 0;
+  let stowedMain: THREE.Object3D | null = null;
+  let stowedId: string | null = null;
+  let stowSocketBone: THREE.Object3D | null = null;
+  let stowSocketGroup: THREE.Group | null = null;
 
   // camera
   let camYaw = 0;
@@ -1046,6 +1081,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let stickX = 0;
   let stickY = 0;
   const keys = new Set<string>();
+  const heldBinding = (action: Binding) => codes(action).some(code => keys.has(code));
+  const releases = new Map<string, "attackUp" | "blockUp">();
 
   // projectiles
   const bolts: Projectile[] = [];
@@ -1222,6 +1259,76 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   let wornCode = "";
+  let playerSkin: RealSkin | null = null;
+  type V3 = [number, number, number];
+  const STOW = { at: [-0.18, 1.62, -0.22] as V3, rot: [0, 0, -2.6] as V3 };
+
+  function dressWeapon(placeholder: THREE.Object3D, w: ItemDef, isCurrent: () => boolean, onSwap: (model: THREE.Object3D) => void) {
+    const held01 = resolveWeapons01Held(w);
+    if (!held01) return;
+    void loadModel(weapons01Url(held01.file)).then((tpl) => {
+      if (!isCurrent()) return;
+      const parent = placeholder.parent;
+      if (!parent) return;
+      const model = new THREE.Group();
+      const body = tpl.scene.clone(true);
+      body.rotation.set(...held01.fit.rot);
+      body.scale.setScalar(held01.fit.scale);
+      body.position.set(...held01.fit.at);
+      body.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
+      model.add(body);
+      model.name = placeholder.name.startsWith("stowed:") ? "stowed:" + held01.key : "held:" + held01.key;
+      parent.remove(placeholder);
+      onSwap(model);
+      parent.add(model);
+    }, () => {});
+  }
+
+  function stowSocket(): THREE.Object3D | null {
+    if (!playerRig) return null;
+    const bone = playerActor ? playerActor.root.getObjectByName("mixamorig:Spine2") : playerRig.bones.chest;
+    const frame = playerActor ? playerActor.root.parent : playerRig.group;
+    if (!bone || !frame) return null;
+    if (stowSocketBone === bone && stowSocketGroup) return stowSocketGroup;
+    bone.updateWorldMatrix(true, false);
+    frame.updateWorldMatrix(true, false);
+    const W = new THREE.Matrix4().compose(
+      new THREE.Vector3(...STOW.at),
+      new THREE.Quaternion().setFromEuler(new THREE.Euler(...STOW.rot)),
+      new THREE.Vector3(1, 1, 1),
+    );
+    W.premultiply(frame.matrixWorld);
+    const local = bone.matrixWorld.clone().invert().multiply(W);
+    const socket = new THREE.Group();
+    socket.name = "stow:back";
+    local.decompose(socket.position, socket.quaternion, socket.scale);
+    bone.add(socket);
+    stowSocketBone = bone;
+    stowSocketGroup = socket;
+    return socket;
+  }
+
+  function syncStowed() {
+    if (!playerRig) return;
+    const id = stowedWeaponId(hotbar, mainWeapon().id);
+    const socket = id ? stowSocket() : null;
+    if (id === stowedId && (!id || stowedMain?.parent === socket)) return;
+    stowedId = id;
+    const serial = ++stowedSerial;
+    stowedMain?.parent?.remove(stowedMain);
+    stowedMain = null;
+    if (!id || !socket) return;
+    const w = ITEMS[id];
+    if (!w) return;
+    const placeholder = weaponModel(id);
+    placeholder.name = "stowed:" + id;
+    stowedMain = placeholder;
+    socket.add(placeholder);
+    dressWeapon(placeholder, w, () => serial === stowedSerial && stowedMain === placeholder, (model) => {
+      stowedMain = model;
+    });
+  }
+
   function syncGear() {
     P.calm = items.some((s) => s.equipped && s.def === "trk_hound_bell");
     if (!playerRig) return;
@@ -1233,6 +1340,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       return;
     }
     const w = mainWeapon();
+    const serial = ++heldVisualSerial;
     if (heldMain) heldMain.parent?.remove(heldMain);
     heldMain = null;
     if (w.id !== "wpn_fists") {
@@ -1245,6 +1353,18 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         bladeTip.multiplyScalar(k);
         playerActor.handR.add(heldMain);
       } else playerRig.sockets.gripR.add(heldMain);
+      const held = heldMain;
+      dressWeapon(held, w, () => {
+        if (serial !== heldVisualSerial || heldMain !== held) return false;
+        return true;
+      }, (model) => {
+        measureBlade(model);
+        const k = 1 / (playerActor?.root.scale.x ?? 1);
+        model.scale.setScalar(k);
+        bladeBase.multiplyScalar(k);
+        bladeTip.multiplyScalar(k);
+        heldMain = model;
+      });
     }
     const shield = items.find((s) => s.equipped && ITEMS[s.def]?.moveset === "shield");
     const sh = !!shield;
@@ -1259,17 +1379,17 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         heldOff.scale.multiplyScalar(1 / playerActor.root.scale.x);
         heldOff.position.set(0, 0, 0);
         playerActor.handL.add(heldOff);
-      } else playerRig.bones.foreL.add(heldOff);
+      } else (playerSkin?.holder("foreL") ?? playerRig.bones.foreL).add(heldOff);
     }
+    syncStowed();
   }
 
-  let playerSkin: RealSkin | null = null;
   function buildPlayer() {
     if (!world) return;
     const pose = playerRig ? { p: playerRig.group.position.clone(), r: playerRig.group.rotation.y, v: playerRig.group.visible } : null;
     if (playerRig) playerRig.group.parent?.remove(playerRig.group);
     wornCode = armourCode(armourLook(equippedDefs()));
-    playerRig = buildRealisticHuman(lookToHuman(look, armourLook(equippedDefs())));
+    playerRig = buildRealisticHuman({ ...lookToHuman(look, armourLook(equippedDefs())), keepArmour: true });
     if (pose) {
       playerRig.group.position.copy(pose.p);
       playerRig.group.rotation.y = pose.r;
@@ -1277,12 +1397,22 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
     playerPoser = new Poser(playerRig);
     zoneRoot(P.zone).add(playerRig.group);
+    ++heldVisualSerial;
+    ++stowedSerial;
+    stowedMain?.parent?.remove(stowedMain);
+    stowSocketGroup?.parent?.remove(stowSocketGroup);
     heldMain = heldOff = null;
+    stowedMain = null;
+    stowedId = null;
+    stowSocketBone = null;
+    stowSocketGroup = null;
     playerActor = null;
-    syncGear();
-    // realistic skin: the Meshy humanoid worn over the procedural rig (falls back to the procedural body)
+    // dispose the old skin first: syncGear hangs the shield off the skin's foreL anchor when
+    // one exists, and disposing after would orphan it on the detached old rig (MAINT-34)
     playerSkin?.dispose();
     playerSkin = null;
+    syncGear();
+    // realistic skin: the Meshy humanoid worn over the procedural rig (falls back to the procedural body)
     if (realSkinOn()) {
       const rig = playerRig;
       void loadGobkit(REAL_SKIN_URL).then((t) => {
@@ -1404,6 +1534,15 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     for (const s of items) {
       const d = ITEMS[s.def];
       if (d && d.moveset.includes("pick")) t = Math.max(t, d.tier);
+    }
+    return t;
+  }
+
+  function axeTier() {
+    let t = 0;
+    for (const s of items) {
+      const d = ITEMS[s.def];
+      if (d && d.family === "axe") t = Math.max(t, d.tier);
     }
     return t;
   }
@@ -1750,6 +1889,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function push() {
     if (!subs.size) return;
     const s = snapshot();
+    if (stowedWeaponId(hotbar, mainWeapon().id) !== stowedId) syncStowed();
     for (const f of subs) f(s);
   }
 
@@ -1798,6 +1938,19 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     world.root.add(homeView.root);
     heldModels.hammer = quality !== "low";
     buildMeshy20(world.root, world.groundAt, world.col, quality);
+    buildBirchGroves(
+      world.root,
+      world.groundAt,
+      world.col,
+      (x, z) =>
+        world!.terrain.pathAt(x, z) <= 0.02 &&
+        world!.terrain.waterAt(x, z) <= 0.1 &&
+        !pointInPlot(x, z, 2) &&
+        ![[0, 0], [1.2, 0], [-1.2, 0], [0, 1.2], [0, -1.2]].some(([dx, dz]) => world!.col.hit(x + dx, z + dz, 1.0)) &&
+        !world!.nodes.some((n) => Math.hypot(n.x - x, n.z - z) < 3),
+      quality,
+    );
+    buildMeshyNpc02(world.root, world.groundAt, world.col, quality, "over");
     zones.set("over", { root: world.root, groundAt: world.groundAt, blocked: world.inRiver, fires: world.fires, lamps: world.lamps, glows: [], nodes: world.nodes, anchors: world.anchors });
     loading = 0.6;
     push();
@@ -1930,6 +2083,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (!p) {
       p = (async () => {
         const builder = await load();
+        npcQuality.detail = quality === "low" ? 0 : 1; // zone builders read it too (mire_battlement.ts)
         const b = await builder(zoneEnv(z));
         b.root.visible = P.zone === z;
         tagRest(b.root, "prop");
@@ -1945,6 +2099,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         npcQuality.detail = quality === "low" ? 0 : 1;
         for (const d of b.npcs ?? []) npcs.push(new Npc({ ...d, zone: z }, b.root));
         if (z === "kingdom") addCrowd(z, b.npcs ?? [], b.root);
+        if (z === "kingdom" || z === "mire") buildMeshyNpc02(b.root, b.groundAt, zoneEnv(z).col, quality, z);
         for (const d of Object.values(BOSSES)) {
           const make = d.zone === z && !bosses.has(d.id) ? BOSS_FACTORIES[d.id] : undefined;
           if (!make) continue;
@@ -2487,6 +2642,15 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       find?.root.parent?.remove(find.root);
       findMeshes.delete(f.id);
     }
+    // a zone's fires live in fireLayer's own scenes, so removing build.root never frees them: release
+    // them here, or every unload/reload leaks their ember and flame resources and stale fires keep the
+    // visible-fire slots.
+    for (let i = fireEntries.length - 1; i >= 0; i--) {
+      if (fireEntries[i].zone !== z) continue;
+      fireEntries[i].fire.dispose();
+      fireEntries.splice(i, 1);
+    }
+    fireCacheZone = null;
     deferInstancedMeshes(build.root);
     collectResources(build.root, resources);
     world!.col.drop(z);
@@ -2615,7 +2779,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           label: () => {
             if (n.seam) return seamLabel(n);
             const left = nodeLeft(n);
-            return left <= 0 ? null : n.growTree ? `Chop tree · ${left}/${n.max}` : "Gather " + item(n.item).name;
+            if (left <= 0) return null;
+            if (!n.growTree) return "Gather " + item(n.item).name;
+            if (n.tier < 2) return `Chop tree · ${left}/${n.max}`;
+            return axeTier() < n.tier
+              ? `${item(n.item).name} · needs a tier ${n.tier} axe`
+              : `Chop ${item(n.item).name} · ${left}/${n.max}`;
           },
           act: () => gather(n),
           fallback: n.seam ? () => online?.mining !== true : undefined,
@@ -3011,11 +3180,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (P.action !== "none" && P.action !== "gather") return;
     if (n.growTree && (P.action !== "none" || chopping)) return;
     if (soloSession() && !gatherFits(items, n.item, !hasEdge())) return say("Your material pack is full. Make room before gathering.");
-    const tier = n.tier >= 2 ? toolTier() : 9;
+    const tier = n.tier >= 2 ? (nodeTool(n) === "axe" ? axeTier() : toolTier()) : 9;
     const why = canMine(n.tier, n.seal, tier, seals);
     if (why) {
       audio.deny();
       if (why === "sealed") openTalkLines("", "", ["The vein rings too green. A seal still holds this iron. Something must answer for it first."]);
+      else if (nodeTool(n) === "axe") say(n.tier >= 4 ? "Ironwood. It wants an Iron Axe or better." : "Seasoned oak wants an axe. Make a Stone Hatchet at the workbench.");
       else say(n.tier >= 4 ? "Iron. No pick you own will bite it." : "Copper wants a pick. Craft a Stone Pick at the workbench.");
       return;
     }
@@ -4974,10 +5144,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     // input
     let ix = stickX + padX;
     let iy = stickY + padY;
-    if (keys.has("KeyW") || keys.has("ArrowUp")) iy += 1;
-    if (keys.has("KeyS") || keys.has("ArrowDown")) iy -= 1;
-    if (keys.has("KeyD") || keys.has("ArrowRight")) ix += 1;
-    if (keys.has("KeyA") || keys.has("ArrowLeft")) ix -= 1;
+    if (heldBinding("forward")) iy += 1;
+    if (heldBinding("back")) iy -= 1;
+    if (heldBinding("right")) ix += 1;
+    if (heldBinding("left")) ix -= 1;
     const mag = Math.min(1, Math.hypot(ix, iy));
     const playing = mode === "play" && !P.dead && !chestKey;
     const fy = Math.sin(camYaw);
@@ -5073,7 +5243,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (riding && (P.dead || online || ZONES[P.zone].indoor)) dismount();
     // movement
     // with the view held on a foe you circle it at a walk; Shift still breaks into a run
-    const sprintWant = (mag > 0.92 && !lockOn) || keys.has("ShiftLeft") || keys.has("ShiftRight");
+    const sprintWant = (mag > 0.92 && !lockOn) || heldBinding("sprint");
     P.sprint = !riding && sprintWant && (!inCombat || P.stam > 5) && P.action === "none" && !P.blocking;
     // in the saddle a gallop is free on an open road; with foes about it tires you like a run
     const gallop = riding && sprintWant && (!inCombat || P.stam > 5);
@@ -5456,16 +5626,23 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     push();
   }
 
+  function cullGrass(dist: number, view?: typeof grassView) {
+    if (!world) return;
+    for (const s of world.grass) s.cull(camera.position.x, camera.position.z, dist, view);
+    if (P.zone !== "over") {
+      for (const s of zones.get(P.zone)?.grass ?? []) s.cull(camera.position.x, camera.position.z, dist, view);
+    }
+  }
+
   function cull() {
     if (!world) return;
     const d = quality === "low" ? 95 : quality === "medium" ? 150 : 200;
     const gd = quality === "low" ? 0 : quality === "medium" ? 40 : 60;
     for (const s of world.scatters) s.cull(camera.position.x, camera.position.z, Math.min(s.maxDist, d));
-    for (const s of world.grass) s.cull(camera.position.x, camera.position.z, gd);
+    cullGrass(gd);
     const zb = zones.get(P.zone);
     if (zb && P.zone !== "over") {
       for (const s of zb.scatters ?? []) s.cull(camera.position.x, camera.position.z, Math.min(s.maxDist, d));
-      for (const s of zb.grass ?? []) s.cull(camera.position.x, camera.position.z, gd);
     }
   }
 
@@ -5761,23 +5938,25 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   // ------------------------------------------------------------ input
   const onKeyDown = (e: KeyboardEvent) => {
-    if (e.repeat) return;
-    if (/^(INPUT|SELECT|TEXTAREA)$/.test((e.target as HTMLElement)?.tagName)) return;
+    if (e.repeat || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+    const target = e.target as HTMLElement | null;
+    if (/^(INPUT|SELECT|TEXTAREA)$/.test(target?.tagName ?? "") ||
+        isNativeControlKey(e.code, mode === "play", target, document.activeElement as HTMLElement | null)) return;
     if (mode === "map") {
-      if (e.code === "KeyM" || e.code === "Escape") press("close");
+      if (matches("map", e.code) || e.code === "Escape") press("close");
       return;
     }
     if (chestKey) {
       if (e.code === "Escape") build("closeChest");
       return;
     }
-    if (e.code === "KeyB") { build("toggle"); return; }
+    if (matches("build", e.code) && mode === "play") { build("toggle"); return; }
     if (building) {
-      if (e.code === "KeyR") { build("rotate"); return; }
-      if (e.code === "KeyX") { build("removal"); return; }
-      if (e.code === "KeyE") { build("place"); return; }
-      if (e.code === "BracketRight") { build("next"); return; }
-      if (e.code === "BracketLeft") { build("previous"); return; }
+      if (matches("rotate", e.code)) { build("rotate"); return; }
+      if (matches("salvage", e.code)) { build("removal"); return; }
+      if (matches("place", e.code)) { build("place"); return; }
+      if (matches("next", e.code)) { build("next"); return; }
+      if (matches("previous", e.code)) { build("previous"); return; }
       if (e.code === "Escape") { build("toggle"); return; }
     }
     if (e.code.startsWith("Digit")) {
@@ -5794,46 +5973,54 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (mode === "title" || mode === "create" || mode === "loading") {
       if (e.code === "Tab" || e.code === "Enter" || e.code === "Space") return;
     }
-    keys.add(e.code);
-    if (e.code === "KeyJ") press("attackDown");
-    if (e.code === "KeyK" || e.code === "Space") {
-      if (e.code === "Space" && mode === "dead") {
-        e.preventDefault();
-        if (P.deadT >= 0.45) press("wake");
-        return;
-      }
-      press("dodge");
+    if (mode === "play") keys.add(e.code);
+    if (!building && mode === "play" && matches("attack", e.code)) {
+      releases.set(e.code, "attackUp");
+      press("attackDown");
     }
+    if (e.code === "Space" && mode === "dead") {
+      e.preventDefault();
+      if (P.deadT >= 0.45) press("wake");
+      return;
+    }
+    if (matches("dodge", e.code)) press("dodge");
     if (e.code === "Enter" && mode === "dead") {
       e.preventDefault();
       press("wake");
       return;
     }
-    if (e.code === "KeyE") press("interact");
-    if (e.code === "KeyF") press("blockDown");
-    if (e.code === "KeyQ") press("ember");
-    if (e.code === "KeyI" || e.code === "Tab") {
+    if (!building && matches("interact", e.code)) press("interact");
+    if (!building && mode === "play" && matches("block", e.code)) {
+      releases.set(e.code, "blockUp");
+      press("blockDown");
+    }
+    if (!building && matches("ember", e.code)) press("ember");
+    if (matches("bag", e.code) && (mode === "play" || (mode === "bag" && e.code !== "Tab"))) {
       e.preventDefault();
       press("bag");
     }
-    if (e.code === "KeyM") {
+    if (matches("map", e.code)) {
       if (mode === "play") openMap(null);
     }
-    if (e.code === "KeyH") press("heal");
-    if (e.code === "KeyG") press("steed");
-    if (e.code === "KeyR" && ff("cb16")) press("swap");
-    else if (e.code === "KeyT" || e.code === "KeyR") press("lock");
-    if (e.code === "KeyZ") press("lockLeft");
-    if (e.code === "KeyX") press("lockRight");
+    if (matches("heal", e.code)) press("heal");
+    if (matches("steed", e.code)) press("steed");
+    if (!building && mode === "play") {
+      if (e.code === "KeyR" && ff("cb16")) press("swap");
+      else if (matches("lock", e.code) || e.code === "KeyR") press("lock");
+      if (matches("lockLeft", e.code)) press("lockLeft");
+      if (matches("lockRight", e.code)) press("lockRight");
+    }
     if (e.code === "Escape") press(mode === "play" ? "pause" : "close");
   };
   const onKeyUp = (e: KeyboardEvent) => {
     keys.delete(e.code);
-    if (e.code === "KeyJ") press("attackUp");
-    if (e.code === "KeyF") press("blockUp");
+    const release = releases.get(e.code);
+    releases.delete(e.code);
+    if (release) press(release);
   };
   const onBlur = () => {
     keys.clear();
+    releases.clear();
     stickX = stickY = 0;
     P.blocking = false;
     P.holding = false;
@@ -6789,7 +6976,33 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (revealSurvey(codex.survey ??= {}, P.zone, P.x, P.z)) saveCodex(codexId, codex);
   }
   function showTip(id: string) {
-    if (codex.t.includes(id) || !TIPS[id] || mode !== "play" || (tip && performance.now() - tip.at < 9000)) return;
+    if (mode !== "play" || !TIPS[id] || codex.t.includes(id)) return;
+    if (tipBlocked()) pendingTips.add(id);
+    else if (!tip && !pausedTip) {
+      pendingTips.add(id);
+      flushTips();
+    }
+  }
+  function tipBlocked() {
+    return compactTouch.matches && !!prompt && !(P.zone === "over" && (building || chestKey));
+  }
+  function flushTips() {
+    const blocked = tipBlocked();
+    if (blocked && tip) {
+      pausedTip = tip;
+      tip = null;
+      push();
+    }
+    if (tip) return;
+    if (pausedTip) {
+      if (blocked) return;
+      tip = { ...pausedTip, at: performance.now() };
+      pausedTip = null;
+      push();
+      return;
+    }
+    const id = nextTip(pendingTips, codex.t, blocked);
+    if (!id) return;
     codex.t.push(id);
     saveCodex(codexId, codex);
     tip = { text: TIPS[id], at: performance.now() };
@@ -6799,6 +7012,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function codexTick(dt: number) {
     if (mode !== "play") return;
     if (tip && performance.now() - tip.at > 9000) tip = null;
+    flushTips();
     deedT -= dt;
     // a boss reveal has the middle of the screen to itself
     if (introCam > 0 || performance.now() - placeAt < 4200) {
@@ -7283,7 +7497,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     },
     subscribe(fn) {
       subs.add(fn);
-      fn(snapshot());
+      const s = snapshot();
+      if (stowedWeaponId(hotbar, mainWeapon().id) !== stowedId) syncStowed();
+      fn(s);
       return () => subs.delete(fn);
     },
     create(l) {
@@ -7394,6 +7610,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     perfLog: (seconds) => void perfHud.log(seconds),
     setQuality(q) {
       quality = q;
+      shadowCache.invalidate();
+      shadowTick = 0;
       localStorage.setItem("veyrmarch.quality", q);
       post.enabled = q !== "low";
       post.setLite(q !== "high");
@@ -7499,6 +7717,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       // marks already earned by an older save are granted without a parade of banners
       checkMarks(deaths, !("m" in (JSON.parse(localStorage.getItem("veyrmarch.codex." + codexId) ?? "{}") as object)));
       tip = null;
+      pausedTip = null;
+      pendingTips.clear();
       quests = {};
       questWait.clear();
       banner = null;
@@ -7607,6 +7827,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     /** with ?fixed=1&hold=1: run exactly n simulation frames, then stand still again */
     step: (n: number) => new Promise<void>((res) => (HOLD ? ((stepLeft = Math.max(1, Math.floor(n))), (stepDone = res)) : res())),
     sceneTextures: () => ({ ktx2: ktx2Stats(), ...sceneTextureStats(renderer, scene) }), // GX-B02
+    stowInfo: () => {
+      const socket = stowSocket();
+      if (!socket) return null;
+      socket.updateWorldMatrix(true, false);
+      return { position: socket.getWorldPosition(new THREE.Vector3()).toArray(), scale: socket.getWorldScale(new THREE.Vector3()).toArray(), children: socket.children.map((o) => o.name) };
+    },
     state: () => ({ x: P.x, z: P.z, y: P.y, hp: P.hp, action: P.action, hold: P.holding, holdT: P.holdT, time: env.time, frameN, mode, region, dungeon: P.zone === "castle", zone: P.zone, flags: { ...flags }, items: items.map((s) => s.def + ":" + s.count), seals: [...seals], cookie: cookie ? { hp: cookie.hp, st: cookie.st, phase: cookie.phaseN } : null, fps, notice: { name: placeName, boss: placeBoss, age: placeAt ? performance.now() - placeAt : null, shownAgo: Object.fromEntries([...placeShown].map(([r, t]) => [r, Math.round(performance.now() - t)])) } }),
     teleport: (x: number, z: number, where?: boolean | ZoneId) => {
       const zn: ZoneId = where === undefined ? zoneAt(x) : typeof where === "boolean" ? (where ? "castle" : "over") : where;

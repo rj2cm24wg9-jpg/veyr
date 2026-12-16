@@ -4,10 +4,17 @@ import { ITEMS, RECIPES } from "./content.ts";
 import { mayRecall } from "./data/home.ts";
 import { LEVEL_CAP } from "./data/progression.ts";
 import { QUESTS } from "./data/quests.ts";
-import { HEAL_CAP, LOAD_LIMIT, addItem, canMine, chopSeconds, consume, craftList, gateOpen, gatherFits, grantUniques, healCount, packLoad, recipeLevel, roomFor, strikeDamage, tryCraft } from "./rules.ts";
+import { nodeTool } from "./data/world.ts";
+import { HEAL_CAP, LOAD_LIMIT, addItem, canMine, chopSeconds, consume, craftList, equip, gateOpen, gatherFits, grantUniques, healCount, packLoad, recipeLevel, roomFor, strikeDamage, tryCraft, type Stack, uidMinter } from "./rules.ts";
 
 let n = 0;
 const uid = () => "u" + ++n;
+
+test("wood nodes use axes and other gatherables use picks", () => {
+  assert.equal(nodeTool({ kind: "wood" }), "axe");
+  for (const kind of ["flint", "fibre", "stone", "copper", "iron", "coal", "wheat", "marigold", "rotcap", "widowsveil", "blackiron"] as const)
+    assert.equal(nodeTool({ kind }), "pick", kind);
+});
 
 test("axes shorten a chop by tier; a pick does not", () => {
   const pick = addItem([], "wpn_soulbreaker_pick", 1, uid);
@@ -224,4 +231,25 @@ test("GP-craft-level: every recipe's level is a whole number from 1 to the cap",
     const l = recipeLevel(r);
     assert.ok(Number.isInteger(l) && l >= 1 && l <= LEVEL_CAP, r.id);
   }
+});
+
+test("client-minted uids never repeat one the realm already gave", () => {
+  let bag: Stack[] = [{ uid: "i2", def: "arm_cloth", count: 1, equipped: true }];
+  const mint = uidMinter(() => bag);
+  bag = addItem(bag, "arm_leather_head", 1, mint);
+  bag = addItem(bag, "arm_leather_head", 1, mint);
+  bag = addItem(bag, "wpn_iron_sword", 2, mint);
+  const uids = bag.map((s) => s.uid);
+  assert.equal(new Set(uids).size, uids.length, uids.join(","));
+  const sword = bag.findLast((s) => s.def === "wpn_iron_sword")!;
+  const after = equip(bag, sword.uid);
+  assert.ok(after.find((s) => s.uid === sword.uid)!.equipped);
+  assert.ok(after.find((s) => s.def === "arm_cloth")!.equipped, "equipping the sword leaves the chest piece alone");
+  assert.equal(after.filter((s) => s.equipped && s.def === "wpn_iron_sword").length, 1);
+});
+
+test("uidMinter counts past the highest i<n> the bag holds", () => {
+  const mint = uidMinter(() => [{ uid: "i7", def: "arm_cloth", count: 1, equipped: false }, { uid: "u3", def: "mat_stone", count: 1, equipped: false }]);
+  assert.deepEqual([mint(), mint()], ["i8", "i9"]);
+  assert.equal(uidMinter(() => [])(), "i1");
 });

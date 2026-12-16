@@ -607,10 +607,15 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean }): Overwor
   const flintSpots = [creekAt(-6, -3.2), creekAt(13, 3.4), creekAt(-24, -3.4), creekAt(30, -3.2)];
   flintSpots.forEach(([x, z], i) => mkNode("flint_" + i, "flint", x, z, 3));
   mkNode("wood_0", "wood", -9, 35, 3);
-  const wood = NODE_DEFS.filter((d) => d.zone === "over" && d.kind === "wood").slice(1);
-  nodes.push(...treeNodes(M, root, col, [[10.5, 37], [-13, 61], [21, 67], [-6.5, 88]].map(([x, z], i) => ({
-    d: wood[i], x, y: h(x, z), z,
-  }))));
+  const wood = NODE_DEFS.filter((d) => d.zone === "over" && d.kind === "wood" && d.x === undefined).slice(1);
+  nodes.push(...treeNodes(M, root, col, [
+    ...[[10.5, 37], [-13, 61], [21, 67], [-6.5, 88]].map(([x, z], i) => ({
+      d: wood[i], x, y: h(x, z), z,
+    })),
+    ...NODE_DEFS.filter((d) => d.zone === "over" && d.kind === "wood" && d.x !== undefined).map((d) => ({
+      d, x: d.x!, y: h(d.x!, d.z!), z: d.z!,
+    })),
+  ]));
   for (const [i, [x, z]] of ([[-6.5, 31.5], [-16, 52], [11, 76], [25, 92], [-30, 102], [8, 24]] as [number, number][]).entries()) mkNode("fibre_" + i, "fibre", x, z, 3);
   for (const [i, [x, z]] of ([[15, 55], [-25, 75], [35, 121]] as [number, number][]).entries()) mkNode("stone_" + i, "stone", x, z, 3);
   const copperSpots = [creekAt(0, 2.3), creekAt(-31, 2.8), creekAt(22, -2.9), creekAt(46, 3)];
@@ -691,6 +696,27 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean }): Overwor
       col.circle(c.x + ox, c.z + oz, 0.2);
     }
     anchors.camp = new THREE.Vector3(c.x, 0, c.z);
+  }
+  // the hunters' campfire in the glade (station glade_camp): game from the forest is cooked here
+  {
+    const x = -11;
+    const z = 53;
+    const f = new Frame(x, h(x, z), z, 0.4);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      put(ctx, "stoneDark", new THREE.IcosahedronGeometry(0.24, 0), f, Math.cos(a) * 0.7, 0.1, Math.sin(a) * 0.7);
+    }
+    for (let i = 0; i < 4; i++) put(ctx, "bark", new THREE.CylinderGeometry(0.06, 0.07, 0.9, 5), f, 0, 0.18, 0, 1.2, (i / 4) * Math.PI * 2, 0);
+    put(ctx, "ember", new THREE.ConeGeometry(0.34, 0.45, 6), f, 0, 0.25, 0, 0, 0, 0, 0xffffff, false);
+    // a spit over the fire and a log to sit on
+    for (const sx of [-1, 1]) put(ctx, "bark", new THREE.CylinderGeometry(0.04, 0.05, 1.1, 5), f, sx * 0.95, 0.5, 0);
+    put(ctx, "bark", new THREE.CylinderGeometry(0.03, 0.03, 2.1, 5), f, 0, 1.0, 0, 0, 0, Math.PI / 2);
+    put(ctx, "bark", new THREE.CylinderGeometry(0.22, 0.24, 1.8, 7), f, 0, 0.2, 1.9, 0, 0, Math.PI / 2);
+    const fp = f.at(0, 0.5, 0);
+    ctx.smoke.push(f.at(0, 1.3, 0));
+    ctx.glows.push({ x: fp.x, y: fp.y, z: fp.z, size: 4.5, color: 0xff8a38 });
+    col.circle(x, z, 0.8);
+    anchors.gladeCamp = new THREE.Vector3(x, 0, z);
   }
   // a toy block that does not belong, and more of them on Cookie's hill
   const toyBlocks: THREE.Mesh[] = [];

@@ -200,6 +200,18 @@ const LIST: ItemDef[] = [
   mat("gem_sapphire", "Sapphire", 60, 5, "rare", 50),
   mat("gem_ruby", "Ruby", 90, 6, "rare", 50),
   food("cons_boar_roast", "Herbed Boar Roast", 90, 36, { rarity: "uncommon" }),
+
+  // ---- the hunt: what bone and hide are good for beyond the tanner's list
+  food("cons_bone_broth", "Bone Broth", 55, 16),
+  armour("arm_hunter_hands", "Bone-Studded Bracers", "hands", 2, 2, 18),
+  food("cons_meat_skewer", "Herbed Meat Skewer", 50, 14),
+  food("cons_jerky", "Smoked Jerky", 30, 8),
+  food("cons_marrow_pie", "Marrow Pie", 65, 20),
+  weapon("wpn_stone_hatchet", "Stone Hatchet", "axe", 10, 1.8, 10, 20, 2, 10),
+  mat("mat_oak", "Seasoned Oak", 6, 2),
+  mat("mat_ironwood", "Ironwood", 16, 4, "uncommon"),
+  armour("arm_oak_shield", "Oak Round Shield", "off", 8, 2, 24, { moveset: "shield", family: "shield" }),
+  weapon("wpn_ironwood_spear", "Ironwood Spear", "spear", 20, 2.75, 9, 18, 4, 120, { passive: "Reach: strikes from further away." }),
 ];
 
 export const ITEMS: Record<string, ItemDef> = Object.fromEntries(LIST.map((d) => [d.id, d]));
@@ -379,6 +391,15 @@ export const RECIPES: RecipeDef[] = [
   { id: "recipe_blackiron_mace", name: "Black Iron Mace", out: "wpn_blackiron_mace", station: "blacksmith", level: 10, inputs: [{ id: "mat_black_iron", n: 4 }, { id: "mat_steel", n: 2 }, { id: "mat_wood", n: 1 }] },
   { id: "recipe_graveiron_dagger", name: "Grave Iron Dirk", out: "wpn_graveiron_dagger", station: "blacksmith", level: 14, inputs: [{ id: "mat_grave_iron", n: 3 }, { id: "mat_black_iron", n: 1 }, { id: "mat_bone", n: 2 }] },
   { id: "recipe_gi_shield", name: "Grave Iron Ward", out: "arm_gi_shield", station: "armourer", level: 14, inputs: [{ id: "mat_grave_iron", n: 4 }, { id: "mat_black_iron", n: 1 }, { id: "mat_leather", n: 2 }] },
+  // the hunt (SURVIVAL-HUNT-01): bone and hide from game, used at any cooking fire and the workbench
+  { id: "recipe_bone_broth", name: "Bone Broth", out: "cons_bone_broth", station: "cook", inputs: [{ id: "mat_bone", n: 2 }, { id: "mat_meat", n: 1 }] },
+  { id: "recipe_hunter_bracers", name: "Bone-Studded Bracers", out: "arm_hunter_hands", station: "bench", inputs: [{ id: "mat_leather", n: 2 }, { id: "mat_bone", n: 3 }] },
+  { id: "recipe_meat_skewer", name: "Herbed Meat Skewer", out: "cons_meat_skewer", station: "cook", inputs: [{ id: "mat_meat", n: 1 }, { id: "herb_marigold", n: 1 }] },
+  { id: "recipe_jerky", name: "Smoked Jerky", out: "cons_jerky", n: 3, station: "cook", inputs: [{ id: "mat_meat", n: 2 }] },
+  { id: "recipe_marrow_pie", name: "Marrow Pie", out: "cons_marrow_pie", station: "cook", inputs: [{ id: "mat_meat", n: 1 }, { id: "mat_bone", n: 1 }, { id: "mat_wheat", n: 2 }] },
+  { id: "recipe_stone_hatchet", name: "Stone Hatchet", out: "wpn_stone_hatchet", station: "bench", inputs: [{ id: "mat_flint", n: 2 }, { id: "mat_wood", n: 2 }, { id: "mat_fibre", n: 1 }] },
+  { id: "recipe_oak_shield", name: "Oak Round Shield", out: "arm_oak_shield", station: "bench", inputs: [{ id: "mat_oak", n: 3 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_ironwood_spear", name: "Ironwood Spear", out: "wpn_ironwood_spear", station: "blacksmith", inputs: [{ id: "mat_ironwood", n: 3 }, { id: "mat_iron", n: 2 }] },
   { id: "recipe_boar_roast", name: "Herbed Boar Roast", out: "cons_boar_roast", station: "cook", level: 5, inputs: [{ id: "mat_boar_haunch", n: 1 }, { id: "mat_wheat", n: 2 }, { id: "herb_marigold", n: 2 }] },
 ];
 
@@ -411,7 +432,7 @@ export const DESCRIPTIONS: Record<string, string> = {
   mat_coal: "Kingdom coal from the quarry seams. Steel wants it.",
   mat_steel: "Iron and coal, folded at Holt's anvil.",
   mat_wheat: "Kingdom wheat. Bread, if you have a fire.",
-  mat_meat: "Raw. Cook it first.",
+  mat_meat: "Raw. Roast it at a campfire or any cooking fire.",
   mat_hound_hide: "Black, thick, still smells of the kennel.",
   mat_boe_fang: "Boe's baby tooth, the size of a thumb. Holt says it would make a pick that bites black iron.",
   mat_black_iron: "The Keep's iron. It drinks the light.",
@@ -458,6 +479,16 @@ export const DESCRIPTIONS: Record<string, string> = {
   arm_gi_shield: "A shield of cold grave iron to match the Wasteland plate.",
   mat_boar_haunch: "A cut from a wild boar. Roast it with wheat and marigold at a cooking fire.",
   cons_boar_roast: "Restores 90 health.",
+  cons_bone_broth: "Bones boiled down with a cut of meat. Restores 55 health.",
+  cons_meat_skewer: "Meat and marigold on a green stick, turned over the coals. Restores 50 health.",
+  cons_jerky: "Strips of game smoked hard over a campfire. Keeps for the road. Restores 30 health.",
+  cons_marrow_pie: "Game, bone marrow and a wheat crust baked in the embers. Restores 65 health.",
+  arm_hunter_hands: "Hide bracers set with wolf bone. Hands armour, +2 defence.",
+  wpn_stone_hatchet: "Flint lashed to a short haft. Bites seasoned oak.",
+  mat_oak: "Old Hearthfen oak, dry and hard. Wants a hatchet.",
+  mat_ironwood: "Blackwood's dark heartwood. Only an iron axe or better will cut it.",
+  arm_oak_shield: "Oak boards on a leather grip. Off-hand, +8 defence.",
+  wpn_ironwood_spear: "An ironwood shaft with an iron head. Light, long and hard to break.",
 };
 
 for (const d of LIST) {

@@ -393,7 +393,7 @@ begin
   v_l := vm_level_of(v_c.xp);
   v_lo := coalesce((v_lx->>(v_l - 1))::int, 0);
   return jsonb_build_object(
-    'id', v_c.id, 'name', v_c.name, 'look', v_c.look, 'hp', v_c.hp, 'max_hp', v_c.max_hp, 'mana_max', v_c.mana_max,
+    'id', v_c.id, 'name', v_c.name, 'look', vm_clean_look(v_c.look), 'hp', v_c.hp, 'max_hp', v_c.max_hp, 'mana_max', v_c.mana_max,
     'flags', v_c.flags - 'gather_at', 'kills', v_c.kills, 'deaths', v_c.deaths, 'play_seconds', v_c.play_seconds,
     'level', v_l, 'xp', v_c.xp, 'xp_lo', v_lo, 'xp_hi', coalesce((v_lx->>v_l)::int, v_lo),
     'crowns', vm_count(p_char, 'coin_crown'), 'kill_counts', v_c.kill_counts, 'quests', v_c.quests,
@@ -437,7 +437,11 @@ create or replace function vm_clean_look(p_look jsonb) returns jsonb language sq
     'skin', least(4, greatest(0, coalesce((p_look->>'skin')::int, 1))),
     'hair', least(3, greatest(0, coalesce((p_look->>'hair')::int, 0))),
     'hairColor', least(5, greatest(0, coalesce((p_look->>'hairColor')::int, 1))),
-    'coat', least(5, greatest(0, coalesce((p_look->>'coat')::int, 0))))
+    'coat', least(5, greatest(0, coalesce((p_look->>'coat')::int, 0))),
+    -- CHARSELECT-01: beard, added with the character selection screen. Old looks
+    -- have no beard key and read back as clean-shaven (0); vm_char_json re-cleans
+    -- the stored look, so existing characters gain the field without a migration.
+    'beard', least(1, greatest(0, coalesce((p_look->>'beard')::int, 0))))
 $$;
 
 create or replace function vm_clean_name(p_name text) returns text language sql immutable set search_path = pg_catalog as $$
@@ -714,6 +718,18 @@ begin
   perform vm_auth(p_player, p_secret);
   if (select count(*) from vm_characters where player_id = p_player and not deleted) >= 6 then
     raise exception 'You already have six characters';
+  end if;
+  -- CHARSELECT-01: a blank name (empty, spaces, or only control/markup characters) is REJECTED,
+  -- never silently replaced by 'Walker' (decided 13 Dec 2026). vm_clean_name keeps its
+  -- fallback only for importing an old save, which may legitimately carry no name.
+  if btrim(regexp_replace(coalesce(p_name, ''), '[[:cntrl:]<>]', '', 'g')) = '' then
+    raise exception 'Give your character a name';
+  end if;
+  -- CHARSELECT-01: duplicate names are forbidden, case-insensitive on the cleaned
+  -- name, per player, non-deleted characters only. The client pre-checks against
+  -- the profile list for immediate feedback; this is the authority.
+  if exists (select 1 from vm_characters where player_id = p_player and not deleted and lower(name) = lower(vm_clean_name(p_name))) then
+    raise exception 'You already have a character called %', vm_clean_name(p_name);
   end if;
   insert into vm_characters (player_id, name, look) values (p_player, vm_clean_name(p_name), vm_clean_look(p_look)) returning id into v_id;
   perform vm_add_item(v_id, 'arm_cloth', 1);

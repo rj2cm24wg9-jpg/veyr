@@ -66,6 +66,14 @@ test("two characters keep independent inventories, experience and quests", async
   assert.equal(back.items.find((i) => i.def === "mat_wood")?.count, 5);
 });
 
+test("a blank name is rejected, never turned into Walker", async () => {
+  const p = await openPlayer("solo-blank-0123456789abcdefghij");
+  for (const bad of ["", "   ", "\t\n", "<>", " < > "]) await assert.rejects(p.make(bad), /Give your character a name/, JSON.stringify(bad));
+  assert.equal((await p.profile()).characters.length, 0, "nothing was created");
+  const ok = await p.make("  Cael  ");
+  assert.equal(ok.name, "Cael");
+});
+
 test("duplicate names are rejected case-insensitively, per player, and freed by deletion", async () => {
   const one = await openPlayer("solo-dup-one-0123456789abcdef");
   const two = await openPlayer("solo-dup-two-0123456789abcdef");

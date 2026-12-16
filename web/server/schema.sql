@@ -719,6 +719,12 @@ begin
   if (select count(*) from vm_characters where player_id = p_player and not deleted) >= 6 then
     raise exception 'You already have six characters';
   end if;
+  -- CHARSELECT-01: a blank name (empty, spaces, or only control/markup characters) is REJECTED,
+  -- never silently replaced by 'Walker' (decided 13 Dec 2026). vm_clean_name keeps its
+  -- fallback only for importing an old save, which may legitimately carry no name.
+  if btrim(regexp_replace(coalesce(p_name, ''), '[[:cntrl:]<>]', '', 'g')) = '' then
+    raise exception 'Give your character a name';
+  end if;
   -- CHARSELECT-01: duplicate names are forbidden, case-insensitive on the cleaned
   -- name, per player, non-deleted characters only. The client pre-checks against
   -- the profile list for immediate feedback; this is the authority.

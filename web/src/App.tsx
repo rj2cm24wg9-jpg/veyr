@@ -209,7 +209,7 @@ function Screens({ api, hud }: { api: GameApi; hud: Hud }) {
             if (p.characters.some((c) => c.name.toLowerCase() === clean.toLowerCase())) {
               throw new Error(`You already have a character called ${clean}.`);
             }
-            const c = await realm.createCharacter(name, look);
+            const c = await realm.createCharacter(clean, look);
             try {
               localStorage.setItem("veyrmarch.char", c.id);
             } catch {
@@ -370,7 +370,7 @@ function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "No class
         <p className="vm-sub">{sub}</p>
         <div className="vm-field">
           <label>Name</label>
-          <input value={name} maxLength={18} placeholder="Walker" onChange={(e) => setName(e.target.value)} />
+          <input value={name} maxLength={18} placeholder="Name your character" onChange={(e) => setName(e.target.value)} />
         </div>
         <div className="vm-field">
           <label>Build</label>
@@ -430,7 +430,7 @@ function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "No class
           </button>
           <button
             className="vm-mbtn primary"
-            disabled={busy}
+            disabled={busy || !name.trim()}
             onClick={async () => {
               if (!name.trim()) {
                 setLocalErr("Give your character a name.");

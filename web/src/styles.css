@@ -3499,3 +3499,37 @@ html.vm-sheet-page body {
     bottom: auto;
   }
 }
+
+/* ---- HUD text size (Settings > HUD text; ui/hudText.ts writes <html data-hud-text>). The play
+   HUD reads its sizes from the --fs-* tokens, so each step re-declares them on the HUD's own
+   containers only: menus, sheets and the title keep the standard scale. ---- */
+/* touch screens: 10px is under the legible floor at arm's length, so the smallest HUD text is 11px */
+@media (pointer: coarse) {
+  :is(.vm-hud, .vm-hotbar, .vm-tip, .vm-toast, .vm-prompt, .vm-home-entry) { --fs-micro: 11px; }
+}
+:root[data-hud-text="large"] :is(.vm-hud, .vm-hotbar, .vm-tip, .vm-toast, .vm-prompt, .vm-home-entry) {
+  --fs-micro: 11px;
+  --fs-caption: 12px;
+  --fs-small: 13px;
+  --fs-body-s: 14px;
+  --fs-body: 15px;
+}
+:root[data-hud-text="largest"] :is(.vm-hud, .vm-hotbar, .vm-tip, .vm-toast, .vm-prompt, .vm-home-entry) {
+  --fs-micro: 12px;
+  --fs-caption: 13px;
+  --fs-small: 14px;
+  --fs-body-s: 15px;
+  --fs-body: 16px;
+}
+/* the numbers inside the 12px vitals bars cannot outgrow the bar */
+:root[data-hud-text] :is(.vm-vbar-tag, .vm-vbar-num) { font-size: 11px; }
+/* landscape phones: the compass sits 4px under the vitals, so there the vitals stop at the "large" step */
+@media (orientation: landscape) and (max-height: 460px) {
+  :root[data-hud-text="largest"] .vm-vitals {
+    --fs-micro: 11px;
+    --fs-caption: 12px;
+    --fs-small: 13px;
+    --fs-body-s: 14px;
+    --fs-body: 15px;
+  }
+}

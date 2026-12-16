@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
 import { applyFlags } from "./ui/flags";
+import { applyHudText } from "./ui/hudText";
 import "@fontsource/cinzel/latin-500.css";
 import "@fontsource/cinzel/latin-700.css";
 import "@fontsource/alegreya-sans/latin-400.css";
@@ -34,6 +35,7 @@ if (import.meta.env.PROD && "serviceWorker" in navigator) {
 }
 
 applyFlags();
+applyHudText();
 const root = createRoot(document.getElementById("root")!);
 // `?ui=sheet` draws the component sheet instead of the game (U-01).
 if (new URLSearchParams(location.search).get("ui") === "sheet") {

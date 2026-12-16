@@ -46,6 +46,7 @@ import { setLowTierModels } from "./engine/lowTier";
 import { meshy19Url } from "./engine/meshy19";
 import { toolkitUrl } from "./engine/toolkit";
 import { resolveWeapons01Held, weapons01Url } from "./engine/weapons01";
+import { meshy18Url, resolveMeshy18Held } from "./engine/meshy18";
 import { initKtx2, ktx2Stats, sceneTextureStats } from "./engine/ktx2"; // GX-B02
 import { WATER, installHeightFog, rockGeo, shared } from "./engine/kit";
 import { makeMaterials } from "./engine/materials";
@@ -1383,6 +1384,20 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         heldOff.position.set(0, 0, 0);
         playerActor.handL.add(heldOff);
       } else (playerSkin?.holder("foreL") ?? playerRig.bones.foreL).add(heldOff);
+      const held = heldOff;
+      // MESHY-18: any equipped shield-moveset item gets the round wooden shield visual.
+      const shield18 = resolveMeshy18Held({ id: shield.def, family: ITEMS[shield.def]?.family ?? "", moveset: ITEMS[shield.def]?.moveset ?? "" });
+      if (shield18) void loadModel(meshy18Url(`${shield18.key}.glb`)).then((tpl) => {
+        if (serial !== heldVisualSerial || heldOff !== held) return;
+        const model = tpl.scene.clone(true);
+        model.scale.setScalar(1 / (playerActor?.root.scale.x ?? 1));
+        model.rotation.set(0, Math.PI / 2, 0);
+        model.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
+        held.parent?.remove(held);
+        heldOff = model;
+        // PR #48: the shield hangs off the skin holder when a realistic skin is active, else the rig bone.
+        (playerActor?.handL ?? playerSkin?.holder("foreL") ?? playerRig?.bones.foreL)?.add(model);
+      }, () => {});
     }
     syncStowed();
   }
@@ -1944,6 +1959,20 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     loadWorldProp(meshy19Url("shared_weapon_crossbow_a.glb"), world.root, new THREE.Vector3(7.8, world.groundAt(7.8, 15.2), 15.2), 1, -0.4);
     loadWorldProp(meshy19Url("shared_prop_drum_a.glb"), world.root, new THREE.Vector3(16, world.groundAt(16, -43), -43), 1, 0.3);
     loadWorldProp(meshy19Url("shared_npc_guardian_mossmound.glb"), world.root, new THREE.Vector3(10, world.groundAt(10, -34), -34), 1, 0);
+    // MESHY-18 world props reuse existing node positions and anchors; they have no interaction of their own.
+    // Wood nodes 0-2 carry the MESHY-19 birch and node 3 the TOOLKIT-01 deadwood; stone node 0 has the weathered
+    // boulder and nodes 1-2 the Namaqualand boulders. The pine takes wood nodes 4-6 (the overworld has 8), and with
+    // every stone node dressed the rock cluster stands 3 m beside stone node 0 — two props never share a spot.
+    const pineWoods = world.nodes.filter((n) => n.kind === "wood").slice(4, 7);
+    for (const n of pineWoods) loadWorldProp(meshy18Url("over_tree_pine_solitary.glb"), world.root, new THREE.Vector3(n.x, n.y, n.z), 1, n.x * 0.37);
+    if (stone) {
+      const rx = stone.x + 3, rz = stone.z + 1;
+      loadWorldProp(meshy18Url("over_rock_cluster_a.glb"), world.root, new THREE.Vector3(rx, world.groundAt(rx, rz), rz), 1.5, stone.x);
+    }
+    const amethyst = world.nodes.find((n) => n.item === "gem_amethyst");
+    loadWorldProp(meshy18Url("over_crystal_amethyst_a.glb"), world.root, amethyst ? new THREE.Vector3(amethyst.x, amethyst.y, amethyst.z) : new THREE.Vector3(4.5, world.groundAt(4.5, -3), -3), 0.8, 0.7);
+    loadWorldProp(meshy18Url("shared_prop_lantern_rustic.glb"), world.root, new THREE.Vector3(-7.4, world.groundAt(-7.4, -12.2), -12.2), 0.9, 0.2);
+    loadWorldProp(meshy18Url("shared_prop_chest_woodland.glb"), world.root, new THREE.Vector3(world.anchors.chest.x, world.groundAt(world.anchors.chest.x, world.anchors.chest.z), world.anchors.chest.z), 1.1, Math.PI / 2);
     addFireAnchors("over", world.root, world.fires);
     homeView = createHomesteadView(world.col, (x, z) => groundAt(x, z));
     homeView.refresh(homestead, homeReady);

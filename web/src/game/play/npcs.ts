@@ -7,6 +7,7 @@ import { dressNpc, dressMeshy, type Dressed, type MeshyClips } from "../engine/n
 import { planNpc } from "./npcplan";
 import type { ZoneId } from "../data/zones";
 import { selectDisposable, type DisposeLater } from "../engine/dispose";
+import { npcMoveSpeed } from "./npc-movement";
 
 /**
  * Hearthfen's people. Each walks a loop of stops and does something at each one
@@ -28,6 +29,7 @@ export type NpcDef = {
   night?: { x: number; z: number } | "stay";
   hold?: string;
   speed?: number;
+  runSpeed?: number;
   /** where they live (Hearthfen's people when omitted) */
   zone?: ZoneId;
   /** what they say when they have no quest business with you (one line, picked at random) */
@@ -103,7 +105,8 @@ export const NPCS: NpcDef[] = [
   {
     id: "v1", name: "Harl", role: "Villager",
     look: { skin: 0xd8b8a0, hair: 0x6a4a2a, hairStyle: "short", shirt: 0xcdbba6, coat: 0x6a5a48, trousers: 0x4a4036, boots: 0x2a2018, frame: 1.05, beard: true },
-    meshyBody: { url: "/models/shared_npc_mouser_a.glb", walk: "Walking", run: "Running", greet: "Wave_One_Hand" },
+    meshyBody: { url: "/models/shared_npc_mouser_a.glb", walk: "Walking", run: "Running", idle: "Idle_11", greet: "Wave_One_Hand", talk: "Talk" },
+    runSpeed: 3.2,
     stops: [{ x: -2.6, z: -6.2, wait: 6, act: "none", face: 1.2 }, { x: -16.5, z: 4.6, wait: 10, act: "gather", face: -1.6 }, { x: -10, z: 0.5, wait: 3 }],
     night: { x: -16, z: -1 },
   },
@@ -116,7 +119,7 @@ export const NPCS: NpcDef[] = [
   {
     id: "v3", name: "Old Mabry", role: "Villager",
     look: { skin: 0xdcc0a8, hair: 0xcdc4b4, hairStyle: "hood", shirt: 0xa89a72, coat: 0x4a4a5a, trousers: 0x3a3a3a, boots: 0x2a2018, frame: 0.95, height: 1.62 },
-    meshyBody: { url: "/models/shared_npc_miner_a.glb", walk: "Walking", run: "Running" },
+    meshyBody: { url: "/models/shared_npc_miner_a.glb", walk: "Walking", run: "Running", idle: "Idle_6", talk: "Talk" },
     stops: [{ x: -5.6, z: 5.8, wait: 22, act: "none", face: 2.9 }, { x: -3.6, z: -3.6, wait: 6, act: "talk", face: 0.6 }],
     night: { x: -16, z: 17 },
     speed: 0.7,
@@ -266,7 +269,7 @@ export class Npc {
       this.faceYaw = Math.atan2(player.x - this.x, player.z - this.z);
       act = "talk";
     } else if (d > 0.35) {
-      if (dp > 1.3) move = def.speed ?? 1.35;
+      if (dp > 1.3) move = npcMoveSpeed(def, d, !!goHome);
       act = "none";
       this.faceYaw = Math.atan2(tx - this.x, tz - this.z);
     } else {

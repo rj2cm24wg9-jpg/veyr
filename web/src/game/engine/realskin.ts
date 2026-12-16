@@ -27,8 +27,13 @@ import type { Rig } from "./rig.ts";
 
 export const REAL_SKIN_URL = "/models/shared_player_archer_a.glb";
 
-/** procedural bone → Meshy (Mixamo) bone, with the child each direction is measured to */
-export const SKIN_MAP: { p: string; m: string; pc: string; mc: string }[] = [
+/**
+ * procedural bone → Meshy (Mixamo) bone, with the child each direction is measured to. A bone with
+ * no procedural child (hand, foot) names a `tip` instead: the procedural direction and length its
+ * armour is built along, and the Meshy joint it should reach ("" = the bone's own +Y, as far as
+ * the hero's vertices on it go — the hero has no finger bones).
+ */
+export const SKIN_MAP: { p: string; m: string; pc: string; mc: string; tip?: { m: string; pd: [number, number, number]; len: number } }[] = [
   { p: "hips", m: "mixamorig:Hips", pc: "spine", mc: "mixamorig:Spine" },
   { p: "spine", m: "mixamorig:Spine", pc: "chest", mc: "mixamorig:Spine2" },
   { p: "chest", m: "mixamorig:Spine2", pc: "neck", mc: "mixamorig:Neck" },
@@ -39,10 +44,10 @@ export const SKIN_MAP: { p: string; m: string; pc: string; mc: string }[] = [
     return [
       { p: "arm" + s, m: `mixamorig:${side}Arm`, pc: "fore" + s, mc: `mixamorig:${side}ForeArm` },
       { p: "fore" + s, m: `mixamorig:${side}ForeArm`, pc: "hand" + s, mc: `mixamorig:${side}Hand` },
-      { p: "hand" + s, m: `mixamorig:${side}Hand`, pc: "", mc: "" },
+      { p: "hand" + s, m: `mixamorig:${side}Hand`, pc: "", mc: "", tip: { m: "", pd: [0, -1, 0] as [number, number, number], len: 0.12 } },
       { p: "thigh" + s, m: `mixamorig:${side}UpLeg`, pc: "shin" + s, mc: `mixamorig:${side}Leg` },
       { p: "shin" + s, m: `mixamorig:${side}Leg`, pc: "foot" + s, mc: `mixamorig:${side}Foot` },
-      { p: "foot" + s, m: `mixamorig:${side}Foot`, pc: "", mc: "" },
+      { p: "foot" + s, m: `mixamorig:${side}Foot`, pc: "", mc: "", tip: { m: `mixamorig:${side}ToeBase`, pd: [0, 0, 1] as [number, number, number], len: 0.12 } },
     ];
   }),
 ];
@@ -121,7 +126,7 @@ export class RealSkin {
     const find = (n: string) => byName.get(n) ?? byName.get(n.replace("mixamorig:", "mixamorig")) ?? null;
     // procedural rest: identity rotations, so a bone's rest direction is its child's rest offset
     const restDir = (pc: string) => _v.copy(rig.rest[pc]).normalize();
-    const fit = new Map<string, { d: THREE.Vector3; k: number }>();
+    const fit = new Map<string, { d: THREE.Vector3; k: number; turn?: THREE.Quaternion; reach?: string }>();
     for (const e of SKIN_MAP) {
       const pb = rig.bones[e.p];
       const mb = find(e.m);
@@ -139,6 +144,20 @@ export class RealSkin {
         const pd = restDir(e.pc).clone();
         rest.premultiply(new THREE.Quaternion().setFromUnitVectors(md, pd));
         fit.set(e.p, { d: pd, k: THREE.MathUtils.clamp(len / rig.rest[e.pc].length(), 0.6, 1.6) });
+      } else if (e.tip) {
+        // turn the armour (not the bone: the retarget above is unchanged) onto the Meshy direction
+        const pd = new THREE.Vector3(...e.tip.pd).normalize();
+        const tc = e.tip.m ? find(e.tip.m) : null;
+        const a = new THREE.Vector3(), b = new THREE.Vector3();
+        inGroup(mb, _inv, _q, a);
+        let md = new THREE.Vector3(0, 1, 0).applyQuaternion(mRest), k = 1;
+        if (tc) {
+          inGroup(tc, _inv, _q, b);
+          md = b.sub(a);
+          k = THREE.MathUtils.clamp(md.length() / e.tip.len, 0.6, 1.8);
+          md.normalize();
+        }
+        fit.set(e.p, { d: pd, k, turn: new THREE.Quaternion().setFromUnitVectors(pd, md), reach: tc ? undefined : e.tip.m === "" ? mb.name : undefined });
       }
       this.pairs.push({ p: pb, m: mb, rest, restLocal: mb.quaternion.clone() });
     }
@@ -177,6 +196,7 @@ export class RealSkin {
       model.traverse((o) => { const sm = o as THREE.SkinnedMesh; if (!found && sm.isSkinnedMesh && sm.skeleton) found = sm; });
       return found as THREE.SkinnedMesh | null;
     })();
+    if (skinned) for (const [p, f] of fit) if (f.reach) f.k = this.reach(skinned, f.reach, SKIN_MAP.find((e) => e.p === p)!.tip!.len);
     if (rig.armour?.length && skinned) this.armour = this.wear(rig.armour, skinned.skeleton, fit);
     // hide the procedural body: draw none of its triangles (its bones carry the equipment, so the
     // mesh itself stays visible), and hold the crowd LOD on that full-detail level
@@ -191,8 +211,26 @@ export class RealSkin {
     }
   }
 
+  /** How far the hero's vertices on `bone` reach along its +Y, over `len` (the procedural length). */
+  private reach(sm: THREE.SkinnedMesh, bone: string, len: number): number {
+    const bi = sm.skeleton.bones.findIndex((b) => b.name === bone);
+    if (bi < 0) return 1;
+    const pos = sm.geometry.getAttribute("position"), si = sm.geometry.getAttribute("skinIndex"), sw = sm.geometry.getAttribute("skinWeight");
+    const L = new THREE.Matrix4().multiplyMatrices(sm.skeleton.boneInverses[bi], sm.bindMatrix);
+    const b = sm.skeleton.bones[bi];
+    _m.multiplyMatrices(_inv, b.matrixWorld).decompose(_v2, _q, _s);
+    let top = 0;
+    for (let i = 0; i < pos.count; i++) {
+      let w = 0, j = -1;
+      for (let c = 0; c < 4; c++) if (sw.getComponent(i, c) > w) { w = sw.getComponent(i, c); j = si.getComponent(i, c); }
+      if (j !== bi) continue;
+      top = Math.max(top, _v.fromBufferAttribute(pos, i).applyMatrix4(L).y);
+    }
+    return top > 0 ? THREE.MathUtils.clamp((top * _s.y) / len, 0.6, 1.8) : 1;
+  }
+
   /** The armour pieces as one skinned mesh bound to the Meshy skeleton. */
-  private wear(parts: NonNullable<Rig["armour"]>, skel: THREE.Skeleton, fit: Map<string, { d: THREE.Vector3; k: number }>) {
+  private wear(parts: NonNullable<Rig["armour"]>, skel: THREE.Skeleton, fit: Map<string, { d: THREE.Vector3; k: number; turn?: THREE.Quaternion }>) {
     const g = this.rig.group;
     g.updateMatrixWorld(true);
     _inv.copy(g.matrixWorld).invert();
@@ -222,6 +260,7 @@ export class RealSkin {
         .multiply(skel.boneInverses[bi].clone().invert())
         .multiply(new THREE.Matrix4().makeScale(1 / sc.x, 1 / sc.y, 1 / sc.z))
         .multiply(new THREE.Matrix4().makeRotationFromQuaternion(pr.rest.clone().invert()))
+        .multiply(f?.turn ? new THREE.Matrix4().makeRotationFromQuaternion(f.turn) : new THREE.Matrix4())
         .multiply(A);
       const geo = part.geo.clone();
       if (!geo.index) geo.setIndex([...Array(geo.getAttribute("position").count).keys()]);

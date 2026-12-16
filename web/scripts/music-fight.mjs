@@ -56,7 +56,7 @@ try {
   await h.settle(4);
   // a place with nothing that fights within 60 m
   await V("god", true);
-  const CALM = new Set(["deer", "horse", "mouse"]);
+  const CALM = new Set(["deer", "horse", "mouse", "rabbit"]);
   const p0 = await V("state");
   const foes = (await V("mobs")).filter((m) => !CALM.has(m.k));
   const far = (x, z) => Math.min(...foes.map((m) => Math.hypot(m.x - x, m.z - z)));

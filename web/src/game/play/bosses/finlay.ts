@@ -6,7 +6,9 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import type { Decal } from "../../engine/fx";
 import { Poser, buildHuman, characterMaterial, rimmed, poseHuman, type HumanAction, type HumanLook, type Rig } from "../../engine/rig";
 import { BOSSES, type BossDef } from "../../data/bosses.ts";
-import { Pressure } from "../../data/bosstune.ts";
+import { BossPoise, Pressure } from "../../data/bosstune.ts";
+import { Flinch } from "../../systems/combat/react";
+import { ff } from "../../../ui/flags";
 import { ThreatTable } from "../../systems/net/events";
 import { ZONES } from "../../data/zones.ts";
 import type { Boss, BossEnv } from "../bossapi";
@@ -251,6 +253,9 @@ export class Finlay implements Boss {
   riteClock = 0;
   /** how hard he fights for this many fighters, and his pressure attack (data/bosstune.ts): the Grave King has his own */
   private tide: Pressure<PlayerState>;
+  /** veyrmarch.ff.poise (the Grave King only: Finlay has no bar) and veyrmarch.ff.reacts */
+  private poise: BossPoise;
+  private flinch = new Flinch();
   private riteQ: { q: PlayerState; at: number }[] = [];
   private riteEl = 0;
   private net: { x: number; z: number; y: number; yaw: number } | null = null;
@@ -271,6 +276,7 @@ export class Finlay implements Boss {
   constructor(private env: BossEnv, private parent: THREE.Object3D, def: BossDef = BOSSES.finlay, o: { weapon?: string; phases?: string[]; greeting?: string } = {}) {
     this.def = def;
     this.tide = new Pressure<PlayerState>(def.id);
+    this.poise = new BossPoise(def.id);
     this.greeting = o.greeting ?? "You're late.";
     this.phaseNames = o.phases ?? ["", "The captain", "Helm off", "The rite"];
     this.cx = ZONES[this.def.zone].ox + this.def.x;
@@ -368,6 +374,8 @@ export class Finlay implements Boss {
   reset() {
     this.clearFight();
     this.tide.reset();
+    this.poise.reset();
+    this.flinch.clear();
     this.hp = this.max;
     this.st = "dormant";
     this.phaseN = 1;
@@ -442,8 +450,12 @@ export class Finlay implements Boss {
       if (heavy && !fire && f.behind && !COMMITTED.includes(this.st) && this.st !== "weak" && this.st !== "stagger") {
         this.env.floater("Staggered!", this.x, this.y + 2.6, this.z, "crit");
         this.go("hurt", 0.75);
+      } else if (this.poise.has && ff("poise") && this.poise.hit(heavy && !fire, this.phaseN) && !COMMITTED.includes(this.st) && this.st !== "weak" && this.st !== "stagger" && this.st !== "hurt") {
+        this.env.floater("Poise broken!", this.x, this.y + 2.6, this.z, "crit");
+        this.go("stagger", this.poise.stagger);
       }
     }
+    if (ff("reacts")) this.flinch.hit(this, { x: fromX, z: fromZ }, heavy);
     this.hp = Math.max(0, Math.min(this.hp, hp));
     this.flash = 0.12;
     this.env.sparks.burst(fire ? 6 : 10, this.x + (fromX - this.x) * 0.3, this.y + 1.3, this.z + (fromZ - this.z) * 0.3, 4, 0xffe6b8, 0.35, 0.14, { up: 1, grav: 6 });
@@ -520,6 +532,7 @@ export class Finlay implements Boss {
     this.plateMat.emissive.setHex(this.flash > 0 ? 0xff9966 : 0x000000);
     this.plateMat.emissiveIntensity = 0.7;
     if (this.puppet) return this.puppetUpdate(dt);
+    if (this.fighting) this.poise.tick(dt, this.phaseN);
     // not during his own rite: one set of circles at a time
     if (this.fighting && this.st !== "intro" && this.st !== "rite") {
       for (const h of this.tide.step(dt, this.phaseN, this.foes().filter((q) => Math.hypot(q.x - this.cx, q.z - this.cz) <= this.def.reach), this.x, this.z)) {
@@ -592,9 +605,16 @@ export class Finlay implements Boss {
     a.pose(this.fighting && this.st !== "dormant" ? pick("Idle_Combat", "Idle") : "Idle", dt, undefined, 1, 6);
   }
 
-  private place() {
-    this.rig.group.position.set(this.x, this.y, this.z);
-    this.rig.group.rotation.y = this.yaw;
+  private place(dt = 0) {
+    const g = this.rig.group;
+    g.position.set(this.x, this.y, this.z);
+    g.rotation.y = this.yaw;
+    const lean = this.flinch.step(dt, this.st === "stagger");
+    if (lean) {
+      g.rotation.order = "YXZ";
+      g.rotation.x = lean.pitch;
+      g.rotation.z = lean.roll;
+    }
   }
 
   private setHelm(on: boolean) {
@@ -1244,7 +1264,7 @@ export class Finlay implements Boss {
         return;
     }
     this.gait += this.mv * dt * 3.2;
-    this.place();
+    this.place(dt);
     this.pose(dt, action, at, over);
   }
 

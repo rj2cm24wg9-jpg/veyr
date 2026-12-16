@@ -1,0 +1,5 @@
+{"rev":"29aaf76","size":"1024x768","test":"Ember","result":"FAIL","message":"fixture did not learn Ember"}
+{"rev":"29aaf76","size":"1024x768","test":"Heal","result":"PASS","evidence":{"before":99,"after":100}}
+{"rev":"29aaf76","size":"1024x768","test":"HUD screenshot","result":"PASS","evidence":"1024x768"}
+ASS","evidence":{"initial":0,"placed":1,"spot":{"x":587.5331884692848,"y":346.94489678900874}}}
+{"rev":"29aaf76","size":"1024x768","test":"HUD screenshot","result":"PASS","evidence":"1024x768"}

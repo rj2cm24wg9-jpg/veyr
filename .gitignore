@@ -52,5 +52,6 @@ credentials.json
 # Browser client
 web/node_modules/
 web/dist/
+.vercel/
 .claude/worktrees/
 __pycache__/

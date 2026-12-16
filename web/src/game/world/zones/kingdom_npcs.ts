@@ -87,7 +87,8 @@ const BASE: NpcDef[] = [
   {
     id: "brannoc", name: "Brannoc", role: "Armourer",
     look: { skin: 0xb88a6a, hair: 0x5a4a3a, hairStyle: "short", shirt: 0x6a5a48, coat: 0x4a3a2a, trousers: 0x2e2a26, boots: 0x231d18, apron: 0x5a3a26, belt: 0x231d18, frame: 1.12, height: 1.78, beard: true },
-    meshyBody: { url: "/models/shared_npc_forger_a.glb", walk: "Walking", run: "Running", greet: "Cheer_with_Both_Hands" },
+    meshyBody: { url: "/models/shared_npc_forger_a.glb", walk: "Walking", run: "Running", idle: "Confused_Scratch", greet: "Cheer_with_Both_Hands", talk: "Talk" },
+    runSpeed: 3.2,
     stops: [
       S(-22.6, -13.6, 18, "none", PI / 2),
       S(-21.2, -15.9, 10, "gather", PI),
@@ -160,7 +161,8 @@ const BASE: NpcDef[] = [
   {
     id: "aldo", name: "Aldo", role: "Farmer, Millcross",
     look: { skin: 0xc8a088, hair: 0x5a4a3a, hairStyle: "short", shirt: 0xb59a55, coat: 0x6a5a48, trousers: 0x4a4036, boots: 0x3a3026, frame: 1.05, height: 1.76, hat: "straw", beard: true },
-    meshyBody: { url: "/models/shared_npc_lumber_a.glb", walk: "Walking", run: "Running" },
+    meshyBody: { url: "/models/shared_npc_lumber_a.glb", walk: "Walking", run: "Running", idle: "Idle_11", talk: "Talk" },
+    runSpeed: 3.2,
     stops: [
       S(-92.4, -58.6, 12, "talk", look(-92.4, -58.6, -96, -66)),
       S(-84.5, -41.5, 14, "gather", PI / 2),
@@ -229,7 +231,8 @@ const BASE: NpcDef[] = [
   {
     id: "hob", name: "Hob", role: "Carter",
     look: { skin: 0xc8a088, hair: 0x4a3a2a, hairStyle: "short", shirt: 0xa89a72, coat: 0x5a4a3a, trousers: 0x3a3026, boots: 0x2a2018, frame: 1.15, height: 1.8, beard: true },
-    meshyBody: { url: "/models/shared_npc_outrider_a.glb", walk: "Walking", run: "Running", idle: "Idle_3" },
+    meshyBody: { url: "/models/shared_npc_outrider_a.glb", walk: "Walking", run: "Running", idle: "Idle_3", talk: "Talk" },
+    runSpeed: 3.2,
     stops: [S(13.2, -11.6, 10, "gather", PI / 2), S(4.4, 52, 6), S(28, 60.5, 10, "none", PI / 2), S(4.4, 52, 4), S(2.6, 8, 6, "talk", PI)],
     night: H(21.3, 5),
     zone: "kingdom",

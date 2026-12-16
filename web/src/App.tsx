@@ -522,9 +522,11 @@ function Minimap({ hud, onOpen }: { hud: Hud; onOpen: () => void }) {
   );
 }
 
-function Bar({ v, max, kind, label }: { v: number; max: number; kind: string; label: string }) {
+const HUNGER_LABEL: Record<Hud["hungerState"], string> = { well_fed: "Well fed", satisfied: "Satisfied", hungry: "Hungry", starving: "Starving" };
+
+function Bar({ v, max, kind, label, aria }: { v: number; max: number; kind: string; label: string; aria?: string }) {
   return (
-    <div className={`vm-vbar ${kind}`}>
+    <div className={`vm-vbar ${kind}`} {...(label ? { role: "meter", "aria-label": aria ?? label, "aria-valuenow": Math.round(v), "aria-valuemin": 0, "aria-valuemax": max, title: aria ?? label } : {})}>
       <i style={{ width: `${Math.max(0, Math.min(100, (v / max) * 100))}%` }} />
       <span className="vm-vbar-tag">{label}</span>
       <span className="vm-vbar-num">{Math.ceil(v)}/{max}</span>
@@ -585,6 +587,7 @@ function Play({ api, hud }: { api: GameApi; hud: Hud }) {
           </div>
           <Bar v={hud.hp} max={hud.maxHp} kind="hp" label="HP" />
           <Bar v={hud.stam} max={hud.maxStam} kind="stam" label="ST" />
+          <Bar v={hud.hunger} max={100} kind={`food ${hud.hungerState}`} label="FD" aria={`Hunger: ${HUNGER_LABEL[hud.hungerState]} (${hud.hunger}/100)`} />
           {hud.ember && <Bar v={hud.mana} max={hud.maxMana} kind="mana" label="EM" />}
           <div className="vm-xp-row" title={`${hud.xp - hud.xpLo} / ${hud.xpHi - hud.xpLo} XP`}>
             <span>XP</span>
@@ -814,6 +817,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
               <div className="vm-stats">
                 <span>Level {hud.level} · {hud.xp - hud.xpLo}/{Math.max(1, hud.xpHi - hud.xpLo)} XP</span>
                 <span>Health {hud.hp}/{hud.maxHp}</span>
+                <span className={`vm-hunger-stat ${hud.hungerState}`}>Hunger {HUNGER_LABEL[hud.hungerState]} · {hud.hunger}/100</span>
                 <span>Damage {main?.dmg ?? 4} · Defence {hud.defence}</span>
                 <span>Crowns {hud.crowns}</span>
                 {hud.load !== null && <span>Materials {hud.load}/{LOAD_LIMIT}{hud.load > LOAD_LIMIT ? " · Overloaded" : ""}</span>}
@@ -850,9 +854,10 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                   {selected.modText && <p className="vm-passive">{selected.modText}</p>}
                   {selected.passive && <p className="vm-passive">{selected.passive}</p>}
                   {selected.set && SET_BONUS[selected.set] && <p className="vm-sub">Set: {SET_BONUS[selected.set].name}, {SET_BONUS[selected.set].pieces} pieces. {SET_BONUS[selected.set].text}</p>}
-                  {selected.kind === "consumable" && (
+                  {selected.food > 0 && <p className="vm-sub">Food: fills hunger by {selected.food}{selected.raw ? " (raw: cook it for far more)" : ""}</p>}
+                  {(selected.kind === "consumable" || selected.raw) && (
                     <button className="vm-mbtn primary small" onClick={() => api.use(selected.uid)}>
-                      Use
+                      {selected.food > 0 ? (selected.raw ? "Eat raw" : "Eat") : "Use"}
                     </button>
                   )}
                   {selected.slot !== "none" && !selected.equipped && (

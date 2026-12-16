@@ -52,3 +52,17 @@ test("mobs.ts applies it only behind veyrmarch.ff.reacts and does not change dam
   const src = readFileSync(new URL("./react.ts", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
   assert.ok(!/\bdmg\b|\bhp\b|\bstate\b/.test(src), "no damage, health or AI state in the module");
 });
+
+import { Flinch } from "./react.ts";
+
+test("boss flinch: leans away from the blow, softer than a mob, and ends upright", () => {
+  const f = new Flinch();
+  assert.equal(f.step(0.1, false), null, "nothing before a blow");
+  f.hit({ x: 0, z: 0, yaw: 0 }, { x: 0, z: 5 }, true);
+  const mid = f.step(0.05, false)!;
+  assert.ok(mid.pitch < 0 && mid.pitch >= -0.34 * 0.6 - 1e-9, "front blow leans back, scaled: " + mid.pitch);
+  assert.equal(mid.roll, 0);
+  const end = f.step(1, false)!;
+  assert.deepEqual(end, { pitch: 0, roll: 0 }, "one upright frame at the end");
+  assert.equal(f.step(0.1, false), null, "then nothing");
+});

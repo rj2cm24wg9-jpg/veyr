@@ -554,9 +554,15 @@ function armourParts(b: RigBuilder, a: ArmourLook, f: number, hs: number) {
     const c = ARM_COL[a.hands];
     for (const s of ["L", "R"]) {
       b.part("fore" + s, cyl(0.055 * f, 0.064 * f, 0.09, 0, -0.17, 0, 8), c.base);
-      // fist-sized, so a held grip still reads above and below the hand
-      b.part("hand" + s, ell(0.047, 0.058, 0.037, 0, -0.04, 0.008, 8), a.hands === "leather" || a.hands === "hound" ? c.base : c.trim);
-      if (a.hands === "steel" || a.hands === "bk") b.part("hand" + s, box(0.068, 0.018, 0.026, 0, -0.058, 0.03), c.accent);
+      // gloves, built along the hand bone (wrist at the origin, fingers down -Y): a flared cuff, the back of the
+      // hand, a finger block and a thumb. Fist-sized, so a held grip still reads above and below the hand.
+      const sx = s === "L" ? 1 : -1;
+      const gc = a.hands === "leather" || a.hands === "hound" ? c.base : c.trim;
+      b.part("hand" + s, cyl(0.057 * f, 0.05, 0.045, 0, -0.012, 0, 10), c.base);
+      b.part("hand" + s, ell(0.043, 0.05, 0.026, 0, -0.065, 0.004, 8), gc);
+      b.part("hand" + s, ell(0.04, 0.04, 0.022, 0, -0.115, 0.01, 8), gc);
+      b.part("hand" + s, cap(0.013, 0.03, sx * 0.04, -0.07, 0.016, 5), gc);
+      if (a.hands === "steel" || a.hands === "bk") b.part("hand" + s, box(0.07, 0.016, 0.03, 0, -0.088, 0.024), c.accent);
     }
   }
   if (a.legs) {
@@ -571,8 +577,14 @@ function armourParts(b: RigBuilder, a: ArmourLook, f: number, hs: number) {
     const c = ARM_COL[a.feet];
     for (const s of ["L", "R"]) {
       b.part("shin" + s, cyl(0.074 * f, 0.08 * f, 0.27, 0, -0.29, 0, 10), c.base);
-      b.part("foot" + s, ell(0.063, 0.052, 0.132, 0, 0.0, 0.05, 8), a.feet === "leather" || a.feet === "hound" ? c.base : c.trim);
-      if (a.feet === "steel" || a.feet === "bk") b.part("foot" + s, box(0.09, 0.015, 0.1, 0, 0.04, 0.09), c.base);
+      // boots, built along the foot bone (ankle at the origin, toes +Z, sole at about y = -0.056): a rolled cuff,
+      // heel and instep, a rounded toe, and a dark sole so the boot reads against the ground
+      const bc = a.feet === "leather" || a.feet === "hound" ? c.base : c.trim;
+      b.part("shin" + s, cyl(0.087 * f, 0.085 * f, 0.03, 0, -0.17, 0, 10), c.trim);
+      b.part("foot" + s, ell(0.058, 0.05, 0.08, 0, -0.008, 0.0, 8), bc);
+      b.part("foot" + s, ell(0.052, 0.038, 0.075, 0, -0.016, 0.115, 8), bc);
+      b.part("foot" + s, box(0.1, 0.016, 0.23, 0, -0.048, 0.06), 0x2a241e);
+      if (a.feet === "steel" || a.feet === "bk") b.part("foot" + s, box(0.085, 0.02, 0.07, 0, 0.012, 0.15), c.base);
     }
   }
 }
@@ -869,10 +881,10 @@ export type HumanAction =
 
 /**
  * GX-D02 extras, all optional so NPCs, remotes, mobs and bosses pose exactly as before:
- * `strikeAt` retimes attacks to the combat hit moment, `plant` is the foot-planted thigh swing (rad),
+ * `strikeAt` retimes attacks to the combat hit moment, `style` poses the bow (draw to the cheek, loose) and the staff (raise, bring down), `plant` is the foot-planted thigh swing (rad),
  * `lean`/`bank`/`brake` are the start, stop and turn blends from `stepGait`.
  */
-export type HumanPose = { t: number; move: number; phase: number; action: HumanAction; at: number; block: boolean; armed: boolean; strikeAt?: number; plant?: number; lean?: number; bank?: number; brake?: number };
+export type HumanPose = { t: number; move: number; phase: number; action: HumanAction; at: number; block: boolean; armed: boolean; strikeAt?: number; style?: "bow" | "staff"; plant?: number; lean?: number; bank?: number; brake?: number };
 
 const sinE = (x: number) => Math.sin(x * Math.PI);
 const ease = (x: number) => x * x * (3 - 2 * x);
@@ -996,7 +1008,37 @@ export function poseHuman(p: Poser, pose: HumanPose, dt: number) {
     foreL = -1.35;
     chestY += 0.15;
   }
-  switch (action) {
+  // BOW-STAFF-01: a bow is drawn and loosed, a staff is raised and brought down, for every attack-like action
+  const styled = !!pose.style && (action.startsWith("light") || action === "heavy" || action === "charge" || action === "cast" || action === "thrust");
+  if (styled && pose.style === "bow") {
+    // left arm out to the target holding the bow, right hand drawn back to the cheek; release at the hit moment
+    const k = swingKeys(at, 0.3, pose.strikeAt);
+    const hold = action === "charge" ? 1 : k.w * (1 - k.s * 0.35);
+    const rel = action === "charge" ? 0 : k.s;
+    armLx = lerp(armLx, -1.55, Math.max(hold, 0.35));
+    armLz = lerp(armLz, 0.12, hold);
+    foreL = lerp(foreL, -0.05, hold);
+    armRx = lerp(armRx, -1.5, hold);
+    armRz = lerp(armRz, 0.1, hold);
+    foreR = lerp(-0.2, -2.3 + rel * 1.1, hold);
+    chestY = lerp(chestY, 0.55, hold);
+    headY = lerp(headY, -0.4, hold);
+    lean = lerp(lean, 0.03, hold);
+    thighL = lerp(thighL, -0.3, hold);
+    thighR = lerp(thighR, 0.25, hold);
+  } else if (styled && pose.style === "staff") {
+    // right hand takes the staff overhead and brings the stone down towards the target
+    const k = swingKeys(at, 0.35, pose.strikeAt);
+    const hold = action === "charge" ? 1 : k.w;
+    armRx = lerp(lerp(armRx, -2.6, hold), -1.2, action === "charge" ? 0 : k.s);
+    armRz = lerp(armRz, -0.15, hold);
+    foreR = lerp(foreR, -0.5, hold);
+    armLx = lerp(armLx, -1.0, hold);
+    foreL = lerp(foreL, -0.7, hold);
+    chestX = lerp(chestX, -0.15, hold);
+    lean += 0.06 * (action === "charge" ? 0 : k.s);
+  }
+  switch (styled ? "none" : action) {
     case "light1":
     case "light2": {
       const k = swingKeys(at, 0.3, pose.strikeAt);

@@ -142,6 +142,13 @@ export function refuse(ev: { k: string; [key: string]: unknown }, from: string, 
       if (Math.hypot(s.x - c.self.x, s.z - c.self.z) > RULES.reviveRange) return "too far";
       return s.channelAgo <= RULES.reviveMs ? null : "wait";
     }
+    case "harv": {
+      // a carcass dressed: only from someone kneeling by it (the realm decides who is paid; this only hides it)
+      const s = c.sender;
+      const f = c.foe(String(ev.m ?? ""));
+      if (!s || !f || s.zone !== c.self.zone) return "not here";
+      return Math.hypot(s.x - f.x, s.z - f.z) - f.r > RULES.reach + RULES.reachSlack ? "too far" : null;
+    }
     case "parry":
       if (c.runner !== c.me) return null; // only the runner acts on it
       return c.parryOpen(from, String(ev.src ?? "")) ? null : "nothing to parry";

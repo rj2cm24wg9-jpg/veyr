@@ -27,6 +27,7 @@ Model created with Meshy – CC BY 4.0 License
 Basis: owner's library-plus-Terms policy decision of 11 Dec 2026 14:38 plus Meshy's Terms, not per-file proof (`Docs/art/RIGHTS_MESHY_21.md`). Source URL and author per file: unknown.
 
 - shared_player_archer_a.glb — the player hero (local player and remote players): Meshy low-poly archer, Blender-decimated 8,088 → 4,043 tris, one 2048 px texture re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres; 11 Mixamo clips (Idle_6, Idle_11, Walking, Running, Dead, Double_Combo_Attack, Left_Slash, Right_Hand_Sword_Slash, Draw_and_Shoot_from_Back, Fall_Dead_from_Abdominal_Injury, dying_backwards). Local player wears it as the RealSkin (engine/realskin.ts retarget); remote players use engine/models.ts (loadMeshyPlayer / makeMeshyPlayer / poseMeshyPlayer) and play/remote.ts dress.
+- shared_npc_anim_talk.glb — derived; gestures authored in-house in Blender 5.3 from the archer's Idle_11. Clips-only Talk donor used to retarget gestures onto Meshy NPCs, on the same CC-BY-4.0 Meshy library-plus-Terms basis as the archer.
 
 ## 3D models — Meshy (CC BY 4.0) — WORLD-ENV-01
 
@@ -84,6 +85,24 @@ Basis: owner's library-plus-Terms policy decision of 11 Dec 2026 14:38 plus Mesh
 | `web/public/models/shared_npc_forest_a.glb` | Villager at the forest edge (Hearthfen), static |
 | `web/public/models/shared_npc_apprentice_a.glb` | Apprentice at the forest edge (Hearthfen), static |
 
+## 3D models — Meshy (CC BY 4.0) — batch MESHY-CREATURES-A
+
+Model created with Meshy – CC BY 4.0 License
+
+Licence: Creative Commons Attribution 4.0 International — https://creativecommons.org/licenses/by/4.0/
+Made with: Meshy — https://www.meshy.ai
+
+Licence basis: recorded under the Meshy library's published policy and Terms of Service (decision of 11 Dec 2026). It is not per-file proof: none of these files could be matched to its own Meshy source page.
+
+- shared_mob_boar_a.glb — modified: embedded textures capped at 1024 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres; rescaled to 1.72 (ships at the boar kind's 1.0 m)
+- shared_mob_raider_a.glb — modified: Blender-decimated 0.38 (31,452 → 11,950 tris); embedded textures capped at 1024 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres
+- shared_mob_rat_a.glb — modified: Blender-decimated 0.85 (13,621 → 11,577 tris); embedded textures capped at 1024 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres; animation clip renamed from "Armature|Unreal Take|baselayer" to "Walk"
+- shared_mob_caiman_a.glb — modified: Blender-decimated 0.55 (21,112 → 11,610 tris); embedded textures capped at 1024 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres
+- shared_mob_amberfang_a.glb — modified: embedded textures capped at 1024 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres; animation clips renamed to the game's beast names (dog_walk → Walk, dog_run → Gallop, wolf_dead → Death, leopard_skill_shuaiwei1 → Attack); unused dog_dog_over clip dropped
+- shared_mob_pathfinder_a.glb — modified: embedded textures capped at 1024 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres; rescaled to 1.15; animation clips renamed to the Gobkit names (Walking → Walk, Running → Run, Dead → Death); unused Casual_Walk, Run_03 and Unsteady_Walk clips dropped
+
+Per-file licence evidence: Docs/art/RIGHTS_MESHY_CREATURES.md and Docs/art/ASSET_REGISTER.csv. All six source models are Meshy free-library downloads; the project records them as CC BY 4.0 with attribution per the owner's decision of 11 Dec 2026 (see RIGHTS_MESHY_CREATURES.md).
+
 Other third-party assets are listed in `THIRD-PARTY-NOTICES.md`.
 
 ## 3D models — Meshy (CC BY 4.0) — batch WEAPONS-01 / 02
@@ -100,3 +119,4 @@ Basis: owner's library-plus-Terms policy decision of 11 Dec 2026 14:38 plus Mesh
 | `web/public/models/shared_weapon_sword_oathblade_rusted.glb` | Steel Sword, held/stowed by the player |
 | `web/public/models/shared_tool_axe_hatchet_ironfang.glb` | Iron Axe, held/stowed by the player (grip straightened in Blender 5.3.0) |
 | `web/public/models/shared_tool_pickaxe_copperfang.glb` | Fangbreaker Pickaxe, held/stowed by the player |
+| `web/public/models/shared_weapon_bow_hunting.glb`, `shared_weapon_staff_ash.glb` | Hunting Bow and Ash Staff: own work (Blender 5.3.0, `web/scripts/weapons01/make_bow_staff.py`), no third-party licence |

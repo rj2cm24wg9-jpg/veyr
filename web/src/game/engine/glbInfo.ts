@@ -11,6 +11,7 @@ export interface GlbInfo {
   primitives: number;
   skins: number;
   animations: number;
+  materials: GltfMaterial[];
   extensionsUsed: string[];
   extensionsRequired: string[];
   images: GlbImage[];
@@ -46,6 +47,10 @@ export interface GltfImage {
   bufferView?: number;
   uri?: string;
 }
+export interface GltfMaterial {
+  emissiveTexture?: unknown;
+  emissiveFactor?: number[];
+}
 export interface Gltf {
   accessors?: GltfAccessor[];
   meshes?: GltfMesh[];
@@ -54,6 +59,7 @@ export interface Gltf {
   scene?: number;
   skins?: unknown[];
   animations?: unknown[];
+  materials?: GltfMaterial[];
   extensionsUsed?: string[];
   extensionsRequired?: string[];
   images?: GltfImage[];
@@ -83,6 +89,7 @@ export function readGlb(path: string): GlbInfo {
     primitives,
     skins: json.skins?.length ?? 0,
     animations: json.animations?.length ?? 0,
+    materials: json.materials ?? [],
     extensionsUsed: json.extensionsUsed ?? [],
     extensionsRequired: json.extensionsRequired ?? [],
     images: (json.images ?? []).map((img: GltfImage) => imageSize(imageBytes(json, bin, img))),

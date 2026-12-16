@@ -90,7 +90,7 @@ for (const spec of MODELS) {
   for (const mat of root.listMaterials()) {
     const base = mat.getBaseColorTexture();
     if (base) keep.add(base);
-    mat.setNormalTexture(null).setOcclusionTexture(null).setEmissiveTexture(null).setMetallicRoughnessTexture(null);
+    mat.setNormalTexture(null).setOcclusionTexture(null).setEmissiveTexture(null).setMetallicRoughnessTexture(null).setEmissiveFactor([0, 0, 0]);
     mat.setMetallicFactor(0).setRoughnessFactor(0.85);
   }
   let after = "";

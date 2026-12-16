@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { GameApi } from "../game/Game";
+import { ITEMS } from "../game/data/items";
 import { importLegacySolo, importLocalSaves } from "../net/migrate";
 import { Realm, normalizeCode, type CharacterJson, type EnterJson, type Profile, type WorldCard } from "../net/realm";
 import { Glyph } from "./icons";
@@ -204,6 +205,57 @@ export function Online({ api, back, newCharacter, solo = false }: { api: GameApi
 
   const char = profile?.characters.find((c) => c.id === charId) ?? null;
 
+  // CHARSELECT-01: the selection screen shows the chosen character as a live
+  // 3D model on the title scene (Game previewCharacter), in their equipped
+  // gear. The effect runs when the list loads and whenever the selected
+  // character changes; the model is rebuilt from the realm's own data, and
+  // previewing never writes a save.
+  const sel = profile?.characters.find((c) => c.id === charId) ?? profile?.characters[0] ?? null;
+  useEffect(() => {
+    if (phase !== "chars" || !sel) return;
+    if (sel.id !== charId) {
+      setCharId(sel.id);
+      ls.set(CHAR_KEY, sel.id);
+    }
+    api.previewCharacter(sel.look, sel.items);
+  }, [phase, sel?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** Tap a card to inspect that character; Play enters the world flow. */
+  const select = (c: CharacterJson) => {
+    setCharId(c.id);
+    ls.set(CHAR_KEY, c.id);
+    setErr("");
+    api.previewCharacter(c.look, c.items);
+  };
+
+  /** Drag the hero (anywhere but the panel) to turn them. */
+  const dragX = useRef<number | null>(null);
+  const onDragDown = (e: React.PointerEvent) => {
+    if ((e.target as HTMLElement).closest("button, input, a, .vm-select-panel")) return;
+    dragX.current = e.clientX;
+  };
+  const onDragMove = (e: React.PointerEvent) => {
+    if (dragX.current === null) return;
+    const dx = e.clientX - dragX.current;
+    dragX.current = e.clientX;
+    api.spinPreview(dx * 0.01);
+  };
+  const onDragEnd = () => {
+    dragX.current = null;
+  };
+
+  /** Back to the main menu restores the title camera. */
+  const backToMain = () => {
+    api.toTitle();
+    back();
+  };
+
+  /** Equipped armour, for the card's second line (the weapon is in the first). */
+  const wornNames = (c: CharacterJson) => {
+    const names = c.items.filter((i) => i.equipped && ITEMS[i.def]?.slot !== "main").map((i) => ITEMS[i.def]?.name ?? i.def);
+    return names.length ? names.join(" · ") : "No armour";
+  };
+
   const pick = (c: CharacterJson) => {
     setCharId(c.id);
     ls.set(CHAR_KEY, c.id);
@@ -312,53 +364,6 @@ export function Online({ api, back, newCharacter, solo = false }: { api: GameApi
             Try again
           </button>
         </div>
-      </>
-    );
-  else if (phase === "chars")
-    body = (
-      <>
-        {head(solo ? "My Characters · Single Player" : "My Characters · Online", back)}
-        {imported > 0 && (
-          <p className="vm-note">
-            {solo
-              ? `Brought ${imported} saved game${imported > 1 ? "s" : ""} into Single Player: each character keeps its gear, and its world keeps its progress.`
-              : `Copied ${imported} character${imported > 1 ? "s" : ""} from this device's single player saves. Those saves are untouched.`}
-          </p>
-        )}
-        <div className="vm-cards vm-scroll">
-          {profile?.characters.length === 0 && <p className="vm-sub">No characters yet. Make one; it can visit any world. {solo ? "Characters made under Play are kept in a separate list." : "Characters made in Single Player are kept in a separate list."} Characters live on this device. {solo ? "Moved devices? Use Load from file below." : "Moved devices? Paste your player key in Settings."}</p>}
-          {profile?.characters.map((c) => (
-            <div key={c.id} className={`vm-card ${c.id === charId ? "last" : ""}`}>
-              <div className="vm-card-main">
-                <b>{c.name}</b>
-                <span>
-                  Level {c.level} · {c.weapon} · {c.place ?? "Hearthfen"}
-                </span>
-              </div>
-              <div className="vm-card-actions">
-                <button className="vm-mbtn small primary" onClick={() => pick(c)}>
-                  Continue
-                </button>
-                {confirmDel === c.id ? (
-                  <button className="vm-mbtn small danger" onClick={() => del(c.id)}>
-                    Really delete
-                  </button>
-                ) : (
-                  <button className="vm-mbtn small" onClick={(e) => { e.currentTarget.blur(); setConfirmDel(c.id); }} aria-label={"Delete " + c.name}>
-                    Delete
-                  </button>
-                )}
-              </div>
-            </div>
-          ))}
-        </div>
-        {err && <p className="vm-err">{err}</p>}
-        <div className="vm-row">
-          <button className="vm-mbtn primary" disabled={(profile?.characters.length ?? 0) >= 6} onClick={newCharacter}>
-            New Character
-          </button>
-        </div>
-        {solo && realm && <SaveFile realm={realm} setErr={setErr} />}
       </>
     );
   else if (phase === "worlds" && char)
@@ -490,6 +495,98 @@ export function Online({ api, back, newCharacter, solo = false }: { api: GameApi
       </>
     );
   else body = <>{head("Play", back)}</>;
+
+  // CHARSELECT-01: the character selection screen. The chosen character stands
+  // as a live 3D model on the title scene, right of this panel (the same
+  // framing as the creator); drag anywhere but the panel to turn them.
+  if (phase === "chars")
+    return (
+      <div className="vm-creator vm-select" onPointerDown={onDragDown} onPointerMove={onDragMove} onPointerUp={onDragEnd} onPointerCancel={onDragEnd} onPointerLeave={onDragEnd}>
+        <div className="vm-creator-panel vm-scroll vm-select-panel">
+          <div className="vm-panel-head">
+            <h2>{solo ? "My Characters · Single Player" : "My Characters · Online"}</h2>
+            <button className="vm-icon" onClick={backToMain} aria-label="Back">
+              <Glyph name="close" size={22} />
+            </button>
+          </div>
+          <p className="vm-sub">Choose your hero. Drag them to turn them around.</p>
+          {imported > 0 && (
+            <p className="vm-note">
+              {solo
+                ? `Brought ${imported} saved game${imported > 1 ? "s" : ""} into Single Player: each character keeps its gear, and its world keeps its progress.`
+                : `Copied ${imported} character${imported > 1 ? "s" : ""} from this device's single player saves. Those saves are untouched.`}
+            </p>
+          )}
+          <div className="vm-cards vm-scroll vm-select-cards">
+            {profile?.characters.length === 0 && <p className="vm-sub">No characters yet. Make one; it can visit any world. {solo ? "Characters made under Play are kept in a separate list." : "Characters made in Single Player are kept in a separate list."} Characters live on this device. {solo ? "Moved devices? Use Load from file below." : "Moved devices? Paste your player key in Settings."}</p>}
+            {profile?.characters.map((c) => (
+              <div
+                key={c.id}
+                className={`vm-card ${c.id === charId ? "sel" : ""}`}
+                role="button"
+                tabIndex={0}
+                onClick={() => select(c)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    select(c);
+                  }
+                }}
+              >
+                <div className="vm-card-main">
+                  <b>{c.name}</b>
+                  <span>
+                    Level {c.level} · {c.weapon} · {c.place ?? "Hearthfen"}
+                  </span>
+                  <span>{wornNames(c)}</span>
+                </div>
+                <div className="vm-card-actions">
+                  <button
+                    className="vm-mbtn small primary"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      pick(c);
+                    }}
+                  >
+                    Play
+                  </button>
+                  {confirmDel === c.id ? (
+                    <button
+                      className="vm-mbtn small danger"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        del(c.id);
+                      }}
+                    >
+                      Really delete
+                    </button>
+                  ) : (
+                    <button
+                      className="vm-mbtn small"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        e.currentTarget.blur();
+                        setConfirmDel(c.id);
+                      }}
+                      aria-label={"Delete " + c.name}
+                    >
+                      Delete
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+          {err && <p className="vm-err">{err}</p>}
+          <div className="vm-creator-actions">
+            <button className="vm-mbtn primary" disabled={(profile?.characters.length ?? 0) >= 6} onClick={newCharacter}>
+              New Character
+            </button>
+          </div>
+          {solo && realm && <SaveFile realm={realm} setErr={setErr} />}
+        </div>
+      </div>
+    );
 
   return (
     <div className="vm-panel-screen">

@@ -7,13 +7,15 @@ import type { ZoneId } from "./zones.ts";
 
 /** Loot rolls: [item, count, chance]. The server rolls these; clients only display them. */
 export const MOB_LOOT: Record<string, [string, number, number][]> = {
+  // wild animals (WILDLIFE-01): paid when the carcass is dressed — meat, hide and bone
   wolf: [["mat_bone", 1, 1], ["mat_leather", 1, 0.35], ["mat_meat", 1, 0.6]],
   goblin: [["mat_leather", 1, 0.8], ["mat_fibre", 2, 0.5], ["coin_crown", 3, 0.5]],
   redcap: [["mat_copper", 3, 1], ["cons_bandage", 1, 1], ["mat_leather", 2, 1], ["coin_crown", 25, 1]],
   soldier: [["cons_bandage", 1, 0.25]],
   mouse: [],
   horse: [["cons_bandage", 2, 1], ["coin_crown", 15, 1]],
-  deer: [["mat_leather", 2, 1], ["mat_bone", 1, 0.5], ["mat_meat", 1, 0.8]],
+  deer: [["mat_leather", 2, 1], ["mat_bone", 1, 0.6], ["mat_meat", 2, 1]],
+  rabbit: [["mat_meat", 1, 1], ["mat_leather", 1, 0.4], ["mat_bone", 1, 0.25]],
   bandit: [["coin_crown", 6, 0.9], ["mat_leather", 1, 0.4], ["cons_bread", 1, 0.2]],
   deserter: [["coin_crown", 14, 1], ["mat_iron", 1, 0.5], ["cons_draught", 1, 0.12]],
   hound: [["mat_meat", 1, 0.7], ["mat_leather", 1, 0.5], ["mat_bone", 1, 0.4]],
@@ -48,6 +50,9 @@ export const MOB_SPAWNS: Spawn[] = [
   ["wl1", "warlord", -52, 102, "over"],
   ["d1", "deer", 34, 100, "over"], ["d2", "deer", 37, 104, "over"], ["d3", "deer", -34, 124, "over"], ["d4", "deer", 46, 72, "over"], ["d5", "deer", 130, 30, "over"],
   ["s1", "soldier", -5, 150, "over"], ["s2", "soldier", 6, 154, "over"],
+  // rabbits in the glades and along the forest's edges (WILDLIFE-01)
+  ["r1", "rabbit", -12, 50, "over"], ["r2", "rabbit", -6, 62, "over"], ["r3", "rabbit", 42, 108, "over"], ["r4", "rabbit", 30, 94, "over"],
+  ["r5", "rabbit", -30, 126, "over"], ["r6", "rabbit", 122, 38, "over"],
   // Cookie's Castle
   ["dm1", "mouse", -4, 10, "castle"], ["dm2", "mouse", 4, 12, "castle"],
   ["ds1", "soldier", -4, 50, "castle"], ["ds2", "soldier", 4, 52, "castle"], ["dm3", "mouse", 0, 46, "castle"],
@@ -59,12 +64,17 @@ export const MOB_SPAWNS: Spawn[] = [
   ["kh1", "hound", -96, -66, "kingdom"], ["kh2", "hound", -88, -74, "kingdom"], ["kh3", "hound", -100, -78, "kingdom"], ["kh4", "hound", -84, -62, "kingdom"],
   ["kbo1", "boar", -60, 72, "kingdom"], ["kbo2", "boar", -70, 80, "kingdom"], ["kbo3", "boar", -52, 88, "kingdom"],
   ["kde1", "deer", -110, 110, "kingdom"], ["kde2", "deer", 120, 20, "kingdom"],
+  // Lanternvein Mine: black wolves have followed the old haulage tunnel into the deep chambers.
+  ["mn1", "blackwolf", -7, 27, "mine"], ["mn2", "blackwolf", 7, 45, "mine"], ["mn3", "blackwolf", 5, 80, "mine"],
+  ["kr1", "rabbit", -64, -30, "kingdom"], ["kr2", "rabbit", -46, -62, "kingdom"], ["kr3", "rabbit", 46, -44, "kingdom"], ["kr4", "rabbit", -36, 58, "kingdom"],
+  ["kr5", "rabbit", -104, 102, "kingdom"],
   // The King's Hunting Grounds
   ["hw1", "blackwolf", -40, -10, "hunt"], ["hw2", "blackwolf", -46, -4, "hunt"], ["hw3", "blackwolf", -36, -2, "hunt"],
   ["hw4", "blackwolf", 50, 40, "hunt"], ["hw5", "blackwolf", 56, 48, "hunt"], ["hw6", "blackwolf", 44, 50, "hunt"],
   ["hb1", "boar", 30, -60, "hunt"], ["hb2", "boar", 40, -70, "hunt"], ["hb3", "boar", -70, 60, "hunt"],
   ["hh1", "hound", -10, 92, "hunt"], ["hh2", "hound", 24, 98, "hunt"], ["hh3", "hound", 4, 108, "hunt"], ["hh4", "hound", -20, 104, "hunt"],
   ["hde1", "deer", -80, -40, "hunt"], ["hde2", "deer", 80, -20, "hunt"],
+  ["hr1", "rabbit", -74, -34, "hunt"], ["hr2", "rabbit", 84, -14, "hunt"], ["hr3", "rabbit", 16, -100, "hunt"], ["hr4", "rabbit", -60, 30, "hunt"],
   // The Royal Kennels
   ["kn1", "kennel_hound", -3, 14, "kennel"], ["kn2", "kennel_hound", 3, 16, "kennel"],
   ["kn3", "kennel_hound", -4, 52, "kennel"], ["kn4", "kennel_hound", 4, 56, "kennel"], ["kn5", "kennel_hound", 0, 62, "kennel"],

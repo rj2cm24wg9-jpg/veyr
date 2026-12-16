@@ -1,0 +1,20 @@
+{
+ "evidence": "HEADLESS",
+ "renderer": "swiftshader",
+ "commit": "f95c843",
+ "run": "cold",
+ "tier": "low",
+ "viewport": [
+  1280,
+  720
+ ],
+ "seed": 1,
+ "views": [
+  1
+ ],
+ "method": "README §3: info.autoReset off, one reset per frame, shadow isolated by wrapping shadowMap.render, each composer pass labelled; 30 frames waited, median of frames 31-40",
+ "reads": [],
+ "errors": [
+  "harness: page.waitForSelector: Target crashed \nCall log:\n  - waiting for locator('.vm-title') to be visible\n"
+ ]
+}

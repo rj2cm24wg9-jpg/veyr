@@ -11,7 +11,7 @@ import type { BaseStation } from "./base-stations.ts";
 
 export type Slot = "main" | "off" | "head" | "chest" | "hands" | "legs" | "feet" | "trinket" | "none";
 export type Rarity = "common" | "uncommon" | "rare" | "epic" | "legendary" | "unique";
-export type Family = "fists" | "dagger" | "sword" | "axe" | "mace" | "spear" | "greatsword" | "pick" | "shield" | "";
+export type Family = "fists" | "dagger" | "sword" | "axe" | "mace" | "spear" | "greatsword" | "pick" | "bow" | "staff" | "shield" | "";
 export type Kind = "mat" | "weapon" | "armour" | "key" | "consumable" | "coin" | "trinket";
 
 export type ItemDef = {
@@ -111,6 +111,8 @@ const LIST: ItemDef[] = [
   mat("mat_meat", "Raw Meat", 3),
   mat("mat_hound_hide", "Hound Hide", 14, 5, "uncommon"),
   mat("mat_boe_fang", "Boe's Fang", 120, 5, "unique", 5),
+  mat("mat_bram_heartwood", "Bram's Heartwood", 120, 4, "unique", 5),
+  mat("mat_king_marrow", "Marrow of the Grave King", 400, 7, "unique", 5),
   mat("mat_black_iron", "Black Iron", 40, 6, "rare"),
   mat("mat_ember_shard", "Ember Shard", 30, 5, "uncommon"),
   mat("herb_marigold", "Marigold", 2),
@@ -133,6 +135,14 @@ const LIST: ItemDef[] = [
   weapon("wpn_steel_greatsword", "Steel Greatsword", "greatsword", 35, 2.45, 15, 30, 5, 320, { rarity: "uncommon", passive: "Heavy: slow, but each heavy swing breaks guards." }),
   weapon("wpn_ember_sword", "Emberforged Sword", "sword", 28, 2.05, 10, 20, 5, 480, { rarity: "rare", element: "fire", passive: "Ember edge: every hit burns, more so against cloth and wax." }),
   weapon("wpn_blackiron_sword", "Black Iron Sword", "sword", 33, 2.1, 10, 20, 6, 700, { rarity: "rare" }),
+  // MAGE-01: the staff road (systems/combat/staff.ts says what each does for Ember); a pole's swing in melee
+  weapon("wpn_ash_staff", "Ash Staff", "staff", 6, 2.0, 8, 16, 2, 40, { moveset: "spear", passive: "Ember: 15% hotter." }),
+  weapon("wpn_oak_staff", "Oak Staff", "staff", 9, 2.0, 8, 16, 3, 120, { moveset: "spear", rarity: "uncommon", passive: "Ember: 30% hotter, 7 breath, quicker." }),
+  weapon("wpn_ironwood_staff", "Ironwood Staff", "staff", 12, 2.0, 8, 16, 5, 420, { moveset: "spear", rarity: "rare", passive: "Ember: 50% hotter, 7 breath, quicker again." }),
+  weapon("wpn_amethyst_staff", "Amethyst Staff", "staff", 16, 2.0, 8, 16, 6, 900, { moveset: "spear", rarity: "epic", passive: "Ember: 75% hotter, 6 breath, quick." }),
+  weapon("wpn_grave_staff", "Grave Iron Staff", "staff", 20, 2.0, 8, 16, 7, 1600, { moveset: "spear", rarity: "epic", passive: "Ember: twice as hot, 6 breath, quickest." }),
+  weapon("wpn_heartwood_axe", "Heartwood Hatchet", "axe", 30, 1.95, 12, 24, 4, 0, { rarity: "rare", soulbound: true }),
+  weapon("wpn_crownbreaker_axe", "Crownbreaker Axe", "axe", 50, 1.95, 12, 24, 7, 0, { rarity: "unique", soulbound: true }),
   weapon("wpn_fangbreaker", "Fangbreaker Pickaxe", "pick", 18, 1.7, 8, 16, 6, 0, { rarity: "rare", soulbound: true, passive: "Mines black iron." }),
   weapon("wpn_cookie_blade", "Cookie's Blade", "sword", 22, 2, 9, 20, 4, 0, { moveset: "cookie_blade", soulbound: true, rarity: "unique", passive: "Lullaby: hits sometimes leave foes dizzy." }),
   weapon("wpn_cookie_pick", "Cookie's Pickaxe", "pick", 16, 1.7, 8, 16, 4, 0, { moveset: "cookie_pick", soulbound: true, rarity: "unique", passive: "Breaks iron the seal kept from you." }),
@@ -264,6 +274,11 @@ export const BASE_ITEMS = [
   food("cons_home_amethyst_tonic", "Amethyst Tonic", 95, 30, { stack: 10, rarity: "uncommon" }),
   food("cons_home_ruby_elixir", "Ruby Elixir", 150, 80, { stack: 10, rarity: "rare" }),
   food("cons_home_miner_pie", "Miner's Pie", 55, 14),
+
+  // ---- SURVIVAL-01: cooked at the homestead campfire and furnace (see systems/hunger.ts for how much each fills)
+  food("cons_home_flatbread", "Campfire Flatbread", 18, 4),
+  food("cons_home_spit_haunch", "Spit-Roast Haunch", 70, 26, { rarity: "uncommon" }),
+  food("cons_home_hearth_feast", "Hearthkeeper's Feast", 110, 60, { rarity: "rare" }),
 ];
 
 export const PLAY_ITEMS = { ...ITEMS, ...Object.fromEntries(BASE_ITEMS.map((d) => [d.id, d])) };
@@ -321,6 +336,12 @@ export const BASE_RECIPES: readonly BaseRecipe[] = [
   { id: "recipe_home_amethyst_tonic", name: "Amethyst Tonic", out: "cons_home_amethyst_tonic", station: "base_alchemy", stationTier: 1, level: 4, n: 2, inputs: [{ id: "gem_amethyst", n: 1 }, { id: "herb_marigold", n: 2 }] },
   { id: "recipe_home_ruby_elixir", name: "Ruby Elixir", out: "cons_home_ruby_elixir", station: "base_alchemy", stationTier: 2, level: 10, n: 2, inputs: [{ id: "gem_ruby", n: 1 }, { id: "herb_widowsveil", n: 2 }, { id: "cons_home_amethyst_tonic", n: 1 }] },
   { id: "recipe_home_miner_pie", name: "Miner's Pie", out: "cons_home_miner_pie", station: "base_furnace", stationTier: 1, n: 2, inputs: [{ id: "mat_wheat", n: 2 }, { id: "mat_meat", n: 1 }] },
+  // SURVIVAL-01 cooking: a plain fire, a spit (campfire tier 2), and a feast baked in the furnace
+  { id: "recipe_home_camp_roast", name: "Roast Meat", out: "cons_roast", station: "base_campfire", stationTier: 1, inputs: [{ id: "mat_meat", n: 1 }] },
+  { id: "recipe_home_flatbread", name: "Campfire Flatbread", out: "cons_home_flatbread", station: "base_campfire", stationTier: 1, n: 2, inputs: [{ id: "mat_wheat", n: 2 }] },
+  { id: "recipe_home_camp_stew", name: "Hunter's Stew", out: "cons_stew", station: "base_campfire", stationTier: 2, level: 5, inputs: [{ id: "mat_meat", n: 2 }, { id: "mat_wheat", n: 1 }, { id: "herb_marigold", n: 1 }] },
+  { id: "recipe_home_spit_haunch", name: "Spit-Roast Haunch", out: "cons_home_spit_haunch", station: "base_campfire", stationTier: 2, level: 5, inputs: [{ id: "mat_boar_haunch", n: 1 }, { id: "herb_marigold", n: 1 }] },
+  { id: "recipe_home_hearth_feast", name: "Hearthkeeper's Feast", out: "cons_home_hearth_feast", station: "base_furnace", stationTier: 2, level: 8, inputs: [{ id: "mat_boar_haunch", n: 1 }, { id: "mat_meat", n: 2 }, { id: "mat_wheat", n: 2 }, { id: "herb_marigold", n: 2 }] },
 ];
 
 export const RECIPES: RecipeDef[] = [
@@ -356,6 +377,8 @@ export const RECIPES: RecipeDef[] = [
   { id: "recipe_steel_sword", name: "Steel Sword", out: "wpn_steel_sword", station: "blacksmith", level: 7, inputs: [{ id: "mat_steel", n: 3 }, { id: "mat_leather", n: 1 }] },
   { id: "recipe_steel_dagger", name: "Steel Dagger", out: "wpn_steel_dagger", station: "blacksmith", level: 7, inputs: [{ id: "mat_steel", n: 2 }, { id: "mat_bone", n: 1 }] },
   { id: "recipe_steel_greatsword", name: "Steel Greatsword", out: "wpn_steel_greatsword", station: "blacksmith", level: 7, inputs: [{ id: "mat_steel", n: 5 }, { id: "mat_leather", n: 2 }] },
+  { id: "recipe_heartwood_axe", name: "Heartwood Hatchet", out: "wpn_heartwood_axe", station: "blacksmith", level: 5, inputs: [{ id: "mat_bram_heartwood", n: 1 }, { id: "mat_iron", n: 2 }, { id: "mat_wood", n: 2 }] },
+  { id: "recipe_crownbreaker_axe", name: "Crownbreaker Axe", out: "wpn_crownbreaker_axe", station: "blacksmith", level: 14, inputs: [{ id: "mat_king_marrow", n: 1 }, { id: "mat_black_iron", n: 3 }, { id: "mat_grave_dust", n: 2 }] },
   { id: "recipe_fangbreaker", name: "Fangbreaker Pickaxe", out: "wpn_fangbreaker", station: "blacksmith", level: 7, inputs: [{ id: "mat_boe_fang", n: 1 }, { id: "mat_steel", n: 2 }, { id: "mat_wood", n: 2 }] },
   { id: "recipe_blackiron_sword", name: "Black Iron Sword", out: "wpn_blackiron_sword", station: "blacksmith", level: 10, inputs: [{ id: "mat_black_iron", n: 4 }, { id: "mat_steel", n: 2 }, { id: "mat_leather", n: 1 }] },
   // Brannoc, the armourer
@@ -381,6 +404,11 @@ export const RECIPES: RecipeDef[] = [
   { id: "recipe_greater_draught", name: "Greater Draught", out: "cons_greater_draught", station: "alchemist", level: 8, inputs: [{ id: "cons_draught", n: 1 }, { id: "herb_widowsveil", n: 2 }] },
   { id: "recipe_rot_tonic", name: "Rot Tonic", out: "cons_rot_tonic", station: "alchemist", level: 8, inputs: [{ id: "herb_rotcap", n: 2 }, { id: "herb_marigold", n: 1 }] },
   // enchanting
+  { id: "recipe_ash_staff", name: "Ash Staff", out: "wpn_ash_staff", station: "bench", level: 3, inputs: [{ id: "mat_wood", n: 4 }, { id: "mat_flint", n: 1 }] },
+  { id: "recipe_oak_staff", name: "Oak Staff", out: "wpn_oak_staff", station: "bench", level: 6, inputs: [{ id: "mat_oak", n: 4 }, { id: "mat_copper", n: 2 }] },
+  { id: "recipe_ironwood_staff", name: "Ironwood Staff", out: "wpn_ironwood_staff", station: "enchanter", level: 9, inputs: [{ id: "mat_ironwood", n: 4 }, { id: "mat_ember_shard", n: 1 }, { id: "mat_silver", n: 2 }] },
+  { id: "recipe_amethyst_staff", name: "Amethyst Staff", out: "wpn_amethyst_staff", station: "enchanter", level: 12, inputs: [{ id: "mat_ironwood", n: 3 }, { id: "gem_amethyst", n: 1 }, { id: "mat_ember_shard", n: 3 }, { id: "mat_gold", n: 2 }] },
+  { id: "recipe_grave_staff", name: "Grave Iron Staff", out: "wpn_grave_staff", station: "enchanter", level: 15, inputs: [{ id: "mat_grave_iron", n: 3 }, { id: "gem_ruby", n: 1 }, { id: "mat_ember_shard", n: 4 }, { id: "mat_grave_dust", n: 3 }] },
   { id: "recipe_ember_shard", name: "Ember Shard", out: "mat_ember_shard", station: "enchanter", level: 8, inputs: [{ id: "mat_coal", n: 3 }, { id: "herb_marigold", n: 2 }] },
   { id: "recipe_ember_sword", name: "Emberforged Sword", out: "wpn_ember_sword", station: "enchanter", level: 9, inputs: [{ id: "wpn_steel_sword", n: 1 }, { id: "mat_ember_shard", n: 3 }] },
   // cooking
@@ -432,8 +460,12 @@ export const DESCRIPTIONS: Record<string, string> = {
   mat_coal: "Kingdom coal from the quarry seams. Steel wants it.",
   mat_steel: "Iron and coal, folded at Holt's anvil.",
   mat_wheat: "Kingdom wheat. Bread, if you have a fire.",
-  mat_meat: "Raw. Roast it at a campfire or any cooking fire.",
+  mat_meat: "Raw. Cook it first: it barely fills you as it is.",
   mat_hound_hide: "Black, thick, still smells of the kennel.",
+  mat_bram_heartwood: "A knot of the Warden's own heartwood, still warm. A smith could haft a hatchet from it.",
+  mat_king_marrow: "Marrow from the Grave King's thigh, black and cold. It makes a blade of iron remember a crown.",
+  wpn_heartwood_axe: "A hatchet hafted in Bram's heartwood. The grain runs with the swing.",
+  wpn_crownbreaker_axe: "Grave iron folded round the king's marrow. It splits crowns, and what wears them.",
   mat_boe_fang: "Boe's baby tooth, the size of a thumb. Holt says it would make a pick that bites black iron.",
   mat_black_iron: "The Keep's iron. It drinks the light.",
   mat_ember_shard: "A coal that remembers Ember. The enchanter can set it into steel.",
@@ -454,6 +486,11 @@ export const DESCRIPTIONS: Record<string, string> = {
   wpn_steel_greatsword: "Two hands, a long breath, a short argument.",
   wpn_ember_sword: "Steel with a coal set in the fuller. It never quite cools.",
   wpn_blackiron_sword: "Forged from the Keep's own iron. It hums near Finlay's men.",
+  wpn_ash_staff: "A length of ash with an ember stone lashed in the crook. Ember burns a little hotter through it.",
+  wpn_oak_staff: "Oak, copper-shod. The breath comes easier through it.",
+  wpn_ironwood_staff: "Ironwood that will not burn, set with an ember shard. A hedge mage's staff.",
+  wpn_amethyst_staff: "An amethyst in a cage of gold and ironwood. The fire it throws is violet at the heart.",
+  wpn_grave_staff: "Grave iron and a ruby that was a king's. Ember leaves it twice as hot.",
   wpn_fangbreaker: "Boe's fang set in steel. It bites black iron.",
   wpn_cookie_blade: "Painted wood over brass. It hums a lullaby when it hits.",
   wpn_cookie_pick: "Brass head, nursery-red haft. It breaks iron.",
@@ -471,6 +508,9 @@ export const DESCRIPTIONS: Record<string, string> = {
   cons_greater_draught: "Restores 110 health.",
   cons_rot_tonic: "Restores 25 health and clears rot.",
   cons_bread: "Restores 30 health.",
+  cons_home_flatbread: "Wheat pressed flat and charred on a campfire stone. Restores 18 health.",
+  cons_home_spit_haunch: "Boar turned slowly over a spit with marigold. Restores 70 health and fills you well.",
+  cons_home_hearth_feast: "Boar, meat, bread and herbs from the furnace. Restores 110 health and keeps you fed for a long road.",
   cons_roast: "Restores 42 health.",
   cons_stew: "Restores 75 health.",
   wpn_steel_spear: "A narrow steel point on a long ash shaft.",

@@ -211,7 +211,7 @@ export class Player {
       const btn = [...document.querySelectorAll("button")].filter(vis).map((b) => b.textContent.trim());
       const q = (s) => vis(document.querySelector(s));
       return {
-        mode: window.__veyr?.state?.().mode ?? null, btn, title: q(".vm-title"), creator: q(".vm-creator"), codein: q(".vm-codein"),
+        mode: window.__veyr?.state?.().mode ?? null, btn, title: q(".vm-title"), creator: q(".vm-creator:not(.vm-select)"), select: q(".vm-select"), codein: q(".vm-codein"),
         code: document.querySelector(".vm-bigcode b")?.textContent ?? null, err: document.querySelector(".vm-err")?.textContent ?? null,
         head: document.querySelector(".vm-panel h2")?.textContent ?? null,
       };
@@ -225,6 +225,20 @@ export class Player {
       if (b) b.click();
       return !!b;
     }, re.source);
+  }
+  /**
+   * On the character-selection screen: Play this player's own card (the card
+   * whose name matches), else false so the caller makes a character instead.
+   * The selection screen shares the creator's .vm-creator class, so it is
+   * matched on its own .vm-select marker and never through the creator branch.
+   */
+  playOwn() {
+    return this.page.evaluate((name) => {
+      const card = [...document.querySelectorAll(".vm-select .vm-card")].find((c) => c.querySelector(".vm-card-main b")?.textContent.trim() === name);
+      const b = card && [...card.querySelectorAll("button")].find((x) => !x.disabled && x.offsetParent !== null && /^Play$/.test(x.textContent.trim()));
+      if (b) b.click();
+      return !!b;
+    }, this.name);
   }
 
   /**
@@ -247,8 +261,10 @@ export class Player {
         if (every > 12) await this.page.evaluate((e) => window.__veyr.renderMin(e), every);
         return { code: this.code, ms: Date.now() - t0, joinMs: askedAt ? Date.now() - askedAt : null };
       }
-      if (asked && s.err && (code || create)) return { refused: s.err, ms: Date.now() - t0 };
-      if (s.creator) { await this.page.fill(".vm-creator input", this.name).catch(() => {}); await this.press(/^(Create|Wake in Hearthfen)$/); }
+      // a refusal can land before the Join click reports back, so a typed code counts as asked
+      if ((asked || (code && typed)) && s.err && (code || create)) return { refused: s.err, ms: Date.now() - t0 };
+      if (s.select) { if (!(await this.playOwn())) await this.press(/^New Character$/); }
+      else if (s.creator) { await this.page.fill(".vm-creator input", this.name).catch(() => {}); await this.press(/^(Create|Wake in Hearthfen)$/); }
       else if (s.codein) {
         if (!typed) { await this.page.fill(".vm-codein", code); typed = true; }
         else {

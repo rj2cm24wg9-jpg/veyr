@@ -1,0 +1,17 @@
+{"rev":"c9362fa","size":"390x844","test":"joystick partial, sprint, release","result":"PASS","evidence":{"walk":0.9345762900813028,"sprint":2.4040498867808253}}
+{"rev":"c9362fa","size":"390x844","test":"camera drag","result":"PASS","evidence":{"delta":-0.33637499999999987}}
+{"rev":"c9362fa","size":"390x844","test":"move and look multitouch","result":"PASS","evidence":{"delta":-0.33637499999999987,"distance":1.215671996204814}}
+{"rev":"c9362fa","size":"390x844","test":"slot detail","results":[{"i":1,"error":"locator.getAttribute: Timeout 60000ms exceeded.\nCall log:\n  - waiting for locator('.vm-hot-slot:nth-child(1)')\n"},{"i":2,"error":"{\"miss\":\".vm-hot-slot:nth-child(2)\"}"},{"i":3,"error":"{\"miss\":\".vm-hot-slot:nth-child(3)\"}"},{"i":4,"error":"{\"miss\":\".vm-hot-slot:nth-child(4)\"}"},{"i":5,"error":"{\"miss\":\".vm-hot-slot:nth-child(5)\"}"},{"i":6,"error":"{\"miss\":\".vm-hot-slot:nth-child(6)\"}"},{"i":7,"error":"{\"miss\":\".vm-hot-slot:nth-child(7)\"}"},{"i":8,"error":"{\"miss\":\".vm-hot-slot:nth-child(8)\"}"}]}
+{"rev":"c9362fa","size":"390x844","test":"all eight slot taps","result":"FAIL","message":"some slots did not select; see detail"}
+{"rev":"c9362fa","size":"390x844","test":"attack down/up","result":"PASS","evidence":"light1"}
+{"rev":"c9362fa","size":"390x844","test":"dodge","result":"PASS","evidence":"dodge"}
+{"rev":"c9362fa","size":"390x844","test":"block hold/release","result":"FAIL","message":"{\"held\":0.7512656123976031,\"released\":0.125462600700601}"}
+{"rev":"c9362fa","size":"390x844","test":"target lock","result":"PASS","evidence":{"x":13.276810774035585,"z":58.729923141310344,"r":0.55,"y":0.27822061512191404}}
+{"rev":"c9362fa","size":"390x844","test":"Bag and Craft","result":"FAIL","message":"{\"miss\":\".vm-grid [aria-label=\\\"Iron Sword\\\"]\"}"}
+{"rev":"c9362fa","size":"390x844","test":"Pause and Resume","result":"FAIL","message":"{\"x\":356,\"y\":78,\"w\":44,\"h\":44,\"ok\":false,\"hit\":\"vm-panel-head\"}"}
+{"rev":"c9362fa","size":"390x844","test":"Journal","result":"FAIL","message":"{\"x\":252,\"y\":78,\"w\":44,\"h\":44,\"ok\":false,\"hit\":\"vm-panel-head\"}"}
+{"rev":"c9362fa","size":"390x844","test":"Map","result":"FAIL","message":"{\"miss\":\".vm-minimap-button\"}"}
+{"rev":"c9362fa","size":"390x844","test":"NPC interaction","result":"FAIL","message":"page.evaluate: Target page, context or browser has been closed"}
+{"rev":"c9362fa","size":"390x844","test":"Ember","result":"FAIL","message":"locator.count: Target page, context or browser has been closed"}
+{"rev":"c9362fa","size":"390x844","test":"Heal","result":"FAIL","message":"page.evaluate: Target page, context or browser has been closed"}
+{"rev":"c9362fa","size":"390x844","test":"HUD screenshot","result":"FAIL","message":"cdpSession.send: Target page, context or browser has been closed"}

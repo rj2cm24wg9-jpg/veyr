@@ -69,7 +69,9 @@ export type QuestDef = {
   rewards: { xp: number; crowns: number; items: [string, number][] };
 };
 
-const EDGE = "wpn_stone_knife|wpn_copper_sword|wpn_iron_sword|wpn_iron_axe|wpn_iron_mace|wpn_iron_spear|wpn_steel_sword|wpn_steel_dagger|wpn_steel_greatsword|wpn_cookie_blade|wpn_smacko";
+/** What counts as "an edge" for The Bell Rang. The client's Tanic, castle door and objective line use the same list (rules.ts holdsEdge), so a step the server passes is never refused by the story. */
+export const EDGE_ITEMS = ["wpn_stone_knife", "wpn_copper_sword", "wpn_iron_sword", "wpn_iron_axe", "wpn_iron_mace", "wpn_iron_spear", "wpn_steel_sword", "wpn_steel_dagger", "wpn_steel_greatsword", "wpn_cookie_blade", "wpn_smacko"] as const;
+const EDGE = EDGE_ITEMS.join("|");
 
 export const QUESTS: QuestDef[] = [
   // ------------------------------------------------------------ the main road

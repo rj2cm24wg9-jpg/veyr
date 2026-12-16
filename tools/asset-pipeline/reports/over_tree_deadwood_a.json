@@ -1,0 +1,111 @@
+{
+  "name": "over_tree_deadwood_a",
+  "source": "../sources/dead_tree_trunk_02/dead_tree_trunk_02_1k.gltf",
+  "sourceUrl": "https://polyhaven.com/a/dead_tree_trunk_02",
+  "licence": "CC0-1.0",
+  "author": "Jenelle van Heerden (photography), Rico Cilliers (processing) via Poly Haven",
+  "scale": 1,
+  "stage": "/home/hatch/workspace/veyrmarch-toolkit/tools/asset-pipeline/.staging/veyr-pipe-over_tree_deadwood_a-O5w7jZ",
+  "lods": [
+    {
+      "suffix": "",
+      "blenderRatio": 0.11,
+      "maxDim": 1024,
+      "blender": {
+        "IMPORT": "objs=1 verts=46112 tris=83128 materials=1 images=3 size=4905876",
+        "DECIMATED": "objs=1 verts=6670 tris=9143 materials=1 images=3",
+        "EXPORTED": "/home/hatch/workspace/veyrmarch-toolkit/tools/asset-pipeline/.staging/veyr-pipe-over_tree_deadwood_a-O5w7jZ/blender_lod0.glb size=3322024",
+        "REIMPORT": "objs=1 verts=6651 tris=9143 materials=1 images=3"
+      },
+      "optimizeBytes": [
+        3322024,
+        2734192
+      ],
+      "optimizeTris": [
+        9143,
+        9143
+      ],
+      "shippedBytes": 2734192,
+      "shipped": "web/public/models/over_tree_deadwood_a.glb",
+      "validation": {
+        "errors": 1,
+        "allowedErrors": 1,
+        "warnings": 7,
+        "infos": 5
+      }
+    },
+    {
+      "suffix": "_lod1",
+      "blenderRatio": 0.055,
+      "maxDim": 512,
+      "blender": {
+        "IMPORT": "objs=1 verts=46112 tris=83128 materials=1 images=3 size=4905876",
+        "DECIMATED": "objs=1 verts=3705 tris=4571 materials=1 images=3",
+        "EXPORTED": "/home/hatch/workspace/veyrmarch-toolkit/tools/asset-pipeline/.staging/veyr-pipe-over_tree_deadwood_a-O5w7jZ/blender_lod1.glb size=3198336",
+        "REIMPORT": "objs=1 verts=3643 tris=4571 materials=1 images=3"
+      },
+      "optimizeBytes": [
+        3198336,
+        750076
+      ],
+      "optimizeTris": [
+        4571,
+        4571
+      ],
+      "shippedBytes": 750076,
+      "shipped": "web/public/models/over_tree_deadwood_a_lod1.glb",
+      "validation": {
+        "errors": 1,
+        "allowedErrors": 1,
+        "warnings": 7,
+        "infos": 5
+      }
+    },
+    {
+      "suffix": "_lod2",
+      "blenderRatio": 0.0275,
+      "maxDim": 256,
+      "blender": {
+        "IMPORT": "objs=1 verts=46112 tris=83128 materials=1 images=3 size=4905876",
+        "DECIMATED": "objs=1 verts=2126 tris=2285 materials=1 images=3",
+        "EXPORTED": "/home/hatch/workspace/veyrmarch-toolkit/tools/asset-pipeline/.staging/veyr-pipe-over_tree_deadwood_a-O5w7jZ/blender_lod2.glb size=3132136",
+        "REIMPORT": "objs=1 verts=2003 tris=2285 materials=1 images=3"
+      },
+      "optimizeBytes": [
+        3132136,
+        214092
+      ],
+      "optimizeTris": [
+        2285,
+        2285
+      ],
+      "shippedBytes": 214092,
+      "shipped": "web/public/models/over_tree_deadwood_a_lod2.glb",
+      "validation": {
+        "errors": 1,
+        "allowedErrors": 1,
+        "warnings": 7,
+        "infos": 5
+      }
+    },
+    {
+      "suffix": "_impostor",
+      "blender": null,
+      "optimizeBytes": null,
+      "optimizeTris": [
+        null,
+        2
+      ],
+      "shippedBytes": 45340,
+      "shipped": "web/public/models/over_tree_deadwood_a_impostor.glb",
+      "validation": {
+        "errors": 1,
+        "allowedErrors": 1,
+        "warnings": 2,
+        "infos": 3
+      }
+    }
+  ],
+  "sourceBytes": 4905876,
+  "sourcePackedBytes": 4905876
+}

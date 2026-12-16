@@ -1,0 +1,13 @@
+entered 29aaf76 { fixed: true, hold: true, simMs: 49966.66666666512 }
+node:internal/modules/run_main:123
+    triggerUncaughtException(
+    ^
+
+page.evaluate: Target page, context or browser has been closed
+    at V (/home/ubuntu/repos/veyr-hud-overhaul/web/scripts/lib/harness.mjs:41:32)
+    at fix (/home/ubuntu/audit/veyr-slice3/touch.mjs:26:30)
+    at /home/ubuntu/audit/veyr-slice3/touch.mjs:106:9 {
+  log: []
+}
+
+Node.js v22.23.5

@@ -37,7 +37,7 @@ export const BOSSES: Record<string, BossDef> = {
   },
   bram: {
     id: "bram", name: "Bram, Warden of the Giant Forest", title: "The trees lean in. He was a man once.", zone: "over", x: 40, z: 114, r: 10, reach: 30,
-    hp: 600, scale: 0.6, xp: 700, crowns: 150, rewards: [["wpn_bram_maul", 1]], flag: "bram", music: "boss_boe",
+    hp: 600, scale: 0.6, xp: 700, crowns: 150, rewards: [["wpn_bram_maul", 1], ["mat_bram_heartwood", 1]], flag: "bram", music: "boss_boe",
   },
   finlay: {
     id: "finlay", name: "Finlay, Captain of the March", title: "He is already here. He is furious you are late.", zone: "keep", x: 0, z: 124, r: 16, reach: 36,
@@ -48,7 +48,7 @@ export const BOSSES: Record<string, BossDef> = {
   grave_king: {
     id: "grave_king", name: "The Grave King", title: "The court kneels. The femurs creak. He stands.", zone: "citadel", x: 0, z: 112, r: 16, reach: 36,
     hp: 2600, scale: 0.65, xp: 4200, crowns: 1000,
-    rewards: [["wpn_grave_blade", 1], ["wpn_soulbreaker_pick", 1], ["key_crown_shard", 1]],
+    rewards: [["wpn_grave_blade", 1], ["wpn_soulbreaker_pick", 1], ["key_crown_shard", 1], ["mat_king_marrow", 1]],
     flag: "grave_king", music: "boss_grave",
   },
 };

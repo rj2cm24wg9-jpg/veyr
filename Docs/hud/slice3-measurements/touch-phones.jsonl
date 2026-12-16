@@ -1,0 +1,26 @@
+{"rev":"29aaf76","size":"390x844","test":"joystick partial, sprint, release","result":"PASS","evidence":{"walk":0.9345762900813028,"sprint":2.4040498867808253}}
+{"rev":"29aaf76","size":"390x844","test":"camera drag","result":"PASS","evidence":{"delta":-0.33637499999999987}}
+{"rev":"29aaf76","size":"390x844","test":"move and look multitouch","result":"PASS","evidence":{"delta":-0.33637499999999987,"distance":1.215671996204814}}
+{"rev":"29aaf76","size":"390x844","test":"slot detail","results":[{"i":1,"target":[38,44],"label":"Iron Mace (slot 1)","selected":"true","count":8},{"i":2,"target":[38,44],"label":"Iron Spear (slot 2)","selected":"true","count":8},{"i":3,"target":[38,44],"label":"Iron Sword (slot 3)","selected":"true","count":8},{"i":4,"target":[38,44],"label":"Copper Sword (slot 4)","selected":"true","count":8},{"i":5,"target":[38,44],"label":"Stone Knife (slot 5)","selected":"true","count":8},{"i":6,"target":[38,44],"label":"Iron Axe (slot 6)","selected":"true","count":8},{"i":7,"target":[38,44],"label":"Copper Pick (slot 7)","selected":"true","count":8},{"i":8,"target":[38,44],"label":"Stone Pick (slot 8)","selected":"true","count":8}]}
+{"rev":"29aaf76","size":"390x844","test":"all eight slot taps","result":"PASS","evidence":8}
+{"rev":"29aaf76","size":"390x844","test":"attack down/up","result":"PASS","evidence":"light1"}
+{"rev":"29aaf76","size":"390x844","test":"dodge","result":"PASS","evidence":"dodge"}
+{"rev":"29aaf76","size":"390x844","test":"block hold/release","result":"PASS","evidence":{"held":0.751265647488141,"released":2.5844055449935937}}
+{"rev":"29aaf76","size":"390x844","test":"target lock","result":"PASS","evidence":{"x":12.294144022689332,"z":58.16388775014079,"r":0.55,"y":0.23243368305199794}}
+{"rev":"29aaf76","size":"390x844","test":"Bag and Craft","result":"PASS","evidence":{"craft":true,"equip":true}}
+{"rev":"29aaf76","size":"390x844","test":"Pause and Resume","result":"PASS"}
+{"rev":"29aaf76","size":"390x844","test":"Journal","result":"PASS"}
+{"rev":"29aaf76","size":"390x844","test":"Map","result":"PASS"}
+{"rev":"29aaf76","size":"390x844","test":"NPC interaction","result":"PASS","evidence":"Talk · Tanic"}
+{"rev":"29aaf76","size":"390x844","test":"Ember","result":"PASS","evidence":"cast"}
+{"rev":"29aaf76","size":"390x844","test":"Heal","result":"PASS","evidence":{"before":99,"after":100}}
+{"rev":"29aaf76","size":"390x844","test":"HUD screenshot","result":"PASS","evidence":"390x844"}
+{"rev":"29aaf76","size":"844x390","test":"joystick partial, sprint, release","result":"PASS","evidence":{"walk":0.934665057932384,"sprint":2.4040498867808253}}
+{"rev":"29aaf76","size":"844x390","test":"camera drag","result":"PASS","evidence":{"delta":-0.33637499999999987}}
+{"rev":"29aaf76","size":"844x390","test":"move and look multitouch","result":"PASS","evidence":{"delta":-0.33637499999999987,"distance":1.215671996204814}}
+{"rev":"29aaf76","size":"844x390","test":"slot detail","results":[{"i":1,"target":[38,44],"label":"Iron Mace (slot 1)","selected":"true","count":8},{"i":2,"target":[38,44],"label":"Iron Spear (slot 2)","selected":"true","count":8},{"i":3,"target":[38,44],"label":"Iron Sword (slot 3)","selected":"true","count":8},{"i":4,"target":[38,44],"label":"Copper Sword (slot 4)","selected":"true","count":8},{"i":5,"target":[38,44],"label":"Stone Knife (slot 5)","selected":"true","count":8},{"i":6,"target":[38,44],"label":"Iron Axe (slot 6)","selected":"true","count":8},{"i":7,"target":[38,44],"label":"Copper Pick (slot 7)","selected":"true","count":8},{"i":8,"target":[38,44],"label":"Stone Pick (slot 8)","selected":"true","count":8}]}
+{"rev":"29aaf76","size":"844x390","test":"all eight slot taps","result":"PASS","evidence":8}
+{"rev":"29aaf76","size":"844x390","test":"attack down/up","result":"FAIL","message":"page.evaluate: Target page, context or browser has been closed"}
+{"rev":"29aaf76","size":"844x390","test":"dodge","result":"FAIL","message":"page.evaluate: Target page, context or browser has been closed"}
+{"rev":"29aaf76","size":"844x390","test":"block hold/release","result":"FAIL","message":"page.evaluate: Target page, context or browser has been closed"}
+{"rev":"29aaf76","size":"844x390","test":"target lock","result":"FAIL","message":"page.evaluate: Target page, context or browser has been closed"}

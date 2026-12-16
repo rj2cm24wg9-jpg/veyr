@@ -88,7 +88,7 @@ try {
   }
   const m1 = await music();
   check(fought && m1.track === "war_of_the_veyrmarch", `a fight brings in War of the Veyrmarch (${desc(m1)})`);
-  await page.waitForTimeout(6000);
+  await alone();
   const m2 = await music();
   const on2 = sounding(m2);
   check(m2.starts.war_of_the_veyrmarch === war0 + 1 && on2.length === 1 && on2[0].id === "war_of_the_veyrmarch", `it is the only piece sounding and was started once (${desc(m2)})`);
@@ -116,21 +116,23 @@ try {
   const m4 = await music();
   check(intro && king && m4.track === "the_grave_kings_awakening", `the Grave King's piece begins with his entrance (boss ${JSON.stringify((await V("bossState", "grave_king"))?.st)}; ${desc(m4)})`);
   await page.waitForTimeout(8000);
+  await alone();
   const m5 = await music();
   const on5 = sounding(m5);
   check(on5.length === 1 && on5[0].id === "the_grave_kings_awakening" && m5.starts.the_grave_kings_awakening === 1, `it is the only piece sounding and was started once (${desc(m5)})`);
   await shot("grave-king");
 
-  phase("boe: synthesised theme");
-  // another boss: no recorded piece, the synthesised theme has him
+  phase("boe: recorded boss piece");
+  // another boss: the recorded boss piece (AUDIO-02), not his synthesised theme; the Grave King's piece stays his alone
   await V("loadZone", "kennel");
   await page.waitForTimeout(400);
   await V("teleport", OX.kennel, 107, "kennel");
   await V("face", 0);
   await until(() => { const b = window.__veyr.bossState("boe"); return !!b && b.st !== "idle" && b.st !== "intro"; });
-  const quiet = (await cueIs(null)) && (await until(() => window.__veyr.theme() === "boe", null, 60000));
+  const boss = await cueIs("boss", 60000);
+  await alone();
   const m6 = await music();
-  check(quiet && m6.track === null && (await V("theme")) === "boe", `Boe keeps his synthesised theme and no recorded piece sounds (theme ${await V("theme")}; ${desc(m6)})`);
+  check(boss && m6.track === "cc0_sinister_boss_appears" && sounding(m6).length === 1 && (await V("theme")) !== "boe", `Boe gets the recorded boss piece, not his synthesised theme (theme ${await V("theme")}; ${desc(m6)})`);
   check(m6.starts.the_grave_kings_awakening === 1, "the Grave King's piece was not started for another boss");
   phase("done");
 } catch (e) { fails.push("harness: " + e.message); console.log(`FAIL harness in phase "${phaseName}": ` + e.message); }

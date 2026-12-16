@@ -28,6 +28,12 @@ Basis: owner's library-plus-Terms policy decision of 11 Dec 2026 14:38 plus Mesh
 
 - shared_player_archer_a.glb — the player hero (local player and remote players): Meshy low-poly archer, Blender-decimated 8,088 → 4,043 tris, one 2048 px texture re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres; 11 Mixamo clips (Idle_6, Idle_11, Walking, Running, Dead, Double_Combo_Attack, Left_Slash, Right_Hand_Sword_Slash, Draw_and_Shoot_from_Back, Fall_Dead_from_Abdominal_Injury, dying_backwards). Local player wears it as the RealSkin (engine/realskin.ts retarget); remote players use engine/models.ts (loadMeshyPlayer / makeMeshyPlayer / poseMeshyPlayer) and play/remote.ts dress.
 
+## 3D models — Meshy (CC BY 4.0) — WORLD-ENV-01
+
+Model created with Meshy – CC BY 4.0 License
+
+- shared_building_stone_bridge.glb — two crenellated stone battlement stretches on the Dark Mire causeway, approaching the Black Keep; hidden on Low.
+
 ## 3dassets.dev, "Swords, Shields and Melee Arms" (CC0 1.0)
 
 Not required by the licence; credited anyway. AI-generated models (Muse Spark via T3 Code), pack licence label "CC0 1.0 Universal",
@@ -54,4 +60,43 @@ Basis: owner's library-plus-Terms policy decision of 11 Dec 2026 14:38 plus Mesh
 | `web/public/models/over_rock_boulder_crystal.glb` | Crystal-studded boulders, overworld scatter |
 | `web/public/models/over_prop_well_wishing.glb` | Wishing well, Hearthfen |
 
+## 3D models — Meshy (CC BY 4.0) — batch MESHY-NPC-02
+
+Model created with Meshy – CC BY 4.0 License
+
+Basis: owner's library-plus-Terms policy decision of 11 Dec 2026 14:38 plus Meshy's Terms, not per-file proof (`Docs/art/evidence/meshy-licence-decision-2026-12-11.md`). Source URL and author per file: unknown. Seven models were decimated in Blender to the 12,000-tri npc gate (three rigged, with rigs and clips kept; four static); the four T-posed models had their arms lowered in Blender before shipping; all fifteen were rescaled to metres, stood on y = 0, and re-encoded to 1024 px KTX2 (see `web/scripts/build-meshy-npc.mjs`).
+
+| File | Use |
+| --- | --- |
+| `web/public/models/shared_npc_forger_a.glb` | Walking body of Brannoc the Armourer (Harrenvale), own clips |
+| `web/public/models/shared_npc_mouser_a.glb` | Walking body of Harl the Villager (Hearthfen), own clips |
+| `web/public/models/shared_npc_miner_a.glb` | Walking body of Old Mabry (Hearthfen), own clips |
+| `web/public/models/shared_npc_lumber_a.glb` | Walking body of Aldo the Farmer (Harrenvale), own clips |
+| `web/public/models/shared_npc_outrider_a.glb` | Walking body of Hob the Carter (Harrenvale), own clips |
+| `web/public/models/shared_npc_barmaid_a.glb` | Barmiad behind the Gilded Ox trestle (Harrenvale), static |
+| `web/public/models/shared_npc_ironforger_a.glb` | Smith at Holt's smithy (Harrenvale), static |
+| `web/public/models/shared_npc_warden_a.glb` | Warden at the west gate (Harrenvale), static |
+| `web/public/models/shared_npc_ironbound_a.glb` | Smith at Brannoc's armoury (Harrenvale), static |
+| `web/public/models/shared_npc_friar_a.glb` | Friar by the Church of the March (Harrenvale), static |
+| `web/public/models/shared_npc_jovial_a.glb` | Craftsman in Tanic's workshop lane (Hearthfen), static |
+| `web/public/models/shared_npc_weary_a.glb` | Peasant on the forge road (Hearthfen), static |
+| `web/public/models/shared_npc_maiden_a.glb` | Villager by the well lane (Hearthfen), static |
+| `web/public/models/shared_npc_forest_a.glb` | Villager at the forest edge (Hearthfen), static |
+| `web/public/models/shared_npc_apprentice_a.glb` | Apprentice at the forest edge (Hearthfen), static |
+
 Other third-party assets are listed in `THIRD-PARTY-NOTICES.md`.
+
+## 3D models — Meshy (CC BY 4.0) — batch WEAPONS-01 / 02
+
+Model created with Meshy – CC BY 4.0 License
+
+Basis: owner's library-plus-Terms policy decision of 11 Dec 2026 14:38 plus Meshy's Terms, not per-file proof (`Docs/art/evidence/meshy-licence-decision-2026-12-11.md`). Source URL and author per file: unknown.
+
+| File | Use |
+| --- | --- |
+| `web/public/models/shared_weapon_sword_longsword.glb` | Iron Sword, held by the player |
+| `web/public/models/shared_weapon_mace_dragon.glb` | Iron Mace, held by the player (handle straightened in Blender 5.3.0) |
+| `web/public/models/shared_weapon_spear_stonetipped.glb` | Iron Spear, held by the player |
+| `web/public/models/shared_weapon_sword_oathblade_rusted.glb` | Steel Sword, held/stowed by the player |
+| `web/public/models/shared_tool_axe_hatchet_ironfang.glb` | Iron Axe, held/stowed by the player (grip straightened in Blender 5.3.0) |
+| `web/public/models/shared_tool_pickaxe_copperfang.glb` | Fangbreaker Pickaxe, held/stowed by the player |

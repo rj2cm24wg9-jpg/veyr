@@ -30,7 +30,7 @@ Do not add the file to `ASSET_GATE_EXCEPTIONS.json`. If the gate fails, fix the 
 | `budget` | LOD0 triangles over the class limit; any texture edge over 2048 px, embedded or standalone |
 | `lod` | A `far` model without `_lod1`, `_lod2` and `_impostor` files beside it; a `_lod1`, `_lod2` or `_impostor` file with no LOD0 `.glb` beside it; a LOD that is not lighter than the one before; a model with no `placement`; a tree that is not `far` |
 | `ktx2` | A texture embedded in a `.glb` that is not `image/ktx2`; a `texture` file that is not a KTX2 file |
-| `naming` | A model, impostor or texture whose name is not `region_family_name_variant` in lower case. Region is a zone id (`over`, `castle`, `kingdom`, `hunt`, `kennel`, `mire`, `keep`, `waste`, `citadel`) or `shared`. LOD files add `_lod0`, `_lod1`, `_lod2` or `_impostor` |
+| `naming` | A model, impostor or texture whose name is not `region_family_name_variant` in lower case; `variant` may contain multiple underscore-separated words. Region is a zone id (`over`, `castle`, `kingdom`, `hunt`, `kennel`, `mire`, `keep`, `waste`, `citadel`) or `shared`. LOD files add `_lod0`, `_lod1`, `_lod2` or `_impostor` |
 | `pivot` | Unskinned models only: lowest point more than 0.05 m from y = 0, or largest extent outside 0.05–100 m (not exported in metres) |
 
 | Class | Formats | LOD0 triangles |

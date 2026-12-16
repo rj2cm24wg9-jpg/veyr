@@ -1,8 +1,6 @@
 import * as THREE from "three";
 import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
 import { GTAOPass } from "three/examples/jsm/postprocessing/GTAOPass.js";
-import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
-import { TexturePass } from "three/examples/jsm/postprocessing/TexturePass.js";
 import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 
@@ -33,22 +31,27 @@ const GradeShader = {
     varying vec2 vUv;
     void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
   fragmentShader: /* glsl */ `
+    #include <tonemapping_pars_fragment>
     uniform sampler2D tDiffuse; uniform vec3 uTint; uniform float uSat; uniform float uContrast;
     uniform float uVignette; uniform float uLift; uniform float uFlash; uniform vec3 uFlashColor; uniform float uTime;
     uniform vec2 uSun; uniform float uRays; uniform vec3 uRayColor; uniform vec2 uPx; uniform float uSharp;
     varying vec2 vUv;
+    vec4 displaySample(vec2 uv) {
+      vec3 rgb = ACESFilmicToneMapping(texture2D(tDiffuse, uv).rgb);
+      return sRGBTransferOETF(vec4(rgb, 1.0));
+    }
     float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)) + uTime) * 43758.5453); }
     void main() {
-      vec4 c = texture2D(tDiffuse, vUv);
+      vec4 c = displaySample(vUv);
       vec2 d = vUv - 0.5;
       // lens: the faintest colour fringe toward the corners
       float edge = dot(d, d);
       vec2 ca = d * edge * 0.0022;
-      c.r = texture2D(tDiffuse, vUv - ca).r;
-      c.b = texture2D(tDiffuse, vUv + ca).b;
+      c.r = displaySample(vUv - ca).r;
+      c.b = displaySample(vUv + ca).b;
       // unsharp mask: put back the crispness bloom and resampling take away
-      vec3 blur = (texture2D(tDiffuse, vUv + vec2(uPx.x, 0.0)).rgb + texture2D(tDiffuse, vUv - vec2(uPx.x, 0.0)).rgb
-        + texture2D(tDiffuse, vUv + vec2(0.0, uPx.y)).rgb + texture2D(tDiffuse, vUv - vec2(0.0, uPx.y)).rgb) * 0.25;
+      vec3 blur = (displaySample(vUv + vec2(uPx.x, 0.0)).rgb + displaySample(vUv - vec2(uPx.x, 0.0)).rgb
+        + displaySample(vUv + vec2(0.0, uPx.y)).rgb + displaySample(vUv - vec2(0.0, uPx.y)).rgb) * 0.25;
       c.rgb += (c.rgb - blur) * uSharp;
       // light shafts: march toward the sun, gathering whatever bright sky is not hidden.
       // PERF-01: 16 steps, not 22 — the shafts are soft and wide, so the shorter march reads the
@@ -58,11 +61,11 @@ const GradeShader = {
         vec2 p = vUv + stepv * h(vUv * 331.0);
         float acc = 0.0; float w = 1.0;
         for (int i = 0; i < 16; i++) {
-          vec3 s = texture2D(tDiffuse, clamp(p, 0.0, 1.0)).rgb;
+          vec3 s = displaySample(clamp(p, 0.0, 1.0)).rgb;
           acc += smoothstep(0.72, 1.0, dot(s, vec3(0.2126, 0.7152, 0.0722))) * w;
           w *= 0.95; p += stepv;
         }
-        float near = smoothstep(1.1, 0.0, length((vUv - uSun) * vec2(1.6, 1.0)));
+        float near = 1.0 - smoothstep(0.0, 1.1, length((vUv - uSun) * vec2(1.6, 1.0)));
         c.rgb += uRayColor * acc / 16.0 * uRays * near;
       }
       vec3 col = c.rgb * uTint;
@@ -78,17 +81,16 @@ const GradeShader = {
       // split tone: cool the shadows a touch, warm the highlights
       float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
       col += mix(vec3(-0.012, 0.0, 0.02), vec3(0.018, 0.008, -0.016), smoothstep(0.15, 0.85, lum));
-      float v = smoothstep(0.85, 0.2, length(d * vec2(1.15, 1.0)));
+      float v = 1.0 - smoothstep(0.2, 0.85, length(d * vec2(1.15, 1.0)));
       col *= mix(1.0 - uVignette, 1.0, v);
       col = mix(col, uFlashColor, uFlash * (1.0 - v * 0.6));
       col += (h(vUv * 917.0) - 0.5) * 0.012;
-      gl_FragColor = vec4(clamp(col, 0.0, 1.0), c.a);
+      gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
     }`,
 };
 
 /**
- * Bloom, colour grade, vignette and a soft damage flash. Only runs on High quality:
- * phones on Medium and Low draw straight to the screen.
+ * Bloom, colour grade, vignette and a soft damage flash for Medium and High.
  */
 export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) {
   const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType }));
@@ -96,7 +98,24 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
   const depth = new THREE.DepthTexture(1, 1);
   const sceneRT = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4, depthTexture: depth });
   const overlayRT = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
-  const input = new TexturePass(sceneRT.texture);
+  const input = new ShaderPass(new THREE.ShaderMaterial({
+    uniforms: { tDiffuse: { value: sceneRT.texture } },
+    vertexShader: GradeShader.vertexShader,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D tDiffuse;
+      varying vec2 vUv;
+      float finiteRGB(float c) {
+        return c >= 0.0 && c <= 65504.0 ? c : 0.0;
+      }
+      void main() {
+        vec3 c = texture2D(tDiffuse, vUv).rgb;
+        gl_FragColor = vec4(finiteRGB(c.r), finiteRGB(c.g), finiteRGB(c.b), 1.0);
+      }`,
+    depthTest: false,
+    depthWrite: false,
+  }), "");
+  const renderInput = input.render.bind(input);
+  input.render = (r, write, read, dt, masked) => renderInput(r, input.needsSwap ? write : read, read, dt, masked);
   composer.addPass(input);
   const ao = new GTAOPass(scene, camera, 1, 1);
   ao.setGBuffer(depth);
@@ -106,9 +125,9 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
   composer.addPass(ao);
   const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), DEFAULT_GRADE.bloom, 0.62, 0.8);
   composer.addPass(bloom);
-  const output = new OutputPass();
-  composer.addPass(output);
   const grade = new ShaderPass(GradeShader);
+  grade.material.toneMapped = false;
+  grade.needsSwap = false;
   composer.addPass(grade);
   const u = grade.uniforms as typeof GradeShader.uniforms;
   const target = { ...DEFAULT_GRADE };
@@ -116,15 +135,22 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
   let flash = 0;
   let rays = 0;
   let bloomScale = 0.5;
-  let overlay: ((color: THREE.Texture, depth: THREE.DepthTexture, camera: THREE.Camera, target: THREE.WebGLRenderTarget) => void) | null = null;
+  let overlay: ((color: THREE.Texture, depth: THREE.DepthTexture, camera: THREE.Camera, target: THREE.WebGLRenderTarget) => boolean) | null = null;
   let weather: WeatherGrade = {};
   return {
     enabled: false,
     /** the composer's passes in order, named for the per-pass counter (engine/perfhud.ts) */
-    passes: (): [string, object][] => [["input", input], ["gtao", ao], ["bloom", bloom], ["output", output], ["grade", grade]],
+    passes: (): [string, object][] => [["input", input], ["gtao", ao], ["bloom", bloom], ["grade", grade]],
     /** Medium runs a lighter chain: quarter-res bloom, no light shafts, no ambient occlusion. */
     setLite(lite: boolean) {
+      const samples = lite ? 2 : 4;
+      if (sceneRT.samples !== samples) {
+        sceneRT.dispose();
+        sceneRT.samples = samples;
+      }
+      if (lite && !this.lite) composer.writeBuffer.dispose();
       ao.enabled = !lite;
+      input.needsSwap = !lite;
       bloomScale = lite ? 0.25 : 0.5;
       u.uSharp.value = lite ? 0.2 : 0.35;
       this.lite = lite;
@@ -139,13 +165,13 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
     setSize(w: number, h: number, pr: number) {
       composer.setPixelRatio(pr);
       composer.setSize(w, h);
+      bloom.setSize(Math.max(1, Math.floor(w * pr * bloomScale * 2)), Math.max(1, Math.floor(h * pr * bloomScale * 2)));
       sceneRT.setSize(Math.floor(w * pr), Math.floor(h * pr));
       overlayRT.setSize(Math.floor(w * pr), Math.floor(h * pr));
       ao.setSize(Math.floor(w * pr * 0.5), Math.floor(h * pr * 0.5));
-      bloom.resolution.set(w * pr * bloomScale, h * pr * bloomScale);
       u.uPx.value.set(1 / (w * pr), 1 / (h * pr));
     },
-    setOverlay(fn: ((color: THREE.Texture, depth: THREE.DepthTexture, camera: THREE.Camera, target: THREE.WebGLRenderTarget) => void) | null) {
+    setOverlay(fn: typeof overlay) {
       overlay = fn;
     },
     setGrade(g: Grade) {
@@ -173,10 +199,9 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
       u.uTime.value = (u.uTime.value + dt) % 100;
       renderer.setRenderTarget(sceneRT);
       renderer.render(scene, camera);
-      input.map = sceneRT.texture;
-      if (overlay) {
-        overlay(sceneRT.texture, depth, camera, overlayRT);
-        input.map = overlayRT.texture;
+      input.uniforms.tDiffuse.value = sceneRT.texture;
+      if (overlay?.(sceneRT.texture, depth, camera, overlayRT)) {
+        input.uniforms.tDiffuse.value = overlayRT.texture;
       }
       renderer.setRenderTarget(null);
       composer.render(dt);

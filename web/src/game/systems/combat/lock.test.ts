@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { screenX, switchTarget, type Foe } from "./lock.ts";
+import { bindingIssue, codes, isNativeControlKey, parseBindings } from "../../bindings.ts";
 
 const P = { x: 0, z: 0 };
 // camera yaw 0 looks along +z; screen right is -x (the movement code's convention)
@@ -55,5 +56,45 @@ test("with no held foe (or one not in the list) nothing switches", () => {
 test("Game.ts binds Z/X, the wheel and a right-stick flick to a switch that only acts while locked", () => {
   const src = readFileSync(new URL("../../Game.ts", import.meta.url), "utf8");
   assert.ok(src.includes("switchTarget(") && src.includes('"lockLeft"') && src.includes('"lockRight"'));
-  assert.ok(src.includes('e.code === "KeyZ"') && src.includes('e.code === "KeyX"') && src.includes('addEventListener("wheel"'));
+  assert.deepEqual(codes("lockLeft", {}), ["KeyZ"]);
+  assert.deepEqual(codes("lockRight", {}), ["KeyX"]);
+  assert.ok(src.includes('matches("lockLeft", e.code)') && src.includes('matches("lockRight", e.code)') && src.includes('addEventListener("wheel"'));
+});
+
+test("keyboard defaults retain alternate keys and custom bindings replace them", () => {
+  assert.deepEqual(codes("forward", {}), ["KeyW", "ArrowUp"]);
+  assert.deepEqual(codes("forward", { forward: "KeyU" }), ["KeyU"]);
+});
+
+test("keyboard conflicts follow gameplay contexts and preserve reserved shortcuts", () => {
+  assert.equal(bindingIssue("place", "KeyE", {}), "");
+  assert.equal(bindingIssue("lockRight", "KeyX", {}), "");
+  assert.match(bindingIssue("place", "KeyW", {}), /Move forward/);
+  assert.match(bindingIssue("attack", "Digit2", {}), /reserved/);
+  assert.match(bindingIssue("attack", "KeyR", {}), /reserved/);
+});
+
+test("keyboard storage restores valid changes and discards invalid bindings", () => {
+  assert.deepEqual(parseBindings('{"attack":"KeyU","bag":"Digit2","unknown":"KeyP"}'), { attack: "KeyU" });
+  assert.deepEqual(parseBindings('{"forward":"Escape","attack":"KeyW"}'), {});
+  assert.deepEqual(parseBindings("not json"), {});
+});
+
+test("Space and Enter activate menu controls but do not steal gameplay bindings from the HUD", () => {
+  const element = (tagName: string, isContentEditable = false) => ({ tagName, isContentEditable, closest: () => null });
+  const canvas = element("CANVAS");
+  const button = element("BUTTON");
+  for (const code of ["Space", "Enter", "NumpadEnter"]) {
+    assert.equal(isNativeControlKey(code, false, button, null), true);
+    assert.equal(isNativeControlKey(code, false, canvas, button), true);
+    assert.equal(isNativeControlKey(code, true, button, button), false);
+    assert.equal(isNativeControlKey(code, true, canvas, null), false);
+    assert.equal(isNativeControlKey(code, true, { ...button, closest: () => canvas as unknown as Element }, null), true);
+    for (const control of ["INPUT", "SELECT", "TEXTAREA"].map(tag => element(tag)).concat(element("DIV", true))) {
+      assert.equal(isNativeControlKey(code, true, control, null), true);
+      assert.equal(isNativeControlKey(code, true, canvas, control), true);
+    }
+  }
+  assert.equal(isNativeControlKey("Escape", false, button), false);
+  assert.ok(codes("dodge", {}).includes("Space"));
 });

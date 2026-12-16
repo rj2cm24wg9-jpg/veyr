@@ -68,6 +68,7 @@ import { buildOverworld, type NodeDef, type Overworld } from "./world/overworld"
 import { buildMeshy20 } from "./world/meshy20";
 import { buildBirchGroves } from "./world/birch_groves";
 import { buildMeshyNpc02 } from "./world/meshy-npc02";
+import { buildMeshyEnv01 } from "./world/meshy-env01";
 import { heldModels } from "./play/weapons";
 import type { SeamNode } from "./world/nodes";
 import { ZONE_BUILDERS, type ZoneBuild, type ZoneEnv } from "./world/zone";
@@ -1994,6 +1995,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       quality,
     );
     buildMeshyNpc02(world.root, world.groundAt, world.col, quality, "over");
+    buildMeshyEnv01(world.root, world.groundAt, world.col, quality);
     zones.set("over", { root: world.root, groundAt: world.groundAt, blocked: world.inRiver, fires: world.fires, lamps: world.lamps, glows: [], nodes: world.nodes, anchors: world.anchors });
     loading = 0.6;
     push();

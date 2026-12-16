@@ -15,7 +15,7 @@ import { BUILD, BUILD_LIMIT, GRID_Z, PLOT, WORLD_BOUNDS, emptyHomestead, pieceKe
 import { MARKS, makerHeal, makerPct, markRank } from "../src/game/data/marks.ts";
 import { ORES, SEAMS, seamDrops } from "../src/game/data/mining.ts";
 import { LEVEL_CAP, LEVEL_XP, MOB_XP, levelOf, statsFor } from "../src/game/data/progression.ts";
-import { QUESTS } from "../src/game/data/quests.ts";
+import { EDGE_ITEMS, QUESTS } from "../src/game/data/quests.ts";
 import { MOB_SPAWNS, NODE_DEFS, WORLD_FLAGS } from "../src/game/data/world.ts";
 import { PORTALS, SHRINES, STATIONS, ZONES } from "../src/game/data/zones.ts";
 
@@ -3845,4 +3845,44 @@ test("MP-10 two players go down to the Wasteland online and finish The Grave Kin
   const back = PORTALS.find((p) => p.id === "citadel_waste_back");
   await place(b.c.id, w.id, "citadel", back.x, back.z - 2, { ago: 1 });
   assert.equal((await beat(b, "waste", back.tx, back.tz)).ok, true);
+});
+
+// ---- starter: the first quest from a bare character, alone and in a shared world
+test("starter: a new character makes a knife from the world's flint and wood and finishes The Bell Rang, alone and in a shared world", async () => {
+  const solo = await setup("Newcomer");
+  const second = await joiner(solo.w, "Newcomer2");
+  for (const s of [solo, second]) {
+    await place(s.c.id, solo.w.id, "over", 1.5, -22);
+    const quest = (op) => call("vm_quest", { ...s.args, p_quest: "q_bell", p_op: op });
+    const gather = async (node) => {
+      await db.exec(`update vm_characters set flags = flags - 'gather_at' where id = '${s.c.id}'`);
+      return call("vm_gather", { ...s.args, p_node: node });
+    };
+    assert.equal((await me(s)).items.some((i) => i.def.startsWith("wpn_") && i.def !== "wpn_fists"), false, "a new character starts without an edge");
+    await quest("start");
+    await call("vm_char_flag", { ...s.p, p_char: s.c.id, p_flag: "talked" });
+    assert.equal((await quest("step")).step, 1);
+    await assert.rejects(quest("step"), /not yet/, "no edge yet");
+    // no hatchet or axe is needed for the starter wood
+    const node = second === s ? "flint_1" : "flint_0";
+    await gather(node); await gather(node);
+    await gather(second === s ? "wood_1" : "wood_0");
+    const made = await call("vm_craft", { ...s.args, p_recipe: "recipe_stone_knife", p_station: "hand" });
+    assert.equal(made.made, "wpn_stone_knife");
+    assert.equal((await quest("step")).step, 2);
+    await call("vm_char_flag", { ...s.p, p_char: s.c.id, p_flag: "ember" });
+    assert.equal((await quest("step")).done, true);
+  }
+});
+
+test("starter: each weapon the edge step lists passes it on the server", async () => {
+  for (const def of EDGE_ITEMS) {
+    const s = await setup("Edge");
+    await give(s.c.id, def);
+    const quest = (op) => call("vm_quest", { ...s.args, p_quest: "q_bell", p_op: op });
+    await quest("start");
+    await call("vm_char_flag", { ...s.p, p_char: s.c.id, p_flag: "talked" });
+    assert.equal((await quest("step")).step, 1, def);
+    assert.equal((await quest("step")).step, 2, def + " passes the edge step");
+  }
 });

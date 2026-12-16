@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { QUESTS, QUEST_BY_ID } from "../data/quests.ts";
+import { EDGE_ITEMS, QUESTS, QUEST_BY_ID } from "../data/quests.ts";
+import { holdsEdge } from "../rules.ts";
 import { ITEMS } from "../data/items.ts";
 import { NODE_DEFS, MOB_LOOT, MOB_SPAWNS } from "../data/world.ts";
 import { PORTALS, ZONES, SHRINES, STATIONS } from "../data/zones.ts";
@@ -498,4 +499,16 @@ test("The Bells of Ashenhollow references are valid", () => {
   for (const [id] of [...q_ashen.rewards.items, ...q_ashen_truth.rewards.items, ...q_ashen_mercy.rewards.items]) {
     assert.ok(ITEMS[id], `Unknown reward item ${id}`);
   }
+});
+
+test("starter: every edge The Bell Rang accepts is an edge to Tanic, the castle door and the objective line", () => {
+  const step = QUEST_BY_ID.q_bell.steps.find((st) => st.k === "have");
+  assert.deepEqual(step?.item?.split("|"), [...EDGE_ITEMS], "the quest step and the client list are one list");
+  for (const id of EDGE_ITEMS) {
+    assert.equal(ITEMS[id]?.kind, "weapon", id);
+    assert.equal(holdsEdge([{ uid: "i1", def: id, count: 1, equipped: false }]), true, id + " counts as an edge");
+  }
+  assert.equal(holdsEdge([]), false);
+  assert.equal(holdsEdge([{ uid: "i1", def: "mat_flint", count: 2, equipped: false }]), false);
+  assert.equal(holdsEdge([{ uid: "i1", def: "wpn_fists", count: 1, equipped: false }]), false);
 });

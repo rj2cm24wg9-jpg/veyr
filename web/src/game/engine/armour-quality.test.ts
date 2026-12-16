@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
 import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { ARMOUR_STYLES, buildRealisticHuman, type ArmourLook, type ArmourStyle, type Rig } from "./rig.ts";
+import { ARMOUR_STYLES, buildHuman, buildRealisticHuman, type ArmourLook, type ArmourStyle, type Rig } from "./rig.ts";
 import * as realskin from "./realskin.ts";
 
 function fakeMeshy(): THREE.Group {
@@ -335,3 +335,34 @@ test("armour tucking swaps a private hero position attribute and records its bui
   assert.ok(Number.isFinite(result.uncachedMs) && result.uncachedMs >= 0);
   skin.dispose();
 });
+
+test("a hero vertex with no plate in front of it is pressed onto a plate it sits over, but not past an open edge", () => {
+  const tuck = (realskin as unknown as { tuckUnderArmour: (...a: unknown[]) => Float32Array }).tuckUnderArmour;
+  const skinIndex = new THREE.Uint16BufferAttribute([0, 0, 0, 0], 4);
+  const skinWeight = new THREE.Float32BufferAttribute([1, 0, 0, 0], 4);
+  // one plate in the plane x = 0.1, 0.3 m tall and wide, facing the bone's axis (x = 0)
+  const plate = new Float32Array([0.1, -0.15, -0.15, 0.1, 0.15, -0.15, 0.1, 0, 0.15]);
+  const idx = new Uint16Array([0, 1, 2]);
+  const ai = new THREE.Uint16BufferAttribute(new Uint16Array(12), 4);
+  const aw = new THREE.Float32BufferAttribute(new Float32Array(12).map((_, i) => (i % 4 === 0 ? 1 : 0)), 4);
+  const segment = [{ bone: 0, a: new THREE.Vector3(0, -0.3, 0), b: new THREE.Vector3(0, 0.3, 0), adjacent: [0] }];
+  // over the plate but offset sideways, so no ray from the axis crosses it: the vertex is pulled to the plate's plane
+  const over = tuck(new Float32Array([0.13, 0.12, -0.12]), skinIndex, skinWeight, plate, idx, ai, aw, [{ ...segment[0], a: new THREE.Vector3(0, -0.3, 0.4), b: new THREE.Vector3(0, 0.3, 0.4) }]);
+  assert.ok(over[0] < 0.1, `pressed onto the plate: x = ${over[0]}`);
+  // well off the plate's edge: left alone
+  const off = tuck(new Float32Array([0.13, 0.12, 0.9]), skinIndex, skinWeight, plate, idx, ai, aw, segment);
+  assert.ok(Math.abs(off[0] - 0.13) < 1e-7 && Math.abs(off[2] - 0.9) < 1e-7, "a vertex past the plate is not moved");
+});
+
+test("every chest armour carries a waist band on the spine bone, closing the gap between chest plate and hip skirt", () => {
+  for (const style of ["leather", "iron", "steel", "hound", "bk"] as const) {
+    const rig = buildHuman({ skin: 0xc9a07c, hair: 0x3a2a1a, hairStyle: "short", shirt: 0x555555, coat: 0x444444, trousers: 0x333333, boots: 0x222222, armour: { chest: style }, keepArmour: true });
+    const spine = rig.armour!.filter((p) => p.bone === "spine");
+    assert.ok(spine.length >= 1, `${style}: no spine part`);
+    const box = new THREE.Box3();
+    for (const p of spine) { p.geo.computeBoundingBox(); box.union(p.geo.boundingBox!); }
+    assert.ok(box.min.y < 0.03 && box.max.y > 0.21, `${style}: waist band y ${box.min.y.toFixed(2)}..${box.max.y.toFixed(2)} (hero belly spans 0.03 to 0.21)`);
+    assert.ok(box.max.x > 0.21 && box.max.z > 0.22, `${style}: band ${box.max.x.toFixed(2)} x ${box.max.z.toFixed(2)} narrower than the hero's belly`);
+  }
+});
+

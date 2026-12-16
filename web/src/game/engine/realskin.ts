@@ -137,6 +137,7 @@ export function tuckUnderArmour(
     if (distance < 1e-6) continue;
     const dx = dx0 / distance, dy = dy0 / distance, dz = dz0 / distance;
     let nearest = distance;
+    let enclosed = false; // a plate lies beyond the vertex on the same ray: it is already inside the armour
 
     for (const nearby of segment.adjacent) {
       const triangles = trianglesByBone.get(nearby);
@@ -156,6 +157,7 @@ export function tuckUnderArmour(
         if (v < 0 || u + v > 1) continue;
         const hit = (e2x * qx + e2y * qy + e2z * qz) * invDet;
         if (hit > 1e-7 && hit < nearest) nearest = hit;
+        else if (hit >= distance) enclosed = true;
       }
     }
 
@@ -164,9 +166,60 @@ export function tuckUnderArmour(
       result[offset + px] = ox + dx * inside;
       result[offset + py] = oy + dy * inside;
       result[offset + pz] = oz + dz * inside;
+    } else if (!enclosed) {
+      // No plate lies between the bone's axis and this vertex: the hero is wider or deeper here than the armour (a hood
+      // peak, a cloak edge). When it sits face-on over a plate within SNAP_RANGE, press it onto that plate.
+      let best = SNAP_RANGE, bx = 0, by = 0, bz = 0, bnx = 0, bny = 0, bnz = 0, found = false;
+      for (const nearby of segment.adjacent) {
+        const triangles = trianglesByBone.get(nearby);
+        if (!triangles) continue;
+        for (const tri of triangles) {
+          if (!facePoint(x, y, z, tri, _facePoint)) continue;
+          const d = Math.hypot(x - _facePoint[0], y - _facePoint[1], z - _facePoint[2]);
+          if (d < best) { best = d; bx = _facePoint[0]; by = _facePoint[1]; bz = _facePoint[2]; bnx = x - bx; bny = y - by; bnz = z - bz; found = true; }
+        }
+      }
+      if (found) {
+        // the plate's own side: step back from the surface point towards the axis by the inset
+        const toAxis = Math.hypot(ox - bx, oy - by, oz - bz) || 1;
+        const k = inset / toAxis;
+        result[offset + px] = bx + (ox - bx) * k;
+        result[offset + py] = by + (oy - by) * k;
+        result[offset + pz] = bz + (oz - bz) * k;
+        void bnx; void bny; void bnz;
+      }
     }
   }
   return result;
+}
+
+/** Furthest a hero vertex with no plate in front of it is pressed onto a plate behind it (metres). */
+const SNAP_RANGE = 0.06;
+const _facePoint = [0, 0, 0];
+
+/**
+ * The point of triangle `tri` nearest to (x, y, z), written to `out`, only when that point lies inside the
+ * triangle's face (not on an edge or a corner): a vertex over the open edge of a plate is not covered by it.
+ */
+function facePoint(x: number, y: number, z: number, tri: Float32Array, out: number[]): boolean {
+  const ax = tri[0], ay = tri[1], az = tri[2];
+  const e1x = tri[3] - ax, e1y = tri[4] - ay, e1z = tri[5] - az;
+  const e2x = tri[6] - ax, e2y = tri[7] - ay, e2z = tri[8] - az;
+  const nx = e1y * e2z - e1z * e2y, ny = e1z * e2x - e1x * e2z, nz = e1x * e2y - e1y * e2x;
+  const nn = nx * nx + ny * ny + nz * nz;
+  if (nn < 1e-14) return false;
+  const t = ((x - ax) * nx + (y - ay) * ny + (z - az) * nz) / nn;
+  const qx = x - t * nx, qy = y - t * ny, qz = z - t * nz;
+  // barycentric coordinates of the projected point
+  const px = qx - ax, py = qy - ay, pz = qz - az;
+  const d11 = e1x * e1x + e1y * e1y + e1z * e1z, d12 = e1x * e2x + e1y * e2y + e1z * e2z, d22 = e2x * e2x + e2y * e2y + e2z * e2z;
+  const dp1 = px * e1x + py * e1y + pz * e1z, dp2 = px * e2x + py * e2y + pz * e2z;
+  const den = d11 * d22 - d12 * d12;
+  if (Math.abs(den) < 1e-18) return false;
+  const u = (d22 * dp1 - d12 * dp2) / den, v = (d11 * dp2 - d12 * dp1) / den;
+  if (u <= 0 || v <= 0 || u + v >= 1) return false;
+  out[0] = qx; out[1] = qy; out[2] = qz;
+  return true;
 }
 
 function cachedTuck(key: string): TuckCacheEntry | undefined {
@@ -258,6 +311,7 @@ export class RealSkin {
   private procHipsRest = new THREE.Vector3();
   private hipsK = 1;
   private anchors = new Map<string, { bone: THREE.Bone; anchor: THREE.Group; meshy: THREE.Bone }>();
+  private tucked: { sm: THREE.SkinnedMesh; source: THREE.BufferGeometry; armour: THREE.SkinnedMesh } | null = null;
   private drawCount = Infinity;
   private lod: THREE.LOD | null = null;
   /** the worn armour on the Meshy skeleton, when the rig wears any */
@@ -430,6 +484,7 @@ export class RealSkin {
     }
 
     const rootToHero = sm.bindMatrix.clone().invert().multiply(this.root.matrixWorld);
+    this.tucked = { sm, source: sm.geometry, armour };
     const geometry = sm.geometry.clone();
     geometry.setAttribute("position", new THREE.Float32BufferAttribute(transformPositions(entry.positions, rootToHero), 3));
     geometry.computeVertexNormals();
@@ -437,6 +492,44 @@ export class RealSkin {
     geometry.userData.armourTuck = info;
     sm.geometry = geometry;
     armour.userData.armourTuck = info;
+  }
+
+
+  /**
+   * Diagnostic: how much of the hero still pokes through the worn armour, before and after the tuck, by region
+   * (head = Head and Neck, torso = Hips and Spine to Spine2 with the shoulders, hands). A vertex counts as outside when
+   * the armour surface lies more than 1 mm inside it along the ray from its bone's axis; `max` is the deepest such
+   * overshoot in metres. Null when no armour was tucked.
+   */
+  coverage(): Record<"before" | "after", Record<"head" | "torso" | "hands", { vertices: number; outside: number; max: number }>> | null {
+    const t = this.tucked;
+    if (!t) return null;
+    const rootInverse = this.root.matrixWorld.clone().invert();
+    const heroToRoot = rootInverse.clone().multiply(t.sm.bindMatrix);
+    const ai = t.armour.geometry.getAttribute("skinIndex"), aw = t.armour.geometry.getAttribute("skinWeight");
+    const armourPos = packedXYZ(t.armour.geometry.getAttribute("position"));
+    const segments = bindSegments(t.armour.skeleton, rootInverse);
+    const regionOf = (bone: string): "head" | "torso" | "hands" | null =>
+      /Head$|Neck$/.test(bone) ? "head" : /Hand|Thumb|Index|Middle|Ring|Pinky/.test(bone) ? "hands" : /Spine|Hips|Shoulder|Arm$|ForeArm$/.test(bone) ? "torso" : null;
+    const measure = (geo: THREE.BufferGeometry) => {
+      const pos = transformPositions(packedXYZ(geo.getAttribute("position")), heroToRoot);
+      const si = geo.getAttribute("skinIndex"), sw = geo.getAttribute("skinWeight");
+      const moved = tuckUnderArmour(pos, si, sw, armourPos, t.armour.geometry.index?.array ?? null, ai, aw, segments, 0);
+      const out: Record<"head" | "torso" | "hands", { vertices: number; outside: number; max: number }> = {
+        head: { vertices: 0, outside: 0, max: 0 }, torso: { vertices: 0, outside: 0, max: 0 }, hands: { vertices: 0, outside: 0, max: 0 },
+      };
+      for (let i = 0; i < si.count; i++) {
+        let w = -1, bi = -1;
+        for (let c = 0; c < 4; c++) if (sw.getComponent(i, c) > w) { w = sw.getComponent(i, c); bi = si.getComponent(i, c); }
+        const r = regionOf(t.sm.skeleton.bones[bi]?.name ?? "");
+        if (!r) continue;
+        out[r].vertices++;
+        const d = Math.hypot(moved[i * 3] - pos[i * 3], moved[i * 3 + 1] - pos[i * 3 + 1], moved[i * 3 + 2] - pos[i * 3 + 2]);
+        if (d > 0.001) { out[r].outside++; out[r].max = Math.max(out[r].max, d); }
+      }
+      return out;
+    };
+    return { before: measure(t.source), after: measure(t.sm.geometry) };
   }
 
   /** How far the hero's vertices on `bone` reach along its +Y, over `len` (the procedural length). */

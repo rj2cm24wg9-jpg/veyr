@@ -649,6 +649,9 @@ function armourParts(b: RigBuilder, a: ArmourLook, f: number) {
   }
   if (a.chest) {
     const c = ARM_COL[a.chest], metal = metalFor(a.chest);
+    // a waist band on the spine bone: the chest plate (spine2) and the hip skirt (hips) leave the hero's belly and
+    // quiver straps uncovered between them (y 1.13 to 1.31 on the hero), which showed through as a band of cloth
+    band("spine", 0.226, 0.214, 0.2, 0.12, 1.06, c.trim, metal, 14);
     const torso = closedLathe([
       [0, 0.22], [0.055, 0.215], [0.12, 0.195], [0.17, 0.15], [0.202, 0.08],
       [0.196, -0.025], [0.165, -0.12], [0.15, -0.2], [0.12, -0.27], [0, -0.27], [0, 0.22],

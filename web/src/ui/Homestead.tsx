@@ -62,7 +62,7 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
           <button aria-label="Salvage mode" aria-pressed={home.removing} onClick={() => api.build("removal")}><Axe size={15} /> Salvage {!pad && <kbd>{key("salvage")}</kbd>}</button>
           <button aria-label={home.removing ? "Remove piece" : "Place piece"} disabled={!home.valid || home.busy} onClick={() => api.build("place")}>{home.removing ? "Remove" : "Place"} <kbd>{pad ? "A" : key("place")}</kbd></button>
         </div>
-        <small className="vm-build-help">{pad ? "Right stick to aim · ← / → pick" : `Aim and click to place · ${key("previous")} / ${key("next")} pick`}</small>
+        <small className="vm-build-help">{pad ? "Right stick to aim · ← / → pick" : (typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches ? `Tap the ground to aim, then Place` : `Aim and click to place · ${key("previous")} / ${key("next")} pick`)}</small>
       </section>
     </>
   );

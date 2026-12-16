@@ -220,6 +220,13 @@ function familyModel(g: THREE.Group, id: string, grip: THREE.Material) {
       g.add(mesh(new THREE.ConeGeometry(0.05, 0.28, 4), phong(metal, 90), 0, 1.48, 0));
       break;
     }
+    case "staff": {
+      // MAGE-01: a pole with a stone in the crook (until a hand-made model covers the id); the stone follows the tier
+      const STONE: Record<string, number> = { wpn_ash_staff: 0xff8a30, wpn_oak_staff: 0xffa040, wpn_ironwood_staff: 0xffc060, wpn_amethyst_staff: 0x9a5ad8, wpn_grave_staff: 0xc0302a };
+      g.add(mesh(new THREE.CylinderGeometry(0.022, 0.026, 1.7, 6), lam(d.tier >= 5 ? 0x3a3530 : 0x7a5e40), 0, 0.5, 0));
+      g.add(mesh(new THREE.OctahedronGeometry(0.06), phong(STONE[id] ?? 0xff8a30, 60), 0, 1.42, 0));
+      break;
+    }
     case "pick": {
       g.add(mesh(new THREE.CylinderGeometry(0.022, 0.026, 0.62, 6), lam(0x6a4e34), 0, 0.22, 0));
       const head = mesh(new THREE.CylinderGeometry(0.025, 0.012, 0.46, 5), phong(metal, 80), 0, 0.5, 0, 0, 0, Math.PI / 2);

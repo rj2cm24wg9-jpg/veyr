@@ -36,7 +36,7 @@ export const BUILD: Record<string, PieceDef> = Object.assign(Object.create(null)
   stairs: { name: "Stairs", footprint: "prop", cost: [["mat_wood", 4], ["mat_stone", 2]] },
   fence: { name: "Fence", footprint: "edge", cost: [["mat_wood", 2]], collision: [[0, 0, 2, 0.14]] },
   chest: { name: "Chest", footprint: "prop", cost: [["mat_wood", 4], ["mat_iron", 1]], collision: [[0, 0, 1.1, 0.65]], storage: 16, interaction: { label: "Open storage chest", run: (c: PieceInteraction) => c.openChest() } },
-  campfire: { name: "Campfire", footprint: "prop", cost: [["mat_stone", 4], ["mat_wood", 2]], collision: [[0, 0, 0.75, 0.75]], interaction: { label: "Warm up at the campfire", run: (c: PieceInteraction) => c.warmUp() } },
+  campfire: { name: BASE_STATIONS.base_campfire.name, footprint: "prop", cost: BASE_STATIONS.base_campfire.cost, collision: [[0, 0, 0.75, 0.75]], interaction: { label: "Warm up and cook at the campfire", run: (c: PieceInteraction) => { c.warmUp(); c.openCraft(); } } },
   bed: { name: "Bedroll", footprint: "prop", cost: [["mat_wood", 2], ["mat_fibre", 2]], interaction: { label: "Set home respawn at this bedroll", run: (c: PieceInteraction) => c.rest() } },
   bench: { name: BASE_STATIONS.base_workbench.name, footprint: "prop", cost: BASE_STATIONS.base_workbench.cost, collision: [[0, 0, 1.48, 0.62]], interaction: { label: "Craft at your bench", run: (c: PieceInteraction) => c.openCraft() } },
 });
@@ -47,7 +47,8 @@ export function registerPiece(kind: PieceKind, def: PieceDef & { geometry: () =>
 }
 
 const box = (w: number, h: number, d: number, x: number, y: number, z = 0) => new BoxGeometry(w, h, d).translate(x, y, z);
-const geometry: Record<Exclude<BaseStation, "base_workbench">, () => BufferGeometry[]> = {
+/** Stations drawn here; the workbench and campfire are first-homestead pieces with their own look. */
+const geometry: Record<Exclude<BaseStation, "base_workbench" | "base_campfire">, () => BufferGeometry[]> = {
   base_forge: () => [box(1.35, 0.3, 1.15, 0, 0.15), box(1.15, 0.4, 0.95, 0, 0.49), box(0.58, 0.65, 0.48, 0, 0.92, -0.22)],
   base_anvil: () => [box(0.7, 0.54, 0.56, 0, 0.27), box(0.46, 0.2, 0.38, 0, 0.64), box(1.2, 0.16, 0.49, 0, 0.78)],
   base_alchemy: () => [box(1.34, 0.12, 0.7, 0, 0.78), box(0.17, 0.72, 0.59, -0.52, 0.36), box(0.17, 0.72, 0.59, 0.52, 0.36), new CylinderGeometry(0.18, 0.26, 0.32, 10).translate(0.25, 1, 0)],

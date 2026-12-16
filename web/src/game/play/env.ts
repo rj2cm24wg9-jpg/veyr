@@ -54,4 +54,6 @@ export interface Env {
   floater: (text: string, x: number, y: number, z: number, kind?: "dmg" | "heal" | "info" | "crit" | "fire") => void;
   combat: (on: boolean) => void;
   parent: (zone: ZoneId) => THREE.Object3D;
+  /** Under a roof or below ground in an outdoor land (a village, a castle's halls): no wild animal lives there. */
+  sheltered?: (x: number, z: number, zone: ZoneId) => boolean;
 }

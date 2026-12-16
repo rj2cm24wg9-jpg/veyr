@@ -97,7 +97,7 @@ test("bram def: early boss in the Giant Forest, maul reward, once-only flag", ()
   assert.equal(def.z, 114);
   assert.equal(def.hp, 600);
   assert.equal(def.flag, "bram");
-  assert.deepEqual(def.rewards, [["wpn_bram_maul", 1]]);
+  assert.deepEqual(def.rewards, [["wpn_bram_maul", 1], ["mat_bram_heartwood", 1]]);
   // the flag is unique across bosses, so the kill is recorded once
   const flags = Object.values(BOSSES).map((b) => b.flag);
   assert.equal(new Set(flags).size, flags.length, "boss flags are unique");
@@ -259,6 +259,83 @@ test("snap round-trip: a fresh boss takes on the runner's fight", () => {
     puppet.bram.applySnap(snap);
     assert.equal(puppet.bram.st, world.bram.st);
     assert.equal(puppet.bram.hp, world.bram.hp);
+  } finally {
+    seedRng(null);
+  }
+});
+
+/** A localStorage with the given veyrmarch.ff flags on, for the length of `fn`. */
+function withFlags<T>(on: string[], fn: () => T): T {
+  const g = globalThis as unknown as { localStorage?: unknown };
+  const old = g.localStorage;
+  g.localStorage = { getItem: (k: string) => (on.some((n) => k === `veyrmarch.ff.${n}`) ? "1" : null) };
+  try {
+    return fn();
+  } finally {
+    g.localStorage = old;
+  }
+}
+
+test("heartwood phase (ff.poise): a third phase at a fifth of his health, once; the flag off keeps two", () => {
+  seedRng(11);
+  try {
+    const off = makeWorld({ x: 41, z: 116.5 });
+    toStalk(off);
+    off.bram.netHit(100, 41, 116.5, false, false);
+    step(off, 40);
+    assert.equal(off.bram.phaseN, 2, "flag off: still phase two");
+    withFlags(["poise"], () => {
+      const world = makeWorld({ x: 41, z: 116.5 });
+      toStalk(world);
+      world.bram.netHit(300, 41, 116.5, false, false);
+      step(world, 40);
+      assert.equal(world.bram.phaseN, 2);
+      untilStalk(world);
+      world.bram.netHit(110, 41, 116.5, false, false);
+      const seen = step(world, 5);
+      assert.ok(seen.includes("enrage"), "the heartwood splits");
+      assert.equal(world.bram.phaseN, 3);
+      assert.equal(world.bram.phaseNames[3], "The heartwood splits");
+      step(world, 40);
+      assert.equal(world.bram.phaseN, 3, "never back to two");
+      const sn = world.bram.snap() as { ph: number };
+      assert.equal(sn.ph, 3);
+    });
+  } finally {
+    seedRng(null);
+  }
+});
+
+test("poise (ff.poise): heavy blows break the bar and stagger him, then he is immune; flag off never does", () => {
+  seedRng(11);
+  try {
+    const hits = (world: ReturnType<typeof makeWorld>, n: number) => {
+      for (let i = 0; i < n; i++) {
+        world.env.time += 0.2;
+        world.bram.netHit(590, 41, 116.5, true, false);
+      }
+    };
+    const off = makeWorld({ x: 41, z: 116.5 });
+    toStalk(off);
+    hits(off, 12);
+    assert.notEqual(off.bram.st, "stagger", "flag off: no poise break");
+    withFlags(["poise"], () => {
+      const world = makeWorld({ x: 41, z: 116.5 });
+      toStalk(world);
+      let broke = -1;
+      for (let i = 0; i < 12 && broke < 0; i++) {
+        world.env.time += 0.2;
+        world.bram.netHit(590, 41, 116.5, true, false);
+        if (world.bram.st === "stagger") broke = i;
+      }
+      assert.ok(broke >= 3 && broke <= 8, "a handful of heavy blows, not one: " + broke);
+      const seen = step(world, 40);
+      assert.ok(seen.includes("stalk"), "he recovers");
+      // immune for 8 s of boss time: the next heavy blows do not stagger him
+      untilStalk(world);
+      hits(world, 3);
+      assert.notEqual(world.bram.st, "stagger", "shrugs it off right after");
+    });
   } finally {
     seedRng(null);
   }

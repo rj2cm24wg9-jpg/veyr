@@ -59,6 +59,8 @@ export const MOB_SPAWNS: Spawn[] = [
   ["kh1", "hound", -96, -66, "kingdom"], ["kh2", "hound", -88, -74, "kingdom"], ["kh3", "hound", -100, -78, "kingdom"], ["kh4", "hound", -84, -62, "kingdom"],
   ["kbo1", "boar", -60, 72, "kingdom"], ["kbo2", "boar", -70, 80, "kingdom"], ["kbo3", "boar", -52, 88, "kingdom"],
   ["kde1", "deer", -110, 110, "kingdom"], ["kde2", "deer", 120, 20, "kingdom"],
+  // Lanternvein Mine: black wolves have followed the old haulage tunnel into the deep chambers.
+  ["mn1", "blackwolf", -7, 27, "mine"], ["mn2", "blackwolf", 7, 45, "mine"], ["mn3", "blackwolf", 5, 80, "mine"],
   // The King's Hunting Grounds
   ["hw1", "blackwolf", -40, -10, "hunt"], ["hw2", "blackwolf", -46, -4, "hunt"], ["hw3", "blackwolf", -36, -2, "hunt"],
   ["hw4", "blackwolf", 50, 40, "hunt"], ["hw5", "blackwolf", 56, 48, "hunt"], ["hw6", "blackwolf", 44, 50, "hunt"],

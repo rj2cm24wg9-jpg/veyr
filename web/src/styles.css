@@ -2552,7 +2552,8 @@ input {
   min-height: 0;
   overscroll-behavior: contain;
 }
-.vm-bindings summary { cursor: pointer; color: var(--gold); }
+.vm-bindings summary { cursor: pointer; color: var(--gold); min-height: 44px; display: flex; align-items: center; }
+.vm-bindings .vm-mbtn.small, .vm-bindings > .vm-mbtn.small { min-height: 44px; min-width: 44px; }
 .vm-bindings fieldset {
   min-width: 0;
   margin: var(--sp-2) 0;
@@ -2566,7 +2567,8 @@ input {
   gap: var(--sp-2);
   padding-block: var(--sp-1);
 }
-.vm-binding-row button { min-height: 44px; }
+.vm-binding-row button { min-height: 44px; min-width: 44px; }
+.vm-binding-row { flex-wrap: wrap; }
 .vm-home-panel .vm-build-actions button:last-child {
   color: #21160c;
   background: linear-gradient(180deg, #f0cb78, #c8913a);

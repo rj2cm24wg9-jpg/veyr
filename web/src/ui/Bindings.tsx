@@ -15,9 +15,9 @@ export function Bindings() {
     setCustom(next);
   };
 
-  return <details className="vm-bindings">
+  return <details className="vm-bindings" onToggle={event => { if (!event.currentTarget.open) { setEditing(null); setMessage(""); } }}>
     <summary>Keyboard bindings</summary>
-    <p>Select an action, then press a key. Escape cancels.</p>
+    <p>Select an action, then press a key. Escape or Cancel stops. Rebinding needs a physical keyboard.</p>
     {groups.map(group => <fieldset key={group}>
       <legend>{group}</legend>
       {actions.filter(action => BINDINGS[action][0] === group).map(action =>
@@ -41,6 +41,9 @@ export function Bindings() {
             }}>
             {editing === action ? "Press a key…" : codes(action, custom).map(keyLabel).join(" / ")}
           </button>
+          {editing === action && <button type="button" className="vm-mbtn small vm-binding-cancel"
+            onPointerDown={event => event.preventDefault()}
+            onClick={() => { setEditing(null); setMessage(""); }}>Cancel</button>}
         </div>)}
     </fieldset>)}
     <p>Fixed shortcuts: 1–8 select hotbar slots, Esc pauses or closes, and R locks a target (or swaps weapons when enabled). Drag to look; the mouse wheel cycles slots or targets.</p>

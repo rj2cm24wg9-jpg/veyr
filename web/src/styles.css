@@ -436,6 +436,7 @@ input {
   display: flex;
   gap: 10px;
   justify-content: flex-end;
+  flex-wrap: wrap;
 }
 .vm-slots {
   display: grid;
@@ -2422,6 +2423,38 @@ input {
 .vm-gold {
   color: var(--gold);
   font-weight: 600;
+}
+
+/* ------------------------------------------------ character selection (CHARSELECT-01) */
+.vm-select {
+  /* drags on the empty half turn the hero; the panel keeps its own scrolling */
+  touch-action: none;
+}
+.vm-select-panel {
+  /* room for the card rows; portrait keeps the creator's bottom-sheet rule */
+  gap: 12px;
+}
+@media (orientation: landscape) {
+  .vm-select-panel {
+    width: min(400px, 56vw);
+  }
+}
+.vm-select-cards {
+  max-height: none;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.vm-card.sel {
+  border-color: var(--gold);
+  background: rgba(var(--gold-rgb), 0.12);
+  box-shadow: 0 0 0 1px rgba(var(--gold-rgb), 0.45), 0 8px 24px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+}
+.vm-card.sel .vm-card-main b {
+  color: var(--gold);
+}
+.vm-card {
+  cursor: pointer;
 }
 .vm-wait {
   padding: 26px 0 30px;

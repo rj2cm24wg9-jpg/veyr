@@ -69,7 +69,7 @@ try {
   await h.click("^Single Player");
   const inPlay = () => mode().then((x) => x === "play");
   for (let i = 0; i < 300 && !(await inPlay()); i++) {
-    if (await page.$(".vm-creator")) { await page.fill(".vm-creator input", "Music").catch(() => {}); await h.click("^(Create|Wake in Hearthfen)$"); }
+    if (await page.$(".vm-creator:not(.vm-select)")) { await page.fill(".vm-creator:not(.vm-select) input", "Music").catch(() => {}); await h.click("^(Create|Wake in Hearthfen)$"); }
     else (await h.click("^(Continue|Play)$")) || (await h.click("^(New Character|New World|Create)"));
     await page.waitForTimeout(1500);
   }

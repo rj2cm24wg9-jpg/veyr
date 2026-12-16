@@ -46,6 +46,7 @@ import { setLowTierModels } from "./engine/lowTier";
 import { meshy19Url } from "./engine/meshy19";
 import { toolkitUrl } from "./engine/toolkit";
 import { resolveWeapons01Held, weapons01Url } from "./engine/weapons01";
+import { meshy18Url, resolveMeshy18Held } from "./engine/meshy18";
 import { initKtx2, ktx2Stats, sceneTextureStats } from "./engine/ktx2"; // GX-B02
 import { WATER, installHeightFog, rockGeo, shared } from "./engine/kit";
 import { makeMaterials } from "./engine/materials";
@@ -104,6 +105,7 @@ import { BEASTS, DEEDS, TIPS, freshCodex, loadCodex, nextTip, saveCodex, type Co
 import { REMATCH, RUMOURS, rematchCrowns, cardView, charmKey, charms, trophies, trophyLines, nextRumour, placesView, remark, studyNext, studyNotes, studyRank } from "./data/renown.ts";
 import type { Card, Charm, PlaceView } from "./data/renown.ts";
 import { emberCast, emberDamage } from "./systems/combat/staff.ts";
+import { Coach, readCoach, type CoachEvent } from "./systems/combat/coach.ts";
 import { MARKS, RANK_NAMES, makerHeal, makerReconcile, markBonuses, markBoon, markRank, markVs, marksView, type MarkView } from "./data/marks.ts";
 import { BUILD, BUILD_LIMIT, PLOT, emptyHomestead, homesteadBed, pieceKey, pieceKinds, piecePoint, pointInPlot, piecesNear, pieceTier, placementIssue, price, removalIssue, snapPiece, storageOf, terrainIssue, type BuildAction, type Piece, type PieceKind } from "./systems/homestead";
 import { BASE_STATION_REACH, baseStationForPiece } from "./data/base-stations";
@@ -123,15 +125,13 @@ import { REAL_SKIN_URL, RealSkin, realSkinOn } from "./engine/realskin";
 /** Every quest giver's name and home zone, for pointing at one whose zone is not built yet. */
 const NPC_HOMES = new Map<string, NpcDef>([...NPCS, ...KINGDOM_NPCS, ...MIRE_NPCS].map((d) => [d.id, d]));
 
-export type Look = { body: 0 | 1 | 2; skin: number; hair: 0 | 1 | 2 | 3; hairColor: number; coat: number };
-export const SKINS = [0xf0d8c0, 0xe2c0a0, 0xc8a080, 0xa07858, 0x6e4a32];
-export const HAIRS = [0x2a2118, 0x5a3a22, 0x8a5a2a, 0xb89a6a, 0x9a3a22, 0xd8d0c4];
-export const COATS = [0x7a6248, 0x5e6b45, 0x6a3b2a, 0x3c4458, 0x8a7a5a, 0x2e2a26];
-export const HAIR_STYLES = ["tied", "short", "long", "bald"] as const;
-export const BODY_NAMES = ["Slight", "Average", "Broad"];
+import type { Look } from "./look.ts";
+export type { Look };
+export { BODY_NAMES, COATS, HAIR_STYLES, HAIRS, SKINS } from "./look.ts";
+import { lookToHuman } from "./look.ts";
 
 export type Quality = "low" | "medium" | "high";
-export type Mode = "loading" | "title" | "create" | "play" | "bag" | "talk" | "dead" | "reward" | "end" | "pause" | "shop" | "journal" | "map";
+export type Mode = "loading" | "title" | "select" | "create" | "play" | "bag" | "talk" | "dead" | "reward" | "end" | "pause" | "shop" | "journal" | "map";
 
 /** Menus that sit over play (a shared world keeps running behind them). */
 export const MENU_MODES: Mode[] = ["bag", "talk", "pause", "shop", "journal", "map"];
@@ -269,6 +269,10 @@ export type GameApi = {
   subscribe: (fn: (h: Hud) => void) => () => void;
   create: (look: Look) => void;
   preview: (look: Look) => void;
+  /** Character selection: show this character's live model (look + equipped gear) on the title scene. */
+  previewCharacter: (look: Look, items: StackJson[]) => void;
+  /** Turn the previewed character, in radians (drag on the selection screen). */
+  spinPreview: (dx: number) => void;
   toTitle: () => void;
   setStick: (x: number, y: number) => void;
   setKeys: (codes: string[]) => void;
@@ -331,24 +335,6 @@ type Flags = {
 const freshFlags = (): Flags => ({
   talked: false, ember: false, chest: false, hollow: false, shrine: false, entered: false, slab: false, nursery: false, cookie: false, gate: false, voss: false, ended: false, tanicKnife: false,
 });
-
-function lookToHuman(l: Look, armour?: ArmourLook): HumanLook {
-  return {
-    armour,
-    skin: SKINS[l.skin] ?? SKINS[1],
-    hair: HAIRS[l.hairColor] ?? HAIRS[1],
-    hairStyle: HAIR_STYLES[l.hair] ?? "tied",
-    shirt: 0xcdbba6,
-    coat: COATS[l.coat] ?? COATS[0],
-    trousers: 0x3a342c,
-    boots: 0x2a2420,
-    frame: [0.9, 1, 1.12][l.body],
-    height: [1.74, 1.8, 1.84][l.body],
-    pin: true,
-    kit: true,
-    belt: 0x3c2a1c,
-  };
-}
 
 // ------------------------------------------------------------------ the game
 
@@ -751,7 +737,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const CALM_KINDS = new Set<string>(["deer", "horse", "mouse", "rabbit"]);
   function musicNow(): { theme: ThemeId; intensity: number; boss?: string } {
     if (mode === "loading") return { theme: "none", intensity: 0 };
-    if (mode === "title" || mode === "create") return { theme: "title", intensity: 0 };
+    if (mode === "title" || mode === "select" || mode === "create") return { theme: "title", intensity: 0 };
     if (mode === "end") return { theme: "ending", intensity: 0 };
     const b = zoneBoss();
     if (b && b.fighting && b.st !== "intro" && Math.hypot(P.x - b.x, P.z - b.z) < b.def.r + 20) {
@@ -786,7 +772,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     return zn ? [zn.name, zn.sub] : [reg, ""];
   }
   let name = "Walker";
-  let look: Look = { body: 1, skin: 1, hair: 0, hairColor: 1, coat: 0 };
+  let look: Look = { body: 1, skin: 1, hair: 0, hairColor: 1, coat: 0, beard: 0 };
+  /** CHARSELECT-01: extra turn applied to the rig only, in select mode — the camera stays put, so dragging turns the character. */
+  let previewSpin = 0;
   let items: Stack[] = [];
   let seals: string[] = [];
   let flags = freshFlags();
@@ -1135,6 +1123,26 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   };
 
   // ------------------------------------------------------------ helpers
+  // First-fight coach: one line the first time each combat idea happens to a new character (systems/combat/coach.ts)
+  const coachKey = () => "veyrmarch.coach." + (online?.charId ?? "local");
+  let coach = new Coach();
+  let coachFor = "";
+  function loadCoach() {
+    if (coachFor === coachKey()) return;
+    coachFor = coachKey();
+    let raw: string | null = null;
+    try { raw = localStorage.getItem(coachFor); } catch { /* storage may be off */ }
+    coach = new Coach(readCoach(raw));
+  }
+  function coachNote(ev: CoachEvent) {
+    loadCoach();
+    if (coach.done || mode !== "play") return;
+    const line = coach.note(ev, playTime, level);
+    if (!line) return;
+    try { localStorage.setItem(coachKey(), JSON.stringify(coach.list())); } catch { /* storage may be off */ }
+    say(line);
+  }
+
   function say(text: string) {
     toast = text;
     toastId++;
@@ -1203,7 +1211,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
     if (online) {
       const now = performance.now();
-      const inWorld = mode !== "title" && mode !== "create" && mode !== "loading";
+      const inWorld = mode !== "title" && mode !== "select" && mode !== "create" && mode !== "loading";
       for (const r of online.remotes.values()) {
         const st = r.state;
         const dist = Math.hypot(st.x - P.x, st.z - P.z);
@@ -1376,6 +1384,20 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         heldOff.position.set(0, 0, 0);
         playerActor.handL.add(heldOff);
       } else (playerSkin?.holder("foreL") ?? playerRig.bones.foreL).add(heldOff);
+      const held = heldOff;
+      // MESHY-18: any equipped shield-moveset item gets the round wooden shield visual.
+      const shield18 = resolveMeshy18Held({ id: shield.def, family: ITEMS[shield.def]?.family ?? "", moveset: ITEMS[shield.def]?.moveset ?? "" });
+      if (shield18) void loadModel(meshy18Url(`${shield18.key}.glb`)).then((tpl) => {
+        if (serial !== heldVisualSerial || heldOff !== held) return;
+        const model = tpl.scene.clone(true);
+        model.scale.setScalar(1 / (playerActor?.root.scale.x ?? 1));
+        model.rotation.set(0, Math.PI / 2, 0);
+        model.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
+        held.parent?.remove(held);
+        heldOff = model;
+        // PR #48: the shield hangs off the skin holder when a realistic skin is active, else the rig bone.
+        (playerActor?.handL ?? playerSkin?.holder("foreL") ?? playerRig?.bones.foreL)?.add(model);
+      }, () => {});
     }
     syncStowed();
   }
@@ -1937,6 +1959,20 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     loadWorldProp(meshy19Url("shared_weapon_crossbow_a.glb"), world.root, new THREE.Vector3(7.8, world.groundAt(7.8, 15.2), 15.2), 1, -0.4);
     loadWorldProp(meshy19Url("shared_prop_drum_a.glb"), world.root, new THREE.Vector3(16, world.groundAt(16, -43), -43), 1, 0.3);
     loadWorldProp(meshy19Url("shared_npc_guardian_mossmound.glb"), world.root, new THREE.Vector3(10, world.groundAt(10, -34), -34), 1, 0);
+    // MESHY-18 world props reuse existing node positions and anchors; they have no interaction of their own.
+    // Wood nodes 0-2 carry the MESHY-19 birch and node 3 the TOOLKIT-01 deadwood; stone node 0 has the weathered
+    // boulder and nodes 1-2 the Namaqualand boulders. The pine takes wood nodes 4-6 (the overworld has 8), and with
+    // every stone node dressed the rock cluster stands 3 m beside stone node 0 — two props never share a spot.
+    const pineWoods = world.nodes.filter((n) => n.kind === "wood").slice(4, 7);
+    for (const n of pineWoods) loadWorldProp(meshy18Url("over_tree_pine_solitary.glb"), world.root, new THREE.Vector3(n.x, n.y, n.z), 1, n.x * 0.37);
+    if (stone) {
+      const rx = stone.x + 3, rz = stone.z + 1;
+      loadWorldProp(meshy18Url("over_rock_cluster_a.glb"), world.root, new THREE.Vector3(rx, world.groundAt(rx, rz), rz), 1.5, stone.x);
+    }
+    const amethyst = world.nodes.find((n) => n.item === "gem_amethyst");
+    loadWorldProp(meshy18Url("over_crystal_amethyst_a.glb"), world.root, amethyst ? new THREE.Vector3(amethyst.x, amethyst.y, amethyst.z) : new THREE.Vector3(4.5, world.groundAt(4.5, -3), -3), 0.8, 0.7);
+    loadWorldProp(meshy18Url("shared_prop_lantern_rustic.glb"), world.root, new THREE.Vector3(-7.4, world.groundAt(-7.4, -12.2), -12.2), 0.9, 0.2);
+    loadWorldProp(meshy18Url("shared_prop_chest_woodland.glb"), world.root, new THREE.Vector3(world.anchors.chest.x, world.groundAt(world.anchors.chest.x, world.anchors.chest.z), world.anchors.chest.z), 1.1, Math.PI / 2);
     addFireAnchors("over", world.root, world.fires);
     homeView = createHomesteadView(world.col, (x, z) => groundAt(x, z));
     homeView.refresh(homestead, homeReady);
@@ -4138,6 +4174,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     // Smacko's charged hits and a mace's heavy blows keep foes reeling
     const w = mainWeapon();
     if (heavy && m.alive && (w.id === "wpn_smacko" || w.family === "mace")) m.stagger(w.family === "mace" ? 1.4 : 1.1);
+    if (dealt > 0) coachNote(m.alive ? "hit" : "kill");
     if (online) {
       if (dealt > 0) online.room.event({ k: "hx", m: m.key });
       if (!m.alive) claimKill(m.key, m);
@@ -4318,6 +4355,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (P.iframe > 0) {
       if (P.action === "dodge") {
         floater("Dodged", P.x, P.y + 2.0, P.z, "info");
+        coachNote("dodged");
         // one roll counts once, however many blades it passes through
         if (simNow() - dodgedAt > 600) {
           dodgedAt = simNow();
@@ -4376,6 +4414,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       cancelRevive("hit");
     }
     P.hp -= d;
+    if (d > 0) coachNote("hurt");
     if (riding) dismount(true);
     hurtAt = performance.now();
     combatT = 4;
@@ -4906,6 +4945,17 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       camera.lookAt(0, 3.5, 4);
       return;
     }
+    if (mode === "select") {
+      // same framing as create: the character stands right of the panel, the
+      // camera fixed — dragging turns the character (previewSpin), not the camera
+      const yaw = P.yaw;
+      const fx = Math.sin(yaw);
+      const fz = Math.cos(yaw);
+      camPos.set(P.x + fx * 3.1, P.y + 1.45, P.z + fz * 3.1);
+      camera.position.copy(camPos);
+      camera.lookAt(P.x - fz * 1.0, P.y + 1.0, P.z + fx * 1.0);
+      return;
+    }
     if (mode === "create") {
       const yaw = P.yaw;
       const fx = Math.sin(yaw);
@@ -5032,7 +5082,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   function updateLighting(rdt: number) {
     if (!world) return;
-    const h = mode === "title" || mode === "create" ? 8.2 : hour;
+    const h = mode === "title" || mode === "select" || mode === "create" ? 8.2 : hour;
     let i = 0;
     while (i < TIME_KEYS.length - 2 && TIME_KEYS[i + 1].h <= h) i++;
     const a = TIME_KEYS[i];
@@ -5094,12 +5144,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       } else if (reg === "kingdom" || reg === "gate" || reg === "bridge") density = profile.fog;
     }
     // a zone may bring its own air: Blackwood mist, the Mire's green murk, rain over the Keep
-    const zf = mode !== "title" && mode !== "create" && !openSky ? zones.get(P.zone)?.fog : undefined;
+    const zf = mode !== "title" && mode !== "select" && mode !== "create" && !openSky ? zones.get(P.zone)?.fog : undefined;
     if (zf) {
       fogC.lerp(cA.setHex(zf.color), ZONES[P.zone].indoor ? 1 : Math.min(1, profile.fogMix + 0.18 * dayK));
       density = THREE.MathUtils.lerp(zf.density, profile.fog, profile.haze * 0.35);
     }
-    const zs = mode !== "title" && mode !== "create" && !ZONES[P.zone].indoor ? zones.get(P.zone)?.sky : undefined;
+    const zs = mode !== "title" && mode !== "select" && mode !== "create" && !ZONES[P.zone].indoor ? zones.get(P.zone)?.sky : undefined;
     if (zs) {
       zen.lerp(cA.setHex(zs.zen), zs.mix);
       hor.lerp(cA.setHex(zs.hor), zs.mix);
@@ -5122,7 +5172,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const openAir = !ZONES[P.zone].indoor || openSky || mode === "title";
     post.setSun(sunNdc.x * 0.5 + 0.5, sunNdc.y * 0.5 + 0.5, sunSeen && openAir ? profile.shafts * (0.25 + 0.45 * (1 - Math.min(1, sunDir.y * 1.4))) * dayK : 0, sun.color);
     const night = 1 - dayK;
-    const baseGrade = mode === "title" || mode === "create" ? DEFAULT_GRADE : (ZONE_GRADES[P.zone] ?? DEFAULT_GRADE);
+    const baseGrade = mode === "title" || mode === "select" || mode === "create" ? DEFAULT_GRADE : (ZONE_GRADES[P.zone] ?? DEFAULT_GRADE);
     nightGrade.tint = 0x9aadd2;
     nightGrade.sat = baseGrade.sat * 0.82;
     nightGrade.contrast = Math.max(1.04, baseGrade.contrast);
@@ -5156,7 +5206,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     stage.intensity += ((bossLit ? 60 : 0) - stage.intensity) * Math.min(1, rdt * 2);
     if (litBoss) stage.position.set(litBoss.x, litBoss.y + 6.5, litBoss.z - 1.5);
     // a hand lantern's worth of warm light around the player where there is no sky
-    const dim = mode === "title" || mode === "create" ? 0 : ZONES[P.zone].indoor ? (openSky ? 0.7 : 1) : night * 0.45;
+    const dim = mode === "title" || mode === "select" || mode === "create" ? 0 : ZONES[P.zone].indoor ? (openSky ? 0.7 : 1) : night * 0.45;
     // while a boss is being shown, the same light keys it from the camera so it is not a silhouette
     const keyed = introCam > 0.4;
     lantern.intensity += ((keyed ? 55 : dim * 7) - lantern.intensity) * Math.min(1, rdt * 3);
@@ -5407,7 +5457,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     // pose
     const g = playerRig.group;
     g.position.set(P.x, P.y, P.z);
-    g.rotation.y = P.yaw;
+    g.rotation.y = P.yaw + (mode === "select" ? previewSpin : 0);
     if (riding && steed) {
       steed.group.position.set(P.x, P.y, P.z);
       steed.group.rotation.y = P.yaw;
@@ -5751,7 +5801,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     // frame rate stays under ~24 fps. This used to run in play only, so the
     // title screen — which renders the full Hearthfen scene — could saturate
     // a weak GPU with no way down (playtest blocker #11 / M2).
-    if ((mode === "play" || mode === "title" || mode === "create") && !document.hidden && fade === 0 && !BENCH) {
+    if ((mode === "play" || mode === "title" || mode === "select" || mode === "create") && !document.hidden && fade === 0 && !BENCH) {
       autoT += real;
       if (autoT > 6) {
         autoFrames++;
@@ -5805,7 +5855,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (world) {
       // a shared world keeps running behind menus; your own single player world waits for you
       const shared = online && !online.realm.solo;
-      const sim = shared ? mode !== "title" && mode !== "create" && mode !== "loading" : mode === "play" || mode === "dead";
+      const sim = shared ? mode !== "title" && mode !== "select" && mode !== "create" && mode !== "loading" : mode === "play" || mode === "dead";
       if (cold && mode === "play") {
         cold.t += dt;
         cold.mob.aggro = true;
@@ -5835,7 +5885,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         P.kx = P.kz = P.vx = P.vz = 0;
       };
       nanCheck("pre");
-      playerUpdate(sim ? dt : 0.0001 + (mode === "create" ? rdt : 0));
+      playerUpdate(sim ? dt : 0.0001 + (mode === "create" || mode === "select" ? rdt : 0));
       if (!companionAttached && zones.get("over")) { zones.get("over")!.root.add(companion.animal.object); companionAttached = true; }
       if (sim && P.zone === "over") companion.update(dt, P);
       nanCheck("player");
@@ -5870,6 +5920,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           if (!localNear) m.rig.group.visible = false;
           else if (m.bodyShown) m.rig.group.visible = true;
           m.update(dt);
+          if (!coach.done && m.state === "tell" && m.atk && Math.hypot(m.x - P.x, m.z - P.z) < m.atk.size + 1.5) coachNote("tell");
           const key = mobKey.get(m);
           if (m.alive && key) reloadedTimers.delete(key);
         }
@@ -5945,7 +5996,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       // AUDIO-02: ears at the player's head, facing where the camera looks. The camera trails 5.6-12 m behind,
       // so hearing from it made a remote player at your side sound several metres away. Menus keep the camera.
       camera.getWorldDirection(camFwd);
-      if (mode === "title" || mode === "create") audio.setListener(camera.position, camFwd);
+      if (mode === "title" || mode === "select" || mode === "create") audio.setListener(camera.position, camFwd);
       else audio.setListener(earPos.set(P.x, P.y + 1.6, P.z), camFwd);
       audio.tick({
         day: (hour > 6 && hour < 20) ? 1 : 0,
@@ -6051,7 +6102,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     // swallowing Tab here is what made every menu button unreachable by
     // keyboard (playtest blocker #11). Native activation needs a focused
     // button; the menu's first button is auto-focused in App.tsx.
-    if (mode === "title" || mode === "create" || mode === "loading") {
+    if (mode === "title" || mode === "select" || mode === "create" || mode === "loading") {
       if (e.code === "Tab" || e.code === "Enter" || e.code === "Space") return;
     }
     if (mode === "play") keys.add(e.code);
@@ -7433,7 +7484,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const questHint = () => online?.room.event({ k: "qs" }, true);
 
   function questTick() {
-    if (!online || mode === "title" || mode === "create" || mode === "loading") return;
+    if (!online || mode === "title" || mode === "select" || mode === "create" || mode === "loading") return;
     if (online.remotes.size > 0 && performance.now() > questSyncAt) questSync();
     const ctx = questCtx();
     for (const id of autoStarts(quests, level, ctx.content)) questCall(id, "start");
@@ -7675,6 +7726,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     create(l) {
       if (mode === "loading") return;
       look = l;
+      previewSpin = 0;
       mode = "create";
       P.x = -3.4;
       P.z = -1.2;
@@ -7688,8 +7740,31 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       look = l;
       buildPlayer();
     },
+    previewCharacter(l, list) {
+      // Selection screen: the character stands on the title scene in their own
+      // gear, idle-animating. This only swaps the in-memory rig and items —
+      // nothing here writes a save; entering a world reloads everything from
+      // the realm (startOnline), so previewing one character can never leak
+      // items or progress into another's save.
+      if (mode === "loading" || mode === "play") return;
+      look = l;
+      mode = "select";
+      P.x = -3.4;
+      P.z = -1.2;
+      P.yaw = 2.35;
+      setZone("over");
+      items = list.map((s) => ({ uid: s.uid, def: s.def, count: s.count, equipped: s.equipped, mod: s.mod ?? null }));
+      buildPlayer();
+      P.y = world ? world.groundAt(P.x, P.z) : 0;
+      push();
+    },
+    spinPreview(dx) {
+      if (mode !== "select") return;
+      previewSpin = (previewSpin + dx) % (Math.PI * 2);
+    },
     toTitle() {
       leaveOnline();
+      previewSpin = 0;
       mode = "title";
       talk = null;
       reward = null;

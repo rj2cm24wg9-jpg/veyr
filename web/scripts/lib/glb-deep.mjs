@@ -21,6 +21,7 @@ const UPRIGHT = new Set(["hero_character", "npc", "tree"]); // y must not be dwa
 const HELD = /^[a-z0-9]+_(weapon|tool|shield)_/;
 const ARMOUR = /^[a-z0-9]+_(armou?r|helm|helmet|boots|gloves|gauntlets?|pauldrons?|cuirass|greaves)_/;
 const HELD_LENGTH = { weapon: [0.15, 2.5], tool: [0.15, 2.5], shield: [0.15, 1.3] };
+const FALLEN = /(^|_)(deadwood|fallen|log|driftwood)(_|\.)/; // a tree named as fallen wood is meant to lie on the ground; every other tree, and every character, must stand
 const GRIP_TOLERANCE = 0.05; // metres: the grip (origin) must sit under the model's footprint
 const TEXTURE_SLOTS = (m) => [
   [m.pbrMetallicRoughness?.baseColorTexture, "baseColor"], [m.pbrMetallicRoughness?.metallicRoughnessTexture, "metallicRoughness"],
@@ -46,7 +47,7 @@ export function deepGlb({ json: j, bounds, cls, path }) {
     const { lo, hi } = bounds, e = hi.map((h, k) => h - lo[k]), big = Math.max(...e), [min, max] = EXTENT[cls];
     // outside 0.05–100 m the first tier's `pivot` rule already says "not in metres"; this one judges what is left
     if (big >= 0.05 && big <= 100 && (big < min || big > max)) add("scale", `largest extent ${big.toPrecision(3)} m is outside ${min}–${max} m for class ${cls}: wrong unit or wrong scale`);
-    else if (UPRIGHT.has(cls) && e[1] < 0.5 * Math.max(e[0], e[2])) add("scale", `height ${e[1].toFixed(2)} m against a ${Math.max(e[0], e[2]).toFixed(2)} m footprint: the model lies down (a Z-up export?); the game is Y-up`);
+    else if (UPRIGHT.has(cls) && !(cls === "tree" && FALLEN.test(name)) && e[1] < 0.5 * Math.max(e[0], e[2])) add("scale", `height ${e[1].toFixed(2)} m against a ${Math.max(e[0], e[2]).toFixed(2)} m footprint: the model lies down (a Z-up export?); the game is Y-up`);
   }
 
   // ---- UV and textures ---------------------------------------------------------------------------------------------
@@ -175,15 +176,22 @@ export function attachChecks(models, heroPath = "models/shared_player_archer_a.g
 }
 
 // Skeleton and animation compatibility across files. A clip library is a .glb with clips and no mesh (shared_npc_anim_*): its
-// channels bind to bones by name. A skinned character that carries no clips of its own is animated by those libraries, so
-// it must have every bone they animate.
+// channels bind to bones by name, and each library is written for one rig family (the KayKit names, the Mixamo names). A
+// skinned model that carries no clips of its own is judged against each library on its own, never against their union:
+//   every bone of at least one library present  -> it can borrow that family's clips: pass
+//   some bones of a library, but not all        -> the same rig family with bones missing: the borrowed clips break
+//   no bone of any library                      -> a different skeleton with nothing to play: it can only hold its bind pose
+// The last two are failures; a model that is meant to hold its pose takes a listed, hash-pinned exception that says so.
 export function rigChecks(models) {
-  const out = [], lib = new Set();
-  for (const m of models.values()) if (m.isLibrary) m.targets.forEach((t) => lib.add(t));
+  const out = [], libs = [...models].filter(([, m]) => m.isLibrary && m.targets?.length);
   for (const [path, m] of models) {
     if (!m.skinned || m.clips || m.isLibrary) continue;
-    if (!lib.size) out.push({ path, rule: "rig", msg: "skinned, with no clips of its own and no clip library (a .glb of clips without a mesh) to borrow from: it cannot move" });
-    else { const missing = [...lib].filter((t) => !m.joints.includes(t)); if (missing.length) out.push({ path, rule: "rig", msg: `no clips of its own, and ${missing.length} bones the shared clip libraries animate are missing (${missing.slice(0, 4).join(", ")}${missing.length > 4 ? "…" : ""}): the borrowed clips cannot drive it` }); }
+    if (!libs.length) { out.push({ path, rule: "rig", msg: "skinned, with no clips of its own and no clip library (a .glb of clips without a mesh) to borrow from: it cannot move" }); continue; }
+    const fit = libs.map(([lp, l]) => ({ lp, missing: l.targets.filter((t) => !m.joints.includes(t)), n: l.targets.length }));
+    if (fit.some((f) => !f.missing.length)) continue;
+    const near = fit.filter((f) => f.missing.length < f.n).sort((a, b) => a.missing.length - b.missing.length)[0];
+    if (near) out.push({ path, rule: "rig", msg: `no clips of its own, and ${near.missing.length} bones that ${near.lp.split("/").pop()} animates are missing (${near.missing.slice(0, 4).join(", ")}${near.missing.length > 4 ? "…" : ""}): the borrowed clips cannot drive it` });
+    else out.push({ path, rule: "rig", msg: "skinned, with no clips of its own and a skeleton no clip library animates (no bone name in common): it can only hold its bind pose" });
   }
   return out;
 }

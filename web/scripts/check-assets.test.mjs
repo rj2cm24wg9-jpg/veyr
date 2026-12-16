@@ -110,7 +110,9 @@ test("the repository passes, and only the files that predate the gate are except
   for (const p of excepted) assert.ok(unknownRights.includes(p), `${p} has no confirmed web-delivery right and is not one of the files that predate the gate`);
   // the 14 greybox models are the only files excepted from a format rule, and none is excepted from a budget
   const other = r.excepted.filter((e) => e.rule !== "rights");
-  for (const e of other) assert.match(e.path, /^models\/(adv|animal|skeleton)_[a-z_]+\.glb$/, `${e.path} is excepted from ${e.rule}`);
+  // GATE-02: one more, by exact path and rule. The caiman is skinned and ships without clips, holding its bind pose by design (play/mobs.ts)
+  const poseOnly = (e) => e.path === "models/shared_mob_caiman_a.glb" && e.rule === "rig";
+  for (const e of other) assert.ok(poseOnly(e) || /^models\/(adv|animal|skeleton)_[a-z_]+\.glb$/.test(e.path), `${e.path} is excepted from ${e.rule}`);
   assert.ok(!other.some((e) => e.rule === "budget" || e.rule === "pivot"));
 });
 

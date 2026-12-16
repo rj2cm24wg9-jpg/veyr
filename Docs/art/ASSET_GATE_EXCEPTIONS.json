@@ -318,6 +318,16 @@
    "decision": null,
    "tracked_by": "GX-D08",
    "reason": "Greybox model that predates the V6 asset rules: no LOD chain, pre-V6 file name, WebP atlas embedded (KTX2 arrives with GX-B02). Kept until its replacement lands (GX-D01 to GX-D06); retired by GX-D08."
+  },
+  {
+   "path": "models/shared_mob_caiman_a.glb",
+   "sha256": "3c9c68a730ea23e99c28800573f1e5c43537efb1be5ea6751c9ddc8d3a59cfd8",
+   "rules": [
+    "rig"
+   ],
+   "decision": null,
+   "tracked_by": "MESHY-CREATURES Batch A",
+   "reason": "Skinned Meshy creature that ships without animation clips: by design it holds its bind pose while the game moves it (web/src/game/play/mobs.ts, the croc entry). Its skeleton shares no bone with the shared clip libraries, so nothing can be borrowed. Retired when the caiman gets clips of its own."
   }
  ]
 }

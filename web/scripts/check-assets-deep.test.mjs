@@ -42,6 +42,9 @@ test("scale: wrong unit, mirrored, zero-scaled and lying-down models are rejecte
   has(run(sound(), "tree", bounds([60, 90, 60])), "scale", "outside 1.2–35 m");
   assert.deepEqual(run(sound(), "npc", bounds([0.02, 0.03, 0.02])), [], "below 0.05 m is the first tier's pivot rule (not in metres)");
   has(run(sound(), "npc", bounds([1, 0.6, 1.8])), "scale", "lies down");
+  has(run(sound(), "tree", bounds([4, 1, 1]), "models/over_tree_oak_a.glb"), "scale", "lies down");
+  assert.deepEqual(run(sound(), "tree", bounds([4, 1, 1]), "models/over_tree_deadwood_a_lod1.glb"), [], "a tree named as fallen wood lies on the ground by design");
+  has(run(sound(), "npc", bounds([1, 0.6, 1.8]), "models/shared_npc_deadwood_a.glb"), "scale", "lies down");
   const mirrored = sound(); mirrored.nodes[0].scale = [-1, 1, 1];
   has(run(mirrored), "scale", "mirrored");
   const flat = sound(); flat.nodes[0].scale = [1, 0, 1];
@@ -120,6 +123,13 @@ test("rig: a clipless skinned character must carry the bones the shared clip lib
   assert.match(rigChecks(short)[0].msg, /1 bones .* missing \(spine\)/);
   const alone = new Map([["models/shared_npc_c_a.glb", { skinned: true, joints: ["hips"], clips: 0 }]]);
   assert.match(rigChecks(alone)[0].msg, /no clip library/);
+  const mixamo = { isLibrary: true, targets: ["mixamorig:Hips", "mixamorig:Spine"], joints: [], clips: 1 };
+  const two = new Map([["models/shared_npc_anim_a.glb", lib], ["models/shared_npc_anim_talk.glb", mixamo], ["models/shared_npc_e_a.glb", { skinned: true, joints: ["hips", "spine", "head"], clips: 0 }], ["models/shared_npc_f_a.glb", { skinned: true, joints: ["mixamorig:Hips", "mixamorig:Spine"], clips: 0 }]]);
+  assert.deepEqual(rigChecks(two), [], "each library is its own rig family: fitting one of them is enough");
+  const half = new Map([["models/shared_npc_anim_a.glb", lib], ["models/shared_npc_anim_talk.glb", mixamo], ["models/shared_npc_g_a.glb", { skinned: true, joints: ["mixamorig:Hips"], clips: 0 }]]);
+  assert.match(rigChecks(half)[0].msg, /1 bones that shared_npc_anim_talk\.glb animates are missing \(mixamorig:Spine\)/);
+  const foreign = new Map([["models/shared_npc_anim_a.glb", lib], ["models/shared_mob_x_a.glb", { skinned: true, joints: ["Bone_000", "Bone_001"], clips: 0 }]]);
+  assert.match(rigChecks(foreign)[0].msg, /no bone name in common.*bind pose/);
   const own = new Map([["models/shared_npc_anim_a.glb", lib], ["models/shared_npc_d_a.glb", { skinned: true, joints: ["x"], clips: 3 }]]);
   assert.deepEqual(rigChecks(own), [], "a character with its own clips needs nothing from the libraries");
 });

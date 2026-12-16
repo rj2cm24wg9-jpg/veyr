@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { catOfKey, tag, type Cat } from "./tag.ts";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { fbm, noise2, range, rng, type Rand } from "./noise.ts";
+import { lowTier } from "./lowTier.ts";
 
 /**
  * Geometry kit. Every generated geometry carries position, normal, uv and color so
@@ -211,6 +212,12 @@ export function painted<T extends THREE.Material>(mat: T, amount = 1): T {
   return mat;
 }
 
+/**
+ * PERF-05: the chunk LOD switch distance is a per-tier value. Only Low builds far twins (ChunkBatch.add), so this is
+ * Low's distance; Medium and High keep full detail at every range.
+ */
+export const LOD_NEAR_LOW = 70;
+
 export type Cullable = { cull: (x: number, z: number, d?: number) => void; maxDist: number };
 
 /**
@@ -218,35 +225,49 @@ export type Cullable = { cull: (x: number, z: number, d?: number) => void; maxDi
  * atlas material, so a chunk of forest is a single draw call.
  */
 export class ChunkBatch implements Cullable {
-  private buckets = new Map<string, { cx: number; cz: number; mat: THREE.Material; shadow: boolean; geos: THREE.BufferGeometry[]; key: string }>();
+  private buckets = new Map<string, { cx: number; cz: number; mat: THREE.Material; shadow: boolean; geos: THREE.BufferGeometry[]; farGeos: THREE.BufferGeometry[]; hasLod?: boolean; key: string }>();
   /** budget category of every mesh this batch builds (engine/tag.ts) */
   cat: Cat = "foliage";
-  private meshes: { mesh: THREE.Mesh; cx: number; cz: number }[] = [];
+  private meshes: { mesh: THREE.Mesh; far?: THREE.Mesh; cx: number; cz: number }[] = [];
+  /** PERF-04: chunks whose centre is farther than this (m) draw their `far` geometry. Far twins are only built on Low, so Medium and High never switch. */
+  public lodNear = LOD_NEAR_LOW;
   private chunk: number;
   public maxDist: number;
   constructor(chunk = 64, maxDist = 180) {
     this.chunk = chunk;
     this.maxDist = maxDist;
   }
-  add(key: string, mat: THREE.Material, geo: THREE.BufferGeometry, x: number, y: number, z: number, ry = 0, sc = 1, sy = sc, shadow = false, sway?: { from: number; scale: number }) {
+  add(key: string, mat: THREE.Material, geo: THREE.BufferGeometry, x: number, y: number, z: number, ry = 0, sc = 1, sy = sc, shadow = false, sway?: { from: number; scale: number }, far?: THREE.BufferGeometry | null) {
     const cx = Math.floor(x / this.chunk);
     const cz = Math.floor(z / this.chunk);
     const k = cx + "," + cz + "," + key;
     let b = this.buckets.get(k);
     if (!b) {
-      b = { cx: (cx + 0.5) * this.chunk, cz: (cz + 0.5) * this.chunk, mat, shadow, geos: [], key };
+      b = { cx: (cx + 0.5) * this.chunk, cz: (cz + 0.5) * this.chunk, mat, shadow, geos: [], farGeos: [], key };
       this.buckets.set(k, b);
     }
-    const g = geo.clone();
-    if (sway) {
-      const pos = g.getAttribute("position");
-      const a = new Float32Array(pos.count);
-      for (let i = 0; i < pos.count; i++) a[i] = Math.max(0, pos.getY(i) - sway.from) / sway.scale;
-      g.setAttribute("aSway", new THREE.BufferAttribute(a, 1));
-    }
     m4.compose(v.set(x, y, z), q.setFromEuler(e.set(0, ry, 0)), s.set(sc, sy, sc));
-    g.applyMatrix4(m4);
-    b.geos.push(prep(g));
+    const bake = (src: THREE.BufferGeometry) => {
+      const g = src.clone();
+      if (sway) {
+        const pos = g.getAttribute("position");
+        const a = new Float32Array(pos.count);
+        for (let i = 0; i < pos.count; i++) a[i] = Math.max(0, pos.getY(i) - sway.from) / sway.scale;
+        g.setAttribute("aSway", new THREE.BufferAttribute(a, 1));
+      }
+      g.applyMatrix4(m4);
+      return prep(g);
+    };
+    const near = bake(geo);
+    b.geos.push(near);
+    // on Low every member gets a far twin: its LOD where it has one, else itself (bushes share the trees' bucket)
+    if (lowTier()) {
+      if (far === undefined) b.farGeos.push(near);
+      else {
+        if (far) b.farGeos.push(bake(far)); // null: too small to see in a far chunk, left out
+        b.hasLod = true;
+      }
+    }
   }
   build(parent: THREE.Object3D) {
     for (const b of this.buckets.values()) {
@@ -259,20 +280,43 @@ export class ChunkBatch implements Cullable {
       mesh.name = b.key;
       tag(mesh, this.cat);
       parent.add(mesh);
-      this.meshes.push({ mesh, cx: b.cx, cz: b.cz });
+      let far: THREE.Mesh | undefined;
+      // only for buckets holding at least one LOD'd tree (otherwise the far mesh would be a copy of the near one)
+      if (b.hasLod && b.farGeos.length) {
+        const fg = mergeGeometries(b.farGeos, false);
+        if (fg) {
+          fg.computeBoundingSphere();
+          far = new THREE.Mesh(fg, b.mat);
+          far.castShadow = b.shadow;
+          far.receiveShadow = true;
+          far.name = b.key;
+          far.visible = false;
+          tag(far, this.cat);
+          parent.add(far);
+        }
+      }
+      this.meshes.push({ mesh, far, cx: b.cx, cz: b.cz });
     }
     this.buckets.clear();
   }
   cull(px: number, pz: number, dist = this.maxDist) {
     const lim = dist + this.chunk * 0.75;
-    for (const m of this.meshes) m.mesh.visible = Math.hypot(m.cx - px, m.cz - pz) < lim;
+    for (const m of this.meshes) {
+      const d = Math.hypot(m.cx - px, m.cz - pz);
+      const inRange = d < lim;
+      if (m.far) {
+        const near = inRange && d < this.lodNear;
+        m.mesh.visible = near;
+        m.far.visible = inRange && !near;
+      } else m.mesh.visible = inRange;
+    }
   }
 }
 
 // ---------------------------------------------------------------- trees
 
 export type TreeKind = "oak" | "beech" | "pine" | "giant" | "young";
-export type TreeGeo = { trunk: THREE.BufferGeometry; leaves: THREE.BufferGeometry; whole: THREE.BufferGeometry; height: number; radius: number };
+export type TreeGeo = { trunk: THREE.BufferGeometry; leaves: THREE.BufferGeometry; whole: THREE.BufferGeometry; /** PERF-04: same tree with half the leaf cards at 1.4x size, for Low-tier far chunks */ far: THREE.BufferGeometry; height: number; radius: number };
 
 function limb(r0: number, r1: number, len: number, segs = 6) {
   const g = new THREE.CylinderGeometry(r1, r0, len, segs, 2, true);
@@ -428,7 +472,10 @@ export function treeGeo(kind: TreeKind, seed: number): TreeGeo {
   const tuv = trunkGeo.getAttribute("uv");
   for (let i = 0; i < tuv.count; i++) tuv.setXY(i, 0.012, 0.012);
   const whole = merge([trunkGeo, leaves]);
-  return { trunk: trunkGeo, leaves, whole, height: H, radius: R };
+  // PERF-04: far LOD. A second crown from its own generator (so `leaves` above is unchanged): half the cards, 1.4x the size.
+  const farLeaves = crown(rng(seed * 331 + kind.length * 7), clusters, Math.max(2, Math.ceil(cards / 2)), cardSize * 1.4, top, hue, quad, true);
+  const far = merge([trunkGeo, farLeaves]);
+  return { trunk: trunkGeo, leaves, whole, far, height: H, radius: R };
 }
 
 export function bushGeo(seed: number, size = 1, atlas = false) {
@@ -526,8 +573,8 @@ export function wheatGeo() {
 }
 
 /** A lumpy rock: displaced icosphere, mossy on top. */
-export function rockGeo(seed: number, mossy = true, tone = 0x8a847a) {
-  const g = new THREE.IcosahedronGeometry(1, 2);
+export function rockGeo(seed: number, mossy = true, tone = 0x8a847a, detail = 2) {
+  const g = new THREE.IcosahedronGeometry(1, detail);
   const p = g.getAttribute("position");
   const ox = seed * 3.7;
   for (let i = 0; i < p.count; i++) {
@@ -737,6 +784,28 @@ export class Scatter {
 
 /** Merge many placed geometries into one mesh per material key. */
 export class Batch {
+  /**
+   * PERF-04: on Low, a key whose pieces add up to more than 40k triangles (a zone's whole rock-and-bone dressing,
+   * its dead grass) is cut into 128 m cells, so the part behind the camera is frustum-culled instead of drawn.
+   * Elsewhere, and for lighter keys, it stays one mesh.
+   */
+  static cells(geos: THREE.BufferGeometry[], cell = 128, heavy = 40000): THREE.BufferGeometry[][] {
+    if (!lowTier()) return [geos];
+    let tris = 0;
+    for (const g of geos) tris += (g.index ? g.index.count : g.getAttribute("position").count) / 3;
+    if (tris <= heavy) return [geos];
+    const byCell = new Map<string, THREE.BufferGeometry[]>();
+    const c = new THREE.Vector3();
+    for (const g of geos) {
+      if (!g.boundingBox) g.computeBoundingBox();
+      g.boundingBox!.getCenter(c);
+      const k = Math.floor(c.x / cell) + "," + Math.floor(c.z / cell);
+      let list = byCell.get(k);
+      if (!list) byCell.set(k, (list = []));
+      list.push(g);
+    }
+    return [...byCell.values()];
+  }
   private groups = new Map<string, { mat: THREE.Material; geos: THREE.BufferGeometry[]; shadow: boolean }>();
   add(key: string, mat: THREE.Material, geo: THREE.BufferGeometry, shadow = true) {
     let g = this.groups.get(key);
@@ -750,13 +819,15 @@ export class Batch {
     const out: THREE.Mesh[] = [];
     for (const [key, g] of this.groups) {
       if (!g.geos.length) continue;
-      const mesh = new THREE.Mesh(merge(g.geos), g.mat);
-      mesh.castShadow = g.shadow;
-      mesh.receiveShadow = true;
-      mesh.name = key;
-      tag(mesh, catOfKey(key));
-      parent.add(mesh);
-      out.push(mesh);
+      for (const geos of Batch.cells(g.geos)) {
+        const mesh = new THREE.Mesh(merge(geos), g.mat);
+        mesh.castShadow = g.shadow;
+        mesh.receiveShadow = true;
+        mesh.name = key;
+        tag(mesh, catOfKey(key));
+        parent.add(mesh);
+        out.push(mesh);
+      }
     }
     this.groups.clear();
     return out;

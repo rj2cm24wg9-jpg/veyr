@@ -699,6 +699,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   // ------------------------------------------------------------ zones
   const zones = new Map<ZoneId, ZoneBuild>();
   const zoneLoads = new Map<ZoneId, Promise<boolean>>();
+  /** S6: the step each pending zone build is waiting on, so a load that never settles can be named (test hook zoneLoads). */
+  const zoneLoadStage = new Map<ZoneId, string>();
   let mats: ReturnType<typeof makeMaterials> | null = null;
   /** every world flag the server has told us about (doors, gates, bosses); `flags` keeps the slice's named ones */
   const worldFlags: Record<string, boolean> = {};
@@ -2081,7 +2083,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       let p = zoneLoads.get("castle");
       if (!p) {
         p = (async () => {
+          zoneLoadStage.set("castle", "chunk");
           const [{ buildDungeon }, { Cookie }] = await Promise.all([import("./world/dungeon"), import("./play/boss")]);
+          zoneLoadStage.set("castle", "build");
           const d = buildDungeon(mats!, world!.col, { slab: () => flags.slab, nursery: () => flags.nursery, exit: () => flags.cookie });
           dun = d;
           d.root.visible = P.zone === "castle";
@@ -2114,6 +2118,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         zoneLoads.set("castle", p);
         void p.then(() => {
           if (zoneLoads.get("castle") === p) zoneLoads.delete("castle");
+          zoneLoadStage.delete("castle");
         });
       }
       return p;
@@ -2123,9 +2128,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     let p = zoneLoads.get(z);
     if (!p) {
       p = (async () => {
+        zoneLoadStage.set(z, "chunk");
         const builder = await load();
         npcQuality.detail = quality === "low" ? 0 : 1; // zone builders read it too (mire_battlement.ts)
+        zoneLoadStage.set(z, "build");
         const b = await builder(zoneEnv(z));
+        zoneLoadStage.set(z, "dress");
         b.root.visible = P.zone === z;
         tagRest(b.root, "prop");
         scene.add(own(b.root, z));
@@ -2144,6 +2152,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         for (const d of Object.values(BOSSES)) {
           const make = d.zone === z && !bosses.has(d.id) ? BOSS_FACTORIES[d.id] : undefined;
           if (!make) continue;
+          zoneLoadStage.set(z, "boss " + d.id);
           const boss = (await make())(env, b.root);
           if (worldFlags[d.flag]) boss.setDead();
           else boss.reset();
@@ -2152,6 +2161,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           if (st && st.max > 0 && !st.dead) boss.setMax(st.max);
           bosses.set(d.id, boss);
         }
+        zoneLoadStage.set(z, "mobs");
         spawnZoneMobs(z);
         watchMaterialUniforms(b.root);
         buildInteracts();
@@ -2164,6 +2174,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       zoneLoads.set(z, p);
       void p.then(() => {
         if (zoneLoads.get(z) === p) zoneLoads.delete(z);
+        zoneLoadStage.delete(z);
       });
     }
     return p;
@@ -8136,6 +8147,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     },
     /** build a zone now (as walking toward it would) */
     loadZone: (z: ZoneId) => ensureZone(z),
+    /** test hook (S6): zone builds still pending, each with the step it waits on, and the zone a travel waits for */
+    zoneLoads: () => ({ pending: Object.fromEntries(zoneLoadStage), travelWaits: loadingZone, built: [...zones.keys()] }),
     /** test hook: lands a blow on the nearest living foe of a kind in this zone */
     hitMob: (kind: string, dmg = 1) => {
       const m = mobs.filter((x) => x.alive && x.zone === P.zone && x.kind === kind).sort((p, q) => Math.hypot(p.x - P.x, p.z - P.z) - Math.hypot(q.x - P.x, q.z - P.z))[0];

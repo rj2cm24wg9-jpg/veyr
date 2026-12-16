@@ -122,7 +122,9 @@ jobs:
           curl -sf http://127.0.0.1:4173/ >/dev/null || (npx vite preview --host 127.0.0.1 --port 4173 --strictPort & sleep 5)
           node scripts/death-screen.mjs --url http://127.0.0.1:4173/ --out smoke-out
       # permanent black-frame regression (PR #70): 10 frames at each of Low/Medium/High, twice, on three screen profiles; fails on any black or transparent frame
+      # runs even when an earlier browser step has failed (those have known flake families), as long as the build exists: otherwise this test would be skipped on most runs
       - name: black-frame test (Low, Medium, High at three screen profiles)
+        if: ${{ !cancelled() && hashFiles('web/dist/index.html') != '' }}
         timeout-minutes: 60
         run: |
           curl -sf http://127.0.0.1:4173/ >/dev/null || (npx vite preview --host 127.0.0.1 --port 4173 --strictPort & sleep 5)

@@ -11,7 +11,7 @@ import type { BaseStation } from "./base-stations.ts";
 
 export type Slot = "main" | "off" | "head" | "chest" | "hands" | "legs" | "feet" | "trinket" | "none";
 export type Rarity = "common" | "uncommon" | "rare" | "epic" | "legendary" | "unique";
-export type Family = "fists" | "dagger" | "sword" | "axe" | "mace" | "spear" | "greatsword" | "pick" | "shield" | "";
+export type Family = "fists" | "dagger" | "sword" | "axe" | "mace" | "spear" | "greatsword" | "pick" | "bow" | "staff" | "shield" | "";
 export type Kind = "mat" | "weapon" | "armour" | "key" | "consumable" | "coin" | "trinket";
 
 export type ItemDef = {

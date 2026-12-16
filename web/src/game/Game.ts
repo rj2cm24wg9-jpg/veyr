@@ -1328,13 +1328,16 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (w.id !== "wpn_fists") {
       heldMain = weaponModel(w.id);
       measureBlade(heldMain);
-      if (playerActor?.handR) {
-        const k = 1 / playerActor.root.scale.x;
+      // BOW-STAFF-01: a bow is held in the left hand (the right draws the string); everything else in the right
+      const side = resolveWeapons01Held(w)?.hand === "L" ? "L" : "R";
+      const actorHand = side === "L" ? playerActor?.handL : playerActor?.handR;
+      if (actorHand) {
+        const k = 1 / playerActor!.root.scale.x;
         heldMain.scale.multiplyScalar(k);
         bladeBase.multiplyScalar(k);
         bladeTip.multiplyScalar(k);
-        playerActor.handR.add(heldMain);
-      } else playerRig.sockets.gripR.add(heldMain);
+        actorHand.add(heldMain);
+      } else playerRig.sockets["grip" + side].add(heldMain);
       const held = heldMain;
       dressWeapon(held, w, () => {
         if (serial !== heldVisualSerial || heldMain !== held) return false;
@@ -5373,6 +5376,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const hp = {
       t, move: riding ? 0 : sp / SPEEDS.walk * (P.sprint ? 1.45 : 1), phase: P.phase,
       action: P.action === "gather" && miningSwing ? "heavy" : P.action,
+      style: mainWeapon().family === "bow" ? "bow" as const : mainWeapon().family === "staff" ? "staff" as const : undefined,
       at: P.action === "dead" ? P.at : P.at / P.dur, block: P.blocking && P.action === "none", armed: armed || isPick,
       // GX-D02: attacks peak where the combat data resolves the blow; foot planting and start/stop/turn blends while on foot
       strikeAt: P.action.startsWith("light") || P.action === "heavy" || (P.action === "gather" && miningSwing) ? P.hitAt : undefined,

@@ -881,10 +881,10 @@ export type HumanAction =
 
 /**
  * GX-D02 extras, all optional so NPCs, remotes, mobs and bosses pose exactly as before:
- * `strikeAt` retimes attacks to the combat hit moment, `plant` is the foot-planted thigh swing (rad),
+ * `strikeAt` retimes attacks to the combat hit moment, `style` poses the bow (draw to the cheek, loose) and the staff (raise, bring down), `plant` is the foot-planted thigh swing (rad),
  * `lean`/`bank`/`brake` are the start, stop and turn blends from `stepGait`.
  */
-export type HumanPose = { t: number; move: number; phase: number; action: HumanAction; at: number; block: boolean; armed: boolean; strikeAt?: number; plant?: number; lean?: number; bank?: number; brake?: number };
+export type HumanPose = { t: number; move: number; phase: number; action: HumanAction; at: number; block: boolean; armed: boolean; strikeAt?: number; style?: "bow" | "staff"; plant?: number; lean?: number; bank?: number; brake?: number };
 
 const sinE = (x: number) => Math.sin(x * Math.PI);
 const ease = (x: number) => x * x * (3 - 2 * x);
@@ -1008,7 +1008,37 @@ export function poseHuman(p: Poser, pose: HumanPose, dt: number) {
     foreL = -1.35;
     chestY += 0.15;
   }
-  switch (action) {
+  // BOW-STAFF-01: a bow is drawn and loosed, a staff is raised and brought down, for every attack-like action
+  const styled = !!pose.style && (action.startsWith("light") || action === "heavy" || action === "charge" || action === "cast" || action === "thrust");
+  if (styled && pose.style === "bow") {
+    // left arm out to the target holding the bow, right hand drawn back to the cheek; release at the hit moment
+    const k = swingKeys(at, 0.3, pose.strikeAt);
+    const hold = action === "charge" ? 1 : k.w * (1 - k.s * 0.35);
+    const rel = action === "charge" ? 0 : k.s;
+    armLx = lerp(armLx, -1.55, Math.max(hold, 0.35));
+    armLz = lerp(armLz, 0.12, hold);
+    foreL = lerp(foreL, -0.05, hold);
+    armRx = lerp(armRx, -1.5, hold);
+    armRz = lerp(armRz, 0.1, hold);
+    foreR = lerp(-0.2, -2.3 + rel * 1.1, hold);
+    chestY = lerp(chestY, 0.55, hold);
+    headY = lerp(headY, -0.4, hold);
+    lean = lerp(lean, 0.03, hold);
+    thighL = lerp(thighL, -0.3, hold);
+    thighR = lerp(thighR, 0.25, hold);
+  } else if (styled && pose.style === "staff") {
+    // right hand takes the staff overhead and brings the stone down towards the target
+    const k = swingKeys(at, 0.35, pose.strikeAt);
+    const hold = action === "charge" ? 1 : k.w;
+    armRx = lerp(lerp(armRx, -2.6, hold), -1.2, action === "charge" ? 0 : k.s);
+    armRz = lerp(armRz, -0.15, hold);
+    foreR = lerp(foreR, -0.5, hold);
+    armLx = lerp(armLx, -1.0, hold);
+    foreL = lerp(foreL, -0.7, hold);
+    chestX = lerp(chestX, -0.15, hold);
+    lean += 0.06 * (action === "charge" ? 0 : k.s);
+  }
+  switch (styled ? "none" : action) {
     case "light1":
     case "light2": {
       const k = swingKeys(at, 0.3, pose.strikeAt);

@@ -1468,6 +1468,35 @@ test("review fixes: far nodes, forged imports and a second soulbound craft are r
   assert.equal(count(c.items, "mat_boe_fang"), 1);
 });
 
+test("MAGE-01 staffs: the realm knows all five, the ash staff is crafted at a bench at level 3, the grave staff at the lectern at 15", async () => {
+  for (const id of ["wpn_ash_staff", "wpn_oak_staff", "wpn_ironwood_staff", "wpn_amethyst_staff", "wpn_grave_staff"]) {
+    const d = await one("select kind, slot, family from vm_item_defs where id = $1", [id]);
+    assert.deepEqual([d.kind, d.slot, d.family], ["weapon", "main", "staff"], id);
+  }
+  const s = await setup("Hedgemage");
+  const bench = STATIONS.find((x) => x.kind === "bench");
+  await place(s.c.id, s.w.id, bench.zone, bench.x, bench.z);
+  const craft = (recipe, station) => call("vm_craft", { ...s.args, p_recipe: recipe, p_station: station });
+  await give(s.c.id, "mat_wood", 4);
+  await give(s.c.id, "mat_flint", 1);
+  await assert.rejects(craft("recipe_ash_staff", "bench"), /level/);
+  await setXp(s.c.id, LEVEL_XP[3 - 1]);
+  await craft("recipe_ash_staff", "bench");
+  let c = await me(s);
+  assert.equal(count(c.items, "wpn_ash_staff"), 1);
+  assert.equal(count(c.items, "mat_flint"), 0);
+  // the top of the road wants the lectern, not a bench
+  for (const [id, n] of [["mat_grave_iron", 3], ["gem_ruby", 1], ["mat_ember_shard", 4], ["mat_grave_dust", 3]]) await give(s.c.id, id, n);
+  await setXp(s.c.id, LEVEL_XP[15 - 1]);
+  await assert.rejects(craft("recipe_grave_staff", "bench"), /station/);
+  const lectern = STATIONS.find((x) => x.kind === "enchanter");
+  await place(s.c.id, s.w.id, lectern.zone, lectern.x, lectern.z);
+  await craft("recipe_grave_staff", "enchanter");
+  c = await me(s);
+  assert.equal(count(c.items, "wpn_grave_staff"), 1);
+  assert.equal(count(c.items, "gem_ruby"), 0);
+});
+
 test("modifiers: the enchanter sets one for its price; uniques and the wrong kind refuse; a boss feels a keen edge", async () => {
   const s = await setup("Enchanter");
   const lectern = STATIONS.find((x) => x.kind === "enchanter");

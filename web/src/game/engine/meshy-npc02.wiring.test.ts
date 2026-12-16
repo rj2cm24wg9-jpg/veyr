@@ -10,6 +10,7 @@ import { MESHY_NPC02 } from "./meshy-npc02.ts";
 const at = (rel: string) => fileURLToPath(new URL(rel, import.meta.url));
 // This file sits in web/src/game/engine/.
 const GAME_TS = readFileSync(at("../Game.ts"), "utf8");
+const NPCDRESS_TS = readFileSync(at("./npcdress.ts"), "utf8");
 const NPCS_TS = readFileSync(at("../play/npcs.ts"), "utf8");
 const KINGDOM_NPCS_TS = readFileSync(at("../world/zones/kingdom_npcs.ts"), "utf8");
 const PLACE_TS = readFileSync(at("../world/meshy-npc02.ts"), "utf8");
@@ -25,6 +26,15 @@ test("every walking model is worn by its def via meshyBody", () => {
     const defs = NPCS_TS + KINGDOM_NPCS_TS;
     assert.ok(defs.includes(`url: "/models/${a.file}"`), `${a.file} has no meshyBody def`);
   }
+});
+
+test("bodies2 enables Meshopt decoding for compressed Meshy NPC GLBs", () => {
+  const bodies2 = NPCDRESS_TS.slice(NPCDRESS_TS.indexOf("function bodies2()"), NPCDRESS_TS.indexOf("\nconst tpl2"));
+  assert.ok(NPCDRESS_TS.includes('import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js"'));
+  assert.ok(
+    bodies2.includes("new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).setKTX2Loader(ktx2Loader)"),
+    "bodies2 GLTFLoader must install MeshoptDecoder before loading the compressed body GLBs",
+  );
 });
 
 test("Game.ts builds the NPC-02 statics for the overworld and for kingdom/mire zones", () => {

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ORES, SEAMS, VEINS, broken, mineCenter, mineWidth, seamDamage, seamDrops, veinRefusal, type Ore } from "./mining.ts";
+import { ORES, SEAMS, VEINS, broken, mineCenter, mineTierAt, mineWidth, pickFor, seamDamage, seamDrops, veinRefusal, zoneBand, type Ore } from "./mining.ts";
 import { GRAVES } from "./naming.ts";
 import { FINDS } from "./explore.ts";
 import { ZONES } from "./zones.ts";
@@ -67,4 +67,51 @@ test("ore from one iron and one coal seam can be smelted at the smith", () => {
   const crafted = tryCraft(bag, "recipe_steel", "blacksmith", () => "steel");
   assert.ok(crafted.ok);
   assert.equal(crafted.made, "mat_steel");
+});
+
+test("every ore names a pick to go and make, and it is a pick that can break it", () => {
+  for (const [ore, d] of Object.entries(ORES) as [Ore, typeof ORES[Ore]][]) {
+    const name = pickFor(d.tier);
+    assert.ok(name, ore);
+    const pick = Object.values(ITEMS).find((i) => i.name === name)!;
+    assert.ok(pick.moveset.includes("pick") && pick.tier >= d.tier, ore);
+    assert.ok(seamDamage(ore, pick.tier) > 0, ore);
+  }
+  assert.equal(pickFor(2), "Stone Pick");
+  assert.equal(pickFor(4), "Iron Pick");
+  assert.equal(pickFor(99), null);
+});
+
+test("a tier asks for the plain pick before a soulbound reward when both reach it", () => {
+  for (const tier of [2, 3, 4, 6]) {
+    const named = Object.values(ITEMS).find((i) => i.name === pickFor(tier))!;
+    const plain = Object.values(ITEMS).some((i) => i.moveset.includes("pick") && !i.soulbound && i.tier >= tier);
+    assert.equal(named.soulbound, !plain, "tier " + tier);
+  }
+});
+
+test("each land's band spans its ores, and the mine is the one place that runs from the cheapest to the deepest", () => {
+  assert.equal(zoneBand("citadel"), null);
+  const mine = zoneBand("mine")!;
+  const overall = [...new Set(SEAMS.map((s) => ORES[s.ore].tier))];
+  assert.equal(mine.hi, Math.max(...overall));
+  assert.equal(mine.lo, Math.min(...overall));
+  assert.deepEqual(mine.ores, [...mine.ores].sort((a, b) => ORES[a].tier - ORES[b].tier));
+  for (const zone of new Set(SEAMS.map((s) => s.zone))) {
+    const b = zoneBand(zone)!;
+    assert.ok(b.lo <= b.hi && b.ores.length > 0, zone);
+    if (zone !== "mine") assert.ok(b.hi < mine.hi || b.hi <= 6, zone);
+  }
+});
+
+test("the mine asks more of a pick the deeper it goes, in the order the lodes are laid", () => {
+  const depth = (z: number) => mineTierAt(z, 3) ?? 0;
+  assert.ok(depth(12) <= 3);
+  assert.ok(depth(60) >= 4);
+  assert.equal(depth(83), ORES.graveiron.tier);
+  assert.equal(mineTierAt(2, 3), null);
+  const zs = SEAMS.filter((s) => s.zone === "mine").map((s) => s.z).sort((a, b) => a - b);
+  const early = Math.max(...zs.filter((z) => z <= 30).map((z) => depth(z)));
+  const late = Math.max(...zs.filter((z) => z >= 62).map((z) => depth(z)));
+  assert.ok(late > early);
 });

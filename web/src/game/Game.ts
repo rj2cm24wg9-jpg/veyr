@@ -99,6 +99,8 @@ import { admit } from "./systems/wildlife/habitat";
 import { Carcasses, emitHarvest, roll, type Stack as WildStack } from "./systems/wildlife/harvest";
 import type { PeerSession } from "./systems/net/events";
 import { CRIT_MUL, TALENTS, TREES, cleanTalents, learnTalent, talentFree, talentMods, type TalentBook } from "./data/talents";
+import { TECH, TECHNIQUES, cleanFocus, disciplinesView, focusSlots, openTechniques, toggleFocus, type DisciplinesView, type TechniqueId } from "./data/disciplines.ts";
+import { createTechniques } from "./systems/techniques.ts";
 import { BOUNTIES, FINDS, pickBounties, type Find } from "./data/explore";
 import { ENCOUNTERS, type EncounterDef } from "./data/encounters";
 import { encounterLabel, encounterVisible, tollOutcome, travellerOutcome, type EncounterCtx } from "./systems/encounters";
@@ -237,9 +239,11 @@ export type Hud = {
   /** minimap: [right, ahead, kind] in metres around the player, turned with the camera */
   radar: { r: number; pts: [number, number, string][] } | null;
   /** bestiary and deeds, filled while the journal is open */
-  codex: { beasts: { id: string; name: string; where: string; lore: string; kills: number; seen: boolean; boss: boolean; rank: number; notes: string[]; next: string }[]; deeds: { id: string; name: string; text: string; done: boolean }[]; bounties: { id: string; name: string; text: string; n: number; of: number; paid: boolean; reward: string }[]; finds: { caches: number; stones: number }; talents: { free: number; trees: { id: string; name: string; sub: string; list: { id: string; name: string; rank: number; max: number; text: string; next: string }[] }[] } ; marks: MarkView[]; places: PlaceView[]; card: Card } | null;
+  codex: { beasts: { id: string; name: string; where: string; lore: string; kills: number; seen: boolean; boss: boolean; rank: number; notes: string[]; next: string }[]; deeds: { id: string; name: string; text: string; done: boolean }[]; bounties: { id: string; name: string; text: string; n: number; of: number; paid: boolean; reward: string }[]; finds: { caches: number; stones: number }; talents: { free: number; trees: { id: string; name: string; sub: string; list: { id: string; name: string; rank: number; max: number; text: string; next: string }[] }[] } ; disciplines: DisciplinesView; marks: MarkView[]; places: PlaceView[]; card: Card } | null;
   /** unspent talent points */
   talentFree: number;
+  /** open Techniques that could be taken into an empty focus slot */
+  focusFree: number;
   /** a one-time hint */
   tip: { text: string; at: number } | null;
   /** a gamepad is driving */
@@ -299,6 +303,8 @@ export type GameApi = {
   /** opens the map from play (travel still needs a shrine) */
   map: () => void;
   learn: (id: string) => void;
+  /** put a Technique in focus, or take it out (not during a fight) */
+  focus: (id: string) => void;
   claimBounty: (id: string) => void;
   travel: (shrine: string) => void;
   recall: () => void;
@@ -899,6 +905,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let ripUntil = 0;
   let talents: TalentBook = {};
   let tm = talentMods(talents);
+  /** DISC-01: the Techniques held in focus, and what they have primed in this fight */
+  const tech = createTechniques();
+  let focus: TechniqueId[] = [];
+  const focusFree = () => Math.max(0, Math.min(focusSlots(level), openTechniques(level, { c: markCodex(), deaths }).length) - focus.length);
   let baseMaxHp = 0;
   let baseMaxStam = 0;
   let baseMana = 0;
@@ -1956,7 +1966,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       hour, night: hour >= 20.5 || hour < 5.5,
       reward, fade, stats: { time: playTime, deaths, kills }, hurtAt, quality, muted: audio.muted, musicMuted: audio.musicMuted, nowPlaying: nowPlaying(), perfHud: perfHud.on, vol: audio.volume,
       combat: combatT > 0, charge: P.holding ? Math.min(1, P.holdT / 0.35) : 0,
-      inDungeon: ZONES[P.zone].indoor, zone: P.zone, fps: Math.round(fps), talentFree: talentFree(level, talents),
+      inDungeon: ZONES[P.zone].indoor, zone: P.zone, fps: Math.round(fps), talentFree: talentFree(level, talents), focusFree: focusFree(),
       online: online ? onlineHud() : null,
       radar: mode === "play" ? radar() : null,
       codex: mode === "journal" ? codexView() : null,
@@ -3365,7 +3375,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       return;
     }
     P.yaw = Math.atan2(n.x - P.x, n.z - P.z);
-    startAction("gather", n.growTree ? chopSeconds(items) : 0.62, hitWindow("gather.mine").at);
+    startAction("gather", n.growTree ? chopSeconds(items) : 0.62 * (1 - marks.forage), hitWindow("gather.mine").at);
     pendingGather = n;
   }
   let pendingGather: NodeDef | null = null;
@@ -3425,6 +3435,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (st.left <= 0) return;
     if (soloSession() && !gatherFits(items, n.item, !hasEdge())) return say("Your material pack is full. Make room before gathering.");
     audio.gather(n.item, nodeAt(n));
+    // what the Trail-Counted mark counts
+    codex.ga = (codex.ga ?? 0) + 1;
+    checkDeeds();
     const col = n.kind === "wood" ? 0x8a6a48 : n.kind === "fibre" ? 0x9aa05a : n.kind === "copper" ? 0xc07a42 : n.kind === "iron" ? 0x8a9098 : 0x9a948a;
     dust.burst(12, n.x, n.y + 0.5, n.z, 3, col, 0.7, 0.16, { up: 2, grav: 8 });
     if (n.kind !== "wood" && n.kind !== "fibre") sparks.burst(6, n.x, n.y + 0.5, n.z, 4, 0xffe0b0, 0.3, 0.12, { up: 2 });
@@ -4161,8 +4174,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const spDef = swingSpecial && ff("cb13") ? specialOf(w.family, swingSpecial) : undefined;
     // a bow looses along a narrow line out to its own range (systems/combat/bow.ts)
     const bwDef = w.family === "bow" ? bowAttack(swingSlot) : undefined;
-    const reach = w.range + (bwDef ? bwDef.reach : spDef ? spDef.reach : gsDef ? gsDef.reach : axDef ? axDef.reach : dgDef ? dgDef.reach : msDef ? msDef.reach : heavy ? 0.9 : 0.7);
-    const arc = bwDef?.arc ?? spDef?.arc ?? gsDef?.arc ?? axDef?.arc ?? dgDef?.arc ?? msDef?.arc ?? (heavy ? (w.family === "axe" ? 2.3 : 1.7) : w.family === "spear" ? 0.8 : 1.2);
+    // DISC-01: Reaping widens and lengthens the third light blow; a bow's line is left as it is
+    const reach = w.range + (bwDef ? bwDef.reach : spDef ? spDef.reach : gsDef ? gsDef.reach : axDef ? axDef.reach : dgDef ? dgDef.reach : msDef ? msDef.reach : heavy ? 0.9 : 0.7) + (bwDef ? 0 : tech.reachAdd(P.action));
+    const arc = bwDef?.arc ?? (spDef?.arc ?? gsDef?.arc ?? axDef?.arc ?? dgDef?.arc ?? msDef?.arc ?? (heavy ? (w.family === "axe" ? 2.3 : 1.7) : w.family === "spear" ? 0.8 : 1.2)) * tech.arcMul(P.action);
+    // DISC-01: Bloodrush makes this blow a certain critical; Kindled Blade bursts where it first lands
+    const rush = tech.rush(playTime);
+    let firstHit: { x: number; z: number } | null = null;
     const fx = Math.sin(P.yaw);
     const fz = Math.cos(P.yaw);
     const ax = P.x + fx * 0.5;
@@ -4195,7 +4212,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         floater("Smack!", x, P.y + 2.6, z, "crit");
       }
       // a critical blow by luck; an opening by craft (a reeling foe, or a blade in the back)
-      const crit = rng() < tm.crit;
+      const crit = rush || rng() < tm.crit;
       if (crit) swingCrit = true;
       if (crit) dmg = Math.round(dmg * CRIT_MUL);
       if (open) dmg = Math.round(dmg * (ff("cb14") ? openingMulFor(openWord, !!dgDef, openUnaware) : dgDef ? openingMul(w.family, openWord) : 1.25) * tm.opening);
@@ -4217,6 +4234,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         shake = Math.max(shake, 0.18);
       }
       if (hits === 0) hitChain++;
+      if (hits === 0) firstHit = { x, z };
       hits++;
       sparks.burst(fb.sparks[0], ev.at.x, ev.at.y, ev.at.z, fb.sparks[1], 0xffe6b8, 0.35, 0.16, { up: 1, grav: 6 });
       floater(crit ? dealt + "!" : String(dealt), x, P.y + 2.0, z, fb.floater);
@@ -4250,6 +4268,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
     flashes.arc(ax, P.y + 1.15, az, P.yaw, reach * 0.8, P.action === "light3" || heavy, w.id === "wpn_cookie_blade" ? 0xffb0a0 : 0xffe6b8, P.action === "light2");
     if (hits) {
+      if (rush) tech.spendRush();
+      // (assigned inside tryHit, which the compiler cannot see through)
+      const fh = firstHit as { x: number; z: number } | null;
+      if (fh && tech.kindled(playTime)) {
+        tech.spendKindled();
+        fireBurst(fh.x, fh.z, TECH.kindleRadius, Math.max(1, Math.round(emberDamage(tm.ember, mainWeapon().id) * TECH.kindleShare)), "Kindled");
+      }
       if (riposte > 0) riposte = 0;
       if (ripNew > 1) ripUntil = 0;
       const last = hitEvents[hitEvents.length - 1];
@@ -4317,7 +4342,48 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     return dealt;
   }
 
+  /**
+   * DISC-01: fire around a point, from a Technique. Burns every foe in reach (the zone's boss and its adds too),
+   * and counts toward Ember-Touched like any other burn.
+   */
+  function fireBurst(x: number, z: number, r: number, dmg: number, word: string) {
+    flashes.ring(x, P.y + 0.1, z, r, 0xff8a30, 0.45);
+    sparks.burst(18, x, P.y + 0.8, z, 5, 0xff8a30, 0.5, 0.25, { up: 1.5, grav: 3 });
+    audio.burn();
+    floater(word, x, P.y + 2.7, z, "fire");
+    let burned = 0;
+    const scorch = (m: Mob) => {
+      if (!m.alive || Math.hypot(m.x - x, m.z - z) > r + m.cfg.radius) return;
+      const d = onMobHit(m, dmg, false, true);
+      if (d) floater(d + " fire", m.x, m.y + 1.6, m.z, "fire");
+      burned++;
+    };
+    for (const m of [...mobs]) if (m.zone === P.zone) scorch(m);
+    const bz = zoneBoss();
+    if (bz && bz.def.zone === P.zone) {
+      if (bz.fighting && Math.hypot(bz.x - x, bz.z - z) < r + 1.1) {
+        const d = bossHit(bz, dmg, false, true);
+        if (d) floater(d + " fire", bz.x, bz.y + 2.8, bz.z, "fire");
+        burned++;
+      }
+      for (const m of [...bz.adds]) scorch(m);
+    }
+    if (burned) noteBurn(burned);
+  }
+  /** Foes this character's Ember has burned: what the Ember-Touched mark counts. */
+  function noteBurn(n = 1) {
+    codex.em = (codex.em ?? 0) + n;
+    checkDeeds();
+  }
+
+  /** Talent numbers, with the Ember-Touched mark folded into how hot Ember burns. */
+  function refreshMods() {
+    tm = talentMods(talents);
+    tm.ember *= 1 + marks.ember;
+  }
+
   function killHeal() {
+    if (tech.kill(playTime)) floater("Bloodrush", P.x, P.y + 2.6, P.z, "crit");
     if (tm.killHeal <= 0 || P.dead || P.hp >= P.maxHp) return;
     P.hp = Math.min(P.maxHp, P.hp + tm.killHeal);
     floater("+" + tm.killHeal, P.x, P.y + 2.3, P.z, "heal");
@@ -4325,7 +4391,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   /** Recompute what talents add on top of level stats. */
   function applyTalents() {
-    tm = talentMods(talents);
+    refreshMods();
     if (baseMaxHp > 0) {
       const was = P.maxHp;
       P.maxHp = baseMaxHp + (sharedNow() ? 0 : tm.hp);
@@ -4359,6 +4425,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const from = new THREE.Vector3(P.x + fx * 0.8, P.y + 1.3, P.z + fz * 0.8);
     elementsVisuals.cast("Fireball", from, from.clone().add(new THREE.Vector3(fx, 0, fz).multiplyScalar(3.5)));
     bolts.push({ x: from.x, y: from.y, z: from.z, vx: fx * 19, vz: fz * 19, life: 0.9, zone: P.zone, dmg: emberDamage(tm.ember, mainWeapon().id) });
+    if (tech.cast(playTime)) floater("Kindled", P.x, P.y + 2.6, P.z, "fire");
   }
 
   function updateBolts(dt: number) {
@@ -4374,8 +4441,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       b.z += b.vz * dt;
       sparks.emit({ x: b.x, y: b.y, z: b.z, vx: (Math.random() - 0.5), vy: Math.random(), vz: (Math.random() - 0.5), life: 0.35, size: 0.35, color: Math.random() < 0.5 ? 0xff7a2a : 0xffc060, grav: -1 });
       let hit = false;
-      const boom = () => {
+      const boom = (foe = true) => {
         hit = true;
+        if (foe) noteBurn();
         sparks.burst(24, b.x, b.y, b.z, 5, 0xff8a30, 0.5, 0.3, { up: 1, grav: 2 });
         audio.burn();
         // Wildfire: the burst scorches whoever stands close
@@ -4408,7 +4476,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
             boom();
           }
       }
-      if (!hit && env.col.hit(b.x, b.z, 0)) boom();
+      if (!hit && env.col.hit(b.x, b.z, 0)) boom(false);
       for (const o of splash) {
         const d = onMobHit(o, Math.max(1, Math.round(fireDmg * 0.5)), false, true);
         if (d) floater(d + " fire", o.x, o.y + 1.5, o.z, "fire");
@@ -4479,6 +4547,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           markNote("dodge");
           slowT = 0.45;
           checkDeeds();
+          // DISC-01: a clean roll feeds Slipstream (stamina back, a burst of speed) and Cinder Step (fire where you were)
+          const clean = tech.dodge(playTime);
+          if (clean.slip) {
+            P.stam = Math.min(P.maxStam, P.stam + 20 * tm.rollCost * (1 - marks.roll));
+            floater("Slipstream", P.x, P.y + 2.6, P.z, "info");
+          }
+          if (clean.cinder) fireBurst(P.x, P.z, TECH.cinderRadius, Math.max(1, Math.round(TECH.cinderDamage * tm.ember)), "Cinder Step");
         }
       }
       return false;
@@ -4489,6 +4564,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (P.blocking && facing && !o.unblockable) {
       if (P.blockT < 0.22 + marks.parry && o.parryable && o.source) {
         o.source.stagger(1.3);
+        // DISC-01 Shockguard: the parry rings outward and every other foe close by reels too
+        const shock = tech.shockRadius();
+        if (shock > 0) {
+          flashes.ring(P.x, P.y + 0.1, P.z, shock, 0xfff0c0, 0.4);
+          for (const m of [...mobs, ...(zoneBoss()?.adds ?? [])])
+            if (m.alive && m.zone === P.zone && m !== (o.source as unknown) && Math.hypot(m.x - P.x, m.z - P.z) < shock + m.cfg.radius) m.stagger(TECH.shockStagger);
+        }
         if (mainWeapon().id === "wpn_finlay_longsword" || tm.riposte > 0) riposte = 3;
         if (ff("riposte")) ripUntil = openRiposte(playTime);
         audio.parry();
@@ -4532,6 +4614,15 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       d = Math.max(1, Math.round(d * revChan.hurtScale()));
       cancelRevive("hit");
     }
+    // DISC-01 Last Stand: once in a long while, the blow that should have killed leaves one health and a breath of safety
+    const stand = tech.lastStand(playTime, P.hp, d);
+    if (stand.saved) {
+      d = stand.dmg;
+      P.iframe = Math.max(P.iframe, TECH.standSafe);
+      showBanner("LAST STAND", "Not this time. On your feet.");
+      flashes.ring(P.x, P.y + 0.1, P.z, 2.5, 0xfff0c0, 0.6);
+      audio.reward();
+    }
     P.hp -= d;
     if (d > 0) coachNote("hurt");
     if (riding) dismount(true);
@@ -4568,6 +4659,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     waking = false;
     deaths++;
     codex.falls++;
+    tech.reset();
     checkDeeds();
     startAction("dead", 99, 99);
     mode = "dead";
@@ -5265,7 +5357,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     // a zone may bring its own air: Blackwood mist, the Mire's green murk, rain over the Keep
     const zf = mode !== "title" && mode !== "select" && mode !== "create" && !openSky ? zones.get(P.zone)?.fog : undefined;
     if (zf) {
-      fogC.lerp(cA.setHex(zf.color), ZONES[P.zone].indoor ? 1 : Math.min(1, profile.fogMix + 0.18 * dayK));
+      // a zone's own air keeps its colour but follows the sun down: a fixed mid-grey mist would glow pale all night
+      cA.setHex(zf.color);
+      if (!ZONES[P.zone].indoor) cA.multiplyScalar(THREE.MathUtils.lerp(0.28, 1, dayK));
+      fogC.lerp(cA, ZONES[P.zone].indoor ? 1 : Math.min(1, profile.fogMix + 0.18 * dayK));
       density = THREE.MathUtils.lerp(zf.density, profile.fog, profile.haze * 0.35);
     }
     const zs = mode !== "title" && mode !== "select" && mode !== "create" && !ZONES[P.zone].indoor ? zones.get(P.zone)?.sky : undefined;
@@ -5576,7 +5671,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const gallop = riding && sprintWant && (!inCombat || P.stam > 5);
     let target = 0;
     if (playing && canMove && mag > 0.08) {
-      target = riding ? rideSpeed(Math.min(1, mag), gallop) : (P.sprint ? SPEEDS.sprint : SPEEDS.walk * Math.min(1, mag * 1.25)) * speedMul;
+      target = riding ? rideSpeed(Math.min(1, mag), gallop) : (P.sprint ? SPEEDS.sprint : SPEEDS.walk * Math.min(1, mag * 1.25)) * speedMul * tech.speedMul(playTime);
       if (P.blocking) target = Math.min(target, 2.0);
       const wet = P.zone === "over" ? world.terrain.waterAt(P.x, P.z) : (zones.get(P.zone)?.waterAt?.(P.x, P.z) ?? 0);
       if (wet > 0.3) target *= 0.7;
@@ -7356,6 +7451,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let deedQueue: string[] = [];
   let deedT = 0;
   let markQueue: [string, string][] = [];
+  let techQueue: string[] = [];
+  /** false while a character is still loading: its level is not known yet, so focus must not be judged */
+  let techReady = false;
   function checkDeeds() {
     const ctx = { c: codex, level, shrines: discovered.size, deaths, kills };
     for (const d of DEEDS) {
@@ -7376,6 +7474,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function checkMarks(fallen: number, quiet = false) {
     const x = { c: markCodex(), deaths: fallen };
     marks = markBonuses(x);
+    refreshMods();
     for (const m of MARKS) {
       const r = markRank(m, m.count(x));
       if (r <= (codex.m[m.id] ?? 0)) continue;
@@ -7383,6 +7482,23 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (!quiet) markQueue.push([`${m.name} ${RANK_NAMES[r]}`, markBoon(m, r)]);
     }
     syncBelt();
+    checkTechniques(x, quiet);
+  }
+  /** DISC-01: a Technique whose level and Mark are both met is announced once; focus never holds one that is not open. */
+  function checkTechniques(x: { c: Codex; deaths: number }, quiet: boolean) {
+    if (!techReady) return;
+    const seen = (codex.tk ??= []);
+    for (const id of openTechniques(level, x)) {
+      if (seen.includes(id)) continue;
+      seen.push(id);
+      if (!quiet) techQueue.push(id);
+    }
+    const kept = cleanFocus(focus, level, x);
+    if (kept.length !== focus.length) {
+      focus = kept;
+      codex.fo = focus;
+    }
+    tech.setFocus(focus);
   }
   function noteKill(kind: string) {
     if (!BEASTS[kind]) return noteBounty(kind);
@@ -7452,6 +7568,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       showBanner("THE MARCH MARKS YOU", `${name} · ${boon}`);
       audio.quest();
       deedT = 5.5;
+    } else if (techQueue.length && deedT <= 0 && (!banner || performance.now() - banner.at > 4000)) {
+      const id = techQueue.shift()!;
+      const t = TECHNIQUES.find((q) => q.id === id);
+      if (t) showBanner("A TECHNIQUE OPENS", `${t.name} · take it into focus in the journal`);
+      else showBanner("TECHNIQUES OPEN", `The March has opened ${codex.tk?.length ?? 0} to you · choose your focus in the journal`);
+      sparks.burst(30, P.x, P.y + 1.2, P.z, 3, 0xfff0c0, 1.0, 0.2, { up: 3, grav: -0.5 });
+      audio.reward();
+      deedT = 5.5;
     }
     tipT -= dt;
     if (tipT > 0) return;
@@ -7476,6 +7600,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     for (const sh of SHRINES) if (sh.zone === P.zone && Math.hypot(toWorld(sh.zone, sh.x, sh.z).x - P.x, sh.z - P.z) < 7) showTip("shrine");
     if (level >= 2) showTip("level");
     if (talentFree(level, talents) > 0 && codex.t.includes("level")) showTip("talent");
+    if (focusFree() > 0) showTip("technique");
     if (kills >= 3) showTip("back");
     if (!sharedNow()) for (const f of FINDS) {
       const m = findMeshes.get(f.id);
@@ -7511,6 +7636,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           list: TALENTS.filter((d) => d.tree === t).map((d) => ({ id: d.id, name: d.name, rank: talents[d.id] ?? 0, max: d.max, text: d.text(Math.max(1, talents[d.id] ?? 0)), next: (talents[d.id] ?? 0) > 0 && (talents[d.id] ?? 0) < d.max ? d.text((talents[d.id] ?? 0) + 1) : "" })),
         })),
       },
+      disciplines: disciplinesView(level, { c: markCodex(), deaths }, focus),
       marks: mv,
       places,
       card: cardView(mv, {
@@ -7547,6 +7673,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const zb = zoneBoss();
     if (zb && zb.st !== "dead" && zb.st !== "dying") add(zb.x, zb.z, "b");
     if (online) for (const r of online.remotes.values()) if (r.state.zone === P.zone && r.live(performance.now())) add(r.state.x, r.state.z, "f");
+    // DISC-01 Seeker's Eye: what is still hidden nearby shows as a glint
+    const glint = tech.glintRange();
+    if (glint > 0 && !sharedNow())
+      for (const f of FINDS) {
+        const m = findMeshes.get(f.id);
+        if (m && f.zone === P.zone && !found(f.id) && Math.hypot(m.x - P.x, m.z - P.z) < glint) add(m.x, m.z, "g");
+      }
     const obj = objective();
     if (obj.at && zoneAt(obj.at.x) === P.zone) add(obj.at.x, obj.at.z, "o", true);
     return { r: RADAR_R, pts };
@@ -7628,6 +7761,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     P.maxStam = baseMaxStam;
     if (P.maxMana > 0) P.maxMana = st.mana;
     applyTalents();
+    if (level !== before) checkTechniques({ c: markCodex(), deaths }, !announce);
     if (p.quests) quests = p.quests;
     if (p.kill_counts) Object.assign(killCounts, p.kill_counts);
     if (announce && level > before) {
@@ -8066,6 +8200,23 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           netError(e);
         });
     },
+    focus(id) {
+      if (combatT > 0) return say("Not in the middle of a fight.");
+      const x = { c: markCodex(), deaths };
+      const next = toggleFocus(focus, id, level, x);
+      if (next === focus) {
+        audio.deny();
+        const t = TECHNIQUES.find((q) => q.id === id);
+        if (t && openTechniques(level, x).includes(t.id)) say("Every focus slot is full. Take one out first.");
+        return;
+      }
+      focus = [...next];
+      codex.fo = focus;
+      tech.setFocus(focus);
+      saveCodex(codexId, codex);
+      audio.reward();
+      push();
+    },
     map() {
       if (mode === "play") openMap(null);
     },
@@ -8185,6 +8336,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       hungerSeen = hungerState(hunger);
       hungerSaveT = 0;
       talents = cleanTalents(codex.tal, c.level);
+      focus = (codex.fo ?? []) as TechniqueId[];
+      techQueue = [];
+      techReady = false;
+      tech.reset();
       baseMaxHp = c.max_hp;
       applyTalents();
       // PROG-01: a realm that keeps Talents and Mark evidence answers with them. The first time, it is handed what
@@ -8225,6 +8380,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       banner = null;
       level = c.level ?? 1;
       applyChar(c, false);
+      // DISC-01: with the level known, settle which Techniques are open. A save from before Techniques hears of them once, together.
+      {
+        const before = codex.tk === undefined;
+        techReady = true;
+        checkTechniques({ c: markCodex(), deaths }, true);
+        if (before && codex.tk?.length) techQueue.push("*");
+      }
       cacheFlags.clear();
       for (const [f, on] of Object.entries(mem.flags ?? {})) if (on) cacheFlags.add(f);
       discovered.clear();
@@ -8448,6 +8610,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       return true;
     },
     talents: () => ({ ...talents, free: talentFree(level, talents), maxHp: P.maxHp, maxStam: P.maxStam }),
+    /** DISC-01: what is open, what is in focus, and what the focused Techniques would do right now */
+    techniques: () => ({ open: openTechniques(level, { c: markCodex(), deaths }), focus: [...focus], slots: focusSlots(level), rush: tech.rush(playTime), kindled: tech.kindled(playTime), speedMul: tech.speedMul(playTime), standWait: tech.standWait(playTime), shock: tech.shockRadius(), glint: tech.glintRange(), queued: techQueue.length, ready: techReady, banner: banner?.title ?? "" }),
+    /** test hook: counts toward a codex tally a Mark reads (parries, dodges, falls, em, ga, crafts), then re-reads Marks and Techniques */
+    tally: (k: "parries" | "dodges" | "falls" | "em" | "ga" | "crafts", n: number) => {
+      codex[k] = (codex[k] ?? 0) + n;
+      checkDeeds();
+      return codex[k];
+    },
     bounties: () => bountyBook(),
     noteKill: (k: string) => noteKill(k),
     /** a world flag as this client sees it; `set` asks the server like a lever would */
@@ -8480,6 +8650,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       key: mobKey.get(m) ?? m.key, k: m.kind, x: m.x, z: m.z, hp: m.hp, alive: m.alive, st: m.state, ws: m.wild!.state, why: m.wild!.why,
       carcass: m.carcass, claim: carcasses.state(mobKey.get(m) ?? m.key), shown: m.rig.group.visible,
     })),
+    // LIVING-01: makes a wolf hungry now, so a check need not wait minutes for it to hunt
+    hungry: (key: string) => {
+      const m = mobs.find((x) => (mobKey.get(x) ?? x.key) === key);
+      if (m?.wild) m.wild.hunger = 0;
+      return !!m?.wild;
+    },
     face: (yaw: number, pitch?: number, body?: number) => {
       P.yaw = body ?? yaw;
       camYaw = yaw;

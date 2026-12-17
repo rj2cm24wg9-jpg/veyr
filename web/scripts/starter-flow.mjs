@@ -54,16 +54,23 @@ try {
   await talkAtMarker(sera);
   await expect(/Thin the wolves/, "Sera's work taken");
   for (let n = 1; n <= 5; n++) {
-    const wolf = await until(async () => (await p.V("zoneMobs", "over")).find((m) => m.k === "wolf" && m.alive) ?? false, { timeout: 60000, every: 500 });
-    assert.ok(wolf, "a wolf to fight, number " + n);
-    const before = (await obj()).sub;
-    const mark = (await obj()).at;
-    assert.ok(mark, "the objective marks a living wolf");
-    assert.ok(Math.hypot(mark.x - wolf.x, mark.z - wolf.z) < 80, "and it is one in this forest");
-    await p.teleport("over", mark.x - ZONES.over.ox + 1.5, mark.z);
-    const dead = await until(async () => { await p.V("hitMob", "wolf", 40); return (await obj()).sub !== before || /Tell Sera/.test((await obj()).text); }, { timeout: 60000, every: 400 });
-    assert.ok(dead, `wolf ${n} counted (objective stayed at "${before}")`);
-    log("wolf", n, "→", (await obj()).sub);
+    // the objective marks a living wolf; fight it there
+    const hunt = await until(async () => { const o = await obj(); return /Thin the wolves/.test(o.text) && o.at ? o : false; }, { timeout: 90000, every: 500 });
+    assert.ok(hunt, `wolf ${n}: the objective marks a living wolf`);
+    await p.teleport("over", hunt.at.x - ZONES.over.ox + 1.5, hunt.at.z);
+    const felled = await until(async () => { const h = await p.V("hitMob", "wolf", 40); return h && !h.alive; }, { timeout: 30000, every: 300 });
+    assert.ok(felled, `wolf ${n} felled`);
+    // a felled wolf counts once it is dressed, and the objective says so and marks the carcass
+    const dress = await until(async () => { const o = await obj(); return /Dress the wolf/.test(o.text) && o.at ? o : false; }, { timeout: 20000, every: 250 });
+    assert.ok(dress, `wolf ${n}: the objective asks for the carcass to be dressed (it reads "${(await obj()).text}")`);
+    assert.match(dress.sub, /counts once it is dressed/);
+    await p.V("teleport", dress.at.x + 0.9, dress.at.z, "over");
+    await p.V("aim", dress.at.x, dress.at.z);
+    await p.frames(4);
+    await p.V("interact");
+    const counted = await until(async () => new RegExp(`${n}/5`).test((await obj()).sub) || /Tell Sera/.test((await obj()).text), { timeout: 40000, every: 300 });
+    assert.ok(counted, `wolf ${n} counted after dressing (objective "${(await obj()).text} | ${(await obj()).sub}")`);
+    log("wolf", n, "dressed →", (await obj()).sub);
   }
   await talkAtMarker(await expect(/Tell Sera/, "five wolves down"));
 

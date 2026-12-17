@@ -1736,6 +1736,20 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const step = q.steps[st.s];
       if (step) {
         const prog = step.k === "kill" ? ` · ${Math.min(step.n ?? 1, Math.max(0, (killCounts[step.kind!] ?? 0) - st.b))}/${step.n ?? 1}` : (step.k === "have" || step.k === "give") && (step.n ?? 1) > 1 ? ` · ${Math.min(step.n ?? 1, step.item!.split("|").reduce((n, id) => Math.max(n, countOf(items, id)), 0))}/${step.n}` : "";
+        // WILDLIFE-01: a felled animal counts once its carcass is dressed, so say so while one is waiting
+        if (step.k === "kill") {
+          let best: Mob | null = null;
+          let bd = 1e9;
+          for (const m of mobs) {
+            if (!m.carcass || m.zone !== P.zone || m.kind !== step.kind || carcasses.state(mobKey.get(m) ?? m.key) !== "fresh") continue;
+            const d = Math.hypot(m.x - P.x, m.z - P.z);
+            if (d < bd) {
+              bd = d;
+              best = m;
+            }
+          }
+          if (best) return { text: `Dress the ${step.kind}`, sub: `Kneel by the carcass. The kill counts once it is dressed${prog}`, at: new THREE.Vector3(best.x, 0, best.z) };
+        }
         return { text: step.text, sub: step.sub + prog, at: stepTarget(step) };
       }
     }

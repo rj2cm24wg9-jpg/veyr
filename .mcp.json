@@ -1,0 +1,7 @@
+{
+  "mcpServers": {
+    "playwright": { "command": "node", "args": ["tools/mcp/launch.mjs", "playwright"] },
+    "chrome-devtools": { "command": "node", "args": ["tools/mcp/launch.mjs", "chrome-devtools"] },
+    "context7": { "command": "node", "args": ["tools/mcp/launch.mjs", "context7"] }
+  }
+}

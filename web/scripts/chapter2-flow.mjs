@@ -68,6 +68,29 @@ try {
   assert.ok(carried, `the talk carries on by itself (objective "${line(await obj())}")`);
   await until(async () => { if ((await p.state()).mode !== "talk") return true; await p.V("press", "talk"); return false; }, { timeout: 30000, every: 150 });
   await expect(/Lay the road's dead to rest/, "The Grave King taken");
+
+  // ---- Caldus's side work: taken from him, then followed from the Journal with the real buttons
+  const caldus = await p.V("npc", "caldus");
+  await p.teleport("waste", caldus.x - ZONES.waste.ox + 1.1, caldus.z);
+  assert.ok(await until(async () => { await p.V("interact"); return (await p.state()).mode === "talk"; }, { timeout: 20000, every: 400 }), "Caldus talks again");
+  await until(async () => { if ((await p.state()).mode !== "talk") return true; await p.V("press", "talk"); return false; }, { timeout: 30000, every: 150 });
+  assert.ok(await until(async () => !!(await p.character()).quests.q_last_rites, { timeout: 15000, every: 300 }), "Last Rites taken");
+  assert.match((await obj()).text, /Lay the road/, "the objective stays on the main road until the player chooses otherwise");
+  const follow = async (name, label) => {
+    await p.page.click('[aria-label="Journal"]');
+    const row = p.page.locator(".vm-quest", { hasText: name });
+    await row.locator(".vm-quest-follow", { hasText: label }).click();
+    if (process.env.CH2_SHOTS) await p.page.screenshot({ path: `${process.env.CH2_SHOTS}/journal-${label}.png` });
+    await p.page.click('[aria-label="Close"]');
+  };
+  await follow("Last Rites", /^Follow$/);
+  const rites = await expect(/Put down the shambling dead/, "Last Rites followed from the Journal");
+  assert.ok(rites.at, "the followed quest's quarry is marked");
+  await p.teleport("waste", local(rites).x + 1.5, local(rites).z);
+  assert.ok(await until(async () => { const h = await p.V("hitMob", "zombie", 400); return h && !h.alive; }, { timeout: 30000, every: 300 }), "a zombie felled");
+  assert.ok(await until(async () => /1\/5/.test((await obj()).sub), { timeout: 30000, every: 300 }), "the followed quest counts on the objective line");
+  await follow("Last Rites", /^Following$/);
+  await expect(/Lay the road's dead to rest/, "unfollowed: back on the main road");
   await hunt("skeleton", 6, /Lay the road/);
   await expect(/Silence the towers/, "six skeletons down");
   await hunt("necromancer", 2, /Silence the towers/);
@@ -81,7 +104,7 @@ try {
   assert.ok(king.at, "the Grave King step has a marker");
   const errors = p.errors.filter((e) => !/favicon|Failed to load resource/.test(e));
   assert.deepEqual(errors, [], "no page errors during the play-through");
-  assert.deepEqual(seen, ["Speak to Brother Caldus", "Lay the road's dead to rest", "Silence the towers", "Open the bone gate", "Enter the Dead Citadel", "Defeat the Grave King"]);
+  assert.deepEqual(seen, ["Speak to Brother Caldus", "Lay the road's dead to rest", "Put down the shambling dead", "Lay the road's dead to rest", "Silence the towers", "Open the bone gate", "Enter the Dead Citadel", "Defeat the Grave King"]);
   log("PASS", seen.length, "beats:", seen.join(" → "));
 } catch (e) {
   failed = true;

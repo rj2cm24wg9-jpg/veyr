@@ -19,9 +19,10 @@ async function watch(hour, weather) {
   await settle(40);
   const whys = new Set();
   let most = 0;
-  for (let i = 0; i < 40; i++) {
-    await V("setHour", hour); // the clock runs on; hold it
-    await settle(15);
+  // a software-rendered frame can be a second or more of game time and the clock runs on, so hold the hour every few frames
+  for (let i = 0; i < 150; i++) {
+    await V("setHour", hour);
+    await settle(4);
     const now = await prey();
     for (const m of now) whys.add(m.why);
     most = Math.max(most, now.filter((m) => m.ws === "rest").length / Math.max(1, now.length));
@@ -44,6 +45,7 @@ try {
   const storm = await watch(12, "storm");
   console.log(`  resting at most: day ${day.most.toFixed(2)}, night ${night.most.toFixed(2)}, storm ${storm.most.toFixed(2)}`);
   check(!day.whys.has("bedded down") && !day.whys.has("sheltering"), `on a fair day no animal beds down for the sky (${[...day.whys].join(", ")})`);
+  check(night.sky?.dark > 0.6 && day.sky?.dark < 0.2, `the clock held: night dark ${night.sky?.dark?.toFixed(2)}, day dark ${day.sky?.dark?.toFixed(2)}`);
   check(night.whys.has("bedded down"), `at night prey bed down (${[...night.whys].join(", ")})`);
   check(storm.whys.has("sheltering"), `in a storm prey shelter (${[...storm.whys].join(", ")})`);
   check(h.errors.length === 0, `no page errors (${h.errors.slice(0, 3).join(" | ")})`);

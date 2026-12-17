@@ -47,6 +47,17 @@ export function bindingIssue(action: Binding, code: string, bindings = overrides
   return conflict ? `Already used by ${BINDINGS[conflict][1]}.` : "";
 }
 
+/** Why one action cannot go back to its default keys (another action was moved onto one of them), or "". */
+export function restoreIssue(action: Binding, bindings = overrides) {
+  const next = { ...bindings };
+  delete next[action];
+  for (const code of BINDINGS[action][2]) {
+    const issue = bindingIssue(action, code, next);
+    if (issue) return issue;
+  }
+  return "";
+}
+
 export function parseBindings(value: string | null): Overrides {
   try {
     const parsed: unknown = JSON.parse(value ?? "{}");

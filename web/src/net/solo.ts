@@ -3,6 +3,7 @@ import schemaSql from "../../server/schema.sql?raw";
 import seedSql from "../../server/seed.sql?raw";
 import { newerCodex, primeCodex } from "../game/data/codex";
 import { backfillSoloCrafts } from "./solo-crafts";
+import { createSaver } from "./solo-save";
 import type { ZoneId } from "../game/data/zones";
 import { REALM_API } from "./api";
 import { RealmError, type Backend, type Channel, type ChannelStatus, type PresenceMeta } from "./backend";
@@ -24,10 +25,9 @@ const API = new Set(REALM_API);
  * the codex copies below are treated the same way).
  * Each save is a snapshot of the whole database that holds the main thread for a noticeable moment (about
  * 100 ms on a desktop, several times that on a phone), so these do not ask for one on their own: they are
- * written with the next real change, when the page is hidden, or at the latest after ROUTINE_SAVE_MS.
+ * written with the next real change, when the page is hidden, or at the latest after ROUTINE_SAVE_MS (solo-save.ts).
  */
 const ROUTINE = new Set(["vm_heartbeat", "vm_claim_runner", "vm_mob_engage", "vm_down_status", "vm_encounter_join", "vm_boss_rules"]);
-const ROUTINE_SAVE_MS = 60000;
 const LASTING = new Set(["vm_create_character", "vm_import_character", "vm_delete_character", "vm_create_world", "vm_join", "vm_leave_world", "vm_delete_world"]);
 
 function hash(s: string) {
@@ -118,17 +118,23 @@ function snapshotStore(op: "get" | "put", v?: Blob): Promise<Blob | null> {
     open.onerror = () => reject(open.error);
     open.onsuccess = () => {
       const db = open.result;
-      const tx = db.transaction("s", op === "get" ? "readonly" : "readwrite", { durability: "strict" });
-      const st = tx.objectStore("s");
-      const req = op === "get" ? st.get("db") : st.put(v, "db");
-      tx.oncomplete = () => {
+      // a throw in here (the store refusing the value, the database closing) must reject, not leave the save hanging
+      try {
+        const tx = db.transaction("s", op === "get" ? "readonly" : "readwrite", { durability: "strict" });
+        const st = tx.objectStore("s");
+        const req = op === "get" ? st.get("db") : st.put(v, "db");
+        tx.oncomplete = () => {
+          db.close();
+          resolve(op === "get" ? ((req.result as Blob | undefined) ?? null) : null);
+        };
+        tx.onerror = tx.onabort = () => {
+          db.close();
+          reject(tx.error);
+        };
+      } catch (e) {
         db.close();
-        resolve(op === "get" ? ((req.result as Blob | undefined) ?? null) : null);
-      };
-      tx.onerror = tx.onabort = () => {
-        db.close();
-        reject(tx.error);
-      };
+        reject(e);
+      }
     };
   });
 }
@@ -248,55 +254,13 @@ export function soloBackend(): Promise<SoloBackend> {
       chain = p.then(() => {}, () => {});
       return p;
     };
-    // Saving: every change bumps `changes`; a snapshot taken after it is written shortly afterwards, at once
-    // when the page is hidden, and before a character or world is reported as made or removed.
-    let changes = 0;
-    let saved = 0;
-    let writing: Promise<void> | null = null;
-    let soon: ReturnType<typeof setTimeout> | null = null;
-    let since = 0;
-    let lazy = false;
-    const writeSnapshot = async () => {
-      const upTo = changes;
+    // Saving: see solo-save.ts. The snapshot is taken in the query queue, after every change already queued.
+    const saver = createSaver(async () => {
       const dump = await queue(() => pg.dumpDataDir("gzip"));
       await snapshotStore("put", dump);
-      saved = Math.max(saved, upTo);
-    };
-    const persist = async (): Promise<void> => {
-      if (!durable) return;
-      if (soon) clearTimeout(soon);
-      soon = null;
-      lazy = false;
-      const want = changes;
-      while (saved < want) {
-        writing ??= writeSnapshot().finally(() => (writing = null));
-        try {
-          await writing;
-        } catch (e) {
-          // kept in memory; the next change tries again
-          console.warn("Saving to this device failed; it will be tried again on the next change.", e);
-          return;
-        }
-      }
-    };
-    const changed = (routine = false) => {
-      changes++;
-      if (!durable) return;
-      const now = Date.now();
-      if (routine) {
-        // a save already on its way takes this change with it; otherwise it waits for a real one
-        if (!soon) {
-          lazy = true;
-          soon = setTimeout(() => void persist(), ROUTINE_SAVE_MS);
-        }
-        return;
-      }
-      if (!soon || lazy) since = now;
-      if (soon) clearTimeout(soon);
-      lazy = false;
-      // shortly after the last change, and at least every 10 s while changes keep coming
-      soon = setTimeout(() => void persist(), now - since > 10000 ? 0 : 1500);
-    };
+    }, { durable });
+    const persist = () => saver.persist();
+    const changed = (routine = false) => saver.changed(routine);
     const run = <T>(fn: () => Promise<T>, routine = false) => {
       const p = queue(fn);
       const mark = () => changed(routine);
@@ -347,10 +311,9 @@ export function soloBackend(): Promise<SoloBackend> {
     });
     // The opened state (new, restored from a file, carried over, or with a newer schema) is written once.
     // A restored file stays staged until its snapshot is stored, so a failed write repeats the restore.
-    changes++;
+    saver.bump();
     if (swapped) {
-      await persist();
-      if (saved >= changes) await staged("clear");
+      if (await persist()) await staged("clear");
     } else void persist();
     const backend: SoloBackend = {
       kind: "solo",
@@ -385,7 +348,16 @@ export function soloBackend(): Promise<SoloBackend> {
           }
         }, ROUTINE.has(fn));
         // a character or world is only reported as made or removed once that is saved on this device
-        return LASTING.has(fn) ? done.then(async (r) => (await persist(), r)) : done;
+        return LASTING.has(fn)
+          ? done.then(async (r) => {
+              try {
+                await saver.mustPersist();
+              } catch (e) {
+                throw new RealmError((e as Error).message, "save_failed");
+              }
+              return r;
+            })
+          : done;
       },
       async wakeAtHomestead(char, world) {
         await run(() => pg.transaction(async (tx) => {

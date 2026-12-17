@@ -9,6 +9,11 @@
 - Hunt objectives now mark the nearest living quarry in the land you are in.
 - A felled wild animal counts for a hunt once its carcass is dressed. The objective now says so and marks the carcass while one is waiting ("Dress the wolf"), so the counter no longer seems stuck.
 
+### Sky glare and Wasteland haze
+
+- Looking toward the sun no longer washes the screen white: the sky's brightness now rolls off above the sun's glow, the daytime halo is narrower, and bloom and light shafts take in less of the sky.
+- The Wasteland's haze is thinner and darker and now dims with the sun, so the land no longer glows pale at night. Other lands' mist also follows the sun down.
+
 ### Living weather
 
 - The sky now changes by itself: fair spells, cloud building over, rain, the odd thunderstorm, and mist at dawn. Each land has its own lean (the Mire is wet and misty, the Kingsroad drier and windier, the Black Keep never dries, no rain falls on the Wasteland's ash).

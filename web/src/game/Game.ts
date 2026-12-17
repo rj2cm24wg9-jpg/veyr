@@ -5445,6 +5445,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     fog.density += (density - fog.density) * Math.min(1, rdt * 1.5);
     renderer.toneMappingExposure += (exposure - renderer.toneMappingExposure) * Math.min(1, rdt * 2);
     sky.set({ sunDir, sunColor: sun.color, night: 1 - dayK, time: wallT(), cloud: cover, storm: wx.storm });
+    // LIVING-02: the wild animals read the same sky
+    const wild = (env.sky ??= { dark: 0, foul: 0 });
+    wild.dark = 1 - dayK;
+    wild.foul = wxOpen ? Math.max(wx.precip, wx.storm, wx.fog) : 0;
     WATER.uWTime.value = wallT();
     WATER.uWSun.value.copy(sunDir);
     WATER.uWSunCol.value.copy(sun.color);

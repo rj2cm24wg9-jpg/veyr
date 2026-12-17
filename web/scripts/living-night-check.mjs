@@ -1,0 +1,55 @@
+// LIVING-02 gameplay check: prey bed down at night and shelter from a storm; by day in fair weather they feed.
+//   node scripts/living-night-check.mjs --url http://127.0.0.1:4173/
+import { arg, open } from "./lib/harness.mjs";
+
+const url = arg("url", "http://127.0.0.1:4173/");
+const h = await open({ url, width: 960, height: 540, quality: "low" });
+const { V, settle } = h;
+const fails = [];
+const check = (ok, what) => {
+  console.log(`${ok ? "ok  " : "FAIL"} ${what}`);
+  if (!ok) fails.push(what);
+};
+const prey = async () => (await V("wild", "over")).filter((m) => m.k !== "wolf" && m.alive);
+
+/** Watches the prey for a while under one sky: the reasons they gave, and the largest share resting at once. */
+async function watch(hour, weather) {
+  await V("setHour", hour);
+  await V("setWeather", weather);
+  await settle(40);
+  const whys = new Set();
+  let most = 0;
+  for (let i = 0; i < 40; i++) {
+    await V("setHour", hour); // the clock runs on; hold it
+    await settle(15);
+    const now = await prey();
+    for (const m of now) whys.add(m.why);
+    most = Math.max(most, now.filter((m) => m.ws === "rest").length / Math.max(1, now.length));
+  }
+  return { whys, most };
+}
+
+try {
+  await h.enter("Warden");
+  await V("god", true);
+  const all = await prey();
+  check(all.length > 0, `prey animals live in the open lands (${all.length})`);
+  // stand outside their sight, inside the range they are simulated in
+  await V("teleport", all[0].x - 45, all[0].z, "over");
+  await settle(20);
+  const day = await watch(12, "clear");
+  const night = await watch(0.5, "clear");
+  const storm = await watch(12, "storm");
+  console.log(`  resting at most: day ${day.most.toFixed(2)}, night ${night.most.toFixed(2)}, storm ${storm.most.toFixed(2)}`);
+  check(!day.whys.has("bedded down") && !day.whys.has("sheltering"), `on a fair day no animal beds down for the sky (${[...day.whys].join(", ")})`);
+  check(night.whys.has("bedded down"), `at night prey bed down (${[...night.whys].join(", ")})`);
+  check(storm.whys.has("sheltering"), `in a storm prey shelter (${[...storm.whys].join(", ")})`);
+  check(h.errors.length === 0, `no page errors (${h.errors.slice(0, 3).join(" | ")})`);
+} catch (e) {
+  console.log("FAIL exception: " + (e?.stack ?? e));
+  fails.push("exception");
+} finally {
+  await h.browser.close();
+}
+console.log(fails.length ? `\n${fails.length} FAILED` : "\nALL OK");
+process.exit(fails.length ? 1 : 0);

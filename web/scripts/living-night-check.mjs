@@ -26,7 +26,9 @@ async function watch(hour, weather) {
     for (const m of now) whys.add(m.why);
     most = Math.max(most, now.filter((m) => m.ws === "rest").length / Math.max(1, now.length));
   }
-  return { whys, most };
+  const w = await V("weather");
+  console.log(`  hour ${hour} ${weather}: clock ${w.hour?.toFixed(2)}, dark ${w.sky?.dark?.toFixed(2)}, foul ${w.sky?.foul?.toFixed(2)}, resting at most ${most.toFixed(2)}`);
+  return { whys, most, sky: w.sky };
 }
 
 try {
@@ -37,8 +39,8 @@ try {
   // stand outside their sight, inside the range they are simulated in
   await V("teleport", all[0].x - 45, all[0].z, "over");
   await settle(20);
-  const day = await watch(12, "clear");
   const night = await watch(0.5, "clear");
+  const day = await watch(12, "clear");
   const storm = await watch(12, "storm");
   console.log(`  resting at most: day ${day.most.toFixed(2)}, night ${night.most.toFixed(2)}, storm ${storm.most.toFixed(2)}`);
   check(!day.whys.has("bedded down") && !day.whys.has("sheltering"), `on a fair day no animal beds down for the sky (${[...day.whys].join(", ")})`);

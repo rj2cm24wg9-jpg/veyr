@@ -41,9 +41,15 @@ test("the held entries reserve their item ids, the bow in the left hand", () => 
   assert.equal(resolveWeapons01Held({ id: "wpn_ash_staff" }), staff);
   assert.equal(bow.hand, "L");
   assert.equal(staff.hand, undefined);
-  // the item rows belong to the server lane (seed.sql); none is invented here, so nothing is claimed twice
-  assert.equal(ITEMS.wpn_hunting_bow, undefined);
-  assert.equal(ITEMS.wpn_ash_staff, undefined);
+  // the item rows belong to the items lane; none is invented here. Where a row exists (the Ash Staff has one since
+  // the staff family landed), it must be a main-hand weapon of the family the held model is for.
+  for (const [id, family] of [["wpn_hunting_bow", "bow"], ["wpn_ash_staff", "staff"]] as const) {
+    const row = ITEMS[id];
+    if (!row) continue;
+    assert.equal(row.kind, "weapon", id);
+    assert.equal(row.slot, "main", id);
+    assert.equal(row.family, family, id);
+  }
 });
 
 test("Game.ts hands the bow to the left grip and passes the style to the pose", () => {

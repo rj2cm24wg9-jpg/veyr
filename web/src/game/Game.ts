@@ -108,6 +108,7 @@ import { BEASTS, DEEDS, TIPS, freshCodex, loadCodex, nextTip, saveCodex, type Co
 import { REMATCH, RUMOURS, rematchCrowns, cardView, charmKey, charms, trophies, trophyLines, nextRumour, placesView, remark, studyNext, studyNotes, studyRank } from "./data/renown.ts";
 import type { Card, Charm, PlaceView } from "./data/renown.ts";
 import { emberCast, emberDamage } from "./systems/combat/staff.ts";
+import { craftLines, starterBeat } from "./systems/starter.ts";
 import { Coach, readCoach, type CoachEvent } from "./systems/combat/coach.ts";
 import { MARKS, RANK_NAMES, makerHeal, makerReconcile, markBonuses, markBoon, markRank, markVs, marksView, progressPayload, readRealmMarks, realmCodex, type MarkView, type RealmMarks } from "./data/marks.ts";
 import { BUILD, BUILD_LIMIT, PLOT, emptyHomestead, homesteadBed, pieceKey, pieceKinds, piecePoint, pointInPlot, piecesNear, pieceTier, placementIssue, price, removalIssue, snapPiece, storageOf, terrainIssue, type BuildAction, type Piece, type PieceKind } from "./systems/homestead";
@@ -1703,6 +1704,20 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       return horse ? new THREE.Vector3(horse.x, 0, horse.z) : dun.anchors.nurseryDoor;
     }
     if (step.k === "flag" && step.flag === "gate" && world) return P.zone === "over" ? world.anchors.gate : wayTo("over");
+    // a hunt points at the nearest of its quarry still standing in this land (none here: no marker, the words say where)
+    if (step.k === "kill" && step.kind) {
+      let best: Mob | null = null;
+      let bd = 1e9;
+      for (const m of mobs) {
+        if (!m.alive || m.zone !== P.zone || m.kind !== step.kind) continue;
+        const d = Math.hypot(m.x - P.x, m.z - P.z);
+        if (d < bd) {
+          bd = d;
+          best = m;
+        }
+      }
+      return best ? new THREE.Vector3(best.x, 0, best.z) : null;
+    }
     if (step.npc) {
       const n = npcs.find((x) => x.def.id === step.npc);
       if (n) return n.zone === P.zone ? new THREE.Vector3(n.x, 0, n.z) : wayTo(n.zone);
@@ -1745,25 +1760,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   function objective(): { text: string; sub: string; at: THREE.Vector3 | null } {
     if (!world) return { text: "", sub: "", at: null };
-    const q = online ? tracked(quests, questContent()) : null;
-    if (q) {
-      const st = quests[q.id];
-      const step = q.steps[st.s];
-      if (step) {
-        const prog = step.k === "kill" ? ` · ${Math.min(step.n ?? 1, Math.max(0, (killCounts[step.kind!] ?? 0) - st.b))}/${step.n ?? 1}` : (step.k === "have" || step.k === "give") && (step.n ?? 1) > 1 ? ` · ${Math.min(step.n ?? 1, step.item!.split("|").reduce((n, id) => Math.max(n, countOf(items, id)), 0))}/${step.n}` : "";
-        return { text: step.text, sub: step.sub + prog, at: stepTarget(step) };
-      }
-    }
-    // between quests (the last one just ended, or the next is still on its way from the server)
-    if (online) return betweenQuests();
-    const a = world.anchors;
-    const tanic = npcs.find((n) => n.def.id === "tanic");
-    const tanicAt = tanic ? new THREE.Vector3(tanic.x, 0, tanic.z) : a.tanicDoor;
-    const nearestNode = (kind: string) => {
+    const nearestNode = (match: (n: NodeDef) => boolean) => {
       let best: NodeDef | null = null;
       let bd = 1e9;
       for (const n of world!.nodes)
-        if (!n.seam && n.kind === kind && nodeLeft(n) > 0) {
+        if (!n.seam && match(n) && nodeLeft(n) > 0) {
           const d = Math.hypot(n.x - P.x, n.z - P.z);
           if (d < bd) {
             bd = d;
@@ -1772,10 +1773,52 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         }
       return best ? new THREE.Vector3(best.x, 0, best.z) : null;
     };
+    // the first twenty minutes: Hearthfen's own work, in order, before the castle (systems/starter.ts)
+    const beat = online ? starterBeat(quests, questCtx()) : null;
+    if (beat?.kind === "talk") {
+      const g = giverAt(beat.npc);
+      const why = beat.id === "sera" ? "By the north stakes. Wolves, and a first real fight." : "At her forge. She wants copper, and she pays in iron sense.";
+      return { text: `Speak to ${g?.name ?? "them"}`, sub: why, at: g?.at ?? null };
+    }
+    if (beat?.kind === "craft") {
+      const st = STATIONS.find((x) => x.kind === beat.station && x.zone === "over");
+      const missing = beat.need.find((n) => n.have < n.n);
+      const sw = st ? toWorld("over", st.x, st.z) : null;
+      const at = missing ? nearestNode((n) => n.item === missing.id) : sw ? new THREE.Vector3(sw.x, 0, sw.z) : null;
+      return { ...craftLines(beat, st?.name ?? "the bench"), at };
+    }
+    const q = online ? (beat ? beat.quest : tracked(quests, questContent())) : null;
+    if (q) {
+      const st = quests[q.id];
+      const step = q.steps[st.s];
+      if (step) {
+        const prog = step.k === "kill" ? ` · ${Math.min(step.n ?? 1, Math.max(0, (killCounts[step.kind!] ?? 0) - st.b))}/${step.n ?? 1}` : (step.k === "have" || step.k === "give") && (step.n ?? 1) > 1 ? ` · ${Math.min(step.n ?? 1, step.item!.split("|").reduce((n, id) => Math.max(n, countOf(items, id)), 0))}/${step.n}` : "";
+        // WILDLIFE-01: a felled animal counts once its carcass is dressed, so say so while one is waiting
+        if (step.k === "kill") {
+          let best: Mob | null = null;
+          let bd = 1e9;
+          for (const m of mobs) {
+            if (!m.carcass || m.zone !== P.zone || m.kind !== step.kind || carcasses.state(mobKey.get(m) ?? m.key) !== "fresh") continue;
+            const d = Math.hypot(m.x - P.x, m.z - P.z);
+            if (d < bd) {
+              bd = d;
+              best = m;
+            }
+          }
+          if (best) return { text: `Dress the ${step.kind}`, sub: `Kneel by the carcass. The kill counts once it is dressed${prog}`, at: new THREE.Vector3(best.x, 0, best.z) };
+        }
+        return { text: step.text, sub: step.sub + prog, at: stepTarget(step) };
+      }
+    }
+    // between quests (the last one just ended, or the next is still on its way from the server)
+    if (online) return betweenQuests();
+    const a = world.anchors;
+    const tanic = npcs.find((n) => n.def.id === "tanic");
+    const tanicAt = tanic ? new THREE.Vector3(tanic.x, 0, tanic.z) : a.tanicDoor;
     if (!flags.talked) return { text: "Speak to Tanic", sub: "Workshop lane, west of the bell", at: tanicAt };
     if (!hasEdge()) {
-      if (countOf(items, "mat_flint") < 2) return { text: "Gather flint", sub: `Creek banks, north of the palisade · ${countOf(items, "mat_flint")}/2`, at: nearestNode("flint") };
-      if (countOf(items, "mat_wood") < 1) return { text: "Gather wood", sub: "A fallen limb by the forest path", at: nearestNode("wood") };
+      if (countOf(items, "mat_flint") < 2) return { text: "Gather flint", sub: `Creek banks, north of the palisade · ${countOf(items, "mat_flint")}/2`, at: nearestNode((n) => n.kind === "flint") };
+      if (countOf(items, "mat_wood") < 1) return { text: "Gather wood", sub: "A fallen limb by the forest path", at: nearestNode((n) => n.kind === "wood") };
       return { text: "Craft a Stone Knife", sub: "Open the bag → Craft. No bench needed.", at: null };
     }
     if (!flags.ember) return { text: "Show Tanic your knife", sub: "Workshop lane", at: tanicAt };
@@ -8469,7 +8512,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     progress: () => ({ level, xp, deaths, marks: marksView({ c: markCodex(), deaths }).map((m) => ({ id: m.id, rank: m.rank, have: m.have })) }),
     objective: () => {
       const s = snapshot();
-      return { text: s.objective, sub: s.objectiveSub, bearing: s.bearing, dist: s.dist, quests: { ...quests }, level };
+      const at = objective().at;
+      return { text: s.objective, sub: s.objectiveSub, bearing: s.bearing, dist: s.dist, quests: { ...quests }, level, at: at ? { x: at.x, z: at.z } : null };
     },
     breakdown: () => {
       const out: Record<string, number> = {};

@@ -167,6 +167,18 @@ alter table vm_characters add column if not exists quests jsonb not null default
 alter table vm_characters add column if not exists crafts int not null default 0;
 alter table vm_characters add column if not exists craft_counts jsonb not null default '{}'::jsonb;
 
+-- PROG-01 columns begin
+-- PROG-01: Talents and the evidence behind the Marks belong to the realm.
+--   talents      ranks by talent id, spent through vm_talent
+--   marks        what the realm cannot read off another column: {"parries": n, "dodges": n, "z": [zones walked],
+--                "k": {kind: kills from before the realm counted}, "falls": n, "bosses": [ids from before]}
+--   prog_synced  the device's own record has been taken in once (vm_progress_sync); after that only the realm counts
+alter table vm_characters add column if not exists talents jsonb not null default '{}'::jsonb;
+alter table vm_characters add column if not exists marks jsonb not null default '{}'::jsonb;
+alter table vm_characters add column if not exists prog_synced boolean not null default false;
+alter table vm_characters add column if not exists mark_note_at timestamptz;
+-- PROG-01 columns end
+
 -- Internal: record one completed craft for a character. Not callable by clients (it is
 -- not in the api list, and the privileges loop revokes it). The caller must already
 -- hold vm_lock_char, so two crafts at once cannot race.
@@ -382,6 +394,188 @@ begin
   return vm_sync_stats(p_char);
 end $$;
 
+-- PROG-01 begin
+-- ------------------------------------------------------------------ PROG-01: talents and mark evidence
+-- Talent points: one a level after the first, up to the level named in vm_config 'talents' ("cap_level").
+-- Levels past it give health, stamina and power but no more points, so a book stays a choice.
+create or replace function vm_talent_points(p_level int) returns int
+language sql stable security definer set search_path = public as $$
+  select greatest(0, least(p_level, coalesce((vm_cfg('talents')->>'cap_level')::int, 1)) - 1)
+$$;
+
+-- A book the realm will stand behind: known talents only, no rank above its maximum, no more ranks than points.
+-- Talents are taken in the seeded order, as the client's cleanTalents takes them.
+create or replace function vm_talents_clean(p_book jsonb, p_level int) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare v_cfg jsonb := vm_cfg('talents'); v_left int := vm_talent_points(p_level); v_out jsonb := '{}'::jsonb; v_t jsonb; v_r int;
+begin
+  if v_cfg is null or jsonb_typeof(v_cfg->'list') <> 'array' or jsonb_typeof(p_book) <> 'object' then return v_out; end if;
+  for v_t in select * from jsonb_array_elements(v_cfg->'list') loop
+    v_r := case when jsonb_typeof(p_book->(v_t->>'id')) = 'number' then floor(least((p_book->>(v_t->>'id'))::numeric, 1000))::int else 0 end;
+    v_r := least(greatest(v_r, 0), (v_t->>'max')::int, v_left);
+    if v_r > 0 then
+      v_out := v_out || jsonb_build_object(v_t->>'id', v_r);
+      v_left := v_left - v_r;
+    end if;
+  end loop;
+  return v_out;
+end $$;
+
+-- Spend one talent point. The realm checks the talent exists, has a rank left and the level has a point for it.
+create or replace function vm_talent(p_player uuid, p_secret text, p_char uuid, p_id text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_c vm_characters; v_cfg jsonb := vm_cfg('talents'); v_max int; v_l int; v_book jsonb; v_spent int; v_have int;
+begin
+  perform vm_own_char(p_player, p_secret, p_char);
+  perform vm_lock_char(p_char);
+  select * into v_c from vm_characters where id = p_char;
+  select (t->>'max')::int into v_max from jsonb_array_elements(coalesce(v_cfg->'list', '[]'::jsonb)) t where t->>'id' = p_id;
+  if v_max is null then raise exception 'Unknown talent'; end if;
+  v_l := vm_level_of(v_c.xp);
+  v_book := vm_talents_clean(v_c.talents, v_l);
+  v_have := coalesce((v_book->>p_id)::int, 0);
+  select coalesce(sum(value::int), 0)::int into v_spent from jsonb_each_text(v_book);
+  if v_have >= v_max then raise exception 'That talent is already at its highest rank'; end if;
+  if v_spent >= vm_talent_points(v_l) then raise exception 'No talent point to spend'; end if;
+  v_book := v_book || jsonb_build_object(p_id, v_have + 1);
+  update vm_characters set talents = v_book, updated_at = now() where id = p_char;
+  return jsonb_build_object('talents', v_book, 'free', vm_talent_points(v_l) - v_spent - 1);
+end $$;
+
+-- Internal: everything the Marks are judged on, as the realm knows it.
+--   k        kills by kind: the realm's own count plus any taken in from before it counted; a great foe brought
+--            down (a grant in any world, or one taken in) is boss_<id>
+--   falls    deaths the realm saw, or the older record where that is higher
+--   crafts, parries, dodges, z (zones walked)
+create or replace function vm_marks_json(p_char uuid) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare v_c vm_characters; v_k jsonb; v_m jsonb;
+begin
+  select * into v_c from vm_characters where id = p_char;
+  if not found then return '{}'::jsonb; end if;
+  v_m := case when jsonb_typeof(v_c.marks) = 'object' then v_c.marks else '{}'::jsonb end;
+  select coalesce(jsonb_object_agg(kind, n), '{}'::jsonb) into v_k from (
+    select kind, sum(n)::int as n from (
+      select key as kind, value::int as n from jsonb_each_text(v_c.kill_counts)
+      union all
+      select key, value::int from jsonb_each_text(case when jsonb_typeof(v_m->'k') = 'object' then v_m->'k' else '{}'::jsonb end)
+    ) a group by kind
+    union
+    select 'boss_' || b, 1 from (
+      select boss as b from vm_grants where character_id = p_char
+      union
+      select jsonb_array_elements_text(case when jsonb_typeof(v_m->'bosses') = 'array' then v_m->'bosses' else '[]'::jsonb end)
+    ) g
+  ) t where n > 0;
+  return jsonb_build_object(
+    'k', v_k,
+    'parries', coalesce((v_m->>'parries')::int, 0),
+    'dodges', coalesce((v_m->>'dodges')::int, 0),
+    'falls', greatest(v_c.deaths, coalesce((v_m->>'falls')::int, 0)),
+    'crafts', v_c.crafts,
+    'z', case when jsonb_typeof(v_m->'z') = 'array' then v_m->'z' else '[]'::jsonb end);
+end $$;
+
+-- Internal: the count one Mark stands on, read from vm_config 'marks' (seeded from src/game/data/marks.ts):
+-- {"id": {"at": [..], "src": "kills"|"bosses"|"parries"|"dodges"|"falls"|"crafts"|"zones", "kinds": [..]}}.
+create or replace function vm_mark_count(p_char uuid, p_mark text) returns int
+language plpgsql stable security definer set search_path = public as $$
+declare v_d jsonb := vm_cfg('marks')->p_mark; v_j jsonb; v_src text;
+begin
+  if v_d is null then return 0; end if;
+  v_j := vm_marks_json(p_char);
+  v_src := v_d->>'src';
+  if v_src = 'kills' then
+    return coalesce((select sum((v_j->'k'->>k)::int) from jsonb_array_elements_text(v_d->'kinds') k), 0);
+  elsif v_src = 'bosses' then
+    return (select count(*)::int from jsonb_object_keys(v_j->'k') k where k like 'boss\_%');
+  elsif v_src = 'zones' then
+    return jsonb_array_length(v_j->'z');
+  elsif v_src in ('parries', 'dodges', 'falls', 'crafts') then
+    return coalesce((v_j->>v_src)::int, 0);
+  end if;
+  return 0;
+end $$;
+
+-- Internal: the rank (0..n) a character holds in a Mark. What a server-side gate asks.
+create or replace function vm_mark_rank(p_char uuid, p_mark text) returns int
+language sql stable security definer set search_path = public as $$
+  select count(*)::int from jsonb_array_elements_text(coalesce(vm_cfg('marks')->p_mark->'at', '[]'::jsonb)) a
+    where a::int <= vm_mark_count(p_char, p_mark)
+$$;
+
+-- Something the character did that only its own client sees: a blow parried, an attack rolled through, or a
+-- zone walked into. Parries and dodges count at most once every 0.4 s, from a member seen in the last minute;
+-- a zone is the one the realm's own saved position says the character stands in, never one the client names.
+create or replace function vm_mark_note(p_player uuid, p_secret text, p_world uuid, p_char uuid, p_what text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_m vm_members; v_c vm_characters; v_marks jsonb; v_ok boolean := false;
+begin
+  perform vm_own_char(p_player, p_secret, p_char);
+  v_m := vm_member(p_world, p_char);
+  perform vm_lock_char(p_char);
+  select * into v_c from vm_characters where id = p_char;
+  v_marks := case when jsonb_typeof(v_c.marks) = 'object' then v_c.marks else '{}'::jsonb end;
+  if p_what in ('parry', 'dodge') then
+    if v_m.last_seen > now() - interval '60 seconds'
+       and (v_c.mark_note_at is null or clock_timestamp() - v_c.mark_note_at >= interval '0.4 seconds') then
+      v_marks := v_marks || jsonb_build_object(case p_what when 'parry' then 'parries' else 'dodges' end,
+        coalesce((v_marks->>(case p_what when 'parry' then 'parries' else 'dodges' end))::int, 0) + 1);
+      update vm_characters set marks = v_marks, mark_note_at = clock_timestamp() where id = p_char;
+      v_ok := true;
+    end if;
+  elsif p_what = 'zone' then
+    if v_m.x is not null and exists (select 1 from vm_zones where id = v_m.zone)
+       and not coalesce(v_marks->'z', '[]'::jsonb) ? v_m.zone then
+      v_marks := v_marks || jsonb_build_object('z', coalesce(v_marks->'z', '[]'::jsonb) || to_jsonb(v_m.zone));
+      update vm_characters set marks = v_marks where id = p_char;
+      v_ok := true;
+    end if;
+  else
+    raise exception 'Unknown mark note';
+  end if;
+  return jsonb_build_object('ok', v_ok, 'marks', vm_marks_json(p_char));
+end $$;
+
+-- Once per character: take in what its device recorded before the realm kept Talents and Mark evidence, so
+-- nothing earned is lost. Talents are taken rank for rank (cleaned to the level); counts are taken only where
+-- they are higher than the realm's own, and capped. Kills from before are kept beside kill_counts, never in it,
+-- so no quest step moves. A second call changes nothing.
+create or replace function vm_progress_sync(p_player uuid, p_secret text, p_char uuid, p_payload jsonb) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_c vm_characters; v_p jsonb := case when jsonb_typeof(p_payload) = 'object' then p_payload else '{}'::jsonb end;
+  v_marks jsonb; v_k jsonb := '{}'::jsonb; v_z jsonb; v_b jsonb; v_r record; v_n int; v_book jsonb;
+  v_cap constant int := 1000000;
+begin
+  perform vm_own_char(p_player, p_secret, p_char);
+  perform vm_lock_char(p_char);
+  select * into v_c from vm_characters where id = p_char;
+  if v_c.prog_synced then return vm_char_json(p_char); end if;
+  v_marks := case when jsonb_typeof(v_c.marks) = 'object' then v_c.marks else '{}'::jsonb end;
+  -- kills by kind: only kinds the realm knows, only the part above its own count
+  if jsonb_typeof(v_p->'k') = 'object' then
+    for v_r in select e.key, e.value from jsonb_each(v_p->'k') e
+               where jsonb_typeof(e.value) = 'number' and exists (select 1 from vm_mob_kinds mk where mk.kind = e.key) loop
+      v_n := least(floor(least((v_r.value #>> '{}')::numeric, v_cap))::int, v_cap) - coalesce((v_c.kill_counts->>v_r.key)::int, 0);
+      if v_n > 0 then v_k := v_k || jsonb_build_object(v_r.key, v_n); end if;
+    end loop;
+    select coalesce(jsonb_agg(b.id order by b.id), '[]'::jsonb) into v_b from vm_bosses b
+      where jsonb_typeof(v_p->'k'->('boss_' || b.id)) = 'number' and (v_p->'k'->>('boss_' || b.id))::numeric >= 1;
+  end if;
+  select coalesce(jsonb_agg(z.id order by z.id), '[]'::jsonb) into v_z from vm_zones z
+    where (jsonb_typeof(v_p->'z') = 'array' and v_p->'z' ? z.id) or coalesce(v_marks->'z', '[]'::jsonb) ? z.id;
+  v_marks := v_marks || jsonb_build_object('k', v_k, 'z', v_z, 'bosses', coalesce(v_b, '[]'::jsonb),
+    'parries', greatest(coalesce((v_marks->>'parries')::int, 0), case when jsonb_typeof(v_p->'parries') = 'number' then floor(least(greatest((v_p->>'parries')::numeric, 0), v_cap))::int else 0 end),
+    'dodges', greatest(coalesce((v_marks->>'dodges')::int, 0), case when jsonb_typeof(v_p->'dodges') = 'number' then floor(least(greatest((v_p->>'dodges')::numeric, 0), v_cap))::int else 0 end),
+    'falls', case when jsonb_typeof(v_p->'falls') = 'number' then floor(least(greatest((v_p->>'falls')::numeric, 0), v_cap))::int else 0 end);
+  -- a book the realm already holds stands; otherwise the device's, cleaned
+  v_book := case when v_c.talents <> '{}'::jsonb then v_c.talents else vm_talents_clean(v_p->'tal', vm_level_of(v_c.xp)) end;
+  -- crafts are not taken in: Maker's Hands heals by the realm's own count (GP-maker), which only the realm raises
+  update vm_characters set marks = v_marks, talents = v_book, prog_synced = true, updated_at = now() where id = p_char;
+  return vm_char_json(p_char);
+end $$;
+
+-- PROG-01 end
 create or replace function vm_char_json(p_char uuid) returns jsonb
 language plpgsql stable security definer set search_path = public as $$
 declare v_c vm_characters; v_w text; v_place text; v_l int; v_lx jsonb := coalesce(vm_cfg('level_xp'), '[0]'::jsonb); v_lo int;
@@ -397,7 +591,8 @@ begin
     'flags', v_c.flags - 'gather_at', 'kills', v_c.kills, 'deaths', v_c.deaths, 'play_seconds', v_c.play_seconds,
     'level', v_l, 'xp', v_c.xp, 'xp_lo', v_lo, 'xp_hi', coalesce((v_lx->>v_l)::int, v_lo),
     'crowns', vm_count(p_char, 'coin_crown'), 'kill_counts', v_c.kill_counts, 'quests', v_c.quests,
-    'crafts', v_c.crafts, 'weapon', coalesce(v_w, 'Fists'), 'items', vm_items_json(p_char),
+    'crafts', v_c.crafts, 'talents', vm_talents_clean(v_c.talents, v_l), 'marks', vm_marks_json(p_char),
+    'prog_synced', v_c.prog_synced, 'weapon', coalesce(v_w, 'Fists'), 'items', vm_items_json(p_char),
     'last_world', v_c.last_world, 'place', v_place);
 end $$;
 
@@ -3136,7 +3331,8 @@ declare f record; api text[] := array['vm_register','vm_profile','vm_create_char
   'vm_create_world','vm_join','vm_enter','vm_heartbeat','vm_leave','vm_gather','vm_craft','vm_equip','vm_use','vm_trade','vm_loot',
   'vm_world_flag','vm_char_flag','vm_member_flag','vm_boss_hit','vm_boss_reset','vm_died','vm_leave_world','vm_kick','vm_rest','vm_delete_world','vm_enchant',
   'vm_quest','vm_quest_sync','vm_buy','vm_sell','vm_travel','vm_shrine_rest','vm_mine','vm_claim_runner','vm_peer_sessions','vm_mob_engage','vm_mob_killed','vm_mob_reward','vm_boss_rules','vm_down','vm_revive_start','vm_revive_finish','vm_revive_cancel','vm_down_status','vm_encounter_join','vm_parry','vm_content',
-  'vm_xchg_open','vm_xchg_offer','vm_xchg_accept','vm_xchg_cancel','vm_xchg_status','vm_drop','vm_pickup','vm_ground_near'];
+  'vm_xchg_open','vm_xchg_offer','vm_xchg_accept','vm_xchg_cancel','vm_xchg_status','vm_drop','vm_pickup','vm_ground_near',
+  'vm_talent','vm_mark_note','vm_progress_sync'];
 begin
   for f in select p.oid::regprocedure as sig, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
            where n.nspname = 'public' and p.proname like 'vm\_%' loop

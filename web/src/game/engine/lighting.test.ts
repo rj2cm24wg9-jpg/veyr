@@ -53,3 +53,15 @@ test("lighting budget: IBL, sky, grade lift and painted tint stay halved", () =>
   assert.ok(kit.includes("mix(vec3(0.035, 0.024, 0.014)"), "painted hemisphere tint is not the halved LIGHTING-01 value");
   assert.ok(!kit.includes("mix(vec3(0.075, 0.05, 0.03)"), "painted hemisphere tint 0.075 is back");
 });
+
+test("lighting: image-based light follows the sun down outdoors, holds indoors", async () => {
+  const { iblIntensity, IBL_DAY, IBL_NIGHT_SHARE } = await import("./ibl.ts");
+  const src = read("src/game/engine/ibl.ts");
+  assert.equal(Number(src.match(/environmentIntensity = ([\d.]+)/)?.[1]), IBL_DAY, "install value and IBL_DAY differ");
+  assert.equal(iblIntensity(1, false), IBL_DAY);
+  assert.ok(Math.abs(iblIntensity(0, false) - IBL_DAY * IBL_NIGHT_SHARE) < 1e-9);
+  assert.ok(iblIntensity(0.5, false) > iblIntensity(0.2, false), "not monotonic with daylight");
+  assert.equal(iblIntensity(0, true), IBL_DAY, "interiors should not follow the sky");
+  assert.ok(IBL_NIGHT_SHARE >= 0.2 && IBL_NIGHT_SHARE <= 0.4, "night share outside the hemisphere's own night ratio");
+  assert.ok(read("src/game/Game.ts").includes("scene.environmentIntensity = iblIntensity(dayK"), "Game.ts no longer drives IBL from daylight");
+});

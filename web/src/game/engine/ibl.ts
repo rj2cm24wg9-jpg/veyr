@@ -2,6 +2,18 @@ import * as THREE from "three";
 import { RGBELoader } from "three/examples/jsm/loaders/RGBELoader.js";
 
 // One small, local CC0 environment keeps the browser independent of an asset CDN.
+/** Daytime image-based light strength. Game.ts scales it down with the sun (see iblIntensity). */
+export const IBL_DAY = 0.18;
+/** Share of IBL_DAY left at full night: the same ratio the night hemisphere keys keep (about 0.25 of 0.9). */
+export const IBL_NIGHT_SHARE = 0.3;
+
+/** IBL strength for a daylight factor (0 night, 1 day). Interiors keep the daytime value. */
+export function iblIntensity(dayK: number, indoor: boolean) {
+  if (indoor) return IBL_DAY;
+  const k = Math.min(1, Math.max(0, dayK));
+  return IBL_DAY * (IBL_NIGHT_SHARE + (1 - IBL_NIGHT_SHARE) * k);
+}
+
 const HDR_URL = new URL("../assets/toposcope_sunset_1k.hdr", import.meta.url).href;
 
 /** Installs a filtered HDR environment for MeshStandardMaterial without replacing the physical sky backdrop. */

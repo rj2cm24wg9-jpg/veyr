@@ -10,5 +10,6 @@ export const REALM_API = [
   "vm_quest", "vm_quest_sync", "vm_buy", "vm_sell", "vm_travel", "vm_shrine_rest", "vm_enchant",
   "vm_mine", "vm_claim_runner", "vm_peer_sessions", "vm_mob_engage", "vm_mob_killed", "vm_mob_reward", "vm_boss_rules", "vm_down", "vm_revive_start", "vm_revive_finish", "vm_revive_cancel", "vm_down_status", "vm_encounter_join", "vm_parry",
   "vm_content",
+  "vm_xchg_open", "vm_xchg_offer", "vm_xchg_accept", "vm_xchg_cancel", "vm_xchg_status", "vm_drop", "vm_pickup", "vm_ground_near",
   "vm_talent", "vm_mark_note", "vm_progress_sync",
 ];

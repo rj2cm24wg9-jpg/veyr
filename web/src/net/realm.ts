@@ -7,7 +7,7 @@ import { ensureIdent, readIdent, writeIdent, type Ident, type KeyStore } from ".
  * copied to another device to play the same characters there.
  */
 
-export type LookJson = { body: 0 | 1 | 2; skin: number; hair: 0 | 1 | 2 | 3; hairColor: number; coat: number };
+export type LookJson = { body: 0 | 1 | 2; skin: number; hair: 0 | 1 | 2 | 3; hairColor: number; coat: number; beard: 0 | 1 };
 export type StackJson = { uid: string; def: string; count: number; equipped: boolean; mod?: string | null };
 
 export type CharacterJson = {

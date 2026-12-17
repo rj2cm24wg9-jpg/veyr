@@ -436,6 +436,7 @@ input {
   display: flex;
   gap: 10px;
   justify-content: flex-end;
+  flex-wrap: wrap;
 }
 .vm-slots {
   display: grid;
@@ -2423,6 +2424,38 @@ input {
   color: var(--gold);
   font-weight: 600;
 }
+
+/* ------------------------------------------------ character selection (CHARSELECT-01) */
+.vm-select {
+  /* drags on the empty half turn the hero; the panel keeps its own scrolling */
+  touch-action: none;
+}
+.vm-select-panel {
+  /* room for the card rows; portrait keeps the creator's bottom-sheet rule */
+  gap: 12px;
+}
+@media (orientation: landscape) {
+  .vm-select-panel {
+    width: min(400px, 56vw);
+  }
+}
+.vm-select-cards {
+  max-height: none;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.vm-card.sel {
+  border-color: var(--gold);
+  background: rgba(var(--gold-rgb), 0.12);
+  box-shadow: 0 0 0 1px rgba(var(--gold-rgb), 0.45), 0 8px 24px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+}
+.vm-card.sel .vm-card-main b {
+  color: var(--gold);
+}
+.vm-card {
+  cursor: pointer;
+}
 .vm-wait {
   padding: 26px 0 30px;
   text-align: center;
@@ -3497,5 +3530,84 @@ html.vm-sheet-page body {
        Measured toast top runs 6px below the CSS top, so 478px lands at ~531px. */
     top: calc(478px + var(--sat));
     bottom: auto;
+  }
+}
+
+/* ---- Location notice lanes on phones. Stacked under the objective it landed 32-52% down the
+   screen (and over the objective on landscape phones). It now has a lane of its own that does
+   not depend on how tall the objective is. Checked by scripts/notice-lane.mjs ---- */
+/* portrait phone: for its 4.2s the notice takes the objective's slot, directly under the compass */
+@media (orientation: portrait) and (pointer: coarse),
+       (orientation: portrait) and (max-width: 720px) {
+  .vm-top:has(.vm-place) .vm-objective { visibility: hidden; }
+  .vm-top:has(.vm-objective) .vm-place {
+    position: absolute;
+    top: 26px; /* compass 22px + the 4px gap */
+    left: 0;
+    right: 0;
+    width: fit-content;
+    max-width: 100%;
+    margin: 0 auto;
+  }
+}
+/* landscape phone (not the compact <=600px lanes): the free strip of the top row, right of the
+   vitals and left of the build toggle / icon buttons. --top-y mirrors .vm-top's own top so the
+   notice can be lifted out of the stack without position: fixed. */
+@media (orientation: landscape) and (max-height: 460px) and (min-width: 601px) and (pointer: coarse),
+       (orientation: landscape) and (max-height: 460px) and (min-width: 601px) and (max-width: 720px) {
+  .vm-top { --top-y: 126px; }
+  .vm-vitals:has(.vm-vbar.mana) ~ .vm-top { --top-y: 150px; }
+  .vm-top:has(.vm-place) .vm-objective span { visibility: visible; }
+  .vm-top .vm-place,
+  .vm-top:has(.vm-objective) .vm-place {
+    position: absolute;
+    top: calc(19px - var(--top-y));
+    bottom: auto;
+    left: 202px; /* vitals are 190px wide here, plus a 12px gap; .vm-top already starts at 12px + inset */
+    width: max-content;
+    max-width: calc(100vw - 214px - 176px - var(--sal) - var(--sar));
+    padding: 2px 10px;
+    background: rgba(20, 17, 14, 0.42);
+    line-height: normal;
+  }
+  .vm-top .vm-place b { overflow: hidden; text-overflow: ellipsis; }
+  .vm-top .vm-place span { display: none; }
+  /* the build toggle sits at right: 220px and is about 130px wide: stop short of it */
+  .vm-home-toggle ~ .vm-hud .vm-top .vm-place {
+    max-width: calc(100vw - 214px - 363px - var(--sal) - var(--sar));
+  }
+}
+
+/* ---- HUD text size (Settings > HUD text; ui/hudText.ts writes <html data-hud-text>). The play
+   HUD reads its sizes from the --fs-* tokens, so each step re-declares them on the HUD's own
+   containers only: menus, sheets and the title keep the standard scale. ---- */
+/* touch screens: 10px is under the legible floor at arm's length, so the smallest HUD text is 11px */
+@media (pointer: coarse) {
+  :is(.vm-hud, .vm-hotbar, .vm-tip, .vm-toast, .vm-prompt, .vm-home-entry) { --fs-micro: 11px; }
+}
+:root[data-hud-text="large"] :is(.vm-hud, .vm-hotbar, .vm-tip, .vm-toast, .vm-prompt, .vm-home-entry) {
+  --fs-micro: 11px;
+  --fs-caption: 12px;
+  --fs-small: 13px;
+  --fs-body-s: 14px;
+  --fs-body: 15px;
+}
+:root[data-hud-text="largest"] :is(.vm-hud, .vm-hotbar, .vm-tip, .vm-toast, .vm-prompt, .vm-home-entry) {
+  --fs-micro: 12px;
+  --fs-caption: 13px;
+  --fs-small: 14px;
+  --fs-body-s: 15px;
+  --fs-body: 16px;
+}
+/* the numbers inside the 12px vitals bars cannot outgrow the bar */
+:root[data-hud-text] :is(.vm-vbar-tag, .vm-vbar-num) { font-size: 11px; }
+/* landscape phones: the compass sits 4px under the vitals, so there the vitals stop at the "large" step */
+@media (orientation: landscape) and (max-height: 460px) {
+  :root[data-hud-text="largest"] .vm-vitals {
+    --fs-micro: 11px;
+    --fs-caption: 12px;
+    --fs-small: 13px;
+    --fs-body-s: 14px;
+    --fs-body: 15px;
   }
 }

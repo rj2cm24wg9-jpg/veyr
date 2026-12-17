@@ -17,10 +17,10 @@ export async function tap(page, name, { optional = false } = {}) {
 }
 
 /** Opens the game with a fresh browser profile. `gpu: true` leaves the GL backend to the browser (for machines with a GPU). */
-export async function open({ url, width = 1280, height = 720, quality = "low", gpu = false, storage = {}, query = "", seed, touch = false, serviceWorkers } = {}) {
+export async function open({ url, width = 1280, height = 720, dpr = 1, quality = "low", gpu = false, storage = {}, query = "", seed, touch = false, serviceWorkers } = {}) {
   const pw = await import(process.env.PLAYWRIGHT || "playwright");
   const browser = await pw.chromium.launch({ args: gpu ? GL.slice(3) : GL });
-  const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, hasTouch: touch, isMobile: touch, serviceWorkers });
+  const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch, serviceWorkers });
   // fonts are self-hosted; a stray request to Google Fonts would hang a headless load, so it is refused and counted
   const blocked = [];
   await ctx.route(/fonts\.(googleapis|gstatic)\.com/, (r) => { blocked.push(r.request().url()); return r.abort(); });
@@ -42,13 +42,15 @@ export async function open({ url, width = 1280, height = 720, quality = "low", g
   const settle = async (n = 8) => { const f0 = (await V("state")).frameN; await page.waitForFunction((f) => window.__veyr.state().frameN > f, f0 + n); };
   const click = (re) => page.evaluate((s) => { const r = new RegExp(s); const b = [...document.querySelectorAll("button")].find((x) => r.test(x.textContent.trim())); if (b) b.click(); return !!b; }, re);
   const inPlay = () => page.evaluate(() => window.__veyr?.state?.().mode === "play").catch(() => false);
-  /** Title → Single Player → (new character `name` | Continue) → world, until the game is in play. */
+  /** Title → Single Player → (new character `name` | Continue) → world, until the game is in play.
+   *  CHARSELECT-01: the selection screen also carries .vm-creator, so the creator is matched without .vm-select;
+   *  on the selection screen the Play / New Character presses below apply. */
   const enter = async (name = "Harness") => {
     await page.goto(url + query);
     await page.waitForSelector(".vm-title");
     await click("^Single Player");
     for (let i = 0; i < 300 && !(await inPlay()); i++) {
-      if (await page.$(".vm-creator")) { await page.fill(".vm-creator input", name).catch(() => {}); await click("^(Create|Wake in Hearthfen)$"); }
+      if (await page.$(".vm-creator:not(.vm-select)")) { await page.fill(".vm-creator:not(.vm-select) input", name).catch(() => {}); await click("^(Create|Wake in Hearthfen)$"); }
       else (await click("^(Continue|Play)$")) || (await click("^(New Character|New World|Create)"));
       await page.waitForTimeout(1500);
     }

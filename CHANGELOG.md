@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### The first twenty minutes: Hearthfen before the castle
+
+- After Tanic has seen your knife, the objective no longer sends a new character straight to Cookie's Castle. It leads them through what Hearthfen already offers, one thing at a time: Sera's wolves (the first real fight), a Stone Pick at the workbench, Mara's copper, then a Copper Sword at her forge. Then it points at the castle. The castle road is never shut; a character who is already well armed, has found the castle, has left Hearthfen's land or is level 5 gets the old objective.
+- While materials are missing, the objective lists what is short and marks the nearest place to gather it; when everything is in the bag it marks the bench or forge.
+- Hunt objectives now mark the nearest living quarry in the land you are in.
+- A felled wild animal counts for a hunt once its carcass is dressed. The objective now says so and marks the carcass while one is waiting ("Dress the wolf"), so the counter no longer seems stuck.
+
 ### Trading and dropping between players (server side, switched off)
 
 - The realm can now move items between two players, and let a player put items on the ground for others. Every rule is checked on the server: both sides must accept the same version of the trade, any change to an offer clears both acceptances, and the items move together or not at all. Crowns trade like any other item. Soulbound items, keys and worn gear cannot change hands, and the limit of four healing items still holds.

@@ -15,7 +15,7 @@ import { BUILD, BUILD_LIMIT, GRID_Z, PLOT, WORLD_BOUNDS, emptyHomestead, pieceKe
 import { MARKS, makerHeal, makerPct, markRank } from "../src/game/data/marks.ts";
 import { ORES, SEAMS, seamDrops } from "../src/game/data/mining.ts";
 import { LEVEL_CAP, LEVEL_XP, MOB_XP, levelOf, statsFor } from "../src/game/data/progression.ts";
-import { QUESTS } from "../src/game/data/quests.ts";
+import { EDGE_ITEMS, QUESTS } from "../src/game/data/quests.ts";
 import { MOB_SPAWNS, NODE_DEFS, WORLD_FLAGS } from "../src/game/data/world.ts";
 import { PORTALS, SHRINES, STATIONS, ZONES } from "../src/game/data/zones.ts";
 
@@ -1466,6 +1466,76 @@ test("review fixes: far nodes, forged imports and a second soulbound craft are r
   await assert.rejects(call("vm_craft", { ...s.args, p_recipe: "recipe_fangbreaker", p_station: "blacksmith" }), /already have one/);
   const c = await me(s);
   assert.equal(count(c.items, "mat_boe_fang"), 1);
+});
+
+test("MAGE-01 staffs: the realm knows all five, the ash staff is crafted at a bench at level 3, the grave staff at the lectern at 15", async () => {
+  for (const id of ["wpn_ash_staff", "wpn_oak_staff", "wpn_ironwood_staff", "wpn_amethyst_staff", "wpn_grave_staff"]) {
+    const d = await one("select kind, slot, family from vm_item_defs where id = $1", [id]);
+    assert.deepEqual([d.kind, d.slot, d.family], ["weapon", "main", "staff"], id);
+  }
+  const s = await setup("Hedgemage");
+  const bench = STATIONS.find((x) => x.kind === "bench");
+  await place(s.c.id, s.w.id, bench.zone, bench.x, bench.z);
+  const craft = (recipe, station) => call("vm_craft", { ...s.args, p_recipe: recipe, p_station: station });
+  await give(s.c.id, "mat_wood", 4);
+  await give(s.c.id, "mat_flint", 1);
+  await assert.rejects(craft("recipe_ash_staff", "bench"), /level/);
+  await setXp(s.c.id, LEVEL_XP[3 - 1]);
+  await craft("recipe_ash_staff", "bench");
+  let c = await me(s);
+  assert.equal(count(c.items, "wpn_ash_staff"), 1);
+  assert.equal(count(c.items, "mat_flint"), 0);
+  // the top of the road wants the lectern, not a bench
+  for (const [id, n] of [["mat_grave_iron", 3], ["gem_ruby", 1], ["mat_ember_shard", 4], ["mat_grave_dust", 3]]) await give(s.c.id, id, n);
+  await setXp(s.c.id, LEVEL_XP[15 - 1]);
+  await assert.rejects(craft("recipe_grave_staff", "bench"), /station/);
+  const lectern = STATIONS.find((x) => x.kind === "enchanter");
+  await place(s.c.id, s.w.id, lectern.zone, lectern.x, lectern.z);
+  await craft("recipe_grave_staff", "enchanter");
+  c = await me(s);
+  assert.equal(count(c.items, "wpn_grave_staff"), 1);
+  assert.equal(count(c.items, "gem_ruby"), 0);
+});
+
+test("boss-unique drops: Bram's heartwood and the Grave King's marrow are seeded as boss rewards and craft the unique axes, server-checked", async () => {
+  // the server's boss rows carry exactly what the client shows (the seed is generated from the same table)
+  for (const [id, drop] of [["bram", "mat_bram_heartwood"], ["grave_king", "mat_king_marrow"]]) {
+    const row = await one("select rewards from vm_bosses where id = $1", [id]);
+    assert.deepEqual(row.rewards, BOSSES[id].rewards, id + " seeded rewards match the client");
+    assert.ok(row.rewards.some(([it, n]) => it === drop && n === 1), id + " drops " + drop);
+    assert.equal((await one("select kind, rarity from vm_item_defs where id = $1", [drop])).rarity, "unique");
+  }
+  const s = await setup("Axewright");
+  const smith = STATIONS.find((x) => x.kind === "blacksmith");
+  await place(s.c.id, s.w.id, smith.zone, smith.x, smith.z);
+  const craft = (recipe) => call("vm_craft", { ...s.args, p_recipe: recipe, p_station: "blacksmith" });
+  // no drop, no axe: the materials are what the server checks
+  await give(s.c.id, "mat_iron", 2);
+  await give(s.c.id, "mat_wood", 2);
+  await setXp(s.c.id, LEVEL_XP[5 - 1]);
+  await assert.rejects(craft("recipe_heartwood_axe"), /materials/);
+  await give(s.c.id, "mat_bram_heartwood", 1);
+  await craft("recipe_heartwood_axe");
+  let c = await me(s);
+  assert.equal(count(c.items, "wpn_heartwood_axe"), 1);
+  assert.equal(count(c.items, "mat_bram_heartwood"), 0, "the heartwood is spent");
+  // soulbound: a second one is refused and nothing is taken
+  await give(s.c.id, "mat_bram_heartwood", 1);
+  await give(s.c.id, "mat_iron", 2);
+  await give(s.c.id, "mat_wood", 2);
+  await assert.rejects(craft("recipe_heartwood_axe"), /already have one/);
+  assert.equal(count((await me(s)).items, "mat_bram_heartwood"), 1);
+  // the Crownbreaker needs the king's level as well as his marrow
+  await give(s.c.id, "mat_king_marrow", 1);
+  await give(s.c.id, "mat_black_iron", 3);
+  await give(s.c.id, "mat_grave_dust", 2);
+  await assert.rejects(craft("recipe_crownbreaker_axe"), /level/);
+  await setXp(s.c.id, LEVEL_XP[14 - 1]);
+  await craft("recipe_crownbreaker_axe");
+  c = await me(s);
+  assert.equal(count(c.items, "wpn_crownbreaker_axe"), 1);
+  assert.equal(count(c.items, "mat_king_marrow"), 0);
+  assert.ok(ITEMS.wpn_crownbreaker_axe.damage < ITEMS.wpn_grave_blade.damage, "below the king's own blade");
 });
 
 test("modifiers: the enchanter sets one for its price; uniques and the wrong kind refuse; a boss feels a keen edge", async () => {
@@ -3671,4 +3741,148 @@ test("MP-32 a new fight clears the immunity; solo and the API surface (MPT-26)",
   // a lone player's world is unchanged: nothing here is called without the flag
   const solo = await party(1);
   assert.equal((await call("vm_boss_reset", { ...solo.lead.args, p_boss: "boe" })).boe.max, BOSSES.boe.hp, "solo is exactly today's number");
+});
+
+// ---- MP-10: Chapter II online
+test("MP-10 vm_content reports Chapter II from the seeded rows; content_version overrides it; the migration matches schema.sql and reruns", async () => {
+  assert.equal(await call("vm_content", {}), 2, "the seed carries the Wasteland, the Citadel, their roads, the Grave King and the bone gate rule");
+  const schema = readFileSync(new URL("./schema.sql", import.meta.url), "utf8");
+  const mig = readFileSync(new URL("./migrations/MP-10_content.sql", import.meta.url), "utf8");
+  const fn = mig.match(/create or replace function vm_content\(\)[\s\S]*?\n\$\$;/)[0];
+  assert.ok(schema.includes(fn), "MP-10_content.sql carries the vm_content in schema.sql");
+  const pg = new PGlite();
+  try {
+    // a realm from before the Wasteland: no Chapter II rows, no vm_content
+    await pg.exec(schema.replace(fn, ""));
+    await pg.exec(readFileSync(new URL("./seed.sql", import.meta.url), "utf8"));
+    assert.deepEqual((await pg.query("select to_regprocedure('vm_content()') as probe")).rows, [{ probe: null }]);
+    await pg.exec("delete from vm_portals where from_zone in ('waste', 'citadel') or to_zone in ('waste', 'citadel')");
+    await pg.exec(mig);
+    await pg.exec(mig);
+    const content = async () => (await pg.query("select vm_content() as n")).rows[0].n;
+    assert.equal(await content(), 1, "the roads are missing: Chapter II stays shut");
+    await pg.exec(readFileSync(new URL("./seed.sql", import.meta.url), "utf8"));
+    assert.equal(await content(), 2, "seeded: Chapter II opens");
+    await pg.exec(`insert into vm_config values ('content_version', '1') on conflict (key) do update set value = excluded.value`);
+    assert.equal(await content(), 1, "the owner can shut it again without a deploy");
+    await pg.exec(`delete from vm_config where key = 'content_version'`);
+    assert.equal(await content(), 2);
+  } finally {
+    await pg.close();
+  }
+});
+
+test("MP-10 two players go down to the Wasteland online and finish The Grave King, every step checked by the realm", async () => {
+  const main = QUESTS.find((x) => x.id === "q_wasteland");
+  const king = BOSSES.grave_king;
+  const { a, b } = await duo("Ashroad");
+  const w = a.w;
+  const beat = (s, zone, x, z) =>
+    call("vm_heartbeat", { ...s.args, p_x: ZONES[zone].ox + x, p_z: z, p_yaw: 0, p_hp: 100, p_play: 1, p_zone: zone });
+  for (const s of [a, b]) {
+    await setXp(s.c.id, LEVEL_XP[main.level - 1]);
+    await db.pg.query("update vm_characters set quests = quests || '{\"q_keep\":{\"s\":4,\"b\":0,\"done\":true}}'::jsonb where id = $1", [s.c.id]);
+  }
+  // the broken ring opens only once Finlay has fallen in this world
+  const down = PORTALS.find((p) => p.id === "keep_waste");
+  assert.equal(down.chapter, 2);
+  await place(a.c.id, w.id, "keep", down.x, down.z - 2, { ago: 1 });
+  assert.equal((await beat(a, "waste", down.tx, down.tz)).ok, false, "Finlay still holds the stair");
+  await db.exec(`update vm_worlds set flags = flags || '{"finlay": true}' where id = '${w.id}'`);
+  for (const s of [a, b]) {
+    await place(s.c.id, w.id, "keep", down.x, down.z - 2, { ago: 1 });
+    const r = await beat(s, "waste", down.tx, down.tz);
+    assert.equal(r.ok, true);
+    assert.equal(r.zone, "waste");
+  }
+  for (const s of [a, b]) assert.equal((await q(s, main.id, "start")).step, 0);
+  for (const s of [a, b]) assert.equal((await q(s, main.id, "step")).step, 1, "reached the Wasteland");
+  // talk: only by Caldus
+  await assert.rejects(q(a, main.id, "step"), /not yet/i);
+  await place(a.c.id, w.id, "waste", -26, -96);
+  assert.equal((await q(a, main.id, "step")).step, 2);
+  // six skeletons, then two necromancers, each claimed at its own ground
+  for (const key of ["ws1", "ws2", "ws3", "ws4", "ws5"]) await loot(a, key);
+  await assert.rejects(q(a, main.id, "step"), /not yet/i);
+  await loot(a, "ws6");
+  assert.equal((await q(a, main.id, "step")).step, 3);
+  for (const key of ["wn1", "wn2"]) await loot(a, key);
+  assert.equal((await q(a, main.id, "step")).step, 4);
+  // the bone gate: not while the Grave Confessor stands
+  await place(a.c.id, w.id, "waste", 0, 120);
+  await assert.rejects(call("vm_world_flag", { ...a.args, p_flag: "citadel_gate" }));
+  await assert.rejects(q(a, main.id, "step"), /not yet/i);
+  await loot(a, "wgc");
+  await place(a.c.id, w.id, "waste", 0, 120);
+  assert.equal((await call("vm_world_flag", { ...a.args, p_flag: "citadel_gate" })).citadel_gate, true);
+  assert.equal((await q(a, main.id, "step")).step, 5);
+  // into the Citadel through the opened gate
+  const gate = PORTALS.find((p) => p.id === "waste_citadel");
+  await place(a.c.id, w.id, "waste", gate.x, gate.z - 2, { ago: 1 });
+  assert.equal((await beat(a, "citadel", gate.tx, gate.tz)).ok, true);
+  assert.equal((await q(a, main.id, "step")).step, 6);
+  // the Grave King: one shared pool; both fighters are paid once
+  await place(a.c.id, w.id, "citadel", king.x, king.z - 4);
+  await place(b.c.id, w.id, "citadel", king.x + 3, king.z - 4);
+  const hit = (s) => call("vm_boss_hit", { ...s.args, p_boss: "grave_king", p_heavy: true, p_fire: false, p_behind: false, p_perched: false, p_dizzy: false });
+  const first = await hit(b);
+  assert.equal(first.dead, false);
+  assert.ok(first.dealt > 0);
+  // skip the long middle of the fight: one blow from the end
+  await db.exec(`update vm_worlds set boss = jsonb_set(boss, '{grave_king,hp}', '1') where id = '${w.id}'`);
+  const last = await hit(a);
+  assert.equal(last.dead, true);
+  assert.ok(last.dealt > 0);
+  assert.equal((await one("select (flags->>'grave_king')::boolean as f from vm_worlds where id = $1", [w.id])).f, true);
+  const before = await me(a);
+  const done = await q(a, main.id, "step");
+  assert.equal(done.done, true);
+  const after = await me(a);
+  assert.equal(after.xp - before.xp, main.rewards.xp);
+  assert.equal(count(after.items, "coin_crown") - count(before.items, "coin_crown"), main.rewards.crowns);
+  // b fought too: the boss step counts for them, and the way back out opens for the world
+  assert.equal((await one("select count(*)::int as n from vm_grants where world_id = $1 and boss = 'grave_king'", [w.id])).n, 2);
+  const back = PORTALS.find((p) => p.id === "citadel_waste_back");
+  await place(b.c.id, w.id, "citadel", back.x, back.z - 2, { ago: 1 });
+  assert.equal((await beat(b, "waste", back.tx, back.tz)).ok, true);
+});
+
+// ---- starter: the first quest from a bare character, alone and in a shared world
+test("starter: a new character makes a knife from the world's flint and wood and finishes The Bell Rang, alone and in a shared world", async () => {
+  const solo = await setup("Newcomer");
+  const second = await joiner(solo.w, "Newcomer2");
+  for (const s of [solo, second]) {
+    await place(s.c.id, solo.w.id, "over", 1.5, -22);
+    const quest = (op) => call("vm_quest", { ...s.args, p_quest: "q_bell", p_op: op });
+    const gather = async (node) => {
+      await db.exec(`update vm_characters set flags = flags - 'gather_at' where id = '${s.c.id}'`);
+      return call("vm_gather", { ...s.args, p_node: node });
+    };
+    assert.equal((await me(s)).items.some((i) => i.def.startsWith("wpn_") && i.def !== "wpn_fists"), false, "a new character starts without an edge");
+    await quest("start");
+    await call("vm_char_flag", { ...s.p, p_char: s.c.id, p_flag: "talked" });
+    assert.equal((await quest("step")).step, 1);
+    await assert.rejects(quest("step"), /not yet/, "no edge yet");
+    // no hatchet or axe is needed for the starter wood
+    const node = second === s ? "flint_1" : "flint_0";
+    await gather(node); await gather(node);
+    await gather(second === s ? "wood_1" : "wood_0");
+    const made = await call("vm_craft", { ...s.args, p_recipe: "recipe_stone_knife", p_station: "hand" });
+    assert.equal(made.made, "wpn_stone_knife");
+    assert.equal((await quest("step")).step, 2);
+    await call("vm_char_flag", { ...s.p, p_char: s.c.id, p_flag: "ember" });
+    assert.equal((await quest("step")).done, true);
+  }
+});
+
+test("starter: each weapon the edge step lists passes it on the server", async () => {
+  for (const def of EDGE_ITEMS) {
+    const s = await setup("Edge");
+    await give(s.c.id, def);
+    const quest = (op) => call("vm_quest", { ...s.args, p_quest: "q_bell", p_op: op });
+    await quest("start");
+    await call("vm_char_flag", { ...s.p, p_char: s.c.id, p_flag: "talked" });
+    assert.equal((await quest("step")).step, 1, def);
+    assert.equal((await quest("step")).step, 2, def + " passes the edge step");
+  }
 });

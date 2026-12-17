@@ -7,6 +7,7 @@ import { LOAD_LIMIT } from "./game/rules";
 import { RANK_NAMES } from "./game/data/marks";
 import { Controls } from "./ui/Controls";
 import { Bindings } from "./ui/Bindings";
+import { HUD_TEXT_LABEL, HUD_TEXT_SIZES, hudText, setHudText, type HudTextSize } from "./ui/hudText";
 import { Hotbar } from "./ui/Hotbar";
 import { ZoneLoading } from "./ui/ZoneLoading";
 import { Homestead } from "./ui/Homestead";
@@ -100,7 +101,7 @@ export default function App() {
   );
 }
 
-const DEFAULT_LOOK: Look = { body: 1, skin: 1, hair: 0, hairColor: 1, coat: 0 };
+const DEFAULT_LOOK: Look = { body: 1, skin: 1, hair: 0, hairColor: 1, coat: 0, beard: 0 };
 
 function Screens({ api, hud }: { api: GameApi; hud: Hud }) {
   // a ?join=CODE link opens straight into online play
@@ -118,7 +119,8 @@ function Screens({ api, hud }: { api: GameApi; hud: Hud }) {
       if (hud.mode === "create") {
         api.toTitle();
         setScreen(creating);
-      } else if (hud.mode === "title" && screen !== "main") {
+      } else if ((hud.mode === "title" || hud.mode === "select") && screen !== "main") {
+        if (hud.mode === "select") api.toTitle();
         setScreen("main");
       }
     };
@@ -150,6 +152,7 @@ function Screens({ api, hud }: { api: GameApi; hud: Hud }) {
         api.toTitle();
         setScreen(creating);
       } else {
+        if (hud.mode === "select") api.toTitle();
         setScreen("main");
       }
     };
@@ -157,12 +160,14 @@ function Screens({ api, hud }: { api: GameApi; hud: Hud }) {
     return () => window.removeEventListener("popstate", onPop);
   }, [hud.mode, creating, api]);
   if (hud.mode === "loading") return null;
-  if (hud.mode === "title") {
+  if (hud.mode === "title" || hud.mode === "select") {
     if (screen === "main")
       return <Main toOnline={() => setScreen("online")} toSingle={() => setScreen("solo")} toSettings={() => setScreen("settings")} />;
     return (
       <>
-        <div className="vm-keyart back" aria-hidden="true" />
+        {/* the painted key art stays for title screens; the selection screen
+            hides it so the live 3D character shows through, as the creator does */}
+        {hud.mode === "title" && <div className="vm-keyart back" aria-hidden="true" />}
         {screen === "settings" ? (
           <Settings hud={hud} api={api} back={() => setScreen("main")} />
         ) : (
@@ -195,9 +200,17 @@ function Screens({ api, hud }: { api: GameApi; hud: Hud }) {
         }}
         onConfirm={async (name, look) => {
           try {
+            const clean = name.trim();
+            if (!clean) throw new Error("Give your character a name.");
             const realm = creating === "solo" ? await Realm.openSolo() : await Realm.open();
             if (!realm) throw new Error("Online play is not set up on this build.");
-            const c = await realm.createCharacter(name, look);
+            // duplicate names are forbidden: check the profile list first for
+            // immediate feedback; the realm re-checks server-side and is the authority
+            const p = await realm.profile();
+            if (p.characters.some((c) => c.name.toLowerCase() === clean.toLowerCase())) {
+              throw new Error(`You already have a character called ${clean}.`);
+            }
+            const c = await realm.createCharacter(clean, look);
             try {
               localStorage.setItem("veyrmarch.char", c.id);
             } catch {
@@ -273,6 +286,23 @@ function Settings({ hud, api, back }: { hud: Hud; api: GameApi; back: () => void
   );
 }
 
+function HudTextField() {
+  const [size, setSize] = useState<HudTextSize>(hudText);
+  return (
+    <div className="vm-field">
+      <label>HUD text</label>
+      <div className="vm-seg" role="group" aria-label="HUD text size">
+        {HUD_TEXT_SIZES.map((s) => (
+          <button key={s} className={size === s ? "on" : ""} aria-pressed={size === s} onClick={() => { setHudText(s); setSize(s); }}>
+            {HUD_TEXT_LABEL[s]}
+          </button>
+        ))}
+      </div>
+      <p>Makes the names, numbers and notices on the play screen larger. Menus are unchanged.</p>
+    </div>
+  );
+}
+
 function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: React.ReactNode }) {
   return (
     <div className="vm-settings vm-scroll">
@@ -317,6 +347,7 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
         </label>
         <p aria-live="polite">{hud.muted || hud.musicMuted || hud.vol.music === 0 ? "Music is off." : hud.nowPlaying ? `Now playing: ${hud.nowPlaying}.` : "Music starts with your first tap, click or key."}</p>
       </div>
+      <HudTextField />
       <div className="vm-field">
         <label>Controls</label>
         <p>
@@ -344,7 +375,8 @@ function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "No class
 }) {
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
-  const [look, setLook] = useState<Look>({ body: 1, skin: 1, hair: 0, hairColor: 1, coat: 0 });
+  const [localErr, setLocalErr] = useState("");
+  const [look, setLook] = useState<Look>({ body: 1, skin: 1, hair: 0, hairColor: 1, coat: 0, beard: 0 });
   const set = (p: Partial<Look>) => {
     const next = { ...look, ...p };
     setLook(next);
@@ -357,7 +389,7 @@ function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "No class
         <p className="vm-sub">{sub}</p>
         <div className="vm-field">
           <label>Name</label>
-          <input value={name} maxLength={18} placeholder="Walker" onChange={(e) => setName(e.target.value)} />
+          <input value={name} maxLength={18} placeholder="Name your character" onChange={(e) => setName(e.target.value)} />
         </div>
         <div className="vm-field">
           <label>Build</label>
@@ -393,6 +425,17 @@ function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "No class
           </div>
         </div>
         <div className="vm-field">
+          <label>Beard</label>
+          <div className="vm-seg">
+            <button className={look.beard === 0 ? "on" : ""} onClick={() => set({ beard: 0 })}>
+              Clean-shaven
+            </button>
+            <button className={look.beard === 1 ? "on" : ""} onClick={() => set({ beard: 1 })}>
+              Bearded
+            </button>
+          </div>
+        </div>
+        <div className="vm-field">
           <label>Coat</label>
           <div className="vm-swatches">
             {COATS.map((c, i) => (
@@ -406,8 +449,13 @@ function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "No class
           </button>
           <button
             className="vm-mbtn primary"
-            disabled={busy}
+            disabled={busy || !name.trim()}
             onClick={async () => {
+              if (!name.trim()) {
+                setLocalErr("Give your character a name.");
+                return;
+              }
+              setLocalErr("");
               setBusy(true);
               try {
                 await onConfirm(name, look);
@@ -419,7 +467,7 @@ function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "No class
             {busy ? "…" : confirm}
           </button>
         </div>
-        {error && <p className="vm-err">{error}</p>}
+        {(error || localErr) && <p className="vm-err">{error || localErr}</p>}
       </div>
     </div>
   );
@@ -522,9 +570,11 @@ function Minimap({ hud, onOpen }: { hud: Hud; onOpen: () => void }) {
   );
 }
 
-function Bar({ v, max, kind, label }: { v: number; max: number; kind: string; label: string }) {
+const HUNGER_LABEL: Record<Hud["hungerState"], string> = { well_fed: "Well fed", satisfied: "Satisfied", hungry: "Hungry", starving: "Starving" };
+
+function Bar({ v, max, kind, label, aria }: { v: number; max: number; kind: string; label: string; aria?: string }) {
   return (
-    <div className={`vm-vbar ${kind}`}>
+    <div className={`vm-vbar ${kind}`} {...(label ? { role: "meter", "aria-label": aria ?? label, "aria-valuenow": Math.round(v), "aria-valuemin": 0, "aria-valuemax": max, title: aria ?? label } : {})}>
       <i style={{ width: `${Math.max(0, Math.min(100, (v / max) * 100))}%` }} />
       <span className="vm-vbar-tag">{label}</span>
       <span className="vm-vbar-num">{Math.ceil(v)}/{max}</span>
@@ -585,6 +635,7 @@ function Play({ api, hud }: { api: GameApi; hud: Hud }) {
           </div>
           <Bar v={hud.hp} max={hud.maxHp} kind="hp" label="HP" />
           <Bar v={hud.stam} max={hud.maxStam} kind="stam" label="ST" />
+          <Bar v={hud.hunger} max={100} kind={`food ${hud.hungerState}`} label="FD" aria={`Hunger: ${HUNGER_LABEL[hud.hungerState]} (${hud.hunger}/100)`} />
           {hud.ember && <Bar v={hud.mana} max={hud.maxMana} kind="mana" label="EM" />}
           <div className="vm-xp-row" title={`${hud.xp - hud.xpLo} / ${hud.xpHi - hud.xpLo} XP`}>
             <span>XP</span>
@@ -722,6 +773,9 @@ function Play({ api, hud }: { api: GameApi; hud: Hud }) {
                 </button>
               )}
               <button className="vm-mbtn" onClick={() => api.toTitle()}>
+                Characters
+              </button>
+              <button className="vm-mbtn" onClick={() => api.toTitle()}>
                 {hud.online && !hud.online.solo ? "Leave world" : "Save and quit"}
               </button>
             </div>
@@ -814,6 +868,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
               <div className="vm-stats">
                 <span>Level {hud.level} · {hud.xp - hud.xpLo}/{Math.max(1, hud.xpHi - hud.xpLo)} XP</span>
                 <span>Health {hud.hp}/{hud.maxHp}</span>
+                <span className={`vm-hunger-stat ${hud.hungerState}`}>Hunger {HUNGER_LABEL[hud.hungerState]} · {hud.hunger}/100</span>
                 <span>Damage {main?.dmg ?? 4} · Defence {hud.defence}</span>
                 <span>Crowns {hud.crowns}</span>
                 {hud.load !== null && <span>Materials {hud.load}/{LOAD_LIMIT}{hud.load > LOAD_LIMIT ? " · Overloaded" : ""}</span>}
@@ -850,9 +905,10 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                   {selected.modText && <p className="vm-passive">{selected.modText}</p>}
                   {selected.passive && <p className="vm-passive">{selected.passive}</p>}
                   {selected.set && SET_BONUS[selected.set] && <p className="vm-sub">Set: {SET_BONUS[selected.set].name}, {SET_BONUS[selected.set].pieces} pieces. {SET_BONUS[selected.set].text}</p>}
-                  {selected.kind === "consumable" && (
+                  {selected.food > 0 && <p className="vm-sub">Food: fills hunger by {selected.food}{selected.raw ? " (raw: cook it for far more)" : ""}</p>}
+                  {(selected.kind === "consumable" || selected.raw) && (
                     <button className="vm-mbtn primary small" onClick={() => api.use(selected.uid)}>
-                      Use
+                      {selected.food > 0 ? (selected.raw ? "Eat raw" : "Eat") : "Use"}
                     </button>
                   )}
                   {selected.slot !== "none" && !selected.equipped && (

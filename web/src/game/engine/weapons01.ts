@@ -25,7 +25,9 @@ export interface Weapons01Asset {
   /** Existing items that show this model in the right hand. */
   readonly itemIds: readonly string[];
   readonly fit: HeldFit;
-  readonly licence: "CC-BY-4.0";
+  readonly licence: "CC-BY-4.0" | "project";
+  /** Which hand holds it when not the right (a bow is held in the left, the string drawn by the right). */
+  readonly hand?: "L";
 }
 
 export const WEAPONS01: readonly Weapons01Asset[] = [
@@ -62,7 +64,25 @@ export const WEAPONS02: readonly Weapons01Asset[] = [
   },
 ] as const;
 
-const HELD: readonly Weapons01Asset[] = [...WEAPONS01, ...WEAPONS02];
+// BOW-STAFF-01: the bow and staff families, modelled in Blender 5.3.0 (web/scripts/weapons01/make_bow_staff.py), own work.
+// Same contract; the bow is held in the left hand. The item ids are RESERVED: they are not in ITEMS yet, because every
+// item id must also be seeded in web/server/seed.sql (the server lane) and the id-count guard in meshy19.wiring.test.ts.
+// Until those rows land the resolver finds nothing for them and the held visuals stay dormant; the day they are added
+// (family "bow" / "staff", slot "main"), Game.ts shows the models and poses the draw and cast with no further change.
+export const WEAPONS03: readonly Weapons01Asset[] = [
+  {
+    // 1.40 m, grip 0.70 m up, belly towards +z (away from the archer)
+    key: "shared_weapon_bow_hunting", file: "shared_weapon_bow_hunting.glb", tris: 268,
+    itemIds: ["wpn_hunting_bow"], fit: { rot: [0, 0, 0], at: [0, -0.7, 0], scale: 1 }, licence: "project", hand: "L",
+  },
+  {
+    // 1.70 m, grip 0.80 m up, ember stone in the crook
+    key: "shared_weapon_staff_ash", file: "shared_weapon_staff_ash.glb", tris: 334,
+    itemIds: ["wpn_ash_staff"], fit: { rot: [0, 0, 0], at: [0, -0.8, 0], scale: 1 }, licence: "project",
+  },
+] as const;
+
+const HELD: readonly Weapons01Asset[] = [...WEAPONS01, ...WEAPONS02, ...WEAPONS03];
 
 const BY_ITEM: ReadonlyMap<string, Weapons01Asset> = new Map(HELD.flatMap((a) => a.itemIds.map((id) => [id, a] as const)));
 

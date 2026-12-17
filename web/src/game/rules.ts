@@ -1,5 +1,6 @@
 import { ITEMS, RECIPES, type ItemDef, type RecipeDef } from "./content.ts";
 import type { Station } from "./data/zones.ts";
+import { EDGE_ITEMS } from "./data/quests.ts";
 
 export type Stack = { uid: string; def: string; count: number; equipped: boolean; /** a modifier (data/items.ts MODIFIERS) */ mod?: string | null };
 
@@ -7,6 +8,11 @@ export function item(id: string): ItemDef {
   const d = ITEMS[id];
   if (!d) throw new Error("unknown item " + id);
   return d;
+}
+
+/** Does the bag hold an edge (any weapon The Bell Rang accepts)? Tanic, the castle door and the objective line ask this. */
+export function holdsEdge(items: readonly Stack[]): boolean {
+  return EDGE_ITEMS.some((id) => countOf(items, id) > 0);
 }
 
 export function countOf(items: readonly Stack[], def: string): number {

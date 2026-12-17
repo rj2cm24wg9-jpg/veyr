@@ -156,7 +156,9 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean }): Overwor
   const mushG = mushroomGeo(3);
   const flowerG = flowerGeo(11);
   const bushAdd = (i: number, x: number, y: number, z: number, ry: number, sc: number) => forest.add("leaf", M.foliage, bushGeos[i % 2], x, y, z, ry, sc, sc, false, { from: 0.2, scale: 5 });
-  const flat = (g: THREE.BufferGeometry, x: number, y: number, z: number, ry: number, sc: number, sy = sc) => clutter.add("flat", M.clutter, g, x, y, z, ry, sc, sy);
+  // PERF-04: far clutter chunks on Low draw coarser rocks and skip mushrooms and flowers (a couple of pixels at that range)
+  const farOf = new Map<THREE.BufferGeometry, THREE.BufferGeometry | null>([[mushG, null], [flowerG, null], ...rockGeos.map((g, i) => [g, rockGeo(i + 1, true, 0x8a847a, 1)] as const)]);
+  const flat = (g: THREE.BufferGeometry, x: number, y: number, z: number, ry: number, sc: number, sy = sc) => clutter.add("flat", M.clutter, g, x, y, z, ry, sc, sy, false, undefined, farOf.get(g));
   scatters.push(fernSet);
   const grassSets = [0, 1].map((i) => new Scatter([{ geo: grassGeo(i + 21, 14, 0.34), mat: M.grass }], 48, 55));
   // low, wide tufts that knit the taller clumps into one continuous sward
@@ -179,7 +181,7 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean }): Overwor
 
   const giants: [number, number][] = [[-26, 134], [36, 62], [-48, 66], [28, 142], [-60, 120], [56, 100]];
   for (const [x, z] of giants) {
-    forest.add("leaf", M.foliage, giant.whole, x, h(x, z) - 0.6, z, r() * 6, 1, 1, true, { from: 14, scale: 12 });
+    forest.add("leaf", M.foliage, giant.whole, x, h(x, z) - 0.6, z, r() * 6, 1, 1, true, { from: 14, scale: 12 }, giant.far);
     col.circle(x, z, giant.radius + 0.8);
   }
 
@@ -205,7 +207,7 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean }): Overwor
       const yaw = r() * Math.PI * 2;
       const sy = s * (0.9 + r() * 0.25);
       if (pointInPlot(x, z, 2)) continue;
-      forest.add("leaf", M.foliage, tg.whole, x, h(x, z) - 0.15, z, yaw, s, sy, true, sway(k));
+      forest.add("leaf", M.foliage, tg.whole, x, h(x, z) - 0.15, z, yaw, s, sy, true, sway(k), tg.far);
       col.circle(x, z, radiusOf(k) * s + 0.15);
     }
 
@@ -851,7 +853,7 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean }): Overwor
   for (let i = 0; i < 40; i++) {
     const x = GATE.x + 10 + r() * 125;
     const z = (r() < 0.5 ? -1 : 1) * (14 + r() * 56);
-    forest.add("leaf", M.foliage, kTree.whole, x, h(x, z) - 0.2, z, r() * 6, 0.9 + r() * 0.4, 0.9 + r() * 0.4, true, { from: 5, scale: 10 });
+    forest.add("leaf", M.foliage, kTree.whole, x, h(x, z) - 0.2, z, r() * 6, 0.9 + r() * 0.4, 0.9 + r() * 0.4, true, { from: 5, scale: 10 }, kTree.far);
     col.circle(x, z, 0.8);
   }
   cottage(ctx, 132, -22, 7, 5, 0.3, { roof: "thatch", seed: 31 });

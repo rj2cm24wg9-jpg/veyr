@@ -1,5 +1,21 @@
 # Credits
 
+## 3D models — Meshy (CC BY 4.0) — batch MESHY-18
+
+Model created with Meshy – CC BY 4.0 License
+
+Licence: Creative Commons Attribution 4.0 International — https://creativecommons.org/licenses/by/4.0/
+Made with: Meshy — https://www.meshy.ai
+
+- shared_shield_round_wood.glb — modified: embedded textures downscaled to ≤2048 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres
+- over_tree_pine_solitary.glb — modified: embedded textures capped at 1024 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres; LOD1, LOD2 and impostor derived (over_tree_pine_solitary_lod1.glb, over_tree_pine_solitary_lod2.glb, over_tree_pine_solitary_impostor.ktx2)
+- over_rock_cluster_a.glb — modified: embedded textures downscaled to ≤2048 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres
+- over_crystal_amethyst_a.glb — modified: embedded textures capped at 1024 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres
+- shared_prop_lantern_rustic.glb — modified: embedded textures downscaled to ≤2048 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres
+- shared_prop_chest_woodland.glb — modified: embedded textures downscaled to ≤2048 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres
+
+Per-file licence evidence: Docs/art/RIGHTS_MESHY_18.md and Docs/art/ASSET_REGISTER.csv. All six source models are Meshy Community free-library downloads; the project records them as CC BY 4.0 with attribution per the owner's decision of 11 Dec 2026 (see RIGHTS_MESHY_18.md).
+
 ## 3D models — Meshy (CC BY 4.0) — batch MESHY-19
 
 Model created with Meshy – CC BY 4.0 License
@@ -27,6 +43,7 @@ Model created with Meshy – CC BY 4.0 License
 Basis: owner's library-plus-Terms policy decision of 11 Dec 2026 14:38 plus Meshy's Terms, not per-file proof (`Docs/art/RIGHTS_MESHY_21.md`). Source URL and author per file: unknown.
 
 - shared_player_archer_a.glb — the player hero (local player and remote players): Meshy low-poly archer, Blender-decimated 8,088 → 4,043 tris, one 2048 px texture re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres; 11 Mixamo clips (Idle_6, Idle_11, Walking, Running, Dead, Double_Combo_Attack, Left_Slash, Right_Hand_Sword_Slash, Draw_and_Shoot_from_Back, Fall_Dead_from_Abdominal_Injury, dying_backwards). Local player wears it as the RealSkin (engine/realskin.ts retarget); remote players use engine/models.ts (loadMeshyPlayer / makeMeshyPlayer / poseMeshyPlayer) and play/remote.ts dress.
+- shared_npc_anim_talk.glb — derived; gestures authored in-house in Blender 5.3 from the archer's Idle_11. Clips-only Talk donor used to retarget gestures onto Meshy NPCs, on the same CC-BY-4.0 Meshy library-plus-Terms basis as the archer.
 
 ## 3D models — Meshy (CC BY 4.0) — WORLD-ENV-01
 
@@ -83,6 +100,70 @@ Basis: owner's library-plus-Terms policy decision of 11 Dec 2026 14:38 plus Mesh
 | `web/public/models/shared_npc_maiden_a.glb` | Villager by the well lane (Hearthfen), static |
 | `web/public/models/shared_npc_forest_a.glb` | Villager at the forest edge (Hearthfen), static |
 | `web/public/models/shared_npc_apprentice_a.glb` | Apprentice at the forest edge (Hearthfen), static |
+## 3D models — Meshy (CC BY 4.0) — batch MESHY-ENV-01
+
+Model created with Meshy – CC BY 4.0 License
+
+Basis: owner's library-plus-Terms policy decision of 11 Dec 2026 14:38 plus Meshy's Terms, not per-file proof (`Docs/art/evidence/meshy-licence-decision-2026-12-11.md`). Source URL and author per file: unknown. Per-file evidence: `Docs/art/RIGHTS_MESHY_ENV01.md` and `Docs/art/ASSET_REGISTER.csv`. All 38 source models are Meshy free-library downloads; the project records them as CC BY 4.0 with attribution per the owner's decision of 11 Dec 2026.
+
+| File | Use |
+| --- | --- |
+| `web/public/models/over_tree_apple_a.glb` | Apple trees, forest edge (with LOD1, LOD2, impostor) |
+| `web/public/models/over_tree_verdant_a.glb` | Verdant trees, forest (with LOD1, LOD2, impostor) |
+| `web/public/models/over_tree_shrine_a.glb` | Shrine tree, shrine clearing (with LOD1, LOD2, impostor) |
+| `web/public/models/over_crop_raspberry_a.glb` | Raspberry patch, Hearthfen west plots |
+| `web/public/models/over_crop_carrot_a.glb` | Carrot patch, Hearthfen west plots |
+| `web/public/models/over_crop_potato_a.glb` | Potato patch, Hearthfen west plots |
+| `web/public/models/over_crop_onion_a.glb` | Onion patch, Hearthfen west plots |
+| `web/public/models/over_crop_garlic_a.glb` | Garlic patch, Hearthfen west plots |
+| `web/public/models/over_crop_grapevine_a.glb` | Grapevine, Hearthfen west plots |
+| `web/public/models/over_crystal_amethyst_b.glb` | Amethyst crystal, iron node scatter |
+| `web/public/models/over_crystal_inferno_a.glb` | Inferno crystal, iron node scatter |
+| `web/public/models/over_crystal_teal_a.glb` | Teal crystal cluster, river bank |
+| `web/public/models/over_crystal_yellow_a.glb` | Yellow crystal, iron node scatter |
+| `web/public/models/over_rock_bricks_a.glb` | Stacked bricks, crafting yard |
+| `web/public/models/over_rock_guardian_a.glb` | Guardian stone, shrine path |
+| `web/public/models/over_rock_cave_a.glb` | Mossy rock outcrop, hollow clearing edge |
+| `web/public/models/over_prop_posts_a.glb` | Wooden post sets, village edge |
+| `web/public/models/shared_prop_bed_a.glb` | Bed, camp clearing |
+| `web/public/models/shared_prop_bed_b.glb` | Bed, camp clearing |
+| `web/public/models/shared_prop_bowl_a.glb` | Wooden bowl, on the storage crate, village |
+| `web/public/models/shared_prop_gateway_a.glb` | Timber gateway, east road |
+| `web/public/models/shared_prop_forge_a.glb` | Volcanic forge, crafting yard |
+| `web/public/models/shared_prop_block_a.glb` | Butcher's block, crafting yard |
+| `web/public/models/shared_prop_block_b.glb` | Stone block, crafting yard |
+| `web/public/models/shared_prop_block_c.glb` | Rugged stone block, crafting yard |
+| `web/public/models/shared_prop_block_d.glb` | Chipped stone block, crafting yard |
+| `web/public/models/shared_prop_crate_a.glb` | Storage crate, village |
+| `web/public/models/shared_prop_crates_a.glb` | Weathered crates, village |
+| `web/public/models/shared_prop_bottle_a.glb` | Green bottle, crafting yard |
+| `web/public/models/over_ore_iron_a.glb` | Iron ore, iron node scatter |
+| `web/public/models/over_gem_sapphire_a.glb` | Neon sapphire, iron node scatter |
+| `web/public/models/shared_prop_cherries_a.glb` | Cherries, on the storage crate, village |
+| `web/public/models/shared_prop_apple_a.glb` | Red apple, on the storage crate, village |
+| `web/public/models/shared_prop_milkcan_a.glb` | Milk can, on the storage crate, village |
+| `web/public/models/over_prop_haystack_a.glb` | Haystacks, camp clearing and road east |
+| `web/public/models/shared_prop_pie_a.glb` | Pie, on the storage crate, village |
+
+Derived tree LOD and impostor files (same CC BY 4.0 licence basis as their LOD0 source; Blender Decimate 0.5/0.25 for LOD1/LOD2, Cycles front render for the impostor): `web/public/models/over_tree_apple_a_lod1.glb`, `web/public/models/over_tree_apple_a_lod2.glb`, `web/public/models/over_tree_apple_a_impostor.glb`, `web/public/models/over_tree_verdant_a_lod1.glb`, `web/public/models/over_tree_verdant_a_lod2.glb`, `web/public/models/over_tree_verdant_a_impostor.glb`, `web/public/models/over_tree_shrine_a_lod1.glb`, `web/public/models/over_tree_shrine_a_lod2.glb`, `web/public/models/over_tree_shrine_a_impostor.glb`.
+
+## 3D models — Meshy (CC BY 4.0) — batch MESHY-CREATURES-A
+
+Model created with Meshy – CC BY 4.0 License
+
+Licence: Creative Commons Attribution 4.0 International — https://creativecommons.org/licenses/by/4.0/
+Made with: Meshy — https://www.meshy.ai
+
+Licence basis: recorded under the Meshy library's published policy and Terms of Service (decision of 11 Dec 2026). It is not per-file proof: none of these files could be matched to its own Meshy source page.
+
+- shared_mob_boar_a.glb — modified: embedded textures capped at 1024 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres; rescaled to 1.72 (ships at the boar kind's 1.0 m)
+- shared_mob_raider_a.glb — modified: Blender-decimated 0.38 (31,452 → 11,950 tris); embedded textures capped at 1024 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres
+- shared_mob_rat_a.glb — modified: Blender-decimated 0.85 (13,621 → 11,577 tris); embedded textures capped at 1024 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres; animation clip renamed from "Armature|Unreal Take|baselayer" to "Walk"
+- shared_mob_caiman_a.glb — modified: Blender-decimated 0.55 (21,112 → 11,610 tris); embedded textures capped at 1024 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres
+- shared_mob_amberfang_a.glb — modified: embedded textures capped at 1024 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres; animation clips renamed to the game's beast names (dog_walk → Walk, dog_run → Gallop, wolf_dead → Death, leopard_skill_shuaiwei1 → Attack); unused dog_dog_over clip dropped
+- shared_mob_pathfinder_a.glb — modified: embedded textures capped at 1024 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres; rescaled to 1.15; animation clips renamed to the Gobkit names (Walking → Walk, Running → Run, Dead → Death); unused Casual_Walk, Run_03 and Unsteady_Walk clips dropped
+
+Per-file licence evidence: Docs/art/RIGHTS_MESHY_CREATURES.md and Docs/art/ASSET_REGISTER.csv. All six source models are Meshy free-library downloads; the project records them as CC BY 4.0 with attribution per the owner's decision of 11 Dec 2026 (see RIGHTS_MESHY_CREATURES.md).
 
 Other third-party assets are listed in `THIRD-PARTY-NOTICES.md`.
 
@@ -100,3 +181,4 @@ Basis: owner's library-plus-Terms policy decision of 11 Dec 2026 14:38 plus Mesh
 | `web/public/models/shared_weapon_sword_oathblade_rusted.glb` | Steel Sword, held/stowed by the player |
 | `web/public/models/shared_tool_axe_hatchet_ironfang.glb` | Iron Axe, held/stowed by the player (grip straightened in Blender 5.3.0) |
 | `web/public/models/shared_tool_pickaxe_copperfang.glb` | Fangbreaker Pickaxe, held/stowed by the player |
+| `web/public/models/shared_weapon_bow_hunting.glb`, `shared_weapon_staff_ash.glb` | Hunting Bow and Ash Staff: own work (Blender 5.3.0, `web/scripts/weapons01/make_bow_staff.py`), no third-party licence |

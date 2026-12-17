@@ -1,0 +1,11 @@
+entered 29aaf76 { fixed: true, hold: true, simMs: 3416.666666666658 }
+node:internal/modules/run_main:123
+    triggerUncaughtException(
+    ^
+
+page.setViewportSize: Target page, context or browser has been closed
+    at /home/ubuntu/audit/veyr-slice3/touch.mjs:45:14 {
+  log: []
+}
+
+Node.js v22.23.5

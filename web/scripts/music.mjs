@@ -69,7 +69,7 @@ try {
   await h.click("^Single Player");
   const inPlay = () => mode().then((x) => x === "play");
   for (let i = 0; i < 300 && !(await inPlay()); i++) {
-    if (await page.$(".vm-creator")) { await page.fill(".vm-creator input", "Music").catch(() => {}); await h.click("^(Create|Wake in Hearthfen)$"); }
+    if (await page.$(".vm-creator:not(.vm-select)")) { await page.fill(".vm-creator:not(.vm-select) input", "Music").catch(() => {}); await h.click("^(Create|Wake in Hearthfen)$"); }
     else (await h.click("^(Continue|Play)$")) || (await h.click("^(New Character|New World|Create)"));
     await page.waitForTimeout(1500);
   }
@@ -78,7 +78,7 @@ try {
   // a new character wakes to a fight, which has its own music (scripts/music-fight.mjs); the rest of this run is away from any foe
   await V("god", true);
   {
-    const CALM = new Set(["deer", "horse", "mouse"]);
+    const CALM = new Set(["deer", "horse", "mouse", "rabbit"]);
     const p0 = await V("state");
     const foes = (await V("mobs")).filter((m) => !CALM.has(m.k));
     const far = (x, z) => Math.min(...foes.map((m) => Math.hypot(m.x - x, m.z - z)));

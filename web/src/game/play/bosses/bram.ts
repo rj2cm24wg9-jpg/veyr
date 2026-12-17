@@ -5,7 +5,9 @@ import { selectDisposable, type DisposeLater } from "../../engine/dispose.ts";
 import type { Decal } from "../../engine/fx.ts";
 import { Poser, buildHuman, characterMaterial, poseHuman, type HumanAction, type HumanLook, type Rig } from "../../engine/rig.ts";
 import { BOSSES, type BossDef } from "../../data/bosses.ts";
-import { Pressure } from "../../data/bosstune.ts";
+import { BossPoise, Pressure } from "../../data/bosstune.ts";
+import { Flinch } from "../../systems/combat/react.ts";
+import { ff } from "../../../ui/flags.ts";
 import { ZONES } from "../../data/zones.ts";
 import type { Boss, BossEnv } from "../bossapi.ts";
 import { SILENT, type HurtOpts, type PlayerState } from "../env.ts";
@@ -86,6 +88,10 @@ export class Bram implements Boss {
   phaseN = 1;
   /** phase two has begun (the enrage fires exactly once) */
   enraged = false;
+  /** veyrmarch.ff.poise: a heavy blow chips this bar; broken, he staggers (then shrugs it off for a while) */
+  private poise = new BossPoise("bram");
+  /** veyrmarch.ff.reacts: the lean away from a blow */
+  private flinch = new Flinch();
   puppet = false;
   /** combo: which blow of how many */
   comboI = 0;
@@ -124,7 +130,7 @@ export class Bram implements Boss {
     this.def = def;
     this.tide = new Pressure<PlayerState>(def.id);
     this.greeting = o.greeting ?? "You cut the old wood. Now the old wood cuts back.";
-    this.phaseNames = o.phases ?? ["", "The Warden wakes", "The forest rages"];
+    this.phaseNames = o.phases ?? ["", "The Warden wakes", "The forest rages", "The heartwood splits"];
     this.cx = ZONES[this.def.zone].ox + this.def.x;
     this.cz = this.def.z;
     this.x = this.cx;
@@ -205,6 +211,8 @@ export class Bram implements Boss {
     this.st = "dormant";
     this.phaseN = 1;
     this.enraged = false;
+    this.poise.reset();
+    this.flinch.clear();
     this.x = this.cx;
     this.z = this.cz + 2.5;
     this.y = this.ground(this.x, this.z);
@@ -266,8 +274,12 @@ export class Bram implements Boss {
       if (heavy && !fire && f.behind && !COMMITTED.includes(this.st) && this.st !== "stagger") {
         this.env.floater("Staggered!", this.x, this.y + 2.6, this.z, "crit");
         this.go("hurt", 0.75);
+      } else if (ff("poise") && this.poise.hit(heavy && !fire, this.phaseN) && !COMMITTED.includes(this.st) && this.st !== "stagger" && this.st !== "hurt") {
+        this.env.floater("Poise broken!", this.x, this.y + 2.6, this.z, "crit");
+        this.go("stagger", this.poise.stagger);
       }
     }
+    if (ff("reacts")) this.flinch.hit(this, { x: fromX, z: fromZ }, heavy);
     this.hp = Math.max(0, Math.min(this.hp, hp));
     this.flash = 0.12;
     this.env.sparks.burst(fire ? 6 : 10, this.x + (fromX - this.x) * 0.3, this.y + 1.3, this.z + (fromZ - this.z) * 0.3, 4, 0xffe6b8, 0.35, 0.14, { up: 1, grav: 6 });
@@ -335,7 +347,7 @@ export class Bram implements Boss {
   update(dt: number, inArena: boolean) {
     void inArena;
     if (this.flash > 0) this.flash -= dt;
-    const glow = this.phaseN === 2 && this.fighting ? 0x1a2408 : 0x000000;
+    const glow = this.phaseN >= 3 && this.fighting ? 0x2a3a0c : this.phaseN === 2 && this.fighting ? 0x1a2408 : 0x000000;
     this.mat.emissive.setHex(this.flash > 0 ? 0xff9966 : glow);
     this.mat.emissiveIntensity = this.flash > 0 ? 0.9 : 0.6;
     if (this.puppet) return this.puppetUpdate(dt);
@@ -345,6 +357,7 @@ export class Bram implements Boss {
         this.env.hazard(h.target, { kind: "rite", x: h.target.x, z: h.target.z, r: h.r, t: h.t, dmg: h.dmg, text: h.text });
       }
     }
+    if (this.fighting) this.poise.tick(dt, this.phaseN);
     // took over a fight whose last blow landed while this client was a puppet
     if (this.fighting && this.hp <= 0) this.beginDeath();
     if (this.st === "dormant") {
@@ -406,9 +419,16 @@ export class Bram implements Boss {
     a.pose(this.fighting && this.st !== "dormant" ? pick("Idle_Combat", "Idle") : "Idle", dt, undefined, 1, 6);
   }
 
-  private place() {
-    this.rig.group.position.set(this.x, this.y, this.z);
-    this.rig.group.rotation.y = this.yaw;
+  private place(dt = 0) {
+    const g = this.rig.group;
+    g.position.set(this.x, this.y, this.z);
+    g.rotation.y = this.yaw;
+    const lean = this.flinch.step(dt, this.st === "stagger");
+    if (lean) {
+      g.rotation.order = "YXZ";
+      g.rotation.x = lean.pitch;
+      g.rotation.z = lean.roll;
+    }
   }
 
   private go(st: St, dur: number) {
@@ -519,11 +539,11 @@ export class Bram implements Boss {
   }
 
   private get pace() {
-    return this.phaseN === 1 ? 1 : 1.2;
+    return this.phaseN === 1 ? 1 : this.phaseN === 2 ? 1.2 : 1.32;
   }
 
   private recover(t: number) {
-    this.cd = (t + (this.phaseN === 1 ? 0.55 : 0.35) + rng() * 0.35) * (this.tide.tune()?.pace ?? 1);
+    this.cd = (t + (this.phaseN === 1 ? 0.55 : this.phaseN === 2 ? 0.35 : 0.22) + rng() * 0.35) * (this.tide.tune()?.pace ?? 1);
     this.go("stalk", 0);
   }
 
@@ -557,6 +577,11 @@ export class Bram implements Boss {
       this.enraged = true;
       this.phaseN = 2;
       this.go("enrage", 1.5);
+    } else if (this.fighting && this.phaseN === 2 && !COMMITTED.includes(this.st) && ff("poise") && this.hp <= this.max * 0.2) {
+      // the heartwood splits, once: shorter pauses, four-hit combos, more leaps and charges
+      this.phaseN = 3;
+      this.env.floater("The heartwood splits!", this.x, this.y + 2.8, this.z, "crit");
+      this.go("enrage", 1.2);
     }
 
     const d = p ? Math.hypot(p.x - this.x, p.z - this.z) : 99;
@@ -587,7 +612,7 @@ export class Bram implements Boss {
             this.go("chargetell", 0.6);
             break;
           }
-          if (this.phaseN === 2 && d > 3.5 && d < 13 && r >= 0.45 && r < 0.8) {
+          if (this.phaseN >= 2 && d > 3.5 && d < 13 && r >= 0.45 && r < 0.8) {
             this.tx = p.x;
             this.tz = p.z;
             this.sx = this.x;
@@ -597,7 +622,7 @@ export class Bram implements Boss {
           }
           if (d < 3.4) {
             this.comboI = 0;
-            this.comboN = this.phaseN === 2 ? 3 : 2;
+            this.comboN = this.phaseN === 3 ? 4 : this.phaseN === 2 ? 3 : 2;
             this.startBlow(true);
             break;
           }
@@ -622,7 +647,7 @@ export class Bram implements Boss {
       case "swing": {
         const last = this.comboI >= this.comboN - 1;
         if (k < 0.7)
-          this.strike((q) => this.inCone(q, last ? 3.4 : 3.1, last ? 0.75 : 1.05), (this.comboI === 2 ? 22 : this.comboI === 1 ? 18 : 16) + (this.phaseN - 1) * 2, { knock: last ? 2.8 : 1.6, parryable: true, source: { stagger: (s) => this.parry(s) } });
+          this.strike((q) => this.inCone(q, last ? 3.4 : 3.1, last ? 0.75 : 1.05), (this.comboI === 2 ? 22 : this.comboI === 1 ? 18 : 16) + (Math.min(this.phaseN, 2) - 1) * 2, { knock: last ? 2.8 : 1.6, parryable: true, source: { stagger: (s) => this.parry(s) } });
         if (k > 0.4 && !this.hitDone) {
           this.hitDone = true;
           env.flashes.arc(this.x + Math.sin(this.yaw) * 0.6, this.y + 1.15, this.z + Math.cos(this.yaw) * 0.6, this.yaw, 2.6, last, 0x8aa040, this.comboI === 1);
@@ -630,11 +655,11 @@ export class Bram implements Boss {
         if (this.t <= 0) {
           this.comboI++;
           if (this.comboI < this.comboN) this.startBlow(false);
-          else if (this.phaseN === 2 && rng() < 0.35 && p && d > 4) {
+          else if (this.phaseN >= 2 && rng() < (this.phaseN === 3 ? 0.5 : 0.35) && p && d > 4) {
             this.tx = p.x;
             this.tz = p.z;
             this.go("chargetell", 0.6);
-          } else this.go("recover", this.phaseN === 2 ? 0.35 : 0.6);
+          } else this.go("recover", this.phaseN === 3 ? 0.25 : this.phaseN === 2 ? 0.35 : 0.6);
         }
         break;
       }
@@ -659,7 +684,7 @@ export class Bram implements Boss {
         this.x = s.x;
         this.z = s.z;
         if (rng() < 0.6) env.dust.emit({ x: this.x, y: this.y + 0.15, z: this.z, vx: rng() - 0.5, vy: 0.8, vz: rng() - 0.5, life: 0.5, size: 0.35, color: 0x4a4438, a: 0.5, grav: 1 });
-        this.strike((q) => Math.hypot(q.x - this.x, q.z - this.z) < 1.6, 22 + (this.phaseN - 1) * 2, { knock: 3 });
+        this.strike((q) => Math.hypot(q.x - this.x, q.z - this.z) < 1.6, 22 + (Math.min(this.phaseN, 2) - 1) * 2, { knock: 3 });
         if (this.t <= 0 || bumped) this.go("recover", 0.7);
         break;
       }
@@ -866,7 +891,7 @@ export class Bram implements Boss {
         return;
     }
     this.gait += this.mv * dt * 3.2;
-    this.place();
+    this.place(dt);
     this.pose(dt, action, at, over);
   }
 

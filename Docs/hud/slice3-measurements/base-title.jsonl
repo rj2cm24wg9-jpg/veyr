@@ -1,0 +1,5 @@
+{"rev":"c9362fa","context":"title","size":"390x844","touch":true,"geometry":{"coarse":true,"viewport":[390,844],"panel":[328,729],"closedHeight":831,"overflow":"auto","summary":null,"active":"SettingsGraphicsLowMediumHighHigh adds l"},"controls":true,"closed":true,"focusAfter":{"tag":"BUTTON","label":null,"text":"PlayYour characters and worlds · play with friends"}}
+{"rev":"c9362fa","context":"title","size":"844x390","touch":true,"error":"TimeoutError: page.waitForSelector: Timeout 12000ms exceeded.\nCall log:\n  - waiting for locator('.vm-settings') to be visible\n"}
+{"rev":"c9362fa","context":"title","size":"568x320","touch":true,"error":"Error: blocked: [data-audit-settings] undefined"}
+{"rev":"c9362fa","context":"title","size":"768x1024","touch":true,"error":"Error: blocked: [data-audit-settings] undefined"}
+{"rev":"c9362fa","context":"title","size":"1024x768","touch":true,"error":"Error: blocked: [data-audit-settings] undefined"}

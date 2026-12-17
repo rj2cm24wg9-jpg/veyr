@@ -1,0 +1,25 @@
+{
+  "author": "Rico Cilliers via Poly Haven",
+  "licence": "CC0-1.0",
+  "lods": [
+    {
+      "blenderRatio": 0.07,
+      "maxDim": 1024,
+      "suffix": ""
+    },
+    {
+      "blenderRatio": 0.035,
+      "maxDim": 512,
+      "suffix": "_lod1"
+    },
+    {
+      "blenderRatio": 0.0175,
+      "maxDim": 256,
+      "suffix": "_lod2"
+    }
+  ],
+  "name": "over_rock_boulder_lichen",
+  "scale": 1,
+  "source": "../sources/boulder_01/boulder_01_1k.gltf",
+  "sourceUrl": "https://polyhaven.com/a/boulder_01"
+}

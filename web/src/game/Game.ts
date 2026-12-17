@@ -102,7 +102,7 @@ import { CRIT_MUL, TALENTS, TREES, cleanTalents, learnTalent, talentFree, talent
 import { BOUNTIES, FINDS, pickBounties, type Find } from "./data/explore";
 import { ENCOUNTERS, type EncounterDef } from "./data/encounters";
 import { encounterLabel, encounterVisible, tollOutcome, travellerOutcome, type EncounterCtx } from "./systems/encounters";
-import { ORES, SEAM_REACH, VEINS, broken, seamDamage, veinRefusal, type SeamState, type Vein } from "./data/mining";
+import { ORES, SEAM_REACH, VEINS, broken, pickFor, seamDamage, veinRefusal, type SeamState, type Vein } from "./data/mining";
 import { GRAVES, NAME_ALL, NAME_CROWNS, canName, graveLabel, laid, namesLeft } from "./data/naming";
 import { BEASTS, DEEDS, TIPS, freshCodex, loadCodex, nextTip, saveCodex, type Codex } from "./data/codex";
 import { REMATCH, RUMOURS, rematchCrowns, cardView, charmKey, charms, trophies, trophyLines, nextRumour, placesView, remark, studyNext, studyNotes, studyRank } from "./data/renown.ts";
@@ -3343,7 +3343,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const pick = mainWeapon();
       if (!pick.moveset.includes("pick") || !seamDamage(n.kind, pick.tier)) {
         audio.deny();
-        say(`Equip a tier ${n.tier} pick or better to split ${item(n.item).name.toLowerCase()}.`);
+        say(`Equip ${pickFor(n.tier) ?? `a tier ${n.tier} pick`} or better to split ${item(n.item).name.toLowerCase()}.`);
         return;
       }
       P.yaw = Math.atan2(n.x - P.x, n.z - P.z);
@@ -3378,7 +3378,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const left = nodeLeft(n);
     if (!left) return null;
     const w = mainWeapon();
-    if (!w.moveset.includes("pick") || !seamDamage(n.kind, w.tier)) return `${label} · Equip tier ${n.tier} pick`;
+    if (!w.moveset.includes("pick") || !seamDamage(n.kind, w.tier)) return `${label} · Equip ${pickFor(n.tier) ?? `tier ${n.tier} pick`}`;
     return `Mine ${label} · ${n.max - left}/${n.max}`;
   }
 

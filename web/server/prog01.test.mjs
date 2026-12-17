@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { openDb } from "./db.mjs";
-import { MARKS, markRank, progressPayload, readRealmMarks, realmCodex } from "../src/game/data/marks.ts";
+import { DEVICE_SRC, MARKS, markRank, progressPayload, readRealmMarks, realmCodex } from "../src/game/data/marks.ts";
 import { freshCodex } from "../src/game/data/codex.ts";
 import { LEVEL_CAP, LEVEL_XP, TOTAL_XP, levelOf, statsFor } from "../src/game/data/progression.ts";
 import { TALENTS, TALENT_LEVEL_CAP, cleanTalents, talentPoints } from "../src/game/data/talents.ts";
@@ -180,8 +180,10 @@ test("the realm's own kills and falls feed the Marks without the client saying a
 
 test("the seeded Mark sources are the client's Marks", async () => {
   const cfg = (await one("select value from vm_config where key = 'marks'")).value;
-  assert.deepEqual(Object.keys(cfg).sort(), MARKS.map((m) => m.id).sort());
-  for (const m of MARKS) assert.deepEqual(cfg[m.id].at, m.at);
+  // DISC-01's Ember-Touched and Trail-Counted are counted on the device only, so the realm is not seeded with them
+  const kept = MARKS.filter((m) => !DEVICE_SRC.includes(m.src));
+  assert.deepEqual(Object.keys(cfg).sort(), kept.map((m) => m.id).sort());
+  for (const m of kept) assert.deepEqual(cfg[m.id].at, m.at);
 });
 
 test("PROG-01 migration brings a realm from before it up to date, twice over, losing nothing", async () => {

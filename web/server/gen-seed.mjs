@@ -12,7 +12,7 @@ import { TRADES } from "../src/game/content.ts";
 import { BOSSES } from "../src/game/data/bosses.ts";
 import { BASE_STATIONS, BASE_STATION_REACH } from "../src/game/data/base-stations.ts";
 import { BASE_ITEMS, BASE_RECIPES, ITEMS, MODIFIERS, PLAY_ITEMS, RECIPES } from "../src/game/data/items.ts";
-import { MARKS } from "../src/game/data/marks.ts";
+import { DEVICE_SRC, MARKS } from "../src/game/data/marks.ts";
 import { ORES, SEAMS, SEAM_RESPAWN_SECONDS, seamDrops } from "../src/game/data/mining.ts";
 import { LEVEL_XP, MOB_XP } from "../src/game/data/progression.ts";
 import { QUESTS } from "../src/game/data/quests.ts";
@@ -287,7 +287,7 @@ if (!maker) throw new Error("gen-seed: no maker mark in data/marks.ts");
 const makerConfig = ["mark_maker", json({ at: [...maker.at], pct: maker.give.map((g) => Math.round(g * 100)) })];
 // PROG-01: the talent list and the Marks' sources, so the realm spends points and counts evidence as the client does
 const talentConfig = ["talents", json({ cap_level: TALENT_LEVEL_CAP, list: TALENTS.map((t) => ({ id: t.id, max: t.max })) })];
-const marksConfig = ["marks", json(Object.fromEntries(MARKS.map((m) => [m.id,
+const marksConfig = ["marks", json(Object.fromEntries(MARKS.filter((m) => !DEVICE_SRC.includes(m.src)).map((m) => [m.id,
   typeof m.src === "object" ? { at: [...m.at], src: "kills", kinds: m.src.kills } : { at: [...m.at], src: m.src }])))];
 upsert("vm_config", ["key", "value"], ["key"], [
   ["cookie_hp", json(BOSSES.cookie.hp)],

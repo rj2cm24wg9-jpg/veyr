@@ -70,6 +70,14 @@ export type Codex = {
   t: string[];
   /** talent ranks */
   tal?: Record<string, number>;
+  /** foes burned by this character's Ember (the Ember-Touched mark) */
+  em?: number;
+  /** things gathered by hand from the land (the Trail-Counted mark) */
+  ga?: number;
+  /** Techniques held in focus (see data/disciplines.ts) */
+  fo?: string[];
+  /** Techniques already announced as open */
+  tk?: string[];
   /** hidden caches opened and lore stones read */
   fd?: string[];
   /** living-world encounters already met */
@@ -138,6 +146,7 @@ export const TIPS: Record<string, string> = {
   level: "Each level raises health and stamina. The journal lists your quests, bestiary and deeds.",
   find: "Something glints off the road. Caches hold supplies and coin; rune stones tell the land's story.",
   talent: "You have a talent point. Open the journal and choose where your strength goes.",
+  technique: "The March has opened a Technique to you. Open the journal's Disciplines page and take it into focus.",
   back: "Blows to a foe's back, or to one that is reeling, cut deeper.",
   elite: "A named foe. They hit harder, drop better, and some gates wait on them.",
   radar: "The minimap shows foes in red, people in gold, shrines in blue and your goal as a diamond.",

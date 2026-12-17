@@ -7,6 +7,7 @@ import { LOAD_LIMIT } from "./game/rules";
 import { RANK_NAMES } from "./game/data/marks";
 import { Controls } from "./ui/Controls";
 import { Bindings } from "./ui/Bindings";
+import { HUD_TEXT_LABEL, HUD_TEXT_SIZES, hudText, setHudText, type HudTextSize } from "./ui/hudText";
 import { Hotbar } from "./ui/Hotbar";
 import { ZoneLoading } from "./ui/ZoneLoading";
 import { Homestead } from "./ui/Homestead";
@@ -285,6 +286,23 @@ function Settings({ hud, api, back }: { hud: Hud; api: GameApi; back: () => void
   );
 }
 
+function HudTextField() {
+  const [size, setSize] = useState<HudTextSize>(hudText);
+  return (
+    <div className="vm-field">
+      <label>HUD text</label>
+      <div className="vm-seg" role="group" aria-label="HUD text size">
+        {HUD_TEXT_SIZES.map((s) => (
+          <button key={s} className={size === s ? "on" : ""} aria-pressed={size === s} onClick={() => { setHudText(s); setSize(s); }}>
+            {HUD_TEXT_LABEL[s]}
+          </button>
+        ))}
+      </div>
+      <p>Makes the names, numbers and notices on the play screen larger. Menus are unchanged.</p>
+    </div>
+  );
+}
+
 function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: React.ReactNode }) {
   return (
     <div className="vm-settings vm-scroll">
@@ -329,6 +347,7 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
         </label>
         <p aria-live="polite">{hud.muted || hud.musicMuted || hud.vol.music === 0 ? "Music is off." : hud.nowPlaying ? `Now playing: ${hud.nowPlaying}.` : "Music starts with your first tap, click or key."}</p>
       </div>
+      <HudTextField />
       <div className="vm-field">
         <label>Controls</label>
         <p>

@@ -177,8 +177,16 @@ export function carriesOn(q: QuestDef, giverZone: string | null): number | null 
   return null;
 }
 
-/** The quest the HUD follows: the first live main quest, else the first live side quest. */
-export function tracked(book: QuestBook, content = 2): QuestDef | null {
+/** The quest the player chose to follow in the Journal, while it is still live and open; otherwise null. */
+export function followed(book: QuestBook, content: number, follow: string | null): QuestDef | null {
+  const q = follow ? QUEST_BY_ID[follow] : undefined;
+  return q && questOpen(q, content) && isActive(book, q.id) ? q : null;
+}
+
+/** The quest the HUD follows: the player's own choice while it is live, else the first live main quest, else the first live side quest. */
+export function tracked(book: QuestBook, content = 2, follow: string | null = null): QuestDef | null {
+  const own = followed(book, content, follow);
+  if (own) return own;
   for (const q of QUESTS) if (q.main && questOpen(q, content) && isActive(book, q.id)) return q;
   for (const q of QUESTS) if (questOpen(q, content) && isActive(book, q.id)) return q;
   return null;
@@ -217,16 +225,17 @@ export function nextWork(book: QuestBook, ctx: QuestCtx, giverZone: (npc: string
   return { kind: "talk", quest: q };
 }
 
-export type JournalEntry = { id: string; name: string; main: boolean; /** a party mission */ shared: boolean; done: boolean; step: string; sub: string; progress: string; stepN: number; steps: number };
+export type JournalEntry = { id: string; name: string; main: boolean; /** the objective line follows this one */ tracked: boolean; /** a party mission */ shared: boolean; done: boolean; step: string; sub: string; progress: string; stepN: number; steps: number };
 
-export function journal(book: QuestBook, ctx: QuestCtx): JournalEntry[] {
+export function journal(book: QuestBook, ctx: QuestCtx, follow: string | null = null): JournalEntry[] {
   const out: JournalEntry[] = [];
+  const on = tracked(book, ctx.content, follow)?.id;
   for (const q of QUESTS) {
     const st = book[q.id];
     if (!st || (!st.done && !questOpen(q, ctx.content))) continue;
     const step = q.steps[Math.min(st.s, q.steps.length - 1)];
     out.push({
-      id: q.id, name: q.name, main: q.main, shared: !!q.shared, done: st.done, stepN: Math.min(st.s + 1, q.steps.length), steps: q.steps.length,
+      id: q.id, name: q.name, main: q.main, tracked: q.id === on, shared: !!q.shared, done: st.done, stepN: Math.min(st.s + 1, q.steps.length), steps: q.steps.length,
       step: st.done ? "Done" : step.text, sub: st.done ? "" : step.sub, progress: st.done ? "" : progressText(step, st, ctx),
     });
   }

@@ -35,7 +35,7 @@ import { buriedProgress, resolveKillerName, resolveWakeTarget, type BuriedProgre
 import { LEVEL_XP, armourCut, levelOf, statsFor } from "./data/progression.ts";
 import { QUEST_BY_ID, type QuestStep } from "./data/quests.ts";
 import { SELL_RATE, SHOPS } from "./data/shops.ts";
-import { autoStarts, carriesOn, hostedQuestCatalogue, isActive, isDone, journal, levelWarning, nextWork, npcBusiness, questOpen, readyToStep, tracked, type JournalEntry, type QuestBook, type QuestCtx } from "./systems/quests.ts";
+import { autoStarts, carriesOn, followed, hostedQuestCatalogue, isActive, isDone, journal, levelWarning, nextWork, npcBusiness, questOpen, readyToStep, tracked, type JournalEntry, type QuestBook, type QuestCtx } from "./systems/quests.ts";
 import { HEAL_FULL, LOAD_LIMIT, addItem, canMine, chopSeconds, consume, countOf, craftList, equip, equipped, gatherFits, gateOpen, holdsEdge, grantUniques, isHeal, item, packLoad, recipeHint, recipeLevel, roomFor, strikeDamage, tryCraft, type Stack, uidMinter } from "./rules";
 import { HOTBAR_SIZE, assignHotbarSlot, clearHotbarSlot, decodeHotbarAssignment, deriveHotbar, encodeHotbarAssignment, reconcileHotbar, resolveHotbarSlot, stowedWeaponId } from "./systems/hotbar";
 import { Audio } from "./engine/audio";
@@ -304,6 +304,8 @@ export type GameApi = {
   buy: (item: string, n: number) => void;
   sell: (uid: string, n: number) => void;
   journal: () => void;
+  /** in the Journal: make the objective line follow this quest (the one it already follows: back to the main road) */
+  follow: (id: string) => void;
   /** opens the map from play (travel still needs a shrine) */
   map: () => void;
   learn: (id: string) => void;
@@ -1069,11 +1071,21 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
    * snapshot: saved choices stand, dropped items vacate their slot and refill
    * deterministically, and a slot the player cleared stays clear.
    */
+  /**
+   * The quest the player chose to follow in the Journal, per character, in localStorage
+   * (`veyrmarch.follow.<charId>`): a client-side preference like the hotbar, not sent to the realm.
+   * Null follows the main road as before.
+   */
+  let followQuest: string | null = null;
+  const followKey = (id: string) => "veyrmarch.follow." + id;
   let hotbarSaved: string[] | null = null;
   let hotbarCharId = "";
   const hotbarKey = (id: string) => "veyrmarch.hotbar." + id;
   function loadHotbar(id: string) {
     hotbarCharId = id;
+    try {
+      followQuest = localStorage.getItem(followKey(id));
+    } catch { followQuest = null; }
     let saved: string[] | null = null;
     try {
       saved = decodeHotbarAssignment(localStorage.getItem(hotbarKey(id)));
@@ -1856,7 +1868,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       return best ? new THREE.Vector3(best.x, 0, best.z) : null;
     };
     // the first twenty minutes: Hearthfen's own work, in order, before the castle (systems/starter.ts)
-    const beat = online ? starterBeat(quests, questCtx()) : null;
+    // a quest the player chose to follow speaks before the starter path does
+    const own = online ? followed(quests, questContent(), followQuest) : null;
+    const beat = online && !own ? starterBeat(quests, questCtx()) : null;
     if (beat?.kind === "talk") {
       const g = giverAt(beat.npc);
       const why = beat.id === "sera" ? "By the north stakes. Wolves, and a first real fight." : "At her forge. She wants copper, and she pays in iron sense.";
@@ -1869,7 +1883,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const at = missing ? nearestNode((n) => n.item === missing.id) : sw ? new THREE.Vector3(sw.x, 0, sw.z) : null;
       return { ...craftLines(beat, st?.name ?? "the bench"), at };
     }
-    const q = online ? (beat ? beat.quest : tracked(quests, questContent())) : null;
+    const q = online ? (beat ? beat.quest : tracked(quests, questContent(), followQuest)) : null;
     if (q) {
       const st = quests[q.id];
       const step = q.steps[st.s];
@@ -2013,7 +2027,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         };
       }),
       level, xp, xpLo, xpHi, crowns: countOf(items, "coin_crown"), load: soloSession() ? packLoad(items) : null, homeTravel: homeTravelEnabled, waystoneNote, defence: gearDefence(), banner,
-      journal: online && (mode === "journal" || mode === "pause") ? journal(quests, questCtx()) : [],
+      journal: online && (mode === "journal" || mode === "pause") ? journal(quests, questCtx(), followQuest) : [],
       shop: mode === "shop" && shopId ? shopView(shopId) : null,
       map: mode === "map" ? mapView() : null,
       craftsHidden: RECIPES.length + homesteadCraftList().length - craftBook().length,
@@ -8385,6 +8399,16 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     },
     map() {
       if (mode === "play") openMap(null);
+    },
+    follow(id) {
+      if (!online || !followed(quests, questContent(), id)) return;
+      followQuest = tracked(quests, questContent(), followQuest)?.id === id ? null : id;
+      try {
+        if (followQuest) localStorage.setItem(followKey(hotbarCharId), followQuest);
+        else localStorage.removeItem(followKey(hotbarCharId));
+      } catch { /* storage is optional */ }
+      audio.ui();
+      push();
     },
     journal() {
       if (mode === "play" || mode === "pause") {

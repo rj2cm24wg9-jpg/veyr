@@ -3,10 +3,31 @@
  * character's experience and computes the level from LEVEL_XP (seeded into vm_config).
  */
 
-export const LEVEL_CAP = 25;
+export const LEVEL_CAP = 100;
 
-/** Experience needed to go from level L to L+1, for L = 1..24. */
-const STEP = [100, 160, 230, 310, 400, 500, 610, 730, 860, 1000, 1150, 1310, 1480, 1660, 1850, 2050, 2260, 2480, 2710, 2950, 3200, 3460, 3730, 4010];
+/** Experience to reach level 100 from nothing (Master Expanded roadmap, 100-level progression). */
+export const TOTAL_XP = 1_261_330;
+
+/** Experience needed to go from level L to L+1, for L = 1..24. These are the live game's steps and never change. */
+const STEP_25 = [100, 160, 230, 310, 400, 500, 610, 730, 860, 1000, 1150, 1310, 1480, 1660, 1850, 2050, 2260, 2480, 2710, 2950, 3200, 3460, 3730, 4010];
+
+/**
+ * Steps for L = 25..99. The step keeps growing as it did at level 24 (about 290 more each level, the growth itself
+ * creeping up), rounded to tens, and the last step takes up what is left so the whole road is exactly TOTAL_XP.
+ * PROG-01: the roadmap's own 100-row table (expanded roadmap file, section 2.2) was not in the repository when this
+ * was written; this curve keeps its two fixed points (levels 1-25 verbatim, 1,261,330 in all). If the table is
+ * added, replace this function's output with its rows: nothing else reads the shape.
+ */
+function lateSteps(): number[] {
+  const out: number[] = [];
+  const last = STEP_25[STEP_25.length - 1];
+  for (let k = 1; k <= LEVEL_CAP - 1 - STEP_25.length; k++) out.push(Math.round((last + 290 * k + (1.35 * k * (k - 1)) / 2) / 10) * 10);
+  const sum = (a: number[]) => a.reduce((n, v) => n + v, 0);
+  out[out.length - 1] += TOTAL_XP - sum(STEP_25) - sum(out);
+  return out;
+}
+
+const STEP = [...STEP_25, ...lateSteps()];
 
 /** Total experience at the start of each level: LEVEL_XP[L - 1] for level L. */
 export const LEVEL_XP: number[] = (() => {

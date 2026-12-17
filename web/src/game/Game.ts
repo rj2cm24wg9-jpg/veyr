@@ -8794,6 +8794,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     /** test hook: counts toward a codex tally a Mark reads (parries, dodges, falls, em, ga, crafts), then re-reads Marks and Techniques */
     tally: (k: "parries" | "dodges" | "falls" | "em" | "ga" | "crafts", n: number) => {
       codex[k] = (codex[k] ?? 0) + n;
+      // PROG-01: where a realm keeps the evidence, its count is the one a Mark is judged on
+      if (realmMarks && (k === "parries" || k === "dodges" || k === "falls")) realmMarks = { ...realmMarks, [k]: realmMarks[k] + n };
       checkDeeds();
       return codex[k];
     },

@@ -1,5 +1,13 @@
 # Development log
 
+## CH2-01: the Wasteland's opening and the bone gate marker (17 Dec)
+
+- Found by playing Chapter II on the local realm (`web/scripts/chapter2-flow.mjs`, new): a character with Chapter I done goes down from the Keep and follows the objective to the Grave King's door.
+- `q_wasteland` opens with "reach waste" then "talk caldus", but Caldus gives it in the Wasteland, so the player was sent to find the man in front of them. `carriesOn()` (`systems/quests.ts`) recognises that shape; `Game.ts` reopens the talk once the realm has moved the quest to the talk step. Client only: quest definitions and the seed are unchanged. Only `q_wasteland` has the shape today (`quests-carry.test.ts`).
+- `stepTarget()` now resolves a flag step through `WORLD_FLAGS.needsMob` to the foe (or its spawn, or the way to its land).
+- `/dev/story` on the local dev server (test harness only) starts a character with named quests done and some experience.
+- Checked: 1509 tests, 0 fail; tsc; build; chapter2-flow 6 beats; starter-flow 13 beats.
+
 ## 2026-10-06 — T001 Repository audit
 
 - Task: T001

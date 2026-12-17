@@ -29,13 +29,13 @@ import { CLEAR, CLIMATE, fixedWeather, lightningGap, stepToward, weatherAt, weat
 import * as THREE from "three";
 import { CACHE_DEFS, CACHES, DESCRIPTIONS, ITEMS, MOB_SPAWNS, MORE_LINES, RECIPES, SET_BONUS, SPEEDS, TRADES, type ItemDef } from "./content";
 import { BASE_RECIPES, MODIFIERS, moddedName } from "./data/items.ts";
-import { nodeTool } from "./data/world.ts";
+import { WORLD_FLAGS, nodeTool } from "./data/world.ts";
 import { BOSSES, type BossDef } from "./data/bosses.ts";
 import { buriedProgress, resolveKillerName, resolveWakeTarget, type BuriedProgress, type WakeKind } from "./data/death.ts";
 import { LEVEL_XP, armourCut, levelOf, statsFor } from "./data/progression.ts";
 import { QUEST_BY_ID, type QuestStep } from "./data/quests.ts";
 import { SELL_RATE, SHOPS } from "./data/shops.ts";
-import { autoStarts, hostedQuestCatalogue, isActive, isDone, journal, levelWarning, nextWork, npcBusiness, questOpen, readyToStep, tracked, type JournalEntry, type QuestBook, type QuestCtx } from "./systems/quests.ts";
+import { autoStarts, carriesOn, hostedQuestCatalogue, isActive, isDone, journal, levelWarning, nextWork, npcBusiness, questOpen, readyToStep, tracked, type JournalEntry, type QuestBook, type QuestCtx } from "./systems/quests.ts";
 import { HEAL_FULL, LOAD_LIMIT, addItem, canMine, chopSeconds, consume, countOf, craftList, equip, equipped, gatherFits, gateOpen, holdsEdge, grantUniques, isHeal, item, packLoad, recipeHint, recipeLevel, roomFor, strikeDamage, tryCraft, type Stack, uidMinter } from "./rules";
 import { HOTBAR_SIZE, assignHotbarSlot, clearHotbarSlot, decodeHotbarAssignment, deriveHotbar, encodeHotbarAssignment, reconcileHotbar, resolveHotbarSlot, stowedWeaponId } from "./systems/hotbar";
 import { Audio } from "./engine/audio";
@@ -1776,6 +1776,16 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       return horse ? new THREE.Vector3(horse.x, 0, horse.z) : dun.anchors.nurseryDoor;
     }
     if (step.k === "flag" && step.flag === "gate" && world) return P.zone === "over" ? world.anchors.gate : wayTo("over");
+    // a flag that falls with a named foe points at that foe, or at where it stands when its land is not built yet
+    if (step.k === "flag") {
+      const rule = WORLD_FLAGS.find((r) => r.flag === step.flag && r.needsMob);
+      const sp = rule && MOB_SPAWNS.find((x) => x[0] === rule.needsMob);
+      if (sp) {
+        if (sp[4] !== P.zone) return wayTo(sp[4]);
+        const m = mobs.find((x) => x.alive && x.zone === P.zone && x.kind === sp[1]);
+        return m ? new THREE.Vector3(m.x, 0, m.z) : new THREE.Vector3(ZONES[sp[4]].ox + sp[2], 0, sp[3]);
+      }
+    }
     // a hunt points at the nearest of its quarry still standing in this land (none here: no marker, the words say where)
     if (step.k === "kill" && step.kind) {
       let best: Mob | null = null;
@@ -3590,7 +3600,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (biz?.kind === "offer") {
       const q = biz.quest;
       const warn = levelWarning(q, level);
-      openTalkLines(npc.def.name, npc.def.role, warn ? [...q.offer, warn] : q.offer, () => questCall(q.id, "start"));
+      openTalkLines(npc.def.name, npc.def.role, warn ? [...q.offer, warn] : q.offer, () =>
+        questCall(q.id, "start", false, () => {
+          const at = carriesOn(q, npc.zone);
+          if (at !== null) carryOn = { npc, quest: q.id, step: at, until: performance.now() + 8000 };
+        }),
+      );
       return;
     }
     if (biz?.kind === "step") {
@@ -7959,11 +7974,23 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
   const questHint = () => online?.room.event({ k: "qs" }, true);
 
+  /** A quest just taken from its giver whose opening is "find me and talk": the talk reopens by itself once the realm has moved the quest to that step (systems/quests.ts carriesOn). */
+  let carryOn: { npc: Npc; quest: string; step: number; until: number } | null = null;
+
   function questTick() {
     if (!online || mode === "title" || mode === "select" || mode === "create" || mode === "loading") return;
     if (online.remotes.size > 0 && performance.now() > questSyncAt) questSync();
     const ctx = questCtx();
     for (const id of autoStarts(quests, level, ctx.content)) questCall(id, "start");
+    if (carryOn) {
+      const c = carryOn;
+      const st = quests[c.quest];
+      if (performance.now() > c.until || !st || st.done || st.s > c.step || c.npc.zone !== P.zone || Math.hypot(c.npc.x - P.x, c.npc.z - P.z) > 6) carryOn = null;
+      else if (st.s === c.step && mode === "play") {
+        carryOn = null;
+        talkTo(c.npc);
+      }
+    }
     for (const id of readyToStep(quests, ctx)) {
       const step = QUEST_BY_ID[id].steps[quests[id].s];
       // a "reach" is checked against the saved position: save it first
@@ -8001,7 +8028,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (!q) return;
     if (op === "start") {
       audio.quest();
-      say((q.main ? "" : "New quest: ") + (q.steps[0]?.text ?? q.name));
+      const on = carriesOn(q, giverAt(q.giver)?.zone ?? null);
+      say((q.main ? "" : "New quest: ") + (on !== null ? q.name : (q.steps[0]?.text ?? q.name)));
       return;
     }
     if (r.done && !wasDone) {

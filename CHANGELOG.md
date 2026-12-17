@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+### The first twenty minutes: Hearthfen before the castle
+
+- After Tanic has seen your knife, the objective no longer sends a new character straight to Cookie's Castle. It leads them through what Hearthfen already offers, one thing at a time: Sera's wolves (the first real fight), a Stone Pick at the workbench, Mara's copper, then a Copper Sword at her forge. Then it points at the castle. The castle road is never shut; a character who is already well armed, has found the castle, has left Hearthfen's land or is level 5 gets the old objective.
+- While materials are missing, the objective lists what is short and marks the nearest place to gather it; when everything is in the bag it marks the bench or forge.
+- Hunt objectives now mark the nearest living quarry in the land you are in.
+- A felled wild animal counts for a hunt once its carcass is dressed. The objective now says so and marks the carcass while one is waiting ("Dress the wolf"), so the counter no longer seems stuck.
+
+### Living weather
+
+- The sky now changes by itself: fair spells, cloud building over, rain, the odd thunderstorm, and mist at dawn. Each land has its own lean (the Mire is wet and misty, the Kingsroad drier and windier, the Black Keep never dries, no rain falls on the Wasteland's ash).
+- Cloud dims the sun, greys the sky and hides the stars; rain falls in proportion to the front and leans with the wind; grass and trees sway harder as the wind rises; mist thickens the air; lightning lights the land and the thunder follows a moment later. Rain is heard on the roof indoors, and birds and crickets fall quiet under it.
+- A short line tells you when the weather turns.
+- Everyone in a shared world sees the same weather. It is worked out from the world's day and hour, which the realm already shares, so nothing new is stored or sent.
+- With "reduce motion" set on the device, lightning does not flash the screen.
+- Scripted test and benchmark runs keep each zone's fixed air, so their captures stay comparable (`?weather=live` turns the changing sky on there).
+
 ### Trading and dropping between players (server side, switched off)
 
 - The realm can now move items between two players, and let a player put items on the ground for others. Every rule is checked on the server: both sides must accept the same version of the trade, any change to an offer clears both acceptances, and the items move together or not at all. Crowns trade like any other item. Soulbound items, keys and worn gear cannot change hands, and the limit of four healing items still holds.

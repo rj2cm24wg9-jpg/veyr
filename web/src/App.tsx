@@ -136,6 +136,9 @@ function Screens({ api, hud }: { api: GameApi; hud: Hud }) {
   // directly; the pushed entry is then consumed silently by the next Back.
   // No entry is pushed for play mode: Back during play is out of scope.
   const prevScreen = useRef(screen);
+  // the sub-screen last left for the main menu: its button takes focus again, not Play
+  const cameFrom = useRef<typeof screen>("main");
+  if (screen !== "main") cameFrom.current = screen;
   useEffect(() => {
     if (prevScreen.current === "main" && screen !== "main") {
       try {
@@ -162,7 +165,7 @@ function Screens({ api, hud }: { api: GameApi; hud: Hud }) {
   if (hud.mode === "loading") return null;
   if (hud.mode === "title" || hud.mode === "select") {
     if (screen === "main")
-      return <Main toOnline={() => setScreen("online")} toSingle={() => setScreen("solo")} toSettings={() => setScreen("settings")} />;
+      return <Main focus={cameFrom.current} toOnline={() => setScreen("online")} toSingle={() => setScreen("solo")} toSettings={() => setScreen("settings")} />;
     return (
       <>
         {/* the painted key art stays for title screens; the selection screen
@@ -227,7 +230,7 @@ function Screens({ api, hud }: { api: GameApi; hud: Hud }) {
   return <Play api={api} hud={hud} />;
 }
 
-function Main({ toOnline, toSingle, toSettings }: { toOnline: () => void; toSingle: () => void; toSettings: () => void }) {
+function Main({ focus, toOnline, toSingle, toSettings }: { focus: "main" | "solo" | "settings" | "online"; toOnline: () => void; toSingle: () => void; toSettings: () => void }) {
   const standalone = typeof window !== "undefined" && (window.matchMedia("(display-mode: standalone)").matches || (navigator as { standalone?: boolean }).standalone);
   const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
   // The landscape note is advice for portrait screens only — it used to show
@@ -249,15 +252,15 @@ function Main({ toOnline, toSingle, toSettings }: { toOnline: () => void; toSing
         <div className="vm-tagline">The Sealed Continent</div>
       </div>
       <div className="vm-menu">
-        <button className="vm-mbtn primary" onClick={toOnline} autoFocus>
+        <button className="vm-mbtn primary" onClick={toOnline} autoFocus={focus === "main" || focus === "online"}>
           Play
           <small>Your characters and worlds · play with friends</small>
         </button>
-        <button className="vm-mbtn" onClick={toSingle}>
+        <button className="vm-mbtn" onClick={toSingle} autoFocus={focus === "solo"}>
           Single Player
           <small>Your own world, saved on this device</small>
         </button>
-        <button className="vm-mbtn" onClick={toSettings}>
+        <button className="vm-mbtn" onClick={toSettings} autoFocus={focus === "settings"}>
           Settings
         </button>
       </div>
@@ -276,7 +279,7 @@ function Settings({ hud, api, back }: { hud: Hud; api: GameApi; back: () => void
       <div className="vm-panel vm-game-menu">
         <div className="vm-panel-head">
           <h2>Settings</h2>
-          <button className="vm-icon" onClick={back} aria-label="Back">
+          <button className="vm-icon" onClick={back} aria-label="Back" autoFocus>
             <Glyph name="close" size={22} />
           </button>
         </div>

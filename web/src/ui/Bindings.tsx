@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { actions, BINDINGS, bindingIssue, codes, keyLabel, saveBindings, type Binding, type Overrides } from "../game/bindings";
+import { actions, BINDINGS, bindingIssue, codes, keyLabel, restoreIssue, saveBindings, type Binding, type Overrides } from "../game/bindings";
 
 const groups = [...new Set(actions.map(action => BINDINGS[action][0]))];
 
@@ -41,6 +41,16 @@ export function Bindings() {
             }}>
             {editing === action ? "Press a key…" : codes(action, custom).map(keyLabel).join(" / ")}
           </button>
+          {custom[action] && editing !== action && <button type="button" className="vm-mbtn small vm-binding-reset"
+            aria-label={`Reset ${BINDINGS[action][1]} to ${BINDINGS[action][2].map(keyLabel).join(" or ")}`}
+            onClick={() => {
+              const issue = restoreIssue(action, custom);
+              if (issue) { setMessage(`${BINDINGS[action][1]} cannot go back to its default yet: ${issue}`); return; }
+              const next = { ...custom };
+              delete next[action];
+              update(next);
+              setMessage(`${BINDINGS[action][1]} reset to ${BINDINGS[action][2].map(keyLabel).join(" / ")}.`);
+            }}>Reset</button>}
           {editing === action && <button type="button" className="vm-mbtn small vm-binding-cancel"
             onPointerDown={event => event.preventDefault()}
             onClick={() => { setEditing(null); setMessage(""); }}>Cancel</button>}

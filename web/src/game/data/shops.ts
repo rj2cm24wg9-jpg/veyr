@@ -20,7 +20,7 @@ export const SELL_RATE = 0.3;
 
 export const SHOPS: ShopDef[] = [
   { id: "hf_corrin", name: "Corrin's Stall", keeper: "corrin", zone: "over", x: 4.6, z: -4.2, buys: true,
-    stock: [["cons_bandage"], ["mat_leather"], ["mat_fibre"], ["wpn_stone_pick"]] },
+    stock: [["cons_bandage"], ["mat_leather"], ["mat_fibre"], ["wpn_stone_pick"], ["wpn_hunting_bow"]] },
   { id: "hv_market", name: "Harrenvale Market", keeper: "wenna", zone: "kingdom", x: -6, z: 6, buys: true,
     stock: [["cons_bandage"], ["cons_bread"], ["mat_wheat", 2], ["herb_marigold", 3], ["mat_leather"], ["mat_wood", 2], ["mat_fibre", 2], ["mat_coal", 7]] },
   { id: "hv_holt", name: "Holt's Smithy", keeper: "holt", zone: "kingdom", x: -18, z: 14, buys: true,

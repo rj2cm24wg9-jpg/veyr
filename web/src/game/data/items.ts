@@ -222,6 +222,13 @@ const LIST: ItemDef[] = [
   mat("mat_ironwood", "Ironwood", 16, 4, "uncommon"),
   armour("arm_oak_shield", "Oak Round Shield", "off", 8, 2, 24, { moveset: "shield", family: "shield" }),
   weapon("wpn_ironwood_spear", "Ironwood Spear", "spear", 20, 2.75, 9, 18, 4, 120, { passive: "Reach: strikes from further away." }),
+
+  // ---- the archer's path: each bow is made from the one before it (ARCHER_PATH in data/archery.ts)
+  weapon("wpn_hunting_bow", "Hunting Bow", "bow", 12, 9, 8, 16, 2, 26, { passive: "Loose: strikes along a narrow line, far off." }),
+  weapon("wpn_oak_longbow", "Oak Longbow", "bow", 17, 10.5, 8, 17, 3, 75, { passive: "Loose: strikes along a narrow line, far off." }),
+  weapon("wpn_horn_recurve", "Horn Recurve", "bow", 22, 11.5, 8, 17, 4, 160, { rarity: "uncommon", passive: "Loose: strikes along a narrow line, far off." }),
+  weapon("wpn_ironwood_warbow", "Ironwood Warbow", "bow", 29, 13, 9, 19, 5, 320, { rarity: "uncommon", passive: "Full draw: heavy shots carry three paces further." }),
+  weapon("wpn_ember_bow", "Emberstring Bow", "bow", 33, 13.5, 9, 19, 6, 640, { rarity: "rare", element: "fire", passive: "Ember string: every arrow burns, more so against cloth and wax." }),
 ];
 
 export const ITEMS: Record<string, ItemDef> = Object.fromEntries(LIST.map((d) => [d.id, d]));
@@ -411,6 +418,12 @@ export const RECIPES: RecipeDef[] = [
   { id: "recipe_grave_staff", name: "Grave Iron Staff", out: "wpn_grave_staff", station: "enchanter", level: 15, inputs: [{ id: "mat_grave_iron", n: 3 }, { id: "gem_ruby", n: 1 }, { id: "mat_ember_shard", n: 4 }, { id: "mat_grave_dust", n: 3 }] },
   { id: "recipe_ember_shard", name: "Ember Shard", out: "mat_ember_shard", station: "enchanter", level: 8, inputs: [{ id: "mat_coal", n: 3 }, { id: "herb_marigold", n: 2 }] },
   { id: "recipe_ember_sword", name: "Emberforged Sword", out: "wpn_ember_sword", station: "enchanter", level: 9, inputs: [{ id: "wpn_steel_sword", n: 1 }, { id: "mat_ember_shard", n: 3 }] },
+  // the archer's path: hunting bow at a bench, each later bow reworked from the one before
+  { id: "recipe_hunting_bow", name: "Hunting Bow", out: "wpn_hunting_bow", station: "bench", level: 2, inputs: [{ id: "mat_wood", n: 3 }, { id: "mat_fibre", n: 3 }] },
+  { id: "recipe_oak_longbow", name: "Oak Longbow", out: "wpn_oak_longbow", station: "bench", level: 4, inputs: [{ id: "wpn_hunting_bow", n: 1 }, { id: "mat_oak", n: 3 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_horn_recurve", name: "Horn Recurve", out: "wpn_horn_recurve", station: "bench", level: 6, inputs: [{ id: "wpn_oak_longbow", n: 1 }, { id: "mat_bone", n: 4 }, { id: "mat_hound_hide", n: 1 }] },
+  { id: "recipe_ironwood_warbow", name: "Ironwood Warbow", out: "wpn_ironwood_warbow", station: "bench", level: 8, inputs: [{ id: "wpn_horn_recurve", n: 1 }, { id: "mat_ironwood", n: 3 }, { id: "mat_steel", n: 1 }] },
+  { id: "recipe_ember_bow", name: "Emberstring Bow", out: "wpn_ember_bow", station: "enchanter", level: 10, inputs: [{ id: "wpn_ironwood_warbow", n: 1 }, { id: "mat_ember_shard", n: 3 }] },
   // cooking
   { id: "recipe_bread", name: "Harrenvale Loaf", out: "cons_bread", station: "cook", inputs: [{ id: "mat_wheat", n: 3 }] },
   { id: "recipe_roast", name: "Roast Meat", out: "cons_roast", station: "cook", inputs: [{ id: "mat_meat", n: 1 }] },
@@ -482,6 +495,11 @@ export const DESCRIPTIONS: Record<string, string> = {
   wpn_iron_mace: "Flanged. Makes armour a problem for the wearer.",
   wpn_iron_spear: "Ash shaft, iron leaf. Keeps teeth away.",
   wpn_steel_sword: "Holt's best plain blade. It sings a clean note.",
+  wpn_hunting_bow: "Wood, cord, patience. The first shot is the hardest.",
+  wpn_oak_longbow: "Taller than a child and twice as stubborn.",
+  wpn_horn_recurve: "Bone laid on oak. It snaps back like it means it.",
+  wpn_ironwood_warbow: "Drawn fully, it hums. Few arms can hold it there.",
+  wpn_ember_bow: "The string glows when nocked. The arrow remembers.",
   wpn_steel_dagger: "Quick. Very quick.",
   wpn_steel_greatsword: "Two hands, a long breath, a short argument.",
   wpn_ember_sword: "Steel with a coal set in the fuller. It never quite cools.",

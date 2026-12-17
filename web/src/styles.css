@@ -54,6 +54,8 @@
   --font-body: var(--body);
   --fs-micro: 10px;
   --fs-caption: 11px;
+  /* the numbers inside the 12px vitals bars: fixed, so the HUD text steps below cannot outgrow the bar */
+  --fs-vbar: 11px;
   --fs-small: 12px;
   --fs-body-s: 13px;
   --fs-body: 14px;
@@ -3615,7 +3617,7 @@ html.vm-sheet-page body {
   --fs-body: 16px;
 }
 /* the numbers inside the 12px vitals bars cannot outgrow the bar */
-:root[data-hud-text] :is(.vm-vbar-tag, .vm-vbar-num) { font-size: 11px; }
+:root[data-hud-text] :is(.vm-vbar-tag, .vm-vbar-num) { font-size: var(--fs-vbar); }
 /* landscape phones: the compass sits 4px under the vitals, so there the vitals stop at the "large" step */
 @media (orientation: landscape) and (max-height: 460px) {
   :root[data-hud-text="largest"] .vm-vitals {

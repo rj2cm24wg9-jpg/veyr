@@ -34,6 +34,12 @@ export type CharacterJson = {
   kill_counts?: Record<string, number>;
   /** GP-maker: crafts the realm has counted for this character (absent on a realm that keeps no count) */
   crafts?: number;
+  /** PROG-01: the talent book the realm holds (absent on a realm with older SQL, where the device keeps it) */
+  talents?: Record<string, number>;
+  /** PROG-01: what the realm counts toward the Marks (vm_marks_json) */
+  marks?: { k: Record<string, number>; parries: number; dodges: number; falls: number; crafts: number; z: string[] };
+  /** PROG-01: the device's older record has been taken in */
+  prog_synced?: boolean;
   quests?: Record<string, { s: number; b: number; done: boolean }>;
 };
 

@@ -73,7 +73,7 @@ export const WEAPONS03: readonly Weapons01Asset[] = [
   {
     // 1.40 m, grip 0.70 m up, belly towards +z (away from the archer)
     key: "shared_weapon_bow_hunting", file: "shared_weapon_bow_hunting.glb", tris: 268,
-    itemIds: ["wpn_hunting_bow"], fit: { rot: [0, 0, 0], at: [0, -0.7, 0], scale: 1 }, licence: "project", hand: "L",
+    itemIds: ["wpn_hunting_bow", "wpn_oak_longbow", "wpn_horn_recurve", "wpn_ironwood_warbow", "wpn_ember_bow"], fit: { rot: [0, 0, 0], at: [0, -0.7, 0], scale: 1 }, licence: "project", hand: "L",
   },
   {
     // 1.70 m, grip 0.80 m up, ember stone in the crook

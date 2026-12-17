@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { tag } from "./tag";
 
-/** Cheap, data-only atmosphere knobs. Weather uses these hooks in Batch 4; simulation arrives in Batch 7. */
+/** Cheap, data-only atmosphere knobs per land. The weather itself is systems/weather.ts. */
 export type AtmosphereProfile = {
   fog: number;
   fogMix: number;
@@ -20,25 +20,46 @@ export const ATMOSPHERE: Record<string, AtmosphereProfile> = {
 
 export type WeatherKind = "clear" | "rain" | "snow";
 
-/** One batched, camera-following particle layer. It deliberately has no weather rules or gameplay effects. */
+/** A cheap repeatable 0..1 for drop `k`, stream `n`. */
+function h01(k: number, n: number): number {
+  const v = Math.sin(k * 127.1 + n * 311.7) * 43758.5453;
+  return v - Math.floor(v);
+}
+
+/**
+ * One batched, camera-following precipitation layer: a single draw call whichever kind is falling.
+ * It only draws; the rules live in systems/weather.ts. Drops keep their place in the world while the
+ * camera moves through them (each one wraps inside a box around the camera), fall at their own speed,
+ * and lean with the wind. `amount` thins the layer by drawing fewer of them.
+ */
 export class WeatherScaffold {
   readonly root = tag(new THREE.Group(), "fx");
   private readonly rain: THREE.LineSegments;
   private readonly snow: THREE.Points;
   private kind: WeatherKind = "clear";
+  private amount = 1;
+  private wind = 0;
+  private fall = 0;
+  private drift = 0;
+  private readonly rainN: number;
+  private readonly snowN: number;
   private readonly rainPos: Float32Array;
   private readonly snowPos: Float32Array;
+  private readonly rainOpacity: number;
 
-  constructor(private readonly quality: string) {
-    const n = quality === "low" ? 96 : quality === "medium" ? 160 : 240;
-    this.rainPos = new Float32Array(n * 6);
+  constructor(quality: string) {
+    // WEATHER-01: was 96/160/240 streaks, which read as a few scratches on the lens rather than as rain
+    this.rainN = quality === "low" ? 260 : quality === "medium" ? 520 : 900;
+    this.snowN = Math.floor(this.rainN * 0.8);
+    this.rainOpacity = quality === "low" ? 0.26 : 0.34;
+    this.rainPos = new Float32Array(this.rainN * 6);
     const rg = new THREE.BufferGeometry();
     rg.setAttribute("position", new THREE.BufferAttribute(this.rainPos, 3));
-    this.rain = tag(new THREE.LineSegments(rg, new THREE.LineBasicMaterial({ color: 0xb9d3e5, transparent: true, opacity: quality === "low" ? 0.22 : 0.32, depthWrite: false, fog: false })), "fx");
+    this.rain = tag(new THREE.LineSegments(rg, new THREE.LineBasicMaterial({ color: 0xb9d3e5, transparent: true, opacity: this.rainOpacity, depthWrite: false, fog: false })), "fx");
     this.rain.frustumCulled = false;
     this.rain.visible = false;
     this.root.add(this.rain);
-    this.snowPos = new Float32Array(Math.floor(n * 1.35) * 3);
+    this.snowPos = new Float32Array(this.snowN * 3);
     const sg = new THREE.BufferGeometry();
     sg.setAttribute("position", new THREE.BufferAttribute(this.snowPos, 3));
     this.snow = tag(new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xf2f5ed, size: quality === "low" ? 0.16 : 0.2, transparent: true, opacity: 0.7, depthWrite: false, fog: false })), "fx");
@@ -47,35 +68,66 @@ export class WeatherScaffold {
     this.root.add(this.snow);
   }
 
-  setWeather(kind: WeatherKind) {
-    this.kind = kind;
-    this.rain.visible = kind === "rain";
-    this.snow.visible = kind === "snow";
+  /** `amount` 0..1 is how much of the layer falls; `wind` 0..1 leans it. */
+  setWeather(kind: WeatherKind, amount = 1, wind = 0) {
+    const a = Math.min(1, Math.max(0, amount));
+    this.kind = a < 0.02 ? "clear" : kind;
+    this.amount = a;
+    this.wind = Math.min(1, Math.max(0, wind));
+    this.rain.visible = this.kind === "rain";
+    this.snow.visible = this.kind === "snow";
+    if (this.kind === "rain") {
+      this.rain.geometry.setDrawRange(0, Math.max(2, Math.floor(this.rainN * a) * 2));
+      (this.rain.material as THREE.LineBasicMaterial).opacity = this.rainOpacity * (0.75 + 0.25 * a);
+    } else if (this.kind === "snow") {
+      this.snow.geometry.setDrawRange(0, Math.max(1, Math.floor(this.snowN * a)));
+    }
+  }
+
+  /** how many drops or flakes are drawn this frame (0 when the sky is dry) */
+  drawn(): number {
+    return this.kind === "rain" ? Math.floor(this.rainN * this.amount) : this.kind === "snow" ? Math.floor(this.snowN * this.amount) : 0;
   }
 
   update(dt: number, center: THREE.Vector3, time: number) {
     if (this.kind === "clear") return;
+    const d = Math.min(0.1, Math.max(0, dt));
+    const W = 26, H = 16;
     if (this.kind === "rain") {
       const p = this.rainPos;
-      for (let i = 0; i < p.length; i += 6) {
-        const k = i / 6;
-        const x = ((k * 17.31 + Math.floor(time * 7.0) * 0.37) % 24) - 12;
-        const z = ((k * 29.17 + Math.floor(time * 5.0) * 0.23) % 24) - 12;
-        const y = 12 - ((time * 18 + k * 2.7) % 14);
-        p[i] = center.x + x; p[i + 1] = center.y + y; p[i + 2] = center.z + z;
-        p[i + 3] = p[i] - 0.18; p[i + 4] = p[i + 1] - 1.15; p[i + 5] = p[i + 2] - 0.08;
+      const speed = 17 + this.wind * 7;
+      this.fall = (this.fall + d * speed) % 4096;
+      this.drift = (this.drift + d * this.wind * 9) % 4096;
+      // the streak points along the drop's travel: straight down in still air, raked by a gale
+      const lx = -(0.06 + this.wind * 0.62), lz = -(0.03 + this.wind * 0.2);
+      const n = Math.floor(this.rainN * this.amount);
+      for (let k = 0; k < n; k++) {
+        const i = k * 6;
+        const s = 0.8 + h01(k, 3) * 0.5;
+        let x = (h01(k, 1) * W - this.drift * s - center.x) % W; if (x < 0) x += W;
+        let z = (h01(k, 2) * W - this.drift * 0.32 * s - center.z) % W; if (z < 0) z += W;
+        let y = (h01(k, 4) * H - this.fall * s - center.y) % H; if (y < 0) y += H;
+        const len = 0.7 + h01(k, 5) * 0.6;
+        p[i] = center.x + x - W / 2; p[i + 1] = center.y + y - H * 0.4; p[i + 2] = center.z + z - W / 2;
+        p[i + 3] = p[i] + lx * len; p[i + 4] = p[i + 1] - len; p[i + 5] = p[i + 2] + lz * len;
       }
       (this.rain.geometry.getAttribute("position") as THREE.BufferAttribute).needsUpdate = true;
     } else {
       const p = this.snowPos;
-      for (let i = 0; i < p.length; i += 3) {
-        const k = i / 3;
-        p[i] = center.x + ((k * 13.7) % 24) - 12 + Math.sin(time * 0.7 + k) * 0.8;
-        p[i + 1] = center.y + 10 - ((time * 1.6 + k * 0.23) % 12);
-        p[i + 2] = center.z + ((k * 19.1) % 24) - 12;
+      this.fall = (this.fall + d * 1.5) % 4096;
+      this.drift = (this.drift + d * this.wind * 3.5) % 4096;
+      const n = Math.floor(this.snowN * this.amount);
+      for (let k = 0; k < n; k++) {
+        const i = k * 3;
+        const s = 0.7 + h01(k, 3) * 0.6;
+        let x = (h01(k, 1) * W - this.drift * s - center.x) % W; if (x < 0) x += W;
+        let z = (h01(k, 2) * W - center.z) % W; if (z < 0) z += W;
+        let y = (h01(k, 4) * H - this.fall * s - center.y) % H; if (y < 0) y += H;
+        p[i] = center.x + x - W / 2 + Math.sin(time * 0.7 + k) * 0.5;
+        p[i + 1] = center.y + y - H * 0.4;
+        p[i + 2] = center.z + z - W / 2 + Math.cos(time * 0.5 + k * 1.7) * 0.4;
       }
       (this.snow.geometry.getAttribute("position") as THREE.BufferAttribute).needsUpdate = true;
     }
-    void dt;
   }
 }

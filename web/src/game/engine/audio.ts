@@ -773,11 +773,22 @@ export class Audio {
     return this.music?.playing ?? "none";
   }
 
+  /** One clap of thunder, somewhere off to a side: the recorded take if one is loaded, else synthesised. */
+  thunder() {
+    if (!this.ctx || !this.enabled) return;
+    if (!this.nature("thunder")) {
+      const pan = Math.random() * 1.4 - 0.7;
+      this.hiss(3.2, 140, 0.5, { type: "lowpass", to: 50, dest: this.amb, pan });
+      this.tone(52, 2.6, "sine", 0.3, { to: 30, dest: this.amb, attack: 0.1, pan });
+      this.hiss(0.5, 900, 0.14, { type: "lowpass", to: 200, dest: this.amb, pan });
+    }
+  }
+
   /**
    * Per-frame ambience: wind, water, birds by day, crickets by night, the smith's hammer
    * near the forge, Cookie's music box near the castle, and the music for the place or fight.
    */
-  tick(o: { day: number; forest: number; water: number; forge: number; box: number; boxRate: number; indoor: boolean; theme: ThemeId; intensity: number; scene?: Omit<Scene, "combat"> }) {
+  tick(o: { day: number; forest: number; water: number; forge: number; box: number; boxRate: number; indoor: boolean; theme: ThemeId; intensity: number; scene?: Omit<Scene, "combat">; /** WEATHER-01: what the sky is doing, each 0..1; when given, lightning (Game) calls thunder() itself */ sky?: { rain: number; wind: number } }) {
     this.scene = o.scene ? { ...o.scene, combat: o.intensity } : null;
     const c = this.ctx;
     if (!c) return;
@@ -791,20 +802,24 @@ export class Audio {
     const has = (id: Parameters<Samples["looping"]>[0]) => (sm?.looping(id) ? 1 : 0);
     const recWind = has("amb_wind"), recRain = has("amb_rain"), recForest = has("amb_forest");
     const recNight = has("amb_night"), recCrypt = has("amb_crypt"), recWater = has("amb_water");
-    const wind = o.indoor && !storm ? 0.05 : (0.2 + o.forest * 0.2 + (grave ? 0.2 : 0)) * (0.5 + this.gust);
+    // the sky's own rain and wind; a roof takes most of both away
+    const skyRain = Math.min(1, Math.max(0, o.sky?.rain ?? 0)) * (o.indoor ? 0.3 : 1);
+    const skyWind = Math.min(1, Math.max(0, o.sky?.wind ?? 0)) * (o.indoor ? 0.25 : 1);
+    const rain = Math.max(storm ? 1 : 0, skyRain);
+    const wind = (o.indoor && !storm ? 0.05 : (0.2 + o.forest * 0.2 + (grave ? 0.2 : 0)) * (0.5 + this.gust)) + skyWind * 0.3 * (0.6 + this.gust);
     this.windGain.gain.setTargetAtTime(wind * (recWind ? 0.25 : 1), t, 0.8);
     this.bed.wind.gain.setTargetAtTime(wind * 0.9 * recWind, t, 0.8);
     this.leafGain.gain.setTargetAtTime(!o.indoor && o.forest > 0.5 && !recForest ? 0.035 * Math.max(0, this.gust - 0.3) * 2 : 0, t, 0.6);
     this.moanGain.gain.setTargetAtTime(grave ? 0.5 * this.gust * (recCrypt ? 0.3 : 1) : 0, t, 1.2);
     this.bed.crypt.gain.setTargetAtTime(grave || o.theme === "kennel" ? 0.55 * recCrypt : 0, t, 1.5);
-    this.rainGain.gain.setTargetAtTime(storm ? 0.16 * (recRain ? 0 : 1) : 0, t, 1.5);
-    this.bed.rain.gain.setTargetAtTime(storm ? 0.6 * recRain : 0, t, 1.5);
+    this.rainGain.gain.setTargetAtTime(0.16 * rain * (recRain ? 0 : 1), t, 1.5);
+    this.bed.rain.gain.setTargetAtTime(0.6 * rain * recRain, t, 1.5);
     const daylight = Math.max(0, Math.min(1, (o.day - 0.3) / 0.2));
     // birdsong comes and goes in long, uneven swells (periods near 40 s and 70 s), so the 15 s loop
     // never sounds like one flock that never pauses for breath
     const chorus = Math.max(0.3, Math.min(1, 0.62 + 0.28 * Math.sin(t * 0.157 + 0.7) + 0.16 * Math.sin(t * 0.09 + 2.1)));
-    this.bed.forest.gain.setTargetAtTime(!o.indoor && !grave ? (0.07 + 0.2 * o.forest) * chorus * daylight * recForest : 0, t, 1.5);
-    this.bed.night.gain.setTargetAtTime(!o.indoor && !grave ? 0.3 * (1 - daylight) * recNight : 0, t, 1.2);
+    this.bed.forest.gain.setTargetAtTime(!o.indoor && !grave ? (0.07 + 0.2 * o.forest) * chorus * daylight * recForest * (1 - 0.85 * skyRain) : 0, t, 1.5);
+    this.bed.night.gain.setTargetAtTime(!o.indoor && !grave ? 0.3 * (1 - daylight) * recNight * (1 - 0.7 * skyRain) : 0, t, 1.2);
     // the world steps back while there is fighting, so the blows read clearly
     const duck = Math.min(1, Math.max(0, o.intensity)) * 0.4;
     if (Math.abs(duck - this.duck) > 0.01) {
@@ -813,14 +828,9 @@ export class Audio {
     }
     const hall = o.theme === "citadel" || o.theme === "grave_king" || o.theme === "kennel" || o.theme === "boe" ? 0.5 : o.indoor ? 0.38 : o.forest > 0.5 ? 0.2 : 0.14;
     this.wet.gain.setTargetAtTime(hall, t, 0.8);
-    if (storm && t > this.thunderNext) {
+    if (storm && !o.sky && t > this.thunderNext) {
       this.thunderNext = t + 14 + Math.random() * 22;
-      const pan = Math.random() * 1.4 - 0.7;
-      if (!this.nature("thunder")) {
-        this.hiss(3.2, 140, 0.5, { type: "lowpass", to: 50, dest: this.amb, pan });
-        this.tone(52, 2.6, "sine", 0.3, { to: 30, dest: this.amb, attack: 0.1, pan });
-        this.hiss(0.5, 900, 0.14, { type: "lowpass", to: 200, dest: this.amb, pan });
-      }
+      this.thunder();
     }
     if (o.theme === "citadel" && t > this.dripNext) {
       this.dripNext = t + 1.5 + Math.random() * 5;

@@ -84,7 +84,8 @@ export function buildSky(): Sky {
       // a tighter forward lobe would make a smaller, hotter halo; 0.7 keeps the glow soft and narrow
       uniforms.mieDirectionalG.value = THREE.MathUtils.lerp(0.55, 0.7, 1 - night);
       (uniforms.sunPosition.value as THREE.Vector3).copy(sunDir).multiplyScalar(1000);
-      nightStars.visible = night > 0.45;
+      // shown from where their fade starts, so they ease in rather than appearing at 20% opacity
+      nightStars.visible = night > 0.35;
       (nightStars.material as THREE.PointsMaterial).opacity = THREE.MathUtils.smoothstep(night, 0.35, 0.85) * (1 - Math.min(1, cloud * 1.3));
       deck.visible = cloud > 0.02;
       if (deck.visible) {

@@ -1374,7 +1374,8 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
         {tab === "quests" && <div className="vm-journal vm-scroll">
           {live.length === 0 && <p className="vm-sub">No open quests. People in towns have work; talk to them.</p>}
           {live.map((j) => (
-            <div key={j.id} className={`vm-quest ${j.main ? "main" : ""}`}>
+            <div key={j.id} className={`vm-quest ${j.main ? "main" : ""} ${j.tracked ? "tracked" : ""}`}>
+              <button className="vm-quest-follow" aria-pressed={j.tracked} onClick={() => api.follow(j.id)}>{j.tracked ? "Following" : "Follow"}</button>
               <b>{j.name}{j.shared && <em> · Party mission</em>}</b>
               <span>
                 {j.step} {j.progress && <em>{j.progress}</em>}

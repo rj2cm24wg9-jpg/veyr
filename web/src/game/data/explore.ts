@@ -11,6 +11,9 @@ export const FINDS: Find[] = [
   // Lanternvein Mine: a cache in the abandoned cut rewards leaving the rail line.
   { id: "c_mine_abandoned_cut", zone: "mine", x: -7, z: 27, kind: "cache", loot: [["mat_iron", 3], ["mat_coal", 3], ["cons_draught", 1], ["coin_crown", 65]], text: "A mine captain's cache, sealed behind a fallen timber. The tally marks stop halfway through the winter." },
   { id: "s_mine_deep_mark", zone: "mine", x: -6, z: 64, kind: "stone", text: "\"If the lamps go blue, turn back. The old workings do not end; they only get quieter.\"" },
+  // Off the rail line: a hollow the miners never broke into, and the lake below the Deep Gallery.
+  { id: "c_mine_amethyst_hollow", zone: "mine", x: -9.9, z: 38.4, kind: "cache", loot: [["gem_amethyst", 2], ["mat_silver", 2], ["cons_draught", 1], ["coin_crown", 90]], text: "A prospector's satchel, set down among the crystals and never picked up again. No pick mark anywhere on these walls." },
+  { id: "s_mine_still_water", zone: "mine", x: 7.6, z: 65.2, kind: "stone", text: "\"We followed the sound of dripping and found a lake with a light in it. Hale put his hand in and said it was warm. We did not bring the lamps closer.\"" },
   // Hearthfen and the Giant Forest
   { id: "c_over_mill", zone: "over", x: -58, z: 34, kind: "cache", loot: [["cons_bandage", 2], ["mat_copper", 2], ["coin_crown", 15]], text: "A trapper's box, nailed shut against the damp." },
   { id: "c_over_east", zone: "over", x: 96, z: -38, kind: "cache", loot: [["mat_leather", 2], ["mat_flint", 2], ["coin_crown", 20]], text: "Wrapped in oilcloth. Whoever buried it never came back." },

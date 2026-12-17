@@ -55,3 +55,6 @@ web/dist/
 .vercel/
 .claude/worktrees/
 __pycache__/
+
+# MCP browser servers write page snapshots here
+.playwright-mcp/

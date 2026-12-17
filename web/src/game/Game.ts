@@ -107,7 +107,7 @@ import { REMATCH, RUMOURS, rematchCrowns, cardView, charmKey, charms, trophies, 
 import type { Card, Charm, PlaceView } from "./data/renown.ts";
 import { emberCast, emberDamage } from "./systems/combat/staff.ts";
 import { Coach, readCoach, type CoachEvent } from "./systems/combat/coach.ts";
-import { MARKS, RANK_NAMES, makerHeal, makerReconcile, markBonuses, markBoon, markRank, markVs, marksView, type MarkView } from "./data/marks.ts";
+import { MARKS, RANK_NAMES, makerHeal, makerReconcile, markBonuses, markBoon, markRank, markVs, marksView, progressPayload, readRealmMarks, realmCodex, type MarkView, type RealmMarks } from "./data/marks.ts";
 import { BUILD, BUILD_LIMIT, PLOT, emptyHomestead, homesteadBed, pieceKey, pieceKinds, piecePoint, pointInPlot, piecesNear, pieceTier, placementIssue, price, removalIssue, snapPiece, storageOf, terrainIssue, type BuildAction, type Piece, type PieceKind } from "./systems/homestead";
 import { BASE_STATION_REACH, baseStationForPiece } from "./data/base-stations";
 import { baseCraftLock, baseStationNeed, storedCount } from "./systems/base-craft";
@@ -812,7 +812,48 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   /** The craft count Maker's Hands is judged on here. */
   const makerCrafts = () => realmCrafts ?? codex.crafts;
   /** The codex as the marks read it: in a shared realm that keeps a count, its count stands for Maker's Hands. */
-  const markCodex = (): Codex => (realmCrafts === null ? codex : { ...codex, crafts: realmCrafts });
+  const markCodex = (): Codex => {
+    const c = realmMarks ? realmCodex(codex, { ...realmMarks, crafts: codex.crafts }) : codex;
+    return realmCrafts === null ? c : { ...c, crafts: realmCrafts };
+  };
+  /**
+   * PROG-01: what the realm keeps of this character's deeds (kills by kind, parries, dodges, falls, zones walked).
+   * Where it keeps them the Marks are judged on its counts; null on a realm with older SQL, where the device's
+   * codex counts as before. Between answers from the realm, what happens here is added on so a rank is not late.
+   */
+  let realmMarks: RealmMarks | null = null;
+  /** zones the realm itself has recorded as walked (realmMarks.z may run a zone ahead of it) */
+  const realmZones = new Set<string>();
+  /** the realm owns the talent book: ranks are spent through vm_talent */
+  let realmTalents = false;
+  function noteRealmMarks(v: unknown) {
+    const m = readRealmMarks(v);
+    if (!m) return;
+    realmMarks = m;
+    realmZones.clear();
+    for (const z of m.z) realmZones.add(z);
+  }
+  /** Tells the realm of something only this client saw; its answer is the count that stands. */
+  function markNote(what: "parry" | "dodge" | "zone") {
+    const o = online;
+    if (!o || !realmMarks) return;
+    rpc<{ ok: boolean; marks?: unknown }>("vm_mark_note", { p_what: what })
+      .then((r) => {
+        if (online !== o) return;
+        noteRealmMarks(r?.marks);
+        checkMarks(deaths);
+      })
+      .catch(() => { /* the count is caught up by the next answer that carries the character */ });
+  }
+  /** Takes the talent book a realm answered with; false if it sent none. */
+  function noteRealmTalents(v: unknown): boolean {
+    if (!v || typeof v !== "object" || Array.isArray(v)) return false;
+    realmTalents = true;
+    talents = cleanTalents(v as TalentBook, level);
+    codex.tal = talents;
+    applyTalents();
+    return true;
+  }
   /** A count the shared realm reported (in a character, or after a craft); ignored where it keeps none. */
   function noteRealmCrafts(n: unknown) {
     if (realmCrafts !== null && typeof n === "number" && Number.isFinite(n)) realmCrafts = Math.max(0, Math.floor(n));
@@ -4373,6 +4414,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         if (simNow() - dodgedAt > 600) {
           dodgedAt = simNow();
           codex.dodges++;
+          if (realmMarks) realmMarks.dodges++;
+          markNote("dodge");
           slowT = 0.45;
           checkDeeds();
         }
@@ -4389,6 +4432,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         if (ff("riposte")) ripUntil = openRiposte(playTime);
         audio.parry();
         codex.parries++;
+        if (realmMarks) realmMarks.parries++;
+        markNote("parry");
         checkDeeds();
         sparks.burst(20, P.x + Math.sin(P.yaw) * 0.7, P.y + 1.3, P.z + Math.cos(P.yaw) * 0.7, 6, 0xfff0c0, 0.4, 0.2, { up: 1 });
         floater("Parried!", P.x, P.y + 2.2, P.z, "crit");
@@ -7044,6 +7089,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     return rpc<HeartbeatJson>("vm_heartbeat", { p_x: r2(P.x), p_z: r2(P.z), p_yaw: r2(P.yaw), p_dungeon: P.zone === "castle", p_zone: P.zone, p_hp: Math.max(1, Math.round(P.hp)), p_play: play })
       .then((h) => {
         if (online !== o) return;
+        // PROG-01: the realm now holds this position, so it can record the zone as walked
+        if (realmMarks && !realmZones.has(P.zone)) markNote("zone");
         let dh = h.hour - hour;
         if (dh > 12) dh -= 24;
         if (dh < -12) dh += 24;
@@ -7197,10 +7244,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function noteKill(kind: string) {
     if (!BEASTS[kind]) return noteBounty(kind);
     codex.k[kind] = (codex.k[kind] ?? 0) + 1;
+    if (realmMarks) realmMarks.k[kind] = (realmMarks.k[kind] ?? 0) + 1;
     noteBounty(kind);
     checkDeeds();
   }
   function noteZone(z: string) {
+    if (realmMarks && !realmMarks.z.includes(z)) realmMarks.z.push(z);
     if (codex.z.includes(z)) return;
     codex.z.push(z);
     checkDeeds();
@@ -7443,7 +7492,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       P.stam = P.maxStam;
       sparks.burst(40, P.x, P.y + 1.2, P.z, 3, 0xffd86a, 1.2, 0.22, { up: 3, grav: -0.5 });
       audio.reward();
-      showBanner("Level " + level, `Health ${P.maxHp} · Stamina ${P.maxStam} · A talent point to spend in the journal`);
+      showBanner("Level " + level, `Health ${P.maxHp} · Stamina ${P.maxStam}` + (talentFree(level, talents) > 0 ? " · A talent point to spend in the journal" : ""));
     }
     push();
   }
@@ -7451,6 +7500,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function applyChar(c: CharacterJson, announce = true) {
     bookQuietUntil = performance.now() + 5000;
     noteRealmCrafts(c.crafts);
+    noteRealmMarks(c.marks);
     applyProgress({ xp: c.xp, level: c.level, xp_lo: c.xp_lo, xp_hi: c.xp_hi, max_hp: c.max_hp, quests: c.quests, kill_counts: c.kill_counts }, announce);
   }
 
@@ -7647,6 +7697,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     o.remotes.clear();
     online = null;
     realmCrafts = null;
+    realmMarks = null;
+    realmZones.clear();
+    realmTalents = false;
     seamState.clear();
     strikeIds.clear();
     miningBusy = false;
@@ -7841,6 +7894,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     travel: fastTravel,
     claimBounty,
     learn(id) {
+      const was = talents;
       const next = learnTalent(talents, id, level);
       if (next === talents) return;
       talents = next;
@@ -7849,6 +7903,25 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       applyTalents();
       audio.reward();
       push();
+      // PROG-01: the realm spends the point; if it refuses, the rank shown a moment ago is taken back
+      const o = online;
+      if (!o || !realmTalents) return;
+      rpc<{ talents?: unknown }>("vm_talent", { p_id: id }, false)
+        .then((r) => {
+          if (online !== o) return;
+          noteRealmTalents(r?.talents);
+          saveCodex(codexId, codex);
+          push();
+        })
+        .catch((e) => {
+          if (online !== o) return;
+          talents = was;
+          codex.tal = talents;
+          saveCodex(codexId, codex);
+          applyTalents();
+          push();
+          netError(e);
+        });
     },
     map() {
       if (mode === "play") openMap(null);
@@ -7971,6 +8044,30 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       talents = cleanTalents(codex.tal, c.level);
       baseMaxHp = c.max_hp;
       applyTalents();
+      // PROG-01: a realm that keeps Talents and Mark evidence answers with them. The first time, it is handed what
+      // this device recorded before it kept them (once per character; the realm ignores a second hand-over).
+      realmMarks = null;
+      realmZones.clear();
+      realmTalents = false;
+      level = c.level ?? 1;
+      noteRealmMarks(c.marks);
+      if (c.talents !== undefined) {
+        if (c.prog_synced) noteRealmTalents(c.talents);
+        else {
+          realmTalents = true;
+          realm.call<CharacterJson>("vm_progress_sync", { p_char: c.id, p_payload: progressPayload(codex, c.deaths) })
+            .then((r) => {
+              // (online is not set yet while a world is being entered: the character is the guard)
+              if (disposed || codexId !== c.id || !r) return;
+              noteRealmMarks(r.marks);
+              noteRealmTalents(r.talents);
+              saveCodex(codexId, codex);
+              checkMarks(deaths, true);
+              push();
+            })
+            .catch(() => { if (codexId === c.id) realmTalents = false; });
+        }
+      }
       P.hp = c.hp > 0 ? Math.min(c.hp, P.maxHp) : P.maxHp;
       P.mana = P.maxMana;
       deedQueue = [];

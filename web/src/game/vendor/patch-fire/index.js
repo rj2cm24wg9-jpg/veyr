@@ -624,6 +624,14 @@ export class FireLayer {
 		r.render(scene, camera);
 		this.drawOver(this.rtScene.texture, this.rtScene.depthTexture, camera, this.rtComposite);
 
+		// PERF-04 (Veyrmarch): with bloom at 0 the down/up chain is multiplied away in the final pass, so it is
+		// not drawn at all (about a dozen full-screen and fractional passes a frame on the Low tier that uses this path).
+		if (this.bloom <= 0) {
+			this.finalMaterial.uniforms.uBloom.value = 0;
+			this.finalMaterial.uniforms.uExposure.value = this.exposure;
+			this._pass(this.finalMaterial, null);
+			return;
+		}
 		let src = this.rtComposite;
 		for (let i = 0; i < this.rtDown.length; i++) {
 			const m = i === 0 ? this.bloomFirst : this.bloomDown;

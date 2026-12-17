@@ -29,25 +29,48 @@ export type Profile = {
   outnumbered: boolean;
   /** extra room it keeps from packmates */
   personal: number;
+  /** AI-02: 0..1, how hard it presses a target whose back is turned (its cooldown runs faster; the tell is unchanged) */
+  opportunist: number;
+  /** AI-02: lies still until a target is this close (m), then strikes without sizing it up; 0 = notices at its usual range */
+  ambush: number;
+  /** AI-02: when it breaks off it falls back toward its own side rather than straight away */
+  regroup: boolean;
+  /** AI-02: kinds it follows. When one of them falls close by, it loses heart ("rout": runs) or its footing ("falter": reels) */
+  follows: readonly string[];
+  morale: "rout" | "falter";
 };
 
-const BASE: Profile = { assess: 0.15, standoff: 0.85, circle: false, backoff: false, maxAttackers: 2, retreatAt: 0, outnumbered: false, personal: 0.8 };
+const BASE: Profile = { assess: 0.15, standoff: 0.85, circle: false, backoff: false, maxAttackers: 2, retreatAt: 0, outnumbered: false, personal: 0.8, opportunist: 0, ambush: 0, regroup: false, follows: [], morale: "rout" };
 const P = (o: Partial<Profile>): Profile => ({ ...BASE, ...o });
 
 /** Aggressive but not reckless: presses, circles, gives way when hurt. */
-const RAIDER = P({ assess: 0.2, standoff: 0.9, circle: true, retreatAt: 0.35, outnumbered: true });
+const RAIDER = P({ assess: 0.2, standoff: 0.9, circle: true, retreatAt: 0.35, outnumbered: true, opportunist: 0.4, regroup: true });
 /** Deliberate and defensive: stalls at the edge of its reach, backs off a hurt-free step, one at a time. */
 const DELIBERATE = P({ assess: 0.55, standoff: 0.95, backoff: true, maxAttackers: 1, personal: 1.1 });
 /** Light and mobile: darts about, opportunistic. */
-const SKIRMISH = P({ assess: 0.1, standoff: 0.9, circle: true, retreatAt: 0.3, outnumbered: true, personal: 0.7 });
+const SKIRMISH = P({ assess: 0.1, standoff: 0.9, circle: true, retreatAt: 0.3, outnumbered: true, personal: 0.7, opportunist: 0.7, regroup: true });
 /** Pack animals: stalk first, then rush; two at a time. */
-const PACK_BEAST = P({ assess: 0.35, standoff: 0.9, circle: true, retreatAt: 0.3, personal: 0.9 });
+const PACK_BEAST = P({ assess: 0.35, standoff: 0.9, circle: true, retreatAt: 0.3, personal: 0.9, opportunist: 0.6, regroup: true });
+/** AI-02. Heavy: comes on slowly, alone, at the very edge of its reach; every blow is committed and punishable. */
+const HEAVY = P({ assess: 0.6, standoff: 1, maxAttackers: 1, personal: 1.2 });
+/** AI-02. Relentless: no sizing up, no turns, no fear. Slow things that simply keep coming. */
+const RELENTLESS = P({ assess: 0, standoff: 0.8, maxAttackers: 3, personal: 0.6 });
+/** AI-02. Ambusher: lies still until you are on top of it. */
+const AMBUSH = P({ assess: 0, standoff: 0.9, ambush: 5, maxAttackers: 1, personal: 1.2 });
 
 export const PROFILES: Record<string, Profile> = {
-  bandit: RAIDER,
+  bandit: P({ ...RAIDER, follows: ["deserter"] }),
   deserter: P({ assess: 0.5, standoff: 0.95, backoff: true, maxAttackers: 1, retreatAt: 0.25, outnumbered: true, personal: 1.0 }),
-  goblin: SKIRMISH,
+  goblin: P({ ...SKIRMISH, follows: ["redcap", "warlord"] }),
   mouse: SKIRMISH,
+  redcap: HEAVY,
+  warlord: P({ ...HEAVY, assess: 0.45, maxAttackers: 2 }),
+  boar: P({ assess: 0.3, standoff: 1, backoff: true, maxAttackers: 2, personal: 1.3 }),
+  drowned: RELENTLESS,
+  zombie: P({ ...RELENTLESS, follows: ["necromancer"], morale: "falter" }),
+  skeleton: P({ ...RAIDER, retreatAt: 0, outnumbered: false, regroup: false, follows: ["necromancer"], morale: "falter" }),
+  crypt_dead: P({ assess: 0.4, standoff: 0.95, backoff: true, maxAttackers: 2 }),
+  croc: AMBUSH,
   wolf: PACK_BEAST,
   hound: PACK_BEAST,
   blackwolf: P({ ...PACK_BEAST, retreatAt: 0 }),
@@ -173,4 +196,62 @@ export function pickTarget<T extends Pt>(current: T | null, candidates: readonly
     if (d < bd) { bd = d; best = q; }
   }
   return best;
+}
+
+// ------------------------------------------------------------------ AI-02: personalities
+
+/** Is the target looking away from this foe? (`yaw` 0 faces +z, as everywhere in the game.) */
+export function backTurned(target: Pt & { yaw: number }, self: Pt): boolean {
+  const dx = self.x - target.x, dz = self.z - target.z;
+  const d = Math.hypot(dx, dz);
+  if (d < 1e-4) return false;
+  return (dx * Math.sin(target.yaw) + dz * Math.cos(target.yaw)) / d < -0.25;
+}
+
+/**
+ * How fast an attack cooldown runs. An opportunist behind its target comes in sooner (up to 2.5x);
+ * it still has to wind up, so the tell and its ground mark are exactly as readable as ever.
+ */
+export const cooldownRate = (p: Profile, behind: boolean) => (behind ? 1 + 1.5 * Math.min(1, Math.max(0, p.opportunist)) : 1);
+
+/** How close a target must come before an idle foe goes for it. An ambusher that has been struck, or roused, is past waiting. */
+export const noticeRange = (p: Profile, aggro: number) => (p.ambush > 0 ? Math.min(aggro, p.ambush) : aggro);
+
+/** The pause before a first attack: an ambusher springs at once. */
+export const firstStrikeDelay = (p: Profile, roll: number) => (p.ambush > 0 ? 0.12 : Math.max(0.4 + 0.6 * roll, assessDelay(p, roll)));
+
+/**
+ * Which way a foe that has broken off runs (not normalised). Straight away from its target, unless
+ * its kind regroups and it has friends in reach: then it bends toward them, never back through the target.
+ */
+export function retreatHeading(self: Pt, target: Pt, allies: readonly Pt[], regroup: boolean): Pt {
+  let ax = self.x - target.x, az = self.z - target.z;
+  const al = Math.hypot(ax, az) || 1;
+  ax /= al;
+  az /= al;
+  if (!regroup || !allies.length) return { x: ax, z: az };
+  let cx = 0, cz = 0;
+  for (const o of allies) {
+    cx += o.x;
+    cz += o.z;
+  }
+  let gx = cx / allies.length - self.x, gz = cz / allies.length - self.z;
+  const gl = Math.hypot(gx, gz);
+  if (gl < 1.5) return { x: ax, z: az };
+  gx /= gl;
+  gz /= gl;
+  // friends who stand beyond the target are no refuge
+  if (gx * ax + gz * az < -0.2) return { x: ax, z: az };
+  return { x: ax * 0.5 + gx, z: az * 0.5 + gz };
+}
+
+export type Morale = { kind: "none" } | { kind: "rout"; t: number } | { kind: "falter"; t: number };
+/**
+ * What a foe does when one of its own falls `d` metres away. Only followers of the fallen react,
+ * once, and never in the middle of a blow (a told attack always finishes or is staggered out of).
+ */
+export function moraleOnDeath(c: { profile: Profile; fallen: string; d: number; state: StateName; used: boolean; roll: number }): Morale {
+  if (c.used || c.d > 14 || !c.profile.follows.includes(c.fallen)) return { kind: "none" };
+  if (c.state === "dead" || c.state === "tell" || c.state === "active" || c.state === "return") return { kind: "none" };
+  return c.profile.morale === "falter" ? { kind: "falter", t: 1.2 + 0.6 * c.roll } : { kind: "rout", t: 2.4 + 1.4 * c.roll };
 }

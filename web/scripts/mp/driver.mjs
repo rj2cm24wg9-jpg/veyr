@@ -78,6 +78,9 @@ export async function startStack({ realmPort = 8787, webPort = 4174, log = () =>
   };
 }
 
+/** After Join is pressed a player has at least this long to reach play, whatever the page load before it cost. */
+const JOIN_WINDOW = 60000;
+
 /** One browser for every player; each player is its own context (its own storage, so its own device key). */
 export async function launch() {
   const pw = await import(process.env.PLAYWRIGHT || "playwright");
@@ -250,7 +253,10 @@ export class Player {
     const t0 = Date.now();
     await this.page.goto(this.session.stack.url);
     let made = null, typed = false, asked = false, askedAt = 0;
-    while (Date.now() - t0 < timeout) {
+    // The limit is on this player's own progress. Time held at the gate is another player's turn, and a Join pressed
+    // late on a slow runner still gets a full window to land (the scenarios' own limits on joinMs are unchanged).
+    let deadline = t0 + timeout;
+    while (Date.now() < deadline) {
       const s = await this.screen();
       if (s.mode === "play") {
         const n = await until(() => this.net(), { timeout: 20000 });
@@ -269,8 +275,8 @@ export class Player {
         if (!typed) { await this.page.fill(".vm-codein", code); typed = true; }
         else {
           // the caller decides when this player's turn to join comes (the page is loaded and waiting until then)
-          if (gate) { await gate(); gate = null; }
-          if (await this.press(/^Join$/)) { asked = true; askedAt = Date.now(); }
+          if (gate) { const held = Date.now(); await gate(); gate = null; deadline += Date.now() - held; }
+          if (await this.press(/^Join$/)) { asked = true; askedAt = Date.now(); deadline = Math.max(deadline, askedAt + JOIN_WINDOW); }
         }
       }
       else if (s.code) { made = s.code; if (await this.press(/^Enter World$/)) askedAt = Date.now(); }

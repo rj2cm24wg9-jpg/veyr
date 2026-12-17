@@ -55,12 +55,13 @@ zoneGroup.add(mesh);                     // add it where the zone's other props 
 Read what the renderer is doing, in a running game (browser console, or `page.evaluate` in a script):
 
 ```js
-__veyr.perf()   // { calls, tris, geos, tex, progs, fps }  fps is meaningless under headless SwiftShader
-__veyr.state()  // mode, zone, position, frameN
+__veyr.state()  // mode, zone, x / y / z, frameN
+__veyr.perf()   // { calls, tris, geos, tex, progs, fps }: geos, tex and progs are totals and can be trusted;
+                // calls and tris describe only the LAST render pass (often 1), so take frame counts from the bench
 ```
 
 Find why something is black or missing:
-1. `__veyr.perf().calls` is 0: nothing drawn; look for a page error first (`browser_console_messages`).
+1. Look for a page error first (`browser_console_messages`): most black frames are an exception in the frame loop.
 2. Model missing: check the network tab for a 404 on `/models/...`, then `npm run check:assets`.
 3. Model black: no light reaches it or its normals are bad; run `npm run check:normals`.
 4. Only on one tier: reload with `localStorage.setItem("veyrmarch.quality", "low" | "medium" | "high")`.

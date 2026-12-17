@@ -35,8 +35,10 @@ In the console, or `page.evaluate` in a script, or the `playwright` / `chrome-de
 __veyr.perf()   // { calls, tris, geos, tex, progs, fps }
 ```
 
-Walk somewhere, read it, change zone and come back, read it again: `geos` and `tex` climbing on every
-round trip is a leak (something created and not disposed).
+Trust `geos`, `tex` and `progs` (running totals). Do not quote `calls` or `tris` from here: they describe
+only the last render pass of the frame (a tested read in play returned 1 call), and the bench is what
+counts a whole frame. Walk somewhere, read it, change zone and come back, read it again: `geos` and `tex`
+climbing on every round trip is a leak (something created and not disposed).
 
 ## 3. Where the time goes (needs a real GPU: a developer's own machine)
 

@@ -45,15 +45,16 @@ try {
   check(s.mode === "play", `in play (${s.mode})`);
   await h.V("teleport", s.x + 20, s.z);                  // move without walking
   await h.settle(8);                                     // wait for 8 rendered frames, never a fixed sleep
-  const p = await h.V("perf");
-  check(p.calls > 0, `the world is drawn (${p.calls} calls, ${p.tris} triangles)`);
+  const t = await h.V("state");
+  check(Math.abs(t.x - (s.x + 20)) < 1, `the player moved (${s.x.toFixed(1)} to ${t.x.toFixed(1)})`);
+  check(await h.page.evaluate(() => !!document.querySelector("canvas")?.width), "the world canvas is there");
   await h.page.screenshot({ path: `${out}/after.png` });
   check(h.errors.length === 0, `no page errors (${h.errors.slice(0, 3).join(" | ")})`);
 } finally { await h.browser.close(); }
 process.exit(failed ? 1 : 0);
 ```
 
-Useful hook calls: `state`, `perf`, `teleport(x, z, zone)`, `press(name)`, `mobs`, `god(true)`,
+Useful hook calls: `state`, `teleport(x, z, zone)`, `press(name)`, `mobs`, `god(true)`,
 `takeBlow(damage, cause)`, `seed(n)` for repeatable combat. Read the list at `window.__veyr = {` in
 `web/src/game/Game.ts` before inventing one.
 

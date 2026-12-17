@@ -477,7 +477,7 @@ function Compass({ hud }: { hud: Hud }) {
   );
 }
 
-const RADAR_COLOR: Record<string, string> = { m: "#d8473a", e: "#ff8a3a", b: "#ff3a2a", a: "#b9a98a", n: "#e7c35a", s: "#7fc4e8", p: "#c9b8ff", f: "#7fe08a", o: "#ffd66a" };
+const RADAR_COLOR: Record<string, string> = { m: "#d8473a", e: "#ff8a3a", b: "#ff3a2a", a: "#b9a98a", n: "#e7c35a", s: "#7fc4e8", p: "#c9b8ff", f: "#7fe08a", o: "#ffd66a", g: "#fff3c4" };
 
 /** A round minimap that turns with the camera: foes, people, shrines, roads out and the goal. */
 function Minimap({ hud, onOpen }: { hud: Hud; onOpen: () => void }) {
@@ -523,6 +523,17 @@ function Minimap({ hud, onOpen }: { hud: Hud; onOpen: () => void }) {
         g.lineTo(px + 4, py);
         g.lineTo(px, py + 5);
         g.lineTo(px - 4, py);
+        g.closePath();
+      } else if (t === "g") {
+        // Seeker's Eye: a four-point glint
+        g.moveTo(px, py - 4.5);
+        g.lineTo(px + 1.3, py - 1.3);
+        g.lineTo(px + 4.5, py);
+        g.lineTo(px + 1.3, py + 1.3);
+        g.lineTo(px, py + 4.5);
+        g.lineTo(px - 1.3, py + 1.3);
+        g.lineTo(px - 4.5, py);
+        g.lineTo(px - 1.3, py - 1.3);
         g.closePath();
       } else if (t === "s" || t === "p") g.rect(px - 2.5, py - 2.5, 5, 5);
       else g.arc(px, py, t === "b" ? 4.5 : t === "e" ? 3.4 : t === "a" ? 1.8 : 2.5, 0, Math.PI * 2);
@@ -1078,10 +1089,11 @@ function TravelMap({ api, hud }: { api: GameApi; hud: Hud }) {
 function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
   const live = hud.journal.filter((j) => !j.done);
   const done = hud.journal.filter((j) => j.done);
-  const [tab, setTab] = useState<"quests" | "marks" | "places" | "beasts" | "deeds" | "talents" | "bounties">("quests");
+  const [tab, setTab] = useState<"quests" | "marks" | "places" | "beasts" | "deeds" | "talents" | "disciplines" | "bounties">("quests");
   const bounties = hud.codex?.bounties ?? [];
   const finds = hud.codex?.finds;
   const tal = hud.codex?.talents;
+  const dis = hud.codex?.disciplines;
   const marks = hud.codex?.marks ?? [];
   const beasts = hud.codex?.beasts ?? [];
   const places = hud.codex?.places ?? [];
@@ -1113,6 +1125,9 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
               Bounties <em>{bounties.filter((b) => b.paid).length}/{bounties.length}</em>
             </button>
           )}
+          <button className={tab === "disciplines" ? "on" : ""} onClick={() => setTab("disciplines")}>
+            Disciplines {hud.focusFree > 0 && <em>{hud.focusFree}</em>}
+          </button>
           <button className={tab === "talents" ? "on" : ""} onClick={() => setTab("talents")}>
             Talents {hud.talentFree > 0 && <em>{hud.talentFree}</em>}
           </button>
@@ -1139,6 +1154,42 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
               </div>
             ))}
             {finds && <p className="vm-sub">Off the roads: {finds.caches} hidden caches opened, {finds.stones} rune stones read.</p>}
+          </div>
+        )}
+        {tab === "disciplines" && dis && (
+          <div className="vm-journal vm-scroll">
+            <p className="vm-sub">
+              No classes. A Technique opens when your level allows it and a Mark proves you already fight that way. Every open Technique is yours for good; hold{" "}
+              {dis.slots === 1 ? "one" : dis.slots} in focus at a time and change your mind whenever no fight is on.
+              {dis.nextSlot > 0 && ` Another focus slot opens at level ${dis.nextSlot}.`}
+            </p>
+            <p className="vm-sub vm-focus-count">
+              In focus: <b>{dis.used}/{dis.slots}</b>
+            </p>
+            <div className="vm-talents">
+              {dis.list.map((d) => (
+                <div key={d.id} className={`vm-tree ${d.open ? "" : "shut"}`}>
+                  <h3>{d.name}</h3>
+                  <small>{d.sub}</small>
+                  {d.techniques.map((t) => (
+                    <button
+                      key={t.id}
+                      className={`vm-talent vm-technique ${t.focused ? "has" : ""} ${t.open ? "" : "locked"}`}
+                      disabled={!t.open || (!t.focused && dis.used >= dis.slots)}
+                      onClick={() => api.focus(t.id)}
+                    >
+                      <b>
+                        {t.name}
+                        <em>{t.focused ? "In focus" : t.open ? "Open" : "Closed"}</em>
+                      </b>
+                      <span>{t.text}</span>
+                      {!t.open && <small>Needs: {t.needs}</small>}
+                      {t.open && !t.focused && dis.used >= dis.slots && <small>Every slot is full. Take one out of focus first.</small>}
+                    </button>
+                  ))}
+                </div>
+              ))}
+            </div>
           </div>
         )}
         {tab === "talents" && tal && (

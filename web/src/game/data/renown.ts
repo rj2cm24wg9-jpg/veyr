@@ -40,6 +40,8 @@ const SAID: Record<string, [string, string, string]> = {
   warden: ["So it's true about the big one. I'd have run.", "Two of the great ones down. People stand a little straighter when you pass.", "There'll be a song. It'll get the details wrong, but there'll be a song."],
   maker: ["You've a maker's calluses. Good. Fighters are no use on a Tuesday.", "That's your own work you're wearing? Tidy stitching.", "Tanic says you could run the lane. He says it quietly, mind."],
   way: ["Strange mud on those boots. Not from round here.", "You've been further than anyone I know, and I know a carter.", "Is there anywhere you haven't walked? Don't answer, I'd only worry."],
+  ember: ["There's smoke on you, and no pipe that I can see.", "The hearth leans toward you when you sit down. I've watched it do it.", "They say you breathe out and things catch. Mind the thatch, that's all I ask."],
+  trail: ["Burrs on your hem and sap on your hands. You've been picking.", "You know where the good rotcap grows, don't you. Don't tell the others.", "The hedgerows are bare behind you and somehow the better for it."],
 };
 
 /**
@@ -93,6 +95,8 @@ const TITLES: Record<string, [string, string, string]> = {
   warden: ["Giant-Feller", "Warden's Bane", "The One in the Song"],
   maker: ["Callus-Handed", "Maker's Hands", "Master of the Lane"],
   way: ["Strange-Mudded", "Wayfarer", "Walker of Every Road"],
+  ember: ["Smoke-Sleeved", "Ember-Touched", "The One the Hearth Leans To"],
+  trail: ["Burr-Hemmed", "Trail-Counted", "Keeper of Every Hedgerow"],
 };
 export const UNMARKED = "the Unmarked";
 export const TITLE_IDS = Object.keys(TITLES);
@@ -136,6 +140,8 @@ const CHARMS: Record<string, [Charm["shape"], number]> = {
   warden: ["horn", 0x8a5a2c],
   maker: ["awl", 0xb07a48],
   way: ["shell", 0xe6c9b0],
+  ember: ["stone", 0xff7a2a],
+  trail: ["ring", 0x7a9a5a],
 };
 export const CHARM_IDS = Object.keys(CHARMS);
 

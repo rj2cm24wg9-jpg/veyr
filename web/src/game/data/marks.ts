@@ -3,7 +3,7 @@
 // Read from the codex (kept per character on this device), so an old save simply starts earning.
 import type { Codex } from "./codex.ts";
 
-export type MarkEffect = "vsBeast" | "vsUndead" | "vsMen" | "vsToys" | "parry" | "roll" | "guard" | "heavy" | "draught" | "sprint";
+export type MarkEffect = "vsBeast" | "vsUndead" | "vsMen" | "vsToys" | "parry" | "roll" | "guard" | "heavy" | "draught" | "sprint" | "ember" | "forage";
 export type MarkCtx = { c: Codex; deaths: number };
 export type MarkDef = {
   id: string;
@@ -39,6 +39,8 @@ export const MARKS: MarkDef[] = [
   { id: "warden", name: "Warden's Bane", how: "Bring down the great foes of the March.", at: [1, 2, 4], give: [0.06, 0.12, 0.18], effect: "heavy", boon: "Heavy blows land {n}% harder.", count: (x) => bosses(x.c) },
   { id: "maker", name: "Maker's Hands", how: "Craft things at hand, bench and forge.", at: [8, 30, 80], give: [0.1, 0.2, 0.3], effect: "draught", boon: "Food and draughts heal {n}% more.", count: (x) => x.c.crafts },
   { id: "way", name: "Wayfarer", how: "Walk new lands.", at: [3, 6, 9], give: [0.15, 0.3, 0.45], effect: "sprint", boon: "Running in a fight costs {n}% less stamina.", count: (x) => x.c.z.length },
+  { id: "ember", name: "Ember-Touched", how: "Burn foes with Ember.", at: [15, 60, 160], give: [0.06, 0.12, 0.18], effect: "ember", boon: "Ember burns {n}% hotter.", count: (x) => x.c.em ?? 0 },
+  { id: "trail", name: "Trail-Counted", how: "Gather from wood, field and hedgerow.", at: [40, 150, 400], give: [0.15, 0.3, 0.45], effect: "forage", boon: "Gathering by hand is {n}% quicker.", count: (x) => x.c.ga ?? 0 },
 ];
 
 export const RANK_NAMES = ["", "I", "II", "III"];
@@ -85,7 +87,7 @@ export function markBoon(m: MarkDef, rank: number): string {
 
 /** Every mark's bonus for this character: 0 where the mark is not yet earned. */
 export function markBonuses(x: MarkCtx): Record<MarkEffect, number> {
-  const out: Record<MarkEffect, number> = { vsBeast: 0, vsUndead: 0, vsMen: 0, vsToys: 0, parry: 0, roll: 0, guard: 0, heavy: 0, draught: 0, sprint: 0 };
+  const out: Record<MarkEffect, number> = { vsBeast: 0, vsUndead: 0, vsMen: 0, vsToys: 0, parry: 0, roll: 0, guard: 0, heavy: 0, draught: 0, sprint: 0, ember: 0, forage: 0 };
   for (const m of MARKS) {
     const r = markRank(m, m.count(x));
     if (r > 0) out[m.effect] = m.give[r - 1];

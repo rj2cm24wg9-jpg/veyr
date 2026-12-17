@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Follow a quest from the Journal
+
+- Each open quest in the Journal has a Follow button. The objective line and its marker then follow that quest instead of the main road, so Caldus's side work in the Wasteland (Last Rites and his three missions) can be played with guidance while The Grave King is open. Tap Following to go back to the main road. The choice is kept per character on the device; when the followed quest is finished the objective returns to the main road by itself.
+
 ### Chapter II: Caldus and the bone gate
 
 - Taking The Grave King from Brother Caldus no longer tells you to "go down into the Wasteland" (you are standing in it) and then to "find the living priest" (you are speaking to him). The talk carries straight on and the objective moves to the road's dead.

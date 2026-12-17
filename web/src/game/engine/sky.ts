@@ -69,7 +69,7 @@ export function buildSky(): Sky {
       (nightStars.material as THREE.PointsMaterial).opacity = THREE.MathUtils.smoothstep(night, 0.35, 0.85) * (1 - Math.min(1, cloud * 1.3));
       deck.visible = cloud > 0.02;
       if (deck.visible) {
-        deckMat.opacity = Math.min(0.94, cloud * 0.94);
+        deckMat.opacity = Math.min(1, cloud * 0.94 + storm * 0.06);
         deckMat.color.copy(deckDay).lerp(deckStorm, Math.min(1, storm)).lerp(deckNight, Math.min(1, night * 1.05));
       }
     },

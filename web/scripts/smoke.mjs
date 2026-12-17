@@ -112,7 +112,8 @@ try {
       tap(page, "Replace my save"),
     ]);
     await tap(page, /^Single Player/);
-    await tap(page, "Continue");
+    // CHARSELECT-01: Single Player opens the character selection screen; the restored save is its one card, with Play on it
+    // (the Continue step this used to press went with that change)
     await tap(page, "Play");
     await page.waitForFunction(() => window.__veyr?.state().mode === "play", null, { timeout: 120000 });
     const { zone, x, z, items } = await V("state");

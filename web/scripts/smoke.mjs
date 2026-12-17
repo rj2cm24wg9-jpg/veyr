@@ -112,9 +112,15 @@ try {
       tap(page, "Replace my save"),
     ]);
     await tap(page, /^Single Player/);
-    // CHARSELECT-01: Single Player opens the character selection screen; the restored save is its one card, with Play on it
-    // (the Continue step this used to press went with that change)
+    // CHARSELECT-01: Single Player opens the character selection screen. Play on the restored character's card, then
+    // Play on its world (the Continue step this used to press went with that change). Pressed until the game is in
+    // play, as lib/harness.mjs enter() does, so a press that lands before the next screen draws is not the last one.
+    const inPlay = () => page.evaluate(() => window.__veyr?.state?.().mode === "play").catch(() => false);
     await tap(page, "Play");
+    for (let i = 0; i < 80 && !(await inPlay()); i++) {
+      await page.waitForTimeout(1500);
+      if (!(await inPlay())) await tap(page, "Play", { optional: true });
+    }
     await page.waitForFunction(() => window.__veyr?.state().mode === "play", null, { timeout: 120000 });
     const { zone, x, z, items } = await V("state");
     check(zone === want.zone && x === saved.x && z === saved.z, `${file}: ${zone} at (${x}, ${z}); expected ${want.zone} at (${saved.x}, ${saved.z})`);

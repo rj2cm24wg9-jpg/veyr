@@ -17,8 +17,14 @@ export type MarkDef = {
   effect: MarkEffect;
   /** the bonus in words; {n} is the amount */
   boon: string;
+  /** what the count is read from; the realm reads the same source (vm_config 'marks', built by gen-seed.mjs) */
+  src: MarkSrc;
   count: (x: MarkCtx) => number;
 };
+/** Where a mark's count comes from: kills of the listed kinds, or one of the plain counters. */
+export type MarkSrc = { kills: string[] } | "bosses" | "parries" | "dodges" | "falls" | "crafts" | "zones" | "burns" | "gathers";
+/** Sources only the device counts so far (DISC-01); the realm is not told of these Marks. */
+export const DEVICE_SRC: MarkSrc[] = ["burns", "gathers"];
 
 export const BEAST_KINDS = ["wolf", "hound", "boar", "blackwolf", "kennel_hound", "croc", "deer", "rabbit", "boss_boe"];
 export const UNDEAD_KINDS = ["skeleton", "zombie", "ghost", "necromancer", "undead_knight", "standard_bearer", "grave_confessor", "crypt_dead", "drowned", "boss_grave_king"];
@@ -26,22 +32,64 @@ export const MEN_KINDS = ["goblin", "redcap", "bandit", "deserter", "kennelmaste
 export const TOY_KINDS = ["soldier", "mouse", "horse", "boss_cookie"];
 
 const sum = (c: Codex, kinds: string[]) => kinds.reduce((n, k) => n + (c.k[k] ?? 0), 0);
-const bosses = (c: Codex) => Object.keys(c.k).filter((k) => k.startsWith("boss_")).length;
+const bosses = (c: Codex) => Object.keys(c.k).filter((k) => k.startsWith("boss_") && c.k[k] > 0).length;
+
+/** The count a source gives for this character. */
+export function srcCount(src: MarkSrc, x: MarkCtx): number {
+  if (typeof src === "object") return sum(x.c, src.kills);
+  switch (src) {
+    case "bosses": return bosses(x.c);
+    case "parries": return x.c.parries;
+    case "dodges": return x.c.dodges;
+    case "falls": return Math.max(x.deaths, x.c.falls);
+    case "crafts": return x.c.crafts;
+    case "zones": return x.c.z.length;
+    case "burns": return x.c.em ?? 0;
+    case "gathers": return x.c.ga ?? 0;
+  }
+}
+const mark = (m: Omit<MarkDef, "count">): MarkDef => ({ ...m, count: (x) => srcCount(m.src, x) });
 
 export const MARKS: MarkDef[] = [
-  { id: "beast", name: "Beast-Blooded", how: "Kill beasts of wood, hunt and mire.", at: [20, 80, 200], give: [0.08, 0.14, 0.2], effect: "vsBeast", boon: "Strikes land {n}% harder on beasts.", count: (x) => sum(x.c, BEAST_KINDS) },
-  { id: "grave", name: "Gravewise", how: "Put the dead back down.", at: [20, 80, 200], give: [0.08, 0.14, 0.2], effect: "vsUndead", boon: "Strikes land {n}% harder on the dead.", count: (x) => sum(x.c, UNDEAD_KINDS) },
-  { id: "men", name: "Manhunter", how: "Kill goblins, outlaws and the Keep's soldiers.", at: [20, 80, 200], give: [0.08, 0.14, 0.2], effect: "vsMen", boon: "Strikes land {n}% harder on men and goblins.", count: (x) => sum(x.c, MEN_KINDS) },
-  { id: "toys", name: "Nursery-Wise", how: "Break Cookie's toys.", at: [15, 50, 120], give: [0.08, 0.14, 0.2], effect: "vsToys", boon: "Strikes land {n}% harder on toys.", count: (x) => sum(x.c, TOY_KINDS) },
-  { id: "hand", name: "Still Hand", how: "Parry blows at the last moment.", at: [8, 35, 100], give: [0.03, 0.06, 0.09], effect: "parry", boon: "The parry window is {n} wider.", count: (x) => x.c.parries },
-  { id: "step", name: "Ghoststep", how: "Roll through attacks that would have hit.", at: [12, 50, 150], give: [0.15, 0.25, 0.35], effect: "roll", boon: "Rolling costs {n}% less stamina.", count: (x) => x.c.dodges },
-  { id: "buried", name: "Much-Buried", how: "Fall, and get back up.", at: [3, 10, 25], give: [0.03, 0.06, 0.09], effect: "guard", boon: "Blows that land hurt {n}% less.", count: (x) => Math.max(x.deaths, x.c.falls) },
-  { id: "warden", name: "Warden's Bane", how: "Bring down the great foes of the March.", at: [1, 2, 4], give: [0.06, 0.12, 0.18], effect: "heavy", boon: "Heavy blows land {n}% harder.", count: (x) => bosses(x.c) },
-  { id: "maker", name: "Maker's Hands", how: "Craft things at hand, bench and forge.", at: [8, 30, 80], give: [0.1, 0.2, 0.3], effect: "draught", boon: "Food and draughts heal {n}% more.", count: (x) => x.c.crafts },
-  { id: "way", name: "Wayfarer", how: "Walk new lands.", at: [3, 6, 9], give: [0.15, 0.3, 0.45], effect: "sprint", boon: "Running in a fight costs {n}% less stamina.", count: (x) => x.c.z.length },
-  { id: "ember", name: "Ember-Touched", how: "Burn foes with Ember.", at: [15, 60, 160], give: [0.06, 0.12, 0.18], effect: "ember", boon: "Ember burns {n}% hotter.", count: (x) => x.c.em ?? 0 },
-  { id: "trail", name: "Trail-Counted", how: "Gather from wood, field and hedgerow.", at: [40, 150, 400], give: [0.15, 0.3, 0.45], effect: "forage", boon: "Gathering by hand is {n}% quicker.", count: (x) => x.c.ga ?? 0 },
+  mark({ id: "beast", name: "Beast-Blooded", how: "Kill beasts of wood, hunt and mire.", at: [20, 80, 200], give: [0.08, 0.14, 0.2], effect: "vsBeast", boon: "Strikes land {n}% harder on beasts.", src: { kills: BEAST_KINDS } }),
+  mark({ id: "grave", name: "Gravewise", how: "Put the dead back down.", at: [20, 80, 200], give: [0.08, 0.14, 0.2], effect: "vsUndead", boon: "Strikes land {n}% harder on the dead.", src: { kills: UNDEAD_KINDS } }),
+  mark({ id: "men", name: "Manhunter", how: "Kill goblins, outlaws and the Keep's soldiers.", at: [20, 80, 200], give: [0.08, 0.14, 0.2], effect: "vsMen", boon: "Strikes land {n}% harder on men and goblins.", src: { kills: MEN_KINDS } }),
+  mark({ id: "toys", name: "Nursery-Wise", how: "Break Cookie's toys.", at: [15, 50, 120], give: [0.08, 0.14, 0.2], effect: "vsToys", boon: "Strikes land {n}% harder on toys.", src: { kills: TOY_KINDS } }),
+  mark({ id: "hand", name: "Still Hand", how: "Parry blows at the last moment.", at: [8, 35, 100], give: [0.03, 0.06, 0.09], effect: "parry", boon: "The parry window is {n} wider.", src: "parries" }),
+  mark({ id: "step", name: "Ghoststep", how: "Roll through attacks that would have hit.", at: [12, 50, 150], give: [0.15, 0.25, 0.35], effect: "roll", boon: "Rolling costs {n}% less stamina.", src: "dodges" }),
+  mark({ id: "buried", name: "Much-Buried", how: "Fall, and get back up.", at: [3, 10, 25], give: [0.03, 0.06, 0.09], effect: "guard", boon: "Blows that land hurt {n}% less.", src: "falls" }),
+  mark({ id: "warden", name: "Warden's Bane", how: "Bring down the great foes of the March.", at: [1, 2, 4], give: [0.06, 0.12, 0.18], effect: "heavy", boon: "Heavy blows land {n}% harder.", src: "bosses" }),
+  mark({ id: "maker", name: "Maker's Hands", how: "Craft things at hand, bench and forge.", at: [8, 30, 80], give: [0.1, 0.2, 0.3], effect: "draught", boon: "Food and draughts heal {n}% more.", src: "crafts" }),
+  mark({ id: "way", name: "Wayfarer", how: "Walk new lands.", at: [3, 6, 9], give: [0.15, 0.3, 0.45], effect: "sprint", boon: "Running in a fight costs {n}% less stamina.", src: "zones" }),
+  mark({ id: "ember", name: "Ember-Touched", how: "Burn foes with Ember.", at: [15, 60, 160], give: [0.06, 0.12, 0.18], effect: "ember", boon: "Ember burns {n}% hotter.", src: "burns" }),
+  mark({ id: "trail", name: "Trail-Counted", how: "Gather from wood, field and hedgerow.", at: [40, 150, 400], give: [0.15, 0.3, 0.45], effect: "forage", boon: "Gathering by hand is {n}% quicker.", src: "gathers" }),
 ];
+
+/**
+ * What the realm keeps of a character's deeds (vm_marks_json), laid over a device codex: wherever the realm
+ * holds a count, the realm's count is the one a Mark is judged on.
+ */
+export type RealmMarks = { k: Record<string, number>; parries: number; dodges: number; falls: number; crafts: number; z: string[] };
+
+/** Reads what a realm sent as a character's mark evidence; null if it sent none (an older realm). */
+export function readRealmMarks(v: unknown): RealmMarks | null {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  const o = v as Record<string, unknown>;
+  const int = (x: unknown) => (typeof x === "number" && Number.isFinite(x) ? Math.max(0, Math.floor(x)) : 0);
+  const k: Record<string, number> = {};
+  if (o.k && typeof o.k === "object" && !Array.isArray(o.k)) for (const [id, n] of Object.entries(o.k as Record<string, unknown>)) if (int(n) > 0) k[id] = int(n);
+  return { k, parries: int(o.parries), dodges: int(o.dodges), falls: int(o.falls), crafts: int(o.crafts), z: Array.isArray(o.z) ? o.z.filter((z): z is string => typeof z === "string") : [] };
+}
+
+/** The codex as the Marks read it when a realm keeps the evidence. The device's own record is left as it is. */
+export function realmCodex(c: Codex, r: RealmMarks | null): Codex {
+  return r ? { ...c, k: r.k, parries: r.parries, dodges: r.dodges, falls: r.falls, crafts: r.crafts, z: r.z } : c;
+}
+
+/** What a device hands a realm, once, so marks earned before the realm counted are kept (vm_progress_sync). */
+export function progressPayload(c: Codex, deaths: number) {
+  return { tal: c.tal ?? {}, k: c.k, z: c.z, parries: c.parries, dodges: c.dodges, falls: Math.max(deaths, c.falls) };
+}
 
 export const RANK_NAMES = ["", "I", "II", "III"];
 

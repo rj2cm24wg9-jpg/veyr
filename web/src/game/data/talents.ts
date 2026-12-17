@@ -1,7 +1,8 @@
 /**
  * Talents: one point per level after the first, spent in four small trees. There are more
- * ranks than points, so a character is a choice. Stored with the codex (per character, on
- * this device), and applied on the client only.
+ * ranks than points, so a character is a choice. A realm that knows vm_talent owns the book (PROG-01: the ranks
+ * are spent and checked there); on an older realm it stays with the codex on this device, as before. The effects
+ * are applied by the client.
  */
 
 export type Tree = "might" | "guard" | "ember" | "way";
@@ -33,7 +34,13 @@ export const TALENTS: Talent[] = [
 
 export type TalentBook = Record<string, number>;
 
-export const talentPoints = (level: number) => Math.max(0, level - 1);
+/**
+ * The last level that brings a talent point. Levels past it bring health, stamina and power, and (from Batch 2)
+ * Discipline abilities bought with Crowns, but no more points: there stay more ranks than points, so a book is a choice.
+ * Seeded into vm_config 'talents' with the list, so the realm counts points the same way.
+ */
+export const TALENT_LEVEL_CAP = 25;
+export const talentPoints = (level: number) => Math.max(0, Math.min(level, TALENT_LEVEL_CAP) - 1);
 export const talentSpent = (t: TalentBook) => TALENTS.reduce((n, d) => n + Math.min(d.max, Math.max(0, t[d.id] ?? 0)), 0);
 export const talentFree = (level: number, t: TalentBook) => Math.max(0, talentPoints(level) - talentSpent(t));
 

@@ -1214,7 +1214,7 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
         {tab === "talents" && tal && (
           <div className="vm-journal vm-scroll">
             <p className="vm-sub">
-              {tal.free > 0 ? `${tal.free} point${tal.free > 1 ? "s" : ""} to spend. ` : "No points to spend. "}One point comes with each level. There are more ranks than points, so choose.
+              {tal.free > 0 ? `${tal.free} point${tal.free > 1 ? "s" : ""} to spend. ` : "No points to spend. "}One point comes with each level up to 25. There are more ranks than points, so choose.
             </p>
             <div className="vm-talents">
               {tal.trees.map((t) => (

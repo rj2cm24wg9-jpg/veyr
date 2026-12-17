@@ -264,7 +264,7 @@ export type Hud = {
     cost: { name: string; n: number; have: number }[]; chest: { name: string; slots: number; stock: { id: string; name: string; n: number }[]; bag: { id: string; name: string }[] } | null;
     /** piece kinds whose materials have been in hand, so they show in the build picker */
     known: PieceKind[] } | null;
-  /** item hotbar: 8 slots assigned over the inventory, with the selected slot */
+  /** item hotbar: 10 slots assigned over the inventory, with the selected slot */
   hotbar: { slots: { uid: string | null; id: string; name: string; count: number; equipped: boolean; kind: string; selected: boolean }[]; selected: number };
   /** the steed: `has` once it can be called here (level, single player), `riding` in the saddle, `calling` after the whistle */
   steed: { has: boolean; riding: boolean; calling: boolean };
@@ -290,7 +290,7 @@ export type GameApi = {
   companion: (action?: "feed" | "follow" | "stay" | "greet" | "playbow" | "sniff" | "dig") => { state: string; mode: string; trust: number };
   equip: (uid: string) => void;
   use: (uid: string) => void;
-  /** hotbar: select slot i (0-7), or cycle to the next/previous filled slot */
+  /** hotbar: select slot i (0-9), or cycle to the next/previous filled slot */
   hotbarSelect: (i: number) => void;
   hotbarCycle: (dir: 1 | -1) => void;
   /** hotbar: put an eligible item in a slot, or clear a slot. The choice is the player's own and persists per character (see loadHotbar). */
@@ -6539,8 +6539,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (e.code === "Escape") { build("toggle"); return; }
     }
     if (e.code.startsWith("Digit")) {
-      const n = Number(e.code.slice(5));
-      if (n >= 1 && n <= HOTBAR_SIZE) { hotbarSelect(n - 1); return; }
+      // keys 1-9 pick slots 1-9; 0 picks the tenth
+      const n = (Number(e.code.slice(5)) + 9) % 10;
+      if (n < HOTBAR_SIZE) { hotbarSelect(n); return; }
     }
     // Menu screens (title / character create / boot): let the browser handle
     // Tab, Enter and Space natively so menu buttons can be focused and

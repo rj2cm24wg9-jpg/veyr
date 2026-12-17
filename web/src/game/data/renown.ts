@@ -42,6 +42,7 @@ const SAID: Record<string, [string, string, string]> = {
   way: ["Strange mud on those boots. Not from round here.", "You've been further than anyone I know, and I know a carter.", "Is there anywhere you haven't walked? Don't answer, I'd only worry."],
   ember: ["There's smoke on you, and no pipe that I can see.", "The hearth leans toward you when you sit down. I've watched it do it.", "They say you breathe out and things catch. Mind the thatch, that's all I ask."],
   trail: ["Burrs on your hem and sap on your hands. You've been picking.", "You know where the good rotcap grows, don't you. Don't tell the others.", "The hedgerows are bare behind you and somehow the better for it."],
+  deadeye: ["There's a callus on your string fingers. New, but it'll stay.", "The crows keep to the far side of the field when you walk past with that bow.", "They say you don't aim any more. You look, and the arrow is already there."],
 };
 
 /**
@@ -97,6 +98,7 @@ const TITLES: Record<string, [string, string, string]> = {
   way: ["Strange-Mudded", "Wayfarer", "Walker of Every Road"],
   ember: ["Smoke-Sleeved", "Ember-Touched", "The One the Hearth Leans To"],
   trail: ["Burr-Hemmed", "Trail-Counted", "Keeper of Every Hedgerow"],
+  deadeye: ["String-Fingered", "Deadeye", "The One Who Does Not Miss"],
 };
 export const UNMARKED = "the Unmarked";
 export const TITLE_IDS = Object.keys(TITLES);
@@ -142,6 +144,7 @@ const CHARMS: Record<string, [Charm["shape"], number]> = {
   way: ["shell", 0xe6c9b0],
   ember: ["stone", 0xff7a2a],
   trail: ["ring", 0x7a9a5a],
+  deadeye: ["feather", 0x9c2f2f],
 };
 export const CHARM_IDS = Object.keys(CHARMS);
 

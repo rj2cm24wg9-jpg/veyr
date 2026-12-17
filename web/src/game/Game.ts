@@ -8285,7 +8285,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     progress: () => ({ level, xp, deaths, marks: marksView({ c: markCodex(), deaths }).map((m) => ({ id: m.id, rank: m.rank, have: m.have })) }),
     objective: () => {
       const s = snapshot();
-      return { text: s.objective, sub: s.objectiveSub, bearing: s.bearing, dist: s.dist, quests: { ...quests }, level };
+      const at = objective().at;
+      return { text: s.objective, sub: s.objectiveSub, bearing: s.bearing, dist: s.dist, quests: { ...quests }, level, at: at ? { x: at.x, z: at.z } : null };
     },
     breakdown: () => {
       const out: Record<string, number> = {};

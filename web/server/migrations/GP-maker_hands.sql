@@ -5,6 +5,18 @@ begin;
 alter table vm_characters add column if not exists crafts int not null default 0;
 alter table vm_characters add column if not exists craft_counts jsonb not null default '{}'::jsonb;
 
+-- PROG-01 columns begin
+-- PROG-01: Talents and the evidence behind the Marks belong to the realm.
+--   talents      ranks by talent id, spent through vm_talent
+--   marks        what the realm cannot read off another column: {"parries": n, "dodges": n, "z": [zones walked],
+--                "k": {kind: kills from before the realm counted}, "falls": n, "bosses": [ids from before]}
+--   prog_synced  the device's own record has been taken in once (vm_progress_sync); after that only the realm counts
+alter table vm_characters add column if not exists talents jsonb not null default '{}'::jsonb;
+alter table vm_characters add column if not exists marks jsonb not null default '{}'::jsonb;
+alter table vm_characters add column if not exists prog_synced boolean not null default false;
+alter table vm_characters add column if not exists mark_note_at timestamptz;
+-- PROG-01 columns end
+
 -- Internal: record one completed craft for a character. Not callable by clients (it is
 -- not in the api list, and the privileges loop revokes it). The caller must already
 -- hold vm_lock_char, so two crafts at once cannot race.
@@ -99,7 +111,8 @@ begin
     'flags', v_c.flags - 'gather_at', 'kills', v_c.kills, 'deaths', v_c.deaths, 'play_seconds', v_c.play_seconds,
     'level', v_l, 'xp', v_c.xp, 'xp_lo', v_lo, 'xp_hi', coalesce((v_lx->>v_l)::int, v_lo),
     'crowns', vm_count(p_char, 'coin_crown'), 'kill_counts', v_c.kill_counts, 'quests', v_c.quests,
-    'crafts', v_c.crafts, 'weapon', coalesce(v_w, 'Fists'), 'items', vm_items_json(p_char),
+    'crafts', v_c.crafts, 'talents', vm_talents_clean(v_c.talents, v_l), 'marks', vm_marks_json(p_char),
+    'prog_synced', v_c.prog_synced, 'weapon', coalesce(v_w, 'Fists'), 'items', vm_items_json(p_char),
     'last_world', v_c.last_world, 'place', v_place);
 end $$;
 
@@ -138,7 +151,7 @@ do $$
 declare f record; api text[] := array['vm_register','vm_profile','vm_create_character','vm_import_character','vm_delete_character','vm_character',
   'vm_create_world','vm_join','vm_enter','vm_heartbeat','vm_leave','vm_gather','vm_craft','vm_equip','vm_use','vm_trade','vm_loot',
   'vm_world_flag','vm_char_flag','vm_member_flag','vm_boss_hit','vm_boss_reset','vm_died','vm_leave_world','vm_kick','vm_rest','vm_delete_world','vm_enchant',
-  'vm_quest','vm_quest_sync','vm_buy','vm_sell','vm_travel','vm_shrine_rest','vm_mine','vm_claim_runner','vm_peer_sessions','vm_mob_engage','vm_mob_killed','vm_mob_reward','vm_boss_rules','vm_down','vm_revive_start','vm_revive_finish','vm_revive_cancel','vm_down_status','vm_encounter_join','vm_parry','vm_content'];
+  'vm_quest','vm_quest_sync','vm_buy','vm_sell','vm_travel','vm_shrine_rest','vm_mine','vm_claim_runner','vm_peer_sessions','vm_mob_engage','vm_mob_killed','vm_mob_reward','vm_boss_rules','vm_down','vm_revive_start','vm_revive_finish','vm_revive_cancel','vm_down_status','vm_encounter_join','vm_parry','vm_content','vm_talent','vm_mark_note','vm_progress_sync'];
 begin
   for f in select p.oid::regprocedure as sig, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
            where n.nspname = 'public' and p.proname like 'vm\_%' loop

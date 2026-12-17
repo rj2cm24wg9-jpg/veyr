@@ -1,11 +1,13 @@
 // Zone soak (GX-A03): load every zone along the benchmark route, return to Hearthfen, repeat; reports
 // GPU-resident programs, textures and geometries at each stop, and which code created the textures still alive.
 //   node scripts/zone-soak.mjs --laps 3 --tier low --url http://127.0.0.1:4173/ [--out dir] [--budget-textures 1.2]
+//   [--load-timeout 300] seconds a zone build may take before the soak stops and names the step it hung on
 // HEADLESS under SwiftShader: counts are valid, timings are not.
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { open, arg, OX } from "./lib/harness.mjs";
+import { withDeadline } from "./lib/deadline.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SPEC = JSON.parse(readFileSync(join(HERE, "bench", "views.json"), "utf8"));
@@ -62,8 +64,15 @@ await h.V("god", true);
 
 const stops = [];
 const screenshots = new Map();
+// S6: a zone build that never settles used to surface as Playwright's "Resulting promise was garbage collected"
+// (or a closed page) with no clue where it stuck. Race it against a deadline and name the pending step instead.
+const loadTimeout = Number(arg("load-timeout", "300")) * 1000;
+let crashed = false;
+h.page.on("crash", () => { crashed = true; console.error("HEADLESS page crashed (renderer process died)"); });
+const loadState = async () => crashed ? "page crashed"
+  : `zoneLoads ${JSON.stringify(await h.V("zoneLoads"))} loading ${(await h.V("bench")).loading}`;
 async function stop(v, label) {
-  await h.V("loadZone", v.zone);
+  await withDeadline(h.V("loadZone", v.zone), loadTimeout, `zone load ${v.zone} at ${label}`, loadState);
   await h.page.evaluate(([v, x, p]) => { const g = window.__veyr; g.setHour(v.hour); g.teleport(x, v.z, v.zone); g.face(v.yaw, p); g.arrive(); }, [v, OX[v.zone] + v.x, v.pitch ?? SPEC.pitch]);
   await h.page.waitForFunction(() => window.__veyr.bench().loading <= 0, null, { polling: 250 });
   await h.settle(30);

@@ -631,7 +631,7 @@ export class FireLayer {
 		r.render(scene, camera);
 		this.drawOver(this.rtScene.texture, this.rtScene.depthTexture, camera, this.rtComposite);
 
-		// PERF-FLICKER (Veyrmarch): with bloom at 0 the down/up chain is multiplied away in the final pass, so it is
+		// PERF-04 (Veyrmarch): with bloom at 0 the down/up chain is multiplied away in the final pass, so it is
 		// not drawn at all (about a dozen full-screen and fractional passes a frame on the Low tier that uses this path).
 		if (this.bloom <= 0) {
 			this.finalMaterial.uniforms.uBloom.value = 0;

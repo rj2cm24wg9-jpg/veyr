@@ -62,11 +62,12 @@ const GradeShader = {
         float acc = 0.0; float w = 1.0;
         for (int i = 0; i < 16; i++) {
           vec3 s = displaySample(clamp(p, 0.0, 1.0)).rgb;
-          acc += smoothstep(0.72, 1.0, dot(s, vec3(0.2126, 0.7152, 0.0722))) * w;
+          // only near-white sky (the sun and its glow) feeds the shafts, not ordinary bright blue
+          acc += smoothstep(0.86, 1.0, dot(s, vec3(0.2126, 0.7152, 0.0722))) * w;
           w *= 0.95; p += stepv;
         }
-        float near = 1.0 - smoothstep(0.0, 1.1, length((vUv - uSun) * vec2(1.6, 1.0)));
-        c.rgb += uRayColor * acc / 16.0 * uRays * near;
+        float near = 1.0 - smoothstep(0.0, 0.8, length((vUv - uSun) * vec2(1.6, 1.0)));
+        c.rgb += uRayColor * min(acc / 16.0, 0.5) * uRays * near;
       }
       vec3 col = c.rgb * uTint;
       float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
@@ -123,7 +124,7 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
   ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 8 });
   ao.blendIntensity = 0.85;
   composer.addPass(ao);
-  const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), DEFAULT_GRADE.bloom, 0.62, 0.8);
+  const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), DEFAULT_GRADE.bloom, 0.55, 0.95);
   composer.addPass(bloom);
   const grade = new ShaderPass(GradeShader);
   grade.material.toneMapped = false;
@@ -218,6 +219,6 @@ export const ZONE_GRADES: Record<string, Grade> = {
   kennel: { tint: 0xffe6d0, sat: 1.02, contrast: 1.1, vignette: 0.26, bloom: 0.4, lift: 0 },
   mire: { tint: 0xdff0dc, sat: 0.86, contrast: 1.1, vignette: 0.28, bloom: 0.35, lift: 0.01 },
   keep: { tint: 0xe4e8f0, sat: 0.82, contrast: 1.14, vignette: 0.29, bloom: 0.3, lift: 0 },
-  waste: { tint: 0xece8e4, sat: 0.62, contrast: 1.12, vignette: 0.27, bloom: 0.42, lift: 0.015 },
+  waste: { tint: 0xece8e4, sat: 0.8, contrast: 1.2, vignette: 0.27, bloom: 0.2, lift: 0 },
   citadel: { tint: 0xd8e0f4, sat: 0.7, contrast: 1.18, vignette: 0.33, bloom: 0.55, lift: 0 },
 };

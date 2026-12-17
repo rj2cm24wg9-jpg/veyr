@@ -6,10 +6,10 @@
  */
 import { PROFILES, type Profile, type Species } from "./species.ts";
 
-export type WildState = "idle" | "graze" | "wander" | "alert" | "investigate" | "flee" | "hunt" | "attack" | "rest";
+export type WildState = "idle" | "graze" | "wander" | "alert" | "investigate" | "flee" | "hunt" | "attack" | "rest" | "stalk" | "feed";
 
 /** Network order: snapshots send the index. Append only, never reorder. */
-export const WILD_STATES: readonly WildState[] = ["idle", "graze", "wander", "alert", "investigate", "flee", "hunt", "attack", "rest"];
+export const WILD_STATES: readonly WildState[] = ["idle", "graze", "wander", "alert", "investigate", "flee", "hunt", "attack", "rest", "stalk", "feed"];
 
 export type Threat = {
   /** distance (m) */
@@ -40,7 +40,18 @@ export type Senses = {
   pack: number;
   /** its own health as a share of its most */
   hp: number;
+  /** LIVING-01, prey: the nearest predator (a wolf) it could notice; feared like a player */
+  predator?: Threat | null;
+  /** LIVING-01, predators: the nearest living prey animal in sight */
+  quarry?: { x: number; z: number; d: number } | null;
 };
+
+/** What a prey animal runs from: whichever of the player and the predator is nearer. */
+export function danger(s: Senses): Threat | null {
+  const a = s.threat;
+  const b = s.predator ?? null;
+  return !a ? b : !b ? a : b.d < a.d ? b : a;
+}
 
 /** How it wants to move this moment. */
 export type Move = "stay" | "goal" | "away";
@@ -65,6 +76,10 @@ export type Brain = {
   zig: number;
   /** what changed the state last (for tests and debugging) */
   why: string;
+  /** predators: seconds until it is hungry enough to go after prey */
+  hunger: number;
+  /** predators: set for one thought when it catches its quarry; the foe that wears the brain makes the kill */
+  caught: boolean;
 };
 
 export type Rand = () => number;
@@ -76,10 +91,11 @@ export function makeBrain(species: Species, rand: Rand): Brain {
   return {
     species, state: "graze", t: span(rand, p.graze) * (0.3 + rand() * 0.7), aware: 0, move: "stay", pace: 0, run: false,
     goalX: 0, goalZ: 0, burst: 0, hopping: false, zig: rand() < 0.5 ? 1 : -1, why: "born",
+    hunger: p.hunger ? span(rand, p.hunger) * (0.2 + rand() * 0.6) : Infinity, caught: false,
   };
 }
 
-const CALM: ReadonlySet<WildState> = new Set<WildState>(["idle", "graze", "wander", "rest", "alert", "investigate"]);
+const CALM: ReadonlySet<WildState> = new Set<WildState>(["idle", "graze", "wander", "rest", "alert", "investigate", "feed"]);
 
 /** Calm states: neither running nor fighting. Far-off calm animals may think less often. */
 export function isCalm(s: WildState): boolean {
@@ -137,14 +153,16 @@ function calmNext(b: Brain, p: Profile, s: Senses, r: Rand) {
  */
 export function think(b: Brain, s: Senses, dt: number, r: Rand): Brain {
   const p = PROFILES[b.species];
-  sense(b, p, s.threat, dt);
+  sense(b, p, b.species === "wolf" ? s.threat : danger(s), dt);
   b.t -= dt;
+  b.hunger -= dt;
+  b.caught = false;
   if (b.state === "hunt" || b.state === "attack") return steer(b, p, s, dt);
   const was = b.state;
   if (b.species === "wolf") wolf(b, p, s, r);
   else prey(b, p, s, r);
   // a flight with nobody in sight (the herd bolted) heads off somewhere away from home
-  if (b.state === "flee" && was !== "flee" && !s.threat) {
+  if (b.state === "flee" && was !== "flee" && !(b.species === "wolf" ? s.threat : danger(s))) {
     const a = r() * Math.PI * 2;
     b.goalX = s.x + Math.cos(a) * 20;
     b.goalZ = s.z + Math.sin(a) * 20;
@@ -153,9 +171,11 @@ export function think(b: Brain, s: Senses, dt: number, r: Rand): Brain {
 }
 
 function prey(b: Brain, p: Profile, s: Senses, r: Rand) {
-  const th = s.threat;
+  const th = danger(s);
   const moving = !!th && th.speed > 1.2;
   if (b.state !== "flee") {
+    // a wolf coming on at a run is never mistaken for anything else
+    if (s.predator && s.predator.speed > 3 && s.predator.d < p.flee) return enter(b, "flee", span(r, p.run) + 1, "hunted");
     if (s.struck) return enter(b, "flee", span(r, p.run) + 2, "struck");
     if (s.kinFleeing) return enter(b, "flee", span(r, p.run), "herd");
     if (th && th.d < p.panic && moving) return enter(b, "flee", span(r, p.run), "startled");
@@ -193,6 +213,28 @@ function wolf(b: Brain, p: Profile, s: Senses, r: Rand) {
   }
   if (th && s.kinHunting && b.aware > 0.2) return enter(b, "hunt", 0, "pack");
   switch (b.state) {
+    case "stalk": {
+      const q = s.quarry;
+      // a player matters more than a meal
+      if (th && b.aware >= 0.35) return enter(b, "alert", span(r, p.alert), "noticed");
+      if (!q || b.t <= 0 || Math.hypot(s.x - s.homeX, s.z - s.homeZ) > p.safe) {
+        b.hunger = span(r, p.hunger ?? [60, 120]) * 0.35;
+        return calmNext(b, p, s, r);
+      }
+      b.goalX = q.x;
+      b.goalZ = q.z;
+      if (q.d < CATCH) {
+        b.caught = true;
+        b.hunger = span(r, p.hunger ?? [60, 120]);
+        enter(b, "feed", span(r, p.feed ?? [10, 16]), "caught");
+      }
+      return;
+    }
+    case "feed":
+      // it will not be driven off its kill by someone merely passing, but it will fight for it
+      if (th && b.aware >= 0.35 && th.d < GUARD) return enter(b, "hunt", 0, "guarding its kill");
+      if (b.t <= 0) calmNext(b, p, s, r);
+      return;
     case "alert":
       if (b.aware < 0.12) calmNext(b, p, s, r);
       else if (b.t <= 0 && th) enter(b, apt(p, s) ? "hunt" : "investigate", apt(p, s) ? 0 : 6 + r() * 6, apt(p, s) ? "apt" : "wary");
@@ -215,13 +257,25 @@ function wolf(b: Brain, p: Profile, s: Senses, r: Rand) {
         b.goalZ = s.kinHunting.z;
         return enter(b, "investigate", 8, "a packmate's fight");
       }
+      if (!th && b.hunger <= 0 && s.quarry && s.hp > 0.5 && b.state !== "rest") {
+        b.goalX = s.quarry.x;
+        b.goalZ = s.quarry.z;
+        return enter(b, "stalk", STALK, "hungry");
+      }
       if (b.t <= 0) calmNext(b, p, s, r);
   }
 }
 
+/** A wolf makes its kill inside this range (m), gives a stalk up after STALK seconds, and guards a kill out to GUARD. */
+export const CATCH = 1.7;
+export const STALK = 14;
+export const GUARD = 11;
+/** It creeps until this close, then breaks into a run. */
+export const RUSH = 13;
+
 /** Sets where it wants to go for the state it is in. */
 function steer(b: Brain, p: Profile, s: Senses, dt: number, r?: Rand): Brain {
-  const th = s.threat;
+  const th = b.species === "wolf" ? s.threat : danger(s);
   b.move = "stay";
   b.pace = 0;
   b.run = false;
@@ -232,6 +286,13 @@ function steer(b: Brain, p: Profile, s: Senses, dt: number, r?: Rand): Brain {
         b.pace = p.walk;
       }
       break;
+    case "stalk": {
+      const d = s.quarry ? s.quarry.d : Math.hypot(b.goalX - s.x, b.goalZ - s.z);
+      b.move = "goal";
+      b.run = d < RUSH;
+      b.pace = b.run ? 1 : 0.6;
+      break;
+    }
     case "investigate":
       if (th && b.aware >= 0.35 && p.shadow) {
         // keep about `shadow` metres off, circling round

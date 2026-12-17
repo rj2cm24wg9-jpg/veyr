@@ -4,6 +4,7 @@
  * the walls broken are kept with the codex on this device.
  */
 import type { Find } from "./explore.ts";
+import { ITEMS } from "./items.ts";
 import type { ZoneId } from "./zones.ts";
 
 export const ORES = {
@@ -70,6 +71,30 @@ export function seamDrops(ore: Ore, pickTier: number): [string, number][] {
   const data = ORES[ore];
   if (!seamDamage(ore, pickTier)) return [];
   return ore === "stone" ? [[data.item, data.yield]] : [[data.item, data.yield], ["mat_stone", 1]];
+}
+
+/**
+ * The pick to go and get for ore of this tier: the lowest-tier pick that can break it, one you can make or buy in
+ * preference to a soulbound reward. Null when no pick reaches that tier.
+ */
+export function pickFor(tier: number): string | null {
+  const picks = Object.values(ITEMS).filter((d) => d.moveset.includes("pick") && d.tier >= tier);
+  picks.sort((a, b) => Number(a.soulbound) - Number(b.soulbound) || a.tier - b.tier || a.name.localeCompare(b.name));
+  return picks[0]?.name ?? null;
+}
+
+/** What a land's seams ask of a pick: the lowest and highest ore tier on offer, and the ores in tier order. */
+export type Band = { lo: number; hi: number; ores: Ore[] };
+export function zoneBand(zone: ZoneId): Band | null {
+  const ores = [...new Set(SEAMS.filter((s) => s.zone === zone).map((s) => s.ore))].sort((a, b) => ORES[a].tier - ORES[b].tier);
+  return ores.length ? { lo: ORES[ores[0]].tier, hi: ORES[ores[ores.length - 1]].tier, ores } : null;
+}
+
+/** The ore tier worked within `span` metres of this depth of the Lanternvein Mine, or null in a dead stretch. */
+export function mineTierAt(z: number, span = 10): number | null {
+  let hi = 0;
+  for (const s of SEAMS) if (s.zone === "mine" && Math.abs(s.z - z) <= span) hi = Math.max(hi, ORES[s.ore].tier);
+  return hi || null;
 }
 
 export type SeamState = { left: number; resetAt: number };

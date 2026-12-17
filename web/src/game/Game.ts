@@ -8483,6 +8483,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       key: mobKey.get(m) ?? m.key, k: m.kind, x: m.x, z: m.z, hp: m.hp, alive: m.alive, st: m.state, ws: m.wild!.state, why: m.wild!.why,
       carcass: m.carcass, claim: carcasses.state(mobKey.get(m) ?? m.key), shown: m.rig.group.visible,
     })),
+    // LIVING-01: makes a wolf hungry now, so a check need not wait minutes for it to hunt
+    hungry: (key: string) => {
+      const m = mobs.find((x) => (mobKey.get(x) ?? x.key) === key);
+      if (m?.wild) m.wild.hunger = 0;
+      return !!m?.wild;
+    },
     face: (yaw: number, pitch?: number, body?: number) => {
       P.yaw = body ?? yaw;
       camYaw = yaw;

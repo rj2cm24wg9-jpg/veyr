@@ -21,10 +21,11 @@ import { shadeTint, wildlifeVariant } from "./wildlife";
 import { GOB, groundActor, loadGobkit, gobkitReady } from "./gobkit";
 import {
   approachDist, assessDelay, attackGate, canTransition, chaseIntent, flankSide, pickAttack, pickTarget, profileOf, retreatDecision, retreatTime, spacingPush, type Profile,
+  backTurned, cooldownRate, firstStrikeDelay, moraleOnDeath, noticeRange, retreatHeading,
 } from "./mobai";
 import { ZONES } from "../data/zones";
 import { HABITATS, PROFILES, WILD_LIMITS, cadence, isWild, type Species } from "../systems/wildlife/species";
-import { bolt, fight, isCalm, makeBrain, readWildSnap, settle, think, wildSnap, type Brain, type Senses, type Threat } from "../systems/wildlife/brain";
+import { bolt, danger, fight, isCalm, makeBrain, readWildSnap, settle, think, wildSnap, type Brain, type Senses, type Threat } from "../systems/wildlife/brain";
 import { place, respawnDelay, unseen, type Ground } from "../systems/wildlife/habitat";
 import { HARVEST } from "../systems/wildlife/species";
 
@@ -827,6 +828,8 @@ export const MOB_KINDS: MobKind[] = [
   "bandit", "deserter", "hound", "boar", "blackwolf", "kennel_hound", "kennelmaster", "drowned", "croc", "witch", "black_guard", "keep_knight", "crypt_dead",
   "skeleton", "zombie", "ghost", "necromancer", "undead_knight", "standard_bearer", "grave_confessor",
   "rabbit",
+  // appended: the Warlord was missing, so its snapshots sent kind -1 (AI-02)
+  "warlord",
 ];
 /**
  * ax, az: where an aimed attack (a witch's hex) lands; sent only while one is told or struck (null otherwise).
@@ -1083,6 +1086,7 @@ export class Mob {
         const ws = this.wild.state;
         if (ws === "graze" && a.has("Eating")) a.pose("Eating", dt, undefined, 1, 5);
         else if (ws === "alert") a.pose("Idle", dt, 0.15, 0, 6);
+        else if (ws === "feed" && a.has("Eating")) a.pose("Eating", dt, undefined, 1.3, 5);
         else a.pose("Idle", dt, undefined, ws === "rest" ? 0.45 : 1, 5);
       } else a.pose(this.aggro || this.id % 3 ? "Idle" : "Eating", dt, undefined, 1, 5);
       return;
@@ -1232,6 +1236,7 @@ export class Mob {
     }
     this.aggro = false;
     this.cowed = false;
+    this.shaken = false;
     this.struck.clear();
     this.rig.group.visible = true;
     this.deadT = 0;
@@ -1249,6 +1254,24 @@ export class Mob {
       o.cd = 0.7 + rng() * 0.9;
     }
   }
+
+  /** AI-02: this foe fell; those who followed it lose heart (goblins and bandits run) or their footing (the raised dead reel). */
+  private dishearten() {
+    for (const o of PACK) {
+      if (o === this || o.env !== this.env || !o.alive || o.puppet || o.zone !== this.zone) continue;
+      const m = moraleOnDeath({ profile: o.ai, fallen: this.kind, d: Math.hypot(o.x - this.x, o.z - this.z), state: o.state, used: o.shaken, roll: rng() });
+      if (m.kind === "none") continue;
+      o.shaken = true;
+      if (m.kind === "falter") o.stagger(m.t);
+      else {
+        o.state = "flee";
+        o.t = m.t;
+        o.env.floater("…", o.x, o.y + o.cfg.height + 0.6, o.z, "info");
+      }
+    }
+  }
+  /** AI-02: has already lost heart once this life */
+  private shaken = false;
 
   /** How many other melee foes are mid-attack on this target. */
   private busyOn(p: PlayerState) {
@@ -1366,6 +1389,7 @@ export class Mob {
     }
     if (this.kind === "rabbit") this.sfx.squeak();
     if (this.cfg.family === "hound") this.sfx.yelp();
+    if (!this.puppet && !this.wild) this.dishearten();
     if (this.kind === "soldier" || this.kind === "mouse" || this.kind === "horse" || this.kind === "crypt_dead") {
       this.env.dust.burst(26, this.x, this.y + 0.8, this.z, 4, 0xd8c8a8, 1.0, 0.18, { up: 2, grav: 7 });
       this.sfx.clack();
@@ -1558,8 +1582,25 @@ export class Mob {
     let pack = 0;
     let kinFleeing = false;
     let kinHunting: { x: number; z: number } | null = null;
+    // LIVING-01: prey fear a wolf as they fear a player; a wolf marks the nearest prey animal
+    const hunter = b.species === "wolf";
+    let predator: Threat | null = null;
+    let quarry: { x: number; z: number; d: number } | null = null;
+    this.quarry = null;
     for (const o of PACK) {
-      if (o === this || !o.wild || o.kind !== this.kind || !o.alive || o.zone !== this.zone || o.env !== env) continue;
+      if (o === this || !o.wild || !o.alive || o.zone !== this.zone || o.env !== env) continue;
+      if (o.kind !== this.kind) {
+        if (hunter === (o.wild.species === "wolf")) continue;
+        const d = Math.hypot(o.x - this.x, o.z - this.z);
+        if (d > prof.sight) continue;
+        if (hunter) {
+          if (!quarry || d < quarry.d) {
+            quarry = { x: o.x, z: o.z, d };
+            this.quarry = o;
+          }
+        } else if (!predator || d < predator.d) predator = { d, x: o.x, z: o.z, speed: o.speed, hp: 1 };
+        continue;
+      }
       if (Math.hypot(o.x - this.x, o.z - this.z) > prof.kin) continue;
       pack++;
       if (o.wild.state === "flee" && o.cfg.flees) kinFleeing = true;
@@ -1567,7 +1608,16 @@ export class Mob {
     }
     const struck = this.wildStruck;
     this.wildStruck = false;
-    return { x: this.x, z: this.z, homeX: this.homeX, homeZ: this.homeZ, threat, struck, kinFleeing, kinHunting, pack, hp: this.hp / this.max };
+    return { x: this.x, z: this.z, homeX: this.homeX, homeZ: this.homeZ, threat, struck, kinFleeing, kinHunting, pack, hp: this.hp / this.max, predator, quarry };
+  }
+
+  /** LIVING-01: the prey animal a wolf has marked (set by its senses). */
+  private quarry: Mob | null = null;
+
+  /** LIVING-01: a wolf pulled this animal down. Nobody is credited; its carcass lies where it fell. */
+  private taken() {
+    if (!this.alive) return;
+    this.die();
   }
 
   private threatAt: { x: number; z: number } | null = null;
@@ -1584,9 +1634,14 @@ export class Mob {
     const was = b.state;
     if (this.thinkT >= WILD_LIMITS.think || this.wildStruck) {
       const s = this.senses();
-      this.threatAt = s.threat ? { x: s.threat.x, z: s.threat.z } : null;
+      const th = b.species === "wolf" ? s.threat : danger(s);
+      this.threatAt = th ? { x: th.x, z: th.z } : null;
       think(b, s, this.thinkT, rng);
       this.thinkT = 0;
+      if (b.caught && this.quarry) {
+        this.quarry.taken();
+        if (this.heard && mayCry("wolf", env.time)) this.sfx.growl();
+      }
     }
     if (b.state !== was) this.onWildChange(was);
     if (b.state === "hunt") return [0, 0, 0];
@@ -1744,7 +1799,7 @@ export class Mob {
           wantZ = this.wz - this.z;
           face(this.wx, this.wz, 3);
         }
-        if (sameZone && d < cfg.aggro) {
+        if (sameZone && d < noticeRange(this.ai, cfg.aggro)) {
           if (cfg.flees) {
             this.state = "flee";
             this.t = 5;
@@ -1752,7 +1807,8 @@ export class Mob {
             this.state = "chase";
             this.aggro = true;
             // AI-01: it watches its target for a moment before it commits to a first attack
-            this.cd = Math.max(0.4 + rng() * 0.6, assessDelay(this.ai, rng()));
+            // AI-02: an ambusher springs the moment its prey is close
+            this.cd = firstStrikeDelay(this.ai, rng());
             if (this.kind === "wolf") this.sfx.growl();
             else if (this.kind === "goblin" || this.kind === "redcap") this.sfx.shriek();
             else if (this.kind === "soldier" || this.kind === "mouse") this.sfx.wind();
@@ -1770,8 +1826,10 @@ export class Mob {
           break;
         }
         want = cfg.run;
-        wantX = this.x - p.x;
-        wantZ = this.z - p.z;
+        // AI-02: kinds that regroup fall back toward their own side
+        const away = retreatHeading(this, p, this.ai.regroup ? this.allyPoints() : [], this.ai.regroup);
+        wantX = away.x;
+        wantZ = away.z;
         face(this.x + wantX, this.z + wantZ, 6);
         if (this.t <= 0 && !cfg.flees) this.state = "chase";
         else if (this.t <= 0 && d > cfg.aggro) this.state = "idle";
@@ -1797,6 +1855,8 @@ export class Mob {
         }
         if (p === env.player) env.combat(true);
         face(p.x, p.z, 7);
+        // AI-02: an opportunist comes in sooner on a target that has turned its back
+        if (this.cd > 0 && this.ai.opportunist > 0 && backTurned(p, this)) this.cd -= dt * (cooldownRate(this.ai, true) - 1);
         // AI-01: a foe that is hurt, or outnumbered where its kind allows, breaks off before it commits
         if (!this.cowed && retreatDecision({ state: this.state, hpFrac: this.hp / this.max, profile: this.ai, foesNear: this.foesNear(), alliesNear: this.allyPoints().length }) === "retreat") {
           this.cowed = true;

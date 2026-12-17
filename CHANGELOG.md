@@ -7,6 +7,12 @@
 - The realm can now move items between two players, and let a player put items on the ground for others. Every rule is checked on the server: both sides must accept the same version of the trade, any change to an offer clears both acceptances, and the items move together or not at all. Crowns trade like any other item. Soulbound items, keys and worn gear cannot change hands, and the limit of four healing items still holds.
 - A dropped stack belongs to whoever dropped it for 30 seconds, then anyone standing by it may take it (one player gets it). It is gone after 5 minutes.
 - Nothing shows in the game yet: there is no trade window, and the realm's `trading` switch is off until there is one.
+### Graphics overhaul, stage one: ground, the mine, the Grave King
+
+- Every outdoor ground now has a surface: turf, soil with pebbles and rock, blended per vertex with their own relief (one mesh, one draw, no new files).
+- The Lanternvein Mine is rebuilt as a real cave: walls that close in, chambers that vault, stalactites, stalagmites and columns, and light baked into the rock from lamps and crystals so nothing is black. Two places are new off the rail line: the Still Water, an underground lake east of the Deep Gallery, and the Amethyst Hollow, a crystal grotto up a crawl behind the Abandoned Cut, with a cache in it. Seams, spawns, the rails and the deep roof-fall are where they were.
+- The Grave King wears his own regalia in place of the stock skeleton's helmet: crown, high collar, pauldrons, a split breastplate, tassets, a cloak in rags and the spears still in his back. The fight is unchanged.
+- The cave kit and the regalia were modelled in Blender by script (`web/scripts/cave01`, `web/scripts/boss01`): three small files, 3,501 triangles in all, vertex colour only.
 
 ### Chapter II online
 

@@ -469,6 +469,30 @@ export class ModelActor {
     return this;
   }
 
+  /**
+   * Rigid dress modelled against this rig's bind pose (scripts/boss01): each node of the kit named
+   * `<piece>__<bone>` is parented to that bone and moves with it. Call before the first pose.
+   * `hide` drops stock parts the dress replaces.
+   */
+  regalia(kit: ModelTemplate, hide?: RegExp) {
+    if (hide) this.root.traverse((o) => { if (hide.test(o.name)) o.visible = false; });
+    acquireRef(users, kit);
+    this.templateRefs.push(kit);
+    this.root.updateMatrixWorld(true);
+    const pieces: THREE.Object3D[] = [];
+    kit.scene.traverse((o) => { if (o.name.includes("__")) pieces.push(o); });
+    for (const src of pieces) {
+      const bone = this.root.getObjectByName(src.name.split("__")[1]);
+      if (!bone) continue;
+      const piece = src.clone(true);
+      piece.traverse((o) => { o.castShadow = true; });
+      this.root.add(piece);
+      piece.updateMatrixWorld(true);
+      bone.attach(piece);
+    }
+    return this;
+  }
+
   /** Fit the model's bind-pose height to `h` metres. */
   fit(h: number) {
     this.root.scale.setScalar(1);

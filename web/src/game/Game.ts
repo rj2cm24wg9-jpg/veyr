@@ -24,6 +24,7 @@ import { switchTarget } from "./systems/combat/lock";
 import { createPost, DEFAULT_GRADE, ZONE_GRADES } from "./engine/post";
 import { ShadowCache } from "./engine/shadow-cache";
 import { ATMOSPHERE, WeatherScaffold, type WeatherKind } from "./engine/atmosphere";
+import { CLEAR, CLIMATE, fixedWeather, lightningGap, stepToward, weatherAt, weatherLabel, weatherLine, weatherSeed, type Weather, type WeatherLabel } from "./systems/weather";
 import * as THREE from "three";
 import { CACHE_DEFS, CACHES, DESCRIPTIONS, ITEMS, MOB_SPAWNS, MORE_LINES, RECIPES, SET_BONUS, SPEEDS, TRADES, type ItemDef } from "./content";
 import { BASE_RECIPES, MODIFIERS, moddedName } from "./data/items.ts";
@@ -394,6 +395,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   // frame in every run.
   const FIXED = QS.get("fixed") === "1" && (QS.has("seed") || BENCH);
   const HOLD = FIXED && QS.get("hold") === "1";
+  // WEATHER-01: the sky changes by itself in play. Scripted runs (bench, seeded, frozen, or any automated
+  // browser) keep each zone's fixed air so that their captures and timings stay comparable; ?weather=live
+  // or __veyr.setWeather("live") turns it on there, ?weather=zone turns it off anywhere.
+  const LIVE_WEATHER = QS.get("weather") === "live" || (QS.get("weather") !== "zone" && !BENCH && !FREEZE && !QS.has("seed") && !navigator.webdriver);
+  const CALM_FLASH = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
   const BATCH_STEPS = BENCH && HOLD && QS.get("batchSteps") === "1";
   // PERF-01: zone unloading is on by default in solo play (opt out with veyrmarch.ff.zoneUnload=0).
   // Without it a traversal never releases a zone: textures 116 -> 662 and geometries 80 -> 368 across
@@ -572,7 +578,16 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   // ------------------------------------------------------------ state
   const subs = new Set<(h: Hud) => void>();
   let mode: Mode = "loading";
-  let requestedWeather: WeatherKind | "zone" = "zone";
+  let requestedWeather: WeatherLabel | "zone" | "live" = LIVE_WEATHER ? "live" : "zone";
+  /** the weather as drawn and heard: eased toward what systems/weather.ts says the sky is doing */
+  const wx: Weather = { ...CLEAR };
+  let wxLabel: WeatherLabel = "clear";
+  let wxLineT = 30;
+  let wxWraps = 0, wxHourWas = -1, wxDayWas = -1;
+  let boltT = 6, boltGlow = 0, thunderIn = -1;
+  const wxGrey = new THREE.Color(), wxTint = new THREE.Color(), wxCool = new THREE.Color(0xdde6f0);
+  /** roofed places take the weather of the land they stand in (heard on the roof, not seen) */
+  const WX_LAND: Record<string, string> = { castle: "over", mine: "over", kennel: "hunt", citadel: "waste" };
   let ending: "finlay" | "graveking" = "finlay";
   let loading = 0;
   let loadingZone: ZoneId | null = null;
@@ -5214,11 +5229,81 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       sun.color.lerp(cA.setHex(zs.sun), zs.mix);
       sun.intensity *= zs.dim;
     }
+    // WEATHER-01: what the sky is doing now, eased; then its hand on the light
+    const menu = mode === "title" || mode === "select" || mode === "create";
+    const live = requestedWeather !== "zone";
+    let wxTo: Weather = CLEAR;
+    if (live && !menu) {
+      if (requestedWeather === "live") {
+        // world time that never runs backwards: the server's day, plus midnights this client has seen since
+        const dayNow = online?.day ?? 0;
+        if (dayNow !== wxDayWas) { wxDayWas = dayNow; wxWraps = 0; }
+        else if (wxHourWas >= 0 && hour < wxHourWas - 12) wxWraps++;
+        wxHourWas = hour;
+        const climate = CLIMATE[P.zone] ?? CLIMATE[WX_LAND[P.zone] ?? ""];
+        if (climate) wxTo = weatherAt(weatherSeed(online?.worldId ?? "solo"), (dayNow + wxWraps) * 24 + hour, climate);
+      } else wxTo = fixedWeather(requestedWeather as WeatherLabel);
+    }
+    // a sky held by a script is there at once; only the world's own weather drifts in
+    if (menu || !live) Object.assign(wx, CLEAR);
+    else if (requestedWeather !== "live") Object.assign(wx, wxTo);
+    else stepToward(wx, wxTo, rdt);
+    /** under the sky itself: the open lands, and the roofless courts of the Keep */
+    const wxOpen = live && !menu && (!ZONES[P.zone].indoor || openSky);
+    /** the authored grey of an open court already is an overcast sky; only the open lands are dimmed */
+    const wxLit = wxOpen && !ZONES[P.zone].indoor;
+    const cover = wxLit ? wx.cloud : 0;
+    if (cover > 0.01) {
+      const k = cover * (0.45 + 0.55 * dayK);
+      wxGrey.setHex(0x8d959f).lerp(cA.setHex(0x4b5159), wx.storm).multiplyScalar(0.12 + 0.88 * dayK);
+      sun.intensity *= 1 - 0.62 * k;
+      sun.color.lerp(cA.setHex(0xcfd6de), k * 0.6);
+      hemi.intensity *= 1 - 0.2 * k - 0.1 * wx.storm * dayK;
+      zen.lerp(wxGrey, cover * 0.85);
+      hor.lerp(wxGrey, cover * 0.8);
+      fogC.lerp(wxGrey, Math.min(1, cover * 0.5));
+      exposure *= 1 - 0.1 * k;
+    }
+    if (wxOpen && (wx.fog > 0.01 || wx.precip > 0.01)) {
+      fogC.lerp(wxGrey.setHex(0x9aa2a8).multiplyScalar(0.15 + 0.85 * dayK), Math.min(0.6, wx.fog * 0.6));
+      // mist thickens the air, but never past what the Mire already is
+      density = Math.max(density, Math.min(0.04, density * (1 + wx.fog * 2.4 + wx.precip * 0.7)));
+    }
+    // lightning: a flash on the lens and across the land, then the thunder some seconds behind it
+    if (live && !menu && wx.storm > 0.3) {
+      boltT -= rdt;
+      if (boltT <= 0) {
+        boltT = lightningGap(wx.storm, Math.random());
+        thunderIn = 0.4 + Math.random() * 2.8;
+        if (wxOpen) {
+          boltGlow = 1;
+          if (!CALM_FLASH) post.flash(0xdfe6ff, 0.22 + 0.18 * Math.random());
+        }
+      }
+    }
+    if (thunderIn >= 0) {
+      thunderIn -= rdt;
+      if (thunderIn < 0) audio.thunder();
+    }
+    if (boltGlow > 0) {
+      boltGlow = Math.max(0, boltGlow - rdt * (CALM_FLASH ? 1.2 : 3.2));
+      hemi.intensity += boltGlow * boltGlow * (CALM_FLASH ? 0.35 : 1.1);
+    }
+    shared.wind.value += ((live ? 0.75 + wx.wind * 1.5 : 1) - shared.wind.value) * Math.min(1, rdt * 0.8);
+    if (requestedWeather === "live" && !menu) {
+      wxLineT -= rdt;
+      const label = weatherLabel(wxTo, !!CLIMATE[P.zone]?.cold);
+      if (label !== wxLabel && wxLineT <= 0) {
+        const line = weatherLine(wxLabel, label);
+        wxLabel = label;
+        if (line && wxOpen && mode === "play") { say(line); wxLineT = 45; }
+      }
+    } else wxLabel = weatherLabel(wx);
     const fog = scene.fog as THREE.FogExp2;
     fog.color.lerp(fogC, Math.min(1, rdt * 2));
     fog.density += (density - fog.density) * Math.min(1, rdt * 1.5);
     renderer.toneMappingExposure += (exposure - renderer.toneMappingExposure) * Math.min(1, rdt * 2);
-    sky.set({ sunDir, sunColor: sun.color, night: 1 - dayK, time: wallT(), cloud: 0.5 });
+    sky.set({ sunDir, sunColor: sun.color, night: 1 - dayK, time: wallT(), cloud: cover, storm: wx.storm });
     WATER.uWTime.value = wallT();
     WATER.uWSun.value.copy(sunDir);
     WATER.uWSunCol.value.copy(sun.color);
@@ -5237,12 +5322,23 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     nightGrade.vignette = Math.min(0.42, baseGrade.vignette + 0.1);
     nightGrade.bloom = baseGrade.bloom * 0.65;
     nightGrade.lift = -0.018;
-    post.setGrade(night > 0.35 ? nightGrade : baseGrade);
-    const weatherKind: WeatherKind = requestedWeather === "zone"
-      ? (P.zone === "keep" ? "rain" : "clear")
-      : requestedWeather;
-    weather.setWeather(weatherKind);
-    post.setWeatherGrade(weatherKind === "rain" ? { tint: profile.weatherTint, haze: profile.haze, lift: -profile.haze * 0.02 } : {});
+    const gradeNow = night > 0.35 ? nightGrade : baseGrade;
+    post.setGrade(gradeNow);
+    if (!live) {
+      // scripted runs: each zone's fixed air, as before WEATHER-01 (rain over the Keep, nothing elsewhere)
+      const weatherKind: WeatherKind = P.zone === "keep" ? "rain" : "clear";
+      weather.setWeather(weatherKind, 0.3, 0);
+      post.setWeatherGrade(weatherKind === "rain" ? { tint: profile.weatherTint, haze: profile.haze, lift: -profile.haze * 0.02 } : {});
+    } else {
+      const wet = wxOpen ? wx.precip : 0;
+      weather.setWeather(requestedWeather === "snow" || CLIMATE[P.zone]?.cold ? "snow" : "rain", wet, wx.wind);
+      // rain cools and flattens the grade it falls through (day or night), rather than replacing it
+      if (wet > 0.05) {
+        wxTint.setHex(gradeNow.tint);
+        wxTint.lerp(cA.copy(wxTint).multiply(wxCool).multiply(cB.setHex(profile.weatherTint)), Math.min(1, wet));
+        post.setWeatherGrade({ tint: wxTint.getHex(), lift: gradeNow.lift - 0.012 * wet });
+      } else post.setWeatherGrade({});
+    }
     const fx = mode === "play" || mode === "bag" || mode === "talk" || mode === "dead" || mode === "reward" || mode === "end" ? P.x : camera.position.x;
     const fz = mode === "play" || mode === "bag" || mode === "talk" || mode === "dead" || mode === "reward" || mode === "end" ? P.z : camera.position.z;
     const snap = quality === "high" ? 110 / 2048 : 68 / 1024;
@@ -6064,6 +6160,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         box: !flags.cookie && (P.zone === "castle" || P.zone === "over") ? (P.zone === "castle" ? (P.z > DUN.galleryZ1 - 10 ? 0.9 : 0.25) : Math.max(0, 1 - Math.hypot(P.x - 0, P.z - 170) / 40) * 0.5) : 0,
         boxRate: cookie ? cookie.boxRate : 1,
         indoor: ZONES[P.zone].indoor && !(P.zone === "castle" && P.z >= DUN.galleryZ1 + 4),
+        sky: requestedWeather === "zone" ? undefined : { rain: wx.precip, wind: wx.wind },
         ...(music = musicNow()),
         scene: { mode, zone: P.zone, region: region ?? "", indoor: ZONES[P.zone].indoor, boss: music.boss ?? musicIntroBoss() }, // AUD
       });
@@ -8186,8 +8283,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   window.__veyr = {
     /** test hooks: fix the gameplay random stream, and read back every player strike since load */
     seed: (n: number | null) => seedRng(n),
-    /** Batch 4 weather scaffold: grade + particles only; full weather rules land in Batch 7. */
-    setWeather: (kind: WeatherKind | "zone") => { requestedWeather = kind; },
+    /** WEATHER-01: "live" = the world's own changing sky, "zone" = each zone's fixed air (scripted runs), or hold one sky */
+    setWeather: (kind: WeatherLabel | "zone" | "live") => { requestedWeather = kind; },
+    /** the sky as drawn now: each part 0..1, its one-word label, and how many drops are on screen */
+    weather: () => ({ mode: requestedWeather, label: wxLabel, ...wx, drawn: weather.drawn(), wind: shared.wind.value, windK: wx.wind }),
     combatLog: () => combatLog.slice(),
     fixed: () => ({ fixed: FIXED, hold: HOLD, simMs }),
     /** with ?fixed=1&hold=1: run exactly n simulation frames, then stand still again */

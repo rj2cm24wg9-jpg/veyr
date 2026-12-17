@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Living weather
+
+- The sky now changes by itself: fair spells, cloud building over, rain, the odd thunderstorm, and mist at dawn. Each land has its own lean (the Mire is wet and misty, the Kingsroad drier and windier, the Black Keep never dries, no rain falls on the Wasteland's ash).
+- Cloud dims the sun, greys the sky and hides the stars; rain falls in proportion to the front and leans with the wind; grass and trees sway harder as the wind rises; mist thickens the air; lightning lights the land and the thunder follows a moment later. Rain is heard on the roof indoors, and birds and crickets fall quiet under it.
+- A short line tells you when the weather turns.
+- Everyone in a shared world sees the same weather. It is worked out from the world's day and hour, which the realm already shares, so nothing new is stored or sent.
+- With "reduce motion" set on the device, lightning does not flash the screen.
+- Scripted test and benchmark runs keep each zone's fixed air, so their captures stay comparable (`?weather=live` turns the changing sky on there).
+
 ### Trading and dropping between players (server side, switched off)
 
 - The realm can now move items between two players, and let a player put items on the ground for others. Every rule is checked on the server: both sides must accept the same version of the trade, any change to an offer clears both acceptances, and the items move together or not at all. Crowns trade like any other item. Soulbound items, keys and worn gear cannot change hands, and the limit of four healing items still holds.

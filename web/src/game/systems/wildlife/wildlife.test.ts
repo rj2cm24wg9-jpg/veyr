@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { WILD_STATES, apt, isCalm, makeBrain, noise, readWildSnap, think, wildSnap, type Brain, type Senses, type Threat } from "./brain.ts";
+import { CATCH, GUARD, RUSH, STALK, WILD_STATES, apt, danger, enter, isCalm, makeBrain, noise, readWildSnap, think, wildSnap, type Brain, type Senses, type Threat } from "./brain.ts";
 import { HABITATS, HARVEST, PROFILES, SERVER_CLAIM_SECONDS, SPECIES, WILD_LIMITS, cadence, isWild, type Species } from "./species.ts";
 import { admit, fits, place, respawnDelay, unseen, type Ground } from "./habitat.ts";
 import { Carcasses, emitHarvest, onHarvest, roll } from "./harvest.ts";
@@ -178,7 +178,7 @@ test("behaviour: a shadowing wolf never follows far from its den", () => {
 });
 
 test("behaviour: every state of the machine is reachable and has a stable network index", () => {
-  assert.deepEqual([...WILD_STATES], ["idle", "graze", "wander", "alert", "investigate", "flee", "hunt", "attack", "rest"]);
+  assert.deepEqual([...WILD_STATES], ["idle", "graze", "wander", "alert", "investigate", "flee", "hunt", "attack", "rest", "stalk", "feed"]);
   const seen = new Set<string>();
   for (const sp of SPECIES) {
     for (let seed = 1; seed < 40; seed++) {
@@ -188,7 +188,8 @@ test("behaviour: every state of the machine is reachable and has a stable networ
     }
   }
   // hunt and attack are entered by the foe's combat code (fight()); the rest by the brain alone
-  for (const s of WILD_STATES) if (s !== "attack") assert.ok(seen.has(s), "never reached " + s);
+  // stalk and feed need prey in sight (LIVING-01 tests below)
+  for (const s of WILD_STATES) if (s !== "attack" && s !== "stalk" && s !== "feed") assert.ok(seen.has(s), "never reached " + s);
 });
 
 // ------------------------------------------------------------------ spawning and population
@@ -429,6 +430,96 @@ test("regression: wild animals keep their old kinds' network places; the rabbit 
   const kinds = [...list.matchAll(/"([a-z_]+)"/g)].map((m) => m[1]);
   assert.equal(kinds[0], "wolf");
   assert.equal(kinds[6], "deer");
-  assert.equal(kinds[kinds.length - 1], "rabbit");
+  assert.equal(kinds[27], "rabbit");
+  // AI-02 appended the Warlord (it was missing, so its snapshots sent kind -1)
+  assert.equal(kinds[kinds.length - 1], "warlord");
   assert.equal(new Set(kinds).size, kinds.length);
+});
+
+// ------------------------------------------------------------------ LIVING-01: predators hunt prey
+test("living: a hungry wolf with prey in sight stalks it, creeping then rushing, and feeds on a catch", () => {
+  const r = seq(11);
+  const b = makeBrain("wolf", r);
+  b.hunger = 0;
+  enter(b, "idle", 5, "test");
+  let d = 24;
+  think(b, senses({ quarry: { x: d, z: 0, d } }), 0.2, r);
+  assert.equal(b.state, "stalk");
+  assert.equal(b.move, "goal");
+  assert.equal(b.run, false, "creeps while far off");
+  d = RUSH - 1;
+  think(b, senses({ quarry: { x: d, z: 0, d } }), 0.2, r);
+  assert.equal(b.run, true, "rushes once close");
+  d = CATCH - 0.2;
+  think(b, senses({ quarry: { x: d, z: 0, d } }), 0.2, r);
+  assert.equal(b.caught, true);
+  assert.equal(b.state, "feed");
+  assert.ok(b.hunger >= PROFILES.wolf.hunger![0], "fed: not hungry again for minutes");
+  think(b, senses(), 0.2, r);
+  assert.equal(b.caught, false, "the catch is signalled for one thought only");
+  assert.equal(b.move, "stay");
+});
+
+test("living: a wolf that is not hungry, is hurt, or has a player to mind leaves prey alone", () => {
+  const r = seq(12);
+  const q = { x: 10, z: 0, d: 10 };
+  const fed = makeBrain("wolf", r);
+  fed.hunger = 100;
+  assert.ok(!run(fed, senses({ quarry: q }), 30, r).includes("stalk"));
+  const hurt = makeBrain("wolf", r);
+  hurt.hunger = 0;
+  assert.ok(!run(hurt, senses({ quarry: q, hp: 0.3 }), 30, r).includes("stalk"));
+  const watched = makeBrain("wolf", r);
+  watched.hunger = 0;
+  const seen = run(watched, senses({ quarry: q, threat: at(8, 3) }), 10, r);
+  assert.ok(!seen.includes("stalk") || seen.indexOf("alert") > seen.indexOf("stalk"), seen.join(" > "));
+  assert.notEqual(watched.state, "stalk");
+});
+
+test("living: a stalk is given up after a while and the wolf does not try again at once", () => {
+  const r = seq(13);
+  const b = makeBrain("wolf", r);
+  b.hunger = 0;
+  enter(b, "idle", 5, "test");
+  const far = senses({ quarry: { x: 20, z: 0, d: 20 } });
+  think(b, far, 0.2, r);
+  assert.equal(b.state, "stalk");
+  run(b, far, STALK + 1, r);
+  assert.notEqual(b.state, "stalk");
+  assert.ok(b.hunger > 10, "a failed hunt leaves it waiting before the next");
+});
+
+test("living: a feeding wolf ignores a distant player but fights one who comes for its kill", () => {
+  const r = seq(14);
+  const b = makeBrain("wolf", r);
+  enter(b, "feed", 20, "test");
+  b.aware = 1;
+  think(b, senses({ threat: at(GUARD + 6, 1) }), 0.2, r);
+  assert.equal(b.state, "feed");
+  think(b, senses({ threat: at(GUARD - 2, 1) }), 0.2, r);
+  assert.equal(b.state, "hunt");
+  assert.equal(b.why, "guarding its kill");
+});
+
+test("living: prey bolt from a running wolf, and run away from the wolf rather than a farther player", () => {
+  const r = seq(15);
+  for (const sp of ["deer", "rabbit"] as const) {
+    const b = makeBrain(sp, r);
+    const wolf: Threat = { d: PROFILES[sp].flee - 1, x: -(PROFILES[sp].flee - 1), z: 0, speed: 6, hp: 1 };
+    const s = senses({ predator: wolf, threat: at(25, 1) });
+    think(b, s, 0.2, r);
+    assert.equal(b.state, "flee", sp);
+    assert.equal(b.why, "hunted");
+    assert.equal(danger(s), wolf);
+  }
+  // a wolf merely walking by at a distance is watched, not fled from at once
+  const calm = makeBrain("deer", r);
+  think(calm, senses({ predator: { d: 22, x: 22, z: 0, speed: 1, hp: 1 } }), 0.2, r);
+  assert.notEqual(calm.state, "flee");
+});
+
+test("living: the new states are appended to the network order, never inserted", () => {
+  assert.deepEqual(WILD_STATES.slice(0, 9), ["idle", "graze", "wander", "alert", "investigate", "flee", "hunt", "attack", "rest"]);
+  assert.deepEqual(WILD_STATES.slice(9), ["stalk", "feed"]);
+  assert.equal(isCalm("stalk"), false, "a stalking wolf updates every frame");
 });

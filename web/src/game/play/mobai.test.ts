@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   PROFILES, approachDist, assessDelay, attackGate, canTransition, chaseIntent, flankSide, meleeReach, pickAttack, pickTarget, profileOf, retreatDecision, retreatTime,
-  spacingPush, type StateName,
+  spacingPush, backTurned, cooldownRate, firstStrikeDelay, moraleOnDeath, noticeRange, retreatHeading, type StateName,
 } from "./mobai.ts";
 
 const STATES: StateName[] = ["idle", "chase", "tell", "active", "recover", "stagger", "flee", "dead", "return"];
@@ -132,4 +132,73 @@ test("target loss and reacquisition: sticky target, switches only when clearly n
   assert.equal(pickTarget(a, [b], self), b); // a is gone (dead or left the zone): reacquire
   assert.equal(pickTarget(a, [], self), null); // target lost, nobody to take
   assert.equal(pickTarget(a, [a], self), a);
+});
+
+// ------------------------------------------------------------------ AI-02: personalities
+test("AI-02: every kind that fights has its own profile, and the personalities differ in kind, not only in speed", () => {
+  for (const k of ["redcap", "warlord", "boar", "drowned", "zombie", "skeleton", "crypt_dead", "croc"]) assert.notEqual(profileOf(k), profileOf("no_such_kind"), k);
+  assert.ok(profileOf("croc").ambush > 0 && profileOf("bandit").ambush === 0);
+  assert.equal(profileOf("drowned").maxAttackers, 3);
+  assert.equal(profileOf("redcap").maxAttackers, 1);
+  assert.ok(profileOf("goblin").opportunist > profileOf("soldier").opportunist);
+  assert.equal(profileOf("soldier").opportunist, 0, "a deliberate fighter does not rush a turned back");
+  for (const p of Object.values(PROFILES)) assert.ok(p.opportunist >= 0 && p.opportunist <= 1 && p.ambush >= 0);
+});
+
+test("AI-02: backTurned reads the target's facing; an opportunist's cooldown runs faster only from behind, and never more than 2.5x", () => {
+  const facingPlusZ = { x: 0, z: 0, yaw: 0 };
+  assert.equal(backTurned(facingPlusZ, { x: 0, z: -3 }), true);
+  assert.equal(backTurned(facingPlusZ, { x: 0, z: 3 }), false);
+  assert.equal(backTurned(facingPlusZ, { x: 3, z: 0 }), false, "the flank is not the back");
+  assert.equal(backTurned(facingPlusZ, { x: 0, z: 0 }), false);
+  assert.equal(backTurned({ x: 0, z: 0, yaw: Math.PI }, { x: 0, z: 3 }), true);
+  const goblin = profileOf("goblin"), soldier = profileOf("soldier");
+  assert.equal(cooldownRate(goblin, false), 1);
+  assert.ok(cooldownRate(goblin, true) > 1 && cooldownRate(goblin, true) <= 2.5);
+  assert.equal(cooldownRate(soldier, true), 1);
+  for (const p of Object.values(PROFILES)) assert.ok(cooldownRate(p, true) <= 2.5);
+});
+
+test("AI-02: an ambusher waits until its prey is close and then springs; others notice at range and size it up", () => {
+  const croc = profileOf("croc"), bandit = profileOf("bandit");
+  assert.equal(noticeRange(croc, 9), 5);
+  assert.equal(noticeRange(croc, 3), 3, "never wider than the kind's own aggro");
+  assert.equal(noticeRange(bandit, 14), 14);
+  assert.ok(firstStrikeDelay(croc, 0.9) < 0.2);
+  for (const roll of [0, 0.5, 1]) assert.ok(firstStrikeDelay(bandit, roll) >= 0.4, "everything else still gives a first beat");
+});
+
+test("AI-02: a regrouping foe falls back toward its friends, but never through its target; a loner runs straight away", () => {
+  const self = { x: 0, z: 0 }, target = { x: 0, z: -3 };
+  const straight = retreatHeading(self, target, [{ x: 6, z: 4 }], false);
+  assert.ok(Math.abs(straight.x) < 1e-9 && straight.z > 0);
+  const bent = retreatHeading(self, target, [{ x: 6, z: 4 }], true);
+  assert.ok(bent.x > 0.3 && bent.z > 0, JSON.stringify(bent));
+  // friends on the far side of the target: no refuge there
+  const through = retreatHeading(self, target, [{ x: 0, z: -8 }], true);
+  assert.ok(Math.abs(through.x) < 1e-9 && through.z > 0);
+  // already among them: just away
+  assert.deepEqual(retreatHeading(self, target, [{ x: 0.5, z: 0.5 }], true), retreatHeading(self, target, [], true));
+  // whatever the layout it never heads into the target
+  for (let i = 0; i < 50; i++) {
+    const a = { x: Math.cos(i) * 7, z: Math.sin(i) * 7 };
+    const h = retreatHeading(self, target, [a], true);
+    assert.ok(h.x * 0 + h.z * 1 > -0.6 * Math.hypot(h.x, h.z), `heads at the target for ally ${JSON.stringify(a)}`);
+  }
+});
+
+test("AI-02: followers lose heart when their leader falls near them: goblins rout, the raised dead falter; once, and never mid-blow", () => {
+  const base = { d: 6, state: "chase" as const, used: false, roll: 0.5 };
+  assert.equal(moraleOnDeath({ ...base, profile: profileOf("goblin"), fallen: "warlord" }).kind, "rout");
+  assert.equal(moraleOnDeath({ ...base, profile: profileOf("goblin"), fallen: "redcap" }).kind, "rout");
+  assert.equal(moraleOnDeath({ ...base, profile: profileOf("bandit"), fallen: "deserter" }).kind, "rout");
+  assert.equal(moraleOnDeath({ ...base, profile: profileOf("skeleton"), fallen: "necromancer" }).kind, "falter");
+  assert.equal(moraleOnDeath({ ...base, profile: profileOf("zombie"), fallen: "necromancer" }).kind, "falter");
+  assert.equal(moraleOnDeath({ ...base, profile: profileOf("goblin"), fallen: "goblin" }).kind, "none", "an equal falling is no rout");
+  assert.equal(moraleOnDeath({ ...base, profile: profileOf("soldier"), fallen: "warlord" }).kind, "none");
+  assert.equal(moraleOnDeath({ ...base, d: 20, profile: profileOf("goblin"), fallen: "warlord" }).kind, "none", "too far to see");
+  assert.equal(moraleOnDeath({ ...base, used: true, profile: profileOf("goblin"), fallen: "warlord" }).kind, "none");
+  for (const st of ["tell", "active", "dead", "return"] as const) assert.equal(moraleOnDeath({ ...base, state: st, profile: profileOf("goblin"), fallen: "warlord" }).kind, "none", st);
+  const m = moraleOnDeath({ ...base, profile: profileOf("goblin"), fallen: "warlord" });
+  assert.ok(m.kind === "rout" && m.t >= 2.4 && m.t <= 3.8 && canTransition("chase", "flee"));
 });

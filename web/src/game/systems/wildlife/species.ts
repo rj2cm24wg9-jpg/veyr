@@ -45,6 +45,9 @@ export type Profile = {
   territory?: number;
   /** predators: a lone animal shadows a threat at about this range instead of closing in */
   shadow?: number;
+  /** predators (LIVING-01): seconds between going after prey [min, max], and how long it feeds on a kill */
+  hunger?: [number, number];
+  feed?: [number, number];
 };
 
 /** Behaviour tuning. Sight and speeds are in metres and the foe's own speed units. */
@@ -60,7 +63,7 @@ export const PROFILES: Record<Species, Profile> = {
   wolf: {
     sight: 30, wary: 0.7, panic: 0, flee: 0, safe: 40, roam: 7, kin: 16, walk: 0.8,
     graze: [4, 8], wander: [4, 8], idle: [3, 6], rest: [16, 30], alert: [1.4, 2.4], run: [3, 4],
-    territory: 20, shadow: 13,
+    territory: 20, shadow: 13, hunger: [150, 300], feed: [14, 22],
   },
 };
 

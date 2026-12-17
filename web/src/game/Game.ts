@@ -1647,6 +1647,20 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       return horse ? new THREE.Vector3(horse.x, 0, horse.z) : dun.anchors.nurseryDoor;
     }
     if (step.k === "flag" && step.flag === "gate" && world) return P.zone === "over" ? world.anchors.gate : wayTo("over");
+    // a hunt points at the nearest of its quarry still standing in this land (none here: no marker, the words say where)
+    if (step.k === "kill" && step.kind) {
+      let best: Mob | null = null;
+      let bd = 1e9;
+      for (const m of mobs) {
+        if (!m.alive || m.zone !== P.zone || m.kind !== step.kind) continue;
+        const d = Math.hypot(m.x - P.x, m.z - P.z);
+        if (d < bd) {
+          bd = d;
+          best = m;
+        }
+      }
+      return best ? new THREE.Vector3(best.x, 0, best.z) : null;
+    }
     if (step.npc) {
       const n = npcs.find((x) => x.def.id === step.npc);
       if (n) return n.zone === P.zone ? new THREE.Vector3(n.x, 0, n.z) : wayTo(n.zone);

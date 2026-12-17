@@ -5,10 +5,12 @@
 // being gathered, and crafts go through the realm's vm_craft as the bag's Craft button does.
 //   npm run mp:build && node scripts/starter-flow.mjs
 import assert from "node:assert/strict";
-import { launch, newPlayer, startStack, until } from "./mp/driver.mjs";
+import { launch, newPlayer, startStack, until as untilRaw } from "./mp/driver.mjs";
 import { ZONES } from "../src/game/data/zones.ts";
 
 const log = (...a) => console.error("STARTER", ...a);
+/** The value once it is truthy, or false when the time is up. */
+const until = async (fn, o) => { const r = await untilRaw(fn, o); return r.ok ? r.value : false; };
 const stack = await startStack();
 const browser = await launch();
 let failed = false;
@@ -54,8 +56,11 @@ try {
   for (let n = 1; n <= 5; n++) {
     const wolf = await until(async () => (await p.V("zoneMobs", "over")).find((m) => m.k === "wolf" && m.alive) ?? false, { timeout: 60000, every: 500 });
     assert.ok(wolf, "a wolf to fight, number " + n);
-    await p.teleport("over", wolf.x - ZONES.over.ox + 1.5, wolf.z);
     const before = (await obj()).sub;
+    const mark = (await obj()).at;
+    assert.ok(mark, "the objective marks a living wolf");
+    assert.ok(Math.hypot(mark.x - wolf.x, mark.z - wolf.z) < 80, "and it is one in this forest");
+    await p.teleport("over", mark.x - ZONES.over.ox + 1.5, mark.z);
     const dead = await until(async () => { await p.V("hitMob", "wolf", 40); return (await obj()).sub !== before || /Tell Sera/.test((await obj()).text); }, { timeout: 60000, every: 400 });
     assert.ok(dead, `wolf ${n} counted (objective stayed at "${before}")`);
     log("wolf", n, "→", (await obj()).sub);

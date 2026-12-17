@@ -41,9 +41,10 @@ test("the held entries reserve their item ids, the bow in the left hand", () => 
   assert.equal(resolveWeapons01Held({ id: "wpn_ash_staff" }), staff);
   assert.equal(bow.hand, "L");
   assert.equal(staff.hand, undefined);
-  // the item rows belong to the server lane (seed.sql); none is invented here, so nothing is claimed twice
+  // the bow's item row still belongs to the server lane (seed.sql) and is not invented here;
+  // the staff's row has since landed with the staff tiers, as a staff
   assert.equal(ITEMS.wpn_hunting_bow, undefined);
-  assert.equal(ITEMS.wpn_ash_staff, undefined);
+  assert.equal(ITEMS.wpn_ash_staff?.family, "staff");
 });
 
 test("Game.ts hands the bow to the left grip and passes the style to the pose", () => {

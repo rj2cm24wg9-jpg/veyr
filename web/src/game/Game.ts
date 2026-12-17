@@ -81,6 +81,7 @@ import "./play/bosses/index";
 import type { Env, HurtOpts, PlayerState } from "./play/env";
 import { MOBS, Mob, type MobKind, type MobSnap } from "./play/mobs";
 import { NPCS, Npc, VOSS_NPCS, npcQuality, type NpcDef } from "./play/npcs";
+import { ambientRemark, newTalkMemory, nextLine } from "./play/npc-dialogue";
 import { Crowd, CROWD_BUDGET, crowdSpots } from "./play/crowd";
 import { setNpcRenderer } from "./engine/npcdress";
 import { KINGDOM_NPCS } from "./world/zones/kingdom_npcs";
@@ -1188,6 +1189,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const remarked: Record<string, string> = {};
   /** villagers who have already passed on a rumour this session */
   const gossiped = new Set<string>();
+  /** NPC-02: where each villager is in their lines, and what they last said about the moment */
+  const talkMem = newTalkMemory();
   /** the cold open: a brand-new solo character meets a dead knight on the Kingsroad, loses, and wakes in Hearthfen */
   let cold: { mob: Mob; t: number; x: number; z: number } | null = null;
   let coldDue = false;
@@ -3646,7 +3649,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
     }
     const L = MORE_LINES;
-    const pick = (a: string[]) => [a[Math.floor(Math.random() * a.length)]];
+    // NPC-02: a villager works through their lines before repeating one, and never says the same one twice running
+    const pick = (a: string[]) => [nextLine(talkMem, id, a)];
     let lines: string[];
     let end: (() => void) | undefined;
     let trades = false;
@@ -3701,9 +3705,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     // people notice what the March has made of you, once per change
     if (!end && lines.length === 1) {
       const r = remark(marksView({ c: markCodex(), deaths }));
+      let r2: string | null;
       if (r && remarked[id] !== r.key) {
         remarked[id] = r.key;
         lines = [r.line, ...lines];
+      } else if ((r2 = ambientRemark(talkMem, id, { hour, weather: wxLabel, hurt: P.hp < P.maxHp / 3, roofed: !!WX_LAND[P.zone] || !!dun }))) {
+        // NPC-02: or they say something about the hour, the sky or the state of you, once per change
+        lines = [r2, ...lines];
       } else if (!gossiped.has(id)) {
         // otherwise they pass on one rumour of a hidden place, kept in the Journal
         const rid = nextRumour(P.zone, codex.r, placeFound);

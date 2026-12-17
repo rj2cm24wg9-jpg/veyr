@@ -6,6 +6,7 @@
 
 - Taking The Grave King from Brother Caldus no longer tells you to "go down into the Wasteland" (you are standing in it) and then to "find the living priest" (you are speaking to him). The talk carries straight on and the objective moves to the road's dead.
 - "Open the bone gate" now marks the Grave Confessor. Other steps that end when a named foe falls (the kennel master, the armoury captain) mark that foe the same way, or the road toward its land.
+
 ### Deadeye: the archer's Mark
 
 - A new Mark, Deadeye, is earned by landing arrows on foes (40, 160 and 420 arrows for ranks I to III). Each rank makes arrows land harder: 5%, 10%, then 15%.

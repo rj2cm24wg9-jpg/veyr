@@ -1,5 +1,13 @@
 # Development log
 
+## CH2-01: the Wasteland's opening and the bone gate marker (17 Dec)
+
+- Found by playing Chapter II on the local realm (`web/scripts/chapter2-flow.mjs`, new): a character with Chapter I done goes down from the Keep and follows the objective to the Grave King's door.
+- `q_wasteland` opens with "reach waste" then "talk caldus", but Caldus gives it in the Wasteland, so the player was sent to find the man in front of them. `carriesOn()` (`systems/quests.ts`) recognises that shape; `Game.ts` reopens the talk once the realm has moved the quest to the talk step. Client only: quest definitions and the seed are unchanged. Only `q_wasteland` has the shape today (`quests-carry.test.ts`).
+- `stepTarget()` now resolves a flag step through `WORLD_FLAGS.needsMob` to the foe (or its spawn, or the way to its land).
+- `/dev/story` on the local dev server (test harness only) starts a character with named quests done and some experience.
+- Checked: 1509 tests, 0 fail; tsc; build; chapter2-flow 6 beats; starter-flow 13 beats.
+
 ## 2026-10-06 — T001 Repository audit
 
 - Task: T001
@@ -697,6 +705,15 @@
 - **Client.** `web/src/net/exchange.ts`: typed calls (`Exchange`) and two pure helpers (`offerWith`, `canAccept`). Not yet used by the game.
 - **Database.** Additive: three tables, fourteen functions, eight of them in the client API list (`schema.sql`, `REALM_API`, and the grant lists of the five migrations that carry one). `migrations/MP-60_trading.sql` carries the section word for word for the live realm; it has NOT been applied. Turning it on is a second, separate step (one `vm_config` row).
 - **Checks.** `server/exchange.test.mjs` (15) and `src/net/exchange.test.ts` (4). PGlite is one connection, so simultaneous calls are tested back to back; true concurrency rests on the row locks and is not exercised by a test.
+## 2026-12-16 — GFX-01: ground surface, Lanternvein Mine cave, Grave King regalia
+
+- **Task:** owner brief "complete graphics and quality overhaul", stage one. Roadmap M5 (terrain surface), Vision Backlog #9/#15 (caves, underground discoveries), #16 (bosses).
+- **Files:** `web/src/game/engine/ground.ts` (+test), `engine/terrain.ts`, `world/cave.ts`, `world/caveField.ts`, `world/mineLayout.ts` (+test), `world/zones/mine.ts`, `data/explore.ts`, `engine/models.ts` (`ModelActor.regalia`), `play/bosses/graveking.ts`, `web/scripts/cave01/make_cave_kit.py`, `web/scripts/boss01/make_graveking_regalia.py`, `web/scripts/vq/look.mjs`, three GLBs in `web/public/models`, `Docs/art/ASSET_REGISTER.csv`.
+- **What changed:** see CHANGELOG. The mine no longer uses MarchingCubes; the shell is two meshes plus two merged dressing meshes and one water mesh. The walkable mask keeps the old workings exactly and adds the lake and the hollow (client side, inside the zone bounds).
+- **Blender:** 4.2.3 LTS, headless, from download.blender.org (TOOLCHAIN.md names 5.3.0; the scripts use nothing newer than 4.2).
+- **Tests:** `npm test` 1142 tests, 1140 pass, 1 skipped. The one failure, `engine/bowstaff.test.ts` "the held entries reserve their item ids", fails the same way on `main` without these changes. `check-assets`: 340 files, 0 failures. `tsc` and `vite build` clean.
+- **Not verified:** the rebuilt mine and the dressed Grave King were not seen running in the game. The headless capture harness stopped getting past the character list in this session (it does the same on the build without these changes), so the evidence is the tests, the type check, the build, the asset gate and a Blender preview render of the regalia on the rig.
+- **Not done:** no frame-time numbers (the bench was not rerun); Low tier is still over budget outdoors; D27 (Grave King concept approval) is still open, and the regalia is an interim dress on the existing rig, not the final model; VFX, UI and tier work from the brief are not started.
 
 ## 2026-12-17 — STARTER-01: the first twenty minutes
 

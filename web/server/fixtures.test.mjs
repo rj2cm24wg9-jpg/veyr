@@ -210,14 +210,23 @@ test("an old solo backup defaults to an empty plot; plot, bed and chest round-tr
   const chest = snapPiece("chest", PLOT.x + 1, actor.z, 0);
   const bed = snapPiece("bed", PLOT.x + 3, actor.z, 0);
   const fence = snapPiece("fence", PLOT.x + 1, PLOT.z, 0);
-  await mutate({ type: "place", piece: chest });
+  // The server has no terrain: every place carries the client's 5 sampled
+  // heights (flat here — this fixture has no heightfield). A place with
+  // missing, self-admitted-uneven or absurd samples is refused and takes
+  // no materials.
+  const flat = [0, 0, 0, 0, 0];
+  await assert.rejects(mutate({ type: "place", piece: chest }), /Terrain check missing/);
+  await assert.rejects(mutate({ type: "place", piece: chest, terrain: [0, 0, 0, 0, 5] }), /uneven/);
+  await assert.rejects(mutate({ type: "place", piece: chest, terrain: [0, 0, 0, 0, 100] }), /not possible/);
+  assert.equal(await wood(), start);
+  await mutate({ type: "place", piece: chest, terrain: flat });
   assert.equal(await wood(), start - 4);
-  await assert.rejects(mutate({ type: "place", piece: chest }), /occupied/);
+  await assert.rejects(mutate({ type: "place", piece: chest, terrain: flat }), /occupied/);
   assert.equal(await wood(), start - 4);
-  await mutate({ type: "place", piece: fence });
+  await mutate({ type: "place", piece: fence, terrain: flat });
   await mutate({ type: "remove", key: pieceKey(fence) });
   assert.equal(await wood(), start - 5);
-  await mutate({ type: "place", piece: bed });
+  await mutate({ type: "place", piece: bed, terrain: flat });
   await mutate({ type: "rest", key: pieceKey(bed) });
   await mutate({ type: "deposit", key: pieceKey(chest), id: "mat_wood" });
   await assert.rejects(mutate({ type: "remove", key: pieceKey(chest) }), /Empty the chest/);
@@ -247,12 +256,13 @@ test("solo station tiers, chest ingredients and crafted items survive a backup; 
   const alchemy = snapPiece("base_alchemy", actor.x - 1, actor.z + 2, 0);
   for (const def of ["mat_wood", "mat_stone", "mat_copper", "mat_iron", "mat_coal", "herb_marigold", "mat_fibre"]) await fund(def, 20);
   await assert.rejects(craft("recipe_home_blade"), /Home Forge/);
-  await mutate({ type: "place", piece: { ...forge, tier: 2 } });
+  const flat = [0, 0, 0, 0, 0];
+  await mutate({ type: "place", piece: { ...forge, tier: 2 }, terrain: flat });
   assert.equal(pieceTier((await loadHomestead(pg, id)).pieces[0]), 1);
   await mutate({ type: "upgrade", key: pieceKey(forge) });
   await assert.rejects(mutate({ type: "upgrade", key: pieceKey(forge) }), /already at tier 2/);
-  await mutate({ type: "place", piece: chest });
-  await mutate({ type: "place", piece: alchemy });
+  await mutate({ type: "place", piece: chest, terrain: flat });
+  await mutate({ type: "place", piece: alchemy, terrain: flat });
   for (let i = 0; i < 4; i++) await mutate({ type: "deposit", key: pieceKey(chest), id: "mat_copper" });
   await pg.query("delete from vm_items where character_id = $1 and def = 'mat_copper'", [id]);
   const blade = await craft("recipe_home_blade");

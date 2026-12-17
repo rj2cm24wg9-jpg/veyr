@@ -162,6 +162,21 @@ export function npcBusiness(book: QuestBook, npc: string, level: number, ctx: Qu
   return waiting ?? null;
 }
 
+/**
+ * A quest that opens by sending the player to its own giver ("go there", then "find them and talk"): the
+ * index of that talk step, when every step before it is a "reach" the given zone already answers. The giver
+ * is standing in front of the player when the quest is taken, so the talk carries straight on instead of
+ * asking them to find someone they are speaking to. Null for every other quest.
+ */
+export function carriesOn(q: QuestDef, giverZone: string | null): number | null {
+  for (let i = 0; i < q.steps.length; i++) {
+    const step = q.steps[i];
+    if (step.k === "talk") return i > 0 && step.npc === q.giver ? i : null;
+    if (step.k !== "reach" || !giverZone || step.zone !== giverZone || step.x !== undefined) return null;
+  }
+  return null;
+}
+
 /** The quest the HUD follows: the first live main quest, else the first live side quest. */
 export function tracked(book: QuestBook, content = 2): QuestDef | null {
   for (const q of QUESTS) if (q.main && questOpen(q, content) && isActive(book, q.id)) return q;

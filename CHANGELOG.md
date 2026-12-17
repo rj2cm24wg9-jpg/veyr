@@ -9,6 +9,11 @@
 - Hunt objectives now mark the nearest living quarry in the land you are in.
 - A felled wild animal counts for a hunt once its carcass is dressed. The objective now says so and marks the carcass while one is waiting ("Dress the wolf"), so the counter no longer seems stuck.
 
+### Dusk and dawn
+
+- Sunset and sunrise no longer jump. The blue night look now comes in gradually as the sun goes under instead of switching on while the sun is still up, so a lit sunset stays lit on Medium and High.
+- Stars, street lamps and forest light shafts fade in from nothing instead of appearing part-lit.
+
 ### Sky glare and Wasteland haze
 
 - Looking toward the sun no longer washes the screen white: the sky's brightness now rolls off above the sun's glow, the daytime halo is narrower, and bloom and light shafts take in less of the sky.

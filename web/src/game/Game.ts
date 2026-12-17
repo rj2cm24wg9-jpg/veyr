@@ -5281,6 +5281,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let windowMesh: THREE.Mesh | undefined;
   let windowMeshSearched = false;
   const nightGrade = { ...DEFAULT_GRADE };
+  const blendGrade = { ...DEFAULT_GRADE };
   let lightCands: { p: THREE.Vector3; fire: boolean }[] = [];
   let lightCandsT = -1;
   let lightCandsX = 0;
@@ -5463,7 +5464,18 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     nightGrade.vignette = Math.min(0.42, baseGrade.vignette + 0.1);
     nightGrade.bloom = baseGrade.bloom * 0.65;
     nightGrade.lift = -0.018;
-    const gradeNow = night > 0.35 ? nightGrade : baseGrade;
+    // Blend into the night grade across twilight instead of switching it at one instant. The old switch
+    // (night > 0.35) put the full blue night grade on at about 19:05 and held it until 06:20, while the sun
+    // was still 5 degrees up: on Medium and High a lit sunset measured almost as dark as midnight. It now
+    // starts at the sunset key (night 0.5, sun 3 degrees up) and is complete when the sun is 4 degrees under.
+    const ng = THREE.MathUtils.smoothstep(night, 0.5, 1);
+    blendGrade.tint = cA.setHex(baseGrade.tint).lerp(cB.setHex(nightGrade.tint), ng).getHex();
+    blendGrade.sat = THREE.MathUtils.lerp(baseGrade.sat, nightGrade.sat, ng);
+    blendGrade.contrast = THREE.MathUtils.lerp(baseGrade.contrast, nightGrade.contrast, ng);
+    blendGrade.vignette = THREE.MathUtils.lerp(baseGrade.vignette, nightGrade.vignette, ng);
+    blendGrade.bloom = THREE.MathUtils.lerp(baseGrade.bloom, nightGrade.bloom, ng);
+    blendGrade.lift = THREE.MathUtils.lerp(baseGrade.lift, nightGrade.lift, ng);
+    const gradeNow = blendGrade;
     post.setGrade(gradeNow);
     if (!live) {
       // scripted runs: each zone's fixed air, as before WEATHER-01 (rain over the Keep, nothing elsewhere)
@@ -5495,7 +5507,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (windowMesh) (windowMesh.material as THREE.MeshLambertMaterial).emissiveIntensity = 0.15 + night * 1.6;
     for (const s of world.shafts) s.visible = P.zone === "over" && dayK > 0.5 && quality !== "low";
     (world.shafts[0]?.material as THREE.MeshBasicMaterial | undefined)?.opacity !== undefined &&
-      ((world.shafts[0].material as THREE.MeshBasicMaterial).opacity = 0.1 * dayK * (reg === "forest" ? 1 : 0.5));
+      // fades from zero where the shafts appear (dayK 0.5), so they do not pop in at a fixed hour
+      ((world.shafts[0].material as THREE.MeshBasicMaterial).opacity = 0.1 * THREE.MathUtils.smoothstep(dayK, 0.5, 0.8) * (reg === "forest" ? 1 : 0.5));
     const litBoss = zoneBoss();
     const bossLit = litBoss && litBoss.stageLight && litBoss.active && litBoss.st !== "dead";
     stage.intensity += ((bossLit ? 60 : 0) - stage.intensity) * Math.min(1, rdt * 2);
@@ -5535,7 +5548,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       l.position.copy(c.p);
       l.color.setHex(c.fire ? 0xff8a40 : 0xffb060);
       const flick = 0.85 + Math.sin(tnow * 11 + k * 3) * 0.08 + Math.sin(tnow * 23 + k) * 0.06;
-      l.intensity = (c.fire ? (ZONES[P.zone].indoor ? 14 : 9 + night * 8) : 10 * night) * flick;
+      // lamps join the list at night 0.3; their light rises from zero there instead of switching on at 3
+      l.intensity = (c.fire ? (ZONES[P.zone].indoor ? 14 : 9 + night * 8) : 10 * THREE.MathUtils.smoothstep(night, 0.3, 0.7)) * flick;
       l.distance = c.fire ? 14 : 12;
     });
   }

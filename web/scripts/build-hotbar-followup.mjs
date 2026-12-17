@@ -108,7 +108,9 @@ try {
   await panel.waitFor();
   assert.equal(await builderCount(page), "1", "piece did not survive the homestead reload hook");
   await page.keyboard.press("Escape");
-  await page.waitForTimeout(3000); // let the solo snapshot write to the device
+  // let the solo snapshot write to the device: it starts 1.5 s after the last change and is one whole-database dump,
+  // which takes several seconds on the software renderer (3 s lost the piece here, 30 s kept it; smoke.mjs waits for the same reason)
+  await page.waitForTimeout(Number(arg("save-wait", "20")) * 1000);
   log("reloading page");
   await page.reload();
   await page.waitForSelector(".vm-title");

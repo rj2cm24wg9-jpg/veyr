@@ -106,6 +106,7 @@ import { BEASTS, DEEDS, TIPS, freshCodex, loadCodex, nextTip, saveCodex, type Co
 import { REMATCH, RUMOURS, rematchCrowns, cardView, charmKey, charms, trophies, trophyLines, nextRumour, placesView, remark, studyNext, studyNotes, studyRank } from "./data/renown.ts";
 import type { Card, Charm, PlaceView } from "./data/renown.ts";
 import { emberCast, emberDamage } from "./systems/combat/staff.ts";
+import { craftLines, starterBeat } from "./systems/starter.ts";
 import { Coach, readCoach, type CoachEvent } from "./systems/combat/coach.ts";
 import { MARKS, RANK_NAMES, makerHeal, makerReconcile, markBonuses, markBoon, markRank, markVs, marksView, type MarkView } from "./data/marks.ts";
 import { BUILD, BUILD_LIMIT, PLOT, emptyHomestead, homesteadBed, pieceKey, pieceKinds, piecePoint, pointInPlot, piecesNear, pieceTier, placementIssue, price, removalIssue, snapPiece, storageOf, terrainIssue, type BuildAction, type Piece, type PieceKind } from "./systems/homestead";
@@ -1688,7 +1689,34 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   function objective(): { text: string; sub: string; at: THREE.Vector3 | null } {
     if (!world) return { text: "", sub: "", at: null };
-    const q = online ? tracked(quests, questContent()) : null;
+    const nearestNode = (match: (n: NodeDef) => boolean) => {
+      let best: NodeDef | null = null;
+      let bd = 1e9;
+      for (const n of world!.nodes)
+        if (!n.seam && match(n) && nodeLeft(n) > 0) {
+          const d = Math.hypot(n.x - P.x, n.z - P.z);
+          if (d < bd) {
+            bd = d;
+            best = n;
+          }
+        }
+      return best ? new THREE.Vector3(best.x, 0, best.z) : null;
+    };
+    // the first twenty minutes: Hearthfen's own work, in order, before the castle (systems/starter.ts)
+    const beat = online ? starterBeat(quests, questCtx()) : null;
+    if (beat?.kind === "talk") {
+      const g = giverAt(beat.npc);
+      const why = beat.id === "sera" ? "By the north stakes. Wolves, and a first real fight." : "At her forge. She wants copper, and she pays in iron sense.";
+      return { text: `Speak to ${g?.name ?? "them"}`, sub: why, at: g?.at ?? null };
+    }
+    if (beat?.kind === "craft") {
+      const st = STATIONS.find((x) => x.kind === beat.station && x.zone === "over");
+      const missing = beat.need.find((n) => n.have < n.n);
+      const sw = st ? toWorld("over", st.x, st.z) : null;
+      const at = missing ? nearestNode((n) => n.item === missing.id) : sw ? new THREE.Vector3(sw.x, 0, sw.z) : null;
+      return { ...craftLines(beat, st?.name ?? "the bench"), at };
+    }
+    const q = online ? (beat ? beat.quest : tracked(quests, questContent())) : null;
     if (q) {
       const st = quests[q.id];
       const step = q.steps[st.s];
@@ -1702,23 +1730,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const a = world.anchors;
     const tanic = npcs.find((n) => n.def.id === "tanic");
     const tanicAt = tanic ? new THREE.Vector3(tanic.x, 0, tanic.z) : a.tanicDoor;
-    const nearestNode = (kind: string) => {
-      let best: NodeDef | null = null;
-      let bd = 1e9;
-      for (const n of world!.nodes)
-        if (!n.seam && n.kind === kind && nodeLeft(n) > 0) {
-          const d = Math.hypot(n.x - P.x, n.z - P.z);
-          if (d < bd) {
-            bd = d;
-            best = n;
-          }
-        }
-      return best ? new THREE.Vector3(best.x, 0, best.z) : null;
-    };
     if (!flags.talked) return { text: "Speak to Tanic", sub: "Workshop lane, west of the bell", at: tanicAt };
     if (!hasEdge()) {
-      if (countOf(items, "mat_flint") < 2) return { text: "Gather flint", sub: `Creek banks, north of the palisade · ${countOf(items, "mat_flint")}/2`, at: nearestNode("flint") };
-      if (countOf(items, "mat_wood") < 1) return { text: "Gather wood", sub: "A fallen limb by the forest path", at: nearestNode("wood") };
+      if (countOf(items, "mat_flint") < 2) return { text: "Gather flint", sub: `Creek banks, north of the palisade · ${countOf(items, "mat_flint")}/2`, at: nearestNode((n) => n.kind === "flint") };
+      if (countOf(items, "mat_wood") < 1) return { text: "Gather wood", sub: "A fallen limb by the forest path", at: nearestNode((n) => n.kind === "wood") };
       return { text: "Craft a Stone Knife", sub: "Open the bag → Craft. No bench needed.", at: null };
     }
     if (!flags.ember) return { text: "Show Tanic your knife", sub: "Workshop lane", at: tanicAt };

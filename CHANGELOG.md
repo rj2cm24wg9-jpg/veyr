@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Chapter II: Caldus and the bone gate
+
+- Taking The Grave King from Brother Caldus no longer tells you to "go down into the Wasteland" (you are standing in it) and then to "find the living priest" (you are speaking to him). The talk carries straight on and the objective moves to the road's dead.
+- "Open the bone gate" now marks the Grave Confessor. Other steps that end when a named foe falls (the kennel master, the armoury captain) mark that foe the same way, or the road toward its land.
+
 ### The first twenty minutes: Hearthfen before the castle
 
 - After Tanic has seen your knife, the objective no longer sends a new character straight to Cookie's Castle. It leads them through what Hearthfen already offers, one thing at a time: Sera's wolves (the first real fight), a Stone Pick at the workbench, Mara's copper, then a Copper Sword at her forge. Then it points at the castle. The castle road is never shut; a character who is already well armed, has found the castle, has left Hearthfen's land or is level 5 gets the old objective.

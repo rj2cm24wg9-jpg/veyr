@@ -1,8 +1,8 @@
 import * as THREE from "three";
 import { tag } from "./tag";
 import { clamp, distToPolyline, fbm, lerp, smoothstep } from "./noise";
-import { detailTex } from "./textures";
 import { painted } from "./kit";
+import { groundy, splatOf } from "./ground";
 import {
   BOUNDS, CASTLE_DOOR, CLEARINGS, CREEK, DUN_X, GATE, HILL, PATH_CAMP, PATH_EAST, PATH_MAIN, PATH_SHRINE, RIVER, VILLAGE,
 } from "../world/layout";
@@ -109,6 +109,7 @@ export function buildTerrain(): Terrain {
   const waters = new Float32Array(nx * nz);
   const pos = new Float32Array(nx * nz * 3);
   const col = new Float32Array(nx * nz * 3);
+  const splat = new Float32Array(nx * nz * 3);
   const uv = new Float32Array(nx * nz * 2);
   const samples: Sample[] = [];
   for (let j = 0; j < nz; j++)
@@ -170,6 +171,7 @@ export function buildTerrain(): Terrain {
       col[k * 3] = c.r;
       col[k * 3 + 1] = c.g;
       col[k * 3 + 2] = c.b;
+      splat.set(splatOf(c.r, c.g, c.b, slope, clamp(dirt, 0, 1), wet), k * 3);
     }
 
   const idx: number[] = [];
@@ -185,10 +187,10 @@ export function buildTerrain(): Terrain {
   geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
   geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
   geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+  geo.setAttribute("splat", new THREE.BufferAttribute(splat, 3));
   geo.setIndex(idx);
   geo.computeVertexNormals();
-  const tex = detailTex();
-  const mat = painted(new THREE.MeshLambertMaterial({ vertexColors: true, map: tex }), 0.85);
+  const mat = groundy(painted(new THREE.MeshLambertMaterial({ vertexColors: true }), 0.85));
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true;
   mesh.name = "terrain";
@@ -272,9 +274,19 @@ export function buildFieldTerrain(o: { ox: number; bounds: { minX: number; maxX:
   geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
   geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
   geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+  const splat = new Float32Array(nx * nz * 3);
+  for (let j = 0; j < nz; j++)
+    for (let i = 0; i < nx; i++) {
+      const k = j * nx + i;
+      const hl = heights[j * nx + Math.max(0, i - 1)], hr = heights[j * nx + Math.min(nx - 1, i + 1)];
+      const hd = heights[Math.max(0, j - 1) * nx + i], hu = heights[Math.min(nz - 1, j + 1) * nx + i];
+      const slope = Math.hypot(hr - hl, hu - hd) / (step * 2);
+      splat.set(splatOf(col[k * 3], col[k * 3 + 1], col[k * 3 + 2], slope, paths[k], waters[k]), k * 3);
+    }
+  geo.setAttribute("splat", new THREE.BufferAttribute(splat, 3));
   geo.setIndex(idx);
   geo.computeVertexNormals();
-  const mesh = new THREE.Mesh(geo, painted(new THREE.MeshLambertMaterial({ vertexColors: true, map: detailTex() }), 0.85));
+  const mesh = new THREE.Mesh(geo, groundy(painted(new THREE.MeshLambertMaterial({ vertexColors: true }), 0.85)));
   mesh.receiveShadow = true;
   mesh.name = "terrain";
   tag(mesh, "terrain");

@@ -53,6 +53,7 @@ insert into vm_item_defs (id, name, kind, stack, damage, tier, slot, moveset, he
   ('wpn_smacko', 'Smacko', 'weapon', 1, 28, 5, 'main', 'smacko', 0, true, 0, 'unique', 0, 'sword'),
   ('wpn_finlay_longsword', 'Finlay''s Longsword', 'weapon', 1, 40, 6, 'main', 'finlay', 0, true, 0, 'unique', 0, 'greatsword'),
   ('wpn_bram_maul', 'Bram''s Thorn Maul', 'weapon', 1, 30, 4, 'main', 'mace', 0, true, 0, 'unique', 0, 'mace'),
+  ('wpn_stevie_flipper', 'Stevie''s Flipper', 'weapon', 1, 34, 4, 'main', 'mace', 0, true, 0, 'unique', 0, 'mace'),
   ('arm_stump_shield', 'Stump Shield', 'armour', 1, 0, 0, 'off', 'shield', 0, false, 6, 'common', 10, 'shield'),
   ('arm_iron_shield', 'Iron Heater Shield', 'armour', 1, 0, 4, 'off', 'shield', 0, false, 10, 'common', 120, 'shield'),
   ('arm_steel_kite', 'Steel Kite Shield', 'armour', 1, 0, 5, 'off', 'shield', 0, false, 14, 'uncommon', 280, 'shield'),
@@ -995,7 +996,8 @@ insert into vm_zones (id, ox, indoor, min_x, max_x, min_z, max_z) values
   ('keep', 11000, true, -44, 44, -4, 146),
   ('waste', 13000, false, -140, 140, -160, 160),
   ('citadel', 15000, true, -40, 40, -4, 140),
-  ('mine', 17000, true, -15, 15, 0, 87)
+  ('mine', 17000, true, -15, 15, 0, 87),
+  ('burger', 19000, false, -36, 36, 0, 104)
 on conflict (id) do update set ox = excluded.ox, indoor = excluded.indoor, min_x = excluded.min_x, max_x = excluded.max_x, min_z = excluded.min_z, max_z = excluded.max_z;
 
 insert into vm_stations (id, kind, zone, x, z, r) values
@@ -1037,7 +1039,9 @@ insert into vm_portals (id, from_zone, x, z, r, to_zone, tx, tz, flag) values
   ('citadel_waste', 'citadel', 15000, 2, 2.4, 'waste', 13000, 134, null),
   ('citadel_waste_back', 'citadel', 15000, 134, 3, 'waste', 13000, 134, 'grave_king'),
   ('kingdom_mine', 'kingdom', 3111, 60, 3.5, 'mine', 17000, 4, null),
-  ('mine_kingdom', 'mine', 17000, 1.5, 2.6, 'kingdom', 3111, 56, null)
+  ('mine_kingdom', 'mine', 17000, 1.5, 2.6, 'kingdom', 3111, 56, null),
+  ('over_burger', 'over', 1.5, -48, 3.2, 'burger', 19000, 5, null),
+  ('burger_over', 'burger', 19000, 1.8, 2.6, 'over', 1.5, -43, null)
 on conflict (id) do update set from_zone = excluded.from_zone, x = excluded.x, z = excluded.z, r = excluded.r, to_zone = excluded.to_zone, tx = excluded.tx, tz = excluded.tz, flag = excluded.flag;
 
 insert into vm_shrines (id, zone, x, z) values
@@ -1437,6 +1441,7 @@ insert into vm_bosses (id, name, zone, x, z, r, reach, hp, scale, xp, crowns, re
   ('boe', 'Boe, the Collared Hound', 'kennel', 7000, 116, 14, 32, 720, 0.6, 900, 200, '[["wpn_smacko",1],["mat_boe_fang",1],["key_red_collar",1]]'::jsonb, 'boe'),
   ('bram', 'Bram, Warden of the Giant Forest', 'over', 40, 114, 10, 30, 600, 0.6, 700, 150, '[["wpn_bram_maul",1],["mat_bram_heartwood",1]]'::jsonb, 'bram'),
   ('finlay', 'Finlay, Captain of the March', 'keep', 11000, 124, 16, 36, 1500, 0.65, 2500, 600, '[["wpn_finlay_longsword",1],["arm_bk_head",1],["arm_bk_chest",1],["arm_bk_hands",1],["arm_bk_legs",1],["arm_bk_feet",1]]'::jsonb, 'finlay'),
+  ('stevie', 'Stevie, Lord of Burger Land', 'burger', 19000, 72, 15, 34, 900, 0.6, 1100, 250, '[["wpn_stevie_flipper",1],["cons_greater_draught",2]]'::jsonb, 'stevie'),
   ('grave_king', 'The Grave King', 'citadel', 15000, 112, 16, 36, 2600, 0.65, 4200, 1000, '[["wpn_grave_blade",1],["wpn_soulbreaker_pick",1],["key_crown_shard",1],["mat_king_marrow",1]]'::jsonb, 'grave_king')
 on conflict (id) do update set name = excluded.name, zone = excluded.zone, x = excluded.x, z = excluded.z, r = excluded.r, reach = excluded.reach, hp = excluded.hp, scale = excluded.scale, xp = excluded.xp, crowns = excluded.crowns, rewards = excluded.rewards, flag = excluded.flag;
 

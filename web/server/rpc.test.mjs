@@ -1963,7 +1963,8 @@ test("GP-bosses: the owner's migration gives the realm the health in bosses.ts, 
   await db.pg.exec("update vm_bosses set hp = 1");
   await db.pg.exec(sql);
   await db.pg.exec(sql);
-  for (const b of Object.values(BOSSES)) {
+  // the migration names the five bosses of its day; a later boss (Stevie) arrives with its own health
+  for (const b of Object.values(BOSSES).filter((b) => sql.includes(`'${b.id}'`))) {
     const row = await one("select hp from vm_bosses where id = $1", [b.id]);
     assert.equal(Number(row.hp), b.hp, b.id);
   }

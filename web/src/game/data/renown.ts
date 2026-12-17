@@ -160,6 +160,7 @@ const TROPHIES: [string, string, string, number][] = [
   ["boe", "Boe", "A red collar, far too big for any dog you would want to meet.", 0xb02a22],
   ["bram", "Bram", "A thorn maul, still warm from the old wood.", 0x5a6a42],
   ["finlay", "Finlay", "A captain's black helm, dented where you dented it.", 0x2a2830],
+  ["stevie", "Stevie", "A grill flipper, bent where it met your shield. It smells of onions.", 0xf2c029],
   ["grave_king", "The Grave King", "Half a crown of bone. The other half is still pointing south-west.", 0xd8d2b8],
 ];
 export const TROPHY_IDS = TROPHIES.map((t) => t[0]);

@@ -383,6 +383,7 @@ const REWARD_TEXT: Record<string, { title: string; sub: string; seal: string }> 
   boe: { title: "Boe rests", sub: "The collar goes dark. He licks your hand, once, and lies down.", seal: "The red collar · Elspeth will want it back." },
   finlay: { title: "Finlay falls", sub: "The captain of the March kneels in the black rain and does not get up.", seal: "The Black Keep is silent. Beyond the ring, a stair runs down into ash." },
   bram: { title: "Bram falls", sub: "The warden kneels among the old stones. The trees lean back, and let go.", seal: "The thorn maul · The shrine is quiet again." },
+  stevie: { title: "Stevie is flipped", sub: "He sits down on the bun, winded. The grill hisses on without him.", seal: "Stevie's Flipper · Burger Land is yours to wander." },
   grave_king: { title: "The Grave King falls", sub: "The court stops kneeling. One by one, the dead lie down.", seal: "The crown is broken · A shard points south-west, toward the salt road." },
 };
 
@@ -629,7 +630,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let boltT = 6, boltGlow = 0, thunderIn = -1;
   const wxGrey = new THREE.Color(), wxTint = new THREE.Color(), wxCool = new THREE.Color(0xdde6f0);
   /** roofed places take the weather of the land they stand in (heard on the roof, not seen) */
-  const WX_LAND: Record<string, string> = { castle: "over", mine: "over", kennel: "hunt", citadel: "waste" };
+  const WX_LAND: Record<string, string> = { castle: "over", mine: "over", burger: "over", kennel: "hunt", citadel: "waste" };
   let ending: "finlay" | "graveking" = "finlay";
   let loading = 0;
   let loadingZone: ZoneId | null = null;
@@ -815,6 +816,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     switch (P.zone) {
       case "over":
         return { theme: r === "hearthfen" ? "hearthfen" : r === "castle" || r === "nursery" ? "castle" : r === "kingdom" ? "kingdom" : "forest", intensity };
+      case "burger":
+        return { theme: "hearthfen", intensity };
       case "mine":
       case "castle":
         return { theme: "castle", intensity };
@@ -3899,8 +3902,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const chapterShut = (p: PortalDef, shared = sharedNow()) => !!p.chapter && shared && questContent() < p.chapter;
   // the mine opens only once the realm is known to carry mining (a restore before the session exists trusts the save)
   const mineShut = (p: PortalDef, shared = !!online) => p.to === "mine" && shared && online?.mining !== true;
-  const portalOpen = (p: PortalDef, shared?: boolean) => !mineShut(p, shared) && !chapterShut(p, shared) && (!p.flag || !!worldFlags[p.flag]);
+  // STEVIE-01: Burger Land opens in a shared world only once the realm carries Stevie (seeded with the zone and its doors)
+  const burgerShut = (p: PortalDef, shared = !!online) => p.to === "burger" && shared && !online?.boss?.stevie;
+  const portalOpen = (p: PortalDef, shared?: boolean) => !burgerShut(p, shared) && !mineShut(p, shared) && !chapterShut(p, shared) && (!p.flag || !!worldFlags[p.flag]);
   const shutText = (p: PortalDef) =>
+    burgerShut(p) ? "Burger Land is available in Single Player until this realm is updated." :
     mineShut(p) ? "The mine is available in Single Player until this realm is updated." :
       chapterShut(p) ? "Chapter II is not open in online worlds yet. Play it in Single Player while the realm is updated." : p.shut ?? "It will not open.";
   let travelling = false;

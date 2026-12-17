@@ -107,32 +107,48 @@ export class DecalPool {
 
 type Fading = { mesh: THREE.Mesh; life: number; max: number; grow: number; base: number };
 
-/** Short-lived additive meshes: swing arcs and shockwave rings. */
+/**
+ * Short-lived additive meshes: swing arcs and shockwave rings.
+ *
+ * PERF-FLICKER: meshes and their materials are pooled. Each arc used to get a new material that was disposed 0.16 s
+ * later; when the last material of a kind is disposed three.js deletes its shader program, so the next swing compiled
+ * and linked it again: a shader-compile stall on swings and hits throughout combat. A finished flash is now hidden and
+ * reused, and its material lives as long as the pool.
+ */
 export class Flashes {
   private items: Fading[] = [];
+  private free: THREE.Mesh[] = [];
   private arcGeo = new THREE.RingGeometry(0.75, 1.0, 20, 1, -1.2, 2.4);
   private ringGeo = new THREE.RingGeometry(0.85, 1.0, 40);
   constructor(private parent: THREE.Object3D) {}
-  private mat(color: number, opacity: number) {
-    return new THREE.MeshBasicMaterial({ color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  private take(geo: THREE.BufferGeometry, color: number, opacity: number) {
+    let m = this.free.pop();
+    if (!m) {
+      m = tag(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })), "fx");
+      m.renderOrder = 7;
+      this.parent.add(m);
+    }
+    m.geometry = geo;
+    const mat = m.material as THREE.MeshBasicMaterial;
+    mat.color.setHex(color);
+    mat.opacity = opacity;
+    m.rotation.set(0, 0, 0, "XYZ");
+    m.visible = true;
+    return m;
   }
   arc(x: number, y: number, z: number, yaw: number, radius: number, vertical: boolean, color = 0xffe6b8, flip = false) {
-    const m = tag(new THREE.Mesh(this.arcGeo, this.mat(color, 0.7)), "fx");
+    const m = this.take(this.arcGeo, color, 0.7);
     m.position.set(x, y, z);
     if (vertical) m.rotation.set(0, yaw - Math.PI / 2, Math.PI / 2, "YXZ");
     else m.rotation.set(-Math.PI / 2, 0, -yaw + Math.PI / 2 + (flip ? Math.PI : 0), "YXZ");
     m.scale.setScalar(radius);
-    m.renderOrder = 7;
-    this.parent.add(m);
     this.items.push({ mesh: m, life: 0.16, max: 0.16, grow: 0.15, base: radius });
   }
   ring(x: number, y: number, z: number, radius: number, color = 0xffd9a0, life = 0.5) {
-    const m = tag(new THREE.Mesh(this.ringGeo, this.mat(color, 0.8)), "fx");
+    const m = this.take(this.ringGeo, color, 0.8);
     m.rotation.x = -Math.PI / 2;
     m.position.set(x, y + 0.15, z);
     m.scale.setScalar(0.3);
-    m.renderOrder = 7;
-    this.parent.add(m);
     this.items.push({ mesh: m, life, max: life, grow: radius, base: 0.3 });
   }
   update(dt: number) {
@@ -144,8 +160,8 @@ export class Flashes {
       f.mesh.scale.setScalar(s);
       (f.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - t) * 0.8;
       if (f.life <= 0) {
-        this.parent.remove(f.mesh);
-        (f.mesh.material as THREE.Material).dispose();
+        f.mesh.visible = false;
+        this.free.push(f.mesh);
         this.items.splice(i, 1);
       }
     }

@@ -95,6 +95,7 @@ import { EngageQueue, mpB } from "./systems/net/engage";
 import { ClaimQueue, DownWatch, EncounterJoiner, ParryGate, ReviveChannel, REVIVE, partyDmg, standHp } from "./systems/net/events";
 import type { DownAnswer } from "./systems/net/events";
 import { HARVEST, isWild } from "./systems/wildlife/species";
+import { uniqueKillHeal, uniqueOnHit } from "./systems/combat/uniques";
 import { admit } from "./systems/wildlife/habitat";
 import { Carcasses, emitHarvest, roll, type Stack as WildStack } from "./systems/wildlife/harvest";
 import type { PeerSession } from "./systems/net/events";
@@ -4344,6 +4345,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     // Smacko's charged hits and a mace's heavy blows keep foes reeling
     const w = mainWeapon();
     if (heavy && m.alive && (w.id === "wpn_smacko" || w.family === "mace")) m.stagger(w.family === "mace" ? 1.4 : 1.1);
+    // BOSS-UNIQUE-01: Lullaby (Cookie's Blade) and Rootbound (Bram's Maul) hold the foe where it stands
+    const proc = dealt > 0 && m.alive ? uniqueOnHit(w.id, heavy, rng()) : null;
+    if (proc) {
+      m.stagger(proc.hold);
+      floater(proc.word, m.x, P.y + 2.6, m.z, "info");
+    }
     if (dealt > 0) coachNote(m.alive ? "hit" : "kill");
     if (online) {
       if (dealt > 0) online.room.event({ k: "hx", m: m.key });
@@ -4414,9 +4421,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   function killHeal() {
     if (tech.kill(playTime)) floater("Bloodrush", P.x, P.y + 2.6, P.z, "crit");
-    if (tm.killHeal <= 0 || P.dead || P.hp >= P.maxHp) return;
-    P.hp = Math.min(P.maxHp, P.hp + tm.killHeal);
-    floater("+" + tm.killHeal, P.x, P.y + 2.3, P.z, "heal");
+    // a talent's share plus Soul Harvest when the Grave King's Blade is in hand (BOSS-UNIQUE-01)
+    const heal = tm.killHeal + uniqueKillHeal(mainWeapon().id);
+    if (heal <= 0 || P.dead || P.hp >= P.maxHp) return;
+    P.hp = Math.min(P.maxHp, P.hp + heal);
+    floater("+" + heal, P.x, P.y + 2.3, P.z, "heal");
   }
 
   /** Recompute what talents add on top of level stats. */

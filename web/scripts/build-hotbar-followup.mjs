@@ -50,6 +50,19 @@ try {
   assert.equal(afterWheel[2]?.selected, true, "wheel down selects slot 3: " + JSON.stringify(afterWheel));
   log("PASS hotbar Digit2 + wheel selection live:", JSON.stringify(afterWheel.slice(0, 3)));
 
+  // Player-chosen slots: in the bag, put the bandages in slot 6 with the slot buttons. The item moves there
+  // (it was in slot 3), and the choice is kept for the reload check further down.
+  await V("press", "bag");
+  await page.locator(".vm-grid .vm-item[aria-label='Bandage']").first().click();
+  await page.getByRole("button", { name: /^Put Bandage in hotbar slot 6/ }).click();
+  await page.getByRole("button", { name: "Remove Bandage from hotbar slot 6" }).waitFor({ timeout: 60000 });
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(1500);
+  const assigned = await hotbar(page);
+  assert.equal(assigned[5]?.label?.startsWith("Bandage"), true, "bandages are in slot 6: " + JSON.stringify(assigned));
+  assert.equal(assigned.filter((x) => x.label?.startsWith("Bandage")).length, 1, "and in no other slot: " + JSON.stringify(assigned));
+  log("PASS bag slot buttons put the bandages in slot 6");
+
   // Flat ground away from the old plot (6,-53): first candidate whose
   // footprint varies by at most 0.5 m and is not blocked.
   let spot = null;
@@ -122,8 +135,10 @@ try {
   await panel.waitFor();
   assert.equal(await builderCount(page), "1", "piece did not survive a full page reload");
   await page.keyboard.press("Escape");
+  const kept = await hotbar(page);
+  assert.equal(kept[5]?.label?.startsWith("Bandage"), true, "the chosen slot survives the reload: " + JSON.stringify(kept));
   assert.deepEqual(errors, []);
-  log(`PASS floor at ${tx},${tz} survives a full page reload, zero page errors`);
+  log(`PASS floor at ${tx},${tz} and the chosen hotbar slot survive a full page reload, zero page errors`);
 } finally {
   await browser.close();
 }

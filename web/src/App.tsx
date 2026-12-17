@@ -845,6 +845,9 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
   const [sel, setSel] = useState<string | null>(null);
   const items = hud.items.filter((i) => i.id !== "arm_cloth");
   const selected = items.find((i) => i.uid === sel) ?? null;
+  /** Hotbar assignment for the item in the detail panel: only weapons, tools and consumables may go on the bar. */
+  const usable = !!selected && (selected.kind === "weapon" || selected.kind === "consumable");
+  const assignedSlot = selected ? hud.hotbar.slots.findIndex((s) => s.id === selected.id) : -1;
   const main = hud.items.find((i) => i.equipped && i.slot === "main");
   const worn = (slot: string) => hud.items.find((i) => i.equipped && i.slot === slot);
   const sets = Object.entries(SET_BONUS).filter(([k, b]) => hud.items.filter((i) => i.equipped && i.set === k).length >= b.pieces);
@@ -931,6 +934,24 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                     </button>
                   )}
                   {selected.equipped && <p className="vm-sub">Equipped</p>}
+                  <div className="vm-hot-assign">
+                    <p className="vm-sub">Hotbar — tap a slot to put this item there{assignedSlot >= 0 ? ` (now in slot ${assignedSlot + 1})` : ""}.</p>
+                    <div className="vm-hot-pick" role="group" aria-label="Assign to hotbar slot">
+                      {hud.hotbar.slots.map((s, i) => (
+                        <button key={i} type="button"
+                          className={`vm-hot-pick-slot${s.id ? " is-filled" : ""}${assignedSlot === i ? " is-here" : ""}${s.kind === "consumable" ? " is-consumable" : ""}`}
+                          disabled={!usable}
+                          aria-label={assignedSlot === i ? `Remove ${selected.name} from hotbar slot ${i + 1}` : `Put ${selected.name} in hotbar slot ${i + 1}${s.id ? ` (now ${s.name})` : ""}`}
+                          title={assignedSlot === i ? "Tap again to remove" : s.id ? s.name : `Slot ${i + 1}`}
+                          onClick={() => (assignedSlot === i ? api.hotbarClear(i) : api.hotbarAssign(i, selected.id))}>
+                          <span className="vm-hot-pick-key">{i + 1}</span>
+                          {s.id ? <ItemIcon id={s.id} size={26} /> : <span className="vm-hot-pick-empty">—</span>}
+                        </button>
+                      ))}
+                    </div>
+                    {assignedSlot >= 0 && <p className="vm-sub">Tap its slot again to take it off the hotbar.</p>}
+                    {!usable && <p className="vm-sub">Only weapons, tools and consumables go on the hotbar.</p>}
+                  </div>
                   {selected.enchants.length > 0 && (
                     <div className="vm-enchants">
                       <p className="vm-sub">The enchanter can set one rune (it replaces any other):</p>

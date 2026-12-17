@@ -1,5 +1,5 @@
 import type { Transaction } from "@electric-sql/pglite";
-import { type BuildAction, type Homestead, PLOT, WORLD_BOUNDS, pieceKey, piecePoint, pieceTier, placementIssue, price, readHomestead, removalIssue, storageOf } from "../game/systems/homestead.ts";
+import { type BuildAction, type Homestead, PLOT, WORLD_BOUNDS, pieceKey, piecePoint, pieceTier, placementIssue, price, readHomestead, removalIssue, storageOf, validateTerrainSamples } from "../game/systems/homestead.ts";
 import { BASE_STATION_REACH, baseStationForPiece } from "../game/data/base-stations.ts";
 import { BASE_RECIPES, PLAY_ITEMS } from "../game/data/items.ts";
 import { baseCraftLock, storedCount } from "../game/systems/base-craft.ts";
@@ -75,6 +75,13 @@ export async function changeHomestead(db: Transaction, char: string, actor: { x:
   if (action.type === "place") {
     const issue = placementIssue(plot, target, count);
     if (issue) throw new Error(issue);
+    // Server-side terrain guard: the client sends the 5 heights it sampled at
+    // the footprint (see terrainSamples); the server re-checks the 0.8 m rule
+    // on them. It cannot prove the client sampled real terrain, but a place
+    // with missing, absurd or self-admitted-uneven samples is refused here
+    // instead of trusted. Roofs carry no samples and skip it.
+    const terrain = validateTerrainSamples(target.kind, action.terrain);
+    if (terrain) throw new Error(terrain);
     for (const { id, n } of price(target.kind)) await db.query("select vm_take_item($1, $2, $3)", [char, id, n]);
     const { kind, i, j, turn } = target;
     const at = piecePoint(target);

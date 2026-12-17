@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { BASE_RECIPES } from "../data/items.ts";
 import { BASE_SOLO_ONLY, baseCraftLock, storedCount } from "./base-craft.ts";
-import { BUILD, emptyHomestead, legacyPiecePoint, pieceKey, pieceKinds, piecePoint, piecesNear, pieceTier, placementIssue, PLOT, price, readHomestead, removalIssue, snapPiece, storageOf, terrainIssue } from "./homestead.ts";
+import { BUILD, emptyHomestead, legacyPiecePoint, pieceKey, pieceKinds, piecePoint, piecesNear, pieceTier, placementIssue, PLOT, price, readHomestead, removalIssue, snapPiece, storageOf, terrainIssue, terrainSamples, validateTerrainSamples } from "./homestead.ts";
 
 test("cell centres and rotated edges snap independently; opposing edges share a slot", () => {
   assert.deepEqual(piecePoint(snapPiece("floor", 0.3, 3.8, 0)), { x: 1, z: 4 });
@@ -71,6 +71,28 @@ test("uneven ground rejects a piece and roofs skip the terrain check", () => {
   assert.match(terrainIssue("chest", at, 0, steep)!, /uneven/);
   assert.equal(terrainIssue("roof", at, 0, steep), null);
   assert.equal(terrainIssue("floor", at, 0, () => NaN), "Ground is too uneven here.");
+});
+
+test("terrain samples are the centre plus rotated corners, and the server guard re-checks them", () => {
+  const at = { x: 41, z: 61 };
+  assert.deepEqual(terrainSamples("floor", at, 0, (x, z) => x + z), [102, 100, 102, 102, 104]);
+  assert.deepEqual(terrainSamples("roof", at, 0, (x, z) => x + z), []);
+  // The server-side guard: flat passes, steep fails, and it never trusts a
+  // malformed payload — missing, short, non-finite or absurd samples all fail.
+  // Roofs carry no samples and skip it, exactly as the client check does.
+  assert.equal(validateTerrainSamples("floor", [3, 3, 3, 3, 3]), null);
+  assert.match(validateTerrainSamples("floor", [3, 3, 3, 3, 5])!, /uneven/);
+  assert.match(validateTerrainSamples("floor", undefined)!, /missing/);
+  assert.match(validateTerrainSamples("floor", [3, 3])!, /missing/);
+  assert.match(validateTerrainSamples("floor", [3, 3, 3, 3, "3"])!, /uneven/);
+  assert.match(validateTerrainSamples("floor", [3, 3, 3, 3, Number.NaN])!, /uneven/);
+  assert.match(validateTerrainSamples("floor", [3, 3, 3, 3, 100])!, /not possible/);
+  assert.match(validateTerrainSamples("floor", [3, 3, 3, 3, -100])!, /not possible/);
+  assert.equal(validateTerrainSamples("roof", undefined), null);
+  assert.equal(validateTerrainSamples("roof", [3, 3, 3, 3, 5]), null);
+  // A lying client can still send flat numbers for steep ground — the guard
+  // stops inconsistent payloads, it does not prove the samples are real. That
+  // limit is documented on validateTerrainSamples, not hidden by this test.
 });
 
 test("a legacy plot save migrates to world coords with chest stock and bed intact", () => {

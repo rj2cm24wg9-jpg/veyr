@@ -5,7 +5,7 @@ import { tag } from "./tag";
 /** Physical atmosphere plus a small deterministic star field for the night half of the cycle. */
 export type Sky = {
   mesh: THREE.Group;
-  set: (o: { sunDir: THREE.Vector3; sunColor: THREE.Color; night: number; time: number; cloud: number }) => void;
+  set: (o: { sunDir: THREE.Vector3; sunColor: THREE.Color; night: number; time: number; cloud: number; storm?: number }) => void;
 };
 
 function stars() {
@@ -41,11 +41,21 @@ export function buildSky(): Sky {
   const nightStars = stars();
   const group = tag(new THREE.Group(), "sky", "shared");
   group.name = "sky";
-  group.add(physical, nightStars);
+  // WEATHER-01: the cloud deck. The physical sky has no notion of cover, so an overcast sky is a grey
+  // shell drawn over it (and over the stars); it is not drawn at all under a clear sky.
+  const deckMat = new THREE.MeshBasicMaterial({ color: 0x8a929c, side: THREE.BackSide, transparent: true, opacity: 0, depthWrite: false, fog: false });
+  const deck = new THREE.Mesh(new THREE.SphereGeometry(820, 16, 8), deckMat);
+  deck.name = "cloud-deck";
+  deck.frustumCulled = false;
+  deck.visible = false;
+  // first of the see-through things, so smoke, leaves and rain against the sky are drawn over it
+  deck.renderOrder = -1;
+  const deckDay = new THREE.Color(0x8d959f), deckNight = new THREE.Color(0x0c0e13), deckStorm = new THREE.Color(0x4b5159);
+  group.add(physical, nightStars, deck);
   const uniforms = physical.material.uniforms as Record<string, { value: unknown }>;
   return {
     mesh: group,
-    set({ sunDir, sunColor, night }) {
+    set({ sunDir, sunColor, night, cloud, storm = 0 }) {
       // Rayleigh is deliberately reduced after sunset: the old gradient kept too
       // much warm daylight in the horizon and made the night captures read as dusk.
       uniforms.turbidity.value = THREE.MathUtils.lerp(8, 2.4, 1 - night);
@@ -56,7 +66,12 @@ export function buildSky(): Sky {
       uniforms.mieDirectionalG.value = THREE.MathUtils.lerp(0.55, 0.8, 1 - night);
       (uniforms.sunPosition.value as THREE.Vector3).copy(sunDir).multiplyScalar(1000);
       nightStars.visible = night > 0.45;
-      (nightStars.material as THREE.PointsMaterial).opacity = THREE.MathUtils.smoothstep(night, 0.35, 0.85);
+      (nightStars.material as THREE.PointsMaterial).opacity = THREE.MathUtils.smoothstep(night, 0.35, 0.85) * (1 - Math.min(1, cloud * 1.3));
+      deck.visible = cloud > 0.02;
+      if (deck.visible) {
+        deckMat.opacity = Math.min(0.94, cloud * 0.94);
+        deckMat.color.copy(deckDay).lerp(deckStorm, Math.min(1, storm)).lerp(deckNight, Math.min(1, night * 1.05));
+      }
     },
   };
 }

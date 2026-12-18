@@ -29,8 +29,8 @@ test("a way to a land not yet visited is drawn without that land's name", () => 
 test("the nine lands keep their order and names; unvisited ones are flagged, the current one is marked", () => {
   const c = chartOf({ ...base, zone: "kingdom", me: { x: 3000, z: 0, yaw: 1 }, visited: ["over"] });
   assert.deepEqual(c.lands.map((l) => l.id), ZONE_IDS);
-  assert.equal(c.lands.filter((l) => l.id !== "mine").length, 9);
-  assert.equal(c.lands.at(-1)?.id, "mine", "the optional mine is appended without reordering the nine lands");
+  assert.equal(c.lands.filter((l) => l.id !== "mine" && l.id !== "burger").length, 9);
+  assert.deepEqual(c.lands.slice(-2).map((l) => l.id), ["mine", "burger"], "the optional mine and Burger Land are appended without reordering the nine lands");
   assert.deepEqual(c.lands.filter((l) => l.visited).map((l) => l.id), ["over", "kingdom"]);
   assert.deepEqual(c.lands.filter((l) => l.here).map((l) => l.id), ["kingdom"]);
   for (const l of c.lands) assert.equal(l.name, ZONES[l.id].name);

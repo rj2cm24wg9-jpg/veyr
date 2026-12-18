@@ -6,8 +6,8 @@ import { OPTIONAL_BOSSES, roadDone, type QuestBook } from "./quests.ts";
 const book = (ids: string[]): QuestBook => Object.fromEntries(ids.map((id) => [id, { s: 0, b: 0, done: true }]));
 const mains = (content: number) => QUESTS.filter((q) => q.main && (!q.chapter || content >= q.chapter)).map((q) => q.id);
 
-test("the bosses no quest names are the optional ones: Bram", () => {
-  assert.deepEqual([...OPTIONAL_BOSSES], ["bram"]);
+test("the bosses no quest names are the optional ones: Bram and Stevie", () => {
+  assert.deepEqual([...OPTIONAL_BOSSES], ["bram", "stevie"]);
 });
 
 test("the road is walked only when every main quest it opens is done", () => {

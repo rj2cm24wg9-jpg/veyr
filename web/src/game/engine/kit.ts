@@ -869,6 +869,46 @@ export function flatten(group: THREE.Object3D, mat: THREE.Material) {
   return new THREE.Mesh(merge(geos), mat);
 }
 
+/**
+ * PERF-07: many small static props that share one material draw as a single BatchedMesh. Each prop keeps
+ * an empty holder in the scene graph as its transform, so code that moves, scales or hides the holder
+ * still works: the batch copies the holder's local matrix and visibility whenever they change.
+ */
+export function batchNodes(parts: { geo: THREE.BufferGeometry; holder: THREE.Object3D }[], mat: THREE.Material) {
+  let verts = 0;
+  let idx = 0;
+  for (const p of parts) {
+    verts += p.geo.getAttribute("position").count;
+    idx += p.geo.index ? p.geo.index.count : p.geo.getAttribute("position").count;
+  }
+  const batch = new THREE.BatchedMesh(Math.max(1, parts.length), Math.max(1, verts), Math.max(1, idx), mat);
+  batch.castShadow = true;
+  batch.receiveShadow = true;
+  for (const { geo, holder } of parts) {
+    const id = batch.addInstance(batch.addGeometry(geo));
+    geo.dispose();
+    const last = new THREE.Matrix4();
+    let shown = true;
+    const sync = () => {
+      if (!holder.matrix.equals(last)) {
+        last.copy(holder.matrix);
+        batch.setMatrixAt(id, holder.matrix);
+      }
+      if (holder.visible !== shown) {
+        shown = holder.visible;
+        batch.setVisibleAt(id, shown);
+      }
+    };
+    const base = holder.updateMatrix.bind(holder);
+    holder.updateMatrix = () => {
+      base();
+      sync();
+    };
+    holder.updateMatrix();
+  }
+  return batch;
+}
+
 export const rand = { range, rng };
 
 /**

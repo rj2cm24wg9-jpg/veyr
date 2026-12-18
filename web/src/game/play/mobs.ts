@@ -11,7 +11,7 @@ import { MOB_LOOT } from "../content";
 import { SILENT, type Env, type PlayerState } from "./env";
 import type { ZoneId } from "../data/zones";
 import { weaponModel } from "./weapons";
-import { flatten, tint } from "../engine/kit";
+import { flatten, merge, prep, tint } from "../engine/kit";
 import { selectDisposable, type DisposeLater } from "../engine/dispose";
 import { poiseFor, poiseHit, poiseTick, type Poise } from "../systems/combat/poise";
 import { reactDone, reactOffset, reactSide, type ReactSide } from "../systems/combat/react";
@@ -360,58 +360,59 @@ function critterRig(g: THREE.Group, height: number): Rig {
   return { group: holder, mesh: null as unknown as THREE.SkinnedMesh, bones: {}, rest: {}, sockets: {}, height };
 }
 
-/** A wild rabbit: brown back, pale belly, long ears that stand up when it listens and lie flat when it hides. */
+/** PERF-07: every rabbit shares one vertex-coloured material; its coat shade is baked into the vertices. */
+let rabbitMat: THREE.MeshLambertMaterial | null = null;
+
+/** Bake one part's shape, scale, place and colour into a geometry, so a rabbit's parts merge per pivot. */
+function rabbitPart(geo: THREE.BufferGeometry, color: THREE.ColorRepresentation, pos: [number, number, number], scale: [number, number, number] = [1, 1, 1]) {
+  geo.scale(...scale);
+  geo.translate(...pos);
+  return prep(geo, color);
+}
+
+/**
+ * A wild rabbit: brown back, pale belly, long ears that stand up when it listens and lie flat when it hides.
+ * PERF-07: four meshes (body, head and the two ears, the pivots the animation moves) instead of fifteen.
+ */
 function rabbitBody(): THREE.Group {
   const v = 0.9 + rng() * 0.2;
-  const fur = new THREE.MeshLambertMaterial({ color: new THREE.Color(0x8a7258).multiplyScalar(v) });
-  const pale = new THREE.MeshLambertMaterial({ color: 0xd8ccb8 });
-  const pink = new THREE.MeshLambertMaterial({ color: 0xc89a8a });
-  const dark = new THREE.MeshLambertMaterial({ color: 0x1a1410 });
+  const fur = new THREE.Color(0x8a7258).multiplyScalar(v);
+  const pale = 0xd8ccb8;
+  const pink = 0xc89a8a;
+  const dark = 0x1a1410;
+  rabbitMat ??= new THREE.MeshLambertMaterial({ vertexColors: true });
+  const mat = rabbitMat;
   const g = new THREE.Group();
   g.name = "rabbit";
-  const body = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), fur);
-  body.scale.set(0.95, 0.9, 1.35);
-  body.position.set(0, 0.17, -0.03);
-  const belly = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), pale);
-  belly.scale.set(0.9, 0.7, 1.2);
-  belly.position.set(0, 0.12, 0.0);
+  const trunk: THREE.BufferGeometry[] = [
+    rabbitPart(new THREE.SphereGeometry(0.16, 10, 8), fur, [0, 0.17, -0.03], [0.95, 0.9, 1.35]),
+    rabbitPart(new THREE.SphereGeometry(0.12, 8, 6), pale, [0, 0.12, 0.0], [0.9, 0.7, 1.2]),
+    rabbitPart(new THREE.SphereGeometry(0.045, 6, 5), pale, [0, 0.2, -0.24]),
+  ];
+  for (const sx of [1, -1]) {
+    trunk.push(rabbitPart(new THREE.SphereGeometry(0.06, 6, 5), fur, [0.09 * sx, 0.06, -0.1], [0.7, 0.8, 1.5]));
+    trunk.push(rabbitPart(new THREE.CylinderGeometry(0.018, 0.02, 0.12, 5), fur, [0.05 * sx, 0.06, 0.1]));
+  }
   const head = new THREE.Group();
   head.name = "head";
   head.position.set(0, 0.27, 0.16);
-  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8), fur);
-  skull.scale.set(0.95, 0.95, 1.15);
-  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.02, 6, 4), pink);
-  nose.position.set(0, -0.01, 0.095);
-  const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.016, 6, 4), dark);
-  eyeL.position.set(0.05, 0.025, 0.055);
-  const eyeR = eyeL.clone();
-  eyeR.position.x = -0.05;
-  head.add(skull, nose, eyeL, eyeR);
+  head.add(new THREE.Mesh(merge([
+    rabbitPart(new THREE.SphereGeometry(0.085, 10, 8), fur, [0, 0, 0], [0.95, 0.95, 1.15]),
+    rabbitPart(new THREE.SphereGeometry(0.02, 6, 4), pink, [0, -0.01, 0.095]),
+    rabbitPart(new THREE.SphereGeometry(0.016, 6, 4), dark, [0.05, 0.025, 0.055]),
+    rabbitPart(new THREE.SphereGeometry(0.016, 6, 4), dark, [-0.05, 0.025, 0.055]),
+  ]), mat));
   for (const sx of [1, -1]) {
     const ear = new THREE.Group();
     ear.name = sx > 0 ? "earL" : "earR";
     ear.position.set(0.035 * sx, 0.06, -0.02);
-    const outer = new THREE.Mesh(new THREE.CapsuleGeometry(0.022, 0.13, 3, 6), fur);
-    outer.scale.set(1, 1, 0.55);
-    outer.position.y = 0.085;
-    const inner = new THREE.Mesh(new THREE.CapsuleGeometry(0.013, 0.1, 3, 6), pink);
-    inner.scale.set(1, 1, 0.4);
-    inner.position.set(0, 0.085, 0.008);
-    ear.add(outer, inner);
+    ear.add(new THREE.Mesh(merge([
+      rabbitPart(new THREE.CapsuleGeometry(0.022, 0.13, 3, 6), fur, [0, 0.085, 0], [1, 1, 0.55]),
+      rabbitPart(new THREE.CapsuleGeometry(0.013, 0.1, 3, 6), pink, [0, 0.085, 0.008], [1, 1, 0.4]),
+    ]), mat));
     head.add(ear);
   }
-  const tail = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 5), pale);
-  tail.position.set(0, 0.2, -0.24);
-  const legs: THREE.Mesh[] = [];
-  for (const sx of [1, -1]) {
-    const hind = new THREE.Mesh(new THREE.SphereGeometry(0.06, 6, 5), fur);
-    hind.scale.set(0.7, 0.8, 1.5);
-    hind.position.set(0.09 * sx, 0.06, -0.1);
-    const fore = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.02, 0.12, 5), fur);
-    fore.position.set(0.05 * sx, 0.06, 0.1);
-    legs.push(hind, fore);
-  }
-  g.add(body, belly, head, tail, ...legs);
+  g.add(new THREE.Mesh(merge(trunk), mat), head);
   return g;
 }
 

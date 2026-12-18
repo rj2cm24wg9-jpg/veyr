@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
-import { grassGeo, Scatter } from "./kit.ts";
+import { batchNodes, grassGeo, prep, Scatter } from "./kit.ts";
 
 // one chunk (size 64) centred at (32, 32) holding 10 instances
 function build() {
@@ -83,4 +83,25 @@ test("Medium grass culls tight bounds and reduces blades without dropping tufts"
   mesh.onBeforeRender(...tuples);
   assert.equal(geom.drawRange.count, Infinity);
   mesh.onAfterRender(...tuples);
+});
+
+test("PERF-07: batchNodes draws every prop from one mesh and follows each holder", () => {
+  const holders = [0, 1, 2].map((i) => {
+    const h = new THREE.Group();
+    h.position.set(i * 4, 0, 0);
+    return h;
+  });
+  const batch = batchNodes(holders.map((holder) => ({ geo: prep(new THREE.BoxGeometry(1, 1, 1)), holder })), new THREE.MeshLambertMaterial());
+  assert.equal(batch.instanceCount, 3);
+  const m = new THREE.Matrix4();
+  batch.getMatrixAt(2, m);
+  assert.equal(new THREE.Vector3().setFromMatrixPosition(m).x, 8);
+  // harvesting scales the holder; the batch follows on the next matrix update
+  holders[1].scale.setScalar(0.35);
+  holders[1].updateMatrixWorld(true);
+  batch.getMatrixAt(1, m);
+  assert.ok(Math.abs(new THREE.Vector3().setFromMatrixScale(m).x - 0.35) < 1e-6);
+  holders[0].visible = false;
+  holders[0].updateMatrixWorld(true);
+  assert.equal(batch.getVisibleAt(0), false);
 });

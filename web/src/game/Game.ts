@@ -50,7 +50,7 @@ import { toolkitUrl } from "./engine/toolkit";
 import { resolveWeapons01Held, weapons01Url } from "./engine/weapons01";
 import { meshy18Url, resolveMeshy18Held } from "./engine/meshy18";
 import { initKtx2, ktx2Stats, sceneTextureStats } from "./engine/ktx2"; // GX-B02
-import { WATER, installHeightFog, rockGeo, shared } from "./engine/kit";
+import { WATER, installHeightFog, merge as mergeKit, rockGeo, shared } from "./engine/kit";
 import { makeMaterials } from "./engine/materials";
 import { Particles, buildGlows } from "./engine/particles";
 import { ElementsVisuals } from "./engine/elements";
@@ -2539,6 +2539,15 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
     return w;
   }
+  /** PERF-07: static parts that share a material bake into one mesh, so a find costs one draw per material. */
+  function bakeParts(parts: THREE.Mesh[], mat: THREE.Material) {
+    const geos = parts.map((p) => {
+      p.updateMatrix();
+      return p.geometry.clone().applyMatrix4(p.matrix);
+    });
+    for (const p of parts) p.geometry.dispose();
+    return new THREE.Mesh(mergeKit(geos), mat);
+  }
   function buildFind(f: Find) {
     const zb = zones.get(f.zone);
     if (!zb || findMeshes.has(f.id)) return findMeshes.get(f.id);
@@ -2558,14 +2567,16 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       top.rotation.y = Math.PI / 2;
       top.position.set(0, 0, 0.29);
       pivot.add(top);
+      const brass: THREE.Mesh[] = [];
       for (const bx of [-0.3, 0.3]) {
         const band = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.52, 0.6), findMat.brass);
         band.position.set(bx, 0.25, 0);
-        root.add(band);
+        brass.push(band);
       }
       const lock = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, 0.05), findMat.brass);
       lock.position.set(0, 0.4, 0.3);
-      root.add(box, pivot, lock);
+      brass.push(lock);
+      root.add(box, pivot, bakeParts(brass, findMat.brass));
       lid = pivot;
       glow = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffd98a, transparent: true, opacity: 0.9, depthWrite: false }));
       glow.position.y = 1.0;
@@ -2574,6 +2585,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const ore = new THREE.MeshStandardMaterial({ color: 0xc8843a, roughness: 0.4, metalness: 0.7, emissive: 0x5a2c08, emissiveIntensity: 0.5 });
       const wall = new THREE.Group();
       wall.name = "wall";
+      // PERF-07: the boulders and their ore draw as one mesh each, not eighteen
+      const rocks: THREE.Mesh[] = [];
+      const nugs: THREE.Mesh[] = [];
       for (let i = 0; i < 9; i++) {
         const a = (i * 2.4) % 6.28;
         const rr = i < 3 ? 0.35 : 1.0;
@@ -2581,12 +2595,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(s2, 0), findMat.stone);
         rock.position.set(Math.cos(a) * rr, i < 3 ? 1.1 + i * 0.25 : 0.45, Math.sin(a) * rr);
         rock.rotation.set(i, i * 2, i * 3);
-        wall.add(rock);
+        rocks.push(rock);
         const nug = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), ore);
         nug.position.copy(rock.position).multiplyScalar(1.25);
         nug.position.y = rock.position.y + 0.15;
-        wall.add(nug);
+        nugs.push(nug);
       }
+      wall.add(bakeParts(rocks, findMat.stone), bakeParts(nugs, ore));
       const rubble = new THREE.Mesh(new THREE.DodecahedronGeometry(0.5, 0), findMat.stone);
       rubble.scale.set(2.4, 0.3, 2.4);
       rubble.position.y = 0.08;
@@ -2600,7 +2615,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const foot = new THREE.Mesh(new THREE.DodecahedronGeometry(0.6, 0), findMat.stone);
       foot.scale.set(1.2, 0.4, 0.9);
       foot.position.y = 0.12;
-      root.add(slab, foot);
+      root.add(bakeParts([slab, foot], findMat.stone));
       glow = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.035, 6, 14), new THREE.MeshBasicMaterial({ color: f.kind === "grave" ? 0xd8ffb0 : 0x8fd8ff, transparent: true, opacity: 0.9, depthWrite: false }));
       glow.position.set(0, 1.35, 0.3);
     }

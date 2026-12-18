@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { tag } from "../engine/tag";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { watery, Batch, ChunkBatch, Scatter, bushGeo, flatten, type Cullable, fernGeo, flowerGeo, grassGeo, logGeo, mushroomGeo, prep, rockGeo, rootGeo, stumpGeo, tint, treeGeo, wheatGeo, type TreeKind } from "../engine/kit";
+import { watery, Batch, batchNodes, ChunkBatch, Scatter, bushGeo, flatten, type Cullable, fernGeo, flowerGeo, grassGeo, logGeo, mushroomGeo, prep, rockGeo, rootGeo, stumpGeo, tint, treeGeo, wheatGeo, type TreeKind } from "../engine/kit";
 import type { Mats } from "../engine/materials";
 import { distToPolyline, fbm, rng, smoothstep } from "../engine/noise";
 import { DOOR_H, buildTerrain, rawHeight, type Terrain } from "../engine/terrain";
@@ -516,6 +516,7 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean }): Overwor
   const nodeMats = {
     flint: new THREE.MeshLambertMaterial({ vertexColors: true }),
   };
+  const nodeBakes: { geo: THREE.BufferGeometry; holder: THREE.Object3D }[] = [];
   const mkNode = (id: string, kind: NodeKind, x: number, z: number, max: number) => {
     const y = h(x, z);
     const g = new THREE.Group();
@@ -583,13 +584,13 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean }): Overwor
       for (let k = 0; k < c.count; k++) if (Math.sin(p.getX(k) * 6 - p.getY(k) * 8) > 0.7) c.setXYZ(k, 0.32, 0.36, 0.42);
       add(rg, 0, 0.8, 0, 0, 1.6);
     }
-    const baked = flatten(g, nodeMats.flint);
-    baked.castShadow = true;
-    baked.receiveShadow = true;
+    // PERF-07: every node draws from one batch; the holder stays as the transform harvesting scales
+    const baked = flatten(g, nodeMats.flint).geometry;
+    if (baked.getAttribute("aSway")) baked.deleteAttribute("aSway");
     const holder = new THREE.Group();
-    holder.add(baked);
     holder.position.set(x, y, z);
     root.add(holder);
+    nodeBakes.push({ geo: baked, holder });
     const gNode = holder;
     col.circle(x, z, kind === "stone" ? 1.0 : kind === "iron" ? 1.6 : kind === "fibre" ? 0.2 : 0.5);
     nodes.push({ id, kind, item, tier, seal, x, z, y, max, mesh: gNode });
@@ -624,6 +625,7 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean }): Overwor
   copperSpots.forEach(([x, z], i) => mkNode("copper_" + i, "copper", x, z, 3));
   mkNode("iron_0", "iron", IRON.x, IRON.z, 4);
   mkNode("iron_1", "iron", IRON.x - 3, IRON.z + 30, 4);
+  root.add(batchNodes(nodeBakes, nodeMats.flint));
 
   // ------------------------------------------------------------ forest landmarks
   // shrine ruin

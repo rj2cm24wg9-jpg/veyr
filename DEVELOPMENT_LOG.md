@@ -11,6 +11,13 @@
 - `scripts/prog02-check.mjs` (preview build, low quality): a fresh character finds iron dormant ("Dormant until Evil Toy Penguin Caller Cookie falls") and is refused on a strike; the Depths' seams are grey and crownless; once the client's codex holds every boss, the lanternglass and veyrite seams offer mining and wear their crowns, yet a strike with only the client's word (codex and a test-wielded pick) lands no hit and pays no veyrite; the journal opens on "Under the Throne, Stage 5 of 5"; no page errors. The harness's 1.5 s press loop could not get past the solo realm's first load in this container, so the check presses every 5 s.
 - Checked: tsc; 1582 tests pass, 0 fail, 1 skipped; seed unchanged; check:assets 0 failures; build; check:bundle.
 
+## Combat flag accepted: movesets (18 Dec)
+
+- `movesets` (CB-02) joins `ACCEPTED` in `web/src/ui/flags.ts`: sword, mace and spear each use their own reach, arc, damage, stamina and tempo from `systems/combat/movesets.ts`. Dagger plays as sword; axe and greatsword play as mace until CB-09..11. A stored `veyrmarch.ff.movesets` = "0" brings back the old shared chain on a device.
+- No numbers changed: the moveset values were already in the game behind the flag.
+- Tested: `npx tsc --noEmit`, `npm test` (1574 pass, 0 fail after rebase on e727099; `flags.test.ts` pins the default), `npm run build`. In-browser run on a test build (`VITE_MP_TEST=1`, `?bench=1`) with the flag on and set to "0": copper sword, blackiron mace and iron spear each swung three lights and a heavy at bandits in the hunt. With the flag on, blows landed as `sword.*`, `mace.*` and `spear.*` (mace light 40 and heavy 56 against the sword's 14 to 26). No page errors in either run.
+- Not tested: the test hook restarts the chain on every swing, so light2 and light3 were not played in the browser (`movesets.test.ts` covers the chain). With the flag on, the spear's heavy thrust (arc 0.9) missed a moving bandit in a crowd of three; that is the spear's narrow, weak-in-a-crowd design. No DPS or stamina measurement in play; no hand play-through on a touch device.
+
 ## CH2-05: after the Grave King, the objective never goes blank (18 Dec)
 
 - Found by playing past the king: with the main road walked and Caldus's side work done, the objective line was empty and the HUD tracker vanished after "Keep exploring".

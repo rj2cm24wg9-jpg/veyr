@@ -4,7 +4,7 @@ const NAMES = ["u01", "u20", "ktx2", "gobkit", "riposte", "movesets", "poise", "
 export type Flag = (typeof NAMES)[number];
 
 /** Accepted flags are on for everyone; `veyrmarch.ff.<name>` = "0" still turns one off on a device. */
-export const ACCEPTED: readonly Flag[] = ["poise", "reacts", "riposte"]; // CB-03 poise and stagger, hit reactions, boss poise and Bram's third phase (PR #81); CB-04 parry riposte and guard break
+export const ACCEPTED: readonly Flag[] = ["poise", "reacts", "riposte", "movesets"]; // CB-03 poise and stagger, hit reactions, boss poise and Bram's third phase (PR #81); CB-04 parry riposte and guard break; CB-02 sword, mace and spear movesets
 
 export function ff(name: Flag): boolean {
   let v: string | null = null;

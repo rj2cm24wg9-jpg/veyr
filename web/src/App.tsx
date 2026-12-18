@@ -945,7 +945,8 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                     {i.equipped && <em>E</em>}
                   </button>
                 ))}
-                {Array.from({ length: Math.max(0, 30 - shown.length) }, (_, k) => (
+                {/* the empty cells are the backpack's free slots out of BAG_SLOTS */}
+                {Array.from({ length: Math.max(0, BAG_SLOTS - hud.bagUsed) }, (_, k) => (
                   <div key={`e${k}`} className="vm-item vm-item-empty" aria-hidden />
                 ))}
               </div>

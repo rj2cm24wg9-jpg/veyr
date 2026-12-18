@@ -85,6 +85,13 @@ export class RemotePlayer {
     this.actor?.root.parent?.remove(this.actor.root);
     this.actor?.dispose();
     this.actor = null;
+    // CHAR-HEROES: a roster hero is seen as their own body, as they see themselves; the shared
+    // models would make every hero the same archer. Weapon and shield hang on the rig's sockets.
+    if (this.look.roster) {
+      for (const c of this.rig.group.children) c.visible = true;
+      if (this.net) this.gear(this.net);
+      return;
+    }
     const kaykit = () => {
       dressAdventurer(this.body, this.look, armourFromCode(this.armour || undefined)).then((a) => {
         if (this.rig !== rig) { a.dispose(); return; }

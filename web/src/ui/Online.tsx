@@ -143,7 +143,7 @@ function SaveFile({ realm, setErr }: { realm: Realm; setErr: (s: string) => void
   );
 }
 
-export function Online({ api, back, newCharacter, solo = false }: { api: GameApi; back: () => void; newCharacter: () => void; solo?: boolean }) {
+export function Online({ api, back, newCharacter, editLook, solo = false }: { api: GameApi; back: () => void; newCharacter: () => void; /** CHAR-HEROES: change this character's appearance */ editLook?: (c: CharacterJson) => void; solo?: boolean }) {
   const [realm, setRealm] = useState<Realm | null>(null);
   const [phase, setPhase] = useState<Phase>("loading");
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -550,6 +550,18 @@ export function Online({ api, back, newCharacter, solo = false }: { api: GameApi
                   >
                     Play
                   </button>
+                  {editLook && (
+                    <button
+                      className="vm-mbtn small"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        editLook(c);
+                      }}
+                      aria-label={"Change the appearance of " + c.name}
+                    >
+                      Appearance
+                    </button>
+                  )}
                   {confirmDel === c.id ? (
                     <button
                       className="vm-mbtn small danger"

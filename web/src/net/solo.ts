@@ -29,7 +29,7 @@ const API = new Set(REALM_API);
  * written with the next real change, when the page is hidden, or at the latest after ROUTINE_SAVE_MS (solo-save.ts).
  */
 const ROUTINE = new Set(["vm_heartbeat", "vm_claim_runner", "vm_mob_engage", "vm_down_status", "vm_encounter_join", "vm_boss_rules"]);
-const LASTING = new Set(["vm_create_character", "vm_import_character", "vm_delete_character", "vm_create_world", "vm_join", "vm_leave_world", "vm_delete_world"]);
+const LASTING = new Set(["vm_create_character", "vm_import_character", "vm_delete_character", "vm_set_look", "vm_create_world", "vm_join", "vm_leave_world", "vm_delete_world"]);
 
 function hash(s: string) {
   let h = 2166136261;

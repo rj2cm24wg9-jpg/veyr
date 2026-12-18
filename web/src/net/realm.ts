@@ -7,7 +7,7 @@ import { ensureIdent, readIdent, writeIdent, type Ident, type KeyStore } from ".
  * copied to another device to play the same characters there.
  */
 
-export type LookJson = { body: 0 | 1 | 2; skin: number; hair: 0 | 1 | 2 | 3; hairColor: number; coat: number; beard: 0 | 1 };
+export type LookJson = { body: 0 | 1 | 2; skin: number; hair: 0 | 1 | 2 | 3; hairColor: number; coat: number; beard: 0 | 1; hero?: number };
 export type StackJson = { uid: string; def: string; count: number; equipped: boolean; mod?: string | null };
 
 export type CharacterJson = {
@@ -186,6 +186,10 @@ export class Realm {
   }
   importCharacter(payload: unknown) {
     return this.call<CharacterJson>("vm_import_character", { p_payload: payload });
+  }
+  /** CHAR-HEROES: a new look for a character; nothing else in the save changes. */
+  setLook(id: string, look: LookJson) {
+    return this.call<Profile>("vm_set_look", { p_char: id, p_look: look });
   }
   deleteCharacter(id: string) {
     return this.call<Profile>("vm_delete_character", { p_char: id });

@@ -578,6 +578,198 @@ input {
   align-items: center;
 }
 
+/* ------------------------------------------------ hero selection (CHAR-HEROES) */
+.vm-heroes {
+  background:
+    radial-gradient(ellipse 46% 70% at 64% 58%, rgba(0, 0, 0, 0) 0%, rgba(8, 6, 5, 0.35) 100%),
+    linear-gradient(90deg, rgba(10, 8, 6, 0.92) 0%, rgba(10, 8, 6, 0.7) 30%, rgba(10, 8, 6, 0) 50%);
+}
+.vm-hero-panel {
+  width: min(390px, 48vw);
+  gap: 12px;
+  padding: 10px 8px 14px;
+}
+.vm-hero-kicker {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-family: var(--font-display);
+  font-size: var(--fs-small);
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--gold);
+  border-bottom: 1px solid rgba(var(--gold-rgb), 0.28);
+  padding-bottom: 6px;
+}
+.vm-hero-kicker span {
+  color: var(--muted);
+  letter-spacing: 0.1em;
+}
+.vm-creator h2.vm-hero-name {
+  font-size: var(--fs-h2);
+  letter-spacing: 0.06em;
+  line-height: 1.05;
+  color: var(--bone);
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.7);
+}
+.vm-hero-title {
+  margin-top: -6px;
+  font-family: var(--font-display);
+  font-size: var(--fs-body-s);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(var(--gold-rgb), 0.9);
+}
+.vm-hero-blurb {
+  margin: 0;
+  color: var(--bone);
+  opacity: 0.86;
+  font-size: var(--fs-body);
+  line-height: 1.5;
+  font-style: italic;
+  min-height: 4.5em;
+}
+.vm-hero-roster {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+.vm-hero-roster button {
+  display: grid;
+  justify-items: center;
+  gap: 1px;
+  min-height: 48px;
+  padding: 5px 2px;
+  border-radius: var(--r-lg);
+  border: 1px solid rgba(var(--parch-rgb), 0.12);
+  background: linear-gradient(180deg, rgba(40, 34, 28, 0.85), rgba(18, 15, 12, 0.85));
+  color: var(--muted);
+  transition: border-color 0.15s, box-shadow 0.15s, color 0.15s;
+}
+.vm-hero-roster button i {
+  font-style: normal;
+  font-family: var(--font-display);
+  font-size: var(--fs-small);
+  color: rgba(var(--gold-rgb), 0.65);
+  letter-spacing: 0.08em;
+}
+.vm-hero-roster button span {
+  font-size: var(--fs-small);
+  letter-spacing: 0.04em;
+}
+.vm-hero-roster button:hover {
+  border-color: rgba(var(--gold-rgb), 0.45);
+  color: var(--bone);
+}
+.vm-hero-roster button.on {
+  border-color: var(--gold);
+  color: var(--bone);
+  background: linear-gradient(180deg, rgba(var(--gold-rgb), 0.26), rgba(var(--gold-rgb), 0.08));
+  box-shadow: 0 0 0 1px rgba(var(--gold-rgb), 0.5), 0 0 18px rgba(var(--gold-rgb), 0.25);
+}
+.vm-hero-roster button.on i {
+  color: var(--gold);
+}
+.vm-hero-two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.vm-swatches.small {
+  gap: 5px;
+}
+.vm-swatches.small button {
+  width: 26px;
+  height: 26px;
+}
+.vm-hero-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-small);
+  line-height: 1.45;
+}
+.vm-hero-stage {
+  position: relative;
+  flex: 1 1 auto;
+  pointer-events: none;
+}
+.vm-hero-arrow {
+  pointer-events: auto;
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 56px;
+  height: 56px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--r-round);
+  border: 1px solid rgba(var(--gold-rgb), 0.45);
+  background: radial-gradient(circle at 50% 35%, rgba(46, 38, 30, 0.92), rgba(14, 12, 10, 0.92));
+  color: var(--gold);
+  font-family: var(--font-display);
+  font-size: 34px;
+  line-height: 1;
+  padding-bottom: 4px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+}
+.vm-hero-arrow:hover {
+  border-color: var(--gold);
+  box-shadow: 0 0 16px rgba(var(--gold-rgb), 0.35), 0 6px 20px rgba(0, 0, 0, 0.5);
+}
+.vm-hero-arrow.prev {
+  left: 4%;
+}
+.vm-hero-arrow.next {
+  right: 4%;
+}
+.vm-hero-zoom {
+  pointer-events: auto;
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: var(--r-xl);
+  border: 1px solid rgba(var(--gold-rgb), 0.4);
+  background: rgba(14, 12, 10, 0.8);
+  color: var(--bone);
+  font-family: var(--font-display);
+  font-size: var(--fs-small);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.vm-hero-zoom[aria-pressed="true"] {
+  border-color: var(--gold);
+  color: var(--gold);
+}
+.vm-hero-hint {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 10px;
+  text-align: center;
+  font-family: var(--font-display);
+  font-size: var(--fs-small);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: rgba(var(--parch-rgb), 0.55);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.8);
+}
+@media (max-height: 460px) {
+  .vm-hero-blurb {
+    min-height: 0;
+    font-size: var(--fs-body-s);
+  }
+  .vm-hero-roster button {
+    min-height: 38px;
+  }
+  .vm-hero-arrow {
+    width: 44px;
+    height: 44px;
+    font-size: 28px;
+  }
+}
+
 /* ------------------------------------------------ hud */
 .vm-hud {
   position: absolute;

@@ -94,7 +94,11 @@ export function gobFor(def: PlanInput): GobKey {
   return (["militia", "vendor", "shepherd", "militia"] as const)[hash(def.id) % 4];
 }
 
-const HEAD_BY_STYLE: Record<HumanLook["hairStyle"], ClassicBody | null> = { short: "knight", tied: "rogue", long: "barbarian", bald: "mage", hood: null };
+const HEAD_BY_STYLE: Record<HumanLook["hairStyle"], ClassicBody | null> = {
+  short: "knight", tied: "rogue", long: "barbarian", bald: "mage", hood: null,
+  // the hero styles (players only) map to their nearest classic head, should an NPC ever use one
+  crop: "knight", topknot: "rogue", crown: "rogue", mane: "barbarian", braids: "barbarian",
+};
 
 export function planNpc(def: PlanInput): NpcPlan {
   const L = def.look;

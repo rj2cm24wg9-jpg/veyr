@@ -15,6 +15,7 @@ import { loadClips } from "./anim/markers.ts";
 import { meshy18Ktx2Urls } from "./meshy18.ts";
 import { meshy21Ktx2Urls } from "./meshy21.ts";
 import { weapons01Ktx2Urls } from "./weapons01.ts";
+import { creatureKtx2Urls } from "./creatures.ts";
 
 /** A loaded glTF character: the scene to clone per actor and its animation clips by name. */
 export type ModelTemplate = { scene: THREE.Object3D; clips: Map<string, THREE.AnimationClip> };
@@ -42,8 +43,8 @@ function ktx2CapableLoader(): Promise<GLTFLoader> {
     return new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).setKTX2Loader(ktx2);
   }));
 }
-/** URLs whose embedded textures are KTX2 (MESHY-19 + MESHY-18 + MESHY-21 + WEAPONS-01/02 + TOOLKIT-01; the pine impostor is a standalone .ktx2 so it is not listed). */
-const KTX2_URLS = new Set([...meshy19Ktx2Urls(), ...meshy18Ktx2Urls(), ...meshy21Ktx2Urls(), ...weapons01Ktx2Urls(), ...toolkitKtx2Urls()]);
+/** URLs whose embedded textures are KTX2 (MESHY-19 + MESHY-18 + MESHY-21 + WEAPONS-01/02 + TOOLKIT-01 + the PROG-02 creatures; the pine impostor is a standalone .ktx2 so it is not listed). */
+const KTX2_URLS = new Set([...meshy19Ktx2Urls(), ...meshy18Ktx2Urls(), ...meshy21Ktx2Urls(), ...weapons01Ktx2Urls(), ...toolkitKtx2Urls(), ...creatureKtx2Urls()]);
 /** True when a URL must load through the KTX2-capable loader. */
 export const modelNeedsKtx2 = (url: string) => KTX2_URLS.has(url);
 

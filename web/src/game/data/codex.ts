@@ -55,7 +55,7 @@ export const BEASTS: Record<string, Beast> = {
   boss_tuskgrave: { name: "Tuskgrave", where: "The Undead Wasteland", lore: "A mammoth the Wasteland would not let die. It still charges like the living.", boss: true },
   boss_sump_mother: { name: "The Sump Mother", where: "The Drowned Forge", lore: "The water at the bottom of the mine is not water. It is her.", boss: true },
   boss_ash_wyrm: { name: "The Ash Wyrm", where: "The Wyrmgate Halls", lore: "It slept under the march for an age. The miners woke it.", boss: true },
-  boss_hydra: { name: "The Hydra of the Heart", where: "The Heart of Veyr", lore: "Three heads, one hunger. The heart of the march beats in its chest.", boss: true },
+  boss_hydra: { name: "The Veyr Hydra", where: "The Heart of Veyr", lore: "Three heads, one hunger. The heart of the march beats in its chest.", boss: true },
 };
 
 export type Codex = {
@@ -136,7 +136,7 @@ export const DEEDS: Deed[] = [
   { id: "kingslayer", name: "Kingslayer", text: "Defeat the Grave King.", ok: (x) => !!x.c.k.boss_grave_king },
   { id: "deep_diver", name: "Deep Diver", text: "Defeat the Sump Mother.", ok: (x) => !!x.c.k.boss_sump_mother },
   { id: "wyrmslayer", name: "Wyrmslayer", text: "Defeat the Ash Wyrm.", ok: (x) => !!x.c.k.boss_ash_wyrm },
-  { id: "heart_of_the_march", name: "Heart of the March", text: "Defeat the Hydra of the Heart.", ok: (x) => !!x.c.k.boss_hydra },
+  { id: "heart_of_the_march", name: "Heart of the March", text: "Defeat the Veyr Hydra.", ok: (x) => !!x.c.k.boss_hydra },
   { id: "big_game", name: "Big Game", text: "Defeat the Hollow Bear, the Broodmother and Tuskgrave.", ok: (x) => !!(x.c.k.boss_hollow_bear && x.c.k.boss_broodmother && x.c.k.boss_tuskgrave) },
   { id: "scholar", name: "Scholar of Teeth", text: "Fill 15 bestiary pages.", ok: (x) => Object.keys(x.c.k).length >= 15 },
   { id: "naturalist", name: "Naturalist", text: "Fill every bestiary page.", ok: (x) => Object.keys(BEASTS).every((k) => !!x.c.k[k]) },

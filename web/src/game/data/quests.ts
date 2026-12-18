@@ -501,7 +501,7 @@ export const QUESTS: QuestDef[] = [
     steps: [
       { k: "reach", zone: "heart", text: "Descend to the Heart of Veyr", sub: "Below the Ash Wyrm's cavern" },
       { k: "kill", kind: "deep_brood", n: 2, text: "Kill the deep brood", sub: "The great spiders that nest in the crystal galleries" },
-      { k: "boss", boss: "hydra", text: "Defeat the Hydra of the Heart", sub: "The crystal chamber at the very bottom" },
+      { k: "boss", boss: "hydra", text: "Defeat the Veyr Hydra", sub: "The crystal chamber at the very bottom" },
     ],
     rewards: { xp: 20000, crowns: 3500, items: [["mat_veyrite", 4], ["cons_greater_draught", 4]] },
   },

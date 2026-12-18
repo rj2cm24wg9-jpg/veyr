@@ -732,9 +732,20 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     say(`${def.name} falls again. Its trophy on your rack is gilded.`);
   }
 
+  /**
+   * The boss of this land that matters now. A land can hold more than one (Boe and the Hollow Bear share the Hunt):
+   * a fight under way wins, else the boss whose arena is nearest. With one boss per land this is that boss.
+   */
   function zoneBoss(): Boss | null {
-    for (const b of bosses.values()) if (b.def.zone === P.zone) return b;
-    return null;
+    let best: Boss | null = null;
+    let bestD = Infinity;
+    for (const b of bosses.values()) {
+      if (b.def.zone !== P.zone) continue;
+      if (b.st !== "dormant" && b.st !== "dead") return b;
+      const d = Math.hypot(ZONES[b.def.zone].ox + b.def.x - P.x, b.def.z - P.z);
+      if (d < bestD) (best = b), (bestD = d);
+    }
+    return best;
   }
   function arenaOf(d: BossDef) {
     return { x: ZONES[d.zone].ox + d.x, z: d.z, r: d.r };
@@ -7422,7 +7433,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         const m = mobByKey.get(sn[0]);
         if (m && m.puppet) m.applySnap(sn);
       }
-      const zb = zoneBoss();
+      // the snapshot names its boss: a land with two bosses applies it to that one, wherever this player stands
+      const named = w.bi ? bosses.get(w.bi) : undefined;
+      const zb = named && named.def.zone === P.zone ? named : zoneBoss();
       if (w.b && zb && zb.puppet && (w.bi ?? "cookie") === zb.def.id && !(worldFlags[zb.def.flag] && zb.st === "dead")) zb.applySnap(w.b);
     }
     if (b.ev) for (const ev of b.ev) onEvent(ev, b.c);
@@ -8926,6 +8939,21 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const be = online?.realm.backend as { exec?: (sql: string, params?: unknown[]) => Promise<unknown[]> } | undefined;
       if (!online?.realm.solo || !be?.exec) return false;
       await be.exec("update vm_members set x = $2, z = $3, zone = $4, pos_at = now(), last_seen = now() where character_id = $1::uuid and left_at is null", [online.charId, P.x, P.z, P.zone]);
+      return true;
+    },
+    /** single player only: hand over a weapon and equip it in the device's own world, as picking it in the bag would */
+    soloWield: async (def: string) => {
+      const o = online;
+      const be = o?.realm.backend as { exec?: (sql: string, params?: unknown[]) => Promise<unknown[]> } | undefined;
+      if (!o?.realm.solo || !be?.exec) return false;
+      await be.exec("select vm_put_item($1, $2, 1)", [o.charId, def]);
+      await be.exec("update vm_items i set equipped = false from vm_item_defs d where d.id = i.def and d.slot = 'main' and i.character_id = $1::uuid", [o.charId]);
+      await be.exec("update vm_items set equipped = true where character_id = $1::uuid and uid = (select uid from vm_items where character_id = $1::uuid and def = $2 limit 1)", [o.charId, def]);
+      items = addItem(items, def, 1, uid);
+      const it = items.find((i) => i.def === def);
+      if (it) items = equip(items, it.uid);
+      syncGear();
+      push();
       return true;
     },
     /** single player only: write experience into the device's own world, so it survives a reload */

@@ -18,7 +18,7 @@ import { reactDone, reactOffset, reactSide, type ReactSide } from "../systems/co
 import { ff } from "../../ui/flags";
 import { CLEAVE_PIERCE, guardFactor } from "../systems/combat/axe";
 import { shadeTint, wildlifeVariant } from "./wildlife";
-import { GOB, groundActor, loadGobkit, gobkitReady } from "./gobkit";
+import { GOB, GOB_MORE, groundActor, loadGobkit, gobkitReady } from "./gobkit";
 import {
   approachDist, assessDelay, attackGate, canTransition, chaseIntent, flankSide, pickAttack, pickTarget, profileOf, retreatDecision, retreatTime, spacingPush, type Profile,
   backTurned, cooldownRate, firstStrikeDelay, moraleOnDeath, noticeRange, retreatHeading,
@@ -877,10 +877,10 @@ const MODELS: Partial<Record<MobKind, Worn>> = {
   ghost: { urls: [GOB.ghost], gob: true, tint: 0xffffff, fade: 0.6 },
   zombie: { urls: [GOB.brute], gob: true, tint: 0xd8e8d0 },
   drowned: { urls: [ADV.rogue, ADV.hooded], adv: true, tint: 0x5a9a9c, eyes: 0xa0fff0, head: 0.72, roughness: 0.96, emissive: 0x173c38, emissiveIntensity: 0.16 },
-  goblin: { urls: [GOB.minion], gob: true, tint: 0xffffff, size: 0.8 },
-  redcap: { urls: [GOB.orc], gob: true, tint: 0xffffff },
+  goblin: { urls: [GOB.minion, GOB_MORE.minionB, GOB_MORE.minionC, GOB_MORE.minionD], gob: true, tint: 0xffffff, size: 0.8 },
+  redcap: { urls: [GOB.orc, GOB_MORE.legionary, GOB_MORE.ironguard, GOB_MORE.chainbrute], gob: true, tint: 0xffffff },
   soldier: { urls: [ADV.knight], adv: true, tint: 0xc8c0b8 },
-  bandit: { urls: [GOB.boar, GOB.queen, "/models/shared_mob_pathfinder_a.glb"], gob: true, tint: 0xffffff },
+  bandit: { urls: [GOB.boar, GOB.queen, "/models/shared_mob_pathfinder_a.glb", GOB_MORE.butcher], gob: true, tint: 0xffffff },
   deserter: { urls: [ADV.knight], adv: true, tint: 0xa88868 },
   kennelmaster: { urls: [GOB.werewolf], gob: true, tint: 0xffffff },
   // WARLORD-01: the Meshy Ironclad Orc Warlord as a rare elite. Its own colours
@@ -889,7 +889,7 @@ const MODELS: Partial<Record<MobKind, Worn>> = {
   warlord: { urls: ["/models/shared_boss_warlord_ironclad.glb"], tint: 0xffffff, head: 1 },
   witch: { urls: [ADV.mage], adv: true, tint: 0x8a70a0, head: 0.7, roughness: 0.96, emissive: 0x261033, emissiveIntensity: 0.12 },
   black_guard: { urls: [ADV.knight], adv: true, tint: 0x5a5a66 },
-  keep_knight: { urls: [GOB.knight], gob: true, tint: 0xffffff },
+  keep_knight: { urls: [GOB.knight, GOB_MORE.grunt, GOB_MORE.halberdier, GOB_MORE.shieldwall, GOB_MORE.juggernaut], gob: true, tint: 0xffffff },
 };
 /** Meshy-named clips: the Warlord's GLB carries its own clip names (Running, Walking,
  *  Attack, Axe_Spin_Attack), not the shared adventurer set — and the shared clips

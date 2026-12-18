@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+### Villagers stop repeating themselves (NPC-02)
+
+- A villager with no quest business now works through everything they have to say before saying any of it again, and never says the same line twice in a row. Before, each talk was a fresh random pick, so the same line often came back straight away. Each villager keeps their own place; lines that change after a boss falls start fresh.
+- Villagers now notice the moment: rain, a storm, snow or fog over open ground, the dead of night, first light, or you coming to them badly hurt. They say it once and not again until something changes. A Mark remark still comes first, and the rumour of a hidden place still comes when there is nothing else to say. Tanic, quest talk and the scripted answers (Bran, Merren, the gate guards, the children) are unchanged.
+
+### Follow a quest from the Journal
+
+- Each open quest in the Journal has a Follow button. The objective line and its marker then follow that quest instead of the main road, so Caldus's side work in the Wasteland (Last Rites and his three missions) can be played with guidance while The Grave King is open. Tap Following to go back to the main road. The choice is kept per character on the device; when the followed quest is finished the objective returns to the main road by itself.
+
+### Chapter II: Caldus and the bone gate
+
+- Taking The Grave King from Brother Caldus no longer tells you to "go down into the Wasteland" (you are standing in it) and then to "find the living priest" (you are speaking to him). The talk carries straight on and the objective moves to the road's dead.
+- "Open the bone gate" now marks the Grave Confessor. Other steps that end when a named foe falls (the kennel master, the armoury captain) mark that foe the same way, or the road toward its land.
+
+### Deadeye: the archer's Mark
+
+- A new Mark, Deadeye, is earned by landing arrows on foes (40, 160 and 420 arrows for ranks I to III). Each rank makes arrows land harder: 5%, 10%, then 15%.
+- It shows in the journal with the other Marks, has its own title, village talk and belt charm, and is kept on the device like Ember-Touched and Trail-Counted, so it needs no change to the realm.
+
 ### The first twenty minutes: Hearthfen before the castle
 
 - After Tanic has seen your knife, the objective no longer sends a new character straight to Cookie's Castle. It leads them through what Hearthfen already offers, one thing at a time: Sera's wolves (the first real fight), a Stone Pick at the workbench, Mara's copper, then a Copper Sword at her forge. Then it points at the castle. The castle road is never shut; a character who is already well armed, has found the castle, has left Hearthfen's land or is level 5 gets the old objective.
@@ -28,6 +47,12 @@
 - The realm can now move items between two players, and let a player put items on the ground for others. Every rule is checked on the server: both sides must accept the same version of the trade, any change to an offer clears both acceptances, and the items move together or not at all. Crowns trade like any other item. Soulbound items, keys and worn gear cannot change hands, and the limit of four healing items still holds.
 - A dropped stack belongs to whoever dropped it for 30 seconds, then anyone standing by it may take it (one player gets it). It is gone after 5 minutes.
 - Nothing shows in the game yet: there is no trade window, and the realm's `trading` switch is off until there is one.
+### Graphics overhaul, stage one: ground, the mine, the Grave King
+
+- Every outdoor ground now has a surface: turf, soil with pebbles and rock, blended per vertex with their own relief (one mesh, one draw, no new files).
+- The Lanternvein Mine is rebuilt as a real cave: walls that close in, chambers that vault, stalactites, stalagmites and columns, and light baked into the rock from lamps and crystals so nothing is black. Two places are new off the rail line: the Still Water, an underground lake east of the Deep Gallery, and the Amethyst Hollow, a crystal grotto up a crawl behind the Abandoned Cut, with a cache in it. Seams, spawns, the rails and the deep roof-fall are where they were.
+- The Grave King wears his own regalia in place of the stock skeleton's helmet: crown, high collar, pauldrons, a split breastplate, tassets, a cloak in rags and the spears still in his back. The fight is unchanged.
+- The cave kit and the regalia were modelled in Blender by script (`web/scripts/cave01`, `web/scripts/boss01`): three small files, 3,501 triangles in all, vertex colour only.
 
 ### Chapter II online
 

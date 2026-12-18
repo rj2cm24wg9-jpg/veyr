@@ -14,6 +14,9 @@ export class Fire extends THREE.Object3D {
 export class FireLayer {
   constructor(renderer: THREE.WebGLRenderer, options?: { resolution?: number; samples?: number; bloom?: number; exposure?: number });
   readonly fires: Fire[];
+  bloom: number;
+  exposure: number;
+  resolution: number;
   add(options?: { type?: string; position?: [number, number, number]; intensity?: number; wind?: number; smoke?: number; embers?: number; light?: number; lights?: boolean; shadow?: boolean }): Fire;
   remove(fire: Fire): void;
   update(dt: number): void;

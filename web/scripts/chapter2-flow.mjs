@@ -1,0 +1,116 @@
+// Chapter II, played on the local realm by a real client: down from the Black Keep, Brother Caldus, the
+// road's dead, the towers, the bone gate, the Dead Citadel and the Grave King's door, reading the objective
+// line and its marker at every beat. The character starts with Chapter I done (the local server's /dev/story helper); talking,
+// fighting and quest steps are the game's own. The Confessor falls by world flag; the king's fight has its own tests.
+//   npm run mp:build && node scripts/chapter2-flow.mjs
+import assert from "node:assert/strict";
+import { launch, newPlayer, startStack, until as untilRaw } from "./mp/driver.mjs";
+import { ZONES } from "../src/game/data/zones.ts";
+import { QUESTS } from "../src/game/data/quests.ts";
+
+const log = (...a) => console.error("CH2", ...a);
+const until = async (fn, o) => { const r = await untilRaw(fn, o); return r.ok ? r.value : false; };
+const CH2 = new Set(["q_wasteland", "q_last_rites", ...QUESTS.filter((q) => q.chapter === 2).map((q) => q.id)]);
+const stack = await startStack();
+const browser = await launch();
+let failed = false;
+try {
+  const session = { browser, stack, players: [], renderEvery: 30, size: [844, 390] };
+  const p = await newPlayer(session, "Veteran");
+  const seen = [];
+  const obj = () => p.V("objective");
+  const line = (o) => `${o.text} | ${o.sub}${o.at ? " @" : " (no marker)"}`;
+  async function expect(re, what, timeout = 45000) {
+    let last;
+    const ok = await until(async () => { last = await obj(); return re.test(last.text + " | " + last.sub); }, { timeout, every: 250 });
+    assert.ok(ok, `${what}: objective is "${last?.text} | ${last?.sub}", wanted ${re}`);
+    seen.push(last.text);
+    log(what, "→", line(last));
+    return last;
+  }
+  const local = (o) => ({ x: o.at.x - ZONES.waste.ox, z: o.at.z });
+  async function talkAtMarker(o) {
+    assert.ok(o.at, `"${o.text}" has a marker to walk to`);
+    await p.teleport("waste", local(o).x + 1.1, local(o).z);
+    const opened = await until(async () => { await p.V("interact"); return (await p.state()).mode === "talk"; }, { timeout: 20000, every: 400 });
+    assert.ok(opened, `a talk opened at "${o.text}"`);
+    await until(async () => { if ((await p.state()).mode !== "talk") return true; await p.V("press", "talk"); return false; }, { timeout: 30000, every: 150 });
+  }
+  /** Fells n foes of a kind, each where the objective marks it. */
+  async function hunt(kind, n, re) {
+    for (let i = 1; i <= n; i++) {
+      const o = await until(async () => { const v = await obj(); return re.test(v.text) && v.at ? v : false; }, { timeout: 60000, every: 500 });
+      assert.ok(o, `${kind} ${i}: the objective marks a living ${kind} (it reads "${line(await obj())}")`);
+      await p.teleport("waste", local(o).x + 1.5, local(o).z);
+      const felled = await until(async () => { const h = await p.V("hitMob", kind, 400); return h && !h.alive; }, { timeout: 30000, every: 300 });
+      assert.ok(felled, `${kind} ${i} felled`);
+      const counted = await until(async () => { const v = await obj(); return new RegExp(`${i}/${n}`).test(v.sub) || !re.test(v.text); }, { timeout: 30000, every: 300 });
+      assert.ok(counted, `${kind} ${i} counted (objective "${line(await obj())}")`);
+    }
+  }
+  const flag = async (f) => { await stack.dev("flag", { world: (await p.net()).world, flag: f }); await p.V("beat"); };
+
+  // ---- a veteran of Chapter I, at the foot of the Keep
+  await stack.dev("story", { char: p.char, done: QUESTS.filter((q) => !CH2.has(q.id)).map((q) => q.id), xp: 200000 });
+  await stack.dev("give", { char: p.char, def: "wpn_grave_blade", n: 1, equip: true });
+  await flag("finlay");
+  await p.V("refresh");
+  await p.teleport("keep", 0, 140);
+  const r = await p.V("travel", "keep_waste");
+  assert.ok(r?.open, `the road down is open (${r?.shut})`);
+  assert.ok(await until(async () => (await p.state()).zone === "waste", { timeout: 30000, every: 300 }), "in the Wasteland");
+
+  // ---- the main road
+  // Caldus offers The Grave King where he stands; the talk carries on into the quest's own "find the priest"
+  // step, so the player is never told to go down into a land they are in or to find a man they are facing
+  await talkAtMarker(await expect(/Speak to Brother Caldus/, "down in the Wasteland"));
+  const carried = await until(async () => (await p.state()).mode === "talk" || /Lay the road/.test((await obj()).text), { timeout: 15000, every: 100 });
+  assert.ok(carried, `the talk carries on by itself (objective "${line(await obj())}")`);
+  await until(async () => { if ((await p.state()).mode !== "talk") return true; await p.V("press", "talk"); return false; }, { timeout: 30000, every: 150 });
+  await expect(/Lay the road's dead to rest/, "The Grave King taken");
+
+  // ---- Caldus's side work: taken from him, then followed from the Journal with the real buttons
+  const caldus = await p.V("npc", "caldus");
+  await p.teleport("waste", caldus.x - ZONES.waste.ox + 1.1, caldus.z);
+  assert.ok(await until(async () => { await p.V("interact"); return (await p.state()).mode === "talk"; }, { timeout: 20000, every: 400 }), "Caldus talks again");
+  await until(async () => { if ((await p.state()).mode !== "talk") return true; await p.V("press", "talk"); return false; }, { timeout: 30000, every: 150 });
+  assert.ok(await until(async () => !!(await p.character()).quests.q_last_rites, { timeout: 15000, every: 300 }), "Last Rites taken");
+  assert.match((await obj()).text, /Lay the road/, "the objective stays on the main road until the player chooses otherwise");
+  const follow = async (name, label) => {
+    await p.page.click('[aria-label="Journal"]');
+    const row = p.page.locator(".vm-quest", { hasText: name });
+    await row.locator(".vm-quest-follow", { hasText: label }).click();
+    if (process.env.CH2_SHOTS) await p.page.screenshot({ path: `${process.env.CH2_SHOTS}/journal-${label}.png` });
+    await p.page.click('[aria-label="Close"]');
+  };
+  await follow("Last Rites", /^Follow$/);
+  const rites = await expect(/Put down the shambling dead/, "Last Rites followed from the Journal");
+  assert.ok(rites.at, "the followed quest's quarry is marked");
+  await p.teleport("waste", local(rites).x + 1.5, local(rites).z);
+  assert.ok(await until(async () => { const h = await p.V("hitMob", "zombie", 400); return h && !h.alive; }, { timeout: 30000, every: 300 }), "a zombie felled");
+  assert.ok(await until(async () => /1\/5/.test((await obj()).sub), { timeout: 30000, every: 300 }), "the followed quest counts on the objective line");
+  await follow("Last Rites", /^Following$/);
+  await expect(/Lay the road's dead to rest/, "unfollowed: back on the main road");
+  await hunt("skeleton", 6, /Lay the road/);
+  await expect(/Silence the towers/, "six skeletons down");
+  await hunt("necromancer", 2, /Silence the towers/);
+  const gate = await expect(/Open the bone gate/, "towers silent");
+  assert.ok(gate.at, "the bone gate step has a marker");
+  await flag("citadel_gate");
+  const enter = await expect(/Enter the Dead Citadel/, "gate open");
+  assert.ok(enter.at, "the Citadel step has a marker");
+  await p.teleport("citadel", 0, 10);
+  const king = await expect(/Defeat the Grave King/, "inside the Citadel");
+  assert.ok(king.at, "the Grave King step has a marker");
+  const errors = p.errors.filter((e) => !/favicon|Failed to load resource/.test(e));
+  assert.deepEqual(errors, [], "no page errors during the play-through");
+  assert.deepEqual(seen, ["Speak to Brother Caldus", "Lay the road's dead to rest", "Put down the shambling dead", "Lay the road's dead to rest", "Silence the towers", "Open the bone gate", "Enter the Dead Citadel", "Defeat the Grave King"]);
+  log("PASS", seen.length, "beats:", seen.join(" → "));
+} catch (e) {
+  failed = true;
+  console.error("CH2 FAIL", e.message);
+} finally {
+  await browser.close().catch(() => {});
+  await stack.stop();
+}
+process.exit(failed ? 1 : 0);

@@ -144,12 +144,14 @@ test("phase transition: enrage at half health, exactly once", () => {
     const back = step(world, 40);
     assert.ok(back.includes("stalk"));
     assert.equal(world.bram.phaseN, 2);
-    // a second crossing does not re-enrage
-    untilStalk(world);
-    world.bram.netHit(100, 41, 116.5, false, false);
-    const after = step(world, 30);
-    assert.ok(!after.includes("enrage"), "enrage fires exactly once");
-    assert.equal(world.bram.phaseN, 2);
+    // a second crossing does not re-enrage (with poise off: with it on, a fifth of his health starts the heartwood phase, tested below)
+    withFlagsOff(["poise"], () => {
+      untilStalk(world);
+      world.bram.netHit(100, 41, 116.5, false, false);
+      const after = step(world, 30);
+      assert.ok(!after.includes("enrage"), "enrage fires exactly once");
+      assert.equal(world.bram.phaseN, 2);
+    });
   } finally {
     seedRng(null);
   }
@@ -264,6 +266,18 @@ test("snap round-trip: a fresh boss takes on the runner's fight", () => {
   }
 });
 
+/** A localStorage with the given veyrmarch.ff flags turned off ("0"), for the length of `fn`: poise is on by default since it was accepted. */
+function withFlagsOff<T>(off: string[], fn: () => T): T {
+  const g = globalThis as unknown as { localStorage?: unknown };
+  const old = g.localStorage;
+  g.localStorage = { getItem: (k: string) => (off.some((n) => k === `veyrmarch.ff.${n}`) ? "0" : null) };
+  try {
+    return fn();
+  } finally {
+    g.localStorage = old;
+  }
+}
+
 /** A localStorage with the given veyrmarch.ff flags on, for the length of `fn`. */
 function withFlags<T>(on: string[], fn: () => T): T {
   const g = globalThis as unknown as { localStorage?: unknown };
@@ -279,11 +293,13 @@ function withFlags<T>(on: string[], fn: () => T): T {
 test("heartwood phase (ff.poise): a third phase at a fifth of his health, once; the flag off keeps two", () => {
   seedRng(11);
   try {
-    const off = makeWorld({ x: 41, z: 116.5 });
-    toStalk(off);
-    off.bram.netHit(100, 41, 116.5, false, false);
-    step(off, 40);
-    assert.equal(off.bram.phaseN, 2, "flag off: still phase two");
+    withFlagsOff(["poise"], () => {
+      const off = makeWorld({ x: 41, z: 116.5 });
+      toStalk(off);
+      off.bram.netHit(100, 41, 116.5, false, false);
+      step(off, 40);
+      assert.equal(off.bram.phaseN, 2, "flag off: still phase two");
+    });
     withFlags(["poise"], () => {
       const world = makeWorld({ x: 41, z: 116.5 });
       toStalk(world);
@@ -315,10 +331,12 @@ test("poise (ff.poise): heavy blows break the bar and stagger him, then he is im
         world.bram.netHit(590, 41, 116.5, true, false);
       }
     };
-    const off = makeWorld({ x: 41, z: 116.5 });
-    toStalk(off);
-    hits(off, 12);
-    assert.notEqual(off.bram.st, "stagger", "flag off: no poise break");
+    withFlagsOff(["poise"], () => {
+      const off = makeWorld({ x: 41, z: 116.5 });
+      toStalk(off);
+      hits(off, 12);
+      assert.notEqual(off.bram.st, "stagger", "flag off: no poise break");
+    });
     withFlags(["poise"], () => {
       const world = makeWorld({ x: 41, z: 116.5 });
       toStalk(world);

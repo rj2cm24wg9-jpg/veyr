@@ -609,6 +609,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   // hdrEnv: the sunset HDR (Low, interiors, and until the first sky render); skyEnv: the live sky (Medium/High outdoors)
   let hdrEnv: THREE.Texture | null = null;
   let skyEnv: ReturnType<typeof createSkyEnv> | null = null;
+  let envGain = 1; // test hook (setEnvGain): scales the sky environment for calibration runs
   void installIbl(renderer, scene).then((env) => (hdrEnv = env)).catch((error) => console.warn("IBL unavailable; continuing with sky lighting", error));
 
   const audio = new Audio();
@@ -5722,7 +5723,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (quality !== "low" && !indoorNow) {
       skyEnv ??= createSkyEnv(renderer, sky.dome, sky.deck);
       scene.environment = skyEnv.update(h, `${P.zone}|${mode === "title" || mode === "select" || mode === "create"}|${Math.round(cover * 6)}`);
-      scene.environmentIntensity = SKY_ENV_INTENSITY;
+      scene.environmentIntensity = SKY_ENV_INTENSITY * envGain;
     } else {
       if (quality === "low" && skyEnv) { skyEnv.dispose(); skyEnv = null; }
       if (hdrEnv) scene.environment = hdrEnv;
@@ -9071,6 +9072,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       });
       return out;
     },
+    /** calibration only: scale the Medium/High sky environment light (1 = as shipped) */
+    setEnvGain: (g: number) => { envGain = g; },
     lights: () => ({ intro: introCam, sun: sun.intensity, hemi: hemi.intensity, exp: renderer.toneMappingExposure, fog: (scene.fog as THREE.FogExp2).density, fogC: (scene.fog as THREE.FogExp2).color.getHexString(), lantern: lantern.intensity, env: scene.environment?.name ?? null, envI: scene.environmentIntensity }),
     perf: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures, progs: renderer.info.programs?.length ?? 0, fps }),
     cookiePos: () => (cookie ? { x: cookie.x, z: cookie.z, yaw: cookie.yaw, st: cookie.st } : null),

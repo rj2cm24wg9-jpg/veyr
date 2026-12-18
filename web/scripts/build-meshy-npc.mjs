@@ -30,7 +30,7 @@ const MODELS = [
   { match: "mineshaftmouser", out: "shared_npc_mouser_a", axis: 1, size: 1.7, edge: 1024, pivot: "centre", skinned: true },
   { match: "steadfastminer", out: "shared_npc_miner_a", axis: 1, size: 1.6, edge: 1024, pivot: "centre", skinned: true },
   { match: "lumbercarrier", out: "shared_npc_lumber_a", axis: 1, size: 1.72, edge: 1024, pivot: "centre", skinned: true },
-  // TANIC-01: rigged here for free (scripts/blender/rig-tanic.py); source file tanic_rigged.glb
+  // TANIC-01: rigged here for free (scripts/blender/rig-meshy-npc.py); source file tanic_rigged.glb
   { match: "tanicrigged", out: "shared_npc_tanic_a", axis: 1, size: 1.9, edge: 1024, pivot: "centre", skinned: true },
   { match: "wanderingoutrider", out: "shared_npc_outrider_a", axis: 1, size: 1.64, edge: 1024, pivot: "centre", skinned: true },
   // static (recentered to y = 0 and rescaled; the ~0.95 m T-pose models are half-scale exports, rescaled here to adult height)

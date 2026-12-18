@@ -2,6 +2,7 @@
 // in PGlite, as rpc.test.mjs does.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { randomUUID } from "node:crypto";
 import { openDb } from "./db.mjs";
 import { DEVICE_SRC, MARKS, markRank, progressPayload, readRealmMarks, realmCodex } from "../src/game/data/marks.ts";
 import { freshCodex } from "../src/game/data/codex.ts";
@@ -13,7 +14,8 @@ const db = await openDb();
 const call = (fn, args) => db.rpc(fn, args);
 
 async function setup(name) {
-  const secret = "prog-" + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
+  // a full UUID: two Math.random fragments can come out under vm_register's 24-character minimum
+  const secret = "prog-" + randomUUID();
   const p = { p_player: await call("vm_register", { p_secret: secret }), p_secret: secret };
   const c = await call("vm_create_character", { ...p, p_name: name, p_look: {} });
   const w = await call("vm_create_world", { ...p, p_name: name + "'s world" });

@@ -108,6 +108,7 @@ import { BOUNTIES, FINDS, pickBounties, type Find } from "./data/explore";
 import { ENCOUNTERS, type EncounterDef } from "./data/encounters";
 import { encounterLabel, encounterVisible, tollOutcome, travellerOutcome, type EncounterCtx } from "./systems/encounters";
 import { ORES, SEAM_REACH, VEINS, broken, pickFor, seamDamage, veinRefusal, type SeamState, type Vein } from "./data/mining";
+import { strikeFx, type StrikeFx } from "./play/miningfx";
 import { GRAVES, NAME_ALL, NAME_CROWNS, canName, graveLabel, laid, namesLeft } from "./data/naming";
 import { BEASTS, DEEDS, TIPS, freshCodex, loadCodex, nextTip, saveCodex, type Codex } from "./data/codex";
 import { REMATCH, RUMOURS, rematchCrowns, cardView, charmKey, charms, trophies, trophyLines, nextRumour, placesView, remark, studyNext, studyNotes, studyRank } from "./data/renown.ts";
@@ -3522,6 +3523,16 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     return `Mine ${label} · ${n.max - left}/${n.max}`;
   }
 
+  /** MINING-FX: one pick blow on a seam; see play/miningfx.ts */
+  function playStrike(f: StrikeFx, x: number, y: number, z: number, yaw: number) {
+    for (const [pool, b] of [[dust, f.dust], [sparks, f.sparks], [sparks, f.glint]] as const) {
+      if (b) pool.burst(b.n, x, y, z, b.speed, b.color, b.life, b.size, { up: b.up, grav: b.grav, drag: b.drag });
+    }
+    flashes.arc(x, y, z, yaw, f.arc.radius, true, f.arc.color);
+    if (f.ring) flashes.ring(x, groundAt(x, z), z, f.ring.radius, f.ring.color, f.ring.life);
+    shake = Math.max(shake, f.shake);
+  }
+
   function strikeSeam(n: SeamNode) {
     const o = online;
     if (o?.mining !== true || miningBusy || n.seam.zone !== P.zone || Math.hypot(n.x - P.x, n.z - P.z) > SEAM_REACH + 0.2) return;
@@ -3531,9 +3542,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     audio.gather(n.item, nodeAt(n));
     const d = Math.max(0.01, Math.hypot(n.x - P.x, n.z - P.z));
     const x = n.x + (P.x - n.x) * 0.8 / d, z = n.z + (P.z - n.z) * 0.8 / d;
-    dust.burst(16, x, n.y + 0.9, z, 4, ORES[n.kind].color, 0.65, 0.16, { up: 2.8, grav: 10 });
-    sparks.burst(9, x, n.y + 0.9, z, 4, 0xffe0b0, 0.28, 0.11, { up: 2 });
-    shake = Math.max(shake, 0.11);
+    const toward = Math.atan2(n.x - P.x, n.z - P.z);
+    playStrike(strikeFx(n.kind), x, n.y + 0.9, z, toward);
     heartbeat().then(() => {
       if (online !== o) return;
       return rpc<{ items: StackJson[]; drops: [string, number][]; node: MiningNodeJson; now: string }>("vm_mine", { p_node: n.id, p_strike: key });
@@ -3545,7 +3555,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (!r.drops.length) return;
       audio.pickup();
       audio.spent(n.item, nodeAt(n)); // AUDIO-02: the seam gives way
-      dust.burst(26, x, n.y + 0.8, z, 5, ORES[n.kind].color, 0.85, 0.2, { up: 3.8, grav: 9 });
+      playStrike(strikeFx(n.kind, true), x, n.y + 0.8, z, toward);
       const drops = r.drops.map(([id, count]) => `+${count} ${item(id).name}`).join(" · ");
       floater(drops, n.x, n.y + 1.65, n.z, "heal");
       say(drops + " · Seam depleted");

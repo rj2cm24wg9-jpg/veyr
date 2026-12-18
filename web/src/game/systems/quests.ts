@@ -1,6 +1,7 @@
 import { QUESTS, QUEST_BY_ID, type QuestDef, type QuestStep } from "../data/quests.ts";
 import { ZONES, type ZoneId } from "../data/zones.ts";
 import { BOSSES } from "../data/bosses.ts";
+import { WORLD_FLAGS } from "../data/world.ts";
 import type { Backend } from "../../net/backend.ts";
 
 /**
@@ -258,3 +259,21 @@ export function progressText(step: QuestStep, st: QuestState, ctx: QuestCtx): st
 }
 
 export { QUEST_BY_ID };
+
+/** What a shut door's flag waits on in this world, followed flag to flag (the Kingsroad door on the Green Gate, the Gate on
+ *  Cookie): a boss that holds it, a flag the player can set now, or a quest whose taking opens it. Null when nothing names it. */
+export type DoorWait = { k: "boss"; boss: string } | { k: "flag"; flag: string } | { k: "quest"; quest: string };
+export function doorWaitsOn(flag: string, worldFlags: Readonly<Record<string, unknown>>): DoorWait | null {
+  for (let f: string | undefined = flag, n = 0; f && n < 4; n++) {
+    const boss = Object.values(BOSSES).find((b) => b.flag === f);
+    if (boss) return { k: "boss", boss: boss.id };
+    const rule = WORLD_FLAGS.find((r) => r.flag === f);
+    if (!rule) {
+      const q = QUESTS.find((x) => x.startFlag === f);
+      return q ? { k: "quest", quest: q.id } : null;
+    }
+    if (rule.needsFlag && !worldFlags[rule.needsFlag]) { f = rule.needsFlag; continue; }
+    return { k: "flag", flag: f };
+  }
+  return null;
+}

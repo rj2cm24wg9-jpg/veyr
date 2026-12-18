@@ -1,5 +1,11 @@
 # Development log
 
+## CH2-10: what a shut door waits on, as a tested rule (18 Dec)
+
+- The flag-to-flag chain behind CH2-06/08/09 moves out of `Game.ts` into `doorWaitsOn()` in `systems/quests.ts` (boss, settable flag, or the quest whose taking opens it); `heldOnWay()` only words and marks it. No behaviour change.
+- `systems/quests-door-wait.test.ts`: Finlay's stair, the Kingsroad door before and after Cookie, the bone gate, the causeway, and that every flagged door names something.
+- Checked: 1621 tests, 0 fail; tsc; build; check:bundle; seed unchanged; chapter2-flow 16 beats with the visitor's Gate, Cookie and causeway lines.
+
 ## CH2-09: the causeway's chain names who holds it (18 Dec)
 
 - Past the Green Gate, a veteran in a fresh world was marked at the chained causeway with nothing to say why. The causeway has no world-flag rule: it opens when someone takes The Causeway (`startFlag`).

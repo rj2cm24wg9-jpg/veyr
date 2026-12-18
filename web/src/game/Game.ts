@@ -2643,11 +2643,16 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const be = o?.realm.backend as { exec?: (sql: string, params?: unknown[]) => Promise<unknown[]> } | undefined;
     if (!o || !be?.exec) return loot(list);
     lootDrops(list.map(([item, n]) => ({ item, n })));
+    // The solo realm answers in order, one query at a time, and a save snapshot can hold that queue for a while:
+    // queue the writes and the bag read together, so the reward shows after one wait, not one per item.
+    const adds = list.map(([def, n]) => be.exec!("select vm_add_item($1::uuid, $2, $3)", [o.charId, def, n]));
+    const bag = be.exec!("select vm_char_json($1::uuid) as r", [o.charId]) as Promise<{ r: { items: StackJson[] } }[]>;
     (async () => {
-      for (const [def, n] of list) await be.exec!("select vm_add_item($1::uuid, $2, $3)", [o.charId, def, n]);
-      const rows = (await be.exec!("select vm_char_json($1::uuid) as r", [o.charId])) as { r: { items: StackJson[] } }[];
+      await Promise.all(adds);
+      const rows = await bag;
       if (rows[0]?.r?.items && online === o) setItems(rows[0].r.items);
     })().catch(netError);
+    void bag.catch(() => {}); // an add that fails is reported once, by the block above
   }
   const findMeshes = new Map<string, { root: THREE.Group; glow: THREE.Mesh; lid?: THREE.Object3D; x: number; z: number }>();
   const findColliders = new Set<string>();
@@ -7285,6 +7290,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   function netError(e: unknown) {
     const msg = String((e as Error)?.message ?? e);
+    // a toast is not drawn while a talk or a menu is open: keep the reason in the console too
+    console.warn("[realm]", msg);
     if (/Failed to fetch|NetworkError|not running|did not answer|Load failed/i.test(msg)) say("The realm is not answering. Your last change may not have saved.");
     else if (msg === "materials") say("Missing materials.");
     else if (msg === "station") say("Stand at the bench or the forge for that.");
@@ -9061,6 +9068,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (o?.realm.solo) {
         await (o.realm.backend as SoloBackend).exec("select vm_put_item($1, $2, $3)", [o.charId, id, n]);
       }
+    },
+    /** Solo only: the character's bag as this device's realm database holds it (null elsewhere), to tell a reward
+     *  that was never written from one that was written and not yet shown. */
+    realmBag: async () => {
+      const o = online;
+      if (!o?.realm.solo) return null;
+      const rows = (await (o.realm.backend as SoloBackend).exec("select def, count from vm_items where character_id = $1", [o.charId])) as { def: string; count: number }[];
+      return rows.map((r) => r.def + ":" + r.count);
     },
     wield: (def: string) => {
       items = addItem(items, def, 1, uid);

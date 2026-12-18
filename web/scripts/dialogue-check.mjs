@@ -54,9 +54,16 @@ async function pick(re) {
   await h.settle(3);
 }
 const crowns = async () => (await h.V("state")).items.filter((s) => s.startsWith("coin_crown:")).reduce((a, s) => a + Number(s.split(":")[1]), 0);
-h.page.on("console", (m) => { if (m.type() === "warning" || m.type() === "error") consoleLines.push(m.text()); });
+h.page.on("console", (m) => consoleLines.push(`${m.type()}: ${m.text()}`));
 try {
   await h.enter("Talker");
+  // every toast, as it appears (each lasts 3.2 s): a refusal from the realm shows as one
+  await h.page.evaluate(() => {
+    window.__toasts = [];
+    new MutationObserver(() => {
+      for (const e of document.querySelectorAll(".vm-toast")) if (window.__toasts.at(-1) !== e.textContent) window.__toasts.push(e.textContent);
+    }).observe(document.body, { subtree: true, childList: true, characterData: true });
+  });
   await h.V("god", true);
   // the solo realm's heartbeat pulls the hour back: pin it every frame (as daynight-numbers.mjs does)
   await h.page.evaluate(() => {
@@ -115,14 +122,18 @@ try {
   const done = await hear();
   check(done.some((t) => /You did it/.test(t)), `she knows the warg is dead (${done.join(" / ")})`);
   for (let i = 0; i < 6 && (await view()); i++) await h.V("talkNext");
-  // the reward goes through the realm's database: wait on the purse, not on time
+  // the reward goes through the realm's database, one query queue: a read queued now answers only after the
+  // grant's writes and its bag refresh, however long a save snapshot holds the queue (minutes in software rendering)
+  await h.V("realmBag");
   await until(async () => (await crowns()) >= before + 40);
   const after = await crowns();
   console.log("crowns", before, "->", after);
   if (after < before + 40) {
     // say why: the realm's refusal shows as a toast, and the console may carry more
-    console.log("toasts:", await h.page.evaluate(() => [...document.querySelectorAll(".vm-toast")].map((e) => e.textContent).join(" | ")));
-    console.log("console:", consoleLines.slice(-10).join(" | "));
+    const bag = (await h.V("realmBag")) ?? [];
+    console.log("the realm's own bag holds crowns:", bag.filter((x) => x.startsWith("coin_crown:")).join(",") || "none", "| items:", bag.length);
+    console.log("toasts:", await h.page.evaluate(() => window.__toasts.join(" | ")));
+    console.log("console:", consoleLines.slice(-15).join(" | "));
   }
   check(after >= before + 40, `she pays 40 crowns (${before} -> ${after})`);
   await h.V("talkNpc", "sera");

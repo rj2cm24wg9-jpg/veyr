@@ -25,7 +25,7 @@ import {
 } from "./mobai";
 import { ZONES } from "../data/zones";
 import { HABITATS, PROFILES, WILD_LIMITS, cadence, isWild, type Species } from "../systems/wildlife/species";
-import { bolt, danger, fight, isCalm, makeBrain, readWildSnap, settle, think, wildSnap, type Brain, type Senses, type Threat } from "../systems/wildlife/brain";
+import { bolt, danger, fight, isCalm, makeBrain, readWildSnap, settle, sightIn, think, wildSnap, type Brain, type Senses, type Threat } from "../systems/wildlife/brain";
 import { place, respawnDelay, unseen, type Ground } from "../systems/wildlife/habitat";
 import { HARVEST } from "../systems/wildlife/species";
 
@@ -1572,18 +1572,21 @@ export class Mob {
     const b = this.wild!;
     const prof = PROFILES[b.species];
     const env = this.env;
+    // LIVING-02: night and weather shorten what an animal notices
+    const hunter = b.species === "wolf";
+    const sky = env.sky;
+    const sight = sightIn(prof.sight, hunter, sky?.dark, sky?.foul);
     let threat: Threat | null = null;
     for (const q of env.players()) {
       if (q.dead || q.zone !== this.zone || this.ignores(q)) continue;
       const d = this.distTo(q.x, q.z);
-      if (d > prof.sight || (threat && d >= threat.d)) continue;
+      if (d > sight || (threat && d >= threat.d)) continue;
       threat = { d, x: q.x, z: q.z, speed: paceOf(q, env.time), hp: q.maxHp > 0 ? q.hp / q.maxHp : 1 };
     }
     let pack = 0;
     let kinFleeing = false;
     let kinHunting: { x: number; z: number } | null = null;
     // LIVING-01: prey fear a wolf as they fear a player; a wolf marks the nearest prey animal
-    const hunter = b.species === "wolf";
     let predator: Threat | null = null;
     let quarry: { x: number; z: number; d: number } | null = null;
     this.quarry = null;
@@ -1592,7 +1595,7 @@ export class Mob {
       if (o.kind !== this.kind) {
         if (hunter === (o.wild.species === "wolf")) continue;
         const d = Math.hypot(o.x - this.x, o.z - this.z);
-        if (d > prof.sight) continue;
+        if (d > sight) continue;
         if (hunter) {
           if (!quarry || d < quarry.d) {
             quarry = { x: o.x, z: o.z, d };
@@ -1608,7 +1611,7 @@ export class Mob {
     }
     const struck = this.wildStruck;
     this.wildStruck = false;
-    return { x: this.x, z: this.z, homeX: this.homeX, homeZ: this.homeZ, threat, struck, kinFleeing, kinHunting, pack, hp: this.hp / this.max, predator, quarry };
+    return { x: this.x, z: this.z, homeX: this.homeX, homeZ: this.homeZ, threat, struck, kinFleeing, kinHunting, pack, hp: this.hp / this.max, predator, quarry, dark: sky?.dark, foul: sky?.foul };
   }
 
   /** LIVING-01: the prey animal a wolf has marked (set by its senses). */

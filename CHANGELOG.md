@@ -7,6 +7,11 @@
 - Hearthfen's people now have news of each boss you put down: Mara, Old Penn, Captain Bramble, Sera, Corrin, and Harl, Edda and Old Mabry each say something about the latest one (Cookie, the Warden Bram, Boe, the Black Knight, the Grave King), once, before their usual line. Before, the village said the same things however far you had gone.
 - Walk up to someone holding a boss's weapon (Cookie's Blade or Pickaxe, Smacko, Bram's Thorn Maul, the Heartwood Hatchet, Finlay's Longsword, the Grave King's Blade, the Crownbreaker Axe, the Soulbreaker Pickaxe) and they notice it once: "Is that Cookie's? Put it away, the children will see." The children and Tanic do not.
 
+### After Finlay, the road to Caldus is marked
+
+- With Finlay down, the objective now names Brother Caldus and the Undead Wasteland and marks the stair down from the Keep. Before, it said "Speak to the quest giver" with nothing to follow.
+- A boss prize that lands while you are talking (a party member's killing blow, say) now waits until the talk ends. Before, it cut the talk short and a quest you were being offered was not taken.
+
 ### Hand-ins point at where to get more
 
 - While a quest asks you to bring something and the bag is still short, the objective marker now points at the nearest place in the land you are in to get more: a vein or plant that gives it, or a foe that drops it (zombies for Caldus's tallow, the dead for grave dust, copper veins for Mara). With enough in the bag it points at the one who asked, as before. Where nothing nearby gives it, the marker stays on them.

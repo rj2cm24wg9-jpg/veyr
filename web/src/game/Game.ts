@@ -58,7 +58,7 @@ import { FireLayer, type Fire } from "./vendor/patch-fire/index.js";
 import { Poser, buildRealisticHuman, poseHuman, type ArmourLook, type HumanAction, type HumanLook, type Rig } from "./engine/rig";
 import { advanceHumanGait, newGait, stepGait, strideAmp } from "./engine/procedural-locomotion";
 import { buildSky } from "./engine/sky";
-import { installIbl } from "./engine/ibl";
+import { installIbl, iblIntensity } from "./engine/ibl";
 import { blockTex } from "./engine/textures";
 import type { Dungeon } from "./world/dungeon";
 import { DUN, GATE, REGION_TITLE, SPAWN, regionAt } from "./world/layout";
@@ -87,6 +87,7 @@ import { Crowd, CROWD_BUDGET, crowdSpots } from "./play/crowd";
 import { setNpcRenderer } from "./engine/npcdress";
 import { KINGDOM_NPCS } from "./world/zones/kingdom_npcs";
 import { MIRE_NPCS } from "./world/zones/mire_npcs";
+import { WASTE_NPCS } from "./world/zones/waste_npcs";
 import { RemotePlayer, type NetPlayer } from "./play/remote";
 import { weaponModel } from "./play/weapons";
 import type { BossJson, CharacterJson, EnterJson, HeartbeatJson, QuestJson, Realm, StackJson } from "../net/realm";
@@ -132,7 +133,7 @@ import { REAL_SKIN_URL, RealSkin, realSkinOn } from "./engine/realskin";
 // ------------------------------------------------------------------ public types
 
 /** Every quest giver's name and home zone, for pointing at one whose zone is not built yet. */
-const NPC_HOMES = new Map<string, NpcDef>([...NPCS, ...KINGDOM_NPCS, ...MIRE_NPCS].map((d) => [d.id, d]));
+const NPC_HOMES = new Map<string, NpcDef>([...NPCS, ...KINGDOM_NPCS, ...MIRE_NPCS, ...WASTE_NPCS].map((d) => [d.id, d]));
 
 import type { Look } from "./look.ts";
 export type { Look };
@@ -5481,6 +5482,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const t = Math.min(1, Math.max(0, (h - a.h) / (b.h - a.h)));
     const el = THREE.MathUtils.lerp(a.el, b.el, t);
     const dayK = THREE.MathUtils.clamp((el + 4) / 14, 0, 1);
+    // the environment light is a sunset HDR; without this it kept lighting every surface at full strength all night
+    if (scene.environment) scene.environmentIntensity = iblIntensity(dayK, !!ZONES[P.zone]?.indoor);
     const azi = ((h - 6) / 14) * Math.PI;
     const elR = THREE.MathUtils.degToRad(el);
     sunDir.set(Math.cos(azi) * Math.cos(elR), Math.sin(elR), -Math.sin(azi) * Math.cos(elR) - 0.25);
@@ -5646,6 +5649,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     fog.density += (density - fog.density) * Math.min(1, rdt * 1.5);
     renderer.toneMappingExposure += (exposure - renderer.toneMappingExposure) * Math.min(1, rdt * 2);
     sky.set({ sunDir, sunColor: sun.color, night: 1 - dayK, time: wallT(), cloud: cover, storm: wx.storm });
+    // LIVING-02: the wild animals read the same sky
+    const wild = (env.sky ??= { dark: 0, foul: 0 });
+    wild.dark = 1 - dayK;
+    wild.foul = wxOpen ? Math.max(wx.precip, wx.storm, wx.fog) : 0;
     WATER.uWTime.value = wallT();
     WATER.uWSun.value.copy(sunDir);
     WATER.uWSunCol.value.copy(sun.color);
@@ -7308,7 +7315,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         }
         reward = def.rewards.map(([rid]) => ({ id: rid, name: item(rid).name, desc: DESCRIPTIONS[rid] ?? "" }));
         rewardBoss = id;
-        if (mode === "play" || MENU_MODES.includes(mode)) mode = "reward";
+        // a talk is never cut short: its end may take a quest (talkTo), so the prize waits for it
+        if (mode === "play" || (MENU_MODES.includes(mode) && mode !== "talk")) mode = "reward";
         else rewardWaiting = true;
         audio.reward();
       } else say(prize ? `${def.name} falls again in this world.` : `${def.name} is defeated.`);
@@ -8059,6 +8067,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     for (const id of autoStarts(quests, level, ctx.content)) questCall(id, "start");
     if (carryOn) {
       const c = carryOn;
+      // a prize screen that waited for the talk does not run the clock down
+      if (mode === "reward") c.until = performance.now() + 8000;
       const st = quests[c.quest];
       if (performance.now() > c.until || !st || st.done || st.s > c.step || c.npc.zone !== P.zone || Math.hypot(c.npc.x - P.x, c.npc.z - P.z) > 6) carryOn = null;
       else if (st.s === c.step && mode === "play") {
@@ -8746,7 +8756,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     /** WEATHER-01: "live" = the world's own changing sky, "zone" = each zone's fixed air (scripted runs), or hold one sky */
     setWeather: (kind: WeatherLabel | "zone" | "live") => { requestedWeather = kind; },
     /** the sky as drawn now: each part 0..1, its one-word label, and how many drops are on screen */
-    weather: () => ({ mode: requestedWeather, label: wxLabel, ...wx, drawn: weather.drawn(), wind: shared.wind.value, windK: wx.wind }),
+    weather: () => ({ mode: requestedWeather, label: wxLabel, hour, sky: env.sky, ...wx, drawn: weather.drawn(), wind: shared.wind.value, windK: wx.wind }),
     combatLog: () => combatLog.slice(),
     fixed: () => ({ fixed: FIXED, hold: HOLD, simMs }),
     /** with ?fixed=1&hold=1: run exactly n simulation frames, then stand still again */
@@ -9004,7 +9014,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           }
         : null,
     refresh: () => {
-      if (online) void online.realm.character(online.charId).then((c) => setItems(c.items));
+      // test hook: take the saved character as it now stands (bag, level, quest book)
+      if (online)
+        void online.realm.character(online.charId).then((c) => {
+          setItems(c.items);
+          applyChar(c, false);
+        });
     },
     perfLog: (seconds = 60, download = true) => perfHud.log(seconds, download),
     perfSample: () => ({ ...perfHud.sample(), downgrades: perfHud.downgrades() }),

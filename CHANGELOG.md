@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### The road remembers too (NPC-04)
+
+- Castellan Voss, Elspeth and Holt in Harrenvale, and Mother Phem and Liss in the Mire, now have something to say about each boss that falls after the one they already spoke of, up to the Grave King. Before, each of them only ever reacted to a single boss. They say it once, before their usual line, and only about the latest boss down.
+
 ### Hearthfen hears what you did (NPC-03)
 
 - Hearthfen's people now have news of each boss you put down: Mara, Old Penn, Captain Bramble, Sera, Corrin, and Harl, Edda and Old Mabry each say something about the latest one (Cookie, the Warden Bram, Boe, the Black Knight, the Grave King), once, before their usual line. Before, the village said the same things however far you had gone.

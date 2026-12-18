@@ -1,5 +1,12 @@
 # Development log
 
+## CH2-06: a door held shut in this world names who holds it (18 Dec)
+
+- Found by following the marker as a Chapter I veteran in a world where Finlay still stands (quests travel with the character, doors stay with the world). The objective said "Speak to Brother Caldus" and marked the Keep's stair down, which refuses: "Finlay still holds it."
+- `Game.ts`: `routeTo()` (the doors to a land, in order) and `openRoute()` (only doors this world has open). `wayTo()` now marks a way through open doors when there is one. When every way crosses a door held shut by a boss or a named foe, `heldOnWay()` names that foe and marks it: "Defeat Finlay · Beyond the ring the stair runs down into ash. Finlay still holds it. Beyond it: The Undead Wasteland." Doors opened by quests (the Green Gate, the causeway) are unchanged.
+- `scripts/chapter2-flow.mjs`: a second player, a veteran in their own fresh world, is marked toward the Keep from the Mire and onto Finlay's arena inside it. Walking home from the Citadel was also followed door to door with every door open: five doors, all marked and open, then Bram's ring.
+- Checked: 1575 tests, 0 fail; tsc; build; check:bundle; check:assets 0 failed; seed unchanged; chapter2-flow 15 beats plus the visitor beats; starter-flow 13 beats.
+
 ## Combat flag accepted: movesets (18 Dec)
 
 - `movesets` (CB-02) joins `ACCEPTED` in `web/src/ui/flags.ts`: sword, mace and spear each use their own reach, arc, damage, stamina and tempo from `systems/combat/movesets.ts`. Dagger plays as sword; axe and greatsword play as mace until CB-09..11. A stored `veyrmarch.ff.movesets` = "0" brings back the old shared chain on a device.

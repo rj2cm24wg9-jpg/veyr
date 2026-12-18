@@ -5,7 +5,8 @@
 //   npm run mp:build && node scripts/chapter2-flow.mjs
 import assert from "node:assert/strict";
 import { launch, newPlayer, startStack, until as untilRaw } from "./mp/driver.mjs";
-import { ZONES } from "../src/game/data/zones.ts";
+import { PORTALS, ZONES } from "../src/game/data/zones.ts";
+import { BOSSES } from "../src/game/data/bosses.ts";
 import { QUESTS } from "../src/game/data/quests.ts";
 
 const log = (...a) => console.error("CH2", ...a);
@@ -49,6 +50,29 @@ try {
     }
   }
   const flag = async (f) => { await stack.dev("flag", { world: (await p.net()).world, flag: f }); await p.V("beat"); };
+
+  // ---- quests travel with the character, doors stay with the world: a Chapter I veteran in a world where Finlay
+  // still stands is told who holds the stair, and marked to him, not to the shut stair
+  {
+    const v = await newPlayer(session, "Visitor");
+    await stack.dev("story", { char: v.char, done: QUESTS.filter((q) => !CH2.has(q.id)).map((q) => q.id), xp: 200000 });
+    await v.V("refresh");
+    await v.teleport("mire", 0, 0);
+    const held = async (what, near) => {
+      let o;
+      const ok = await until(async () => { o = await v.V("objective"); return /Defeat Finlay/.test(o.text) && o.at && Math.hypot(o.at.x - near.x, o.at.z - near.z) < 6; }, { timeout: 45000, every: 250 });
+      assert.ok(ok, `${what}: objective is "${o?.text} | ${o?.sub}" at ${JSON.stringify(o?.at)}`);
+      assert.match(o.sub, /Finlay still holds it\. Beyond it: The Undead Wasteland/);
+      log(what, "→", line(o));
+    };
+    const toKeep = PORTALS.find((d) => d.id === "mire_keep");
+    await held("a veteran in Finlay's world, in the Mire", { x: ZONES.mire.ox + toKeep.x, z: toKeep.z });
+    await v.teleport("keep", 0, 60);
+    await held("and in the Keep", { x: ZONES.keep.ox + BOSSES.finlay.x, z: BOSSES.finlay.z });
+    if (process.env.CH2_SHOTS) { await v.frames(60); await v.page.screenshot({ path: `${process.env.CH2_SHOTS}/held-by-finlay.png` }); }
+    assert.deepEqual(v.errors.filter((e) => !/favicon|Failed to load resource/.test(e)), [], "no page errors for the visitor");
+    await v.close();
+  }
 
   // ---- a veteran of Chapter I at Finlay's throne, with only his fight left
   await stack.dev("story", { char: p.char, done: QUESTS.filter((q) => !CH2.has(q.id) && q.id !== "q_keep").map((q) => q.id), at: { q_keep: 3 }, xp: 200000 });

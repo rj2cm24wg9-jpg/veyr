@@ -1796,26 +1796,56 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const wayLand = new WeakMap<THREE.Vector3, ZoneId>();
   /** The first portal on the way from this zone toward another (doors form a small graph). */
   function wayTo(target: ZoneId): THREE.Vector3 | null {
-    if (target === P.zone) return null;
+    const step = (openRoute(target) ?? routeTo(target))[0];
+    if (!step) return null;
+    const w = toWorld(step.from, step.x, step.z);
+    const at = new THREE.Vector3(w.x, 0, w.z);
+    wayLand.set(at, target);
+    return at;
+  }
+
+  /** A way to a land through doors this world has open (flag doors only), or null when every way is held shut. */
+  function openRoute(target: ZoneId): PortalDef[] | null {
+    const r = routeTo(target, (p) => !p.flag || !!worldFlags[p.flag]);
+    return r.length || target === P.zone ? r : null;
+  }
+
+  /** The doors from here to a land, in order (fewest doors; empty when already there or there is no way). */
+  function routeTo(target: ZoneId, can: (p: PortalDef) => boolean = () => true): PortalDef[] {
+    if (target === P.zone) return [];
     const prev = new Map<ZoneId, PortalDef>();
     const seen = new Set<ZoneId>([P.zone]);
     const queue: ZoneId[] = [P.zone];
     while (queue.length) {
       const z = queue.shift()!;
       for (const p of PORTALS) {
-        if (p.from !== z || seen.has(p.to)) continue;
+        if (p.from !== z || seen.has(p.to) || !can(p)) continue;
         seen.add(p.to);
         prev.set(p.to, p);
         queue.push(p.to);
       }
     }
-    let step = prev.get(target);
-    if (!step) return null;
-    while (step.from !== P.zone) step = prev.get(step.from)!;
-    const w = toWorld(step.from, step.x, step.z);
-    const at = new THREE.Vector3(w.x, 0, w.z);
-    wayLand.set(at, target);
-    return at;
+    const route: PortalDef[] = [];
+    for (let step = prev.get(target); step; step = step.from === P.zone ? undefined : prev.get(step.from)) route.unshift(step);
+    return route;
+  }
+
+  /**
+   * Quests travel with the character but doors belong to the world: a veteran who joins a world where Finlay still
+   * stands is sent toward a stair he holds shut. When the marked way to a land crosses a door this world still holds
+   * shut, and a boss or a named foe holds it, the objective names that foe and marks it instead of the shut door.
+   */
+  function heldOnWay(o: { text: string; sub: string; at: THREE.Vector3 | null }): { text: string; sub: string; at: THREE.Vector3 | null } {
+    const land = o.at ? wayLand.get(o.at) : undefined;
+    if (!land) return o;
+    if (openRoute(land)) return o;
+    const door = routeTo(land).find((d) => d.flag && !worldFlags[d.flag]);
+    if (!door?.flag) return o;
+    const why = `${door.shut ?? "The way is shut."} Beyond it: ${ZONES[land].name}.`;
+    const boss = Object.values(BOSSES).find((b) => b.flag === door.flag);
+    if (boss) return { text: `Defeat ${boss.name.split(",")[0]}`, sub: why, at: stepTarget({ k: "boss", boss: boss.id, text: "", sub: "" }) };
+    if (WORLD_FLAGS.some((r) => r.flag === door.flag && r.needsMob)) return { text: "Open the way", sub: why, at: stepTarget({ k: "flag", flag: door.flag, text: "", sub: "" }) };
+    return o;
   }
 
   /** Where a quest step points: its NPC, place, foe, boss arena or the door toward its zone. */
@@ -1914,6 +1944,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   function objective(): { text: string; sub: string; at: THREE.Vector3 | null } {
+    return heldOnWay(objectiveHere());
+  }
+
+  function objectiveHere(): { text: string; sub: string; at: THREE.Vector3 | null } {
     if (!world) return { text: "", sub: "", at: null };
     const nearestNode = (match: (n: NodeDef) => boolean) => {
       let best: NodeDef | null = null;

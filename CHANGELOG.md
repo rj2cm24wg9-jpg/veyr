@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### A shut door on the way says who holds it
+
+- Joining a world where a boss you already beat still stands, the quest marker no longer leads you to a door that boss holds shut. It names the boss and points at them (Finlay, before the stair down to the Wasteland, for one). Where another open way exists, the marker takes that instead.
+
 ### The realm keeps Ember-Touched, Trail-Counted and Deadeye (MARKS-02)
 
 - In a realm, the three newest Marks are now counted by the realm, as the others are, instead of by the device alone. Foes burned by Ember and arrows landed are reported as they happen, at most once every 0.3 s each, so they do not crowd out a parry or a roll. A gather by hand counts only once the realm has granted it, and only once per gather.

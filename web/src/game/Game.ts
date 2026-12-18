@@ -86,6 +86,7 @@ import { Crowd, CROWD_BUDGET, crowdSpots } from "./play/crowd";
 import { setNpcRenderer } from "./engine/npcdress";
 import { KINGDOM_NPCS } from "./world/zones/kingdom_npcs";
 import { MIRE_NPCS } from "./world/zones/mire_npcs";
+import { WASTE_NPCS } from "./world/zones/waste_npcs";
 import { RemotePlayer, type NetPlayer } from "./play/remote";
 import { weaponModel } from "./play/weapons";
 import type { BossJson, CharacterJson, EnterJson, HeartbeatJson, QuestJson, Realm, StackJson } from "../net/realm";
@@ -131,7 +132,7 @@ import { REAL_SKIN_URL, RealSkin, realSkinOn } from "./engine/realskin";
 // ------------------------------------------------------------------ public types
 
 /** Every quest giver's name and home zone, for pointing at one whose zone is not built yet. */
-const NPC_HOMES = new Map<string, NpcDef>([...NPCS, ...KINGDOM_NPCS, ...MIRE_NPCS].map((d) => [d.id, d]));
+const NPC_HOMES = new Map<string, NpcDef>([...NPCS, ...KINGDOM_NPCS, ...MIRE_NPCS, ...WASTE_NPCS].map((d) => [d.id, d]));
 
 import type { Look } from "./look.ts";
 export type { Look };
@@ -7299,7 +7300,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         }
         reward = def.rewards.map(([rid]) => ({ id: rid, name: item(rid).name, desc: DESCRIPTIONS[rid] ?? "" }));
         rewardBoss = id;
-        if (mode === "play" || MENU_MODES.includes(mode)) mode = "reward";
+        // a talk is never cut short: its end may take a quest (talkTo), so the prize waits for it
+        if (mode === "play" || (MENU_MODES.includes(mode) && mode !== "talk")) mode = "reward";
         else rewardWaiting = true;
         audio.reward();
       } else say(prize ? `${def.name} falls again in this world.` : `${def.name} is defeated.`);
@@ -8050,6 +8052,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     for (const id of autoStarts(quests, level, ctx.content)) questCall(id, "start");
     if (carryOn) {
       const c = carryOn;
+      // a prize screen that waited for the talk does not run the clock down
+      if (mode === "reward") c.until = performance.now() + 8000;
       const st = quests[c.quest];
       if (performance.now() > c.until || !st || st.done || st.s > c.step || c.npc.zone !== P.zone || Math.hypot(c.npc.x - P.x, c.npc.z - P.z) > 6) carryOn = null;
       else if (st.s === c.step && mode === "play") {
@@ -8995,7 +8999,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           }
         : null,
     refresh: () => {
-      if (online) void online.realm.character(online.charId).then((c) => setItems(c.items));
+      // test hook: take the saved character as it now stands (bag, level, quest book)
+      if (online)
+        void online.realm.character(online.charId).then((c) => {
+          setItems(c.items);
+          applyChar(c, false);
+        });
     },
     perfLog: (seconds = 60, download = true) => perfHud.log(seconds, download),
     perfSample: () => ({ ...perfHud.sample(), downgrades: perfHud.downgrades() }),

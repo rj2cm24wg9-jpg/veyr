@@ -51,6 +51,18 @@ Model created with Meshy – CC BY 4.0 License
 
 - shared_building_stone_bridge.glb — two crenellated stone battlement stretches on the Dark Mire causeway, approaching the Black Keep; hidden on Low.
 
+## Quaternius, "Medieval Weapons Pack" (CC0 1.0)
+
+Not required by the licence; credited anyway. https://opengameart.org/content/lowpoly-medieval-weapons, recoloured and
+re-pivoted by web/scripts/weapons01/convert_library_bows.py.
+
+| File in `web/public/models` | Model | Held as |
+| --- | --- | --- |
+| `shared_weapon_bow_oak.glb` | Bow (Wooden) | `wpn_oak_longbow` |
+| `shared_weapon_bow_horn.glb` | Bow (Wooden 2) | `wpn_horn_recurve` |
+| `shared_weapon_bow_ironwood.glb` | Bow (Golden), recoloured | `wpn_ironwood_warbow` |
+| `shared_weapon_bow_ember.glb` | Bow (Evil), ember string | `wpn_ember_bow` |
+
 ## 3dassets.dev, "Swords, Shields and Melee Arms" (CC0 1.0)
 
 Not required by the licence; credited anyway. AI-generated models (Muse Spark via T3 Code), pack licence label "CC0 1.0 Universal",
@@ -96,7 +108,7 @@ Basis: owner's library-plus-Terms policy decision of 11 Dec 2026 14:38 plus Mesh
 | `web/public/models/shared_npc_ironbound_a.glb` | Smith at Brannoc's armoury (Harrenvale), static |
 | `web/public/models/shared_npc_friar_a.glb` | Friar by the Church of the March (Harrenvale), static |
 | `web/public/models/shared_npc_jovial_a.glb` | Walking body of Corrin the Trader (Hearthfen); rigged for free in Blender (NPC-RIG-02), clips retargeted at load |
-| `web/public/models/shared_npc_weary_a.glb` | Peasant on the forge road (Hearthfen), static |
+| `web/public/models/shared_npc_weary_a.glb` | Walking body of Old Penn the beekeeper (Hearthfen); rigged for free in Blender (NPC-RIG-03), clips retargeted at load |
 | `web/public/models/shared_npc_maiden_a.glb` | Villager by the well lane (Hearthfen), static |
 | `web/public/models/shared_npc_forest_a.glb` | Villager at the forest edge (Hearthfen), static |
 | `web/public/models/shared_npc_apprentice_a.glb` | Apprentice at the forest edge (Hearthfen), static |

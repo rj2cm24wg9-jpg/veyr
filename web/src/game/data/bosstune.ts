@@ -17,7 +17,9 @@ export type PressPattern =
   /** a few fighters, each given a short run of circles (Finlay: the captain's order) */
   | "volley"
   /** circles that follow each chosen fighter, longer every phase, everyone in the last (the Grave King) */
-  | "tide";
+  | "tide"
+  /** the nearest fighter and the farthest at once (Stevie: one order on the counter, one out the back) */
+  | "split";
 
 export type Press = {
   pattern: PressPattern;
@@ -52,6 +54,7 @@ const BASE: Record<string, Base> = {
   boe: { dmg: 1.25, pace: 0.85, press: { pattern: "all", from: 2, every: 8.5, chain: 1, gap: 0, r: 2.2, t: 1.35, dmg: 18, text: "The collar flares." } },
   bram: { dmg: 1.15, pace: 0.9, press: { pattern: "near", from: 2, every: 10, chain: 1, gap: 0, r: 2.4, t: 1.5, dmg: 16, text: "The roots answer." } },
   finlay: { dmg: 1.25, pace: 0.8, press: { pattern: "volley", from: 2, every: 10, chain: 2, gap: 0.7, r: 2.2, t: 1.3, dmg: 26, text: "Hold the line!" } },
+  stevie: { dmg: 1.05, pace: 0.95, press: { pattern: "split", from: 2, every: 10, chain: 1, gap: 0, r: 2.4, t: 1.5, dmg: 16, text: "Order up!" } },
   grave_king: { dmg: 1.4, pace: 0.75, press: { pattern: "tide", from: 1, every: 9, chain: 2, gap: 0.6, r: 2.4, t: 1.25, dmg: 30, text: "The graves remember you." } },
 };
 
@@ -74,7 +77,7 @@ export function bossTune(id: string, fighters: number, phase = 1, realmDmg = fal
   const n = fightersOf(fighters);
   const p = b.press;
   const last = phase >= 3;
-  const targets = p.pattern === "all" || (p.pattern === "tide" && last) ? n : p.pattern === "far" || p.pattern === "near" ? 1 + Math.floor((n - 1) / 3) : Math.ceil(n / 2);
+  const targets = p.pattern === "all" || (p.pattern === "tide" && last) ? n : p.pattern === "far" || p.pattern === "near" ? 1 + Math.floor((n - 1) / 3) : p.pattern === "split" ? Math.min(2, n) : Math.ceil(n / 2);
   return {
     dmg: realmDmg ? b.dmg : +(b.dmg * (1 + 0.08 * (n - 1))).toFixed(3),
     pace: +(b.pace * (1 - 0.05 * (n - 1))).toFixed(3),
@@ -159,6 +162,10 @@ export class Pressure<T extends PressFoe> {
     const n = Math.min(p.targets, alive.length);
     if (p.pattern === "all" || n === alive.length) return [...alive];
     if (p.pattern === "far") return [...alive].sort((a, b) => Math.hypot(b.x - bx, b.z - bz) - Math.hypot(a.x - bx, a.z - bz)).slice(0, n);
+    if (p.pattern === "split") {
+      const by = [...alive].sort((a, b) => Math.hypot(a.x - bx, a.z - bz) - Math.hypot(b.x - bx, b.z - bz));
+      return n < 2 ? by.slice(0, 1) : [by[0], by[by.length - 1]];
+    }
     if (p.pattern === "near") return [...alive].sort((a, b) => Math.hypot(a.x - bx, a.z - bz) - Math.hypot(b.x - bx, b.z - bz)).slice(0, n);
     // volley and tide take turns through the party, so nobody is singled out for the whole fight
     const start = this.turn === 0 ? Math.floor(this.rng() * alive.length) : this.turn;

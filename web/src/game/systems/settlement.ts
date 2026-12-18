@@ -160,3 +160,17 @@ export function settlerStops(plot: Homestead): SettlerStop[] {
   }
   return stops;
 }
+
+/** SETL-03: a field ripens this long after it is sown (real time, so it grows while you are away). */
+export const FIELD_GROW_MS = 20 * 60 * 1000;
+/** Wheat cut from one ripe field. */
+export const FIELD_YIELD = 4;
+
+/** Why a field cannot be harvested now, or null when it can. */
+export function harvestIssue(plot: Homestead, piece: Homestead["pieces"][number], now: number): string | null {
+  if (piece.kind !== "field") return "That is not a field.";
+  if (!settlersPresent(plot).some((s) => s.role === "Farmer")) return "Nobody tends this field. A village with a farmer would.";
+  const left = (piece.sown ?? 0) + FIELD_GROW_MS - now;
+  if (left > 0) return `The wheat is still growing. Ready in ${Math.max(1, Math.ceil(left / 60000))} min.`;
+  return null;
+}

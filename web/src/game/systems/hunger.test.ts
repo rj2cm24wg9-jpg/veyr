@@ -102,7 +102,7 @@ test("cooking: the homestead campfire is a base station on the existing campfire
   assert.match(BUILD.campfire.interaction!.label, /cook/i);
   let warmed = 0;
   let opened = 0;
-  BUILD.campfire.interaction!.run({ piece: snapPiece("campfire", 0, 0, 0), say: () => {}, openChest: () => {}, rest: () => {}, warmUp: () => warmed++, openCraft: () => opened++ });
+  BUILD.campfire.interaction!.run({ piece: snapPiece("campfire", 0, 0, 0), say: () => {}, openChest: () => {}, rest: () => {}, warmUp: () => warmed++, openCraft: () => opened++, harvest: () => {} });
   assert.deepEqual([warmed, opened], [1, 1]);
   const cooking = BASE_RECIPES.filter((r) => r.station === "base_campfire");
   assert.ok(cooking.length >= 3 && cooking.some((r) => r.stationTier === 2));

@@ -122,7 +122,7 @@ import { BASE_STATION_REACH, baseStationForPiece } from "./data/base-stations";
 import { baseCraftLock, baseStationNeed, storedCount } from "./systems/base-craft";
 import { known as inBook, learn, learntLine, pieceKey as bookPiece, type Learnable } from "./systems/recipe-book";
 import { createHomesteadView } from "./world/homestead-view";
-import { happiness, settlementLedger, settlerLines, settlersPresent, settlerStops, SETTLERS, tierRiseLine, type Happiness, type Ledger } from "./systems/settlement";
+import { FIELD_YIELD, happiness, settlementLedger, settlerLines, settlersPresent, settlerStops, SETTLERS, tierRiseLine, type Happiness, type Ledger } from "./systems/settlement";
 import { HUNGER_RESPAWN, clampHunger, drainHunger, foodOf, hungerEffects, hungerName, hungerState, isRawFood, planEat, readHunger, starveHp, type HungerState } from "./systems/hunger";
 import { GALLOP_STAM, RIDER_HIP, STEED_CALL, STEED_LEVEL, STEED_TURN, mountRefusal, rideSpeed } from "./data/steed.ts";
 import { SteedBody } from "./play/steed";
@@ -3406,6 +3406,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           piece, say, openCraft: openBag,
           openChest: () => { chestKey = pieceKey(piece); push(); },
           rest: () => void changePlot({ type: "rest", key: pieceKey(piece) }, "Home respawn set."),
+          harvest: () => void changePlot({ type: "harvest", key: pieceKey(piece) }, `You cut the wheat: ${FIELD_YIELD} Wheat.`),
           warmUp: () => {
             if (combatT > 0 || performance.now() - warmedAt < 12000) return say("Give the campfire a moment.");
             if (P.hp >= P.maxHp) return say("The fire keeps the chill away.");

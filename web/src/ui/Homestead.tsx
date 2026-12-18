@@ -1,4 +1,4 @@
-import { Armchair, Axe, Bed, Box, BrickWall, DoorOpen, Droplet, Flag, Flame, Flower2, Hammer, House, Lamp, Layers, Package, RotateCw, Table, X } from "lucide-react";
+import { Armchair, Axe, Bed, Box, BrickWall, DoorOpen, Droplet, Flag, Flame, Flower2, Hammer, House, Lamp, Layers, Package, RotateCw, Table, Wheat, X } from "lucide-react";
 import type { GameApi, Hud } from "../game/Game";
 import { BUILD, pieceKinds } from "../game/systems/homestead";
 import { codes, keyLabel, type Binding } from "../game/bindings";
@@ -7,7 +7,7 @@ const key = (action: Binding) => keyLabel(codes(action)[0]);
 
 const glyphs = { floor: Layers, wall: BrickWall, doorway: DoorOpen, roof: House, stairs: Layers, fence: BrickWall, chest: Box, campfire: Flame, bed: Bed, bench: Hammer,
   stone_floor: Layers, stone_wall: BrickWall, window: BrickWall, palisade: BrickWall, barrel: Package, strongbox: Box, table: Table, chair: Armchair,
-  torch: Flame, lantern: Lamp, planter: Flower2, banner: Flag, well: Droplet };
+  torch: Flame, lantern: Lamp, planter: Flower2, banner: Flag, well: Droplet, field: Wheat };
 
 export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; api: GameApi; pad: boolean }) {
   if (home.chest) return (

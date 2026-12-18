@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { BUILD, emptyHomestead, placementIssue, readHomestead, snapPiece, type Homestead } from "./homestead.ts";
-import { happiness, HUNGRY_CAP, settlementLedger, settlerLines, settlersPresent, settlerStops, SETTLERS, storedFood, tierRiseLine, VILLAGE_FOOD, VILLAGE_PALISADE } from "./settlement.ts";
+import { FIELD_GROW_MS, FIELD_YIELD, harvestIssue, happiness, HUNGRY_CAP, settlementLedger, settlerLines, settlersPresent, settlerStops, SETTLERS, storedFood, tierRiseLine, VILLAGE_FOOD, VILLAGE_PALISADE } from "./settlement.ts";
 import { piecePoint } from "./homestead.ts";
 
 const at = (kind: string, x: number, z = 10, turn = 0) => snapPiece(kind, x, z, turn);
@@ -149,4 +149,30 @@ test("SETL-02: Hearthfen is not replaced by the player village", () => {
   const ids = new Set([...readFileSync(new URL("../play/npcs.ts", import.meta.url), "utf8").matchAll(/\bid: "([a-z_0-9]+)"/g)].map((m) => m[1]));
   assert.ok(ids.has("tanic") && ids.has("mara"), "Hearthfen keeps its people");
   for (const s of SETTLERS) assert.ok(!ids.has(s.id), s.id + " is not a Hearthfen NPC id");
+});
+
+test("SETL-03: the wheat field is a buildable piece, sown with wheat, low, and walkable", () => {
+  const f = BUILD.field;
+  assert.equal(f.name, "Wheat field");
+  assert.ok(f.cost.some(([id, n]) => id === "mat_wheat" && n > 0), "sown with wheat");
+  assert.ok(!f.collision, "you walk through a field");
+  const geo = f.geometry!();
+  geo.computeBoundingBox();
+  assert.ok(geo.boundingBox!.min.y >= -0.01 && geo.boundingBox!.max.y < 1.2, "knee-to-waist-high wheat on the ground");
+  assert.ok(geo.getAttribute("position").count / 3 < 1500, "within the kit-piece triangle budget");
+  geo.dispose();
+  assert.equal(readHomestead({ pieces: [{ ...at("field", 3), sown: 1234 }], chests: {}, bed: null }).pieces[0]?.sown, 1234, "a save keeps when it was sown");
+  assert.equal(readHomestead({ pieces: [{ ...at("field", 3), sown: -5 }], chests: {}, bed: null }).pieces[0]?.sown, undefined, "a bad sowing time is dropped");
+});
+
+test("SETL-03: a field is harvested only when ripe and only while a farmer lives here", () => {
+  const t0 = 1_000_000_000_000;
+  const field = { ...at("field", 50), sown: t0 };
+  const fed = { ...village(), pieces: [...village().pieces, field] };
+  assert.equal(harvestIssue(fed, field, t0 + FIELD_GROW_MS), null, "ripe, with Wenna to tend it");
+  assert.match(harvestIssue(fed, field, t0 + FIELD_GROW_MS - 61_000)!, /still growing. Ready in 2 min/);
+  const empty = starved(fed);
+  assert.match(harvestIssue(empty, empty.pieces.find((p) => p.kind === "field")!, t0 + FIELD_GROW_MS)!, /Nobody tends this field/, "no farmer, no harvest");
+  assert.match(harvestIssue(fed, fed.pieces.find((p) => p.kind === "well")!, t0)!, /not a field/);
+  assert.ok(FIELD_YIELD > BUILD.field.cost.find(([id]) => id === "mat_wheat")![1], "a harvest returns more wheat than the sowing cost");
 });

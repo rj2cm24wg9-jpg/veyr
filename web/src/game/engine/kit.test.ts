@@ -84,3 +84,59 @@ test("Medium grass culls tight bounds and reduces blades without dropping tufts"
   assert.equal(geom.drawRange.count, Infinity);
   mesh.onAfterRender(...tuples);
 });
+
+test("Medium grass ring: every tuft within half the ring, alternate tufts to its edge, none beyond", () => {
+  const geom = grassGeo(5, 14);
+  const sc = new Scatter([{ geo: geom, mat: new THREE.MeshBasicMaterial() }], 48);
+  // one 48 m chunk (0..48, 0..48), a tuft every 2 m
+  const at: [number, number][] = [];
+  for (let x = 1; x < 48; x += 2) for (let z = 1; z < 48; z += 2) at.push([x, z]);
+  for (const [x, z] of at) sc.add(x, 0, z);
+  const root = new THREE.Group();
+  sc.build(root);
+  const mesh = root.children[0] as THREE.InstancedMesh;
+  const camera = new THREE.PerspectiveCamera(170, 1, .1, 200);
+  const view = { frustum: new THREE.Frustum(), focalPixels: 320 };
+  const stand = (x: number, z: number) => {
+    camera.position.set(x, 1.6, z);
+    camera.lookAt(x + 10, 0, z + 10);
+    camera.updateMatrixWorld();
+    view.frustum.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    sc.cull(x, z, 25, view);
+  };
+  const drawn = () => {
+    const m = new THREE.Matrix4(), p = new THREE.Vector3(), out: string[] = [];
+    for (let i = 0; i < mesh.count; i++) out.push(p.setFromMatrixPosition((mesh.getMatrixAt(i, m), m)).x + "," + p.z);
+    return out;
+  };
+  const check = (x: number, z: number) => {
+    const got = drawn();
+    const set = new Set(got);
+    assert.equal(set.size, got.length, "no tuft twice");
+    let band = 0;
+    at.forEach(([tx, tz], i) => {
+      const d = Math.hypot(tx - x, tz - z);
+      if (d <= 12.5) assert.ok(set.has(tx + "," + tz), `tuft ${d.toFixed(1)} m off is drawn`);
+      else if (d > 25) assert.ok(!set.has(tx + "," + tz), `tuft ${d.toFixed(1)} m off is not drawn`);
+      else if (i % 2 === 0) band++;
+    });
+    const inner = at.filter(([tx, tz]) => Math.hypot(tx - x, tz - z) <= 12.5).length;
+    assert.equal(got.length, inner + band);
+  };
+  // at the chunk's corner its centre is 33 m away, which the old centre rule thinned to a quarter of every tuft,
+  // the ones underfoot included
+  stand(0.5, 0.5);
+  assert.equal(mesh.visible, true);
+  check(0.5, 0.5);
+  // a short step keeps the packed set; a longer one repacks it around the new spot
+  stand(1.5, 0.5);
+  check(0.5, 0.5);
+  stand(20, 30);
+  check(20, 30);
+  // culled without a view (another tier), every tuft is back in build order under the per-chunk rule
+  sc.cull(20, 30, 25);
+  assert.equal(mesh.count, at.length);
+  assert.equal(drawn()[0], at[0][0] + "," + at[0][1]);
+  stand(20, 30);
+  check(20, 30);
+});

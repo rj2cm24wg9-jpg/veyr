@@ -566,6 +566,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   };
   /** one frame's drawing: every caller (the frame loop, the method-validation scene) goes through the same counters */
   let shadowTick = 0;
+  /** G-11 / pipeline §4.3: Medium draws a 25 m grass ring, at most 40k blades */
+  const MEDIUM_GRASS_RING = 25;
   const grassProjection = new THREE.Matrix4();
   const grassView = { frustum: new THREE.Frustum(), focalPixels: 0 };
   const draw = (rdt: number) => {
@@ -573,7 +575,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       camera.updateMatrixWorld();
       grassView.frustum.setFromProjectionMatrix(grassProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
       grassView.focalPixels = canvas.clientHeight * camera.projectionMatrix.elements[5] * 0.5;
-      cullGrass(40, grassView);
+      cullGrass(MEDIUM_GRASS_RING, grassView);
     }
     passCounter.begin();
     if (post.enabled) post.render(rdt);
@@ -6342,9 +6344,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function cull() {
     if (!world) return;
     const d = quality === "low" ? 95 : quality === "medium" ? 150 : 200;
-    const gd = quality === "low" ? 0 : quality === "medium" ? 40 : 60;
+    const gd = quality === "low" ? 0 : quality === "medium" ? MEDIUM_GRASS_RING : 60;
     for (const s of world.scatters) s.cull(camera.position.x, camera.position.z, Math.min(s.maxDist, d));
-    cullGrass(gd);
+    if (quality !== "medium") cullGrass(gd); // Medium culls its grass ring every frame, with the view, in draw()
     const zb = zones.get(P.zone);
     if (zb && P.zone !== "over") {
       for (const s of zb.scatters ?? []) s.cull(camera.position.x, camera.position.z, Math.min(s.maxDist, d));

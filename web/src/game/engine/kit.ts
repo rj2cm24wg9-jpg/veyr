@@ -703,13 +703,63 @@ type GrassView = { frustum: THREE.Frustum; focalPixels: number };
 const grassBounds = new THREE.Box3();
 const grassBladeIndices = 18;
 
+/** how far the camera may move before a grass chunk's drawn tufts are packed again */
+const RING_REPACK = 2;
+
+/**
+ * The Medium grass ring (G-11), per tuft rather than per chunk: every tuft within half the ring draws, alternate
+ * tufts (by build order, so the same ones stay) out to its edge, none beyond. Chunks are 48 m, so thinning a whole
+ * chunk by its centre's distance drew the ground underfoot at a quarter of its tufts while tufts 40 m off drew in
+ * full. The drawn tufts are packed to the front of the instance buffer, which is uploaded only when the camera has
+ * moved RING_REPACK metres or the ring changed.
+ */
+type Ringed = { mesh: THREE.InstancedMesh; full: number; src?: Float32Array; px: number; pz: number; ring: number; drawn: number };
+function ringTufts(m: Ringed, px: number, pz: number, ring: number) {
+  // copied on first use (Medium only), while the buffer is still in build order
+  const src = (m.src ??= (m.mesh.instanceMatrix.array as Float32Array).slice());
+  if (m.ring === ring && Math.hypot(px - m.px, pz - m.pz) < RING_REPACK) {
+    m.mesh.count = m.drawn;
+    return;
+  }
+  m.px = px;
+  m.pz = pz;
+  m.ring = ring;
+  const dst = m.mesh.instanceMatrix.array as Float32Array;
+  const inner = (ring * 0.5) ** 2, outer = ring * ring;
+  let n = 0;
+  for (let i = 0; i < m.full; i++) {
+    const o = i * 16;
+    const d = (src[o + 12] - px) ** 2 + (src[o + 14] - pz) ** 2;
+    if (d > outer || (d > inner && i % 2)) continue;
+    dst.set(src.subarray(o, o + 16), n * 16);
+    n++;
+  }
+  m.mesh.count = m.drawn = n;
+  m.mesh.instanceMatrix.clearUpdateRanges();
+  m.mesh.instanceMatrix.addUpdateRange(0, n * 16);
+  m.mesh.instanceMatrix.needsUpdate = true;
+}
+
+/** put every tuft back in build order, for the per-chunk rules (another tier, or a scatter culled without a view) */
+function unring(m: Ringed) {
+  if (!m.src || !m.ring) return;
+  (m.mesh.instanceMatrix.array as Float32Array).set(m.src);
+  m.mesh.instanceMatrix.clearUpdateRanges();
+  m.mesh.instanceMatrix.needsUpdate = true;
+  m.ring = 0;
+}
+
 /**
  * Instances grouped into square chunks, one InstancedMesh per part per chunk, so the
  * renderer can cull chunks outside the view and we can drop distant chunks entirely.
  */
 export class Scatter {
   private items = new Map<string, THREE.Matrix4[]>();
-  private meshes: { mesh: THREE.InstancedMesh; cx: number; cz: number; full: number; blades: number; lod: number }[] = [];
+  private meshes: {
+    mesh: THREE.InstancedMesh; cx: number; cz: number; full: number; blades: number; lod: number;
+    /** grass only: every tuft's matrix as built, and where (and to what ring) the drawn set was last packed from */
+    src?: Float32Array; px: number; pz: number; ring: number; drawn: number;
+  }[] = [];
   /** budget category of every mesh this scatter builds (engine/tag.ts) */
   cat: Cat = "foliage";
   private parts: Part[];
@@ -753,7 +803,8 @@ export class Scatter {
         tag(mesh, this.cat);
         parent.add(mesh);
         const blades = Number(part.geo.userData.grassBlades) || 0;
-        const entry = { mesh, cx: (cx + 0.5) * this.chunk, cz: (cz + 0.5) * this.chunk, full: list.length, blades, lod: blades };
+        if (blades) mesh.name = "grass"; // so the draw attribution report can count grass on its own
+        const entry: (typeof this.meshes)[number] = { mesh, cx: (cx + 0.5) * this.chunk, cz: (cz + 0.5) * this.chunk, full: list.length, blades, lod: blades, px: NaN, pz: NaN, ring: 0, drawn: list.length };
         if (blades) {
           let start = 0, count = Infinity;
           mesh.onBeforeRender = () => {
@@ -778,6 +829,7 @@ export class Scatter {
     }
     const lim = dist + this.chunk * 0.75;
     for (const m of this.meshes) {
+      if (!grass) unring(m);
       const d = Math.hypot(m.cx - px, m.cz - pz);
       m.mesh.count = d < dist * 0.5 ? m.full : Math.ceil(m.full / (d < dist * 0.8 ? 2 : 4));
       if (!grass || !m.blades || m.mesh.castShadow || !m.mesh.boundingBox) {
@@ -791,8 +843,9 @@ export class Scatter {
       const dz = Math.max(grassBounds.min.z - pz, pz - grassBounds.max.z, 0);
       const near = Math.hypot(dx, dz);
       m.mesh.visible = near <= dist && grass.frustum.intersectsBox(grassBounds);
+      if (m.mesh.visible) ringTufts(m, px, pz, dist);
       // Thin whole blades, not tufts, as their narrow upper edges fall below a display pixel.
-      const from = Math.max(25, grass.focalPixels * 0.04);
+      const from = Math.min(Math.max(25, grass.focalPixels * 0.04), dist * 0.5);
       const thinning = THREE.MathUtils.smoothstep(near, from, Math.max(from + 1, dist));
       m.lod = m.blades - Math.floor(m.blades * 0.45 * thinning);
     }

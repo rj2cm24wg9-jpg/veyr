@@ -3992,7 +3992,7 @@ html.vm-sheet-page body {
 #root .vm-bag-foot .vm-mbtn { min-height: 40px; }
 #root .vm-weight { position: relative; min-width: 190px; padding-bottom: 8px; color: var(--bone); }
 #root .vm-weight b { font-family: var(--font-display); font-weight: 400; color: var(--gold); letter-spacing: 0.06em; margin-right: 4px; }
-#root .vm-weight::after, #root .vm-weight i { content: ""; position: absolute; left: 0; bottom: 0; height: 4px; border-radius: 2px; }
+#root .vm-weight::after, #root .vm-weight i { content: ""; position: absolute; left: 0; bottom: 0; height: 4px; border-radius: var(--r-xs); }
 #root .vm-weight::after { right: 0; background: rgba(0, 0, 0, 0.55); box-shadow: inset 0 0 0 1px rgba(var(--gold-rgb), 0.25); }
 #root .vm-weight i { z-index: 1; background: linear-gradient(90deg, #8a6424, var(--gold)); }
 #root .vm-weight.over { color: #e08a6e; }

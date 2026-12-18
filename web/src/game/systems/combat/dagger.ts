@@ -2,8 +2,8 @@
  * Dagger moveset, quickstep and backstab (CB-09, gameplay design §13.3 and §6.2).
  *
  * "Commit to closeness; reposition for backstabs; quickstep instead of roll." Pure data and rules.
- * `Game.ts` reads it only for the dagger family behind `veyrmarch.ff.cb09` (off by default); with
- * the flag off the old shared chain runs unchanged.
+ * `Game.ts` reads it only for the dagger family behind `veyrmarch.ff.cb09`, on by default since it was
+ * accepted; "0" on a device brings back the old shared chain unchanged.
  *
  * - Values are multipliers on the weapon's own numbers (damage, stamina, `range`), so weapon stats
  *   in `items.ts` are untouched. `reach` is added to the weapon's `range` (metres); `arc` is the

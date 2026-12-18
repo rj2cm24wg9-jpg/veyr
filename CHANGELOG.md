@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### After the Grave King, the quest line still says something
+
+- With the main road walked and no one offering work, the quest tracker used to go empty. Now, if Bram still stands in the Giant Forest, it points you at him (optional, and it says so). Once he is down too, it says the Grave King is dust and the road goes on in a later chapter.
+
 ### After Finlay, the road to Caldus is marked
 
 - With Finlay down, the objective now names Brother Caldus and the Undead Wasteland and marks the stair down from the Keep. Before, it said "Speak to the quest giver" with nothing to follow.

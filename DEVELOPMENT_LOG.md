@@ -1,5 +1,12 @@
 # Development log
 
+## CH2-05: after the Grave King, the objective never goes blank (18 Dec)
+
+- Found by playing past the king: with the main road walked and Caldus's side work done, the objective line was empty and the HUD tracker vanished after "Keep exploring".
+- `roadDone(book, content)` and `OPTIONAL_BOSSES` (bosses no quest names; today Bram) in `systems/quests.ts`; `afterRoad()` in `Game.ts`, used when `nextWork` has nothing. If Bram still stands in this world, the line reads "Face Bram · Hearthfen & the Giant Forest · … Not needed for the road." with a marker on his ring (or the way toward it). Once he is down too, it reads "The Grave King is dust · The road goes on in a later chapter. Until then the realm is yours to roam." with no marker.
+- `src/game/systems/quests-after-road.test.ts`; `scripts/chapter2-flow.mjs` fells the king, closes the ending, and reads the three after-road beats (15 beats). `CH2_SHOTS=<dir>` saves the two tracker screenshots (checked by eye for this change).
+- Checked: 1570 tests, 0 fail; tsc; build; check:bundle; seed unchanged; chapter2-flow 15 beats; starter-flow 13 beats.
+
 ## CH2-04: Finlay to Caldus, the handover (18 Dec)
 
 - Found by playing from Finlay's throne: once he fell online the objective read "Speak to the quest giver · they have work for you" with no marker. Caldus lives in the Wasteland's zone file, which the objective did not load, so `NPC_HOMES` in `Game.ts` had no entry for him.

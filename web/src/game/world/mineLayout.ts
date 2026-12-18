@@ -8,6 +8,7 @@
  *   The Amethyst Hollow  a small crystal grotto north-west of the Abandoned Cut, up a crawl
  *                        whose mouth sits behind stalagmites
  */
+import { Color } from "three";
 import { mineCenter, mineWidth } from "../data/mining.ts";
 import { clamp, distToPolyline, smoothstep } from "../engine/noise.ts";
 
@@ -80,3 +81,17 @@ export const mineRegion = (x: number, z: number) =>
   Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 0.6 ? "lake"
     : Math.hypot(x - HOLLOW.x, z - HOLLOW.z) < HOLLOW.r + 0.4 ? "hollow"
       : z < 26 ? "mouth" : z < 60 ? "galleries" : "deep";
+
+const ROCK = [new Color(0x74665c), new Color(0x5f5a66), new Color(0x4d4868), new Color(0x45566a)];
+const rockTmp = new Color();
+/**
+ * Rock colour by depth (local z) and nearness to the lake. The cave shell asks for points up to
+ * 3 m outside the zone bounds, so depth is clamped: z < 0 once indexed ROCK[-1] and the whole
+ * zone failed to build. Returns a shared Color; copy it to keep it.
+ */
+export function mineRock(x: number, z: number): Color {
+  const t = clamp(z / 87, 0, 1) * 2, i = Math.min(1, Math.floor(t));
+  rockTmp.copy(ROCK[i]).lerp(ROCK[i + 1], t - i);
+  const wet = 1 - Math.min(1, Math.hypot(x - LAKE.x, z - LAKE.z) / (LAKE.r + 4));
+  return wet > 0 ? rockTmp.lerp(ROCK[3], wet * 0.8) : rockTmp;
+}

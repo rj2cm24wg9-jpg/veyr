@@ -7,7 +7,7 @@ import { loadModel } from "../../engine/models";
 import { rng } from "../../engine/noise";
 import { tag } from "../../engine/tag";
 import { buildCaveShell, selfLit, type CaveLight } from "../cave";
-import { CHAMBERS, HOLLOW, LAKE, LAKE_LEVEL, mineFloor, mineHeadroom, mineInside, mineRegion, mineTight, mineWater } from "../mineLayout";
+import { CHAMBERS, HOLLOW, LAKE, LAKE_LEVEL, mineFloor, mineRock, mineHeadroom, mineInside, mineRegion, mineTight, mineWater } from "../mineLayout";
 import { seamNodes } from "../mining";
 import { Frame, lamp, put, type Ctx } from "../props";
 import type { ZoneBuild, ZoneEnv } from "../zone";
@@ -30,15 +30,6 @@ const seams = SEAMS.filter((s) => s.zone === "mine");
 const nearSeam = (x: number, z: number, r: number) => seams.some((s) => Math.hypot(s.x - x, s.z - z) < r);
 
 const LAMP = 0xffa55a, PALE = 0x7fb9ff, VIOLET = 0x9a5cff, MAGENTA = 0xd95cff, TEAL = 0x45d9e6, AMETHYST = 0xc77dff, ROSE = 0xff7ad9, SPORE = 0x7dffc0;
-
-const ROCK = [new THREE.Color(0x74665c), new THREE.Color(0x5f5a66), new THREE.Color(0x4d4868), new THREE.Color(0x45566a)];
-const rockTmp = new THREE.Color();
-function rockAt(x: number, z: number) {
-  const t = Math.min(1, z / 87) * 2;
-  rockTmp.copy(ROCK[Math.min(1, Math.floor(t))]).lerp(ROCK[Math.min(2, Math.floor(t) + 1)], t - Math.floor(t));
-  const wet = 1 - Math.min(1, Math.hypot(x - LAKE.x, z - LAKE.z) / (LAKE.r + 4));
-  return wet > 0 ? rockTmp.lerp(ROCK[3], wet * 0.8) : rockTmp;
-}
 
 /** Walk from a point inside the cave until the rock stops you; returns a spot just short of the wall. */
 function toWall(x: number, z: number, dx: number, dz: number, back = 0.3): [number, number] {
@@ -249,7 +240,7 @@ export function buildMine({ M, col, players, hurt, say, shake }: ZoneEnv): ZoneB
   // ---------------------------------------------------------------- the rock itself
   const shell = buildCaveShell({
     ox: X, bounds: ZONES.mine.bounds, step: low ? 1 : 0.75, seed: 7,
-    inside: mineInside, floor: mineFloor, headroom: mineHeadroom, rock: rockAt, lights,
+    inside: mineInside, floor: mineFloor, headroom: mineHeadroom, rock: mineRock, lights,
   });
   root.add(shell.floorMesh, shell.roofMesh, stillWater(shell.lightAt));
   const ceiling = (x: number, z: number) => {
@@ -278,7 +269,7 @@ export function buildMine({ M, col, players, hurt, say, shake }: ZoneEnv): ZoneB
     const tintOf = new THREE.Color();
     const set = (x: number, y: number, z: number, yaw: number, sx: number, sy = sx, tiltX = 0, tiltZ = 0) =>
       m.compose(at.set(X + x, y, z), q.setFromEuler(e.set(tiltX, yaw, tiltZ, "YXZ")), s.set(sx, sy, sx));
-    const stoneTint = (x: number, z: number, k: number) => tintOf.copy(rockAt(x, z)).multiplyScalar(k);
+    const stoneTint = (x: number, z: number, k: number) => tintOf.copy(mineRock(x, z)).multiplyScalar(k);
     const B = ZONES.mine.bounds;
     const scatter = (want: number, tries: number, ok: (x: number, z: number, d: number) => boolean, place: (x: number, z: number, d: number) => void) => {
       for (let i = 0, n = 0; i < tries && n < want; i++) {

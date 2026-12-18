@@ -1802,7 +1802,7 @@ export class Mob {
           wantZ = this.wz - this.z;
           face(this.wx, this.wz, 3);
         }
-        if (sameZone && d < noticeRange(this.ai, cfg.aggro)) {
+        if (sameZone && d < noticeRange(this.ai, cfg.aggro, ZONES[this.zone].indoor ? undefined : this.env.sky)) {
           if (cfg.flees) {
             this.state = "flee";
             this.t = 5;

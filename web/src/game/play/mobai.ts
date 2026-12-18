@@ -38,9 +38,11 @@ export type Profile = {
   /** AI-02: kinds it follows. When one of them falls close by, it loses heart ("rout": runs) or its footing ("falter": reels) */
   follows: readonly string[];
   morale: "rout" | "falter";
+  /** AI-03: how far it notices you on a dark night, as a share of its daytime reach (undead above 1, people below) */
+  night: number;
 };
 
-const BASE: Profile = { assess: 0.15, standoff: 0.85, circle: false, backoff: false, maxAttackers: 2, retreatAt: 0, outnumbered: false, personal: 0.8, opportunist: 0, ambush: 0, regroup: false, follows: [], morale: "rout" };
+const BASE: Profile = { assess: 0.15, standoff: 0.85, circle: false, backoff: false, maxAttackers: 2, retreatAt: 0, outnumbered: false, personal: 0.8, opportunist: 0, ambush: 0, regroup: false, follows: [], morale: "rout", night: 1 };
 const P = (o: Partial<Profile>): Profile => ({ ...BASE, ...o });
 
 /** Aggressive but not reckless: presses, circles, gives way when hurt. */
@@ -59,25 +61,25 @@ const RELENTLESS = P({ assess: 0, standoff: 0.8, maxAttackers: 3, personal: 0.6 
 const AMBUSH = P({ assess: 0, standoff: 0.9, ambush: 5, maxAttackers: 1, personal: 1.2 });
 
 export const PROFILES: Record<string, Profile> = {
-  bandit: P({ ...RAIDER, follows: ["deserter"] }),
-  deserter: P({ assess: 0.5, standoff: 0.95, backoff: true, maxAttackers: 1, retreatAt: 0.25, outnumbered: true, personal: 1.0 }),
-  goblin: P({ ...SKIRMISH, follows: ["redcap", "warlord"] }),
+  bandit: P({ ...RAIDER, follows: ["deserter"], night: 0.7 }),
+  deserter: P({ assess: 0.5, standoff: 0.95, backoff: true, maxAttackers: 1, retreatAt: 0.25, outnumbered: true, personal: 1.0, night: 0.7 }),
+  goblin: P({ ...SKIRMISH, follows: ["redcap", "warlord"], night: 1.15 }),
   mouse: SKIRMISH,
   redcap: HEAVY,
   warlord: P({ ...HEAVY, assess: 0.45, maxAttackers: 2 }),
   boar: P({ assess: 0.3, standoff: 1, backoff: true, maxAttackers: 2, personal: 1.3 }),
   drowned: RELENTLESS,
-  zombie: P({ ...RELENTLESS, follows: ["necromancer"], morale: "falter" }),
-  skeleton: P({ ...RAIDER, retreatAt: 0, outnumbered: false, regroup: false, follows: ["necromancer"], morale: "falter" }),
-  crypt_dead: P({ assess: 0.4, standoff: 0.95, backoff: true, maxAttackers: 2 }),
+  zombie: P({ ...RELENTLESS, follows: ["necromancer"], morale: "falter", night: 1.3 }),
+  skeleton: P({ ...RAIDER, retreatAt: 0, outnumbered: false, regroup: false, follows: ["necromancer"], morale: "falter", night: 1.3 }),
+  crypt_dead: P({ assess: 0.4, standoff: 0.95, backoff: true, maxAttackers: 2, night: 1.3 }),
   croc: AMBUSH,
   wolf: PACK_BEAST,
   hound: PACK_BEAST,
   blackwolf: P({ ...PACK_BEAST, retreatAt: 0 }),
   kennel_hound: P({ ...PACK_BEAST, retreatAt: 0 }),
-  soldier: DELIBERATE,
-  black_guard: DELIBERATE,
-  keep_knight: DELIBERATE,
+  soldier: P({ ...DELIBERATE, night: 0.75 }),
+  black_guard: P({ ...DELIBERATE, night: 0.75 }),
+  keep_knight: P({ ...DELIBERATE, night: 0.75 }),
   undead_knight: DELIBERATE,
   kennelmaster: DELIBERATE,
   standard_bearer: DELIBERATE,
@@ -215,7 +217,20 @@ export function backTurned(target: Pt & { yaw: number }, self: Pt): boolean {
 export const cooldownRate = (p: Profile, behind: boolean) => (behind ? 1 + 1.5 * Math.min(1, Math.max(0, p.opportunist)) : 1);
 
 /** How close a target must come before an idle foe goes for it. An ambusher that has been struck, or roused, is past waiting. */
-export const noticeRange = (p: Profile, aggro: number) => (p.ambush > 0 ? Math.min(aggro, p.ambush) : aggro);
+export const noticeRange = (p: Profile, aggro: number, sky?: { dark: number; foul: number }) => {
+  const r = p.ambush > 0 ? Math.min(aggro, p.ambush) : aggro;
+  return sky ? r * nightReach(p, sky.dark, sky.foul) : r;
+};
+
+/**
+ * AI-03: night and weather under open sky. The dead see as well by night as by day, or better; people see less far
+ * after dark. Rain, storm and fog shorten every foe's reach a little. Never below half of the daytime reach.
+ */
+export function nightReach(p: Profile, dark: number, foul: number): number {
+  const d = Math.min(1, Math.max(0, dark));
+  const f = Math.min(1, Math.max(0, foul));
+  return Math.max(0.5, (1 + (p.night - 1) * d) * (1 - 0.2 * f));
+}
 
 /** The pause before a first attack: an ambusher springs at once. */
 export const firstStrikeDelay = (p: Profile, roll: number) => (p.ambush > 0 ? 0.12 : Math.max(0.4 + 0.6 * roll, assessDelay(p, roll)));

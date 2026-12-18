@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   PROFILES, approachDist, assessDelay, attackGate, canTransition, chaseIntent, flankSide, meleeReach, pickAttack, pickTarget, profileOf, retreatDecision, retreatTime,
-  spacingPush, backTurned, cooldownRate, firstStrikeDelay, moraleOnDeath, noticeRange, retreatHeading, type StateName,
+  spacingPush, backTurned, cooldownRate, firstStrikeDelay, moraleOnDeath, nightReach, noticeRange, retreatHeading, type StateName,
 } from "./mobai.ts";
 
 const STATES: StateName[] = ["idle", "chase", "tell", "active", "recover", "stagger", "flee", "dead", "return"];
@@ -201,4 +201,20 @@ test("AI-02: followers lose heart when their leader falls near them: goblins rou
   for (const st of ["tell", "active", "dead", "return"] as const) assert.equal(moraleOnDeath({ ...base, state: st, profile: profileOf("goblin"), fallen: "warlord" }).kind, "none", st);
   const m = moraleOnDeath({ ...base, profile: profileOf("goblin"), fallen: "warlord" });
   assert.ok(m.kind === "rout" && m.t >= 2.4 && m.t <= 3.8 && canTransition("chase", "flee"));
+});
+
+test("AI-03: under an open night sky the dead see further and people less far; weather shortens everyone a little", () => {
+  const bandit = profileOf("bandit"), skeleton = profileOf("skeleton"), wolf = profileOf("wolf"), croc = profileOf("croc");
+  const day = { dark: 0, foul: 0 }, night = { dark: 1, foul: 0 }, storm = { dark: 0, foul: 1 };
+  assert.equal(noticeRange(bandit, 14, day), 14, "a fair day changes nothing");
+  assert.equal(noticeRange(bandit, 14), 14, "indoors (no sky) changes nothing");
+  assert.ok(noticeRange(bandit, 14, night) < 14 * 0.8);
+  assert.ok(noticeRange(skeleton, 14, night) > 14 * 1.2);
+  assert.equal(noticeRange(wolf, 14, night), 14, "beasts are unchanged by the dark");
+  assert.ok(noticeRange(wolf, 14, storm) < 14 && noticeRange(wolf, 14, storm) >= 14 * 0.8);
+  assert.ok(noticeRange(croc, 9, night) <= 5, "an ambusher still waits");
+  for (const p of Object.values(PROFILES)) for (const s of [day, night, storm, { dark: 1, foul: 1 }]) {
+    const k = nightReach(p, s.dark, s.foul);
+    assert.ok(k >= 0.5 && k <= 1.3 + 1e-9, `reach stays within half to 1.3 times (${k})`);
+  }
 });

@@ -6634,9 +6634,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (e.code === "Escape") { build("toggle"); return; }
     }
     if (e.code.startsWith("Digit")) {
-      // keys 1-9 pick slots 1-9; 0 picks the tenth
-      const n = (Number(e.code.slice(5)) + 9) % 10;
-      if (n < HOTBAR_SIZE) { hotbarSelect(n); return; }
+      // keys 1-7 pick slots 1-7; 8, 9 and 0 pick nothing
+      const n = Number(e.code.slice(5)) - 1;
+      if (n >= 0 && n < HOTBAR_SIZE) { hotbarSelect(n); return; }
     }
     // Menu screens (title / character create / boot): let the browser handle
     // Tab, Enter and Space natively so menu buttons can be focused and

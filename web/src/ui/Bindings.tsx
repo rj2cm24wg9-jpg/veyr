@@ -56,7 +56,7 @@ export function Bindings() {
             onClick={() => { setEditing(null); setMessage(""); }}>Cancel</button>}
         </div>)}
     </fieldset>)}
-    <p>Fixed shortcuts: 1–9 and 0 select hotbar slots, Esc pauses or closes, and R locks a target (or swaps weapons when enabled). Drag to look; the mouse wheel cycles slots or targets.</p>
+    <p>Fixed shortcuts: 1–7 select hotbar slots, Esc pauses or closes, and R locks a target (or swaps weapons when enabled). Drag to look; the mouse wheel cycles slots or targets.</p>
     <button type="button" className="vm-mbtn small" onClick={() => {
       update({}); setEditing(null); setMessage("Default bindings restored.");
     }}>Reset to defaults</button>

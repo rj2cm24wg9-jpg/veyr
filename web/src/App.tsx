@@ -995,7 +995,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                             aria-label={assignedSlot === i ? `Remove ${selected.name} from hotbar slot ${i + 1}` : `Put ${selected.name} in hotbar slot ${i + 1}${s.id ? ` (now ${s.name})` : ""}`}
                             title={assignedSlot === i ? "Tap again to remove" : s.id ? s.name : `Slot ${i + 1}`}
                             onClick={() => (assignedSlot === i ? api.hotbarClear(i) : api.hotbarAssign(i, selected.id))}>
-                            <span className="vm-hot-pick-key">{(i + 1) % 10}</span>
+                            <span className="vm-hot-pick-key">{i + 1}</span>
                             {s.id ? <ItemIcon id={s.id} size={26} /> : <span className="vm-hot-pick-empty">—</span>}
                           </button>
                         ))}

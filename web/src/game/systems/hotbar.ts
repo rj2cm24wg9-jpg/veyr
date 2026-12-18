@@ -1,6 +1,7 @@
 import { ITEMS, type ItemDef } from "../data/items.ts";
 
-export const HOTBAR_SIZE = 10;
+/** Seven slots, keys 1-7. Each slot is a shortcut to a stack in the backpack, never a second store of items. */
+export const HOTBAR_SIZE = 7;
 
 /** A carried stack, in the shape Game.ts keeps inventory in. */
 export type HotbarStack = { uid: string; def: string; count: number; equipped: boolean; mod?: string | null };
@@ -124,13 +125,24 @@ export function readHotbarAssignment(value: unknown): HotbarAssignment | null {
   if (!Array.isArray(value)) return null;
   const seen = new Set<string>();
   const out: string[] = [];
+  const keep = (v: unknown) => typeof v === "string" && !!v && hotbarUsable(ITEMS[v]) && !seen.has(v);
   for (let i = 0; i < HOTBAR_SIZE; i++) {
     const v = value[i];
-    if (typeof v === "string" && v && hotbarUsable(ITEMS[v]) && !seen.has(v)) {
-      seen.add(v);
-      out.push(v);
+    if (keep(v)) {
+      seen.add(v as string);
+      out.push(v as string);
     } else {
       out.push("");
+    }
+  }
+  // a bar saved when there were ten slots: what sat past the seventh moves into the empty slots, in order
+  for (let i = HOTBAR_SIZE; i < value.length; i++) {
+    const v = value[i];
+    const gap = out.indexOf("");
+    if (gap < 0) break;
+    if (keep(v)) {
+      seen.add(v as string);
+      out[gap] = v as string;
     }
   }
   return out;

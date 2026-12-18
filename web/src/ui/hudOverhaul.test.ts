@@ -14,22 +14,22 @@ test("the world clock reads as hours and minutes, with the shared world's day wh
   assert.equal(clockLabel(24.25), "00:15");
 });
 
-test("the hotbar has ten slots, and a bar saved with eight still loads", () => {
-  assert.equal(HOTBAR_SIZE, 10);
-  assert.equal(deriveHotbar([]).length, 10);
-  const old = decodeHotbarAssignment(JSON.stringify(["wpn_copper_sword", "", "", "", "", "", "", "cons_bandage"]));
+test("the hotbar has seven slots, and a bar saved with ten folds into them without losing a shortcut", () => {
+  assert.equal(HOTBAR_SIZE, 7);
+  assert.equal(deriveHotbar([]).length, 7);
+  const old = decodeHotbarAssignment(JSON.stringify(["wpn_copper_sword", "", "", "", "", "", "", "cons_bandage", "", "wpn_stone_pick"]));
   assert.ok(old);
-  assert.equal(old.length, 10);
-  assert.equal(old[0], "wpn_copper_sword");
-  assert.equal(old[7], "cons_bandage");
-  assert.equal(old[9], "");
+  assert.deepEqual(old, ["wpn_copper_sword", "cons_bandage", "wpn_stone_pick", "", "", "", ""]);
+  const full = decodeHotbarAssignment(JSON.stringify(["wpn_copper_sword", "cons_bandage", "wpn_stone_pick", "wpn_iron_axe", "wpn_iron_pick", "cons_draught", "wpn_copper_pick", "cons_stew"]));
+  assert.equal(full?.length, 7, "never an eighth slot");
+  assert.equal(full?.includes("cons_stew"), false, "a full bar keeps its seven; the eighth stays in the backpack");
 });
 
-test("number keys 1-9 pick slots 1-9 and 0 picks the tenth", () => {
+test("number keys 1-7 pick slots 1-7, and 8, 9 and 0 pick nothing", () => {
   const game = read("../game/Game.ts");
-  assert.match(game, /const n = \(Number\(e\.code\.slice\(5\)\) \+ 9\) % 10;\s*if \(n < HOTBAR_SIZE\) \{ hotbarSelect\(n\); return; \}/);
+  assert.match(game, /const n = Number\(e\.code\.slice\(5\)\) - 1;\s*if \(n >= 0 && n < HOTBAR_SIZE\) \{ hotbarSelect\(n\); return; \}/);
   const bar = read("./Hotbar.tsx");
-  assert.match(bar, /const key = \(i: number\) => \(i \+ 1\) % 10;/);
+  assert.match(bar, /const key = \(i: number\) => i \+ 1;/);
 });
 
 test("the reference layout query is the same in the stylesheet and the component", () => {

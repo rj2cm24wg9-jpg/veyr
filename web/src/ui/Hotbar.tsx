@@ -14,7 +14,7 @@ export function Hotbar({ api, hud }: { api: GameApi; hud: Hud }) {
   const ref = useMedia(REF_LAYOUT);
   /** the bar sits along the top on phones, so its name label hangs over the bar instead of above it */
   const docked = top && !ref;
-  const key = (i: number) => (i + 1) % 10;
+  const key = (i: number) => i + 1;
   const touch = useMedia("(pointer: coarse)");
   useEffect(() => {
     if (!selectedId) {

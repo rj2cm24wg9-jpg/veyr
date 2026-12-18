@@ -107,7 +107,7 @@ Basis: owner's library-plus-Terms policy decision of 11 Dec 2026 14:38 plus Mesh
 | `web/public/models/shared_npc_warden_a.glb` | Warden at the west gate (Harrenvale), static |
 | `web/public/models/shared_npc_ironbound_a.glb` | Smith at Brannoc's armoury (Harrenvale), static |
 | `web/public/models/shared_npc_friar_a.glb` | Friar by the Church of the March (Harrenvale), static |
-| `web/public/models/shared_npc_jovial_a.glb` | Craftsman in Tanic's workshop lane (Hearthfen), static |
+| `web/public/models/shared_npc_jovial_a.glb` | Walking body of Corrin the Trader (Hearthfen); rigged for free in Blender (NPC-RIG-02), clips retargeted at load |
 | `web/public/models/shared_npc_weary_a.glb` | Peasant on the forge road (Hearthfen), static |
 | `web/public/models/shared_npc_maiden_a.glb` | Villager by the well lane (Hearthfen), static |
 | `web/public/models/shared_npc_forest_a.glb` | Villager at the forest edge (Hearthfen), static |
@@ -118,7 +118,7 @@ Basis: owner's library-plus-Terms policy decision of 11 Dec 2026 14:38 plus Mesh
 
 Model created with Meshy – CC BY 4.0 License
 
-Basis: the same library-plus-Terms decision (`Docs/art/evidence/meshy-licence-decision-2026-12-11.md`); source URL and author unknown (Meshy Character Skins, owner's Google Drive). Decimated and rigged for free in Blender (`web/scripts/blender/rig-tanic.py`), then re-encoded to 1024 px KTX2 and Meshopt-compressed (`web/scripts/build-meshy-npc.mjs`).
+Basis: the same library-plus-Terms decision (`Docs/art/evidence/meshy-licence-decision-2026-12-11.md`); source URL and author unknown (Meshy Character Skins, owner's Google Drive). Decimated and rigged for free in Blender (`web/scripts/blender/rig-meshy-npc.py with rigs/tanic.json`), then re-encoded to 1024 px KTX2 and Meshopt-compressed (`web/scripts/build-meshy-npc.mjs`).
 
 | File | Use |
 | --- | --- |

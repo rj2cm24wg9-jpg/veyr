@@ -1,5 +1,5 @@
 // Chapter II, played on the local realm by a real client: Finlay falls, then down from the Black Keep, Brother Caldus, the
-// road's dead, the towers, the bone gate, the Dead Citadel and the Grave King's door, reading the objective
+// road's dead, the towers, the bone gate, the Dead Citadel, the Grave King and what is left after him, reading the objective
 // line and its marker at every beat. The character starts with Chapter I done (the local server's /dev/story helper); talking,
 // fighting and quest steps are the game's own. The Confessor falls by world flag; the king's fight has its own tests.
 //   npm run mp:build && node scripts/chapter2-flow.mjs
@@ -140,9 +140,38 @@ try {
   await p.teleport("citadel", 0, 10);
   const king = await expect(/Defeat the Grave King/, "inside the Citadel");
   assert.ok(king.at, "the Grave King step has a marker");
+
+  // ---- after the king: the objective never goes blank. The king falls by the realm's own boss calls (his fight has
+  // its own tests); the chapter's ending shows and is closed with "Keep exploring"
+  await p.teleport("citadel", king.at.x - ZONES.citadel.ox, king.at.z - 4);
+  let blow = null;
+  for (let k = 0; k < 400 && !blow?.dead; k++) {
+    blow = await p.rpc("vm_boss_hit", { ...HIT, p_boss: "grave_king" });
+    await new Promise((ok) => setTimeout(ok, 265));
+  }
+  assert.ok(blow?.dead, "the Grave King falls");
+  assert.ok(await until(async () => (await p.clearModals()) === "end", { timeout: 30000, every: 250 }), "the chapter's ending shows");
+  await until(async () => (await p.clearModals()) === "play", { timeout: 10000, every: 250 });
+  // Caldus's other side work is still open: he is who to see
+  await expect(/Speak to Brother Caldus/, "the king is dust, side work left");
+  // with the side work done, the one thing left is the boss no quest names
+  await stack.dev("story", { char: p.char, done: QUESTS.filter((q) => q.chapter === 2).map((q) => q.id) });
+  await p.V("refresh");
+  const bram = await expect(/Face Bram/, "nothing left but Bram");
+  assert.match(bram.sub, /Giant Forest.*Not needed for the road/);
+  assert.ok(bram.at, "Bram's way is marked");
+  const shot = async (name) => { if (process.env.CH2_SHOTS) { await p.frames(40); await p.page.screenshot({ path: `${process.env.CH2_SHOTS}/${name}.png` }); } };
+  await shot("after-road-bram");
+  // and with Bram down too, the chapter says it is done (no marker: there is nowhere to go)
+  await flag("bram");
+  const end = await expect(/The Grave King is dust/, "Bram down too");
+  assert.equal(end.at, null);
+  const shown = await until(async () => /The Grave King is dust/.test(await p.page.evaluate(() => document.querySelector(".vm-tracker")?.textContent ?? "")), { timeout: 15000, every: 250 });
+  assert.ok(shown, "the HUD tracker shows it");
+  await shot("after-road-done");
   const errors = p.errors.filter((e) => !/favicon|Failed to load resource/.test(e));
   assert.deepEqual(errors, [], "no page errors during the play-through");
-  assert.deepEqual(seen, ["Defeat Finlay", "Speak to Brother Caldus", "Speak to Brother Caldus", "Lay the road's dead to rest", "Put down the shambling dead", "Bring Caldus tallow", "Bring Caldus grave dust", "Lay the road's dead to rest", "Silence the towers", "Open the bone gate", "Enter the Dead Citadel", "Defeat the Grave King"]);
+  assert.deepEqual(seen, ["Defeat Finlay", "Speak to Brother Caldus", "Speak to Brother Caldus", "Lay the road's dead to rest", "Put down the shambling dead", "Bring Caldus tallow", "Bring Caldus grave dust", "Lay the road's dead to rest", "Silence the towers", "Open the bone gate", "Enter the Dead Citadel", "Defeat the Grave King", "Speak to Brother Caldus", "Face Bram", "The Grave King is dust"]);
   log("PASS", seen.length, "beats:", seen.join(" → "));
 } catch (e) {
   failed = true;

@@ -42,7 +42,7 @@ export function buildBurger(env: ZoneEnv): ZoneBuild {
   root.name = "burger";
   const r = rng(19019);
   const B = ZONES.burger.bounds;
-  const cc = { bun: new THREE.Color(0xd9a04c), toast: new THREE.Color(0xb9772c), seed: new THREE.Color(0xf6e2b0), ketchup: new THREE.Color(BURGER.ketchup), mustard: new THREE.Color(BURGER.mustard), steel: new THREE.Color(0x70747a), char: new THREE.Color(0x3a3634) };
+  const cc = { bun: new THREE.Color(0xd9a04c), toast: new THREE.Color(0xb9772c), seed: new THREE.Color(0xf6e2b0), crust: new THREE.Color(0x9a6232), steel: new THREE.Color(0x70747a), char: new THREE.Color(0x3a3634) };
   const tc = new THREE.Color();
   const terrain = buildFieldTerrain({
     ox: X,
@@ -55,8 +55,8 @@ export function buildBurger(env: ZoneEnv): ZoneBuild {
       const ring = Math.hypot(x - GRIDDLE.x, z - GRIDDLE.z);
       tc.copy(cc.bun).lerp(cc.toast, fbm(x * 0.06, z * 0.06, 2) * 0.9);
       if (noise2(x * 1.7, z * 1.7) > 0.78) tc.lerp(cc.seed, 0.7);
-      // the lane: ketchup with a mustard stripe down the middle
-      if (path > 0) tc.lerp(d < 0.7 ? cc.mustard : cc.ketchup, path * 0.92);
+      // the lane: a darker toasted crust (the sauce is painted on it as geometry, below)
+      if (path > 0) tc.lerp(cc.crust, path * 0.85);
       // the Griddle: brushed steel, scorched toward the middle
       if (ring < GRIDDLE.r + 1.5) tc.copy(cc.steel).lerp(cc.char, (1 - ring / (GRIDDLE.r + 1.5)) * 0.55 + noise2(x * 0.6, z * 0.6) * 0.12);
       tc.multiplyScalar(0.92 + noise2(x * 0.45, z * 0.45) * 0.16);
@@ -107,6 +107,13 @@ export function buildBurger(env: ZoneEnv): ZoneBuild {
   // two landmark burgers you can see from the arch
   burger(ctx, F(-17, 30, 0.4, H(-17, 30) - 0.1), 9, 26);
   burger(ctx, F(20, 52, 1.1, H(20, 52) - 0.1), 7, 22);
+
+  // ------------------------------------------------------------ sauce on the lane: ketchup and mustard dashes, laid flat on the crust
+  for (let z = 12; z < GRIDDLE.z - GRIDDLE.r - 3; z += 3.2) {
+    const x = laneX(z), dx = laneX(z + 1) - x;
+    put(ctx, "flat", new THREE.BoxGeometry(0.5, 0.04, 1.9), F(x - 1.1, z, Math.atan2(dx, 1), H(x - 1.1, z) + 0.02), 0, 0, 0, 0, 0, 0, BURGER.ketchup, false);
+    put(ctx, "flat", new THREE.BoxGeometry(0.5, 0.04, 1.9), F(x + 1.1, z + 1.6, Math.atan2(dx, 1), H(x + 1.1, z + 1.6) + 0.02), 0, 0, 0, 0, 0, 0, BURGER.mustard, false);
+  }
 
   // ------------------------------------------------------------ picnic benches by the gate
   for (const [bx, bz, rot] of [[8, 14, 0.3], [-9, 15, -0.4]] as const) {

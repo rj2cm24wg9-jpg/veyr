@@ -11,7 +11,7 @@
  *   clip markers (`engine/anim/markers.ts`), never from here.
  * - Dagger maps to sword, axe and greatsword to mace until CB-09..11 (§13.3). A greatsword keeps
  *   its own, larger stamina cost because the multiplier applies to its weapon's cost.
- * - Gated by `veyrmarch.ff.movesets` (off by default). With the flag off the old shared chain runs.
+ * - Gated by `veyrmarch.ff.movesets`, on by default since it was accepted; "0" on a device brings back the old shared chain.
  */
 import type { AttackDef, AttackSlot, Moveset } from "./types.ts";
 import { attackFor } from "./types.ts";

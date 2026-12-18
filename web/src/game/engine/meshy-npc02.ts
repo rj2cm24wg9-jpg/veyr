@@ -102,8 +102,10 @@ export const MESHY_NPC02: readonly MeshyNpc02Asset[] = [
   {
     key: 'shared_npc_weary_a', file: 'shared_npc_weary_a.glb', tris: 10999,
     sourceFile: '02-friendly-npcs/browser-download-20261208T135059.557928376Z-33-Meshy_AI_The_Weary_Peasant_20261207_texture.glb',
-    role: { kind: 'static', area: 'hearthfen' },
-    skins: 0, animations: 0, clips: [], ...LIC,
+    // NPC-RIG-03: rigged for free in Blender (scripts/blender/rig-meshy-npc.py, rigs/weary.json); the static peasant is gone,
+    // the body now walks Old Penn's rounds and takes its clips from the shared donors at load.
+    role: { kind: 'walking', def: 'penn' },
+    skins: 1, animations: 0, clips: [], ...LIC,
   },
   {
     key: 'shared_npc_maiden_a', file: 'shared_npc_maiden_a.glb', tris: 4297,

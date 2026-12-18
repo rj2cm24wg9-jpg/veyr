@@ -1,4 +1,4 @@
-# Owner decisions (D1–D27)
+# Owner decisions (D1–D28)
 
 Every decision is **open** until the owner records a choice here. Only the owner changes a status: a commit by the owner, or a pull request the owner approves with the text "approved D<n>". Silence is not approval. The questions, advantages and what each blocks are in `AAA_QUALITY_UPGRADE_PLAN.md` §6.
 
@@ -31,3 +31,4 @@ Every decision is **open** until the owner records a choice here. Only the owner
 | D25 | Character and animation sources (V6; refines D4)? | Characters C1 commission / C2 MetaHuman-derived / C3 pack / C4 in-house; animation A1 library / A2 Mixamo / A3 own capture / A4 animator | C1 + A1 (after written web-delivery licence checks); A2 for greybox only | open | — | — | — |
 | D26 | Provenance of key art and zone art? | Confirm source and rights / replace | Owner states the source of `keyart*.webp` and `zone-*.webp`; replace if rights are unclear | open | — | — | — |
 | D27 | Boss concept approvals (Grave King first)? | Approve each concept before modelling / delegate | Approve each concept; Grave King before any boss spend | open | — | — | — |
+| D28 | Do the Quaternius Asset Licence v1.0 terms allow the five `animal_*.glb` models to ship in a browser game? | Read the licence text and record the clause, then `confirmed` with `rights_evidence` / replace the animals (GX-D01–D06 already retire them) | Read the licence and record the clause; they were listed as CC0 in error (13 Dec 2026) | open | — | — | — |

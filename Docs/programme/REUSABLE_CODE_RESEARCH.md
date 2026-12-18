@@ -50,7 +50,7 @@ The repository's own technical knowledge base is its `Docs/` folder; the plan re
 | Source | Content | Licence | Status | Use in Veyrmarch |
 | --- | --- | --- | --- | --- |
 | KayKit (Kay Lousberg) — Adventurers, Skeletons, Character Animations, Medieval/Dungeon packs | Rigged characters with ~75 animations, weapons, dungeon and medieval kits | CC0, no attribution required; author asks not to resell unmodified copies | Confirmed (itch.io and Godot asset library listing) | **Already shipped** (`adv_*`, `skeleton_*`). Record in notices (P0-04). Proportions are chunkier than the art bible's stylised-real; see decision D4. |
-| Quaternius | Animated animals and creatures, nature packs | CC0 | To verify (OVERHAUL_NOTES says CC0) | **Already shipped** (`animal_*`). Record in notices. |
+| Quaternius | Animated animals and creatures, nature packs | Quaternius Asset Licence v1.0 (QAL-1.0); the earlier CC0 note was wrong | Web delivery unconfirmed (D28) | **Already shipped** (`animal_*`). Record in notices. |
 | Poly Haven | HDRIs, PBR textures, scanned models | CC0 | To verify | HDRIs for IBL tests; textures as bases for the trim sheets |
 | ambientCG | PBR materials | CC0 | To verify | Terrain splat layers (G-10), stone and wood |
 | Kenney | Large CC0 kits (UI, audio, models) | CC0 | To verify | UI sounds, prototyping. Style does not match final art. |

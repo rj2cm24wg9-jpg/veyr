@@ -99,7 +99,7 @@ test("assign moves an item from its old slot, replaces the target slot, and reje
   // Materials are not hotbar-able, and an iron sword the player does not own is not either.
   assert.equal(assignHotbarSlot(before, 2, "mat_wood", [stack("u9", "mat_wood", 40)]), before);
   assert.equal(assignHotbarSlot(before, 2, "wpn_iron_sword", stacks), before);
-  assert.equal(assignHotbarSlot(before, 8, "cons_bandage", stacks), before);
+  assert.equal(assignHotbarSlot(before, HOTBAR_SIZE, "cons_bandage", stacks), before);
   assert.equal(assignHotbarSlot(before, -1, "cons_bandage", stacks), before);
   // Assigning the item already in that slot is a no-op.
   assert.equal(assignHotbarSlot(before, 0, "wpn_copper_sword", stacks), before);
@@ -110,7 +110,7 @@ test("clear empties a slot and is a no-op on an empty or out-of-range slot", () 
   const cleared = clearHotbarSlot(before, 0);
   assert.ok(cleared.every((id) => id === ""));
   assert.equal(clearHotbarSlot(before, 1), before);
-  assert.equal(clearHotbarSlot(before, 8), before);
+  assert.equal(clearHotbarSlot(before, HOTBAR_SIZE), before);
 });
 
 test("a saved assignment survives an encode/decode round-trip (a reload) and still reconciles to itself", () => {
@@ -130,7 +130,7 @@ test("readHotbarAssignment sanitises a stored value and rejects a non-array", ()
   // Unknown defs, materials and duplicates become empty slots; valid entries stand.
   assert.deepEqual(
     readHotbarAssignment(["wpn_copper_sword", "wpn_copper_sword", "mat_wood", "no_such_item", "cons_bandage"]),
-    ["wpn_copper_sword", "", "", "", "cons_bandage", "", "", ""],
+    ["wpn_copper_sword", "", "", "", "cons_bandage", ...Array(HOTBAR_SIZE - 5).fill("")],
   );
   assert.equal(decodeHotbarAssignment("not json{"), null);
   assert.equal(decodeHotbarAssignment(""), null);

@@ -156,7 +156,7 @@ export const WORLD_MODES = ["play", "bag", "talk", "dead", "reward", "pause", "s
 
 /** First match wins, so put the narrow cues (a boss, a region, combat) above the broad ones. */
 export const CUES: CueDef<TrackId>[] = [
-  { id: "menu", when: { modes: ["title", "create"] }, playlist: ["veyrmarch_chronicle"], gapSec: 6 },
+  { id: "menu", when: { modes: ["title", "select", "create"] }, playlist: ["veyrmarch_chronicle"], gapSec: 6 },
   // the Grave King has his own piece, from his introduction to his fall; no other boss uses it
   { id: "grave_king", when: { modes: WORLD_MODES, boss: ["grave_king"] }, playlist: ["the_grave_kings_awakening"], gapSec: 0 },
   // every other boss (AUDIO-02): one recorded boss piece in place of their synthesised themes.

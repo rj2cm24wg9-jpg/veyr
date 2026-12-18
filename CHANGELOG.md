@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Villagers stop repeating themselves (NPC-02)
+
+- A villager with no quest business now works through everything they have to say before saying any of it again, and never says the same line twice in a row. Before, each talk was a fresh random pick, so the same line often came back straight away. Each villager keeps their own place; lines that change after a boss falls start fresh.
+- Villagers now notice the moment: rain, a storm, snow or fog over open ground, the dead of night, first light, or you coming to them badly hurt. They say it once and not again until something changes. A Mark remark still comes first, and the rumour of a hidden place still comes when there is nothing else to say. Tanic, quest talk and the scripted answers (Bran, Merren, the gate guards, the children) are unchanged.
+
 ### Follow a quest from the Journal
 
 - Each open quest in the Journal has a Follow button. The objective line and its marker then follow that quest instead of the main road, so Caldus's side work in the Wasteland (Last Rites and his three missions) can be played with guidance while The Grave King is open. Tap Following to go back to the main road. The choice is kept per character on the device; when the followed quest is finished the objective returns to the main road by itself.
@@ -10,6 +15,11 @@
 
 - Taking The Grave King from Brother Caldus no longer tells you to "go down into the Wasteland" (you are standing in it) and then to "find the living priest" (you are speaking to him). The talk carries straight on and the objective moves to the road's dead.
 - "Open the bone gate" now marks the Grave Confessor. Other steps that end when a named foe falls (the kennel master, the armoury captain) mark that foe the same way, or the road toward its land.
+
+### Deadeye: the archer's Mark
+
+- A new Mark, Deadeye, is earned by landing arrows on foes (40, 160 and 420 arrows for ranks I to III). Each rank makes arrows land harder: 5%, 10%, then 15%.
+- It shows in the journal with the other Marks, has its own title, village talk and belt charm, and is kept on the device like Ember-Touched and Trail-Counted, so it needs no change to the realm.
 
 ### The first twenty minutes: Hearthfen before the castle
 

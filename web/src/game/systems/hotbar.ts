@@ -1,6 +1,6 @@
 import { ITEMS, type ItemDef } from "../data/items.ts";
 
-export const HOTBAR_SIZE = 8;
+export const HOTBAR_SIZE = 10;
 
 /** A carried stack, in the shape Game.ts keeps inventory in. */
 export type HotbarStack = { uid: string; def: string; count: number; equipped: boolean; mod?: string | null };

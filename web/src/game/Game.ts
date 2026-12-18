@@ -81,6 +81,7 @@ import "./play/bosses/index";
 import type { Env, HurtOpts, PlayerState } from "./play/env";
 import { MOBS, Mob, type MobKind, type MobSnap } from "./play/mobs";
 import { NPCS, Npc, VOSS_NPCS, npcQuality, type NpcDef } from "./play/npcs";
+import { ambientRemark, newTalkMemory, nextLine } from "./play/npc-dialogue";
 import { Crowd, CROWD_BUDGET, crowdSpots } from "./play/crowd";
 import { setNpcRenderer } from "./engine/npcdress";
 import { KINGDOM_NPCS } from "./world/zones/kingdom_npcs";
@@ -264,7 +265,7 @@ export type Hud = {
     cost: { name: string; n: number; have: number }[]; chest: { name: string; slots: number; stock: { id: string; name: string; n: number }[]; bag: { id: string; name: string }[] } | null;
     /** piece kinds whose materials have been in hand, so they show in the build picker */
     known: PieceKind[] } | null;
-  /** item hotbar: 8 slots assigned over the inventory, with the selected slot */
+  /** item hotbar: 10 slots assigned over the inventory, with the selected slot */
   hotbar: { slots: { uid: string | null; id: string; name: string; count: number; equipped: boolean; kind: string; selected: boolean }[]; selected: number };
   /** the steed: `has` once it can be called here (level, single player), `riding` in the saddle, `calling` after the whistle */
   steed: { has: boolean; riding: boolean; calling: boolean };
@@ -290,7 +291,7 @@ export type GameApi = {
   companion: (action?: "feed" | "follow" | "stay" | "greet" | "playbow" | "sniff" | "dig") => { state: string; mode: string; trust: number };
   equip: (uid: string) => void;
   use: (uid: string) => void;
-  /** hotbar: select slot i (0-7), or cycle to the next/previous filled slot */
+  /** hotbar: select slot i (0-9), or cycle to the next/previous filled slot */
   hotbarSelect: (i: number) => void;
   hotbarCycle: (dir: 1 | -1) => void;
   /** hotbar: put an eligible item in a slot, or clear a slot. The choice is the player's own and persists per character (see loadHotbar). */
@@ -1188,6 +1189,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const remarked: Record<string, string> = {};
   /** villagers who have already passed on a rumour this session */
   const gossiped = new Set<string>();
+  /** NPC-02: where each villager is in their lines, and what they last said about the moment */
+  const talkMem = newTalkMemory();
   /** the cold open: a brand-new solo character meets a dead knight on the Kingsroad, loses, and wakes in Hearthfen */
   let cold: { mob: Mob; t: number; x: number; z: number } | null = null;
   let coldDue = false;
@@ -3646,7 +3649,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
     }
     const L = MORE_LINES;
-    const pick = (a: string[]) => [a[Math.floor(Math.random() * a.length)]];
+    // NPC-02: a villager works through their lines before repeating one, and never says the same one twice running
+    const pick = (a: string[]) => [nextLine(talkMem, id, a)];
     let lines: string[];
     let end: (() => void) | undefined;
     let trades = false;
@@ -3701,9 +3705,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     // people notice what the March has made of you, once per change
     if (!end && lines.length === 1) {
       const r = remark(marksView({ c: markCodex(), deaths }));
+      let r2: string | null;
       if (r && remarked[id] !== r.key) {
         remarked[id] = r.key;
         lines = [r.line, ...lines];
+      } else if ((r2 = ambientRemark(talkMem, id, { hour, weather: wxLabel, hurt: P.hp < P.maxHp / 3, roofed: !!WX_LAND[P.zone] || !!dun }))) {
+        // NPC-02: or they say something about the hour, the sky or the state of you, once per change
+        lines = [r2, ...lines];
       } else if (!gossiped.has(id)) {
         // otherwise they pass on one rumour of a hidden place, kept in the Journal
         const rid = nextRumour(P.zone, codex.r, placeFound);
@@ -4285,7 +4293,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     // CB-04: with the flag on, any parry opens a 0.8 s riposte for the next light blow; the larger of the two applies
     const ripNew = ff("riposte") ? riposteFor(ripUntil, playTime, w.family, heavy) : 1;
     const ripo = Math.max(ripOld, ripNew);
-    const dmgBase = strikeDamage({ weapon: w, heavy, skillRank: 0, weakness: false, blocking: false, shield: false, defence: 0 }) * statsFor(level).power * (setWorn("bk") ? 1.15 : 1) * ripo * tm.dmg * (1 + (MODIFIERS[mainMod()]?.dmg ?? 0));
+    const dmgBase = strikeDamage({ weapon: w, heavy, skillRank: 0, weakness: false, blocking: false, shield: false, defence: 0 }) * statsFor(level).power * (setWorn("bk") ? 1.15 : 1) * ripo * tm.dmg * (1 + (MODIFIERS[mainMod()]?.dmg ?? 0)) * (bwDef ? 1 + marks.bow : 1);
     const tryHit = (x: number, z: number, r: number, hit: (dmg: number) => number, open = false, target = "foe", who?: { x: number; z: number }, height = 1.8) => {
       const dx = x - P.x;
       const dz = z - P.z;
@@ -4315,6 +4323,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       blowHard = false;
       if (combatLog.length < 2000) combatLog.push({ dmg, dealt, crit, open });
       if (dealt <= 0) return;
+      if (bwDef) noteArrow();
       const hx = P.x + (dx / (d || 1)) * Math.min(d, 1.2);
       const hz = P.z + (dz / (d || 1)) * Math.min(d, 1.2);
       const ev = swingHit({ attacker: online?.charId ?? "local", target: target, family: w.family, slot: P.action as "light1", t: playTime, at: { x: hx, y: P.y + 1.2, z: hz }, dmg });
@@ -4472,6 +4481,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   /** Foes this character's Ember has burned: what the Ember-Touched mark counts. */
   function noteBurn(n = 1) {
     codex.em = (codex.em ?? 0) + n;
+    checkDeeds();
+  }
+
+  /** Arrows this character has landed on foes: what the Deadeye mark counts. */
+  function noteArrow() {
+    codex.bo = (codex.bo ?? 0) + 1;
     checkDeeds();
   }
 
@@ -6567,8 +6582,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (e.code === "Escape") { build("toggle"); return; }
     }
     if (e.code.startsWith("Digit")) {
-      const n = Number(e.code.slice(5));
-      if (n >= 1 && n <= HOTBAR_SIZE) { hotbarSelect(n - 1); return; }
+      // keys 1-9 pick slots 1-9; 0 picks the tenth
+      const n = (Number(e.code.slice(5)) + 9) % 10;
+      if (n < HOTBAR_SIZE) { hotbarSelect(n); return; }
     }
     // Menu screens (title / character create / boot): let the browser handle
     // Tab, Enter and Space natively so menu buttons can be focused and

@@ -93,7 +93,7 @@ async function compactChecks(s, size, promptOnly) {
       if (state !== "stocked" || promptOnly) targets.push(".vm-ember", ".vm-steed");
       const misses = targets.filter(q => !center(document.querySelector(q), 44));
       const slots = [...document.querySelectorAll(".vm-hot-slot")];
-      if (slots.length !== 8 || slots.some(el => !center(el, 0))) misses.push("hotbar slots");
+      if (slots.length !== 10 || slots.some(el => !center(el, 0))) misses.push("hotbar slots");
       function center(el, min) {
         if (!visible(el)) return false;
         const r = rect(el);
@@ -244,7 +244,7 @@ for (const [w, h, touch, ins] of SIZES) {
       }
       const slots = [...document.querySelectorAll(".vm-hot-slot")];
       const navBox = nav.getBoundingClientRect();
-      const clear = journal.isConnected && slots.length === 8 && slots.every(slot => {
+      const clear = journal.isConnected && slots.length === 10 && slots.every(slot => {
         const r = slot.getBoundingClientRect();
         const outsideNav = r.right <= navBox.left || r.left >= navBox.right ||
           r.bottom <= navBox.top || r.top >= navBox.bottom;
@@ -252,7 +252,7 @@ for (const [w, h, touch, ins] of SIZES) {
       });
       return clear;
     });
-    ok(hit, "600x480 touch navigation leaves all eight slot centres tappable");
+    ok(hit, "600x480 touch navigation leaves all ten slot centres tappable");
     await s.page.setViewportSize({ width: 480, height: 470 });
     const bossClear = await s.page.evaluate(() => {
       const top = document.querySelector(".vm-top");

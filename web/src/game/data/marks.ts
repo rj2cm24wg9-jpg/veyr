@@ -3,7 +3,7 @@
 // Read from the codex (kept per character on this device), so an old save simply starts earning.
 import type { Codex } from "./codex.ts";
 
-export type MarkEffect = "vsBeast" | "vsUndead" | "vsMen" | "vsToys" | "parry" | "roll" | "guard" | "heavy" | "draught" | "sprint" | "ember" | "forage";
+export type MarkEffect = "vsBeast" | "vsUndead" | "vsMen" | "vsToys" | "parry" | "roll" | "guard" | "heavy" | "draught" | "sprint" | "ember" | "forage" | "bow";
 export type MarkCtx = { c: Codex; deaths: number };
 export type MarkDef = {
   id: string;
@@ -22,9 +22,9 @@ export type MarkDef = {
   count: (x: MarkCtx) => number;
 };
 /** Where a mark's count comes from: kills of the listed kinds, or one of the plain counters. */
-export type MarkSrc = { kills: string[] } | "bosses" | "parries" | "dodges" | "falls" | "crafts" | "zones" | "burns" | "gathers";
+export type MarkSrc = { kills: string[] } | "bosses" | "parries" | "dodges" | "falls" | "crafts" | "zones" | "burns" | "gathers" | "arrows";
 /** Sources only the device counts so far (DISC-01); the realm is not told of these Marks. */
-export const DEVICE_SRC: MarkSrc[] = ["burns", "gathers"];
+export const DEVICE_SRC: MarkSrc[] = ["burns", "gathers", "arrows"];
 
 export const BEAST_KINDS = ["wolf", "hound", "boar", "blackwolf", "kennel_hound", "croc", "deer", "rabbit", "boss_boe"];
 export const UNDEAD_KINDS = ["skeleton", "zombie", "ghost", "necromancer", "undead_knight", "standard_bearer", "grave_confessor", "crypt_dead", "drowned", "boss_grave_king"];
@@ -46,6 +46,7 @@ export function srcCount(src: MarkSrc, x: MarkCtx): number {
     case "zones": return x.c.z.length;
     case "burns": return x.c.em ?? 0;
     case "gathers": return x.c.ga ?? 0;
+    case "arrows": return x.c.bo ?? 0;
   }
 }
 const mark = (m: Omit<MarkDef, "count">): MarkDef => ({ ...m, count: (x) => srcCount(m.src, x) });
@@ -63,6 +64,7 @@ export const MARKS: MarkDef[] = [
   mark({ id: "way", name: "Wayfarer", how: "Walk new lands.", at: [3, 6, 9], give: [0.15, 0.3, 0.45], effect: "sprint", boon: "Running in a fight costs {n}% less stamina.", src: "zones" }),
   mark({ id: "ember", name: "Ember-Touched", how: "Burn foes with Ember.", at: [15, 60, 160], give: [0.06, 0.12, 0.18], effect: "ember", boon: "Ember burns {n}% hotter.", src: "burns" }),
   mark({ id: "trail", name: "Trail-Counted", how: "Gather from wood, field and hedgerow.", at: [40, 150, 400], give: [0.15, 0.3, 0.45], effect: "forage", boon: "Gathering by hand is {n}% quicker.", src: "gathers" }),
+  mark({ id: "deadeye", name: "Deadeye", how: "Land arrows on foes.", at: [40, 160, 420], give: [0.05, 0.1, 0.15], effect: "bow", boon: "Arrows land {n}% harder.", src: "arrows" }),
 ];
 
 /**
@@ -135,7 +137,7 @@ export function markBoon(m: MarkDef, rank: number): string {
 
 /** Every mark's bonus for this character: 0 where the mark is not yet earned. */
 export function markBonuses(x: MarkCtx): Record<MarkEffect, number> {
-  const out: Record<MarkEffect, number> = { vsBeast: 0, vsUndead: 0, vsMen: 0, vsToys: 0, parry: 0, roll: 0, guard: 0, heavy: 0, draught: 0, sprint: 0, ember: 0, forage: 0 };
+  const out: Record<MarkEffect, number> = { vsBeast: 0, vsUndead: 0, vsMen: 0, vsToys: 0, parry: 0, roll: 0, guard: 0, heavy: 0, draught: 0, sprint: 0, ember: 0, forage: 0, bow: 0 };
   for (const m of MARKS) {
     const r = markRank(m, m.count(x));
     if (r > 0) out[m.effect] = m.give[r - 1];

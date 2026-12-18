@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Villagers stop repeating themselves (NPC-02)
+
+- A villager with no quest business now works through everything they have to say before saying any of it again, and never says the same line twice in a row. Before, each talk was a fresh random pick, so the same line often came back straight away. Each villager keeps their own place; lines that change after a boss falls start fresh.
+- Villagers now notice the moment: rain, a storm, snow or fog over open ground, the dead of night, first light, or you coming to them badly hurt. They say it once and not again until something changes. A Mark remark still comes first, and the rumour of a hidden place still comes when there is nothing else to say. Tanic, quest talk and the scripted answers (Bran, Merren, the gate guards, the children) are unchanged.
+
 ### Follow a quest from the Journal
 
 - Each open quest in the Journal has a Follow button. The objective line and its marker then follow that quest instead of the main road, so Caldus's side work in the Wasteland (Last Rites and his three missions) can be played with guidance while The Grave King is open. Tap Following to go back to the main road. The choice is kept per character on the device; when the followed quest is finished the objective returns to the main road by itself.

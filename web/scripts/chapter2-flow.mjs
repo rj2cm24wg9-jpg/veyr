@@ -89,8 +89,31 @@ try {
   await p.teleport("waste", local(rites).x + 1.5, local(rites).z);
   assert.ok(await until(async () => { const h = await p.V("hitMob", "zombie", 400); return h && !h.alive; }, { timeout: 30000, every: 300 }), "a zombie felled");
   assert.ok(await until(async () => /1\/5/.test((await obj()).sub), { timeout: 30000, every: 300 }), "the followed quest counts on the objective line");
-  await follow("Last Rites", /^Following$/);
-  await expect(/Lay the road's dead to rest/, "unfollowed: back on the main road");
+  for (let n = 2; n <= 5; n++) {
+    const z = await until(async () => { const v = await obj(); return /shambling/.test(v.text) && v.at ? v : false; }, { timeout: 60000, every: 500 });
+    assert.ok(z, `zombie ${n} is marked`);
+    await p.teleport("waste", local(z).x + 1.5, local(z).z);
+    assert.ok(await until(async () => { const h = await p.V("hitMob", "zombie", 400); return h && !h.alive; }, { timeout: 30000, every: 300 }), `zombie ${n} felled`);
+    await until(async () => !/shambling/.test((await obj()).text) || new RegExp(`${n}/5`).test((await obj()).sub), { timeout: 30000, every: 300 });
+  }
+  // the hand-ins: while the bag is short the marker points at something that drops the item, not at Caldus;
+  // with enough in the bag it points at Caldus
+  const count = async (def) => (await p.character()).items.filter((i) => i.def === def).reduce((a, i) => a + (i.count ?? i.n ?? 1), 0);
+  const nearCaldus = (o) => Math.hypot(o.at.x - caldus.x, o.at.z - caldus.z) < 4;
+  for (const [def, n, re] of [["mat_tallow", 3, /Bring Caldus tallow/], ["mat_grave_dust", 4, /Bring Caldus grave dust/]]) {
+    const o = await expect(re, `Last Rites asks for ${def}`);
+    const have = await count(def);
+    if (have < n) {
+      assert.ok(o.at && !nearCaldus(o), `short of ${def} (${have}/${n}): the marker points at a source, not at Caldus`);
+      await stack.dev("give", { char: p.char, def, n: n - have });
+      await p.V("refresh");
+    }
+    const ready = await until(async () => { const v = await obj(); return re.test(v.text) && v.at && nearCaldus(v) ? v : false; }, { timeout: 15000, every: 250 });
+    assert.ok(ready, `with ${n} ${def} in the bag the marker points at Caldus`);
+    await talkAtMarker(ready);
+  }
+  assert.ok(await until(async () => (await p.character()).quests.q_last_rites?.done, { timeout: 20000, every: 300 }), "Last Rites done");
+  await expect(/Lay the road's dead to rest/, "Last Rites done: back on the main road");
   await hunt("skeleton", 6, /Lay the road/);
   await expect(/Silence the towers/, "six skeletons down");
   await hunt("necromancer", 2, /Silence the towers/);
@@ -104,7 +127,7 @@ try {
   assert.ok(king.at, "the Grave King step has a marker");
   const errors = p.errors.filter((e) => !/favicon|Failed to load resource/.test(e));
   assert.deepEqual(errors, [], "no page errors during the play-through");
-  assert.deepEqual(seen, ["Speak to Brother Caldus", "Lay the road's dead to rest", "Put down the shambling dead", "Lay the road's dead to rest", "Silence the towers", "Open the bone gate", "Enter the Dead Citadel", "Defeat the Grave King"]);
+  assert.deepEqual(seen, ["Speak to Brother Caldus", "Lay the road's dead to rest", "Put down the shambling dead", "Bring Caldus tallow", "Bring Caldus grave dust", "Lay the road's dead to rest", "Silence the towers", "Open the bone gate", "Enter the Dead Citadel", "Defeat the Grave King"]);
   log("PASS", seen.length, "beats:", seen.join(" → "));
 } catch (e) {
   failed = true;

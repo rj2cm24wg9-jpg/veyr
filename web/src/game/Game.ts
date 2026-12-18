@@ -29,7 +29,7 @@ import { CLEAR, CLIMATE, fixedWeather, lightningGap, stepToward, weatherAt, weat
 import * as THREE from "three";
 import { CACHE_DEFS, CACHES, DESCRIPTIONS, ITEMS, MOB_SPAWNS, MORE_LINES, RECIPES, SET_BONUS, SPEEDS, TRADES, type ItemDef } from "./content";
 import { BASE_RECIPES, MODIFIERS, moddedName } from "./data/items.ts";
-import { WORLD_FLAGS, nodeTool } from "./data/world.ts";
+import { WORLD_FLAGS, lootKinds, nodeTool } from "./data/world.ts";
 import { BOSSES, type BossDef } from "./data/bosses.ts";
 import { buriedProgress, resolveKillerName, resolveWakeTarget, type BuriedProgress, type WakeKind } from "./data/death.ts";
 import { LEVEL_XP, armourCut, levelOf, statsFor } from "./data/progression.ts";
@@ -58,7 +58,7 @@ import { FireLayer, type Fire } from "./vendor/patch-fire/index.js";
 import { Poser, buildRealisticHuman, poseHuman, type ArmourLook, type HumanAction, type HumanLook, type Rig } from "./engine/rig";
 import { advanceHumanGait, newGait, stepGait, strideAmp } from "./engine/procedural-locomotion";
 import { buildSky } from "./engine/sky";
-import { installIbl } from "./engine/ibl";
+import { installIbl, iblIntensity } from "./engine/ibl";
 import { blockTex } from "./engine/textures";
 import type { Dungeon } from "./world/dungeon";
 import { DUN, GATE, REGION_TITLE, SPAWN, regionAt } from "./world/layout";
@@ -1814,6 +1814,28 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         }
       }
       return best ? new THREE.Vector3(best.x, 0, best.z) : null;
+    }
+    // a hand-in still short points at the nearest place in this land to get more (a node, or a foe that drops it);
+    // with none here, or once the bag has enough, it points at the one who wants it
+    if (step.k === "give" && step.item) {
+      const want = step.item.split("|");
+      const have = want.reduce((n, x) => Math.max(n, countOf(items, x)), 0);
+      if (have < (step.n ?? 1)) {
+        const kinds = lootKinds(step.item);
+        let best: { x: number; z: number } | null = null;
+        let bd = 1e9;
+        const near = (x: number, z: number) => {
+          const d = Math.hypot(x - P.x, z - P.z);
+          if (d < bd) {
+            bd = d;
+            best = { x, z };
+          }
+        };
+        for (const nd of zones.get(P.zone)?.nodes ?? []) if (!nd.seam && want.includes(nd.item) && nodeLeft(nd) > 0) near(nd.x, nd.z);
+        for (const m of mobs) if (m.alive && m.zone === P.zone && kinds.includes(m.kind)) near(m.x, m.z);
+        const got = best as { x: number; z: number } | null;
+        if (got) return new THREE.Vector3(got.x, 0, got.z);
+      }
     }
     if (step.npc) {
       const n = npcs.find((x) => x.def.id === step.npc);
@@ -5450,6 +5472,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const t = Math.min(1, Math.max(0, (h - a.h) / (b.h - a.h)));
     const el = THREE.MathUtils.lerp(a.el, b.el, t);
     const dayK = THREE.MathUtils.clamp((el + 4) / 14, 0, 1);
+    // the environment light is a sunset HDR; without this it kept lighting every surface at full strength all night
+    if (scene.environment) scene.environmentIntensity = iblIntensity(dayK, !!ZONES[P.zone]?.indoor);
     const azi = ((h - 6) / 14) * Math.PI;
     const elR = THREE.MathUtils.degToRad(el);
     sunDir.set(Math.cos(azi) * Math.cos(elR), Math.sin(elR), -Math.sin(azi) * Math.cos(elR) - 0.25);
@@ -5615,6 +5639,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     fog.density += (density - fog.density) * Math.min(1, rdt * 1.5);
     renderer.toneMappingExposure += (exposure - renderer.toneMappingExposure) * Math.min(1, rdt * 2);
     sky.set({ sunDir, sunColor: sun.color, night: 1 - dayK, time: wallT(), cloud: cover, storm: wx.storm });
+    // LIVING-02: the wild animals read the same sky
+    const wild = (env.sky ??= { dark: 0, foul: 0 });
+    wild.dark = 1 - dayK;
+    wild.foul = wxOpen ? Math.max(wx.precip, wx.storm, wx.fog) : 0;
     WATER.uWTime.value = wallT();
     WATER.uWSun.value.copy(sunDir);
     WATER.uWSunCol.value.copy(sun.color);
@@ -8715,7 +8743,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     /** WEATHER-01: "live" = the world's own changing sky, "zone" = each zone's fixed air (scripted runs), or hold one sky */
     setWeather: (kind: WeatherLabel | "zone" | "live") => { requestedWeather = kind; },
     /** the sky as drawn now: each part 0..1, its one-word label, and how many drops are on screen */
-    weather: () => ({ mode: requestedWeather, label: wxLabel, ...wx, drawn: weather.drawn(), wind: shared.wind.value, windK: wx.wind }),
+    weather: () => ({ mode: requestedWeather, label: wxLabel, hour, sky: env.sky, ...wx, drawn: weather.drawn(), wind: shared.wind.value, windK: wx.wind }),
     combatLog: () => combatLog.slice(),
     fixed: () => ({ fixed: FIXED, hold: HOLD, simMs }),
     /** with ?fixed=1&hold=1: run exactly n simulation frames, then stand still again */

@@ -123,6 +123,7 @@ import { baseCraftLock, baseStationNeed, storedCount } from "./systems/base-craf
 import { known as inBook, learn, learntLine, pieceKey as bookPiece, type Learnable } from "./systems/recipe-book";
 import { createHomesteadView } from "./world/homestead-view";
 import { FIELD_YIELD, happiness, settlementLedger, settlerLines, settlersPresent, settlerStops, SETTLERS, tierRiseLine, type Happiness, type Ledger } from "./systems/settlement";
+import { BOONS, boonEffects, boonOfFood, eatBoon, readBoon, tickBoon, type BoonState } from "./systems/boons";
 import { HUNGER_RESPAWN, clampHunger, drainHunger, foodOf, hungerEffects, hungerName, hungerState, isRawFood, planEat, readHunger, starveHp, type HungerState } from "./systems/hunger";
 import { GALLOP_STAM, RIDER_HIP, STEED_CALL, STEED_LEVEL, STEED_TURN, mountRefusal, rideSpeed } from "./data/steed.ts";
 import { SteedBody } from "./play/steed";
@@ -175,6 +176,8 @@ export type Hud = {
   /** SURVIVAL-01: this character's own hunger meter (0 to 100) and its state */
   hunger: number;
   hungerState: HungerState;
+  /** SURV-01: the running meal boon, with whole minutes left */
+  boon: { name: string; text: string; mins: number } | null;
   ember: boolean;
   emberReady: boolean;
   /** the view is held on one foe */
@@ -959,6 +962,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   /** SURVIVAL-01: hunger belongs to this character alone (kept in its codex as `hu`, never sent to other players) */
   let hunger = readHunger(undefined);
   let hungerSaveT = 0;
+  /** SURV-01: the running meal boon (codex `mb`), counted down in play */
+  let boon: BoonState = null;
   let hungerSeen: HungerState = hungerState(hunger);
   let rawEating = false;
   let marks = markBonuses({ c: codex, deaths: 0 });
@@ -2084,6 +2089,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       mode, ending, loading, loadingZone, name,
       hp: Math.ceil(P.hp), maxHp: P.maxHp, stam: P.stam, maxStam: P.maxStam, mana: P.mana, maxMana: P.maxMana,
       hunger: Math.round(hunger), hungerState: hungerState(hunger),
+      boon: boon ? { name: BOONS[boon.id].name, text: BOONS[boon.id].text, mins: Math.ceil(boon.left / 60) } : null,
       ember: flags.ember, emberReady: P.mana >= 8 && P.emberCd <= 0, locked: !!lockOn,
       weapon: w.name, weaponId: w.id, shield: P.shield,
       prompt, objective: obj.text, objectiveSub: obj.sub, bearing, dist, camYaw,
@@ -4782,6 +4788,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (P.dead || !exposed) return false;
     // only the boss's own blows are harder in a rematch, not its helpers'
     if (rematch && o.src && BOSS_SRC.has(o.src) && bosses.get(rematch)?.fighting) dmg = Math.round(dmg * REMATCH.dmg);
+    // SURV-01: a Stout or Hearthkept meal takes a little off every blow (never below 1)
+    const guard = boonEffects(boon).guard;
+    if (guard !== 1 && dmg > 0) dmg = Math.max(1, Math.round(dmg * guard));
     if (P.iframe > 0) {
       if (P.action === "dodge") {
         floater("Dodged", P.x, P.y + 2.0, P.z, "info");
@@ -5228,9 +5237,24 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   function tickHunger(dt: number, inCombat: boolean) {
-    setHunger(drainHunger(hunger, dt, inCombat));
+    const was = boon;
+    boon = tickBoon(boon, dt);
+    if (was && !boon) say(`${BOONS[was.id].name} has worn off.`);
+    codex.mb = boon ?? undefined;
+    setHunger(drainHunger(hunger, dt * boonEffects(boon).drain, inCombat));
     P.hp = starveHp(P.hp, P.maxHp, hunger, dt);
     if ((hungerSaveT += dt) >= 30) setHunger(hunger, true);
+  }
+
+  /** SURV-01: a dish with a boon starts it (replacing any other) once the bag has given the dish up. */
+  function startBoon(id: string) {
+    const b = boonOfFood(id);
+    if (!b) return;
+    boon = eatBoon(boon, id);
+    codex.mb = boon ?? undefined;
+    floater(b.name, P.x, P.y + 2.7, P.z, "info");
+    say(`${b.name} for ${b.mins} minutes: ${b.text}`);
+    saveCodex(codexId, codex);
   }
 
   /** Fill the meter after the bag has given the food up (never before, so nothing is eaten twice or for free). */
@@ -5282,7 +5306,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         say("You are too full to eat.");
         return;
       }
-      if (!plan && !hurt) {
+      // SURV-01: a dish with a boon may be eaten whole, to prepare for the road
+      if (!plan && !hurt && !boonOfFood(d.id)) {
         say("Already whole.");
         return;
       }
@@ -5299,6 +5324,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           .then((r) => {
             setItems(r.items);
             if (plan?.ok && online === o) fed(food!.nourish, d.name, healed);
+            if (online === o) startBoon(d.id);
             // A realm that adds the Maker's Hands bonus itself (it reports maker_pct) saved its own heal: show that one,
             // so the next heartbeat neither loses a bonus nor reports one the realm did not give. An older realm reports
             // no maker_pct and is left exactly as before.
@@ -5307,7 +5333,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
             push();
           })
           .catch(netError);
-      } else if (plan?.ok) fed(plan.nourish, d.name, healed);
+      } else {
+        if (plan?.ok) fed(plan.nourish, d.name, healed);
+        startBoon(d.id);
+      }
       if (heal > 0) {
         P.hp = Math.min(P.maxHp, P.hp + heal);
         elementsVisuals.cast("Aegis", new THREE.Vector3(P.x, P.y + 1, P.z));
@@ -6067,9 +6096,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     // stamina, health, mana
     const regenMod = 1 + items.reduce((a, it) => a + (it.equipped && it.mod ? MODIFIERS[it.mod]?.regen ?? 0 : 0), 0);
     const fed = hungerEffects(hunger);
-    if (P.stamT <= 0 && !(P.sprint && inCombat)) P.stam = Math.min(P.maxStam, P.stam + (P.blocking ? 10 : 32) * dt * (setWorn("hound") ? 1.25 : 1) * regenMod * tm.stamRegen * fed.stamRegen);
+    const meal = boonEffects(boon);
+    if (P.stamT <= 0 && !(P.sprint && inCombat)) P.stam = Math.min(P.maxStam, P.stam + (P.blocking ? 10 : 32) * dt * (setWorn("hound") ? 1.25 : 1) * regenMod * tm.stamRegen * fed.stamRegen * meal.stamRegen);
     if (P.maxMana > 0) P.mana = Math.min(P.maxMana, P.mana + (inCombat ? 1.2 : 3) * dt);
-    if (!inCombat && P.regenT <= 0 && P.hp > 0 && P.hp < P.maxHp) P.hp = Math.min(P.maxHp, P.hp + 2 * fed.hpRegen * dt);
+    if (!inCombat && P.regenT <= 0 && P.hp > 0 && P.hp < P.maxHp) P.hp = Math.min(P.maxHp, P.hp + 2 * fed.hpRegen * meal.hpRegen * dt);
     if (playing && mode === "play") tickHunger(dt, inCombat);
     // footsteps
     P.phase = advanceHumanGait(P.phase, sp, P.sprint, dt);
@@ -8696,6 +8726,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       // GP-maker: a shared realm that keeps a craft count heals by it; single player and older realms keep the codex
       realmCrafts = !realm.solo && typeof c.crafts === "number" && Number.isFinite(c.crafts) ? Math.max(0, Math.floor(c.crafts)) : null;
       hunger = readHunger(codex.hu);
+      boon = readBoon(codex.mb);
       hungerSeen = hungerState(hunger);
       hungerSaveT = 0;
       talents = cleanTalents(codex.tal, c.level);

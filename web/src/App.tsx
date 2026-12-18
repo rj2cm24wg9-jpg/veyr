@@ -1033,6 +1033,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                 </span>
               )}
               <span className={`vm-hunger-stat ${hud.hungerState}`}>Hunger {HUNGER_LABEL[hud.hungerState]} · {hud.hunger}/100</span>
+              {hud.boon && <span className="vm-boon-stat" title={hud.boon.text}>Meal: {hud.boon.name} · {hud.boon.mins} min · {hud.boon.text}</span>}
               {hud.homeTravel && (hud.online?.solo
                 ? <button className="vm-mbtn small" onClick={api.recall}>Home Stone · Recall</button>
                 : <span>Home Stone · Single Player only</span>)}

@@ -3061,6 +3061,7 @@ input {
 }
 .vm-hunger-stat.hungry { color: #d99a3a; }
 .vm-hunger-stat.starving { color: #e0705a; }
+.vm-boon-stat { color: #c6e4a4; }
 .vm-vbar.stam i {
   background: linear-gradient(90deg, #8a6a22, #e2bd58);
 }

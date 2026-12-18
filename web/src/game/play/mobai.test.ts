@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   PROFILES, approachDist, assessDelay, attackGate, canTransition, chaseIntent, flankSide, meleeReach, pickAttack, pickTarget, profileOf, retreatDecision, retreatTime,
-  spacingPush, backTurned, cooldownRate, firstStrikeDelay, moraleOnDeath, nightReach, noticeRange, notices, playerNoise, retreatHeading, VIEW_HALF, type StateName,
+  spacingPush, backTurned, cooldownRate, firstStrikeDelay, moraleOnDeath, nightReach, noticeRange, notices, patrolPoint, playerNoise, retreatHeading, VIEW_HALF, type StateName,
 } from "./mobai.ts";
 
 const STATES: StateName[] = ["idle", "chase", "tell", "active", "recover", "stagger", "flee", "dead", "return"];
@@ -258,4 +258,16 @@ test("EN-02: how much noise the player makes: still and creeping are quiet, walk
     const n = playerNoise({ speed: v, walk, sprint: false, riding: false, fighting: false });
     assert.ok(n >= 0 && n <= 1);
   }
+});
+
+test("EN-02: guards and the restless dead walk a beat about their post; everything else keeps to its old wander", () => {
+  for (const k of ["soldier", "black_guard", "keep_knight", "deserter", "skeleton"]) assert.ok(profileOf(k).patrol > 0, k);
+  for (const k of ["wolf", "croc", "goblin", "bandit", "zombie", "boar"]) assert.equal(profileOf(k).patrol, 0, k);
+  assert.ok(profileOf("skeleton").patrol < profileOf("soldier").patrol, "the dead keep a shorter beat");
+  const r = 9;
+  const pts = [0, 1, 2, 3, 4, 5].map((i) => patrolPoint(10, -4, r, i, 0.3));
+  for (const [x, z] of pts) assert.ok(Math.abs(Math.hypot(x - 10, z + 4) - r) < 1e-9, "every point lies on the beat");
+  assert.deepEqual(pts[4], pts[0], "four points, then round again");
+  assert.ok(Math.hypot(pts[1][0] - pts[0][0], pts[1][1] - pts[0][1]) > r, "each leg crosses a fair way of ground");
+  assert.notDeepEqual(patrolPoint(10, -4, r, 0, 0.3), patrolPoint(10, -4, r, 0, 1.3), "posts set their beats at different angles");
 });

@@ -21,7 +21,7 @@ import { shadeTint, wildlifeVariant } from "./wildlife";
 import { GOB, groundActor, loadGobkit, gobkitReady } from "./gobkit";
 import {
   approachDist, assessDelay, attackGate, canTransition, chaseIntent, flankSide, pickAttack, pickTarget, profileOf, retreatDecision, retreatTime, spacingPush, type Profile,
-  backTurned, CHASE_REACH, cooldownRate, firstStrikeDelay, moraleOnDeath, noticeRange, notices, retreatHeading, SEARCH_T,
+  backTurned, CHASE_REACH, cooldownRate, patrolPoint, firstStrikeDelay, moraleOnDeath, noticeRange, notices, retreatHeading, SEARCH_T,
 } from "./mobai";
 import { ZONES } from "../data/zones";
 import { HABITATS, PROFILES, WILD_LIMITS, cadence, isWild, type Species } from "../systems/wildlife/species";
@@ -973,6 +973,10 @@ export class Mob {
   wz: number;
   summoned = false;
   idleT = rng() * 5;
+  /** EN-02: the point of its beat it is walking to (-1: not yet on it), the beat's angle, and time on this leg */
+  beatI = -1;
+  private beatPhase = rng() * Math.PI * 2;
+  private legT = 0;
   /** stable network key: a spawn key ("w1") or a toy key ("t3") */
   key = "";
   /** WILDLIFE-01: a wild animal's calm-side brain (deer, rabbits, wolves); null for every other foe */
@@ -1761,6 +1765,36 @@ export class Mob {
     return notices(reach, d, Math.atan2(Math.sin(bearing), Math.cos(bearing)), p.noise ?? 0.5, () => !this.env.col.sightBlocked(this.x, this.z, p.x, p.z));
   }
 
+  /**
+   * EN-02: a guard at rest walks its beat: from point to point round its post at an easy pace, facing where it goes,
+   * and at each it stops and looks about. A point inside a wall or rock is passed over; a leg it cannot finish in
+   * 12 s is given up for the next.
+   */
+  private walkBeat(dt: number, face: (x: number, z: number, rate: number) => void): [number, number, number] {
+    const r = this.ai.patrol;
+    const next = () => {
+      for (let k = 0; k < 4; k++) {
+        this.beatI = (this.beatI + 1) % 4;
+        [this.wx, this.wz] = patrolPoint(this.homeX, this.homeZ, r, this.beatI, this.beatPhase);
+        if (!this.env.blocked(this.wx, this.wz)) break;
+      }
+      this.legT = 0;
+      this.idleT = 1.5 + rng() * 2.5;
+    };
+    if (this.beatI < 0) next();
+    const dx = this.wx - this.x;
+    const dz = this.wz - this.z;
+    if (Math.hypot(dx, dz) > 0.8 && this.legT < 12) {
+      this.legT += dt;
+      face(this.wx, this.wz, 3);
+      return [this.cfg.speed * 0.5, dx, dz];
+    }
+    this.yaw += dt * 0.7 * this.strafeDir;
+    this.idleT -= dt;
+    if (this.idleT <= 0) next();
+    return [0, 0, 0];
+  }
+
   update(dt: number) {
     if (this.puppet) return this.puppetUpdate(dt);
     if (this.poise) poiseTick(this.poise, dt);
@@ -1806,15 +1840,19 @@ export class Mob {
           [want, wantX, wantZ] = this.wildStep(dt, face);
           break;
         }
-        this.idleT -= dt;
-        if (this.idleT <= 0) {
-          this.idleT = 3 + rng() * 5;
-          const a = rng() * Math.PI * 2;
-          const r = rng() * (this.kind === "deer" ? 8 : 4);
-          this.wx = this.homeX + Math.cos(a) * r;
-          this.wz = this.homeZ + Math.sin(a) * r;
+        if (this.ai.patrol > 0 && ff("perception")) {
+          [want, wantX, wantZ] = this.walkBeat(dt, face);
+        } else {
+          this.idleT -= dt;
+          if (this.idleT <= 0) {
+            this.idleT = 3 + rng() * 5;
+            const a = rng() * Math.PI * 2;
+            const r = rng() * (this.kind === "deer" ? 8 : 4);
+            this.wx = this.homeX + Math.cos(a) * r;
+            this.wz = this.homeZ + Math.sin(a) * r;
+          }
         }
-        if (Math.hypot(this.wx - this.x, this.wz - this.z) > 0.6 && this.idleT < 2.5) {
+        if (this.beatI < 0 && Math.hypot(this.wx - this.x, this.wz - this.z) > 0.6 && this.idleT < 2.5) {
           want = cfg.speed * 0.6;
           wantX = this.wx - this.x;
           wantZ = this.wz - this.z;

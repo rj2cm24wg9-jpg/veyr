@@ -40,9 +40,11 @@ export type Profile = {
   morale: "rout" | "falter";
   /** AI-03: how far it notices you on a dark night, as a share of its daytime reach (undead above 1, people below) */
   night: number;
+  /** EN-02: the radius (m) of the beat it walks about its post when at rest; 0 = it idles about its post as before */
+  patrol: number;
 };
 
-const BASE: Profile = { assess: 0.15, standoff: 0.85, circle: false, backoff: false, maxAttackers: 2, retreatAt: 0, outnumbered: false, personal: 0.8, opportunist: 0, ambush: 0, regroup: false, follows: [], morale: "rout", night: 1 };
+const BASE: Profile = { assess: 0.15, standoff: 0.85, circle: false, backoff: false, maxAttackers: 2, retreatAt: 0, outnumbered: false, personal: 0.8, opportunist: 0, ambush: 0, regroup: false, follows: [], morale: "rout", night: 1, patrol: 0 };
 const P = (o: Partial<Profile>): Profile => ({ ...BASE, ...o });
 
 /** Aggressive but not reckless: presses, circles, gives way when hurt. */
@@ -62,7 +64,7 @@ const AMBUSH = P({ assess: 0, standoff: 0.9, ambush: 5, maxAttackers: 1, persona
 
 export const PROFILES: Record<string, Profile> = {
   bandit: P({ ...RAIDER, follows: ["deserter"], night: 0.7 }),
-  deserter: P({ assess: 0.5, standoff: 0.95, backoff: true, maxAttackers: 1, retreatAt: 0.25, outnumbered: true, personal: 1.0, night: 0.7 }),
+  deserter: P({ assess: 0.5, standoff: 0.95, backoff: true, maxAttackers: 1, retreatAt: 0.25, outnumbered: true, personal: 1.0, night: 0.7, patrol: 8 }),
   goblin: P({ ...SKIRMISH, follows: ["redcap", "warlord"], night: 1.15 }),
   mouse: SKIRMISH,
   redcap: HEAVY,
@@ -70,16 +72,16 @@ export const PROFILES: Record<string, Profile> = {
   boar: P({ assess: 0.3, standoff: 1, backoff: true, maxAttackers: 2, personal: 1.3 }),
   drowned: RELENTLESS,
   zombie: P({ ...RELENTLESS, follows: ["necromancer"], morale: "falter", night: 1.3 }),
-  skeleton: P({ ...RAIDER, retreatAt: 0, outnumbered: false, regroup: false, follows: ["necromancer"], morale: "falter", night: 1.3 }),
+  skeleton: P({ ...RAIDER, retreatAt: 0, outnumbered: false, regroup: false, follows: ["necromancer"], morale: "falter", night: 1.3, patrol: 5 }),
   crypt_dead: P({ assess: 0.4, standoff: 0.95, backoff: true, maxAttackers: 2, night: 1.3 }),
   croc: AMBUSH,
   wolf: PACK_BEAST,
   hound: PACK_BEAST,
   blackwolf: P({ ...PACK_BEAST, retreatAt: 0 }),
   kennel_hound: P({ ...PACK_BEAST, retreatAt: 0 }),
-  soldier: P({ ...DELIBERATE, night: 0.75 }),
-  black_guard: P({ ...DELIBERATE, night: 0.75 }),
-  keep_knight: P({ ...DELIBERATE, night: 0.75 }),
+  soldier: P({ ...DELIBERATE, night: 0.75, patrol: 9 }),
+  black_guard: P({ ...DELIBERATE, night: 0.75, patrol: 9 }),
+  keep_knight: P({ ...DELIBERATE, night: 0.75, patrol: 7 }),
   undead_knight: DELIBERATE,
   kennelmaster: DELIBERATE,
   standard_bearer: DELIBERATE,
@@ -298,3 +300,12 @@ export function playerNoise(p: { speed: number; walk: number; sprint: boolean; r
 export const SEARCH_T = 8;
 /** EN-02: once roused, a foe keeps track of its target this many times further than it would first notice it. */
 export const CHASE_REACH = 1.5;
+
+/**
+ * EN-02: the `i`th point of a beat of radius `r` about a post at hx, hz: four points round the ring, a quarter turn
+ * apart, set at angle `phase` so neighbouring posts do not walk in step.
+ */
+export function patrolPoint(hx: number, hz: number, r: number, i: number, phase: number): [number, number] {
+  const a = phase + ((((i % 4) + 4) % 4) * Math.PI) / 2;
+  return [hx + Math.sin(a) * r, hz + Math.cos(a) * r];
+}

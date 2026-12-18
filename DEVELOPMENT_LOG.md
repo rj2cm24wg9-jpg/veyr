@@ -1,5 +1,12 @@
 # Development log
 
+## CH2-09: the causeway's chain names who holds it (18 Dec)
+
+- Past the Green Gate, a veteran in a fresh world was marked at the chained causeway with nothing to say why. The causeway has no world-flag rule: it opens when someone takes The Causeway (`startFlag`).
+- `heldOnWay()` in `Game.ts`: a shut door whose flag a quest sets when taken now reads "The way waits on Castellan Voss", marked at him, with "It opens when someone in this realm takes The Causeway from Castellan Voss." Client only; the server is unchanged.
+- Still needs Charlie: a veteran who already finished The Causeway cannot open it in a fresh world alone (`vm_world_flag` refuses `causeway`); that wants a migration, not approved, not attempted.
+- `scripts/chapter2-flow.mjs`: the visitor reads it in Harrenvale after the Gate beats.
+
 ## CH2-08: the Green Gate's road names what it waits on (18 Dec)
 
 - A veteran of Chapter I in a fresh world, headed for the Wasteland from Hearthfen, was marked at the shut Kingsroad door with nothing to say why: the Green Gate's flag waits on this world's Cookie, and `heldOnWay()` only knew doors held by a boss or a mob.

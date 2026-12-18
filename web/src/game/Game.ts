@@ -33,7 +33,7 @@ import { WORLD_FLAGS, lootKinds, nodeTool } from "./data/world.ts";
 import { BOSSES, type BossDef } from "./data/bosses.ts";
 import { buriedProgress, resolveKillerName, resolveWakeTarget, type BuriedProgress, type WakeKind } from "./data/death.ts";
 import { LEVEL_XP, armourCut, levelOf, statsFor } from "./data/progression.ts";
-import { QUEST_BY_ID, type QuestStep } from "./data/quests.ts";
+import { QUEST_BY_ID, QUESTS, type QuestStep } from "./data/quests.ts";
 import { SELL_RATE, SHOPS } from "./data/shops.ts";
 import { autoStarts, carriesOn, followed, hostedQuestCatalogue, isActive, isDone, journal, levelWarning, nextWork, npcBusiness, OPTIONAL_BOSSES, questOpen, readyToStep, roadDone, tracked, type JournalEntry, type QuestBook, type QuestCtx } from "./systems/quests.ts";
 import { HEAL_FULL, LOAD_LIMIT, addItem, canMine, chopSeconds, consume, countOf, craftList, equip, equipped, gatherFits, gateOpen, holdsEdge, grantUniques, isHeal, item, packLoad, recipeHint, recipeLevel, roomFor, strikeDamage, tryCraft, type Stack, uidMinter } from "./rules";
@@ -1847,7 +1847,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const boss = Object.values(BOSSES).find((b) => b.flag === f);
       if (boss) return { text: `Defeat ${boss.name.split(",")[0]}`, sub: why, at: stepTarget({ k: "boss", boss: boss.id, text: "", sub: "" }) };
       const rule = WORLD_FLAGS.find((r) => r.flag === f);
-      if (!rule) break;
+      if (!rule) {
+        // a door a quest opens when taken (the causeway): its giver holds the key, for whoever in this realm takes it
+        const q = QUESTS.find((x) => x.startFlag === f);
+        const g = q ? giverAt(q.giver) : null;
+        if (q && g) return { text: `The way waits on ${g.name}`, sub: `${door.shut ?? "The way is shut."} It opens when someone in this realm takes ${q.name} from ${g.name}.`, at: g.at };
+        break;
+      }
       if (rule.needsFlag && !worldFlags[rule.needsFlag]) { f = rule.needsFlag; continue; }
       return { text: "Open the way", sub: why, at: stepTarget({ k: "flag", flag: f, text: "", sub: "" }) };
     }

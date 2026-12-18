@@ -73,6 +73,16 @@ try {
     await vflag("cookie");
     await reads(/^Open the way$/, { x: 106, z: 0 } /* layout.ts GATE */, "with Cookie down, the Green Gate");
     await vflag("gate");
+    // past the Gate, in Harrenvale: the causeway's chain is the Castellan's, and only taking his quest lifts it
+    await v.teleport("kingdom", -130, 0);
+    {
+      let o;
+      const ok = await until(async () => { o = await v.V("objective"); return /^The way waits on .*Voss$/.test(o.text) && !!o.at; }, { timeout: 45000, every: 250 });
+      assert.ok(ok, `in Harrenvale: objective is "${o?.text} | ${o?.sub}"`);
+      assert.match(o.sub, /chain across the causeway.*takes The Causeway from Castellan Voss\./);
+      log("past the Gate, in Harrenvale", "→", line(o));
+    }
+    await vflag("causeway");
     await v.teleport("mire", 0, 0);
     const held = async (what, near) => {
       let o;

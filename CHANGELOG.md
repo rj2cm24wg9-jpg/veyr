@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### The causeway's chain says whose it is
+
+- In a world where the causeway is still chained, the quest marker now points at Castellan Voss and says the chain lifts when someone in the realm takes The Causeway from him.
+
 ### The Green Gate's road says what it waits on
 
 - In a world where the Green Gate is still shut, a quest that leads east from Hearthfen now tells you what holds it: defeat Cookie in the castle first, then open the Gate. Before, the marker sat on the barricade without saying why.

@@ -23,8 +23,11 @@ export type MarkDef = {
 };
 /** Where a mark's count comes from: kills of the listed kinds, or one of the plain counters. */
 export type MarkSrc = { kills: string[] } | "bosses" | "parries" | "dodges" | "falls" | "crafts" | "zones" | "burns" | "gathers" | "arrows";
-/** Sources only the device counts so far (DISC-01); the realm is not told of these Marks. */
-export const DEVICE_SRC: MarkSrc[] = ["burns", "gathers", "arrows"];
+/**
+ * Sources only the device counts; the realm is not told of these Marks. Empty since MARKS-02: the realm counts
+ * gathers itself (vm_gather) and is told of burns and arrows (vm_mark_note), as it is of parries and dodges.
+ */
+export const DEVICE_SRC: MarkSrc[] = [];
 
 export const BEAST_KINDS = ["wolf", "hound", "boar", "blackwolf", "kennel_hound", "croc", "deer", "rabbit", "boss_boe"];
 export const UNDEAD_KINDS = ["skeleton", "zombie", "ghost", "necromancer", "undead_knight", "standard_bearer", "grave_confessor", "crypt_dead", "drowned", "boss_grave_king"];
@@ -71,7 +74,11 @@ export const MARKS: MarkDef[] = [
  * What the realm keeps of a character's deeds (vm_marks_json), laid over a device codex: wherever the realm
  * holds a count, the realm's count is the one a Mark is judged on.
  */
-export type RealmMarks = { k: Record<string, number>; parries: number; dodges: number; falls: number; crafts: number; z: string[] };
+export type RealmMarks = {
+  k: Record<string, number>; parries: number; dodges: number; falls: number; crafts: number; z: string[];
+  /** MARKS-02 counts; absent from a realm with older SQL, where the device's own count stands */
+  burns?: number; gathers?: number; arrows?: number;
+};
 
 /** Reads what a realm sent as a character's mark evidence; null if it sent none (an older realm). */
 export function readRealmMarks(v: unknown): RealmMarks | null {
@@ -80,17 +87,30 @@ export function readRealmMarks(v: unknown): RealmMarks | null {
   const int = (x: unknown) => (typeof x === "number" && Number.isFinite(x) ? Math.max(0, Math.floor(x)) : 0);
   const k: Record<string, number> = {};
   if (o.k && typeof o.k === "object" && !Array.isArray(o.k)) for (const [id, n] of Object.entries(o.k as Record<string, unknown>)) if (int(n) > 0) k[id] = int(n);
-  return { k, parries: int(o.parries), dodges: int(o.dodges), falls: int(o.falls), crafts: int(o.crafts), z: Array.isArray(o.z) ? o.z.filter((z): z is string => typeof z === "string") : [] };
+  const out: RealmMarks = { k, parries: int(o.parries), dodges: int(o.dodges), falls: int(o.falls), crafts: int(o.crafts), z: Array.isArray(o.z) ? o.z.filter((z): z is string => typeof z === "string") : [] };
+  for (const f of ["burns", "gathers", "arrows"] as const) if (f in o) out[f] = int(o[f]);
+  return out;
+}
+
+/**
+ * Whether to tell the realm of the zone a heartbeat answered for. The realm records a zone only where it holds the
+ * player standing, so it is asked only once the heartbeat's position was taken (`ok`) in that zone, and only for a
+ * zone it has not recorded. Asked before that, it refuses, and was asked again at every beat: in single player each
+ * of those calls was saved, a snapshot of the whole database every five seconds through the cold open.
+ */
+export function zoneToNote(h: { ok?: boolean; zone?: string } | null | undefined, here: string, recorded: ReadonlySet<string>): boolean {
+  return !!h?.ok && (h.zone ?? here) === here && !recorded.has(here);
 }
 
 /** The codex as the Marks read it when a realm keeps the evidence. The device's own record is left as it is. */
 export function realmCodex(c: Codex, r: RealmMarks | null): Codex {
-  return r ? { ...c, k: r.k, parries: r.parries, dodges: r.dodges, falls: r.falls, crafts: r.crafts, z: r.z } : c;
+  if (!r) return c;
+  return { ...c, k: r.k, parries: r.parries, dodges: r.dodges, falls: r.falls, crafts: r.crafts, z: r.z, em: r.burns ?? c.em, ga: r.gathers ?? c.ga, bo: r.arrows ?? c.bo };
 }
 
 /** What a device hands a realm, once, so marks earned before the realm counted are kept (vm_progress_sync). */
 export function progressPayload(c: Codex, deaths: number) {
-  return { tal: c.tal ?? {}, k: c.k, z: c.z, parries: c.parries, dodges: c.dodges, falls: Math.max(deaths, c.falls) };
+  return { tal: c.tal ?? {}, k: c.k, z: c.z, parries: c.parries, dodges: c.dodges, falls: Math.max(deaths, c.falls), burns: c.em ?? 0, gathers: c.ga ?? 0, arrows: c.bo ?? 0 };
 }
 
 export const RANK_NAMES = ["", "I", "II", "III"];

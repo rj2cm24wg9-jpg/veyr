@@ -2,6 +2,7 @@
 // in PGlite, as rpc.test.mjs does.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { randomUUID } from "node:crypto";
 import { openDb } from "./db.mjs";
 import { DEVICE_SRC, MARKS, markRank, progressPayload, readRealmMarks, realmCodex } from "../src/game/data/marks.ts";
 import { freshCodex } from "../src/game/data/codex.ts";
@@ -13,7 +14,8 @@ const db = await openDb();
 const call = (fn, args) => db.rpc(fn, args);
 
 async function setup(name) {
-  const secret = "prog-" + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
+  // a full UUID: two Math.random fragments can come out under vm_register's 24-character minimum
+  const secret = "prog-" + randomUUID();
   const p = { p_player: await call("vm_register", { p_secret: secret }), p_secret: secret };
   const c = await call("vm_create_character", { ...p, p_name: name, p_look: {} });
   const w = await call("vm_create_world", { ...p, p_name: name + "'s world" });
@@ -111,7 +113,7 @@ test("vm_progress_sync takes the device's record in once: talents rank for rank,
   assert.equal(c.prog_synced, true);
   assert.deepEqual(c.talents, cleanTalents(codex.tal, 12));
   // the realm's own higher wolf count stands; the device's higher goblin count is taken; unknown kinds and zones are dropped
-  assert.deepEqual(c.marks, { k: { wolf: 30, goblin: 40, skeleton: 21, boss_cookie: 1 }, parries: 36, dodges: 12, falls: 4, crafts: 0, z: ["hunt", "over"] });
+  assert.deepEqual(c.marks, { k: { wolf: 30, goblin: 40, skeleton: 21, boss_cookie: 1 }, parries: 36, dodges: 12, falls: 4, crafts: 0, z: ["hunt", "over"], burns: 0, gathers: 0, arrows: 0 });
   const after = await one("select quests, kill_counts, crafts from vm_characters where id = $1", [s.c.id]);
   assert.deepEqual(after, before, "kill_counts (quest steps) and crafts (Maker's Hands heals) are never raised by a device");
   // the ranks the realm computes are the ranks the client shows for the same evidence
@@ -180,8 +182,10 @@ test("the realm's own kills and falls feed the Marks without the client saying a
 
 test("the seeded Mark sources are the client's Marks", async () => {
   const cfg = (await one("select value from vm_config where key = 'marks'")).value;
-  // DISC-01's Ember-Touched and Trail-Counted are counted on the device only, so the realm is not seeded with them
+  // MARKS-02: no Mark is left to the device alone; the realm is seeded with every one
+  assert.deepEqual(DEVICE_SRC, []);
   const kept = MARKS.filter((m) => !DEVICE_SRC.includes(m.src));
+  assert.equal(kept.length, MARKS.length);
   assert.deepEqual(Object.keys(cfg).sort(), kept.map((m) => m.id).sort());
   for (const m of kept) assert.deepEqual(cfg[m.id].at, m.at);
 });
@@ -213,5 +217,122 @@ test("PROG-01 migration brings a realm from before it up to date, twice over, lo
   assert.equal(c.marks.k.wolf, 22);
   const t = (await old.query("select vm_talent($1, $2, $3, 'edge') as r", [pid, secret, cid])).rows[0].r;
   assert.deepEqual(t.talents, { edge: 1 });
+  await old.close();
+});
+
+// ---------------------------------------------------------------- MARKS-02: Ember-Touched, Trail-Counted, Deadeye
+const rankOf = async (id, m) => (await one("select vm_mark_rank($1::uuid, $2) as r", [id, m])).r;
+
+test("MARKS-02: vm_mark_note counts burns and arrows, each at most once every 0.3 s, without crowding a parry", async () => {
+  const s = await setup("Archer");
+  let r = await call("vm_mark_note", { ...s.args, p_what: "arrow" });
+  assert.deepEqual([r.ok, r.marks.arrows], [true, 1]);
+  r = await call("vm_mark_note", { ...s.args, p_what: "arrow" });
+  assert.deepEqual([r.ok, r.marks.arrows], [false, 1], "a second arrow inside 0.3 s is not counted");
+  // other kinds keep their own clocks
+  r = await call("vm_mark_note", { ...s.args, p_what: "burn" });
+  assert.deepEqual([r.ok, r.marks.burns], [true, 1]);
+  r = await call("vm_mark_note", { ...s.args, p_what: "parry" });
+  assert.deepEqual([r.ok, r.marks.parries], [true, 1]);
+  await db.exec(`update vm_characters set marks = jsonb_set(marks, '{t,arrow}', to_jsonb(now() - interval '1 second')) where id = '${s.c.id}'`);
+  r = await call("vm_mark_note", { ...s.args, p_what: "arrow" });
+  assert.deepEqual([r.ok, r.marks.arrows], [true, 2]);
+  // the note times are kept by the realm, never shown as evidence
+  assert.equal(r.marks.t, undefined);
+  // Deadeye's rank is the realm's, from its own count
+  const deadeye = MARKS.find((m) => m.id === "deadeye");
+  await db.exec(`update vm_characters set marks = marks || '{"arrows": ${deadeye.at[0]}}'::jsonb where id = '${s.c.id}'`);
+  assert.equal(await rankOf(s.c.id, "deadeye"), 1);
+  // a member who has not been seen for a minute is not loosing arrows
+  await db.exec(`update vm_members set last_seen = now() - interval '5 minutes' where character_id = '${s.c.id}'`);
+  await db.exec(`update vm_characters set marks = marks - 't' where id = '${s.c.id}'`);
+  r = await call("vm_mark_note", { ...s.args, p_what: "burn" });
+  assert.deepEqual([r.ok, r.marks.burns], [false, 1]);
+});
+
+test("MARKS-02: the realm counts a gather toward Trail-Counted only once per gather it granted", async () => {
+  const s = await setup("Forager");
+  await call("vm_heartbeat", { ...s.args, p_x: 1.5, p_z: -22, p_yaw: 0, p_zone: "over", p_hp: 90, p_play: 1 });
+  // no gather granted: nothing to count, however often the client says so
+  let r = await call("vm_mark_note", { ...s.args, p_what: "gather" });
+  assert.deepEqual([r.ok, r.marks.gathers], [false, 0]);
+  await call("vm_gather", { ...s.args, p_node: "flint_0" });
+  r = await call("vm_mark_note", { ...s.args, p_what: "gather" });
+  assert.deepEqual([r.ok, r.marks.gathers], [true, 1]);
+  r = await call("vm_mark_note", { ...s.args, p_what: "gather" });
+  assert.deepEqual([r.ok, r.marks.gathers], [false, 1], "one gather counts once");
+  await assert.rejects(call("vm_gather", { ...s.args, p_node: "flint_0" }), /too fast/);
+  r = await call("vm_mark_note", { ...s.args, p_what: "gather" });
+  assert.deepEqual([r.ok, r.marks.gathers], [false, 1], "a refused gather is not counted");
+  await db.exec(`update vm_characters set flags = flags - 'gather_at' where id = '${s.c.id}'`);
+  await call("vm_gather", { ...s.args, p_node: "flint_0" });
+  r = await call("vm_mark_note", { ...s.args, p_what: "gather" });
+  assert.deepEqual([r.ok, r.marks.gathers], [true, 2]);
+  // a grant long past is not counted late
+  await db.exec(`update vm_characters set flags = flags || jsonb_build_object('gather_at', now() - interval '1 minute'), marks = marks - 't' where id = '${s.c.id}'`);
+  r = await call("vm_mark_note", { ...s.args, p_what: "gather" });
+  assert.deepEqual([r.ok, r.marks.gathers], [false, 2]);
+  const trail = MARKS.find((m) => m.id === "trail");
+  await db.exec(`update vm_characters set marks = marks || '{"gathers": ${trail.at[1]}}'::jsonb where id = '${s.c.id}'`);
+  assert.equal(await rankOf(s.c.id, "trail"), 2);
+});
+
+test("MARKS-02: a character synced before it hands its burns, gathers and arrows over once, and nothing else", async () => {
+  const s = await setup("Early");
+  // as PROG-01 left it: synced, with no device-only counts taken
+  await db.exec(`update vm_characters set prog_synced = true, marks = '{"parries": 4, "gathers": 9}'::jsonb where id = '${s.c.id}'`);
+  assert.equal((await char(s)).prog_synced, false, "the client is asked to hand the new counts over");
+  // an older client's payload, without the new counts, is not taken as the hand-over
+  let c = await call("vm_progress_sync", { ...s.me, p_payload: { parries: 500 } });
+  assert.deepEqual([c.prog_synced, c.marks.parries], [false, 4]);
+  const codex = { ...freshCodex(), parries: 900, em: 70, ga: 5, bo: 45 };
+  c = await call("vm_progress_sync", { ...s.me, p_payload: progressPayload(codex, 0) });
+  assert.equal(c.prog_synced, true);
+  // the device's higher burns and arrows are taken; the realm's own higher gathers stand; parries are not raised
+  assert.deepEqual([c.marks.burns, c.marks.gathers, c.marks.arrows, c.marks.parries], [70, 9, 45, 4]);
+  assert.equal(await rankOf(s.c.id, "ember"), 2);
+  assert.equal(await rankOf(s.c.id, "deadeye"), 1);
+  // and only once
+  const again = await call("vm_progress_sync", { ...s.me, p_payload: { burns: 99999, gathers: 99999, arrows: 99999 } });
+  assert.deepEqual(again.marks, c.marks);
+  // the client reads the same ranks off the realm's answer
+  const x = { c: realmCodex(codex, readRealmMarks(c.marks)), deaths: 0 };
+  for (const id of ["ember", "trail", "deadeye"]) {
+    const m = MARKS.find((mk) => mk.id === id);
+    assert.equal(markRank(m, m.count(x)), await rankOf(s.c.id, id), id);
+  }
+});
+
+test("MARKS-02: a realm answer without the new counts leaves the device's own to stand", () => {
+  const codex = { ...freshCodex(), em: 20, ga: 50, bo: 41 };
+  const older = readRealmMarks({ k: {}, parries: 0, dodges: 0, falls: 0, crafts: 0, z: [] });
+  assert.deepEqual([older.burns, older.gathers, older.arrows], [undefined, undefined, undefined]);
+  const c = realmCodex(codex, older);
+  assert.deepEqual([c.em, c.ga, c.bo], [20, 50, 41]);
+  const newer = realmCodex(codex, readRealmMarks({ k: {}, parries: 0, dodges: 0, falls: 0, crafts: 0, z: [], burns: 3, gathers: 0, arrows: 7 }));
+  assert.deepEqual([newer.em, newer.ga, newer.bo], [3, 0, 7]);
+});
+
+test("MARKS-02 migration brings a PROG-01 realm up to date, twice over, losing nothing", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { PGlite } = await import("@electric-sql/pglite");
+  const sql = readFileSync(new URL("./migrations/MARKS-02_realm_marks.sql", import.meta.url), "utf8");
+  const old = new PGlite();
+  await old.exec(readFileSync(new URL("./schema.sql", import.meta.url), "utf8"));
+  await old.exec(readFileSync(new URL("./seed.sql", import.meta.url), "utf8"));
+  // as a PROG-01 realm stood: no config for the three Marks, and a synced character with evidence
+  await old.exec(`update vm_config set value = value - 'ember' - 'trail' - 'deadeye' where key = 'marks'`);
+  const secret = "old-realm-secret-marks02-xyz";
+  const pid = (await old.query("select vm_register($1) as r", [secret])).rows[0].r;
+  const cid = (await old.query("select vm_create_character($1, $2, 'Old', '{}') as r", [pid, secret])).rows[0].r.id;
+  await old.exec(`update vm_characters set prog_synced = true, talents = '{"edge": 1}'::jsonb, xp = 800,
+    marks = '{"parries": 12, "z": ["over"]}'::jsonb, kill_counts = '{"wolf": 22}'::jsonb where id = '${cid}'`);
+  await old.exec(sql);
+  await old.exec(sql);
+  const cfg = (await old.query("select value from vm_config where key = 'marks'")).rows[0].value;
+  assert.deepEqual(Object.keys(cfg).sort(), MARKS.map((m) => m.id).sort());
+  const c = (await old.query("select vm_character($1, $2, $3) as r", [pid, secret, cid])).rows[0].r;
+  assert.deepEqual([c.talents, c.marks.parries, c.marks.z, c.marks.k.wolf, c.marks.burns], [{ edge: 1 }, 12, ["over"], 22, 0]);
+  assert.equal(c.prog_synced, false, "the device is asked for its burns, gathers and arrows");
   await old.close();
 });

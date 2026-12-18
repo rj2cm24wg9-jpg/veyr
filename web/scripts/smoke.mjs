@@ -68,6 +68,8 @@ try {
   await h.settle(6);
   await V("interact");
   await page.waitForFunction(() => window.__veyr.finds().find((f) => f.id === "c_over_mill").got, null, { timeout: 60000 }).catch(() => {});
+  // the bag is written by the database, which runs beside the frames (solo-db.worker.ts): wait for it, not for frames
+  await page.waitForFunction((b) => JSON.stringify(window.__veyr.state().items) !== b, JSON.stringify(before), { timeout: 60000 }).catch(() => {});
   await h.settle(6);
   const bag = (await V("state")).items;
   check((await V("finds")).find((f) => f.id === "c_over_mill").got, "the mill cache opens");

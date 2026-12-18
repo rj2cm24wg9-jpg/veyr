@@ -117,7 +117,7 @@ import type { Card, Charm, PlaceView } from "./data/renown.ts";
 import { emberCast, emberDamage } from "./systems/combat/staff.ts";
 import { craftLines, starterBeat } from "./systems/starter.ts";
 import { Coach, readCoach, type CoachEvent } from "./systems/combat/coach.ts";
-import { MARKS, RANK_NAMES, makerHeal, makerReconcile, markBonuses, markBoon, markRank, markVs, marksView, progressPayload, readRealmMarks, realmCodex, type MarkView, type RealmMarks } from "./data/marks.ts";
+import { MARKS, RANK_NAMES, makerHeal, makerReconcile, markBonuses, markBoon, markRank, markVs, marksView, progressPayload, readRealmMarks, realmCodex, zoneToNote, type MarkView, type RealmMarks } from "./data/marks.ts";
 import { BUILD, BUILD_LIMIT, PLOT, emptyHomestead, homesteadBed, pieceKey, pieceKinds, piecePoint, pointInPlot, piecesNear, pieceTier, placementIssue, price, removalIssue, snapPiece, storageOf, terrainIssue, terrainSamples, type BuildAction, type Piece, type PieceKind } from "./systems/homestead";
 import { BASE_STATION_REACH, baseStationForPiece } from "./data/base-stations";
 import { baseCraftLock, baseStationNeed, storedCount } from "./systems/base-craft";
@@ -891,6 +891,29 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const realmZones = new Set<string>();
   /** the realm owns the talent book: ranks are spent through vm_talent */
   let realmTalents = false;
+  /**
+   * MARKS-02: burns and arrows waiting to be told to the realm, which counts each kind at most once every 0.3 s.
+   * Ember can burn several foes at once, so notes go one at a time; a long burst is capped rather than queued
+   * for minutes.
+   */
+  const noteQueue: ("burn" | "arrow")[] = [];
+  let noteTimer: ReturnType<typeof setTimeout> | null = null;
+  function queueNote(what: "burn" | "arrow", n = 1) {
+    const f = what === "burn" ? "burns" : "arrows";
+    // a realm with older SQL does not count these: the device's own count stands there
+    if (!online || !realmMarks || realmMarks[f] === undefined) return;
+    for (let i = 0; i < n && noteQueue.length < 16; i++) {
+      noteQueue.push(what);
+      realmMarks[f] = (realmMarks[f] ?? 0) + 1;
+    }
+    pumpNotes();
+  }
+  function pumpNotes() {
+    if (noteTimer || !noteQueue.length) return;
+    if (disposed || !online || !realmMarks) { noteQueue.length = 0; return; }
+    markNote(noteQueue.shift()!);
+    noteTimer = setTimeout(() => { noteTimer = null; pumpNotes(); }, 340);
+  }
   function noteRealmMarks(v: unknown) {
     const m = readRealmMarks(v);
     if (!m) return;
@@ -899,13 +922,18 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     for (const z of m.z) realmZones.add(z);
   }
   /** Tells the realm of something only this client saw; its answer is the count that stands. */
-  function markNote(what: "parry" | "dodge" | "zone") {
+  function markNote(what: "parry" | "dodge" | "zone" | "burn" | "arrow" | "gather") {
     const o = online;
     if (!o || !realmMarks) return;
     rpc<{ ok: boolean; marks?: unknown }>("vm_mark_note", { p_what: what })
       .then((r) => {
         if (online !== o) return;
         noteRealmMarks(r?.marks);
+        // notes still waiting their turn stay counted here, so a rank does not slip back meanwhile
+        if (realmMarks) for (const w of noteQueue) {
+          const f = w === "burn" ? "burns" : "arrows";
+          if (realmMarks[f] !== undefined) realmMarks[f]++;
+        }
         checkMarks(deaths);
       })
       .catch(() => { /* the count is caught up by the next answer that carries the character */ });
@@ -3579,9 +3607,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (online) {
       // the server owns the node and the reward; the world sees the node shrink
       if (n.growTree) chopping = true;
+      // MARKS-02: the realm counts the gather itself; until it answers, it is counted here as well
+      if (realmMarks?.gathers !== undefined) realmMarks.gathers++;
+      const o = online;
       rpc<{ items: StackJson[]; item: string; node: { id: string; left: number; regrow_at: string }; now: string }>("vm_gather", { p_node: n.id })
         .then((r) => {
           if (BENCH && n.growTree) console.debug("[vm_gather]", JSON.stringify({ node: r.node, item: r.item, now: r.now }));
+          // the realm counts a gather it granted once told of it; it checks the grant itself
+          if (online === o && realmMarks?.gathers !== undefined) markNote("gather");
           setItems(r.items);
           const rg = Math.max(0, (Date.parse(r.node.regrow_at) - Date.parse(r.now)) / 1000);
           nodeState.set(n.id, { left: r.node.left, regrow: rg });
@@ -3595,6 +3628,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         })
         .catch((e: Error) => {
           if (BENCH && n.growTree) console.debug("[vm_gather]", JSON.stringify({ id: n.id, error: e.message }));
+          if (online === o && realmMarks?.gathers) realmMarks.gathers--;
           if (/spent/.test(e.message)) {
             nodeState.set(n.id, { left: 0, regrow: 75 });
             say("Someone got there first. The node is spent for now.");
@@ -4532,12 +4566,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   /** Foes this character's Ember has burned: what the Ember-Touched mark counts. */
   function noteBurn(n = 1) {
     codex.em = (codex.em ?? 0) + n;
+    queueNote("burn", n);
     checkDeeds();
   }
 
   /** Arrows this character has landed on foes: what the Deadeye mark counts. */
   function noteArrow() {
     codex.bo = (codex.bo ?? 0) + 1;
+    queueNote("arrow");
     checkDeeds();
   }
 
@@ -7582,7 +7618,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       .then((h) => {
         if (online !== o) return;
         // PROG-01: the realm now holds this position, so it can record the zone as walked
-        if (realmMarks && !realmZones.has(P.zone)) markNote("zone");
+        if (realmMarks && zoneToNote(h, P.zone, realmZones)) markNote("zone");
         let dh = h.hour - hour;
         if (dh > 12) dh -= 24;
         if (dh < -12) dh += 24;
@@ -8911,6 +8947,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       codex[k] = (codex[k] ?? 0) + n;
       // PROG-01: where a realm keeps the evidence, its count is the one a Mark is judged on
       if (realmMarks && (k === "parries" || k === "dodges" || k === "falls")) realmMarks = { ...realmMarks, [k]: realmMarks[k] + n };
+      if (realmMarks && k === "em" && realmMarks.burns !== undefined) realmMarks = { ...realmMarks, burns: realmMarks.burns + n };
+      if (realmMarks && k === "ga" && realmMarks.gathers !== undefined) realmMarks = { ...realmMarks, gathers: realmMarks.gathers + n };
       checkDeeds();
       return codex[k];
     },

@@ -5637,6 +5637,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     fog.density += (density - fog.density) * Math.min(1, rdt * 1.5);
     renderer.toneMappingExposure += (exposure - renderer.toneMappingExposure) * Math.min(1, rdt * 2);
     sky.set({ sunDir, sunColor: sun.color, night: 1 - dayK, time: wallT(), cloud: cover, storm: wx.storm });
+    // LIVING-02: the wild animals read the same sky
+    const wild = (env.sky ??= { dark: 0, foul: 0 });
+    wild.dark = 1 - dayK;
+    wild.foul = wxOpen ? Math.max(wx.precip, wx.storm, wx.fog) : 0;
     WATER.uWTime.value = wallT();
     WATER.uWSun.value.copy(sunDir);
     WATER.uWSunCol.value.copy(sun.color);
@@ -8737,7 +8741,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     /** WEATHER-01: "live" = the world's own changing sky, "zone" = each zone's fixed air (scripted runs), or hold one sky */
     setWeather: (kind: WeatherLabel | "zone" | "live") => { requestedWeather = kind; },
     /** the sky as drawn now: each part 0..1, its one-word label, and how many drops are on screen */
-    weather: () => ({ mode: requestedWeather, label: wxLabel, ...wx, drawn: weather.drawn(), wind: shared.wind.value, windK: wx.wind }),
+    weather: () => ({ mode: requestedWeather, label: wxLabel, hour, sky: env.sky, ...wx, drawn: weather.drawn(), wind: shared.wind.value, windK: wx.wind }),
     combatLog: () => combatLog.slice(),
     fixed: () => ({ fixed: FIXED, hold: HOLD, simMs }),
     /** with ?fixed=1&hold=1: run exactly n simulation frames, then stand still again */

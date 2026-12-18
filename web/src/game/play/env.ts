@@ -33,6 +33,8 @@ export type HurtOpts = { knock?: number; unblockable?: boolean; parryable?: bool
 /** Everything an enemy or the boss may touch. They never write player state directly. */
 export interface Env {
   time: number;
+  /** LIVING-02: the sky the wild animals live under: dark 0 (day) to 1 (night), foul 0 (fair) to 1 (storm). Absent: a fair day. */
+  sky?: { dark: number; foul: number };
   player: PlayerState;
   hurtPlayer: (dmg: number, sx: number, sz: number, o?: HurtOpts) => boolean;
   /** Every player in the world, the local one first. Single player: just the local one. */

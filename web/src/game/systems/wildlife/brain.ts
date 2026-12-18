@@ -44,6 +44,10 @@ export type Senses = {
   predator?: Threat | null;
   /** LIVING-01, predators: the nearest living prey animal in sight */
   quarry?: { x: number; z: number; d: number } | null;
+  /** LIVING-02: how dark it is, 0 (day) to 1 (night) */
+  dark?: number;
+  /** LIVING-02: how foul the weather is, 0 (fair) to 1 (storm) */
+  foul?: number;
 };
 
 /** What a prey animal runs from: whichever of the player and the predator is nearer. */
@@ -54,6 +58,26 @@ export function danger(s: Senses): Threat | null {
 }
 
 /** How it wants to move this moment. */
+/**
+ * LIVING-02: how far an animal notices things under this sky. Prey see less far in the dark (a wolf does not),
+ * and rain, storm and fog shorten every animal's sight: a hunter who waits for night or bad weather gets closer.
+ */
+export function sightIn(sight: number, hunter: boolean, dark = 0, foul = 0): number {
+  return sight * (hunter ? 1 : 1 - 0.35 * dark) * (1 - 0.3 * foul);
+}
+
+/** LIVING-02: wolves grow hungry up to twice as fast at night, so most hunts happen after dark. */
+export function hungerRate(dark = 0): number {
+  return 1 + dark;
+}
+
+/** LIVING-02: the chance a calm prey animal beds down rather than feeds, and why. */
+export function bedding(s: Senses): { p: number; why: string } | null {
+  if ((s.foul ?? 0) > 0.5) return { p: 0.6, why: "sheltering" };
+  if ((s.dark ?? 0) > 0.6) return { p: 0.45, why: "bedded down" };
+  return null;
+}
+
 export type Move = "stay" | "goal" | "away";
 
 export type Brain = {
@@ -135,6 +159,8 @@ export function apt(p: Profile, s: Senses): boolean {
 function calmNext(b: Brain, p: Profile, s: Senses, r: Rand) {
   const fromHome = Math.hypot(s.x - s.homeX, s.z - s.homeZ);
   const roll = r();
+  const bed = b.species === "wolf" ? null : bedding(s);
+  if (bed && fromHome <= p.roam * 1.5 && roll < bed.p) return enter(b, "rest", span(r, p.rest), bed.why);
   if (fromHome > p.roam * 1.5 || (b.state !== "wander" && roll < 0.45)) {
     // a few steps somewhere near home (back towards it when strayed)
     const a = r() * Math.PI * 2;
@@ -155,7 +181,7 @@ export function think(b: Brain, s: Senses, dt: number, r: Rand): Brain {
   const p = PROFILES[b.species];
   sense(b, p, b.species === "wolf" ? s.threat : danger(s), dt);
   b.t -= dt;
-  b.hunger -= dt;
+  b.hunger -= dt * hungerRate(s.dark);
   b.caught = false;
   if (b.state === "hunt" || b.state === "attack") return steer(b, p, s, dt);
   const was = b.state;

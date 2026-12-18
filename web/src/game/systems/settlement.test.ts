@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { BUILD, emptyHomestead, placementIssue, readHomestead, snapPiece, type Homestead } from "./homestead.ts";
-import { settlementLedger, storedFood, tierRiseLine, VILLAGE_FOOD, VILLAGE_PALISADE } from "./settlement.ts";
+import { happiness, HUNGRY_CAP, settlementLedger, settlerLines, settlersPresent, settlerStops, SETTLERS, storedFood, tierRiseLine, VILLAGE_FOOD, VILLAGE_PALISADE } from "./settlement.ts";
+import { piecePoint } from "./homestead.ts";
 
 const at = (kind: string, x: number, z = 10, turn = 0) => snapPiece(kind, x, z, turn);
 
@@ -91,4 +92,61 @@ test("SETL-01: the realm migration carries the well, so a live realm can be brou
   assert.match(sql, /on conflict \(kind\) do update/, "safe to run more than once");
   const seed = readFileSync(new URL("../../../server/seed.sql", import.meta.url), "utf8");
   assert.match(seed, /\('well', 'Well', 'prop'/, "single player reseeds itself from seed.sql, so it has the well with no manual step");
+});
+
+/** The same plot with its food store emptied (the pieces stay). */
+function starved(plot: Homestead): Homestead {
+  return { ...plot, chests: Object.fromEntries(Object.keys(plot.chests).map((k) => [k, []])) };
+}
+
+test("SETL-02: happiness is five needs of 20 points each, and a full village is content", () => {
+  const h = happiness(village());
+  assert.deepEqual(h.needs.map((n) => n.label), ["Food", "Water", "Beds", "Safety", "Work"]);
+  assert.equal(h.score, 100);
+  assert.equal(happiness(emptyHomestead()).score, 0);
+  const c = happiness({ ...camp(), chests: { a: [{ id: "cons_bread", n: 5 }] } });
+  assert.deepEqual(c.needs.map((n) => n.score), [10, 0, 5, 0, 0], "half the food, a quarter of the beds");
+  assert.equal(c.score, 15);
+});
+
+test("SETL-02: happiness falls hard when food hits zero, whatever else stands", () => {
+  const h = happiness(starved(village()));
+  assert.equal(h.needs[0].score, 0);
+  assert.equal(h.score, HUNGRY_CAP);
+});
+
+test("SETL-02: the farmer arrives at a fed, content village, from data", () => {
+  const farmer = SETTLERS.find((s) => s.role === "Farmer");
+  assert.ok(farmer, "the farmer is a data row");
+  assert.deepEqual(settlersPresent(village()).map((s) => s.id), [farmer.id]);
+  assert.deepEqual(settlersPresent(camp()), [], "a camp is not enough");
+});
+
+test("SETL-02: missing food does not spawn the farmer, and an emptied store sends the farmer away", () => {
+  assert.deepEqual(settlersPresent(village("food")), [], "short of the village food line");
+  assert.deepEqual(settlersPresent(starved(village())), [], "no food at all");
+  const farmer = SETTLERS[0];
+  assert.deepEqual(settlerLines(village("food"), village()), [farmer.arrive]);
+  assert.deepEqual(settlerLines(village(), starved(village())), [farmer.leave]);
+  assert.deepEqual(settlerLines(village(), village()), [], "nothing said when nothing changes");
+});
+
+test("SETL-02: settlers work beside the well, the workbench and the fire, facing each", () => {
+  const plot = village();
+  const stops = settlerStops(plot);
+  assert.deepEqual(stops.map((s) => s.act), ["gather", "sweep", "none"]);
+  for (const [s, kind] of stops.map((s, k) => [s, ["well", "bench", "campfire"][k]] as const)) {
+    const at = piecePoint(plot.pieces.find((p) => p.kind === kind)!);
+    assert.ok(Math.abs(Math.hypot(s.x - at.x, s.z - at.z) - 1.3) < 1e-9, kind + ": 1.3 m out");
+    const yaw = Math.atan2(at.x - s.x, at.z - s.z);
+    assert.ok(Math.abs(yaw - s.face) < 1e-9, kind + ": facing it");
+  }
+  assert.deepEqual(settlerStops(emptyHomestead()), []);
+});
+
+test("SETL-02: Hearthfen is not replaced by the player village", () => {
+  // play/npcs.ts is read as text: its Npc class needs the full TypeScript compiler, not type stripping
+  const ids = new Set([...readFileSync(new URL("../play/npcs.ts", import.meta.url), "utf8").matchAll(/\bid: "([a-z_0-9]+)"/g)].map((m) => m[1]));
+  assert.ok(ids.has("tanic") && ids.has("mara"), "Hearthfen keeps its people");
+  for (const s of SETTLERS) assert.ok(!ids.has(s.id), s.id + " is not a Hearthfen NPC id");
 });

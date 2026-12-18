@@ -53,6 +53,9 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
         </div>
         <div className="vm-settlement" aria-label="Settlement" data-tier={home.settlement.tier}>
           <strong>{home.settlement.name}</strong>
+          {home.settlement.tier >= 0 && <b className="vm-happiness" aria-label={`Happiness ${home.happiness.score} of 100`}
+            title={home.happiness.needs.map((n) => `${n.label} ${n.score}/20`).join(" · ")}>Happiness {home.happiness.score}</b>}
+          {home.settlers.map((p) => <b key={p.name} className="vm-settler">{p.name}, {p.role.toLowerCase()}</b>)}
           {home.settlement.next && <span>Next: {home.settlement.next.name} · {home.settlement.next.needs.map((n) =>
             <em key={n.label} className={n.have >= n.need ? "is-met" : ""}>{n.label} {Math.min(n.have, n.need)}/{n.need}</em>)}</span>}
         </div>

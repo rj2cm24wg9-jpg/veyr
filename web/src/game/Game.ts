@@ -122,7 +122,7 @@ import { BASE_STATION_REACH, baseStationForPiece } from "./data/base-stations";
 import { baseCraftLock, baseStationNeed, storedCount } from "./systems/base-craft";
 import { known as inBook, learn, learntLine, pieceKey as bookPiece, type Learnable } from "./systems/recipe-book";
 import { createHomesteadView } from "./world/homestead-view";
-import { settlementLedger, tierRiseLine, type Ledger } from "./systems/settlement";
+import { happiness, settlementLedger, settlerLines, settlersPresent, settlerStops, SETTLERS, tierRiseLine, type Happiness, type Ledger } from "./systems/settlement";
 import { HUNGER_RESPAWN, clampHunger, drainHunger, foodOf, hungerEffects, hungerName, hungerState, isRawFood, planEat, readHunger, starveHp, type HungerState } from "./systems/hunger";
 import { GALLOP_STAM, RIDER_HIP, STEED_CALL, STEED_LEVEL, STEED_TURN, mountRefusal, rideSpeed } from "./data/steed.ts";
 import { SteedBody } from "./play/steed";
@@ -269,7 +269,9 @@ export type Hud = {
     /** piece kinds whose materials have been in hand, so they show in the build picker */
     known: PieceKind[];
     /** SETL-01: camp → village ledger for this homestead */
-    settlement: Ledger } | null;
+    settlement: Ledger;
+    /** SETL-02: the happiness ledger and the settlers who live here */
+    happiness: Happiness; settlers: { name: string; role: string }[] } | null;
   /** item hotbar: 10 slots assigned over the inventory, with the selected slot */
   hotbar: { slots: { uid: string | null; id: string; name: string; count: number; equipped: boolean; kind: string; selected: boolean }[]; selected: number };
   /** the steed: `has` once it can be called here (level, single player), `riding` in the saddle, `calling` after the whistle */
@@ -2167,6 +2169,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         cost: building ? price(removing && buildPiece ? buildPiece.kind : buildKind, removing).map(({ id, n }) => ({ name: item(id).name, n, have: countOf(items, id) })) : [],
         known: knownPieces(),
         settlement: settlementLedger(homestead),
+        happiness: happiness(homestead),
+        settlers: settlersPresent(homestead).map(({ name, role }) => ({ name, role })),
         chest: chestKey ? {
           name: (() => { const p = homestead.pieces.find((q) => pieceKey(q) === chestKey); return p && p.kind !== "chest" ? BUILD[p.kind].name : "Storage chest"; })(),
           slots: (() => { const p = homestead.pieces.find((q) => pieceKey(q) === chestKey); return p ? storageOf(p.kind) : 16; })(),
@@ -2286,6 +2290,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     npcQuality.detail = quality === "low" ? 0 : 1;
     for (const d of NPCS) npcs.push(new Npc(d, world.root));
     for (const d of VOSS_NPCS) npcs.push(new Npc(d, world.root));
+    syncSettlers();
     addCrowd("over", NPCS, world.root);
     spawnMobs();
     buildPlayer();
@@ -3413,6 +3418,31 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
   }
 
+  /**
+   * SETL-02: settlers live in the overworld beside the homestead, as ordinary NPCs. Who is present is read from
+   * the plot every time it changes, so arriving, leaving and moving to new work spots all happen here.
+   */
+  function syncSettlers() {
+    if (!world) return;
+    const want = new Set(settlersPresent(homestead).map((s) => s.id));
+    const stops = settlerStops(homestead);
+    for (const s of SETTLERS) {
+      const k = npcs.findIndex((n) => n.def.id === s.id);
+      if (want.has(s.id) && stops.length) {
+        if (k >= 0) {
+          npcs[k].def = { ...npcs[k].def, stops };
+          npcs[k].i %= stops.length;
+        } else {
+          npcs.push(new Npc({ id: s.id, name: s.name, role: s.role, look: s.look, lines: s.lines, stops, night: "stay", speed: 0.9 }, world.root));
+        }
+      } else if (k >= 0) {
+        npcs[k].dispose(deferDispose);
+        audio.forgetSteps("npc:" + s.id);
+        npcs.splice(k, 1);
+      }
+    }
+  }
+
   async function changePlot(action: BuildAction, message?: string) {
     const o = online;
     if (!o?.realm.solo || !homeReady || homeBusy || P.zone !== "over" || mode !== (action.type === "upgrade" ? "bag" : "play")) return;
@@ -3421,14 +3451,16 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     try {
       const { plot, items: bag } = await (o.realm.backend as SoloBackend).changeHomestead(o.charId, { x: P.x, z: P.z }, action);
       if (online !== o) return;
-      const tierBefore = settlementLedger(homestead).tier;
+      const before = homestead;
       homestead = plot;
       homeView?.refresh(plot, true);
+      syncSettlers();
       setItems(bag);
       audio.craft();
       if (message) say(message);
-      const rise = tierRiseLine(tierBefore, settlementLedger(plot).tier);
+      const rise = tierRiseLine(settlementLedger(before).tier, settlementLedger(plot).tier);
       if (rise) say(rise);
+      for (const line of settlerLines(before, plot)) say(line);
     } catch (error) {
       if (online === o) netError(error);
     } finally {
@@ -5034,6 +5066,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         .then((res) => {
           if (online !== o) return;
           homestead = res.plot;
+          syncSettlers();
           setItems(res.items);
           audio.craft();
           codex.crafts++;
@@ -8279,6 +8312,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     homeReady = building = removing = homeBusy = false;
     chestKey = null;
     homeView?.refresh(homestead, false);
+    syncSettlers();
     const o = online;
     if (!o) return;
     void rpc("vm_heartbeat", { p_x: r2(P.x), p_z: r2(P.z), p_yaw: r2(P.yaw), p_dungeon: P.zone === "castle", p_zone: P.zone, p_hp: Math.max(1, Math.round(P.hp)), p_play: Math.floor(o.playAcc) })
@@ -8794,6 +8828,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         homestead = plot;
         homeReady = true;
         homeView?.refresh(plot, true);
+        syncSettlers();
         push();
       }).catch(netError);
       room.onBundle = onBundle;
@@ -9271,6 +9306,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         }
         homestead = await backend.loadHomestead(o.charId);
         homeView?.refresh(homestead, true);
+        syncSettlers();
         const c = await o.realm.call<CharacterJson>("vm_character", { p_char: o.charId });
         setItems(c.items);
       },

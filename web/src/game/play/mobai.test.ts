@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   PROFILES, approachDist, assessDelay, attackGate, canTransition, chaseIntent, flankSide, meleeReach, pickAttack, pickTarget, profileOf, retreatDecision, retreatTime,
-  spacingPush, backTurned, cooldownRate, firstStrikeDelay, moraleOnDeath, nightReach, noticeRange, retreatHeading, type StateName,
+  spacingPush, backTurned, cooldownRate, firstStrikeDelay, moraleOnDeath, nightReach, noticeRange, notices, playerNoise, retreatHeading, VIEW_HALF, type StateName,
 } from "./mobai.ts";
 
 const STATES: StateName[] = ["idle", "chase", "tell", "active", "recover", "stagger", "flee", "dead", "return"];
@@ -216,5 +216,38 @@ test("AI-03: under an open night sky the dead see further and people less far; w
   for (const p of Object.values(PROFILES)) for (const s of [day, night, storm, { dark: 1, foul: 1 }]) {
     const k = nightReach(p, s.dark, s.foul);
     assert.ok(k >= 0.5 && k <= 1.3 + 1e-9, `reach stays within half to 1.3 times (${k})`);
+  }
+});
+
+test("EN-02: a foe sees ahead within its reach and hears all round by noise; a creeping player can come up behind", () => {
+  const reach = 13;
+  const ahead = 0, behind = Math.PI, side = VIEW_HALF + 0.05;
+  assert.ok(notices(reach, 12, ahead, 0), "seen ahead at almost full reach, even silent");
+  assert.ok(!notices(reach, 13.5, ahead, 1), "never beyond its reach");
+  assert.ok(!notices(reach, 8, behind, 0.1), "a creeping player behind it, at 8 m, is not heard");
+  assert.ok(!notices(reach, 8, side, 0.1), "nor just outside its view cone");
+  assert.ok(notices(reach, 3, behind, 0), "too close not to be sensed, from any side");
+  assert.ok(notices(reach, 12, behind, 1), "a sprinting or fighting player is heard at full reach");
+  assert.ok(notices(reach, 7, behind, 0.5) && !notices(reach, 10, behind, 0.5), "a walking player is heard at a little over half its reach");
+  // hearing grows with noise and never shrinks below the close ring
+  let last = 0;
+  for (let n = 0; n <= 1.0001; n += 0.1) {
+    let r = 0;
+    while (notices(reach, r + 0.05, behind, n)) r += 0.05;
+    assert.ok(r >= last - 1e-9 && r >= reach * 0.25 - 0.05, `hearing range at noise ${n.toFixed(1)}: ${r.toFixed(2)}`);
+    last = r;
+  }
+});
+
+test("EN-02: how much noise the player makes: still and creeping are quiet, walking moderate, sprinting, fighting and riding loud", () => {
+  const walk = 4.2;
+  assert.ok(playerNoise({ speed: 0, walk, sprint: false, riding: false, fighting: false }) <= 0.1);
+  assert.ok(playerNoise({ speed: 1.5, walk, sprint: false, riding: false, fighting: false }) < 0.3, "a slow creep");
+  const w = playerNoise({ speed: walk, walk, sprint: false, riding: false, fighting: false });
+  assert.ok(w >= 0.4 && w <= 0.6, `a walk (${w})`);
+  for (const o of [{ sprint: true }, { riding: true }, { fighting: true }]) assert.ok(playerNoise({ speed: walk, walk, sprint: false, riding: false, fighting: false, ...o }) >= 0.9, JSON.stringify(o));
+  for (let v = 0; v <= 9; v += 0.5) {
+    const n = playerNoise({ speed: v, walk, sprint: false, riding: false, fighting: false });
+    assert.ok(n >= 0 && n <= 1);
   }
 });

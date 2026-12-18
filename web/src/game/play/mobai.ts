@@ -270,3 +270,25 @@ export function moraleOnDeath(c: { profile: Profile; fallen: string; d: number; 
   if (c.state === "dead" || c.state === "tell" || c.state === "active" || c.state === "return") return { kind: "none" };
   return c.profile.morale === "falter" ? { kind: "falter", t: 1.2 + 0.6 * c.roll } : { kind: "rout", t: 2.4 + 1.4 * c.roll };
 }
+
+/** EN-02: half the width of a foe's view, either side of where it faces (65°). */
+export const VIEW_HALF = (65 * Math.PI) / 180;
+
+/**
+ * EN-02: whether a foe notices a player `d` metres off, `bearing` radians from where it faces (0 ahead, π behind).
+ * It sees anyone inside its view cone out to its full reach; it hears all round, out to a quarter of its reach for
+ * a silent player and the whole of it for a loud one (`noise` 0 to 1, see playerNoise).
+ */
+export function notices(reach: number, d: number, bearing: number, noise: number): boolean {
+  if (d >= reach) return false;
+  if (Math.abs(bearing) <= VIEW_HALF) return true;
+  const n = Math.min(1, Math.max(0, noise));
+  return d < reach * (0.25 + 0.75 * n);
+}
+
+/** EN-02: the noise a player makes, 0 (still) to 1: a walk is about half, a creep less; sprinting, riding and fighting are loud. */
+export function playerNoise(p: { speed: number; walk: number; sprint: boolean; riding: boolean; fighting: boolean }): number {
+  if (p.sprint || p.riding) return 1;
+  if (p.fighting) return 0.9;
+  return 0.05 + 0.45 * Math.min(1, Math.max(0, p.speed) / p.walk);
+}

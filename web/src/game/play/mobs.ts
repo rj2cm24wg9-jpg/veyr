@@ -21,7 +21,7 @@ import { shadeTint, wildlifeVariant } from "./wildlife";
 import { GOB, groundActor, loadGobkit, gobkitReady } from "./gobkit";
 import {
   approachDist, assessDelay, attackGate, canTransition, chaseIntent, flankSide, pickAttack, pickTarget, profileOf, retreatDecision, retreatTime, spacingPush, type Profile,
-  backTurned, cooldownRate, firstStrikeDelay, moraleOnDeath, noticeRange, retreatHeading,
+  backTurned, cooldownRate, firstStrikeDelay, moraleOnDeath, noticeRange, notices, retreatHeading,
 } from "./mobai";
 import { ZONES } from "../data/zones";
 import { HABITATS, PROFILES, WILD_LIMITS, cadence, isWild, type Species } from "../systems/wildlife/species";
@@ -1743,6 +1743,16 @@ export class Mob {
     if (this.sinkT > 1.5) g.visible = false;
   }
 
+  /**
+   * Whether this idle foe notices player `p`, `d` metres off, within `reach`. EN-02 (veyrmarch.ff.perception): it sees
+   * ahead and hears all round by the player's noise; without the flag, anyone inside its reach.
+   */
+  private notices(p: PlayerState, d: number, reach: number): boolean {
+    if (!ff("perception")) return d < reach;
+    const bearing = Math.atan2(p.x - this.x, p.z - this.z) - this.yaw;
+    return notices(reach, d, Math.atan2(Math.sin(bearing), Math.cos(bearing)), p.noise ?? 0.5);
+  }
+
   update(dt: number) {
     if (this.puppet) return this.puppetUpdate(dt);
     if (this.poise) poiseTick(this.poise, dt);
@@ -1802,7 +1812,7 @@ export class Mob {
           wantZ = this.wz - this.z;
           face(this.wx, this.wz, 3);
         }
-        if (sameZone && d < noticeRange(this.ai, cfg.aggro, ZONES[this.zone].indoor ? undefined : this.env.sky)) {
+        if (sameZone && this.notices(p, d, noticeRange(this.ai, cfg.aggro, ZONES[this.zone].indoor ? undefined : this.env.sky))) {
           if (cfg.flees) {
             this.state = "flee";
             this.t = 5;

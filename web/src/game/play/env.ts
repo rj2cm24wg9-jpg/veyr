@@ -23,6 +23,8 @@ export type PlayerState = {
   cid?: string;
   /** wears Elspeth's Hound Bell: hounds and wolves leave this player be until struck */
   calm?: boolean;
+  /** EN-02: how much noise this player makes, 0 (still) to 1 (sprinting, riding, fighting); absent: a walk */
+  noise?: number;
 };
 
 /** Stands in for the audio engine when a sound is too far away to hear. */

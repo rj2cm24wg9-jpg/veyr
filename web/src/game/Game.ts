@@ -79,6 +79,7 @@ import type { Cookie } from "./play/boss";
 import { BOSS_FACTORIES, type Boss, type BossEnv, type Hazard } from "./play/bossapi";
 import "./play/bosses/index";
 import type { Env, HurtOpts, PlayerState } from "./play/env";
+import { playerNoise } from "./play/mobai";
 import { MOBS, Mob, type MobKind, type MobSnap } from "./play/mobs";
 import { NPCS, Npc, VOSS_NPCS, npcQuality, type NpcDef } from "./play/npcs";
 import { ambientRemark, newTalkMemory, nextLine } from "./play/npc-dialogue";
@@ -5926,6 +5927,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       P.stam = Math.max(0, P.stam - GALLOP_STAM * dt);
       P.stamT = 0.4;
     }
+    P.noise = playerNoise({ speed: Math.hypot(P.vx, P.vz), walk: SPEEDS.walk, sprint: P.sprint, riding, fighting: P.action !== "none" });
     const k = 1 - Math.exp(-dt * (target > 0 ? 10 : 14));
     P.vx += (wx * target - P.vx) * k;
     P.vz += (wz * target - P.vz) * k;
@@ -9269,14 +9271,18 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           .map((p) => ({ key: hash(p.cacheKey), type: (p as unknown as { type: string }).type, name: p.name, usedTimes: p.usedTimes, materials: Object.fromEntries([...(users.get(p) ?? [])].sort()) }))
           .sort((x, y) => (x.key < y.key ? -1 : 1));
       },
-      /** `n` foes of `kind` in a ring of radius `r` about the player, chasing or (`idle`) yet to notice; local only, never reported to the realm */
-      spawnTest: (kind: MobKind, n: number, r = 7, idle = false) => {
+      /**
+       * `n` foes of `kind` in a ring of radius `r` about the player, chasing or (`idle`) yet to notice, facing the player
+       * (`face` "in"), away ("out") or anywhere; local only, never reported to the realm
+       */
+      spawnTest: (kind: MobKind, n: number, r = 7, idle = false, face?: "in" | "out") => {
         for (let i = 0; i < n; i++) {
           const a = (i / n) * Math.PI * 2;
           const m = new Mob(kind, P.x + Math.sin(a) * r, P.z + Math.cos(a) * r, P.zone, env, !ZONES[P.zone].indoor);
           m.key = `bench-${testMobs.length}`;
           m.respawns = false;
           m.state = idle ? "idle" : "chase";
+          if (face) m.yaw = a + (face === "in" ? Math.PI : 0);
           own(tag(m.rig.group, "actor"), P.zone);
           testMobs.push(m);
           mobs.push(m);

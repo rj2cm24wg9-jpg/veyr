@@ -657,7 +657,11 @@ export function rootGeo(points: THREE.Vector3[], rad: number) {
   return prep(g);
 }
 
-export function mushroomGeo(seed: number) {
+/**
+ * PERF-07: on Low (`low`) the same mushrooms are drawn with fewer sides: 4-sided open stalks (8 tris, was 20) and 6x2 caps
+ * (18 tris, was 49). The random stream, placement and colours are the same, so the clump keeps its shape.
+ */
+export function mushroomGeo(seed: number, low = lowTier()) {
   const r = rng(seed);
   const parts: THREE.BufferGeometry[] = [];
   const n = 2 + Math.floor(r() * 3);
@@ -665,10 +669,11 @@ export function mushroomGeo(seed: number) {
     const x = (r() - 0.5) * 0.5;
     const z = (r() - 0.5) * 0.5;
     const h = 0.1 + r() * 0.18;
-    const stalk = new THREE.CylinderGeometry(0.025, 0.035, h, 5);
+    const stalk = low ? new THREE.CylinderGeometry(0.025, 0.035, h, 4, 1, true) : new THREE.CylinderGeometry(0.025, 0.035, h, 5);
     stalk.translate(x, h / 2, z);
     parts.push(tint(stalk, 0xd8ccb4));
-    const cap = new THREE.SphereGeometry(0.07 + r() * 0.06, 7, 4, 0, Math.PI * 2, 0, Math.PI / 2);
+    const capR = 0.07 + r() * 0.06;
+    const cap = low ? new THREE.SphereGeometry(capR, 6, 2, 0, Math.PI * 2, 0, Math.PI / 2) : new THREE.SphereGeometry(capR, 7, 4, 0, Math.PI * 2, 0, Math.PI / 2);
     cap.scale(1, 0.6, 1);
     cap.translate(x, h, z);
     parts.push(tint(cap, r() < 0.5 ? 0xa57a44 : 0xc8a678));
@@ -676,7 +681,8 @@ export function mushroomGeo(seed: number) {
   return merge(parts);
 }
 
-export function flowerGeo(seed: number) {
+/** PERF-07: on Low (`low`) each stem is an open 3-sided tube (6 tris, was 12) and each head an octahedron (8 tris, was 20). */
+export function flowerGeo(seed: number, low = lowTier()) {
   const r = rng(seed);
   const parts: THREE.BufferGeometry[] = [];
   const cols = [0xe7dcc8, 0xd7a441, 0x9a9ac8, 0xcdbba6];
@@ -685,10 +691,10 @@ export function flowerGeo(seed: number) {
     const x = (r() - 0.5) * 0.6;
     const z = (r() - 0.5) * 0.6;
     const h = 0.18 + r() * 0.2;
-    const stem = new THREE.CylinderGeometry(0.008, 0.008, h, 3);
+    const stem = new THREE.CylinderGeometry(0.008, 0.008, h, 3, 1, low);
     stem.translate(x, h / 2, z);
     parts.push(tint(stem, 0x4e5e34));
-    const head = new THREE.IcosahedronGeometry(0.045, 0);
+    const head = low ? new THREE.OctahedronGeometry(0.05, 0) : new THREE.IcosahedronGeometry(0.045, 0);
     head.translate(x, h, z);
     parts.push(tint(head, color));
   }

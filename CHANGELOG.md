@@ -8,6 +8,11 @@
 - Nothing earned is lost. A character synced before this hands its burns, gathers and arrows over once, taken only where they are higher than the realm's own. An older game client is not mistaken for that hand-over. On a realm still running older SQL, the device's own counts stand as before.
 - Live realms need `web/server/migrations/MARKS-02_realm_marks.sql` (generated, safe to run twice).
 
+### After Finlay, the road to Caldus is marked
+
+- With Finlay down, the objective now names Brother Caldus and the Undead Wasteland and marks the stair down from the Keep. Before, it said "Speak to the quest giver" with nothing to follow.
+- A boss prize that lands while you are talking (a party member's killing blow, say) now waits until the talk ends. Before, it cut the talk short and a quest you were being offered was not taken.
+
 ### Hand-ins point at where to get more
 
 - While a quest asks you to bring something and the bag is still short, the objective marker now points at the nearest place in the land you are in to get more: a vein or plant that gives it, or a foe that drops it (zombies for Caldus's tallow, the dead for grave dust, copper veins for Mara). With enough in the bag it points at the one who asked, as before. Where nothing nearby gives it, the marker stays on them.

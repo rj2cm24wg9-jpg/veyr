@@ -59,6 +59,18 @@ Made with: Meshy — https://www.meshy.ai
 
 - shared_boss_stevie_a.glb — Stevie, Lord of Burger Land (the boss of Burger Land). Owner-supplied Meshy character, shipped in his modern clothes as ordered. Changes: Blender-decimated to 20.5k tris; skinned to the KayKit Adventurers skeleton and given 13 KayKit clips (idle, walk, run, four melee attacks, punch, cast, block, dodge, hit, death) by `web/scripts/stevie-rig.py`; one 1024 px base-colour texture re-encoded KTX2 (ETC1S); Meshopt compression + quantisation (`web/scripts/build-stevie.mjs`). Rig and animations: KayKit Adventurers by Kay Lousberg (CC0 1.0), https://kaylousberg.com. Basis: owner's library-plus-Terms policy decision of 11 Dec 2026, not per-file proof. Source URL: unknown.
 
+## Quaternius, "Medieval Weapons Pack" (CC0 1.0)
+
+Not required by the licence; credited anyway. https://opengameart.org/content/lowpoly-medieval-weapons, recoloured and
+re-pivoted by web/scripts/weapons01/convert_library_bows.py.
+
+| File in `web/public/models` | Model | Held as |
+| --- | --- | --- |
+| `shared_weapon_bow_oak.glb` | Bow (Wooden) | `wpn_oak_longbow` |
+| `shared_weapon_bow_horn.glb` | Bow (Wooden 2) | `wpn_horn_recurve` |
+| `shared_weapon_bow_ironwood.glb` | Bow (Golden), recoloured | `wpn_ironwood_warbow` |
+| `shared_weapon_bow_ember.glb` | Bow (Evil), ember string | `wpn_ember_bow` |
+
 ## 3dassets.dev, "Swords, Shields and Melee Arms" (CC0 1.0)
 
 Not required by the licence; credited anyway. AI-generated models (Muse Spark via T3 Code), pack licence label "CC0 1.0 Universal",

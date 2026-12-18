@@ -4201,7 +4201,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (ang > 1.3 && d > 4) return;
       out.push({ ref, sc: d + ang * 6 });
     };
-    for (const m of mobs) if (m.alive && m.zone === P.zone && !m.cfg.flees) consider({ mob: m }, m.x, m.z);
+    for (const m of mobs) if (m.alive && m.zone === P.zone && !m.cfg.flees && !m.under) consider({ mob: m }, m.x, m.z);
     const zb = zoneBoss();
     if (zb && zb.fighting) {
       consider({ boss: zb }, zb.x, zb.z);
@@ -9028,7 +9028,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
       return h;
     },
-    mobs: () => mobs.filter((m) => m.alive && m.zone === P.zone).map((m) => ({ key: m.key, k: m.kind, x: m.x, z: m.z, hp: m.hp, st: m.state, lost: m.lostT })),
+    mobs: () => mobs.filter((m) => m.alive && m.zone === P.zone).map((m) => ({ key: m.key, k: m.kind, x: m.x, z: m.z, hp: m.hp, st: m.state, lost: m.lostT, under: m.under, rise: m.riseT })),
     toys: () => (cookie ? cookie.toys.filter((m) => m.alive).map((m) => ({ k: m.kind, x: m.x, z: m.z, hp: m.hp, st: m.state })) : []),
     heal: () => {
       P.hp = P.maxHp;
@@ -9352,6 +9352,22 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       },
       /** an unseen wall `w` × `d` (tall, blocks movement and sight) centred at x, z in the world; for perception checks */
       testWall: (x: number, z: number, w: number, d: number) => void env.col.box(x, z, w, d),
+      /** EN-02: mean cost (ms) of one line-of-sight check from the player to points up to 25 m off, over `n` checks */
+      losCost: (n = 20000) => {
+        const pts: number[] = [];
+        for (let i = 0; i < 256; i++) {
+          const a = Math.random() * Math.PI * 2;
+          const r = 2 + Math.random() * 23;
+          pts.push(P.x + Math.sin(a) * r, P.z + Math.cos(a) * r);
+        }
+        let blocked = 0;
+        const t0 = performance.now();
+        for (let i = 0; i < n; i++) {
+          const k = (i & 255) * 2;
+          if (env.col.sightBlocked(P.x, P.z, pts[k], pts[k + 1])) blocked++;
+        }
+        return { ms: (performance.now() - t0) / n, blocked: blocked / n };
+      },
       /** `n` synthetic remote players standing about the player; no room, no network */
       fakePeers: (n: number) => {
         const lk = look;

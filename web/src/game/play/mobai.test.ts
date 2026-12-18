@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   PROFILES, approachDist, assessDelay, attackGate, canTransition, chaseIntent, flankSide, meleeReach, pickAttack, pickTarget, profileOf, retreatDecision, retreatTime,
   spacingPush, backTurned, cooldownRate, firstStrikeDelay, moraleOnDeath, nightReach, noticeRange, notices, patrolPoint, playerNoise, retreatHeading, VIEW_HALF, type StateName,
+  losBudget, LOS_PER_FRAME, lurkDepth, RISE_T, RISE_TELL, RISE_UP,
 } from "./mobai.ts";
 
 const STATES: StateName[] = ["idle", "chase", "tell", "active", "recover", "stagger", "flee", "dead", "return"];
@@ -270,4 +271,33 @@ test("EN-02: guards and the restless dead walk a beat about their post; everythi
   assert.deepEqual(pts[4], pts[0], "four points, then round again");
   assert.ok(Math.hypot(pts[1][0] - pts[0][0], pts[1][1] - pts[0][1]) > r, "each leg crosses a fair way of ground");
   assert.notDeepEqual(patrolPoint(10, -4, r, 0, 0.3), patrolPoint(10, -4, r, 0, 1.3), "posts set their beats at different angles");
+});
+
+test("EN-02 ambush: crocs and the drowned lurk until 6 m; the rise gives at least a full second of tell", () => {
+  assert.equal(profileOf("croc").lurk, 6);
+  assert.equal(profileOf("drowned").lurk, 6);
+  for (const k of ["bandit", "wolf", "soldier", "skeleton", "goblin"]) assert.equal(profileOf(k).lurk, 0, `${k} never lurks`);
+  assert.ok(RISE_TELL >= 1, "the bubbling tell lasts at least 1 s (Gameplay design 13.5)");
+  assert.equal(RISE_T, RISE_TELL + RISE_UP);
+  const h = 0.7;
+  assert.equal(lurkDepth(false, 0, h), 0, "not under: at its footing");
+  assert.equal(lurkDepth(true, 0, h), h + 0.15, "under and still: fully sunk");
+  // throughout the tell it stays fully under; it comes up only in the last RISE_UP seconds, and steadily
+  for (let t = RISE_T; t > RISE_UP; t -= 0.05) assert.equal(lurkDepth(true, t, h), h + 0.15, `still under with ${t.toFixed(2)} s left`);
+  let last = Infinity;
+  for (let t = RISE_UP; t > 0; t -= 0.05) {
+    const y = lurkDepth(true, t, h);
+    assert.ok(y <= last && y >= 0, `rising with ${t.toFixed(2)} s left: ${y.toFixed(3)}`);
+    last = y;
+  }
+});
+
+test("EN-02 line-of-sight budget: a frame gives LOS_PER_FRAME checks, and the next frame gives them again", () => {
+  const b = losBudget();
+  let got = 0;
+  for (let i = 0; i < LOS_PER_FRAME * 3; i++) if (b.take(1.0)) got++;
+  assert.equal(got, LOS_PER_FRAME);
+  assert.ok(b.take(1.016), "a new frame refills it");
+  const small = losBudget(2);
+  assert.deepEqual([small.take(5), small.take(5), small.take(5)], [true, true, false]);
 });

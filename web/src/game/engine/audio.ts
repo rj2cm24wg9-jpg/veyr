@@ -675,6 +675,16 @@ export class Audio {
       this.hiss(0.5, 300, 0.15, { type: "lowpass" });
     });
   }
+  /** EN-02: a lurker stirring under mud or water: a run of low bubbles rising to the surface (synthesised, no recording) */
+  gurgle(at?: At) {
+    this.at(at, () => {
+      for (let i = 0; i < 6; i++) {
+        const f = 140 + Math.random() * 110;
+        this.tone(f, 0.09, "sine", 0.1, { to: f * 2.1, delay: i * 0.15 + Math.random() * 0.05, attack: 0.01 });
+      }
+      this.hiss(0.9, 380, 0.08, { type: "lowpass", to: 700 });
+    });
+  }
   yelp(at?: At) {
     this.at(at, () => {
       this.tone(900, 0.18, "triangle", 0.12, { to: 500, attack: 0.01 });

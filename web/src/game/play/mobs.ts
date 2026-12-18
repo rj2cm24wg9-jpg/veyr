@@ -22,7 +22,10 @@ import { GOB, GOB_MORE, groundActor, loadGobkit, gobkitReady } from "./gobkit";
 import {
   approachDist, assessDelay, attackGate, canTransition, chaseIntent, flankSide, pickAttack, pickTarget, profileOf, retreatDecision, retreatTime, spacingPush, type Profile,
   backTurned, CHASE_REACH, cooldownRate, patrolPoint, firstStrikeDelay, moraleOnDeath, noticeRange, notices, retreatHeading, SEARCH_T,
+  losBudget, lurkDepth, RISE_T, RISE_UP,
 } from "./mobai";
+/** EN-02: every foe's line-of-sight checks share one budget a frame (LOS_PER_FRAME) */
+const LOS = losBudget();
 import { ZONES } from "../data/zones";
 import { HABITATS, PROFILES, WILD_LIMITS, cadence, isWild, type Species } from "../systems/wildlife/species";
 import { bolt, danger, fight, isCalm, makeBrain, readWildSnap, settle, sightIn, think, wildSnap, type Brain, type Senses, type Threat } from "../systems/wildlife/brain";
@@ -965,6 +968,14 @@ export class Mob {
   private lastX = 0;
   private lastZ = 0;
   private lastT = -Infinity;
+  /** EN-02: its last line-of-sight answer, kept for a frame when the shared budget has run out */
+  private sawIt = false;
+  /** EN-02 ambush: a lurker (croc, drowned) lies sunk at its post; `riseT` counts down its bubbling rise (RISE_T s) */
+  under = false;
+  riseT = 0;
+  private bubbleT = 0;
+  /** set for one frame when a lurker has surfaced, so the idle code springs it at its prey */
+  private risen = false;
   strafeDir = rng() < 0.5 ? 1 : -1;
   aimX = 0;
   aimZ = 0;
@@ -1248,6 +1259,9 @@ export class Mob {
     this.aggro = false;
     this.cowed = false;
     this.shaken = false;
+    this.under = false;
+    this.riseT = 0;
+    this.risen = false;
     this.struck.clear();
     this.rig.group.visible = true;
     this.deadT = 0;
@@ -1325,6 +1339,9 @@ export class Mob {
     if (!this.alive) return 0;
     const env = this.env;
     const cfg = this.cfg;
+    // EN-02: a struck lurker is past hiding
+    this.under = false;
+    this.riseT = 0;
     let d = dmg;
     if (fire) d = Math.round(d * cfg.fireWeak);
     if (this.kind === "horse" && this.state === "recover") d = Math.round(d * 1.35);
@@ -1762,7 +1779,45 @@ export class Mob {
   private notices(p: PlayerState, d: number, reach: number): boolean {
     if (!ff("perception")) return d < reach;
     const bearing = Math.atan2(p.x - this.x, p.z - this.z) - this.yaw;
-    return notices(reach, d, Math.atan2(Math.sin(bearing), Math.cos(bearing)), p.noise ?? 0.5, () => !this.env.col.sightBlocked(this.x, this.z, p.x, p.z));
+    return notices(reach, d, Math.atan2(Math.sin(bearing), Math.cos(bearing)), p.noise ?? 0.5, () => {
+      if (LOS.take(this.env.time)) this.sawIt = !this.env.col.sightBlocked(this.x, this.z, p.x, p.z);
+      return this.sawIt;
+    });
+  }
+
+  /**
+   * EN-02 ambush (veyrmarch.ff.perception): a croc or a drowned one at rest lies sunk at its post. When prey comes within
+   * its `lurk` reach it bubbles and gurgles for a second (the tell), surfaces, and only then goes for it. True while it is
+   * under or rising (the caller does nothing else this frame); false once it is up and about.
+   */
+  private lurk(dt: number, p: PlayerState, d: number, sameZone: boolean, face: (x: number, z: number, rate: number) => void): boolean {
+    if (!this.under) {
+      // back at its post and at rest: it sinks again
+      if (this.aggro || Math.hypot(this.x - this.homeX, this.z - this.homeZ) > 1.5) return false;
+      this.under = true;
+      this.riseT = 0;
+    }
+    if (this.riseT <= 0) {
+      if (!sameZone || d >= this.ai.lurk) return true;
+      this.riseT = RISE_T;
+      this.bubbleT = 0;
+      this.sfx.gurgle();
+    }
+    this.riseT -= dt;
+    face(p.x, p.z, 2);
+    this.bubbleT -= dt;
+    if (this.bubbleT <= 0 && this.riseT > RISE_UP * 0.5) {
+      this.bubbleT = 0.12;
+      const a = rng() * Math.PI * 2;
+      const r = rng() * this.cfg.radius;
+      this.env.dust.burst(3, this.x + Math.cos(a) * r, this.y + 0.05, this.z + Math.sin(a) * r, 0.6, 0x6e6a4e, 0.55, 0.14, { up: 1.4, grav: 2.5 });
+    }
+    if (this.riseT > 0) return true;
+    this.under = false;
+    this.riseT = 0;
+    this.risen = true;
+    this.env.dust.burst(12, this.x, this.y + 0.2, this.z, 2.2, 0x5a5640, 0.7, 0.2, { up: 1.8, grav: 6 });
+    return false;
   }
 
   /**
@@ -1834,12 +1889,18 @@ export class Mob {
       const diff = Math.atan2(Math.sin(ty - this.yaw), Math.cos(ty - this.yaw));
       this.yaw += Math.sign(diff) * Math.min(Math.abs(diff), rate * dt);
     };
+    // EN-02: a lurker roused some other way (a packmate's alarm) comes up at once
+    if (this.under && this.state !== "idle") {
+      this.under = false;
+      this.riseT = 0;
+    }
     switch (this.state) {
       case "idle": {
         if (this.wild) {
           [want, wantX, wantZ] = this.wildStep(dt, face);
           break;
         }
+        if (this.ai.lurk > 0 && ff("perception") && this.lurk(dt, p, d, sameZone, face)) break;
         if (this.ai.patrol > 0 && ff("perception")) {
           [want, wantX, wantZ] = this.walkBeat(dt, face);
         } else {
@@ -1858,7 +1919,8 @@ export class Mob {
           wantZ = this.wz - this.z;
           face(this.wx, this.wz, 3);
         }
-        if (sameZone && this.notices(p, d, noticeRange(this.ai, cfg.aggro, ZONES[this.zone].indoor ? undefined : this.env.sky))) {
+        if (sameZone && (this.risen || this.notices(p, d, noticeRange(this.ai, cfg.aggro, ZONES[this.zone].indoor ? undefined : this.env.sky)))) {
+          this.risen = false;
           if (cfg.flees) {
             this.state = "flee";
             this.t = 5;
@@ -2163,6 +2225,7 @@ export class Mob {
   animate(dt: number) {
     const g = this.rig.group;
     g.position.set(this.x, this.state === "dead" && this.deadT > 3.5 ? g.position.y : this.y, this.z);
+    if (this.under) g.position.y -= lurkDepth(true, this.riseT, this.cfg.height);
     g.rotation.y = this.yaw;
     // CB-05: lean away from the blow, over whatever pose the foe is in (cleared the moment it ends)
     if (this.react) {

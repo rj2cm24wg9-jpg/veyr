@@ -42,9 +42,11 @@ export type Profile = {
   night: number;
   /** EN-02: the radius (m) of the beat it walks about its post when at rest; 0 = it idles about its post as before */
   patrol: number;
+  /** EN-02: waits sunk in mud or water until its prey is this close (m), then rises after a bubbling tell; 0 = never */
+  lurk: number;
 };
 
-const BASE: Profile = { assess: 0.15, standoff: 0.85, circle: false, backoff: false, maxAttackers: 2, retreatAt: 0, outnumbered: false, personal: 0.8, opportunist: 0, ambush: 0, regroup: false, follows: [], morale: "rout", night: 1, patrol: 0 };
+const BASE: Profile = { assess: 0.15, standoff: 0.85, circle: false, backoff: false, maxAttackers: 2, retreatAt: 0, outnumbered: false, personal: 0.8, opportunist: 0, ambush: 0, regroup: false, follows: [], morale: "rout", night: 1, patrol: 0, lurk: 0 };
 const P = (o: Partial<Profile>): Profile => ({ ...BASE, ...o });
 
 /** Aggressive but not reckless: presses, circles, gives way when hurt. */
@@ -70,11 +72,11 @@ export const PROFILES: Record<string, Profile> = {
   redcap: HEAVY,
   warlord: P({ ...HEAVY, assess: 0.45, maxAttackers: 2 }),
   boar: P({ assess: 0.3, standoff: 1, backoff: true, maxAttackers: 2, personal: 1.3 }),
-  drowned: RELENTLESS,
+  drowned: P({ ...RELENTLESS, lurk: 6 }),
   zombie: P({ ...RELENTLESS, follows: ["necromancer"], morale: "falter", night: 1.3 }),
   skeleton: P({ ...RAIDER, retreatAt: 0, outnumbered: false, regroup: false, follows: ["necromancer"], morale: "falter", night: 1.3, patrol: 5 }),
   crypt_dead: P({ assess: 0.4, standoff: 0.95, backoff: true, maxAttackers: 2, night: 1.3 }),
-  croc: AMBUSH,
+  croc: P({ ...AMBUSH, lurk: 6 }),
   wolf: PACK_BEAST,
   hound: PACK_BEAST,
   blackwolf: P({ ...PACK_BEAST, retreatAt: 0 }),
@@ -308,4 +310,40 @@ export const CHASE_REACH = 1.5;
 export function patrolPoint(hx: number, hz: number, r: number, i: number, phase: number): [number, number] {
   const a = phase + ((((i % 4) + 4) % 4) * Math.PI) / 2;
   return [hx + Math.sin(a) * r, hz + Math.cos(a) * r];
+}
+
+/**
+ * EN-02 ambush: a lurker's rise. Bubbles and a gurgle for RISE_TELL seconds while it is still under, then it surfaces over
+ * RISE_UP seconds; only then may it move or strike (Gameplay design 13.5: a 1 s bubble tell before rising).
+ */
+export const RISE_TELL = 1;
+export const RISE_UP = 0.35;
+export const RISE_T = RISE_TELL + RISE_UP;
+/** How far below its footing a lurker sits, given the seconds left of its rise (0 = risen, or never sunk when `under` is false). */
+export function lurkDepth(under: boolean, riseLeft: number, height: number): number {
+  const full = height + 0.15;
+  if (!under) return 0;
+  if (riseLeft <= 0 || riseLeft > RISE_UP) return full;
+  return full * (riseLeft / RISE_UP);
+}
+
+/**
+ * EN-02: line-of-sight checks are shared out a frame at a time. Each frame (one `now`) gives `perFrame` checks; a foe that
+ * finds none left keeps its last answer and asks again next frame, so a crowd never costs more than the budget.
+ */
+export const LOS_PER_FRAME = 12;
+export function losBudget(perFrame = LOS_PER_FRAME) {
+  let frame = NaN;
+  let used = 0;
+  return {
+    take(now: number): boolean {
+      if (now !== frame) {
+        frame = now;
+        used = 0;
+      }
+      if (used >= perFrame) return false;
+      used++;
+      return true;
+    },
+  };
 }

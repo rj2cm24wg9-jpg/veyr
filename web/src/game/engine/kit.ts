@@ -885,6 +885,12 @@ export class Batch {
     }
     g.geos.push(prep(geo));
   }
+  /** every piece added so far, in world space (for builders that test new pieces against placed ones) */
+  pieces(): THREE.BufferGeometry[] {
+    const out: THREE.BufferGeometry[] = [];
+    for (const g of this.groups.values()) out.push(...g.geos);
+    return out;
+  }
   build(parent: THREE.Object3D) {
     const out: THREE.Mesh[] = [];
     for (const [key, g] of this.groups) {

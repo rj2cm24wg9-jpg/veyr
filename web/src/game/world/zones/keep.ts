@@ -147,12 +147,20 @@ export function buildKeep(env: ZoneEnv): ZoneBuild {
 
   // ------------------------------------------------------------ building kit
   const floor = (x0: number, x1: number, z0: number, z1: number, color = 0x5a5a60, y = 0) => {
-    put(ctx, "flagstone", boxUV(x1 - x0, 0.4, z1 - z0, 3, 3), F((x0 + x1) / 2, (z0 + z1) / 2, 0, y), 0, -0.2, 0, 0, 0, 0, new THREE.Color(color).multiplyScalar(1.75).getHex(), false);
+    put(ctx, "flagstone", own(boxUV(x1 - x0, 0.4, z1 - z0, 3, 3), -1), F((x0 + x1) / 2, (z0 + z1) / 2, 0, y), 0, -0.2, 0, 0, 0, 0, new THREE.Color(color).multiplyScalar(1.75).getHex(), false);
   };
   const ceil = (x0: number, x1: number, z0: number, z1: number, h: number) => {
-    put(ctx, "stoneDark", boxUV(x1 - x0 + 1, 0.6, z1 - z0 + 1, 3, 3), F((x0 + x1) / 2, (z0 + z1) / 2, 0, h), 0, 0.3, 0, 0, 0, 0, 0x2a2a30, false);
-    for (let z = z0 + 2; z < z1 - 0.5; z += 4) put(ctx, "stoneDark", boxUV(x1 - x0, 0.5, 0.6, 2, 1), F((x0 + x1) / 2, z, 0, h), 0, -0.25, 0, 0, 0, 0, 0x34343a, false);
+    put(ctx, "stoneDark", own(boxUV(x1 - x0 + 1, 0.6, z1 - z0 + 1, 3, 3), -1), F((x0 + x1) / 2, (z0 + z1) / 2, 0, h), 0, 0.3, 0, 0, 0, 0, 0x2a2a30, false);
+    for (let z = z0 + 2; z < z1 - 0.5; z += 4) put(ctx, "stoneDark", own(boxUV(x1 - x0, 0.5, 0.6, 2, 1), -1), F((x0 + x1) / 2, z, 0, h), 0, -0.25, 0, 0, 0, 0, 0x34343a, false);
   };
+  // Buttress piers break the long walls into bays. A wall only proposes them: they are placed at the finish,
+  // where each one that would touch a banner, sconce, rack, door or a meeting wall is left out.
+  type PierSpot = { f: Frame; lx: number; side: number; h: number; t: number; wall: number };
+  const pierSpots: PierSpot[] = [];
+  /** pieces that never block a pier: floors and ceilings, and each wall's own stone (by wall number) */
+  const ownerOf = new Map<THREE.BufferGeometry, number>();
+  let wallN = 0;
+  const own = <G extends THREE.BufferGeometry>(g: G, owner: number) => (ownerOf.set(g, owner), g);
   /** A wall from local (x0,z0) to (x1,z1): a black plinth, black stone, crenels when it meets the sky. */
   const wall = (x0: number, z0: number, x1: number, z1: number, h: number, o: { y0?: number; crenel?: boolean; on?: () => boolean; t?: number } = {}) => {
     const len = Math.hypot(x1 - x0, z1 - z0);
@@ -163,13 +171,19 @@ export function buildKeep(env: ZoneEnv): ZoneBuild {
     const cx = (x0 + x1) / 2;
     const cz = (z0 + z1) / 2;
     const f = F(cx, cz, rot, y0);
-    put(ctx, "stoneDark", boxUV(len + 0.02, 1.0, t + 0.12, 2, 1), f, 0, 0.5, 0, 0, 0, 0, C.blacker);
-    put(ctx, "stoneDark", boxUV(len, h - 1.0, t, 2.6, 2.6), f, 0, 1.0 + (h - 1.0) / 2, 0, 0, 0, 0, C.black);
+    const w = ++wallN;
+    put(ctx, "stoneDark", own(boxUV(len + 0.02, 1.0, t + 0.12, 2, 1), w), f, 0, 0.5, 0, 0, 0, 0, C.blacker);
+    put(ctx, "stoneDark", own(boxUV(len, h - 1.0, t, 2.6, 2.6), w), f, 0, 1.0 + (h - 1.0) / 2, 0, 0, 0, 0, C.black);
     // a wet streak band at mid height and a string course
-    put(ctx, "stoneDark", boxUV(len + 0.02, 0.22, t + 0.14, 2, 1), f, 0, Math.min(h - 0.4, 4.2), 0, 0, 0, 0, 0x202024);
+    put(ctx, "stoneDark", own(boxUV(len + 0.02, 0.22, t + 0.14, 2, 1), w), f, 0, Math.min(h - 0.4, 4.2), 0, 0, 0, 0, 0x202024);
     if (o.crenel) {
       const n = Math.max(1, Math.floor(len / 2.2));
-      for (let k = 0; k < n; k++) put(ctx, "stoneDark", boxUV(1.1, 1.2, t, 1, 1), f, -len / 2 + (len / n) * (k + 0.5), h + 0.6, 0, 0, 0, 0, C.black);
+      for (let k = 0; k < n; k++) put(ctx, "stoneDark", own(boxUV(1.1, 1.2, t, 1, 1), w), f, -len / 2 + (len / n) * (k + 0.5), h + 0.6, 0, 0, 0, 0, C.black);
+    }
+    // tall fixed walls propose a pier every ~5 m on both faces, clear of the wall's ends
+    if (h >= 10 && !o.on && len >= 7) {
+      const n = Math.round(len / 5);
+      for (let k = 1; k < n; k++) for (const side of [-1, 1]) pierSpots.push({ f, lx: -len / 2 + (len * k) / n, side, h, t, wall: w });
     }
     col.box(X + cx, cz, len, t, rot, o.on);
   };
@@ -911,6 +925,41 @@ export function buildKeep(env: ZoneEnv): ZoneBuild {
   }
 
   // ------------------------------------------------------------ finish
+  // the piers: test each against everything already placed (props, banners, doors, other walls) and keep the clear ones
+  {
+    const PIER_D = 0.24;
+    const blockers: THREE.Box3[] = [];
+    const add = (b: THREE.Box3) => {
+      const sz = b.getSize(new THREE.Vector3());
+      // decals lying on the floor never block; the sky dome and other huge shells are not props
+      if (sz.y < 0.06 || sz.x > 60 || sz.z > 60) return;
+      blockers.push(b);
+    };
+    const ownerBox = new Map<THREE.Box3, number>();
+    for (const g of [...batch.pieces(), ...bannerGeos]) {
+      const owner = ownerOf.get(g);
+      if (owner === -1) continue;
+      if (!g.boundingBox) g.computeBoundingBox();
+      const b = g.boundingBox!.clone();
+      if (owner !== undefined) ownerBox.set(b, owner);
+      add(b);
+    }
+    root.updateMatrixWorld(true);
+    for (const c of root.children) if (c.userData.cat !== "sky" && c.userData.cat !== "fx") add(new THREE.Box3().setFromObject(c));
+    const corner = new THREE.Vector3();
+    for (const p of pierSpots) {
+      const z0 = p.side * (p.t / 2 - 0.05);
+      const z1 = p.side * (p.t / 2 + PIER_D + 0.25);
+      const box = new THREE.Box3();
+      for (const x of [p.lx - 0.8, p.lx + 0.8]) for (const y of [0.05, p.h - 0.2]) for (const z of [z0, z1]) box.expandByPoint(corner.copy(p.f.at(x, y, z)));
+      if (blockers.some((b) => ownerBox.get(b) !== p.wall && b.intersectsBox(box))) continue;
+      const zc = p.side * (p.t / 2 + PIER_D / 2);
+      put(ctx, "stoneDark", boxUV(0.95, p.h - 1.2, PIER_D, 1, 2.6), p.f, p.lx, 1.0 + (p.h - 1.2) / 2, zc, 0, 0, 0, 0x6a6a72);
+      put(ctx, "stoneDark", boxUV(1.25, 1.3, PIER_D + 0.12, 1, 1), p.f, p.lx, 0.65, p.side * (p.t / 2 + (PIER_D + 0.12) / 2), 0, 0, 0, C.blacker);
+      // a sloped weathering where the pier steps back
+      put(ctx, "stoneDark", boxUV(1.25, 0.3, 0.32, 1, 1), p.f, p.lx, 1.38, p.side * (p.t / 2 + PIER_D + 0.02), p.side * -0.6, 0, 0, 0x46464e, false);
+    }
+  }
   if (bannerGeos.length) {
     const m = new THREE.Mesh(merge(bannerGeos), new THREE.MeshLambertMaterial({ map: keepBannerTex(), side: THREE.DoubleSide, vertexColors: true, alphaTest: 0.4 }));
     m.castShadow = true;

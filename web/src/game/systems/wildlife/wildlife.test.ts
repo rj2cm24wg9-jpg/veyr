@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CATCH, GUARD, RUSH, STALK, WILD_STATES, apt, danger, enter, isCalm, makeBrain, noise, readWildSnap, think, wildSnap, type Brain, type Senses, type Threat } from "./brain.ts";
+import { CATCH, GUARD, RUSH, STALK, WILD_STATES, apt, bedding, danger, enter, isCalm, makeBrain, noise, hungerRate, readWildSnap, sightIn, think, wildSnap, type Brain, type Senses, type Threat } from "./brain.ts";
 import { HABITATS, HARVEST, PROFILES, SERVER_CLAIM_SECONDS, SPECIES, WILD_LIMITS, cadence, isWild, type Species } from "./species.ts";
 import { admit, fits, place, respawnDelay, unseen, type Ground } from "./habitat.ts";
 import { Carcasses, emitHarvest, onHarvest, roll } from "./harvest.ts";
@@ -522,4 +522,66 @@ test("living: the new states are appended to the network order, never inserted",
   assert.deepEqual(WILD_STATES.slice(0, 9), ["idle", "graze", "wander", "alert", "investigate", "flee", "hunt", "attack", "rest"]);
   assert.deepEqual(WILD_STATES.slice(9), ["stalk", "feed"]);
   assert.equal(isCalm("stalk"), false, "a stalking wolf updates every frame");
+});
+
+// ------------------------------------------------------------------ LIVING-02: night and weather
+
+test("LIVING-02: prey see less far in the dark, a wolf does not, and foul weather shortens every animal's sight", () => {
+  assert.equal(sightIn(30, false), 30);
+  assert.equal(sightIn(30, true, 1), 30);
+  assert.ok(Math.abs(sightIn(30, false, 1) - 19.5) < 1e-9);
+  assert.ok(Math.abs(sightIn(30, true, 0, 1) - 21) < 1e-9);
+  assert.ok(sightIn(30, false, 1, 1) < sightIn(30, false, 1, 0));
+  // never blind: the worst sky still leaves an animal some sight
+  assert.ok(sightIn(30, false, 1, 1) > 30 * 0.4);
+});
+
+test("LIVING-02: a wolf grows hungry twice as fast at night", () => {
+  assert.equal(hungerRate(), 1);
+  assert.equal(hungerRate(1), 2);
+  const day = makeBrain("wolf", seq(3));
+  const night = makeBrain("wolf", seq(3));
+  day.hunger = night.hunger = 100;
+  think(day, senses(), 1, seq(5));
+  think(night, senses({ dark: 1 }), 1, seq(5));
+  assert.equal(day.hunger, 99);
+  assert.equal(night.hunger, 98);
+});
+
+test("LIVING-02: calm prey bed down at night and shelter from foul weather; a fair day changes nothing", () => {
+  assert.equal(bedding(senses()), null);
+  assert.equal(bedding(senses({ dark: 0.5, foul: 0.4 })), null);
+  assert.equal(bedding(senses({ dark: 1 }))?.why, "bedded down");
+  assert.equal(bedding(senses({ dark: 1, foul: 0.9 }))?.why, "sheltering");
+  const rests = (o: Partial<Senses>) => {
+    let n = 0;
+    for (let seed = 1; seed <= 60; seed++) {
+      const r = seq(seed);
+      const b = makeBrain("deer", r);
+      enter(b, "idle", 0, "test");
+      think(b, senses(o), 0.5, r);
+      if (b.state === "rest") n++;
+    }
+    return n;
+  };
+  const day = rests({});
+  const night = rests({ dark: 1 });
+  const storm = rests({ foul: 1 });
+  assert.ok(night > day + 10, `night ${night} vs day ${day}`);
+  assert.ok(storm > night, `storm ${storm} vs night ${night}`);
+});
+
+test("LIVING-02: a bedded animal still runs from a hunter, and a wolf never beds down for the weather", () => {
+  const r = seq(11);
+  const deer = makeBrain("deer", r);
+  enter(deer, "rest", 30, "bedded down");
+  for (let i = 0; i < 12 && deer.state !== "flee"; i++) think(deer, senses({ dark: 1, threat: at(4, 6) }), 0.5, r);
+  assert.equal(deer.state, "flee");
+  for (let seed = 1; seed <= 40; seed++) {
+    const rr = seq(seed);
+    const w = makeBrain("wolf", rr);
+    enter(w, "idle", 0, "test");
+    think(w, senses({ dark: 1, foul: 1 }), 0.5, rr);
+    assert.ok(w.why !== "sheltering" && w.why !== "bedded down");
+  }
 });

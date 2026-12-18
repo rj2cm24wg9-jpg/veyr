@@ -50,6 +50,8 @@ export const NPCS: NpcDef[] = [
   {
     id: "tanic", name: "Tanic", role: "Workshop lane",
     look: { skin: 0xe2c8b0, hair: 0x5a3a22, hairStyle: "tied", shirt: 0xcdbba6, coat: 0x3a3430, coatLong: true, trousers: 0x2e2a26, boots: 0x231d18, height: 1.98, frame: 0.95, pin: true, belt: 0x231d18 },
+    // TANIC-01: Meshy skin, rigged in Blender for free; Walking/Idle_11/Talk are retargeted onto it at load
+    meshyBody: { url: "/models/shared_npc_tanic_a.glb", walk: "Walking", run: "Running", idle: "Idle_11", talk: "Talk" },
     stops: [{ x: -6.2, z: 9.5, wait: 14, act: "none", face: 1.6 }, { x: -6.6, z: 12.2, wait: 8, act: "talk", face: 1.2 }, { x: -3.2, z: 4.8, wait: 6, act: "none", face: 0.4 }],
     night: "stay",
     speed: 1.1,

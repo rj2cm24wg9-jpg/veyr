@@ -89,7 +89,10 @@ try {
   await talkAtMarker(await expect(/Speak to Mara/, "pick made"));
   await expect(/Bring Mara four copper/, "Mara's errand taken");
   await give("mat_copper", 4);
-  await talkAtMarker(await obj());
+  // with four in the bag the marker moves from the copper veins to Mara
+  const paid = await until(async () => { const o = await obj(); return /4\/4/.test(o.sub) ? o : false; }, { timeout: 20000, every: 250 });
+  assert.ok(paid, `the objective counts the copper (it reads "${(await obj()).sub}")`);
+  await talkAtMarker(paid);
 
   const sword = await expect(/Gather for a Copper Sword/, "Mara paid");
   assert.ok(sword.level >= 3, "level 3 by now, as the forge asks");

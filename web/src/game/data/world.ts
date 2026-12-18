@@ -42,6 +42,12 @@ export const MOB_LOOT: Record<string, [string, number, number][]> = {
 /** Placed enemies: [key, kind, x, z, zone]. Keys are stable forever (the server remembers deaths by key). */
 export type Spawn = [key: string, kind: string, x: number, z: number, zone: ZoneId];
 
+/** The kinds of foe that can drop any of these items (`a|b` as quest steps write them). */
+export function lootKinds(items: string): string[] {
+  const want = items.split("|");
+  return Object.keys(MOB_LOOT).filter((kind) => MOB_LOOT[kind].some(([id]) => want.includes(id)));
+}
+
 export const MOB_SPAWNS: Spawn[] = [
   // Hearthfen and the Giant Forest
   ["w1", "wolf", 14, 58, "over"], ["w2", "wolf", -18, 62, "over"], ["w3", "wolf", 16, 82, "over"], ["w4", "wolf", 21, 86, "over"], ["w5", "wolf", 22, 79, "over"],

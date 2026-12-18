@@ -8,6 +8,11 @@
 - Nothing earned is lost. A character synced before this hands its burns, gathers and arrows over once, taken only where they are higher than the realm's own. An older game client is not mistaken for that hand-over. On a realm still running older SQL, the device's own counts stand as before.
 - Live realms need `web/server/migrations/MARKS-02_realm_marks.sql` (generated, safe to run twice).
 
+### Hearthfen hears what you did (NPC-03)
+
+- Hearthfen's people now have news of each boss you put down: Mara, Old Penn, Captain Bramble, Sera, Corrin, and Harl, Edda and Old Mabry each say something about the latest one (Cookie, the Warden Bram, Boe, the Black Knight, the Grave King), once, before their usual line. Before, the village said the same things however far you had gone.
+- Walk up to someone holding a boss's weapon (Cookie's Blade or Pickaxe, Smacko, Bram's Thorn Maul, the Heartwood Hatchet, Finlay's Longsword, the Grave King's Blade, the Crownbreaker Axe, the Soulbreaker Pickaxe) and they notice it once: "Is that Cookie's? Put it away, the children will see." The children and Tanic do not.
+
 ### After the Grave King, the quest line still says something
 
 - With the main road walked and no one offering work, the quest tracker used to go empty. Now, if Bram still stands in the Giant Forest, it points you at him (optional, and it says so). Once he is down too, it says the Grave King is dust and the road goes on in a later chapter.

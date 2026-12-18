@@ -35,7 +35,7 @@ import { buriedProgress, resolveKillerName, resolveWakeTarget, type BuriedProgre
 import { LEVEL_XP, armourCut, levelOf, statsFor } from "./data/progression.ts";
 import { QUEST_BY_ID, type QuestStep } from "./data/quests.ts";
 import { SELL_RATE, SHOPS } from "./data/shops.ts";
-import { autoStarts, carriesOn, followed, hostedQuestCatalogue, isActive, isDone, journal, levelWarning, nextWork, npcBusiness, questOpen, readyToStep, tracked, type JournalEntry, type QuestBook, type QuestCtx } from "./systems/quests.ts";
+import { autoStarts, carriesOn, followed, hostedQuestCatalogue, isActive, isDone, journal, levelWarning, nextWork, npcBusiness, OPTIONAL_BOSSES, questOpen, readyToStep, roadDone, tracked, type JournalEntry, type QuestBook, type QuestCtx } from "./systems/quests.ts";
 import { HEAL_FULL, LOAD_LIMIT, addItem, canMine, chopSeconds, consume, countOf, craftList, equip, equipped, gatherFits, gateOpen, holdsEdge, grantUniques, isHeal, item, packLoad, recipeHint, recipeLevel, roomFor, strikeDamage, tryCraft, type Stack, uidMinter } from "./rules";
 import { HOTBAR_SIZE, assignHotbarSlot, clearHotbarSlot, decodeHotbarAssignment, deriveHotbar, encodeHotbarAssignment, reconcileHotbar, resolveHotbarSlot, stowedWeaponId } from "./systems/hotbar";
 import { Audio } from "./engine/audio";
@@ -86,6 +86,7 @@ import { Crowd, CROWD_BUDGET, crowdSpots } from "./play/crowd";
 import { setNpcRenderer } from "./engine/npcdress";
 import { KINGDOM_NPCS } from "./world/zones/kingdom_npcs";
 import { MIRE_NPCS } from "./world/zones/mire_npcs";
+import { WASTE_NPCS } from "./world/zones/waste_npcs";
 import { RemotePlayer, type NetPlayer } from "./play/remote";
 import { weaponModel } from "./play/weapons";
 import type { BossJson, CharacterJson, EnterJson, HeartbeatJson, QuestJson, Realm, StackJson } from "../net/realm";
@@ -131,7 +132,7 @@ import { REAL_SKIN_URL, RealSkin, realSkinOn } from "./engine/realskin";
 // ------------------------------------------------------------------ public types
 
 /** Every quest giver's name and home zone, for pointing at one whose zone is not built yet. */
-const NPC_HOMES = new Map<string, NpcDef>([...NPCS, ...KINGDOM_NPCS, ...MIRE_NPCS].map((d) => [d.id, d]));
+const NPC_HOMES = new Map<string, NpcDef>([...NPCS, ...KINGDOM_NPCS, ...MIRE_NPCS, ...WASTE_NPCS].map((d) => [d.id, d]));
 
 import type { Look } from "./look.ts";
 export type { Look };
@@ -1958,6 +1959,22 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     return { text: "", sub: "", at: null };
   }
 
+  /**
+   * The main road is walked and nobody has work: say so rather than go blank. A boss no quest names (Bram) that
+   * still stands in this world is the one thing left to point at; with none, the chapter is done.
+   */
+  function afterRoad(): { text: string; sub: string; at: THREE.Vector3 | null } {
+    if (!roadDone(quests, questContent())) return { text: "", sub: "", at: null };
+    const id = OPTIONAL_BOSSES.find((b) => !worldFlags[BOSSES[b].flag]);
+    if (id) {
+      const b = BOSSES[id];
+      const at = b.zone === P.zone ? new THREE.Vector3(ZONES[b.zone].ox + b.x, 0, b.z) : wayTo(b.zone);
+      return { text: `Face ${b.name.split(",")[0]}`, sub: `${ZONES[b.zone].name} · ${b.title} Not needed for the road.`, at };
+    }
+    const king = isDone(quests, "q_wasteland");
+    return { text: king ? "The Grave King is dust" : "The main road is walked", sub: "The road goes on in a later chapter. Until then the realm is yours to roam.", at: null };
+  }
+
   /** Where a quest giver lives and stands now (loaded zones), or just their home zone. */
   function giverAt(id: string): { name: string; zone: ZoneId; at: THREE.Vector3 | null } | null {
     const n = npcs.find((x) => x.def.id === id);
@@ -1973,7 +1990,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
    */
   function betweenQuests(): { text: string; sub: string; at: THREE.Vector3 | null } {
     const w = nextWork(quests, questCtx(), (id) => giverAt(id)?.zone ?? null);
-    if (!w) return { text: "", sub: "", at: null };
+    if (!w) return afterRoad();
     if (w.kind === "auto") return { text: w.step.text, sub: w.step.sub, at: stepTarget(w.step) };
     const g = giverAt(w.quest.giver);
     const who = g?.name ?? "the quest giver";
@@ -7305,7 +7322,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         }
         reward = def.rewards.map(([rid]) => ({ id: rid, name: item(rid).name, desc: DESCRIPTIONS[rid] ?? "" }));
         rewardBoss = id;
-        if (mode === "play" || MENU_MODES.includes(mode)) mode = "reward";
+        // a talk is never cut short: its end may take a quest (talkTo), so the prize waits for it
+        if (mode === "play" || (MENU_MODES.includes(mode) && mode !== "talk")) mode = "reward";
         else rewardWaiting = true;
         audio.reward();
       } else say(prize ? `${def.name} falls again in this world.` : `${def.name} is defeated.`);
@@ -8056,6 +8074,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     for (const id of autoStarts(quests, level, ctx.content)) questCall(id, "start");
     if (carryOn) {
       const c = carryOn;
+      // a prize screen that waited for the talk does not run the clock down
+      if (mode === "reward") c.until = performance.now() + 8000;
       const st = quests[c.quest];
       if (performance.now() > c.until || !st || st.done || st.s > c.step || c.npc.zone !== P.zone || Math.hypot(c.npc.x - P.x, c.npc.z - P.z) > 6) carryOn = null;
       else if (st.s === c.step && mode === "play") {
@@ -9001,7 +9021,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           }
         : null,
     refresh: () => {
-      if (online) void online.realm.character(online.charId).then((c) => setItems(c.items));
+      // test hook: take the saved character as it now stands (bag, level, quest book)
+      if (online)
+        void online.realm.character(online.charId).then((c) => {
+          setItems(c.items);
+          applyChar(c, false);
+        });
     },
     perfLog: (seconds = 60, download = true) => perfHud.log(seconds, download),
     perfSample: () => ({ ...perfHud.sample(), downgrades: perfHud.downgrades() }),

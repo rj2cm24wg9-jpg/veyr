@@ -15,7 +15,7 @@ function withStore<T>(store: Record<string, string>, fn: () => T): T {
 }
 
 test("accepted flags are on with nothing stored, and a stored 0 turns one off", () => {
-  assert.deepEqual([...ACCEPTED], ["poise", "reacts", "riposte", "movesets"]);
+  assert.deepEqual([...ACCEPTED], ["poise", "reacts", "riposte", "movesets", "cb09"]);
   withStore({}, () => {
     assert.equal(ff("poise"), true);
     assert.equal(ff("reacts"), true);

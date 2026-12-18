@@ -35,7 +35,7 @@ test("the bow and staff files are within budget, stand on +Y with the foot at 0,
 
 test("the held entries map their item ids, the bow in the left hand", () => {
   const [bow, staff] = WEAPONS03;
-  assert.deepEqual(bow.itemIds, ["wpn_hunting_bow", "wpn_oak_longbow", "wpn_horn_recurve", "wpn_ironwood_warbow", "wpn_ember_bow"]);
+  assert.deepEqual(bow.itemIds, ["wpn_hunting_bow"]); // the higher bows have their own models (WEAPONS04)
   assert.deepEqual(staff.itemIds, ["wpn_ash_staff"]);
   assert.equal(resolveWeapons01Held({ id: "wpn_hunting_bow" }), bow);
   assert.equal(resolveWeapons01Held({ id: "wpn_ash_staff" }), staff);

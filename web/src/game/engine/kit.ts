@@ -318,8 +318,8 @@ export class ChunkBatch implements Cullable {
 export type TreeKind = "oak" | "beech" | "pine" | "giant" | "young";
 export type TreeGeo = { trunk: THREE.BufferGeometry; leaves: THREE.BufferGeometry; whole: THREE.BufferGeometry; /** PERF-04: same tree with half the leaf cards at 1.4x size, for Low-tier far chunks */ far: THREE.BufferGeometry; height: number; radius: number };
 
-function limb(r0: number, r1: number, len: number, segs = 6) {
-  const g = new THREE.CylinderGeometry(r1, r0, len, segs, 2, true);
+function limb(r0: number, r1: number, len: number, segs = 6, rings = 2) {
+  const g = new THREE.CylinderGeometry(r1, r0, len, segs, rings, true);
   g.translate(0, len / 2, 0);
   return g;
 }
@@ -387,6 +387,8 @@ export function treeGeo(kind: TreeKind, seed: number): TreeGeo {
   const r = rng(seed * 977 + kind.length * 13);
   const bark = kind === "beech" ? new THREE.Color(0xd8d0c0) : new THREE.Color(0x8a7a66);
   const parts: THREE.BufferGeometry[] = [];
+  /** PERF-06: the far LOD's own wood: the same trunk and boughs with fewer sides and no roots (none of it takes a number from `r`) */
+  const farParts: THREE.BufferGeometry[] = [];
   const clusters: { x: number; y: number; z: number; rad: number }[] = [];
   let H = 12;
   let R = 0.5;
@@ -414,6 +416,9 @@ export function treeGeo(kind: TreeKind, seed: number): TreeGeo {
   const trunk = limb(R, R * (kind === "pine" ? 0.15 : 0.55), trunkTop, kind === "giant" ? 12 : 7);
   place(trunk, 0, 0, 0, lean, 0, lean);
   parts.push(aoTint(trunk, bark, 0, trunkTop, 0.5));
+  const farTrunk = limb(R, R * (kind === "pine" ? 0.15 : 0.55), trunkTop, kind === "giant" ? 6 : 4, 1);
+  place(farTrunk, 0, 0, 0, lean, 0, lean);
+  farParts.push(aoTint(farTrunk, bark, 0, trunkTop, 0.5));
   if (kind !== "young" && kind !== "pine") {
     const roots = kind === "giant" ? 7 : 4;
     for (let i = 0; i < roots; i++) {
@@ -455,9 +460,14 @@ export function treeGeo(kind: TreeKind, seed: number): TreeGeo {
         const len = Math.hypot(cx, cy - trunkTop * 0.8, cz);
         const br = limb(R * 0.42, R * 0.12, len, 5);
         const dir = new THREE.Vector3(cx, cy - trunkTop * 0.8, cz).normalize();
-        br.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir));
+        const turn = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+        br.applyQuaternion(turn);
         br.translate(0, trunkTop * 0.8, 0);
         parts.push(aoTint(br, bark, trunkTop * 0.6, H, 0.7));
+        const fb = limb(R * 0.42, R * 0.12, len, 3, 1);
+        fb.applyQuaternion(turn);
+        fb.translate(0, trunkTop * 0.8, 0);
+        farParts.push(aoTint(fb, bark, trunkTop * 0.6, H, 0.7));
       }
     }
     clusters.push({ x: 0, y: H * 0.86, z: 0, rad: spread * 0.8 + 0.5 });
@@ -467,14 +477,21 @@ export function treeGeo(kind: TreeKind, seed: number): TreeGeo {
   const cardSize = kind === "giant" ? 6.5 : kind === "pine" ? 3.0 : kind === "young" ? 2.0 : 3.6;
   const cards = kind === "giant" ? 18 : kind === "pine" ? 4 : kind === "young" ? 7 : 11;
   const quad = ATLAS[kind === "giant" || kind === "young" ? "oak" : kind];
-  const leaves = crown(r, clusters, cards, cardSize, top.setY((trunkTop + H) / 2), hue, quad, true);
+  // PERF-06: on Low the near crown has about 0.7x the cards, each larger so the leaf cover is about the same
+  // (pines 3 of 4 at 1.15x, the rest 0.7x at 1.2x); `r` is not used after it
+  const nearCards = !lowTier() ? cards : kind === "pine" ? 3 : Math.ceil(cards * 0.7);
+  const nearSize = !lowTier() ? cardSize : cardSize * (kind === "pine" ? 1.15 : 1.2);
+  const leaves = crown(r, clusters, nearCards, nearSize, top.setY((trunkTop + H) / 2), hue, quad, true);
   const trunkGeo = merge(parts);
   const tuv = trunkGeo.getAttribute("uv");
   for (let i = 0; i < tuv.count; i++) tuv.setXY(i, 0.012, 0.012);
   const whole = merge([trunkGeo, leaves]);
   // PERF-04: far LOD. A second crown from its own generator (so `leaves` above is unchanged): half the cards, 1.4x the size.
   const farLeaves = crown(rng(seed * 331 + kind.length * 7), clusters, Math.max(2, Math.ceil(cards / 2)), cardSize * 1.4, top, hue, quad, true);
-  const far = merge([trunkGeo, farLeaves]);
+  const farTrunkGeo = merge(farParts);
+  const ftuv = farTrunkGeo.getAttribute("uv");
+  for (let i = 0; i < ftuv.count; i++) ftuv.setXY(i, 0.012, 0.012);
+  const far = merge([farTrunkGeo, farLeaves]);
   return { trunk: trunkGeo, leaves, whole, far, height: H, radius: R };
 }
 

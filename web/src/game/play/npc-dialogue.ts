@@ -147,3 +147,20 @@ export function villagerTalk(
   if (line) out.push(line);
   return out;
 }
+
+/**
+ * NPC-03: once per thing, per speaker. Returns true the first time `thing` is put to this speaker under `topic`
+ * (a boss they have news of, a weapon they have seen you carry) and false after that.
+ */
+export function firstTime(mem: TalkMemory, key: string, topic: string, thing: string): boolean {
+  const k = `${key}\u0000${topic}`;
+  const m = memoryOf(mem, k);
+  if (m.last === thing) return false;
+  m.last = thing;
+  return true;
+}
+
+/** A stable choice from `set` for this speaker, so the same villager says the same thing about the same weapon. */
+export function speakerPick(key: string, set: readonly string[]): string {
+  return set[hash(key) % set.length];
+}

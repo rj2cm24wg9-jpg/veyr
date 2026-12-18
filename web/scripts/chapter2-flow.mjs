@@ -1,4 +1,4 @@
-// Chapter II, played on the local realm by a real client: down from the Black Keep, Brother Caldus, the
+// Chapter II, played on the local realm by a real client: Finlay falls, then down from the Black Keep, Brother Caldus, the
 // road's dead, the towers, the bone gate, the Dead Citadel and the Grave King's door, reading the objective
 // line and its marker at every beat. The character starts with Chapter I done (the local server's /dev/story helper); talking,
 // fighting and quest steps are the game's own. The Confessor falls by world flag; the king's fight has its own tests.
@@ -50,12 +50,26 @@ try {
   }
   const flag = async (f) => { await stack.dev("flag", { world: (await p.net()).world, flag: f }); await p.V("beat"); };
 
-  // ---- a veteran of Chapter I, at the foot of the Keep
-  await stack.dev("story", { char: p.char, done: QUESTS.filter((q) => !CH2.has(q.id)).map((q) => q.id), xp: 200000 });
+  // ---- a veteran of Chapter I at Finlay's throne, with only his fight left
+  await stack.dev("story", { char: p.char, done: QUESTS.filter((q) => !CH2.has(q.id) && q.id !== "q_keep").map((q) => q.id), at: { q_keep: 3 }, xp: 200000 });
   await stack.dev("give", { char: p.char, def: "wpn_grave_blade", n: 1, equip: true });
-  await flag("finlay");
   await p.V("refresh");
-  await p.teleport("keep", 0, 140);
+  await p.teleport("keep", 0, 100);
+  await expect(/Defeat Finlay/, "at the throne");
+  // Finlay falls by the realm's own boss calls (his fight has its own tests)
+  const HIT = { p_heavy: true, p_fire: false, p_behind: false, p_perched: false, p_dizzy: false };
+  let hit = null;
+  for (let k = 0; k < 300 && !hit?.dead; k++) {
+    hit = await p.rpc("vm_boss_hit", { ...HIT, p_boss: "finlay" });
+    await new Promise((ok) => setTimeout(ok, 265));
+  }
+  assert.ok(hit?.dead, "Finlay falls");
+  await p.clearModals();
+  // the next work is Caldus's, a land away: the objective names him and points at the stair down
+  const down = await expect(/Speak to Brother Caldus/, "Finlay down");
+  assert.match(down.sub, /Undead Wasteland/);
+  assert.ok(down.at && Math.hypot(down.at.x - ZONES.keep.ox, down.at.z - 142) < 12, `the way down is marked at the stair (${JSON.stringify(down.at)})`);
+  await p.teleport("keep", down.at.x - ZONES.keep.ox, down.at.z - 2);
   const r = await p.V("travel", "keep_waste");
   assert.ok(r?.open, `the road down is open (${r?.shut})`);
   assert.ok(await until(async () => (await p.state()).zone === "waste", { timeout: 30000, every: 300 }), "in the Wasteland");
@@ -64,7 +78,8 @@ try {
   // Caldus offers The Grave King where he stands; the talk carries on into the quest's own "find the priest"
   // step, so the player is never told to go down into a land they are in or to find a man they are facing
   await talkAtMarker(await expect(/Speak to Brother Caldus/, "down in the Wasteland"));
-  const carried = await until(async () => (await p.state()).mode === "talk" || /Lay the road/.test((await obj()).text), { timeout: 15000, every: 100 });
+  // Finlay's prize screen, if the realm's word of his fall came during the talk, waits for it and is closed here
+  const carried = await until(async () => { await p.clearModals(); return (await p.state()).mode === "talk" || /Lay the road/.test((await obj()).text); }, { timeout: 15000, every: 100 });
   assert.ok(carried, `the talk carries on by itself (objective "${line(await obj())}")`);
   await until(async () => { if ((await p.state()).mode !== "talk") return true; await p.V("press", "talk"); return false; }, { timeout: 30000, every: 150 });
   await expect(/Lay the road's dead to rest/, "The Grave King taken");
@@ -89,8 +104,31 @@ try {
   await p.teleport("waste", local(rites).x + 1.5, local(rites).z);
   assert.ok(await until(async () => { const h = await p.V("hitMob", "zombie", 400); return h && !h.alive; }, { timeout: 30000, every: 300 }), "a zombie felled");
   assert.ok(await until(async () => /1\/5/.test((await obj()).sub), { timeout: 30000, every: 300 }), "the followed quest counts on the objective line");
-  await follow("Last Rites", /^Following$/);
-  await expect(/Lay the road's dead to rest/, "unfollowed: back on the main road");
+  for (let n = 2; n <= 5; n++) {
+    const z = await until(async () => { const v = await obj(); return /shambling/.test(v.text) && v.at ? v : false; }, { timeout: 60000, every: 500 });
+    assert.ok(z, `zombie ${n} is marked`);
+    await p.teleport("waste", local(z).x + 1.5, local(z).z);
+    assert.ok(await until(async () => { const h = await p.V("hitMob", "zombie", 400); return h && !h.alive; }, { timeout: 30000, every: 300 }), `zombie ${n} felled`);
+    await until(async () => !/shambling/.test((await obj()).text) || new RegExp(`${n}/5`).test((await obj()).sub), { timeout: 30000, every: 300 });
+  }
+  // the hand-ins: while the bag is short the marker points at something that drops the item, not at Caldus;
+  // with enough in the bag it points at Caldus
+  const count = async (def) => (await p.character()).items.filter((i) => i.def === def).reduce((a, i) => a + (i.count ?? i.n ?? 1), 0);
+  const nearCaldus = (o) => Math.hypot(o.at.x - caldus.x, o.at.z - caldus.z) < 4;
+  for (const [def, n, re] of [["mat_tallow", 3, /Bring Caldus tallow/], ["mat_grave_dust", 4, /Bring Caldus grave dust/]]) {
+    const o = await expect(re, `Last Rites asks for ${def}`);
+    const have = await count(def);
+    if (have < n) {
+      assert.ok(o.at && !nearCaldus(o), `short of ${def} (${have}/${n}): the marker points at a source, not at Caldus`);
+      await stack.dev("give", { char: p.char, def, n: n - have });
+      await p.V("refresh");
+    }
+    const ready = await until(async () => { const v = await obj(); return re.test(v.text) && v.at && nearCaldus(v) ? v : false; }, { timeout: 15000, every: 250 });
+    assert.ok(ready, `with ${n} ${def} in the bag the marker points at Caldus`);
+    await talkAtMarker(ready);
+  }
+  assert.ok(await until(async () => (await p.character()).quests.q_last_rites?.done, { timeout: 20000, every: 300 }), "Last Rites done");
+  await expect(/Lay the road's dead to rest/, "Last Rites done: back on the main road");
   await hunt("skeleton", 6, /Lay the road/);
   await expect(/Silence the towers/, "six skeletons down");
   await hunt("necromancer", 2, /Silence the towers/);
@@ -104,7 +142,7 @@ try {
   assert.ok(king.at, "the Grave King step has a marker");
   const errors = p.errors.filter((e) => !/favicon|Failed to load resource/.test(e));
   assert.deepEqual(errors, [], "no page errors during the play-through");
-  assert.deepEqual(seen, ["Speak to Brother Caldus", "Lay the road's dead to rest", "Put down the shambling dead", "Lay the road's dead to rest", "Silence the towers", "Open the bone gate", "Enter the Dead Citadel", "Defeat the Grave King"]);
+  assert.deepEqual(seen, ["Defeat Finlay", "Speak to Brother Caldus", "Speak to Brother Caldus", "Lay the road's dead to rest", "Put down the shambling dead", "Bring Caldus tallow", "Bring Caldus grave dust", "Lay the road's dead to rest", "Silence the towers", "Open the bone gate", "Enter the Dead Citadel", "Defeat the Grave King"]);
   log("PASS", seen.length, "beats:", seen.join(" → "));
 } catch (e) {
   failed = true;

@@ -1,5 +1,21 @@
 # Development log
 
+## CH2-04: Finlay to Caldus, the handover (18 Dec)
+
+- Found by playing from Finlay's throne: once he fell online the objective read "Speak to the quest giver · they have work for you" with no marker. Caldus lives in the Wasteland's zone file, which the objective did not load, so `NPC_HOMES` in `Game.ts` had no entry for him.
+- Caldus's definition moves to `world/zones/waste_npcs.ts` (re-exported from `waste.ts`) and joins `NPC_HOMES`. The objective now reads "Speak to Brother Caldus · The Undead Wasteland" and marks the stair down at the Keep's south end.
+- Second defect, found on the same run: a boss prize that arrived while a talk was open replaced the talk, so the offer's end never ran and the quest was not taken (in a party, someone else's killing blow could do this). The prize now waits for the talk to end, and a quest talk that carries on (`carryOn`) keeps its time while the prize is on screen.
+- `src/game/data/quest-givers.test.ts`: every quest giver and step NPC has a home the objective can find (fails on `q_wasteland` and `q_last_rites` without the fix).
+- Test-only: `/dev/story` takes `at` (quests in hand at a step); the `refresh` test hook applies the saved character (bag, level, quest book), not just the bag. `scripts/chapter2-flow.mjs` now starts at the throne, fells Finlay through `vm_boss_hit`, and follows the marker down: 12 beats.
+- Checked: 1559 tests, 0 fail; tsc; build; check:bundle; seed unchanged; chapter2-flow 12 beats; starter-flow 13 beats.
+
+## CH2-03: short hand-ins point at a source (18 Dec)
+
+- Found by playing Last Rites through: with 1 of 4 grave dust the marker sat on Caldus, so the player was walked back to him empty-handed.
+- `lootKinds(items)` in `data/world.ts` (from `MOB_LOOT`); `stepTarget()` in `Game.ts`: a `give` step whose item count is short points at the nearest node with the item or living foe that drops it in this zone, else the NPC as before.
+- `scripts/chapter2-flow.mjs` plays Last Rites to the end (five zombies, both hand-ins, short and topped up): 10 beats. `scripts/starter-flow.mjs` now waits for the bag to show 4/4 before talking to Mara, since the marker rightly stays on the veins until then (assertions unchanged).
+- Checked: 1558 tests, 0 fail; tsc; build; check:bundle; chapter2-flow 10 beats; starter-flow 13 beats.
+
 ## Combat flags accepted: poise, hit reactions, riposte (17 Dec)
 
 - PR #126 turned `poise` and `reacts` on for everyone (`ACCEPTED` in `web/src/ui/flags.ts`); this change adds `riposte` (CB-04). A stored `veyrmarch.ff.<name>` = "0" turns one off on a device.

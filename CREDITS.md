@@ -114,6 +114,16 @@ Basis: owner's library-plus-Terms policy decision of 11 Dec 2026 14:38 plus Mesh
 | `web/public/models/shared_npc_apprentice_a.glb` | Apprentice at the forest edge (Hearthfen), static |
 ## 3D models — Meshy (CC BY 4.0) — batch MESHY-ENV-01
 
+## 3D models — Meshy (CC BY 4.0) — TANIC-01
+
+Model created with Meshy – CC BY 4.0 License
+
+Basis: the same library-plus-Terms decision (`Docs/art/evidence/meshy-licence-decision-2026-12-11.md`); source URL and author unknown (Meshy Character Skins, owner's Google Drive). Decimated and rigged for free in Blender (`web/scripts/blender/rig-tanic.py`), then re-encoded to 1024 px KTX2 and Meshopt-compressed (`web/scripts/build-meshy-npc.mjs`).
+
+| File | Use |
+| --- | --- |
+| `web/public/models/shared_npc_tanic_a.glb` | Walking body of Tanic (Workshop lane, Hearthfen); clips retargeted at load |
+
 Model created with Meshy – CC BY 4.0 License
 
 Basis: owner's library-plus-Terms policy decision of 11 Dec 2026 14:38 plus Meshy's Terms, not per-file proof (`Docs/art/evidence/meshy-licence-decision-2026-12-11.md`). Source URL and author per file: unknown. Per-file evidence: `Docs/art/RIGHTS_MESHY_ENV01.md` and `Docs/art/ASSET_REGISTER.csv`. All 38 source models are Meshy free-library downloads; the project records them as CC BY 4.0 with attribution per the owner's decision of 11 Dec 2026.

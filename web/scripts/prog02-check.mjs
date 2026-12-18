@@ -73,6 +73,8 @@ try {
   for (const b of ["cookie", "boe", "finlay", "grave_king"]) await h.V("noteKill", "boss_" + b);
   await h.settle(30);
   await h.page.screenshot({ path: `${out}/03-depths-woken.png` });
+  // realm refreshes (item sync, marks) take back the test-only pick, so hand it over again before reading the prompt
+  await h.V("wield", "wpn_lanternglass_pick");
   await promptLike(/^Mine (?!.*Dormant)/);
   const p2 = await h.V("prompt");
   check(/^Mine /.test(p2) && !/Dormant/.test(p2), `the woken lanternglass seam offers mining (${p2})`);
@@ -89,12 +91,16 @@ try {
   }
   step(`crowns drawn: ${JSON.stringify((await h.V("heavy", 400)).filter((m) => /crown/.test(m.name)).map((m) => m.name + "×" + m.inst))}`);
   // The client now believes every boss fell (codex) and holds a pick only the client knows of (wield is a test hook).
-  // The realm checks both itself, so the strike must land nowhere: no hit on the seam, no ore. Its exact refusal is
-  // covered by the PROG-02 cases in server/rpc.test.mjs; here the point is that nothing the client claims gets ore.
+  // The realm checks position, pick and boss itself, in that order, so the strike must land nowhere: no hit, no ore.
+  // A production build has no hook to put the pick in the realm's own bag, so the realm stops at the pick here; its
+  // boss refusal is covered by the PROG-02 cases in server/rpc.test.mjs. The point here: nothing the client claims gets ore.
   await h.V("wield", "wpn_lanternglass_pick");
   await promptLike(/^Mine Veyrite/);
   let swung = false;
+  const provokedFrom = h.errors.length;
   for (let i = 0; i < 6 && !swung; i++) {
+    await h.V("wield", "wpn_lanternglass_pick"); // a realm bag refresh can take the test-only pick back at any time
+    await h.V("soloPlace"); // the realm trusts a position only for 10 s; a software-rendered frame is slow
     await h.V("interact");
     await h.settle(3);
     swung = (await h.V("state")).action === "gather";
@@ -104,6 +110,10 @@ try {
   await h.page.waitForTimeout(8000);
   const st2 = await h.V("state");
   const p3 = await h.V("prompt");
+  // the realm's answer can come long after the swing on a software renderer: wait for it before closing the window
+  for (let w = 0; w < 120 && h.errors.length === provokedFrom; w++) await h.page.waitForTimeout(500);
+  const refusal = h.errors.splice(provokedFrom).map((e) => e.split("\n")[0]).join(" | ");
+  step(`the realm's refusal: ${refusal || "none logged"}`);
   const said = (await h.page.evaluate(() => document.body.innerText.split("\n").filter((l) => /pick|dormant|realm|seam/i.test(l) && !/^Mine |·/.test(l)).join(" / "))).slice(0, 200);
   check(!st2.items.some((i) => i.startsWith("mat_veyrite")) && !/^Mine Veyrite Ore · [1-9]/.test(p3), `the realm records no strike and pays no veyrite (${p3}; said: ${said || "nothing"})`);
   // the other woken ores, each with its own crown (the realm's refresh took the client-only pick back)

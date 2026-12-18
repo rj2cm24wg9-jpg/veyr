@@ -2,6 +2,8 @@
 
 begin;
 
+alter table vm_recipes add column if not exists boss text;
+
 alter table vm_characters add column if not exists crafts int not null default 0;
 alter table vm_characters add column if not exists craft_counts jsonb not null default '{}'::jsonb;
 
@@ -61,6 +63,9 @@ begin
   if not found then raise exception 'Unknown recipe'; end if;
   if vm_level_of((select xp from vm_characters where id = p_char)) < coalesce(v_r.level, 1) then
     raise exception 'You need to be level % to craft that', v_r.level;
+  end if;
+  if v_r.boss is not null and not exists (select 1 from vm_grants where character_id = p_char and boss = v_r.boss) then
+    raise exception 'Defeat % first', (select name from vm_bosses where id = v_r.boss);
   end if;
   if v_r.station <> 'hand' then
     if v_m.x is null or not exists (select 1 from vm_stations s where s.kind = v_r.station and s.zone = v_m.zone

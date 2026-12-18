@@ -1,5 +1,16 @@
 # Development log
 
+## PROG-02: ore rarity and boss-staged progression (18 Dec)
+
+- Data: `data/mining.ts` ORES carry rarity, xp, respawn, look and boss. The new `data/stages.ts` reads the five stages from that data (Cookie, Boe, Finlay, Grave King; Bram gates nothing). `RecipeDef.boss` gates recipes. The new tests in `data/stages.test.ts` check for softlocks: each stage puts in reach a pick strong enough for every ore it wakes, and no recipe needs an ore that wakes later and is sold nowhere. This check found seven older recipes that did (the ironwood and amethyst staffs, five ruby, sapphire and gold home recipes); they are now gated too.
+- Server: `vm_mine` refuses a dormant seam (`vm_mine_defs.boss` against `vm_grants`), pays `vm_mine_defs.xp` on the blow that spends the seam, and regrows each ore on its own clock. `vm_craft` refuses `vm_recipes.boss`. The owner's migration is `migrations/PROG-02_ore_stages.sql` (generated, idempotent). `GP-maker_hands.sql` now adds the boss column itself, so re-running it alone cannot break crafting. It has not been run on the live realm.
+- Not changed, deliberately: `LEVEL_XP` (changing it would drop existing players' levels), kill XP (pinned by the filed simulator results and MP-12), the levels of existing recipes (pinned by GP-craft-level), and shop stock (pinned by B1/B12). Progression is slowed by the gates and the scarcer ores instead.
+- Tests updated, assertions kept: the meshy18/19 item-count pins (+27 items, as the archer PR did); the mine-depth test now expects veyrite at the mine floor; the "no other weapon procs" list names the four new proc weapons; three server fixtures record the boss kill before crafting gated work.
+- Fixed in passing: `gen-seed.mjs` read Wasteland NPCs from `zones/waste.ts`, which now only re-exports them, so `npm run seed` failed on main.
+- Found in the browser: the crystal crowns were built while every crystal was hidden (scale 0), so their bounds were empty and three culled them after a seam woke; they also came out at a third to half their intended height, because the Meshy GLBs carry a 0.3 to 0.6 node scale that the height measurement skipped. Both are fixed in `world/mining.ts`.
+- `scripts/prog02-check.mjs` (preview build, low quality): a fresh character finds iron dormant ("Dormant until Evil Toy Penguin Caller Cookie falls") and is refused on a strike; the Depths' seams are grey and crownless; once the client's codex holds every boss, the lanternglass and veyrite seams offer mining and wear their crowns, yet a strike with only the client's word (codex and a test-wielded pick) lands no hit and pays no veyrite; the journal opens on "Under the Throne, Stage 5 of 5"; no page errors. The harness's 1.5 s press loop could not get past the solo realm's first load in this container, so the check presses every 5 s.
+- Checked: tsc; 1582 tests pass, 0 fail, 1 skipped; seed unchanged; check:assets 0 failures; build; check:bundle.
+
 ## CH2-05: after the Grave King, the objective never goes blank (18 Dec)
 
 - Found by playing past the king: with the main road walked and Caldus's side work done, the objective line was empty and the HUD tracker vanished after "Keep exploring".

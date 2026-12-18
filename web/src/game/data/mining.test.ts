@@ -108,7 +108,10 @@ test("the mine asks more of a pick the deeper it goes, in the order the lodes ar
   const depth = (z: number) => mineTierAt(z, 3) ?? 0;
   assert.ok(depth(12) <= 3);
   assert.ok(depth(60) >= 4);
-  assert.equal(depth(83), ORES.graveiron.tier);
+  // PROG-02: the bottom of the mine now holds veyrite, the hardest ore there is; the floor still asks the strongest pick
+  assert.equal(depth(86), Math.max(...Object.values(ORES).map((o) => o.tier)));
+  assert.ok(depth(83) >= ORES.graveiron.tier);
+  assert.ok(depth(70) <= ORES.graveiron.tier);
   assert.equal(mineTierAt(2, 3), null);
   const zs = SEAMS.filter((s) => s.zone === "mine").map((s) => s.z).sort((a, b) => a - b);
   const early = Math.max(...zs.filter((z) => z <= 30).map((z) => depth(z)));

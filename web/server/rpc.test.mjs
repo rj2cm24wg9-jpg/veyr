@@ -57,6 +57,10 @@ async function setXp(charId, xp) {
   await db.exec(`update vm_characters set xp = ${xp} where id = '${charId}'`);
   await db.pg.query("select vm_sync_stats($1::uuid)", [charId]);
 }
+/** Record that this character has beaten a boss in its world, as the realm does on a kill (PROG-02 boss gates). */
+async function beat(s, boss) {
+  await db.pg.query("insert into vm_grants (world_id, boss, character_id) values ($1, $2, $3) on conflict do nothing", [s.w.id, boss, s.c.id]);
+}
 /** Stand by a foe's ground and claim it, as the player who killed it would. */
 async function loot(s, key) {
   const m = MOB_SPAWNS.find((x) => x[0] === key);
@@ -462,6 +466,63 @@ test("GP-mining: equipped picks work in reach, and per-character strikes pay onc
   assert.equal((await mine(a)).node.left, ore.hits - 2);
 });
 
+test("PROG-02: a seam sleeps until its boss falls for this character, a spent seam pays XP, and boss-gated forge-work waits", async () => {
+  // every seam and recipe carries its boss from the shared data
+  for (const seam of SEAMS) {
+    const r = await one("select boss, xp, reset_seconds from vm_mine_defs where id = $1", [seam.id]);
+    assert.deepEqual([r.boss, r.xp, r.reset_seconds], [ORES[seam.ore].boss ?? null, ORES[seam.ore].xp, ORES[seam.ore].respawn], seam.id);
+  }
+  for (const rc of RECIPES) assert.equal((await one("select boss from vm_recipes where id = $1", [rc.id])).boss, rc.boss ?? null, rc.id);
+  const s = await setup("Prospector");
+  const seam = SEAMS.find((x) => x.zone === "mine" && x.ore === "iron");
+  const ore = ORES.iron;
+  const mine = () => call("vm_mine", { ...s.args, p_node: seam.id, p_strike: randomUUID() });
+  const ready = () => db.pg.query("update vm_characters set flags = flags - 'mine_at' where id = $1", [s.c.id]);
+  await place(s.c.id, s.w.id, seam.zone, seam.x, seam.z);
+  await give(s.c.id, "wpn_iron_pick", 1, true);
+  await assert.rejects(mine(), /dormant until Evil Toy Penguin Caller Cookie falls/);
+  assert.equal((await one("select count(*)::int as n from vm_mine_strikes where character_id = $1", [s.c.id])).n, 0, "a dormant seam takes no strike");
+  // the forge refuses Cookie's iron-work too, and takes nothing
+  const forge = STATIONS.find((x) => x.id === "hv_forge");
+  const craft = () => call("vm_craft", { ...s.args, p_recipe: "recipe_iron_sword", p_station: "forge" });
+  await setXp(s.c.id, LEVEL_XP[5 - 1]);
+  await give(s.c.id, "mat_iron", 3);
+  await give(s.c.id, "mat_leather", 1);
+  await give(s.c.id, "mat_wood", 1);
+  await place(s.c.id, s.w.id, forge.zone, forge.x, forge.z);
+  await assert.rejects(craft(), /Defeat Evil Toy Penguin Caller Cookie first/);
+  assert.equal(count((await me(s)).items, "mat_iron"), 3, "a refused craft takes nothing");
+  // a boss beaten in another world counts: the stage belongs to the character
+  const elsewhere = await one("select id from vm_worlds where id <> $1 limit 1", [s.w.id]);
+  await db.pg.query("insert into vm_grants (world_id, boss, character_id) values ($1, 'cookie', $2)", [elsewhere?.id ?? s.w.id, s.c.id]);
+  assert.equal((await craft()).made, "wpn_iron_sword");
+  // now the seam wakes; the blow that spends it pays the ore's XP and says so
+  await place(s.c.id, s.w.id, seam.zone, seam.x, seam.z);
+  await db.pg.query("select vm_equip_def($1::uuid, 'wpn_iron_pick')", [s.c.id]); // the new sword took the hand
+  const before = (await one("select xp from vm_characters where id = $1", [s.c.id])).xp;
+  let r;
+  for (let i = 0; i < ore.hits; i++) {
+    await ready();
+    r = await mine();
+    if (r.node.left > 0) assert.equal(r.xp_gained, 0, "only the last blow pays XP");
+    else break;
+  }
+  assert.equal(r.node.left, 0);
+  assert.equal(r.xp_gained, ore.xp);
+  assert.equal(r.xp, before + ore.xp);
+  assert.equal(count(r.items, ore.item), ore.yield);
+  assert.equal(r.node.regrow_at && Math.round((Date.parse(r.node.regrow_at) - Date.parse(r.now)) / 1000), ore.respawn, "each ore regrows on its own clock");
+});
+
+test("PROG-02: the owner's migration applies twice over the current realm and leaves the data to seed.sql", async () => {
+  const sql = readFileSync(new URL("./migrations/PROG-02_ore_stages.sql", import.meta.url), "utf8");
+  await db.exec(sql);
+  await db.exec(sql);
+  const cols = (await db.pg.query("select table_name, column_name from information_schema.columns where column_name in ('boss', 'xp') and table_name in ('vm_recipes', 'vm_mine_defs')")).rows
+    .map((r) => r.table_name + "." + r.column_name).sort();
+  assert.deepEqual(cols, ["vm_mine_defs.boss", "vm_mine_defs.xp", "vm_recipes.boss"]);
+});
+
 test("GP-mining: the migration can be run twice and restores only the mining feature", async () => {
   const sql = readFileSync(new URL("./migrations/GP-mining.sql", import.meta.url), "utf8");
   const schema = readFileSync(new URL("./schema.sql", import.meta.url), "utf8");
@@ -658,6 +719,7 @@ test("B2 crafting needs a station of the recipe's kind nearby, in the same zone"
   r = await craft("recipe_steel", "blacksmith");
   assert.equal(count(r.items, "mat_steel"), 1);
   await place(s.c.id, s.w.id, "kingdom", holtForge.x, holtForge.z);
+  await beat(s, "cookie"); // PROG-02: iron tools wait on Cookie
   r = await craft("recipe_iron_pick", "forge");
   assert.equal(r.made, "wpn_iron_pick");
   // a recipe can make several
@@ -1488,6 +1550,7 @@ test("MAGE-01 staffs: the realm knows all five, the ash staff is crafted at a be
   // the top of the road wants the lectern, not a bench
   for (const [id, n] of [["mat_grave_iron", 3], ["gem_ruby", 1], ["mat_ember_shard", 4], ["mat_grave_dust", 3]]) await give(s.c.id, id, n);
   await setXp(s.c.id, LEVEL_XP[15 - 1]);
+  await beat(s, "finlay"); // PROG-02: grave iron work waits on Finlay
   await assert.rejects(craft("recipe_grave_staff", "bench"), /station/);
   const lectern = STATIONS.find((x) => x.kind === "enchanter");
   await place(s.c.id, s.w.id, lectern.zone, lectern.x, lectern.z);

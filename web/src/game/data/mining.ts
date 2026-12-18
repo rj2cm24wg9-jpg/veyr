@@ -7,23 +7,42 @@ import type { Find } from "./explore.ts";
 import { ITEMS } from "./items.ts";
 import type { ZoneId } from "./zones.ts";
 
+/**
+ * PROG-02: every ore is one row of data. Tier is the pick it needs; `boss` is the boss whose fall wakes it (the seam
+ * is dormant and the realm refuses it until this character has beaten that boss: vm_mine_defs.boss); `xp` is paid
+ * when a seam gives way; `respawn` is how long a spent seam takes to grow back. Rarer ores give less, take more
+ * blows and come back slower. `look` picks the deposit model (world/mining.ts) so ores read apart at a glance.
+ * The stages and what each boss opens are in data/stages.ts.
+ */
+export type OreLook = "rock" | "vein" | "nugget" | "crystal" | "geode" | "ember" | "lantern" | "veyrite";
+export type OreRarity = "common" | "uncommon" | "rare" | "epic" | "legendary";
+type OreDef = {
+  tier: number; hits: number; item: string; yield: number; color: number;
+  rarity: OreRarity; xp: number; respawn: number; look: OreLook; boss?: string;
+};
+const ore = (o: OreDef) => o;
 export const ORES = {
-  stone: { tier: 2, hits: 3, item: "mat_stone", yield: 3, color: 0xc6bdb1 },
-  copper: { tier: 2, hits: 4, item: "mat_copper", yield: 3, color: 0x56c79a },
-  coal: { tier: 3, hits: 4, item: "mat_coal", yield: 3, color: 0x818498 },
-  iron: { tier: 4, hits: 5, item: "mat_iron", yield: 3, color: 0xd99c72 },
-  blackiron: { tier: 6, hits: 6, item: "mat_black_iron", yield: 2, color: 0x8ca6f3 },
-  graveiron: { tier: 7, hits: 7, item: "mat_grave_iron", yield: 2, color: 0xce9af4 },
-  tin: { tier: 2, hits: 4, item: "mat_tin", yield: 3, color: 0xc9cfd4 },
-  amethyst: { tier: 3, hits: 5, item: "gem_amethyst", yield: 1, color: 0xa066d6 },
-  silver: { tier: 4, hits: 5, item: "mat_silver", yield: 2, color: 0xeef2f6 },
-  gold: { tier: 4, hits: 6, item: "mat_gold", yield: 2, color: 0xf0c94a },
-  sapphire: { tier: 6, hits: 7, item: "gem_sapphire", yield: 1, color: 0x3f6fd8 },
-  ruby: { tier: 6, hits: 7, item: "gem_ruby", yield: 1, color: 0xd63a4a },
+  stone: ore({ tier: 2, hits: 3, item: "mat_stone", yield: 3, color: 0xc6bdb1, rarity: "common", xp: 1, respawn: 150, look: "rock" }),
+  copper: ore({ tier: 2, hits: 4, item: "mat_copper", yield: 2, color: 0x56c79a, rarity: "common", xp: 3, respawn: 180, look: "vein" }),
+  tin: ore({ tier: 2, hits: 4, item: "mat_tin", yield: 2, color: 0xc9cfd4, rarity: "common", xp: 3, respawn: 180, look: "vein" }),
+  coal: ore({ tier: 3, hits: 5, item: "mat_coal", yield: 2, color: 0x818498, rarity: "common", xp: 4, respawn: 180, look: "rock" }),
+  amethyst: ore({ tier: 3, hits: 6, item: "gem_amethyst", yield: 1, color: 0xa066d6, rarity: "uncommon", xp: 10, respawn: 360, look: "crystal" }),
+  iron: ore({ tier: 4, hits: 6, item: "mat_iron", yield: 2, color: 0xd99c72, rarity: "uncommon", xp: 8, respawn: 240, look: "nugget", boss: "cookie" }),
+  silver: ore({ tier: 4, hits: 7, item: "mat_silver", yield: 1, color: 0xeef2f6, rarity: "uncommon", xp: 14, respawn: 360, look: "vein", boss: "cookie" }),
+  gold: ore({ tier: 4, hits: 8, item: "mat_gold", yield: 1, color: 0xf0c94a, rarity: "rare", xp: 22, respawn: 480, look: "nugget", boss: "boe" }),
+  emberstone: ore({ tier: 6, hits: 8, item: "mat_emberstone", yield: 1, color: 0xff6a24, rarity: "rare", xp: 26, respawn: 540, look: "ember", boss: "boe" }),
+  blackiron: ore({ tier: 6, hits: 8, item: "mat_black_iron", yield: 1, color: 0x8ca6f3, rarity: "rare", xp: 30, respawn: 540, look: "nugget", boss: "boe" }),
+  sapphire: ore({ tier: 6, hits: 9, item: "gem_sapphire", yield: 1, color: 0x3f6fd8, rarity: "rare", xp: 36, respawn: 720, look: "geode", boss: "boe" }),
+  mirecrystal: ore({ tier: 6, hits: 9, item: "gem_mirecrystal", yield: 1, color: 0x3fd2b4, rarity: "rare", xp: 38, respawn: 720, look: "crystal", boss: "boe" }),
+  ruby: ore({ tier: 6, hits: 9, item: "gem_ruby", yield: 1, color: 0xd63a4a, rarity: "epic", xp: 44, respawn: 900, look: "geode", boss: "finlay" }),
+  graveiron: ore({ tier: 7, hits: 10, item: "mat_grave_iron", yield: 1, color: 0xce9af4, rarity: "epic", xp: 55, respawn: 900, look: "vein", boss: "finlay" }),
+  lanternglass: ore({ tier: 8, hits: 12, item: "mat_lanternglass", yield: 1, color: 0xffd98a, rarity: "legendary", xp: 90, respawn: 1500, look: "lantern", boss: "grave_king" }),
+  veyrite: ore({ tier: 9, hits: 14, item: "mat_veyrite", yield: 1, color: 0x9d7bff, rarity: "legendary", xp: 140, respawn: 2400, look: "veyrite", boss: "grave_king" }),
 } as const;
 
 export type Ore = keyof typeof ORES;
 export type Seam = { id: string; ore: Ore; zone: ZoneId; x: number; z: number; face: boolean };
+/** the commonest ore's regrowth; each ore has its own (ORES[ore].respawn) */
 export const SEAM_RESPAWN_SECONDS = 150;
 export const SEAM_REACH = 3;
 
@@ -62,7 +81,22 @@ export const SEAMS: Seam[] = [
   ...lode("gold", [[68, 1], [76, 1]]),
   ...lode("sapphire", [[78, -1]]),
   ...lode("ruby", [[86, 1]]),
+  // PROG-02, the woken ores. Emberstone where the Hunt's den runs hot and by the Deep Gallery; mirecrystal by the
+  // Still Water and in the Mire; lanternglass in the Dangerous Depths and the Waste; veyrite only at the very
+  // bottom of the Lanternvein, which is what the mine was always dug towards.
+  ...seamField("hunt", "emberstone", [[-66, -95, true], [-57, -104]]),
+  ...lode("emberstone", [[62.5, -1]]),
+  ...lode("mirecrystal", [[65, 1]]),
+  ...seamField("mire", "mirecrystal", [[30, 92, true]]),
+  ...lode("lanternglass", [[80.5, -1], [83, 1]]),
+  ...seamField("waste", "lanternglass", [[64, 84, true], [56, 88]]),
+  ...lode("veyrite", [[86.5, -1]]),
 ];
+
+/** The boss whose fall wakes this ore, or null if it lies open from the start. */
+export const oreBoss = (o: Ore): string | null => (ORES[o] as OreDef).boss ?? null;
+/** A seam of an ore whose boss this character has not beaten lies dormant: drawn dull, and the realm refuses it. */
+export const seamAwake = (o: Ore, beaten: (boss: string) => boolean) => { const b = oreBoss(o); return !b || beaten(b); };
 
 export const seamDamage = (ore: Ore, pickTier: number) =>
   pickTier < ORES[ore].tier ? 0 : Math.min(2, 1 + pickTier - ORES[ore].tier);
@@ -106,7 +140,7 @@ export const VEINS: Vein[] = [
   { id: "v_king_cellar", zone: "kingdom", kind: "vein", x: 72, z: 96, tier: 3, needs: "a Copper Pick", loot: [["mat_iron", 5], ["mat_coal", 5], ["coin_crown", 70]], text: "A walled-up cellar. Someone hid the garrison's iron from the tax-collector, then died of it." },
   { id: "v_hunt_den", zone: "hunt", kind: "vein", x: -52, z: -88, tier: 4, needs: "an Iron Pick", loot: [["mat_steel", 3], ["mat_ember_shard", 2], ["coin_crown", 110]], text: "A sealed den. The steel in it was a hunter's whole fortune, and the ember shards were what he was hunting." },
   { id: "v_mire_vault", zone: "mire", kind: "vein", x: 36, z: 72, tier: 6, needs: "the Fangbreaker Pickaxe", loot: [["mat_steel", 5], ["cons_greater_draught", 2], ["coin_crown", 180]], text: "Drear's strongroom, sunk and silted shut. The water kept everything but the owners." },
-  { id: "v_waste_ossuary", zone: "waste", kind: "vein", x: 60, z: 80, tier: 7, needs: "the Soulbreaker Pickaxe", loot: [["mat_grave_iron", 5], ["cons_last_rites", 2], ["coin_crown", 300]], text: "An ossuary the Grave King bricked up with ore, so no one could be laid in it. It is open now." },
+  { id: "v_waste_ossuary", zone: "waste", kind: "vein", x: 60, z: 80, tier: 7, needs: "the Marchwarden Pick", loot: [["mat_grave_iron", 5], ["cons_last_rites", 2], ["coin_crown", 300]], text: "An ossuary the Grave King bricked up with ore, so no one could be laid in it. It is open now." },
 ];
 
 export const broken = (mg: string[] | undefined, id: string) => !!mg?.includes(id);

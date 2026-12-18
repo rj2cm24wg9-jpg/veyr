@@ -4,10 +4,10 @@ import { ARMOUR_STYLES, type ArmourLook, type ArmourStyle } from "../engine/rig.
 /**
  * What a character's armour looks like, from the pieces they wear, and the five-letter code
  * other players receive (head, chest, hands, legs, feet: l leather, i iron, s steel,
- * h houndhide, b Black Knight, - nothing).
+ * h houndhide, b Black Knight, f Forgeheart, n Lanternbearer, v Ascendant, - nothing; an older client draws a letter it does not know as nothing).
  */
 const ORDER = ["head", "chest", "hands", "legs", "feet"] as const;
-const LETTERS = "lishb";
+const LETTERS = "lishbfnv";
 const STYLE_OF: Record<string, ArmourStyle> = {
   leather: "leather", iron: "iron", steel: "steel", gi: "bk", hunter: "leather",
   home_bronze: "iron", home_silver: "steel", home_gold: "steel",

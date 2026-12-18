@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Ores wake boss by boss (PROG-02)
+
+- Every ore now has a rarity, its own regrowth time and its own XP. Common ores (stone, copper, tin, coal) give two per seam and come back in about three minutes. Legendary ores give one, take twelve to fourteen blows and take up to forty minutes to grow back. The blow that spends a seam pays XP: 1 for stone, 140 for veyrite.
+- The bosses open the road, Terraria-style. Iron and silver lie dormant until you have beaten Cookie. Gold, black iron, sapphire and the new emberstone and mirecrystal wait for Boe. Ruby and grave iron wait for Finlay. The new lanternglass and veyrite wait for the Grave King. A dormant seam is drawn dull, without its crystals; its label says which boss wakes it, and the realm refuses a strike on it. It counts your own kills, in any world. Bram stays optional and gates nothing.
+- Forge-work that uses a woken ore waits on the same boss: iron tools and armour on Cookie, black iron on Boe, grave iron on Finlay. The craft list says "Defeat X first", and the realm refuses the craft and takes nothing. Recipe levels are unchanged.
+- Four new ores and a stronger pick ladder. Emberstone is in the Hunting Grounds and the Deep Gallery; mirecrystal is by the Still Water and in the Mire; lanternglass is in the Dangerous Depths and the Waste; veyrite is only at the very bottom of the Lanternvein. The Soulbreaker is now tier 8 and breaks lanternglass. The new Marchwarden Pick (tier 7, after Finlay) breaks grave iron. The Lanternglass Pick (tier 9) is the only pick that breaks veyrite.
+- New gear with effects as well as damage. Embersteel Maul: every heavy swing staggers. Tidecaller Glaive: long reach, and an undertow that sometimes holds the foe. Veyrite Greatblade: heavy swings sunder, and each kill heals 8. Veyrite Fang: a third of hits leave the foe reeling. Three new armour sets, each with its own colours: Forgeheart (heavy swings +20%), Lanternbearer (stamina back 35% faster, 5 health per kill) and Ascendant (all hits +20%, 10 health per kill).
+- The rarer ores wear crystals from the Meshy library models already shipped, so gem and glow seams read apart at a glance.
+- The Journal opens on your stage: what the last boss woke, and who wakes the next.
+- Online realms: the gates need the owner to run `web/server/migrations/PROG-02_ore_stages.sql`, then the new `seed.sql`. Until then an online realm keeps its old mining and crafting, and new seams say to mine them in Single Player.
+
 ### After the Grave King, the quest line still says something
 
 - With the main road walked and no one offering work, the quest tracker used to go empty. Now, if Bram still stands in the Giant Forest, it points you at him (optional, and it says so). Once he is down too, it says the Grave King is dust and the road goes on in a later chapter.

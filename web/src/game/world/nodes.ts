@@ -11,7 +11,11 @@ import type { Ore, Seam } from "../data/mining";
 
 /** A gatherable node in a scene: its data, where it stands, and the mesh that shrinks as it is spent. */
 type NodeSpot = { id: string; item: string; tier: number; seal: string | null; x: number; z: number; y: number; max: number };
-export type SeamNode = NodeSpot & { kind: Ore; seam: Seam; showDamage: (left: number) => void; growTree?: undefined };
+export type SeamNode = NodeSpot & {
+  kind: Ore; seam: Seam; showDamage: (left: number) => void; growTree?: undefined;
+  /** PROG-02: a dormant seam (its boss not beaten by this character) is drawn dull, without its crystals */
+  setAwake: (awake: boolean) => void;
+};
 export type NodeDef = SeamNode | (NodeSpot & { kind: NodeKind; seam?: undefined; mesh: THREE.Object3D; growTree?: (left: number, dt: number) => void });
 
 const nodeMat = new THREE.MeshLambertMaterial({ vertexColors: true });

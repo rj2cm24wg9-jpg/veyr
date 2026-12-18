@@ -107,7 +107,8 @@ import { createTechniques } from "./systems/techniques.ts";
 import { BOUNTIES, FINDS, pickBounties, type Find } from "./data/explore";
 import { ENCOUNTERS, type EncounterDef } from "./data/encounters";
 import { encounterLabel, encounterVisible, tollOutcome, travellerOutcome, type EncounterCtx } from "./systems/encounters";
-import { ORES, SEAM_REACH, VEINS, broken, pickFor, seamDamage, veinRefusal, type SeamState, type Vein } from "./data/mining";
+import { ORES, SEAM_REACH, VEINS, broken, oreBoss, pickFor, seamAwake, seamDamage, veinRefusal, type SeamState, type Vein } from "./data/mining";
+import { STAGES, bossLock, oresOf, stageOf, stageOfBoss, stageSummary } from "./data/stages";
 import { GRAVES, NAME_ALL, NAME_CROWNS, canName, graveLabel, laid, namesLeft } from "./data/naming";
 import { BEASTS, DEEDS, TIPS, freshCodex, loadCodex, nextTip, saveCodex, type Codex } from "./data/codex";
 import { REMATCH, RUMOURS, rematchCrowns, cardView, charmKey, charms, trophies, trophyLines, nextRumour, placesView, remark, studyNext, studyNotes, studyRank } from "./data/renown.ts";
@@ -216,7 +217,9 @@ export type Hud = {
   items: { uid: string; id: string; name: string; count: number; equipped: boolean; kind: string; slot: string; desc: string; dmg: number; def: number; rarity: string; tier: number; passive: string; set: string; mod: string; modText: string; /** hunger it fills, if food; raw food is eaten as it is */ food: number; raw: boolean; enchants: { id: string; name: string; text: string; cost: string; ok: boolean }[] }[];
   /** recipes not yet in the book: their ingredients have never all been in hand */
   craftsHidden: number;
-  crafts: { id: string; name: string; out: string; ok: boolean; have: string; station: string; can: boolean; level: number; locked: boolean; stationNeed?: string; stationLock?: string }[];
+  crafts: { id: string; name: string; out: string; ok: boolean; have: string; station: string; can: boolean; level: number; locked: boolean; stationNeed?: string; stationLock?: string; bossLock?: string }[];
+  /** PROG-02: where this character stands on the road between bosses (the journal's first card) */
+  stage: { n: number; of: number; name: string; goal: string; opened: string; next: string } | null;
   stationUpgrades: { key: string; name: string; cost: string; ok: boolean }[];
   station: Station;
   hour: number;
@@ -1403,6 +1406,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function setWorn(set: string) {
     return equippedDefs().filter((it) => it.set === set).length >= (SET_BONUS[set]?.pieces ?? 5);
   }
+  /** PROG-02 set bonuses on a blow: Forgeheart's heavy swings, the Ascendant's every hit (SET_BONUS text). */
+  function setStrike(heavy: boolean) {
+    return (heavy && setWorn("forge") ? 1.2 : 1) * (setWorn("veyrite") ? 1.2 : 1);
+  }
+  /** Health back on a kill from a worn set: the Lanternbearer 5, the Ascendant 10. */
+  function setKillHeal() {
+    return setWorn("veyrite") ? 10 : setWorn("lantern") ? 5 : 0;
+  }
   /** Weapon speed by family: daggers are quick, greatswords take their time. */
   function swingScale(w: ItemDef) {
     return ({ dagger: 0.82, fists: 0.85, sword: 1, spear: 1.05, mace: 1.1, axe: 1.12, greatsword: 1.28, pick: 1 } as Record<string, number>)[w.family] ?? 1;
@@ -1730,6 +1741,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let miningSwing = false;
 
   type MiningNodeJson = { id: string; left: number; regrow_at: string | null };
+  /** PROG-02: has this character beaten that boss? The codex carries a boss_<id> for every vm_grants row it has. */
+  const beaten = (boss: string) => (codex.k["boss_" + boss] ?? 0) > 0;
+  /** A seam the realm does not know yet: an online realm still on the seed from before the woken ores. */
+  const seamUnknown = (e: Error) => /No known ore seam/.test(e.message);
+  const dormantLine = (n: SeamNode) => {
+    const b = oreBoss(n.kind);
+    return b && !beaten(b) ? `${item(n.item).name} lies dormant. It wakes when ${BOSSES[b]?.name.split(",")[0] ?? b} falls.` : null;
+  };
   const miningMissing = (e: Error & { code?: string }) =>
     e.code === "PGRST202" || e.code === "42883" || /(?:function .*vm_mine.*does not exist|could not find.*vm_mine)/i.test(e.message);
 
@@ -2005,7 +2024,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let craftsKnownKey = "";
   let craftsKnownCache: Hud["crafts"] = [];
   function craftsKnown(): Hud["crafts"] {
-    const key = items.map((s) => `${s.def}:${s.count}:${s.equipped ? 1 : 0}:${s.mod ?? ""}`).join("|") + "#" + level + "#" + (stationNear ?? "") + "#" + craftBook().join(",");
+    const key = items.map((s) => `${s.def}:${s.count}:${s.equipped ? 1 : 0}:${s.mod ?? ""}`).join("|") + "#" + level + "#" + (stationNear ?? "") + "#" + craftBook().join(",") +
+      "#" + Object.keys(codex.k).filter((k) => k.startsWith("boss_")).join(",");
     if (key === craftsKnownKey) return craftsKnownCache;
     craftsKnownKey = key;
     const book = new Set(craftBook());
@@ -2013,10 +2033,22 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const have = r.inputs.every((i) => countOf(items, i.id) >= i.n);
       const can = r.station === "hand" || r.station === stationNear;
       const required = recipeLevel(r);
-      const locked = required > level;
-      return { id: r.id, name: r.name, out: r.out, ok: !locked && have && can, have: recipeHint(r, items), station: r.station, can, level: required, locked };
+      // PROG-02: the level comes first; once it is met, the boss the recipe waits on (if any) is the lock
+      const boss = required > level ? null : bossLock(r.boss, beaten);
+      const locked = required > level || !!boss;
+      return { id: r.id, name: r.name, out: r.out, ok: !locked && have && can, have: recipeHint(r, items), station: r.station, can, level: required, locked, bossLock: boss ?? undefined };
     });
     return craftsKnownCache;
+  }
+
+  /** PROG-02: the stage card: what the last boss woke, and who wakes the next. */
+  function stageCard(): Hud["stage"] {
+    const st = stageOf(beaten);
+    const nx = STAGES[st.n];
+    return {
+      n: st.n, of: STAGES.length, name: st.name, goal: st.goal, opened: stageSummary(st),
+      next: nx?.boss ? `${BOSSES[nx.boss]?.name.split(",")[0] ?? nx.boss} wakes ${oresOf(nx).map((o) => item(ORES[o].item).name).join(", ")}` : "",
+    };
   }
 
   // ------------------------------------------------------------ hud
@@ -2070,11 +2102,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }),
       level, xp, xpLo, xpHi, crowns: countOf(items, "coin_crown"), load: soloSession() ? packLoad(items) : null, homeTravel: homeTravelEnabled, waystoneNote, defence: gearDefence(), banner,
       journal: online && (mode === "journal" || mode === "pause") ? journal(quests, questCtx(), followQuest) : [],
+      stage: mode === "journal" ? stageCard() : null,
       shop: mode === "shop" && shopId ? shopView(shopId) : null,
       map: mode === "map" ? mapView() : null,
       craftsHidden: RECIPES.length + homesteadCraftList().length - craftBook().length,
       crafts: [...craftsKnown(), ...homesteadCraftList().filter((r) => craftBook().includes(r.id)).map((r) => {
-        const lock = baseCraftLock(r, homestead, { x: P.x, z: P.z, zone: P.zone, level }, !!online?.realm.solo);
+        const lock = baseCraftLock(r, homestead, { x: P.x, z: P.z, zone: P.zone, level, beaten }, !!online?.realm.solo);
         const counts = r.inputs.map(({ id, n }) => ({ id, n, have: countOf(items, id) + (lock ? 0 : storedCount(homestead, id)) }));
         return {
           id: r.id, name: r.name, out: r.out, station: r.station, can: !lock, stationNeed: baseStationNeed(r), stationLock: lock ?? undefined,
@@ -3480,6 +3513,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         return;
       }
       if (P.action !== "none" || miningBusy || nodeLeft(n) <= 0) return;
+      const asleep = dormantLine(n);
+      if (asleep) {
+        audio.deny();
+        say(asleep);
+        return;
+      }
       const pick = mainWeapon();
       if (!pick.moveset.includes("pick") || !seamDamage(n.kind, pick.tier)) {
         audio.deny();
@@ -3517,6 +3556,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (online?.mining !== true) return `${label} · Check mining support`;
     const left = nodeLeft(n);
     if (!left) return null;
+    const b = oreBoss(n.kind);
+    if (b && !beaten(b)) return `${label} · Dormant until ${BOSSES[b]?.name.split(",")[0] ?? b} falls`;
     const w = mainWeapon();
     if (!w.moveset.includes("pick") || !seamDamage(n.kind, w.tier)) return `${label} · Equip ${pickFor(n.tier) ?? `tier ${n.tier} pick`}`;
     return `Mine ${label} · ${n.max - left}/${n.max}`;
@@ -3536,7 +3577,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     shake = Math.max(shake, 0.11);
     heartbeat().then(() => {
       if (online !== o) return;
-      return rpc<{ items: StackJson[]; drops: [string, number][]; node: MiningNodeJson; now: string }>("vm_mine", { p_node: n.id, p_strike: key });
+      return rpc<{ items: StackJson[]; drops: [string, number][]; node: MiningNodeJson; now: string; xp_gained?: number; xp?: number; level?: number }>("vm_mine", { p_node: n.id, p_strike: key });
     }).then((r) => {
       if (!r || online !== o) return;
       strikeIds.delete(n.id);
@@ -3548,13 +3589,25 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       dust.burst(26, x, n.y + 0.8, z, 5, ORES[n.kind].color, 0.85, 0.2, { up: 3.8, grav: 9 });
       const drops = r.drops.map(([id, count]) => `+${count} ${item(id).name}`).join(" · ");
       floater(drops, n.x, n.y + 1.65, n.z, "heal");
-      say(drops + " · Seam depleted");
+      // PROG-02: a spent seam pays XP by its rarity (an older realm sends none)
+      if (r.xp_gained) {
+        floater(`+${r.xp_gained} XP`, n.x, n.y + 2.15, n.z, "info");
+        applyProgress({ xp: r.xp ?? xp + r.xp_gained, level: r.level });
+      }
+      say(drops + (r.xp_gained ? ` · +${r.xp_gained} XP` : "") + " · Seam depleted");
     }).catch((e: Error) => {
       if (online !== o) return;
       if (miningMissing(e)) {
         o.mining = false;
         strikeIds.delete(n.id);
         say("Mining is available in Single Player until this realm is updated.");
+      } else if (seamUnknown(e)) {
+        strikeIds.delete(n.id);
+        say(`This realm does not know ${item(n.item).name.toLowerCase()} yet. Mine it in Single Player until the realm is updated.`);
+      } else if (/dormant until/.test(e.message)) {
+        strikeIds.delete(n.id);
+        audio.deny();
+        say(e.message.replace(/^.*?(This seam)/, "$1") + ".");
       } else netError(e);
     }).finally(() => { if (online === o) miningBusy = false; });
   }
@@ -4332,7 +4385,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     // CB-04: with the flag on, any parry opens a 0.8 s riposte for the next light blow; the larger of the two applies
     const ripNew = ff("riposte") ? riposteFor(ripUntil, playTime, w.family, heavy) : 1;
     const ripo = Math.max(ripOld, ripNew);
-    const dmgBase = strikeDamage({ weapon: w, heavy, skillRank: 0, weakness: false, blocking: false, shield: false, defence: 0 }) * statsFor(level).power * (setWorn("bk") ? 1.15 : 1) * ripo * tm.dmg * (1 + (MODIFIERS[mainMod()]?.dmg ?? 0)) * (bwDef ? 1 + marks.bow : 1);
+    const dmgBase = strikeDamage({ weapon: w, heavy, skillRank: 0, weakness: false, blocking: false, shield: false, defence: 0 }) * statsFor(level).power * (setWorn("bk") ? 1.15 : 1) * setStrike(heavy) * ripo * tm.dmg * (1 + (MODIFIERS[mainMod()]?.dmg ?? 0)) * (bwDef ? 1 + marks.bow : 1);
     const tryHit = (x: number, z: number, r: number, hit: (dmg: number) => number, open = false, target = "foe", who?: { x: number; z: number }, height = 1.8) => {
       const dx = x - P.x;
       const dz = z - P.z;
@@ -4538,7 +4591,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function killHeal() {
     if (tech.kill(playTime)) floater("Bloodrush", P.x, P.y + 2.6, P.z, "crit");
     // a talent's share plus Soul Harvest when the Grave King's Blade is in hand (BOSS-UNIQUE-01)
-    const heal = tm.killHeal + uniqueKillHeal(mainWeapon().id);
+    const heal = tm.killHeal + uniqueKillHeal(mainWeapon().id) + setKillHeal();
     if (heal <= 0 || P.dead || P.hp >= P.maxHp) return;
     P.hp = Math.min(P.maxHp, P.hp + heal);
     floater("+" + heal, P.x, P.y + 2.3, P.z, "heal");
@@ -4990,6 +5043,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (!r) return;
     if (level < recipeLevel(r)) {
       say("You need to be level " + recipeLevel(r) + " to craft that.");
+      audio.deny();
+      return;
+    }
+    const waits = bossLock(r.boss, beaten);
+    if (waits) {
+      say(waits + ". " + stageOfBoss(r.boss).name + " opens this forge-work.");
       audio.deny();
       return;
     }
@@ -5974,7 +6033,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     // stamina, health, mana
     const regenMod = 1 + items.reduce((a, it) => a + (it.equipped && it.mod ? MODIFIERS[it.mod]?.regen ?? 0 : 0), 0);
     const fed = hungerEffects(hunger);
-    if (P.stamT <= 0 && !(P.sprint && inCombat)) P.stam = Math.min(P.maxStam, P.stam + (P.blocking ? 10 : 32) * dt * (setWorn("hound") ? 1.25 : 1) * regenMod * tm.stamRegen * fed.stamRegen);
+    if (P.stamT <= 0 && !(P.sprint && inCombat)) P.stam = Math.min(P.maxStam, P.stam + (P.blocking ? 10 : 32) * dt * (setWorn("hound") ? 1.25 : setWorn("lantern") ? 1.35 : 1) * regenMod * tm.stamRegen * fed.stamRegen);
     if (P.maxMana > 0) P.mana = Math.min(P.maxMana, P.mana + (inCombat ? 1.2 : 3) * dt);
     if (!inCombat && P.regenT <= 0 && P.hp > 0 && P.hp < P.maxHp) P.hp = Math.min(P.maxHp, P.hp + 2 * fed.hpRegen * dt);
     if (playing && mode === "play") tickHunger(dt, inCombat);
@@ -6027,6 +6086,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     for (const n of zones.get(P.zone)?.nodes ?? []) {
       if (n.seam) {
         n.showDamage(nodeLeft(n));
+        n.setAwake(seamAwake(n.kind, beaten)); // a no-op until the answer changes
         continue;
       }
       const st = nodeState.get(n.id);

@@ -1070,7 +1070,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                   <b>{c.name}</b>
                   <span>{c.have}</span>
                   <em className={c.can ? "" : "need"}>{c.stationNeed ?? STATION_NAME[c.station]}</em>
-                  {(c.stationLock || c.locked) && <em className="need">{c.stationLock ?? `Unlocks at level ${c.level}`}</em>}
+                  {(c.stationLock || c.locked) && <em className="need">{c.stationLock ?? c.bossLock ?? `Unlocks at level ${c.level}`}</em>}
                 </div>
                 {!c.locked && <button className="vm-mbtn small primary" disabled={!c.ok} onClick={() => api.craft(c.id)}>
                   Craft
@@ -1439,6 +1439,14 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
           </div>
         )}
         {tab === "quests" && <div className="vm-journal vm-scroll">
+          {hud.stage && (
+            <div className="vm-quest main vm-stage">
+              <b>{hud.stage.name}<em>Stage {hud.stage.n} of {hud.stage.of}</em></b>
+              <span>{hud.stage.goal}</span>
+              {hud.stage.opened && <small>{hud.stage.opened}</small>}
+              {hud.stage.next && <small>Next: {hud.stage.next}</small>}
+            </div>
+          )}
           {live.length === 0 && <p className="vm-sub">No open quests. People in towns have work; talk to them.</p>}
           {live.map((j) => (
             <div key={j.id} className={`vm-quest ${j.main ? "main" : ""} ${j.tracked ? "tracked" : ""}`}>

@@ -170,6 +170,12 @@ function metalOf(id: string, tier: number) {
   if (id === "wpn_ember_sword") return 0xd8a070;
   if (id === "wpn_finlay_longsword" || id === "wpn_blackiron_sword") return 0x2a2c30;
   if (id === "wpn_fangbreaker") return 0xe8e0cc;
+  // PROG-02: each new metal reads as itself in the hand
+  const OWN: Record<string, number> = {
+    wpn_embersteel_maul: 0x7a3e24, wpn_tidecaller_glaive: 0x3fd2b4, wpn_marchwarden_pick: 0x5a6a8a,
+    wpn_lanternglass_pick: 0xe8c070, wpn_veyrite_greatblade: 0x6e54c8, wpn_veyrite_fang: 0x6e54c8,
+  };
+  if (OWN[id]) return OWN[id];
   return tier >= 6 ? 0x34363a : tier >= 5 ? 0xc8ccd2 : tier >= 4 ? 0x9aa0a6 : 0xc07a42;
 }
 
@@ -189,6 +195,8 @@ function familyModel(g: THREE.Group, id: string, grip: THREE.Material) {
       b.position.y = 0.14;
       g.add(b);
       if (id === "wpn_ember_sword") g.add(mesh(new THREE.BoxGeometry(0.02, 0.6, 0.012), new THREE.MeshBasicMaterial({ color: 0xff8a30 }), 0, 0.5, 0.012));
+      // the veyrite fuller holds a thread of starlight
+      if (id === "wpn_veyrite_greatblade") g.add(mesh(new THREE.BoxGeometry(0.022, 0.86, 0.012), new THREE.MeshBasicMaterial({ color: 0xc8b4ff }), 0, 0.62, 0.014));
       break;
     }
     case "dagger": {
@@ -197,6 +205,7 @@ function familyModel(g: THREE.Group, id: string, grip: THREE.Material) {
       const b = blade(0.32, 0.055, metal, 100);
       b.position.y = 0.11;
       g.add(b);
+      if (id === "wpn_veyrite_fang") g.add(mesh(new THREE.BoxGeometry(0.012, 0.22, 0.01), new THREE.MeshBasicMaterial({ color: 0xc8b4ff }), 0, 0.24, 0.01));
       break;
     }
     case "axe": {
@@ -213,11 +222,15 @@ function familyModel(g: THREE.Group, id: string, grip: THREE.Material) {
         const a = (i / 6) * Math.PI * 2;
         g.add(mesh(new THREE.BoxGeometry(0.02, 0.14, 0.06), phong(metal, 80), Math.cos(a) * 0.07, 0.53, Math.sin(a) * 0.07, 0, -a, 0));
       }
+      // embersteel keeps the forge's heat in a band round the head
+      if (id === "wpn_embersteel_maul") g.add(mesh(new THREE.TorusGeometry(0.079, 0.012, 5, 12), new THREE.MeshBasicMaterial({ color: 0xff7a2e }), 0, 0.53, 0, Math.PI / 2, 0, 0));
       break;
     }
     case "spear": {
       g.add(mesh(new THREE.CylinderGeometry(0.02, 0.022, 1.7, 6), lam(0x7a5e40), 0, 0.5, 0));
       g.add(mesh(new THREE.ConeGeometry(0.05, 0.28, 4), phong(metal, 90), 0, 1.48, 0));
+      // the glaive's mirecrystal edge: a second, curved blade sweeping back from the point
+      if (id === "wpn_tidecaller_glaive") g.add(mesh(new THREE.TorusGeometry(0.11, 0.014, 4, 10, Math.PI * 0.6), phong(metal, 110), 0.06, 1.36, 0, 0, 0, Math.PI * 0.15));
       break;
     }
     case "staff": {
@@ -231,6 +244,8 @@ function familyModel(g: THREE.Group, id: string, grip: THREE.Material) {
       g.add(mesh(new THREE.CylinderGeometry(0.022, 0.026, 0.62, 6), lam(0x6a4e34), 0, 0.22, 0));
       const head = mesh(new THREE.CylinderGeometry(0.025, 0.012, 0.46, 5), phong(metal, 80), 0, 0.5, 0, 0, 0, Math.PI / 2);
       g.add(head);
+      // the lanternglass pick glows faintly from inside its head
+      if (id === "wpn_lanternglass_pick") g.add(mesh(new THREE.CylinderGeometry(0.012, 0.006, 0.4, 5), new THREE.MeshBasicMaterial({ color: 0xffe2a0 }), 0, 0.5, 0.012, 0, 0, Math.PI / 2));
       break;
     }
     case "shield": {

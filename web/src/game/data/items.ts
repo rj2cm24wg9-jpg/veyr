@@ -50,6 +50,8 @@ export type RecipeDef<S extends string = Station> = {
   inputs: { id: string; n: number }[];
   /** the character level the recipe unlocks at (1 when absent); the craft list hides it until then and the realm refuses it */
   level?: number;
+  /** PROG-02: the boss this character must have beaten first (vm_recipes.boss); the craft list says who */
+  boss?: string;
 };
 
 export const RARITY_COLOR: Record<Rarity, string> = {
@@ -189,7 +191,7 @@ const LIST: ItemDef[] = [
   weapon("wpn_graveiron_sword", "Grave Iron Sword", "sword", 39, 2.15, 10, 20, 7, 1100, { rarity: "epic" }),
   weapon("wpn_graveiron_axe", "Grave Iron Axe", "axe", 44, 1.95, 12, 24, 7, 1150, { rarity: "epic" }),
   weapon("wpn_grave_blade", "Grave King's Blade", "greatsword", 52, 2.45, 11, 22, 7, 0, { moveset: "greatsword", soulbound: true, rarity: "unique", passive: "Soul Harvest: each kill restores 12 health." }),
-  weapon("wpn_soulbreaker_pick", "Soulbreaker Pickaxe", "pick", 22, 1.7, 8, 16, 7, 0, { soulbound: true, rarity: "unique", passive: "Breaks grave iron and the ore under noble tombs." }),
+  weapon("wpn_soulbreaker_pick", "Soulbreaker Pickaxe", "pick", 22, 1.7, 8, 16, 8, 0, { soulbound: true, rarity: "unique", passive: "Breaks lanternglass, deep in the Lanternvein." }),
   armour("arm_gi_head", "Grave Iron Helm", "head", 15, 7, 600, { rarity: "epic" }),
   armour("arm_gi_chest", "Grave Iron Hauberk", "chest", 26, 7, 1000, { rarity: "epic" }),
   armour("arm_gi_hands", "Grave Iron Gauntlets", "hands", 10, 7, 450, { rarity: "epic" }),
@@ -229,6 +231,23 @@ const LIST: ItemDef[] = [
   weapon("wpn_horn_recurve", "Horn Recurve", "bow", 22, 11.5, 8, 17, 4, 160, { rarity: "uncommon", passive: "Loose: strikes along a narrow line, far off." }),
   weapon("wpn_ironwood_warbow", "Ironwood Warbow", "bow", 29, 13, 9, 19, 5, 320, { rarity: "uncommon", passive: "Full draw: heavy shots carry three paces further." }),
   weapon("wpn_ember_bow", "Emberstring Bow", "bow", 33, 13.5, 9, 19, 6, 640, { rarity: "rare", element: "fire", passive: "Ember string: every arrow burns, more so against cloth and wax." }),
+
+  // ---- PROG-02: the woken ores (data/mining.ts) and what is made from them (data/stages.ts says when each opens)
+  mat("mat_emberstone", "Emberstone", 34, 5, "rare"),
+  mat("gem_mirecrystal", "Mirecrystal", 70, 6, "rare", 50),
+  mat("mat_lanternglass", "Lanternglass", 160, 8, "epic", 50),
+  mat("mat_veyrite", "Veyrite Ore", 260, 9, "legendary", 50),
+  mat("mat_embersteel", "Embersteel Ingot", 90, 6, "rare"),
+  mat("mat_veyrite_ingot", "Veyrite Ingot", 600, 9, "legendary", 50),
+  weapon("wpn_marchwarden_pick", "Marchwarden Pick", "pick", 20, 1.7, 8, 16, 7, 900, { rarity: "epic", passive: "Mines grave iron. Forged to the Captain's pattern once Finlay has fallen." }),
+  weapon("wpn_lanternglass_pick", "Lanternglass Pick", "pick", 26, 1.75, 8, 16, 9, 2400, { rarity: "legendary", passive: "Mines veyrite, the hardest thing under Veyrmarch." }),
+  weapon("wpn_embersteel_maul", "Embersteel Maul", "mace", 36, 1.9, 13, 26, 6, 980, { rarity: "rare", element: "fire", passive: "Forge-blow: every hit burns, and heavy swings stagger longer." }),
+  weapon("wpn_tidecaller_glaive", "Tidecaller Glaive", "spear", 30, 3.05, 10, 20, 6, 1020, { rarity: "rare", passive: "Undertow: hits sometimes drag a foe off its feet. Reach." }),
+  weapon("wpn_veyrite_greatblade", "Veyrite Greatblade", "greatsword", 64, 2.5, 15, 28, 9, 5200, { rarity: "legendary", passive: "Sunder: heavy swings hold foes where they stand, and each kill restores 8 health." }),
+  weapon("wpn_veyrite_fang", "Veyrite Fang", "dagger", 42, 1.6, 6, 12, 9, 4400, { rarity: "legendary", passive: "Quickness: a third of its hits leave the foe reeling." }),
+  ...set("forge", ["Forgeheart Helm", "Forgeheart Cuirass", "Forgeheart Gauntlets", "Forgeheart Greaves", "Forgeheart Sabatons"], [8, 16, 4, 11, 5], 6, 1500, { rarity: "rare", set: "forge" }),
+  ...set("lantern", ["Lanternbearer Hood", "Lanternbearer Coat", "Lanternbearer Grips", "Lanternbearer Leggings", "Lanternbearer Boots"], [13, 23, 8, 16, 8], 8, 4200, { rarity: "epic", set: "lantern" }),
+  ...set("veyrite", ["Ascendant Helm", "Ascendant Plate", "Ascendant Gauntlets", "Ascendant Greaves", "Ascendant Sabatons"], [17, 30, 11, 21, 11], 9, 9000, { rarity: "legendary", set: "veyrite" }),
 ];
 
 export const ITEMS: Record<string, ItemDef> = Object.fromEntries(LIST.map((d) => [d.id, d]));
@@ -307,8 +326,8 @@ export const BASE_RECIPES: readonly BaseRecipe[] = [
   { id: "recipe_home_brick", name: "Stone Brick", out: "mat_brick", station: "base_furnace", stationTier: 1, n: 4, inputs: [{ id: "mat_stone", n: 3 }, { id: "mat_coal", n: 1 }] },
   { id: "recipe_home_glass", name: "Glass Pane", out: "mat_glass", station: "base_furnace", stationTier: 1, n: 2, inputs: [{ id: "mat_stone", n: 2 }, { id: "mat_coal", n: 1 }] },
   { id: "recipe_home_steel", name: "Steel Ingot", out: "mat_steel", station: "base_furnace", stationTier: 2, level: 6, inputs: [{ id: "mat_iron", n: 2 }, { id: "mat_coal", n: 2 }] },
-  { id: "recipe_home_silver_bar", name: "Silver Bar", out: "mat_silver_bar", station: "base_furnace", stationTier: 2, level: 7, inputs: [{ id: "mat_silver", n: 3 }, { id: "mat_coal", n: 1 }] },
-  { id: "recipe_home_gold_bar", name: "Gold Bar", out: "mat_gold_bar", station: "base_furnace", stationTier: 2, level: 9, inputs: [{ id: "mat_gold", n: 3 }, { id: "mat_coal", n: 2 }] },
+  { id: "recipe_home_silver_bar", name: "Silver Bar", out: "mat_silver_bar", station: "base_furnace", stationTier: 2, level: 7, boss: "cookie", inputs: [{ id: "mat_silver", n: 3 }, { id: "mat_coal", n: 1 }] },
+  { id: "recipe_home_gold_bar", name: "Gold Bar", out: "mat_gold_bar", station: "base_furnace", stationTier: 2, level: 9, boss: "boe", inputs: [{ id: "mat_gold", n: 3 }, { id: "mat_coal", n: 2 }] },
   { id: "recipe_home_plank", name: "Oak Plank", out: "mat_plank", station: "base_sawmill", stationTier: 1, n: 3, inputs: [{ id: "mat_wood", n: 2 }] },
   { id: "recipe_home_bronze_pick", name: "Bronze Pick", out: "wpn_home_bronze_pick", station: "base_workbench", stationTier: 1, inputs: [{ id: "mat_bronze_bar", n: 3 }, { id: "mat_plank", n: 2 }] },
   { id: "recipe_home_bronze_shield", name: "Bronze Round Shield", out: "arm_home_bronze_shield", station: "base_workbench", stationTier: 1, inputs: [{ id: "mat_bronze_bar", n: 3 }, { id: "mat_plank", n: 3 }] },
@@ -319,8 +338,8 @@ export const BASE_RECIPES: readonly BaseRecipe[] = [
   { id: "recipe_home_bronze_hands", name: "Bronze Bracers", out: "arm_home_bronze_hands", station: "base_anvil", stationTier: 1, inputs: [{ id: "mat_bronze_bar", n: 3 }, { id: "mat_leather", n: 1 }] },
   { id: "recipe_home_bronze_legs", name: "Bronze Greaves", out: "arm_home_bronze_legs", station: "base_anvil", stationTier: 1, inputs: [{ id: "mat_bronze_bar", n: 5 }, { id: "mat_leather", n: 1 }] },
   { id: "recipe_home_bronze_feet", name: "Bronze Boots", out: "arm_home_bronze_feet", station: "base_anvil", stationTier: 1, inputs: [{ id: "mat_bronze_bar", n: 3 }, { id: "mat_leather", n: 1 }] },
-  { id: "recipe_home_steel_pick", name: "Steel Pick", out: "wpn_home_steel_pick", station: "base_anvil", stationTier: 2, level: 7, inputs: [{ id: "mat_steel", n: 3 }, { id: "mat_plank", n: 2 }] },
-  { id: "recipe_home_blackiron_pick", name: "Black Iron Pick", out: "wpn_home_blackiron_pick", station: "base_anvil", stationTier: 2, level: 11, inputs: [{ id: "mat_black_iron", n: 4 }, { id: "mat_steel", n: 2 }, { id: "mat_plank", n: 2 }] },
+  { id: "recipe_home_steel_pick", name: "Steel Pick", out: "wpn_home_steel_pick", station: "base_anvil", stationTier: 2, level: 7, boss: "boe", inputs: [{ id: "mat_steel", n: 3 }, { id: "mat_plank", n: 2 }] },
+  { id: "recipe_home_blackiron_pick", name: "Black Iron Pick", out: "wpn_home_blackiron_pick", station: "base_anvil", stationTier: 2, level: 11, boss: "boe", inputs: [{ id: "mat_black_iron", n: 4 }, { id: "mat_steel", n: 2 }, { id: "mat_plank", n: 2 }] },
   { id: "recipe_home_silver_sword", name: "Silver Longsword", out: "wpn_home_silver_sword", station: "base_anvil", stationTier: 2, level: 8, inputs: [{ id: "mat_silver_bar", n: 4 }, { id: "mat_steel", n: 1 }, { id: "mat_leather", n: 1 }] },
   { id: "recipe_home_silver_spear", name: "Silver Glaive", out: "wpn_home_silver_spear", station: "base_anvil", stationTier: 2, level: 8, inputs: [{ id: "mat_silver_bar", n: 3 }, { id: "mat_plank", n: 3 }] },
   { id: "recipe_home_silver_shield", name: "Silver Kite Shield", out: "arm_home_silver_shield", station: "base_anvil", stationTier: 2, level: 8, inputs: [{ id: "mat_silver_bar", n: 4 }, { id: "mat_plank", n: 2 }] },
@@ -336,12 +355,12 @@ export const BASE_RECIPES: readonly BaseRecipe[] = [
   { id: "recipe_home_gold_legs", name: "Gilded Greaves", out: "arm_home_gold_legs", station: "base_anvil", stationTier: 2, level: 11, inputs: [{ id: "mat_gold_bar", n: 4 }, { id: "mat_steel", n: 1 }, { id: "mat_hound_hide", n: 1 }] },
   { id: "recipe_home_gold_feet", name: "Gilded Sabatons", out: "arm_home_gold_feet", station: "base_anvil", stationTier: 2, level: 11, inputs: [{ id: "mat_gold_bar", n: 2 }, { id: "mat_steel", n: 1 }, { id: "mat_hound_hide", n: 1 }] },
   { id: "recipe_home_amethyst_ring", name: "Amethyst Ring", out: "trk_home_amethyst_ring", station: "base_jeweller", stationTier: 1, level: 4, inputs: [{ id: "gem_amethyst", n: 2 }, { id: "mat_bronze_bar", n: 1 }] },
-  { id: "recipe_home_sapphire_amulet", name: "Sapphire Amulet", out: "trk_home_sapphire_amulet", station: "base_jeweller", stationTier: 1, level: 8, inputs: [{ id: "gem_sapphire", n: 2 }, { id: "mat_silver_bar", n: 2 }] },
-  { id: "recipe_home_ruby_amulet", name: "Ruby Amulet", out: "trk_home_ruby_amulet", station: "base_jeweller", stationTier: 2, level: 11, inputs: [{ id: "gem_ruby", n: 2 }, { id: "mat_gold_bar", n: 2 }] },
-  { id: "recipe_home_gold_circlet", name: "Jewelled Circlet", out: "arm_home_gold_circlet", station: "base_jeweller", stationTier: 2, level: 12, inputs: [{ id: "mat_gold_bar", n: 3 }, { id: "gem_sapphire", n: 1 }, { id: "gem_ruby", n: 1 }] },
-  { id: "recipe_home_ruby_blade", name: "Rubyheart Blade", out: "wpn_home_ruby_blade", station: "base_jeweller", stationTier: 2, level: 12, inputs: [{ id: "gem_ruby", n: 3 }, { id: "mat_steel", n: 3 }, { id: "mat_ember_shard", n: 2 }] },
+  { id: "recipe_home_sapphire_amulet", name: "Sapphire Amulet", out: "trk_home_sapphire_amulet", station: "base_jeweller", stationTier: 1, level: 8, boss: "boe", inputs: [{ id: "gem_sapphire", n: 2 }, { id: "mat_silver_bar", n: 2 }] },
+  { id: "recipe_home_ruby_amulet", name: "Ruby Amulet", out: "trk_home_ruby_amulet", station: "base_jeweller", stationTier: 2, level: 11, boss: "finlay", inputs: [{ id: "gem_ruby", n: 2 }, { id: "mat_gold_bar", n: 2 }] },
+  { id: "recipe_home_gold_circlet", name: "Jewelled Circlet", out: "arm_home_gold_circlet", station: "base_jeweller", stationTier: 2, level: 12, boss: "finlay", inputs: [{ id: "mat_gold_bar", n: 3 }, { id: "gem_sapphire", n: 1 }, { id: "gem_ruby", n: 1 }] },
+  { id: "recipe_home_ruby_blade", name: "Rubyheart Blade", out: "wpn_home_ruby_blade", station: "base_jeweller", stationTier: 2, level: 12, boss: "finlay", inputs: [{ id: "gem_ruby", n: 3 }, { id: "mat_steel", n: 3 }, { id: "mat_ember_shard", n: 2 }] },
   { id: "recipe_home_amethyst_tonic", name: "Amethyst Tonic", out: "cons_home_amethyst_tonic", station: "base_alchemy", stationTier: 1, level: 4, n: 2, inputs: [{ id: "gem_amethyst", n: 1 }, { id: "herb_marigold", n: 2 }] },
-  { id: "recipe_home_ruby_elixir", name: "Ruby Elixir", out: "cons_home_ruby_elixir", station: "base_alchemy", stationTier: 2, level: 10, n: 2, inputs: [{ id: "gem_ruby", n: 1 }, { id: "herb_widowsveil", n: 2 }, { id: "cons_home_amethyst_tonic", n: 1 }] },
+  { id: "recipe_home_ruby_elixir", name: "Ruby Elixir", out: "cons_home_ruby_elixir", station: "base_alchemy", stationTier: 2, level: 10, boss: "finlay", n: 2, inputs: [{ id: "gem_ruby", n: 1 }, { id: "herb_widowsveil", n: 2 }, { id: "cons_home_amethyst_tonic", n: 1 }] },
   { id: "recipe_home_miner_pie", name: "Miner's Pie", out: "cons_home_miner_pie", station: "base_furnace", stationTier: 1, n: 2, inputs: [{ id: "mat_wheat", n: 2 }, { id: "mat_meat", n: 1 }] },
   // SURVIVAL-01 cooking: a plain fire, a spit (campfire tier 2), and a feast baked in the furnace
   { id: "recipe_home_camp_roast", name: "Roast Meat", out: "cons_roast", station: "base_campfire", stationTier: 1, inputs: [{ id: "mat_meat", n: 1 }] },
@@ -352,13 +371,13 @@ export const BASE_RECIPES: readonly BaseRecipe[] = [
 ];
 
 export const RECIPES: RecipeDef[] = [
-  { id: "recipe_graveiron_sword", name: "Grave Iron Sword", out: "wpn_graveiron_sword", station: "blacksmith", level: 14, inputs: [{ id: "mat_grave_iron", n: 4 }, { id: "mat_black_iron", n: 2 }, { id: "mat_leather", n: 1 }] },
-  { id: "recipe_graveiron_axe", name: "Grave Iron Axe", out: "wpn_graveiron_axe", station: "blacksmith", level: 14, inputs: [{ id: "mat_grave_iron", n: 4 }, { id: "mat_black_iron", n: 2 }, { id: "mat_wood", n: 2 }] },
-  { id: "recipe_gi_head", name: "Grave Iron Helm", out: "arm_gi_head", station: "armourer", level: 14, inputs: [{ id: "mat_grave_iron", n: 3 }, { id: "mat_leather", n: 1 }] },
-  { id: "recipe_gi_chest", name: "Grave Iron Hauberk", out: "arm_gi_chest", station: "armourer", level: 14, inputs: [{ id: "mat_grave_iron", n: 5 }, { id: "mat_leather", n: 2 }] },
-  { id: "recipe_gi_hands", name: "Grave Iron Gauntlets", out: "arm_gi_hands", station: "armourer", level: 14, inputs: [{ id: "mat_grave_iron", n: 2 }, { id: "mat_leather", n: 1 }] },
-  { id: "recipe_gi_legs", name: "Grave Iron Greaves", out: "arm_gi_legs", station: "armourer", level: 14, inputs: [{ id: "mat_grave_iron", n: 4 }, { id: "mat_leather", n: 1 }] },
-  { id: "recipe_gi_feet", name: "Grave Iron Sabatons", out: "arm_gi_feet", station: "armourer", level: 14, inputs: [{ id: "mat_grave_iron", n: 2 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_graveiron_sword", name: "Grave Iron Sword", out: "wpn_graveiron_sword", station: "blacksmith", level: 14, boss: "finlay", inputs: [{ id: "mat_grave_iron", n: 4 }, { id: "mat_black_iron", n: 2 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_graveiron_axe", name: "Grave Iron Axe", out: "wpn_graveiron_axe", station: "blacksmith", level: 14, boss: "finlay", inputs: [{ id: "mat_grave_iron", n: 4 }, { id: "mat_black_iron", n: 2 }, { id: "mat_wood", n: 2 }] },
+  { id: "recipe_gi_head", name: "Grave Iron Helm", out: "arm_gi_head", station: "armourer", level: 14, boss: "finlay", inputs: [{ id: "mat_grave_iron", n: 3 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_gi_chest", name: "Grave Iron Hauberk", out: "arm_gi_chest", station: "armourer", level: 14, boss: "finlay", inputs: [{ id: "mat_grave_iron", n: 5 }, { id: "mat_leather", n: 2 }] },
+  { id: "recipe_gi_hands", name: "Grave Iron Gauntlets", out: "arm_gi_hands", station: "armourer", level: 14, boss: "finlay", inputs: [{ id: "mat_grave_iron", n: 2 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_gi_legs", name: "Grave Iron Greaves", out: "arm_gi_legs", station: "armourer", level: 14, boss: "finlay", inputs: [{ id: "mat_grave_iron", n: 4 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_gi_feet", name: "Grave Iron Sabatons", out: "arm_gi_feet", station: "armourer", level: 14, boss: "finlay", inputs: [{ id: "mat_grave_iron", n: 2 }, { id: "mat_leather", n: 1 }] },
   { id: "recipe_last_rites", name: "Last Rites Draught", out: "cons_last_rites", station: "alchemist", level: 14, inputs: [{ id: "cons_greater_draught", n: 1 }, { id: "mat_grave_dust", n: 2 }, { id: "mat_tallow", n: 1 }] },
   // by hand
   { id: "recipe_stone_knife", name: "Stone Knife", out: "wpn_stone_knife", station: "hand", inputs: [{ id: "mat_flint", n: 2 }, { id: "mat_wood", n: 1 }] },
@@ -374,8 +393,8 @@ export const RECIPES: RecipeDef[] = [
   // forges (Hearthfen and Holt's)
   { id: "recipe_copper_sword", name: "Copper Sword", out: "wpn_copper_sword", station: "forge", level: 3, inputs: [{ id: "mat_copper", n: 5 }, { id: "mat_wood", n: 1 }, { id: "mat_flint", n: 1 }] },
   { id: "recipe_copper_pick", name: "Copper Pick", out: "wpn_copper_pick", station: "forge", level: 2, inputs: [{ id: "mat_copper", n: 4 }, { id: "mat_wood", n: 2 }, { id: "wpn_stone_pick", n: 1 }] },
-  { id: "recipe_iron_sword", name: "Iron Sword", out: "wpn_iron_sword", station: "forge", level: 5, inputs: [{ id: "mat_iron", n: 3 }, { id: "mat_leather", n: 1 }, { id: "mat_wood", n: 1 }] },
-  { id: "recipe_iron_pick", name: "Iron Pick", out: "wpn_iron_pick", station: "forge", level: 5, inputs: [{ id: "mat_iron", n: 3 }, { id: "mat_wood", n: 2 }] },
+  { id: "recipe_iron_sword", name: "Iron Sword", out: "wpn_iron_sword", station: "forge", level: 5, boss: "cookie", inputs: [{ id: "mat_iron", n: 3 }, { id: "mat_leather", n: 1 }, { id: "mat_wood", n: 1 }] },
+  { id: "recipe_iron_pick", name: "Iron Pick", out: "wpn_iron_pick", station: "forge", level: 5, boss: "cookie", inputs: [{ id: "mat_iron", n: 3 }, { id: "mat_wood", n: 2 }] },
   // Holt, the blacksmith of Harrenvale
   { id: "recipe_steel", name: "Steel Ingot", out: "mat_steel", station: "blacksmith", level: 6, inputs: [{ id: "mat_iron", n: 2 }, { id: "mat_coal", n: 1 }] },
   { id: "recipe_iron_axe", name: "Iron Axe", out: "wpn_iron_axe", station: "blacksmith", level: 5, inputs: [{ id: "mat_iron", n: 4 }, { id: "mat_wood", n: 2 }] },
@@ -387,15 +406,15 @@ export const RECIPES: RecipeDef[] = [
   { id: "recipe_heartwood_axe", name: "Heartwood Hatchet", out: "wpn_heartwood_axe", station: "blacksmith", level: 5, inputs: [{ id: "mat_bram_heartwood", n: 1 }, { id: "mat_iron", n: 2 }, { id: "mat_wood", n: 2 }] },
   { id: "recipe_crownbreaker_axe", name: "Crownbreaker Axe", out: "wpn_crownbreaker_axe", station: "blacksmith", level: 14, inputs: [{ id: "mat_king_marrow", n: 1 }, { id: "mat_black_iron", n: 3 }, { id: "mat_grave_dust", n: 2 }] },
   { id: "recipe_fangbreaker", name: "Fangbreaker Pickaxe", out: "wpn_fangbreaker", station: "blacksmith", level: 7, inputs: [{ id: "mat_boe_fang", n: 1 }, { id: "mat_steel", n: 2 }, { id: "mat_wood", n: 2 }] },
-  { id: "recipe_blackiron_sword", name: "Black Iron Sword", out: "wpn_blackiron_sword", station: "blacksmith", level: 10, inputs: [{ id: "mat_black_iron", n: 4 }, { id: "mat_steel", n: 2 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_blackiron_sword", name: "Black Iron Sword", out: "wpn_blackiron_sword", station: "blacksmith", level: 10, boss: "boe", inputs: [{ id: "mat_black_iron", n: 4 }, { id: "mat_steel", n: 2 }, { id: "mat_leather", n: 1 }] },
   // Brannoc, the armourer
   { id: "recipe_iron_shield", name: "Iron Heater Shield", out: "arm_iron_shield", station: "armourer", level: 5, inputs: [{ id: "mat_iron", n: 3 }, { id: "mat_wood", n: 2 }] },
   { id: "recipe_steel_kite", name: "Steel Kite Shield", out: "arm_steel_kite", station: "armourer", level: 7, inputs: [{ id: "mat_steel", n: 3 }, { id: "mat_leather", n: 1 }] },
-  { id: "recipe_iron_head", name: "Iron Helm", out: "arm_iron_head", station: "armourer", level: 5, inputs: [{ id: "mat_iron", n: 2 }, { id: "mat_leather", n: 1 }] },
-  { id: "recipe_iron_chest", name: "Iron Mail", out: "arm_iron_chest", station: "armourer", level: 5, inputs: [{ id: "mat_iron", n: 5 }, { id: "mat_leather", n: 2 }] },
-  { id: "recipe_iron_hands", name: "Iron Gauntlets", out: "arm_iron_hands", station: "armourer", level: 5, inputs: [{ id: "mat_iron", n: 1 }, { id: "mat_leather", n: 1 }] },
-  { id: "recipe_iron_legs", name: "Iron Greaves", out: "arm_iron_legs", station: "armourer", level: 5, inputs: [{ id: "mat_iron", n: 3 }, { id: "mat_leather", n: 1 }] },
-  { id: "recipe_iron_feet", name: "Iron Boots", out: "arm_iron_feet", station: "armourer", level: 5, inputs: [{ id: "mat_iron", n: 2 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_iron_head", name: "Iron Helm", out: "arm_iron_head", station: "armourer", level: 5, boss: "cookie", inputs: [{ id: "mat_iron", n: 2 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_iron_chest", name: "Iron Mail", out: "arm_iron_chest", station: "armourer", level: 5, boss: "cookie", inputs: [{ id: "mat_iron", n: 5 }, { id: "mat_leather", n: 2 }] },
+  { id: "recipe_iron_hands", name: "Iron Gauntlets", out: "arm_iron_hands", station: "armourer", level: 5, boss: "cookie", inputs: [{ id: "mat_iron", n: 1 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_iron_legs", name: "Iron Greaves", out: "arm_iron_legs", station: "armourer", level: 5, boss: "cookie", inputs: [{ id: "mat_iron", n: 3 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_iron_feet", name: "Iron Boots", out: "arm_iron_feet", station: "armourer", level: 5, boss: "cookie", inputs: [{ id: "mat_iron", n: 2 }, { id: "mat_leather", n: 1 }] },
   { id: "recipe_steel_head", name: "Steel Helm", out: "arm_steel_head", station: "armourer", level: 7, inputs: [{ id: "mat_steel", n: 2 }, { id: "mat_leather", n: 1 }] },
   { id: "recipe_steel_chest", name: "Steel Cuirass", out: "arm_steel_chest", station: "armourer", level: 7, inputs: [{ id: "mat_steel", n: 4 }, { id: "mat_leather", n: 2 }] },
   { id: "recipe_steel_hands", name: "Steel Gauntlets", out: "arm_steel_hands", station: "armourer", level: 7, inputs: [{ id: "mat_steel", n: 1 }, { id: "mat_leather", n: 1 }] },
@@ -413,9 +432,9 @@ export const RECIPES: RecipeDef[] = [
   // enchanting
   { id: "recipe_ash_staff", name: "Ash Staff", out: "wpn_ash_staff", station: "bench", level: 3, inputs: [{ id: "mat_wood", n: 4 }, { id: "mat_flint", n: 1 }] },
   { id: "recipe_oak_staff", name: "Oak Staff", out: "wpn_oak_staff", station: "bench", level: 6, inputs: [{ id: "mat_oak", n: 4 }, { id: "mat_copper", n: 2 }] },
-  { id: "recipe_ironwood_staff", name: "Ironwood Staff", out: "wpn_ironwood_staff", station: "enchanter", level: 9, inputs: [{ id: "mat_ironwood", n: 4 }, { id: "mat_ember_shard", n: 1 }, { id: "mat_silver", n: 2 }] },
-  { id: "recipe_amethyst_staff", name: "Amethyst Staff", out: "wpn_amethyst_staff", station: "enchanter", level: 12, inputs: [{ id: "mat_ironwood", n: 3 }, { id: "gem_amethyst", n: 1 }, { id: "mat_ember_shard", n: 3 }, { id: "mat_gold", n: 2 }] },
-  { id: "recipe_grave_staff", name: "Grave Iron Staff", out: "wpn_grave_staff", station: "enchanter", level: 15, inputs: [{ id: "mat_grave_iron", n: 3 }, { id: "gem_ruby", n: 1 }, { id: "mat_ember_shard", n: 4 }, { id: "mat_grave_dust", n: 3 }] },
+  { id: "recipe_ironwood_staff", name: "Ironwood Staff", out: "wpn_ironwood_staff", station: "enchanter", level: 9, boss: "cookie", inputs: [{ id: "mat_ironwood", n: 4 }, { id: "mat_ember_shard", n: 1 }, { id: "mat_silver", n: 2 }] },
+  { id: "recipe_amethyst_staff", name: "Amethyst Staff", out: "wpn_amethyst_staff", station: "enchanter", level: 12, boss: "boe", inputs: [{ id: "mat_ironwood", n: 3 }, { id: "gem_amethyst", n: 1 }, { id: "mat_ember_shard", n: 3 }, { id: "mat_gold", n: 2 }] },
+  { id: "recipe_grave_staff", name: "Grave Iron Staff", out: "wpn_grave_staff", station: "enchanter", level: 15, boss: "finlay", inputs: [{ id: "mat_grave_iron", n: 3 }, { id: "gem_ruby", n: 1 }, { id: "mat_ember_shard", n: 4 }, { id: "mat_grave_dust", n: 3 }] },
   { id: "recipe_ember_shard", name: "Ember Shard", out: "mat_ember_shard", station: "enchanter", level: 8, inputs: [{ id: "mat_coal", n: 3 }, { id: "herb_marigold", n: 2 }] },
   { id: "recipe_ember_sword", name: "Emberforged Sword", out: "wpn_ember_sword", station: "enchanter", level: 9, inputs: [{ id: "wpn_steel_sword", n: 1 }, { id: "mat_ember_shard", n: 3 }] },
   // the archer's path: hunting bow at a bench, each later bow reworked from the one before
@@ -429,9 +448,9 @@ export const RECIPES: RecipeDef[] = [
   { id: "recipe_roast", name: "Roast Meat", out: "cons_roast", station: "cook", inputs: [{ id: "mat_meat", n: 1 }] },
   { id: "recipe_stew", name: "Hunter's Stew", out: "cons_stew", station: "cook", level: 5, inputs: [{ id: "mat_meat", n: 2 }, { id: "mat_wheat", n: 1 }, { id: "herb_marigold", n: 1 }] },
   { id: "recipe_steel_spear", name: "Steel Pike", out: "wpn_steel_spear", station: "blacksmith", level: 7, inputs: [{ id: "mat_steel", n: 3 }, { id: "mat_wood", n: 3 }, { id: "mat_leather", n: 1 }] },
-  { id: "recipe_blackiron_mace", name: "Black Iron Mace", out: "wpn_blackiron_mace", station: "blacksmith", level: 10, inputs: [{ id: "mat_black_iron", n: 4 }, { id: "mat_steel", n: 2 }, { id: "mat_wood", n: 1 }] },
-  { id: "recipe_graveiron_dagger", name: "Grave Iron Dirk", out: "wpn_graveiron_dagger", station: "blacksmith", level: 14, inputs: [{ id: "mat_grave_iron", n: 3 }, { id: "mat_black_iron", n: 1 }, { id: "mat_bone", n: 2 }] },
-  { id: "recipe_gi_shield", name: "Grave Iron Ward", out: "arm_gi_shield", station: "armourer", level: 14, inputs: [{ id: "mat_grave_iron", n: 4 }, { id: "mat_black_iron", n: 1 }, { id: "mat_leather", n: 2 }] },
+  { id: "recipe_blackiron_mace", name: "Black Iron Mace", out: "wpn_blackiron_mace", station: "blacksmith", level: 10, boss: "boe", inputs: [{ id: "mat_black_iron", n: 4 }, { id: "mat_steel", n: 2 }, { id: "mat_wood", n: 1 }] },
+  { id: "recipe_graveiron_dagger", name: "Grave Iron Dirk", out: "wpn_graveiron_dagger", station: "blacksmith", level: 14, boss: "finlay", inputs: [{ id: "mat_grave_iron", n: 3 }, { id: "mat_black_iron", n: 1 }, { id: "mat_bone", n: 2 }] },
+  { id: "recipe_gi_shield", name: "Grave Iron Ward", out: "arm_gi_shield", station: "armourer", level: 14, boss: "finlay", inputs: [{ id: "mat_grave_iron", n: 4 }, { id: "mat_black_iron", n: 1 }, { id: "mat_leather", n: 2 }] },
   // the hunt (SURVIVAL-HUNT-01): bone and hide from game, used at any cooking fire and the workbench
   { id: "recipe_bone_broth", name: "Bone Broth", out: "cons_bone_broth", station: "cook", inputs: [{ id: "mat_bone", n: 2 }, { id: "mat_meat", n: 1 }] },
   { id: "recipe_hunter_bracers", name: "Bone-Studded Bracers", out: "arm_hunter_hands", station: "bench", inputs: [{ id: "mat_leather", n: 2 }, { id: "mat_bone", n: 3 }] },
@@ -442,6 +461,33 @@ export const RECIPES: RecipeDef[] = [
   { id: "recipe_oak_shield", name: "Oak Round Shield", out: "arm_oak_shield", station: "bench", inputs: [{ id: "mat_oak", n: 3 }, { id: "mat_leather", n: 1 }] },
   { id: "recipe_ironwood_spear", name: "Ironwood Spear", out: "wpn_ironwood_spear", station: "blacksmith", inputs: [{ id: "mat_ironwood", n: 3 }, { id: "mat_iron", n: 2 }] },
   { id: "recipe_boar_roast", name: "Herbed Boar Roast", out: "cons_boar_roast", station: "cook", level: 5, inputs: [{ id: "mat_boar_haunch", n: 1 }, { id: "mat_wheat", n: 2 }, { id: "herb_marigold", n: 2 }] },
+  // ---- PROG-02: each boss opens the next forge-list (data/stages.ts)
+  // after Boe: emberstone smelted to embersteel, the Forgeheart set, and the Mire's crystal on a long pole
+  { id: "recipe_embersteel", name: "Embersteel Ingot", out: "mat_embersteel", station: "blacksmith", level: 11, boss: "boe", inputs: [{ id: "mat_emberstone", n: 2 }, { id: "mat_steel", n: 1 }, { id: "mat_coal", n: 2 }] },
+  { id: "recipe_embersteel_maul", name: "Embersteel Maul", out: "wpn_embersteel_maul", station: "blacksmith", level: 12, boss: "boe", inputs: [{ id: "mat_embersteel", n: 4 }, { id: "mat_black_iron", n: 2 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_tidecaller_glaive", name: "Tidecaller Glaive", out: "wpn_tidecaller_glaive", station: "blacksmith", level: 12, boss: "boe", inputs: [{ id: "gem_mirecrystal", n: 2 }, { id: "mat_steel", n: 3 }, { id: "mat_ironwood", n: 2 }] },
+  { id: "recipe_forge_head", name: "Forgeheart Helm", out: "arm_forge_head", station: "armourer", level: 12, boss: "boe", inputs: [{ id: "mat_embersteel", n: 2 }, { id: "mat_hound_hide", n: 1 }] },
+  { id: "recipe_forge_chest", name: "Forgeheart Cuirass", out: "arm_forge_chest", station: "armourer", level: 12, boss: "boe", inputs: [{ id: "mat_embersteel", n: 4 }, { id: "mat_black_iron", n: 1 }, { id: "mat_hound_hide", n: 1 }] },
+  { id: "recipe_forge_hands", name: "Forgeheart Gauntlets", out: "arm_forge_hands", station: "armourer", level: 12, boss: "boe", inputs: [{ id: "mat_embersteel", n: 1 }, { id: "mat_leather", n: 2 }] },
+  { id: "recipe_forge_legs", name: "Forgeheart Greaves", out: "arm_forge_legs", station: "armourer", level: 12, boss: "boe", inputs: [{ id: "mat_embersteel", n: 3 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_forge_feet", name: "Forgeheart Sabatons", out: "arm_forge_feet", station: "armourer", level: 12, boss: "boe", inputs: [{ id: "mat_embersteel", n: 1 }, { id: "mat_hound_hide", n: 1 }] },
+  // after Finlay: the pick that bites grave iron
+  { id: "recipe_marchwarden_pick", name: "Marchwarden Pick", out: "wpn_marchwarden_pick", station: "blacksmith", level: 14, boss: "finlay", inputs: [{ id: "mat_black_iron", n: 4 }, { id: "mat_steel", n: 3 }, { id: "gem_sapphire", n: 1 }, { id: "mat_leather", n: 1 }] },
+  // after the Grave King: lanternglass, then veyrite, the long road's end
+  { id: "recipe_lanternglass_pick", name: "Lanternglass Pick", out: "wpn_lanternglass_pick", station: "blacksmith", level: 17, boss: "grave_king", inputs: [{ id: "mat_lanternglass", n: 5 }, { id: "mat_grave_iron", n: 4 }, { id: "mat_steel", n: 2 }] },
+  { id: "recipe_lantern_head", name: "Lanternbearer Hood", out: "arm_lantern_head", station: "armourer", level: 17, boss: "grave_king", inputs: [{ id: "mat_lanternglass", n: 2 }, { id: "mat_grave_iron", n: 2 }, { id: "mat_hound_hide", n: 1 }] },
+  { id: "recipe_lantern_chest", name: "Lanternbearer Coat", out: "arm_lantern_chest", station: "armourer", level: 17, boss: "grave_king", inputs: [{ id: "mat_lanternglass", n: 4 }, { id: "mat_grave_iron", n: 3 }, { id: "mat_hound_hide", n: 2 }] },
+  { id: "recipe_lantern_hands", name: "Lanternbearer Grips", out: "arm_lantern_hands", station: "armourer", level: 17, boss: "grave_king", inputs: [{ id: "mat_lanternglass", n: 1 }, { id: "mat_grave_iron", n: 1 }, { id: "mat_leather", n: 2 }] },
+  { id: "recipe_lantern_legs", name: "Lanternbearer Leggings", out: "arm_lantern_legs", station: "armourer", level: 17, boss: "grave_king", inputs: [{ id: "mat_lanternglass", n: 3 }, { id: "mat_grave_iron", n: 2 }, { id: "mat_hound_hide", n: 1 }] },
+  { id: "recipe_lantern_feet", name: "Lanternbearer Boots", out: "arm_lantern_feet", station: "armourer", level: 17, boss: "grave_king", inputs: [{ id: "mat_lanternglass", n: 1 }, { id: "mat_grave_iron", n: 1 }, { id: "mat_hound_hide", n: 1 }] },
+  { id: "recipe_veyrite_ingot", name: "Veyrite Ingot", out: "mat_veyrite_ingot", station: "enchanter", level: 19, boss: "grave_king", inputs: [{ id: "mat_veyrite", n: 2 }, { id: "mat_lanternglass", n: 1 }, { id: "mat_coal", n: 4 }] },
+  { id: "recipe_veyrite_greatblade", name: "Veyrite Greatblade", out: "wpn_veyrite_greatblade", station: "blacksmith", level: 20, boss: "grave_king", inputs: [{ id: "mat_veyrite_ingot", n: 4 }, { id: "mat_grave_iron", n: 3 }, { id: "mat_leather", n: 2 }] },
+  { id: "recipe_veyrite_fang", name: "Veyrite Fang", out: "wpn_veyrite_fang", station: "blacksmith", level: 20, boss: "grave_king", inputs: [{ id: "mat_veyrite_ingot", n: 3 }, { id: "gem_ruby", n: 1 }, { id: "mat_bone", n: 2 }] },
+  { id: "recipe_veyrite_head", name: "Ascendant Helm", out: "arm_veyrite_head", station: "armourer", level: 20, boss: "grave_king", inputs: [{ id: "mat_veyrite_ingot", n: 2 }, { id: "gem_sapphire", n: 1 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_veyrite_chest", name: "Ascendant Plate", out: "arm_veyrite_chest", station: "armourer", level: 20, boss: "grave_king", inputs: [{ id: "mat_veyrite_ingot", n: 5 }, { id: "gem_ruby", n: 1 }, { id: "mat_leather", n: 2 }] },
+  { id: "recipe_veyrite_hands", name: "Ascendant Gauntlets", out: "arm_veyrite_hands", station: "armourer", level: 20, boss: "grave_king", inputs: [{ id: "mat_veyrite_ingot", n: 2 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_veyrite_legs", name: "Ascendant Greaves", out: "arm_veyrite_legs", station: "armourer", level: 20, boss: "grave_king", inputs: [{ id: "mat_veyrite_ingot", n: 4 }, { id: "gem_mirecrystal", n: 1 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_veyrite_feet", name: "Ascendant Sabatons", out: "arm_veyrite_feet", station: "armourer", level: 20, boss: "grave_king", inputs: [{ id: "mat_veyrite_ingot", n: 2 }, { id: "mat_leather", n: 1 }] },
 ];
 
 export const DESCRIPTIONS: Record<string, string> = {
@@ -547,6 +593,18 @@ export const DESCRIPTIONS: Record<string, string> = {
   mat_ironwood: "Blackwood's dark heartwood. Only an iron axe or better will cut it.",
   arm_oak_shield: "Oak boards on a leather grip. Off-hand, +8 defence.",
   wpn_ironwood_spear: "An ironwood shaft with an iron head. Light, long and hard to break.",
+  mat_emberstone: "Ore that never quite cools. It wakes in the hot rock once Boe's collar is off; a steel pick or better splits it.",
+  gem_mirecrystal: "Sea-green crystal grown in still, drowned water: the Mire and the Lanternvein's lake. Wants a tier 6 pick.",
+  mat_lanternglass: "What the Lanternvein's lamps were first fed on. Only in the Dangerous Depths, and only the Soulbreaker bites it.",
+  mat_veyrite: "Violet-black metal flecked like a night sky, at the very bottom of the Lanternvein, where the mine was always dug towards. Only a Lanternglass Pick breaks it.",
+  mat_embersteel: "Steel quenched in emberstone. Heavier than it looks, and warm.",
+  mat_veyrite_ingot: "Veyrite fused with lanternglass at the enchanter's fire. The best metal in the March.",
+  wpn_marchwarden_pick: "A black-iron pick on the Captain's pattern, a sapphire set in the eye to sight the seam. Breaks grave iron.",
+  wpn_lanternglass_pick: "Grave iron haft, lanternglass head. The only pick that breaks veyrite.",
+  wpn_embersteel_maul: "Slow, heavy, and hot enough to sear. A maul for breaking guards.",
+  wpn_tidecaller_glaive: "A long ironwood glaive with a mirecrystal edge. Fights from further off than any blade.",
+  wpn_veyrite_greatblade: "The heaviest blade in the March. Slow, and nothing stands up to it.",
+  wpn_veyrite_fang: "A veyrite dirk: fast, light, and it leaves foes reeling.",
 };
 
 for (const d of LIST) {
@@ -558,6 +616,9 @@ for (const d of LIST) {
 export const SET_BONUS: Record<string, { name: string; pieces: number; text: string }> = {
   hound: { name: "Pack Runner", pieces: 5, text: "Stamina returns 25% faster." },
   bk: { name: "Black Knight's Oath", pieces: 5, text: "Hits deal 15% more, and blocking costs half the stamina." },
+  forge: { name: "Forgeheart", pieces: 5, text: "Heavy swings deal 20% more." },
+  lantern: { name: "Lanternbearer", pieces: 5, text: "Stamina returns 35% faster, and each kill restores 5 health." },
+  veyrite: { name: "Ascendant", pieces: 5, text: "Hits deal 20% more, and each kill restores 10 health." },
 };
 
 /**

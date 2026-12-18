@@ -242,15 +242,27 @@ export const characterMaterial = charMat;
 // ------------------------------------------------------------ humanoids
 
 /** Armour sets with a look of their own (the item's `set`). */
-export type ArmourStyle = "leather" | "iron" | "steel" | "hound" | "bk";
+export type ArmourStyle = "leather" | "iron" | "steel" | "hound" | "bk" | "forge" | "lantern" | "veyrite";
 export type ArmourLook = Partial<Record<"head" | "chest" | "hands" | "legs" | "feet", ArmourStyle>>;
-export const ARMOUR_STYLES: ArmourStyle[] = ["leather", "iron", "steel", "hound", "bk"];
+export const ARMOUR_STYLES: ArmourStyle[] = ["leather", "iron", "steel", "hound", "bk", "forge", "lantern", "veyrite"];
+type ArmourShape = "leather" | "iron" | "steel" | "hound" | "bk";
+/**
+ * PROG-02's late sets are cut like an older set and coloured as their own: Forgeheart is Black Knight plate in
+ * forge-scorched iron with ember trim, the Lanternbearer a houndhide coat lined in lantern gold, the Ascendant
+ * steel plate in veyrite violet.
+ */
+const SHAPE_OF: Record<ArmourStyle, ArmourShape> = {
+  leather: "leather", iron: "iron", steel: "steel", hound: "hound", bk: "bk", forge: "bk", lantern: "hound", veyrite: "steel",
+};
 const ARM_COL: Record<ArmourStyle, { base: number; trim: number; accent: number }> = {
   leather: { base: 0x6e4c2e, trim: 0x3e2a1a, accent: 0x9a8458 },
   iron: { base: 0x6a6d72, trim: 0x45484d, accent: 0x8a7a5a },
   steel: { base: 0xb4b9c2, trim: 0x707682, accent: 0xb08a3e },
   hound: { base: 0x221e1b, trim: 0x8a2420, accent: 0x3e352e },
   bk: { base: 0x18181c, trim: 0x2e2e36, accent: 0xa07e36 },
+  forge: { base: 0x3a2c26, trim: 0x5a3220, accent: 0xff7a2e },
+  lantern: { base: 0x3a2f22, trim: 0xd8a64a, accent: 0xffd98a },
+  veyrite: { base: 0x5c4a9c, trim: 0x2c2448, accent: 0xc8b4ff },
 };
 
 export type HumanLook = {
@@ -569,8 +581,11 @@ export const SOLE_THICK = 0.012, SOLE_SHADE = 0.45;
 const SOLE_OUTLINE = [[-0.034, -0.021], [0.034, -0.021], [0.047, 0.06], [0.028, 0.146], [-0.028, 0.146], [-0.047, 0.06]] as const;
 
 /** Armour as rigid parts of the body mesh: each piece sits just outside what it covers. */
-function armourParts(b: RigBuilder, a: ArmourLook, f: number) {
-  const metalFor = (style: ArmourStyle) => style === "iron" || style === "steel" || style === "bk";
+function armourParts(b: RigBuilder, look: ArmourLook, f: number) {
+  // shapes come from the cut each set borrows (SHAPE_OF); colours from the set itself
+  const a: Partial<Record<keyof ArmourLook, ArmourShape>> = {};
+  for (const k of Object.keys(look) as (keyof ArmourLook)[]) if (look[k]) a[k] = SHAPE_OF[look[k]!];
+  const metalFor = (style: ArmourShape) => style === "iron" || style === "steel" || style === "bk";
   const add = (bone: string, geo: THREE.BufferGeometry, color: THREE.ColorRepresentation, metal = false) => b.part(bone, geo, color, metal);
   const band = (bone: string, bottom: number, top: number, height: number, y: number, zScale: number, color: number, metal: boolean, segments = 10) => {
     const lo = y - height / 2, hi = y + height / 2;
@@ -616,7 +631,7 @@ function armourParts(b: RigBuilder, a: ArmourLook, f: number) {
     add("head", sides, color, metal);
   };
   if (a.head) {
-    const c = ARM_COL[a.head], metal = metalFor(a.head);
+    const c = ARM_COL[look.head!], metal = metalFor(a.head);
     switch (a.head) {
       case "leather":
         openCap(24, c.base, false);
@@ -663,7 +678,7 @@ function armourParts(b: RigBuilder, a: ArmourLook, f: number) {
     }
   }
   if (a.chest) {
-    const c = ARM_COL[a.chest], metal = metalFor(a.chest);
+    const c = ARM_COL[look.chest!], metal = metalFor(a.chest);
     // a waist band on the spine bone: the chest plate (spine2) and the hip skirt (hips) leave the hero's belly and
     // quiver straps uncovered between them (y 1.13 to 1.31 on the hero), which showed through as a band of cloth
     band("spine", 0.226, 0.214, 0.2, 0.12, 1.06, c.trim, metal, 14);
@@ -699,7 +714,7 @@ function armourParts(b: RigBuilder, a: ArmourLook, f: number) {
     }
   }
   if (a.legs) {
-    const c = ARM_COL[a.legs], metal = metalFor(a.legs);
+    const c = ARM_COL[look.legs!], metal = metalFor(a.legs);
     const skirt = closedLathe([
       [0, 0.13], [0.15 * f, 0.13], [0.18 * f, 0.08], [0.2 * f, -0.13],
       [0.24 * f, -0.34], [0.3 * f, -0.58], [0, -0.58], [0, 0.08],
@@ -728,7 +743,7 @@ function armourParts(b: RigBuilder, a: ArmourLook, f: number) {
     }
   }
   if (a.hands) {
-    const c = ARM_COL[a.hands];
+    const c = ARM_COL[look.hands!];
     const gloveColor = a.hands === "iron" ? ARM_COL.leather.base : c.base;
     for (const side of ["L", "R"]) {
       const cuffMetal = metalFor(a.hands);
@@ -757,7 +772,7 @@ function armourParts(b: RigBuilder, a: ArmourLook, f: number) {
     }
   }
   if (a.feet) {
-    const c = ARM_COL[a.feet];
+    const c = ARM_COL[look.feet!];
     const bootColor = a.feet === "iron" ? ARM_COL.leather.base : c.base;
     for (const side of ["L", "R"]) {
       if (a.feet !== "steel" && a.feet !== "bk") {

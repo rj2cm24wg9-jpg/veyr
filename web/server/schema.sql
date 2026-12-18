@@ -144,6 +144,8 @@ alter table vm_item_defs add column if not exists family text not null default '
 alter table vm_recipes add column if not exists n int not null default 1;
 -- GP-craft-level: the character level a recipe unlocks at (vm_craft refuses below it)
 alter table vm_recipes add column if not exists level int not null default 1;
+-- PROG-02: the boss a character must have beaten (in any world) before vm_craft makes the recipe
+alter table vm_recipes add column if not exists boss text;
 alter table vm_mob_spawns add column if not exists zone text;
 -- where a foe stands (world coordinates): a kill is paid only to someone near it
 alter table vm_mob_spawns add column if not exists x real;
@@ -1339,6 +1341,9 @@ create table if not exists vm_mine_defs (
   id text primary key, zone text not null, x real not null, z real not null,
   tier int not null, hits int not null, drops jsonb not null, reset_seconds int not null
 );
+-- PROG-02: a seam's ore wakes when its boss falls (for this character, in any world), and pays experience when spent
+alter table vm_mine_defs add column if not exists boss text;
+alter table vm_mine_defs add column if not exists xp int not null default 0;
 create table if not exists vm_mine_state (
   character_id uuid not null references vm_characters(id) on delete cascade,
   node text not null references vm_mine_defs(id),
@@ -1360,7 +1365,7 @@ create or replace function vm_mine(p_player uuid, p_secret text, p_world uuid, p
 language plpgsql security definer set search_path = public as $$
 declare
   v_c vm_characters; v_m vm_members; v_d vm_mine_defs; v_s vm_mine_state;
-  v_receipt text; v_tier int; v_drop jsonb; v_got int; v_drops jsonb := '[]'::jsonb;
+  v_receipt text; v_tier int; v_drop jsonb; v_got int; v_drops jsonb := '[]'::jsonb; v_xp int := 0;
 begin
   perform vm_own_char(p_player, p_secret, p_char);
   v_m := vm_member(p_world, p_char);
@@ -1392,6 +1397,9 @@ begin
     select coalesce(max(d.tier), 0) into v_tier from vm_items i join vm_item_defs d on i.def = d.id
       where i.character_id = p_char and i.equipped and d.slot = 'main' and d.moveset like '%pick%';
     if v_tier < v_d.tier then raise exception 'Equip a stronger pick'; end if;
+    if v_d.boss is not null and not exists (select 1 from vm_grants where character_id = p_char and boss = v_d.boss) then
+      raise exception 'This seam is dormant until % falls', (select name from vm_bosses where id = v_d.boss);
+    end if;
     if (v_c.flags->>'mine_at')::timestamptz > now() - interval '350 milliseconds' then raise exception 'Mining too fast'; end if;
     insert into vm_mine_strikes(character_id, strike, node) values (p_char, p_strike, p_node);
     update vm_characters set flags = flags || jsonb_build_object('mine_at', now()) where id = p_char;
@@ -1410,9 +1418,12 @@ begin
         v_got := vm_add_item(p_char, v_drop->>0, (v_drop->>1)::int);
         if v_got > 0 then v_drops := v_drops || jsonb_build_array(jsonb_build_array(v_drop->>0, v_got)); end if;
       end loop;
+      v_xp := coalesce(v_d.xp, 0);
+      if v_xp > 0 then perform vm_add_xp(p_char, v_xp); end if;
     end if;
   end if;
-  return jsonb_build_object('items', vm_items_json(p_char), 'drops', v_drops, 'now', now(),
+  return jsonb_build_object('items', vm_items_json(p_char), 'drops', v_drops, 'now', now(), 'xp_gained', v_xp,
+    'xp', (select xp from vm_characters where id = p_char), 'level', (select vm_level_of(xp) from vm_characters where id = p_char),
     'node', jsonb_build_object('id', p_node, 'left', v_s.hits_left, 'regrow_at', v_s.regrow_at));
 end $$;
 -- GP-mining end
@@ -1552,6 +1563,9 @@ begin
   if not found then raise exception 'Unknown recipe'; end if;
   if vm_level_of((select xp from vm_characters where id = p_char)) < coalesce(v_r.level, 1) then
     raise exception 'You need to be level % to craft that', v_r.level;
+  end if;
+  if v_r.boss is not null and not exists (select 1 from vm_grants where character_id = p_char and boss = v_r.boss) then
+    raise exception 'Defeat % first', (select name from vm_bosses where id = v_r.boss);
   end if;
   if v_r.station <> 'hand' then
     if v_m.x is null or not exists (select 1 from vm_stations s where s.kind = v_r.station and s.zone = v_m.zone

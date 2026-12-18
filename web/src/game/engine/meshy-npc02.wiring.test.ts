@@ -43,8 +43,8 @@ test("Game.ts builds the NPC-02 statics for the overworld and for kingdom/mire z
 });
 
 test("meshyBody defs keep their dialogue, stops and night behaviour (no new defs, no hold, no realisticBase)", () => {
-  // The five walking defs are existing ones: their ids appear once each in the def files.
-  for (const id of ["aldo", "brannoc", "hob", "v1", "v3"]) {
+  // The six walking defs are existing ones: their ids appear once each in the def files.
+  for (const id of ["aldo", "brannoc", "corrin", "hob", "v1", "v3"]) {
     const defs = NPCS_TS + KINGDOM_NPCS_TS;
     assert.equal(defs.split(`id: "${id}"`).length - 1, 1, `def ${id} must exist exactly once`);
   }

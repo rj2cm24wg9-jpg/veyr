@@ -10,7 +10,10 @@ export const IBL_NIGHT_SHARE = 0.3;
 /** IBL strength for a daylight factor (0 night, 1 day). Interiors keep the daytime value. */
 export function iblIntensity(dayK: number, indoor: boolean) {
   if (indoor) return IBL_DAY;
-  const k = Math.min(1, Math.max(0, dayK));
+  // full strength while the sun is still 3 degrees up (dayK 0.5), so sunsets keep their light;
+  // eases down to the night share by the time the sun is 4 degrees under (dayK 0)
+  const x = Math.min(1, Math.max(0, dayK / 0.5));
+  const k = x * x * (3 - 2 * x);
   return IBL_DAY * (IBL_NIGHT_SHARE + (1 - IBL_NIGHT_SHARE) * k);
 }
 

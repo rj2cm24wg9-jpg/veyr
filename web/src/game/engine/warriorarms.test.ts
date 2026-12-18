@@ -45,6 +45,8 @@ test("the silver longsword is a textured hero prop standing on its pommel along 
   assert.ok(tris <= 3000, `${tris} tris`);
   assert.ok(j.extensionsRequired.includes("KHR_texture_basisu"));
   assert.ok(j.materials[0].pbrMetallicRoughness.baseColorTexture, "no base colour map");
+  // the game's image light is weak: a fully metallic dark blade renders black (fit_drive_arms.py)
+  assert.ok((j.materials[0].pbrMetallicRoughness.metallicFactor ?? 1) <= 0.6, "blade metalness not damped");
   assert.ok(Math.abs(min[1]) < 0.01, `foot at y = ${min[1]}`);
   assert.ok(size[1] > 1.0 && size[1] < 1.1, `length ${size[1]}`);
   assert.ok(size[1] > size[0] * 2 && size[0] > size[2], "not upright with the guard across x");

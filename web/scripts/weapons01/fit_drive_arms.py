@@ -115,6 +115,31 @@ obj.name = obj.data.name = "sword" if mode == "sword" else "kite_shield"
 bpy.ops.export_scene.gltf(filepath=out, export_format="GLB", export_apply=True, export_yup=True,
                           export_image_format="AUTO", export_materials="EXPORT")
 
+
+def set_metallic_factor(path, factor):
+    """Scale the metalness texture of every material in a GLB by `factor` (glTF metallicFactor), in place."""
+    import json
+    import struct
+    with open(path, "rb") as f:
+        data = f.read()
+    jlen = struct.unpack_from("<I", data, 12)[0]
+    gltf = json.loads(data[20:20 + jlen])
+    for m in gltf.get("materials", []):
+        m.setdefault("pbrMetallicRoughness", {})["metallicFactor"] = factor
+    js = json.dumps(gltf, separators=(",", ":")).encode()
+    js += b" " * (-len(js) % 4)
+    rest = data[20 + jlen:]
+    with open(path, "wb") as f:
+        f.write(struct.pack("<III", 0x46546C67, 2, 12 + 8 + len(js) + len(rest)))
+        f.write(struct.pack("<II", len(js), 0x4E4F534A) + js + rest)
+
+
+if mode == "sword":
+    # The blade's metalness map is near 1 on a dark albedo, and the game's image light is weak (engine/ibl.ts), so the
+    # blade rendered black. 0.55 keeps it reading as steel; the same reasoning as the warrior's prep_tex.py.
+    set_metallic_factor(out, 0.55)
+    print("SWORD metallicFactor 0.55")
+
 if preview:
     scn = bpy.context.scene
     scn.render.engine = "CYCLES"

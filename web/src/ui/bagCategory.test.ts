@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ITEMS } from "../game/data/items.ts";
+import { PLAY_ITEMS as ITEMS } from "../game/data/items.ts";
 import { BAG_CATS, RESOURCE_IDS, bagCategory, inBagCategory } from "./bagCategory.ts";
 
 test("every resource id is a real material", () => {

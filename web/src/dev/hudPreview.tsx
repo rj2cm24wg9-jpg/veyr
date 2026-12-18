@@ -1,6 +1,6 @@
 // Dev-only page (vite dev: /dev/hud.html): the real play HUD over a still backdrop with a
 // stand-in game state, for screenshots at any size. It is not an entry of the production build.
-// ?state=ember|boss|party|empty picks a variant; ?screen=bag opens the backpack.
+// ?state=ember|boss|party|empty picks a variant; ?screen=bag opens the backpack, ?screen=craft the crafting tab.
 import { createRoot } from "react-dom/client";
 import "../styles.css";
 import { Play } from "../App";
@@ -31,8 +31,17 @@ const items = pack.filter(([id]) => ITEMS[id]).map(([id, count, equipped], i) =>
 });
 const screen = q.get("screen") ?? "";
 const hud = {
-  station: "hand", stationUpgrades: [], crafts: [], craftsHidden: 0, waystoneNote: "", defence: 34, homeTravel: true,
-  mode: screen ? "bag" : "play", name: "Aldric Vane", level: 14, hp: 217, maxHp: 217, stam: 139, maxStam: 139, mana: 56, maxMana: 56, hunger: 71, hungerState: "satisfied",
+  station: screen === "craft" ? "bench" : "hand", craftsHidden: 3,
+  stationUpgrades: screen === "craft" ? [{ key: "wb", name: "Workbench", cost: "Wood 24/12 · Iron 7/4", ok: true, inputs: [{ id: "mat_wood", n: 12, have: 24 }, { id: "mat_iron", n: 4, have: 7 }] }] : [],
+  crafts: ([["recipe_stone_knife", "Stone Knife", "wpn_stone_knife", [["mat_flint", 2], ["mat_wood", 1]]], ["recipe_bandage", "Bandage", "cons_bandage", [["mat_fibre", 2]]],
+    ["r_pick", "Iron Pick", "wpn_iron_pick", [["mat_iron", 3], ["mat_wood", 2]]], ["r_steel", "Steel Ingot", "mat_steel", [["mat_iron", 2], ["mat_coal", 1]]],
+    ["r_helm", "Grave Iron Helm", "arm_gi_head", [["mat_grave_iron", 3], ["mat_leather", 1]]], ["r_stew", "Hearty Stew", "cons_stew", [["mat_meat", 2], ["mat_wheat", 1]]]] as [string, string, string, [string, number][]][])
+    .map(([id, name, out, ins], k) => {
+      const inputs = ins.map(([i, n]) => ({ id: i, n, have: items.find((x) => x.id === i)?.count ?? 0 }));
+      const ok = inputs.every((i) => i.have >= i.n);
+      return { id, name, out, ok: ok && k !== 4, have: inputs.map((i) => `${ITEMS[i.id]?.name} ${i.have}/${i.n}`).join(" · "), station: k === 5 ? "cook" : k > 2 ? "forge" : "bench", can: k <= 2, level: k === 4 ? 18 : 1, locked: k === 4, inputs };
+    }), waystoneNote: "", defence: 34, homeTravel: true,
+  mode: screen ? "bag" : "play",
   ember: state === "ember", emberReady: true, locked: false, weapon: "Finlay's Longsword", weaponId: "wpn_finlay_longsword", shield: true, prompt: state === "empty" ? "" : "Open the cache",
   objective: state === "empty" ? "" : "Find the Living Priest", objectiveSub: "A camp of last rites, west of the road", bearing: 0.4, dist: 84, camYaw: 0.2,
   place: "Veyrmarch", placeSub: "", placeAt: 0, placeBoss: false, toast: "", toastId: 0, talk: null, xp: 1868, xpLo: 1660, xpHi: 3320, crowns: 2072, load: 46,

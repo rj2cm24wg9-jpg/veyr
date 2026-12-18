@@ -215,8 +215,9 @@ export type Hud = {
   items: { uid: string; id: string; name: string; count: number; equipped: boolean; kind: string; slot: string; desc: string; dmg: number; def: number; rarity: string; tier: number; passive: string; set: string; mod: string; modText: string; /** hunger it fills, if food; raw food is eaten as it is */ food: number; raw: boolean; enchants: { id: string; name: string; text: string; cost: string; ok: boolean }[] }[];
   /** recipes not yet in the book: their ingredients have never all been in hand */
   craftsHidden: number;
-  crafts: { id: string; name: string; out: string; ok: boolean; have: string; station: string; can: boolean; level: number; locked: boolean; stationNeed?: string; stationLock?: string }[];
-  stationUpgrades: { key: string; name: string; cost: string; ok: boolean }[];
+  /** `inputs`: each material the recipe takes, how many it needs and how many you hold (the crafting screen's have/need). */
+  crafts: { id: string; name: string; out: string; ok: boolean; have: string; station: string; can: boolean; level: number; locked: boolean; stationNeed?: string; stationLock?: string; inputs: { id: string; n: number; have: number }[] }[];
+  stationUpgrades: { key: string; name: string; cost: string; ok: boolean; inputs: { id: string; n: number; have: number }[] }[];
   station: Station;
   hour: number;
   night: boolean;
@@ -1997,7 +1998,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const can = r.station === "hand" || r.station === stationNear;
       const required = recipeLevel(r);
       const locked = required > level;
-      return { id: r.id, name: r.name, out: r.out, ok: !locked && have && can, have: recipeHint(r, items), station: r.station, can, level: required, locked };
+      return { id: r.id, name: r.name, out: r.out, ok: !locked && have && can, have: recipeHint(r, items), station: r.station, can, level: required, locked, inputs: r.inputs.map((i) => ({ id: i.id, n: i.n, have: countOf(items, i.id) })) };
     });
     return craftsKnownCache;
   }
@@ -2064,6 +2065,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           level: recipeLevel(r), locked: !!online?.realm.solo && recipeLevel(r) > level,
           ok: !lock && counts.every(({ have, n }) => have >= n),
           have: counts.map(({ id, n, have }) => `${item(id).name} ${have}/${n}`).join(" · "),
+          inputs: counts,
         };
       })],
       stationUpgrades: mode === "bag" && homeReady && P.zone === "over" ? piecesNear(homestead, null, P, BASE_STATION_REACH).flatMap((piece) => {
@@ -2073,6 +2075,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           key: pieceKey(piece), name: station.name,
           cost: station.upgrade.map(([id, n]) => `${item(id).name} ${countOf(items, id)}/${n}`).join(" · "),
           ok: !homeBusy && station.upgrade.every(([id, n]) => countOf(items, id) >= n),
+          inputs: station.upgrade.map(([id, n]) => ({ id, n, have: countOf(items, id) })),
         }];
       }) : [],
       station: stationNear,

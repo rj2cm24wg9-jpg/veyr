@@ -12,6 +12,7 @@ import { CraftGlyph, Portrait, QuestTracker } from "./ui/HudParts";
 import { clockLabel } from "./ui/hudClock";
 import { REF_LAYOUT, useMedia } from "./ui/useMedia";
 import { BAG_CATS, inBagCategory, type BagCat } from "./ui/bagCategory";
+import { Crafting } from "./ui/Crafting";
 import { Hotbar } from "./ui/Hotbar";
 import { ZoneLoading } from "./ui/ZoneLoading";
 import { Homestead } from "./ui/Homestead";
@@ -1056,30 +1057,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
             {stats}
           </div>
         ) : (
-          <div className="vm-crafts vm-scroll">
-            {hud.stationUpgrades.map((station) => (
-              <div key={station.key} className="vm-craft">
-                <div className="vm-craft-text"><b>{station.name} · Tier 1</b><span>{station.cost}</span></div>
-                <button className="vm-mbtn small" disabled={!station.ok} onClick={() => api.upgradeStation(station.key)}>Upgrade to Tier 2</button>
-              </div>
-            ))}
-            {hud.crafts.map((c) => (
-              <div key={c.id} className={`vm-craft ${c.locked ? "locked" : c.ok ? "ok" : ""}`}>
-                <ItemIcon id={c.out} size={40} />
-                <div className="vm-craft-text">
-                  <b>{c.name}</b>
-                  <span>{c.have}</span>
-                  <em className={c.can ? "" : "need"}>{c.stationNeed ?? STATION_NAME[c.station]}</em>
-                  {(c.stationLock || c.locked) && <em className="need">{c.stationLock ?? `Unlocks at level ${c.level}`}</em>}
-                </div>
-                {!c.locked && <button className="vm-mbtn small primary" disabled={!c.ok} onClick={() => api.craft(c.id)}>
-                  Craft
-                </button>}
-              </div>
-            ))}
-            {hud.crafts.length === 0 && <p className="vm-sub">Your crafting book is empty. Gather materials: a recipe appears once you hold everything it needs.</p>}
-            {hud.craftsHidden > 0 && <p className="vm-sub vm-craft-hidden">{hud.craftsHidden} recipes undiscovered. Find new materials to reveal them.</p>}
-          </div>
+          <Crafting api={api} hud={hud} stationName={STATION_NAME} />
         )}
       </div>
     </div>

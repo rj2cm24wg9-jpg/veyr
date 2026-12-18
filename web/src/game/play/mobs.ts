@@ -961,6 +961,10 @@ export class Mob {
   /** EN-02: how long a chasing foe has gone without sensing its target, and when it next looks */
   lostT = 0;
   private senseT = 0;
+  /** EN-02: where a chasing foe last saw or heard its target, which it searches once it has lost it */
+  private lastX = 0;
+  private lastZ = 0;
+  private lastT = -Infinity;
   strafeDir = rng() < 0.5 ? 1 : -1;
   aimX = 0;
   aimZ = 0;
@@ -1875,6 +1879,12 @@ export class Mob {
           this.senseT -= dt;
           if (this.senseT <= 0) {
             const lost = !this.notices(p, d, noticeRange(this.ai, cfg.aggro, ZONES[this.zone].indoor ? undefined : env.sky) * CHASE_REACH);
+            // a chase that began without sensing anyone (an alarm, a blow) starts from where the target was then
+            if (!lost || (this.lostT === 0 && env.time - this.lastT > 0.6)) {
+              this.lastX = p.x;
+              this.lastZ = p.z;
+              this.lastT = env.time;
+            }
             this.lostT = lost ? this.lostT + 0.25 - this.senseT : 0;
             this.senseT = 0.25;
             if (this.lostT >= SEARCH_T) {
@@ -1882,6 +1892,18 @@ export class Mob {
               this.state = "return";
               break;
             }
+          }
+          // searching: it walks to where it last knew its target to be and looks about there; it cannot strike what it has lost
+          if (this.lostT > 0) {
+            const sx = this.lastX - this.x;
+            const sz = this.lastZ - this.z;
+            if (Math.hypot(sx, sz) > 1.2) {
+              want = cfg.speed;
+              wantX = sx;
+              wantZ = sz;
+              face(this.lastX, this.lastZ, 4);
+            } else this.yaw += dt * 1.6 * this.strafeDir;
+            break;
           }
         }
         if (p === env.player) env.combat(true);

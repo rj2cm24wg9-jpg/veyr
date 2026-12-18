@@ -34,6 +34,8 @@ export type ZoneBuild = {
   ceiling?: (x: number, z: number) => number;
   fires: THREE.Vector3[];
   lamps: THREE.Vector3[];
+  /** the colour a lamp casts (default warm lantern light); an indoor zone's lamps burn day and night */
+  lampColor?: number;
   glows: Glow[];
   smoke?: THREE.Vector3[];
   nodes: NodeDef[];

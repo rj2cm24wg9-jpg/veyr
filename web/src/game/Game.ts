@@ -5827,7 +5827,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     else lantern.position.set(P.x, P.y + 2.1, P.z);
     // point lights: nearest fires (always) and lamps (at night). The candidate list is re-sorted at most
     // 4x/s (or on zone / day-night change / 2 m of movement); the four pool lights still retarget every frame.
-    const lampsNow = !ZONES[P.zone].indoor && night > 0.3;
+    // indoor lamps (the Citadel's green braziers) burn day and night as the hall's cool fill; outdoors they wait for dusk
+    const lampsNow = ZONES[P.zone].indoor || night > 0.3;
     const nowMs = performance.now();
     if (lightCandsZone !== P.zone || lightCandsNight !== lampsNow || nowMs - lightCandsT > 250 || Math.hypot(P.x - lightCandsX, P.z - lightCandsZ) > 2) {
       lightCandsT = nowMs;
@@ -5850,11 +5851,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         return;
       }
       l.position.copy(c.p);
-      l.color.setHex(c.fire ? 0xff8a40 : 0xffb060);
+      l.color.setHex(c.fire ? 0xff8a40 : (zones.get(P.zone)?.lampColor ?? 0xffb060));
       const flick = 0.85 + Math.sin(tnow * 11 + k * 3) * 0.08 + Math.sin(tnow * 23 + k) * 0.06;
       // lamps join the list at night 0.3; their light rises from zero there instead of switching on at 3
-      l.intensity = (c.fire ? (ZONES[P.zone].indoor ? 14 : 9 + night * 8) : 10 * THREE.MathUtils.smoothstep(night, 0.3, 0.7)) * flick;
-      l.distance = c.fire ? 14 : 12;
+      l.intensity = (c.fire ? (ZONES[P.zone].indoor ? 14 : 9 + night * 8) : ZONES[P.zone].indoor ? 18 : 10 * THREE.MathUtils.smoothstep(night, 0.3, 0.7)) * flick;
+      l.distance = c.fire || ZONES[P.zone].indoor ? 14 : 12;
     });
   }
 

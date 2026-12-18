@@ -124,6 +124,41 @@ export function buildCitadel(env: ZoneEnv): ZoneBuild {
     put(ctx, "stoneDark", boxUV(0.4, 0.8, 32, 3, 3), F(s * 8.9, 14), 0, 0.4, 0, 0, 0, 0, 0x5c5a66, false);
   }
 
+  // wall relief: engaged piers with chamfered bases and capitals break the long walls into bays, and a
+  // course of rough ashlar blocks at eye height catches the torchlight (all batched with the walls)
+  const pier = (lx: number, z: number, face: number, h: number) => {
+    const f = F(lx, z, face);
+    put(ctx, "stoneDark", boxUV(1.1, h, 0.36, 2, 3), f, 0, h / 2, 0.18, 0, 0, 0, 0x5e5b68, false);
+    put(ctx, "stoneDark", boxUV(1.4, 0.7, 0.55, 2, 1), f, 0, 0.35, 0.26, 0, 0, 0, 0x6a6672, false);
+    put(ctx, "stoneDark", boxUV(1.45, 0.45, 0.6, 2, 1), f, 0, h - 0.4, 0.28, 0, 0, 0, 0x6a6672, false);
+  };
+  const rr = rng(15016); // its own stream, so the bone drifts below keep their places
+  const ashlar = (lx: number, z0: number, z1: number, face: number, skip = (_z: number) => false) => {
+    for (let z = z0; z < z1 - 0.6; ) {
+      const w = 1.1 + rr() * 0.9;
+      const zz = Math.min(z1, z + w);
+      for (const [y, hh] of [[2.0, 0.55], [2.62, 0.5]] as const) {
+        const jog = (y > 2.2 ? 0.45 : 0) * (rr() < 0.5 ? 1 : -1);
+        const a = Math.max(z0, z + jog);
+        const b = Math.min(z1, zz + jog);
+        if (b - a < 0.4 || skip(a) || skip(b) || skip((a + b) / 2)) continue;
+        const shade = 0x5a5864 + Math.floor(rr() * 3) * 0x060608;
+        put(ctx, "stoneDark", boxUV(0.14, hh - 0.06, b - a - 0.08, 1, 1), F(lx, (a + b) / 2, face), 0, y, 0, 0, 0, 0, shade, false);
+      }
+      z = zz;
+    }
+  };
+  for (const s of [-1, 1]) {
+    const face = s > 0 ? -Math.PI / 2 : Math.PI / 2;
+    for (let z = 2; z < 30; z += 8) {
+      pier(s * 9.0, z, face, WALL_H);
+      col.circle(X + s * 8.8, z, 0.55);
+    }
+    ashlar(s * 8.95, -1.5, 29.5, face);
+    // the nave's skull niches sit at z 36..90 every 9 m, 1.7 m wide: leave them clear
+    ashlar(s * 13.95, 30.5, 93.5, face, (z) => z >= 34 && z <= 92 && Math.abs(((z - 36) % 9 + 9) % 9 - (((z - 36) % 9 + 9) % 9 > 4.5 ? 9 : 0)) < 1.1);
+  }
+
   // the gate hall: torches and a pair of kneeling stone kings
   for (const s of [-1, 1]) {
     for (let z = 6; z < 30; z += 8) {
@@ -230,6 +265,8 @@ export function buildCitadel(env: ZoneEnv): ZoneBuild {
     nodes,
     anchors,
     update,
+    // the green braziers down the nave cast their own cold light: the cool fill against the warm gate torches
+    lampColor: 0x58f08c,
     fog: { color: 0x141820, density: 0.03 },
   };
 }

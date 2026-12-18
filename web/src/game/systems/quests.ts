@@ -1,5 +1,6 @@
 import { QUESTS, QUEST_BY_ID, type QuestDef, type QuestStep } from "../data/quests.ts";
 import { ZONES, type ZoneId } from "../data/zones.ts";
+import { BOSSES } from "../data/bosses.ts";
 import type { Backend } from "../../net/backend.ts";
 
 /**
@@ -63,6 +64,12 @@ export function stepOf(book: QuestBook, q: QuestDef): QuestStep | null {
 }
 
 export const questOpen = (q: QuestDef, content: number) => !q.chapter || content >= q.chapter;
+
+/** The main road is walked to its end for this content: every main quest it opens is done. */
+export const roadDone = (book: QuestBook, content = 2) => QUESTS.every((q) => !q.main || !questOpen(q, content) || isDone(book, q.id));
+
+/** Bosses no quest sends the player to (Bram in the Giant Forest, Stevie in Burger Land), in the order BOSSES lists them. */
+export const OPTIONAL_BOSSES: readonly string[] = Object.keys(BOSSES).filter((id) => !QUESTS.some((q) => q.steps.some((st) => st.k === "boss" && st.boss === id)));
 
 export function canStart(book: QuestBook, q: QuestDef, level: number, content = 2) {
   // an excluded quest that is taken or finished closes this branch (Ashenhollow's choice)

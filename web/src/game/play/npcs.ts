@@ -87,6 +87,8 @@ export const NPCS: NpcDef[] = [
   {
     id: "corrin", name: "Corrin", role: "Trader",
     look: { skin: 0xb88a6a, hair: 0x1c1916, hairStyle: "long", shirt: 0xb59a55, coat: 0x5a4a6a, trousers: 0x3a3026, boots: 0x2a2018, frame: 1.0, height: 1.76 },
+    // NPC-RIG-02: the Jovial Craftsman, rigged for free in Blender; clips are retargeted onto it at load
+    meshyBody: { url: "/models/shared_npc_jovial_a.glb", walk: "Walking", run: "Running", idle: "Idle_11", talk: "Talk" },
     stops: [{ x: 4.6, z: -4.2, wait: 20, act: "none", face: Math.PI / 2 - 0.2 }, { x: 4.8, z: -6.4, wait: 6, act: "talk", face: 1.2 }],
     night: { x: 10.9, z: -5.6 },
   },

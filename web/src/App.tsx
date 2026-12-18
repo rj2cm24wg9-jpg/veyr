@@ -11,6 +11,7 @@ import { HUD_TEXT_LABEL, HUD_TEXT_SIZES, hudText, setHudText, type HudTextSize }
 import { CraftGlyph, Portrait, QuestTracker } from "./ui/HudParts";
 import { clockLabel } from "./ui/hudClock";
 import { REF_LAYOUT, useMedia } from "./ui/useMedia";
+import { BAG_CATS, inBagCategory, type BagCat } from "./ui/bagCategory";
 import { Hotbar } from "./ui/Hotbar";
 import { ZoneLoading } from "./ui/ZoneLoading";
 import { Homestead } from "./ui/Homestead";
@@ -852,16 +853,21 @@ function WorldCodeRow({ hud }: { hud: Hud }) {
 }
 
 /** Set by the HUD's crafting button just before it opens the bag, so the bag opens on that tab; read once. */
-const bagTabHint: { current: "bag" | "craft" | null } = { current: null };
+const bagTabHint: { current: "bag" | "craft" | "gear" | null } = { current: null };
+/** The Journal tab to open next (the backpack's Skills tab opens the Journal at Talents). */
+const journalTabHint: { current: "talents" | null } = { current: null };
+const KIND_LABEL: Record<string, string> = { weapon: "Weapon", armour: "Armour", consumable: "Consumable", mat: "Material", key: "Quest item", trinket: "Trinket" };
 
 function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
-  const [tab, setTab] = useState<"bag" | "craft">(() => {
+  const [tab, setTab] = useState<"bag" | "craft" | "gear">(() => {
     const hint = bagTabHint.current;
     bagTabHint.current = null;
     return hint ?? (hud.station !== "hand" ? "craft" : "bag");
   });
   const [sel, setSel] = useState<string | null>(null);
+  const [cat, setCat] = useState<BagCat>("all");
   const items = hud.items.filter((i) => i.id !== "arm_cloth");
+  const shown = items.filter((i) => inBagCategory(cat, i.kind, i.id));
   const selected = items.find((i) => i.uid === sel) ?? null;
   /** Hotbar assignment for the item in the detail panel: only weapons, tools and consumables may go on the bar. */
   const usable = !!selected && (selected.kind === "weapon" || selected.kind === "consumable");
@@ -869,17 +875,46 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
   const main = hud.items.find((i) => i.equipped && i.slot === "main");
   const worn = (slot: string) => hud.items.find((i) => i.equipped && i.slot === slot);
   const sets = Object.entries(SET_BONUS).filter(([k, b]) => hud.items.filter((i) => i.equipped && i.set === k).length >= b.pieces);
+  /** Skills, Journal and Map are their own screens: the tab closes the bag and opens them. */
+  const leaveTo = (to: "skills" | "journal" | "map") => {
+    api.press("close");
+    if (to === "map") api.map();
+    else {
+      journalTabHint.current = to === "skills" ? "talents" : null;
+      api.journal();
+    }
+  };
+  const stats = (
+    <div className="vm-stats">
+      <span>Level {hud.level} · {hud.xp - hud.xpLo}/{Math.max(1, hud.xpHi - hud.xpLo)} XP</span>
+      <span>Health {hud.hp}/{hud.maxHp}</span>
+      <span>Stamina {hud.stam}/{hud.maxStam}</span>
+      <span>Food {hud.hunger}/100</span>
+      <span>Damage {main?.dmg ?? 4} · Defence {hud.defence}</span>
+      {hud.load !== null && <span>Carry weight {hud.load}/{LOAD_LIMIT}</span>}
+      <span>Crowns {hud.crowns}</span>
+      {sets.map(([k, b]) => (
+        <span key={k} className="vm-setbonus">{b.name}: {b.text}</span>
+      ))}
+    </div>
+  );
   return (
     <div className="vm-panel-screen">
       <div className="vm-panel bag vm-game-menu">
         <div className="vm-panel-head">
-          <div className="vm-tabs" role="group" aria-label="Inventory and crafting">
+          <div className="vm-tabs vm-pack-tabs" role="group" aria-label="Backpack, crafting and journal">
             <button className={tab === "bag" ? "on" : ""} aria-pressed={tab === "bag"} onClick={() => setTab("bag")}>
-              Bag
+              <Glyph name="bag" size={18} /><span className="vm-tab-label">Backpack</span>
             </button>
             <button className={tab === "craft" ? "on" : ""} aria-pressed={tab === "craft"} onClick={() => setTab("craft")}>
-              Craft {hud.station !== "hand" && <em>· {STATION_NAME[hud.station]}</em>}
+              <CraftGlyph size={18} /><span className="vm-tab-label">Craft {hud.station !== "hand" && <em>· {STATION_NAME[hud.station]}</em>}</span>
             </button>
+            <button className={tab === "gear" ? "on" : ""} aria-pressed={tab === "gear"} onClick={() => setTab("gear")}>
+              <Glyph name="shield" size={18} /><span className="vm-tab-label">Equipment</span>
+            </button>
+            <button onClick={() => leaveTo("skills")}><Glyph name="flame" size={18} /><span className="vm-tab-label">Skills</span></button>
+            <button onClick={() => leaveTo("journal")}><Glyph name="book" size={18} /><span className="vm-tab-label">Journal</span></button>
+            <button onClick={() => leaveTo("map")}><Glyph name="map" size={18} /><span className="vm-tab-label">Map</span></button>
           </div>
           <button className="vm-icon" onClick={() => api.press("close")} aria-label="Close">
             <Glyph name="close" size={22} />
@@ -887,110 +922,138 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
         </div>
         {hud.waystoneNote && <p className="vm-sub" role="status">{hud.waystoneNote}</p>}
         {tab === "bag" ? (
-          <div className="vm-bag">
-            <div className="vm-gear vm-scroll">
-              <div className="vm-slots">
-                {SLOTS.map(([slot, label]) => {
-                  const it = slot === "main" ? main : worn(slot);
+          <>
+            <div className="vm-bag vm-pack">
+              <div className="vm-bag-cats vm-scroll" role="group" aria-label="Item categories">
+                {BAG_CATS.map(([c, label, icon]) => {
+                  const n = c === "all" ? items.length : items.filter((i) => inBagCategory(c, i.kind, i.id)).length;
                   return (
-                    <button key={slot} className={`vm-gslot ${it && sel === it.uid ? "on" : ""}`} onClick={() => it && setSel(it.uid)} title={label}>
-                      <label>{label}</label>
-                      {it ? <ItemIcon id={it.id} size={30} /> : slot === "main" ? <ItemIcon id="wpn_fists" size={30} /> : <div className="vm-empty" />}
+                    <button key={c} type="button" className={cat === c ? "on" : ""} aria-pressed={cat === c} onClick={() => setCat(c)}>
+                      {icon ? <ItemIcon id={icon} size={22} /> : <Glyph name="bag" size={20} />}
+                      <span>{label}</span>
+                      <em>{n}</em>
                     </button>
                   );
                 })}
               </div>
-              <div className="vm-stats">
-                <span>Level {hud.level} · {hud.xp - hud.xpLo}/{Math.max(1, hud.xpHi - hud.xpLo)} XP</span>
-                <span>Health {hud.hp}/{hud.maxHp}</span>
-                <span className={`vm-hunger-stat ${hud.hungerState}`}>Hunger {HUNGER_LABEL[hud.hungerState]} · {hud.hunger}/100</span>
-                <span>Damage {main?.dmg ?? 4} · Defence {hud.defence}</span>
-                <span>Crowns {hud.crowns}</span>
-                {hud.load !== null && <span>Materials {hud.load}/{LOAD_LIMIT}{hud.load > LOAD_LIMIT ? " · Overloaded" : ""}</span>}
-                {hud.homeTravel && (hud.online?.solo
-                  ? <button className="vm-mbtn small" onClick={api.recall}>Home Stone · Recall</button>
-                  : <span>Home Stone · Single Player only</span>)}
-                {sets.map(([k, b]) => (
-                  <span key={k} className="vm-setbonus">{b.name}: {b.text}</span>
+              <div className="vm-grid vm-scroll">
+                {shown.length === 0 && <p className="vm-sub vm-grid-note">{items.length === 0 ? "Empty. Gather flint and wood in the forest." : "Nothing of this kind."}</p>}
+                {shown.map((i) => (
+                  <button key={i.uid} className={`vm-item ${sel === i.uid ? "on" : ""} ${i.equipped ? "eq" : ""}`} aria-label={i.name} aria-pressed={sel === i.uid} style={{ borderColor: i.rarity !== "common" ? RARITY_COLOR[i.rarity as Rarity] : undefined }} onClick={() => setSel(i.uid)}>
+                    <ItemIcon id={i.id} size={38} />
+                    {i.count > 1 && <b>{i.count}</b>}
+                    {i.equipped && <em>E</em>}
+                  </button>
+                ))}
+                {Array.from({ length: Math.max(0, 30 - shown.length) }, (_, k) => (
+                  <div key={`e${k}`} className="vm-item vm-item-empty" aria-hidden />
                 ))}
               </div>
-            </div>
-            <div className="vm-grid vm-scroll">
-              {items.length === 0 && <p className="vm-sub vm-grid-note">Empty. Gather flint and wood in the forest.</p>}
-              {items.map((i) => (
-                <button key={i.uid} className={`vm-item ${sel === i.uid ? "on" : ""} ${i.equipped ? "eq" : ""}`} aria-label={i.name} aria-pressed={sel === i.uid} style={{ borderColor: i.rarity !== "common" ? RARITY_COLOR[i.rarity as Rarity] : undefined }} onClick={() => setSel(i.uid)}>
-                  <ItemIcon id={i.id} size={38} />
-                  {i.count > 1 && <b>{i.count}</b>}
-                  {i.equipped && <em>E</em>}
-                </button>
-              ))}
-              {Array.from({ length: Math.max(0, 32 - items.length) }, (_, k) => (
-                <div key={`e${k}`} className="vm-item vm-item-empty" aria-hidden />
-              ))}
-            </div>
-            <div className="vm-detail">
-              {selected ? (
-                <>
-                  <ItemIcon id={selected.id} size={56} />
-                  <h3 style={{ color: RARITY_COLOR[selected.rarity as Rarity] }}>{selected.name}</h3>
-                  <p className="vm-rarity">{selected.rarity} · tier {selected.tier}</p>
-                  <p>{selected.desc}</p>
-                  {selected.dmg > 0 && <p className="vm-sub">Damage {selected.dmg}</p>}
-                  {selected.def > 0 && <p className="vm-sub">Defence {selected.def}</p>}
-                  {selected.modText && <p className="vm-passive">{selected.modText}</p>}
-                  {selected.passive && <p className="vm-passive">{selected.passive}</p>}
-                  {selected.set && SET_BONUS[selected.set] && <p className="vm-sub">Set: {SET_BONUS[selected.set].name}, {SET_BONUS[selected.set].pieces} pieces. {SET_BONUS[selected.set].text}</p>}
-                  {selected.food > 0 && <p className="vm-sub">Food: fills hunger by {selected.food}{selected.raw ? " (raw: cook it for far more)" : ""}</p>}
-                  {(selected.kind === "consumable" || selected.raw) && (
-                    <button className="vm-mbtn primary small" onClick={() => api.use(selected.uid)}>
-                      {selected.food > 0 ? (selected.raw ? "Eat raw" : "Eat") : "Use"}
-                    </button>
-                  )}
-                  {selected.slot !== "none" && !selected.equipped && (
-                    <button className="vm-mbtn primary small" onClick={() => api.equip(selected.uid)}>
-                      Equip
-                    </button>
-                  )}
-                  {selected.equipped && <p className="vm-sub">Equipped</p>}
-                  <div className="vm-hot-assign">
-                    <p className="vm-sub">Hotbar — tap a slot to put this item there{assignedSlot >= 0 ? ` (now in slot ${assignedSlot + 1})` : ""}.</p>
-                    <div className="vm-hot-pick" role="group" aria-label="Assign to hotbar slot">
-                      {hud.hotbar.slots.map((s, i) => (
-                        <button key={i} type="button"
-                          className={`vm-hot-pick-slot${s.id ? " is-filled" : ""}${assignedSlot === i ? " is-here" : ""}${s.kind === "consumable" ? " is-consumable" : ""}`}
-                          disabled={!usable}
-                          aria-label={assignedSlot === i ? `Remove ${selected.name} from hotbar slot ${i + 1}` : `Put ${selected.name} in hotbar slot ${i + 1}${s.id ? ` (now ${s.name})` : ""}`}
-                          title={assignedSlot === i ? "Tap again to remove" : s.id ? s.name : `Slot ${i + 1}`}
-                          onClick={() => (assignedSlot === i ? api.hotbarClear(i) : api.hotbarAssign(i, selected.id))}>
-                          <span className="vm-hot-pick-key">{i + 1}</span>
-                          {s.id ? <ItemIcon id={s.id} size={26} /> : <span className="vm-hot-pick-empty">—</span>}
+              <div className="vm-detail vm-scroll">
+                {selected ? (
+                  <>
+                    <div className="vm-detail-head">
+                      <div className="vm-detail-art" style={{ borderColor: selected.rarity !== "common" ? RARITY_COLOR[selected.rarity as Rarity] : undefined }}>
+                        <ItemIcon id={selected.id} size={84} />
+                      </div>
+                      <div>
+                        <h3 style={{ color: RARITY_COLOR[selected.rarity as Rarity] }}>{selected.name}</h3>
+                        <p className="vm-rarity">{selected.rarity} · tier {selected.tier}</p>
+                      </div>
+                    </div>
+                    {selected.desc && <p className="vm-detail-desc">{selected.desc}</p>}
+                    <dl className="vm-detail-stats">
+                      <dt>Type</dt><dd>{KIND_LABEL[selected.kind] ?? selected.kind}</dd>
+                      {selected.dmg > 0 && <><dt>Damage</dt><dd>{selected.dmg}</dd></>}
+                      {selected.def > 0 && <><dt>Defence</dt><dd>{selected.def}</dd></>}
+                      <dt>Quantity</dt><dd>{selected.count}</dd>
+                      {selected.equipped && <><dt>Status</dt><dd>Equipped</dd></>}
+                    </dl>
+                    {selected.modText && <p className="vm-passive">{selected.modText}</p>}
+                    {selected.passive && <p className="vm-passive">{selected.passive}</p>}
+                    {selected.set && SET_BONUS[selected.set] && <p className="vm-sub">Set: {SET_BONUS[selected.set].name}, {SET_BONUS[selected.set].pieces} pieces. {SET_BONUS[selected.set].text}</p>}
+                    {selected.food > 0 && <p className="vm-sub">Food: fills hunger by {selected.food}{selected.raw ? " (raw: cook it for far more)" : ""}</p>}
+                    <div className="vm-detail-actions">
+                      {(selected.kind === "consumable" || selected.raw) && (
+                        <button className="vm-mbtn primary small" onClick={() => api.use(selected.uid)}>
+                          {selected.food > 0 ? (selected.raw ? "Eat raw" : "Eat") : "Use"}
                         </button>
-                      ))}
+                      )}
+                      {selected.slot !== "none" && !selected.equipped && (
+                        <button className="vm-mbtn primary small" onClick={() => api.equip(selected.uid)}>
+                          Equip
+                        </button>
+                      )}
                     </div>
-                    {assignedSlot >= 0 && <p className="vm-sub">Tap its slot again to take it off the hotbar.</p>}
-                    {!usable && <p className="vm-sub">Only weapons, tools and consumables go on the hotbar.</p>}
-                  </div>
-                  {selected.enchants.length > 0 && (
-                    <div className="vm-enchants">
-                      <p className="vm-sub">The enchanter can set one rune (it replaces any other):</p>
-                      {selected.enchants.map((e) => (
-                        <div key={e.id} className={`vm-enchant ${e.ok ? "ok" : ""}`}>
-                          <div>
-                            <b>{e.name}</b> <span>{e.text}</span>
-                            <em>{e.cost}</em>
-                          </div>
-                          <button className="vm-mbtn small primary" disabled={!e.ok} onClick={() => api.enchant(selected.uid, e.id)}>
-                            Set
+                    <div className="vm-hot-assign">
+                      <p className="vm-sub">Hotbar — tap a slot to put this item there{assignedSlot >= 0 ? ` (now in slot ${assignedSlot + 1})` : ""}.</p>
+                      <div className="vm-hot-pick" role="group" aria-label="Assign to hotbar slot">
+                        {hud.hotbar.slots.map((s, i) => (
+                          <button key={i} type="button"
+                            className={`vm-hot-pick-slot${s.id ? " is-filled" : ""}${assignedSlot === i ? " is-here" : ""}${s.kind === "consumable" ? " is-consumable" : ""}`}
+                            disabled={!usable}
+                            aria-label={assignedSlot === i ? `Remove ${selected.name} from hotbar slot ${i + 1}` : `Put ${selected.name} in hotbar slot ${i + 1}${s.id ? ` (now ${s.name})` : ""}`}
+                            title={assignedSlot === i ? "Tap again to remove" : s.id ? s.name : `Slot ${i + 1}`}
+                            onClick={() => (assignedSlot === i ? api.hotbarClear(i) : api.hotbarAssign(i, selected.id))}>
+                            <span className="vm-hot-pick-key">{(i + 1) % 10}</span>
+                            {s.id ? <ItemIcon id={s.id} size={26} /> : <span className="vm-hot-pick-empty">—</span>}
                           </button>
-                        </div>
-                      ))}
+                        ))}
+                      </div>
+                      {assignedSlot >= 0 && <p className="vm-sub">Tap its slot again to take it off the hotbar.</p>}
+                      {!usable && <p className="vm-sub">Only weapons, tools and consumables go on the hotbar.</p>}
                     </div>
-                  )}
-                </>
-              ) : (
-                <p className="vm-sub">Tap an item.</p>
-              )}
+                    {selected.enchants.length > 0 && (
+                      <div className="vm-enchants">
+                        <p className="vm-sub">The enchanter can set one rune (it replaces any other):</p>
+                        {selected.enchants.map((e) => (
+                          <div key={e.id} className={`vm-enchant ${e.ok ? "ok" : ""}`}>
+                            <div>
+                              <b>{e.name}</b> <span>{e.text}</span>
+                              <em>{e.cost}</em>
+                            </div>
+                            <button className="vm-mbtn small primary" disabled={!e.ok} onClick={() => api.enchant(selected.uid, e.id)}>
+                              Set
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <p className="vm-sub">Select an item to see it here.</p>
+                )}
+              </div>
             </div>
+            <div className="vm-bag-foot">
+              {hud.load !== null && (
+                <span className={`vm-weight${hud.load > LOAD_LIMIT ? " over" : ""}`}>
+                  <b>Carry weight</b> {hud.load}/{LOAD_LIMIT}{hud.load > LOAD_LIMIT ? " · Overloaded" : ""}
+                  <i style={{ width: `${Math.min(100, (hud.load / LOAD_LIMIT) * 100)}%` }} />
+                </span>
+              )}
+              <span className={`vm-hunger-stat ${hud.hungerState}`}>Hunger {HUNGER_LABEL[hud.hungerState]} · {hud.hunger}/100</span>
+              {hud.homeTravel && (hud.online?.solo
+                ? <button className="vm-mbtn small" onClick={api.recall}>Home Stone · Recall</button>
+                : <span>Home Stone · Single Player only</span>)}
+              <span className="vm-crowns"><ItemIcon id="coin_crown" size={20} /> {hud.crowns}</span>
+            </div>
+          </>
+        ) : tab === "gear" ? (
+          <div className="vm-gear-tab vm-scroll">
+            <div className="vm-slots">
+              {SLOTS.map(([slot, label]) => {
+                const it = slot === "main" ? main : worn(slot);
+                return (
+                  <button key={slot} className={`vm-gslot ${it && sel === it.uid ? "on" : ""}`} onClick={() => it && (setSel(it.uid), setTab("bag"))} title={it ? `${label}: ${it.name}` : label}>
+                    <label>{label}</label>
+                    {it ? <ItemIcon id={it.id} size={36} /> : slot === "main" ? <ItemIcon id="wpn_fists" size={36} /> : <div className="vm-empty" />}
+                    <span>{it ? it.name : slot === "main" ? "Fists" : "Empty"}</span>
+                  </button>
+                );
+              })}
+            </div>
+            {stats}
           </div>
         ) : (
           <div className="vm-crafts vm-scroll">
@@ -1150,7 +1213,11 @@ function TravelMap({ api, hud }: { api: GameApi; hud: Hud }) {
 function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
   const live = hud.journal.filter((j) => !j.done);
   const done = hud.journal.filter((j) => j.done);
-  const [tab, setTab] = useState<"quests" | "marks" | "places" | "beasts" | "deeds" | "talents" | "disciplines" | "bounties">("quests");
+  const [tab, setTab] = useState<"quests" | "marks" | "places" | "beasts" | "deeds" | "talents" | "disciplines" | "bounties">(() => {
+    const hint = journalTabHint.current;
+    journalTabHint.current = null;
+    return hint ?? "quests";
+  });
   const bounties = hud.codex?.bounties ?? [];
   const finds = hud.codex?.finds;
   const tal = hud.codex?.talents;

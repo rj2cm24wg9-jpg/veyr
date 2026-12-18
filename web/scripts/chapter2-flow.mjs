@@ -8,6 +8,7 @@ import { launch, newPlayer, startStack, until as untilRaw } from "./mp/driver.mj
 import { PORTALS, ZONES } from "../src/game/data/zones.ts";
 import { BOSSES } from "../src/game/data/bosses.ts";
 import { QUESTS } from "../src/game/data/quests.ts";
+import { OPTIONAL_BOSSES } from "../src/game/systems/quests.ts";
 
 const log = (...a) => console.error("CH2", ...a);
 const until = async (fn, o) => { const r = await untilRaw(fn, o); return r.ok ? r.value : false; };
@@ -215,16 +216,24 @@ try {
   assert.ok(bram.at, "Bram's way is marked");
   const shot = async (name) => { if (process.env.CH2_SHOTS) { await p.frames(40); await p.page.screenshot({ path: `${process.env.CH2_SHOTS}/${name}.png` }); } };
   await shot("after-road-bram");
-  // and with Bram down too, the chapter says it is done (no marker: there is nowhere to go)
   await flag("bram");
-  const end = await expect(/The Grave King is dust/, "Bram down too");
+  // then each other boss no quest names, in the game's own order, each with a marked way
+  const rest = OPTIONAL_BOSSES.filter((id) => id !== "bram").map((id) => BOSSES[id]);
+  for (const b of rest) {
+    const name = b.name.split(",")[0];
+    const o = await expect(new RegExp(`^Face ${name} \\|`), `${seen.at(-1).slice(5)} down`);
+    assert.ok(o.at && /Not needed for the road/.test(o.sub), `${name}'s way is marked as optional`);
+    await flag(b.flag);
+  }
+  // and with every one of them down, the chapter says it is done (no marker: there is nowhere to go)
+  const end = await expect(/The Grave King is dust/, "every boss down");
   assert.equal(end.at, null);
   const shown = await until(async () => /The Grave King is dust/.test(await p.page.evaluate(() => document.querySelector(".vm-tracker")?.textContent ?? "")), { timeout: 15000, every: 250 });
   assert.ok(shown, "the HUD tracker shows it");
   await shot("after-road-done");
   const errors = p.errors.filter((e) => !/favicon|Failed to load resource/.test(e));
   assert.deepEqual(errors, [], "no page errors during the play-through");
-  assert.deepEqual(seen, ["Defeat Finlay", "Speak to Brother Caldus", "Speak to Brother Caldus", "Lay the road's dead to rest", "Put down the shambling dead", "Bring Caldus tallow", "Bring Caldus grave dust", "Lay the road's dead to rest", "Silence the towers", "Open the bone gate", "Enter the Dead Citadel", "Defeat the Grave King", "Speak to Brother Caldus", "Face Bram", "The Grave King is dust"]);
+  assert.deepEqual(seen, ["Defeat Finlay", "Speak to Brother Caldus", "Speak to Brother Caldus", "Lay the road's dead to rest", "Put down the shambling dead", "Bring Caldus tallow", "Bring Caldus grave dust", "Lay the road's dead to rest", "Silence the towers", "Open the bone gate", "Enter the Dead Citadel", "Defeat the Grave King", "Speak to Brother Caldus", "Face Bram", ...rest.map((b) => `Face ${b.name.split(",")[0]}`), "The Grave King is dust"]);
   log("PASS", seen.length, "beats:", seen.join(" → "));
 } catch (e) {
   failed = true;

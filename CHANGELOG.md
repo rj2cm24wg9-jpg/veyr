@@ -11,6 +11,11 @@
 - Taking The Grave King from Brother Caldus no longer tells you to "go down into the Wasteland" (you are standing in it) and then to "find the living priest" (you are speaking to him). The talk carries straight on and the objective moves to the road's dead.
 - "Open the bone gate" now marks the Grave Confessor. Other steps that end when a named foe falls (the kennel master, the armoury captain) mark that foe the same way, or the road toward its land.
 
+### Deadeye: the archer's Mark
+
+- A new Mark, Deadeye, is earned by landing arrows on foes (40, 160 and 420 arrows for ranks I to III). Each rank makes arrows land harder: 5%, 10%, then 15%.
+- It shows in the journal with the other Marks, has its own title, village talk and belt charm, and is kept on the device like Ember-Touched and Trail-Counted, so it needs no change to the realm.
+
 ### The first twenty minutes: Hearthfen before the castle
 
 - After Tanic has seen your knife, the objective no longer sends a new character straight to Cookie's Castle. It leads them through what Hearthfen already offers, one thing at a time: Sera's wolves (the first real fight), a Stone Pick at the workbench, Mara's copper, then a Copper Sword at her forge. Then it points at the castle. The castle road is never shut; a character who is already well armed, has found the castle, has left Hearthfen's land or is level 5 gets the old objective.

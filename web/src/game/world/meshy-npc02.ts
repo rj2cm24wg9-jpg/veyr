@@ -6,7 +6,7 @@ import type { Colliders } from "./collide";
 import { ZONES } from "../data/zones";
 
 /**
- * MESHY-NPC-02 (visuals only): ten static Meshy library NPCs (CC-BY-4.0, CREDITS.md) placed
+ * MESHY-NPC-02 (visuals only): nine static Meshy library NPCs (ten until NPC-RIG-02 rigged the craftsman) (CC-BY-4.0, CREDITS.md) placed
  * where people already stand, work or drink. Same pattern as MESHY-20's Silent Exorcist:
  * no dialogue, no quest role, no new spawn logic, no interaction — they are scenery people,
  * hidden on Low (as is everything here: the tier is over budget, so nothing is added there
@@ -17,7 +17,6 @@ import { ZONES } from "../data/zones";
  *   warden      at the west gate, with the watch (Harrenvale)
  *   ironbound   at Brannoc's armoury, by the counter (Harrenvale)
  *   friar       by the Church of the March (Harrenvale)
- *   craftsman   in Tanic's workshop lane (Hearthfen)
  *   peasant     in the village, by the forge road (Hearthfen)
  *   maiden      in the village, by the well lane (Hearthfen)
  *   apprentice  at the forest edge, west of the village (Hearthfen)
@@ -33,7 +32,6 @@ export const MESHY_NPC02 = {
   warden: "/models/shared_npc_warden_a.glb",
   ironbound: "/models/shared_npc_ironbound_a.glb",
   friar: "/models/shared_npc_friar_a.glb",
-  craftsman: "/models/shared_npc_jovial_a.glb",
   peasant: "/models/shared_npc_weary_a.glb",
   maiden: "/models/shared_npc_maiden_a.glb",
   apprentice: "/models/shared_npc_apprentice_a.glb",
@@ -78,8 +76,7 @@ export function buildMeshyNpc02(
     }, () => null);
 
   if (zone === "over") {
-    // Hearthfen: Tanic's workshop lane, the forge road, the well lane, the forest edge
-    void single(MESHY_NPC02.craftsman, { x: -9.0, z: 7.5, yaw: 0.95 }, 0.4);
+    // Hearthfen: the forge road, the well lane, the forest edge (the craftsman now walks as Corrin, NPC-RIG-02)
     void single(MESHY_NPC02.peasant, { x: 12.5, z: 11.5, yaw: 2.6 }, 0.4);
     void single(MESHY_NPC02.maiden, { x: 4.5, z: 16.5, yaw: -2.53 }, 0.4);
     void single(MESHY_NPC02.apprentice, { x: -14.0, z: -2.0, yaw: 1.43 }, 0.4);

@@ -161,3 +161,24 @@ test("boss poise: the bar refills after a pause in the fight, and a reset restor
   p.reset();
   assert.equal(p.cur, BOSS_POISE.bram.max);
 });
+
+test("STEVIE-03: Gus greases the thickest of the crowd, Sal sauces the most hurt, Pete smokes out whoever stands off his pit", () => {
+  // three fighters: two shoulder to shoulder, one off on their own
+  const crowd = [{ x: 4, z: 0, n: "pair1" }, { x: 4.5, z: 0.5, n: "pair2" }, { x: -9, z: 0, n: "alone" }];
+  const gus = run(new Pressure<(typeof crowd)[0]>("gus"), 30, 2, crowd);
+  assert.ok(gus.length >= 2);
+  assert.ok(gus.every((n) => n !== "alone"), "the grease goes where the party bunches");
+  const hurt = [{ x: 1, z: 0, n: "fresh", hp: 100, maxHp: 100 }, { x: 8, z: 0, n: "bleeding", hp: 30, maxHp: 100 }];
+  const sal = run(new Pressure<(typeof hurt)[0]>("sal"), 30, 2, hurt);
+  assert.ok(sal.length >= 2);
+  assert.ok(sal.every((n) => n === "bleeding"), "the sauce finds the one already hurt");
+  const ring = [{ x: 2, z: 0, n: "inPit" }, { x: 10, z: 0, n: "outside" }];
+  const pete = run(new Pressure<(typeof ring)[0]>("pete"), 30, 2, ring);
+  assert.ok(pete.length >= 2);
+  assert.ok(pete.every((n) => n === "outside"), "the smoke rolls over whoever stands off the pit");
+  // nobody off the pit: the farthest still gets it, so standing still in the pit is not free either
+  const tight = [{ x: 1, z: 0, n: "a" }, { x: 3, z: 0, n: "b" }];
+  assert.ok(run(new Pressure<(typeof tight)[0]>("pete"), 30, 2, tight).every((n) => n === "b"));
+  // none of them presses in its first phase
+  for (const id of ["gus", "sal", "pete"]) assert.deepEqual(run(new Pressure<(typeof tight)[0]>(id), 30, 1, tight), [], id);
+});

@@ -242,15 +242,17 @@ export const characterMaterial = charMat;
 // ------------------------------------------------------------ humanoids
 
 /** Armour sets with a look of their own (the item's `set`). */
-export type ArmourStyle = "leather" | "iron" | "steel" | "hound" | "bk";
+export type ArmourStyle = "leather" | "iron" | "steel" | "hound" | "bk" | "griddle";
 export type ArmourLook = Partial<Record<"head" | "chest" | "hands" | "legs" | "feet", ArmourStyle>>;
-export const ARMOUR_STYLES: ArmourStyle[] = ["leather", "iron", "steel", "hound", "bk"];
+export const ARMOUR_STYLES: ArmourStyle[] = ["leather", "iron", "steel", "hound", "bk", "griddle"];
 const ARM_COL: Record<ArmourStyle, { base: number; trim: number; accent: number }> = {
   leather: { base: 0x6e4c2e, trim: 0x3e2a1a, accent: 0x9a8458 },
   iron: { base: 0x6a6d72, trim: 0x45484d, accent: 0x8a7a5a },
   steel: { base: 0xb4b9c2, trim: 0x707682, accent: 0xb08a3e },
   hound: { base: 0x221e1b, trim: 0x8a2420, accent: 0x3e352e },
   bk: { base: 0x18181c, trim: 0x2e2e36, accent: 0xa07e36 },
+  // STEVIE-03: blackened griddle iron, ketchup-red trim, mustard rivets
+  griddle: { base: 0x3b3633, trim: 0xa8322a, accent: 0xd9a632 },
 };
 
 export type HumanLook = {
@@ -570,7 +572,7 @@ const SOLE_OUTLINE = [[-0.034, -0.021], [0.034, -0.021], [0.047, 0.06], [0.028, 
 
 /** Armour as rigid parts of the body mesh: each piece sits just outside what it covers. */
 function armourParts(b: RigBuilder, a: ArmourLook, f: number) {
-  const metalFor = (style: ArmourStyle) => style === "iron" || style === "steel" || style === "bk";
+  const metalFor = (style: ArmourStyle) => style === "iron" || style === "steel" || style === "bk" || style === "griddle";
   const add = (bone: string, geo: THREE.BufferGeometry, color: THREE.ColorRepresentation, metal = false) => b.part(bone, geo, color, metal);
   const band = (bone: string, bottom: number, top: number, height: number, y: number, zScale: number, color: number, metal: boolean, segments = 10) => {
     const lo = y - height / 2, hi = y + height / 2;
@@ -644,6 +646,12 @@ function armourParts(b: RigBuilder, a: ArmourLook, f: number) {
         panel("head", [[-0.086, -0.01], [-0.08, 0.012], [-0.05, 0.024], [0, 0.03], [0.05, 0.024], [0.08, 0.012], [0.086, -0.01]], c.trim, false, 0, 0.115, 0.082, 0.008, 0.01);
         break;
       }
+      case "griddle":
+        // a hammered griddle-plate cap: ketchup-red brow band, a mustard rivet crest front to back
+        openCap(14, c.base, true);
+        panel("head", [[-0.098, -0.008], [-0.092, 0.008], [0.092, 0.008], [0.098, -0.008], [0.084, -0.014], [-0.084, -0.014]], c.trim, true, 0, 0.13, 0.083, 0.007, 0.008);
+        for (let i = 0; i < 4; i++) panel("head", [[-0.009, -0.009], [0.009, -0.009], [0.009, 0.009], [-0.009, 0.009]], c.accent, true, 0, 0.178 - i * 0.002, 0.06 - i * 0.042, 0.004, 0.004);
+        break;
       case "bk": {
         const great = arcShell([
           { y: -0.008, rx: 0.098, rz: 0.112 },
@@ -682,6 +690,10 @@ function armourParts(b: RigBuilder, a: ArmourLook, f: number) {
       }
     } else if (a.chest === "hound") {
       band("neck", 0.105, 0.13, 0.08, -0.01, 0.95, c.accent, false, 10);
+    } else if (a.chest === "griddle") {
+      // a cook's apron under the plate: a red bib down the front, mustard rivets at the corners
+      panel("chest", [[-0.085, -0.25], [0.085, -0.25], [0.075, 0.12], [-0.075, 0.12]], c.trim, false, 0, -0.02, 0.14, 0.006, 0.004);
+      for (const side of [-1, 1]) for (const y of [0.1, -0.22]) panel("chest", [[-0.008, -0.008], [0.008, -0.008], [0.008, 0.008], [-0.008, 0.008]], c.accent, true, side * 0.07, y, 0.146, 0.004, 0.004);
     } else {
       for (const side of [-1, 1]) {
         panel("chest", [[-0.09, -0.035], [-0.065, 0.04], [-0.025, 0.075], [0.04, 0.055], [0.092, -0.02], [0.05, -0.075], [-0.025, -0.07]], c.base, true, side * 0.16 * f, 0.145, 0.085, 0.01, 0.014, side * -0.28);

@@ -41,6 +41,9 @@ export const BEASTS: Record<string, Beast> = {
   boss_boe: { name: "Boe, the Collared Hound", where: "The Kennels", lore: "He wags. The collar glows.", boss: true },
   boss_bram: { name: "Bram, Warden of the Giant Forest", where: "The Giant Forest", lore: "The trees lean in. He was a man once.", boss: true },
   boss_finlay: { name: "Finlay, Captain of the March", where: "The Black Keep", lore: "He is already here. He is furious you are late.", boss: true },
+  boss_gus: { name: "Gus, the Head Fry Cook", where: "Burger Land, the fry pit", lore: "Stevie's first lieutenant. He guards the lane with a fry basket and a temper.", boss: true },
+  boss_sal: { name: "Saucy Sal, the Sauce Boss", where: "Burger Land, the sauce vats", lore: "She mixes the sauce, and she mixes it hot. Nobody leaves her vats clean.", boss: true },
+  boss_pete: { name: "Pete the Pitmaster", where: "Burger Land, the smoke pit", lore: "The last lieutenant. He has smoked meat for Stevie since before the Griddle was lit.", boss: true },
   boss_stevie: { name: "Stevie, Lord of Burger Land", where: "Burger Land", lore: "He was only flipping burgers. Then you walked in.", boss: true },
   boss_grave_king: { name: "The Grave King", where: "The Dead Citadel", lore: "The court kneels. The femurs creak. He stands.", boss: true },
 };

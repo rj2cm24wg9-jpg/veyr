@@ -19,7 +19,16 @@ export type PressPattern =
   /** circles that follow each chosen fighter, longer every phase, everyone in the last (the Grave King) */
   | "tide"
   /** the nearest fighter and the farthest at once (Stevie: one order on the counter, one out the back) */
-  | "split";
+  | "split"
+  /** whoever stands thickest in the party, with the most company close by (Gus: the grease goes where the crowd is) */
+  | "crowd"
+  /** whoever is most hurt (Sal: the sauce finds the one already bleeding) */
+  | "hurt"
+  /** everyone standing off the pit, more than `RING_R` from the boss; the farthest when nobody is (Pete: the smoke rolls out) */
+  | "ring";
+
+/** Pete's pit: inside this the smoke does not reach (m). */
+export const RING_R = 6;
 
 export type Press = {
   pattern: PressPattern;
@@ -55,6 +64,10 @@ const BASE: Record<string, Base> = {
   bram: { dmg: 1.15, pace: 0.9, press: { pattern: "near", from: 2, every: 10, chain: 1, gap: 0, r: 2.4, t: 1.5, dmg: 16, text: "The roots answer." } },
   finlay: { dmg: 1.25, pace: 0.8, press: { pattern: "volley", from: 2, every: 10, chain: 2, gap: 0.7, r: 2.2, t: 1.3, dmg: 26, text: "Hold the line!" } },
   stevie: { dmg: 1.05, pace: 0.95, press: { pattern: "split", from: 2, every: 10, chain: 1, gap: 0, r: 2.4, t: 1.5, dmg: 16, text: "Order up!" } },
+  // STEVIE-03: his three lieutenants, gentler than he is, each with a pressure attack of its own
+  gus: { dmg: 1.02, pace: 0.98, press: { pattern: "crowd", from: 2, every: 11, chain: 1, gap: 0, r: 2.2, t: 1.6, dmg: 10, text: "Grease fire!" } },
+  sal: { dmg: 1.03, pace: 0.97, press: { pattern: "hurt", from: 2, every: 10.5, chain: 2, gap: 0.8, r: 2.0, t: 1.5, dmg: 11, text: "Extra sauce!" } },
+  pete: { dmg: 1.04, pace: 0.96, press: { pattern: "ring", from: 2, every: 10, chain: 1, gap: 0, r: 2.6, t: 1.5, dmg: 14, text: "Smoke's rolling!" } },
   grave_king: { dmg: 1.4, pace: 0.75, press: { pattern: "tide", from: 1, every: 9, chain: 2, gap: 0.6, r: 2.4, t: 1.25, dmg: 30, text: "The graves remember you." } },
 };
 
@@ -77,7 +90,8 @@ export function bossTune(id: string, fighters: number, phase = 1, realmDmg = fal
   const n = fightersOf(fighters);
   const p = b.press;
   const last = phase >= 3;
-  const targets = p.pattern === "all" || (p.pattern === "tide" && last) ? n : p.pattern === "far" || p.pattern === "near" ? 1 + Math.floor((n - 1) / 3) : p.pattern === "split" ? Math.min(2, n) : Math.ceil(n / 2);
+  const few = p.pattern === "far" || p.pattern === "near" || p.pattern === "crowd" || p.pattern === "hurt";
+  const targets = p.pattern === "all" || (p.pattern === "tide" && last) ? n : few ? 1 + Math.floor((n - 1) / 3) : p.pattern === "split" ? Math.min(2, n) : Math.ceil(n / 2);
   return {
     dmg: realmDmg ? b.dmg : +(b.dmg * (1 + 0.08 * (n - 1))).toFixed(3),
     pace: +(b.pace * (1 - 0.05 * (n - 1))).toFixed(3),
@@ -91,7 +105,7 @@ export function bossTune(id: string, fighters: number, phase = 1, realmDmg = fal
   };
 }
 
-export type PressFoe = { x: number; z: number; dead?: boolean };
+export type PressFoe = { x: number; z: number; dead?: boolean; hp?: number; maxHp?: number };
 export type PressHit<T> = { target: T; r: number; t: number; dmg: number; text?: string };
 
 /**
@@ -166,7 +180,21 @@ export class Pressure<T extends PressFoe> {
       const by = [...alive].sort((a, b) => Math.hypot(a.x - bx, a.z - bz) - Math.hypot(b.x - bx, b.z - bz));
       return n < 2 ? by.slice(0, 1) : [by[0], by[by.length - 1]];
     }
-    if (p.pattern === "near") return [...alive].sort((a, b) => Math.hypot(a.x - bx, a.z - bz) - Math.hypot(b.x - bx, b.z - bz)).slice(0, n);
+    const dist = (f: T) => Math.hypot(f.x - bx, f.z - bz);
+    if (p.pattern === "near") return [...alive].sort((a, b) => dist(a) - dist(b)).slice(0, n);
+    if (p.pattern === "crowd") {
+      const company = (f: T) => alive.reduce((s, o) => s + (o === f ? 0 : Math.hypot(o.x - f.x, o.z - f.z)), 0);
+      return [...alive].sort((a, b) => company(a) - company(b) || dist(a) - dist(b)).slice(0, n);
+    }
+    if (p.pattern === "hurt") {
+      const left = (f: T) => (f.hp ?? 1) / Math.max(1, f.maxHp ?? f.hp ?? 1);
+      return [...alive].sort((a, b) => left(a) - left(b) || dist(a) - dist(b)).slice(0, n);
+    }
+    if (p.pattern === "ring") {
+      const by = [...alive].sort((a, b) => dist(b) - dist(a));
+      const out = by.filter((f) => dist(f) > RING_R).slice(0, n);
+      return out.length ? out : by.slice(0, 1);
+    }
     // volley and tide take turns through the party, so nobody is singled out for the whole fight
     const start = this.turn === 0 ? Math.floor(this.rng() * alive.length) : this.turn;
     this.turn = start + 1;

@@ -60,6 +60,10 @@ export const MORE_LINES: Record<string, string[]> = {
   haleOpen: ["The bells carried all the way to the fortress. Whatever you did, the Castellan wants to see who did it.", "Harrenvale is east along the Kingsroad. His hall is at the top of the town."],
   shrine: ["Old stone, still warm. You will wake here now if you fall."],
   gateShut: ["The gate hums. A seal holds it, green and old. It does not answer you."],
+  gateWantsStevie: [
+    "Cookie's seal glows in the stone. Beside it, a second seal stays dark: round, golden, faintly greasy.",
+    "It wants the Golden Patty. Stevie keeps it, past the bun arch in Burger Land, behind his three lieutenants.",
+  ],
   gateOpen: ["The Green Gate is open. The kingdom is not a painting anymore."],
   noEdge: ["You want an edge before that hill. Tanic said so, and he was right."],
   horseDoor: ["The door will not budge while the rocking horse still rocks."],

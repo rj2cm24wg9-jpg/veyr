@@ -107,4 +107,6 @@ export const TROPHY_REMARKS: Record<string, readonly string[]> = {
   wpn_crownbreaker_axe: ["An axe that remembers a crown. Don't swing it near my roof.", "Grave iron and something worse. Where did you get that?"],
   wpn_soulbreaker_pick: ["That pick hums. Picks shouldn't hum.", "What does that break, exactly? No. Don't tell me."],
   wpn_stevie_flipper: ["Is that a spatula? It smells of onions and victory.", "Stevie's flipper. Don't let it near my bread, it'll want to toast it."],
+  wpn_grease_sword: ["That blade's shiny with grease. Gus never cleaned anything in his life.", "Is that from Burger Land? It smells like the fryer."],
+  wpn_charsteel_sword: ["Char-steel. Pete forged that in his own smoke pit, they say.", "That sword's been in a fire and liked it."],
 };

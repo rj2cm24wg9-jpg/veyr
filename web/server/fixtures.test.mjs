@@ -132,20 +132,22 @@ test("a pre-commission Harrenvale checkpoint can start new work without replacin
   await load(db.pg, fx.tables);
   await db.pg.query("update vm_characters set xp = $2 where id = $1", [char, LEVEL_XP[4]]);
   const ids = ["q_holt_rivets", "q_odo_board", "q_voss_lamps", "q_wenna_road"];
+  // the probe also asks after Burger Land's main-road quest (STEVIE-03), which this seed carries throughout
+  const probed = ["q_burger", ...ids];
   await db.pg.exec(readFileSync(new URL("./seed.sql", import.meta.url), "utf8"));
   const rpc = rpcOn(db.pg);
   const auth = { ...p, p_char: char, p_world: world };
   const catalogue = async () => [...await hostedQuestCatalogue("supabase", (fn, args) => rpc(fn, { ...auth, ...args }))].sort();
-  assert.deepEqual(await catalogue(), ids, "fresh schema and seed");
+  assert.deepEqual(await catalogue(), probed, "fresh schema and seed");
   await db.pg.query("delete from vm_quests where id = any($1::text[])", [ids]);
   const start = { ...auth, p_quest: "q_wenna_road", p_op: "start" };
-  assert.deepEqual(await catalogue(), [], "older realm");
+  assert.deepEqual(await catalogue(), ["q_burger"], "older realm");
   await assert.rejects(rpc("vm_quest", start), /Unknown quest/);
   const migration = readFileSync(new URL("./migrations/GP-missions-kingdom.sql", import.meta.url), "utf8");
   await db.pg.exec(migration);
   await db.pg.exec(migration);
   await db.pg.exec(readFileSync(new URL("./schema.sql", import.meta.url), "utf8"));
-  assert.deepEqual(await catalogue(), ids, "migration and reapplied schema");
+  assert.deepEqual(await catalogue(), probed, "migration and reapplied schema");
   const { rows } = await db.pg.query("select def from vm_quests where id = any($1::text[]) order by id", [ids]);
   assert.deepEqual(rows.map((row) => row.def), ids.map((id) => QUESTS.find((q) => q.id === id)));
   const r = await rpc("vm_quest", start);

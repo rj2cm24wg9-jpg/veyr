@@ -43,7 +43,9 @@ try {
     let hit = null;
     for (let i = 0; i < 40; i++) { hit = await V("hitMob", "grillhand", 30); if (!hit || !hit.alive) break; await page.waitForTimeout(150); }
     ok(hit && !hit.alive, `a Grill Hand can be cut down (${JSON.stringify(hit)})`);
-    const xp1 = (await V("progress").catch(() => null))?.xp;
+    // the realm pays experience after it hears of the kill, so give it a moment
+    let xp1 = xp0;
+    for (let i = 0; i < 50 && xp0 !== undefined && xp1 !== undefined && xp1 <= xp0; i++) { await page.waitForTimeout(200); xp1 = (await V("progress").catch(() => null))?.xp; }
     if (xp0 !== undefined && xp1 !== undefined) ok(xp1 > xp0, `the kill pays experience (${xp0} -> ${xp1})`);
     ok((await V("mobs")).filter((m) => m.k === "grillhand").length === grill.length - 1, "one fewer Grill Hand on the lane");
   }

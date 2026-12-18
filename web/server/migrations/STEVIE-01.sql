@@ -8,7 +8,8 @@ on conflict (id) do update set ox = excluded.ox, indoor = excluded.indoor, min_x
 
 insert into vm_item_defs (id, name, kind, stack, damage, tier, slot, moveset, heal, soulbound, defence, rarity, value, family) values
   ('wpn_stevie_flipper', 'Stevie''s Flipper', 'weapon', 1, 34, 4, 'main', 'mace', 0, true, 0, 'unique', 0, 'mace'),
-  ('cons_greater_draught', 'Greater Draught', 'consumable', 10, 0, 0, 'none', '', 110, false, 0, 'rare', 90, '')
+  ('cons_greater_draught', 'Greater Draught', 'consumable', 10, 0, 0, 'none', '', 110, false, 0, 'rare', 90, ''),
+  ('key_golden_patty', 'Stevie''s Golden Patty', 'key', 1, 0, 4, 'none', '', 0, true, 0, 'unique', 0, '')
 on conflict (id) do update set name = excluded.name, kind = excluded.kind, stack = excluded.stack, damage = excluded.damage, tier = excluded.tier, slot = excluded.slot, moveset = excluded.moveset, heal = excluded.heal, soulbound = excluded.soulbound, defence = excluded.defence, rarity = excluded.rarity, value = excluded.value, family = excluded.family;
 
 insert into vm_portals (id, from_zone, x, z, r, to_zone, tx, tz, flag) values
@@ -17,7 +18,7 @@ insert into vm_portals (id, from_zone, x, z, r, to_zone, tx, tz, flag) values
 on conflict (id) do update set from_zone = excluded.from_zone, x = excluded.x, z = excluded.z, r = excluded.r, to_zone = excluded.to_zone, tx = excluded.tx, tz = excluded.tz, flag = excluded.flag;
 
 insert into vm_bosses (id, name, zone, x, z, r, reach, hp, scale, xp, crowns, rewards, flag) values
-  ('stevie', 'Stevie, Lord of Burger Land', 'burger', 19000, 72, 15, 34, 900, 0.6, 1100, 250, '[["wpn_stevie_flipper",1],["cons_greater_draught",2]]'::jsonb, 'stevie')
+  ('stevie', 'Stevie, Lord of Burger Land', 'burger', 19000, 72, 15, 34, 900, 0.6, 1100, 250, '[["wpn_stevie_flipper",1],["cons_greater_draught",2],["key_golden_patty",1]]'::jsonb, 'stevie')
 on conflict (id) do update set name = excluded.name, zone = excluded.zone, x = excluded.x, z = excluded.z, r = excluded.r, reach = excluded.reach, hp = excluded.hp, scale = excluded.scale, xp = excluded.xp, crowns = excluded.crowns, rewards = excluded.rewards, flag = excluded.flag;
 
 commit;

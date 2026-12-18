@@ -240,7 +240,8 @@ test("only advertised Harrenvale quests surface on hosted realms", async () => {
     if (args.p_quest === "q_wenna_road") throw Error("Failed to fetch");
     throw Error("Unknown quest");
   });
-  assert.deepEqual(calls, known.map((id) => ["vm_quest", { p_quest: id, p_op: null }]));
+  // Burger Land's main-road quest is asked after too (STEVIE-03)
+  assert.deepEqual(calls, [...known, "q_burger"].map((id) => ["vm_quest", { p_quest: id, p_op: null }]));
   const migrated = { ...old, hostedQuestIds: newIds };
   assert.equal(npcBusiness(book, "odo", 9, migrated)?.quest.id, "q_odo_board");
   assert.equal(npcBusiness(book, "wenna", 9, migrated), null);
@@ -257,7 +258,7 @@ const homes: Record<string, string> = { tanic: "over", sera: "over", mara: "over
 const home = (id: string) => (homes[id] ?? null) as QuestCtx["zone"] | null;
 
 test("between quests: the Green Gate starting by itself shows its first open step", () => {
-  const w = nextWork(done("q_bell", "q_cookie"), ctx({ worldFlag: (f) => f === "gate" }), home);
+  const w = nextWork(done("q_bell", "q_cookie", "q_burger"), ctx({ worldFlag: (f) => f === "gate" }), home);
   assert.equal(w?.kind, "auto");
   assert.equal(w?.quest.id, "q_gate");
   assert.equal(w?.kind === "auto" && w.step.text, "Walk the Kingsroad to Harrenvale");

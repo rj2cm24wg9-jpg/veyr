@@ -24,6 +24,10 @@ export type BossDef = {
   /** world flag set when it falls */
   flag: string;
   music: string;
+  /** world flags that must all be set before it will wake (Burger Land's lieutenants, in order, then Stevie) */
+  needs?: string[];
+  /** what the arena says while it is still shut */
+  sealed?: string;
 };
 
 export const BOSSES: Record<string, BossDef> = {
@@ -45,9 +49,26 @@ export const BOSSES: Record<string, BossDef> = {
     rewards: [["wpn_finlay_longsword", 1], ["arm_bk_head", 1], ["arm_bk_chest", 1], ["arm_bk_hands", 1], ["arm_bk_legs", 1], ["arm_bk_feet", 1]],
     flag: "finlay", music: "boss_finlay",
   },
+  // STEVIE-03: Stevie's three lieutenants hold the road to the Griddle, one after another. Each pays out
+  // part of the Griddle set (and Gus and Pete a sword), so the player meets Stevie dressed for him.
+  gus: {
+    id: "gus", name: "Gus, the Head Fry Cook", title: "Two baskets, one temper. Both are boiling.", zone: "burger", x: -20, z: 16, r: 8, reach: 16,
+    hp: 320, scale: 0.6, xp: 250, crowns: 60, rewards: [["wpn_grease_sword", 1], ["arm_griddle_head", 1], ["arm_griddle_hands", 1]], flag: "gus", music: "boss_boe",
+  },
+  sal: {
+    id: "sal", name: "Saucy Sal, the Sauce Boss", title: "Ketchup, mustard, and a lid she will not lift.", zone: "burger", x: 20, z: 30, r: 8, reach: 16,
+    hp: 420, scale: 0.6, xp: 300, crowns: 80, rewards: [["arm_griddle_chest", 1], ["arm_griddle_legs", 1], ["arm_griddle_shield", 1]], flag: "sal", music: "boss_boe",
+    needs: ["gus"], sealed: "Sal's sauce station is shut. Gus runs the fryers west of the arch; beat him first.",
+  },
+  pete: {
+    id: "pete", name: "Pete the Pitmaster", title: "He has been smoking this one since dawn. It is you.", zone: "burger", x: -20, z: 46, r: 8, reach: 16,
+    hp: 520, scale: 0.6, xp: 350, crowns: 100, rewards: [["wpn_charsteel_sword", 1], ["arm_griddle_feet", 1]], flag: "pete", music: "boss_boe",
+    needs: ["gus", "sal"], sealed: "The smoke pit is banked down. Sal's sauce station east of the lane comes first.",
+  },
   stevie: {
     id: "stevie", name: "Stevie, Lord of Burger Land", title: "He was only flipping burgers. Then you walked in.", zone: "burger", x: 0, z: 72, r: 15, reach: 34,
-    hp: 900, scale: 0.6, xp: 1100, crowns: 250, rewards: [["wpn_stevie_flipper", 1], ["cons_greater_draught", 2]], flag: "stevie", music: "boss_boe",
+    hp: 900, scale: 0.6, xp: 1100, crowns: 250, rewards: [["wpn_stevie_flipper", 1], ["cons_greater_draught", 2], ["key_golden_patty", 1]], flag: "stevie", music: "boss_boe",
+    needs: ["gus", "sal", "pete"], sealed: "The Griddle's lid is down. Stevie won't come out while his three lieutenants still stand.",
   },
   grave_king: {
     id: "grave_king", name: "The Grave King", title: "The court kneels. The femurs creak. He stands.", zone: "citadel", x: 0, z: 112, r: 16, reach: 36,

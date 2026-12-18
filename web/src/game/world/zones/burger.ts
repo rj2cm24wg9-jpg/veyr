@@ -19,6 +19,8 @@ const V3 = THREE.Vector3;
 export const GRIDDLE = { x: BOSSES.stevie.x, z: BOSSES.stevie.z, r: BOSSES.stevie.r };
 const ARCH = { x: 0, z: 1.8 };
 const STALL = { x: 0, z: 93 };
+/** STEVIE-03: the three lieutenants' arenas off the lane, in the order the road takes them */
+export const PITS = (["gus", "sal", "pete"] as const).map((id) => ({ id, x: BOSSES[id].x, z: BOSSES[id].z, r: BOSSES[id].r }));
 const laneX = (z: number) => Math.sin(z * 0.07) * 3 * smoothstep(8, 20, z) * (1 - smoothstep(46, 56, z));
 
 /** Local ground height: bun hills, flat on the lane and the Griddle, a rim all round. Shared with the tests. */
@@ -29,7 +31,8 @@ export function burgerHeight(x: number, z: number) {
   const ring = 1 - smoothstep(GRIDDLE.r + 2, GRIDDLE.r + 8, Math.hypot(x - GRIDDLE.x, z - GRIDDLE.z));
   const gate = 1 - smoothstep(6, 11, Math.hypot(x - ARCH.x, z - 4));
   const stall = 1 - smoothstep(6, 10, Math.hypot(x - STALL.x, z - STALL.z));
-  h *= 1 - Math.max(lane * 0.9, ring, gate, stall);
+  const pit = Math.max(...PITS.map((p) => 1 - smoothstep(p.r + 1, p.r + 5, Math.hypot(x - p.x, z - p.z))));
+  h *= 1 - Math.max(lane * 0.9, ring, gate, stall, pit);
   h += smoothstep(B.maxX - 8, B.maxX + 8, Math.abs(x)) * 9;
   h += smoothstep(B.maxZ - 4, B.maxZ + 10, z) * 9;
   h += smoothstep(B.minZ + 1, B.minZ - 10, z) * 9 * (1 - gate * 0.6);
@@ -42,7 +45,7 @@ export function buildBurger(env: ZoneEnv): ZoneBuild {
   root.name = "burger";
   const r = rng(19019);
   const B = ZONES.burger.bounds;
-  const cc = { bun: new THREE.Color(0xd9a04c), toast: new THREE.Color(0xb9772c), seed: new THREE.Color(0xf6e2b0), crust: new THREE.Color(0x9a6232), steel: new THREE.Color(0x70747a), char: new THREE.Color(0x3a3634) };
+  const cc = { bun: new THREE.Color(0xd9a04c), toast: new THREE.Color(0xb9772c), seed: new THREE.Color(0xf6e2b0), crust: new THREE.Color(0x9a6232), steel: new THREE.Color(0x70747a), char: new THREE.Color(0x3a3634), gus: new THREE.Color(0xb8922e), sal: new THREE.Color(0x9e3226), pete: new THREE.Color(0x46403a) };
   const tc = new THREE.Color();
   const terrain = buildFieldTerrain({
     ox: X,
@@ -59,6 +62,11 @@ export function buildBurger(env: ZoneEnv): ZoneBuild {
       if (path > 0) tc.lerp(cc.crust, path * 0.85);
       // the Griddle: brushed steel, scorched toward the middle
       if (ring < GRIDDLE.r + 1.5) tc.copy(cc.steel).lerp(cc.char, (1 - ring / (GRIDDLE.r + 1.5)) * 0.55 + noise2(x * 0.6, z * 0.6) * 0.12);
+      // the lieutenants' floors: fry-pit grease, sauce-station red, smoke-pit ash
+      for (const p of PITS) {
+        const d = Math.hypot(x - p.x, z - p.z);
+        if (d < p.r + 1) tc.lerp(cc[p.id], (1 - smoothstep(p.r - 1.5, p.r + 1, d)) * (0.55 + noise2(x * 0.5, z * 0.5) * 0.25));
+      }
       tc.multiplyScalar(0.92 + noise2(x * 0.45, z * 0.45) * 0.16);
       return { h, color: tc.clone(), path };
     },
@@ -87,7 +95,8 @@ export function buildBurger(env: ZoneEnv): ZoneBuild {
 
   // ------------------------------------------------------------ the fields: giant food either side of the lane
   const clear = (x: number, z: number, pad: number) =>
-    Math.abs(x - laneX(z)) > 4.5 + pad && Math.hypot(x - GRIDDLE.x, z - GRIDDLE.z) > GRIDDLE.r + 5 + pad && Math.hypot(x - ARCH.x, z - 4) > 8 + pad && Math.hypot(x - STALL.x, z - STALL.z) > 9 + pad;
+    Math.abs(x - laneX(z)) > 4.5 + pad && Math.hypot(x - GRIDDLE.x, z - GRIDDLE.z) > GRIDDLE.r + 5 + pad && Math.hypot(x - ARCH.x, z - 4) > 8 + pad && Math.hypot(x - STALL.x, z - STALL.z) > 9 + pad &&
+    PITS.every((p) => Math.hypot(x - p.x, z - p.z) > p.r + 4 + pad);
   const placed: [number, number, number][] = [];
   const free = (x: number, z: number, rad: number) => placed.every(([px, pz, pr]) => Math.hypot(px - x, pz - z) > pr + rad + 0.6);
   for (let i = 0; i < 150 && placed.length < 46; i++) {
@@ -145,6 +154,62 @@ export function buildBurger(env: ZoneEnv): ZoneBuild {
     }
   }
 
+  // ------------------------------------------------------------ STEVIE-03: the lieutenants' pits, each open toward the lane
+  for (const p of PITS) {
+    const toLane = Math.atan2(laneX(p.z) - p.x, 0);
+    const mouth = Math.sign(-p.x);
+    // a low rim of the pit's own kind, broken where the lane comes in
+    const n = 12;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      const px = p.x + Math.cos(a) * (p.r + 1.6), pz = p.z + Math.sin(a) * (p.r + 1.6);
+      if (Math.cos(a) * mouth > 0.75) continue;
+      const f = F(px, pz, -a + Math.PI / 2);
+      if (p.id === "gus") fries(ctx, f, i % 2 ? 2.2 : 1.7);
+      else if (p.id === "sal") bottle(ctx, f, i % 2 ? 2.4 : 1.9, i % 2 ? BURGER.ketchup : BURGER.mustard);
+      else {
+        put(ctx, "flat", new THREE.CylinderGeometry(0.45, 0.5, 1.2, 8), f, 0, 0.6, 0, 0, 0, 0, BURGER.char);
+        col.circle(f.x, f.z, 0.5);
+      }
+    }
+    // the centrepiece at the back of the pit, away from the lane
+    const bx = p.x - mouth * (p.r - 1.5), bz = p.z;
+    const f = F(bx, bz, toLane);
+    if (p.id === "gus") {
+      // a deep fryer: a steel tub of bubbling oil
+      put(ctx, "flat", new THREE.BoxGeometry(3.2, 1.2, 2.2), f, 0, 0.6, 0, 0, 0, 0, BURGER.steel);
+      put(ctx, "flat", new THREE.BoxGeometry(2.8, 0.06, 1.8), f, 0, 1.22, 0, 0, 0, 0, 0xd8a43a, false);
+      const g = f.at(0, 1.4, 0);
+      glows.push({ x: g.x, y: g.y, z: g.z, size: 3, color: 0xffb040 });
+      smoke.push(f.at(0, 1.6, 0));
+      col.box(f.x, f.z, 3.2, 2.2, toLane);
+    } else if (p.id === "sal") {
+      // two sauce vats, ketchup and mustard
+      for (const [side, c] of [[-1, BURGER.ketchup], [1, BURGER.mustard]] as const) {
+        const v = F(bx, bz + side * 1.6, 0);
+        put(ctx, "flat", new THREE.CylinderGeometry(1.05, 1.1, 1.5, 14), v, 0, 0.75, 0, 0, 0, 0, BURGER.steel);
+        put(ctx, "flat", new THREE.CylinderGeometry(0.95, 0.95, 0.06, 14), v, 0, 1.52, 0, 0, 0, 0, c, false);
+        col.circle(v.x, v.z, 1.15);
+      }
+    } else {
+      // a barrel smoker with its fire under it
+      put(ctx, "flat", new THREE.CylinderGeometry(1.0, 1.0, 3.2, 14).rotateZ(Math.PI / 2), f, 0, 1.3, 0, 0, 0, 0, BURGER.char);
+      put(ctx, "flat", new THREE.CylinderGeometry(0.18, 0.18, 2.2, 8), f, 1.2, 2.6, 0, 0, 0, 0, BURGER.char);
+      for (const side of [-1, 1]) put(ctx, "flat", new THREE.BoxGeometry(0.14, 1.0, 1.6), f, side * 1.3, 0.5, 0, 0, 0, 0, BURGER.steel);
+      fires.push(f.at(0, 0.35, 0));
+      smoke.push(f.at(1.2, 3.8, 0));
+      const g = f.at(0, 0.5, 0);
+      glows.push({ x: g.x, y: g.y, z: g.z, size: 3.4, color: 0xff6a20 });
+      col.box(f.x, f.z, 3.4, 2.2, toLane);
+    }
+    // a sign at the mouth, facing the lane
+    // Gus's sign stands north of his mouth, clear of the picnic bench; the others south, clear of the Griddle sign
+    const sx = p.x + mouth * (p.r + 2.4), sz = p.id === "gus" ? p.z + 3.2 : p.z - 3.2;
+    const names: Record<string, [string, string]> = { gus: ["THE FRY PIT", "Gus. Hot oil. No refunds."], sal: ["SAUCE STATION", "Sal mixes it hot."], pete: ["THE SMOKE PIT", "Pete's been smoking since dawn."] };
+    const sign = burgerSign(ctx, F(sx, sz, mouth > 0 ? -Math.PI / 2 : Math.PI / 2), names[p.id]);
+    if (sign) root.add(sign);
+  }
+
   // ------------------------------------------------------------ Stevie's stall and grill, north of the ring
   {
     const f = F(STALL.x, STALL.z, 0);
@@ -176,12 +241,16 @@ export function buildBurger(env: ZoneEnv): ZoneBuild {
   const regions: Record<string, [string, string]> = {
     bun_gate: ["The Bun Gate", "Hearthfen is back through the bun"],
     griddle: ["The Griddle", "Stevie's ring. The steel is hot."],
+    pit_gus: ["The Fry Pit", "Gus, the Head Fry Cook, keeps the oil hot"],
+    pit_sal: ["The Sauce Station", "Saucy Sal's vats. Mind your boots."],
+    pit_pete: ["The Smoke Pit", "Pete the Pitmaster. The smoke never stops."],
     stall: ["Stevie's", "Best burgers this side of the bun"],
     burger: ["Burger Land", "Sesame hills. Something is on the grill."],
   };
   const regionAt = (x: number, z: number) => {
     const lx = x - X;
     if (Math.hypot(lx - GRIDDLE.x, z - GRIDDLE.z) < GRIDDLE.r + 3) return "griddle";
+    for (const p of PITS) if (Math.hypot(lx - p.x, z - p.z) < p.r + 2) return "pit_" + p.id;
     if (z > STALL.z - 4) return "stall";
     if (z < 14) return "bun_gate";
     return "burger";

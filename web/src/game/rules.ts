@@ -185,8 +185,9 @@ export function grantUniques(items: Stack[], ids: string[], uid: () => string): 
   return { items: next, minted };
 }
 
-export function gateOpen(seals: readonly string[]): boolean {
-  return seals.includes("seal_cookie");
+/** the Green Gate wants Caller Cookie's seal, and Stevie's too wherever Burger Land is part of the road (STEVIE-03) */
+export function gateOpen(seals: readonly string[], burger = false): boolean {
+  return seals.includes("seal_cookie") && (!burger || seals.includes("seal_stevie"));
 }
 
 export function canMine(nodeTier: number, needSeal: string | null, toolTier: number, seals: readonly string[]): string {

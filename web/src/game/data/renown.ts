@@ -163,6 +163,9 @@ const TROPHIES: [string, string, string, number][] = [
   ["boe", "Boe", "A red collar, far too big for any dog you would want to meet.", 0xb02a22],
   ["bram", "Bram", "A thorn maul, still warm from the old wood.", 0x5a6a42],
   ["finlay", "Finlay", "A captain's black helm, dented where you dented it.", 0x2a2830],
+  ["gus", "Gus", "A fry basket, still dripping. It has fried its last.", 0xd8b04a],
+  ["sal", "Saucy Sal", "A squeeze bottle, empty at last. The sauce got everywhere.", 0xc0392b],
+  ["pete", "Pete", "A pitmaster's tongs, black with smoke. They still smell of hickory.", 0x5a3a2a],
   ["stevie", "Stevie", "A grill flipper, bent where it met your shield. It smells of onions.", 0xf2c029],
   ["grave_king", "The Grave King", "Half a crown of bone. The other half is still pointing south-west.", 0xd8d2b8],
 ];

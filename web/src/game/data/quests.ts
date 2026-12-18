@@ -97,7 +97,20 @@ export const QUESTS: QuestDef[] = [
     rewards: { xp: 250, crowns: 40, items: [] },
   },
   {
-    id: "q_gate", name: "The Green Gate", main: true, giver: "tanic", requires: ["q_cookie"], level: 1,
+    // STEVIE-03: the gate wants a second seal. Stevie keeps it, behind three lieutenants who each carry part of the Griddle set.
+    id: "q_burger", name: "The Golden Patty", main: true, giver: "tanic", requires: ["q_cookie"], level: 4,
+    offer: [], thanks: [],
+    steps: [
+      { k: "reach", zone: "burger", text: "Step through the bun arch", sub: "Hearthfen: the arch of bread by the village road" },
+      { k: "boss", boss: "gus", text: "Beat Gus, the Head Fry Cook", sub: "Burger Land, the fry pit west of the sauce lane" },
+      { k: "boss", boss: "sal", text: "Beat Saucy Sal", sub: "The sauce vats east of the lane. Wear what Gus dropped." },
+      { k: "boss", boss: "pete", text: "Beat Pete the Pitmaster", sub: "The smoke pit, west and further up the lane" },
+      { k: "boss", boss: "stevie", text: "Take the Golden Patty from Stevie", sub: "The Griddle, at the top of the lane. Its lid lifts now." },
+    ],
+    rewards: { xp: 300, crowns: 80, items: [["cons_draught", 2]] },
+  },
+  {
+    id: "q_gate", name: "The Green Gate", main: true, giver: "tanic", requires: ["q_burger"], level: 1,
     offer: [], thanks: [],
     steps: [
       { k: "flag", flag: "gate", text: "Take the Core to the Green Gate", sub: "East of Hearthfen, over the Broken Kingsbridge" },

@@ -150,11 +150,15 @@ const LIST: ItemDef[] = [
   weapon("wpn_finlay_longsword", "Finlay's Longsword", "greatsword", 40, 2.35, 10, 21, 6, 0, { moveset: "finlay", soulbound: true, rarity: "unique", passive: "Captain's Riposte: after a parry, your next hit deals double." }),
   weapon("wpn_bram_maul", "Bram's Thorn Maul", "mace", 30, 2.1, 12, 24, 4, 0, { soulbound: true, rarity: "unique", passive: "Rootbound: heavy swings sometimes root foes where they stand." }),
   weapon("wpn_stevie_flipper", "Stevie's Flipper", "mace", 34, 2.1, 12, 24, 4, 0, { soulbound: true, rarity: "unique" }),
+  // STEVIE-03: Burger Land's lieutenants pay out the swords you go up against Stevie with
+  weapon("wpn_grease_sword", "Grease-Edge Sword", "sword", 23, 2.0, 9, 19, 4, 0, { soulbound: true, rarity: "rare" }),
+  weapon("wpn_charsteel_sword", "Char-Steel Sword", "sword", 29, 2.1, 10, 20, 5, 0, { soulbound: true, rarity: "epic" }),
 
   // ---- shields
   armour("arm_stump_shield", "Stump Shield", "off", 6, 0, 10, { moveset: "shield", family: "shield" }),
   armour("arm_iron_shield", "Iron Heater Shield", "off", 10, 4, 120, { moveset: "shield", family: "shield" }),
   armour("arm_steel_kite", "Steel Kite Shield", "off", 14, 5, 280, { moveset: "shield", family: "shield", rarity: "uncommon" }),
+  armour("arm_griddle_shield", "Griddle Lid", "off", 12, 4, 0, { moveset: "shield", family: "shield", rarity: "rare", soulbound: true, set: "griddle" }),
 
   // ---- body armour
   armour("arm_cloth", "Village Wool", "chest", 0, 0, 2),
@@ -162,6 +166,8 @@ const LIST: ItemDef[] = [
   ...set("iron", ["Iron Helm", "Iron Mail", "Iron Gauntlets", "Iron Greaves", "Iron Boots"], [4, 9, 2, 6, 3], 4, 420),
   ...set("steel", ["Steel Helm", "Steel Cuirass", "Steel Gauntlets", "Steel Legplates", "Steel Sabatons"], [6, 13, 3, 9, 4], 5, 980, { rarity: "uncommon" }),
   ...set("hound", ["Houndhide Hood", "Houndhide Coat", "Houndhide Grips", "Houndhide Leggings", "Houndhide Boots"], [5, 11, 3, 7, 3], 5, 1100, { rarity: "rare", set: "hound" }),
+  // STEVIE-03: the Griddle set, one piece or two from each of Stevie's lieutenants
+  ...set("griddle", ["Griddle Helm", "Griddle Plate", "Griddle Mitts", "Griddle Greaves", "Griddle Boots"], [5, 10, 3, 7, 3], 4, 0, { rarity: "rare", set: "griddle", soulbound: true }),
   ...set("bk", ["Black Knight Helm", "Black Knight Cuirass", "Black Knight Gauntlets", "Black Knight Greaves", "Black Knight Sabatons"], [8, 17, 4, 12, 5], 6, 0, { rarity: "legendary", set: "bk", soulbound: true }),
 
   // ---- trinkets
@@ -178,6 +184,7 @@ const LIST: ItemDef[] = [
 
   // ---- keys and quest items
   key("key_cookie_core", "Cookie's Core"),
+  key("key_golden_patty", "Stevie's Golden Patty"),
   key("key_red_collar", "Boe's Red Collar"),
   key("key_crown_shard", "Crown Shard", { tier: 7 }),
 
@@ -517,6 +524,15 @@ export const DESCRIPTIONS: Record<string, string> = {
   wpn_smacko: "A fast sword with a collar-bell guard. Boe's last game, and his best.",
   wpn_finlay_longsword: "A captain's longsword, black from the hilt down. It parries before you think.",
   key_cookie_core: "A brass heart that still ticks. The Green Gate answers it.",
+  key_golden_patty: "A patty of beaten gold, still sizzling. The Green Gate wants it beside Cookie's Core.",
+  wpn_grease_sword: "Gus's sword. It slides out of anything it cuts, and out of your hand if you're careless.",
+  wpn_charsteel_sword: "Forged in Pete's smoke pit, quenched in sauce. It holds an edge and a smell.",
+  arm_griddle_shield: "A pot lid the size of a cart wheel. Sal blocked a whole kitchen with it.",
+  arm_griddle_head: "A helm hammered from a griddle plate. It still has the burn marks.",
+  arm_griddle_chest: "Griddle plate over a cook's apron, riveted where it counts.",
+  arm_griddle_hands: "Oven mitts with iron backs. Nothing hot gets through.",
+  arm_griddle_legs: "Greaves cut from a fryer's side panels.",
+  arm_griddle_feet: "Kitchen boots with steel toes and grease-proof soles.",
   key_red_collar: "Red leather, a brass tag: BOE. Elspeth will want this back.",
   arm_stump_shield: "A stump with a strap. Hold block to raise it. Block just as a blow lands to parry.",
   arm_iron_shield: "A heater shield, riveted. Holds a block longer.",
@@ -559,6 +575,7 @@ for (const d of LIST) {
 /** Armour set bonuses: worn pieces needed and what they grant. */
 export const SET_BONUS: Record<string, { name: string; pieces: number; text: string }> = {
   hound: { name: "Pack Runner", pieces: 5, text: "Stamina returns 25% faster." },
+  griddle: { name: "Grill-Hardened", pieces: 5, text: "Hits you take are 12% lighter." },
   bk: { name: "Black Knight's Oath", pieces: 5, text: "Hits deal 15% more, and blocking costs half the stamina." },
 };
 

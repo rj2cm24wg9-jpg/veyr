@@ -35,7 +35,7 @@ import { buriedProgress, resolveKillerName, resolveWakeTarget, type BuriedProgre
 import { LEVEL_XP, armourCut, levelOf, statsFor } from "./data/progression.ts";
 import { QUEST_BY_ID, type QuestStep } from "./data/quests.ts";
 import { SELL_RATE, SHOPS } from "./data/shops.ts";
-import { autoStarts, carriesOn, followed, hostedQuestCatalogue, isActive, isDone, journal, levelWarning, nextWork, npcBusiness, OPTIONAL_BOSSES, questOpen, readyToStep, roadDone, tracked, type JournalEntry, type QuestBook, type QuestCtx } from "./systems/quests.ts";
+import { autoStarts, carriesOn, followed, hostedQuestCatalogue, isActive, isDone, journal, levelWarning, nextWork, npcBusiness, OPTIONAL_BOSSES, questOpen, readyToStep, roadDone, tracked, waived, type JournalEntry, type QuestBook, type QuestCtx } from "./systems/quests.ts";
 import { HEAL_FULL, LOAD_LIMIT, addItem, canMine, chopSeconds, consume, countOf, craftList, equip, equipped, gatherFits, gateOpen, holdsEdge, grantUniques, isHeal, item, packLoad, recipeHint, recipeLevel, roomFor, strikeDamage, tryCraft, type Stack, uidMinter } from "./rules";
 import { HOTBAR_SIZE, assignHotbarSlot, clearHotbarSlot, decodeHotbarAssignment, deriveHotbar, encodeHotbarAssignment, reconcileHotbar, resolveHotbarSlot, stowedWeaponId } from "./systems/hotbar";
 import { Audio } from "./engine/audio";
@@ -735,9 +735,19 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     say(`${def.name} falls again. Its trophy on your rack is gilded.`);
   }
 
+  /** the boss that matters here: one already fighting, else the one whose arena is nearest (zones with one boss are unchanged) */
+  /** the boss whose 'still sealed' line was last said, so it is said once per visit */
+  let sealedSaid = "";
   function zoneBoss(): Boss | null {
-    for (const b of bosses.values()) if (b.def.zone === P.zone) return b;
-    return null;
+    let best: Boss | null = null;
+    let bestD = Infinity;
+    for (const b of bosses.values()) {
+      if (b.def.zone !== P.zone) continue;
+      if (b.fighting) return b;
+      const d = Math.hypot(P.x - (ZONES[b.def.zone].ox + b.def.x), P.z - b.def.z) - b.def.r;
+      if (d < bestD) (best = b), (bestD = d);
+    }
+    return best;
   }
   function arenaOf(d: BossDef) {
     return { x: ZONES[d.zone].ox + d.x, z: d.z, r: d.r };
@@ -1072,6 +1082,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     lastBeat: number;
     names: Set<string>;
     hostedQuestIds?: ReadonlySet<string>;
+    /** false while the realm is being asked which quests it carries (STEVIE-03) */
+    questsProbed?: boolean;
     mining: boolean | null;
     /** Stage A receiver rules and the runner lease (MP-01..03); null unless `veyrmarch.ff.mpA` is on */
     sa: StageA | null;
@@ -1655,25 +1667,28 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     for (const x of [-1.5, 1.5]) add(new THREE.BoxGeometry(0.16, 2.0, 0.16), wood, x, 1.0);
     add(new THREE.BoxGeometry(3.3, 0.14, 0.14), wood, 0, 1.85);
     add(new THREE.BoxGeometry(3.3, 0.1, 0.1), wood, 0, 0.9);
+    // two rows, top bar and bottom bar, spread evenly so every peg stays on the rack however many great ones there are
+    const per = Math.ceil(ts.length / 2);
     ts.forEach((t, i) => {
-      const x = -1.05 + i * 0.7;
-      add(new THREE.CylinderGeometry(0.025, 0.025, 0.22, 6).rotateX(Math.PI / 2), wood, x, 1.72, 0.1);
+      const x = -1.3 + (i % per) * (2.6 / Math.max(1, per - 1));
+      const dy = i < per ? 0 : -0.9;
+      add(new THREE.CylinderGeometry(0.025, 0.025, 0.22, 6).rotateX(Math.PI / 2), wood, x, 1.72 + dy, 0.1);
       if (!t.won) return;
       const mat = t.gilded
         ? new THREE.MeshStandardMaterial({ color: 0xe0b040, roughness: 0.3, metalness: 0.9, emissive: 0x6a4a10, emissiveIntensity: 0.5 })
         : new THREE.MeshStandardMaterial({ color: t.color, roughness: 0.55, metalness: t.id === "finlay" ? 0.6 : 0.1 });
       if (t.id === "cookie") {
-        add(new THREE.BoxGeometry(0.34, 0.26, 0.26), mat, x, 1.42, 0.14);
-        add(new THREE.CylinderGeometry(0.02, 0.02, 0.2, 6).rotateZ(Math.PI / 2), wood, x + 0.24, 1.44, 0.14);
+        add(new THREE.BoxGeometry(0.34, 0.26, 0.26), mat, x, 1.42 + dy, 0.14);
+        add(new THREE.CylinderGeometry(0.02, 0.02, 0.2, 6).rotateZ(Math.PI / 2), wood, x + 0.24, 1.44 + dy, 0.14);
       } else if (t.id === "boe") {
-        add(new THREE.TorusGeometry(0.2, 0.05, 8, 18), mat, x, 1.48, 0.14);
-        add(new THREE.SphereGeometry(0.05, 8, 6), new THREE.MeshStandardMaterial({ color: 0xff5a3a, emissive: 0xff3a1a, emissiveIntensity: 0.8 }), x, 1.28, 0.16);
+        add(new THREE.TorusGeometry(0.2, 0.05, 8, 18), mat, x, 1.48 + dy, 0.14);
+        add(new THREE.SphereGeometry(0.05, 8, 6), new THREE.MeshStandardMaterial({ color: 0xff5a3a, emissive: 0xff3a1a, emissiveIntensity: 0.8 }), x, 1.28 + dy, 0.16);
       } else if (t.id === "finlay") {
-        add(new THREE.SphereGeometry(0.2, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.62), mat, x, 1.44, 0.14);
-        add(new THREE.BoxGeometry(0.05, 0.2, 0.06), mat, x, 1.36, 0.33);
+        add(new THREE.SphereGeometry(0.2, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.62), mat, x, 1.44 + dy, 0.14);
+        add(new THREE.BoxGeometry(0.05, 0.2, 0.06), mat, x, 1.36 + dy, 0.33);
       } else {
-        add(new THREE.CylinderGeometry(0.19, 0.19, 0.12, 12, 1, true, 0, Math.PI * 1.1), new THREE.MeshStandardMaterial({ color: t.color, roughness: 0.6, side: THREE.DoubleSide }), x, 1.42, 0.14);
-        for (const a of [0.3, 1.2, 2.1, 3.0]) add(new THREE.ConeGeometry(0.035, 0.14, 5), mat, x + Math.sin(a) * 0.19, 1.54, 0.14 + Math.cos(a) * 0.19);
+        add(new THREE.CylinderGeometry(0.19, 0.19, 0.12, 12, 1, true, 0, Math.PI * 1.1), new THREE.MeshStandardMaterial({ color: t.color, roughness: 0.6, side: THREE.DoubleSide }), x, 1.42 + dy, 0.14);
+        for (const a of [0.3, 1.2, 2.1, 3.0]) add(new THREE.ConeGeometry(0.035, 0.14, 5), mat, x + Math.sin(a) * 0.19, 1.54 + dy, 0.14 + Math.cos(a) * 0.19);
       }
     });
     rack.position.set(RACK.x, world.groundAt(RACK.x, RACK.z), RACK.z);
@@ -2000,8 +2015,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
    * in a shared world whose realm does not carry him yet (Burger Land's door is shut there).
    */
   function afterRoad(): { text: string; sub: string; at: THREE.Vector3 | null } {
-    if (!roadDone(quests, questContent())) return { text: "", sub: "", at: null };
-    const id = OPTIONAL_BOSSES.find((b) => !worldFlags[BOSSES[b].flag] && !(BOSSES[b].zone === "burger" && !!online && !online.boss?.stevie));
+    if (!roadDone(quests, questContent(), online?.hostedQuestIds)) return { text: "", sub: "", at: null };
+    // Stevie is optional again where Burger Land is not on this character's road (STEVIE-03)
+    const optional = waived(quests, "q_burger", online?.hostedQuestIds) ? [...OPTIONAL_BOSSES, "stevie"] : OPTIONAL_BOSSES;
+    const id = optional.find((b) => !worldFlags[BOSSES[b].flag] && !(BOSSES[b].zone === "burger" && !!online && !online.boss?.stevie));
     if (id) {
       const b = BOSSES[id];
       const at = b.zone === P.zone ? new THREE.Vector3(ZONES[b.zone].ox + b.x, 0, b.z) : wayTo(b.zone);
@@ -3270,9 +3287,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     interacts.push({
       x: a.gate.x, z: a.gate.z, r: 4.5, zone: "over", label: () => (flags.gate || gateOpening ? null : "The Green Gate"),
       act: () => {
-        if (gateOpen(seals)) startGate();
+        if (gateReady()) startGate();
         else {
-          openTalkLines("The Green Gate", "A March-Seal", MORE_LINES.gateShut);
+          openTalkLines("The Green Gate", "A March-Seal", gateOpen(seals) ? MORE_LINES.gateWantsStevie : MORE_LINES.gateShut);
           world!.gate.sealMat.uniforms.uTime.value += 3;
         }
       },
@@ -4016,6 +4033,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const mineShut = (p: PortalDef, shared = !!online) => p.to === "mine" && shared && online?.mining !== true;
   // STEVIE-01: Burger Land opens in a shared world only once the realm carries Stevie (seeded with the zone and its doors)
   const burgerShut = (p: PortalDef, shared = !!online) => p.to === "burger" && shared && !online?.boss?.stevie;
+  /**
+   * STEVIE-03: the gate wants Stevie's seal as well as Cookie's, unless Burger Land is not on this road: a realm that
+   * does not run it yet, or a character already past that point of the road when it arrived (systems/quests.ts waived)
+   */
+  const gateReady = () => {
+    const burger = !online || (!!online.boss?.stevie && !waived(quests, "q_burger", online.hostedQuestIds));
+    return gateOpen(worldFlags[BOSSES.stevie.flag] ? [...seals, "seal_stevie"] : seals, burger);
+  };
   const portalOpen = (p: PortalDef, shared?: boolean) => !burgerShut(p, shared) && !mineShut(p, shared) && !chapterShut(p, shared) && (!p.flag || !!worldFlags[p.flag]);
   const shutText = (p: PortalDef) =>
     burgerShut(p) ? "Burger Land is available in Single Player until this realm is updated." :
@@ -4772,7 +4797,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
       return false;
     }
-    let d = dmg;
+    // STEVIE-03 Grill-Hardened: the full Griddle set takes the edge off every hit
+    let d = setWorn("griddle") ? dmg * 0.88 : dmg;
     const ang = Math.atan2(sx - P.x, sz - P.z);
     const facing = Math.abs(Math.atan2(Math.sin(ang - P.yaw), Math.cos(ang - P.yaw))) < 1.75;
     if (P.blocking && facing && !o.unblockable) {
@@ -6218,7 +6244,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (rematch === zb.def.id && zb.st === "dead") endRematch(true);
       // some bosses set their own health as they wake
       else if (rematch === zb.def.id && zb.fighting && zb.max !== Math.round(rematchBase * REMATCH.hp)) zb.setMax(Math.round(rematchBase * REMATCH.hp));
-      if (runs && inArena && (!worldFlags[zb.def.flag] || rematch === zb.def.id) && zb.st === "dormant") {
+      // STEVIE-03: a boss with lieutenants stays down until every one of them has fallen (a realm that does not run a lieutenant yet does not hold its boss back)
+      const waiting = !!zb.def.needs?.some((f) => !worldFlags[f] && !(online && !online.boss?.[f])) && rematch !== zb.def.id;
+      if (waiting && arena(P) && !worldFlags[zb.def.flag] && sealedSaid !== zb.def.id) {
+        sealedSaid = zb.def.id;
+        if (zb.def.sealed) say(zb.def.sealed);
+      } else if (!arena(P) && sealedSaid === zb.def.id) sealedSaid = "";
+      if (runs && inArena && !waiting && (!worldFlags[zb.def.flag] || rematch === zb.def.id) && zb.st === "dormant") {
         zb.startIntro();
         // a new fight, sized for whoever is in the arena: the server picks the health
         if (online && !rematch)
@@ -6565,7 +6597,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           placeShown.set(reg, performance.now());
           push();
         }
-        if (P.zone === "over" && world && Math.hypot(P.x - GATE.x, P.z) < 15 && gateOpen(seals) && !flags.gate && !gateOpening) startGate();
+        if (P.zone === "over" && world && Math.hypot(P.x - GATE.x, P.z) < 15 && gateReady() && !flags.gate && !gateOpening) startGate();
 
       }
       worldUpdate(sim ? dt : rdt * 0.5, rdt);
@@ -8130,7 +8162,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (!online || mode === "title" || mode === "select" || mode === "create" || mode === "loading") return;
     if (online.remotes.size > 0 && performance.now() > questSyncAt) questSync();
     const ctx = questCtx();
-    for (const id of autoStarts(quests, level, ctx.content)) questCall(id, "start");
+    // STEVIE-03: whether this realm carries Burger Land decides the road, so nothing starts until it is known
+    if (online.questsProbed !== false) for (const id of autoStarts(quests, level, ctx.content, online.hostedQuestIds)) questCall(id, "start");
     if (carryOn) {
       const c = carryOn;
       // a prize screen that waited for the talk does not run the clock down
@@ -8782,9 +8815,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (realm.backend.kind === "supabase") {
         const session = online;
         session.hostedQuestIds = new Set();
+        session.questsProbed = false;
         void hostedQuestCatalogue(realm.backend.kind, rpc).then((ids) => {
           if (online !== session) return;
           session.hostedQuestIds = ids;
+          session.questsProbed = true;
           push();
         });
       }

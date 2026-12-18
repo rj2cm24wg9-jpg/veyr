@@ -31,9 +31,21 @@ export type QuestCtx = {
 const ACT1_MISSIONS = new Set(["q_first_hearth", "q_stilt_camp", "q_bridge_timber"]);
 const harrenvaleCommissions = new Set(["q_wenna_road", "q_odo_board", "q_holt_rivets", "q_voss_lamps"]);
 
+/** Quests a realm may not carry yet: the Harrenvale commissions, and Burger Land on the main road (STEVIE-03). */
+const probedQuests = new Set([...harrenvaleCommissions, "q_burger"]);
+
 function questAvailable(id: string, hostedQuestIds?: ReadonlySet<string>): boolean {
-  return !hostedQuestIds || !harrenvaleCommissions.has(id) || hostedQuestIds.has(id);
+  return !hostedQuestIds || !probedQuests.has(id) || hostedQuestIds.has(id);
 }
+
+/**
+ * STEVIE-03: Burger Land is on the main road only where it can be: a realm that does not carry the quest
+ * skips it, and so does a character already on the Green Gate's road without it (it is a side stage for them).
+ */
+export function waived(book: QuestBook, id: string, hostedQuestIds?: ReadonlySet<string>): boolean {
+  return id === "q_burger" && !book[id] && (!questAvailable(id, hostedQuestIds) || !!book.q_gate);
+}
+const met = (book: QuestBook, id: string, hosted?: ReadonlySet<string>) => isDone(book, id) || waived(book, id, hosted);
 /** Act I missions need a realm that has them (GP-missions-act1); Harrenvale commissions need one that hosts them (GP-missions-kingdom). */
 const canOffer = (q: QuestDef, ctx: QuestCtx) => (!!ctx.act1Missions || !ACT1_MISSIONS.has(q.id)) && questAvailable(q.id, ctx.hostedQuestIds);
 
@@ -42,7 +54,7 @@ export async function hostedQuestCatalogue(
   call: (fn: string, args: Record<string, unknown>) => Promise<unknown>,
 ): Promise<ReadonlySet<string> | undefined> {
   if (kind !== "supabase") return undefined;
-  const results = await Promise.all([...harrenvaleCommissions].map(async (id) => {
+  const results = await Promise.all([...probedQuests].map(async (id) => {
     try {
       // vm_quest resolves the row before rejecting a null action; neither outcome changes quest state.
       await call("vm_quest", { p_quest: id, p_op: null });
@@ -66,15 +78,16 @@ export function stepOf(book: QuestBook, q: QuestDef): QuestStep | null {
 export const questOpen = (q: QuestDef, content: number) => !q.chapter || content >= q.chapter;
 
 /** The main road is walked to its end for this content: every main quest it opens is done. */
-export const roadDone = (book: QuestBook, content = 2) => QUESTS.every((q) => !q.main || !questOpen(q, content) || isDone(book, q.id));
+export const roadDone = (book: QuestBook, content = 2, hosted?: ReadonlySet<string>) =>
+  QUESTS.every((q) => !q.main || !questOpen(q, content) || met(book, q.id, hosted));
 
-/** Bosses no quest sends the player to (Bram in the Giant Forest, Stevie in Burger Land), in the order BOSSES lists them. */
+/** Bosses no quest sends the player to (Bram in the Giant Forest), in the order BOSSES lists them. */
 export const OPTIONAL_BOSSES: readonly string[] = Object.keys(BOSSES).filter((id) => !QUESTS.some((q) => q.steps.some((st) => st.k === "boss" && st.boss === id)));
 
-export function canStart(book: QuestBook, q: QuestDef, level: number, content = 2) {
+export function canStart(book: QuestBook, q: QuestDef, level: number, content = 2, hosted?: ReadonlySet<string>) {
   // an excluded quest that is taken or finished closes this branch (Ashenhollow's choice)
   const excluded = (q.excludes ?? []).some((id) => !!book[id]);
-  return !excluded && questOpen(q, content) && !book[q.id] && q.requires.every((r) => isDone(book, r)) && (q.main || level >= q.level);
+  return !excluded && questOpen(q, content) && !book[q.id] && !waived(book, q.id, hosted) && q.requires.every((r) => met(book, r, hosted)) && (q.main || level >= q.level);
 }
 
 /** The main road never refuses for level (CP-08); below the advised level the offer carries this line. */
@@ -131,8 +144,8 @@ export function readyToStep(book: QuestBook, ctx: QuestCtx): string[] {
 }
 
 /** Main-road quests with nothing to say start by themselves once the road before is walked. */
-export function autoStarts(book: QuestBook, level: number, content = 2): string[] {
-  return QUESTS.filter((q) => q.main && q.offer.length === 0 && canStart(book, q, level, content)).map((q) => q.id);
+export function autoStarts(book: QuestBook, level: number, content = 2, hosted?: ReadonlySet<string>): string[] {
+  return QUESTS.filter((q) => q.main && q.offer.length === 0 && questAvailable(q.id, hosted) && canStart(book, q, level, content, hosted)).map((q) => q.id);
 }
 
 const commissionAfterDelivery: Readonly<Record<string, string | undefined>> = {
@@ -164,7 +177,7 @@ export function npcBusiness(book: QuestBook, npc: string, level: number, ctx: Qu
   }
   for (const q of QUESTS) {
     if (waiting && q.id !== commissionAfterDelivery[waiting.quest.id]) continue;
-    if (q.giver === npc && q.offer.length && canOffer(q, ctx) && canStart(book, q, level, ctx.content)) return { kind: "offer", quest: q };
+    if (q.giver === npc && q.offer.length && canOffer(q, ctx) && canStart(book, q, level, ctx.content, ctx.hostedQuestIds)) return { kind: "offer", quest: q };
   }
   return waiting ?? null;
 }
@@ -210,7 +223,7 @@ export type NextWork =
   | { kind: "level"; quest: QuestDef };
 
 export function nextWork(book: QuestBook, ctx: QuestCtx, giverZone: (npc: string) => ZoneId | null = () => null): NextWork | null {
-  const open = QUESTS.filter((q) => questOpen(q, ctx.content) && !book[q.id] && canOffer(q, ctx) && q.requires.every((r) => isDone(book, r)));
+  const open = QUESTS.filter((q) => questOpen(q, ctx.content) && !book[q.id] && canOffer(q, ctx) && !waived(book, q.id, ctx.hostedQuestIds) && q.requires.every((r) => met(book, r, ctx.hostedQuestIds)));
   if (!open.length) return null;
   const here = (q: QuestDef) => giverZone(q.giver) === ctx.zone;
   // work you can take now: the main road first, then whoever is nearby; otherwise the lowest level away

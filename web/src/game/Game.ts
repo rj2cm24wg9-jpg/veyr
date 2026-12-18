@@ -8967,7 +8967,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
       return h;
     },
-    mobs: () => mobs.filter((m) => m.alive && m.zone === P.zone).map((m) => ({ key: m.key, k: m.kind, x: m.x, z: m.z, hp: m.hp, st: m.state })),
+    mobs: () => mobs.filter((m) => m.alive && m.zone === P.zone).map((m) => ({ key: m.key, k: m.kind, x: m.x, z: m.z, hp: m.hp, st: m.state, lost: m.lostT })),
     toys: () => (cookie ? cookie.toys.filter((m) => m.alive).map((m) => ({ k: m.kind, x: m.x, z: m.z, hp: m.hp, st: m.state })) : []),
     heal: () => {
       P.hp = P.maxHp;
@@ -9289,6 +9289,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         }
         return testMobs.length;
       },
+      /** an unseen wall `w` × `d` (tall, blocks movement and sight) centred at x, z in the world; for perception checks */
+      testWall: (x: number, z: number, w: number, d: number) => void env.col.box(x, z, w, d),
       /** `n` synthetic remote players standing about the player; no room, no network */
       fakePeers: (n: number) => {
         const lk = look;

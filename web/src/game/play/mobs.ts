@@ -21,7 +21,7 @@ import { shadeTint, wildlifeVariant } from "./wildlife";
 import { GOB, groundActor, loadGobkit, gobkitReady } from "./gobkit";
 import {
   approachDist, assessDelay, attackGate, canTransition, chaseIntent, flankSide, pickAttack, pickTarget, profileOf, retreatDecision, retreatTime, spacingPush, type Profile,
-  backTurned, cooldownRate, firstStrikeDelay, moraleOnDeath, noticeRange, notices, retreatHeading,
+  backTurned, CHASE_REACH, cooldownRate, firstStrikeDelay, moraleOnDeath, noticeRange, notices, retreatHeading, SEARCH_T,
 } from "./mobai";
 import { ZONES } from "../data/zones";
 import { HABITATS, PROFILES, WILD_LIMITS, cadence, isWild, type Species } from "../systems/wildlife/species";
@@ -958,6 +958,9 @@ export class Mob {
   private lastAtk = "";
   /** has already broken and run once this life */
   private cowed = false;
+  /** EN-02: how long a chasing foe has gone without sensing its target, and when it next looks */
+  lostT = 0;
+  private senseT = 0;
   strafeDir = rng() < 0.5 ? 1 : -1;
   aimX = 0;
   aimZ = 0;
@@ -1745,12 +1748,13 @@ export class Mob {
 
   /**
    * Whether this idle foe notices player `p`, `d` metres off, within `reach`. EN-02 (veyrmarch.ff.perception): it sees
-   * ahead and hears all round by the player's noise; without the flag, anyone inside its reach.
+   * ahead unless a wall or big rock is in the way, and hears all round by the player's noise; without the flag, anyone
+   * inside its reach.
    */
   private notices(p: PlayerState, d: number, reach: number): boolean {
     if (!ff("perception")) return d < reach;
     const bearing = Math.atan2(p.x - this.x, p.z - this.z) - this.yaw;
-    return notices(reach, d, Math.atan2(Math.sin(bearing), Math.cos(bearing)), p.noise ?? 0.5);
+    return notices(reach, d, Math.atan2(Math.sin(bearing), Math.cos(bearing)), p.noise ?? 0.5, () => !this.env.col.sightBlocked(this.x, this.z, p.x, p.z));
   }
 
   update(dt: number) {
@@ -1865,6 +1869,20 @@ export class Mob {
         if (!sameZone || Math.hypot(this.x - this.homeX, this.z - this.homeZ) > cfg.leash) {
           this.state = "return";
           break;
+        }
+        // EN-02: out of sight and unheard it keeps after you for a while, then gives up (every 0.25 s, to keep it cheap)
+        if (ff("perception")) {
+          this.senseT -= dt;
+          if (this.senseT <= 0) {
+            const lost = !this.notices(p, d, noticeRange(this.ai, cfg.aggro, ZONES[this.zone].indoor ? undefined : env.sky) * CHASE_REACH);
+            this.lostT = lost ? this.lostT + 0.25 - this.senseT : 0;
+            this.senseT = 0.25;
+            if (this.lostT >= SEARCH_T) {
+              this.lostT = 0;
+              this.state = "return";
+              break;
+            }
+          }
         }
         if (p === env.player) env.combat(true);
         face(p.x, p.z, 7);

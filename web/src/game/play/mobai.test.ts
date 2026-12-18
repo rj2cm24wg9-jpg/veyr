@@ -229,6 +229,14 @@ test("EN-02: a foe sees ahead within its reach and hears all round by noise; a c
   assert.ok(notices(reach, 3, behind, 0), "too close not to be sensed, from any side");
   assert.ok(notices(reach, 12, behind, 1), "a sprinting or fighting player is heard at full reach");
   assert.ok(notices(reach, 7, behind, 0.5) && !notices(reach, 10, behind, 0.5), "a walking player is heard at a little over half its reach");
+  const wall = () => false;
+  assert.ok(!notices(reach, 10, ahead, 0.1, wall), "a quiet player behind a wall, ahead of it, is not seen");
+  assert.ok(notices(reach, 10, ahead, 1, wall), "a loud one is heard through it");
+  assert.ok(notices(reach, 3, ahead, 0, wall), "and anyone right by it is sensed");
+  let asked = 0;
+  notices(reach, 10, behind, 0.1, () => (asked++, true));
+  notices(reach, 3, ahead, 0, () => (asked++, true));
+  assert.equal(asked, 0, "line of sight is not asked when it cannot matter");
   // hearing grows with noise and never shrinks below the close ring
   let last = 0;
   for (let n = 0; n <= 1.0001; n += 0.1) {

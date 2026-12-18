@@ -276,14 +276,15 @@ export const VIEW_HALF = (65 * Math.PI) / 180;
 
 /**
  * EN-02: whether a foe notices a player `d` metres off, `bearing` radians from where it faces (0 ahead, π behind).
- * It sees anyone inside its view cone out to its full reach; it hears all round, out to a quarter of its reach for
- * a silent player and the whole of it for a loud one (`noise` 0 to 1, see playerNoise).
+ * It hears all round, through walls too, out to a quarter of its reach for a silent player and the whole of it for a
+ * loud one (`noise` 0 to 1, see playerNoise); it sees anyone inside its view cone out to its full reach, if nothing
+ * stands between them (`clear`, asked only then, as it is the costly part).
  */
-export function notices(reach: number, d: number, bearing: number, noise: number): boolean {
+export function notices(reach: number, d: number, bearing: number, noise: number, clear?: () => boolean): boolean {
   if (d >= reach) return false;
-  if (Math.abs(bearing) <= VIEW_HALF) return true;
   const n = Math.min(1, Math.max(0, noise));
-  return d < reach * (0.25 + 0.75 * n);
+  if (d < reach * (0.25 + 0.75 * n)) return true;
+  return Math.abs(bearing) <= VIEW_HALF && (clear?.() ?? true);
 }
 
 /** EN-02: the noise a player makes, 0 (still) to 1: a walk is about half, a creep less; sprinting, riding and fighting are loud. */
@@ -292,3 +293,8 @@ export function playerNoise(p: { speed: number; walk: number; sprint: boolean; r
   if (p.fighting) return 0.9;
   return 0.05 + 0.45 * Math.min(1, Math.max(0, p.speed) / p.walk);
 }
+
+/** EN-02: a foe that has gone this long without seeing or hearing the one it chases gives up and goes home. */
+export const SEARCH_T = 8;
+/** EN-02: once roused, a foe keeps track of its target this many times further than it would first notice it. */
+export const CHASE_REACH = 1.5;

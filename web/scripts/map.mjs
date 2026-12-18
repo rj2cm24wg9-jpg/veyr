@@ -116,7 +116,7 @@ for (const [width, height, touch] of [[1280, 720, false], [390, 844, true], [844
     ok(initial.name === "Hearthfen & the Giant Forest", "names the land the player is in");
     // the nine lands in their order, then the optional mine appended after them (as src/game/data/chart.test.ts)
     const NINE = ["over", "castle", "kingdom", "hunt", "kennel", "mire", "keep", "waste", "citadel"];
-    ok(initial.lands.map((l) => l.id).join() === [...NINE, "mine"].join() && initial.lands[0].here && initial.lands.filter((l) => l.here).length === 1,
+    ok(initial.lands.map((l) => l.id).join() === [...NINE, "mine", "burger"].join() && initial.lands[0].here && initial.lands.filter((l) => l.here).length === 1,
       `nine lands in order then the optional mine, the current one marked (${initial.lands.map((l) => l.id).join(", ")})`);
     ok(initial.lands.slice(1).every((l) => l.unseen && l.t === "Not yet reached"), "lands not visited are not named");
     ok(/Shrine found: Hearthfen bedroll/.test(initial.label) && !/Ruined shrine/.test(initial.label), "only the found shrine is on the chart");

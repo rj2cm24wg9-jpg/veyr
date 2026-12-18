@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { freshCodex, BEASTS } from "./codex.ts";
-import { MARKS, makerHeal, makerPct, makerReconcile, markBonuses, markRank, markVs, marksView, BEAST_KINDS, UNDEAD_KINDS, MEN_KINDS, TOY_KINDS } from "./marks.ts";
+import { MARKS, makerHeal, makerPct, makerReconcile, markBonuses, markRank, markVs, marksView, BEAST_KINDS, UNDEAD_KINDS, MEN_KINDS, TOY_KINDS, zoneToNote } from "./marks.ts";
 import { PLAY_ITEMS } from "./items.ts";
 
 test("a fresh character carries no marks", () => {
@@ -112,4 +112,18 @@ test("Deadeye is earned by arrows landed, and the realm counts it too (MARKS-02)
   assert.equal(markBonuses({ c: { ...freshCodex(), bo: m.at[2] }, deaths: 0 }).bow, m.give[2]);
   // kills and other counters do not feed it
   assert.equal(markBonuses({ c: { ...freshCodex(), k: { wolf: 999 }, em: 999, ga: 999 }, deaths: 0 }).bow, 0);
+});
+
+test("a zone is noted to the realm only once it holds the player standing there, and only once", () => {
+  const none = new Set<string>();
+  // the cold open: the realm does not take a first position on the Kingsroad bridge, so it is not asked
+  assert.equal(zoneToNote({ ok: false, zone: "over" }, "over", none), false);
+  assert.equal(zoneToNote(null, "over", none), false);
+  // the position was taken: ask, once
+  assert.equal(zoneToNote({ ok: true, zone: "over" }, "over", none), true);
+  assert.equal(zoneToNote({ ok: true, zone: "over" }, "over", new Set(["over"])), false);
+  // the answer is for another zone than the one this client is in now: wait for the next beat
+  assert.equal(zoneToNote({ ok: true, zone: "over" }, "hunt", none), false);
+  // an older realm that does not say which zone it took
+  assert.equal(zoneToNote({ ok: true }, "hunt", none), true);
 });

@@ -7,6 +7,8 @@ import { distToPolyline, fbm, rng, smoothstep } from "../engine/noise";
 import { DOOR_H, buildTerrain, rawHeight, type Terrain } from "../engine/terrain";
 import { bannerTex, blockTex, glowTex, shaftTex, signTex, waterNormalTex } from "../engine/textures";
 import { Colliders } from "./collide";
+import { BURGER_GATE } from "../data/zones";
+import { bunArch, burgerSign } from "./burger-kit";
 import { NODE_DEFS } from "../data/world";
 import { treeNodes } from "./nodes";
 import { pointInPlot } from "../systems/homestead";
@@ -135,6 +137,13 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean }): Overwor
   for (const [x, z, rr, mark] of signs)
     root.add(signpost(ctx, x, z, rr, new THREE.MeshLambertMaterial({ map: signTex(mark), vertexColors: true })));
 
+  // STEVIE-01: the bun arch at the end of the south road, and the boards that point to it
+  bunArch(ctx, new Frame(BURGER_GATE.x, h(BURGER_GATE.x, BURGER_GATE.z), BURGER_GATE.z, 0));
+  for (const b of [
+    burgerSign(ctx, new Frame(BURGER_GATE.x + 5.6, h(BURGER_GATE.x + 5.6, BURGER_GATE.z + 1.5), BURGER_GATE.z + 1.5, -0.25), ["BURGER LAND", "through the bun"]),
+    burgerSign(ctx, new Frame(6.4, h(6.4, -35), -35, -0.2), ["BURGER LAND", "south, past the gate"], 2.6),
+  ]) if (b) root.add(b);
+
   // ------------------------------------------------------------ the forest
   const scatters: Cullable[] = [];
   const kinds: TreeKind[] = ["oak", "beech", "pine", "young"];
@@ -169,6 +178,7 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean }): Overwor
     const dv = Math.hypot(x - VILLAGE.x, z - VILLAGE.z);
     if (dv < VILLAGE.r + 4) return true;
     if (x > GATE.x - 6) return true;
+    if (Math.hypot(x - BURGER_GATE.x, z - BURGER_GATE.z) < 8) return true;
     if (terrain.pathAt(x, z) > 0.02) return true;
     if (Math.min(distToPolyline(x, z, PATH_MAIN), distToPolyline(x, z, PATH_EAST)) < 4.2) return true;
     if (terrain.waterAt(x, z) > 0.12) return true;

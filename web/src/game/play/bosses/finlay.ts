@@ -273,11 +273,18 @@ export class Finlay implements Boss {
 
   /** Finlay's body and fight, reused by later bosses with their own def, blade and phase names. */
   private greeting: string;
-  constructor(private env: BossEnv, private parent: THREE.Object3D, def: BossDef = BOSSES.finlay, o: { weapon?: string; phases?: string[]; greeting?: string } = {}) {
+  private riteLine: string;
+  private riteDmg: number;
+  /** scales every blow: a lighter boss wearing the captain's moves (Stevie) hits for less */
+  private might: number;
+  constructor(private env: BossEnv, private parent: THREE.Object3D, def: BossDef = BOSSES.finlay, o: { weapon?: string; phases?: string[]; greeting?: string; riteLine?: string; riteDmg?: number; might?: number } = {}) {
     this.def = def;
     this.tide = new Pressure<PlayerState>(def.id);
     this.poise = new BossPoise(def.id);
     this.greeting = o.greeting ?? "You're late.";
+    this.riteLine = o.riteLine ?? "Smell my fingers.";
+    this.riteDmg = o.riteDmg ?? 42;
+    this.might = o.might ?? 1;
     this.phaseNames = o.phases ?? ["", "The captain", "Helm off", "The rite"];
     this.cx = ZONES[this.def.zone].ox + this.def.x;
     this.cz = this.def.z;
@@ -563,15 +570,15 @@ export class Finlay implements Boss {
   }
 
   /** Swap the code-built body for a modelled one once it has loaded; the rig stays as the fallback. */
-  wear(url: string, anim: string, height: number, tint: number, dress?: (a: ModelActor) => void) {
+  wear(url: string, anim: string, height: number, tint: number, dress?: (a: ModelActor) => void, fit: { native: number; head: number } = { native: 1.72, head: 0.62 }) {
     Promise.all([loadModel(url), loadModel(anim)]).then(([tpl, clips]) => {
       if (this.disposed) return;
       const g = this.rig.group;
       for (const c of g.children) c.visible = false;
-      const a = new ModelActor(tpl, height / 1.72, 0.62, tint, clips).emptyHands();
+      const a = new ModelActor(tpl, height / fit.native, fit.head, tint, clips).emptyHands();
       dress?.(a);
       if (a.handR) {
-        this.holder.scale.multiplyScalar(1.72 / height);
+        this.holder.scale.multiplyScalar(fit.native / height);
         a.handR.add(this.holder);
         a.ownGeometry(this.holder);
       }
@@ -749,7 +756,7 @@ export class Finlay implements Boss {
     for (const q of this.foes()) {
       if (this.hitSet.has(q) || !test(q)) continue;
       this.hitSet.add(q);
-      this.env.hurt(q, Math.round(dmg * this.tide.dmgMult((this.env.party?.(this.def.id) ?? 1) >= 2)), this.x, this.z, { ...o, src: this.def.id });
+      this.env.hurt(q, Math.round(dmg * this.might * this.tide.dmgMult((this.env.party?.(this.def.id) ?? 1) >= 2)), this.x, this.z, { ...o, src: this.def.id });
       any = true;
     }
     return any;
@@ -1118,7 +1125,7 @@ export class Finlay implements Boss {
     this.riteEl = 0;
     const n = Math.max(1, qs.length);
     this.go("rite", RITE_RAISE + (n - 1) * RITE_GAP + RITE_T + 0.2);
-    this.env.speak("Smell my fingers.");
+    this.env.speak(this.riteLine);
   }
 
   private updateRite(dt: number) {
@@ -1129,7 +1136,7 @@ export class Finlay implements Boss {
       this.riteQ.splice(i, 1);
       const q = r.q;
       if (q.dead || q.zone !== this.def.zone) continue;
-      this.env.hazard(q, { kind: "rite", x: q.x, z: q.z, r: 2.2, t: RITE_T, dmg: 42 });
+      this.env.hazard(q, { kind: "rite", x: q.x, z: q.z, r: 2.2, t: RITE_T, dmg: this.riteDmg });
     }
     if (this.t <= 0) {
       this.riteQ = [];

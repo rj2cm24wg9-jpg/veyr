@@ -68,7 +68,7 @@ export const questOpen = (q: QuestDef, content: number) => !q.chapter || content
 /** The main road is walked to its end for this content: every main quest it opens is done. */
 export const roadDone = (book: QuestBook, content = 2) => QUESTS.every((q) => !q.main || !questOpen(q, content) || isDone(book, q.id));
 
-/** Bosses no quest sends the player to (Bram in the Giant Forest), in the order BOSSES lists them. */
+/** Bosses no quest sends the player to (Bram in the Giant Forest, Stevie in Burger Land), in the order BOSSES lists them. */
 export const OPTIONAL_BOSSES: readonly string[] = Object.keys(BOSSES).filter((id) => !QUESTS.some((q) => q.steps.some((st) => st.k === "boss" && st.boss === id)));
 
 export function canStart(book: QuestBook, q: QuestDef, level: number, content = 2) {

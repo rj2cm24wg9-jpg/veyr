@@ -1,5 +1,21 @@
 # Development log
 
+## CH2-05: after the Grave King, the objective never goes blank (18 Dec)
+
+- Found by playing past the king: with the main road walked and Caldus's side work done, the objective line was empty and the HUD tracker vanished after "Keep exploring".
+- `roadDone(book, content)` and `OPTIONAL_BOSSES` (bosses no quest names; today Bram) in `systems/quests.ts`; `afterRoad()` in `Game.ts`, used when `nextWork` has nothing. If Bram still stands in this world, the line reads "Face Bram · Hearthfen & the Giant Forest · … Not needed for the road." with a marker on his ring (or the way toward it). Once he is down too, it reads "The Grave King is dust · The road goes on in a later chapter. Until then the realm is yours to roam." with no marker.
+- `src/game/systems/quests-after-road.test.ts`; `scripts/chapter2-flow.mjs` fells the king, closes the ending, and reads the three after-road beats (15 beats). `CH2_SHOTS=<dir>` saves the two tracker screenshots (checked by eye for this change).
+- Checked: 1570 tests, 0 fail; tsc; build; check:bundle; seed unchanged; chapter2-flow 15 beats; starter-flow 13 beats.
+
+## CH2-04: Finlay to Caldus, the handover (18 Dec)
+
+- Found by playing from Finlay's throne: once he fell online the objective read "Speak to the quest giver · they have work for you" with no marker. Caldus lives in the Wasteland's zone file, which the objective did not load, so `NPC_HOMES` in `Game.ts` had no entry for him.
+- Caldus's definition moves to `world/zones/waste_npcs.ts` (re-exported from `waste.ts`) and joins `NPC_HOMES`. The objective now reads "Speak to Brother Caldus · The Undead Wasteland" and marks the stair down at the Keep's south end.
+- Second defect, found on the same run: a boss prize that arrived while a talk was open replaced the talk, so the offer's end never ran and the quest was not taken (in a party, someone else's killing blow could do this). The prize now waits for the talk to end, and a quest talk that carries on (`carryOn`) keeps its time while the prize is on screen.
+- `src/game/data/quest-givers.test.ts`: every quest giver and step NPC has a home the objective can find (fails on `q_wasteland` and `q_last_rites` without the fix).
+- Test-only: `/dev/story` takes `at` (quests in hand at a step); the `refresh` test hook applies the saved character (bag, level, quest book), not just the bag. `scripts/chapter2-flow.mjs` now starts at the throne, fells Finlay through `vm_boss_hit`, and follows the marker down: 12 beats.
+- Checked: 1559 tests, 0 fail; tsc; build; check:bundle; seed unchanged; chapter2-flow 12 beats; starter-flow 13 beats.
+
 ## CH2-03: short hand-ins point at a source (18 Dec)
 
 - Found by playing Last Rites through: with 1 of 4 grave dust the marker sat on Caldus, so the player was walked back to him empty-handed.

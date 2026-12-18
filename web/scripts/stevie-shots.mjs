@@ -29,6 +29,24 @@ try {
   ok((await V("state")).zone === "burger", "the bun arch leads to Burger Land");
   await settle(20);
   await shot("2-arrival");
+  // 1b. STEVIE-02: Stevie's Grill Hands on the sauce lane
+  const grill = (await V("mobs")).filter((m) => m.k === "grillhand");
+  ok(grill.length >= 4, `Grill Hands work the lane (${grill.length}: ${grill.map((m) => `${(m.x - 19000).toFixed(1)},${m.z.toFixed(1)} ${m.hp}hp`).join("; ")})`);
+  ok(grill.every((m) => Math.hypot(m.x - 19000, m.z - 72) > 23), "none of them stands in the Griddle");
+  if (grill.length) {
+    const g0 = grill.sort((p, q) => p.z - q.z)[0];
+    await V("teleport", g0.x, g0.z - 6, "burger");
+    await V("aim", g0.x, g0.z);
+    await settle(30);
+    await shot("2b-grillhand");
+    const xp0 = (await V("progress").catch(() => null))?.xp;
+    let hit = null;
+    for (let i = 0; i < 40; i++) { hit = await V("hitMob", "grillhand", 30); if (!hit || !hit.alive) break; await page.waitForTimeout(150); }
+    ok(hit && !hit.alive, `a Grill Hand can be cut down (${JSON.stringify(hit)})`);
+    const xp1 = (await V("progress").catch(() => null))?.xp;
+    if (xp0 !== undefined && xp1 !== undefined) ok(xp1 > xp0, `the kill pays experience (${xp0} -> ${xp1})`);
+    ok((await V("mobs")).filter((m) => m.k === "grillhand").length === grill.length - 1, "one fewer Grill Hand on the lane");
+  }
   // 2. Stevie in his arena, before the fight
   await view("burger", 0, 50, 0, 13);
   for (let i = 0; i < 300 && !(await V("bossState", "stevie")); i++) await page.waitForTimeout(200);

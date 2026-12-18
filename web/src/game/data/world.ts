@@ -17,6 +17,7 @@ export const MOB_LOOT: Record<string, [string, number, number][]> = {
   deer: [["mat_leather", 2, 1], ["mat_bone", 1, 0.6], ["mat_meat", 2, 1]],
   rabbit: [["mat_meat", 1, 1], ["mat_leather", 1, 0.4], ["mat_bone", 1, 0.25]],
   bandit: [["coin_crown", 6, 0.9], ["mat_leather", 1, 0.4], ["cons_bread", 1, 0.2]],
+  grillhand: [["coin_crown", 8, 0.9], ["cons_meat_skewer", 1, 0.35], ["cons_bread", 1, 0.3], ["mat_meat", 1, 0.3]],
   deserter: [["coin_crown", 14, 1], ["mat_iron", 1, 0.5], ["cons_draught", 1, 0.12]],
   hound: [["mat_meat", 1, 0.7], ["mat_leather", 1, 0.5], ["mat_bone", 1, 0.4]],
   boar: [["mat_meat", 2, 1], ["mat_leather", 1, 0.6], ["mat_boar_haunch", 1, 0.5], ["mat_bone", 1, 0.5]],
@@ -70,6 +71,9 @@ export const MOB_SPAWNS: Spawn[] = [
   ["kh1", "hound", -96, -66, "kingdom"], ["kh2", "hound", -88, -74, "kingdom"], ["kh3", "hound", -100, -78, "kingdom"], ["kh4", "hound", -84, -62, "kingdom"],
   ["kbo1", "boar", -60, 72, "kingdom"], ["kbo2", "boar", -70, 80, "kingdom"], ["kbo3", "boar", -52, 88, "kingdom"],
   ["kde1", "deer", -110, 110, "kingdom"], ["kde2", "deer", 120, 20, "kingdom"],
+  // Burger Land (STEVIE-02): Stevie's Grill Hands on the sauce lane, between the bun arch and the Griddle.
+  ["gh1", "grillhand", 2.5, 22, "burger"], ["gh2", "grillhand", 1, 31, "burger"], ["gh3", "grillhand", 3, 38, "burger"],
+  ["gh4", "grillhand", -1.5, 46, "burger"],
   // Lanternvein Mine: black wolves have followed the old haulage tunnel into the deep chambers.
   ["mn1", "blackwolf", -7, 27, "mine"], ["mn2", "blackwolf", 7, 45, "mine"], ["mn3", "blackwolf", 5, 80, "mine"],
   ["kr1", "rabbit", -64, -30, "kingdom"], ["kr2", "rabbit", -46, -62, "kingdom"], ["kr3", "rabbit", 46, -44, "kingdom"], ["kr4", "rabbit", -36, 58, "kingdom"],

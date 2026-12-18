@@ -39,7 +39,7 @@ export type MobKind =
   | "bandit" | "deserter" | "hound" | "boar" | "blackwolf" | "kennel_hound" | "kennelmaster" | "warlord"
   | "drowned" | "croc" | "witch" | "black_guard" | "keep_knight" | "crypt_dead"
   | "skeleton" | "zombie" | "ghost" | "necromancer" | "undead_knight" | "standard_bearer" | "grave_confessor"
-  | "rabbit";
+  | "rabbit" | "grillhand";
 
 type Attack = {
   name: string;
@@ -173,6 +173,14 @@ export const MOBS: Record<MobKind, Cfg> = {
     attacks: [
       A({ name: "slash", range: 2.3, tell: 0.45, active: 0.22, recover: 0.6, shape: 1, size: 2.6, half: 0.75, dmg: 11, lunge: 2.5, tellPose: "windup", hitPose: "light1", cooldown: 1.3 }),
       A({ name: "lunge", range: 3.6, min: 1.6, tell: 0.55, active: 0.25, recover: 0.85, shape: 2, size: 3.6, width: 0.6, dmg: 13, lunge: 8, tellPose: "windup", hitPose: "thrust", cooldown: 1.8 }),
+    ],
+  },
+  grillhand: {
+    hp: 70, speed: 2.1, run: 4.4, aggro: 12, leash: 26, radius: 0.5, height: 1.85, fireWeak: 0.8, mix: true, cry: "shriek", xp: "grillhand",
+    loot: MOB_LOOT.grillhand,
+    attacks: [
+      A({ name: "chop", range: 2.3, tell: 0.5, active: 0.22, recover: 0.65, shape: 1, size: 2.6, half: 0.7, dmg: 12, lunge: 2.2, tellPose: "windup", hitPose: "light1", cooldown: 1.3 }),
+      A({ name: "cleave", range: 2.6, tell: 0.8, active: 0.25, recover: 1.0, shape: 1, size: 2.9, half: 0.95, dmg: 16, lunge: 2.5, knock: 1.8, tellPose: "charge", hitPose: "heavy", cooldown: 2.4 }),
     ],
   },
   deserter: {
@@ -880,6 +888,8 @@ const MODELS: Partial<Record<MobKind, Worn>> = {
   redcap: { urls: [GOB.orc, GOB_MORE.legionary, GOB_MORE.ironguard, GOB_MORE.chainbrute], gob: true, tint: 0xffffff },
   soldier: { urls: [ADV.knight], adv: true, tint: 0xc8c0b8 },
   bandit: { urls: [GOB.boar, GOB.queen, "/models/shared_mob_pathfinder_a.glb", GOB_MORE.butcher], gob: true, tint: 0xffffff },
+  // STEVIE-02: Stevie's Grill Hands, the Gobkit Cleaver Butcher (already shipped, CC0) in his apron.
+  grillhand: { urls: [GOB_MORE.butcher], gob: true, tint: 0xffffff },
   deserter: { urls: [ADV.knight], adv: true, tint: 0xa88868 },
   kennelmaster: { urls: [GOB.werewolf], gob: true, tint: 0xffffff },
   // WARLORD-01: the Meshy Ironclad Orc Warlord as a rare elite. Its own colours

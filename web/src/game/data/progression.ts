@@ -70,7 +70,7 @@ export function armourCut(defence: number): number {
 /** Experience for a kill, by foe kind. */
 export const MOB_XP: Record<string, number> = {
   wolf: 12, goblin: 14, redcap: 45, soldier: 10, mouse: 4, horse: 35, deer: 5, rabbit: 0,
-  bandit: 24, deserter: 46, hound: 22, boar: 26,
+  bandit: 24, deserter: 46, grillhand: 40, hound: 22, boar: 26,
   blackwolf: 34, kennel_hound: 36, kennelmaster: 220, warlord: 120,
   drowned: 48, croc: 62, witch: 80,
   black_guard: 70, keep_knight: 110, crypt_dead: 60,

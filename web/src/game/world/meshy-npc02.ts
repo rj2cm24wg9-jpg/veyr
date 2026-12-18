@@ -6,7 +6,7 @@ import type { Colliders } from "./collide";
 import { ZONES } from "../data/zones";
 
 /**
- * MESHY-NPC-02 (visuals only): eight static Meshy library NPCs (ten until NPC-RIG-02 rigged the craftsman and NPC-RIG-03 the peasant) (CC-BY-4.0, CREDITS.md) placed
+ * MESHY-NPC-02 (visuals only): seven static Meshy library NPCs (ten until NPC-RIG-02 rigged the craftsman, NPC-RIG-03 the peasant and NPC-RIG-04 the friar) (CC-BY-4.0, CREDITS.md) placed
  * where people already stand, work or drink. Same pattern as MESHY-20's Silent Exorcist:
  * no dialogue, no quest role, no new spawn logic, no interaction — they are scenery people,
  * hidden on Low (as is everything here: the tier is over budget, so nothing is added there
@@ -16,7 +16,6 @@ import { ZONES } from "../data/zones";
  *   iron forger at Holt's smithy, by the forge (Harrenvale)
  *   warden      at the west gate, with the watch (Harrenvale)
  *   ironbound   at Brannoc's armoury, by the counter (Harrenvale)
- *   friar       by the Church of the March (Harrenvale)
  *   maiden      in the village, by the well lane (Hearthfen)
  *   apprentice  at the forest edge, west of the village (Hearthfen)
  *   villager    at the forest edge, west of the village (Hearthfen)
@@ -30,7 +29,6 @@ export const MESHY_NPC02 = {
   ironForger: "/models/shared_npc_ironforger_a.glb",
   warden: "/models/shared_npc_warden_a.glb",
   ironbound: "/models/shared_npc_ironbound_a.glb",
-  friar: "/models/shared_npc_friar_a.glb",
   maiden: "/models/shared_npc_maiden_a.glb",
   apprentice: "/models/shared_npc_apprentice_a.glb",
   villager: "/models/shared_npc_forest_a.glb",
@@ -86,7 +84,6 @@ export function buildMeshyNpc02(
     void single(MESHY_NPC02.ironForger, { x: K - 20.8, z: 19.6, yaw: 2.12 }, 0.4);
     void single(MESHY_NPC02.warden, { x: K - 36.5, z: 0.0, yaw: -Math.PI / 2 }, 0.4);
     void single(MESHY_NPC02.ironbound, { x: K - 19.0, z: -14.5, yaw: -1.24 }, 0.4);
-    void single(MESHY_NPC02.friar, { x: K + 8.5, z: -16.5, yaw: 2.15 }, 0.4);
   }
   parent.add(root);
 }

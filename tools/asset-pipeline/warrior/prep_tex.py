@@ -11,23 +11,27 @@ def tint(img, rgb, keep=0.35):
     out = ImageEnhance.Brightness(out).enhance(1.6)
     return Image.blend(out, img.convert("RGB"), keep)
 def sz(im, n): return im.resize((n, n), Image.LANCZOS)
+# Game light: the scene environment is weak (scene.environmentIntensity 0.18, see web/src/game/engine/ibl.ts), so a
+# fully metallic, dark surface has almost nothing to reflect and renders black. Metals here are dark steel by eye, not
+# by albedo: mid-grey colour (sRGB ~150), metalness ~0.8 on clean metal so some sunlight is diffused, as the
+# procedural armour does (metalness 0.85 in engine/materials.ts).
 # dark steel: rusty metal desaturated, mostly clean with worn edges
 d = Image.open(f"{P}/rusty/rusty_metal_02_diff_1k.jpg").convert("RGB")
-steel = ImageEnhance.Color(d).enhance(0.18); steel = ImageEnhance.Brightness(steel).enhance(0.62); steel = ImageEnhance.Contrast(steel).enhance(0.75)
+steel = ImageEnhance.Color(d).enhance(0.18); steel = ImageEnhance.Brightness(steel).enhance(1.0); steel = ImageEnhance.Contrast(steel).enhance(0.75)
 sz(steel, 1024).save(f"{O}/steel_c.png")
 r = Image.open(f"{P}/rusty/rusty_metal_02_rough_1k.jpg").convert("L"); r = r.point(lambda v: int(v * 0.55 + 40))
-m = r.point(lambda v: 255 if v < 150 else 120)  # rougher rust patches less metallic
+m = r.point(lambda v: 205 if v < 150 else 100)  # clean metal ~0.8, rougher rust patches less metallic
 orm = Image.merge("RGB", (Image.open(f"{P}/rusty/rusty_metal_02_ao_1k.jpg").convert("L"), r, m))
 sz(orm, 512).save(f"{O}/steel_orm.png"); sz(Image.open(f"{P}/rusty/rusty_metal_02_nor_gl_1k.jpg").convert("RGB"), 512).save(f"{O}/steel_n.png")
 # chain mail
-c = Image.open(f"{P}/mail/Chainmail001_1K-JPG_Color.jpg").convert("RGB"); c = ImageEnhance.Brightness(ImageEnhance.Color(c).enhance(0.3)).enhance(1.25)
+c = Image.open(f"{P}/mail/Chainmail001_1K-JPG_Color.jpg").convert("RGB"); c = ImageEnhance.Brightness(ImageEnhance.Color(c).enhance(0.3)).enhance(1.75)
 sz(c, 512).save(f"{O}/mail_c.png")
 mr = Image.open(f"{P}/mail/Chainmail001_1K-JPG_Roughness.jpg").convert("L"); mm = Image.open(f"{P}/mail/Chainmail001_1K-JPG_Metalness.jpg").convert("L")
-sz(Image.merge("RGB", (Image.new("L", mr.size, 255), mr, mm)), 256).save(f"{O}/mail_orm.png")
+sz(Image.merge("RGB", (Image.new("L", mr.size, 255), mr, mm.point(lambda v: int(v * 0.8)))), 256).save(f"{O}/mail_orm.png")
 sz(Image.open(f"{P}/mail/Chainmail001_1K-JPG_NormalGL.jpg").convert("RGB"), 256).save(f"{O}/mail_n.png")
 # leather: dark brown
 l = Image.open(f"{P}/leather/leather_red_02_coll1_1k.jpg").convert("RGB")
-sz(tint(l, (92, 60, 38), 0.15), 512).save(f"{O}/leather_c.png")
+sz(ImageEnhance.Brightness(tint(l, (92, 60, 38), 0.15)).enhance(1.9), 512).save(f"{O}/leather_c.png")  # was sRGB ~36/22/13: black in game
 lr = Image.open(f"{P}/leather/leather_red_02_rough_1k.jpg").convert("L"); la = Image.open(f"{P}/leather/leather_red_02_ao_1k.jpg").convert("L")
 sz(Image.merge("RGB", (la, lr, Image.new("L", lr.size, 0))), 256).save(f"{O}/leather_orm.png")
 sz(Image.open(f"{P}/leather/leather_red_02_nor_gl_1k.jpg").convert("RGB"), 256).save(f"{O}/leather_n.png")

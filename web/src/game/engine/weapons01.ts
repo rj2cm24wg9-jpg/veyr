@@ -108,7 +108,47 @@ export const WEAPONS04: readonly Weapons01Asset[] = [
   },
 ] as const;
 
-const HELD: readonly Weapons01Asset[] = [...WEAPONS01, ...WEAPONS02, ...WEAPONS03, ...WEAPONS04];
+// CHAR-WARRIOR-01 arms: CC0 models from the Drive asset library, fitted in Blender 5.3.0 by
+// web/scripts/weapons01/fit_drive_arms.py. Same contract as above.
+export const WEAPONS05: readonly Weapons01Asset[] = [
+  {
+    // agentonair longsword (D-B2-026): pommel 0–0.07, wrapped grip to 0.36, guard 0.36–0.42, blade to 1.05
+    key: "shared_weapon_sword_silver_longsword", file: "shared_weapon_sword_silver_longsword.glb", tris: 2813,
+    itemIds: ["wpn_home_silver_sword"], fit: { rot: [0, 0, 0], at: [0, -0.2, 0], scale: 1 }, licence: "CC0-1.0",
+  },
+] as const;
+
+/**
+ * Shields with their own model, ahead of the MESHY-18 round shield every other shield shows. The file follows the
+ * round shield's contract (face in the XY plane, front towards +z, lowest point on y = 0), so Game.ts places it the
+ * same way and the forearm pose is unchanged.
+ */
+export interface Shield01Asset {
+  readonly key: string;
+  readonly file: string;
+  readonly tris: number;
+  readonly itemIds: readonly string[];
+  readonly licence: "CC-BY-4.0" | "CC0-1.0" | "project";
+  /**
+   * Metres to move the shield along its own +y from the round shield's place (negative = down). The round shield
+   * hangs from its rim; a kite is taller and is gripped a third of the way down, so it drops.
+   */
+  readonly lift: number;
+}
+
+export const SHIELDS01: readonly Shield01Asset[] = [
+  // Poly Haven kite shield (D-PH-004), 0.37 x 0.95 m, painted face out
+  { key: "shared_shield_kite_steel", file: "shared_shield_kite_steel.glb", tris: 2813, itemIds: ["arm_steel_kite"], licence: "CC0-1.0", lift: -0.5 },
+] as const;
+
+const SHIELD_BY_ITEM: ReadonlyMap<string, Shield01Asset> = new Map(SHIELDS01.flatMap((a) => a.itemIds.map((id) => [id, a] as const)));
+
+/** The model Game.ts shows for an equipped shield, or null to fall back to the MESHY-18 round shield. */
+export function resolveShield01Held(item: { id: string }): Shield01Asset | null {
+  return SHIELD_BY_ITEM.get(item.id) ?? null;
+}
+
+const HELD: readonly Weapons01Asset[] = [...WEAPONS01, ...WEAPONS02, ...WEAPONS03, ...WEAPONS04, ...WEAPONS05];
 
 const BY_ITEM: ReadonlyMap<string, Weapons01Asset> = new Map(HELD.flatMap((a) => a.itemIds.map((id) => [id, a] as const)));
 
@@ -123,5 +163,5 @@ export function weapons01Url(file: string): string {
 
 /** Shipped GLB URLs whose embedded textures are KTX2: models.ts loads these through the KTX2-capable loader. */
 export function weapons01Ktx2Urls(): string[] {
-  return HELD.map((a) => weapons01Url(a.file));
+  return [...HELD, ...SHIELDS01].map((a) => weapons01Url(a.file));
 }

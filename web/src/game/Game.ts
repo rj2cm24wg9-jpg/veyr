@@ -47,7 +47,7 @@ import { evictUnusedModels, loadModel, ModelActor, modelsLoading, poseAdventurer
 import { setLowTierModels } from "./engine/lowTier";
 import { meshy19Url } from "./engine/meshy19";
 import { toolkitUrl } from "./engine/toolkit";
-import { resolveWeapons01Held, weapons01Url } from "./engine/weapons01";
+import { resolveShield01Held, resolveWeapons01Held, weapons01Url } from "./engine/weapons01";
 import { meshy18Url, resolveMeshy18Held } from "./engine/meshy18";
 import { initKtx2, ktx2Stats, sceneTextureStats } from "./engine/ktx2"; // GX-B02
 import { WATER, installHeightFog, rockGeo, shared } from "./engine/kit";
@@ -1589,11 +1589,15 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const held = heldOff;
       // MESHY-18: any equipped shield-moveset item gets the round wooden shield visual.
       const shield18 = resolveMeshy18Held({ id: shield.def, family: ITEMS[shield.def]?.family ?? "", moveset: ITEMS[shield.def]?.moveset ?? "" });
-      if (shield18) void loadModel(meshy18Url(`${shield18.key}.glb`)).then((tpl) => {
+      // CHAR-WARRIOR-01: a shield with its own model (the steel kite) replaces the round one; same contract and placement.
+      const shield01 = resolveShield01Held({ id: shield.def });
+      const shieldUrl = shield01 ? weapons01Url(shield01.file) : shield18 ? meshy18Url(`${shield18.key}.glb`) : null;
+      if (shieldUrl) void loadModel(shieldUrl).then((tpl) => {
         if (serial !== heldVisualSerial || heldOff !== held) return;
         const model = tpl.scene.clone(true);
         model.scale.setScalar(1 / (playerActor?.root.scale.x ?? 1));
         model.rotation.set(0, Math.PI / 2, 0);
+        if (shield01) model.position.y = shield01.lift * model.scale.y;
         model.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
         held.parent?.remove(held);
         heldOff = model;

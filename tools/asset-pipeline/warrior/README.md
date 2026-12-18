@@ -23,6 +23,10 @@ Builds the modelled hero Aldric in three armour variants with headless Blender:
   `rusty_metal_02` (steel), `Chainmail001` (mail), `leather_red_02` (leather). Fur uses the pack's
   own `T_Cloth_Fur`.
 
+  The tints are set for the game's light, not Blender's: the world's image light is weak, and a dark,
+  fully metallic albedo then renders black. So steel and mail keep a mid-grey albedo with metalness
+  around 0.8, and read as dark iron in game; in a Cycles preview they look much brighter than they will.
+
 Nothing from these sources is committed except the finished GLBs. Put the unpacked sources under
 `tools/asset-pipeline/sources/` (gitignored):
 

@@ -1,5 +1,12 @@
 # Development log
 
+## CH2-03: short hand-ins point at a source (18 Dec)
+
+- Found by playing Last Rites through: with 1 of 4 grave dust the marker sat on Caldus, so the player was walked back to him empty-handed.
+- `lootKinds(items)` in `data/world.ts` (from `MOB_LOOT`); `stepTarget()` in `Game.ts`: a `give` step whose item count is short points at the nearest node with the item or living foe that drops it in this zone, else the NPC as before.
+- `scripts/chapter2-flow.mjs` plays Last Rites to the end (five zombies, both hand-ins, short and topped up): 10 beats. `scripts/starter-flow.mjs` now waits for the bag to show 4/4 before talking to Mara, since the marker rightly stays on the veins until then (assertions unchanged).
+- Checked: 1558 tests, 0 fail; tsc; build; check:bundle; chapter2-flow 10 beats; starter-flow 13 beats.
+
 ## Combat flags accepted: poise, hit reactions, riposte (17 Dec)
 
 - PR #126 turned `poise` and `reacts` on for everyone (`ACCEPTED` in `web/src/ui/flags.ts`); this change adds `riposte` (CB-04). A stored `veyrmarch.ff.<name>` = "0" turns one off on a device.

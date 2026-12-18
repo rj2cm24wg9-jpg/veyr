@@ -1588,6 +1588,20 @@ input {
   gap: 6px;
   margin: 6px 0;
 }
+/* NPC-03: the player's replies, one per line, read top to bottom */
+.vm-replies {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  margin: 8px 0 6px;
+}
+.vm-replies .vm-reply {
+  justify-content: flex-start;
+  text-align: left;
+  min-height: 40px;
+  white-space: normal;
+}
 
 /* ------------------------------------------------ death, reward, ending */
 .vm-dead {

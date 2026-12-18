@@ -687,6 +687,69 @@ export class Audio {
       this.tone(706, 0.25, "sawtooth", 0.03, { to: 1110, attack: 0.02 });
     });
   }
+  /** NIGHT-01: many small legs and mandibles: a dry, fast ticking */
+  chitter(at?: At) {
+    this.at(at, () => {
+      for (let i = 0; i < 6; i++) {
+        const f = 2400 + Math.random() * 900;
+        this.tone(f, 0.035, "square", 0.025, { delay: i * 0.045, to: f * 0.7, attack: 0.002 });
+        this.hiss(0.03, 3600, 0.05, { delay: i * 0.045, q: 2 });
+      }
+    });
+  }
+  /** NIGHT-01: a long rising and falling howl, with a second voice a little behind */
+  howl(at?: At) {
+    this.at(at, () => {
+      this.tone(330, 1.6, "sawtooth", 0.05, { to: 520, attack: 0.25 });
+      this.tone(332, 1.6, "triangle", 0.09, { to: 523, attack: 0.25, detune: 12 });
+      this.tone(520, 0.9, "triangle", 0.07, { to: 360, delay: 1.3, attack: 0.05 });
+      this.hiss(1.8, 900, 0.04, { type: "bandpass", q: 3 });
+    });
+  }
+  /** NIGHT-01: a bat's thin, high cry */
+  screech(at?: At) {
+    this.at(at, () => {
+      this.tone(2600, 0.16, "triangle", 0.07, { to: 3600, attack: 0.005 });
+      this.tone(2640, 0.12, "sawtooth", 0.02, { to: 3300, delay: 0.09, attack: 0.005 });
+    });
+  }
+  /** NIGHT-01: an ooze shifting: wet bubbles low in the throat */
+  gurgle(at?: At) {
+    this.at(at, () => {
+      for (let i = 0; i < 4; i++) {
+        const f = 140 + Math.random() * 120;
+        this.tone(f, 0.12, "sine", 0.12, { delay: i * 0.09, to: f * 1.8, attack: 0.01 });
+      }
+      this.hiss(0.4, 400, 0.08, { type: "lowpass" });
+    });
+  }
+  /** NIGHT-01: a bear's roar: deep, broad and long */
+  roar(at?: At) {
+    this.at(at, () => {
+      this.tone(110, 1.1, "sawtooth", 0.14, { to: 70, attack: 0.12 });
+      this.tone(116, 1.1, "sawtooth", 0.1, { to: 74, attack: 0.12, detune: 40 });
+      this.hiss(1.0, 500, 0.2, { type: "lowpass", to: 260 });
+    });
+  }
+  /** NIGHT-01: a wraith's wail: two thin voices that never agree */
+  wail(at?: At) {
+    this.at(at, () => {
+      this.tone(620, 1.2, "sine", 0.07, { to: 410, attack: 0.3 });
+      this.tone(655, 1.2, "sine", 0.05, { to: 395, attack: 0.3 });
+      this.hiss(1.1, 2200, 0.03, { type: "bandpass", q: 6, to: 1400 });
+    });
+  }
+  /** NIGHT-01: a bowstring drawn back */
+  draw(at?: At) {
+    this.at(at, () => this.hiss(0.45, 900, 0.06, { type: "bandpass", q: 4, to: 1500 }));
+  }
+  /** NIGHT-01: the string let go */
+  twang(at?: At) {
+    this.at(at, () => {
+      this.tone(196, 0.25, "triangle", 0.12, { to: 180, attack: 0.002 });
+      this.hiss(0.08, 2600, 0.06, { q: 2 });
+    });
+  }
   wind() {
     for (const [f, d] of [[1800, 0], [2100, 0.08], [1900, 0.16]] as const) this.tone(f, 0.07, "triangle", 0.05, { delay: d, attack: 0.004 });
   }

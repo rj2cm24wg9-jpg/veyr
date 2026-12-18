@@ -1488,6 +1488,15 @@ function Talk({ api, hud }: { api: GameApi; hud: Hud }) {
             </button>
           </div>
         )}
+        {!!t.choices?.length && done && (
+          <div className="vm-replies" onClick={(e) => e.stopPropagation()}>
+            {t.choices.map((c) => (
+              <button key={c.i} className="vm-mbtn small vm-reply" onClick={() => api.choose(c.i)}>
+                {c.text}
+              </button>
+            ))}
+          </div>
+        )}
         {t.trades.length > 0 && done && (
           <div className="vm-trades" onClick={(e) => e.stopPropagation()}>
             {t.trades.map((tr) => (
@@ -1497,7 +1506,7 @@ function Talk({ api, hud }: { api: GameApi; hud: Hud }) {
             ))}
           </div>
         )}
-        <div className="vm-talk-more">{done ? (t.more ? "Tap to continue" : "Tap to close") : ""}</div>
+        <div className="vm-talk-more">{done ? (t.more ? "Tap to continue" : t.choices?.length ? "Choose a reply" : "Tap to close") : ""}</div>
       </div>
     </div>
   );

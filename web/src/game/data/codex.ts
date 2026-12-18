@@ -36,6 +36,18 @@ export const BEASTS: Record<string, Beast> = {
   undead_knight: { name: "Undead Knight", where: "The Dead Citadel", lore: "The Grave King's household. The cleave still has a knight's reach." },
   standard_bearer: { name: "The Standard Bearer", where: "The Dead Citadel", lore: "He plants the banner and the ground answers. Be elsewhere when it lands." },
   grave_confessor: { name: "The Grave Confessor", where: "The Bone Gate", lore: "While he chants, the gate stays shut. End the sermon." },
+  // NIGHT-01: the night's creatures
+  spider: { name: "Cave Spider", where: "Caves and the deep wood, after dark", lore: "It waits without moving until you are close. Watch for the web it spits at your feet, then the lunge." },
+  spiderling: { name: "Spiderling", where: "Wherever a broodmother nests", lore: "Small and quick. Alone it is nothing; a dozen is a problem." },
+  broodmother: { name: "Broodmother", where: "The deepest webs", lore: "She lays her young as she fights. Kill her quickly, or fight her brood as well." },
+  warg: { name: "Warg", where: "Forest edges at night", lore: "A pack leader. When it howls, every wolf that hears it runs faster and bites sooner." },
+  gravewolf: { name: "Grave Wolf", where: "Graveyards and the Wasteland at night", lore: "Dead, but it still hunts in packs. It answers a warg's howl." },
+  bear: { name: "Cave Bear", where: "Caves and high woods", lore: "Asleep until you are close. When it rears, roll away: the slam shakes the ground." },
+  bat: { name: "Night Bat", where: "Caves, and the open sky after dark", lore: "Keeps its distance, then dives. Hit it as it pulls up." },
+  ooze: { name: "Cave Ooze", where: "Damp caves", lore: "It spits from range and splits in two when it dies." },
+  oozeling: { name: "Oozeling", where: "Where an ooze was split", lore: "Half an ooze, and half as patient." },
+  skel_archer: { name: "Skeleton Archer", where: "Ruins and graveyards at night", lore: "It keeps its distance and looses at where you are standing. Close in; it cannot shoot what is beside it." },
+  wraith: { name: "Wraith", where: "Dark places, only at night", lore: "It fades and returns at your side. Listen for the wail, then turn." },
   boss_cookie: { name: "Evil Toy Penguin Caller Cookie", where: "The Nursery", lore: "It bows. Then the toys stand up.", boss: true },
   boss_boe: { name: "Boe, the Collared Hound", where: "The Kennels", lore: "He wags. The collar glows.", boss: true },
   boss_bram: { name: "Bram, Warden of the Giant Forest", where: "The Giant Forest", lore: "The trees lean in. He was a man once.", boss: true },
@@ -84,6 +96,8 @@ export type Codex = {
   fd?: string[];
   /** living-world encounters already met */
   en?: string[];
+  /** NPC-03: what has been said in conversations with replies (dialogue memories) */
+  dl?: string[];
   /** bounties: board stamp, the three picked, progress and which are paid */
   b?: { day: string; ids: string[]; n: number[]; paid: boolean[] };
   /** graves whose name has been given back to one of the dead */
@@ -106,13 +120,13 @@ export type DeedCtx = { c: Codex; level: number; shrines: number; deaths: number
 export type Deed = { id: string; name: string; text: string; ok: (x: DeedCtx) => boolean };
 
 const sum = (c: Codex, kinds: string[]) => kinds.reduce((n, k) => n + (c.k[k] ?? 0), 0);
-const UNDEAD = ["skeleton", "zombie", "ghost", "necromancer", "undead_knight", "standard_bearer", "grave_confessor", "crypt_dead", "drowned"];
+const UNDEAD = ["skeleton", "zombie", "ghost", "necromancer", "undead_knight", "standard_bearer", "grave_confessor", "crypt_dead", "drowned", "gravewolf", "skel_archer", "wraith"];
 
 export const DEEDS: Deed[] = [
   { id: "first_blood", name: "First Blood", text: "Kill your first foe.", ok: (x) => x.kills >= 1 },
   { id: "hunter", name: "Hunter", text: "Kill 50 foes.", ok: (x) => x.kills >= 50 },
   { id: "reaper", name: "Reaper", text: "Kill 250 foes.", ok: (x) => x.kills >= 250 },
-  { id: "wolfsbane", name: "Wolfsbane", text: "Kill 15 wolves and hounds.", ok: (x) => sum(x.c, ["wolf", "hound", "blackwolf", "kennel_hound"]) >= 15 },
+  { id: "wolfsbane", name: "Wolfsbane", text: "Kill 15 wolves and hounds.", ok: (x) => sum(x.c, ["wolf", "hound", "blackwolf", "kennel_hound", "warg", "gravewolf"]) >= 15 },
   { id: "gravedigger", name: "Gravedigger", text: "Put 40 of the dead back down.", ok: (x) => sum(x.c, UNDEAD) >= 40 },
   { id: "towers_dark", name: "Lights Out", text: "Kill 3 necromancers.", ok: (x) => (x.c.k.necromancer ?? 0) >= 3 },
   { id: "toy_breaker", name: "Toy Breaker", text: "Defeat Caller Cookie.", ok: (x) => !!x.c.k.boss_cookie },

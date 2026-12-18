@@ -31,7 +31,8 @@ const GAME_TS = readFileSync(at("../Game.ts"), "utf8");
 // wpn_bram_maul, the BOSS-01 boss reward, not a MESHY-18 addition.
 // Re-baselined on each rebase as main grows (166 at f2b6afa, 169 at 2e4b38d, 174 at 08124eb, 178 at a44d40d with boss drops and the
 // bow/staff families): the extra ids landed through other merged PRs; this PR adds none (items.ts is untouched).
-const ITEM_COUNT_AT_F95C843 = 183; // 178 on main, plus the five ARCHER-PATH-01 bows
+// NIGHT-01 adds fifteen: the night creatures' twelve materials and trophies, and silk bandage, nightwatch draught, bear stew.
+const ITEM_COUNT_AT_F95C843 = 198; // 178 on main, plus the five ARCHER-PATH-01 bows, plus NIGHT-01's fifteen
 
 for (const a of MESHY18) {
   test(`${a.key}: Game.ts loads its shipped URL`, () => {

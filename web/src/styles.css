@@ -3889,3 +3889,222 @@ html.vm-sheet-page body {
 .vm-top .vm-tracker { padding: 0; border: 0; background: none; box-shadow: none; text-shadow: 0 1px 3px #000, 0 0 10px rgba(var(--shade-rgb), 0.6); }
 .vm-top .vm-tracker-head { min-height: 0; gap: 5px; }
 .vm-top .vm-tracker > span { padding: 0 0 0 19px; }
+
+/* ------------------------------------------------ HUD overhaul, slice 2: backpack */
+#root .vm-panel.bag { width: min(1060px, 100%); }
+#root .vm-pack-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+#root .vm-pack-tabs::-webkit-scrollbar { display: none; }
+#root .vm-pack-tabs button { flex: 1 0 auto; }
+#root .vm-pack {
+  grid-template-columns: 172px minmax(0, 1fr) 256px;
+  grid-template-rows: minmax(0, 1fr);
+  gap: 12px;
+}
+#root .vm-pack > * { min-height: 0; }
+#root .vm-bag-cats { display: flex; flex-direction: column; gap: 4px; overflow-y: auto; overscroll-behavior: contain; }
+#root .vm-bag-cats button {
+  display: grid;
+  grid-template-columns: 24px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 10px;
+  border-radius: var(--r-sm);
+  border: 1px solid rgba(var(--gold-rgb), 0.18);
+  background: linear-gradient(180deg, #221c16, #15110d);
+  color: var(--muted);
+  font-family: var(--font-display);
+  font-size: var(--fs-small);
+  letter-spacing: 0.06em;
+  text-align: left;
+  cursor: pointer;
+}
+#root .vm-bag-cats button > svg { width: 22px; height: 22px; }
+#root .vm-bag-cats button em { font-style: normal; color: rgba(var(--gold-rgb), 0.75); font-size: var(--fs-micro); }
+#root .vm-bag-cats button:hover { border-color: rgba(var(--gold-rgb), 0.5); color: var(--bone); }
+#root .vm-bag-cats button.on {
+  color: var(--bone);
+  border-color: rgba(var(--gold-rgb), 0.75);
+  background: linear-gradient(90deg, rgba(var(--gold-rgb), 0.24), rgba(var(--gold-rgb), 0.05)), #1c1611;
+  box-shadow: inset 3px 0 0 var(--gold);
+}
+#root .vm-pack .vm-grid {
+  grid-template-columns: repeat(auto-fill, minmax(62px, 1fr));
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid rgba(var(--gold-rgb), 0.3);
+  border-radius: var(--r-sm);
+  background: linear-gradient(180deg, rgba(14, 11, 9, 0.85), rgba(8, 7, 6, 0.85));
+  box-shadow: inset 0 0 0 1px rgba(8, 6, 4, 0.9), inset 0 6px 18px rgba(var(--shade-rgb), 0.6);
+  overscroll-behavior: contain;
+}
+#root .vm-pack .vm-item { cursor: pointer; }
+#root .vm-pack .vm-detail {
+  align-items: stretch;
+  gap: 8px;
+  padding: 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid rgba(var(--gold-rgb), 0.35);
+  border-radius: var(--r-sm);
+  background: linear-gradient(180deg, #1f1914, #120f0c);
+  box-shadow: inset 0 0 0 1px rgba(8, 6, 4, 0.9);
+}
+#root .vm-detail-head { display: flex; align-items: center; gap: 10px; }
+#root .vm-detail-head h3 { line-height: 1.15; }
+#root .vm-detail-head .vm-rarity { margin: 2px 0 0; text-transform: capitalize; }
+#root .vm-detail-art {
+  flex: 0 0 auto;
+  padding: 6px;
+  border: 1px solid rgba(var(--gold-rgb), 0.45);
+  border-radius: var(--r-sm);
+  background: radial-gradient(circle at 50% 40%, rgba(var(--parch-rgb), 0.16), rgba(var(--shade-rgb), 0.3) 80%), #1c1712;
+  box-shadow: inset 0 0 0 2px rgba(12, 10, 8, 0.85);
+}
+#root .vm-detail-art svg { display: block; }
+#root .vm-detail-desc { color: var(--muted); font-style: italic; }
+#root .vm-detail-stats {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 3px 12px;
+  margin: 0;
+  padding: 8px 0;
+  border-top: 1px solid rgba(var(--gold-rgb), 0.2);
+  border-bottom: 1px solid rgba(var(--gold-rgb), 0.2);
+  font-size: var(--fs-small);
+}
+#root .vm-detail-stats dt { color: var(--muted); }
+#root .vm-detail-stats dd { margin: 0; color: var(--bone); text-align: right; font-variant-numeric: tabular-nums; }
+#root .vm-detail-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+#root .vm-detail-actions:empty { display: none; }
+#root .vm-detail-actions .vm-mbtn { flex: 1 1 0; min-height: 44px; }
+#root .vm-hot-pick-slot { min-width: 0; }
+#root .vm-bag-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(var(--gold-rgb), 0.25);
+  font-size: var(--fs-small);
+  color: var(--muted);
+}
+#root .vm-bag-foot .vm-mbtn { min-height: 40px; }
+#root .vm-weight { position: relative; min-width: 190px; padding-bottom: 8px; color: var(--bone); }
+#root .vm-weight b { font-family: var(--font-display); font-weight: 400; color: var(--gold); letter-spacing: 0.06em; margin-right: 4px; }
+#root .vm-weight::after, #root .vm-weight i { content: ""; position: absolute; left: 0; bottom: 0; height: 4px; border-radius: var(--r-xs); }
+#root .vm-weight::after { right: 0; background: rgba(0, 0, 0, 0.55); box-shadow: inset 0 0 0 1px rgba(var(--gold-rgb), 0.25); }
+#root .vm-weight i { z-index: 1; background: linear-gradient(90deg, #8a6424, var(--gold)); }
+#root .vm-weight.over { color: #e08a6e; }
+#root .vm-weight.over i { background: linear-gradient(90deg, #7a2c1c, #d2553a); }
+#root .vm-crowns { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; color: var(--gold); font-family: var(--font-display); font-size: var(--fs-body); }
+#root .vm-gear-tab {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: 16px;
+  align-content: start;
+}
+#root .vm-gear-tab .vm-slots { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+#root .vm-gear-tab .vm-gslot { min-height: 104px; padding: 8px 6px; align-content: start; }
+#root .vm-gear-tab .vm-gslot > span { font-size: var(--fs-micro); color: var(--muted); text-align: center; line-height: 1.2; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+#root .vm-gear-tab .vm-empty { width: 36px; height: 36px; }
+#root .vm-gear-tab .vm-stats { gap: 6px; padding: 12px; font-size: var(--fs-body); border: 1px solid rgba(var(--gold-rgb), 0.3); border-radius: var(--r-sm); background: linear-gradient(180deg, #1f1914, #120f0c); align-content: start; }
+/* short landscape phones: a narrow rail, smaller panel, footer in one line */
+@media (orientation: landscape) and (max-height: 480px) {
+  #root .vm-pack { grid-template-columns: 128px minmax(0, 1fr) 200px; gap: 8px; }
+  #root .vm-bag-cats button { min-height: 34px; padding: 0 6px; gap: 6px; grid-template-columns: 20px 1fr auto; }
+  #root .vm-bag-cats button > svg { width: 18px; height: 18px; }
+  #root .vm-pack .vm-grid { grid-template-columns: repeat(auto-fill, minmax(50px, 1fr)); padding: 6px; }
+  #root .vm-pack .vm-detail { padding: 8px; }
+  #root .vm-detail-art svg { width: 40px; height: 40px; }
+  #root .vm-bag-foot { padding-top: 4px; gap: 4px 12px; }
+  #root .vm-gear-tab .vm-gslot { min-height: 84px; }
+}
+/* portrait phones: categories become a strip, the grid fills, the item panel sits below */
+@media (orientation: portrait) {
+  #root .vm-pack { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; gap: 8px; }
+  #root .vm-bag-cats { flex-direction: row; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+  #root .vm-bag-cats button { flex: 0 0 auto; grid-template-columns: 20px auto auto; min-height: 40px; }
+  #root .vm-pack .vm-grid { grid-template-columns: repeat(auto-fill, minmax(54px, 1fr)); }
+  #root .vm-pack .vm-detail { max-height: 38vh; }
+  #root .vm-gear-tab { grid-template-columns: minmax(0, 1fr); }
+  #root .vm-crowns { margin-left: 0; }
+}
+/* slice 2 polish: icon tabs (only the open one boxed) and a centred item plate, as in the reference */
+#root .vm-pack-tabs { gap: 2px; border-bottom: 1px solid rgba(var(--gold-rgb), 0.22); padding-bottom: 6px; }
+#root .vm-pack-tabs button {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border-color: transparent;
+  background: transparent;
+  text-transform: uppercase;
+  font-size: var(--fs-small);
+  letter-spacing: 0.1em;
+}
+#root .vm-pack-tabs button > svg { flex: 0 0 auto; color: rgba(var(--gold-rgb), 0.8); }
+#root .vm-pack-tabs button:hover { color: var(--bone); }
+#root .vm-pack-tabs button.on {
+  border-color: rgba(var(--gold-rgb), 0.7);
+  background: linear-gradient(180deg, rgba(var(--gold-rgb), 0.22), rgba(var(--gold-rgb), 0.06)), #1c1611;
+  box-shadow: inset 0 0 0 1px rgba(8, 6, 4, 0.8), 0 0 10px rgba(var(--gold-rgb), 0.18);
+}
+#root .vm-pack-tabs button.on > svg { color: var(--gold); }
+#root .vm-detail-head { flex-direction: column; text-align: center; gap: 6px; }
+#root .vm-detail-art { padding: 10px 26px; background: radial-gradient(ellipse at 50% 45%, rgba(var(--gold-rgb), 0.22), rgba(var(--shade-rgb), 0.2) 70%), #17120e; }
+#root .vm-detail-head h3 { font-variant: small-caps; letter-spacing: 0.04em; }
+@media (orientation: landscape) and (max-height: 480px) {
+  #root .vm-detail-head { flex-direction: row; text-align: left; }
+  #root .vm-detail-art { padding: 4px; }
+  #root .vm-pack-tabs button { padding: 0 8px; gap: 5px; }
+}
+@media (orientation: portrait) {
+  #root .vm-detail-head { flex-direction: row; text-align: left; }
+  #root .vm-detail-art { padding: 4px 8px; }
+  #root .vm-detail-art svg { width: 48px; height: 48px; }
+  #root .vm-pack-tabs button { padding: 0 8px; }
+}
+/* 568-wide phones: the item plate narrows so the pockets keep three columns */
+@media (orientation: landscape) and (max-width: 640px) {
+  #root .vm-pack { grid-template-columns: 108px minmax(0, 1fr) 176px; }
+  #root .vm-bag-cats button em { display: none; }
+  #root .vm-bag-cats button { grid-template-columns: 18px 1fr; }
+  #root .vm-bag-foot .vm-weight { min-width: 150px; }
+}
+#root .vm-panel.bag .vm-panel-head > .vm-pack-tabs { flex: 1 1 auto; min-width: 0; }
+@media (orientation: portrait) and (max-width: 560px) {
+  #root .vm-pack-tabs { justify-content: space-between; }
+  #root .vm-pack-tabs button { min-width: 44px; justify-content: center; }
+  #root .vm-pack-tabs button:not(.on) .vm-tab-label {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }
+  #root .vm-pack-tabs button:not(.on) > svg { width: 22px; height: 22px; }
+}
+/* narrow screens: every tab is an icon (names stay for screen readers); the open one is boxed */
+@media (orientation: portrait) and (max-width: 560px), (orientation: landscape) and (max-width: 640px) {
+  #root .vm-pack-tabs { justify-content: space-between; }
+  #root .vm-pack-tabs button { min-width: 44px; padding: 0 8px; justify-content: center; }
+  #root .vm-pack-tabs .vm-tab-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  #root .vm-pack-tabs button > svg { width: 22px; height: 22px; }
+}
+@media (orientation: landscape) and (max-height: 360px) {
+  #root .vm-pack-tabs button { min-height: 38px; }
+  #root .vm-pack-tabs { padding-bottom: 4px; }
+  #root .vm-bag-foot { flex-wrap: nowrap; gap: 10px; white-space: nowrap; }
+  #root .vm-bag-foot .vm-weight { min-width: 96px; }
+  #root .vm-bag-foot .vm-weight b { display: none; }
+  #root .vm-bag-foot .vm-mbtn { min-height: 36px; padding: 0 10px; }
+}
+#root .vm-gear-tab .vm-gslot { min-height: 128px; gap: 6px; }
+#root .vm-gear-tab .vm-gslot svg { width: 48px; height: 48px; }
+#root .vm-gear-tab .vm-empty { width: 48px; height: 48px; }
+#root .vm-gear-tab .vm-stats span { padding-bottom: 6px; border-bottom: 1px solid rgba(var(--gold-rgb), 0.12); }
+@media (orientation: landscape) and (max-height: 480px) {
+  #root .vm-gear-tab .vm-gslot { min-height: 84px; }
+  #root .vm-gear-tab .vm-gslot svg, #root .vm-gear-tab .vm-empty { width: 32px; height: 32px; }
+  #root .vm-gear-tab .vm-stats { font-size: var(--fs-small); padding: 8px; gap: 3px; }
+}

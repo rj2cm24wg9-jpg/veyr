@@ -16,7 +16,7 @@ const count = async (id) => (await V("state")).items.filter((s) => s.startsWith(
 const meter = () => page.locator(".vm-vitals .vm-vbar.food");
 const openBag = async (tab) => {
   await page.getByRole("button", { name: "Bag", exact: true }).evaluate((e) => e.click());
-  await page.locator(".vm-tabs").getByRole("button", { name: tab === "craft" ? /^Craft/ : /^Bag$/ }).first().evaluate((e) => e.click());
+  await page.locator(".vm-tabs").getByRole("button", { name: tab === "craft" ? /^Craft/ : /^Backpack$/ }).first().evaluate((e) => e.click());
 };
 try {
   await enter("Hunger Check");
@@ -87,7 +87,7 @@ try {
   console.log("HEADLESS: cooked Roast Meat at the campfire (one raw meat used)");
 
   // 5. eat the roast: exactly one taken, the meter rises by the cooked value (much more than raw)
-  await page.locator(".vm-tabs").getByRole("button", { name: /^Bag$/ }).first().evaluate((e) => e.click());
+  await page.locator(".vm-tabs").getByRole("button", { name: /^Backpack$/ }).first().evaluate((e) => e.click());
   await page.getByRole("button", { name: "Roast Meat", exact: true }).evaluate((e) => e.click());
   await page.getByText("Food: fills hunger by 28").waitFor();
   const preMeal = (await V("hungerTest")).hunger;

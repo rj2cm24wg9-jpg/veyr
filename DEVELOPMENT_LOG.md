@@ -1,5 +1,13 @@
 # Development log
 
+## CH2-08: the Green Gate's road names what it waits on (18 Dec)
+
+- A veteran of Chapter I in a fresh world, headed for the Wasteland from Hearthfen, was marked at the shut Kingsroad door with nothing to say why: the Green Gate's flag waits on this world's Cookie, and `heldOnWay()` only knew doors held by a boss or a mob.
+- `heldOnWay()` in `Game.ts` now follows what a shut door waits on, flag to flag: the Kingsroad door waits on the Green Gate, the Gate on Cookie. Cookie standing: "Defeat Evil Toy Penguin Caller Cookie", marked at her. Cookie down: "Open the way", marked at the Green Gate. Both say the barricade's reason and the land beyond.
+- Not fixed, needs the server: the causeway opens only when someone takes The Causeway (`startFlag`), and `vm_world_flag` refuses it otherwise, so a veteran who finished that quest can never open it in a fresh world. That wants a migration (for instance: a character who has finished `q_causeway` may set the flag) and waits for Charlie.
+- `scripts/chapter2-flow.mjs`: the visitor reads both beats in Hearthfen before the Finlay checks; after Bram it faces each other boss no quest names (Stevie, since #141) before "The Grave King is dust".
+- Checked: see the commit's run.
+
 ## CH2-07: a hunt's marker leads back after a fall far away (18 Dec)
 
 - Found by falling on the ash road during "Lay the road's dead to rest" without having rested at Caldus's camp: the player wakes in Hearthfen, five lands from the Wasteland, and the hunt showed no marker at all (the marker looked for living quarry in the current land only).

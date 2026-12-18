@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### The Green Gate's road says what it waits on
+
+- In a world where the Green Gate is still shut, a quest that leads east from Hearthfen now tells you what holds it: defeat Cookie in the castle first, then open the Gate. Before, the marker sat on the barricade without saying why.
+
 ### Fall far from a hunt, and the marker still leads back
 
 - If you fall and wake lands away from the foes a quest asks you to hunt (Caldus's skeletons, say, after a fall before resting at his camp), the quest marker now points at the way back to where they walk, door by door. Before, it showed nothing until you were back in their land.

@@ -58,6 +58,21 @@ try {
     const v = await newPlayer(session, "Visitor");
     await stack.dev("story", { char: v.char, done: QUESTS.filter((q) => !CH2.has(q.id)).map((q) => q.id), xp: 200000 });
     await v.V("refresh");
+    // in Hearthfen the first shut door is the Green Gate's road, and the Gate waits on this world's Cookie
+    const vflag = async (f) => { await stack.dev("flag", { world: (await v.net()).world, flag: f }); await v.V("beat"); };
+    await v.teleport("over", -7, -11);
+    const reads = async (re, near, what) => {
+      let o;
+      const ok = await until(async () => { o = await v.V("objective"); return re.test(o.text) && o.at && (!near || Math.hypot(o.at.x - near.x, o.at.z - near.z) < 8); }, { timeout: 45000, every: 250 });
+      assert.ok(ok, `${what}: objective is "${o?.text} | ${o?.sub}" at ${JSON.stringify(o?.at)}`);
+      assert.match(o.sub, /Castellan Voss's barricade\. .*Beyond it: The Undead Wasteland/);
+      log(what, "→", line(o));
+    };
+    await reads(/^Defeat Evil Toy Penguin Caller Cookie$/, null, "a veteran in a fresh world, in Hearthfen");
+    if (process.env.CH2_SHOTS) { await v.frames(60); await v.page.screenshot({ path: `${process.env.CH2_SHOTS}/gate-waits-on-cookie.png` }); }
+    await vflag("cookie");
+    await reads(/^Open the way$/, { x: 106, z: 0 } /* layout.ts GATE */, "with Cookie down, the Green Gate");
+    await vflag("gate");
     await v.teleport("mire", 0, 0);
     const held = async (what, near) => {
       let o;

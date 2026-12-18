@@ -1842,9 +1842,15 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const door = routeTo(land).find((d) => d.flag && !worldFlags[d.flag]);
     if (!door?.flag) return o;
     const why = `${door.shut ?? "The way is shut."} Beyond it: ${ZONES[land].name}.`;
-    const boss = Object.values(BOSSES).find((b) => b.flag === door.flag);
-    if (boss) return { text: `Defeat ${boss.name.split(",")[0]}`, sub: why, at: stepTarget({ k: "boss", boss: boss.id, text: "", sub: "" }) };
-    if (WORLD_FLAGS.some((r) => r.flag === door.flag && r.needsMob)) return { text: "Open the way", sub: why, at: stepTarget({ k: "flag", flag: door.flag, text: "", sub: "" }) };
+    // follow what the door waits on: a boss that holds it, or a flag that waits on another (the Green Gate on Cookie)
+    for (let f: string | undefined = door.flag, n = 0; f && n < 4; n++) {
+      const boss = Object.values(BOSSES).find((b) => b.flag === f);
+      if (boss) return { text: `Defeat ${boss.name.split(",")[0]}`, sub: why, at: stepTarget({ k: "boss", boss: boss.id, text: "", sub: "" }) };
+      const rule = WORLD_FLAGS.find((r) => r.flag === f);
+      if (!rule) break;
+      if (rule.needsFlag && !worldFlags[rule.needsFlag]) { f = rule.needsFlag; continue; }
+      return { text: "Open the way", sub: why, at: stepTarget({ k: "flag", flag: f, text: "", sub: "" }) };
+    }
     return o;
   }
 

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### The realm keeps Ember-Touched, Trail-Counted and Deadeye (MARKS-02)
+
+- In a realm, the three newest Marks are now counted by the realm, as the others are, instead of by the device alone. Foes burned by Ember and arrows landed are reported as they happen, at most once every 0.3 s each, so they do not crowd out a parry or a roll. A gather by hand counts only once the realm has granted it, and only once per gather.
+- Nothing earned is lost. A character synced before this hands its burns, gathers and arrows over once, taken only where they are higher than the realm's own. An older game client is not mistaken for that hand-over. On a realm still running older SQL, the device's own counts stand as before.
+- Live realms need `web/server/migrations/MARKS-02_realm_marks.sql` (generated, safe to run twice).
+
 ### Hand-ins point at where to get more
 
 - While a quest asks you to bring something and the bag is still short, the objective marker now points at the nearest place in the land you are in to get more: a vein or plant that gives it, or a foe that drops it (zombies for Caldus's tallow, the dead for grave dust, copper veins for Mara). With enough in the bag it points at the one who asked, as before. Where nothing nearby gives it, the marker stays on them.

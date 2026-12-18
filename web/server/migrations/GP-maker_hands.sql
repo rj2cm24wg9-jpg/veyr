@@ -112,7 +112,7 @@ begin
     'level', v_l, 'xp', v_c.xp, 'xp_lo', v_lo, 'xp_hi', coalesce((v_lx->>v_l)::int, v_lo),
     'crowns', vm_count(p_char, 'coin_crown'), 'kill_counts', v_c.kill_counts, 'quests', v_c.quests,
     'crafts', v_c.crafts, 'talents', vm_talents_clean(v_c.talents, v_l), 'marks', vm_marks_json(p_char),
-    'prog_synced', v_c.prog_synced, 'weapon', coalesce(v_w, 'Fists'), 'items', vm_items_json(p_char),
+    'prog_synced', v_c.prog_synced and coalesce((v_c.marks->>'dev')::boolean, false), 'weapon', coalesce(v_w, 'Fists'), 'items', vm_items_json(p_char),
     'last_world', v_c.last_world, 'place', v_place);
 end $$;
 

@@ -29,7 +29,7 @@ import { CLEAR, CLIMATE, fixedWeather, lightningGap, stepToward, weatherAt, weat
 import * as THREE from "three";
 import { CACHE_DEFS, CACHES, DESCRIPTIONS, ITEMS, MOB_SPAWNS, MORE_LINES, RECIPES, SET_BONUS, SPEEDS, TRADES, type ItemDef } from "./content";
 import { BASE_RECIPES, MODIFIERS, moddedName } from "./data/items.ts";
-import { WORLD_FLAGS, nodeTool } from "./data/world.ts";
+import { WORLD_FLAGS, lootKinds, nodeTool } from "./data/world.ts";
 import { BOSSES, type BossDef } from "./data/bosses.ts";
 import { buriedProgress, resolveKillerName, resolveWakeTarget, type BuriedProgress, type WakeKind } from "./data/death.ts";
 import { LEVEL_XP, armourCut, levelOf, statsFor } from "./data/progression.ts";
@@ -1815,6 +1815,28 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         }
       }
       return best ? new THREE.Vector3(best.x, 0, best.z) : null;
+    }
+    // a hand-in still short points at the nearest place in this land to get more (a node, or a foe that drops it);
+    // with none here, or once the bag has enough, it points at the one who wants it
+    if (step.k === "give" && step.item) {
+      const want = step.item.split("|");
+      const have = want.reduce((n, x) => Math.max(n, countOf(items, x)), 0);
+      if (have < (step.n ?? 1)) {
+        const kinds = lootKinds(step.item);
+        let best: { x: number; z: number } | null = null;
+        let bd = 1e9;
+        const near = (x: number, z: number) => {
+          const d = Math.hypot(x - P.x, z - P.z);
+          if (d < bd) {
+            bd = d;
+            best = { x, z };
+          }
+        };
+        for (const nd of zones.get(P.zone)?.nodes ?? []) if (!nd.seam && want.includes(nd.item) && nodeLeft(nd) > 0) near(nd.x, nd.z);
+        for (const m of mobs) if (m.alive && m.zone === P.zone && kinds.includes(m.kind)) near(m.x, m.z);
+        const got = best as { x: number; z: number } | null;
+        if (got) return new THREE.Vector3(got.x, 0, got.z);
+      }
     }
     if (step.npc) {
       const n = npcs.find((x) => x.def.id === step.npc);

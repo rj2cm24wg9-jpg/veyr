@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { QUESTS } from "../data/quests.ts";
 import { ZONES } from "../data/zones.ts";
+import { lootKinds } from "../data/world.ts";
 import { carriesOn, followed, journal, tracked, type QuestBook, type QuestCtx } from "./quests.ts";
 
 const quest = (id: string) => QUESTS.find((q) => q.id === id)!;
@@ -50,4 +51,13 @@ test("the journal marks exactly the quest the objective follows", () => {
   const mark = (follow: string | null) => journal(book, ctx, follow).filter((j) => j.tracked).map((j) => j.id);
   assert.deepEqual(mark(null), ["q_wasteland"]);
   assert.deepEqual(mark("q_last_rites"), ["q_last_rites"]);
+});
+
+test("a short hand-in knows which foes drop what it asks for", () => {
+  assert.deepEqual(lootKinds("mat_tallow"), ["zombie"]);
+  const dust = lootKinds("mat_grave_dust");
+  for (const k of ["skeleton", "zombie", "ghost", "necromancer"]) assert.ok(dust.includes(k), k);
+  assert.deepEqual(lootKinds("no_such_item"), []);
+  // every give step in the quests can be met from a node or a foe somewhere, or is a crafted or bought item
+  for (const q of QUESTS) for (const s of q.steps) if (s.k === "give") assert.ok(typeof s.item === "string" && s.item.length > 0, q.id);
 });

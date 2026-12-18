@@ -11,7 +11,7 @@ import { BOSSES, bossHp } from "../src/game/data/bosses.ts";
 import { BASE_STATIONS, BASE_STATION_REACH } from "../src/game/data/base-stations.ts";
 import { BASE_ITEMS, BASE_RECIPES, ITEMS, PLAY_ITEMS, RECIPES } from "../src/game/data/items.ts";
 import { SELL_RATE } from "../src/game/data/shops.ts";
-import { BUILD, BUILD_LIMIT, GRID_Z, PLOT, WORLD_BOUNDS, emptyHomestead, pieceKey, piecePoint, placementIssue } from "../src/game/systems/homestead.ts";
+import { BUILD, BUILD_LIMIT, CHEST_STACK, GRID_Z, PLOT, WORLD_BOUNDS, emptyHomestead, pieceKey, piecePoint, placementIssue } from "../src/game/systems/homestead.ts";
 import { MARKS, makerHeal, makerPct, markRank } from "../src/game/data/marks.ts";
 import { ORES, SEAMS, seamDrops } from "../src/game/data/mining.ts";
 import { LEVEL_CAP, LEVEL_XP, MOB_XP, levelOf, statsFor } from "../src/game/data/progression.ts";
@@ -2784,7 +2784,9 @@ test("GP-homesteads J2-1: the seeded homestead content equals the TypeScript dat
   const save = readFileSync(new URL("../src/net/homestead-save.ts", import.meta.url), "utf8");
   assert.match(save, /WORLD_BOUNDS\.minX/, "world bounds as in homestead-save.ts");
   assert.match(save, /PLOT\.reach/, "plot reach as in homestead-save.ts");
-  assert.match(save, /slot\.n >= 99\b/, "99 per chest stack as in homestead-save.ts");
+  // the chest's per-slot limit is named in systems/homestead.ts now, and agrees with vm_home_stock's check
+  assert.equal(CHEST_STACK, 99, "99 per chest stack");
+  assert.match(readFileSync(new URL("./schema.sql", import.meta.url), "utf8"), new RegExp(`n int not null check \\(n between 1 and ${CHEST_STACK}\\)`), "vm_home_stock holds the same");
 });
 
 test("GP-homesteads J2-1: town crafting never matches a homestead recipe", async () => {

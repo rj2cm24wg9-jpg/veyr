@@ -119,7 +119,7 @@ export async function changeHomestead(db: Transaction, char: string, actor: { x:
       if (stack.equipped) throw new Error("Take it off before storing it.");
       if (def.soulbound || def.kind === "key") throw new Error("Key items and heirlooms stay with you.");
       if (stack.count < n) throw new Error(`You carry only ${stack.count}.`);
-      const next = chestPut(stock, slots, action.id, stack.mod ?? null, n, def.stack);
+      const next = chestPut(stock, slots, action.id, stack.mod ?? null, n);
       if (!next) throw new Error(`No room in this chest (${stock.length}/${slots} slots).`);
       await db.query("select vm_take_item($1, $2, $3, $4)", [char, action.id, n, stack.uid]);
       plot.chests[key] = next;

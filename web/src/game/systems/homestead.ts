@@ -170,7 +170,7 @@ export const pieceKinds = () => Object.keys(BUILD);
  */
 export type Piece = { kind: PieceKind; i: number; j: number; turn: number; tier?: number; x?: number; z?: number };
 export const pieceTier = (p: Piece) => p.tier ?? 1;
-/** One chest slot: up to the item's own stack size (old saves may hold more in one slot, and keep it). A modified weapon or armour piece keeps its modifier. */
+/** One chest slot: one kind, up to CHEST_STACK. A modified weapon or armour piece keeps its modifier, in a slot of its own. */
 export type Stock = { id: string; n: number; mod?: string };
 export type Homestead = { pieces: Piece[]; chests: Record<string, Stock[]>; bed: string | null };
 export type BuildAction =
@@ -367,32 +367,23 @@ export function readHomestead(value: unknown): Homestead {
 
 const sameKind = (s: Stock, id: string, mod: string | null | undefined) => s.id === id && (s.mod ?? null) === (mod ?? null);
 
-/** How many of an item (with this modifier) a chest can still take: topping up its part-filled slots, then its empty ones. */
-export function chestRoom(stock: readonly Stock[], slots: number, id: string, mod: string | null | undefined, size: number): number {
-  const per = Math.max(1, size);
-  let top = 0;
-  for (const s of stock) if (sameKind(s, id, mod) && s.n < per) top += per - s.n;
-  return top + Math.max(0, slots - stock.length) * per;
+/** Most of one kind a chest slot holds; one slot per kind (and per modifier), as vm_home_stock's check (n between 1 and 99) has it. */
+export const CHEST_STACK = 99;
+
+/** How many of an item (with this modifier) a chest can still take: the rest of its slot, or a whole slot if one is free. */
+export function chestRoom(stock: readonly Stock[], slots: number, id: string, mod: string | null | undefined): number {
+  const slot = stock.find((s) => sameKind(s, id, mod));
+  if (slot) return Math.max(0, CHEST_STACK - slot.n);
+  return stock.length < slots ? CHEST_STACK : 0;
 }
 
 /** Stores n, whole or not at all: null when the chest has no room for all of them. Never mutates the input. */
-export function chestPut(stock: readonly Stock[], slots: number, id: string, mod: string | null | undefined, n: number, size: number): Stock[] | null {
-  if (!Number.isSafeInteger(n) || n < 1 || chestRoom(stock, slots, id, mod, size) < n) return null;
-  const per = Math.max(1, size);
+export function chestPut(stock: readonly Stock[], slots: number, id: string, mod: string | null | undefined, n: number): Stock[] | null {
+  if (!Number.isSafeInteger(n) || n < 1 || chestRoom(stock, slots, id, mod) < n) return null;
   const next = stock.map((s) => ({ ...s }));
-  let left = n;
-  for (const s of next) {
-    if (left <= 0) break;
-    if (!sameKind(s, id, mod) || s.n >= per) continue;
-    const take = Math.min(per - s.n, left);
-    s.n += take;
-    left -= take;
-  }
-  while (left > 0) {
-    const take = Math.min(per, left);
-    next.push(mod ? { id, n: take, mod } : { id, n: take });
-    left -= take;
-  }
+  const slot = next.find((s) => sameKind(s, id, mod));
+  if (slot) slot.n += n;
+  else next.push(mod ? { id, n, mod } : { id, n });
   return next;
 }
 
@@ -401,13 +392,14 @@ export function chestCount(stock: readonly Stock[], id: string, mod?: string | n
   return stock.reduce((n, s) => n + (sameKind(s, id, mod) ? s.n : 0), 0);
 }
 
-/** Takes n back out, whole or not at all: null when the chest holds fewer. Part-filled slots empty first. Never mutates the input. */
+/** Takes n back out, whole or not at all: null when the chest holds fewer. Never mutates the input. */
 export function chestTake(stock: readonly Stock[], id: string, mod: string | null | undefined, n: number): Stock[] | null {
   if (!Number.isSafeInteger(n) || n < 1 || chestCount(stock, id, mod) < n) return null;
   const next = stock.map((s) => ({ ...s }));
   let left = n;
-  for (const s of [...next].filter((q) => sameKind(q, id, mod)).sort((a, b) => a.n - b.n)) {
+  for (const s of next) {
     if (left <= 0) break;
+    if (!sameKind(s, id, mod)) continue;
     const take = Math.min(s.n, left);
     s.n -= take;
     left -= take;

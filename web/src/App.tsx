@@ -8,6 +8,9 @@ import { RANK_NAMES } from "./game/data/marks";
 import { Controls } from "./ui/Controls";
 import { Bindings } from "./ui/Bindings";
 import { HUD_TEXT_LABEL, HUD_TEXT_SIZES, hudText, setHudText, type HudTextSize } from "./ui/hudText";
+import { CraftGlyph, Portrait, QuestTracker } from "./ui/HudParts";
+import { clockLabel } from "./ui/hudClock";
+import { REF_LAYOUT, useMedia } from "./ui/useMedia";
 import { Hotbar } from "./ui/Hotbar";
 import { ZoneLoading } from "./ui/ZoneLoading";
 import { Homestead } from "./ui/Homestead";
@@ -478,14 +481,14 @@ function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "No class
 
 function Compass({ hud }: { hud: Hud }) {
   const span = Math.PI * 0.9;
-  const marks = useMemo(() => [["N", 0], ["E", Math.PI / 2], ["S", Math.PI], ["W", -Math.PI / 2]] as const, []);
+  const marks = useMemo(() => ["N", "NE", "E", "SE", "S", "SW", "W", "NW"].map((l, i) => [l, i < 5 ? (i * Math.PI) / 4 : ((i - 8) * Math.PI) / 4] as const), []);
   return (
     <div className="vm-compass">
       {marks.map(([l, a]) => {
         const rel = Math.atan2(Math.sin(a - hud.camYaw), Math.cos(a - hud.camYaw));
         if (Math.abs(rel) > span / 2) return null;
         return (
-          <span key={l} className="vm-cmark" style={{ left: `${50 + (rel / span) * 100}%` }}>
+          <span key={l} className={`vm-cmark${l.length > 1 ? " minor" : l === "N" ? " north" : ""}`} style={{ left: `${50 + (rel / span) * 100}%` }}>
             {l}
           </span>
         );
@@ -580,6 +583,8 @@ function Minimap({ hud, onOpen }: { hud: Hud; onOpen: () => void }) {
   return (
     <button type="button" className={`vm-minimap-button${hud.prompt ? " is-prompt" : ""}`} aria-label="Minimap. Open the map" onClick={onOpen}>
       <canvas ref={ref} className="vm-minimap" aria-hidden="true" />
+      {hud.place && <span className="vm-mini-place" aria-hidden="true">{hud.place}</span>}
+      <span className="vm-mini-clock" aria-hidden="true">{clockLabel(hud.hour, hud.online && !hud.online.solo ? hud.online.day : 0)}</span>
     </button>
   );
 }
@@ -596,7 +601,7 @@ function Bar({ v, max, kind, label, aria }: { v: number; max: number; kind: stri
   );
 }
 
-function Play({ api, hud }: { api: GameApi; hud: Hud }) {
+export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
   const [toast, setToast] = useState("");
   const [title, setTitle] = useState<{ a: string; b: string; at: number; boss: boolean } | null>(null);
   useEffect(() => {
@@ -635,6 +640,8 @@ function Play({ api, hud }: { api: GameApi; hud: Hud }) {
   const low = hud.hp / hud.maxHp < 0.3;
   const showControls = hud.mode === "play";
   const hasParty = !!hud.online && !hud.online.solo;
+  const ref = useMedia(REF_LAYOUT);
+  const tracker = hud.objective ? <QuestTracker title={hud.objective} sub={hud.objectiveSub} /> : null;
   return (
     <>
       <div className={`vm-vignette ${hurt ? "hurt" : ""} ${low ? "low" : ""}`} />
@@ -643,9 +650,12 @@ function Play({ api, hud }: { api: GameApi; hud: Hud }) {
       {showControls && hud.home && <Homestead api={api} home={hud.home} pad={hud.pad} />}
       <div className="vm-hud">
         <div className="vm-vitals">
-          <div className="vm-name">
-            {hud.name}
-            <span className="vm-lvl">Lv {hud.level}</span>
+          <div className="vm-id">
+            <Portrait />
+            <div className="vm-name">
+              <span className="vm-name-text">{hud.name}</span>
+              <span className="vm-lvl">Lv {hud.level}</span>
+            </div>
           </div>
           <Bar v={hud.hp} max={hud.maxHp} kind="hp" label="HP" />
           <Bar v={hud.stam} max={hud.maxStam} kind="stam" label="ST" />
@@ -664,6 +674,7 @@ function Play({ api, hud }: { api: GameApi; hud: Hud }) {
             <em className="vm-crowns">{hud.crowns}<ItemIcon id="coin_crown" size={16} /></em>
           </div>
           {hud.online && !hud.online.solo && <Party hud={hud} />}
+          {ref && !hud.boss && tracker}
         </div>
         {hud.boss ? (
           <div className={`vm-boss${hasParty ? " has-party" : ""}`}>
@@ -678,12 +689,7 @@ function Play({ api, hud }: { api: GameApi; hud: Hud }) {
         ) : (
           <div className={`vm-top${hasParty ? " has-party" : ""}${hud.home?.building ? " is-building" : ""}`}>
             <Compass hud={hud} />
-            {hud.objective && (
-              <div className="vm-objective">
-                <b>{hud.objective}</b>
-                <span>{hud.objectiveSub}</span>
-              </div>
-            )}
+            {!ref && tracker}
             {title && !title.boss && title.a && (
               <div className="vm-place" key={title.at} role="status">
                 <b>{title.a}</b>
@@ -701,6 +707,11 @@ function Play({ api, hud }: { api: GameApi; hud: Hud }) {
           {hud.online && (
             <button className="vm-icon" onClick={() => api.journal()} aria-label="Journal">
               <Glyph name="book" size={24} />
+            </button>
+          )}
+          {showControls && (
+            <button className="vm-icon vm-nav-craft" onClick={() => { bagTabHint.current = "craft"; api.press("bag"); }} aria-label="Crafting">
+              <CraftGlyph size={24} />
             </button>
           )}
           <button className="vm-icon" onClick={() => api.press("bag")} aria-label="Bag">
@@ -840,8 +851,15 @@ function WorldCodeRow({ hud }: { hud: Hud }) {
   );
 }
 
+/** Set by the HUD's crafting button just before it opens the bag, so the bag opens on that tab; read once. */
+const bagTabHint: { current: "bag" | "craft" | null } = { current: null };
+
 function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
-  const [tab, setTab] = useState<"bag" | "craft">(hud.station !== "hand" ? "craft" : "bag");
+  const [tab, setTab] = useState<"bag" | "craft">(() => {
+    const hint = bagTabHint.current;
+    bagTabHint.current = null;
+    return hint ?? (hud.station !== "hand" ? "craft" : "bag");
+  });
   const [sel, setSel] = useState<string | null>(null);
   const items = hud.items.filter((i) => i.id !== "arm_cloth");
   const selected = items.find((i) => i.uid === sel) ?? null;
@@ -1356,7 +1374,8 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
         {tab === "quests" && <div className="vm-journal vm-scroll">
           {live.length === 0 && <p className="vm-sub">No open quests. People in towns have work; talk to them.</p>}
           {live.map((j) => (
-            <div key={j.id} className={`vm-quest ${j.main ? "main" : ""}`}>
+            <div key={j.id} className={`vm-quest ${j.main ? "main" : ""} ${j.tracked ? "tracked" : ""}`}>
+              <button className="vm-quest-follow" aria-pressed={j.tracked} onClick={() => api.follow(j.id)}>{j.tracked ? "Following" : "Follow"}</button>
               <b>{j.name}{j.shared && <em> · Party mission</em>}</b>
               <span>
                 {j.step} {j.progress && <em>{j.progress}</em>}

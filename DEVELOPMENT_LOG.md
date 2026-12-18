@@ -1,5 +1,19 @@
 # Development log
 
+## Combat flags accepted: poise, hit reactions, riposte (17 Dec)
+
+- PR #126 turned `poise` and `reacts` on for everyone (`ACCEPTED` in `web/src/ui/flags.ts`); this change adds `riposte` (CB-04). A stored `veyrmarch.ff.<name>` = "0" turns one off on a device.
+- Player-visible: poise bars and staggers, hit flinches, boss poise and Bram's heartwood phase (#126); a parry opens a 0.8 s riposte (next light blow ×2 sword, ×1.6 other families) and a guard broken at 0 stamina staggers the player for 0.9 s (this change). No numbers changed.
+- Tested: `npx tsc --noEmit`, `npm test`, `npm run build`, and CI (core, benchmark, MP-T0). `flags.test.ts` pins the default and the off switch.
+- Not tested: no hand play-through of a parry or a boss stagger in the live build; no before/after screenshots (behaviour, not visuals).
+
+## CH2-02: follow a quest from the Journal (17 Dec)
+
+- Found by the Chapter II play-through: Caldus gives four side quests beside the main one, but `tracked()` always returned the main quest, so side work had no objective line or marker.
+- `followed()` and a `follow` argument on `tracked()`/`journal()` (`systems/quests.ts`); `followQuest` in `Game.ts`, kept in localStorage as `veyrmarch.follow.<charId>` like the hotbar (not sent to the realm); `api.follow(id)`; a Follow/Following button on each live Journal row (`App.tsx`, `styles.css`, 44 px target). A followed quest speaks before the starter path.
+- `scripts/chapter2-flow.mjs` takes Last Rites, follows it with the real Journal buttons, fells a zombie (1/5 on the objective), unfollows, and carries on down the main road: 8 beats.
+- Checked: 1537 tests, 0 fail; tsc; build; chapter2-flow 8 beats; starter-flow 13 beats; Journal looked at 844x390.
+
 ## CH2-01: the Wasteland's opening and the bone gate marker (17 Dec)
 
 - Found by playing Chapter II on the local realm (`web/scripts/chapter2-flow.mjs`, new): a character with Chapter I done goes down from the Keep and follows the objective to the Grave King's door.

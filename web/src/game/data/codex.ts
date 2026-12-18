@@ -75,6 +75,8 @@ export type Codex = {
   em?: number;
   /** things gathered by hand from the land (the Trail-Counted mark) */
   ga?: number;
+  /** arrows this character has landed on foes (the Deadeye mark) */
+  bo?: number;
   /** Techniques held in focus (see data/disciplines.ts) */
   fo?: string[];
   /** Techniques already announced as open */

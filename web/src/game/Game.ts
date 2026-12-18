@@ -35,7 +35,7 @@ import { buriedProgress, resolveKillerName, resolveWakeTarget, type BuriedProgre
 import { LEVEL_XP, armourCut, levelOf, statsFor } from "./data/progression.ts";
 import { QUEST_BY_ID, type QuestStep } from "./data/quests.ts";
 import { SELL_RATE, SHOPS } from "./data/shops.ts";
-import { autoStarts, carriesOn, hostedQuestCatalogue, isActive, isDone, journal, levelWarning, nextWork, npcBusiness, questOpen, readyToStep, tracked, type JournalEntry, type QuestBook, type QuestCtx } from "./systems/quests.ts";
+import { autoStarts, carriesOn, followed, hostedQuestCatalogue, isActive, isDone, journal, levelWarning, nextWork, npcBusiness, questOpen, readyToStep, tracked, type JournalEntry, type QuestBook, type QuestCtx } from "./systems/quests.ts";
 import { HEAL_FULL, LOAD_LIMIT, addItem, canMine, chopSeconds, consume, countOf, craftList, equip, equipped, gatherFits, gateOpen, holdsEdge, grantUniques, isHeal, item, packLoad, recipeHint, recipeLevel, roomFor, strikeDamage, tryCraft, type Stack, uidMinter } from "./rules";
 import { HOTBAR_SIZE, assignHotbarSlot, clearHotbarSlot, decodeHotbarAssignment, deriveHotbar, encodeHotbarAssignment, reconcileHotbar, resolveHotbarSlot, stowedWeaponId } from "./systems/hotbar";
 import { Audio } from "./engine/audio";
@@ -81,6 +81,7 @@ import "./play/bosses/index";
 import type { Env, HurtOpts, PlayerState } from "./play/env";
 import { MOBS, Mob, type MobKind, type MobSnap } from "./play/mobs";
 import { NPCS, Npc, VOSS_NPCS, npcQuality, type NpcDef } from "./play/npcs";
+import { ambientRemark, newTalkMemory, nextLine } from "./play/npc-dialogue";
 import { Crowd, CROWD_BUDGET, crowdSpots } from "./play/crowd";
 import { setNpcRenderer } from "./engine/npcdress";
 import { KINGDOM_NPCS } from "./world/zones/kingdom_npcs";
@@ -264,7 +265,7 @@ export type Hud = {
     cost: { name: string; n: number; have: number }[]; chest: { name: string; slots: number; stock: { id: string; name: string; n: number }[]; bag: { id: string; name: string }[] } | null;
     /** piece kinds whose materials have been in hand, so they show in the build picker */
     known: PieceKind[] } | null;
-  /** item hotbar: 8 slots assigned over the inventory, with the selected slot */
+  /** item hotbar: 10 slots assigned over the inventory, with the selected slot */
   hotbar: { slots: { uid: string | null; id: string; name: string; count: number; equipped: boolean; kind: string; selected: boolean }[]; selected: number };
   /** the steed: `has` once it can be called here (level, single player), `riding` in the saddle, `calling` after the whistle */
   steed: { has: boolean; riding: boolean; calling: boolean };
@@ -290,7 +291,7 @@ export type GameApi = {
   companion: (action?: "feed" | "follow" | "stay" | "greet" | "playbow" | "sniff" | "dig") => { state: string; mode: string; trust: number };
   equip: (uid: string) => void;
   use: (uid: string) => void;
-  /** hotbar: select slot i (0-7), or cycle to the next/previous filled slot */
+  /** hotbar: select slot i (0-9), or cycle to the next/previous filled slot */
   hotbarSelect: (i: number) => void;
   hotbarCycle: (dir: 1 | -1) => void;
   /** hotbar: put an eligible item in a slot, or clear a slot. The choice is the player's own and persists per character (see loadHotbar). */
@@ -304,6 +305,8 @@ export type GameApi = {
   buy: (item: string, n: number) => void;
   sell: (uid: string, n: number) => void;
   journal: () => void;
+  /** in the Journal: make the objective line follow this quest (the one it already follows: back to the main road) */
+  follow: (id: string) => void;
   /** opens the map from play (travel still needs a shrine) */
   map: () => void;
   learn: (id: string) => void;
@@ -1072,11 +1075,21 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
    * snapshot: saved choices stand, dropped items vacate their slot and refill
    * deterministically, and a slot the player cleared stays clear.
    */
+  /**
+   * The quest the player chose to follow in the Journal, per character, in localStorage
+   * (`veyrmarch.follow.<charId>`): a client-side preference like the hotbar, not sent to the realm.
+   * Null follows the main road as before.
+   */
+  let followQuest: string | null = null;
+  const followKey = (id: string) => "veyrmarch.follow." + id;
   let hotbarSaved: string[] | null = null;
   let hotbarCharId = "";
   const hotbarKey = (id: string) => "veyrmarch.hotbar." + id;
   function loadHotbar(id: string) {
     hotbarCharId = id;
+    try {
+      followQuest = localStorage.getItem(followKey(id));
+    } catch { followQuest = null; }
     let saved: string[] | null = null;
     try {
       saved = decodeHotbarAssignment(localStorage.getItem(hotbarKey(id)));
@@ -1179,6 +1192,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const remarked: Record<string, string> = {};
   /** villagers who have already passed on a rumour this session */
   const gossiped = new Set<string>();
+  /** NPC-02: where each villager is in their lines, and what they last said about the moment */
+  const talkMem = newTalkMemory();
   /** the cold open: a brand-new solo character meets a dead knight on the Kingsroad, loses, and wakes in Hearthfen */
   let cold: { mob: Mob; t: number; x: number; z: number } | null = null;
   let coldDue = false;
@@ -1859,7 +1874,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       return best ? new THREE.Vector3(best.x, 0, best.z) : null;
     };
     // the first twenty minutes: Hearthfen's own work, in order, before the castle (systems/starter.ts)
-    const beat = online ? starterBeat(quests, questCtx()) : null;
+    // a quest the player chose to follow speaks before the starter path does
+    const own = online ? followed(quests, questContent(), followQuest) : null;
+    const beat = online && !own ? starterBeat(quests, questCtx()) : null;
     if (beat?.kind === "talk") {
       const g = giverAt(beat.npc);
       const why = beat.id === "sera" ? "By the north stakes. Wolves, and a first real fight." : "At her forge. She wants copper, and she pays in iron sense.";
@@ -1872,7 +1889,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const at = missing ? nearestNode((n) => n.item === missing.id) : sw ? new THREE.Vector3(sw.x, 0, sw.z) : null;
       return { ...craftLines(beat, st?.name ?? "the bench"), at };
     }
-    const q = online ? (beat ? beat.quest : tracked(quests, questContent())) : null;
+    const q = online ? (beat ? beat.quest : tracked(quests, questContent(), followQuest)) : null;
     if (q) {
       const st = quests[q.id];
       const step = q.steps[st.s];
@@ -2016,7 +2033,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         };
       }),
       level, xp, xpLo, xpHi, crowns: countOf(items, "coin_crown"), load: soloSession() ? packLoad(items) : null, homeTravel: homeTravelEnabled, waystoneNote, defence: gearDefence(), banner,
-      journal: online && (mode === "journal" || mode === "pause") ? journal(quests, questCtx()) : [],
+      journal: online && (mode === "journal" || mode === "pause") ? journal(quests, questCtx(), followQuest) : [],
       shop: mode === "shop" && shopId ? shopView(shopId) : null,
       map: mode === "map" ? mapView() : null,
       craftsHidden: RECIPES.length + homesteadCraftList().length - craftBook().length,
@@ -3635,7 +3652,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
     }
     const L = MORE_LINES;
-    const pick = (a: string[]) => [a[Math.floor(Math.random() * a.length)]];
+    // NPC-02: a villager works through their lines before repeating one, and never says the same one twice running
+    const pick = (a: string[]) => [nextLine(talkMem, id, a)];
     let lines: string[];
     let end: (() => void) | undefined;
     let trades = false;
@@ -3690,9 +3708,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     // people notice what the March has made of you, once per change
     if (!end && lines.length === 1) {
       const r = remark(marksView({ c: markCodex(), deaths }));
+      let r2: string | null;
       if (r && remarked[id] !== r.key) {
         remarked[id] = r.key;
         lines = [r.line, ...lines];
+      } else if ((r2 = ambientRemark(talkMem, id, { hour, weather: wxLabel, hurt: P.hp < P.maxHp / 3, roofed: !!WX_LAND[P.zone] || !!dun }))) {
+        // NPC-02: or they say something about the hour, the sky or the state of you, once per change
+        lines = [r2, ...lines];
       } else if (!gossiped.has(id)) {
         // otherwise they pass on one rumour of a hidden place, kept in the Journal
         const rid = nextRumour(P.zone, codex.r, placeFound);
@@ -4277,7 +4299,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     // CB-04: with the flag on, any parry opens a 0.8 s riposte for the next light blow; the larger of the two applies
     const ripNew = ff("riposte") ? riposteFor(ripUntil, playTime, w.family, heavy) : 1;
     const ripo = Math.max(ripOld, ripNew);
-    const dmgBase = strikeDamage({ weapon: w, heavy, skillRank: 0, weakness: false, blocking: false, shield: false, defence: 0 }) * statsFor(level).power * (setWorn("bk") ? 1.15 : 1) * ripo * tm.dmg * (1 + (MODIFIERS[mainMod()]?.dmg ?? 0));
+    const dmgBase = strikeDamage({ weapon: w, heavy, skillRank: 0, weakness: false, blocking: false, shield: false, defence: 0 }) * statsFor(level).power * (setWorn("bk") ? 1.15 : 1) * ripo * tm.dmg * (1 + (MODIFIERS[mainMod()]?.dmg ?? 0)) * (bwDef ? 1 + marks.bow : 1);
     const tryHit = (x: number, z: number, r: number, hit: (dmg: number) => number, open = false, target = "foe", who?: { x: number; z: number }, height = 1.8) => {
       const dx = x - P.x;
       const dz = z - P.z;
@@ -4307,6 +4329,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       blowHard = false;
       if (combatLog.length < 2000) combatLog.push({ dmg, dealt, crit, open });
       if (dealt <= 0) return;
+      if (bwDef) noteArrow();
       const hx = P.x + (dx / (d || 1)) * Math.min(d, 1.2);
       const hz = P.z + (dz / (d || 1)) * Math.min(d, 1.2);
       const ev = swingHit({ attacker: online?.charId ?? "local", target: target, family: w.family, slot: P.action as "light1", t: playTime, at: { x: hx, y: P.y + 1.2, z: hz }, dmg });
@@ -4464,6 +4487,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   /** Foes this character's Ember has burned: what the Ember-Touched mark counts. */
   function noteBurn(n = 1) {
     codex.em = (codex.em ?? 0) + n;
+    checkDeeds();
+  }
+
+  /** Arrows this character has landed on foes: what the Deadeye mark counts. */
+  function noteArrow() {
+    codex.bo = (codex.bo ?? 0) + 1;
     checkDeeds();
   }
 
@@ -5406,6 +5435,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let windowMesh: THREE.Mesh | undefined;
   let windowMeshSearched = false;
   const nightGrade = { ...DEFAULT_GRADE };
+  const blendGrade = { ...DEFAULT_GRADE };
   let lightCands: { p: THREE.Vector3; fire: boolean }[] = [];
   let lightCandsT = -1;
   let lightCandsX = 0;
@@ -5609,7 +5639,18 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     nightGrade.vignette = Math.min(0.42, baseGrade.vignette + 0.1);
     nightGrade.bloom = baseGrade.bloom * 0.65;
     nightGrade.lift = -0.018;
-    const gradeNow = night > 0.35 ? nightGrade : baseGrade;
+    // Blend into the night grade across twilight instead of switching it at one instant. The old switch
+    // (night > 0.35) put the full blue night grade on at about 19:05 and held it until 06:20, while the sun
+    // was still 5 degrees up: on Medium and High a lit sunset measured almost as dark as midnight. It now
+    // starts at the sunset key (night 0.5, sun 3 degrees up) and is complete when the sun is 4 degrees under.
+    const ng = THREE.MathUtils.smoothstep(night, 0.5, 1);
+    blendGrade.tint = cA.setHex(baseGrade.tint).lerp(cB.setHex(nightGrade.tint), ng).getHex();
+    blendGrade.sat = THREE.MathUtils.lerp(baseGrade.sat, nightGrade.sat, ng);
+    blendGrade.contrast = THREE.MathUtils.lerp(baseGrade.contrast, nightGrade.contrast, ng);
+    blendGrade.vignette = THREE.MathUtils.lerp(baseGrade.vignette, nightGrade.vignette, ng);
+    blendGrade.bloom = THREE.MathUtils.lerp(baseGrade.bloom, nightGrade.bloom, ng);
+    blendGrade.lift = THREE.MathUtils.lerp(baseGrade.lift, nightGrade.lift, ng);
+    const gradeNow = blendGrade;
     post.setGrade(gradeNow);
     if (!live) {
       // scripted runs: each zone's fixed air, as before WEATHER-01 (rain over the Keep, nothing elsewhere)
@@ -5652,7 +5693,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (windowMesh) (windowMesh.material as THREE.MeshLambertMaterial).emissiveIntensity = 0.15 + night * 1.6;
     for (const s of world.shafts) s.visible = P.zone === "over" && dayK > 0.5 && quality !== "low";
     (world.shafts[0]?.material as THREE.MeshBasicMaterial | undefined)?.opacity !== undefined &&
-      ((world.shafts[0].material as THREE.MeshBasicMaterial).opacity = 0.1 * dayK * (reg === "forest" ? 1 : 0.5));
+      // fades from zero where the shafts appear (dayK 0.5), so they do not pop in at a fixed hour
+      ((world.shafts[0].material as THREE.MeshBasicMaterial).opacity = 0.1 * THREE.MathUtils.smoothstep(dayK, 0.5, 0.8) * (reg === "forest" ? 1 : 0.5));
     const litBoss = zoneBoss();
     const bossLit = litBoss && litBoss.stageLight && litBoss.active && litBoss.st !== "dead";
     stage.intensity += ((bossLit ? 60 : 0) - stage.intensity) * Math.min(1, rdt * 2);
@@ -5692,7 +5734,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       l.position.copy(c.p);
       l.color.setHex(c.fire ? 0xff8a40 : 0xffb060);
       const flick = 0.85 + Math.sin(tnow * 11 + k * 3) * 0.08 + Math.sin(tnow * 23 + k) * 0.06;
-      l.intensity = (c.fire ? (ZONES[P.zone].indoor ? 14 : 9 + night * 8) : 10 * night) * flick;
+      // lamps join the list at night 0.3; their light rises from zero there instead of switching on at 3
+      l.intensity = (c.fire ? (ZONES[P.zone].indoor ? 14 : 9 + night * 8) : 10 * THREE.MathUtils.smoothstep(night, 0.3, 0.7)) * flick;
       l.distance = c.fire ? 14 : 12;
     });
   }
@@ -6545,8 +6588,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (e.code === "Escape") { build("toggle"); return; }
     }
     if (e.code.startsWith("Digit")) {
-      const n = Number(e.code.slice(5));
-      if (n >= 1 && n <= HOTBAR_SIZE) { hotbarSelect(n - 1); return; }
+      // keys 1-9 pick slots 1-9; 0 picks the tenth
+      const n = (Number(e.code.slice(5)) + 9) % 10;
+      if (n < HOTBAR_SIZE) { hotbarSelect(n); return; }
     }
     // Menu screens (title / character create / boot): let the browser handle
     // Tab, Enter and Space natively so menu buttons can be focused and
@@ -8391,6 +8435,16 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     },
     map() {
       if (mode === "play") openMap(null);
+    },
+    follow(id) {
+      if (!online || !followed(quests, questContent(), id)) return;
+      followQuest = tracked(quests, questContent(), followQuest)?.id === id ? null : id;
+      try {
+        if (followQuest) localStorage.setItem(followKey(hotbarCharId), followQuest);
+        else localStorage.removeItem(followKey(hotbarCharId));
+      } catch { /* storage is optional */ }
+      audio.ui();
+      push();
     },
     journal() {
       if (mode === "play" || mode === "pause") {

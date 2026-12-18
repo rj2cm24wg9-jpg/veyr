@@ -64,7 +64,7 @@ test("the March names you after your strongest mark", async () => {
   assert.equal(epithet(v), "Beast-Blooded");
   const card = cardView(v, { level: 4, kills: 80, deaths: 0, bosses: 0, lands: 1, places: 2, placesOf: 11, dodges: 0, parries: 8 });
   assert.equal(card.title, "Beast-Blooded");
-  assert.deepEqual(card.lines[1], ["Mark ranks", "3/36"]);
+  assert.deepEqual(card.lines[1], ["Mark ranks", "3/39"]);
   assert.deepEqual(card.lines[8], ["Hidden places", "2/11"]);
 });
 

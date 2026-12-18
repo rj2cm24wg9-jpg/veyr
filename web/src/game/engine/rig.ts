@@ -127,6 +127,16 @@ function closedLathe(profile: readonly (readonly [number, number])[], segments =
   const points = profile.map(([r, y]) => new THREE.Vector2(r, y));
   if (area < 0) points.reverse();
   const geo = new THREE.LatheGeometry(points, segments);
+  // where the profile touches the axis, a lathe emits one zero-area triangle per segment: they draw nothing
+  // and only cost triangles, so they are dropped (the shape stays closed: its edges still meet in pairs)
+  const pos = geo.getAttribute("position"), index = geo.getIndex()!;
+  const same = (i: number, j: number) => Math.abs(pos.getX(i) - pos.getX(j)) + Math.abs(pos.getY(i) - pos.getY(j)) + Math.abs(pos.getZ(i) - pos.getZ(j)) < 1e-7;
+  const kept: number[] = [];
+  for (let i = 0; i < index.count; i += 3) {
+    const [u, v, w] = [index.getX(i), index.getX(i + 1), index.getX(i + 2)];
+    if (!same(u, v) && !same(v, w) && !same(w, u)) kept.push(u, v, w);
+  }
+  geo.setIndex(kept);
   geo.scale(1, 1, zScale);
   geo.computeVertexNormals();
   return geo;
@@ -553,6 +563,11 @@ export function buildRealisticHuman(look: HumanLook): Rig {
   return rig;
 }
 
+/** The sole is a plate SOLE_THICK deep under the shoe, in the boot's colour darkened to SOLE_SHADE. */
+export const SOLE_THICK = 0.012, SOLE_SHADE = 0.45;
+/** The sole's footprint, heel to toe along the foot bone: [across, along]. */
+const SOLE_OUTLINE = [[-0.034, -0.021], [0.034, -0.021], [0.047, 0.06], [0.028, 0.146], [-0.028, 0.146], [-0.047, 0.06]] as const;
+
 /** Armour as rigid parts of the body mesh: each piece sits just outside what it covers. */
 function armourParts(b: RigBuilder, a: ArmourLook, f: number) {
   const metalFor = (style: ArmourStyle) => style === "iron" || style === "steel" || style === "bk";
@@ -723,6 +738,12 @@ function armourParts(b: RigBuilder, a: ArmourLook, f: number) {
         [0, 0.005], [0.027, -0.005], [0.042, -0.03], [0.042, -0.075], [0.038, -0.123], [0, -0.128],
       ], 8, 1.35).scale(1, 0.98, 1);
       add("hand" + side, glove, gloveColor, false);
+      // the thumb: a short closed finger leaving the palm edge, outward and down, mirrored between the hands
+      const sx = side === "L" ? 1 : -1;
+      const thumb = closedLathe([
+        [0, 0.004], [0.0135, -0.004], [0.0115, -0.042], [0, -0.049],
+      ], 5).rotateZ(sx * 0.45).translate(sx * 0.035, -0.044, 0.012);
+      add("hand" + side, thumb, gloveColor, false);
       if (a.hands === "iron") {
         panel("fore" + side, [[-0.046, -0.045], [-0.035, 0.02], [0.035, 0.02], [0.046, -0.045], [0.03, -0.065], [-0.03, -0.065]], c.base, true, 0, -0.245, 0.044, 0.005, 0.007);
       }
@@ -752,6 +773,11 @@ function armourParts(b: RigBuilder, a: ArmourLook, f: number) {
       ], 8, 1.25).rotateX(Math.PI / 2).translate(0, -0.035, 0);
       const shoeMetal = a.feet === "steel" || a.feet === "bk";
       add("foot" + side, shoe, bootColor, shoeMetal);
+      // the sole: a flat welt under the shoe, wider than the rounded underside it sits against and in a darker
+      // leather, so the boot reads against the ground. It ends where the shoe ends: the feet stand as before.
+      shoe.computeBoundingBox();
+      const sole = curvedPlate(SOLE_OUTLINE, SOLE_THICK, 0, 0).rotateX(Math.PI / 2).translate(0, shoe.boundingBox!.min.y, 0);
+      add("foot" + side, sole, new THREE.Color(bootColor).multiplyScalar(SOLE_SHADE).getHex(), false);
       if (a.feet === "iron") {
         panel("shin" + side, [[-0.05, -0.11], [-0.04, 0.04], [0.04, 0.04], [0.05, -0.11], [0.033, -0.17], [-0.033, -0.17]], c.trim, true, 0, -0.14, 0.098, 0.006, 0.008);
       }

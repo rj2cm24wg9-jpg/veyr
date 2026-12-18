@@ -5,6 +5,7 @@ import { arg, open } from "./lib/harness.mjs";
 const url = arg("url", "http://127.0.0.1:4173/");
 const h = await open({ url, width: 960, height: 540, quality: "low" });
 const { V, settle } = h;
+const setHour = (hr) => V("setHour", hr);
 const fails = [];
 const check = (ok, what) => {
   console.log(`${ok ? "ok  " : "FAIL"} ${what}`);
@@ -14,14 +15,14 @@ const prey = async () => (await V("wild", "over")).filter((m) => m.k !== "wolf" 
 
 /** Watches the prey for a while under one sky: the reasons they gave, and the largest share resting at once. */
 async function watch(hour, weather) {
-  await V("setHour", hour);
+  await setHour(hour);
   await V("setWeather", weather);
   await settle(40);
   const whys = new Set();
   let most = 0;
   // a software-rendered frame can be a second or more of game time and the clock runs on, so hold the hour every few frames
   for (let i = 0; i < 150; i++) {
-    await V("setHour", hour);
+    await setHour(hour);
     await settle(4);
     const now = await prey();
     for (const m of now) whys.add(m.why);
@@ -40,8 +41,10 @@ try {
   // stand outside their sight, inside the range they are simulated in
   await V("teleport", all[0].x - 45, all[0].z, "over");
   await settle(20);
-  const night = await watch(0.5, "clear");
+  // the fair day first: an animal that bedded down at night lies on for its whole rest (14 to 30 s), well into a day
+  // watch that followed it, and would be counted against the day
   const day = await watch(12, "clear");
+  const night = await watch(0.5, "clear");
   const storm = await watch(12, "storm");
   console.log(`  resting at most: day ${day.most.toFixed(2)}, night ${night.most.toFixed(2)}, storm ${storm.most.toFixed(2)}`);
   check(!day.whys.has("bedded down") && !day.whys.has("sheltering"), `on a fair day no animal beds down for the sky (${[...day.whys].join(", ")})`);

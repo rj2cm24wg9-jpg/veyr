@@ -843,6 +843,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let flags = freshFlags();
   const uid = uidMinter(() => items);
   let hour = 6.6;
+  /** the hour a test last wrote into the single player world (setHour), and when */
+  const soloHour = { h: NaN, at: 0 };
   let playTime = 0;
   let deaths = 0;
   let lastKiller = "";
@@ -8930,8 +8932,20 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       camYaw = P.yaw;
       nearestInteract();
     },
-    setHour: (h: number) => (hour = h),
-    mobs: () => mobs.filter((m) => m.alive && m.zone === P.zone).map((m) => ({ k: m.kind, x: m.x, z: m.z, hp: m.hp })),
+    setHour: (h: number) => {
+      hour = h;
+      // single player: the device's own world keeps the clock too, and its next heartbeat would set the hour back
+      // (written when the hour changes, or every 2 s for a script that pins it every frame)
+      const be = online?.realm.backend as { exec?: (sql: string, params?: unknown[]) => Promise<unknown[]> } | undefined;
+      const now = performance.now();
+      if (online?.realm.solo && be?.exec && (h !== soloHour.h || now - soloHour.at > 2000)) {
+        soloHour.h = h;
+        soloHour.at = now;
+        void be.exec("update vm_worlds set hour = $2, clock_at = now() where id = $1::uuid", [online.worldId, h]).catch(() => {});
+      }
+      return h;
+    },
+    mobs: () => mobs.filter((m) => m.alive && m.zone === P.zone).map((m) => ({ key: m.key, k: m.kind, x: m.x, z: m.z, hp: m.hp, st: m.state })),
     toys: () => (cookie ? cookie.toys.filter((m) => m.alive).map((m) => ({ k: m.kind, x: m.x, z: m.z, hp: m.hp, st: m.state })) : []),
     heal: () => {
       P.hp = P.maxHp;
@@ -9230,14 +9244,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           .map((p) => ({ key: hash(p.cacheKey), type: (p as unknown as { type: string }).type, name: p.name, usedTimes: p.usedTimes, materials: Object.fromEntries([...(users.get(p) ?? [])].sort()) }))
           .sort((x, y) => (x.key < y.key ? -1 : 1));
       },
-      /** `n` foes of `kind` in a ring about the player; local only, never reported to the realm */
-      spawnTest: (kind: MobKind, n: number) => {
+      /** `n` foes of `kind` in a ring of radius `r` about the player, chasing or (`idle`) yet to notice; local only, never reported to the realm */
+      spawnTest: (kind: MobKind, n: number, r = 7, idle = false) => {
         for (let i = 0; i < n; i++) {
           const a = (i / n) * Math.PI * 2;
-          const m = new Mob(kind, P.x + Math.sin(a) * 7, P.z + Math.cos(a) * 7, P.zone, env, !ZONES[P.zone].indoor);
+          const m = new Mob(kind, P.x + Math.sin(a) * r, P.z + Math.cos(a) * r, P.zone, env, !ZONES[P.zone].indoor);
           m.key = `bench-${testMobs.length}`;
           m.respawns = false;
-          m.state = "chase";
+          m.state = idle ? "idle" : "chase";
           own(tag(m.rig.group, "actor"), P.zone);
           testMobs.push(m);
           mobs.push(m);

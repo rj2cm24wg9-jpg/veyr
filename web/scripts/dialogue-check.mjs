@@ -7,6 +7,7 @@ import { arg, open } from "./lib/harness.mjs";
 const out = arg("out", "/tmp/dlg");
 mkdirSync(out, { recursive: true });
 // ?bench=1 exposes spawnTest (it does not freeze time without ?freeze=1)
+const consoleLines = [];
 const h = await open({ url: arg("url", "http://127.0.0.1:4173/"), width: 1280, height: 720, quality: "low", query: "?bench=1" });
 let failed = 0;
 const check = (ok, what) => {
@@ -24,6 +25,19 @@ async function toReplies() {
   }
   return view();
 }
+/** every line of the talk up to its replies (or its end): a talk may open with a remark about the hour or the sky */
+async function hear() {
+  const said = [];
+  for (let i = 0; i < 8; i++) {
+    const v = await view();
+    if (!v) break;
+    said.push(v.text);
+    if (v.choices.length) break;
+    await h.V("talkNext");
+    await h.settle(2);
+  }
+  return said;
+}
 async function until(fn, n = 60) {
   for (let i = 0; i < n; i++) {
     const v = await fn();
@@ -40,6 +54,7 @@ async function pick(re) {
   await h.settle(3);
 }
 const crowns = async () => (await h.V("state")).items.filter((s) => s.startsWith("coin_crown:")).reduce((a, s) => a + Number(s.split(":")[1]), 0);
+h.page.on("console", (m) => { if (m.type() === "warning" || m.type() === "error") consoleLines.push(m.text()); });
 try {
   await h.enter("Talker");
   await h.V("god", true);
@@ -68,18 +83,23 @@ try {
   // again: she waits on it
   await h.V("talkNpc", "sera");
   await h.settle(4);
-  const wait = await view();
-  check(/still out there/.test(wait?.text ?? ""), `she waits on the warg (${wait?.text})`);
+  const waits = await hear();
+  check(waits.some((t) => /still out there/.test(t)), `she waits on the warg (${waits.join(" / ")})`);
   await pick(/going/);
   // a warg falls
   const before = await crowns();
   await h.V("spawnTest", "warg", 1);
   await h.settle(10);
+  // follow the warg spawned here: at this hour the night director may wake the glade's own warg as well
   const killed = await h.page.evaluate(async () => {
     const g = window.__veyr;
+    const me = g.state();
+    const near = (x, z) => g.mobs().filter((m) => m.k === "warg").sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0];
+    let last = near(me.x, me.z);
     for (let i = 0; i < 400; i++) {
-      const m = g.mobs().find((x) => x.k === "warg");
-      if (!m) return true;
+      const m = last && near(last.x, last.z);
+      if (!m || Math.hypot(m.x - last.x, m.z - last.z) > 6) return true;
+      last = m;
       g.teleport(m.x + 1.5, m.z);
       g.press("attackDown");
       await new Promise((r) => requestAnimationFrame(r));
@@ -92,17 +112,23 @@ try {
   await h.settle(20);
   await h.V("talkNpc", "sera");
   await h.settle(4);
-  const done = await view();
-  check(/You did it/.test(done?.text ?? ""), `she knows the warg is dead (${done?.text})`);
+  const done = await hear();
+  check(done.some((t) => /You did it/.test(t)), `she knows the warg is dead (${done.join(" / ")})`);
   for (let i = 0; i < 6 && (await view()); i++) await h.V("talkNext");
-  await h.settle(30);
+  // the reward goes through the realm's database: wait on the purse, not on time
+  await until(async () => (await crowns()) >= before + 40);
   const after = await crowns();
   console.log("crowns", before, "->", after);
+  if (after < before + 40) {
+    // say why: the realm's refusal shows as a toast, and the console may carry more
+    console.log("toasts:", await h.page.evaluate(() => [...document.querySelectorAll(".vm-toast")].map((e) => e.textContent).join(" | ")));
+    console.log("console:", consoleLines.slice(-10).join(" | "));
+  }
   check(after >= before + 40, `she pays 40 crowns (${before} -> ${after})`);
   await h.V("talkNpc", "sera");
   await h.settle(4);
-  const later = await view();
-  check(/quieter since the warg/.test(later?.text ?? ""), `afterwards she remembers (${later?.text})`);
+  const said = await hear();
+  check(said.some((t) => /quieter since the warg/.test(t)), `afterwards she remembers (${said.join(" / ")})`);
   await h.page.screenshot({ path: `${out}/after.png` });
   check(h.errors.length === 0, `no page errors (${h.errors.slice(0, 3).join(" | ")})`);
 } finally {

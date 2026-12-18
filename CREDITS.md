@@ -51,6 +51,18 @@ Model created with Meshy – CC BY 4.0 License
 
 - shared_building_stone_bridge.glb — two crenellated stone battlement stretches on the Dark Mire causeway, approaching the Black Keep; hidden on Low.
 
+## Quaternius, "Medieval Weapons Pack" (CC0 1.0)
+
+Not required by the licence; credited anyway. https://opengameart.org/content/lowpoly-medieval-weapons, recoloured and
+re-pivoted by web/scripts/weapons01/convert_library_bows.py.
+
+| File in `web/public/models` | Model | Held as |
+| --- | --- | --- |
+| `shared_weapon_bow_oak.glb` | Bow (Wooden) | `wpn_oak_longbow` |
+| `shared_weapon_bow_horn.glb` | Bow (Wooden 2) | `wpn_horn_recurve` |
+| `shared_weapon_bow_ironwood.glb` | Bow (Golden), recoloured | `wpn_ironwood_warbow` |
+| `shared_weapon_bow_ember.glb` | Bow (Evil), ember string | `wpn_ember_bow` |
+
 ## 3dassets.dev, "Swords, Shields and Melee Arms" (CC0 1.0)
 
 Not required by the licence; credited anyway. AI-generated models (Muse Spark via T3 Code), pack licence label "CC0 1.0 Universal",

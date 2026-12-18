@@ -78,6 +78,9 @@ export async function startStack({ realmPort = 8787, webPort = 4174, log = () =>
   };
 }
 
+/** One try at typing into a menu field; the loop reads the screen again and retries when the field has gone. */
+const FILL_MS = 5000;
+
 /** After Join is pressed a player has at least this long to reach play, whatever the page load before it cost. */
 const JOIN_WINDOW = 60000;
 
@@ -258,6 +261,8 @@ export class Player {
     let deadline = t0 + timeout;
     while (Date.now() < deadline) {
       const s = await this.screen();
+      // MP_TRACE=1 prints each screen change with its time: where a slow entry spent its time
+      if (process.env.MP_TRACE) { const k = JSON.stringify([s.mode, s.title, s.select, s.creator, s.codein, s.code, s.head, s.btn, s.err]); if (k !== this._lastK) { this._lastK = k; console.log(`TRACE ${((Date.now() - t0) / 1000).toFixed(1)}s ${this.name} ${k.slice(0, 220)}`); } }
       if (s.mode === "play") {
         const n = await until(() => this.net(), { timeout: 20000 });
         if (!n.ok) throw new Error(this.name + ": in play but not online");
@@ -270,12 +275,15 @@ export class Player {
       // a refusal can land before the Join click reports back, so a typed code counts as asked
       if ((asked || (code && typed)) && s.err && (code || create)) return { refused: s.err, ms: Date.now() - t0 };
       if (s.select) { if (!(await this.playOwn())) await this.press(/^New Character$/); }
-      else if (s.creator) { await this.page.fill(".vm-creator input", this.name).catch(() => {}); await this.press(/^(Create|Wake in Hearthfen)$/); }
+      // a fill is short and scoped to the creator itself: the selection screen that replaces it shares .vm-creator and
+      // has no name field, and a fill left waiting on it held this loop for the page's whole default timeout (120 s)
+      else if (s.creator) { await this.page.fill(".vm-creator:not(.vm-select) input", this.name, { timeout: FILL_MS }).catch(() => {}); await this.press(/^(Create|Wake in Hearthfen)$/); }
       else if (s.codein) {
-        if (!typed) { await this.page.fill(".vm-codein", code); typed = true; }
+        if (!typed) typed = await this.page.fill(".vm-codein", code, { timeout: FILL_MS }).then(() => true, () => false);
         else {
           // the caller decides when this player's turn to join comes (the page is loaded and waiting until then)
-          if (gate) { const held = Date.now(); await gate(); gate = null; deadline += Date.now() - held; }
+          // parked meanwhile: a waiting page runs no tasks and draws no frames, so it costs the players under test nothing
+          if (gate) { const held = Date.now(); await this.park(true); await gate(); await this.park(false); gate = null; deadline += Date.now() - held; }
           if (await this.press(/^Join$/)) { asked = true; askedAt = Date.now(); deadline = Math.max(deadline, askedAt + JOIN_WINDOW); }
         }
       }
@@ -293,6 +301,19 @@ export class Player {
       await sleep(400);
     }
     throw new Error(`${this.name}: never reached play (last screen ${JSON.stringify(await this.screen())}; made ${made})`);
+  }
+
+  /**
+   * Freezes this page (Chromium's page lifecycle: no tasks, timers or frames) while it waits at the code field for its
+   * turn, and wakes it again. Four software-rendered pages share one runner; a menu page left running costs most of a
+   * core, which the players whose joins and presence are being timed then lack. Nothing reads a page while it is frozen.
+   */
+  async park(on) {
+    this.cdp ??= await this.ctx.newCDPSession(this.page);
+    // a pause request takes effect at the page's next script; disabling the debugger resumes a paused page and drops a
+    // request still pending (resume alone fails on a page that has not paused yet, and the request would stay armed)
+    if (on) { await this.cdp.send("Debugger.enable"); await this.cdp.send("Debugger.pause"); }
+    else await this.cdp.send("Debugger.disable");
   }
 
   /** Closes a boss's reward card or the ending card: while one is up the character cannot act or be hurt. */

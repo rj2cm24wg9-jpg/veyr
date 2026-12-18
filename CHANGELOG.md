@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fall far from a hunt, and the marker still leads back
+
+- If you fall and wake lands away from the foes a quest asks you to hunt (Caldus's skeletons, say, after a fall before resting at his camp), the quest marker now points at the way back to where they walk, door by door. Before, it showed nothing until you were back in their land.
+
 ### A shut door on the way says who holds it
 
 - Joining a world where a boss you already beat still stands, the quest marker no longer leads you to a door that boss holds shut. It names the boss and points at them (Finlay, before the stair down to the Wasteland, for one). Where another open way exists, the marker takes that instead.

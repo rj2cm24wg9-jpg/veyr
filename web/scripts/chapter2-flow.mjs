@@ -153,6 +153,35 @@ try {
   }
   assert.ok(await until(async () => (await p.character()).quests.q_last_rites?.done, { timeout: 20000, every: 300 }), "Last Rites done");
   await expect(/Lay the road's dead to rest/, "Last Rites done: back on the main road");
+
+  // ---- a fall on the ash road: never having rested at Caldus's camp, the player wakes in Hearthfen, five lands
+  // away. The hunt's marker still leads back, door by door, to the land the skeletons walk in
+  // (the realm's own story helper wrote Chapter I into the save, so this world opens the doors that story opened)
+  for (const f of ["gate", "causeway"]) await flag(f);
+  for (let k = 0; k < 40 && (await p.state()).mode !== "dead"; k++) { await p.V("takeBlow", 400, "skeleton"); await p.frames(3); }
+  assert.equal((await p.state()).mode, "dead", "the player falls");
+  assert.ok(await until(async () => { if ((await p.state()).mode === "dead") await p.V("press", "wake"); return (await p.state()).mode === "play"; }, { timeout: 30000, every: 500 }), "the player wakes");
+  const woke = (await p.state()).zone;
+  assert.notEqual(woke, "waste", "woken away from the Wasteland");
+  const hops = [];
+  for (let hop = 0; hop < 8 && (await p.state()).zone !== "waste"; hop++) {
+    const z = (await p.state()).zone;
+    const o = await until(async () => { const v = await obj(); return /Lay the road/.test(v.text) && v.at ? v : false; }, { timeout: 15000, every: 250 });
+    assert.ok(o, `in ${z} the hunt still has a marker (it reads "${line(await obj())}")`);
+    const door = PORTALS.find((d) => d.from === z && Math.hypot(ZONES[z].ox + d.x - o.at.x, d.z - o.at.z) < 1);
+    assert.ok(door, `in ${z} the marker stands on a door`);
+    // stand just short of the door: inside an edge door's ring the player walks through on their own,
+    // and a second, scripted crossing would race that one
+    const l = Math.hypot(door.x, door.z) || 1, back = (door.r ?? 3) + 2;
+    assert.ok((await p.teleport(z, door.x - (door.x / l) * back, door.z - (door.z / l) * back)).ok, `at ${door.id} before travelling`);
+    const r = await p.V("travel", door.id);
+    assert.ok(r?.open, `${door.id} is open (${r?.shut})`);
+    assert.ok(await until(async () => (await p.state()).zone === door.to, { timeout: 30000, every: 300 }), `through ${door.id}`);
+    await p.frames(30); // the arrival settles before the next door
+    hops.push(door.id);
+  }
+  assert.equal((await p.state()).zone, "waste", "back in the Wasteland by the marker");
+  log(`woke in ${woke}, followed the marker back:`, hops.join(" → "));
   await hunt("skeleton", 6, /Lay the road/);
   await expect(/Silence the towers/, "six skeletons down");
   await hunt("necromancer", 2, /Silence the towers/);

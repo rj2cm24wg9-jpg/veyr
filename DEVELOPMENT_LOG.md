@@ -1,5 +1,13 @@
 # Development log
 
+## CH2-07: a hunt's marker leads back after a fall far away (18 Dec)
+
+- Found by falling on the ash road during "Lay the road's dead to rest" without having rested at Caldus's camp: the player wakes in Hearthfen, five lands from the Wasteland, and the hunt showed no marker at all (the marker looked for living quarry in the current land only).
+- `stepTarget()` in `Game.ts`: a kill step with none of its quarry in this land, and none that walks here, marks the way to the nearest land it walks in (fewest doors, via `routeTo()`). Where the quarry walks here but none stands right now, there is still no marker, as before.
+- `scripts/chapter2-flow.mjs`: the player falls before the skeleton hunt, wakes in Hearthfen and follows the marker door to door back (over_kingdom → kingdom_mire → mire_keep → keep_waste), then finishes the chapter.
+- Seen, not changed here: the Green Gate and the causeway are world doors that quests open, so a veteran in a fresh world finds them shut with nothing to reopen them.
+- Checked: 1575 tests, 0 fail; tsc; build; check:bundle; seed unchanged; chapter2-flow 15 beats with the fall and walk back; starter-flow 13 beats.
+
 ## CH2-06: a door held shut in this world names who holds it (18 Dec)
 
 - Found by following the marker as a Chapter I veteran in a world where Finlay still stands (quests travel with the character, doors stay with the world). The objective said "Speak to Brother Caldus" and marked the Keep's stair down, which refuses: "Finlay still holds it."

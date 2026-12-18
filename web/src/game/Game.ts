@@ -1867,7 +1867,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         return m ? new THREE.Vector3(m.x, 0, m.z) : new THREE.Vector3(ZONES[sp[4]].ox + sp[2], 0, sp[3]);
       }
     }
-    // a hunt points at the nearest of its quarry still standing in this land (none here: no marker, the words say where)
+    // a hunt points at the nearest of its quarry still standing in this land; with none here, at the way to the
+    // nearest land it walks in (a fall in the Wasteland wakes you far from it); where it walks here but none stands
+    // right now, no marker: the words say where
     if (step.k === "kill" && step.kind) {
       let best: Mob | null = null;
       let bd = 1e9;
@@ -1879,7 +1881,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           best = m;
         }
       }
-      return best ? new THREE.Vector3(best.x, 0, best.z) : null;
+      if (best) return new THREE.Vector3(best.x, 0, best.z);
+      const lands = [...new Set(MOB_SPAWNS.filter((x) => x[1] === step.kind).map((x) => x[4] as ZoneId))];
+      if (!lands.length || lands.includes(P.zone)) return null;
+      const near = lands.map((z) => ({ z, n: routeTo(z).length || 1e9 })).sort((a, b) => a.n - b.n)[0];
+      return near.n < 1e9 ? wayTo(near.z) : null;
     }
     // a hand-in still short points at the nearest place in this land to get more (a node, or a foe that drops it);
     // with none here, or once the bag has enough, it points at the one who wants it

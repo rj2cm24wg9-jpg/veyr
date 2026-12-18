@@ -1792,8 +1792,14 @@ export class Mob {
    */
   private lurk(dt: number, p: PlayerState, d: number, sameZone: boolean, face: (x: number, z: number, rate: number) => void): boolean {
     if (!this.under) {
-      // back at its post and at rest: it sinks again
-      if (this.aggro || Math.hypot(this.x - this.homeX, this.z - this.homeZ) > 1.5) return false;
+      if (this.aggro) return false;
+      // at rest away from its post: it makes its way back (the usual idle walk, aimed home), and sinks once there
+      if (Math.hypot(this.x - this.homeX, this.z - this.homeZ) > 1.2) {
+        this.wx = this.homeX;
+        this.wz = this.homeZ;
+        this.idleT = 2;
+        return false;
+      }
       this.under = true;
       this.riseT = 0;
     }
@@ -1809,8 +1815,8 @@ export class Mob {
     if (this.bubbleT <= 0 && this.riseT > RISE_UP * 0.5) {
       this.bubbleT = 0.12;
       const a = rng() * Math.PI * 2;
-      const r = rng() * this.cfg.radius;
-      this.env.dust.burst(3, this.x + Math.cos(a) * r, this.y + 0.05, this.z + Math.sin(a) * r, 0.6, 0x6e6a4e, 0.55, 0.14, { up: 1.4, grav: 2.5 });
+      const r = rng() * (this.cfg.radius + 0.3);
+      this.env.dust.burst(4, this.x + Math.cos(a) * r, this.y + 0.05, this.z + Math.sin(a) * r, 0.7, 0xb0aa84, 0.6, 0.22, { up: 1.5, grav: 2.5 });
     }
     if (this.riseT > 0) return true;
     this.under = false;

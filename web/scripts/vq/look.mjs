@@ -20,6 +20,13 @@ try {
     await g.V("loadZone", zone);
     await g.page.waitForTimeout(300);
     await g.V("teleport", ox + +x, +z, zone);
+    // The device's own world still holds the old spot and pulls the player back to it within a
+    // second, so without this the shot was taken from wherever the zone's bounds clamp left them
+    // (in the mine: a corner, camera outside the rock). Write the spot, let a pull already in
+    // flight land, then place again.
+    await g.V("soloPlace");
+    await g.page.waitForTimeout(1500);
+    await g.V("teleport", ox + +x, +z, zone);
     await g.V("face", +yaw);
     if (pre) await g.page.evaluate((js) => new Function("v", js)(window.__veyr), pre);
     await g.settle(+arg("settle", "12"));

@@ -81,7 +81,8 @@ import "./play/bosses/index";
 import type { Env, HurtOpts, PlayerState } from "./play/env";
 import { MOBS, Mob, type MobKind, type MobSnap } from "./play/mobs";
 import { NPCS, Npc, VOSS_NPCS, npcQuality, type NpcDef } from "./play/npcs";
-import { ambientRemark, newTalkMemory, nextLine } from "./play/npc-dialogue";
+import { ambientRemark, firstTime, newTalkMemory, nextLine, speakerPick } from "./play/npc-dialogue";
+import { TROPHY_REMARKS, latestBossNews } from "./data/npc-reactions";
 import { Crowd, CROWD_BUDGET, crowdSpots } from "./play/crowd";
 import { setNpcRenderer } from "./engine/npcdress";
 import { KINGDOM_NPCS } from "./world/zones/kingdom_npcs";
@@ -3741,13 +3742,21 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     else if (npc.def.after && (worldFlags[npc.def.after.flag] || (flags as Record<string, boolean>)[npc.def.after.flag])) lines = pick(npc.def.after.lines);
     else if (npc.def.lines?.length) lines = pick(npc.def.lines);
     else lines = pick(L.villager);
+    // NPC-03: Hearthfen's people have news of the latest boss you put down, once each
+    const news = !end ? latestBossNews(id, (f) => !!worldFlags[f] || !!(flags as Record<string, boolean>)[f]) : null;
+    if (news && firstTime(talkMem, id, "boss", news.flag)) lines = [news.line, ...lines];
     // people notice what the March has made of you, once per change
     if (!end && lines.length === 1) {
       const r = remark(marksView({ c: markCodex(), deaths }));
+      const held = mainWeapon().id;
+      const trophy = id !== "tanic" && !id.startsWith("child") ? TROPHY_REMARKS[held] : undefined;
       let r2: string | null;
       if (r && remarked[id] !== r.key) {
         remarked[id] = r.key;
         lines = [r.line, ...lines];
+      } else if (trophy && firstTime(talkMem, id, "trophy", held)) {
+        // NPC-03: or they notice a boss's weapon in your hand
+        lines = [speakerPick(id, trophy), ...lines];
       } else if ((r2 = ambientRemark(talkMem, id, { hour, weather: wxLabel, hurt: P.hp < P.maxHp / 3, roofed: !!WX_LAND[P.zone] || !!dun }))) {
         // NPC-02: or they say something about the hour, the sky or the state of you, once per change
         lines = [r2, ...lines];

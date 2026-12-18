@@ -1,4 +1,4 @@
-import type { HumanLook } from "./engine/rig.ts";
+import type { ArmourLook, HeroModels, HumanLook } from "./engine/rig.ts";
 
 /**
  * CHAR-HEROES: the playable roster. A hero is an appearance only: every hero levels, equips and
@@ -22,7 +22,21 @@ export type Hero = {
   /** what the colours dress */
   colourSlot: "cloak" | "tabard" | "coat" | "fur" | "sash";
   build: Omit<HumanLook, "skin" | "hair" | "coat" | "shirt" | "trousers" | "boots"> & { coat?: number; trousers: number; boots: number; shirt: number };
+  /**
+   * CHAR-WARRIOR-01: a modelled body (CC0 humanoids pack, prepared in Blender by
+   * tools/asset-pipeline/warrior) worn over the procedural rig by RealSkin, one GLB per armour weight.
+   * The procedural build above stays the fallback and what the rig's sockets and collision use.
+   */
+  models?: HeroModels;
 };
+
+/** Which modelled body a hero wears for the armour on: plate for steel and heavier, mail for iron, else the base. */
+export function heroModelUrl(models: HeroModels, armour: ArmourLook | undefined): string {
+  const chest = armour?.chest;
+  if (chest === "steel" || chest === "hound" || chest === "bk") return models.plate;
+  if (chest === "iron") return models.mail;
+  return models.base;
+}
 
 export const HEROES: readonly Hero[] = [
   {
@@ -38,6 +52,7 @@ export const HEROES: readonly Hero[] = [
       heroic: true, frame: 1.06, height: 1.83, hairStyle: "mane", beardStyle: "full", outfit: "leathers", hood: false,
       features: { jaw: 1.12, brow: 1.2, cheek: 1.1, scar: true, eyes: 0x5a4a32 }, coat: 0x5e4630, shirt: 0xb8a68e, trousers: 0x3a3228, boots: 0x2a2018, trim: 0x9a7a44,
     },
+    models: { base: "/models/shared_hero_warrior_base.glb", mail: "/models/shared_hero_warrior_mail.glb", plate: "/models/shared_hero_warrior_plate.glb" },
   },
   {
     id: "hallam",

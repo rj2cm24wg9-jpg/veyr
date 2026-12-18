@@ -132,6 +132,9 @@ export const characterMaterial = charMat;
 
 /** Armour sets with a look of their own (the item's `set`). */
 export type ArmourStyle = "leather" | "iron" | "steel" | "hound" | "bk";
+/** CHAR-WARRIOR-01: a modelled hero's bodies, one per armour weight (public URLs) */
+export type HeroModels = { base: string; mail: string; plate: string };
+
 export type ArmourLook = Partial<Record<"head" | "chest" | "hands" | "legs" | "feet", ArmourStyle>>;
 export const ARMOUR_STYLES: ArmourStyle[] = ["leather", "iron", "steel", "hound", "bk"];
 const ARM_COL: Record<ArmourStyle, { base: number; trim: number; accent: number }> = {
@@ -178,6 +181,8 @@ export type HumanLook = {
   form?: "lean";
   /** a hero from the roster (heroes.ts): drawn as this body everywhere, never swapped for a shared model */
   roster?: boolean;
+  /** CHAR-WARRIOR-01: a hero with modelled bodies (heroes.ts `models`): the GLB per armour weight */
+  models?: HeroModels;
   features?: Features;
   beardStyle?: BeardStyle;
   outfit?: Outfit;

@@ -52,6 +52,7 @@ export const SKIN_MAP: { p: string; m: string; pc: string; mc: string; tip?: { m
   }),
 ];
 
+const TORSO = new Set(["hips", "spine", "chest", "neck"]);
 const _m = new THREE.Matrix4();
 const _inv = new THREE.Matrix4();
 const _q = new THREE.Quaternion();
@@ -319,7 +320,14 @@ export class RealSkin {
 
   /** `model`: a fresh clone of the Meshy scene, in its bind pose. */
   private rig: Rig;
-  constructor(rig: Rig, model: THREE.Object3D) {
+  /** `opts.armour` false: the model already wears its armour (a modelled hero, CHAR-WARRIOR-01), so the
+   *  rig's worn pieces are not re-made over it. */
+  /**
+   * `keepTorso`: hips, spine, chest and neck keep the model's own rest angles and only take the procedural
+   * turn on top, instead of being pointed along the procedural (straight up) chain. A sculpted body whose
+   * pelvis and neck lean in rest (the hero models) would otherwise tip back about 20 degrees at the neck.
+   */
+  constructor(rig: Rig, model: THREE.Object3D, opts: { armour?: boolean; keepTorso?: boolean } = {}) {
     this.rig = rig;
     const g = rig.group;
     this.root = new THREE.Group();
@@ -378,7 +386,7 @@ export class RealSkin {
         const len = b.distanceTo(a);
         const md = b.sub(a).normalize();
         const pd = restDir(e.pc).clone();
-        rest.premultiply(new THREE.Quaternion().setFromUnitVectors(md, pd));
+        if (!(opts.keepTorso && TORSO.has(e.p))) rest.premultiply(new THREE.Quaternion().setFromUnitVectors(md, pd));
         fit.set(e.p, { d: pd, k: THREE.MathUtils.clamp(len / rig.rest[e.pc].length(), 0.6, 1.6) });
       } else if (e.tip) {
         // turn the armour (not the bone: the retarget above is unchanged) onto the Meshy direction
@@ -433,7 +441,7 @@ export class RealSkin {
       return found as THREE.SkinnedMesh | null;
     })();
     if (skinned) for (const [p, f] of fit) if (f.reach) f.k = this.reach(skinned, f.reach, SKIN_MAP.find((e) => e.p === p)!.tip!.len);
-    if (rig.armour?.length && skinned) {
+    if (opts.armour !== false && rig.armour?.length && skinned) {
       this.armour = this.wear(rig.armour, skinned.skeleton, fit);
       if (this.armour) this.tuckSkin(skinned, this.armour, rig.armourCode ?? JSON.stringify(rig.armour.map((part) => part.bone)));
     }
@@ -628,6 +636,54 @@ export class RealSkin {
   /** Where to hang something on a procedural bone so it follows the skin (null when not mapped). */
   holder(bone: string): THREE.Object3D | null {
     return this.anchors.get(bone)?.anchor ?? null;
+  }
+
+  /** Diagnostic: group-space positions of the skin's bones whose names match `re`. */
+  bonePositions(re: string): Record<string, number[]> {
+    const g = this.rig.group;
+    g.updateMatrixWorld(true);
+    _inv.copy(g.matrixWorld).invert();
+    const out: Record<string, number[]> = {};
+    const rx = new RegExp(re);
+    for (const b of this.order) if (rx.test(b.name)) out[b.name] = new THREE.Vector3().setFromMatrixPosition(b.matrixWorld).applyMatrix4(_inv).toArray().map((v) => Math.round(v * 100) / 100);
+    return out;
+  }
+
+  /** Diagnostic: per skin bone, its skinning turn (bone world x bind inverse) against the hips', in degrees and axis. */
+  skinTurns(re: string): Record<string, number[]> {
+    const out: Record<string, number[]> = {};
+    const rx = new RegExp(re.replace(/^@/, ""));
+    this.root.traverse((o) => {
+      const sm = o as THREE.SkinnedMesh;
+      if (!sm.isSkinnedMesh || Object.keys(out).length) return;
+      const sk = sm.skeleton;
+      const turn = (i: number) => { const q = new THREE.Quaternion(); new THREE.Matrix4().multiplyMatrices(sk.bones[i].matrixWorld, sk.boneInverses[i]).decompose(new THREE.Vector3(), q, new THREE.Vector3()); return q; };
+      const hi = re.startsWith("@") ? -1 : sk.bones.findIndex((b) => /Hips$/.test(b.name));
+      const h = hi >= 0 ? turn(hi).invert() : this.rig.group.getWorldQuaternion(new THREE.Quaternion()).invert();
+      sk.bones.forEach((b, i) => {
+        if (!rx.test(b.name)) return;
+        const q = h.clone().multiply(turn(i));
+        const ang = (2 * Math.acos(Math.min(1, Math.abs(q.w))) * 180) / Math.PI;
+        const s = Math.sqrt(Math.max(1e-9, 1 - q.w * q.w)) * Math.sign(q.w || 1);
+        out[b.name] = [Math.round(ang), +(q.x / s).toFixed(2), +(q.y / s).toFixed(2), +(q.z / s).toFixed(2)];
+      });
+    });
+    return out;
+  }
+
+  /** Diagnostic: per mapped bone, the group-space direction to its first child bone, procedural and skin. */
+  directions(): { p: string; m: string; pd: number[]; md: number[] }[] {
+    const g = this.rig.group;
+    g.updateMatrixWorld(true);
+    _inv.copy(g.matrixWorld).invert();
+    const dir = (b: THREE.Object3D) => {
+      const c = b.children.find((x) => (x as THREE.Bone).isBone);
+      if (!c) return [0, 0, 0];
+      const a = new THREE.Vector3().setFromMatrixPosition(b.matrixWorld).applyMatrix4(_inv);
+      const e = new THREE.Vector3().setFromMatrixPosition(c.matrixWorld).applyMatrix4(_inv);
+      return e.sub(a).normalize().toArray().map((v) => Math.round(v * 100) / 100);
+    };
+    return this.pairs.map((pr) => ({ p: pr.p.name, m: pr.m.name, pd: dir(pr.p), md: dir(pr.m) }));
   }
 
   /** Bones the retarget drives (tests, diagnostics). */

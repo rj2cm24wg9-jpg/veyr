@@ -128,7 +128,7 @@ import { DogCompanion, readCompanion } from "./play/companion";
 import { clone as cloneSkinnedModel } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { loadGobkit } from "./play/gobkit";
 import { REAL_SKIN_URL, RealSkin, realSkinOn } from "./engine/realskin";
-import { heroOf } from "./heroes";
+import { heroModelUrl, heroOf } from "./heroes";
 
 // ------------------------------------------------------------------ public types
 
@@ -1606,9 +1606,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     // realistic skin: the Meshy humanoid worn over the procedural rig (falls back to the procedural body).
     // CHAR-HEROES: a roster hero is drawn as their own body (the one skin would make every hero the
     // same archer, and other players already see the procedural hero); a look from before the roster keeps it.
-    if (realSkinOn() && !heroOf(look.hero)) {
+    const hero = heroOf(look.hero);
+    // CHAR-WARRIOR-01: a hero with modelled bodies wears the one for its armour weight, with or without the
+    // shared-skin setting (it is that hero's own body, not the shared archer)
+    const heroUrl = hero?.models ? heroModelUrl(hero.models, armourLook(equippedDefs())) : null;
+    if (heroUrl || (realSkinOn() && !hero)) {
       const rig = playerRig;
-      void loadGobkit(REAL_SKIN_URL).then((t) => {
+      void (heroUrl ? loadGobkit(heroUrl) : loadGobkit(REAL_SKIN_URL)).then((t) => {
         if (rig !== playerRig) return;
         const model = cloneSkinnedModel(t.scene);
         model.traverse((o) => {
@@ -1617,7 +1621,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           m.geometry.userData.owner = "shared";
           for (const mat of Array.isArray(m.material) ? m.material : [m.material]) mat.userData.owner = "shared";
         });
-        playerSkin = new RealSkin(rig, model);
+        playerSkin = new RealSkin(rig, model, { armour: !heroUrl, keepTorso: !!heroUrl });
       }, () => {});
     }
   }
@@ -8783,6 +8787,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     /** CHAR-HEROES: selection camera, for screenshots: zoom 0 (figure) to 1 (face), and an absolute turn */
     zoomPreview: (z: number) => { previewZoom = previewZoomShown = Math.max(0, Math.min(1, z)); },
     spinPreviewTo: (r: number) => { previewSpin = r; },
+    /** CHAR-WARRIOR-01: the player skin's retarget, bone by bone (procedural vs skin direction) */
+    skinDirections: () => playerSkin?.directions() ?? null,
+    skinBones: (re: string) => playerSkin?.bonePositions(re) ?? null,
+    skinTurns: (re: string) => playerSkin?.skinTurns(re) ?? null,
     /** test hooks: fix the gameplay random stream, and read back every player strike since load */
     seed: (n: number | null) => seedRng(n),
     /** WEATHER-01: "live" = the world's own changing sky, "zone" = each zone's fixed air (scripted runs), or hold one sky */

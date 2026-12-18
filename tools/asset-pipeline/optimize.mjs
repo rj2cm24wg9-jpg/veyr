@@ -2,7 +2,8 @@
 // Same pattern as web/scripts/optimize-meshy19.mjs, with one deliberate change:
 // normal / metallic-roughness / occlusion maps are encoded UASTC linear, not
 // ETC1S sRGB (meshy19 used ETC1S for everything; sRGB on a normal map is wrong).
-//   node optimize.mjs <in.glb> <out.glb> [--scale n] [--maxdim px] [--simplify ratio]
+//   node optimize.mjs <in.glb> <out.glb> [--scale n] [--maxdim px] [--simplify ratio] [--mask material[,material]]
+// --mask: those materials are alpha-tested (MASK, cutoff 0.4) instead of blended: hair cards, foliage.
 // Pivots the model so its lowest point sits at y = 0 (asset-gate pivot rule),
 // scales to metres, KTX2-encodes embedded textures, then dedup / prune /
 // quantize / meshopt. Prints BEFORE/AFTER bytes and triangles.
@@ -20,6 +21,7 @@ if (!src || !dst) { console.log("usage: node optimize.mjs <in.glb> <out.glb> [--
 const scale = Number(arg("scale", "1"));
 const maxDim = Number(arg("maxdim", "1024"));
 const simplifyRatio = arg("simplify", null);
+const masked = new Set((arg("mask", "") || "").split(",").filter(Boolean));
 
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ "meshopt.encoder": MeshoptEncoder });
 await MeshoptEncoder.ready;
@@ -64,6 +66,7 @@ for (const mat of root.listMaterials()) {
   if (bc) colour.add(bc);
   if (em) colour.add(em);
 }
+for (const mat of root.listMaterials()) if (masked.has(mat.getName())) mat.setAlphaMode("MASK").setAlphaCutoff(0.4);
 const lo = minY(doc);
 for (const node of root.listScenes()[0].listChildren()) {
   node.setScale(node.getScale().map((v) => v * scale));

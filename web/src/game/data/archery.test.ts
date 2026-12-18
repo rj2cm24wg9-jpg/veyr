@@ -112,12 +112,16 @@ test("every bow and bow recipe is seeded, and Corrin sells the first bow", () =>
   assert.ok(Math.round(ITEMS.wpn_hunting_bow.value * SELL_RATE) < ITEMS.wpn_hunting_bow.value);
 });
 
-test("every bow shows the held bow model in the left hand", () => {
+test("every bow shows its own held model in the left hand", () => {
+  const files = new Set<string>();
   for (const id of ARCHER_PATH) {
     const held = resolveWeapons01Held({ id });
-    assert.equal(held, WEAPONS03[0], `${id} has no held model`);
-    assert.equal(held?.hand, "L");
+    assert.ok(held, `${id} has no held model`);
+    assert.equal(held.hand, "L");
+    assert.ok(!files.has(held.file), `${id} shares ${held.file} with a lower bow`);
+    files.add(held.file);
   }
+  assert.equal(resolveWeapons01Held({ id: ARCHER_PATH[0] }), WEAPONS03[0]);
 });
 
 test("bow shots: a narrow line out to the bow's range, full draw further and harder", () => {

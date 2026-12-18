@@ -51,6 +51,26 @@ Model created with Meshy – CC BY 4.0 License
 
 - shared_building_stone_bridge.glb — two crenellated stone battlement stretches on the Dark Mire causeway, approaching the Black Keep; hidden on Low.
 
+## 3D models — Meshy (CC BY 4.0) — STEVIE-01
+
+Model created with Meshy – CC BY 4.0 License
+
+Made with: Meshy — https://www.meshy.ai
+
+- shared_boss_stevie_a.glb — Stevie, Lord of Burger Land (the boss of Burger Land). Owner-supplied Meshy character, shipped in his modern clothes as ordered. Changes: Blender-decimated to 20.5k tris; skinned to the KayKit Adventurers skeleton and given 13 KayKit clips (idle, walk, run, four melee attacks, punch, cast, block, dodge, hit, death) by `web/scripts/stevie-rig.py`; one 1024 px base-colour texture re-encoded KTX2 (ETC1S); Meshopt compression + quantisation (`web/scripts/build-stevie.mjs`). Rig and animations: KayKit Adventurers by Kay Lousberg (CC0 1.0), https://kaylousberg.com. Basis: owner's library-plus-Terms policy decision of 11 Dec 2026, not per-file proof. Source URL: unknown.
+
+## Quaternius, "Medieval Weapons Pack" (CC0 1.0)
+
+Not required by the licence; credited anyway. https://opengameart.org/content/lowpoly-medieval-weapons, recoloured and
+re-pivoted by web/scripts/weapons01/convert_library_bows.py.
+
+| File in `web/public/models` | Model | Held as |
+| --- | --- | --- |
+| `shared_weapon_bow_oak.glb` | Bow (Wooden) | `wpn_oak_longbow` |
+| `shared_weapon_bow_horn.glb` | Bow (Wooden 2) | `wpn_horn_recurve` |
+| `shared_weapon_bow_ironwood.glb` | Bow (Golden), recoloured | `wpn_ironwood_warbow` |
+| `shared_weapon_bow_ember.glb` | Bow (Evil), ember string | `wpn_ember_bow` |
+
 ## 3dassets.dev, "Swords, Shields and Melee Arms" (CC0 1.0)
 
 Not required by the licence; credited anyway. AI-generated models (Muse Spark via T3 Code), pack licence label "CC0 1.0 Universal",
@@ -95,8 +115,8 @@ Basis: owner's library-plus-Terms policy decision of 11 Dec 2026 14:38 plus Mesh
 | `web/public/models/shared_npc_warden_a.glb` | Warden at the west gate (Harrenvale), static |
 | `web/public/models/shared_npc_ironbound_a.glb` | Smith at Brannoc's armoury (Harrenvale), static |
 | `web/public/models/shared_npc_friar_a.glb` | Friar by the Church of the March (Harrenvale), static |
-| `web/public/models/shared_npc_jovial_a.glb` | Craftsman in Tanic's workshop lane (Hearthfen), static |
-| `web/public/models/shared_npc_weary_a.glb` | Peasant on the forge road (Hearthfen), static |
+| `web/public/models/shared_npc_jovial_a.glb` | Walking body of Corrin the Trader (Hearthfen); rigged for free in Blender (NPC-RIG-02), clips retargeted at load |
+| `web/public/models/shared_npc_weary_a.glb` | Walking body of Old Penn the beekeeper (Hearthfen); rigged for free in Blender (NPC-RIG-03), clips retargeted at load |
 | `web/public/models/shared_npc_maiden_a.glb` | Villager by the well lane (Hearthfen), static |
 | `web/public/models/shared_npc_forest_a.glb` | Villager at the forest edge (Hearthfen), static |
 | `web/public/models/shared_npc_apprentice_a.glb` | Apprentice at the forest edge (Hearthfen), static |
@@ -106,7 +126,7 @@ Basis: owner's library-plus-Terms policy decision of 11 Dec 2026 14:38 plus Mesh
 
 Model created with Meshy – CC BY 4.0 License
 
-Basis: the same library-plus-Terms decision (`Docs/art/evidence/meshy-licence-decision-2026-12-11.md`); source URL and author unknown (Meshy Character Skins, owner's Google Drive). Decimated and rigged for free in Blender (`web/scripts/blender/rig-tanic.py`), then re-encoded to 1024 px KTX2 and Meshopt-compressed (`web/scripts/build-meshy-npc.mjs`).
+Basis: the same library-plus-Terms decision (`Docs/art/evidence/meshy-licence-decision-2026-12-11.md`); source URL and author unknown (Meshy Character Skins, owner's Google Drive). Decimated and rigged for free in Blender (`web/scripts/blender/rig-meshy-npc.py with rigs/tanic.json`), then re-encoded to 1024 px KTX2 and Meshopt-compressed (`web/scripts/build-meshy-npc.mjs`).
 
 | File | Use |
 | --- | --- |

@@ -4,7 +4,7 @@ import { FINDS } from "../data/explore.ts";
 import { SEAMS } from "../data/mining.ts";
 import { ZONES } from "../data/zones.ts";
 import { vault, wallDistanceField } from "./caveField.ts";
-import { CHAMBERS, HOLLOW, LAKE, LAKE_LEVEL, mineFloor, mineHeadroom, mineInside, mineRegion, mineWater } from "./mineLayout.ts";
+import { CHAMBERS, HOLLOW, LAKE, LAKE_LEVEL, mineFloor, mineHeadroom, mineInside, mineRegion, mineRock, mineWater } from "./mineLayout.ts";
 
 const B = ZONES.mine.bounds;
 const STEP = 0.25;
@@ -80,4 +80,12 @@ test("cave vault: walls close at the mask edge and the roof flattens under its c
   assert.ok(vault(0.8, 4.4) > 2.2 && vault(0.8, 4.4) < 3.4, "a squeeze is stooping height");
   assert.ok(vault(6, 6) > 5.5 && vault(6, 6) <= 6);
   for (let d = -2; d < 8; d += 0.25) assert.ok(vault(d + 0.25, 7) > vault(d, 7), "rises all the way in");
+});
+
+test("rock colour is defined everywhere the cave shell samples it, padding included", () => {
+  // buildCaveShell samples 3 m past the bounds; z < 0 there once threw and the zone never built
+  for (let z = B.minZ - 4; z <= B.maxZ + 4; z += 0.5) for (let x = B.minX - 4; x <= B.maxX + 4; x += 0.5) {
+    const c = mineRock(x, z);
+    assert.ok(Number.isFinite(c.r) && Number.isFinite(c.g) && Number.isFinite(c.b), `rock at ${x}, ${z}`);
+  }
 });

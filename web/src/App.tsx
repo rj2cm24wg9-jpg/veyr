@@ -738,7 +738,7 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
       )}
       {title && title.boss && (
         <div className="vm-region" key={title.at}>
-          <span className="vm-region-art" style={{ backgroundImage: `url(/art/zone-${hud.zone === "mine" ? "keep" : hud.zone}.webp)` }} />
+          <span className="vm-region-art" style={{ backgroundImage: `url(/art/zone-${hud.zone === "mine" ? "keep" : hud.zone === "burger" ? "over" : hud.zone}.webp)` }} />
           <div>{title.a}</div>
           <small>{title.b}</small>
         </div>
@@ -784,7 +784,7 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
       {hud.mode === "pause" && (
         <div className="vm-panel-screen">
           <div className="vm-panel vm-game-menu">
-            <div className="vm-panel-art" style={{ backgroundImage: `url(/art/zone-${hud.zone === "mine" ? "keep" : hud.zone}.webp)` }} />
+            <div className="vm-panel-art" style={{ backgroundImage: `url(/art/zone-${hud.zone === "mine" ? "keep" : hud.zone === "burger" ? "over" : hud.zone}.webp)` }} />
             <div className="vm-panel-head">
               <h2>Paused</h2>
             </div>

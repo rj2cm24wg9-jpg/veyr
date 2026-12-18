@@ -1,12 +1,15 @@
-# TANIC-01: rig the Meshy Tanic body for free in headless Blender (no Meshy rigging, no credits).
-# The Mixamo-named skeleton of shared_player_archer_a is copied, its joints moved onto Tanic's A-pose body,
+# Rig a static Meshy NPC body for free in headless Blender (no Meshy rigging, no credits). TANIC-01, NPC-RIG-02.
+# The Mixamo-named skeleton of shared_player_archer_a is copied, its joints moved onto the body (positions per
+# model in rigs/<name>.json, measured from the mesh: left side, mirrored for the right),
 # the mesh decimated under the 12,000-tri npc gate and skinned with Blender's nearest-bone weights (bone heat fails on the armour plates).
 # The game retargets Walking / Idle_11 / Talk onto it at load (dressMeshy), as for the other Meshy NPCs.
-#   python -m bpy-capable blender --background --python rig-tanic.py -- <tanic.glb> <archer_plain.glb> <out.glb>
+#   blender --background --python rig-meshy-npc.py -- <body.glb> <archer_plain.glb> <out.glb> <rigs/name.json>
+# (or the bpy wheel: python rig-meshy-npc.py -- ...). The donor and body must be plain glTF (no Meshopt/KTX2).
 import bpy, sys, json
 from mathutils import Vector
 
-tanic_path, donor_path, out_path = sys.argv[sys.argv.index("--") + 1:][:3]
+body_path, donor_path, out_path, rig_path = sys.argv[sys.argv.index("--") + 1:][:4]
+RIG = json.load(open(rig_path))
 TARGET_TRIS = 11000
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -16,7 +19,7 @@ def imp(p):
     bpy.ops.import_scene.gltf(filepath=p)
     return [o for o in bpy.data.objects if o not in before]
 
-body = [o for o in imp(tanic_path) if o.type == "MESH"][0]
+body = [o for o in imp(body_path) if o.type == "MESH"][0]
 donor = imp(donor_path)
 arm = [o for o in donor if o.type == "ARMATURE"][0]
 for o in donor:
@@ -26,40 +29,27 @@ for a in list(bpy.data.actions):
     bpy.data.actions.remove(a)
 arm.animation_data_clear()
 
-# ---- mesh: apply transforms, decimate, report normals
+# ---- mesh: apply transforms, decimate to the npc gate when over it
 bpy.context.view_layer.objects.active = body
 body.select_set(True)
 bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
 tris0 = sum(len(p.vertices) - 2 for p in body.data.polygons)
-dec = body.modifiers.new("dec", "DECIMATE")
-dec.ratio = TARGET_TRIS / tris0
-bpy.ops.object.modifier_apply(modifier="dec")
+if tris0 > TARGET_TRIS:
+    dec = body.modifiers.new("dec", "DECIMATE")
+    dec.ratio = TARGET_TRIS / tris0
+    bpy.ops.object.modifier_apply(modifier="dec")
 tris1 = sum(len(p.vertices) - 2 for p in body.data.polygons)
 
-# normals check: a face whose normal points into the body's vertical axis is likely flipped
-inward = 0
-for p in body.data.polygons:
-    c = p.center
-    radial = Vector((c.x, c.y - 0.01, 0))
-    if radial.length > 0.05 and p.normal.dot(radial.normalized()) < -0.5:
-        inward += 1
-
-# ---- skeleton: joints placed on Tanic's A-pose body (metres, Blender Z up, character faces -Y, +X = left)
-J = {
-    "Hips": (0, 0.01, 0.95), "Spine": (0, 0.01, 1.06), "Spine1": (0, 0.01, 1.20), "Spine2": (0, 0.01, 1.35),
-    "Neck": (0, 0.02, 1.57), "Head": (0, 0.01, 1.65), "HeadTop_End": (0, 0.01, 1.90),
-    "LeftShoulder": (0.06, 0.01, 1.47), "LeftArm": (0.19, 0.02, 1.43), "LeftForeArm": (0.355, 0.02, 1.16),
-    "LeftHand": (0.475, 0.0, 0.95),
-    "LeftUpLeg": (0.10, 0.01, 0.90), "LeftLeg": (0.125, 0.0, 0.50), "LeftFoot": (0.14, 0.04, 0.12),
-    "LeftToeBase": (0.15, -0.09, 0.04),
-}
+# ---- skeleton: joints placed on the body (metres, Blender Z up, character faces -Y, +X = left)
+J = {k: tuple(v) for k, v in RIG["joints"].items()}
 for k, v in list(J.items()):
     if k.startswith("Left"):
         J["Right" + k[4:]] = (-v[0], v[1], v[2])
-TAILS = {"LeftHand": (0.535, -0.01, 0.82), "LeftToeBase": (0.15, -0.19, 0.03), "HeadTop_End": (0, 0.01, 2.0)}
+TAILS = {k: tuple(v) for k, v in RIG["tails"].items()}
 for k, v in list(TAILS.items()):
     if k.startswith("Left"):
         TAILS["Right" + k[4:]] = (-v[0], v[1], v[2])
+HEADFRONT = RIG["headfront"]
 
 bpy.ops.object.select_all(action="DESELECT")
 bpy.context.view_layer.objects.active = arm
@@ -82,7 +72,7 @@ for b in eb:
         if kids:
             b.tail = kids[0].head.copy()
     if b.name == "headfront":
-        b.head = inv @ Vector((0, -0.10, 1.76)); b.tail = inv @ Vector((0, -0.16, 1.76))
+        b.head = inv @ Vector(HEADFRONT); b.tail = inv @ Vector((HEADFRONT[0], HEADFRONT[1] - 0.06, HEADFRONT[2]))
     if (b.tail - b.head).length < 1e-3:
         b.tail = b.head + Vector((0, 0, 0.05))
 bpy.ops.object.mode_set(mode="OBJECT")
@@ -130,5 +120,5 @@ bpy.ops.object.select_all(action="SELECT")
 bpy.ops.export_scene.gltf(filepath=out_path, export_format="GLB", use_selection=True, export_skins=True,
                           export_animations=False, export_yup=True, export_apply=False)
 print(json.dumps({"out": out_path, "tris_in": tris0, "tris": tris1, "verts": len(body.data.vertices),
-                  "inward_faces": inward, "faces": len(body.data.polygons), "unweighted_verts": unweighted,
+                  "faces": len(body.data.polygons), "unweighted_verts": unweighted,
                   "groups": len(body.vertex_groups)}))

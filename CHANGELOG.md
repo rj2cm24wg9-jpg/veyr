@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+### The realm keeps Ember-Touched, Trail-Counted and Deadeye (MARKS-02)
+
+- In a realm, the three newest Marks are now counted by the realm, as the others are, instead of by the device alone. Foes burned by Ember and arrows landed are reported as they happen, at most once every 0.3 s each, so they do not crowd out a parry or a roll. A gather by hand counts only once the realm has granted it, and only once per gather.
+- Nothing earned is lost. A character synced before this hands its burns, gathers and arrows over once, taken only where they are higher than the realm's own. An older game client is not mistaken for that hand-over. On a realm still running older SQL, the device's own counts stand as before.
+- Live realms need `web/server/migrations/MARKS-02_realm_marks.sql` (generated, safe to run twice).
+
+### The road remembers too (NPC-04)
+
+- Castellan Voss, Elspeth and Holt in Harrenvale, and Mother Phem and Liss in the Mire, now have something to say about each boss that falls after the one they already spoke of, up to the Grave King. Before, each of them only ever reacted to a single boss. They say it once, before their usual line, and only about the latest boss down.
+
+### Hearthfen hears what you did (NPC-03)
+
+- Hearthfen's people now have news of each boss you put down: Mara, Old Penn, Captain Bramble, Sera, Corrin, and Harl, Edda and Old Mabry each say something about the latest one (Cookie, the Warden Bram, Boe, the Black Knight, the Grave King), once, before their usual line. Before, the village said the same things however far you had gone.
+- Walk up to someone holding a boss's weapon (Cookie's Blade or Pickaxe, Smacko, Bram's Thorn Maul, the Heartwood Hatchet, Finlay's Longsword, the Grave King's Blade, the Crownbreaker Axe, the Soulbreaker Pickaxe) and they notice it once: "Is that Cookie's? Put it away, the children will see." The children and Tanic do not.
+
 ### After the Grave King, the quest line still says something
 
 - With the main road walked and no one offering work, the quest tracker used to go empty. Now, if Bram still stands in the Giant Forest, it points you at him (optional, and it says so). Once he is down too, it says the Grave King is dust and the road goes on in a later chapter.

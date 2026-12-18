@@ -1,5 +1,12 @@
 # Development log
 
+## Combat flag accepted: movesets (18 Dec)
+
+- `movesets` (CB-02) joins `ACCEPTED` in `web/src/ui/flags.ts`: sword, mace and spear each use their own reach, arc, damage, stamina and tempo from `systems/combat/movesets.ts`. Dagger plays as sword; axe and greatsword play as mace until CB-09..11. A stored `veyrmarch.ff.movesets` = "0" brings back the old shared chain on a device.
+- No numbers changed: the moveset values were already in the game behind the flag.
+- Tested: `npx tsc --noEmit`, `npm test` (1574 pass, 0 fail after rebase on e727099; `flags.test.ts` pins the default), `npm run build`. In-browser run on a test build (`VITE_MP_TEST=1`, `?bench=1`) with the flag on and set to "0": copper sword, blackiron mace and iron spear each swung three lights and a heavy at bandits in the hunt. With the flag on, blows landed as `sword.*`, `mace.*` and `spear.*` (mace light 40 and heavy 56 against the sword's 14 to 26). No page errors in either run.
+- Not tested: the test hook restarts the chain on every swing, so light2 and light3 were not played in the browser (`movesets.test.ts` covers the chain). With the flag on, the spear's heavy thrust (arc 0.9) missed a moving bandit in a crowd of three; that is the spear's narrow, weak-in-a-crowd design. No DPS or stamina measurement in play; no hand play-through on a touch device.
+
 ## CH2-05: after the Grave King, the objective never goes blank (18 Dec)
 
 - Found by playing past the king: with the main road walked and Caldus's side work done, the objective line was empty and the HUD tracker vanished after "Keep exploring".
@@ -759,3 +766,10 @@
 - **Found by playing it.** Since WILDLIFE-01 a wolf counts for `q_wolves` only when its carcass is dressed (or spoils); the objective said "Thin the wolves · 0/5" through seven kills. Kill steps now mark the nearest living quarry, and read "Dress the <animal>" with a marker on the carcass while a fresh one waits.
 - **Checks.** `systems/starter.test.ts` (5). `scripts/starter-flow.mjs`: a new character on the local realm, real client: Tanic, knife, Sera, five wolves fought at the marker and dressed, Stone Pick at the bench, Mara, Copper Sword at the forge, then "Find Cookie's Castle"; 13 objective beats in order, no page errors. Materials come from the local server's test helper, crafts go through `vm_craft`; talking, fighting, dressing and quest steps are the game's own.
 
+
+## 2026-12-18 — GFX-01 fix: the Lanternvein Mine failed to build on live
+
+- **Found on live.** Headless look at veyrmarch.vercel.app after #114: the village drew, the mine was empty fog. Console: `zone mine failed to build TypeError: Cannot read properties of undefined (reading 'r')` in the mine's rock colour.
+- **Cause.** `rockAt` blended `ROCK[floor(z / 87 * 2)]`; `buildCaveShell` samples 3 m past the zone bounds, so at z < 0 it read `ROCK[-1]` and the whole build threw. Entering the mine left you in an empty zone.
+- **Fix.** Depth clamped to 0..1; the function moved to `world/mineLayout.ts` as `mineRock` so the test can reach it. New test samples every point the shell asks for, padding included.
+- **Checks.** `npm test` 1558, 1557 pass, 1 skipped; tsc clean; asset gate 0 failures; local build loads the mine (`loadZone("mine")` true, no build warning).

@@ -122,7 +122,7 @@ Basis: owner's library-plus-Terms policy decision of 11 Dec 2026 14:38 plus Mesh
 | `web/public/models/shared_npc_ironforger_a.glb` | Smith at Holt's smithy (Harrenvale), static |
 | `web/public/models/shared_npc_warden_a.glb` | Warden at the west gate (Harrenvale), static |
 | `web/public/models/shared_npc_ironbound_a.glb` | Smith at Brannoc's armoury (Harrenvale), static |
-| `web/public/models/shared_npc_friar_a.glb` | Friar by the Church of the March (Harrenvale), static |
+| `web/public/models/shared_npc_friar_a.glb` | Walking body of Brother Ivo, Church of the March (Harrenvale); rigged for free in Blender (NPC-RIG-04), clips retargeted at load |
 | `web/public/models/shared_npc_jovial_a.glb` | Walking body of Corrin the Trader (Hearthfen); rigged for free in Blender (NPC-RIG-02), clips retargeted at load |
 | `web/public/models/shared_npc_weary_a.glb` | Walking body of Old Penn the beekeeper (Hearthfen); rigged for free in Blender (NPC-RIG-03), clips retargeted at load |
 | `web/public/models/shared_npc_maiden_a.glb` | Villager by the well lane (Hearthfen), static |

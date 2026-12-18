@@ -134,8 +134,10 @@ export const MESHY_NPC02: readonly MeshyNpc02Asset[] = [
   {
     key: 'shared_npc_friar_a', file: 'shared_npc_friar_a.glb', tris: 3841,
     sourceFile: '00-unsorted/browser-download-20261208T113248.926038578Z-27-Meshy_AI_The_Humble_Friar_20261110_texture.glb',
-    role: { kind: 'static', area: 'harrenvale' },
-    skins: 0, animations: 0, clips: [], ...LIC,
+    // NPC-RIG-04: rigged for free in Blender (scripts/blender/rig-meshy-npc.py, rigs/friar.json); the static friar is gone,
+    // the body now walks Brother Ivo's rounds by the church and takes its clips from the shared donors at load.
+    role: { kind: 'walking', def: 'ivo' },
+    skins: 1, animations: 0, clips: [], ...LIC,
   },
 ];
 

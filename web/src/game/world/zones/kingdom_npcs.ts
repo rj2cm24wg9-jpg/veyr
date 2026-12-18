@@ -256,6 +256,9 @@ const BASE: NpcDef[] = [
   },
   {
     id: "ivo", name: "Brother Ivo", role: "Church of the March",
+    // NPC-RIG-04: the Humble Friar, rigged for free in Blender; clips are retargeted onto it at load
+    meshyBody: { url: "/models/shared_npc_friar_a.glb", walk: "Walking", run: "Running", idle: "Idle_6", talk: "Talk" },
+    runSpeed: 3.2,
     look: { skin: 0xdcc0a8, hair: 0x8a7a6a, hairStyle: "bald", shirt: 0x6a6258, coat: 0x4a4038, coatLong: true, trousers: 0x3a342c, boots: 0x2a2018, belt: 0xcdbba6, frame: 1.0, height: 1.72 },
     stops: [S(12, -18.4, 16, "none", 0), S(6.4, -13.4, 8, "talk", look(6.4, -13.4, 7, -7)), S(16.4, -19.4, 8, "sweep", 0)],
     night: H(12, -18.8),

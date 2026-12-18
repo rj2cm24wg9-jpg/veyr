@@ -1,7 +1,7 @@
 // Shared Playwright setup for the browser harnesses (bench, smoke, e2e).
 const arg = (k, d) => { const i = process.argv.indexOf("--" + k); return i > 0 ? process.argv[i + 1] : d; };
 export { arg };
-export const OX = { over: 0, castle: 1200, kingdom: 3000, hunt: 5000, kennel: 7000, mire: 9000, keep: 11000, waste: 13000, citadel: 15000, mine: 17000 };
+export const OX = { over: 0, castle: 1200, kingdom: 3000, hunt: 5000, kennel: 7000, mire: 9000, keep: 11000, waste: 13000, citadel: 15000, mine: 17000, sump: 19000, wyrm: 21000, heart: 23000 };
 // --disable-dev-shm-usage: this VM's /dev/shm is 800 MB and the renderer crashes on heavy WebGL
 // pages when it fills; with the flag Chromium spills its shared buffers to the profile dir instead
 // (run the bench with TMPDIR on disk, not the 512 MB /tmp tmpfs). Counts are unaffected.

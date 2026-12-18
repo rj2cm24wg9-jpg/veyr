@@ -78,3 +78,23 @@ export const MOB_XP: Record<string, number> = {
   // PROG-02
   cave_spider: 160, spiderling: 30, deep_brood: 900, cave_bat: 110, ember_bat: 380, warg: 320, warg_alpha: 1100, rotwolf: 120, oozeling: 180,
 };
+
+/**
+ * What opens at exactly this level, for the level-up banner: how many recipes unlock now, and the lands
+ * whose suggested level this is. Recipes and lands are passed in so this file stays free of content imports.
+ */
+export function levelUnlocks(level: number, recipes: readonly { level?: number }[], lands: readonly { name: string; level: number }[]): { recipes: number; lands: string[] } {
+  return {
+    recipes: recipes.filter((r) => (r.level ?? 1) === level).length,
+    lands: lands.filter((z) => z.level === level).map((z) => z.name),
+  };
+}
+
+/** The level-up banner's second line: new stats first, then what this level opens, shortest first. */
+export function levelUpLine(hp: number, stam: number, talent: boolean, opens: { recipes: number; lands: string[] }): string {
+  const bits = [`Health ${hp} · Stamina ${stam}`];
+  if (talent) bits.push("A talent point to spend in the journal");
+  if (opens.recipes > 0) bits.push(opens.recipes === 1 ? "A new recipe to craft" : `${opens.recipes} new recipes to craft`);
+  for (const name of opens.lands) bits.push(`${name} is within reach`);
+  return bits.join(" · ");
+}

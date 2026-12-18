@@ -9,6 +9,7 @@ const BOSS = {
   boe: { zone: "kennel", x: 0, z: 116, r: 14, reach: 32, hp: 720, scale: 0.6, out: [0, 70] },
   finlay: { zone: "keep", x: 0, z: 124, r: 16, reach: 36, hp: 1500, scale: 0.65, out: [0, 70] },
   grave_king: { zone: "citadel", x: 0, z: 112, r: 16, reach: 36, hp: 2600, scale: 0.65, out: [0, 60] },
+  hollow_bear: { zone: "hunt", x: -92, z: 110, r: 13, reach: 30, hp: 900, scale: 0.6, out: [-92, 60] },
 };
 /** today's rule (bosses.ts bossHp, vm_boss_reset): each fighter past the first adds `scale` of the base */
 const bossHp = (b, n) => (process.env.MP_STAGE_B === "1" ? Math.round(b.hp * [1, 2, 3.1, 4.3][n - 1]) : Math.round(b.hp * (1 + b.scale * (n - 1))));
@@ -820,6 +821,46 @@ export const SCENARIOS = [
     S.check("a full party wipe resets the fight with fight + 1", reset.ok && s.hp === s.max, `fight ${fight0} → ${s.fight}; pool ${s.hp}/${s.max} ${Math.round(reset.ms / 1000)} s after the wipe (the last blow was ${Math.round((wipedAt - lastBlow) / 1000)} s before it)`);
     await all(S.P, (p) => p.wake());
     await all(S.P, (p) => p.V("god", true));
+  }],
+
+  ["MPT-24", "A new boss online: four kill the Hollow Bear", async (S) => {
+    const id = "hollow_bear", b = BOSS[id];
+    // armed and levelled on the realm, as a party that reached the Hunting Grounds would be
+    await all(S.P, (p) => S.stack.dev("give", { char: p.char, def: "wpn_veyrite_greatsword", n: 1, equip: true }));
+    await all(S.P, (p) => S.stack.dev("story", { char: p.char, xp: 50000 }));
+    const before = await all(S.P, (p) => p.character());
+    await intoArena(S.P, id);
+    const on = await fightOn(S.P, id, 45000);
+    S.check("the fight starts with four in the arena", on.ok, `${on.ms} ms`);
+    const st = await all(S.P, (p) => p.V("bossState", id));
+    S.check("every client built the boss; one runs it, three show a puppet", st.every(Boolean) && st.filter((s) => !s.puppet).length === 1, st.map((s) => (s ? (s.puppet ? "puppet" : "runner") : "missing")).join(", "));
+    const first = await serverBoss(S.P[0], id);
+    S.check("the pool is sized for four", first.max === bossHp(b, 4), `${first.max}`);
+    for (const p of S.P) p.bossHits.length = 0;
+    let srv = first, phases = new Set();
+    const t0 = Date.now();
+    while (Date.now() - t0 < 150000) {
+      await all(S.P, (p) => p.V("strike", id, 10));
+      srv = await serverBoss(S.P[0], id);
+      for (const s of await all(S.P, (p) => p.V("bossState", id))) if (s) phases.add(s.phase);
+      if (srv.dead || srv.hp <= 0) break;
+      await sleep(700);
+    }
+    const dealt = S.P.map((p) => p.bossHits.filter((h) => h.boss === id).reduce((a, h) => a + (h.dealt || 0), 0));
+    S.check("all four deal damage and it dies", (srv.dead || srv.hp <= 0) && dealt.every((d) => d > 0), `server ${srv.hp}/${srv.max}; dealt per client ${dealt.join(", ")}`);
+    S.check("the clients saw its phases change", phases.size > 1, [...phases].join(", "));
+    const down = await until(async () => (await all(S.P, (p) => p.V("bossState", id))).every((s) => s && (s.st === "dying" || s.st === "dead")), { timeout: 15000 });
+    S.check("every client shows it down", down.ok);
+    // more swings after the kill must not pay again
+    await all(S.P, (p) => p.V("strike", id, 10));
+    await sleep(1500);
+    const after = await all(S.P, (p) => p.character());
+    const count = (c, def) => c.items.filter((i) => i.def === def).reduce((a, i) => a + i.count, 0);
+    const maul = after.map((c, i) => count(c, "wpn_ursine_maul") - count(before[i], "wpn_ursine_maul"));
+    const pelt = after.map((c, i) => count(c, "mat_bear_pelt") - count(before[i], "mat_bear_pelt"));
+    S.check("each fighter gets the boss's items exactly once", maul.every((x) => x === 1) && pelt.every((x) => x === 5), `mauls ${maul.join(", ")}; pelts ${pelt.join(", ")}`);
+    const xp = after.map((c, i) => (c.xp ?? 0) - (before[i].xp ?? 0));
+    S.check("each fighter gets the boss's XP", xp.every((x) => x >= 1100), `XP gained ${xp.join(", ")}`);
   }],
 
   ["MPT-22", "Persistence after everyone leaves", async (S) => {

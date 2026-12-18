@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { TALENT_LATE, TALENT_LEVEL_CAP, TALENT_MID } from "./game/data/talents";
 import { flushSync } from "react-dom";
 import { STATION_NAMES } from "./game/data/zones";
 import { RARITY_COLOR, SET_BONUS, type Rarity } from "./game/data/items";
@@ -1323,7 +1324,7 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
         {tab === "talents" && tal && (
           <div className="vm-journal vm-scroll">
             <p className="vm-sub">
-              {tal.free > 0 ? `${tal.free} point${tal.free > 1 ? "s" : ""} to spend. ` : "No points to spend. "}One point comes with each level up to 25. There are more ranks than points, so choose.
+              {tal.free > 0 ? `${tal.free} point${tal.free > 1 ? "s" : ""} to spend. ` : "No points to spend. "}One point comes with each level up to {TALENT_LEVEL_CAP}, then one every {TALENT_MID.every} levels to {TALENT_MID.to} and one every {TALENT_LATE.every} to {TALENT_LATE.to}. There are more ranks than points, so choose.
             </p>
             <div className="vm-talents">
               {tal.trees.map((t) => (

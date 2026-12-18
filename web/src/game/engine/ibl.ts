@@ -26,6 +26,7 @@ export async function installIbl(renderer: THREE.WebGLRenderer, scene: THREE.Sce
   pmrem.compileEquirectangularShader();
   const env = pmrem.fromEquirectangular(hdr).texture;
   env.name = "polyhaven-toposcope-sunset-ibl";
+  env.userData.meanLum = equirectMeanLum(hdr);
   scene.environment = env;
   // LIGHTING-01: was 0.28 — the sunset HDR already adds warm ambient on top of
   // the hemisphere light, so a lower intensity keeps PBR reflections without
@@ -36,12 +37,42 @@ export async function installIbl(renderer: THREE.WebGLRenderer, scene: THREE.Sce
   return env;
 }
 
+/** Rec. 709 luminance */
+const lum = (r: number, g: number, b: number) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+
+/** Mean luminance of an equirectangular HDR over the sphere (rows weighted by cos latitude). Half or float data. */
+export function equirectMeanLum(tex: THREE.DataTexture | THREE.Texture): number {
+  const img = (tex as THREE.DataTexture).image as { data: ArrayLike<number>; width: number; height: number };
+  const half = img.data instanceof Uint16Array;
+  const v = (i: number) => (half ? THREE.DataUtils.fromHalfFloat(img.data[i]) : img.data[i]);
+  const stride = Math.round(img.data.length / (img.width * img.height));
+  let sum = 0, wsum = 0;
+  for (let y = 0; y < img.height; y += 2) {
+    const w = Math.cos(((y + 0.5) / img.height - 0.5) * Math.PI);
+    for (let x = 0; x < img.width; x += 2) {
+      const i = (y * img.width + x) * stride;
+      sum += w * lum(v(i), v(i + 1), v(i + 2));
+      wsum += w;
+    }
+  }
+  return wsum > 0 ? sum / wsum : 0;
+}
+
+/** How much to scale the sky environment so its overall level matches the HDR the lighting was tuned on
+ *  (LIGHTING-01, #132): colour and direction come from the sky, brightness stays where it was. Capped so a
+ *  near-black night sky is not amplified into grey. */
+export const SKY_ENV_MAX_GAIN = 6;
+export function skyEnvGain(hdrMean: number, skyMean: number) {
+  if (!(hdrMean > 0) || !(skyMean > 0)) return 1;
+  return Math.min(SKY_ENV_MAX_GAIN, hdrMean / skyMean);
+}
+
 /** Size of the sky environment cube. Matches the HDR's PMREM (256 from a 1k equirect), so switching between the
  *  two (entering an interior, dropping to Low) never changes the cube-UV defines and never recompiles a material. */
 export const SKY_ENV_SIZE = 256;
 /** Game hours between sky re-renders (one game hour is 90 s, so about every 18 s). */
 export const SKY_ENV_STEP_H = 0.2;
-/** Strength of the sky environment. The sky is dimmer than the sunset HDR, which was photographed facing the sun. */
+/** Strength of the sky environment before the HDR has loaded (no level to match yet). */
 export const SKY_ENV_INTENSITY = 0.18;
 
 /** Hours apart on a 24 h clock (23.9 and 0.1 are 0.2 apart). */
@@ -69,15 +100,34 @@ export function createSkyEnv(renderer: THREE.WebGLRenderer, dome: THREE.Mesh, de
   envDeck.frustumCulled = false;
   envDeck.renderOrder = -1;
   envScene.add(envDome, envDeck);
+  // a 4 px cube of the same sky, read back once per re-render (96 pixels, every ~18 s) for its mean brightness
+  const probe = new THREE.WebGLCubeRenderTarget(4, { type: THREE.HalfFloatType });
+  const probeCam = new THREE.CubeCamera(0.1, 1000, probe);
+  const px = new Uint16Array(4 * 4 * 4);
   let rt: THREE.WebGLRenderTarget | null = null;
   let last: { hour: number; key: string } | null = null;
+  let meanLum = 0;
+  const measure = () => {
+    probeCam.update(renderer, envScene);
+    let sum = 0;
+    for (let face = 0; face < 6; face++) {
+      renderer.readRenderTargetPixels(probe, 0, 0, 4, 4, px, face);
+      for (let i = 0; i < 16; i++) sum += lum(THREE.DataUtils.fromHalfFloat(px[i * 4]), THREE.DataUtils.fromHalfFloat(px[i * 4 + 1]), THREE.DataUtils.fromHalfFloat(px[i * 4 + 2]));
+    }
+    return sum / 96;
+  };
   return {
+    /** mean luminance of the sky at the last re-render (linear, before exposure) */
+    get meanLum() {
+      return meanLum;
+    },
     /** The current sky environment, re-rendered first if stale. `key` names the zone sky and cloud state. */
     update(hour: number, key: string): THREE.Texture {
       if (rt && !skyEnvStale(last, hour, key)) return rt.texture;
       envDeck.visible = deck.visible;
       const next = gen.fromScene(envScene, 0, 0.1, 1000, { size: SKY_ENV_SIZE });
       next.texture.name = "sky-env";
+      meanLum = measure();
       rt?.dispose();
       rt = next;
       last = { hour, key };
@@ -87,6 +137,7 @@ export function createSkyEnv(renderer: THREE.WebGLRenderer, dome: THREE.Mesh, de
       rt?.dispose();
       rt = null;
       last = null;
+      probe.dispose();
       gen.dispose();
     },
   };

@@ -83,3 +83,22 @@ test("lighting: the sky environment (Medium/High) re-renders only on a clock ste
   assert.ok(/quality !== "low" && !indoorNow\) \{\s*skyEnv \?\?= createSkyEnv/.test(game), "the sky environment must stay off Low and out of interiors");
   assert.ok(game.includes("skyEnv?.dispose();"), "the sky environment is not disposed");
 });
+
+test("lighting: the sky environment keeps the HDR's overall level; only colour and direction change", async () => {
+  const THREE = await import("three");
+  const { equirectMeanLum, skyEnvGain, SKY_ENV_MAX_GAIN } = await import("./ibl.ts");
+  // a flat 8x4 float equirect of luminance 2 averages to 2, whatever the row weights
+  const data = new Float32Array(8 * 4 * 4);
+  for (let i = 0; i < 32; i++) data.set([2, 2, 2, 1], i * 4);
+  const flat = new THREE.DataTexture(data, 8, 4, THREE.RGBAFormat, THREE.FloatType);
+  assert.ok(Math.abs(equirectMeanLum(flat) - 2) < 1e-6);
+  // half-float data decodes the same way
+  const half = new Uint16Array(8 * 4 * 4);
+  for (let i = 0; i < 32; i++) half.set([THREE.DataUtils.toHalfFloat(2), THREE.DataUtils.toHalfFloat(2), THREE.DataUtils.toHalfFloat(2), THREE.DataUtils.toHalfFloat(1)], i * 4);
+  assert.ok(Math.abs(equirectMeanLum(new THREE.DataTexture(half, 8, 4, THREE.RGBAFormat, THREE.HalfFloatType)) - 2) < 1e-3);
+  assert.equal(skyEnvGain(0.6, 0.3), 2, "a sky half as bright as the HDR is doubled");
+  assert.equal(skyEnvGain(0.6, 1.2), 0.5, "a brighter sky is turned down");
+  assert.equal(skyEnvGain(0.6, 0.001), SKY_ENV_MAX_GAIN, "a near-black night sky is not amplified into grey");
+  assert.equal(skyEnvGain(0, 0.3), 1);
+  assert.equal(skyEnvGain(0.6, 0), 1);
+});

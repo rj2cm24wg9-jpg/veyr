@@ -58,7 +58,7 @@ import { FireLayer, type Fire } from "./vendor/patch-fire/index.js";
 import { Poser, buildRealisticHuman, poseHuman, type ArmourLook, type HumanAction, type HumanLook, type Rig } from "./engine/rig";
 import { advanceHumanGait, newGait, stepGait, strideAmp } from "./engine/procedural-locomotion";
 import { buildSky } from "./engine/sky";
-import { createSkyEnv, iblIntensity, installIbl, SKY_ENV_INTENSITY } from "./engine/ibl";
+import { createSkyEnv, iblIntensity, installIbl, SKY_ENV_INTENSITY, skyEnvGain } from "./engine/ibl";
 import { blockTex } from "./engine/textures";
 import type { Dungeon } from "./world/dungeon";
 import { DUN, GATE, REGION_TITLE, SPAWN, regionAt } from "./world/layout";
@@ -5723,7 +5723,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (quality !== "low" && !indoorNow) {
       skyEnv ??= createSkyEnv(renderer, sky.dome, sky.deck);
       scene.environment = skyEnv.update(h, `${P.zone}|${mode === "title" || mode === "select" || mode === "create"}|${Math.round(cover * 6)}`);
-      scene.environmentIntensity = SKY_ENV_INTENSITY * envGain;
+      // same overall level as the HDR the lighting was tuned on (and #132's sun-down curve); colour and direction from the sky
+      const hdrMean = hdrEnv?.userData.meanLum as number | undefined;
+      scene.environmentIntensity = (hdrMean ? iblIntensity(dayK, false) * skyEnvGain(hdrMean, skyEnv.meanLum) : SKY_ENV_INTENSITY) * envGain;
     } else {
       if (quality === "low" && skyEnv) { skyEnv.dispose(); skyEnv = null; }
       if (hdrEnv) scene.environment = hdrEnv;
@@ -9074,7 +9076,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     },
     /** calibration only: scale the Medium/High sky environment light (1 = as shipped) */
     setEnvGain: (g: number) => { envGain = g; },
-    lights: () => ({ intro: introCam, sun: sun.intensity, hemi: hemi.intensity, exp: renderer.toneMappingExposure, fog: (scene.fog as THREE.FogExp2).density, fogC: (scene.fog as THREE.FogExp2).color.getHexString(), lantern: lantern.intensity, env: scene.environment?.name ?? null, envI: scene.environmentIntensity }),
+    lights: () => ({ intro: introCam, sun: sun.intensity, hemi: hemi.intensity, exp: renderer.toneMappingExposure, fog: (scene.fog as THREE.FogExp2).density, fogC: (scene.fog as THREE.FogExp2).color.getHexString(), lantern: lantern.intensity, env: scene.environment?.name ?? null, envI: scene.environmentIntensity, skyMean: skyEnv?.meanLum ?? null, hdrMean: (hdrEnv?.userData.meanLum as number | undefined) ?? null }),
     perf: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures, progs: renderer.info.programs?.length ?? 0, fps }),
     cookiePos: () => (cookie ? { x: cookie.x, z: cookie.z, yaw: cookie.yaw, st: cookie.st } : null),
     npc: (id: string) => {

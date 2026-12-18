@@ -24,6 +24,7 @@ const VIEWS = [
   ["castellan-voss", "kingdom", 3.2, 32.6, 0.9, 5, 12],
   ["street-harrenvale", "kingdom", 0, 14, 0.2, 9, 12],
   ["brother-ivo", "kingdom", 12, -18.4, 0.4, 4.6, 12],
+  ["wenna-market", "kingdom", -8.6, 8.6, 0.4, 4.6, 12],
 ];
 
 const only = arg("only", "").split(",").filter(Boolean);

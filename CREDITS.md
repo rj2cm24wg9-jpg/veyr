@@ -110,7 +110,7 @@ Basis: owner's library-plus-Terms policy decision of 11 Dec 2026 14:38 plus Mesh
 | `web/public/models/shared_npc_miner_a.glb` | Walking body of Old Mabry (Hearthfen), own clips |
 | `web/public/models/shared_npc_lumber_a.glb` | Walking body of Aldo the Farmer (Harrenvale), own clips |
 | `web/public/models/shared_npc_outrider_a.glb` | Walking body of Hob the Carter (Harrenvale), own clips |
-| `web/public/models/shared_npc_barmaid_a.glb` | Barmiad behind the Gilded Ox trestle (Harrenvale), static |
+| `web/public/models/shared_npc_barmaid_a.glb` | Walking body of Wenna, market trader (Harrenvale); rigged for free in Blender (NPC-RIG-05), clips retargeted at load |
 | `web/public/models/shared_npc_ironforger_a.glb` | Smith at Holt's smithy (Harrenvale), static |
 | `web/public/models/shared_npc_warden_a.glb` | Warden at the west gate (Harrenvale), static |
 | `web/public/models/shared_npc_ironbound_a.glb` | Smith at Brannoc's armoury (Harrenvale), static |

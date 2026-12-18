@@ -736,3 +736,10 @@
 - **Found by playing it.** Since WILDLIFE-01 a wolf counts for `q_wolves` only when its carcass is dressed (or spoils); the objective said "Thin the wolves · 0/5" through seven kills. Kill steps now mark the nearest living quarry, and read "Dress the <animal>" with a marker on the carcass while a fresh one waits.
 - **Checks.** `systems/starter.test.ts` (5). `scripts/starter-flow.mjs`: a new character on the local realm, real client: Tanic, knife, Sera, five wolves fought at the marker and dressed, Stone Pick at the bench, Mara, Copper Sword at the forge, then "Find Cookie's Castle"; 13 objective beats in order, no page errors. Materials come from the local server's test helper, crafts go through `vm_craft`; talking, fighting, dressing and quest steps are the game's own.
 
+
+## 2026-12-18 — GFX-01 fix: the Lanternvein Mine failed to build on live
+
+- **Found on live.** Headless look at veyrmarch.vercel.app after #114: the village drew, the mine was empty fog. Console: `zone mine failed to build TypeError: Cannot read properties of undefined (reading 'r')` in the mine's rock colour.
+- **Cause.** `rockAt` blended `ROCK[floor(z / 87 * 2)]`; `buildCaveShell` samples 3 m past the zone bounds, so at z < 0 it read `ROCK[-1]` and the whole build threw. Entering the mine left you in an empty zone.
+- **Fix.** Depth clamped to 0..1; the function moved to `world/mineLayout.ts` as `mineRock` so the test can reach it. New test samples every point the shell asks for, padding included.
+- **Checks.** `npm test` 1558, 1557 pass, 1 skipped; tsc clean; asset gate 0 failures; local build loads the mine (`loadZone("mine")` true, no build warning).

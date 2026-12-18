@@ -106,6 +106,9 @@ const BASE: NpcDef[] = [
   },
   {
     id: "wenna", name: "Wenna", role: "Market trader",
+    // NPC-RIG-05: the barmaid body, rigged for free in Blender; clips are retargeted onto it at load
+    meshyBody: { url: "/models/shared_npc_barmaid_a.glb", walk: "Walking", run: "Running", idle: "Idle_6", talk: "Talk" },
+    runSpeed: 3.2,
     look: { skin: 0xd8b8a0, hair: 0x8a5a2a, hairStyle: "long", shirt: 0xcdbba6, coat: 0x7a4a3a, trousers: 0x5a4a3a, boots: 0x2a2018, apron: 0xb59a55, frame: 1.0, height: 1.7 },
     stops: [
       S(-8.6, 8.6, 22, "none", look(-8.6, 8.6, -6, 6)),

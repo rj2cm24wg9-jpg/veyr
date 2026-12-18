@@ -74,10 +74,12 @@ export const MESHY_NPC02: readonly MeshyNpc02Asset[] = [
     skins: 1, animations: 3, clips: ['Running', 'Walking', 'Idle_3'], ...LIC,
   },
   {
-    key: 'shared_npc_barmaid_a', file: 'shared_npc_barmaid_a.glb', tris: 11214,
+    key: 'shared_npc_barmaid_a', file: 'shared_npc_barmaid_a.glb', tris: 11000,
     sourceFile: '02-friendly-npcs/browser-download-20261208T001913.790134507Z-7-Meshy_AI_a_barmaid_model_PS2_graphics_20251231_texture.glb',
-    role: { kind: 'static', area: 'harrenvale' },
-    skins: 0, animations: 0, clips: [], ...LIC,
+    // NPC-RIG-05: rigged for free in Blender (scripts/blender/rig-meshy-npc.py, rigs/barmaid.json); the static barmaid is gone,
+    // the body now walks Wenna's market rounds and takes its clips from the shared donors at load.
+    role: { kind: 'walking', def: 'wenna' },
+    skins: 1, animations: 0, clips: [], ...LIC,
   },
   {
     key: 'shared_npc_ironforger_a', file: 'shared_npc_ironforger_a.glb', tris: 10999,

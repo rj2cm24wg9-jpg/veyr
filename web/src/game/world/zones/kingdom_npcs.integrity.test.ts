@@ -353,16 +353,17 @@ describe("hold", () => {
 describe("meshyBody", () => {
   const withMeshy = KINGDOM_NPCS.filter((n) => n.meshyBody !== undefined);
 
-  it("exactly 4 NPCs have meshyBody", () => {
-    assert.strictEqual(withMeshy.length, 4);
+  it("exactly 5 NPCs have meshyBody", () => {
+    assert.strictEqual(withMeshy.length, 5);
   });
 
-  it("meshyBody NPCs are brannoc, aldo, hob, ivo", () => {
+  it("meshyBody NPCs are brannoc, aldo, hob, ivo, wenna", () => {
     const ids = new Set(withMeshy.map((n) => n.id));
     assert.ok(ids.has("brannoc"));
     assert.ok(ids.has("aldo"));
     assert.ok(ids.has("hob"));
     assert.ok(ids.has("ivo"));
+    assert.ok(ids.has("wenna"));
   });
 
   it("meshyBody.url is a non-empty string starting with /models/", () => {

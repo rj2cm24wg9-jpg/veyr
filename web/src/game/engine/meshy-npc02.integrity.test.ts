@@ -100,14 +100,14 @@ describe('MESHY_NPC02 registry', () => {
     }
   });
 
-  it('has exactly 8 walking NPCs', () => {
+  it('has exactly 9 walking NPCs', () => {
     const walking = MESHY_NPC02.filter((a) => a.role.kind === 'walking');
-    assert.equal(walking.length, 8);
+    assert.equal(walking.length, 9);
   });
 
-  it('has exactly 7 static NPCs', () => {
+  it('has exactly 6 static NPCs', () => {
     const statics = MESHY_NPC02.filter((a) => a.role.kind === 'static');
-    assert.equal(statics.length, 7);
+    assert.equal(statics.length, 6);
   });
 
   it('walking NPCs have skins === 1', () => {
@@ -140,7 +140,7 @@ describe('MESHY_NPC02 registry', () => {
         .filter((a): a is typeof a & { role: { kind: 'walking'; def: string } } => a.role.kind === 'walking')
         .map((a) => a.role.def),
     );
-    for (const expected of ['brannoc', 'v1', 'v3', 'aldo', 'hob', 'corrin', 'penn', 'ivo']) {
+    for (const expected of ['brannoc', 'v1', 'v3', 'aldo', 'hob', 'corrin', 'penn', 'ivo', 'wenna']) {
       assert.ok(defs.has(expected), `missing walking def ${expected}`);
     }
   });
@@ -156,14 +156,14 @@ describe('MESHY_NPC02 registry', () => {
     }
   });
 
-  it('has 3 hearthfen statics and 4 harrenvale statics', () => {
+  it('has 3 hearthfen statics and 3 harrenvale statics', () => {
     const statics = MESHY_NPC02.filter(
       (a): a is typeof a & { role: { kind: 'static'; area: string } } => a.role.kind === 'static',
     );
     const hearthfen = statics.filter((a) => a.role.area === 'hearthfen');
     const harrenvale = statics.filter((a) => a.role.area === 'harrenvale');
     assert.equal(hearthfen.length, 3);
-    assert.equal(harrenvale.length, 4);
+    assert.equal(harrenvale.length, 3);
   });
 });
 

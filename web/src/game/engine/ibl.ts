@@ -67,6 +67,15 @@ export function skyEnvGain(hdrMean: number, skyMean: number) {
   return Math.min(SKY_ENV_MAX_GAIN, hdrMean / skyMean);
 }
 
+/** Daylight lift on top of the level match. Matching mean luminance leaves the sky darker on lit surfaces than the
+ *  HDR's sun lobe was (Medium measured 2-7 points under main by day); x1.5 brings every day hour back within ~2.
+ *  Eases in with the same curve as iblIntensity, so nights (dayK 0) keep the plain match. */
+export const SKY_ENV_DAY_LIFT = 1.5;
+export function skyEnvLift(dayK: number) {
+  const t = Math.min(1, Math.max(0, dayK / 0.5));
+  return 1 + (SKY_ENV_DAY_LIFT - 1) * t * t * (3 - 2 * t);
+}
+
 /** Size of the sky environment cube. Matches the HDR's PMREM (256 from a 1k equirect), so switching between the
  *  two (entering an interior, dropping to Low) never changes the cube-UV defines and never recompiles a material. */
 export const SKY_ENV_SIZE = 256;

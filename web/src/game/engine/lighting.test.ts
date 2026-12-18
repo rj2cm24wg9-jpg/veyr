@@ -101,4 +101,9 @@ test("lighting: the sky environment keeps the HDR's overall level; only colour a
   assert.equal(skyEnvGain(0.6, 0.001), SKY_ENV_MAX_GAIN, "a near-black night sky is not amplified into grey");
   assert.equal(skyEnvGain(0, 0.3), 1);
   assert.equal(skyEnvGain(0.6, 0), 1);
+  const { skyEnvLift, SKY_ENV_DAY_LIFT } = await import("./ibl.ts");
+  assert.equal(skyEnvLift(0), 1, "nights keep the plain level match");
+  assert.equal(skyEnvLift(0.5), SKY_ENV_DAY_LIFT, "full lift once the sun is 3 degrees up");
+  assert.equal(skyEnvLift(1), SKY_ENV_DAY_LIFT);
+  assert.ok(skyEnvLift(0.25) > 1 && skyEnvLift(0.25) < SKY_ENV_DAY_LIFT);
 });

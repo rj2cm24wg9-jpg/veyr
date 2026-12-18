@@ -58,7 +58,7 @@ import { FireLayer, type Fire } from "./vendor/patch-fire/index.js";
 import { Poser, buildRealisticHuman, poseHuman, type ArmourLook, type HumanAction, type HumanLook, type Rig } from "./engine/rig";
 import { advanceHumanGait, newGait, stepGait, strideAmp } from "./engine/procedural-locomotion";
 import { buildSky } from "./engine/sky";
-import { createSkyEnv, iblIntensity, installIbl, SKY_ENV_INTENSITY, skyEnvGain } from "./engine/ibl";
+import { createSkyEnv, iblIntensity, installIbl, SKY_ENV_INTENSITY, skyEnvGain, skyEnvLift } from "./engine/ibl";
 import { blockTex } from "./engine/textures";
 import type { Dungeon } from "./world/dungeon";
 import { DUN, GATE, REGION_TITLE, SPAWN, regionAt } from "./world/layout";
@@ -5725,7 +5725,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       scene.environment = skyEnv.update(h, `${P.zone}|${mode === "title" || mode === "select" || mode === "create"}|${Math.round(cover * 6)}`);
       // same overall level as the HDR the lighting was tuned on (and #132's sun-down curve); colour and direction from the sky
       const hdrMean = hdrEnv?.userData.meanLum as number | undefined;
-      scene.environmentIntensity = (hdrMean ? iblIntensity(dayK, false) * skyEnvGain(hdrMean, skyEnv.meanLum) : SKY_ENV_INTENSITY) * envGain;
+      scene.environmentIntensity = (hdrMean ? iblIntensity(dayK, false) * skyEnvGain(hdrMean, skyEnv.meanLum) * skyEnvLift(dayK) : SKY_ENV_INTENSITY) * envGain;
     } else {
       if (quality === "low" && skyEnv) { skyEnv.dispose(); skyEnv = null; }
       if (hdrEnv) scene.environment = hdrEnv;

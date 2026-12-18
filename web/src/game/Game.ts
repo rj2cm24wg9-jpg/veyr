@@ -8918,6 +8918,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       syncGear();
       push();
     },
+    /** test hook (STEVIE-03): whether the Green Gate would open now, and whether Cookie's seal alone is held */
+    gate: () => ({ ready: gateReady(), cookie: gateOpen(seals), open: !!flags.gate, seals: [...seals], stevie: !!worldFlags[BOSSES.stevie.flag] }),
     /** test hook: use a door or road as the player standing in it would; says whether it is open */
     travel: (id: string) => {
       const p = PORTALS.find((x) => x.id === id);

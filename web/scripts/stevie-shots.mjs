@@ -49,6 +49,53 @@ try {
     if (xp0 !== undefined && xp1 !== undefined) ok(xp1 > xp0, `the kill pays experience (${xp0} -> ${xp1})`);
     ok((await V("mobs")).filter((m) => m.k === "grillhand").length === grill.length - 1, "one fewer Grill Hand on the lane");
   }
+  // 1c. STEVIE-03: the Griddle stays shut while the lieutenants stand; each pit wakes in order and pays its part of the set
+  const dormant = async (id) => (await V("bossState", id))?.st === "dormant";
+  for (let i = 0; i < 300 && !(await V("bossState", "pete")); i++) await page.waitForTimeout(200);
+  ok(!!(await V("bossState", "gus")) && !!(await V("bossState", "sal")) && !!(await V("bossState", "pete")), "Gus, Sal and Pete are in Burger Land");
+  await V("teleport", 19000, 66, "burger");
+  await page.waitForTimeout(5000);
+  ok(await dormant("stevie"), `Stevie does not wake while his lieutenants stand (${(await V("bossState", "stevie"))?.st})`);
+  await V("teleport", 19020, 30, "burger");
+  await page.waitForTimeout(4000);
+  ok(await dormant("sal"), `Sal does not wake before Gus falls (${(await V("bossState", "sal"))?.st})`);
+  const g0 = await V("gate");
+  ok(g0 && !g0.ready && !g0.stevie, `the Green Gate is not ready before Stevie (${JSON.stringify(g0)})`);
+  const crew = [["gus", -20, 16, ["wpn_grease_sword", "arm_griddle_head", "arm_griddle_hands"]], ["sal", 20, 30, ["arm_griddle_chest", "arm_griddle_legs", "arm_griddle_shield"]], ["pete", -20, 46, ["wpn_charsteel_sword", "arm_griddle_feet"]]];
+  for (const [id, x, z, pays] of crew) {
+    await V("teleport", 19000 + x, z - 3, "burger");
+    let b = null;
+    for (let i = 0; i < 300; i++) { b = await V("bossState", id); if (b && b.st !== "dormant") break; await page.waitForTimeout(100); }
+    ok(b && b.st !== "dormant", `${id} wakes once the ones before have fallen (${b?.st})`);
+    let shotOne = false;
+    for (let i = 0; i < 600; i++) {
+      b = await V("bossState", id);
+      if (!b || b.st === "dead" || b.st === "dying" || b.hp <= 0) break;
+      await V("teleport", b.x, b.z - 1.8, "burger");
+      await V("aim", b.x, b.z);
+      if (!shotOne && id === "gus" && b.st !== "intro") { await settle(6); await shot("2c-gus"); shotOne = true; }
+      await V("strike", id, 40);
+      await page.waitForTimeout(120);
+    }
+    ok(!b || b.st === "dead" || b.st === "dying" || b.hp <= 0, `${id} can be beaten (${b?.st} ${Math.round(b?.hp ?? 0)})`);
+    let have = [];
+    for (let i = 0; i < 80; i++) {
+      await page.waitForTimeout(250);
+      have = (await V("state")).items.map((s) => s.split(":")[0]);
+      if (pays.every((p) => have.includes(p))) break;
+    }
+    ok(pays.every((p) => have.includes(p)), `${id} pays ${pays.join(", ")}`);
+    // the prize screen: close it as the player would, so the next pit can wake
+    for (let i = 0; i < 20 && (await V("state")).mode !== "play"; i++) { await V("press", (await V("state")).mode === "reward" ? "rewardClose" : "interact"); await page.waitForTimeout(300); }
+  }
+  // the whole set on: the Griddle look, ready for Stevie
+  for (const d of ["arm_griddle_head", "arm_griddle_chest", "arm_griddle_hands", "arm_griddle_legs", "arm_griddle_feet", "arm_griddle_shield", "wpn_charsteel_sword"]) await V("wield", d);
+  await view("burger", 0, 50, Math.PI, 6);
+  await V("camDistance", 4).catch(() => {});
+  await settle(20);
+  await shot("2d-griddle-set");
+  await V("camDistance", 7).catch(() => {});
+
   // 2. Stevie in his arena, before the fight
   await view("burger", 0, 50, 0, 13);
   for (let i = 0; i < 300 && !(await V("bossState", "stevie")); i++) await page.waitForTimeout(200);
@@ -77,6 +124,9 @@ try {
   if (b && (b.hp <= 0 || b.st === "dead" || b.st === "dying")) {
     const st = JSON.stringify(await V("state")) + JSON.stringify(await V("progress").catch(() => ({})));
     ok(st.includes("wpn_stevie_flipper") || st.includes("stevie"), "Stevie falls, and the flipper or the flag is recorded");
+    let gt = null;
+    for (let i = 0; i < 40; i++) { gt = await V("gate"); if (gt?.ready) break; await page.waitForTimeout(250); }
+    ok(gt?.ready === true, `with Stevie's patty the Green Gate is ready (${JSON.stringify(gt)})`);
   } else console.log("note: the fight did not finish inside --fight seconds; the kill was not checked");
   await shot("5-after");
 } catch (e) { fails.push("harness: " + e.message); }

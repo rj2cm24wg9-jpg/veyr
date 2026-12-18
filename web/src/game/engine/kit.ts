@@ -963,7 +963,12 @@ export const WATER = {
  * the sky (horizon colour low, zenith overhead), a sun glitter path, and a clear look straight
  * down. `flow` is the drift in metres a second; `bank` fades a ribbon out at its edges (uv.x).
  */
-export function watery<T extends THREE.Material>(mat: T, o: { flow?: [number, number]; scale?: number; bank?: boolean; murk?: number } = {}): T {
+/**
+ * `depth` (Mire water): a baked depth map (engine/waterDepth.ts) over a world box. The shallows go siltier and clearer,
+ * scum laces the waterline, and duckweed rafts drift in water under about half a metre.
+ */
+export type WaterDepth = { map: THREE.Texture; minX: number; minZ: number; w: number; d: number };
+export function watery<T extends THREE.Material>(mat: T, o: { flow?: [number, number]; scale?: number; bank?: boolean; murk?: number; depth?: WaterDepth } = {}): T {
   const prev = mat.onBeforeCompile;
   const prevKey = mat.customProgramCacheKey;
   const flow = o.flow ?? [0.05, 0.35];
@@ -971,7 +976,12 @@ export function watery<T extends THREE.Material>(mat: T, o: { flow?: [number, nu
     uWFlow: { value: new THREE.Vector2(Number(flow[0].toFixed(3)), Number(flow[1].toFixed(3))) },
     uWScale: { value: Number((o.scale ?? 1).toFixed(3)) },
     uWMurk: { value: Number((o.murk ?? 0).toFixed(3)) },
+    ...(o.depth ? {
+      uWDepth: { value: o.depth.map },
+      uWDepthBox: { value: new THREE.Vector4(o.depth.minX, o.depth.minZ, 1 / o.depth.w, 1 / o.depth.d) },
+    } : {}),
   };
+  if (o.depth) mat.defines = { ...mat.defines, W_DEPTH: "" };
   mat.onBeforeCompile = (shader, renderer) => {
     prev?.call(mat, shader, renderer);
     Object.assign(shader.uniforms, WATER);
@@ -991,7 +1001,17 @@ export function watery<T extends THREE.Material>(mat: T, o: { flow?: [number, nu
         uniform vec3 uWZenith;
         uniform vec2 uWFlow;
         uniform float uWScale;
-        uniform float uWMurk;`,
+        uniform float uWMurk;
+        #ifdef W_DEPTH
+          uniform sampler2D uWDepth;
+          uniform vec4 uWDepthBox;
+          float wHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+          float wNoise(vec2 p) {
+            vec2 i = floor(p), f = fract(p);
+            f = f * f * (3.0 - 2.0 * f);
+            return mix(mix(wHash(i), wHash(i + vec2(1.0, 0.0)), f.x), mix(wHash(i + vec2(0.0, 1.0)), wHash(i + vec2(1.0)), f.x), f.y);
+          }
+        #endif`,
       )
       .replace(
         "#include <opaque_fragment>",
@@ -1024,12 +1044,40 @@ export function watery<T extends THREE.Material>(mat: T, o: { flow?: [number, nu
         vec3 body = outgoingLight * (0.75 + 0.5 * cosV) + diffuseColor.rgb * hor * 0.18;
         outgoingLight = mix(body, skyC, wf * (1.0 - uWMurk)) + glit;
         float al = mix(diffuseColor.a, 1.0, clamp(wf * 1.4 + dot(glit, vec3(0.3)), 0.0, 1.0));
+        #ifdef W_DEPTH
+        {
+          float wd = texture2D(uWDepth, (vWPos.xz - uWDepthBox.xy) * uWDepthBox.zw).r;
+          // the Mire is knee-deep almost everywhere: "shallow" is the last 30 cm or so, against a bank
+          float shallow = 1.0 - smoothstep(0.0, 0.18, wd);
+          vec3 base = outgoingLight;
+          // silt: water over a near bed a little browner, and clearer, so the bank fades in instead of cutting off
+          outgoingLight = mix(outgoingLight, base * vec3(1.25, 1.15, 0.9), shallow * (1.0 - wf) * 0.7);
+          al *= mix(0.6, 1.0, smoothstep(0.0, 0.14, wd));
+          // scum at the waterline, broken by the ripples and in patches along the bank
+          float edge = smoothstep(0.0, 0.012, wd) * (1.0 - smoothstep(0.04, 0.11, wd));
+          float lace = smoothstep(0.35, 0.75, rip.x + rip.y + 0.5 + 0.1 * sin(vWPos.x * 1.9 + vWPos.z * 1.3 + uWTime * 0.6));
+          float scum = edge * lace * smoothstep(0.3, 0.6, wNoise(vWPos.xz * 0.35));
+          // scum and weed take the water's own brightness, tinted, so they sit in its light instead of glowing
+          float lum = dot(base, vec3(0.3, 0.59, 0.11));
+          outgoingLight = mix(outgoingLight, lum * vec3(1.9, 1.85, 1.35) + uWSunCol * vec3(0.02, 0.02, 0.014) * sunUp, scum * 0.6);
+          al = mix(al, 1.0, scum * 0.5);
+          // duckweed rafts drifting slowly near the banks
+          vec2 wq = vWPos.xz * 0.16 + uWFlow * uWTime * 0.6;
+          float raft = wNoise(wq) * 0.65 + wNoise(wq * 3.1 + 7.3) * 0.35;
+          // rafts break into clumps of pads, not smooth blobs
+          float pads = smoothstep(0.4, 0.62, wNoise(vWPos.xz * 1.9 + 3.1));
+          float weed = smoothstep(0.62, 0.7, raft) * pads * (1.0 - smoothstep(0.12, 0.28, wd)) * step(0.004, wd);
+          vec3 weedC = lum * vec3(1.45, 1.6, 0.7) + uWSunCol * vec3(0.012, 0.016, 0.005) * sunUp;
+          outgoingLight = mix(outgoingLight, weedC * (0.8 + 0.4 * wNoise(vWPos.xz * 2.3)), weed * 0.75);
+          al = mix(al, 1.0, weed * 0.8);
+        }
+        #endif
         ${o.bank ? "float bk = smoothstep(0.0, 0.16, vWUv.x) * smoothstep(1.0, 0.84, vWUv.x); float edge = 1.0 - smoothstep(0.0, 0.3, bk); float lace = smoothstep(0.22, 0.62, rip.x + rip.y + 0.5 + 0.08 * sin(vWPos.x * 2.7 + vWPos.z * 1.9 + uWTime * 1.8)); float foam = edge * lace; outgoingLight = mix(outgoingLight, hor * 1.18 + vec3(0.12), foam * 0.5); al *= smoothstep(0.0, 0.42, bk);" : ""}
         diffuseColor.a = al;
       }
       #include <opaque_fragment>`,
       );
   };
-  mat.customProgramCacheKey = () => `${prevKey ? prevKey.call(mat) : ""}|water2|bank${o.bank ? 1 : 0}`;
+  mat.customProgramCacheKey = () => `${prevKey ? prevKey.call(mat) : ""}|water2|bank${o.bank ? 1 : 0}|depth${o.depth ? 1 : 0}`;
   return mat;
 }

@@ -4,6 +4,7 @@ import { watery, Batch, ChunkBatch, Scatter, boxUV, grassGeo, logGeo, merge, mus
 import { fbm, lerp, noise2, rng, smoothPath, smoothstep } from "../../engine/noise";
 import { buildFieldTerrain } from "../../engine/terrain";
 import { glowTex, waterNormalTex } from "../../engine/textures";
+import { bakeDepth, depthBox, depthTexture } from "../../engine/waterDepth";
 import { ZONES } from "../../data/zones.ts";
 import { CACHE_DEFS, MOB_SPAWNS, NODE_DEFS } from "../../data/world.ts";
 import { zoneNodes } from "../nodes";
@@ -397,6 +398,9 @@ export function buildMire(env: ZoneEnv): ZoneBuild {
     const d = B.maxZ - B.minZ + 80;
     const g = new THREE.PlaneGeometry(w, d, 1, 1);
     g.rotateX(-Math.PI / 2);
+    // the plane is flat at WATER, so its depth comes from the terrain: shallows, waterline scum and duckweed
+    const dbox = depthBox(X + B.minX - 40, B.minZ - 40, w, d);
+    const depth = { map: depthTexture(dbox, bakeDepth(dbox, (x, z) => terrain.heightAt(x, z), WATER)), minX: dbox.minX, minZ: dbox.minZ, w, d };
     const mat = watery(new THREE.MeshPhongMaterial({
       color: 0x1c2a20,
       specular: 0x000000,
@@ -406,7 +410,7 @@ export function buildMire(env: ZoneEnv): ZoneBuild {
       transparent: true,
       opacity: 0.88,
       depthWrite: false,
-    }), { flow: [0.03, 0.05], scale: 0.8, murk: 0.25 });
+    }), { flow: [0.03, 0.05], scale: 0.8, murk: 0.25, depth });
     const water = tag(new THREE.Mesh(g, mat), "water");
     water.position.set(X + (B.minX + B.maxX) / 2, WATER, (B.minZ + B.maxZ) / 2);
     water.renderOrder = 1;

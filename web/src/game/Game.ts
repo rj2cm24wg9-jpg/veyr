@@ -36,7 +36,7 @@ import { LEVEL_XP, armourCut, levelOf, statsFor } from "./data/progression.ts";
 import { QUEST_BY_ID, type QuestStep } from "./data/quests.ts";
 import { SELL_RATE, SHOPS } from "./data/shops.ts";
 import { autoStarts, carriesOn, followed, hostedQuestCatalogue, isActive, isDone, journal, levelWarning, nextWork, npcBusiness, OPTIONAL_BOSSES, questOpen, readyToStep, roadDone, tracked, type JournalEntry, type QuestBook, type QuestCtx } from "./systems/quests.ts";
-import { HEAL_FULL, LOAD_LIMIT, addItem, canMine, chopSeconds, consume, countOf, craftList, equip, equipped, gatherFits, gateOpen, holdsEdge, grantUniques, isHeal, item, packLoad, recipeHint, recipeLevel, roomFor, strikeDamage, tryCraft, type Stack, uidMinter } from "./rules";
+import { BAG_FULL, BAG_SLOTS, HEAL_FULL, LOAD_LIMIT, addItem, bagSlotsUsed, roomMessage, canMine, chopSeconds, consume, countOf, craftList, equip, equipped, gatherFits, gateOpen, holdsEdge, grantUniques, isHeal, item, packLoad, recipeHint, recipeLevel, roomFor, strikeDamage, tryCraft, type Stack, uidMinter } from "./rules";
 import { HOTBAR_SIZE, assignHotbarSlot, clearHotbarSlot, decodeHotbarAssignment, deriveHotbar, encodeHotbarAssignment, reconcileHotbar, resolveHotbarSlot, stowedWeaponId } from "./systems/hotbar";
 import { Audio } from "./engine/audio";
 import type { ThemeId } from "./engine/music";
@@ -3495,6 +3495,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (P.action !== "none" && P.action !== "gather") return;
     if (n.growTree && (P.action !== "none" || chopping)) return;
     if (soloSession() && !gatherFits(items, n.item, !hasEdge())) return say("Your material pack is full. Make room before gathering.");
+    if (roomFor(items, n.item) < 1) { audio.deny(); return say(roomMessage(items, n.item) + ". Make room before gathering."); }
     const tier = n.tier >= 2 ? (nodeTool(n) === "axe" ? axeTier() : toolTier()) : 9;
     const why = canMine(n.tier, n.seal, tier, seals);
     if (why) {
@@ -3564,6 +3565,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const st = nodeState.get(n.id) ?? { left: n.max, regrow: 0 };
     if (st.left <= 0) return;
     if (soloSession() && !gatherFits(items, n.item, !hasEdge())) return say("Your material pack is full. Make room before gathering.");
+    if (roomFor(items, n.item) < 1) { audio.deny(); return say(roomMessage(items, n.item) + ". Make room before gathering."); }
     audio.gather(n.item, nodeAt(n));
     // what the Trail-Counted mark counts
     codex.ga = (codex.ga ?? 0) + 1;
@@ -5026,7 +5028,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
     const res = tryCraft(items, id, stationNear, uid, level);
     if (!res.ok) {
-      say(res.reason === "full" ? HEAL_FULL + "." : res.reason === "station" ? (r.station === "forge" ? "That needs Mara's forge." : "That needs the workbench.") : "Missing materials.");
+      say(res.reason === "full" ? roomMessage(items, r.out) + "." : res.reason === "station" ? (r.station === "forge" ? "That needs Mara's forge." : "That needs the workbench.") : "Missing materials.");
       audio.deny();
       return;
     }
@@ -7059,14 +7061,22 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     push();
   }
 
-  /** Healing items that did not fit under the limit stay where they were. */
+  /** Items that did not fit (the healing limit or a full backpack) stay where they were. */
   function healLeft(n: number | undefined) {
-    if (n && n > 0) say(`${HEAL_FULL}. ${n} left behind.`);
+    if (n && n > 0) say(`${bagSlotsUsed(items) >= BAG_SLOTS ? BAG_FULL : HEAL_FULL}. ${n} left behind.`);
   }
-  /** A cache is opened once, so it stays shut (and says why) until all of its healing items fit. */
+  /** A cache is opened once, so it stays shut (and says why) until everything in it fits. */
   function cacheFull(list: readonly [string, number][] | undefined) {
-    const n = (list ?? []).filter(([id]) => isHeal(id)).reduce((a, [, k]) => a + k, 0);
-    return n > 0 && healFull("cons_bandage", n);
+    let after: Stack[] = items;
+    for (const [id, n] of list ?? []) {
+      if (roomFor(after, id) < n) {
+        say(roomMessage(after, id) + ". Make room before opening this.");
+        audio.deny();
+        return true;
+      }
+      after = addItem(after, id, n, () => "probe");
+    }
+    return false;
   }
   /** Before paying for something: true (and says so) when it is a healing item that will not fit. */
   function healFull(def: string, n: number, spend: readonly { id: string; n: number }[] = []) {
@@ -7074,7 +7084,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     let after: Stack[] = items;
     for (const g of spend) after = consume(after, g.id, g.n) ?? after;
     if (roomFor(after, def) >= n) return false;
-    say(HEAL_FULL + ".");
+    say(roomMessage(after, def) + ".");
     audio.deny();
     return true;
   }

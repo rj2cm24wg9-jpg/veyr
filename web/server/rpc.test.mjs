@@ -465,8 +465,12 @@ test("GP-mining: equipped picks work in reach, and per-character strikes pay onc
 test("GP-mining: the migration can be run twice and restores only the mining feature", async () => {
   const sql = readFileSync(new URL("./migrations/GP-mining.sql", import.meta.url), "utf8");
   const schema = readFileSync(new URL("./schema.sql", import.meta.url), "utf8");
+  // BAG-20 added one line to vm_mine (the emptying strike refuses when its drops do not fit); GP-bag_slots.sql carries it,
+  // checked against schema.sql in bag-slots.test.mjs. Everything else in the block must still match.
+  const BAG_LINE = "\n    if v_s.hits_left = 0 and vm_list_room_why(p_char, v_d.drops) is not null then raise exception '%', vm_list_room_why(p_char, v_d.drops); end if;";
   const block = schema.split("-- GP-mining begin\n")[1].split("\n-- GP-mining end")[0];
-  assert.ok(sql.includes(block));
+  assert.ok(block.includes(BAG_LINE));
+  assert.ok(sql.includes(block.replace(BAG_LINE, "")));
   const pg = new PGlite();
   try {
     await pg.exec(schema.replace(block, ""));
@@ -1913,10 +1917,14 @@ test("GP-quests: the owner's migration matches schema.sql and can be run twice",
   const schema = readFileSync(new URL("./schema.sql", import.meta.url), "utf8");
   const fns = mig.match(/create or replace function [\s\S]*?\n(?:end )?\$\$;/g);
   assert.equal(fns.length, 6);
-  for (const f of fns) assert.ok(schema.includes(f), f.slice(0, 60));
+  // superseded by GP-bag_slots.sql (quest pay is granted, never lost to a full backpack), checked against schema.sql in bag-slots.test.mjs
+  const superseded = ["vm_quest_pay", "vm_quest"];
+  for (const f of fns) if (!superseded.includes(/function (vm_\w+)\(/.exec(f)[1])) assert.ok(schema.includes(f), f.slice(0, 60));
   await db.exec(`update vm_quests set def = def - 'shared' where id in ('q_wolves', 'q_oath', 'q_patrol', 'q_hounds', 'q_witches')`);
   await db.exec(mig);
   await db.exec(mig);
+  // the owner runs GP-bag_slots.sql after this one: put today's functions back for the tests that follow
+  await db.exec(readFileSync(new URL("./migrations/GP-bag_slots.sql", import.meta.url), "utf8"));
   const rows = (await db.pg.query(`select id from vm_quests where (def->>'shared')::boolean order by id`)).rows.map((r) => r.id);
   assert.deepEqual(rows, QUESTS.filter((x) => x.shared).map((x) => x.id).sort());
 });
@@ -2104,8 +2112,10 @@ test("GP-heal: the owner's migration is the schema's own functions and runs twic
   const sql = readFileSync(new URL("./migrations/GP-heal_cap.sql", import.meta.url), "utf8");
   const src = readFileSync(new URL("./schema.sql", import.meta.url), "utf8");
   for (const m of sql.matchAll(/create or replace function (vm_\w+)\([\s\S]*?\$\$[\s\S]*?\$\$;\n/g)) {
-    // superseded by later migrations: vm_loot by GP-shared_quests.sql, vm_craft by GP-craft_level.sql (each checked against schema.sql there)
-    if (m[1] !== "vm_loot" && m[1] !== "vm_craft") assert.ok(src.includes(m[0]), m[1] + " differs from schema.sql");
+    // superseded by later migrations: vm_loot by GP-shared_quests.sql, vm_craft by GP-craft_level.sql, and the backpack's room
+    // (vm_room_for, vm_need_room, vm_member_flag, vm_import_character, vm_buy) by GP-bag_slots.sql (each checked against schema.sql there)
+    const superseded = ["vm_loot", "vm_craft", "vm_room_for", "vm_need_room", "vm_member_flag", "vm_import_character", "vm_buy"];
+    if (!superseded.includes(m[1])) assert.ok(src.includes(m[0]), m[1] + " differs from schema.sql");
   }
   await db.pg.exec(sql);
   await db.pg.exec(sql);
@@ -2114,6 +2124,7 @@ test("GP-heal: the owner's migration is the schema's own functions and runs twic
   // the owner runs the later migrations after this one: put today's vm_craft back for the tests that follow
   await db.pg.exec(readFileSync(new URL("./migrations/GP-craft_level.sql", import.meta.url), "utf8"));
   await db.pg.exec(readFileSync(new URL("./migrations/GP-maker_hands.sql", import.meta.url), "utf8"));
+  await db.pg.exec(readFileSync(new URL("./migrations/GP-bag_slots.sql", import.meta.url), "utf8"));
 });
 
 test("migration API arrays match schema.sql", () => {

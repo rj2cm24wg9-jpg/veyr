@@ -124,7 +124,12 @@ test("timber recipes have their specified stations, inputs, and no level require
 
 test("GP-timber matches schema.sql, is idempotent, and preserves the oak axe gate", async () => {
   const migration = readFileSync(new URL("./migrations/GP-timber.sql", import.meta.url), "utf8");
-  const schema = readFileSync(new URL("./schema.sql", import.meta.url), "utf8");
+  // BAG-20 added one line to vm_gather (a full backpack is refused before the node is spent); GP-bag_slots.sql carries it,
+  // checked against schema.sql in bag-slots.test.mjs. Compared without that line, the rest must still match.
+  const BAG_LINE = "  perform vm_need_room(p_char, v_n.item, 1);\n";
+  const today = readFileSync(new URL("./schema.sql", import.meta.url), "utf8");
+  assert.equal(today.split(BAG_LINE).length, 2);
+  const schema = today.replace(BAG_LINE, "");
   const seed = readFileSync(new URL("./seed.sql", import.meta.url), "utf8");
   const functions = migration.match(/create or replace function [\s\S]*?\$\$;/g) ?? [];
   assert.equal(functions.length, 2);

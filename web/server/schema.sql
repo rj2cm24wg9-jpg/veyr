@@ -653,17 +653,78 @@ create or replace function vm_heal_count(p_char uuid) returns int language sql s
   select coalesce(sum(i.count), 0)::int from vm_items i join vm_item_defs d on d.id = i.def
    where i.character_id = p_char and d.kind = 'consumable' and d.heal > 0
 $$;
--- How many more of p_def the character can take: no limit (a large number) for anything that is not healing.
+-- BAG-20: the backpack holds 20 stacks (web/src/game/rules.ts BAG_SLOTS agrees). Worn gear, crowns and key items
+-- take no slot. A save from before the limit keeps every stack it has and only stops taking new ones.
+create or replace function vm_bag_slots() returns int language sql immutable as $$ select 20 $$;
+create or replace function vm_takes_slot(p_def text) returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from vm_item_defs where id = p_def and kind not in ('coin', 'key'))
+$$;
+create or replace function vm_bag_used(p_char uuid) returns int language sql stable security definer set search_path = public as $$
+  select count(*)::int from vm_items i join vm_item_defs d on d.id = i.def
+   where i.character_id = p_char and not i.equipped and d.kind not in ('coin', 'key')
+$$;
+-- How many of p_def fit without a new stack (part-filled stacks) plus in the free slots; a large number for no-slot items.
+create or replace function vm_slot_room(p_char uuid, p_def text) returns int language sql stable security definer set search_path = public as $$
+  select case when not vm_takes_slot(p_def) then 1000000 else
+    coalesce((select sum(greatest(d.stack, 1) - i.count) from vm_items i join vm_item_defs d on d.id = i.def
+               where i.character_id = p_char and i.def = p_def and not i.equipped and i.mod is null and d.stack > 1 and i.count < d.stack), 0)::int
+    + greatest(0, vm_bag_slots() - vm_bag_used(p_char)) * (select greatest(stack, 1) from vm_item_defs where id = p_def)
+  end
+$$;
+-- How many more of p_def the character can take: the backpack's slots, and four healing items in all.
 create or replace function vm_room_for(p_char uuid, p_def text) returns int language sql stable security definer set search_path = public as $$
-  select case when vm_is_heal(p_def) then greatest(0, vm_heal_cap() - vm_heal_count(p_char)) else 1000000 end
+  select least(case when vm_is_heal(p_def) then greatest(0, vm_heal_cap() - vm_heal_count(p_char)) else 1000000 end, vm_slot_room(p_char, p_def))
+$$;
+-- The reason vm_room_for says no, in the words the game shows.
+create or replace function vm_room_why(p_char uuid, p_def text) returns text language sql stable security definer set search_path = public as $$
+  select case when vm_is_heal(p_def) and vm_heal_cap() - vm_heal_count(p_char) <= vm_slot_room(p_char, p_def) then format('You can carry only %s healing items', vm_heal_cap())
+              else format('Your backpack is full (%s/%s slots)', least(vm_bag_used(p_char), vm_bag_slots()), vm_bag_slots()) end
 $$;
 -- For anything paid for (bought, traded, crafted): refuse before the price is taken.
 create or replace function vm_need_room(p_char uuid, p_def text, p_n int) returns void
 language plpgsql security definer set search_path = public as $$
 begin
   if vm_room_for(p_char, p_def) < p_n then
-    raise exception 'You can carry only % healing items', vm_heal_cap();
+    raise exception '%', vm_room_why(p_char, p_def);
   end if;
+end $$;
+-- Why a whole list of [def, n] would not fit together (null when it all fits): what one item tops up or opens is
+-- counted for the next, so a cache or a seam's drops are taken whole or not at all.
+create or replace function vm_list_room_why(p_char uuid, p_list jsonb) returns text
+language plpgsql stable security definer set search_path = public as $$
+declare v_free int := vm_bag_slots() - vm_bag_used(p_char); v_heal int := vm_heal_cap() - vm_heal_count(p_char);
+        v_e jsonb; v_d vm_item_defs; v_want int; v_n int; v_top int; v_size int; v_new int; v_seen jsonb := '{}'::jsonb;
+begin
+  for v_e in select value from jsonb_array_elements(coalesce(p_list, '[]'::jsonb)) loop
+    select * into v_d from vm_item_defs where id = v_e->>0;
+    v_want := coalesce((v_e->>1)::int, 1);
+    if not found or v_want <= 0 then continue; end if;
+    if v_d.kind = 'consumable' and v_d.heal > 0 then
+      v_heal := v_heal - v_want;
+      if v_heal < 0 then return format('You can carry only %s healing items', vm_heal_cap()); end if;
+    end if;
+    if v_d.kind in ('coin', 'key') then continue; end if;
+    v_size := greatest(v_d.stack, 1);
+    v_top := case when v_seen ? v_d.id then (v_seen->>v_d.id)::int
+                  when v_size > 1 then coalesce((select sum(v_size - count) from vm_items where character_id = p_char and def = v_d.id
+                                                  and not equipped and mod is null and count < v_size), 0)::int
+                  else 0 end;
+    v_n := v_want - least(v_top, v_want);
+    v_top := v_top - least(v_top, v_want);
+    v_new := (v_n + v_size - 1) / v_size;
+    v_free := v_free - v_new;
+    v_seen := v_seen || jsonb_build_object(v_d.id, v_top + v_new * v_size - v_n);
+  end loop;
+  if v_free < 0 then return format('Your backpack is full (%s/%s slots)', least(vm_bag_used(p_char), vm_bag_slots()), vm_bag_slots()); end if;
+  return null;
+end $$;
+-- Rewards nothing can refuse (quest pay, a boss's share, a new character's kit): the healing limit still applies, but a full
+-- backpack overfills rather than lose them. It then takes nothing new until the player makes room.
+create or replace function vm_grant_item(p_char uuid, p_def text, p_n int) returns int
+language plpgsql security definer set search_path = public as $$
+begin
+  if p_n is null or p_n <= 0 then return 0; end if;
+  return vm_put_item(p_char, p_def, least(p_n, case when vm_is_heal(p_def) then greatest(0, vm_heal_cap() - vm_heal_count(p_char)) else p_n end));
 end $$;
 
 -- Gives up to p_n and returns how many were taken: healing items stop at the limit of four, so a
@@ -927,7 +988,7 @@ begin
     raise exception 'You already have a character called %', vm_clean_name(p_name);
   end if;
   insert into vm_characters (player_id, name, look) values (p_player, vm_clean_name(p_name), vm_clean_look(p_look)) returning id into v_id;
-  perform vm_add_item(v_id, 'arm_cloth', 1);
+  perform vm_grant_item(v_id, 'arm_cloth', 1);
   update vm_items set equipped = true where character_id = v_id and def = 'arm_cloth';
   return vm_char_json(v_id);
 end $$;
@@ -969,7 +1030,7 @@ begin
       'mat_copper','wpn_stone_knife','wpn_stone_pick','wpn_copper_pick','wpn_copper_sword','arm_stump_shield','cons_bandage']));
     perform vm_put_item(v_id, v_def.id, least((v_it->>'count')::int, case when v_def.stack = 1 then 1 else 20 end));
   end loop;
-  perform vm_add_item(v_id, 'arm_cloth', 1);
+  perform vm_grant_item(v_id, 'arm_cloth', 1);
   update vm_items set equipped = true where character_id = v_id and def = 'arm_cloth';
   select i.def into v_best from vm_items i join vm_item_defs d on d.id = i.def
     where i.character_id = v_id and d.slot = 'main' and d.moveset not like '%pick%' order by d.damage desc limit 1;
@@ -1321,6 +1382,7 @@ begin
   if (v_c.flags->>'gather_at') is not null and (v_c.flags->>'gather_at')::timestamptz > now() - interval '350 milliseconds' then
     raise exception 'too fast';
   end if;
+  perform vm_need_room(p_char, v_n.item, 1);
   v_st := v_w.nodes -> p_node;
   if v_st is null or (v_st->>'regrow_at')::timestamptz <= now() then v_left := v_n.max_left; else v_left := (v_st->>'left')::int; end if;
   if v_left <= 0 then raise exception 'spent'; end if;
@@ -1402,6 +1464,7 @@ begin
 
     v_s.hits_left := greatest(0, v_s.hits_left - least(2, 1 + v_tier - v_d.tier));
     v_s.regrow_at := case when v_s.hits_left = 0 then now() + v_d.reset_seconds * interval '1 second' end;
+    if v_s.hits_left = 0 and vm_list_room_why(p_char, v_d.drops) is not null then raise exception '%', vm_list_room_why(p_char, v_d.drops); end if;
     insert into vm_mine_state(character_id, node, hits_left, regrow_at)
       values (p_char, p_node, v_s.hits_left, v_s.regrow_at)
       on conflict (character_id, node) do update set hits_left = excluded.hits_left, regrow_at = excluded.regrow_at;
@@ -2316,7 +2379,7 @@ end $$;
 -- ('sh_' || shrine id; stand by them), and the legacy 'shrine' and 'entered' marks.
 create or replace function vm_member_flag(p_player uuid, p_secret text, p_world uuid, p_char uuid, p_flag text) returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare v_m vm_members; v_r record; v_drops jsonb := '[]'::jsonb; v_zone text; v_x real; v_z real; v_got int; v_full int := 0;
+declare v_m vm_members; v_r record; v_drops jsonb := '[]'::jsonb; v_zone text; v_x real; v_z real; v_got int; v_full int := 0; v_why text;
 begin
   perform vm_own_char(p_player, p_secret, p_char);
   select * into v_m from vm_members where world_id = p_world and character_id = p_char and left_at is null for update;
@@ -2334,10 +2397,9 @@ begin
     if v_m.zone <> v_zone or v_m.x is null or vm_dist(v_m.x, v_m.z, v_x, v_z) > 6 + 8 then raise exception 'Too far away'; end if;
   end if;
   if not (v_m.flags ? p_flag) then
-    -- a cache is opened once, so it stays shut until all of its healing items fit: nothing in it is lost
-    if (select coalesce(sum(n), 0) from vm_caches where cache = p_flag and vm_is_heal(item)) > vm_room_for(p_char, 'cons_bandage') then
-      raise exception 'You can carry only % healing items', vm_heal_cap();
-    end if;
+    -- a cache is opened once, so it stays shut until everything in it fits (healing limit and backpack): nothing in it is lost
+    v_why := vm_list_room_why(p_char, (select coalesce(jsonb_agg(jsonb_build_array(item, n)), '[]'::jsonb) from vm_caches where cache = p_flag));
+    if v_why is not null then raise exception '%', v_why; end if;
     for v_r in select item, n from vm_caches where cache = p_flag loop
       v_got := vm_add_item(p_char, v_r.item, v_r.n);
       v_full := v_full + v_r.n - v_got;
@@ -2430,7 +2492,7 @@ begin
       insert into vm_grants (world_id, boss, character_id) values (p_world, v_def.id, v_rec.character_id) on conflict do nothing;
       if found then
         for v_it in select * from jsonb_array_elements(v_def.rewards) loop
-          perform vm_add_item(v_rec.character_id, v_it->>0, coalesce((v_it->>1)::int, 1));
+          perform vm_grant_item(v_rec.character_id, v_it->>0, coalesce((v_it->>1)::int, 1));
         end loop;
         perform vm_add_xp(v_rec.character_id, v_def.xp);
         perform vm_add_item(v_rec.character_id, 'coin_crown', v_def.crowns);
@@ -2691,8 +2753,8 @@ begin
   if p_n is null or p_n < 1 or p_n > 20 then raise exception 'Buy between 1 and 20'; end if;
   v_cost := v_price * p_n;
   perform vm_lock_char(p_char);
-  perform vm_need_room(p_char, p_item, p_n);
   if vm_count(p_char, 'coin_crown') < v_cost then raise exception 'You cannot afford that'; end if;
+  perform vm_need_room(p_char, p_item, p_n);
   perform vm_take_item(p_char, 'coin_crown', v_cost);
   perform vm_add_item(p_char, p_item, p_n);
   return jsonb_build_object('items', vm_items_json(p_char), 'crowns', vm_count(p_char, 'coin_crown'), 'item', p_item, 'n', p_n, 'cost', v_cost);
@@ -2754,7 +2816,7 @@ begin
   perform vm_add_xp(p_char, v_gain);
   perform vm_add_item(p_char, 'coin_crown', coalesce((p_def->'rewards'->>'crowns')::int, 0));
   for v_it in select * from jsonb_array_elements(coalesce(p_def->'rewards'->'items', '[]'::jsonb)) loop
-    perform vm_add_item(p_char, v_it->>0, coalesce((v_it->>1)::int, 1));
+    perform vm_grant_item(p_char, v_it->>0, coalesce((v_it->>1)::int, 1));
   end loop;
   return v_gain;
 end $$;
@@ -2850,7 +2912,7 @@ begin
       perform vm_add_xp(p_char, v_gain);
       perform vm_add_item(p_char, 'coin_crown', coalesce((v_def->'rewards'->>'crowns')::int, 0));
       for v_it in select * from jsonb_array_elements(coalesce(v_def->'rewards'->'items', '[]'::jsonb)) loop
-        perform vm_add_item(p_char, v_it->>0, coalesce((v_it->>1)::int, 1));
+        perform vm_grant_item(p_char, v_it->>0, coalesce((v_it->>1)::int, 1));
       end loop;
     else
       update vm_characters set quests = quests || jsonb_build_object(p_quest, jsonb_build_object('s', v_s, 'b', vm_quest_baseline(p_char, v_steps->v_s), 'done', false)),

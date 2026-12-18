@@ -5,7 +5,7 @@ import { mayRecall } from "./data/home.ts";
 import { LEVEL_CAP } from "./data/progression.ts";
 import { QUESTS } from "./data/quests.ts";
 import { nodeTool } from "./data/world.ts";
-import { HEAL_CAP, LOAD_LIMIT, addItem, canMine, chopSeconds, consume, craftList, equip, gateOpen, gatherFits, grantUniques, healCount, packLoad, recipeLevel, roomFor, strikeDamage, tryCraft, type Stack, uidMinter } from "./rules.ts";
+import { BAG_SLOTS, HEAL_CAP, LOAD_LIMIT, addItem, bagSlotsUsed, roomMessage, canMine, chopSeconds, consume, craftList, equip, gateOpen, gatherFits, grantUniques, healCount, packLoad, recipeLevel, roomFor, strikeDamage, tryCraft, type Stack, uidMinter } from "./rules.ts";
 
 let n = 0;
 const uid = () => "u" + ++n;
@@ -140,10 +140,11 @@ test("GP-heal: at most four healing items in all, whatever the kind", () => {
   items = addItem(items, "cons_bandage", 1, uid);
   assert.equal(healCount(items), HEAL_CAP, "no kind gets round it, and no stack is topped up");
   assert.equal(items.some((s) => s.def === "cons_stew"), false);
-  // nothing else is limited
+  // nothing else meets the healing limit: other items are held back only by the backpack's slots
   items = addItem(items, "mat_fibre", 12, uid);
   assert.equal(items.find((s) => s.def === "mat_fibre")?.count, 12);
-  assert.equal(roomFor(items, "mat_fibre"), Infinity);
+  const size = ITEMS.mat_fibre.stack;
+  assert.equal(roomFor(items, "mat_fibre"), (size - 12) + (BAG_SLOTS - bagSlotsUsed(items)) * size);
 });
 
 test("GP-heal: a bag already over the limit keeps everything and gains nothing until it is under", () => {
@@ -252,4 +253,32 @@ test("uidMinter counts past the highest i<n> the bag holds", () => {
   const mint = uidMinter(() => [{ uid: "i7", def: "arm_cloth", count: 1, equipped: false }, { uid: "u3", def: "mat_stone", count: 1, equipped: false }]);
   assert.deepEqual([mint(), mint()], ["i8", "i9"]);
   assert.equal(uidMinter(() => [])(), "i1");
+});
+
+test("the backpack holds 20 stacks: a full pack takes no new stack, but tops up a stack it already has", () => {
+  const uid = uidMinter(() => []);
+  const kinds = ["mat_wood", "mat_flint", "mat_fibre", "mat_stone", "mat_copper", "mat_iron", "mat_coal", "mat_wheat", "mat_tin", "mat_silver",
+    "mat_gold", "mat_oak", "wpn_iron_axe", "wpn_iron_pick", "wpn_copper_sword", "arm_cloth", "mat_steel", "mat_plank", "mat_bronze_bar", "mat_ironwood"];
+  let items: Stack[] = [];
+  for (const k of kinds) items = addItem(items, k, 1, uid);
+  assert.equal(bagSlotsUsed(items), BAG_SLOTS);
+  assert.equal(roomFor(items, "mat_black_iron"), 0, "a twenty-first kind has nowhere to go");
+  assert.equal(addItem(items, "mat_black_iron", 3, uid).length, items.length, "nothing is added");
+  assert.equal(roomFor(items, "mat_wood"), ITEMS.mat_wood.stack - 1, "the wood stack still has room");
+  assert.equal(roomFor(items, "wpn_iron_axe"), 0, "an unstackable item needs a slot of its own");
+  assert.match(roomMessage(items, "mat_black_iron"), /Your backpack is full \(20\/20 slots\)/);
+});
+
+test("worn gear, crowns and key items take no backpack slot", () => {
+  const uid = uidMinter(() => []);
+  let items = addItem([], "wpn_iron_axe", 1, uid);
+  items = equip(items, items[0].uid);
+  items = addItem(items, "coin_crown", 500, uid);
+  assert.equal(bagSlotsUsed(items), 0);
+});
+
+test("a save from before the limit keeps every stack and only stops taking new ones", () => {
+  const items: Stack[] = Array.from({ length: 25 }, (_, i) => ({ uid: "i" + (i + 1), def: "wpn_iron_axe", count: 1, equipped: false }));
+  assert.equal(bagSlotsUsed(items), 25);
+  assert.equal(roomFor(items, "mat_wood"), 0);
 });

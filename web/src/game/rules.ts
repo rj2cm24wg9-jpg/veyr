@@ -53,9 +53,47 @@ export function healCount(items: readonly Stack[]): number {
   return items.reduce((n, s) => n + (isHeal(s.def) ? s.count : 0), 0);
 }
 
-/** How many more of this item fit. Only healing items are limited; a bag already over the limit keeps what it has. */
+/** Backpack capacity in stacks (server/schema.sql vm_bag_slots agrees). */
+export const BAG_SLOTS = 20;
+
+/** Worn gear sits on the body, crowns in the purse and key items on a cord: none of them fills a backpack slot. */
+export function takesSlot(def: string): boolean {
+  const d = ITEMS[def];
+  return !!d && d.kind !== "coin" && d.kind !== "key";
+}
+
+/** Backpack slots in use: one per unequipped stack that takes a slot. */
+export function bagSlotsUsed(items: readonly Stack[]): number {
+  let n = 0;
+  for (const s of items) if (!s.equipped && takesSlot(s.def)) n++;
+  return n;
+}
+
+/** How many of this item the backpack can still take without a new slot plus with the free slots left. */
+function slotRoom(items: readonly Stack[], def: string): number {
+  if (!takesSlot(def)) return Infinity;
+  const d = item(def);
+  const size = Math.max(1, d.stack);
+  let topUp = 0;
+  if (size > 1) for (const s of items) if (s.def === def && !s.equipped && !s.mod && s.count < size) topUp += size - s.count;
+  return topUp + Math.max(0, BAG_SLOTS - bagSlotsUsed(items)) * size;
+}
+
+/**
+ * How many more of this item fit: the backpack's 20 slots, and healing items four in all.
+ * A bag already over either limit (a save from before it) keeps what it has and takes nothing new.
+ */
 export function roomFor(items: readonly Stack[], def: string): number {
-  return isHeal(def) ? Math.max(0, HEAL_CAP - healCount(items)) : Infinity;
+  const heal = isHeal(def) ? Math.max(0, HEAL_CAP - healCount(items)) : Infinity;
+  return Math.min(heal, slotRoom(items, def));
+}
+
+export const BAG_FULL = `Your backpack is full (${BAG_SLOTS}/${BAG_SLOTS} slots)`;
+
+/** Why roomFor said no: the healing limit or the backpack's slots. */
+export function roomMessage(items: readonly Stack[], def: string): string {
+  if (isHeal(def) && HEAL_CAP - healCount(items) <= slotRoom(items, def)) return HEAL_FULL;
+  return `Your backpack is full (${Math.min(bagSlotsUsed(items), BAG_SLOTS)}/${BAG_SLOTS} slots)`;
 }
 
 /** Adds up to n: healing items stop at HEAL_CAP in all (server/schema.sql vm_add_item agrees). */
@@ -65,10 +103,10 @@ export function addItem(items: Stack[], def: string, n: number, uid: () => strin
   if (n <= 0) return items.map((s) => ({ ...s }));
   const next = items.map((s) => ({ ...s }));
   if (d.stack > 1) {
-    const stack = next.find((s) => s.def === def && s.count < d.stack);
-    if (stack) {
-      const room = d.stack - stack.count;
-      const take = Math.min(room, n);
+    // top up every part-filled stack first, so a full backpack fills its stacks before it needs a slot
+    for (const stack of next) {
+      if (stack.def !== def || stack.equipped || stack.mod || stack.count >= d.stack) continue;
+      const take = Math.min(d.stack - stack.count, n);
       stack.count += take;
       n -= take;
       if (n <= 0) return next;

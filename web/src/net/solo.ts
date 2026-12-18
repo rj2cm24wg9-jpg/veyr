@@ -1,4 +1,5 @@
-import { IdbFs, PGlite } from "@electric-sql/pglite";
+import { IdbFs, PGlite, type PGliteInterface } from "@electric-sql/pglite";
+import { PGliteWorker } from "@electric-sql/pglite/worker";
 import schemaSql from "../../server/schema.sql?raw";
 import seedSql from "../../server/seed.sql?raw";
 import { newerCodex, primeCodex } from "../game/data/codex";
@@ -189,13 +190,59 @@ class CalmIdbFs extends IdbFs {
 }
 const soloFs = () => new CalmIdbFs("veyrmarch-solo");
 
+/** How long a database in a worker may take to open (a large save on a slow phone) before the page opens it itself. */
+const WORKER_OPEN_MS = 60000;
+let opens = 0;
+const workers = new WeakMap<PGliteInterface, Worker>();
+/** Lets go of a database that was opened and then not used. */
+function dropDb(db: PGliteInterface) {
+  void db.close().catch(() => {});
+  workers.get(db)?.terminate();
+}
+
+/**
+ * Opens the single-player database, from a snapshot if there is one. It runs in a worker (solo-db.worker.ts):
+ * a save is a snapshot of the whole database that holds its thread for about half a second on a desktop and
+ * two on a phone, and in the page that is a freeze in the game. Where a worker cannot start, the page runs it.
+ */
+async function openDb(dump?: Blob): Promise<PGliteInterface> {
+  if (typeof Worker !== "undefined") {
+    let w: Worker | undefined;
+    try {
+      w = new Worker(new URL("./solo-db.worker.ts", import.meta.url), { type: "module", name: "veyrmarch-solo-db" });
+      const failed = new Promise<never>((_, no) => {
+        w!.addEventListener("error", (e) => no(e.error ?? new Error(e.message || "The database worker failed.")), { once: true });
+        w!.addEventListener("message", (e) => e.data?.type === "veyr-open-failed" && no(new Error(e.data.message)));
+      });
+      failed.catch(() => {});
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const late = new Promise<never>((_, no) => (timer = setTimeout(() => no(new Error("The database did not open in time.")), WORKER_OPEN_MS)));
+      // its own id each time: a worker left from a failed open would otherwise hold the next one's leader lock
+      const db = new PGliteWorker(w, { id: `veyrmarch-solo-${++opens}`, meta: { dump } });
+      await Promise.race([db.waitReady, failed, late]).finally(() => clearTimeout(timer));
+      // the snapshot is proved to open, as it would be on the page
+      await Promise.race([db.query("select 1"), failed]);
+      workers.set(db, w);
+      return db;
+    } catch (e) {
+      w?.terminate();
+      console.warn("The save could not open in the background; the page opens it instead.", e);
+    }
+  }
+  const db = new PGlite(dump ? { loadDataDir: dump } : {});
+  await db.waitReady;
+  return db;
+}
+
 let opened: Promise<SoloBackend> | null = null;
 
 export function soloBackend(): Promise<SoloBackend> {
   if (opened) return opened;
   opened = (async () => {
     await holdTabLock();
-    let pg: PGlite;
+    let pg: PGliteInterface;
+    // the database opened in the try below, so a failure after it opened does not leave it running
+    let first: PGliteInterface | undefined;
     // false when this browser keeps nothing (private browsing without IndexedDB): play in memory for this visit
     let durable = true;
     let swapped = false;
@@ -203,8 +250,7 @@ export function soloBackend(): Promise<SoloBackend> {
       const swap = await staged("get").catch(() => null);
       const snap = swap ? null : await snapshotStore("get");
       if (swap) {
-        pg = new PGlite({ loadDataDir: swap.dump });
-        await pg.waitReady;
+        pg = first = await openDb(swap.dump);
         await pg.query("select 1");
         try {
           const drop: string[] = [];
@@ -219,8 +265,7 @@ export function soloBackend(): Promise<SoloBackend> {
         }
         swapped = true;
       } else if (snap) {
-        pg = new PGlite({ loadDataDir: snap });
-        await pg.waitReady;
+        pg = first = await openDb(snap);
       } else if (await hasLegacySave()) {
         // A save from before snapshots: read it once from the old store and carry on from a snapshot.
         // The old store is left as it was.
@@ -228,17 +273,15 @@ export function soloBackend(): Promise<SoloBackend> {
         await legacy.waitReady;
         const dump = await legacy.dumpDataDir("gzip");
         void legacy.close().catch(() => {});
-        pg = new PGlite({ loadDataDir: dump });
-        await pg.waitReady;
+        pg = first = await openDb(dump);
         await snapshotStore("put", dump);
       } else {
-        pg = new PGlite();
-        await pg.waitReady;
+        pg = first = await openDb();
       }
     } catch {
+      if (first) dropDb(first);
       durable = false;
-      pg = new PGlite();
-      await pg.waitReady;
+      pg = await openDb();
     }
     const version = hash(schemaSql + seedSql);
     await pg.exec("create table if not exists vm_solo_meta (k text primary key, v text not null)");

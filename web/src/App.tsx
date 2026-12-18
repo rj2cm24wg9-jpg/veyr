@@ -966,14 +966,13 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                       <dt>Type</dt><dd>{KIND_LABEL[selected.kind] ?? selected.kind}</dd>
                       {selected.dmg > 0 && <><dt>Damage</dt><dd>{selected.dmg}</dd></>}
                       {selected.def > 0 && <><dt>Defence</dt><dd>{selected.def}</dd></>}
-                      {selected.food > 0 && <><dt>Food</dt><dd>+{selected.food}{selected.raw ? " (raw)" : ""}</dd></>}
                       <dt>Quantity</dt><dd>{selected.count}</dd>
                       {selected.equipped && <><dt>Status</dt><dd>Equipped</dd></>}
                     </dl>
                     {selected.modText && <p className="vm-passive">{selected.modText}</p>}
                     {selected.passive && <p className="vm-passive">{selected.passive}</p>}
                     {selected.set && SET_BONUS[selected.set] && <p className="vm-sub">Set: {SET_BONUS[selected.set].name}, {SET_BONUS[selected.set].pieces} pieces. {SET_BONUS[selected.set].text}</p>}
-                    {selected.raw && <p className="vm-sub">Cook it for far more.</p>}
+                    {selected.food > 0 && <p className="vm-sub">Food: fills hunger by {selected.food}{selected.raw ? " (raw: cook it for far more)" : ""}</p>}
                     <div className="vm-detail-actions">
                       {(selected.kind === "consumable" || selected.raw) && (
                         <button className="vm-mbtn primary small" onClick={() => api.use(selected.uid)}>

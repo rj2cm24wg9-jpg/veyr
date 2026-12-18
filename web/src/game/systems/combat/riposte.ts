@@ -4,7 +4,7 @@
  * A parry (the existing 0.22 s window plus Still Hand) opens a 0.8 s riposte: the next light blow
  * is a riposte, ×2 with a sword and ×1.6 with anything else. A guard broken at 0 stamina staggers
  * the player for 0.9 s. Pure rules with no game state; `Game.ts` owns the timestamp, gated by
- * `veyrmarch.ff.riposte` (off: the old rule, a riposte only for Finlay's Longsword or the Riposte
+ * `veyrmarch.ff.riposte`, on by default since it was accepted (set it to "0" for the old rule, a riposte only for Finlay's Longsword or the Riposte
  * talent, applies unchanged).
  *
  * Boss parries are validated server-side later (MP-32); this module is the client rule only.

@@ -15,16 +15,17 @@ function withStore<T>(store: Record<string, string>, fn: () => T): T {
 }
 
 test("accepted flags are on with nothing stored, and a stored 0 turns one off", () => {
-  assert.deepEqual([...ACCEPTED], ["poise", "reacts"]);
+  assert.deepEqual([...ACCEPTED], ["poise", "reacts", "riposte"]);
   withStore({}, () => {
     assert.equal(ff("poise"), true);
     assert.equal(ff("reacts"), true);
-    assert.equal(ff("riposte"), false, "an unaccepted flag stays off");
+    assert.equal(ff("riposte"), true);
+    assert.equal(ff("cb15"), false, "an unaccepted flag stays off");
   });
-  withStore({ "veyrmarch.ff.poise": "0", "veyrmarch.ff.riposte": "1" }, () => {
+  withStore({ "veyrmarch.ff.poise": "0", "veyrmarch.ff.cb15": "1" }, () => {
     assert.equal(ff("poise"), false);
     assert.equal(ff("reacts"), true);
-    assert.equal(ff("riposte"), true);
+    assert.equal(ff("cb15"), true);
   });
 });
 

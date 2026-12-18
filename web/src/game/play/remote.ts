@@ -4,6 +4,10 @@ import type { PlayerState } from "./env";
 import type { ZoneId } from "../data/zones";
 import { weaponModel } from "./weapons";
 import { armourFromCode } from "./gear";
+import { clone as cloneSkinnedModel } from "three/examples/jsm/utils/SkeletonUtils.js";
+import { RealSkin } from "../engine/realskin";
+import { heroModelUrl } from "../heroes";
+import { loadGobkit } from "./gobkit";
 import { type ModelActor, dressAdventurer, loadMeshyPlayer, makeMeshyPlayer, poseAdventurer, poseMeshyPlayer } from "../engine/models";
 
 /** What a client sends about its own player every tick. */
@@ -61,6 +65,8 @@ export class RemotePlayer {
   private off: THREE.Object3D | null = null;
   private armour = "";
   private actor: ModelActor | null = null;
+  /** CHAR-WARRIOR-01: a modelled hero's body, retargeted from this player's procedural rig */
+  private skin: RealSkin | null = null;
 
   constructor(public cid: string, public charId: string, public name: string, private look: HumanLook, private body: number, private parent: (zone: ZoneId) => THREE.Object3D | null, overlay: HTMLElement) {
     this.rig = buildRealisticHuman(look);
@@ -87,9 +93,20 @@ export class RemotePlayer {
     this.actor = null;
     // CHAR-HEROES: a roster hero is seen as their own body, as they see themselves; the shared
     // models would make every hero the same archer. Weapon and shield hang on the rig's sockets.
+    this.skin?.dispose();
+    this.skin = null;
     if (this.look.roster) {
       for (const c of this.rig.group.children) c.visible = true;
       if (this.net) this.gear(this.net);
+      // CHAR-WARRIOR-01: a hero with modelled bodies is seen in the one for its armour, as its player sees it
+      const models = this.look.models;
+      if (models) {
+        void loadGobkit(heroModelUrl(models, armourFromCode(this.armour || undefined))).then((t) => {
+          if (this.rig !== rig || this.skin) return;
+          // the shield hangs on the forearm bone; let the skin's anchor carry it with the rest
+          this.skin = new RealSkin(rig, cloneSkinnedModel(t.scene), { armour: false, keepTorso: true });
+        }, () => {});
+      }
       return;
     }
     const kaykit = () => {
@@ -145,7 +162,7 @@ export class RemotePlayer {
           this.actor.handL.add(this.off);
         } else {
           this.off.position.set(0.06, 0.05, -0.1);
-          this.rig.bones.foreL.add(this.off);
+          (this.skin?.holder("foreL") ?? this.rig.bones.foreL).add(this.off);
         }
       }
     }
@@ -257,10 +274,15 @@ export class RemotePlayer {
       block: !!n.b && this.action === "none", armed: !!n.w && n.w !== "wpn_fists",
     };
     if (this.actor) (this.actor.meshy ? poseMeshyPlayer : poseAdventurer)(this.actor, hp, dt);
-    else poseHuman(this.poser, hp, dt);
+    else {
+      poseHuman(this.poser, hp, dt);
+      this.skin?.sync();
+    }
   }
 
   remove() {
+    this.skin?.dispose();
+    this.skin = null;
     this.rig.group.parent?.remove(this.rig.group);
     this.plate.remove();
   }

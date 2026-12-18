@@ -115,12 +115,35 @@ test("a look without a hero (made before the roster) keeps its old fields", () =
 
 test("the hero roster is appearance only: no stats or rules ride on it", () => {
   for (const h of HEROES) {
-    const keys = Object.keys(h).sort();
+    const keys = Object.keys(h).filter((k) => k !== "models").sort();
     assert.deepEqual(keys, ["blurb", "build", "colourSlot", "colours", "hairColor", "id", "name", "skin", "title"].sort());
+    // CHAR-WARRIOR-01: a modelled hero adds only its body files, one per armour weight
+    if (h.models) {
+      assert.deepEqual(Object.keys(h.models).sort(), ["base", "mail", "plate"]);
+      for (const url of Object.values(h.models)) assert.match(url, /^\/models\/shared_hero_[a-z0-9_]+\.glb$/);
+    }
   }
 });
 
 test("a roster hero is marked so other players draw their own body, a look from before the roster is not", () => {
   for (let i = 0; i < HEROES.length; i++) assert.equal(lookToHuman(heroLook(i)).roster, true);
   assert.equal(lookToHuman(base).roster, undefined);
+});
+
+test("a modelled hero wears the body for its armour weight, and every body file is in the build", async () => {
+  const { heroModelUrl } = await import("./heroes.ts");
+  const { existsSync } = await import("node:fs");
+  const { fileURLToPath } = await import("node:url");
+  const pub = fileURLToPath(new URL("../../public", import.meta.url));
+  const modelled = HEROES.filter((h) => h.models);
+  assert.ok(modelled.length >= 1, "at least one hero has a modelled body");
+  for (const h of modelled) {
+    const m = h.models!;
+    assert.equal(heroModelUrl(m, undefined), m.base);
+    assert.equal(heroModelUrl(m, { chest: "leather" }), m.base);
+    assert.equal(heroModelUrl(m, { chest: "iron" }), m.mail);
+    for (const s of ["steel", "hound", "bk"] as const) assert.equal(heroModelUrl(m, { chest: s }), m.plate);
+    for (const url of Object.values(m)) assert.ok(existsSync(pub + url), `${url} is missing from web/public`);
+    assert.deepEqual(lookToHuman(heroLook(HEROES.indexOf(h))).models, m);
+  }
 });

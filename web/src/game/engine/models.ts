@@ -49,6 +49,8 @@ export const modelNeedsKtx2 = (url: string) => KTX2_URLS.has(url);
 
 // PERF-02: Low-tier stand-ins (lowTier.ts) carry their base model's embedded KTX2 texture.
 for (const u of Object.values(LOW_TIER_MODELS)) KTX2_URLS.add(u);
+// STEVIE-01: the boss of Burger Land carries a KTX2 atlas
+KTX2_URLS.add("/models/shared_boss_stevie_a.glb");
 
 export function loadModel(url: string): Promise<ModelTemplate> {
   const hit = pending.get(url);

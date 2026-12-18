@@ -106,4 +106,5 @@ export const TROPHY_REMARKS: Record<string, readonly string[]> = {
   wpn_grave_blade: ["That blade's colder than the room. Is that a king's?", "Put that away. It makes the candles lean."],
   wpn_crownbreaker_axe: ["An axe that remembers a crown. Don't swing it near my roof.", "Grave iron and something worse. Where did you get that?"],
   wpn_soulbreaker_pick: ["That pick hums. Picks shouldn't hum.", "What does that break, exactly? No. Don't tell me."],
+  wpn_stevie_flipper: ["Is that a spatula? It smells of onions and victory.", "Stevie's flipper. Don't let it near my bread, it'll want to toast it."],
 };

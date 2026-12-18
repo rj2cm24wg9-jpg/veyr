@@ -127,12 +127,18 @@ export function createSkyEnv(renderer: THREE.WebGLRenderer, dome: THREE.Mesh, de
   };
   return {
     /** mean luminance of the sky at the last re-render (linear, before exposure) */
+    /** clock hour of the last re-render (test hook) */
+    get hour() {
+      return last?.hour ?? null;
+    },
     get meanLum() {
       return meanLum;
     },
     /** The current sky environment, re-rendered first if stale. `key` names the zone sky and cloud state. */
-    update(hour: number, key: string): THREE.Texture {
-      if (rt && !skyEnvStale(last, hour, key)) return rt.texture;
+    /** settled: false while the sky is still easing towards a new sun (after a clock jump); the old capture is kept
+     *  until it settles, so the environment never holds a half-moved sun for the next ~18 s */
+    update(hour: number, key: string, settled = true): THREE.Texture {
+      if (rt && (!skyEnvStale(last, hour, key) || !settled)) return rt.texture;
       envDeck.visible = deck.visible;
       const next = gen.fromScene(envScene, 0, 0.1, 1000, { size: SKY_ENV_SIZE });
       next.texture.name = "sky-env";

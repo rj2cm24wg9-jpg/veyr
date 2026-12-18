@@ -610,6 +610,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let hdrEnv: THREE.Texture | null = null;
   let skyEnv: ReturnType<typeof createSkyEnv> | null = null;
   let envGain = 1; // test hook (setEnvGain): scales the sky environment for calibration runs
+  let envDayK = 1; // dayK when the sky environment was last captured
   void installIbl(renderer, scene).then((env) => (hdrEnv = env)).catch((error) => console.warn("IBL unavailable; continuing with sky lighting", error));
 
   const audio = new Audio();
@@ -5524,6 +5525,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const shadowUp = new THREE.Vector3();
   const shadowUpW = new THREE.Vector3(0, 1, 0);
   const shadowFocus = new THREE.Vector3();
+  let sunGap = 0;
   const litEased = { ready: false, zone: "" as string, sunI: 0, hemiI: 0, sunC: new THREE.Color(), hemiC: new THREE.Color(), hemiG: new THREE.Color(), zen: new THREE.Color(), hor: new THREE.Color(), dir: new THREE.Vector3(0, 1, 0) };
   // PERF-01: updateLighting ran a linear child scan, a fresh grade object and a fresh sorted
   // light-candidate list on every frame. The window mesh is looked up once, the night grade is one
@@ -5680,6 +5682,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       hemi.groundColor.copy(litEased.hemiG.lerp(hemi.groundColor, k));
       zen.copy(litEased.zen.lerp(zen, k));
       hor.copy(litEased.hor.lerp(hor, k));
+      sunGap = litEased.dir.angleTo(sunDir); // how far the eased sun still is from this hour's
       sunDir.copy(litEased.dir.lerp(sunDir, k).normalize());
     }
     // lightning: a flash on the lens and across the land, then the thunder some seconds behind it
@@ -5722,10 +5725,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const indoorNow = !!ZONES[P.zone]?.indoor;
     if (quality !== "low" && !indoorNow) {
       skyEnv ??= createSkyEnv(renderer, sky.dome, sky.deck);
-      scene.environment = skyEnv.update(h, `${P.zone}|${mode === "title" || mode === "select" || mode === "create"}|${Math.round(cover * 6)}`);
+      const envTex = skyEnv.update(h, `${P.zone}|${mode === "title" || mode === "select" || mode === "create"}|${Math.round(cover * 6)}`, sunGap < 0.02);
+      if (envTex !== scene.environment) envDayK = dayK; // the light level follows the sky as it was captured
+      scene.environment = envTex;
       // same overall level as the HDR the lighting was tuned on (and #132's sun-down curve); colour and direction from the sky
       const hdrMean = hdrEnv?.userData.meanLum as number | undefined;
-      scene.environmentIntensity = (hdrMean ? iblIntensity(dayK, false) * skyEnvGain(hdrMean, skyEnv.meanLum) * skyEnvLift(dayK) : SKY_ENV_INTENSITY) * envGain;
+      scene.environmentIntensity = (hdrMean ? iblIntensity(envDayK, false) * skyEnvGain(hdrMean, skyEnv.meanLum) * skyEnvLift(envDayK) : SKY_ENV_INTENSITY) * envGain;
     } else {
       if (quality === "low" && skyEnv) { skyEnv.dispose(); skyEnv = null; }
       if (hdrEnv) scene.environment = hdrEnv;
@@ -9076,7 +9081,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     },
     /** calibration only: scale the Medium/High sky environment light (1 = as shipped) */
     setEnvGain: (g: number) => { envGain = g; },
-    lights: () => ({ intro: introCam, sun: sun.intensity, hemi: hemi.intensity, exp: renderer.toneMappingExposure, fog: (scene.fog as THREE.FogExp2).density, fogC: (scene.fog as THREE.FogExp2).color.getHexString(), lantern: lantern.intensity, env: scene.environment?.name ?? null, envI: scene.environmentIntensity, skyMean: skyEnv?.meanLum ?? null, hdrMean: (hdrEnv?.userData.meanLum as number | undefined) ?? null }),
+    lights: () => ({ intro: introCam, sun: sun.intensity, hemi: hemi.intensity, exp: renderer.toneMappingExposure, fog: (scene.fog as THREE.FogExp2).density, fogC: (scene.fog as THREE.FogExp2).color.getHexString(), lantern: lantern.intensity, env: scene.environment?.name ?? null, envI: scene.environmentIntensity, skyMean: skyEnv?.meanLum ?? null, envHour: skyEnv?.hour ?? null, hdrMean: (hdrEnv?.userData.meanLum as number | undefined) ?? null }),
     perf: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures, progs: renderer.info.programs?.length ?? 0, fps }),
     cookiePos: () => (cookie ? { x: cookie.x, z: cookie.z, yaw: cookie.yaw, st: cookie.st } : null),
     npc: (id: string) => {

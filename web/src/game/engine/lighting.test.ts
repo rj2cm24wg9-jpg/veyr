@@ -82,6 +82,12 @@ test("lighting: the sky environment (Medium/High) re-renders only on a clock ste
   const game = read("src/game/Game.ts");
   assert.ok(/quality !== "low" && !indoorNow\) \{\s*skyEnv \?\?= createSkyEnv/.test(game), "the sky environment must stay off Low and out of interiors");
   assert.ok(game.includes("skyEnv?.dispose();"), "the sky environment is not disposed");
+  // after a clock jump the sun eases over about a second; capturing mid-ease held a half-moved sun (night sky at noon,
+  // lit at the x6 cap) until the next step. The capture waits for the sun to settle, and the level follows the capture.
+  assert.match(game, /sunGap < 0\.02\)/, "the sky environment must wait for the eased sun to settle");
+  assert.match(game, /iblIntensity\(envDayK, false\) \* skyEnvGain\(hdrMean, skyEnv\.meanLum\) \* skyEnvLift\(envDayK\)/, "the sky light level must follow the captured sky");
+  const ibl = readFileSync(new URL("./ibl.ts", import.meta.url), "utf8");
+  assert.match(ibl, /if \(rt && \(!skyEnvStale\(last, hour, key\) \|\| !settled\)\) return rt\.texture;/);
 });
 
 test("lighting: the sky environment keeps the HDR's overall level; only colour and direction change", async () => {

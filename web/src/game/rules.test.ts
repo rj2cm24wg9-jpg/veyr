@@ -187,8 +187,10 @@ test("GP-craft-level: the craft list shows what the level has unlocked, then the
   assert.ok(at7.open.some((r) => r.id === "recipe_steel_sword"));
   assert.ok(!at7.open.some((r) => r.id === "recipe_ember_shard"));
   assert.ok(at7.next.every((r) => recipeLevel(r) > 7));
-  assert.deepEqual(craftList(RECIPES, 25).next, [], "nothing locked at the cap");
-  assert.equal(craftList(RECIPES, 25).open.length, RECIPES.length);
+  // the deep recipes unlock past 25 (moonsilver 25, ashsteel 35, veyrite 47): at the level cap nothing is locked
+  assert.ok(craftList(RECIPES, 25).next.length > 0);
+  assert.deepEqual(craftList(RECIPES, LEVEL_CAP).next, [], "nothing locked at the cap");
+  assert.equal(craftList(RECIPES, LEVEL_CAP).open.length, RECIPES.length);
   assert.equal(craftList(RECIPES, 1, 0).next.length, 0);
   // book order is kept within the open list
   const order = RECIPES.filter((r) => recipeLevel(r) <= 7).map((r) => r.id);

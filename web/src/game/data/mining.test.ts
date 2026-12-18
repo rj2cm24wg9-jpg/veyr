@@ -93,14 +93,17 @@ test("a tier asks for the plain pick before a soulbound reward when both reach i
 test("each land's band spans its ores, and the mine is the one place that runs from the cheapest to the deepest", () => {
   assert.equal(zoneBand("citadel"), null);
   const mine = zoneBand("mine")!;
-  const overall = [...new Set(SEAMS.map((s) => ORES[s.ore].tier))];
+  // the deep caves below the mine (sump, wyrm, heart) are worked with picks past the mine's own deepest lode
+  const DEEP = ["sump", "wyrm", "heart"];
+  const overall = [...new Set(SEAMS.filter((s) => !DEEP.includes(s.zone)).map((s) => ORES[s.ore].tier))];
+  for (const zone of DEEP) assert.ok(zoneBand(zone as never)!.hi > mine.hi, zone + " reaches past the mine");
   assert.equal(mine.hi, Math.max(...overall));
   assert.equal(mine.lo, Math.min(...overall));
   assert.deepEqual(mine.ores, [...mine.ores].sort((a, b) => ORES[a].tier - ORES[b].tier));
   for (const zone of new Set(SEAMS.map((s) => s.zone))) {
     const b = zoneBand(zone)!;
     assert.ok(b.lo <= b.hi && b.ores.length > 0, zone);
-    if (zone !== "mine") assert.ok(b.hi < mine.hi || b.hi <= 6, zone);
+    if (zone !== "mine" && !DEEP.includes(zone)) assert.ok(b.hi < mine.hi || b.hi <= 6, zone);
   }
 });
 

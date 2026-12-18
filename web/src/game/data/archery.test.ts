@@ -17,7 +17,8 @@ const GAME_TS = readFileSync(at("../Game.ts"), "utf8");
 const bows = ARCHER_PATH.map((id) => ITEMS[id]);
 
 test("every bow on the path is a main-hand weapon of family bow", () => {
-  assert.equal(ARCHER_PATH.length, 5);
+  // the deep caves added three bows above the ember bow (moonsilver, ashsteel, veyrite)
+  assert.equal(ARCHER_PATH.length, 8);
   for (const b of bows) {
     assert.ok(b, "missing item");
     assert.equal(b.kind, "weapon");
@@ -64,9 +65,10 @@ test("nextBow walks the path and stops at the top", () => {
   assert.equal(nextBow("wpn_hunting_bow")?.item.id, "wpn_oak_longbow");
   assert.equal(nextBow("wpn_hunting_bow")?.recipe.id, "recipe_oak_longbow");
   assert.equal(nextBow("wpn_ironwood_warbow")?.item.id, "wpn_ember_bow");
-  assert.equal(nextBow("wpn_ember_bow"), null);
+  assert.equal(nextBow("wpn_ember_bow")?.item.id, "wpn_moonsilver_bow");
+  assert.equal(nextBow("wpn_veyrite_bow"), null);
   assert.equal(nextBow("wpn_iron_sword"), null);
-  assert.deepEqual(ARCHER_PATH.map(bowRank), [1, 2, 3, 4, 5]);
+  assert.deepEqual(ARCHER_PATH.map(bowRank), [1, 2, 3, 4, 5, 6, 7, 8]);
   assert.equal(bowRank("wpn_iron_sword"), 0);
 });
 
@@ -84,12 +86,12 @@ test("crafting up the path through tryCraft swaps the old bow for the new one", 
     bag = res.items;
     assert.equal(countOf(bag, id), 1);
   }
-  // only the top bow is left, the four below it went into it
+  // only the top bow is left, the seven below it went into it
   for (const id of ARCHER_PATH.slice(0, -1)) assert.equal(countOf(bag, id), 0);
   for (const id of Object.keys(stock)) assert.equal(countOf(bag, id), 0, `${id} left over`);
   // and it equips into the main hand
-  const top = bag.find((s) => s.def === "wpn_ember_bow")!;
-  assert.equal(equipped(equip(bag, top.uid), "main")?.def, "wpn_ember_bow");
+  const top = bag.find((s) => s.def === "wpn_veyrite_bow")!;
+  assert.equal(equipped(equip(bag, top.uid), "main")?.def, "wpn_veyrite_bow");
 });
 
 test("recipes are level- and station-gated", () => {

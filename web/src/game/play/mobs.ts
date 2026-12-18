@@ -39,7 +39,9 @@ export type MobKind =
   | "bandit" | "deserter" | "hound" | "boar" | "blackwolf" | "kennel_hound" | "kennelmaster" | "warlord"
   | "drowned" | "croc" | "witch" | "black_guard" | "keep_knight" | "crypt_dead"
   | "skeleton" | "zombie" | "ghost" | "necromancer" | "undead_knight" | "standard_bearer" | "grave_confessor"
-  | "rabbit";
+  | "rabbit"
+  // PROG-02: creatures of the Deep and the beasts' lairs
+  | "cave_spider" | "spiderling" | "deep_brood" | "cave_bat" | "ember_bat" | "warg" | "warg_alpha" | "rotwolf" | "oozeling";
 
 type Attack = {
   name: string;
@@ -66,6 +68,8 @@ type Attack = {
   body?: boolean;
   /** tell colour on the ground */
   color?: number;
+  /** PROG-02 creatures: the clip it plays (Bite, Lunge, Strike...) */
+  clip?: string;
 };
 
 type Cfg = {
@@ -104,7 +108,10 @@ type Cfg = {
   cry?: "growl" | "shriek" | "wind" | "clack" | "bell" | "charge";
 };
 
-const QUADS: ReadonlySet<MobKind> = new Set<MobKind>(["wolf", "deer", "hound", "boar", "blackwolf", "kennel_hound", "croc"]);
+const QUADS: ReadonlySet<MobKind> = new Set<MobKind>([
+  "wolf", "deer", "hound", "boar", "blackwolf", "kennel_hound", "croc",
+  "cave_spider", "spiderling", "deep_brood", "cave_bat", "ember_bat", "warg", "warg_alpha", "rotwolf", "oozeling",
+]);
 
 const A = (o: Partial<Attack> & Pick<Attack, "name" | "range" | "tell" | "dmg">): Attack => ({
   active: 0.25, recover: 0.6, shape: 1, size: 2.4, half: 0.6, lunge: 0, knock: 1.2, cooldown: 1.2, tellPose: "windup", hitPose: "light1", ...o,
@@ -256,6 +263,76 @@ export const MOBS: Record<MobKind, Cfg> = {
     attacks: [
       A({ name: "bite", range: 2.8, tell: 0.95, active: 0.22, recover: 1.3, shape: 1, size: 3.2, half: 0.45, dmg: 24, lunge: 5, knock: 2.2, tellPose: "crouch", hitPose: "bite", cooldown: 1.8 }),
       A({ name: "tail", range: 2.6, tell: 0.7, active: 0.35, recover: 1.0, shape: 0, size: 2.6, dmg: 18, lunge: 0, knock: 2.6, tellPose: "crouch", hitPose: "tail", cooldown: 2.0 }),
+    ],
+  },
+  // PROG-02: the Deep (levels 20 to 60) and the beasts' lairs. Each plays its own clips (see CREATURE_CLIPS).
+  cave_spider: {
+    hp: 260, speed: 2.2, run: 5.6, aggro: 14, leash: 30, radius: 0.8, height: 1.0, fireWeak: 1.4, strafe: true, mix: true, mass: 0.6, cry: "clack", xp: "cave_spider",
+    loot: MOB_LOOT.cave_spider,
+    attacks: [
+      A({ name: "bite", range: 2.2, tell: 0.5, active: 0.22, recover: 0.6, shape: 1, size: 2.4, half: 0.6, dmg: 26, lunge: 3, tellPose: "crouch", hitPose: "bite", clip: "Bite", cooldown: 1.1 }),
+      A({ name: "strike", range: 5.0, min: 2.4, tell: 0.6, active: 0.35, recover: 0.8, shape: 2, size: 5.4, width: 0.9, dmg: 30, lunge: 10, knock: 2, tellPose: "crouch", hitPose: "pounce", clip: "Strike", body: true, cooldown: 2.4 }),
+      A({ name: "web", range: 9, min: 3.5, tell: 0.9, active: 0.25, recover: 0.9, shape: 0, size: 1.8, dmg: 18, lunge: 0, knock: 0.6, tellPose: "crouch", hitPose: "bite", clip: "WebSpit", target: true, ground: true, color: 0xd8e0c8, cooldown: 3.5 }),
+    ],
+  },
+  spiderling: {
+    hp: 70, speed: 2.6, run: 6.4, aggro: 16, leash: 30, radius: 0.45, height: 0.5, fireWeak: 1.6, strafe: true, mass: 1.4, cry: "clack", xp: "spiderling",
+    loot: MOB_LOOT.spiderling,
+    attacks: [A({ name: "bite", range: 1.5, tell: 0.4, active: 0.18, recover: 0.5, shape: 1, size: 1.7, half: 0.6, dmg: 10, lunge: 3, tellPose: "crouch", hitPose: "bite", clip: "Bite", cooldown: 0.9 })],
+  },
+  deep_brood: {
+    hp: 900, speed: 2.0, run: 5.0, aggro: 16, leash: 32, radius: 1.1, height: 1.5, fireWeak: 1.3, mix: true, mass: 0.35, reel: 0.6, hyper: "active", cry: "clack", xp: "deep_brood",
+    loot: MOB_LOOT.deep_brood,
+    attacks: [
+      A({ name: "bite", range: 2.8, tell: 0.55, active: 0.25, recover: 0.7, shape: 1, size: 3.0, half: 0.7, dmg: 44, lunge: 3, knock: 1.8, tellPose: "crouch", hitPose: "bite", clip: "Bite", cooldown: 1.2 }),
+      A({ name: "strike", range: 6, min: 2.8, tell: 0.7, active: 0.4, recover: 0.9, shape: 2, size: 6.4, width: 1.1, dmg: 50, lunge: 11, knock: 2.6, tellPose: "crouch", hitPose: "pounce", clip: "Strike", body: true, cooldown: 2.6 }),
+      A({ name: "web", range: 10, min: 3.5, tell: 0.9, active: 0.25, recover: 0.9, shape: 0, size: 2.2, dmg: 34, lunge: 0, knock: 0.8, tellPose: "crouch", hitPose: "bite", clip: "WebSpit", target: true, ground: true, color: 0xc8a8ff, cooldown: 3.2 }),
+    ],
+  },
+  cave_bat: {
+    hp: 150, speed: 3.0, run: 7.0, aggro: 15, leash: 30, radius: 0.5, height: 0.9, fireWeak: 1.5, strafe: true, mass: 1.2, cry: "shriek", xp: "cave_bat",
+    loot: MOB_LOOT.cave_bat,
+    attacks: [A({ name: "dive", range: 4.2, tell: 0.5, active: 0.3, recover: 0.8, shape: 2, size: 4.6, width: 0.8, dmg: 22, lunge: 9, tellPose: "crouch", hitPose: "pounce", clip: "Dive", body: true, cooldown: 1.6 })],
+  },
+  ember_bat: {
+    hp: 420, speed: 3.0, run: 7.2, aggro: 16, leash: 34, radius: 0.6, height: 1.1, fireWeak: 0.4, strafe: true, mix: true, mass: 1.0, cry: "shriek", xp: "ember_bat",
+    loot: MOB_LOOT.ember_bat,
+    attacks: [
+      A({ name: "dive", range: 4.6, tell: 0.5, active: 0.3, recover: 0.8, shape: 2, size: 5, width: 0.9, dmg: 36, lunge: 10, tellPose: "crouch", hitPose: "pounce", clip: "Dive", body: true, cooldown: 1.6 }),
+      A({ name: "screech", range: 3.2, tell: 0.7, active: 0.3, recover: 0.9, shape: 0, size: 3.2, dmg: 30, lunge: 0, knock: 2, tellPose: "crouch", hitPose: "bite", clip: "Screech", ground: true, color: 0xff7a2a, cooldown: 3 }),
+    ],
+  },
+  warg: {
+    hp: 380, speed: 2.4, run: 7.0, aggro: 16, leash: 40, radius: 0.8, height: 1.5, fireWeak: 1.2, strafe: true, mix: true, family: "hound", mass: 0.7, cry: "growl", xp: "warg",
+    loot: MOB_LOOT.warg,
+    attacks: [
+      A({ name: "lunge", range: 5.6, min: 2.4, tell: 0.55, active: 0.38, recover: 0.8, shape: 2, size: 5.8, width: 0.9, dmg: 32, lunge: 12, knock: 2, tellPose: "crouch", hitPose: "pounce", clip: "Lunge", body: true, cooldown: 2.2 }),
+      A({ name: "bite", range: 2.0, tell: 0.42, active: 0.2, recover: 0.55, shape: 1, size: 2.3, half: 0.55, dmg: 28, lunge: 3, tellPose: "crouch", hitPose: "bite", clip: "Bite", cooldown: 1.0 }),
+    ],
+  },
+  warg_alpha: {
+    hp: 1200, speed: 2.4, run: 7.2, aggro: 18, leash: 44, radius: 1.0, height: 1.9, fireWeak: 1.1, strafe: true, mix: true, family: "hound", mass: 0.4, reel: 0.6, hyper: "active", cry: "growl", xp: "warg_alpha",
+    loot: MOB_LOOT.warg_alpha,
+    attacks: [
+      A({ name: "lunge", range: 6.4, min: 2.6, tell: 0.6, active: 0.4, recover: 0.8, shape: 2, size: 6.6, width: 1.1, dmg: 52, lunge: 13, knock: 2.6, tellPose: "crouch", hitPose: "pounce", clip: "Lunge", body: true, cooldown: 2.2 }),
+      A({ name: "bite", range: 2.4, tell: 0.45, active: 0.22, recover: 0.6, shape: 1, size: 2.8, half: 0.65, dmg: 46, lunge: 3, knock: 1.6, tellPose: "crouch", hitPose: "bite", clip: "Bite", cooldown: 1.0 }),
+      A({ name: "howl", range: 3.4, tell: 0.8, active: 0.3, recover: 1.0, shape: 0, size: 3.4, dmg: 36, lunge: 0, knock: 2.8, tellPose: "crouch", hitPose: "bite", clip: "Howl", ground: true, color: 0xb8c8ff, cooldown: 4 }),
+    ],
+  },
+  rotwolf: {
+    hp: 180, speed: 2.0, run: 6.0, aggro: 14, leash: 34, radius: 0.7, height: 1.3, fireWeak: 1.4, strafe: true, family: "hound", cry: "growl", xp: "rotwolf",
+    loot: MOB_LOOT.rotwolf,
+    attacks: [
+      A({ name: "lunge", range: 5, min: 2.4, tell: 0.6, active: 0.36, recover: 0.8, shape: 2, size: 5.2, width: 0.85, dmg: 20, lunge: 11, knock: 1.8, tellPose: "crouch", hitPose: "pounce", clip: "Lunge", body: true, cooldown: 2.2 }),
+      A({ name: "bite", range: 1.9, tell: 0.45, active: 0.2, recover: 0.6, shape: 1, size: 2.1, half: 0.55, dmg: 16, lunge: 3, tellPose: "crouch", hitPose: "bite", clip: "Bite", cooldown: 1.0 }),
+    ],
+  },
+  oozeling: {
+    hp: 240, speed: 1.4, run: 3.2, aggro: 14, leash: 28, radius: 0.7, height: 0.9, fireWeak: 1.5, mass: 0.9, cry: "growl", xp: "oozeling",
+    loot: MOB_LOOT.oozeling,
+    attacks: [
+      A({ name: "lash", range: 2.6, tell: 0.55, active: 0.25, recover: 0.7, shape: 1, size: 2.8, half: 0.5, dmg: 24, lunge: 2, tellPose: "crouch", hitPose: "bite", clip: "Lash", cooldown: 1.2 }),
+      A({ name: "spit", range: 8, min: 3.2, tell: 0.9, active: 0.25, recover: 0.9, shape: 0, size: 1.8, dmg: 22, lunge: 0, knock: 0.6, tellPose: "crouch", hitPose: "bite", clip: "Spit", target: true, ground: true, color: 0x5ad0a0, cooldown: 3.4 }),
     ],
   },
   witch: {
@@ -520,6 +597,29 @@ function buildNew(kind: MobKind): Rig {
         trousers: 0x2e3628, boots: 0x222820, belt: 0x1e2418, height: 1.8, frame: 0.95,
         face: "dead", eyeGlow: 0xa8e8d8,
       });
+    // PROG-02 fallbacks while (or if) the creature model has not loaded: a low quad in the creature's colours
+    case "cave_spider":
+    case "deep_brood":
+    case "spiderling": {
+      const r = buildQuad({ kind: "dog", fur: kind === "deep_brood" ? 0x2a1e3a : 0x2a2420, belly: 0x3a3028, size: kind === "spiderling" ? 0.5 : kind === "deep_brood" ? 1.4 : 1 });
+      r.group.scale.set(1.6, 0.6, 1.2);
+      return r;
+    }
+    case "cave_bat":
+    case "ember_bat": {
+      const r = buildQuad({ kind: "dog", fur: kind === "ember_bat" ? 0x5a2a18 : 0x2a2428, belly: 0x3a3030, size: 0.6 });
+      r.group.scale.set(1.8, 0.8, 0.9);
+      return r;
+    }
+    case "warg":
+    case "warg_alpha":
+    case "rotwolf":
+      return buildQuad({ kind: "wolf", fur: kind === "rotwolf" ? 0x4a5040 : kind === "warg_alpha" ? 0x3a4058 : 0x3a3430, belly: 0x5a5448, size: kind === "warg_alpha" ? 1.9 : kind === "warg" ? 1.6 : 1.3 });
+    case "oozeling": {
+      const r = buildQuad({ kind: "dog", fur: 0x2a6a58, belly: 0x3a8a70, size: 0.9 });
+      r.group.scale.set(1.3, 0.6, 1.3);
+      return r;
+    }
     case "croc": {
       const r = buildQuad({ kind: "wolf", fur: 0x4a5640, belly: 0x8a8a68, size: 1 });
       r.group.scale.set(1.35, 0.5, 1.8);
@@ -830,6 +930,8 @@ export const MOB_KINDS: MobKind[] = [
   "rabbit",
   // appended: the Warlord was missing, so its snapshots sent kind -1 (AI-02)
   "warlord",
+  // appended (PROG-02): the Deep and the beasts' lairs
+  "cave_spider", "spiderling", "deep_brood", "cave_bat", "ember_bat", "warg", "warg_alpha", "rotwolf", "oozeling",
 ];
 /**
  * ax, az: where an aimed attack (a witch's hex) lands; sent only while one is told or struck (null otherwise).
@@ -842,6 +944,8 @@ export type MobSnap = [key: string, x: number, z: number, yaw: number, st: numbe
 type Worn = {
   urls: string[]; tint?: number; adv?: boolean; fade?: number; ears?: number; eyes?: number; head?: number; quad?: boolean;
   gob?: boolean; size?: number; roughness?: number; metalness?: number; emissive?: number; emissiveIntensity?: number;
+  /** PROG-02: a creature GLB with its own clips (Idle, Walk, Run, Hit, Death and its attacks; see CREATURE_CLIPS) */
+  creature?: boolean;
 };
 const SK = { minion: "/models/skeleton_minion.glb", warrior: "/models/skeleton_warrior.glb", rogue: "/models/skeleton_rogue.glb", mage: "/models/skeleton_mage.glb" };
 const MODELS: Partial<Record<MobKind, Worn>> = {
@@ -889,6 +993,23 @@ const MODELS: Partial<Record<MobKind, Worn>> = {
   witch: { urls: [ADV.mage], adv: true, tint: 0x8a70a0, head: 0.7, roughness: 0.96, emissive: 0x261033, emissiveIntensity: 0.12 },
   black_guard: { urls: [ADV.knight], adv: true, tint: 0x5a5a66 },
   keep_knight: { urls: [GOB.knight], gob: true, tint: 0xffffff },
+  // PROG-02: "Fantasy Creatures" (CC0) bodies with their own clips. Elites wear a kin's body, bigger and in their own colours.
+  cave_spider: { urls: ["/models/shared_mob_cavespider_a.glb"], quad: true, creature: true, tint: 0xffffff, roughness: 0.9 },
+  spiderling: { urls: ["/models/shared_mob_spiderling_a.glb"], quad: true, creature: true, tint: 0xffffff, roughness: 0.9 },
+  deep_brood: { urls: ["/models/shared_mob_cavespider_a.glb"], quad: true, creature: true, tint: 0x9a80c8, roughness: 0.9, emissive: 0x200a3a, emissiveIntensity: 0.3 },
+  cave_bat: { urls: ["/models/shared_mob_cavebat_a.glb"], quad: true, creature: true, tint: 0xffffff, roughness: 0.9 },
+  ember_bat: { urls: ["/models/shared_mob_cavebat_a.glb"], quad: true, creature: true, tint: 0xd89070, roughness: 0.9, emissive: 0x3a1004, emissiveIntensity: 0.5 },
+  warg: { urls: ["/models/shared_mob_warg_a.glb"], quad: true, creature: true, tint: 0xffffff, roughness: 0.92 },
+  warg_alpha: { urls: ["/models/shared_mob_warg_a.glb"], quad: true, creature: true, tint: 0xb8c0d8, roughness: 0.92, emissive: 0x0a1028, emissiveIntensity: 0.3 },
+  rotwolf: { urls: ["/models/shared_mob_rotwolf_a.glb"], quad: true, creature: true, tint: 0xffffff, roughness: 0.94 },
+  oozeling: { urls: ["/models/shared_boss_sumpmother_a.glb"], quad: true, creature: true, tint: 0xc8f0e0, roughness: 0.7 },
+};
+/** PROG-02: shared clip names on creatures that lack them (a bat flies where others walk, an ooze crawls). */
+const CREATURE_CLIPS: Partial<Record<MobKind, Partial<Record<string, string>>>> = {
+  cave_bat: { Walk: "Hover", Run: "Fly" },
+  ember_bat: { Walk: "Hover", Run: "Fly" },
+  oozeling: { Walk: "Crawl", Run: "Crawl" },
+  spiderling: { Strike: "Bite" },
 };
 /** Meshy-named clips: the Warlord's GLB carries its own clip names (Running, Walking,
  *  Attack, Axe_Spin_Attack), not the shared adventurer set — and the shared clips
@@ -919,6 +1040,7 @@ const MODEL_HEIGHT = 1.72;
 export class Mob {
   actor: ModelActor | null = null;
   private beast = false;
+  private creature = false;
   private gob = false;
   private swing = "1H_Melee_Attack_Chop";
   id = nextId++;
@@ -1055,6 +1177,7 @@ export class Mob {
     if (worn.quad) actor.fit(this.cfg.height);
     if (worn.gob) groundActor(actor, this.cfg.height * (worn.size ?? 1));
     this.beast = !!worn.quad;
+    this.creature = !!worn.creature;
     this.gob = !!worn.gob;
     if (worn.adv) actor.emptyHands();
     if (worn.ears !== undefined || worn.eyes !== undefined) actor.monster(worn.ears, worn.eyes);
@@ -1073,6 +1196,18 @@ export class Mob {
   private animateModel(a: ModelActor, dt: number, k: number) {
     a.flash(this.flash > 0);
     if (this.gob) return this.animateGob(a, dt, k);
+    if (this.creature) {
+      const cl = (name: string) => (a.has(name) ? name : CREATURE_CLIPS[this.kind]?.[name] ?? name);
+      const hit = cl(this.atk?.clip ?? "Bite");
+      if (this.state === "dead") a.pose(cl("Death"), dt, Math.min(1, this.deadT / a.duration(cl("Death"))) * 0.98, 1, 20);
+      else if (this.state === "stagger") a.pose(cl("Hit"), dt, Math.min(1, 1 - this.t / 0.7), 1, 20);
+      else if (this.state === "tell") a.pose(hit, dt, k * 0.4, 1, 14);
+      else if (this.state === "active") a.pose(hit, dt, 0.4 + k * 0.55, 1, 30);
+      else if (this.speed > this.cfg.run * 0.75) a.pose(cl("Run"), dt, undefined, Math.max(0.6, this.speed / this.cfg.run));
+      else if (this.speed > 0.2) a.pose(cl("Walk"), dt, undefined, Math.max(0.6, this.speed / Math.max(0.5, this.cfg.speed)));
+      else a.pose(cl("Idle"), dt, undefined, 1, 5);
+      return;
+    }
     if (this.beast) {
       const bite = a.has("Attack") ? "Attack" : "Attack_Headbutt";
       if (this.state === "dead") a.pose("Death", dt, Math.min(1, this.deadT / a.duration("Death")), 1, 20);

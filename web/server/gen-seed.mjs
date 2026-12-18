@@ -16,7 +16,7 @@ import { DEVICE_SRC, MARKS } from "../src/game/data/marks.ts";
 import { ORES, SEAMS, SEAM_RESPAWN_SECONDS, seamDrops } from "../src/game/data/mining.ts";
 import { LEVEL_XP, MOB_XP } from "../src/game/data/progression.ts";
 import { QUESTS } from "../src/game/data/quests.ts";
-import { TALENTS, TALENT_LEVEL_CAP } from "../src/game/data/talents.ts";
+import { TALENTS, TALENT_LATE, TALENT_LEVEL_CAP, TALENT_MID } from "../src/game/data/talents.ts";
 import { SELL_RATE, SHOPS } from "../src/game/data/shops.ts";
 import { CACHE_DEFS, MOB_LOOT, MOB_SPAWNS, NODE_DEFS, WORLD_FLAGS, nodeTool } from "../src/game/data/world.ts";
 import { PORTALS, SHRINES, STATIONS, ZONES } from "../src/game/data/zones.ts";
@@ -101,7 +101,7 @@ for (const [file, tables] of [
   ["../src/game/play/npcs.ts", ["NPCS", "VOSS_NPCS"]],
   ["../src/game/world/zones/kingdom_npcs.ts", ["BASE"]],
   ["../src/game/world/zones/mire_npcs.ts", ["MIRE_NPCS"]],
-  ["../src/game/world/zones/waste.ts", ["WASTE_NPCS"]],
+  ["../src/game/world/zones/waste_npcs.ts", ["WASTE_NPCS"]],
 ]) {
   const src = readFileSync(join(here, file), "utf8");
   for (const table of tables) {
@@ -286,7 +286,7 @@ const maker = MARKS.find((m) => m.id === "maker");
 if (!maker) throw new Error("gen-seed: no maker mark in data/marks.ts");
 const makerConfig = ["mark_maker", json({ at: [...maker.at], pct: maker.give.map((g) => Math.round(g * 100)) })];
 // PROG-01: the talent list and the Marks' sources, so the realm spends points and counts evidence as the client does
-const talentConfig = ["talents", json({ cap_level: TALENT_LEVEL_CAP, list: TALENTS.map((t) => ({ id: t.id, max: t.max })) })];
+const talentConfig = ["talents", json({ cap_level: TALENT_LEVEL_CAP, mid_level: TALENT_MID.to, mid_every: TALENT_MID.every, late_level: TALENT_LATE.to, late_every: TALENT_LATE.every, list: TALENTS.map((t) => ({ id: t.id, max: t.max })) })];
 const marksConfig = ["marks", json(Object.fromEntries(MARKS.filter((m) => !DEVICE_SRC.includes(m.src)).map((m) => [m.id,
   typeof m.src === "object" ? { at: [...m.at], src: "kills", kinds: m.src.kills } : { at: [...m.at], src: m.src }])))];
 upsert("vm_config", ["key", "value"], ["key"], [
@@ -314,7 +314,8 @@ writeFileSync(migration, [
   zoneSql([ZONES.mine]),
   // every ore a seam can pay, so a realm seeded before the deep ores can still hand them out
   upsertSql("vm_item_defs", itemCols, ["id"], [...new Set(SEAMS.flatMap((s) => seamDrops(s.ore, ORES[s.ore].tier).map(([id]) => id)))].sort().map((id) => itemRow(ITEMS[id]))),
-  portalSql(PORTALS.filter((p) => p.from === "mine" || p.to === "mine")),
+  // the mine's own doors only: the stair down to the deep caves (sump, wyrm, heart) comes with the full seed, with those lands
+  portalSql(PORTALS.filter((p) => (p.from === "mine" || p.to === "mine") && ![p.from, p.to].some((z) => ["sump", "wyrm", "heart"].includes(z)))),
   mineCatalog,
   "revoke execute on function vm_mine(uuid, text, uuid, uuid, text, uuid) from public;",
   `do $$

@@ -5,6 +5,7 @@
  */
 import type { Find } from "./explore.ts";
 import { ITEMS } from "./items.ts";
+import { deepSeamSpots } from "./deep.ts";
 import type { ZoneId } from "./zones.ts";
 
 export const ORES = {
@@ -20,6 +21,10 @@ export const ORES = {
   gold: { tier: 4, hits: 6, item: "mat_gold", yield: 2, color: 0xf0c94a },
   sapphire: { tier: 6, hits: 7, item: "gem_sapphire", yield: 1, color: 0x3f6fd8 },
   ruby: { tier: 6, hits: 7, item: "gem_ruby", yield: 1, color: 0xd63a4a },
+  // PROG-02: the Deep's metals, one tier per cave; each wants a pick made with the last cave's boss trophy
+  moonsilver: { tier: 8, hits: 7, item: "mat_moonsilver", yield: 2, color: 0xcfe0ff },
+  ashsteel: { tier: 9, hits: 8, item: "mat_ashsteel", yield: 2, color: 0xff7a3a },
+  veyrite: { tier: 10, hits: 9, item: "mat_veyrite", yield: 1, color: 0xa47aff },
 } as const;
 
 export type Ore = keyof typeof ORES;
@@ -31,6 +36,7 @@ const seamField = (zone: ZoneId, ore: Ore, positions: [number, number, boolean?]
   positions.map(([x, z, face = false], i) => ({ id: `seam_${zone}_${ore}_${i}`, zone, ore, x, z, face }));
 
 export const MINE_ENTRANCE = { x: 111, z: 60 };
+const deepField = (zone: ZoneId, ore: Ore, spots: [number, number][]) => seamField(zone, ore, spots.map(([x, z]) => [x, z, true]));
 export const mineCenter = (z: number) => 3 * Math.sin(z * 0.089) + 2 * Math.sin(z * 0.047);
 export const mineWidth = (z: number) => 5.2 + 2 * (0.5 + 0.5 * Math.sin(z * 0.151));
 const lode = (ore: Ore, positions: [number, number][]) =>
@@ -62,6 +68,13 @@ export const SEAMS: Seam[] = [
   ...lode("gold", [[68, 1], [76, 1]]),
   ...lode("sapphire", [[78, -1]]),
   ...lode("ruby", [[86, 1]]),
+  // PROG-02: the Deep. Main ore on the pockets' back walls; the hall keeps a few of the tier before
+  ...deepField("sump", "moonsilver", deepSeamSpots("sump", 3, 0)),
+  ...deepField("sump", "graveiron", deepSeamSpots("sump", 0, 1)),
+  ...deepField("wyrm", "ashsteel", deepSeamSpots("wyrm", 3, 0)),
+  ...deepField("wyrm", "moonsilver", deepSeamSpots("wyrm", 0, 1)),
+  ...deepField("heart", "veyrite", deepSeamSpots("heart", 3, 0)),
+  ...deepField("heart", "ashsteel", deepSeamSpots("heart", 0, 1)),
 ];
 
 export const seamDamage = (ore: Ore, pickTier: number) =>

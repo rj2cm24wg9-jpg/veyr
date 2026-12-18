@@ -7,9 +7,9 @@
  * into seed rows), so positions here are the truth both sides check against.
  */
 
-import { MINE_ENTRANCE } from "./mining.ts";
+import { MINE_ENTRANCE, mineCenter } from "./mining.ts";
 
-export type ZoneId = "over" | "castle" | "kingdom" | "hunt" | "kennel" | "mire" | "keep" | "waste" | "citadel" | "mine";
+export type ZoneId = "over" | "castle" | "kingdom" | "hunt" | "kennel" | "mire" | "keep" | "waste" | "citadel" | "mine" | "sump" | "wyrm" | "heart";
 
 export type ZoneDef = {
   id: ZoneId;
@@ -38,6 +38,10 @@ export const ZONES: Record<ZoneId, ZoneDef> = {
   waste: { id: "waste", name: "The Undead Wasteland", sub: "Ash that is not snow. No birds.", indoor: false, ox: 13000, bounds: { minX: -140, maxX: 140, minZ: -160, maxZ: 160 }, music: "waste", level: 16 },
   citadel: { id: "citadel", name: "The Dead Citadel", sub: "The court still kneels. The king never left.", indoor: true, ox: 15000, bounds: { minX: -40, maxX: 40, minZ: -4, maxZ: 140 }, music: "citadel", level: 18 },
   mine: { id: "mine", name: "The Lanternvein Mine", sub: "Old timber. Deeper seams.", indoor: true, ox: 17000, bounds: { minX: -15, maxX: 15, minZ: 0, maxZ: 87 }, music: "castle", level: 5 },
+  // PROG-02: the Deep, below the Violet Lode. Three caves, one boss each, levels 20 to 60.
+  sump: { id: "sump", name: "The Drowned Forge", sub: "Black water over cold anvils", indoor: true, ox: 19000, bounds: { minX: -40, maxX: 40, minZ: -4, maxZ: 150 }, music: "mire", level: 22 },
+  wyrm: { id: "wyrm", name: "The Wyrmgate Halls", sub: "The stone is warm. Something breathes below.", indoor: true, ox: 21000, bounds: { minX: -40, maxX: 40, minZ: -4, maxZ: 150 }, music: "keep", level: 32 },
+  heart: { id: "heart", name: "The Heart of Veyr", sub: "The deepest lode. It beats.", indoor: true, ox: 23000, bounds: { minX: -40, maxX: 40, minZ: -4, maxZ: 150 }, music: "citadel", level: 45 },
 };
 
 export const ZONE_IDS = Object.keys(ZONES) as ZoneId[];
@@ -53,7 +57,10 @@ export function zoneAt(x: number): ZoneId {
   if (x < 12000) return "keep";
   if (x < 14000) return "waste";
   if (x < 16000) return "citadel";
-  return "mine";
+  if (x < 18000) return "mine";
+  if (x < 20000) return "sump";
+  if (x < 22000) return "wyrm";
+  return "heart";
 }
 
 export const toWorld = (zone: ZoneId, x: number, z: number) => ({ x: ZONES[zone].ox + x, z });
@@ -106,6 +113,13 @@ export const PORTALS: PortalDef[] = [
   { id: "citadel_waste_back", from: "citadel", x: 0, z: 134, r: 3, to: "waste", tx: 0, tz: 134, tyaw: Math.PI, label: "Out through the throne's collapse", flag: "grave_king", chapter: 2 },
   { id: "kingdom_mine", from: "kingdom", ...MINE_ENTRANCE, r: 3.5, to: "mine", tx: 0, tz: 4, tyaw: 0, label: "Descend into Lanternvein Mine" },
   { id: "mine_kingdom", from: "mine", x: 0, z: 1.5, r: 2.6, to: "kingdom", tx: MINE_ENTRANCE.x, tz: MINE_ENTRANCE.z - 4, tyaw: Math.PI, label: "Climb out to the quarry" },
+  // PROG-02: the Deep. The stair below the Violet Lode was sealed with the Grave King's mark.
+  { id: "mine_sump", from: "mine", x: Math.round(mineCenter(84) * 10) / 10, z: 84, r: 2.6, to: "sump", tx: 0, tz: 4, tyaw: 0, label: "Down the drowned stair", flag: "grave_king", shut: "A stair of black water runs down past the last seam. The Grave King's mark is cut over it, and it will not give while he sits his throne.", chapter: 2 },
+  { id: "sump_mine", from: "sump", x: 0, z: 1.5, r: 2.6, to: "mine", tx: Math.round(mineCenter(80) * 10) / 10, tz: 80, tyaw: Math.PI, label: "Back up to the Violet Lode", chapter: 2 },
+  { id: "sump_wyrm", from: "sump", x: 0, z: 146, r: 3, to: "wyrm", tx: 0, tz: 4, tyaw: 0, label: "Through the flooded gate, down to Wyrmgate", flag: "sump_mother", shut: "The gate beyond the forge is under the black water. Whatever nests in it keeps it shut.", chapter: 2 },
+  { id: "wyrm_sump", from: "wyrm", x: 0, z: 1.5, r: 2.6, to: "sump", tx: 0, tz: 140, tyaw: Math.PI, label: "Back up to the Drowned Forge", chapter: 2 },
+  { id: "wyrm_heart", from: "wyrm", x: 0, z: 146, r: 3, to: "heart", tx: 0, tz: 4, tyaw: 0, label: "Down the warm stair, to the Heart", flag: "ash_wyrm", shut: "The stair below the halls is choked with ash still too hot to walk. The wyrm keeps it lit.", chapter: 2 },
+  { id: "heart_wyrm", from: "heart", x: 0, z: 1.5, r: 2.6, to: "wyrm", tx: 0, tz: 140, tyaw: Math.PI, label: "Back up to the Wyrmgate Halls", chapter: 2 },
 ];
 
 // ------------------------------------------------------------------ shrines (respawn and fast travel)
@@ -120,6 +134,9 @@ export const SHRINES: ShrineDef[] = [
   { id: "lodge", zone: "hunt", x: -28, z: -74, name: "Royal hunting lodge" },
   { id: "drear", zone: "mire", x: -36, z: 54, name: "Drear bell-post" },
   { id: "caldus", zone: "waste", x: -26, z: -96, name: "Last rites camp" },
+  { id: "sump_anvil", zone: "sump", x: -8, z: 30, name: "The cold anvil" },
+  { id: "wyrm_bell", zone: "wyrm", x: 8, z: 30, name: "The warden's bell" },
+  { id: "heart_root", zone: "heart", x: -8, z: 30, name: "The root of the lode" },
 ];
 
 // ------------------------------------------------------------------ crafting stations
@@ -149,6 +166,11 @@ export const STATIONS: StationDef[] = [
   { id: "drear_cook", kind: "cook", zone: "mire", x: -38, z: 58, r: 3.0, name: "Drear smokehouse" },
   { id: "caldus_alch", kind: "alchemist", zone: "waste", x: -34, z: -102, r: 3.4, name: "Brother Caldus's censer" },
   { id: "caldus_cook", kind: "cook", zone: "waste", x: -20, z: -102, r: 3.0, name: "Pilgrims' fire" },
+  // PROG-02: the Drowned Forge still has a forge, and the halls below have a smith's anvil and a fire
+  { id: "sump_forge", kind: "forge", zone: "sump", x: 8, z: 32, r: 3.4, name: "The Drowned Forge" },
+  { id: "sump_smith", kind: "blacksmith", zone: "sump", x: 11, z: 27, r: 3.2, name: "The drowned smith's anvil" },
+  { id: "wyrm_cook", kind: "cook", zone: "wyrm", x: -8, z: 32, r: 3.0, name: "Ember-vent fire" },
+  { id: "wyrm_armour", kind: "armourer", zone: "wyrm", x: -11, z: 27, r: 3.2, name: "The warden's racks" },
 ];
 
 /** Server-side reach for station and shop checks, from the last saved position (it is a few seconds old). */

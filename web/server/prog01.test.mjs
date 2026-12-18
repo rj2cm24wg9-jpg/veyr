@@ -78,19 +78,24 @@ test("vm_talent spends points the level has, one rank at a time, and refuses the
   await assert.rejects(call("vm_talent", { ...other.p, p_char: s.c.id, p_id: "eye" }), /not yours/);
 });
 
-test("talent points stop at level 25, in the client and in the realm alike", async () => {
+test("talent points: one a level to 25, then one every 2 levels to 61, then one every 4 to 100, in the client and in the realm alike", async () => {
   assert.equal(talentPoints(25), 24);
-  assert.equal(talentPoints(100), 24);
+  assert.equal(talentPoints(26), 24);
+  assert.equal(talentPoints(27), 25);
+  assert.equal(talentPoints(61), 42);
+  assert.equal(talentPoints(65), 43);
+  assert.equal(talentPoints(100), 51);
   assert.ok(TALENTS.reduce((n, t) => n + t.max, 0) > talentPoints(LEVEL_CAP), "more ranks than points: a book is a choice");
-  for (const l of [1, 2, 24, 25, 26, 60, 100]) assert.equal((await one("select vm_talent_points($1) as n", [l])).n, talentPoints(l));
+  for (const l of [1, 2, 24, 25, 26, 27, 60, 61, 62, 65, 99, 100]) assert.equal((await one("select vm_talent_points($1) as n", [l])).n, talentPoints(l));
   assert.equal((await one("select value from vm_config where key = 'talents'")).value.cap_level, TALENT_LEVEL_CAP);
   const s = await setup("Capped");
   await setXp(s.c.id, TOTAL_XP);
-  let free = 24;
+  const cap = talentPoints(LEVEL_CAP);
+  let free = cap;
   for (const t of TALENTS) for (let i = 0; i < t.max && free > 0; i++, free--) await call("vm_talent", { ...s.me, p_id: t.id });
-  // 24 points spent at level 100: a talent with every rank still open is refused all the same
+  // every point spent at level 100: a talent with every rank still open is refused all the same
   await assert.rejects(call("vm_talent", { ...s.me, p_id: TALENTS[TALENTS.length - 1].id }), /No talent point/);
-  assert.equal(Object.values((await char(s)).talents).reduce((n, v) => n + v, 0), 24);
+  assert.equal(Object.values((await char(s)).talents).reduce((n, v) => n + v, 0), cap);
 });
 
 test("vm_talents_clean cleans a book exactly as the client does", async () => {

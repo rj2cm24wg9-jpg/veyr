@@ -398,9 +398,19 @@ end $$;
 -- ------------------------------------------------------------------ PROG-01: talents and mark evidence
 -- Talent points: one a level after the first, up to the level named in vm_config 'talents' ("cap_level").
 -- Levels past it give health, stamina and power but no more points, so a book stays a choice.
+-- One point a level up to cap_level; PROG-02: then one every mid_every levels up to mid_level and one every
+-- late_every levels up to late_level (data/talents.ts talentPoints). A config without the PROG-02 keys counts as before.
 create or replace function vm_talent_points(p_level int) returns int
 language sql stable security definer set search_path = public as $$
-  select greatest(0, least(p_level, coalesce((vm_cfg('talents')->>'cap_level')::int, 1)) - 1)
+  with c as (
+    select coalesce((v->>'cap_level')::int, 1) as cap, (v->>'mid_level')::int as mid, greatest(1, coalesce((v->>'mid_every')::int, 1)) as mid_e,
+           (v->>'late_level')::int as late, greatest(1, coalesce((v->>'late_every')::int, 1)) as late_e
+      from (select vm_cfg('talents') as v) x
+  )
+  select greatest(0, least(p_level, cap) - 1)
+       + case when mid is null then 0 else greatest(0, floor((least(p_level, mid) - cap)::numeric / mid_e))::int end
+       + case when mid is null or late is null then 0 else greatest(0, floor((least(p_level, late) - mid)::numeric / late_e))::int end
+    from c
 $$;
 
 -- A book the realm will stand behind: known talents only, no rank above its maximum, no more ranks than points.

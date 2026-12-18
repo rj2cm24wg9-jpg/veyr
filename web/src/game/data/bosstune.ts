@@ -17,7 +17,19 @@ export type PressPattern =
   /** a few fighters, each given a short run of circles (Finlay: the captain's order) */
   | "volley"
   /** circles that follow each chosen fighter, longer every phase, everyone in the last (the Grave King) */
-  | "tide";
+  | "tide"
+  /** the nearest fighter twice over: the bear does not let go of whoever stands in reach (the Hollow Bear) */
+  | "maul"
+  /** short runs of web under fighters in turn (the Broodmother) */
+  | "web"
+  /** a run of circles chasing whoever stands farthest: nobody outruns the herd (Tuskgrave) */
+  | "stampede"
+  /** silt boils under everyone at once, later than the collar (the Sump Mother) */
+  | "silt"
+  /** embers rain on fighters in turn, a longer run every phase (the Ash Wyrm) */
+  | "ember"
+  /** one head per phase: a circle under that many fighters at once (the Hydra) */
+  | "maw";
 
 export type Press = {
   pattern: PressPattern;
@@ -53,6 +65,13 @@ const BASE: Record<string, Base> = {
   bram: { dmg: 1.15, pace: 0.9, press: { pattern: "near", from: 2, every: 10, chain: 1, gap: 0, r: 2.4, t: 1.5, dmg: 16, text: "The roots answer." } },
   finlay: { dmg: 1.25, pace: 0.8, press: { pattern: "volley", from: 2, every: 10, chain: 2, gap: 0.7, r: 2.2, t: 1.3, dmg: 26, text: "Hold the line!" } },
   grave_king: { dmg: 1.4, pace: 0.75, press: { pattern: "tide", from: 1, every: 9, chain: 2, gap: 0.6, r: 2.4, t: 1.25, dmg: 30, text: "The graves remember you." } },
+  // PROG-02: the optional beasts and the deep bosses
+  hollow_bear: { dmg: 1.15, pace: 0.9, press: { pattern: "maul", from: 2, every: 11, chain: 2, gap: 0.8, r: 2.2, t: 1.5, dmg: 16, text: "The bear rears." } },
+  broodmother: { dmg: 1.2, pace: 0.85, press: { pattern: "web", from: 1, every: 10, chain: 3, gap: 0.5, r: 1.8, t: 1.4, dmg: 14, text: "Silk drops from the dark." } },
+  tuskgrave: { dmg: 1.3, pace: 0.85, press: { pattern: "stampede", from: 2, every: 10, chain: 3, gap: 0.55, r: 2.2, t: 1.3, dmg: 22, text: "The ground shakes." } },
+  sump_mother: { dmg: 1.35, pace: 0.8, press: { pattern: "silt", from: 2, every: 10, chain: 1, gap: 0, r: 2.4, t: 1.4, dmg: 24, text: "The silt boils." } },
+  ash_wyrm: { dmg: 1.4, pace: 0.78, press: { pattern: "ember", from: 1, every: 9.5, chain: 2, gap: 0.5, r: 2.4, t: 1.3, dmg: 28, text: "Ash falls like snow." } },
+  hydra: { dmg: 1.45, pace: 0.75, press: { pattern: "maw", from: 1, every: 9, chain: 2, gap: 0.55, r: 2.4, t: 1.25, dmg: 30, text: "Another head turns." } },
 };
 
 /** The shortest warning any circle gives: a lone player can always walk out of one. */
@@ -74,14 +93,19 @@ export function bossTune(id: string, fighters: number, phase = 1, realmDmg = fal
   const n = fightersOf(fighters);
   const p = b.press;
   const last = phase >= 3;
-  const targets = p.pattern === "all" || (p.pattern === "tide" && last) ? n : p.pattern === "far" || p.pattern === "near" ? 1 + Math.floor((n - 1) / 3) : Math.ceil(n / 2);
+  const one = p.pattern === "far" || p.pattern === "near" || p.pattern === "maul" || p.pattern === "stampede";
+  const targets =
+    p.pattern === "all" || p.pattern === "silt" || (p.pattern === "tide" && last) ? n
+    : p.pattern === "maw" ? Math.min(n, Math.max(1, Math.min(3, phase)))
+    : one ? 1 + Math.floor((n - 1) / 3)
+    : Math.ceil(n / 2);
   return {
     dmg: realmDmg ? b.dmg : +(b.dmg * (1 + 0.08 * (n - 1))).toFixed(3),
     pace: +(b.pace * (1 - 0.05 * (n - 1))).toFixed(3),
     press: {
       ...p,
       targets,
-      chain: p.pattern === "tide" ? p.chain + Math.max(0, phase - 1) : p.chain,
+      chain: p.pattern === "tide" || p.pattern === "ember" ? p.chain + Math.max(0, phase - 1) : p.chain,
       every: +(p.every * (1 - 0.1 * (n - 1))).toFixed(2),
       t: Math.max(PRESS_MIN_TELL, p.t),
     },
@@ -157,9 +181,9 @@ export class Pressure<T extends PressFoe> {
 
   private choose(p: Press, alive: T[], bx: number, bz: number): T[] {
     const n = Math.min(p.targets, alive.length);
-    if (p.pattern === "all" || n === alive.length) return [...alive];
-    if (p.pattern === "far") return [...alive].sort((a, b) => Math.hypot(b.x - bx, b.z - bz) - Math.hypot(a.x - bx, a.z - bz)).slice(0, n);
-    if (p.pattern === "near") return [...alive].sort((a, b) => Math.hypot(a.x - bx, a.z - bz) - Math.hypot(b.x - bx, b.z - bz)).slice(0, n);
+    if (p.pattern === "all" || p.pattern === "silt" || n === alive.length) return [...alive];
+    if (p.pattern === "far" || p.pattern === "stampede") return [...alive].sort((a, b) => Math.hypot(b.x - bx, b.z - bz) - Math.hypot(a.x - bx, a.z - bz)).slice(0, n);
+    if (p.pattern === "near" || p.pattern === "maul") return [...alive].sort((a, b) => Math.hypot(a.x - bx, a.z - bz) - Math.hypot(b.x - bx, b.z - bz)).slice(0, n);
     // volley and tide take turns through the party, so nobody is singled out for the whole fight
     const start = this.turn === 0 ? Math.floor(this.rng() * alive.length) : this.turn;
     this.turn = start + 1;

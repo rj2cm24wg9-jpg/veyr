@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { LEVEL_CAP } from "./progression.ts";
 import { TALENTS, cleanTalents, learnTalent, talentFree, talentMods, talentPoints } from "./talents.ts";
 import { BOUNTIES, FINDS, pickBounties } from "./explore.ts";
 import { ITEMS } from "./items.ts";
@@ -9,6 +10,28 @@ test("one talent point per level after the first", () => {
   assert.equal(talentPoints(1), 0);
   assert.equal(talentPoints(25), 24);
   assert.ok(TALENTS.reduce((n, t) => n + t.max, 0) > talentPoints(25), "more ranks than points");
+});
+
+test("PROG-02: points keep coming past 25, slower, and there are always more ranks than points", () => {
+  assert.equal(talentPoints(26), 24);
+  assert.equal(talentPoints(27), 25);
+  assert.equal(talentPoints(61), 42);
+  assert.equal(talentPoints(65), 43);
+  assert.equal(talentPoints(LEVEL_CAP), 51);
+  for (let l = 2; l <= LEVEL_CAP; l++) assert.ok(talentPoints(l) >= talentPoints(l - 1), `never fewer at ${l}`);
+  const ranks = TALENTS.reduce((n, t) => n + t.max, 0);
+  assert.ok(ranks > talentPoints(LEVEL_CAP), `${ranks} ranks for ${talentPoints(LEVEL_CAP)} points`);
+});
+
+test("PROG-02: the deep talents change real numbers", () => {
+  const m = talentMods({ heft: 5, stone: 5, delve: 5, heart: 5 });
+  assert.ok(Math.abs(m.heavy - 1.3) < 1e-9);
+  assert.ok(Math.abs(m.taken - 0.85) < 1e-9);
+  assert.ok(Math.abs(m.deepDmg - 1.2) < 1e-9 && Math.abs(m.deepTaken - 0.9) < 1e-9);
+  assert.equal(m.hp, 30);
+  assert.ok(Math.abs(m.ember - 1.25) < 1e-9);
+  const none = talentMods({});
+  assert.equal(none.heavy * none.taken * none.deepDmg * none.deepTaken, 1);
 });
 
 test("learning spends a point and stops at the cap", () => {

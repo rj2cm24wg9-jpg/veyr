@@ -1,12 +1,12 @@
 /**
  * The archer's path: bow tiers in the order you make them. Every bow after the first is reworked
  * from the bow before it (its recipe consumes that bow), so the path is a chain of upgrades and not
- * five separate purchases. Stats live in `items.ts`; recipes in `RECIPES`; shot rules in
+ * eight separate purchases. Stats live in `items.ts`; recipes in `RECIPES`; shot rules in
  * `systems/combat/bow.ts`.
  */
 import { ITEMS, RECIPES, type ItemDef, type RecipeDef } from "./items.ts";
 
-export const ARCHER_PATH = ["wpn_hunting_bow", "wpn_oak_longbow", "wpn_horn_recurve", "wpn_ironwood_warbow", "wpn_ember_bow"] as const;
+export const ARCHER_PATH = ["wpn_hunting_bow", "wpn_oak_longbow", "wpn_horn_recurve", "wpn_ironwood_warbow", "wpn_ember_bow", "wpn_moonsilver_bow", "wpn_ashsteel_bow", "wpn_veyrite_bow"] as const;
 export type BowId = (typeof ARCHER_PATH)[number];
 
 export const isBow = (item: Pick<ItemDef, "family"> | undefined): boolean => item?.family === "bow";

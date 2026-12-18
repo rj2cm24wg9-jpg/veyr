@@ -31,7 +31,31 @@ export function uniqueOnHit(weaponId: string, heavy: boolean, roll: number): Uni
   return null;
 }
 
+/** PROG-02: the deep bosses' uniques. */
+export const UNDERTOW = { id: "wpn_tidecaller", heal: 16 } as const;
+export const REGROWTH = { id: "wpn_manythroat", heal: 24 } as const;
+export const THICK_HIDE = { id: "wpn_ursine_maul", taken: 0.9 } as const;
+export const VENOM = { id: "wpn_broodfang", every: 5 } as const;
+export const TRAMPLE = { id: "wpn_tuskbreaker", heavy: 1.2 } as const;
+export const WYRMFIRE = { id: "wpn_wyrmfang", heavy: 1.15 } as const;
+
 /** Health a kill with `weaponId` gives back, on top of any talent. */
 export function uniqueKillHeal(weaponId: string): number {
-  return weaponId === SOUL_HARVEST.id ? SOUL_HARVEST.heal : 0;
+  return weaponId === SOUL_HARVEST.id ? SOUL_HARVEST.heal : weaponId === UNDERTOW.id ? UNDERTOW.heal : weaponId === REGROWTH.id ? REGROWTH.heal : 0;
+}
+
+/** Damage factor a unique adds to its own swing (Trample, Wyrmfire: heavy swings only). */
+export function uniqueSwing(weaponId: string, heavy: boolean): number {
+  if (!heavy) return 1;
+  return weaponId === TRAMPLE.id ? TRAMPLE.heavy : weaponId === WYRMFIRE.id ? WYRMFIRE.heavy : 1;
+}
+
+/** Factor on blows taken while this weapon is in hand (Thick Hide). */
+export function uniqueTaken(weaponId: string): number {
+  return weaponId === THICK_HIDE.id ? THICK_HIDE.taken : 1;
+}
+
+/** Venom: the `n`th connecting hit of a chain (1-based) lands twice when it is a multiple of five. */
+export function uniqueDouble(weaponId: string, n: number): boolean {
+  return weaponId === VENOM.id && n > 0 && n % VENOM.every === 0;
 }

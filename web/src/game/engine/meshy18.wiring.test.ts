@@ -45,8 +45,10 @@ for (const a of MESHY18) {
   });
 }
 
-test("no item ids were added", () => {
-  assert.equal(Object.keys(ITEMS).length, ITEM_COUNT_AT_F95C843);
+// the deep expansion (lair and cave bosses, tier 8-10 gear, deep ores and materials) added 59 ids on purpose
+const DEEP_EXPANSION_ITEMS = 59;
+test("no item ids were added beyond the deep expansion", () => {
+  assert.equal(Object.keys(ITEMS).length, ITEM_COUNT_AT_F95C843 + DEEP_EXPANSION_ITEMS);
 });
 
 for (const [itemId, v] of MESHY18_HELD) {

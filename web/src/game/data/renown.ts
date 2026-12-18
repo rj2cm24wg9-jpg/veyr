@@ -164,6 +164,12 @@ const TROPHIES: [string, string, string, number][] = [
   ["bram", "Bram", "A thorn maul, still warm from the old wood.", 0x5a6a42],
   ["finlay", "Finlay", "A captain's black helm, dented where you dented it.", 0x2a2830],
   ["grave_king", "The Grave King", "Half a crown of bone. The other half is still pointing south-west.", 0xd8d2b8],
+  ["hollow_bear", "The Hollow Bear", "Three claws as long as your hand, still smelling of moss.", 0x5c4a3a],
+  ["broodmother", "The Broodmother", "An egg sac, emptied, stiff as parchment.", 0xcfc6a8],
+  ["tuskgrave", "Tuskgrave", "The tip of a tusk, cracked where it met your blade.", 0xe8e0c8],
+  ["sump_mother", "The Sump Mother", "A grey pearl that is always slightly damp.", 0x9ab0b8],
+  ["ash_wyrm", "The Ash Wyrm", "One scale, warm to the touch a week later.", 0xb0442a],
+  ["hydra", "The Hydra of the Heart", "Three teeth, each from a different head.", 0x4a7a6a],
 ];
 export const TROPHY_IDS = TROPHIES.map((t) => t[0]);
 export function trophies(k: Record<string, number>): Trophy[] {

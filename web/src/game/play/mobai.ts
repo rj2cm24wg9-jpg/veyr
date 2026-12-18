@@ -82,6 +82,16 @@ export const PROFILES: Record<string, Profile> = {
   kennelmaster: DELIBERATE,
   standard_bearer: DELIBERATE,
   grave_confessor: DELIBERATE,
+  // PROG-02
+  cave_spider: AMBUSH,
+  deep_brood: P({ ...HEAVY, maxAttackers: 2 }),
+  spiderling: P({ ...SKIRMISH, follows: ["cave_spider", "deep_brood"] }),
+  cave_bat: SKIRMISH,
+  ember_bat: SKIRMISH,
+  warg: P({ ...PACK_BEAST, follows: ["warg_alpha"] }),
+  warg_alpha: P({ ...PACK_BEAST, retreatAt: 0, maxAttackers: 3 }),
+  rotwolf: P({ ...PACK_BEAST, retreatAt: 0, morale: "falter" }),
+  oozeling: RELENTLESS,
 };
 export const profileOf = (kind: string): Profile => PROFILES[kind] ?? BASE;
 

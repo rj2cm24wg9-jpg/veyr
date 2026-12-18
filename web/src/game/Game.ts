@@ -28,6 +28,7 @@ import { ATMOSPHERE, WeatherScaffold, type WeatherKind } from "./engine/atmosphe
 import { CLEAR, CLIMATE, fixedWeather, lightningGap, stepToward, weatherAt, weatherLabel, weatherLine, weatherSeed, type Weather, type WeatherLabel } from "./systems/weather";
 import * as THREE from "three";
 import { CACHE_DEFS, CACHES, DESCRIPTIONS, ITEMS, MOB_SPAWNS, MORE_LINES, RECIPES, SET_BONUS, SPEEDS, TRADES, type ItemDef } from "./content";
+import { setMods } from "./data/items.ts";
 import { BASE_RECIPES, MODIFIERS, moddedName } from "./data/items.ts";
 import { WORLD_FLAGS, lootKinds, nodeTool } from "./data/world.ts";
 import { BOSSES, type BossDef } from "./data/bosses.ts";
@@ -98,7 +99,7 @@ import { EngageQueue, mpB } from "./systems/net/engage";
 import { ClaimQueue, DownWatch, EncounterJoiner, ParryGate, ReviveChannel, REVIVE, partyDmg, standHp } from "./systems/net/events";
 import type { DownAnswer } from "./systems/net/events";
 import { HARVEST, isWild } from "./systems/wildlife/species";
-import { uniqueKillHeal, uniqueOnHit } from "./systems/combat/uniques";
+import { uniqueDouble, uniqueKillHeal, uniqueOnHit, uniqueSwing, uniqueTaken } from "./systems/combat/uniques";
 import { admit } from "./systems/wildlife/habitat";
 import { Carcasses, emitHarvest, roll, type Stack as WildStack } from "./systems/wildlife/harvest";
 import type { PeerSession } from "./systems/net/events";
@@ -823,6 +824,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       case "mine":
       case "castle":
         return { theme: "castle", intensity };
+      // PROG-02: the Deep borrows the nearest mood: drowned water, the keep's war-drums, the citadel's dread
+      case "sump":
+        return { theme: "mire", intensity };
+      case "wyrm":
+        return { theme: "keep", intensity };
+      case "heart":
+        return { theme: "citadel", intensity };
       case "kingdom":
         return { theme: r === "harrenvale" || r === "market" ? "town" : "kingdom", intensity };
       default:
@@ -939,6 +947,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let shopId: string | null = null;
   /** consecutive connecting hits (Smacko's fourth hit lands twice) and a riposte after a parry (Finlay's Longsword) */
   let hitChain = 0;
+  /** PROG-02: the health a worn set adds (Thick Hide), so a change of gear refreshes max health */
+  let setHp = 0;
   let riposte = 0;
   /** CB-04 (veyrmarch.ff.riposte): the game-clock second a parry's riposte window closes */
   let ripUntil = 0;
@@ -1601,7 +1611,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let rack: THREE.Group | null = null;
   let rackKey = "?";
   let rackCol = false;
-  /** The trophy rack by your door: four pegs, filled as the great ones fall. */
+  /** The trophy rack by your door: a peg for each of the great ones, filled as they fall. */
   function syncRack() {
     if (!world) return;
     const ts = trophies(codex.k);
@@ -1622,24 +1632,37 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     add(new THREE.BoxGeometry(3.3, 0.14, 0.14), wood, 0, 1.85);
     add(new THREE.BoxGeometry(3.3, 0.1, 0.1), wood, 0, 0.9);
     ts.forEach((t, i) => {
-      const x = -1.05 + i * 0.7;
-      add(new THREE.CylinderGeometry(0.025, 0.025, 0.22, 6).rotateX(Math.PI / 2), wood, x, 1.72, 0.1);
+      // six pegs to a bar: the first row under the top bar, the deep and lair beasts under the lower one
+      const x = -1.25 + (i % 6) * 0.5;
+      const dy = i < 6 ? 0 : -0.9;
+      const add2 = (g: THREE.BufferGeometry, m: THREE.Material, px: number, py: number, pz = 0) => add(g, m, px, py + dy, pz);
+      add2(new THREE.CylinderGeometry(0.025, 0.025, 0.22, 6).rotateX(Math.PI / 2), wood, x, 1.72, 0.1);
       if (!t.won) return;
       const mat = t.gilded
         ? new THREE.MeshStandardMaterial({ color: 0xe0b040, roughness: 0.3, metalness: 0.9, emissive: 0x6a4a10, emissiveIntensity: 0.5 })
         : new THREE.MeshStandardMaterial({ color: t.color, roughness: 0.55, metalness: t.id === "finlay" ? 0.6 : 0.1 });
       if (t.id === "cookie") {
-        add(new THREE.BoxGeometry(0.34, 0.26, 0.26), mat, x, 1.42, 0.14);
-        add(new THREE.CylinderGeometry(0.02, 0.02, 0.2, 6).rotateZ(Math.PI / 2), wood, x + 0.24, 1.44, 0.14);
+        add2(new THREE.BoxGeometry(0.34, 0.26, 0.26), mat, x, 1.42, 0.14);
+        add2(new THREE.CylinderGeometry(0.02, 0.02, 0.2, 6).rotateZ(Math.PI / 2), wood, x + 0.24, 1.44, 0.14);
       } else if (t.id === "boe") {
-        add(new THREE.TorusGeometry(0.2, 0.05, 8, 18), mat, x, 1.48, 0.14);
-        add(new THREE.SphereGeometry(0.05, 8, 6), new THREE.MeshStandardMaterial({ color: 0xff5a3a, emissive: 0xff3a1a, emissiveIntensity: 0.8 }), x, 1.28, 0.16);
+        add2(new THREE.TorusGeometry(0.2, 0.05, 8, 18), mat, x, 1.48, 0.14);
+        add2(new THREE.SphereGeometry(0.05, 8, 6), new THREE.MeshStandardMaterial({ color: 0xff5a3a, emissive: 0xff3a1a, emissiveIntensity: 0.8 }), x, 1.28, 0.16);
       } else if (t.id === "finlay") {
-        add(new THREE.SphereGeometry(0.2, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.62), mat, x, 1.44, 0.14);
-        add(new THREE.BoxGeometry(0.05, 0.2, 0.06), mat, x, 1.36, 0.33);
+        add2(new THREE.SphereGeometry(0.2, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.62), mat, x, 1.44, 0.14);
+        add2(new THREE.BoxGeometry(0.05, 0.2, 0.06), mat, x, 1.36, 0.33);
+      } else if (t.id === "hollow_bear") {
+        for (const o of [-0.1, 0, 0.1]) add2(new THREE.ConeGeometry(0.03, 0.22, 6).rotateZ(Math.PI + o * 2), mat, x + o, 1.42, 0.14);
+      } else if (t.id === "broodmother" || t.id === "sump_mother") {
+        add2(new THREE.SphereGeometry(t.id === "broodmother" ? 0.16 : 0.12, 14, 10).scale(1, t.id === "broodmother" ? 1.25 : 1, 1), t.gilded ? mat : new THREE.MeshStandardMaterial({ color: t.color, roughness: 0.25, metalness: 0.2, emissive: t.color, emissiveIntensity: 0.15 }), x, 1.44, 0.14);
+      } else if (t.id === "tuskgrave") {
+        add2(new THREE.TorusGeometry(0.16, 0.035, 6, 14, Math.PI * 0.9).rotateZ(Math.PI * 0.95), mat, x, 1.48, 0.14);
+      } else if (t.id === "ash_wyrm") {
+        add2(new THREE.ConeGeometry(0.17, 0.3, 4).scale(1, 1, 0.25).rotateZ(Math.PI), mat, x, 1.42, 0.14);
+      } else if (t.id === "hydra") {
+        for (const o of [-0.11, 0, 0.11]) add2(new THREE.ConeGeometry(0.035, o ? 0.2 : 0.26, 6).rotateZ(Math.PI), mat, x + o, 1.42, 0.14);
       } else {
-        add(new THREE.CylinderGeometry(0.19, 0.19, 0.12, 12, 1, true, 0, Math.PI * 1.1), new THREE.MeshStandardMaterial({ color: t.color, roughness: 0.6, side: THREE.DoubleSide }), x, 1.42, 0.14);
-        for (const a of [0.3, 1.2, 2.1, 3.0]) add(new THREE.ConeGeometry(0.035, 0.14, 5), mat, x + Math.sin(a) * 0.19, 1.54, 0.14 + Math.cos(a) * 0.19);
+        add2(new THREE.CylinderGeometry(0.19, 0.19, 0.12, 12, 1, true, 0, Math.PI * 1.1), new THREE.MeshStandardMaterial({ color: t.color, roughness: 0.6, side: THREE.DoubleSide }), x, 1.42, 0.14);
+        for (const a of [0.3, 1.2, 2.1, 3.0]) add2(new THREE.ConeGeometry(0.035, 0.14, 5), mat, x + Math.sin(a) * 0.19, 1.54, 0.14 + Math.cos(a) * 0.19);
       }
     });
     rack.position.set(RACK.x, world.groundAt(RACK.x, RACK.z), RACK.z);
@@ -4341,7 +4364,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     // CB-04: with the flag on, any parry opens a 0.8 s riposte for the next light blow; the larger of the two applies
     const ripNew = ff("riposte") ? riposteFor(ripUntil, playTime, w.family, heavy) : 1;
     const ripo = Math.max(ripOld, ripNew);
-    const dmgBase = strikeDamage({ weapon: w, heavy, skillRank: 0, weakness: false, blocking: false, shield: false, defence: 0 }) * statsFor(level).power * (setWorn("bk") ? 1.15 : 1) * ripo * tm.dmg * (1 + (MODIFIERS[mainMod()]?.dmg ?? 0)) * (bwDef ? 1 + marks.bow : 1);
+    const dmgBase = strikeDamage({ weapon: w, heavy, skillRank: 0, weakness: false, blocking: false, shield: false, defence: 0 }) * statsFor(level).power * (setWorn("bk") ? 1.15 : 1) * ripo * tm.dmg * (1 + (MODIFIERS[mainMod()]?.dmg ?? 0)) * (bwDef ? 1 + marks.bow : 1)
+      * (heavy ? tm.heavy : 1) * (ZONES[P.zone].indoor ? tm.deepDmg : 1) * uniqueSwing(w.id, heavy) * setMods(setWorn).dmg;
     const tryHit = (x: number, z: number, r: number, hit: (dmg: number) => number, open = false, target = "foe", who?: { x: number; z: number }, height = 1.8) => {
       const dx = x - P.x;
       const dz = z - P.z;
@@ -4359,6 +4383,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (w.id === "wpn_smacko" && hits === 0 && (hitChain + 1) % 4 === 0) {
         dmg *= 2;
         floater("Smack!", x, P.y + 2.6, z, "crit");
+      }
+      // Broodfang: every fifth connecting hit lands twice (PROG-02)
+      if (hits === 0 && uniqueDouble(w.id, hitChain + 1)) {
+        dmg *= 2;
+        floater("Venom!", x, P.y + 2.6, z, "crit");
       }
       // a critical blow by luck; an opening by craft (a reeling foe, or a blade in the back)
       const crit = rush || rng() < tm.crit;
@@ -4547,7 +4576,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function killHeal() {
     if (tech.kill(playTime)) floater("Bloodrush", P.x, P.y + 2.6, P.z, "crit");
     // a talent's share plus Soul Harvest when the Grave King's Blade is in hand (BOSS-UNIQUE-01)
-    const heal = tm.killHeal + uniqueKillHeal(mainWeapon().id);
+    const heal = tm.killHeal + uniqueKillHeal(mainWeapon().id) + setMods(setWorn).killHeal;
     if (heal <= 0 || P.dead || P.hp >= P.maxHp) return;
     P.hp = Math.min(P.maxHp, P.hp + heal);
     floater("+" + heal, P.x, P.y + 2.3, P.z, "heal");
@@ -4558,7 +4587,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     refreshMods();
     if (baseMaxHp > 0) {
       const was = P.maxHp;
-      P.maxHp = baseMaxHp + (sharedNow() ? 0 : tm.hp);
+      P.maxHp = baseMaxHp + (sharedNow() ? 0 : tm.hp + setMods(setWorn).hp);
       if (P.maxHp > was && !P.dead) P.hp = Math.min(P.maxHp, P.hp + (P.maxHp - was));
       P.hp = Math.min(P.hp, P.maxHp);
     }
@@ -4722,7 +4751,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
       return false;
     }
-    let d = dmg;
+    // PROG-02: Stonehide on every blow, Delver's share in caves and halls
+    let d = Math.max(1, Math.round(dmg * tm.taken * (ZONES[P.zone].indoor ? tm.deepTaken : 1) * uniqueTaken(mainWeapon().id) * setMods(setWorn).taken));
     const ang = Math.atan2(sx - P.x, sz - P.z);
     const facing = Math.abs(Math.atan2(Math.sin(ang - P.yaw), Math.cos(ang - P.yaw))) < 1.75;
     if (P.blocking && facing && !o.unblockable) {
@@ -4752,7 +4782,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       // CB-11: a greatsword blocks without a shield as a half guard (flag off: the bare block)
       const gb = ff("cb11") ? blockOf(mainWeapon().family, P.shield, true) : null;
       d = Math.round(d * (P.shield ? 0.3 : gb ? gb.cut : BARE_BLOCK.cut));
-      P.stam -= dmg * (P.shield ? 0.9 : gb ? gb.stam : BARE_BLOCK.stam) * (setWorn("bk") ? 0.5 : 1) * tm.blockCost;
+      P.stam -= dmg * (P.shield ? 0.9 : gb ? gb.stam : BARE_BLOCK.stam) * (setWorn("bk") ? 0.5 : 1) * tm.blockCost * setMods(setWorn).blockCost;
       P.stamT = 0.8;
       audio.block();
       sparks.burst(8, P.x + Math.sin(P.yaw) * 0.6, P.y + 1.2, P.z + Math.cos(P.yaw) * 0.6, 3, 0xffe0b0, 0.3, 0.15);
@@ -5983,7 +6013,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     // stamina, health, mana
     const regenMod = 1 + items.reduce((a, it) => a + (it.equipped && it.mod ? MODIFIERS[it.mod]?.regen ?? 0 : 0), 0);
     const fed = hungerEffects(hunger);
-    if (P.stamT <= 0 && !(P.sprint && inCombat)) P.stam = Math.min(P.maxStam, P.stam + (P.blocking ? 10 : 32) * dt * (setWorn("hound") ? 1.25 : 1) * regenMod * tm.stamRegen * fed.stamRegen);
+    {
+      const sh = setMods(setWorn).hp;
+      if (sh !== setHp) {
+        setHp = sh;
+        applyTalents();
+      }
+    }
+    if (P.stamT <= 0 && !(P.sprint && inCombat)) P.stam = Math.min(P.maxStam, P.stam + (P.blocking ? 10 : 32) * dt * (setWorn("hound") ? 1.25 : 1) * setMods(setWorn).stamRegen * regenMod * tm.stamRegen * fed.stamRegen);
     if (P.maxMana > 0) P.mana = Math.min(P.maxMana, P.mana + (inCombat ? 1.2 : 3) * dt);
     if (!inCombat && P.regenT <= 0 && P.hp > 0 && P.hp < P.maxHp) P.hp = Math.min(P.maxHp, P.hp + 2 * fed.hpRegen * dt);
     if (playing && mode === "play") tickHunger(dt, inCombat);

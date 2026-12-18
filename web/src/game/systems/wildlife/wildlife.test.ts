@@ -432,7 +432,9 @@ test("regression: wild animals keep their old kinds' network places; the rabbit 
   assert.equal(kinds[6], "deer");
   assert.equal(kinds[27], "rabbit");
   // AI-02 appended the Warlord (it was missing, so its snapshots sent kind -1)
-  assert.equal(kinds[kinds.length - 1], "warlord");
+  assert.equal(kinds[28], "warlord");
+  // the deep expansion appended its creatures after the Warlord, so older snapshot indices are unchanged
+  assert.deepEqual(kinds.slice(29), ["cave_spider", "spiderling", "deep_brood", "cave_bat", "ember_bat", "warg", "warg_alpha", "rotwolf", "oozeling"]);
   assert.equal(new Set(kinds).size, kinds.length);
 });
 

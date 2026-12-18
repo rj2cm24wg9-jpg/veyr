@@ -75,4 +75,6 @@ export const MOB_XP: Record<string, number> = {
   drowned: 48, croc: 62, witch: 80,
   black_guard: 70, keep_knight: 110, crypt_dead: 60,
   skeleton: 72, zombie: 80, ghost: 96, necromancer: 150, undead_knight: 140, standard_bearer: 420, grave_confessor: 600,
+  // PROG-02
+  cave_spider: 160, spiderling: 30, deep_brood: 900, cave_bat: 110, ember_bat: 380, warg: 320, warg_alpha: 1100, rotwolf: 120, oozeling: 180,
 };

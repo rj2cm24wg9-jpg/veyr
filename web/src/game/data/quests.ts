@@ -462,6 +462,49 @@ export const QUESTS: QuestDef[] = [
     ],
     rewards: { xp: 650, crowns: 120, items: [["mat_grave_iron", 1]] },
   },
+  // ---------------------------------------------------------------- the deep below the Lanternvein Mine
+  {
+    id: "q_deep_sump", name: "The Drowned Forge", main: false, giver: "caldus", requires: ["q_wasteland"], level: 22,
+    offer: [
+      "The shard you brought me out of the Citadel. It points down. Not north, not to the sea. Down.",
+      "The miners at the Lanternvein say the bottom gallery floods and drains like breathing. Something lives in the water. Go and see what the shard wants.",
+    ],
+    thanks: ["A mother of silt. And she was guarding pearls. The dead buried their treasure deep; something deeper ate it.", "Keep going down. The shard is warmer now."],
+    steps: [
+      { k: "reach", zone: "sump", text: "Go down into the Drowned Forge", sub: "Down the drowned stair at the bottom of the Lanternvein Mine" },
+      { k: "kill", kind: "oozeling", n: 4, text: "Clear the slime from the galleries", sub: "Oozelings rise from the flooded pockets" },
+      { k: "boss", boss: "sump_mother", text: "Defeat the Sump Mother", sub: "The great pool at the end of the forge" },
+    ],
+    rewards: { xp: 5000, crowns: 900, items: [["mat_moonsilver", 4], ["cons_greater_draught", 2]] },
+  },
+  {
+    id: "q_deep_wyrm", name: "The Wyrmgate Halls", main: false, giver: "caldus", requires: ["q_deep_sump"], level: 32,
+    offer: [
+      "Past the Forge the rock runs hot. The miners who went further came back with their beards singed and would not say what they saw.",
+      "Something breathes fire down there. Take water, take a shield, and take your time on the vents.",
+    ],
+    thanks: ["A wyrm. Under our feet, all those years. I will say a rite for the miners it took.", "One more door. The shard has started to hum."],
+    steps: [
+      { k: "reach", zone: "wyrm", text: "Enter the Wyrmgate Halls", sub: "Past the Sump Mother's pool" },
+      { k: "kill", kind: "warg", n: 4, text: "Break the warg packs", sub: "They hunt the hot tunnels" },
+      { k: "boss", boss: "ash_wyrm", text: "Slay the Ash Wyrm", sub: "The fire cavern at the end of the halls" },
+    ],
+    rewards: { xp: 10000, crowns: 1800, items: [["mat_ashsteel", 4], ["cons_greater_draught", 3]] },
+  },
+  {
+    id: "q_deep_heart", name: "The Heart of Veyr", main: false, giver: "caldus", requires: ["q_deep_wyrm"], level: 45,
+    offer: [
+      "The shard is singing now. I can hear it from across the camp. Whatever it was cut from is below the wyrm's hollow.",
+      "The old books call it the heart of the march. They also say it has more than one head. Go carefully. Go together, if you can.",
+    ],
+    thanks: ["The shard has gone quiet. So has the ground. I did not know it was humming until it stopped.", "Whatever you carry out of there, you earned. The march owes you a debt it cannot count."],
+    steps: [
+      { k: "reach", zone: "heart", text: "Descend to the Heart of Veyr", sub: "Below the Ash Wyrm's cavern" },
+      { k: "kill", kind: "deep_brood", n: 2, text: "Kill the deep brood", sub: "The great spiders that nest in the crystal galleries" },
+      { k: "boss", boss: "hydra", text: "Defeat the Hydra of the Heart", sub: "The crystal chamber at the very bottom" },
+    ],
+    rewards: { xp: 20000, crowns: 3500, items: [["mat_veyrite", 4], ["cons_greater_draught", 4]] },
+  },
 ];
 
 export const QUEST_BY_ID: Record<string, QuestDef> = Object.fromEntries(QUESTS.map((q) => [q.id, q]));

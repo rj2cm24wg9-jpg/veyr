@@ -37,6 +37,16 @@ export const MOB_LOOT: Record<string, [string, number, number][]> = {
   undead_knight: [["coin_crown", 50, 1], ["mat_grave_iron", 1, 0.5], ["mat_black_iron", 1, 0.4]],
   standard_bearer: [["coin_crown", 160, 1], ["mat_grave_iron", 3, 1], ["mat_ruined_banner", 1, 1], ["cons_last_rites", 1, 1]],
   grave_confessor: [["coin_crown", 220, 1], ["mat_grave_iron", 3, 1], ["mat_grave_dust", 5, 1], ["cons_last_rites", 2, 1]],
+  // PROG-02: the Deep and the beasts' lairs
+  cave_spider: [["mat_chitin", 1, 0.8], ["coin_crown", 20, 0.6], ["mat_bone", 1, 0.3]],
+  spiderling: [["mat_chitin", 1, 0.25]],
+  deep_brood: [["mat_chitin", 3, 1], ["mat_brood_silk", 1, 0.35], ["mat_veyrite", 1, 0.4], ["coin_crown", 120, 1]],
+  cave_bat: [["mat_leather", 1, 0.5], ["coin_crown", 12, 0.5]],
+  ember_bat: [["mat_ember_shard", 1, 0.6], ["mat_ashsteel", 1, 0.25], ["coin_crown", 40, 0.8]],
+  warg: [["mat_warg_pelt", 1, 0.7], ["mat_meat", 2, 1], ["mat_bone", 1, 0.5]],
+  warg_alpha: [["mat_warg_pelt", 3, 1], ["mat_ashsteel", 1, 0.5], ["coin_crown", 150, 1], ["cons_greater_draught", 1, 0.4]],
+  rotwolf: [["mat_bone", 1, 0.7], ["mat_grave_dust", 1, 0.5], ["mat_warg_pelt", 1, 0.15]],
+  oozeling: [["mat_ooze_gel", 1, 0.8], ["mat_moonsilver", 1, 0.15], ["coin_crown", 18, 0.6]],
 };
 
 /** Placed enemies: [key, kind, x, z, zone]. Keys are stable forever (the server remembers deaths by key). */
@@ -71,6 +81,13 @@ export const MOB_SPAWNS: Spawn[] = [
   ["kbo1", "boar", -60, 72, "kingdom"], ["kbo2", "boar", -70, 80, "kingdom"], ["kbo3", "boar", -52, 88, "kingdom"],
   ["kde1", "deer", -110, 110, "kingdom"], ["kde2", "deer", 120, 20, "kingdom"],
   // Lanternvein Mine: black wolves have followed the old haulage tunnel into the deep chambers.
+  // PROG-02: the Deep. The Drowned Forge (22+), the Wyrmgate Halls (32+), the Heart of Veyr (45+); none in the halls or the boss rooms
+  ["sp1", "cave_spider", -4, 46, "sump"], ["sp2", "oozeling", -13, 60, "sump"], ["sp3", "oozeling", -22, 66, "sump"], ["sp4", "cave_bat", -10, 78, "sump"],
+  ["sp5", "cave_spider", 19, 88, "sump"], ["sp6", "rotwolf", 14, 84, "sump"], ["sp7", "oozeling", 6, 98, "sump"], ["sp8", "cave_bat", -24, 60, "sump"],
+  ["wy1", "warg", 2, 46, "wyrm"], ["wy2", "cave_spider", 12, 60, "wyrm"], ["wy3", "warg", 21, 66, "wyrm"], ["wy4", "ember_bat", 14, 76, "wyrm"],
+  ["wy5", "warg", -10, 90, "wyrm"], ["wy6", "cave_spider", -18, 92, "wyrm"], ["wy7", "ember_bat", -8, 98, "wyrm"], ["wy8", "oozeling", 22, 62, "wyrm"],
+  ["ht1", "warg", 4, 46, "heart"], ["ht2", "deep_brood", 22, 58, "heart"], ["ht3", "ember_bat", 14, 56, "heart"], ["ht4", "warg", -6, 70, "heart"],
+  ["ht5", "warg_alpha", -14, 86, "heart"], ["ht6", "deep_brood", -22, 88, "heart"], ["ht7", "ember_bat", 4, 98, "heart"], ["ht8", "cave_spider", -4, 66, "heart"],
   ["mn1", "blackwolf", -7, 27, "mine"], ["mn2", "blackwolf", 7, 45, "mine"], ["mn3", "blackwolf", 5, 80, "mine"],
   ["kr1", "rabbit", -64, -30, "kingdom"], ["kr2", "rabbit", -46, -62, "kingdom"], ["kr3", "rabbit", 46, -44, "kingdom"], ["kr4", "rabbit", -36, 58, "kingdom"],
   ["kr5", "rabbit", -104, 102, "kingdom"],

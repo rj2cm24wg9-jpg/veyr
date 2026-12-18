@@ -11,6 +11,10 @@ const paintings: Record<ZoneId, { light: string; haze: string; ridge: string; la
   waste: { light: "#e9ccb2", haze: "#90818c", ridge: "#615967", land: "#3d3447", landmark: "M110 209l12-33h7l3 14h15l6-23 11 2 5 17 20 2-7-41 13 3 5 29 15-9 5 22 13-21 14 38z" },
   citadel: { light: "#e0d8e8", haze: "#8d7c9e", ridge: "#626080", land: "#352f4c", landmark: "M99 207v-37l21-25 21 25v-44l12-18 12 18v25l16-58 15 58v-25l12-18 12 18v44l20-25 21 25v37z M169 207h24v-31l-12-16-12 16z" },
   mine: { light: "#f2b45c", haze: "#7a5a44", ridge: "#4f3f36", land: "#2a211d", landmark: "M118 208v-46l63-30 63 30v46h-22v-36h-82v36z M146 208v-30h70v30h-8v-22h-54v22z M170 150l11-6 11 6v8h-22z" },
+  // PROG-02: the Deep
+  sump: { light: "#7fd8d0", haze: "#3a5a5a", ridge: "#2a4040", land: "#142424", landmark: "M118 208v-30l20-10h30l20 10v30z M134 178v-12h12v12z M158 178v-18h14v18z M100 208q40-14 80 0t80 0" },
+  wyrm: { light: "#ff9a5a", haze: "#7a4030", ridge: "#4a2a22", land: "#241410", landmark: "M110 208l30-60 20 20 20-40 20 40 20-20 30 60z M170 128l10-14 10 14z" },
+  heart: { light: "#c8a0ff", haze: "#5a3a7a", ridge: "#3a2650", land: "#1a1228", landmark: "M181 196c-30-18-44-34-44-50a22 22 0 0 1 44-6 22 22 0 0 1 44 6c0 16-14 32-44 50z M120 208l20-30 10 14 14-24 17 40 17-40 14 24 10-14 20 30z" },
 };
 
 function ZonePainting({ zone }: { zone: ZoneId }) {

@@ -91,15 +91,18 @@ insert into vm_item_defs (id, name, kind, stack, damage, tier, slot, moveset, he
   ('gem_amethyst', 'Amethyst', 'mat', 50, 0, 3, 'none', '', 0, false, 0, 'uncommon', 30, ''),
   ('gem_ruby', 'Ruby', 'mat', 50, 0, 6, 'none', '', 0, false, 0, 'rare', 90, ''),
   ('gem_sapphire', 'Sapphire', 'mat', 50, 0, 5, 'none', '', 0, false, 0, 'rare', 60, ''),
+  ('mat_ashsteel', 'Ashsteel', 'mat', 99, 0, 9, 'none', '', 0, false, 0, 'epic', 140, ''),
   ('mat_black_iron', 'Black Iron', 'mat', 99, 0, 6, 'none', '', 0, false, 0, 'rare', 40, ''),
   ('mat_coal', 'Coal', 'mat', 99, 0, 3, 'none', '', 0, false, 0, 'common', 5, ''),
   ('mat_copper', 'Copper', 'mat', 99, 0, 3, 'none', '', 0, false, 0, 'common', 4, ''),
   ('mat_gold', 'Gold Ore', 'mat', 99, 0, 5, 'none', '', 0, false, 0, 'uncommon', 24, ''),
   ('mat_grave_iron', 'Grave Iron', 'mat', 99, 0, 7, 'none', '', 0, false, 0, 'rare', 60, ''),
   ('mat_iron', 'Iron', 'mat', 99, 0, 4, 'none', '', 0, false, 0, 'common', 9, ''),
+  ('mat_moonsilver', 'Moonsilver', 'mat', 99, 0, 8, 'none', '', 0, false, 0, 'rare', 90, ''),
   ('mat_silver', 'Silver Ore', 'mat', 99, 0, 4, 'none', '', 0, false, 0, 'uncommon', 14, ''),
   ('mat_stone', 'Stone', 'mat', 99, 0, 0, 'none', '', 0, false, 0, 'common', 1, ''),
-  ('mat_tin', 'Tin Ore', 'mat', 99, 0, 2, 'none', '', 0, false, 0, 'common', 3, '')
+  ('mat_tin', 'Tin Ore', 'mat', 99, 0, 2, 'none', '', 0, false, 0, 'common', 3, ''),
+  ('mat_veyrite', 'Veyrite', 'mat', 99, 0, 10, 'none', '', 0, false, 0, 'legendary', 220, '')
 on conflict (id) do update set name = excluded.name, kind = excluded.kind, stack = excluded.stack, damage = excluded.damage, tier = excluded.tier, slot = excluded.slot, moveset = excluded.moveset, heal = excluded.heal, soulbound = excluded.soulbound, defence = excluded.defence, rarity = excluded.rarity, value = excluded.value, family = excluded.family;
 
 insert into vm_portals (id, from_zone, x, z, r, to_zone, tx, tz, flag) values
@@ -179,7 +182,31 @@ insert into vm_mine_defs (id, zone, x, z, tier, hits, drops, reset_seconds) valu
   ('seam_mine_gold_0', 'mine', 17003.00705477099, 68, 4, 6, '[["mat_gold",2],["mat_stone",1]]'::jsonb, 150),
   ('seam_mine_gold_1', 'mine', 17004.21622463102, 76, 4, 6, '[["mat_gold",2],["mat_stone",1]]'::jsonb, 150),
   ('seam_mine_sapphire_0', 'mine', 16996.994345449923, 78, 6, 7, '[["gem_sapphire",1],["mat_stone",1]]'::jsonb, 150),
-  ('seam_mine_ruby_0', 'mine', 17006.330472590074, 86, 6, 7, '[["gem_ruby",1],["mat_stone",1]]'::jsonb, 150)
+  ('seam_mine_ruby_0', 'mine', 17006.330472590074, 86, 6, 7, '[["gem_ruby",1],["mat_stone",1]]'::jsonb, 150),
+  ('seam_sump_moonsilver_0', 'sump', 18978.7, 57.7, 8, 7, '[["mat_moonsilver",2],["mat_stone",1]]'::jsonb, 150),
+  ('seam_sump_moonsilver_1', 'sump', 18972.8, 65.3, 8, 7, '[["mat_moonsilver",2],["mat_stone",1]]'::jsonb, 150),
+  ('seam_sump_moonsilver_2', 'sump', 18981.2, 69.9, 8, 7, '[["mat_moonsilver",2],["mat_stone",1]]'::jsonb, 150),
+  ('seam_sump_moonsilver_3', 'sump', 19018, 94.2, 8, 7, '[["mat_moonsilver",2],["mat_stone",1]]'::jsonb, 150),
+  ('seam_sump_moonsilver_4', 'sump', 19025.3, 88, 8, 7, '[["mat_moonsilver",2],["mat_stone",1]]'::jsonb, 150),
+  ('seam_sump_moonsilver_5', 'sump', 19018, 81.8, 8, 7, '[["mat_moonsilver",2],["mat_stone",1]]'::jsonb, 150),
+  ('seam_sump_graveiron_0', 'sump', 19012.3, 30, 7, 7, '[["mat_grave_iron",2],["mat_stone",1]]'::jsonb, 150),
+  ('seam_sump_graveiron_1', 'sump', 18987.7, 30, 7, 7, '[["mat_grave_iron",2],["mat_stone",1]]'::jsonb, 150),
+  ('seam_wyrm_ashsteel_0', 'wyrm', 21020.6, 72.3, 9, 8, '[["mat_ashsteel",2],["mat_stone",1]]'::jsonb, 150),
+  ('seam_wyrm_ashsteel_1', 'wyrm', 21027.3, 65.4, 9, 8, '[["mat_ashsteel",2],["mat_stone",1]]'::jsonb, 150),
+  ('seam_wyrm_ashsteel_2', 'wyrm', 21019.4, 59.9, 9, 8, '[["mat_ashsteel",2],["mat_stone",1]]'::jsonb, 150),
+  ('seam_wyrm_ashsteel_3', 'wyrm', 20981.9, 85.7, 9, 8, '[["mat_ashsteel",2],["mat_stone",1]]'::jsonb, 150),
+  ('seam_wyrm_ashsteel_4', 'wyrm', 20975.8, 93.1, 9, 8, '[["mat_ashsteel",2],["mat_stone",1]]'::jsonb, 150),
+  ('seam_wyrm_ashsteel_5', 'wyrm', 20984, 98, 9, 8, '[["mat_ashsteel",2],["mat_stone",1]]'::jsonb, 150),
+  ('seam_wyrm_moonsilver_0', 'wyrm', 21012.3, 30, 8, 7, '[["mat_moonsilver",2],["mat_stone",1]]'::jsonb, 150),
+  ('seam_wyrm_moonsilver_1', 'wyrm', 20987.7, 30, 8, 7, '[["mat_moonsilver",2],["mat_stone",1]]'::jsonb, 150),
+  ('seam_heart_veyrite_0', 'heart', 23019.5, 63.8, 10, 9, '[["mat_veyrite",1],["mat_stone",1]]'::jsonb, 150),
+  ('seam_heart_veyrite_1', 'heart', 23028.1, 59.5, 10, 9, '[["mat_veyrite",1],["mat_stone",1]]'::jsonb, 150),
+  ('seam_heart_veyrite_2', 'heart', 23022.6, 51.7, 10, 9, '[["mat_veyrite",1],["mat_stone",1]]'::jsonb, 150),
+  ('seam_heart_veyrite_3', 'heart', 22977.4, 81.7, 10, 9, '[["mat_veyrite",1],["mat_stone",1]]'::jsonb, 150),
+  ('seam_heart_veyrite_4', 'heart', 22971.9, 89.5, 10, 9, '[["mat_veyrite",1],["mat_stone",1]]'::jsonb, 150),
+  ('seam_heart_veyrite_5', 'heart', 22980.5, 93.8, 10, 9, '[["mat_veyrite",1],["mat_stone",1]]'::jsonb, 150),
+  ('seam_heart_ashsteel_0', 'heart', 23012.3, 30, 9, 8, '[["mat_ashsteel",2],["mat_stone",1]]'::jsonb, 150),
+  ('seam_heart_ashsteel_1', 'heart', 22987.7, 30, 9, 8, '[["mat_ashsteel",2],["mat_stone",1]]'::jsonb, 150)
 on conflict (id) do update set zone = excluded.zone, x = excluded.x, z = excluded.z, tier = excluded.tier, hits = excluded.hits, drops = excluded.drops, reset_seconds = excluded.reset_seconds;
 
 revoke execute on function vm_mine(uuid, text, uuid, uuid, text, uuid) from public;

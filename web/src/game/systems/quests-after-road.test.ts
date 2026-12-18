@@ -6,8 +6,9 @@ import { OPTIONAL_BOSSES, roadDone, type QuestBook } from "./quests.ts";
 const book = (ids: string[]): QuestBook => Object.fromEntries(ids.map((id) => [id, { s: 0, b: 0, done: true }]));
 const mains = (content: number) => QUESTS.filter((q) => q.main && (!q.chapter || content >= q.chapter)).map((q) => q.id);
 
-test("the bosses no quest names are the optional ones: Bram", () => {
-  assert.deepEqual([...OPTIONAL_BOSSES], ["bram"]);
+test("the bosses no quest names are the optional ones: Bram and the three lair beasts", () => {
+  // the deep bosses (sump_mother, ash_wyrm, hydra) are named by the deep quests; the lairs are optional hunts
+  assert.deepEqual([...OPTIONAL_BOSSES], ["bram", "hollow_bear", "broodmother", "tuskgrave"]);
 });
 
 test("the road is walked only when every main quest it opens is done", () => {

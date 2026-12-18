@@ -51,6 +51,31 @@ export const BOSSES: Record<string, BossDef> = {
     rewards: [["wpn_grave_blade", 1], ["wpn_soulbreaker_pick", 1], ["key_crown_shard", 1], ["mat_king_marrow", 1]],
     flag: "grave_king", music: "boss_grave",
   },
+  // PROG-02: three beasts off the road (optional; each guards its own trophy) and three below the Violet Lode.
+  hollow_bear: {
+    id: "hollow_bear", name: "The Hollow Bear", title: "It sleeps in the hollow oak. It is not asleep.", zone: "hunt", x: -92, z: 110, r: 13, reach: 30,
+    hp: 900, scale: 0.6, xp: 1100, crowns: 250, rewards: [["wpn_ursine_maul", 1], ["mat_bear_pelt", 5]], flag: "hollow_bear", music: "boss_boe",
+  },
+  broodmother: {
+    id: "broodmother", name: "The Broodmother", title: "The silk twitches. A thousand legs answer.", zone: "mire", x: -96, z: 104, r: 13, reach: 30,
+    hp: 1400, scale: 0.6, xp: 2000, crowns: 400, rewards: [["wpn_broodfang", 1], ["mat_brood_silk", 3]], flag: "broodmother", music: "boss_finlay",
+  },
+  tuskgrave: {
+    id: "tuskgrave", name: "Tuskgrave", title: "The last of a herd the ash buried.", zone: "waste", x: 100, z: -136, r: 15, reach: 34,
+    hp: 2200, scale: 0.62, xp: 3600, crowns: 700, rewards: [["wpn_tuskbreaker", 1], ["mat_tusk_ivory", 3]], flag: "tuskgrave", music: "boss_grave",
+  },
+  sump_mother: {
+    id: "sump_mother", name: "The Sump Mother", title: "The forge drowned. Something was born in the water.", zone: "sump", x: 0, z: 120, r: 18, reach: 38,
+    hp: 4200, scale: 0.65, xp: 8000, crowns: 1500, rewards: [["mat_sump_pearl", 2], ["wpn_tidecaller", 1]], flag: "sump_mother", music: "boss_finlay",
+  },
+  ash_wyrm: {
+    id: "ash_wyrm", name: "The Ash Wyrm", title: "The gate was never for keeping it out.", zone: "wyrm", x: 0, z: 120, r: 19, reach: 40,
+    hp: 7000, scale: 0.65, xp: 16000, crowns: 3000, rewards: [["mat_wyrm_scale", 3], ["wpn_wyrmfang", 1]], flag: "ash_wyrm", music: "boss_grave",
+  },
+  hydra: {
+    id: "hydra", name: "The Veyr Hydra", title: "The heart of the world has teeth. Several sets.", zone: "heart", x: 0, z: 120, r: 20, reach: 42,
+    hp: 9000, scale: 0.65, xp: 30000, crowns: 6000, rewards: [["mat_hydra_heart", 2], ["wpn_manythroat", 1]], flag: "hydra", music: "boss_grave",
+  },
 };
 
 /** Fighters that count toward a boss's health: 1..4. */

@@ -170,6 +170,10 @@ function metalOf(id: string, tier: number) {
   if (id === "wpn_ember_sword") return 0xd8a070;
   if (id === "wpn_finlay_longsword" || id === "wpn_blackiron_sword") return 0x2a2c30;
   if (id === "wpn_fangbreaker") return 0xe8e0cc;
+  // PROG-02: the deep metals: moonsilver pale blue-white, ashsteel ember-dark, veyrite violet
+  if (tier >= 10) return 0x7a5ad8;
+  if (tier === 9) return 0x5a3428;
+  if (tier === 8) return 0xd8e4f4;
   return tier >= 6 ? 0x34363a : tier >= 5 ? 0xc8ccd2 : tier >= 4 ? 0x9aa0a6 : 0xc07a42;
 }
 

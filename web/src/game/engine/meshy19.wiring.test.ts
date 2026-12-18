@@ -76,8 +76,10 @@ test("wolf clip is named Walk so the mob pose lookup finds it", () => {
   assert.deepEqual((j.animations ?? []).map((a: { name?: string }) => a.name), ["Walk"]);
 });
 
-test("no item ids were added", () => {
-  assert.equal(Object.keys(ITEMS).length, ITEM_COUNT_AT_F95C843);
+// the deep expansion (lair and cave bosses, tier 8-10 gear, deep ores and materials) added 59 ids on purpose
+const DEEP_EXPANSION_ITEMS = 59;
+test("no item ids were added beyond the deep expansion", () => {
+  assert.equal(Object.keys(ITEMS).length, ITEM_COUNT_AT_F95C843 + DEEP_EXPANSION_ITEMS);
 });
 
 test("held map is empty and both fallbacks are the homestead props", () => {

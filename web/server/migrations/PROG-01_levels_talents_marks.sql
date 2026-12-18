@@ -17,9 +17,19 @@ alter table vm_characters add column if not exists mark_note_at timestamptz;
 -- ------------------------------------------------------------------ PROG-01: talents and mark evidence
 -- Talent points: one a level after the first, up to the level named in vm_config 'talents' ("cap_level").
 -- Levels past it give health, stamina and power but no more points, so a book stays a choice.
+-- One point a level up to cap_level; PROG-02: then one every mid_every levels up to mid_level and one every
+-- late_every levels up to late_level (data/talents.ts talentPoints). A config without the PROG-02 keys counts as before.
 create or replace function vm_talent_points(p_level int) returns int
 language sql stable security definer set search_path = public as $$
-  select greatest(0, least(p_level, coalesce((vm_cfg('talents')->>'cap_level')::int, 1)) - 1)
+  with c as (
+    select coalesce((v->>'cap_level')::int, 1) as cap, (v->>'mid_level')::int as mid, greatest(1, coalesce((v->>'mid_every')::int, 1)) as mid_e,
+           (v->>'late_level')::int as late, greatest(1, coalesce((v->>'late_every')::int, 1)) as late_e
+      from (select vm_cfg('talents') as v) x
+  )
+  select greatest(0, least(p_level, cap) - 1)
+       + case when mid is null then 0 else greatest(0, floor((least(p_level, mid) - cap)::numeric / mid_e))::int end
+       + case when mid is null or late is null then 0 else greatest(0, floor((least(p_level, late) - mid)::numeric / late_e))::int end
+    from c
 $$;
 
 -- A book the realm will stand behind: known talents only, no rank above its maximum, no more ranks than points.
@@ -217,8 +227,8 @@ end $$;
 
 insert into vm_config (key, value) values
   ('level_xp', '[0,100,260,490,800,1200,1700,2310,3040,3900,4900,6050,7360,8840,10500,12350,14400,16660,19140,21850,24800,28000,31460,35190,39200,43500,48090,52970,58150,63620,69390,75460,81830,88500,95470,102740,110320,118210,126400,134900,143710,152830,162270,172020,182090,192470,203170,214190,225530,237200,249190,261500,274140,287110,300410,314040,328000,342290,356920,371880,387180,402820,418800,435120,451780,468790,486140,503840,521890,540290,559040,578140,597590,617400,637560,658080,678960,700200,721800,743760,766090,788780,811840,835270,859070,883240,907780,932700,957990,983660,1009710,1036130,1062940,1090130,1117700,1145650,1173990,1202720,1231840,1261330]'::jsonb),
-  ('talents', '{"cap_level":25,"list":[{"id":"edge","max":3},{"id":"eye","max":3},{"id":"exec","max":3},{"id":"hardy","max":3},{"id":"bulwark","max":3},{"id":"riposte","max":3},{"id":"kindle","max":3},{"id":"breath","max":3},{"id":"wild","max":3},{"id":"fleet","max":3},{"id":"feet","max":3},{"id":"wind","max":3}]}'::jsonb),
-  ('marks', '{"beast":{"at":[20,80,200],"src":"kills","kinds":["wolf","hound","boar","blackwolf","kennel_hound","croc","deer","rabbit","boss_boe"]},"grave":{"at":[20,80,200],"src":"kills","kinds":["skeleton","zombie","ghost","necromancer","undead_knight","standard_bearer","grave_confessor","crypt_dead","drowned","boss_grave_king"]},"men":{"at":[20,80,200],"src":"kills","kinds":["goblin","redcap","bandit","deserter","kennelmaster","warlord","witch","black_guard","keep_knight","boss_finlay","boss_bram"]},"toys":{"at":[15,50,120],"src":"kills","kinds":["soldier","mouse","horse","boss_cookie"]},"hand":{"at":[8,35,100],"src":"parries"},"step":{"at":[12,50,150],"src":"dodges"},"buried":{"at":[3,10,25],"src":"falls"},"warden":{"at":[1,2,4],"src":"bosses"},"maker":{"at":[8,30,80],"src":"crafts"},"way":{"at":[3,6,9],"src":"zones"}}'::jsonb)
+  ('talents', '{"cap_level":25,"mid_level":61,"mid_every":2,"late_level":100,"late_every":4,"list":[{"id":"edge","max":3},{"id":"eye","max":3},{"id":"exec","max":3},{"id":"hardy","max":3},{"id":"bulwark","max":3},{"id":"riposte","max":3},{"id":"kindle","max":3},{"id":"breath","max":3},{"id":"wild","max":3},{"id":"fleet","max":3},{"id":"feet","max":3},{"id":"wind","max":3},{"id":"heft","max":5},{"id":"stone","max":5},{"id":"heart","max":5},{"id":"delve","max":5}]}'::jsonb),
+  ('marks', '{"beast":{"at":[20,80,200],"src":"kills","kinds":["wolf","hound","boar","blackwolf","kennel_hound","croc","deer","rabbit","boss_boe","cave_spider","spiderling","deep_brood","cave_bat","ember_bat","warg","warg_alpha","oozeling","boss_hollow_bear","boss_broodmother","boss_sump_mother","boss_ash_wyrm","boss_hydra"]},"grave":{"at":[20,80,200],"src":"kills","kinds":["skeleton","zombie","ghost","necromancer","undead_knight","standard_bearer","grave_confessor","crypt_dead","drowned","boss_grave_king","rotwolf","boss_tuskgrave"]},"men":{"at":[20,80,200],"src":"kills","kinds":["goblin","redcap","bandit","deserter","kennelmaster","warlord","witch","black_guard","keep_knight","boss_finlay","boss_bram"]},"toys":{"at":[15,50,120],"src":"kills","kinds":["soldier","mouse","horse","boss_cookie"]},"hand":{"at":[8,35,100],"src":"parries"},"step":{"at":[12,50,150],"src":"dodges"},"buried":{"at":[3,10,25],"src":"falls"},"warden":{"at":[1,2,4],"src":"bosses"},"maker":{"at":[8,30,80],"src":"crafts"},"way":{"at":[3,6,9],"src":"zones"}}'::jsonb)
 on conflict (key) do update set value = excluded.value;
 
 -- health follows the level for anyone already past the old cap of 25

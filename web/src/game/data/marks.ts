@@ -26,8 +26,11 @@ export type MarkSrc = { kills: string[] } | "bosses" | "parries" | "dodges" | "f
 /** Sources only the device counts so far (DISC-01); the realm is not told of these Marks. */
 export const DEVICE_SRC: MarkSrc[] = ["burns", "gathers", "arrows"];
 
-export const BEAST_KINDS = ["wolf", "hound", "boar", "blackwolf", "kennel_hound", "croc", "deer", "rabbit", "boss_boe"];
-export const UNDEAD_KINDS = ["skeleton", "zombie", "ghost", "necromancer", "undead_knight", "standard_bearer", "grave_confessor", "crypt_dead", "drowned", "boss_grave_king"];
+export const BEAST_KINDS = ["wolf", "hound", "boar", "blackwolf", "kennel_hound", "croc", "deer", "rabbit", "boss_boe",
+  // the deep expansion
+  "cave_spider", "spiderling", "deep_brood", "cave_bat", "ember_bat", "warg", "warg_alpha", "oozeling",
+  "boss_hollow_bear", "boss_broodmother", "boss_sump_mother", "boss_ash_wyrm", "boss_hydra"];
+export const UNDEAD_KINDS = ["skeleton", "zombie", "ghost", "necromancer", "undead_knight", "standard_bearer", "grave_confessor", "crypt_dead", "drowned", "boss_grave_king", "rotwolf", "boss_tuskgrave"];
 export const MEN_KINDS = ["goblin", "redcap", "bandit", "deserter", "kennelmaster", "warlord", "witch", "black_guard", "keep_knight", "boss_finlay", "boss_bram"];
 export const TOY_KINDS = ["soldier", "mouse", "horse", "boss_cookie"];
 

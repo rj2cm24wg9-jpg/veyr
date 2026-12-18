@@ -66,7 +66,7 @@ test("every shipped shared_npc GLB has no nonzero emissive factor without an emi
   }
 });
 
-test("the five Meshy-rigged models keep their own clips, the craftsman rigged in Blender has none of his own, the nine static models have none", () => {
+test("the five Meshy-rigged models keep their own clips, the craftsman and the peasant rigged in Blender have none of their own, the eight static models have none", () => {
   const rigged = MESHY_NPC02.filter((a) => a.skins > 0).map((a) => [a.key, a.skins, a.animations]);
   assert.deepEqual(rigged, [
     ["shared_npc_forger_a", 1, 7],
@@ -75,16 +75,17 @@ test("the five Meshy-rigged models keep their own clips, the craftsman rigged in
     ["shared_npc_lumber_a", 1, 5],
     ["shared_npc_outrider_a", 1, 3],
     ["shared_npc_jovial_a", 1, 0],
+    ["shared_npc_weary_a", 1, 0],
   ]);
   for (const a of MESHY_NPC02.filter((x) => x.skins === 0)) assert.deepEqual([a.key, a.skins, a.animations], [a.key, 0, 0]);
 });
 
-test("six walking bodies on existing defs, nine static placements, no other roles", () => {
+test("seven walking bodies on existing defs, eight static placements, no other roles", () => {
   assert.deepEqual(
     MESHY_NPC02.filter((a) => a.role.kind === "walking").map((a) => (a.role as { def: string }).def).sort(),
-    ["aldo", "brannoc", "corrin", "hob", "v1", "v3"],
+    ["aldo", "brannoc", "corrin", "hob", "penn", "v1", "v3"],
   );
-  assert.equal(MESHY_NPC02.filter((a) => a.role.kind === "static").length, 9);
+  assert.equal(MESHY_NPC02.filter((a) => a.role.kind === "static").length, 8);
 });
 
 const register = readFileSync(REGISTER_CSV, "utf8").split(/\r?\n/);

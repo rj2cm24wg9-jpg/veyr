@@ -116,7 +116,7 @@ import type { Card, Charm, PlaceView } from "./data/renown.ts";
 import { emberCast, emberDamage } from "./systems/combat/staff.ts";
 import { craftLines, starterBeat } from "./systems/starter.ts";
 import { Coach, readCoach, type CoachEvent } from "./systems/combat/coach.ts";
-import { MARKS, RANK_NAMES, makerHeal, makerReconcile, markBonuses, markBoon, markRank, markVs, marksView, progressPayload, readRealmMarks, realmCodex, type MarkView, type RealmMarks } from "./data/marks.ts";
+import { MARKS, RANK_NAMES, makerHeal, makerReconcile, markBonuses, markBoon, markRank, markVs, marksView, progressPayload, readRealmMarks, realmCodex, zoneToNote, type MarkView, type RealmMarks } from "./data/marks.ts";
 import { BUILD, BUILD_LIMIT, PLOT, emptyHomestead, homesteadBed, pieceKey, pieceKinds, piecePoint, pointInPlot, piecesNear, pieceTier, placementIssue, price, removalIssue, snapPiece, storageOf, terrainIssue, terrainSamples, type BuildAction, type Piece, type PieceKind } from "./systems/homestead";
 import { BASE_STATION_REACH, baseStationForPiece } from "./data/base-stations";
 import { baseCraftLock, baseStationNeed, storedCount } from "./systems/base-craft";
@@ -7621,7 +7621,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       .then((h) => {
         if (online !== o) return;
         // PROG-01: the realm now holds this position, so it can record the zone as walked
-        if (realmMarks && !realmZones.has(P.zone)) markNote("zone");
+        if (realmMarks && zoneToNote(h, P.zone, realmZones)) markNote("zone");
         let dh = h.hour - hour;
         if (dh > 12) dh -= 24;
         if (dh < -12) dh += 24;

@@ -65,6 +65,8 @@ export const NPCS: NpcDef[] = [
   },
   {
     id: "penn", name: "Old Penn", role: "Beekeeper",
+    // NPC-RIG-03: the Weary Peasant, rigged for free in Blender; clips are retargeted onto it at load
+    meshyBody: { url: "/models/shared_npc_weary_a.glb", walk: "Walking", run: "Running", idle: "Idle_6", talk: "Talk" },
     look: { skin: 0xdcc0a8, hair: 0xddd4c4, hairStyle: "short", shirt: 0xcdbba6, coat: 0xa89a72, trousers: 0x5a5040, boots: 0x3a3026, height: 1.68, frame: 0.95, beard: true, hat: "straw" },
     stops: [{ x: 18.2, z: -11.8, wait: 12, act: "sweep", face: Math.PI / 2 }, { x: 21.5, z: -16.5, wait: 9, act: "sweep", face: 0 }, { x: 12.1, z: -5.0, wait: 8, act: "none", face: -Math.PI / 2 }, { x: 4.4, z: -6.8, wait: 6, act: "talk", face: 1.2 }],
     night: { x: 10.9, z: -7.0 },

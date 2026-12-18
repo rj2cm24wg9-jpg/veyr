@@ -122,6 +122,7 @@ import { BASE_STATION_REACH, baseStationForPiece } from "./data/base-stations";
 import { baseCraftLock, baseStationNeed, storedCount } from "./systems/base-craft";
 import { known as inBook, learn, learntLine, pieceKey as bookPiece, type Learnable } from "./systems/recipe-book";
 import { createHomesteadView } from "./world/homestead-view";
+import { settlementLedger, tierRiseLine, type Ledger } from "./systems/settlement";
 import { HUNGER_RESPAWN, clampHunger, drainHunger, foodOf, hungerEffects, hungerName, hungerState, isRawFood, planEat, readHunger, starveHp, type HungerState } from "./systems/hunger";
 import { GALLOP_STAM, RIDER_HIP, STEED_CALL, STEED_LEVEL, STEED_TURN, mountRefusal, rideSpeed } from "./data/steed.ts";
 import { SteedBody } from "./play/steed";
@@ -266,7 +267,9 @@ export type Hud = {
   home: { enabled: boolean; building: boolean; kind: PieceKind; removing: boolean; status: string; valid: boolean; busy: boolean; count: number; limit: number;
     cost: { name: string; n: number; have: number }[]; chest: { name: string; slots: number; stock: { id: string; name: string; n: number }[]; bag: { id: string; name: string }[] } | null;
     /** piece kinds whose materials have been in hand, so they show in the build picker */
-    known: PieceKind[] } | null;
+    known: PieceKind[];
+    /** SETL-01: camp → village ledger for this homestead */
+    settlement: Ledger } | null;
   /** item hotbar: 10 slots assigned over the inventory, with the selected slot */
   hotbar: { slots: { uid: string | null; id: string; name: string; count: number; equipped: boolean; kind: string; selected: boolean }[]; selected: number };
   /** the steed: `has` once it can be called here (level, single player), `riding` in the saddle, `calling` after the whistle */
@@ -2159,6 +2162,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         busy: homeBusy, count: homestead.pieces.length, limit: BUILD_LIMIT,
         cost: building ? price(removing && buildPiece ? buildPiece.kind : buildKind, removing).map(({ id, n }) => ({ name: item(id).name, n, have: countOf(items, id) })) : [],
         known: knownPieces(),
+        settlement: settlementLedger(homestead),
         chest: chestKey ? {
           name: (() => { const p = homestead.pieces.find((q) => pieceKey(q) === chestKey); return p && p.kind !== "chest" ? BUILD[p.kind].name : "Storage chest"; })(),
           slots: (() => { const p = homestead.pieces.find((q) => pieceKey(q) === chestKey); return p ? storageOf(p.kind) : 16; })(),
@@ -3413,11 +3417,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     try {
       const { plot, items: bag } = await (o.realm.backend as SoloBackend).changeHomestead(o.charId, { x: P.x, z: P.z }, action);
       if (online !== o) return;
+      const tierBefore = settlementLedger(homestead).tier;
       homestead = plot;
       homeView?.refresh(plot, true);
       setItems(bag);
       audio.craft();
       if (message) say(message);
+      const rise = tierRiseLine(tierBefore, settlementLedger(plot).tier);
+      if (rise) say(rise);
     } catch (error) {
       if (online === o) netError(error);
     } finally {

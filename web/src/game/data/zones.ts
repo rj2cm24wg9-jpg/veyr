@@ -8,8 +8,11 @@
  */
 
 import { MINE_ENTRANCE } from "./mining.ts";
+import { CAVES, CAVE_IDS, caveAt, caveLayout, caveOx, type CaveBiome, type CaveDef, type CaveId } from "./caves.ts";
 
-export type ZoneId = "over" | "castle" | "kingdom" | "hunt" | "kennel" | "mire" | "keep" | "waste" | "citadel" | "mine";
+/** The ten lands of the road, and the caves under them (data/caves.ts). */
+export type LandId = "over" | "castle" | "kingdom" | "hunt" | "kennel" | "mire" | "keep" | "waste" | "citadel" | "mine";
+export type ZoneId = LandId | CaveId;
 
 export type ZoneDef = {
   id: ZoneId;
@@ -27,6 +30,11 @@ export type ZoneDef = {
   level: number;
 };
 
+/** Music for a cave, by what it looks like: the nearest land's theme. */
+const CAVE_MUSIC: Record<CaveBiome, string> = {
+  earth: "castle", root: "hunt", mine: "castle", crystal: "forest", blight: "mire", ruin: "keep", frost: "citadel", ember: "waste", heart: "citadel",
+};
+
 export const ZONES: Record<ZoneId, ZoneDef> = {
   over: { id: "over", name: "Hearthfen & the Giant Forest", sub: "A clearing, not a town", indoor: false, ox: 0, bounds: { minX: -112, maxX: 236, minZ: -72, maxZ: 212 }, music: "hearthfen", level: 1 },
   castle: { id: "castle", name: "Cookie's Castle", sub: "Painted wood, then brass", indoor: true, ox: 1200, bounds: { minX: -40, maxX: 40, minZ: -4, maxZ: 135 }, music: "castle", level: 3 },
@@ -38,9 +46,19 @@ export const ZONES: Record<ZoneId, ZoneDef> = {
   waste: { id: "waste", name: "The Undead Wasteland", sub: "Ash that is not snow. No birds.", indoor: false, ox: 13000, bounds: { minX: -140, maxX: 140, minZ: -160, maxZ: 160 }, music: "waste", level: 16 },
   citadel: { id: "citadel", name: "The Dead Citadel", sub: "The court still kneels. The king never left.", indoor: true, ox: 15000, bounds: { minX: -40, maxX: 40, minZ: -4, maxZ: 140 }, music: "citadel", level: 18 },
   mine: { id: "mine", name: "The Lanternvein Mine", sub: "Old timber. Deeper seams.", indoor: true, ox: 17000, bounds: { minX: -15, maxX: 15, minZ: 0, maxZ: 87 }, music: "castle", level: 5 },
+  ...caveZones(),
 };
 
-export const ZONE_IDS = Object.keys(ZONES) as ZoneId[];
+
+function caveZones() {
+  return Object.fromEntries((CAVES as readonly CaveDef[]).map((c, i) => [c.id, {
+    id: c.id as CaveId, name: c.name, sub: c.sub, indoor: true, ox: caveOx(i), bounds: caveLayout(c).bounds, music: CAVE_MUSIC[c.biome], level: c.level[0],
+  } satisfies ZoneDef])) as Record<CaveId, ZoneDef>;
+}
+
+/** The lands in the order of the road (the optional mine last). Caves are listed apart: CAVE_IDS. */
+export const ZONE_IDS: LandId[] = ["over", "castle", "kingdom", "hunt", "kennel", "mire", "keep", "waste", "citadel", "mine"];
+export const ALL_ZONE_IDS = [...ZONE_IDS, ...CAVE_IDS] as ZoneId[];
 
 /** Which zone a world position belongs to (zones sit 1000+ m apart on x). */
 export function zoneAt(x: number): ZoneId {
@@ -53,7 +71,7 @@ export function zoneAt(x: number): ZoneId {
   if (x < 12000) return "keep";
   if (x < 14000) return "waste";
   if (x < 16000) return "citadel";
-  return "mine";
+  return caveAt(x) ?? "mine";
 }
 
 export const toWorld = (zone: ZoneId, x: number, z: number) => ({ x: ZONES[zone].ox + x, z });
@@ -82,6 +100,8 @@ export type PortalDef = {
   edge?: boolean;
   /** Chapter II roads: shut in online worlds whose realm does not report Chapter II content (vm_content) */
   chapter?: 2;
+  /** an ore wall (mining.ts VEINS) that must be broken before it opens */
+  vein?: string;
 };
 
 export const PORTALS: PortalDef[] = [
@@ -105,6 +125,7 @@ export const PORTALS: PortalDef[] = [
   { id: "citadel_waste", from: "citadel", x: 0, z: 2, r: 2.4, to: "waste", tx: 0, tz: 134, tyaw: Math.PI, label: "Back out to the Wasteland", chapter: 2 },
   { id: "citadel_waste_back", from: "citadel", x: 0, z: 134, r: 3, to: "waste", tx: 0, tz: 134, tyaw: Math.PI, label: "Out through the throne's collapse", flag: "grave_king", chapter: 2 },
   { id: "kingdom_mine", from: "kingdom", ...MINE_ENTRANCE, r: 3.5, to: "mine", tx: 0, tz: 4, tyaw: 0, label: "Descend into Lanternvein Mine" },
+  ...cavePortals(),
   { id: "mine_kingdom", from: "mine", x: 0, z: 1.5, r: 2.6, to: "kingdom", tx: MINE_ENTRANCE.x, tz: MINE_ENTRANCE.z - 4, tyaw: Math.PI, label: "Climb out to the quarry" },
 ];
 
@@ -153,3 +174,15 @@ export const STATIONS: StationDef[] = [
 
 /** Server-side reach for station and shop checks, from the last saved position (it is a few seconds old). */
 export const STATION_SLACK = 8;
+
+/** Every cave's mouth in its land, and the way back out (the adit at the cave's local z 0). */
+function cavePortals(): PortalDef[] {
+  return (CAVES as readonly CaveDef[]).flatMap((c) => {
+    const fx = Math.sin(c.yaw), fz = Math.cos(c.yaw);
+    const r2 = (v: number) => Math.round(v * 100) / 100;
+    return [
+      { id: `${c.host}_${c.id}`, from: c.host, x: c.x, z: c.z, r: 3, to: c.id as CaveId, tx: 0, tz: 3, tyaw: 0, label: `Enter ${c.name}`, flag: c.flag, shut: c.shut, vein: c.vein, chapter: c.host === "waste" ? 2 : undefined },
+      { id: `${c.id}_${c.host}`, from: c.id as CaveId, x: 0, z: -0.6, r: 2.2, to: c.host, tx: r2(c.x - fx * 4.5), tz: r2(c.z - fz * 4.5), tyaw: r2(c.yaw + Math.PI), label: `Climb out to ${c.host === "over" ? "the forest" : "daylight"}`, chapter: c.host === "waste" ? 2 : undefined },
+    ];
+  });
+}

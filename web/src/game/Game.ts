@@ -66,6 +66,7 @@ import { chartOf, type Chart } from "./data/chart";
 import { HOME, mayRecall } from "./data/home";
 import { revealSurvey } from "./data/discovery";
 import { PORTALS, SHRINES, STATIONS, STATION_NAMES, ZONES, toWorld, zoneAt, type PortalDef, type Station, type ZoneId } from "./data/zones";
+import { CAVE_BY_ID, CAVE_TIERS, caveWarning, isCave, levelText } from "./data/caves";
 import { buildOverworld, type NodeDef, type Overworld } from "./world/overworld";
 import { buildMeshy20 } from "./world/meshy20";
 import { buildBirchGroves } from "./world/birch_groves";
@@ -74,6 +75,7 @@ import { buildMeshyEnv01 } from "./world/meshy-env01";
 import { heldModels } from "./play/weapons";
 import type { SeamNode } from "./world/nodes";
 import { ZONE_BUILDERS, type ZoneBuild, type ZoneEnv } from "./world/zone";
+import { buildCaveMouths } from "./world/caveMouths";
 import "./world/zones/index";
 import type { Cookie } from "./play/boss";
 import { BOSS_FACTORIES, type Boss, type BossEnv, type Hazard } from "./play/bossapi";
@@ -826,7 +828,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       case "kingdom":
         return { theme: r === "harrenvale" || r === "market" ? "town" : "kingdom", intensity };
       default:
-        return { theme: P.zone, intensity };
+        // a cave plays the theme of the land it looks like (ZONES[cave].music)
+        return { theme: (isCave(P.zone) ? ZONES[P.zone].music : P.zone) as ThemeId, intensity };
     }
   }
 
@@ -2237,6 +2240,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     );
     buildMeshyNpc02(world.root, world.groundAt, world.col, quality, "over");
     buildMeshyEnv01(world.root, world.groundAt, world.col, quality);
+    world.root.add(buildCaveMouths("over", world.groundAt, mats, world.col, world.glows));
     zones.set("over", { root: world.root, groundAt: world.groundAt, blocked: world.inRiver, fires: world.fires, lamps: world.lamps, glows: [], nodes: world.nodes, anchors: world.anchors });
     loading = 0.6;
     push();
@@ -2381,6 +2385,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         tagRest(b.root, "prop");
         scene.add(own(b.root, z));
         addFireAnchors(z, b.root, b.fires);
+        if (!isCave(z)) b.root.add(buildCaveMouths(z, b.groundAt, mats, zoneEnv(z).col, b.glows));
         if (b.glows.length) {
           const gl = buildGlows(b.glows, pxScale, glowI);
           b.root.add(gl.points);
@@ -3122,7 +3127,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     for (const p of PORTALS) {
       if (p.edge || !zones.has(p.from)) continue;
       const w = toWorld(p.from, p.x, p.z);
-      const label = p.id === "castle_over_gate" ? () => (flags.cookie && bossDoneT < 0 && mode === "play" ? p.label : null) : () => p.label;
+      const cave = isCave(p.to) ? CAVE_BY_ID[p.to] : null;
+      // a cave mouth says how dangerous it is, and warns a player who is not ready
+      const caveLabel = (c: NonNullable<typeof cave>) => {
+        if (veinShut(p)) return null;
+        const warn = caveWarning(c, level);
+        return `${p.label} · ${CAVE_TIERS[c.tier].name} · ${levelText(c)}${warn ? ` — ${warn}` : ""}`;
+      };
+      const label = p.id === "castle_over_gate" ? () => (flags.cookie && bossDoneT < 0 && mode === "play" ? p.label : null) : cave ? () => caveLabel(cave) : () => p.label;
       interacts.push({ x: w.x, z: w.z, r: p.r, zone: p.from, label, act: () => travel(p) });
     }
     interacts.push({
@@ -3849,6 +3861,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       shrines: discovered,
       visited: codex.z,
       survey: codex.survey?.[P.zone],
+      surveys: codex.survey,
       places,
       objective: obj.at ? { x: obj.at.x, z: obj.at.z, text: obj.text, land } : null,
       allies,
@@ -3969,8 +3982,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const chapterShut = (p: PortalDef, shared = sharedNow()) => !!p.chapter && shared && questContent() < p.chapter;
   // the mine opens only once the realm is known to carry mining (a restore before the session exists trusts the save)
   const mineShut = (p: PortalDef, shared = !!online) => p.to === "mine" && shared && online?.mining !== true;
-  const portalOpen = (p: PortalDef, shared?: boolean) => !mineShut(p, shared) && !chapterShut(p, shared) && (!p.flag || !!worldFlags[p.flag]);
+  // the caves (data/caves.ts) are Single Player until the realm carries them (server/migrations/GP-caves.sql)
+  const caveShut = (p: PortalDef, shared = sharedNow()) => isCave(p.to) && shared;
+  // a cave mouth walled with ore opens once the wall is broken (single-player codex)
+  const veinShut = (p: PortalDef) => !!p.vein && !broken(codex.mg, p.vein);
+  const portalOpen = (p: PortalDef, shared?: boolean) => !mineShut(p, shared) && !chapterShut(p, shared) && !caveShut(p, shared) && !veinShut(p) && (!p.flag || !!worldFlags[p.flag]);
   const shutText = (p: PortalDef) =>
+    caveShut(p) ? "The caves are available in Single Player until this realm is updated." :
+    veinShut(p) ? "Fallen stone packed with ore seals the way. Break the ore wall with a good enough pick." :
     mineShut(p) ? "The mine is available in Single Player until this realm is updated." :
       chapterShut(p) ? "Chapter II is not open in online worlds yet. Play it in Single Player while the realm is updated." : p.shut ?? "It will not open.";
   let travelling = false;
@@ -5406,7 +5425,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     for (let s = 0.6; s <= camDist && !FREEZE; s += 0.3) {
       const x = camTgt.x + dirX * s;
       const z = camTgt.z + dirZ * s;
-      const mineWall = P.zone === "mine" && (z < 0.75 || z > 86.25 || blockedAt(x, z));
+      const mineWall = (P.zone === "mine" && (z < 0.75 || z > 86.25 || blockedAt(x, z))) || (isCave(P.zone) && blockedAt(x, z));
       if (mineWall || env.col.hit(x, z, 0.25)) {
         dist = mineWall ? Math.max(0.25, s - 0.65) : Math.max(2.4, s - 0.35);
         if (!mineWall) lift = (camDist - dist) * 0.55;
@@ -7894,7 +7913,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         kills: Object.values(codex.k).reduce((n, v) => n + v, 0),
         deaths: Math.max(deaths, codex.falls),
         bosses: Object.keys(codex.k).filter((k) => k.startsWith("boss_")).length,
-        lands: codex.z.length,
+        lands: codex.z.filter((z) => !isCave(z)).length,
         places: places.filter((p) => p.found).length,
         placesOf: places.length,
         dodges: codex.dodges,
@@ -8856,6 +8875,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       return m ? { dealt: onMobHit(m, dmg, false), alive: m.alive, kind: m.kind } : null;
     },
     ground: (x: number, z: number) => ({ y: groundAt(x, z), blocked: blockedAt(x, z) }),
+    /** test hook: what stands at a world point: ground height, whether a body of radius r is pushed out by any collider, and water depth */
+    site: (x: number, z: number, r = 0.45) => {
+      const s = world!.col.resolve(x, z, r);
+      const z0 = zoneAt(x);
+      return { y: groundAt(x, z), hit: Math.hypot(s.x - x, s.z - z) > 1e-3, wet: z0 === "over" ? world!.terrain.waterAt(x, z) : (zones.get(z0)?.waterAt?.(x, z) ?? 0) };
+    },
     veins: () => VEINS.map((v) => ({ id: v.id, zone: v.zone, tier: v.tier, broken: broken(codex.mg, v.id), at: findMeshes.get(v.id) ? { x: findMeshes.get(v.id)!.x, z: findMeshes.get(v.id)!.z } : null })),
     graves: () => GRAVES.map((g) => ({ id: g.id, name: g.name, laid: laid(codex.nd, g.id), carried: carried === g.id, at: findMeshes.get(g.id) ? { x: findMeshes.get(g.id)!.x, z: findMeshes.get(g.id)!.z } : null })),
     finds: () => FINDS.map((f) => ({ id: f.id, zone: f.zone, kind: f.kind, got: found(f.id), at: findMeshes.get(f.id) ? { x: findMeshes.get(f.id)!.x, z: findMeshes.get(f.id)!.z } : null })),

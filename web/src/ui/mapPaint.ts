@@ -1,10 +1,11 @@
 import { chartPoint, type Chart } from "../game/data/chart";
 import { cellRevealed, decodeSurvey, SURVEY_SIZE } from "../game/data/discovery";
-import { PORTALS, SHRINES, ZONES, type ZoneId } from "../game/data/zones";
+import { PORTALS, SHRINES, ZONES, type LandId, type ZoneId } from "../game/data/zones";
+import { CAVE_BY_ID, isCave, type CaveBiome } from "../game/data/caves";
 
 type Size = { w: number; h: number; dpr: number };
 type Point = readonly [number, number];
-const palette: Record<ZoneId, readonly string[]> = {
+const palette: Record<LandId, readonly string[]> = {
   over: ["#67754a", "#8a8c51", "#52786e", "#b38248"],
   castle: ["#965955", "#b88656", "#5e7172", "#a28b61"],
   kingdom: ["#758248", "#a6a05c", "#57817a", "#be8f4f"],
@@ -16,6 +17,15 @@ const palette: Record<ZoneId, readonly string[]> = {
   citadel: ["#596d68", "#7b7467", "#536465", "#94805c"],
   mine: ["#5d4b3e", "#7a6248", "#4d4a46", "#a07848"],
 };
+/** Caves are painted in their rock's colours. */
+const cavePalette: Record<CaveBiome, readonly string[]> = {
+  earth: ["#5d4b3e", "#7a6248", "#4d4a46", "#a07848"], root: ["#4b5a3e", "#6c6a44", "#44524a", "#8f7a4a"],
+  mine: ["#5d4b3e", "#7a6248", "#4d4a46", "#a07848"], crystal: ["#4a4f6a", "#5f6a8a", "#3e4a5c", "#8a7ab0"],
+  blight: ["#3f5a4a", "#5a6a3e", "#3a4a44", "#7a8a4a"], ruin: ["#5a5660", "#726c62", "#4a4a52", "#8a7a62"],
+  frost: ["#5a7088", "#7a92a8", "#4a5a70", "#a8c8e0"], ember: ["#6a3e2e", "#8a4a2a", "#4a3430", "#c0703a"],
+  heart: ["#5a3e6a", "#7a4a8a", "#3e3050", "#c87ad8"],
+};
+const paletteOf = (zone: ZoneId) => isCave(zone) ? cavePalette[CAVE_BY_ID[zone].biome] : palette[zone as LandId];
 const cache = new Map<string, HTMLCanvasElement>();
 const TAU = Math.PI * 2;
 export const mapPoint = (zone: ZoneId, size: Size, x: number, z: number) =>
@@ -160,7 +170,7 @@ function terrain(zone: ZoneId, size: Size) {
   g.beginPath();
   g.rect(left, top, width, height);
   g.clip();
-  const colors = palette[zone];
+  const colors = paletteOf(zone);
   for (let i = 0; i < 42; i++) {
     wash(g, left + random() * width, top + random() * height, width * (0.11 + random() * 0.28), height * (0.07 + random() * 0.28),
       colors[i % colors.length], 0.24 + random() * 0.34, (random() - 0.5) * 1.7);

@@ -39,7 +39,8 @@ export type MobKind =
   | "bandit" | "deserter" | "hound" | "boar" | "blackwolf" | "kennel_hound" | "kennelmaster" | "warlord"
   | "drowned" | "croc" | "witch" | "black_guard" | "keep_knight" | "crypt_dead"
   | "skeleton" | "zombie" | "ghost" | "necromancer" | "undead_knight" | "standard_bearer" | "grave_confessor"
-  | "rabbit";
+  | "rabbit"
+  | "cave_spider" | "cave_bat";
 
 type Attack = {
   name: string;
@@ -242,6 +243,22 @@ export const MOBS: Record<MobKind, Cfg> = {
   },
 
   // ---------------------------------------------------------------- the Mire (10-13)
+  // ---------------------------------------------------------------- the caves (data/caves.ts)
+  cave_spider: {
+    hp: 55, speed: 2.2, run: 5.4, aggro: 11, leash: 24, radius: 0.6, height: 0.9, fireWeak: 1.6, strafe: true, mix: true, mass: 0.7, cry: "shriek", xp: "cave_spider",
+    loot: MOB_LOOT.cave_spider,
+    attacks: [
+      A({ name: "bite", range: 1.9, tell: 0.45, active: 0.2, recover: 0.6, shape: 1, size: 2.1, half: 0.6, dmg: 11, lunge: 3, tellPose: "crouch", hitPose: "bite", cooldown: 1.1 }),
+      A({ name: "leap", range: 5.2, min: 2.6, tell: 0.6, active: 0.36, recover: 0.9, shape: 2, size: 5.2, width: 0.8, dmg: 14, lunge: 10, knock: 1.6, tellPose: "crouch", hitPose: "pounce", cooldown: 2.6, body: true }),
+    ],
+  },
+  cave_bat: {
+    hp: 22, speed: 3.0, run: 6.6, aggro: 10, leash: 22, radius: 0.4, height: 0.7, fireWeak: 1.4, strafe: true, mass: 1.4, cry: "shriek", xp: "cave_bat",
+    loot: MOB_LOOT.cave_bat,
+    attacks: [
+      A({ name: "dive", range: 2.6, tell: 0.5, active: 0.25, recover: 0.7, shape: 2, size: 3, width: 0.6, dmg: 6, lunge: 6, knock: 0.8, tellPose: "crouch", hitPose: "pounce", cooldown: 1.4 }),
+    ],
+  },
   drowned: {
     hp: 120, speed: 0.9, run: 1.7, aggro: 11, leash: 26, radius: 0.5, height: 1.8, fireWeak: 0.8, mix: true, unarmed: true, mass: 0.8, cry: "bell", xp: "drowned",
     loot: MOB_LOOT.drowned,
@@ -830,6 +847,8 @@ export const MOB_KINDS: MobKind[] = [
   "rabbit",
   // appended: the Warlord was missing, so its snapshots sent kind -1 (AI-02)
   "warlord",
+  // appended: the caves (data/caves.ts)
+  "cave_spider", "cave_bat",
 ];
 /**
  * ax, az: where an aimed attack (a witch's hex) lands; sent only while one is told or struck (null otherwise).
@@ -842,6 +861,8 @@ export type MobSnap = [key: string, x: number, z: number, yaw: number, st: numbe
 type Worn = {
   urls: string[]; tint?: number; adv?: boolean; fade?: number; ears?: number; eyes?: number; head?: number; quad?: boolean;
   gob?: boolean; size?: number; roughness?: number; metalness?: number; emissive?: number; emissiveIntensity?: number;
+  /** flies: carried this high over the ground (bats) */
+  lift?: number;
 };
 const SK = { minion: "/models/skeleton_minion.glb", warrior: "/models/skeleton_warrior.glb", rogue: "/models/skeleton_rogue.glb", mage: "/models/skeleton_mage.glb" };
 const MODELS: Partial<Record<MobKind, Worn>> = {
@@ -889,6 +910,9 @@ const MODELS: Partial<Record<MobKind, Worn>> = {
   witch: { urls: [ADV.mage], adv: true, tint: 0x8a70a0, head: 0.7, roughness: 0.96, emissive: 0x261033, emissiveIntensity: 0.12 },
   black_guard: { urls: [ADV.knight], adv: true, tint: 0x5a5a66 },
   keep_knight: { urls: [GOB.knight], gob: true, tint: 0xffffff },
+  // CAVES-01: the CC0 fantasy-creature spider and bat (asset register), on the Gobkit path: own rig, own clips
+  cave_spider: { urls: ["/models/shared_mob_cavespider_a.glb"], gob: true, tint: 0xffffff },
+  cave_bat: { urls: ["/models/shared_mob_cavebat_a.glb"], gob: true, tint: 0xffffff, lift: 1.5 },
 };
 /** Meshy-named clips: the Warlord's GLB carries its own clip names (Running, Walking,
  *  Attack, Axe_Spin_Attack), not the shared adventurer set — and the shared clips
@@ -1054,6 +1078,7 @@ export class Mob {
     const actor = new ModelActor(tpl, this.cfg.height / MODEL_HEIGHT, worn.quad ? 1 : (worn.head ?? 0.58), shadeTint(worn.tint ?? 0xb8b0a0, wildlifeVariant(this.kind, this.id).shade), clips);
     if (worn.quad) actor.fit(this.cfg.height);
     if (worn.gob) groundActor(actor, this.cfg.height * (worn.size ?? 1));
+    if (worn.lift) actor.root.position.y += worn.lift;
     this.beast = !!worn.quad;
     this.gob = !!worn.gob;
     if (worn.adv) actor.emptyHands();
@@ -1112,16 +1137,17 @@ export class Mob {
   /** A Gobkit body: Idle, Walk, Run, Attack, Hit, Death and Special (the minion: idle, attack, dead only). */
   private animateGob(a: ModelActor, dt: number, k: number) {
     const clip = (...names: string[]) => names.find((n) => a.has(n)) ?? names[0];
-    const hit = clip("Attack", "attack");
+    // the cave creatures name theirs for what they do: a spider bites and strikes, a bat dives, hovers and flies
+    const hit = clip("Attack", "Bite", "Dive", "attack");
     if (this.state === "dead") {
       const d = clip("Death", "dead");
       a.pose(d, dt, Math.min(1, this.deadT / a.duration(d)), 1, 20);
     } else if (this.state === "stagger" && a.has("Hit")) a.pose("Hit", dt, Math.min(1, 1 - this.t / 0.7), 1, 20);
     else if (this.state === "tell") a.pose(this.atk?.tellPose === "cast" && a.has("Special") ? "Special" : hit, dt, k * 0.35, 1, 14);
     else if (this.state === "active") a.pose(this.atk?.tellPose === "cast" && a.has("Special") ? "Special" : hit, dt, 0.35 + k * 0.45, 1, 30);
-    else if (this.speed > this.cfg.run * 0.75) a.pose(clip("Run", "Walk", "idle"), dt, undefined, Math.max(0.7, this.speed / 4.2));
-    else if (this.speed > 0.25) a.pose(clip("Walk", "idle"), dt, undefined, Math.max(0.7, this.speed / 1.4));
-    else a.pose(clip("Idle", "idle"), dt, undefined, 1, 5);
+    else if (this.speed > this.cfg.run * 0.75) a.pose(clip("Run", "Fly", "Walk", "idle"), dt, undefined, Math.max(0.7, this.speed / 4.2));
+    else if (this.speed > 0.25) a.pose(clip("Walk", "Fly", "idle"), dt, undefined, Math.max(0.7, this.speed / 1.4));
+    else a.pose(clip("Idle", "Hover", "idle"), dt, undefined, 1, 5);
   }
 
   get max() {

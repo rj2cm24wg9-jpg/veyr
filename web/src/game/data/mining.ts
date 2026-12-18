@@ -6,21 +6,35 @@
 import type { Find } from "./explore.ts";
 import { ITEMS } from "./items.ts";
 import type { ZoneId } from "./zones.ts";
+import { CAVES, caveSeams, type CaveDef } from "./caves.ts";
 
+/**
+ * Every ore. `tier` is the pick it asks for; `rarity` is how scarce it is (shown on the seam and
+ * the item): a legendary ore is in few places, in few seams, and only deep in hard caves.
+ * `glow`: the deposit carries its own light (crystal ores).
+ */
 export const ORES = {
-  stone: { tier: 2, hits: 3, item: "mat_stone", yield: 3, color: 0xc6bdb1 },
-  copper: { tier: 2, hits: 4, item: "mat_copper", yield: 3, color: 0x56c79a },
-  coal: { tier: 3, hits: 4, item: "mat_coal", yield: 3, color: 0x818498 },
-  iron: { tier: 4, hits: 5, item: "mat_iron", yield: 3, color: 0xd99c72 },
-  blackiron: { tier: 6, hits: 6, item: "mat_black_iron", yield: 2, color: 0x8ca6f3 },
-  graveiron: { tier: 7, hits: 7, item: "mat_grave_iron", yield: 2, color: 0xce9af4 },
-  tin: { tier: 2, hits: 4, item: "mat_tin", yield: 3, color: 0xc9cfd4 },
-  amethyst: { tier: 3, hits: 5, item: "gem_amethyst", yield: 1, color: 0xa066d6 },
-  silver: { tier: 4, hits: 5, item: "mat_silver", yield: 2, color: 0xeef2f6 },
-  gold: { tier: 4, hits: 6, item: "mat_gold", yield: 2, color: 0xf0c94a },
-  sapphire: { tier: 6, hits: 7, item: "gem_sapphire", yield: 1, color: 0x3f6fd8 },
-  ruby: { tier: 6, hits: 7, item: "gem_ruby", yield: 1, color: 0xd63a4a },
-} as const;
+  stone: { tier: 2, hits: 3, item: "mat_stone", yield: 3, color: 0xc6bdb1, rarity: "common" },
+  copper: { tier: 2, hits: 4, item: "mat_copper", yield: 3, color: 0x56c79a, rarity: "common" },
+  coal: { tier: 3, hits: 4, item: "mat_coal", yield: 3, color: 0x818498, rarity: "common" },
+  iron: { tier: 4, hits: 5, item: "mat_iron", yield: 3, color: 0xd99c72, rarity: "common" },
+  blackiron: { tier: 6, hits: 6, item: "mat_black_iron", yield: 2, color: 0x8ca6f3, rarity: "rare" },
+  graveiron: { tier: 7, hits: 7, item: "mat_grave_iron", yield: 2, color: 0xce9af4, rarity: "epic" },
+  tin: { tier: 2, hits: 4, item: "mat_tin", yield: 3, color: 0xc9cfd4, rarity: "common" },
+  amethyst: { tier: 3, hits: 5, item: "gem_amethyst", yield: 1, color: 0xa066d6, rarity: "uncommon" },
+  silver: { tier: 4, hits: 5, item: "mat_silver", yield: 2, color: 0xeef2f6, rarity: "uncommon" },
+  gold: { tier: 4, hits: 6, item: "mat_gold", yield: 2, color: 0xf0c94a, rarity: "uncommon" },
+  sapphire: { tier: 6, hits: 7, item: "gem_sapphire", yield: 1, color: 0x3f6fd8, rarity: "rare" },
+  ruby: { tier: 6, hits: 7, item: "gem_ruby", yield: 1, color: 0xd63a4a, rarity: "rare" },
+  // the cave ores (data/caves.ts): each found in its own kind of cave and nowhere on the surface
+  duskquartz: { tier: 3, hits: 4, item: "mat_dusk_quartz", yield: 2, color: 0xf2c6ff, rarity: "uncommon", glow: true },
+  blightsilver: { tier: 5, hits: 6, item: "mat_blightsilver", yield: 2, color: 0x9bd46a, rarity: "rare" },
+  rimeglass: { tier: 5, hits: 6, item: "mat_rimeglass", yield: 2, color: 0x9fe6ff, rarity: "rare", glow: true },
+  emberite: { tier: 6, hits: 7, item: "mat_emberite", yield: 1, color: 0xff7a2a, rarity: "epic", glow: true },
+  veyrheart: { tier: 6, hits: 9, item: "mat_veyrheart", yield: 1, color: 0xff5fd2, rarity: "legendary", glow: true },
+} as const satisfies Record<string, { tier: number; hits: number; item: string; yield: number; color: number; rarity: string; glow?: boolean }>;
+
+export const oreGlows = (ore: Ore) => "glow" in ORES[ore] && !!(ORES[ore] as { glow?: boolean }).glow;
 
 export type Ore = keyof typeof ORES;
 export type Seam = { id: string; ore: Ore; zone: ZoneId; x: number; z: number; face: boolean };
@@ -62,6 +76,8 @@ export const SEAMS: Seam[] = [
   ...lode("gold", [[68, 1], [76, 1]]),
   ...lode("sapphire", [[78, -1]]),
   ...lode("ruby", [[86, 1]]),
+  // the caves: laid out from each cave's seed (data/caves.ts)
+  ...(CAVES as readonly CaveDef[]).flatMap((c) => caveSeams(c).map((s): Seam => ({ id: `seam_${s.cave}_${s.ore}_${s.i}`, zone: s.cave, ore: s.ore, x: s.x, z: s.z, face: true }))),
 ];
 
 export const seamDamage = (ore: Ore, pickTier: number) =>
@@ -106,6 +122,8 @@ export const VEINS: Vein[] = [
   { id: "v_king_cellar", zone: "kingdom", kind: "vein", x: 72, z: 96, tier: 3, needs: "a Copper Pick", loot: [["mat_iron", 5], ["mat_coal", 5], ["coin_crown", 70]], text: "A walled-up cellar. Someone hid the garrison's iron from the tax-collector, then died of it." },
   { id: "v_hunt_den", zone: "hunt", kind: "vein", x: -52, z: -88, tier: 4, needs: "an Iron Pick", loot: [["mat_steel", 3], ["mat_ember_shard", 2], ["coin_crown", 110]], text: "A sealed den. The steel in it was a hunter's whole fortune, and the ember shards were what he was hunting." },
   { id: "v_mire_vault", zone: "mire", kind: "vein", x: 36, z: 72, tier: 6, needs: "the Fangbreaker Pickaxe", loot: [["mat_steel", 5], ["cons_greater_draught", 2], ["coin_crown", 180]], text: "Drear's strongroom, sunk and silted shut. The water kept everything but the owners." },
+  // a cave mouth walled with ore: Moss Hollow (data/caves.ts) opens when it is broken
+  { id: "v_over_mosshollow", zone: "over", kind: "vein", x: -70, z: 168, tier: 3, needs: "a Copper Pick", loot: [["mat_dusk_quartz", 2], ["mat_copper", 3]], text: "The fall of stones was holding something back: a cold green breath, and the sound of water. A way down." },
   { id: "v_waste_ossuary", zone: "waste", kind: "vein", x: 60, z: 80, tier: 7, needs: "the Soulbreaker Pickaxe", loot: [["mat_grave_iron", 5], ["cons_last_rites", 2], ["coin_crown", 300]], text: "An ossuary the Grave King bricked up with ore, so no one could be laid in it. It is open now." },
 ];
 

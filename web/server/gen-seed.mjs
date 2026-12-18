@@ -101,7 +101,7 @@ for (const [file, tables] of [
   ["../src/game/play/npcs.ts", ["NPCS", "VOSS_NPCS"]],
   ["../src/game/world/zones/kingdom_npcs.ts", ["BASE"]],
   ["../src/game/world/zones/mire_npcs.ts", ["MIRE_NPCS"]],
-  ["../src/game/world/zones/waste.ts", ["WASTE_NPCS"]],
+  ["../src/game/world/zones/waste_npcs.ts", ["WASTE_NPCS"]],
 ]) {
   const src = readFileSync(join(here, file), "utf8");
   for (const table of tables) {

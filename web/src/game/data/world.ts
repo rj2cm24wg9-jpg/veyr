@@ -1,4 +1,5 @@
 import type { ZoneId } from "./zones.ts";
+import { CAVES, caveSpawns, type CaveDef } from "./caves.ts";
 
 /**
  * Who stands where, what they drop, and what can be gathered. Shared with the server.
@@ -37,6 +38,9 @@ export const MOB_LOOT: Record<string, [string, number, number][]> = {
   undead_knight: [["coin_crown", 50, 1], ["mat_grave_iron", 1, 0.5], ["mat_black_iron", 1, 0.4]],
   standard_bearer: [["coin_crown", 160, 1], ["mat_grave_iron", 3, 1], ["mat_ruined_banner", 1, 1], ["cons_last_rites", 1, 1]],
   grave_confessor: [["coin_crown", 220, 1], ["mat_grave_iron", 3, 1], ["mat_grave_dust", 5, 1], ["cons_last_rites", 2, 1]],
+  // the caves: silk for bandages and grips, wing-leather for grips and tonic
+  cave_spider: [["mat_spider_silk", 2, 0.9], ["mat_dusk_quartz", 1, 0.08], ["coin_crown", 4, 0.4]],
+  cave_bat: [["mat_bat_wing", 1, 0.8], ["mat_bone", 1, 0.2]],
 };
 
 /** Placed enemies: [key, kind, x, z, zone]. Keys are stable forever (the server remembers deaths by key). */
@@ -111,6 +115,8 @@ export const MOB_SPAWNS: Spawn[] = [
   ["ck1", "undead_knight", -6, 40, "citadel"], ["ck2", "undead_knight", 6, 42, "citadel"],
   ["cg1", "ghost", -10, 56, "citadel"], ["cg2", "ghost", 10, 60, "citadel"], ["cz1", "zombie", -4, 64, "citadel"], ["cz2", "zombie", 4, 66, "citadel"],
   ["cn1", "necromancer", 0, 78, "citadel"], ["ck3", "undead_knight", -6, 88, "citadel"], ["ck4", "undead_knight", 6, 90, "citadel"],
+  // the caves: placed from each cave's seed (data/caves.ts)
+  ...(CAVES as readonly CaveDef[]).flatMap((c) => caveSpawns(c).map((s): Spawn => [s.key, s.kind, s.x, s.z, s.cave])),
 ];
 
 /** Indoor zones and soldiers do not come back; out in the open, things breed. */

@@ -21,6 +21,24 @@ export const GOB = {
   minion: "/models/shared_mob_minion_a.glb",
 } as const;
 
+/**
+ * DRIVE-01: eleven more Gobkit bodies (CC0) from the owner's Drive asset library, as extra looks for foes that already
+ * use a Gobkit body. Same rig family and clips as the body they join; nothing else about the foe changes.
+ */
+export const GOB_MORE = {
+  legionary: "/models/shared_mob_orclegionary_a.glb",
+  ironguard: "/models/shared_mob_orcironguard_a.glb",
+  chainbrute: "/models/shared_mob_orcchainbrute_a.glb",
+  grunt: "/models/shared_mob_bloodirongrunt_a.glb",
+  halberdier: "/models/shared_mob_bloodironhalberdier_a.glb",
+  shieldwall: "/models/shared_mob_bloodironshieldwall_a.glb",
+  juggernaut: "/models/shared_mob_bloodironjuggernaut_a.glb",
+  butcher: "/models/shared_mob_cleaverbutcher_a.glb",
+  minionB: "/models/shared_mob_minion_b_a.glb",
+  minionC: "/models/shared_mob_minion_c_a.glb",
+  minionD: "/models/shared_mob_minion_d_a.glb",
+} as const;
+
 const isGob = (url: string) => url.startsWith("/models/shared_mob_");
 export const isGobkit = isGob;
 

@@ -102,10 +102,10 @@ test("makerReconcile moves HP by what the realm's heal changed, within 1..max", 
   assert.equal(makerReconcile(99, 50, 28, 80, 100), 100);
 });
 
-test("Deadeye is earned by arrows landed and only the device counts it", async () => {
+test("Deadeye is earned by arrows landed, and the realm counts it too (MARKS-02)", async () => {
   const { DEVICE_SRC } = await import("./marks.ts");
   const m = MARKS.find((x) => x.id === "deadeye")!;
-  assert.ok(DEVICE_SRC.includes(m.src));
+  assert.ok(!DEVICE_SRC.includes(m.src));
   assert.equal(markBonuses({ c: freshCodex(), deaths: 0 }).bow, 0);
   assert.equal(markBonuses({ c: { ...freshCodex(), bo: m.at[0] - 1 }, deaths: 0 }).bow, 0);
   assert.equal(markBonuses({ c: { ...freshCodex(), bo: m.at[0] }, deaths: 0 }).bow, m.give[0]);

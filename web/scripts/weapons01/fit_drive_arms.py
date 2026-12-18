@@ -96,6 +96,24 @@ else:
     # Checked by eye in the preview renders; a convexity test picks the wrong side because the straps stand out behind.
     apply(Matrix.Scale(0.95 / size.z, 4))
 
+if mode == "sword":
+    # The source albedo is dark (blade mean ~0.2); with the damped metalness below it still read near-black in shadow.
+    # Lift it in its stored sRGB values: a gentle gamma plus gain, clipped, so the steel reads grey and the bronze guard
+    # and leather grip keep their hue.
+    import numpy as np
+    for mat in obj.data.materials:
+        bsdf = next((n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
+        link = bsdf and next(iter(bsdf.inputs["Base Color"].links), None)
+        if link and link.from_node.type == "TEX_IMAGE":
+            img = link.from_node.image
+            px = np.array(img.pixels[:], dtype=np.float32).reshape(-1, 4)
+            before = float(px[:, :3].mean())
+            px[:, :3] = np.clip(np.power(px[:, :3], 0.75) * 1.25, 0.0, 1.0)
+            img.pixels[:] = px.ravel()
+            img.file_format = "PNG"
+            img.pack()
+            print("SWORD albedo mean", round(before, 3), "->", round(float(px[:, :3].mean()), 3))
+
 # decimate under the cap
 if tris() > CAP:
     mod = obj.modifiers.new("dec", "DECIMATE")

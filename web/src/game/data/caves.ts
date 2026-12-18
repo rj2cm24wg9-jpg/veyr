@@ -98,7 +98,7 @@ export const CAVES = [
     lore: "\"Pip, if you are reading this, the copper is in the back. Bring the lamp. And do not tell your father.\"",
   },
   {
-    id: "cave_bramble", name: "The Bramble Grotto", sub: "Roots through the roof, webs in the roots", host: "over", x: 62, z: 66, yaw: Math.PI / 2,
+    id: "cave_bramble", name: "The Bramble Grotto", sub: "Roots through the roof, webs in the roots", host: "over", x: 62, z: -42, yaw: Math.PI,
     tier: "beginner", level: [2, 4], biome: "root", size: "medium", seed: 1213,
     rooms: ["hall", "nest", "crystal"], branches: ["lake"], ores: [["copper", 3], ["tin", 2], ["duskquartz", 2], ["coal", 2]], mobs: [["cave_spider", 3], ["cave_bat", 3]],
     secret: [["wpn_prospector_pick", 1], ["mat_dusk_quartz", 2], ["coin_crown", 25]],

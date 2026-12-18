@@ -6,7 +6,7 @@
 // hidden_files/meshy-npc02-blender/) and arrive here already at or under the 12,000-tri npc gate;
 // this script does not decimate. Output is committed; CI does not run this.
 //   npm i --no-save @gltf-transform/core @gltf-transform/extensions @gltf-transform/functions ktx2-encoder meshoptimizer sharp
-//   node scripts/build-meshy-npc.mjs --src <dir holding the source .glb files (decimated + originals)>
+//   node scripts/build-meshy-npc.mjs --src <dir holding the source .glb files (decimated + originals)> [--only <out name>]
 import { readFileSync, readdirSync, writeFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -20,6 +20,7 @@ import sharp from "sharp";
 const web = join(dirname(fileURLToPath(import.meta.url)), "..");
 const arg = (k) => { const i = process.argv.indexOf("--" + k); return i > 0 ? process.argv[i + 1] : undefined; };
 const src = arg("src");
+const only = arg("only");
 if (!src) throw new Error("--src <dir with the MESHY-NPC-02 source .glb files> is required");
 
 /** match (normalised substring of the source file name) -> shipped name, final height in metres, texture edge, pivot */
@@ -29,6 +30,8 @@ const MODELS = [
   { match: "mineshaftmouser", out: "shared_npc_mouser_a", axis: 1, size: 1.7, edge: 1024, pivot: "centre", skinned: true },
   { match: "steadfastminer", out: "shared_npc_miner_a", axis: 1, size: 1.6, edge: 1024, pivot: "centre", skinned: true },
   { match: "lumbercarrier", out: "shared_npc_lumber_a", axis: 1, size: 1.72, edge: 1024, pivot: "centre", skinned: true },
+  // TANIC-01: rigged here for free (scripts/blender/rig-tanic.py); source file tanic_rigged.glb
+  { match: "tanicrigged", out: "shared_npc_tanic_a", axis: 1, size: 1.9, edge: 1024, pivot: "centre", skinned: true },
   { match: "wanderingoutrider", out: "shared_npc_outrider_a", axis: 1, size: 1.64, edge: 1024, pivot: "centre", skinned: true },
   // static (recentered to y = 0 and rescaled; the ~0.95 m T-pose models are half-scale exports, rescaled here to adult height)
   { match: "barmaid", out: "shared_npc_barmaid_a", axis: 1, size: 1.74, edge: 1024, pivot: "centre" },
@@ -77,7 +80,7 @@ const encode = async (png) =>
 await Promise.all([MeshoptEncoder.ready, MeshoptDecoder.ready]);
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ "meshopt.encoder": MeshoptEncoder, "meshopt.decoder": MeshoptDecoder });
 const report = [];
-for (const spec of MODELS) {
+for (const spec of MODELS.filter((m) => !only || m.out === only)) {
   const file = readdirSync(src).find((f) => f.endsWith(".glb") && norm(f).includes(spec.match));
   if (!file) throw new Error("missing source for " + spec.match);
   const doc = await io.read(join(src, file));
@@ -130,4 +133,4 @@ for (const spec of MODELS) {
   report.push({ out: spec.out, src: file, texBefore: before.join(","), texAfter: after, srcKB: Math.round(statSync(join(src, file)).size / 1024), outKB: Math.round(statSync(outPath).size / 1024), size: chk.hi.map((h, k) => +(h - chk.lo[k]).toFixed(3)), lowY: +chk.lo[1].toFixed(3) });
 }
 console.table(report);
-writeFileSync(join(dirname(fileURLToPath(import.meta.url)), "build-meshy-npc.report.json"), JSON.stringify(report, null, 1));
+if (!only) writeFileSync(join(dirname(fileURLToPath(import.meta.url)), "build-meshy-npc.report.json"), JSON.stringify(report, null, 1));

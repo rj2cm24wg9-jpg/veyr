@@ -76,14 +76,15 @@ const server = createServer((req, res) => {
     return;
   }
   // Test harness only (this server never runs in production): start a character later in the story, with
-  // the named quests already done and some experience, so a play-through can begin at a later chapter.
+  // the named quests already done (or in hand at a given step) and some experience, so a play-through can begin at a later chapter.
   if (req.method === "POST" && req.url === "/dev/story") {
     let body = "";
     req.on("data", (c) => (body += c));
     req.on("end", async () => {
       try {
-        const { char, done = [], xp = 0 } = JSON.parse(body);
-        const quests = Object.fromEntries(done.map((id) => [id, { s: 0, b: 0, done: true }]));
+        const { char, done = [], at = {}, xp = 0 } = JSON.parse(body);
+        // done: finished quests; at: quests in hand, at the given step
+        const quests = { ...Object.fromEntries(done.map((id) => [id, { s: 0, b: 0, done: true }])), ...Object.fromEntries(Object.entries(at).map(([id, s]) => [id, { s, b: 0, done: false }])) };
         await db.pg.query("update vm_characters set quests = quests || $2::jsonb, updated_at = now() where id = $1::uuid", [char, JSON.stringify(quests)]);
         if (xp > 0) await db.pg.query("select vm_add_xp($1::uuid, $2)", [char, xp]);
         res.writeHead(200, { ...cors, "content-type": "application/json" });

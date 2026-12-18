@@ -166,6 +166,20 @@ export const FIELD_GROW_MS = 20 * 60 * 1000;
 /** Wheat cut from one ripe field. */
 export const FIELD_YIELD = 4;
 
+/**
+ * SETL-04: one line for the settlement panel on how the fields stand, so the player knows when to come back:
+ * null with no field; untended without a farmer; otherwise how many are ripe, or minutes to the next one.
+ */
+export function fieldStatus(plot: Homestead, now: number): string | null {
+  const fields = plot.pieces.filter((p) => p.kind === "field");
+  if (!fields.length) return null;
+  if (!settlersPresent(plot).some((s) => s.role === "Farmer")) return "Wheat untended";
+  const left = fields.map((f) => (f.sown ?? now) + FIELD_GROW_MS - now);
+  const ripe = left.filter((ms) => ms <= 0).length;
+  if (ripe) return ripe === 1 ? "Wheat ready to cut" : `${ripe} fields ready to cut`;
+  return `Wheat ripe in ${Math.max(1, Math.ceil(Math.min(...left) / 60000))} min`;
+}
+
 /** Why a field cannot be harvested now, or null when it can. */
 export function harvestIssue(plot: Homestead, piece: Homestead["pieces"][number], now: number): string | null {
   if (piece.kind !== "field") return "That is not a field.";

@@ -122,7 +122,7 @@ import { BASE_STATION_REACH, baseStationForPiece } from "./data/base-stations";
 import { baseCraftLock, baseStationNeed, storedCount } from "./systems/base-craft";
 import { known as inBook, learn, learntLine, pieceKey as bookPiece, type Learnable } from "./systems/recipe-book";
 import { createHomesteadView } from "./world/homestead-view";
-import { FIELD_YIELD, happiness, settlementLedger, settlerLines, settlersPresent, settlerStops, SETTLERS, tierRiseLine, type Happiness, type Ledger } from "./systems/settlement";
+import { FIELD_YIELD, fieldStatus, happiness, settlementLedger, settlerLines, settlersPresent, settlerStops, SETTLERS, tierRiseLine, type Happiness, type Ledger } from "./systems/settlement";
 import { BOONS, boonEffects, boonOfFood, eatBoon, readBoon, tickBoon, type BoonState } from "./systems/boons";
 import { FIRE_WARD_M, exposure, exposureAt, exposureLine, type Exposure } from "./systems/exposure";
 import { HUNGER_RESPAWN, clampHunger, drainHunger, foodOf, hungerEffects, hungerName, hungerState, isRawFood, planEat, readHunger, starveHp, type HungerState } from "./systems/hunger";
@@ -277,7 +277,7 @@ export type Hud = {
     /** SETL-01: camp → village ledger for this homestead */
     settlement: Ledger;
     /** SETL-02: the happiness ledger and the settlers who live here */
-    happiness: Happiness; settlers: { name: string; role: string }[] } | null;
+    happiness: Happiness; settlers: { name: string; role: string }[]; fields: string | null } | null;
   /** item hotbar: 10 slots assigned over the inventory, with the selected slot */
   hotbar: { slots: { uid: string | null; id: string; name: string; count: number; equipped: boolean; kind: string; selected: boolean }[]; selected: number };
   /** the steed: `has` once it can be called here (level, single player), `riding` in the saddle, `calling` after the whistle */
@@ -2183,6 +2183,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         settlement: settlementLedger(homestead),
         happiness: happiness(homestead),
         settlers: settlersPresent(homestead).map(({ name, role }) => ({ name, role })),
+        fields: fieldStatus(homestead, Date.now()),
         chest: chestKey ? {
           name: (() => { const p = homestead.pieces.find((q) => pieceKey(q) === chestKey); return p && p.kind !== "chest" ? BUILD[p.kind].name : "Storage chest"; })(),
           slots: (() => { const p = homestead.pieces.find((q) => pieceKey(q) === chestKey); return p ? storageOf(p.kind) : 16; })(),

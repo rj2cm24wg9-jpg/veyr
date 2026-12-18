@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { BUILD, emptyHomestead, placementIssue, readHomestead, snapPiece, type Homestead } from "./homestead.ts";
-import { FIELD_GROW_MS, FIELD_YIELD, harvestIssue, happiness, HUNGRY_CAP, settlementLedger, settlerLines, settlersPresent, settlerStops, SETTLERS, storedFood, tierRiseLine, VILLAGE_FOOD, VILLAGE_PALISADE } from "./settlement.ts";
+import { FIELD_GROW_MS, FIELD_YIELD, fieldStatus, harvestIssue, happiness, HUNGRY_CAP, settlementLedger, settlerLines, settlersPresent, settlerStops, SETTLERS, storedFood, tierRiseLine, VILLAGE_FOOD, VILLAGE_PALISADE } from "./settlement.ts";
 import { piecePoint } from "./homestead.ts";
 
 const at = (kind: string, x: number, z = 10, turn = 0) => snapPiece(kind, x, z, turn);
@@ -175,4 +175,17 @@ test("SETL-03: a field is harvested only when ripe and only while a farmer lives
   assert.match(harvestIssue(empty, empty.pieces.find((p) => p.kind === "field")!, t0 + FIELD_GROW_MS)!, /Nobody tends this field/, "no farmer, no harvest");
   assert.match(harvestIssue(fed, fed.pieces.find((p) => p.kind === "well")!, t0)!, /not a field/);
   assert.ok(FIELD_YIELD > BUILD.field.cost.find(([id]) => id === "mat_wheat")![1], "a harvest returns more wheat than the sowing cost");
+});
+
+test("SETL-04: the settlement panel says when the wheat is ready", () => {
+  const T = 1_800_000_000_000;
+  assert.equal(fieldStatus(village(), T), null, "no field, no line");
+  const sown = (p: Homestead, ...times: number[]) => ({ ...p, pieces: [...p.pieces, ...times.map((t, k) => ({ ...at("field", -40 + k * 3, 0), sown: t }))] });
+  assert.equal(fieldStatus(sown(village("food"), T - FIELD_GROW_MS), T), "Wheat untended", "no farmer, nobody tends it");
+  assert.equal(fieldStatus(sown(village(), T), T), "Wheat ripe in 20 min");
+  assert.equal(fieldStatus(sown(village(), T - FIELD_GROW_MS + 61_000), T), "Wheat ripe in 2 min", "rounds up, never says 0");
+  assert.equal(fieldStatus(sown(village(), T - FIELD_GROW_MS + 1_000), T), "Wheat ripe in 1 min");
+  assert.equal(fieldStatus(sown(village(), T - FIELD_GROW_MS, T), T), "Wheat ready to cut");
+  assert.equal(fieldStatus(sown(village(), T - FIELD_GROW_MS, T - 2 * FIELD_GROW_MS), T), "2 fields ready to cut");
+  assert.equal(fieldStatus(sown(village(), T - 5 * 60_000, T - 15 * 60_000), T), "Wheat ripe in 5 min", "the soonest field");
 });

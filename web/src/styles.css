@@ -1028,6 +1028,7 @@ input {
 .vm-settlement em.is-met { color: #c6e4a4; }
 .vm-settlement b { font-weight: 400; color: #cdbf9f; }
 .vm-settlement b.vm-settler { color: #c6e4a4; }
+.vm-settlement b.vm-fields { color: #e6cf86; }
 .vm-build-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; font-size: var(--fs-body-s); }
 .vm-build-actions button:last-child { color: #1d2216; background: #b7cd8e; }
 .vm-home-panel kbd, .vm-home-toggle kbd { font-size: var(--fs-caption); opacity: .8; }

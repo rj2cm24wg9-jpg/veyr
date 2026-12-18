@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { BOSS_NEWS, BOSS_ORDER, TROPHY_REMARKS, latestBossNews, type BossFlag } from "./npc-reactions.ts";
+import { BOSS_NEWS, BOSS_ORDER, ROAD_NEWS, TROPHY_REMARKS, latestBossNews, type BossFlag } from "./npc-reactions.ts";
 import { BOSSES } from "./bosses.ts";
 import { ITEMS } from "./items.ts";
 import { readFileSync } from "node:fs";
@@ -31,6 +31,35 @@ describe("NPC-03 boss news and trophy remarks", () => {
     assert.equal(latestBossNews("v2", beaten("cookie"))?.line, BOSS_NEWS.villager.cookie);
     assert.equal(latestBossNews("tanic", beaten("cookie")), null);
     assert.equal(latestBossNews("caldus", beaten("grave_king")), null);
+  });
+
+  it("NPC-04: each named person on the road has a line for every boss from their own `after` on", () => {
+    // read the zone NPC defs from source: id and the flag of their one `after` line
+    const after = new Map<string, string | undefined>();
+    for (const f of ["kingdom_npcs.ts", "mire_npcs.ts"]) {
+      const src = readFileSync(new URL(`../world/zones/${f}`, import.meta.url), "utf8");
+      for (const block of src.split(/\n\s*\{\s*\n?\s*id: "/).slice(1)) {
+        const id = block.match(/^([a-z0-9_]+)"/)?.[1];
+        if (id) after.set(id, block.match(/after: \{ flag: "([a-z_]+)"/)?.[1]);
+      }
+    }
+    for (const [id, table] of Object.entries(ROAD_NEWS)) {
+      assert.ok(after.has(id), `${id} is a real road NPC`);
+      assert.ok(!BOSS_NEWS[id], `${id} is not also a Hearthfen speaker`);
+      const own = after.get(id) as BossFlag;
+      const from = BOSS_ORDER.indexOf(own);
+      assert.ok(from >= 0, `${id}'s own after line is for a boss`);
+      assert.ok(!table[own], `${id} does not repeat their own after line's boss`);
+      for (const f of BOSS_ORDER.slice(from + 1)) assert.ok(table[f]?.length, `${id} after ${f}`);
+    }
+  });
+
+  it("brings up only the latest boss, never older news", () => {
+    // Voss's own `after` covers Finlay: with Finlay newest he has no news line, and does not fall back to Boe
+    assert.equal(latestBossNews("voss", beaten("cookie", "bram", "boe", "finlay")), null);
+    assert.equal(latestBossNews("voss", beaten("cookie", "bram", "boe"))?.flag, "boe");
+    assert.equal(latestBossNews("voss", beaten("cookie", "bram", "boe", "finlay", "grave_king"))?.flag, "grave_king");
+    assert.equal(latestBossNews("phem", beaten("cookie", "bram", "boe", "finlay")), null);
   });
 
   it("only remarks on real weapons, each with something to say", () => {

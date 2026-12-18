@@ -67,3 +67,60 @@ test("out-of-range look values fall back instead of breaking the model", () => {
   assert.equal(h.coat, 0x7a6248);
   assert.equal(h.beard, false);
 });
+
+// CHAR-HEROES: the roster. Each hero is a different person, not a recolour:
+// a different head, hair, beard, outfit and outer layer, and appearance only.
+import { HEROES } from "./heroes.ts";
+import { heroLook } from "./look.ts";
+
+test("every hero is a different build, not a recolour of one model", () => {
+  const humans = HEROES.map((_, i) => lookToHuman(heroLook(i)));
+  const sig = (h: ReturnType<typeof lookToHuman>) =>
+    [h.hairStyle, h.beardStyle, h.outfit, !!h.cloak, !!h.hood, !!h.tabard, !!h.fur, !!h.sash, h.form ?? "", h.frame].join("|");
+  const sigs = new Set(humans.map(sig));
+  assert.equal(sigs.size, HEROES.length, "no two heroes share hair, beard, outfit, layers and build");
+  const tris = HEROES.map((_, i) => totalTris(buildRealisticHuman(lookToHuman(heroLook(i))).group));
+  assert.ok(new Set(tris).size >= HEROES.length - 1, "the heroes are different geometry: " + tris.join(","));
+});
+
+test("a hero look carries the hero index, and each hero's colour choices change the model", () => {
+  for (let i = 0; i < HEROES.length; i++) {
+    const l = heroLook(i);
+    assert.equal(l.hero, i);
+    const a = lookToHuman({ ...l, coat: 0 });
+    const b = lookToHuman({ ...l, coat: 3 });
+    assert.notDeepEqual(a, b, HEROES[i].id + ": the colour option changes something");
+  }
+});
+
+test("every hero wears every armour style, and armour builds onto each of them", () => {
+  for (let i = 0; i < HEROES.length; i++) {
+    for (const style of ["leather", "iron", "steel"] as const) {
+      const h = lookToHuman(heroLook(i), { head: style, chest: style, legs: style, hands: style, feet: style });
+      assert.equal(h.armour?.chest, style);
+      const rig = buildRealisticHuman(h);
+      assert.ok(totalTris(rig.group) > 0, HEROES[i].id + " in " + style);
+    }
+  }
+});
+
+test("a look without a hero (made before the roster) keeps its old fields", () => {
+  const legacy = lookToHuman(base);
+  const old = lookToHuman({ ...base, hero: -1 });
+  assert.equal(old.skin, legacy.skin);
+  assert.equal(old.hairStyle, legacy.hairStyle);
+  assert.equal(old.coat, legacy.coat);
+  assert.equal(old.beard, legacy.beard);
+});
+
+test("the hero roster is appearance only: no stats or rules ride on it", () => {
+  for (const h of HEROES) {
+    const keys = Object.keys(h).sort();
+    assert.deepEqual(keys, ["blurb", "build", "colourSlot", "colours", "hairColor", "id", "name", "skin", "title"].sort());
+  }
+});
+
+test("a roster hero is marked so other players draw their own body, a look from before the roster is not", () => {
+  for (let i = 0; i < HEROES.length; i++) assert.equal(lookToHuman(heroLook(i)).roster, true);
+  assert.equal(lookToHuman(base).roster, undefined);
+});

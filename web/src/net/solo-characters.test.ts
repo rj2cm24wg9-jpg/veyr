@@ -135,6 +135,55 @@ test("a look saved before the beard option reads back clean-shaven, and beard cl
   assert.equal(low.beard, 0);
 });
 
+// CHAR-HEROES: the hero is saved on the look, clamped like every other look field, and a
+// character's look can be changed later without touching its level, items or quests.
+test("the chosen hero is saved and clamped; a look from before the roster reads as no hero", async () => {
+  const p = await openPlayer("solo-hero-save-0123456789abcdef");
+  const a = await p.make("Aldric", JSON.stringify({ body: 1, skin: 2, hair: 0, hairColor: 1, coat: 0, beard: 0, hero: 3 }));
+  assert.equal(a.look.hero, 3);
+  const old = await p.make("Olden", JSON.stringify({ body: 1, skin: 1, hair: 0, hairColor: 1, coat: 0 }));
+  assert.equal(old.look.hero, -1);
+  const hi = await p.make("Toohigh", JSON.stringify({ hero: 99 }));
+  assert.equal(hi.look.hero, 7);
+  const lo = await p.make("Toolow", JSON.stringify({ hero: -5 }));
+  assert.equal(lo.look.hero, -1);
+});
+
+test("changing a character's look keeps its level, items, equipment and quests", async () => {
+  const { id, secret, make, call } = await openPlayer("solo-hero-relook-0123456789abcdef");
+  const a = await make("Hallam", JSON.stringify({ hero: 1, coat: 0 }));
+  await call("vm_add_item", [a.id, "mat_wood", 7]);
+  await call("vm_add_item", [a.id, "wpn_copper_sword", 1]);
+  await call("vm_add_xp", [a.id, 150]);
+  await pg.query("update vm_characters set quests = $1 where id = $2", [JSON.stringify({ q1: { s: 2, b: 0, done: false } }), a.id]);
+  await pg.query("update vm_items set equipped = true where character_id = $1 and def = 'wpn_copper_sword'", [a.id]);
+  const before = await call<Char>("vm_character", [id, secret, a.id]);
+  const prof = await call<{ characters: Char[] }>("vm_set_look", [id, secret, a.id, JSON.stringify({ hero: 5, coat: 2, skin: 3, hairColor: 0 })]);
+  const after = prof.characters.find((c) => c.id === a.id)!;
+  assert.equal(after.look.hero, 5);
+  assert.equal(after.look.coat, 2);
+  assert.equal(after.look.skin, 3);
+  assert.equal(after.name, "Hallam");
+  assert.equal(after.level, before.level);
+  assert.equal(after.xp, before.xp);
+  assert.deepEqual(after.quests, before.quests);
+  assert.deepEqual(
+    after.items.map((i) => [i.def, i.count, i.equipped]).sort(),
+    before.items.map((i) => [i.def, i.count, i.equipped]).sort(),
+  );
+  assert.ok(after.items.find((i) => i.def === "wpn_copper_sword")?.equipped, "the sword is still in hand");
+});
+
+test("only the owner can change a character's look", async () => {
+  const one = await openPlayer("solo-hero-own-one-0123456789abcdef");
+  const two = await openPlayer("solo-hero-own-two-0123456789abcdef");
+  const a = await one.make("Corin", JSON.stringify({ hero: 2 }));
+  await assert.rejects(two.call("vm_set_look", [two.id, two.secret, a.id, JSON.stringify({ hero: 0 })]), /not yours/);
+  await assert.rejects(two.call("vm_set_look", [one.id, two.secret, a.id, JSON.stringify({ hero: 0 })]));
+  const still = await one.call<Char>("vm_character", [one.id, one.secret, a.id]);
+  assert.equal(still.look.hero, 2);
+});
+
 // Runs last: closes the shared database and reopens the same device directory,
 // as a fresh process does — every character created above must still be there.
 test("reloading the game preserves all characters", async () => {

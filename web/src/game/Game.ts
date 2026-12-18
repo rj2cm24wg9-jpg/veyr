@@ -128,6 +128,7 @@ import { DogCompanion, readCompanion } from "./play/companion";
 import { clone as cloneSkinnedModel } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { loadGobkit } from "./play/gobkit";
 import { REAL_SKIN_URL, RealSkin, realSkinOn } from "./engine/realskin";
+import { heroOf } from "./heroes";
 
 // ------------------------------------------------------------------ public types
 
@@ -278,12 +279,16 @@ export type Press =
 export type GameApi = {
   dispose: () => void;
   subscribe: (fn: (h: Hud) => void) => () => void;
-  create: (look: Look) => void;
+  /** The creator: stand this look on the title scene. `items` dresses it in a character's gear (changing an
+   *  existing character's appearance); a new character is shown with none. */
+  create: (look: Look, items?: StackJson[]) => void;
   preview: (look: Look) => void;
   /** Character selection: show this character's live model (look + equipped gear) on the title scene. */
   previewCharacter: (look: Look, items: StackJson[]) => void;
   /** Turn the previewed character, in radians (drag on the selection screen). */
   spinPreview: (dx: number) => void;
+  /** Selection camera: 0 shows the whole figure, 1 the face (wheel or the close-up button). */
+  zoomPreview: (z: number) => void;
   toTitle: () => void;
   setStick: (x: number, y: number) => void;
   setKeys: (codes: string[]) => void;
@@ -839,6 +844,25 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let look: Look = { body: 1, skin: 1, hair: 0, hairColor: 1, coat: 0, beard: 0 };
   /** CHARSELECT-01: extra turn applied to the rig only, in select mode — the camera stays put, so dragging turns the character. */
   let previewSpin = 0;
+  /** CHAR-HEROES: how close the selection camera is, 0 the whole figure to 1 the face; eased */
+  let previewZoom = 0;
+  let previewZoomShown = 0;
+  /** Selection and creator framing: stand in front of the character, aimed a little to its right so it
+   *  sits right of the panel; zooming walks the camera in toward the face along the same line. */
+  function previewCam() {
+    previewZoomShown += (previewZoom - previewZoomShown) * 0.18;
+    const z = previewZoomShown;
+    const yaw = P.yaw;
+    const fx = Math.sin(yaw);
+    const fz = Math.cos(yaw);
+    const d = 2.45 - z * 1.5;
+    const side = d * 0.3;
+    const eye = 1.38 + z * 0.3;
+    const aim = 0.98 + z * 0.64;
+    camPos.set(P.x + fx * d, P.y + eye, P.z + fz * d);
+    camera.position.copy(camPos);
+    camera.lookAt(P.x - fz * side, P.y + aim, P.z + fx * side);
+  }
   let items: Stack[] = [];
   let seals: string[] = [];
   let flags = freshFlags();
@@ -1579,8 +1603,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     playerSkin?.dispose();
     playerSkin = null;
     syncGear();
-    // realistic skin: the Meshy humanoid worn over the procedural rig (falls back to the procedural body)
-    if (realSkinOn()) {
+    // realistic skin: the Meshy humanoid worn over the procedural rig (falls back to the procedural body).
+    // CHAR-HEROES: a roster hero is drawn as their own body (the one skin would make every hero the
+    // same archer, and other players already see the procedural hero); a look from before the roster keeps it.
+    if (realSkinOn() && !heroOf(look.hero)) {
       const rig = playerRig;
       void loadGobkit(REAL_SKIN_URL).then((t) => {
         if (rig !== playerRig) return;
@@ -5339,22 +5365,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (mode === "select") {
       // same framing as create: the character stands right of the panel, the
       // camera fixed — dragging turns the character (previewSpin), not the camera
-      const yaw = P.yaw;
-      const fx = Math.sin(yaw);
-      const fz = Math.cos(yaw);
-      camPos.set(P.x + fx * 3.1, P.y + 1.45, P.z + fz * 3.1);
-      camera.position.copy(camPos);
-      camera.lookAt(P.x - fz * 1.0, P.y + 1.0, P.z + fx * 1.0);
+      previewCam();
       return;
     }
     if (mode === "create") {
-      const yaw = P.yaw;
-      const fx = Math.sin(yaw);
-      const fz = Math.cos(yaw);
-      // stand in front of the character; aim a little to its right so it sits right of the panel
-      camPos.set(P.x + fx * 3.1, P.y + 1.45, P.z + fz * 3.1);
-      camera.position.copy(camPos);
-      camera.lookAt(P.x - fz * 1.0, P.y + 1.0, P.z + fx * 1.0);
+      previewCam();
       return;
     }
     const portrait = canvas.clientHeight > canvas.clientWidth;
@@ -5991,7 +6006,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     // pose
     const g = playerRig.group;
     g.position.set(P.x, P.y, P.z);
-    g.rotation.y = P.yaw + (mode === "select" ? previewSpin : 0);
+    g.rotation.y = P.yaw + (mode === "select" || mode === "create" ? previewSpin : 0);
     if (riding && steed) {
       steed.group.position.set(P.x, P.y, P.z);
       steed.group.rotation.y = P.yaw;
@@ -8324,10 +8339,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       fn(s);
       return () => subs.delete(fn);
     },
-    create(l) {
+    create(l, list) {
       if (mode === "loading") return;
       look = l;
       previewSpin = 0;
+      // CHAR-HEROES: a new character stands in nothing but their clothes; a character changing
+      // appearance keeps their gear on, so armour is judged on the new look. Preview only: no save.
+      items = (list ?? []).map((s) => ({ uid: s.uid, def: s.def, count: s.count, equipped: s.equipped, mod: s.mod ?? null }));
       mode = "create";
       P.x = -3.4;
       P.z = -1.2;
@@ -8359,13 +8377,17 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       P.y = world ? world.groundAt(P.x, P.z) : 0;
       push();
     },
+    zoomPreview(z) {
+      previewZoom = Math.max(0, Math.min(1, z));
+    },
     spinPreview(dx) {
-      if (mode !== "select") return;
+      if (mode !== "select" && mode !== "create") return;
       previewSpin = (previewSpin + dx) % (Math.PI * 2);
     },
     toTitle() {
       leaveOnline();
       previewSpin = 0;
+      previewZoom = previewZoomShown = 0;
       mode = "title";
       talk = null;
       reward = null;
@@ -8758,6 +8780,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   // test hooks for the browser harness (not used by the game)
   window.__veyr = {
+    /** CHAR-HEROES: selection camera, for screenshots: zoom 0 (figure) to 1 (face), and an absolute turn */
+    zoomPreview: (z: number) => { previewZoom = previewZoomShown = Math.max(0, Math.min(1, z)); },
+    spinPreviewTo: (r: number) => { previewSpin = r; },
     /** test hooks: fix the gameplay random stream, and read back every player strike since load */
     seed: (n: number | null) => seedRng(n),
     /** WEATHER-01: "live" = the world's own changing sky, "zone" = each zone's fixed air (scripted runs), or hold one sky */

@@ -21,7 +21,15 @@ export type Rig = {
   armourCode?: string;
 };
 
-type PartDef = { bone: string; geo: THREE.BufferGeometry; color: THREE.Color; metal: boolean };
+/**
+ * CHAR-HEROES: what a part is made of, written into the mesh as the `mk` vertex attribute. The plain
+ * character material ignores it; the hero material (hero-parts.ts) turns it into roughness,
+ * metalness and a procedural surface (weave, grain, rings, strands). `true`/`false` from older
+ * callers mean steel and cloth.
+ */
+export const MK = { cloth: 0, skin: 1, leather: 2, metal: 3, chain: 4, fur: 5, hair: 6, gilt: 7, quilt: 8, wool: 9 } as const;
+export type MatKind = (typeof MK)[keyof typeof MK];
+type PartDef = { bone: string; geo: THREE.BufferGeometry; color: THREE.Color; metal: boolean; kind: number };
 
 class RigBuilder {
   bones: Record<string, THREE.Bone> = {};
@@ -36,8 +44,12 @@ class RigBuilder {
     this.list.push(b);
     return b;
   }
-  part(bone: string, geo: THREE.BufferGeometry, color: THREE.ColorRepresentation, metal = false) {
-    this.parts.push({ bone, geo, color: new THREE.Color(color), metal });
+  /** Infers a kind for parts that name none (`null`): set by buildHuman so skin and hair read as such. */
+  infer: ((color: THREE.Color) => number | null) | null = null;
+  part(bone: string, geo: THREE.BufferGeometry, color: THREE.ColorRepresentation, metal: boolean | number = false) {
+    const c = new THREE.Color(color);
+    const kind = typeof metal === "number" ? metal : metal ? MK.metal : (this.infer?.(c) ?? MK.cloth);
+    this.parts.push({ bone, geo, color: c, metal: kind === MK.metal || kind === MK.gilt || kind === MK.chain, kind });
   }
   build(mat: THREE.Material, height: number): Rig {
     const root = this.list[0];
@@ -56,6 +68,7 @@ class RigBuilder {
       const si = new Uint16Array(n * 4);
       const sw = new Float32Array(n * 4);
       const col = new Float32Array(n * 3);
+      const mk = new Float32Array(n).fill(p.kind);
       for (let i = 0; i < n; i++) {
         si[i * 4] = bi;
         sw[i * 4] = 1;
@@ -66,6 +79,7 @@ class RigBuilder {
       g.setAttribute("skinIndex", new THREE.Uint16BufferAttribute(si, 4));
       g.setAttribute("skinWeight", new THREE.Float32BufferAttribute(sw, 4));
       g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+      g.setAttribute("mk", new THREE.Float32BufferAttribute(mk, 1));
       geos.push(g);
     }
     const geo = mergeGeometries(geos, false)!;
@@ -86,133 +100,8 @@ class RigBuilder {
 
 // ------------------------------------------------------------ part shapes (bone space)
 
-const ell = (rx: number, ry: number, rz: number, x = 0, y = 0, z = 0, seg = 10) => {
-  const g = new THREE.SphereGeometry(1, seg, Math.max(6, Math.floor(seg * 0.75)));
-  g.scale(rx, ry, rz);
-  g.translate(x, y, z);
-  return g;
-};
-const cap = (r: number, len: number, x = 0, y = 0, z = 0, seg = 8) => {
-  const g = new THREE.CapsuleGeometry(r, len, 3, seg);
-  g.translate(x, y, z);
-  return g;
-};
-const cyl = (r0: number, r1: number, h: number, x = 0, y = 0, z = 0, seg = 10, open = false) => {
-  const g = new THREE.CylinderGeometry(r1, r0, h, seg, 1, open);
-  g.translate(x, y, z);
-  return g;
-};
-const box = (w: number, h: number, d: number, x = 0, y = 0, z = 0) => {
-  const g = new THREE.BoxGeometry(w, h, d);
-  g.translate(x, y, z);
-  return g;
-};
-const cone = (r: number, h: number, x = 0, y = 0, z = 0, seg = 8) => {
-  const g = new THREE.ConeGeometry(r, h, seg);
-  g.translate(x, y, z);
-  return g;
-};
-const rot = (g: THREE.BufferGeometry, rx: number, ry: number, rz: number) => {
-  g.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)));
-  return g;
-};
-const at = (g: THREE.BufferGeometry, x: number, y: number, z: number) => g.translate(x, y, z);
-
-function closedLathe(profile: readonly (readonly [number, number])[], segments = 12, zScale = 1) {
-  let area = 0;
-  for (let i = 0; i < profile.length; i++) {
-    const a = profile[i], b = profile[(i + 1) % profile.length];
-    area += a[0] * b[1] - b[0] * a[1];
-  }
-  const points = profile.map(([r, y]) => new THREE.Vector2(r, y));
-  if (area < 0) points.reverse();
-  const geo = new THREE.LatheGeometry(points, segments);
-  // where the profile touches the axis, a lathe emits one zero-area triangle per segment: they draw nothing
-  // and only cost triangles, so they are dropped (the shape stays closed: its edges still meet in pairs)
-  const pos = geo.getAttribute("position"), index = geo.getIndex()!;
-  const same = (i: number, j: number) => Math.abs(pos.getX(i) - pos.getX(j)) + Math.abs(pos.getY(i) - pos.getY(j)) + Math.abs(pos.getZ(i) - pos.getZ(j)) < 1e-7;
-  const kept: number[] = [];
-  for (let i = 0; i < index.count; i += 3) {
-    const [u, v, w] = [index.getX(i), index.getX(i + 1), index.getX(i + 2)];
-    if (!same(u, v) && !same(v, w) && !same(w, u)) kept.push(u, v, w);
-  }
-  geo.setIndex(kept);
-  geo.scale(1, 1, zScale);
-  geo.computeVertexNormals();
-  return geo;
-}
-
-function curvedPlate(outline: readonly (readonly [number, number])[], thickness: number, z: number, bow = 0.006) {
-  const points = [...outline];
-  let area = 0;
-  for (let i = 0; i < points.length; i++) {
-    const a = points[i], b = points[(i + 1) % points.length];
-    area += a[0] * b[1] - b[0] * a[1];
-  }
-  if (area < 0) points.reverse();
-  const n = points.length;
-  const cx = points.reduce((sum, p) => sum + p[0], 0) / n;
-  const cy = points.reduce((sum, p) => sum + p[1], 0) / n;
-  const halfWidth = Math.max(...points.map((p) => Math.abs(p[0] - cx)), 1e-5);
-  const vertices: number[] = [];
-  for (const [x, y] of points) vertices.push(x, y, z + bow * (1 - ((x - cx) / halfWidth) ** 2));
-  vertices.push(cx, cy, z + bow);
-  const back = vertices.length / 3;
-  for (const [x, y] of points) vertices.push(x, y, z + bow * (1 - ((x - cx) / halfWidth) ** 2) - thickness);
-  vertices.push(cx, cy, z + bow - thickness);
-  const indices: number[] = [];
-  const backCenter = back + n;
-  for (let i = 0; i < n; i++) {
-    const next = (i + 1) % n;
-    indices.push(n, i, next, backCenter, back + next, back + i);
-    indices.push(i, back + i, back + next, i, back + next, next);
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute("position", new THREE.Float32BufferAttribute(vertices, 3));
-  geo.setIndex(indices);
-  geo.computeVertexNormals();
-  return geo;
-}
-
-type ShellRing = { y: number; rx: number; rz: number };
-
-function arcShell(profile: readonly ShellRing[], start: number, length: number, segments: number, thickness: number, zCenter = 0) {
-  const columns = segments + 1;
-  const surfaceSize = profile.length * columns;
-  const vertices: number[] = [];
-  const point = (ring: ShellRing, j: number, inner: boolean) => {
-    const theta = start + length * j / segments;
-    const rx = inner ? Math.max(0, ring.rx - thickness) : ring.rx;
-    const rz = inner ? Math.max(0, ring.rz - thickness) : ring.rz;
-    return [rx * Math.sin(theta), ring.y, zCenter + rz * Math.cos(theta)];
-  };
-  for (const inner of [false, true]) for (const ring of profile) {
-    for (let j = 0; j < columns; j++) vertices.push(...point(ring, j, inner));
-  }
-  const indices: number[] = [];
-  const outer = (i: number, j: number) => i * columns + j;
-  const inner = (i: number, j: number) => surfaceSize + i * columns + j;
-  const quad = (a: number, b: number, c: number, d: number) => indices.push(a, b, c, a, c, d);
-  for (let i = 0; i < profile.length - 1; i++) for (let j = 0; j < segments; j++) {
-    quad(outer(i, j), outer(i, j + 1), outer(i + 1, j + 1), outer(i + 1, j));
-    quad(inner(i, j + 1), inner(i, j), inner(i + 1, j), inner(i + 1, j + 1));
-  }
-  const last = profile.length - 1;
-  for (let j = 0; j < segments; j++) {
-    quad(outer(0, j + 1), outer(0, j), inner(0, j), inner(0, j + 1));
-    quad(outer(last, j), outer(last, j + 1), inner(last, j + 1), inner(last, j));
-  }
-  for (let i = 0; i < last; i++) {
-    quad(outer(i, 0), outer(i + 1, 0), inner(i + 1, 0), inner(i, 0));
-    quad(outer(i, segments), outer(i + 1, segments), inner(i + 1, segments), inner(i, segments));
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute("position", new THREE.Float32BufferAttribute(vertices, 3));
-  geo.setIndex(indices);
-  geo.computeVertexNormals();
-  return geo;
-}
-
+import { heroHead, heroMaterial, heroOutfit, type BeardStyle, type Features, type HeroHair, type Outfit } from "./hero-parts.ts";
+import { ell, cap, cyl, box, cone, rot, at, closedLathe, curvedPlate, arcShell, type ShellRing } from "./shapes.ts";
 /** Sky-coloured rim light for anything alive, so figures lift off the ground behind them. */
 export const rim = { color: { value: new THREE.Color(0xbfd4ee) }, power: { value: 0.55 } };
 const charMat = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -256,7 +145,7 @@ const ARM_COL: Record<ArmourStyle, { base: number; trim: number; accent: number 
 export type HumanLook = {
   skin: number;
   hair: number;
-  hairStyle: "tied" | "short" | "long" | "bald" | "hood";
+  hairStyle: HeroHair;
   shirt: number;
   coat: number;
   coatLong?: boolean;
@@ -283,6 +172,23 @@ export type HumanLook = {
   soldier?: SoldierKind;
   /** keep a copy of the armour pieces on the rig (`Rig.armour`), so another body can wear them */
   keepArmour?: boolean;
+  /** CHAR-HEROES: a playable character: the sculpted head, hero outfits and the PBR hero material (hero-parts.ts) */
+  heroic?: boolean;
+  /** a slighter, narrower-shouldered, wider-hipped build with a finer face */
+  form?: "lean";
+  /** a hero from the roster (heroes.ts): drawn as this body everywhere, never swapped for a shared model */
+  roster?: boolean;
+  features?: Features;
+  beardStyle?: BeardStyle;
+  outfit?: Outfit;
+  /** a cloak on a bone of its own (it sways); `hood` raises its hood when no helmet is worn */
+  cloak?: number;
+  hood?: boolean;
+  tabard?: number;
+  fur?: number;
+  sash?: number;
+  /** buckles, clasps and devices */
+  trim?: number;
 };
 
 /** The three soldier families of GX-D04. Looks live in `soldiers.ts`. */
@@ -292,6 +198,15 @@ export function buildHuman(look: HumanLook): Rig {
   const b = new RigBuilder();
   const f = look.frame ?? 1;
   const hs = look.headScale ?? 1;
+  const hero = !!look.heroic;
+  const lean = hero && look.form === "lean";
+  // hip width and shoulder set for the lean build
+  const hw = lean ? 1.1 : 1;
+  const sh = lean ? 0.9 : 1;
+  if (hero) {
+    const skinC = new THREE.Color(look.skin), hairC = new THREE.Color(look.hair);
+    b.infer = (c) => (c.equals(skinC) ? MK.skin : c.equals(hairC) ? MK.hair : null);
+  }
   b.bone("root", null, 0, 0, 0);
   b.bone("hips", "root", 0, 0.98, 0);
   b.bone("spine", "hips", 0, 0.12, 0);
@@ -299,7 +214,7 @@ export function buildHuman(look: HumanLook): Rig {
   b.bone("neck", "chest", 0, 0.2, 0);
   b.bone("head", "neck", 0, 0.08, 0);
   for (const [s, sx] of [["L", 1], ["R", -1]] as const) {
-    b.bone("shoulder" + s, "chest", sx * 0.19 * f, 0.13, 0);
+    b.bone("shoulder" + s, "chest", sx * 0.19 * f * sh, 0.13, 0);
     b.bone("arm" + s, "shoulder" + s, 0, 0, 0);
     b.bone("fore" + s, "arm" + s, 0, -0.29, 0);
     b.bone("hand" + s, "fore" + s, 0, -0.26, 0);
@@ -311,14 +226,15 @@ export function buildHuman(look: HumanLook): Rig {
     // whole figure floating 0.025 m at rest (leg chain 0.029 short).
     b.bone("foot" + s, "shin" + s, 0, -0.443, 0);
   }
+  if (hero && look.cloak != null) b.bone("cloak", "chest", 0, 0.2, -0.1);
   const coat = look.coat;
   const toy = look.face === "toy";
   // torso
-  b.part("hips", ell(0.17 * f, 0.13, 0.12, 0, 0.02, 0), look.trousers);
-  b.part("spine", ell(0.165 * f, 0.15, 0.115, 0, 0.08, 0.005), look.shirt);
-  b.part("chest", ell(0.205 * f, 0.18, 0.13, 0, 0.06, 0), coat);
-  b.part("chest", ell(0.11 * f, 0.07, 0.09, 0.12 * f, 0.13, 0), coat);
-  b.part("chest", ell(0.11 * f, 0.07, 0.09, -0.12 * f, 0.13, 0), coat);
+  b.part("hips", ell(0.17 * f * hw, 0.13, 0.12, 0, 0.02, 0), look.trousers);
+  b.part("spine", ell(0.165 * f * (lean ? 0.86 : 1), 0.15, 0.115, 0, 0.08, 0.005), look.shirt);
+  b.part("chest", ell(0.205 * f * sh, 0.18, 0.13, 0, 0.06, 0), coat);
+  b.part("chest", ell(0.11 * f * sh, 0.07, 0.09, 0.12 * f * sh, 0.13, 0), coat);
+  b.part("chest", ell(0.11 * f * sh, 0.07, 0.09, -0.12 * f * sh, 0.13, 0), coat);
   b.part("hips", cyl(look.coatLong ? 0.3 * f : 0.25 * f, 0.19 * f, look.coatLong ? 0.62 : 0.34, 0, look.coatLong ? -0.22 : -0.1, 0, 12, true), coat);
   b.part("spine", cyl(0.17 * f, 0.19 * f, 0.24, 0, 0.05, 0, 12, true), coat);
   b.part("hips", cyl(0.18 * f, 0.18 * f, 0.06, 0, 0.08, 0, 12), look.belt ?? 0x3c2a1c);
@@ -335,8 +251,10 @@ export function buildHuman(look: HumanLook): Rig {
   if (look.pin) b.part("chest", ell(0.022, 0.022, 0.012, 0.09, 0.12, 0.13), 0xb87333);
   if (look.cape != null) b.part("chest", rot(box(0.42 * f, 0.9, 0.03, 0, -0.38, -0.15), 0.08, 0, 0), look.cape);
   // neck and head
-  b.part("neck", cyl(0.05, 0.055, 0.12, 0, 0.04, 0, 8), look.skin);
+  b.part("neck", cyl(lean ? 0.043 : 0.05, lean ? 0.048 : 0.055, 0.12, 0, 0.04, 0, 8), look.skin);
   const H = 0.118 * hs;
+  if (hero) heroHead((bone, g, c, k) => b.part(bone, g, c, k), look, hs);
+  else {
   b.part("head", ell(H, H * 1.12, H * 1.05, 0, 0.11 * hs, 0.005), look.skin);
   b.part("head", ell(H * 0.75, H * 0.45, H * 0.7, 0, 0.03 * hs, 0.03), look.skin);
   if (!toy && look.face !== "skull") b.part("head", at(rot(cone(0.022 * hs, 0.06 * hs, 0, 0, 0, 5), Math.PI / 2, 0, 0), 0, 0.095 * hs, 0.125 * hs), look.skin);
@@ -429,17 +347,19 @@ export function buildHuman(look: HumanLook): Rig {
     }
   }
   if (look.beard) b.part("head", ell(0.08, 0.07, 0.06, 0, 0.03, 0.085), look.hair);
+  }
   // limbs
   for (const s of ["L", "R"]) {
     b.part("arm" + s, cap(0.058 * f, 0.2, 0, -0.14, 0), coat);
     b.part("fore" + s, cap(0.047 * f, 0.18, 0, -0.13, 0), toy ? coat : look.shirt);
     b.part("fore" + s, cyl(0.056 * f, 0.056 * f, 0.05, 0, -0.03, 0, 8), coat);
-    b.part("hand" + s, ell(0.042, 0.05, 0.03, 0, -0.04, 0.01, 8), toy ? 0xe4d7c3 : look.skin);
-    b.part("hand" + s, ell(0.036, 0.034, 0.026, 0, -0.085, 0.014, 8), toy ? 0xe4d7c3 : look.skin);
+    const hk = lean ? 0.9 : 1;
+    b.part("hand" + s, ell(0.042 * hk, 0.05 * hk, 0.03 * hk, 0, -0.04, 0.01, 8), toy ? 0xe4d7c3 : look.skin);
+    b.part("hand" + s, ell(0.036 * hk, 0.034 * hk, 0.026 * hk, 0, -0.085, 0.014, 8), toy ? 0xe4d7c3 : look.skin);
     b.part("hand" + s, rot(cap(0.013, 0.04, 0, 0, 0, 5), 0, 0, s === "L" ? -0.7 : 0.7).translate(s === "L" ? -0.04 : 0.04, -0.045, 0.02), toy ? 0xe4d7c3 : look.skin);
     b.part("shin" + s, cyl(0.074 * f, 0.07 * f, 0.035, 0, -0.185, 0, 10), new THREE.Color(look.boots).multiplyScalar(1.35).getHex());
     b.part("foot" + s, box(0.1, 0.022, 0.23, 0, -0.04, 0.05), new THREE.Color(look.boots).multiplyScalar(0.55).getHex());
-    b.part("thigh" + s, cap(0.078 * f, 0.3, 0, -0.22, 0), look.trousers);
+    b.part("thigh" + s, cap(0.078 * f * (lean ? 1.04 : 1), 0.3, 0, -0.22, 0), look.trousers, hero ? MK.wool : false);
     b.part("shin" + s, cap(0.06 * f, 0.18, 0, -0.14, 0), look.trousers);
     b.part("shin" + s, cyl(0.065 * f, 0.07 * f, 0.24, 0, -0.3, 0, 10), look.boots);
     b.part("foot" + s, ell(0.055, 0.045, 0.12, 0, 0.0, 0.05, 8), look.boots);
@@ -450,7 +370,7 @@ export function buildHuman(look: HumanLook): Rig {
     const dark = 0x2e1e14;
     const brass = 0xb08a4a;
     const cloth = new THREE.Color(coat).multiplyScalar(0.78).getHex();
-    if (!ar.chest) {
+    if (!ar.chest && !(hero && (look.outfit || look.cloak != null || look.fur != null))) {
       // a short shoulder mantle with a rolled collar and a clasp
       b.part("chest", cyl(0.13 * f, 0.26 * f, 0.15, 0, 0.115, -0.005, 12, true), cloth);
       b.part("chest", ell(0.12 * f, 0.045, 0.1, 0, 0.2, -0.02), cloth);
@@ -488,13 +408,15 @@ export function buildHuman(look: HumanLook): Rig {
       }
     }
   }
+  if (hero) heroOutfit((bone, g, c, k) => b.part(bone, g, c, k), look, f, hw, hs);
+  b.infer = null;
   const a0 = b.parts.length;
-  if (look.armour) armourParts(b, look.armour, f);
+  if (look.armour) armourParts(b, look.armour, f, hw);
   if (look.soldier) soldierParts(b, look.soldier, f, hs, look);
   // build() bakes the parts in place, so the kept copy is taken first
   const kept = look.keepArmour ? b.parts.slice(a0).map((p) => ({ bone: p.bone, geo: p.geo.clone(), color: p.color.clone(), metal: p.metal })) : undefined;
   const height = (look.height ?? 1.8) / 1.8;
-  const rig = b.build(charMat, 1.8 * height);
+  const rig = b.build(hero ? heroMaterial(rim.color, rim.power) : charMat, 1.8 * height);
   if (kept) {
     rig.armour = kept;
     rig.armourCode = JSON.stringify({
@@ -552,12 +474,13 @@ export function buildRealisticHuman(look: HumanLook): Rig {
     part.castShadow = true;
     low.add(part);
   }
-  lod.addLevel(low, 12);
+  // heroes (players, local and remote) hold their full body further out than a crowd of townsfolk
+  lod.addLevel(low, look.heroic ? 22 : 12);
   // far proxy: a 1.7 m box centred on the ground, not on the group origin
   // (was centred at 0, sinking 0.85 into the terrain at 28 m+)
   const far = new THREE.Mesh(new THREE.BoxGeometry(0.35, 1.7, 0.25), lowMat);
   far.position.y = 0.85;
-  lod.addLevel(far, 28);
+  lod.addLevel(far, look.heroic ? 40 : 28);
   lod.name = "human-lod";
   rig.group.add(lod);
   return rig;
@@ -569,7 +492,7 @@ export const SOLE_THICK = 0.012, SOLE_SHADE = 0.45;
 const SOLE_OUTLINE = [[-0.034, -0.021], [0.034, -0.021], [0.047, 0.06], [0.028, 0.146], [-0.028, 0.146], [-0.047, 0.06]] as const;
 
 /** Armour as rigid parts of the body mesh: each piece sits just outside what it covers. */
-function armourParts(b: RigBuilder, a: ArmourLook, f: number) {
+function armourParts(b: RigBuilder, a: ArmourLook, f: number, hw = 1) {
   const metalFor = (style: ArmourStyle) => style === "iron" || style === "steel" || style === "bk";
   const add = (bone: string, geo: THREE.BufferGeometry, color: THREE.ColorRepresentation, metal = false) => b.part(bone, geo, color, metal);
   const band = (bone: string, bottom: number, top: number, height: number, y: number, zScale: number, color: number, metal: boolean, segments = 10) => {
@@ -701,8 +624,8 @@ function armourParts(b: RigBuilder, a: ArmourLook, f: number) {
   if (a.legs) {
     const c = ARM_COL[a.legs], metal = metalFor(a.legs);
     const skirt = closedLathe([
-      [0, 0.13], [0.15 * f, 0.13], [0.18 * f, 0.08], [0.2 * f, -0.13],
-      [0.24 * f, -0.34], [0.3 * f, -0.58], [0, -0.58], [0, 0.08],
+      [0, 0.13], [0.15 * f * hw, 0.13], [0.18 * f * hw, 0.08], [0.2 * f * hw, -0.13],
+      [0.24 * f * hw, -0.34], [0.3 * f * hw, -0.58], [0, -0.58], [0, 0.08],
     ], 12, 0.78);
     add("hips", skirt, c.base, metal);
     for (const side of ["L", "R"]) {
@@ -1450,6 +1373,11 @@ export function poseHuman(p: Poser, pose: HumanPose, dt: number) {
   p.set("armR", armRx, armRy, armRz).set("foreR", foreR, 0, 0);
   p.set("thighL", -thighL, 0, 0.02).set("shinL", shinL, 0, 0).set("footL", footL, 0, 0);
   p.set("thighR", -thighR, 0, -0.02).set("shinR", shinR, 0, 0).set("footR", footR, 0, 0);
+  if (p.rig.bones.cloak) {
+    // CHAR-HEROES: the cloak trails with speed, lifts on a roll, lies flat when down, and stirs at rest
+    const flare = action === "dead" ? 0 : action === "dodge" ? 0.5 : 0.05 + run * 0.42 + amp * 0.14 + Math.sin(t * 2.1) * 0.02 * (1 + amp * 2);
+    p.set("cloak", Math.max(0, flare - lean * 0.7 - chestX * 0.6), Math.sin(t * 1.3 + phase * 0.5) * 0.05 * amp, Math.sin(phase) * 0.06 * amp - rootZ * 0.5);
+  }
   if (action !== "dodge" && action !== "dead" && action !== "cheer") {
     const { bones, rest } = p.rig;
     const hips = bones.hips;

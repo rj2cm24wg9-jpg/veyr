@@ -19,13 +19,10 @@ import { Glyph, IconDefs, ItemIcon } from "./ui/icons";
 import { Online, PlayerKey, copyText, hasJoinLink } from "./ui/Online";
 import { TitleBackdrop } from "./ui/TitleBackdrop";
 import { PaintedMap } from "./ui/PaintedMap";
-import { Realm } from "./net/realm";
+import { Realm, type CharacterJson } from "./net/realm";
+import { HeroPicker } from "./ui/HeroPicker";
+import { heroLook } from "./game/look";
 
-const SKINS = ["#f0d8c0", "#e2c0a0", "#c8a080", "#a07858", "#6e4a32"];
-const HAIRS = ["#2a2118", "#5a3a22", "#8a5a2a", "#b89a6a", "#9a3a22", "#d8d0c4"];
-const COATS = ["#7a6248", "#5e6b45", "#6a3b2a", "#3c4458", "#8a7a5a", "#2e2a26"];
-const STYLES = ["Tied", "Short", "Long", "Shaved"];
-const BODIES = ["Slight", "Average", "Broad"];
 
 const STATION_NAME: Record<string, string> = STATION_NAMES;
 
@@ -105,13 +102,16 @@ export default function App() {
   );
 }
 
-const DEFAULT_LOOK: Look = { body: 1, skin: 1, hair: 0, hairColor: 1, coat: 0, beard: 0 };
+// CHAR-HEROES: a new character starts on the first hero of the roster
+const DEFAULT_LOOK: Look = heroLook(0);
 
 function Screens({ api, hud }: { api: GameApi; hud: Hud }) {
   // a ?join=CODE link opens straight into online play
   const [screen, setScreen] = useState<"main" | "solo" | "settings" | "online">(() => (hasJoinLink() ? "online" : "main"));
   const [creating, setCreating] = useState<"solo" | "online">("online");
   const [createErr, setCreateErr] = useState("");
+  /** CHAR-HEROES: the character whose appearance the picker is changing; null when making a new one */
+  const [editing, setEditing] = useState<CharacterJson | null>(null);
   // M5: Escape backs out of menu screens. The game's window key handler
   // treats Escape as "close", which is a no-op on the title / character
   // screens, so the menu stack handles it here instead. Skipped while typing
@@ -122,6 +122,7 @@ function Screens({ api, hud }: { api: GameApi; hud: Hud }) {
       if (/^(INPUT|SELECT|TEXTAREA)$/.test((e.target as HTMLElement)?.tagName)) return;
       if (hud.mode === "create") {
         api.toTitle();
+        setEditing(null);
         setScreen(creating);
       } else if ((hud.mode === "title" || hud.mode === "select") && screen !== "main") {
         if (hud.mode === "select") api.toTitle();
@@ -157,6 +158,7 @@ function Screens({ api, hud }: { api: GameApi; hud: Hud }) {
     const onPop = () => {
       if (hud.mode === "create") {
         api.toTitle();
+        setEditing(null);
         setScreen(creating);
       } else {
         if (hud.mode === "select") api.toTitle();
@@ -186,20 +188,57 @@ function Screens({ api, hud }: { api: GameApi; hud: Hud }) {
             newCharacter={() => {
               setCreating(screen);
               setCreateErr("");
+              setEditing(null);
               api.create(DEFAULT_LOOK);
+            }}
+            editLook={(c) => {
+              setCreating(screen);
+              setCreateErr("");
+              setEditing(c);
+              api.create(c.look, c.items);
             }}
           />
         )}
       </>
     );
   }
+  if (hud.mode === "create" && editing)
+    return (
+      <HeroPicker
+        key={"edit-" + editing.id}
+        api={api}
+        mode="edit"
+        initial={editing.look}
+        items={editing.items}
+        charName={editing.name}
+        error={createErr}
+        back={() => {
+          api.toTitle();
+          setEditing(null);
+          setScreen(creating);
+        }}
+        onConfirm={async (_name, look) => {
+          try {
+            const realm = creating === "solo" ? await Realm.openSolo() : await Realm.open();
+            if (!realm) throw new Error("Online play is not set up on this build.");
+            // the look only: level, items, equipment and quests stay as they are (vm_set_look)
+            await realm.setLook(editing.id, look);
+            api.toTitle();
+            setEditing(null);
+            setScreen(creating);
+          } catch (e) {
+            setCreateErr(String((e as Error)?.message ?? e));
+          }
+        }}
+      />
+    );
   if (hud.mode === "create")
     return (
-      <Creator
+      <HeroPicker
+        key="new"
         api={api}
-        title="A new character"
-        sub="Your character travels with you between worlds: gear, health and progress."
-        confirm="Create"
+        mode="new"
+        initial={DEFAULT_LOOK}
         error={createErr}
         back={() => {
           api.toTitle();
@@ -372,109 +411,6 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
           <button onClick={() => api.perfLog(60)}>Record 60 s</button>
         </div>
         <p>Shows frame times and renderer counts. Record saves a file of one sample a second.</p>
-      </div>
-    </div>
-  );
-}
-
-function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "No class, no mark. The seals do not know you.", confirm = "Wake in Hearthfen", error = "" }: {
-  api: GameApi; back: () => void; onConfirm: (name: string, look: Look) => void | Promise<void>; title?: string; sub?: string; confirm?: string; error?: string;
-}) {
-  const [name, setName] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [localErr, setLocalErr] = useState("");
-  const [look, setLook] = useState<Look>({ body: 1, skin: 1, hair: 0, hairColor: 1, coat: 0, beard: 0 });
-  const set = (p: Partial<Look>) => {
-    const next = { ...look, ...p };
-    setLook(next);
-    api.preview(next);
-  };
-  return (
-    <div className="vm-creator">
-      <div className="vm-creator-panel vm-scroll">
-        <h2>{title}</h2>
-        <p className="vm-sub">{sub}</p>
-        <div className="vm-field">
-          <label>Name</label>
-          <input value={name} maxLength={18} placeholder="Name your character" onChange={(e) => setName(e.target.value)} />
-        </div>
-        <div className="vm-field">
-          <label>Build</label>
-          <div className="vm-seg">
-            {BODIES.map((b, i) => (
-              <button key={b} className={look.body === i ? "on" : ""} onClick={() => set({ body: i as 0 | 1 | 2 })}>
-                {b}
-              </button>
-            ))}
-          </div>
-        </div>
-        <div className="vm-field">
-          <label>Skin</label>
-          <div className="vm-swatches">
-            {SKINS.map((c, i) => (
-              <button key={c} className={look.skin === i ? "on" : ""} style={{ background: c }} onClick={() => set({ skin: i })} aria-label={"skin " + i} />
-            ))}
-          </div>
-        </div>
-        <div className="vm-field">
-          <label>Hair</label>
-          <div className="vm-seg">
-            {STYLES.map((s, i) => (
-              <button key={s} className={look.hair === i ? "on" : ""} onClick={() => set({ hair: i as 0 | 1 | 2 | 3 })}>
-                {s}
-              </button>
-            ))}
-          </div>
-          <div className="vm-swatches">
-            {HAIRS.map((c, i) => (
-              <button key={c} className={look.hairColor === i ? "on" : ""} style={{ background: c }} onClick={() => set({ hairColor: i })} aria-label={"hair colour " + i} />
-            ))}
-          </div>
-        </div>
-        <div className="vm-field">
-          <label>Beard</label>
-          <div className="vm-seg">
-            <button className={look.beard === 0 ? "on" : ""} onClick={() => set({ beard: 0 })}>
-              Clean-shaven
-            </button>
-            <button className={look.beard === 1 ? "on" : ""} onClick={() => set({ beard: 1 })}>
-              Bearded
-            </button>
-          </div>
-        </div>
-        <div className="vm-field">
-          <label>Coat</label>
-          <div className="vm-swatches">
-            {COATS.map((c, i) => (
-              <button key={c} className={look.coat === i ? "on" : ""} style={{ background: c }} onClick={() => set({ coat: i })} aria-label={"coat " + i} />
-            ))}
-          </div>
-        </div>
-        <div className="vm-creator-actions">
-          <button className="vm-mbtn" onClick={back}>
-            Back
-          </button>
-          <button
-            className="vm-mbtn primary"
-            disabled={busy || !name.trim()}
-            onClick={async () => {
-              if (!name.trim()) {
-                setLocalErr("Give your character a name.");
-                return;
-              }
-              setLocalErr("");
-              setBusy(true);
-              try {
-                await onConfirm(name, look);
-              } finally {
-                setBusy(false);
-              }
-            }}
-          >
-            {busy ? "…" : confirm}
-          </button>
-        </div>
-        {(error || localErr) && <p className="vm-err">{error || localErr}</p>}
       </div>
     </div>
   );

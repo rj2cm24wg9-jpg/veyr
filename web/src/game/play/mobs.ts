@@ -415,6 +415,31 @@ function rabbitBody(): THREE.Group {
   return g;
 }
 
+/**
+ * PERF (Low tier): a rabbit was 15 meshes, so a meadow of them cost more draw calls than a village. Each moving
+ * part (the body, the head, each ear) becomes one vertex-coloured mesh on the foe's own material: 4 draws, and it
+ * now flashes when struck and its material is freed with it.
+ */
+function mergeParts(pivot: THREE.Object3D, mat: THREE.Material) {
+  const kids = pivot.children.filter((o) => (o as THREE.Mesh).isMesh) as THREE.Mesh[];
+  if (!kids.length) return;
+  const tmp = new THREE.Group();
+  for (const k of kids) tmp.add(k); // add() takes each out of the pivot and keeps its local transform
+  const merged = flatten(tmp, mat);
+  merged.castShadow = true;
+  pivot.add(merged);
+  for (const k of kids) {
+    k.geometry.dispose();
+    (k.material as THREE.Material).dispose();
+  }
+}
+function mergedRabbit(mat: THREE.Material) {
+  const g = rabbitBody();
+  for (const name of ["earL", "earR", "head"]) mergeParts(g.getObjectByName(name)!, mat);
+  mergeParts(g, mat);
+  return g;
+}
+
 function makeRig(kind: MobKind, seed: number): { rig: Rig; mat: THREE.MeshLambertMaterial; mouse?: THREE.Group; rabbit?: boolean } {
   const mat = characterMaterial.clone() as THREE.MeshLambertMaterial;
   let rig: Rig;
@@ -431,7 +456,7 @@ function makeRig(kind: MobKind, seed: number): { rig: Rig; mat: THREE.MeshLamber
     rig = buildHuman({ skin: 0x6e7a4e, hair: 0x2a2018, hairStyle: "bald", shirt: 0x4a3a30, coat: 0x5a4636, trousers: 0x3a3024, boots: 0x2a2420, ears: "goblin", headScale: 1.3, height: 1.85, frame: 1.25, hat: "redcap", belt: 0x2a1a10 });
   else if (kind === "soldier")
     rig = buildHuman({ skin: 0xe4d7c3, hair: 0x1c1916, hairStyle: "bald", shirt: 0xe4d7c3, coat: 0x8e2f2f, trousers: 0x2a2c3a, boots: 0x1c1916, face: "toy", hat: "bearskin", height: 1.35, frame: 0.95, belt: 0xe4d7c3 });
-  else if (kind === "rabbit") return { rig: critterRig(rabbitBody(), 0.45), mat, mouse: undefined, rabbit: true };
+  else if (kind === "rabbit") return { rig: critterRig(mergedRabbit(mat), 0.45), mat, mouse: undefined, rabbit: true };
   else if (kind !== "mouse") rig = buildNew(kind);
   else {
     const g = new THREE.Group();

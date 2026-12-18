@@ -2,8 +2,9 @@
  * NPC-03: what Hearthfen's people say about the bosses you have put down, and what anyone says about a boss's
  * weapon in your hand (Docs/design/QUEST_NARRATIVE_AND_PROGRESSION_MAP.md §4, "Reactivity rules").
  *
- * Harrenvale, the Mire and the Wasteland already carry their own `after` lines in their NPC defs; this table is
- * for the village they all set out from, whose people had nothing new to say however far you went.
+ * Harrenvale, the Mire and the Wasteland carry one `after` line each in their NPC defs. BOSS_NEWS is for the
+ * village they all set out from; ROAD_NEWS (NPC-04) gives the named people along the road a line for each later
+ * boss their own `after` line does not cover.
  */
 
 /** Boss flags in the order the campaign reaches them; a villager talks about the latest one that is set. */
@@ -57,12 +58,39 @@ export const BOSS_NEWS: Record<string, Partial<Record<BossFlag, string>>> = {
 };
 
 /** The latest boss this villager has something to say about, or null. */
+/**
+ * NPC-04: the named people along the road (§4 "NPC arcs"). Each already says one thing after one boss (`after` in
+ * kingdom_npcs.ts / mire_npcs.ts); these are the bosses that come after. Caldus and Tanic are left to the quest
+ * line that owns them.
+ */
+export const ROAD_NEWS: Record<string, Partial<Record<BossFlag, string>>> = {
+  voss: {
+    boe: "The north gate log says no dogs last night. First blank line in that column since I took the post.",
+    grave_king: "I've closed the Wasteland page. Not struck out. Closed. There's a difference, and I'll thank you to know it.",
+  },
+  elspeth: {
+    finlay: "They say the Black Knight's banners are down. Boe never liked flags. He'd bark at them till they stopped moving.",
+    grave_king: "The dead are lying still, they say. I hope he is too. Somewhere warm, with the bell where he can hear it.",
+  },
+  holt: {
+    boe: "Somebody brought in a link of red collar to mend. I wouldn't touch it. Not yet.",
+    grave_king: "No grave dust in the bellows any more. The forge burns cleaner. Maren would have laughed at that.",
+  },
+  phem: {
+    grave_king: "The bells can rest. I can't. Forty years of ringing doesn't stop because the dead do.",
+  },
+  liss: {
+    grave_king: "Salt on the wind from the south-west. First time in years. Good for trade, bad for eels.",
+  },
+};
+
+/** The line for the latest boss down, if this speaker has one for that boss; older news is not brought up. */
 export function latestBossNews(id: string, done: (flag: BossFlag) => boolean): { flag: BossFlag; line: string } | null {
-  const table = BOSS_NEWS[id] ?? (/^v\d+$/.test(id) ? BOSS_NEWS.villager : undefined);
+  const table = BOSS_NEWS[id] ?? ROAD_NEWS[id] ?? (/^v\d+$/.test(id) ? BOSS_NEWS.villager : undefined);
   if (!table) return null;
   for (let i = BOSS_ORDER.length - 1; i >= 0; i--) {
     const flag = BOSS_ORDER[i];
-    if (done(flag) && table[flag]) return { flag, line: table[flag]! };
+    if (done(flag)) return table[flag] ? { flag, line: table[flag]! } : null;
   }
   return null;
 }

@@ -40,6 +40,7 @@ export const BEASTS: Record<string, Beast> = {
   boss_boe: { name: "Boe, the Collared Hound", where: "The Kennels", lore: "He wags. The collar glows.", boss: true },
   boss_bram: { name: "Bram, Warden of the Giant Forest", where: "The Giant Forest", lore: "The trees lean in. He was a man once.", boss: true },
   boss_finlay: { name: "Finlay, Captain of the March", where: "The Black Keep", lore: "He is already here. He is furious you are late.", boss: true },
+  boss_stevie: { name: "Stevie, Lord of Burger Land", where: "Burger Land", lore: "He was only flipping burgers. Then you walked in.", boss: true },
   boss_grave_king: { name: "The Grave King", where: "The Dead Citadel", lore: "The court kneels. The femurs creak. He stands.", boss: true },
 };
 
@@ -121,8 +122,8 @@ export const DEEDS: Deed[] = [
   { id: "kingslayer", name: "Kingslayer", text: "Defeat the Grave King.", ok: (x) => !!x.c.k.boss_grave_king },
   { id: "scholar", name: "Scholar of Teeth", text: "Fill 15 bestiary pages.", ok: (x) => Object.keys(x.c.k).length >= 15 },
   { id: "naturalist", name: "Naturalist", text: "Fill every bestiary page.", ok: (x) => Object.keys(BEASTS).every((k) => !!x.c.k[k]) },
-  { id: "wanderer", name: "Wanderer", text: "Walk 5 different lands.", ok: (x) => x.c.z.filter((z) => z !== "mine").length >= 5 },
-  { id: "cartographer", name: "Cartographer", text: "Walk every land.", ok: (x) => x.c.z.filter((z) => z !== "mine").length >= 9 },
+  { id: "wanderer", name: "Wanderer", text: "Walk 5 different lands.", ok: (x) => x.c.z.filter((z) => z !== "mine" && z !== "burger").length >= 5 },
+  { id: "cartographer", name: "Cartographer", text: "Walk every land.", ok: (x) => x.c.z.filter((z) => z !== "mine" && z !== "burger").length >= 9 },
   { id: "pilgrim", name: "Pilgrim", text: "Rest at 4 shrines.", ok: (x) => x.shrines >= 4 },
   { id: "smith", name: "Maker", text: "Craft 10 things.", ok: (x) => x.c.crafts >= 10 },
   { id: "artisan", name: "Artisan", text: "Craft 40 things.", ok: (x) => x.c.crafts >= 40 },

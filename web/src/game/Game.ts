@@ -12,7 +12,7 @@ import { DAGGER, QUICKSTEP, daggerDuration, openingMul } from "./systems/combat/
 import { GUARD_BREAK_STAGGER, guardBroken, openRiposte, riposteFor } from "./systems/combat/riposte";
 import { attackDuration, attackOf, attackStamina } from "./systems/combat/movesets";
 import { axeAttack, axeDuration } from "./systems/combat/axe";
-import { bowAttack } from "./systems/combat/bow";
+import { ARROW_SPEED, arrowFlight, arrowTargets, bowAttack } from "./systems/combat/bow";
 import { finishDamage, finishIframe, finishable } from "./systems/combat/finisher";
 import { altAfterEquip, rollAllowed, swapPlan, swapping } from "./systems/combat/weapon-swap";
 import { hardPoise, isUnaware, openingMulFor } from "./systems/combat/crit-backstab";
@@ -3998,6 +3998,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     for (const [id, b] of zones) b.root.visible = id === z;
     if (playerRig) zoneRoot(z).add(playerRig.group);
     for (const p of bolts) p.life = 0;
+    for (const a of arrows) a.left = a.stick = 0;
     if (online) {
       online.room.setZone(z);
       if (online.sa) {
@@ -4458,13 +4459,31 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
       return onMobHit(m, marked(d, m.kind, heavy), heavy);
     };
-    for (const m of mobs) if (m.alive && m.zone === P.zone) tryHit(m.x, m.z, m.cfg.radius, (d) => foeBlow(m, d), opening(m), m.key || m.kind, m, m.cfg.height);
+    // ARCHERY-02: a bow's shot lands only on the foes its arrow reaches (systems/combat/bow.ts arrowTargets);
+    // every other weapon strikes all it reaches, as before
+    const inLine: { d: number; x: number; z: number; go: () => void }[] = [];
+    const strike = (x: number, z: number, r: number, go: () => void) => {
+      if (!bwDef) return go();
+      const d = Math.hypot(x - P.x, z - P.z);
+      if (d > reach + r) return;
+      const ang = Math.abs(Math.atan2(Math.sin(Math.atan2(x - P.x, z - P.z) - P.yaw), Math.cos(Math.atan2(x - P.x, z - P.z) - P.yaw)));
+      if (ang > arc && d > r + 0.4) return;
+      inLine.push({ d: Math.max(0, d - r), x, z, go });
+    };
+    for (const m of mobs) if (m.alive && m.zone === P.zone) strike(m.x, m.z, m.cfg.radius, () => tryHit(m.x, m.z, m.cfg.radius, (d) => foeBlow(m, d), opening(m), m.key || m.kind, m, m.cfg.height));
     const zb = zoneBoss();
     if (zb) {
-      if (zb.fighting) tryHit(zb.x, zb.z, 1.1, (d) => bossHit(zb, marked(d, "boss_" + zb.def.id, heavy), heavy, false), false, "boss_" + zb.def.id, zb, 1.8);
-      for (const m of zb.adds) if (m.alive) tryHit(m.x, m.z, m.cfg.radius, (d) => foeBlow(m, d), opening(m), m.key || m.kind, m, m.cfg.height);
+      if (zb.fighting) strike(zb.x, zb.z, 1.1, () => tryHit(zb.x, zb.z, 1.1, (d) => bossHit(zb, marked(d, "boss_" + zb.def.id, heavy), heavy, false), false, "boss_" + zb.def.id, zb, 1.8));
+      for (const m of zb.adds) if (m.alive) strike(m.x, m.z, m.cfg.radius, () => tryHit(m.x, m.z, m.cfg.radius, (d) => foeBlow(m, d), opening(m), m.key || m.kind, m, m.cfg.height));
     }
-    flashes.arc(ax, P.y + 1.15, az, P.yaw, reach * 0.8, P.action === "light3" || heavy, w.id === "wpn_cookie_blade" ? 0xffb0a0 : 0xffe6b8, P.action === "light2");
+    if (bwDef) {
+      const struck = arrowTargets(inLine, swingSlot);
+      for (const t of struck) t.go();
+      const last = struck[struck.length - 1];
+      looseArrow(last ? Math.hypot(last.x - P.x, last.z - P.z) : reach);
+    }
+    // a bow shows its arrow in flight (looseArrow), not a blade's swing
+    if (!bwDef) flashes.arc(ax, P.y + 1.15, az, P.yaw, reach * 0.8, P.action === "light3" || heavy, w.id === "wpn_cookie_blade" ? 0xffb0a0 : 0xffe6b8, P.action === "light2");
     if (hits) {
       if (rush) tech.spendRush();
       // (assigned inside tryHit, which the compiler cannot see through)
@@ -4640,6 +4659,50 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     elementsVisuals.cast("Fireball", from, from.clone().add(new THREE.Vector3(fx, 0, fz).multiplyScalar(3.5)));
     bolts.push({ x: from.x, y: from.y, z: from.z, vx: fx * 19, vz: fz * 19, life: 0.9, zone: P.zone, dmg: emberDamage(tm.ember, mainWeapon().id) });
     if (tech.cast(playTime)) floater("Kindled", P.x, P.y + 2.6, P.z, "fire");
+  }
+
+  // ARCHERY-02: the arrow a bow looses (Quaternius arrow from the asset library, tip at the origin along +Z).
+  // Purely what you see: the shot's damage has already landed in resolveSwing.
+  const arrows: { mesh: THREE.Object3D; dx: number; dz: number; left: number; stick: number }[] = [];
+  let arrowTpl: Promise<THREE.Object3D> | null = null;
+  function looseArrow(dist: number) {
+    const fx = Math.sin(P.yaw);
+    const fz = Math.cos(P.yaw);
+    const x = P.x + fx * 0.6;
+    const y = P.y + 1.35;
+    const z = P.z + fz * 0.6;
+    const yaw = P.yaw;
+    const zone = P.zone;
+    arrowTpl ??= loadModel(weapons01Url("shared_weapon_arrow_plain.glb")).then((g) => g.scene);
+    void arrowTpl.then((tpl) => {
+      if (P.zone !== zone) return;
+      let a = arrows.find((e) => e.left <= 0 && e.stick <= 0);
+      if (!a) {
+        const mesh = tag(tpl.clone(true), "fx");
+        scene.add(mesh);
+        a = { mesh, dx: 0, dz: 0, left: 0, stick: 0 };
+        arrows.push(a);
+      }
+      a.mesh.position.set(x, y, z);
+      a.mesh.rotation.set(0, yaw, 0);
+      a.mesh.visible = true;
+      a.dx = Math.sin(yaw);
+      a.dz = Math.cos(yaw);
+      a.left = arrowFlight(Math.max(0, dist - 0.6));
+      a.stick = 0.35;
+    }, () => {});
+  }
+
+  function updateArrows(dt: number) {
+    for (const a of arrows) {
+      if (a.left > 0) {
+        const t = Math.min(dt, a.left);
+        a.left -= t;
+        a.mesh.position.x += a.dx * ARROW_SPEED * t;
+        a.mesh.position.z += a.dz * ARROW_SPEED * t;
+      } else if (a.stick > 0) a.stick -= dt;
+      a.mesh.visible = a.left > 0 || a.stick > 0;
+    }
   }
 
   function updateBolts(dt: number) {
@@ -6544,6 +6607,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         nanCheck("mobs");
         tendCarcasses();
         updateBolts(dt);
+        updateArrows(dt);
         updateHazards(dt);
         if (bossLine && performance.now() - bossLine.at > 4200) bossLine = null;
         updateLockRing();
@@ -8824,6 +8888,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     /** the sky as drawn now: each part 0..1, its one-word label, and how many drops are on screen */
     weather: () => ({ mode: requestedWeather, label: wxLabel, hour, sky: env.sky, ...wx, drawn: weather.drawn(), wind: shared.wind.value, windK: wx.wind }),
     combatLog: () => combatLog.slice(),
+    /** ARCHERY-02: arrows now in the air or stuck where they struck */
+    arrows: () => arrows.filter((a) => a.mesh.visible).map((a) => ({ x: a.mesh.position.x, z: a.mesh.position.z, flying: a.left > 0 })),
     fixed: () => ({ fixed: FIXED, hold: HOLD, simMs }),
     /** with ?fixed=1&hold=1: run exactly n simulation frames, then stand still again */
     step: (n: number) => new Promise<void>((res) => (HOLD ? ((stepLeft = Math.max(1, Math.floor(n))), (stepDone = res)) : res())),

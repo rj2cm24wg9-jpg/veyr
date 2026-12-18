@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
-import { batchNodes, grassGeo, prep, Scatter } from "./kit.ts";
+import { batchNodes, ChunkBatch, grassGeo, prep, Scatter } from "./kit.ts";
+import { setLowTierModels } from "./lowTier.ts";
 
 // one chunk (size 64) centred at (32, 32) holding 10 instances
 function build() {
@@ -104,4 +105,30 @@ test("PERF-07: batchNodes draws every prop from one mesh and follows each holder
   holders[0].visible = false;
   holders[0].updateMatrixWorld(true);
   assert.equal(batch.getVisibleAt(0), false);
+});
+
+test("PERF-08: on Low a ChunkBatch key draws from one BatchedMesh and culls chunk by chunk", () => {
+  setLowTierModels(() => true);
+  try {
+    const cb = new ChunkBatch(64, 180);
+    const mat = new THREE.MeshLambertMaterial();
+    const near = new THREE.BoxGeometry(1, 1, 1);
+    const far = new THREE.BoxGeometry(0.5, 0.5, 0.5);
+    cb.add("leaf", mat, near, 10, 0, 10, 0, 1, 1, false, undefined, far);
+    cb.add("leaf", mat, near, 300, 0, 10, 0, 1, 1, false, undefined, far);
+    const root = new THREE.Group();
+    cb.build(root);
+    assert.equal(root.children.length, 1);
+    const batch = root.children[0] as THREE.BatchedMesh;
+    assert.ok(batch.isBatchedMesh);
+    assert.equal(batch.instanceCount, 4); // near and far for each of the two chunks
+    cb.cull(10, 10);
+    // the player's chunk draws near, the chunk ~290 m away is out of range
+    assert.deepEqual([0, 1, 2, 3].map((i) => batch.getVisibleAt(i)), [true, false, false, false]);
+    cb.cull(200, 10);
+    // now both chunks are past the near limit and in range: far twins only
+    assert.deepEqual([0, 1, 2, 3].map((i) => batch.getVisibleAt(i)), [false, true, false, true]);
+  } finally {
+    setLowTierModels(() => false);
+  }
 });

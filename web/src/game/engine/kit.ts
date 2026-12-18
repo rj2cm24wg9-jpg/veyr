@@ -270,6 +270,7 @@ export class ChunkBatch implements Cullable {
     }
   }
   build(parent: THREE.Object3D) {
+    if (lowTier()) return this.buildBatched(parent);
     for (const b of this.buckets.values()) {
       const g = mergeGeometries(b.geos, false);
       if (!g) continue;
@@ -299,8 +300,66 @@ export class ChunkBatch implements Cullable {
     }
     this.buckets.clear();
   }
+  /**
+   * PERF-08 (Low): every chunk of one key and material, near and far, lives in a single BatchedMesh, so a
+   * whole forest bucket costs one draw instead of one per chunk. Culling flips per-chunk visibility in the
+   * batch; the geometry is the same as the per-chunk meshes, baked in world space (identity matrices).
+   */
+  private buildBatched(parent: THREE.Object3D) {
+    type Part = { geo: THREE.BufferGeometry; cx: number; cz: number; role: "near" | "far" | "only" };
+    const groups = new Map<string, { key: string; mat: THREE.Material; shadow: boolean; parts: Part[] }>();
+    for (const b of this.buckets.values()) {
+      const g = mergeGeometries(b.geos, false);
+      if (!g) continue;
+      let fg: THREE.BufferGeometry | null = null;
+      if (b.hasLod && b.farGeos.length) fg = mergeGeometries(b.farGeos, false);
+      const sig = Object.keys(g.attributes).sort().join(",");
+      const gk = b.key + "|" + b.mat.uuid + "|" + sig;
+      let grp = groups.get(gk);
+      if (!grp) groups.set(gk, (grp = { key: b.key, mat: b.mat, shadow: false, parts: [] }));
+      grp.shadow ||= b.shadow;
+      grp.parts.push({ geo: g, cx: b.cx, cz: b.cz, role: fg ? "near" : "only" });
+      if (fg) {
+        if (Object.keys(fg.attributes).sort().join(",") === sig) grp.parts.push({ geo: fg, cx: b.cx, cz: b.cz, role: "far" });
+        else grp.parts[grp.parts.length - 1].role = "only";
+      }
+    }
+    for (const grp of groups.values()) {
+      let verts = 0;
+      let idx = 0;
+      for (const p of grp.parts) {
+        verts += p.geo.getAttribute("position").count;
+        idx += p.geo.index ? p.geo.index.count : p.geo.getAttribute("position").count;
+      }
+      const batch = new THREE.BatchedMesh(grp.parts.length, verts, idx, grp.mat);
+      batch.castShadow = grp.shadow;
+      batch.receiveShadow = true;
+      batch.name = grp.key;
+      tag(batch, this.cat);
+      const ids = grp.parts.map((p) => {
+        const id = batch.addInstance(batch.addGeometry(p.geo));
+        p.geo.dispose();
+        // as the per-chunk meshes start: near drawn, far twin hidden until the first cull
+        batch.setVisibleAt(id, p.role !== "far");
+        return id;
+      });
+      parent.add(batch);
+      grp.parts.forEach((p, i) => this.slots.push({ batch, id: ids[i], cx: p.cx, cz: p.cz, role: p.role, shown: p.role !== "far" }));
+    }
+    this.buckets.clear();
+  }
+  private slots: { batch: THREE.BatchedMesh; id: number; cx: number; cz: number; role: "near" | "far" | "only"; shown: boolean }[] = [];
   cull(px: number, pz: number, dist = this.maxDist) {
     const lim = dist + this.chunk * 0.75;
+    for (const sl of this.slots) {
+      const d = Math.hypot(sl.cx - px, sl.cz - pz);
+      const inRange = d < lim;
+      const show = sl.role === "only" ? inRange : sl.role === "near" ? inRange && d < this.lodNear : inRange && d >= this.lodNear;
+      if (show !== sl.shown) {
+        sl.shown = show;
+        sl.batch.setVisibleAt(sl.id, show);
+      }
+    }
     for (const m of this.meshes) {
       const d = Math.hypot(m.cx - px, m.cz - pz);
       const inRange = d < lim;

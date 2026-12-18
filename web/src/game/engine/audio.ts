@@ -132,6 +132,63 @@ export class Audio {
     for (const e of ["pointerdown", "keydown", "touchend"]) window.addEventListener(e, wake, true);
   }
 
+  /** STEVIE-04: recorded boss lines (/audio/vo/<name>), fetched once */
+  private voBufs = new Map<string, Promise<AudioBuffer | null>>();
+  private voSrc: AudioBufferSourceNode | null = null;
+
+  private voBuffer(vo: string): Promise<AudioBuffer | null> {
+    if (!this.samples) return Promise.resolve(null);
+    let p = this.voBufs.get(vo);
+    if (!p) {
+      p = this.samples.fetchBuffer(`/audio/vo/${vo}`);
+      this.voBufs.set(vo, p);
+    }
+    return p;
+  }
+
+  /** Fetch a recorded line ahead of the moment it is needed (a cutscene about to start). */
+  preloadVoice(vo: string) {
+    void this.voBuffer(vo);
+  }
+
+  /**
+   * Play a recorded line through the effects bus, cutting off any line still playing. Resolves to its
+   * length in seconds once it starts, or 0 when it cannot play (no sound yet, muted, or the file failed).
+   */
+  async voice(vo: string, vol = 1): Promise<number> {
+    if (!this.ctx || this.muted || !this.enabled) return 0;
+    const buf = await this.voBuffer(vo);
+    if (!buf || !this.ctx || this.muted) return 0;
+    this.stopVoice();
+    const c = this.ctx;
+    const src = c.createBufferSource();
+    src.buffer = buf;
+    const g = c.createGain();
+    g.gain.value = vol;
+    src.connect(g).connect(this.sfx);
+    src.onended = () => {
+      if (this.voSrc === src) this.voSrc = null;
+    };
+    src.start();
+    this.voSrc = src;
+    return buf.duration;
+  }
+
+  /** Stop a recorded line (a skipped cutscene). */
+  stopVoice() {
+    try {
+      this.voSrc?.stop();
+    } catch {
+      // already stopped
+    }
+    this.voSrc = null;
+  }
+
+  /** true while a recorded line is playing */
+  get voicing() {
+    return !!this.voSrc;
+  }
+
   unlock() {
     if (!this.ctx) {
       const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;

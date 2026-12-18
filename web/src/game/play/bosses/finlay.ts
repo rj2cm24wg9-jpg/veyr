@@ -7,6 +7,7 @@ import type { Decal } from "../../engine/fx";
 import { Poser, buildHuman, characterMaterial, rimmed, poseHuman, type HumanAction, type HumanLook, type Rig } from "../../engine/rig";
 import { BOSSES, type BossDef } from "../../data/bosses.ts";
 import { BossPoise, Pressure } from "../../data/bosstune.ts";
+import { GRIDDLE, greaseLine, pattySpots } from "../../data/griddle.ts";
 import { Flinch } from "../../systems/combat/react";
 import { ff } from "../../../ui/flags";
 import { ThreatTable } from "../../systems/net/events";
@@ -29,18 +30,22 @@ import { weaponModel } from "../weapons";
 type St =
   | "dormant" | "intro" | "stalk" | "tell" | "swing" | "guard" | "riptell" | "ripost"
   | "lungetell" | "lunge" | "leaptell" | "leap" | "slam" | "recover" | "evade"
-  | "helm" | "rite" | "weak" | "stagger" | "hurt" | "dying" | "dead";
+  | "helm" | "rite" | "weak" | "stagger" | "hurt" | "dying" | "dead"
+  // the griddle kit (Stevie): patties, a grease-fire wave, the flambé spin and his rage
+  | "fliptell" | "flip" | "greasetell" | "grease" | "spintell" | "spin" | "rage";
 
 /** Network order of Finlay.st. */
 const STATES: St[] = [
   "dormant", "intro", "stalk", "tell", "swing", "guard", "riptell", "ripost",
   "lungetell", "lunge", "leaptell", "leap", "slam", "recover", "evade",
   "helm", "rite", "weak", "stagger", "hurt", "dying", "dead",
+  // appended, so older indices keep their meaning on the wire
+  "fliptell", "flip", "greasetell", "grease", "spintell", "spin", "rage",
 ];
 /** States that draw a ground telegraph (the leap keeps its landing circle while airborne). */
-const TELLS: St[] = ["tell", "riptell", "lungetell", "leaptell", "leap"];
+const TELLS: St[] = ["tell", "riptell", "lungetell", "leaptell", "leap", "greasetell", "spintell"];
 /** States a blow cannot interrupt. */
-const COMMITTED: St[] = ["intro", "helm", "rite", "leap", "slam", "lunge", "dying", "dead", "dormant"];
+const COMMITTED: St[] = ["intro", "helm", "rite", "leap", "slam", "lunge", "dying", "dead", "dormant", "flip", "grease", "spin", "rage"];
 
 const LUNGE_LEN = 10;
 const LUNGE_T = 0.42;
@@ -50,6 +55,19 @@ const RITE_RAISE = 1.3;
 const RITE_GAP = 0.5;
 const RITE_T = 5;
 const RITE_AGAIN = 45;
+
+
+/** a recorded line: the file under /audio/vo/ and its subtitle */
+export type FinlayLine = { vo: string; text: string };
+export type FinlayVoice = { rage?: FinlayLine; fall?: FinlayLine };
+export type FinlayOpts = {
+  weapon?: string; phases?: string[]; greeting?: string; riteLine?: string; riteDmg?: number; might?: number;
+  /** STEVIE-04: Stevie's own moves */
+  kit?: "" | "griddle";
+  voice?: FinlayVoice;
+  /** how long he stands in his entrance (a cutscene can cut it short with skipIntro) */
+  introT?: number;
+};
 
 export type FinlaySnap = {
   s: number; t: number; d: number; x: number; z: number; y: number; yw: number; hp: number; ph: number;
@@ -277,7 +295,30 @@ export class Finlay implements Boss {
   private riteDmg: number;
   /** scales every blow: a lighter boss wearing the captain's moves (Stevie) hits for less */
   private might: number;
-  constructor(private env: BossEnv, private parent: THREE.Object3D, def: BossDef = BOSSES.finlay, o: { weapon?: string; phases?: string[]; greeting?: string; riteLine?: string; riteDmg?: number; might?: number } = {}) {
+  /** STEVIE-04: the griddle kit (Stevie's own moves) and his recorded lines */
+  readonly kit: "" | "griddle";
+  private voice: FinlayVoice;
+  private introT: number;
+  private patties: THREE.Mesh[] = [];
+  private pattyMat: THREE.MeshLambertMaterial | null = null;
+  private pattyGeo: THREE.BufferGeometry | null = null;
+  private pattyDecals: Decal[] = [];
+  /** how many patties this barrage throws, and which have landed (hit: the runner's damage; fx: what everyone sees) */
+  private pattyN = 3;
+  private pattyHit = 0;
+  private pattyFx = 0;
+  /** where the barrage was thrown from */
+  private fx0 = 0;
+  private fz0 = 0;
+  /** the grease wave's line, fixed as it starts so every client draws the same fire */
+  private wave = { x: 0, z: 0, yaw: 0 };
+  private waveFx = 0;
+  /** burning grease on the floor: drawn everywhere, judged by the runner */
+  private fires: { x: number; z: number; until: number; decal: Decal }[] = [];
+  private spinFx = 0;
+  private burnClock = 0;
+  private spinClock = 0;
+  constructor(private env: BossEnv, private parent: THREE.Object3D, def: BossDef = BOSSES.finlay, o: FinlayOpts = {}) {
     this.def = def;
     this.tide = new Pressure<PlayerState>(def.id);
     this.poise = new BossPoise(def.id);
@@ -285,6 +326,9 @@ export class Finlay implements Boss {
     this.riteLine = o.riteLine ?? "Smell my fingers.";
     this.riteDmg = o.riteDmg ?? 42;
     this.might = o.might ?? 1;
+    this.kit = o.kit ?? "";
+    this.voice = o.voice ?? {};
+    this.introT = o.introT ?? 3;
     this.phaseNames = o.phases ?? ["", "The captain", "Helm off", "The rite"];
     this.cx = ZONES[this.def.zone].ox + this.def.x;
     this.cz = this.def.z;
@@ -304,8 +348,23 @@ export class Finlay implements Boss {
     this.rig.sockets.gripR.add(this.holder);
     this.poser = new Poser(this.rig);
     parent.add(this.rig.group);
+    if (this.kit === "griddle") this.buildPatties();
     this.place();
     this.pose(1, "none", 0);
+  }
+
+  /** Five patties for the barrage: char-brown discs with a glowing crust, hidden until thrown. */
+  private buildPatties() {
+    const g = new THREE.CylinderGeometry(0.34, 0.3, 0.13, 12);
+    this.pattyGeo = g;
+    this.pattyMat = new THREE.MeshLambertMaterial({ color: 0x5a3218, emissive: 0xff5a10, emissiveIntensity: 0.55 });
+    for (let i = 0; i < 5; i++) {
+      const m = new THREE.Mesh(g, this.pattyMat);
+      m.castShadow = true;
+      m.visible = false;
+      this.parent.add(m);
+      this.patties.push(m);
+    }
   }
 
   // ------------------------------------------------------------ the Boss surface
@@ -342,6 +401,16 @@ export class Finlay implements Boss {
     this.threat.clear();
     this.recentHits = [];
     this.ripTarget = null;
+    this.clearGriddle();
+  }
+
+  private clearGriddle() {
+    for (const d of this.pattyDecals) this.env.decals.release(d);
+    this.pattyDecals = [];
+    for (const m of this.patties) m.visible = false;
+    for (const f of this.fires) this.env.decals.release(f.decal);
+    this.fires = [];
+    this.pattyHit = this.pattyFx = 0;
   }
 
   dispose(defer?: DisposeLater) {
@@ -375,6 +444,9 @@ export class Finlay implements Boss {
     dispose(this.rig.mesh.skeleton);
     dispose(this.mat);
     dispose(this.plateMat);
+    for (const m of this.patties) m.parent?.remove(m);
+    if (this.pattyGeo) dispose(this.pattyGeo);
+    if (this.pattyMat) dispose(this.pattyMat);
     for (const material of selectDisposable(helmetMaterials, new Set())) dispose(material);
   }
 
@@ -415,8 +487,19 @@ export class Finlay implements Boss {
 
   startIntro() {
     if (this.st !== "dormant") return;
-    this.go("intro", 3);
-    this.env.speak(this.greeting);
+    this.go("intro", this.introT);
+    // a long entrance belongs to a cutscene, which says its own lines; a cut-short one says the greeting
+    if (this.introT <= 3) this.env.speak(this.greeting);
+  }
+
+  /** STEVIE-04: the cutscene was skipped or never shown: end the entrance within a moment. */
+  skipIntro() {
+    if (this.st !== "intro" || this.puppet) return;
+    if (this.t > 1.2) {
+      this.t = 1.2;
+      this.dur = Math.max(this.dur, 1.2);
+      if (this.introT > 3) this.env.speak(this.greeting);
+    }
   }
 
   canTakeHit() {
@@ -426,7 +509,7 @@ export class Finlay implements Boss {
       if (!this.puppet) this.guardTouched(this.env.player);
       return false;
     }
-    return this.st !== "intro" && this.st !== "helm";
+    return this.st !== "intro" && this.st !== "helm" && this.st !== "rage";
   }
 
   hitFlags(fromX: number, fromZ: number) {
@@ -471,7 +554,7 @@ export class Finlay implements Boss {
 
   parry(s: number) {
     if (!this.fighting) return;
-    if (this.st === "leap" || this.st === "slam" || this.st === "rite" || this.st === "helm" || this.st === "intro") return;
+    if (this.st === "leap" || this.st === "slam" || this.st === "rite" || this.st === "helm" || this.st === "intro" || this.st === "rage" || this.st === "spin" || this.st === "flip" || this.st === "grease") return;
     this.env.floater("Parried!", this.x, this.y + 2.6, this.z, "crit");
     this.threat.turn();
     this.go("stagger", s + 0.4);
@@ -533,7 +616,7 @@ export class Finlay implements Boss {
   update(dt: number, inArena: boolean) {
     void inArena;
     if (this.flash > 0) this.flash -= dt;
-    const glow = this.phaseN === 3 && this.fighting ? 0x1a2408 : 0x000000;
+    const glow = this.phaseN === 3 && this.fighting ? (this.kit === "griddle" ? 0x3a1404 : 0x1a2408) : 0x000000;
     this.mat.emissive.setHex(this.flash > 0 ? 0xff9966 : glow);
     this.mat.emissiveIntensity = this.flash > 0 ? 0.9 : 0.6;
     this.plateMat.emissive.setHex(this.flash > 0 ? 0xff9966 : 0x000000);
@@ -710,6 +793,47 @@ export class Finlay implements Boss {
       case "dying":
         this.deadT = 0;
         this.sfx.death();
+        if (this.voice.fall) env.voice?.(this.voice.fall.vo, this.voice.fall.text);
+        this.clearGriddle();
+        break;
+      // ---- the griddle kit
+      case "fliptell":
+        this.sfx.charge();
+        break;
+      case "flip":
+        this.pattyN = this.phaseN >= 3 ? 5 : 3;
+        this.pattyHit = this.pattyFx = 0;
+        this.fx0 = this.x;
+        this.fz0 = this.z;
+        for (const d of this.pattyDecals) env.decals.release(d);
+        this.pattyDecals = [];
+        for (let i = 0; i < this.pattyN; i++) this.pattyDecals.push(env.decals.get());
+        this.sfx.swing(true);
+        env.flashes.arc(this.x + Math.sin(this.yaw) * 0.6, this.y + 1.4, this.z + Math.cos(this.yaw) * 0.6, this.yaw, 1.8, true, 0xffa040, false);
+        break;
+      case "greasetell":
+        this.sfx.charge();
+        break;
+      case "grease":
+        this.wave = { x: this.x, z: this.z, yaw: this.yaw };
+        this.waveFx = 0;
+        this.sfx.thud();
+        env.flashes.ring(this.x + Math.sin(this.yaw) * 1.2, this.y + 0.1, this.z + Math.cos(this.yaw) * 1.2, 1.6, 0xff8a30, 0.4);
+        if (this.heard) env.shake(0.35);
+        break;
+      case "spintell":
+        this.sfx.growl();
+        break;
+      case "spin":
+        this.spinClock = 0;
+        this.sfx.swing(true);
+        break;
+      case "rage":
+        this.sfx.growl();
+        if (this.voice.rage) env.voice?.(this.voice.rage.vo, this.voice.rage.text);
+        env.flashes.ring(this.x, this.y + 0.2, this.z, GRIDDLE.rageR, 0xff6a20, 0.9);
+        env.sparks.burst(40, this.x, this.y + 1.2, this.z, 6, 0xff7a20, 1.0, 0.22, { up: 3 });
+        if (this.heard) env.shake(0.7);
         break;
     }
   }
@@ -779,7 +903,7 @@ export class Finlay implements Boss {
   }
 
   private recover(t: number) {
-    this.cd = (t + (this.phaseN === 1 ? 0.55 : this.phaseN === 2 ? 0.35 : 0.15) + rng() * 0.35) * (this.tide.tune()?.pace ?? 1);
+    this.cd = (t + (this.phaseN === 1 ? 0.55 : this.phaseN === 2 ? 0.35 : 0.15) + rng() * 0.35) * (this.tide.tune()?.pace ?? 1) * (this.kit === "griddle" && this.phaseN === 3 ? 0.8 : 1);
     this.go("stalk", 0);
   }
 
@@ -794,6 +918,39 @@ export class Finlay implements Boss {
     this.env.floater("Guarded!", this.x, this.y + 2.6, this.z, "info");
     this.comboI = 1;
     this.go("riptell", 0.3);
+  }
+
+  /** STEVIE-04: one of the griddle moves, if one fits the distance (one roll per decision). */
+  private griddleMove(p: PlayerState, d: number) {
+    const r = rng();
+    if (this.phaseN >= 3 && d < 6 && r < 0.22) {
+      this.go("spintell", GRIDDLE.spinTell);
+      return true;
+    }
+    if (this.phaseN >= 2 && d > 3 && d < 12 && r >= 0.22 && r < 0.42) {
+      this.go("greasetell", GRIDDLE.greaseTell);
+      return true;
+    }
+    if (d > 4.5 && r >= 0.42 && r < (this.phaseN === 1 ? 0.62 : 0.68)) {
+      this.tx = p.x;
+      this.tz = p.z;
+      this.go("fliptell", GRIDDLE.flipTell);
+      return true;
+    }
+    return false;
+  }
+
+  /** Burning grease on the floor bites whoever stands in it, every half second (runner only). */
+  private burn(dt: number) {
+    this.burnClock -= dt;
+    if (this.burnClock > 0) return;
+    this.burnClock = GRIDDLE.burnTick;
+    const now = this.env.time;
+    for (const q of this.foes()) {
+      const f = this.fires.find((f) => f.until > now && Math.hypot(q.x - f.x, q.z - f.z) < 1.1);
+      if (!f) continue;
+      this.env.hurt(q, Math.max(1, Math.round(GRIDDLE.burnDmg * this.might * 2 * this.tide.dmgMult((this.env.party?.(this.def.id) ?? 1) >= 2))), f.x, f.z, { knock: 0.4, unblockable: true, src: this.def.id });
+    }
   }
 
   private beginDeath() {
@@ -828,7 +985,9 @@ export class Finlay implements Boss {
         this.go("helm", 1.7);
       } else if (this.phaseN === 2 && this.hp < this.max * 0.25) {
         this.phaseN = 3;
-        this.beginRite();
+        // Stevie roars first ("Apron's OFF!"), then calls the order
+        if (this.kit === "griddle") this.go("rage", GRIDDLE.rageT);
+        else this.beginRite();
       } else if (this.phaseN === 3 && this.riteClock >= RITE_AGAIN && (this.st === "stalk" || this.st === "recover")) {
         this.beginRite();
       }
@@ -836,6 +995,8 @@ export class Finlay implements Boss {
     if (this.phaseN === 3 && this.st !== "rite") this.riteClock += dt;
     // a dead old record should not keep a player marked forever
     this.recentHits = this.recentHits.filter((h) => env.time - h < 1.6);
+
+    if (this.fires.length) this.burn(dt);
 
     const d = p ? Math.hypot(p.x - this.x, p.z - this.z) : 99;
     switch (this.st) {
@@ -865,6 +1026,7 @@ export class Finlay implements Boss {
           // one roll per decision; nothing fits yet: look again shortly
           const r = rng();
           this.cd = 0.35;
+          if (this.kit === "griddle" && this.griddleMove(p, d)) break;
           if (this.phaseN === 1 && d < 3.4 && r < 0.3) {
             this.press.clear();
             this.go("guard", 2);
@@ -1056,6 +1218,70 @@ export class Finlay implements Boss {
       case "stagger":
       case "hurt":
         if (this.t <= 0) this.recover(0.2);
+        break;
+      // ---- the griddle kit
+      case "fliptell":
+        if (p) {
+          this.faceTo(p.x, p.z, 5, dt);
+          if (k < 0.8) {
+            this.tx = p.x;
+            this.tz = p.z;
+          }
+        }
+        this.clampTarget();
+        if (this.t <= 0) this.go("flip", GRIDDLE.flipT);
+        break;
+      case "flip": {
+        const el = GRIDDLE.flipT - Math.max(0, this.t);
+        pattySpots(this.tx, this.tz, this.pattyN).forEach(([px, pz], i) => {
+          const bit = 1 << i;
+          if (this.pattyHit & bit || el < GRIDDLE.flipLand0 + i * GRIDDLE.flipStep) return;
+          this.pattyHit |= bit;
+          this.strike((q) => Math.hypot(q.x - px, q.z - pz) < GRIDDLE.pattyR, GRIDDLE.pattyDmg + (this.phaseN - 1) * 2, { knock: 1.8 });
+        });
+        if (this.t <= 0) this.go("recover", this.phaseN === 3 ? 0.35 : 0.55);
+        break;
+      }
+      case "greasetell":
+        if (p && k < 0.75) this.faceTo(p.x, p.z, 4, dt);
+        if (this.t <= 0) this.go("grease", GRIDDLE.greaseT);
+        break;
+      case "grease": {
+        const el = GRIDDLE.greaseT - Math.max(0, this.t);
+        const line = greaseLine(this.wave.x, this.wave.z, this.wave.yaw).slice(0, Math.floor(el / 0.11) + 1);
+        this.strike((q) => line.some(([lx, lz]) => Math.hypot(q.x - lx, q.z - lz) < GRIDDLE.greaseR), GRIDDLE.greaseDmg + (this.phaseN - 2) * 3, { knock: 2.2 });
+        if (this.t <= 0) this.go("recover", 0.6);
+        break;
+      }
+      case "spintell":
+        if (p) this.faceTo(p.x, p.z, 3, dt);
+        if (this.t <= 0) this.go("spin", GRIDDLE.spinT);
+        break;
+      case "spin": {
+        // he drifts at the target while the flames turn round him
+        if (p && d > 1.2) {
+          const a = Math.atan2(p.x - this.x, p.z - this.z);
+          const sres = env.col.resolve(this.x + Math.sin(a) * GRIDDLE.spinSpeed * dt, this.z + Math.cos(a) * GRIDDLE.spinSpeed * dt, 0.7);
+          this.x = sres.x;
+          this.z = sres.z;
+        }
+        this.yaw = wrap(this.yaw + dt * 13);
+        this.spinClock -= dt;
+        if (this.spinClock <= 0) {
+          this.spinClock = GRIDDLE.spinTick;
+          this.hitSet.clear();
+          this.strike((q) => Math.hypot(q.x - this.x, q.z - this.z) < GRIDDLE.spinR, GRIDDLE.spinDmg, { knock: 2.2 });
+        }
+        // dizzy after: the opening the move gives back
+        if (this.t <= 0) this.go("recover", 1.0);
+        break;
+      }
+      case "rage":
+        if (k > 0.45 && !this.hitDone) {
+          this.hitDone = true;
+          this.strike((q) => Math.hypot(q.x - this.x, q.z - this.z) < GRIDDLE.rageR, GRIDDLE.rageDmg, { knock: 4, unblockable: true });
+        }
+        if (this.t <= 0) this.beginRite();
         break;
       case "dying":
         this.deadT += dt;
@@ -1265,14 +1491,134 @@ export class Finlay implements Boss {
         action = "hurt";
         at = k;
         break;
+      // ---- the griddle kit
+      case "fliptell":
+        action = "charge";
+        at = k * 0.5;
+        break;
+      case "flip":
+        action = "light2";
+        at = Math.min(1, k * 1.8);
+        this.presentPatties();
+        break;
+      case "greasetell":
+        action = "charge";
+        at = k * 0.5;
+        this.decal?.show(2, this.x, this.y, this.z, this.yaw, GRIDDLE.greaseSegs * GRIDDLE.greaseGap + 1, k, { w: GRIDDLE.greaseR * 2, color: 0xff7a20 });
+        break;
+      case "grease":
+        action = "heavy";
+        at = 0.2 + 0.8 * Math.min(1, k * 2);
+        this.presentWave();
+        break;
+      case "spintell":
+        action = "charge";
+        at = k * 0.5;
+        this.decal?.show(0, this.x, this.y, this.z, 0, GRIDDLE.spinR, k, { color: red });
+        break;
+      case "spin": {
+        action = "light2";
+        at = (this.dur - this.t) * 2.5 % 1;
+        this.spinFx -= dt;
+        if (this.spinFx <= 0) {
+          this.spinFx = GRIDDLE.spinTick;
+          env.flashes.ring(this.x, this.y + 0.9, this.z, GRIDDLE.spinR, 0xff8a30, 0.35);
+          this.sfx.swing(false);
+        }
+        for (let i = 0; i < 3; i++) {
+          const a = env.time * 13 + i * 2.1;
+          env.sparks.emit({ x: this.x + Math.sin(a) * 1.4, y: this.y + 1.0, z: this.z + Math.cos(a) * 1.4, vx: Math.cos(a) * 2, vy: 1.2, vz: -Math.sin(a) * 2, life: 0.4, size: 0.28, color: 0xff7a20, grav: -1 });
+        }
+        break;
+      }
+      case "rage":
+        over = "rite";
+        if (rng() < dt * 30) env.sparks.emit({ x: this.x + (rng() - 0.5) * 1.2, y: this.y + 0.4 + rng() * 2, z: this.z + (rng() - 0.5) * 1.2, vy: 2.2, life: 0.8, size: 0.3, color: 0xff6a20, grav: -1.5 });
+        break;
       case "dying":
         this.place();
         this.poseKneel(dt, Math.min(1, k * 1.6));
         return;
     }
+    if (this.kit === "griddle") this.presentGriddle(dt);
     this.gait += this.mv * dt * 3.2;
     this.place(dt);
     this.pose(dt, action, at, over);
+  }
+
+  /** The barrage in the air: each patty arcs from his flipper to its mark, the mark filling as it falls. */
+  private presentPatties() {
+    const env = this.env;
+    const el = GRIDDLE.flipT - Math.max(0, this.t);
+    pattySpots(this.tx, this.tz, this.pattyN).forEach(([px, pz], i) => {
+      const land = GRIDDLE.flipLand0 + i * GRIDDLE.flipStep;
+      const launch = 0.08 + i * 0.05;
+      const u = Math.max(0, Math.min(1, (el - launch) / (land - launch)));
+      const gy = this.ground(px, pz);
+      const m = this.patties[i];
+      const dec = this.pattyDecals[i];
+      const bit = 1 << i;
+      if (this.pattyFx & bit) return;
+      dec?.show(0, px, gy, pz, 0, GRIDDLE.pattyR, Math.max(0.05, u), { color: 0xff7a20, alpha: 0.45 + u * 0.35 });
+      if (m && u > 0) {
+        m.visible = true;
+        const y0 = this.y + 1.7;
+        m.position.set(this.fx0 + (px - this.fx0) * u, y0 + (gy + 0.08 - y0) * u + Math.sin(u * Math.PI) * 4.5, this.fz0 + (pz - this.fz0) * u);
+        m.rotation.set(u * 9 + i, 0, u * 4);
+      }
+      if (u >= 1) {
+        this.pattyFx |= bit;
+        if (m) m.visible = false;
+        if (dec) env.decals.release(dec);
+        this.pattyDecals[i] = undefined as unknown as Decal;
+        env.flashes.ring(px, gy + 0.1, pz, GRIDDLE.pattyR, 0xff8a30, 0.4);
+        env.sparks.burst(16, px, gy + 0.3, pz, 4, 0xff8a30, 0.6, 0.2, { up: 2 });
+        env.dust.burst(8, px, gy + 0.2, pz, 2, 0x3a2a20, 0.7, 0.3, { up: 1 });
+        if (i === 0) this.sfx.thud();
+        // once he burns, his patties leave fire where they land
+        if (this.phaseN >= 3) this.addFire(px, pz, 2.2);
+      }
+    });
+  }
+
+  /** The grease wave: fire bursts up along the line, one segment after another, and stays burning. */
+  private presentWave() {
+    const env = this.env;
+    const el = GRIDDLE.greaseT - Math.max(0, this.t);
+    const line = greaseLine(this.wave.x, this.wave.z, this.wave.yaw);
+    const n = Math.min(line.length, Math.floor(el / 0.11) + 1);
+    for (let i = this.waveFx; i < n; i++) {
+      const [lx, lz] = line[i];
+      const gy = this.ground(lx, lz);
+      env.flashes.ring(lx, gy + 0.1, lz, GRIDDLE.greaseR, 0xff8a30, 0.45);
+      env.sparks.burst(12, lx, gy + 0.3, lz, 3, 0xffa040, 0.7, 0.24, { up: 3 });
+      this.addFire(lx, lz, GRIDDLE.burnT);
+    }
+    this.waveFx = Math.max(this.waveFx, n);
+  }
+
+  private addFire(x: number, z: number, t: number) {
+    this.fires.push({ x, z, until: this.env.time + t, decal: this.env.decals.get() });
+  }
+
+  /** Grease fires on the floor and, once he rages, embers coming off him. */
+  private presentGriddle(dt: number) {
+    const env = this.env;
+    const now = env.time;
+    for (let i = this.fires.length - 1; i >= 0; i--) {
+      const f = this.fires[i];
+      const left = f.until - now;
+      if (left <= 0 || !this.fighting) {
+        env.decals.release(f.decal);
+        this.fires.splice(i, 1);
+        continue;
+      }
+      const gy = this.ground(f.x, f.z);
+      f.decal.show(0, f.x, gy, f.z, 0, 1.1, 1, { color: 0xff5a10, alpha: Math.min(0.55, left) });
+      if (rng() < dt * 9) env.sparks.emit({ x: f.x + (rng() - 0.5) * 1.4, y: gy + 0.15, z: f.z + (rng() - 0.5) * 1.4, vy: 1.6 + rng(), life: 0.6, size: 0.26, color: rng() < 0.5 ? 0xff7a20 : 0xffc040, grav: -1.2 });
+    }
+    if (this.phaseN === 3 && this.fighting && rng() < dt * 8)
+      env.sparks.emit({ x: this.x + (rng() - 0.5) * 0.7, y: this.y + 0.6 + rng() * 1.6, z: this.z + (rng() - 0.5) * 0.7, vy: 1.4, life: 0.7, size: 0.16, color: 0xff6a20, grav: -1 });
   }
 
   private pose(dt: number, action: HumanAction, at: number, over: Over = null) {

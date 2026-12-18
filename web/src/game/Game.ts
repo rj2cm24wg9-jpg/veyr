@@ -31,6 +31,7 @@ import { CACHE_DEFS, CACHES, DESCRIPTIONS, ITEMS, MOB_SPAWNS, MORE_LINES, RECIPE
 import { BASE_RECIPES, MODIFIERS, moddedName } from "./data/items.ts";
 import { WORLD_FLAGS, lootKinds, nodeTool } from "./data/world.ts";
 import { BOSSES, type BossDef } from "./data/bosses.ts";
+import { CUTSCENES, cutLineAt, cutShotAt, type Cutscene } from "./data/cutscenes.ts";
 import { buriedProgress, resolveKillerName, resolveWakeTarget, type BuriedProgress, type WakeKind } from "./data/death.ts";
 import { LEVEL_XP, armourCut, levelOf, statsFor } from "./data/progression.ts";
 import { QUEST_BY_ID, type QuestStep } from "./data/quests.ts";
@@ -215,6 +216,8 @@ export type Hud = {
   boss: { id: string; name: string; hp: number; max: number; phase: number; phaseName: string } | null;
   /** the boss line on screen (Finlay speaks) */
   bossLine: { text: string; at: number } | null;
+  /** STEVIE-04: a boss cutscene is playing: letterbox, its subtitle, and a skip control */
+  cine: { boss: string; line: string } | null;
   items: { uid: string; id: string; name: string; count: number; equipped: boolean; kind: string; slot: string; desc: string; dmg: number; def: number; rarity: string; tier: number; passive: string; set: string; mod: string; modText: string; /** hunger it fills, if food; raw food is eaten as it is */ food: number; raw: boolean; enchants: { id: string; name: string; text: string; cost: string; ok: boolean }[] }[];
   /** recipes not yet in the book: their ingredients have never all been in hand */
   craftsHidden: number;
@@ -277,7 +280,8 @@ export type Hud = {
 };
 
 export type Press =
-  | "attackDown" | "attackUp" | "dodge" | "interact" | "blockDown" | "blockUp" | "ember" | "bag" | "close" | "talk" | "wake" | "pause" | "resume" | "endClose" | "rewardClose" | "title" | "heal" | "lock" | "lockLeft" | "lockRight" | "steed" | "swap";
+  | "attackDown" | "attackUp" | "dodge" | "interact" | "blockDown" | "blockUp" | "ember" | "bag" | "close" | "talk" | "wake" | "pause" | "resume" | "endClose" | "rewardClose" | "title" | "heal" | "lock" | "lockLeft" | "lockRight" | "steed" | "swap"
+  | "skipCine";
 
 export type GameApi = {
   dispose: () => void;
@@ -705,6 +709,116 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       /* no voice on this device: the subtitle carries it */
     }
     push();
+  }
+
+  /** STEVIE-04: a recorded boss line: its subtitle, and the take where it can play (else the device voice). */
+  function voiceLine(vo: string, text: string) {
+    bossLine = { text, at: performance.now() };
+    void audio.voice(vo).then((len) => {
+      if (len) return;
+      try {
+        if (!audio.muted && "speechSynthesis" in window) window.speechSynthesis.speak(new SpeechSynthesisUtterance(text));
+      } catch {
+        /* the subtitle carries it */
+      }
+    });
+    push();
+  }
+
+  /**
+   * STEVIE-04: a boss's entrance cutscene, played on this client the first time it meets the boss (not in a
+   * rematch). The boss stands in a long entrance meanwhile; a skip, or the end of the scene, cuts it short.
+   */
+  let cine: { c: Cutscene; t: number; boss: Boss; line: string } | null = null;
+  const cineKey = (id: string) => `veyrmarch.cine.${id}`;
+  function cineSeen(id: string) {
+    try {
+      return localStorage.getItem(cineKey(id)) === "1";
+    } catch {
+      return false;
+    }
+  }
+  function startCine(c: Cutscene, b: Boss) {
+    cine = { c, t: 0, boss: b, line: "" };
+    try {
+      localStorage.setItem(cineKey(c.boss), "1");
+    } catch {
+      /* private mode: it plays again next time */
+    }
+    introCam = 0;
+    void audio.voice(c.vo);
+    push();
+  }
+  function endCine(skipped: boolean) {
+    if (!cine) return;
+    const b = cine.boss;
+    cine = null;
+    if (skipped) audio.stopVoice();
+    b.skipIntro?.();
+    bossLine = null;
+    camSnap = true;
+    push();
+  }
+  function updateCine(rdt: number) {
+    if (!cine) return;
+    cine.t += rdt;
+    const line = cutLineAt(cine.c, cine.t);
+    if (line !== cine.line) {
+      cine.line = line;
+      push();
+    }
+    // the scene is over, the fight was taken from us (another runner skipped), or we left
+    if (cine.t >= cine.c.length || cine.boss.st !== "intro" || P.dead || mode !== "play") endCine(false);
+  }
+  /** The cutscene's camera: four shots of the boss on its own ground. */
+  function cineCamera() {
+    if (!cine) return;
+    const b = cine.boss;
+    const { kind, u } = cutShotAt(cine.c, cine.t);
+    const fx = Math.sin(b.yaw);
+    const fz = Math.cos(b.yaw);
+    const head = b.y + 2.1;
+    let x = b.x;
+    let y = head;
+    let z = b.z;
+    let lx = b.x;
+    let ly = head - 0.2;
+    let lz = b.z;
+    if (kind === "wide") {
+      // high over the Griddle, turning slowly round him
+      const a = Math.atan2(fx, fz) + (u - 0.5) * 0.9;
+      x = b.x + Math.sin(a) * (14 - u * 2);
+      z = b.z + Math.cos(a) * (14 - u * 2);
+      y = b.y + 7 - u * 1.5;
+      ly = b.y + 1.2;
+    } else if (kind === "face") {
+      // close on his face, pushing in
+      const r = 3.6 - u * 0.9;
+      x = b.x + fx * r + fz * 0.7;
+      z = b.z + fz * r - fx * 0.7;
+      y = head + 0.1;
+    } else if (kind === "low") {
+      // from the ground, looking up at him
+      const a = Math.atan2(fx, fz) + 0.55;
+      x = b.x + Math.sin(a) * 4.2;
+      z = b.z + Math.cos(a) * 4.2;
+      y = b.y + 0.45;
+      ly = head + 0.2;
+    } else {
+      // over the player's shoulder, him waiting in the ring
+      const dx = b.x - P.x;
+      const dz = b.z - P.z;
+      const d = Math.max(0.1, Math.hypot(dx, dz));
+      x = P.x - (dx / d) * (3.2 - u * 0.6) - (dz / d) * 0.8;
+      z = P.z - (dz / d) * (3.2 - u * 0.6) + (dx / d) * 0.8;
+      y = P.y + 2.0;
+      lx = b.x;
+      lz = b.z;
+      ly = b.y + 1.5;
+    }
+    y = Math.max(y, groundAt(x, z) + 0.35);
+    camera.position.set(x, y, z);
+    camera.lookAt(lx, ly, lz);
   }
 
   /** A boss called back for another round: fought on this client only, harder, for crowns and a gilded trophy. */
@@ -1292,6 +1406,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       return q === P ? localHazard(hz) : netHazard(q, hz);
     },
     speak: (text) => speak(text, true),
+    voice: (vo, text) => voiceLine(vo, text),
     time: 0,
     player: P,
     hurtPlayer: (d, sx, sz, o) => hurtPlayer(d, sx, sz, o),
@@ -2104,7 +2219,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       prompt, objective: obj.text, objectiveSub: obj.sub, bearing, dist, camYaw,
       place: placeName, placeSub, placeAt, placeBoss, toast, toastId, talk,
       boss: bossOn ? { id: zb.def.id, name: zb.def.name, hp: zb.hp, max: zb.max, phase: zb.phaseN, phaseName: zb.phaseNames[zb.phaseN] ?? "" } : null,
-      bossLine, rewardText: reward ? REWARD_TEXT[rewardBoss] ?? null : null,
+      bossLine, cine: cine ? { boss: cine.c.boss, line: cutLineAt(cine.c, cine.t) } : null, rewardText: reward ? REWARD_TEXT[rewardBoss] ?? null : null,
       items: items.filter((s) => ITEMS[s.def] && ITEMS[s.def].kind !== "coin").map((s) => {
         const d = item(s.def);
         return {
@@ -5511,6 +5626,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     x = camTgt.x + right.x * shoulder * 0.9;
     z = camTgt.z + right.z * shoulder * 0.9;
     camera.lookAt(x, camTgt.y, z);
+    if (cine) return cineCamera();
     if (introCam > 0 && introBoss && mode === "play" && !P.dead) {
       introCam -= rdt;
       const u = 1 - introCam / INTRO_CAM;
@@ -5826,7 +5942,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     // a hand lantern's worth of warm light around the player where there is no sky
     const dim = mode === "title" || mode === "select" || mode === "create" ? 0 : ZONES[P.zone].indoor ? (openSky ? 0.7 : 1) : night * 0.45;
     // while a boss is being shown, the same light keys it from the camera so it is not a silhouette
-    const keyed = introCam > 0.4;
+    const keyed = introCam > 0.4 || !!cine;
     lantern.intensity += ((keyed ? 55 : dim * 7) - lantern.intensity) * Math.min(1, rdt * 3);
     lantern.distance = keyed ? 26 : 13;
     if (keyed) lantern.position.set(camera.position.x, camera.position.y + 0.8, camera.position.z);
@@ -6246,6 +6362,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       else if (rematch === zb.def.id && zb.fighting && zb.max !== Math.round(rematchBase * REMATCH.hp)) zb.setMax(Math.round(rematchBase * REMATCH.hp));
       // STEVIE-03: a boss with lieutenants stays down until every one of them has fallen (a realm that does not run a lieutenant yet does not hold its boss back)
       const waiting = !!zb.def.needs?.some((f) => !worldFlags[f] && !(online && !online.boss?.[f])) && rematch !== zb.def.id;
+      // STEVIE-04: fetch the cutscene's voice before the boss wakes, so its words start with the pictures
+      if (!waiting && CUTSCENES[zb.def.id] && zb.st === "dormant") audio.preloadVoice(CUTSCENES[zb.def.id].vo);
       if (waiting && arena(P) && !worldFlags[zb.def.flag] && sealedSaid !== zb.def.id) {
         sealedSaid = zb.def.id;
         if (zb.def.sealed) say(zb.def.sealed);
@@ -6268,6 +6386,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (zb.st === "intro" && lastBossSt !== "intro") {
         introSeen = true;
         introCam = FREEZE ? 0 : INTRO_CAM; // a frozen view keeps its own camera
+        // STEVIE-04: the first meeting plays the boss's cutscene; any other time, his long entrance is cut short
+        const cut = CUTSCENES[zb.def.id];
+        if (cut && !FREEZE && !rematch && !cineSeen(cut.boss) && !P.dead) startCine(cut, zb);
+        else if (cut) zb.skipIntro?.();
         introBoss = zb;
         audio.bell(0.2, 523);
         placeAt = performance.now();
@@ -6577,7 +6699,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         tendCarcasses();
         updateBolts(dt);
         updateHazards(dt);
-        if (bossLine && performance.now() - bossLine.at > 4200) bossLine = null;
+        updateCine(rdt);
+        if (bossLine && performance.now() - bossLine.at > 4200 && !cine) bossLine = null;
         updateLockRing();
         nearestInteract();
         edgePortals();
@@ -6819,6 +6942,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   function press(p: Press) {
     audio.unlock();
+    // STEVIE-04: a cutscene takes the first press of attack, dodge, interact, menu or its own skip button
+    if (cine && mode === "play" && (p === "skipCine" || p === "attackDown" || p === "dodge" || p === "interact" || p === "pause")) return endCine(true);
+    if (p === "skipCine") return;
     if (building && (p === "attackDown" || p === "attackUp" || p === "blockDown" || p === "ember" || p === "lock")) return;
     if (chestKey && p === "close") { build("closeChest"); return; }
     if (chestKey && p !== "title") return;
@@ -7889,7 +8015,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     flushTips();
     deedT -= dt;
     // a boss reveal has the middle of the screen to itself
-    if (introCam > 0 || performance.now() - placeAt < 4200) {
+    if (introCam > 0 || cine || performance.now() - placeAt < 4200) {
       /* wait */
     } else if (deedQueue.length && deedT <= 0 && (!banner || performance.now() - banner.at > 4000)) {
       showBanner("DEED DONE", deedQueue.shift()!);
@@ -9022,6 +9148,15 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       return b ? { x: b.x, y: b.y, z: b.z, yaw: b.yaw, hp: b.hp, max: b.max, st: b.st, phase: b.phaseN, puppet: b.puppet } : null;
     },
     hazards: () => hazards.map((h) => ({ x: h.h.x, z: h.h.z, r: h.h.r, left: h.left })),
+    /** STEVIE-04: the cutscene playing, if any; `cineForget` lets a check see a first meeting again */
+    cine: () => (cine ? { boss: cine.c.boss, t: Math.round(cine.t * 100) / 100, line: cine.line, voicing: audio.voicing } : null),
+    cineForget: (id: string) => {
+      try {
+        localStorage.removeItem(cineKey(id));
+      } catch {
+        /* nothing stored */
+      }
+    },
     theme: () => audio.theme,
     music: () => audio.soundtrackState, // AUD
     sfx: () => audio.samplesState, // AUD recorded effects

@@ -1,6 +1,6 @@
 # Audio asset credits
 
-Every third-party sound file shipped in the game that is not an ElevenLabs generation. The ElevenLabs sound effects and ambience (PR #75) are recorded in `Docs/audio/SFX_MANIFEST.md` and `Docs/audio/RIGHTS_ELEVENLABS_SFX.md`, and the music in `Docs/audio/AUDIO_MANIFEST.md`. Every shipped file, from any source, also has a row in `Docs/art/ASSET_REGISTER.csv`, which CI checks (`npm run check:assets`).
+Every third-party sound file shipped in the game that is not an ElevenLabs generation. The ElevenLabs sound effects and ambience (PR #75) are recorded in `Docs/audio/SFX_MANIFEST.md` and `Docs/audio/RIGHTS_ELEVENLABS_SFX.md`, and the music in `Docs/audio/AUDIO_MANIFEST.md`. Stevie's voice lines (STEVIE-04, ElevenLabs free plan: attribution, non-commercial) are in `Docs/audio/VO_MANIFEST.md` and `Docs/audio/RIGHTS_ELEVENLABS_VO.md`; voice by ElevenLabs (https://elevenlabs.io). Every shipped file, from any source, also has a row in `Docs/art/ASSET_REGISTER.csv`, which CI checks (`npm run check:assets`).
 
 ## Policy
 

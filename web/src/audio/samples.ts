@@ -136,6 +136,11 @@ export class Samples {
     await Promise.all([worker(), worker(), worker(), worker()]);
   }
 
+  /** STEVIE-04: one recorded file outside the effect list (a boss's voice line), in the best format this browser plays. */
+  fetchBuffer(base: string): Promise<AudioBuffer | null> {
+    return this.fetchOne(base);
+  }
+
   private async fetchOne(base: string): Promise<AudioBuffer | null> {
     for (const ext of this.exts) {
       try {

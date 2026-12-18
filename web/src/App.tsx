@@ -730,7 +730,21 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
           {hud.tip.text}
         </div>
       )}
-      {hud.bossLine && (
+      {hud.cine && (
+        <div className="vm-cine" data-testid="cutscene">
+          <div className="vm-cine-bar vm-cine-top" />
+          <div className="vm-cine-bar vm-cine-bottom" />
+          {hud.cine.line && (
+            <div className="vm-cine-line" key={hud.cine.line}>
+              {hud.cine.line}
+            </div>
+          )}
+          <button className="vm-cine-skip" onClick={() => api.press("skipCine")}>
+            Skip
+          </button>
+        </div>
+      )}
+      {hud.bossLine && !hud.cine && (
         <div className="vm-bossline" key={hud.bossLine.at}>
           “{hud.bossLine.text}”
         </div>

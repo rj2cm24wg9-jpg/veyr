@@ -33,7 +33,7 @@ test("the full output, with caches, walls and bounties in crowns, equals the sna
 test("the Chapter II side-mission comparison preserves the original profile and prices the additions", () => {
   const report = chapterTwoReport(data);
   assert.match(report, /\| Without the new missions \| 28,553 \| L22 \| 6,885 \|/);
-  assert.match(report, /\| With all 3 new missions \| 30,103 \| L22 \| 7,175 \|/);
+  assert.match(report, /\| With all 4 new missions \| 30,563 \| L22 \| 7,265 \|/);
 });
 
 test("the corrections reach only the Act IV midpoint for profiles that kill every foe", () => {

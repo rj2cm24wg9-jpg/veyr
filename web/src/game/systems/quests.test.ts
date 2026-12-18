@@ -263,9 +263,9 @@ test("between quests: the Green Gate starting by itself shows its first open ste
   assert.equal(w?.kind === "auto" && w.step.text, "Walk the Kingsroad to Harrenvale");
 });
 
-test("Caldus's new party missions only surface when the realm has Chapter II", () => {
+test("Chapter II party missions (Caldus's three and Holt's Maren's Name) only surface when the realm has Chapter II", () => {
   const missions = QUESTS.filter((q) => q.chapter === 2);
-  assert.deepEqual(missions.map((q) => q.id), ["q_last_drummer", "q_rib_causeway", "q_bone_gate_watch"]);
+  assert.deepEqual(missions.map((q) => q.id), ["q_last_drummer", "q_rib_causeway", "q_bone_gate_watch", "q_marens_name"]);
   for (const q of missions) {
     assert.equal(q.main, false);
     assert.equal(q.shared, true);
@@ -280,8 +280,8 @@ test("Caldus's new party missions only surface when the realm has Chapter II", (
     const open = ctx({ level: q.level, content: 2, zone: "waste", x: ZONES.waste.ox + q.steps[0].x!, z: q.steps[0].z });
     assert.equal(canStart({}, q, q.level, open.content), false);
     assert.equal(canStart(book, q, q.level - 1, open.content), false);
-    assert.equal(npcBusiness(book, "caldus", q.level, shut), null);
-    assert.equal(npcBusiness(book, "caldus", q.level, open)?.quest.id, q.id);
+    assert.equal(npcBusiness(book, q.giver, q.level, shut), null);
+    assert.equal(npcBusiness(book, q.giver, q.level, open)?.quest.id, q.id);
     assert.equal(nextWork(book, shut), null);
     assert.equal(nextWork(book, open)?.quest.id, q.id);
     const active = { ...book, [q.id]: { s: 0, b: 0, done: false } };

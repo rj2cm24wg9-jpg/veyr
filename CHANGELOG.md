@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Single player warns before a reload loses what you just did
+
+- An item gathered, a craft or a quest step in the last few seconds before a reload or a closed tab was lost without a word: the save takes a moment (a compressed copy of the whole world), and a page that is going away does not give it that. Now, while such a change is not yet on the device, the browser asks before leaving ("Leave site?"). Stay, and the save finishes within a couple of seconds; leave, and you chose to. Where you stand and the play clock alone never ask: they are written on leaving as before.
+
 ### The realm keeps Ember-Touched, Trail-Counted and Deadeye (MARKS-02)
 
 - In a realm, the three newest Marks are now counted by the realm, as the others are, instead of by the device alone. Foes burned by Ember and arrows landed are reported as they happen, at most once every 0.3 s each, so they do not crowd out a parry or a roll. A gather by hand counts only once the realm has granted it, and only once per gather.

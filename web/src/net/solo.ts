@@ -4,7 +4,7 @@ import schemaSql from "../../server/schema.sql?raw";
 import seedSql from "../../server/seed.sql?raw";
 import { newerCodex, primeCodex } from "../game/data/codex";
 import { backfillSoloCrafts } from "./solo-crafts";
-import { createSaver } from "./solo-save";
+import { createSaver, holdForSave } from "./solo-save";
 import type { ZoneId } from "../game/data/zones";
 import { REALM_API } from "./api";
 import { RealmError, type Backend, type Channel, type ChannelStatus, type PresenceMeta } from "./backend";
@@ -314,6 +314,10 @@ export function soloBackend(): Promise<SoloBackend> {
       const leave = () => void persist();
       document.addEventListener("visibilitychange", () => document.visibilityState === "hidden" && leave());
       addEventListener("pagehide", leave);
+      // A reload or close in the seconds after a real change used to lose it: the save takes longer than the page
+      // has once it is going. While one is unsaved, the browser is asked to hold the page (its own "leave site?"
+      // prompt), and the save starts at once, so staying gives it the time it needs.
+      addEventListener("beforeunload", (e) => holdForSave(saver, e, leave));
     }
     // Codexes: bring the device copies into the save if they are newer, then keep the save written.
     const CODEX = "veyrmarch.codex.";

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createSaver, LASTING_TRIES_MS, RETRY_MS, ROUTINE_SAVE_MS, SaveFailed, WRITE_TIMEOUT_MS, type Timers } from "./solo-save.ts";
+import { createSaver, holdForSave, LASTING_TRIES_MS, RETRY_MS, ROUTINE_SAVE_MS, SaveFailed, WRITE_TIMEOUT_MS, type Timers } from "./solo-save.ts";
 
 /** Hand-cranked clock: timers fire only when `advance` passes them. */
 function clock() {
@@ -132,4 +132,55 @@ test("a write that never finishes is given up on and tried again, so later saves
   await c.advance(RETRY_MS);
   assert.equal(calls, 2);
   assert.equal(saver.pending(), 0);
+});
+
+test("a real change is reported unsaved until its write lands; routine changes never are", async () => {
+  // The reload gap: an item gathered a few seconds before a reload was lost, because the write started on pagehide
+  // does not outlive the page. unsaved() is what lets the page ask the browser to hold it.
+  const c = clock();
+  const s = store();
+  const saver = createSaver(s.write, { durable: true, timers: c.timers, warn: quiet });
+  assert.equal(saver.unsaved(), false, "nothing changed yet");
+  saver.changed(true);
+  assert.equal(saver.unsaved(), false, "a routine change (where you stand) never holds the page");
+  saver.changed();
+  assert.equal(saver.unsaved(), true, "the gathered item is not on the device yet");
+  await c.advance(5000);
+  assert.ok(s.writes() >= 1);
+  assert.equal(saver.unsaved(), false, "once written it no longer holds the page");
+  saver.changed(true);
+  assert.equal(saver.unsaved(), false, "a later routine change alone does not hold it either");
+});
+
+test("a real change on a device that keeps nothing never holds the page", () => {
+  const s = store();
+  const saver = createSaver(s.write, { durable: false, timers: clock().timers, warn: quiet });
+  saver.changed();
+  assert.equal(saver.unsaved(), false);
+});
+
+test("holdForSave starts the write and holds the page only while a real change is unsaved", async () => {
+  const c = clock();
+  const s = store();
+  const saver = createSaver(s.write, { durable: true, timers: c.timers, warn: quiet });
+  let writes = 0;
+  const ev = () => {
+    const e = { prevented: false, returnValue: undefined as unknown, preventDefault() { this.prevented = true; } };
+    return e;
+  };
+  const calm = ev();
+  assert.equal(holdForSave(saver, calm, () => writes++), false);
+  assert.equal(calm.prevented, false, "nothing unsaved: the page leaves without a prompt");
+  assert.equal(calm.returnValue, undefined);
+  assert.equal(writes, 0);
+  saver.changed();
+  const held = ev();
+  assert.equal(holdForSave(saver, held, () => writes++), true);
+  assert.equal(held.prevented, true, "the browser is asked to hold the page");
+  assert.equal(held.returnValue, "", "returnValue set too, for browsers that need it");
+  assert.equal(writes, 1, "the save starts at once, not only on pagehide");
+  await c.advance(5000);
+  const after = ev();
+  assert.equal(holdForSave(saver, after, () => writes++), false, "saved: no prompt");
+  assert.equal(after.prevented, false);
 });

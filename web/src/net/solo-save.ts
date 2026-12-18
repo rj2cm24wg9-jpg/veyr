@@ -35,6 +35,8 @@ export function createSaver(write: () => Promise<void>, opts: { durable: boolean
   const warn = opts.warn ?? ((m, e) => console.warn(m, e));
   let changes = 0;
   let saved = 0;
+  /** the count at the last change that was not routine: one the player would miss if the page closed now */
+  let lastReal = 0;
   let writing: Promise<void> | null = null;
   let soon: unknown = null;
   let lazy = false;
@@ -76,6 +78,7 @@ export function createSaver(write: () => Promise<void>, opts: { durable: boolean
   }
   function changed(routine = false) {
     changes++;
+    if (!routine) lastReal = changes;
     if (!opts.durable) return;
     const now = t.now();
     if (routine) {
@@ -100,7 +103,25 @@ export function createSaver(write: () => Promise<void>, opts: { durable: boolean
     mustPersist,
     /** changes not yet on the device (for tests and diagnostics) */
     pending: () => changes - saved,
+    /**
+     * True while a change that is not routine (an item gathered, a craft, a quest step) is not yet on the device.
+     * A page that closes now would lose it: the write started on pagehide does not outlive the page.
+     */
+    unsaved: () => opts.durable && saved < lastReal,
     /** count the opened state as a change, without scheduling (it is written at once by the caller) */
     bump: () => void changes++,
   };
+}
+
+/**
+ * The page's beforeunload: while a real change is not yet on the device, start writing it and ask the browser to
+ * hold the page (preventDefault plus returnValue, which together raise its own "leave site?" prompt). Routine
+ * changes alone (where you stand, play time) never hold it; they are written on pagehide as before.
+ */
+export function holdForSave(saver: { unsaved: () => boolean }, e: { preventDefault: () => void; returnValue?: unknown }, write: () => void): boolean {
+  if (!saver.unsaved()) return false;
+  write();
+  e.preventDefault();
+  e.returnValue = "";
+  return true;
 }

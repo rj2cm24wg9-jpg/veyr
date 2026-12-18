@@ -1,5 +1,5 @@
 import type { Transaction } from "@electric-sql/pglite";
-import { type BuildAction, type Homestead, PLOT, WORLD_BOUNDS, pieceKey, piecePoint, pieceTier, placementIssue, price, readHomestead, removalIssue, storageOf, validateTerrainSamples } from "../game/systems/homestead.ts";
+import { type BuildAction, type Homestead, PLOT, WORLD_BOUNDS, chestPut, chestTake, pieceKey, piecePoint, pieceTier, placementIssue, price, readHomestead, removalIssue, storageOf, validateTerrainSamples } from "../game/systems/homestead.ts";
 import { BASE_STATION_REACH, baseStationForPiece } from "../game/data/base-stations.ts";
 import { BASE_RECIPES, PLAY_ITEMS } from "../game/data/items.ts";
 import { baseCraftLock, storedCount } from "../game/systems/base-craft.ts";
@@ -104,24 +104,46 @@ export async function changeHomestead(db: Transaction, char: string, actor: { x:
     if (target.kind !== "bed") throw new Error("That is not a bedroll.");
     plot.bed = key;
   } else if (action.type === "deposit" || action.type === "withdraw") {
+    // Whole or not at all, inside the caller's transaction: a refusal anywhere rolls back both sides, so an
+    // item is never in the bag and the chest at once, nor in neither.
     const slots = storageOf(target.kind);
     if (!slots) throw new Error("That is not a chest.");
-    const stock = plot.chests[key] ??= [];
-    const slot = stock.find((s) => s.id === action.id);
+    const n = action.n ?? 1;
+    if (!Number.isSafeInteger(n) || n < 1) throw new Error("Choose how many to move.");
+    const def = PLAY_ITEMS[action.id];
+    if (!def) throw new Error("Unknown item.");
+    const stock = plot.chests[key] ?? [];
     if (action.type === "deposit") {
-      const stack = bag.find((s) => s.def === action.id && !s.equipped && !s.mod);
-      if (!stack) throw new Error("You are not carrying a storable item of that type.");
-      const { rows: defs } = await db.query<{ allowed: boolean }>("select not soulbound and kind <> 'key' as allowed from vm_item_defs where id = $1", [action.id]);
-      if (!defs[0]?.allowed) throw new Error("Key items and heirlooms stay with you.");
-      if (slot ? slot.n >= 99 : stock.length >= slots) throw new Error("No room in this chest.");
-      await db.query("select vm_take_item($1, $2, 1, $3)", [char, action.id, stack.uid]);
-      if (slot) slot.n++;
-      else stock.push({ id: action.id, n: 1 });
+      const stack = action.uid ? bag.find((s) => s.uid === action.uid && s.def === action.id) : (bag.find((s) => s.def === action.id && !s.equipped && !s.mod) ?? bag.find((s) => s.def === action.id && !s.equipped) ?? bag.find((s) => s.def === action.id));
+      if (!stack) throw new Error("You are not carrying that.");
+      if (stack.equipped) throw new Error("Take it off before storing it.");
+      if (def.soulbound || def.kind === "key") throw new Error("Key items and heirlooms stay with you.");
+      if (stack.count < n) throw new Error(`You carry only ${stack.count}.`);
+      const next = chestPut(stock, slots, action.id, stack.mod ?? null, n, def.stack);
+      if (!next) throw new Error(`No room in this chest (${stock.length}/${slots} slots).`);
+      await db.query("select vm_take_item($1, $2, $3, $4)", [char, action.id, n, stack.uid]);
+      plot.chests[key] = next;
     } else {
-      if (!slot) throw new Error("That item is no longer in the chest.");
-      const { rows: added } = await db.query<{ n: number }>("select vm_add_item($1, $2, 1) as n", [char, action.id]);
-      if (added[0].n !== 1) throw new Error("Your bag has no room for that item.");
-      if (--slot.n === 0) plot.chests[key] = stock.filter((s) => s !== slot);
+      const mod = action.mod ?? null;
+      const next = chestTake(stock, action.id, mod, n);
+      if (!next) throw new Error("That is no longer in the chest.");
+      const { rows: [room] } = await db.query<{ n: number; why: string }>("select vm_room_for($1, $2) as n, vm_room_why($1, $2) as why", [char, action.id]);
+      if (room.n < n) throw new Error(room.why + ".");
+      if (mod) {
+        // a modified piece is unstackable: each comes back as its own stack, modifier and all
+        for (let i = 0; i < n; i++) {
+          const { rows: [added] } = await db.query<{ n: number }>("select vm_add_item($1, $2, 1) as n", [char, action.id]);
+          if (added.n !== 1) throw new Error("Your backpack has no room for that.");
+          await db.query(
+            "update vm_items set mod = $3 where character_id = $1 and uid = (select uid from vm_items where character_id = $1 and def = $2 and mod is null and not equipped order by length(uid) desc, uid desc limit 1)",
+            [char, action.id, mod]);
+        }
+      } else {
+        const { rows: [added] } = await db.query<{ n: number }>("select vm_add_item($1, $2, $3) as n", [char, action.id, n]);
+        if (added.n !== n) throw new Error("Your backpack has no room for that.");
+      }
+      if (next.length) plot.chests[key] = next;
+      else delete plot.chests[key];
     }
   }
   await writePlot(db, char, plot);

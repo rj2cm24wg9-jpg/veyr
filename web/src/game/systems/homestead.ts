@@ -170,12 +170,14 @@ export const pieceKinds = () => Object.keys(BUILD);
  */
 export type Piece = { kind: PieceKind; i: number; j: number; turn: number; tier?: number; x?: number; z?: number };
 export const pieceTier = (p: Piece) => p.tier ?? 1;
-export type Stock = { id: string; n: number };
+/** One chest slot: up to the item's own stack size (old saves may hold more in one slot, and keep it). A modified weapon or armour piece keeps its modifier. */
+export type Stock = { id: string; n: number; mod?: string };
 export type Homestead = { pieces: Piece[]; chests: Record<string, Stock[]>; bed: string | null };
 export type BuildAction =
   | { type: "place"; piece: Piece; terrain?: readonly number[] }
   | { type: "remove" | "rest" | "upgrade"; key: string }
-  | { type: "deposit" | "withdraw"; key: string; id: string };
+  /** n defaults to 1. uid picks the bag stack to store from; mod picks which stored kind to take back. */
+  | { type: "deposit" | "withdraw"; key: string; id: string; n?: number; uid?: string; mod?: string | null };
 export const emptyHomestead = (): Homestead => ({ pieces: [], chests: {}, bed: null });
 export const edgePiece = (kind: PieceKind) => BUILD[kind]?.footprint === "edge";
 export const pointInPlot = (x: number, z: number, margin = 0) =>
@@ -356,7 +358,59 @@ export function readHomestead(value: unknown): Homestead {
     const oldKey = [...remapped.entries()].find(([, next]) => next === key)?.[0];
     if (p.kind === "bed" && (raw.bed === key || (oldKey && raw.bed === oldKey))) out.bed = key;
     const stock = raw.chests?.[key] ?? (oldKey ? raw.chests?.[oldKey] : undefined);
-    if (storageOf(p.kind) && Array.isArray(stock)) out.chests[key] = stock.filter((s) => s && typeof s.id === "string" && Number.isSafeInteger(s.n) && s.n > 0);
+    if (storageOf(p.kind) && Array.isArray(stock)) out.chests[key] = stock
+      .filter((s) => s && typeof s.id === "string" && Number.isSafeInteger(s.n) && s.n > 0)
+      .map((s) => (typeof s.mod === "string" && s.mod ? { id: s.id, n: s.n, mod: s.mod } : { id: s.id, n: s.n }));
   }
   return out;
+}
+
+const sameKind = (s: Stock, id: string, mod: string | null | undefined) => s.id === id && (s.mod ?? null) === (mod ?? null);
+
+/** How many of an item (with this modifier) a chest can still take: topping up its part-filled slots, then its empty ones. */
+export function chestRoom(stock: readonly Stock[], slots: number, id: string, mod: string | null | undefined, size: number): number {
+  const per = Math.max(1, size);
+  let top = 0;
+  for (const s of stock) if (sameKind(s, id, mod) && s.n < per) top += per - s.n;
+  return top + Math.max(0, slots - stock.length) * per;
+}
+
+/** Stores n, whole or not at all: null when the chest has no room for all of them. Never mutates the input. */
+export function chestPut(stock: readonly Stock[], slots: number, id: string, mod: string | null | undefined, n: number, size: number): Stock[] | null {
+  if (!Number.isSafeInteger(n) || n < 1 || chestRoom(stock, slots, id, mod, size) < n) return null;
+  const per = Math.max(1, size);
+  const next = stock.map((s) => ({ ...s }));
+  let left = n;
+  for (const s of next) {
+    if (left <= 0) break;
+    if (!sameKind(s, id, mod) || s.n >= per) continue;
+    const take = Math.min(per - s.n, left);
+    s.n += take;
+    left -= take;
+  }
+  while (left > 0) {
+    const take = Math.min(per, left);
+    next.push(mod ? { id, n: take, mod } : { id, n: take });
+    left -= take;
+  }
+  return next;
+}
+
+/** How many of an item (with this modifier) a chest holds. */
+export function chestCount(stock: readonly Stock[], id: string, mod?: string | null) {
+  return stock.reduce((n, s) => n + (sameKind(s, id, mod) ? s.n : 0), 0);
+}
+
+/** Takes n back out, whole or not at all: null when the chest holds fewer. Part-filled slots empty first. Never mutates the input. */
+export function chestTake(stock: readonly Stock[], id: string, mod: string | null | undefined, n: number): Stock[] | null {
+  if (!Number.isSafeInteger(n) || n < 1 || chestCount(stock, id, mod) < n) return null;
+  const next = stock.map((s) => ({ ...s }));
+  let left = n;
+  for (const s of [...next].filter((q) => sameKind(q, id, mod)).sort((a, b) => a.n - b.n)) {
+    if (left <= 0) break;
+    const take = Math.min(s.n, left);
+    s.n -= take;
+    left -= take;
+  }
+  return next.filter((s) => s.n > 0);
 }

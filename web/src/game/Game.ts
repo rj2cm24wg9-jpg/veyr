@@ -36,7 +36,7 @@ import { LEVEL_XP, armourCut, levelOf, statsFor } from "./data/progression.ts";
 import { QUEST_BY_ID, type QuestStep } from "./data/quests.ts";
 import { SELL_RATE, SHOPS } from "./data/shops.ts";
 import { autoStarts, carriesOn, followed, hostedQuestCatalogue, isActive, isDone, journal, levelWarning, nextWork, npcBusiness, OPTIONAL_BOSSES, questOpen, readyToStep, roadDone, tracked, type JournalEntry, type QuestBook, type QuestCtx } from "./systems/quests.ts";
-import { BAG_FULL, BAG_SLOTS, HEAL_FULL, LOAD_LIMIT, addItem, bagSlotsUsed, roomMessage, canMine, chopSeconds, consume, countOf, craftList, equip, equipped, gatherFits, gateOpen, holdsEdge, grantUniques, isHeal, item, packLoad, recipeHint, recipeLevel, roomFor, strikeDamage, tryCraft, type Stack, uidMinter } from "./rules";
+import { BAG_FULL, BAG_SLOTS, HEAL_FULL, LOAD_LIMIT, addItem, bagSlotsUsed, roomMessage, takesSlot, canMine, chopSeconds, consume, countOf, craftList, equip, equipped, gatherFits, gateOpen, holdsEdge, grantUniques, isHeal, item, packLoad, recipeHint, recipeLevel, roomFor, strikeDamage, tryCraft, type Stack, uidMinter } from "./rules";
 import { HOTBAR_SIZE, assignHotbarSlot, clearHotbarSlot, decodeHotbarAssignment, deriveHotbar, encodeHotbarAssignment, reconcileHotbar, resolveHotbarSlot, stowedWeaponId } from "./systems/hotbar";
 import { Audio } from "./engine/audio";
 import type { ThemeId } from "./engine/music";
@@ -263,7 +263,8 @@ export type Hud = {
     waking: boolean;
   } | null;
   home: { enabled: boolean; building: boolean; kind: PieceKind; removing: boolean; status: string; valid: boolean; busy: boolean; count: number; limit: number;
-    cost: { name: string; n: number; have: number }[]; chest: { name: string; slots: number; stock: { id: string; name: string; n: number }[]; bag: { id: string; name: string }[] } | null;
+    cost: { name: string; n: number; have: number }[]; chest: { name: string; slots: number; stock: { id: string; name: string; n: number; mod: string | null }[];
+      bag: { uid: string; id: string; name: string; n: number; mod: string | null; storable: boolean }[] } | null;
     /** piece kinds whose materials have been in hand, so they show in the build picker */
     known: PieceKind[] } | null;
   /** item hotbar: 10 slots assigned over the inventory, with the selected slot */
@@ -320,7 +321,8 @@ export type GameApi = {
   upgradeStation: (key: string) => void;
   build: (command: "toggle" | "rotate" | "place" | "removal" | "next" | "previous" | "select" | "closeChest", kind?: PieceKind) => void;
   aimBuild: (x: number, y: number) => void;
-  chest: (type: "deposit" | "withdraw", id: string) => void;
+  /** Moves n (default 1) between the backpack and the open chest; uid picks the bag stack, mod the stored kind. */
+  chest: (type: "deposit" | "withdraw", id: string, n?: number, pick?: { uid?: string; mod?: string | null }) => void;
   setQuality: (q: Quality) => void;
   setPerfHud: (on: boolean) => void;
   /** records one sample a second, then downloads the JSON */
@@ -2133,8 +2135,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         chest: chestKey ? {
           name: (() => { const p = homestead.pieces.find((q) => pieceKey(q) === chestKey); return p && p.kind !== "chest" ? BUILD[p.kind].name : "Storage chest"; })(),
           slots: (() => { const p = homestead.pieces.find((q) => pieceKey(q) === chestKey); return p ? storageOf(p.kind) : 16; })(),
-          stock: (homestead.chests[chestKey] ?? []).map(({ id, n }) => ({ id, name: item(id).name, n })),
-          bag: [...new Set(items.filter((s) => !s.equipped && !s.mod && !item(s.def).soulbound && item(s.def).kind !== "key").map((s) => s.def))].map((id) => ({ id, name: item(id).name })),
+          stock: (homestead.chests[chestKey] ?? []).map(({ id, n, mod }) => ({ id, name: item(id).name, n, mod: mod ?? null })),
+          bag: items.filter((s) => !s.equipped && takesSlot(s.def)).map((s) => ({
+            uid: s.uid, id: s.def, name: item(s.def).name, n: s.count, mod: s.mod ?? null,
+            storable: !item(s.def).soulbound && item(s.def).kind !== "key",
+          })),
         } : null,
       } : null,
       hotbar: {
@@ -8307,8 +8312,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       buildAim.set((x - rect.left) / rect.width * 2 - 1, 1 - (y - rect.top) / rect.height * 2);
       updateBuild();
     },
-    chest(type, id) {
-      if (chestKey) void changePlot({ type, key: chestKey, id });
+    chest(type, id, n = 1, pick = {}) {
+      if (!chestKey) return;
+      const name = item(id).name;
+      void changePlot({ type, key: chestKey, id, n, ...pick }, `${type === "deposit" ? "Stored" : "Took"} ${n > 1 ? n + " × " : ""}${name}.`);
     },
     dispose() {
       disposed = true;

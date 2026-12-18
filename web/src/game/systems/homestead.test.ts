@@ -162,3 +162,37 @@ test("every new piece and station builds a coloured mesh", () => {
 test("the old plot point still resolves through the legacy helper", () => {
   assert.deepEqual(legacyPiecePoint({ kind: "floor", i: 0, j: 0, turn: 0 }), { x: PLOT.x + 1, z: PLOT.z + 1 });
 });
+
+test("chest storage: whole stacks go in and come out exactly, or not at all", async () => {
+  const { chestPut, chestTake, chestRoom, chestCount } = await import("./homestead.ts");
+  // a 3-slot chest, wood stacking 20 a slot
+  let stock = chestPut([], 3, "mat_wood", null, 25, 20)!;
+  assert.deepEqual(stock, [{ id: "mat_wood", n: 20 }, { id: "mat_wood", n: 5 }]);
+  assert.equal(chestRoom(stock, 3, "mat_wood", null, 20), 15 + 20);
+  assert.equal(chestPut(stock, 3, "mat_wood", null, 36, 20), null, "36 do not fit: nothing is stored");
+  stock = chestPut(stock, 3, "wpn_iron_axe", null, 1, 1)!;
+  assert.equal(chestPut(stock, 3, "wpn_copper_sword", null, 1, 1), null, "a full chest refuses a new kind");
+  assert.equal(chestPut(stock, 3, "mat_wood", null, 15, 20)?.length, 3, "but tops up the wood it has");
+  // taking back: the part-filled slot empties first, and more than is there is refused whole
+  assert.equal(chestTake(stock, "mat_wood", null, 26), null);
+  const left = chestTake(stock, "mat_wood", null, 7)!;
+  assert.equal(chestCount(left, "mat_wood"), 18);
+  assert.deepEqual(left.filter((s) => s.id === "mat_wood"), [{ id: "mat_wood", n: 18 }]);
+  // the inputs are never changed
+  assert.equal(chestCount(stock, "mat_wood"), 25);
+});
+
+test("chest storage: a modified piece keeps its modifier and is its own kind", async () => {
+  const { chestPut, chestTake, chestCount } = await import("./homestead.ts");
+  let stock = chestPut([], 4, "wpn_iron_axe", "keen", 1, 1)!;
+  stock = chestPut(stock, 4, "wpn_iron_axe", null, 1, 1)!;
+  assert.equal(chestCount(stock, "wpn_iron_axe", "keen"), 1);
+  assert.equal(chestCount(stock, "wpn_iron_axe", null), 1);
+  assert.deepEqual(chestTake(stock, "wpn_iron_axe", "keen", 1), [{ id: "wpn_iron_axe", n: 1 }]);
+});
+
+test("chest storage: a saved chest keeps a modifier and drops anything malformed", async () => {
+  const { readHomestead } = await import("./homestead.ts");
+  const plot = readHomestead({ pieces: [{ kind: "chest", i: 3, j: 3, turn: 0, x: 7, z: 6 }], chests: { "prop:3:3": [{ id: "wpn_iron_axe", n: 1, mod: "keen" }, { id: "mat_wood", n: 4, mod: 7 }, { id: "x", n: -1 }] }, bed: null });
+  assert.deepEqual(plot.chests["prop:3:3"], [{ id: "wpn_iron_axe", n: 1, mod: "keen" }, { id: "mat_wood", n: 4 }]);
+});

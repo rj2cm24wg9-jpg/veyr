@@ -3,7 +3,7 @@ import { REF_LAYOUT, useMedia } from "./useMedia";
 import type { GameApi, Hud } from "../game/Game";
 import { ItemIcon } from "./icons";
 
-/** Item hotbar: 10 numbered slots (1-9, then 0) over the inventory. Click (or the number keys / mouse wheel) to select; weapons and tools equip, consumables use on a second press. Each slot shows its item icon, count and key number; consumables carry a green dot, and the selected item briefly appears in a name label above or below the bar. */
+/** Item hotbar: 7 numbered slots (keys 1-7) over the inventory. Click (or the number keys / mouse wheel) to select; weapons and tools equip, consumables use on a second press. Each slot shows its item icon, count and key number; consumables carry a green dot, and the selected item briefly appears in a name label above or below the bar. */
 export function Hotbar({ api, hud }: { api: GameApi; hud: Hud }) {
   const bar = hud.hotbar;
   const selectedSlot = bar?.slots[bar.selected];

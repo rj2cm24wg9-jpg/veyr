@@ -3,7 +3,7 @@ import { flushSync } from "react-dom";
 import { STATION_NAMES } from "./game/data/zones";
 import { RARITY_COLOR, SET_BONUS, type Rarity } from "./game/data/items";
 import type { GameApi, Hud, Look, Quality } from "./game/Game";
-import { LOAD_LIMIT } from "./game/rules";
+import { BAG_SLOTS, LOAD_LIMIT } from "./game/rules";
 import { RANK_NAMES } from "./game/data/marks";
 import { Controls } from "./ui/Controls";
 import { Bindings } from "./ui/Bindings";
@@ -648,7 +648,7 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
       <div className={`vm-vignette ${hurt ? "hurt" : ""} ${low ? "low" : ""}`} />
       {showControls && <Controls api={api} hud={hud} />}
       {showControls && !hud.home?.building && !hud.home?.chest && <Hotbar api={api} hud={hud} />}
-      {showControls && hud.home && <Homestead api={api} home={hud.home} pad={hud.pad} />}
+      {showControls && hud.home && <Homestead api={api} home={hud.home} hud={hud} pad={hud.pad} />}
       <div className="vm-hud">
         <div className="vm-vitals">
           <div className="vm-id">
@@ -742,7 +742,7 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
           <small>{title.b}</small>
         </div>
       )}
-      {toast && hud.mode === "play" && (
+      {toast && hud.mode === "play" && !hud.home?.chest && (
         <div className={hud.home?.building ? "vm-toast vm-build-toast" : "vm-toast"} key={hud.toastId}>
           {toast}
         </div>
@@ -1026,6 +1026,9 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
               </div>
             </div>
             <div className="vm-bag-foot">
+              <span className={`vm-slots-used${hud.bagUsed >= BAG_SLOTS ? " full" : ""}`} data-testid="bag-slots">
+                <b>Backpack</b> {Math.min(hud.bagUsed, BAG_SLOTS)}/{BAG_SLOTS} slots{hud.bagUsed >= BAG_SLOTS ? " · Full" : ""}
+              </span>
               {hud.load !== null && (
                 <span className={`vm-weight${hud.load > LOAD_LIMIT ? " over" : ""}`}>
                   <b>Carry weight</b> {hud.load}/{LOAD_LIMIT}{hud.load > LOAD_LIMIT ? " · Overloaded" : ""}

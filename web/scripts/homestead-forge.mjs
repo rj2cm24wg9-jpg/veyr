@@ -55,9 +55,12 @@ try {
   await page.keyboard.press("KeyE");
   const storage = page.getByRole("dialog", { name: "Storage chest" });
   await storage.waitFor();
-  for (let n = 0; n < 4; n++) await tap(page, "Store Copper");
-  const copper = storage.getByRole("button", { name: "Take Copper" });
-  await copper.getByText("×4", { exact: false }).waitFor();
+  // pick the copper in the backpack, then store one at a time, waiting for each to land
+  await tap(page, /^Copper( ×\d+)? in your backpack$/);
+  for (let n = 1; n <= 4; n++) {
+    await tap(page, "Store 1");
+    await storage.getByRole("button", { name: n === 1 ? "Copper in the chest" : `Copper ×${n} in the chest` }).waitFor();
+  }
   await tap(page, "Close chest");
   await V("teleport", 13, -36.1, "over");
   await V("aim", 13, -38);

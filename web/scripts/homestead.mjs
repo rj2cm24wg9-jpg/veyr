@@ -109,18 +109,24 @@ for (const { width, height, touch } of [{ width: 1280, height: 720, touch: false
       await page.waitForFunction(() => document.querySelector(".vm-storage").scrollTop > 0);
       await section.evaluate((panel) => { panel.style.maxHeight = ""; panel.scrollTop = 0; });
     } else {
-      assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")), "Close chest");
+      // focus stays in the dialog: Shift+Tab from the first button wraps to the last one, and back
+      const lastLabel = () => page.evaluate(() => { const b = [...document.querySelectorAll(".vm-storage button:not(:disabled)")]; return b[b.length - 1]?.getAttribute("aria-label") || b[b.length - 1]?.textContent; });
+      const focused = () => page.evaluate(() => document.activeElement?.getAttribute("aria-label") || document.activeElement?.textContent);
+      assert.equal(await focused(), "Close chest");
       await page.keyboard.press("Shift+Tab");
-      assert.match(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")), /^Store /);
+      assert.equal(await focused(), await lastLabel());
       await page.keyboard.press("Tab");
-      assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")), "Close chest");
+      assert.equal(await focused(), "Close chest");
       await page.keyboard.press("Tab");
-      assert.match(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")), /^Store /);
+      assert.match(await focused(), / in your backpack/);
     }
-    await tap(page, "Store Wood");
-    await button("Take Wood").waitFor();
-    await tap(page, "Take Wood");
-    await button("Take Wood").waitFor({ state: "detached" });
+    // the chest screen: pick the wood slot in the backpack, store one, then pick it in the chest and take it back
+    await tap(page, /^Wood( ×\d+)? in your backpack$/);
+    await tap(page, "Store 1");
+    await chest.getByRole("button", { name: /^Wood( ×\d+)? in the chest$/ }).waitFor();
+    await tap(page, /^Wood( ×\d+)? in the chest$/);
+    await tap(page, "Take 1");
+    await chest.getByRole("button", { name: /^Wood( ×\d+)? in the chest$/ }).waitFor({ state: "detached" });
     await tap(page, "Close chest");
     assert.deepEqual(errors, []);
     console.log(`PASS ${width}×${height}: invalid/valid snap, place, rotate, salvage, chest transfers — ${screen}`);

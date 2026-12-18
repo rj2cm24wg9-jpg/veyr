@@ -25,7 +25,7 @@ export interface Weapons01Asset {
   /** Existing items that show this model in the right hand. */
   readonly itemIds: readonly string[];
   readonly fit: HeldFit;
-  readonly licence: "CC-BY-4.0" | "project";
+  readonly licence: "CC-BY-4.0" | "CC0-1.0" | "project";
   /** Which hand holds it when not the right (a bow is held in the left, the string drawn by the right). */
   readonly hand?: "L";
 }
@@ -73,7 +73,7 @@ export const WEAPONS03: readonly Weapons01Asset[] = [
   {
     // 1.40 m, grip 0.70 m up, belly towards +z (away from the archer)
     key: "shared_weapon_bow_hunting", file: "shared_weapon_bow_hunting.glb", tris: 268,
-    itemIds: ["wpn_hunting_bow", "wpn_oak_longbow", "wpn_horn_recurve", "wpn_ironwood_warbow", "wpn_ember_bow"], fit: { rot: [0, 0, 0], at: [0, -0.7, 0], scale: 1 }, licence: "project", hand: "L",
+    itemIds: ["wpn_hunting_bow"], fit: { rot: [0, 0, 0], at: [0, -0.7, 0], scale: 1 }, licence: "project", hand: "L",
   },
   {
     // 1.70 m, grip 0.80 m up, ember stone in the crook
@@ -82,7 +82,33 @@ export const WEAPONS03: readonly Weapons01Asset[] = [
   },
 ] as const;
 
-const HELD: readonly Weapons01Asset[] = [...WEAPONS01, ...WEAPONS02, ...WEAPONS03];
+// BOW-MODELS-01: the four higher bows of the archer road, each with its own model. Quaternius bows (Medieval Weapons
+// Pack, 2018, CC0 1.0) from the Veyrmarch asset library, turned onto the held contract and recoloured in Blender by
+// web/scripts/weapons01/convert_library_bows.py. Held in the left hand like the hunting bow, grip halfway up.
+export const WEAPONS04: readonly Weapons01Asset[] = [
+  {
+    // 1.70 m, plain dark wood: the longbow is the tallest
+    key: "shared_weapon_bow_oak", file: "shared_weapon_bow_oak.glb", tris: 728,
+    itemIds: ["wpn_oak_longbow"], fit: { rot: [0, 0, 0], at: [0, -0.85, 0], scale: 1 }, licence: "CC0-1.0", hand: "L",
+  },
+  {
+    // 1.35 m, short and sharply recurved, pale horn limbs
+    key: "shared_weapon_bow_horn", file: "shared_weapon_bow_horn.glb", tris: 664,
+    itemIds: ["wpn_horn_recurve"], fit: { rot: [0, 0, 0], at: [0, -0.675, 0], scale: 1 }, licence: "CC0-1.0", hand: "L",
+  },
+  {
+    // 1.60 m, dark iron-banded limbs
+    key: "shared_weapon_bow_ironwood", file: "shared_weapon_bow_ironwood.glb", tris: 776,
+    itemIds: ["wpn_ironwood_warbow"], fit: { rot: [0, 0, 0], at: [0, -0.8, 0], scale: 1 }, licence: "CC0-1.0", hand: "L",
+  },
+  {
+    // 1.55 m, red and black limbs, the string glows like an ember
+    key: "shared_weapon_bow_ember", file: "shared_weapon_bow_ember.glb", tris: 772,
+    itemIds: ["wpn_ember_bow"], fit: { rot: [0, 0, 0], at: [0, -0.775, 0], scale: 1 }, licence: "CC0-1.0", hand: "L",
+  },
+] as const;
+
+const HELD: readonly Weapons01Asset[] = [...WEAPONS01, ...WEAPONS02, ...WEAPONS03, ...WEAPONS04];
 
 const BY_ITEM: ReadonlyMap<string, Weapons01Asset> = new Map(HELD.flatMap((a) => a.itemIds.map((id) => [id, a] as const)));
 

@@ -109,6 +109,7 @@ import { ENCOUNTERS, type EncounterDef } from "./data/encounters";
 import { encounterLabel, encounterVisible, tollOutcome, travellerOutcome, type EncounterCtx } from "./systems/encounters";
 import { ORES, SEAM_REACH, VEINS, broken, pickFor, seamDamage, veinRefusal, type SeamState, type Vein } from "./data/mining";
 import { strikeFx, type StrikeFx } from "./play/miningfx";
+import { chestOpenFx, type Loot } from "./play/chestfx";
 import { GRAVES, NAME_ALL, NAME_CROWNS, canName, graveLabel, laid, namesLeft } from "./data/naming";
 import { BEASTS, DEEDS, TIPS, freshCodex, loadCodex, nextTip, saveCodex, type Codex } from "./data/codex";
 import { REMATCH, RUMOURS, rematchCrowns, cardView, charmKey, charms, trophies, trophyLines, nextRumour, placesView, remark, studyNext, studyNotes, studyRank } from "./data/renown.ts";
@@ -2628,7 +2629,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (f.loot) grant(f.loot);
       audio.reward();
       const m = findMeshes.get(f.id);
-      if (m) sparks.burst(26, m.x, P.y + 0.8, m.z, 3, 0xffd98a, 0.9, 0.2, { up: 3, grav: 1 });
+      if (m) playChest(f.loot ?? [], m.x, m.root.position.y, m.z);
       showBanner("CACHE FOUND", `${FINDS.filter((x) => x.kind === "cache" && found(x.id)).length} of ${FINDS.filter((x) => x.kind === "cache").length}`);
     } else {
       audio.quest();
@@ -2772,9 +2773,29 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (!left) say("Every name on the stones has been given back. The Wasteland is six quieter.");
     return true;
   }
+  /** CHEST-FX: opening a cache or chest; see play/chestfx.ts */
+  const shafts: { x: number; y: number; z: number; t: number; rate: number; color: number; acc: number }[] = [];
+  function playChest(contents: Loot, x: number, y: number, z: number) {
+    const f = chestOpenFx(contents);
+    for (const b of [f.burst, f.coins, ...f.gems]) if (b) sparks.burst(b.n, x, y + 0.6, z, b.speed, b.color, b.life, b.size, { up: b.up, grav: b.grav });
+    flashes.ring(x, y, z, f.ring.radius, f.ring.color, f.ring.life);
+    shafts.push({ x, y: y + 0.5, z, t: f.shaft.seconds, rate: f.shaft.rate, color: f.shaft.color, acc: 0 });
+  }
+  function updateShafts(dt: number) {
+    for (let i = shafts.length - 1; i >= 0; i--) {
+      const s = shafts[i];
+      s.t -= dt;
+      for (s.acc += dt * s.rate; s.acc >= 1; s.acc--) {
+        sparks.emit({ x: s.x + (Math.random() - 0.5) * 0.5, y: s.y, z: s.z + (Math.random() - 0.5) * 0.3, vx: 0, vy: 1.4 + Math.random() * 0.8, vz: 0, life: 1.1, size: 0.12, color: s.color, grav: -0.2, drag: 0.4 });
+      }
+      if (s.t <= 0) shafts.splice(i, 1);
+    }
+  }
+
   let findT = 0;
   function updateFinds(dt: number) {
     findT += dt;
+    updateShafts(dt);
     for (const f of [...FINDS, ...GRAVES, ...VEINS]) {
       const m = findMeshes.get(f.id);
       if (!m || f.zone !== P.zone) continue;
@@ -3161,6 +3182,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         if (online) memberFlag("chest");
         else loot([["cons_bandage", 2], ["mat_fibre", 2], ["mat_wood", 1]]);
         audio.pickup();
+        playChest(CACHES.chest, a.chest.x, groundAt(a.chest.x, a.chest.z), a.chest.z);
       },
     });
     syncRack();

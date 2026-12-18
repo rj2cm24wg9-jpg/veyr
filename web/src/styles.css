@@ -3062,6 +3062,9 @@ input {
 .vm-hunger-stat.hungry { color: #d99a3a; }
 .vm-hunger-stat.starving { color: #e0705a; }
 .vm-boon-stat { color: #c6e4a4; }
+.vm-weather-stat { color: #a9c6e0; }
+/* SURV-02: a small chip under the vitals while the weather bites */
+.vm-weather { width: fit-content; margin: 2px 0 1px; padding: 1px 7px; border: 1px solid rgba(169, 198, 224, 0.45); border-radius: 3px; background: rgba(20, 30, 42, 0.7); color: #cfe2f2; font-size: 11px; letter-spacing: 0.04em; }
 .vm-vbar.stam i {
   background: linear-gradient(90deg, #8a6a22, #e2bd58);
 }

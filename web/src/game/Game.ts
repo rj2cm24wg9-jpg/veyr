@@ -124,6 +124,7 @@ import { known as inBook, learn, learntLine, pieceKey as bookPiece, type Learnab
 import { createHomesteadView } from "./world/homestead-view";
 import { FIELD_YIELD, happiness, settlementLedger, settlerLines, settlersPresent, settlerStops, SETTLERS, tierRiseLine, type Happiness, type Ledger } from "./systems/settlement";
 import { BOONS, boonEffects, boonOfFood, eatBoon, readBoon, tickBoon, type BoonState } from "./systems/boons";
+import { FIRE_WARD_M, exposure, exposureAt, exposureLine, type Exposure } from "./systems/exposure";
 import { HUNGER_RESPAWN, clampHunger, drainHunger, foodOf, hungerEffects, hungerName, hungerState, isRawFood, planEat, readHunger, starveHp, type HungerState } from "./systems/hunger";
 import { GALLOP_STAM, RIDER_HIP, STEED_CALL, STEED_LEVEL, STEED_TURN, mountRefusal, rideSpeed } from "./data/steed.ts";
 import { SteedBody } from "./play/steed";
@@ -178,6 +179,8 @@ export type Hud = {
   hungerState: HungerState;
   /** SURV-01: the running meal boon, with whole minutes left */
   boon: { name: string; text: string; mins: number } | null;
+  /** SURV-02: the weather wearing the player down right now, if nothing keeps it off */
+  weather: { name: string; text: string; ward: string } | null;
   ember: boolean;
   emberReady: boolean;
   /** the view is held on one foe */
@@ -962,6 +965,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   /** SURVIVAL-01: hunger belongs to this character alone (kept in its codex as `hu`, never sent to other players) */
   let hunger = readHunger(undefined);
   let hungerSaveT = 0;
+  /** SURV-02: the exposure biting now (null when none, or warded) */
+  let exposed: Exposure | null = null;
   /** SURV-01: the running meal boon (codex `mb`), counted down in play */
   let boon: BoonState = null;
   let hungerSeen: HungerState = hungerState(hunger);
@@ -2090,6 +2095,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       hp: Math.ceil(P.hp), maxHp: P.maxHp, stam: P.stam, maxStam: P.maxStam, mana: P.mana, maxMana: P.maxMana,
       hunger: Math.round(hunger), hungerState: hungerState(hunger),
       boon: boon ? { name: BOONS[boon.id].name, text: BOONS[boon.id].text, mins: Math.ceil(boon.left / 60) } : null,
+      weather: exposed ? { name: exposed.name, text: exposed.text, ward: exposed.ward } : null,
       ember: flags.ember, emberReady: P.mana >= 8 && P.emberCd <= 0, locked: !!lockOn,
       weapon: w.name, weaponId: w.id, shield: P.shield,
       prompt, objective: obj.text, objectiveSub: obj.sub, bearing, dist, camYaw,
@@ -5241,9 +5247,23 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     boon = tickBoon(boon, dt);
     if (was && !boon) say(`${BOONS[was.id].name} has worn off.`);
     codex.mb = boon ?? undefined;
-    setHunger(drainHunger(hunger, dt * boonEffects(boon).drain, inCombat));
+    const before = exposed;
+    const wet = wxLabel === "rain" || wxLabel === "storm" || wxLabel === "snow";
+    exposed = exposure(exposureAt(P.zone, !!ZONES[P.zone].indoor, hour, wet), fireWarm(), boon?.id);
+    const line = exposureLine(before, exposed);
+    if (line) say(line);
+    setHunger(drainHunger(hunger, dt * boonEffects(boon).drain * (exposed?.drain ?? 1), inCombat));
     P.hp = starveHp(P.hp, P.maxHp, hunger, dt);
     if ((hungerSaveT += dt) >= 30) setHunger(hunger, true);
+  }
+
+  /** SURV-02: a campfire or brazier within reach (a wall torch is not enough), or a campfire on the homestead. */
+  function fireWarm(): boolean {
+    const near = (x: number, z: number) => (x - P.x) ** 2 + (z - P.z) ** 2 <= FIRE_WARD_M * FIRE_WARD_M;
+    for (const e of fireEntries) if (e.zone === P.zone && e.anchor.y < 2.3 && near(e.anchor.x, e.anchor.z)) return true;
+    if (P.zone !== "over") return false;
+    for (const p of homestead.pieces) if (p.kind === "campfire") { const at = piecePoint(p); if (near(at.x, at.z)) return true; }
+    return false;
   }
 
   /** SURV-01: a dish with a boon starts it (replacing any other) once the bag has given the dish up. */
@@ -6097,7 +6117,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const regenMod = 1 + items.reduce((a, it) => a + (it.equipped && it.mod ? MODIFIERS[it.mod]?.regen ?? 0 : 0), 0);
     const fed = hungerEffects(hunger);
     const meal = boonEffects(boon);
-    if (P.stamT <= 0 && !(P.sprint && inCombat)) P.stam = Math.min(P.maxStam, P.stam + (P.blocking ? 10 : 32) * dt * (setWorn("hound") ? 1.25 : 1) * regenMod * tm.stamRegen * fed.stamRegen * meal.stamRegen);
+    if (P.stamT <= 0 && !(P.sprint && inCombat)) P.stam = Math.min(P.maxStam, P.stam + (P.blocking ? 10 : 32) * dt * (setWorn("hound") ? 1.25 : 1) * regenMod * tm.stamRegen * fed.stamRegen * meal.stamRegen * (exposed?.stamRegen ?? 1));
     if (P.maxMana > 0) P.mana = Math.min(P.maxMana, P.mana + (inCombat ? 1.2 : 3) * dt);
     if (!inCombat && P.regenT <= 0 && P.hp > 0 && P.hp < P.maxHp) P.hp = Math.min(P.maxHp, P.hp + 2 * fed.hpRegen * meal.hpRegen * dt);
     if (playing && mode === "play") tickHunger(dt, inCombat);

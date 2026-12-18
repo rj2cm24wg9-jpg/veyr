@@ -662,6 +662,7 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
           <Bar v={hud.stam} max={hud.maxStam} kind="stam" label="ST" />
           <Bar v={hud.hunger} max={100} kind={`food ${hud.hungerState}`} label="FD" aria={`Hunger: ${HUNGER_LABEL[hud.hungerState]} (${hud.hunger}/100)`} />
           {hud.ember && <Bar v={hud.mana} max={hud.maxMana} kind="mana" label="EM" />}
+          {hud.weather && <div className="vm-weather" role="status" title={`${hud.weather.text} ${hud.weather.ward}`}>{hud.weather.name}</div>}
           <div className="vm-xp-row" title={`${hud.xp - hud.xpLo} / ${hud.xpHi - hud.xpLo} XP`}>
             <span>XP</span>
             <div className="vm-xp">
@@ -1033,6 +1034,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                 </span>
               )}
               <span className={`vm-hunger-stat ${hud.hungerState}`}>Hunger {HUNGER_LABEL[hud.hungerState]} · {hud.hunger}/100</span>
+              {hud.weather && <span className="vm-weather-stat">{hud.weather.name}: {hud.weather.text} {hud.weather.ward}</span>}
               {hud.boon && <span className="vm-boon-stat" title={hud.boon.text}>Meal: {hud.boon.name} · {hud.boon.mins} min · {hud.boon.text}</span>}
               {hud.homeTravel && (hud.online?.solo
                 ? <button className="vm-mbtn small" onClick={api.recall}>Home Stone · Recall</button>

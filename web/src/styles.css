@@ -1144,6 +1144,9 @@ input {
   background: radial-gradient(circle at 50% 40%, #3a2e22, #1a140f 75%); box-shadow: inset 0 0 0 1px #00000099, inset 0 -6px 10px #00000055;
   cursor: pointer;
 }
+/* the icon scales with its cell, so a filled slot is never wider than an empty one */
+.vm-storage .vm-store-slot { overflow: hidden; min-height: 0; display: grid; gap: 0; } /* the homestead panel's 44px button floor would make square slots outgrow their cells */
+.vm-store-slot > svg { width: 74%; height: 74%; max-width: 40px; max-height: 40px; }
 button.vm-store-slot:hover:not(:disabled) { border-color: rgba(var(--gold-rgb), 0.7); }
 .vm-store-slot.on { border-color: var(--gold); box-shadow: inset 0 0 0 1px #00000099, 0 0 0 1px var(--gold), 0 0 12px rgba(var(--gold-rgb), 0.45); }
 .vm-store-slot.is-empty { cursor: default; background: #120e0aa6; border-style: dashed; border-color: #3b2f22; box-shadow: none; }
@@ -1173,14 +1176,23 @@ button.vm-store-slot:hover:not(:disabled) { border-color: rgba(var(--gold-rgb), 
 @media (max-width: 620px), (max-height: 520px) {
   .vm-storage { padding: 10px; max-height: 96dvh; }
   .vm-store-panes { grid-template-columns: 1fr; gap: 8px; }
-  .vm-store-grid { grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 3px; }
-  .vm-store-chest { grid-template-columns: repeat(auto-fill, minmax(34px, 1fr)); }
+  .vm-store-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+  .vm-store-chest { grid-template-columns: repeat(8, minmax(0, 1fr)); }
   .vm-store-name { display: none; }
   .vm-store-actions button { min-height: 44px; }
 }
 @media (max-height: 520px) and (min-width: 621px) {
+  /* landscape phones: both grids side by side and small enough that the actions and hotbar stay in view */
+  .vm-storage header { margin-bottom: 4px; }
+  .vm-storage h2 { font-size: var(--fs-h4); }
   .vm-store-panes { grid-template-columns: 1fr 1fr; }
-  .vm-store-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .vm-store-pane, .vm-store-hot { padding: 5px; }
+  .vm-store-grid { grid-template-columns: repeat(10, minmax(0, 1fr)); }
+  .vm-store-chest { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+  .vm-store-actions { margin: 5px 0 2px; padding: 3px 6px; min-height: 40px; }
+  .vm-store-actions button { min-height: 40px; }
+  .vm-store-hotrow { grid-template-columns: repeat(7, minmax(0, 44px)); }
+  .vm-store-hot small { display: none; }
 }
 @media (pointer: coarse), (max-width: 620px) {
   .vm-builder { left: calc(8px + var(--sal)); right: calc(8px + var(--sar)); bottom: calc(7px + var(--sab)); width: auto; max-width: 370px; padding: 8px; }

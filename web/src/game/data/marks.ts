@@ -83,6 +83,16 @@ export function readRealmMarks(v: unknown): RealmMarks | null {
   return { k, parries: int(o.parries), dodges: int(o.dodges), falls: int(o.falls), crafts: int(o.crafts), z: Array.isArray(o.z) ? o.z.filter((z): z is string => typeof z === "string") : [] };
 }
 
+/**
+ * Whether to tell the realm of the zone a heartbeat answered for. The realm records a zone only where it holds the
+ * player standing, so it is asked only once the heartbeat's position was taken (`ok`) in that zone, and only for a
+ * zone it has not recorded. Asked before that, it refuses, and was asked again at every beat: in single player each
+ * of those calls was saved, a snapshot of the whole database every five seconds through the cold open.
+ */
+export function zoneToNote(h: { ok?: boolean; zone?: string } | null | undefined, here: string, recorded: ReadonlySet<string>): boolean {
+  return !!h?.ok && (h.zone ?? here) === here && !recorded.has(here);
+}
+
 /** The codex as the Marks read it when a realm keeps the evidence. The device's own record is left as it is. */
 export function realmCodex(c: Codex, r: RealmMarks | null): Codex {
   return r ? { ...c, k: r.k, parries: r.parries, dodges: r.dodges, falls: r.falls, crafts: r.crafts, z: r.z } : c;

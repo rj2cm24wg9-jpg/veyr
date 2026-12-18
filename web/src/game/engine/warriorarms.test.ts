@@ -9,6 +9,7 @@ import { ITEMS, PLAY_ITEMS } from "../data/items.ts";
 
 const at = (rel: string) => fileURLToPath(new URL(rel, import.meta.url));
 const GAME_TS = readFileSync(at("../Game.ts"), "utf8");
+const REMOTE_TS = readFileSync(at("../play/remote.ts"), "utf8");
 
 function gltf(file: string) {
   const buf = readFileSync(at("../../../public/models/" + file));
@@ -82,4 +83,13 @@ test("syncGear prefers the shield's own model, keeps its materials and keeps the
   // gripped a third of the way down: the top stays near the shoulder instead of rising past the head
   assert.ok(SHIELDS01[0].lift < -0.2 && SHIELDS01[0].lift > -0.6);
   assert.ok(held.includes("if (serial !== heldVisualSerial || heldOff !== held) return;"));
+});
+
+test("remote players see the same textured held weapon, behind a stale guard, never flattened", () => {
+  const gear = REMOTE_TS.slice(REMOTE_TS.indexOf("private gear("), REMOTE_TS.indexOf("if (!!n.sh !== this.shield)"));
+  assert.ok(gear.includes("resolveWeapons01Held({ id: n.w })"));
+  assert.ok(gear.includes("loadModel(weapons01Url(fit.file))"));
+  assert.ok(gear.includes("tpl.scene.clone(true)"));
+  assert.ok(gear.includes("if (this.held !== held || !parent) return;"));
+  assert.ok(!gear.includes("flatten(") && !gear.includes("wearGlb"));
 });

@@ -7,8 +7,9 @@ import { armourFromCode } from "./gear";
 import { clone as cloneSkinnedModel } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { RealSkin } from "../engine/realskin";
 import { heroModelUrl } from "../heroes";
+import { resolveWeapons01Held, weapons01Url } from "../engine/weapons01";
 import { loadGobkit } from "./gobkit";
-import { type ModelActor, dressAdventurer, loadMeshyPlayer, makeMeshyPlayer, poseAdventurer, poseMeshyPlayer } from "../engine/models";
+import { type ModelActor, dressAdventurer, loadModel, loadMeshyPlayer, makeMeshyPlayer, poseAdventurer, poseMeshyPlayer } from "../engine/models";
 
 /** What a client sends about its own player every tick. */
 export type NetPlayer = {
@@ -145,9 +146,28 @@ export class RemotePlayer {
       if (this.held) this.held.parent?.remove(this.held);
       this.held = null;
       if (n.w && n.w !== "wpn_fists") {
-        this.held = weaponModel(n.w);
-        this.held.scale.multiplyScalar(k);
-        (this.actor?.handR ?? this.rig.sockets.gripR).add(this.held);
+        const held = weaponModel(n.w);
+        held.scale.multiplyScalar(k);
+        (this.actor?.handR ?? this.rig.sockets.gripR).add(held);
+        this.held = held;
+        // CHAR-WARRIOR-01: the textured held model the player sees on themselves (Game.ts dressWeapon), swapped in once
+        // loaded. Right-hand weapons only: bows go in the left hand there, and remote players hold everything right.
+        const fit = resolveWeapons01Held({ id: n.w });
+        if (fit && fit.hand !== "L") {
+          void loadModel(weapons01Url(fit.file)).then((tpl) => {
+            const parent = held.parent;
+            if (this.held !== held || !parent) return;
+            const model = tpl.scene.clone(true);
+            // dressWeapon's wrapper (uniform scale k) folded into the clone's own transform
+            model.rotation.set(...fit.fit.rot);
+            model.scale.setScalar(fit.fit.scale * k);
+            model.position.set(fit.fit.at[0] * k, fit.fit.at[1] * k, fit.fit.at[2] * k);
+            model.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = true; });
+            parent.remove(held);
+            parent.add(model);
+            this.held = model;
+          }, () => {});
+        }
       }
     }
     if (!!n.sh !== this.shield) {

@@ -84,7 +84,7 @@ try {
     if ((await V("perfSample")).downgrades.length !== (quality === "low" ? 0 : 2)) throw new Error("unexpected quality change at hour " + hour);
     const avg = (k) => +(per.reduce((s, p) => s + p.lum[k], 0) / per.length).toFixed(1);
     const lum = { all: avg("all"), sky: avg("sky"), ground: avg("ground"), n: per.length, spread: +(Math.max(...per.map((p) => p.lum.all)) - Math.min(...per.map((p) => p.lum.all))).toFixed(1) };
-    const row = { hour, lum, sun: +kept.sun.toFixed(2), hemi: +kept.hemi.toFixed(2), exp: +kept.exp.toFixed(3), fog: +kept.fog.toFixed(4), fogC: kept.fogC };
+    const row = { hour, lum, sun: +kept.sun.toFixed(2), hemi: +kept.hemi.toFixed(2), exp: +kept.exp.toFixed(3), fog: +kept.fog.toFixed(4), fogC: kept.fogC, env: kept.env, envI: kept.envI == null ? null : +kept.envI.toFixed(3), progs: (await V("perf")).progs };
     rows.push(row);
     console.log(JSON.stringify(row));
   }

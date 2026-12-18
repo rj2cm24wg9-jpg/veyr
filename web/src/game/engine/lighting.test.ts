@@ -66,3 +66,20 @@ test("lighting: image-based light follows the sun down outdoors, holds indoors",
   assert.ok(IBL_NIGHT_SHARE >= 0.2 && IBL_NIGHT_SHARE <= 0.4, "night share outside the hemisphere's own night ratio");
   assert.ok(read("src/game/Game.ts").includes("scene.environmentIntensity = iblIntensity(dayK"), "Game.ts no longer drives IBL from daylight");
 });
+
+test("lighting: the sky environment (Medium/High) re-renders only on a clock step, a new zone sky or new cloud", async () => {
+  const { skyEnvStale, hoursApart, SKY_ENV_SIZE, SKY_ENV_STEP_H, SKY_ENV_INTENSITY } = await import("./ibl.ts");
+  assert.ok(Math.abs(hoursApart(23.9, 0.1) - 0.2) < 1e-9);
+  assert.equal(skyEnvStale(null, 12, "hearthfen|false|0"), true, "first use renders");
+  const last = { hour: 12, key: "hearthfen|false|0" };
+  assert.equal(skyEnvStale(last, 12 + SKY_ENV_STEP_H / 2, last.key), false, "half a step is not enough");
+  assert.equal(skyEnvStale(last, 12 + SKY_ENV_STEP_H, last.key), true, "a full step re-renders");
+  assert.equal(skyEnvStale(last, 12, "mire|false|0"), true, "another zone sky re-renders");
+  assert.equal(skyEnvStale(last, 12, "hearthfen|false|3"), true, "new cloud cover re-renders");
+  // the HDR's PMREM is 256 (1k equirect): a different size would change the cube-UV defines and recompile materials
+  assert.equal(SKY_ENV_SIZE, 256);
+  assert.ok(SKY_ENV_INTENSITY <= 0.2, "sky environment over the LIGHTING-01 IBL budget");
+  const game = read("src/game/Game.ts");
+  assert.ok(/quality !== "low" && !indoorNow\) \{\s*skyEnv \?\?= createSkyEnv/.test(game), "the sky environment must stay off Low and out of interiors");
+  assert.ok(game.includes("skyEnv?.dispose();"), "the sky environment is not disposed");
+});

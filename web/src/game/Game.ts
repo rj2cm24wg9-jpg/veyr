@@ -58,7 +58,7 @@ import { FireLayer, type Fire } from "./vendor/patch-fire/index.js";
 import { Poser, buildRealisticHuman, poseHuman, type ArmourLook, type HumanAction, type HumanLook, type Rig } from "./engine/rig";
 import { advanceHumanGait, newGait, stepGait, strideAmp } from "./engine/procedural-locomotion";
 import { buildSky } from "./engine/sky";
-import { installIbl, iblIntensity } from "./engine/ibl";
+import { createSkyEnv, iblIntensity, installIbl, SKY_ENV_INTENSITY } from "./engine/ibl";
 import { blockTex } from "./engine/textures";
 import type { Dungeon } from "./world/dungeon";
 import { DUN, GATE, REGION_TITLE, SPAWN, regionAt } from "./world/layout";
@@ -606,7 +606,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   scene.add(sky.mesh);
   // The HDR is local and filtered once into a PMREM; failure is non-fatal so a
   // device with an unusual HDR decoder still gets the physical sky and lights.
-  void installIbl(renderer, scene).catch((error) => console.warn("IBL unavailable; continuing with sky lighting", error));
+  // hdrEnv: the sunset HDR (Low, interiors, and until the first sky render); skyEnv: the live sky (Medium/High outdoors)
+  let hdrEnv: THREE.Texture | null = null;
+  let skyEnv: ReturnType<typeof createSkyEnv> | null = null;
+  void installIbl(renderer, scene).then((env) => (hdrEnv = env)).catch((error) => console.warn("IBL unavailable; continuing with sky lighting", error));
 
   const audio = new Audio();
   audio.setMuted(localStorage.getItem("veyrmarch.muted") === "1");
@@ -5548,8 +5551,6 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const t = Math.min(1, Math.max(0, (h - a.h) / (b.h - a.h)));
     const el = THREE.MathUtils.lerp(a.el, b.el, t);
     const dayK = THREE.MathUtils.clamp((el + 4) / 14, 0, 1);
-    // the environment light is a sunset HDR; without this it kept lighting every surface at full strength all night
-    if (scene.environment) scene.environmentIntensity = iblIntensity(dayK, !!ZONES[P.zone]?.indoor);
     const azi = ((h - 6) / 14) * Math.PI;
     const elR = THREE.MathUtils.degToRad(el);
     sunDir.set(Math.cos(azi) * Math.cos(elR), Math.sin(elR), -Math.sin(azi) * Math.cos(elR) - 0.25);
@@ -5715,6 +5716,18 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     fog.density += (density - fog.density) * Math.min(1, rdt * 1.5);
     renderer.toneMappingExposure += (exposure - renderer.toneMappingExposure) * Math.min(1, rdt * 2);
     sky.set({ sunDir, sunColor: sun.color, night: 1 - dayK, time: wallT(), cloud: cover, storm: wx.storm });
+    // environment light. Medium/High outdoors: the sky overhead (it darkens and colours itself with the hour, the
+    // zone sky and the cloud deck). Low and interiors: the sunset HDR, dimmed with the sun so it does not light the night.
+    const indoorNow = !!ZONES[P.zone]?.indoor;
+    if (quality !== "low" && !indoorNow) {
+      skyEnv ??= createSkyEnv(renderer, sky.dome, sky.deck);
+      scene.environment = skyEnv.update(h, `${P.zone}|${mode === "title" || mode === "select" || mode === "create"}|${Math.round(cover * 6)}`);
+      scene.environmentIntensity = SKY_ENV_INTENSITY;
+    } else {
+      if (quality === "low" && skyEnv) { skyEnv.dispose(); skyEnv = null; }
+      if (hdrEnv) scene.environment = hdrEnv;
+      if (scene.environment) scene.environmentIntensity = iblIntensity(dayK, indoorNow);
+    }
     // LIVING-02: the wild animals read the same sky
     const wild = (env.sky ??= { dark: 0, foul: 0 });
     wild.dark = 1 - dayK;
@@ -8373,6 +8386,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       window.removeEventListener("wheel", onHotbarWheel);
       window.removeEventListener("blur", onBlur);
       document.removeEventListener("visibilitychange", onVis);
+      skyEnv?.dispose();
       renderer.dispose();
       delete window.__veyr;
     },
@@ -9057,7 +9071,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       });
       return out;
     },
-    lights: () => ({ intro: introCam, sun: sun.intensity, hemi: hemi.intensity, exp: renderer.toneMappingExposure, fog: (scene.fog as THREE.FogExp2).density, fogC: (scene.fog as THREE.FogExp2).color.getHexString(), lantern: lantern.intensity }),
+    lights: () => ({ intro: introCam, sun: sun.intensity, hemi: hemi.intensity, exp: renderer.toneMappingExposure, fog: (scene.fog as THREE.FogExp2).density, fogC: (scene.fog as THREE.FogExp2).color.getHexString(), lantern: lantern.intensity, env: scene.environment?.name ?? null, envI: scene.environmentIntensity }),
     perf: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures, progs: renderer.info.programs?.length ?? 0, fps }),
     cookiePos: () => (cookie ? { x: cookie.x, z: cookie.z, yaw: cookie.yaw, st: cookie.st } : null),
     npc: (id: string) => {

@@ -51,6 +51,14 @@ Model created with Meshy – CC BY 4.0 License
 
 - shared_building_stone_bridge.glb — two crenellated stone battlement stretches on the Dark Mire causeway, approaching the Black Keep; hidden on Low.
 
+## 3D models — Meshy (CC BY 4.0) — STEVIE-01
+
+Model created with Meshy – CC BY 4.0 License
+
+Made with: Meshy — https://www.meshy.ai
+
+- shared_boss_stevie_a.glb — Stevie, Lord of Burger Land (the boss of Burger Land). Owner-supplied Meshy character, shipped in his modern clothes as ordered. Changes: Blender-decimated to 20.5k tris; skinned to the KayKit Adventurers skeleton and given 13 KayKit clips (idle, walk, run, four melee attacks, punch, cast, block, dodge, hit, death) by `web/scripts/stevie-rig.py`; one 1024 px base-colour texture re-encoded KTX2 (ETC1S); Meshopt compression + quantisation (`web/scripts/build-stevie.mjs`). Rig and animations: KayKit Adventurers by Kay Lousberg (CC0 1.0), https://kaylousberg.com. Basis: owner's library-plus-Terms policy decision of 11 Dec 2026, not per-file proof. Source URL: unknown.
+
 ## Quaternius, "Medieval Weapons Pack" (CC0 1.0)
 
 Not required by the licence; credited anyway. https://opengameart.org/content/lowpoly-medieval-weapons, recoloured and

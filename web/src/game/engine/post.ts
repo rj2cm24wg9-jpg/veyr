@@ -220,5 +220,6 @@ export const ZONE_GRADES: Record<string, Grade> = {
   mire: { tint: 0xdff0dc, sat: 0.86, contrast: 1.1, vignette: 0.28, bloom: 0.35, lift: 0.01 },
   keep: { tint: 0xe4e8f0, sat: 0.82, contrast: 1.14, vignette: 0.29, bloom: 0.3, lift: 0 },
   waste: { tint: 0xece8e4, sat: 0.8, contrast: 1.2, vignette: 0.27, bloom: 0.2, lift: 0 },
+  burger: { tint: 0xfff0d4, sat: 1.18, contrast: 1.05, vignette: 0.16, bloom: 0.32, lift: 0.005 },
   citadel: { tint: 0xd8e0f4, sat: 0.7, contrast: 1.18, vignette: 0.33, bloom: 0.55, lift: 0 },
 };

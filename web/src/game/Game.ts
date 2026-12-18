@@ -122,6 +122,7 @@ import { BASE_STATION_REACH, baseStationForPiece } from "./data/base-stations";
 import { baseCraftLock, baseStationNeed, storedCount } from "./systems/base-craft";
 import { known as inBook, learn, learntLine, pieceKey as bookPiece, type Learnable } from "./systems/recipe-book";
 import { createHomesteadView } from "./world/homestead-view";
+import { settlementLedger, tierRiseLine, type Ledger } from "./systems/settlement";
 import { HUNGER_RESPAWN, clampHunger, drainHunger, foodOf, hungerEffects, hungerName, hungerState, isRawFood, planEat, readHunger, starveHp, type HungerState } from "./systems/hunger";
 import { GALLOP_STAM, RIDER_HIP, STEED_CALL, STEED_LEVEL, STEED_TURN, mountRefusal, rideSpeed } from "./data/steed.ts";
 import { SteedBody } from "./play/steed";
@@ -269,7 +270,9 @@ export type Hud = {
     cost: { name: string; n: number; have: number }[]; chest: { name: string; slots: number; stock: { id: string; name: string; n: number; mod: string | null }[];
       bag: { uid: string; id: string; name: string; n: number; mod: string | null; storable: boolean; hot: boolean }[] } | null;
     /** piece kinds whose materials have been in hand, so they show in the build picker */
-    known: PieceKind[] } | null;
+    known: PieceKind[];
+    /** SETL-01: camp → village ledger for this homestead */
+    settlement: Ledger } | null;
   /** item hotbar: 7 slots assigned over the inventory, with the selected slot */
   hotbar: { slots: { uid: string | null; id: string; name: string; count: number; equipped: boolean; kind: string; selected: boolean }[]; selected: number };
   /** the steed: `has` once it can be called here (level, single player), `riding` in the saddle, `calling` after the whistle */
@@ -392,6 +395,7 @@ const REWARD_TEXT: Record<string, { title: string; sub: string; seal: string }> 
   boe: { title: "Boe rests", sub: "The collar goes dark. He licks your hand, once, and lies down.", seal: "The red collar · Elspeth will want it back." },
   finlay: { title: "Finlay falls", sub: "The captain of the March kneels in the black rain and does not get up.", seal: "The Black Keep is silent. Beyond the ring, a stair runs down into ash." },
   bram: { title: "Bram falls", sub: "The warden kneels among the old stones. The trees lean back, and let go.", seal: "The thorn maul · The shrine is quiet again." },
+  stevie: { title: "Stevie is flipped", sub: "He sits down on the bun, winded. The grill hisses on without him.", seal: "Stevie's Flipper · Burger Land is yours to wander." },
   grave_king: { title: "The Grave King falls", sub: "The court stops kneeling. One by one, the dead lie down.", seal: "The crown is broken · A shard points south-west, toward the salt road." },
 };
 
@@ -638,7 +642,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let boltT = 6, boltGlow = 0, thunderIn = -1;
   const wxGrey = new THREE.Color(), wxTint = new THREE.Color(), wxCool = new THREE.Color(0xdde6f0);
   /** roofed places take the weather of the land they stand in (heard on the roof, not seen) */
-  const WX_LAND: Record<string, string> = { castle: "over", mine: "over", kennel: "hunt", citadel: "waste" };
+  const WX_LAND: Record<string, string> = { castle: "over", mine: "over", burger: "over", kennel: "hunt", citadel: "waste" };
   let ending: "finlay" | "graveking" = "finlay";
   let loading = 0;
   let loadingZone: ZoneId | null = null;
@@ -824,6 +828,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     switch (P.zone) {
       case "over":
         return { theme: r === "hearthfen" ? "hearthfen" : r === "castle" || r === "nursery" ? "castle" : r === "kingdom" ? "kingdom" : "forest", intensity };
+      case "burger":
+        return { theme: "hearthfen", intensity };
       case "mine":
       case "castle":
         return { theme: "castle", intensity };
@@ -1993,12 +1999,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   /**
-   * The main road is walked and nobody has work: say so rather than go blank. A boss no quest names (Bram) that
-   * still stands in this world is the one thing left to point at; with none, the chapter is done.
+   * The main road is walked and nobody has work: say so rather than go blank. A boss no quest names (Bram, Stevie) that
+   * still stands in this world is the one thing left to point at; with none, the chapter is done. Stevie is skipped
+   * in a shared world whose realm does not carry him yet (Burger Land's door is shut there).
    */
   function afterRoad(): { text: string; sub: string; at: THREE.Vector3 | null } {
     if (!roadDone(quests, questContent())) return { text: "", sub: "", at: null };
-    const id = OPTIONAL_BOSSES.find((b) => !worldFlags[BOSSES[b].flag]);
+    const id = OPTIONAL_BOSSES.find((b) => !worldFlags[BOSSES[b].flag] && !(BOSSES[b].zone === "burger" && !!online && !online.boss?.stevie));
     if (id) {
       const b = BOSSES[id];
       const at = b.zone === P.zone ? new THREE.Vector3(ZONES[b.zone].ox + b.x, 0, b.z) : wayTo(b.zone);
@@ -2163,6 +2170,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         busy: homeBusy, count: homestead.pieces.length, limit: BUILD_LIMIT,
         cost: building ? price(removing && buildPiece ? buildPiece.kind : buildKind, removing).map(({ id, n }) => ({ name: item(id).name, n, have: countOf(items, id) })) : [],
         known: knownPieces(),
+        settlement: settlementLedger(homestead),
         chest: chestKey ? {
           name: (() => { const p = homestead.pieces.find((q) => pieceKey(q) === chestKey); return p && p.kind !== "chest" ? BUILD[p.kind].name : "Storage chest"; })(),
           slots: (() => { const p = homestead.pieces.find((q) => pieceKey(q) === chestKey); return p ? storageOf(p.kind) : 16; })(),
@@ -3420,11 +3428,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     try {
       const { plot, items: bag } = await (o.realm.backend as SoloBackend).changeHomestead(o.charId, { x: P.x, z: P.z }, action);
       if (online !== o) return;
+      const tierBefore = settlementLedger(homestead).tier;
       homestead = plot;
       homeView?.refresh(plot, true);
       setItems(bag);
       audio.craft();
       if (message) say(message);
+      const rise = tierRiseLine(tierBefore, settlementLedger(plot).tier);
+      if (rise) say(rise);
     } catch (error) {
       if (online === o) netError(error);
     } finally {
@@ -4012,8 +4023,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const chapterShut = (p: PortalDef, shared = sharedNow()) => !!p.chapter && shared && questContent() < p.chapter;
   // the mine opens only once the realm is known to carry mining (a restore before the session exists trusts the save)
   const mineShut = (p: PortalDef, shared = !!online) => p.to === "mine" && shared && online?.mining !== true;
-  const portalOpen = (p: PortalDef, shared?: boolean) => !mineShut(p, shared) && !chapterShut(p, shared) && (!p.flag || !!worldFlags[p.flag]);
+  // STEVIE-01: Burger Land opens in a shared world only once the realm carries Stevie (seeded with the zone and its doors)
+  const burgerShut = (p: PortalDef, shared = !!online) => p.to === "burger" && shared && !online?.boss?.stevie;
+  const portalOpen = (p: PortalDef, shared?: boolean) => !burgerShut(p, shared) && !mineShut(p, shared) && !chapterShut(p, shared) && (!p.flag || !!worldFlags[p.flag]);
   const shutText = (p: PortalDef) =>
+    burgerShut(p) ? "Burger Land is available in Single Player until this realm is updated." :
     mineShut(p) ? "The mine is available in Single Player until this realm is updated." :
       chapterShut(p) ? "Chapter II is not open in online worlds yet. Play it in Single Player while the realm is updated." : p.shut ?? "It will not open.";
   let travelling = false;

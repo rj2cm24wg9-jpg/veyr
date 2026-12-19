@@ -4114,3 +4114,54 @@ html.vm-sheet-page body {
   #root .vm-gear-tab .vm-gslot svg, #root .vm-gear-tab .vm-empty { width: 32px; height: 32px; }
   #root .vm-gear-tab .vm-stats { font-size: var(--fs-small); padding: 8px; gap: 3px; }
 }
+
+/* The eye sits beside the resting stick, away from the action cluster. */
+.vm-eye.vm-icon {
+  position: absolute;
+  z-index: 8;
+  left: calc(172px + var(--sal));
+  bottom: calc(26px + var(--sab));
+  width: 44px;
+  height: 44px;
+  touch-action: manipulation;
+}
+.vm-eye[aria-pressed=true] { color: #ffdc91; border-color: #ca9950; background: #2d2017d9; }
+.vm-root:has(.vm-builder) .vm-eye { left: auto; right: calc(18px + var(--sar)); }
+@media (orientation: portrait) {
+  .vm-eye.vm-icon { left: calc(14px + var(--sal)); bottom: calc(236px + var(--sab)); }
+  .vm-root:has(.vm-builder) .vm-eye { left: auto; bottom: calc(26px + var(--sab)); }
+}
+@media (pointer: fine) and (min-width: 900px) {
+  .vm-eye { opacity: .72; }
+  .vm-eye:hover, .vm-eye:focus-visible { opacity: 1; }
+  .vm-root:has(.vm-reticle) .vm-stick-ghost { display: none; }
+}
+.vm-reticle {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 6;
+  pointer-events: none;
+  color: #fff4d8;
+  background: currentColor;
+  border-radius: 50%;
+  width: 4px;
+  height: 4px;
+  filter: drop-shadow(0 1px 1px #170d07) drop-shadow(0 0 1px #170d07);
+}
+.vm-reticle::before, .vm-reticle::after {
+  content: "";
+  position: absolute;
+  inset: -3px -9px;
+  border-inline: 1px solid;
+  border-radius: 45%;
+}
+.vm-reticle::after { transform: rotate(90deg); }
+.vm-reticle.ready { color: #ffd270; }
+.vm-reticle.ready::before, .vm-reticle.ready::after { inset: -4px; transform: rotate(45deg); border-radius: 1px; border-width: 2px; }
+.vm-reticle.ready::after { transform: rotate(-45deg); }
+.vm-reticle.locked { color: #ffa685; }
+.vm-vol.vm-camera-range { display: grid; grid-template-columns: 7em minmax(56px, 1fr) 3em; }
+.vm-camera-range output { color: #f4d29a; text-align: right; }
+.vm-camera-range input { width: 100%; min-width: 0; }

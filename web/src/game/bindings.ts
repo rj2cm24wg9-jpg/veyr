@@ -15,6 +15,7 @@ export const BINDINGS = {
   lockRight: ["Combat", "Next target", ["KeyX"]],
   interact: ["Interaction", "Interact", ["KeyE"]],
   bag: ["Inventory", "Bag", ["KeyI", "Tab"]],
+  perspective: ["Camera and menus", "Switch perspective", ["KeyV"]],
   map: ["Camera and menus", "Map", ["KeyM"]],
   build: ["Building", "Toggle build mode", ["KeyB"]],
   rotate: ["Building", "Rotate", ["KeyR"]],

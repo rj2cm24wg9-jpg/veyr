@@ -94,6 +94,7 @@ import { RemotePlayer, type NetPlayer } from "./play/remote";
 import { weaponModel } from "./play/weapons";
 import type { BossJson, CharacterJson, EnterJson, HeartbeatJson, QuestJson, Realm, StackJson } from "../net/realm";
 import type { SoloBackend } from "../net/solo";
+import { REALM_API } from "../net/api";
 import { Room, type Bundle, type Ev } from "../net/room";
 import { StageA } from "./systems/net";
 import { EngageQueue, mpB } from "./systems/net/engage";
@@ -8968,7 +8969,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           push();
         }
       }).catch(() => {});
-      if (!realm.solo) void realm.backend.rpc<boolean>("vm_act1_missions", {}).then((available) => {
+      // The hosted migration adds this capability probe. A local realm can
+      // only answer functions in REALM_API. Keep its existing false default
+      // when the probe is absent, without sending an unsupported request.
+      const canProbeMissions = realm.backend.kind === "supabase" ||
+        (realm.backend.kind === "local" && REALM_API.includes("vm_act1_missions"));
+      if (canProbeMissions) void realm.backend.rpc<boolean>("vm_act1_missions", {}).then((available) => {
         if (online === session && available === true) {
           session.act1Missions = true;
           push();

@@ -26,6 +26,7 @@ node scripts/perspective-check.mjs --browser webkit
 npm run mp:build
 node scripts/perspective-realm.mjs
 node scripts/perspective-check.mjs --browser webkit --stepped --test-realm
+node scripts/perspective-check.mjs --browser webkit-portrait --stepped --test-realm
 npx vite preview --outDir scripts/mp/.build/test --host 127.0.0.1 --port 4177 --strictPort
 # In a separate terminal
 node scripts/perspective-check.mjs --url http://127.0.0.1:4177/ --gameplay

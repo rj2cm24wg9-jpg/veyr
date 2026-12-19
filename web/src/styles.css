@@ -4173,3 +4173,31 @@ html.vm-sheet-page body {
 .vm-camera-range span { width: auto; }
 .vm-touch.is-locked ~ .vm-eye { display: none; }
 .vm-touch.is-locked ~ .vm-cluster > :is(.vm-attack:not(.is-charging), .vm-dodge, .vm-block, .vm-lock) { opacity: .12; }
+
+/* The party adds rows below the player bars. On a short screen the compass
+   and objective fit beside that panel, under the hotbar. Keep the compass
+   in its old lane for solo play and the original third-person layout. */
+@media (orientation: landscape) and (min-width: 701px) and (max-height: 460px) and (pointer: coarse) {
+  .vm-reticle ~ .vm-hud .vm-top.has-party {
+    left: calc(212px + var(--sal));
+    top: calc(108px + var(--sat));
+    --top-y: 108px;
+    width: min(220px, 28vw);
+  }
+  .vm-reticle ~ .vm-hud .vm-top.has-party .vm-place { left: 0; }
+  .vm-reticle ~ .vm-hotbar {
+    left: calc(210px + var(--sal));
+    right: calc(112px + var(--sar));
+    max-width: 407px;
+    margin: 0 auto;
+    transform: none;
+  }
+  .vm-reticle ~ .vm-hotbar .vm-hot-slot { flex: 1 1 0; }
+  .vm-reticle ~ .vm-home-entry.vm-home-toggle { right: calc(274px + var(--sar)); }
+}
+@media (orientation: portrait) and (max-width: 440px) {
+  .vm-reticle ~ .vm-hud .vm-topright { right: calc(6px + var(--sar)); gap: 4px; }
+}
+@media (orientation: portrait) and (max-width: 371px) {
+  .vm-reticle ~ .vm-hud .vm-nav-craft { display: none; } /* also available in Bag */
+}

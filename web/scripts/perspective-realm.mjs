@@ -6,7 +6,16 @@ import { launch, Player, startStack, until } from "./mp/driver.mjs";
 async function newPlayer(session, name, opts) {
   const player = await new Player(session, name).open();
   session.players.push(player);
+  player.page.on("response", response => {
+    if (response.status() >= 400) console.error(name, response.status(), new URL(response.url()).pathname);
+  });
   await player.ctx.addInitScript(() => {
+    // Keep networking and simulation live even on an overloaded software GPU.
+    const arm = () => {
+      if (!window.__veyr?.renderMin) return setTimeout(arm, 100);
+      window.__veyr.renderMin(1000000);
+    };
+    arm();
     localStorage.setItem("veyrmarch.quality", "medium");
     document.addEventListener("DOMContentLoaded", () => {
       const css = document.createElement("style");
@@ -20,9 +29,10 @@ async function newPlayer(session, name, opts) {
 }
 
 const stack = await startStack();
+stack.url += "&bench=1&tier=medium";
 const browser = await launch();
 try {
-  const session = { stack, browser, players: [], renderEvery: 120 };
+  const session = { stack, browser, players: [], renderEvery: 1000000 };
   const a = await newPlayer(session, "Fen");
   assert.ok(a.code);
   await a.page.keyboard.press("v");

@@ -15,12 +15,16 @@ if (gameplayRun || process.argv.includes("--stepped")) {
   for (const key of ["fixed","hold","batchSteps"]) url.searchParams.set(key,"1");
 }
 const kind = arg("browser", "desktop"), phone = kind !== "desktop";
+// WebKit on Linux keeps the old visual viewport after setViewportSize.
+const portrait = kind === "webkit-portrait";
+const viewport = phone ? (portrait ? { width: 390, height: 844 } : { width: 844, height: 390 })
+  : { width: 1180, height: 664 };
 const out = arg("out", "/tmp/views") + "/" + kind;
 mkdirSync(out, { recursive: true });
-const browser = kind === "webkit" ? await webkit.launch({ executablePath: webkit.executablePath() })
+const browser = kind.startsWith("webkit") ? await webkit.launch({ executablePath: webkit.executablePath() })
   : await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--disable-dev-shm-usage","--disable-gpu-compositing"] });
-const context = await browser.newContext({ ...(phone ? devices["iPhone 13 landscape"] : {}),
-  viewport: phone ? { width: 844, height: 390 } : { width: 1180, height: 664 }, deviceScaleFactor: phone ? 3 : 1 });
+const context = await browser.newContext({ ...(phone ? devices[portrait ? "iPhone 13" : "iPhone 13 landscape"] : {}),
+  viewport, screen: viewport, deviceScaleFactor: phone ? 3 : 1 });
 await context.route(u => !["localhost","127.0.0.1"].includes(u.hostname) && u.protocol.startsWith("http"), r => r.abort());
 await context.addInitScript(() => {
   // Keep the DOM at device size. Lower only the drawing-buffer size while
@@ -60,6 +64,7 @@ const shot = async name => {
     window.__veyr.renderMin(1);
     requestAnimationFrame(() => { window.__veyr.renderMin(1000000); resolve(); });
   }));
+  assert.deepEqual(await p.locator(".vm-root").evaluate(el => ({ width:el.clientWidth,height:el.clientHeight })), p.viewportSize());
   await p.screenshot({path: out + "/" + name + ".png", scale: "css"});
   await p.evaluate(() => { document.getElementById("test-buffer").disabled = false; window.dispatchEvent(new Event("resize")); });
   console.log(name, await V("perspective"));
@@ -196,7 +201,7 @@ try {
     assert.equal((await V("perspective")).visible,true);
   } else if (phone) {
     const before = await V("state"), start = await V("lock");
-    const pointer = (type, id, x, y) => p.locator(".vm-touch").dispatchEvent(type,{pointerId:id,pointerType:"touch",clientX:x,clientY:y,bubbles:true});
+    const pointer = (type, id, x, y) => p.locator(".vm-touch").dispatchEvent(type,{pointerId:id,pointerType:"touch",clientX:portrait ? x * .5 : x,clientY:portrait ? y+400 : y,bubbles:true});
     await pointer("pointerdown",11,85,300);
     await pointer("pointerdown",12,542,177);
     await pointer("pointermove",11,85,239);
@@ -207,10 +212,10 @@ try {
     const moved = await V("state");
     assert.ok(Math.hypot(moved.x-before.x,moved.z-before.z) > .1);
     assert.ok(Math.abs((await V("lock")).camYaw-start.camYaw) > .1);
-    await p.setViewportSize({width:390,height:844});
+    if (!kind.startsWith("webkit")) await p.setViewportSize({width:390,height:844});
     await V("wield","wpn_iron_sword");
     await frame(6);
-    await shot("portrait");
+    await shot(p.viewportSize().width === 390 ? "portrait" : "landscape");
     await p.locator(".vm-eye").tap();
     await frame();
     assert.equal((await V("perspective")).visible,true);

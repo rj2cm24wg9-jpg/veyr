@@ -4125,6 +4125,11 @@ html.vm-sheet-page body {
   height: 44px;
   touch-action: manipulation;
 }
+/* Clear the fingers of the left hand while keeping the stick's full radius. */
+@media (orientation: landscape) and (min-height: 361px) {
+  .vm-eye.vm-icon { bottom: calc(clamp(92px, 30vh, 120px) + var(--sab)); }
+  .vm-root:has(.vm-builder) .vm-eye { bottom: calc(26px + var(--sab)); }
+}
 .vm-eye[aria-pressed=true] { color: #ffdc91; border-color: #ca9950; background: #2d2017d9; }
 .vm-root:has(.vm-builder) .vm-eye { left: auto; right: calc(18px + var(--sar)); }
 @media (orientation: portrait) {
@@ -4167,4 +4172,4 @@ html.vm-sheet-page body {
 .vm-camera-range input { width: 100%; min-width: 0; }
 .vm-camera-range span { width: auto; }
 .vm-touch.is-locked ~ .vm-eye { display: none; }
-.vm-touch.is-locked ~ .vm-cluster > :is(.vm-attack, .vm-dodge, .vm-block, .vm-lock) { opacity: .25; }
+.vm-touch.is-locked ~ .vm-cluster > :is(.vm-attack:not(.is-charging), .vm-dodge, .vm-block, .vm-lock) { opacity: .12; }

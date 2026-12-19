@@ -1,7 +1,7 @@
 import * as THREE from "three";
-import { ARM_COL, type HumanLook, type HumanAction } from "./rig";
-import { tag } from "./tag";
-import type { Family } from "../data/items";
+import { ARM_COL, type HumanLook, type HumanAction } from "./rig.ts";
+import { tag } from "./tag.ts";
+import type { Family } from "../data/items.ts";
 
 type Ring = [x: number, y: number, z: number, width: number, height: number];
 
@@ -40,7 +40,7 @@ function sculpt(look: HumanLook, sleeve: boolean) {
       [0,0,.065,.039,.044], [0,0,.075,.05,.053], [0,0,.11,.056,.054], [0,0,.138,.053,.057],
       [0,0,.15,.061,.065], [0,0,.22,.068,.07], [0,0,.27,.065,.067], [0,0,.30,.072,.075], [0,0,.58,.08,.084],
     ], 14);
-    band(cuff?.trim ?? look.belt!, .047, .044, .051);
+    band(cuff?.trim ?? look.belt ?? 0x3c2a1c, .047, .044, .051);
     band(cuff?.accent ?? 0x916746, .053, .006, .053);
     if (cuff) {
       band(cuff.base, .091, .112, .069);
@@ -96,6 +96,16 @@ export class FirstPerson {
   private offChild?: THREE.Object3D;
   private wrist = new THREE.Vector3();
   private forward = new THREE.Vector3(0, 0, 1);
+  private string = new THREE.Line(
+    new THREE.BufferGeometry().setAttribute("position", new THREE.BufferAttribute(new Float32Array(9), 3)),
+    new THREE.LineBasicMaterial({ color: 0xd6c5a3 }),
+  );
+  private top = new THREE.Vector3();
+  private foot = new THREE.Vector3();
+  private nock = new THREE.Vector3();
+  private rest = new THREE.Vector3();
+  private axis = new THREE.Vector3();
+  private arrow?: THREE.Object3D;
   private guard = 0;
   private ready = 0;
   private parry = 0;
@@ -114,6 +124,68 @@ export class FirstPerson {
     this.armR = new THREE.Mesh(this.sleeve, this.material);
     this.scene.add(this.left, this.right, this.armL, this.armR, this.key, this.ambient);
     this.left.add(this.shield);
+    this.string.frustumCulled = false;
+    this.string.visible = false;
+    this.scene.add(this.string);
+  }
+
+  nockArrow(template: THREE.Object3D) {
+    if (this.arrow) return;
+    this.arrow = template.clone();
+    this.arrow.visible = false;
+    this.scene.add(this.arrow);
+  }
+
+  // The hunting bow has its string at z=0. The Quaternius bows instead
+  // place the grip near zero. Fit to the actual leather section on each.
+  private fitBow(model: THREE.Object3D) {
+    model.updateMatrixWorld(true);
+    model.traverse(o => {
+      if (!(o instanceof THREE.Mesh)) return;
+      const name = o.material.name as string;
+      if (name === "grip_leather" || name.endsWith("_Material_1")) {
+        const grip = new THREE.Box3().setFromObject(o);
+        this.weapon.position.z = (grip.max.z + grip.min.z) / 2;
+      } else if (name === "bowstring" || name.endsWith("_Material_0")) {
+        const bounds = new THREE.Box3().setFromObject(o);
+        bounds.getCenter(this.top);
+        this.foot.copy(this.top);
+        this.top.y = bounds.max.y;
+        this.foot.y = bounds.min.y;
+        o.visible = false;
+        this.string.visible = true;
+        this.string.material.color.copy(o.material.color);
+      }
+    });
+  }
+
+  private drawBow(pull: number, nocked: boolean) {
+    this.left.updateMatrixWorld(true);
+    const points = this.string.geometry.attributes.position;
+    const tip = this.axis.copy(this.top).applyMatrix4(this.weapon.matrixWorld);
+    points.setXYZ(0, tip.x, tip.y, tip.z);
+    this.nock.copy(tip);
+    tip.copy(this.foot).applyMatrix4(this.weapon.matrixWorld);
+    points.setXYZ(2, tip.x, tip.y, tip.z);
+    this.nock.lerp(tip, .5);
+    this.nock.y += .052;
+    this.rest.copy(this.left.position);
+    this.rest.y += .052;
+    this.rest.x += .024;
+    if (nocked) {
+      this.nock.lerp(this.right.position, pull);
+      this.right.position.copy(this.nock);
+      this.right.position.x += .014;
+      this.right.rotation.set(-.1, -.15, -.35);
+    }
+    points.setXYZ(1, this.nock.x, this.nock.y, this.nock.z);
+    points.needsUpdate = true;
+    if (!this.arrow || !nocked) return;
+    this.arrow.visible = true;
+    this.arrow.position.copy(this.nock);
+    this.arrow.lookAt(this.rest);
+    this.arrow.translateY(-.024);
+    this.arrow.translateZ(.75);
   }
 
   equip(main: THREE.Object3D | null, off: THREE.Object3D | null, bow: boolean) {
@@ -122,9 +194,12 @@ export class FirstPerson {
       this.source = main;
       this.child = main?.children[0];
       this.weapon.clear();
+      this.weapon.position.z = 0;
+      this.string.visible = false;
       if (main) {
         const copy = main.clone(true);
         copy.scale.setScalar(1);
+        if (bow) this.fitBow(copy);
         this.weapon.add(copy);
         (bow ? this.left : this.right).add(this.weapon);
       }
@@ -196,7 +271,7 @@ export class FirstPerson {
     this.left.position.set(-side * (1 - .66 * Math.max(brace, reach, pull, leftHit)) + sway,
       y - (bow ? -.046 : .016) + brace * .112 + parry * .062 + pull * .117 + leftHit * .154 + reach * .075,
       -.49 - reach * .25 - leftHit * .26 - pull * .17 - parry * .12);
-    this.left.rotation.set(bow ? -.18 + pull * .16 : -.36 - reach * .55, bow ? Math.PI : -.32, bow ? .26 - pull * .22 : -.28 - parry * .44);
+    this.left.rotation.set(bow ? -.18 + pull * .16 : -.36 - reach * .55, bow ? 0 : -.32, bow ? .26 - pull * .22 : -.28 - parry * .44);
     const arc = !tool && !thrust && p.action !== "heavy";
     const prep = Math.max(lift, bow ? 0 : draw);
     this.right.position.set(side * (1 - rightHit * (arc ? 1.37 : .74) - .48 * guard - .82 * pull) + sway,
@@ -204,8 +279,9 @@ export class FirstPerson {
       -.51 - rightHit * .22 + .075 * prep + .18 * pull);
     this.right.rotation.set(-.56 + prep * .48 - rightHit * (thrust ? .95 : .93) - reach * .45,
       .2 - rightHit * .31, .18 + (backhand ? -1 : 1) * (prep * -.62 + (arc ? 1.12 : .22) * rightHit) + guard * .67);
-    if (bow) this.left.rotation.y = 0;
     this.weapon.rotation.set(bow ? 0 : -.32, bow ? Math.PI : tool ? -.6 : .28, 0);
+    if (this.arrow) this.arrow.visible = false;
+    if (bow && this.string.visible) this.drawBow(pull, p.holding || (swing && t < peak));
     this.reach(this.left, this.armL, -1);
     this.reach(this.right, this.armR, 1);
   }
@@ -228,6 +304,8 @@ export class FirstPerson {
   }
 
   dispose() {
+    this.string.geometry.dispose();
+    this.string.material.dispose();
     this.hand.dispose();
     this.sleeve.dispose();
     this.material.dispose();

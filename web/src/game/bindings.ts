@@ -67,6 +67,13 @@ export function parseBindings(value: string | null): Overrides {
       const code = (parsed as Overrides)[action];
       return typeof code === "string" ? [[action, code]] : [];
     })) as Overrides;
+    // V used to be free. Keep an existing player's custom movement/combat
+    // binding and assign a spare key to the new camera action instead.
+    if (!next.perspective && Object.values(next).includes("KeyV")) {
+      const spare = ["KeyC", "KeyN", "KeyU", "KeyY", "KeyL", "KeyO", "KeyP"].find(code =>
+        !bindingIssue("perspective", code, next));
+      if (spare) next.perspective = spare;
+    }
     let invalid: Binding[];
     do {
       invalid = actions.filter(action => !!next[action] && !!bindingIssue(action, next[action]!, next));

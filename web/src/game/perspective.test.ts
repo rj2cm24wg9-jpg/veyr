@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { parseBindings } from "./bindings.ts";
 import { aimScore, eyeHeight, pitchLimit, sanitize } from "./perspective.ts";
 
 test("view preferences default to third person and reject corrupt storage", () => {
@@ -22,4 +23,11 @@ test("eye clears terrain, rides at saddle height and stays below roofs", () => {
   assert.equal(eyeHeight(0, 2, 4, 1.8, null, -0.05), 2.16);
   assert.equal(eyeHeight(0, 0, 5, 1.8, 1.5, 0), 2.26);
   assert.equal(eyeHeight(0, 0, 2, 1.8, 1.5, 0), 1.84);
+});
+
+test("a pre-existing V shortcut survives camera binding migration", () => {
+  const migrated = parseBindings(JSON.stringify({ attack: "KeyV", block: "KeyC" }));
+  assert.equal(migrated.attack, "KeyV");
+  assert.equal(migrated.block, "KeyC");
+  assert.equal(migrated.perspective, "KeyN");
 });

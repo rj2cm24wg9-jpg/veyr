@@ -25,7 +25,7 @@ export function Controls({ api, hud }: { api: GameApi; hud: Hud }) {
   useEffect(() => {
     const el = layer.current!;
     const release = () => {
-      for (const button of mouseHeld.current) api.press(button === 2 ? "blockUp" : "attackUp");
+      if (mouseHeld.current.size) api.cancelMouse(mouseHeld.current.has(0), mouseHeld.current.has(2));
       mouseHeld.current.clear();
     };
     const reset = () => {
@@ -34,9 +34,13 @@ export function Controls({ api, hud }: { api: GameApi; hud: Hud }) {
       setKnob(null);
       api.setStick(0, 0);
       release();
+      el.classList.remove("is-locked");
       if (document.pointerLockElement === el) document.exitPointerLock();
     };
-    const unlock = () => { if (document.pointerLockElement !== el) release(); };
+    const unlock = () => {
+      el.classList.toggle("is-locked", document.pointerLockElement === el);
+      if (document.pointerLockElement !== el) release();
+    };
     const turn = (e: MouseEvent) => {
       if (canLock && document.pointerLockElement === el) api.look(e.movementX * 0.55, e.movementY * 0.6);
     };
@@ -114,7 +118,10 @@ export function Controls({ api, hud }: { api: GameApi; hud: Hud }) {
     }
   };
   const up = (e: RPE<HTMLDivElement>) => {
-    if (e.pointerType === "mouse" && mouseHeld.current.delete(e.button))
+    if (e.pointerType === "mouse" && e.type === "pointercancel") {
+      api.cancelMouse(mouseHeld.current.has(0), mouseHeld.current.has(2));
+      mouseHeld.current.clear();
+    } else if (e.pointerType === "mouse" && mouseHeld.current.delete(e.button))
       api.press(e.button === 2 ? "blockUp" : "attackUp");
     const s = stick.current;
     if (s && s.id === e.pointerId) {
@@ -163,10 +170,12 @@ export function Controls({ api, hud }: { api: GameApi; hud: Hud }) {
       <div ref={layer} className="vm-touch" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onContextMenu={(e) => e.preventDefault()} />
       {!hud.home?.chest && <>
         <button className="vm-icon vm-eye" aria-label="First-person view" aria-pressed={first}
+          onKeyDown={e => { if (e.code === "Space" || e.code === "Enter") e.stopPropagation(); }}
+          onPointerDown={e => { if (e.pointerType === "mouse") e.preventDefault(); }}
           title={`Switch perspective (${keyLabel(codes("perspective")[0])})`} onClick={() => api.setView({ first: !first })}>
           <Eye size={22} aria-hidden />
         </button>
-        {first && <div aria-hidden className={`vm-reticle${hud.prompt ? " ready" : ""}${hud.locked ? " locked" : ""}`} />}
+        {first && !(hud.home?.building && !hud.pad) && <div aria-hidden className={`vm-reticle${hud.prompt ? " ready" : ""}${hud.locked ? " locked" : ""}`} />}
       </>}
       {knob ? (
         <div className="vm-stick" style={{ left: knob.ox, top: knob.oy }}>

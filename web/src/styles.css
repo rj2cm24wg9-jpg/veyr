@@ -4165,3 +4165,6 @@ html.vm-sheet-page body {
 .vm-vol.vm-camera-range { display: grid; grid-template-columns: 7em minmax(56px, 1fr) 3em; }
 .vm-camera-range output { color: #f4d29a; text-align: right; }
 .vm-camera-range input { width: 100%; min-width: 0; }
+.vm-camera-range span { width: auto; }
+.vm-touch.is-locked ~ .vm-eye { display: none; }
+.vm-touch.is-locked ~ .vm-cluster > :is(.vm-attack, .vm-dodge, .vm-block, .vm-lock) { opacity: .25; }

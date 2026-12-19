@@ -292,6 +292,7 @@ export type GameApi = {
   /** Turn the previewed character, in radians (drag on the selection screen). */
   spinPreview: (dx: number) => void;
   toTitle: () => void;
+  cancelMouse: (attack: boolean, block: boolean) => void;
   setStick: (x: number, y: number) => void;
   setKeys: (codes: string[]) => void;
   look: (dx: number, dy: number) => void;
@@ -1555,6 +1556,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       return;
     }
     const w = mainWeapon();
+    if (hands && w.family === "bow") prepareArrow(hands);
     const serial = ++heldVisualSerial;
     if (heldMain) heldMain.parent?.remove(heldMain);
     heldMain = null;
@@ -3494,6 +3496,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       homeView?.preview(null, false);
       return;
     }
+    if (atEye) camera.updateMatrixWorld();
     const aim = homeView.aim(camera, buildAim ?? homeNdc, removing);
     const fallback = { x: P.x + Math.sin(camYaw) * 3.1, z: P.z + Math.cos(camYaw) * 3.1 };
     const at = aim && (buildAim || Math.hypot(aim.point.x - P.x, aim.point.z - P.z) <= PLOT.reach) ? aim.point : fallback;
@@ -4723,6 +4726,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   // Purely what you see: the shot's damage has already landed in resolveSwing.
   const arrows: { mesh: THREE.Object3D; dx: number; dz: number; left: number; stick: number }[] = [];
   let arrowTpl: Promise<THREE.Object3D> | null = null;
+  function arrowTemplate() {
+    return arrowTpl ??= loadModel(weapons01Url("shared_weapon_arrow_plain.glb")).then((g) => g.scene);
+  }
+  function prepareArrow(owner: FirstPerson) {
+    void arrowTemplate().then(t => { if (hands === owner) owner.nockArrow(t); }, () => {});
+  }
   function looseArrow(dist: number) {
     const fx = Math.sin(P.yaw);
     const fz = Math.cos(P.yaw);
@@ -4731,8 +4740,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const z = P.z + fz * 0.6;
     const yaw = P.yaw;
     const zone = P.zone;
-    arrowTpl ??= loadModel(weapons01Url("shared_weapon_arrow_plain.glb")).then((g) => g.scene);
-    void arrowTpl.then((tpl) => {
+    void arrowTemplate().then((tpl) => {
       if (P.zone !== zone) return;
       let a = arrows.find((e) => e.left <= 0 && e.stick <= 0);
       if (!a) {
@@ -5515,7 +5523,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const returning = atEye && !first;
     if (returning) hands?.lower();
     atEye = first;
-    if (playerRig) playerRig.group.visible = !first;
+    if (playerRig && (first || returning)) playerRig.group.visible = !first;
     const near = first ? 0.045 : 0.15;
     const goal = first ? view.fov : camera.aspect < 1 ? 70 : 60;
     if (camera.near !== near || camera.fov !== goal) {
@@ -5540,7 +5548,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       shake = Math.max(0, shake - rdt * 1.6);
       camera.rotation.set(-camPitch + jolt, Math.PI + camYaw, 0, "YXZ");
       if (!building) {
-        hands ??= new FirstPerson(lookToHuman(look, armourLook(equippedDefs())));
+        if (!hands) {
+          hands = new FirstPerson(lookToHuman(look, armourLook(equippedDefs())));
+          if (mainWeapon().family === "bow") prepareArrow(hands);
+        }
         const weapon = mainWeapon();
         hands.equip(heldMain, heldOff, weapon.family === "bow");
         hands.pose(P, weapon.family, rdt, camYaw, camera.aspect, stride, reducedMotion.matches, miningSwing);
@@ -6753,7 +6764,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       // AUDIO-02: ears at the player's head, facing where the camera looks. The camera trails 5.6-12 m behind,
       // so hearing from it made a remote player at your side sound several metres away. Menus keep the camera.
       camera.getWorldDirection(camFwd);
-      if (mode === "title" || mode === "select" || mode === "create") audio.setListener(camera.position, camFwd);
+      if (atEye || mode === "title" || mode === "select" || mode === "create") audio.setListener(camera.position, camFwd);
       else audio.setListener(earPos.set(P.x, P.y + 1.6, P.z), camFwd);
       audio.tick({
         day: (hour > 6 && hour < 20) ? 1 : 0,
@@ -6919,6 +6930,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     stickX = stickY = 0;
     P.blocking = false;
     P.holding = false;
+    if (P.action === "charge") P.action = "none";
   };
   const onVis = () => {
     if (!document.hidden) online?.room.resume();
@@ -8495,7 +8507,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     mode = "play";
     lookT = 10;
     camYaw = P.yaw;
-    camPitch = view.first ? eyePitch : thirdPitch = 0.3;
+    thirdPitch = 0.3;
+    camPitch = view.first ? eyePitch : thirdPitch;
     snapCam();
     for (const b of bosses.values()) {
       b.setPuppet(false);
@@ -8603,6 +8616,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       setZone("over");
       titleCam();
       push();
+    },
+    cancelMouse(attack, block) {
+      if (attack) {
+        P.holding = false;
+        if (P.action === "charge") P.action = "none";
+      }
+      if (block) P.blocking = false;
     },
     setStick(x, y) {
       stickX = x;

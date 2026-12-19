@@ -65,3 +65,30 @@ test("switching hands or rendering a failed pass cannot leave autoClear disabled
   assert.equal(draw.autoClear,true);
   hands.dispose();
 });
+
+test("a resting blade clears the reticle in portrait and restores its landscape framing", () => {
+  const hands = new FirstPerson(look);
+  const model = new THREE.Group();
+  model.name = "blade";
+  hands.equip(model, null, false);
+  const check = (aspect: number) => {
+    hands.pose({ ...motion, action: "none" }, "sword", 1, 0, aspect, 0, true, false);
+    let result = 0;
+    const draw = { autoClear: true, clearDepth() {}, render(scene: THREE.Scene, lens: THREE.Camera) {
+      scene.updateMatrixWorld();
+      lens.updateMatrixWorld();
+      // Project the blade's axis at the screen's horizontal midline.
+      const held = scene.getObjectByName("blade")!;
+      const base = held.localToWorld(new THREE.Vector3()).project(lens);
+      const tip = held.localToWorld(new THREE.Vector3(0, 1, 0)).project(lens);
+      assert.ok(base.y < 0 && tip.y > 0);
+      result = base.lerp(tip, -base.y / (tip.y - base.y)).x;
+    }};
+    hands.draw(draw as unknown as THREE.WebGLRenderer, world, camera, sun, sky);
+    return result;
+  };
+  const wide = check(16/9);
+  assert.ok(check(390/844) > .25);
+  assert.equal(check(16/9), wide);
+  hands.dispose();
+});

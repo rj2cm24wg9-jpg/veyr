@@ -4196,6 +4196,7 @@ html.vm-sheet-page body {
   .vm-reticle ~ .vm-home-entry.vm-home-toggle { right: calc(274px + var(--sar)); }
 }
 @media (orientation: portrait) and (max-width: 440px) {
+  .vm-reticle ~ .vm-home-entry:not(.vm-home-toggle) { display: none; }
   .vm-reticle ~ .vm-hud .vm-topright { right: calc(6px + var(--sar)); gap: 4px; }
 }
 @media (orientation: portrait) and (max-width: 371px) {

@@ -225,7 +225,7 @@ export class FirstPerson {
   private reach(hand: THREE.Group, arm: THREE.Mesh, side: number) {
     this.wrist.set(0, 0, .078).applyQuaternion(hand.quaternion).add(hand.position);
     arm.position.copy(this.wrist);
-    this.wrist.set(side * Math.min(.47, this.camera.aspect * .32), -.5, -.01).sub(arm.position);
+    this.wrist.set(side * Math.min(.47, this.camera.aspect * .32 + this.camera.position.z * .42), -.5, -.01).sub(arm.position);
     arm.scale.z = Math.max(1, this.wrist.length() / .5);
     arm.quaternion.setFromUnitVectors(this.forward, this.wrist.normalize());
   }
@@ -259,10 +259,14 @@ export class FirstPerson {
     const reach = gather && !cut ? contact : 0;
     const pull = bow ? Math.max(draw, swing ? (t < peak ? smooth(t / peak) : contact) : 0) : 0;
     const run = p.sprint ? stride : 0;
-    const side = Math.min(.36, aspect * .205);
+    // Keep the same centre of aim when horizontal screen space narrows.
+    // Give long blades room above the grip instead of cutting across the reticle.
+    const narrow = 1 - smooth((aspect - .48) / .64);
+    this.camera.position.z = .38 * narrow;
+    const side = Math.min(.36, aspect * .205 + .078 * narrow);
     const rock = reduced ? 0 : stride * (.009 + .009 * run);
     const sway = this.sway + Math.sin(p.phase) * rock;
-    const y = -.195 - (1 - this.ready) * .24 + Math.cos(p.phase * 2) * rock - run * .032 -
+    const y = -.195 - .125 * narrow - (1 - this.ready) * .24 + Math.cos(p.phase * 2) * rock - run * .032 -
       (p.action === "dodge" || p.action === "hurt" ? Math.sin(t * Math.PI) * .14 : 0);
     const guard = this.guard, parry = this.parry;
     const leftHit = punch && backhand ? hit : 0;
@@ -278,7 +282,7 @@ export class FirstPerson {
       y + .13 * prep + (tool ? .07 : .14) * rightHit + guard * .095 + pull * .18,
       -.51 - rightHit * .22 + .075 * prep + .18 * pull);
     this.right.rotation.set(-.56 + prep * .48 - rightHit * (thrust ? .95 : .93) - reach * .45,
-      .2 - rightHit * .31, .18 + (backhand ? -1 : 1) * (prep * -.62 + (arc ? 1.12 : .22) * rightHit) + guard * .67);
+      .2 - rightHit * .31 - .18 * narrow, .18 - .115 * narrow + (backhand ? -1 : 1) * (prep * -.62 + (arc ? 1.12 : .22) * rightHit) + guard * .67);
     this.weapon.rotation.set(bow ? 0 : -.32, bow ? Math.PI : tool ? -.6 : .28, 0);
     if (this.arrow) this.arrow.visible = false;
     if (bow && this.string.visible) this.drawBow(pull, p.holding || (swing && t < peak));

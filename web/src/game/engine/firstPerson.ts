@@ -1,0 +1,236 @@
+import * as THREE from "three";
+import { ARM_COL, type HumanLook, type HumanAction } from "./rig";
+import { tag } from "./tag";
+import type { Family } from "../data/items";
+
+type Ring = [x: number, y: number, z: number, width: number, height: number];
+
+/** Swept elliptical cross sections. The fingers curl around a vertical haft at
+ * the origin. Each hand and each sleeve is a single indexed draw, including trim. */
+function sculpt(look: HumanLook, sleeve: boolean) {
+  const pos: number[] = [], rgb: number[] = [], index: number[] = [];
+  const point = (r: Ring) => new THREE.Vector3(r[0], r[1], r[2]);
+  function sweep(color: number, path: Ring[], sides = 10) {
+    const c = new THREE.Color(color);
+    for (let i = 0; i < path.length; i++) {
+      const p = path[i], center = point(p);
+      const tangent = point(path[Math.min(i + 1, path.length - 1)]).sub(point(path[Math.max(0, i - 1)])).normalize();
+      const u = new THREE.Vector3(0, 1, 0).cross(tangent).normalize();
+      const v = tangent.cross(u);
+      const base = pos.length / 3;
+      for (let j = 0; j < sides; j++) {
+        const a = j * Math.PI * 2 / sides;
+        const pt = center.clone().addScaledVector(u, Math.cos(a) * p[3]).addScaledVector(v, Math.sin(a) * p[4]);
+        pos.push(pt.x, pt.y, pt.z);
+        const ao = i === 0 || i === path.length - 1 ? 0.65 : 1;
+        rgb.push(c.r * ao, c.g * ao, c.b * ao);
+        const b = base + j, n = base + (j + 1) % sides;
+        if (i) index.push(b - sides, n - sides, b, n - sides, n, b);
+      }
+    }
+  }
+  const glove = look.armour?.hands, coat = look.armour?.chest;
+  const cuff = glove ? ARM_COL[glove] : null;
+  const skin = glove === "iron" ? ARM_COL.leather.base : cuff?.base ?? look.skin;
+  if (sleeve) {
+    const band = (color: number, z: number, length: number, r: number) =>
+      sweep(color, [[0,0,z,r-.005,r], [0,0,z+.003,r,r+.005], [0,0,z+length,r,r+.005], [0,0,z+length+.003,r-.006,r-.002]], 14);
+    sweep(skin, [[0,0,-.04,.02,.031], [0,0,0,.034,.041], [0,0,.06,.042,.046], [0,0,.16,.056,.056]]);
+    sweep(coat ? ARM_COL[coat].base : look.coat, [
+      [0,0,.065,.039,.044], [0,0,.075,.05,.053], [0,0,.11,.056,.054], [0,0,.138,.053,.057],
+      [0,0,.15,.061,.065], [0,0,.22,.068,.07], [0,0,.27,.065,.067], [0,0,.30,.072,.075], [0,0,.58,.08,.084],
+    ], 14);
+    band(cuff?.trim ?? look.belt!, .047, .044, .051);
+    band(cuff?.accent ?? 0x916746, .053, .006, .053);
+    if (cuff) {
+      band(cuff.base, .091, .112, .069);
+      band(cuff.trim, .1, .008, .071);
+      band(cuff.accent, .185, .013, .071);
+    }
+  } else {
+    sweep(skin, [[.023,0,-.039,.005,.03], [.035,0,-.026,.017,.048], [.037,0,.009,.019,.052],
+      [.026,-.002,.042,.031,.049], [.012,-.005,.069,.035,.043], [0,0,.1,.032,.036], [0,0,.112,.012,.019]], 14);
+    for (let i = 0; i < 4; i++) {
+      const y = .035 - i * .023, w = .0125 - Math.max(0, i - 1) * .001;
+      sweep(skin, [[.037,y,.003,w,w], [.035,y,-.025,w*1.3,w], [.022,y,-.04,w,w],
+        [-.003,y,-.044,w*.95,w], [-.022,y,-.036,w,w*.96], [-.035,y,-.015,w*.9,w*.91],
+        [-.035,y,.006-i*.003,w*.82,w*.86], [-.032,y,.014-i*.003,.003,.004]]);
+    }
+    sweep(skin, [[.018,.01,.076,.021,.018], [.01,.021,.053,.024,.026], [-.014,.031,.039,.02,.021],
+      [-.035,.041,.022,.017,.017], [-.044,.036,0,.014,.014], [-.045,.029,-.019,.012,.013], [-.043,.026,-.025,.004,.004]]);
+    if (cuff) sweep(cuff.trim, [[.046,0,-.028,.006,.038], [.054,0,-.015,.007,.047], [.055,0,.015,.005,.04], [.045,0,.04,.005,.029]]);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("color", new THREE.Float32BufferAttribute(rgb, 3));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  return g;
+}
+
+type Motion = {
+  action: HumanAction; at: number; dur: number; hitAt: number; phase: number;
+  blocking: boolean; blockT: number; holding: boolean; holdT: number; sprint: boolean;
+};
+const smooth = (t: number) => THREE.MathUtils.smoothstep(t, 0, 1);
+
+/** Local-only overlay. Borrow geometry/materials from the equipped renderables
+ * without moving their sockets or changing the animation seen by peers. */
+export class FirstPerson {
+  private scene = tag(new THREE.Scene(), "actor", "shared");
+  private camera = new THREE.PerspectiveCamera(62, 1, .015, 5);
+  private key = new THREE.DirectionalLight();
+  private ambient = new THREE.HemisphereLight();
+  private material = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 12, specular: 0x18140f });
+  private hand: THREE.BufferGeometry;
+  private sleeve: THREE.BufferGeometry;
+  private left = new THREE.Group();
+  private right = new THREE.Group();
+  private armL: THREE.Mesh;
+  private armR: THREE.Mesh;
+  private weapon = new THREE.Group();
+  private shield = new THREE.Group();
+  private source: THREE.Object3D | null = null;
+  private child?: THREE.Object3D;
+  private off: THREE.Object3D | null = null;
+  private offChild?: THREE.Object3D;
+  private wrist = new THREE.Vector3();
+  private forward = new THREE.Vector3(0, 0, 1);
+  private guard = 0;
+  private ready = 0;
+  private parry = 0;
+  private sway = 0;
+  private yaw = 0;
+  private inverse = new THREE.Quaternion();
+
+  constructor(look: HumanLook) {
+    this.hand = sculpt(look, false);
+    this.sleeve = sculpt(look, true);
+    const l = new THREE.Mesh(this.hand, this.material);
+    l.scale.x = -1;
+    this.left.add(l);
+    this.right.add(new THREE.Mesh(this.hand, this.material));
+    this.armL = new THREE.Mesh(this.sleeve, this.material);
+    this.armR = new THREE.Mesh(this.sleeve, this.material);
+    this.scene.add(this.left, this.right, this.armL, this.armR, this.key, this.ambient);
+    this.left.add(this.shield);
+  }
+
+  equip(main: THREE.Object3D | null, off: THREE.Object3D | null, bow: boolean) {
+    // Some fitted assets replace the root, others swap their first child asynchronously.
+    if (this.source !== main || this.child !== main?.children[0]) {
+      this.source = main;
+      this.child = main?.children[0];
+      this.weapon.clear();
+      if (main) {
+        const copy = main.clone(true);
+        copy.scale.setScalar(1);
+        this.weapon.add(copy);
+        (bow ? this.left : this.right).add(this.weapon);
+      }
+    }
+    if (this.off !== off || this.offChild !== off?.children[0]) {
+      this.off = off;
+      this.offChild = off?.children[0];
+      this.shield.clear();
+      if (off) {
+        const disc = off.clone(true);
+        disc.rotation.set(0, -.45, 0);
+        disc.position.set(-.06, -.035, -.075);
+        disc.scale.setScalar(.83);
+        this.shield.add(disc);
+      }
+    }
+    this.shield.visible = !bow;
+  }
+
+  deflect() { this.parry = 1; }
+  lower() { this.ready = this.guard = this.parry = this.sway = 0; }
+
+  private reach(hand: THREE.Group, arm: THREE.Mesh, side: number) {
+    this.wrist.set(0, 0, .078).applyQuaternion(hand.quaternion).add(hand.position);
+    arm.position.copy(this.wrist);
+    this.wrist.set(side * Math.min(.47, this.camera.aspect * .32), -.5, -.01).sub(arm.position);
+    arm.scale.z = Math.max(1, this.wrist.length() / .5);
+    arm.quaternion.setFromUnitVectors(this.forward, this.wrist.normalize());
+  }
+
+  pose(p: Motion, family: Family, dt: number, yaw: number, aspect: number, stride: number, reduced: boolean, mining: boolean) {
+    if (this.camera.aspect !== aspect) {
+      this.camera.aspect = aspect;
+      this.camera.updateProjectionMatrix();
+    }
+    const k = 1 - Math.exp(-dt * 18);
+    const turn = this.ready ? Math.atan2(Math.sin(yaw - this.yaw), Math.cos(yaw - this.yaw)) : 0;
+    this.yaw = yaw;
+    this.sway = reduced ? 0 : THREE.MathUtils.clamp((this.sway + turn * .09) * (1 - k), -.038, .038);
+    this.ready = reduced ? 1 : this.ready + (1 - this.ready) * k;
+    this.guard += ((p.blocking ? 1 : 0) - this.guard) * k;
+    this.parry = Math.max(0, this.parry - dt * 4);
+    const t = Math.min(1, p.at / Math.max(.01, p.dur));
+    const peak = THREE.MathUtils.clamp(p.hitAt, .22, .8);
+    const contact = t < peak ? smooth((t / peak - .35) / .65) : 1 - smooth((t - peak) / (1 - peak));
+    const wind = Math.sin(Math.PI * Math.min(1, t / peak));
+    const swing = p.action.startsWith("light") || p.action === "heavy" || p.action === "hammer";
+    const draw = p.holding ? smooth(p.holdT / .35) : 0;
+    const bow = family === "bow", punch = family === "fists", tool = family === "axe" || family === "pick";
+    const gather = p.action === "gather";
+    const cast = p.action === "cast";
+    const thrust = family === "dagger" || family === "spear" || punch || cast;
+    const cut = !bow && (swing || cast || (gather && (mining || tool)));
+    const hit = cut ? contact : 0;
+    const lift = cut ? wind : 0;
+    const backhand = p.action === "light2";
+    const reach = gather && !cut ? contact : 0;
+    const pull = bow ? Math.max(draw, swing ? (t < peak ? smooth(t / peak) : contact) : 0) : 0;
+    const run = p.sprint ? stride : 0;
+    const side = Math.min(.36, aspect * .205);
+    const rock = reduced ? 0 : stride * (.009 + .009 * run);
+    const sway = this.sway + Math.sin(p.phase) * rock;
+    const y = -.195 - (1 - this.ready) * .24 + Math.cos(p.phase * 2) * rock - run * .032 -
+      (p.action === "dodge" || p.action === "hurt" ? Math.sin(t * Math.PI) * .14 : 0);
+    const guard = this.guard, parry = this.parry;
+    const leftHit = punch && backhand ? hit : 0;
+    const rightHit = hit - leftHit;
+    const brace = bow ? 0 : guard;
+    this.left.position.set(-side * (1 - .66 * Math.max(brace, reach, pull, leftHit)) + sway,
+      y - (bow ? -.046 : .016) + brace * .112 + parry * .062 + pull * .117 + leftHit * .154 + reach * .075,
+      -.49 - reach * .25 - leftHit * .26 - pull * .17 - parry * .12);
+    this.left.rotation.set(bow ? -.18 + pull * .16 : -.36 - reach * .55, bow ? Math.PI : -.32, bow ? .26 - pull * .22 : -.28 - parry * .44);
+    const arc = !tool && !thrust && p.action !== "heavy";
+    const prep = Math.max(lift, bow ? 0 : draw);
+    this.right.position.set(side * (1 - rightHit * (arc ? 1.37 : .74) - .48 * guard - .82 * pull) + sway,
+      y + .13 * prep + (tool ? .07 : .14) * rightHit + guard * .095 + pull * .18,
+      -.51 - rightHit * .22 + .075 * prep + .18 * pull);
+    this.right.rotation.set(-.56 + prep * .48 - rightHit * (thrust ? .95 : .93) - reach * .45,
+      .2 - rightHit * .31, .18 + (backhand ? -1 : 1) * (prep * -.62 + (arc ? 1.12 : .22) * rightHit) + guard * .67);
+    if (bow) this.left.rotation.y = 0;
+    this.weapon.rotation.set(bow ? 0 : -.32, bow ? Math.PI : tool ? -.6 : .28, 0);
+    this.reach(this.left, this.armL, -1);
+    this.reach(this.right, this.armR, 1);
+  }
+
+  draw(renderer: THREE.WebGLRenderer, world: THREE.Scene, camera: THREE.Camera, sun: THREE.DirectionalLight, sky: THREE.HemisphereLight) {
+    this.scene.environment = world.environment;
+    this.scene.environmentIntensity = world.environmentIntensity;
+    this.ambient.color.copy(sky.color);
+    this.ambient.groundColor.copy(sky.groundColor);
+    this.ambient.intensity = sky.intensity + .65;
+    this.key.color.copy(sun.color);
+    this.key.intensity = sun.intensity + .5;
+    this.key.position.copy(sun.position).sub(sun.target.position).normalize().applyQuaternion(this.inverse.copy(camera.quaternion).invert());
+    const clear = renderer.autoClear;
+    try {
+      renderer.autoClear = false;
+      renderer.clearDepth();
+      renderer.render(this.scene, this.camera);
+    } finally { renderer.autoClear = clear; }
+  }
+
+  dispose() {
+    this.hand.dispose();
+    this.sleeve.dispose();
+    this.material.dispose();
+    this.scene.clear();
+  }
+}

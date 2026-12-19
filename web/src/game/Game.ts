@@ -1,3 +1,4 @@
+import { FirstPerson } from "./engine/firstPerson";
 import { aimScore, eyeHeight, pitchLimit, readView, sanitize, saveView, type View } from "./perspective";
 import { createPassCounter, createPerfHud } from "./engine/perfhud";
 import { codes, isNativeControlKey, matches, type Binding } from "./bindings";
@@ -590,6 +591,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       fireLayer.render(scene, camera);
     }
     else renderer.render(scene, camera);
+    if (atEye && hands && !building) hands.draw(renderer, scene, camera, sun, hemi);
     passCounter.end();
   };
   initKtx2(renderer, quality); // GX-B02: does nothing unless veyrmarch.ff.ktx2 is on
@@ -1216,6 +1218,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let stowSocketGroup: THREE.Group | null = null;
 
   // camera
+  let hands: FirstPerson | null = null;
   let atEye = false;
   let stride = 0;
   let thirdPitch = 0.3, eyePitch = 0.08;
@@ -1618,6 +1621,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const pose = playerRig ? { p: playerRig.group.position.clone(), r: playerRig.group.rotation.y, v: playerRig.group.visible } : null;
     if (playerRig) playerRig.group.parent?.remove(playerRig.group);
     wornCode = armourCode(armourLook(equippedDefs()));
+    hands?.dispose();
+    hands = null;
     eyeStature = lookToHuman(look).height ?? 1.8;
     playerRig = buildRealisticHuman({ ...lookToHuman(look, armourLook(equippedDefs())), keepArmour: true });
     if (pose) {
@@ -4904,6 +4909,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         if (mainWeapon().id === "wpn_finlay_longsword" || tm.riposte > 0) riposte = 3;
         if (ff("riposte")) ripUntil = openRiposte(playTime);
         audio.parry();
+        if (atEye) hands?.deflect();
         codex.parries++;
         if (realmMarks) realmMarks.parries++;
         markNote("parry");
@@ -5507,6 +5513,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const inWorld = mode !== "title" && mode !== "select" && mode !== "create" && mode !== "loading";
     const first = view.first && inWorld && !P.dead && !(introCam > 0 && introBoss && mode === "play");
     const returning = atEye && !first;
+    if (returning) hands?.lower();
     atEye = first;
     if (playerRig) playerRig.group.visible = !first;
     const near = first ? 0.045 : 0.15;
@@ -5532,6 +5539,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const jolt = reducedMotion.matches ? 0 : Math.min(0.025, shake * 0.08);
       shake = Math.max(0, shake - rdt * 1.6);
       camera.rotation.set(-camPitch + jolt, Math.PI + camYaw, 0, "YXZ");
+      if (!building) {
+        hands ??= new FirstPerson(lookToHuman(look, armourLook(equippedDefs())));
+        const weapon = mainWeapon();
+        hands.equip(heldMain, heldOff, weapon.family === "bow");
+        hands.pose(P, weapon.family, rdt, camYaw, camera.aspect, stride, reducedMotion.matches, miningSwing);
+      }
       return;
     }
     if (mode === "title") {
@@ -8520,6 +8533,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     dispose() {
       disposed = true;
       cancelAnimationFrame(raf);
+      hands?.dispose();
       perfHud.dispose();
       steed?.dispose();
       companion.dispose();

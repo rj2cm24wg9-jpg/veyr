@@ -90,6 +90,23 @@ Every file here is **CC0 1.0**; the licence field of each pack's OpenGameArt pag
 | `audio/sfx/drip_2` (.opus, .m4a) | `bubble_03.ogg` | 40 CC0 water / splash / slime SFX | rubberduck | https://opengameart.org/content/40-cc0-water-splash-slime-sfx (file: https://opengameart.org/sites/default/files/water-splash-slime-sfx.zip) | CC0 1.0; OGA page checked 2026-12-11 | Not required (CC0). Credited: rubberduck | 2026-12-11 | Leading and trailing silence trimmed (-60 dB). Peak-normalised to -1 dBFS, resampled to 48 kHz stereo; encoded to Opus 96 kbps in Ogg and AAC-LC 128 kbps in MP4; 0.53 s | Water dripping in the citadel: panned left or right |
 <!-- nature:end -->
 
+## Q04 / V01: Session A soundtrack cues
+
+The following recordings were re-verified on their publisher pages. All files were peak-normalised, resampled to 48 kHz stereo and encoded as Ogg Opus at 128 kbps and AAC-LC at 160 kbps. Playback gain was matched against War of the Veyrmarch where headroom allowed. The two stingers have editorial tail trims, and the homestead loop has a head/tail trim to improve its seam.
+
+| Delivery stem (Opus and AAC) | Original recording | Creator and attribution | Licence | Publisher evidence | Edit |
+| --- | --- | --- | --- | --- | --- |
+| `audio/music/q04-exploration-day` | Lord of the Land (`Lord of the Land.mp3`) | Kevin MacLeod (incompetech.com) | [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/) | [Source](https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1400022), checked 2026-12-20 | No cuts |
+| `audio/music/q04-cave-enter` | Dark Cavern Ambient (`dark_cavern_ambient_002.ogg`) | Paul Wortmann | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [Source](https://opengameart.org/content/dark-cavern-ambient), checked 2026-12-20 | No cuts |
+| `audio/music/q04-night-calm` | Nighttime Solitude (`Nighttime Solitude [CC0].mp3`) | celestialghost8 | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [Source](https://opengameart.org/content/nighttime-solitude), checked 2026-12-20 | No cuts |
+| `audio/music/q04-night-threat` | Night Prowler (`S31-Night Prowler.ogg`) | section31 | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [Source](https://opengameart.org/content/night-prowler), checked 2026-12-20 | No cuts |
+| `audio/music/q04-combat-start` | RPG Battle Loop (`rbl_0.mp3`) | iamoneabe | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [Source](https://opengameart.org/content/rpg-battle-loop), checked 2026-12-20 | No cuts |
+| `audio/music/q04-boss-start` | Boss Battle Music (`Juhani Junkala - Epic Boss Battle [Seamlessly Looping].wav`) | Juhani Junkala (SubspaceAudio) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [Source](https://opengameart.org/content/boss-battle-music), checked 2026-12-20 | No cuts |
+| `audio/music/q04-boss-grave-king` | Agnus Dei X (`Agnus Dei X.mp3`) | Kevin MacLeod (incompetech.com) | [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/) | [Source](https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100679), checked 2026-12-20 | No cuts |
+| `audio/music/q04-homestead-build` | Medieval: The Old Tower Inn (`Loop_The_Old_Tower_Inn.wav`) | RandomMind | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [Source](https://opengameart.org/content/medieval-the-old-tower-inn), checked 2026-12-20 | Head 13 ms and tail 22 ms trimmed |
+| `audio/music/q04-victory-stinger` | Victory Fanfare (`fanfare1.mp3`) | ARoachIFoundOnMyPillow | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [Source](https://opengameart.org/content/victory-fanfare), checked 2026-12-20 | Tail trimmed at 5.23 s |
+| `audio/music/q04-defeat-death` | Game Over (`Game Over_1.ogg`) | Kistol | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [Source](https://opengameart.org/content/game-over), checked 2026-12-20 | Tail trimmed at 14.52 s |
+
 ## Licence evidence
 
 | Pack | Where the licence is stated |

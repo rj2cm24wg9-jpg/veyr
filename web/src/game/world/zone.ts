@@ -54,11 +54,12 @@ export type ZoneBuild = {
   sky?: { zen: number; hor: number; sun: number; dim: number; mix: number };
 };
 
-export type ZoneInteract = { x: number; z: number; r: number; label: () => string | null; act: () => void };
+export type ZoneInteract = { x: number; z: number; r: number; height?: number; label: () => string | null; act: () => void };
 
 /** What a builder may use: materials, the shared colliders, world flags, players, sound. */
 export type ZoneEnv = {
   cavePrep?: CavePrep;
+  hollowPrep?: () => boolean;
   /** Relocate the local solo player to a landing in this zone; shared sessions are refused. */
   movePlayer: MovePlayer;
   M: Mats;

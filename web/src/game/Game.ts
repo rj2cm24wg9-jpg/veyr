@@ -419,7 +419,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const QS = new URLSearchParams(location.search);
   const BENCH = QS.get("bench") === "1";
   const W02 = QS.get("w02") === "1";
-  const W05 = QS.get("w05") === "1";
+  const W14_W06 = QS.get("w14w06") === "1";
+  const W05 = W14_W06 || QS.get("w05") === "1";
   let caveDepths: CaveDepths | undefined;
   const homeTravelEnabled = localStorage.getItem("veyrmarch.ff.homeTravel") === "1";
   const FREEZE = QS.get("freeze") === "1";
@@ -2370,6 +2371,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function zoneEnv(z?: ZoneId): ZoneEnv {
     return {
       ...(W05 && z === "mine" ? { cavePrep: { depths: () => caveDepths, label: caveGateLabel, mine: mineCaveGate } } : {}),
+      ...(W14_W06 && z === "mine" ? { hollowPrep: () => online?.realm.backend.kind === "solo" && online.realm.solo } : {}),
       movePlayer,
       M: mats!, col: z === undefined ? world!.col : world!.col.scoped(z), audio,
       flag: (f) => !!worldFlags[f] || !!(flags as Record<string, boolean>)[f],

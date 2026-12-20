@@ -18,6 +18,12 @@ Neither row is marked Blocked. This branch prepares one opt-in solo destination 
 
 Drive search resolved [ambientCG Ground106](https://drive.google.com/file/d/1hTmRck7RqSnST6VuoNMm465irBUuSI-n/view) (CC0 1.0 per [ambientCG](https://ambientcg.com/view?id=Ground106) and W05 evidence). No new textures or models needed: reuse the existing maintained cave geometry, dressing and Painted Dusk light. No Blender work or asset import.
 
+## Playable prep: Amethyst Hollow
+
+`?w14w06=1` enables the W05 solo rockfalls plus a two-way prompt between the Abandoned Cut and the existing Amethyst Hollow. Both seals must be cleared first. The walkable crawl and exit remain unchanged, and no harvestable seam, mesh, spawn or portal is added. The two authored local points (−7.8, 29.4) and (−12.6, 37.6) use W12's same-zone move, floor/collider check and saved position. A direct move cannot bypass the W05 seals. W05's existing `cave.v1.<world UUID>` stores rockfall HP; the destination uses the existing solo member position, with no second position record, new save key or migration.
+
+Both endpoint footprints must be dry, inside the walkable layout and disjoint from the adit/landing and timber-support envelopes. The envelopes are derived from the portal positions and the same frame placements used by the renderer, including a foundation margin beneath the posts. This check protects placement of this route, not generic mining or placement throughout Lanternvein. The W02 surface test patch remains separately opt-in and is not part of this route. No worldwide protection bounds are implied.
+
 ## Five-layer path (design only)
 
 | Layer | First batch | Progression and return |

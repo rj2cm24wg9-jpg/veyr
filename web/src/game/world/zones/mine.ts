@@ -10,6 +10,7 @@ import { buildCaveShell, selfLit, type CaveLight } from "../cave";
 import { CHAMBERS, HOLLOW, LAKE, LAKE_LEVEL, mineFloor, mineRock, mineHeadroom, mineInside, mineRegion, mineTight, mineWater } from "../mineLayout";
 import { seamNodes } from "../mining";
 import { W05_GATES, atGate, gateWidth, gateX, seamRevealed } from "../w05";
+import { HOLLOW_ROUTE, hollowLanding, mineSupportFrames, protectedMineVolume } from "../w14-w06";
 import { Frame, lamp, put, type Ctx } from "../props";
 import type { ZoneBuild, ZoneEnv } from "../zone";
 
@@ -180,7 +181,7 @@ function stillWater(lightAt: (x: number, y: number, z: number, out: THREE.Color)
   return mesh;
 }
 
-export function buildMine({ M, col, players, hurt, say, shake, cavePrep }: ZoneEnv): ZoneBuild {
+export function buildMine({ M, col, players, hurt, say, shake, cavePrep, hollowPrep, movePlayer }: ZoneEnv): ZoneBuild {
   const root = new THREE.Group();
   root.name = "mine";
   const low = lowTier();
@@ -195,10 +196,7 @@ export function buildMine({ M, col, players, hurt, say, shake, cavePrep }: ZoneE
 
   // ---------------------------------------------------------------- the miners' work
   // Pit props stand a stride in from the wall, clear of the seams, with a lamp on the free side.
-  for (let z0 = 4; z0 <= 84; z0 += 10) {
-    const clash = (z: number) => seams.some((s) => Math.abs(s.z - z) < 1.5);
-    const z = [z0, z0 + 1.8, z0 - 1.8].find((v) => !clash(v)) ?? z0;
-    const cx = mineCenter(z), w = mineWidth(z) - 1.25;
+  for (const { z0, z, x: cx, w } of mineSupportFrames) {
     const f = new Frame(X + cx, mineFloor(cx, z), z, 0);
     for (const s of [-1, 1]) box("planksDark", f, 0.34, 3.6, 0.42, s * w, 1.8, 0x8c6750);
     box("planksDark", f, 2 * w + 0.7, 0.32, 0.46, 0, 3.72, 0x8c6750);
@@ -377,10 +375,31 @@ export function buildMine({ M, col, players, hurt, say, shake, cavePrep }: ZoneE
       hollow: ["The Amethyst Hollow", "The miners never found it"],
     },
     fires: ctx.lamps, lamps: [], glows: ctx.glows,
-    interacts: cavePrep && seals.flatMap((gate) => [-0.29, 0, 0.29].map((side) => ({
-      x: X + gateX(gate) + side * gateWidth(gate), z: gate.z, r: 3,
-      label: () => cavePrep.label(gate), act: () => cavePrep.mine(gate),
-    }))),
+    interacts: [
+      ...(cavePrep ? seals.flatMap((gate) => [-0.29, 0, 0.29].map((side) => ({
+        x: X + gateX(gate) + side * gateWidth(gate), z: gate.z, r: 3,
+        label: () => cavePrep.label(gate), act: () => cavePrep.mine(gate),
+      }))) : []),
+      ...(hollowPrep ? HOLLOW_ROUTE.map(({ x, z, label }, i) => {
+        const target = HOLLOW_ROUTE[1 - i];
+        const landing = () => {
+          if (!hollowPrep()) return null;
+          const depths = cavePrep?.depths();
+          return hollowLanding(x, z, depths, protectedMineVolume)
+            && hollowLanding(target.x, target.z, depths, protectedMineVolume);
+        };
+        return {
+          x: X + x, z, r: 1.8, height: 2.1,
+          label: () => landing() ? label : null,
+          act: async () => {
+            const at = landing();
+            if (!at) return;
+            const result = await movePlayer(at);
+            if (!result.ok) say(result.reason === "save-failed" ? "Couldn't save the route. Try again." : "The route is not clear.");
+          },
+        };
+      }) : []),
+    ],
     fog: { color: 0x1c1a26, density: 0.026 },
     update: (dt) => {
       if (cavePrep) syncSeals();

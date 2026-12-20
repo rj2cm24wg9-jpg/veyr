@@ -29,13 +29,15 @@ export function Hotbar({ api, hud }: { api: GameApi; hud: Hud }) {
   if (!bar || !bar.slots.some((s) => s.id)) return null;
   return (
     <div className="vm-hotbar" role="toolbar" aria-label="Hotbar">
-      {bar.slots.map((s, i) => (
+      {bar.slots.map((s, i) => {
+        const k = key(i);
+        return (
         <button key={i} type="button"
           className={`vm-hot-slot${s.selected ? " is-selected" : ""}${s.equipped ? " is-equipped" : ""}${!s.id ? " is-empty" : ""}${s.kind === "consumable" ? " is-consumable" : ""}`}
-          aria-label={s.id ? `${s.name}${s.count > 1 ? ` ×${s.count}` : ""}${s.equipped ? ", equipped" : ""}${s.kind === "consumable" ? ", consumable" : ""} (slot ${key(i)})${s.selected && s.kind === "consumable" ? " — press again to use" : ""}` : `Empty slot ${key(i)}`}
-          aria-pressed={s.selected} title={s.id ? s.name : `Slot ${key(i)}`}
+          aria-label={s.id ? `${s.name}${s.count > 1 ? ` ×${s.count}` : ""}${s.equipped ? ", equipped" : ""}${s.kind === "consumable" ? ", consumable" : ""} (slot ${k})${s.selected && s.kind === "consumable" ? " — press again to use" : ""}` : `Empty slot ${k}`}
+          aria-pressed={s.selected} title={s.id ? s.name : `Slot ${k}`}
           onClick={() => api.hotbarSelect(i)}>
-          <span className="vm-hot-key">{key(i)}</span>
+          <span className="vm-hot-key">{k}</span>
           {s.id ? (
             <>
               <span className="vm-hot-icon"><ItemIcon id={s.id} size={30} /></span>
@@ -44,7 +46,8 @@ export function Hotbar({ api, hud }: { api: GameApi; hud: Hud }) {
             </>
           ) : null}
         </button>
-      ))}
+        );
+      })}
       {selectedSlot?.id && (
         <div className="vm-hot-label" role="status" style={{
           position: "absolute",

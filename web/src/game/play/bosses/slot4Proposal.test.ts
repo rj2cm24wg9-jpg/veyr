@@ -68,6 +68,8 @@ test("attack mappings exist in the shipped KayKit animation collection, with no 
 });
 
 test("preview metadata is unique and unregistered, and has no real payout", () => {
+  assert.equal(SLOT4_PROPOSAL.name, "Rusk, the Peatbound (Proposal)");
+  assert.ok(!SLOT4_PROPOSAL.name.includes(BOSSES.bram.name.split(",")[0]));
   assert.equal(BOSSES[SLOT4_PROPOSAL.id], undefined);
   assert.equal(ITEMS[SLOT4_DROP.id], undefined);
   assert.equal(SLOT4_DROP.rarity, "unique");

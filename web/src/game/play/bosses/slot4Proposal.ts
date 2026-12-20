@@ -7,7 +7,7 @@ export const SLOT4_DROP = {
 } as const;
 
 export const SLOT4_PROPOSAL = {
-  id: "slot4", name: "Odrin, the Mire Warden (Proposal)",
+  id: "slot4", name: "Rusk, the Peatbound (Proposal)",
   title: "The old causeway's keeper collects a toll in peat and iron.",
   zone: "mire", x: -2, z: 38, r: 12, reach: 28, hp: 690, scale: 0.6,
   xp: 850, crowns: 185, rewards: [[SLOT4_DROP.id, 1]], flag: "slot4", music: "boss_boe",

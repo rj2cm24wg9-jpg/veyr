@@ -49,7 +49,9 @@ const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
  *   bank   sideways roll into a turn, scaled by speed.
  */
 export function stepGait(s: GaitState, speed: number, yaw: number, dt: number): GaitState {
-  if (dt <= 0) return s;
+  // a non-finite frame leaves the state untouched: lean/bank/brake are stateful,
+  // so one NaN would otherwise poison every later frame
+  if (!(dt > 0) || !Number.isFinite(speed) || !Number.isFinite(yaw)) return s;
   if (!s.primed) {
     s.speed = speed;
     s.yaw = yaw;

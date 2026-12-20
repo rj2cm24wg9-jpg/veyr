@@ -1,4 +1,4 @@
-import { smoothPath } from "../engine/noise";
+import { smoothPath } from "../engine/noise.ts";
 
 /**
  * The slice map, in metres. +x is east, +z is north.

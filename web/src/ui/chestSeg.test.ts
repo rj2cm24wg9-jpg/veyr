@@ -22,9 +22,9 @@ test("place button names the piece and why it is disabled", () => {
 
 test("chest buttons announce busy while disabled", () => {
   const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
-  // Both directions disable on home.busy but labels promised the action.
-  assert.ok(src.includes('stored${home.busy ? ", busy" : ""}'), "withdraw label hides busy");
-  assert.ok(src.includes('Store ${name}${home.busy ? ", busy" : ""}'), "deposit label hides busy");
+  // Both directions disable while busy but labels promised the action.
+  assert.ok(src.includes('stored${busy ? ", busy" : ""}'), "withdraw label hides busy");
+  assert.ok(src.includes('Store ${name}${busy ? ", busy" : ""}'), "deposit label hides busy");
 });
 
 test("rotate and salvage buttons name the piece and mode change", () => {
@@ -115,4 +115,16 @@ test("builder resolves removing/valid/busy/status once", () => {
   assert.equal(src.split("home.removing").length - 1, 0, "removing still walked");
   assert.equal(src.split("home.valid").length - 1, 0, "valid still walked");
   assert.equal(src.split("home.status").length - 1, 0, "status still walked");
+});
+
+// ChestPanel walked home.busy four times per render (both disabled
+// gates and both busy labels) and chest.stock/chest.bag twice each
+// (empty check + list); now resolved once.
+test("chest panel resolves busy, stock and bag once", () => {
+  const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("const { busy } = home;"), "chest busy not resolved once");
+  assert.ok(src.includes("const { stock, bag } = chest;"), "chest stock/bag not resolved once");
+  assert.equal(src.split("home.busy").length - 1, 0, "busy still walked");
+  assert.equal(src.split("chest.stock").length - 1, 0, "stock still walked");
+  assert.equal(src.split("chest.bag").length - 1, 0, "bag still walked");
 });

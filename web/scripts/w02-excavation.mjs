@@ -75,9 +75,13 @@ async function verify(width, height, touch, first) {
     console.log(JSON.stringify({ label, uncutLow: before.passes }));
     if (measureOnly) {
       if (process.argv.includes("--attribute")) {
-        const { byCat, byOwner, heaviest } = await V("attribution", 12);
-        console.log(JSON.stringify({ label, byCat, byOwner, heaviest }));
+        const { byCat, byOwner, heaviest: draws } = await V("attribution", 2000);
+        const heaviest = draws.slice(0, 12);
+        const props = draws.filter((row) => row.pass === "main" && row.cat === "prop")
+          .sort((a, b) => b.calls - a.calls);
+        console.log(JSON.stringify({ label, byCat, byOwner, heaviest, props }));
       }
+      if (process.argv.includes("--screenshots")) await page.screenshot({ path: `${out}/${label}-uncut.png`, timeout: 90000 });
       assert.deepEqual(h.errors, []);
       return;
     }

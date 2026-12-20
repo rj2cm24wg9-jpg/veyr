@@ -295,7 +295,7 @@ const CAMERA_RANGE: Record<keyof typeof VIEW_RANGES, [string, number]> = { fov: 
 function Settings({ hud, api, back }: { hud: Hud; api: GameApi; back: () => void }) {
   return (
     <div className="vm-panel-screen">
-      <div className="vm-panel vm-game-menu">
+      <div className="vm-panel vm-game-menu" role="dialog" aria-modal="true" aria-label="Settings">
         <div className="vm-panel-head">
           <h2>Settings</h2>
           <button className="vm-icon" onClick={back} aria-label="Back" autoFocus>
@@ -824,7 +824,7 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
       {hud.mode === "end" && <Ending api={api} hud={hud} />}
       {hud.mode === "pause" && (
         <div className="vm-panel-screen">
-          <div className="vm-panel vm-game-menu">
+          <div className="vm-panel vm-game-menu" role="dialog" aria-modal="true" aria-label="Paused">
             <div className="vm-panel-art" style={{ backgroundImage: `url(/art/zone-${zoneArt(hud.zone)}.webp)` }} />
             <div className="vm-panel-head">
               <h2>Paused</h2>

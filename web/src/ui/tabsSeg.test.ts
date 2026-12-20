@@ -100,3 +100,19 @@ test("backpack tab group label covers every tab in it", () => {
   assert.ok(app.includes('aria-label="Backpack sections"'), "backpack tab group label omits tabs");
   assert.ok(!app.includes('aria-label="Backpack, crafting and journal"'), "stale backpack tab group label remains");
 });
+
+test("journal tab counts are computed once, not per label and badge", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  // Each count was filtered/reduced twice per render: once for the
+  // tab's aria-label and once for the visible <em> badge beside it.
+  for (const [name, expr] of [
+    ["marksRanks", "marks.reduce((n, m) => n + m.rank, 0)"],
+    ["placesFound", "places.filter((p) => p.found).length"],
+    ["beastsSlain", "beasts.filter((b) => b.kills > 0).length"],
+    ["bountiesPaid", "bounties.filter((b) => b.paid).length"],
+    ["deedsDone", "deeds.filter((d) => d.done).length"],
+  ] as const) {
+    assert.ok(app.includes(`const ${name} = ${expr};`), `${name} not computed once`);
+    assert.equal(app.split(expr).length - 1, 1, `${name} expression still computed more than once`);
+  }
+});

@@ -63,6 +63,7 @@ test("lighting: image-based light follows the sun down outdoors, holds indoors",
   assert.ok(iblIntensity(0.4, false) > iblIntensity(0.2, false), "not monotonic with daylight");
   assert.equal(iblIntensity(0.5, false), IBL_DAY, "dims before the sun is down (dayK 0.5 is 3 degrees up)");
   assert.equal(iblIntensity(0, true), IBL_DAY, "interiors should not follow the sky");
+  assert.ok(Math.abs(iblIntensity(NaN, false) - IBL_DAY * IBL_NIGHT_SHARE) < 1e-9, "NaN daylight leaked NaN environment intensity");
   assert.ok(IBL_NIGHT_SHARE >= 0.2 && IBL_NIGHT_SHARE <= 0.4, "night share outside the hemisphere's own night ratio");
   assert.ok(read("src/game/Game.ts").includes("scene.environmentIntensity = iblIntensity(dayK"), "Game.ts no longer drives IBL from daylight");
 });

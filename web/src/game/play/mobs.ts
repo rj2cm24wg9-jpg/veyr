@@ -28,6 +28,7 @@ import { HABITATS, PROFILES, WILD_LIMITS, cadence, isWild, type Species } from "
 import { bolt, danger, fight, isCalm, makeBrain, readWildSnap, settle, sightIn, think, wildSnap, type Brain, type Senses, type Threat } from "../systems/wildlife/brain";
 import { place, respawnDelay, unseen, type Ground } from "../systems/wildlife/habitat";
 import { HARVEST } from "../systems/wildlife/species";
+import { ROCKING_HORSE_PROPOSAL, selectHorseAttack } from "./rockingHorseRules";
 
 /**
  * Enemies. Every attack has a tell (a pose, a ground shape and a sound), an active window,
@@ -110,6 +111,9 @@ const A = (o: Partial<Attack> & Pick<Attack, "name" | "range" | "tell" | "dmg">)
   active: 0.25, recover: 0.6, shape: 1, size: 2.4, half: 0.6, lunge: 0, knock: 1.2, cooldown: 1.2, tellPose: "windup", hitPose: "light1", ...o,
 });
 
+const horseCharge = A({ name: "charge", range: 14, tell: 1.0, active: 1.05, recover: 1.5, shape: 2, size: 13, width: 1.5, dmg: 18, lunge: 12.5, knock: 3, tellPose: "rock", hitPose: "charge", cooldown: 1.2 });
+const horsePhaseTwoCharge = { ...horseCharge, ...ROCKING_HORSE_PROPOSAL.charge };
+
 export const MOBS: Record<MobKind, Cfg> = {
   wolf: {
     hp: 34, speed: 2.2, run: 6.2, aggro: 13, leash: 34, radius: 0.55, height: 1.1, fireWeak: 1.2, strafe: true, xp: "wolf", family: "hound",
@@ -151,8 +155,9 @@ export const MOBS: Record<MobKind, Cfg> = {
     hp: 120, speed: 1.4, run: 2.0, aggro: 16, leash: 60, radius: 1.0, height: 2.2, fireWeak: 1.5, xp: "horse",
     loot: MOB_LOOT.horse,
     attacks: [
-      A({ name: "charge", range: 14, tell: 1.0, active: 1.05, recover: 1.5, shape: 2, size: 13, width: 1.5, dmg: 18, lunge: 12.5, knock: 3, tellPose: "rock", hitPose: "charge", cooldown: 1.2 }),
+      horseCharge,
       A({ name: "buck", range: 2.6, tell: 0.6, active: 0.25, recover: 0.9, shape: 0, size: 2.6, dmg: 12, lunge: 0, knock: 2.2, tellPose: "rock", hitPose: "rock", cooldown: 1.5 }),
+      horsePhaseTwoCharge,
     ],
   },
   deer: {
@@ -1869,7 +1874,11 @@ export class Mob {
           break;
         }
         const eligible = cfg.attacks.filter((a) => d <= a.range && d >= (a.min ?? 0) && (this.kind !== "horse" || a.name !== "charge" || d > 4));
-        let atk: Attack | null = pickAttack(eligible, !!cfg.mix, this.lastAtk, rng);
+        let atk: Attack | null;
+        if (this.kind === "horse") {
+          const opening = pickAttack(eligible.filter((a) => a !== horsePhaseTwoCharge), !!cfg.mix, this.lastAtk, rng);
+          atk = selectHorseAttack(opening, horsePhaseTwoCharge, this.hp, this.max);
+        } else atk = pickAttack(eligible, !!cfg.mix, this.lastAtk, rng);
         this.waitT -= dt;
         // melee foes take turns: the profile says how many may wind up on one target at a time
         const gate = attackGate({ state: this.state, hasTarget: sameZone, cd: this.cd, busy: cfg.keep ? 0 : this.busyOn(p), keeper: !!cfg.keep, maxAttackers: this.ai.maxAttackers, roll: rng() });
@@ -1889,7 +1898,7 @@ export class Mob {
           this.aimZ = p.z;
           this.decal = env.decals.get();
           if (cfg.family === "hound" || (this.kind === "croc" && atk.name === "bite")) this.sfx.growl();
-          if (this.kind === "horse" && atk.name === "charge") this.sfx.charge();
+          if (this.kind === "horse" && atk.hitPose === "charge") this.sfx.charge();
           if ((this.kind === "boar" && atk.name === "charge") || (this.kind === "kennelmaster" && atk.name === "slam")) this.sfx.charge();
           break;
         }
@@ -1936,7 +1945,8 @@ export class Mob {
       case "tell": {
         const atk = this.atk!;
         const k = 1 - Math.max(0, this.t) / atk.tell;
-        if (k < (atk.target ? 0.3 : 0.7)) {
+        const trackUntil = atk.name === ROCKING_HORSE_PROPOSAL.charge.name ? ROCKING_HORSE_PROPOSAL.trackUntil : atk.target ? 0.3 : 0.7;
+        if (k < trackUntil) {
           face(p.x, p.z, 5);
           this.aimX = p.x;
           this.aimZ = p.z;

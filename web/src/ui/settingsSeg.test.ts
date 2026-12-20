@@ -56,3 +56,18 @@ test("camera slider rows are keyed by the VIEW_RANGES keys", () => {
   );
   assert.ok(!app.includes('[["fov", "Field of view", 1]'), "camera rows still copied inline");
 });
+
+test("settings sliders announce the value the screen shows", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  // Camera sliders show "Off" (bob 0), degrees (fov) or percent beside the
+  // slider, but a screen reader heard the bare number; volume sliders show
+  // no number at all, so the bare 0-100 had no unit.
+  assert.ok(
+    app.includes("aria-valuetext={shown}"),
+    "camera slider does not announce its shown value",
+  );
+  assert.ok(
+    app.includes('aria-valuetext={`${Math.round(hud.vol[k] * 100)}%`}'),
+    "volume slider does not announce percent",
+  );
+});

@@ -342,12 +342,13 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
           {(Object.keys(CAMERA_RANGE) as (keyof typeof VIEW_RANGES)[]).map((key) => {
             const [label, step] = CAMERA_RANGE[key];
             const [min, max] = VIEW_RANGES[key];
+            const shown = key === "bob" && !hud.view.bob ? "Off" : hud.view[key] + (key === "fov" ? "°" : "%");
             return (
             <label className="vm-vol vm-camera-range" key={key}>
               <span>{label}</span>
-              <input type="range" aria-label={label} min={min} max={max} step={step} value={hud.view[key]}
+              <input type="range" aria-label={label} aria-valuetext={shown} min={min} max={max} step={step} value={hud.view[key]}
                 onChange={e => api.setView({ [key]: Number(e.target.value) })} />
-              <output>{key === "bob" && !hud.view.bob ? "Off" : hud.view[key] + (key === "fov" ? "°" : "%")}</output>
+              <output>{shown}</output>
             </label>); })}
           <p>Reduced motion on your device turns off head bob and camera shake.</p>
         </>}
@@ -376,7 +377,7 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
         {(Object.keys(VOL_LABEL) as (keyof Hud["vol"])[]).map((k) => (
           <label className="vm-vol" key={k}>
             <span>{VOL_LABEL[k]}</span>
-            <input type="range" data-vol={k} aria-label={VOL_LABEL[k] + " volume"} min={0} max={100} step={5} value={Math.round(hud.vol[k] * 100)} onChange={(e) => api.setVolume(k, Number(e.target.value) / 100)} />
+            <input type="range" data-vol={k} aria-label={VOL_LABEL[k] + " volume"} aria-valuetext={`${Math.round(hud.vol[k] * 100)}%`} min={0} max={100} step={5} value={Math.round(hud.vol[k] * 100)} onChange={(e) => api.setVolume(k, Number(e.target.value) / 100)} />
           </label>
         ))}
         <label className="vm-vol">

@@ -10,7 +10,7 @@ const PATTERNS = [
   ["ring", "sweep", "thrust"],
   ["ring", "thrust", "ring", "sweep"],
 ] as const;
-const RECOVERY = [1.16, 1, 0.84] as const;
+const RECOVERY = [1.04, 0.94, 0.84] as const;
 
 export type Slot9Tell = {
   attack: Slot9Attack; origin: Point; yaw: number; duration: number; recovery: number; damage: number;

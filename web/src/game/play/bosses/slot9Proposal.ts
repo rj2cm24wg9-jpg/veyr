@@ -9,7 +9,7 @@ export const SLOT9_DROP = {
 export const SLOT9_PROPOSAL = {
   id: "slot9", name: "Vaskra, the Ash-Sworn Castellan (Proposal)",
   title: "The Ashen Causeway still has its sentinel.",
-  zone: "waste", x: 3, z: 21, r: 11, reach: 29, hp: 1260, scale: 0.62,
+  zone: "waste", x: 3, z: 21, r: 11, reach: 29, hp: 1380, scale: 0.63,
   xp: 2000, crowns: 460, rewards: [[SLOT9_DROP.id, 1]], flag: "slot9", music: "boss_finlay",
 } satisfies BossDef;
 
@@ -19,11 +19,11 @@ export const SLOT9_PHASES = ["Embers on the Road", "Cinders in the Wake", "The L
 export const SLOT9_ENRAGE = { text: "The Ash Oath", atHp: 0.17, after: 125, damage: 1.1, recovery: 0.88 } as const;
 
 export const SLOT9_ATTACKS = {
-  sweep: { tell: 0.96, damage: 19, guard: "parry", clip: "1H_Melee_Attack_Slice_Diagonal",
+  sweep: { tell: 0.90, damage: 25, guard: "parry", clip: "1H_Melee_Attack_Slice_Diagonal",
     text: "Ember sweep — guard or parry", color: 0xe6c486, shape: { kind: "lane", length: 4.6, halfWidth: 1.35 } },
-  thrust: { tell: 0.83, damage: 21, guard: "block", clip: "1H_Melee_Attack_Stab",
+  thrust: { tell: 0.83, damage: 27, guard: "block", clip: "1H_Melee_Attack_Stab",
     text: "Castellan's thrust — guard", color: 0xe8ad6a, shape: { kind: "lane", length: 5, halfWidth: 0.72 } },
-  ring: { tell: 1.42, damage: 23, guard: "dodge", clip: "1H_Melee_Attack_Chop",
+  ring: { tell: 1.42, damage: 29, guard: "dodge", clip: "1H_Melee_Attack_Chop",
     text: "Cinder ring — step in, out, or dodge", color: 0xe47959, shape: { kind: "ring", inner: 1.08, outer: 2.75 } },
 } as const;
 

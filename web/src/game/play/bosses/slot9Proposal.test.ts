@@ -12,15 +12,26 @@ const target = { x: 0, z: 3 };
 const guard = { iframe: false, holding: true, facing: true, age: 0 };
 const plan = (hp: number, step = 0, time = 0) => planSlot9Tell(hp, 100, time, null, step, caster, target)!;
 
-test("the proposal is below Finlay's HP at every party size; Slot #8 remains an explicit dependency", () => {
-  assert.deepEqual([1, 2, 3, 4].map(slot9MaxHp), [1260, 2041, 2822, 3604]);
+test("HP is between Istren's proposal and Finlay at every party size", () => {
+  assert.deepEqual([1, 2, 3, 4].map(slot9MaxHp), [1380, 2249, 3119, 3988]);
   for (const n of [1, 2, 3, 4]) assert.ok(slot9MaxHp(n) < bossHp(BOSSES.finlay, n));
   assert.equal(slot9HpBand(undefined, BOSSES.finlay), "pending-slot8");
   assert.equal(slot9HpBand({ hp: 1250, scale: 0.9 }, BOSSES.finlay), "outside-band");
-  assert.equal(slot9HpBand({ hp: 1100, scale: 0.62 }, BOSSES.finlay), "in-band");
+  // Lane B1's Slot #8 design proposal (ef1ed4e), not an approved or shipped encounter.
+  assert.equal(slot9HpBand({ hp: 1300, scale: 0.62 }, BOSSES.finlay), "in-band");
   assert.equal(slot9MaxHp(0), slot9MaxHp(1));
   assert.equal(slot9MaxHp(200), slot9MaxHp(4));
   assert.equal(slot9MaxHp(NaN), slot9MaxHp(1));
+});
+
+test("the proposed hits have more pressure than Istren's planned equivalents without reaching Finlay's heavy-hit ceiling", () => {
+  const istren = [[24, 0.90 + 1.05], [26, 1.10 + 1.15], [28, 1.65 + 1.30]] as const;
+  const tells = [plan(100), plan(100, 1), plan(70)];
+  for (const [i, tell] of tells.entries()) {
+    assert.ok(tell.damage > istren[i][0]);
+    assert.ok(tell.duration + tell.recovery < istren[i][1]);
+  }
+  assert.ok(plan(17).damage < Math.round(30 * 1.25));
 });
 
 test("phase thresholds, locked tells, and faster recovery communicate the escalation", () => {

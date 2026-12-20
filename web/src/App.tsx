@@ -285,6 +285,7 @@ function Main({ focus, toOnline, toSingle, toSettings }: { focus: "main" | "solo
 }
 
 const VOL_LABEL: Record<keyof Hud["vol"], string> = { master: "Master", music: "Music", ambience: "Ambience", sfx: "Effects" };
+const QUALITY_LABEL: Record<Quality, string> = { low: "Low", medium: "Medium", high: "High" };
 
 function Settings({ hud, api, back }: { hud: Hud; api: GameApi; back: () => void }) {
   return (
@@ -347,9 +348,9 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
       <div className="vm-field">
         <label>Graphics</label>
         <div className="vm-seg" role="group" aria-label="Graphics quality">
-          {(["low", "medium", "high"] as Quality[]).map((q) => (
+          {(Object.keys(QUALITY_LABEL) as Quality[]).map((q) => (
             <button key={q} className={hud.quality === q ? "on" : ""} aria-pressed={hud.quality === q} onClick={() => api.setQuality(q)}>
-              {q[0].toUpperCase() + q.slice(1)}
+              {QUALITY_LABEL[q]}
             </button>
           ))}
         </div>

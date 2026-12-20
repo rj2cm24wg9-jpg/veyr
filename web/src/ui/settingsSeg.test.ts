@@ -36,3 +36,12 @@ test("volume sliders carry their label as accessible name", () => {
     "volume channel labels not single-sourced against hud.vol",
   );
 });
+
+test("graphics quality options are keyed by the Quality union", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(
+    app.includes("const QUALITY_LABEL: Record<Quality, string>"),
+    "quality options not keyed by Quality; a new tier would not appear in Settings",
+  );
+  assert.ok(!app.includes('["low", "medium", "high"] as Quality[]'), "quality list still copied inline");
+});

@@ -32,3 +32,8 @@ test("named drinks and salves have their own liquid tint", () => {
     assert.ok(src.includes(id), `${id} shares a generic liquid tint`);
   }
 });
+
+test("widowsveil is drawn as pale fronds, not a flower", () => {
+  const src = readFileSync(new URL("./icons.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes('id === "herb_widowsveil"'), "herb_widowsveil has no icon handling (generic flower)");
+});

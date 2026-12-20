@@ -686,6 +686,12 @@ function generic(id: string) {
             <circle cx="28" cy="13" r="1.6" fill="#c8b8a0" stroke="none" />
             <circle cx="31" cy="18" r="1.3" fill="#c8b8a0" stroke="none" />
           </>
+        ) : id === "herb_widowsveil" ? (
+          // pale fronds hanging like a veil, not a flower head
+          <>
+            <path d="M24 20 C18 12 12 10 8 12 C12 20 18 24 24 22 C30 24 36 20 40 12 C36 10 30 12 24 20 Z" fill={petal} />
+            <path d="M14 18 C13 26 14 32 12 38 M20 21 C20 29 21 34 20 40 M28 21 C28 29 27 34 28 40 M34 18 C35 26 34 32 36 38" stroke={core} strokeWidth={2.2} />
+          </>
         ) : (
           <>
             {[0, 60, 120, 180, 240, 300].map((r) => (

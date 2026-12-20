@@ -27,7 +27,7 @@ import { switchTarget } from "./systems/combat/lock";
 import { createPost, DEFAULT_GRADE, ZONE_GRADES } from "./engine/post";
 import { ShadowCache } from "./engine/shadow-cache";
 import { ATMOSPHERE, WeatherScaffold, type WeatherKind } from "./engine/atmosphere";
-import { CLEAR, CLIMATE, fixedWeather, lightningGap, stepToward, weatherAt, weatherLabel, weatherLine, weatherSeed, type Weather, type WeatherLabel } from "./systems/weather";
+import { CLEAR, CLIMATE, fixedWeather, lightningGap, nextSeason, seasonAt, seasonBlend, seasonLine, stepToward, weatherAt, weatherLabel, weatherLine, weatherSeed, type Season, type Weather, type WeatherLabel } from "./systems/weather";
 import * as THREE from "three";
 import { CACHE_DEFS, CACHES, DESCRIPTIONS, ITEMS, MOB_SPAWNS, MORE_LINES, RECIPES, SET_BONUS, SPEEDS, TRADES, type ItemDef } from "./content";
 import { BASE_RECIPES, MODIFIERS, moddedName } from "./data/items.ts";
@@ -643,11 +643,26 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const wx: Weather = { ...CLEAR };
   let wxLabel: WeatherLabel = "clear";
   let wxLineT = 30;
-  let wxWraps = 0, wxHourWas = -1, wxDayWas = -1;
+  let wxSeason: Season | undefined;
+  let wxTargetLabel: WeatherLabel = "clear";
+  let clockWraps = 0;
   let boltT = 6, boltGlow = 0, thunderIn = -1;
   const wxGrey = new THREE.Color(), wxTint = new THREE.Color(), wxCool = new THREE.Color(0xdde6f0);
   /** roofed places take the weather of the land they stand in (heard on the roof, not seen) */
   const WX_LAND: Record<string, string> = { castle: "over", mine: "over", burger: "over", kennel: "hunt", citadel: "waste" };
+  const seasonalLight = {
+    spring: { sun: 0xffd8a7, air: 0xbdc5b2, ground: 0x78806a },
+    summer: { sun: 0xffc17b, air: 0xc1a58b, ground: 0x9c8154 },
+    autumn: { sun: 0xeeb18b, air: 0xb59b9a, ground: 0x946952 },
+    winter: { sun: 0xcad5ec, air: 0xa3a9c4, ground: 0x8c9bb8 },
+  };
+  function setRealmClock(day: number, nextHour: number, correctHour = true) {
+    if (online && (correctHour || online.day !== day)) {
+      hour = nextHour;
+      clockWraps = 0;
+    }
+    if (online) online.day = day;
+  }
   let ending: "finlay" | "graveking" = "finlay";
   let loading = 0;
   let loadingZone: ZoneId | null = null;
@@ -3211,8 +3226,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
             .then(() => rpc<{ hour: number; day: number; slept: boolean }>("vm_rest"))
             .then((r) => {
               if (online !== o) return;
-              hour = r.hour;
-              o.day = r.day;
+              setRealmClock(r.day, r.hour);
               if (!r.slept) say("Others are about. The world's clock keeps its own time.");
             })
             .catch(() => {});
@@ -5794,18 +5808,18 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     // WEATHER-01: what the sky is doing now, eased; then its hand on the light
     const menu = mode === "title" || mode === "select" || mode === "create";
     const live = requestedWeather !== "zone";
+    const land = CLIMATE[P.zone] ? P.zone : WX_LAND[P.zone];
+    const climate = CLIMATE[land];
+    const calendarHours = ((online?.day ?? 1) + clockWraps) * 24 + hour;
+    const season = requestedWeather === "live" && !menu && land === "over" ? seasonAt(calendarHours) : undefined;
+    const snow = requestedWeather === "snow" || (requestedWeather === "live" && (season === "winter" || !!climate?.cold));
     let wxTo: Weather = CLEAR;
     if (live && !menu) {
       if (requestedWeather === "live") {
-        // world time that never runs backwards: the server's day, plus midnights this client has seen since
-        const dayNow = online?.day ?? 0;
-        if (dayNow !== wxDayWas) { wxDayWas = dayNow; wxWraps = 0; }
-        else if (wxHourWas >= 0 && hour < wxHourWas - 12) wxWraps++;
-        wxHourWas = hour;
-        const climate = CLIMATE[P.zone] ?? CLIMATE[WX_LAND[P.zone] ?? ""];
-        if (climate) wxTo = weatherAt(weatherSeed(online?.worldId ?? "solo"), (dayNow + wxWraps) * 24 + hour, climate);
+        if (climate) wxTo = weatherAt(weatherSeed(online?.worldId ?? "solo"), calendarHours, climate, snow);
       } else wxTo = fixedWeather(requestedWeather as WeatherLabel);
     }
+    wxTargetLabel = weatherLabel(wxTo, snow);
     // a sky held by a script is there at once; only the world's own weather drifts in
     if (menu || !live) Object.assign(wx, CLEAR);
     else if (requestedWeather !== "live") Object.assign(wx, wxTo);
@@ -5814,6 +5828,18 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const wxOpen = live && !menu && (!ZONES[P.zone].indoor || openSky);
     /** the authored grey of an open court already is an overcast sky; only the open lands are dimmed */
     const wxLit = wxOpen && !ZONES[P.zone].indoor;
+    if (season && wxLit) {
+      const a = seasonalLight[season], b = seasonalLight[nextSeason(season)];
+      const k = seasonBlend(calendarHours);
+      sun.color.lerp(wxGrey.setHex(a.sun).lerp(cA.setHex(b.sun), k), 0.68 * dayK);
+      wxGrey.setHex(a.air).lerp(cA.setHex(b.air), k).multiplyScalar(0.22 + 0.78 * dayK);
+      hor.lerp(wxGrey, 0.64 * dayK);
+      fogC.lerp(wxGrey, 0.72 * dayK);
+      hemi.color.lerp(wxGrey, 0.57 * dayK);
+      hemi.groundColor.lerp(wxGrey.setHex(a.ground).lerp(cA.setHex(b.ground), k), 0.62 * dayK);
+      if (wxSeason && season !== wxSeason && mode === "play") say(seasonLine(season));
+    }
+    wxSeason = season;
     const cover = wxLit ? wx.cloud : 0;
     if (cover > 0.01) {
       const k = cover * (0.45 + 0.55 * dayK);
@@ -5853,7 +5879,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       sunDir.copy(litEased.dir.lerp(sunDir, k).normalize());
     }
     // lightning: a flash on the lens and across the land, then the thunder some seconds behind it
-    if (live && !menu && wx.storm > 0.3) {
+    if (live && !menu && !snow && wx.storm > 0.3) {
       boltT -= rdt;
       if (boltT <= 0) {
         boltT = lightningGap(wx.storm, Math.random());
@@ -5875,13 +5901,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     shared.wind.value += ((live ? 0.75 + wx.wind * 1.5 : 1) - shared.wind.value) * Math.min(1, rdt * 0.8);
     if (requestedWeather === "live" && !menu) {
       wxLineT -= rdt;
-      const label = weatherLabel(wxTo, !!CLIMATE[P.zone]?.cold);
+      const label = wxTargetLabel;
       if (label !== wxLabel && wxLineT <= 0) {
         const line = weatherLine(wxLabel, label);
         wxLabel = label;
         if (line && wxOpen && mode === "play") { say(line); wxLineT = 45; }
       }
-    } else wxLabel = weatherLabel(wx);
+    } else wxLabel = weatherLabel(wx, snow);
     const fog = scene.fog as THREE.FogExp2;
     fog.color.lerp(fogC, Math.min(1, rdt * 2));
     fog.density += (density - fog.density) * Math.min(1, rdt * 1.5);
@@ -5929,7 +5955,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       post.setWeatherGrade(weatherKind === "rain" ? { tint: profile.weatherTint, haze: profile.haze, lift: -profile.haze * 0.02 } : {});
     } else {
       const wet = wxOpen ? wx.precip : 0;
-      weather.setWeather(requestedWeather === "snow" || CLIMATE[P.zone]?.cold ? "snow" : "rain", wet, wx.wind);
+      weather.setWeather(snow ? "snow" : "rain", wet, wx.wind);
       // rain cools and flattens the grade it falls through (day or night), rather than replacing it
       if (wet > 0.05) {
         wxTint.setHex(gradeNow.tint);
@@ -6630,7 +6656,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         if (cold.t > 45 || Math.hypot(P.x - cold.x, P.z - cold.z) > 30 || P.zone !== "over") endCold();
       }
       if (sim) {
-        hour = (hour + dt / 90) % 24;
+        hour += dt / 90;
+        if (hour >= 24) { hour -= 24; clockWraps++; }
         playTime += rdt;
         combatT = Math.max(0, combatT - dt);
       }
@@ -7815,8 +7842,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         let dh = h.hour - hour;
         if (dh > 12) dh -= 24;
         if (dh < -12) dh += 24;
-        if (Math.abs(dh) > 0.08) hour = h.hour;
-        o.day = h.day;
+        setRealmClock(h.day, h.hour, Math.abs(dh) > 0.08);
         for (const [f, on] of Object.entries(h.flags ?? {})) if (on) applyWorldFlag(f);
         for (const [id, st] of Object.entries(h.boss ?? {})) {
           if (!st) continue;
@@ -8828,6 +8854,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         }
       }
       hour = w.hour;
+      clockWraps = 0;
       playTime = c.play_seconds;
       deaths = c.deaths;
       kills = c.kills;
@@ -9023,7 +9050,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     /** WEATHER-01: "live" = the world's own changing sky, "zone" = each zone's fixed air (scripted runs), or hold one sky */
     setWeather: (kind: WeatherLabel | "zone" | "live") => { requestedWeather = kind; },
     /** the sky as drawn now: each part 0..1, its one-word label, and how many drops are on screen */
-    weather: () => ({ mode: requestedWeather, label: wxLabel, hour, sky: env.sky, ...wx, drawn: weather.drawn(), wind: shared.wind.value, windK: wx.wind }),
+    weather: () => ({ mode: requestedWeather, label: wxLabel, target: wxTargetLabel, season: wxSeason, day: (online?.day ?? 1) + clockWraps, hour, sky: env.sky, ...wx, drawn: weather.drawn(), wind: shared.wind.value, windK: wx.wind }),
     combatLog: () => combatLog.slice(),
     /** ARCHERY-02: arrows now in the air or stuck where they struck */
     arrows: () => arrows.filter((a) => a.mesh.visible).map((a) => ({ x: a.mesh.position.x, z: a.mesh.position.z, flying: a.left > 0 })),

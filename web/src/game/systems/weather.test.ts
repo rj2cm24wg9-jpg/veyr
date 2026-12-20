@@ -1,9 +1,39 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CLIMATE, fixedWeather, lightningGap, stepToward, weatherAt, weatherLabel, weatherLine, weatherSeed, type Weather } from "./weather.ts";
+import { CLIMATE, fixedWeather, lightningGap, nextSeason, seasonAt, seasonBlend, stepToward, weatherAt, weatherLabel, weatherLine, weatherSeed, type Weather } from "./weather.ts";
 
 const HOURS = 24 * 400;
 const STEP = 0.05;
+
+test("seasons follow the saved day, change at midnight, then repeat", () => {
+  for (const [day, season] of [[1, "spring"], [4, "summer"], [7, "autumn"], [10, "winter"], [13, "spring"]] as const) {
+    assert.equal(seasonAt(day * 24), season);
+    assert.equal(seasonAt(day * 24 + 23.99), season);
+    if (day > 1) {
+      const justBefore = day * 24 - 0.001;
+      assert.equal(nextSeason(seasonAt(justBefore)), season);
+      assert.ok(seasonBlend(justBefore) > 0.999);
+      assert.equal(seasonBlend(day * 24), 0);
+    }
+  }
+});
+
+test("a restored winter clock deterministically turns the same wet front into snow without thunder", () => {
+  const seed = weatherSeed("winter-realm");
+  const hour = Array.from({ length: 72 * 4 }, (_, i) => 240 + i / 4)
+    .find((h) => weatherLabel(weatherAt(seed, h, CLIMATE.over)) === "storm");
+  assert.notEqual(hour, undefined);
+  const time = hour!;
+  const rain = weatherAt(seed, time, CLIMATE.over);
+  const snow = weatherAt(seed, time, CLIMATE.over, seasonAt(time) === "winter");
+  const saved = JSON.parse(JSON.stringify({ world: "winter-realm", day: Math.floor(time / 24), hour: time % 24 }));
+  const reloaded = saved.day * 24 + saved.hour;
+  assert.deepEqual(weatherAt(weatherSeed(saved.world), reloaded, CLIMATE.over, seasonAt(reloaded) === "winter"), snow);
+  assert.equal(snow.precip, rain.precip);
+  assert.equal(snow.storm, 0);
+  assert.equal(weatherLabel(snow, true), "snow");
+  assert.equal(weatherLine("snow", "clear"), "The snow stops falling.");
+});
 
 function share(zone: string, seed: number, pick: (w: Weather) => boolean): number {
   let n = 0, hit = 0;

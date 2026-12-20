@@ -22,6 +22,35 @@ export type Weather = {
 
 export type WeatherLabel = "clear" | "overcast" | "rain" | "storm" | "fog" | "snow";
 
+const SEASONS = ["spring", "summer", "autumn", "winter"] as const;
+export type Season = typeof SEASONS[number];
+export const DAYS_PER_SEASON = 3;
+const HOURS_PER_SEASON = DAYS_PER_SEASON * 24;
+
+/** The Realm calendar starts on day 1. Time for the existing weather fronts is unchanged. */
+export function seasonAt(hours: number): Season {
+  return SEASONS[Math.floor(Math.max(0, hours - 24) / HOURS_PER_SEASON) % SEASONS.length];
+}
+
+/** Blend the light during the last six hours before a new season. */
+export function seasonBlend(hours: number): number {
+  const elapsed = Math.max(0, hours - 24) % HOURS_PER_SEASON;
+  return smooth(HOURS_PER_SEASON - 6, HOURS_PER_SEASON, elapsed);
+}
+
+export function nextSeason(season: Season): Season {
+  return SEASONS[(SEASONS.indexOf(season) + 1) % SEASONS.length];
+}
+
+export function seasonLine(season: Season): string {
+  switch (season) {
+    case "spring": return "Spring returns to Hearthfen.";
+    case "summer": return "Summer settles over Hearthfen.";
+    case "autumn": return "Autumn comes to Hearthfen.";
+    case "winter": return "Winter settles over Hearthfen.";
+  }
+}
+
 /** How a land's weather leans. */
 export type Climate = {
   /** how often fronts bring rain, 0 (never) .. 1 (always) */
@@ -83,7 +112,7 @@ function noise(seed: number, x: number): number {
  * The weather over a land at a moment. `hours` is world time: day * 24 + hour of the day.
  * Fronts are several hours wide (an hour is 90 s of play), so rain lasts minutes, not seconds.
  */
-export function weatherAt(seed: number, hours: number, climate: Climate): Weather {
+export function weatherAt(seed: number, hours: number, climate: Climate, snow = false): Weather {
   const front = noise(seed, hours / 5) * 0.8 + noise(seed ^ 0x51ed27, hours / 2.2) * 0.2;
   // the wetter the land, the lower a front has to be to cloud over and then to rain
   const rainAt = 0.86 - climate.wet * 0.46;
@@ -104,7 +133,7 @@ export function weatherAt(seed: number, hours: number, climate: Climate): Weathe
   const fog = Math.max(mist, precip * 0.32);
   const gust = noise(seed ^ 0x13c0de, hours / 2.3);
   const wind = clamp01(climate.wind * 0.6 + gust * 0.3 + precip * 0.22 + storm * 0.3);
-  return { cloud: Math.max(cloud, precip, storm), precip, storm, fog, wind };
+  return { cloud: Math.max(cloud, precip, storm), precip, storm: snow ? 0 : storm, fog, wind };
 }
 
 /** The one word for the sky, for the HUD line and the harness. */
@@ -147,7 +176,8 @@ export function weatherLine(from: WeatherLabel, to: WeatherLabel): string | null
   if (to === "snow") return "Snow begins to fall.";
   if (to === "fog") return "Mist is rising off the ground.";
   if (to === "clear" || to === "overcast") {
-    if (from === "rain" || from === "storm" || from === "snow") return "The rain eases. The air smells of wet earth.";
+    if (from === "snow") return "The snow stops falling.";
+    if (from === "rain" || from === "storm") return "The rain eases. The air smells of wet earth.";
     if (from === "fog") return "The mist burns off.";
   }
   return null;

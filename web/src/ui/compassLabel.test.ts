@@ -20,7 +20,19 @@ test("compass label says where the objective lies", () => {
 test("compass strip carries the label", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.ok(
-    src.includes('aria-label={compassLabel(hud.bearing, hud.dist)}'),
+    src.includes("aria-label={compassLabel(bearing, dist)}"),
     "compass strip has no accessible label",
   );
+});
+
+// Compass walked hud.bearing four times per render (label, gate,
+// edge check, clamp), hud.camYaw twice per mark and hud.dist three
+// times; resolve each once.
+test("compass resolves bearing, camYaw and dist once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const compass = src.slice(src.indexOf("function Compass"), src.indexOf("function Minimap"));
+  assert.ok(compass.includes("const { bearing, camYaw, dist } = hud;"), "compass fields not resolved once");
+  for (const field of ["hud.bearing", "hud.camYaw", "hud.dist"]) {
+    assert.equal(compass.split(field).length - 1, 0, `${field} still walked in Compass`);
+  }
 });

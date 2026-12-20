@@ -70,6 +70,13 @@ test("Bone Gate walls use the authored footprint, height and common gate terrain
   assert.deepEqual(ids([25, 20.01, 132], [26, 21, 133]), []);
 });
 
+test("the central Bone Gate stone posts and lintel preserve the opening without assuming bearing depth", () => {
+  assert.ok(ids([5.9, 10.1, 132], [6.1, 10.2, 132]).includes("gate:bone:post-base"));
+  assert.ok(!ids([5.9, 9.8, 132], [6.1, 9.9, 132]).includes("gate:bone:post-base"));
+  assert.ok(!ids([0, 11, 132], [0, 19.99, 132]).includes("gate:bone:lintel"));
+  assert.ok(ids([0, 20, 132], [0, 20.1, 132]).includes("gate:bone:lintel"));
+});
+
 test("Citadel mesa protection fills the gap to the sampled terrain but does not invent buried foundations", () => {
   const slope = (_x: number, z: number) => z - 145;
   const edit = (minY: number, maxY: number) => protectedVolumeIds("waste", {
@@ -97,6 +104,14 @@ test("Kingsbridge pier depth comes from the authored deck and pillar offsets, an
   assert.deepEqual(edit(1, 1.05), ["bridge:kingsbridge:piers"]);
   assert.deepEqual(edit(0, 1.04), []);
   assert.deepEqual(edit(10.34, 10.36), ["bridge:kingsbridge:deck"]);
+});
+
+test("Kingsbridge's stone spans reach each bank without spanning the timber break", () => {
+  const at = (x: number) => protectedVolumeIds("over", { min: [x, 9.6, 2.5], max: [x, 9.7, 2.5] }, ground);
+  assert.ok(at(70.01).includes("bridge:kingsbridge:west-span"));
+  assert.ok(at(93.99).includes("bridge:kingsbridge:east-span"));
+  assert.ok(!at(69.99).includes("bridge:kingsbridge:west-span"));
+  assert.ok(!at(82).some((id) => id.endsWith("-span")));
 });
 
 test("the authored east road shoulder protects only the graded surface outside the core corridor", () => {

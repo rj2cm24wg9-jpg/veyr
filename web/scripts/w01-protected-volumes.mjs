@@ -11,7 +11,7 @@ assert.ok(["127.0.0.1", "localhost", "[::1]"].includes(url.hostname), "use a loc
 const out = arg("out", "w01-protected-volume-shots");
 mkdirSync(out, { recursive: true });
 const portal = (id) => PORTALS.find((p) => p.id === id);
-assert.equal(PROTECTION_MASK_VERSION, 4);
+assert.equal(PROTECTION_MASK_VERSION, 5);
 
 for (const [width, height, touch] of [[1280, 720, false], [844, 390, true]]) {
   const tag = `${width}x${height}`;
@@ -133,6 +133,7 @@ for (const [width, height, touch] of [[1280, 720, false], [844, 390, true]]) {
     assert.ok((await probe(citadel.from, 0, BONE_GATE.z - 5, -1.5, -0.75)).includes("route:bone-gate"));
     assert.deepEqual(await probe(citadel.from, 10, BONE_GATE.z - 5, -1.5, -0.75), []);
     assert.ok((await probe(citadel.from, BONE_GATE.x + 6, BONE_GATE.z, -3, -2.5)).includes("gate:bone:footing"));
+    assert.ok((await probe(citadel.from, BONE_GATE.x + 6, BONE_GATE.z, 0.5, 1)).includes("gate:bone:post-base"));
     assert.ok((await probe(citadel.from, citadel.x, citadel.z, -2.8, -2.4)).includes("portal:waste_citadel:entrance"));
     const after = await V("state");
     for (const key of ["zone", "x", "y", "z", "items", "flags"]) assert.deepEqual(after[key], before[key]);

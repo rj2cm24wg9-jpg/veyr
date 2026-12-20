@@ -4,7 +4,7 @@ import { BONE_GATE, BONE_GATE_WALL, CASTLE_DOOR, CITADEL_MESA_BASE, CREEK, DUN, 
 import { PROTECTED_ANCHORS, type ProtectedAnchor } from "./protectedAnchors.ts";
 import { SURFACE_ROADS, type SurfaceRoad } from "./protectedRoads.ts";
 
-export const PROTECTION_MASK_VERSION = 4;
+export const PROTECTION_MASK_VERSION = 5;
 
 type Vec = [number, number, number];
 export type ProtectedEditVolume = { min: Vec; max: Vec };
@@ -85,6 +85,12 @@ const authoredBases: readonly AuthoredBase[] = [
     x: BONE_GATE.x + side * BONE_GATE_WALL.x, z: BONE_GATE.z + BONE_GATE_WALL.z,
     low: 0, high: BONE_GATE_WALL.height, datum: (ground) => ground(BONE_GATE.x, BONE_GATE.z),
   })),
+  ...[-6, 6].map((x): AuthoredBase => ({
+    id: "gate:bone:post-base", zone: "waste", x: BONE_GATE.x + x, z: BONE_GATE.z,
+    width: 3, depth: 3, low: 0, high: 12, meshOnly: true, datum: (ground) => ground(BONE_GATE.x, BONE_GATE.z),
+  })),
+  { id: "gate:bone:lintel", zone: "waste", x: BONE_GATE.x, z: BONE_GATE.z, width: 15, depth: 3,
+    low: 10, high: 12.4, meshOnly: true, datum: (ground) => ground(BONE_GATE.x, BONE_GATE.z) },
   { ...CITADEL_MESA_BASE, id: "structure:citadel:mesa-base", zone: "waste", low: 0, high: CITADEL_MESA_BASE.height,
     datum: (ground) => ground(CITADEL_MESA_BASE.x, CITADEL_MESA_BASE.groundZ) },
   ...hearthfenHouses.map(([id, x, z, w, d, yaw]): AuthoredBase => ({
@@ -128,8 +134,18 @@ const authoredBases: readonly AuthoredBase[] = [
   }),
   { id: "bridge:hearthfen:footbridge", zone: "over", x: footbridge[0], z: footbridge[1], width: 2.4, depth: 9.2,
     low: 0, high: 0.06, datum: footbridgeY },
+  ...[-1, 1].map((side): AuthoredBase => ({
+    id: "bridge:hearthfen:stringers", zone: "over", x: footbridge[0] + Math.cos(0.1) * side * 1.15,
+    z: footbridge[1] - Math.sin(0.1) * side * 1.15, width: 0.18, depth: 9.4, yaw: 0.1,
+    low: -0.24, high: -0.06, meshOnly: true, datum: footbridgeY,
+  })),
   { id: "bridge:kingsbridge:deck", zone: "over", x: RIVER_X, z: 0, width: 25, depth: 4.8,
     low: 0, high: 0, datum: bridgeDeckY },
+  ...([-1, 1] as const).map((side): AuthoredBase => ({
+    id: side < 0 ? "bridge:kingsbridge:west-span" : "bridge:kingsbridge:east-span", zone: "over",
+    x: RIVER_X + side * 8.1, z: 0, width: 7.8, depth: 5.2,
+    low: -0.85, high: -0.05, meshOnly: true, datum: bridgeDeckY,
+  })),
   ...[-9, -3, 3, 9].map((x): AuthoredBase => ({
     id: "bridge:kingsbridge:piers", zone: "over", x: RIVER_X + x, z: 0, width: 2.2, depth: 3.4,
     low: -9.3, high: -0.3, datum: bridgeDeckY,

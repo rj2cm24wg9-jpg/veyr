@@ -3,9 +3,9 @@
 import { GLYPH_NAMES, Glyph, IconDefs, ItemIcon } from "./icons";
 import { PLAY_ITEMS as ITEM_DEFS } from "../game/data/items";
 
-const COLOURS = ["--bg", "--ink", "--parch", "--bone", "--muted", "--gold", "--copper", "--red", "--moss", "--c-focus"];
-const TYPE = ["micro", "caption", "small", "body-s", "body", "body-l", "lead", "h4", "h3-s", "h3", "h2", "h1"];
-const RADII = ["hair", "xs", "sm", "md", "lg", "xl", "2xl", "3xl", "pill", "round"];
+const COLOURS = ["--bg", "--ink", "--parch", "--bone", "--muted", "--gold", "--copper", "--red", "--moss", "--c-text", "--c-text-dim", "--c-accent", "--c-danger", "--c-good", "--c-surface", "--c-line", "--c-focus"];
+const TYPE = ["micro", "caption", "vbar", "small", "body-s", "body", "body-l", "lead", "h4", "h3-s", "h3", "h2", "h1"];
+const RADII = ["hair", "xs", "sm", "md", "md-l", "lg", "xl", "xl-l", "2xl", "2xl-l", "3xl", "pill-s", "pill", "round"];
 const SPACE = [1, 2, 3, 4, 5, 6];
 const MOTION = ["instant", "press", "quick", "snap", "fast", "base", "slow"];
 const ITEMS = ["mat_wood", "mat_flint", "mat_fibre", "mat_stone"];

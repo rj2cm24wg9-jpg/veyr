@@ -17,3 +17,9 @@ test("bag stats crowns line agrees in number", () => {
   assert.doesNotMatch(src, /<span>Crowns \{hud\.crowns\}<\/span>/, "bag stats still read Crowns N");
   assert.match(src, /<span>\{countLabel\(hud\.crowns, "Crown"\)\}<\/span>/);
 });
+
+test("bag stats unarmed damage derives from wpn_fists, not a copied 4", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(!app.includes("main?.dmg ?? 4"), "unarmed damage copied as literal 4");
+  assert.ok(app.includes("main?.dmg ?? ITEMS.wpn_fists.damage"), "unarmed damage does not read wpn_fists");
+});

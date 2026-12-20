@@ -3,7 +3,7 @@ import { VIEW_RANGES } from "./game/perspective";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { STATION_NAMES, type Station } from "./game/data/zones";
-import { RARITY_COLOR, SET_BONUS, type Kind, type Rarity, type Slot } from "./game/data/items";
+import { ITEMS, RARITY_COLOR, SET_BONUS, type Kind, type Rarity, type Slot } from "./game/data/items";
 import type { GameApi, Hud, Look, Quality } from "./game/Game";
 import { LOAD_LIMIT } from "./game/rules";
 import { HUNGER_MAX } from "./game/systems/hunger";
@@ -928,7 +928,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
       <span>Health {hud.hp}/{hud.maxHp}</span>
       <span>Stamina {hud.stam}/{hud.maxStam}</span>
       <span>Food {hud.hunger}/{HUNGER_MAX}</span>
-      <span>Damage {main?.dmg ?? 4} · Defence {hud.defence}</span>
+      <span>Damage {main?.dmg ?? ITEMS.wpn_fists.damage} · Defence {hud.defence}</span>
       {hud.load !== null && <span>Carry weight {hud.load}/{LOAD_LIMIT}</span>}
       <span>{countLabel(hud.crowns, "Crown")}</span>
       {sets.map(([k, b]) => (

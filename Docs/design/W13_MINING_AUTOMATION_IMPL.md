@@ -4,7 +4,7 @@
 
 Base: `0dc5edd55ba663520d0974d11dbf07e976c2bb55`. W12 is on `devin-b3-w12`; S05's shipped audit is on `devin-b3-s05`; E08's pilot is on `codex/e08-tier-pilot-prep`. None establishes an approved late-tier extraction route. This isolated prep does not introduce one.
 
-B3 owns implementation on `devin-b3-w13`. Astra owns the separate prep/spec and tests on `codex/w13-mining-automation-prep` (files under `Docs/programme/` and `web/server/`); its spec is pending handoff and not incorporated here.
+B3 owns implementation on `devin-b3-w13`. Astra owns the separate prep/spec and tests on `codex/w13-mining-automation-prep`. Handover reviewed at `0b10d9df92a844446d2c1d5605819eb01610b4c2`: the pilot needs one complete fresh seam per cycle. The existing one-strike planner is not itself a machine cycle.
 
 ## One extraction step
 

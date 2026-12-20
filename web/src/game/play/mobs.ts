@@ -28,6 +28,7 @@ import { HABITATS, PROFILES, WILD_LIMITS, cadence, isWild, type Species } from "
 import { bolt, danger, fight, isCalm, makeBrain, readWildSnap, settle, sightIn, think, wildSnap, type Brain, type Senses, type Threat } from "../systems/wildlife/brain";
 import { place, respawnDelay, unseen, type Ground } from "../systems/wildlife/habitat";
 import { HARVEST } from "../systems/wildlife/species";
+import { inWitchCircle, witchAttackAllowed, WITCH_POOL } from "./mireWitchRules";
 
 /**
  * Enemies. Every attack has a tell (a pose, a ground shape and a sound), an active window,
@@ -263,7 +264,8 @@ export const MOBS: Record<MobKind, Cfg> = {
     loot: MOB_LOOT.witch,
     attacks: [
       A({ name: "claw", range: 1.9, tell: 0.45, active: 0.2, recover: 0.6, shape: 1, size: 2.2, half: 0.7, dmg: 18, lunge: 2, tellPose: "windup", hitPose: "light2", cooldown: 1.2 }),
-      A({ name: "hex", range: 11, min: 3, tell: 0.9, active: 0.3, recover: 0.9, shape: 0, size: 2.2, dmg: 22, lunge: 0, knock: 1.5, tellPose: "cast", hitPose: "cast", ground: true, target: true, color: 0x9a5ad8, cooldown: 2.6 }),
+      A({ name: "hex", range: 11, min: 3, tell: 1.1, active: 0.3, recover: 0.9, shape: 0, size: 2.2, dmg: 22, lunge: 0, knock: 1.5, tellPose: "cast", hitPose: "cast", ground: true, target: true, color: 0x9a5ad8, cooldown: 2.6 }),
+      A(WITCH_POOL),
     ],
   },
 
@@ -1441,6 +1443,7 @@ export class Mob {
   private inAttack(atk: Attack, ox: number, oz: number, px: number, pz: number) {
     const dx = px - ox;
     const dz = pz - oz;
+    if (this.kind === "witch" && atk.target) return inWitchCircle(dx, dz, atk.size);
     const dd = Math.hypot(dx, dz);
     if (atk.shape === 0) return dd < atk.size + 0.3;
     if (atk.shape === 1) {
@@ -1868,7 +1871,9 @@ export class Mob {
           env.floater("…", this.x, this.y + cfg.height + 0.6, this.z, "info");
           break;
         }
-        const eligible = cfg.attacks.filter((a) => d <= a.range && d >= (a.min ?? 0) && (this.kind !== "horse" || a.name !== "charge" || d > 4));
+        const eligible = cfg.attacks.filter((a) =>
+          d <= a.range && d >= (a.min ?? 0) && (this.kind !== "horse" || a.name !== "charge" || d > 4)
+          && (this.kind !== "witch" || witchAttackAllowed(a.name, this.hp / this.max)));
         let atk: Attack | null = pickAttack(eligible, !!cfg.mix, this.lastAtk, rng);
         this.waitT -= dt;
         // melee foes take turns: the profile says how many may wind up on one target at a time

@@ -28,6 +28,7 @@ import { HABITATS, PROFILES, WILD_LIMITS, cadence, isWild, type Species } from "
 import { bolt, danger, fight, isCalm, makeBrain, readWildSnap, settle, sightIn, think, wildSnap, type Brain, type Senses, type Threat } from "../systems/wildlife/brain";
 import { place, respawnDelay, unseen, type Ground } from "../systems/wildlife/habitat";
 import { HARVEST } from "../systems/wildlife/species";
+import { CONFESSOR_VERDICT, confessorAttackAllowed, insideConfessorVerdict } from "./confessorRules";
 
 /**
  * Enemies. Every attack has a tell (a pose, a ground shape and a sound), an active window,
@@ -348,6 +349,7 @@ export const MOBS: Record<MobKind, Cfg> = {
     attacks: [
       A({ name: "censer", range: 3.0, tell: 0.7, active: 0.3, recover: 0.9, shape: 1, size: 3.4, half: 1.3, dmg: 38, lunge: 2, knock: 2.6, tellPose: "windup", hitPose: "light1", cooldown: 1.6 }),
       A({ name: "absolution", range: 13, min: 3, tell: 1.0, active: 0.35, recover: 1.0, shape: 0, size: 3.6, dmg: 46, lunge: 0, knock: 2.2, tellPose: "cast", hitPose: "cast", ground: true, target: true, color: 0xd8f0ff, cooldown: 2.6 }),
+      A(CONFESSOR_VERDICT),
     ],
   },
 };
@@ -1451,6 +1453,7 @@ export class Mob {
     const fz = Math.cos(this.yaw);
     const along = dx * fx + dz * fz;
     const side = Math.abs(-dx * fz + dz * fx);
+    if (this.kind === "grave_confessor" && atk.name === CONFESSOR_VERDICT.name) return insideConfessorVerdict(along, side);
     return this.kind === "horse" || this.kind === "wolf" || atk.body ? dd < this.cfg.radius + 0.75 : along > -0.3 && along < atk.size * 0.9 && side < (atk.width ?? 0.7) + 0.35;
   }
 
@@ -1868,7 +1871,8 @@ export class Mob {
           env.floater("…", this.x, this.y + cfg.height + 0.6, this.z, "info");
           break;
         }
-        const eligible = cfg.attacks.filter((a) => d <= a.range && d >= (a.min ?? 0) && (this.kind !== "horse" || a.name !== "charge" || d > 4));
+        const eligible = cfg.attacks.filter((a) => d <= a.range && d >= (a.min ?? 0) && (this.kind !== "horse" || a.name !== "charge" || d > 4)
+          && (this.kind !== "grave_confessor" || confessorAttackAllowed(a.name, this.hp / this.max)));
         let atk: Attack | null = pickAttack(eligible, !!cfg.mix, this.lastAtk, rng);
         this.waitT -= dt;
         // melee foes take turns: the profile says how many may wind up on one target at a time

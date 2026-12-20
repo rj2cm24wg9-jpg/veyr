@@ -6,7 +6,7 @@ import type { Colliders } from "./collide";
 import type { SeamNode } from "./nodes";
 
 /** Two instanced meshes per zone: loose rocks and tall deposits. Crack depth is per instance. */
-export function seamNodes(root: THREE.Object3D, zone: ZoneId, ground: (x: number, z: number) => number, col?: Colliders): SeamNode[] {
+export function seamNodes(root: THREE.Object3D, zone: ZoneId, ground: (x: number, z: number) => number, col?: Colliders, revealed?: (id: string) => boolean): SeamNode[] {
   const out: SeamNode[] = [];
   const at = SEAMS.filter((s) => s.zone === zone);
   for (const face of [false, true]) {
@@ -56,6 +56,7 @@ export function seamNodes(root: THREE.Object3D, zone: ZoneId, ground: (x: number
       const x = ZONES[zone].ox + s.x, z = s.z, y = ground(x, z);
       let shown = -1;
       const showDamage = (left: number) => {
+        if (revealed && !revealed(s.id)) left = -2;
         if (shown === left) return;
         shown = left;
         const intact = left > 0;
@@ -63,11 +64,12 @@ export function seamNodes(root: THREE.Object3D, zone: ZoneId, ground: (x: number
         transform.position.set(x, y + (intact ? (face ? 0.95 : 0.42) : 0.08), z);
         transform.rotation.y = zone === "mine" ? 0.18 * i : i * 2.399;
         transform.scale.set(sz, intact ? sz * (face ? 2.1 : 1.4) : 0.32, intact ? sz * (face ? 0.75 : 0.92) : 0.8);
-        if (!intact) transform.scale.x *= 0.54;
+        if (left === -2) transform.scale.setScalar(0.0001);
+        else if (!intact) transform.scale.x *= 0.54;
         transform.updateMatrix();
         mesh.setMatrixAt(i, transform.matrix);
         mesh.instanceMatrix.needsUpdate = true;
-        damage.setX(i, 1 - left / data.hits);
+        damage.setX(i, 1 - Math.max(0, left) / data.hits);
         damage.needsUpdate = true;
       };
       mesh.setColorAt(i, new THREE.Color(data.color));

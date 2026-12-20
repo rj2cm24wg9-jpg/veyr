@@ -2,9 +2,14 @@ import type { Music, ThemeId } from "./music";
 import { Soundtrack, type SoundtrackState } from "../../audio/player";
 import type { Scene } from "../../audio/manifest";
 import { Samples, type SfxId, type PlayOpts } from "../../audio/samples";
+<<<<<<< HEAD
 import type { CraftAudioEvent, GatherAudioEvent, LifeSfxId, UiAudioEvent } from "../../audio/lifeAudio";
 import { caveLevels, terrainVoice, type TerrainAudioEvent } from "../../audio/terrain";
 import { PLACE_AMBIENCE, PLACE_LOOPS, inPlaceWorld, scenePlace, type PlaceAmbienceEvent, type PlaceLoop } from "../../audio/placesAmbience";
+||||||| f74a89b
+=======
+import { inWeatherWorld, weatherBedGain, weatherLevel, WEATHER_LOOPS, type AudioSeason, type WeatherAmbience, type WeatherLoop } from "../../audio/weatherAmbience";
+>>>>>>> 5b2674a
 import { SpatialAudio } from "../../audio/audio02/spatialAudio";
 import { FootstepDriver, type FootstepInput } from "../../audio/audio02/footsteps";
 import type { Vec3 } from "../../audio/audio02/types";
@@ -120,8 +125,15 @@ export class Audio {
   private terrainCount = 0;
   /** the scene of the last frame, so that a gesture can start its music at once */
   private scene: Scene | null = null;
+<<<<<<< HEAD
   private placeOverride: { zone: string; region: string; event: Extract<PlaceAmbienceEvent, { type: "enter" }> } | null = null;
   private placeGains = new Map<PlaceLoop, number>();
+||||||| f74a89b
+=======
+  private weatherOverride: { zone: string; sky: WeatherAmbience } | null = null;
+  private audioSeason: AudioSeason | null = null;
+  private weatherGains = new Map<WeatherLoop, number>();
+>>>>>>> 5b2674a
   /** ambience sits under the effects at a fixed share of the effects level */
   private get ambLevel() {
     return 0.62 * this.vol.ambience;
@@ -895,6 +907,7 @@ export class Audio {
     }
   }
 
+<<<<<<< HEAD
   place(event: PlaceAmbienceEvent) {
     if (!this.scene || !inPlaceWorld(this.scene)) return;
     const { zone, region } = this.scene;
@@ -923,6 +936,42 @@ export class Audio {
     }
   }
 
+||||||| f74a89b
+=======
+  weather(sky: WeatherAmbience | null) {
+    this.weatherOverride = sky && this.scene && inWeatherWorld(this.scene.mode) ? { zone: this.scene.zone, sky } : null;
+  }
+
+  season(season: AudioSeason | null) {
+    this.audioSeason = inWeatherWorld(this.scene?.mode) ? season : null;
+  }
+
+  private mixWeather(sky: { rain: number; wind: number } | undefined, indoor: boolean, daylight: number, t: number) {
+    const sm = this.samples;
+    const world = inWeatherWorld(this.scene?.mode);
+    if (!world) this.audioSeason = null;
+    if (!world || this.weatherOverride?.zone !== this.scene?.zone) this.weatherOverride = null;
+    const override = this.weatherOverride?.sky;
+    const precipitation = override?.precipitation ?? "rain";
+    const wet = precipitation === "none" ? 0 : weatherLevel(override?.intensity ?? (override ? 1 : sky?.rain ?? 0));
+    const wind = weatherLevel(override?.wind ?? sky?.wind ?? 0);
+    for (const id of WEATHER_LOOPS) {
+      const raw = world ? weatherBedGain(id, precipitation, wet, wind, indoor, daylight, this.audioSeason) : 0;
+      const gain = raw >= 0.005 ? Math.round(raw * 200) / 200 : 0;
+      if (gain === (this.weatherGains.get(id) ?? 0)) continue;
+      if (gain > 0) {
+        sm?.weatherLoop(id, this.amb).gain.setTargetAtTime(gain, t, 0.4);
+        this.weatherGains.set(id, gain);
+      } else {
+        sm?.releaseWeatherLoop(id);
+        this.weatherGains.delete(id);
+      }
+    }
+    const recordedRain = this.weatherGains.has(indoor ? "wx_roof" : "wx_rain") && sm?.looping(indoor ? "wx_roof" : "wx_rain");
+    return { override, wet, wind, recordedRain };
+  }
+
+>>>>>>> 5b2674a
   /**
    * Per-frame ambience: wind, water, birds by day, crickets by night, the smith's hammer
    * near the forge, Cookie's music box near the castle, and the music for the place or fight.
@@ -951,10 +1000,12 @@ export class Audio {
     const has = (id: Parameters<Samples["looping"]>[0]) => (sm?.looping(id) ? 1 : 0);
     const recWind = has("amb_wind"), recRain = has("amb_rain"), recForest = has("amb_forest");
     const recNight = has("amb_night"), recCrypt = has("amb_crypt"), recWater = has("amb_water");
+    const daylight = Math.max(0, Math.min(1, (o.day - 0.3) / 0.2));
+    const wx = this.mixWeather(o.sky, o.indoor, daylight, t);
     // the sky's own rain and wind; a roof takes most of both away
-    const skyRain = Math.min(1, Math.max(0, o.sky?.rain ?? 0)) * (o.indoor ? 0.3 : 1);
-    const skyWind = Math.min(1, Math.max(0, o.sky?.wind ?? 0)) * (o.indoor ? 0.25 : 1);
-    const rain = Math.max(storm ? 1 : 0, skyRain);
+    const skyRain = (wx.override?.precipitation === "snow" ? 0 : wx.wet) * (o.indoor ? 0.3 : 1);
+    const skyWind = wx.wind * (o.indoor ? 0.25 : 1);
+    const rain = wx.recordedRain ? 0 : Math.max(storm && !wx.override ? 1 : 0, skyRain);
     const wind = (o.indoor && !storm ? 0.05 : (0.2 + o.forest * 0.2 + (grave ? 0.2 : 0)) * (0.5 + this.gust)) + skyWind * 0.3 * (0.6 + this.gust);
     this.windGain.gain.setTargetAtTime(wind * (recWind ? 0.25 : 1), t, 0.8);
     this.bed.wind.gain.setTargetAtTime(wind * 0.9 * recWind, t, 0.8);
@@ -963,7 +1014,6 @@ export class Audio {
     this.bed.crypt.gain.setTargetAtTime(grave || o.theme === "kennel" ? 0.55 * recCrypt : 0, t, 1.5);
     this.rainGain.gain.setTargetAtTime(0.16 * rain * (recRain ? 0 : 1), t, 1.5);
     this.bed.rain.gain.setTargetAtTime(0.6 * rain * recRain, t, 1.5);
-    const daylight = Math.max(0, Math.min(1, (o.day - 0.3) / 0.2));
     // birdsong comes and goes in long, uneven swells (periods near 40 s and 70 s), so the 15 s loop
     // never sounds like one flock that never pauses for breath
     const chorus = Math.max(0.3, Math.min(1, 0.62 + 0.28 * Math.sin(t * 0.157 + 0.7) + 0.16 * Math.sin(t * 0.09 + 2.1)));
@@ -977,7 +1027,7 @@ export class Audio {
     }
     const hall = o.theme === "citadel" || o.theme === "grave_king" || o.theme === "kennel" || o.theme === "boe" ? 0.5 : o.indoor ? 0.38 : o.forest > 0.5 ? 0.2 : 0.14;
     this.wet.gain.setTargetAtTime(hall, t, 0.8);
-    if (storm && !o.sky && t > this.thunderNext) {
+    if (storm && !o.sky && !wx.override && t > this.thunderNext) {
       this.thunderNext = t + 14 + Math.random() * 22;
       this.thunder();
     }

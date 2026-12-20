@@ -28,6 +28,7 @@ import { HABITATS, PROFILES, WILD_LIMITS, cadence, isWild, type Species } from "
 import { bolt, danger, fight, isCalm, makeBrain, readWildSnap, settle, sightIn, think, wildSnap, type Brain, type Senses, type Threat } from "../systems/wildlife/brain";
 import { place, respawnDelay, unseen, type Ground } from "../systems/wildlife/habitat";
 import { HARVEST } from "../systems/wildlife/species";
+import { WARD_PULSE, insideWardPulse, naveAttackAllowed } from "./citadelNaveGuardRules";
 
 /**
  * Enemies. Every attack has a tell (a pose, a ground shape and a sound), an active window,
@@ -332,6 +333,7 @@ export const MOBS: Record<MobKind, Cfg> = {
     attacks: [
       A({ name: "cleave", range: 3.6, tell: 0.9, active: 0.3, recover: 1.2, shape: 2, size: 4.0, width: 0.8, dmg: 42, lunge: 4, knock: 3.2, tellPose: "charge", hitPose: "heavy", cooldown: 2.0 }),
       A({ name: "sweep", range: 3.2, tell: 0.75, active: 0.28, recover: 1.0, shape: 1, size: 3.6, half: 1.2, dmg: 34, lunge: 1.5, knock: 3, tellPose: "windup", hitPose: "light1", cooldown: 1.8 }),
+      A(WARD_PULSE),
     ],
   },
   standard_bearer: {
@@ -1442,7 +1444,7 @@ export class Mob {
     const dx = px - ox;
     const dz = pz - oz;
     const dd = Math.hypot(dx, dz);
-    if (atk.shape === 0) return dd < atk.size + 0.3;
+    if (atk.shape === 0) return atk.name === WARD_PULSE.name ? insideWardPulse(dd) : dd < atk.size + 0.3;
     if (atk.shape === 1) {
       const ang = Math.abs(Math.atan2(Math.sin(Math.atan2(dx, dz) - this.yaw), Math.cos(Math.atan2(dx, dz) - this.yaw)));
       return dd < atk.size * 0.85 + 0.3 && ang < (atk.half ?? 0.6) + 0.3;
@@ -1868,7 +1870,8 @@ export class Mob {
           env.floater("…", this.x, this.y + cfg.height + 0.6, this.z, "info");
           break;
         }
-        const eligible = cfg.attacks.filter((a) => d <= a.range && d >= (a.min ?? 0) && (this.kind !== "horse" || a.name !== "charge" || d > 4));
+        const eligible = cfg.attacks.filter((a) => d <= a.range && d >= (a.min ?? 0) && (this.kind !== "horse" || a.name !== "charge" || d > 4)
+          && (this.kind !== "undead_knight" || naveAttackAllowed(this.kind, this.key, a.name, this.hp / this.max)));
         let atk: Attack | null = pickAttack(eligible, !!cfg.mix, this.lastAtk, rng);
         this.waitT -= dt;
         // melee foes take turns: the profile says how many may wind up on one target at a time

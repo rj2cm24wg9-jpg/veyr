@@ -78,7 +78,7 @@ test("each portal preserves the source trigger and destination point, with a sta
 });
 
 test("route corridors follow every authored polyline and stop at a rounded edge", () => {
-  assert.deepEqual(ROUTE_ANCHORS.map(({ points }) => points), [PATH_MAIN, PATH_EAST, PATH_CAMP, PATH_SHRINE]);
+  assert.deepEqual(ROUTE_ANCHORS.map(({ points }) => points), [PATH_MAIN, PATH_EAST, PATH_CAMP, PATH_SHRINE, [[0, 124], [0, 132], [0, 140]]]);
   for (const { id, zone, points } of ROUTE_ANCHORS) {
     for (const [x, z] of points) assert.ok(matches(id, { zone, x, z }));
   }

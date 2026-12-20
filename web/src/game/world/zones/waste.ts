@@ -10,6 +10,7 @@ import { zoneNodes } from "../nodes";
 import { buildPlacedLandmarks } from "../landmark-kit";
 import { Frame, put, type Ctx, type Glow } from "../props";
 import type { ZoneBuild, ZoneEnv } from "../zone";
+import { BONE_GATE as GATE } from "../layout.ts";
 
 /**
  * The Undead Wasteland (design bible 6.4): ash that is not snow, a dead river crossed by a causeway
@@ -20,7 +21,6 @@ const X = ZONES.waste.ox;
 const V3 = THREE.Vector3;
 const CAMP = { x: -26, z: -100 };
 const VILLAGE = { x: -72, z: -38 };
-const GATE = { x: 0, z: 132 };
 const TOWERS = [
   { x: 100, z: -76 },
   { x: -100, z: 76 },

@@ -19,6 +19,7 @@ export const CASTLE_DOOR = { x: 0, z: 165 };
 export const RIVER_X = 82;
 export const BRIDGE = { x: 82, z: 0 };
 export const GATE = { x: 106, z: 0 };
+export const BONE_GATE = { x: 0, z: 132 };
 export const VOSS = { x: 196, z: 2 };
 export const IRON = { x: 96, z: -15 };
 

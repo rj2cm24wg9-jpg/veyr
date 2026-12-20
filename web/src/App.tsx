@@ -826,35 +826,42 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
       {hud.mode === "dead" && hud.death && <DeathScreen api={api} hud={hud} />}
       {hud.mode === "reward" && hud.reward && <Reward api={api} hud={hud} />}
       {hud.mode === "end" && <Ending api={api} hud={hud} />}
-      {hud.mode === "pause" && (
-        <div className="vm-panel-screen">
-          <div className="vm-panel vm-game-menu" role="dialog" aria-modal="true" aria-label="Paused">
-            <div className="vm-panel-art" style={{ backgroundImage: `url(/art/zone-${zoneArt(hud.zone)}.webp)` }} />
-            <div className="vm-panel-head">
-              <h2>Paused</h2>
-            </div>
-            {hud.online && !hud.online.solo && <WorldCodeRow hud={hud} />}
-            <SettingsBody hud={hud} api={api} />
-            <div className="vm-row vm-menu-actions">
-              <button className="vm-mbtn primary" onClick={() => api.press("resume")} autoFocus>
-                Resume
-              </button>
-              {hud.online && (
-                <button className="vm-mbtn" onClick={() => api.journal()}>
-                  Journal
-                </button>
-              )}
-              <button className="vm-mbtn" onClick={() => api.toTitle()}>
-                Characters
-              </button>
-              <button className="vm-mbtn" onClick={() => api.toTitle()}>
-                {hud.online && !hud.online.solo ? "Leave world" : "Save and quit"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {hud.mode === "pause" && <PausePanel api={api} hud={hud} />}
     </>
+  );
+}
+
+/** Pause menu. Its own component so it mounts on open and unmounts on
+ * close, letting Resume take focus and hand it back to the opener. */
+function PausePanel({ api, hud }: { api: GameApi; hud: Hud }) {
+  const resumeRef = usePanelFocus<HTMLButtonElement>();
+  return (
+    <div className="vm-panel-screen">
+      <div className="vm-panel vm-game-menu" role="dialog" aria-modal="true" aria-label="Paused">
+        <div className="vm-panel-art" style={{ backgroundImage: `url(/art/zone-${zoneArt(hud.zone)}.webp)` }} />
+        <div className="vm-panel-head">
+          <h2>Paused</h2>
+        </div>
+        {hud.online && !hud.online.solo && <WorldCodeRow hud={hud} />}
+        <SettingsBody hud={hud} api={api} />
+        <div className="vm-row vm-menu-actions">
+          <button ref={resumeRef} className="vm-mbtn primary" onClick={() => api.press("resume")}>
+            Resume
+          </button>
+          {hud.online && (
+            <button className="vm-mbtn" onClick={() => api.journal()}>
+              Journal
+            </button>
+          )}
+          <button className="vm-mbtn" onClick={() => api.toTitle()}>
+            Characters
+          </button>
+          <button className="vm-mbtn" onClick={() => api.toTitle()}>
+            {hud.online && !hud.online.solo ? "Leave world" : "Save and quit"}
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
 

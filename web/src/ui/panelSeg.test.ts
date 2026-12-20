@@ -68,7 +68,7 @@ test("backpack, shop and journal close buttons take focus on open", () => {
 // primary action never took focus, unlike Wake on the death screen.
 test("pause, ending and reward primary buttons take focus on open", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
-  assert.ok(src.includes('api.press("resume")} autoFocus'), "resume button does not take focus");
+  assert.ok(src.includes('ref={resumeRef} className="vm-mbtn primary" onClick={() => api.press("resume")}'), "resume button does not take focus");
   for (const action of ["endClose", "rewardClose"]) {
     assert.ok(src.includes(`ref={primaryRef} className="vm-mbtn primary" onClick={() => api.press("${action}")}`), `${action} button does not take focus`);
   }
@@ -112,4 +112,18 @@ test("settings, reward, ending and death restore focus on close", () => {
   assert.equal(primaries.length, 2, "reward/ending do not both use the panel-focus hook");
   assert.ok(src.includes("const wakeRef = usePanelFocus<HTMLButtonElement>();"), "Wake does not use the panel-focus hook");
   assert.ok(!src.includes("wakeRef.current?.focus"), "death screen still carries its hand-rolled focus effect");
+});
+
+// Same restore class, last panel: pause was inline JSX in Play, so
+// no hook could run only while it was open; Resume took focus via
+// autoFocus and closing dropped it on the body. Pause is its own
+// component now, mounting on open, and Resume uses the shared hook.
+test("pause restores focus on close", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes('{hud.mode === "pause" && <PausePanel api={api} hud={hud} />}'), "pause is not its own component");
+  assert.ok(src.includes("function PausePanel({ api, hud }: { api: GameApi; hud: Hud })"), "PausePanel component missing");
+  assert.ok(
+    src.includes('<button ref={resumeRef} className="vm-mbtn primary" onClick={() => api.press("resume")}>'),
+    "Resume does not use the panel-focus hook",
+  );
 });

@@ -6,6 +6,11 @@ test("undiscovered pieces label agrees in number", () => {
   assert.equal(undiscoveredLabel(30, 29), "1 more piece to discover: carry new materials to see them.");
   assert.equal(undiscoveredLabel(30, 28), "2 more pieces to discover: carry new materials to see them.");
   assert.equal(undiscoveredLabel(30, 30), "");
+  // The builder computed the label twice per render (guard + text)
+  // and pieceKinds() three times; both are computed once now.
+  const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
+  assert.equal(src.split("undiscoveredLabel(").length - 1, 1, "undiscovered label computed more than once");
+  assert.equal(src.split("pieceKinds()").length - 1, 1, "piece kinds computed more than once");
 });
 
 test("build picker label names the piece and its material cost", () => {

@@ -22,6 +22,8 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
   if (home.chest) return <ChestPanel home={home} api={api} />;
   if (!home.enabled) return <aside className="vm-home-entry">Personal homesteads are available in Single Player and do not sync to online realms.</aside>;
   if (!home.building) return <button className="vm-home-entry vm-home-toggle" aria-label="Open homestead building" onClick={() => api.build("toggle")}><Hammer size={17} /> Homestead <kbd>{pad ? "L3" : key("build")}</kbd></button>;
+  const kinds = pieceKinds();
+  const undiscovered = undiscoveredLabel(kinds.length, home.known.length);
   return (
     <>
       <div className="vm-home-reticle" aria-hidden="true" />
@@ -31,7 +33,7 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
           <button aria-label="Exit build mode" onClick={() => api.build("toggle")}><X size={18} /></button>
         </header>
         <div className="vm-build-picker" role="group" aria-label="Building pieces">
-          {pieceKinds().filter((kind) => home.known.includes(kind) || kind === home.kind).map((kind) => {
+          {kinds.filter((kind) => home.known.includes(kind) || kind === home.kind).map((kind) => {
             const Glyph = BUILD_GLYPHS[kind] ?? Hammer;
             return <button key={kind} aria-label={pieceLabel(BUILD[kind].name, BUILD[kind].cost, (id) => PLAY_ITEMS[id]?.name)} aria-pressed={kind === home.kind && !home.removing}
               onClick={() => api.build("select", kind)}><Glyph size={17} /><span>{BUILD[kind].name}</span></button>;
@@ -42,7 +44,7 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
           {home.settlement.next && <span>Next: {home.settlement.next.name} · {home.settlement.next.needs.map((n) =>
             <em key={n.label} className={n.have >= n.need ? "is-met" : ""}>{n.label} {Math.min(n.have, n.need)}/{n.need}</em>)}</span>}
         </div>
-        {undiscoveredLabel(pieceKinds().length, home.known.length) && <small className="vm-build-help">{undiscoveredLabel(pieceKinds().length, home.known.length)}</small>}
+        {undiscovered && <small className="vm-build-help">{undiscovered}</small>}
         <div className="vm-build-pricing" role="group" aria-label={home.removing ? "Salvage returns" : `${BUILD[home.kind].name} cost`} title={home.removing ? "Half of each material, rounded down" : "Available / needed"}>
           <strong>{home.removing ? "Salvage" : BUILD[home.kind].name}</strong>
           {home.cost.map(({ name, n, have }) => <span key={name} role="img" aria-label={costLabel(name, n, have, home.removing)} className={!home.removing && have < n ? "is-invalid" : ""}>{name} {home.removing ? `+${n}` : `${have}/${n}`}</span>)}

@@ -1,3 +1,5 @@
+import { COMBAT_SFX, type CombatSfxId } from "./combat.ts";
+
 /**
  * Recorded sound effects and ambience beds: ElevenLabs Sound Effects (Docs/audio/SFX_MANIFEST.md) and
  * CC0 recordings from OpenGameArt (AUDIO_ASSET_CREDITS.md in the repository root), mixed in one pool
@@ -51,6 +53,7 @@ export const SFX = {
   thunder: 1,
   drip: 2,
   // nature:end
+  ...COMBAT_SFX,
 } as const;
 export type SfxId = keyof typeof SFX;
 
@@ -92,6 +95,7 @@ export class Samples {
   /** each take's loudness (see `level`), parallel to `bufs` */
   private levels = new Map<string, number[]>();
   private loops = new Map<LoopId, { gain: GainNode; started: boolean }>();
+  private requestedCombat = new Set<CombatSfxId>();
   private exts: string[];
   loaded = 0;
   failed: string[] = [];
@@ -106,7 +110,9 @@ export class Samples {
   /** Fetch and decode everything, small and frequent sounds first. Never rejects. */
   async load() {
     const jobs: [string, string][] = [];
-    for (const id of Object.keys(SFX) as SfxId[]) for (const f of sfxFiles(id)) jobs.push([id, f]);
+    for (const id of Object.keys(SFX) as SfxId[]) {
+      if (!(id in COMBAT_SFX)) for (const f of sfxFiles(id)) jobs.push([id, f]);
+    }
     for (const id of LOOPS) jobs.push([id, loopFile(id)]);
     // a few at a time, so the first fight does not queue behind the ambience beds
     let next = 0;
@@ -134,6 +140,20 @@ export class Samples {
       }
     };
     await Promise.all([worker(), worker(), worker(), worker()]);
+  }
+
+  requestCombat(id: CombatSfxId) {
+    if (this.requestedCombat.has(id)) return;
+    this.requestedCombat.add(id);
+    const [base] = sfxFiles(id);
+    void this.fetchOne(base).then((buf) => {
+      if (!buf) {
+        this.failed.push(base);
+        return;
+      }
+      this.bufs.set(id, [buf]);
+      this.loaded++;
+    });
   }
 
   private async fetchOne(base: string): Promise<AudioBuffer | null> {

@@ -115,3 +115,28 @@ Every file here is **CC0 1.0**; the licence field of each pack's OpenGameArt pag
 | OpenGameArt "breaking rock" (themightyglider) | CC0 on its page, but it is a derivative of a Freesound file whose licence could not be checked. |
 | OpenGameArt "37 hits/punches" (Independent.nu) | CC0 on its page, but the description does not match the pack, so it was not trusted. |
 | OpenGameArt "10 impact/shield blocks" (StarNinjas), "Tree chop, fall, thud" (kheetor) | CC0, but both sources are clipped (peaks 6 to 15 dB over full scale when decoded). |
+
+### Combat SFX
+
+| Delivery stem | Publisher source file | Creator | Licence and publisher |
+|---|---|---|---|
+| `audio/sfx/combat_swing_1` (.opus, .m4a) | `sword-swing.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/combat_light_hit_1` (.opus, .m4a) | `dagger-stab.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/combat_heavy_hit_1` (.opus, .m4a) | `hammer-smash.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/combat_block_1` (.opus, .m4a) | `shield-block.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/combat_parry_1` (.opus, .m4a) | `parry.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/combat_dodge_1` (.opus, .m4a) | `swish_2.wav` | artisticdude | [CC0 1.0](https://opengameart.org/content/battle-sound-effects) |
+| `audio/sfx/combat_crit_1` (.opus, .m4a) | `sword-clash.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/combat_hurt_1` (.opus, .m4a) | `punch.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/combat_death_1` (.opus, .m4a) | `body-fall.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/combat_growl_1` (.opus, .m4a) | `boss-roar.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/combat_yelp_1` (.opus, .m4a) | `creature-squeak.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/combat_shriek_1` (.opus, .m4a) | `ghost.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/combat_ember_1` (.opus, .m4a) | `spell-cast.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/combat_burn_1` (.opus, .m4a) | `fireball.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/combat_charge_1` (.opus, .m4a) | `magic-shield.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/combat_beam_1` (.opus, .m4a) | `lightning.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/combat_bow_release_1` (.opus, .m4a) | `bow-shot.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/combat_bow_impact_1` (.opus, .m4a) | `arrow-hit.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/combat_armour_impact_1` (.opus, .m4a) | `armor-hit.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/combat_low_health_1` (.opus, .m4a) | `warning.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |

@@ -1438,7 +1438,7 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
             {places.map((p) => (
               <div key={p.id} className={`vm-quest ${p.found ? "main" : ""} ${p.heard || p.found ? "" : "done"}`}>
                 <b>
-                  {p.heard || p.found ? p.name : "? ? ?"}
+                  {p.heard || p.found ? p.name : <span role="img" aria-label="Unknown place">? ? ?</span>}
                   {p.found && <em>Found</em>}
                 </b>
                 <span>{p.heard ? p.line : p.found ? "Found without being told." : "No one has told you of this yet."}</span>
@@ -1451,7 +1451,7 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
             {beasts.map((b) => (
               <div key={b.id} className={`vm-quest ${b.boss ? "main" : ""} ${b.seen ? "" : "done"}`}>
                 <b>
-                  {b.seen ? b.name : "? ? ?"}
+                  {b.seen ? b.name : <span role="img" aria-label="Unknown beast">? ? ?</span>}
                   {b.kills > 0 && (
                     <em>
                       {STUDY_NAMES[b.rank]} ×{b.kills}

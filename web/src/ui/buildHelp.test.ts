@@ -36,6 +36,6 @@ test("build pricing label says whether each material is enough", () => {
 
 test("placement status is announced as it changes", () => {
   const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
-  assert.match(src, /vm-build-status[^>]*aria-live="polite"/);
+  assert.match(src, /aria-live="polite" className=\{`vm-build-status/);
   assert.match(src, /aria-label=\{costLabel\(name, n, have, home\.removing\)\}/);
 });

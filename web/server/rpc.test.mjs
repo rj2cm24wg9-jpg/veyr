@@ -69,6 +69,22 @@ const me = (s) => call("vm_character", { ...s.p, p_char: s.c.id });
 /** Let the next boss swing through the throttles. */
 const cool = (charId) => db.exec(`update vm_boss_hits set at = at - interval '2 seconds' where character_id = '${charId}'`);
 
+test("death and world reentry retain backpack stacks and equipped gear", async () => {
+  const s = await setup("Still Breathing");
+  await give(s.c.id, "mat_wood", 3);
+  await give(s.c.id, "wpn_stone_knife", 1, true);
+  const before = (await me(s)).items;
+  assert.ok(before.some(({ def, count, equipped }) => def === "mat_wood" && count === 3 && !equipped));
+  assert.ok(before.some(({ def, equipped }) => def === "wpn_stone_knife" && equipped));
+  assert.ok(before.some(({ def, equipped }) => def === "arm_cloth" && equipped));
+
+  const wake = await call("vm_died", s.args);
+  assert.equal(wake.deaths, s.c.deaths + 1);
+  assert.deepEqual(wake.items, before, "death keeps backpack stacks and equipped gear");
+  const reentered = await call("vm_enter", s.args);
+  assert.deepEqual(reentered.character.items, before, "reentry returns the same inventory");
+});
+
 // ---- MP-06: saved health
 const hpBeatArgs = (s, hp) => ({ ...s.args, p_x: 1.5, p_z: -22, p_yaw: 0, p_hp: hp });
 const hpAnchor = (s, seconds) => db.pg.query(

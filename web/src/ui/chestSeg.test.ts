@@ -26,3 +26,11 @@ test("chest buttons announce busy while disabled", () => {
   assert.ok(src.includes('stored${home.busy ? ", busy" : ""}'), "withdraw label hides busy");
   assert.ok(src.includes('Store ${name}${home.busy ? ", busy" : ""}'), "deposit label hides busy");
 });
+
+test("rotate and salvage buttons name the piece and mode change", () => {
+  const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
+  // Rotate was bare while Place beside it names the piece; Salvage
+  // kept saying "Salvage mode" while already in salvage mode.
+  assert.ok(src.includes("aria-label={`Rotate ${BUILD[home.kind].name}`}"), "rotate label does not name the piece");
+  assert.ok(src.includes('aria-label={home.removing ? "Leave salvage mode" : "Enter salvage mode"}'), "salvage label does not name the mode change");
+});

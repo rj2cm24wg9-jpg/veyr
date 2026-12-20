@@ -1144,7 +1144,7 @@ function Shop({ api, hud }: { api: GameApi; hud: Hud }) {
                     <b>{it.name}</b>
                     <span>{countLabel(it.price, "crown")}</span>
                   </div>
-                  <button className="vm-mbtn small primary" disabled={!it.ok} onClick={() => api.buy(it.id, 1)}>
+                  <button className="vm-mbtn small primary" disabled={!it.ok} aria-label={`Buy ${it.name} for ${countLabel(it.price, "crown")}`} onClick={() => api.buy(it.id, 1)}>
                     Buy
                   </button>
                 </div>
@@ -1158,11 +1158,11 @@ function Shop({ api, hud }: { api: GameApi; hud: Hud }) {
                       <b>{it.name}{it.count > 1 ? ` ×${it.count}` : ""}</b>
                       <span>{countLabel(it.price, "crown")} each</span>
                     </div>
-                    <button className="vm-mbtn small" onClick={() => api.sell(it.uid, 1)}>
+                    <button className="vm-mbtn small" aria-label={`Sell one ${it.name} for ${countLabel(it.price, "crown")}`} onClick={() => api.sell(it.uid, 1)}>
                       Sell
                     </button>
                     {it.count > 1 && (
-                      <button className="vm-mbtn small" onClick={() => api.sell(it.uid, it.count)}>
+                      <button className="vm-mbtn small" aria-label={`Sell all ${it.count} ${it.name} for ${countLabel(it.price * it.count, "crown")}`} onClick={() => api.sell(it.uid, it.count)}>
                         All
                       </button>
                     )}

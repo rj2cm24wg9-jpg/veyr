@@ -340,7 +340,7 @@ writeFileSync(stevie, [
   zoneSql([ZONES.burger]),
   upsertSql("vm_item_defs", itemCols, ["id"], BOSSES.stevie.rewards.map(([id]) => itemRow(ITEMS[id]))),
   portalSql(PORTALS.filter((p) => p.from === "burger" || p.to === "burger")),
-  bossSql([BOSSES.stevie]),
+  bossSql([{ ...BOSSES.stevie, hp: 900 }]), // Preserve the original onboarding migration; STEVIE-HP-01 retunes existing rows separately.
   "commit;",
 ].join("\n\n") + "\n");
 console.log("wrote", stevie);

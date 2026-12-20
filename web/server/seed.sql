@@ -1442,7 +1442,7 @@ insert into vm_bosses (id, name, zone, x, z, r, reach, hp, scale, xp, crowns, re
   ('boe', 'Boe, the Collared Hound', 'kennel', 7000, 116, 14, 32, 720, 0.6, 900, 200, '[["wpn_smacko",1],["mat_boe_fang",1],["key_red_collar",1]]'::jsonb, 'boe'),
   ('bram', 'Bram, Warden of the Giant Forest', 'over', 40, 114, 10, 30, 600, 0.6, 700, 150, '[["wpn_bram_maul",1],["mat_bram_heartwood",1]]'::jsonb, 'bram'),
   ('finlay', 'Finlay, Captain of the March', 'keep', 11000, 124, 16, 36, 1500, 0.65, 2500, 600, '[["wpn_finlay_longsword",1],["arm_bk_head",1],["arm_bk_chest",1],["arm_bk_hands",1],["arm_bk_legs",1],["arm_bk_feet",1]]'::jsonb, 'finlay'),
-  ('stevie', 'Stevie, Lord of Burger Land', 'burger', 19000, 72, 15, 34, 900, 0.6, 1100, 250, '[["wpn_stevie_flipper",1],["cons_greater_draught",2]]'::jsonb, 'stevie'),
+  ('stevie', 'Stevie, Lord of Burger Land', 'burger', 19000, 72, 15, 34, 3200, 0.6, 1100, 250, '[["wpn_stevie_flipper",1],["cons_greater_draught",2]]'::jsonb, 'stevie'),
   ('grave_king', 'The Grave King', 'citadel', 15000, 112, 16, 36, 2600, 0.65, 4200, 1000, '[["wpn_grave_blade",1],["wpn_soulbreaker_pick",1],["key_crown_shard",1],["mat_king_marrow",1]]'::jsonb, 'grave_king')
 on conflict (id) do update set name = excluded.name, zone = excluded.zone, x = excluded.x, z = excluded.z, r = excluded.r, reach = excluded.reach, hp = excluded.hp, scale = excluded.scale, xp = excluded.xp, crowns = excluded.crowns, rewards = excluded.rewards, flag = excluded.flag;
 

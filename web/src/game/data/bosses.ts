@@ -47,7 +47,7 @@ export const BOSSES: Record<string, BossDef> = {
   },
   stevie: {
     id: "stevie", name: "Stevie, Lord of Burger Land", title: "He was only flipping burgers. Then you walked in.", zone: "burger", x: 0, z: 72, r: 15, reach: 34,
-    hp: 900, scale: 0.6, xp: 1100, crowns: 250, rewards: [["wpn_stevie_flipper", 1], ["cons_greater_draught", 2]], flag: "stevie", music: "boss_boe",
+    hp: 3200, scale: 0.6, xp: 1100, crowns: 250, rewards: [["wpn_stevie_flipper", 1], ["cons_greater_draught", 2]], flag: "stevie", music: "boss_boe",
   },
   grave_king: {
     id: "grave_king", name: "The Grave King", title: "The court kneels. The femurs creak. He stands.", zone: "citadel", x: 0, z: 112, r: 16, reach: 36,

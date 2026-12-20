@@ -123,12 +123,13 @@ describe("BOSSES rewards", () => {
 });
 
 describe("BOSSES grave_king supremacy", () => {
-  it("grave_king has the highest hp, xp and crowns", () => {
+  it("grave_king has the highest xp and crowns and is second only to Stevie in hp", () => {
     const gk = BOSSES.grave_king;
     assert.ok(gk, "grave_king must exist in BOSSES");
+    assert.ok(BOSSES.stevie.hp > gk.hp, "Stevie must have more HP than the Grave King");
     for (const d of defs) {
       if (d.id === "grave_king") continue;
-      assert.ok(gk.hp > d.hp, `grave_king hp (${gk.hp}) must exceed ${d.id} hp (${d.hp})`);
+      if (d.id !== "stevie") assert.ok(gk.hp > d.hp, `grave_king hp (${gk.hp}) must exceed ${d.id} hp (${d.hp})`);
       assert.ok(gk.xp > d.xp, `grave_king xp (${gk.xp}) must exceed ${d.id} xp (${d.xp})`);
       assert.ok(gk.crowns > d.crowns, `grave_king crowns (${gk.crowns}) must exceed ${d.id} crowns (${d.crowns})`);
     }

@@ -7,8 +7,12 @@ import { readFileSync } from "node:fs";
 // so pin the labels in source.
 test("crown balances announce as crowns, not a bare number", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
-  const labelled = src.split("aria-label={countLabel(hud.crowns, \"crown\")}").length - 1;
-  assert.equal(labelled, 3, "HUD, bag and shop crown readouts must all be labelled");
+  // One shared Crowns readout computes the label once; HUD, bag and
+  // shop each render it instead of copy-pasting aria-label + title
+  // countLabel pairs.
+  assert.equal(src.split("countLabel(n, \"crown\")").length - 1, 1, "crown label computed more than once");
+  assert.equal(src.split("<Crowns n={hud.crowns}").length - 1, 3, "HUD, bag and shop crown readouts must all use Crowns");
+  assert.ok(!src.includes("countLabel(hud.crowns, \"crown\")"), "crown readout still inlined");
 });
 
 // The bag stats line read "Crowns 1" — noun never agrees in number.

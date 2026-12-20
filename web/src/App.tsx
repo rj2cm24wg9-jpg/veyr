@@ -648,6 +648,19 @@ function Bar({ v, max, kind, label, aria }: { v: number; max: number; kind: stri
   );
 }
 
+// Crown balance readout (HUD, bag, shop): coin icon plus number,
+// announced as crowns. The label is computed once for aria-label
+// and title.
+function Crowns({ n, size = 20, big = false, iconFirst = false }: { n: number; size?: number; big?: boolean; iconFirst?: boolean }) {
+  const label = countLabel(n, "crown");
+  const icon = <ItemIcon id="coin_crown" size={size} />;
+  return (
+    <span className={`vm-crowns${big ? " big" : ""}`} role="img" aria-label={label} title={label}>
+      {iconFirst ? <>{icon} {n}</> : <>{n}{icon}</>}
+    </span>
+  );
+}
+
 export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
   const [toast, setToast] = useState("");
   const [title, setTitle] = useState<{ a: string; b: string; at: number; boss: boolean } | null>(null);
@@ -719,7 +732,7 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
           <div className="vm-weapon">
             <ItemIcon id={hud.weaponId} size={22} />
             <span>{hud.weapon}</span>
-            <em className="vm-crowns" role="img" aria-label={countLabel(hud.crowns, "crown")} title={countLabel(hud.crowns, "crown")}>{hud.crowns}<ItemIcon id="coin_crown" size={16} /></em>
+            <Crowns n={hud.crowns} size={16} />
           </div>
           {hud.online && !hud.online.solo && <Party hud={hud} />}
           {ref && !hud.boss && tracker}
@@ -1091,7 +1104,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
               {hud.homeTravel && (hud.online?.solo
                 ? <button className="vm-mbtn small" onClick={api.recall}>Home Stone · Recall</button>
                 : <span>Home Stone · Single Player only</span>)}
-              <span className="vm-crowns" role="img" aria-label={countLabel(hud.crowns, "crown")} title={countLabel(hud.crowns, "crown")}><ItemIcon id="coin_crown" size={20} /> {hud.crowns}</span>
+              <Crowns n={hud.crowns} iconFirst />
             </div>
           </>
         ) : tab === "gear" ? (
@@ -1163,7 +1176,7 @@ function Shop({ api, hud }: { api: GameApi; hud: Hud }) {
             )}
           </div>
           <h2 className="vm-shopname">{sh.name}</h2>
-          <span className="vm-crowns big" role="img" aria-label={countLabel(hud.crowns, "crown")} title={countLabel(hud.crowns, "crown")}>{hud.crowns}<ItemIcon id="coin_crown" size={20} /></span>
+          <Crowns n={hud.crowns} big />
           <button ref={closeRef} className="vm-icon" onClick={() => api.press("close")} aria-label="Close">
             <Glyph name="close" size={22} />
           </button>

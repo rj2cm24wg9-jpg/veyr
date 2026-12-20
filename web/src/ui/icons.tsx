@@ -643,8 +643,19 @@ function generic(id: string) {
       </g>
     );
   }
+  // timber past plain wood: the same log, in the wood's own colour
+  const wood: Record<string, [string, string]> = { mat_oak: ["#8a6a42", "#d8bc8c"], mat_ironwood: ["#4a4038", "#8a7a68"], mat_bram_heartwood: ["#6e3a2a", "#c86a4a"] };
+  if (wood[id])
+    return (
+      <g {...S}>
+        <rect x="8" y="17" width="30" height="14" rx="3" fill={wood[id][0]} />
+        <ellipse cx="38" cy="24" rx="5" ry="7" fill={wood[id][1]} />
+        <ellipse cx="38" cy="24" rx="2" ry="3" fill="none" stroke={wood[id][0]} />
+        <path d="M14 21 h12 M12 27 h16" stroke="#2c2118" />
+      </g>
+    );
   // materials: a lump in its colour
-  const col: Record<string, string> = { mat_coal: "#2a2826", mat_steel: "#c8ccd2", mat_black_iron: "#34363c", mat_wheat: "#d8b860", mat_meat: "#b05a4a", mat_hound_hide: "#2c2824", mat_boe_fang: "#efe8d8", mat_ember_shard: "#ff8a30" };
+  const col: Record<string, string> = { mat_coal: "#2a2826", mat_steel: "#c8ccd2", mat_black_iron: "#34363c", mat_wheat: "#d8b860", mat_meat: "#b05a4a", mat_hound_hide: "#2c2824", mat_boe_fang: "#efe8d8", mat_ember_shard: "#ff8a30", mat_king_marrow: "#e8dcc0" };
   if (id === "mat_steel" || id === "mat_black_iron")
     return (
       <g {...S}>
@@ -655,6 +666,7 @@ function generic(id: string) {
   return (
     <g {...S}>
       <path d="M10 32 C10 20 18 12 28 14 C38 16 42 26 36 34 C30 40 14 40 10 32 Z" fill={col[id] ?? "#a39888"} />
+      {id === "mat_king_marrow" && <circle cx="24" cy="26" r="5" fill="#8e2f2f" />}
     </g>
   );
 }

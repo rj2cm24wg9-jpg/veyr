@@ -11,3 +11,10 @@ test("every weapon family has its own item-icon case, not the sword fallback", (
     assert.match(src, new RegExp(`case "${family}":`), `missing icon case for ${family}`);
   }
 });
+
+test("wood and boss materials are not the plain grey lump", () => {
+  const src = readFileSync(new URL("./icons.tsx", import.meta.url), "utf8");
+  for (const id of ["mat_oak", "mat_ironwood", "mat_bram_heartwood", "mat_king_marrow"]) {
+    assert.ok(src.includes(id), `${id} has no icon handling`);
+  }
+});

@@ -423,7 +423,7 @@ function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "No class
         <p className="vm-sub">{sub}</p>
         <div className="vm-field">
           <label>Name</label>
-          <input value={name} maxLength={18} placeholder="Name your character" onChange={(e) => setName(e.target.value)} />
+          <input value={name} maxLength={18} aria-label="Character name" placeholder="Name your character" onChange={(e) => setName(e.target.value)} />
         </div>
         <div className="vm-field">
           <label>Build</label>
@@ -445,9 +445,9 @@ function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "No class
         </div>
         <div className="vm-field">
           <label>Hair</label>
-          <div className="vm-seg">
+          <div className="vm-seg" role="group" aria-label="Hair style">
             {STYLES.map((s, i) => (
-              <button key={s} className={look.hair === i ? "on" : ""} onClick={() => set({ hair: i as 0 | 1 | 2 | 3 })}>
+              <button key={s} className={look.hair === i ? "on" : ""} aria-pressed={look.hair === i} onClick={() => set({ hair: i as 0 | 1 | 2 | 3 })}>
                 {s}
               </button>
             ))}
@@ -460,11 +460,11 @@ function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "No class
         </div>
         <div className="vm-field">
           <label>Beard</label>
-          <div className="vm-seg">
-            <button className={look.beard === 0 ? "on" : ""} onClick={() => set({ beard: 0 })}>
+          <div className="vm-seg" role="group" aria-label="Beard">
+            <button className={look.beard === 0 ? "on" : ""} aria-pressed={look.beard === 0} onClick={() => set({ beard: 0 })}>
               Clean-shaven
             </button>
-            <button className={look.beard === 1 ? "on" : ""} onClick={() => set({ beard: 1 })}>
+            <button className={look.beard === 1 ? "on" : ""} aria-pressed={look.beard === 1} onClick={() => set({ beard: 1 })}>
               Bearded
             </button>
           </div>

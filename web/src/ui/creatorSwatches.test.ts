@@ -11,3 +11,13 @@ test("creator swatches are labelled from 1 and announce selection", () => {
     assert.ok(app.includes(`aria-pressed={look.${field} === i}`), `${label} swatches do not announce selection`);
   }
 });
+
+test("creator hair and beard segments announce selection, name field is labelled", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(app.includes('aria-pressed={look.hair === i}'), "hair styles do not announce selection");
+  assert.ok(app.includes('aria-pressed={look.beard === 0}'), "clean-shaven does not announce selection");
+  assert.ok(app.includes('aria-pressed={look.beard === 1}'), "bearded does not announce selection");
+  assert.ok(app.includes('aria-label="Hair style"'), "hair segment group is unlabelled");
+  assert.ok(app.includes('aria-label="Beard"'), "beard segment group is unlabelled");
+  assert.ok(app.includes('aria-label="Character name"'), "name input has no accessible name");
+});

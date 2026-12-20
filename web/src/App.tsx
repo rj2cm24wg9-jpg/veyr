@@ -333,6 +333,9 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
   const musicMuted = hud.musicMuted;
   const view = hud.view;
   const perfHud = hud.perfHud;
+  const quality = hud.quality;
+  const fps = hud.fps;
+  const nowPlaying = hud.nowPlaying;
   return (
     <div className="vm-settings vm-scroll">
       {extra}
@@ -364,12 +367,12 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
         <label>Graphics</label>
         <div className="vm-seg" role="group" aria-label="Graphics quality">
           {(Object.keys(QUALITY_LABEL) as Quality[]).map((q) => (
-            <button key={q} className={hud.quality === q ? "on" : ""} aria-pressed={hud.quality === q} onClick={() => api.setQuality(q)}>
+            <button key={q} className={quality === q ? "on" : ""} aria-pressed={quality === q} onClick={() => api.setQuality(q)}>
               {QUALITY_LABEL[q]}
             </button>
           ))}
         </div>
-        <p>High adds light shafts and full bloom. Low drops shadows, grass and effects for older phones. {hud.fps ? `Now ${hud.fps} fps.` : ""}</p>
+        <p>High adds light shafts and full bloom. Low drops shadows, grass and effects for older phones. {fps ? `Now ${fps} fps.` : ""}</p>
       </div>
       <div className="vm-field">
         <label>Sound</label>
@@ -402,7 +405,7 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
             </button>
           </div>
         </div>
-        <p aria-live="polite">{muted || musicMuted || hud.vol.music === 0 ? "Music is off." : hud.nowPlaying ? `Now playing: ${hud.nowPlaying}.` : "Music starts with your first tap, click or key."}</p>
+        <p aria-live="polite">{muted || musicMuted || hud.vol.music === 0 ? "Music is off." : nowPlaying ? `Now playing: ${nowPlaying}.` : "Music starts with your first tap, click or key."}</p>
       </div>
       <HudTextField />
       <div className="vm-field">

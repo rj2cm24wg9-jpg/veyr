@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 test("settings and creator segments announce selection", () => {
   const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   for (const [what, needle] of [
-    ["graphics quality", "aria-pressed={hud.quality === q}"],
+    ["graphics quality", "aria-pressed={quality === q}"],
     ["sound on", "aria-pressed={!muted}"],
     ["sound off", "aria-pressed={muted}"],
     ["performance overlay", "aria-pressed={perfHud}"],
@@ -133,4 +133,17 @@ test("settings resolves perfHud once", () => {
   const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.ok(app.includes("const perfHud = hud.perfHud;"), "perfHud not resolved once");
   assert.equal(app.split("hud.perfHud").length - 1, 1, "hud.perfHud still read more than once");
+});
+
+// SettingsBody resolved muted/musicMuted/view/perfHud once but the
+// graphics segment still read hud.quality twice per button and the
+// fps / now-playing lines each read their field twice per render.
+test("settings resolves quality, fps and nowPlaying once", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(app.includes("const quality = hud.quality;"), "quality not resolved once");
+  assert.ok(!app.includes("hud.quality ==="), "graphics segment still walks hud.quality");
+  assert.ok(app.includes("const fps = hud.fps;"), "fps not resolved once");
+  assert.ok(!app.includes("hud.fps ?"), "fps line still walks hud.fps");
+  assert.ok(app.includes("const nowPlaying = hud.nowPlaying;"), "nowPlaying not resolved once");
+  assert.ok(!app.includes("hud.nowPlaying ?"), "music line still walks hud.nowPlaying");
 });

@@ -124,3 +124,22 @@ Every file here is **CC0 1.0**; the licence field of each pack's OpenGameArt pag
 | `audio/amb/wx_insects` | Insect song #4 | Joseph Sardin | [CC0 1.0, BigSoundBank](https://bigsoundbank.com/sound-s3187.html) |
 
 These are the existing weather catalogue deliveries, reused unchanged for the same wind and night-insect meanings. The publisher source bytes match the staged files. Drive was not verified for this slice. See [the replacement notes](Docs/audio/ELEVENLABS_REPLACEMENT.md) for routing, processing and hashes.
+
+## UI, combat and remaining ambience replacements
+
+All rows deliver Opus and AAC-LC. Drive provenance was not verified.
+
+| Delivery stem | Recording | Creator | Licence and publisher |
+| --- | --- | --- | --- |
+| `audio/sfx/cc0_ui_click` | click2.wav | Kenney | [CC0 1.0, 51 UI sound effects](https://opengameart.org/content/51-ui-sound-effects-buttons-switches-and-clicks) |
+| `audio/sfx/cc0_hit_light` | sfx100v2_hit_03.ogg | rubberduck | [CC0 1.0, 100 CC0 SFX #2](https://opengameart.org/content/100-cc0-sfx-2) |
+| `audio/sfx/cc0_hit_heavy` | bfh1_hit_09.ogg | rubberduck | [CC0 1.0, 75 CC0 breaking / falling / hit SFX](https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx) |
+| `audio/sfx/cc0_block` | bfh1_wood_hit_02.ogg | rubberduck | [CC0 1.0, 75 CC0 breaking / falling / hit SFX](https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx) |
+| `audio/sfx/wc_sw_blade_1` | Whoosh #3 | Joseph Sardin | [CC0 1.0, BigSoundBank](https://bigsoundbank.com/sound-s1795.html) |
+| `audio/sfx/wc_sw_blade_2` | Whoosh #4 | Joseph Sardin | [CC0 1.0, BigSoundBank](https://bigsoundbank.com/sound-s1796.html) |
+| `audio/sfx/wc_sw_weight_1` | Whoosh #10 | Joseph Sardin | [CC0 1.0, BigSoundBank](https://bigsoundbank.com/sound-s1798.html) |
+| `audio/sfx/wc_sw_weight_2` | Whoosh #9 | Joseph Sardin | [CC0 1.0, BigSoundBank](https://bigsoundbank.com/sound-s1802.html) |
+| `audio/amb/cc0_rain` | Summer Rain on Terrace | Joseph Sardin | [CC0 1.0, BigSoundBank](https://bigsoundbank.com/sound-s1019.html) |
+| `audio/amb/cc0_forest` | Forest | Joseph Sardin | [CC0 1.0, BigSoundBank](https://bigsoundbank.com/sound-s0100.html) |
+| `audio/amb/cc0_crypt` | Cave #1 | Joseph Sardin | [CC0 1.0, BigSoundBank](https://bigsoundbank.com/sound-s2135.html) |
+| `audio/amb/cc0_stream` | Small Stream | Joseph Sardin | [CC0 1.0, BigSoundBank](https://bigsoundbank.com/sound-s0823.html) |

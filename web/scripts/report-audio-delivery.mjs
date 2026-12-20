@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { parseCsv } from "./check-assets.mjs";
-import { replacementBeds, withheldAudioFiles } from "../src/audio/delivery.ts";
+import { replacementBeds, replacementTakes, withheldAudioFiles } from "../src/audio/delivery.ts";
 
 const dist = new URL("../dist/", import.meta.url);
 assert.ok(existsSync(new URL("index.html", dist)), "Run npm run build first");
@@ -19,6 +19,6 @@ for (const dir of ["sfx", "amb", "music"]) {
 }
 
 for (const file of withheldAudioFiles) assert.ok(!built(file), `Unexpected build delivery: ${file}`);
-for (const stem of Object.values(replacementBeds)) {
+for (const stem of [...Object.values(replacementBeds), ...Object.values(replacementTakes)]) {
   for (const ext of ["opus", "m4a"]) assert.ok(built(`${stem}.${ext}`), `Missing replacement: ${stem}.${ext}`);
 }

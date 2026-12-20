@@ -34,5 +34,321 @@
       "opus": { "bytes": 453868, "rmsDbfs": -30.51, "sha256": "99d95a4b058e9b7ef7d78e54c0bbce69247fd50519318466676bdf9666df9924" },
       "m4a": { "bytes": 330620, "rmsDbfs": -30.53, "sha256": "d48b58d40b93ef739963e3ff469131e6d6d34b55196612ae4d8b8e356565e155" }
     }
+  },
+  "audio/sfx/wc_sw_blade_1": {
+    "publisher": "https://bigsoundbank.com/sound-s1795.html",
+    "author": "Joseph Sardin",
+    "licence": "CC0-1.0",
+    "sourceFile": "1795.mp3",
+    "sourceSha256": "0fb0a12bc292b6a56ed03b37d9c18e2686d7eba1026fc6f4c2c58d1549078a03",
+    "sourceWindowSeconds": [
+      0,
+      null
+    ],
+    "gainDb": -2.98,
+    "targetLoudest50MsDbfs": -6.5,
+    "attachment": "https://bigsoundbank.com/UPLOAD/mp3/1795.mp3",
+    "processing": "48 kHz mono; 5 ms attack taper; 25 ms tail taper; gain and peak matched using the weapon combat pool",
+    "licenceCheckedOn": "2026-12-20",
+    "driveStatus": "not verified",
+    "encodings": {
+      "opus": {
+        "bytes": 14604,
+        "sha256": "d1d10106bb35f934f0b6675714570baf36ac5db01cc4d7ac1ece838d36170b2b",
+        "loudest50MsDbfs": -10.99
+      },
+      "m4a": {
+        "bytes": 22241,
+        "sha256": "2bff115c90d8776d68b18947a16ae456f0b489b24b8a83f79f39057f2d02143e",
+        "loudest50MsDbfs": -10.99
+      }
+    }
+  },
+  "audio/sfx/wc_sw_blade_2": {
+    "publisher": "https://bigsoundbank.com/sound-s1796.html",
+    "author": "Joseph Sardin",
+    "licence": "CC0-1.0",
+    "sourceFile": "1796.mp3",
+    "sourceSha256": "046e8bb86385a42b60813a56d1a7404e0b78b84c0689c9a5c14e50e7bb087f8b",
+    "sourceWindowSeconds": [
+      0,
+      null
+    ],
+    "gainDb": -1.63,
+    "targetLoudest50MsDbfs": -6.5,
+    "attachment": "https://bigsoundbank.com/UPLOAD/mp3/1796.mp3",
+    "processing": "48 kHz mono; 5 ms attack taper; 25 ms tail taper; gain and peak matched using the weapon combat pool",
+    "licenceCheckedOn": "2026-12-20",
+    "driveStatus": "not verified",
+    "encodings": {
+      "opus": {
+        "bytes": 16524,
+        "sha256": "f323055dbf36df55127c42df9548f3ef92e7c2e9083b3dad96c06061b712f814",
+        "loudest50MsDbfs": -8.95
+      },
+      "m4a": {
+        "bytes": 24308,
+        "sha256": "71a47cb755a0dea0feb6f63bab9c104e3fc65731a53cbd9d8b5e231250a6af1f",
+        "loudest50MsDbfs": -8.94
+      }
+    }
+  },
+  "audio/sfx/wc_sw_weight_1": {
+    "publisher": "https://bigsoundbank.com/sound-s1798.html",
+    "author": "Joseph Sardin",
+    "licence": "CC0-1.0",
+    "sourceFile": "1798.mp3",
+    "sourceSha256": "49cbe9770daefd534ebce5e5c1c3ba2b6cef91edb6deb9974692a9a7d330edf2",
+    "sourceWindowSeconds": [
+      0,
+      null
+    ],
+    "gainDb": -2.55,
+    "targetLoudest50MsDbfs": -6.5,
+    "attachment": "https://bigsoundbank.com/UPLOAD/mp3/1798.mp3",
+    "processing": "48 kHz mono; 5 ms attack taper; 25 ms tail taper; gain and peak matched using the weapon combat pool",
+    "licenceCheckedOn": "2026-12-20",
+    "driveStatus": "not verified",
+    "encodings": {
+      "opus": {
+        "bytes": 8062,
+        "sha256": "17fbd799744a8af9b0a4d446c0c12981d82bb53a25dcf04969527339319405d3",
+        "loudest50MsDbfs": -13.7
+      },
+      "m4a": {
+        "bytes": 11671,
+        "sha256": "dabb472f91d12befc363efa42478b9e84887ea75bd672e95fd01051a138c5144",
+        "loudest50MsDbfs": -13.79
+      }
+    }
+  },
+  "audio/sfx/wc_sw_weight_2": {
+    "publisher": "https://bigsoundbank.com/sound-s1802.html",
+    "author": "Joseph Sardin",
+    "licence": "CC0-1.0",
+    "sourceFile": "1802.mp3",
+    "sourceSha256": "a9bdb867915c2bf64c3ab31b811ba2971a4fc4c917e6f7a2bb9bbee15ae4f076",
+    "sourceWindowSeconds": [
+      0,
+      null
+    ],
+    "gainDb": -0.46,
+    "targetLoudest50MsDbfs": -6.5,
+    "attachment": "https://bigsoundbank.com/UPLOAD/mp3/1802.mp3",
+    "processing": "48 kHz mono; 5 ms attack taper; 25 ms tail taper; gain and peak matched using the weapon combat pool",
+    "licenceCheckedOn": "2026-12-20",
+    "driveStatus": "not verified",
+    "encodings": {
+      "opus": {
+        "bytes": 6183,
+        "sha256": "302e3084063067075e894ef930c94cc0d25bc45d6e31849117131788a0cae984",
+        "loudest50MsDbfs": -10.92
+      },
+      "m4a": {
+        "bytes": 8321,
+        "sha256": "dae9c8db09040a9476d845e0402826ade70495dc31a2002461b5cf393ec921a9",
+        "loudest50MsDbfs": -10.98
+      }
+    }
+  },
+  "audio/amb/cc0_rain": {
+    "publisher": "https://bigsoundbank.com/sound-s1019.html",
+    "attachment": "https://bigsoundbank.com/UPLOAD/mp3/1019.mp3",
+    "author": "Joseph Sardin",
+    "sourceSha256": "b3050713d6303cde08379b0e45db568a216ca9d8068d2b93eb37c38a3edbe979",
+    "sourceOffsetSeconds": 10,
+    "sourceWindowSeconds": 12.5,
+    "overlapSeconds": 0.5,
+    "gainDb": -3.24,
+    "processing": "48 kHz mono; 55 Hz high-pass; raised cosine loop splice; RMS matched to outgoing bed with -2 dBFS peak ceiling",
+    "licence": "CC0-1.0",
+    "licenceCheckedOn": "2026-12-20",
+    "driveStatus": "not verified",
+    "encodings": {
+      "opus": {
+        "bytes": 194369,
+        "sha256": "8d3b050aad4aeeb6ed8493cc679ec2758a1b023b3d6e4622a7decd8ea16ea30b",
+        "rmsDbfs": -31.49
+      },
+      "m4a": {
+        "bytes": 244205,
+        "sha256": "6475c171faa601f8b8176cf6023b383ef491ae0d33d4e0f8639de969ab363991",
+        "rmsDbfs": -31.58
+      }
+    }
+  },
+  "audio/amb/cc0_forest": {
+    "publisher": "https://bigsoundbank.com/sound-s0100.html",
+    "attachment": "https://bigsoundbank.com/UPLOAD/mp3/0100.mp3",
+    "author": "Joseph Sardin",
+    "sourceSha256": "c6c04cce07cbdb11ec8732ca28035213a5bcbcb5d3638112b71d0ed90edeabec",
+    "sourceOffsetSeconds": 8,
+    "sourceWindowSeconds": 15.5,
+    "overlapSeconds": 0.5,
+    "gainDb": 11.07,
+    "processing": "48 kHz mono; 55 Hz high-pass; raised cosine loop splice; RMS matched to outgoing bed with -2 dBFS peak ceiling",
+    "licence": "CC0-1.0",
+    "licenceCheckedOn": "2026-12-20",
+    "driveStatus": "not verified",
+    "encodings": {
+      "opus": {
+        "bytes": 223395,
+        "sha256": "6f27ec7c4bd4d1c7973c1b2481e2cdcdd508c3d7160861febcaaf969161cda54",
+        "rmsDbfs": -30.5
+      },
+      "m4a": {
+        "bytes": 304662,
+        "sha256": "df220ce5eb9e965d80b8c01fbc98ffa681e33dc7317a722cf2775cdb481a56e6",
+        "rmsDbfs": -30.59
+      }
+    }
+  },
+  "audio/amb/cc0_crypt": {
+    "publisher": "https://bigsoundbank.com/sound-s2135.html",
+    "attachment": "https://bigsoundbank.com/UPLOAD/mp3/2135.mp3",
+    "author": "Joseph Sardin",
+    "sourceSha256": "d52d2d8ffd317ac2880d50731cc52c27bc1abc8de6634bbfe26aa6051e620807",
+    "sourceOffsetSeconds": 5,
+    "sourceWindowSeconds": 15.5,
+    "overlapSeconds": 0.5,
+    "gainDb": -1.26,
+    "processing": "48 kHz mono; 55 Hz high-pass; raised cosine loop splice; RMS matched to outgoing bed with -2 dBFS peak ceiling",
+    "licence": "CC0-1.0",
+    "licenceCheckedOn": "2026-12-20",
+    "driveStatus": "not verified",
+    "encodings": {
+      "opus": {
+        "bytes": 278768,
+        "sha256": "eef1b67c2d3ea11b766c63f841d6e3e5d05b4c8c6f3e0216c9dbdf4b3a18ce33",
+        "rmsDbfs": -34.96
+      },
+      "m4a": {
+        "bytes": 304850,
+        "sha256": "baa88184304df5e2691977d39c5cc7af70bd152188aa5f5f036a31c2d710af37",
+        "rmsDbfs": -35.09
+      }
+    }
+  },
+  "audio/amb/cc0_stream": {
+    "publisher": "https://bigsoundbank.com/sound-s0823.html",
+    "attachment": "https://bigsoundbank.com/UPLOAD/mp3/0823.mp3",
+    "author": "Joseph Sardin",
+    "sourceSha256": "d32083bb18dd27661c77a6b17f5b7ae3db40a7860ff1089cd9281f1148d04e6d",
+    "sourceOffsetSeconds": 10,
+    "sourceWindowSeconds": 10.5,
+    "overlapSeconds": 0.5,
+    "gainDb": -4.71,
+    "processing": "48 kHz mono; 55 Hz high-pass; raised cosine loop splice; RMS matched to outgoing bed with -2 dBFS peak ceiling",
+    "licence": "CC0-1.0",
+    "licenceCheckedOn": "2026-12-20",
+    "driveStatus": "not verified",
+    "encodings": {
+      "opus": {
+        "bytes": 162988,
+        "sha256": "5b17e6a0af56175bc2c57302074b639465023cf2fa5ef4c8099ddef20986d1f6",
+        "rmsDbfs": -26.91
+      },
+      "m4a": {
+        "bytes": 203633,
+        "sha256": "3683cc6af428170f4798616a08ed696aa6624af30a48265f9d75772c20ab1981",
+        "rmsDbfs": -26.99
+      }
+    }
+  },
+  "audio/sfx/cc0_ui_click": {
+    "publisher": "https://opengameart.org/content/51-ui-sound-effects-buttons-switches-and-clicks",
+    "attachment": "https://opengameart.org/sites/default/files/UI_SFX_Set.zip",
+    "author": "Kenney",
+    "sourceFile": "click2.wav",
+    "sourceSha256": "366a86202b215395eb9bb7376da4200453a0fb6751884e338a9e720f036fce0a",
+    "gainDb": 12.21,
+    "processing": "48 kHz mono; 5 ms edge tapers; loudest 50 ms matched to retained takes with -2 dBFS peak ceiling",
+    "licence": "CC0-1.0",
+    "licenceCheckedOn": "2026-12-20",
+    "driveStatus": "not verified",
+    "encodings": {
+      "opus": {
+        "bytes": 2298,
+        "sha256": "93ab447655950ce5293210b176d6ac57e63bb0de54457ab66aeaddc20a8b9b44",
+        "loudest50MsDbfs": -20.75
+      },
+      "m4a": {
+        "bytes": 2153,
+        "sha256": "d78fb4e93f2d21b1fca250a4749c8b598d4791c152a280d71716b2d4ad8b508d",
+        "loudest50MsDbfs": -20.74
+      }
+    }
+  },
+  "audio/sfx/cc0_hit_light": {
+    "publisher": "https://opengameart.org/content/100-cc0-sfx-2",
+    "attachment": "https://opengameart.org/sites/default/files/sfx_100_v2.zip",
+    "author": "rubberduck",
+    "sourceFile": "sfx100v2_hit_03.ogg",
+    "sourceSha256": "f44a40884dd13df80ef6bad1b8ca91a2566daaf9e03c25420ff018e4ba11e632",
+    "gainDb": -4.15,
+    "processing": "48 kHz mono; 5 ms edge tapers; loudest 50 ms matched to retained takes with -2 dBFS peak ceiling",
+    "licence": "CC0-1.0",
+    "licenceCheckedOn": "2026-12-20",
+    "driveStatus": "not verified",
+    "encodings": {
+      "opus": {
+        "bytes": 5784,
+        "sha256": "517f17e889bfc94f99abcfadc949fdb4f09cf40097d1a6d23dce9078b46069ee",
+        "loudest50MsDbfs": -21.95
+      },
+      "m4a": {
+        "bytes": 4694,
+        "sha256": "bca3e5f340242cb87ce4cdc83e3f3f3f790d047a791d395d39de795fee6ffa6c",
+        "loudest50MsDbfs": -22
+      }
+    }
+  },
+  "audio/sfx/cc0_hit_heavy": {
+    "publisher": "https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx",
+    "attachment": "https://opengameart.org/sites/default/files/sfx_breaking_and_falling.zip",
+    "author": "rubberduck",
+    "sourceFile": "bfh1_hit_09.ogg",
+    "sourceSha256": "0ba19daecc3ba0329520fb1081ac34c9d05ec0dbc047bdd46c6b792742304150",
+    "gainDb": -3.44,
+    "processing": "48 kHz mono; 5 ms edge tapers; loudest 50 ms matched to retained takes with -2 dBFS peak ceiling",
+    "licence": "CC0-1.0",
+    "licenceCheckedOn": "2026-12-20",
+    "driveStatus": "not verified",
+    "encodings": {
+      "opus": {
+        "bytes": 7416,
+        "sha256": "7672af5238598ffc15ed499ed51a754cd2db9012129f2f5d6ef8ffd7b6fc3e9e",
+        "loudest50MsDbfs": -21.42
+      },
+      "m4a": {
+        "bytes": 4383,
+        "sha256": "354350e0383948532ff36d2c9e29d66b2df52f1026dbb52ac6885bed4e448632",
+        "loudest50MsDbfs": -21.48
+      }
+    }
+  },
+  "audio/sfx/cc0_block": {
+    "publisher": "https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx",
+    "attachment": "https://opengameart.org/sites/default/files/sfx_breaking_and_falling.zip",
+    "author": "rubberduck",
+    "sourceFile": "bfh1_wood_hit_02.ogg",
+    "sourceSha256": "16851c45e3d7add9f7ff8fe18d7b43e2d7d368b9bd1260d198127851b17af6d7",
+    "gainDb": -2.95,
+    "processing": "48 kHz mono; 5 ms edge tapers; loudest 50 ms matched to retained takes with -2 dBFS peak ceiling",
+    "licence": "CC0-1.0",
+    "licenceCheckedOn": "2026-12-20",
+    "driveStatus": "not verified",
+    "encodings": {
+      "opus": {
+        "bytes": 6269,
+        "sha256": "7f1d50aa8161c5391ba9a9b33d7789cb9248ac8d2e6a16299d0a7ec800b885d9",
+        "loudest50MsDbfs": -14.31
+      },
+      "m4a": {
+        "bytes": 5140,
+        "sha256": "b8a8906800fa02c1ef0d14bd5813f9d3b41d6f89320bcc1064bc70a680468157",
+        "loudest50MsDbfs": -14.35
+      }
+    }
   }
 }

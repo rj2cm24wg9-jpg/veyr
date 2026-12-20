@@ -697,7 +697,7 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
           <div className="vm-weapon">
             <ItemIcon id={hud.weaponId} size={22} />
             <span>{hud.weapon}</span>
-            <em className="vm-crowns">{hud.crowns}<ItemIcon id="coin_crown" size={16} /></em>
+            <em className="vm-crowns" aria-label={countLabel(hud.crowns, "crown")} title={countLabel(hud.crowns, "crown")}>{hud.crowns}<ItemIcon id="coin_crown" size={16} /></em>
           </div>
           {hud.online && !hud.online.solo && <Party hud={hud} />}
           {ref && !hud.boss && tracker}
@@ -1061,7 +1061,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
               {hud.homeTravel && (hud.online?.solo
                 ? <button className="vm-mbtn small" onClick={api.recall}>Home Stone · Recall</button>
                 : <span>Home Stone · Single Player only</span>)}
-              <span className="vm-crowns"><ItemIcon id="coin_crown" size={20} /> {hud.crowns}</span>
+              <span className="vm-crowns" aria-label={countLabel(hud.crowns, "crown")} title={countLabel(hud.crowns, "crown")}><ItemIcon id="coin_crown" size={20} /> {hud.crowns}</span>
             </div>
           </>
         ) : tab === "gear" ? (
@@ -1131,7 +1131,7 @@ function Shop({ api, hud }: { api: GameApi; hud: Hud }) {
             )}
           </div>
           <h2 className="vm-shopname">{sh.name}</h2>
-          <span className="vm-crowns big">{hud.crowns}<ItemIcon id="coin_crown" size={20} /></span>
+          <span className="vm-crowns big" aria-label={countLabel(hud.crowns, "crown")} title={countLabel(hud.crowns, "crown")}>{hud.crowns}<ItemIcon id="coin_crown" size={20} /></span>
           <button className="vm-icon" onClick={() => api.press("close")} aria-label="Close">
             <Glyph name="close" size={22} />
           </button>

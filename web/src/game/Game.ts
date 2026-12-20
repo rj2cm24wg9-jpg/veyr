@@ -9403,6 +9403,37 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     };
     const testMobs: Mob[] = [];
     Object.assign(window.__veyr!, {
+      fixtureMobPosition: (key: string, x: number, z: number) => {
+        if (!HOLD || !soloSession() || zoneAt(x) !== P.zone || blockedAt(x, z)) return false;
+        const m = mobByKey.get(key);
+        if (!m?.alive || m.zone !== P.zone) return false;
+        m.x = x;
+        m.z = z;
+        return true;
+      },
+      captureOverhead: (x: number, z: number, horizontalOffset = 0, verticalOffset = 0, upYaw = Math.PI / 2, height = 4.9) => {
+        if (!HOLD || !soloSession()) return false;
+        const saved = camera.clone();
+        const floor = groundAt(x, z);
+        const ceiling = zones.get(P.zone)?.ceiling?.(x, z) ?? Infinity;
+        const ux = Math.sin(upYaw), uz = Math.cos(upYaw);
+        camera.position.set(x - 0.45 * ux, Math.min(floor + height, ceiling), z - 0.45 * uz);
+        camera.up.set(ux, 0, uz);
+        camera.lookAt(x, floor, z);
+        camera.fov = 77;
+        if (horizontalOffset || verticalOffset) {
+          const w = canvas.clientWidth, h = canvas.clientHeight;
+          camera.setViewOffset(w, h, w * horizontalOffset, h * verticalOffset, w, h);
+        }
+        camera.updateProjectionMatrix();
+        try {
+          draw(0);
+        } finally {
+          camera.copy(saved);
+          camera.updateMatrixWorld();
+        }
+        return true;
+      },
       geometriesDrawn: () => passCounter.geometriesDrawn(),
       arrive: () => void (benchGate = BENCH && FREEZE ? 40 : 0),
       /** capture hooks: the names of drawn instanced meshes, and a way to hide those matching a pattern */

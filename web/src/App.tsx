@@ -919,7 +919,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
       <span>Food {hud.hunger}/{HUNGER_MAX}</span>
       <span>Damage {main?.dmg ?? 4} · Defence {hud.defence}</span>
       {hud.load !== null && <span>Carry weight {hud.load}/{LOAD_LIMIT}</span>}
-      <span>Crowns {hud.crowns}</span>
+      <span>{countLabel(hud.crowns, "Crown")}</span>
       {sets.map(([k, b]) => (
         <span key={k} className="vm-setbonus">{b.name}: {b.text}</span>
       ))}
@@ -1072,7 +1072,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
               {SLOTS.map(([slot, label]) => {
                 const it = slot === "main" ? main : worn(slot);
                 return (
-                  <button key={slot} className={`vm-gslot ${it && sel === it.uid ? "on" : ""}`} onClick={() => it && (setSel(it.uid), setTab("bag"))} title={it ? `${label}: ${it.name}` : label}>
+                  <button key={slot} className={`vm-gslot ${it && sel === it.uid ? "on" : ""}`} disabled={!it} aria-pressed={!!it && sel === it.uid} aria-label={`${label}: ${it ? it.name : slot === "main" ? "Fists" : "Empty"}`} onClick={() => it && (setSel(it.uid), setTab("bag"))} title={it ? `${label}: ${it.name}` : label}>
                     <label>{label}</label>
                     {it ? <ItemIcon id={it.id} size={36} /> : slot === "main" ? <ItemIcon id="wpn_fists" size={36} /> : <div className="vm-empty" />}
                     <span>{it ? it.name : slot === "main" ? "Fists" : "Empty"}</span>

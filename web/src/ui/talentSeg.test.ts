@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 test("technique and talent buttons announce focus state and learn action", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.ok(src.includes("aria-pressed={t.focused}"), "technique focus state not announced");
-  assert.ok(src.includes("aria-label={`${t.focused ? \"Take\" : \"Put\"} ${t.name} ${t.focused ? \"out of\" : \"in\"} focus`}"), "technique label does not name action");
+  assert.ok(src.includes(": `${t.focused ? \"Take\" : \"Put\"} ${t.name} ${t.focused ? \"out of\" : \"in\"} focus`}"), "technique label does not name action");
   assert.ok(src.includes(": `Learn ${d.name}, rank ${d.rank} of ${d.max}`}"), "talent label does not name learn action and rank");
 });
 
@@ -26,4 +26,12 @@ test("talent button label matches disabled state", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.ok(src.includes('d.rank >= d.max ? `${d.name}, rank ${d.rank} of ${d.max}, maxed`'), "maxed talent still announces Learn");
   assert.ok(src.includes('tal.free <= 0 ? `Learn ${d.name}, rank ${d.rank} of ${d.max}, no points to spend`'), "talent with no points does not say so");
+});
+
+// A closed technique, or one blocked by full focus slots, still
+// announced "Put X in focus" while disabled.
+test("technique button label matches disabled state", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes('!t.open ? `${t.name}, closed. Needs: ${t.needs}`'), "closed technique still announces Put in focus");
+  assert.ok(src.includes('dis.used >= dis.slots ? `Put ${t.name} in focus, every slot is full`'), "slot-blocked technique does not say slots are full");
 });

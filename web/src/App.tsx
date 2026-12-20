@@ -1332,7 +1332,7 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
                       className={`vm-talent vm-technique ${t.focused ? "has" : ""} ${t.open ? "" : "locked"}`}
                       disabled={!t.open || (!t.focused && dis.used >= dis.slots)}
                       aria-pressed={t.focused}
-                      aria-label={`${t.focused ? "Take" : "Put"} ${t.name} ${t.focused ? "out of" : "in"} focus`}
+                      aria-label={!t.open ? `${t.name}, closed. Needs: ${t.needs}` : !t.focused && dis.used >= dis.slots ? `Put ${t.name} in focus, every slot is full` : `${t.focused ? "Take" : "Put"} ${t.name} ${t.focused ? "out of" : "in"} focus`}
                       onClick={() => api.focus(t.id)}
                     >
                       <b>

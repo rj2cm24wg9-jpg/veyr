@@ -1893,3 +1893,55 @@ describe("set-piece value ladder", () => {
     );
   });
 });
+
+// ---------------------------------------------------------------------------
+// 32. Recipe complexity: single-input and four-input recipes
+// ---------------------------------------------------------------------------
+
+describe("recipe complexity", () => {
+  it("single-input recipes only cook or refine, never make gear", () => {
+    // One ingredient in, one thing out is cooking or refining
+    // (bandage from fibre, planks/charcoal from wood). Gear always
+    // combines at least two distinct materials, so no weapon or
+    // armour piece can be mass-made from a single farmed resource.
+    const all = [...RECIPES, ...BASE_RECIPES];
+    const single = all.filter((r) => r.inputs.length === 1);
+    assert.ok(single.length > 0, "no single-input recipes");
+    for (const r of single) {
+      const out = PLAY_ITEMS[r.out];
+      assert.ok(
+        out.kind === "consumable" || out.kind === "mat",
+        `"${r.id}" single-input recipe makes ${out.kind} "${r.out}"`,
+      );
+    }
+    for (const r of all) {
+      const out = PLAY_ITEMS[r.out];
+      if (out.kind === "weapon" || out.kind === "armour") {
+        assert.ok(r.inputs.length >= 2, `"${r.id}" makes gear from one input`);
+      }
+      // Top-tier crafting is never trivial: tier-6+ outputs need at
+      // least two distinct inputs and three items in total.
+      if (out.tier >= 6) {
+        assert.ok(r.inputs.length >= 2, `"${r.id}" tier-${out.tier} from one input`);
+        const total = r.inputs.reduce((sum, i) => sum + i.n, 0);
+        assert.ok(total >= 3, `"${r.id}" tier-${out.tier} from only ${total} items`);
+      }
+    }
+  });
+
+  it("four-input recipes are exactly the two top staves and the hearth feast", () => {
+    // Section 24 capped recipes at four distinct inputs. Only three
+    // recipes use all four: the tier-6/7 staves (the most complex
+    // gear in the game) and the homestead hearth feast. A new
+    // four-input recipe is a deliberate complexity step, not drift.
+    const four = [...RECIPES, ...BASE_RECIPES]
+      .filter((r) => r.inputs.length === 4)
+      .map((r) => r.id)
+      .sort();
+    assert.deepEqual(four, [
+      "recipe_amethyst_staff",
+      "recipe_grave_staff",
+      "recipe_home_hearth_feast",
+    ]);
+  });
+});

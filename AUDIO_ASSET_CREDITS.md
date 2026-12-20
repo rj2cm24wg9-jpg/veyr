@@ -103,6 +103,34 @@ Every file here is **CC0 1.0**; the licence field of each pack's OpenGameArt pag
 | Interface Sounds 1.0 (Kenney) | CC0 on the OGA page and in the pack's License.txt; credit optional. Page: https://opengameart.org/content/interface-sounds |
 | Battle Theme A; Battle Theme B for RPG; Sinister Boss Appears! (cynicmusic) | CC0 in each OpenGameArt page's License(s) field, re-read at import (text and date per track in the table above and in `tools/audio02/cc0-music.lock.json`). Pages: https://opengameart.org/content/battle-theme-a, https://opengameart.org/content/battle-theme-b-for-rpg, https://opengameart.org/content/sinister-boss-appears |
 
+## UI, gathering and crafting effects
+
+| Delivery stem (.opus, .m4a) | Original | Creator | Licence and publisher |
+| --- | --- | --- | --- |
+| `audio/sfx/life_ui_click_1` | `click.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/life_ui_hover_1` | `tap.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/life_ui_open_1` | `menu-open.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/life_ui_close_1` | `menu-close.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/life_ui_error_1` | `error.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/life_ui_notify_1` | `notification.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/life_ui_trade_1` | `coin-bag.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/life_ui_equip_1` | `item-equip.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/life_ui_loot_1` | `gem.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/life_ui_quest_1` | `scroll.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/life_ui_quest_complete_1` | `quest-complete.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/life_ui_level_1` | `level-up.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/life_ui_codex_1` | `page-turn.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/life_gather_fish_1` | `splash.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/life_craft_cooking_1` | `campfire.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/life_craft_alchemy_1` | `potion.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/life_craft_success_1` | `confirm.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/life_gather_chop_1` | `0536.mp3` | Joseph Sardin | [CC0 1.0](https://bigsoundbank.com/sound-0536-ax-wood.html) |
+| `audio/sfx/life_gather_herb_1` | `1300.mp3` | Joseph Sardin | [CC0 1.0](https://bigsoundbank.com/sound-1300-broken-twigs-2.html) |
+| `audio/sfx/life_gather_fall_1` | `wood_falling_06.ogg` | rubberduck | [CC0 1.0](https://opengameart.org/content/100-cc0-metal-and-wood-sfx) |
+| `audio/sfx/life_craft_workbench_1` | `0005.mp3` | Joseph Sardin | [CC0 1.0](https://bigsoundbank.com/sound-0005-nail-hammer-1.html) |
+| `audio/sfx/life_craft_forge_1` | `3590.mp3` | Joseph Sardin | [CC0 1.0](https://bigsoundbank.com/sound-3590-anvil-2.html) |
+| `audio/sfx/life_gather_skin_1` | `handleSmallLeather2.ogg` | Kenney | [CC0 1.0](https://opengameart.org/sites/default/files/RPGsounds_Kenney.zip) |
+
 ## Sources considered and not used in this batch
 
 | Source | Why not |

@@ -2,6 +2,7 @@ import type { Music, ThemeId } from "./music";
 import { Soundtrack, type SoundtrackState } from "../../audio/player";
 import type { Scene } from "../../audio/manifest";
 import { Samples, type SfxId, type PlayOpts } from "../../audio/samples";
+import type { CraftAudioEvent, GatherAudioEvent, LifeSfxId, UiAudioEvent } from "../../audio/lifeAudio";
 import { SpatialAudio } from "../../audio/audio02/spatialAudio";
 import { FootstepDriver, type FootstepInput } from "../../audio/audio02/footsteps";
 import type { Vec3 } from "../../audio/audio02/types";
@@ -594,9 +595,32 @@ export class Audio {
     });
   }
   /** one strike on a resource node; each material has its own voice (gatherVoice) over the shared takes */
-  gather(kind: string, at?: At) {
+  gather(kind: string | GatherAudioEvent, at?: At) {
+    if (typeof kind !== "string") {
+      this.at(kind.at, () => {
+        switch (kind.type) {
+          case "wood-chop":
+            if (!this.lifeTake("life_gather_chop", 0.64)) this.tone(180, 0.11, "triangle", 0.27, { to: 120 });
+            break;
+          case "tree-fall":
+            if (!this.lifeTake("life_gather_fall", 0.7)) this.hiss(0.44, 450, 0.28, { type: "lowpass", to: 90 });
+            break;
+          case "herb-pick":
+            if (!this.lifeTake("life_gather_herb", 0.53)) this.hiss(0.17, 3200, 0.22, { to: 1800 });
+            break;
+          case "fish-catch":
+            if (!this.lifeTake("life_gather_fish", 0.6)) this.hiss(0.23, 1500, 0.22, { type: "bandpass", to: 550 });
+            break;
+          case "skin":
+            if (!this.lifeTake("life_gather_skin", 0.55)) this.hiss(0.21, 2200, 0.22, { to: 750 });
+            break;
+        }
+      });
+      return;
+    }
     this.at(at, () => {
       const v = gatherVoice(kind);
+      if (v.family === "wood" && this.lifeTake("life_gather_chop", v.vol)) return;
       if (this.rec1(v.id, v.vol, { rate: v.rate, spread: 0.1 })) {
         this.accent(v);
         return;
@@ -623,6 +647,7 @@ export class Audio {
   spent(kind: string, at?: At) {
     this.at(at, () => {
       const { main, thud } = spentVoice(kind);
+      if (main.family === "wood" && this.lifeTake("life_gather_fall", 0.7)) return;
       if (!this.rec1(main.id, main.vol, { rate: main.rate, spread: 0.06 })) {
         if (main.family === "fibre") this.hiss(0.4, 2200, 0.2, { to: 900 });
         else this.tone(main.family === "wood" ? 150 : 230, 0.18, "triangle", 0.25, { to: 80 });
@@ -634,21 +659,72 @@ export class Audio {
     });
   }
   pickup() {
+    if (this.lifeTake("life_ui_loot", 0.48)) return;
     if (this.rec1("pickup", 0.45)) return;
     this.tone(660, 0.14, "triangle", 0.14);
     this.tone(990, 0.2, "triangle", 0.11, { delay: 0.07 });
     this.tone(1980, 0.3, "sine", 0.04, { delay: 0.07 });
     this.hiss(0.05, 5000, 0.08);
   }
-  craft() {
+  craft(event?: CraftAudioEvent) {
+    if (event) {
+      this.at(event.at, () => {
+        if (event.type === "fail") {
+          this.ui({ type: "error" });
+          return;
+        }
+        if (event.type === "success") {
+          if (!this.lifeTake("life_craft_success", 0.55)) this.uiRise(523);
+          return;
+        }
+        const cue = {
+          workbench: "life_craft_workbench", forge: "life_craft_forge", anvil: "life_craft_forge",
+          alchemy: "life_craft_alchemy", tanning: "life_gather_skin", cooking: "life_craft_cooking",
+        } as const;
+        if (!this.lifeTake(cue[event.station], 0.62)) {
+          if (event.station === "forge" || event.station === "anvil") this.ring(650, 0.3, 0.08);
+          else if (event.station === "workbench") this.tone(200, 0.12, "triangle", 0.2, { to: 135 });
+          else this.hiss(0.19, 1450, 0.16, { to: 740 });
+        }
+      });
+      return;
+    }
+    if (this.lifeTake("life_craft_success", 0.55)) return;
     if (this.rec1("craft", 0.55, { spread: 0.03 })) return;
     for (let i = 0; i < 3; i++) this.ring(800 + i * 150, 0.3, 0.05, i * 0.12);
     this.tone(523, 0.4, "triangle", 0.15, { delay: 0.38 });
     this.tone(784, 0.5, "triangle", 0.12, { delay: 0.45 });
   }
-  ui() {
-    if (this.rec1("ui", 0.35, { spread: 0.1 })) return;
-    this.tone(880, 0.05, "triangle", 0.08);
+  ui(event?: UiAudioEvent) {
+    const type = event?.type ?? "click";
+    const cue = {
+      click: "life_ui_click", hover: "life_ui_hover", hotbar: "life_ui_hover",
+      open: "life_ui_open", "bag-open": "life_ui_open", close: "life_ui_close", "bag-close": "life_ui_close",
+      equip: "life_ui_equip", loot: "life_ui_loot", coin: "life_ui_trade", buy: "life_ui_trade", sell: "life_ui_trade",
+      "quest-accept": "life_ui_quest", "quest-complete": "life_ui_quest_complete",
+      "level-up": "life_ui_level", "mark-earned": "life_ui_level",
+      "codex-discovery": "life_ui_codex", error: "life_ui_error", notification: "life_ui_notify",
+    } as const;
+    const quiet = type === "hover" || type === "hotbar";
+    const rate = type === "bag-open" || type === "bag-close" || type === "sell" ? 0.9 : 1;
+    if (this.lifeTake(cue[type], quiet ? 0.3 : 0.46, rate)) return;
+    if (!event && this.rec1("ui", 0.35, { spread: 0.1 })) return;
+    if (type === "error" || type === "close" || type === "bag-close") {
+      this.tone(320, 0.1, "triangle", 0.12, { to: 210 });
+    } else if (quiet || type === "click") {
+      this.tone(quiet ? 690 : 880, 0.05, "triangle", quiet ? 0.05 : 0.08);
+    } else this.uiRise(type === "level-up" || type === "mark-earned" ? 590 : 440);
+  }
+
+  private uiRise(freq: number) {
+    this.tone(freq, 0.1, "triangle", 0.1);
+    this.tone(freq * 1.5, 0.16, "triangle", 0.09, { delay: 0.07 });
+  }
+
+  private lifeTake(id: LifeSfxId, gain: number, rate = 1) {
+    if (!this.enabled || !this.samples) return false;
+    this.samples.requestLife(id);
+    return this.rec1(id, gain, { rate, spread: 0 });
   }
   /** the game refuses an action (locked recipe, missing materials, pack full, the realm said no) */
   deny() {

@@ -3,17 +3,17 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import type { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
-import { ADV, ADV_HEIGHT, ModelActor, loadAdventurer, loadModel, poseAdventurer, type ModelTemplate } from "./models";
-import type { DisposeLater } from "./dispose";
-import { shade, type ClassicBody, type GobKey, type NpcPlan, type Prop } from "../play/npcplan";
-import { ff } from "../../ui/flags";
-import type { HumanLook } from "./rig";
-import { lowTier } from "./lowTier";
-import { mergeSkinnedParts } from "./partmerge";
-import { retargetClip } from "./retarget";
-import { clipGroundSpeed, gaitPick } from "./gait";
+import { ADV, ADV_HEIGHT, ModelActor, loadAdventurer, loadModel, poseAdventurer, type ModelTemplate } from "./models.ts";
+import type { DisposeLater } from "./dispose.ts";
+import { shade, type ClassicBody, type GobKey, type NpcPlan, type Prop } from "../play/npcplan.ts";
+import { ff } from "../../ui/flags.ts";
+import type { HumanLook } from "./rig.ts";
+import { lowTier } from "./lowTier.ts";
+import { mergeSkinnedParts } from "./partmerge.ts";
+import { retargetClip } from "./retarget.ts";
+import { clipGroundSpeed, gaitPick } from "./gait.ts";
 
-export { gaitPick } from "./gait";
+export { gaitPick } from "./gait.ts";
 
 /**
  * NPC dressing on the KayKit adventurer bodies (CC0). One body per person, a bare head swapped in for the hair

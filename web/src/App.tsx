@@ -864,7 +864,7 @@ function Party({ hud }: { hud: Hud }) {
       </div>
       {others.length === 0 && <div className="vm-party-empty">Alone here. Share code {o.code}.</div>}
       {others.map((p, i) => (
-        <div key={i} className={`vm-party-row ${p.dead ? "down" : ""} ${p.away ? "away" : ""}`}>
+        <div key={i} className={`vm-party-row ${p.dead ? "down" : ""} ${p.away ? "away" : ""}`} aria-label={`${p.name}, ${p.away ? "away" : p.dead ? "down" : p.zone}, health ${p.hp} of ${p.max}`}>
           <span>{p.name}</span>
           <small>{p.away ? "away" : p.dead ? "down" : p.zone}</small>
           <i>

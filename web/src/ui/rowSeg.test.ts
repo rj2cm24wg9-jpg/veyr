@@ -26,3 +26,11 @@ test("copy code button names the code it copies", () => {
     "copy code label does not name the code",
   );
 });
+
+test("party rows announce health, not just a bar", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(
+    src.includes('aria-label={`${p.name}, ${p.away ? "away" : p.dead ? "down" : p.zone}, health ${p.hp} of ${p.max}`}'),
+    "party row health is bar-only",
+  );
+});

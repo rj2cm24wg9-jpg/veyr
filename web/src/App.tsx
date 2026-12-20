@@ -706,7 +706,7 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
           </div>
           <Bar v={hud.hp} max={hud.maxHp} kind="hp" label="HP" aria="Health" />
           <Bar v={hud.stam} max={hud.maxStam} kind="stam" label="ST" aria="Stamina" />
-          <Bar v={hud.hunger} max={HUNGER_MAX} kind={`food ${hud.hungerState}`} label="FD" aria={`Hunger: ${HUNGER_LABEL[hud.hungerState]} (${hud.hunger}/${HUNGER_MAX})`} />
+          <Bar v={hud.hunger} max={HUNGER_MAX} kind={`food ${hud.hungerState}`} label="FD" aria={`Hunger: ${HUNGER_LABEL[hud.hungerState]}`} />
           {hud.ember && <Bar v={hud.mana} max={hud.maxMana} kind="mana" label="EM" aria="Ember" />}
           <div className="vm-xp-row" role="img" title={xpLabel(hud.xp, hud.xpLo, hud.xpHi).title} aria-label={xpLabel(hud.xp, hud.xpLo, hud.xpHi).title}>
             <span>XP</span>

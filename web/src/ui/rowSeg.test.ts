@@ -98,3 +98,16 @@ test("wake button key hint does not pollute its name", () => {
     "wake key hint is announced as part of the button name",
   );
 });
+
+// The hunger meter's label embeds its value ("Hunger: Hungry
+// (42/100)") while the meter also carries aria-valuenow, so the
+// number is announced twice. Health, stamina and ember beside it
+// name only and let the meter value speak; hunger keeps its state
+// word and drops the embedded count.
+test("hunger meter label does not embed its value", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(
+    src.includes('aria={`Hunger: ${HUNGER_LABEL[hud.hungerState]}`}'),
+    "hunger label still embeds the count the meter announces",
+  );
+});

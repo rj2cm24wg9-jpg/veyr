@@ -453,3 +453,74 @@ change. Item-reward power (Finlay's full armour set, Grave King's
 blade + pick) is outside this slice and may already be the real
 late-game reward; if so, crown rates above are the ceiling, not
 the target.
+
+## Slice 11 — Elite rewards curve vs HP (and vs bosses)
+
+Method: shipped anchors from web/src/game/play/mobs.ts (HP),
+data/progression.ts MOB_XP and data/world.ts MOB_LOOT (crowns are a
+guaranteed coin_crown roll for every elite below). Unlike bosses
+(slice 10: once per character per world), placed mobs respawn after
+150s (play/mobs.ts), so elite rewards price farming, not progression:
+the rate per HP must stay well under the boss rate, or the best XP in
+the game is standing next to one elite.
+
+| Elite | HP | XP | Crowns | XP/100 HP | Crowns/100 HP |
+|-------|----|----|--------|-----------|---------------|
+| Witch (Mire, 10-13) | 140 | 80 | 30 | 57 | 21 |
+| Warlord (Giant Forest, 1) | 300 | 120 | 60 | 40 | 20 |
+| Kennelmaster (Kennels, 7-10) | 420 | 220 | 80 | 52 | 19 |
+| Standard bearer (Wasteland) | 900 | 420 | 160 | 47 | 18 |
+| Grave confessor (Wasteland) | 1100 | 600 | 220 | 55 | 20 |
+
+Findings:
+- The shipped elite curve is flat where the boss curve climbs:
+  XP/100 HP 40-57 and crowns/100 HP 18-21 from zone 1 to the
+  Wasteland, against bosses at 105 -> 167 XP and 21 -> 40 crowns
+  (slice 10). That is correct for repeatable kills — an elite pays
+  roughly one third of a boss's XP rate and, late, half its crown
+  rate — and it should stay flat. Do not apply slice 10's era-rate
+  climb to elites.
+- Elites are not actually paid a premium over ordinary mobs per HP:
+  a redcap pays 50 XP / 28 crowns per 100 HP, a necromancer 58 XP
+  per 100 HP (150 XP, 260 HP), an undead knight 37 / 13. The elite
+  premium is in the absolute payout, the guaranteed crowns and the
+  item loot (steel, grave iron, last rites), not the rate. That is
+  healthy: farming ordinary packs stays competitive, elites are a
+  detour worth taking, neither dominates.
+- Farming ceiling to watch: at a 150s respawn plus kill time, a
+  grave confessor cycle is worth up to 600 XP / 220 crowns every
+  few minutes once a player out-gears the Wasteland. If late-game
+  crown sinks are thin (slice 10 flag), this repeatable 220 — not
+  the one-time boss crowns — is the inflation risk. Proposal if it
+  bites: diminishing guaranteed crowns on repeat elite kills within
+  a session, never an XP cut (XP farming is the point of an elite).
+- Warlord is the one rate outlier (40 XP/100 HP, the lowest elite):
+  deliberate for zone 1 teaching, keep. Witch at 57 is the ceiling
+  precedent; no new elite should exceed ~60 XP or ~22 crowns per
+  100 HP without a stated reason.
+
+Proposed rewards for the unshipped elites in slices 1-2, priced on
+the flat elite rate (XP ~0.45-0.55/HP, crowns ~0.19-0.21/HP, rounded,
+always below the zone's top elite and the nearest boss — rule 6):
+- Gloamspoke (~160 HP, Giant Forest): 75 XP / 30 crowns — above a
+  redcap (45/25), well below Warlord (120/60), so the forest's
+  second elite never out-pays its top elite.
+- Reedshank (~240 HP, Kingsroad): 115 XP / 45 crowns — below Cookie
+  (400/80) by a wide margin, above a bandit pack's rate for the
+  detour.
+- Cairnclasp (620 HP proposed, Wasteland): 300 XP / 125 crowns —
+  above undead knight (140/50), below standard bearer (420/160),
+  keeping the Wasteland order knight < Cairnclasp < bearer <
+  confessor in pay as in HP.
+
+Rule proposed for any future elite draft: XP = HP x 0.45-0.55 and
+guaranteed crowns = HP x 0.18-0.21, flat at every level; item loot
+priced separately. A draft above 0.60 XP/HP or 0.22 crowns/HP is a
+farm spot, not an elite, and needs Charlie's explicit say-so.
+
+Flags: proposal only — no shipped number, loot table, seed, DB or
+migration change. Side note from the same read: Game.ts's ELITES set
+(kennelmaster, horse, standard_bearer, grave_confessor, witch) does
+not include warlord, so whatever deeds/marks key off that set treat
+the Warlord as an ordinary mob; worth the owner's eye, not changed
+here.

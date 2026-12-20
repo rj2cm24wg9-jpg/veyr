@@ -1633,3 +1633,66 @@ describe("trinket jewellery", () => {
     }
   });
 });
+
+// ---------------------------------------------------------------------------
+// 29. Recipe input tiers, and armour price per defence
+// ---------------------------------------------------------------------------
+
+describe("recipe input tiers", () => {
+  it("no gear or material recipe consumes a higher-tier input than it makes", () => {
+    // A recipe that eats a tier-6 material to make tier-3 gear would
+    // strand the player: the input only drops where the output is
+    // already obsolete. Two named exceptions, both one tier over:
+    // the horn recurve's hound hide and the homestead brick's coal.
+    // Consumables are exempt — they are all tier 0 by design while
+    // their ingredients climb to tier 6 (pinned in section 17/25).
+    const exceptions = new Set(["recipe_horn_recurve", "recipe_home_brick"]);
+    for (const r of [...RECIPES, ...BASE_RECIPES]) {
+      const out = PLAY_ITEMS[r.out];
+      if (out.kind === "consumable") continue;
+      for (const input of r.inputs) {
+        const def = PLAY_ITEMS[input.id];
+        if (exceptions.has(r.id)) {
+          assert.ok(def.tier <= out.tier + 1, `"${r.id}" input "${input.id}" more than one tier over`);
+        } else {
+          assert.ok(
+            def.tier <= out.tier,
+            `"${r.id}" consumes tier-${def.tier} "${input.id}" to make tier-${out.tier} "${r.out}"`,
+          );
+        }
+      }
+    }
+  });
+});
+
+describe("armour price per defence", () => {
+  it("the cheapest town piece per defence gets dearer every tier, per slot", () => {
+    // Armour counterpart of the weapon ladder in section 28: within
+    // each body slot, even the best-value town piece at a tier costs
+    // more per point of defence than the best at the tier below, so
+    // no high-tier piece is priced like a low-tier one. Homestead
+    // pieces are excluded (home-made pricing, as in section 28) and
+    // soulbound pieces have no price to compare.
+    const town = Object.values(PLAY_ITEMS).filter(
+      (d) => d.kind === "armour" && !d.soulbound && d.defence > 0 && !d.id.includes("_home_"),
+    );
+    const slots = [...new Set(town.map((d) => d.slot))];
+    assert.ok(slots.length >= 6, `only ${slots.length} armour slots priced`);
+    for (const slot of slots) {
+      const tiers = [...new Set(town.filter((d) => d.slot === slot).map((d) => d.tier))].sort(
+        (a, b) => a - b,
+      );
+      let floor = 0;
+      for (const tier of tiers) {
+        const cheapest = Math.min(
+          ...town.filter((d) => d.slot === slot && d.tier === tier).map((d) => d.value / d.defence),
+        );
+        assert.ok(
+          cheapest > floor,
+          `${slot} tier ${tier} cheapest is ${cheapest.toFixed(2)} crowns/defence, not above ${floor.toFixed(2)}`,
+        );
+        floor = cheapest;
+      }
+    }
+  });
+});

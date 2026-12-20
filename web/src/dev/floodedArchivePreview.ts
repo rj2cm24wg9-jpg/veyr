@@ -168,6 +168,13 @@ function render(dt: number) {
     });
     tell.textContent = shown?.name ?? "";
   }
+  if (shown) {
+    const height = fight.walkway ? 0.19 : 0.046;
+    for (const { disk, edge } of warnings) {
+      disk.position.y = height;
+      edge.position.y = height + 0.003;
+    }
+  }
   meter("keeper").max = fight.max;
   meter("keeper").value = fight.hp;
   meter("reader").value = fight.playerHp;

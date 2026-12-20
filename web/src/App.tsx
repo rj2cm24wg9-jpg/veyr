@@ -767,7 +767,7 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
         {!hud.boss && <Minimap hud={hud} onOpen={() => api.map()} />}
       </div>
       {hud.tip && hud.mode === "play" && (
-        <div className="vm-tip" key={hud.tip.at}>
+        <div className="vm-tip" key={hud.tip.at} role="status">
           <b>Hint</b>
           {hud.tip.text}
         </div>
@@ -785,7 +785,7 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
         </div>
       )}
       {toast && hud.mode === "play" && (
-        <div className={hud.home?.building ? "vm-toast vm-build-toast" : "vm-toast"} key={hud.toastId}>
+        <div className={hud.home?.building ? "vm-toast vm-build-toast" : "vm-toast"} key={hud.toastId} role="status">
           {toast}
         </div>
       )}

@@ -41,3 +41,9 @@ test("labelled readouts carry a role so the label is announced", () => {
   assert.ok(src.includes('<div className="vm-xp-row" role="img"'), "xp row label has no role");
   assert.equal((src.match(/className="vm-crowns[^"]*" role="img"/g) ?? []).length, 3, "crown readouts lack role");
 });
+
+test("toast and hint tip are live regions", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes('<div className="vm-tip" key={hud.tip.at} role="status">'), "hint tip is not announced");
+  assert.ok(src.includes('key={hud.toastId} role="status">'), "toast is not announced");
+});

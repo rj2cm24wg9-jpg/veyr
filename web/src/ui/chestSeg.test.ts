@@ -53,3 +53,14 @@ test("homestead readout labels carry roles so they are announced", () => {
   assert.ok(src.includes('<div className="vm-settlement" role="img" aria-label={settlementLabel'), "settlement label has no role");
   assert.ok(src.includes('<span key={name} role="img" aria-label={costLabel'), "cost readout lacks role");
 });
+
+test("build pricing readout is a named group", () => {
+  const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
+  // The cost spans are labelled one by one, but the readout itself was
+  // an unlabelled div, so nothing tied them to the selected piece (or
+  // to salvage returns while removing).
+  assert.ok(
+    src.includes('role="group" aria-label={home.removing ? "Salvage returns" : `${BUILD[home.kind].name} cost`}'),
+    "pricing readout group is unlabelled",
+  );
+});

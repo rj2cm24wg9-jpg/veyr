@@ -57,7 +57,7 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
             <em key={n.label} className={n.have >= n.need ? "is-met" : ""}>{n.label} {Math.min(n.have, n.need)}/{n.need}</em>)}</span>}
         </div>
         {undiscoveredLabel(pieceKinds().length, home.known.length) && <small className="vm-build-help">{undiscoveredLabel(pieceKinds().length, home.known.length)}</small>}
-        <div className="vm-build-pricing" title={home.removing ? "Half of each material, rounded down" : "Available / needed"}>
+        <div className="vm-build-pricing" role="group" aria-label={home.removing ? "Salvage returns" : `${BUILD[home.kind].name} cost`} title={home.removing ? "Half of each material, rounded down" : "Available / needed"}>
           <strong>{home.removing ? "Salvage" : BUILD[home.kind].name}</strong>
           {home.cost.map(({ name, n, have }) => <span key={name} role="img" aria-label={costLabel(name, n, have, home.removing)} className={!home.removing && have < n ? "is-invalid" : ""}>{name} {home.removing ? `+${n}` : `${have}/${n}`}</span>)}
         </div>

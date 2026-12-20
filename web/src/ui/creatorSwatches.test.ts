@@ -63,3 +63,10 @@ test("creator confirm says why it is disabled", () => {
   // "Give your character a name" can never fire while disabled.
   assert.ok(src.includes('${busy ? ", working" : !name.trim() ? ", give your character a name first" : ""}'), "confirm label hides why it is disabled");
 });
+
+test("creator error is announced as an alert", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  // A failed confirm (e.g. online create rejected) drops the error in
+  // unannounced, like the WebGL failure did before it became an alert.
+  assert.ok(src.includes('<p className="vm-err" role="alert">{error || localErr}</p>'), "creator error appears unannounced");
+});

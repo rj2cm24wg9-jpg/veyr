@@ -513,7 +513,7 @@ function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "No class
             {busy ? "…" : confirm}
           </button>
         </div>
-        {(error || localErr) && <p className="vm-err">{error || localErr}</p>}
+        {(error || localErr) && <p className="vm-err" role="alert">{error || localErr}</p>}
       </div>
     </div>
   );

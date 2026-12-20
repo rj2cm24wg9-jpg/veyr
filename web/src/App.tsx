@@ -18,6 +18,7 @@ import { BAG_CATS, inBagCategory, type BagCat } from "./ui/bagCategory";
 import { Hotbar } from "./ui/Hotbar";
 import { hotbarKey } from "./ui/hotbarKey";
 import { countLabel } from "./ui/countLabel";
+import { xpLabel } from "./ui/xpLabel";
 import { bagItemLabel } from "./ui/bagItemLabel";
 import { ZoneLoading } from "./ui/ZoneLoading";
 import { Homestead } from "./ui/Homestead";
@@ -688,12 +689,12 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
           <Bar v={hud.stam} max={hud.maxStam} kind="stam" label="ST" />
           <Bar v={hud.hunger} max={HUNGER_MAX} kind={`food ${hud.hungerState}`} label="FD" aria={`Hunger: ${HUNGER_LABEL[hud.hungerState]} (${hud.hunger}/${HUNGER_MAX})`} />
           {hud.ember && <Bar v={hud.mana} max={hud.maxMana} kind="mana" label="EM" />}
-          <div className="vm-xp-row" title={`${hud.xp - hud.xpLo} / ${hud.xpHi - hud.xpLo} XP`}>
+          <div className="vm-xp-row" title={xpLabel(hud.xp, hud.xpLo, hud.xpHi).title} aria-label={xpLabel(hud.xp, hud.xpLo, hud.xpHi).title}>
             <span>XP</span>
             <div className="vm-xp">
               <i style={{ width: `${hud.xpHi > hud.xpLo ? Math.min(100, ((hud.xp - hud.xpLo) / (hud.xpHi - hud.xpLo)) * 100) : 100}%` }} />
             </div>
-            <span className="vm-xp-num">{hud.xp - hud.xpLo}/{hud.xpHi - hud.xpLo}</span>
+            <span className="vm-xp-num">{xpLabel(hud.xp, hud.xpLo, hud.xpHi).num}</span>
           </div>
           <div className="vm-weapon">
             <ItemIcon id={hud.weaponId} size={22} />

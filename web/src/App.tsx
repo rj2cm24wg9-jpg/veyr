@@ -328,6 +328,8 @@ function HudTextField() {
 }
 
 function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: React.ReactNode }) {
+  const muted = hud.muted;
+  const musicMuted = hud.musicMuted;
   return (
     <div className="vm-settings vm-scroll">
       {extra}
@@ -369,10 +371,10 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
       <div className="vm-field">
         <label>Sound</label>
         <div className="vm-seg" role="group" aria-label="Sound">
-          <button className={!hud.muted ? "on" : ""} aria-pressed={!hud.muted} onClick={() => api.setMuted(false)}>
+          <button className={!muted ? "on" : ""} aria-pressed={!muted} onClick={() => api.setMuted(false)}>
             On
           </button>
-          <button className={hud.muted ? "on" : ""} aria-pressed={hud.muted} onClick={() => api.setMuted(true)}>
+          <button className={muted ? "on" : ""} aria-pressed={muted} onClick={() => api.setMuted(true)}>
             Off
           </button>
         </div>
@@ -389,15 +391,15 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
         <div className="vm-vol">
           <span>Music</span>
           <div className="vm-seg" role="group" aria-label="Music">
-            <button className={!hud.musicMuted ? "on" : ""} aria-pressed={!hud.musicMuted} onClick={() => api.setMusicMuted(false)}>
+            <button className={!musicMuted ? "on" : ""} aria-pressed={!musicMuted} onClick={() => api.setMusicMuted(false)}>
               On
             </button>
-            <button className={hud.musicMuted ? "on" : ""} aria-pressed={hud.musicMuted} onClick={() => api.setMusicMuted(true)}>
+            <button className={musicMuted ? "on" : ""} aria-pressed={musicMuted} onClick={() => api.setMusicMuted(true)}>
               Off
             </button>
           </div>
         </div>
-        <p aria-live="polite">{hud.muted || hud.musicMuted || hud.vol.music === 0 ? "Music is off." : hud.nowPlaying ? `Now playing: ${hud.nowPlaying}.` : "Music starts with your first tap, click or key."}</p>
+        <p aria-live="polite">{muted || musicMuted || hud.vol.music === 0 ? "Music is off." : hud.nowPlaying ? `Now playing: ${hud.nowPlaying}.` : "Music starts with your first tap, click or key."}</p>
       </div>
       <HudTextField />
       <div className="vm-field">

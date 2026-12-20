@@ -27,3 +27,13 @@ test("reset to defaults disables when nothing is customised", () => {
   const src = readFileSync(new URL("./Bindings.tsx", import.meta.url), "utf8");
   assert.ok(src.includes("disabled={Object.keys(custom).length === 0}"), "reset-to-defaults enabled with no customs");
 });
+
+// Disabled with no custom bindings, the button still promised
+// "Reset to defaults" without saying why it cannot be used.
+test("reset to defaults says why it is disabled", () => {
+  const src = readFileSync(new URL("./Bindings.tsx", import.meta.url), "utf8");
+  assert.ok(
+    src.includes('aria-label={Object.keys(custom).length === 0 ? "Reset to defaults, no custom bindings" : "Reset to defaults"}'),
+    "disabled reset-to-defaults does not say why",
+  );
+});

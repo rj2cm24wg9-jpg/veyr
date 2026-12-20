@@ -57,7 +57,7 @@ export function Bindings() {
         </div>)}
     </fieldset>)}
     <p>Fixed shortcuts: 1–9 and 0 select hotbar slots, Esc pauses or closes, and R locks a target (or swaps weapons when enabled). Drag to look; the mouse wheel cycles slots or targets.</p>
-    <button type="button" className="vm-mbtn small" disabled={Object.keys(custom).length === 0} onClick={() => {
+    <button type="button" className="vm-mbtn small" disabled={Object.keys(custom).length === 0} aria-label={Object.keys(custom).length === 0 ? "Reset to defaults, no custom bindings" : "Reset to defaults"} onClick={() => {
       update({}); setEditing(null); setMessage("Default bindings restored.");
     }}>Reset to defaults</button>
     <p role="status">{message}</p>

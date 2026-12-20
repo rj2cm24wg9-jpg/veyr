@@ -1030,7 +1030,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                           <button key={i} type="button"
                             className={`vm-hot-pick-slot${s.id ? " is-filled" : ""}${assignedSlot === i ? " is-here" : ""}${s.kind === "consumable" ? " is-consumable" : ""}`}
                             disabled={!usable}
-                            aria-label={assignedSlot === i ? `Remove ${selected.name} from hotbar slot ${hotbarKey(i)}` : `Put ${selected.name} in hotbar slot ${hotbarKey(i)}${s.id ? ` (now ${s.name})` : ""}`}
+                            aria-label={(assignedSlot === i ? `Remove ${selected.name} from hotbar slot ${hotbarKey(i)}` : `Put ${selected.name} in hotbar slot ${hotbarKey(i)}${s.id ? ` (now ${s.name})` : ""}`) + `${usable ? "" : ", only weapons, tools and consumables go on the hotbar"}`}
                             title={assignedSlot === i ? "Tap again to remove" : s.id ? s.name : `Slot ${hotbarKey(i)}`}
                             onClick={() => (assignedSlot === i ? api.hotbarClear(i) : api.hotbarAssign(i, selected.id))}>
                             <span className="vm-hot-pick-key">{hotbarKey(i)}</span>

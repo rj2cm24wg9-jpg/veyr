@@ -42,3 +42,10 @@ test("disabled enchant Set button says materials are short", () => {
   // Set button can state that reason instead of promising the action.
   assert.ok(src.includes('${e.ok ? "" : ", not enough materials"}'), "enchant label hides why it is disabled");
 });
+
+test("hotbar assign slots say why they are disabled", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  // Slots disable when the item cannot go on the bar, but the label
+  // still promised "Put X in hotbar slot N"; the reason was a note below.
+  assert.ok(src.includes('${usable ? "" : ", only weapons, tools and consumables go on the hotbar"}'), "hotbar assign label hides why it is disabled");
+});

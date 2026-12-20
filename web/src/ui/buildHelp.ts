@@ -9,3 +9,10 @@ export function undiscoveredLabel(total: number, known: number): string {
 export function pieceLabel(name: string, cost: readonly (readonly [id: string, n: number])[], nameOf: (id: string) => string | undefined): string {
   return `${name}: ${cost.map(([id, n]) => `${n} ${nameOf(id) ?? id}`).join(", ")}`;
 }
+
+/** Settlement line label: met/unmet next-tier needs are otherwise colour-only (is-met class). */
+export function settlementLabel(name: string, nextName: string | null, needs: readonly { label: string; have: number; need: number }[]): string {
+  if (!nextName) return `${name}.`;
+  const parts = needs.map((n) => `${n.label} ${Math.min(n.have, n.need)}/${n.need}, ${n.have >= n.need ? "met" : "not met yet"}`);
+  return `${name}. Next: ${nextName}. ${parts.join(". ")}.`;
+}

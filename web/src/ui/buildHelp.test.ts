@@ -14,3 +14,13 @@ test("build picker label names the piece and its material cost", () => {
   assert.equal(pieceLabel("Doorway", [["mat_wood", 3], ["mat_stone", 2]], (id) => names[id]), "Doorway: 3 Wood, 2 Stone");
   assert.equal(pieceLabel("Wall", [["mat_wood", 4]], () => undefined), "Wall: 4 mat_wood");
 });
+
+import { settlementLabel } from "./buildHelp.ts";
+
+test("settlement next-tier label says which needs are met", () => {
+  assert.equal(
+    settlementLabel("Camp", "Village", [{ label: "Pieces", have: 12, need: 10 }, { label: "Stations", have: 1, need: 3 }]),
+    "Camp. Next: Village. Pieces 10/10, met. Stations 1/3, not met yet.",
+  );
+  assert.equal(settlementLabel("Town", null, []), "Town.");
+});

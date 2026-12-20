@@ -1,6 +1,6 @@
 import { Axe, Hammer, RotateCw, X } from "lucide-react";
 import { BUILD_GLYPHS } from "./homesteadGlyphs";
-import { pieceLabel, undiscoveredLabel } from "./buildHelp";
+import { pieceLabel, settlementLabel, undiscoveredLabel } from "./buildHelp";
 import { PLAY_ITEMS } from "../game/data/items";
 import type { GameApi, Hud } from "../game/Game";
 import { BUILD, pieceKinds } from "../game/systems/homestead";
@@ -51,7 +51,7 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
               onClick={() => api.build("select", kind)}><Glyph size={17} /><span>{BUILD[kind].name}</span></button>;
           })}
         </div>
-        <div className="vm-settlement" aria-label="Settlement" data-tier={home.settlement.tier}>
+        <div className="vm-settlement" aria-label={settlementLabel(home.settlement.name, home.settlement.next?.name ?? null, home.settlement.next?.needs ?? [])} data-tier={home.settlement.tier}>
           <strong>{home.settlement.name}</strong>
           {home.settlement.next && <span>Next: {home.settlement.next.name} · {home.settlement.next.needs.map((n) =>
             <em key={n.label} className={n.have >= n.need ? "is-met" : ""}>{n.label} {Math.min(n.have, n.need)}/{n.need}</em>)}</span>}

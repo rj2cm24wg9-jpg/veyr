@@ -46,7 +46,7 @@ export function Hotbar({ api, hud }: { api: GameApi; hud: Hud }) {
         </button>
       ))}
       {selectedSlot?.id && (
-        <div className="vm-hot-label" aria-hidden="true" style={{
+        <div className="vm-hot-label" role="status" style={{
           position: "absolute",
           left: "50%",
           transform: docked ? "translate(-50%, -50%)" : "translateX(-50%)",

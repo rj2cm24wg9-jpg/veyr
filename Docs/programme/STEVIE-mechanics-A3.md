@@ -1,0 +1,20 @@
+# Stevie #15 — Burger Land encounter
+
+Branch-only from `cb866a3fe6b39af73717a909012827a72ee5b993`. Charlie approved Stevie as the hardest and final boss; moving or gating his current encounter is a separate decision.
+
+## Authority, access and reward
+
+- `web/src/game/play/bosses/stevie.ts` configures the shared Finlay duel with Stevie's rig, flipper, dialogue and outgoing damage tuning. The Griddle remains at Burger Land's (0, 72); Tanic and Hearthfen are separate content. Neither the route nor quest state changes in this slice.
+- `web/src/game/Game.ts` already closes the shared Burger Land portal when the realm has no Stevie boss row. Retain the shipped solo route and ability to return through the bun arch. Do not apply `web/server/migrations/STEVIE-01.sql`; it is generated seed data for existing realms, including the zone, doors, boss and item definitions.
+- `BOSSES.stevie`, the regular seed and STEVIE-01 all set 900 HP. `vm_boss_hit` rejects an absent boss row, checks the member's position, prices and throttles hits, and mutates one realm HP pool. `vm_boss_reset` sizes that pool from the seeded boss and party lock. Preserve these values and paths rather than creating a client-only HP mismatch.
+- No item or payout change: Finlay's shared duel doesn't own the reward; Stevie's existing boss row grants Stevie's Flipper and two Greater Draughts, 1,100 XP and 250 crowns. The server's grant ledger remains authoritative.
+
+## Drive-first asset audit
+
+The shipped `web/public/models/shared_boss_stevie_a.glb` is derived from [Stevie.zip](https://drive.google.com/file/d/1X7pJvI7sM3plQHGd7akJI6IoPlw_i_1y/view), in Meshy stuff / Character Skins. `Docs/art/RIGHTS_STEVIE_01.md` records the owner-supplied Meshy CC BY 4.0 attribution in `CREDITS.md` and the KayKit Adventurers CC0 skeleton and clips baked in Blender. The rights record does not provide the original Meshy source page or author. Reuse the shipped rig without binary changes or new Blender work.
+
+## Decisions for Charlie
+
+1. **Proposal only:** once Stevie is gated as the finale, set solo/base HP to **3,200** (Grave King: 2,600), with the normal realm party multiplier. Decide how existing solo worlds and prior victories carry over before changing the seed or stored HP.
+2. Approve where the finale belongs and what unlocks it; the current Burger Land transition stays unchanged.
+3. Approve a separate rollout plan for STEVIE-01 and hosted parity before making Burger Land available to shared realms that lack it.

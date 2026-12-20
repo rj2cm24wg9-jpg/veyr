@@ -87,6 +87,7 @@ try {
   const gate = (await V("anchors")).gate;
   await V("teleport", gate.x, gate.z - 2, "over");
   await V("face", 0);
+  await h.settle(3);
   await V("interact");
   await waitBeat("interact", { object: "gate", type: "locked" });
   await waitFetch("/audio/sfx/ix_locked_1.opus");
@@ -100,6 +101,7 @@ try {
   await waitBeat("interact", { object: "portal", type: "ambience-leave" });
   await V("teleport", 1.5, -46, "over");
   await V("face", Math.PI);
+  await h.settle(3);
   await V("interact");
   await waitBeat("interact", { object: "portal", type: "travel" });
   await waitFetch("/audio/sfx/ix_portal_1.opus");

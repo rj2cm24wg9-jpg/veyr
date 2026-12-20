@@ -75,6 +75,9 @@ try {
 
   const recall = await length();
   await V("press", "bag");
+  await page.getByRole("button", { name: "Backpack", exact: true }).waitFor({ state: "visible" });
+  assert.ok(await h.click("^Backpack$"));
+  await page.getByRole("button", { name: "Home Stone · Recall", exact: true }).waitFor({ state: "visible", timeout: 45000 });
   assert.equal(await h.click("^Home Stone · Recall$"), true, "the enabled Home Stone button is visible");
   await waitBeat("realm", "waystone", undefined, recall);
   await page.waitForFunction(() => window.__veyr.state().mode === "play" && Math.abs(window.__veyr.state().x - 16) < 1);

@@ -770,3 +770,115 @@ describe("consumable heal and price", () => {
     }
   });
 });
+
+// ---------------------------------------------------------------------------
+// 18. Soulbound, value, rarity, element and the trinket slot
+// ---------------------------------------------------------------------------
+
+describe("soulbound and shop value", () => {
+  it("value 0 means soulbound, fists the one starting exception", () => {
+    // Selling pays 30% of value and the sell list hides anything under a
+    // crown, so a tradeable item priced 0 would be silently unsellable and
+    // a soulbound item priced above 0 would advertise a price it never pays.
+    for (const def of Object.values(PLAY_ITEMS)) {
+      if (def.id === "wpn_fists") {
+        assert.equal(def.value, 0, "fists gained a shop value");
+        assert.equal(def.soulbound, false, "fists became soulbound");
+        continue;
+      }
+      assert.equal(
+        def.value === 0,
+        def.soulbound,
+        `"${def.id}" value ${def.value} but soulbound ${def.soulbound}`,
+      );
+    }
+  });
+
+  it("legendary and unique gear and keys are soulbound; unique materials are boss drops", () => {
+    const bossDrops = new Set(["mat_boe_fang", "mat_bram_heartwood", "mat_king_marrow"]);
+    const seenDrops = new Set<string>();
+    for (const def of Object.values(PLAY_ITEMS)) {
+      if (def.rarity !== "legendary" && def.rarity !== "unique") continue;
+      if (def.kind === "mat") {
+        // The three boss materials stay tradeable and priced: they are
+        // spent on recipes, so soulbinding them would break crafting.
+        seenDrops.add(def.id);
+        assert.ok(bossDrops.has(def.id), `unique material "${def.id}" is not a named boss drop`);
+        assert.equal(def.soulbound, false, `boss drop "${def.id}" is soulbound`);
+        assert.ok(def.value > 0, `boss drop "${def.id}" has no shop value`);
+        assert.equal(def.stack, 5, `boss drop "${def.id}" stacks ${def.stack}, not 5`);
+        continue;
+      }
+      assert.equal(def.soulbound, true, `${def.rarity} ${def.kind} "${def.id}" can change hands`);
+    }
+    assert.deepEqual([...seenDrops].sort(), [...bossDrops].sort(), "boss-drop set drifted");
+  });
+
+  it("no common or uncommon item is soulbound", () => {
+    for (const def of Object.values(PLAY_ITEMS)) {
+      if (def.rarity === "common" || def.rarity === "uncommon") {
+        assert.equal(def.soulbound, false, `${def.rarity} "${def.id}" is soulbound`);
+      }
+    }
+  });
+});
+
+describe("fire element and passives", () => {
+  it("fire is exactly the weapons whose passive says they burn", () => {
+    for (const def of Object.values(PLAY_ITEMS)) {
+      const burns = /burn/i.test(def.passive ?? "");
+      assert.equal(
+        def.element === "fire",
+        burns,
+        `"${def.id}" element "${def.element}" but passive "${def.passive ?? ""}"`,
+      );
+      if (def.element !== "fire") continue;
+      assert.equal(def.kind, "weapon", `fire "${def.id}" is a ${def.kind}`);
+      assert.match(def.passive!, /cloth and wax/, `fire "${def.id}" passive omits its burn bonus`);
+      assert.ok(def.tier >= 5, `fire "${def.id}" is only tier ${def.tier}`);
+      assert.ok(
+        def.rarity === "rare" || def.rarity === "epic",
+        `fire "${def.id}" rarity "${def.rarity}"`,
+      );
+    }
+  });
+});
+
+describe("trinket slot and the coin", () => {
+  it("the trinket slot holds defending jewellery or the one passive bell", () => {
+    const jewellery = Object.values(PLAY_ITEMS)
+      .filter((d) => d.slot === "trinket" && d.kind === "armour")
+      .sort((a, b) => a.tier - b.tier);
+    assert.ok(jewellery.length > 0, "no trinket jewellery exists");
+    for (let i = 0; i < jewellery.length; i++) {
+      assert.ok(jewellery[i].defence > 0, `jewellery "${jewellery[i].id}" defends ${jewellery[i].defence}`);
+      if (i > 0) {
+        assert.ok(
+          jewellery[i].defence > jewellery[i - 1].defence,
+          `"${jewellery[i].id}" (tier ${jewellery[i].tier}) does not out-defend "${jewellery[i - 1].id}"`,
+        );
+      }
+    }
+    for (const def of Object.values(PLAY_ITEMS)) {
+      if (def.kind !== "trinket") continue;
+      // Kind trinket is the passive-only form: no defence, soulbound, and
+      // it must say what it does, since nothing else explains it in the bag.
+      assert.equal(def.slot, "trinket", `trinket "${def.id}" equips in "${def.slot}"`);
+      assert.equal(def.defence, 0, `trinket "${def.id}" also defends; that is jewellery (kind armour)`);
+      assert.equal(def.soulbound, true, `passive trinket "${def.id}" can change hands`);
+      assert.ok(def.passive, `passive trinket "${def.id}" carries no passive`);
+    }
+  });
+
+  it("crowns are the only coin: one stack, worth one, carrying no stats", () => {
+    const coins = Object.values(PLAY_ITEMS).filter((d) => d.kind === "coin");
+    assert.equal(coins.length, 1, `${coins.length} coin kinds exist`);
+    const crown = coins[0];
+    assert.equal(crown.id, "coin_crown");
+    assert.equal(crown.value, 1, "a crown is not worth one crown");
+    assert.equal(crown.stack, 99999, `crowns stack ${crown.stack}`);
+    assert.equal(crown.soulbound, false, "crowns are soulbound");
+    assert.equal(crown.slot, "none", "crowns equip somewhere");
+    assert.equal(crown.damage + crown.defence + crown.heal + crown.tier, 0, "crowns carry stats");
+  });
+});

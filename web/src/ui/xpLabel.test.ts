@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { xpLabel } from "./xpLabel.ts";
+import { xpFill, xpLabel } from "./xpLabel.ts";
 
 test("xp readout never divides by a zero span at the level cap", () => {
   assert.deepEqual(xpLabel(150, 100, 300), { num: "50/200", title: "50 / 200 XP" });
@@ -28,4 +28,16 @@ test("hud xp row computes xpLabel once", () => {
   assert.ok(src.includes('title={xp.title} aria-label={xp.title}'), "xp row title/label not from the single compute");
   assert.ok(src.includes('<span className="vm-xp-num">{xp.num}</span>'), "xp row num not from the single compute");
   assert.equal(src.match(/xpLabel\(hud\.xp, hud\.xpLo, hud\.xpHi\)/g)?.length, 2, "xpLabel still called per-attribute (const + bag stats only)");
+});
+
+// The XP bar clamped only the top end; xp below xpLo (stale save
+// thresholds) gave a negative width, which CSS drops, leaving the
+// block fill at auto = full. Bar clamps both ends; XP now does too.
+test("xp fill clamps both ends and fills at the cap", () => {
+  assert.equal(xpFill(150, 100, 300), 25);
+  assert.equal(xpFill(50, 100, 300), 0);
+  assert.equal(xpFill(400, 100, 300), 100);
+  assert.equal(xpFill(999999, 998765, 998765), 100);
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("width: `${xpFill(hud.xp, hud.xpLo, hud.xpHi)}%`"), "xp bar not using xpFill");
 });

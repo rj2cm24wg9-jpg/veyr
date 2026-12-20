@@ -22,7 +22,7 @@ import { Hotbar } from "./ui/Hotbar";
 import { hotbarKey } from "./ui/hotbarKey";
 import { countLabel } from "./ui/countLabel";
 import { zoneArt } from "./ui/zoneArt";
-import { xpLabel } from "./ui/xpLabel";
+import { xpFill, xpLabel } from "./ui/xpLabel";
 import { compassLabel } from "./ui/compassLabel";
 import { bagItemLabel } from "./ui/bagItemLabel";
 import { ZoneLoading } from "./ui/ZoneLoading";
@@ -731,7 +731,7 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
           <div className="vm-xp-row" role="img" title={xp.title} aria-label={xp.title}>
             <span>XP</span>
             <div className="vm-xp">
-              <i style={{ width: `${hud.xpHi > hud.xpLo ? Math.min(100, ((hud.xp - hud.xpLo) / (hud.xpHi - hud.xpLo)) * 100) : 100}%` }} />
+              <i style={{ width: `${xpFill(hud.xp, hud.xpLo, hud.xpHi)}%` }} />
             </div>
             <span className="vm-xp-num">{xp.num}</span>
           </div>

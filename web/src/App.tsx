@@ -436,7 +436,7 @@ function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "No class
           <label>Build</label>
           <div className="vm-seg" role="group" aria-label="Build">
             {BODY_NAMES.map((b, i) => (
-              <button key={b} className={look.body === i ? "on" : ""} aria-pressed={look.body === i} onClick={() => set({ body: i as 0 | 1 | 2 })}>
+              <button key={b} className={look.body === i ? "on" : ""} aria-pressed={look.body === i} onClick={() => set({ body: i as Look["body"] })}>
                 {b}
               </button>
             ))}
@@ -454,7 +454,7 @@ function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "No class
           <label>Hair</label>
           <div className="vm-seg" role="group" aria-label="Hair style">
             {STYLES.map((s, i) => (
-              <button key={s} className={look.hair === i ? "on" : ""} aria-pressed={look.hair === i} onClick={() => set({ hair: i as 0 | 1 | 2 | 3 })}>
+              <button key={s} className={look.hair === i ? "on" : ""} aria-pressed={look.hair === i} onClick={() => set({ hair: i as Look["hair"] })}>
                 {s}
               </button>
             ))}

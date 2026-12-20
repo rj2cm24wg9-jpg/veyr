@@ -47,3 +47,12 @@ test("creator default look is single-sourced as DEFAULT_LOOK", () => {
     "default look literal copied more than once in App");
   assert.ok(app.includes("useState<Look>({ ...DEFAULT_LOOK })"), "creator does not start from DEFAULT_LOOK");
 });
+
+test("creator index casts derive from the Look type, not copied unions", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  // body/hair casts copied Look's unions; widening Look in look.ts would
+  // leave the creator casting to the old, narrower union.
+  assert.ok(app.includes('i as Look["body"]'), "body cast still copies the union");
+  assert.ok(app.includes('i as Look["hair"]'), "hair cast still copies the union");
+  assert.ok(!app.includes("i as 0 | 1 | 2"), "copied body/hair union cast remains");
+});

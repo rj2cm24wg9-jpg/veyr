@@ -8,7 +8,7 @@ import { LOAD_LIMIT } from "./game/rules";
 import { HUNGER_MAX } from "./game/systems/hunger";
 import { RANK_NAMES } from "./game/data/marks";
 import { TALENT_LEVEL_CAP } from "./game/data/talents";
-import { BODY_NAMES, COATS as COAT_HEX, HAIRS as HAIR_HEX, SKINS as SKIN_HEX } from "./game/look";
+import { BODY_NAMES, COATS as COAT_HEX, HAIRS as HAIR_HEX, HAIR_STYLES, SKINS as SKIN_HEX } from "./game/look";
 import { Controls } from "./ui/Controls";
 import { Bindings } from "./ui/Bindings";
 import { HUD_TEXT_LABEL, HUD_TEXT_SIZES, hudText, setHudText, type HudTextSize } from "./ui/hudText";
@@ -33,7 +33,7 @@ const cssHex = (n: number) => `#${n.toString(16).padStart(6, "0")}`;
 const SKINS = SKIN_HEX.map(cssHex);
 const HAIRS = HAIR_HEX.map(cssHex);
 const COATS = COAT_HEX.map(cssHex);
-const STYLES = ["Tied", "Short", "Long", "Shaved"];
+const STYLES = HAIR_STYLES.map((s) => (s === "bald" ? "Shaved" : s[0].toUpperCase() + s.slice(1)));
 
 const STATION_NAME: Record<string, string> = STATION_NAMES;
 

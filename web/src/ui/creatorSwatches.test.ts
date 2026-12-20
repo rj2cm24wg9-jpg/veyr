@@ -30,3 +30,11 @@ test("creator hair and beard segments announce selection, name field is labelled
   assert.ok(app.includes('aria-label="Beard"'), "beard segment group is unlabelled");
   assert.ok(app.includes('aria-label="Character name"'), "name input has no accessible name");
 });
+
+test("creator hair style labels derive from HAIR_STYLES in look.ts", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  // App copied the style list as STYLES; adding/renaming a style in look.ts
+  // would leave the creator showing stale labels (or miss a style entirely).
+  assert.ok(app.includes("HAIR_STYLES"), "App does not derive hair styles from look.ts");
+  assert.ok(!/const STYLES = \["Tied"/.test(app), "App still hard-codes hair style labels");
+});

@@ -156,3 +156,20 @@ Delivery files are `web/public/audio/sfx/wild_*_1.{opus,m4a}`. Both encodings ar
 | `audio/sfx/combat_bow_impact_1` (.opus, .m4a) | `arrow-hit.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
 | `audio/sfx/combat_armour_impact_1` (.opus, .m4a) | `armor-hit.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
 | `audio/sfx/combat_low_health_1` (.opus, .m4a) | `warning.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+
+## Environmental interaction cues
+
+Both formats use the recordings listed below under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Exact Drive paths, IDs, source edits and details: [Interaction audio notes](Docs/audio/INTERACTION_AUDIO_NOTES.md).
+
+| Delivery stem | Original and creator |
+| --- | --- |
+| `audio/sfx/ix_door_open_1` | [3205.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s3205.html) |
+| `audio/sfx/ix_door_close_1` | [3211.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s3211.html) |
+| `audio/sfx/ix_gate_open_1` | [2357.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s2357.html) |
+| `audio/sfx/ix_gate_close_1` | [metal_close_01.ogg — rubberduck](https://opengameart.org/content/100-cc0-metal-and-wood-sfx) |
+| `audio/sfx/ix_chest_close_1` | [wood_close_01.ogg — rubberduck](https://opengameart.org/content/100-cc0-metal-and-wood-sfx) |
+| `audio/sfx/ix_locked_1` | [0378.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s0378.html) |
+| `audio/sfx/ix_lever_1` | [0191.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s0191.html) |
+| `audio/sfx/ix_chest_open_1` | [chest-open.wav — SpritePilot](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/ix_portal_1` | [portal.wav — SpritePilot](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/amb/ix_portal_bed` | [portal.wav — SpritePilot](https://spritepilot.com/free-game-assets/sound-effects) |

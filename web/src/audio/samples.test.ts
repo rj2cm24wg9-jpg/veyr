@@ -99,8 +99,8 @@ test("every take that is not an ElevenLabs original is credited and registered a
     const row = register.find((l) => l.startsWith(`${f},`));
     assert.ok(row, `${f} has no register row`);
     if (/ElevenLabs/.test(row!)) continue;
-    assert.ok(credits.includes(`\`audio/sfx/${f.replace(/\.(opus|m4a)$/, "")}\``), `${f} is not in AUDIO_ASSET_CREDITS.md`);
-    if (/^wild_boar_grunt_1\.(opus|m4a)$/.test(f)) {
+    assert.ok(credits.includes(`\`${f.replace(/\.(opus|m4a)$/, "")}\``), `${f} is not in AUDIO_ASSET_CREDITS.md`);
+    if (/^audio\/sfx\/wild_boar_grunt_1\.(opus|m4a)$/.test(f)) {
       assert.match(row, /,CC-BY-3\.0,Erdie,.*?,audio,confirmed,Docs\/audio\/CREATURE_AUDIO_NOTES\.md,/);
       assert.match(credits, /Pig grunt - Erdie\.ogg — Erdie.*creativecommons\.org\/licenses\/by\/3\.0/);
     } else {

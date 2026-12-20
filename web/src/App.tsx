@@ -688,12 +688,13 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
     const t = setTimeout(() => setToast(""), 3200);
     return () => clearTimeout(t);
   }, [toastId, toastText]);
+  const { place: placeName, placeSub, placeAt, placeBoss } = hud;
   useEffect(() => {
-    if (!hud.placeAt) return;
-    setTitle({ a: hud.place, b: hud.placeSub, at: hud.placeAt, boss: hud.placeBoss });
-    const t = setTimeout(() => setTitle(null), hud.placeBoss ? 3600 : 4200);
+    if (!placeAt) return;
+    setTitle({ a: placeName, b: placeSub, at: placeAt, boss: placeBoss });
+    const t = setTimeout(() => setTitle(null), placeBoss ? 3600 : 4200);
     return () => clearTimeout(t);
-  }, [hud.placeAt, hud.place, hud.placeSub, hud.placeBoss]);
+  }, [placeAt, placeName, placeSub, placeBoss]);
   const [hint, setHint] = useState(() => {
     try {
       return localStorage.getItem("veyrmarch.hint") !== "1";

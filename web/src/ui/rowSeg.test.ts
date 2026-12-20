@@ -140,11 +140,11 @@ test("vital bar computes its value and name once", () => {
 });
 
 // The minimap read hud.place three times per render (label gate,
-// label text, visible span); now one place const. The other two
-// hud.place reads are RegionTitle's title snapshot and its deps.
+// label text, visible span); now one place const, the only hud.place
+// read left (Play's title effect destructures its place fields).
 test("minimap resolves the place once", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
-  assert.equal([...src.matchAll(/\bhud\.place\b/g)].length, 3, "minimap still walks hud.place");
+  assert.equal([...src.matchAll(/\bhud\.place\b/g)].length, 1, "minimap still walks hud.place");
   assert.ok(src.includes("const place = hud.place;"), "place const missing");
   assert.ok(src.includes('<span className="vm-mini-place" aria-hidden="true">{place}</span>'), "place span does not read the shared const");
 });
@@ -240,4 +240,16 @@ test("play resolves toast text and id once", () => {
   assert.equal(src.split("hud.toast").length - 1, 0, "play still walks hud.toast");
   assert.ok(src.includes("const { toast: toastText, toastId } = hud;"), "toast fields not destructured once");
   assert.ok(src.includes("}, [toastId, toastText]);"), "toast effect deps do not read the shared consts");
+});
+
+// Play's region-title effect walked hud.placeAt three times (guard,
+// snapshot, deps), hud.placeBoss three times (snapshot, timeout,
+// deps) and hud.place/placeSub twice each; one destructure.
+test("play resolves region title fields once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.equal(src.split("hud.placeAt").length - 1, 0, "play still walks hud.placeAt");
+  assert.equal(src.split("hud.placeSub").length - 1, 0, "play still walks hud.placeSub");
+  assert.equal(src.split("hud.placeBoss").length - 1, 0, "play still walks hud.placeBoss");
+  assert.ok(src.includes("const { place: placeName, placeSub, placeAt, placeBoss } = hud;"), "title fields not destructured once");
+  assert.ok(src.includes("}, [placeAt, placeName, placeSub, placeBoss]);"), "title effect deps do not read the shared consts");
 });

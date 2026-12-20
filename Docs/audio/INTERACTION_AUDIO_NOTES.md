@@ -35,6 +35,10 @@ Drive folders 12 and 13 were consulted; no soundtrack was needed. Nine original 
 
 **724,032 bytes across 20 files**. 48 kHz mono; Opus 128 kbps and AAC-LC 160 kbps targets, both fed the same gain-matched PCM. One-shot gain targets the median of the loudest 50 ms from shipped CC0 UI/block takes, with a −2 dBFS input peak cap; the portal bed targets 8 dB lower. The 3.008 s portal bed uses a 250 ms overlap and 5 ms seam fades. Full decoded seam step vs interior 95th-percentile step: Opus 0.001122 vs 0.0020529; AAC 0.0000271 vs 0.0020564. These measurements do not replace an ear-check. Source hashes, excerpts, sizes and level measurements are in `tools/audio02/interaction.lock.json`.
 
+## Browser verification
+
+Run `node scripts/interaction-audio.mjs --url http://127.0.0.1:5173/ --out interaction-audio-out` from `web/` with Vite dev running. Low-tier Chromium exercised the five object families via the live game's typed bus. It verified title laziness, spatial culling and event deduplication, first-use synth, one fetch for each of ten cues, and the existing gate entry point's new priority. It checked portal loop routing to the existing ambience bus, explicit leave, cached re-entry and zone-change cleanup, with no page or console errors. Chromium used Opus; AAC was decoded offline. These calls exercise the audio endpoints directly, not the new gameplay producers.
+
 ## Ear-checks still owed
 
 - Check wood swing and latch timing, iron versus large gate weight, and the existing gate bell against the new recording.

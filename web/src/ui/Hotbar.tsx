@@ -32,7 +32,7 @@ export function Hotbar({ api, hud }: { api: GameApi; hud: Hud }) {
       {bar.slots.map((s, i) => {
         const k = hotbarKey(i);
         return (
-        <button key={i} type="button"
+        <button key={i} type="button" disabled={!s.id}
           className={`vm-hot-slot${s.selected ? " is-selected" : ""}${s.equipped ? " is-equipped" : ""}${!s.id ? " is-empty" : ""}${s.kind === "consumable" ? " is-consumable" : ""}`}
           aria-label={s.id ? `${s.name}${s.count > 1 ? ` ×${s.count}` : ""}${s.equipped ? ", equipped" : ""}${s.kind === "consumable" ? ", consumable" : ""} (slot ${k})${s.selected && s.kind === "consumable" ? " — press again to use" : ""}` : `Empty slot ${k}`}
           aria-pressed={s.selected} title={s.id ? s.name : `Slot ${k}`}

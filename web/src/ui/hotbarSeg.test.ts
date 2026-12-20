@@ -29,3 +29,10 @@ test("hotbar uses hotbarKey directly and resolves the selected slot once", () =>
   assert.equal(src.split("bar.selected").length - 1, 0, "selected still walked");
   assert.ok(src.includes("const k = hotbarKey(i);"), "slot key const missing");
 });
+
+// Empty slots were focusable buttons, but Game.hotbarSelect returns
+// early on an empty slot — a dead tab stop that promised selection.
+test("empty hotbar slots are disabled, filled slots are not", () => {
+  const src = readFileSync(new URL("./Hotbar.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("disabled={!s.id}"), "empty hotbar slot is still a focusable dead button");
+});

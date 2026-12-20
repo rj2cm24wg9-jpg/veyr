@@ -1,8 +1,9 @@
 import * as THREE from "three";
 import { tag } from "../engine/tag";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { watery, Batch, ChunkBatch, Scatter, bushGeo, flatten, type Cullable, fernGeo, flowerGeo, grassGeo, logGeo, mushroomGeo, prep, rockGeo, rootGeo, stumpGeo, tint, treeGeo, wheatGeo, type TreeKind } from "../engine/kit";
+import { watery, Batch, ChunkBatch, Scatter, bushGeo, flatten, type Cullable, fernGeo, flowerGeo, grassGeo, LOD_NEAR_LOW, logGeo, mushroomGeo, prep, rockGeo, rootGeo, stumpGeo, tint, treeGeo, wheatGeo, type TreeKind } from "../engine/kit";
 import type { Mats } from "../engine/materials";
+import { starterScatter } from "../engine/lowTier";
 import { distToPolyline, fbm, rng, smoothstep } from "../engine/noise";
 import { DOOR_H, buildTerrain, rawHeight, type Terrain } from "../engine/terrain";
 import { bannerTex, blockTex, glowTex, shaftTex, signTex, waterNormalTex } from "../engine/textures";
@@ -32,7 +33,7 @@ export type Overworld = {
   root: THREE.Group;
   terrain: Terrain;
   col: Colliders;
-  scatters: Cullable[];
+  cullStarterScatters: (x: number, z: number, distance: number, quality: string) => void;
   grass: Scatter[];
   nodes: NodeDef[];
   anchors: Record<string, THREE.Vector3>;
@@ -169,6 +170,16 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
   const farOf = new Map<THREE.BufferGeometry, THREE.BufferGeometry | null>([[mushG, null], [flowerG, null], ...rockGeos.map((g, i) => [g, rockGeo(i + 1, true, 0x8a847a, 1)] as const)]);
   const flat = (g: THREE.BufferGeometry, x: number, y: number, z: number, ry: number, sc: number, sy = sc) => clutter.add("flat", M.clutter, g, x, y, z, ry, sc, sy, false, undefined, farOf.get(g));
   scatters.push(fernSet);
+  const cullStarterScatters = (x: number, z: number, distance: number, quality: string) => {
+    const detail = starterScatter(quality, !!terrain.excavation);
+    forest.lodNear = clutter.lodNear = detail?.near ?? LOD_NEAR_LOW;
+    forest.cull(x, z, Math.min(distance, detail?.forest ?? forest.maxDist));
+    clutter.cull(x, z, Math.min(distance, detail?.clutter ?? clutter.maxDist));
+    fernSet.cull(x, z, Math.min(distance, detail?.fern ?? fernSet.maxDist));
+    for (const s of scatters) {
+      if (s !== forest && s !== clutter && s !== fernSet) s.cull(x, z, Math.min(distance, s.maxDist));
+    }
+  };
   const grassSets = [0, 1].map((i) => new Scatter([{ geo: grassGeo(i + 21, 14, 0.34), mat: M.grass }], 48, 55));
   // low, wide tufts that knit the taller clumps into one continuous sward
   const meadow = new Scatter([{ geo: grassGeo(29, 16, 0.2, 1.15), mat: M.grass }], 48, 45);
@@ -1081,7 +1092,7 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
   void glowTex;
   void smoothstep;
   return {
-    root, terrain, col, scatters, grass: grassSets, nodes, anchors,
+    root, terrain, col, cullStarterScatters, grass: grassSets, nodes, anchors,
     glows: ctx.glows, smoke: ctx.smoke, fires: ctx.fires, lamps: ctx.lamps,
     shafts, water, waterMat, decks, bell, gate: { doorL, doorR, seal, sealMat }, key, sails, banners, toyBlocks, hazeMats,
     inRiver, groundAt,

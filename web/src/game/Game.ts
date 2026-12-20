@@ -6610,7 +6610,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (!world) return;
     const d = quality === "low" ? 95 : quality === "medium" ? 150 : 200;
     const gd = quality === "low" ? 0 : quality === "medium" ? 40 : 60;
-    for (const s of world.scatters) s.cull(camera.position.x, camera.position.z, Math.min(s.maxDist, d));
+    world.cullStarterScatters(camera.position.x, camera.position.z, d, quality);
     cullGrass(gd);
     const zb = zones.get(P.zone);
     if (zb && P.zone !== "over") {

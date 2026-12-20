@@ -942,7 +942,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
   );
   return (
     <div className="vm-panel-screen">
-      <div className="vm-panel bag vm-game-menu">
+      <div className="vm-panel bag vm-game-menu" role="dialog" aria-modal="true" aria-label={tab === "craft" ? "Crafting" : tab === "gear" ? "Equipment" : "Backpack"}>
         <div className="vm-panel-head">
           <div className="vm-tabs vm-pack-tabs" role="group" aria-label="Backpack, crafting and journal">
             <button className={tab === "bag" ? "on" : ""} aria-pressed={tab === "bag"} onClick={() => setTab("bag")}>
@@ -1136,7 +1136,7 @@ function Shop({ api, hud }: { api: GameApi; hud: Hud }) {
   const [tab, setTab] = useState<"buy" | "sell">("buy");
   return (
     <div className="vm-panel-screen">
-      <div className="vm-panel bag">
+      <div className="vm-panel bag" role="dialog" aria-modal="true" aria-label={sh.name}>
         <div className="vm-panel-head">
           <div className="vm-tabs" role="group" aria-label="Buy or sell">
             <button className={tab === "buy" ? "on" : ""} aria-pressed={tab === "buy"} onClick={() => setTab("buy")}>

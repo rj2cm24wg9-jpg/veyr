@@ -17,3 +17,17 @@ test("settings and pause panels are named dialogs", () => {
     "pause panel is not a named dialog",
   );
 });
+
+// Same class: the backpack panel (whose name follows its tab) and
+// the shop panel (named for the shopkeeper, like its heading).
+test("backpack and shop panels are named dialogs", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(
+    src.includes('className="vm-panel bag vm-game-menu" role="dialog" aria-modal="true" aria-label={tab === "craft" ? "Crafting" : tab === "gear" ? "Equipment" : "Backpack"}'),
+    "backpack panel is not a named dialog",
+  );
+  assert.ok(
+    src.includes('<div className="vm-panel bag" role="dialog" aria-modal="true" aria-label={sh.name}>'),
+    "shop panel is not a named dialog",
+  );
+});

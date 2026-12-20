@@ -1,6 +1,7 @@
 import { Axe, Hammer, RotateCw, X } from "lucide-react";
 import { BUILD_GLYPHS } from "./homesteadGlyphs";
-import { undiscoveredLabel } from "./buildHelp";
+import { pieceLabel, undiscoveredLabel } from "./buildHelp";
+import { PLAY_ITEMS } from "../game/data/items";
 import type { GameApi, Hud } from "../game/Game";
 import { BUILD, pieceKinds } from "../game/systems/homestead";
 import { codes, keyLabel, type Binding } from "../game/bindings";
@@ -46,7 +47,7 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
         <div className="vm-build-picker" aria-label="Building pieces">
           {pieceKinds().filter((kind) => home.known.includes(kind) || kind === home.kind).map((kind) => {
             const Glyph = BUILD_GLYPHS[kind] ?? Hammer;
-            return <button key={kind} aria-label={BUILD[kind].name} aria-pressed={kind === home.kind && !home.removing}
+            return <button key={kind} aria-label={pieceLabel(BUILD[kind].name, BUILD[kind].cost, (id) => PLAY_ITEMS[id]?.name)} aria-pressed={kind === home.kind && !home.removing}
               onClick={() => api.build("select", kind)}><Glyph size={17} /><span>{BUILD[kind].name}</span></button>;
           })}
         </div>

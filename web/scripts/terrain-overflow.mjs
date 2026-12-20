@@ -10,20 +10,29 @@ const mobile = process.argv.includes("--mobile");
 const kind = mobile ? "mobile" : "desktop";
 const h = await open({
   url: arg("url", "http://127.0.0.1:4173/"),
-  width: mobile ? 740 : 960, height: mobile ? 390 : 540, touch: mobile,
-  quality: "low", query: "?bench=1", seed: 1, serviceWorkers: "block",
+  width: mobile ? 740 : 800, height: mobile ? 390 : 450, touch: mobile,
+  quality: "low", query: "?bench=1&fixed=1&hold=1&batchSteps=1", seed: 1, serviceWorkers: "block",
 });
 const { page, V } = h;
 const prompt = page.locator(".vm-prompt");
 const flint = () => V("nodes", "flint").then((nodes) => nodes.find((n) => n.id === "flint_0"));
 const count = (items, id) => items.reduce((sum, entry) => sum + (entry.startsWith(id + ":") ? Number(entry.split(":")[1]) : 0), 0);
 const press = async () => mobile ? prompt.tap({ timeout: 60000 }) : page.keyboard.press("KeyE");
-const ready = (label) => page.waitForFunction((s) => window.__veyr.prompt().startsWith(s), label, { timeout: 60000 });
+const step = (frames) => V("step", frames);
+async function until(label, check) {
+  for (let n = 0; n < 16; n++) {
+    if (await check()) return;
+    await step(8);
+  }
+  throw new Error(`${label}: ${await V("prompt")}`);
+}
+const ready = (label) => until(label, async () => (await V("prompt")).startsWith(label));
 const snap = (name) => page.screenshot({ path: join(out, `${kind}-${name}.png`), timeout: 90000 });
 
 try {
   console.log(`${kind}: entering Single Player`);
   await h.enter("Terrain Overflow");
+  console.log(`${kind}: entered Single Player`);
   await V("god", true);
   await V("setHour", 10);
   await V("give", "mat_stone", 40);
@@ -36,30 +45,27 @@ try {
   await V("teleport", start.x, start.z, "over");
   await V("face", 0, 0.29);
   await ready("Gather Flint");
+  await step(8);
   await press();
-  await page.waitForFunction(({ id, left }) => {
-    const v = window.__veyr;
-    return v.state().action === "none" && v.nodes("flint").some((n) => n.id === id && n.left === left - 1);
-  }, node, { timeout: 60000 });
+  await step(45);
+  await until("one flint yield spent and gather finished", async () => (await V("state")).action === "none" && (await flint()).left === node.left - 1);
   console.log(`${kind}: depleted one yield at 40 material units without changing inventory`);
   assert.deepEqual((await V("state")).items, before);
 
   await V("teleport", start.x + 1.5, start.z - 1.2, "over");
   await V("face", Math.atan2(-1.5, 1.2), 0.5);
   await ready("Pick up 1 × Flint");
+  await step(8);
   await snap("overflow-prompt");
   await press();
-  await page.waitForFunction((n) => {
-    const v = window.__veyr;
-    const flint = v.state().items.filter((s) => s.startsWith("mat_flint:")).reduce((sum, s) => sum + Number(s.split(":")[1]), 0);
-    return flint === n && !v.prompt().startsWith("Pick up");
-  }, count(before, "mat_flint") + 1, { timeout: 60000 });
+  await until("one flint credited and prompt cleared", async () =>
+    count((await V("state")).items, "mat_flint") === count(before, "mat_flint") + 1 && !(await V("prompt")).startsWith("Pick up"));
   const claimed = (await V("state")).items;
   assert.equal(count(claimed, "mat_stone"), 40);
   assert.equal(count(claimed, "mat_flint"), count(before, "mat_flint") + 1);
   if (mobile) assert.equal(await prompt.filter({ hasText: "Pick up 1 × Flint" }).count(), 0);
   else await page.keyboard.press("KeyE");
-  await h.settle(3);
+  await step(8);
   assert.deepEqual((await V("state")).items, claimed);
   assert.equal((await flint()).left, node.left - 1);
   await snap("claimed-once");

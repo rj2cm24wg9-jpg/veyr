@@ -132,7 +132,7 @@ try {
   assert.deepEqual((await state()).items, loaded);
   await V("teleport", next.x + 1.5, next.z - 3, "over");
   await V("face", Math.atan2(-1.5, 1.2), 0.5);
-  await step(3);
+  for (let i = 0; i < 12 && !(await V("prompt")).startsWith("Pick up 1 × Wood"); i++) await step(8);
   await visible(page.getByRole("button", { name: /Pick up 1 × Wood/ }));
   await snap("06-gather-overflow");
   await tapKey("KeyI");

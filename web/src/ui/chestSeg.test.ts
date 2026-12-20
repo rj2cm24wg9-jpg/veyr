@@ -10,3 +10,12 @@ test("chest withdraw announces the stored count", () => {
   assert.ok(!src.includes("aria-label={`Take ${name}`}"), "withdraw label still hides count");
   assert.ok(src.includes("aria-label={`Take ${name}, ${n} stored`}"), "withdraw label missing stored count");
 });
+
+test("place button names the piece and why it is disabled", () => {
+  const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
+  // "Place piece" never said which piece, and a disabled button still
+  // promised the action while the reason sat in the status line.
+  assert.ok(src.includes("`Place ${BUILD[home.kind].name}`"), "place label does not name the piece");
+  assert.ok(src.includes('home.busy ? ", busy"'), "place label hides busy state");
+  assert.ok(src.includes('home.status || "not ready"'), "place label hides invalid reason");
+});

@@ -10,7 +10,7 @@ const url = arg("url", "http://127.0.0.1:4173/");
 const wait = { timeout: 180_000, polling: 100 };
 for (const [width, height, touch] of [[1280, 720, false], [844, 390, true]]) {
   const tag = `${width}x${height}`;
-  const h = await open({ url, width, height, touch, seed: 14 });
+  const h = await open({ url, width, height, touch, seed: 14, serviceWorkers: "block" });
   try {
     const boss = () => h.V("bossState", id);
     const save = (phase) => out && h.page.screenshot({ path: join(out, `grave-king-${tag}-${phase}.png`), timeout: 120_000 });

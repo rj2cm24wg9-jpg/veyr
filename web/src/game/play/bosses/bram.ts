@@ -889,7 +889,8 @@ export class Bram implements Boss {
       case "tell":
         action = blow;
         at = split * ease(k);
-        this.decal?.show(1, this.x, this.y, this.z, this.yaw, this.comboI === this.comboN - 1 ? 3.4 : 3.1, k, { half: this.comboI === this.comboN - 1 ? 0.75 : 1.05, color: green });
+        // The cone decal points along local -Z; Bram swings toward +Z.
+        this.decal?.show(1, this.x, this.y, this.z, this.yaw + Math.PI, this.comboI === this.comboN - 1 ? 3.4 : 3.1, k, { half: this.comboI === this.comboN - 1 ? 0.75 : 1.05, color: green });
         break;
       case "swing":
         action = blow;

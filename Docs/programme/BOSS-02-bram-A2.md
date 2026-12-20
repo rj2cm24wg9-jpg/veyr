@@ -30,4 +30,12 @@ No import or Blender edit. Reused [KayKit barbarian](https://drive.google.com/op
 
 ## Verification
 
-Unit coverage drives the boss state machine, including defense metadata, a locked leap target, no overlapping major tell at enrage, one wave at each party size, puppet reconstruction and teardown. The browser driver uses existing hooks for positioning, a fixed simulation clock, a rematch and a test strike to reach phase two; it attempts an actual keyboard or touch dodge. This is not evidence of an unaided win or a hosted co-op run.
+On base `cb866a3`, Bram was defined and his factory was registered, but the desktop rematch check failed with `AssertionError [ERR_ASSERTION]: Bram is loaded` at `web/scripts/bram-fight.mjs:39:10`. Boot had already registered the overworld, so `ensureZone("over")` returned before reaching the lazy-zone boss creation loop. Boot now calls the same boss creation helper after registering the overworld; the helper retains the existing saved death state, runner/puppet handling, and shared max-HP initialization.
+
+The first working browser captures also exposed a reversed maul cone. The decal's local forward axis is opposite the melee hit test's; Bram now rotates only his maul cone to match the swing, without changing the shared decal code.
+
+Unit coverage drives the boss state machine, including defense metadata, a locked leap target, no overlapping major tell at enrage, one wave at each party size, puppet reconstruction and teardown. TypeScript passed; focused boss suites passed **34/34**, RPC boss-grant checks **13/13**, and the full web suite **1922/1922**. Seed regeneration produced no server diff.
+
+The browser driver uses existing hooks for positioning, a fixed simulation clock, a rematch and a test strike to reach phase two. The rematch uses existing rematch HP scaling rather than the normal 600-HP solo fight. The desktop keyboard and mobile Dodge button each started a real roll before the invulnerability hook was enabled for the remaining captures. This is not evidence of an unaided win or a hosted co-op run.
+
+Both profiles completed without browser errors. Inspected local evidence: desktop opening, follow-up, charge and leap tells in `/home/ubuntu/a2/bram/release/`; mobile tells and wave in `/home/ubuntu/a2/bram/final/`. For the desktop wave, use the earlier `/home/ubuntu/a2/bram/desktop-phase-two-wave.png`: the spawned goblin is visible on the left, though the shrine partly obscures Bram. The final desktop framing was more obstructed. The earlier capture predates the maul-cone correction, which did not change the wave.

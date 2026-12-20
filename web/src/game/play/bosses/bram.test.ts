@@ -253,6 +253,9 @@ test("Bram telegraphs the opening and follow-up swings, and their hits still off
   }
   assert.equal(w.bram.st, "tell");
   assert.equal(w.bram.dur, 0.8);
+  const cone = w.calls.find((c) => c.kind === "decal" && c.shape === 1);
+  assert.ok(cone && typeof cone.yaw === "number");
+  assert.ok(Math.cos(cone.yaw - w.bram.yaw) < -0.999, "the decal's -Z axis faces the swing");
   assert.equal(w.calls.filter((c) => c.kind === "hurt").length, 0);
   for (let i = 0; i < 60 && w.bram.comboI === 0; i++) step(w, 1, 0.025);
   assert.equal(w.bram.st, "tell");

@@ -1696,3 +1696,93 @@ describe("armour price per defence", () => {
     }
   });
 });
+
+// ---------------------------------------------------------------------------
+// 30. Modifier text vs numbers, and recipe level gates
+// ---------------------------------------------------------------------------
+
+describe("modifier text vs numbers", () => {
+  it("every percent in a modifier's text is its real number", () => {
+    // The text is what the player reads at the forge; the fractions
+    // are what combat applies. A drift between them (text edited,
+    // number not, or vice versa) mis-sells the reforge. Stamina
+    // wording must also match the sign: positive stam costs more,
+    // negative costs less.
+    for (const m of Object.values(MODIFIERS)) {
+      if (m.dmg !== undefined) {
+        assert.ok(m.dmg > 0, `"${m.id}" damage modifier is not a bonus`);
+        assert.ok(
+          m.text.includes(`+${Math.round(m.dmg * 100)}% damage`),
+          `"${m.id}" text "${m.text}" does not state +${Math.round(m.dmg * 100)}% damage`,
+        );
+      }
+      if (m.stam !== undefined) {
+        const pct = Math.round(Math.abs(m.stam) * 100);
+        const phrase = m.stam > 0 ? `${pct}% more stamina` : `${pct}% less stamina`;
+        assert.ok(m.text.includes(phrase), `"${m.id}" text "${m.text}" does not state "${phrase}"`);
+      }
+      if (m.def !== undefined) {
+        assert.ok(m.def > 0, `"${m.id}" defence modifier is not a bonus`);
+        assert.ok(
+          m.text.includes(`+${m.def} defence`),
+          `"${m.id}" text "${m.text}" does not state +${m.def} defence`,
+        );
+      }
+      if (m.regen !== undefined) {
+        assert.ok(m.regen > 0, `"${m.id}" regen modifier is not a bonus`);
+        assert.ok(
+          m.text.includes(`${Math.round(m.regen * 100)}% faster`),
+          `"${m.id}" text "${m.text}" does not state ${Math.round(m.regen * 100)}% faster`,
+        );
+      }
+      assert.ok(
+        m.dmg !== undefined || m.stam !== undefined || m.def !== undefined || m.regen !== undefined,
+        `"${m.id}" modifies nothing`,
+      );
+    }
+  });
+
+  it("modifiers apply to weapons or armour only, suffixes named as suffixes", () => {
+    for (const m of Object.values(MODIFIERS)) {
+      assert.ok(m.on === "weapon" || m.on === "armour", `"${m.id}" applies to "${m.on}"`);
+      if (m.suffix) {
+        assert.ok(m.name.startsWith("of "), `suffix modifier "${m.id}" named "${m.name}"`);
+      } else {
+        assert.ok(!m.name.startsWith("of "), `prefix modifier "${m.id}" named "${m.name}"`);
+      }
+      // Defence/regen belong on armour, damage on weapons: a damage
+      // modifier rolled onto armour (or defence onto a weapon) would
+      // be a dead reforge.
+      if (m.dmg !== undefined) assert.equal(m.on, "weapon", `"${m.id}" damage on ${m.on}`);
+      if (m.def !== undefined || m.regen !== undefined) {
+        assert.equal(m.on, "armour", `"${m.id}" defence/regen on ${m.on}`);
+      }
+    }
+  });
+});
+
+describe("recipe level gates", () => {
+  it("every tier-5+ recipe is level-gated, and the gate floor climbs", () => {
+    // Low-tier recipes may be open from the start, but from tier 5
+    // every recipe carries a level gate, and the lowest gate rises
+    // with output tier — endgame gear cannot be crafted by a fresh
+    // character who was handed the materials.
+    const all = [...RECIPES, ...BASE_RECIPES];
+    let floor = 0;
+    for (let tier = 5; tier <= 7; tier++) {
+      const atTier = all.filter((r) => PLAY_ITEMS[r.out].tier === tier);
+      assert.ok(atTier.length > 0, `no recipes making tier-${tier} items`);
+      for (const r of atTier) {
+        assert.ok(r.level !== undefined, `"${r.id}" makes tier-${tier} "${r.out}" with no level gate`);
+      }
+      const lowest = Math.min(...atTier.map((r) => r.level ?? 0));
+      assert.ok(lowest > floor, `tier-${tier} lowest gate ${lowest} not above ${floor}`);
+      floor = lowest;
+    }
+    for (const r of all) {
+      if (r.level !== undefined) {
+        assert.ok(r.level >= 2 && r.level <= 15, `"${r.id}" gate level ${r.level} outside 2-15`);
+      }
+    }
+  });
+});

@@ -1,0 +1,44 @@
+# Elite / boss balance proposals — Muse coding lane B (20 Dec 2026)
+
+Proposal only. No DB, seed or migration. Identities, art and rewards are Charlie's.
+Branch-only while PR slots are occupied; nothing here changes shipped numbers.
+
+Yardstick (main): bosses Cookie 380 / Bram 600 / Boe 720 / Finlay 1500 /
+Grave King 2600 solo HP, party scale 0.60–0.65 per extra fighter (x2.8–2.95 at
+four), pressure damage 14–30, minimum pressure tell 1.2s. Shipped elite
+precedent: Warlord 300 HP, 20/26 damage, weaker than Kennelmaster (420).
+Player max HP is 100 + 9/level (235 at level 16, the Wasteland entry level).
+
+## Slice 1 — Cairnclasp, the Counterweight (devin-b2-elite-cairnclasp @34c2ed0)
+
+As proposed on its branch: 172 HP, party scale 0.32 (172/227/282/337 at
+1–4 fighters), Winch Pull 24 damage / 1.62s tell, Hauler Cut 16 / 1.08s,
+phase 2 at 55% HP, enrage (x1.3 damage, x1.22 speed) at 20% HP or 75s,
+arena in the southeastern Undead Wasteland (zone level 16, after Finlay,
+before the Grave King).
+
+Finding: severely undertuned for its zone. 172 HP is below an ordinary
+zombie (210) and necromancer (260), barely above a skeleton (150), and is
+11% of Finlay / 7% of the Grave King. Its 24/16 damage is below a skeleton's
+26/28 and far below the zone's undead knight (380 HP, 42/34), standard
+bearer (900 HP, 48/40) and grave confessor (1100 HP, 46/38). Even enraged
+(31/21) it hits softer than ordinary Wasteland mobs. The test asserting its
+4-fighter HP sits below every boss's solo HP locks in the undertuning.
+
+What is right: party scale 0.32 is exactly the elite band (below boss
+0.60–0.65, so co-op elites stay the shorter fight), both tells are generous
+and readable, and the phase/enrage triggers are clean.
+
+Proposal (numbers only, identity unchanged):
+- HP 172 -> 620: above undead knight (380), below standard bearer (900) and
+  grave confessor (1100), 41% of Finlay, 24% of Grave King. At party scale
+  0.32 that is 620/818/1017/1215 — a real co-op fight that still ends well
+  before a boss does.
+- Winch Pull 24 -> 38 (enraged 49, matching standard bearer's 48 plant, on a
+  much longer 1.62s tell with a jam counter). Hauler Cut 16 -> 28 (enraged
+  36, in line with undead knight sweep 34).
+- Keep tells, phase threshold, party scale. Consider enrage timer 75s -> 90s
+  at the higher HP so the timer is a soft anti-stall, not the usual trigger.
+- Update the branch test band: assert solo HP between undead knight and
+  standard bearer, and 4-fighter HP below Finlay's 4-fighter pool (4425),
+  instead of below every boss's solo HP.

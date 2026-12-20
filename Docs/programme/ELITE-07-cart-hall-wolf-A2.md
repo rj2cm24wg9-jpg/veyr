@@ -14,6 +14,6 @@ Branch-only **PROPOSAL**, pending Charlie’s approval. Main treats black wolves
 
 ## PROPOSAL — local verification
 
-From `web/`, run `node scripts/cart-hall-wolf-elite.mjs --url <built-preview-url> --out <evidence-directory>` and repeat with `--mobile`. The fixture checks the original Cart Hall spawn, then uses debug placement, isolation, damage setup, and frame stepping. Actual keyboard or touch inputs parry and block the first-phase pounce and dodge the longer second-phase pounce. The captures hide the tutorial tip only. The orange and blue cues were distinguishable, but camera framing and overlays prevented an unobstructed view of both complete tells. Visual verification remains open.
+From `web/`, run `node scripts/cart-hall-wolf-elite.mjs --url <built-preview-url> --out <evidence-directory>` and repeat with `--mobile`. The fixture checks the original Cart Hall spawn before isolating the wolf and lining up the pounces along the chamber’s open axis. Actual keyboard or touch inputs parry and block the first-phase pounce and dodge the longer second-phase pounce. The captures use an overhead camera and hide only transient tips, toasts, interaction prompts, and location banners. These capture settings do not change the normal gameplay camera or HUD.
 
 This is a local Single Player fixture, not an unaided campaign clear, hosted co-op check, or live deployment.

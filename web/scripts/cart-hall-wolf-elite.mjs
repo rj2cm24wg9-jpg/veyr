@@ -18,13 +18,18 @@ const { page, V } = h;
 const step = (frames) => V("step", frames);
 const mob = async (key = "mn2") => (await V("zoneMobs", "mine")).find((m) => m.key === key);
 const mark = async (id) => (await V("progress")).marks.find((m) => m.id === id).have;
-const shot = (name) => page.screenshot({
-  path: join(out, `${device}-${name}.png`), timeout: 90000,
-  style: ".vm-tip { visibility: hidden }",
-});
+async function shot(name, wolf) {
+  await V("captureOverhead", wolf.x, wolf.z + 2.6, touch ? -0.075 : 0, touch ? 0.115 : 0);
+  await page.screenshot({
+    path: join(out, `${device}-${name}.png`), timeout: 90000,
+    style: ".vm-tip, .vm-toast, .vm-prompt, .vm-place { visibility: hidden }",
+  });
+  console.log(`${device}: ${name} at (${(wolf.x - OX.mine).toFixed(2)}, ${wolf.z.toFixed(2)})`);
+}
 const cdp = touch ? await h.ctx.newCDPSession(page) : null;
 const facing = Math.PI;
 const face = (body = facing) => V("face", facing + 0.7, 0.65, body);
+const hallAxis = { x: OX.mine + 7, z: 42.7 };
 
 async function withInput(key, action) {
   if (cdp) {
@@ -47,12 +52,18 @@ async function place(wolf, distance) {
   await V("teleport", wolf.x, wolf.z + distance, "mine");
 }
 
-async function untilTell() {
+async function placeOnHallAxis(key) {
+  await place(hallAxis, 3.6);
+  assert.equal(await V("fixtureMobPosition", key, hallAxis.x, hallAxis.z), true);
+}
+
+async function untilTell(onAxis = false) {
   for (let frame = 0; frame <= 330; frame += 3) {
     const wolf = await mob();
     if (wolf.st === "tell") return wolf;
     if (frame < 330) {
-      await place(wolf, 3.6);
+      if (onAxis) await placeOnHallAxis(wolf.key);
+      else await place(wolf, 3.6);
       await step(3);
     }
   }
@@ -71,11 +82,10 @@ try {
     assert.equal((await mob(key)).alive, false, `isolate the Cart Hall wolf from ${key}`);
   }
   await V("camDistance", touch ? 6.2 : 5.8);
-
-  const opening = await untilTell();
+  const opening = await untilTell(true);
   await step(25);
   assert.equal((await mob()).st, "tell", "the original 0.55 s pounce is still winding up");
-  await shot("phase-one-pounce");
+  await shot("phase-one-pounce", opening);
   const hp = (await V("state")).hp;
   const parries = await mark("hand");
   await withInput("KeyF", async () => {
@@ -102,15 +112,15 @@ try {
   console.log(`${device}: real ${touch ? "touch" : "KeyF"} block registered`);
   await step(28);
   assert.equal((await mob()).st, "recover", "set the phase between attacks");
-  await place(await mob(), 3.6);
+  await placeOnHallAxis(spawn.key);
   await V("heal");
   assert.equal((await V("hitMob", "blackwolf", 41)).dealt, 41);
   assert.equal((await mob()).hp, 39);
 
-  const proposed = await untilTell();
+  const proposed = await untilTell(true);
   await step(44);
   assert.equal((await mob()).st, "tell", "the blue pounce winds up past the original impact");
-  await shot("phase-two-pounce");
+  await shot("phase-two-pounce", proposed);
   await step(5);
   assert.equal((await mob()).st, "tell", "the blue pounce is still winding up before 0.90 s");
   const dodges = await mark("step");

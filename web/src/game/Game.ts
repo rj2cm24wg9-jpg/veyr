@@ -9403,6 +9403,35 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     Object.assign(window.__veyr!, {
       geometriesDrawn: () => passCounter.geometriesDrawn(),
       arrive: () => void (benchGate = BENCH && FREEZE ? 40 : 0),
+      fixtureMobPosition: (key: string, x: number, z: number) => {
+        if (!HOLD || !soloSession() || zoneAt(x) !== P.zone || blockedAt(x, z)) return false;
+        const m = mobByKey.get(key);
+        if (!m?.alive || m.zone !== P.zone) return false;
+        m.x = x;
+        m.z = z;
+        return true;
+      },
+      captureOverhead: (x: number, z: number, horizontalOffset = 0, verticalOffset = 0) => {
+        if (!HOLD || !soloSession()) return;
+        const saved = camera.clone();
+        const floor = groundAt(x, z);
+        const ceiling = zones.get(P.zone)?.ceiling?.(x, z) ?? Infinity;
+        camera.position.set(x - 0.45, Math.min(floor + 4.9, ceiling), z);
+        camera.up.set(1, 0, 0);
+        camera.lookAt(x, floor, z);
+        camera.fov = 77;
+        if (horizontalOffset || verticalOffset) {
+          const w = canvas.clientWidth, h = canvas.clientHeight;
+          camera.setViewOffset(w, h, w * horizontalOffset, h * verticalOffset, w, h);
+        }
+        camera.updateProjectionMatrix();
+        try {
+          draw(0);
+        } finally {
+          camera.copy(saved);
+          camera.updateMatrixWorld();
+        }
+      },
       /** capture hooks: the names of drawn instanced meshes, and a way to hide those matching a pattern */
       instancedNames: () => { const n = new Map<string, number>(); scene.traverse((o) => { const m = o as THREE.InstancedMesh; if (m.isInstancedMesh && m.visible) n.set((o.name || m.geometry.name || o.parent?.name || "?") + "#" + m.count, (n.get(o.name) ?? 0) + 1); }); return [...n.keys()]; },
       hideInstanced: (minCount: number) => { let k = 0; scene.traverse((o) => { const m = o as THREE.InstancedMesh; if (m.isInstancedMesh && m.count >= minCount && o.name !== "crowd") { m.layers.set(5); k++; } }); return k; },

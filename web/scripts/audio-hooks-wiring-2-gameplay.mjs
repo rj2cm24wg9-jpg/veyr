@@ -105,6 +105,8 @@ try {
   await waitFetch("/audio/sfx/ix_portal_1.opus");
   await page.waitForFunction(() => window.__veyr.state().zone === "burger" && window.__veyr.state().mode === "play");
   console.log("ok   locked Green Gate, portal proximity enter/leave, and Burger Land travel fetched their cues");
+  await page.waitForFunction(() => Number(document.querySelector(".vm-fade")?.style.opacity) === 0);
+  await h.settle(9);
   await page.screenshot({ path: join(out, "audio-hooks-wiring-2-gameplay.png") });
   assert.deepEqual((await V("sfx")).failed, []);
   assert.deepEqual(h.errors, []);

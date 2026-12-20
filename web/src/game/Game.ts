@@ -4155,7 +4155,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       return;
     }
     travelling = true;
-    if (!p.edge) audio.interact({ object: "portal", type: "travel", at: fixtureAt(toWorld(p.from, p.x, p.z)) });
+    if (isPortalArch(p.id)) audio.interact({ object: "portal", type: "travel", at: fixtureAt(toWorld(p.from, p.x, p.z)) });
     fadeThen(() => {
       travelling = false;
       const from = P.zone;

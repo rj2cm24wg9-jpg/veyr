@@ -118,3 +118,11 @@ test("settings resolves mute flags once", () => {
   assert.equal((app.match(/hud\.muted(?![A-Za-z])/g) ?? []).length, 1, "hud.muted still read more than once");
   assert.equal((app.match(/hud\.musicMuted(?![A-Za-z])/g) ?? []).length, 1, "hud.musicMuted still read more than once");
 });
+
+// SettingsBody walked hud.view six times per render (perspective
+// segment pressed/class, slider gate, bob check, slider value).
+test("settings resolves the view once", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(app.includes("const view = hud.view;"), "view not resolved once");
+  assert.equal(app.split("hud.view").length - 1, 1, "hud.view still walked in SettingsBody");
+});

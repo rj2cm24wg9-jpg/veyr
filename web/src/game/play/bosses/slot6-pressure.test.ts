@@ -3,7 +3,8 @@ import { test } from "node:test";
 import { BOSSES, bossHp } from "../../data/bosses.ts";
 import { SLOT6_PRESSURE, beginPressure, pressurePhase, resolvePressure } from "./slot6-pressure.ts";
 
-test("slot six proposal stays between Boe and Finlay on HP for every party size", () => {
+test("the Bellows Warden stays between Boe and Finlay on HP for every party size", () => {
+  assert.equal(SLOT6_PRESSURE.hp, 1100);
   for (const fighters of [1, 2, 3, 4]) {
     const proposed = bossHp({ ...BOSSES.boe, ...SLOT6_PRESSURE }, fighters);
     assert.ok(bossHp(BOSSES.boe, fighters) < proposed);

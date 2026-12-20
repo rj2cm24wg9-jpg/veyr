@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { tag } from "../../engine/tag";
+import { loadModel } from "../../engine/models";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { watery, ChunkBatch, Batch, Scatter, boxUV, bushGeo, flowerGeo, grassGeo, logGeo, prep, rockGeo, stumpGeo, tint, treeGeo, wheatGeo, type Cullable, type TreeKind } from "../../engine/kit";
 import { clamp, distToPolyline, fbm, lerp, noise2, rng, smoothPath, smoothstep } from "../../engine/noise";
@@ -14,6 +15,7 @@ import {
 } from "../props";
 import type { ZoneBuild, ZoneEnv } from "../zone";
 import { KINGDOM_NPCS } from "./kingdom_npcs";
+import { BROKEN_GRAVESTONE, placeBrokenGravestone } from "./kingdomGravestone";
 
 /**
  * The Medieval Kingdom: the Kingsroad out of the west, the King's fields, Harrenvale on its hill
@@ -258,7 +260,8 @@ function cylUV(rt: number, rb: number, h: number, seg: number) {
 
 // ------------------------------------------------------------------ the builder
 
-export function buildKingdom(env: ZoneEnv): ZoneBuild {
+export async function buildKingdom(env: ZoneEnv): Promise<ZoneBuild> {
+  const gravestone = await loadModel(BROKEN_GRAVESTONE.url).catch(() => undefined);
   const M = env.M;
   const col = env.col;
   const root = new THREE.Group();
@@ -783,8 +786,10 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
     for (let k = 0; k < 7; k++) {
       const gx = 5.2 + (k % 2) * 1.0;
       const gz = -27 - k * 1.7;
-      const gf = F(gx, gz, (r() - 0.5) * 0.2);
-      box("stoneGrey", 0.5, 0.75 + r() * 0.3, 0.14, gf, 0, 0.3, 0, (r() - 0.5) * 0.15, Math.PI / 2, 0, 0xb8b8b0);
+      const yaw = (r() - 0.5) * 0.2;
+      const height = 0.75 + r() * 0.3, lean = (r() - 0.5) * 0.15;
+      if (k === 0 && placeBrokenGravestone(root, gravestone?.scene, X, groundAt, yaw + Math.PI / 2)) continue;
+      box("stoneGrey", 0.5, height, 0.14, F(gx, gz, yaw), 0, 0.3, 0, lean, Math.PI / 2, 0, 0xb8b8b0);
     }
     // the infirmary: long and low, its still and counter out front under an awning
     doors.maree = cottage(ctx, W(24), -26.5, 10, 6.5, 0, { roof: "shingle", stoneGround: true, seed: 65, doorX: 2, h: 3.2, chimney: true }).door;

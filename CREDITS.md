@@ -217,3 +217,11 @@ Basis: owner's library-plus-Terms policy decision of 11 Dec 2026 14:38 plus Mesh
 
 Not required by the licence; credited anyway. https://opengameart.org/content/lowpoly-medieval-weapons. `web/public/models/shared_weapon_arrow_plain.glb`
 is the pack's arrow, re-pivoted to fly tip-first by `web/scripts/weapons01/convert_library_arrow.py`; it is the arrow seen in flight from every bow shot.
+
+## Kenney, Graveyard Kit 5.0 (CC0 1.0)
+
+[Kenney's Graveyard Kit](https://kenney.nl/assets/graveyard-kit) is distributed under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/), also recorded in the archive's `License.txt`. Q04 uses only `kenney_graveyard-kit/gravestone-broken.glb` from the [Drive-selected archive](https://drive.google.com/file/d/1CEOe4ted4IzM3gC40R3VBaDOlir1ilOA/view), catalogue `E-GRAVEYARD-KIT-044` (ready).
+
+- Source GLB SHA-256: `67693974f6b30d49da8c56a436b78de4f49007be68d985bfb42d433119cc527a`
+- Shipped: `web/public/models/kingdom_prop_gravestone_broken.glb` (SHA-256 `77a78d6be2fbb0ef2eb8ccdcfea0e926d847fbfeaa6d5fc18293adcec83b5c13`)
+- Normalized to a centered ground pivot in Blender 5.3.0 and recolored with a rough slate-and-moss vertex material, replacing the atlas. Meshopt/quantized with glTF-Transform. One static 134-triangle mesh at Harrenvale's churchyard; no rig, texture download, separate LOD, light or added collider. The nearby markers remain unchanged.

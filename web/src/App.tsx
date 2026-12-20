@@ -283,6 +283,8 @@ function Main({ focus, toOnline, toSingle, toSettings }: { focus: "main" | "solo
   );
 }
 
+const VOL_LABEL: Record<keyof Hud["vol"], string> = { master: "Master", music: "Music", ambience: "Ambience", sfx: "Effects" };
+
 function Settings({ hud, api, back }: { hud: Hud; api: GameApi; back: () => void }) {
   return (
     <div className="vm-panel-screen">
@@ -361,10 +363,10 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
             Off
           </button>
         </div>
-        {(["master", "music", "ambience", "sfx"] as const).map((k) => (
+        {(Object.keys(VOL_LABEL) as (keyof Hud["vol"])[]).map((k) => (
           <label className="vm-vol" key={k}>
-            <span>{{ master: "Master", music: "Music", ambience: "Ambience", sfx: "Effects" }[k]}</span>
-            <input type="range" data-vol={k} aria-label={{ master: "Master", music: "Music", ambience: "Ambience", sfx: "Effects" }[k] + " volume"} min={0} max={100} step={5} value={Math.round(hud.vol[k] * 100)} onChange={(e) => api.setVolume(k, Number(e.target.value) / 100)} />
+            <span>{VOL_LABEL[k]}</span>
+            <input type="range" data-vol={k} aria-label={VOL_LABEL[k] + " volume"} min={0} max={100} step={5} value={Math.round(hud.vol[k] * 100)} onChange={(e) => api.setVolume(k, Number(e.target.value) / 100)} />
           </label>
         ))}
         <label className="vm-vol">

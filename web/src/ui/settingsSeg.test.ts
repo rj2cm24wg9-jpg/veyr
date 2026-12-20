@@ -25,7 +25,14 @@ test("settings and creator segments announce selection", () => {
 test("volume sliders carry their label as accessible name", () => {
   const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.ok(
-    app.includes('aria-label={{ master: "Master", music: "Music", ambience: "Ambience", sfx: "Effects" }[k] + " volume"}'),
+    app.includes('aria-label={VOL_LABEL[k] + " volume"}'),
     "volume sliders have no accessible name",
+  );
+  // The channel labels were copied inline twice (visible text and
+  // aria-label) beside a third copy of the channel list; one typed
+  // map keyed by hud.vol's shape keeps them from drifting apart.
+  assert.ok(
+    app.includes('const VOL_LABEL: Record<keyof Hud["vol"], string>'),
+    "volume channel labels not single-sourced against hud.vol",
   );
 });

@@ -1,14 +1,34 @@
 import type { ZoneId } from "../data/zones.ts";
 import { distToPolyline } from "../engine/noise.ts";
+import { BONE_GATE, BONE_GATE_WALL, CITADEL_MESA_BASE } from "./layout.ts";
 import { PROTECTED_ANCHORS, type ProtectedAnchor } from "./protectedAnchors.ts";
 
-export const PROTECTION_MASK_VERSION = 1;
+export const PROTECTION_MASK_VERSION = 2;
 
 type Vec = [number, number, number];
 export type ProtectedEditVolume = { min: Vec; max: Vec };
 type Ground = (x: number, z: number) => number;
 type Point = readonly [number, number];
 type Footprint = { minX: number; minZ: number; maxX: number; maxZ: number };
+type AuthoredBase = { id: string; zone: ZoneId; x: number; z: number; width: number; height: number; depth: number; datum: Point };
+
+const authoredBases: readonly AuthoredBase[] = [
+  ...([-1, 1] as const).map((side): AuthoredBase => ({
+    ...BONE_GATE_WALL, id: side < 0 ? "gate:bone:west-wall" : "gate:bone:east-wall", zone: "waste",
+    x: BONE_GATE.x + side * BONE_GATE_WALL.x, z: BONE_GATE.z + BONE_GATE_WALL.z,
+    datum: [BONE_GATE.x, BONE_GATE.z],
+  })),
+  { ...CITADEL_MESA_BASE, id: "structure:citadel:mesa-base", zone: "waste", datum: [CITADEL_MESA_BASE.x, CITADEL_MESA_BASE.groundZ] },
+];
+
+function hitsAuthoredBase(base: AuthoredBase, rect: Footprint, edit: ProtectedEditVolume, ground: Ground) {
+  const { x, z, width, depth, height, datum } = base;
+  const overlap = intersection(rect, { minX: x - width / 2, maxX: x + width / 2, minZ: z - depth / 2, maxZ: z + depth / 2 });
+  if (!overlap) return false;
+  const y = ground(...datum);
+  const support = ground((overlap.minX + overlap.maxX) / 2, (overlap.minZ + overlap.maxZ) / 2);
+  return edit.max[1] >= Math.min(y, support) && edit.min[1] <= y + height;
+}
 
 const profile: Record<ProtectedAnchor["kind"], readonly [below: number, above: number]> = {
   "boss-arena": [4, 4],
@@ -89,8 +109,10 @@ export function protectedVolumeIds(zone: ZoneId, edit: ProtectedEditVolume, grou
   const [minX, , minZ] = edit.min;
   const [maxX, , maxZ] = edit.max;
   const rect = { minX, minZ, maxX, maxZ };
-  return PROTECTED_ANCHORS.filter((anchor) => anchor.zone === zone && hitsAnchor(anchor, rect, edit, ground))
-    .map(({ id }) => id);
+  return [
+    ...PROTECTED_ANCHORS.filter((anchor) => anchor.zone === zone && hitsAnchor(anchor, rect, edit, ground)).map(({ id }) => id),
+    ...authoredBases.filter((base) => base.zone === zone && hitsAuthoredBase(base, rect, edit, ground)).map(({ id }) => id),
+  ];
 }
 
 /** Adapter for an excavation caller using world-space volume bounds. */

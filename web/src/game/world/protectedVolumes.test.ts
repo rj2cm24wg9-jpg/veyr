@@ -42,3 +42,21 @@ test("boss arena volumes include a circle's edge, not the corners of its boundin
   assert.deepEqual(edit(16, 112), ["boss:grave_king"]);
   assert.deepEqual(edit(15, 127), []);
 });
+
+test("Bone Gate walls use the authored footprint, height and common gate terrain datum", () => {
+  assert.deepEqual(ids([37.5, 10, 132], [38, 10.5, 133]), ["gate:bone:east-wall"]);
+  assert.deepEqual(ids([-38, 19, 132], [-37.5, 20, 133]), ["gate:bone:west-wall"]);
+  assert.deepEqual(ids([37.51, 10, 132], [38, 11, 133]), []);
+  assert.deepEqual(ids([25, 20.01, 132], [26, 21, 133]), []);
+});
+
+test("Citadel mesa protection fills the gap to the sampled terrain but does not invent buried foundations", () => {
+  const slope = (_x: number, z: number) => z - 145;
+  const edit = (minY: number, maxY: number) => protectedVolumeIds("waste", {
+    min: [30, minY, 153], max: [31, maxY, 153],
+  }, slope);
+  assert.deepEqual(edit(7, 8), ["structure:citadel:mesa-base"]);
+  assert.deepEqual(edit(7, 7.99), []);
+  assert.deepEqual(edit(45, 46), ["structure:citadel:mesa-base"]);
+  assert.deepEqual(edit(45.01, 46), []);
+});

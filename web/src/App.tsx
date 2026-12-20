@@ -338,9 +338,9 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
       </div>
       <div className="vm-field">
         <label>Graphics</label>
-        <div className="vm-seg">
+        <div className="vm-seg" role="group" aria-label="Graphics quality">
           {(["low", "medium", "high"] as Quality[]).map((q) => (
-            <button key={q} className={hud.quality === q ? "on" : ""} onClick={() => api.setQuality(q)}>
+            <button key={q} className={hud.quality === q ? "on" : ""} aria-pressed={hud.quality === q} onClick={() => api.setQuality(q)}>
               {q[0].toUpperCase() + q.slice(1)}
             </button>
           ))}
@@ -349,18 +349,18 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
       </div>
       <div className="vm-field">
         <label>Sound</label>
-        <div className="vm-seg">
-          <button className={!hud.muted ? "on" : ""} onClick={() => api.setMuted(false)}>
+        <div className="vm-seg" role="group" aria-label="Sound">
+          <button className={!hud.muted ? "on" : ""} aria-pressed={!hud.muted} onClick={() => api.setMuted(false)}>
             On
           </button>
-          <button className={hud.muted ? "on" : ""} onClick={() => api.setMuted(true)}>
+          <button className={hud.muted ? "on" : ""} aria-pressed={hud.muted} onClick={() => api.setMuted(true)}>
             Off
           </button>
         </div>
         {(["master", "music", "ambience", "sfx"] as const).map((k) => (
           <label className="vm-vol" key={k}>
             <span>{{ master: "Master", music: "Music", ambience: "Ambience", sfx: "Effects" }[k]}</span>
-            <input type="range" data-vol={k} min={0} max={100} step={5} value={Math.round(hud.vol[k] * 100)} onChange={(e) => api.setVolume(k, Number(e.target.value) / 100)} />
+            <input type="range" data-vol={k} aria-label={{ master: "Master", music: "Music", ambience: "Ambience", sfx: "Effects" }[k] + " volume"} min={0} max={100} step={5} value={Math.round(hud.vol[k] * 100)} onChange={(e) => api.setVolume(k, Number(e.target.value) / 100)} />
           </label>
         ))}
         <label className="vm-vol">
@@ -388,7 +388,7 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
       <div className="vm-field">
         <label>Developer</label>
         <div className="vm-seg">
-          <button className={hud.perfHud ? "on" : ""} onClick={() => api.setPerfHud(!hud.perfHud)}>
+          <button className={hud.perfHud ? "on" : ""} aria-pressed={hud.perfHud} onClick={() => api.setPerfHud(!hud.perfHud)}>
             Performance overlay
           </button>
           <button onClick={() => api.perfLog(60)}>Record 60 s</button>
@@ -422,9 +422,9 @@ function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "No class
         </div>
         <div className="vm-field">
           <label>Build</label>
-          <div className="vm-seg">
+          <div className="vm-seg" role="group" aria-label="Build">
             {BODIES.map((b, i) => (
-              <button key={b} className={look.body === i ? "on" : ""} onClick={() => set({ body: i as 0 | 1 | 2 })}>
+              <button key={b} className={look.body === i ? "on" : ""} aria-pressed={look.body === i} onClick={() => set({ body: i as 0 | 1 | 2 })}>
                 {b}
               </button>
             ))}

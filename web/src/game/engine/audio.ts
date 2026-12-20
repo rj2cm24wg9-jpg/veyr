@@ -8,6 +8,9 @@ import type { CraftAudioEvent, GatherAudioEvent, LifeSfxId, UiAudioEvent } from 
 import { caveLevels, terrainVoice, type TerrainAudioEvent } from "../../audio/terrain";
 import { PLACE_AMBIENCE, PLACE_LOOPS, inPlaceWorld, scenePlace, type PlaceAmbienceEvent, type PlaceLoop } from "../../audio/placesAmbience";
 import { inWeatherWorld, weatherBedGain, weatherLevel, WEATHER_LOOPS, type AudioSeason, type WeatherAmbience, type WeatherLoop } from "../../audio/weatherAmbience";
+import type { CombatAudioEvent, CombatSfxId } from "../../audio/combat";
+import { CREATURE_IDLE_SECONDS, creatureCue, type CreatureAudioEvent, type CreatureSfx } from "../../audio/creatureAudio";
+import { interactionCue, PORTAL_BED, type InteractionAudioEvent, type InteractionOneShot } from "../../audio/interactionAudio";
 import { SpatialAudio } from "../../audio/audio02/spatialAudio";
 import { FootstepDriver, type FootstepInput } from "../../audio/audio02/footsteps";
 import type { Vec3 } from "../../audio/audio02/types";
@@ -99,6 +102,7 @@ export class Audio {
   /** replicated event ids already sounded, oldest first (a multiplayer echo plays once) */
   private seen: string[] = [];
   private seenSet = new Set<string>();
+  private creatureIdleNext = new Map<CreatureSfx, number>();
   /** footsteps for characters the game does not step itself, driven by distance travelled */
   readonly footsteps = new FootstepDriver({
     play: (cue, o = {}) => {
@@ -122,6 +126,7 @@ export class Audio {
   private terrainLast: { event: TerrainAudioEvent["type"]; cue: SfxId; rate: number; recorded: boolean } | null = null;
   private terrainCave = caveLevels("", "");
   private terrainCount = 0;
+  private portalZone: string | null = null;
   /** the scene of the last frame, so that a gesture can start its music at once */
   private scene: Scene | null = null;
   private placeOverride: { zone: string; region: string; event: Extract<PlaceAmbienceEvent, { type: "enter" }> } | null = null;
@@ -580,6 +585,33 @@ export class Audio {
     });
   }
 
+  private combatTake(id: CombatSfxId, vol: number, o?: PlayOpts) {
+    if (!this.enabled || !this.samples) return false;
+    this.samples.requestCombat(id);
+    return this.rec1(id, vol, o);
+  }
+
+  combat(event: CombatAudioEvent) {
+    this.at("at" in event ? event.at : undefined, () => {
+      switch (event.type) {
+        case "bow-release":
+          if (!this.combatTake("combat_bow_release", 0.5)) this.hiss(0.1, 2300, 0.24, { to: 700 });
+          break;
+        case "bow-impact":
+          if (!this.combatTake("combat_bow_impact", 0.6)) this.hiss(0.08, 1250, 0.32, { to: 300 });
+          break;
+        case "armour-impact": {
+          const rate = event.material === "plate" ? 0.85 : 1.08;
+          if (!this.combatTake("combat_armour_impact", 0.68, { rate })) this.ring(650 * rate, 0.25, 0.12);
+          break;
+        }
+        case "low-health":
+          if (!this.combatTake("combat_low_health", 0.32)) this.tone(96, 0.28, "sine", 0.32, { to: 63 });
+          break;
+      }
+    });
+  }
+
   /** struck metal: a few inharmonic partials that ring out */
   private ring(base: number, dur: number, vol: number, delay = 0) {
     for (const [m, v] of [[1, 1], [2.32, 0.6], [3.87, 0.4], [5.19, 0.25], [6.71, 0.15]] as const)
@@ -587,8 +619,9 @@ export class Audio {
   }
   swing(heavy: boolean, at?: At) {
     this.at(at, () => {
-      if (this.rec1(heavy ? "swing_h" : "swing_l", heavy ? 0.6 : 0.45, { pan: (Math.random() - 0.5) * 0.4 })) return;
       const pan = (Math.random() - 0.5) * 0.4;
+      if (this.combatTake("combat_swing", heavy ? 0.6 : 0.45, { pan, rate: heavy ? 0.8 : 1 })) return;
+      if (this.rec1(heavy ? "swing_h" : "swing_l", heavy ? 0.6 : 0.45, { pan })) return;
       this.hiss(heavy ? 0.34 : 0.18, heavy ? 700 : 1300, heavy ? 0.4 : 0.28, { to: heavy ? 2600 : 3400, q: 2.4, pan: -pan });
       this.hiss(heavy ? 0.3 : 0.15, heavy ? 2200 : 3800, heavy ? 0.22 : 0.16, { to: heavy ? 500 : 900, q: 1.2, delay: heavy ? 0.08 : 0.04, pan });
       if (heavy) this.tone(120, 0.3, "sine", 0.18, { to: 60 });
@@ -597,7 +630,10 @@ export class Audio {
   hit(heavy: boolean, soft = false, at?: At) {
     this.at(at, () => {
       const r = 0.92 + Math.random() * 0.16;
-      if (this.rec1(heavy ? "hit_h" : "hit_l", heavy ? 0.85 : 0.7, { rate: soft ? 0.85 : 1, spread: 0.12 })) {
+      const vol = heavy ? 0.85 : 0.7;
+      const opts = { rate: soft ? 0.85 : 1, spread: 0.12 };
+      if (this.combatTake(heavy ? "combat_heavy_hit" : "combat_light_hit", vol, opts) ||
+          this.rec1(heavy ? "hit_h" : "hit_l", vol, opts)) {
         // a little synthesised weight under the recording, so every blow lands in the chest
         this.tone((heavy ? 90 : 140) * r, heavy ? 0.22 : 0.14, "sine", heavy ? 0.45 : 0.3, { to: 42 });
         return;
@@ -611,7 +647,7 @@ export class Audio {
     });
   }
   hurt() {
-    if (this.rec1("hurt", 0.6, { spread: 0.1 })) {
+    if (this.combatTake("combat_hurt", 0.6) || this.rec1("hurt", 0.6, { spread: 0.1 })) {
       this.tone(84, 0.25, "sine", 0.3, { to: 40 });
       return;
     }
@@ -622,7 +658,7 @@ export class Audio {
   }
   block(at?: At) {
     this.at(at, () => {
-      if (this.rec1("block", 0.7)) return;
+      if (this.combatTake("combat_block", 0.7) || this.rec1("block", 0.7)) return;
       this.tone(210, 0.14, "triangle", 0.35, { to: 110 });
       this.hiss(0.07, 2600, 0.4, { q: 0.8 });
       this.ring(540 + Math.random() * 80, 0.35, 0.07);
@@ -630,7 +666,7 @@ export class Audio {
   }
   crit(at?: At) {
     this.at(at, () => {
-      if (this.rec1("crit", 0.8)) {
+      if (this.combatTake("combat_crit", 0.8) || this.rec1("crit", 0.8)) {
         this.tone(70, 0.22, "sine", 0.35, { to: 38 });
         return;
       }
@@ -641,7 +677,7 @@ export class Audio {
   }
   parry(at?: At) {
     this.at(at, () => {
-      if (this.rec1("parry", 0.75, { spread: 0.04 })) return;
+      if (this.combatTake("combat_parry", 0.75) || this.rec1("parry", 0.75, { spread: 0.04 })) return;
       this.hiss(0.05, 6000, 0.4, { type: "highpass" });
       this.ring(1320, 0.9, 0.11);
       this.ring(1976, 0.7, 0.06, 0.03);
@@ -651,7 +687,7 @@ export class Audio {
   }
   dodge(at?: At) {
     this.at(at, () => {
-      if (this.rec1("dodge", 0.5)) return;
+      if (this.combatTake("combat_dodge", 0.5) || this.rec1("dodge", 0.5)) return;
       this.hiss(0.26, 420, 0.3, { to: 1900, type: "bandpass", q: 0.9, pan: -0.3 });
       this.hiss(0.2, 1800, 0.14, { to: 500, type: "bandpass", q: 0.9, delay: 0.1, pan: 0.3 });
       this.hiss(0.09, 700, 0.2, { type: "lowpass", delay: 0.24 });
@@ -841,18 +877,37 @@ export class Audio {
     this.tone(247, 0.14, "triangle", 0.12, { delay: 0.09, to: 185 });
   }
   ember() {
-    if (this.rec1("ember", 0.65, { spread: 0.03 })) return;
+    if (this.combatTake("combat_ember", 0.65) || this.rec1("ember", 0.65, { spread: 0.03 })) return;
     this.hiss(0.6, 350, 0.45, { to: 2800, type: "bandpass", q: 0.7 });
     this.hiss(0.9, 2400, 0.16, { to: 700, type: "bandpass", q: 0.6, delay: 0.3 });
     this.tone(220, 0.45, "sawtooth", 0.08, { to: 440 });
     this.tone(70, 0.5, "sine", 0.4, { to: 45, delay: 0.25 });
   }
   burn() {
+    if (this.combatTake("combat_burn", 0.5)) return;
     this.hiss(0.35, 1800, 0.3, { to: 600 });
+  }
+  creature(event: CreatureAudioEvent) {
+    const cue = creatureCue(event);
+    const { ctx, samples } = this;
+    if (!cue || !ctx || !this.enabled || !samples) return;
+    this.at(event.at, () => {
+      if (event.type === "idle") {
+        const now = ctx.currentTime;
+        if (now < (this.creatureIdleNext.get(cue.id) ?? 0)) return;
+        this.creatureIdleNext.set(cue.id, now + CREATURE_IDLE_SECONDS);
+      }
+      void samples.loadCreature(cue.id);
+      if (this.rec1(cue.id, cue.gain, { rate: cue.rate })) return;
+      if (event.kind === "mouse") this.squeak();
+      else if (event.kind === "deer") this.hiss(0.16, 620, 0.06, { type: "lowpass", to: 380 });
+      else if (event.kind === "bird") this.hiss(0.12, 1600, 0.05, { to: 850, type: "bandpass" });
+      else this.tone(95, 0.2, "triangle", 0.08, { to: 65 });
+    });
   }
   growl(at?: At) {
     this.at(at, () => {
-      if (this.rec1("growl", 0.55, { spread: 0.12 })) return;
+      if (this.combatTake("combat_growl", 0.55) || this.rec1("growl", 0.55, { spread: 0.12 })) return;
       this.tone(85, 0.55, "sawtooth", 0.12, { to: 68, attack: 0.08 });
       this.tone(88, 0.55, "sawtooth", 0.09, { to: 73, attack: 0.08, detune: 35 });
       this.hiss(0.5, 300, 0.15, { type: "lowpass" });
@@ -860,12 +915,14 @@ export class Audio {
   }
   yelp(at?: At) {
     this.at(at, () => {
+      if (this.combatTake("combat_yelp", 0.4)) return;
       this.tone(900, 0.18, "triangle", 0.12, { to: 500, attack: 0.01 });
       this.hiss(0.1, 1200, 0.06, { to: 700 });
     });
   }
   shriek(at?: At) {
     this.at(at, () => {
+      if (this.combatTake("combat_shriek", 0.4)) return;
       this.tone(700, 0.25, "triangle", 0.1, { to: 1100, attack: 0.02 });
       this.tone(706, 0.25, "sawtooth", 0.03, { to: 1110, attack: 0.02 });
     });
@@ -898,16 +955,18 @@ export class Audio {
     });
   }
   charge() {
+    if (this.combatTake("combat_charge", 0.38)) return;
     this.tone(300, 0.6, "sawtooth", 0.07, { to: 1200, attack: 0.3 });
   }
   beam() {
+    if (this.combatTake("combat_beam", 0.46)) return;
     this.tone(1400, 0.5, "triangle", 0.07, { to: 1300 });
     this.tone(700, 0.5, "sawtooth", 0.025, { to: 650 });
     this.hiss(0.5, 4200, 0.08);
   }
   death(at?: At) {
     this.at(at, () => {
-      if (this.rec1("death", 0.8, { spread: 0 })) return;
+      if (this.combatTake("combat_death", 0.8) || this.rec1("death", 0.8, { spread: 0 })) return;
       this.tone(220, 1.6, "triangle", 0.2, { to: 55 });
       this.tone(110, 2.2, "sine", 0.3, { to: 41, attack: 0.05 });
       this.bell(0.14, 98);
@@ -920,8 +979,38 @@ export class Audio {
     notes.forEach((n, i) => this.tone(midi(n), 0.9, "triangle", 0.14, { delay: i * 0.11 }));
     this.bell(0.2, midi(74));
   }
+  private recordedInteraction(event: InteractionOneShot) {
+    const { id, gain, rate } = interactionCue(event);
+    void this.samples?.loadInteraction(id);
+    return this.rec1(id, gain, { rate });
+  }
+  interact(event: InteractionAudioEvent) {
+    const { ctx, samples } = this;
+    if (!ctx || !samples || !this.enabled) return;
+    if (event.type === "ambience-leave") {
+      this.portalZone = null;
+      samples.stopPortalLoop(0.25);
+      return;
+    }
+    if (event.type === "ambience-enter") {
+      if (this.scene?.mode !== "play" || this.portalZone !== null) return;
+      this.portalZone = this.scene.zone;
+      samples.loop(PORTAL_BED, this.amb, { target: 0.36, time: 0.12 });
+      void samples.loadInteraction(PORTAL_BED);
+      return;
+    }
+    this.at(event.at, () => {
+      if (this.recordedInteraction(event)) return;
+      if (event.object === "portal") {
+        this.tone(196, 0.46, "sine", 0.10, { to: event.type === "travel" ? 392 : 262, attack: 0.05 });
+      } else {
+        this.clack();
+      }
+    });
+  }
   gate() {
-    if (this.rec1("gate", 0.6, { spread: 0.02 })) {
+    if ((this.ctx && this.enabled && this.recordedInteraction({ object: "gate", type: "open" })) ||
+        this.rec1("gate", 0.6, { spread: 0.02 })) {
       this.bell(0.16, 196);
       return;
     }
@@ -1037,6 +1126,10 @@ export class Audio {
     if (this.placeOverride && (!this.scene || !inPlaceWorld(this.scene) ||
       this.placeOverride.zone !== this.scene.zone || this.placeOverride.region !== this.scene.region)) {
       this.placeOverride = null;
+    }
+    if (this.portalZone !== null && (!this.enabled || this.scene?.mode !== "play" || this.scene.zone !== this.portalZone)) {
+      this.portalZone = null;
+      this.samples?.stopPortalLoop(0.25);
     }
     const c = this.ctx;
     if (!c) return;

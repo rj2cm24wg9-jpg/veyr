@@ -48,6 +48,7 @@ import { worldWeatherAudio } from "../audio/weatherAmbience";
 import type { ThemeId } from "./engine/music";
 import { TRACKS, type TrackId } from "../audio/manifest";
 import { armourCode, armourLook } from "./play/gear";
+import { isPortalArch, LOW_HEALTH, lowHealthCue, meleeImpact } from "./audioHookEvents";
 import { Beam, DecalPool, Flashes, Trail } from "./engine/fx";
 import { evictUnusedModels, loadModel, ModelActor, modelsLoading, poseAdventurer, setModelRenderer } from "./engine/models";
 import { setLowTierModels } from "./engine/lowTier";
@@ -3339,6 +3340,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       act: () => {
         if (gateOpen(seals)) startGate();
         else {
+          audio.interact({ object: "gate", type: "locked", at: fixtureAt(a.gate) });
           openTalkLines("The Green Gate", "A March-Seal", MORE_LINES.gateShut);
           world!.gate.sealMat.uniforms.uTime.value += 3;
         }
@@ -3361,7 +3363,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         x: d.nurseryDoor.x, z: d.nurseryDoor.z, r: 2.8, zone: "castle", label: () => (flags.nursery ? null : "Painted door"),
         act: () => {
           const horse = mobs.find((m) => m.kind === "horse");
-          if (horse && horse.alive && (!online || !deadLeft.has("dh"))) openTalkLines("", "", MORE_LINES.horseDoor);
+          if (horse && horse.alive && (!online || !deadLeft.has("dh"))) {
+            audio.interact({ object: "door", type: "locked", at: fixtureAt(d.nurseryDoor) });
+            openTalkLines("", "", MORE_LINES.horseDoor);
+          }
           else openNursery();
         },
       });
@@ -3484,7 +3489,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         prompt = act.label;
         promptAct = () => act.run({
           piece, say, openCraft: openBag,
-          openChest: () => { chestKey = pieceKey(piece); push(); },
+          openChest: () => {
+            chestKey = pieceKey(piece);
+            if (piece.kind === "chest" || piece.kind === "strongbox") audio.interact({ object: "chest", type: "open", at: fixtureAt(at) });
+            push();
+          },
           rest: () => void changePlot({ type: "rest", key: pieceKey(piece) }, "Home respawn set."),
           warmUp: () => {
             if (combatT > 0 || performance.now() - warmedAt < 12000) return say("Give the campfire a moment.");
@@ -3555,8 +3564,16 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     homeView.preview(candidate ?? null, !buildIssue, removing);
   }
 
+  function closeChest() {
+    const piece = chestKey && homestead.pieces.find((p) => pieceKey(p) === chestKey);
+    if (piece && (piece.kind === "chest" || piece.kind === "strongbox")) {
+      audio.interact({ object: "chest", type: "close", at: fixtureAt(piecePoint(piece)) });
+    }
+    chestKey = null;
+  }
+
   function build(command: Parameters<GameApi["build"]>[0], kind?: PieceKind) {
-    if (command === "closeChest") { chestKey = null; push(); return; }
+    if (command === "closeChest") { closeChest(); push(); return; }
     if (mode !== "play" || P.dead) return;
     if (command === "toggle") {
       if (!homeReady) { say("Homesteads are personal to Single Player and do not sync to online realms."); return; }
@@ -3564,7 +3581,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       building = !building;
       buildAim = null;
       removing = false;
-      chestKey = null;
+      closeChest();
       P.holding = P.blocking = false;
     }
     if (building) {
@@ -4125,6 +4142,21 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       chapterShut(p) ? "Chapter II is not open in online worlds yet. Play it in Single Player while the realm is updated." : p.shut ?? "It will not open.";
   let travelling = false;
   let shutSaidAt = 0;
+  let portalAmbience: string | undefined;
+
+  const fixtureAt = ({ x, z }: { x: number; z: number }) => ({ pos: { x, y: groundAt(x, z) + 1, z } });
+
+  function updatePortalAmbience() {
+    const near = mode === "play" && !P.dead ? PORTALS.find((p) => {
+      if (p.from !== P.zone || !isPortalArch(p.id) || !portalOpen(p)) return false;
+      const w = toWorld(p.from, p.x, p.z);
+      return Math.hypot(P.x - w.x, P.z - w.z) <= p.r + (portalAmbience === p.id ? 2 : 1);
+    })?.id : undefined;
+    if (near === portalAmbience || (near && !audio.samplesState)) return;
+    if (portalAmbience) audio.interact({ object: "portal", type: "ambience-leave" });
+    if (near) audio.interact({ object: "portal", type: "ambience-enter" });
+    portalAmbience = near;
+  }
 
   /** Through a door or along a road into the next zone. The server checks the doorway too. */
   function travel(p: PortalDef) {
@@ -4157,7 +4189,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (p.edge) {
         if (simNow() - shutSaidAt > 4000) say(shutText(p));
         shutSaidAt = simNow();
-      } else openTalkLines(p.label, "", [shutText(p)]);
+      } else {
+        audio.interact({ object: "door", type: "locked", at: fixtureAt(toWorld(p.from, p.x, p.z)) });
+        openTalkLines(p.label, "", [shutText(p)]);
+      }
       return;
     }
     if (p.id === "over_castle" && !hasEdge()) {
@@ -4165,6 +4200,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       return;
     }
     travelling = true;
+    if (isPortalArch(p.id)) audio.interact({ object: "portal", type: "travel", at: fixtureAt(toWorld(p.from, p.x, p.z)) });
     fadeThen(() => {
       travelling = false;
       const from = P.zone;
@@ -4219,7 +4255,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         flags.nursery = false;
         openTalkLines("", "", MORE_LINES.horseDoor);
       });
-    audio.thud();
+    if (dun) audio.interact({ object: "door", type: "open", at: fixtureAt(dun.anchors.nurseryDoor) });
     say("The painted door swings in. A music box is playing.");
   }
 
@@ -4436,7 +4472,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function swingCues(prev: number, next: number) {
     if (!isSwing(P.action)) return;
     trackFoes();
-    for (const c of cuesDue(P.action, prev, next, mainWeapon().id !== "wpn_fists")) if (c.id === "swing") audio.swing(P.action === "heavy");
+    const weapon = mainWeapon();
+    if (weapon.family === "bow") return;
+    for (const c of cuesDue(P.action, prev, next, weapon.id !== "wpn_fists")) if (c.id === "swing") audio.swing(P.action === "heavy");
   }
 
   /** Where each foe was on the previous swing frame, so a foe crossing the blade between frames is swept, not skipped (CB-01). */
@@ -4485,6 +4523,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     // DISC-01: Bloodrush makes this blow a certain critical; Kindled Blade bursts where it first lands
     const rush = tech.rush(playTime);
     let firstHit: { x: number; z: number } | null = null;
+    let lastImpact: ReturnType<typeof meleeImpact>;
     const fx = Math.sin(P.yaw);
     const fz = Math.cos(P.yaw);
     const ax = P.x + fx * 0.5;
@@ -4498,7 +4537,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const ripNew = ff("riposte") ? riposteFor(ripUntil, playTime, w.family, heavy) : 1;
     const ripo = Math.max(ripOld, ripNew);
     const dmgBase = strikeDamage({ weapon: w, heavy, skillRank: 0, weakness: false, blocking: false, shield: false, defence: 0 }) * statsFor(level).power * (setWorn("bk") ? 1.15 : 1) * ripo * tm.dmg * (1 + (MODIFIERS[mainMod()]?.dmg ?? 0)) * (bwDef ? 1 + marks.bow : 1);
-    const tryHit = (x: number, z: number, r: number, hit: (dmg: number) => number, open = false, target = "foe", who?: { x: number; z: number }, height = 1.8) => {
+    const tryHit = (x: number, z: number, r: number, hit: (dmg: number) => number, open = false, target = "foe", who?: Mob | Boss, height = 1.8) => {
       const dx = x - P.x;
       const dz = z - P.z;
       const d = Math.hypot(dx, dz);
@@ -4527,6 +4566,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       blowHard = false;
       if (combatLog.length < 2000) combatLog.push({ dmg, dealt, crit, open });
       if (dealt <= 0) return;
+      const at = { pos: { x, y: (who?.y ?? P.y) + height / 2, z } };
+      const materialCue = meleeImpact(who instanceof Mob ? who.kind : who?.def.id, at);
+      lastImpact = bwDef ? { type: "bow-impact", at } : materialCue;
       if (bwDef) noteArrow();
       const hx = P.x + (dx / (d || 1)) * Math.min(d, 1.2);
       const hz = P.z + (dz / (d || 1)) * Math.min(d, 1.2);
@@ -4585,6 +4627,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
     if (bwDef) {
       const struck = arrowTargets(inLine, swingSlot);
+      audio.combat({ type: "bow-release", at: { pos: { x: P.x, y: P.y + 1.35, z: P.z } } });
       for (const t of struck) t.go();
       const last = struck[struck.length - 1];
       looseArrow(last ? Math.hypot(last.x - P.x, last.z - P.z) : reach);
@@ -4603,7 +4646,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (ripNew > 1) ripUntil = 0;
       const last = hitEvents[hitEvents.length - 1];
       if (impactGate.take(last)) {
-        audio.hit(heavy);
+        if (lastImpact) audio.combat(lastImpact);
+        else audio.hit(heavy);
         const fb = hitFeedback(last);
         hitStop = clampHitStop(fb.hitStop);
         shake = Math.max(shake, fb.shake);
@@ -5020,7 +5064,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     combatT = 4;
     P.regenT = 6;
     floater(String(d), P.x, P.y + 2.0, P.z, "dmg");
-    audio.hurt();
+    const contact = d > 0 && o.source instanceof Mob && meleeImpact(equippedDefs().find((it) => it.kind === "armour" && it.slot === "chest")?.id, fixtureAt(P));
+    if (contact) audio.combat(contact);
+    else audio.hurt();
     post.flash(0x8a1010, Math.min(0.35, 0.12 + d * 0.01));
     shake = Math.max(shake, 0.18 + d * 0.01);
     const dx = P.x - sx;
@@ -6859,6 +6905,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         ...(music = musicNow()),
         scene: { mode, zone: P.zone, region: region ?? "", indoor: ZONES[P.zone].indoor, boss: music.boss ?? musicIntroBoss() }, // AUD
       });
+      updatePortalAmbience();
+      const low = lowHealthCue(healthCueLatched, P.hp / P.maxHp);
+      if (low && !healthCueLatched && mode === "play" && !P.dead) audio.combat({ type: "low-health" });
+      if (!low || mode === "play") healthCueLatched = low;
       if (nowPlaying() !== playingWas) {
         playingWas = nowPlaying();
         push();
@@ -7445,7 +7495,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       weightX = 9;
     } else if (f === "nursery" && !flags.nursery) {
       flags.nursery = true;
-      audio.thud();
+      if (P.zone === "castle" && dun) audio.interact({ object: "door", type: "open", at: fixtureAt(dun.anchors.nurseryDoor) });
     } else if (f === "gate" && !flags.gate && !gateOpening) startGate(false);
     else if (f === "cookie" && !flags.cookie) {
       flags.cookie = true;
@@ -8138,6 +8188,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     push();
   }
   /** A few times a second: deeds waiting to be announced, and hints for what is in front of the player. */
+  let healthCueLatched = false;
+
   function codexTick(dt: number) {
     if (mode !== "play") return;
     if (tip && performance.now() - tip.at > 9000) tip = null;
@@ -8182,7 +8234,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       else if (d < 9) showTip(codex.t.includes("fight") && P.shield ? "block" : "fight");
     }
     if (seen) saveCodex(codexId, codex);
-    if (P.hp / P.maxHp < 0.35 && !P.dead) showTip("hurt");
+    if (P.hp / P.maxHp < LOW_HEALTH && !P.dead) showTip("hurt");
     if (stationNear !== "hand") showTip("station");
     for (const sh of SHRINES) if (sh.zone === P.zone && Math.hypot(toWorld(sh.zone, sh.x, sh.z).x - P.x, sh.z - P.z) < 7) showTip("shrine");
     if (level >= 2) showTip("level");

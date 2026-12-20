@@ -1,0 +1,256 @@
+{
+  "audio/sfx/ix_door_open_1": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Doors Chests Interactions / door_creak_open_sardin_3205.mp3",
+    "driveId": "1i-V56gB6LxspSetmcJXULAjYx5LjvYfs",
+    "publisher": "https://bigsoundbank.com/sound-s3205.html",
+    "author": "Joseph Sardin",
+    "licence": "CC0-1.0",
+    "sourceFile": "3205.mp3",
+    "sourceSha256": "a657602d972e4ee26c2fd7da50bac8c1ef078d301e77c1911380c3b2c52a56ff",
+    "sourceWindowSeconds": [
+      0,
+      null
+    ],
+    "gainDb": 1.7,
+    "targetLoudest50MsDbfs": -15.92,
+    "encodings": {
+      "opus": {
+        "bytes": 51011,
+        "loudest50MsDbfs": -15.84
+      },
+      "m4a": {
+        "bytes": 67341,
+        "loudest50MsDbfs": -15.92
+      }
+    }
+  },
+  "audio/sfx/ix_door_close_1": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Doors Chests Interactions / door_creak_close_sardin_3211.mp3",
+    "driveId": "1Pz6N2T-9AZdM_ELjf4BplVFfQCw1L8FP",
+    "publisher": "https://bigsoundbank.com/sound-s3211.html",
+    "author": "Joseph Sardin",
+    "licence": "CC0-1.0",
+    "sourceFile": "3211.mp3",
+    "sourceSha256": "88470957cf3351f287765afbacdcf076b46a149ad2b641fdba17a03be94143df",
+    "sourceWindowSeconds": [
+      0,
+      null
+    ],
+    "gainDb": -1.73,
+    "targetLoudest50MsDbfs": -15.92,
+    "encodings": {
+      "opus": {
+        "bytes": 41942,
+        "loudest50MsDbfs": -18.15
+      },
+      "m4a": {
+        "bytes": 50692,
+        "loudest50MsDbfs": -18.16
+      }
+    }
+  },
+  "audio/sfx/ix_gate_open_1": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Doors Chests Interactions / metal_gate_open_sardin_2357.mp3",
+    "driveId": "1rDdOPJ9J9_PEByaJDDYYzcr3jeb9yV0H",
+    "publisher": "https://bigsoundbank.com/sound-s2357.html",
+    "author": "Joseph Sardin",
+    "licence": "CC0-1.0",
+    "sourceFile": "2357.mp3",
+    "sourceSha256": "3641ee512f24d9e96b1a67dccea54541096b42097ca503f76ddf5c616ae6d1b5",
+    "sourceWindowSeconds": [
+      0,
+      null
+    ],
+    "gainDb": -7.26,
+    "targetLoudest50MsDbfs": -15.92,
+    "encodings": {
+      "opus": {
+        "bytes": 34791,
+        "loudest50MsDbfs": -15.9
+      },
+      "m4a": {
+        "bytes": 39997,
+        "loudest50MsDbfs": -15.92
+      }
+    }
+  },
+  "audio/sfx/ix_gate_close_1": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Doors Chests Interactions / metal_gate_close_rubberduck_metal_close_01.ogg",
+    "driveId": "167mRlcRrwRjo8A8h4SsZIONtBAJJPbm4",
+    "publisher": "https://opengameart.org/content/100-cc0-metal-and-wood-sfx",
+    "author": "rubberduck",
+    "licence": "CC0-1.0",
+    "sourceFile": "metal_close_01.ogg",
+    "sourceSha256": "f504b912782760ff3ec25814db6c27bd2d884a94cda2a94d0ffbec921ab478b6",
+    "sourceWindowSeconds": [
+      0,
+      null
+    ],
+    "gainDb": -5.56,
+    "targetLoudest50MsDbfs": -15.92,
+    "encodings": {
+      "opus": {
+        "bytes": 12529,
+        "loudest50MsDbfs": -15.96
+      },
+      "m4a": {
+        "bytes": 16583,
+        "loudest50MsDbfs": -15.93
+      }
+    }
+  },
+  "audio/sfx/ix_chest_close_1": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Doors Chests Interactions / wooden_door_chest_close_rubberduck_wood_close_01.ogg",
+    "driveId": "1MwtVZjEogIs7TlHJougmImkBqu2QM8-S",
+    "publisher": "https://opengameart.org/content/100-cc0-metal-and-wood-sfx",
+    "author": "rubberduck",
+    "licence": "CC0-1.0",
+    "sourceFile": "wood_close_01.ogg",
+    "sourceSha256": "e4cbbaa6331b42a32cc3a63d643f4849c65c39a45e7c57d568eb1790619af06d",
+    "sourceWindowSeconds": [
+      0,
+      null
+    ],
+    "gainDb": -3.93,
+    "targetLoudest50MsDbfs": -15.92,
+    "encodings": {
+      "opus": {
+        "bytes": 7627,
+        "loudest50MsDbfs": -15.95
+      },
+      "m4a": {
+        "bytes": 7782,
+        "loudest50MsDbfs": -15.93
+      }
+    }
+  },
+  "audio/sfx/ix_locked_1": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Doors Chests Interactions / old_lock_big_key_sardin_0378.mp3",
+    "driveId": "147wYHj0hav0Kc4UEpIsmkAhl64AfAqk6",
+    "publisher": "https://bigsoundbank.com/sound-s0378.html",
+    "author": "Joseph Sardin",
+    "licence": "CC0-1.0",
+    "sourceFile": "0378.mp3",
+    "sourceSha256": "10f5e309d7af8a298d8f1ea2da8ce734ecf4f163d36dbe809e81c04c7b05eb49",
+    "sourceWindowSeconds": [
+      5.75,
+      7
+    ],
+    "gainDb": -1.9,
+    "targetLoudest50MsDbfs": -15.92,
+    "encodings": {
+      "opus": {
+        "bytes": 24227,
+        "loudest50MsDbfs": -18.57
+      },
+      "m4a": {
+        "bytes": 28318,
+        "loudest50MsDbfs": -18.65
+      }
+    }
+  },
+  "audio/sfx/ix_lever_1": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Doors Chests Interactions / bolt_lock_unlock_sardin_0191.mp3",
+    "driveId": "1YLXFU__nrrHwFbkZsLJ4uh6237v5Tt3m",
+    "publisher": "https://bigsoundbank.com/sound-s0191.html",
+    "author": "Joseph Sardin",
+    "licence": "CC0-1.0",
+    "sourceFile": "0191.mp3",
+    "sourceSha256": "d40044fdfe8f621d883b191593066d544451e4c639dc5edb8b88d16e89f4958a",
+    "sourceWindowSeconds": [
+      0.36,
+      1.2
+    ],
+    "gainDb": 4.91,
+    "targetLoudest50MsDbfs": -15.92,
+    "encodings": {
+      "opus": {
+        "bytes": 19066,
+        "loudest50MsDbfs": -18.08
+      },
+      "m4a": {
+        "bytes": 17954,
+        "loudest50MsDbfs": -18.16
+      }
+    }
+  },
+  "audio/sfx/ix_chest_open_1": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Items Inventory / chest_open_spritepilot_chest_open.wav",
+    "driveId": "1fB1Z47j03ej32Hpkd3X4mIzp1Wb90QaO",
+    "publisher": "https://spritepilot.com/free-game-assets/sound-effects",
+    "author": "SpritePilot",
+    "licence": "CC0-1.0",
+    "sourceFile": "chest-open.wav",
+    "sourceSha256": "53ce55c869e29bcd3adfc4813c58b932b3c56418b2728fc1f711fbcbc7e8b85c",
+    "sourceWindowSeconds": [
+      0,
+      null
+    ],
+    "gainDb": -0.26,
+    "targetLoudest50MsDbfs": -15.92,
+    "encodings": {
+      "opus": {
+        "bytes": 32616,
+        "loudest50MsDbfs": -15.91
+      },
+      "m4a": {
+        "bytes": 41524,
+        "loudest50MsDbfs": -15.93
+      }
+    }
+  },
+  "audio/sfx/ix_portal_1": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Magic / portal_spritepilot_portal.wav",
+    "driveId": "1044EvGwbcebWP1r42-10YBixnWzrVtVG",
+    "publisher": "https://spritepilot.com/free-game-assets/sound-effects",
+    "author": "SpritePilot",
+    "licence": "CC0-1.0",
+    "sourceFile": "portal.wav",
+    "sourceSha256": "3d4117fbf7480cbcf6a12caaff771de4698e308ca9550682f6b06314c2b8ff32",
+    "sourceWindowSeconds": [
+      0,
+      null
+    ],
+    "gainDb": 5.58,
+    "targetLoudest50MsDbfs": -15.92,
+    "encodings": {
+      "opus": {
+        "bytes": 58270,
+        "loudest50MsDbfs": -15.94
+      },
+      "m4a": {
+        "bytes": 72553,
+        "loudest50MsDbfs": -15.92
+      }
+    }
+  },
+  "audio/amb/ix_portal_bed": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Magic / portal_spritepilot_portal.wav",
+    "driveId": "1044EvGwbcebWP1r42-10YBixnWzrVtVG",
+    "publisher": "https://spritepilot.com/free-game-assets/sound-effects",
+    "author": "SpritePilot",
+    "licence": "CC0-1.0",
+    "sourceFile": "portal.wav",
+    "sourceSha256": "3d4117fbf7480cbcf6a12caaff771de4698e308ca9550682f6b06314c2b8ff32",
+    "sourceWindowSeconds": [
+      0.092,
+      3.35
+    ],
+    "gainDb": -2.44,
+    "targetLoudest50MsDbfs": -23.92,
+    "encodings": {
+      "opus": {
+        "bytes": 48459,
+        "loudest50MsDbfs": -23.94,
+        "seamStep": 0.001122,
+        "p95InteriorStep": 0.0020529
+      },
+      "m4a": {
+        "bytes": 50750,
+        "loudest50MsDbfs": -23.92,
+        "seamStep": 2.71e-05,
+        "p95InteriorStep": 0.0020564
+      }
+    }
+  }
+}

@@ -23,9 +23,10 @@ const at = async (p) => {
   assert.ok(Math.abs((await V("state")).y - p.y) < 0.001);
 };
 const prompt = (name) => page.locator(".vm-prompt").filter({ hasText: name });
-const shot = async (name) => {
+const shot = async (name, frames = 4) => {
+  await step(frames);
   await V("renderMin", 1);
-  await step(4);
+  await step(2);
   await page.screenshot({ path: `${out}/${label}-${name}.png` });
   await V("renderMin", 1000000);
 };
@@ -76,7 +77,7 @@ try {
   await shot("reloaded");
   await interact("Climb haulage shortcut");
   await at(upper);
-  await shot("upper-return");
+  await shot("upper-return", 45);
   assert.deepEqual(h.errors, []);
   console.log(`ok ${label}: descent, saved lower landing, reload, ascent; browser errors: []`);
 } finally {

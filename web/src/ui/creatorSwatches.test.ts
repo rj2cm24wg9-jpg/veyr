@@ -80,3 +80,11 @@ test("creator swatch groups are named like the segment groups", () => {
     assert.ok(src.includes(`<div className="vm-swatches" role="group" aria-label="${label}">`), `${label} swatch group is unlabelled`);
   }
 });
+
+test("creator Name label is tied to its input", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  // The label sat beside the input with no htmlFor/id pair, so clicking
+  // "Name" did not focus the field like a label should.
+  assert.ok(src.includes('<label htmlFor="vm-creator-name">Name</label>'), "Name label not tied to input");
+  assert.ok(src.includes('id="vm-creator-name"'), "name input has no id for its label");
+});

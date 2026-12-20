@@ -17,7 +17,17 @@ const { page, V } = h;
 const prompt = page.locator(".vm-prompt");
 const flint = () => V("nodes", "flint").then((nodes) => nodes.find((n) => n.id === "flint_0"));
 const count = (items, id) => items.reduce((sum, entry) => sum + (entry.startsWith(id + ":") ? Number(entry.split(":")[1]) : 0), 0);
-const press = async () => mobile ? prompt.tap({ timeout: 60000 }) : page.keyboard.press("KeyE");
+async function press() {
+  if (!mobile) return page.keyboard.press("KeyE");
+  const point = await prompt.evaluate((button) => {
+    const rect = button.getBoundingClientRect();
+    const x = rect.x + rect.width / 2, y = rect.y + rect.height / 2;
+    return button.contains(document.elementFromPoint(x, y)) ? { x, y } : null;
+  });
+  assert.ok(point, "the touch prompt is visible and can receive input");
+  await page.touchscreen.tap(point.x, point.y);
+  return point;
+}
 const step = (frames) => V("step", frames);
 async function until(label, check) {
   for (let n = 0; n < 16; n++) {
@@ -57,13 +67,16 @@ try {
   await ready("Pick up 1 × Flint");
   await step(8);
   await snap("overflow-prompt");
-  await press();
+  const pickupPoint = await press();
   await until("one flint credited and prompt cleared", async () =>
     count((await V("state")).items, "mat_flint") === count(before, "mat_flint") + 1 && !(await V("prompt")).startsWith("Pick up"));
   const claimed = (await V("state")).items;
   assert.equal(count(claimed, "mat_stone"), 40);
   assert.equal(count(claimed, "mat_flint"), count(before, "mat_flint") + 1);
-  if (mobile) assert.equal(await prompt.filter({ hasText: "Pick up 1 × Flint" }).count(), 0);
+  if (mobile) {
+    assert.equal(await prompt.filter({ hasText: "Pick up 1 × Flint" }).count(), 0);
+    await page.touchscreen.tap(pickupPoint.x, pickupPoint.y);
+  }
   else await page.keyboard.press("KeyE");
   await step(8);
   assert.deepEqual((await V("state")).items, claimed);

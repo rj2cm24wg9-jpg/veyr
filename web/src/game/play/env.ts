@@ -41,6 +41,7 @@ export interface Env {
   players: () => PlayerState[];
   /** Hurts any player: the local one directly, a remote one by message (their client applies dodge, block and parry). */
   hurt: (target: PlayerState, dmg: number, sx: number, sz: number, o?: HurtOpts) => boolean;
+  markBoneDebt?: (source: { x: number; z: number; alive: boolean }) => void;
   dust: Particles;
   sparks: Particles;
   decals: DecalPool;

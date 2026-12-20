@@ -81,7 +81,8 @@ import type { Cookie } from "./play/boss";
 import { BOSS_FACTORIES, type Boss, type BossEnv, type Hazard } from "./play/bossapi";
 import "./play/bosses/index";
 import type { Env, HurtOpts, PlayerState } from "./play/env";
-import { MOBS, Mob, type MobKind, type MobSnap } from "./play/mobs";
+import { BONE_DEBT_MOB, MOBS, Mob, type MobKind, type MobSnap } from "./play/mobs";
+import { BONE_DEBT, isBoneDebt } from "./play/boneDebt";
 import { NPCS, Npc, VOSS_NPCS, npcQuality, type NpcDef } from "./play/npcs";
 import { ambientRemark, firstTime, newTalkMemory, nextLine, speakerPick } from "./play/npc-dialogue";
 import { TROPHY_REMARKS, latestBossNews } from "./data/npc-reactions";
@@ -1184,6 +1185,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     action: "none", at: 0, dur: 1, hitAt: 0.4, hitDone: true, combo: 0, comboT: 0, queued: false,
     holding: false, holdT: 0, dodgeX: 0, dodgeZ: 0, stamT: 0, hurtT: 0, deadT: 0, phase: 0, lastStep: 0, regenT: 0, emberCd: 0, sprint: false,
   };
+  let boneDebt: { source: { x: number; z: number; alive: boolean }; left: number } | null = null;
   let playerRig: Rig | null = null;
   let playerPoser: Poser | null = null;
   let playerActor: ModelActor | null = null;
@@ -1319,6 +1321,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     hurt: (q, d, sx, sz, o) => {
       const sent = scaled(o?.src, d, q.cid ?? "self");
       return q === P ? env.hurtPlayer(sent, sx, sz, o) : netHurt(q, sent, sx, sz, o);
+    },
+    markBoneDebt: (source) => {
+      if (mode !== "play" || P.dead || online?.realm.solo !== true || boneDebt) return;
+      boneDebt = { source, left: BONE_DEBT.duration };
+      floater("Marked — strike the skeleton", P.x, P.y + 2.1, P.z, "info");
     },
     dust, sparks, decals, flashes, beam, audio,
     col: null as unknown as Env["col"],
@@ -2531,7 +2538,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (zone !== only || mobByKey.has(key) || !zones.has(zone) || !(k in MOBS) || !admitted.has(key)) continue;
       const kind = k as MobKind;
       const w = toWorld(zone, x0, z0);
-      const m = new Mob(kind, w.x, w.z, zone, env, !ZONES[zone].indoor && kind !== "soldier" && k !== "kennelmaster");
+      const cfg = isBoneDebt(QS.get("boneDebt"), online?.realm.solo === true, key, kind, zone) ? BONE_DEBT_MOB : undefined;
+      const m = new Mob(kind, w.x, w.z, zone, env, !ZONES[zone].indoor && kind !== "soldier" && k !== "kennelmaster", cfg);
       m.key = key;
       mobs.push(m);
       mobKey.set(m, key);
@@ -4050,6 +4058,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   /** Shows one zone, hides the rest, and tells the room (each zone has its own runner). */
   function setZone(z: ZoneId) {
     dismount();
+    if (z !== P.zone) boneDebt = null;
     P.zone = z;
     lastZonePresent.set(z, simNow());
     lockOn = null;
@@ -4592,6 +4601,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     // a carried name ends it in one blow
     if (carried && sayName(m)) dmg = Math.max(dmg, m.hp * 20);
     const dealt = m.takeHit(dmg, P.x, P.z, heavy, fire, P, mainWeapon().family, blowHard);
+    if (dealt > 0 && boneDebt?.source === m) {
+      boneDebt = null;
+      floater("Debt cleared", P.x, P.y + 2.1, P.z, "info");
+    }
     // Smacko's charged hits and a mace's heavy blows keep foes reeling
     const w = mainWeapon();
     if (heavy && m.alive && (w.id === "wpn_smacko" || w.family === "mace")) m.stagger(w.family === "mace" ? 1.4 : 1.1);
@@ -4999,6 +5012,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   function die(killer = "") {
+    boneDebt = null;
     P.hp = 0;
     P.dead = true;
     P.deadT = 0;
@@ -6635,6 +6649,16 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         hour = (hour + dt / 90) % 24;
         playTime += rdt;
         combatT = Math.max(0, combatT - dt);
+        if (boneDebt && mode === "play") {
+          const { source, left } = boneDebt;
+          boneDebt.left -= dt;
+          if (!source.alive || boneDebt.left <= 0) {
+            boneDebt = null;
+            if (source.alive) hurtPlayer(BONE_DEBT.damage, source.x, source.z, { unblockable: true, knock: 0, src: "ws7" });
+          } else if (left > 1 && boneDebt.left <= 1) {
+            floater("Debt due", P.x, P.y + 2.1, P.z, "info");
+          }
+        }
       }
       const nanCheck = (tag: string) => {
         if (Number.isFinite(P.x) && Number.isFinite(P.z) && Number.isFinite(P.yaw) && Number.isFinite(camYaw) && Number.isFinite(P.kx) && Number.isFinite(P.vx)) {
@@ -8504,6 +8528,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   function beginPlay() {
+    boneDebt = null;
     buildInteracts();
     syncGear();
     region = null;

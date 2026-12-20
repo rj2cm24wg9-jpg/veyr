@@ -9,3 +9,16 @@ Bone Debt uses the existing Wasteland skeleton `ws7` at (-60, 30), away from the
 Remote comparisons: Mudstep `5b945d3` rewards occupying a relocation endpoint; Crumbcarver `cc72760` rewards baiting a slam onto a breadboard; Slatewarden `b6f34a2` verifies `cd1`'s ground tell; West Rise Cutpurse `c331e44` backs off before a half-health crosscut; West Blackwood Boar `de2054c` changes charge tells; West Tower Necromancer `8a63b1c` uses Twin Seals; Bone Gate Watch `ed29eda` uses a stationary lane at `wk1` and `wk2`. Unlike Cinderhush, the mark does not disable attacks; unlike Dirge it is not a damaging ground field; unlike Veinmend the counter hit happens after the warning resolves. Earlier comparisons are linked from the [Mudstep audit](https://github.com/rj2cm24wg9-jpg/veyr/blob/5b945d3/Docs/design/mudstep-preview.md).
 
 Drive was searched for skeleton GLBs. None was selected; this variant uses the existing code-built skeleton and poses, with no third-party asset or Blender import.
+
+## Verified preview
+
+Bone Debt has 205 HP (ordinary skeleton: 150 HP). The violet warning lasts 1.7 seconds and shows the 2.15-unit mark. Step out or roll through the release. The mark itself does no damage. Strike the same skeleton within 3 seconds to clear it; otherwise, debt resolves once through the normal player damage path. The skeleton recovers for 1.35 seconds after the mark attempt.
+
+- Focused tests: 2 passed, 0 failed. Full suite: 6,797 passed, 0 failed, 0 skipped.
+- Production build: 24.69 seconds. Game bundle: 758.92 kB minified, 281.61 kB gzip (900 kB limit).
+- Assets: 412 registered, 0 failures; 171 GLBs and 993,932 normals checked, 0 invalid. Seed, server, spawns, and assets were unchanged.
+- Desktop and portrait touch Playwright: warning, safe exit, strike clears mark, uncleared debt damages once, defeat and XP. All flag-off/on runs reported `browser errors: []`. The runner uses a solo save fixture and scripted positioning to isolate the encounter.
+- HEADLESS Low flag off → on (draws / triangles): desktop 87 / 159,581 → 87 / 158,267; touch 61 / 186,353 → 60 / 184,823.
+- Inspected warning screenshots: `/home/ubuntu/evidence/bone-debt/bone-debt-desktop-warning.png` and `/home/ubuntu/evidence/bone-debt/bone-debt-touch-warning.png`.
+
+[Private Drive findings](https://docs.google.com/document/d/12jvJmHYE5OEFs29YC4Ry_ztsszyk5DwHT_9PlrcKBH0/edit) returned owner-only permissions. Physical-phone timing and signed-in live sync remain unverified.

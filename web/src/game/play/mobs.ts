@@ -9,6 +9,7 @@ import { lowTier, tierModelUrl } from "../engine/lowTier";
 import { mergeSkinnedParts } from "../engine/partmerge";
 import { MOB_LOOT } from "../content";
 import { SILENT, type Env, type PlayerState } from "./env";
+import { BONE_DEBT, catchesBoneDebt } from "./boneDebt";
 import type { ZoneId } from "../data/zones";
 import { weaponModel } from "./weapons";
 import { flatten, tint } from "../engine/kit";
@@ -350,6 +351,16 @@ export const MOBS: Record<MobKind, Cfg> = {
       A({ name: "absolution", range: 13, min: 3, tell: 1.0, active: 0.35, recover: 1.0, shape: 0, size: 3.6, dmg: 46, lunge: 0, knock: 2.2, tellPose: "cast", hitPose: "cast", ground: true, target: true, color: 0xd8f0ff, cooldown: 2.6 }),
     ],
   },
+};
+
+const BONE_DEBT_MARK = A({
+  name: "bone-debt", range: BONE_DEBT.range, min: BONE_DEBT.min, tell: BONE_DEBT.tell, dmg: 0,
+  shape: 0, size: BONE_DEBT.radius, target: true, color: BONE_DEBT.color, recover: BONE_DEBT.recover,
+  cooldown: 3.6, tellPose: "charge", hitPose: "cast",
+});
+
+export const BONE_DEBT_MOB: Cfg = {
+  ...MOBS.skeleton, hp: BONE_DEBT.hp, attacks: [...MOBS.skeleton.attacks, BONE_DEBT_MARK],
 };
 
 /** A procedural body with no skeleton (the mouse, the rabbit), wrapped as a rig. */
@@ -998,9 +1009,9 @@ export class Mob {
     return this.heard ? this.env.audio : SILENT;
   }
 
-  constructor(public kind: MobKind, public homeX: number, public homeZ: number, public zone: ZoneId, private env: Env, public respawns = true) {
+  constructor(public kind: MobKind, public homeX: number, public homeZ: number, public zone: ZoneId, private env: Env, public respawns = true, cfg = MOBS[kind]) {
     PACK.add(this);
-    this.cfg = MOBS[kind];
+    this.cfg = cfg;
     this.ai = profileOf(kind);
     this.poise = poiseFor(kind);
     const made = makeRig(kind, this.id);
@@ -1025,7 +1036,7 @@ export class Mob {
     env.parent(zone).add(this.rig.group);
     this.y = env.groundAt(this.x, this.z);
     this.rig.group.position.set(this.x, this.y, this.z);
-    const worn = MODELS[kind];
+    const worn = cfg === BONE_DEBT_MOB ? undefined : MODELS[kind];
     if (worn) {
       const url = tierModelUrl(worn.urls[this.id % worn.urls.length]);
       if (worn.gob) {
@@ -1888,6 +1899,7 @@ export class Mob {
           this.aimX = p.x;
           this.aimZ = p.z;
           this.decal = env.decals.get();
+          if (atk === BONE_DEBT_MARK) env.floater("Bone Debt", this.x, this.y + cfg.height + 0.6, this.z, "info");
           if (cfg.family === "hound" || (this.kind === "croc" && atk.name === "bite")) this.sfx.growl();
           if (this.kind === "horse" && atk.name === "charge") this.sfx.charge();
           if ((this.kind === "boar" && atk.name === "charge") || (this.kind === "kennelmaster" && atk.name === "slam")) this.sfx.charge();
@@ -1966,6 +1978,10 @@ export class Mob {
       }
       case "active": {
         const atk = this.atk!;
+        if (atk === BONE_DEBT_MARK && !this.hitDone) {
+          this.hitDone = true;
+          if (sameZone && p === env.player && catchesBoneDebt(Math.hypot(p.x - this.aimX, p.z - this.aimZ), p.iframe)) env.markBoneDebt?.(this);
+        }
         want = 0;
         this.kx += Math.sin(this.yaw) * atk.lunge * dt * 8;
         this.kz += Math.cos(this.yaw) * atk.lunge * dt * 8;

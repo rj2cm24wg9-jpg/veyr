@@ -64,7 +64,7 @@ test("WebGL failure is announced as an alert", () => {
 test("minimap button names the place and clock it shows", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.ok(
-    src.includes("aria-label={`Minimap${hud.place ? `, ${hud.place}` : \"\"}, ${clock}. Open the map`}"),
+    src.includes("aria-label={`Minimap${place ? `, ${place}` : \"\"}, ${clock}. Open the map`}"),
     "minimap place/clock are aria-hidden with a static label",
   );
   assert.ok(src.includes('<span className="vm-mini-clock" aria-hidden="true">{clock}</span>'), "clock span does not share the label's value");
@@ -137,4 +137,14 @@ test("vital bar computes its value and name once", () => {
   assert.equal(src.split("aria ?? label").length - 1, 1, "bar resolves its name more than once");
   assert.ok(src.includes("aria-valuenow={shown}"), "meter value does not read the shared const");
   assert.ok(src.includes('<span className="vm-vbar-num">{shown}/{max}</span>'), "displayed number does not read the shared const");
+});
+
+// The minimap read hud.place three times per render (label gate,
+// label text, visible span); now one place const. The other two
+// hud.place reads are RegionTitle's title snapshot and its deps.
+test("minimap resolves the place once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.equal([...src.matchAll(/\bhud\.place\b/g)].length, 3, "minimap still walks hud.place");
+  assert.ok(src.includes("const place = hud.place;"), "place const missing");
+  assert.ok(src.includes('<span className="vm-mini-place" aria-hidden="true">{place}</span>'), "place span does not read the shared const");
 });

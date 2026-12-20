@@ -4164,7 +4164,7 @@ html.vm-sheet-page body {
 }
 .vm-reticle::after { transform: rotate(90deg); }
 .vm-reticle.ready { color: #ffd270; }
-.vm-reticle.ready::before, .vm-reticle.ready::after { inset: -4px; transform: rotate(45deg); border-radius: 1px; border-width: 2px; }
+.vm-reticle.ready::before, .vm-reticle.ready::after { inset: -4px; transform: rotate(45deg); border-radius: var(--r-hair); border-width: 2px; }
 .vm-reticle.ready::after { transform: rotate(-45deg); }
 .vm-reticle.locked { color: #ffa685; }
 .vm-vol.vm-camera-range { display: grid; grid-template-columns: 7em minmax(56px, 1fr) 3em; }

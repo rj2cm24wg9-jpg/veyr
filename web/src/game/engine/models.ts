@@ -51,6 +51,7 @@ export const modelNeedsKtx2 = (url: string) => KTX2_URLS.has(url);
 for (const u of Object.values(LOW_TIER_MODELS)) KTX2_URLS.add(u);
 // STEVIE-01: the boss of Burger Land carries a KTX2 atlas
 KTX2_URLS.add("/models/shared_boss_stevie_a.glb");
+KTX2_URLS.add("/models/keep_boss_finlay_meshy.glb");
 
 export function loadModel(url: string): Promise<ModelTemplate> {
   const hit = pending.get(url);

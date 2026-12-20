@@ -2,6 +2,7 @@ import { rng } from "../../engine/rng";
 import * as THREE from "three";
 import { ADV, ADV_ANIMS, ModelActor, loadModel } from "../../engine/models";
 import { selectDisposable, type DisposeLater } from "../../engine/dispose";
+import { lowTier } from "../../engine/lowTier";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { Decal } from "../../engine/fx";
 import { Poser, buildHuman, characterMaterial, rimmed, poseHuman, type HumanAction, type HumanLook, type Rig } from "../../engine/rig";
@@ -570,7 +571,7 @@ export class Finlay implements Boss {
   }
 
   /** Swap the code-built body for a modelled one once it has loaded; the rig stays as the fallback. */
-  wear(url: string, anim: string, height: number, tint: number, dress?: (a: ModelActor) => void, fit: { native: number; head: number } = { native: 1.72, head: 0.62 }) {
+  wear(url: string, anim: string, height: number, tint: number, dress?: (a: ModelActor) => void, fit: { native: number; head: number } = { native: 1.72, head: 0.62 }, onLoadFailure?: () => void) {
     Promise.all([loadModel(url), loadModel(anim)]).then(([tpl, clips]) => {
       if (this.disposed) return;
       const g = this.rig.group;
@@ -584,7 +585,7 @@ export class Finlay implements Boss {
       }
       g.add(a.root);
       this.actor = a;
-    }, () => {});
+    }, () => { if (!this.disposed) onLoadFailure?.(); });
   }
 
   private poseModel(a: ModelActor, dt: number, action: HumanAction, at: number, over: Over) {
@@ -1349,10 +1350,17 @@ const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const ease = (x: number) => x * x * (3 - 2 * x);
 
 const FINLAY_TALL = 1.95;
+const FINLAY_MODEL = "/models/keep_boss_finlay_meshy.glb";
 
 export function createFinlay(env: BossEnv, parent: THREE.Object3D): Boss {
   const b = new Finlay(env, parent);
-  // the captain in black plate; his helmet comes off with the code-built one in phase two
-  b.wear(ADV.knight, ADV_ANIMS, FINLAY_TALL, 0x5c5c68);
+  const wearKnight = () => b.wear(ADV.knight, ADV_ANIMS, FINLAY_TALL, 0x5c5c68);
+  if (lowTier()) wearKnight();
+  else b.wear(FINLAY_MODEL, FINLAY_MODEL, FINLAY_TALL, 0xffffff, (actor) => {
+    const helm = b.helm.clone();
+    helm.name = "Knight_Helmet";
+    helm.visible = b.helmOn;
+    actor.node("head")?.add(helm);
+  }, { native: 1.9, head: 1 }, wearKnight);
   return b;
 }

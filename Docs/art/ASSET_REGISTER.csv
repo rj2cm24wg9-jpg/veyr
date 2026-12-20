@@ -1,4 +1,5 @@
 path,source_url,licence,author,version_or_date,modifications,ai_assisted,notes,class,web_delivery_ok,rights_evidence,placement
+models/keep_boss_finlay_meshy.glb,https://drive.google.com/file/d/1RYnglvZwJhz3sALN0m4f9xfX-W2uyRio/view,CC-BY-4.0,Meshy (owner-supplied generation),2026-12-20,"Blender 5.3: fitted and weight-cleaned the KayKit Adventurers rig and baked 12 clips; 1024 px base colour KTX2 ETC1S and Meshopt compression",y,"FINLAY-01; Meshy stuff / Character Skins / Finlay. 12832 triangles; used only for Finlay in the Keep",boss,confirmed,Docs/art/evidence/meshy-licence-decision-2026-12-11.md,near
 art/keyart-sm.webp,provenance: ask owner,provenance: ask owner,provenance: ask owner,2026-11-22,unknown,provenance: ask owner,added in commit 3cc6221 with no source recorded,ui_art,unknown,,
 art/keyart.webp,provenance: ask owner,provenance: ask owner,provenance: ask owner,2026-11-22,unknown,provenance: ask owner,added in commit 3cc6221 with no source recorded,ui_art,unknown,,
 art/panel.webp,provenance: ask owner,provenance: ask owner,provenance: ask owner,2026-11-22,unknown,provenance: ask owner,added in commit 3cc6221 with no source recorded,ui_art,unknown,,

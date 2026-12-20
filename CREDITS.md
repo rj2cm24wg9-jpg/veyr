@@ -59,6 +59,12 @@ Made with: Meshy — https://www.meshy.ai
 
 - shared_boss_stevie_a.glb — Stevie, Lord of Burger Land (the boss of Burger Land). Owner-supplied Meshy character, shipped in his modern clothes as ordered. Changes: Blender-decimated to 20.5k tris; skinned to the KayKit Adventurers skeleton and given 13 KayKit clips (idle, walk, run, four melee attacks, punch, cast, block, dodge, hit, death) by `web/scripts/stevie-rig.py`; one 1024 px base-colour texture re-encoded KTX2 (ETC1S); Meshopt compression + quantisation (`web/scripts/build-stevie.mjs`). Rig and animations: KayKit Adventurers by Kay Lousberg (CC0 1.0), https://kaylousberg.com. Basis: owner's library-plus-Terms policy decision of 11 Dec 2026, not per-file proof. Source URL: unknown.
 
+## 3D models — Meshy (CC BY 4.0) — FINLAY-01
+
+Model created with Meshy – [CC BY 4.0 License](https://creativecommons.org/licenses/by/4.0/).
+
+- `web/public/models/keep_boss_finlay_meshy.glb` — Finlay, Captain of the March. Owner-supplied Meshy model from [Meshy stuff / Character Skins / Finlay](https://drive.google.com/file/d/1RYnglvZwJhz3sALN0m4f9xfX-W2uyRio/view); rigged and weight-cleaned in Blender 5.3, with 12 baked clips. One 1024 px base-colour texture re-encoded to KTX2 (ETC1S), with Meshopt compression. Rig and animations adapted from KayKit Adventurers by Kay Lousberg (CC0 1.0). The Meshy skin is credited under the owner's library-plus-Terms decision, not independent per-file proof.
+
 ## Quaternius, "Medieval Weapons Pack" (CC0 1.0)
 
 Not required by the licence; credited anyway. https://opengameart.org/content/lowpoly-medieval-weapons, recoloured and

@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
+import { characterPreviewItems } from "../game/play/characterPreview.ts";
 
 // CHARSELECT-01: the character system end to end against the real schema, in
 // memory (PGlite) — the same SQL the solo backend and Supabase run. Switching
@@ -116,6 +117,13 @@ test("the six-character cap holds", async () => {
   const { make } = await openPlayer("solo-cap-secret-0123456789abcdef");
   for (let i = 0; i < 6; i++) await make("Hero" + i);
   await assert.rejects(make("Hero6"), /already have six characters/);
+});
+
+test("the creator preview matches what vm_create_character equips and grants", async () => {
+  const { make } = await openPlayer("solo-preview-secret-0123456789abcdef");
+  const fresh = await make("Orin");
+  const gear = (items: Char["items"]) => items.map(({ def, count, equipped }) => ({ def, count, equipped }));
+  assert.deepEqual(gear(characterPreviewItems()), gear(fresh.items));
 });
 
 test("a look saved before the beard option reads back clean-shaven, and beard cleans to 0 or 1", async () => {

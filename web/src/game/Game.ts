@@ -43,6 +43,7 @@ import { HOTBAR_SIZE, assignHotbarSlot, clearHotbarSlot, decodeHotbarAssignment,
 import { Audio } from "./engine/audio";
 import type { ThemeId } from "./engine/music";
 import { TRACKS, type TrackId } from "../audio/manifest";
+import { characterPreviewItems } from "./play/characterPreview";
 import { armourCode, armourLook } from "./play/gear";
 import { Beam, DecalPool, Flashes, Trail } from "./engine/fx";
 import { evictUnusedModels, loadModel, ModelActor, modelsLoading, poseAdventurer, setModelRenderer } from "./engine/models";
@@ -8572,6 +8573,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     create(l) {
       if (mode === "loading") return;
       look = l;
+      items = characterPreviewItems();
       previewSpin = 0;
       mode = "create";
       P.x = -3.4;
@@ -8599,7 +8601,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       P.z = -1.2;
       P.yaw = 2.35;
       setZone("over");
-      items = list.map((s) => ({ uid: s.uid, def: s.def, count: s.count, equipped: s.equipped, mod: s.mod ?? null }));
+      items = characterPreviewItems(list);
       buildPlayer();
       P.y = world ? world.groundAt(P.x, P.z) : 0;
       push();

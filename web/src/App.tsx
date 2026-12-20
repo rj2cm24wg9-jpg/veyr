@@ -973,6 +973,9 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
   const overloaded = load !== null && load > LOAD_LIMIT;
   const hungerState = hud.hungerState;
   const { hunger, crowns } = hud;
+  const waystoneNote = hud.waystoneNote;
+  const crafts = hud.crafts;
+  const craftsHidden = hud.craftsHidden;
   /** Skills, Journal and Map are their own screens: the tab closes the bag and opens them. */
   const leaveTo = (to: "skills" | "journal" | "map") => {
     api.press("close");
@@ -1018,7 +1021,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
             <Glyph name="close" size={22} />
           </button>
         </div>
-        {hud.waystoneNote && <p className="vm-sub" role="status">{hud.waystoneNote}</p>}
+        {waystoneNote && <p className="vm-sub" role="status">{waystoneNote}</p>}
         {tab === "bag" ? (
           <>
             <div className="vm-bag vm-pack">
@@ -1162,7 +1165,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                 <button className="vm-mbtn small" disabled={!station.ok} aria-label={`Upgrade ${station.name} to Tier 2: ${station.cost}${station.ok ? "" : hud.home?.busy ? ", busy" : ", not enough materials"}`} onClick={() => api.upgradeStation(station.key)}>Upgrade to Tier 2</button>
               </div>
             ))}
-            {hud.crafts.map((c) => {
+            {crafts.map((c) => {
               const station = c.stationNeed ?? STATION_NAMES[c.station as Station] ?? c.station;
               return (
               <div key={c.id} className={`vm-craft ${c.locked ? "locked" : c.ok ? "ok" : ""}`}>
@@ -1179,8 +1182,8 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
               </div>
               );
             })}
-            {hud.crafts.length === 0 && <p className="vm-sub">Your crafting book is empty. Gather materials: a recipe appears once you hold everything it needs.</p>}
-            {hud.craftsHidden > 0 && <p className="vm-sub vm-craft-hidden">{countLabel(hud.craftsHidden, "recipe")} undiscovered. Find new materials to reveal them.</p>}
+            {crafts.length === 0 && <p className="vm-sub">Your crafting book is empty. Gather materials: a recipe appears once you hold everything it needs.</p>}
+            {craftsHidden > 0 && <p className="vm-sub vm-craft-hidden">{countLabel(craftsHidden, "recipe")} undiscovered. Find new materials to reveal them.</p>}
           </div>
         )}
       </div>

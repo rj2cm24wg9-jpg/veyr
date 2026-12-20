@@ -70,7 +70,7 @@ test("mark max rank derives from RANK_NAMES, not a literal 3", () => {
 test("death buried rank uses MAX_RANK, not a literal 3", () => {
   const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.ok(!app.includes("d.buried.rank >= 3"), "death buried rank hardcodes max rank 3");
-  assert.ok(app.includes("d.buried.rank >= MAX_RANK"), "death buried rank does not use MAX_RANK");
+  assert.ok(app.includes("buried.rank >= MAX_RANK"), "death buried rank does not use MAX_RANK");
 });
 
 test("unknown journal entries announce as unknown, not question marks", () => {

@@ -46,3 +46,16 @@ test("bag resolves the station once", () => {
   assert.ok(src.includes("const station = hud.station;"), "bag station not resolved once");
   assert.equal((src.match(/hud\.station(?![A-Za-z])/g) ?? []).length, 1, "hud.station still read more than once");
 });
+
+// Bag read hud.waystoneNote twice per render (gate + text),
+// hud.crafts twice (rows + empty check) and hud.craftsHidden twice
+// (gate + count).
+test("bag resolves waystoneNote, crafts and craftsHidden once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("const waystoneNote = hud.waystoneNote;"), "bag waystoneNote not resolved once");
+  assert.ok(!src.includes("{hud.waystoneNote &&"), "bag note gate still walks hud.waystoneNote");
+  assert.ok(src.includes("const crafts = hud.crafts;"), "bag crafts not resolved once");
+  assert.equal((src.match(/hud\.crafts(?![A-Za-z])/g) ?? []).length, 1, "hud.crafts still read more than once");
+  assert.ok(src.includes("const craftsHidden = hud.craftsHidden;"), "bag craftsHidden not resolved once");
+  assert.equal((src.match(/hud\.craftsHidden(?![A-Za-z])/g) ?? []).length, 1, "hud.craftsHidden still read more than once");
+});

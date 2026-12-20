@@ -18,3 +18,11 @@ test("disabled travel button says why it cannot travel", () => {
   assert.ok(src.includes("not found yet`"), "travel label does not say shrine not found");
   assert.ok(src.includes("rest at a shrine to travel`"), "travel label does not say rest at a shrine first");
 });
+
+test("copy code button names the code it copies", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(
+    src.includes('aria-label={copied ? `Copied world code ${o.code}` : `Copy world code ${o.code}`}'),
+    "copy code label does not name the code",
+  );
+});

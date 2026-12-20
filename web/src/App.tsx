@@ -885,7 +885,7 @@ function WorldCodeRow({ hud }: { hud: Hud }) {
         <label>{o.world} · Day {o.day}</label>
         <b>{o.code}</b>
       </div>
-      <button className="vm-mbtn small" onClick={async () => setCopied(await copyText(o.code))}>
+      <button className="vm-mbtn small" aria-label={copied ? `Copied world code ${o.code}` : `Copy world code ${o.code}`} onClick={async () => setCopied(await copyText(o.code))}>
         {copied ? "Copied" : "Copy code"}
       </button>
     </div>

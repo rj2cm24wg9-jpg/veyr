@@ -7,7 +7,9 @@ const out = arg("out", "");
 assert.ok(out, "Pass --out with a screenshot directory outside the repository");
 mkdirSync(out, { recursive: true });
 const mobile = process.argv.includes("--mobile");
-const kind = mobile ? "mobile" : "desktop";
+const key = arg("key", "KeyE");
+assert.ok(["KeyE", "Enter", "Space"].includes(key) && (!mobile || key === "KeyE"));
+const kind = mobile ? "mobile" : key === "KeyE" ? "desktop" : key;
 const h = await open({
   url: arg("url", "http://127.0.0.1:4173/"),
   width: mobile ? 740 : 800, height: mobile ? 390 : 450, touch: mobile,
@@ -18,7 +20,13 @@ const prompt = page.locator(".vm-prompt");
 const flint = () => V("nodes", "flint").then((nodes) => nodes.find((n) => n.id === "flint_0"));
 const count = (items, id) => items.reduce((sum, entry) => sum + (entry.startsWith(id + ":") ? Number(entry.split(":")[1]) : 0), 0);
 async function press() {
-  if (!mobile) return page.keyboard.press("KeyE");
+  if (!mobile) {
+    if (key !== "KeyE") {
+      await prompt.focus();
+      assert.ok(await prompt.evaluate(el => el === document.activeElement && el.tagName === "BUTTON"));
+    }
+    return page.keyboard.press(key);
+  }
   const point = await prompt.evaluate((button) => {
     const rect = button.getBoundingClientRect();
     const x = rect.x + rect.width / 2, y = rect.y + rect.height / 2;
@@ -66,10 +74,13 @@ try {
   await V("face", Math.atan2(-1.5, 1.2), 0.5);
   await ready("Pick up 1 × Flint");
   await step(8);
+  const announcement = page.locator('.vm-prompt-announcement[aria-live="polite"][aria-atomic="true"]');
+  assert.equal(await announcement.textContent(), "Pick up 1 × Flint");
   await snap("overflow-prompt");
   const pickupPoint = await press();
   await until("one flint credited and prompt cleared", async () =>
     count((await V("state")).items, "mat_flint") === count(before, "mat_flint") + 1 && !(await V("prompt")).startsWith("Pick up"));
+  assert.doesNotMatch(await announcement.textContent(), /Pick up 1 × Flint/);
   const claimed = (await V("state")).items;
   assert.equal(count(claimed, "mat_stone"), 40);
   assert.equal(count(claimed, "mat_flint"), count(before, "mat_flint") + 1);
@@ -77,12 +88,12 @@ try {
     assert.equal(await prompt.filter({ hasText: "Pick up 1 × Flint" }).count(), 0);
     await page.touchscreen.tap(pickupPoint.x, pickupPoint.y);
   }
-  else await page.keyboard.press("KeyE");
+  else await page.keyboard.press(key);
   await step(8);
   assert.deepEqual((await V("state")).items, claimed);
   assert.equal((await flint()).left, node.left - 1);
   await snap("claimed-once");
-  console.log(`${kind}: real ${mobile ? "touch prompt" : "KeyE"} pickup credited exactly one Flint and removed the prompt`);
+  console.log(`${kind}: real ${mobile ? "touch prompt" : key} pickup credited exactly one Flint and removed the prompt`);
   assert.deepEqual(h.errors.filter((e) => !e.includes("404") && !e.includes("ERR_CONNECTION_REFUSED")), []);
 } finally {
   await h.browser.close();

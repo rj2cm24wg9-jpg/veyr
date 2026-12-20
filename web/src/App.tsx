@@ -934,10 +934,11 @@ const journalTabHint: { current: "talents" | null } = { current: null };
 const KIND_LABEL: Record<Kind, string> = { weapon: "Weapon", armour: "Armour", consumable: "Consumable", mat: "Material", key: "Quest item", trinket: "Trinket", coin: "Currency" };
 
 function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
+  const station = hud.station;
   const [tab, setTab] = useState<"bag" | "craft" | "gear">(() => {
     const hint = bagTabHint.current;
     bagTabHint.current = null;
-    return hint ?? (hud.station !== "hand" ? "craft" : "bag");
+    return hint ?? (station !== "hand" ? "craft" : "bag");
   });
   const [sel, setSel] = useState<string | null>(null);
   const [cat, setCat] = useState<BagCat>("all");
@@ -985,7 +986,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
               <Glyph name="bag" size={18} /><span className="vm-tab-label">Backpack</span>
             </button>
             <button className={tab === "craft" ? "on" : ""} aria-pressed={tab === "craft"} onClick={() => setTab("craft")}>
-              <CraftGlyph size={18} /><span className="vm-tab-label">Craft {hud.station !== "hand" && <em>· {STATION_NAMES[hud.station]}</em>}</span>
+              <CraftGlyph size={18} /><span className="vm-tab-label">Craft {station !== "hand" && <em>· {STATION_NAMES[station]}</em>}</span>
             </button>
             <button className={tab === "gear" ? "on" : ""} aria-pressed={tab === "gear"} onClick={() => setTab("gear")}>
               <Glyph name="shield" size={18} /><span className="vm-tab-label">Equipment</span>

@@ -27,7 +27,7 @@ test("station names stay keyed by the Station union, not widened", () => {
   // Record<string, string> lets a typo'd station id render undefined
   // instead of failing typecheck.
   assert.ok(!src.includes("STATION_NAME: Record<string, string>"), "station name map widened to Record<string, string>");
-  assert.ok(src.includes("STATION_NAMES[hud.station]"), "craft tab does not read station name from the typed map");
+  assert.ok(src.includes("STATION_NAMES[station]"), "craft tab does not read station name from the typed map");
 });
 
 // Each craft row resolved its station name twice per render: once for
@@ -37,4 +37,12 @@ test("craft row station name is resolved once", () => {
   const expr = "c.stationNeed ?? STATION_NAMES[c.station as Station] ?? c.station";
   assert.ok(src.includes(`const station = ${expr};`), "craft station name not resolved once");
   assert.equal(src.split(expr).length - 1, 1, "craft station expression still computed more than once");
+});
+
+// Bag read hud.station three times per render: the opening-tab
+// choice and twice in the Craft tab label.
+test("bag resolves the station once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("const station = hud.station;"), "bag station not resolved once");
+  assert.equal((src.match(/hud\.station(?![A-Za-z])/g) ?? []).length, 1, "hud.station still read more than once");
 });

@@ -44,3 +44,10 @@ test("jewelled circlet and oak buckler are not a helm and metal shield", () => {
     assert.ok(src.includes(id), `${id} has no icon handling (generic armour art)`);
   }
 });
+
+test("hide vest and trailrunner boots are not plate metal", () => {
+  const src = readFileSync(new URL("./icons.tsx", import.meta.url), "utf8");
+  for (const id of ["arm_home_hardened_vest", "arm_home_hound_boots"]) {
+    assert.ok(src.includes(id), `${id} has no icon handling (tier-metal armour art)`);
+  }
+});

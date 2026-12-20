@@ -219,6 +219,25 @@ function art(id: string) {
           <circle cx="34" cy="28" r="2.4" fill="#3f6fd8" />
         </g>
       );
+    case "arm_home_hardened_vest":
+      // hardened hide with bone toggles, not a copper breastplate
+      return (
+        <g {...S}>
+          <path d="M16 8 L21 14 H27 L32 8 L38 14 L34 20 V40 H14 V20 L10 14 Z" fill="#8a5a3a" />
+          <path d="M24 14 V40 M17 24 h14 M17 32 h14" stroke="#5d3a22" />
+          <path d="M21 24 h6 M21 32 h6" stroke="#e4d7c3" strokeWidth={2.6} />
+        </g>
+      );
+    case "arm_home_hound_boots":
+      // hound-hide trail boots, not steel sabatons
+      return (
+        <g {...S}>
+          <path d="M14 6 H26 V26 C32 26 40 28 42 34 V38 H14 Z" fill="#4a3a2c" />
+          <path d="M12 38 H43 V42 H12 Z" fill="#2c2118" />
+          <path d="M14 12 H26 M14 20 H26" stroke="#c8a678" />
+          <path d="M26 26 C22 26 18 28 15 31" stroke="#c8a678" />
+        </g>
+      );
     case "arm_cloth":
       return (
         <g {...S}>

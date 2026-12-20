@@ -144,3 +144,44 @@ they merge, or (b) explicitly accept a front-loaded mid-game where slots
 is (a): Charlie's order says bosses get harder one after another, and HP
 is the one difficulty lever every player feels. No shipped number changes
 either way; identities and slot assignment remain Charlie's.
+
+## Slice 5 — Elite standard (one-page rule set)
+
+Anchor every elite to its zone, never to an absolute number (Cairnclasp
+lesson): state zone level, the zone's ordinary-mob HP/damage, the nearest
+elite and the nearest boss before proposing stats.
+
+1. HP band: above the zone's toughest ordinary mob, below the nearest
+   boss; roughly 40–80% of that boss solo (Warlord 300 = 79% of Cookie;
+   proposed Cairnclasp 620 = 41% of Finlay). One clear top elite per zone;
+   a second elite sits clearly below it (Gloamspoke 140–180 vs Warlord 300).
+2. Party scale 0.32 per extra fighter, capped at 4 — deliberately below
+   the boss band 0.60–0.65, so a co-op elite is always the shorter fight
+   and its 4-fighter pool stays under the nearest boss's 4-fighter pool.
+   An elite with no party pool is a solo wall and a 4-player speed bump.
+3. Damage: top hit at or below the zone's toughest ordinary mob, and
+   never above ~1.6x the nearest boss's pressure damage (Warlord slam 26
+   vs Bram pressure 16 is the ceiling precedent), and then only on a
+   >=1.0s tell. Light hit ~70–75% of heavy.
+4. Tell floors: light >=0.55s (early zones 0.6s), heavy >=0.85–0.9s, any
+   ground circle / walk-out mechanic >=1.2s (PRESS_MIN_TELL parity).
+   Shorter tells must shrink the danger radius to match (Keeper echo
+   flag: 0.9s needs ~1.35m, not 1.75m).
+5. Phases/enrage: two-phase fights from Reedshank tier up; enrage at
+   <=20% HP or a soft anti-stall timer (90s at Cairnclasp HP), damage
+   multiplier <=x1.3 (<=x1.2 before Boe tier, none in the starting zone —
+   speed-only phase change there). Enrage never shortens tells.
+6. Rewards: below the nearest boss's XP/crowns, above zone mobs; no
+   unique boss-tier reward, no world flag. Exact rewards Charlie's.
+7. Tests: assert the band, not a point — solo HP between zone-mob ceiling
+   and nearest boss, 4-fighter pool below that boss's 4-fighter pool.
+   (Cairnclasp's old test, 4-fighter HP below every boss's solo HP,
+   locked in undertuning.)
+8. Bosses are not elites: boss party scale 0.60–0.65, pressure tells
+   >=1.2s, and ladder spacing ~+13% HP per slot in the mid-game
+   (slice 4) so each boss is measurably harder than the last.
+
+Worked checks: Warlord passes (300 HP, 20/26, tells 0.7/1.0s — slam tell
+is the minimum for its damage ratio). Cairnclasp as drafted fails rules
+1/3, passes 2/4/5; proposed 620 HP, 38/28 passes all. Gloamspoke and
+Reedshank bands in slice 2 already follow this standard.

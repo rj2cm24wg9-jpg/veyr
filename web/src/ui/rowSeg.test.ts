@@ -189,3 +189,12 @@ test("death screen resolves pad and buried once", () => {
   assert.ok(src.includes("const buried = d.buried;"), "buried not resolved once");
   assert.equal(src.split("d.buried").length - 1, 1, "d.buried still walked outside the const");
 });
+
+// Screens walked hud.mode eleven times per render (Escape/Back
+// handlers, deps, loading/title/select/create gates).
+test("screens resolve mode once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.equal(src.split("const mode = hud.mode;").length - 1, 2, "mode not resolved once in Screens and Play");
+  assert.ok(!src.includes('if (hud.mode ==='), "Screens gate still walks hud.mode");
+  assert.ok(!src.includes("[hud.mode,"), "effect dep still walks hud.mode");
+});

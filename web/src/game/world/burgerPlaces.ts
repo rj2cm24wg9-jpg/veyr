@@ -1,10 +1,12 @@
 export const BURGER_GATE = {
   id: "barley_arch", name: "Barley Arch", sub: "A toasted arch beyond the barley track.",
+  nameApprovedBy: "Charlie",
   x: -130, z: 65, yaw: 0, radius: 12, portalRadius: 3.2,
 } as const;
 
 export const WAYFARERS_REST = {
   id: "wayfarers_rest", name: "Wayfarer's Rest", sub: "A quiet turnout off the Kingsroad.",
+  nameApprovedBy: "Charlie",
   x: -130, z: 39, radius: 9,
 } as const;
 
@@ -20,7 +22,7 @@ export const BURGER_TRACK = {
 
 export const BURGER_PLACES = [WAYFARERS_REST, BURGER_GATE] as const;
 
-// W01 survey handoff: stable anchor ID and scoped footprints, not a terrain-edit permission mask.
+// W01 terrain-mask enforcement pending: these are survey footprints only.
 export const BURGER_PROTECTION = {
   zone: "kingdom",
   anchor: { id: "portal:burger-land:entrance", place: BURGER_GATE.id, portal: "kingdom_burger",

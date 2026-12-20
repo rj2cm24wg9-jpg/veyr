@@ -9,6 +9,13 @@ import { distToPolyline, smoothPath } from "../engine/noise.ts";
 import { OPTIONAL_BOSSES } from "../systems/quests.ts";
 import { BURGER_GATE, BURGER_PROTECTION, BURGER_RETURN, BURGER_TRACK, WAYFARERS_REST, burgerPlaceAt } from "./burgerPlaces.ts";
 
+test("the two place names match Charlie's approval", () => {
+  assert.deepEqual([WAYFARERS_REST, BURGER_GATE].map(({ name, nameApprovedBy }) => [name, nameApprovedBy]), [
+    ["Wayfarer's Rest", "Charlie"],
+    ["Barley Arch", "Charlie"],
+  ]);
+});
+
 test("the sole playable Burger Land portal pair is out of Hearthfen and lands clear of both doors", () => {
   assert.deepEqual(PORTALS.filter((p) => p.from === "burger" || p.to === "burger"), SOLO_BURGER_PORTALS);
   const [entrance, exit] = SOLO_BURGER_PORTALS;

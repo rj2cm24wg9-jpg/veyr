@@ -80,6 +80,8 @@ import "./world/zones/index";
 import type { Cookie } from "./play/boss";
 import { BOSS_FACTORIES, type Boss, type BossEnv, type Hazard } from "./play/bossapi";
 import "./play/bosses/index";
+import type { EliteSluicebackEncounter } from "./play/bosses/eliteSluicebackEncounter";
+import { SLUICEBACK, sluicebackPreviewAllowed } from "./play/bosses/eliteSluicebackProposal";
 import type { Env, HurtOpts, PlayerState } from "./play/env";
 import { MOBS, Mob, type MobKind, type MobSnap } from "./play/mobs";
 import { NPCS, Npc, VOSS_NPCS, npcQuality, type NpcDef } from "./play/npcs";
@@ -415,6 +417,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   // ?freeze=1 holds game time, wall-clock shader time and ambient particles still once in play (Docs/perf/README.md §3)
   const QS = new URLSearchParams(location.search);
   const BENCH = QS.get("bench") === "1";
+  const SLUICEBACK_PREVIEW = sluicebackPreviewAllowed(location.hostname, QS);
   const homeTravelEnabled = localStorage.getItem("veyrmarch.ff.homeTravel") === "1";
   const FREEZE = QS.get("freeze") === "1";
   if (BENCH && /^(low|medium|high)$/.test(QS.get("tier") ?? "")) quality = QS.get("tier") as Quality;
@@ -654,6 +657,17 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let world: Overworld | null = null;
   let dun: Dungeon | null = null;
   let cookie: Cookie | null = null;
+  let sluicebackPreview: EliteSluicebackEncounter | null = null;
+  let sluicebackRequest = 0;
+  const sluicebackArena = SLUICEBACK.arena;
+  const sluicebackX = ZONES[sluicebackArena.zone].ox + sluicebackArena.x;
+  const inSluicebackArena = () => P.zone === sluicebackArena.zone
+    && Math.hypot(P.x - sluicebackX, P.z - sluicebackArena.z) <= sluicebackArena.radius;
+  function clearSluiceback() {
+    sluicebackRequest++;
+    sluicebackPreview?.dispose();
+    sluicebackPreview = null;
+  }
   /** every boss built so far (one per zone at most), by id */
   const bosses = new Map<string, Boss>();
   /** bosses whose fall this session already handled (the world flag can arrive first) */
@@ -4047,6 +4061,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   /** Shows one zone, hides the rest, and tells the room (each zone has its own runner). */
   function setZone(z: ZoneId) {
+    if (SLUICEBACK_PREVIEW && z !== P.zone) clearSluiceback();
     dismount();
     P.zone = z;
     lastZonePresent.set(z, simNow());
@@ -4426,6 +4441,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function resolveSwing() {
     const w = mainWeapon();
     const heavy = P.action === "heavy";
+    if (sluicebackPreview?.active && inSluicebackArena() && w.family !== "bow") {
+      sluicebackPreview.swing(P, w.range, heavy);
+      return;
+    }
     const swingSlot = heavy ? "heavy" : (P.action as "light1" | "light2" | "light3");
     const msDef = ff("movesets") ? attackOf(w.family, swingSlot) : undefined;
     const dgDef = w.family === "dagger" && ff("cb09") ? (heavy ? DAGGER.heavy : DAGGER.light[Math.max(0, Math.min(2, Number(P.action.slice(5)) - 1))]) : undefined;
@@ -6225,6 +6244,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     // pose
     const g = playerRig.group;
     g.position.set(P.x, P.y, P.z);
+    const drift = sluicebackPreview?.displacement;
+    if (mode === "play" && drift && (drift.x || drift.z)) {
+      g.position.set(P.x + drift.x, groundAt(P.x + drift.x, P.z + drift.z), P.z + drift.z);
+    }
     g.rotation.y = P.yaw + (mode === "select" ? previewSpin : 0);
     if (riding && steed) {
       steed.group.position.set(P.x, P.y, P.z);
@@ -6363,6 +6386,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
     }
     if (rematch && (P.dead || P.zone !== BOSSES[rematch].zone)) endRematch(false);
+    if (sluicebackPreview) {
+      if (P.dead || !inSluicebackArena()) clearSluiceback();
+      else if (mode === "play") sluicebackPreview.update(dt, P);
+    }
     // arena
     // the boss of this zone: whoever stands in its arena wakes it; only the zone's runner decides
     const zb = zoneBoss();
@@ -6751,6 +6778,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       updateTrail(rdt);
       flashes.update(dt);
       updateCamera(dt, rdt);
+      const drift = sluicebackPreview?.displacement;
+      if (atEye && mode === "play" && drift && (drift.x || drift.z)) {
+        camera.position.x += drift.x;
+        camera.position.z += drift.z;
+        camera.position.y += groundAt(P.x + drift.x, P.z + drift.z) - P.y;
+      }
       weather.update(rdt, camera.position, wallT());
       updateBuild();
       nanCheck("camera");
@@ -8459,6 +8492,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   function leaveOnline() {
+    if (SLUICEBACK_PREVIEW) clearSluiceback();
     homestead = emptyHomestead();
     homeReady = building = removing = homeBusy = false;
     chestKey = null;
@@ -9018,6 +9052,29 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   // test hooks for the browser harness (not used by the game)
   window.__veyr = {
+    ...(SLUICEBACK_PREVIEW ? {
+      spawnSluicebackProposal: async (party = 1) => {
+        const realm = online;
+        const eligible = () => !disposed && realm === online && realm?.realm.solo && mode === "play" && !P.dead && inSluicebackArena();
+        if (!eligible() || !Number.isInteger(party) || party < 1 || party > 4 || blockedAt(sluicebackX, sluicebackArena.z)) return false;
+        clearSluiceback();
+        const request = sluicebackRequest;
+        const { EliteSluicebackEncounter, loadSluicebackActor } = await import("./play/bosses/eliteSluicebackEncounter");
+        if (!eligible() || request !== sluicebackRequest) return false;
+        const actor = await loadSluicebackActor();
+        if (!eligible() || request !== sluicebackRequest) {
+          actor.dispose();
+          return false;
+        }
+        zoneRoot(sluicebackArena.zone).add(actor.root);
+        sluicebackPreview = new EliteSluicebackEncounter(actor, sluicebackX, groundAt, blockedAt, say, party);
+        return true;
+      },
+      sluicebackState: () => sluicebackPreview?.inspect(P) ?? null,
+      strikeSluicebackProposal: (damage: number) => sluicebackPreview && mode === "play" && !P.dead && inSluicebackArena()
+        ? sluicebackPreview.hit(damage) : false,
+      clearSluicebackProposal: clearSluiceback,
+    } : {}),
     /** test hooks: fix the gameplay random stream, and read back every player strike since load */
     seed: (n: number | null) => seedRng(n),
     /** WEATHER-01: "live" = the world's own changing sky, "zone" = each zone's fixed air (scripted runs), or hold one sky */

@@ -704,30 +704,32 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
       /* private mode */
     }
   };
+  const mode = hud.mode;
   useEffect(() => {
-    if (!hint || hud.mode !== "play") return;
+    if (!hint || mode !== "play") return;
     const t = setTimeout(closeHint, 12000);
     return () => clearTimeout(t);
-  }, [hint, hud.mode]);
+  }, [hint, mode]);
   const hurt = performance.now() - hud.hurtAt < 500;
   const low = hud.hp / hud.maxHp < 0.3;
-  const mode = hud.mode;
   const showControls = mode === "play";
   const hasParty = !!hud.online && !hud.online.solo;
-  const building = !!hud.home?.building;
+  const home = hud.home;
+  const building = !!home?.building;
   const tip = hud.tip;
   const banner = hud.banner;
   const hungerState = hud.hungerState;
   const ref = useMedia(REF_LAYOUT);
-  const tracker = hud.objective ? <QuestTracker title={hud.objective} sub={hud.objectiveSub} /> : null;
+  const objective = hud.objective;
+  const tracker = objective ? <QuestTracker title={objective} sub={hud.objectiveSub} /> : null;
   const { xp: xpNow, xpLo, xpHi } = hud;
   const xp = xpLabel(xpNow, xpLo, xpHi);
   return (
     <>
       <div className={`vm-vignette ${hurt ? "hurt" : ""} ${low ? "low" : ""}`} />
       {showControls && <Controls api={api} hud={hud} />}
-      {showControls && !building && !hud.home?.chest && <Hotbar api={api} hud={hud} />}
-      {showControls && hud.home && <Homestead api={api} home={hud.home} pad={hud.pad} />}
+      {showControls && !building && !home?.chest && <Hotbar api={api} hud={hud} />}
+      {showControls && home && <Homestead api={api} home={home} pad={hud.pad} />}
       <div className="vm-hud">
         <div className="vm-vitals">
           <div className="vm-id">

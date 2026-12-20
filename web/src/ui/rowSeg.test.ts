@@ -198,3 +198,18 @@ test("screens resolve mode once", () => {
   assert.ok(!src.includes('if (hud.mode ==='), "Screens gate still walks hud.mode");
   assert.ok(!src.includes("[hud.mode,"), "effect dep still walks hud.mode");
 });
+
+// Play resolved mode for its panel gates but the hint auto-close
+// effect above the const still walked hud.mode in its guard and
+// deps, and hud.home/hud.objective were each read twice per render.
+test("play hint effect and shell resolve mode, home and objective once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(!src.includes('hud.mode !== "play"'), "hint effect still walks hud.mode");
+  assert.ok(!src.includes("[hint, hud.mode]"), "hint effect dep still walks hud.mode");
+  assert.equal(src.split("hud.mode").length - 1, 3, "hud.mode walked outside booting check and the two consts");
+  assert.ok(src.includes("const home = hud.home;"), "home not resolved once in Play");
+  assert.ok(!src.includes("hud.home && <Homestead"), "homestead gate still walks hud.home");
+  assert.ok(!src.includes("!hud.home?.chest"), "hotbar gate still walks hud.home");
+  assert.ok(src.includes("const objective = hud.objective;"), "objective not resolved once in Play");
+  assert.ok(!src.includes("title={hud.objective}"), "tracker still walks hud.objective");
+});

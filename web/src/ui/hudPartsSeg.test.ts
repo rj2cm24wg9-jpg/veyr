@@ -19,9 +19,9 @@ test("quest tracker toggle controls the detail line it folds", () => {
 test("play reuses hasParty and resolves building once", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.ok(src.includes("{hasParty && <Party hud={hud} />}"), "party readout re-derives hasParty");
-  assert.ok(src.includes("const building = !!hud.home?.building;"), "building not resolved once");
-  // Rotate hint (App shell) + station busy + the const; Play walks no more.
-  assert.equal(src.split("hud.home?.building").length - 1, 2, "building still walked in Play");
+  assert.ok(src.includes("const building = !!home?.building;"), "building not resolved once");
+  // Rotate hint (App shell) only; Play reads the resolved home const.
+  assert.equal(src.split("hud.home?.building").length - 1, 1, "building still walked in Play");
 });
 
 // Play walked hud.tip three times per render (gate, key, text) and

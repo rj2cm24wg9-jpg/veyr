@@ -613,3 +613,105 @@ describe("weapon family and moveset", () => {
     }
   });
 });
+
+// ---------------------------------------------------------------------------
+// 16. Recipe graph: obtainability chain, acyclicity, level monotonicity
+// ---------------------------------------------------------------------------
+
+describe("recipe obtainability chain", () => {
+  const all = [...RECIPES, ...BASE_RECIPES];
+  const outputs = new Set(all.map((r) => r.out));
+
+  // Inputs no recipe makes must be gathered raw materials (mined, chopped,
+  // dropped, bought). This exact set is the contract: a new recipe input
+  // that nothing crafts and nothing gathers would soft-lock its recipe, so
+  // adding one here must be a deliberate act with a source in world/mining/
+  // bosses/shops data. All 30 verified referenced outside items.ts 20 Dec.
+  const rawInputs = new Set([
+    "gem_amethyst", "gem_ruby", "gem_sapphire",
+    "herb_marigold", "herb_rotcap", "herb_widowsveil",
+    "mat_black_iron", "mat_boar_haunch", "mat_boe_fang", "mat_bone",
+    "mat_bram_heartwood", "mat_copper", "mat_fibre", "mat_flint",
+    "mat_gold", "mat_grave_dust", "mat_grave_iron", "mat_hound_hide",
+    "mat_iron", "mat_ironwood", "mat_king_marrow", "mat_leather",
+    "mat_meat", "mat_oak", "mat_silver", "mat_stone", "mat_tallow",
+    "mat_tin", "mat_wheat", "mat_wood",
+  ]);
+
+  it("every recipe input is craftable or a named gathered raw material", () => {
+    const seenRaw = new Set<string>();
+    for (const recipe of all) {
+      assert.ok(recipe.inputs.length > 0, `"${recipe.id}" crafts from nothing`);
+      const ids = recipe.inputs.map((i) => i.id);
+      assert.equal(new Set(ids).size, ids.length, `"${recipe.id}" lists an input twice`);
+      for (const input of recipe.inputs) {
+        assert.ok(Number.isInteger(input.n) && input.n >= 1, `"${recipe.id}" input "${input.id}" count ${input.n}`);
+        assert.notEqual(input.id, recipe.out, `"${recipe.id}" consumes its own output`);
+        if (outputs.has(input.id)) continue;
+        seenRaw.add(input.id);
+        assert.ok(rawInputs.has(input.id), `"${recipe.id}" needs "${input.id}", which no recipe makes and no gather source is recorded for`);
+        const def = PLAY_ITEMS[input.id];
+        assert.equal(def.kind, "mat", `raw input "${input.id}" is kind "${def.kind}", not a material`);
+        assert.equal(def.soulbound, false, `raw input "${input.id}" is soulbound, so it cannot be farmed for crafting`);
+      }
+      if (recipe.n !== undefined) {
+        assert.ok(Number.isInteger(recipe.n) && recipe.n >= 1, `"${recipe.id}" yields ${recipe.n}`);
+      }
+    }
+    assert.deepEqual([...seenRaw].sort(), [...rawInputs].sort(), "raw-input set drifted: a listed material is no longer used, or a new one slipped in");
+  });
+
+  it("the crafting graph is acyclic, so every chain bottoms out at raw materials", () => {
+    const byOut = new Map<string, typeof all>();
+    for (const recipe of all) {
+      if (!byOut.has(recipe.out)) byOut.set(recipe.out, []);
+      byOut.get(recipe.out)!.push(recipe);
+    }
+    const state = new Map<string, number>(); // 1 = on stack, 2 = done
+    const visit = (id: string, path: string[]): void => {
+      assert.notEqual(state.get(id), 1, `crafting cycle: ${[...path, id].join(" -> ")}`);
+      if (state.get(id) === 2) return;
+      state.set(id, 1);
+      for (const recipe of byOut.get(id) ?? []) {
+        for (const input of recipe.inputs) {
+          if (byOut.has(input.id)) visit(input.id, [...path, id]);
+        }
+      }
+      state.set(id, 2);
+    };
+    for (const id of byOut.keys()) visit(id, []);
+  });
+
+  it("no recipe unlocks before a craftable input it needs", () => {
+    const minLevel = new Map<string, number>();
+    for (const recipe of all) {
+      const level = recipe.level ?? 1;
+      if (!minLevel.has(recipe.out) || level < minLevel.get(recipe.out)!) {
+        minLevel.set(recipe.out, level);
+      }
+    }
+    for (const recipe of all) {
+      for (const input of recipe.inputs) {
+        const inputLevel = minLevel.get(input.id);
+        if (inputLevel === undefined) continue; // raw material, gathered
+        assert.ok(
+          inputLevel <= (recipe.level ?? 1),
+          `"${recipe.id}" unlocks at ${recipe.level ?? 1} but "${input.id}" cannot be crafted until ${inputLevel}`,
+        );
+      }
+    }
+  });
+
+  it("every modifier cost item is craftable or a gathered raw material", () => {
+    for (const mod of Object.values(MODIFIERS)) {
+      assert.ok(mod.cost.length > 0, `modifier "${mod.id}" is free`);
+      for (const [id, n] of mod.cost) {
+        assert.ok(Number.isInteger(n) && n >= 1, `modifier "${mod.id}" cost "${id}" count ${n}`);
+        assert.ok(
+          outputs.has(id) || rawInputs.has(id),
+          `modifier "${mod.id}" costs "${id}", which is neither craftable nor a recorded raw material`,
+        );
+      }
+    }
+  });
+});

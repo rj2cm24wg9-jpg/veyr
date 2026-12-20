@@ -529,7 +529,10 @@ function Compass({ hud }: { hud: Hud }) {
   );
 }
 
-const RADAR_COLOR: Record<string, string> = { m: "#d8473a", e: "#ff8a3a", b: "#ff3a2a", a: "#b9a98a", n: "#e7c35a", s: "#7fc4e8", p: "#c9b8ff", f: "#7fe08a", o: "#ffd66a", g: "#fff3c4" };
+// Blip kinds Game's radar() emits: mob, elite, boss, animal, npc,
+// shrine, portal, friend, objective, glint.
+type BlipKind = "m" | "e" | "b" | "a" | "n" | "s" | "p" | "f" | "o" | "g";
+const RADAR_COLOR: Record<BlipKind, string> = { m: "#d8473a", e: "#ff8a3a", b: "#ff3a2a", a: "#b9a98a", n: "#e7c35a", s: "#7fc4e8", p: "#c9b8ff", f: "#7fe08a", o: "#ffd66a", g: "#fff3c4" };
 
 /** A round minimap that turns with the camera: foes, people, shrines, roads out and the goal. */
 function Minimap({ hud, onOpen }: { hud: Hud; onOpen: () => void }) {
@@ -568,7 +571,7 @@ function Minimap({ hud, onOpen }: { hud: Hud; onOpen: () => void }) {
     for (const [x, y, t] of radar.pts) {
       const px = c + x * k;
       const py = c - y * k;
-      g.fillStyle = RADAR_COLOR[t] ?? "#fff";
+      g.fillStyle = RADAR_COLOR[t as BlipKind] ?? "#fff";
       g.beginPath();
       if (t === "o") {
         g.moveTo(px, py - 5);

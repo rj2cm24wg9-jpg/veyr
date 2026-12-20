@@ -219,3 +219,42 @@ Proposal (one change covers both, when Charlie approves shipped retunes):
   the 1.3s recovery already pays the player for dodging.
 - No HP/damage/reward change to either; both are the standard's
   precedents, not exceptions to it.
+
+## Slice 7 — Stevie final-boss band check (slot 15)
+
+Read from main (web/src/game/data/bosses.ts, data/bosstune.ts).
+Proposal only: no DB/seed/migration, and no shipped retune without
+Charlie's approval. Note: the lane log's earlier "3200 HP migration"
+line was wrong — no such number exists in the repo; shipped Stevie is
+900 HP, and STEVIE-01.sql carries that same 900.
+
+Shipped today Stevie is a mid-game optional boss, not a finale:
+900 HP, scale 0.60, own-blow x1.05 (the lowest of any boss), pace
+0.95 (the slowest), pressure "split" 16 dmg / 1.5s tell / 10s cadence,
+1100 XP, 250 crowns. Against the approved order (1 Cookie 380,
+2 Bram 600, 5 Boe 720, 11 Finlay 1500, 14 Grave King 2600,
+15 Stevie final and hardest) he sits between Boe and Finlay solo,
+and his 4-fighter pool (2520) is below the Grave King's solo HP.
+That is coherent for the current Burger Land encounter and incoherent
+for slot 15 — the retune must land with finale gating, not before it,
+or Burger Land becomes an early-game wall.
+
+Finale band, extrapolated from the shipped anchors: Grave King ->
+Stevie is one slot, so slice 4's ~+13% HP step gives ~2940; the
+Finlay -> Grave King span actually shipped steeper (~+20%/slot over
+slots 12-14), which would give ~3120. Proposed band 2900-3200 HP,
+point 3050, scale 0.65 (Finlay/Grave King parity; 4-fighter pool
+~9000 vs Grave King 7670). Tune: own-blow x1.45 (Grave King x1.40),
+pace 0.72 (Grave King 0.75), pressure 34 dmg (Grave King 30) on a
+1.25s tell — never under the 1.2s PRESS_MIN_TELL floor — cadence 9s,
+split pattern kept (it is his identity: counter and back door at
+once). Rewards 5200 XP / 1250 crowns (+~25% on Grave King, matching
+the HP step; the current 1100/250 would pay a finale like a side
+boss). Stevie's Flipper stays post-victory only and must not be
+needed to beat him (E01 audit rule).
+
+Sequencing flag for Charlie: two states, one switch. Until Burger
+Land is gated as the finale (and the STEVIE-01 live migration is
+approved/applied), keep 900; apply the 3050 band in the same change
+that gates him last, with seed/migration regenerated then — not as a
+standalone numbers bump players meet mid-game.

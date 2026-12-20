@@ -245,7 +245,7 @@ export const characterMaterial = charMat;
 export type ArmourStyle = "leather" | "iron" | "steel" | "hound" | "bk";
 export type ArmourLook = Partial<Record<"head" | "chest" | "hands" | "legs" | "feet", ArmourStyle>>;
 export const ARMOUR_STYLES: ArmourStyle[] = ["leather", "iron", "steel", "hound", "bk"];
-const ARM_COL: Record<ArmourStyle, { base: number; trim: number; accent: number }> = {
+export const ARM_COL: Record<ArmourStyle, { base: number; trim: number; accent: number }> = {
   leather: { base: 0x6e4c2e, trim: 0x3e2a1a, accent: 0x9a8458 },
   iron: { base: 0x6a6d72, trim: 0x45484d, accent: 0x8a7a5a },
   steel: { base: 0xb4b9c2, trim: 0x707682, accent: 0xb08a3e },

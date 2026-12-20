@@ -1,3 +1,4 @@
+import { codes, keyLabel } from "./game/bindings";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { STATION_NAMES } from "./game/data/zones";
@@ -314,6 +315,26 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
   return (
     <div className="vm-settings vm-scroll">
       {extra}
+      <div className="vm-field">
+        <label>Camera</label>
+        <div className="vm-seg" role="group" aria-label="Camera perspective">
+          {[false, true].map(first => (
+            <button key={String(first)} aria-pressed={first === hud.view.first} className={first === hud.view.first ? "on" : ""}
+              onClick={() => api.setView({ first })}>{first ? "First person" : "Third person"}</button>
+          ))}
+        </div>
+        <p>Switch in play with {keyLabel(codes("perspective")[0])} or the eye. In first person, click the world for mouse look and press Esc to release. Drag to look on touchscreens.</p>
+        {hud.view.first && <>
+          {([["fov", "Field of view", 55, 95, 1], ["sensitivity", "Look speed", 20, 220, 5], ["bob", "Head bob", 0, 100, 5]] as const).map(([key, label, min, max, step]) =>
+            <label className="vm-vol vm-camera-range" key={key}>
+              <span>{label}</span>
+              <input type="range" aria-label={label} min={min} max={max} step={step} value={hud.view[key]}
+                onChange={e => api.setView({ [key]: Number(e.target.value) })} />
+              <output>{key === "bob" && !hud.view.bob ? "Off" : hud.view[key] + (key === "fov" ? "°" : "%")}</output>
+            </label>)}
+          <p>Reduced motion on your device turns off head bob and camera shake.</p>
+        </>}
+      </div>
       <div className="vm-field">
         <label>Graphics</label>
         <div className="vm-seg">
@@ -755,7 +776,7 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
           </div>
           <div className="vm-hint-mid">
             <b>Look</b>
-            <span>Drag with your right thumb.</span>
+            <span>Drag with your right thumb. Tap the eye to change view.</span>
           </div>
           <div className="vm-hint-right">
             <span><Glyph name="sword" size={18} /> Tap to strike, hold for a heavy blow</span>

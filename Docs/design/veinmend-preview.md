@@ -21,3 +21,16 @@ Remote check: Grey Matron `1bb3ab6` uses a wolf pounce/charge phase; Veinmend ha
 ## Art
 
 Drive searched first for wolf files. This preview does not load the shipped Quaternius wolf GLB or assert a licence for it. It uses the existing code-built, code-animated wolf rig; no imported file, Blender processing or spend.
+
+## Verification
+
+The preview wolf has 150 HP; its neighbor kept 80. In the desktop and touch-portrait Playwright runs, a completed 1.65-second mend restored 30 HP without hurting the player. A normal sword hit interrupted the next mend, which restored nothing. Normal attacks defeated the wolf and awarded existing XP. The runner used a solo save fixture, a test-equipped sword, scripted positioning, and debug hits to set up the two mends. Both runs reported `browser errors: []`.
+
+HEADLESS Low approach, median of five whole-frame samples:
+
+| View | Main draws / triangles | Preview draws / triangles |
+| --- | ---: | ---: |
+| Desktop 1280×720 | 61 / 62,509 | 59 / 62,789 |
+| Touch 390×844 | 56 / 62,013 | 56 / 62,365 |
+
+Typecheck exit 0; 1927 tests passed, 0 failed, 0 skipped; production build and bundle check passed; 412 assets registered with 0 failures; regenerated seed and server tree unchanged. Headless counts do not verify real-phone timing. Live signed-in sync was not tested.

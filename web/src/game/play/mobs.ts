@@ -8,6 +8,7 @@ import { ADV, ADV_ANIMS, ModelActor, loadModel, modelReady, type ModelTemplate }
 import { lowTier, tierModelUrl } from "../engine/lowTier";
 import { mergeSkinnedParts } from "../engine/partmerge";
 import { MOB_LOOT } from "../content";
+import { canMend, VEINMEND } from "./veinmend";
 import { SILENT, type Env, type PlayerState } from "./env";
 import type { ZoneId } from "../data/zones";
 import { weaponModel } from "./weapons";
@@ -66,9 +67,11 @@ type Attack = {
   body?: boolean;
   /** tell colour on the ground */
   color?: number;
+  heal?: number;
 };
 
 type Cfg = {
+  procedural?: boolean;
   hp: number;
   speed: number;
   run: number;
@@ -821,6 +824,17 @@ function mayCry(kind: string, now: number): boolean {
   return true;
 }
 
+export const VEINMEND_MOB: Cfg = {
+  ...MOBS.blackwolf,
+  hp: VEINMEND.hp,
+  procedural: true,
+  mix: false,
+  attacks: [
+    A({ name: "mend", ...VEINMEND.mend, dmg: 0, shape: 0, tellPose: "crouch" }),
+    ...MOBS.blackwolf.attacks.slice(1),
+  ],
+};
+
 export const MOB_STATES = ["idle", "chase", "tell", "active", "recover", "stagger", "flee", "dead", "return"] as const;
 /** Network order of kinds: append only, never reorder (snapshots send the index). */
 export const MOB_KINDS: MobKind[] = [
@@ -998,9 +1012,9 @@ export class Mob {
     return this.heard ? this.env.audio : SILENT;
   }
 
-  constructor(public kind: MobKind, public homeX: number, public homeZ: number, public zone: ZoneId, private env: Env, public respawns = true) {
+  constructor(public kind: MobKind, public homeX: number, public homeZ: number, public zone: ZoneId, private env: Env, public respawns = true, cfg = MOBS[kind]) {
     PACK.add(this);
-    this.cfg = MOBS[kind];
+    this.cfg = cfg;
     this.ai = profileOf(kind);
     this.poise = poiseFor(kind);
     const made = makeRig(kind, this.id);
@@ -1025,7 +1039,7 @@ export class Mob {
     env.parent(zone).add(this.rig.group);
     this.y = env.groundAt(this.x, this.z);
     this.rig.group.position.set(this.x, this.y, this.z);
-    const worn = MODELS[kind];
+    const worn = cfg.procedural ? undefined : MODELS[kind];
     if (worn) {
       const url = tierModelUrl(worn.urls[this.id % worn.urls.length]);
       if (worn.gob) {
@@ -1350,6 +1364,10 @@ export class Mob {
       this.state = "flee";
       this.t = 4;
       if (this.wild) bolt(this.wild, 4 + rng() * 2, "struck");
+    } else if (d > 0 && this.state === "tell" && this.atk?.heal) {
+      this.cd = this.atk.cooldown;
+      this.stagger(this.atk.recover);
+      env.floater("Mend interrupted", this.x, this.y + cfg.height + 0.5, this.z, "info");
     } else if (
       this.poise && ff("poise")
         // CB-03: a foe reels when its poise breaks, not on any heavy blow; hyper-armour drains the bar but cannot break it
@@ -1868,7 +1886,7 @@ export class Mob {
           env.floater("…", this.x, this.y + cfg.height + 0.6, this.z, "info");
           break;
         }
-        const eligible = cfg.attacks.filter((a) => d <= a.range && d >= (a.min ?? 0) && (this.kind !== "horse" || a.name !== "charge" || d > 4));
+        const eligible = cfg.attacks.filter((a) => d <= a.range && d >= (a.min ?? 0) && (!a.heal || canMend(this.hp, this.max, a.heal)) && (this.kind !== "horse" || a.name !== "charge" || d > 4));
         let atk: Attack | null = pickAttack(eligible, !!cfg.mix, this.lastAtk, rng);
         this.waitT -= dt;
         // melee foes take turns: the profile says how many may wind up on one target at a time
@@ -1888,6 +1906,7 @@ export class Mob {
           this.aimX = p.x;
           this.aimZ = p.z;
           this.decal = env.decals.get();
+          if (atk.heal) env.floater(`${VEINMEND.name}: Mending!`, this.x, this.y + cfg.height + 0.5, this.z, "info");
           if (cfg.family === "hound" || (this.kind === "croc" && atk.name === "bite")) this.sfx.growl();
           if (this.kind === "horse" && atk.name === "charge") this.sfx.charge();
           if ((this.kind === "boar" && atk.name === "charge") || (this.kind === "kennelmaster" && atk.name === "slam")) this.sfx.charge();
@@ -1956,11 +1975,19 @@ export class Mob {
           this.decal.show(atk.shape, cx, env.groundAt(cx, cz), cz, this.yaw, atk.size, k, { half: atk.half, w: atk.width, color: atk.color ?? 0xd9663a });
         }
         if (this.t <= 0) {
-          this.state = "active";
-          this.t = atk.active;
           env.decals.release(this.decal);
           this.decal = null;
-          this.sfx.swing(atk.dmg > 14);
+          if (atk.heal) {
+            this.hp = Math.min(this.max, this.hp + atk.heal);
+            this.state = "recover";
+            this.t = atk.recover;
+            this.cd = atk.cooldown;
+            env.floater(`+${atk.heal}`, this.x, this.y + cfg.height + 0.5, this.z, "heal");
+          } else {
+            this.state = "active";
+            this.t = atk.active;
+            this.sfx.swing(atk.dmg > 14);
+          }
         }
         break;
       }

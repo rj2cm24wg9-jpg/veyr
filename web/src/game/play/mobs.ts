@@ -28,6 +28,7 @@ import { HABITATS, PROFILES, WILD_LIMITS, cadence, isWild, type Species } from "
 import { bolt, danger, fight, isCalm, makeBrain, readWildSnap, settle, sightIn, think, wildSnap, type Brain, type Senses, type Threat } from "../systems/wildlife/brain";
 import { place, respawnDelay, unseen, type Ground } from "../systems/wildlife/habitat";
 import { HARVEST } from "../systems/wildlife/species";
+import { ARMOURY_CAPTAIN_PROPOSAL, selectCaptainAttack } from "./keepKnightRules";
 
 /**
  * Enemies. Every attack has a tell (a pose, a ground shape and a sound), an active window,
@@ -109,6 +110,9 @@ const QUADS: ReadonlySet<MobKind> = new Set<MobKind>(["wolf", "deer", "hound", "
 const A = (o: Partial<Attack> & Pick<Attack, "name" | "range" | "tell" | "dmg">): Attack => ({
   active: 0.25, recover: 0.6, shape: 1, size: 2.4, half: 0.6, lunge: 0, knock: 1.2, cooldown: 1.2, tellPose: "windup", hitPose: "light1", ...o,
 });
+
+const keepKnightSweep = A({ name: "sweep", range: 3.2, tell: 0.75, active: 0.28, recover: 1.0, shape: 1, size: 3.6, half: 1.2, dmg: 26, lunge: 1.5, knock: 3, tellPose: "windup", hitPose: "light1", cooldown: 1.8 });
+const captainPhaseTwoSweep = { ...keepKnightSweep, ...ARMOURY_CAPTAIN_PROPOSAL.sweep };
 
 export const MOBS: Record<MobKind, Cfg> = {
   wolf: {
@@ -282,7 +286,8 @@ export const MOBS: Record<MobKind, Cfg> = {
     loot: MOB_LOOT.keep_knight,
     attacks: [
       A({ name: "cleave", range: 3.6, tell: 0.9, active: 0.3, recover: 1.2, shape: 2, size: 4.0, width: 0.8, dmg: 32, lunge: 4, knock: 3.2, tellPose: "charge", hitPose: "heavy", cooldown: 2.0 }),
-      A({ name: "sweep", range: 3.2, tell: 0.75, active: 0.28, recover: 1.0, shape: 1, size: 3.6, half: 1.2, dmg: 26, lunge: 1.5, knock: 3, tellPose: "windup", hitPose: "light1", cooldown: 1.8 }),
+      keepKnightSweep,
+      captainPhaseTwoSweep,
     ],
   },
   crypt_dead: {
@@ -1868,8 +1873,9 @@ export class Mob {
           env.floater("…", this.x, this.y + cfg.height + 0.6, this.z, "info");
           break;
         }
-        const eligible = cfg.attacks.filter((a) => d <= a.range && d >= (a.min ?? 0) && (this.kind !== "horse" || a.name !== "charge" || d > 4));
+        const eligible = cfg.attacks.filter((a) => a !== captainPhaseTwoSweep && d <= a.range && d >= (a.min ?? 0) && (this.kind !== "horse" || a.name !== "charge" || d > 4));
         let atk: Attack | null = pickAttack(eligible, !!cfg.mix, this.lastAtk, rng);
+        if (this.kind === "keep_knight") atk = selectCaptainAttack(atk, captainPhaseTwoSweep, this.key, this.hp, this.max);
         this.waitT -= dt;
         // melee foes take turns: the profile says how many may wind up on one target at a time
         const gate = attackGate({ state: this.state, hasTarget: sameZone, cd: this.cd, busy: cfg.keep ? 0 : this.busyOn(p), keeper: !!cfg.keep, maxAttackers: this.ai.maxAttackers, roll: rng() });

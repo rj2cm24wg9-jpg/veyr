@@ -481,6 +481,25 @@ function generic(id: string) {
             <path d="M18 12 C26 8 36 10 42 18 C34 14 26 14 18 12 Z" fill={metal} />
           </g>
         );
+      case "bow":
+        return (
+          <g {...S}>
+            <path d="M16 6 C34 14 34 34 16 42" fill="none" stroke="#7a5e40" strokeWidth={4} />
+            <path d="M16 6 L16 42" stroke="#d8d0c0" strokeWidth={1.6} />
+            <path d="M10 24 H38" stroke="#6a4e34" strokeWidth={2.6} />
+            <path d="M38 24 l-7 -4 v8 Z" fill={metal} />
+            <path d="M10 24 l5 -4 M10 24 l5 4" stroke="#b59a55" strokeWidth={2.4} />
+          </g>
+        );
+      case "staff":
+        return (
+          <g {...S}>
+            <path d="M14 42 L32 14" stroke="#6a4e34" strokeWidth={4} />
+            <path d="M26 18 C24 10 30 5 36 7 C42 9 42 17 37 20 C33 22 27 22 26 18 Z" fill="none" stroke="#7a5e40" strokeWidth={3} />
+            <circle cx="34" cy="14" r="5" fill={gem ?? metal} />
+            <path d="M20 33 l4 3 M24 27 l4 3" stroke={trim} strokeWidth={2.4} />
+          </g>
+        );
       default: {
         const big = d.family === "greatsword";
         return (

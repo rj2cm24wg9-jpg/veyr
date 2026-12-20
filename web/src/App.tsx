@@ -14,6 +14,7 @@ import { clockLabel } from "./ui/hudClock";
 import { REF_LAYOUT, useMedia } from "./ui/useMedia";
 import { BAG_CATS, inBagCategory, type BagCat } from "./ui/bagCategory";
 import { Hotbar } from "./ui/Hotbar";
+import { hotbarKey } from "./ui/hotbarKey";
 import { ZoneLoading } from "./ui/ZoneLoading";
 import { Homestead } from "./ui/Homestead";
 import { Glyph, IconDefs, ItemIcon } from "./ui/icons";
@@ -1007,16 +1008,16 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                       )}
                     </div>
                     <div className="vm-hot-assign">
-                      <p className="vm-sub">Hotbar — tap a slot to put this item there{assignedSlot >= 0 ? ` (now in slot ${assignedSlot + 1})` : ""}.</p>
+                      <p className="vm-sub">Hotbar — tap a slot to put this item there{assignedSlot >= 0 ? ` (now in slot ${hotbarKey(assignedSlot)})` : ""}.</p>
                       <div className="vm-hot-pick" role="group" aria-label="Assign to hotbar slot">
                         {hud.hotbar.slots.map((s, i) => (
                           <button key={i} type="button"
                             className={`vm-hot-pick-slot${s.id ? " is-filled" : ""}${assignedSlot === i ? " is-here" : ""}${s.kind === "consumable" ? " is-consumable" : ""}`}
                             disabled={!usable}
-                            aria-label={assignedSlot === i ? `Remove ${selected.name} from hotbar slot ${i + 1}` : `Put ${selected.name} in hotbar slot ${i + 1}${s.id ? ` (now ${s.name})` : ""}`}
-                            title={assignedSlot === i ? "Tap again to remove" : s.id ? s.name : `Slot ${i + 1}`}
+                            aria-label={assignedSlot === i ? `Remove ${selected.name} from hotbar slot ${hotbarKey(i)}` : `Put ${selected.name} in hotbar slot ${hotbarKey(i)}${s.id ? ` (now ${s.name})` : ""}`}
+                            title={assignedSlot === i ? "Tap again to remove" : s.id ? s.name : `Slot ${hotbarKey(i)}`}
                             onClick={() => (assignedSlot === i ? api.hotbarClear(i) : api.hotbarAssign(i, selected.id))}>
-                            <span className="vm-hot-pick-key">{(i + 1) % 10}</span>
+                            <span className="vm-hot-pick-key">{hotbarKey(i)}</span>
                             {s.id ? <ItemIcon id={s.id} size={26} /> : <span className="vm-hot-pick-empty">—</span>}
                           </button>
                         ))}

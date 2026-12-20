@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { REF_LAYOUT, useMedia } from "./useMedia";
 import type { GameApi, Hud } from "../game/Game";
 import { ItemIcon } from "./icons";
+import { hotbarKey } from "./hotbarKey";
 
 /** Item hotbar: 10 numbered slots (1-9, then 0) over the inventory. Click (or the number keys / mouse wheel) to select; weapons and tools equip, consumables use on a second press. Each slot shows its item icon, count and key number; consumables carry a green dot, and the selected item briefly appears in a name label above or below the bar. */
 export function Hotbar({ api, hud }: { api: GameApi; hud: Hud }) {
@@ -14,7 +15,7 @@ export function Hotbar({ api, hud }: { api: GameApi; hud: Hud }) {
   const ref = useMedia(REF_LAYOUT);
   /** the bar sits along the top on phones, so its name label hangs over the bar instead of above it */
   const docked = top && !ref;
-  const key = (i: number) => (i + 1) % 10;
+  const key = hotbarKey;
   const touch = useMedia("(pointer: coarse)");
   useEffect(() => {
     if (!selectedId) {

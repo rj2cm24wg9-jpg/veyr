@@ -38,7 +38,7 @@ import { LEVEL_XP, armourCut, levelOf, statsFor } from "./data/progression.ts";
 import { QUEST_BY_ID, type QuestStep } from "./data/quests.ts";
 import { SELL_RATE, SHOPS } from "./data/shops.ts";
 import { autoStarts, carriesOn, followed, hostedQuestCatalogue, isActive, isDone, journal, levelWarning, nextWork, npcBusiness, OPTIONAL_BOSSES, questOpen, readyToStep, roadDone, tracked, type JournalEntry, type QuestBook, type QuestCtx } from "./systems/quests.ts";
-import { HEAL_FULL, LOAD_LIMIT, addItem, canMine, chopSeconds, consume, countOf, craftList, equip, equipped, gateOpen, holdsEdge, grantUniques, isHeal, item, packLoad, recipeHint, recipeLevel, roomFor, strikeDamage, tryCraft, type Stack, uidMinter } from "./rules";
+import { HEAL_CAP, HEAL_FULL, LOAD_LIMIT, addItem, canMine, chopSeconds, consume, countOf, craftList, equip, equipped, gateOpen, holdsEdge, grantUniques, healCount, isHeal, item, packLoad, recipeLevel, roomFor, strikeDamage, tryCraft, type Stack, uidMinter } from "./rules";
 import { HOTBAR_SIZE, assignHotbarSlot, clearHotbarSlot, decodeHotbarAssignment, deriveHotbar, encodeHotbarAssignment, reconcileHotbar, resolveHotbarSlot, stowedWeaponId } from "./systems/hotbar";
 import { Audio } from "./engine/audio";
 import type { ThemeId } from "./engine/music";
@@ -164,6 +164,8 @@ export type OnlineHud = {
   players: { name: string; hp: number; max: number; dead: boolean; me: boolean; away: boolean; zone: string }[];
 };
 
+type CraftInput = { id: string; n: number; have: number };
+
 export type Hud = {
   mode: Mode;
   /** which ending the "end" screen shows */
@@ -223,8 +225,8 @@ export type Hud = {
   items: { uid: string; id: string; name: string; count: number; equipped: boolean; kind: string; slot: string; desc: string; dmg: number; def: number; rarity: string; tier: number; passive: string; set: string; mod: string; modText: string; /** hunger it fills, if food; raw food is eaten as it is */ food: number; raw: boolean; enchants: { id: string; name: string; text: string; cost: string; ok: boolean }[] }[];
   /** recipes not yet in the book: their ingredients have never all been in hand */
   craftsHidden: number;
-  crafts: { id: string; name: string; out: string; ok: boolean; have: string; station: string; can: boolean; level: number; locked: boolean; stationNeed?: string; stationLock?: string }[];
-  stationUpgrades: { key: string; name: string; cost: string; ok: boolean }[];
+  crafts: { id: string; name: string; out: string; ok: boolean; inputs: CraftInput[]; limit?: number; station: string; can: boolean; level: number; locked: boolean; stationNeed?: string; stationLock?: string }[];
+  stationUpgrades: { key: string; name: string; ok: boolean; inputs: CraftInput[] }[];
   station: Station;
   hour: number;
   night: boolean;
@@ -309,7 +311,7 @@ export type GameApi = {
   /** hotbar: put an eligible item in a slot, or clear a slot. The choice is the player's own and persists per character (see loadHotbar). */
   hotbarAssign: (slot: number, defId: string) => void;
   hotbarClear: (slot: number) => void;
-  craft: (id: string) => void;
+  craft: (id: string, quantity?: number) => Promise<void>;
   /** at the enchanter's lectern: set a modifier on a piece you carry */
   enchant: (uid: string, mod: string) => void;
   trade: (id: string) => void;
@@ -2064,17 +2066,26 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   // those inputs; the homestead half stays live because its lock follows the player's position.
   let craftsKnownKey = "";
   let craftsKnownCache: Hud["crafts"] = [];
+  function healingCraftLimit(out: string, made: number, inputs: CraftInput[]): number | undefined {
+    if (!isHeal(out)) return;
+    const spent = inputs.reduce((n, i) => n + (isHeal(i.id) ? i.n : 0), 0);
+    const used = healCount(items);
+    if (Math.max(0, used - spent) + made > HEAL_CAP) return 0;
+    return made > spent ? Math.floor((HEAL_CAP - used) / (made - spent)) : undefined;
+  }
+
   function craftsKnown(): Hud["crafts"] {
-    const key = items.map((s) => `${s.def}:${s.count}:${s.equipped ? 1 : 0}:${s.mod ?? ""}`).join("|") + "#" + level + "#" + (stationNear ?? "") + "#" + craftBook().join(",");
+    const key = items.map((s) => `${s.def}:${s.count}:${s.equipped ? 1 : 0}:${s.mod ?? ""}`).join("|") + "#" + level + "#" + (stationNear ?? "") + "#" + !!online + "#" + craftBook().join(",");
     if (key === craftsKnownKey) return craftsKnownCache;
     craftsKnownKey = key;
     const book = new Set(craftBook());
     craftsKnownCache = RECIPES.filter((r) => book.has(r.id)).map((r) => {
-      const have = r.inputs.every((i) => countOf(items, i.id) >= i.n);
+      const inputs = r.inputs.map((i) => ({ ...i, have: countOf(items, i.id) }));
+      const limit = healingCraftLimit(r.out, online ? r.n ?? 1 : 1, inputs);
       const can = r.station === "hand" || r.station === stationNear;
       const required = recipeLevel(r);
       const locked = required > level;
-      return { id: r.id, name: r.name, out: r.out, ok: !locked && have && can, have: recipeHint(r, items), station: r.station, can, level: required, locked };
+      return { id: r.id, name: r.name, out: r.out, ok: !locked && limit !== 0 && inputs.every((i) => i.have >= i.n) && can, inputs, limit, station: r.station, can, level: required, locked };
     });
     return craftsKnownCache;
   }
@@ -2136,11 +2147,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       crafts: [...craftsKnown(), ...homesteadCraftList().filter((r) => craftBook().includes(r.id)).map((r) => {
         const lock = baseCraftLock(r, homestead, { x: P.x, z: P.z, zone: P.zone, level }, !!online?.realm.solo);
         const counts = r.inputs.map(({ id, n }) => ({ id, n, have: countOf(items, id) + (lock ? 0 : storedCount(homestead, id)) }));
+        const limit = healingCraftLimit(r.out, r.n ?? 1, counts);
         return {
           id: r.id, name: r.name, out: r.out, station: r.station, can: !lock, stationNeed: baseStationNeed(r), stationLock: lock ?? undefined,
           level: recipeLevel(r), locked: !!online?.realm.solo && recipeLevel(r) > level,
-          ok: !lock && counts.every(({ have, n }) => have >= n),
-          have: counts.map(({ id, n, have }) => `${item(id).name} ${have}/${n}`).join(" · "),
+          ok: !lock && limit !== 0 && counts.every(({ have, n }) => have >= n),
+          inputs: counts, limit,
         };
       })],
       stationUpgrades: mode === "bag" && homeReady && P.zone === "over" ? piecesNear(homestead, null, P, BASE_STATION_REACH).flatMap((piece) => {
@@ -2148,7 +2160,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         if (!station || pieceTier(piece) >= 2) return [];
         return [{
           key: pieceKey(piece), name: station.name,
-          cost: station.upgrade.map(([id, n]) => `${item(id).name} ${countOf(items, id)}/${n}`).join(" · "),
+          inputs: station.upgrade.map(([id, n]) => ({ id, n, have: countOf(items, id) })),
           ok: !homeBusy && station.upgrade.every(([id, n]) => countOf(items, id) >= n),
         }];
       }) : [],
@@ -5177,7 +5189,24 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     push();
   }
 
-  function doCraft(id: string) {
+  let craftBusy = false;
+  async function doCraft(id: string, quantity = 1) {
+    if (craftBusy || !Number.isSafeInteger(quantity) || quantity < 1) return;
+    craftBusy = true;
+    const session = online;
+    try {
+      for (let i = 0; i < quantity; i++) {
+        if (online !== session || (i > 0 && mode !== "bag")) break;
+        if (!await craftOnce(id)) break;
+      }
+    } catch (error) {
+      if (online === session) netError(error);
+    } finally {
+      craftBusy = false;
+    }
+  }
+
+  async function craftOnce(id: string): Promise<boolean> {
     const base = BASE_RECIPES.find((r) => r.id === id);
     if (base) {
       const o = online;
@@ -5185,12 +5214,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (lock || !o) {
         if (lock) say(lock);
         audio.deny();
-        return;
+        return false;
       }
-      void heartbeat()
-        .then(() => (o.realm.backend as SoloBackend).craftAtHomestead(o.charId, o.worldId, id))
+      return heartbeat()
+        .then(() => online === o ? (o.realm.backend as SoloBackend).craftAtHomestead(o.charId, o.worldId, id) : null)
         .then((res) => {
-          if (online !== o) return;
+          if (online !== o || !res) return false;
           homestead = res.plot;
           setItems(res.items);
           audio.craft();
@@ -5200,32 +5229,35 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           checkDeeds();
           say(item(res.made).name + " crafted at home.");
           push();
-        }).catch(netError);
-      return;
+          return true;
+        });
     }
     const r = RECIPES.find((x) => x.id === id);
-    if (!r) return;
+    if (!r) return false;
     if (level < recipeLevel(r)) {
       say("You need to be level " + recipeLevel(r) + " to craft that.");
       audio.deny();
-      return;
+      return false;
     }
-    if (online) {
-      if (healFull(r.out, r.n ?? 1, r.inputs)) return;
+    const o = online;
+    if (o) {
+      if (healFull(r.out, r.n ?? 1, r.inputs)) return false;
       if (r.station !== "hand" && r.station !== stationNear) {
         say("That needs a " + STATION_NAMES[r.station].toLowerCase() + ".");
         audio.deny();
-        return;
+        return false;
       }
       if (!r.inputs.every((i) => countOf(items, i.id) >= i.n)) {
         say("Missing materials.");
         audio.deny();
-        return;
+        return false;
       }
       // the server checks the station from your last known position, so tell it where you are first
-      const go = r.station === "hand" ? Promise.resolve() : heartbeat();
-      go.then(() => rpc<{ items: StackJson[]; made: string; crafts?: number }>("vm_craft", { p_recipe: id, p_station: stationNear }))
+      if (r.station !== "hand") await heartbeat();
+      if (online !== o) return false;
+      return rpc<{ items: StackJson[]; made: string; crafts?: number }>("vm_craft", { p_recipe: id, p_station: stationNear })
         .then((res) => {
+          if (online !== o) return false;
           setItems(res.items);
           const made = item(res.made);
           audio.craft();
@@ -5237,15 +5269,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
             audio.quest();
             setTimeout(() => say("Show Tanic your knife."), 1800);
           }
-        })
-        .catch(netError);
-      return;
+          return true;
+        });
     }
     const res = tryCraft(items, id, stationNear, uid, level);
     if (!res.ok) {
       say(res.reason === "full" ? HEAL_FULL + "." : res.reason === "station" ? (r.station === "forge" ? "That needs Mara's forge." : "That needs the workbench.") : "Missing materials.");
       audio.deny();
-      return;
+      return false;
     }
     items = res.items;
     const made = res.made ? item(res.made) : null;
@@ -5263,6 +5294,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       setTimeout(() => say("Show Tanic your knife."), 1800);
     }
     push();
+    return true;
   }
 
   function homesteadCraftList() {

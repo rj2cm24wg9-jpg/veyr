@@ -30,6 +30,7 @@ for (const [width, height, touch] of [[1280,720,false],[844,390,true]]) {
     await V("renderMin", 1);
     await V("god", true);
     assert.equal(await V("spawnCairnclaspProposal"), false);
+    assert.ok(await V("loadZone", zone), "build the destination before teleporting");
     await V("teleport", centre.x, centre.z - 4, zone);
     await V("setHour", 12);
     await V("face", 0, 0.2);

@@ -24,6 +24,6 @@ test("death and ending counts agree in number", () => {
   const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.ok(!app.includes("${d.falls} falls"), "death screen still always plural");
   assert.ok(app.includes('countLabel(d.falls, "fall")'), "death falls not using countLabel");
-  assert.ok(app.includes('hud.stats.kills === 1 ? "foe" : "foes"'), "ending foes label always plural");
-  assert.ok(app.includes('hud.stats.deaths === 1 ? "fall" : "falls"'), "ending falls label always plural");
+  assert.ok(app.includes('stats.kills === 1 ? "foe" : "foes"'), "ending foes label always plural");
+  assert.ok(app.includes('stats.deaths === 1 ? "fall" : "falls"'), "ending falls label always plural");
 });

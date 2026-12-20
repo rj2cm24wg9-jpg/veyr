@@ -1709,11 +1709,13 @@ function DeathScreen({ api, hud }: { api: GameApi; hud: Hud }) {
 
 function Ending({ api, hud }: { api: GameApi; hud: Hud }) {
   const primaryRef = usePanelFocus<HTMLButtonElement>();
+  const graveKing = hud.ending === "graveking";
+  const stats = hud.stats;
   return (
     <div className="vm-panel-screen">
-      <div className="vm-panel ending" role="dialog" aria-modal="true" aria-label={hud.ending === "graveking" ? "The Grave King has fallen" : "To be continued"}>
-        <div className="vm-wordmark">{hud.ending === "graveking" ? "THE GRAVE KING HAS FALLEN" : "TO BE CONTINUED"}</div>
-        {hud.ending === "graveking" ? (
+      <div className="vm-panel ending" role="dialog" aria-modal="true" aria-label={graveKing ? "The Grave King has fallen" : "To be continued"}>
+        <div className="vm-wordmark">{graveKing ? "THE GRAVE KING HAS FALLEN" : "TO BE CONTINUED"}</div>
+        {graveKing ? (
           <p>The salt road waits.</p>
         ) : (
           <p>
@@ -1723,7 +1725,7 @@ function Ending({ api, hud }: { api: GameApi; hud: Hud }) {
         )}
         <div className="vm-endstats">
           <div>
-            <b>{fmtTime(hud.stats.time)}</b>
+            <b>{fmtTime(stats.time)}</b>
             <span>played</span>
           </div>
           <div>
@@ -1731,16 +1733,16 @@ function Ending({ api, hud }: { api: GameApi; hud: Hud }) {
             <span>level</span>
           </div>
           <div>
-            <b>{hud.stats.kills}</b>
-            <span>{hud.stats.kills === 1 ? "foe" : "foes"}</span>
+            <b>{stats.kills}</b>
+            <span>{stats.kills === 1 ? "foe" : "foes"}</span>
           </div>
           <div>
-            <b>{hud.stats.deaths}</b>
-            <span>{hud.stats.deaths === 1 ? "fall" : "falls"}</span>
+            <b>{stats.deaths}</b>
+            <span>{stats.deaths === 1 ? "fall" : "falls"}</span>
           </div>
         </div>
         <p className="vm-sub">
-          The end of this chapter of VEYRMARCH. Your character, gear and world are saved{hud.ending === "graveking" ? "." : "; the Frostlands, the Wasteland and the Tear come next."}
+          The end of this chapter of VEYRMARCH. Your character, gear and world are saved{graveKing ? "." : "; the Frostlands, the Wasteland and the Tear come next."}
         </p>
         <div className="vm-row">
           <button ref={primaryRef} className="vm-mbtn primary" onClick={() => api.press("endClose")}>

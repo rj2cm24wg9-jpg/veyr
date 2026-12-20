@@ -40,7 +40,7 @@ test("journal and ending panels are named dialogs", () => {
     "journal panel is not a named dialog",
   );
   assert.ok(
-    src.includes('className="vm-panel ending" role="dialog" aria-modal="true" aria-label={hud.ending === "graveking" ? "The Grave King has fallen" : "To be continued"}'),
+    src.includes('className="vm-panel ending" role="dialog" aria-modal="true" aria-label={graveKing ? "The Grave King has fallen" : "To be continued"}'),
     "ending panel is not a named dialog",
   );
 });
@@ -126,4 +126,14 @@ test("pause restores focus on close", () => {
     src.includes('<button ref={resumeRef} className="vm-mbtn primary" onClick={() => api.press("resume")}>'),
     "Resume does not use the panel-focus hook",
   );
+});
+
+// Ending compared hud.ending four times per render (dialog label,
+// wordmark, body copy, closing line) and walked hud.stats five times.
+test("ending resolves graveKing and stats once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes('const graveKing = hud.ending === "graveking";'), "graveKing not resolved once");
+  assert.ok(src.includes("const stats = hud.stats;"), "stats not resolved once");
+  assert.equal(src.split("hud.ending").length - 1, 1, "hud.ending still compared more than once");
+  assert.equal(src.split("hud.stats").length - 1, 1, "hud.stats still walked");
 });

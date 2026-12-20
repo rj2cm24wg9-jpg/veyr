@@ -1117,12 +1117,12 @@ function Shop({ api, hud }: { api: GameApi; hud: Hud }) {
     <div className="vm-panel-screen">
       <div className="vm-panel bag">
         <div className="vm-panel-head">
-          <div className="vm-tabs">
-            <button className={tab === "buy" ? "on" : ""} onClick={() => setTab("buy")}>
+          <div className="vm-tabs" role="group" aria-label="Buy or sell">
+            <button className={tab === "buy" ? "on" : ""} aria-pressed={tab === "buy"} onClick={() => setTab("buy")}>
               Buy
             </button>
             {sh.buys && (
-              <button className={tab === "sell" ? "on" : ""} onClick={() => setTab("sell")}>
+              <button className={tab === "sell" ? "on" : ""} aria-pressed={tab === "sell"} onClick={() => setTab("sell")}>
                 Sell
               </button>
             )}
@@ -1257,31 +1257,31 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
             <Glyph name="close" size={22} />
           </button>
         </div>
-        <div className="vm-tabs">
-          <button className={tab === "quests" ? "on" : ""} onClick={() => setTab("quests")}>
+        <div className="vm-tabs" role="group" aria-label="Journal sections">
+          <button className={tab === "quests" ? "on" : ""} aria-pressed={tab === "quests"} onClick={() => setTab("quests")}>
             Quests <em>{live.length}</em>
           </button>
-          <button className={tab === "marks" ? "on" : ""} onClick={() => setTab("marks")}>
+          <button className={tab === "marks" ? "on" : ""} aria-pressed={tab === "marks"} onClick={() => setTab("marks")}>
             Marks <em>{marks.reduce((n, m) => n + m.rank, 0)}/{marks.length * 3}</em>
           </button>
-          <button className={tab === "places" ? "on" : ""} onClick={() => setTab("places")}>
+          <button className={tab === "places" ? "on" : ""} aria-pressed={tab === "places"} onClick={() => setTab("places")}>
             Places <em>{places.filter((p) => p.found).length}/{places.length}</em>
           </button>
-          <button className={tab === "beasts" ? "on" : ""} onClick={() => setTab("beasts")}>
+          <button className={tab === "beasts" ? "on" : ""} aria-pressed={tab === "beasts"} onClick={() => setTab("beasts")}>
             Bestiary <em>{beasts.filter((b) => b.kills > 0).length}/{beasts.length}</em>
           </button>
           {bounties.length > 0 && (
-            <button className={tab === "bounties" ? "on" : ""} onClick={() => setTab("bounties")}>
+            <button className={tab === "bounties" ? "on" : ""} aria-pressed={tab === "bounties"} onClick={() => setTab("bounties")}>
               Bounties <em>{bounties.filter((b) => b.paid).length}/{bounties.length}</em>
             </button>
           )}
-          <button className={tab === "disciplines" ? "on" : ""} onClick={() => setTab("disciplines")}>
+          <button className={tab === "disciplines" ? "on" : ""} aria-pressed={tab === "disciplines"} onClick={() => setTab("disciplines")}>
             Disciplines {hud.focusFree > 0 && <em>{hud.focusFree}</em>}
           </button>
-          <button className={tab === "talents" ? "on" : ""} onClick={() => setTab("talents")}>
+          <button className={tab === "talents" ? "on" : ""} aria-pressed={tab === "talents"} onClick={() => setTab("talents")}>
             Talents {hud.talentFree > 0 && <em>{hud.talentFree}</em>}
           </button>
-          <button className={tab === "deeds" ? "on" : ""} onClick={() => setTab("deeds")}>
+          <button className={tab === "deeds" ? "on" : ""} aria-pressed={tab === "deeds"} onClick={() => setTab("deeds")}>
             Deeds <em>{deeds.filter((d) => d.done).length}/{deeds.length}</em>
           </button>
         </div>

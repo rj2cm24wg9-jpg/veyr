@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CAVE_SNAP, deepWolfAttackAllowed, insideCaveSnap } from "./lanternveinDeepWolfRules.ts";
+import { Vector3 } from "three";
+import { CAVE_SNAP, caveSnapWarningYaw, deepWolfAttackAllowed, insideCaveSnap } from "./lanternveinDeepWolfRules.ts";
 
 test("mn3 replaces only Rend at exactly 40 of 80 HP", () => {
   for (const hp of [80, 41, 40, 1]) {
@@ -31,4 +32,15 @@ test("Cave Snap hits up to the rendered radius and both cone edges, but not beyo
   assert.equal(insideCaveSnap(size / 2, half + 0.001), false);
   assert.equal(insideCaveSnap(size / 2, -half - 0.001), false);
   assert.equal(insideCaveSnap(size / 2, Math.PI), false);
+});
+
+test("Cave Snap warning centre points along the hit-check facing, not behind it", () => {
+  const up = new Vector3(0, 1, 0);
+  for (const yaw of [0, Math.PI / 2, -2.4]) {
+    const forward = new Vector3(0, 0, -1).applyAxisAngle(up, caveSnapWarningYaw(yaw));
+    assert.ok(Math.abs(forward.x - Math.sin(yaw)) < 1e-12);
+    assert.ok(Math.abs(forward.z - Math.cos(yaw)) < 1e-12);
+    const angle = Math.atan2(forward.x, forward.z) - yaw;
+    assert.equal(insideCaveSnap(CAVE_SNAP.size, Math.atan2(Math.sin(angle), Math.cos(angle))), true);
+  }
 });

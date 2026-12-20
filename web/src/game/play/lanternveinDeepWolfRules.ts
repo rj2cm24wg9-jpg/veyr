@@ -14,3 +14,8 @@ export function deepWolfAttackAllowed(kind: string, key: string, attack: string,
 export function insideCaveSnap(distance: number, angle: number): boolean {
   return distance <= CAVE_SNAP.size && Math.abs(angle) <= CAVE_SNAP.half;
 }
+
+// The cone decal's forward UV points along local -Z; attacks face +Z.
+export function caveSnapWarningYaw(yaw: number): number {
+  return yaw + Math.PI;
+}

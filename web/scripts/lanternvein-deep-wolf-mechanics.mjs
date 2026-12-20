@@ -141,14 +141,13 @@ async function defenses() {
   assert.equal((await V("perspective")).atEye, true);
   assert.equal((await wolf()).st, "tell", "the warning persists as the player sidesteps");
   await shot("cave-snap-warning");
-  const overheadYaw = forward - Math.PI / 2;
-  const cameraX = x - 1.1 * Math.sin(forward) + 0.9 * Math.sin(overheadYaw);
-  const cameraZ = z - 1.1 * Math.cos(forward) + 0.9 * Math.cos(overheadYaw);
-  await at(cameraX, cameraZ, overheadYaw);
-  await V("camDistance", 4.7);
+  const anchor = (await V("ground", before.x, before.z)).blocked ? side : before;
+  const overheadYaw = forward + Math.PI + (mobile ? -0.65 : 0.55);
+  await at(anchor.x, anchor.z, overheadYaw);
+  await V("camDistance", mobile ? 5.1 : 4.7);
   await view.evaluate((button) => button.click());
-  await V("face", overheadYaw, 1.45);
-  await step(1);
+  await V("face", overheadYaw, mobile ? 1.45 : 1.28, forward + Math.PI);
+  await step(8);
   await shot("cave-snap-warning-pulled-back");
   await V("camDistance", 2.1);
   await at(side.x, side.z, cameraYaw);
@@ -168,6 +167,7 @@ async function defenses() {
   assert.equal(blocked, Math.round(22 * 0.6), "bare block takes the reduced Cave Snap hit only");
   await V("god", true);
 
+  await waitForRoofFall();
   await caveSnap();
   await step(11);
   await V("heal");
@@ -179,6 +179,7 @@ async function defenses() {
   await shot("parry");
   await V("god", true);
 
+  await waitForRoofFall();
   await caveSnap();
   await step(11);
   await V("heal");

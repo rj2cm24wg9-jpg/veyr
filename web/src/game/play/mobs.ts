@@ -28,7 +28,7 @@ import { HABITATS, PROFILES, WILD_LIMITS, cadence, isWild, type Species } from "
 import { bolt, danger, fight, isCalm, makeBrain, readWildSnap, settle, sightIn, think, wildSnap, type Brain, type Senses, type Threat } from "../systems/wildlife/brain";
 import { place, respawnDelay, unseen, type Ground } from "../systems/wildlife/habitat";
 import { HARVEST } from "../systems/wildlife/species";
-import { CAVE_SNAP, deepWolfAttackAllowed, insideCaveSnap } from "./lanternveinDeepWolfRules";
+import { CAVE_SNAP, caveSnapWarningYaw, deepWolfAttackAllowed, insideCaveSnap } from "./lanternveinDeepWolfRules";
 
 /**
  * Enemies. Every attack has a tell (a pose, a ground shape and a sound), an active window,
@@ -1440,6 +1440,13 @@ export class Mob {
     return [this.x, this.z];
   }
 
+  private showWarning(atk: Attack, progress: number) {
+    if (!this.decal) return;
+    const [x, z] = this.origin(atk);
+    const yaw = atk.name === CAVE_SNAP.name ? caveSnapWarningYaw(this.yaw) : this.yaw;
+    this.decal.show(atk.shape, x, this.env.groundAt(x, z), z, yaw, atk.size, progress, { half: atk.half, w: atk.width, color: atk.color ?? 0xd9663a });
+  }
+
   /** Whether a point stands inside this foe's current attack. */
   private inAttack(atk: Attack, ox: number, oz: number, px: number, pz: number) {
     const dx = px - ox;
@@ -1561,8 +1568,7 @@ export class Mob {
     if (this.state === "tell" && this.atk && this.decal) {
       const atk = this.atk;
       const k = 1 - Math.max(0, this.t) / atk.tell;
-      const [cx, cz] = this.origin(atk);
-      this.decal.show(atk.shape, cx, env.groundAt(cx, cz), cz, this.yaw, atk.size, k, { half: atk.half, w: atk.width, color: atk.color ?? 0xd9663a });
+      this.showWarning(atk, k);
     }
     this.y = env.groundAt(this.x, this.z);
     this.animate(dt);
@@ -1961,10 +1967,7 @@ export class Mob {
             }
           }
         }
-        if (this.decal) {
-          const [cx, cz] = this.origin(atk);
-          this.decal.show(atk.shape, cx, env.groundAt(cx, cz), cz, this.yaw, atk.size, k, { half: atk.half, w: atk.width, color: atk.color ?? 0xd9663a });
-        }
+        this.showWarning(atk, k);
         if (this.t <= 0) {
           this.state = "active";
           this.t = atk.active;

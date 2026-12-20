@@ -1,4 +1,5 @@
 import { codes, keyLabel } from "./game/bindings";
+import { VIEW_RANGES } from "./game/perspective";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { STATION_NAMES, type Station } from "./game/data/zones";
@@ -332,13 +333,14 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
         </div>
         <p>Switch in play with {keyLabel(codes("perspective")[0])} or the eye. In first person, click the world for mouse look and press Esc to release. Drag to look on touchscreens.</p>
         {hud.view.first && <>
-          {([["fov", "Field of view", 55, 95, 1], ["sensitivity", "Look speed", 20, 220, 5], ["bob", "Head bob", 0, 100, 5]] as const).map(([key, label, min, max, step]) =>
+          {([["fov", "Field of view", 1], ["sensitivity", "Look speed", 5], ["bob", "Head bob", 5]] as const).map(([key, label, step]) =>
+            { const [min, max] = VIEW_RANGES[key]; return (
             <label className="vm-vol vm-camera-range" key={key}>
               <span>{label}</span>
               <input type="range" aria-label={label} min={min} max={max} step={step} value={hud.view[key]}
                 onChange={e => api.setView({ [key]: Number(e.target.value) })} />
               <output>{key === "bob" && !hud.view.bob ? "Off" : hud.view[key] + (key === "fov" ? "°" : "%")}</output>
-            </label>)}
+            </label>); })}
           <p>Reduced motion on your device turns off head bob and camera shake.</p>
         </>}
       </div>

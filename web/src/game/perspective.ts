@@ -2,11 +2,13 @@
 export type View = { first: boolean; fov: number; sensitivity: number; bob: number };
 const key = "veyrmarch.view";
 const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
+/** Slider bounds in Settings derive from these clamps; retune here only. */
+export const VIEW_RANGES = { fov: [55, 95], sensitivity: [20, 220], bob: [0, 100] } as const;
 export function sanitize(v?: Partial<View> | null): View {
-  const n = (x: unknown, fallback: number, min: number, max: number) =>
-    typeof x === "number" && Number.isFinite(x) ? clamp(x, min, max) : fallback;
-  return { first: v?.first === true, fov: n(v?.fov, 73, 55, 95),
-    sensitivity: n(v?.sensitivity, 100, 20, 220), bob: n(v?.bob, 35, 0, 100) };
+  const n = (x: unknown, fallback: number, range: readonly [number, number]) =>
+    typeof x === "number" && Number.isFinite(x) ? clamp(x, range[0], range[1]) : fallback;
+  return { first: v?.first === true, fov: n(v?.fov, 73, VIEW_RANGES.fov),
+    sensitivity: n(v?.sensitivity, 100, VIEW_RANGES.sensitivity), bob: n(v?.bob, 35, VIEW_RANGES.bob) };
 }
 export function readView(): View {
   try { return sanitize(JSON.parse(localStorage.getItem(key) ?? "null")); }

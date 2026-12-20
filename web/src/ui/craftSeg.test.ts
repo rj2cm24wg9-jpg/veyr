@@ -10,8 +10,12 @@ test("craft and station-upgrade buttons name recipe, station and cost", () => {
   assert.ok(src.includes("aria-label={`Craft ${c.name}: ${c.have}"), "craft label does not name recipe and cost");
   // A station-locked recipe's button is disabled, but the lock reason
   // sat only in row text, so the label still promised "Craft X".
-  assert.ok(src.includes("${c.stationLock ? `. ${c.stationLock}` : \"\"}"), "craft label does not announce station lock");
+  assert.ok(src.includes("${c.stationLock ? `. ${c.stationLock}` :"), "craft label does not announce station lock");
   assert.ok(src.includes("aria-label={`Upgrade ${station.name} to Tier 2: ${station.cost}`}"), "upgrade label does not name station and cost");
+  // Disabled for any other reason (wrong station, materials short) the
+  // label still promised "Craft X" with no reason.
+  assert.ok(src.includes("!c.can ? `. Needs ${c.stationNeed"), "craft label does not announce station need");
+  assert.ok(src.includes("\". Not enough materials\""), "craft label does not announce materials short");
 });
 
 test("station names stay keyed by the Station union, not widened", () => {

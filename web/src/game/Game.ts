@@ -28,6 +28,7 @@ import { createPost, DEFAULT_GRADE, ZONE_GRADES } from "./engine/post";
 import { ShadowCache } from "./engine/shadow-cache";
 import { ATMOSPHERE, WeatherScaffold, type WeatherKind } from "./engine/atmosphere";
 import { CLEAR, CLIMATE, fixedWeather, lightningGap, nextSeason, seasonAt, seasonBlend, seasonLine, stepToward, weatherAt, weatherLabel, weatherLine, weatherSeed, type Season, type Weather, type WeatherLabel } from "./systems/weather";
+import { weatherAudioCaller } from "./systems/weather-audio";
 import * as THREE from "three";
 import { CACHE_DEFS, CACHES, DESCRIPTIONS, ITEMS, MOB_SPAWNS, MORE_LINES, RECIPES, SET_BONUS, SPEEDS, TRADES, type ItemDef } from "./content";
 import { BASE_RECIPES, MODIFIERS, moddedName } from "./data/items.ts";
@@ -644,6 +645,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let wxLabel: WeatherLabel = "clear";
   let wxLineT = 30;
   let wxSeason: Season | undefined;
+  let wxSnow = false;
+  const publishWeatherAudio = weatherAudioCaller(audio);
   let wxTargetLabel: WeatherLabel = "clear";
   let clockWraps = 0;
   let boltT = 6, boltGlow = 0, thunderIn = -1;
@@ -5813,6 +5816,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const calendarHours = ((online?.day ?? 1) + clockWraps) * 24 + hour;
     const season = requestedWeather === "live" && !menu && land === "over" ? seasonAt(calendarHours) : undefined;
     const snow = requestedWeather === "snow" || (requestedWeather === "live" && (season === "winter" || !!climate?.cold));
+    wxSnow = snow;
     let wxTo: Weather = CLEAR;
     if (live && !menu) {
       if (requestedWeather === "live") {
@@ -6802,10 +6806,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         box: !flags.cookie && (P.zone === "castle" || P.zone === "over") ? (P.zone === "castle" ? (P.z > DUN.galleryZ1 - 10 ? 0.9 : 0.25) : Math.max(0, 1 - Math.hypot(P.x - 0, P.z - 170) / 40) * 0.5) : 0,
         boxRate: cookie ? cookie.boxRate : 1,
         indoor: ZONES[P.zone].indoor && !(P.zone === "castle" && P.z >= DUN.galleryZ1 + 4),
-        sky: requestedWeather === "zone" ? undefined : { rain: wx.precip, wind: wx.wind },
+        sky: requestedWeather === "zone" ? undefined : { rain: wxSnow ? 0 : wx.precip, wind: wx.wind },
         ...(music = musicNow()),
         scene: { mode, zone: P.zone, region: region ?? "", indoor: ZONES[P.zone].indoor, boss: music.boss ?? musicIntroBoss() }, // AUD
       });
+      publishWeatherAudio(mode, P.zone, requestedWeather === "zone" ? null : wx, wxSnow, wxSeason ?? null);
       if (nowPlaying() !== playingWas) {
         playingWas = nowPlaying();
         push();

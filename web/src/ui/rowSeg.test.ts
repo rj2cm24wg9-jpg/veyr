@@ -66,3 +66,14 @@ test("minimap button names the place and clock it shows", () => {
   );
   assert.ok(src.includes('<span className="vm-mini-clock" aria-hidden="true">{clock}</span>'), "clock span does not share the label's value");
 });
+
+// The vital bars' visible tags are abbreviations (HP/ST/EM) and the
+// meter label fell back to the tag, so a screen reader heard "HP"
+// while hunger beside it spells out "Hunger: ...". Pass full names
+// through the same aria prop hunger uses.
+test("vital bars announce full names, not tag abbreviations", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes('<Bar v={hud.hp} max={hud.maxHp} kind="hp" label="HP" aria="Health" />'), "health bar announces HP");
+  assert.ok(src.includes('<Bar v={hud.stam} max={hud.maxStam} kind="stam" label="ST" aria="Stamina" />'), "stamina bar announces ST");
+  assert.ok(src.includes('<Bar v={hud.mana} max={hud.maxMana} kind="mana" label="EM" aria="Ember" />'), "ember bar announces EM");
+});

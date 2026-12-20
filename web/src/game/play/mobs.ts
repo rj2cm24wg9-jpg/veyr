@@ -19,6 +19,7 @@ import { ff } from "../../ui/flags";
 import { CLEAVE_PIERCE, guardFactor } from "../systems/combat/axe";
 import { shadeTint, wildlifeVariant } from "./wildlife";
 import { GOB, GOB_MORE, groundActor, loadGobkit, gobkitReady } from "./gobkit";
+import { pickRedcapAttack, REDCAP_PROPOSAL } from "./redcapRules";
 import {
   approachDist, assessDelay, attackGate, canTransition, chaseIntent, flankSide, pickAttack, pickTarget, profileOf, retreatDecision, retreatTime, spacingPush, type Profile,
   backTurned, cooldownRate, firstStrikeDelay, moraleOnDeath, noticeRange, retreatHeading,
@@ -133,6 +134,7 @@ export const MOBS: Record<MobKind, Cfg> = {
     attacks: [
       A({ name: "slam", range: 3.0, tell: 0.85, active: 0.25, recover: 1.0, shape: 0, size: 2.4, dmg: 18, lunge: 2, knock: 2.4, tellPose: "charge", hitPose: "heavy", ground: true, cooldown: 2 }),
       A({ name: "sweep", range: 2.6, tell: 0.6, active: 0.25, recover: 0.8, shape: 1, size: 3.0, half: 1.1, dmg: 12, lunge: 1, tellPose: "windup", hitPose: "light1", cooldown: 1.6 }),
+      A({ ...REDCAP_PROPOSAL.sweep, range: 2.6, active: 0.25, recover: 0.8, shape: 1, size: 3.0, half: 1.1, dmg: 12, lunge: 1, tellPose: "windup", hitPose: "light1", cooldown: 1.6 }),
     ],
   },
   soldier: {
@@ -1869,7 +1871,9 @@ export class Mob {
           break;
         }
         const eligible = cfg.attacks.filter((a) => d <= a.range && d >= (a.min ?? 0) && (this.kind !== "horse" || a.name !== "charge" || d > 4));
-        let atk: Attack | null = pickAttack(eligible, !!cfg.mix, this.lastAtk, rng);
+        let atk: Attack | null = this.kind === "redcap"
+          ? pickRedcapAttack(eligible, this.hp, cfg.hp, this.lastAtk)
+          : pickAttack(eligible, !!cfg.mix, this.lastAtk, rng);
         this.waitT -= dt;
         // melee foes take turns: the profile says how many may wind up on one target at a time
         const gate = attackGate({ state: this.state, hasTarget: sameZone, cd: this.cd, busy: cfg.keep ? 0 : this.busyOn(p), keeper: !!cfg.keep, maxAttackers: this.ai.maxAttackers, roll: rng() });

@@ -1,7 +1,9 @@
+import { playableLoopFile, playableSfxFiles } from "./delivery.ts";
+
 /**
  * Recorded sound effects and ambience beds: ElevenLabs Sound Effects (Docs/audio/SFX_MANIFEST.md) and
- * CC0 recordings from OpenGameArt (AUDIO_ASSET_CREDITS.md in the repository root), mixed in one pool
- * per cue.
+ * CC0 recordings (AUDIO_ASSET_CREDITS.md in the repository root). The delivery policy selects the
+ * playable takes and beds from the repository inventory.
  *
  * Every cue in engine/audio.ts asks here first and falls back to its synthesised version when the
  * recording is not loaded yet (or failed to load), so the game never waits on a download and is
@@ -106,8 +108,8 @@ export class Samples {
   /** Fetch and decode everything, small and frequent sounds first. Never rejects. */
   async load() {
     const jobs: [string, string][] = [];
-    for (const id of Object.keys(SFX) as SfxId[]) for (const f of sfxFiles(id)) jobs.push([id, f]);
-    for (const id of LOOPS) jobs.push([id, loopFile(id)]);
+    for (const id of Object.keys(SFX) as SfxId[]) for (const f of playableSfxFiles(sfxFiles(id))) jobs.push([id, f]);
+    for (const id of LOOPS) jobs.push([id, playableLoopFile(loopFile(id))]);
     // a few at a time, so the first fight does not queue behind the ambience beds
     let next = 0;
     const worker = async () => {

@@ -115,3 +115,12 @@ Every file here is **CC0 1.0**; the licence field of each pack's OpenGameArt pag
 | OpenGameArt "breaking rock" (themightyglider) | CC0 on its page, but it is a derivative of a Freesound file whose licence could not be checked. |
 | OpenGameArt "37 hits/punches" (Independent.nu) | CC0 on its page, but the description does not match the pack, so it was not trusted. |
 | OpenGameArt "10 impact/shield blocks" (StarNinjas), "Tree chop, fall, thud" (kheetor) | CC0, but both sources are clipped (peaks 6 to 15 dB over full scale when decoded). |
+
+## Replacement ambience beds
+
+| Delivery stem (.opus and .m4a) | Recording | Creator | Licence and publisher |
+| --- | --- | --- | --- |
+| `audio/amb/wx_gust` | Strong Wind #1 | Joseph Sardin | [CC0 1.0, BigSoundBank](https://bigsoundbank.com/sound-s0146.html) |
+| `audio/amb/wx_insects` | Insect song #4 | Joseph Sardin | [CC0 1.0, BigSoundBank](https://bigsoundbank.com/sound-s3187.html) |
+
+These are the existing weather catalogue deliveries, reused unchanged for the same wind and night-insect meanings. The publisher source bytes match the staged files. Drive was not verified for this slice. See [the replacement notes](Docs/audio/ELEVENLABS_REPLACEMENT.md) for routing, processing and hashes.

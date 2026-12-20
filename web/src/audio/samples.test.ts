@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
+import { createHash } from "node:crypto";
 import { SFX, LOOPS, sfxFiles, loopFile, level, pickTake, type SfxId } from "./samples.ts";
+import { playableLoopFile, playableSfxFiles, withheldAudioFiles } from "./delivery.ts";
 
 const pub = join(dirname(fileURLToPath(import.meta.url)), "../../public");
 
@@ -21,9 +23,54 @@ test("every recorded effect and bed has both delivery files", () => {
 test("no stray files under audio/sfx or audio/amb", () => {
   const known = new Set<string>();
   for (const id of Object.keys(SFX) as SfxId[]) for (const b of sfxFiles(id)) known.add(b.split("/").pop()!);
-  for (const id of LOOPS) known.add(loopFile(id).split("/").pop()!);
+  for (const id of LOOPS) {
+    const stem = loopFile(id);
+    known.add(stem.split("/").pop()!);
+    known.add(playableLoopFile(stem).split("/").pop()!);
+  }
   for (const dir of ["audio/sfx", "audio/amb"])
     for (const f of readdirSync(join(pub, dir))) assert.ok(known.has(f.replace(/\.(opus|m4a)$/, "")), `${dir}/${f} is not declared in samples.ts`);
+});
+
+test("retired takes are registered originals and their playable replacements are credited CC0", () => {
+  const root = join(pub, "../..");
+  const register = readFileSync(join(root, "Docs/art/ASSET_REGISTER.csv"), "utf8").split("\n");
+  const credits = readFileSync(join(root, "AUDIO_ASSET_CREDITS.md"), "utf8");
+  const lock = JSON.parse(readFileSync(join(root, "tools/audio02/elevenlabs-replacement.lock.json"), "utf8"));
+  const rows = new Map(register.map((row) => [row.slice(0, row.indexOf(",")), row]));
+  const excluded = new Set(withheldAudioFiles);
+  assert.equal(excluded.size, 28);
+  const active = new Set<string>();
+  const credited = (stem: string) => {
+    assert.ok(credits.includes(`\`${stem.slice(1)}\``), stem);
+    for (const ext of ["opus", "m4a"]) {
+      assert.match(rows.get(`${stem.slice(1)}.${ext}`) ?? "", /,CC0-1\.0,/, stem);
+    }
+  };
+  for (const id of Object.keys(SFX) as SfxId[]) {
+    const original = sfxFiles(id);
+    const playable = playableSfxFiles(original);
+    for (const stem of playable) active.add(stem);
+    if (playable.length === original.length) continue;
+    assert.ok(playable.length >= 3, `${id} must retain variation`);
+    for (const stem of playable) credited(stem);
+  }
+  for (const id of LOOPS) {
+    const original = loopFile(id);
+    const replacement = playableLoopFile(original);
+    active.add(replacement);
+    if (replacement === original) continue;
+    credited(replacement);
+    for (const ext of ["opus", "m4a"]) {
+      const data = readFileSync(join(pub, `${replacement}.${ext}`));
+      assert.equal(data.length, lock[replacement.slice(1)].encodings[ext].bytes);
+      assert.equal(createHash("sha256").update(data).digest("hex"), lock[replacement.slice(1)].encodings[ext].sha256);
+    }
+  }
+  for (const path of excluded) {
+    assert.match(rows.get(path.slice(1)) ?? "", /ElevenLabs/, path);
+    assert.equal(active.has(path.replace(/\.(?:opus|m4a)$/, "")), false, path);
+  }
 });
 
 test("level follows the loud part of a take, not its silence", () => {

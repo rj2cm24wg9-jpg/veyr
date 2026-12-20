@@ -1,0 +1,38 @@
+{
+  "audio/amb/wx_gust": {
+    "publisher": "https://bigsoundbank.com/sound-s0146.html",
+    "attachment": "https://bigsoundbank.com/UPLOAD/mp3/0146.mp3",
+    "author": "Joseph Sardin",
+    "licence": "CC0-1.0",
+    "licenceCheckedOn": "2026-12-20",
+    "driveStatus": "not verified",
+    "sourceSha256": "4771496234685b09cd19a75961466ffca4755f0deffaae602fd4afbd68fb5fc9",
+    "sourceOffsetSeconds": 4,
+    "sourceWindowSeconds": 16,
+    "overlapSeconds": 0.65,
+    "edgeTaperSeconds": 0.005,
+    "gainDb": 4.99,
+    "encodings": {
+      "opus": { "bytes": 220679, "rmsDbfs": -30.5, "sha256": "179700615e9affb12ac200adb489eff59dfb655fa444251d8ccff3a218808346" },
+      "m4a": { "bytes": 312096, "rmsDbfs": -30.55, "sha256": "ec1eaf749d9b96942de981e30276585f71fef3bf7c686563f203aeefff94762e" }
+    }
+  },
+  "audio/amb/wx_insects": {
+    "publisher": "https://bigsoundbank.com/sound-s3187.html",
+    "attachment": "https://bigsoundbank.com/UPLOAD/mp3/3187.mp3",
+    "author": "Joseph Sardin",
+    "licence": "CC0-1.0",
+    "licenceCheckedOn": "2026-12-20",
+    "driveStatus": "not verified",
+    "sourceSha256": "f668c5a1c0125026782c2436b6bb05e6f253e9bb4fa927192c0ba81a11e52f73",
+    "sourceOffsetSeconds": 4,
+    "sourceWindowSeconds": 16,
+    "overlapSeconds": 0.65,
+    "edgeTaperSeconds": 0.005,
+    "gainDb": -10.87,
+    "encodings": {
+      "opus": { "bytes": 453868, "rmsDbfs": -30.51, "sha256": "99d95a4b058e9b7ef7d78e54c0bbce69247fd50519318466676bdf9666df9924" },
+      "m4a": { "bytes": 330620, "rmsDbfs": -30.53, "sha256": "d48b58d40b93ef739963e3ff469131e6d6d34b55196612ae4d8b8e356565e155" }
+    }
+  }
+}

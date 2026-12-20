@@ -1,9 +1,10 @@
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin, type ResolvedConfig } from "vite";
+import { withheldAudioFiles } from "./src/audio/delivery.ts";
 
 // GX-B02: KTX2Loader fetches the Basis transcoder by fixed file name from one directory. The two files are served from
 // three's own copy at /basis/ (dev) and written to dist/basis/ (build), so nothing is fetched from another host.
@@ -52,8 +53,22 @@ function swPrecacheManifest(): Plugin {
   };
 }
 
+function audioDelivery(): Plugin {
+  let outDir: string;
+  return {
+    name: "veyr-audio-delivery",
+    apply: "build",
+    configResolved(cfg) {
+      outDir = resolve(cfg.root, cfg.build.outDir);
+    },
+    closeBundle() {
+      for (const path of withheldAudioFiles) rmSync(resolve(outDir, "." + path), { force: true });
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), tailwindcss(), basisTranscoder(), swPrecacheManifest()],
+  plugins: [react(), tailwindcss(), basisTranscoder(), swPrecacheManifest(), audioDelivery()],
   // procedural-animals uses module workers when vendored; keep this compatible with its Vite entry.
   worker: { format: "es" },
   // single player runs the realm's SQL in the browser (PGlite ships its own wasm and data files)

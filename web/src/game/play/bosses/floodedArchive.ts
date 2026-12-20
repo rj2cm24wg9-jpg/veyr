@@ -22,6 +22,7 @@ export class FloodedArchive {
   facing = { x: 0, z: -1 };
   aligned = [false, false];
   truePage: number;
+  dismissed = new Set<number>();
   carried = false;
   pinned = false;
   walkway = false;
@@ -29,6 +30,8 @@ export class FloodedArchive {
   warning: Warning | null = null;
   warningLeft = 0;
   lastWarningElapsed = 0;
+  inkBurst: Warning | null = null;
+  inkBurstLeft = 0;
   history: ArchiveAction[] = [];
   copied: ArchiveAction[] = [];
   message = "Align the two rolls. Look for the page with a dry reflection.";
@@ -58,8 +61,9 @@ export class FloodedArchive {
 
   pickPage(index: number) {
     const page = PAGES[index];
-    if (!this.started || this.finished || this.pinned || !page || distance(this.player, page) > 2) return;
+    if (!this.started || this.finished || this.pinned || !page || this.dismissed.has(index) || distance(this.player, page) > 2) return;
     if (index !== this.truePage) {
+      this.dismissed.add(index);
       this.message = "A false page dissolves into ink. Look for the dry reflection.";
       return;
     }
@@ -139,6 +143,8 @@ export class FloodedArchive {
     }
     this.swing = Math.max(0, this.swing - dt);
     this.exposed = Math.max(0, this.exposed - dt);
+    this.inkBurstLeft = Math.max(0, this.inkBurstLeft - dt);
+    if (!this.inkBurstLeft) this.inkBurst = null;
     if (this.guard > 0) this.guard += dt;
     if (this.warning) {
       this.warningLeft -= dt;
@@ -175,6 +181,10 @@ export class FloodedArchive {
     this.warning = null;
     this.warningLeft = 0;
     this.lastWarningElapsed = elapsed;
+    if (warning.name === "Rising Ink") {
+      this.inkBurst = warning;
+      this.inkBurstLeft = 0.35;
+    }
     this.recovery = keeperRecovery(this.hp, this.max);
     if (this.phase === 3 && ++this.replayIndex === this.copied.length) {
       this.replayIndex = 0;

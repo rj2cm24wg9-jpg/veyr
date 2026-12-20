@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>The Keeper of the Dry Page · Encounter Preview</title>
+  </head>
+  <body>
+    <main>
+      <header><small>SECOND BELL / CHAPTER 08 · ENCOUNTER PREVIEW</small><h1>The Keeper of the Dry Page</h1></header>
+      <section id="arena" aria-label="Flooded Archive reading room">
+        <div id="scene"></div>
+        <div id="meters">
+          <label>Keeper <meter id="keeper" min="0"></meter></label>
+          <label>Reader <meter id="reader" min="0" max="160"></meter></label>
+        </div>
+        <div id="tell" aria-live="polite"></div>
+        <div id="touch">
+          <button data-move="KeyW" aria-label="Move north">↑</button>
+          <button data-move="KeyA" aria-label="Move west">←</button>
+          <button data-move="KeyS" aria-label="Move south">↓</button>
+          <button data-move="KeyD" aria-label="Move east">→</button>
+        </div>
+      </section>
+      <section id="controls" aria-label="Encounter controls">
+        <p id="message" role="status"></p>
+        <div>
+          <button id="mirror-west">Align west roll</button><button id="mirror-east">Align east roll</button>
+          <button id="page-0">West page</button><button id="page-1">Middle page</button><button id="page-2">East page</button>
+          <button id="press">Pin at press</button><button id="shelves">Rotate bookcases</button>
+          <button id="strike">Strike</button><button id="guard">Hold guard</button><button id="dodge">Dodge</button>
+          <button id="retry">Reset</button>
+        </div>
+        <small>WASD or arrows · J strike · K guard · Space dodge · Silver reflection marks the true page.</small>
+      </section>
+    </main>
+    <script type="module" src="/src/dev/floodedArchivePreview.ts"></script>
+  </body>
+</html>

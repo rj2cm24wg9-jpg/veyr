@@ -9,7 +9,7 @@ test("technique and talent buttons announce focus state and learn action", () =>
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.ok(src.includes("aria-pressed={t.focused}"), "technique focus state not announced");
   assert.ok(src.includes(": `${t.focused ? \"Take\" : \"Put\"} ${t.name} ${t.focused ? \"out of\" : \"in\"} focus`}"), "technique label does not name action");
-  assert.ok(src.includes(': `${d.rank > 0 ? "Raise" : "Learn"} ${d.name}, rank ${d.rank} of ${d.max}`}'), "talent label does not name learn action and rank");
+  assert.ok(src.includes(': `${verb} ${rank}`}'), "talent label does not name learn action and rank");
 });
 
 // The talents tab hard-coded "up to 25" while data/talents.ts owns
@@ -24,8 +24,8 @@ test("talents tab derives the level cap from TALENT_LEVEL_CAP", () => {
 // the button was disabled — the label promised an action it can't do.
 test("talent button label matches disabled state", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
-  assert.ok(src.includes('d.rank >= d.max ? `${d.name}, rank ${d.rank} of ${d.max}, maxed`'), "maxed talent still announces Learn");
-  assert.ok(src.includes('tal.free <= 0 ? `${d.rank > 0 ? "Raise" : "Learn"} ${d.name}, rank ${d.rank} of ${d.max}, no points to spend`'), "talent with no points does not say so");
+  assert.ok(src.includes('d.rank >= d.max ? `${rank}, maxed`'), "maxed talent still announces Learn");
+  assert.ok(src.includes('tal.free <= 0 ? `${verb} ${rank}, no points to spend`'), "talent with no points does not say so");
 });
 
 // A closed technique, or one blocked by full focus slots, still
@@ -41,11 +41,23 @@ test("technique button label matches disabled state", () => {
 test("talent button verb matches whether the talent is known", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.ok(
-    src.includes('`${d.rank > 0 ? "Raise" : "Learn"} ${d.name}, rank ${d.rank} of ${d.max}, no points to spend`'),
+    src.includes('`${verb} ${rank}, no points to spend`'),
     "no-points talent verb does not match known state",
   );
   assert.ok(
-    src.includes(': `${d.rank > 0 ? "Raise" : "Learn"} ${d.name}, rank ${d.rank} of ${d.max}`'),
+    src.includes(': `${verb} ${rank}`'),
     "talent verb does not match known state",
   );
+});
+
+// Each talent button rebuilt its "name, rank n of m" phrase three
+// times and its Raise/Learn verb twice inside one aria-label.
+test("talent rank phrase and verb are computed once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const rank = "`${d.name}, rank ${d.rank} of ${d.max}`";
+  assert.ok(src.includes(`const rank = ${rank};`), "talent rank phrase not computed once");
+  assert.equal(src.split(rank).length - 1, 1, "talent rank phrase still built more than once");
+  const verb = 'd.rank > 0 ? "Raise" : "Learn"';
+  assert.ok(src.includes(`const verb = ${verb};`), "talent verb not computed once");
+  assert.equal(src.split(verb).length - 1, 1, "talent verb still chosen more than once");
 });

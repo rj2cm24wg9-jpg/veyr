@@ -79,6 +79,7 @@ import { ZONE_BUILDERS, type ZoneBuild, type ZoneEnv } from "./world/zone";
 import "./world/zones/index";
 import type { Cookie } from "./play/boss";
 import { BOSS_FACTORIES, type Boss, type BossEnv, type Hazard } from "./play/bossapi";
+import type { MustererPreview, PreviewDefense } from "./play/bosses/slot12Preview";
 import "./play/bosses/index";
 import type { Env, HurtOpts, PlayerState } from "./play/env";
 import { MOBS, Mob, type MobKind, type MobSnap } from "./play/mobs";
@@ -415,6 +416,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   // ?freeze=1 holds game time, wall-clock shader time and ambient particles still once in play (Docs/perf/README.md §3)
   const QS = new URLSearchParams(location.search);
   const BENCH = QS.get("bench") === "1";
+  const musterEnabled = BENCH && QS.get("preview") === "musterer";
+  let muster: MustererPreview | null = null;
+  let musterReturn: Pick<PlayerState, "zone" | "x" | "z" | "yaw" | "hp"> | null = null;
   const homeTravelEnabled = localStorage.getItem("veyrmarch.ff.homeTravel") === "1";
   const FREEZE = QS.get("freeze") === "1";
   if (BENCH && /^(low|medium|high)$/.test(QS.get("tier") ?? "")) quality = QS.get("tier") as Quality;
@@ -4047,6 +4051,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   /** Shows one zone, hides the rest, and tells the room (each zone has its own runner). */
   function setZone(z: ZoneId) {
+    if (muster && z !== "waste") {
+      muster.dispose();
+      muster = null;
+      if (musterReturn) P.hp = musterReturn.hp;
+      musterReturn = null;
+    }
     dismount();
     P.zone = z;
     lastZonePresent.set(z, simNow());
@@ -4533,6 +4543,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       inLine.push({ d: Math.max(0, d - r), x, z, go });
     };
     for (const m of mobs) if (m.alive && m.zone === P.zone) strike(m.x, m.z, m.cfg.radius, () => tryHit(m.x, m.z, m.cfg.radius, (d) => foeBlow(m, d), opening(m), m.key || m.kind, m, m.cfg.height));
+    const preview = muster;
+    if (preview?.fighting) {
+      strike(preview.x, preview.z, 1.1, () => tryHit(preview.x, preview.z, 1.1, (d) => preview.hit(d)));
+      for (const add of preview.targets) strike(add.x, add.z, 0.6, () => tryHit(add.x, add.z, 0.6, (d) => preview.hit(d, add)));
+    }
     const zb = zoneBoss();
     if (zb) {
       if (zb.fighting) strike(zb.x, zb.z, 1.1, () => tryHit(zb.x, zb.z, 1.1, (d) => bossHit(zb, marked(d, "boss_" + zb.def.id, heavy), heavy, false), false, "boss_" + zb.def.id, zb, 1.8));
@@ -4873,7 +4888,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     push();
   }
 
-  function hurtPlayer(dmg: number, sx: number, sz: number, o: HurtOpts = {}) {
+  function hurtPlayer(dmg: number, sx: number, sz: number, o: HurtOpts = {}, preview?: (result: PreviewDefense) => void) {
     // a shared world does not stop for menus
     const exposed = mode === "play" || (online && (mode === "bag" || mode === "talk" || mode === "pause" || mode === "map"));
     if (P.dead || !exposed) return false;
@@ -4882,6 +4897,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (P.iframe > 0) {
       if (P.action === "dodge") {
         floater("Dodged", P.x, P.y + 2.0, P.z, "info");
+        if (preview) {
+          preview("dodge");
+          return false;
+        }
         coachNote("dodged");
         // one roll counts once, however many blades it passes through
         if (simNow() - dodgedAt > 600) {
@@ -4908,6 +4927,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (P.blocking && facing && !o.unblockable) {
       if (P.blockT < 0.22 + marks.parry && o.parryable && o.source) {
         o.source.stagger(1.3);
+        if (preview) {
+          preview("parry");
+          audio.parry();
+          floater("Parried!", P.x, P.y + 2.2, P.z, "crit");
+          return false;
+        }
         // DISC-01 Shockguard: the parry rings outward and every other foe close by reels too
         const shock = tech.shockRadius();
         if (shock > 0) {
@@ -4949,6 +4974,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           P.holding = false;
         }
       }
+    }
+    if (preview) {
+      preview(d < dmg ? "block" : "hit");
+      P.hp = Math.max(1, P.hp - d);
+      P.regenT = 6;
+      push();
+      return d > 0;
     }
     // CB-11: a greatsword heavy in its armoured part shrugs the blow (less damage, no knock-back)
     const hyper = ff("cb11") && mainWeapon().family === "greatsword" && hyperActive(P.action, P.at / P.dur);
@@ -6660,6 +6692,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (P.dead) P.deadT += rdt;
       reviveTick(rdt);
       if (sim) {
+        if (muster && mode === "play" && !P.dead) muster.update(dt);
         const everyone = env.players();
         if (zoneUnloadEnabled && soloSession()) {
           for (const key of unloadedMobKeys) {
@@ -7801,7 +7834,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   /** Every few seconds (and before position-checked actions): save where we are, read the shared clock and progress. */
   function heartbeat(): Promise<void> {
     const o = online;
-    if (!o) return Promise.resolve();
+    if (!o || muster) return Promise.resolve();
     o.beatT = 5;
     o.lastBeat = performance.now();
     const play = Math.floor(o.playAcc);
@@ -8459,6 +8492,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   function leaveOnline() {
+    if (muster) {
+      muster.dispose();
+      muster = null;
+    }
+    if (musterReturn) {
+      Object.assign(P, musterReturn);
+      musterReturn = null;
+    }
     homestead = emptyHomestead();
     homeReady = building = removing = homeBusy = false;
     chestKey = null;
@@ -9368,6 +9409,44 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         }
       : {}),
   };
+  if (musterEnabled) {
+    let opening = false;
+    Object.assign(window.__veyr, {
+      async musterStart(party = 1) {
+        const session = online;
+        if (opening || disposed || mode !== "play" || P.dead || !session?.realm.solo) return false;
+        opening = true;
+        try {
+          const [{ MustererPreview }, { MUSTERER }] = await Promise.all([
+            import("./play/bosses/slot12Preview"), import("./play/bosses/slot12Rules.ts"),
+          ]);
+          if (!await ensureZone(MUSTERER.zone) || disposed || online !== session) return false;
+          const x = ZONES[MUSTERER.zone].ox + MUSTERER.x;
+          const next = await MustererPreview.create(zoneRoot(MUSTERER.zone), overlay, {
+            player: P, groundAt, hurt: (d, sx, sz, opts, report) => hurtPlayer(d, sx, sz, opts, report),
+          }, x, MUSTERER.z, party);
+          if (disposed || online !== session || P.dead || mode !== "play") { next.dispose(); return false; }
+          muster?.dispose();
+          musterReturn ??= { zone: P.zone, x: P.x, z: P.z, yaw: P.yaw, hp: P.hp };
+          P.hp = musterReturn.hp;
+          muster = next;
+          setZone(MUSTERER.zone);
+          P.x = x;
+          P.z = MUSTERER.z - 2.7;
+          P.y = groundAt(P.x, P.z);
+          P.yaw = 0;
+          P.kx = P.kz = P.vx = P.vz = 0;
+          snapCam();
+          return true;
+        } finally {
+          opening = false;
+        }
+      },
+      musterState: () => muster?.read(),
+      musterHit: (damage: number) => Number.isFinite(damage) && damage > 0 ? muster?.hit(damage) : undefined,
+    });
+  }
+
   // ---- benchmark hooks: only with ?bench=1; none of them touches the realm (Docs/perf/README.md §3 and §4)
   if (BENCH) {
     // device path (Docs/perf/README.md §6): /?bench=1&view=<id>&tier=<t>&seconds=60 stands at the view once play starts,

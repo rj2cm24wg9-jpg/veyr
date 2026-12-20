@@ -1,3 +1,5 @@
+import { WEATHER_LOOPS, type WeatherLoop } from "./weatherAmbience.ts";
+
 /**
  * Recorded sound effects and ambience beds: ElevenLabs Sound Effects (Docs/audio/SFX_MANIFEST.md) and
  * CC0 recordings from OpenGameArt (AUDIO_ASSET_CREDITS.md in the repository root), mixed in one pool
@@ -55,8 +57,10 @@ export const SFX = {
 export type SfxId = keyof typeof SFX;
 
 /** seamless ambience loops (files are /audio/amb/<name>.<ext>) */
-export const LOOPS = ["amb_wind", "amb_rain", "amb_forest", "amb_night", "amb_crypt", "amb_water"] as const;
+const WORLD_LOOPS = ["amb_wind", "amb_rain", "amb_forest", "amb_night", "amb_crypt", "amb_water"] as const;
+export const LOOPS = [...WORLD_LOOPS, ...WEATHER_LOOPS] as const;
 export type LoopId = (typeof LOOPS)[number];
+type LoopState = { gain: GainNode; source?: AudioBufferSourceNode };
 
 /** delivery formats, best first: Ogg Opus where the browser decodes it, AAC in MP4 everywhere else */
 const FORMATS = [
@@ -91,7 +95,8 @@ export class Samples {
   private last = new Map<string, number>();
   /** each take's loudness (see `level`), parallel to `bufs` */
   private levels = new Map<string, number[]>();
-  private loops = new Map<LoopId, { gain: GainNode; started: boolean }>();
+  private loops = new Map<LoopId, LoopState>();
+  private requestedWeather = new Set<WeatherLoop>();
   private exts: string[];
   loaded = 0;
   failed: string[] = [];
@@ -103,11 +108,11 @@ export class Samples {
     if (!this.exts.includes("m4a")) this.exts.push("m4a");
   }
 
-  /** Fetch and decode everything, small and frequent sounds first. Never rejects. */
+  /** Fetch and decode eager effects and world beds, small and frequent sounds first. Never rejects. */
   async load() {
     const jobs: [string, string][] = [];
     for (const id of Object.keys(SFX) as SfxId[]) for (const f of sfxFiles(id)) jobs.push([id, f]);
-    for (const id of LOOPS) jobs.push([id, loopFile(id)]);
+    for (const id of WORLD_LOOPS) jobs.push([id, loopFile(id)]);
     // a few at a time, so the first fight does not queue behind the ambience beds
     let next = 0;
     const worker = async () => {
@@ -130,7 +135,7 @@ export class Samples {
         }
         this.loaded++;
         const l = this.loops.get(id as LoopId);
-        if (l && !l.started) this.startLoop(id as LoopId, l);
+        if (l && !l.source) this.startLoop(id as LoopId, l);
       }
     };
     await Promise.all([worker(), worker(), worker(), worker()]);
@@ -208,18 +213,54 @@ export class Samples {
     const gain = this.ctx.createGain();
     gain.gain.value = 0;
     gain.connect(dest);
-    const l = { gain, started: false };
+    const l: LoopState = { gain };
     this.loops.set(id, l);
     if (this.has(id)) this.startLoop(id, l);
     return gain;
   }
 
-  /** whether a bed is actually sounding (so the synthesised stand-in can step back) */
-  looping(id: LoopId) {
-    return this.loops.get(id)?.started ?? false;
+  weatherLoop(id: WeatherLoop, dest: AudioNode) {
+    const gain = this.loop(id, dest);
+    if (!this.requestedWeather.has(id)) {
+      this.requestedWeather.add(id);
+      const base = loopFile(id);
+      void this.fetchOne(base).then((buffer) => {
+        if (!buffer) {
+          this.failed.push(base);
+          return;
+        }
+        this.bufs.set(id, [buffer]);
+        this.loaded++;
+        const active = this.loops.get(id);
+        if (active && !active.source) this.startLoop(id, active);
+      });
+    }
+    return gain;
   }
 
-  private startLoop(id: LoopId, l: { gain: GainNode; started: boolean }) {
+  releaseWeatherLoop(id: WeatherLoop) {
+    const active = this.loops.get(id);
+    if (!active) return;
+    this.loops.delete(id);
+    if (!active.source) {
+      active.gain.disconnect();
+      return;
+    }
+    const t = this.ctx.currentTime;
+    active.gain.gain.setTargetAtTime(0, t, 0.4);
+    active.source.onended = () => {
+      active.source?.disconnect();
+      active.gain.disconnect();
+    };
+    active.source.stop(t + 2.4);
+  }
+
+  /** whether a bed is actually sounding (so the synthesised stand-in can step back) */
+  looping(id: LoopId) {
+    return !!this.loops.get(id)?.source;
+  }
+
+  private startLoop(id: LoopId, l: LoopState) {
     const buf = this.bufs.get(id)?.[0];
     if (!buf) return;
     const src = this.ctx.createBufferSource();
@@ -228,7 +269,7 @@ export class Samples {
     src.connect(l.gain);
     // a random start point, so two visits never begin on the same bird
     src.start(0, Math.random() * buf.duration);
-    l.started = true;
+    l.source = src;
   }
 }
 

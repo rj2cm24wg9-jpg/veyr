@@ -9,7 +9,7 @@ test("gear slots announce their item and selection, empty slots are disabled", (
   const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.ok(app.includes("disabled={!it}"), "empty gear slot is still a live dead button");
   assert.ok(app.includes("aria-pressed={!!it && sel === it.uid}"), "selected gear slot does not announce selection");
-  assert.ok(app.includes('aria-label={`${label}: ${it ? it.name : slot === "main" ? "Fists" : "Empty"}`}'), "gear slot does not announce slot and item together");
+  assert.ok(app.includes('aria-label={`${label}: ${name}`}'), "gear slot does not announce slot and item together");
 });
 
 test("gear stats stamina matches the vital bar's whole number", () => {
@@ -37,4 +37,11 @@ test("gear slot name is a span, not a label inside the button", () => {
     css.includes("#root .vm-gear-tab .vm-gslot > span:not(.vm-gslot-label)"),
     "gear-tab span rule would restyle the slot name",
   );
+});
+
+test("gear slot resolves its shown name once, not per label and span", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.equal(app.split('it ? it.name : slot === "main" ? "Fists" : "Empty"').length - 1, 1, "slot name resolved more than once per slot");
+  assert.ok(app.includes("aria-label={`${label}: ${name}`}"), "gear slot label does not read the shared name");
+  assert.ok(app.includes("<span>{name}</span>"), "gear slot span does not read the shared name");
 });

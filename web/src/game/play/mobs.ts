@@ -28,6 +28,7 @@ import { HABITATS, PROFILES, WILD_LIMITS, cadence, isWild, type Species } from "
 import { bolt, danger, fight, isCalm, makeBrain, readWildSnap, settle, sightIn, think, wildSnap, type Brain, type Senses, type Threat } from "../systems/wildlife/brain";
 import { place, respawnDelay, unseen, type Ground } from "../systems/wildlife/habitat";
 import { HARVEST } from "../systems/wildlife/species";
+import { SOUTHWEST_MIRE_CAIMAN_PROPOSAL, selectSouthwestMireCaimanAttack } from "./southwestMireCaimanRules";
 
 /**
  * Enemies. Every attack has a tell (a pose, a ground shape and a sound), an active window,
@@ -109,6 +110,9 @@ const QUADS: ReadonlySet<MobKind> = new Set<MobKind>(["wolf", "deer", "hound", "
 const A = (o: Partial<Attack> & Pick<Attack, "name" | "range" | "tell" | "dmg">): Attack => ({
   active: 0.25, recover: 0.6, shape: 1, size: 2.4, half: 0.6, lunge: 0, knock: 1.2, cooldown: 1.2, tellPose: "windup", hitPose: "light1", ...o,
 });
+
+const caimanTail = A({ name: "tail", range: 2.6, tell: 0.7, active: 0.35, recover: 1.0, shape: 0, size: 2.6, dmg: 18, lunge: 0, knock: 2.6, tellPose: "crouch", hitPose: "tail", cooldown: 2.0 });
+const southwestMireCaimanPhaseTwoTail = { ...caimanTail, ...SOUTHWEST_MIRE_CAIMAN_PROPOSAL.tail };
 
 export const MOBS: Record<MobKind, Cfg> = {
   wolf: {
@@ -255,7 +259,8 @@ export const MOBS: Record<MobKind, Cfg> = {
     loot: MOB_LOOT.croc,
     attacks: [
       A({ name: "bite", range: 2.8, tell: 0.95, active: 0.22, recover: 1.3, shape: 1, size: 3.2, half: 0.45, dmg: 24, lunge: 5, knock: 2.2, tellPose: "crouch", hitPose: "bite", cooldown: 1.8 }),
-      A({ name: "tail", range: 2.6, tell: 0.7, active: 0.35, recover: 1.0, shape: 0, size: 2.6, dmg: 18, lunge: 0, knock: 2.6, tellPose: "crouch", hitPose: "tail", cooldown: 2.0 }),
+      caimanTail,
+      southwestMireCaimanPhaseTwoTail,
     ],
   },
   witch: {
@@ -1868,8 +1873,9 @@ export class Mob {
           env.floater("…", this.x, this.y + cfg.height + 0.6, this.z, "info");
           break;
         }
-        const eligible = cfg.attacks.filter((a) => d <= a.range && d >= (a.min ?? 0) && (this.kind !== "horse" || a.name !== "charge" || d > 4));
+        const eligible = cfg.attacks.filter((a) => a !== southwestMireCaimanPhaseTwoTail && d <= a.range && d >= (a.min ?? 0) && (this.kind !== "horse" || a.name !== "charge" || d > 4));
         let atk: Attack | null = pickAttack(eligible, !!cfg.mix, this.lastAtk, rng);
+        if (this.kind === "croc") atk = selectSouthwestMireCaimanAttack(atk, southwestMireCaimanPhaseTwoTail, this.key, this.hp, this.max);
         this.waitT -= dt;
         // melee foes take turns: the profile says how many may wind up on one target at a time
         const gate = attackGate({ state: this.state, hasTarget: sameZone, cd: this.cd, busy: cfg.keep ? 0 : this.busyOn(p), keeper: !!cfg.keep, maxAttackers: this.ai.maxAttackers, roll: rng() });

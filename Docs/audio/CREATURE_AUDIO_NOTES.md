@@ -33,6 +33,10 @@ Drive folders 12 and 13 and their catalogues were checked; no music was needed. 
 
 **Total: 553,905 bytes** across 18 delivery files (48 kHz mono; 128 kbps Opus / 160 kbps AAC-LC targets). Both formats use the same processed PCM: 70 Hz high-pass, silence trim, short fades and gain toward the median loudest 50 ms of the shipped wolf takes (−7.00 dBFS), subject to a −2 dBFS source-PCM peak cap. Per-file source hashes, gain and decoded level measurements are in `tools/audio02/creature.lock.json`. No source audio is committed.
 
+## Browser verification
+
+With Vite dev running, use `node scripts/creature-audio.mjs --url http://127.0.0.1:5173/ --out creature-audio-out` from `web/`. Low-quality Chromium exercised each family through the live game's typed effects hook, including positional playback and centered bird playback. It checked no title fetches, first-use synth, one fetch per take, unmapped and out-of-range suppression, shared wolf idle cooldown, and duplicate positional death suppression. No page or console errors were reported. Chromium selected Opus; AAC was checked by offline decoding and the catalogue test, not by the browser. This is direct bus evidence, not live gameplay producer evidence.
+
 ## Human ear-checks owed
 
 - Check wolf howl length and aggro timing, and whether its pitch variation fits both wolf types.

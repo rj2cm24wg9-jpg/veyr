@@ -25,7 +25,7 @@ test("settings and creator segments announce selection", () => {
 test("volume sliders carry their label as accessible name", () => {
   const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.ok(
-    app.includes('aria-label={VOL_LABEL[k] + " volume"}'),
+    app.includes('aria-label={name + " volume"}'),
     "volume sliders have no accessible name",
   );
   // The channel labels were copied inline twice (visible text and
@@ -67,7 +67,7 @@ test("settings sliders announce the value the screen shows", () => {
     "camera slider does not announce its shown value",
   );
   assert.ok(
-    app.includes('aria-valuetext={`${Math.round(hud.vol[k] * 100)}%`}'),
+    app.includes('aria-valuetext={`${pct}%`}'),
     "volume slider does not announce percent",
   );
 });
@@ -98,4 +98,12 @@ test("music on/off row is not a label wrapping its buttons", () => {
     /<div className="vm-vol">\s*<span>Music<\/span>/.test(app),
     "music row is not a plain div",
   );
+});
+
+test("volume rows compute label and percent once, not per span and slider", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.equal(app.split("VOL_LABEL[k]").length - 1, 1, "volume label looked up more than once per row");
+  assert.equal(app.split("Math.round(hud.vol[k] * 100)").length - 1, 1, "volume percent computed more than once per row");
+  assert.ok(app.includes('aria-label={name + " volume"}'), "volume slider does not read the shared label");
+  assert.ok(app.includes("aria-valuetext={`${pct}%`}"), "volume slider does not announce the shared percent");
 });

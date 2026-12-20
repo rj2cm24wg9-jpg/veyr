@@ -376,12 +376,16 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
             Off
           </button>
         </div>
-        {(Object.keys(VOL_LABEL) as (keyof Hud["vol"])[]).map((k) => (
+        {(Object.keys(VOL_LABEL) as (keyof Hud["vol"])[]).map((k) => {
+          const name = VOL_LABEL[k];
+          const pct = Math.round(hud.vol[k] * 100);
+          return (
           <label className="vm-vol" key={k}>
-            <span>{VOL_LABEL[k]}</span>
-            <input type="range" data-vol={k} aria-label={VOL_LABEL[k] + " volume"} aria-valuetext={`${Math.round(hud.vol[k] * 100)}%`} min={0} max={100} step={5} value={Math.round(hud.vol[k] * 100)} onChange={(e) => api.setVolume(k, Number(e.target.value) / 100)} />
+            <span>{name}</span>
+            <input type="range" data-vol={k} aria-label={name + " volume"} aria-valuetext={`${pct}%`} min={0} max={100} step={5} value={pct} onChange={(e) => api.setVolume(k, Number(e.target.value) / 100)} />
           </label>
-        ))}
+          );
+        })}
         <div className="vm-vol">
           <span>Music</span>
           <div className="vm-seg" role="group" aria-label="Music">

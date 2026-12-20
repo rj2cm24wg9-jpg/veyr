@@ -125,7 +125,7 @@ import { BASE_STATION_REACH, baseStationForPiece } from "./data/base-stations";
 import { baseCraftLock, baseStationNeed, storedCount } from "./systems/base-craft";
 import { known as inBook, learn, learntLine, pieceKey as bookPiece, type Learnable } from "./systems/recipe-book";
 import { createHomesteadView } from "./world/homestead-view";
-import { cropStage, FARM_CROP, FARM_PLOT, HARVEST_WHEAT } from "./systems/farming";
+import { cropStage, FARM_PLOT, HARVEST_WHEAT } from "./systems/farming";
 import { settlementLedger, tierRiseLine, type Ledger } from "./systems/settlement";
 import { HUNGER_RESPAWN, clampHunger, drainHunger, foodOf, hungerEffects, hungerName, hungerState, isRawFood, planEat, readHunger, starveHp, type HungerState } from "./systems/hunger";
 import { GALLOP_STAM, RIDER_HIP, STEED_CALL, STEED_LEVEL, STEED_TURN, mountRefusal, rideSpeed } from "./data/steed.ts";
@@ -273,6 +273,7 @@ export type Hud = {
     cost: { name: string; n: number; have: number }[]; chest: { name: string; slots: number; stock: { id: string; name: string; n: number }[]; bag: { id: string; name: string }[] } | null;
     /** piece kinds whose materials have been in hand, so they show in the build picker */
     known: PieceKind[];
+    discoverable: number;
     /** SETL-01: camp → village ledger for this homestead */
     settlement: Ledger } | null;
   /** item hotbar: 10 slots assigned over the inventory, with the selected slot */
@@ -415,6 +416,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   // ?bench=1 pins the tier (?tier=, else the stored one), stops the automatic step-down and turns the test hooks on;
   // ?freeze=1 holds game time, wall-clock shader time and ambient particles still once in play (Docs/perf/README.md §3)
   const QS = new URLSearchParams(location.search);
+  const V10 = QS.get("v10") === "1";
   const BENCH = QS.get("bench") === "1";
   const homeTravelEnabled = localStorage.getItem("veyrmarch.ff.homeTravel") === "1";
   const FREEZE = QS.get("freeze") === "1";
@@ -862,6 +864,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const uid = uidMinter(() => items);
   let hour = 6.6;
   let playTime = 0;
+  let farmPlayTime = 0;
   let deaths = 0;
   let lastKiller = "";
   let waking = false;
@@ -2203,6 +2206,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         busy: homeBusy, count: homestead.pieces.length, limit: BUILD_LIMIT,
         cost: building ? price(removing && buildPiece ? buildPiece.kind : buildKind, removing).map(({ id, n }) => ({ name: item(id).name, n, have: countOf(items, id) })) : [],
         known: knownPieces(),
+        discoverable: availablePieces().length,
         settlement: settlementLedger(homestead),
         chest: chestKey ? {
           name: (() => { const p = homestead.pieces.find((q) => pieceKey(q) === chestKey); return p && p.kind !== "chest" ? BUILD[p.kind].name : "Storage chest"; })(),
@@ -2291,7 +2295,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     loadWorldProp(meshy18Url("shared_prop_lantern_rustic.glb"), world.root, new THREE.Vector3(-7.4, world.groundAt(-7.4, -12.2), -12.2), 0.9, 0.2);
     loadWorldProp(meshy18Url("shared_prop_chest_woodland.glb"), world.root, new THREE.Vector3(world.anchors.chest.x, world.groundAt(world.anchors.chest.x, world.anchors.chest.z), world.anchors.chest.z), 1.1, Math.PI / 2);
     addFireAnchors("over", world.root, world.fires);
-    homeView = createHomesteadView(world.col, (x, z) => groundAt(x, z));
+    homeView = createHomesteadView(world.col, (x, z) => groundAt(x, z), V10 ? () => farmPlayTime : undefined);
     homeView.refresh(homestead, homeReady);
     world.root.add(homeView.root);
     heldModels.hammer = quality !== "low";
@@ -3447,13 +3451,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
       for (const piece of near) {
         const act = BUILD[piece.kind].interaction;
-        if (!act && piece.kind !== FARM_PLOT) continue;
+        if (!act && !(V10 && piece.kind === FARM_PLOT)) continue;
         const at = piecePoint(piece);
         const d = view.first ? sight(at.x, at.z, 1.45, 0.8) : Math.hypot(P.x - at.x, P.z - at.z);
         if (d >= best) continue;
         best = d;
         if (piece.kind === FARM_PLOT) {
-          const stage = cropStage(piece.plantedAt, playTime);
+          const stage = cropStage(piece.plantedAt, farmPlayTime);
           prompt = stage === "empty" ? "Sow wheat (1 Wheat)" : stage === "ripe" ? "Harvest wheat" : stage === "sprout" ? "Wheat sprouts · still growing" : "Wheat sown · still growing";
           promptAct = stage === "empty"
             ? () => void changePlot({ type: "plant", key: pieceKey(piece) }, "Wheat sown.")
@@ -3483,11 +3487,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   async function changePlot(action: BuildAction, message?: string) {
     const o = online;
     if (!o?.realm.solo || !homeReady || homeBusy || P.zone !== "over" || mode !== (action.type === "upgrade" ? "bag" : "play")) return;
+    const tending = action.type === "plant" || action.type === "harvest";
+    if (!V10 && (tending || (action.type === "place" && action.piece.kind === FARM_PLOT))) return;
     homeBusy = true;
     push();
     try {
-      if (action.type === "plant" || action.type === "harvest") await heartbeat();
-      if (online !== o) return;
+      if (tending) await heartbeat();
+      if (online !== o || P.zone !== "over" || mode !== (action.type === "upgrade" ? "bag" : "play")) return;
       const { plot, items: bag } = await (o.realm.backend as SoloBackend).changeHomestead(o.charId, { x: P.x, z: P.z }, action);
       if (online !== o) return;
       const tierBefore = settlementLedger(homestead).tier;
@@ -3552,11 +3558,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       P.holding = P.blocking = false;
     }
     if (building) {
-      if (kind && BUILD[kind]) { buildKind = kind; removing = false; }
+      if (kind && BUILD[kind] && (kind !== FARM_PLOT || V10)) { buildKind = kind; removing = false; }
       if (command === "rotate") buildTurn = (buildTurn + 1) % 4;
       if (command === "removal") removing = !removing;
       if ((command === "next" || command === "previous") && !kind) {
-        const kinds = pieceKinds();
+        const kinds = availablePieces();
         buildKind = kinds[(kinds.indexOf(buildKind) + kinds.length + (command === "next" ? 1 : -1)) % kinds.length];
         removing = false;
       }
@@ -5257,10 +5263,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   // ---- the recipe book: recipes and pieces show once their ingredients have been in hand
+  const availablePieces = () => pieceKinds().filter((k) => V10 || k !== FARM_PLOT);
   const bookEntries = (): Learnable[] => [
     ...RECIPES.map((r) => ({ key: r.id, needs: r.inputs.map((i) => i.id) })),
     ...BASE_RECIPES.map((r) => ({ key: r.id, needs: r.inputs.map((i) => i.id) })),
-    ...pieceKinds().map((k) => ({ key: bookPiece(k), needs: BUILD[k].cost.map(([id]) => id) })),
+    ...availablePieces().map((k) => ({ key: bookPiece(k), needs: BUILD[k].cost.map(([id]) => id) })),
   ];
   const inHand = (id: string) => countOf(items, id) > 0 || (homeReady && storedCount(homestead, id) > 0);
   /** ids of the recipes in the book, in book order */
@@ -5268,7 +5275,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     return [...RECIPES, ...BASE_RECIPES].filter((r) => inBook(codex, { key: r.id, needs: r.inputs.map((i) => i.id) })).map((r) => r.id);
   }
   function knownPieces(): PieceKind[] {
-    return pieceKinds().filter((k) => inBook(codex, { key: bookPiece(k), needs: BUILD[k].cost.map(([id]) => id) }));
+    return availablePieces().filter((k) => inBook(codex, { key: bookPiece(k), needs: BUILD[k].cost.map(([id]) => id) }));
   }
   /** Learn what the bag and chests now allow (only when either changed); quiet just after a load. */
   let bookQuietUntil = 0;
@@ -6645,9 +6652,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
       if (sim) {
         hour = (hour + dt / 90) % 24;
-        const elapsed = online?.realm.solo ? dt : rdt;
-        playTime += elapsed;
-        if (online?.realm.solo) online.playAcc += elapsed;
+        const farmClock = V10 && online?.realm.solo;
+        playTime += rdt;
+        if (farmClock && online) {
+          const elapsed = held ? 0 : FIXED ? rdt : Math.min(real, 1);
+          farmPlayTime += elapsed;
+          online.playAcc += elapsed;
+        }
         combatT = Math.max(0, combatT - dt);
       }
       const nanCheck = (tag: string) => {
@@ -6739,6 +6750,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         updateHazards(dt);
         if (bossLine && performance.now() - bossLine.at > 4200) bossLine = null;
         updateLockRing();
+        if (V10 && homeReady && P.zone === "over") homeView?.grow();
         nearestInteract();
         edgePortals();
         const reg: string = P.zone === "castle" ? (P.z > DUN.galleryZ1 + 4 ? "nursery" : "dungeon") : P.zone === "over" ? regionAt(P.x, P.z) : zones.get(P.zone)?.regionAt?.(P.x, P.z) ?? P.zone;
@@ -7908,7 +7920,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       o.wxSent = weightX;
       o.room.event({ k: "wx", v: r2(weightX) });
     }
-    if (!o.realm.solo) o.playAcc += rdt;
+    if (!(V10 && o.realm.solo)) o.playAcc += rdt;
     o.beatT -= rdt;
     flushEngage();
     if (o.beatT <= 0) void heartbeat();
@@ -8845,6 +8857,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
       hour = w.hour;
       playTime = c.play_seconds;
+      farmPlayTime = playTime;
       deaths = c.deaths;
       kills = c.kills;
       weightX = flags.slab ? 9 : 0;

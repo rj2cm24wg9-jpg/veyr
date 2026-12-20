@@ -11,7 +11,7 @@ import { BOSSES, bossHp } from "../src/game/data/bosses.ts";
 import { BASE_STATIONS, BASE_STATION_REACH } from "../src/game/data/base-stations.ts";
 import { BASE_ITEMS, BASE_RECIPES, ITEMS, PLAY_ITEMS, RECIPES } from "../src/game/data/items.ts";
 import { SELL_RATE } from "../src/game/data/shops.ts";
-import { BUILD, BUILD_LIMIT, GRID_Z, PLOT, WORLD_BOUNDS, emptyHomestead, pieceKey, piecePoint, placementIssue } from "../src/game/systems/homestead.ts";
+import { BUILD, BUILD_LIMIT, GRID_Z, PLOT, WORLD_BOUNDS, emptyHomestead, pieceKey, piecePoint, placementIssue, realmPieceKinds } from "../src/game/systems/homestead.ts";
 import { MARKS, makerHeal, makerPct, markRank } from "../src/game/data/marks.ts";
 import { ORES, SEAMS, seamDrops } from "../src/game/data/mining.ts";
 import { LEVEL_CAP, LEVEL_XP, MOB_XP, levelOf, statsFor } from "../src/game/data/progression.ts";
@@ -2739,7 +2739,8 @@ async function assertHomeContent(pg) {
     assert.deepEqual({ ...row, damage: Math.fround(row.damage) }, { ...homeItemRow(d), damage: Math.fround(d.damage) }, d.id);
   }
   const pieces = (await pg.query("select * from vm_home_piece_defs order by kind")).rows;
-  assert.deepEqual(pieces.map((r) => r.kind), Object.keys(BUILD).sort());
+  assert.deepEqual(pieces.map((r) => r.kind), realmPieceKinds().sort());
+  assert.equal(pieces.some((r) => r.kind === "farm_plot"), false, "the solo wheat plot is never seeded");
   for (const r of pieces) {
     const d = BUILD[r.kind];
     const st = stationOf(r.kind);
@@ -2857,7 +2858,7 @@ const EDGE_CELLS = [-1, 0, 1, 9, 10, 11];
 test("GP-homesteads J2-2: vm_home_key, vm_home_point and vm_home_inside equal pieceKey, piecePoint and inside", async () => {
   const rows = (await db.pg.query(`select k.kind, i, j, t, vm_home_key(k.kind, i, j, t) as key, (vm_home_point(k.kind, i, j, t)).*, vm_home_inside(k.kind, i, j, t) as inside
     from vm_home_piece_defs k, unnest($1::int[]) i, unnest($1::int[]) j, generate_series(-1, 4) t`, [EDGE_CELLS])).rows;
-  assert.equal(rows.length, Object.keys(BUILD).length * EDGE_CELLS.length ** 2 * 6);
+  assert.equal(rows.length, realmPieceKinds().length * EDGE_CELLS.length ** 2 * 6);
   let inside = 0;
   for (const r of rows) {
     const p = { kind: r.kind, i: r.i, j: r.j, turn: r.t };

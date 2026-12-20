@@ -21,7 +21,7 @@ import { SELL_RATE, SHOPS } from "../src/game/data/shops.ts";
 import { CACHE_DEFS, MOB_LOOT, MOB_SPAWNS, NODE_DEFS, WORLD_FLAGS, nodeTool } from "../src/game/data/world.ts";
 import { PORTALS, SHRINES, STATIONS, ZONES } from "../src/game/data/zones.ts";
 // the piece table only: its geometry is built on first draw, so this loads under Node
-import { BUILD, BUILD_LIMIT, GRID_Z, PLOT, WORLD_BOUNDS } from "../src/game/systems/homestead.ts";
+import { BUILD, BUILD_LIMIT, GRID_Z, PLOT, realmPieceKinds, WORLD_BOUNDS } from "../src/game/systems/homestead.ts";
 
 // ------------------------------------------------------------------ checks: a bad reference fails here, not in the database
 const problems = [];
@@ -247,7 +247,8 @@ upsert("vm_shrines", ["id", "zone", "x", "z"], ["id"], SHRINES.map((s) => [s.id,
 const stationOfKind = Object.fromEntries(Object.entries(BASE_STATIONS).map(([id, st]) => [st.kind, [id, st]]));
 const pairs = (list) => json(list.map(([id, n]) => [id, n]));
 const homePieces = upsertSql("vm_home_piece_defs", ["kind", "name", "footprint", "wall", "storage", "cost", "station", "upgrade"], ["kind"],
-  Object.entries(BUILD).map(([kind, d]) => {
+  realmPieceKinds().map((kind) => {
+    const d = BUILD[kind];
     const [station, st] = stationOfKind[kind] ?? [null, null];
     return [kind, d.name, d.footprint, !!d.wall, d.storage ?? 0, pairs(d.cost), station, st ? pairs(st.upgrade) : null];
   }));

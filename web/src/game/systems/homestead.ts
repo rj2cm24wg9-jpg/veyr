@@ -21,6 +21,7 @@ export type PieceDef = {
   name: string;
   cost: readonly (readonly [id: string, n: number])[];
   footprint: "edge" | "floor" | "roof" | "prop";
+  soloOnly?: boolean;
   geometry?: () => BufferGeometry;
   collision?: readonly (readonly [offsetX: number, offsetZ: number, width: number, depth: number])[];
   /** a full-height wall: holds up a roof and blocks to the eaves */
@@ -40,7 +41,7 @@ export const BUILD: Record<string, PieceDef> = Object.assign(Object.create(null)
   campfire: { name: BASE_STATIONS.base_campfire.name, footprint: "prop", cost: BASE_STATIONS.base_campfire.cost, collision: [[0, 0, 0.75, 0.75]], interaction: { label: "Warm up and cook at the campfire", run: (c: PieceInteraction) => { c.warmUp(); c.openCraft(); } } },
   bed: { name: "Bedroll", footprint: "prop", cost: [["mat_wood", 2], ["mat_fibre", 2]], interaction: { label: "Set home respawn at this bedroll", run: (c: PieceInteraction) => c.rest() } },
   bench: { name: BASE_STATIONS.base_workbench.name, footprint: "prop", cost: BASE_STATIONS.base_workbench.cost, collision: [[0, 0, 1.48, 0.62]], interaction: { label: "Craft at your bench", run: (c: PieceInteraction) => c.openCraft() } },
-  [FARM_PLOT]: { name: "Wheat plot", footprint: "prop", cost: [["mat_wood", 2]] },
+  [FARM_PLOT]: { name: "Wheat plot", footprint: "prop", cost: [["mat_wood", 2]], soloOnly: true },
 });
 
 export function registerPiece(kind: PieceKind, def: PieceDef & { geometry: () => BufferGeometry }) {
@@ -178,6 +179,7 @@ export const isWall = (kind: PieceKind) => !!BUILD[kind]?.wall;
 /** Build-grid origin: cell lines at x = 2i, z = 2j - 1, so cell centres sit on odd x / even z — exactly where the legacy plot's cells were, so old saves migrate without moving. Mirrored in SQL (vm_home_point reads grid_z from vm_config). */
 export const GRID_Z = -1;
 export const pieceKinds = () => Object.keys(BUILD);
+export const realmPieceKinds = () => pieceKinds().filter((kind) => !BUILD[kind].soloOnly);
 /**
  * A placed piece. i/j are 2 m grid cells on the world-origin grid (i = floor(x / 2),
  * j = floor(z / 2), with edge pieces rounding one axis — see snapPiece). x/z are the

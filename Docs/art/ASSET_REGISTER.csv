@@ -1,4 +1,7 @@
 path,source_url,licence,author,version_or_date,modifications,ai_assisted,notes,class,web_delivery_ok,rights_evidence,placement
+models/over_farm_plot_a.glb,https://drive.google.com/file/d/1-6PCqbA4wtdnX5pmYo6lBGXW7GavqynO/view,CC0-1.0,Kenney,2.1,Pivot and Meshopt via optimize.mjs,n,crops_dirtDoubleRow.glb; 88 triangles,kit_piece,yes,https://drive.google.com/file/d/1R96RfDm_kvOWK-qv0IjkOsXQx-vr-0fM/view,near
+models/over_farm_sprout_a.glb,https://drive.google.com/file/d/1-6PCqbA4wtdnX5pmYo6lBGXW7GavqynO/view,CC0-1.0,Kenney,2.1,Pivot and Meshopt via optimize.mjs,n,crops_wheatStageA.glb; 720 triangles,kit_piece,yes,https://drive.google.com/file/d/1R96RfDm_kvOWK-qv0IjkOsXQx-vr-0fM/view,near
+models/over_farm_ripe_a.glb,https://drive.google.com/file/d/1-6PCqbA4wtdnX5pmYo6lBGXW7GavqynO/view,CC0-1.0,Kenney,2.1,Pivot and Meshopt via optimize.mjs,n,crops_wheatStageB.glb; 360 triangles,kit_piece,yes,https://drive.google.com/file/d/1R96RfDm_kvOWK-qv0IjkOsXQx-vr-0fM/view,near
 art/keyart-sm.webp,provenance: ask owner,provenance: ask owner,provenance: ask owner,2026-11-22,unknown,provenance: ask owner,added in commit 3cc6221 with no source recorded,ui_art,unknown,,
 art/keyart.webp,provenance: ask owner,provenance: ask owner,provenance: ask owner,2026-11-22,unknown,provenance: ask owner,added in commit 3cc6221 with no source recorded,ui_art,unknown,,
 art/panel.webp,provenance: ask owner,provenance: ask owner,provenance: ask owner,2026-11-22,unknown,provenance: ask owner,added in commit 3cc6221 with no source recorded,ui_art,unknown,,

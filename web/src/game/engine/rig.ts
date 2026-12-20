@@ -9,6 +9,9 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
  * every pose is computed in code, so there are no animation files to load.
  */
 
+/** Height the procedural body is modelled at, in metres. Looks scale the group from this. */
+export const HUMAN_BASE_HEIGHT = 1.8;
+
 export type Rig = {
   group: THREE.Group;
   mesh: THREE.SkinnedMesh;
@@ -493,15 +496,15 @@ export function buildHuman(look: HumanLook): Rig {
   if (look.soldier) soldierParts(b, look.soldier, f, hs, look);
   // build() bakes the parts in place, so the kept copy is taken first
   const kept = look.keepArmour ? b.parts.slice(a0).map((p) => ({ bone: p.bone, geo: p.geo.clone(), color: p.color.clone(), metal: p.metal })) : undefined;
-  const height = (look.height ?? 1.8) / 1.8;
-  const rig = b.build(charMat, 1.8 * height);
+  const height = (look.height ?? HUMAN_BASE_HEIGHT) / HUMAN_BASE_HEIGHT;
+  const rig = b.build(charMat, HUMAN_BASE_HEIGHT * height);
   if (kept) {
     rig.armour = kept;
     rig.armourCode = JSON.stringify({
       armour: look.armour ?? null,
       frame: f,
       headScale: hs,
-      height: look.height ?? 1.8,
+      height: look.height ?? HUMAN_BASE_HEIGHT,
     });
   }
   rig.group.scale.setScalar(height);
@@ -529,7 +532,7 @@ export function buildRealisticHuman(look: HumanLook): Rig {
     ...look,
     headScale: Math.min(look.headScale ?? 1, 0.92),
     frame: look.frame ?? 1,
-    height: look.height ?? 1.8,
+    height: look.height ?? HUMAN_BASE_HEIGHT,
     face: look.face === "toy" ? undefined : look.face,
   });
   const high = rig.mesh;

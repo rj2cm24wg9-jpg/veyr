@@ -2,7 +2,7 @@ import { codes, keyLabel } from "./game/bindings";
 import { VIEW_RANGES } from "./game/perspective";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { STATION_NAMES, type Station } from "./game/data/zones";
+import { STATION_NAMES, type Station, type ZoneId } from "./game/data/zones";
 import { ITEMS, RARITY_COLOR, SET_BONUS, type Kind, type Rarity, type Slot } from "./game/data/items";
 import type { GameApi, Hud, Look, Quality } from "./game/Game";
 import { LOAD_LIMIT } from "./game/rules";
@@ -1239,7 +1239,7 @@ function TravelMap({ api, hud }: { api: GameApi; hud: Hud }) {
           <h3 className="vm-chart-name">Shrines</h3>
           {zones.map((zn) => (
             <div key={zn}>
-              <h3 className="vm-zone-head" style={{ backgroundImage: `linear-gradient(90deg, rgba(20,17,14,.92) 0%, rgba(20,17,14,.35) 60%, rgba(20,17,14,.1)), url(/art/zone-${m.shrines.find((x) => x.zoneName === zn)!.zone}.webp)` }}>
+              <h3 className="vm-zone-head" style={{ backgroundImage: `linear-gradient(90deg, rgba(20,17,14,.92) 0%, rgba(20,17,14,.35) 60%, rgba(20,17,14,.1)), url(/art/zone-${zoneArt(m.shrines.find((x) => x.zoneName === zn)!.zone as ZoneId)}.webp)` }}>
                 {zn}
               </h3>
               {m.shrines

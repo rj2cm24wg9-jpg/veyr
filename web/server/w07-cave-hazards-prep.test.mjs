@@ -194,3 +194,98 @@ test("failure after receipt rolls back debris, stock, version, sequence and rece
   assert.equal((await remove(w, req)).seq, 1);
   assert.equal((await log(w)).length, 1);
 });
+
+// Source activation uses the same candidate-state escape check as debris.
+// For the tiny fixture treat any newly flooded passage as impassable.
+function release(c, actor, kind, occupants, blocked, warned) {
+  const next = barrier(c, actor, true);
+  const flooded = [...field(next, kind)].filter(k => Object.hasOwn(paths, k));
+  const status = safety(occupants, blocked, flooded, warned);
+  return { status, cave: status === "allow" ? next : c };
+}
+for (const kind of ["water", "lava"]) {
+  test(kind + " release rechecks alternate escape after the warning", () => {
+    const c = cave();
+    c.links.pool.push("east");
+    c.links.east = [];
+    const warned = release(c, "a", kind, ["camp"], [], false);
+    assert.deepEqual(warned, { status: "warn", cave: c });
+    const refused = release(c, "a", kind, ["camp"], ["west"], true);
+    assert.equal(refused.status, "refuse");
+    assert.equal(refused.cave.open, false);
+    const allowed = release(c, "a", kind, ["camp"], [], true);
+    assert.equal(allowed.status, "allow");
+    assert.ok(field(allowed.cave, kind).has("east"));
+  });
+}
+
+// The clock is an injected server test clock. A heartbeat only requests reconciliation.
+// One exposed character in a continuous gas volume, with a durable cursor per life.
+const interval = 2000;
+function reconcile(world, life, serverMs) {
+  return db.transaction(async tx => {
+    const s = await locked(tx, world), p = s.player;
+    const due = Math.floor(serverMs / interval);
+    if (p.life !== life || p.hp === 0 || p.cell !== "gas" || due <= p.tick) return p;
+    // Count only through the fatal interval. No loop over missed heartbeats.
+    const count = Math.min(due - p.tick, Math.ceil(p.hp / 2));
+    p.tick += count;
+    p.hp = Math.max(0, p.hp - 2 * count);
+    if (p.hp === 0) p.deaths++;
+    await publish(tx, world, s, { life, tick: p.tick, kind: p.hp ? "poison" : "death" });
+    return p;
+  });
+}
+function respawn(world, life, serverMs) {
+  return db.transaction(async tx => {
+    const s = await locked(tx, world), p = s.player;
+    if (p.life !== life || p.hp !== 0) return p;
+    const cell = ["east", "exit"].find(k => !s.blocked.includes(k) &&
+      reach(paths, k, v => !s.blocked.includes(v)).has("exit"));
+    if (!cell) throw Error("no safe spawn");
+    Object.assign(p, { life: life + 1, hp: 6, cell, tick: Math.floor(serverMs / interval) });
+    p.respawns++;
+    await publish(tx, world, s, { kind: "respawn", life: p.life, cell });
+    return p;
+  });
+}
+
+test("poison settles once per interval despite concurrent heartbeats, clock regression and reload", async () => {
+  const w = await create();
+  assert.equal((await reconcile(w, 1, interval - 1)).hp, 6);
+  const pair = await Promise.all([reconcile(w, 1, interval), reconcile(w, 1, interval)]);
+  assert.deepEqual(pair.map(p => p.hp), [4, 4]);
+  const checkpoint = JSON.parse(JSON.stringify(await read(w)));
+  const restored = await create(checkpoint);
+  assert.deepEqual(await reconcile(restored, 1, interval + 1), checkpoint.player);
+  assert.deepEqual(await reconcile(restored, 1, 0), checkpoint.player);
+  assert.deepEqual(await log(restored), []);
+  assert.equal((await reconcile(restored, 1, 2 * interval)).hp, 2);
+  assert.equal((await read(restored)).seq, 2);
+  const missed = await create();
+  assert.equal((await reconcile(missed, 1, 2 * interval + 50)).hp, 2);
+  assert.equal((await read(missed)).player.tick, 2);
+});
+
+test("fatal catch-up, dropped replies, respawn and stale life packets yield one outcome", async () => {
+  const w = await create({ blocked: ["east"] });
+  await Promise.all([reconcile(w, 1, 3 * interval), reconcile(w, 1, 90 * interval)]);
+  const rejoined = (await read(w)).player;
+  assert.deepEqual(rejoined, { life: 1, hp: 0, cell: "gas", tick: 3, deaths: 1, respawns: 0 });
+  const [a, b] = await Promise.all([respawn(w, 1, 91 * interval), respawn(w, 1, 91 * interval)]);
+  assert.deepEqual(a, b);
+  assert.deepEqual(a, { life: 2, hp: 6, cell: "exit", tick: 91, deaths: 1, respawns: 1 });
+  assert.deepEqual(await reconcile(w, 1, 92 * interval), a);
+  assert.deepEqual(await reconcile(w, 2, 92 * interval), a);
+  assert.deepEqual(await respawn(w, 1, 92 * interval), a);
+  assert.deepEqual((await log(w)).map(e => [e.seq, e.delta.kind]), [[1, "death"], [2, "respawn"]]);
+});
+
+test("an unavailable wake point cannot consume a dead life", async () => {
+  const w = await create({ blocked: ["east", "exit"] });
+  await reconcile(w, 1, 3 * interval);
+  const before = await read(w);
+  await assert.rejects(respawn(w, 1, 4 * interval), /no safe spawn/);
+  assert.deepEqual(await read(w), before);
+  assert.equal((await log(w)).length, 1);
+});

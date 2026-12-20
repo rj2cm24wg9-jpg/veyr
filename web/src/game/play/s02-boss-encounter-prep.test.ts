@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { BOSSES } from "../data/bosses.ts";
-import { fightersOf, PRESS_MIN_TELL } from "../data/bosstune.ts";
+import { bossTune, fightersOf, PRESS_MIN_TELL } from "../data/bosstune.ts";
 
 // Proposed S01 anchors. Gaps model required progression without inventing boss identities.
 const anchors = new Map([[1, "cookie"], [2, "bram"], [5, "boe"], [11, "finlay"], [14, "grave_king"], [15, "stevie"]]);
@@ -118,3 +118,79 @@ test("each victory opens one new right, with all preparation available before St
   assert.equal(start(w, "stevie", "natural"), w);
   assert.equal(w.access.at(-1), "endgame");
 });
+
+// Conservative footprint fixture. Every cell touched by a brush must pass before any edit.
+type Brush = { zone: string; x: number; z: number; radius: number };
+function canExcavate(batch: Brush[]) {
+  return batch.length > 0 && batch.every(({ zone, x, z, radius }) =>
+    [x, z, radius].every(Number.isFinite) && radius >= 0 &&
+    Object.values(BOSSES).every(b => zone !== b.zone || Math.hypot(x - b.x, z - b.z) > b.r + radius));
+}
+
+test("generic excavation rejects centres, edge contact and mixed batches across every authored arena", () => {
+  for (const b of Object.values(BOSSES)) {
+    const centre = { zone: b.zone, x: b.x, z: b.z, radius: 1 };
+    const edge = { ...centre, x: b.x + b.r + 1 };
+    const clear = { ...edge, x: edge.x + .01 };
+    assert.equal(canExcavate([centre]), false, b.id);
+    assert.equal(canExcavate([edge]), false);
+    assert.equal(canExcavate([clear]), true);
+    assert.equal(canExcavate([clear, { ...edge, radius: 2 }]), false);
+    assert.equal(canExcavate([{ ...centre, zone: "mine" }]), true);
+    assert.equal(canExcavate([{ ...clear, radius: -1 }]), false);
+    assert.equal(canExcavate([{ ...clear, x: NaN }]), false);
+  }
+});
+
+// Only the running boss script can change a named prop. No coordinates or client override.
+function scriptedBreak(w: World, attempt: number, prop: string, state: string) {
+  return w.run?.id === "cookie" && w.run.attempt === attempt && w.run.phase === "active"
+    && state === "slam" && prop === "fixture-box";
+}
+
+test("a scripted prop transition is scoped to its phase and attempt and expires on wipe", () => {
+  const tell = start(fresh(), "cookie", "natural");
+  const live = advance(tell, 1, "warned");
+  assert.equal(scriptedBreak(tell, 1, "fixture-box", "slam"), false);
+  assert.ok(scriptedBreak(live, 1, "fixture-box", "slam"));
+  assert.equal(scriptedBreak(live, 1, "floor", "slam"), false);
+  assert.equal(scriptedBreak(live, 1, "fixture-box", "perch"), false);
+  const wiped = advance(live, 1, "wipe");
+  assert.equal(scriptedBreak(wiped, 1, "fixture-box", "slam"), false);
+  const retry = advance(start(wiped, "cookie", "natural"), 2, "warned");
+  assert.equal(scriptedBreak(retry, 1, "fixture-box", "slam"), false);
+  assert.equal(canExcavate([{ ...BOSSES.cookie, radius: 1 }]), false);
+});
+
+// Synthetic normalized budgets for comparing adjacent designs at the same party size.
+type Budget = { durability: number; pressure: number; tell: number };
+function increasing(rows: Budget[]) {
+  return rows.length === order.length && rows.every(({ durability, pressure, tell }, i) =>
+    [durability, pressure, tell].every(Number.isFinite) && tell >= PRESS_MIN_TELL &&
+    durability > (rows[i - 1]?.durability ?? 0) && pressure > (rows[i - 1]?.pressure ?? 0));
+}
+for (const party of [1, 2, 3, 4]) {
+  test(`slot difficulty rises through Stevie without shortening warnings for ${party} fighter(s)`, () => {
+    const extra = fightersOf(party) - 1;
+    const rows = order.map((_, i) => ({
+      durability: (100 + 10 * i) * (1 + .6 * extra),
+      pressure: (10 + i) * (1 + .08 * extra),
+      tell: PRESS_MIN_TELL,
+    }));
+    assert.ok(increasing(rows));
+    for (let i = 1; i < rows.length; i++) {
+      for (const key of ["durability", "pressure"] as const) {
+        const invalid = structuredClone(rows);
+        invalid[i][key] = invalid[i - 1][key];
+        assert.equal(increasing(invalid), false);
+      }
+    }
+    rows[14].tell -= .01;
+    assert.equal(increasing(rows), false);
+    for (const id of anchors.values()) {
+      const tune = bossTune(id, party, 3);
+      assert.ok(tune && tune.press.t >= PRESS_MIN_TELL);
+      assert.equal(bossTune(id, party, 3, true)?.dmg, bossTune(id, 1, 3)?.dmg);
+    }
+  });
+}

@@ -36,3 +36,9 @@ test("shop tabs announce the open tab", () => {
   }
   assert.ok(app.includes('aria-label="Buy or sell"'), "shop tab group unlabelled");
 });
+
+test("mark rank numerals come from RANK_NAMES, not a copied list", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(!app.includes('["", "I", "II", "III"]'), "mark rank numerals copied inline beside RANK_NAMES import");
+  assert.ok(app.includes('"Rank " + RANK_NAMES[m.rank]'), "mark rank does not read RANK_NAMES");
+});

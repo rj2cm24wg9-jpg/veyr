@@ -1406,7 +1406,7 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
               <div key={m.id} className={`vm-quest vm-mark ${m.rank > 0 ? "main" : ""}`}>
                 <b>
                   {m.name}
-                  <em>{m.rank > 0 ? "Rank " + ["", "I", "II", "III"][m.rank] : "Unmarked"}</em>
+                  <em>{m.rank > 0 ? "Rank " + RANK_NAMES[m.rank] : "Unmarked"}</em>
                 </b>
                 <span>{m.rank > 0 ? m.boon : m.how}</span>
                 {m.rank < 3 ? (

@@ -84,3 +84,26 @@ test("the authored east road shoulder protects only the graded surface outside t
   assert.ok(edit(10).includes("route:hearthfen-kingsbridge"));
   assert.ok(!edit(9).includes("route:hearthfen-kingsbridge"));
 });
+
+test("all five non-Overworld outdoor zones expose separate authored road surfaces", () => {
+  for (const [zone, x, z, id] of [
+    ["kingdom", -112, -1.5, "route:kingdom:roads"],
+    ["hunt", -66, 58, "route:hunt:trails"],
+    ["mire", 6, 10, "route:mire:causeway"],
+    ["waste", 4.86, 54, "route:waste:ash-road"],
+    ["burger", 2.59, 30, "route:burger:griddle-lane"],
+  ] as const) {
+    const at = (y: number) => protectedVolumeIds(zone, { min: [x, y, z], max: [x, y, z] }, ground);
+    assert.ok(at(10).includes(id), id);
+    assert.ok(!at(9.9).includes(id), id);
+  }
+});
+
+test("axis-width causeway touches the full edit box without rounding past its endpoint", () => {
+  const at = (x: number, z: number) => protectedVolumeIds("kingdom", {
+    min: [x, 10, z], max: [x + 1, 10, z + 0.5],
+  }, ground);
+  assert.ok(at(4.4, -125).includes("route:kingdom:causeway"));
+  assert.ok(!at(4.41, -125).includes("route:kingdom:causeway"));
+  assert.ok(!at(0, -111.99).includes("route:kingdom:causeway"));
+});

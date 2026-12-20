@@ -11,7 +11,7 @@ assert.ok(["127.0.0.1", "localhost", "[::1]"].includes(url.hostname), "use a loc
 const out = arg("out", "w01-protected-volume-shots");
 mkdirSync(out, { recursive: true });
 const portal = (id) => PORTALS.find((p) => p.id === id);
-assert.equal(PROTECTION_MASK_VERSION, 3);
+assert.equal(PROTECTION_MASK_VERSION, 4);
 
 for (const [width, height, touch] of [[1280, 720, false], [844, 390, true]]) {
   const tag = `${width}x${height}`;

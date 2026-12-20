@@ -2,8 +2,9 @@ import type { ZoneId } from "../data/zones.ts";
 import { distToPolyline } from "../engine/noise.ts";
 import { BONE_GATE, BONE_GATE_WALL, CASTLE_DOOR, CITADEL_MESA_BASE, CREEK, PATH_MAIN, RIVER_X } from "./layout.ts";
 import { PROTECTED_ANCHORS, type ProtectedAnchor } from "./protectedAnchors.ts";
+import { SURFACE_ROADS, type SurfaceRoad } from "./protectedRoads.ts";
 
-export const PROTECTION_MASK_VERSION = 3;
+export const PROTECTION_MASK_VERSION = 4;
 
 type Vec = [number, number, number];
 export type ProtectedEditVolume = { min: Vec; max: Vec };
@@ -131,22 +132,42 @@ function hitsHeight(rect: Footprint, edit: ProtectedEditVolume, ground: Ground, 
   return edit.min[1] <= Math.max(...heights) + above && edit.max[1] >= Math.min(...heights) - below;
 }
 
+function roadOverlap(a: Point, b: Point, width: number, rect: Footprint, axisWidth = false) {
+  const bounds = {
+    minX: Math.min(a[0], b[0]) - width, maxX: Math.max(a[0], b[0]) + width,
+    minZ: Math.min(a[1], b[1]), maxZ: Math.max(a[1], b[1]),
+  };
+  if (axisWidth) {
+    const overlap = intersection(rect, bounds);
+    if (!overlap) return null;
+    const xAt = (z: number) => a[0] + (b[0] - a[0]) * ((z - a[1]) / (b[1] - a[1]));
+    const xa = xAt(overlap.minZ), xb = xAt(overlap.maxZ);
+    return intersection(overlap, { ...overlap, minX: Math.min(xa, xb) - width, maxX: Math.max(xa, xb) + width });
+  }
+  const overlap = intersection(rect, { ...bounds, minZ: bounds.minZ - width, maxZ: bounds.maxZ + width });
+  return overlap !== null && capsuleHitsRect(a, b, width, overlap) ? overlap : null;
+}
+
+function hitsRoad(path: readonly Point[], width: number, rect: Footprint, edit: ProtectedEditVolume, ground: Ground,
+  vertical: readonly [number, number], axisWidth = false) {
+  for (let i = 1; i < path.length; i++) {
+    const overlap = roadOverlap(path[i - 1], path[i], width, rect, axisWidth);
+    if (overlap && hitsHeight(overlap, edit, ground, vertical)) return true;
+  }
+  return false;
+}
+
+function hitsSurfaceRoad(road: SurfaceRoad, rect: Footprint, edit: ProtectedEditVolume, ground: Ground) {
+  return road.paths.some((path) => hitsRoad(path, road.halfWidth, rect, edit, ground, [0, 0], road.axisWidth));
+}
+
 function hitsAnchor(anchor: ProtectedAnchor, rect: Footprint, edit: ProtectedEditVolume, ground: Ground) {
   const band = profile[anchor.kind];
   if (anchor.kind === "route") {
     const { halfWidth, points } = anchor;
-    return points.slice(1).some((b, index) => {
-      const a = points[index];
-      const hits = (width: number, vertical: readonly [number, number]) => {
-        const overlap = intersection(rect, {
-          minX: Math.min(a[0], b[0]) - width, maxX: Math.max(a[0], b[0]) + width,
-          minZ: Math.min(a[1], b[1]) - width, maxZ: Math.max(a[1], b[1]) + width,
-        });
-        return overlap !== null && capsuleHitsRect(a, b, width, overlap) && hitsHeight(overlap, edit, ground, vertical);
-      };
-      // The Overworld terrain's grading dies out at path distance 7, with side paths offset by 0.6.
-      return hits(halfWidth, band) || (anchor.zone === "over" && hits(7 - (halfWidth === 2.8 ? 0.6 : 0), [0, 0]));
-    });
+    // The Overworld terrain's grading dies out at path distance 7, with side paths offset by 0.6.
+    return hitsRoad(points, halfWidth, rect, edit, ground, band) ||
+      (anchor.zone === "over" && hitsRoad(points, 7 - (halfWidth === 2.8 ? 0.6 : 0), rect, edit, ground, [0, 0]));
   }
   const { x, z } = anchor;
   const radius = "radius" in anchor ? anchor.radius : anchor.kind === "castle" ? 4 : 2;
@@ -165,6 +186,7 @@ export function protectedVolumeIds(zone: ZoneId, edit: ProtectedEditVolume, grou
   return [...new Set([
     ...PROTECTED_ANCHORS.filter((anchor) => anchor.zone === zone && hitsAnchor(anchor, rect, edit, ground)).map(({ id }) => id),
     ...authoredBases.filter((base) => base.zone === zone && hitsAuthoredBase(base, rect, edit, ground)).map(({ id }) => id),
+    ...SURFACE_ROADS.filter((road) => road.zone === zone && hitsSurfaceRoad(road, rect, edit, ground)).map(({ id }) => id),
   ])];
 }
 

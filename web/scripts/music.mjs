@@ -5,7 +5,7 @@
 // HEADLESS: this proves state and flow in software-rendered Chromium. Nobody hears anything here.
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { arg, open } from "./lib/harness.mjs";
+import { arg, open, tap } from "./lib/harness.mjs";
 
 const out = arg("out", "");
 if (out) mkdirSync(out, { recursive: true });
@@ -28,6 +28,12 @@ const sounding = (m) => (m?.decks ?? []).filter((d) => !d.paused);
 const total = (m) => Object.values(m?.starts ?? {}).reduce((a, b) => a + b, 0);
 const mode = () => V("state").then((s) => s.mode);
 const until = (fn, arg, timeout = 180000) => page.waitForFunction(fn, arg, { timeout, polling: 250 }).then(() => true, () => false);
+const titleMusic = () => until(() => {
+  const m = window.__veyr.music();
+  const on = m?.decks.filter((d) => !d.paused);
+  return m?.unlocked && !m.synth && m.cue === "menu" && m.track === "main_menu" &&
+    on.length === 1 && on[0].id === "main_menu" && on[0].time > 0;
+}, null, 60000);
 /** one sounding piece, the same one as before, further along, and never started again */
 let last = null;
 let starts = 1;
@@ -58,20 +64,23 @@ try {
 
   // a real click on the page (not on a button): the first gesture
   await page.mouse.click(8, 8);
-  const started = await until(() => window.__veyr.music()?.unlocked && window.__veyr.theme() === "title");
+  const started = await titleMusic();
   const m1 = await music();
-  check(started && m1.synth && m1.track === null, `the synthesized title theme starts after the gesture (cue ${m1?.cue}, track ${m1?.track})`);
-  check(requested.length === 0, `no recorded music is fetched in the menu (${[...new Set(requested)].join(", ")})`);
+  check(started && !m1.synth && m1.track === "main_menu", `the cleared title recording starts after the gesture (cue ${m1?.cue}, track ${m1?.track})`);
+  check(requested.length > 0 && requested.every((path) => /^\/audio\/music\/q04-main-menu\.(opus|m4a)$/.test(path)), `only the cleared title recording is fetched in the menu (${[...new Set(requested)].join(", ")})`);
   await shot("title");
 
   // into the world without a reload
-  await h.click("^Single Player");
+  await tap(page, /^Single Player/);
+  await tap(page, "New Character");
+  await page.fill(".vm-creator:not(.vm-select) input", "Music");
+  await tap(page, "Create");
+  await page.waitForSelector(".vm-select");
+  await tap(page, "Play");
+  await tap(page, "New World");
+  await tap(page, "Create");
   const inPlay = () => mode().then((x) => x === "play");
-  for (let i = 0; i < 300 && !(await inPlay()); i++) {
-    if (await page.$(".vm-creator:not(.vm-select)")) { await page.fill(".vm-creator:not(.vm-select) input", "Music").catch(() => {}); await h.click("^(Create|Wake in Hearthfen)$"); }
-    else (await h.click("^(Continue|Play)$")) || (await h.click("^(New Character|New World|Create)"));
-    await page.waitForTimeout(1500);
-  }
+  await until(() => window.__veyr?.state().mode === "play");
   check(await inPlay(), "reaches the world");
   await h.settle(4);
   await V("setHour", 12);
@@ -148,17 +157,16 @@ try {
   await V("press", "title");
   await until(() => window.__veyr.state().mode === "title");
   // the cue changes after the 1.5 s settle, counted in frames that software rendering makes slow
-  const title = await until(() => window.__veyr.theme() === "title" && window.__veyr.music().decks.every((d) => d.paused), null, 60000);
-  check(title && (await music()).synth, "returning to title parks recorded music and restores the title theme");
+  check(await titleMusic(), "returning to title parks exploration and restores the cleared title recording");
   const files = [...new Set(requested)];
-  check(files.length <= 3 && files.every((f) => /q04-(exploration-day|combat-start|defeat-death)/.test(f)), `only selected tracks are fetched in the whole run (${files.join(", ")})`);
+  check(files.length <= 4 && files.every((f) => /^\/audio\/music\/q04-(main-menu|exploration-day|combat-start|defeat-death)\.(opus|m4a)$/.test(f)), `only selected tracks are fetched in the whole run (${files.join(", ")})`);
 
   // preferences: set through the settings panel, reload, read back
   await page.reload();
   await page.waitForSelector(".vm-title");
   await until(() => window.__veyr?.state?.().mode === "title");
   await page.mouse.click(8, 8);
-  check(await until(() => window.__veyr.theme() === "title"), "after reload the synthesized title theme starts again with a gesture");
+  check(await titleMusic(), "after reload the cleared title recording starts again with a gesture");
   await h.click("^Settings$");
   await page.waitForSelector(".vm-vol input");
   await page.evaluate(() => {

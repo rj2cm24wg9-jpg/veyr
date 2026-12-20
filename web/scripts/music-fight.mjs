@@ -5,13 +5,18 @@
 // HEADLESS: this proves state and flow in software-rendered Chromium. Nobody hears anything here.
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { arg, open, OX } from "./lib/harness.mjs";
+import { arg, open, OX, tap } from "./lib/harness.mjs";
 
 const out = arg("out", "");
 if (out) mkdirSync(out, { recursive: true });
 const url = arg("url", "http://127.0.0.1:4173/");
 const h = await open({ url, width: 960, height: 540, quality: "low" });
 const { V, page } = h;
+const requested = new Set();
+page.on("request", (req) => {
+  const path = new URL(req.url()).pathname;
+  if (path.startsWith("/audio/music/")) requested.add(path);
+});
 const fails = [];
 const check = (ok, what) => { console.log(`${ok ? "ok  " : "FAIL"} ${what}`); if (!ok) fails.push(what); };
 const shot = (name) => (out ? page.screenshot({ path: join(out, `music-${name}.png`), timeout: 180000 }).catch(() => null) : null);
@@ -40,16 +45,18 @@ try {
   await page.waitForSelector(".vm-title");
   await until(() => window.__veyr?.state?.().mode === "title");
   await page.mouse.click(8, 8);
-  await h.click("^Single Player");
   const inPlay = () => V("state").then((s) => s.mode === "play");
   phase("entry: title to world");
   const entryEnd = Date.now() + entryBudget;
-  for (let i = 0; i < 300 && Date.now() < entryEnd && !(await inPlay()); i++) {
-    if (i % 10 === 0) console.log(`  entry step ${i}: mode ${(await V("state").catch(() => null))?.mode}, creator ${!!(await page.$(".vm-creator"))} (${secs(t0)}s)`);
-    if (await page.$(".vm-creator:not(.vm-select)")) { await page.fill(".vm-creator:not(.vm-select) input", "Music").catch(() => {}); await h.click("^(Create|Wake in Hearthfen)$"); }
-    else (await h.click("^(Continue|Play)$")) || (await h.click("^(New Character|New World|Create)"));
-    await page.waitForTimeout(1500);
-  }
+  await tap(page, /^Single Player/);
+  await tap(page, "New Character");
+  await page.fill(".vm-creator:not(.vm-select) input", "Music");
+  await tap(page, "Create");
+  await page.waitForSelector(".vm-select");
+  await tap(page, "Play");
+  await tap(page, "New World");
+  await tap(page, "Create");
+  await until(() => window.__veyr?.state().mode === "play", null, Math.max(1, entryEnd - Date.now()));
   check(await inPlay(), `reaches the world (entry took ${secs(phaseAt)}s of ${entryBudget / 1000}s)`);
   if (!(await inPlay())) throw new Error(`stuck in entry: no world after ${secs(phaseAt)}s`);
   phase("calm: find a quiet place");
@@ -144,6 +151,10 @@ try {
   await shot("defeat");
   phase("done");
 } catch (e) { fails.push("harness: " + e.message); console.log(`FAIL harness in phase "${phaseName}": ` + e.message); }
+for (const stem of ["exploration-day", "combat-start", "boss-grave-king", "boss-start"]) {
+  check([...requested].some((path) => path === `/audio/music/q04-${stem}.opus` || path === `/audio/music/q04-${stem}.m4a`), `production requested cleared q04-${stem}`);
+}
+check(![...requested].some((path) => /^\/audio\/music\/(veyrmarch-chronicle|the-forgotten-kingdom|war-of-the-veyrmarch|the-grave-kings-awakening)\./.test(path)), "no retired music requests");
 const errs = h.errors.filter((e) => !/net::ERR_FAILED|Failed to load resource/.test(e));
 check(errs.length === 0, `no page errors${errs.length ? ": " + errs.slice(0, 3).join(" | ") : ""}`);
 await h.browser.close();

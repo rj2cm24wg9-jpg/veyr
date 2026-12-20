@@ -638,7 +638,7 @@ describe("Director", () => {
     d.unlock();
     const s = d.update({ mode: "title", zone: "", region: "", indoor: false, boss: null, combat: 0 }, 0, true);
     assert.equal(s.cue, "menu");
-    assert.equal(s.track, "veyrmarch_chronicle");
+    assert.equal(s.track, "main_menu");
     assert.equal(s.synth, false);
   });
 
@@ -648,7 +648,7 @@ describe("Director", () => {
     d.unlock();
     const s = d.update({ mode: "play", zone: "z", region: "r", indoor: false, boss: "grave_king", combat: 1 }, 0, true);
     assert.equal(s.cue, "grave_king");
-    assert.equal(s.track, "the_grave_kings_awakening");
+    assert.equal(s.track, "boss_grave_king");
   });
 
   it("real manifest: generic boss triggers boss cue", () => {
@@ -657,7 +657,7 @@ describe("Director", () => {
     d.unlock();
     const s = d.update({ mode: "play", zone: "z", region: "r", indoor: false, boss: "other_boss", combat: 1 }, 0, true);
     assert.equal(s.cue, "boss");
-    assert.equal(s.track, "cc0_sinister_boss_appears");
+    assert.equal(s.track, "boss_start");
   });
 
   it("real manifest: high combat triggers combat cue", () => {
@@ -666,7 +666,7 @@ describe("Director", () => {
     d.unlock();
     const s = d.update({ mode: "play", zone: "z", region: "r", indoor: false, boss: null, combat: 0.8 }, 0, true);
     assert.equal(s.cue, "combat");
-    assert.equal(s.track, "war_of_the_veyrmarch");
+    assert.equal(s.track, "combat_start");
   });
 
   it("real manifest: outdoor play triggers world cue", () => {
@@ -675,7 +675,7 @@ describe("Director", () => {
     d.unlock();
     const s = d.update({ mode: "play", zone: "z", region: "r", indoor: false, boss: null, combat: 0 }, 0, true);
     assert.equal(s.cue, "world");
-    assert.equal(s.track, "the_forgotten_kingdom");
+    assert.equal(s.track, "exploration_day");
   });
 
   it("real manifest: indoor play with no combat returns synth", () => {

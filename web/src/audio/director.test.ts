@@ -84,11 +84,19 @@ test("nothing plays before a user gesture", () => {
   assert.deepEqual(run(TITLE, 5), { cue: null, track: null, synth: true });
   assert.equal(tape.plays(), 0);
   d.unlock();
-  assert.deepEqual(run(TITLE, 0.2), { cue: null, track: null, synth: true });
-  assert.equal(run(scene(), 0.2).track, WORLD);
-  assert.deepEqual(tape.log, [`play ${WORLD} @0 fade 0`]);
+  assert.deepEqual(run(TITLE, 0.2), { cue: "menu", track: "main_menu", synth: false });
+  assert.equal(run(scene(), 2).track, WORLD);
+  assert.deepEqual(tape.log, ["play main_menu @0 fade 0", "park main_menu", `play ${WORLD} @0 fade 2`]);
 });
 
+test("character selection and creation keep the recorded title cue", () => {
+  const { tape, d, run } = rig();
+  d.unlock();
+  for (const mode of ["title", "select", "create", "title"]) {
+    assert.deepEqual(run(scene({ mode }), 2), { cue: "menu", track: "main_menu", synth: false });
+  }
+  assert.equal(tape.plays("main_menu"), 1);
+});
 test("the menu piece carries into the world without restarting", () => {
   const { tape, d, run } = rig({ cues: [menuCue, worldCue] });
   d.unlock();
@@ -365,7 +373,7 @@ test("Q04 catalogue has a credited and licensed entry with both encodings for ea
   const entries = Object.entries<TrackDef>(TRACKS).filter(([, t]) => t.files[0].src.includes("/q04-"));
   assert.deepEqual(entries.map(([id]) => id).sort(), [
     "boss_grave_king", "boss_start", "cave_enter", "combat_start", "defeat_death", "exploration_day",
-    "homestead_build", "night_calm", "night_threat", "victory_stinger",
+    "homestead_build", "main_menu", "night_calm", "night_threat", "victory_stinger",
   ]);
   for (const [id, track] of entries) {
     const entry = lock[id];
@@ -375,5 +383,17 @@ test("Q04 catalogue has a credited and licensed entry with both encodings for ea
     assert.ok(CUES.some((cue) => cue.playlist.some((key) => key === id)), id);
     assert.ok(credits.split("\n").some((line) => line.includes(track.files[0].src.slice(1, -5)) && line.includes(entry.licenceText) && line.includes(entry.author)), id);
     assert.equal(track.loop ?? false, entry.loop, id);
+  }
+});
+
+test("the title recording matches both locked delivery hashes", async () => {
+  const { createHash } = await import("node:crypto");
+  const { readFileSync } = await import("node:fs");
+  const lock = JSON.parse(readFileSync(new URL("../../../tools/audio02/cc0-music.lock.json", import.meta.url), "utf8")).main_menu;
+  for (const { src } of TRACKS.main_menu.files) {
+    const bytes = readFileSync(new URL("../../public" + src, import.meta.url));
+    const encoding = lock.encodings[src.split(".").at(-1)!];
+    assert.equal(bytes.length, encoding.bytes, src);
+    assert.equal(createHash("sha256").update(bytes).digest("hex"), encoding.sha256, src);
   }
 });

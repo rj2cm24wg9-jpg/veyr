@@ -35,6 +35,7 @@ function q04Track(title: string, stem: string, source: string, durationSec: numb
 }
 
 export const TRACKS = {
+  main_menu: q04Track("Teller of the Tales", "q04-main-menu", "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1400020", 212.38, 1, 2),
   exploration_day: q04Track("Lord of the Land", "q04-exploration-day", "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1400022", 186.49, 1, 2),
   cave_enter: q04Track("Dark Cavern Ambient", "q04-cave-enter", "https://opengameart.org/content/dark-cavern-ambient", 120.02, 1, 0, true),
   night_calm: q04Track("Nighttime Solitude", "q04-night-calm", "https://opengameart.org/content/nighttime-solitude", 192.02, 0.57, 2),
@@ -192,6 +193,7 @@ export const WORLD_MODES = ["play", "bag", "talk", "dead", "reward", "pause", "s
 
 /** First match wins, so put the narrow cues (a boss, a region, combat) above the broad ones. */
 export const CUES: CueDef<TrackId>[] = [
+  { id: "menu", when: { modes: ["title", "select", "create"] }, playlist: ["main_menu"], gapSec: 6 },
   { id: "defeat", when: { modes: ["dead"] }, playlist: ["defeat_death"], gapSec: 0, oneShot: true },
   { id: "victory", when: { modes: ["reward", "end"], bossRewardSfx: false }, playlist: ["victory_stinger"], gapSec: 0, oneShot: true },
   { id: "grave_king", when: { modes: WORLD_MODES, boss: ["grave_king"] }, playlist: ["boss_grave_king"], gapSec: 0 },

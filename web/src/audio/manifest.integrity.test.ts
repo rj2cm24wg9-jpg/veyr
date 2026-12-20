@@ -105,6 +105,8 @@ describe("TRACKS", () => {
       "cc0_battle_theme_a",
       "cc0_battle_theme_b",
       "cc0_sinister_boss_appears",
+      "main_menu", "exploration_day", "cave_enter", "night_calm", "night_threat", "combat_start",
+      "boss_start", "boss_grave_king", "homestead_build", "victory_stinger", "defeat_death",
     ]);
     assert.deepStrictEqual(new Set(trackIds), expected);
   });
@@ -191,19 +193,19 @@ describe("CUES", () => {
   it("pins the exact cue ids in order", () => {
     assert.deepStrictEqual(
       CUES.map((c) => c.id),
-      ["menu", "grave_king", "boss", "combat", "world"],
+      ["menu", "defeat", "victory", "grave_king", "boss", "combat", "homestead", "cave", "night_threat", "night", "world"],
     );
   });
 
   it("pins the menu cue playlist", () => {
     const menu = CUES.find((c) => c.id === "menu")!;
-    assert.deepStrictEqual(menu.playlist, ["veyrmarch_chronicle"]);
+    assert.deepStrictEqual(menu.playlist, ["main_menu"]);
     assert.equal(menu.gapSec, 6);
   });
 
   it("pins the combat cue playlist and holdSec", () => {
     const combat = CUES.find((c) => c.id === "combat")!;
-    assert.deepStrictEqual(combat.playlist, ["war_of_the_veyrmarch", "cc0_battle_theme_a", "cc0_battle_theme_b"]);
+    assert.deepStrictEqual(combat.playlist, ["combat_start", "cc0_battle_theme_a", "cc0_battle_theme_b"]);
     assert.equal(combat.gapSec, 0);
     assert.equal(combat.holdSec, 8);
     assert.equal(combat.when.combatMin, 0.5);
@@ -211,20 +213,20 @@ describe("CUES", () => {
 
   it("pins the world cue playlist and gap", () => {
     const world = CUES.find((c) => c.id === "world")!;
-    assert.deepStrictEqual(world.playlist, ["the_forgotten_kingdom", "veyrmarch_chronicle"]);
-    assert.equal(world.gapSec, 20);
+    assert.deepStrictEqual(world.playlist, ["exploration_day"]);
+    assert.equal(world.gapSec, 6);
   });
 
   it("pins the grave_king cue boss list", () => {
     const gk = CUES.find((c) => c.id === "grave_king")!;
     assert.deepStrictEqual(gk.when.boss, ["grave_king"]);
-    assert.deepStrictEqual(gk.playlist, ["the_grave_kings_awakening"]);
+    assert.deepStrictEqual(gk.playlist, ["boss_grave_king"]);
   });
 
   it("pins the generic boss cue", () => {
     const boss = CUES.find((c) => c.id === "boss")!;
     assert.equal(boss.when.boss, true);
-    assert.deepStrictEqual(boss.playlist, ["cc0_sinister_boss_appears"]);
+    assert.deepStrictEqual(boss.playlist, ["boss_start", "cc0_sinister_boss_appears"]);
   });
 });
 
@@ -336,7 +338,7 @@ describe("validateManifest", () => {
   });
 
   it("accepts holdSec when combatMin is present", () => {
-    const ok = [{ id: "ok_hold", when: { combatMin: 0.5 }, playlist: ["veyrmarch_chronicle"], gapSec: 0, holdSec: 5 }];
+    const ok = [{ id: "ok_hold", when: { combatMin: 0.5 }, playlist: ["combat_start"], gapSec: 0, holdSec: 5 }];
     const errs = validateManifest(TRACKS, ok);
     assert.ok(!errs.some((e) => e.includes("ok_hold")));
   });
@@ -511,8 +513,8 @@ describe("cueMatches with real CUES (first-match)", () => {
     assert.equal(firstCue(scene({ mode: "play", boss: null, combat: 0.7, indoor: true })), "combat");
   });
 
-  it("dead mode with boss matches grave_king or boss cue", () => {
-    assert.equal(firstCue(scene({ mode: "dead", boss: "grave_king" })), "grave_king");
-    assert.equal(firstCue(scene({ mode: "dead", boss: "other" })), "boss");
+  it("defeat takes priority even with a boss still active", () => {
+    assert.equal(firstCue(scene({ mode: "dead", boss: "grave_king" })), "defeat");
+    assert.equal(firstCue(scene({ mode: "dead", boss: "other" })), "defeat");
   });
 });

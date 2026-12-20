@@ -5,9 +5,22 @@ Base: `cb866a3fe6b39af73717a909012827a72ee5b993` (`origin/main`)
 
 ## Integration and rights
 
-The existing streaming Director and Soundtrack still own cue selection, parking/resume and scene crossfades. Recorded cues use the music bus and the existing master and music controls. Combat intensity ducks ambience; recorded stingers additionally duck it. Normal exploration turns into a calm night cue or a threat cue in the Hunt, Mire and Wasteland. Cave, homestead, combat, generic boss, Grave King, victory and defeat have dedicated cues. The title and unmapped interiors use the synth themes; recorded audio is lazy-loaded after a gesture and only for selected cues. Stingers do not loop.
+The existing streaming Director and Soundtrack still own cue selection, parking/resume and scene crossfades. Recorded cues use the music bus and the existing master and music controls. Combat intensity ducks ambience; recorded stingers additionally duck it. Normal exploration turns into a calm night cue or a threat cue in the Hunt, Mire and Wasteland. Title, cave, homestead, combat, generic boss, Grave King, victory and defeat have dedicated cues. Unmapped interiors use the synth themes; recorded audio is lazy-loaded after a gesture and only for selected cues. Stingers do not loop.
 
 The build excludes the four previously shipped ElevenLabs-provenance music recordings pending Charlie's confirmation. Their files remain tracked, as do all existing SFX and ambience. No paid service or generation credits were used. FFmpeg was used on real tracks for decoding, editing, transcoding and measurements; Blender was unavailable and was not used.
+
+### Legacy music replacement
+
+The music replacement branch merges the soundtrack catalogue and hold policy without merging the separate SFX replacement branch. After building from `web`, run `node --experimental-strip-types scripts/report-music-delivery.mjs` to verify all eight held encodings are absent and every routed encoding is present and registered.
+
+| Legacy track | Cleared replacement |
+| --- | --- |
+| Veyrmarch Chronicle (title, character menus, and world rotation) | Teller of the Tales (CC-BY 4.0) in menus; Lord of the Land (CC-BY 4.0) by day outdoors, with the cleared night and regional cues taking precedence |
+| The Forgotten Kingdom (exploration) | Lord of the Land (CC-BY 4.0) and the exploration cues below |
+| War of the Veyrmarch (combat) | RPG Battle Loop (CC0), with the existing CC0 Battle Theme A/B alternatives retained |
+| The Grave King's Awakening (Grave King) | Agnus Dei X (CC-BY 4.0); other bosses use Boss Battle Music (CC0) |
+
+Teller of the Tales is the full, uncut 212.38 s recording with a 2 s outro fade and a 6 s gap, not a hard loop. Both encodings measured −21.0 LUFS and −1.0 dBFS sample peak. At maximum manifest gain it is within 0.3 LU of Veyrmarch Chronicle at its old 0.5 gain. Source and delivery hashes are in the lock. Charlie still needs to check the title cue's opening, last note, gap and transitions to/from the world on headphones and phone speakers.
 
 ## Drive and source verification
 
@@ -16,6 +29,7 @@ Verified access by listing known items in the [Veyrmarch Master Asset Library](h
 | Cue | Publisher licence evidence | Exact vault path and file ID | Source used and status |
 | --- | --- | --- | --- |
 | `main_menu` | [OGA-BY 3.0 CC0](https://opengameart.org/content/tragic-ambient-main-menu), 2026-12-20 | [`12 — Music and Soundtracks/01 Main Theme and Menu/ambientmain_0.ogg`](https://drive.google.com/open?id=1cN7qOIKE29qxlKFL8UTrZvd6o6t2TAHf) (`1cN7qOIKE29qxlKFL8UTrZvd6o6t2TAHf`) | blocked: source licence differs |
+| `main_menu` (shipped instead) | [CC-BY 4.0](https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1400020), Kevin MacLeod, 2026-12-20 | [`12 — Music and Soundtracks/01 Main Theme and Menu/incompetech-Teller_of_the_Tales.mp3`](https://drive.google.com/open?id=12MVWqLFYddyUmOUz_LksKEDgYSEliY75) (`12MVWqLFYddyUmOUz_LksKEDgYSEliY75`) | Drive and publisher SHA-256 identical; 8,265,155 delivery bytes |
 | `exploration_day` | [CC-BY 4.0](https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1400022), 2026-12-20 | [`12 — Music and Soundtracks/02 Exploration and Forest/incompetech-Lord_of_the_Land.mp3`](https://drive.google.com/open?id=1c3tX7iDR0-tNWd002Zw8bpZZr-AQjzwr) (`1c3tX7iDR0-tNWd002Zw8bpZZr-AQjzwr`) | Drive (SHA-256 identical); branch: 7,065,765 bytes |
 | `forest_dark` | [OGA-BY 3.0 CC0](https://opengameart.org/content/creepy-forest-f), 2026-12-20 | [`12 — Music and Soundtracks/02 Exploration and Forest/forest.ogg`](https://drive.google.com/open?id=11N3NNdMRFeyv4GG-GKL0qdvZ6y1mIwaU) (`11N3NNdMRFeyv4GG-GKL0qdvZ6y1mIwaU`) | blocked: source licence differs |
 | `mountain_peaks` | [CC-BY 4.0](https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100346), 2026-12-20 | [`12 — Music and Soundtracks/03 Mountain and Adventure/incompetech-Skye_Cuillin.mp3`](https://drive.google.com/open?id=1CkXxJ_0O6h89RA9FFzhpnQerRJiSk36v) (`1CkXxJ_0O6h89RA9FFzhpnQerRJiSk36v`) | Drive (SHA-256 identical); staged, not committed |
@@ -50,12 +64,12 @@ Used `tools/audio02/process.sh` to resample to 48 kHz stereo, peak-normalise wit
 | The Old Tower Inn | −55.0 / −23.5 | −17.9 / −23.8 |
 | Stealth Music (staged) | −60.4 / −22.4 | ≤−160 / −22.2 |
 
-The Old Tower Inn was trimmed by about 13 ms at the head and 22 ms at the tail. Its AAC edge is still above the nearby sample-step reference, so that seam merits first listen. The sample measurement alone does not establish that any loop is click-free in a browser. Charlie's human ear-check of full tracks and loop boundaries is still owed. Next: confirm the mixed-licence menu/forest sources or choose alternative recordings, reconcile the Mythica source discrepancy before encoding, and review the mixes and seam measurements in-browser before expanding the cue pack.
+The Old Tower Inn was trimmed by about 13 ms at the head and 22 ms at the tail. Its AAC edge is still above the nearby sample-step reference, so that seam merits first listen. The sample measurement alone does not establish that any loop is click-free in a browser. Charlie's human ear-check of full tracks and loop boundaries is still owed. Next: confirm the mixed-licence forest source or choose an alternative recording, reconcile the Mythica source discrepancy before encoding, and review the mixes and seam measurements in-browser before expanding the cue pack.
 
 ## Browser evidence
 
 The low-tier Chromium runs use `web/scripts/music.mjs` and `web/scripts/music-fight.mjs` against Vite preview. The scripts report the director state and sounding media; screenshots only document game state, not audible quality. Evidence is saved outside the branch under `/home/ubuntu/veyr-q04-browser/` and `/home/ubuntu/veyr-q04-fight/` with sibling `.log` files.
 
-Both runs exited successfully and reported no page errors. Screenshots: `music-title.png`, `music-world.png` and `music-settings.png` in the first directory; `music-combat.png`, `music-grave-king.png` and `music-defeat.png` in the second. The title requested no music files. Exploration resumed after a fight; the Grave King and Boe took different tracks, and the defeat cue interrupted the boss track and did not repeat. Victory was covered by the director test, not by a browser run.
+Both original Q04 runs exited successfully and reported no page errors. Screenshots: `music-title.png`, `music-world.png` and `music-settings.png` in the first directory; `music-combat.png`, `music-grave-king.png` and `music-defeat.png` in the second. Those runs predate the Teller of the Tales title route. Exploration resumed after a fight; the Grave King and Boe took different tracks, and the defeat cue interrupted the boss track and did not repeat. Victory was covered by the director test, not by a browser run.
 
 The private findings Markdown was uploaded to the vault. The seven staged cue pairs remain outside the branch and are not in Drive: the connector can write Markdown but cannot upload binary encodings. They are available in `/home/ubuntu/Music/veyr-q04/transcodes/` for manual vault upload.

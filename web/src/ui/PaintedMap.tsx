@@ -1,12 +1,13 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import type { Chart, ChartMark } from "../game/data/chart";
 import { mapPoint, paintMap } from "./mapPaint";
+import "./w08-landmark.css";
 
 type Kind = ChartMark["k"] | "me";
 const labels: Record<Kind, string> = {
-  me: "You", goal: "Objective", way: "Way on", npc: "Person", shop: "Shop", shrine: "Shrine found", ally: "Companion",
+  me: "You", goal: "Objective", way: "Way on", npc: "Person", shop: "Shop", shrine: "Shrine found", ally: "Companion", landmark: "Landmark",
 };
-const order = ["me", "goal", "way", "shrine", "shop", "npc", "ally"] as const;
+const order = ["me", "goal", "way", "shrine", "shop", "npc", "ally", "landmark"] as const;
 const symbol: Record<Kind, React.ReactNode> = {
   me: <path d="m8 2 5 11-5-2-5 2Z" fill="currentColor" />,
   goal: <><path d="m8 1 6 7-6 7-6-7Z" /><path d="m8 5 2.5 3L8 11 5.5 8Z" fill="currentColor" /></>,
@@ -15,6 +16,7 @@ const symbol: Record<Kind, React.ReactNode> = {
   npc: <><circle cx="8" cy="5" r="2.4" /><path d="M3.4 14v-1.5a4.6 4.6 0 0 1 9.2 0V14Z" /></>,
   shop: <path d="M3 7.5V14h10V7.5M6 14v-3.7h4V14M2 7.5l1.5-4.3h9L14 7.5ZM6.5 3.2 6 7.5m3.5-4.3.5 4.3" />,
   ally: <><circle cx="5.5" cy="5.5" r="2" /><path d="M2 13v-1a3.5 3.5 0 0 1 7 0v1Zm8-9.5a2 2 0 0 1 0 4m1.4 1.2a3.5 3.5 0 0 1 2.6 3.4v.9h-2.5" /></>,
+  landmark: <path d="m8 2 4 4-1.5 6-2.5 2-2.5-2L4 6Zm0 0v12M4 6h8" />,
 };
 
 function Seal({ kind, yaw }: { kind: Kind; yaw?: number }) {

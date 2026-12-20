@@ -2,8 +2,9 @@
 // revealed can be tested without the game. Positions are zone-local metres; nothing here moves anything.
 import { PORTALS, SHRINES, ZONES, ZONE_IDS, toLocal, zoneAt, type ZoneId } from "./zones.ts";
 import { decodeSurvey, exploredPercent, pointRevealed } from "./discovery.ts";
+import { mineLandmarks } from "./w08-landmarks.ts";
 
-export type ChartMark = { k: "shrine" | "way" | "goal" | "ally" | "npc" | "shop"; x: number; z: number; label: string };
+export type ChartMark = { k: "shrine" | "way" | "goal" | "ally" | "npc" | "shop" | "landmark"; x: number; z: number; label: string };
 export type Chart = {
   zone: ZoneId;
   name: string;
@@ -66,6 +67,11 @@ export function chartOf(i: ChartInput): Chart {
     else alliesElsewhere.push({ name: a.name, land: i.visited.includes(a.zone) && ZONES[a.zone as ZoneId] ? ZONES[a.zone as ZoneId].name : "another land" });
   }
   const b = def.bounds;
+  if (i.zone === "mine") {
+    for (const landmark of mineLandmarks) {
+      if (pointRevealed(survey, b, landmark.x, landmark.z)) marks.push({ k: "landmark", ...landmark });
+    }
+  }
   for (const place of i.places ?? []) {
     const { x, z } = toLocal(i.zone, place.x, place.z);
     if (pointRevealed(survey, b, x, z)) marks.push({ ...place, x, z });

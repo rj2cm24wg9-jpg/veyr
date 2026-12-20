@@ -61,7 +61,7 @@ test("me position is finite and clamped within bounds", () => {
 });
 
 test("all marks have a valid kind, finite in-bounds coordinates, and non-empty label", () => {
-  const validKinds = new Set(["shrine", "way", "goal", "ally", "npc", "shop"]);
+  const validKinds = new Set(["shrine", "way", "goal", "ally", "npc", "shop", "landmark"]);
   for (const id of ZONE_IDS) {
     const c = chartOf(inputFor(id));
     for (const m of c.marks) {

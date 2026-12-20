@@ -209,6 +209,70 @@ Delivery files are `web/public/audio/sfx/wild_*_1.{opus,m4a}`. Both encodings ar
 | `audio/sfx/wild_zombie_attack_1` | [2112.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s2112.html) | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | `audio/sfx/wild_bird_takeoff_1` | [0840.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s0840.html) | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 
+## Weapon and combat hit variations
+
+All takes use [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) originals. Both encodings and exact provenance are indexed in the [weapon audio notes](Docs/audio/WEAPON_COMBAT_AUDIO_NOTES.md).
+
+| Delivery stem | Recording and creator |
+| --- | --- |
+| `audio/sfx/wc_sw_blade_1` | [1795.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s1795.html) |
+| `audio/sfx/wc_sw_blade_2` | [1796.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s1796.html) |
+| `audio/sfx/wc_sw_weight_1` | [1798.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s1798.html) |
+| `audio/sfx/wc_sw_weight_2` | [1802.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s1802.html) |
+| `audio/sfx/wc_sw_quick_1` | [swish_3.wav — artisticdude](https://opengameart.org/content/battle-sound-effects) |
+| `audio/sfx/wc_sw_quick_2` | [swish_4.wav — artisticdude](https://opengameart.org/content/battle-sound-effects) |
+| `audio/sfx/wc_hit_blade_1` | [0127.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s0127.html) |
+| `audio/sfx/wc_hit_blade_2` | [hit1.mp3 — TinyWorlds](https://opengameart.org/content/5-hit-sounds-dying) |
+| `audio/sfx/wc_hit_axe_1` | [axe-hit.wav — SpritePilot](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/wc_hit_axe_2` | [hit3.mp3 — TinyWorlds](https://opengameart.org/content/5-hit-sounds-dying) |
+| `audio/sfx/wc_hit_thrust_1` | [0548.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s0548.html) |
+| `audio/sfx/wc_hit_thrust_2` | [hit2.mp3 — TinyWorlds](https://opengameart.org/content/5-hit-sounds-dying) |
+| `audio/sfx/wc_hit_blunt_1` | [heavy-thud.wav — SpritePilot](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/wc_hit_blunt_2` | [1084.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s1084.html) |
+| `audio/sfx/wc_hit_fist_1` | [kick.wav — SpritePilot](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/wc_hit_fist_2` | [punch-combo.wav — SpritePilot](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/wc_hit_wood_1` | [1588.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s1588.html) |
+| `audio/sfx/wc_hit_wood_2` | [2070.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s2070.html) |
+| `audio/sfx/wc_hit_metal_1` | [0706.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s0706.html) |
+| `audio/sfx/wc_hit_metal_2` | [metal-impact.wav — SpritePilot](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/wc_hit_bone_1` | [0596.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s0596.html) |
+| `audio/sfx/wc_hit_bone_2` | [1409.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s1409.html) |
+
+
+## Steed and water cues
+
+Both encodings use originals under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Exact Drive paths, file IDs, and edits are in [Steed and water audio notes](Docs/audio/STEED_WATER_AUDIO_NOTES.md).
+
+| Delivery stem | Original and creator |
+| --- | --- |
+| `audio/sfx/sw_hoof_soft_1` | [1854.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s1854.html) |
+| `audio/sfx/sw_hoof_hard_1` | [0496.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s0496.html) |
+| `audio/sfx/sw_snort_1` | [0286.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s0286.html) |
+| `audio/sfx/sw_whinny_1` | [0460.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s0460.html) |
+| `audio/sfx/sw_water_enter_1` | [1520.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s1520.html) |
+| `audio/sfx/sw_water_exit_1` | [1529.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s1529.html) |
+| `audio/sfx/sw_wade_1` | [1531.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s1531.html) |
+| `audio/sfx/sw_stroke_1` | [swim.wav — SpritePilot](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/sw_mount_1` | [beltHandle1.ogg — Kenney](https://opengameart.org/content/interface-sounds) |
+| `audio/sfx/sw_dismount_1` | [beltHandle2.ogg — Kenney](https://opengameart.org/content/interface-sounds) |
+
+
+## Realm transition and quest stingers
+
+All recordings are [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Exact Drive paths, IDs, and processing are in the [portal and quest audio notes](Docs/audio/PORTAL_QUEST_AUDIO_NOTES.md).
+
+| Delivery stem | Publisher and creator |
+| --- | --- |
+| `audio/sfx/pq_depart_1` | [wind-spell.wav — SpritePilot](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/pq_arrive_1` | [summon.wav — SpritePilot](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/pq_waystone_1` | [teleport.wav — SpritePilot](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/pq_start_1` | [2086.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s2086.html) |
+| `audio/sfx/pq_objective_1` | [1687.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s1687.html) |
+| `audio/sfx/pq_discovery_1` | [2089.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s2089.html) |
+| `audio/sfx/pq_complete_1` | [Sigil_3.ogg — Kistol](https://opengameart.org/content/sigil) |
+| `audio/sfx/pq_failed_1` | [Sigil_3.ogg — Kistol](https://opengameart.org/content/sigil) |
+| `audio/sfx/pq_chapter_1` | [Sigil_3.ogg — Kistol](https://opengameart.org/content/sigil) |
+
 ## Sources considered and not used in this batch
 
 | Source | Why not |

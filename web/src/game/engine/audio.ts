@@ -11,6 +11,9 @@ import { inWeatherWorld, weatherBedGain, weatherLevel, WEATHER_LOOPS, type Audio
 import type { CombatAudioEvent, CombatSfxId } from "../../audio/combat";
 import { CREATURE_IDLE_SECONDS, creatureCue, type CreatureAudioEvent, type CreatureSfx } from "../../audio/creatureAudio";
 import { interactionCue, PORTAL_BED, type InteractionAudioEvent, type InteractionOneShot } from "../../audio/interactionAudio";
+import { weaponCue, type WeaponHitEvent } from "../../audio/weaponCombatAudio";
+import { advanceHooves, RESTING_HOOVES, steedCue, waterCue, type SteedAudioEvent, type WaterAudioEvent } from "../../audio/steedWaterAudio";
+import { enteredZone, QUEST_STINGERS, REALM_CUES, questStingerKey, type QuestStingerEvent, type RealmAudioEvent } from "../../audio/portalQuestAudio";
 import { SpatialAudio } from "../../audio/audio02/spatialAudio";
 import { FootstepDriver, type FootstepInput } from "../../audio/audio02/footsteps";
 import type { Vec3 } from "../../audio/audio02/types";
@@ -64,6 +67,8 @@ export class Audio {
   private sfx!: GainNode;
   private amb!: GainNode;
   private mus!: GainNode;
+  private stinger!: GainNode;
+  private stingerUntil = 0;
   private noise!: AudioBuffer;
   private windGain!: GainNode;
   private waterGain!: GainNode;
@@ -134,17 +139,21 @@ export class Audio {
   private weatherOverride: { zone: string; sky: WeatherAmbience } | null = null;
   private audioSeason: AudioSeason | null = null;
   private weatherGains = new Map<WeatherLoop, number>();
+  private hoofCadence = RESTING_HOOVES;
   /** ambience sits under the effects at a fixed share of the effects level */
   private get ambLevel() {
     return 0.62 * this.vol.ambience;
   }
   private levels() {
     const l = mixLevels(this.vol, { muted: this.muted, musicMuted: this.musicMuted, duck: this.duck });
-    if (this.eliteUntil) {
-      l.mus *= 0.55;
-      l.rec *= 0.55;
-      l.amb = Math.min(l.amb, this.ambLevel * 0.65);
+    const stinger = this.stingerUntil && this.musicOn;
+    if (stinger || this.eliteUntil) {
+      const gain = stinger ? 0.42 : 0.55;
+      l.mus *= gain;
+      l.rec *= gain;
     }
+    if (stinger) l.amb *= 0.67;
+    if (this.eliteUntil) l.amb = Math.min(l.amb, this.ambLevel * 0.65);
     return l;
   }
   private get musicOn() {
@@ -210,6 +219,9 @@ export class Audio {
       this.mus.gain.value = this.musicMuted ? 0 : 0.46 * this.vol.music;
       this.mus.connect(comp);
       send(this.mus, 0.8);
+      this.stinger = c.createGain();
+      this.stinger.gain.value = this.musicMuted ? 0 : this.vol.music;
+      this.stinger.connect(comp);
       this.noise = c.createBuffer(1, c.sampleRate * 4, c.sampleRate);
       const d = this.noise.getChannelData(0);
       for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -266,7 +278,10 @@ export class Audio {
 
   setMuted(m: boolean) {
     this.muted = m;
-    if (this.ctx) this.master.gain.setTargetAtTime(this.levels().master, this.ctx.currentTime, 0.05);
+    if (this.ctx) {
+      this.master.gain.setTargetAtTime(this.levels().master, this.ctx.currentTime, 0.05);
+      if (this.stingerUntil) this.musicLevel();
+    }
   }
 
   /**
@@ -296,6 +311,8 @@ export class Audio {
     const l = this.levels();
     this.mus.gain.setTargetAtTime(l.mus, t, 0.05);
     this.rec.gain.setTargetAtTime(l.rec, t, 0.05);
+    this.stinger.gain.setTargetAtTime(this.musicMuted ? 0 : this.vol.music, t, 0.05);
+    this.amb.gain.setTargetAtTime(l.amb, t, 0.07);
   }
   /** the recorded soundtrack's state (for the settings panel, tests and the debug overlay) */
   get soundtrackState(): SoundtrackState | null {
@@ -484,15 +501,17 @@ export class Audio {
   forgetSteps(id: string) {
     this.footsteps.forget(id);
   }
+  private newAudioEvent(id: string) {
+    if (this.seenSet.has(id)) return false;
+    this.seen.push(id);
+    this.seenSet.add(id);
+    if (this.seen.length > 256) this.seenSet.delete(this.seen.shift()!);
+    return true;
+  }
   /** Run a cue from a place: culled when too far, played once per eventId, faded and panned. */
   private at(at: At | undefined, cue: () => void) {
     if (!at) return cue();
-    if (at.eventId !== undefined) {
-      if (this.seenSet.has(at.eventId)) return;
-      this.seen.push(at.eventId);
-      this.seenSet.add(at.eventId);
-      if (this.seen.length > 256) this.seenSet.delete(this.seen.shift()!);
-    }
+    if (at.eventId !== undefined && !this.newAudioEvent(at.eventId)) return;
     const plan = spatialPlan(this.listener, at);
     if (plan.cull) return;
     const outer = this.scope;
@@ -617,6 +636,21 @@ export class Audio {
     for (const [m, v] of [[1, 1], [2.32, 0.6], [3.87, 0.4], [5.19, 0.25], [6.71, 0.15]] as const)
       this.tone(base * m * (0.99 + Math.random() * 0.02), dur * (1 - m * 0.08), "sine", vol * v, { delay, attack: 0.002, pan: (Math.random() - 0.5) * 0.5 });
   }
+  weaponHit(event: WeaponHitEvent) {
+    const samples = this.samples;
+    if (!this.ctx || !this.enabled || this.muted || this.vol.sfx <= 0 || !samples) return;
+    const { id, gain, rate } = weaponCue(event);
+    this.at(event.at, () => {
+      void samples.loadWeaponCombat(id);
+      if (this.rec1(id, gain * (0.94 + Math.random() * 0.12), { rate, spread: 0.10 })) return;
+      switch (event.type) {
+        case "swing": this.swing(!!event.heavy); break;
+        case "hit": this.hit(!!event.heavy, event.surface === undefined || event.surface === "flesh"); break;
+        case "crit": this.crit(); break;
+        case "block": this.block(); break;
+      }
+    });
+  }
   swing(heavy: boolean, at?: At) {
     this.at(at, () => {
       const pan = (Math.random() - 0.5) * 0.4;
@@ -691,6 +725,37 @@ export class Audio {
       this.hiss(0.26, 420, 0.3, { to: 1900, type: "bandpass", q: 0.9, pan: -0.3 });
       this.hiss(0.2, 1800, 0.14, { to: 500, type: "bandpass", q: 0.9, delay: 0.1, pan: 0.3 });
       this.hiss(0.09, 700, 0.2, { type: "lowpass", delay: 0.24 });
+    });
+  }
+  steed(event: SteedAudioEvent) {
+    if (event.type === "stop" || event.type === "mount" || event.type === "dismount") this.hoofCadence = RESTING_HOOVES;
+    const samples = this.samples;
+    if (event.type === "stop" || !this.ctx || !this.enabled || !samples) return;
+    if (event.type === "gait") {
+      if (this.scene && this.scene.mode !== "play") return;
+      const beat = advanceHooves(this.hoofCadence, event);
+      this.hoofCadence = beat.state;
+      if (!beat.hit) return;
+    }
+    const { id, gain, rate } = steedCue(event);
+    this.at(event.at, () => {
+      void samples.loadSteedWater(id);
+      if (this.rec1(id, gain, { rate, spread: 0.12 })) return;
+      if (event.type === "snort" || event.type === "whinny") {
+        this.hiss(0.14, 580, 0.08, { to: 340 });
+      } else {
+        this.tone(event.type === "gait" && event.surface === "stone" ? 370 : 260, 0.08, "triangle", 0.10, { to: 180 });
+      }
+    });
+  }
+  water(event: WaterAudioEvent) {
+    const samples = this.samples;
+    const { id, gain } = waterCue(event);
+    if (!this.ctx || !this.enabled || !samples || gain === 0) return;
+    this.at(event.at, () => {
+      void samples.loadSteedWater(id);
+      if (this.rec1(id, gain, { spread: 0.1 })) return;
+      this.hiss(event.type === "enter" ? 0.32 : 0.16, 1950, gain * 0.28, { to: 550, q: 0.8 });
     });
   }
   step(surface: "grass" | "dirt" | "stone" | "wood", at?: At) {
@@ -1023,6 +1088,34 @@ export class Audio {
     this.tone(midi(69), 0.25, "triangle", 0.12);
     this.tone(midi(74), 0.4, "triangle", 0.12, { delay: 0.12 });
   }
+  realm(event: RealmAudioEvent) {
+    const samples = this.samples;
+    if (!this.ctx || !this.enabled || this.muted || this.vol.sfx <= 0 || !samples) return;
+    if (event.eventId !== undefined && !this.newAudioEvent(JSON.stringify(["realm", event.type, event.eventId]))) return;
+    const { id, gain } = REALM_CUES[event.type];
+    void samples.loadPortalQuest(id);
+    if (!this.rec1(id, gain, { spread: 0 })) {
+      const arriving = event.type === "arrive";
+      this.hiss(0.38, arriving ? 1800 : 450, 0.14, { to: arriving ? 450 : 1800 });
+    }
+  }
+  prepareQuestStinger(type: QuestStingerEvent["type"]) {
+    if (this.musicOn) return this.samples?.loadPortalQuest(QUEST_STINGERS[type].id);
+  }
+  questStinger(event: QuestStingerEvent) {
+    const c = this.ctx;
+    const samples = this.samples;
+    if (!c || !samples || !this.musicOn || !this.newAudioEvent(questStingerKey(event))) return;
+    const { id, gain, notes } = QUEST_STINGERS[event.type];
+    void samples.loadPortalQuest(id);
+    const recorded = samples.play(id, this.stinger, { vol: gain });
+    const duration = recorded ? samples.portalQuestDuration(id) : 0.48 + 0.12 * (notes.length - 1);
+    this.stingerUntil = Math.max(this.stingerUntil, c.currentTime + duration);
+    this.musicLevel();
+    if (!recorded) notes.forEach((note, i) => {
+      this.tone(midi(note), 0.42, "triangle", 0.13 * gain, { delay: i * 0.12, dest: this.stinger });
+    });
+  }
 
   /** Music box: the rhyme on a bell-like pluck. `rate` < 1 winds it down. */
   private boxNote(n: number) {
@@ -1122,6 +1215,8 @@ export class Audio {
    * near the forge, Cookie's music box near the castle, and the music for the place or fight.
    */
   tick(o: { day: number; forest: number; water: number; forge: number; box: number; boxRate: number; indoor: boolean; theme: ThemeId; intensity: number; scene?: Omit<Scene, "combat">; /** WEATHER-01: when given, lightning (Game) calls thunder() itself */ weather?: WeatherAmbience }) {
+    if (!this.enabled || o.scene?.mode !== "play" || this.scene?.zone !== o.scene.zone) this.hoofCadence = RESTING_HOOVES;
+    const arrival = enteredZone(this.scene, o.scene);
     this.scene = o.scene ? { ...o.scene, combat: o.intensity } : null;
     if (this.placeOverride && (!this.scene || !inPlaceWorld(this.scene) ||
       this.placeOverride.zone !== this.scene.zone || this.placeOverride.region !== this.scene.region)) {
@@ -1140,6 +1235,11 @@ export class Audio {
       this.musicLevel();
     }
     this.mixPlace();
+    if (this.stingerUntil && (t >= this.stingerUntil || o.scene?.mode === "title" || o.scene?.mode === "select" || o.scene?.mode === "create")) {
+      this.stingerUntil = 0;
+      this.musicLevel();
+    }
+    if (arrival) this.realm({ type: "arrive" });
     // wind comes in gusts; leaves answer it in the forest
     this.gust = 0.55 + 0.3 * Math.sin(t * 0.21) + 0.15 * Math.sin(t * 0.53 + 1.3);
     const grave = o.theme === "waste" || o.theme === "citadel" || o.theme === "grave_king";

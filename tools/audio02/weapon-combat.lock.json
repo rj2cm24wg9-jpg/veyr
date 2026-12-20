@@ -1,0 +1,596 @@
+{
+  "audio/sfx/wc_sw_blade_1": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Combat / weapon_swing_whoosh_sardin_1795.mp3",
+    "driveId": "1aiw51-7O-phKVCHwMOeGshPpE0tRKM3I",
+    "publisher": "https://bigsoundbank.com/sound-s1795.html",
+    "author": "Joseph Sardin",
+    "licence": "CC0-1.0",
+    "sourceFile": "1795.mp3",
+    "sourceSha256": "0fb0a12bc292b6a56ed03b37d9c18e2686d7eba1026fc6f4c2c58d1549078a03",
+    "sourceWindowSeconds": [
+      0,
+      null
+    ],
+    "gainDb": -2.98,
+    "targetLoudest50MsDbfs": -6.5,
+    "encodings": {
+      "opus": {
+        "bytes": 14604,
+        "sha256": "d1d10106bb35f934f0b6675714570baf36ac5db01cc4d7ac1ece838d36170b2b",
+        "loudest50MsDbfs": -10.99
+      },
+      "m4a": {
+        "bytes": 22241,
+        "sha256": "2bff115c90d8776d68b18947a16ae456f0b489b24b8a83f79f39057f2d02143e",
+        "loudest50MsDbfs": -10.99
+      }
+    }
+  },
+  "audio/sfx/wc_sw_blade_2": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Combat / weapon_swing_whoosh_sardin_1796.mp3",
+    "driveId": "129sCCgPBizKTgnW6vB0mbwMYOXE9vw-C",
+    "publisher": "https://bigsoundbank.com/sound-s1796.html",
+    "author": "Joseph Sardin",
+    "licence": "CC0-1.0",
+    "sourceFile": "1796.mp3",
+    "sourceSha256": "046e8bb86385a42b60813a56d1a7404e0b78b84c0689c9a5c14e50e7bb087f8b",
+    "sourceWindowSeconds": [
+      0,
+      null
+    ],
+    "gainDb": -1.63,
+    "targetLoudest50MsDbfs": -6.5,
+    "encodings": {
+      "opus": {
+        "bytes": 16524,
+        "sha256": "f323055dbf36df55127c42df9548f3ef92e7c2e9083b3dad96c06061b712f814",
+        "loudest50MsDbfs": -8.95
+      },
+      "m4a": {
+        "bytes": 24308,
+        "sha256": "71a47cb755a0dea0feb6f63bab9c104e3fc65731a53cbd9d8b5e231250a6af1f",
+        "loudest50MsDbfs": -8.94
+      }
+    }
+  },
+  "audio/sfx/wc_sw_weight_1": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Weather and Environment / weapon_swing_whoosh_sardin_1798.mp3",
+    "driveId": "1t5wBIUOfy2ShTheUOXSSDU6L4fIj3aH5",
+    "publisher": "https://bigsoundbank.com/sound-s1798.html",
+    "author": "Joseph Sardin",
+    "licence": "CC0-1.0",
+    "sourceFile": "1798.mp3",
+    "sourceSha256": "49cbe9770daefd534ebce5e5c1c3ba2b6cef91edb6deb9974692a9a7d330edf2",
+    "sourceWindowSeconds": [
+      0,
+      null
+    ],
+    "gainDb": -2.55,
+    "targetLoudest50MsDbfs": -6.5,
+    "encodings": {
+      "opus": {
+        "bytes": 8062,
+        "sha256": "17fbd799744a8af9b0a4d446c0c12981d82bb53a25dcf04969527339319405d3",
+        "loudest50MsDbfs": -13.7
+      },
+      "m4a": {
+        "bytes": 11671,
+        "sha256": "dabb472f91d12befc363efa42478b9e84887ea75bd672e95fd01051a138c5144",
+        "loudest50MsDbfs": -13.79
+      }
+    }
+  },
+  "audio/sfx/wc_sw_weight_2": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Weather and Environment / weapon_swing_whoosh_sardin_1802.mp3",
+    "driveId": "1JCfrOLz1vCfSTAsDLJNwvTxi32TFfW9Q",
+    "publisher": "https://bigsoundbank.com/sound-s1802.html",
+    "author": "Joseph Sardin",
+    "licence": "CC0-1.0",
+    "sourceFile": "1802.mp3",
+    "sourceSha256": "a9bdb867915c2bf64c3ab31b811ba2971a4fc4c917e6f7a2bb9bbee15ae4f076",
+    "sourceWindowSeconds": [
+      0,
+      null
+    ],
+    "gainDb": -0.46,
+    "targetLoudest50MsDbfs": -6.5,
+    "encodings": {
+      "opus": {
+        "bytes": 6183,
+        "sha256": "302e3084063067075e894ef930c94cc0d25bc45d6e31849117131788a0cae984",
+        "loudest50MsDbfs": -10.92
+      },
+      "m4a": {
+        "bytes": 8321,
+        "sha256": "dae9c8db09040a9476d845e0402826ade70495dc31a2002461b5cf393ec921a9",
+        "loudest50MsDbfs": -10.98
+      }
+    }
+  },
+  "audio/sfx/wc_sw_quick_1": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Combat / weapon_swish_artisticdude_swish_3.wav",
+    "driveId": "104VfikZyXdKy00NaECl2P-1T1QGL5lLw",
+    "publisher": "https://opengameart.org/content/battle-sound-effects",
+    "author": "artisticdude",
+    "licence": "CC0-1.0",
+    "sourceFile": "swish_3.wav",
+    "sourceSha256": "7767c7b6ba063d8d5de6e05ba29c037af5c4a19d02b00b6b5ff398f72732e1c9",
+    "sourceWindowSeconds": [
+      0,
+      null
+    ],
+    "gainDb": -4.87,
+    "targetLoudest50MsDbfs": -6.5,
+    "encodings": {
+      "opus": {
+        "bytes": 9816,
+        "sha256": "78c0ff7aabc042ff7fb5332c5cbbda473b628425cf272e9be2e4dfa1caeb8318",
+        "loudest50MsDbfs": -12.0
+      },
+      "m4a": {
+        "bytes": 12109,
+        "sha256": "0b2a4730704a9ab298844cc427d8ff9d4ce2be03fbfb1df03911e45be9005a13",
+        "loudest50MsDbfs": -12.0
+      }
+    }
+  },
+  "audio/sfx/wc_sw_quick_2": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Combat / weapon_swish_artisticdude_swish_4.wav",
+    "driveId": "1SrO-bEjDRujGkbwCwS6UsStn0w9GcHDT",
+    "publisher": "https://opengameart.org/content/battle-sound-effects",
+    "author": "artisticdude",
+    "licence": "CC0-1.0",
+    "sourceFile": "swish_4.wav",
+    "sourceSha256": "a53382f21d9c7e4d7a1d6e8cddc9ce9779740f9ad2ba4d9012ee20318c04f24c",
+    "sourceWindowSeconds": [
+      0,
+      null
+    ],
+    "gainDb": -4.26,
+    "targetLoudest50MsDbfs": -6.5,
+    "encodings": {
+      "opus": {
+        "bytes": 7244,
+        "sha256": "7694cc52b7e6a4d2bd1007362f2821b807a70f8a1873d8ff285e00a1c36fe2f8",
+        "loudest50MsDbfs": -13.62
+      },
+      "m4a": {
+        "bytes": 10124,
+        "sha256": "82f51c0744746f7557e811caf28816da5caf7c62cb63a0098a316e6b6e91d2a5",
+        "loudest50MsDbfs": -13.61
+      }
+    }
+  },
+  "audio/sfx/wc_hit_blade_1": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Combat / sword_cut_flesh_sardin_0127.mp3",
+    "driveId": "1YHU6NwjugFWJ2-Rgg5XOPXEHgvR1fCvd",
+    "publisher": "https://bigsoundbank.com/sound-s0127.html",
+    "author": "Joseph Sardin",
+    "licence": "CC0-1.0",
+    "sourceFile": "0127.mp3",
+    "sourceSha256": "2867f16da4713714c34d4163f16dadfc05d8c35ebd65fb98810ba2aa9c40afa6",
+    "sourceWindowSeconds": [
+      0,
+      null
+    ],
+    "gainDb": -1.4,
+    "targetLoudest50MsDbfs": -4.44,
+    "encodings": {
+      "opus": {
+        "bytes": 16081,
+        "sha256": "25b0c505c6e490d2b39ea2a36f2bf1c92de91d5b77cc02528356f1342f49479f",
+        "loudest50MsDbfs": -14.11
+      },
+      "m4a": {
+        "bytes": 17697,
+        "sha256": "92984be9f2b0225a93ce7fc6324ad1f74370c44bd8a86be8169f13b04fd94588",
+        "loudest50MsDbfs": -14.16
+      }
+    }
+  },
+  "audio/sfx/wc_hit_blade_2": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Combat / hit_death_hit5_hit1.mp3",
+    "driveId": "1CsOWfjV62U1HenEh1pZKcemcOPQo16-e",
+    "publisher": "https://opengameart.org/content/5-hit-sounds-dying",
+    "author": "TinyWorlds",
+    "licence": "CC0-1.0",
+    "sourceFile": "hit1.mp3",
+    "sourceSha256": "e7080e50aea4d4e2db5c55e63b4a23ba04ebb55bdff516f3701bb59cefc4d33b",
+    "sourceWindowSeconds": [
+      0,
+      null
+    ],
+    "gainDb": -1.65,
+    "targetLoudest50MsDbfs": -4.44,
+    "encodings": {
+      "opus": {
+        "bytes": 8241,
+        "sha256": "430e18f0b1b88c4368902c6962989c27b5988cb38a54bcb7fb90607804faa102",
+        "loudest50MsDbfs": -13.6
+      },
+      "m4a": {
+        "bytes": 11031,
+        "sha256": "4e000cdd1aa55bc461faac300021e4a1e377b5c3faee41abb32dc9ff11a193d0",
+        "loudest50MsDbfs": -13.61
+      }
+    }
+  },
+  "audio/sfx/wc_hit_axe_1": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Combat / axe_hit_spritepilot_axe_hit.wav",
+    "driveId": "1bqa57Rbgho4rXqfHNlUy_Q_2_BQLw9yS",
+    "publisher": "https://spritepilot.com/free-game-assets/sound-effects",
+    "author": "SpritePilot",
+    "licence": "CC0-1.0",
+    "sourceFile": "axe-hit.wav",
+    "sourceSha256": "97b59b4ae32e10f1763198b25bea5346b87fce419feda61897f12e3f4aecf391",
+    "sourceWindowSeconds": [
+      0,
+      null
+    ],
+    "gainDb": 0.5,
+    "targetLoudest50MsDbfs": -4.44,
+    "encodings": {
+      "opus": {
+        "bytes": 6235,
+        "sha256": "da8e3da287fb9ed1ed0ba9da6876e4aac757c1e94fc3300120db3dc830c78787",
+        "loudest50MsDbfs": -10.72
+      },
+      "m4a": {
+        "bytes": 6626,
+        "sha256": "d915af32faabbce28fb96dc49975fdb4404a30115e576ba224f582c68190ad71",
+        "loudest50MsDbfs": -10.73
+      }
+    }
+  },
+  "audio/sfx/wc_hit_axe_2": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Combat / hit_death_hit5_hit3.mp3",
+    "driveId": "1EFvrpM8Tu_Pa8tdL3mY_x7ikRRaThBEB",
+    "publisher": "https://opengameart.org/content/5-hit-sounds-dying",
+    "author": "TinyWorlds",
+    "licence": "CC0-1.0",
+    "sourceFile": "hit3.mp3",
+    "sourceSha256": "89cbc5021141ce591903d90204e3767a730c1ee871a0f36d99ccb25b56bddb44",
+    "sourceWindowSeconds": [
+      0,
+      null
+    ],
+    "gainDb": 4.28,
+    "targetLoudest50MsDbfs": -4.44,
+    "encodings": {
+      "opus": {
+        "bytes": 9643,
+        "sha256": "d116eea902805e12d451edee1a78ff426be94970057b32c32e34f6ed063b399c",
+        "loudest50MsDbfs": -13.0
+      },
+      "m4a": {
+        "bytes": 12834,
+        "sha256": "17f42c7a3b88c892c8c71d7f18626e5833fd2bad4c591a214ef4b7f3667f3812",
+        "loudest50MsDbfs": -13.04
+      }
+    }
+  },
+  "audio/sfx/wc_hit_thrust_1": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Combat / arrow_impact_target_sardin_0548.mp3",
+    "driveId": "1-ijVPJVLkKDecVq7UYEdfr1NbvAn6r1b",
+    "publisher": "https://bigsoundbank.com/sound-s0548.html",
+    "author": "Joseph Sardin",
+    "licence": "CC0-1.0",
+    "sourceFile": "0548.mp3",
+    "sourceSha256": "bb53b572f2f3c2c38730ffdab8d296d7f5c54affed23cc6fbeb863f06199c97c",
+    "sourceWindowSeconds": [
+      0.12,
+      0.48
+    ],
+    "gainDb": -1.91,
+    "targetLoudest50MsDbfs": -4.44,
+    "encodings": {
+      "opus": {
+        "bytes": 11250,
+        "sha256": "49ccd4c84200900888e384ab726c51b0c3632ca2b336f9433a60f47f81d4b8fd",
+        "loudest50MsDbfs": -17.58
+      },
+      "m4a": {
+        "bytes": 2800,
+        "sha256": "9667f97b9c0e7c082a96861ec98dbcda3ef5afc9f664a0a1ff4fe1cc9ac1a68e",
+        "loudest50MsDbfs": -17.59
+      }
+    }
+  },
+  "audio/sfx/wc_hit_thrust_2": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Combat / hit_death_hit5_hit2.mp3",
+    "driveId": "1ruiLOCfTF2wKZYajggn_u8FZJz4Uz0yH",
+    "publisher": "https://opengameart.org/content/5-hit-sounds-dying",
+    "author": "TinyWorlds",
+    "licence": "CC0-1.0",
+    "sourceFile": "hit2.mp3",
+    "sourceSha256": "abb615c8b1fc8cee9652053427e8167105d00fe44fe119d726725bddd6227522",
+    "sourceWindowSeconds": [
+      0,
+      null
+    ],
+    "gainDb": 3.96,
+    "targetLoudest50MsDbfs": -4.44,
+    "encodings": {
+      "opus": {
+        "bytes": 8441,
+        "sha256": "c41a20aafa9edc4a163dc32ac8c46068f9b46027b607ba983a4cd05595efb789",
+        "loudest50MsDbfs": -12.07
+      },
+      "m4a": {
+        "bytes": 10348,
+        "sha256": "4d0274c3249178ae8cc666aa707ad0f713f6321371c003fb7b4b64ee14f1c2df",
+        "loudest50MsDbfs": -12.08
+      }
+    }
+  },
+  "audio/sfx/wc_hit_blunt_1": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Combat / heavy_thud_spritepilot_heavy_thud.wav",
+    "driveId": "1HXbDrdcWSTGSzBUjfco80WgH07CD0jdc",
+    "publisher": "https://spritepilot.com/free-game-assets/sound-effects",
+    "author": "SpritePilot",
+    "licence": "CC0-1.0",
+    "sourceFile": "heavy-thud.wav",
+    "sourceSha256": "2082af0fe0b1db030a33bfdeb9df75eb8b9af8c06fc36150d63c239c2cc6b178",
+    "sourceWindowSeconds": [
+      0,
+      null
+    ],
+    "gainDb": 0.5,
+    "targetLoudest50MsDbfs": -4.44,
+    "encodings": {
+      "opus": {
+        "bytes": 11455,
+        "sha256": "a88fcfcb28c2ae52ce266cd266b63d31ccad59f4f3023ee502d483033796888a",
+        "loudest50MsDbfs": -13.14
+      },
+      "m4a": {
+        "bytes": 13544,
+        "sha256": "c6ba89a1b72f562d2845c7115fedba516110a06061dae75386e165f7b2c91c7a",
+        "loudest50MsDbfs": -13.14
+      }
+    }
+  },
+  "audio/sfx/wc_hit_blunt_2": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Weather and Environment / shovel_hit_hard_sardin_1084.mp3",
+    "driveId": "1VDAsAh_CQHqQkS-6FC5_-r9g4XiSwteV",
+    "publisher": "https://bigsoundbank.com/sound-s1084.html",
+    "author": "Joseph Sardin",
+    "licence": "CC0-1.0",
+    "sourceFile": "1084.mp3",
+    "sourceSha256": "3c55fdc1e7e2b50a1868342276c0329d846a7083f63f4811145414e57f266121",
+    "sourceWindowSeconds": [
+      6.85,
+      7.47
+    ],
+    "gainDb": 3.55,
+    "targetLoudest50MsDbfs": -4.44,
+    "encodings": {
+      "opus": {
+        "bytes": 11058,
+        "sha256": "6252bde51d3fae4f5b2d4e2cea12e8eb2a71688a3182be5afd018defe4a4bf9a",
+        "loudest50MsDbfs": -20.32
+      },
+      "m4a": {
+        "bytes": 13390,
+        "sha256": "4f994ca7d6fcf8e2353e75c93bcc3770116699c4283d338addbb47e684d7d73c",
+        "loudest50MsDbfs": -20.33
+      }
+    }
+  },
+  "audio/sfx/wc_hit_fist_1": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Combat / kick_spritepilot_kick.wav",
+    "driveId": "1nqazMWIMCEucIBL-_ro_cMKYSW-ygrCx",
+    "publisher": "https://spritepilot.com/free-game-assets/sound-effects",
+    "author": "SpritePilot",
+    "licence": "CC0-1.0",
+    "sourceFile": "kick.wav",
+    "sourceSha256": "83f53c36e5e98ecd0b3e4cb22c67fe84d58e535aab11f71e4a90224c52d0818c",
+    "sourceWindowSeconds": [
+      0,
+      null
+    ],
+    "gainDb": 0.5,
+    "targetLoudest50MsDbfs": -4.44,
+    "encodings": {
+      "opus": {
+        "bytes": 5614,
+        "sha256": "b7879c5aa65c5025fc9fda1fee4e2691b9533f650e4a7b6e633658dd27f16caa",
+        "loudest50MsDbfs": -10.06
+      },
+      "m4a": {
+        "bytes": 5575,
+        "sha256": "35d19dba4a58e3f6fcb10fa1f25d4c03f66b04c98f3682d462a002636ff79883",
+        "loudest50MsDbfs": -9.87
+      }
+    }
+  },
+  "audio/sfx/wc_hit_fist_2": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Combat / punch_combo_spritepilot_punch_combo.wav",
+    "driveId": "1P1c_UmSlJOn0qBqRyHm8Bc4LGPCdXo5u",
+    "publisher": "https://spritepilot.com/free-game-assets/sound-effects",
+    "author": "SpritePilot",
+    "licence": "CC0-1.0",
+    "sourceFile": "punch-combo.wav",
+    "sourceSha256": "3da48a32a1ac8970252de752eec0a1b5f3c9d455868ab6d6cba4a1fb6c64bccd",
+    "sourceWindowSeconds": [
+      0,
+      0.23
+    ],
+    "gainDb": 0.5,
+    "targetLoudest50MsDbfs": -4.44,
+    "encodings": {
+      "opus": {
+        "bytes": 5289,
+        "sha256": "fbc4e2b0a4f97f0dad85a247a89c4894073c42e5a772bdf9b13cee1b4575df44",
+        "loudest50MsDbfs": -5.62
+      },
+      "m4a": {
+        "bytes": 5086,
+        "sha256": "2727d6a1401bcb87c4a722f8ec6d3f6bd3827c7e52b7dc3b3641d2845d00f405",
+        "loudest50MsDbfs": -5.53
+      }
+    }
+  },
+  "audio/sfx/wc_hit_wood_1": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Gathering Crafting Building / wood_hammer_blow_sardin_1588.mp3",
+    "driveId": "1U7J2YiuS576nO5oNc_9ASn7W37ZQLkk0",
+    "publisher": "https://bigsoundbank.com/sound-s1588.html",
+    "author": "Joseph Sardin",
+    "licence": "CC0-1.0",
+    "sourceFile": "1588.mp3",
+    "sourceSha256": "2781f1bf8d9f2b2ade243ea1044686cf8790eafcb55b2501762ea700a7227ec4",
+    "sourceWindowSeconds": [
+      0,
+      null
+    ],
+    "gainDb": -2.1,
+    "targetLoudest50MsDbfs": -4.44,
+    "encodings": {
+      "opus": {
+        "bytes": 6285,
+        "sha256": "e8ddd7c7068f39cad52c4cc3c6587fddb5e0357c416fa4f5df5d24f778a51749",
+        "loudest50MsDbfs": -17.91
+      },
+      "m4a": {
+        "bytes": 6511,
+        "sha256": "9939ce00996ffe46141ddd40f546ab51de94566332f7ce6d50a40030b33952c5",
+        "loudest50MsDbfs": -17.91
+      }
+    }
+  },
+  "audio/sfx/wc_hit_wood_2": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Weather and Environment / chopping_board_sardin_2070.mp3",
+    "driveId": "1g4SWVAlSokYHkBMtFIdMMGH6OMLYYNKA",
+    "publisher": "https://bigsoundbank.com/sound-s2070.html",
+    "author": "Joseph Sardin",
+    "licence": "CC0-1.0",
+    "sourceFile": "2070.mp3",
+    "sourceSha256": "fec821cc31a263cbfba33a9cd092d1e402d5c5e3279d77c217a401b5890c51ba",
+    "sourceWindowSeconds": [
+      0.15,
+      0.47
+    ],
+    "gainDb": 0.4,
+    "targetLoudest50MsDbfs": -4.44,
+    "encodings": {
+      "opus": {
+        "bytes": 7258,
+        "sha256": "55b2baad02718ca3c2a8f049da05b76cc476483c7bf678abd5fdf5ea4db9b7e7",
+        "loudest50MsDbfs": -20.79
+      },
+      "m4a": {
+        "bytes": 6137,
+        "sha256": "74c37f3aa265adf655d6cf3001d8195854218adcdf71b42ef99af52f7f2d25ef",
+        "loudest50MsDbfs": -20.83
+      }
+    }
+  },
+  "audio/sfx/wc_hit_metal_1": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Gathering Crafting Building / axe_wedge_metal_sardin_0706.mp3",
+    "driveId": "1iJddWVkkIzIqzFtmKpzX6UtwFvdyvypr",
+    "publisher": "https://bigsoundbank.com/sound-s0706.html",
+    "author": "Joseph Sardin",
+    "licence": "CC0-1.0",
+    "sourceFile": "0706.mp3",
+    "sourceSha256": "79452b134823a0b2c3f96412f64ee2700fb15f3cacfb89fcd3cf9a2d185b9aa1",
+    "sourceWindowSeconds": [
+      1.36,
+      2.03
+    ],
+    "gainDb": 3.33,
+    "targetLoudest50MsDbfs": -4.44,
+    "encodings": {
+      "opus": {
+        "bytes": 12112,
+        "sha256": "4fa7ba673517ddd953653ca419e24f947ed2ba4970008d8f7eb18844cfbc5556",
+        "loudest50MsDbfs": -12.21
+      },
+      "m4a": {
+        "bytes": 8860,
+        "sha256": "f67e9d83514f276b8a244f63d4ccad767c48996663307d7afd227b739799022a",
+        "loudest50MsDbfs": -11.99
+      }
+    }
+  },
+  "audio/sfx/wc_hit_metal_2": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Combat / metal_impact_spritepilot_metal_impact.wav",
+    "driveId": "1qYpR5h5-ztuMO5he-vAnU62-pU6dLJSN",
+    "publisher": "https://spritepilot.com/free-game-assets/sound-effects",
+    "author": "SpritePilot",
+    "licence": "CC0-1.0",
+    "sourceFile": "metal-impact.wav",
+    "sourceSha256": "5ec596465c9b33ae8bd96d6b87d291684a643aa0c001cb1ff6de6b0134fd780f",
+    "sourceWindowSeconds": [
+      0,
+      null
+    ],
+    "gainDb": 5.72,
+    "targetLoudest50MsDbfs": -4.44,
+    "encodings": {
+      "opus": {
+        "bytes": 7785,
+        "sha256": "0fe1531a0b694f32d5f243180e284a9ebb1ff44751b98c2be1752f71e52f8b98",
+        "loudest50MsDbfs": -11.11
+      },
+      "m4a": {
+        "bytes": 10523,
+        "sha256": "c725179718a6c6bdf5350fb70c993c0b561025f949cb68fc5fb540090dc0f6e8",
+        "loudest50MsDbfs": -11.23
+      }
+    }
+  },
+  "audio/sfx/wc_hit_bone_1": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Weather and Environment / bones_cracking_sardin_0596.mp3",
+    "driveId": "1kqF0NhPbYzrwFivAOVA7724g3uSX6YI3",
+    "publisher": "https://bigsoundbank.com/sound-s0596.html",
+    "author": "Joseph Sardin",
+    "licence": "CC0-1.0",
+    "sourceFile": "0596.mp3",
+    "sourceSha256": "0b5cdbda7cdd5b1441d1544feb0266e71567b0e13cb827cdaa847dd4c9645873",
+    "sourceWindowSeconds": [
+      3.85,
+      4.38
+    ],
+    "gainDb": -2.15,
+    "targetLoudest50MsDbfs": -4.44,
+    "encodings": {
+      "opus": {
+        "bytes": 9826,
+        "sha256": "73ed06eadefc09f64206f446c81f64766efca9817ddde1b3df3241f59d878e1e",
+        "loudest50MsDbfs": -23.64
+      },
+      "m4a": {
+        "bytes": 8960,
+        "sha256": "2d0b2012a4067d20453043f57fb164a9fe7c136454bc1ffe31a15e77906f529a",
+        "loudest50MsDbfs": -23.65
+      }
+    }
+  },
+  "audio/sfx/wc_hit_bone_2": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Weather and Environment / bone_crack_sardin_1409.mp3",
+    "driveId": "1yd-ghLEmp0OXZkpWtWxck_r35C8OHMN_",
+    "publisher": "https://bigsoundbank.com/sound-s1409.html",
+    "author": "Joseph Sardin",
+    "licence": "CC0-1.0",
+    "sourceFile": "1409.mp3",
+    "sourceSha256": "a370578b5048902b00655e38f471db2955ddb855dffc4acf44945d24f49d0664",
+    "sourceWindowSeconds": [
+      0,
+      null
+    ],
+    "gainDb": -2.3,
+    "targetLoudest50MsDbfs": -4.44,
+    "encodings": {
+      "opus": {
+        "bytes": 22665,
+        "sha256": "48c99d6c18d868a48f4d68a686038307f0a31b4b60d2dc37847614e472966ac4",
+        "loudest50MsDbfs": -20.12
+      },
+      "m4a": {
+        "bytes": 18204,
+        "sha256": "319f5c269710dd6431f9e9685039b8c38dbf971779863ba06a84e8b29e828161",
+        "loudest50MsDbfs": -20.2
+      }
+    }
+  }
+}

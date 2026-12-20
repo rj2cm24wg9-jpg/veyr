@@ -10,6 +10,12 @@ import { COMBAT_SFX, type CombatSfxId } from "./combat.ts";
 import { CREATURE_SFX, type CreatureSfx } from "./creatureAudio.ts";
 import { INTERACTION_SFX, PORTAL_BED, type InteractionSfx } from "./interactionAudio.ts";
 
+import { WEAPON_COMBAT_SFX, type WeaponCombatSfx } from "./weaponCombatAudio.ts";
+
+import { STEED_WATER_SFX, type SteedWaterSfx } from "./steedWaterAudio.ts";
+
+import { PORTAL_QUEST_SFX, type PortalQuestSfx } from "./portalQuestAudio.ts";
+
 /**
  * Recorded sound effects and ambience beds: ElevenLabs Sound Effects (Docs/audio/SFX_MANIFEST.md) and
  * CC0 recordings from OpenGameArt (AUDIO_ASSET_CREDITS.md in the repository root), mixed in one pool
@@ -73,6 +79,9 @@ export const SFX = {
   ...COMBAT_SFX,
   ...CREATURE_SFX,
   ...INTERACTION_SFX,
+  ...WEAPON_COMBAT_SFX,
+  ...STEED_WATER_SFX,
+  ...PORTAL_QUEST_SFX,
 } as const;
 export type SfxId = keyof typeof SFX;
 
@@ -124,6 +133,9 @@ export class Samples {
   private requestedCreature = new Set<CreatureSfx>();
   private requestedCombat = new Set<CombatSfxId>();
   private lazyRequested = new Set<InteractionSfx | typeof PORTAL_BED>();
+  private requestedWeaponCombat = new Set<WeaponCombatSfx>();
+  private requestedSteedWater = new Set<SteedWaterSfx>();
+  private requestedPortalQuest = new Set<PortalQuestSfx>();
   private exts: string[];
   loaded = 0;
   failed: string[] = [];
@@ -139,7 +151,8 @@ export class Samples {
   async load() {
     const jobs: [string, string][] = [];
     for (const id of Object.keys(SFX) as SfxId[]) {
-      if (id in LIFE_SFX || id in BOSS_SFX || id in ELITE_SFX || Object.hasOwn(COMBAT_SFX, id) || Object.hasOwn(CREATURE_SFX, id) || Object.hasOwn(INTERACTION_SFX, id)) continue;
+      if (id in LIFE_SFX || id in BOSS_SFX || id in ELITE_SFX || Object.hasOwn(COMBAT_SFX, id) || Object.hasOwn(CREATURE_SFX, id) || Object.hasOwn(INTERACTION_SFX, id)
+          || Object.hasOwn(WEAPON_COMBAT_SFX, id) || Object.hasOwn(STEED_WATER_SFX, id) || Object.hasOwn(PORTAL_QUEST_SFX, id)) continue;
       for (const f of sfxFiles(id)) jobs.push([id, f]);
     }
     for (const id of WORLD_LOOPS) jobs.push([id, loopFile(id)]);
@@ -249,6 +262,50 @@ export class Samples {
       const l = this.loops.get(id);
       if (l && !l.source) this.startLoop(id, l);
     }
+  }
+
+  async loadWeaponCombat(id: WeaponCombatSfx) {
+    if (this.requestedWeaponCombat.has(id)) return;
+    this.requestedWeaponCombat.add(id);
+    const buffers = (await Promise.all(sfxFiles(id).map(async (base) => {
+      const buffer = await this.fetchOne(base);
+      if (!buffer) this.failed.push(base);
+      return buffer;
+    }))).filter((buffer): buffer is AudioBuffer => buffer !== null);
+    if (!buffers.length) return;
+    this.bufs.set(id, buffers);
+    this.levels.set(id, buffers.map(level));
+    this.loaded += buffers.length;
+  }
+
+  async loadSteedWater(id: SteedWaterSfx) {
+    if (this.requestedSteedWater.has(id)) return;
+    this.requestedSteedWater.add(id);
+    const [base] = sfxFiles(id);
+    const buf = await this.fetchOne(base);
+    if (!buf) {
+      this.failed.push(base);
+      return;
+    }
+    this.bufs.set(id, [buf]);
+    this.loaded++;
+  }
+
+  async loadPortalQuest(id: PortalQuestSfx) {
+    if (this.requestedPortalQuest.has(id)) return;
+    this.requestedPortalQuest.add(id);
+    const [base] = sfxFiles(id);
+    const buf = await this.fetchOne(base);
+    if (!buf) {
+      this.failed.push(base);
+      return;
+    }
+    this.bufs.set(id, [buf]);
+    this.loaded++;
+  }
+
+  portalQuestDuration(id: PortalQuestSfx) {
+    return this.bufs.get(id)?.[0]?.duration ?? 0;
   }
 
   private async fetchOne(base: string): Promise<AudioBuffer | null> {

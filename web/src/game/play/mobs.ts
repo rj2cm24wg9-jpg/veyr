@@ -12,6 +12,7 @@ import { SILENT, type Env, type PlayerState } from "./env";
 import { creatureCue, type CreatureAudioEvent } from "../../audio/creatureAudio";
 import type { ZoneId } from "../data/zones";
 import { weaponModel } from "./weapons";
+import { foeMeleeWeapon } from "../audioGameplay.ts";
 import { flatten, tint } from "../engine/kit";
 import { selectDisposable, type DisposeLater } from "../engine/dispose";
 import { poiseFor, poiseHit, poiseTick, type Poise } from "../systems/combat/poise";
@@ -1006,6 +1007,18 @@ export class Mob {
     return true;
   }
 
+  meleeWeapon(attack = this.atk) {
+    return attack ? foeMeleeWeapon(this.kind, !!(attack.ground || attack.target || attack.body || attack.name === "bash")) : undefined;
+  }
+
+  private swingSound(attack: Attack | null) {
+    const weapon = this.meleeWeapon(attack);
+    const heavy = (attack?.dmg ?? 0) > 14;
+    if (weapon) this.sfx.weaponHit({ weapon, type: "swing", heavy,
+      at: { pos: { x: this.x, y: this.env.groundAt(this.x, this.z) + 1, z: this.z } } });
+    else this.sfx.swing(heavy);
+  }
+
   constructor(public kind: MobKind, public homeX: number, public homeZ: number, public zone: ZoneId, private env: Env, public respawns = true) {
     PACK.add(this);
     this.cfg = MOBS[kind];
@@ -1521,7 +1534,7 @@ export class Mob {
       this.state = state;
       this.t = t;
       if (state === "tell") this.decal = this.env.decals.get();
-      if (state === "active" && !this.creatureSound("attack")) this.sfx.swing((this.atk?.dmg ?? 0) > 14);
+      if (state === "active" && !this.creatureSound("attack")) this.swingSound(this.cfg.attacks[atk] ?? null);
     } else if (Math.abs(this.t - t) > 0.2) this.t = t;
     this.atk = atk >= 0 ? this.cfg.attacks[atk] ?? null : null;
   }
@@ -1977,7 +1990,7 @@ export class Mob {
           this.t = atk.active;
           env.decals.release(this.decal);
           this.decal = null;
-          if (!this.creatureSound("attack")) this.sfx.swing(atk.dmg > 14);
+          if (!this.creatureSound("attack")) this.swingSound(atk);
         }
         break;
       }

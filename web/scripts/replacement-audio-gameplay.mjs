@@ -135,15 +135,19 @@ try {
 
   const { chest } = await V("anchors");
   await V("teleport", chest.x, chest.z + 1, "over");
+  // The solo realm validates cache and node distance against its member row.
+  assert.ok(await V("soloPlace"));
   await V("aim", chest.x, chest.z);
   await wait(() => window.__veyr.prompt() === "Open your chest");
   await V("press", "interact");
+  await wait(() => window.__veyr.state().items.some(item => item.startsWith("mat_fibre:")));
   await fetched("life_ui_loot");
   console.log("ok   opening the starter chest decoded the integrated loot cue");
 
   const fibre = (await V("nodes", "fibre")).find(({ id }) => id === "fibre_5");
   assert.ok(fibre);
   await V("teleport", fibre.x, fibre.z + 1.2, "over");
+  assert.ok(await V("soloPlace"));
   await V("aim", fibre.x, fibre.z);
   await wait(() => /gather|fibre/i.test(window.__veyr.prompt() ?? ""));
   let before = await markSamples();

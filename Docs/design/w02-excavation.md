@@ -29,3 +29,12 @@ Use main plus shadow to compare against 1,150 draws. The harness restores full r
 The first desktop run passed pick refusal, seven cuts, cross-chunk excavation, walking out, protected return lane, reload, collision and emergency exit. Both captures show the same ground before and after the cut. The full ground grid is traversed for each edit and computeVertexNormals runs on the combined geometry before restoring the original surface normals (engine/terrain.ts:221–262). Profile local index updates and isolated cut-face normals next. Require face, seam, collision and reload parity before replacing the current path.
 
 W01 boundary: share authored layout footprints and terrain datum with A1. Keep B1's existing starter protection until versioned mask parity is reviewed. Do not wire A1's provisional bands into excavation from this profiling branch.
+
+| Low view | Main + shadow draws before → after | Triangles before → after | Seven rebuilds in ms, edit order |
+| --- | --- | --- | --- |
+| 1440×900 first | 189 → 191 | 307023 → 307501 | 41, 60.7, 71.1, 82.1, 31, 40.9, 56.8 |
+| 844×390 touch first | 194 → 196 | 313059 → 313537 | 31.2, 45.5, 30.7, 28.4, 19.8, 38.2, 21.9 |
+| 1440×900 third | 115 → 120 | 269656 → 273588 | 77.3, 72.3, 105, 21.1, 31.8, 32, 45.7 |
+| 844×390 touch third | 121 → 128 | 276410 → 287986 | 65.7, 81.2, 39.9, 55.3, 25.1, 23.3, 20.9 |
+
+All four runs passed the complete route and reported zero browser errors. Inspected eight captures. On mobile third person the Homestead label appears partially covered by the top controls. Recheck that HUD overlap on hardware. The rendered scene includes more than the terrain, so triangle changes cannot be attributed solely to the cut. Shadow calls were zero. Draw budget passed in these views. All 28 rebuild samples exceeded 6 ms, so timing remains open. Build and 17 focused excavation, static prop, Low and starter tests passed.

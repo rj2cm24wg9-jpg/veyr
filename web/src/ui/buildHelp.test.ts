@@ -58,3 +58,12 @@ test("placement status is announced as it changes", () => {
   assert.match(src, /aria-live="polite" className=\{`vm-build-status/);
   assert.match(src, /aria-label=\{costLabel\(name, n, have, home\.removing\)\}/);
 });
+
+// Each picker button resolved BUILD[kind] three times per render
+// (label name, label cost, visible name); one def const per piece.
+test("build picker resolves each piece definition once", () => {
+  const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
+  assert.equal(src.split("BUILD[kind]").length - 1, 1, "picker resolves BUILD[kind] more than once");
+  assert.ok(src.includes("pieceLabel(def.name, def.cost,"), "piece label does not read the shared def");
+  assert.ok(src.includes("<span>{def.name}</span>"), "visible piece name does not read the shared def");
+});

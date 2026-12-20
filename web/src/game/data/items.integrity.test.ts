@@ -1786,3 +1786,110 @@ describe("recipe level gates", () => {
     }
   });
 });
+
+// ---------------------------------------------------------------------------
+// 31. Rarity ladder by tier, and set-piece value ladder
+// ---------------------------------------------------------------------------
+
+describe("rarity ladder by tier", () => {
+  it("non-unique gear rarity floor and ceiling rise with tier", () => {
+    // Rarity is the player's shorthand for progression: early gear is
+    // all common, and by the top tiers nothing common or uncommon
+    // remains. Unique boss weapons sit outside the ladder (pinned in
+    // section 18), so they are excluded here. A new piece whose
+    // rarity breaks its tier's band would mis-signal its power.
+    const rank: Record<string, number> = {
+      common: 0,
+      uncommon: 1,
+      rare: 2,
+      epic: 3,
+      legendary: 4,
+    };
+    // [floor, ceiling] rarity rank per tier, as designed.
+    const bands: [number, number][] = [
+      [0, 0], // t0 starting gear
+      [0, 0], // t1
+      [0, 0], // t2
+      [0, 1], // t3 first uncommons
+      [0, 2], // t4 first rare
+      [1, 2], // t5 no more common
+      [2, 4], // t6 rare to legendary (Black Knight set)
+      [3, 3], // t7 all epic
+    ];
+    for (let tier = 0; tier <= 7; tier++) {
+      const gear = Object.values(PLAY_ITEMS).filter(
+        (d) =>
+          (d.kind === "weapon" || d.kind === "armour") &&
+          d.tier === tier &&
+          d.rarity !== "unique",
+      );
+      assert.ok(gear.length > 0, `no non-unique gear at tier ${tier}`);
+      const [floor, ceiling] = bands[tier];
+      for (const d of gear) {
+        const r = rank[d.rarity];
+        assert.ok(r !== undefined, `"${d.id}" has unknown rarity "${d.rarity}"`);
+        assert.ok(
+          r >= floor && r <= ceiling,
+          `"${d.id}" tier ${tier} rarity "${d.rarity}" outside band ${floor}-${ceiling}`,
+        );
+      }
+      // Both ends of each band are actually used, so the band cannot
+      // silently narrow to a single rarity.
+      assert.equal(Math.min(...gear.map((d) => rank[d.rarity])), floor, `tier ${tier} floor unused`);
+      assert.equal(Math.max(...gear.map((d) => rank[d.rarity])), ceiling, `tier ${tier} ceiling unused`);
+    }
+    // Unique gear is boss-tier only: nothing unique below tier 4.
+    for (const d of Object.values(PLAY_ITEMS)) {
+      if ((d.kind === "weapon" || d.kind === "armour") && d.rarity === "unique") {
+        assert.ok(d.tier >= 4, `unique "${d.id}" at tier ${d.tier}`);
+      }
+    }
+  });
+
+  it("every tier 0-7 offers a weapon, armour and a material", () => {
+    // No dead tier: whatever level band the player is in, each tier
+    // contributes gear to chase and a material to gather.
+    for (let tier = 0; tier <= 7; tier++) {
+      for (const kind of ["weapon", "armour", "mat"]) {
+        assert.ok(
+          Object.values(PLAY_ITEMS).some((d) => d.kind === kind && d.tier === tier),
+          `no ${kind} at tier ${tier}`,
+        );
+      }
+    }
+  });
+});
+
+describe("set-piece value ladder", () => {
+  it("hound set values follow slot order and total 1100 crowns", () => {
+    // The tradeable set is priced as a set: chest dearest, then legs,
+    // head, and hands/feet tied cheapest — the same order as its
+    // defence (section 20). The 1100 total is the designed set price;
+    // repricing one piece without the others breaks it visibly here.
+    const hound = Object.values(PLAY_ITEMS).filter((d) => d.set === "hound");
+    assert.equal(hound.length, 5);
+    const bySlot = Object.fromEntries(hound.map((d) => [d.slot, d]));
+    assert.ok(bySlot.chest.value > bySlot.legs.value, "hound chest not dearest");
+    assert.ok(bySlot.legs.value > bySlot.head.value, "hound legs not above head");
+    assert.ok(bySlot.head.value > bySlot.hands.value, "hound head not above hands");
+    assert.equal(bySlot.hands.value, bySlot.feet.value, "hound hands/feet values differ");
+    assert.equal(
+      hound.reduce((sum, d) => sum + d.value, 0),
+      1100,
+      "hound set total value is not 1100",
+    );
+    // The soulbound Black Knight set has no price at all (section 18)
+    // but its defence follows the same slot order, feet above hands.
+    const bk = Object.values(PLAY_ITEMS).filter((d) => d.set === "bk");
+    assert.equal(bk.length, 5);
+    const bkSlot = Object.fromEntries(bk.map((d) => [d.slot, d]));
+    assert.ok(bkSlot.chest.defence > bkSlot.legs.defence, "bk chest defence not highest");
+    assert.ok(bkSlot.legs.defence > bkSlot.head.defence, "bk legs defence not above head");
+    assert.ok(bkSlot.head.defence > bkSlot.feet.defence, "bk head defence not above feet");
+    assert.ok(bkSlot.feet.defence > bkSlot.hands.defence, "bk feet defence not above hands");
+    assert.ok(
+      bk.reduce((sum, d) => sum + d.defence, 0) > hound.reduce((sum, d) => sum + d.defence, 0),
+      "bk set total defence does not beat hound",
+    );
+  });
+});

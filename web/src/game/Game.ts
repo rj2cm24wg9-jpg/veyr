@@ -4896,11 +4896,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (rematch && o.src && BOSS_SRC.has(o.src) && bosses.get(rematch)?.fighting) dmg = Math.round(dmg * REMATCH.dmg);
     if (P.iframe > 0) {
       if (P.action === "dodge") {
-        floater("Dodged", P.x, P.y + 2.0, P.z, "info");
         if (preview) {
           preview("dodge");
           return false;
         }
+        floater("Dodged", P.x, P.y + 2.0, P.z, "info");
         coachNote("dodged");
         // one roll counts once, however many blades it passes through
         if (simNow() - dodgedAt > 600) {
@@ -4929,8 +4929,6 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         o.source.stagger(1.3);
         if (preview) {
           preview("parry");
-          audio.parry();
-          floater("Parried!", P.x, P.y + 2.2, P.z, "crit");
           return false;
         }
         // DISC-01 Shockguard: the parry rings outward and every other foe close by reels too

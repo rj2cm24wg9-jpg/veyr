@@ -21,7 +21,7 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
         event.preventDefault();
         (event.shiftKey ? last : first).focus();
       }}>
-        <header><div><small>VEYRMARCH · HOMESTEAD</small><h2>{home.chest.name} <span aria-label={capacityLabel(home.chest.stock.length, home.chest.slots, "slots used")} title={capacityLabel(home.chest.stock.length, home.chest.slots, "slots used")}>{home.chest.stock.length} / {home.chest.slots}</span></h2></div><button autoFocus aria-label={`Close ${home.chest.name}`} onClick={() => api.build("closeChest")}><X size={18} /></button></header>
+        <header><div><small>VEYRMARCH · HOMESTEAD</small><h2>{home.chest.name} <span role="img" aria-label={capacityLabel(home.chest.stock.length, home.chest.slots, "slots used")} title={capacityLabel(home.chest.stock.length, home.chest.slots, "slots used")}>{home.chest.stock.length} / {home.chest.slots}</span></h2></div><button autoFocus aria-label={`Close ${home.chest.name}`} onClick={() => api.build("closeChest")}><X size={18} /></button></header>
         <p>Transfer one item at a time. Equipped, modified and key items stay with you.</p>
         <div className="vm-storage-columns">
           <section aria-label="Chest contents"><h3>In the chest</h3>{home.chest.stock.length === 0 && <p>Nothing stored yet.</p>}
@@ -41,17 +41,17 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
       <div className="vm-home-reticle" aria-hidden="true" />
       <section className="vm-home-panel vm-builder" aria-label="Homestead building" data-piece-count={home.count} data-valid={home.valid}>
         <header>
-          <div><small>VEYRMARCH · HOMESTEAD</small><h2>Homestead <span aria-label={capacityLabel(home.count, home.limit, "pieces placed")} title={capacityLabel(home.count, home.limit, "pieces placed")}>{home.count} / {home.limit}</span></h2></div>
+          <div><small>VEYRMARCH · HOMESTEAD</small><h2>Homestead <span role="img" aria-label={capacityLabel(home.count, home.limit, "pieces placed")} title={capacityLabel(home.count, home.limit, "pieces placed")}>{home.count} / {home.limit}</span></h2></div>
           <button aria-label="Exit build mode" onClick={() => api.build("toggle")}><X size={18} /></button>
         </header>
-        <div className="vm-build-picker" aria-label="Building pieces">
+        <div className="vm-build-picker" role="group" aria-label="Building pieces">
           {pieceKinds().filter((kind) => home.known.includes(kind) || kind === home.kind).map((kind) => {
             const Glyph = BUILD_GLYPHS[kind] ?? Hammer;
             return <button key={kind} aria-label={pieceLabel(BUILD[kind].name, BUILD[kind].cost, (id) => PLAY_ITEMS[id]?.name)} aria-pressed={kind === home.kind && !home.removing}
               onClick={() => api.build("select", kind)}><Glyph size={17} /><span>{BUILD[kind].name}</span></button>;
           })}
         </div>
-        <div className="vm-settlement" aria-label={settlementLabel(home.settlement.name, home.settlement.next?.name ?? null, home.settlement.next?.needs ?? [])} data-tier={home.settlement.tier}>
+        <div className="vm-settlement" role="img" aria-label={settlementLabel(home.settlement.name, home.settlement.next?.name ?? null, home.settlement.next?.needs ?? [])} data-tier={home.settlement.tier}>
           <strong>{home.settlement.name}</strong>
           {home.settlement.next && <span>Next: {home.settlement.next.name} · {home.settlement.next.needs.map((n) =>
             <em key={n.label} className={n.have >= n.need ? "is-met" : ""}>{n.label} {Math.min(n.have, n.need)}/{n.need}</em>)}</span>}
@@ -59,7 +59,7 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
         {undiscoveredLabel(pieceKinds().length, home.known.length) && <small className="vm-build-help">{undiscoveredLabel(pieceKinds().length, home.known.length)}</small>}
         <div className="vm-build-pricing" title={home.removing ? "Half of each material, rounded down" : "Available / needed"}>
           <strong>{home.removing ? "Salvage" : BUILD[home.kind].name}</strong>
-          {home.cost.map(({ name, n, have }) => <span key={name} aria-label={costLabel(name, n, have, home.removing)} className={!home.removing && have < n ? "is-invalid" : ""}>{name} {home.removing ? `+${n}` : `${have}/${n}`}</span>)}
+          {home.cost.map(({ name, n, have }) => <span key={name} role="img" aria-label={costLabel(name, n, have, home.removing)} className={!home.removing && have < n ? "is-invalid" : ""}>{name} {home.removing ? `+${n}` : `${have}/${n}`}</span>)}
         </div>
         <p aria-live="polite" className={`vm-build-status ${home.valid ? "is-valid" : ""}`}>{home.status || (home.removing ? "Ready to salvage" : "Ready to place")}</p>
         <div className="vm-build-actions">

@@ -42,3 +42,14 @@ test("close chest and homestead entry name what they open and close", () => {
   assert.ok(src.includes("aria-label={`Close ${home.chest.name}`}"), "close label does not name the chest");
   assert.ok(src.includes('aria-label="Open homestead building"'), "entry label includes the key hint");
 });
+
+test("homestead readout labels carry roles so they are announced", () => {
+  const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
+  // Capacity, settlement and cost readouts carried aria-labels on
+  // generic spans/divs with no role, so screen readers ignored them;
+  // the piece picker group label likewise.
+  assert.equal((src.match(/<span role="img" aria-label=\{capacityLabel/g) ?? []).length, 2, "capacity readouts lack role");
+  assert.ok(src.includes('<div className="vm-build-picker" role="group" aria-label="Building pieces">'), "picker label has no role");
+  assert.ok(src.includes('<div className="vm-settlement" role="img" aria-label={settlementLabel'), "settlement label has no role");
+  assert.ok(src.includes('<span key={name} role="img" aria-label={costLabel'), "cost readout lacks role");
+});

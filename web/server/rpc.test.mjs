@@ -17,7 +17,7 @@ import { ORES, SEAMS, seamDrops } from "../src/game/data/mining.ts";
 import { LEVEL_CAP, LEVEL_XP, MOB_XP, levelOf, statsFor } from "../src/game/data/progression.ts";
 import { EDGE_ITEMS, QUESTS } from "../src/game/data/quests.ts";
 import { MOB_SPAWNS, NODE_DEFS, WORLD_FLAGS } from "../src/game/data/world.ts";
-import { PORTALS, SHRINES, STATIONS, ZONES } from "../src/game/data/zones.ts";
+import { REALM_PORTALS as PORTALS, SHRINES, STATIONS, ZONES } from "../src/game/data/zones.ts";
 
 const db = await openDb();
 const call = (fn, args) => db.rpc(fn, args);

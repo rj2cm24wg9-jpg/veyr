@@ -19,7 +19,7 @@ import { QUESTS } from "../src/game/data/quests.ts";
 import { TALENTS, TALENT_LEVEL_CAP } from "../src/game/data/talents.ts";
 import { SELL_RATE, SHOPS } from "../src/game/data/shops.ts";
 import { CACHE_DEFS, MOB_LOOT, MOB_SPAWNS, NODE_DEFS, WORLD_FLAGS, nodeTool } from "../src/game/data/world.ts";
-import { PORTALS, SHRINES, STATIONS, ZONES } from "../src/game/data/zones.ts";
+import { REALM_PORTALS as PORTALS, SHRINES, STATIONS, ZONES } from "../src/game/data/zones.ts";
 // the piece table only: its geometry is built on first draw, so this loads under Node
 import { BUILD, BUILD_LIMIT, GRID_Z, PLOT, WORLD_BOUNDS } from "../src/game/systems/homestead.ts";
 

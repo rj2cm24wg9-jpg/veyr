@@ -1,4 +1,4 @@
-// STEVIE-01 check and screenshots: the bun arch south of Hearthfen, the walk through to Burger Land,
+// STEVIE-01 check and screenshots: Barley Arch, the walk through to Burger Land,
 // Stevie waiting on the Griddle, then a single-player fight to the end (his drop, his flag, the save after).
 // node scripts/stevie-shots.mjs --url http://127.0.0.1:4173/ --out ../Docs/shots/stevie --quality low
 import { mkdirSync } from "node:fs";
@@ -15,15 +15,16 @@ try {
   await enter("Stevie Shots");
   await V("god", true);
   await V("setLevel", 12).catch(() => {});
-  // 1. the entrance: the bun arch at the end of the south road, seen from the road
-  await view("over", 1.5, -40, Math.PI, 12);
+  // 1. the entrance, seen from the track
+  await view("kingdom", -130, 57, 0, 12);
   await V("camDistance", 7).catch(() => {});
   await settle(10);
   await shot("1-entrance");
   // step through the arch: the portal takes us to Burger Land
-  await V("teleport", 1.5, -46.5, "over");
+  await V("teleport", 2870, 63.5, "kingdom");
+  await V("soloPlace");
   await settle(4);
-  const t = await V("travel", "over_burger");
+  const t = await V("travel", "kingdom_burger");
   ok(t?.open === true, "the bun arch is open in single player");
   for (let i = 0; i < 300 && (await V("state")).zone !== "burger"; i++) await page.waitForTimeout(200);
   ok((await V("state")).zone === "burger", "the bun arch leads to Burger Land");

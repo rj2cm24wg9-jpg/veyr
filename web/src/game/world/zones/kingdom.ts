@@ -9,6 +9,8 @@ import { ZONES } from "../../data/zones.ts";
 import { CACHE_DEFS, MOB_SPAWNS, NODE_DEFS } from "../../data/world.ts";
 import { MINE_ENTRANCE, SEAMS } from "../../data/mining";
 import { zoneNodes } from "../nodes";
+import { bunArch, burgerSign } from "../burger-kit";
+import { BURGER_GATE, BURGER_PROTECTION, BURGER_TRACK, WAYFARERS_REST, burgerPlaceAt } from "../burgerPlaces";
 import {
   Frame, barrel, bench, cabbages, cart, cottage, crate, fence, hay, lamp, put, sack, signpost, smithy, stall, trough, well, woodpile, workbench, type Ctx,
 } from "../props";
@@ -58,7 +60,7 @@ const SOUTH_ROAD = smoothPath([[0, -42], [0.6, -62], [-1.8, -86], [1.2, -108], [
 const QUARRY_TRACK = smoothPath([[4, 58], [28, 61], [56, 55], [82, 47], [104, 42], [116, 41]]);
 const OLD_QUARRY_ROAD = smoothPath([[0.6, -66], [24, -74], [52, -79], [76, -80], [88, -80]]);
 const MILL_LANE = smoothPath([[-62, -0.5], [-68, -14], [-78, -30], [-87, -43], [-93, -53]]);
-const ROADS = [KINGSROAD, NORTH_ROAD, SOUTH_ROAD, QUARRY_TRACK, OLD_QUARRY_ROAD, MILL_LANE];
+const ROADS = [KINGSROAD, NORTH_ROAD, SOUTH_ROAD, QUARRY_TRACK, OLD_QUARRY_ROAD, MILL_LANE, smoothPath(BURGER_TRACK.points)];
 /** Harrenvale's streets: gate to gate through the square */
 const STREETS: [number, number][][] = [[[-48, 0], [0, 0]], [[0, 0], [0, 48]], [[0, -48], [0, 0]]];
 
@@ -312,6 +314,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
   for (const n of NODE_DEFS) if (n.zone === "kingdom" && n.x !== undefined && n.z !== undefined) keepClear.push([n.x, n.z, 3]);
   for (const n of SEAMS) if (n.zone === "kingdom") keepClear.push([n.x, n.z, 2.6]);
   keepClear.push([MINE_ENTRANCE.x, MINE_ENTRANCE.z, 5]);
+  keepClear.push([BURGER_GATE.x, BURGER_GATE.z, BURGER_PROTECTION.anchor.radius], [WAYFARERS_REST.x, WAYFARERS_REST.z, 6]);
   for (const s of MOB_SPAWNS) if (s[4] === "kingdom") keepClear.push([s[2], s[3], 3.5]);
   for (const c of CACHE_DEFS) if (c.zone === "kingdom") keepClear.push([c.x, c.z, 4]);
   const clearOf = (x: number, z: number, pad = 0) => keepClear.every(([cx, cz, rr]) => Math.hypot(x - cx, z - cz) > rr + pad);
@@ -1323,6 +1326,19 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
   }
 
   // ------------------------------------------------------------ signs and milestones along the roads
+  bunArch(ctx, F(BURGER_GATE.x, BURGER_GATE.z, BURGER_GATE.yaw));
+  const [forkX, forkZ] = BURGER_TRACK.points[0];
+  for (const board of [
+    burgerSign(ctx, F(forkX - 4, forkZ + 3.5, Math.PI), [BURGER_GATE.name, "Burger Land · north"], 3.2),
+    burgerSign(ctx, F(WAYFARERS_REST.x - 4.4, WAYFARERS_REST.z, Math.PI * 0.85), [WAYFARERS_REST.name, "Barley Arch ahead"], 3.6),
+  ]) if (board) root.add(board);
+  bench(ctx, W(WAYFARERS_REST.x - 4.4), WAYFARERS_REST.z + 2.2, Math.PI / 2);
+  for (const dz of [-2, 2]) {
+    const f = F(WAYFARERS_REST.x + 4.1, WAYFARERS_REST.z + dz, dz);
+    box("stone", 1.1, 0.7, 0.85, f, 0, 0.32, 0, 0, 0, 0, 0x999193);
+    box("stone", 0.72, 0.3, 0.55, f, 0, 0.78, 0, 0, 0.25, 0, 0xb0a5a0);
+    col.circle(f.x, f.z, 0.7);
+  }
   root.add(signpost(ctx, W(-150), 4.2, -Math.PI / 2, new THREE.MeshLambertMaterial({ map: signTex("east"), vertexColors: true })));
   root.add(signpost(ctx, W(6.2), 60.4, Math.PI * 0.85, new THREE.MeshLambertMaterial({ map: signTex("north"), vertexColors: true })));
   root.add(signpost(ctx, W(58.6), 152, Math.PI, new THREE.MeshLambertMaterial({ map: signTex("north"), vertexColors: true })));
@@ -1343,7 +1359,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
     col.circle(W(x), z, 0.3);
   }
   // haystacks and a field barn or two
-  for (const [x, z, a] of [[-64, -58, 0.3], [-66, -59.4, 1.4], [30, -88, 0.8], [-128, 8, 0.2]] as const) hay(ctx, W(x), z, a);
+  for (const [x, z, a] of [[-64, -58, 0.3], [-66, -59.4, 1.4], [30, -88, 0.8], [-136, 10, 0.2]] as const) hay(ctx, W(x), z, a);
   cottage(ctx, W(-132), -38, 8, 6, 0.1, { roof: "thatch", seed: 91, chimney: false, h: 3.4 });
   cottage(ctx, W(58), -96, 7, 5.5, -0.5, { roof: "thatch", seed: 92, chimney: true });
 
@@ -1606,12 +1622,16 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
     fortress_road: ["The Fortress Road", "North, under the King's walls"],
     causeway: ["The Causeway", "South, the Mire. The wind brings it."],
     bandits: ["The Old Quarry Road", "Somebody's camp. Somebody's strongbox."],
+    [WAYFARERS_REST.id]: [WAYFARERS_REST.name, WAYFARERS_REST.sub],
+    [BURGER_GATE.id]: [BURGER_GATE.name, BURGER_GATE.sub],
   };
   const regionAt = (wx: number, z: number) => {
     const x = wx - X;
     const rr = Math.hypot(x, z);
     if (rr < 15) return "market";
     if (rr < WALL_R + 1.5) return "harrenvale";
+    const burgerPlace = burgerPlaceAt(x, z);
+    if (burgerPlace) return burgerPlace.id;
     if (z < -118) return "causeway";
     if (Math.hypot(x - MILL.x, z - MILL.z) < 30) return "millcross";
     if (Math.hypot(x - CAMP.x, z - CAMP.z) < 26) return "bandits";

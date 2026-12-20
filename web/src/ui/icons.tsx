@@ -199,6 +199,26 @@ function art(id: string) {
           <circle cx="24" cy="24" r="3" fill="#55595e" />
         </g>
       );
+    case "arm_home_buckler":
+      // oak planks and a boss, not the metal heater shield
+      return (
+        <g {...S}>
+          <circle cx="24" cy="24" r="16" fill="#8a6a42" />
+          <path d="M16 10 V38 M24 8 V40 M32 10 V38" stroke="#5d452a" />
+          <circle cx="24" cy="24" r="5" fill="#6a6e74" />
+          <circle cx="24" cy="24" r="16" fill="none" stroke="#4a3a2a" strokeWidth={2.6} />
+        </g>
+      );
+    case "arm_home_gold_circlet":
+      // a jewelled band, not a full helm
+      return (
+        <g {...S}>
+          <path d="M8 20 C14 30 34 30 40 20 L40 27 C34 36 14 36 8 27 Z" fill="#e3bd4a" />
+          <path d="M24 27 L28 32 L24 38 L20 32 Z" fill="#d63a4a" />
+          <circle cx="14" cy="28" r="2.4" fill="#3f6fd8" />
+          <circle cx="34" cy="28" r="2.4" fill="#3f6fd8" />
+        </g>
+      );
     case "arm_cloth":
       return (
         <g {...S}>

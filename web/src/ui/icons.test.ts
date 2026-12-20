@@ -37,3 +37,10 @@ test("widowsveil is drawn as pale fronds, not a flower", () => {
   const src = readFileSync(new URL("./icons.tsx", import.meta.url), "utf8");
   assert.ok(src.includes('id === "herb_widowsveil"'), "herb_widowsveil has no icon handling (generic flower)");
 });
+
+test("jewelled circlet and oak buckler are not a helm and metal shield", () => {
+  const src = readFileSync(new URL("./icons.tsx", import.meta.url), "utf8");
+  for (const id of ["arm_home_gold_circlet", "arm_home_buckler"]) {
+    assert.ok(src.includes(id), `${id} has no icon handling (generic armour art)`);
+  }
+});

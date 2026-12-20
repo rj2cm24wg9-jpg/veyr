@@ -6132,7 +6132,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       steedCallT -= dt;
       if (steedCallT <= 0) mount();
     }
-    if (riding && (P.dead || online || ZONES[P.zone].indoor)) dismount();
+    // Single Player also has a realm connection. Match the whistle eligibility check.
+    if (riding && (P.dead || !soloSession() || ZONES[P.zone].indoor)) dismount();
     // movement
     // with the view held on a foe you circle it at a walk; Shift still breaks into a run
     const sprintWant = (mag > 0.92 && !lockOn) || heldBinding("sprint");

@@ -22,6 +22,7 @@ npm run build
 npx vite preview --host 127.0.0.1 --port 4173 --strictPort
 # In a separate terminal
 node scripts/perspective-check.mjs --stepped
+node scripts/perspective-check.mjs --mounted
 node scripts/perspective-check.mjs --browser webkit
 npm run mp:build
 node scripts/perspective-realm.mjs

@@ -10,7 +10,8 @@ const url = new URL(realm?.url ?? arg("url", "http://127.0.0.1:4173/"));
 assert.ok(["127.0.0.1", "localhost"].includes(url.hostname));
 url.searchParams.set("bench","1");
 url.searchParams.set("tier","medium");
-const gameplayRun = process.argv.includes("--gameplay");
+const mountedRun = process.argv.includes("--mounted");
+const gameplayRun = mountedRun || process.argv.includes("--gameplay");
 if (gameplayRun || process.argv.includes("--stepped")) {
   for (const key of ["fixed","hold","batchSteps"]) url.searchParams.set(key,"1");
 }
@@ -95,6 +96,38 @@ async function enter(reload = false) {
   await frame(stepped ? 36 : 6);
   console.log("Entered", await V("perspective"));
 }
+async function mounted() {
+  // A local PGlite realm has a connection, just like a shared realm.
+  // Reaching the saddle after the call is the regression this exercises.
+  assert.ok(await V("soloXp", 5));
+  await V("teleport", 6, 24, "over");
+  await V("soloPlace");
+  await V("face", 0, 0.08);
+  await frame(12);
+  await p.keyboard.press("g");
+  await p.waitForFunction(() => {
+    const s = window.__veyr.steed();
+    return s.ready && s.riding;
+  }, null, {timeout:90000});
+  await frame(12);
+  const { eye, atEye } = await V("perspective");
+  assert.ok(atEye);
+  const { y, z } = await V("state");
+  assert.ok(Math.abs(eye[1] - y - (await V("steed")).seat - 0.76) < 0.12);
+  await p.keyboard.down("w");
+  await frame(24);
+  await p.keyboard.up("w");
+  assert.ok((await V("state")).z > z + 0.1);
+  await p.keyboard.press("v");
+  await frame(10);
+  assert.equal((await V("steed")).riding, true);
+  assert.equal((await V("perspective")).visible, true);
+  await p.keyboard.press("g");
+  await frame(8);
+  assert.equal((await V("steed")).riding, false);
+  console.log("PASS mounted eye, movement, switch and dismount");
+}
+
 async function gameplay() {
   const aim = async (x, z, pitch, offset = 1.35) => {
     await V("teleport", x + offset, z);
@@ -193,10 +226,11 @@ try {
   else await p.keyboard.press("v");
   await frame(14);
   assert.equal((await V("perspective")).visible,false);
-  if (gameplayRun) await gameplay();
+  if (mountedRun) await mounted();
+  else if (gameplayRun) await gameplay();
   else await shot("unarmed");
   if (gameplayRun) {
-    await p.keyboard.press("v");
+    if (!mountedRun) await p.keyboard.press("v");
     await frame();
     assert.equal((await V("perspective")).visible,true);
   } else if (phone) {

@@ -26,7 +26,9 @@ test("post keeps the opaque finite-RGB input before bloom and grades to screen",
   assert.match(grade.material.fragmentShader, /sRGBTransferOETF/);
   for (const name of ["gtao", "bloom", "grade"]) (passes.get(name) as Pass).render = () => {};
 
+  assert.equal(grade.uniforms.uSharp.value, 0.35);
   post.setLite(true);
+  assert.equal(grade.uniforms.uSharp.value, 0.2);
   post.setSize(100, 80, 1.5);
   post.render(0);
   const sceneRT = targets[0];
@@ -38,6 +40,7 @@ test("post keeps the opaque finite-RGB input before bloom and grades to screen",
   post.setLite(true);
   assert.equal(disposeCount, 0);
   post.setLite(false);
+  assert.equal(grade.uniforms.uSharp.value, 0.35);
   assert.equal(sceneRT.samples, 4);
   assert.equal(disposeCount, 1);
   assert.equal(input.needsSwap, true);

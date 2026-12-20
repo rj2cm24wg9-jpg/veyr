@@ -1303,3 +1303,103 @@ describe("recipe shape", () => {
     }
   });
 });
+
+// ---------------------------------------------------------------------------
+// 25. Armour value ceilings and the consumable unlock ladder
+// ---------------------------------------------------------------------------
+
+describe("armour value ceilings", () => {
+  it("best tradeable value per slot climbs with tier, named plateaus aside", () => {
+    // The dearest piece in a slot is that slot's price anchor: if a higher
+    // tier's best piece were cheaper than the tier below, crafting or
+    // buying up a tier would read as a downgrade in the shop. Two known
+    // plateaus are pinned by name so a new one cannot slip in quietly:
+    // hands dip at tier 3 (hunter gloves outprice the copper pair) and
+    // shields hold flat across tiers 2-3.
+    const plateau = new Set(["hands:3", "off:3"]);
+    for (const slot of ["head", "chest", "hands", "legs", "feet", "off", "trinket"] as const) {
+      let prevTier = -1;
+      let prevVal = 0;
+      for (let tier = 0; tier <= 7; tier++) {
+        const pieces = Object.values(PLAY_ITEMS).filter(
+          (d) => d.kind === "armour" && d.slot === slot && d.tier === tier && !d.soulbound,
+        );
+        if (pieces.length === 0) continue;
+        const val = Math.max(...pieces.map((d) => d.value));
+        if (prevTier >= 0 && !plateau.has(`${slot}:${tier}`)) {
+          assert.ok(
+            val > prevVal,
+            `${slot} tier ${tier} best value ${val} does not beat tier ${prevTier} (${prevVal})`,
+          );
+        }
+        if (plateau.has(`${slot}:${tier}`)) {
+          assert.ok(val <= prevVal, `${slot}:${tier} is pinned as a plateau but value rose to ${val}`);
+        }
+        prevTier = tier;
+        prevVal = val;
+      }
+      assert.ok(prevTier >= 5, `slot "${slot}" has no high-tier armour`);
+    }
+  });
+
+  it("chest is the dearest slot at every tier that has a full set", () => {
+    for (let tier = 1; tier <= 7; tier++) {
+      const best = (slot: string) =>
+        Math.max(
+          0,
+          ...Object.values(PLAY_ITEMS)
+            .filter((d) => d.kind === "armour" && d.slot === slot && d.tier === tier && !d.soulbound)
+            .map((d) => d.value),
+        );
+      if (best("chest") === 0) continue;
+      for (const slot of ["head", "hands", "legs", "feet"]) {
+        if (best(slot) === 0) continue;
+        assert.ok(
+          best("chest") > best(slot),
+          `tier ${tier} chest ceiling ${best("chest")} does not beat ${slot} (${best(slot)})`,
+        );
+      }
+    }
+  });
+});
+
+describe("consumable unlock ladder", () => {
+  const consumableRecipes = [...RECIPES, ...BASE_RECIPES].filter(
+    (r) => PLAY_ITEMS[r.out].kind === "consumable",
+  );
+
+  it("level-1 food and drink heal at most 65; later unlocks heal at least 65", () => {
+    // The unlock level is the progression gate for healing: nothing a new
+    // character can cook should out-heal the first gated recipes, and a
+    // gated recipe that healed less would never be worth learning. The
+    // rot tonic is the named exception — it is priced and gated as a
+    // cure, not as food (its passive says so).
+    for (const r of consumableRecipes) {
+      const out = PLAY_ITEMS[r.out];
+      const level = r.level ?? 1;
+      if (level === 1) {
+        assert.ok(out.heal <= 65, `level-1 recipe "${r.id}" heals ${out.heal}`);
+      } else if (out.id !== "cons_rot_tonic") {
+        assert.ok(out.heal >= 65, `level-${level} recipe "${r.id}" heals only ${out.heal}`);
+      }
+    }
+  });
+
+  it("the best heal you can cook rises as unlock levels open up", () => {
+    const bestByLevel = (cap: number) =>
+      Math.max(
+        ...consumableRecipes
+          .filter((r) => (r.level ?? 1) <= cap)
+          .map((r) => PLAY_ITEMS[r.out].heal),
+      );
+    const ladder = [1, 4, 8, 10, 14].map(bestByLevel);
+    for (let i = 1; i < ladder.length; i++) {
+      assert.ok(ladder[i] > ladder[i - 1], `best cookable heal stalls at ${ladder[i]}`);
+    }
+    // Nothing gated beyond the last rung: a recipe nobody reaches in the
+    // current campaign is dead data.
+    for (const r of consumableRecipes) {
+      assert.ok((r.level ?? 1) <= 14, `recipe "${r.id}" unlocks at level ${r.level}`);
+    }
+  });
+});

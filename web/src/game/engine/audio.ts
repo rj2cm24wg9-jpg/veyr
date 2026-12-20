@@ -3,6 +3,7 @@ import { Soundtrack, type SoundtrackState } from "../../audio/player";
 import type { Scene } from "../../audio/manifest";
 import { Samples, type SfxId, type PlayOpts } from "../../audio/samples";
 import { BOSS_AUDIO_PROFILES, BOSS_SFX, type BossAudioEvent, type BossSfxId } from "../../audio/bossAudio";
+import type { EliteAudioEvent, EliteSfxId } from "../../audio/eliteAudio";
 import { SpatialAudio } from "../../audio/audio02/spatialAudio";
 import { FootstepDriver, type FootstepInput } from "../../audio/audio02/footsteps";
 import type { Vec3 } from "../../audio/audio02/types";
@@ -78,6 +79,7 @@ export class Audio {
   private gust = 0;
   /** how far the ambience is pulled down under a fight, 0..1 */
   private duck = 0;
+  private eliteUntil = 0;
   /** levels 0..1; ambience follows effects until it is set on its own (AUDIO-02) */
   private volState: VolumeState = { vol: { ...DEFAULT_VOLUMES }, ambienceLinked: true };
   private get vol() {
@@ -119,7 +121,13 @@ export class Audio {
     return 0.62 * this.vol.ambience;
   }
   private levels() {
-    return mixLevels(this.vol, { muted: this.muted, musicMuted: this.musicMuted, duck: this.duck });
+    const l = mixLevels(this.vol, { muted: this.muted, musicMuted: this.musicMuted, duck: this.duck });
+    if (this.eliteUntil) {
+      l.mus *= 0.55;
+      l.rec *= 0.55;
+      l.amb = Math.min(l.amb, this.ambLevel * 0.65);
+    }
+    return l;
   }
   private get musicOn() {
     return this.enabled && !this.muted && !this.musicMuted && this.vol.music > 0;
@@ -497,7 +505,7 @@ export class Audio {
   // ------------------------------------------------------------ cues
   prepareBossAudio() {
     if (!this.enabled || !this.samples) return;
-    for (const id of Object.keys(BOSS_SFX) as BossSfxId[]) this.samples.requestBoss(id);
+    for (const id of Object.keys(BOSS_SFX) as BossSfxId[]) this.samples.requestEncounter(id);
   }
 
   boss(event: BossAudioEvent) {
@@ -505,7 +513,7 @@ export class Audio {
     this.at(event.at, () => {
       const play = (id: BossSfxId, pitch: number = rate) => {
         if (!this.enabled || !this.samples) return false;
-        this.samples.requestBoss(id);
+        this.samples.requestEncounter(id);
         return this.rec1(id, gain, { rate: pitch, spread: 0 });
       };
       switch (event.type) {
@@ -529,6 +537,22 @@ export class Audio {
             this.tone(495 * rate, 0.52, "triangle", 0.25 * gain, { delay: 0.16 });
           }
           break;
+      }
+    });
+  }
+
+  elite(event: EliteAudioEvent) {
+    if (!this.ctx || !this.enabled || this.muted || this.vol.sfx <= 0 || !this.samples) return;
+    const engage = event.type === "engage";
+    const id: EliteSfxId = engage ? "elite_engage" : "elite_defeat";
+    this.at(event.at, () => {
+      this.eliteUntil = Math.max(this.eliteUntil, this.ctx!.currentTime + (engage ? 2.25 : 3));
+      this.musicLevel();
+      this.amb.gain.setTargetAtTime(this.levels().amb, this.ctx!.currentTime, 0.08);
+      this.samples!.requestEncounter(id);
+      if (!this.rec1(id, 0.5, { spread: 0 })) {
+        this.tone(engage ? 147 : 220, 0.22, "triangle", 0.2);
+        this.tone(engage ? 220 : 294, 0.42, "triangle", 0.15, { delay: 0.14 });
       }
     });
   }
@@ -832,6 +856,11 @@ export class Audio {
     const c = this.ctx;
     if (!c) return;
     const t = c.currentTime;
+    const eliteEnded = this.eliteUntil > 0 && t >= this.eliteUntil;
+    if (eliteEnded) {
+      this.eliteUntil = 0;
+      this.musicLevel();
+    }
     // wind comes in gusts; leaves answer it in the forest
     this.gust = 0.55 + 0.3 * Math.sin(t * 0.21) + 0.15 * Math.sin(t * 0.53 + 1.3);
     const grave = o.theme === "waste" || o.theme === "citadel" || o.theme === "grave_king";
@@ -861,9 +890,9 @@ export class Audio {
     this.bed.night.gain.setTargetAtTime(!o.indoor && !grave ? 0.3 * (1 - daylight) * recNight * (1 - 0.7 * skyRain) : 0, t, 1.2);
     // the world steps back while there is fighting, so the blows read clearly
     const duck = Math.min(1, Math.max(0, o.intensity)) * 0.4;
-    if (Math.abs(duck - this.duck) > 0.01) {
+    if (eliteEnded || Math.abs(duck - this.duck) > 0.01) {
       this.duck = duck;
-      this.amb.gain.setTargetAtTime(this.ambLevel * (1 - duck), t, 0.8);
+      this.amb.gain.setTargetAtTime(this.levels().amb, t, 0.8);
     }
     const hall = o.theme === "citadel" || o.theme === "grave_king" || o.theme === "kennel" || o.theme === "boe" ? 0.5 : o.indoor ? 0.38 : o.forest > 0.5 ? 0.2 : 0.14;
     this.wet.gain.setTargetAtTime(hall, t, 0.8);

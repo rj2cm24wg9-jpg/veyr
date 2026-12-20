@@ -1,0 +1,60 @@
+{
+  "audio/sfx/elite_engage_1": {
+    "cue": "engage",
+    "drivePath": "Veyrmarch Master Asset Library / 12 — Music and Soundtracks / 07 Boss and Grave King / fearme31_0.ogg",
+    "driveId": "1fEjyUDvDoV8qG8hm7UuYIePGOzZhK8Tu",
+    "publisher": "https://opengameart.org/content/fear-me",
+    "publisherFile": "https://opengameart.org/sites/default/files/fearme31_0.ogg",
+    "author": "Centurion_of_war",
+    "licence": "CC0-1.0",
+    "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "sourceBytes": 1246558,
+    "sourceSha256": "1ce69398a2519c4632859ca0b4e38efa14f9e407636fc884e6378fe95f095bc6",
+    "verified": "2026-12-20",
+    "settings": "48 kHz stereo; ffmpeg afade in 0.035s and out 0.30s, loudnorm I=-20:TP=-2:LRA=7; Opus target 128 kbps, AAC-LC target 160 kbps faststart",
+    "start": 0.05,
+    "duration": 2.25,
+    "fadeOutStart": 1.92,
+    "bytes": {
+      "opus": 35995,
+      "m4a": 45613
+    },
+    "lufs": {
+      "opus": -18.5,
+      "m4a": -18.7
+    },
+    "sha256": {
+      "opus": "05b6d24adf3792e6467baef170294a63f3f731eddc625e0edd5cdac4c85d4fc4",
+      "m4a": "21a61af2f967d3210057210d52247ef2c0f5d3222465e4e94b7c0bd2dfe418ef"
+    }
+  },
+  "audio/sfx/elite_defeat_1": {
+    "cue": "defeat",
+    "drivePath": "Veyrmarch Master Asset Library / 12 — Music and Soundtracks / 07 Boss and Grave King / fearme31_0.ogg",
+    "driveId": "1fEjyUDvDoV8qG8hm7UuYIePGOzZhK8Tu",
+    "publisher": "https://opengameart.org/content/fear-me",
+    "publisherFile": "https://opengameart.org/sites/default/files/fearme31_0.ogg",
+    "author": "Centurion_of_war",
+    "licence": "CC0-1.0",
+    "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "sourceBytes": 1246558,
+    "sourceSha256": "1ce69398a2519c4632859ca0b4e38efa14f9e407636fc884e6378fe95f095bc6",
+    "verified": "2026-12-20",
+    "settings": "48 kHz stereo; ffmpeg afade in 0.035s and out 0.30s, loudnorm I=-20:TP=-2:LRA=7; Opus target 128 kbps, AAC-LC target 160 kbps faststart",
+    "start": 35.35,
+    "duration": 3,
+    "fadeOutStart": 2.55,
+    "bytes": {
+      "opus": 56541,
+      "m4a": 58957
+    },
+    "lufs": {
+      "opus": -19.7,
+      "m4a": -19.9
+    },
+    "sha256": {
+      "opus": "4b17d4a55f024c0ed4ebd12d1fe49dd471277275479c46427a9211394b0c02b6",
+      "m4a": "e299bbc0602949b181c5997ec4e8d6380b242c9b8c570ff239c4ef27db6def2a"
+    }
+  }
+}

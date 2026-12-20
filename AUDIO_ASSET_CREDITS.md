@@ -113,6 +113,12 @@ Every file here is **CC0 1.0**; the licence field of each pack's OpenGameArt pag
 | `audio/sfx/boss_death_1` | `body-fall.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
 | `audio/sfx/boss_victory_1` | Victory Fanfare (`fanfare1.mp3`) | ARoachIFoundOnMyPillow | [CC0 1.0](https://opengameart.org/content/victory-fanfare) |
 
+## Elite encounter stingers
+
+| Delivery stems | Author and recording | Publisher licence | Modifications |
+| --- | --- | --- | --- |
+| `audio/sfx/elite_engage_1`, `audio/sfx/elite_defeat_1` | Centurion_of_war, “Fear Me” | [CC0 1.0](https://opengameart.org/content/fear-me) | Two short excerpts, fades, loudness normalization, Opus and AAC delivery. |
+
 ## Sources considered and not used in this batch
 
 | Source | Why not |

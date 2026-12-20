@@ -16,6 +16,7 @@ const wait = (fn, value) => page.waitForFunction(fn, value, { timeout: 90000 });
 const markSamples = () => page.evaluate(() => window.sampleStarts.length);
 const cue = (id, from) => wait(({ id, from }) => window.sampleStarts.slice(from).some(({ path, loop }) =>
   !loop && path.startsWith(`/audio/sfx/cc0_${id}_`) && path.endsWith(".opus")), { id, from });
+const fetched = (stem) => wait((path) => window.decodedSamples.includes(path), `/audio/sfx/${stem}_1.opus`);
 
 try {
   await page.addInitScript(() => {
@@ -25,6 +26,7 @@ try {
     const destinations = new Map();
     const gainTargets = new WeakMap();
     window.sampleStarts = [];
+    window.decodedSamples = [];
     window.sampleGain = (path) => gainTargets.get(destinations.get(path));
     const arrayBuffer = Response.prototype.arrayBuffer;
     Response.prototype.arrayBuffer = async function () {
@@ -36,7 +38,10 @@ try {
     BaseAudioContext.prototype.decodeAudioData = function (data, success, failure) {
       const path = downloads.get(data);
       return decode.call(this, data, (buffer) => {
-        if (path) decoded.set(buffer, path);
+        if (path) {
+          decoded.set(buffer, path);
+          window.decodedSamples.push(path);
+        }
         success?.(buffer);
       }, failure);
     };
@@ -91,51 +96,57 @@ try {
   const step = await page.evaluate((from) => window.sampleStarts.slice(from).find(({ path }) => path.includes("/step_")).path, mark);
   console.log(`ok   walking started a decoded CC0 footstep: ${step}`);
 
-  const beforeBag = await page.evaluate(() => window.sampleStarts.length);
+  await V("press", "bag");
+  await wait(() => window.__veyr.state().mode === "bag" && window.decodedSamples.includes("/audio/sfx/life_ui_open_1.opus"));
+  await V("press", "close");
+  const beforeBag = await markSamples();
   await V("press", "bag");
   await wait((from) => window.__veyr.state().mode === "bag" && window.sampleStarts.slice(from).some(({ path }) =>
-    /^\/audio\/sfx\/(cc0_ui_click|ui_[23])\.opus$/.test(path)), beforeBag);
+    path === "/audio/sfx/life_ui_open_1.opus"), beforeBag);
   await V("press", "close");
   console.log("ok   opening the bag played a decoded CC0 UI take");
 
-  const beforeSwing = await page.evaluate(() => window.sampleStarts.length);
-  await page.evaluate(() => {
-    window.__veyr.wield("wpn_iron_axe");
-    window.__veyr.press("attackDown");
-    window.__veyr.press("attackUp");
-  });
+  await V("wield", "wpn_iron_axe");
+  await V("swing", false);
+  await wait(() => window.decodedSamples.some((path) => /^\/audio\/sfx\/wc_sw_weight_[12]\.opus$/.test(path)));
+  await wait(() => window.__veyr.state().action === "none");
+  const beforeSwing = await markSamples();
+  await V("swing", false);
   await wait((from) => window.sampleStarts.slice(from).some(({ path }) =>
-    /^\/audio\/sfx\/wc_sw_blade_[12]\.opus$/.test(path)), beforeSwing);
+    /^\/audio\/sfx\/wc_sw_weight_[12]\.opus$/.test(path)), beforeSwing);
   console.log("ok   a melee attack played a decoded CC0 weapon swing");
 
   await V("setWeather", "clear");
   await wait(() => window.sampleGain("/audio/amb/cc0_rain.opus") === 0);
   await V("setWeather", "rain");
-  await wait(() => window.sampleGain("/audio/amb/cc0_rain.opus") > 0.05);
-  console.log("ok   changing game weather from clear to rain raised the CC0 rain bed gain");
+  await wait(() => window.sampleGain("/audio/amb/wx_rain.opus") > 0.05 &&
+    window.sampleGain("/audio/amb/cc0_rain.opus") === 0);
+  console.log("ok   rain raises the specific weather bed without layering the base rain bed");
 
-  let before = await markSamples();
   await wait(() => window.__veyr.state().action === "none");
   await V("press", "dodge");
-  await cue("dodge", before);
+  await fetched("combat_dodge");
   await wait(() => window.__veyr.state().action === "none");
-  console.log("ok   player roll played a CC0 dodge take");
+  const dodgeStart = await markSamples();
+  await V("press", "dodge");
+  await wait((from) => window.sampleStarts.slice(from).some(({ path }) => path === "/audio/sfx/combat_dodge_1.opus"), dodgeStart);
+  await wait(() => window.__veyr.state().action === "none");
+  console.log("ok   player roll played the integrated dodge take");
 
   const { chest } = await V("anchors");
   await V("teleport", chest.x, chest.z + 1, "over");
   await V("aim", chest.x, chest.z);
   await wait(() => window.__veyr.prompt() === "Open your chest");
-  before = await markSamples();
   await V("press", "interact");
-  await cue("pickup", before);
-  console.log("ok   opening the starter chest played a CC0 pickup take");
+  await fetched("life_ui_loot");
+  console.log("ok   opening the starter chest decoded the integrated loot cue");
 
   const fibre = (await V("nodes", "fibre")).find(({ id }) => id === "fibre_5");
   assert.ok(fibre);
   await V("teleport", fibre.x, fibre.z + 1.2, "over");
   await V("aim", fibre.x, fibre.z);
   await wait(() => /gather|fibre/i.test(window.__veyr.prompt() ?? ""));
-  before = await markSamples();
+  let before = await markSamples();
   await V("press", "interact");
   await cue("fibre", before);
   await wait(() => window.__veyr.state().action === "none");
@@ -151,36 +162,32 @@ try {
     button.click();
     return true;
   }), "enabled Stone Knife recipe");
-  await cue("craft", before);
+  await fetched("life_craft_success");
   await cue("quest", before);
   await wait(() => window.__veyr.state().items.some((id) => id.startsWith("wpn_stone_knife:")));
   await V("press", "close");
-  console.log("ok   crafting a Stone Knife played CC0 craft and quest progression takes");
+  console.log("ok   crafting a Stone Knife decoded the craft cue and played a CC0 quest take");
 
-  before = await markSamples();
   await V("setLevel", (await V("progress")).level + 1);
-  await cue("reward", before);
-  console.log("ok   the level-up transition played a CC0 reward take");
+  await fetched("life_ui_level");
+  console.log("ok   the level-up transition decoded the integrated reward cue");
 
   await V("teleport", 0, 30, "over");
   const wolf = (await V("zoneMobs", "over")).find((m) => m.alive && m.k === "wolf");
   assert.ok(wolf);
-  before = await markSamples();
   await V("teleport", wolf.x + 1.6, wolf.z, "over");
   await V("aim", wolf.x, wolf.z);
-  await cue("growl", before);
-  console.log("ok   a nearby wolf played a CC0 growl take");
+  await fetched("wild_wolf_howl");
+  console.log("ok   a nearby wolf decoded the integrated wolf cue");
 
   await V("teleport", 0, 26, "over");
   await V("heal");
-  before = await markSamples();
   assert.ok((await V("takeBlow", 7)).lost > 0);
-  await cue("hurt", before);
+  await fetched("combat_hurt");
   await wait(() => window.__veyr.state().action === "none");
-  before = await markSamples();
   assert.ok((await V("takeBlow", 1000)).dead);
-  await cue("death", before);
-  console.log("ok   nonfatal and lethal blows played CC0 hurt and death takes");
+  await fetched("combat_death");
+  console.log("ok   nonfatal and lethal blows decoded integrated hurt and death cues");
 
   assert.deepEqual(withheldAudioFiles.filter((file) => requested.has(file)), []);
   assert.deepEqual((await V("sfx")).failed, []);

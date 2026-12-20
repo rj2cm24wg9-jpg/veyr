@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { tag } from "./tag";
+import { tag } from "./tag.ts";
 
 /**
  * One pooled particle system per blend mode, each a single draw call.
@@ -17,7 +17,9 @@ export class Particles {
   private siz: Float32Array;
   private geo: THREE.BufferGeometry;
 
-  constructor(private cap: number, additive: boolean, scaleUniform: { value: number }) {
+  private cap: number;
+  constructor(cap: number, additive: boolean, scaleUniform: { value: number }) {
+    this.cap = cap;
     this.pos = new Float32Array(cap * 3);
     this.col = new Float32Array(cap * 4);
     this.siz = new Float32Array(cap);

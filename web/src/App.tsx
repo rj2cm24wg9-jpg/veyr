@@ -1388,7 +1388,7 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
                   <h3>{t.name}</h3>
                   <small>{t.sub}</small>
                   {t.list.map((d) => (
-                    <button key={d.id} className={`vm-talent ${d.rank > 0 ? "has" : ""}`} disabled={tal.free <= 0 || d.rank >= d.max} aria-label={d.rank >= d.max ? `${d.name}, rank ${d.rank} of ${d.max}, maxed` : tal.free <= 0 ? `Learn ${d.name}, rank ${d.rank} of ${d.max}, no points to spend` : `Learn ${d.name}, rank ${d.rank} of ${d.max}`} onClick={() => api.learn(d.id)}>
+                    <button key={d.id} className={`vm-talent ${d.rank > 0 ? "has" : ""}`} disabled={tal.free <= 0 || d.rank >= d.max} aria-label={d.rank >= d.max ? `${d.name}, rank ${d.rank} of ${d.max}, maxed` : tal.free <= 0 ? `${d.rank > 0 ? "Raise" : "Learn"} ${d.name}, rank ${d.rank} of ${d.max}, no points to spend` : `${d.rank > 0 ? "Raise" : "Learn"} ${d.name}, rank ${d.rank} of ${d.max}`} onClick={() => api.learn(d.id)}>
                       <b>
                         {d.name}
                         <em>{d.rank}/{d.max}</em>

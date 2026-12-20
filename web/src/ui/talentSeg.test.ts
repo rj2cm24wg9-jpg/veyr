@@ -9,7 +9,7 @@ test("technique and talent buttons announce focus state and learn action", () =>
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.ok(src.includes("aria-pressed={t.focused}"), "technique focus state not announced");
   assert.ok(src.includes(": `${t.focused ? \"Take\" : \"Put\"} ${t.name} ${t.focused ? \"out of\" : \"in\"} focus`}"), "technique label does not name action");
-  assert.ok(src.includes(": `Learn ${d.name}, rank ${d.rank} of ${d.max}`}"), "talent label does not name learn action and rank");
+  assert.ok(src.includes(': `${d.rank > 0 ? "Raise" : "Learn"} ${d.name}, rank ${d.rank} of ${d.max}`}'), "talent label does not name learn action and rank");
 });
 
 // The talents tab hard-coded "up to 25" while data/talents.ts owns
@@ -25,7 +25,7 @@ test("talents tab derives the level cap from TALENT_LEVEL_CAP", () => {
 test("talent button label matches disabled state", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.ok(src.includes('d.rank >= d.max ? `${d.name}, rank ${d.rank} of ${d.max}, maxed`'), "maxed talent still announces Learn");
-  assert.ok(src.includes('tal.free <= 0 ? `Learn ${d.name}, rank ${d.rank} of ${d.max}, no points to spend`'), "talent with no points does not say so");
+  assert.ok(src.includes('tal.free <= 0 ? `${d.rank > 0 ? "Raise" : "Learn"} ${d.name}, rank ${d.rank} of ${d.max}, no points to spend`'), "talent with no points does not say so");
 });
 
 // A closed technique, or one blocked by full focus slots, still
@@ -34,4 +34,18 @@ test("technique button label matches disabled state", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.ok(src.includes('!t.open ? `${t.name}, closed. Needs: ${t.needs}`'), "closed technique still announces Put in focus");
   assert.ok(src.includes('dis.used >= dis.slots ? `Put ${t.name} in focus, every slot is full`'), "slot-blocked technique does not say slots are full");
+});
+
+// A talent already at rank 1+ still announced "Learn X" — you can't
+// learn what you know; spending the point raises its rank.
+test("talent button verb matches whether the talent is known", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(
+    src.includes('`${d.rank > 0 ? "Raise" : "Learn"} ${d.name}, rank ${d.rank} of ${d.max}, no points to spend`'),
+    "no-points talent verb does not match known state",
+  );
+  assert.ok(
+    src.includes(': `${d.rank > 0 ? "Raise" : "Learn"} ${d.name}, rank ${d.rank} of ${d.max}`'),
+    "talent verb does not match known state",
+  );
 });

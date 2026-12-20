@@ -681,12 +681,13 @@ function Crowns({ n, size = 20, big = false, iconFirst = false }: { n: number; s
 export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
   const [toast, setToast] = useState("");
   const [title, setTitle] = useState<{ a: string; b: string; at: number; boss: boolean } | null>(null);
+  const { toast: toastText, toastId } = hud;
   useEffect(() => {
-    if (!hud.toast) return;
-    setToast(hud.toast);
+    if (!toastText) return;
+    setToast(toastText);
     const t = setTimeout(() => setToast(""), 3200);
     return () => clearTimeout(t);
-  }, [hud.toastId, hud.toast]);
+  }, [toastId, toastText]);
   useEffect(() => {
     if (!hud.placeAt) return;
     setTitle({ a: hud.place, b: hud.placeSub, at: hud.placeAt, boss: hud.placeBoss });
@@ -829,7 +830,7 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
         </div>
       )}
       {toast && showControls && (
-        <div className={building ? "vm-toast vm-build-toast" : "vm-toast"} key={hud.toastId} role="status">
+        <div className={building ? "vm-toast vm-build-toast" : "vm-toast"} key={toastId} role="status">
           {toast}
         </div>
       )}

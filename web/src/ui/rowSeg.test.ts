@@ -48,7 +48,7 @@ test("labelled readouts carry a role so the label is announced", () => {
 test("toast and hint tip are live regions", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.ok(src.includes('<div className="vm-tip" key={tip.at} role="status">'), "hint tip is not announced");
-  assert.ok(src.includes('key={hud.toastId} role="status">'), "toast is not announced");
+  assert.ok(src.includes('key={toastId} role="status">'), "toast is not announced");
 });
 
 test("banner is a live region like toast, tip and place title", () => {
@@ -231,4 +231,13 @@ test("play resolves stamina and ember fields once", () => {
   assert.ok(src.includes("const { hp, maxHp, stam, maxStam, ember, mana, maxMana } = hud;"), "play does not destructure vitals once");
   assert.ok(src.includes('<Bar v={stam} max={maxStam} kind="stam"'), "stamina bar does not read the shared consts");
   assert.ok(src.includes('{ember && <Bar v={mana} max={maxMana} kind="mana"'), "ember bar does not read the shared consts");
+});
+
+// Play's toast effect walked hud.toast three times (guard, set,
+// deps) and hud.toastId twice (deps, render key); one destructure.
+test("play resolves toast text and id once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.equal(src.split("hud.toast").length - 1, 0, "play still walks hud.toast");
+  assert.ok(src.includes("const { toast: toastText, toastId } = hud;"), "toast fields not destructured once");
+  assert.ok(src.includes("}, [toastId, toastText]);"), "toast effect deps do not read the shared consts");
 });

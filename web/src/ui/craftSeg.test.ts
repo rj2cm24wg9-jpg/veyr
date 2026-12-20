@@ -13,3 +13,12 @@ test("craft and station-upgrade buttons name recipe, station and cost", () => {
   assert.ok(src.includes("${c.stationLock ? `. ${c.stationLock}` : \"\"}"), "craft label does not announce station lock");
   assert.ok(src.includes("aria-label={`Upgrade ${station.name} to Tier 2: ${station.cost}`}"), "upgrade label does not name station and cost");
 });
+
+test("station names stay keyed by the Station union, not widened", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  // STATION_NAMES is Record<Station, string>; aliasing it to
+  // Record<string, string> lets a typo'd station id render undefined
+  // instead of failing typecheck.
+  assert.ok(!src.includes("STATION_NAME: Record<string, string>"), "station name map widened to Record<string, string>");
+  assert.ok(src.includes("STATION_NAMES[hud.station]"), "craft tab does not read station name from the typed map");
+});

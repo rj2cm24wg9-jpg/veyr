@@ -1,7 +1,7 @@
 import { codes, keyLabel } from "./game/bindings";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { STATION_NAMES } from "./game/data/zones";
+import { STATION_NAMES, type Station } from "./game/data/zones";
 import { RARITY_COLOR, SET_BONUS, type Kind, type Rarity, type Slot } from "./game/data/items";
 import type { GameApi, Hud, Look, Quality } from "./game/Game";
 import { LOAD_LIMIT } from "./game/rules";
@@ -34,8 +34,6 @@ const SKINS = SKIN_HEX.map(cssHex);
 const HAIRS = HAIR_HEX.map(cssHex);
 const COATS = COAT_HEX.map(cssHex);
 const STYLES = HAIR_STYLES.map((s) => (s === "bald" ? "Shaved" : s[0].toUpperCase() + s.slice(1)));
-
-const STATION_NAME: Record<string, string> = STATION_NAMES;
 
 function fmtTime(s: number) {
   const m = Math.floor(s / 60);
@@ -935,7 +933,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
               <Glyph name="bag" size={18} /><span className="vm-tab-label">Backpack</span>
             </button>
             <button className={tab === "craft" ? "on" : ""} aria-pressed={tab === "craft"} onClick={() => setTab("craft")}>
-              <CraftGlyph size={18} /><span className="vm-tab-label">Craft {hud.station !== "hand" && <em>· {STATION_NAME[hud.station]}</em>}</span>
+              <CraftGlyph size={18} /><span className="vm-tab-label">Craft {hud.station !== "hand" && <em>· {STATION_NAMES[hud.station]}</em>}</span>
             </button>
             <button className={tab === "gear" ? "on" : ""} aria-pressed={tab === "gear"} onClick={() => setTab("gear")}>
               <Glyph name="shield" size={18} /><span className="vm-tab-label">Equipment</span>
@@ -1097,7 +1095,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                 <div className="vm-craft-text">
                   <b>{c.name}</b>
                   <span>{c.have}</span>
-                  <em className={c.can ? "" : "need"}>{c.stationNeed ?? STATION_NAME[c.station]}</em>
+                  <em className={c.can ? "" : "need"}>{c.stationNeed ?? STATION_NAMES[c.station as Station] ?? c.station}</em>
                   {(c.stationLock || c.locked) && <em className="need">{c.stationLock ?? `Unlocks at level ${c.level}`}</em>}
                 </div>
                 {!c.locked && <button className="vm-mbtn small primary" disabled={!c.ok} aria-label={`Craft ${c.name}: ${c.have}${c.stationLock ? `. ${c.stationLock}` : ""}`} onClick={() => api.craft(c.id)}>

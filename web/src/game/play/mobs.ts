@@ -28,6 +28,7 @@ import { HABITATS, PROFILES, WILD_LIMITS, cadence, isWild, type Species } from "
 import { bolt, danger, fight, isCalm, makeBrain, readWildSnap, settle, sightIn, think, wildSnap, type Brain, type Senses, type Threat } from "../systems/wildlife/brain";
 import { place, respawnDelay, unseen, type Ground } from "../systems/wildlife/habitat";
 import { HARVEST } from "../systems/wildlife/species";
+import { CART_HALL_WOLF_PROPOSAL, selectCartHallWolfAttack } from "./cartHallWolfRules";
 
 /**
  * Enemies. Every attack has a tell (a pose, a ground shape and a sound), an active window,
@@ -109,6 +110,9 @@ const QUADS: ReadonlySet<MobKind> = new Set<MobKind>(["wolf", "deer", "hound", "
 const A = (o: Partial<Attack> & Pick<Attack, "name" | "range" | "tell" | "dmg">): Attack => ({
   active: 0.25, recover: 0.6, shape: 1, size: 2.4, half: 0.6, lunge: 0, knock: 1.2, cooldown: 1.2, tellPose: "windup", hitPose: "light1", ...o,
 });
+
+const blackwolfPounce = A({ name: "pounce", range: 5.2, min: 2.4, tell: 0.55, active: 0.38, recover: 0.8, shape: 2, size: 5.4, width: 0.9, dmg: 17, lunge: 12, knock: 2, cooldown: 2.2, tellPose: "crouch", hitPose: "pounce", body: true });
+const cartHallWolfPhaseTwoPounce = { ...blackwolfPounce, ...CART_HALL_WOLF_PROPOSAL.pounce };
 
 export const MOBS: Record<MobKind, Cfg> = {
   wolf: {
@@ -205,9 +209,10 @@ export const MOBS: Record<MobKind, Cfg> = {
     hp: 80, speed: 2.4, run: 6.8, aggro: 15, leash: 40, radius: 0.7, height: 1.4, fireWeak: 1.2, strafe: true, mix: true, family: "hound", mass: 0.8, cry: "growl", xp: "blackwolf",
     loot: MOB_LOOT.blackwolf,
     attacks: [
-      A({ name: "pounce", range: 5.2, min: 2.4, tell: 0.55, active: 0.38, recover: 0.8, shape: 2, size: 5.4, width: 0.9, dmg: 17, lunge: 12, knock: 2, cooldown: 2.2, tellPose: "crouch", hitPose: "pounce", body: true }),
+      blackwolfPounce,
       A({ name: "bite", range: 1.9, tell: 0.42, active: 0.18, recover: 0.55, shape: 1, size: 2.2, half: 0.55, dmg: 15, lunge: 3, tellPose: "crouch", hitPose: "bite", cooldown: 1.0 }),
       A({ name: "rend", range: 2.2, tell: 0.6, active: 0.25, recover: 0.8, shape: 1, size: 2.6, half: 1.0, dmg: 18, lunge: 4, knock: 1.8, tellPose: "crouch", hitPose: "bite", cooldown: 1.6 }),
+      cartHallWolfPhaseTwoPounce,
     ],
   },
   kennel_hound: {
@@ -1868,8 +1873,9 @@ export class Mob {
           env.floater("…", this.x, this.y + cfg.height + 0.6, this.z, "info");
           break;
         }
-        const eligible = cfg.attacks.filter((a) => d <= a.range && d >= (a.min ?? 0) && (this.kind !== "horse" || a.name !== "charge" || d > 4));
+        const eligible = cfg.attacks.filter((a) => a !== cartHallWolfPhaseTwoPounce && d <= a.range && d >= (a.min ?? 0) && (this.kind !== "horse" || a.name !== "charge" || d > 4));
         let atk: Attack | null = pickAttack(eligible, !!cfg.mix, this.lastAtk, rng);
+        if (this.kind === "blackwolf") atk = selectCartHallWolfAttack(atk, cartHallWolfPhaseTwoPounce, this.key, this.hp, this.max);
         this.waitT -= dt;
         // melee foes take turns: the profile says how many may wind up on one target at a time
         const gate = attackGate({ state: this.state, hasTarget: sameZone, cd: this.cd, busy: cfg.keep ? 0 : this.busyOn(p), keeper: !!cfg.keep, maxAttackers: this.ai.maxAttackers, roll: rng() });

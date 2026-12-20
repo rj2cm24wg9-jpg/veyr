@@ -1188,28 +1188,33 @@ function Shop({ api, hud }: { api: GameApi; hud: Hud }) {
           {tab === "buy"
             ? sh.stock.length === 0
               ? <p className="vm-sub">Nothing for sale here.</p>
-              : sh.stock.map((it) => (
+              : sh.stock.map((it) => {
+                const price = countLabel(it.price, "crown");
+                return (
                 <div key={it.id} className={`vm-craft ${it.ok ? "ok" : ""}`}>
                   <ItemIcon id={it.id} size={40} />
                   <div className="vm-craft-text">
                     <b>{it.name}</b>
-                    <span>{countLabel(it.price, "crown")}</span>
+                    <span>{price}</span>
                   </div>
-                  <button className="vm-mbtn small primary" disabled={!it.ok} aria-label={`Buy ${it.name} for ${countLabel(it.price, "crown")}${it.price > hud.crowns ? ", not enough crowns" : ""}`} onClick={() => api.buy(it.id, 1)}>
+                  <button className="vm-mbtn small primary" disabled={!it.ok} aria-label={`Buy ${it.name} for ${price}${it.price > hud.crowns ? ", not enough crowns" : ""}`} onClick={() => api.buy(it.id, 1)}>
                     Buy
                   </button>
                 </div>
-              ))
+                );
+              })
             : sh.sell.length === 0
               ? <p className="vm-sub">Nothing they want. Equipped and soulbound things stay with you.</p>
-              : sh.sell.map((it) => (
+              : sh.sell.map((it) => {
+                  const price = countLabel(it.price, "crown");
+                  return (
                   <div key={it.uid} className="vm-craft ok">
                     <ItemIcon id={it.id} size={40} />
                     <div className="vm-craft-text">
                       <b>{it.name}{it.count > 1 ? ` ×${it.count}` : ""}</b>
-                      <span>{countLabel(it.price, "crown")} each</span>
+                      <span>{price} each</span>
                     </div>
-                    <button className="vm-mbtn small" aria-label={`Sell one ${it.name} for ${countLabel(it.price, "crown")}`} onClick={() => api.sell(it.uid, 1)}>
+                    <button className="vm-mbtn small" aria-label={`Sell one ${it.name} for ${price}`} onClick={() => api.sell(it.uid, 1)}>
                       Sell
                     </button>
                     {it.count > 1 && (
@@ -1218,7 +1223,8 @@ function Shop({ api, hud }: { api: GameApi; hud: Hud }) {
                       </button>
                     )}
                   </div>
-                ))}
+                  );
+                })}
         </div>
       </div>
     </div>
@@ -1408,8 +1414,11 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
                 <div key={t.id} className="vm-tree">
                   <h3>{t.name}</h3>
                   <small>{t.sub}</small>
-                  {t.list.map((d) => (
-                    <button key={d.id} className={`vm-talent ${d.rank > 0 ? "has" : ""}`} disabled={tal.free <= 0 || d.rank >= d.max} aria-label={d.rank >= d.max ? `${d.name}, rank ${d.rank} of ${d.max}, maxed` : tal.free <= 0 ? `${d.rank > 0 ? "Raise" : "Learn"} ${d.name}, rank ${d.rank} of ${d.max}, no points to spend` : `${d.rank > 0 ? "Raise" : "Learn"} ${d.name}, rank ${d.rank} of ${d.max}`} onClick={() => api.learn(d.id)}>
+                  {t.list.map((d) => {
+                    const rank = `${d.name}, rank ${d.rank} of ${d.max}`;
+                    const verb = d.rank > 0 ? "Raise" : "Learn";
+                    return (
+                    <button key={d.id} className={`vm-talent ${d.rank > 0 ? "has" : ""}`} disabled={tal.free <= 0 || d.rank >= d.max} aria-label={d.rank >= d.max ? `${rank}, maxed` : tal.free <= 0 ? `${verb} ${rank}, no points to spend` : `${verb} ${rank}`} onClick={() => api.learn(d.id)}>
                       <b>
                         {d.name}
                         <em>{d.rank}/{d.max}</em>
@@ -1417,7 +1426,8 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
                       <span>{d.text}</span>
                       {d.next && tal.free > 0 && <small>Next: {d.next}</small>}
                     </button>
-                  ))}
+                    );
+                  })}
                 </div>
               ))}
             </div>

@@ -35,17 +35,19 @@ const shot = async (name) => {
   writeFileSync(join(out, `${label}-${name}.png`), Buffer.from(data, "base64"));
 };
 
-async function near(key, distance) {
+async function near(key, distance, yaw = 0) {
   const { x, z } = await foe(key);
-  assert.equal(await blocked(x, z - distance), false, `clear position by ${key} at ${x},${z - distance}`);
-  await V("teleport", x, z - distance, "keep");
-  await V("face", 0, 0.65, 0);
+  const px = x - Math.sin(yaw) * distance;
+  const pz = z - Math.cos(yaw) * distance;
+  assert.equal(await blocked(px, pz), false, `clear position by ${key} at ${px},${pz}`);
+  await V("teleport", px, pz, "keep");
+  await V("face", yaw, 0.65, yaw);
 }
 
-async function tell(long) {
+async function tell(long, yaw = 0) {
   for (let cast = 0; cast < 4; cast++) {
     if (["tell", "active"].includes((await foe("kk2")).st)) await step(115);
-    await near("kk2", 3.42);
+    await near("kk2", 3.42, yaw);
     for (let i = 0; i < 160 && (await foe("kk2")).st !== "tell"; i++) await step(3);
     assert.equal((await foe("kk2")).st, "tell");
     await step(28);
@@ -76,10 +78,6 @@ async function guard(frames) {
 
 async function defenses() {
   await V("heal");
-  await V("camDistance", 6.5);
-  await V("face", 0, 0.8, 0);
-  await step(3);
-  await shot("anvil-drop-pulled-back");
   const hp = (await state()).hp;
   await near("kk2", 1.2);
   await V("god", false);
@@ -116,7 +114,21 @@ async function defenses() {
   assert.equal((await state()).hp, dodgeHp);
   assert.notEqual((await foe("kk2")).st, "tell", "the strike resolved during the dodge");
   await V("god", true);
+  for (let i = 0; i < 24 && (await state()).action === "dodge"; i++) await step(3);
+  assert.equal((await state()).action, "none", "dodge finished before leaving the combat setup");
   console.log(`${label}: gap, parry and dodge took 0; block took ${damage}`);
+}
+
+async function captureWarning() {
+  await tell(true, -Math.PI / 2);
+  const { x, z } = await foe("kk2");
+  assert.equal(await blocked(x + 2.1, z + 2.4), false, "clear camera position inside the armoury");
+  await V("camDistance", 5.3);
+  await V("face", Math.atan2(-0.55, -2.4), 0.8);
+  await V("teleport", x + 2.1, z + 2.4, "keep");
+  await step(10);
+  assert.equal((await foe("kk2")).st, "tell", "captured the locked Anvil Drop warning");
+  await shot("anvil-drop-pulled-back");
 }
 
 const count = (items, id) => items.reduce((sum, stack) => {
@@ -160,7 +172,10 @@ try {
   const wounded = await foe("kk2");
   assert.ok(wounded.alive && wounded.hp <= 130, `kk2 reached phase threshold: ${wounded.hp}`);
   await tell(!baseline);
-  if (!baseline) await defenses();
+  if (!baseline) {
+    await defenses();
+    await captureWarning();
+  }
   const sideLoot = await claim("kk2");
   assert.equal((await foe("kk1")).alive, true);
   assert.match(String(await V("setWorldFlag", "armoury")), /^refused:/, "kk2 does not satisfy the server gate");

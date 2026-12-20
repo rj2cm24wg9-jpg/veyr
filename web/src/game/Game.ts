@@ -47,6 +47,7 @@ import { armourCode, armourLook } from "./play/gear";
 import { Beam, DecalPool, Flashes, Trail } from "./engine/fx";
 import { evictUnusedModels, loadModel, ModelActor, modelsLoading, poseAdventurer, setModelRenderer } from "./engine/models";
 import { setLowTierModels } from "./engine/lowTier";
+import { batchStarterProp } from "./engine/staticProps";
 import { meshy19Url } from "./engine/meshy19";
 import { toolkitUrl } from "./engine/toolkit";
 import { resolveWeapons01Held, weapons01Url } from "./engine/weapons01";
@@ -2627,6 +2628,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (!zb || findMeshes.has(f.id)) return findMeshes.get(f.id);
     const { x, z } = findSpot(f);
     const root = tag(new THREE.Group(), "prop");
+    root.name = `find:${f.id}`;
     root.position.set(x, zb.groundAt(x, z), z);
     root.rotation.y = (x * 7.3 + z * 3.1) % 6.28;
     let lid: THREE.Object3D | undefined;
@@ -2641,14 +2643,17 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       top.rotation.y = Math.PI / 2;
       top.position.set(0, 0, 0.29);
       pivot.add(top);
+      const fittings: THREE.Mesh[] = [];
       for (const bx of [-0.3, 0.3]) {
         const band = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.52, 0.6), findMat.brass);
         band.position.set(bx, 0.25, 0);
         root.add(band);
+        fittings.push(band);
       }
       const lock = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, 0.05), findMat.brass);
       lock.position.set(0, 0.4, 0.3);
       root.add(box, pivot, lock);
+      batchStarterProp(root, [...fittings, lock], quality, W02 && f.zone === "over");
       lid = pivot;
       glow = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffd98a, transparent: true, opacity: 0.9, depthWrite: false }));
       glow.position.y = 1.0;
@@ -2657,6 +2662,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const ore = new THREE.MeshStandardMaterial({ color: 0xc8843a, roughness: 0.4, metalness: 0.7, emissive: 0x5a2c08, emissiveIntensity: 0.5 });
       const wall = new THREE.Group();
       wall.name = "wall";
+      const rocks: THREE.Mesh[] = [];
+      const orePieces: THREE.Mesh[] = [];
       for (let i = 0; i < 9; i++) {
         const a = (i * 2.4) % 6.28;
         const rr = i < 3 ? 0.35 : 1.0;
@@ -2665,11 +2672,15 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         rock.position.set(Math.cos(a) * rr, i < 3 ? 1.1 + i * 0.25 : 0.45, Math.sin(a) * rr);
         rock.rotation.set(i, i * 2, i * 3);
         wall.add(rock);
+        rocks.push(rock);
         const nug = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), ore);
         nug.position.copy(rock.position).multiplyScalar(1.25);
         nug.position.y = rock.position.y + 0.15;
         wall.add(nug);
+        orePieces.push(nug);
       }
+      batchStarterProp(wall, rocks, quality, W02 && f.zone === "over");
+      batchStarterProp(wall, orePieces, quality, W02 && f.zone === "over");
       const rubble = new THREE.Mesh(new THREE.DodecahedronGeometry(0.5, 0), findMat.stone);
       rubble.scale.set(2.4, 0.3, 2.4);
       rubble.position.y = 0.08;
@@ -2684,6 +2695,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       foot.scale.set(1.2, 0.4, 0.9);
       foot.position.y = 0.12;
       root.add(slab, foot);
+      batchStarterProp(root, [slab, foot], quality, W02 && f.zone === "over");
       glow = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.035, 6, 14), new THREE.MeshBasicMaterial({ color: f.kind === "grave" ? 0xd8ffb0 : 0x8fd8ff, transparent: true, opacity: 0.9, depthWrite: false }));
       glow.position.set(0, 1.35, 0.3);
     }
@@ -2729,6 +2741,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (!zb || encounterMeshes.has(e.id)) return encounterMeshes.get(e.id);
     const { x, z } = findSpot({ id: e.id, zone: e.zone, x: e.x, z: e.z, kind: "cache", text: "" });
     const root = tag(new THREE.Group(), "prop");
+    root.name = `encounter:${e.id}`;
     root.position.set(x, zb.groundAt(x, z), z);
     root.rotation.y = (x * 7.3 + z * 3.1) % 6.28;
     const glow = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffd98a, transparent: true, opacity: 0.9, depthWrite: false }));
@@ -2738,12 +2751,15 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       bed.rotation.z = 0.5;
       bed.rotation.y = 0.4;
       root.add(bed);
+      const cart: THREE.Mesh[] = [bed];
       for (const s of [-0.7, 0.7]) {
         const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.15, 10), findMat.wood);
         wheel.rotation.x = Math.PI / 2;
         wheel.position.set(s, 0.55, 0.7);
         root.add(wheel);
+        cart.push(wheel);
       }
+      batchStarterProp(root, cart, quality, W02 && e.zone === "over");
       glow.position.y = 1.6;
     } else {
       const post = new THREE.Mesh(new THREE.BoxGeometry(0.35, 1.6, 0.35), findMat.stone);

@@ -73,15 +73,15 @@ async function verify(width, height, touch, first) {
     await aim(Math.PI / 2, 0.58);
     const before = await frameStats();
     console.log(JSON.stringify({ label, uncutLow: before.passes }));
+    if (process.argv.includes("--attribute")) {
+      const { byCat, byOwner, heaviest: draws } = await V("attribution", 2000);
+      const heaviest = draws.slice(0, 12);
+      const props = draws.filter((row) => row.pass === "main" && row.cat === "prop")
+        .sort((a, b) => b.calls - a.calls);
+      console.log(JSON.stringify({ label, byCat, byOwner, heaviest, props }));
+    }
+    if (process.argv.includes("--screenshots")) await page.screenshot({ path: `${out}/${label}-uncut.png`, timeout: 90000 });
     if (measureOnly) {
-      if (process.argv.includes("--attribute")) {
-        const { byCat, byOwner, heaviest: draws } = await V("attribution", 2000);
-        const heaviest = draws.slice(0, 12);
-        const props = draws.filter((row) => row.pass === "main" && row.cat === "prop")
-          .sort((a, b) => b.calls - a.calls);
-        console.log(JSON.stringify({ label, byCat, byOwner, heaviest, props }));
-      }
-      if (process.argv.includes("--screenshots")) await page.screenshot({ path: `${out}/${label}-uncut.png`, timeout: 90000 });
       assert.deepEqual(h.errors, []);
       return;
     }

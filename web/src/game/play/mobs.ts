@@ -8,6 +8,7 @@ import { ADV, ADV_ANIMS, ModelActor, loadModel, modelReady, type ModelTemplate }
 import { lowTier, tierModelUrl } from "../engine/lowTier";
 import { mergeSkinnedParts } from "../engine/partmerge";
 import { MOB_LOOT } from "../content";
+import { DIRGE } from "./dirge";
 import { SILENT, type Env, type PlayerState } from "./env";
 import type { ZoneId } from "../data/zones";
 import { weaponModel } from "./weapons";
@@ -66,9 +67,11 @@ type Attack = {
   body?: boolean;
   /** tell colour on the ground */
   color?: number;
+  lingerColor?: number;
 };
 
 type Cfg = {
+  name?: string;
   hp: number;
   speed: number;
   run: number;
@@ -821,6 +824,16 @@ function mayCry(kind: string, now: number): boolean {
   return true;
 }
 
+export const DIRGE_MOB: Cfg = {
+  ...MOBS.ghost,
+  name: DIRGE.name,
+  hp: DIRGE.hp,
+  attacks: [
+    MOBS.ghost.attacks[0],
+    A({ name: "lingering curse", ...DIRGE.curse, shape: 0, ground: true, target: true, tellPose: "cast", hitPose: "cast", cooldown: 2.4 }),
+  ],
+};
+
 export const MOB_STATES = ["idle", "chase", "tell", "active", "recover", "stagger", "flee", "dead", "return"] as const;
 /** Network order of kinds: append only, never reorder (snapshots send the index). */
 export const MOB_KINDS: MobKind[] = [
@@ -998,9 +1011,9 @@ export class Mob {
     return this.heard ? this.env.audio : SILENT;
   }
 
-  constructor(public kind: MobKind, public homeX: number, public homeZ: number, public zone: ZoneId, private env: Env, public respawns = true) {
+  constructor(public kind: MobKind, public homeX: number, public homeZ: number, public zone: ZoneId, private env: Env, public respawns = true, cfg = MOBS[kind]) {
     PACK.add(this);
-    this.cfg = MOBS[kind];
+    this.cfg = cfg;
     this.ai = profileOf(kind);
     this.poise = poiseFor(kind);
     const made = makeRig(kind, this.id);
@@ -1817,7 +1830,7 @@ export class Mob {
             else if (this.kind === "soldier" || this.kind === "mouse") this.sfx.wind();
             else if (cfg.cry === "bell") this.sfx.bell(0.14, 196);
             else if (cfg.cry) this.sfx[cfg.cry]();
-            env.floater("!", this.x, this.y + cfg.height + 0.6, this.z, "info");
+            env.floater(cfg.name ?? "!", this.x, this.y + cfg.height + 0.6, this.z, "info");
             this.rally();
           }
         }
@@ -1958,8 +1971,10 @@ export class Mob {
         if (this.t <= 0) {
           this.state = "active";
           this.t = atk.active;
-          env.decals.release(this.decal);
-          this.decal = null;
+          if (atk.lingerColor === undefined) {
+            env.decals.release(this.decal);
+            this.decal = null;
+          }
           this.sfx.swing(atk.dmg > 14);
         }
         break;
@@ -1967,6 +1982,10 @@ export class Mob {
       case "active": {
         const atk = this.atk!;
         want = 0;
+        if (atk.lingerColor !== undefined && this.decal) {
+          const [cx, cz] = this.origin(atk);
+          this.decal.show(atk.shape, cx, env.groundAt(cx, cz), cz, this.yaw, atk.size, 1, { color: atk.lingerColor });
+        }
         this.kx += Math.sin(this.yaw) * atk.lunge * dt * 8;
         this.kz += Math.cos(this.yaw) * atk.lunge * dt * 8;
         const lim = atk.lunge;
@@ -1985,7 +2004,7 @@ export class Mob {
             env.hurt(q, atk.dmg, this.x, this.z, { knock: atk.knock, source: this, parryable: true, src: this.key });
             if (!atk.ground && q === p) this.hitDone = true;
           }
-          if (atk.ground && this.t < atk.active * 0.5 && !this.hitDone) {
+          if (atk.ground && atk.lingerColor === undefined && this.t < atk.active * 0.5 && !this.hitDone) {
             this.hitDone = true;
             env.flashes.ring(ox, env.groundAt(ox, oz), oz, atk.size, atk.target ? 0xc8a0ff : 0xffcf90, 0.4);
             env.dust.burst(12, ox, env.groundAt(ox, oz) + 0.2, oz, 3, atk.target ? 0x4a3a5a : 0x7a6a58, 0.6, 0.3, { up: 1 });
@@ -1994,6 +2013,10 @@ export class Mob {
           }
         }
         if (this.t <= 0) {
+          if (this.decal) {
+            env.decals.release(this.decal);
+            this.decal = null;
+          }
           this.state = "recover";
           this.t = atk.recover;
           this.cd = atk.cooldown + rng() * 0.6;

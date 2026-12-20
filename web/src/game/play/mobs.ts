@@ -28,6 +28,7 @@ import { HABITATS, PROFILES, WILD_LIMITS, cadence, isWild, type Species } from "
 import { bolt, danger, fight, isCalm, makeBrain, readWildSnap, settle, sightIn, think, wildSnap, type Brain, type Senses, type Threat } from "../systems/wildlife/brain";
 import { place, respawnDelay, unseen, type Ground } from "../systems/wildlife/habitat";
 import { HARVEST } from "../systems/wildlife/species";
+import { insideWarlordSweep, WARLORD_SWEEP, warlordAttackAllowed } from "./warlordRules";
 
 /**
  * Enemies. Every attack has a tell (a pose, a ground shape and a sound), an active window,
@@ -238,6 +239,7 @@ export const MOBS: Record<MobKind, Cfg> = {
     attacks: [
       A({ name: "chop", range: 3.2, tell: 0.7, active: 0.3, recover: 0.9, shape: 1, size: 4.2, half: 1.0, dmg: 20, lunge: 1, knock: 2, tellPose: "windup", hitPose: "light1", cooldown: 1.6 }),
       A({ name: "slam", range: 3.0, tell: 1.0, active: 0.3, recover: 1.3, shape: 0, size: 2.8, dmg: 26, lunge: 2, knock: 3, tellPose: "charge", hitPose: "heavy", ground: true, cooldown: 2.4 }),
+      A(WARLORD_SWEEP),
     ],
   },
 
@@ -1442,6 +1444,7 @@ export class Mob {
     const dx = px - ox;
     const dz = pz - oz;
     const dd = Math.hypot(dx, dz);
+    if (this.kind === "warlord" && atk.name === WARLORD_SWEEP.name) return insideWarlordSweep(dd);
     if (atk.shape === 0) return dd < atk.size + 0.3;
     if (atk.shape === 1) {
       const ang = Math.abs(Math.atan2(Math.sin(Math.atan2(dx, dz) - this.yaw), Math.cos(Math.atan2(dx, dz) - this.yaw)));
@@ -1869,7 +1872,8 @@ export class Mob {
           break;
         }
         const eligible = cfg.attacks.filter((a) => d <= a.range && d >= (a.min ?? 0) && (this.kind !== "horse" || a.name !== "charge" || d > 4));
-        let atk: Attack | null = pickAttack(eligible, !!cfg.mix, this.lastAtk, rng);
+        const phaseAttacks = this.kind === "warlord" ? eligible.filter((a) => warlordAttackAllowed(a.name, this.hp / this.max)) : eligible;
+        let atk: Attack | null = pickAttack(phaseAttacks, !!cfg.mix, this.lastAtk, rng);
         this.waitT -= dt;
         // melee foes take turns: the profile says how many may wind up on one target at a time
         const gate = attackGate({ state: this.state, hasTarget: sameZone, cd: this.cd, busy: cfg.keep ? 0 : this.busyOn(p), keeper: !!cfg.keep, maxAttackers: this.ai.maxAttackers, roll: rng() });

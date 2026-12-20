@@ -85,6 +85,7 @@ test("every recorded effect is played by a cue in engine/audio.ts", () => {
     const used = src.includes(`"${id}"`) || bridge.includes(`id: '${id}'`) || (id.startsWith("step_") && src.includes("`step_${surface}`"))
       || (Object.hasOwn(WEAPON_COMBAT_SFX, id) && src.includes("weaponCue(event)") && weapon.includes(`"${id}"`))
       || (Object.hasOwn(STEED_WATER_SFX, id) && src.includes("steedCue(event)") && src.includes("waterCue(event)") && motion.includes(`"${id}"`))
+      || (src.includes("REALM_CUES[event.type]") && src.includes("QUEST_STINGERS[event.type]")
         && [...Object.values(REALM_CUES), ...Object.values(QUEST_STINGERS)].some((cue) => cue.id === id));
     assert.ok(used, `${id} is declared but no cue plays it`);
   }

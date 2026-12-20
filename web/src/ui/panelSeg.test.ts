@@ -44,3 +44,12 @@ test("journal and ending panels are named dialogs", () => {
     "ending panel is not a named dialog",
   );
 });
+
+// Same class: the creator panel, named by its heading title.
+test("creator panel is a named dialog", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(
+    src.includes('<div className="vm-creator-panel vm-scroll" role="dialog" aria-modal="true" aria-label={title}>'),
+    "creator panel is not a named dialog",
+  );
+});

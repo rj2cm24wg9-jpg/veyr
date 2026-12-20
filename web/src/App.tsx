@@ -429,7 +429,7 @@ function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "No class
   };
   return (
     <div className="vm-creator">
-      <div className="vm-creator-panel vm-scroll">
+      <div className="vm-creator-panel vm-scroll" role="dialog" aria-modal="true" aria-label={title}>
         <h2>{title}</h2>
         <p className="vm-sub">{sub}</p>
         <div className="vm-field">

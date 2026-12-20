@@ -77,3 +77,12 @@ test("vital bars announce full names, not tag abbreviations", () => {
   assert.ok(src.includes('<Bar v={hud.stam} max={hud.maxStam} kind="stam" label="ST" aria="Stamina" />'), "stamina bar announces ST");
   assert.ok(src.includes('<Bar v={hud.mana} max={hud.maxMana} kind="mana" label="EM" aria="Ember" />'), "ember bar announces EM");
 });
+
+// The bar shows Math.ceil(v) ("1/100" while barely alive) but the
+// meter announced Math.round(v), so a screen reader heard health 0
+// for a living character. Announce the number on screen.
+test("vital bar meter value matches the displayed number", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes('"aria-valuenow": Math.ceil(v)'), "meter value rounds while display ceils");
+  assert.ok(src.includes('<span className="vm-vbar-num">{Math.ceil(v)}/{max}</span>'), "displayed number changed");
+});

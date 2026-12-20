@@ -9,6 +9,12 @@ test("xp readout never divides by a zero span at the level cap", () => {
   assert.deepEqual(xpLabel(999999, 998765, 998765), { num: "MAX", title: "Level cap reached" });
 });
 
+test("bag stats xp line uses xpLabel, not a raw span that reads n/1 at cap", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(src, /hud\.xp - hud\.xpLo/);
+  assert.match(src, /Level \{hud\.level\} · \{xpLabel\(hud\.xp, hud\.xpLo, hud\.xpHi\)\.title\}/);
+});
+
 test("hud xp row uses xpLabel", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.match(src, /xpLabel\(hud\.xp, hud\.xpLo, hud\.xpHi\)/);

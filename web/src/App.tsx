@@ -913,7 +913,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
   };
   const stats = (
     <div className="vm-stats">
-      <span>Level {hud.level} · {hud.xp - hud.xpLo}/{Math.max(1, hud.xpHi - hud.xpLo)} XP</span>
+      <span>Level {hud.level} · {xpLabel(hud.xp, hud.xpLo, hud.xpHi).title}</span>
       <span>Health {hud.hp}/{hud.maxHp}</span>
       <span>Stamina {hud.stam}/{hud.maxStam}</span>
       <span>Food {hud.hunger}/{HUNGER_MAX}</span>

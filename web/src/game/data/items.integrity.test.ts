@@ -882,3 +882,90 @@ describe("trinket slot and the coin", () => {
     assert.equal(crown.damage + crown.defence + crown.heal + crown.tier, 0, "crowns carry stats");
   });
 });
+
+// ---------------------------------------------------------------------------
+// 19. Weapon reach, stamina and damage progression by family
+// ---------------------------------------------------------------------------
+
+describe("weapon reach and stamina by family", () => {
+  const weapons = Object.values(PLAY_ITEMS).filter((d) => d.kind === "weapon");
+
+  it("every family's reach stays in its band, bows apart from melee", () => {
+    // Reach is what a family is for: daggers and picks work close, spears
+    // and greatswords strike past a sword, bows are the only ranged arm.
+    // A typo'd range (19 for 1.9) would silently make a melee weapon a bow.
+    const bands: Record<string, [number, number]> = {
+      fists: [1, 1.4], dagger: [1.4, 1.7], pick: [1.5, 1.8], sword: [1.8, 2.5],
+      axe: [1.7, 2.6], mace: [1.7, 2.2], spear: [2.6, 3.4], greatsword: [2.3, 2.6],
+      staff: [2, 2], bow: [9, 14],
+    };
+    for (const def of weapons) {
+      const band = bands[def.family];
+      assert.ok(band, `weapon "${def.id}" family "${def.family}" has no reach band`);
+      assert.ok(
+        def.range >= band[0] && def.range <= band[1],
+        `"${def.id}" (${def.family}) reach ${def.range} outside ${band[0]}-${band[1]}`,
+      );
+    }
+    const melee = weapons.filter((d) => d.family !== "bow");
+    const bows = weapons.filter((d) => d.family === "bow");
+    assert.ok(bows.length > 0, "no bows exist");
+    assert.ok(
+      Math.min(...bows.map((d) => d.range)) > 2 * Math.max(...melee.map((d) => d.range)),
+      "the shortest bow does not clearly outrange the longest melee weapon",
+    );
+  });
+
+  it("a heavy swing costs roughly double a light one", () => {
+    for (const def of weapons) {
+      const ratio = def.stamHeavy / def.stamLight;
+      assert.ok(
+        ratio >= 1.75 && ratio <= 2.4,
+        `"${def.id}" stamina ${def.stamLight}/${def.stamHeavy} (x${ratio.toFixed(2)})`,
+      );
+    }
+  });
+
+  it("light-swing stamina stays in family band, soulbound rewards may undercut", () => {
+    const caps: Record<string, number> = {
+      fists: 6, dagger: 7, pick: 8, staff: 8, bow: 9, sword: 12,
+      mace: 12, axe: 15, spear: 14, greatsword: 15,
+    };
+    for (const def of weapons) {
+      const cap = caps[def.family];
+      assert.ok(cap !== undefined, `weapon "${def.id}" family "${def.family}" has no stamina cap`);
+      assert.ok(
+        def.stamLight <= cap,
+        `"${def.id}" (${def.family}) light swing costs ${def.stamLight}, over the family cap ${cap}`,
+      );
+      // Picks and staves swing at one fixed cost at every tier: mining and
+      // Ember pacing key on it, so a dearer top tier would slow the loop.
+      if (def.family === "pick" || def.family === "staff") {
+        assert.equal(def.stamLight, 8, `"${def.id}" light swing costs ${def.stamLight}, not 8`);
+        assert.equal(def.stamHeavy, 16, `"${def.id}" heavy swing costs ${def.stamHeavy}, not 16`);
+      }
+    }
+  });
+
+  it("the best tradeable damage in a family rises with tier", () => {
+    // Soulbound rewards sit above the ladder on purpose (heartwood axe,
+    // Stevie's flipper); the buyable/craftable ladder itself must climb,
+    // or a higher tier would be a downgrade nobody should craft.
+    const families = new Map<string, Map<number, number>>();
+    for (const def of weapons) {
+      if (def.soulbound) continue;
+      if (!families.has(def.family)) families.set(def.family, new Map());
+      const byTier = families.get(def.family)!;
+      byTier.set(def.tier, Math.max(byTier.get(def.tier) ?? 0, def.damage));
+    }
+    for (const [family, byTier] of families) {
+      const tiers = [...byTier.keys()].sort((a, b) => a - b);
+      for (let i = 1; i < tiers.length; i++) {
+        assert.ok(
+          byTier.get(tiers[i])! > byTier.get(tiers[i - 1])!,
+          `${family} best tier-${tiers[i]} damage ${byTier.get(tiers[i])} does not beat tier ${tiers[i - 1]} (${byTier.get(tiers[i - 1])})`,
+        );
+      }
+    }
+  });
+});

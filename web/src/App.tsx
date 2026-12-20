@@ -21,6 +21,7 @@ import { BAG_CATS, inBagCategory, type BagCat } from "./ui/bagCategory";
 import { Hotbar } from "./ui/Hotbar";
 import { hotbarKey } from "./ui/hotbarKey";
 import { countLabel } from "./ui/countLabel";
+import { zoneArt } from "./ui/zoneArt";
 import { xpLabel } from "./ui/xpLabel";
 import { bagItemLabel } from "./ui/bagItemLabel";
 import { ZoneLoading } from "./ui/ZoneLoading";
@@ -776,7 +777,7 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
       )}
       {title && title.boss && (
         <div className="vm-region" key={title.at}>
-          <span className="vm-region-art" style={{ backgroundImage: `url(/art/zone-${hud.zone === "mine" ? "keep" : hud.zone === "burger" ? "over" : hud.zone}.webp)` }} />
+          <span className="vm-region-art" style={{ backgroundImage: `url(/art/zone-${zoneArt(hud.zone)}.webp)` }} />
           <div>{title.a}</div>
           <small>{title.b}</small>
         </div>
@@ -822,7 +823,7 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
       {hud.mode === "pause" && (
         <div className="vm-panel-screen">
           <div className="vm-panel vm-game-menu">
-            <div className="vm-panel-art" style={{ backgroundImage: `url(/art/zone-${hud.zone === "mine" ? "keep" : hud.zone === "burger" ? "over" : hud.zone}.webp)` }} />
+            <div className="vm-panel-art" style={{ backgroundImage: `url(/art/zone-${zoneArt(hud.zone)}.webp)` }} />
             <div className="vm-panel-head">
               <h2>Paused</h2>
             </div>
@@ -1586,7 +1587,7 @@ function DeathScreen({ api, hud }: { api: GameApi; hud: Hud }) {
       aria-labelledby="vm-dead-title"
     >
       <div className="vm-dead-card">
-        <div className="vm-dead-art" style={{ backgroundImage: `url(/art/zone-${hud.zone}.webp)` }} aria-hidden="true" />
+        <div className="vm-dead-art" style={{ backgroundImage: `url(/art/zone-${zoneArt(hud.zone)}.webp)` }} aria-hidden="true" />
         <div className="vm-dead-head">
           <div className="vm-dead-zone">{d.fellIn}</div>
           <h2 id="vm-dead-title" className="vm-dead-title">You fell</h2>

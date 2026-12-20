@@ -4,6 +4,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { SFX, LOOPS, sfxFiles, loopFile, level, pickTake, type SfxId } from "./samples.ts";
+import { advanceHooves, RESTING_HOOVES, STEED_WATER_SFX, steedCue, waterCue, type SteedMotion } from "./steedWaterAudio.ts";
 
 const pub = join(dirname(fileURLToPath(import.meta.url)), "../../public");
 
@@ -75,10 +76,64 @@ test("every recorded effect is played by a cue in engine/audio.ts", () => {
   const src = readFileSync(join(here, "../game/engine/audio.ts"), "utf8");
   // AUDIO-02 Batch 4: gather and spent pick their pool through gatherVoice() in the engine bridge
   const bridge = readFileSync(join(here, "audio02/engineBridge.ts"), "utf8");
+  const motion = readFileSync(join(here, "steedWaterAudio.ts"), "utf8");
   for (const id of Object.keys(SFX) as SfxId[]) {
-    const used = src.includes(`"${id}"`) || bridge.includes(`id: '${id}'`) || (id.startsWith("step_") && src.includes("`step_${surface}`"));
+    const used = src.includes(`"${id}"`) || bridge.includes(`id: '${id}'`) || (id.startsWith("step_") && src.includes("`step_${surface}`"))
+      || (Object.hasOwn(STEED_WATER_SFX, id) && src.includes("steedCue(event)") && src.includes("waterCue(event)") && motion.includes(`"${id}"`));
     assert.ok(used, `${id} is declared but no cue plays it`);
   }
+});
+
+test("steed and water catalogue ties each CC0 source to both exact delivery sizes", () => {
+  const root = join(pub, "../..");
+  const lock = JSON.parse(readFileSync(join(root, "tools/audio02/steed-water.lock.json"), "utf8"));
+  const notes = readFileSync(join(root, "Docs/audio/STEED_WATER_AUDIO_NOTES.md"), "utf8");
+  const stems = Object.keys(STEED_WATER_SFX).map((id) => `audio/sfx/${id}_1`);
+  assert.deepEqual(Object.keys(lock).sort(), stems.sort());
+  for (const stem of stems) {
+    const row = lock[stem];
+    assert.match(row.drivePath, /^Veyrmarch Master Asset Library \/ 13 — Sound Effects and Ambience \/ .+ \/ .+/);
+    assert.match(row.driveId, /^[\w-]{25,}$/);
+    assert.match(row.publisher, /^https:\/\//);
+    assert.match(row.sourceSha256, /^[a-f\d]{64}$/);
+    assert.equal(row.licence, "CC0-1.0");
+    for (const value of [row.drivePath, row.driveId, row.publisher, row.author, row.licence]) assert.ok(notes.includes(value), value);
+    for (const ext of ["opus", "m4a"])
+      assert.equal(statSync(join(pub, `${stem}.${ext}`)).size, row.encodings[ext].bytes);
+    assert.ok(Math.abs(row.encodings.opus.loudest50MsDbfs - row.encodings.m4a.loudest50MsDbfs) < 0.2, stem);
+  }
+});
+
+test("hoof contacts follow distance, preserve progress across gaits, and reset at rest", () => {
+  const motion: SteedMotion = { type: "gait", gait: "trot", surface: "dirt", speed: 6, dt: 0.01 };
+  const contacts = (o: SteedMotion) => {
+    let state = RESTING_HOOVES;
+    const hits = [];
+    for (let i = 0; i < 200; i++) {
+      const next = advanceHooves(state, o);
+      state = next.state;
+      if (next.hit) hits.push(i);
+    }
+    return hits;
+  };
+  assert.ok(contacts(motion).length > contacts({ ...motion, speed: 3 }).length);
+  assert.equal(contacts({ ...motion, speed: 0 }).length, 0);
+  const [a, b, c, d] = contacts({ ...motion, gait: "gallop", speed: 10.8 });
+  assert.ok(c - b > b - a && c - b > d - c, "gallop has a longer final gap");
+  const partial = advanceHooves(RESTING_HOOVES, { ...motion, dt: 0.10 }).state;
+  const transition = advanceHooves(partial, { ...motion, gait: "walk", dt: 0.01 });
+  assert.ok(transition.state.fraction > partial.fraction);
+  assert.deepEqual(advanceHooves(transition.state, { ...motion, speed: 0 }).state, RESTING_HOOVES);
+});
+
+test("surface families and water intensity choose distinct cues", () => {
+  const motion: SteedMotion = { type: "gait", gait: "walk", surface: "grass", speed: 2, dt: 0.016 };
+  assert.equal(steedCue(motion).id, "sw_hoof_soft");
+  assert.equal(steedCue({ ...motion, surface: "stone" }).id, "sw_hoof_hard");
+  assert.notEqual(steedCue({ ...motion, surface: "stone" }).rate, steedCue({ ...motion, surface: "wood" }).rate);
+  assert.equal(waterCue({ type: "wade", intensity: -1 }).gain, 0);
+  assert.equal(waterCue({ type: "wade", intensity: 0.5 }).gain, waterCue({ type: "wade" }).gain / 2);
+  assert.notEqual(waterCue({ type: "wade" }).id, waterCue({ type: "stroke" }).id);
 });
 
 test("every take that is not an ElevenLabs original is credited, CC0 and registered", () => {

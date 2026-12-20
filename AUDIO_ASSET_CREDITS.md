@@ -103,6 +103,23 @@ Every file here is **CC0 1.0**; the licence field of each pack's OpenGameArt pag
 | Interface Sounds 1.0 (Kenney) | CC0 on the OGA page and in the pack's License.txt; credit optional. Page: https://opengameart.org/content/interface-sounds |
 | Battle Theme A; Battle Theme B for RPG; Sinister Boss Appears! (cynicmusic) | CC0 in each OpenGameArt page's License(s) field, re-read at import (text and date per track in the table above and in `tools/audio02/cc0-music.lock.json`). Pages: https://opengameart.org/content/battle-theme-a, https://opengameart.org/content/battle-theme-b-for-rpg, https://opengameart.org/content/sinister-boss-appears |
 
+## Steed and water cues
+
+Both encodings use originals under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Exact Drive paths, file IDs, and edits are in [Steed and water audio notes](Docs/audio/STEED_WATER_AUDIO_NOTES.md).
+
+| Delivery stem | Original and creator |
+| --- | --- |
+| `audio/sfx/sw_hoof_soft_1` | [1854.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s1854.html) |
+| `audio/sfx/sw_hoof_hard_1` | [0496.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s0496.html) |
+| `audio/sfx/sw_snort_1` | [0286.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s0286.html) |
+| `audio/sfx/sw_whinny_1` | [0460.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s0460.html) |
+| `audio/sfx/sw_water_enter_1` | [1520.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s1520.html) |
+| `audio/sfx/sw_water_exit_1` | [1529.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s1529.html) |
+| `audio/sfx/sw_wade_1` | [1531.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s1531.html) |
+| `audio/sfx/sw_stroke_1` | [swim.wav — SpritePilot](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/sw_mount_1` | [beltHandle1.ogg — Kenney](https://opengameart.org/content/interface-sounds) |
+| `audio/sfx/sw_dismount_1` | [beltHandle2.ogg — Kenney](https://opengameart.org/content/interface-sounds) |
+
 ## Sources considered and not used in this batch
 
 | Source | Why not |

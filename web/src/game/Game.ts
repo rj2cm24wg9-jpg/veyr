@@ -79,6 +79,8 @@ import { ZONE_BUILDERS, type ZoneBuild, type ZoneEnv } from "./world/zone";
 import "./world/zones/index";
 import type { Cookie } from "./play/boss";
 import { BOSS_FACTORIES, type Boss, type BossEnv, type Hazard } from "./play/bossapi";
+import type { EliteAshglassEncounter } from "./play/bosses/eliteAshglassEncounter";
+import { ASHGLASS, ashglassPreviewAllowed } from "./play/bosses/eliteAshglassProposal";
 import "./play/bosses/index";
 import type { Env, HurtOpts, PlayerState } from "./play/env";
 import { MOBS, Mob, type MobKind, type MobSnap } from "./play/mobs";
@@ -414,6 +416,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   // ?bench=1 pins the tier (?tier=, else the stored one), stops the automatic step-down and turns the test hooks on;
   // ?freeze=1 holds game time, wall-clock shader time and ambient particles still once in play (Docs/perf/README.md §3)
   const QS = new URLSearchParams(location.search);
+  const ASHGLASS_PREVIEW = ashglassPreviewAllowed(location.hostname, QS);
   const BENCH = QS.get("bench") === "1";
   const homeTravelEnabled = localStorage.getItem("veyrmarch.ff.homeTravel") === "1";
   const FREEZE = QS.get("freeze") === "1";
@@ -654,6 +657,17 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let world: Overworld | null = null;
   let dun: Dungeon | null = null;
   let cookie: Cookie | null = null;
+  let ashglassPreview: EliteAshglassEncounter | null = null;
+  let ashglassRequest = 0;
+  const ashglassArena = ASHGLASS.arena;
+  const ashglassArenaX = ZONES[ashglassArena.zone].ox + ashglassArena.x;
+  const inAshglassArena = () => P.zone === ashglassArena.zone
+    && Math.hypot(P.x - ashglassArenaX, P.z - ashglassArena.z) <= ashglassArena.radius;
+  function clearAshglass() {
+    ashglassRequest++;
+    ashglassPreview?.dispose();
+    ashglassPreview = null;
+  }
   /** every boss built so far (one per zone at most), by id */
   const bosses = new Map<string, Boss>();
   /** bosses whose fall this session already handled (the world flag can arrive first) */
@@ -4047,6 +4061,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   /** Shows one zone, hides the rest, and tells the room (each zone has its own runner). */
   function setZone(z: ZoneId) {
+    if (ASHGLASS_PREVIEW && z !== P.zone) clearAshglass();
     dismount();
     P.zone = z;
     lastZonePresent.set(z, simNow());
@@ -4426,6 +4441,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function resolveSwing() {
     const w = mainWeapon();
     const heavy = P.action === "heavy";
+    if (ashglassPreview?.active && inAshglassArena() && w.family !== "bow") {
+      ashglassPreview.swing(P, w.range, heavy);
+      return;
+    }
     const swingSlot = heavy ? "heavy" : (P.action as "light1" | "light2" | "light3");
     const msDef = ff("movesets") ? attackOf(w.family, swingSlot) : undefined;
     const dgDef = w.family === "dagger" && ff("cb09") ? (heavy ? DAGGER.heavy : DAGGER.light[Math.max(0, Math.min(2, Number(P.action.slice(5)) - 1))]) : undefined;
@@ -6363,6 +6382,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
     }
     if (rematch && (P.dead || P.zone !== BOSSES[rematch].zone)) endRematch(false);
+    if (ashglassPreview) {
+      if (P.dead || !inAshglassArena()) clearAshglass();
+      else if (mode === "play") ashglassPreview.update(dt, P);
+    }
     // arena
     // the boss of this zone: whoever stands in its arena wakes it; only the zone's runner decides
     const zb = zoneBoss();
@@ -8459,6 +8482,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   function leaveOnline() {
+    if (ASHGLASS_PREVIEW) clearAshglass();
     homestead = emptyHomestead();
     homeReady = building = removing = homeBusy = false;
     chestKey = null;
@@ -9018,6 +9042,28 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   // test hooks for the browser harness (not used by the game)
   window.__veyr = {
+    ...(ASHGLASS_PREVIEW ? {
+      spawnAshglassProposal: async (party = 1) => {
+        const realm = online;
+        const eligible = () => !disposed && online === realm && realm?.realm.solo && mode === "play" && !P.dead && inAshglassArena();
+        if (!eligible() || !Number.isInteger(party) || party < 1 || party > 4 || blockedAt(ashglassArenaX, ashglassArena.z)) return false;
+        clearAshglass();
+        const request = ashglassRequest;
+        const { EliteAshglassEncounter, loadAshglassActor } = await import("./play/bosses/eliteAshglassEncounter");
+        if (request !== ashglassRequest || !eligible()) return false;
+        const actor = await loadAshglassActor();
+        if (request !== ashglassRequest || !eligible()) {
+          actor.dispose();
+          return false;
+        }
+        zoneRoot(ashglassArena.zone).add(actor.root);
+        ashglassPreview = new EliteAshglassEncounter(actor, groundAt, say, party);
+        return true;
+      },
+      ashglassState: () => ashglassPreview?.inspect() ?? null,
+      strikeAshglassProposal: (damage: number) => ashglassPreview?.hit(damage) ?? false,
+      clearAshglassProposal: clearAshglass,
+    } : {}),
     /** test hooks: fix the gameplay random stream, and read back every player strike since load */
     seed: (n: number | null) => seedRng(n),
     /** WEATHER-01: "live" = the world's own changing sky, "zone" = each zone's fixed air (scripted runs), or hold one sky */

@@ -40,7 +40,7 @@ test("lighting budget: interiors never expose brighter than the overworld", () =
 });
 
 test("lighting budget: IBL, sky, grade lift and painted tint stay halved", () => {
-  const ibl = Number(read("src/game/engine/ibl.ts").match(/environmentIntensity = ([\d.]+)/)?.[1]);
+  const ibl = Number(read("src/game/engine/ibl.ts").match(/IBL_DAY = ([\d.]+)/)?.[1]);
   assert.ok(ibl <= 0.2, `IBL environmentIntensity is ${ibl}, over 0.2`);
   const sky = Number(read("src/game/engine/sky.ts").match(/rayleigh\.value = THREE\.MathUtils\.lerp\(0\.035, ([\d.]+), 1 - night\)/)?.[1]);
   assert.ok(sky <= 1.2, `day rayleigh is ${sky}, over 1.2`);
@@ -57,7 +57,7 @@ test("lighting budget: IBL, sky, grade lift and painted tint stay halved", () =>
 test("lighting: image-based light follows the sun down outdoors, holds indoors", async () => {
   const { iblIntensity, IBL_DAY, IBL_NIGHT_SHARE } = await import("./ibl.ts");
   const src = read("src/game/engine/ibl.ts");
-  assert.equal(Number(src.match(/environmentIntensity = ([\d.]+)/)?.[1]), IBL_DAY, "install value and IBL_DAY differ");
+  assert.ok(src.includes("environmentIntensity = IBL_DAY"), "install value is not IBL_DAY");
   assert.equal(iblIntensity(1, false), IBL_DAY);
   assert.ok(Math.abs(iblIntensity(0, false) - IBL_DAY * IBL_NIGHT_SHARE) < 1e-9);
   assert.ok(iblIntensity(0.4, false) > iblIntensity(0.2, false), "not monotonic with daylight");

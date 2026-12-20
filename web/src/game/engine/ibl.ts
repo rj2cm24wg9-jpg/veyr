@@ -30,7 +30,7 @@ export async function installIbl(renderer: THREE.WebGLRenderer, scene: THREE.Sce
   // LIGHTING-01: was 0.28 — the sunset HDR already adds warm ambient on top of
   // the hemisphere light, so a lower intensity keeps PBR reflections without
   // double-lighting every sunlit surface.
-  scene.environmentIntensity = 0.18;
+  scene.environmentIntensity = IBL_DAY;
   hdr.dispose();
   pmrem.dispose();
   return env;

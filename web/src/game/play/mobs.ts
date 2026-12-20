@@ -28,6 +28,7 @@ import { HABITATS, PROFILES, WILD_LIMITS, cadence, isWild, type Species } from "
 import { bolt, danger, fight, isCalm, makeBrain, readWildSnap, settle, sightIn, think, wildSnap, type Brain, type Senses, type Threat } from "../systems/wildlife/brain";
 import { place, respawnDelay, unseen, type Ground } from "../systems/wildlife/habitat";
 import { HARVEST } from "../systems/wildlife/species";
+import { FLINTFANG } from "./flintfang";
 
 /**
  * Enemies. Every attack has a tell (a pose, a ground shape and a sound), an active window,
@@ -69,6 +70,7 @@ type Attack = {
 };
 
 type Cfg = {
+  name?: string;
   hp: number;
   speed: number;
   run: number;
@@ -350,6 +352,16 @@ export const MOBS: Record<MobKind, Cfg> = {
       A({ name: "absolution", range: 13, min: 3, tell: 1.0, active: 0.35, recover: 1.0, shape: 0, size: 3.6, dmg: 46, lunge: 0, knock: 2.2, tellPose: "cast", hitPose: "cast", ground: true, target: true, color: 0xd8f0ff, cooldown: 2.6 }),
     ],
   },
+};
+
+export const FLINTFANG_MOB: Cfg = {
+  ...MOBS.blackwolf,
+  name: FLINTFANG.name,
+  hp: FLINTFANG.hp,
+  attacks: [
+    A({ name: "pounce", ...FLINTFANG.pounce, active: 0.38, shape: 2, size: 6, width: 0.85, lunge: 10, knock: 2, cooldown: 2.2, tellPose: "crouch", hitPose: "pounce", body: true }),
+    A({ name: "bite", ...FLINTFANG.bite, active: 0.18, shape: 1, size: 2.4, half: 0.55, dmg: 15, lunge: 3, tellPose: "crouch", hitPose: "bite" }),
+  ],
 };
 
 /** A procedural body with no skeleton (the mouse, the rabbit), wrapped as a rig. */
@@ -998,9 +1010,9 @@ export class Mob {
     return this.heard ? this.env.audio : SILENT;
   }
 
-  constructor(public kind: MobKind, public homeX: number, public homeZ: number, public zone: ZoneId, private env: Env, public respawns = true) {
+  constructor(public kind: MobKind, public homeX: number, public homeZ: number, public zone: ZoneId, private env: Env, public respawns = true, cfg = MOBS[kind]) {
     PACK.add(this);
-    this.cfg = MOBS[kind];
+    this.cfg = cfg;
     this.ai = profileOf(kind);
     this.poise = poiseFor(kind);
     const made = makeRig(kind, this.id);
@@ -1817,7 +1829,7 @@ export class Mob {
             else if (this.kind === "soldier" || this.kind === "mouse") this.sfx.wind();
             else if (cfg.cry === "bell") this.sfx.bell(0.14, 196);
             else if (cfg.cry) this.sfx[cfg.cry]();
-            env.floater("!", this.x, this.y + cfg.height + 0.6, this.z, "info");
+            env.floater(cfg.name ?? "!", this.x, this.y + cfg.height + 0.6, this.z, "info");
             this.rally();
           }
         }

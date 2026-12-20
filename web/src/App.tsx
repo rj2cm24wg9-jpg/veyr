@@ -2,7 +2,7 @@ import { codes, keyLabel } from "./game/bindings";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { STATION_NAMES } from "./game/data/zones";
-import { RARITY_COLOR, SET_BONUS, type Rarity } from "./game/data/items";
+import { RARITY_COLOR, SET_BONUS, type Kind, type Rarity, type Slot } from "./game/data/items";
 import type { GameApi, Hud, Look, Quality } from "./game/Game";
 import { LOAD_LIMIT } from "./game/rules";
 import { HUNGER_MAX } from "./game/systems/hunger";
@@ -884,7 +884,7 @@ function WorldCodeRow({ hud }: { hud: Hud }) {
 const bagTabHint: { current: "bag" | "craft" | "gear" | null } = { current: null };
 /** The Journal tab to open next (the backpack's Skills tab opens the Journal at Talents). */
 const journalTabHint: { current: "talents" | null } = { current: null };
-const KIND_LABEL: Record<string, string> = { weapon: "Weapon", armour: "Armour", consumable: "Consumable", mat: "Material", key: "Quest item", trinket: "Trinket", coin: "Currency" };
+const KIND_LABEL: Record<Kind, string> = { weapon: "Weapon", armour: "Armour", consumable: "Consumable", mat: "Material", key: "Quest item", trinket: "Trinket", coin: "Currency" };
 
 function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
   const [tab, setTab] = useState<"bag" | "craft" | "gear">(() => {
@@ -991,7 +991,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                     </div>
                     {selected.desc && <p className="vm-detail-desc">{selected.desc}</p>}
                     <dl className="vm-detail-stats">
-                      <dt>Type</dt><dd>{KIND_LABEL[selected.kind] ?? selected.kind}</dd>
+                      <dt>Type</dt><dd>{KIND_LABEL[selected.kind as Kind] ?? selected.kind}</dd>
                       {selected.dmg > 0 && <><dt>Damage</dt><dd>{selected.dmg}</dd></>}
                       {selected.def > 0 && <><dt>Defence</dt><dd>{selected.def}</dd></>}
                       <dt>Quantity</dt><dd>{selected.count}</dd>
@@ -1114,7 +1114,8 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
   );
 }
 
-const SLOTS: [string, string][] = [["main", "Main"], ["off", "Off"], ["head", "Head"], ["chest", "Chest"], ["hands", "Hands"], ["legs", "Legs"], ["feet", "Feet"], ["trinket", "Trinket"]];
+const SLOT_LABEL: Record<Exclude<Slot, "none">, string> = { main: "Main", off: "Off", head: "Head", chest: "Chest", hands: "Hands", legs: "Legs", feet: "Feet", trinket: "Trinket" };
+const SLOTS = Object.entries(SLOT_LABEL) as [Exclude<Slot, "none">, string][];
 
 function Shop({ api, hud }: { api: GameApi; hud: Hud }) {
   const sh = hud.shop!;

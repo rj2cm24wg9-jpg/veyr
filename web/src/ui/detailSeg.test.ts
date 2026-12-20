@@ -26,3 +26,12 @@ test("enchant Set button announces its cost", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.ok(src.includes("on ${selected.name}: ${e.cost}`"), "enchant label hides cost");
 });
+
+test("kind and gear-slot labels are type-complete against the item unions", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  // Record<string, string> lets a new Kind/Slot ship unlabelled and fall
+  // back to the raw id in the detail/gear panes; the Record types make
+  // tsc demand a label for every union member.
+  assert.ok(src.includes("const KIND_LABEL: Record<Kind, string>"), "KIND_LABEL is not keyed by Kind");
+  assert.ok(src.includes('Record<Exclude<Slot, "none">, string>'), "gear slot labels are not keyed by Slot");
+});

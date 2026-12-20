@@ -524,3 +524,72 @@ migration change. Side note from the same read: Game.ts's ELITES set
 not include warlord, so whatever deeds/marks key off that set treat
 the Warlord as an ordinary mob; worth the owner's eye, not changed
 here.
+
+## Slice 12 — Party-scaling reward split check (bosses vs mobs/elites)
+
+Method: read-only check of the shipped split rules — boss pool
+`bossHp` (data/bosses.ts) and full grant in `vm_boss_hit`, mob/elite
+personal claims in `vm_mob_reward` with `vm_xp_split`
+(web/server/schema.sql). No number changed; proposals only.
+
+| Fighters | Boss pool x (scale 0.60 / 0.65) | Boss reward each | Mob XP each | Mob XP minted total | Material chance each | Crown chance each |
+|----------|--------------------------------|------------------|-------------|---------------------|----------------------|-------------------|
+| 1 | 1.00 / 1.00 | 100% | 100% | 100% | 100% | 100% |
+| 2 | 1.60 / 1.65 | 100% | 62.5% | 125% | 50% | 100% |
+| 3 | 2.20 / 2.30 | 100% | 47.6% | 143% | 40% | 100% |
+| 4 | 2.80 / 2.95 | 100% | 38.5% | 154% | 40% | 100% |
+
+Findings:
+- Bosses: reward is never split — every eligible fighter gets the
+  full XP, crowns and item set once per character, while the pool
+  only grows x2.8–2.95 at four. Per-player reward per unit of own
+  damage therefore rises x1.43 (scale 0.60) / x1.36 (0.65) at four
+  versus solo: co-op is strictly the better-paid way to kill a boss.
+  That is correct for once-per-character progression (slice 10) —
+  splitting would punish grouping on the game's headline fights,
+  and the minted total (x4 crowns in a four-player world) lands in
+  four separate personal economies with personal sinks. Keep.
+- Mobs/elites: XP divisor 1 / 1.6 / 2.1 / 2.6 is well shaped.
+  Shipped mob HP does not scale with party size, so kill time falls
+  roughly as 1/n and XP per minute per player still rises
+  x1.25 / x1.43 / x1.54 at 2/3/4 fighters — grouping pays, but
+  nobody gets solo XP for a quarter of the work. Total minted XP
+  caps at 154%, so a party cannot quadruple progression. Keep the
+  divisor; it also matches the boss pool shape (x1.6 at two), so
+  both systems teach the same "second fighter adds ~60%" rule.
+- FLAG — crowns are not split at all. In `vm_mob_reward` only
+  `mat`-kind drops get the chance factor `max(1/n, 0.4)`;
+  `coin_crown` is kind `coin`, so every eligible claimer rolls the
+  full loot table chance for crowns (and consumables). For elites
+  whose crowns are guaranteed (slice 11), that means a grave
+  confessor pays 220 crowns to EACH of four fighters — 880 minted
+  per kill, on a 150s respawn, killed roughly four times faster
+  than solo — while its XP correctly falls to 231 each. This is
+  the sharpest crown-inflation path found in slices 10–12, worse
+  than the solo repeat-kill flagged in slice 11.
+- Proposal (owner's call, needs a server change — not done here):
+  split the crown AMOUNT by the same `vm_xp_split(n)` divisor,
+  rounded, minimum 1 — grave confessor 220 / 138 / 105 / 85 each,
+  minted total 220 / 275 / 315 / 340, mirroring the XP shape.
+  Do not split by chance: a guaranteed drop becoming a coin-flip
+  in a party reads as theft, while a smaller guaranteed share
+  reads as a split purse. Consumables can stay unsplit (small,
+  self-limiting); materials already split by chance with the 0.4
+  floor, total minted 100% / 100% / 120% / 160% — generous at
+  four but materials feed crafting sinks, keep.
+- Legacy `vm_loot` path pays the claimer in full and only shares
+  quest kill credit; fine while it remains the solo/legacy path,
+  but if a shared world ever falls back to it, the first claimer
+  takes the whole elite purse — worth a guard note for MP owners.
+
+Rule proposed: any future party reward follows one of the two
+shipped shapes — once-per-character rewards pay in full to each
+fighter (bosses), repeatable rewards split by `vm_xp_split(n)`
+(XP today, crowns proposed). Nothing repeatable should pay in
+full per claimer; that combination (repeatable + unsplit +
+guaranteed) is the inflation signature to reject in review.
+
+Flags: proposal only — no shipped number, loot table, seed, DB or
+migration change; the crown-split proposal touches server SQL and
+needs its owner's approval and migration route before anyone
+implements it.

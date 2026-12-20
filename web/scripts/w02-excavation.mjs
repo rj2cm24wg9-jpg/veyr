@@ -16,7 +16,7 @@ async function verify(width, height, touch, first) {
   await page.addInitScript(() => {
     const timer = setInterval(() => {
       if (!window.__veyr) return;
-      window.__veyr.renderMin(8);
+      window.__veyr.renderMin(24);
       clearInterval(timer);
     }, 50);
   });
@@ -25,7 +25,11 @@ async function verify(width, height, touch, first) {
   const stats = () => V("excavation");
   const aim = (yaw, pitch) => V("face", yaw, first || pitch <= 0.55 ? pitch : (pitch + 0.92 * 0.55) / 1.92);
   const interact = async () => {
-    if (touch) await page.locator(".vm-prompt").tap({ timeout: 30000 });
+    if (touch) {
+      const box = await page.locator(".vm-prompt").boundingBox();
+      assert.ok(box, "touch interaction control is visible");
+      await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+    }
     else await V("press", "interact");
   };
   const frameStats = async () => {
@@ -73,7 +77,7 @@ async function verify(width, height, touch, first) {
       assert.deepEqual(h.errors, []);
       return;
     }
-    await V("renderMin", 8);
+    await V("renderMin", 24);
     await V("teleport", -69, 21, "over");
     await V("setHour", 15);
     await aim(Math.PI / 2, 1.51);
@@ -114,7 +118,7 @@ async function verify(width, height, touch, first) {
     await aim(Math.PI / 2, 0.58);
     const after = await frameStats();
     await page.screenshot({ path: `${out}/${label}-cut.png`, timeout: 90000 });
-    await V("renderMin", 8);
+    await V("renderMin", 24);
     const deny = async (edits) => {
       await V("teleport", -61, 21, "over");
       await aim(Math.PI / 2, 1.51);

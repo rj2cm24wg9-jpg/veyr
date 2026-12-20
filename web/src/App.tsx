@@ -1329,6 +1329,8 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
                       key={t.id}
                       className={`vm-talent vm-technique ${t.focused ? "has" : ""} ${t.open ? "" : "locked"}`}
                       disabled={!t.open || (!t.focused && dis.used >= dis.slots)}
+                      aria-pressed={t.focused}
+                      aria-label={`${t.focused ? "Take" : "Put"} ${t.name} ${t.focused ? "out of" : "in"} focus`}
                       onClick={() => api.focus(t.id)}
                     >
                       <b>
@@ -1356,7 +1358,7 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
                   <h3>{t.name}</h3>
                   <small>{t.sub}</small>
                   {t.list.map((d) => (
-                    <button key={d.id} className={`vm-talent ${d.rank > 0 ? "has" : ""}`} disabled={tal.free <= 0 || d.rank >= d.max} onClick={() => api.learn(d.id)}>
+                    <button key={d.id} className={`vm-talent ${d.rank > 0 ? "has" : ""}`} disabled={tal.free <= 0 || d.rank >= d.max} aria-label={`Learn ${d.name}, rank ${d.rank} of ${d.max}`} onClick={() => api.learn(d.id)}>
                       <b>
                         {d.name}
                         <em>{d.rank}/{d.max}</em>

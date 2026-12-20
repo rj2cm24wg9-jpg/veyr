@@ -969,3 +969,81 @@ describe("weapon reach and stamina by family", () => {
     }
   });
 });
+
+// ---------------------------------------------------------------------------
+// 20. Armour defence ladder by slot
+// ---------------------------------------------------------------------------
+
+describe("armour defence ladder by slot", () => {
+  const armour = Object.values(PLAY_ITEMS).filter((d) => d.kind === "armour");
+  const isHome = (id: string) => id.includes("_home_");
+
+  it("every armour piece defends, except the starting cloth", () => {
+    for (const def of armour) {
+      if (def.id === "arm_cloth") {
+        assert.equal(def.defence, 0, "starting cloth defends");
+        assert.equal(def.tier, 0, "starting cloth is not tier 0");
+        continue;
+      }
+      assert.ok(def.defence > 0, `armour "${def.id}" defends ${def.defence}`);
+    }
+  });
+
+  it("the best town defence in a slot never falls as tier rises", () => {
+    // Homestead pieces are priced for the base loop, not the town ladder
+    // (rivet legs and hound boots out-defend later town tiers), so the
+    // ladder is pinned on non-homestead pieces; soulbound set pieces are
+    // rewards above it. Hands plateau once (hunter t2 = iron t4), the
+    // other slots climb strictly.
+    const slots = new Map<string, Map<number, number>>();
+    for (const def of armour) {
+      if (isHome(def.id) || def.soulbound) continue;
+      if (!slots.has(def.slot)) slots.set(def.slot, new Map());
+      const byTier = slots.get(def.slot)!;
+      byTier.set(def.tier, Math.max(byTier.get(def.tier) ?? 0, def.defence));
+    }
+    for (const [slot, byTier] of slots) {
+      const tiers = [...byTier.keys()].sort((a, b) => a - b);
+      for (let i = 1; i < tiers.length; i++) {
+        const prev = byTier.get(tiers[i - 1])!;
+        const cur = byTier.get(tiers[i])!;
+        if (slot === "hands") {
+          assert.ok(cur >= prev, `hands best tier-${tiers[i]} defence ${cur} falls below tier ${tiers[i - 1]} (${prev})`);
+        } else {
+          assert.ok(cur > prev, `${slot} best tier-${tiers[i]} defence ${cur} does not beat tier ${tiers[i - 1]} (${prev})`);
+        }
+      }
+    }
+  });
+
+  it("only the hound boots out-defend every higher-tier town piece in their slot", () => {
+    // A homestead piece beating the whole rest of the ladder would make
+    // later tiers pointless; the boots are the one deliberate exception
+    // (def 11 at t5, above even the t7 gi feet at 10), so any second
+    // case is a balance change that should be made on purpose.
+    const exceptions: string[] = [];
+    for (const def of armour) {
+      if (!isHome(def.id)) continue;
+      const higher = armour.filter((x) => x.slot === def.slot && !isHome(x.id) && x.tier > def.tier);
+      if (higher.length > 0 && def.defence > Math.max(...higher.map((x) => x.defence))) {
+        exceptions.push(def.id);
+      }
+    }
+    assert.deepEqual(exceptions, ["arm_home_hound_boots"]);
+  });
+
+  it("within a set, chest out-defends legs out-defends head out-defends hands", () => {
+    for (const set of Object.keys(SET_BONUS)) {
+      const piece = (slot: string) => armour.find((d) => d.set === set && d.slot === slot);
+      const chest = piece("chest")!, legs = piece("legs")!, head = piece("head")!, hands = piece("hands")!;
+      assert.ok(chest && legs && head && hands, `set "${set}" is missing a body piece`);
+      assert.ok(
+        chest.defence > legs.defence && legs.defence > head.defence && head.defence > hands.defence,
+        `set "${set}" slot order ${chest.defence}/${legs.defence}/${head.defence}/${hands.defence}`,
+      );
+    }
+    // The legendary set defends more in total than the rare one.
+    const total = (set: string) => armour.filter((d) => d.set === set).reduce((s, d) => s + d.defence, 0);
+    assert.ok(total("bk") > total("hound"), `bk total ${total("bk")} does not beat hound ${total("hound")}`);
+  });
+});

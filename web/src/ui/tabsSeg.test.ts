@@ -84,3 +84,9 @@ test("unknown journal entries announce as unknown, not question marks", () => {
     "unknown beast has no spoken name",
   );
 });
+
+test("bounty board intro counts the board, not a hard-coded three", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(!app.includes("Three bounties stand on the board"), "bounty intro hardcodes board size");
+  assert.ok(app.includes('bounties.length === 1 ? "bounty stands" : "bounties stand"'), "bounty intro does not count the board");
+});

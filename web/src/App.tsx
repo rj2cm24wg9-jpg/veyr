@@ -1312,7 +1312,7 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
         </div>
         {tab === "bounties" && (
           <div className="vm-journal vm-scroll">
-            <p className="vm-sub">Three bounties stand on the board. Kill what is asked, then claim the pay here. A new board goes up when all three are paid.</p>
+            <p className="vm-sub">{bounties.length} {bounties.length === 1 ? "bounty stands" : "bounties stand"} on the board. Kill what is asked, then claim the pay here. A new board goes up when all are paid.</p>
             {bounties.map((b) => (
               <div key={b.id} className={`vm-quest ${b.paid ? "done" : "main"}`}>
                 <b>

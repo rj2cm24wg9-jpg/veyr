@@ -67,3 +67,13 @@ test("build picker resolves each piece definition once", () => {
   assert.ok(src.includes("pieceLabel(def.name, def.cost,"), "piece label does not read the shared def");
   assert.ok(src.includes("<span>{def.name}</span>"), "visible piece name does not read the shared def");
 });
+
+// The settlement block walked home.settlement seven times per
+// render (label name/next/needs, tier, heading, next name/needs);
+// one settlement const, one next const.
+test("settlement block resolves the settlement once", () => {
+  const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
+  assert.equal(src.split("home.settlement").length - 1, 1, "settlement resolved more than once");
+  assert.ok(src.includes("settlementLabel(settlement.name, next?.name ?? null, next?.needs ?? [])"), "settlement label does not read the shared consts");
+  assert.ok(src.includes("data-tier={settlement.tier}"), "tier does not read the shared const");
+});

@@ -10,3 +10,10 @@ test("crown balances announce as crowns, not a bare number", () => {
   const labelled = src.split("aria-label={countLabel(hud.crowns, \"crown\")}").length - 1;
   assert.equal(labelled, 3, "HUD, bag and shop crown readouts must all be labelled");
 });
+
+// The bag stats line read "Crowns 1" — noun never agrees in number.
+test("bag stats crowns line agrees in number", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(src, /<span>Crowns \{hud\.crowns\}<\/span>/, "bag stats still read Crowns N");
+  assert.match(src, /<span>\{countLabel\(hud\.crowns, "Crown"\)\}<\/span>/);
+});

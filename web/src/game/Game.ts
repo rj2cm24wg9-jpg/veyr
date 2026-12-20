@@ -2310,6 +2310,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     buildMeshyNpc02(world.root, world.groundAt, world.col, quality, "over");
     buildMeshyEnv01(world.root, world.groundAt, world.col, quality);
     zones.set("over", { root: world.root, groundAt: world.groundAt, blocked: world.inRiver, fires: world.fires, lamps: world.lamps, glows: [], nodes: world.nodes, anchors: world.anchors });
+    await spawnZoneBosses("over", world.root);
     loading = 0.6;
     push();
     await tick();
@@ -2390,6 +2391,21 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     for (const p of PORTALS) if (p.from === z) preloadZone(p.to);
   }
 
+  async function spawnZoneBosses(z: ZoneId, root: THREE.Object3D) {
+    for (const d of Object.values(BOSSES)) {
+      const make = d.zone === z && !bosses.has(d.id) ? BOSS_FACTORIES[d.id] : undefined;
+      if (!make) continue;
+      if (z !== "over") zoneLoadStage.set(z, "boss " + d.id);
+      const boss = (await make())(env, root);
+      if (worldFlags[d.flag]) boss.setDead();
+      else boss.reset();
+      boss.setPuppet(!!online && !(P.zone === z && online.room.isRunner));
+      const st = online?.boss[d.id];
+      if (st && st.max > 0 && !st.dead) boss.setMax(st.max);
+      bosses.set(d.id, boss);
+    }
+  }
+
   /** Builds a zone the first time anyone here needs it (its code is a separate download). */
   function ensureZone(z: ZoneId): Promise<boolean> {
     if (zones.has(z)) return Promise.resolve(true);
@@ -2464,18 +2480,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         for (const d of b.npcs ?? []) npcs.push(new Npc({ ...d, zone: z }, b.root));
         if (z === "kingdom") addCrowd(z, b.npcs ?? [], b.root);
         if (z === "kingdom" || z === "mire") buildMeshyNpc02(b.root, b.groundAt, zoneEnv(z).col, quality, z);
-        for (const d of Object.values(BOSSES)) {
-          const make = d.zone === z && !bosses.has(d.id) ? BOSS_FACTORIES[d.id] : undefined;
-          if (!make) continue;
-          zoneLoadStage.set(z, "boss " + d.id);
-          const boss = (await make())(env, b.root);
-          if (worldFlags[d.flag]) boss.setDead();
-          else boss.reset();
-          boss.setPuppet(!!online && !(P.zone === z && online.room.isRunner));
-          const st = online?.boss[d.id];
-          if (st && st.max > 0 && !st.dead) boss.setMax(st.max);
-          bosses.set(d.id, boss);
-        }
+        await spawnZoneBosses(z, b.root);
         zoneLoadStage.set(z, "mobs");
         spawnZoneMobs(z);
         watchMaterialUniforms(b.root);

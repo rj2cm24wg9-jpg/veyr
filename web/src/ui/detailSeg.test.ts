@@ -70,3 +70,15 @@ test("bag resolves hud.items once", () => {
   assert.ok(src.includes("const all = hud.items;"), "all const missing");
   assert.ok(src.includes('const items = all.filter((i) => i.id !== "arm_cloth");'), "visible list must derive from all");
 });
+
+// The bag read hud.hunger twice per render (stats Food line, foot
+// hunger stat) and hud.crowns twice (stats count, foot readout);
+// now destructured once. Play's hunger bar and the HUD/shop crown
+// readouts keep their own single reads.
+test("bag resolves hunger and crowns once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.equal([...src.matchAll(/\bhud\.hunger\b/g)].length, 1, "hud.hunger must be read once (Play bar only)");
+  assert.ok(src.includes("const { hunger, crowns } = hud;"), "hunger/crowns destructure missing");
+  assert.ok(src.includes("<span>Food {hunger}/{HUNGER_MAX}</span>"), "stats food line not from the destructure");
+  assert.ok(src.includes("{countLabel(crowns, \"Crown\")}"), "stats crown count not from the destructure");
+});

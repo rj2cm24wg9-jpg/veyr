@@ -11,7 +11,8 @@ test("crown balances announce as crowns, not a bare number", () => {
   // shop each render it instead of copy-pasting aria-label + title
   // countLabel pairs.
   assert.equal(src.split("countLabel(n, \"crown\")").length - 1, 1, "crown label computed more than once");
-  assert.equal(src.split("<Crowns n={hud.crowns}").length - 1, 3, "HUD, bag and shop crown readouts must all use Crowns");
+  assert.equal(src.split("<Crowns n={hud.crowns}").length - 1, 2, "HUD and shop crown readouts must use Crowns");
+  assert.equal(src.split("<Crowns n={crowns}").length - 1, 1, "bag crown readout must use Crowns");
   assert.ok(!src.includes("countLabel(hud.crowns, \"crown\")"), "crown readout still inlined");
 });
 
@@ -19,7 +20,7 @@ test("crown balances announce as crowns, not a bare number", () => {
 test("bag stats crowns line agrees in number", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.doesNotMatch(src, /<span>Crowns \{hud\.crowns\}<\/span>/, "bag stats still read Crowns N");
-  assert.match(src, /<span>\{countLabel\(hud\.crowns, "Crown"\)\}<\/span>/);
+  assert.match(src, /<span>\{countLabel\(crowns, "Crown"\)\}<\/span>/);
 });
 
 test("bag stats unarmed damage derives from wpn_fists, not a copied 4", () => {

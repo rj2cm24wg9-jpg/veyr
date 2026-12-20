@@ -42,7 +42,7 @@ test("labelled readouts carry a role so the label is announced", () => {
   // Crown readouts share the Crowns component, which carries the
   // role; HUD, bag and shop all render it.
   assert.ok(src.includes('className={`vm-crowns${big ? " big" : ""}`} role="img"'), "crown readout lacks role");
-  assert.equal((src.match(/<Crowns n=\{hud\.crowns\}/g) ?? []).length, 3, "crown readouts missing");
+  assert.equal((src.match(/<Crowns n=\{(hud\.)?crowns\}/g) ?? []).length, 3, "crown readouts missing");
 });
 
 test("toast and hint tip are live regions", () => {

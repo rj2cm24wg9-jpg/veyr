@@ -964,6 +964,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
   const load = hud.load;
   const overloaded = load !== null && load > LOAD_LIMIT;
   const hungerState = hud.hungerState;
+  const { hunger, crowns } = hud;
   /** Skills, Journal and Map are their own screens: the tab closes the bag and opens them. */
   const leaveTo = (to: "skills" | "journal" | "map") => {
     api.press("close");
@@ -978,10 +979,10 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
       <span>Level {hud.level} · {xpLabel(hud.xp, hud.xpLo, hud.xpHi).title}</span>
       <span>Health {hud.hp}/{hud.maxHp}</span>
       <span>Stamina {Math.ceil(hud.stam)}/{hud.maxStam}</span>
-      <span>Food {hud.hunger}/{HUNGER_MAX}</span>
+      <span>Food {hunger}/{HUNGER_MAX}</span>
       <span>Damage {main?.dmg ?? ITEMS.wpn_fists.damage} · Defence {hud.defence}</span>
       {load !== null && <span>Carry weight {load}/{LOAD_LIMIT}</span>}
-      <span>{countLabel(hud.crowns, "Crown")}</span>
+      <span>{countLabel(crowns, "Crown")}</span>
       {sets.map(([k, b]) => (
         <span key={k} className="vm-setbonus">{b.name}: {b.text}</span>
       ))}
@@ -1121,11 +1122,11 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                   <i style={{ width: `${Math.min(100, (load / LOAD_LIMIT) * 100)}%` }} />
                 </span>
               )}
-              <span className={`vm-hunger-stat ${hungerState}`}>Hunger {HUNGER_LABEL[hungerState]} · {hud.hunger}/{HUNGER_MAX}</span>
+              <span className={`vm-hunger-stat ${hungerState}`}>Hunger {HUNGER_LABEL[hungerState]} · {hunger}/{HUNGER_MAX}</span>
               {hud.homeTravel && (hud.online?.solo
                 ? <button className="vm-mbtn small" onClick={api.recall}>Home Stone · Recall</button>
                 : <span>Home Stone · Single Player only</span>)}
-              <Crowns n={hud.crowns} iconFirst />
+              <Crowns n={crowns} iconFirst />
             </div>
           </>
         ) : tab === "gear" ? (

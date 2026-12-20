@@ -22,3 +22,19 @@ test("gear stats stamina matches the vital bar's whole number", () => {
     "gear stats show raw float stamina",
   );
 });
+
+// The slot name was a <label> inside the slot <button>: a label with
+// no labelled control, nested in interactive content. It is a plain
+// span now, styled by class; the gear-tab span rule must not restyle
+// it (it would turn the gold slot name muted).
+test("gear slot name is a span, not a label inside the button", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const css = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
+  assert.ok(app.includes('<span className="vm-gslot-label">{label}</span>'), "gear slot name is still a label element");
+  assert.ok(!app.includes("<label>{label}</label>"), "gear slot still renders a label element");
+  assert.ok(css.includes(".vm-gslot .vm-gslot-label {"), "slot-name styling did not follow the span");
+  assert.ok(
+    css.includes("#root .vm-gear-tab .vm-gslot > span:not(.vm-gslot-label)"),
+    "gear-tab span rule would restyle the slot name",
+  );
+});

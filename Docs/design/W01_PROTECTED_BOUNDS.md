@@ -14,4 +14,10 @@ The read-only mask is not wired into terrain edits. Supply the zone's unedited t
 
 The road and structure dimensions are survey snapshots; no renderer or neighboring terrain source was changed. Check the snapshots against future authored geometry changes. Ground samples are approximations, not guarantees of terrain extrema under large edit boxes or overhangs. Existing volumes without measured data remain provisional and may not be sufficient for excavation denial. Actual denial, collision, and save/reload remain W02 checks.
 
-Next: reconcile survey snapshots with the owning lane before extracting shared geometry, resolve which provisional supports need authored bearing depths, then verify any future W02 integration against untouched ground with real boundary-denial, collision and reload checks.
+### Proposed shared-geometry contract with B1
+
+Let the zone layout own renderer-independent, versioned structure and route descriptors: stable ID and zone, zone-local X/Z footprint (including rotation or openings), and finite Y bounds tied to the authored mesh datum or the unedited terrain sampler. The builder and W01 should consume those descriptors instead of maintaining separate placement tables. Mark measured meshes, surface-only grading, and provisional support bands separately; record unresolved geometry outside the measured set rather than inventing bearing depth.
+
+B1's `8e7ade2` keeps its existing `ProtectedVolumeCheck = (volume: { min: Vec; max: Vec }) => boolean` boundary. At integration, use W01's `makeProtectedVolumeCheck(zone, worldXOffset, ground)`: pass the whole B1 edit AABB in world coordinates, subtract the zone's X offset exactly once, retain world Y, and sample immutable terrain before edits or walkable overlays. Boundary contact counts as overlap. Keep matching IDs available to diagnostics via `protectedVolumeIds`; B1 only needs the boolean. No B1 code or live wiring is part of this proposal.
+
+Next: agree on descriptor ownership and how provisional bands should affect authorization, then validate a foundation edge, a horizontally overlapping edit below its finite support, and an adjacent editable block. Actual denial, collision and reload still need W02 integration tests.

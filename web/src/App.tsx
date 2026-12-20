@@ -976,7 +976,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
   const load = hud.load;
   const overloaded = load !== null && load > LOAD_LIMIT;
   const hungerState = hud.hungerState;
-  const { hunger, crowns } = hud;
+  const { hunger, crowns, level, xp, xpLo, xpHi, hp, maxHp, stam, maxStam, defence } = hud;
   const waystoneNote = hud.waystoneNote;
   const crafts = hud.crafts;
   const craftsHidden = hud.craftsHidden;
@@ -991,11 +991,11 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
   };
   const stats = (
     <div className="vm-stats">
-      <span>Level {hud.level} · {xpLabel(hud.xp, hud.xpLo, hud.xpHi).title}</span>
-      <span>Health {hud.hp}/{hud.maxHp}</span>
-      <span>Stamina {Math.ceil(hud.stam)}/{hud.maxStam}</span>
+      <span>Level {level} · {xpLabel(xp, xpLo, xpHi).title}</span>
+      <span>Health {hp}/{maxHp}</span>
+      <span>Stamina {Math.ceil(stam)}/{maxStam}</span>
       <span>Food {hunger}/{HUNGER_MAX}</span>
-      <span>Damage {main?.dmg ?? ITEMS.wpn_fists.damage} · Defence {hud.defence}</span>
+      <span>Damage {main?.dmg ?? ITEMS.wpn_fists.damage} · Defence {defence}</span>
       {load !== null && <span>Carry weight {load}/{LOAD_LIMIT}</span>}
       <span>{countLabel(crowns, "Crown")}</span>
       {sets.map(([k, b]) => (

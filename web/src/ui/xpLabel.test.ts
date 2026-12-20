@@ -12,7 +12,7 @@ test("xp readout never divides by a zero span at the level cap", () => {
 test("bag stats xp line uses xpLabel, not a raw span that reads n/1 at cap", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.doesNotMatch(src, /\{hud\.xp - hud\.xpLo\}\//);
-  assert.match(src, /Level \{hud\.level\} · \{xpLabel\(hud\.xp, hud\.xpLo, hud\.xpHi\)\.title\}/);
+  assert.match(src, /Level \{level\} · \{xpLabel\(xp, xpLo, xpHi\)\.title\}/);
 });
 
 test("hud xp row uses xpLabel", () => {
@@ -43,12 +43,12 @@ test("xp fill clamps both ends and fills at the cap", () => {
 });
 
 // Play read hud.xp/xpLo/xpHi twice per render (xpLabel for the row,
-// xpFill for the bar); now destructured once. Bag stats keeps its own
-// single read, so each field appears twice in App.tsx in total.
+// xpFill for the bar); now destructured once, and Bag stats likewise,
+// so no hud.xp* reads remain in App.tsx.
 test("play resolves xp fields once", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   for (const f of ["xp", "xpLo", "xpHi"]) {
-    assert.equal([...src.matchAll(new RegExp(`\\bhud\\.${f}\\b`, "g"))].length, 1, `hud.${f} must be read once (bag stats only)`);
+    assert.equal([...src.matchAll(new RegExp(`\\bhud\\.${f}\\b`, "g"))].length, 0, `hud.${f} still walked outside destructures`);
   }
   assert.ok(src.includes("const { xp: xpNow, xpLo, xpHi } = hud;"), "xp destructure missing");
   assert.ok(src.includes("const xp = xpLabel(xpNow, xpLo, xpHi);"), "xp label not from the destructure");

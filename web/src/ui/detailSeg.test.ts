@@ -78,7 +78,20 @@ test("bag resolves hud.items once", () => {
 test("bag resolves hunger and crowns once", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.equal([...src.matchAll(/\bhud\.hunger\b/g)].length, 1, "hud.hunger must be read once (Play bar only)");
-  assert.ok(src.includes("const { hunger, crowns } = hud;"), "hunger/crowns destructure missing");
+  assert.ok(src.includes("const { hunger, crowns, level"), "hunger/crowns destructure missing");
   assert.ok(src.includes("<span>Food {hunger}/{HUNGER_MAX}</span>"), "stats food line not from the destructure");
   assert.ok(src.includes("{countLabel(crowns, \"Crown\")}"), "stats crown count not from the destructure");
+});
+
+// Bag's stats block walked hud.level/xp/xpLo/xpHi/hp/maxHp/stam/
+// maxStam/defence inline while its other fields were resolved once
+// above; one destructure with hunger/crowns.
+test("bag resolves stats fields once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("const { hunger, crowns, level, xp, xpLo, xpHi, hp, maxHp, stam, maxStam, defence } = hud;"), "bag stats fields not destructured once");
+  assert.ok(src.includes("<span>Level {level} · {xpLabel(xp, xpLo, xpHi).title}</span>"), "level stat does not read the shared consts");
+  assert.ok(src.includes("<span>Health {hp}/{maxHp}</span>"), "health stat does not read the shared consts");
+  assert.ok(src.includes("<span>Stamina {Math.ceil(stam)}/{maxStam}</span>"), "stamina stat does not read the shared consts");
+  assert.equal(src.split("hud.hp").length - 1, 0, "hud.hp still walked outside destructures");
+  assert.equal(src.split("hud.defence").length - 1, 0, "hud.defence still walked outside the destructure");
 });

@@ -41,8 +41,11 @@ test("capacity label says what the count and limit mean", () => {
   assert.equal(capacityLabel(3, 20, "slots used"), "3 of 20 slots used");
   assert.equal(capacityLabel(20, 20, "slots used"), "20 of 20 slots used, full");
   const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
-  assert.match(src, /capacityLabel\(home\.count, home\.limit, "pieces placed"\)/);
-  assert.match(src, /capacityLabel\(home\.chest\.stock\.length, home\.chest\.slots, "slots used"\)/);
+  // One shared Capacity readout computes the label once for
+  // aria-label and title; builder and chest headers render it.
+  assert.equal(src.split("capacityLabel(count, limit, unit)").length - 1, 1, "capacity label computed more than once");
+  assert.match(src, /<Capacity count=\{home\.count\} limit=\{home\.limit\} unit="pieces placed" \/>/);
+  assert.match(src, /<Capacity count=\{home\.chest\.stock\.length\} limit=\{home\.chest\.slots\} unit="slots used" \/>/);
 });
 
 test("placement status is announced as it changes", () => {

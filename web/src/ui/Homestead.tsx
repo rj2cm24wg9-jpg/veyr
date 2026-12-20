@@ -9,6 +9,14 @@ import { usePanelFocus } from "./usePanelFocus";
 
 const key = (action: Binding) => keyLabel(codes(action)[0]);
 
+// Capacity readout (builder pieces, chest slots): count / limit,
+// announced with what the numbers mean. The label is computed once
+// for aria-label and title.
+function Capacity({ count, limit, unit }: { count: number; limit: number; unit: string }) {
+  const label = capacityLabel(count, limit, unit);
+  return <span role="img" aria-label={label} title={label}>{count} / {limit}</span>;
+}
+
 
 export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; api: GameApi; pad: boolean }) {
   if (home.chest) return <ChestPanel home={home} api={api} />;
@@ -19,7 +27,7 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
       <div className="vm-home-reticle" aria-hidden="true" />
       <section className="vm-home-panel vm-builder" aria-label="Homestead building" data-piece-count={home.count} data-valid={home.valid}>
         <header>
-          <div><small>VEYRMARCH · HOMESTEAD</small><h2>Homestead <span role="img" aria-label={capacityLabel(home.count, home.limit, "pieces placed")} title={capacityLabel(home.count, home.limit, "pieces placed")}>{home.count} / {home.limit}</span></h2></div>
+          <div><small>VEYRMARCH · HOMESTEAD</small><h2>Homestead <Capacity count={home.count} limit={home.limit} unit="pieces placed" /></h2></div>
           <button aria-label="Exit build mode" onClick={() => api.build("toggle")}><X size={18} /></button>
         </header>
         <div className="vm-build-picker" role="group" aria-label="Building pieces">
@@ -65,7 +73,7 @@ function ChestPanel({ home, api }: { home: NonNullable<Hud["home"]>; api: GameAp
         event.preventDefault();
         (event.shiftKey ? last : first).focus();
       }}>
-        <header><div><small>VEYRMARCH · HOMESTEAD</small><h2>{home.chest.name} <span role="img" aria-label={capacityLabel(home.chest.stock.length, home.chest.slots, "slots used")} title={capacityLabel(home.chest.stock.length, home.chest.slots, "slots used")}>{home.chest.stock.length} / {home.chest.slots}</span></h2></div><button ref={closeRef} aria-label={`Close ${home.chest.name}`} onClick={() => api.build("closeChest")}><X size={18} /></button></header>
+        <header><div><small>VEYRMARCH · HOMESTEAD</small><h2>{home.chest.name} <Capacity count={home.chest.stock.length} limit={home.chest.slots} unit="slots used" /></h2></div><button ref={closeRef} aria-label={`Close ${home.chest.name}`} onClick={() => api.build("closeChest")}><X size={18} /></button></header>
         <p>Transfer one item at a time. Equipped, modified and key items stay with you.</p>
         <div className="vm-storage-columns">
           <section aria-label="Chest contents"><h3>In the chest</h3>{home.chest.stock.length === 0 && <p>Nothing stored yet.</p>}

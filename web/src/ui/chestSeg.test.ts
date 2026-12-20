@@ -48,7 +48,10 @@ test("homestead readout labels carry roles so they are announced", () => {
   // Capacity, settlement and cost readouts carried aria-labels on
   // generic spans/divs with no role, so screen readers ignored them;
   // the piece picker group label likewise.
-  assert.equal((src.match(/<span role="img" aria-label=\{capacityLabel/g) ?? []).length, 2, "capacity readouts lack role");
+  // Capacity readouts share the Capacity component, which carries
+  // the role; builder and chest headers both render it.
+  assert.ok(src.includes('<span role="img" aria-label={label} title={label}>'), "capacity readout lacks role");
+  assert.equal((src.match(/<Capacity count=/g) ?? []).length, 2, "capacity readouts missing");
   assert.ok(src.includes('<div className="vm-build-picker" role="group" aria-label="Building pieces">'), "picker label has no role");
   assert.ok(src.includes('<div className="vm-settlement" role="img" aria-label={settlementLabel'), "settlement label has no role");
   assert.ok(src.includes('<span key={name} role="img" aria-label={costLabel'), "cost readout lacks role");

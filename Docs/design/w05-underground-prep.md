@@ -12,6 +12,10 @@ The quarry portal leads into the existing sloping mine. Break the first rockfall
 
 Checked the [vault START HERE](https://drive.google.com/file/d/1gqlnW42K8MGfqUFRbck2IyVUQ1Px2j11/view), [master catalogue](https://drive.google.com/file/d/1Cvgry6wcC7ROW-NGa-PTvqMcepx46cVj/view), and [Meshy stuff](https://drive.google.com/drive/folders/1urlWF-UcIq6prLWEuNBs_ObmN4eL73vB). The texture candidates in the vault texture folder were [`polyhaven_rock_ground_1k.zip`](https://drive.google.com/file/d/1WmzCscWoZrnDNZ8oRM2nfngcaT4iFaq7/view) (Poly Haven, CC0) and [`ambientcg_Ground106_1K.zip`](https://drive.google.com/file/d/1hTmRck7RqSnST6VuoNMm465irBUuSI-n/view) (ambientCG, CC0). Neither is a match for the existing cave's baked vertex-light pipeline. No new Drive asset was needed or shipped. The seals use the project's registered `web/public/models/shared_cave_speleothems_a.glb` (`rubble_a`) and existing amber/violet cave lighting. No new model, texture or Blender export. Each seal uses the triangle allocation of ten ordinary rubble placements in the same batch; clearing it reduces the batch's submitted range without a remesh.
 
+## Low verification
+
+These are headless whole-frame draw calls / triangles, using the same build with the flag off → on. The closed upper seal matched at 61 / 60,772 on desktop and 62 / 60,900 on touch mobile. After the deep seal opened, the descent moved from 48 / 60,308 → 48 / 57,826 on desktop and 54 / 60,476 → 54 / 57,994 on mobile. The mine geometry gained no draw call; the equipped feature shots sometimes added one draw in the other pass. Entrance counts varied with streaming and are not a stable baseline. Gate strikes have no chunk rebuild; physical-device frame cost still needs measurement.
+
 ## Five-layer path (proposal, not shipped)
 
 1. **Weathered adits:** stone tools, copper/tin, lamplit returns to the surface.

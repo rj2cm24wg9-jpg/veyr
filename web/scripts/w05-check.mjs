@@ -128,9 +128,22 @@ try {
     await wait(async () => (await coalCount()) === initial + 3, "existing mining reward");
     await shot("mined");
     await V("teleport", OX.mine + 0.25, 4, "mine");
-    await V("soloPlace");
+    await page.evaluate(() => {
+      window.w05Snapshot = false;
+      const put = IDBObjectStore.prototype.put;
+      IDBObjectStore.prototype.put = function (...args) {
+        if (this.transaction.db.name === "veyrmarch-solo-snapshot" && args[1] === "db")
+          this.transaction.addEventListener("complete", () => { window.w05Snapshot = true; }, { once: true });
+        return put.apply(this, args);
+      };
+    });
+    assert.equal(await V("soloPlace"), true);
+    await page.waitForFunction(() => window.w05Snapshot, undefined, { timeout: 45000 });
     await h.enter("Lanternvein");
+    const reloaded = await state();
+    assert.ok(reloaded.zone !== "mine" || reloaded.z < 5, "reload does not begin below a seal");
     assert.deepEqual(await depths(), { upper: 0, deep: 0 }, "reload restores both seals from above them");
+    assert.ok(await V("loadZone", "mine"));
     assert.equal(await blocked(4.5, 20.5), false);
     assert.equal(await coalCount(), initial + 3);
   }

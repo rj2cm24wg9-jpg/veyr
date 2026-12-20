@@ -34,6 +34,17 @@ test("build pricing label says whether each material is enough", () => {
   assert.equal(costLabel("Wood", 2, 6, true), "Salvage returns 2 Wood");
 });
 
+import { capacityLabel } from "./buildHelp.ts";
+
+test("capacity label says what the count and limit mean", () => {
+  assert.equal(capacityLabel(12, 40, "pieces placed"), "12 of 40 pieces placed");
+  assert.equal(capacityLabel(3, 20, "slots used"), "3 of 20 slots used");
+  assert.equal(capacityLabel(20, 20, "slots used"), "20 of 20 slots used, full");
+  const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
+  assert.match(src, /capacityLabel\(home\.count, home\.limit, "pieces placed"\)/);
+  assert.match(src, /capacityLabel\(home\.chest\.stock\.length, home\.chest\.slots, "slots used"\)/);
+});
+
 test("placement status is announced as it changes", () => {
   const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
   assert.match(src, /aria-live="polite" className=\{`vm-build-status/);

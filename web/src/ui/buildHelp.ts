@@ -17,6 +17,11 @@ export function settlementLabel(name: string, nextName: string | null, needs: re
   return `${name}. Next: ${nextName}. ${parts.join(". ")}.`;
 }
 
+/** Header count/limit label: the bare "12 / 40" never says what is being counted. */
+export function capacityLabel(count: number, limit: number, unit: string): string {
+  return `${count} of ${limit} ${unit}${count >= limit ? ", full" : ""}`;
+}
+
 /** Build pricing chip label: shortfall is otherwise colour-only (is-invalid class). */
 export function costLabel(name: string, n: number, have: number, removing: boolean): string {
   if (removing) return `Salvage returns ${n} ${name}`;

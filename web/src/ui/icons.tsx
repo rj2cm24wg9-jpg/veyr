@@ -611,6 +611,51 @@ function generic(id: string) {
           <ellipse cx="24" cy="28" rx="12" ry="6" fill={id === "cons_stew" ? "#a06030" : "#8a3e22"} />
         </g>
       );
+    // solid food: drawn as food, not the potion flask below
+    if (id === "cons_home_flatbread")
+      return (
+        <g {...S}>
+          <ellipse cx="24" cy="27" rx="17" ry="8" fill="#d8a860" />
+          <circle cx="17" cy="25" r="1.8" fill="#a87038" stroke="none" />
+          <circle cx="27" cy="29" r="1.8" fill="#a87038" stroke="none" />
+          <circle cx="33" cy="24" r="1.4" fill="#a87038" stroke="none" />
+        </g>
+      );
+    if (id === "cons_marrow_pie" || id === "cons_home_miner_pie")
+      return (
+        <g {...S}>
+          <path d="M9 26 C9 15 39 15 39 26 Z" fill="#c8964e" />
+          <path d="M9 26 H39 L36 38 H12 Z" fill="#8a5e2e" />
+          <path d="M18 20 l3 3 M27 20 l3 3" stroke="#8a5e2e" />
+        </g>
+      );
+    if (id === "cons_jerky" || id === "cons_meat_skewer" || id === "cons_home_spit_haunch")
+      return (
+        <g {...S}>
+          {id === "cons_meat_skewer" && <path d="M10 40 L38 8" stroke="#8a6a42" strokeWidth={2.6} />}
+          <ellipse cx="24" cy="24" rx="13" ry="9" fill="#8a3e22" transform="rotate(-24 24 24)" />
+          <path d="M15 28 C20 20 28 18 34 20" stroke="#c87a4a" />
+          {id === "cons_home_spit_haunch" && <path d="M33 30 l7 7 M40 33 a3.4 3.4 0 1 1 3 5" stroke="#efe8d8" strokeWidth={3} />}
+        </g>
+      );
+    if (id === "cons_bone_broth")
+      return (
+        <g {...S}>
+          <path d="M8 22 H40 C40 34 33 40 24 40 C15 40 8 34 8 22 Z" fill="#7a5e40" />
+          <ellipse cx="24" cy="22" rx="16" ry="4.5" fill="#c8a86a" />
+          <path d="M18 15 c2 -3 -2 -4 0 -7 M27 15 c2 -3 -2 -4 0 -7" stroke="#d8d0c0" />
+        </g>
+      );
+    if (id === "cons_home_hearth_feast")
+      return (
+        <g {...S}>
+          <ellipse cx="24" cy="35" rx="17" ry="5" fill="#6a6e74" />
+          <ellipse cx="24" cy="27" rx="12" ry="8" fill="#8a3e22" />
+          <path d="M33 21 l7 -7 M40 11 a3.4 3.4 0 1 1 3 5" stroke="#efe8d8" strokeWidth={3} />
+          <circle cx="15" cy="32" r="3" fill="#c8964e" />
+          <circle cx="33" cy="33" r="3" fill="#6a9a4a" />
+        </g>
+      );
     return (
       <g {...S}>
         <path d="M20 8 H28 V16 C34 18 36 24 36 30 C36 38 30 42 24 42 C18 42 12 38 12 30 C12 24 14 18 20 16 Z" fill="#d8d0c0" />

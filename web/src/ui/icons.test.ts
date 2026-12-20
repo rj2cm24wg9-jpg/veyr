@@ -18,3 +18,10 @@ test("wood and boss materials are not the plain grey lump", () => {
     assert.ok(src.includes(id), `${id} has no icon handling`);
   }
 });
+
+test("solid foods are not drawn as potion flasks", () => {
+  const src = readFileSync(new URL("./icons.tsx", import.meta.url), "utf8");
+  for (const id of ["cons_home_flatbread", "cons_jerky", "cons_meat_skewer", "cons_marrow_pie", "cons_home_miner_pie", "cons_home_spit_haunch", "cons_home_hearth_feast", "cons_bone_broth"]) {
+    assert.ok(src.includes(id), `${id} has no icon handling (falls to flask)`);
+  }
+});

@@ -28,6 +28,7 @@ async function talk() {
   const at = await V("npc", "tanic");
   assert.ok(at, "Tanic is in the world");
   await V("teleport", at.x, at.z - 1.1, "over");
+  assert.ok(await V("soloPlace"));
   await V("aim", at.x, at.z);
   await until(() => window.__veyr.prompt().startsWith("Talk"));
   await page.keyboard.press("KeyE");

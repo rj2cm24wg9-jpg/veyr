@@ -12,6 +12,9 @@ test("the world clock reads as hours and minutes, with the shared world's day wh
   assert.equal(clockLabel(0), "00:00");
   assert.equal(clockLabel(6.5, 0), "06:30");
   assert.equal(clockLabel(24.25), "00:15");
+  assert.equal(clockLabel(Number.NaN), "00:00", "a non-finite hour never renders NaN:NaN");
+  assert.equal(clockLabel(Number.POSITIVE_INFINITY, 2), "Day 2 – 00:00");
+  assert.equal(clockLabel(8, 2.5), "Day 2 – 08:00", "the day is a whole number");
 });
 
 test("the hotbar has ten slots, and a bar saved with eight still loads", () => {

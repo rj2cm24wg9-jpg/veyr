@@ -1640,7 +1640,7 @@ function DeathScreen({ api, hud }: { api: GameApi; hud: Hud }) {
           >
             <span>{d.waking ? "Waking…" : "Wake"}</span>
             {!d.waking && (
-              <kbd className={`vm-dead-key${hud.pad ? " pad" : ""}`}>
+              <kbd className={`vm-dead-key${hud.pad ? " pad" : ""}`} aria-hidden="true">
                 {hud.pad ? "A" : "E / Enter"}
               </kbd>
             )}

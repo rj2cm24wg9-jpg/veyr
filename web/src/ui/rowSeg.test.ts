@@ -86,3 +86,15 @@ test("vital bar meter value matches the displayed number", () => {
   assert.ok(src.includes('"aria-valuenow": Math.ceil(v)'), "meter value rounds while display ceils");
   assert.ok(src.includes('<span className="vm-vbar-num">{Math.ceil(v)}/{max}</span>'), "displayed number changed");
 });
+
+// The Wake button's key hint ("E / Enter", pad "A") sat inside the button
+// with no aria-label to override it, so the button announced as
+// "Wake E / Enter". The interact prompt's key hint is aria-hidden and the
+// homestead buttons' hints sit under aria-labels; hide this one too.
+test("wake button key hint does not pollute its name", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(
+    src.includes('<kbd className={`vm-dead-key${hud.pad ? " pad" : ""}`} aria-hidden="true">'),
+    "wake key hint is announced as part of the button name",
+  );
+});

@@ -16,7 +16,7 @@ test("binding cancel button names the action it cancels", () => {
 test("binding change button announces the press-a-key state while editing", () => {
   const src = readFileSync(new URL("./Bindings.tsx", import.meta.url), "utf8");
   assert.ok(
-    src.includes("editing === action ? `Press a key for ${name}, or Escape to cancel`"),
+    src.includes("isEditing ? `Press a key for ${name}, or Escape to cancel`"),
     "editing label does not announce press-a-key state",
   );
 });
@@ -52,4 +52,12 @@ test("binding row labels and custom count are computed once", () => {
   }
   assert.ok(src.includes("const keys = codes(action, custom).map(keyLabel);"), "row key labels not computed once");
   assert.ok(src.includes("const noCustoms = Object.keys(custom).length === 0;"), "custom count not computed once");
+});
+
+// Each row compared editing === action five times per render (label,
+// keydown guard, visible text, reset gate, cancel gate).
+test("binding row resolves its editing state once", () => {
+  const src = readFileSync(new URL("./Bindings.tsx", import.meta.url), "utf8");
+  assert.equal(src.split("editing === action").length - 1, 1, "editing state compared more than once");
+  assert.ok(src.includes("const isEditing = editing === action;"), "row editing state not resolved once");
 });

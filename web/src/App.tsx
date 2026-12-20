@@ -968,7 +968,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                 {BAG_CATS.map(([c, label, icon]) => {
                   const n = c === "all" ? items.length : items.filter((i) => inBagCategory(c, i.kind, i.id)).length;
                   return (
-                    <button key={c} type="button" className={cat === c ? "on" : ""} aria-pressed={cat === c} onClick={() => setCat(c)}>
+                    <button key={c} type="button" className={cat === c ? "on" : ""} aria-pressed={cat === c} aria-label={`${label}, ${countLabel(n, "item")}`} onClick={() => setCat(c)}>
                       {icon ? <ItemIcon id={icon} size={22} /> : <Glyph name="bag" size={20} />}
                       <span>{label}</span>
                       <em>{n}</em>

@@ -49,3 +49,11 @@ test("beast study names come from STUDY_NAMES, not a copied list", () => {
   assert.ok(app.includes("STUDY_NAMES[b.rank]"), "beast rank does not read STUDY_NAMES");
   assert.ok(app.includes('from "./game/data/renown"'), "STUDY_NAMES not imported from renown");
 });
+
+test("bag category counts say what they count", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(
+    app.includes('aria-label={`${label}, ${countLabel(n, "item")}`}'),
+    "bag category count is a bare number beside the label",
+  );
+});

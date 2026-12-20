@@ -51,7 +51,7 @@ export function Bindings() {
               update(next);
               setMessage(`${BINDINGS[action][1]} reset to ${BINDINGS[action][2].map(keyLabel).join(" / ")}.`);
             }}>Reset</button>}
-          {editing === action && <button type="button" className="vm-mbtn small vm-binding-cancel"
+          {editing === action && <button type="button" className="vm-mbtn small vm-binding-cancel" aria-label={`Cancel changing ${BINDINGS[action][1]}`}
             onPointerDown={event => event.preventDefault()}
             onClick={() => { setEditing(null); setMessage(""); }}>Cancel</button>}
         </div>)}

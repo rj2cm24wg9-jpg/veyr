@@ -98,7 +98,7 @@ test("vital bar meter value matches the displayed number", () => {
 test("wake button key hint does not pollute its name", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.ok(
-    src.includes('<kbd className={`vm-dead-key${hud.pad ? " pad" : ""}`} aria-hidden="true">'),
+    src.includes('<kbd className={`vm-dead-key${pad ? " pad" : ""}`} aria-hidden="true">'),
     "wake key hint is announced as part of the button name",
   );
 });
@@ -178,4 +178,14 @@ test("play panel gates resolve mode once", () => {
   }
   assert.ok(!src.includes('|| hud.mode === "map"'), "map opener still walks hud.mode");
   assert.ok(!src.includes("banner && hud.mode"), "banner gate still walks hud.mode");
+});
+
+// DeathScreen walked hud.pad twice (key class + key label) and
+// d.buried six times per render.
+test("death screen resolves pad and buried once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("const pad = hud.pad;"), "pad not resolved once in DeathScreen");
+  assert.ok(!src.includes('hud.pad ? "A"'), "hud.pad still walked in DeathScreen");
+  assert.ok(src.includes("const buried = d.buried;"), "buried not resolved once");
+  assert.equal(src.split("d.buried").length - 1, 1, "d.buried still walked outside the const");
 });

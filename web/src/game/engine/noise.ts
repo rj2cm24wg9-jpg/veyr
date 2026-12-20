@@ -38,6 +38,7 @@ export function noise2(x: number, z: number) {
 
 /** Fractal value noise in 0..1. */
 export function fbm(x: number, z: number, octaves = 4) {
+  octaves = Number.isFinite(octaves) ? Math.max(1, Math.floor(octaves)) : 1;
   let sum = 0;
   let amp = 0.5;
   let freq = 1;
@@ -54,6 +55,7 @@ export function fbm(x: number, z: number, octaves = 4) {
 export const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);
 export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 export function smoothstep(e0: number, e1: number, x: number) {
+  if (e1 === e0) return x < e0 ? 0 : 1;
   const t = clamp((x - e0) / (e1 - e0), 0, 1);
   return t * t * (3 - 2 * t);
 }

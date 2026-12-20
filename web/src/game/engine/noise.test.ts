@@ -1,0 +1,19 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { fbm, noise2, smoothstep } from "./noise.ts";
+
+// Lane C: degenerate inputs must not leak NaN into world generation —
+// a single NaN height/opacity poisons every vertex that reads it.
+
+test("fbm with zero or negative octaves reads as one octave, never NaN", () => {
+  assert.equal(fbm(1.5, -2.5, 0), noise2(1.5, -2.5));
+  assert.equal(fbm(1.5, -2.5, -3), noise2(1.5, -2.5));
+  assert.ok(Number.isFinite(fbm(1.5, -2.5, Number.NaN)));
+});
+
+test("smoothstep with equal edges is a step, never NaN", () => {
+  assert.equal(smoothstep(1, 1, 0.5), 0);
+  assert.equal(smoothstep(1, 1, 1), 1);
+  assert.equal(smoothstep(1, 1, 2), 1);
+  assert.equal(smoothstep(0, 1, 0.5), 0.5, "ordinary edges unchanged");
+});

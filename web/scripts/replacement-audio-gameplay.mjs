@@ -13,6 +13,9 @@ const { page, V } = h;
 const requested = new Set();
 page.on("request", (req) => requested.add(new URL(req.url()).pathname));
 const wait = (fn, value) => page.waitForFunction(fn, value, { timeout: 90000 });
+const markSamples = () => page.evaluate(() => window.sampleStarts.length);
+const cue = (id, from) => wait(({ id, from }) => window.sampleStarts.slice(from).some(({ path, loop }) =>
+  !loop && path.startsWith(`/audio/sfx/cc0_${id}_`) && path.endsWith(".opus")), { id, from });
 
 try {
   await page.addInitScript(() => {
@@ -110,6 +113,74 @@ try {
   await V("setWeather", "rain");
   await wait(() => window.sampleGain("/audio/amb/cc0_rain.opus") > 0.05);
   console.log("ok   changing game weather from clear to rain raised the CC0 rain bed gain");
+
+  let before = await markSamples();
+  await wait(() => window.__veyr.state().action === "none");
+  await V("press", "dodge");
+  await cue("dodge", before);
+  await wait(() => window.__veyr.state().action === "none");
+  console.log("ok   player roll played a CC0 dodge take");
+
+  const { chest } = await V("anchors");
+  await V("teleport", chest.x, chest.z + 1, "over");
+  await V("aim", chest.x, chest.z);
+  await wait(() => window.__veyr.prompt() === "Open your chest");
+  before = await markSamples();
+  await V("press", "interact");
+  await cue("pickup", before);
+  console.log("ok   opening the starter chest played a CC0 pickup take");
+
+  const fibre = (await V("nodes", "fibre")).find(({ id }) => id === "fibre_5");
+  assert.ok(fibre);
+  await V("teleport", fibre.x, fibre.z + 1.2, "over");
+  await V("aim", fibre.x, fibre.z);
+  await wait(() => /gather|fibre/i.test(window.__veyr.prompt() ?? ""));
+  before = await markSamples();
+  await V("press", "interact");
+  await cue("fibre", before);
+  await wait(() => window.__veyr.state().action === "none");
+  console.log("ok   gathering from a fibre node played a CC0 fibre take");
+
+  for (const [id, n] of [["mat_flint", 2], ["mat_wood", 1]]) await V("give", id, n);
+  await V("press", "bag");
+  await tap(page, /^Craft(?:\s|$)/);
+  before = await markSamples();
+  assert.ok(await page.evaluate(() => {
+    const button = [...document.querySelectorAll(".vm-craft")].find((el) => el.querySelector("b")?.textContent === "Stone Knife")?.querySelector("button");
+    if (!button || button.disabled) return false;
+    button.click();
+    return true;
+  }), "enabled Stone Knife recipe");
+  await cue("craft", before);
+  await cue("quest", before);
+  await wait(() => window.__veyr.state().items.some((id) => id.startsWith("wpn_stone_knife:")));
+  await V("press", "close");
+  console.log("ok   crafting a Stone Knife played CC0 craft and quest progression takes");
+
+  before = await markSamples();
+  await V("setLevel", (await V("progress")).level + 1);
+  await cue("reward", before);
+  console.log("ok   the level-up transition played a CC0 reward take");
+
+  await V("teleport", 0, 30, "over");
+  const wolf = (await V("zoneMobs", "over")).find((m) => m.alive && m.k === "wolf");
+  assert.ok(wolf);
+  before = await markSamples();
+  await V("teleport", wolf.x + 1.6, wolf.z, "over");
+  await V("aim", wolf.x, wolf.z);
+  await cue("growl", before);
+  console.log("ok   a nearby wolf played a CC0 growl take");
+
+  await V("teleport", 0, 26, "over");
+  await V("heal");
+  before = await markSamples();
+  assert.ok((await V("takeBlow", 7)).lost > 0);
+  await cue("hurt", before);
+  await wait(() => window.__veyr.state().action === "none");
+  before = await markSamples();
+  assert.ok((await V("takeBlow", 1000)).dead);
+  await cue("death", before);
+  console.log("ok   nonfatal and lethal blows played CC0 hurt and death takes");
 
   assert.deepEqual(withheldAudioFiles.filter((file) => requested.has(file)), []);
   assert.deepEqual((await V("sfx")).failed, []);

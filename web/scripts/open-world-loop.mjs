@@ -123,6 +123,7 @@ try {
   await reportPosition("Recall during gather:");
   await V("teleport", next.x, next.z - 1.8, "over");
   await aim(next.x, next.z);
+  assert.equal(await V("soloPlace"), true, "the server shares the test teleport position");
   await V("give", "mat_stone", 41);
   const { x: gatherX, z: gatherZ, items: loaded } = await state();
   await tapKey("KeyE");
@@ -159,9 +160,9 @@ try {
   await reportPosition("Combat recall refused:");
   await snap("08-recall-refused-in-combat");
 
-  // Leave the test encounter and let recent combat expire before trying from a safe spot.
+  // Leave the pursuer's simulation range and let recent combat expire.
   await tapKey("Escape");
-  await V("teleport", -7.4, -9.8, "over");
+  await V("teleport", 16, -68, "over");
   await step(300);
   await tapKey("KeyI");
   await reportPosition("Before home recall:");

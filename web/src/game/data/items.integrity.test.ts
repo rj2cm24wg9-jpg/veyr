@@ -1403,3 +1403,74 @@ describe("consumable unlock ladder", () => {
     }
   });
 });
+
+// ---------------------------------------------------------------------------
+// 26. Keys and unique passives
+// ---------------------------------------------------------------------------
+
+describe("keys", () => {
+  it("keys are unique, soulbound, worthless to shops and carry no stats", () => {
+    // A key is a story token: if it could be sold, stacked, equipped or
+    // dropped into a recipe, a player could strand a quest. Exactly the
+    // three named keys exist; a fourth needs a deliberate data change.
+    const keys = Object.values(PLAY_ITEMS).filter((d) => d.kind === "key");
+    assert.deepEqual(
+      keys.map((d) => d.id).sort(),
+      ["key_cookie_core", "key_crown_shard", "key_red_collar"],
+    );
+    for (const key of keys) {
+      assert.equal(key.rarity, "unique", `key "${key.id}" rarity "${key.rarity}"`);
+      assert.equal(key.soulbound, true, `key "${key.id}" can change hands`);
+      assert.equal(key.value, 0, `key "${key.id}" has shop value ${key.value}`);
+      assert.equal(key.stack, 1, `key "${key.id}" stacks ${key.stack}`);
+      assert.equal(key.slot, "none", `key "${key.id}" equips in "${key.slot}"`);
+      assert.equal(
+        key.damage + key.defence + key.heal,
+        0,
+        `key "${key.id}" carries combat stats`,
+      );
+      assert.ok(key.tier >= 4, `key "${key.id}" is only tier ${key.tier}`);
+      // The description is the only clue the bag gives about where a key
+      // belongs, so it must say more than the name does.
+      const desc = DESCRIPTIONS[key.id] ?? "";
+      assert.ok(desc.length > key.name.length, `key "${key.id}" description adds nothing`);
+      assert.ok(!desc.includes(key.name), `key "${key.id}" description just repeats its name`);
+    }
+  });
+});
+
+describe("unique passives", () => {
+  it("every unique-rarity passive is one of a kind and soulbound", () => {
+    // Family passives (Reach, Stun, Loose) repeat across a weapon family
+    // by design. A unique's passive is its identity: two uniques sharing
+    // the text would mean one of them lost its special rule, and a
+    // tradeable unique could be sold out of the story.
+    const uniques = Object.values(PLAY_ITEMS).filter(
+      (d) => d.rarity === "unique" && d.passive,
+    );
+    assert.ok(uniques.length >= 5, "fewer than five passive uniques exist");
+    const seen = new Map<string, string>();
+    for (const def of uniques) {
+      assert.equal(def.soulbound, true, `unique "${def.id}" can change hands`);
+      assert.ok(!seen.has(def.passive!), `unique "${def.id}" shares its passive with "${seen.get(def.passive!)}"`);
+      seen.set(def.passive!, def.id);
+    }
+  });
+
+  it("repeated passives only repeat within one weapon family", () => {
+    const byText = new Map<string, string[]>();
+    for (const def of Object.values(PLAY_ITEMS)) {
+      if (!def.passive) continue;
+      byText.set(def.passive, [...(byText.get(def.passive) ?? []), def.id]);
+    }
+    for (const [text, ids] of byText) {
+      if (ids.length === 1) continue;
+      const families = new Set(ids.map((id) => PLAY_ITEMS[id].family));
+      assert.equal(
+        families.size,
+        1,
+        `passive "${text}" spans families ${[...families].join(", ")} (${ids.join(", ")})`,
+      );
+    }
+  });
+});

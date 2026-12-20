@@ -92,7 +92,7 @@ export class Director {
     if (this.cur?.track !== id) return;
     const cue = this.cues.find((c) => c.id === this.cur!.cue);
     this.cur = null;
-    this.gapUntil = this.now + (cue?.gapSec ?? 0);
+    this.gapUntil = cue?.oneShot ? Infinity : this.now + (cue?.gapSec ?? 0);
   }
 
   /** The track could not be loaded or decoded; it is not tried again this session. */
@@ -131,7 +131,7 @@ export class Director {
 
   private start(cue: CueDef, crossfade: boolean) {
     const list = cue.playlist;
-    const ok = (t: string, q: { pos: number; at: number }) => list.includes(t) && this.now - q.at <= this.resumeWithinSec && q.pos < this.tracks[t].durationSec - 10;
+    const ok = (t: string, q: { pos: number; at: number }) => !cue.oneShot && list.includes(t) && this.now - q.at <= this.resumeWithinSec && q.pos < this.tracks[t].durationSec - 10;
     const p = this.parked;
     let track: string | null = null;
     let from = 0;
@@ -160,7 +160,7 @@ export class Director {
     this.gapUntil = null;
     this.starts[track] = (this.starts[track] ?? 0) + 1;
     // a track taken up from its beginning plays its own opening unless it is covering another's exit
-    this.deck.play(track, from, from > 0 || crossfade ? this.crossfadeSec : 0);
+    this.deck.play(track, from, cue.oneShot ? (crossfade ? 0.15 : 0) : from > 0 || crossfade ? this.crossfadeSec : 0);
   }
 
   /** Call every frame. `enabled` is false while music is muted or its volume is zero. */
@@ -179,7 +179,7 @@ export class Director {
     }
     // a boss fight takes the music at once; anything else has to hold for a moment first. Battle music
     // waits even where no recording is playing (a dungeon's synthesised theme), so a brush with a foe does not start it
-    const settle = !scene.boss && (this.cur || cue?.when.combatMin !== undefined) ? this.settleSec : 0;
+    const settle = !scene.boss && !cue?.oneShot && (this.cur || cue?.when.combatMin !== undefined) ? this.settleSec : 0;
     if (id !== this.active && now - this.wantSince < settle) return this.state();
     if (!cue) {
       this.park(scene.boss ? 0.6 : this.crossfadeSec);
@@ -196,7 +196,7 @@ export class Director {
           this.next[cue.id] = (cue.playlist.indexOf(this.cur.track) + 1) % cue.playlist.length;
         }
       } else {
-        this.park(this.crossfadeSec);
+        this.park(cue.oneShot ? 0.25 : this.crossfadeSec);
         this.start(cue, true);
       }
     } else if (this.active === cue.id && this.gapUntil !== null) {

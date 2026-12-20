@@ -12,6 +12,8 @@ export const HIDDEN_SEAMS = new Set(["seam_mine_coal_0"]);
 export const gateX = (g: CaveGate) => mineCenter(g.z);
 export const gateWidth = (g: CaveGate) => Math.max(mineWidth(g.z - 1), mineWidth(g.z), mineWidth(g.z + 1)) * 2 + 2;
 export const atGate = (g: CaveGate, z: number) => Math.abs(z - g.z) <= 0.72;
+export const beyondSealedGate = (z: number, depths: CaveDepths | undefined) =>
+  W05_GATES.some((g) => !!depths?.[g.id] && (atGate(g, z) || z > g.z));
 export const gateRefusal = (g: CaveGate, tier: number) =>
   seamDamage(g.ore, tier) ? null : `Rockfall · Equip a ${g.tool} or better`;
 export const gateStrike = (g: CaveGate, left: number, tier: number) =>

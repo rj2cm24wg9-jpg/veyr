@@ -173,7 +173,7 @@ export class Slot3 implements Boss {
       if (this.left > 0) return;
       const sweep = this.st === "sweep";
       for (const q of this.env.players()) {
-        if (!this.inReach(q)) continue;
+        if (q.dead || q.zone !== this.def.zone) continue;
         if (sweep && this.st === "sweep" && slot3SweepHits(q.x - this.x, q.z - this.z, this.yaw)) {
           this.env.hurt(q, SLOT3_SWEEP.damage, this.x, this.z, { src: this.def.id, parryable: true, source: { stagger: t => this.parry(t) } });
         } else if (!sweep && Math.hypot(q.x - this.tx, q.z - this.tz) <= SLOT3_RUPTURE.radius) {

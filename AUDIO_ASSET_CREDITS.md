@@ -103,6 +103,18 @@ Every file here is **CC0 1.0**; the licence field of each pack's OpenGameArt pag
 | Interface Sounds 1.0 (Kenney) | CC0 on the OGA page and in the pack's License.txt; credit optional. Page: https://opengameart.org/content/interface-sounds |
 | Battle Theme A; Battle Theme B for RPG; Sinister Boss Appears! (cynicmusic) | CC0 in each OpenGameArt page's License(s) field, re-read at import (text and date per track in the table above and in `tools/audio02/cc0-music.lock.json`). Pages: https://opengameart.org/content/battle-theme-a, https://opengameart.org/content/battle-theme-b-for-rpg, https://opengameart.org/content/sinister-boss-appears |
 
+## Places and settlement ambience
+
+These CC0 1.0 recordings were taken from Drive folder 13 and edited into gain-matched mono loops. Each cue has an Opus and an AAC delivery. Source paths, checksums and measurements are in [places ambience notes](Docs/audio/PLACES_AMBIENCE_NOTES.md) and the [lock](tools/audio02/places-ambience.lock.json).
+
+| Cue | Publisher recording | Creator and source | Licence |
+| --- | --- | --- | --- |
+| `place_village` | Strong Wind Village | [Joseph Sardin / BigSoundBank](https://bigsoundbank.com/sound-0625-strong-wind-village.html) | CC0 1.0 |
+| `place_hearth` | Fire Foley | [Joseph Sardin / BigSoundBank](https://bigsoundbank.com/sound-3322-fire-foley.html) | CC0 1.0 |
+| `place_livestock` | Herd 300 Sheep 2 | [Joseph Sardin / BigSoundBank](https://bigsoundbank.com/sound-2972-herd-300-sheep-2.html) | CC0 1.0 |
+| `place_water` | `ambient/river.wav` | [SpritePilot Sound Effects Pack](https://spritepilot.com/free-game-assets/sound-effects) | CC0 1.0 |
+| `place_gate_wind` | `ambient/wind.wav` | [SpritePilot Sound Effects Pack](https://spritepilot.com/free-game-assets/sound-effects) | CC0 1.0 |
+
 ## Sources considered and not used in this batch
 
 | Source | Why not |

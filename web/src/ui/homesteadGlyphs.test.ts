@@ -13,3 +13,9 @@ test("station pieces do not all share one glyph", () => {
   const glyphs = new Set(stations.map((kind) => BUILD_GLYPHS[kind]));
   assert.equal(glyphs.size, stations.length);
 });
+
+test("no two buildable pieces share a picker glyph", () => {
+  const kinds = pieceKinds();
+  const glyphs = new Set(kinds.map((kind) => BUILD_GLYPHS[kind]));
+  assert.equal(glyphs.size, kinds.length, "duplicate glyphs make pieces indistinguishable in the picker");
+});

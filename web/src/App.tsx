@@ -1039,7 +1039,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                               <b>{e.name}</b> <span>{e.text}</span>
                               <em>{e.cost}</em>
                             </div>
-                            <button className="vm-mbtn small primary" disabled={!e.ok} aria-label={`Set ${e.name} on ${selected.name}`} onClick={() => api.enchant(selected.uid, e.id)}>
+                            <button className="vm-mbtn small primary" disabled={!e.ok} aria-label={`Set ${e.name} on ${selected.name}: ${e.cost}`} onClick={() => api.enchant(selected.uid, e.id)}>
                               Set
                             </button>
                           </div>

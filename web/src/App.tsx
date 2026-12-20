@@ -1140,7 +1140,7 @@ function Shop({ api, hud }: { api: GameApi; hud: Hud }) {
     <div className="vm-panel-screen">
       <div className="vm-panel bag" role="dialog" aria-modal="true" aria-label={sh.name}>
         <div className="vm-panel-head">
-          <div className="vm-tabs" role="group" aria-label="Buy or sell">
+          <div className="vm-tabs" role="group" aria-label={sh.buys ? "Buy or sell" : "Buy"}>
             <button className={tab === "buy" ? "on" : ""} aria-pressed={tab === "buy"} onClick={() => setTab("buy")}>
               Buy
             </button>

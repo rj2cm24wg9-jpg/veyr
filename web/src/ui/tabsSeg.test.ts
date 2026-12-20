@@ -34,7 +34,9 @@ test("shop tabs announce the open tab", () => {
   for (const tab of ["buy", "sell"]) {
     assert.ok(app.includes(`aria-pressed={tab === "${tab}"}`), `shop ${tab} tab does not announce selection`);
   }
-  assert.ok(app.includes('aria-label="Buy or sell"'), "shop tab group unlabelled");
+  // Sell only renders when the shop buys; the group label must not
+  // promise a Sell tab that is not there.
+  assert.ok(app.includes('aria-label={sh.buys ? "Buy or sell" : "Buy"}'), "shop tab group label promises Sell when absent");
 });
 
 test("mark rank numerals come from RANK_NAMES, not a copied list", () => {

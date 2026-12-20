@@ -999,12 +999,12 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                     {selected.food > 0 && <p className="vm-sub">Food: fills hunger by {selected.food}{selected.raw ? " (raw: cook it for far more)" : ""}</p>}
                     <div className="vm-detail-actions">
                       {(selected.kind === "consumable" || selected.raw) && (
-                        <button className="vm-mbtn primary small" onClick={() => api.use(selected.uid)}>
+                        <button className="vm-mbtn primary small" aria-label={`${selected.food > 0 ? (selected.raw ? "Eat raw" : "Eat") : "Use"} ${selected.name}`} onClick={() => api.use(selected.uid)}>
                           {selected.food > 0 ? (selected.raw ? "Eat raw" : "Eat") : "Use"}
                         </button>
                       )}
                       {selected.slot !== "none" && !selected.equipped && (
-                        <button className="vm-mbtn primary small" onClick={() => api.equip(selected.uid)}>
+                        <button className="vm-mbtn primary small" aria-label={`Equip ${selected.name}`} onClick={() => api.equip(selected.uid)}>
                           Equip
                         </button>
                       )}
@@ -1036,7 +1036,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                               <b>{e.name}</b> <span>{e.text}</span>
                               <em>{e.cost}</em>
                             </div>
-                            <button className="vm-mbtn small primary" disabled={!e.ok} onClick={() => api.enchant(selected.uid, e.id)}>
+                            <button className="vm-mbtn small primary" disabled={!e.ok} aria-label={`Set ${e.name} on ${selected.name}`} onClick={() => api.enchant(selected.uid, e.id)}>
                               Set
                             </button>
                           </div>

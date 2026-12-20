@@ -596,7 +596,16 @@ function generic(id: string) {
       </g>
     );
   if (d.kind === "consumable") {
-    const liquid = id.includes("draught") ? "#c8384a" : id.includes("tonic") ? "#6a9a4a" : "#c89a5a";
+    // each named drink/salve reads by its own colour; substring rules are the fallback
+    const liquids: Record<string, string> = {
+      cons_greater_draught: "#e83a5a", // brighter than the plain draught's #c8384a
+      cons_home_amethyst_tonic: "#8a5ac8",
+      cons_home_ruby_elixir: "#a8122e",
+      cons_home_salve: "#e8d8a8",
+      cons_home_balm: "#e87830",
+      cons_rot_tonic: "#7a8a3a",
+    };
+    const liquid = liquids[id] ?? (id.includes("draught") ? "#c8384a" : id.includes("tonic") ? "#6a9a4a" : "#c89a5a");
     if (id === "cons_bread")
       return (
         <g {...S}>

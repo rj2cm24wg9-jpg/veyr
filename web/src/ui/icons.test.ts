@@ -25,3 +25,10 @@ test("solid foods are not drawn as potion flasks", () => {
     assert.ok(src.includes(id), `${id} has no icon handling (falls to flask)`);
   }
 });
+
+test("named drinks and salves have their own liquid tint", () => {
+  const src = readFileSync(new URL("./icons.tsx", import.meta.url), "utf8");
+  for (const id of ["cons_greater_draught", "cons_home_amethyst_tonic", "cons_home_ruby_elixir", "cons_home_salve", "cons_home_balm", "cons_rot_tonic"]) {
+    assert.ok(src.includes(id), `${id} shares a generic liquid tint`);
+  }
+});

@@ -38,6 +38,7 @@ const SKINS = SKIN_HEX.map(cssHex);
 const HAIRS = HAIR_HEX.map(cssHex);
 const COATS = COAT_HEX.map(cssHex);
 const STYLES = HAIR_STYLES.map((s) => (s === "bald" ? "Shaved" : s[0].toUpperCase() + s.slice(1)));
+const MAX_RANK = RANK_NAMES.length - 1;
 
 function fmtTime(s: number) {
   const m = Math.floor(s / 60);
@@ -1281,8 +1282,8 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
           <button className={tab === "quests" ? "on" : ""} aria-pressed={tab === "quests"} aria-label={`Quests, ${live.length} active`} onClick={() => setTab("quests")}>
             Quests <em>{live.length}</em>
           </button>
-          <button className={tab === "marks" ? "on" : ""} aria-pressed={tab === "marks"} aria-label={`Marks, ${marks.reduce((n, m) => n + m.rank, 0)} of ${marks.length * 3} ranks earned`} onClick={() => setTab("marks")}>
-            Marks <em>{marks.reduce((n, m) => n + m.rank, 0)}/{marks.length * 3}</em>
+          <button className={tab === "marks" ? "on" : ""} aria-pressed={tab === "marks"} aria-label={`Marks, ${marks.reduce((n, m) => n + m.rank, 0)} of ${marks.length * MAX_RANK} ranks earned`} onClick={() => setTab("marks")}>
+            Marks <em>{marks.reduce((n, m) => n + m.rank, 0)}/{marks.length * MAX_RANK}</em>
           </button>
           <button className={tab === "places" ? "on" : ""} aria-pressed={tab === "places"} aria-label={`Places, ${places.filter((p) => p.found).length} of ${places.length} places found`} onClick={() => setTab("places")}>
             Places <em>{places.filter((p) => p.found).length}/{places.length}</em>
@@ -1413,7 +1414,7 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
                   <em>{m.rank > 0 ? "Rank " + RANK_NAMES[m.rank] : "Unmarked"}</em>
                 </b>
                 <span>{m.rank > 0 ? m.boon : m.how}</span>
-                {m.rank < 3 ? (
+                {m.rank < MAX_RANK ? (
                   <>
                     <div className="vm-mark-bar">
                       <i style={{ width: `${Math.min(100, (m.have / m.need) * 100)}%` }} />

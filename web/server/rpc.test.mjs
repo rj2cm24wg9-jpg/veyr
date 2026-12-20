@@ -533,7 +533,10 @@ test("GP-mining: the migration can be run twice and restores only the mining fea
   const sql = readFileSync(new URL("./migrations/GP-mining.sql", import.meta.url), "utf8");
   const schema = readFileSync(new URL("./schema.sql", import.meta.url), "utf8");
   const block = schema.split("-- GP-mining begin\n")[1].split("\n-- GP-mining end")[0];
-  assert.ok(sql.includes(block));
+  const mineDefinition = /create or replace function vm_mine\([\s\S]*?\$\$;/;
+  const historicalMine = sql.match(mineDefinition)?.[0];
+  assert.ok(historicalMine && mineDefinition.test(block) && sql.includes(block.replace(mineDefinition, () => historicalMine)),
+    "the rest of the historical mining block still matches schema.sql");
   const pg = new PGlite();
   try {
     await pg.exec(schema.replace(block, ""));

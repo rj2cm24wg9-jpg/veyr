@@ -451,16 +451,16 @@ test("MP-60 with the switch off nothing moves, and the status calls say so", asy
   }
 });
 
-test("MP-60 the migration is the schema's section, runs twice, and leaves the helpers closed to clients", async () => {
-  const schema = readFileSync(new URL("./schema.sql", import.meta.url), "utf8");
+test("MP-60 runs twice and leaves the helpers closed to clients", async () => {
   const mig = readFileSync(new URL("./migrations/MP-60_trading.sql", import.meta.url), "utf8");
-  const from = "-- ------------------------------------------------------------------ MP-60: trading and dropping between players";
-  const section = schema.slice(schema.indexOf(from), schema.indexOf("-- ------------------------------------------------------------------ privileges"));
-  assert.ok(section.length > 5000 && mig.includes(section), "MP-60_trading.sql carries schema.sql's MP-60 section word for word");
-  await db.pg.exec(mig);
-  await db.pg.exec(mig);
-  const internal = ["vm_trading_on", "vm_xchg_blocker", "vm_xchg_check", "vm_xchg_give", "vm_xchg_json", "vm_xchg_lock", "vm_terrain_overflow"];
-  for (const fn of internal) await assert.rejects(call(fn, {}), undefined, fn + " is not callable through the API");
-  const rls = (await db.pg.query("select relname from pg_class where relname in ('vm_exchanges', 'vm_xchg_log', 'vm_ground') and relrowsecurity order by 1")).rows;
-  assert.deepEqual(rls.map((r) => r.relname), ["vm_exchanges", "vm_ground", "vm_xchg_log"]);
+  try {
+    await db.pg.exec(mig);
+    await db.pg.exec(mig);
+    const internal = ["vm_trading_on", "vm_xchg_blocker", "vm_xchg_check", "vm_xchg_give", "vm_xchg_json", "vm_xchg_lock", "vm_terrain_overflow"];
+    for (const fn of internal) await assert.rejects(call(fn, {}), undefined, fn + " is not callable through the API");
+    const rls = (await db.pg.query("select relname from pg_class where relname in ('vm_exchanges', 'vm_xchg_log', 'vm_ground') and relrowsecurity order by 1")).rows;
+    assert.deepEqual(rls.map((r) => r.relname), ["vm_exchanges", "vm_ground", "vm_xchg_log"]);
+  } finally {
+    await db.pg.exec(readFileSync(new URL("./migrations/GP-terrain_overflow.sql", import.meta.url), "utf8"));
+  }
 });

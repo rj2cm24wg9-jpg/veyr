@@ -1,6 +1,6 @@
 -- MP-60: trading and dropping between players, checked on the server (see the section of the same name in
 -- web/server/schema.sql, from which this is copied). Adds three tables (vm_exchanges, vm_xchg_log, vm_ground)
--- and the vm_xchg_* / vm_drop / vm_pickup / vm_ground_near functions, plus the terrain overflow helper.
+-- and the vm_xchg_* / vm_drop / vm_pickup / vm_ground_near functions. Changes no existing row or function.
 -- Safe to run more than once. Trading stays OFF until this is run:
 --   insert into vm_config values ('trading', 'true') on conflict (key) do update set value = excluded.value;
 -- and goes off again with 'false' (open trades then lapse; nothing is lost, a dropped stack still on the
@@ -69,18 +69,6 @@ create index if not exists vm_ground_live on vm_ground (world_id, zone) where cl
 alter table vm_exchanges enable row level security;
 alter table vm_xchg_log enable row level security;
 alter table vm_ground enable row level security;
-
--- The ledger records no inventory sender for terrain yield; dropper still owns the pickup grace period.
-create or replace function vm_terrain_overflow(p_m vm_members, p_def text, p_n int) returns void
-language plpgsql security definer set search_path = public as $$
-declare v_id uuid;
-begin
-  insert into vm_ground (world_id, zone, x, z, def, count, dropper)
-    values (p_m.world_id, p_m.zone, p_m.x, p_m.z, p_def, p_n, p_m.character_id)
-    returning id into v_id;
-  insert into vm_xchg_log (world_id, kind, ref, def, n)
-    values (p_m.world_id, 'drop', v_id, p_def, p_n);
-end $$;
 
 create or replace function vm_trading_on() returns boolean language sql stable security definer set search_path = public as $$
   select coalesce((vm_cfg('trading') #>> '{}')::boolean, false)
@@ -352,9 +340,7 @@ declare v_m vm_members; v_g vm_ground;
 begin
   perform vm_own_char(p_player, p_secret, p_char);
   v_m := vm_member(p_world, p_char);
-  if not vm_trading_on() and not exists (
-    select 1 from vm_xchg_log where world_id = p_world and ref = p_id and kind = 'drop' and from_char is null
-  ) then raise exception 'Trading is not open yet'; end if;
+  if not vm_trading_on() then raise exception 'Trading is not open yet'; end if;
   if vm_is_downed(v_m) then raise exception 'Not while you are down'; end if;
   perform vm_lock_char(p_char);
   select * into v_g from vm_ground where id = p_id and world_id = p_world for update;
@@ -396,7 +382,6 @@ revoke execute on function public.vm_xchg_status(uuid, text, uuid, uuid, uuid) f
 revoke execute on function public.vm_drop(uuid, text, uuid, uuid, text, int) from public;
 revoke execute on function public.vm_pickup(uuid, text, uuid, uuid, uuid) from public;
 revoke execute on function public.vm_ground_near(uuid, text, uuid, uuid) from public;
-revoke execute on function public.vm_terrain_overflow(public.vm_members, text, int) from public;
 revoke execute on function public.vm_trading_on() from public;
 revoke execute on function public.vm_xchg_blocker(uuid, uuid, uuid) from public;
 revoke execute on function public.vm_xchg_check(uuid, jsonb) from public;
@@ -409,7 +394,6 @@ begin
   foreach r in array array['anon', 'authenticated'] loop
     if exists (select 1 from pg_roles where rolname = r) then
       foreach f in array array['public.vm_trading_on()',
-        'public.vm_terrain_overflow(public.vm_members, text, int)',
         'public.vm_xchg_blocker(uuid, uuid, uuid)',
         'public.vm_xchg_check(uuid, jsonb)',
         'public.vm_xchg_give(uuid, text, int, text)',

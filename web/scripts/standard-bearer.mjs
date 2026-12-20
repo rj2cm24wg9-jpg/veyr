@@ -108,6 +108,7 @@ for (const [width, height, touch] of [[1280, 720, false], [844, 390, true]]) {
     assert.equal(await hp(), beforeDodge, "dodge avoids active strike");
     info("dodge avoided the active strike with no damage");
 
+    assert.equal(await V("soloPlace"), true, "sync the debug teleport to the device's local world before claiming loot");
     const kill = await V("hitMob", kind, 500);
     assert.equal(kill?.alive, false);
     await page.waitForFunction(() => window.__veyr.state().items.includes("mat_ruined_banner:1"), null, { timeout: 60_000 });

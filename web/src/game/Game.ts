@@ -2531,8 +2531,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (zone !== only || mobByKey.has(key) || !zones.has(zone) || !(k in MOBS) || !admitted.has(key)) continue;
       const kind = k as MobKind;
       const w = toWorld(zone, x0, z0);
-      const m = new Mob(kind, w.x, w.z, zone, env, !ZONES[zone].indoor && kind !== "soldier" && k !== "kennelmaster");
-      m.key = key;
+      const m = new Mob(kind, w.x, w.z, zone, env, !ZONES[zone].indoor && kind !== "soldier" && k !== "kennelmaster", key);
       mobs.push(m);
       mobKey.set(m, key);
       mobByKey.set(key, m);
@@ -9193,7 +9192,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     theme: () => audio.theme,
     music: () => audio.soundtrackState, // AUD
     sfx: () => audio.samplesState, // AUD recorded effects
-    zoneMobs: (z: ZoneId) => mobs.filter((m) => m.zone === z).map((m) => ({ key: mobKey.get(m) ?? m.key, k: m.kind, x: m.x, z: m.z, hp: m.hp, alive: m.alive, st: m.state })),
+    zoneMobs: (z: ZoneId) => mobs.filter((m) => m.zone === z).map((m) => ({ key: mobKey.get(m) ?? m.key, k: m.kind, x: m.x, z: m.z, hp: m.hp, alive: m.alive, st: m.state, attack: m.atk?.name, left: m.t })),
     // WILDLIFE-01: wild animals in a land, their calm-side state and whether a carcass waits to be dressed
     wild: (z: ZoneId = P.zone) => mobs.filter((m) => m.wild && m.zone === z).map((m) => ({
       key: mobKey.get(m) ?? m.key, k: m.kind, x: m.x, z: m.z, hp: m.hp, alive: m.alive, st: m.state, ws: m.wild!.state, why: m.wild!.why,

@@ -80,7 +80,8 @@ export function PaintedMap({ chart }: { chart: Chart }) {
   const pins = w && h ? layOut(chart, { w, h, dpr }) : [];
   const inspected = pins.find((pin) => pin.id === (hover ?? focus ?? selection));
   const goal = chart.marks.find((m) => m.k === "goal");
-  const kinds = order.filter((k) => k === "me" || chart.marks.some((m) => m.k === k));
+  const present = new Set(chart.marks.map((m) => m.k));
+  const kinds = order.filter((k) => k === "me" || present.has(k));
   return (
     <section className="vm-chart" aria-label="Survey chart">
       <div className="vm-chart-caption">

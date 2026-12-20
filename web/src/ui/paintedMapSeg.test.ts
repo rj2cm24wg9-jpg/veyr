@@ -21,3 +21,10 @@ test("lands list is named", () => {
   // saying what the list is; the legend beside it is named.
   assert.ok(src.includes('<ol className="vm-lands" aria-label="Lands">'), "lands list is unlabelled");
 });
+
+test("legend kinds are gathered in one pass over the marks", () => {
+  // The legend filter rescanned every mark for each of the six kinds
+  // on every render; now one present-set is built from the marks.
+  assert.ok(!src.includes("chart.marks.some"), "legend filter must not rescan marks per kind");
+  assert.ok(src.includes("new Set(chart.marks.map((m) => m.k))"), "present kinds set missing");
+});

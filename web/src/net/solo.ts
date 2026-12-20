@@ -10,6 +10,8 @@ import { REALM_API } from "./api";
 import { RealmError, type Backend, type Channel, type ChannelStatus, type PresenceMeta } from "./backend";
 import { type BuildAction, piecePoint } from "../game/systems/homestead";
 import { atHomesteadBench, changeHomestead, craftAtHomestead, homesteadBed, loadHomestead } from "./homestead-save";
+import type { Block } from "../game/world/excavation";
+import type { CaveDepths } from "../game/world/w05";
 import { eatRawFood } from "./food-save";
 
 /**
@@ -41,6 +43,10 @@ function hash(s: string) {
 }
 
 export type SoloBackend = Backend & {
+  loadCaveDepths: (world: string) => Promise<unknown>;
+  saveCaveDepths: (world: string, depths: CaveDepths) => Promise<void>;
+  loadExcavation: (world: string) => Promise<unknown>;
+  saveExcavation: (world: string, edits: Block[]) => Promise<void>;
   loadHomestead: (char: string) => ReturnType<typeof loadHomestead>;
   changeHomestead: (char: string, actor: { x: number; z: number }, action: BuildAction) => ReturnType<typeof changeHomestead>;
   craftAtHomestead: (char: string, world: string, recipe: string) => ReturnType<typeof craftAtHomestead>;
@@ -354,6 +360,20 @@ export function soloBackend(): Promise<SoloBackend> {
     } else void persist();
     const backend: SoloBackend = {
       kind: "solo",
+      loadCaveDepths: (world) => queue(async () => {
+        const { rows: [row] } = await pg.query<{ v: string }>("select v from vm_solo_meta where k = $1", ["cave.v1." + world]);
+        try { return row ? JSON.parse(row.v) : undefined; } catch { return undefined; }
+      }),
+      saveCaveDepths: (world, depths) => run(async () => {
+        await pg.query(upsert, ["cave.v1." + world, JSON.stringify(depths)]);
+      }),
+      loadExcavation: (world) => queue(async () => {
+        const { rows: [row] } = await pg.query<{ v: string }>("select v from vm_solo_meta where k = $1", ["excavation.v1." + world]);
+        try { return row ? JSON.parse(row.v) : undefined; } catch { return undefined; }
+      }),
+      saveExcavation: (world, edits) => run(async () => {
+        await pg.query(upsert, ["excavation.v1." + world, JSON.stringify(edits)]);
+      }),
       loadHomestead: (char) => run(() => loadHomestead(pg, char)),
       changeHomestead: (char, actor, action) => run(() => pg.transaction((tx) => changeHomestead(tx, char, actor, action))),
       craftAtHomestead: (char, world, recipe) => run(() => pg.transaction((tx) => craftAtHomestead(tx, char, world, recipe))),

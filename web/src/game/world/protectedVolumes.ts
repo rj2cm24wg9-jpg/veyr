@@ -1,6 +1,6 @@
 import type { ZoneId } from "../data/zones.ts";
-import { distToPolyline } from "../engine/noise.ts";
-import { BONE_GATE, BONE_GATE_WALL, CASTLE_DOOR, CITADEL_MESA_BASE, CREEK, PATH_MAIN, RIVER_X } from "./layout.ts";
+import { distToPolyline, fbm } from "../engine/noise.ts";
+import { BONE_GATE, BONE_GATE_WALL, CASTLE_DOOR, CITADEL_MESA_BASE, CREEK, DUN, HILL, PATH_MAIN, RIVER_X } from "./layout.ts";
 import { PROTECTED_ANCHORS, type ProtectedAnchor } from "./protectedAnchors.ts";
 import { SURFACE_ROADS, type SurfaceRoad } from "./protectedRoads.ts";
 
@@ -13,7 +13,7 @@ type Point = readonly [number, number];
 type Footprint = { minX: number; minZ: number; maxX: number; maxZ: number };
 type AuthoredBase = {
   id: string; zone: ZoneId; x: number; z: number; width: number; depth: number; yaw?: number;
-  low: number; high: number; datum: (ground: Ground) => number;
+  low: number; high: number; datum: (ground: Ground) => number; meshOnly?: true;
 };
 
 const footbridge = PATH_MAIN.reduce((closest, p) =>
@@ -41,6 +41,44 @@ const hearthfenHouses = [
   ["north", -8.5, 23, 4.2, 3.8, Math.PI - 0.4],
 ] as const;
 
+const kingdomCottages = [
+  ...([
+    [165, 5.4, 5], [155, 5.4, 5], [122, 5.6, 5], [110, 5.4, 5], [25, 5.6, 5], [0, 6, 5],
+    [-12, 5.4, 5], [-24, 5.4, 5], [-105, 5.6, 5], [-118, 5.4, 5], [-131, 5.4, 5], [-160, 5.6, 5], [135, 4.8, 4.6],
+  ] as const).map(([deg, w, d]) => {
+    const a = deg * Math.PI / 180, r = 42.2 - d / 2;
+    return [`harrenvale:ring:${deg}`, Math.cos(a) * r, Math.sin(a) * r, w, d, Math.atan2(-Math.cos(a), -Math.sin(a))] as const;
+  }),
+  ["harrenvale:kit", -31, 7.6, 5.5, 4.5, Math.PI], ["harrenvale:wenna", -9.5, 18.5, 5, 6, Math.PI / 2],
+  ["harrenvale:43", 9.5, 18.5, 5, 6, -Math.PI / 2], ["harrenvale:hob", 25, 5, 6, 5, -Math.PI / 2],
+  ["harrenvale:45", 25, -6, 6, 5, -Math.PI / 2], ["harrenvale:46", -30, -8.4, 6, 5, 0],
+  ["harrenvale:47", -9.5, -20, 5, 6, Math.PI / 2], ["harrenvale:48", -9.5, -30, 5, 6, Math.PI / 2],
+  ["harrenvale:nell", -20, -26, 5, 5, 0], ["harrenvale:50", -12.5, -13.5, 4.5, 4.5, Math.atan2(12.5, 13.5)],
+  ["harrenvale:51", 14.5, 11.5, 5, 5, Math.atan2(-14.5, -11.5)],
+  ["harrenvale:holt", -17.5 - 6.4 * Math.sin(1.0123), 16 - 6.4 * Math.cos(1.0123), 6, 5, 1.0123 + Math.PI / 2],
+  ["harrenvale:brannoc", -27, -17, 8, 6, Math.PI / 2], ["harrenvale:ox", 24, 25, 11, 7.5, Math.PI],
+  ["harrenvale:hall", 10.5, 32.5, 11, 11, -Math.PI / 2], ["harrenvale:maree", 24, -26.5, 10, 6.5, 0],
+  ["millcross:aldo", -86, -52, 5.4, 5, -Math.PI / 2], ["millcross:72", -110, -61, 5.6, 5, Math.PI / 2],
+  ["millcross:73", -106.5, -71.5, 5, 4.6, Math.PI / 4], ["millcross:74", -114, -49, 6, 5, Math.PI / 2 + 0.4],
+] as const;
+
+const castleRooms = [
+  ["entry", 7, -1, DUN.hallEnd], ["traps", 4, DUN.trapZ0 - 2, DUN.trapZ1 + 2],
+  ["weights", 8, DUN.weightZ0, DUN.weightZ1], ["gallery", 7, DUN.doorZ, DUN.galleryZ1],
+  ["passage", 2.4, DUN.galleryZ1, DUN.arena.z - DUN.arena.r + 1],
+] as const;
+const castleWalls = [
+  [-7, -1, 7, -1, 3.2], [-7, -1, -7, DUN.hallEnd, 0], [7, -1, 7, DUN.hallEnd, 0],
+  [-7, DUN.hallEnd, -4, DUN.hallEnd, 0], [4, DUN.hallEnd, 7, DUN.hallEnd, 0],
+  [-4, DUN.hallEnd, -4, DUN.weightZ0, 0], [4, DUN.hallEnd, 4, DUN.weightZ0, 0],
+  [-8, DUN.weightZ0, -4, DUN.weightZ0, 0], [4, DUN.weightZ0, 8, DUN.weightZ0, 0],
+  [-8, DUN.weightZ0, -8, DUN.weightZ1, 0], [8, DUN.weightZ0, 8, DUN.weightZ1, 0],
+  [-8, DUN.doorZ, 8, DUN.doorZ, 6], [-7, DUN.doorZ, -7, DUN.galleryZ1, 0],
+  [7, DUN.doorZ, 7, DUN.galleryZ1, 0], [-7, DUN.galleryZ1, 7, DUN.galleryZ1, 4.4],
+  [-2.4, DUN.galleryZ1, -2.4, DUN.arena.z - DUN.arena.r + 1, 0],
+  [2.4, DUN.galleryZ1, 2.4, DUN.arena.z - DUN.arena.r + 1, 0],
+] as const;
+
 const authoredBases: readonly AuthoredBase[] = [
   ...([-1, 1] as const).map((side): AuthoredBase => ({
     ...BONE_GATE_WALL, id: side < 0 ? "gate:bone:west-wall" : "gate:bone:east-wall", zone: "waste",
@@ -55,6 +93,39 @@ const authoredBases: readonly AuthoredBase[] = [
   })),
   { id: "foundation:cookie:gatehouse", zone: "over", x: CASTLE_DOOR.x, z: CASTLE_DOOR.z + 3.2,
     width: 16, depth: 4, low: 0, high: 9, datum: () => 7 - 0.3 },
+  ...kingdomCottages.map(([id, x, z, w, d, yaw]): AuthoredBase => ({
+    id: `foundation:${id}`, zone: "kingdom", x, z, width: w + 0.4, depth: d + 0.4, yaw,
+    low: -0.45, high: 0.55, meshOnly: true, datum: (ground) => houseDatum(ground, x, z, w, d, yaw),
+  })),
+  { id: "foundation:royal-lodge:plinth", zone: "hunt", x: -30, z: -79.5, width: 20.6, depth: 17.6,
+    low: -0.48, high: 0.02, meshOnly: true, datum: () => (fbm(-30 * 0.012 + 31, -79.5 * 0.012 - 7, 4) - 0.5) * 14 * 0.7 + 0.2 },
+  ...([
+    [-53, 64, 5.4, 5, Math.PI / 2], [-30, 57.5, 4, 3.6, -Math.PI / 2], [-55, 53, 4.4, 4, Math.PI / 2],
+    [-24, 68, 4, 4, -Math.PI / 2], [-44, 80, 4.6, 4, Math.PI], [-27, 48, 4, 4, 0],
+  ] as const).map(([x, z, w, d, yaw], i): AuthoredBase => ({
+    id: `foundation:drear:deck:${i + 1}`, zone: "mire", x: x + Math.sin(yaw) * 0.6, z: z + Math.cos(yaw) * 0.6,
+    width: w + 0.5, depth: d + 1.4, yaw, low: -0.16, high: 0, meshOnly: true, datum: () => 0.62,
+  })),
+  ...Array.from({ length: 12 }, (_, i): AuthoredBase => {
+    const a = i / 12 * Math.PI * 2, r = 15;
+    return { id: `foundation:cookie:hill-wall:${i}`, zone: "over", x: HILL.x + Math.cos(a) * r, z: HILL.z + Math.sin(a) * r,
+      width: Math.PI * 2 * r / 12 + 0.4, depth: 2.2, yaw: -a + Math.PI / 2,
+      low: 0, high: 8, meshOnly: true, datum: (ground) => ground(HILL.x, HILL.z) - 0.5 };
+  }),
+  ...castleRooms.map(([id, halfWidth, z0, z1]): AuthoredBase => ({
+    id: `foundation:cookie:interior:${id}`, zone: "castle", x: 0, z: (z0 + z1) / 2, width: halfWidth * 2,
+    depth: z1 - z0, low: -0.4, high: 0, meshOnly: true, datum: () => 0,
+  })),
+  ...castleWalls.flatMap(([x0, z0, x1, z1, gap], i) => {
+    const len = Math.hypot(x1 - x0, z1 - z0);
+    const yaw = Math.atan2(x1 - x0, z1 - z0) - Math.PI / 2;
+    const parts = gap ? [[0, (len - gap) / 2], [(len + gap) / 2, len]] : [[0, len]];
+    return parts.map(([a, b], j): AuthoredBase => {
+      const t = (a + b) / (2 * len);
+      return { id: `foundation:cookie:interior-wall:${i}:${j}`, zone: "castle", x: x0 + (x1 - x0) * t, z: z0 + (z1 - z0) * t,
+        width: b - a, depth: 0.8, yaw, low: 0, high: 1.2, meshOnly: true, datum: () => 0 };
+    });
+  }),
   { id: "bridge:hearthfen:footbridge", zone: "over", x: footbridge[0], z: footbridge[1], width: 2.4, depth: 9.2,
     low: 0, high: 0.06, datum: footbridgeY },
   { id: "bridge:kingsbridge:deck", zone: "over", x: RIVER_X, z: 0, width: 25, depth: 4.8,
@@ -76,7 +147,7 @@ function hitsAuthoredBase(base: AuthoredBase, rect: Footprint, edit: ProtectedEd
   if (Math.abs(c * dx - s * dz) > hw + Math.abs(c) * rx + Math.abs(s) * rz ||
       Math.abs(s * dx + c * dz) > hd + Math.abs(s) * rx + Math.abs(c) * rz) return false;
   const y = datum(ground);
-  const support = ground((overlap.minX + overlap.maxX) / 2, (overlap.minZ + overlap.maxZ) / 2);
+  const support = base.meshOnly ? y + low : ground((overlap.minX + overlap.maxX) / 2, (overlap.minZ + overlap.maxZ) / 2);
   return edit.max[1] >= Math.min(y + low, support) && edit.min[1] <= y + high;
 }
 

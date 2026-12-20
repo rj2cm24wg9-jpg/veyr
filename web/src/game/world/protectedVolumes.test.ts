@@ -7,6 +7,26 @@ const ground = () => 10;
 const ids = (min: ProtectedEditVolume["min"], max: ProtectedEditVolume["max"]) =>
   protectedVolumeIds("waste", { min, max }, ground);
 
+test("settlement footprints distinguish cottage plinths from raised Drear hut decks", () => {
+  assert.ok(protectedVolumeIds("kingdom", { min: [-86, 9.56, -52], max: [-86, 9.56, -52] }, ground).includes("foundation:millcross:aldo"));
+  assert.ok(!protectedVolumeIds("kingdom", { min: [-86, 9.54, -52], max: [-86, 9.54, -52] }, ground).includes("foundation:millcross:aldo"));
+  const drearAt = (x: number, y: number) => protectedVolumeIds("mire", { min: [x, y, 64], max: [x, y, 64] }, () => -3);
+  assert.ok(drearAt(-49.5, 0.5).includes("foundation:drear:deck:1"));
+  assert.ok(!drearAt(-49.5, 0.45).includes("foundation:drear:deck:1"));
+  assert.ok(!drearAt(-49.1, 0.5).includes("foundation:drear:deck:1"));
+});
+
+test("castle hill walls and interior floor and wall bases stay separate from door openings", () => {
+  const castleAt = (x: number, y: number, z: number) => protectedVolumeIds("castle", {
+    min: [x, y, z], max: [x, y, z],
+  }, () => 0);
+  assert.ok(castleAt(0, -0.3, 30).includes("foundation:cookie:interior:traps"));
+  assert.ok(!castleAt(0, -0.41, 30).includes("foundation:cookie:interior:traps"));
+  assert.ok(castleAt(4, 1.1, -1).some((id) => id.startsWith("foundation:cookie:interior-wall:")));
+  assert.ok(!castleAt(0, 1.1, -1).some((id) => id.startsWith("foundation:cookie:interior-wall:")));
+  assert.ok(protectedVolumeIds("over", { min: [15, 10, 192], max: [15, 10, 192] }, ground).includes("foundation:cookie:hill-wall:0"));
+});
+
 test("a below-surface edit that clips the approach edge is denied by the full volume, not its center", () => {
   assert.deepEqual(ids([4.5, 7.5, 125], [6.5, 8, 126]), ["route:bone-gate"]);
   assert.deepEqual(ids([4.51, 7.5, 125], [6.5, 8, 126]), []);

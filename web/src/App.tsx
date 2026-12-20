@@ -8,6 +8,7 @@ import type { GameApi, Hud, Look, Quality } from "./game/Game";
 import { LOAD_LIMIT } from "./game/rules";
 import { HUNGER_MAX } from "./game/systems/hunger";
 import { RANK_NAMES } from "./game/data/marks";
+import { STUDY_NAMES } from "./game/data/renown";
 import { TALENT_LEVEL_CAP } from "./game/data/talents";
 import { BODY_NAMES, COATS as COAT_HEX, HAIRS as HAIR_HEX, HAIR_STYLES, SKINS as SKIN_HEX } from "./game/look";
 import { Controls } from "./ui/Controls";
@@ -1447,7 +1448,7 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
                   {b.seen ? b.name : "? ? ?"}
                   {b.kills > 0 && (
                     <em>
-                      {["", "", "Known", "Studied", "Mastered"][b.rank]} ×{b.kills}
+                      {STUDY_NAMES[b.rank]} ×{b.kills}
                     </em>
                   )}
                 </b>

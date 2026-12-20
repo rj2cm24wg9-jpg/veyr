@@ -42,3 +42,10 @@ test("mark rank numerals come from RANK_NAMES, not a copied list", () => {
   assert.ok(!app.includes('["", "I", "II", "III"]'), "mark rank numerals copied inline beside RANK_NAMES import");
   assert.ok(app.includes('"Rank " + RANK_NAMES[m.rank]'), "mark rank does not read RANK_NAMES");
 });
+
+test("beast study names come from STUDY_NAMES, not a copied list", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(!app.includes('["", "", "Known", "Studied", "Mastered"]'), "beast study names copied inline");
+  assert.ok(app.includes("STUDY_NAMES[b.rank]"), "beast rank does not read STUDY_NAMES");
+  assert.ok(app.includes('from "./game/data/renown"'), "STUDY_NAMES not imported from renown");
+});

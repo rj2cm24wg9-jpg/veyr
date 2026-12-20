@@ -448,7 +448,7 @@ function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "No class
         </div>
         <div className="vm-field">
           <label>Skin</label>
-          <div className="vm-swatches">
+          <div className="vm-swatches" role="group" aria-label="Skin">
             {SKINS.map((c, i) => (
               <button key={c} className={look.skin === i ? "on" : ""} style={{ background: c }} onClick={() => set({ skin: i })} aria-label={"skin " + (i + 1)} aria-pressed={look.skin === i} />
             ))}
@@ -463,7 +463,7 @@ function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "No class
               </button>
             ))}
           </div>
-          <div className="vm-swatches">
+          <div className="vm-swatches" role="group" aria-label="Hair colour">
             {HAIRS.map((c, i) => (
               <button key={c} className={look.hairColor === i ? "on" : ""} style={{ background: c }} onClick={() => set({ hairColor: i })} aria-label={"hair colour " + (i + 1)} aria-pressed={look.hairColor === i} />
             ))}
@@ -482,7 +482,7 @@ function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "No class
         </div>
         <div className="vm-field">
           <label>Coat</label>
-          <div className="vm-swatches">
+          <div className="vm-swatches" role="group" aria-label="Coat">
             {COATS.map((c, i) => (
               <button key={c} className={look.coat === i ? "on" : ""} style={{ background: c }} onClick={() => set({ coat: i })} aria-label={"coat " + (i + 1)} aria-pressed={look.coat === i} />
             ))}

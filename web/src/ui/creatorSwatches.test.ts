@@ -70,3 +70,13 @@ test("creator error is announced as an alert", () => {
   // unannounced, like the WebGL failure did before it became an alert.
   assert.ok(src.includes('<p className="vm-err" role="alert">{error || localErr}</p>'), "creator error appears unannounced");
 });
+
+test("creator swatch groups are named like the segment groups", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  // Build/Hair style/Beard segments are named groups; the skin, hair
+  // colour and coat swatch rows were bare divs, so a screen reader
+  // heard "skin 1" with no group context.
+  for (const label of ["Skin", "Hair colour", "Coat"]) {
+    assert.ok(src.includes(`<div className="vm-swatches" role="group" aria-label="${label}">`), `${label} swatch group is unlabelled`);
+  }
+});

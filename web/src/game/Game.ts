@@ -80,6 +80,8 @@ import "./world/zones/index";
 import type { Cookie } from "./play/boss";
 import { BOSS_FACTORIES, type Boss, type BossEnv, type Hazard } from "./play/bossapi";
 import "./play/bosses/index";
+import type { ElitePinfoldEncounter } from "./play/bosses/elitePinfoldEncounter";
+import { PINFOLD, pinfoldPreviewAllowed } from "./play/bosses/elitePinfoldProposal";
 import type { Env, HurtOpts, PlayerState } from "./play/env";
 import { MOBS, Mob, type MobKind, type MobSnap } from "./play/mobs";
 import { NPCS, Npc, VOSS_NPCS, npcQuality, type NpcDef } from "./play/npcs";
@@ -415,6 +417,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   // ?freeze=1 holds game time, wall-clock shader time and ambient particles still once in play (Docs/perf/README.md §3)
   const QS = new URLSearchParams(location.search);
   const BENCH = QS.get("bench") === "1";
+  const PINFOLD_PREVIEW = pinfoldPreviewAllowed(location.hostname, QS);
   const homeTravelEnabled = localStorage.getItem("veyrmarch.ff.homeTravel") === "1";
   const FREEZE = QS.get("freeze") === "1";
   if (BENCH && /^(low|medium|high)$/.test(QS.get("tier") ?? "")) quality = QS.get("tier") as Quality;
@@ -654,6 +657,17 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let world: Overworld | null = null;
   let dun: Dungeon | null = null;
   let cookie: Cookie | null = null;
+  let pinfoldPreview: ElitePinfoldEncounter | null = null;
+  let pinfoldRequest = 0;
+  const pinfoldArena = PINFOLD.arena;
+  const pinfoldX = ZONES[pinfoldArena.zone].ox + pinfoldArena.x;
+  const inPinfoldArena = () => P.zone === pinfoldArena.zone
+    && Math.hypot(P.x - pinfoldX, P.z - pinfoldArena.z) <= pinfoldArena.radius;
+  function clearPinfold() {
+    pinfoldRequest++;
+    pinfoldPreview?.dispose();
+    pinfoldPreview = null;
+  }
   /** every boss built so far (one per zone at most), by id */
   const bosses = new Map<string, Boss>();
   /** bosses whose fall this session already handled (the world flag can arrive first) */
@@ -4049,6 +4063,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   /** Shows one zone, hides the rest, and tells the room (each zone has its own runner). */
   function setZone(z: ZoneId) {
+    if (PINFOLD_PREVIEW && z !== P.zone) clearPinfold();
     dismount();
     P.zone = z;
     lastZonePresent.set(z, simNow());
@@ -4375,7 +4390,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
     P.stam = Math.max(0, P.stam - spend);
     P.stamT = 0.7;
-    softLock();
+    if (pinfoldPreview?.active && inPinfoldArena() && w.family !== "bow") {
+      if (view.first) P.yaw = camYaw;
+    } else softLock();
     // CB-09: with veyrmarch.ff.cb09 on, daggers use their own quicker moveset
     const dagger = w.family === "dagger" && ff("cb09");
     if (heavy) {
@@ -4428,6 +4445,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function resolveSwing() {
     const w = mainWeapon();
     const heavy = P.action === "heavy";
+    if (pinfoldPreview?.active && inPinfoldArena() && w.family !== "bow") {
+      pinfoldPreview.swing(P, w.range, heavy);
+      return;
+    }
     const swingSlot = heavy ? "heavy" : (P.action as "light1" | "light2" | "light3");
     const msDef = ff("movesets") ? attackOf(w.family, swingSlot) : undefined;
     const dgDef = w.family === "dagger" && ff("cb09") ? (heavy ? DAGGER.heavy : DAGGER.light[Math.max(0, Math.min(2, Number(P.action.slice(5)) - 1))]) : undefined;
@@ -6365,6 +6386,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
     }
     if (rematch && (P.dead || P.zone !== BOSSES[rematch].zone)) endRematch(false);
+    if (pinfoldPreview) {
+      if (P.dead || !inPinfoldArena()) clearPinfold();
+      else if (mode === "play") pinfoldPreview.update(dt, P);
+    }
     // arena
     // the boss of this zone: whoever stands in its arena wakes it; only the zone's runner decides
     const zb = zoneBoss();
@@ -8461,6 +8486,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   function leaveOnline() {
+    if (PINFOLD_PREVIEW) clearPinfold();
     homestead = emptyHomestead();
     homeReady = building = removing = homeBusy = false;
     chestKey = null;
@@ -9020,6 +9046,28 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   // test hooks for the browser harness (not used by the game)
   window.__veyr = {
+    ...(PINFOLD_PREVIEW ? {
+      spawnPinfoldProposal: async (party = 1) => {
+        const realm = online;
+        const eligible = () => !disposed && realm === online && realm?.realm.solo && mode === "play" && !P.dead && inPinfoldArena();
+        if (!eligible() || !Number.isInteger(party) || party < 1 || party > 4 || blockedAt(pinfoldX, pinfoldArena.z)) return false;
+        clearPinfold();
+        const request = pinfoldRequest;
+        const { ElitePinfoldEncounter, loadPinfoldActor } = await import("./play/bosses/elitePinfoldEncounter");
+        if (!eligible() || request !== pinfoldRequest) return false;
+        const actor = await loadPinfoldActor();
+        if (!eligible() || request !== pinfoldRequest) {
+          actor.dispose();
+          return false;
+        }
+        pinfoldPreview = new ElitePinfoldEncounter(actor, zoneRoot(pinfoldArena.zone), pinfoldX, groundAt, say, party);
+        return true;
+      },
+      pinfoldState: () => pinfoldPreview?.inspect() ?? null,
+      strikePinfoldProposal: (damage: number) => pinfoldPreview && mode === "play" && !P.dead && inPinfoldArena()
+        ? pinfoldPreview.hit(damage) : false,
+      clearPinfoldProposal: clearPinfold,
+    } : {}),
     /** test hooks: fix the gameplay random stream, and read back every player strike since load */
     seed: (n: number | null) => seedRng(n),
     /** WEATHER-01: "live" = the world's own changing sky, "zone" = each zone's fixed air (scripted runs), or hold one sky */

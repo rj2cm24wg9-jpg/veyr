@@ -22,3 +22,8 @@ const ART: Record<ZoneId, string> = {
 export function zoneArt(zone: ZoneId): string {
   return ART[zone];
 }
+
+/** The panel-art path for a zone; the one place the template lives. */
+export function zoneArtUrl(zone: ZoneId): string {
+  return `/art/zone-${ART[zone]}.webp`;
+}

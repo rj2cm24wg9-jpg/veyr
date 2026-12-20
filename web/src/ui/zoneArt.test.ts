@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { zoneArt } from "./zoneArt.ts";
+import { zoneArt, zoneArtUrl } from "./zoneArt.ts";
 
 const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
 
@@ -14,18 +14,18 @@ test("zones without their own panel art borrow a neighbour's", () => {
   assert.equal(zoneArt("mire"), "mire");
 });
 
-test("every zone-art background in App goes through zoneArt", () => {
-  assert.ok(!app.includes("zone-${hud.zone}"), "raw hud.zone art path remains");
-  assert.ok(!app.includes('hud.zone === "mine"'), "inline mine/burger art mapping remains");
-  assert.ok((app.match(/zone-\$\{zoneArt\(hud\.zone\)\}/g) ?? []).length >= 3, "region, pause and death art must all use zoneArt");
+test("zoneArtUrl builds the whole panel path", () => {
+  assert.equal(zoneArtUrl("mine"), "/art/zone-keep.webp");
+  assert.equal(zoneArtUrl("burger"), "/art/zone-over.webp");
+  assert.equal(zoneArtUrl("mire"), "/art/zone-mire.webp");
 });
 
-test("the travel map's shrine zone heads use zoneArt too", () => {
-  // The shrine list built its heading art from the raw zone id; no
-  // shrine stands in the mine or Burger Land today, but a shrine
-  // added there would 404 exactly like the death screen did. Every
-  // zone-art path in App must go through the map.
-  const paths = app.match(/zone-\$\{[^}]+\}/g) ?? [];
-  assert.ok(paths.length >= 4, "expected region, pause, death and shrine-head art paths");
-  for (const p of paths) assert.ok(p.startsWith("zone-${zoneArt("), `raw zone art path remains: ${p}`);
+test("every zone-art background in App goes through zoneArtUrl", () => {
+  // The /art/zone-<id>.webp template was copy-pasted at four App
+  // sites (region, pause, shrine heads, death); zoneArt.ts owns the
+  // whole path so the folder/prefix/extension cannot drift per site.
+  assert.ok(!app.includes("/art/zone-"), "zone art path template still copied in App");
+  assert.ok(!app.includes('hud.zone === "mine"'), "inline mine/burger art mapping remains");
+  assert.ok((app.match(/zoneArtUrl\(hud\.zone\)/g) ?? []).length >= 3, "region, pause and death art must all use zoneArtUrl");
+  assert.ok(app.includes("zoneArtUrl(m.shrines.find"), "shrine-head art must use zoneArtUrl");
 });

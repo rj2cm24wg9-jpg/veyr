@@ -21,7 +21,7 @@ import { BAG_CATS, inBagCategory, type BagCat } from "./ui/bagCategory";
 import { Hotbar } from "./ui/Hotbar";
 import { hotbarKey } from "./ui/hotbarKey";
 import { countLabel } from "./ui/countLabel";
-import { zoneArt } from "./ui/zoneArt";
+import { zoneArtUrl } from "./ui/zoneArt";
 import { xpFill, xpLabel } from "./ui/xpLabel";
 import { compassLabel } from "./ui/compassLabel";
 import { bagItemLabel } from "./ui/bagItemLabel";
@@ -821,7 +821,7 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
       )}
       {title && title.boss && (
         <div className="vm-region" key={title.at}>
-          <span className="vm-region-art" style={{ backgroundImage: `url(/art/zone-${zoneArt(hud.zone)}.webp)` }} />
+          <span className="vm-region-art" style={{ backgroundImage: `url(${zoneArtUrl(hud.zone)})` }} />
           <div>{title.a}</div>
           <small>{title.b}</small>
         </div>
@@ -876,7 +876,7 @@ function PausePanel({ api, hud }: { api: GameApi; hud: Hud }) {
   return (
     <div className="vm-panel-screen">
       <div className="vm-panel vm-game-menu" role="dialog" aria-modal="true" aria-label="Paused">
-        <div className="vm-panel-art" style={{ backgroundImage: `url(/art/zone-${zoneArt(hud.zone)}.webp)` }} />
+        <div className="vm-panel-art" style={{ backgroundImage: `url(${zoneArtUrl(hud.zone)})` }} />
         <div className="vm-panel-head">
           <h2>Paused</h2>
         </div>
@@ -1293,7 +1293,7 @@ function TravelMap({ api, hud }: { api: GameApi; hud: Hud }) {
           <h3 className="vm-chart-name">Shrines</h3>
           {zones.map((zn) => (
             <div key={zn}>
-              <h3 className="vm-zone-head" style={{ backgroundImage: `linear-gradient(90deg, rgba(20,17,14,.92) 0%, rgba(20,17,14,.35) 60%, rgba(20,17,14,.1)), url(/art/zone-${zoneArt(m.shrines.find((x) => x.zoneName === zn)!.zone as ZoneId)}.webp)` }}>
+              <h3 className="vm-zone-head" style={{ backgroundImage: `linear-gradient(90deg, rgba(20,17,14,.92) 0%, rgba(20,17,14,.35) 60%, rgba(20,17,14,.1)), url(${zoneArtUrl(m.shrines.find((x) => x.zoneName === zn)!.zone as ZoneId)})` }}>
                 {zn}
               </h3>
               {m.shrines
@@ -1665,7 +1665,7 @@ function DeathScreen({ api, hud }: { api: GameApi; hud: Hud }) {
       aria-labelledby="vm-dead-title"
     >
       <div className="vm-dead-card">
-        <div className="vm-dead-art" style={{ backgroundImage: `url(/art/zone-${zoneArt(hud.zone)}.webp)` }} aria-hidden="true" />
+        <div className="vm-dead-art" style={{ backgroundImage: `url(${zoneArtUrl(hud.zone)})` }} aria-hidden="true" />
         <div className="vm-dead-head">
           <div className="vm-dead-zone">{d.fellIn}</div>
           <h2 id="vm-dead-title" className="vm-dead-title">You fell</h2>

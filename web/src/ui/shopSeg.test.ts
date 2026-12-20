@@ -16,3 +16,9 @@ test("buy button says when crowns are short", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.ok(src.includes("it.price > hud.crowns ? \", not enough crowns\""), "buy label hides shortfall");
 });
+
+test("empty buy stock says so instead of a blank panel", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("sh.stock.length === 0"), "buy tab has no empty-stock branch");
+  assert.ok(src.includes("Nothing for sale here."), "buy tab empty message missing");
+});

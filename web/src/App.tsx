@@ -1158,7 +1158,9 @@ function Shop({ api, hud }: { api: GameApi; hud: Hud }) {
         </div>
         <div className="vm-crafts vm-scroll">
           {tab === "buy"
-            ? sh.stock.map((it) => (
+            ? sh.stock.length === 0
+              ? <p className="vm-sub">Nothing for sale here.</p>
+              : sh.stock.map((it) => (
                 <div key={it.id} className={`vm-craft ${it.ok ? "ok" : ""}`}>
                   <ItemIcon id={it.id} size={40} />
                   <div className="vm-craft-text">

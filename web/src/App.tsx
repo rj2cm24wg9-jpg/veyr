@@ -1131,20 +1131,23 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                 <button className="vm-mbtn small" disabled={!station.ok} aria-label={`Upgrade ${station.name} to Tier 2: ${station.cost}${station.ok ? "" : hud.home?.busy ? ", busy" : ", not enough materials"}`} onClick={() => api.upgradeStation(station.key)}>Upgrade to Tier 2</button>
               </div>
             ))}
-            {hud.crafts.map((c) => (
+            {hud.crafts.map((c) => {
+              const station = c.stationNeed ?? STATION_NAMES[c.station as Station] ?? c.station;
+              return (
               <div key={c.id} className={`vm-craft ${c.locked ? "locked" : c.ok ? "ok" : ""}`}>
                 <ItemIcon id={c.out} size={40} />
                 <div className="vm-craft-text">
                   <b>{c.name}</b>
                   <span>{c.have}</span>
-                  <em className={c.can ? "" : "need"}>{c.stationNeed ?? STATION_NAMES[c.station as Station] ?? c.station}</em>
+                  <em className={c.can ? "" : "need"}>{station}</em>
                   {(c.stationLock || c.locked) && <em className="need">{c.stationLock ?? `Unlocks at level ${c.level}`}</em>}
                 </div>
-                {!c.locked && <button className="vm-mbtn small primary" disabled={!c.ok} aria-label={`Craft ${c.name}: ${c.have}${c.stationLock ? `. ${c.stationLock}` : c.ok ? "" : !c.can ? `. Needs ${c.stationNeed ?? STATION_NAMES[c.station as Station] ?? c.station}` : ". Not enough materials"}`} onClick={() => api.craft(c.id)}>
+                {!c.locked && <button className="vm-mbtn small primary" disabled={!c.ok} aria-label={`Craft ${c.name}: ${c.have}${c.stationLock ? `. ${c.stationLock}` : c.ok ? "" : !c.can ? `. Needs ${station}` : ". Not enough materials"}`} onClick={() => api.craft(c.id)}>
                   Craft
                 </button>}
               </div>
-            ))}
+              );
+            })}
             {hud.crafts.length === 0 && <p className="vm-sub">Your crafting book is empty. Gather materials: a recipe appears once you hold everything it needs.</p>}
             {hud.craftsHidden > 0 && <p className="vm-sub vm-craft-hidden">{countLabel(hud.craftsHidden, "recipe")} undiscovered. Find new materials to reveal them.</p>}
           </div>

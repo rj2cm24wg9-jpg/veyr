@@ -14,7 +14,7 @@ test("craft and station-upgrade buttons name recipe, station and cost", () => {
   assert.ok(src.includes("aria-label={`Upgrade ${station.name} to Tier 2: ${station.cost}"), "upgrade label does not name station and cost");
   // Disabled for any other reason (wrong station, materials short) the
   // label still promised "Craft X" with no reason.
-  assert.ok(src.includes("!c.can ? `. Needs ${c.stationNeed"), "craft label does not announce station need");
+  assert.ok(src.includes("!c.can ? `. Needs ${station}`"), "craft label does not announce station need");
   assert.ok(src.includes("\". Not enough materials\""), "craft label does not announce materials short");
   // Upgrade ok is !homeBusy && affordable; hud.home.busy tells the two
   // apart, so a disabled upgrade can say which.
@@ -28,4 +28,13 @@ test("station names stay keyed by the Station union, not widened", () => {
   // instead of failing typecheck.
   assert.ok(!src.includes("STATION_NAME: Record<string, string>"), "station name map widened to Record<string, string>");
   assert.ok(src.includes("STATION_NAMES[hud.station]"), "craft tab does not read station name from the typed map");
+});
+
+// Each craft row resolved its station name twice per render: once for
+// the visible station line and once inside the Craft button's label.
+test("craft row station name is resolved once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const expr = "c.stationNeed ?? STATION_NAMES[c.station as Station] ?? c.station";
+  assert.ok(src.includes(`const station = ${expr};`), "craft station name not resolved once");
+  assert.equal(src.split(expr).length - 1, 1, "craft station expression still computed more than once");
 });

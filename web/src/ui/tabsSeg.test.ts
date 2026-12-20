@@ -90,3 +90,11 @@ test("bounty board intro counts the board, not a hard-coded three", () => {
   assert.ok(!app.includes("Three bounties stand on the board"), "bounty intro hardcodes board size");
   assert.ok(app.includes('bounties.length === 1 ? "bounty stands" : "bounties stand"'), "bounty intro does not count the board");
 });
+
+test("backpack tab group label covers every tab in it", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  // The group holds Backpack/Craft/Equipment/Skills/Journal/Map, but was
+  // labelled "Backpack, crafting and journal", omitting three of them.
+  assert.ok(app.includes('aria-label="Backpack sections"'), "backpack tab group label omits tabs");
+  assert.ok(!app.includes('aria-label="Backpack, crafting and journal"'), "stale backpack tab group label remains");
+});

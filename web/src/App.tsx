@@ -946,7 +946,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
     <div className="vm-panel-screen">
       <div className="vm-panel bag vm-game-menu" role="dialog" aria-modal="true" aria-label={tab === "craft" ? "Crafting" : tab === "gear" ? "Equipment" : "Backpack"}>
         <div className="vm-panel-head">
-          <div className="vm-tabs vm-pack-tabs" role="group" aria-label="Backpack, crafting and journal">
+          <div className="vm-tabs vm-pack-tabs" role="group" aria-label="Backpack sections">
             <button className={tab === "bag" ? "on" : ""} aria-pressed={tab === "bag"} onClick={() => setTab("bag")}>
               <Glyph name="bag" size={18} /><span className="vm-tab-label">Backpack</span>
             </button>

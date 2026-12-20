@@ -1,0 +1,422 @@
+{
+  "audio/sfx/combat_swing_1": {
+    "cue": "swing",
+    "driveId": "1mNo1L6jTkYi8eVuc08avkoUvV6hbLD2d",
+    "drivePath": "Veyrmarch Master Asset Library / 13 - Sound Effects and Ambience / Combat / sword_swing_spritepilot_sword_swing.wav",
+    "publisher": "https://spritepilot.com/free-game-assets/sound-effects",
+    "author": "SpritePilot",
+    "licence": "CC0-1.0",
+    "sourceFile": "sword-swing.wav",
+    "sourceSha256": "f4f290d5d9af1ad6a2a7802da973f31a99e0ddbdc2120dc3025a41372d638bbf",
+    "verified": "2026-12-20",
+    "gainDb": 0.5,
+    "targetDbfs": -7.03,
+    "rmsDbfs": {
+      "opus": -12.36,
+      "m4a": -12.38
+    },
+    "bytes": {
+      "opus": 7654,
+      "m4a": 9838
+    }
+  },
+  "audio/sfx/combat_light_hit_1": {
+    "cue": "light_hit",
+    "driveId": "1bQP4Lz5ElaqmjXLRZgO4elz9niAwqeuk",
+    "drivePath": "Veyrmarch Master Asset Library / 13 - Sound Effects and Ambience / Combat / dagger_stab_spritepilot_dagger_stab.wav",
+    "publisher": "https://spritepilot.com/free-game-assets/sound-effects",
+    "author": "SpritePilot",
+    "licence": "CC0-1.0",
+    "sourceFile": "dagger-stab.wav",
+    "sourceSha256": "f498280204b3860dffea3b145f4bfb4b350f19ecbbce91e003f37f72735c1d4a",
+    "verified": "2026-12-20",
+    "gainDb": 0.5,
+    "targetDbfs": -3.21,
+    "rmsDbfs": {
+      "opus": -11.94,
+      "m4a": -11.96
+    },
+    "bytes": {
+      "opus": 3117,
+      "m4a": 4223
+    }
+  },
+  "audio/sfx/combat_heavy_hit_1": {
+    "cue": "heavy_hit",
+    "driveId": "1dhuQC-swOI9UPnAQ44g_DKt4nocsIc0I",
+    "drivePath": "Veyrmarch Master Asset Library / 13 - Sound Effects and Ambience / Combat / hammer_smash_spritepilot_hammer_smash.wav",
+    "publisher": "https://spritepilot.com/free-game-assets/sound-effects",
+    "author": "SpritePilot",
+    "licence": "CC0-1.0",
+    "sourceFile": "hammer-smash.wav",
+    "sourceSha256": "f44da14a76471604c79ea13b1b71337195232a09657987a85b25a0b566de1b11",
+    "verified": "2026-12-20",
+    "gainDb": 2.22,
+    "targetDbfs": -5.63,
+    "rmsDbfs": {
+      "opus": -7.13,
+      "m4a": -7.18
+    },
+    "bytes": {
+      "opus": 23189,
+      "m4a": 30501
+    }
+  },
+  "audio/sfx/combat_block_1": {
+    "cue": "block",
+    "driveId": "15ry_NNzccZooAbB8FgLioZcb8xwhlL3W",
+    "drivePath": "Veyrmarch Master Asset Library / 13 - Sound Effects and Ambience / Combat / shield_block_spritepilot_shield_block.wav",
+    "publisher": "https://spritepilot.com/free-game-assets/sound-effects",
+    "author": "SpritePilot",
+    "licence": "CC0-1.0",
+    "sourceFile": "shield-block.wav",
+    "sourceSha256": "78f1c6841f8293c1d78fbf8475a6444dcf14d4c04b7a0274e19b225eadaf5c44",
+    "verified": "2026-12-20",
+    "gainDb": 1.7,
+    "targetDbfs": -7.55,
+    "rmsDbfs": {
+      "opus": -13.51,
+      "m4a": -13.7
+    },
+    "bytes": {
+      "opus": 4182,
+      "m4a": 5134
+    }
+  },
+  "audio/sfx/combat_parry_1": {
+    "cue": "parry",
+    "driveId": "1UshqdEScGmUJETDoQe43ECkyKRVjtZ7c",
+    "drivePath": "Veyrmarch Master Asset Library / 13 - Sound Effects and Ambience / Combat / parry_spritepilot_parry.wav",
+    "publisher": "https://spritepilot.com/free-game-assets/sound-effects",
+    "author": "SpritePilot",
+    "licence": "CC0-1.0",
+    "sourceFile": "parry.wav",
+    "sourceSha256": "f93843fcf196a04909a284ff58954928855b8d838f6c46702af6dfb18f508c73",
+    "verified": "2026-12-20",
+    "gainDb": 4.61,
+    "targetDbfs": -9.9,
+    "rmsDbfs": {
+      "opus": -13.27,
+      "m4a": -13.39
+    },
+    "bytes": {
+      "opus": 14703,
+      "m4a": 15833
+    }
+  },
+  "audio/sfx/combat_dodge_1": {
+    "cue": "dodge",
+    "driveId": "1SrCMEH5vbbDtHkaC4xeV5dsswzHS-4r8",
+    "drivePath": "Veyrmarch Master Asset Library / 13 - Sound Effects and Ambience / Combat / weapon_swish_artisticdude_swish_2.wav",
+    "publisher": "https://opengameart.org/content/battle-sound-effects",
+    "author": "artisticdude",
+    "licence": "CC0-1.0",
+    "sourceFile": "swish_2.wav",
+    "sourceSha256": "690725fd44a99a4abd32d59c0efe8e28486afb564d3f5710cca75a2c786cf0f1",
+    "verified": "2026-12-20",
+    "gainDb": -4.73,
+    "targetDbfs": -4.67,
+    "rmsDbfs": {
+      "opus": -16.46,
+      "m4a": -16.42
+    },
+    "bytes": {
+      "opus": 7322,
+      "m4a": 9280
+    }
+  },
+  "audio/sfx/combat_crit_1": {
+    "cue": "crit",
+    "driveId": "1f-waHZk2w-_5Hd0K-0dG3gWBYts9HKW_",
+    "drivePath": "Veyrmarch Master Asset Library / 13 - Sound Effects and Ambience / Combat / sword_clash_spritepilot_sword_clash.wav",
+    "publisher": "https://spritepilot.com/free-game-assets/sound-effects",
+    "author": "SpritePilot",
+    "licence": "CC0-1.0",
+    "sourceFile": "sword-clash.wav",
+    "sourceSha256": "220e7ecfd349410cf58a3dc3c55083caa4cd0bd0b2cb4ec00599f2a72c3f3432",
+    "verified": "2026-12-20",
+    "gainDb": 3.53,
+    "targetDbfs": -3.65,
+    "rmsDbfs": {
+      "opus": -12.89,
+      "m4a": -13.1
+    },
+    "bytes": {
+      "opus": 25895,
+      "m4a": 29450
+    }
+  },
+  "audio/sfx/combat_hurt_1": {
+    "cue": "hurt",
+    "driveId": "1JSgx-7J-fdK5-YZ8u0XRIZuCpKniLHL1",
+    "drivePath": "Veyrmarch Master Asset Library / 13 - Sound Effects and Ambience / Combat / punch_spritepilot_punch.wav",
+    "publisher": "https://spritepilot.com/free-game-assets/sound-effects",
+    "author": "SpritePilot",
+    "licence": "CC0-1.0",
+    "sourceFile": "punch.wav",
+    "sourceSha256": "476bd57ad4403c78cb4c3a6a30dd6c875ee7cbcdc9b2716907c8725608722cfd",
+    "verified": "2026-12-20",
+    "gainDb": 6.91,
+    "targetDbfs": -3.84,
+    "rmsDbfs": {
+      "opus": -4.42,
+      "m4a": -4.37
+    },
+    "bytes": {
+      "opus": 5884,
+      "m4a": 5572
+    }
+  },
+  "audio/sfx/combat_death_1": {
+    "cue": "death",
+    "driveId": "1Fvcc0sAm1umN0fYD2bBh8Lr-cWDkoIAo",
+    "drivePath": "Veyrmarch Master Asset Library / 13 - Sound Effects and Ambience / Combat / body_fall_spritepilot_body_fall.wav",
+    "publisher": "https://spritepilot.com/free-game-assets/sound-effects",
+    "author": "SpritePilot",
+    "licence": "CC0-1.0",
+    "sourceFile": "body-fall.wav",
+    "sourceSha256": "bf6321ab5bbec73ed773a3fe4fabf158f1f877db7daa396863712515852dd39d",
+    "verified": "2026-12-20",
+    "gainDb": 0.5,
+    "targetDbfs": -2.94,
+    "rmsDbfs": {
+      "opus": -12.99,
+      "m4a": -12.98
+    },
+    "bytes": {
+      "opus": 13082,
+      "m4a": 16692
+    }
+  },
+  "audio/sfx/combat_growl_1": {
+    "cue": "growl",
+    "driveId": "1_XhaqKXjdj37lIp74TLSb_rmuv-X2Du5",
+    "drivePath": "Veyrmarch Master Asset Library / 13 - Sound Effects and Ambience / Creatures and Bosses / boss_roar_spritepilot_boss_roar.wav",
+    "publisher": "https://spritepilot.com/free-game-assets/sound-effects",
+    "author": "SpritePilot",
+    "licence": "CC0-1.0",
+    "sourceFile": "boss-roar.wav",
+    "sourceSha256": "074a7c0e91a6ee9fb1947e91bcfa3c527160042e7e6731ecb9b17eca391008f4",
+    "verified": "2026-12-20",
+    "gainDb": 6.48,
+    "targetDbfs": -3.2,
+    "rmsDbfs": {
+      "opus": -6.87,
+      "m4a": -6.96
+    },
+    "bytes": {
+      "opus": 52879,
+      "m4a": 71668
+    }
+  },
+  "audio/sfx/combat_yelp_1": {
+    "cue": "yelp",
+    "driveId": "1lxfTdjoIcM0McBjiSikIEcTrWKJLj6C9",
+    "drivePath": "Veyrmarch Master Asset Library / 13 - Sound Effects and Ambience / Creatures and Bosses / creature_squeak_spritepilot_creature_squeak.wav",
+    "publisher": "https://spritepilot.com/free-game-assets/sound-effects",
+    "author": "SpritePilot",
+    "licence": "CC0-1.0",
+    "sourceFile": "creature-squeak.wav",
+    "sourceSha256": "3dba7bbdcdd9468660cfe6f83b592f7ebc79f40c9f7853cda3e3dac033136a4b",
+    "verified": "2026-12-20",
+    "gainDb": -4.11,
+    "targetDbfs": -20,
+    "rmsDbfs": {
+      "opus": -19.99,
+      "m4a": -20.01
+    },
+    "bytes": {
+      "opus": 25470,
+      "m4a": 23032
+    }
+  },
+  "audio/sfx/combat_shriek_1": {
+    "cue": "shriek",
+    "driveId": "1s9ivXvBQEstdkTeU2ieGEHfqNZMpPuQM",
+    "drivePath": "Veyrmarch Master Asset Library / 13 - Sound Effects and Ambience / Creatures and Bosses / ghost_spritepilot_ghost.wav",
+    "publisher": "https://spritepilot.com/free-game-assets/sound-effects",
+    "author": "SpritePilot",
+    "licence": "CC0-1.0",
+    "sourceFile": "ghost.wav",
+    "sourceSha256": "9d80aacbbb487637ce59e79d12df763929a93c65cd55c6136d63c51c26c5e5b7",
+    "verified": "2026-12-20",
+    "gainDb": -6.14,
+    "targetDbfs": -20,
+    "rmsDbfs": {
+      "opus": -20,
+      "m4a": -20
+    },
+    "bytes": {
+      "opus": 51623,
+      "m4a": 54931
+    }
+  },
+  "audio/sfx/combat_ember_1": {
+    "cue": "ember",
+    "driveId": "1GxdeIkK25FM3KxExuRcZBwewVoJp4SEJ",
+    "drivePath": "Veyrmarch Master Asset Library / 13 - Sound Effects and Ambience / Magic / spell_cast_spritepilot_spell_cast.wav",
+    "publisher": "https://spritepilot.com/free-game-assets/sound-effects",
+    "author": "SpritePilot",
+    "licence": "CC0-1.0",
+    "sourceFile": "spell-cast.wav",
+    "sourceSha256": "175b3d783dcbfb2e54faeda0ff6d10d5b3fa9da6dfa19bae1765e8ee5410f196",
+    "verified": "2026-12-20",
+    "gainDb": 3.45,
+    "targetDbfs": -6.43,
+    "rmsDbfs": {
+      "opus": -10.2,
+      "m4a": -10.26
+    },
+    "bytes": {
+      "opus": 20095,
+      "m4a": 27669
+    }
+  },
+  "audio/sfx/combat_burn_1": {
+    "cue": "burn",
+    "driveId": "1OV6xIajQbh1-1qhvqWAnuUZoOIgb6RFv",
+    "drivePath": "Veyrmarch Master Asset Library / 13 - Sound Effects and Ambience / Magic / fireball_spritepilot_fireball.wav",
+    "publisher": "https://spritepilot.com/free-game-assets/sound-effects",
+    "author": "SpritePilot",
+    "licence": "CC0-1.0",
+    "sourceFile": "fireball.wav",
+    "sourceSha256": "6e267628ce3b1ac815ce0ea4169c8a613da47dce724e436cf29b218ea7902d71",
+    "verified": "2026-12-20",
+    "gainDb": -10.71,
+    "targetDbfs": -22,
+    "rmsDbfs": {
+      "opus": -21.95,
+      "m4a": -22
+    },
+    "bytes": {
+      "opus": 22437,
+      "m4a": 31929
+    }
+  },
+  "audio/sfx/combat_charge_1": {
+    "cue": "charge",
+    "driveId": "1tWUJkgCZc-Pqdm-nnuX8nzAX29SkULwg",
+    "drivePath": "Veyrmarch Master Asset Library / 13 - Sound Effects and Ambience / Combat / magic_shield_spritepilot_magic_shield.wav",
+    "publisher": "https://spritepilot.com/free-game-assets/sound-effects",
+    "author": "SpritePilot",
+    "licence": "CC0-1.0",
+    "sourceFile": "magic-shield.wav",
+    "sourceSha256": "afe7f17488a0937f90bf4e17051cb94e6446356db1189ddd33e54c1f41c916d7",
+    "verified": "2026-12-20",
+    "gainDb": -5.94,
+    "targetDbfs": -24,
+    "rmsDbfs": {
+      "opus": -23.98,
+      "m4a": -24.05
+    },
+    "bytes": {
+      "opus": 30868,
+      "m4a": 38535
+    }
+  },
+  "audio/sfx/combat_beam_1": {
+    "cue": "beam",
+    "driveId": "1uirdpBtG7Gx-a-ZrOrp2IM07szABOsvi",
+    "drivePath": "Veyrmarch Master Asset Library / 13 - Sound Effects and Ambience / Magic / lightning_spritepilot_lightning.wav",
+    "publisher": "https://spritepilot.com/free-game-assets/sound-effects",
+    "author": "SpritePilot",
+    "licence": "CC0-1.0",
+    "sourceFile": "lightning.wav",
+    "sourceSha256": "1d0fbf1da99ccf74d7bdafae0dd1e7989d8c3cc17dc609a7afbb79cdc4011232",
+    "verified": "2026-12-20",
+    "gainDb": -8.7,
+    "targetDbfs": -23,
+    "rmsDbfs": {
+      "opus": -23.04,
+      "m4a": -23.01
+    },
+    "bytes": {
+      "opus": 39374,
+      "m4a": 51238
+    }
+  },
+  "audio/sfx/combat_bow_release_1": {
+    "cue": "bow_release",
+    "driveId": "1UenIKgf33nFHmrvkXvEKjZ6eADWd_58-",
+    "drivePath": "Veyrmarch Master Asset Library / 13 - Sound Effects and Ambience / Combat / bow_shot_spritepilot_bow_shot.wav",
+    "publisher": "https://spritepilot.com/free-game-assets/sound-effects",
+    "author": "SpritePilot",
+    "licence": "CC0-1.0",
+    "sourceFile": "bow-shot.wav",
+    "sourceSha256": "ea26a204bcdf68d091b6c474ddd38bc8898d013806086b2b70e092fa9576df92",
+    "verified": "2026-12-20",
+    "gainDb": 1.84,
+    "targetDbfs": -7.03,
+    "rmsDbfs": {
+      "opus": -9.68,
+      "m4a": -9.61
+    },
+    "bytes": {
+      "opus": 7918,
+      "m4a": 10315
+    }
+  },
+  "audio/sfx/combat_bow_impact_1": {
+    "cue": "bow_impact",
+    "driveId": "1PAPQKSJfIRJUkjq5_nFkQ5-k9SwufTMC",
+    "drivePath": "Veyrmarch Master Asset Library / 13 - Sound Effects and Ambience / Combat / arrow_hit_spritepilot_arrow_hit.wav",
+    "publisher": "https://spritepilot.com/free-game-assets/sound-effects",
+    "author": "SpritePilot",
+    "licence": "CC0-1.0",
+    "sourceFile": "arrow-hit.wav",
+    "sourceSha256": "989675f8728fe6a34088a2e99de0dd0eb0722d844ca5dbb33c1efaa671e1c544",
+    "verified": "2026-12-20",
+    "gainDb": 0.5,
+    "targetDbfs": -3.21,
+    "rmsDbfs": {
+      "opus": -13.17,
+      "m4a": -13.17
+    },
+    "bytes": {
+      "opus": 3085,
+      "m4a": 3962
+    }
+  },
+  "audio/sfx/combat_armour_impact_1": {
+    "cue": "armour_impact",
+    "driveId": "1rQ_lIcm2JViZMvjuMMC8XiA5ziM_Eia4",
+    "drivePath": "Veyrmarch Master Asset Library / 13 - Sound Effects and Ambience / Combat / armor_hit_spritepilot_armor_hit.wav",
+    "publisher": "https://spritepilot.com/free-game-assets/sound-effects",
+    "author": "SpritePilot",
+    "licence": "CC0-1.0",
+    "sourceFile": "armor-hit.wav",
+    "sourceSha256": "4207f182349e006bf0df275d850779720d617956ca5ebe9a5a08f3ae50e3aa02",
+    "verified": "2026-12-20",
+    "gainDb": 5.2,
+    "targetDbfs": -5.63,
+    "rmsDbfs": {
+      "opus": -11.24,
+      "m4a": -11.41
+    },
+    "bytes": {
+      "opus": 9242,
+      "m4a": 11170
+    }
+  },
+  "audio/sfx/combat_low_health_1": {
+    "cue": "low_health",
+    "driveId": "1gZJ_ptS4Zbro5jH3UXMJIx52d_tbFey_",
+    "drivePath": "Veyrmarch Master Asset Library / 13 - Sound Effects and Ambience / UI / warning_spritepilot_warning.wav",
+    "publisher": "https://spritepilot.com/free-game-assets/sound-effects",
+    "author": "SpritePilot",
+    "licence": "CC0-1.0",
+    "sourceFile": "warning.wav",
+    "sourceSha256": "51c97625bfe033e51c078ba061b8b8cde9e1debd49ab70a4623a96cb7f60fc73",
+    "verified": "2026-12-20",
+    "gainDb": -2.78,
+    "targetDbfs": -23,
+    "rmsDbfs": {
+      "opus": -23,
+      "m4a": -23
+    },
+    "bytes": {
+      "opus": 18426,
+      "m4a": 9444
+    }
+  }
+}

@@ -1085,7 +1085,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
             {hud.stationUpgrades.map((station) => (
               <div key={station.key} className="vm-craft">
                 <div className="vm-craft-text"><b>{station.name} · Tier 1</b><span>{station.cost}</span></div>
-                <button className="vm-mbtn small" disabled={!station.ok} onClick={() => api.upgradeStation(station.key)}>Upgrade to Tier 2</button>
+                <button className="vm-mbtn small" disabled={!station.ok} aria-label={`Upgrade ${station.name} to Tier 2: ${station.cost}`} onClick={() => api.upgradeStation(station.key)}>Upgrade to Tier 2</button>
               </div>
             ))}
             {hud.crafts.map((c) => (
@@ -1097,7 +1097,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                   <em className={c.can ? "" : "need"}>{c.stationNeed ?? STATION_NAME[c.station]}</em>
                   {(c.stationLock || c.locked) && <em className="need">{c.stationLock ?? `Unlocks at level ${c.level}`}</em>}
                 </div>
-                {!c.locked && <button className="vm-mbtn small primary" disabled={!c.ok} onClick={() => api.craft(c.id)}>
+                {!c.locked && <button className="vm-mbtn small primary" disabled={!c.ok} aria-label={`Craft ${c.name}: ${c.have}`} onClick={() => api.craft(c.id)}>
                   Craft
                 </button>}
               </div>

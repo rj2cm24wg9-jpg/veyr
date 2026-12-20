@@ -1,6 +1,11 @@
 import { BOSS_SFX, type BossSfxId } from "./bossAudio.ts";
 import { ELITE_SFX, type EliteSfxId } from "./eliteAudio.ts";
 
+import { LIFE_SFX, type LifeSfxId } from "./lifeAudio.ts";
+import { TERRAIN_CAVE_LOOPS } from "./terrain.ts";
+import { PLACE_LOOPS, type PlaceLoop } from "./placesAmbience.ts";
+import { WEATHER_LOOPS, type WeatherLoop } from "./weatherAmbience.ts";
+
 /**
  * Recorded sound effects and ambience beds: ElevenLabs Sound Effects (Docs/audio/SFX_MANIFEST.md) and
  * CC0 recordings from OpenGameArt (AUDIO_ASSET_CREDITS.md in the repository root), mixed in one pool
@@ -45,6 +50,10 @@ export const SFX = {
   step_dirt: 5,
   step_stone: 5,
   step_wood: 5,
+  terrain_soil: 1,
+  terrain_stone: 1,
+  terrain_ore: 1,
+  terrain_rubble: 1,
   // AUDIO-02 Batch 5, nature one-shots. 0 takes until tools/audio02/nature.mjs imports CC0 recordings (it
   // rewrites these five lines); with 0 the engine plays the synthesised versions exactly as before.
   // nature:begin
@@ -56,12 +65,15 @@ export const SFX = {
   // nature:end
   ...BOSS_SFX,
   ...ELITE_SFX,
+  ...LIFE_SFX,
 } as const;
 export type SfxId = keyof typeof SFX;
 
 /** seamless ambience loops (files are /audio/amb/<name>.<ext>) */
-export const LOOPS = ["amb_wind", "amb_rain", "amb_forest", "amb_night", "amb_crypt", "amb_water"] as const;
+const WORLD_LOOPS = ["amb_wind", "amb_rain", "amb_forest", "amb_night", "amb_crypt", "amb_water"] as const;
+export const LOOPS = [...WORLD_LOOPS, ...PLACE_LOOPS, ...TERRAIN_CAVE_LOOPS, ...WEATHER_LOOPS] as const;
 export type LoopId = (typeof LOOPS)[number];
+type LoopState = { gain: GainNode; source?: AudioBufferSourceNode };
 
 /** delivery formats, best first: Ogg Opus where the browser decodes it, AAC in MP4 everywhere else */
 const FORMATS = [
@@ -96,7 +108,11 @@ export class Samples {
   private last = new Map<string, number>();
   /** each take's loudness (see `level`), parallel to `bufs` */
   private levels = new Map<string, number[]>();
-  private loops = new Map<LoopId, { gain: GainNode; started: boolean }>();
+  private loops = new Map<LoopId, LoopState>();
+  private requestedPlaces = new Set<PlaceLoop>();
+  private requestedLife = new Set<LifeSfxId>();
+  private requestedLoops = new Set<LoopId>();
+  private requestedWeather = new Set<WeatherLoop>();
   private requestedEncounter = new Set<BossSfxId | EliteSfxId>();
   private exts: string[];
   loaded = 0;
@@ -109,36 +125,19 @@ export class Samples {
     if (!this.exts.includes("m4a")) this.exts.push("m4a");
   }
 
-  /** Fetch and decode the eager sounds, small and frequent sounds first. Never rejects. */
+  /** Fetch and decode eager effects and beds, small and frequent sounds first. Never rejects. */
   async load() {
     const jobs: [string, string][] = [];
     for (const id of Object.keys(SFX) as SfxId[]) {
-      if (!(id in BOSS_SFX) && !(id in ELITE_SFX)) for (const f of sfxFiles(id)) jobs.push([id, f]);
+      if (!(id in LIFE_SFX) && !(id in BOSS_SFX) && !(id in ELITE_SFX)) for (const f of sfxFiles(id)) jobs.push([id, f]);
     }
-    for (const id of LOOPS) jobs.push([id, loopFile(id)]);
+    for (const id of WORLD_LOOPS) jobs.push([id, loopFile(id)]);
     // a few at a time, so the first fight does not queue behind the ambience beds
     let next = 0;
     const worker = async () => {
       while (next < jobs.length) {
         const [id, base] = jobs[next++];
-        const buf = await this.fetchOne(base);
-        if (!buf) {
-          this.failed.push(base);
-          continue;
-        }
-        const list = this.bufs.get(id) ?? [];
-        list.push(buf);
-        this.bufs.set(id, list);
-        // PERF-FLICKER: levels only matter between takes of one cue (trim). A looping bed has one file of tens of
-        // seconds, and scanning it allocated a buffer its size and walked every sample on the main thread mid-play.
-        if (!(LOOPS as readonly string[]).includes(id)) {
-          const lv = this.levels.get(id) ?? [];
-          lv.push(level(buf));
-          this.levels.set(id, lv);
-        }
-        this.loaded++;
-        const l = this.loops.get(id as LoopId);
-        if (l && !l.started) this.startLoop(id as LoopId, l);
+        await this.loadFile(id, base);
       }
     };
     await Promise.all([worker(), worker(), worker(), worker()]);
@@ -156,6 +155,46 @@ export class Samples {
       this.bufs.set(id, [buffer]);
       this.loaded++;
     });
+  }
+
+  requestLife(id: LifeSfxId) {
+    if (this.requestedLife.has(id)) return;
+    this.requestedLife.add(id);
+    const [base] = sfxFiles(id);
+    void this.fetchOne(base).then((buffer) => {
+      if (!buffer) {
+        this.failed.push(base);
+        return;
+      }
+      this.bufs.set(id, [buffer]);
+      this.loaded++;
+    });
+  }
+
+  requestLoop(id: (typeof TERRAIN_CAVE_LOOPS)[number]) {
+    if (this.requestedLoops.has(id)) return;
+    this.requestedLoops.add(id);
+    void this.loadFile(id, loopFile(id));
+  }
+
+  private async loadFile(id: string, base: string) {
+    const buf = await this.fetchOne(base);
+    if (!buf) {
+      this.failed.push(base);
+      return;
+    }
+    const list = this.bufs.get(id) ?? [];
+    list.push(buf);
+    this.bufs.set(id, list);
+    // Levels only matter between takes; scanning a bed allocates an array the size of the loop.
+    if (!(LOOPS as readonly string[]).includes(id)) {
+      const lv = this.levels.get(id) ?? [];
+      lv.push(level(buf));
+      this.levels.set(id, lv);
+    }
+    this.loaded++;
+    const l = this.loops.get(id as LoopId);
+    if (l && !l.source) this.startLoop(id as LoopId, l);
   }
 
   private async fetchOne(base: string): Promise<AudioBuffer | null> {
@@ -230,18 +269,87 @@ export class Samples {
     const gain = this.ctx.createGain();
     gain.gain.value = 0;
     gain.connect(dest);
-    const l = { gain, started: false };
+    const l: LoopState = { gain };
     this.loops.set(id, l);
     if (this.has(id)) this.startLoop(id, l);
     return gain;
   }
 
-  /** whether a bed is actually sounding (so the synthesised stand-in can step back) */
-  looping(id: LoopId) {
-    return this.loops.get(id)?.started ?? false;
+  placeLoop(id: PlaceLoop, dest: AudioNode) {
+    const gain = this.loop(id, dest);
+    if (!this.requestedPlaces.has(id)) {
+      this.requestedPlaces.add(id);
+      const base = loopFile(id);
+      void this.fetchOne(base).then((buffer) => {
+        if (!buffer) {
+          this.failed.push(base);
+          return;
+        }
+        this.bufs.set(id, [buffer]);
+        this.loaded++;
+        const active = this.loops.get(id);
+        if (active && !active.source) this.startLoop(id, active);
+      });
+    }
+    return gain;
   }
 
-  private startLoop(id: LoopId, l: { gain: GainNode; started: boolean }) {
+  weatherLoop(id: WeatherLoop, dest: AudioNode) {
+    const gain = this.loop(id, dest);
+    if (!this.requestedWeather.has(id)) {
+      this.requestedWeather.add(id);
+      const base = loopFile(id);
+      void this.fetchOne(base).then((buffer) => {
+        if (!buffer) {
+          this.failed.push(base);
+          return;
+        }
+        this.bufs.set(id, [buffer]);
+        this.loaded++;
+        const active = this.loops.get(id);
+        if (active && !active.source) this.startLoop(id, active);
+      });
+    }
+    return gain;
+  }
+
+  releasePlaceLoop(id: PlaceLoop) {
+    const active = this.loops.get(id);
+    if (!active) return;
+    this.loops.delete(id);
+    if (!active.source) {
+      active.gain.disconnect();
+      return;
+    }
+    const now = this.ctx.currentTime;
+    active.gain.gain.setTargetAtTime(0, now, 0.23);
+    active.source.onended = () => active.gain.disconnect();
+    active.source.stop(now + 1.4);
+  }
+
+  releaseWeatherLoop(id: WeatherLoop) {
+    const active = this.loops.get(id);
+    if (!active) return;
+    this.loops.delete(id);
+    if (!active.source) {
+      active.gain.disconnect();
+      return;
+    }
+    const t = this.ctx.currentTime;
+    active.gain.gain.setTargetAtTime(0, t, 0.4);
+    active.source.onended = () => {
+      active.source?.disconnect();
+      active.gain.disconnect();
+    };
+    active.source.stop(t + 2.4);
+  }
+
+  /** whether a bed is actually sounding (so the synthesised stand-in can step back) */
+  looping(id: LoopId) {
+    return !!this.loops.get(id)?.source;
+  }
+
+  private startLoop(id: LoopId, l: LoopState) {
     const buf = this.bufs.get(id)?.[0];
     if (!buf) return;
     const src = this.ctx.createBufferSource();
@@ -250,7 +358,7 @@ export class Samples {
     src.connect(l.gain);
     // a random start point, so two visits never begin on the same bird
     src.start(0, Math.random() * buf.duration);
-    l.started = true;
+    l.source = src;
   }
 }
 

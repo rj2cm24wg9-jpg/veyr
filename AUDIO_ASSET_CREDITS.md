@@ -90,6 +90,19 @@ Every file here is **CC0 1.0**; the licence field of each pack's OpenGameArt pag
 | `audio/sfx/drip_2` (.opus, .m4a) | `bubble_03.ogg` | 40 CC0 water / splash / slime SFX | rubberduck | https://opengameart.org/content/40-cc0-water-splash-slime-sfx (file: https://opengameart.org/sites/default/files/water-splash-slime-sfx.zip) | CC0 1.0; OGA page checked 2026-12-11 | Not required (CC0). Credited: rubberduck | 2026-12-11 | Leading and trailing silence trimmed (-60 dB). Peak-normalised to -1 dBFS, resampled to 48 kHz stereo; encoded to Opus 96 kbps in Ogg and AAC-LC 128 kbps in MP4; 0.53 s | Water dripping in the citadel: panned left or right |
 <!-- nature:end -->
 
+## Terrain mining and Lanternvein ambience
+
+Sources are the Session B Drive originals; individual paths, licence checks, and edits are listed in `Docs/audio/TERRAIN_AUDIO_NOTES.md` and `tools/audio02/terrain.lock.json`. Both Opus and AAC-LC are delivered at 48 kHz.
+
+| Delivery stem | Source recording | Creator | Licence and publisher page |
+| --- | --- | --- | --- |
+| `audio/sfx/terrain_soil_1` | Dig With a Shovel, one take | Joseph Sardin | [CC0 1.0](https://bigsoundbank.com/dig-shovel-s1305.html) |
+| `audio/sfx/terrain_stone_1` | Stones 02 | rubberduck | [CC0 1.0](https://opengameart.org/content/100-cc0-sfx-2) |
+| `audio/sfx/terrain_ore_1` | Rock Breaking 01 | rubberduck | [CC0 1.0](https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx) |
+| `audio/sfx/terrain_rubble_1` | Rock Falling 07 | rubberduck | [CC0 1.0](https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx) |
+| `audio/amb/terrain_drips` | Dripping water loop | Independent.nu | [CC0 1.0](https://opengameart.org/content/dripping-water-loop) |
+| `audio/amb/terrain_deep` | Cave #2 | Joseph Sardin | [CC0 1.0](https://bigsoundbank.com/cave-2-s2136.html) |
+
 ## Licence evidence
 
 | Pack | Where the licence is stated |
@@ -126,6 +139,59 @@ Every file here is **CC0 1.0**; the licence field of each pack's OpenGameArt pag
 | `audio/sfx/elite_grave_confessor_engage_1`, `audio/sfx/elite_grave_confessor_defeat_1` | qubodup and yd, “Dark Shrine Loop” | [CC0 1.0](https://opengameart.org/content/dark-shrine-loop) | Excerpts at 0–2.25s and 14.1s (2.95s); fades and gain matching. [Source and delivery hashes](tools/audio02/elite-stingers.lock.json). Drive: not verified (Drive 403). |
 | `audio/sfx/elite_witch_engage_1`, `audio/sfx/elite_witch_defeat_1` | tamesu, “Spooky Tune” | [CC0 1.0](https://opengameart.org/content/spooky-tune) | Excerpts at 0–2.25s and 16.1s (2.95s); fades and gain matching. [Source and delivery hashes](tools/audio02/elite-stingers.lock.json). Drive: not verified (Drive 403). |
 | `audio/sfx/elite_warlord_engage_1`, `audio/sfx/elite_warlord_defeat_1` | cynicmusic, “Dramatic Boss Encounter” | [CC0 1.0](https://opengameart.org/content/dramatic-boss-encounter) | Excerpts at 0–2.25s and 34.5s (2.95s); fades and gain matching. [Source and delivery hashes](tools/audio02/elite-stingers.lock.json). Drive: not verified (Drive 403). |
+
+## UI, gathering and crafting effects
+
+| Delivery stem (.opus, .m4a) | Original | Creator | Licence and publisher |
+| --- | --- | --- | --- |
+| `audio/sfx/life_ui_click_1` | `click.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/life_ui_hover_1` | `tap.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/life_ui_open_1` | `menu-open.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/life_ui_close_1` | `menu-close.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/life_ui_error_1` | `error.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/life_ui_notify_1` | `notification.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/life_ui_trade_1` | `coin-bag.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/life_ui_equip_1` | `item-equip.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/life_ui_loot_1` | `gem.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/life_ui_quest_1` | `scroll.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/life_ui_quest_complete_1` | `quest-complete.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/life_ui_level_1` | `level-up.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/life_ui_codex_1` | `page-turn.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/life_gather_fish_1` | `splash.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/life_craft_cooking_1` | `campfire.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/life_craft_alchemy_1` | `potion.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/life_craft_success_1` | `confirm.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/life_gather_chop_1` | `0536.mp3` | Joseph Sardin | [CC0 1.0](https://bigsoundbank.com/sound-0536-ax-wood.html) |
+| `audio/sfx/life_gather_herb_1` | `1300.mp3` | Joseph Sardin | [CC0 1.0](https://bigsoundbank.com/sound-1300-broken-twigs-2.html) |
+| `audio/sfx/life_gather_fall_1` | `wood_falling_06.ogg` | rubberduck | [CC0 1.0](https://opengameart.org/content/100-cc0-metal-and-wood-sfx) |
+| `audio/sfx/life_craft_workbench_1` | `0005.mp3` | Joseph Sardin | [CC0 1.0](https://bigsoundbank.com/sound-0005-nail-hammer-1.html) |
+| `audio/sfx/life_craft_forge_1` | `3590.mp3` | Joseph Sardin | [CC0 1.0](https://bigsoundbank.com/sound-3590-anvil-2.html) |
+| `audio/sfx/life_gather_skin_1` | `handleSmallLeather2.ogg` | Kenney | [CC0 1.0](https://opengameart.org/sites/default/files/RPGsounds_Kenney.zip) |
+
+## Places and settlement ambience
+
+These CC0 1.0 recordings were taken from Drive folder 13 and edited into gain-matched mono loops. Each cue has an Opus and an AAC delivery. Source paths, checksums and measurements are in [places ambience notes](Docs/audio/PLACES_AMBIENCE_NOTES.md) and the [lock](tools/audio02/places-ambience.lock.json).
+
+| Cue | Publisher recording | Creator and source | Licence |
+| --- | --- | --- | --- |
+| `place_village` | Strong Wind Village | [Joseph Sardin / BigSoundBank](https://bigsoundbank.com/sound-0625-strong-wind-village.html) | CC0 1.0 |
+| `place_hearth` | Fire Foley | [Joseph Sardin / BigSoundBank](https://bigsoundbank.com/sound-3322-fire-foley.html) | CC0 1.0 |
+| `place_livestock` | Herd 300 Sheep 2 | [Joseph Sardin / BigSoundBank](https://bigsoundbank.com/sound-2972-herd-300-sheep-2.html) | CC0 1.0 |
+| `place_water` | `ambient/river.wav` | [SpritePilot Sound Effects Pack](https://spritepilot.com/free-game-assets/sound-effects) | CC0 1.0 |
+| `place_gate_wind` | `ambient/wind.wav` | [SpritePilot Sound Effects Pack](https://spritepilot.com/free-game-assets/sound-effects) | CC0 1.0 |
+
+## Weather and seasons ambience
+
+The new CC0 1.0 loops have Opus and AAC deliveries. Exact Drive paths, source identity and measurements are in the [weather and seasons notes](Docs/audio/WEATHER_SEASONS_AMBIENCE_NOTES.md) and [lock](tools/audio02/weather-seasons.lock.json).
+
+| Cue | Publisher recording | Creator and source | Licence |
+| --- | --- | --- | --- |
+| `wx_rain` | Rain | [SpritePilot](https://spritepilot.com/free-game-assets/sound-effects) | CC0 1.0 |
+| `wx_roof` | Rain Roof | [SpritePilot](https://spritepilot.com/free-game-assets/sound-effects) | CC0 1.0 |
+| `wx_gust` | Strong Wind #1 | [Joseph Sardin](https://bigsoundbank.com/sound-s0146.html) | CC0 1.0 |
+| `wx_birds` | Forest | [SpritePilot](https://spritepilot.com/free-game-assets/sound-effects) | CC0 1.0 |
+| `wx_insects` | Insect song #4 | [Joseph Sardin](https://bigsoundbank.com/sound-s3187.html) | CC0 1.0 |
+| `wx_leaves` | Strong wind #4 | [Joseph Sardin](https://bigsoundbank.com/sound-s0154.html) | CC0 1.0 |
 
 ## Sources considered and not used in this batch
 

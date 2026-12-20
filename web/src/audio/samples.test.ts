@@ -79,9 +79,11 @@ test("every recorded effect is played by a cue in engine/audio.ts", () => {
   const elite = readFileSync(join(here, "eliteAudio.ts"), "utf8");
   const dedicated = new Set<SfxId>(ELITE_KINDS.flatMap((kind) => (["engage", "defeat"] as const)
     .map((type) => eliteCue({ elite: kind, type }))));
+  const terrain = readFileSync(join(here, "terrain.ts"), "utf8");
   for (const id of Object.keys(SFX) as SfxId[]) {
     const used = src.includes(`"${id}"`) || bridge.includes(`id: '${id}'`) || (id.startsWith("step_") && src.includes("`step_${surface}`"))
-      || (id.startsWith("elite_") && src.includes("eliteCue(event)") && (dedicated.has(id) || elite.includes(`"${id}"`)));
+      || (id.startsWith("elite_") && src.includes("eliteCue(event)") && (dedicated.has(id) || elite.includes(`"${id}"`)))
+      || (src.includes("terrainVoice(event)") && terrain.includes(`"${id}"`));
     assert.ok(used, `${id} is declared but no cue plays it`);
   }
 });

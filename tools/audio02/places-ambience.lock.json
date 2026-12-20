@@ -1,0 +1,167 @@
+{
+  "audio/amb/place_village": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Weather and Environment / village_wind_loop_sardin_0625.mp3",
+    "driveId": "17jDfp49iAk16q09zyysjywH49YFItqmF",
+    "publisher": "https://bigsoundbank.com/sound-0625-strong-wind-village.html",
+    "author": "Joseph Sardin",
+    "licence": "CC0-1.0",
+    "sourceFile": "0625.mp3",
+    "sourceSha256": "df39317a800112bf46ca0895ae904a8e25afa6ab8a8b6c2fc9f6fe5243958012",
+    "sourceWindowSeconds": [
+      8,
+      21
+    ],
+    "overlapSeconds": 0.65,
+    "edgeTaperSeconds": 0.005,
+    "pcmSeconds": 20.35,
+    "gainDb": 6.55,
+    "encodings": {
+      "opus": {
+        "bytes": 302848,
+        "rmsDbfs": -25.3,
+        "seamStep": 0.00032016,
+        "nearbyStepP95": 0.00780257,
+        "decodedSamples": 976800
+      },
+      "m4a": {
+        "bytes": 413011,
+        "rmsDbfs": -25.33,
+        "seamStep": 0.00016349,
+        "nearbyStepP95": 0.00741677,
+        "decodedSamples": 976896
+      }
+    }
+  },
+  "audio/amb/place_hearth": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Weather and Environment / amb_fire_loop_sardin_3322.mp3",
+    "driveId": "1IF5eL4o6QycvsorhLrgpJB4qn3BedgVT",
+    "publisher": "https://bigsoundbank.com/sound-3322-fire-foley.html",
+    "author": "Joseph Sardin",
+    "licence": "CC0-1.0",
+    "sourceFile": "3322.mp3",
+    "sourceSha256": "3809bbf298421f3cf451b9eb2ad16fd4cf4b7eb805d697ec017a8e5ac43d7303",
+    "sourceWindowSeconds": [
+      3,
+      20
+    ],
+    "overlapSeconds": 0.65,
+    "edgeTaperSeconds": 0.005,
+    "pcmSeconds": 19.35,
+    "gainDb": 14.32,
+    "encodings": {
+      "opus": {
+        "bytes": 312402,
+        "rmsDbfs": -27.65,
+        "seamStep": 0.00016732,
+        "nearbyStepP95": 0.0484023,
+        "decodedSamples": 928800
+      },
+      "m4a": {
+        "bytes": 392933,
+        "rmsDbfs": -27.78,
+        "seamStep": 0.00058227,
+        "nearbyStepP95": 0.03464375,
+        "decodedSamples": 929792
+      }
+    }
+  },
+  "audio/amb/place_livestock": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Wildlife / sheep_bells_loop_sardin_2972.mp3",
+    "driveId": "1tICN7xPbHtDRm9ivc2P3apVAs-6p8ibG",
+    "publisher": "https://bigsoundbank.com/sound-2972-herd-300-sheep-2.html",
+    "author": "Joseph Sardin",
+    "licence": "CC0-1.0",
+    "sourceFile": "2972.mp3",
+    "sourceSha256": "e989af93e4adecbfa9f487dd2074225c5abc239c9f92fb8f7da32975c944a6df",
+    "sourceWindowSeconds": [
+      5,
+      22
+    ],
+    "overlapSeconds": 0.65,
+    "edgeTaperSeconds": 0.005,
+    "pcmSeconds": 21.35,
+    "gainDb": 4.5,
+    "encodings": {
+      "opus": {
+        "bytes": 355710,
+        "rmsDbfs": -25.31,
+        "seamStep": 0.00047434,
+        "nearbyStepP95": 0.02702558,
+        "decodedSamples": 1024800
+      },
+      "m4a": {
+        "bytes": 433448,
+        "rmsDbfs": -25.34,
+        "seamStep": 0.00022148,
+        "nearbyStepP95": 0.02011907,
+        "decodedSamples": 1025024
+      }
+    }
+  },
+  "audio/amb/place_water": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Weather and Environment / river_spritepilot_river.wav",
+    "driveId": "1sw5KX9ybIyf2qOxFWplkLsRvgrRyKo0Z",
+    "publisher": "https://spritepilot.com/free-game-assets/sound-effects",
+    "author": "SpritePilot",
+    "licence": "CC0-1.0",
+    "sourceFile": "river.wav",
+    "sourceSha256": "9af644c879a205147f3b9ab51cf2855972ab2ab7af9b4686418f327588feaef9",
+    "sourceWindowSeconds": [
+      0.2,
+      12.7
+    ],
+    "overlapSeconds": 0.65,
+    "edgeTaperSeconds": 0.005,
+    "pcmSeconds": 12.05,
+    "gainDb": 2.27,
+    "encodings": {
+      "opus": {
+        "bytes": 186945,
+        "rmsDbfs": -25.3,
+        "seamStep": 0.00129842,
+        "nearbyStepP95": 0.0335166,
+        "decodedSamples": 578400
+      },
+      "m4a": {
+        "bytes": 245067,
+        "rmsDbfs": -25.37,
+        "seamStep": 0.00191857,
+        "nearbyStepP95": 0.02673922,
+        "decodedSamples": 578560
+      }
+    }
+  },
+  "audio/amb/place_gate_wind": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Weather and Environment / wind_spritepilot_wind.wav",
+    "driveId": "1c3GD4l3qNWeqnD7WB8QXpEkLmIvRwbKX",
+    "publisher": "https://spritepilot.com/free-game-assets/sound-effects",
+    "author": "SpritePilot",
+    "licence": "CC0-1.0",
+    "sourceFile": "wind.wav",
+    "sourceSha256": "6a9653c5ee9cd7d01914bf7cfd741d40859b1087aa9cf4524241fabfb29e9229",
+    "sourceWindowSeconds": [
+      0.2,
+      12.7
+    ],
+    "overlapSeconds": 0.65,
+    "edgeTaperSeconds": 0.005,
+    "pcmSeconds": 12.05,
+    "gainDb": 1.47,
+    "encodings": {
+      "opus": {
+        "bytes": 177083,
+        "rmsDbfs": -25.32,
+        "seamStep": 0.00347697,
+        "nearbyStepP95": 0.0236825,
+        "decodedSamples": 578400
+      },
+      "m4a": {
+        "bytes": 245009,
+        "rmsDbfs": -25.35,
+        "seamStep": 0.00093572,
+        "nearbyStepP95": 0.02199552,
+        "decodedSamples": 578560
+      }
+    }
+  }
+}

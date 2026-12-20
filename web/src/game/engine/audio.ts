@@ -4,6 +4,10 @@ import type { Scene } from "../../audio/manifest";
 import { Samples, type SfxId, type PlayOpts } from "../../audio/samples";
 import { BOSS_AUDIO_PROFILES, BOSS_SFX, type BossAudioEvent, type BossSfxId } from "../../audio/bossAudio";
 import { eliteCue, type EliteAudioEvent } from "../../audio/eliteAudio";
+import type { CraftAudioEvent, GatherAudioEvent, LifeSfxId, UiAudioEvent } from "../../audio/lifeAudio";
+import { caveLevels, terrainVoice, type TerrainAudioEvent } from "../../audio/terrain";
+import { PLACE_AMBIENCE, PLACE_LOOPS, inPlaceWorld, scenePlace, type PlaceAmbienceEvent, type PlaceLoop } from "../../audio/placesAmbience";
+import { inWeatherWorld, weatherBedGain, weatherLevel, WEATHER_LOOPS, type AudioSeason, type WeatherAmbience, type WeatherLoop } from "../../audio/weatherAmbience";
 import { SpatialAudio } from "../../audio/audio02/spatialAudio";
 import { FootstepDriver, type FootstepInput } from "../../audio/audio02/footsteps";
 import type { Vec3 } from "../../audio/audio02/types";
@@ -114,8 +118,17 @@ export class Audio {
   /** recorded effects and ambience beds; null until the first gesture */
   private samples: Samples | null = null;
   private bed!: Record<"wind" | "rain" | "forest" | "night" | "crypt" | "water", GainNode>;
+  private cave!: { drips: GainNode; deep: GainNode };
+  private terrainLast: { event: TerrainAudioEvent["type"]; cue: SfxId; rate: number; recorded: boolean } | null = null;
+  private terrainCave = caveLevels("", "");
+  private terrainCount = 0;
   /** the scene of the last frame, so that a gesture can start its music at once */
   private scene: Scene | null = null;
+  private placeOverride: { zone: string; region: string; event: Extract<PlaceAmbienceEvent, { type: "enter" }> } | null = null;
+  private placeGains = new Map<PlaceLoop, number>();
+  private weatherOverride: { zone: string; sky: WeatherAmbience } | null = null;
+  private audioSeason: AudioSeason | null = null;
+  private weatherGains = new Map<WeatherLoop, number>();
   /** ambience sits under the effects at a fixed share of the effects level */
   private get ambLevel() {
     return 0.62 * this.vol.ambience;
@@ -225,6 +238,7 @@ export class Audio {
         crypt: sm.loop("amb_crypt", this.amb),
         water: sm.loop("amb_water", this.amb),
       };
+      this.cave = { drips: sm.loop("terrain_drips", this.amb), deep: sm.loop("terrain_deep", this.amb) };
       void sm.load();
     }
     if (this.ctx.state === "suspended") void this.ctx.resume();
@@ -501,6 +515,10 @@ export class Audio {
   get samplesState() {
     return this.samples ? { loaded: this.samples.loaded, failed: [...this.samples.failed] } : null;
   }
+  get terrainState() {
+    return { count: this.terrainCount, last: this.terrainLast, cave: this.terrainCave,
+      dripsReady: this.samples?.looping("terrain_drips") ?? false, deepReady: this.samples?.looping("terrain_deep") ?? false };
+  }
 
   // ------------------------------------------------------------ cues
   prepareBossAudio() {
@@ -661,10 +679,55 @@ export class Audio {
       }
     });
   }
+  terrain(event: TerrainAudioEvent) {
+    this.at(event.at, () => {
+      const { id, gain, rate } = terrainVoice(event);
+      const recorded = this.rec1(id, gain, { rate, spread: 0.04 });
+      this.terrainLast = { event: event.type, cue: id, rate, recorded };
+      this.terrainCount++;
+      if (event.type === "impact") {
+        const v = event.item && gatherVoice(event.item);
+        if (recorded) {
+          if (v) this.accent(v);
+        } else {
+          this.tone(240 * rate, 0.12, "triangle", 0.4 * gain, { to: 130 * rate });
+          this.hiss(0.09, event.material === "soil" ? 850 : 4200, 0.42 * gain);
+          if (v) this.accent(v);
+        }
+      } else if (!recorded || event.type === "collapse") {
+        this.tone(72 * rate, 0.32 / rate, "sine", gain * 0.3, { to: 34 });
+        if (!recorded) this.hiss(0.24 / rate, 320, gain * 0.25, { type: "lowpass", to: 90 });
+      }
+    });
+  }
+
   /** one strike on a resource node; each material has its own voice (gatherVoice) over the shared takes */
-  gather(kind: string, at?: At) {
+  gather(kind: string | GatherAudioEvent, at?: At) {
+    if (typeof kind !== "string") {
+      this.at(kind.at, () => {
+        switch (kind.type) {
+          case "wood-chop":
+            if (!this.lifeTake("life_gather_chop", 0.64)) this.tone(180, 0.11, "triangle", 0.27, { to: 120 });
+            break;
+          case "tree-fall":
+            if (!this.lifeTake("life_gather_fall", 0.7)) this.hiss(0.44, 450, 0.28, { type: "lowpass", to: 90 });
+            break;
+          case "herb-pick":
+            if (!this.lifeTake("life_gather_herb", 0.53)) this.hiss(0.17, 3200, 0.22, { to: 1800 });
+            break;
+          case "fish-catch":
+            if (!this.lifeTake("life_gather_fish", 0.6)) this.hiss(0.23, 1500, 0.22, { type: "bandpass", to: 550 });
+            break;
+          case "skin":
+            if (!this.lifeTake("life_gather_skin", 0.55)) this.hiss(0.21, 2200, 0.22, { to: 750 });
+            break;
+        }
+      });
+      return;
+    }
     this.at(at, () => {
       const v = gatherVoice(kind);
+      if (v.family === "wood" && this.lifeTake("life_gather_chop", v.vol)) return;
       if (this.rec1(v.id, v.vol, { rate: v.rate, spread: 0.1 })) {
         this.accent(v);
         return;
@@ -691,6 +754,7 @@ export class Audio {
   spent(kind: string, at?: At) {
     this.at(at, () => {
       const { main, thud } = spentVoice(kind);
+      if (main.family === "wood" && this.lifeTake("life_gather_fall", 0.7)) return;
       if (!this.rec1(main.id, main.vol, { rate: main.rate, spread: 0.06 })) {
         if (main.family === "fibre") this.hiss(0.4, 2200, 0.2, { to: 900 });
         else this.tone(main.family === "wood" ? 150 : 230, 0.18, "triangle", 0.25, { to: 80 });
@@ -702,21 +766,72 @@ export class Audio {
     });
   }
   pickup() {
+    if (this.lifeTake("life_ui_loot", 0.48)) return;
     if (this.rec1("pickup", 0.45)) return;
     this.tone(660, 0.14, "triangle", 0.14);
     this.tone(990, 0.2, "triangle", 0.11, { delay: 0.07 });
     this.tone(1980, 0.3, "sine", 0.04, { delay: 0.07 });
     this.hiss(0.05, 5000, 0.08);
   }
-  craft() {
+  craft(event?: CraftAudioEvent) {
+    if (event) {
+      this.at(event.at, () => {
+        if (event.type === "fail") {
+          this.ui({ type: "error" });
+          return;
+        }
+        if (event.type === "success") {
+          if (!this.lifeTake("life_craft_success", 0.55)) this.uiRise(523);
+          return;
+        }
+        const cue = {
+          workbench: "life_craft_workbench", forge: "life_craft_forge", anvil: "life_craft_forge",
+          alchemy: "life_craft_alchemy", tanning: "life_gather_skin", cooking: "life_craft_cooking",
+        } as const;
+        if (!this.lifeTake(cue[event.station], 0.62)) {
+          if (event.station === "forge" || event.station === "anvil") this.ring(650, 0.3, 0.08);
+          else if (event.station === "workbench") this.tone(200, 0.12, "triangle", 0.2, { to: 135 });
+          else this.hiss(0.19, 1450, 0.16, { to: 740 });
+        }
+      });
+      return;
+    }
+    if (this.lifeTake("life_craft_success", 0.55)) return;
     if (this.rec1("craft", 0.55, { spread: 0.03 })) return;
     for (let i = 0; i < 3; i++) this.ring(800 + i * 150, 0.3, 0.05, i * 0.12);
     this.tone(523, 0.4, "triangle", 0.15, { delay: 0.38 });
     this.tone(784, 0.5, "triangle", 0.12, { delay: 0.45 });
   }
-  ui() {
-    if (this.rec1("ui", 0.35, { spread: 0.1 })) return;
-    this.tone(880, 0.05, "triangle", 0.08);
+  ui(event?: UiAudioEvent) {
+    const type = event?.type ?? "click";
+    const cue = {
+      click: "life_ui_click", hover: "life_ui_hover", hotbar: "life_ui_hover",
+      open: "life_ui_open", "bag-open": "life_ui_open", close: "life_ui_close", "bag-close": "life_ui_close",
+      equip: "life_ui_equip", loot: "life_ui_loot", coin: "life_ui_trade", buy: "life_ui_trade", sell: "life_ui_trade",
+      "quest-accept": "life_ui_quest", "quest-complete": "life_ui_quest_complete",
+      "level-up": "life_ui_level", "mark-earned": "life_ui_level",
+      "codex-discovery": "life_ui_codex", error: "life_ui_error", notification: "life_ui_notify",
+    } as const;
+    const quiet = type === "hover" || type === "hotbar";
+    const rate = type === "bag-open" || type === "bag-close" || type === "sell" ? 0.9 : 1;
+    if (this.lifeTake(cue[type], quiet ? 0.3 : 0.46, rate)) return;
+    if (!event && this.rec1("ui", 0.35, { spread: 0.1 })) return;
+    if (type === "error" || type === "close" || type === "bag-close") {
+      this.tone(320, 0.1, "triangle", 0.12, { to: 210 });
+    } else if (quiet || type === "click") {
+      this.tone(quiet ? 690 : 880, 0.05, "triangle", quiet ? 0.05 : 0.08);
+    } else this.uiRise(type === "level-up" || type === "mark-earned" ? 590 : 440);
+  }
+
+  private uiRise(freq: number) {
+    this.tone(freq, 0.1, "triangle", 0.1);
+    this.tone(freq * 1.5, 0.16, "triangle", 0.09, { delay: 0.07 });
+  }
+
+  private lifeTake(id: LifeSfxId, gain: number, rate = 1) {
+    if (!this.enabled || !this.samples) return false;
+    this.samples.requestLife(id);
+    return this.rec1(id, gain, { rate, spread: 0 });
   }
   /** the game refuses an action (locked recipe, missing materials, pack full, the realm said no) */
   deny() {
@@ -852,12 +967,77 @@ export class Audio {
     }
   }
 
+  place(event: PlaceAmbienceEvent) {
+    if (!this.scene || !inPlaceWorld(this.scene)) return;
+    const { zone, region } = this.scene;
+    this.placeOverride = event.type === "enter" ? { zone, region, event } : null;
+    this.mixPlace();
+  }
+
+  private mixPlace() {
+    const sm = this.samples;
+    if (!sm || !this.ctx) return;
+    const local = this.placeOverride?.event;
+    const place = local?.place ?? scenePlace(this.scene);
+    const strength = local?.intensity ?? 1;
+    const intensity = Number.isFinite(strength) ? Math.max(0, Math.min(1, strength)) : 1;
+    const layers: Partial<Record<PlaceLoop, number>> = place ? PLACE_AMBIENCE[place] : {};
+    for (const id of PLACE_LOOPS) {
+      const gain = (layers[id] ?? 0) * intensity;
+      if (gain === (this.placeGains.get(id) ?? 0)) continue;
+      if (gain > 0) {
+        sm.placeLoop(id, this.amb).gain.setTargetAtTime(gain, this.ctx.currentTime, 0.23);
+        this.placeGains.set(id, gain);
+      } else {
+        sm.releasePlaceLoop(id);
+        this.placeGains.delete(id);
+      }
+    }
+  }
+
+  weather(sky: WeatherAmbience | null) {
+    this.weatherOverride = sky && this.scene && inWeatherWorld(this.scene.mode) ? { zone: this.scene.zone, sky } : null;
+  }
+
+  season(season: AudioSeason | null) {
+    this.audioSeason = inWeatherWorld(this.scene?.mode) ? season : null;
+  }
+
+  private mixWeather(weather: WeatherAmbience | undefined, indoor: boolean, daylight: number, t: number) {
+    const sm = this.samples;
+    const world = inWeatherWorld(this.scene?.mode);
+    if (!world) this.audioSeason = null;
+    if (!world || this.weatherOverride?.zone !== this.scene?.zone) this.weatherOverride = null;
+    const override = world ? this.weatherOverride?.sky ?? weather : undefined;
+    const precipitation = override?.precipitation ?? "rain";
+    const wet = precipitation === "none" ? 0 : weatherLevel(override?.intensity ?? (override ? 1 : 0));
+    const wind = weatherLevel(override?.wind ?? 0);
+    for (const id of WEATHER_LOOPS) {
+      const raw = world ? weatherBedGain(id, precipitation, wet, wind, indoor, daylight, this.audioSeason) : 0;
+      const gain = raw >= 0.005 ? Math.round(raw * 200) / 200 : 0;
+      if (gain === (this.weatherGains.get(id) ?? 0)) continue;
+      if (gain > 0) {
+        sm?.weatherLoop(id, this.amb).gain.setTargetAtTime(gain, t, 0.4);
+        this.weatherGains.set(id, gain);
+      } else {
+        sm?.releaseWeatherLoop(id);
+        this.weatherGains.delete(id);
+      }
+    }
+    const recordedRain = this.weatherGains.has(indoor ? "wx_roof" : "wx_rain") && sm?.looping(indoor ? "wx_roof" : "wx_rain");
+    return { override, wet, wind, recordedRain };
+  }
+
   /**
    * Per-frame ambience: wind, water, birds by day, crickets by night, the smith's hammer
    * near the forge, Cookie's music box near the castle, and the music for the place or fight.
    */
-  tick(o: { day: number; forest: number; water: number; forge: number; box: number; boxRate: number; indoor: boolean; theme: ThemeId; intensity: number; scene?: Omit<Scene, "combat">; /** WEATHER-01: what the sky is doing, each 0..1; when given, lightning (Game) calls thunder() itself */ sky?: { rain: number; wind: number } }) {
+  tick(o: { day: number; forest: number; water: number; forge: number; box: number; boxRate: number; indoor: boolean; theme: ThemeId; intensity: number; scene?: Omit<Scene, "combat">; /** WEATHER-01: when given, lightning (Game) calls thunder() itself */ weather?: WeatherAmbience }) {
     this.scene = o.scene ? { ...o.scene, combat: o.intensity } : null;
+    if (this.placeOverride && (!this.scene || !inPlaceWorld(this.scene) ||
+      this.placeOverride.zone !== this.scene.zone || this.placeOverride.region !== this.scene.region)) {
+      this.placeOverride = null;
+    }
     const c = this.ctx;
     if (!c) return;
     const t = c.currentTime;
@@ -866,19 +1046,27 @@ export class Audio {
       this.eliteUntil = 0;
       this.musicLevel();
     }
+    this.mixPlace();
     // wind comes in gusts; leaves answer it in the forest
     this.gust = 0.55 + 0.3 * Math.sin(t * 0.21) + 0.15 * Math.sin(t * 0.53 + 1.3);
     const grave = o.theme === "waste" || o.theme === "citadel" || o.theme === "grave_king";
     const storm = o.theme === "keep" || o.theme === "finlay";
     // recorded beds take over from the filtered noise as soon as they have loaded
     const sm = this.samples;
+    this.terrainCave = caveLevels(o.scene?.zone ?? "", o.scene?.region ?? "");
+    if (this.terrainCave.drips) sm?.requestLoop("terrain_drips");
+    if (this.terrainCave.deep) sm?.requestLoop("terrain_deep");
+    this.cave.drips.gain.setTargetAtTime(this.terrainCave.drips, t, 0.7);
+    this.cave.deep.gain.setTargetAtTime(this.terrainCave.deep, t, 0.7);
     const has = (id: Parameters<Samples["looping"]>[0]) => (sm?.looping(id) ? 1 : 0);
     const recWind = has("amb_wind"), recRain = has("amb_rain"), recForest = has("amb_forest");
     const recNight = has("amb_night"), recCrypt = has("amb_crypt"), recWater = has("amb_water");
+    const daylight = Math.max(0, Math.min(1, (o.day - 0.3) / 0.2));
+    const wx = this.mixWeather(o.weather, o.indoor, daylight, t);
     // the sky's own rain and wind; a roof takes most of both away
-    const skyRain = Math.min(1, Math.max(0, o.sky?.rain ?? 0)) * (o.indoor ? 0.3 : 1);
-    const skyWind = Math.min(1, Math.max(0, o.sky?.wind ?? 0)) * (o.indoor ? 0.25 : 1);
-    const rain = Math.max(storm ? 1 : 0, skyRain);
+    const skyRain = (wx.override?.precipitation === "snow" ? 0 : wx.wet) * (o.indoor ? 0.3 : 1);
+    const skyWind = wx.wind * (o.indoor ? 0.25 : 1);
+    const rain = wx.recordedRain ? 0 : Math.max(storm && !wx.override ? 1 : 0, skyRain);
     const wind = (o.indoor && !storm ? 0.05 : (0.2 + o.forest * 0.2 + (grave ? 0.2 : 0)) * (0.5 + this.gust)) + skyWind * 0.3 * (0.6 + this.gust);
     this.windGain.gain.setTargetAtTime(wind * (recWind ? 0.25 : 1), t, 0.8);
     this.bed.wind.gain.setTargetAtTime(wind * 0.9 * recWind, t, 0.8);
@@ -887,7 +1075,6 @@ export class Audio {
     this.bed.crypt.gain.setTargetAtTime(grave || o.theme === "kennel" ? 0.55 * recCrypt : 0, t, 1.5);
     this.rainGain.gain.setTargetAtTime(0.16 * rain * (recRain ? 0 : 1), t, 1.5);
     this.bed.rain.gain.setTargetAtTime(0.6 * rain * recRain, t, 1.5);
-    const daylight = Math.max(0, Math.min(1, (o.day - 0.3) / 0.2));
     // birdsong comes and goes in long, uneven swells (periods near 40 s and 70 s), so the 15 s loop
     // never sounds like one flock that never pauses for breath
     const chorus = Math.max(0.3, Math.min(1, 0.62 + 0.28 * Math.sin(t * 0.157 + 0.7) + 0.16 * Math.sin(t * 0.09 + 2.1)));
@@ -901,7 +1088,7 @@ export class Audio {
     }
     const hall = o.theme === "citadel" || o.theme === "grave_king" || o.theme === "kennel" || o.theme === "boe" ? 0.5 : o.indoor ? 0.38 : o.forest > 0.5 ? 0.2 : 0.14;
     this.wet.gain.setTargetAtTime(hall, t, 0.8);
-    if (storm && !o.sky && t > this.thunderNext) {
+    if (storm && !wx.override && t > this.thunderNext) {
       this.thunderNext = t + 14 + Math.random() * 22;
       this.thunder();
     }

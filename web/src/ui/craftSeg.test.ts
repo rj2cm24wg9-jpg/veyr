@@ -7,6 +7,9 @@ import { readFileSync } from "node:fs";
 // App.tsx is JSX, so pin the labels in source.
 test("craft and station-upgrade buttons name recipe, station and cost", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
-  assert.ok(src.includes("aria-label={`Craft ${c.name}: ${c.have}`}"), "craft label does not name recipe and cost");
+  assert.ok(src.includes("aria-label={`Craft ${c.name}: ${c.have}"), "craft label does not name recipe and cost");
+  // A station-locked recipe's button is disabled, but the lock reason
+  // sat only in row text, so the label still promised "Craft X".
+  assert.ok(src.includes("${c.stationLock ? `. ${c.stationLock}` : \"\"}"), "craft label does not announce station lock");
   assert.ok(src.includes("aria-label={`Upgrade ${station.name} to Tier 2: ${station.cost}`}"), "upgrade label does not name station and cost");
 });

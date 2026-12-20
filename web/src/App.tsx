@@ -1099,7 +1099,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                   <em className={c.can ? "" : "need"}>{c.stationNeed ?? STATION_NAME[c.station]}</em>
                   {(c.stationLock || c.locked) && <em className="need">{c.stationLock ?? `Unlocks at level ${c.level}`}</em>}
                 </div>
-                {!c.locked && <button className="vm-mbtn small primary" disabled={!c.ok} aria-label={`Craft ${c.name}: ${c.have}`} onClick={() => api.craft(c.id)}>
+                {!c.locked && <button className="vm-mbtn small primary" disabled={!c.ok} aria-label={`Craft ${c.name}: ${c.have}${c.stationLock ? `. ${c.stationLock}` : ""}`} onClick={() => api.craft(c.id)}>
                   Craft
                 </button>}
               </div>

@@ -5,6 +5,7 @@ import { STATION_NAMES } from "./game/data/zones";
 import { RARITY_COLOR, SET_BONUS, type Rarity } from "./game/data/items";
 import type { GameApi, Hud, Look, Quality } from "./game/Game";
 import { LOAD_LIMIT } from "./game/rules";
+import { HUNGER_MAX } from "./game/systems/hunger";
 import { RANK_NAMES } from "./game/data/marks";
 import { Controls } from "./ui/Controls";
 import { Bindings } from "./ui/Bindings";
@@ -684,7 +685,7 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
           </div>
           <Bar v={hud.hp} max={hud.maxHp} kind="hp" label="HP" />
           <Bar v={hud.stam} max={hud.maxStam} kind="stam" label="ST" />
-          <Bar v={hud.hunger} max={100} kind={`food ${hud.hungerState}`} label="FD" aria={`Hunger: ${HUNGER_LABEL[hud.hungerState]} (${hud.hunger}/100)`} />
+          <Bar v={hud.hunger} max={HUNGER_MAX} kind={`food ${hud.hungerState}`} label="FD" aria={`Hunger: ${HUNGER_LABEL[hud.hungerState]} (${hud.hunger}/${HUNGER_MAX})`} />
           {hud.ember && <Bar v={hud.mana} max={hud.maxMana} kind="mana" label="EM" />}
           <div className="vm-xp-row" title={`${hud.xp - hud.xpLo} / ${hud.xpHi - hud.xpLo} XP`}>
             <span>XP</span>
@@ -913,7 +914,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
       <span>Level {hud.level} · {hud.xp - hud.xpLo}/{Math.max(1, hud.xpHi - hud.xpLo)} XP</span>
       <span>Health {hud.hp}/{hud.maxHp}</span>
       <span>Stamina {hud.stam}/{hud.maxStam}</span>
-      <span>Food {hud.hunger}/100</span>
+      <span>Food {hud.hunger}/{HUNGER_MAX}</span>
       <span>Damage {main?.dmg ?? 4} · Defence {hud.defence}</span>
       {hud.load !== null && <span>Carry weight {hud.load}/{LOAD_LIMIT}</span>}
       <span>Crowns {hud.crowns}</span>
@@ -1056,7 +1057,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                   <i style={{ width: `${Math.min(100, (hud.load / LOAD_LIMIT) * 100)}%` }} />
                 </span>
               )}
-              <span className={`vm-hunger-stat ${hud.hungerState}`}>Hunger {HUNGER_LABEL[hud.hungerState]} · {hud.hunger}/100</span>
+              <span className={`vm-hunger-stat ${hud.hungerState}`}>Hunger {HUNGER_LABEL[hud.hungerState]} · {hud.hunger}/{HUNGER_MAX}</span>
               {hud.homeTravel && (hud.online?.solo
                 ? <button className="vm-mbtn small" onClick={api.recall}>Home Stone · Recall</button>
                 : <span>Home Stone · Single Player only</span>)}

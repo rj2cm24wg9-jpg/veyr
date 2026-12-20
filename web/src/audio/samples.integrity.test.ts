@@ -83,16 +83,21 @@ describe("LOOPS catalogue", () => {
     assert.equal(LOOPS.length, new Set(LOOPS).size);
   });
 
-  it("every entry starts with 'amb_'", () => {
+  it("every entry uses its ambience catalogue namespace", () => {
     for (const id of LOOPS) {
-      assert.ok(id.startsWith("amb_"), `"${id}" does not start with amb_`);
+      assert.match(id, /^(amb_|place_|terrain_|wx_|ix_portal_bed$)/);
     }
   });
 
   it("pins the exact set", () => {
     assert.deepEqual(
       [...LOOPS].sort(),
-      ["amb_crypt", "amb_forest", "amb_night", "amb_rain", "amb_water", "amb_wind"].sort(),
+      [
+        "amb_crypt", "amb_forest", "amb_night", "amb_rain", "amb_water", "amb_wind",
+        "place_gate_wind", "place_hearth", "place_livestock", "place_village", "place_water",
+        "terrain_deep", "terrain_drips", "wx_birds", "wx_gust", "wx_insects", "wx_leaves",
+        "wx_rain", "wx_roof", "ix_portal_bed",
+      ].sort(),
     );
   });
 });

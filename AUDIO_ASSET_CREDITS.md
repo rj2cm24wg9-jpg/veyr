@@ -103,6 +103,16 @@ Every file here is **CC0 1.0**; the licence field of each pack's OpenGameArt pag
 | Interface Sounds 1.0 (Kenney) | CC0 on the OGA page and in the pack's License.txt; credit optional. Page: https://opengameart.org/content/interface-sounds |
 | Battle Theme A; Battle Theme B for RPG; Sinister Boss Appears! (cynicmusic) | CC0 in each OpenGameArt page's License(s) field, re-read at import (text and date per track in the table above and in `tools/audio02/cc0-music.lock.json`). Pages: https://opengameart.org/content/battle-theme-a, https://opengameart.org/content/battle-theme-b-for-rpg, https://opengameart.org/content/sinister-boss-appears |
 
+## Boss encounter effects
+
+| Delivery stem (.opus, .m4a) | Original | Creator | Licence and publisher |
+| --- | --- | --- | --- |
+| `audio/sfx/boss_telegraph_1` | `magic-shield.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/boss_phase_1` | `lightning.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/boss_enrage_1` | `boss-roar.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/boss_death_1` | `body-fall.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/boss_victory_1` | Victory Fanfare (`fanfare1.mp3`) | ARoachIFoundOnMyPillow | [CC0 1.0](https://opengameart.org/content/victory-fanfare) |
+
 ## Sources considered and not used in this batch
 
 | Source | Why not |

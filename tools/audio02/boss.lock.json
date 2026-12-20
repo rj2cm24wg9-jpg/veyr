@@ -1,0 +1,107 @@
+{
+  "audio/sfx/boss_telegraph_1": {
+    "cue": "telegraph",
+    "driveId": "1tWUJkgCZc-Pqdm-nnuX8nzAX29SkULwg",
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Combat / magic_shield_spritepilot_magic_shield.wav",
+    "publisher": "https://spritepilot.com/free-game-assets/sound-effects",
+    "author": "SpritePilot",
+    "licence": "CC0-1.0",
+    "sourceFile": "magic-shield.wav",
+    "sourceSha256": "afe7f17488a0937f90bf4e17051cb94e6446356db1189ddd33e54c1f41c916d7",
+    "verified": "2026-12-20",
+    "targetDbfs": -16.2,
+    "gainDb": 1.52,
+    "rmsDbfs": {
+      "opus": -16.5,
+      "m4a": -16.59
+    },
+    "bytes": {
+      "opus": 30898,
+      "m4a": 38738
+    }
+  },
+  "audio/sfx/boss_phase_1": {
+    "cue": "phase",
+    "driveId": "1uirdpBtG7Gx-a-ZrOrp2IM07szABOsvi",
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Magic / lightning_spritepilot_lightning.wav",
+    "publisher": "https://spritepilot.com/free-game-assets/sound-effects",
+    "author": "SpritePilot",
+    "licence": "CC0-1.0",
+    "sourceFile": "lightning.wav",
+    "sourceSha256": "1d0fbf1da99ccf74d7bdafae0dd1e7989d8c3cc17dc609a7afbb79cdc4011232",
+    "verified": "2026-12-20",
+    "targetDbfs": -15.2,
+    "gainDb": -0.91,
+    "rmsDbfs": {
+      "opus": -15.2,
+      "m4a": -15.21
+    },
+    "bytes": {
+      "opus": 39399,
+      "m4a": 51557
+    }
+  },
+  "audio/sfx/boss_enrage_1": {
+    "cue": "enrage",
+    "driveId": "1_XhaqKXjdj37lIp74TLSb_rmuv-X2Du5",
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Creatures and Bosses / boss_roar_spritepilot_boss_roar.wav",
+    "publisher": "https://spritepilot.com/free-game-assets/sound-effects",
+    "author": "SpritePilot",
+    "licence": "CC0-1.0",
+    "sourceFile": "boss-roar.wav",
+    "sourceSha256": "074a7c0e91a6ee9fb1947e91bcfa3c527160042e7e6731ecb9b17eca391008f4",
+    "verified": "2026-12-20",
+    "targetDbfs": -14.2,
+    "gainDb": -0.76,
+    "rmsDbfs": {
+      "opus": -13.98,
+      "m4a": -14.21
+    },
+    "bytes": {
+      "opus": 52869,
+      "m4a": 71807
+    }
+  },
+  "audio/sfx/boss_death_1": {
+    "cue": "death",
+    "driveId": "1Fvcc0sAm1umN0fYD2bBh8Lr-cWDkoIAo",
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Combat / body_fall_spritepilot_body_fall.wav",
+    "publisher": "https://spritepilot.com/free-game-assets/sound-effects",
+    "author": "SpritePilot",
+    "licence": "CC0-1.0",
+    "sourceFile": "body-fall.wav",
+    "sourceSha256": "bf6321ab5bbec73ed773a3fe4fabf158f1f877db7daa396863712515852dd39d",
+    "verified": "2026-12-20",
+    "targetDbfs": -14.2,
+    "gainDb": -0.73,
+    "rmsDbfs": {
+      "opus": -14.21,
+      "m4a": -14.2
+    },
+    "bytes": {
+      "opus": 13084,
+      "m4a": 16305
+    }
+  },
+  "audio/sfx/boss_victory_1": {
+    "cue": "victory",
+    "driveId": "13bELr0oXlyM2XayX4hpFf7Hv79-1b1ya",
+    "drivePath": "Veyrmarch Master Asset Library / 12 — Music and Soundtracks / 10 Magical and Discovery / fanfare1.mp3",
+    "publisher": "https://opengameart.org/content/victory-fanfare",
+    "author": "ARoachIFoundOnMyPillow",
+    "licence": "CC0-1.0",
+    "sourceFile": "fanfare1.mp3",
+    "sourceSha256": "3e013bbce9ab3a93c64e11ac7d3339cf7a46e9168063f1973fcdc9904c7bdb4c",
+    "verified": "2026-12-20",
+    "targetDbfs": -17.2,
+    "gainDb": 2.32,
+    "rmsDbfs": {
+      "opus": -17.19,
+      "m4a": -17.21
+    },
+    "bytes": {
+      "opus": 99594,
+      "m4a": 104278
+    }
+  }
+}

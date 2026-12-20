@@ -2,6 +2,7 @@ import type { Music, ThemeId } from "./music";
 import { Soundtrack, type SoundtrackState } from "../../audio/player";
 import type { Scene } from "../../audio/manifest";
 import { Samples, type SfxId, type PlayOpts } from "../../audio/samples";
+import { BOSS_AUDIO_PROFILES, BOSS_SFX, type BossAudioEvent, type BossSfxId } from "../../audio/bossAudio";
 import { SpatialAudio } from "../../audio/audio02/spatialAudio";
 import { FootstepDriver, type FootstepInput } from "../../audio/audio02/footsteps";
 import type { Vec3 } from "../../audio/audio02/types";
@@ -494,6 +495,44 @@ export class Audio {
   }
 
   // ------------------------------------------------------------ cues
+  prepareBossAudio() {
+    if (!this.enabled || !this.samples) return;
+    for (const id of Object.keys(BOSS_SFX) as BossSfxId[]) this.samples.requestBoss(id);
+  }
+
+  boss(event: BossAudioEvent) {
+    const { gain, rate } = BOSS_AUDIO_PROFILES[event.boss];
+    this.at(event.at, () => {
+      const play = (id: BossSfxId, pitch: number = rate) => {
+        if (!this.enabled || !this.samples) return false;
+        this.samples.requestBoss(id);
+        return this.rec1(id, gain, { rate: pitch, spread: 0 });
+      };
+      switch (event.type) {
+        case "telegraph":
+          if (!play("boss_telegraph")) this.tone(160 * rate, 0.26, "triangle", 0.24 * gain, { to: 440 * rate });
+          break;
+        case "phase": {
+          const pitch = rate * (event.phase >= 3 ? 0.9 : 1);
+          if (!play("boss_phase", pitch)) this.ring(405 * pitch, 0.65, 0.17 * gain);
+          break;
+        }
+        case "enrage":
+          if (!play("boss_enrage")) this.tone(120 * rate, 0.55, "sawtooth", 0.18 * gain, { to: 68 * rate });
+          break;
+        case "death":
+          if (!play("boss_death")) this.tone(125 * rate, 0.45, "sine", 0.6 * gain, { to: 40 * rate });
+          break;
+        case "victory":
+          if (!play("boss_victory")) {
+            this.tone(330 * rate, 0.24, "triangle", 0.25 * gain);
+            this.tone(495 * rate, 0.52, "triangle", 0.25 * gain, { delay: 0.16 });
+          }
+          break;
+      }
+    });
+  }
+
   /** struck metal: a few inharmonic partials that ring out */
   private ring(base: number, dur: number, vol: number, delay = 0) {
     for (const [m, v] of [[1, 1], [2.32, 0.6], [3.87, 0.4], [5.19, 0.25], [6.71, 0.15]] as const)

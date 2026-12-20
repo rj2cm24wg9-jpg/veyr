@@ -950,6 +950,8 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
   const main = hud.items.find((i) => i.equipped && i.slot === "main");
   const worn = (slot: string) => hud.items.find((i) => i.equipped && i.slot === slot);
   const sets = Object.entries(SET_BONUS).filter(([k, b]) => hud.items.filter((i) => i.equipped && i.set === k).length >= b.pieces);
+  const load = hud.load;
+  const overloaded = load !== null && load > LOAD_LIMIT;
   /** Skills, Journal and Map are their own screens: the tab closes the bag and opens them. */
   const leaveTo = (to: "skills" | "journal" | "map") => {
     api.press("close");
@@ -966,7 +968,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
       <span>Stamina {Math.ceil(hud.stam)}/{hud.maxStam}</span>
       <span>Food {hud.hunger}/{HUNGER_MAX}</span>
       <span>Damage {main?.dmg ?? ITEMS.wpn_fists.damage} · Defence {hud.defence}</span>
-      {hud.load !== null && <span>Carry weight {hud.load}/{LOAD_LIMIT}</span>}
+      {load !== null && <span>Carry weight {load}/{LOAD_LIMIT}</span>}
       <span>{countLabel(hud.crowns, "Crown")}</span>
       {sets.map(([k, b]) => (
         <span key={k} className="vm-setbonus">{b.name}: {b.text}</span>
@@ -1101,10 +1103,10 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
               </div>
             </div>
             <div className="vm-bag-foot">
-              {hud.load !== null && (
-                <span className={`vm-weight${hud.load > LOAD_LIMIT ? " over" : ""}`}>
-                  <b>Carry weight</b> {hud.load}/{LOAD_LIMIT}{hud.load > LOAD_LIMIT ? " · Overloaded" : ""}
-                  <i style={{ width: `${Math.min(100, (hud.load / LOAD_LIMIT) * 100)}%` }} />
+              {load !== null && (
+                <span className={`vm-weight${overloaded ? " over" : ""}`}>
+                  <b>Carry weight</b> {load}/{LOAD_LIMIT}{overloaded ? " · Overloaded" : ""}
+                  <i style={{ width: `${Math.min(100, (load / LOAD_LIMIT) * 100)}%` }} />
                 </span>
               )}
               <span className={`vm-hunger-stat ${hud.hungerState}`}>Hunger {HUNGER_LABEL[hud.hungerState]} · {hud.hunger}/{HUNGER_MAX}</span>

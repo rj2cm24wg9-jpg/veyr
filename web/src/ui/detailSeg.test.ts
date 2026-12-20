@@ -49,3 +49,13 @@ test("hotbar assign slots say why they are disabled", () => {
   // still promised "Put X in hotbar slot N"; the reason was a note below.
   assert.ok(src.includes('${usable ? "" : ", only weapons, tools and consumables go on the hotbar"}'), "hotbar assign label hides why it is disabled");
 });
+
+// The bag walked hud.load five times per render (stats line, foot
+// gate, over class, readout, over text, bar width) and compared it
+// against LOAD_LIMIT twice; now one load/overloaded pair of consts.
+test("bag resolves carry load and overloaded once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.equal([...src.matchAll(/\bhud\.load\b/g)].length, 1, "hud.load must be read once");
+  assert.ok(src.includes("const load = hud.load;"), "load const missing");
+  assert.ok(src.includes("const overloaded = load !== null && load > LOAD_LIMIT;"), "overloaded const missing");
+});

@@ -297,7 +297,7 @@ function dress2(plan: NpcPlan, look: HumanLook, key: keyof typeof URL_2, body: M
     mat.needsUpdate = true;
   });
   const owned: THREE.BufferGeometry[] = [];
-  fit(a, plan, look, 1, owned);
+  fit(a, plan, 1, owned);
   const alt = plan.colourway + plan.props.length;
   void key;
   return { actor: a, pose: (p, dt) => poseMedium(a, alt, p, dt), dispose: (defer) => owned.forEach((g) => (defer ? defer(g) : g.dispose())) };
@@ -317,7 +317,7 @@ function dress1(plan: NpcPlan, look: HumanLook, detail: 0 | 1): Promise<Dressed>
     const owned: THREE.BufferGeometry[] = [];
     const textures: THREE.Texture[] = [];
     if (detail > 0) paint(a, look, textures);
-    fit(a, plan, look, detail, owned);
+    fit(a, plan, detail, owned);
     if (lowTier()) mergeSkinnedParts(a);
     return {
       actor: a,
@@ -441,7 +441,7 @@ function boxOf(root: THREE.Object3D, re: RegExp, inv: THREE.Matrix4): Box {
  * Measure the body (bind pose, in the actor's local space), build each prop there, merge per bone, and fix each
  * merged mesh to its bone. Props move with the bone exactly as the skin does.
  */
-function fit(a: ModelActor, plan: NpcPlan, look: HumanLook, detail: 0 | 1, owned: THREE.BufferGeometry[]) {
+function fit(a: ModelActor, plan: NpcPlan, detail: 0 | 1, owned: THREE.BufferGeometry[]) {
   if (!plan.props.length) return;
   const root = a.root;
   root.updateMatrixWorld(true);

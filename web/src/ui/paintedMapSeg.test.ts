@@ -14,3 +14,10 @@ test("map legend label carries a role so it is announced", () => {
   // ignored "Map legend" (same class as slice 107's readouts).
   assert.ok(src.includes('<div className="vm-chart-key" role="group" aria-label="Map legend">'), "legend label has no role");
 });
+
+test("lands list is named", () => {
+  // The land chips were an unlabelled list, so a screen reader read a
+  // bare run of place names (and "Not yet reached" repeats) with no
+  // saying what the list is; the legend beside it is named.
+  assert.ok(src.includes('<ol className="vm-lands" aria-label="Lands">'), "lands list is unlabelled");
+});

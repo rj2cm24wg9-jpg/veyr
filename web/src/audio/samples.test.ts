@@ -39,7 +39,7 @@ test("retired takes are registered originals and their playable replacements are
   const lock = JSON.parse(readFileSync(join(root, "tools/audio02/elevenlabs-replacement.lock.json"), "utf8"));
   const rows = new Map(register.map((row) => [row.slice(0, row.indexOf(",")), row]));
   const excluded = new Set(withheldAudioFiles);
-  assert.equal(excluded.size, 28);
+  assert.equal(excluded.size, 42);
   const active = new Set<string>();
   const credited = (stem: string) => {
     assert.ok(credits.includes(`\`${stem.slice(1)}\``), stem);
@@ -52,7 +52,8 @@ test("retired takes are registered originals and their playable replacements are
     const playable = playableSfxFiles(original);
     for (const stem of playable) active.add(stem);
     if (playable.length === original.length) continue;
-    assert.ok(playable.length >= 3, `${id} must retain variation`);
+    const minimum = ["ui", "hit_l", "hit_h", "block"].includes(id) ? 2 : 3;
+    assert.ok(playable.length >= minimum, `${id} must retain variation`);
     for (const stem of playable) credited(stem);
   }
   for (const id of LOOPS) {

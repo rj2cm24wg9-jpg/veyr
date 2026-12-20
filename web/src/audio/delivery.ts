@@ -1,7 +1,10 @@
-const retiredSfx = new Set(
-  ["step_grass", "step_dirt", "step_stone", "step_wood", "chop", "mine"]
-    .flatMap((id) => [`/audio/sfx/${id}_1`, `/audio/sfx/${id}_2`]),
-);
+const retiredSfxCounts = {
+  step_grass: 2, step_dirt: 2, step_stone: 2, step_wood: 2, chop: 2, mine: 2,
+  ui: 1, hit_l: 3, hit_h: 2, block: 1,
+};
+const retiredSfx = new Set(Object.entries(retiredSfxCounts).flatMap(([id, count]) =>
+  Array.from({ length: count }, (_, i) => `/audio/sfx/${id}_${i + 1}`),
+));
 
 export const replacementBeds: Readonly<Partial<Record<string, string>>> = {
   "/audio/amb/amb_wind": "/audio/amb/wx_gust",

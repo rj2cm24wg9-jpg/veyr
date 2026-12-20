@@ -13,6 +13,22 @@ test("journal tabs announce the open tab", () => {
   assert.ok(app.includes('aria-label="Journal sections"'), "journal tab group unlabelled");
 });
 
+test("journal tab counts say what they count", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  for (const label of [
+    'aria-label={`Quests, ${live.length} active`}',
+    "ranks earned`}",
+    "places found`}",
+    "beasts slain`}",
+    "bounties paid`}",
+    "deeds done`}",
+    'aria-label={`Disciplines${hud.focusFree > 0 ? `, ${hud.focusFree} focus free` : ""}`}',
+    'aria-label={`Talents${hud.talentFree > 0 ? `, ${countLabel(hud.talentFree, "point")} to spend` : ""}`}',
+  ]) {
+    assert.ok(app.includes(label), `journal tab missing label: ${label}`);
+  }
+});
+
 test("shop tabs announce the open tab", () => {
   const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   for (const tab of ["buy", "sell"]) {

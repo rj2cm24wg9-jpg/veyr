@@ -1263,30 +1263,30 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
           </button>
         </div>
         <div className="vm-tabs" role="group" aria-label="Journal sections">
-          <button className={tab === "quests" ? "on" : ""} aria-pressed={tab === "quests"} onClick={() => setTab("quests")}>
+          <button className={tab === "quests" ? "on" : ""} aria-pressed={tab === "quests"} aria-label={`Quests, ${live.length} active`} onClick={() => setTab("quests")}>
             Quests <em>{live.length}</em>
           </button>
-          <button className={tab === "marks" ? "on" : ""} aria-pressed={tab === "marks"} onClick={() => setTab("marks")}>
+          <button className={tab === "marks" ? "on" : ""} aria-pressed={tab === "marks"} aria-label={`Marks, ${marks.reduce((n, m) => n + m.rank, 0)} of ${marks.length * 3} ranks earned`} onClick={() => setTab("marks")}>
             Marks <em>{marks.reduce((n, m) => n + m.rank, 0)}/{marks.length * 3}</em>
           </button>
-          <button className={tab === "places" ? "on" : ""} aria-pressed={tab === "places"} onClick={() => setTab("places")}>
+          <button className={tab === "places" ? "on" : ""} aria-pressed={tab === "places"} aria-label={`Places, ${places.filter((p) => p.found).length} of ${places.length} places found`} onClick={() => setTab("places")}>
             Places <em>{places.filter((p) => p.found).length}/{places.length}</em>
           </button>
-          <button className={tab === "beasts" ? "on" : ""} aria-pressed={tab === "beasts"} onClick={() => setTab("beasts")}>
+          <button className={tab === "beasts" ? "on" : ""} aria-pressed={tab === "beasts"} aria-label={`Bestiary, ${beasts.filter((b) => b.kills > 0).length} of ${beasts.length} beasts slain`} onClick={() => setTab("beasts")}>
             Bestiary <em>{beasts.filter((b) => b.kills > 0).length}/{beasts.length}</em>
           </button>
           {bounties.length > 0 && (
-            <button className={tab === "bounties" ? "on" : ""} aria-pressed={tab === "bounties"} onClick={() => setTab("bounties")}>
+            <button className={tab === "bounties" ? "on" : ""} aria-pressed={tab === "bounties"} aria-label={`Bounties, ${bounties.filter((b) => b.paid).length} of ${bounties.length} bounties paid`} onClick={() => setTab("bounties")}>
               Bounties <em>{bounties.filter((b) => b.paid).length}/{bounties.length}</em>
             </button>
           )}
-          <button className={tab === "disciplines" ? "on" : ""} aria-pressed={tab === "disciplines"} onClick={() => setTab("disciplines")}>
+          <button className={tab === "disciplines" ? "on" : ""} aria-pressed={tab === "disciplines"} aria-label={`Disciplines${hud.focusFree > 0 ? `, ${hud.focusFree} focus free` : ""}`} onClick={() => setTab("disciplines")}>
             Disciplines {hud.focusFree > 0 && <em>{hud.focusFree}</em>}
           </button>
-          <button className={tab === "talents" ? "on" : ""} aria-pressed={tab === "talents"} onClick={() => setTab("talents")}>
+          <button className={tab === "talents" ? "on" : ""} aria-pressed={tab === "talents"} aria-label={`Talents${hud.talentFree > 0 ? `, ${countLabel(hud.talentFree, "point")} to spend` : ""}`} onClick={() => setTab("talents")}>
             Talents {hud.talentFree > 0 && <em>{hud.talentFree}</em>}
           </button>
-          <button className={tab === "deeds" ? "on" : ""} aria-pressed={tab === "deeds"} onClick={() => setTab("deeds")}>
+          <button className={tab === "deeds" ? "on" : ""} aria-pressed={tab === "deeds"} aria-label={`Deeds, ${deeds.filter((d) => d.done).length} of ${deeds.length} deeds done`} onClick={() => setTab("deeds")}>
             Deeds <em>{deeds.filter((d) => d.done).length}/{deeds.length}</em>
           </button>
         </div>

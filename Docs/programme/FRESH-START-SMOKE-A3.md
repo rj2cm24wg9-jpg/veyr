@@ -52,6 +52,9 @@ ok   a swing damages the wolf
 ok   the mill cache opens
 ok   the cache adds to the bag
 ok   position is written to the device's world
+ok   position restored after reload (1.5, -16.0)
+ok   bag restored after reload
+ok   opened cache stays open after reload
 ```
 
 These lines establish the fresh-start result, not a full-suite pass.
@@ -81,8 +84,13 @@ page errors or console errors. Warnings included RGBELoader deprecation,
 multiple KTX2 loaders and an unused key-art preload. Preliminary runs hit a
 45-second `New Character` wait on mobile while `Opening your worlds on this
 device…` was actually on screen, or screenshot waits on both viewports;
-subsequent runs reached play. The mobile wait was not a missing **Begin** or
-a toast failure, and its exact cause was not established.
+  subsequent runs reached play. The mobile wait was not a missing **Begin** or
+  a toast failure, and its exact cause was not established.
+
+An additional desktop pointer run on `cb866a3` dismissed the hint but did
+not observe the forced no-remedy text before the probe timed out. Its DOM
+log still shows both startup toast messages disappearing. The same revision
+did show and clear the forced message in its desktop auto-dismiss run.
 
 Inspected screenshots and logs are under `~/veyr-a3-fresh-start-evidence/`:
 

@@ -60,7 +60,7 @@ test("creator panel is a named dialog", () => {
 // focus like the settings Back button.
 test("backpack, shop and journal close buttons take focus on open", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
-  const focused = src.match(/aria-label="Close" autoFocus/g) ?? [];
+  const focused = src.match(/ref=\{closeRef\} className="vm-icon" onClick=\{\(\) => api\.press\("close"\)\} aria-label="Close"/g) ?? [];
   assert.equal(focused.length, 3, "backpack/shop/journal Close buttons do not all take focus");
 });
 
@@ -82,4 +82,17 @@ test("first-play hint overlay is a named dialog", () => {
     src.includes('<div className="vm-hint-overlay" role="dialog" aria-label="How to play" onPointerDown={closeHint}>'),
     "hint overlay is not a named dialog",
   );
+});
+
+// The map and chest hand focus back to whatever opened them; the
+// backpack, shop and journal took focus on open but dropped it on
+// the document body when they closed. All three use the shared
+// panel-focus hook now, and the map's inline copy is deduped onto it.
+test("backpack, shop, journal and map restore focus on close", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes('import { usePanelFocus } from "./ui/usePanelFocus";'), "panel-focus hook not imported");
+  const hooks = src.match(/const closeRef = usePanelFocus<HTMLButtonElement>\(\);/g) ?? [];
+  assert.equal(hooks.length, 3, "backpack/shop/journal do not all use the panel-focus hook");
+  assert.ok(src.includes("const close = usePanelFocus<HTMLButtonElement>();"), "map does not use the shared hook");
+  assert.ok(!src.includes("const opener = document.activeElement;"), "map still carries its inline focus copy");
 });

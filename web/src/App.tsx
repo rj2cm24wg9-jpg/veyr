@@ -1,6 +1,6 @@
 import { codes, keyLabel } from "./game/bindings";
 import { VIEW_RANGES } from "./game/perspective";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { STATION_NAMES, type Station } from "./game/data/zones";
 import { ITEMS, RARITY_COLOR, SET_BONUS, type Kind, type Rarity, type Slot } from "./game/data/items";
@@ -26,6 +26,7 @@ import { xpLabel } from "./ui/xpLabel";
 import { compassLabel } from "./ui/compassLabel";
 import { bagItemLabel } from "./ui/bagItemLabel";
 import { ZoneLoading } from "./ui/ZoneLoading";
+import { usePanelFocus } from "./ui/usePanelFocus";
 import { Homestead } from "./ui/Homestead";
 import { Glyph, IconDefs, ItemIcon } from "./ui/icons";
 import { Online, PlayerKey, copyText, hasJoinLink } from "./ui/Online";
@@ -910,6 +911,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
   });
   const [sel, setSel] = useState<string | null>(null);
   const [cat, setCat] = useState<BagCat>("all");
+  const closeRef = usePanelFocus<HTMLButtonElement>();
   const items = hud.items.filter((i) => i.id !== "arm_cloth");
   const shown = items.filter((i) => inBagCategory(cat, i.kind, i.id));
   const selected = items.find((i) => i.uid === sel) ?? null;
@@ -960,7 +962,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
             <button onClick={() => leaveTo("journal")}><Glyph name="book" size={18} /><span className="vm-tab-label">Journal</span></button>
             <button onClick={() => leaveTo("map")}><Glyph name="map" size={18} /><span className="vm-tab-label">Map</span></button>
           </div>
-          <button className="vm-icon" onClick={() => api.press("close")} aria-label="Close" autoFocus>
+          <button ref={closeRef} className="vm-icon" onClick={() => api.press("close")} aria-label="Close">
             <Glyph name="close" size={22} />
           </button>
         </div>
@@ -1136,6 +1138,7 @@ const SLOTS = Object.entries(SLOT_LABEL) as [Exclude<Slot, "none">, string][];
 function Shop({ api, hud }: { api: GameApi; hud: Hud }) {
   const sh = hud.shop!;
   const [tab, setTab] = useState<"buy" | "sell">("buy");
+  const closeRef = usePanelFocus<HTMLButtonElement>();
   return (
     <div className="vm-panel-screen">
       <div className="vm-panel bag" role="dialog" aria-modal="true" aria-label={sh.name}>
@@ -1152,7 +1155,7 @@ function Shop({ api, hud }: { api: GameApi; hud: Hud }) {
           </div>
           <h2 className="vm-shopname">{sh.name}</h2>
           <span className="vm-crowns big" role="img" aria-label={countLabel(hud.crowns, "crown")} title={countLabel(hud.crowns, "crown")}>{hud.crowns}<ItemIcon id="coin_crown" size={20} /></span>
-          <button className="vm-icon" onClick={() => api.press("close")} aria-label="Close" autoFocus>
+          <button ref={closeRef} className="vm-icon" onClick={() => api.press("close")} aria-label="Close">
             <Glyph name="close" size={22} />
           </button>
         </div>
@@ -1200,12 +1203,7 @@ function Shop({ api, hud }: { api: GameApi; hud: Hud }) {
 function TravelMap({ api, hud }: { api: GameApi; hud: Hud }) {
   const m = hud.map!;
   const panel = useRef<HTMLDivElement>(null);
-  const close = useRef<HTMLButtonElement>(null);
-  useLayoutEffect(() => {
-    const opener = document.activeElement;
-    close.current?.focus({ preventScroll: true });
-    return () => { if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true }); };
-  }, []);
+  const close = usePanelFocus<HTMLButtonElement>();
   const zones = [...new Set(m.shrines.map((s) => s.zoneName))];
   return (
     <div className="vm-panel-screen vm-map-screen">
@@ -1265,6 +1263,7 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
     journalTabHint.current = null;
     return hint ?? "quests";
   });
+  const closeRef = usePanelFocus<HTMLButtonElement>();
   const bounties = hud.codex?.bounties ?? [];
   const finds = hud.codex?.finds;
   const tal = hud.codex?.talents;
@@ -1278,7 +1277,7 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
       <div className="vm-panel wide vm-game-menu" role="dialog" aria-modal="true" aria-label="Journal">
         <div className="vm-panel-head">
           <h2>Journal</h2>
-          <button className="vm-icon" onClick={() => api.press("close")} aria-label="Close" autoFocus>
+          <button ref={closeRef} className="vm-icon" onClick={() => api.press("close")} aria-label="Close">
             <Glyph name="close" size={22} />
           </button>
         </div>

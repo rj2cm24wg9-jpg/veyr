@@ -92,7 +92,7 @@ function set(prefix: string, names: [string, string, string, string, string], de
   return slots.map((slot, i) => armour(`arm_${prefix}_${slot}`, names[i], slot, defs[i], tier, Math.round(value * share[i]), o));
 }
 
-const LIST: ItemDef[] = [
+export const ITEM_DEFS: readonly ItemDef[] = [
   // ---- coin
   { ...base, id: "coin_crown", name: "Crowns", kind: "coin", stack: 99999, value: 1 },
 
@@ -232,7 +232,7 @@ const LIST: ItemDef[] = [
   weapon("wpn_ember_bow", "Emberstring Bow", "bow", 33, 13.5, 9, 19, 6, 640, { rarity: "rare", element: "fire", passive: "Ember string: every arrow burns, more so against cloth and wax." }),
 ];
 
-export const ITEMS: Record<string, ItemDef> = Object.fromEntries(LIST.map((d) => [d.id, d]));
+export const ITEMS: Record<string, ItemDef> = Object.fromEntries(ITEM_DEFS.map((d) => [d.id, d]));
 
 export const BASE_ITEMS = [
   armour("arm_home_buckler", "Oak Buckler", "off", 6, 2, 8, { moveset: "shield" }),
@@ -551,7 +551,7 @@ export const DESCRIPTIONS: Record<string, string> = {
   wpn_ironwood_spear: "An ironwood shaft with an iron head. Light, long and hard to break.",
 };
 
-for (const d of LIST) {
+for (const d of ITEM_DEFS) {
   if (DESCRIPTIONS[d.id]) continue;
   if (d.kind === "armour") DESCRIPTIONS[d.id] = `${d.slot[0].toUpperCase()}${d.slot.slice(1)} armour, +${d.defence} defence.`;
 }

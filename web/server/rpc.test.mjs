@@ -85,6 +85,57 @@ test("death and world reentry retain backpack stacks and equipped gear", async (
   assert.deepEqual(reentered.character.items, before, "reentry returns the same inventory");
 });
 
+test("terrain yields pass 20 occupied backpack stacks and survive death, reentry and snapshot reload", async (t) => {
+  const s = await setup("Stone Carrier");
+  const stack = ITEMS.mat_stone.stack;
+  const filled = 20 * stack;
+  await give(s.c.id, "mat_stone", filled);
+  await give(s.c.id, "wpn_copper_pick", 1, true);
+  const before = (await me(s)).items;
+  assert.equal(before.filter(({ def, count }) => def === "mat_stone" && count === stack).length, 20);
+  const gather = { ...s.args, p_node: "stone_0" };
+  await place(s.c.id, s.w.id, "over", 0, 0);
+  const gathered = await call("vm_gather", gather);
+  assert.equal(gathered.item, "mat_stone");
+  assert.equal(gathered.node.left, NODE_DEFS.find(({ id }) => id === gather.p_node).max - 1);
+  assert.equal(count(gathered.items, "mat_stone"), filled + 1);
+  await assert.rejects(call("vm_gather", gather), /too fast/);
+  assert.deepEqual((await me(s)).items, gathered.items);
+  const { node } = await one("select nodes -> $2::text as node from vm_worlds where id = $1", [s.w.id, gather.p_node]);
+  assert.equal(node.left, gathered.node.left);
+
+  const seam = SEAMS.find(({ ore, zone }) => ore === "stone" && zone === "over");
+  await place(s.c.id, s.w.id, seam.zone, seam.x, seam.z);
+  const strike = (p_strike) => call("vm_mine", { ...s.args, p_node: seam.id, p_strike });
+  const chipped = await strike(randomUUID());
+  assert.equal(chipped.node.left, 1);
+  assert.deepEqual(chipped.items, gathered.items);
+  await db.pg.query("update vm_characters set flags = flags - 'mine_at' where id = $1", [s.c.id]);
+  const receipt = randomUUID();
+  const [mined, replay] = await Promise.all([strike(receipt), strike(receipt)]);
+  assert.equal(mined.node.left, 0);
+  assert.deepEqual(mined.drops, seamDrops(seam.ore, ITEMS.wpn_copper_pick.tier));
+  assert.equal(count(mined.items, "mat_stone"), filled + 1 + ORES.stone.yield);
+  assert.deepEqual(replay.drops, []);
+  assert.deepEqual(replay.node, mined.node);
+  assert.deepEqual(replay.items, mined.items);
+  assert.ok(mined.items.every(({ def }) => Object.hasOwn(ITEMS, def)));
+  assert.ok(mined.items.some(({ def, equipped }) => def === "wpn_copper_pick" && equipped));
+  assert.ok(mined.items.some(({ def, equipped }) => def === "arm_cloth" && equipped));
+  const wake = await call("vm_died", s.args);
+  assert.equal(wake.deaths, s.c.deaths + 1);
+  assert.deepEqual(wake.items, mined.items);
+  assert.deepEqual((await call("vm_enter", s.args)).character.items, mined.items);
+
+  const restored = new PGlite({ loadDataDir: await db.pg.dumpDataDir("gzip") });
+  t.after(() => restored.close());
+  const { rows: [{ character }] } = await restored.query(
+    "select vm_character($1, $2, $3) as character", [s.p.p_player, s.p.p_secret, s.c.id]);
+  assert.equal(character.id, s.c.id);
+  assert.equal(character.deaths, wake.deaths);
+  assert.deepEqual(character.items, mined.items);
+});
+
 // ---- MP-06: saved health
 const hpBeatArgs = (s, hp) => ({ ...s.args, p_x: 1.5, p_z: -22, p_yaw: 0, p_hp: hp });
 const hpAnchor = (s, seconds) => db.pg.query(

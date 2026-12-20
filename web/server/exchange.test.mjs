@@ -287,6 +287,27 @@ test("MP-60 a dropped stack leaves the pack, lies where the server saw the playe
   assert.deepEqual(log, [{ kind: "drop", n: 8 }, { kind: "pickup", n: 8 }]);
 });
 
+test("co-op pickup transfers one gathered stone once into an occupied backpack", async () => {
+  const [a, b] = await party();
+  const { rows: [{ stack }] } = await db.pg.query("select stack from vm_item_defs where id = 'mat_stone'");
+  const filled = 20 * stack;
+  await give(b, "mat_stone", filled);
+  const gathered = await call("vm_gather", { ...a.args, p_node: "stone_0" });
+  assert.equal(count(gathered.items, "mat_stone"), 1);
+  const before = await total(a, b);
+  const dropped = await call("vm_drop", { ...a.args, p_uid: await uidOf(a, "mat_stone"), p_n: 1 });
+  assert.deepEqual(await total(a, b), before);
+  assert.equal((await call("vm_pickup", { ...b.args, p_id: dropped.drop.id })).why, "grace");
+  await db.pg.query("update vm_ground set dropped_at = now() - interval '31 seconds' where id = $1", [dropped.drop.id]);
+  const pickup = (s) => call("vm_pickup", { ...s.args, p_id: dropped.drop.id });
+  const [got, duplicate] = await Promise.all([pickup(b), pickup(a)]);
+  assert.deepEqual(got.got, { def: "mat_stone", count: 1, mod: null });
+  assert.equal(count(got.items, "mat_stone"), filled + 1);
+  assert.deepEqual([duplicate.ok, duplicate.why], [false, "gone"]);
+  assert.equal(count(await items(a), "mat_stone"), 0);
+  assert.deepEqual(await total(a, b), before);
+});
+
 test("MP-60 the dropper can take it straight back; reach, zone, expiry and the healing limit are the server's", async () => {
   const [a, b] = await party();
   await give(a, "mat_wood", 5);

@@ -80,6 +80,8 @@ import "./world/zones/index";
 import type { Cookie } from "./play/boss";
 import { BOSS_FACTORIES, type Boss, type BossEnv, type Hazard } from "./play/bossapi";
 import "./play/bosses/index";
+import type { EliteCairnclaspEncounter } from "./play/bosses/eliteCairnclaspEncounter";
+import { CAIRNCLASP, cairnclaspPreviewAllowed } from "./play/bosses/eliteCairnclaspProposal";
 import type { Env, HurtOpts, PlayerState } from "./play/env";
 import { MOBS, Mob, type MobKind, type MobSnap } from "./play/mobs";
 import { NPCS, Npc, VOSS_NPCS, npcQuality, type NpcDef } from "./play/npcs";
@@ -415,6 +417,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   // ?freeze=1 holds game time, wall-clock shader time and ambient particles still once in play (Docs/perf/README.md §3)
   const QS = new URLSearchParams(location.search);
   const BENCH = QS.get("bench") === "1";
+  const CAIRNCLASP_PREVIEW = cairnclaspPreviewAllowed(location.hostname, QS);
   const homeTravelEnabled = localStorage.getItem("veyrmarch.ff.homeTravel") === "1";
   const FREEZE = QS.get("freeze") === "1";
   if (BENCH && /^(low|medium|high)$/.test(QS.get("tier") ?? "")) quality = QS.get("tier") as Quality;
@@ -654,6 +657,17 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let world: Overworld | null = null;
   let dun: Dungeon | null = null;
   let cookie: Cookie | null = null;
+  let cairnclaspPreview: EliteCairnclaspEncounter | null = null;
+  let cairnclaspRequest = 0;
+  const cairnclaspArena = CAIRNCLASP.arena;
+  const cairnclaspX = ZONES[cairnclaspArena.zone].ox + cairnclaspArena.x;
+  const inCairnclaspArena = () => P.zone === cairnclaspArena.zone
+    && Math.hypot(P.x - cairnclaspX, P.z - cairnclaspArena.z) <= cairnclaspArena.radius;
+  function clearCairnclasp() {
+    cairnclaspRequest++;
+    cairnclaspPreview?.dispose();
+    cairnclaspPreview = null;
+  }
   /** every boss built so far (one per zone at most), by id */
   const bosses = new Map<string, Boss>();
   /** bosses whose fall this session already handled (the world flag can arrive first) */
@@ -4049,6 +4063,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   /** Shows one zone, hides the rest, and tells the room (each zone has its own runner). */
   function setZone(z: ZoneId) {
+    if (CAIRNCLASP_PREVIEW && z !== P.zone) clearCairnclasp();
     dismount();
     P.zone = z;
     lastZonePresent.set(z, simNow());
@@ -4375,7 +4390,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
     P.stam = Math.max(0, P.stam - spend);
     P.stamT = 0.7;
-    softLock();
+    if (cairnclaspPreview?.active && inCairnclaspArena() && w.family !== "bow") {
+      if (view.first) P.yaw = camYaw;
+    } else softLock();
     // CB-09: with veyrmarch.ff.cb09 on, daggers use their own quicker moveset
     const dagger = w.family === "dagger" && ff("cb09");
     if (heavy) {
@@ -4428,6 +4445,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function resolveSwing() {
     const w = mainWeapon();
     const heavy = P.action === "heavy";
+    if (cairnclaspPreview?.active && inCairnclaspArena() && w.family !== "bow") {
+      cairnclaspPreview.swing(P, w.range, heavy);
+      return;
+    }
     const swingSlot = heavy ? "heavy" : (P.action as "light1" | "light2" | "light3");
     const msDef = ff("movesets") ? attackOf(w.family, swingSlot) : undefined;
     const dgDef = w.family === "dagger" && ff("cb09") ? (heavy ? DAGGER.heavy : DAGGER.light[Math.max(0, Math.min(2, Number(P.action.slice(5)) - 1))]) : undefined;
@@ -6365,6 +6386,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
     }
     if (rematch && (P.dead || P.zone !== BOSSES[rematch].zone)) endRematch(false);
+    if (cairnclaspPreview) {
+      if (P.dead || !inCairnclaspArena()) clearCairnclasp();
+      else if (mode === "play") cairnclaspPreview.update(dt, P);
+    }
     // arena
     // the boss of this zone: whoever stands in its arena wakes it; only the zone's runner decides
     const zb = zoneBoss();
@@ -8461,6 +8486,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   function leaveOnline() {
+    if (CAIRNCLASP_PREVIEW) clearCairnclasp();
     homestead = emptyHomestead();
     homeReady = building = removing = homeBusy = false;
     chestKey = null;
@@ -9020,6 +9046,28 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   // test hooks for the browser harness (not used by the game)
   window.__veyr = {
+    ...(CAIRNCLASP_PREVIEW ? {
+      spawnCairnclaspProposal: async (party = 1) => {
+        const realm = online;
+        const eligible = () => !disposed && realm === online && realm?.realm.solo && mode === "play" && !P.dead && inCairnclaspArena();
+        if (!eligible() || !Number.isInteger(party) || party < 1 || party > 4 || blockedAt(cairnclaspX, cairnclaspArena.z)) return false;
+        clearCairnclasp();
+        const request = cairnclaspRequest;
+        const { EliteCairnclaspEncounter, loadCairnclaspActor } = await import("./play/bosses/eliteCairnclaspEncounter");
+        if (!eligible() || request !== cairnclaspRequest) return false;
+        const actor = await loadCairnclaspActor();
+        if (!eligible() || request !== cairnclaspRequest) {
+          actor.dispose();
+          return false;
+        }
+        cairnclaspPreview = new EliteCairnclaspEncounter(actor, zoneRoot(cairnclaspArena.zone), cairnclaspX, groundAt, say, party);
+        return true;
+      },
+      cairnclaspState: () => cairnclaspPreview?.inspect() ?? null,
+      strikeCairnclaspProposal: (damage: number) => cairnclaspPreview && mode === "play" && !P.dead && inCairnclaspArena()
+        ? cairnclaspPreview.hit(damage) : false,
+      clearCairnclaspProposal: clearCairnclasp,
+    } : {}),
     /** test hooks: fix the gameplay random stream, and read back every player strike since load */
     seed: (n: number | null) => seedRng(n),
     /** WEATHER-01: "live" = the world's own changing sky, "zone" = each zone's fixed air (scripted runs), or hold one sky */

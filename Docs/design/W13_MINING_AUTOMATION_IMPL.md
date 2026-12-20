@@ -6,11 +6,21 @@ Base: `0dc5edd55ba663520d0974d11dbf07e976c2bb55`. W12 is on `devin-b3-w12`; S05'
 
 B3 owns implementation on `devin-b3-w13`. Astra owns the separate prep/spec and tests on `codex/w13-mining-automation-prep`. Handover reviewed at `0b10d9df92a844446d2c1d5605819eb01610b4c2`: the pilot needs one complete fresh seam per cycle. The existing one-strike planner is not itself a machine cycle.
 
-## One extraction step
+## Handover reconciliation
 
-`planExtraction(snapshot)` is an unhooked reference for the future authority. It refuses recorded requests, unloaded machinery, missing progression, denied permissions, missing required materials, insufficient tools, and invalid or spent seams. One accepted call plans one strike using the existing seam damage and yield rules. A finishing strike checks capacity for the whole batch before planning any change. There is no clock or catch-up loop in the planner.
+`planExtraction(snapshot)` remains a one-strike reference. `planPilotCycle(snapshot)` models one whole fresh seam, using the equipped bit's shipped item definition and the same damage and drop rules as manual mining. It refuses partial seams, invalid bits, insufficient inputs and bins without room for every drop. With a T4 Iron Pick on fresh silver, it plans two silver and one stone for five fuel and one service unit. These are proposed pilot costs, not live economy rules. Neither planner mutates state or runs a clock.
 
-Today `vm_mine` locks the character and checks position, equipped pick, cooldown and the strike receipt, then pays into the character's bag when the seam breaks. It cannot deliver a batch to a machine container. A future authority must resolve tool, progression, loaded area, registered seam and target storage, permissions and any approved material requirements from trusted state; these are not client flags. Serialize receipt lookup, seam decrement, full-batch deposit and any approved input debit in the same transaction. Keep receipts with committed work so a retry cannot pay twice; do not record a refused output as a successful strike. A scheduler is separate and must bound work per loaded area without replaying the time it was unloaded. This prep does not specify fuel, equipment tiers, rail graph or scheduler tuning.
+Astra's tests run at the pinned prep commit: they exercise an in-memory scheduler and claim path, not B3's planner. B3 tests call the planner directly. The branches stay separate so the spec and pilot fixture have a single owner and neither file is copied.
+
+| Gap | Disposition |
+| --- | --- |
+| One strike versus a whole cycle | Covered by the fresh-seam cycle planner and direct tests for the silver batch, strike cost, partial seams, wrong bits and whole-bin capacity. |
+| Personal unlock and ownership | The planner consumes resolved flags, not client authority. Queue durable E08 tier, contiguous S05 credits, manual mastery, current membership and character ownership checks for both work and collection. Legacy saves need an approved recovery path. |
+| Site, source and transport | Queue W03 source/version reconciliation with both manual extraction paths, plus B02 permissions, host rules, and W12 route and full-footprint revalidation under lock. Pause if access, support, exposure or a route fails; preserve the bin. |
+| Time and inputs | Queue a server lease, monotonic interval cursor, nearby/per-world budget, and discarded blocked, excess and offline time (including worker downtime). Proposed cadence and costs are not approved. |
+| Storage, retries and atomicity | Queue one transaction for source/version, work identity, cursor, costs and full-bin deposit. Authenticate before receipt lookup; replay only matching world/character/action/operation/machine/revision requests. Check current permissions and bag space for new claims and atomically transfer the whole bin with its receipt. Verify rollback, shared-source races and reconnect with two real connections before rollout. |
+
+Shipped `vm_mine` checks the equipped pick, cooldown, position and strike receipt and pays the bag. It cannot feed a rig. No machine, server endpoint, scheduler, save change or rollout gate is included in this branch. Authority integration remains queued until the prerequisite systems and Charlie's policy decisions are ready.
 
 ## Manual-loop browser baseline
 

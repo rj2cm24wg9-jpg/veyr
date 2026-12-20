@@ -331,6 +331,7 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
   const muted = hud.muted;
   const musicMuted = hud.musicMuted;
   const view = hud.view;
+  const perfHud = hud.perfHud;
   return (
     <div className="vm-settings vm-scroll">
       {extra}
@@ -414,7 +415,7 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
       <div className="vm-field">
         <label>Developer</label>
         <div className="vm-seg" role="group" aria-label="Developer">
-          <button className={hud.perfHud ? "on" : ""} aria-pressed={hud.perfHud} onClick={() => api.setPerfHud(!hud.perfHud)}>
+          <button className={perfHud ? "on" : ""} aria-pressed={perfHud} onClick={() => api.setPerfHud(!perfHud)}>
             Performance overlay
           </button>
           <button onClick={() => api.perfLog(60)}>Record 60 s</button>

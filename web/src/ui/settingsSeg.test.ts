@@ -12,7 +12,7 @@ test("settings and creator segments announce selection", () => {
     ["graphics quality", "aria-pressed={hud.quality === q}"],
     ["sound on", "aria-pressed={!muted}"],
     ["sound off", "aria-pressed={muted}"],
-    ["performance overlay", "aria-pressed={hud.perfHud}"],
+    ["performance overlay", "aria-pressed={perfHud}"],
     ["creator build", "aria-pressed={look.body === i}"],
   ] as const) {
     assert.ok(app.includes(needle), `${what} segment does not announce selection`);
@@ -125,4 +125,12 @@ test("settings resolves the view once", () => {
   const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.ok(app.includes("const view = hud.view;"), "view not resolved once");
   assert.equal(app.split("hud.view").length - 1, 1, "hud.view still walked in SettingsBody");
+});
+
+// The performance-overlay toggle read hud.perfHud three times per
+// render (class, pressed state, click negation).
+test("settings resolves perfHud once", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(app.includes("const perfHud = hud.perfHud;"), "perfHud not resolved once");
+  assert.equal(app.split("hud.perfHud").length - 1, 1, "hud.perfHud still read more than once");
 });

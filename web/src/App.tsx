@@ -1532,7 +1532,7 @@ function Talk({ api, hud }: { api: GameApi; hud: Hud }) {
         {t.trades.length > 0 && done && (
           <div className="vm-trades" onClick={(e) => e.stopPropagation()}>
             {t.trades.map((tr) => (
-              <button key={tr.id} className="vm-mbtn small" disabled={!tr.ok} onClick={() => api.trade(tr.id)}>
+              <button key={tr.id} className="vm-mbtn small" disabled={!tr.ok} aria-label={`${tr.label}${tr.ok ? "" : ", not enough materials"}`} onClick={() => api.trade(tr.id)}>
                 {tr.label}
               </button>
             ))}

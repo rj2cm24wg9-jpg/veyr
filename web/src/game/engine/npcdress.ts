@@ -11,7 +11,7 @@ import type { HumanLook } from "./rig.ts";
 import { lowTier } from "./lowTier.ts";
 import { mergeSkinnedParts } from "./partmerge.ts";
 import { retargetClip } from "./retarget.ts";
-import { clipGroundSpeed, gaitPick } from "./gait.ts";
+import { clipGroundSpeed, gaitPick, NPC_PACE_REF } from "./gait.ts";
 
 export { gaitPick } from "./gait.ts";
 
@@ -262,7 +262,7 @@ export function dressMeshy(url: string, height: number, clips: MeshyClips): Prom
         case "sweep": return animationNames.idle ? a.pose(animationNames.idle, dt, undefined, 0.8, 10) : stand(dt);
       }
       if (p.move > 0.08) {
-        const gait = gaitPick(p.move * 1.35, walkV, runV);
+        const gait = gaitPick(p.move * NPC_PACE_REF, walkV, runV);
         const name = gait.clip === "run" ? animationNames.run! : animationNames.walk;
         return a.pose(name, dt, undefined, gait.rate);
       }

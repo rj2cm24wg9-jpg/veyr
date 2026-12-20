@@ -8,6 +8,7 @@ import { planNpc } from "./npcplan";
 import type { ZoneId } from "../data/zones";
 import { selectDisposable, type DisposeLater } from "../engine/dispose";
 import { npcMoveSpeed } from "./npc-movement";
+import { NPC_PACE_REF } from "../engine/gait";
 
 /**
  * Hearthfen's people. Each walks a loop of stops and does something at each one
@@ -320,7 +321,7 @@ export class Npc {
     this.y = groundAt(this.x, this.z);
     this.rig.group.position.set(this.x, this.y, this.z);
     this.rig.group.rotation.y = this.yaw;
-    const hp = { t: t + this.x, move: this.speed / 1.35, phase: this.phase, action: act, at: 0, block: false, armed: !!def.hold && act === "none" };
+    const hp = { t: t + this.x, move: this.speed / NPC_PACE_REF, phase: this.phase, action: act, at: 0, block: false, armed: !!def.hold && act === "none" };
     if (this.actor && this.pose) this.pose(act === "hammer" || act === "gather" ? { ...hp, at: (t * 0.4) % 1 } : hp, dt);
     else poseHuman(this.poser, hp, dt);
   }

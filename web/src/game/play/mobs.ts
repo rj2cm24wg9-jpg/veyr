@@ -28,6 +28,7 @@ import { HABITATS, PROFILES, WILD_LIMITS, cadence, isWild, type Species } from "
 import { bolt, danger, fight, isCalm, makeBrain, readWildSnap, settle, sightIn, think, wildSnap, type Brain, type Senses, type Threat } from "../systems/wildlife/brain";
 import { place, respawnDelay, unseen, type Ground } from "../systems/wildlife/habitat";
 import { HARVEST } from "../systems/wildlife/species";
+import { REEDJAW_BITE_TELL, REEDJAW_SWEEP, isChapelReedjaw, reedjawAttackIndex } from "./chapelReedjaw";
 
 /**
  * Enemies. Every attack has a tell (a pose, a ground shape and a sound), an active window,
@@ -66,6 +67,8 @@ type Attack = {
   body?: boolean;
   /** tell colour on the ground */
   color?: number;
+  tellYawOffset?: number;
+  unblockable?: boolean;
 };
 
 type Cfg = {
@@ -351,6 +354,9 @@ export const MOBS: Record<MobKind, Cfg> = {
     ],
   },
 };
+
+const REEDJAW_PHASES = [[{ ...MOBS.croc.attacks[0], ...REEDJAW_BITE_TELL }], [A(REEDJAW_SWEEP)]] as const;
+const CHAPEL_REEDJAW: Cfg = { ...MOBS.croc, attacks: [...REEDJAW_PHASES[0], ...REEDJAW_PHASES[1]] };
 
 /** A procedural body with no skeleton (the mouse, the rabbit), wrapped as a rig. */
 function critterRig(g: THREE.Group, height: number): Rig {
@@ -998,9 +1004,10 @@ export class Mob {
     return this.heard ? this.env.audio : SILENT;
   }
 
-  constructor(public kind: MobKind, public homeX: number, public homeZ: number, public zone: ZoneId, private env: Env, public respawns = true) {
+  constructor(public kind: MobKind, public homeX: number, public homeZ: number, public zone: ZoneId, private env: Env, public respawns = true, key = "") {
     PACK.add(this);
-    this.cfg = MOBS[kind];
+    this.key = key;
+    this.cfg = isChapelReedjaw(kind, key, zone) ? CHAPEL_REEDJAW : MOBS[kind];
     this.ai = profileOf(kind);
     this.poise = poiseFor(kind);
     const made = makeRig(kind, this.id);
@@ -1554,7 +1561,7 @@ export class Mob {
       const atk = this.atk;
       const k = 1 - Math.max(0, this.t) / atk.tell;
       const [cx, cz] = this.origin(atk);
-      this.decal.show(atk.shape, cx, env.groundAt(cx, cz), cz, this.yaw, atk.size, k, { half: atk.half, w: atk.width, color: atk.color ?? 0xd9663a });
+      this.decal.show(atk.shape, cx, env.groundAt(cx, cz), cz, this.yaw + (atk.tellYawOffset ?? 0), atk.size, k, { half: atk.half, w: atk.width, color: atk.color ?? 0xd9663a });
     }
     this.y = env.groundAt(this.x, this.z);
     this.animate(dt);
@@ -1868,7 +1875,8 @@ export class Mob {
           env.floater("…", this.x, this.y + cfg.height + 0.6, this.z, "info");
           break;
         }
-        const eligible = cfg.attacks.filter((a) => d <= a.range && d >= (a.min ?? 0) && (this.kind !== "horse" || a.name !== "charge" || d > 4));
+        const attacks = cfg === CHAPEL_REEDJAW ? REEDJAW_PHASES[reedjawAttackIndex(this.hp, this.max)] : cfg.attacks;
+        const eligible = attacks.filter((a) => d <= a.range && d >= (a.min ?? 0) && (this.kind !== "horse" || a.name !== "charge" || d > 4));
         let atk: Attack | null = pickAttack(eligible, !!cfg.mix, this.lastAtk, rng);
         this.waitT -= dt;
         // melee foes take turns: the profile says how many may wind up on one target at a time
@@ -1911,7 +1919,7 @@ export class Mob {
           }
           break;
         }
-        const close = approachDist(this.ai, cfg.attacks);
+        const close = approachDist(this.ai, attacks);
         const intent = chaseIntent({ d, close, cd: this.cd, waitT: this.waitT, strafe: !!cfg.strafe, circle: this.ai.circle, backoff: this.ai.backoff });
         if (intent === "circle") {
           want = cfg.speed * 1.3;
@@ -1953,7 +1961,7 @@ export class Mob {
         }
         if (this.decal) {
           const [cx, cz] = this.origin(atk);
-          this.decal.show(atk.shape, cx, env.groundAt(cx, cz), cz, this.yaw, atk.size, k, { half: atk.half, w: atk.width, color: atk.color ?? 0xd9663a });
+          this.decal.show(atk.shape, cx, env.groundAt(cx, cz), cz, this.yaw + (atk.tellYawOffset ?? 0), atk.size, k, { half: atk.half, w: atk.width, color: atk.color ?? 0xd9663a });
         }
         if (this.t <= 0) {
           this.state = "active";
@@ -1982,7 +1990,7 @@ export class Mob {
             if (q.dead || q.zone !== this.zone || this.hitSet.has(q) || this.ignores(q)) continue;
             if (!this.inAttack(atk, ox, oz, q.x, q.z)) continue;
             this.hitSet.add(q);
-            env.hurt(q, atk.dmg, this.x, this.z, { knock: atk.knock, source: this, parryable: true, src: this.key });
+            env.hurt(q, atk.dmg, this.x, this.z, { knock: atk.knock, source: this, unblockable: atk.unblockable, parryable: !atk.unblockable, src: this.key });
             if (!atk.ground && q === p) this.hitDone = true;
           }
           if (atk.ground && this.t < atk.active * 0.5 && !this.hitDone) {

@@ -28,6 +28,7 @@ import { HABITATS, PROFILES, WILD_LIMITS, cadence, isWild, type Species } from "
 import { bolt, danger, fight, isCalm, makeBrain, readWildSnap, settle, sightIn, think, wildSnap, type Brain, type Senses, type Threat } from "../systems/wildlife/brain";
 import { place, respawnDelay, unseen, type Ground } from "../systems/wildlife/habitat";
 import { HARVEST } from "../systems/wildlife/species";
+import { GREY_MATRON_CHARGE, GREY_MATRON_HP, GREY_MATRON_POUNCE, MATRON_FLANK_TIMEOUT, MATRON_FLANK_TOLERANCE, greyMatronPhase, isGreyMatron, matronFlankPoint, matronFlankYaw } from "./greyMatron";
 
 /**
  * Enemies. Every attack has a tell (a pose, a ground shape and a sound), an active window,
@@ -350,6 +351,11 @@ export const MOBS: Record<MobKind, Cfg> = {
       A({ name: "absolution", range: 13, min: 3, tell: 1.0, active: 0.35, recover: 1.0, shape: 0, size: 3.6, dmg: 46, lunge: 0, knock: 2.2, tellPose: "cast", hitPose: "cast", ground: true, target: true, color: 0xd8f0ff, cooldown: 2.6 }),
     ],
   },
+};
+
+const GREY_MATRON: Cfg = {
+  ...MOBS.wolf, hp: GREY_MATRON_HP,
+  attacks: [...MOBS.wolf.attacks.map((atk) => atk.name === "pounce" ? A({ ...atk, ...GREY_MATRON_POUNCE }) : atk), A(GREY_MATRON_CHARGE)],
 };
 
 /** A procedural body with no skeleton (the mouse, the rabbit), wrapped as a rig. */
@@ -998,10 +1004,13 @@ export class Mob {
     return this.heard ? this.env.audio : SILENT;
   }
 
-  constructor(public kind: MobKind, public homeX: number, public homeZ: number, public zone: ZoneId, private env: Env, public respawns = true) {
+  private matronFlank: { yaw: number; left: number } | null = null;
+
+  constructor(public kind: MobKind, public homeX: number, public homeZ: number, public zone: ZoneId, private env: Env, public respawns = true, key = "") {
     PACK.add(this);
-    this.cfg = MOBS[kind];
-    this.ai = profileOf(kind);
+    this.key = key;
+    this.cfg = isGreyMatron(kind, key, zone) ? GREY_MATRON : MOBS[kind];
+    this.ai = this.cfg === GREY_MATRON ? { ...profileOf(kind), retreatAt: 0 } : profileOf(kind);
     this.poise = poiseFor(kind);
     const made = makeRig(kind, this.id);
     this.rig = made.rig;
@@ -1208,6 +1217,7 @@ export class Mob {
   }
 
   reset() {
+    this.matronFlank = null;
     this.hp = this.cfg.hp;
     this.alive = true;
     this.state = "idle";
@@ -1853,6 +1863,7 @@ export class Mob {
       }
       case "chase": {
         if (!sameZone || Math.hypot(this.x - this.homeX, this.z - this.homeZ) > cfg.leash) {
+          this.matronFlank = null;
           this.state = "return";
           break;
         }
@@ -1868,7 +1879,21 @@ export class Mob {
           env.floater("…", this.x, this.y + cfg.height + 0.6, this.z, "info");
           break;
         }
-        const eligible = cfg.attacks.filter((a) => d <= a.range && d >= (a.min ?? 0) && (this.kind !== "horse" || a.name !== "charge" || d > 4));
+        let flanked = false;
+        if (cfg === GREY_MATRON && this.cd <= 0 && greyMatronPhase(this.hp, this.max) === 2 && d <= GREY_MATRON_CHARGE.range) {
+          const flank = this.matronFlank ??= { yaw: matronFlankYaw(this, p), left: MATRON_FLANK_TIMEOUT };
+          const at = matronFlankPoint(p, flank.yaw);
+          wantX = at.x - this.x;
+          wantZ = at.z - this.z;
+          flanked = Math.hypot(wantX, wantZ) <= MATRON_FLANK_TOLERANCE;
+          flank.left -= dt;
+          if (!flanked && flank.left > 0) {
+            want = cfg.run;
+            break;
+          }
+        } else if (this.matronFlank) this.matronFlank = null;
+        const eligible = cfg.attacks.filter((a) => d <= a.range && d >= (a.min ?? 0) && (this.kind !== "horse" || a.name !== "charge" || d > 4) &&
+          (cfg !== GREY_MATRON || (a.name === GREY_MATRON_CHARGE.name) === flanked));
         let atk: Attack | null = pickAttack(eligible, !!cfg.mix, this.lastAtk, rng);
         this.waitT -= dt;
         // melee foes take turns: the profile says how many may wind up on one target at a time
@@ -1879,6 +1904,8 @@ export class Mob {
           this.waitT = 1;
         }
         if (atk && gate.ok && canTransition(this.state, "tell")) {
+          this.matronFlank = null;
+          if (atk.name === GREY_MATRON_CHARGE.name) this.yaw = Math.atan2(p.x - this.x, p.z - this.z);
           this.atk = atk;
           this.lastAtk = atk.name;
           this.state = "tell";
@@ -1889,6 +1916,7 @@ export class Mob {
           this.aimZ = p.z;
           this.decal = env.decals.get();
           if (cfg.family === "hound" || (this.kind === "croc" && atk.name === "bite")) this.sfx.growl();
+          if (atk.name === GREY_MATRON_CHARGE.name) this.sfx.charge();
           if (this.kind === "horse" && atk.name === "charge") this.sfx.charge();
           if ((this.kind === "boar" && atk.name === "charge") || (this.kind === "kennelmaster" && atk.name === "slam")) this.sfx.charge();
           break;
@@ -1911,7 +1939,7 @@ export class Mob {
           }
           break;
         }
-        const close = approachDist(this.ai, cfg.attacks);
+        const close = approachDist(this.ai, cfg === GREY_MATRON ? MOBS.wolf.attacks : cfg.attacks);
         const intent = chaseIntent({ d, close, cd: this.cd, waitT: this.waitT, strafe: !!cfg.strafe, circle: this.ai.circle, backoff: this.ai.backoff });
         if (intent === "circle") {
           want = cfg.speed * 1.3;
@@ -1936,7 +1964,7 @@ export class Mob {
       case "tell": {
         const atk = this.atk!;
         const k = 1 - Math.max(0, this.t) / atk.tell;
-        if (k < (atk.target ? 0.3 : 0.7)) {
+        if (atk.name !== GREY_MATRON_CHARGE.name && k < (atk.target ? 0.3 : 0.7)) {
           face(p.x, p.z, 5);
           this.aimX = p.x;
           this.aimZ = p.z;

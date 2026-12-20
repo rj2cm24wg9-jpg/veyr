@@ -1,6 +1,6 @@
 // `?ui=sheet`: every interface component on one page, drawn with the real classes and tokens.
 // Used for screen tests and for checking a token change in one place. The game does not start here.
-import { Glyph, IconDefs, ItemIcon } from "./icons";
+import { GLYPH_NAMES, Glyph, IconDefs, ItemIcon } from "./icons";
 import { PLAY_ITEMS as ITEM_DEFS } from "../game/data/items";
 
 const COLOURS = ["--bg", "--ink", "--parch", "--bone", "--muted", "--gold", "--copper", "--red", "--moss", "--c-focus"];
@@ -8,7 +8,6 @@ const TYPE = ["micro", "caption", "small", "body-s", "body", "body-l", "lead", "
 const RADII = ["hair", "xs", "sm", "md", "lg", "xl", "2xl", "3xl", "pill", "round"];
 const SPACE = [1, 2, 3, 4, 5, 6];
 const MOTION = ["instant", "press", "quick", "snap", "fast", "base", "slow"];
-const GLYPHS = ["sword", "dodge", "shield", "flame", "hand", "bag", "menu", "heal", "close", "speak", "gather", "door", "book", "target"] as const;
 const ITEMS = ["mat_wood", "mat_flint", "mat_fibre", "mat_stone"];
 
 function Sec({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
@@ -164,7 +163,7 @@ export function Sheet() {
       </Sec>
 
       <Sec id="glyphs" title="Glyphs and keys">
-        {GLYPHS.map((g) => (
+        {GLYPH_NAMES.map((g) => (
           <span className="vm-sheet-chip" key={g}>
             <Glyph name={g} />
             <code>{g}</code>

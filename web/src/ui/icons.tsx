@@ -772,7 +772,12 @@ function generic(id: string) {
   );
 }
 
-export function Glyph({ name, size = 26 }: { name: "sword" | "dodge" | "shield" | "flame" | "hand" | "bag" | "menu" | "heal" | "close" | "speak" | "gather" | "door" | "book" | "target" | "map" | "steed"; size?: number }) {
+// Every glyph Glyph can draw; the design sheet renders this list
+// so a new glyph cannot be missing from it.
+export const GLYPH_NAMES = ["sword", "dodge", "shield", "flame", "hand", "bag", "menu", "heal", "close", "speak", "gather", "door", "book", "target", "map", "steed"] as const;
+export type GlyphName = (typeof GLYPH_NAMES)[number];
+
+export function Glyph({ name, size = 26 }: { name: GlyphName; size?: number }) {
   const p = { fill: "none", stroke: "currentColor", strokeWidth: 2.4, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
   return (
     <svg viewBox="0 0 32 32" width={size} height={size} aria-hidden>

@@ -22,8 +22,24 @@ export const ELITE_SFX = {
   elite_tollbreaker_defeat: 1,
   elite_tollbreaker_phase: 1,
   elite_tollbreaker_enrage: 1,
+  elite_kennelmaster_engage: 1,
+  elite_kennelmaster_defeat: 1,
+  elite_horse_engage: 1,
+  elite_horse_defeat: 1,
+  elite_standard_bearer_engage: 1,
+  elite_standard_bearer_defeat: 1,
+  elite_grave_confessor_engage: 1,
+  elite_grave_confessor_defeat: 1,
+  elite_witch_engage: 1,
+  elite_witch_defeat: 1,
+  elite_warlord_engage: 1,
+  elite_warlord_defeat: 1,
 } as const;
 export type EliteSfxId = keyof typeof ELITE_SFX;
+
+function isEliteSfx(id: string): id is EliteSfxId {
+  return Object.hasOwn(ELITE_SFX, id);
+}
 
 const SHARED_CUES = { engage: "elite_engage", defeat: "elite_defeat" } as const;
 const WAYLAY_CUES = { engage: "elite_waylay_engage", defeat: "elite_waylay_defeat" } as const;
@@ -37,7 +53,8 @@ const TOLLBREAKER_CUES = {
 export function eliteCue(event: EliteCue): EliteSfxId {
   if (event.elite === "tollbreaker") return TOLLBREAKER_CUES[event.type];
   if (event.elite === "waylay") return WAYLAY_CUES[event.type];
-  return SHARED_CUES[event.type];
+  const dedicated = `elite_${event.elite}_${event.type}`;
+  return isEliteSfx(dedicated) ? dedicated : SHARED_CUES[event.type];
 }
 
 export function eliteTransition(wasEngaged: boolean, state: string): EliteBeat | undefined {

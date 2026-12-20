@@ -248,5 +248,431 @@
       "opus": "fa4df26532802460ba6fc6d76e56f9dd30a14ad302f5a4b24256a8f83a1bd992",
       "m4a": "af52c5a46c3f22774b5dd160b72026a72a732047aeef834088b6fde685e21d21"
     }
+  },
+  "audio/sfx/elite_kennelmaster_engage_1": {
+    "cue": "engage",
+    "elite": "kennelmaster",
+    "title": "Boss Fight",
+    "publisher": "https://opengameart.org/content/boss-fight-0",
+    "publisherFile": "https://opengameart.org/sites/default/files/bosstheme_WO_low_0.mp3",
+    "author": "Lisboa",
+    "licence": "CC0-1.0",
+    "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "driveStatus": "not verified (Drive 403)",
+    "sourceBytes": 2068550,
+    "sourceSha256": "274387eec24462e2685f2814cb57cefe4a98af198ceff3b089ccc2ddff443d92",
+    "verified": "2026-12-20",
+    "settings": "48 kHz stereo; FFmpeg 0.035s fade-in and cue-specific fade-out; linear gain toward -19 LUFS capped at -2 dBTP before encoding; Opus target 128 kbps; AAC-LC target 160 kbps faststart",
+    "start": 0,
+    "duration": 2.25,
+    "fadeOutStart": 1.98,
+    "gainDb": 0.3,
+    "bytes": {
+      "opus": 36239,
+      "m4a": 49226
+    },
+    "lufs": {
+      "opus": -19,
+      "m4a": -19
+    },
+    "truePeakDb": {
+      "opus": -8,
+      "m4a": -8.2
+    },
+    "sha256": {
+      "opus": "d4e7fe42894d0b6cfc2f67653afdcf964e1986d78afc25909f2ea6d2bc1d864d",
+      "m4a": "bec2b8ca76a45c2c43e1ec054fbcf1a47dd2d4df83f7cabbee4415c40659cbdb"
+    }
+  },
+  "audio/sfx/elite_kennelmaster_defeat_1": {
+    "cue": "defeat",
+    "elite": "kennelmaster",
+    "title": "Boss Fight",
+    "publisher": "https://opengameart.org/content/boss-fight-0",
+    "publisherFile": "https://opengameart.org/sites/default/files/bosstheme_WO_low_0.mp3",
+    "author": "Lisboa",
+    "licence": "CC0-1.0",
+    "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "driveStatus": "not verified (Drive 403)",
+    "sourceBytes": 2068550,
+    "sourceSha256": "274387eec24462e2685f2814cb57cefe4a98af198ceff3b089ccc2ddff443d92",
+    "verified": "2026-12-20",
+    "settings": "48 kHz stereo; FFmpeg 0.035s fade-in and cue-specific fade-out; linear gain toward -19 LUFS capped at -2 dBTP before encoding; Opus target 128 kbps; AAC-LC target 160 kbps faststart",
+    "start": 125.8,
+    "duration": 2.95,
+    "fadeOutStart": 2.51,
+    "gainDb": -3.1,
+    "bytes": {
+      "opus": 52330,
+      "m4a": 64560
+    },
+    "lufs": {
+      "opus": -19,
+      "m4a": -19
+    },
+    "truePeakDb": {
+      "opus": -7.7,
+      "m4a": -7.8
+    },
+    "sha256": {
+      "opus": "948a354009e315431eda30f4fae18e130ef2badefd5db6e87b77106aa5e7401c",
+      "m4a": "ab5579e8062f8dbd3af6200493f5b5db9daa6526fb86799439c65fa889936b36"
+    }
+  },
+  "audio/sfx/elite_horse_engage_1": {
+    "cue": "engage",
+    "elite": "horse",
+    "title": "Spooky Waltz (4 Music Box Tracks)",
+    "publisher": "https://opengameart.org/content/4-music-box-tracks",
+    "publisherFile": "https://opengameart.org/sites/default/files/4_music_box_tracks_ogg.zip",
+    "author": "Aureolus_Omicron",
+    "licence": "CC0-1.0",
+    "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "driveStatus": "not verified (Drive 403)",
+    "sourceBytes": 2601767,
+    "sourceSha256": "942fa53fd72dc52cd4d9beae79854d1f111fba6e3d8891b0c95ad70a000e7070",
+    "verified": "2026-12-20",
+    "settings": "48 kHz stereo; FFmpeg 0.035s fade-in and cue-specific fade-out; linear gain toward -19 LUFS capped at -2 dBTP before encoding; Opus target 128 kbps; AAC-LC target 160 kbps faststart",
+    "start": 0,
+    "duration": 2.25,
+    "fadeOutStart": 1.98,
+    "gainDb": 2.8,
+    "bytes": {
+      "opus": 45035,
+      "m4a": 46791
+    },
+    "lufs": {
+      "opus": -19,
+      "m4a": -19
+    },
+    "truePeakDb": {
+      "opus": -9.2,
+      "m4a": -9.1
+    },
+    "sha256": {
+      "opus": "d9b155a4cfc3b9db6800de92ed52bc5812cb8167f5eda088c5228349aaac5e39",
+      "m4a": "9081a1ec5a01cd67a24e737c30a57f1e5cf45ebb80ac68e6ba5d1262a3c310cc"
+    },
+    "archiveMember": "musicbox1_spooky_waltz.ogg",
+    "archiveBytes": 14215310,
+    "archiveSha256": "93b451f01ea4d530ee41b2239ae23f9be7d5a3b55354bb9893c736a4bd193b2f"
+  },
+  "audio/sfx/elite_horse_defeat_1": {
+    "cue": "defeat",
+    "elite": "horse",
+    "title": "Spooky Waltz (4 Music Box Tracks)",
+    "publisher": "https://opengameart.org/content/4-music-box-tracks",
+    "publisherFile": "https://opengameart.org/sites/default/files/4_music_box_tracks_ogg.zip",
+    "author": "Aureolus_Omicron",
+    "licence": "CC0-1.0",
+    "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "driveStatus": "not verified (Drive 403)",
+    "sourceBytes": 2601767,
+    "sourceSha256": "942fa53fd72dc52cd4d9beae79854d1f111fba6e3d8891b0c95ad70a000e7070",
+    "verified": "2026-12-20",
+    "settings": "48 kHz stereo; FFmpeg 0.035s fade-in and cue-specific fade-out; linear gain toward -19 LUFS capped at -2 dBTP before encoding; Opus target 128 kbps; AAC-LC target 160 kbps faststart",
+    "start": 10.65,
+    "duration": 2.95,
+    "fadeOutStart": 2.51,
+    "gainDb": 1.9,
+    "bytes": {
+      "opus": 60536,
+      "m4a": 60986
+    },
+    "lufs": {
+      "opus": -19,
+      "m4a": -19
+    },
+    "truePeakDb": {
+      "opus": -7.2,
+      "m4a": -7.8
+    },
+    "sha256": {
+      "opus": "6253e343591231c7ed62b514b6b4e498ab86c6c3c95d273666576c8fd2837874",
+      "m4a": "5d245a4b59575bfc9aec37e9b04d3668be5fe27a9bc4984d82623297e6aad9d4"
+    },
+    "archiveMember": "musicbox1_spooky_waltz.ogg",
+    "archiveBytes": 14215310,
+    "archiveSha256": "93b451f01ea4d530ee41b2239ae23f9be7d5a3b55354bb9893c736a4bd193b2f"
+  },
+  "audio/sfx/elite_standard_bearer_engage_1": {
+    "cue": "engage",
+    "elite": "standard_bearer",
+    "title": "War Theme (version 2)",
+    "publisher": "https://opengameart.org/content/war-theme",
+    "publisherFile": "https://opengameart.org/sites/default/files/war%20theme%20ver%202_0.ogg",
+    "author": "Spring Spring",
+    "licence": "CC0-1.0",
+    "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "driveStatus": "not verified (Drive 403)",
+    "sourceBytes": 6890306,
+    "sourceSha256": "1291731b7f99e58655954e5e6d1f256dc522601664bcd9c3d9d0d4618f020d3e",
+    "verified": "2026-12-20",
+    "settings": "48 kHz stereo; FFmpeg 0.035s fade-in and cue-specific fade-out; linear gain toward -19 LUFS capped at -2 dBTP before encoding; Opus target 128 kbps; AAC-LC target 160 kbps faststart",
+    "start": 0,
+    "duration": 2.25,
+    "fadeOutStart": 1.98,
+    "gainDb": -7,
+    "bytes": {
+      "opus": 38076,
+      "m4a": 54903
+    },
+    "lufs": {
+      "opus": -19,
+      "m4a": -19.1
+    },
+    "truePeakDb": {
+      "opus": -6.8,
+      "m4a": -6.9
+    },
+    "sha256": {
+      "opus": "9419d5c7a798bc56531695efeb3b1370ba9d61db3885df32ede0457176163d81",
+      "m4a": "9ade05b4b716046fa79540c0aae91ffbd57c3336497cb9f4c7ace9018dbf104e"
+    }
+  },
+  "audio/sfx/elite_standard_bearer_defeat_1": {
+    "cue": "defeat",
+    "elite": "standard_bearer",
+    "title": "War Theme (version 2)",
+    "publisher": "https://opengameart.org/content/war-theme",
+    "publisherFile": "https://opengameart.org/sites/default/files/war%20theme%20ver%202_0.ogg",
+    "author": "Spring Spring",
+    "licence": "CC0-1.0",
+    "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "driveStatus": "not verified (Drive 403)",
+    "sourceBytes": 6890306,
+    "sourceSha256": "1291731b7f99e58655954e5e6d1f256dc522601664bcd9c3d9d0d4618f020d3e",
+    "verified": "2026-12-20",
+    "settings": "48 kHz stereo; FFmpeg 0.035s fade-in and cue-specific fade-out; linear gain toward -19 LUFS capped at -2 dBTP before encoding; Opus target 128 kbps; AAC-LC target 160 kbps faststart",
+    "start": 23,
+    "duration": 2.95,
+    "fadeOutStart": 2.51,
+    "gainDb": -6.9,
+    "bytes": {
+      "opus": 48877,
+      "m4a": 60420
+    },
+    "lufs": {
+      "opus": -19,
+      "m4a": -19.1
+    },
+    "truePeakDb": {
+      "opus": -9.3,
+      "m4a": -8.6
+    },
+    "sha256": {
+      "opus": "a20d7db964566ced51f9f59cdde959a3cbe0f4d24f4e542794409485293df2e8",
+      "m4a": "4be9560bb8e7aa5036d2414a7cab676d29999ec4656f0632a1535536a1ca7d68"
+    }
+  },
+  "audio/sfx/elite_grave_confessor_engage_1": {
+    "cue": "engage",
+    "elite": "grave_confessor",
+    "title": "Dark Shrine Loop",
+    "publisher": "https://opengameart.org/content/dark-shrine-loop",
+    "publisherFile": "https://opengameart.org/sites/default/files/qubodup-yd-DarkShrineLoop-OpenGameArt.ogg",
+    "author": "qubodup and yd",
+    "licence": "CC0-1.0",
+    "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "driveStatus": "not verified (Drive 403)",
+    "sourceBytes": 678630,
+    "sourceSha256": "9580618dc851f70c3a11b5ff87672867de44cd38b35dabf926d6befde20e78d0",
+    "verified": "2026-12-20",
+    "settings": "48 kHz stereo; FFmpeg 0.035s fade-in and cue-specific fade-out; linear gain toward -19 LUFS capped at -2 dBTP before encoding; Opus target 128 kbps; AAC-LC target 160 kbps faststart",
+    "start": 0,
+    "duration": 2.25,
+    "fadeOutStart": 1.98,
+    "gainDb": 2.2,
+    "bytes": {
+      "opus": 41976,
+      "m4a": 46277
+    },
+    "lufs": {
+      "opus": -19,
+      "m4a": -19
+    },
+    "truePeakDb": {
+      "opus": -7.2,
+      "m4a": -6.9
+    },
+    "sha256": {
+      "opus": "454696104609b3b1724c24a53de8d57c3e6ff1f6bff0ad75b01d6dc8db6ad929",
+      "m4a": "69aa21e187fb7e7e02f56c90def5ddb8b82a83afdca04b7b3a266a9a96bcacd4"
+    }
+  },
+  "audio/sfx/elite_grave_confessor_defeat_1": {
+    "cue": "defeat",
+    "elite": "grave_confessor",
+    "title": "Dark Shrine Loop",
+    "publisher": "https://opengameart.org/content/dark-shrine-loop",
+    "publisherFile": "https://opengameart.org/sites/default/files/qubodup-yd-DarkShrineLoop-OpenGameArt.ogg",
+    "author": "qubodup and yd",
+    "licence": "CC0-1.0",
+    "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "driveStatus": "not verified (Drive 403)",
+    "sourceBytes": 678630,
+    "sourceSha256": "9580618dc851f70c3a11b5ff87672867de44cd38b35dabf926d6befde20e78d0",
+    "verified": "2026-12-20",
+    "settings": "48 kHz stereo; FFmpeg 0.035s fade-in and cue-specific fade-out; linear gain toward -19 LUFS capped at -2 dBTP before encoding; Opus target 128 kbps; AAC-LC target 160 kbps faststart",
+    "start": 14.1,
+    "duration": 2.95,
+    "fadeOutStart": 2.51,
+    "gainDb": 7.4,
+    "bytes": {
+      "opus": 51295,
+      "m4a": 60578
+    },
+    "lufs": {
+      "opus": -19,
+      "m4a": -19
+    },
+    "truePeakDb": {
+      "opus": -4.2,
+      "m4a": -4.2
+    },
+    "sha256": {
+      "opus": "68daab5a02325afdef98634927832807fce357d2abb8db30afdcafcec8796a79",
+      "m4a": "0767731e833cc3951310c5d90723b07c0f16060f1c47ecf442d3b1e412d8f7b1"
+    }
+  },
+  "audio/sfx/elite_witch_engage_1": {
+    "cue": "engage",
+    "elite": "witch",
+    "title": "Spooky Tune",
+    "publisher": "https://opengameart.org/content/spooky-tune",
+    "publisherFile": "https://opengameart.org/sites/default/files/spooky_tune_1.mp3",
+    "author": "tamesu",
+    "licence": "CC0-1.0",
+    "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "driveStatus": "not verified (Drive 403)",
+    "sourceBytes": 3609969,
+    "sourceSha256": "3392b2e535f01b3a93629c168e877086893e6287a4b93ff4ed8aac45722f6c61",
+    "verified": "2026-12-20",
+    "settings": "48 kHz stereo; FFmpeg 0.035s fade-in and cue-specific fade-out; linear gain toward -19 LUFS capped at -2 dBTP before encoding; Opus target 128 kbps; AAC-LC target 160 kbps faststart",
+    "start": 0,
+    "duration": 2.25,
+    "fadeOutStart": 1.98,
+    "gainDb": -5.1,
+    "bytes": {
+      "opus": 38307,
+      "m4a": 50284
+    },
+    "lufs": {
+      "opus": -19,
+      "m4a": -19
+    },
+    "truePeakDb": {
+      "opus": -5.4,
+      "m4a": -5.6
+    },
+    "sha256": {
+      "opus": "46d8c283c9fbf25ed783f5239a6ea5696fdf28cde584e43b727b7aa8fb40a2e7",
+      "m4a": "40c22aaa8c1089763abe9d9152c605b1bf364a65b29afd5a63a20c2be042e7d0"
+    }
+  },
+  "audio/sfx/elite_witch_defeat_1": {
+    "cue": "defeat",
+    "elite": "witch",
+    "title": "Spooky Tune",
+    "publisher": "https://opengameart.org/content/spooky-tune",
+    "publisherFile": "https://opengameart.org/sites/default/files/spooky_tune_1.mp3",
+    "author": "tamesu",
+    "licence": "CC0-1.0",
+    "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "driveStatus": "not verified (Drive 403)",
+    "sourceBytes": 3609969,
+    "sourceSha256": "3392b2e535f01b3a93629c168e877086893e6287a4b93ff4ed8aac45722f6c61",
+    "verified": "2026-12-20",
+    "settings": "48 kHz stereo; FFmpeg 0.035s fade-in and cue-specific fade-out; linear gain toward -19 LUFS capped at -2 dBTP before encoding; Opus target 128 kbps; AAC-LC target 160 kbps faststart",
+    "start": 16.1,
+    "duration": 2.95,
+    "fadeOutStart": 2.51,
+    "gainDb": -6,
+    "bytes": {
+      "opus": 59915,
+      "m4a": 62580
+    },
+    "lufs": {
+      "opus": -19,
+      "m4a": -19.1
+    },
+    "truePeakDb": {
+      "opus": -6.3,
+      "m4a": -6.4
+    },
+    "sha256": {
+      "opus": "18ffee49b7fedeb7b18ead884dc79ac7f7984f1540b2615dd43c04f059877cc3",
+      "m4a": "ad0b7c280d09266f57e342dae9b67327d0b926079fdea638b1c6b6d9ab5e4fe0"
+    }
+  },
+  "audio/sfx/elite_warlord_engage_1": {
+    "cue": "engage",
+    "elite": "warlord",
+    "title": "Dramatic Boss Encounter",
+    "publisher": "https://opengameart.org/content/dramatic-boss-encounter",
+    "publisherFile": "https://opengameart.org/sites/default/files/Heavy%20Concept%20A%20Bass%20Master.wav",
+    "author": "cynicmusic",
+    "licence": "CC0-1.0",
+    "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "driveStatus": "not verified (Drive 403)",
+    "sourceBytes": 7045424,
+    "sourceSha256": "f0cbc3f72525df74f1de3be122e13e8c4116f109a3344df0d94aa9579b96a715",
+    "verified": "2026-12-20",
+    "settings": "48 kHz stereo; FFmpeg 0.035s fade-in and cue-specific fade-out; linear gain toward -19 LUFS capped at -2 dBTP before encoding; Opus target 128 kbps; AAC-LC target 160 kbps faststart",
+    "start": 0,
+    "duration": 2.25,
+    "fadeOutStart": 1.98,
+    "gainDb": -0.7,
+    "bytes": {
+      "opus": 38954,
+      "m4a": 46589
+    },
+    "lufs": {
+      "opus": -19,
+      "m4a": -19.1
+    },
+    "truePeakDb": {
+      "opus": -6.8,
+      "m4a": -7
+    },
+    "sha256": {
+      "opus": "e2cde7f934a135b844aeb8cc305da8610d2f4a86aff04a60c10b738873155bb9",
+      "m4a": "596377dd77691cc0d82d0afe8ac88546283bb80b5a988fc73a51f12adfdaa707"
+    }
+  },
+  "audio/sfx/elite_warlord_defeat_1": {
+    "cue": "defeat",
+    "elite": "warlord",
+    "title": "Dramatic Boss Encounter",
+    "publisher": "https://opengameart.org/content/dramatic-boss-encounter",
+    "publisherFile": "https://opengameart.org/sites/default/files/Heavy%20Concept%20A%20Bass%20Master.wav",
+    "author": "cynicmusic",
+    "licence": "CC0-1.0",
+    "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "driveStatus": "not verified (Drive 403)",
+    "sourceBytes": 7045424,
+    "sourceSha256": "f0cbc3f72525df74f1de3be122e13e8c4116f109a3344df0d94aa9579b96a715",
+    "verified": "2026-12-20",
+    "settings": "48 kHz stereo; FFmpeg 0.035s fade-in and cue-specific fade-out; linear gain toward -19 LUFS capped at -2 dBTP before encoding; Opus target 128 kbps; AAC-LC target 160 kbps faststart",
+    "start": 34.5,
+    "duration": 2.95,
+    "fadeOutStart": 2.51,
+    "gainDb": 6.9,
+    "bytes": {
+      "opus": 52824,
+      "m4a": 60430
+    },
+    "lufs": {
+      "opus": -19,
+      "m4a": -19
+    },
+    "truePeakDb": {
+      "opus": -5,
+      "m4a": -5.1
+    },
+    "sha256": {
+      "opus": "068b584338d2abd02a1f38fe5848d8498d689e173651b952b8546fde8eeeb290",
+      "m4a": "3a11c1a0f15f4a1dbc0486976fa1d6b1ed629c56cbeb372da2bfe6251f7ce45a"
+    }
   }
 }

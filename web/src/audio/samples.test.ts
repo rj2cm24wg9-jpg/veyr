@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
+import { ELITE_KINDS, eliteCue } from "./eliteAudio.ts";
 import { SFX, LOOPS, sfxFiles, loopFile, level, pickTake, type SfxId } from "./samples.ts";
 
 const pub = join(dirname(fileURLToPath(import.meta.url)), "../../public");
@@ -76,9 +77,11 @@ test("every recorded effect is played by a cue in engine/audio.ts", () => {
   // AUDIO-02 Batch 4: gather and spent pick their pool through gatherVoice() in the engine bridge
   const bridge = readFileSync(join(here, "audio02/engineBridge.ts"), "utf8");
   const elite = readFileSync(join(here, "eliteAudio.ts"), "utf8");
+  const dedicated = new Set<SfxId>(ELITE_KINDS.flatMap((kind) => (["engage", "defeat"] as const)
+    .map((type) => eliteCue({ elite: kind, type }))));
   for (const id of Object.keys(SFX) as SfxId[]) {
     const used = src.includes(`"${id}"`) || bridge.includes(`id: '${id}'`) || (id.startsWith("step_") && src.includes("`step_${surface}`"))
-      || (id.startsWith("elite_") && src.includes("eliteCue(event)") && elite.includes(`"${id}"`));
+      || (id.startsWith("elite_") && src.includes("eliteCue(event)") && (dedicated.has(id) || elite.includes(`"${id}"`)));
     assert.ok(used, `${id} is declared but no cue plays it`);
   }
 });

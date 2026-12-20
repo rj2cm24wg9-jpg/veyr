@@ -52,11 +52,11 @@ try {
   await wait(() => window.__veyr.zoneMobs("over").some((mob) => mob.k === "warlord" && mob.st === "chase"));
   await beat("elite", "engage", "warlord");
   await wait(() => window.encounterAudio.eliteUntil > 0 && window.encounterAudio.levels().rec < window.encounterAudio.vol.music);
-  await wait(() => window.encounterAudio.samples.has("elite_engage"));
+  await wait(() => window.encounterAudio.samples.has("elite_warlord_engage"));
   await wait(() => window.encounterAudio.eliteUntil === 0);
   await V("hitMob", "warlord", 10000);
   await beat("elite", "defeat", "warlord");
-  await wait(() => window.encounterAudio.samples.has("elite_defeat"));
+  await wait(() => window.encounterAudio.samples.has("elite_warlord_defeat"));
   await h.settle(6);
   const eliteBeats = await page.evaluate(() => window.encounterAudioTrace.filter(([key]) => key === "elite").map(([, event]) => event.type));
   assert.deepEqual(eliteBeats, ["engage", "defeat"]);
@@ -87,10 +87,36 @@ try {
     assert.equal(requests.filter((path) => path.endsWith(`/boss_${type}_1.opus`)).length, 1, type);
   }
   for (const type of ["engage", "defeat"]) {
-    assert.equal(requests.filter((path) => path.endsWith(`/elite_${type}_1.opus`)).length, 1, type);
+    assert.equal(requests.filter((path) => path.endsWith(`/elite_warlord_${type}_1.opus`)).length, 1, type);
   }
   console.log("ok   Cookie arena entry and rematch produced preload, tell, phase, death and one victory; all seven Opus takes fetched once");
   await page.screenshot({ path: join(out, "elite-stingers-gameplay.png") });
+
+  for (const [kind, zone] of [
+    ["horse", "castle"], ["kennelmaster", "kennel"], ["witch", "mire"],
+    ["standard_bearer", "waste"], ["grave_confessor", "waste"],
+  ]) {
+    console.log(`     loading ${kind} in ${zone}`);
+    assert.ok(await V("loadZone", zone));
+    const target = (await V("zoneMobs", zone)).find((mob) => mob.k === kind && mob.alive);
+    assert.ok(target, kind);
+    await V("teleport", target.x + 2, target.z, zone);
+    await beat("elite", "engage", kind);
+    await wait((kind) => window.encounterAudio.samples.has(`elite_${kind}_engage`), kind);
+    assert.equal((await V("hitMob", kind, 10000))?.alive, false, kind);
+    await beat("elite", "defeat", kind);
+    await wait((kind) => window.encounterAudio.samples.has(`elite_${kind}_defeat`), kind);
+    const beats = await page.evaluate((kind) => window.encounterAudioTrace
+      .filter(([key, event]) => key === "elite" && event.elite === kind)
+      .map(([, event]) => event.type), kind);
+    assert.deepEqual(beats, ["engage", "defeat"], kind);
+    for (const type of beats) {
+      assert.equal(requests.filter((path) => path.endsWith(`/elite_${kind}_${type}_1.opus`)).length, 1, `${kind} ${type}`);
+    }
+    console.log(`ok   ${kind}: one gameplay engage and defeat, both dedicated samples fetched once and decoded`);
+  }
+  assert.ok(!requests.some((path) => /\/elite_(engage|defeat)_1\.opus$/.test(path)), "dedicated fights did not fetch shared takes");
+  await page.screenshot({ path: join(out, "elite-dedicated-gameplay.png") });
   assert.deepEqual(h.errors, []);
   console.log("ok   no page or console errors; no direct Audio hook calls");
 } catch (error) {

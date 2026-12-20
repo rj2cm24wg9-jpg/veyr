@@ -33,9 +33,9 @@ test("boss cues come from phase and state edges, not steady tells or a loaded co
   assert.equal(bossTransition("cookie", state("dying"), state("dead")), undefined);
 });
 
-test("named elites select distinct takes without changing existing elite cues", () => {
+test("each elite selects dedicated takes without changing Waylay and Tollbreaker cues", () => {
   for (const type of ["engage", "defeat"] as const) {
-    assert.equal(eliteCue({ elite: "warlord", type }), `elite_${type}`);
+    for (const elite of ELITE_KINDS) assert.equal(eliteCue({ elite, type }), `elite_${elite}_${type}`);
     assert.equal(eliteCue({ elite: "waylay", type }), `elite_waylay_${type}`);
     assert.equal(eliteCue({ elite: "tollbreaker", type }), `elite_tollbreaker_${type}`);
   }
@@ -51,20 +51,40 @@ test("every elite cue has both locked delivery files and exact source provenance
   const register = file("Docs/art/ASSET_REGISTER.csv").toString().split("\n");
   const notes = file("Docs/audio/ELITE_STINGER_NOTES.md").toString().split("\n");
   const stems = (Object.keys(ELITE_SFX) as EliteSfxId[]).flatMap(sfxFiles).map((stem) => stem.slice(1));
+  const sourceHashes = new Set<string>();
   assert.deepEqual(Object.keys(lock).sort(), stems.sort());
   for (const stem of stems) {
     const row = lock[stem];
     assert.equal(row.licence, "CC0-1.0");
     assert.match(row.sourceSha256, /^[\da-f]{64}$/);
+    const perElite = ELITE_KINDS.some((elite) => row.elite === elite);
     if (row.elite) {
       assert.equal(eliteCue({ elite: row.elite, type: row.cue }), stem.replace("audio/sfx/", "").slice(0, -2));
-      assert.match(row.driveCatalogueSha256Prefix, /^[\da-f]{16}$/);
-      assert.ok(row.sourceSha256.startsWith(row.driveCatalogueSha256Prefix));
     }
-    assert.match(row.driveId, /^[\w-]+$/);
-    const prefix = "Veyrmarch Master Asset Library / ";
-    assert.ok(row.drivePath.startsWith(prefix));
-    assert.ok(notes.some((line) => line.includes(row.drivePath.slice(prefix.length)) && line.includes(row.driveId)));
+    if (perElite) {
+      assert.equal(row.driveStatus, "not verified (Drive 403)");
+      assert.equal(row.driveId, undefined);
+      assert.equal(row.drivePath, undefined);
+      assert.match(row.publisherFile, /^https:\/\/opengameart\.org\/sites\/default\/files\//);
+      assert.ok(notes.some((line) => line.includes(row.publisher) && line.includes(row.sourceSha256)));
+      assert.ok(row.sourceBytes > 0 && row.start >= 0 && row.duration > 0);
+      if (row.cue === "engage") {
+        const defeat = lock[stem.replace("_engage_", "_defeat_")];
+        assert.equal(defeat.sourceSha256, row.sourceSha256);
+        assert.ok(row.start + row.duration <= defeat.start);
+        assert.ok(!sourceHashes.has(row.sourceSha256));
+        sourceHashes.add(row.sourceSha256);
+      }
+    } else {
+      if (row.elite) {
+        assert.match(row.driveCatalogueSha256Prefix, /^[\da-f]{16}$/);
+        assert.ok(row.sourceSha256.startsWith(row.driveCatalogueSha256Prefix));
+      }
+      assert.match(row.driveId, /^[\w-]+$/);
+      const prefix = "Veyrmarch Master Asset Library / ";
+      assert.ok(row.drivePath.startsWith(prefix));
+      assert.ok(notes.some((line) => line.includes(row.drivePath.slice(prefix.length)) && line.includes(row.driveId)));
+    }
     assert.ok(credits.some((line) => line.includes(stem) && line.includes(row.author) && line.includes(row.publisher)));
     assert.ok(Math.abs(row.lufs.opus - row.lufs.m4a) <= 0.25);
     for (const ext of ["opus", "m4a"]) {
@@ -74,5 +94,10 @@ test("every elite cue has both locked delivery files and exact source provenance
       assert.equal(createHash("sha256").update(data).digest("hex"), row.sha256[ext]);
       assert.ok(register.some((line) => line.startsWith(`${path},${row.publisher},${row.licence},${row.author},`)));
     }
+  }
+  assert.equal(sourceHashes.size, ELITE_KINDS.length);
+  for (const row of Object.values(lock)) {
+    const { elite, sourceSha256 } = row as { elite?: string; sourceSha256: string };
+    if (!ELITE_KINDS.some((kind) => kind === elite)) assert.ok(!sourceHashes.has(sourceSha256));
   }
 });

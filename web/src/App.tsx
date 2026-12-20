@@ -1224,7 +1224,7 @@ function TravelMap({ api, hud }: { api: GameApi; hud: Hud }) {
                       <b>{s.name}</b>
                       <span>{s.here ? "You are here" : s.known ? "Found" : "Not found yet"}</span>
                     </div>
-                    <button className="vm-mbtn small primary" disabled={!s.known || s.here || !m.here} aria-label={`Travel to ${s.name}, ${s.zoneName}`} onClick={() => api.travel(s.id)}>
+                    <button className="vm-mbtn small primary" disabled={!s.known || s.here || !m.here} aria-label={s.here ? `${s.name}, ${s.zoneName}: you are here` : !s.known ? `${s.name}, ${s.zoneName}: not found yet` : !m.here ? `Travel to ${s.name}, ${s.zoneName}: rest at a shrine to travel` : `Travel to ${s.name}, ${s.zoneName}`} onClick={() => api.travel(s.id)}>
                       Travel
                     </button>
                   </div>

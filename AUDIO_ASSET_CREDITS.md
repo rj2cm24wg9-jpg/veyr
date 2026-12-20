@@ -103,6 +103,30 @@ Every file here is **CC0 1.0**; the licence field of each pack's OpenGameArt pag
 | Interface Sounds 1.0 (Kenney) | CC0 on the OGA page and in the pack's License.txt; credit optional. Page: https://opengameart.org/content/interface-sounds |
 | Battle Theme A; Battle Theme B for RPG; Sinister Boss Appears! (cynicmusic) | CC0 in each OpenGameArt page's License(s) field, re-read at import (text and date per track in the table above and in `tools/audio02/cc0-music.lock.json`). Pages: https://opengameart.org/content/battle-theme-a, https://opengameart.org/content/battle-theme-b-for-rpg, https://opengameart.org/content/sinister-boss-appears |
 
+## Boss encounter effects
+
+| Delivery stem (.opus, .m4a) | Original | Creator | Licence and publisher |
+| --- | --- | --- | --- |
+| `audio/sfx/boss_telegraph_1` | `magic-shield.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/boss_phase_1` | `lightning.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/boss_enrage_1` | `boss-roar.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/boss_death_1` | `body-fall.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/boss_victory_1` | Victory Fanfare (`fanfare1.mp3`) | ARoachIFoundOnMyPillow | [CC0 1.0](https://opengameart.org/content/victory-fanfare) |
+
+## Elite encounter stingers
+
+| Delivery stems | Author and recording | Publisher licence | Modifications |
+| --- | --- | --- | --- |
+| `audio/sfx/elite_engage_1`, `audio/sfx/elite_defeat_1` | Centurion_of_war, “Fear Me” | [CC0 1.0](https://opengameart.org/content/fear-me) | Two short excerpts, fades, loudness normalization, Opus and AAC delivery. |
+| `audio/sfx/elite_waylay_engage_1`, `audio/sfx/elite_waylay_defeat_1` | yd, “Menace” | [CC0 1.0](https://opengameart.org/content/menace) | Two short excerpts, fades, gain adjustment, Opus and AAC delivery. |
+| `audio/sfx/elite_tollbreaker_engage_1`, `audio/sfx/elite_tollbreaker_defeat_1`, `audio/sfx/elite_tollbreaker_phase_1`, `audio/sfx/elite_tollbreaker_enrage_1` | Spring Spring, “Great Boss” | [CC0 1.0](https://opengameart.org/content/great-boss) | Four short excerpts, fades, gain adjustment, Opus and AAC delivery. |
+| `audio/sfx/elite_kennelmaster_engage_1`, `audio/sfx/elite_kennelmaster_defeat_1` | Lisboa, “Boss Fight” | [CC0 1.0](https://opengameart.org/content/boss-fight-0) | Excerpts at 0–2.25s and 125.8s (2.95s); fades and gain matching. [Source and delivery hashes](tools/audio02/elite-stingers.lock.json). Drive: not verified (Drive 403). |
+| `audio/sfx/elite_horse_engage_1`, `audio/sfx/elite_horse_defeat_1` | Aureolus_Omicron, “Spooky Waltz (4 Music Box Tracks)” | [CC0 1.0](https://opengameart.org/content/4-music-box-tracks) | Excerpts at 0–2.25s and 10.65s (2.95s); fades and gain matching. [Source and delivery hashes](tools/audio02/elite-stingers.lock.json). Drive: not verified (Drive 403). |
+| `audio/sfx/elite_standard_bearer_engage_1`, `audio/sfx/elite_standard_bearer_defeat_1` | Spring Spring, “War Theme (version 2)” | [CC0 1.0](https://opengameart.org/content/war-theme) | Excerpts at 0–2.25s and 23s (2.95s); fades and gain matching. [Source and delivery hashes](tools/audio02/elite-stingers.lock.json). Drive: not verified (Drive 403). |
+| `audio/sfx/elite_grave_confessor_engage_1`, `audio/sfx/elite_grave_confessor_defeat_1` | qubodup and yd, “Dark Shrine Loop” | [CC0 1.0](https://opengameart.org/content/dark-shrine-loop) | Excerpts at 0–2.25s and 14.1s (2.95s); fades and gain matching. [Source and delivery hashes](tools/audio02/elite-stingers.lock.json). Drive: not verified (Drive 403). |
+| `audio/sfx/elite_witch_engage_1`, `audio/sfx/elite_witch_defeat_1` | tamesu, “Spooky Tune” | [CC0 1.0](https://opengameart.org/content/spooky-tune) | Excerpts at 0–2.25s and 16.1s (2.95s); fades and gain matching. [Source and delivery hashes](tools/audio02/elite-stingers.lock.json). Drive: not verified (Drive 403). |
+| `audio/sfx/elite_warlord_engage_1`, `audio/sfx/elite_warlord_defeat_1` | cynicmusic, “Dramatic Boss Encounter” | [CC0 1.0](https://opengameart.org/content/dramatic-boss-encounter) | Excerpts at 0–2.25s and 34.5s (2.95s); fades and gain matching. [Source and delivery hashes](tools/audio02/elite-stingers.lock.json). Drive: not verified (Drive 403). |
+
 ## Sources considered and not used in this batch
 
 | Source | Why not |

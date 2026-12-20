@@ -1517,14 +1517,14 @@ function Talk({ api, hud }: { api: GameApi; hud: Hud }) {
   const done = shown >= t.text.length;
   return (
     <div className="vm-talk-wrap" onPointerDown={() => (done ? api.press("talk") : setShown(t.text.length))}>
-      <div className="vm-talk" onPointerDown={(e) => e.stopPropagation()} onClick={() => (done ? api.press("talk") : setShown(t.text.length))}>
+      <div className="vm-talk" role="dialog" aria-label={t.name ? `Talking with ${t.name}` : "Conversation"} onPointerDown={(e) => e.stopPropagation()} onClick={() => (done ? api.press("talk") : setShown(t.text.length))}>
         {t.name && (
           <div className="vm-talk-name">
             {t.name}
             {t.role && <small>{t.role}</small>}
           </div>
         )}
-        <p>{t.text.slice(0, shown)}</p>
+        <p aria-label={t.text}><span aria-hidden="true">{t.text.slice(0, shown)}</span></p>
         {t.shop && done && !t.more && (
           <div className="vm-trades" onClick={(e) => e.stopPropagation()}>
             <button className="vm-mbtn small primary" aria-label={t.name ? `Trade with ${t.name}` : "Trade"} onClick={() => api.openShop(t.shop!)}>

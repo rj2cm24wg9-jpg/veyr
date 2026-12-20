@@ -48,6 +48,9 @@ for (const [width, height, touch] of [[1280, 720, false], [844, 390, true]]) {
       assert.fail(`could not stage phase at ${fraction}: ${JSON.stringify(await boss())}`);
     };
     await during("tell", 1, true, 0, "1H_Melee_Attack_Slice_Diagonal");
+    const offsets = await h.page.locator(".vm-boss-bar .pip").evaluateAll((pips) => pips.map((pip) => pip.style.left));
+    assert.deepEqual(offsets, ["62%", "28%"], `${tag}: Grave King HUD marker offsets`);
+    console.log(`ok ${tag}: HUD markers at ${offsets.join(" and ")}`);
     await capture("cleave-tell");
     await lowerTo(0.55);
     await during("rite", 2, true, 0, "Spellcast_Raise");

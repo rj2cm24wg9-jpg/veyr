@@ -8,6 +8,7 @@ import { LOAD_LIMIT } from "./game/rules";
 import { RANK_NAMES } from "./game/data/marks";
 import { Controls } from "./ui/Controls";
 import { Bindings } from "./ui/Bindings";
+import { BossPhaseMarkers } from "./ui/BossPhaseMarkers";
 import { HUD_TEXT_LABEL, HUD_TEXT_SIZES, hudText, setHudText, type HudTextSize } from "./ui/hudText";
 import { CraftGlyph, Portrait, QuestTracker } from "./ui/HudParts";
 import { clockLabel } from "./ui/hudClock";
@@ -703,8 +704,7 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
             <div className="vm-boss-name">{hud.boss.name}</div>
             <div className="vm-boss-bar">
               <i style={{ width: `${(hud.boss.hp / hud.boss.max) * 100}%` }} />
-              <span className="pip" style={{ left: "66%" }} />
-              <span className="pip" style={{ left: "33%" }} />
+              <BossPhaseMarkers id={hud.boss.id} />
             </div>
             <div className="vm-boss-phase">{hud.boss.phaseName}</div>
           </div>

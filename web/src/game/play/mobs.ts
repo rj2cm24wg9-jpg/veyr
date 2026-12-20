@@ -28,6 +28,7 @@ import { HABITATS, PROFILES, WILD_LIMITS, cadence, isWild, type Species } from "
 import { bolt, danger, fight, isCalm, makeBrain, readWildSnap, settle, sightIn, think, wildSnap, type Brain, type Senses, type Threat } from "../systems/wildlife/brain";
 import { place, respawnDelay, unseen, type Ground } from "../systems/wildlife/habitat";
 import { HARVEST } from "../systems/wildlife/species";
+import { brokeStillness, STILLWAKE } from "./stillwake";
 
 /**
  * Enemies. Every attack has a tell (a pose, a ground shape and a sound), an active window,
@@ -350,6 +351,16 @@ export const MOBS: Record<MobKind, Cfg> = {
       A({ name: "absolution", range: 13, min: 3, tell: 1.0, active: 0.35, recover: 1.0, shape: 0, size: 3.6, dmg: 46, lunge: 0, knock: 2.2, tellPose: "cast", hitPose: "cast", ground: true, target: true, color: 0xd8f0ff, cooldown: 2.6 }),
     ],
   },
+};
+
+const LISTEN = A({
+  name: "listen", range: STILLWAKE.listen.range, tell: STILLWAKE.listen.tell,
+  size: STILLWAKE.listen.range, dmg: STILLWAKE.listen.damage, shape: 0, color: STILLWAKE.listen.color,
+  recover: STILLWAKE.listen.recover, knock: 0, cooldown: 2.2, tellPose: "cast", hitPose: "cast",
+});
+
+export const STILLWAKE_MOB: Cfg = {
+  ...MOBS.zombie, hp: STILLWAKE.hp, attacks: [LISTEN, MOBS.zombie.attacks[0]],
 };
 
 /** A procedural body with no skeleton (the mouse, the rabbit), wrapped as a rig. */
@@ -982,6 +993,7 @@ export class Mob {
   target: PlayerState | null = null;
   private retargetT = 0;
   private hitSet = new Set<PlayerState>();
+  private listening: { target: PlayerState; x: number; z: number; moved: boolean } | null = null;
   /** players who struck this foe (hounds forget a Hound Bell wearer's peace once struck) */
   private struck = new Set<PlayerState>();
   /** true on clients that do not run the world: positions and states come from snapshots */
@@ -998,9 +1010,9 @@ export class Mob {
     return this.heard ? this.env.audio : SILENT;
   }
 
-  constructor(public kind: MobKind, public homeX: number, public homeZ: number, public zone: ZoneId, private env: Env, public respawns = true) {
+  constructor(public kind: MobKind, public homeX: number, public homeZ: number, public zone: ZoneId, private env: Env, public respawns = true, cfg = MOBS[kind]) {
     PACK.add(this);
-    this.cfg = MOBS[kind];
+    this.cfg = cfg;
     this.ai = profileOf(kind);
     this.poise = poiseFor(kind);
     const made = makeRig(kind, this.id);
@@ -1025,7 +1037,7 @@ export class Mob {
     env.parent(zone).add(this.rig.group);
     this.y = env.groundAt(this.x, this.z);
     this.rig.group.position.set(this.x, this.y, this.z);
-    const worn = MODELS[kind];
+    const worn = cfg === STILLWAKE_MOB ? undefined : MODELS[kind];
     if (worn) {
       const url = tierModelUrl(worn.urls[this.id % worn.urls.length]);
       if (worn.gob) {
@@ -1888,6 +1900,12 @@ export class Mob {
           this.aimX = p.x;
           this.aimZ = p.z;
           this.decal = env.decals.get();
+          this.listening = null;
+          if (atk === LISTEN) {
+            this.listening = { target: p, x: p.x, z: p.z, moved: false };
+            env.floater("Hold still", this.x, this.y + cfg.height + 0.6, this.z, "info");
+            this.sfx.charge();
+          }
           if (cfg.family === "hound" || (this.kind === "croc" && atk.name === "bite")) this.sfx.growl();
           if (this.kind === "horse" && atk.name === "charge") this.sfx.charge();
           if ((this.kind === "boar" && atk.name === "charge") || (this.kind === "kennelmaster" && atk.name === "slam")) this.sfx.charge();
@@ -1935,6 +1953,11 @@ export class Mob {
       }
       case "tell": {
         const atk = this.atk!;
+        const listening = atk === LISTEN ? this.listening : null;
+        if (listening) {
+          const q = listening.target;
+          listening.moved = brokeStillness(listening.moved, q.x - listening.x, q.z - listening.z);
+        }
         const k = 1 - Math.max(0, this.t) / atk.tell;
         if (k < (atk.target ? 0.3 : 0.7)) {
           face(p.x, p.z, 5);
@@ -1961,6 +1984,14 @@ export class Mob {
           env.decals.release(this.decal);
           this.decal = null;
           this.sfx.swing(atk.dmg > 14);
+          if (listening) {
+            const q = listening.target;
+            this.listening = null;
+            this.hitDone = true;
+            if (listening.moved && !q.dead && q.zone === this.zone && this.distTo(q.x, q.z) <= atk.range) {
+              env.hurt(q, atk.dmg, this.x, this.z, { source: this, src: this.key });
+            }
+          }
         }
         break;
       }

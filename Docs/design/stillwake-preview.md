@@ -19,3 +19,14 @@ In Single Player, `?stillwake=1` changes only `wz1`, an existing zombie in the D
 `waste` is the only remaining zone after excluding the six prior B1 zones and the zones listed in `BOSSES`. Stillwake is separate from Ashglass’s Lost Survey beams and Bone Gate Watch’s northern knight pair. Checked Rindhook (`d1f9fea`, Burger Land cleaver), Kennel Widow (`480f5f6`, bite/sweep), Citadel Necromancer (`7c449b4`, soulfire phase), and Lanternvein Deep Wolf (`5f76314`, cave snap).
 
 Drive was searched first for Brute GLBs. The preview instead uses the repository’s existing code-built zombie rig and animations; no asset added, no licence asserted for a third-party file, no Blender processing, and no spend. No spawn, seed, migration, shared authority, or save changes.
+
+## Verification
+
+Playwright (`web/scripts/stillwake-check.mjs`) loaded the same solo fixture on both builds. On the preview it isolated Stillwake, verified that remaining still inside the tell avoids damage, then moved out and back within the warning to verify one damage event. Normal attack inputs defeated Stillwake and paid XP. Both viewports reported no browser errors.
+
+| HEADLESS Low approach | Main draws / triangles | Preview draws / triangles |
+| --- | ---: | ---: |
+| Desktop 1280×720 | 50 / 204,397 | 50 / 205,839 |
+| Touch portrait 390×844 | 48 / 188,526 | 50 / 190,220 |
+
+These are render counts, not physical-phone timings. Live signed-in sync was not checked. The captured warning shows the cyan range decal and procedural rig on both viewports; the portrait rotation notice remains visible.

@@ -8,6 +8,7 @@ import { ADV, ADV_ANIMS, ModelActor, loadModel, modelReady, type ModelTemplate }
 import { lowTier, tierModelUrl } from "../engine/lowTier";
 import { mergeSkinnedParts } from "../engine/partmerge";
 import { MOB_LOOT } from "../content";
+import { SILTBOUND } from "./siltbound";
 import { SILENT, type Env, type PlayerState } from "./env";
 import type { ZoneId } from "../data/zones";
 import { weaponModel } from "./weapons";
@@ -60,6 +61,7 @@ type Attack = {
   ground?: boolean;
   /** centred on the spot the foe aimed at (locked early in the tell), not on the foe */
   target?: boolean;
+  centered?: boolean;
   /** not used closer than this */
   min?: number;
   /** struck by touching the foe's body while it lunges (pounces, charges) */
@@ -69,6 +71,7 @@ type Attack = {
 };
 
 type Cfg = {
+  name?: string;
   hp: number;
   speed: number;
   run: number;
@@ -821,6 +824,16 @@ function mayCry(kind: string, now: number): boolean {
   return true;
 }
 
+export const SILTBOUND_MOB: Cfg = {
+  ...MOBS.drowned,
+  name: SILTBOUND.name,
+  hp: SILTBOUND.hp,
+  attacks: [
+    A({ name: "silt ring", ...SILTBOUND.ring, shape: 0, centered: true, ground: true, active: 0.3, knock: 2.4, tellPose: "charge", hitPose: "heavy", cooldown: 2.3 }),
+    MOBS.drowned.attacks[0],
+  ],
+};
+
 export const MOB_STATES = ["idle", "chase", "tell", "active", "recover", "stagger", "flee", "dead", "return"] as const;
 /** Network order of kinds: append only, never reorder (snapshots send the index). */
 export const MOB_KINDS: MobKind[] = [
@@ -998,9 +1011,9 @@ export class Mob {
     return this.heard ? this.env.audio : SILENT;
   }
 
-  constructor(public kind: MobKind, public homeX: number, public homeZ: number, public zone: ZoneId, private env: Env, public respawns = true) {
+  constructor(public kind: MobKind, public homeX: number, public homeZ: number, public zone: ZoneId, private env: Env, public respawns = true, cfg = MOBS[kind]) {
     PACK.add(this);
-    this.cfg = MOBS[kind];
+    this.cfg = cfg;
     this.ai = profileOf(kind);
     this.poise = poiseFor(kind);
     const made = makeRig(kind, this.id);
@@ -1433,7 +1446,7 @@ export class Mob {
   /** Where an attack is centred: an aimed spot, a step ahead (ground blows) or the foe itself. */
   private origin(atk: Attack): [number, number] {
     if (atk.target) return [this.aimX, this.aimZ];
-    if (atk.ground) return [this.x + Math.sin(this.yaw) * 1.4, this.z + Math.cos(this.yaw) * 1.4];
+    if (atk.ground && !atk.centered) return [this.x + Math.sin(this.yaw) * 1.4, this.z + Math.cos(this.yaw) * 1.4];
     return [this.x, this.z];
   }
 
@@ -1817,7 +1830,7 @@ export class Mob {
             else if (this.kind === "soldier" || this.kind === "mouse") this.sfx.wind();
             else if (cfg.cry === "bell") this.sfx.bell(0.14, 196);
             else if (cfg.cry) this.sfx[cfg.cry]();
-            env.floater("!", this.x, this.y + cfg.height + 0.6, this.z, "info");
+            env.floater(cfg.name ?? "!", this.x, this.y + cfg.height + 0.6, this.z, "info");
             this.rally();
           }
         }

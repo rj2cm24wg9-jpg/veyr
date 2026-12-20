@@ -1590,7 +1590,7 @@ function DeathScreen({ api, hud }: { api: GameApi; hud: Hud }) {
             <div className="vm-dead-mark">
               <div className="vm-dead-mark-head">
                 <span>Much-Buried{buriedRank ? ` ${buriedRank}` : ""}</span>
-                <em>{d.buried.rank >= 3 ? `${d.falls} falls` : `${d.buried.have} / ${d.buried.need}`}</em>
+                <em>{d.buried.rank >= 3 ? countLabel(d.falls, "fall") : `${d.buried.have} / ${d.buried.need}`}</em>
               </div>
               <div className="vm-mark-bar" aria-hidden="true">
                 <i style={{ width: `${buriedPct}%` }} />
@@ -1651,11 +1651,11 @@ function Ending({ api, hud }: { api: GameApi; hud: Hud }) {
           </div>
           <div>
             <b>{hud.stats.kills}</b>
-            <span>foes</span>
+            <span>{hud.stats.kills === 1 ? "foe" : "foes"}</span>
           </div>
           <div>
             <b>{hud.stats.deaths}</b>
-            <span>falls</span>
+            <span>{hud.stats.deaths === 1 ? "fall" : "falls"}</span>
           </div>
         </div>
         <p className="vm-sub">

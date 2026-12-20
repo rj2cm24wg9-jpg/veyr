@@ -2,6 +2,12 @@
 
 **Snapshot:** `cb866a3fe6b39af73717a909012827a72ee5b993` (`origin/main`), 20 December 2026. **Scope:** checked-in definitions and references, not deployed data, migration state, real saves, or gameplay balance. This audit changes no IDs, stats, recipes, gates, assets, or save formats.
 
+## Assets and Drive
+
+This documentation-only audit did not create or use any assets, including models, textures, icons, or audio. On 20 December 2026, unauthenticated requests from this environment to the [Master Asset Library vault](https://drive.google.com/drive/folders/1qHk95WAQQpxIRU10U34tHECygbMZhzpe), [folder 18 — Ready](https://drive.google.com/drive/folders/1TvWlJyZGfxyC13mCFuLyz2vD_3sAPLsk), and [Meshy stuff](https://drive.google.com/drive/folders/1urlWF-UcIq6prLWEuNBs_ObmN4eL73vB) all returned HTTP 302 to Google sign-in. The vault's `START_HERE_FOR_CLAUDE.md` and master catalogue were not consulted; no files were needed for this audit.
+
+Before creating assets for any proposed tier, start with the vault's onboarding file and catalogue, search Ready and Meshy stuff for suitable existing assets, and verify the licence per file. Meshy files are CC BY 4.0 and require attribution, not CC0. Quaternius is generally QAL v1.0; the verified CC0 exception is the Medieval Weapons pack. Record exact Drive file links and licence/attribution in branch notes; return findings and new assets to the private vault without sharing them publicly.
+
 ## Approved facts vs proposals
 
 - **Approved direction:** 15 equipment tiers; 50+ mineable ores, 60+ armour sets, 250+ weapons, 60+ tools, and 2,000+ obtainable items. Preserve existing IDs, saves, and story progression. Main bosses follow a strict order; Stevie is permanently last (boss 15), with exclusive rewards only after his defeat. No reward needed to defeat the boss that grants it.

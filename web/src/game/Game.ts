@@ -80,6 +80,8 @@ import "./world/zones/index";
 import type { Cookie } from "./play/boss";
 import { BOSS_FACTORIES, type Boss, type BossEnv, type Hazard } from "./play/bossapi";
 import "./play/bosses/index";
+import type { EliteCloverjackEncounter } from "./play/bosses/eliteCloverjackEncounter";
+import { CLOVERJACK, cloverjackPreviewAllowed } from "./play/bosses/eliteCloverjackProposal";
 import type { Env, HurtOpts, PlayerState } from "./play/env";
 import { MOBS, Mob, type MobKind, type MobSnap } from "./play/mobs";
 import { NPCS, Npc, VOSS_NPCS, npcQuality, type NpcDef } from "./play/npcs";
@@ -415,6 +417,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   // ?freeze=1 holds game time, wall-clock shader time and ambient particles still once in play (Docs/perf/README.md §3)
   const QS = new URLSearchParams(location.search);
   const BENCH = QS.get("bench") === "1";
+  const CLOVERJACK_PREVIEW = cloverjackPreviewAllowed(location.hostname, QS);
   const homeTravelEnabled = localStorage.getItem("veyrmarch.ff.homeTravel") === "1";
   const FREEZE = QS.get("freeze") === "1";
   if (BENCH && /^(low|medium|high)$/.test(QS.get("tier") ?? "")) quality = QS.get("tier") as Quality;
@@ -654,6 +657,17 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let world: Overworld | null = null;
   let dun: Dungeon | null = null;
   let cookie: Cookie | null = null;
+  let cloverjackPreview: EliteCloverjackEncounter | null = null;
+  let cloverjackRequest = 0;
+  const cloverjackArena = CLOVERJACK.arena;
+  const cloverjackX = ZONES[cloverjackArena.zone].ox + cloverjackArena.x;
+  const inCloverjackArena = () => P.zone === cloverjackArena.zone
+    && Math.hypot(P.x - cloverjackX, P.z - cloverjackArena.z) <= cloverjackArena.radius;
+  function clearCloverjack() {
+    cloverjackRequest++;
+    cloverjackPreview?.dispose();
+    cloverjackPreview = null;
+  }
   /** every boss built so far (one per zone at most), by id */
   const bosses = new Map<string, Boss>();
   /** bosses whose fall this session already handled (the world flag can arrive first) */
@@ -4049,6 +4063,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   /** Shows one zone, hides the rest, and tells the room (each zone has its own runner). */
   function setZone(z: ZoneId) {
+    if (CLOVERJACK_PREVIEW && z !== P.zone) clearCloverjack();
     dismount();
     P.zone = z;
     lastZonePresent.set(z, simNow());
@@ -4375,7 +4390,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
     P.stam = Math.max(0, P.stam - spend);
     P.stamT = 0.7;
-    softLock();
+    if (cloverjackPreview?.active && inCloverjackArena() && w.family !== "bow") {
+      if (view.first) P.yaw = camYaw;
+    } else softLock();
     // CB-09: with veyrmarch.ff.cb09 on, daggers use their own quicker moveset
     const dagger = w.family === "dagger" && ff("cb09");
     if (heavy) {
@@ -4428,6 +4445,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function resolveSwing() {
     const w = mainWeapon();
     const heavy = P.action === "heavy";
+    if (cloverjackPreview?.active && inCloverjackArena() && w.family !== "bow") {
+      cloverjackPreview.swing(P, w.range, heavy);
+      return;
+    }
     const swingSlot = heavy ? "heavy" : (P.action as "light1" | "light2" | "light3");
     const msDef = ff("movesets") ? attackOf(w.family, swingSlot) : undefined;
     const dgDef = w.family === "dagger" && ff("cb09") ? (heavy ? DAGGER.heavy : DAGGER.light[Math.max(0, Math.min(2, Number(P.action.slice(5)) - 1))]) : undefined;
@@ -6365,6 +6386,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
     }
     if (rematch && (P.dead || P.zone !== BOSSES[rematch].zone)) endRematch(false);
+    if (cloverjackPreview) {
+      if (P.dead || !inCloverjackArena()) clearCloverjack();
+      else if (mode === "play") cloverjackPreview.update(dt, P);
+    }
     // arena
     // the boss of this zone: whoever stands in its arena wakes it; only the zone's runner decides
     const zb = zoneBoss();
@@ -8461,6 +8486,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   function leaveOnline() {
+    if (CLOVERJACK_PREVIEW) clearCloverjack();
     homestead = emptyHomestead();
     homeReady = building = removing = homeBusy = false;
     chestKey = null;
@@ -9020,6 +9046,28 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   // test hooks for the browser harness (not used by the game)
   window.__veyr = {
+    ...(CLOVERJACK_PREVIEW ? {
+      spawnCloverjackProposal: async (party = 1) => {
+        const realm = online;
+        const eligible = () => !disposed && realm === online && realm?.realm.solo && mode === "play" && !P.dead && inCloverjackArena();
+        if (!eligible() || !Number.isInteger(party) || party < 1 || party > 4 || blockedAt(cloverjackX, cloverjackArena.z)) return false;
+        clearCloverjack();
+        const request = cloverjackRequest;
+        const { EliteCloverjackEncounter, loadCloverjackActor } = await import("./play/bosses/eliteCloverjackEncounter");
+        if (!eligible() || request !== cloverjackRequest) return false;
+        const actor = await loadCloverjackActor();
+        if (!eligible() || request !== cloverjackRequest) {
+          actor.dispose();
+          return false;
+        }
+        cloverjackPreview = new EliteCloverjackEncounter(actor, zoneRoot(cloverjackArena.zone), cloverjackX, groundAt, say, party);
+        return true;
+      },
+      cloverjackState: () => cloverjackPreview?.inspect() ?? null,
+      strikeCloverjackProposal: (damage: number) => cloverjackPreview && mode === "play" && !P.dead && inCloverjackArena()
+        ? cloverjackPreview.hit(damage) : false,
+      clearCloverjackProposal: clearCloverjack,
+    } : {}),
     /** test hooks: fix the gameplay random stream, and read back every player strike since load */
     seed: (n: number | null) => seedRng(n),
     /** WEATHER-01: "live" = the world's own changing sky, "zone" = each zone's fixed air (scripted runs), or hold one sky */

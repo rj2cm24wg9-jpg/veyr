@@ -8,6 +8,7 @@ import { ADV, ADV_ANIMS, ModelActor, loadModel, modelReady, type ModelTemplate }
 import { lowTier, tierModelUrl } from "../engine/lowTier";
 import { mergeSkinnedParts } from "../engine/partmerge";
 import { MOB_LOOT } from "../content";
+import { KENNEL_ECHO, echoBeat } from "./kennelEcho";
 import { SILENT, type Env, type PlayerState } from "./env";
 import type { ZoneId } from "../data/zones";
 import { weaponModel } from "./weapons";
@@ -66,9 +67,12 @@ type Attack = {
   body?: boolean;
   /** tell colour on the ground */
   color?: number;
+  echo?: { pulse: number; gap: number };
 };
 
 type Cfg = {
+  name?: string;
+  procedural?: boolean;
   hp: number;
   speed: number;
   run: number;
@@ -821,6 +825,17 @@ function mayCry(kind: string, now: number): boolean {
   return true;
 }
 
+export const KENNEL_ECHO_MOB: Cfg = {
+  ...MOBS.kennel_hound,
+  name: KENNEL_ECHO.name,
+  hp: KENNEL_ECHO.hp,
+  procedural: true,
+  attacks: [
+    A({ name: "echo bark", ...KENNEL_ECHO.bark, shape: 2, tellPose: "crouch", hitPose: "howl", cooldown: 2.1 }),
+    MOBS.kennel_hound.attacks[1],
+  ],
+};
+
 export const MOB_STATES = ["idle", "chase", "tell", "active", "recover", "stagger", "flee", "dead", "return"] as const;
 /** Network order of kinds: append only, never reorder (snapshots send the index). */
 export const MOB_KINDS: MobKind[] = [
@@ -998,9 +1013,9 @@ export class Mob {
     return this.heard ? this.env.audio : SILENT;
   }
 
-  constructor(public kind: MobKind, public homeX: number, public homeZ: number, public zone: ZoneId, private env: Env, public respawns = true) {
+  constructor(public kind: MobKind, public homeX: number, public homeZ: number, public zone: ZoneId, private env: Env, public respawns = true, cfg = MOBS[kind]) {
     PACK.add(this);
-    this.cfg = MOBS[kind];
+    this.cfg = cfg;
     this.ai = profileOf(kind);
     this.poise = poiseFor(kind);
     const made = makeRig(kind, this.id);
@@ -1025,7 +1040,7 @@ export class Mob {
     env.parent(zone).add(this.rig.group);
     this.y = env.groundAt(this.x, this.z);
     this.rig.group.position.set(this.x, this.y, this.z);
-    const worn = MODELS[kind];
+    const worn = cfg.procedural ? undefined : MODELS[kind];
     if (worn) {
       const url = tierModelUrl(worn.urls[this.id % worn.urls.length]);
       if (worn.gob) {
@@ -1442,6 +1457,11 @@ export class Mob {
     const dx = px - ox;
     const dz = pz - oz;
     const dd = Math.hypot(dx, dz);
+    if (atk.echo) {
+      const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
+      const along = dx * fx + dz * fz;
+      return along >= 0 && along <= atk.size && Math.abs(dx * fz - dz * fx) <= (atk.width ?? 0.8);
+    }
     if (atk.shape === 0) return dd < atk.size + 0.3;
     if (atk.shape === 1) {
       const ang = Math.abs(Math.atan2(Math.sin(Math.atan2(dx, dz) - this.yaw), Math.cos(Math.atan2(dx, dz) - this.yaw)));
@@ -1817,7 +1837,7 @@ export class Mob {
             else if (this.kind === "soldier" || this.kind === "mouse") this.sfx.wind();
             else if (cfg.cry === "bell") this.sfx.bell(0.14, 196);
             else if (cfg.cry) this.sfx[cfg.cry]();
-            env.floater("!", this.x, this.y + cfg.height + 0.6, this.z, "info");
+            env.floater(cfg.name ?? "!", this.x, this.y + cfg.height + 0.6, this.z, "info");
             this.rally();
           }
         }
@@ -1958,8 +1978,10 @@ export class Mob {
         if (this.t <= 0) {
           this.state = "active";
           this.t = atk.active;
-          env.decals.release(this.decal);
-          this.decal = null;
+          if (!atk.echo) {
+            env.decals.release(this.decal);
+            this.decal = null;
+          }
           this.sfx.swing(atk.dmg > 14);
         }
         break;
@@ -1975,14 +1997,24 @@ export class Mob {
           this.kx *= lim / kl;
           this.kz *= lim / kl;
         }
-        if (!this.hitDone) {
+        const beat = atk.echo ? echoBeat(atk.active - this.t, atk.echo) : null;
+        if (atk.echo && beat === "gap") {
+          this.hitDone = false;
+          this.hitSet.clear();
+        }
+        if (atk.echo && this.decal) {
+          const [cx, cz] = this.origin(atk);
+          const progress = beat === "gap" ? (atk.active - this.t - atk.echo.pulse) / atk.echo.gap : 1;
+          this.decal.show(2, cx, env.groundAt(cx, cz), cz, this.yaw, atk.size, progress, { w: atk.width, color: beat === "gap" ? atk.color : KENNEL_ECHO.pulseColor });
+        }
+        if (!this.hitDone && beat !== "gap" && beat !== "done") {
           const [ox, oz] = this.origin(atk);
           // each player is struck at most once per attack
           for (const q of env.players()) {
             if (q.dead || q.zone !== this.zone || this.hitSet.has(q) || this.ignores(q)) continue;
             if (!this.inAttack(atk, ox, oz, q.x, q.z)) continue;
             this.hitSet.add(q);
-            env.hurt(q, atk.dmg, this.x, this.z, { knock: atk.knock, source: this, parryable: true, src: this.key });
+            env.hurt(q, atk.dmg, this.x, this.z, { knock: atk.knock, source: this, parryable: !atk.echo, src: this.key });
             if (!atk.ground && q === p) this.hitDone = true;
           }
           if (atk.ground && this.t < atk.active * 0.5 && !this.hitDone) {
@@ -1994,6 +2026,10 @@ export class Mob {
           }
         }
         if (this.t <= 0) {
+          if (this.decal) {
+            env.decals.release(this.decal);
+            this.decal = null;
+          }
           this.state = "recover";
           this.t = atk.recover;
           this.cd = atk.cooldown + rng() * 0.6;

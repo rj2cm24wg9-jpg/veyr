@@ -21,3 +21,16 @@ Burrlock (`1d86d74`) uses a tether broken behind cover; Tollbreaker (`ab48725`) 
 ## Art
 
 Drive searched first. The [existing Husky source candidate](https://drive.google.com/file/d/1bsrLOqgOuopARlIOl6fHDe5dD5QtPsxq/view) lacks a verified per-file publisher grant, so this variant does not load it or use the register's licence label. It uses the repository's existing code-built, code-animated hound rig. No imported file, no Blender processing, and no spend.
+
+## Verification
+
+Desktop and touch portrait Playwright: safe sidestep, harmless gap, second pulse, one hit in that pulse, stationary recovery punish, defeat with normal attacks, existing XP reward, and `browser errors: []`. Used a solo save fixture, test-equipped sword, scripted positioning, and a debug kill to isolate the second hound. That neighboring hound kept its original 85 HP before isolation.
+
+Matched HEADLESS Low approach, median of five whole-frame samples:
+
+| View | Main draws / triangles | Preview draws / triangles |
+| --- | ---: | ---: |
+| Desktop 1280×720 | 97 / 76,003 | 94 / 76,577 |
+| Touch 390×844 | 83 / 74,599 | 80 / 75,173 |
+
+Typecheck exit 0; tests 1927 passed, 0 failed, 0 skipped; production build and bundle passed; 412 of 412 assets registered with 0 failures; regenerated seed and server tree unchanged. Headless counts do not verify real-phone timing. Live signed-in sync was not tested.

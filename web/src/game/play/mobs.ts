@@ -28,6 +28,7 @@ import { HABITATS, PROFILES, WILD_LIMITS, cadence, isWild, type Species } from "
 import { bolt, danger, fight, isCalm, makeBrain, readWildSnap, settle, sightIn, think, wildSnap, type Brain, type Senses, type Threat } from "../systems/wildlife/brain";
 import { place, respawnDelay, unseen, type Ground } from "../systems/wildlife/habitat";
 import { HARVEST } from "../systems/wildlife/species";
+import { CITADEL_NECROMANCER_PROPOSAL, selectCitadelNecromancerAttack } from "./citadelNecromancerRules";
 
 /**
  * Enemies. Every attack has a tell (a pose, a ground shape and a sound), an active window,
@@ -109,6 +110,9 @@ const QUADS: ReadonlySet<MobKind> = new Set<MobKind>(["wolf", "deer", "hound", "
 const A = (o: Partial<Attack> & Pick<Attack, "name" | "range" | "tell" | "dmg">): Attack => ({
   active: 0.25, recover: 0.6, shape: 1, size: 2.4, half: 0.6, lunge: 0, knock: 1.2, cooldown: 1.2, tellPose: "windup", hitPose: "light1", ...o,
 });
+
+const necromancerSoulfire = A({ name: "soulfire", range: 12, min: 3, tell: 0.85, active: 0.3, recover: 0.8, shape: 0, size: 2.8, dmg: 36, lunge: 0, knock: 1.8, tellPose: "cast", hitPose: "cast", ground: true, target: true, color: 0x6aff9a, cooldown: 2.2 });
+const citadelNecromancerPhaseTwoSoulfire = { ...necromancerSoulfire, ...CITADEL_NECROMANCER_PROPOSAL.soulfire };
 
 export const MOBS: Record<MobKind, Cfg> = {
   wolf: {
@@ -323,7 +327,8 @@ export const MOBS: Record<MobKind, Cfg> = {
     loot: MOB_LOOT.necromancer,
     attacks: [
       A({ name: "claw", range: 1.9, tell: 0.45, active: 0.2, recover: 0.6, shape: 1, size: 2.2, half: 0.7, dmg: 26, lunge: 2, tellPose: "windup", hitPose: "light2", cooldown: 1.2 }),
-      A({ name: "soulfire", range: 12, min: 3, tell: 0.85, active: 0.3, recover: 0.8, shape: 0, size: 2.8, dmg: 36, lunge: 0, knock: 1.8, tellPose: "cast", hitPose: "cast", ground: true, target: true, color: 0x6aff9a, cooldown: 2.2 }),
+      necromancerSoulfire,
+      citadelNecromancerPhaseTwoSoulfire,
     ],
   },
   undead_knight: {
@@ -1868,8 +1873,9 @@ export class Mob {
           env.floater("…", this.x, this.y + cfg.height + 0.6, this.z, "info");
           break;
         }
-        const eligible = cfg.attacks.filter((a) => d <= a.range && d >= (a.min ?? 0) && (this.kind !== "horse" || a.name !== "charge" || d > 4));
+        const eligible = cfg.attacks.filter((a) => a !== citadelNecromancerPhaseTwoSoulfire && d <= a.range && d >= (a.min ?? 0) && (this.kind !== "horse" || a.name !== "charge" || d > 4));
         let atk: Attack | null = pickAttack(eligible, !!cfg.mix, this.lastAtk, rng);
+        if (this.kind === "necromancer") atk = selectCitadelNecromancerAttack(atk, citadelNecromancerPhaseTwoSoulfire, this.key, this.hp, this.max);
         this.waitT -= dt;
         // melee foes take turns: the profile says how many may wind up on one target at a time
         const gate = attackGate({ state: this.state, hasTarget: sameZone, cd: this.cd, busy: cfg.keep ? 0 : this.busyOn(p), keeper: !!cfg.keep, maxAttackers: this.ai.maxAttackers, roll: rng() });

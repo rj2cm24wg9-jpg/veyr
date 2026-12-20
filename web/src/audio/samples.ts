@@ -1,3 +1,5 @@
+import { TERRAIN_CAVE_LOOPS } from "./terrain.ts";
+
 /**
  * Recorded sound effects and ambience beds: ElevenLabs Sound Effects (Docs/audio/SFX_MANIFEST.md) and
  * CC0 recordings from OpenGameArt (AUDIO_ASSET_CREDITS.md in the repository root), mixed in one pool
@@ -42,6 +44,10 @@ export const SFX = {
   step_dirt: 5,
   step_stone: 5,
   step_wood: 5,
+  terrain_soil: 1,
+  terrain_stone: 1,
+  terrain_ore: 1,
+  terrain_rubble: 1,
   // AUDIO-02 Batch 5, nature one-shots. 0 takes until tools/audio02/nature.mjs imports CC0 recordings (it
   // rewrites these five lines); with 0 the engine plays the synthesised versions exactly as before.
   // nature:begin
@@ -55,7 +61,7 @@ export const SFX = {
 export type SfxId = keyof typeof SFX;
 
 /** seamless ambience loops (files are /audio/amb/<name>.<ext>) */
-export const LOOPS = ["amb_wind", "amb_rain", "amb_forest", "amb_night", "amb_crypt", "amb_water"] as const;
+export const LOOPS = ["amb_wind", "amb_rain", "amb_forest", "amb_night", "amb_crypt", "amb_water", ...TERRAIN_CAVE_LOOPS] as const;
 export type LoopId = (typeof LOOPS)[number];
 
 /** delivery formats, best first: Ogg Opus where the browser decodes it, AAC in MP4 everywhere else */
@@ -92,6 +98,7 @@ export class Samples {
   /** each take's loudness (see `level`), parallel to `bufs` */
   private levels = new Map<string, number[]>();
   private loops = new Map<LoopId, { gain: GainNode; started: boolean }>();
+  private requestedLoops = new Set<LoopId>();
   private exts: string[];
   loaded = 0;
   failed: string[] = [];
@@ -107,33 +114,44 @@ export class Samples {
   async load() {
     const jobs: [string, string][] = [];
     for (const id of Object.keys(SFX) as SfxId[]) for (const f of sfxFiles(id)) jobs.push([id, f]);
-    for (const id of LOOPS) jobs.push([id, loopFile(id)]);
+    for (const id of LOOPS) {
+      if (!(TERRAIN_CAVE_LOOPS as readonly LoopId[]).includes(id)) jobs.push([id, loopFile(id)]);
+    }
     // a few at a time, so the first fight does not queue behind the ambience beds
     let next = 0;
     const worker = async () => {
       while (next < jobs.length) {
         const [id, base] = jobs[next++];
-        const buf = await this.fetchOne(base);
-        if (!buf) {
-          this.failed.push(base);
-          continue;
-        }
-        const list = this.bufs.get(id) ?? [];
-        list.push(buf);
-        this.bufs.set(id, list);
-        // PERF-FLICKER: levels only matter between takes of one cue (trim). A looping bed has one file of tens of
-        // seconds, and scanning it allocated a buffer its size and walked every sample on the main thread mid-play.
-        if (!(LOOPS as readonly string[]).includes(id)) {
-          const lv = this.levels.get(id) ?? [];
-          lv.push(level(buf));
-          this.levels.set(id, lv);
-        }
-        this.loaded++;
-        const l = this.loops.get(id as LoopId);
-        if (l && !l.started) this.startLoop(id as LoopId, l);
+        await this.loadFile(id, base);
       }
     };
     await Promise.all([worker(), worker(), worker(), worker()]);
+  }
+
+  requestLoop(id: (typeof TERRAIN_CAVE_LOOPS)[number]) {
+    if (this.requestedLoops.has(id)) return;
+    this.requestedLoops.add(id);
+    void this.loadFile(id, loopFile(id));
+  }
+
+  private async loadFile(id: string, base: string) {
+    const buf = await this.fetchOne(base);
+    if (!buf) {
+      this.failed.push(base);
+      return;
+    }
+    const list = this.bufs.get(id) ?? [];
+    list.push(buf);
+    this.bufs.set(id, list);
+    // Levels only matter between takes; scanning a bed allocates an array the size of the loop.
+    if (!(LOOPS as readonly string[]).includes(id)) {
+      const lv = this.levels.get(id) ?? [];
+      lv.push(level(buf));
+      this.levels.set(id, lv);
+    }
+    this.loaded++;
+    const l = this.loops.get(id as LoopId);
+    if (l && !l.started) this.startLoop(id as LoopId, l);
   }
 
   private async fetchOne(base: string): Promise<AudioBuffer | null> {

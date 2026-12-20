@@ -2,6 +2,7 @@ import type { Music, ThemeId } from "./music";
 import { Soundtrack, type SoundtrackState } from "../../audio/player";
 import type { Scene } from "../../audio/manifest";
 import { Samples, type SfxId, type PlayOpts } from "../../audio/samples";
+import { caveLevels, terrainVoice, type TerrainAudioEvent } from "../../audio/terrain";
 import { SpatialAudio } from "../../audio/audio02/spatialAudio";
 import { FootstepDriver, type FootstepInput } from "../../audio/audio02/footsteps";
 import type { Vec3 } from "../../audio/audio02/types";
@@ -111,6 +112,10 @@ export class Audio {
   /** recorded effects and ambience beds; null until the first gesture */
   private samples: Samples | null = null;
   private bed!: Record<"wind" | "rain" | "forest" | "night" | "crypt" | "water", GainNode>;
+  private cave!: { drips: GainNode; deep: GainNode };
+  private terrainLast: { event: TerrainAudioEvent["type"]; cue: SfxId; rate: number; recorded: boolean } | null = null;
+  private terrainCave = caveLevels("", "");
+  private terrainCount = 0;
   /** the scene of the last frame, so that a gesture can start its music at once */
   private scene: Scene | null = null;
   /** ambience sits under the effects at a fixed share of the effects level */
@@ -216,6 +221,7 @@ export class Audio {
         crypt: sm.loop("amb_crypt", this.amb),
         water: sm.loop("amb_water", this.amb),
       };
+      this.cave = { drips: sm.loop("terrain_drips", this.amb), deep: sm.loop("terrain_deep", this.amb) };
       void sm.load();
     }
     if (this.ctx.state === "suspended") void this.ctx.resume();
@@ -492,6 +498,10 @@ export class Audio {
   get samplesState() {
     return this.samples ? { loaded: this.samples.loaded, failed: [...this.samples.failed] } : null;
   }
+  get terrainState() {
+    return { count: this.terrainCount, last: this.terrainLast, cave: this.terrainCave,
+      dripsReady: this.samples?.looping("terrain_drips") ?? false, deepReady: this.samples?.looping("terrain_deep") ?? false };
+  }
 
   // ------------------------------------------------------------ cues
   /** struck metal: a few inharmonic partials that ring out */
@@ -593,6 +603,28 @@ export class Audio {
       }
     });
   }
+  terrain(event: TerrainAudioEvent) {
+    this.at(event.at, () => {
+      const { id, gain, rate } = terrainVoice(event);
+      const recorded = this.rec1(id, gain, { rate, spread: 0.04 });
+      this.terrainLast = { event: event.type, cue: id, rate, recorded };
+      this.terrainCount++;
+      if (event.type === "impact") {
+        const v = event.item && gatherVoice(event.item);
+        if (recorded) {
+          if (v) this.accent(v);
+        } else {
+          this.tone(240 * rate, 0.12, "triangle", 0.4 * gain, { to: 130 * rate });
+          this.hiss(0.09, event.material === "soil" ? 850 : 4200, 0.42 * gain);
+          if (v) this.accent(v);
+        }
+      } else if (!recorded || event.type === "collapse") {
+        this.tone(72 * rate, 0.32 / rate, "sine", gain * 0.3, { to: 34 });
+        if (!recorded) this.hiss(0.24 / rate, 320, gain * 0.25, { type: "lowpass", to: 90 });
+      }
+    });
+  }
+
   /** one strike on a resource node; each material has its own voice (gatherVoice) over the shared takes */
   gather(kind: string, at?: At) {
     this.at(at, () => {
@@ -799,6 +831,11 @@ export class Audio {
     const storm = o.theme === "keep" || o.theme === "finlay";
     // recorded beds take over from the filtered noise as soon as they have loaded
     const sm = this.samples;
+    this.terrainCave = caveLevels(o.scene?.zone ?? "", o.scene?.region ?? "");
+    if (this.terrainCave.drips) sm?.requestLoop("terrain_drips");
+    if (this.terrainCave.deep) sm?.requestLoop("terrain_deep");
+    this.cave.drips.gain.setTargetAtTime(this.terrainCave.drips, t, 0.7);
+    this.cave.deep.gain.setTargetAtTime(this.terrainCave.deep, t, 0.7);
     const has = (id: Parameters<Samples["looping"]>[0]) => (sm?.looping(id) ? 1 : 0);
     const recWind = has("amb_wind"), recRain = has("amb_rain"), recForest = has("amb_forest");
     const recNight = has("amb_night"), recCrypt = has("amb_crypt"), recWater = has("amb_water");

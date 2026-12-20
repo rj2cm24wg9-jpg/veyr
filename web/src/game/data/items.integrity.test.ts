@@ -428,3 +428,60 @@ describe("modifier text states the real numbers", () => {
     }
   });
 });
+
+// ---------------------------------------------------------------------------
+// 13. Id prefixes, set completeness and rarity colours
+// ---------------------------------------------------------------------------
+
+describe("id prefix conventions", () => {
+  it("every item id prefix agrees with its kind (icons and seed data key on prefixes)", () => {
+    const kindByPrefix: Record<string, string[]> = {
+      wpn: ["weapon"], arm: ["armour"], cons: ["consumable"], key: ["key"],
+      coin: ["coin"], mat: ["mat"], herb: ["mat"], gem: ["mat"], trk: ["armour", "trinket"],
+    };
+    for (const def of Object.values(PLAY_ITEMS)) {
+      assert.match(def.id, /^[a-z]+(_[a-z0-9]+)+$/, `item id "${def.id}" is not lower-case snake_case`);
+      const prefix = def.id.split("_")[0];
+      assert.ok(kindByPrefix[prefix]?.includes(def.kind), `item "${def.id}" prefix "${prefix}" but kind "${def.kind}"`);
+      if (prefix === "trk") assert.equal(def.slot, "trinket", `trinket-prefixed "${def.id}" sits in slot "${def.slot}"`);
+      if (prefix === "herb" || prefix === "gem") assert.equal(def.kind, "mat", `"${def.id}" must stay a material`);
+    }
+  });
+
+  it("every recipe id is recipe_-prefixed snake_case", () => {
+    for (const r of [...RECIPES, ...BASE_RECIPES]) {
+      assert.match(r.id, /^recipe(_[a-z0-9]+)+$/, `recipe id "${r.id}" breaks the convention`);
+    }
+  });
+});
+
+describe("armour set completeness", () => {
+  it("each set is exactly one piece per body slot, all armour of one tier", () => {
+    for (const key of Object.keys(SET_BONUS)) {
+      const pieces = Object.values(PLAY_ITEMS).filter((d) => d.set === key);
+      assert.deepEqual(
+        pieces.map((d) => d.slot).sort(),
+        ["chest", "feet", "hands", "head", "legs"],
+        `set "${key}" slots are ${pieces.map((d) => d.slot).join(",")}`,
+      );
+      assert.ok(pieces.every((d) => d.kind === "armour"), `set "${key}" contains a non-armour piece`);
+      assert.equal(new Set(pieces.map((d) => d.tier)).size, 1, `set "${key}" mixes tiers`);
+      assert.ok(pieces.every((d) => d.defence > 0), `set "${key}" has a defenceless piece`);
+    }
+  });
+});
+
+describe("RARITY_COLOR", () => {
+  it("every rarity has a distinct valid hex colour", () => {
+    const colours = Object.values(RARITY_COLOR);
+    assert.equal(new Set(colours).size, colours.length, "two rarities share a colour");
+    for (const [rarity, colour] of Object.entries(RARITY_COLOR)) {
+      assert.match(colour, /^#[0-9a-f]{6}$/, `rarity "${rarity}" colour "${colour}" is not a hex colour`);
+    }
+    // And no item uses a rarity the colour table does not know (also §8,
+    // restated here so the table cannot shrink silently).
+    for (const def of Object.values(PLAY_ITEMS)) {
+      assert.ok(def.rarity in RARITY_COLOR, `"${def.id}" rarity "${def.rarity}" missing from RARITY_COLOR`);
+    }
+  });
+});

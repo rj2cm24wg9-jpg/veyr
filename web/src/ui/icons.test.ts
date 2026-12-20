@@ -51,3 +51,9 @@ test("hide vest and trailrunner boots are not plate metal", () => {
     assert.ok(src.includes(id), `${id} has no icon handling (tier-metal armour art)`);
   }
 });
+
+test("fire weapons show their ember, not just the ember sword", () => {
+  const src = readFileSync(new URL("./icons.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes('d.element === "fire"'), "fire element (ember bow, ruby blade) has no icon handling");
+  assert.ok(src.includes("wpn_home_tongspear"), "Ember-Tip Spear has no icon handling (plain spearhead)");
+});

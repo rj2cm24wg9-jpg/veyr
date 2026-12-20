@@ -483,6 +483,8 @@ function generic(id: string) {
     );
   }
   if (d.kind === "weapon") {
+    // Ember-Tip Spear carries no fire element in data; its name/recipe are the ember.
+    const ember = d.element === "fire" || id === "wpn_home_tongspear";
     switch (d.family) {
       case "axe":
         return (
@@ -503,7 +505,7 @@ function generic(id: string) {
         return (
           <g {...S}>
             <path d="M8 42 L34 14" stroke="#7a5e40" strokeWidth={3} />
-            <path d="M32 16 L42 6 L38 18 Z" fill={metal} />
+            <path d="M32 16 L42 6 L38 18 Z" fill={ember ? "#ff8a30" : metal} />
           </g>
         );
       case "dagger":
@@ -524,7 +526,7 @@ function generic(id: string) {
         return (
           <g {...S}>
             <path d="M16 6 C34 14 34 34 16 42" fill="none" stroke="#7a5e40" strokeWidth={4} />
-            <path d="M16 6 L16 42" stroke="#d8d0c0" strokeWidth={1.6} />
+            <path d="M16 6 L16 42" stroke={ember ? "#ff8a30" : "#d8d0c0"} strokeWidth={ember ? 2.2 : 1.6} />
             <path d="M10 24 H38" stroke="#6a4e34" strokeWidth={2.6} />
             <path d="M38 24 l-7 -4 v8 Z" fill={metal} />
             <path d="M10 24 l5 -4 M10 24 l5 4" stroke="#b59a55" strokeWidth={2.4} />
@@ -545,7 +547,7 @@ function generic(id: string) {
           <g {...S}>
             <path d={big ? "M10 38 L36 8 L40 8 L40 12 L14 42 Z" : "M12 36 L34 12 L38 12 L38 16 L16 38 Z"} fill={metal} />
             <path d={big ? "M8 32 L18 42 M6 44 L10 40" : "M10 30 L18 38 M8 40 L12 36"} stroke={trim} strokeWidth={3} />
-            {id === "wpn_ember_sword" && <path d="M18 32 L34 14" stroke="#ff8a30" strokeWidth={2} />}
+            {ember && <path d="M18 32 L34 14" stroke="#ff8a30" strokeWidth={2} />}
           </g>
         );
       }

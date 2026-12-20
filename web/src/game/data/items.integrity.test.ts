@@ -317,3 +317,46 @@ describe("SET_BONUS and MODIFIERS detail", () => {
     assert.equal(moddedName("Iron Sword", "no_such_mod"), "Iron Sword");
   });
 });
+
+// ---------------------------------------------------------------------------
+// 11. Every recipe can actually be crafted somewhere
+// ---------------------------------------------------------------------------
+
+describe("recipes have a station to craft at", () => {
+  it("every town recipe station kind is placed in the world (hand needs no placement)", async () => {
+    const { STATIONS, STATION_NAMES } = await import("./zones.ts");
+    const placed = new Set(STATIONS.map((s) => s.kind));
+    for (const kind of Object.keys(STATION_NAMES)) {
+      if (kind === "hand") continue;
+      assert.ok(placed.has(kind as never), `station kind "${kind}" is named but never placed`);
+    }
+    for (const r of RECIPES) {
+      if (r.station === "hand") continue;
+      assert.ok(placed.has(r.station), `recipe "${r.id}" needs a "${r.station}" station, none is placed`);
+    }
+  });
+
+  it("every placed station kind offers at least one recipe", async () => {
+    const { STATIONS } = await import("./zones.ts");
+    for (const s of STATIONS) {
+      assert.ok(
+        RECIPES.some((r) => r.station === s.kind),
+        `station "${s.id}" (${s.kind}) is placed but no recipe uses it`,
+      );
+    }
+  });
+
+  it("every homestead station is worth building: a tier-1 recipe from the day it stands", async () => {
+    const { BASE_STATIONS } = await import("./base-stations.ts");
+    for (const station of Object.keys(BASE_STATIONS)) {
+      assert.ok(
+        BASE_RECIPES.some((r) => r.station === station && r.stationTier === 1),
+        `homestead station "${station}" has no tier-1 recipe`,
+      );
+    }
+    for (const r of BASE_RECIPES) {
+      assert.ok(r.station in BASE_STATIONS, `recipe "${r.id}" station "${r.station}" is not a homestead station`);
+      assert.ok(r.stationTier === 1 || r.stationTier === 2, `recipe "${r.id}" stationTier ${r.stationTier}`);
+    }
+  });
+});

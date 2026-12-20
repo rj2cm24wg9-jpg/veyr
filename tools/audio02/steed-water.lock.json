@@ -1,0 +1,252 @@
+{
+  "audio/sfx/sw_hoof_soft_1": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Wildlife / horse_walk_path_sardin_1854.mp3",
+    "driveId": "19YMeel_jMCu9YvKWsTU_aLCmOfyHu06i",
+    "publisher": "https://bigsoundbank.com/sound-s1854.html",
+    "author": "Joseph Sardin",
+    "licence": "CC0-1.0",
+    "sourceFile": "1854.mp3",
+    "sourceSha256": "ada8f40d1ef7068fd0cbbb99959ae0a44b91b3f1ad69e8f3a73204ed83f3a094",
+    "sourceWindowSeconds": [
+      0.085,
+      0.25
+    ],
+    "gainDb": 14.4,
+    "targetLoudest50MsDbfs": -10.37,
+    "encodings": {
+      "opus": {
+        "bytes": 4361,
+        "loudest50MsDbfs": -15.95
+      },
+      "m4a": {
+        "bytes": 4490,
+        "loudest50MsDbfs": -15.97
+      }
+    }
+  },
+  "audio/sfx/sw_hoof_hard_1": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Wildlife / horse_steps_stone_sardin_0496.mp3",
+    "driveId": "1WqynlqrpYN2Kw3yQt-ezn7Jh4NcakvyO",
+    "publisher": "https://bigsoundbank.com/sound-s0496.html",
+    "author": "Joseph Sardin",
+    "licence": "CC0-1.0",
+    "sourceFile": "0496.mp3",
+    "sourceSha256": "8b6aeca08e84469145df3f921711de4ef1658700701e075dbaeb3833c0a0f1aa",
+    "sourceWindowSeconds": [
+      0.39,
+      0.57
+    ],
+    "gainDb": 4.64,
+    "targetLoudest50MsDbfs": -10.37,
+    "encodings": {
+      "opus": {
+        "bytes": 4931,
+        "loudest50MsDbfs": -18.23
+      },
+      "m4a": {
+        "bytes": 5484,
+        "loudest50MsDbfs": -18.24
+      }
+    }
+  },
+  "audio/sfx/sw_snort_1": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Wildlife / horse_snort_sardin_0286.mp3",
+    "driveId": "1AkBGlxJYBxXXC2vcFNKxbIqGbzC5bJhL",
+    "publisher": "https://bigsoundbank.com/sound-s0286.html",
+    "author": "Joseph Sardin",
+    "licence": "CC0-1.0",
+    "sourceFile": "0286.mp3",
+    "sourceSha256": "9801f871af4f6805842457c4c5578daf42725fe1c1cc5dec40a2a6c1ee2bc12d",
+    "sourceWindowSeconds": [
+      0,
+      null
+    ],
+    "gainDb": -3.82,
+    "targetLoudest50MsDbfs": -10.37,
+    "encodings": {
+      "opus": {
+        "bytes": 16824,
+        "loudest50MsDbfs": -14.62
+      },
+      "m4a": {
+        "bytes": 19394,
+        "loudest50MsDbfs": -14.64
+      }
+    }
+  },
+  "audio/sfx/sw_whinny_1": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Wildlife / horse_neigh_sardin_0460.mp3",
+    "driveId": "1-sgjbcFDuuHq-t5H4KOLrneFHhYJQ9X8",
+    "publisher": "https://bigsoundbank.com/sound-s0460.html",
+    "author": "Joseph Sardin",
+    "licence": "CC0-1.0",
+    "sourceFile": "0460.mp3",
+    "sourceSha256": "6852c67e94b3a9595e49ee8323de76f1e42926117f1dbbd65f7a353a19c2e8fe",
+    "sourceWindowSeconds": [
+      0,
+      null
+    ],
+    "gainDb": -8.19,
+    "targetLoudest50MsDbfs": -10.37,
+    "encodings": {
+      "opus": {
+        "bytes": 24739,
+        "loudest50MsDbfs": -10.4
+      },
+      "m4a": {
+        "bytes": 29848,
+        "loudest50MsDbfs": -10.38
+      }
+    }
+  },
+  "audio/sfx/sw_water_enter_1": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Weather and Environment / splash_big_sardin_1520.mp3",
+    "driveId": "1WYevJcLRvRE-DtgCtrVk6UoYHziYp3Uq",
+    "publisher": "https://bigsoundbank.com/sound-s1520.html",
+    "author": "Joseph Sardin",
+    "licence": "CC0-1.0",
+    "sourceFile": "1520.mp3",
+    "sourceSha256": "e1117e33d87a9d1f34400bca25b48bc5c2d665ab2a5c56f208fa4eacadb3e9e4",
+    "sourceWindowSeconds": [
+      0.07,
+      1.95
+    ],
+    "gainDb": -2.5,
+    "targetLoudest50MsDbfs": -10.37,
+    "encodings": {
+      "opus": {
+        "bytes": 31696,
+        "loudest50MsDbfs": -22.96
+      },
+      "m4a": {
+        "bytes": 43394,
+        "loudest50MsDbfs": -23.0
+      }
+    }
+  },
+  "audio/sfx/sw_water_exit_1": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Weather and Environment / splash_small_sardin_1529.mp3",
+    "driveId": "1HkSSLudCYIMM_ZmLaCK0by1nX-GVxtNu",
+    "publisher": "https://bigsoundbank.com/sound-s1529.html",
+    "author": "Joseph Sardin",
+    "licence": "CC0-1.0",
+    "sourceFile": "1529.mp3",
+    "sourceSha256": "188da2726c7434316f9c5c9499ff747d8783c5440fbd75ca86299492b30471a9",
+    "sourceWindowSeconds": [
+      0.3,
+      1.1
+    ],
+    "gainDb": 5.65,
+    "targetLoudest50MsDbfs": -10.37,
+    "encodings": {
+      "opus": {
+        "bytes": 16380,
+        "loudest50MsDbfs": -16.94
+      },
+      "m4a": {
+        "bytes": 17454,
+        "loudest50MsDbfs": -16.99
+      }
+    }
+  },
+  "audio/sfx/sw_wade_1": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Weather and Environment / splash_small_sardin_1531.mp3",
+    "driveId": "1EWQqKsWPkJm8WRe-6gK0lmWePco7eM6Z",
+    "publisher": "https://bigsoundbank.com/sound-s1531.html",
+    "author": "Joseph Sardin",
+    "licence": "CC0-1.0",
+    "sourceFile": "1531.mp3",
+    "sourceSha256": "06eb7ecf8c75f4b0ee8b2f7a9e1bdc6e45dfa1cb6d38ca5e3ee79aa014b6dcac",
+    "sourceWindowSeconds": [
+      0.56,
+      1.01
+    ],
+    "gainDb": 16.88,
+    "targetLoudest50MsDbfs": -10.37,
+    "encodings": {
+      "opus": {
+        "bytes": 9499,
+        "loudest50MsDbfs": -14.88
+      },
+      "m4a": {
+        "bytes": 10190,
+        "loudest50MsDbfs": -14.96
+      }
+    }
+  },
+  "audio/sfx/sw_stroke_1": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Weather and Environment / swim_spritepilot_swim.wav",
+    "driveId": "15p5l0E0cM-0OyIqpKV_u_JjkLP5bRWQS",
+    "publisher": "https://spritepilot.com/free-game-assets/sound-effects",
+    "author": "SpritePilot",
+    "licence": "CC0-1.0",
+    "sourceFile": "swim.wav",
+    "sourceSha256": "7198b8d1ddd68bc622902a2893a6f0186a4691ecbedcd90fc606e9d50c80d91d",
+    "sourceWindowSeconds": [
+      0.035,
+      0.73
+    ],
+    "gainDb": 0.5,
+    "targetLoudest50MsDbfs": -10.37,
+    "encodings": {
+      "opus": {
+        "bytes": 13465,
+        "loudest50MsDbfs": -19.12
+      },
+      "m4a": {
+        "bytes": 15252,
+        "loudest50MsDbfs": -19.11
+      }
+    }
+  },
+  "audio/sfx/sw_mount_1": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Items Inventory / leather_bag_inventory_kenney_belthandle1.ogg",
+    "driveId": "1_KXa4zp7JZQkoiCM7lqzQE71BrUYiiw8",
+    "publisher": "https://opengameart.org/content/interface-sounds",
+    "author": "Kenney",
+    "licence": "CC0-1.0",
+    "sourceFile": "beltHandle1.ogg",
+    "sourceSha256": "2ef665bd8b65dbe669f4560be38a6d8f04a162e618b15a49e3e71b58e558aab0",
+    "sourceWindowSeconds": [
+      0,
+      null
+    ],
+    "gainDb": -0.68,
+    "targetLoudest50MsDbfs": -10.37,
+    "encodings": {
+      "opus": {
+        "bytes": 7596,
+        "loudest50MsDbfs": -19.23
+      },
+      "m4a": {
+        "bytes": 7463,
+        "loudest50MsDbfs": -19.27
+      }
+    }
+  },
+  "audio/sfx/sw_dismount_1": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Items Inventory / leather_bag_inventory_kenney_belthandle2.ogg",
+    "driveId": "1buqZgQaHETO1sBfvgQcJFxWiN_hK74To",
+    "publisher": "https://opengameart.org/content/interface-sounds",
+    "author": "Kenney",
+    "licence": "CC0-1.0",
+    "sourceFile": "beltHandle2.ogg",
+    "sourceSha256": "f3b692d5c83263c25bce779805b212dbab515d18a603c695fc6a1e8650cf5366",
+    "sourceWindowSeconds": [
+      0,
+      null
+    ],
+    "gainDb": -0.57,
+    "targetLoudest50MsDbfs": -10.37,
+    "encodings": {
+      "opus": {
+        "bytes": 10767,
+        "loudest50MsDbfs": -21.12
+      },
+      "m4a": {
+        "bytes": 10656,
+        "loudest50MsDbfs": -21.1
+      }
+    }
+  }
+}

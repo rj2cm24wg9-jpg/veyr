@@ -3,6 +3,7 @@ import { Soundtrack, type SoundtrackState } from "../../audio/player";
 import type { Scene } from "../../audio/manifest";
 import { Samples, type SfxId, type PlayOpts } from "../../audio/samples";
 import { weaponCue, type WeaponHitEvent } from "../../audio/weaponCombatAudio";
+import { advanceHooves, RESTING_HOOVES, steedCue, waterCue, type SteedAudioEvent, type WaterAudioEvent } from "../../audio/steedWaterAudio";
 import { SpatialAudio } from "../../audio/audio02/spatialAudio";
 import { FootstepDriver, type FootstepInput } from "../../audio/audio02/footsteps";
 import type { Vec3 } from "../../audio/audio02/types";
@@ -114,6 +115,7 @@ export class Audio {
   private bed!: Record<"wind" | "rain" | "forest" | "night" | "crypt" | "water", GainNode>;
   /** the scene of the last frame, so that a gesture can start its music at once */
   private scene: Scene | null = null;
+  private hoofCadence = RESTING_HOOVES;
   /** ambience sits under the effects at a fixed share of the effects level */
   private get ambLevel() {
     return 0.62 * this.vol.ambience;
@@ -587,6 +589,37 @@ export class Audio {
       this.hiss(0.09, 700, 0.2, { type: "lowpass", delay: 0.24 });
     });
   }
+  steed(event: SteedAudioEvent) {
+    if (event.type === "stop" || event.type === "mount" || event.type === "dismount") this.hoofCadence = RESTING_HOOVES;
+    const samples = this.samples;
+    if (event.type === "stop" || !this.ctx || !this.enabled || !samples) return;
+    if (event.type === "gait") {
+      if (this.scene && this.scene.mode !== "play") return;
+      const beat = advanceHooves(this.hoofCadence, event);
+      this.hoofCadence = beat.state;
+      if (!beat.hit) return;
+    }
+    const { id, gain, rate } = steedCue(event);
+    this.at(event.at, () => {
+      void samples.loadSteedWater(id);
+      if (this.rec1(id, gain, { rate, spread: 0.12 })) return;
+      if (event.type === "snort" || event.type === "whinny") {
+        this.hiss(0.14, 580, 0.08, { to: 340 });
+      } else {
+        this.tone(event.type === "gait" && event.surface === "stone" ? 370 : 260, 0.08, "triangle", 0.10, { to: 180 });
+      }
+    });
+  }
+  water(event: WaterAudioEvent) {
+    const samples = this.samples;
+    const { id, gain } = waterCue(event);
+    if (!this.ctx || !this.enabled || !samples || gain === 0) return;
+    this.at(event.at, () => {
+      void samples.loadSteedWater(id);
+      if (this.rec1(id, gain, { spread: 0.1 })) return;
+      this.hiss(event.type === "enter" ? 0.32 : 0.16, 1950, gain * 0.28, { to: 550, q: 0.8 });
+    });
+  }
   step(surface: "grass" | "dirt" | "stone" | "wood", at?: At) {
     this.at(at, () => {
       const r = 0.85 + Math.random() * 0.3;
@@ -805,6 +838,7 @@ export class Audio {
    * near the forge, Cookie's music box near the castle, and the music for the place or fight.
    */
   tick(o: { day: number; forest: number; water: number; forge: number; box: number; boxRate: number; indoor: boolean; theme: ThemeId; intensity: number; scene?: Omit<Scene, "combat">; /** WEATHER-01: what the sky is doing, each 0..1; when given, lightning (Game) calls thunder() itself */ sky?: { rain: number; wind: number } }) {
+    if (!this.enabled || o.scene?.mode !== "play" || this.scene?.zone !== o.scene.zone) this.hoofCadence = RESTING_HOOVES;
     this.scene = o.scene ? { ...o.scene, combat: o.intensity } : null;
     const c = this.ctx;
     if (!c) return;

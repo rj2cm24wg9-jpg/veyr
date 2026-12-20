@@ -11,3 +11,7 @@ W10 is based on main at `cb866a3fe6b39af73717a909012827a72ee5b993`. It updates t
 ## Terrain handoff
 
 Current support comes from the existing read-only ground-height sampler. Once destructible chunks have an authoritative, stable surface, validate placement against that surface and identify affected footprints when a chunk revision changes; refresh only after the new height queries and collision agree. Decide gameplay policy for foundations exposed by digging before enabling refits under existing pieces. Keep online placement off until the server can reproduce support checks from trusted chunk data. Compare the terrain prototype against the Q05 route on the same host and presets, with actual hardware checks for release budgets.
+
+## Verified slice
+
+In Single Player at x=−9, z=−46, the five footprint samples ranged from −0.50 m to −0.03 m. Desktop (1280×720) and touch emulation (390×844) both showed the valid preview, placed the floor for two wood, reloaded the saved homestead, and stood on the fitted top at 0.13 m. Neither run logged console errors. This does not validate adjacent-deck transitions or behaviour after terrain is edited.

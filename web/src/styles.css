@@ -1299,7 +1299,7 @@ input {
   font-size: var(--fs-body);
   font-weight: 600;
   white-space: nowrap;
-  background: linear-gradient(180deg, rgba(var(--gold-rgb), 0.95), rgba(150, 100, 30, 0.95));
+  background: linear-gradient(180deg, rgb(var(--gold-rgb)), #b37d30);
   color: #1c1208;
   animation: vm-bob 1.6s ease-in-out infinite;
 }
@@ -1313,6 +1313,14 @@ input {
   border-radius: var(--r-sm);
 }
 .vm-prompt svg { flex-shrink: 0; }
+.vm-prompt-announcement {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 @media (pointer: coarse) {
   .vm-prompt kbd { display: none; }
 }

@@ -336,6 +336,7 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
   const quality = hud.quality;
   const fps = hud.fps;
   const nowPlaying = hud.nowPlaying;
+  const vol = hud.vol;
   return (
     <div className="vm-settings vm-scroll">
       {extra}
@@ -386,7 +387,7 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
         </div>
         {(Object.keys(VOL_LABEL) as (keyof Hud["vol"])[]).map((k) => {
           const name = VOL_LABEL[k];
-          const pct = Math.round(hud.vol[k] * 100);
+          const pct = Math.round(vol[k] * 100);
           return (
           <label className="vm-vol" key={k}>
             <span>{name}</span>
@@ -405,7 +406,7 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
             </button>
           </div>
         </div>
-        <p aria-live="polite">{muted || musicMuted || hud.vol.music === 0 ? "Music is off." : nowPlaying ? `Now playing: ${nowPlaying}.` : "Music starts with your first tap, click or key."}</p>
+        <p aria-live="polite">{muted || musicMuted || vol.music === 0 ? "Music is off." : nowPlaying ? `Now playing: ${nowPlaying}.` : "Music starts with your first tap, click or key."}</p>
       </div>
       <HudTextField />
       <div className="vm-field">

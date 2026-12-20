@@ -103,7 +103,7 @@ test("music on/off row is not a label wrapping its buttons", () => {
 test("volume rows compute label and percent once, not per span and slider", () => {
   const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.equal(app.split("VOL_LABEL[k]").length - 1, 1, "volume label looked up more than once per row");
-  assert.equal(app.split("Math.round(hud.vol[k] * 100)").length - 1, 1, "volume percent computed more than once per row");
+  assert.equal(app.split("Math.round(vol[k] * 100)").length - 1, 1, "volume percent computed more than once per row");
   assert.ok(app.includes('aria-label={name + " volume"}'), "volume slider does not read the shared label");
   assert.ok(app.includes("aria-valuetext={`${pct}%`}"), "volume slider does not announce the shared percent");
 });
@@ -146,4 +146,12 @@ test("settings resolves quality, fps and nowPlaying once", () => {
   assert.ok(!app.includes("hud.fps ?"), "fps line still walks hud.fps");
   assert.ok(app.includes("const nowPlaying = hud.nowPlaying;"), "nowPlaying not resolved once");
   assert.ok(!app.includes("hud.nowPlaying ?"), "music line still walks hud.nowPlaying");
+});
+
+// SettingsBody walked hud.vol in every volume row and again in the
+// music status line.
+test("settings resolves vol once", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(app.includes("const vol = hud.vol;"), "vol not resolved once");
+  assert.equal((app.match(/hud\.vol(?![A-Za-z])/g) ?? []).length, 1, "hud.vol still read more than once");
 });

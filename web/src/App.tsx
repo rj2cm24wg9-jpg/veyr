@@ -404,7 +404,7 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
       </div>
       <div className="vm-field">
         <label>Developer</label>
-        <div className="vm-seg">
+        <div className="vm-seg" role="group" aria-label="Developer">
           <button className={hud.perfHud ? "on" : ""} aria-pressed={hud.perfHud} onClick={() => api.setPerfHud(!hud.perfHud)}>
             Performance overlay
           </button>

@@ -71,3 +71,15 @@ test("settings sliders announce the value the screen shows", () => {
     "volume slider does not announce percent",
   );
 });
+
+test("developer segment is a named group like every other segment", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  // Every other vm-seg (HUD text, camera, graphics, sound, music, creator)
+  // is role="group" with a name; the Developer seg was a bare div, so its
+  // two buttons sat in no named group.
+  assert.ok(
+    app.includes('<div className="vm-seg" role="group" aria-label="Developer">'),
+    "developer segment is not a named group",
+  );
+  assert.ok(!app.includes('<div className="vm-seg">'), "a bare vm-seg remains");
+});

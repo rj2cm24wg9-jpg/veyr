@@ -79,6 +79,8 @@ import { ZONE_BUILDERS, type ZoneBuild, type ZoneEnv } from "./world/zone";
 import "./world/zones/index";
 import type { Cookie } from "./play/boss";
 import { BOSS_FACTORIES, type Boss, type BossEnv, type Hazard } from "./play/bossapi";
+import type { EliteBrackenhornEncounter } from "./play/bosses/eliteBrackenhornEncounter";
+import { BRACKENHORN, brackenhornPreviewAllowed } from "./play/bosses/eliteBrackenhornProposal";
 import "./play/bosses/index";
 import type { Env, HurtOpts, PlayerState } from "./play/env";
 import { MOBS, Mob, type MobKind, type MobSnap } from "./play/mobs";
@@ -414,6 +416,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   // ?bench=1 pins the tier (?tier=, else the stored one), stops the automatic step-down and turns the test hooks on;
   // ?freeze=1 holds game time, wall-clock shader time and ambient particles still once in play (Docs/perf/README.md §3)
   const QS = new URLSearchParams(location.search);
+  const BRACKENHORN_PREVIEW = brackenhornPreviewAllowed(location.hostname, QS);
   const BENCH = QS.get("bench") === "1";
   const homeTravelEnabled = localStorage.getItem("veyrmarch.ff.homeTravel") === "1";
   const FREEZE = QS.get("freeze") === "1";
@@ -654,6 +657,16 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let world: Overworld | null = null;
   let dun: Dungeon | null = null;
   let cookie: Cookie | null = null;
+  let stagPreview: EliteBrackenhornEncounter | null = null;
+  let stagRequest = 0;
+  const stagArena = BRACKENHORN.arena;
+  const stagArenaX = ZONES[stagArena.zone].ox + stagArena.x;
+  const inStagArena = () => P.zone === stagArena.zone && Math.hypot(P.x - stagArenaX, P.z - stagArena.z) <= stagArena.radius;
+  function clearBrackenhorn() {
+    stagRequest++;
+    stagPreview?.dispose();
+    stagPreview = null;
+  }
   /** every boss built so far (one per zone at most), by id */
   const bosses = new Map<string, Boss>();
   /** bosses whose fall this session already handled (the world flag can arrive first) */
@@ -4047,6 +4060,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   /** Shows one zone, hides the rest, and tells the room (each zone has its own runner). */
   function setZone(z: ZoneId) {
+    if (BRACKENHORN_PREVIEW && z !== P.zone) clearBrackenhorn();
     dismount();
     P.zone = z;
     lastZonePresent.set(z, simNow());
@@ -4426,6 +4440,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function resolveSwing() {
     const w = mainWeapon();
     const heavy = P.action === "heavy";
+    if (stagPreview?.active && inStagArena() && w.family !== "bow") {
+      stagPreview.swing(P, w.range, heavy);
+      return;
+    }
     const swingSlot = heavy ? "heavy" : (P.action as "light1" | "light2" | "light3");
     const msDef = ff("movesets") ? attackOf(w.family, swingSlot) : undefined;
     const dgDef = w.family === "dagger" && ff("cb09") ? (heavy ? DAGGER.heavy : DAGGER.light[Math.max(0, Math.min(2, Number(P.action.slice(5)) - 1))]) : undefined;
@@ -6363,6 +6381,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
     }
     if (rematch && (P.dead || P.zone !== BOSSES[rematch].zone)) endRematch(false);
+    if (stagPreview) {
+      if (P.dead || !inStagArena()) clearBrackenhorn();
+      else if (mode === "play") stagPreview.update(dt, P);
+    }
     // arena
     // the boss of this zone: whoever stands in its arena wakes it; only the zone's runner decides
     const zb = zoneBoss();
@@ -8459,6 +8481,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   function leaveOnline() {
+    if (BRACKENHORN_PREVIEW) clearBrackenhorn();
     homestead = emptyHomestead();
     homeReady = building = removing = homeBusy = false;
     chestKey = null;
@@ -9018,6 +9041,28 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   // test hooks for the browser harness (not used by the game)
   window.__veyr = {
+    ...(BRACKENHORN_PREVIEW ? {
+      spawnBrackenhornProposal: async (party = 1) => {
+        const realm = online;
+        const eligible = () => !disposed && online === realm && realm?.realm.solo && mode === "play" && !P.dead && inStagArena();
+        if (!eligible() || !Number.isInteger(party) || party < 1 || party > 4 || blockedAt(stagArenaX, stagArena.z)) return false;
+        clearBrackenhorn();
+        const request = stagRequest;
+        const { EliteBrackenhornEncounter, loadBrackenhornActor } = await import("./play/bosses/eliteBrackenhornEncounter");
+        if (request !== stagRequest || !eligible()) return false;
+        const actor = await loadBrackenhornActor();
+        if (request !== stagRequest || !eligible()) {
+          actor.dispose();
+          return false;
+        }
+        zoneRoot(stagArena.zone).add(actor.root);
+        stagPreview = new EliteBrackenhornEncounter(actor, groundAt, say, party);
+        return true;
+      },
+      brackenhornState: () => stagPreview?.inspect() ?? null,
+      strikeBrackenhornProposal: (damage: number) => stagPreview?.hit(damage) ?? false,
+      clearBrackenhornProposal: clearBrackenhorn,
+    } : {}),
     /** test hooks: fix the gameplay random stream, and read back every player strike since load */
     seed: (n: number | null) => seedRng(n),
     /** WEATHER-01: "live" = the world's own changing sky, "zone" = each zone's fixed air (scripted runs), or hold one sky */

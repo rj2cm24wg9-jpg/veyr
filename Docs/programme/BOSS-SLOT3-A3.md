@@ -1,0 +1,15 @@
+# Boss slot #3 — encounter proposal
+
+Base: `cb866a3fe6b39af73717a909012827a72ee5b993`. Charlie approved the known bosses' positions; no slot-3 identity was found in [spec 05](https://app.notion.com/p/43b9e6f3587b81069371ea5b2fa581fd), [S01](https://app.notion.com/p/43c9e6f3587b81529002d0ae4dec2818), or [S03](https://app.notion.com/p/43c9e6f3587b81c09cebd4fe34f21c15). S01's audit suggests the Kingsroad/Harrenvale transition between the Green Gate and the hunt, fought with Tier 3 Layer 1 gear, then opening gated Tier 4 Layer 2 access. This is not an implemented order or gate. `over_kingdom` checks `gate`; `kingdom_hunt` has no boss flag (`web/src/game/data/zones.ts:97–99`).
+
+**PROPOSAL — The Kingsroad Sentinel**, an armoured road guardian. Position and title are placeholders. Target 660 solo HP (Bram 600; Boe 720), readable single attacks, one reinforcement wave, then a quicker finale. Approximate tuning, not a measured difficulty ranking. The proposed one-time unique drop is the **Sentinel's Signet**, not needed to enter or defeat the encounter or for mandatory recipes.
+
+## Registration and approval
+
+An arena boss needs a `BossDef` in the live registry, a factory loaded with the arena zone, and matching `vm_bosses` data. `vm_boss_reset` and `vm_encounter_join` size the realm pool; `vm_boss_hit` prices strikes and grants rewards. Solo PGlite uses the same server contracts. Unknown boss IDs cannot be made authoritative through a client factory alone. The preview must not register a server boss, write a kill flag, or pay inventory, XP or crowns.
+
+After approval only: register the final identity/factory with a confirmed arena and add a generated `vm_bosses` row. Draft values: ID `slot3`, zone `kingdom`, world centre `(3060, 132)` pending placement review, radius 13, hit reach 28, HP 660, party scale 0.60, XP 800, crowns 170, rewards `[["key_slot3_signet",1]]`, flag `slot3`. Draft `vm_item_defs` row: ID `key_slot3_signet`, name Sentinel's Signet, kind `key`, stack 1, damage 0, tier 0, blank slot/moveset, heal 0, soulbound true; final item behaviour/appearance needs separate approval. Once placement and item data are reviewed, approve seed regeneration, solo upgrade and hosted data rollout as a single compatibility change. Any Tier 4 gate is a separate decision with E01/E08/terrain owners; no portal, quest, seed or migration change here.
+
+## Asset search (Drive first)
+
+The owner-supplied Meshy [Bronze Sentinel animated candidate](https://drive.google.com/file/d/1O4ic3hsIHbKsVLM3X5nSnX-SUjVh51ye/view) fits the theme; [Bell Warden](https://drive.google.com/file/d/1g5hVLlEoKq40CtY7HaQf7Lm4Uadh5lOY/view) is an alternative from the vault. Neither listing supplies file-specific licensing metadata. Do not import either on the basis of its name: confirm Meshy CC BY 4.0 attribution and export rights with Muse, or obtain Bell Warden's actual source licence. No binaries imported. Use the existing KayKit Adventurers knight as temporary preview art (Kay Lousberg, CC0 1.0; `Docs/art/ASSET_REGISTER.csv`, `models/adv_knight.glb`).

@@ -45,3 +45,14 @@ test("graphics quality options are keyed by the Quality union", () => {
   );
   assert.ok(!app.includes('["low", "medium", "high"] as Quality[]'), "quality list still copied inline");
 });
+
+test("camera slider rows are keyed by the VIEW_RANGES keys", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  // The slider rows were a copied inline list; adding a view range in
+  // perspective.ts would not add its slider (or vice versa).
+  assert.ok(
+    app.includes("const CAMERA_RANGE: Record<keyof typeof VIEW_RANGES, [string, number]>"),
+    "camera slider rows not keyed by VIEW_RANGES keys",
+  );
+  assert.ok(!app.includes('[["fov", "Field of view", 1]'), "camera rows still copied inline");
+});

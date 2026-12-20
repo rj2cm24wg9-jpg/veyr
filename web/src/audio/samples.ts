@@ -2,6 +2,8 @@ import { WEAPON_COMBAT_SFX, type WeaponCombatSfx } from "./weaponCombatAudio.ts"
 
 import { STEED_WATER_SFX, type SteedWaterSfx } from "./steedWaterAudio.ts";
 
+import { PORTAL_QUEST_SFX, type PortalQuestSfx } from "./portalQuestAudio.ts";
+
 /**
  * Recorded sound effects and ambience beds: ElevenLabs Sound Effects (Docs/audio/SFX_MANIFEST.md) and
  * CC0 recordings from OpenGameArt (AUDIO_ASSET_CREDITS.md in the repository root), mixed in one pool
@@ -57,6 +59,7 @@ export const SFX = {
   // nature:end
   ...WEAPON_COMBAT_SFX,
   ...STEED_WATER_SFX,
+  ...PORTAL_QUEST_SFX,
 } as const;
 export type SfxId = keyof typeof SFX;
 
@@ -99,6 +102,7 @@ export class Samples {
   private levels = new Map<string, number[]>();
   private requestedWeaponCombat = new Set<WeaponCombatSfx>();
   private requestedSteedWater = new Set<SteedWaterSfx>();
+  private requestedPortalQuest = new Set<PortalQuestSfx>();
   private loops = new Map<LoopId, { gain: GainNode; started: boolean }>();
   private exts: string[];
   loaded = 0;
@@ -115,7 +119,7 @@ export class Samples {
   async load() {
     const jobs: [string, string][] = [];
     for (const id of Object.keys(SFX) as SfxId[]) {
-      if (Object.hasOwn(WEAPON_COMBAT_SFX, id) || Object.hasOwn(STEED_WATER_SFX, id)) continue;
+      if (Object.hasOwn(WEAPON_COMBAT_SFX, id) || Object.hasOwn(STEED_WATER_SFX, id) || Object.hasOwn(PORTAL_QUEST_SFX, id)) continue;
       for (const f of sfxFiles(id)) jobs.push([id, f]);
     }
     for (const id of LOOPS) jobs.push([id, loopFile(id)]);
@@ -172,6 +176,23 @@ export class Samples {
     }
     this.bufs.set(id, [buf]);
     this.loaded++;
+  }
+
+  async loadPortalQuest(id: PortalQuestSfx) {
+    if (this.requestedPortalQuest.has(id)) return;
+    this.requestedPortalQuest.add(id);
+    const [base] = sfxFiles(id);
+    const buf = await this.fetchOne(base);
+    if (!buf) {
+      this.failed.push(base);
+      return;
+    }
+    this.bufs.set(id, [buf]);
+    this.loaded++;
+  }
+
+  portalQuestDuration(id: PortalQuestSfx) {
+    return this.bufs.get(id)?.[0]?.duration ?? 0;
   }
 
   private async fetchOne(base: string): Promise<AudioBuffer | null> {

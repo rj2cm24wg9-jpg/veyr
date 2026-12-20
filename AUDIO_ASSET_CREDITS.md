@@ -150,6 +150,23 @@ Both encodings use originals under [CC0 1.0](https://creativecommons.org/publicd
 | `audio/sfx/sw_mount_1` | [beltHandle1.ogg — Kenney](https://opengameart.org/content/interface-sounds) |
 | `audio/sfx/sw_dismount_1` | [beltHandle2.ogg — Kenney](https://opengameart.org/content/interface-sounds) |
 
+
+## Realm transition and quest stingers
+
+All recordings are [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Exact Drive paths, IDs, and processing are in the [portal and quest audio notes](Docs/audio/PORTAL_QUEST_AUDIO_NOTES.md).
+
+| Delivery stem | Publisher and creator |
+| --- | --- |
+| `audio/sfx/pq_depart_1` | [wind-spell.wav — SpritePilot](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/pq_arrive_1` | [summon.wav — SpritePilot](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/pq_waystone_1` | [teleport.wav — SpritePilot](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/pq_start_1` | [2086.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s2086.html) |
+| `audio/sfx/pq_objective_1` | [1687.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s1687.html) |
+| `audio/sfx/pq_discovery_1` | [2089.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s2089.html) |
+| `audio/sfx/pq_complete_1` | [Sigil_3.ogg — Kistol](https://opengameart.org/content/sigil) |
+| `audio/sfx/pq_failed_1` | [Sigil_3.ogg — Kistol](https://opengameart.org/content/sigil) |
+| `audio/sfx/pq_chapter_1` | [Sigil_3.ogg — Kistol](https://opengameart.org/content/sigil) |
+
 ## Sources considered and not used in this batch
 
 | Source | Why not |

@@ -54,6 +54,16 @@ test("creator panel is a named dialog", () => {
   );
 });
 
+// Settings, the map, the chest and the death screen all take focus
+// when they open; the backpack, shop and journal did not, so keyboard
+// focus stayed on the HUD behind the modal. Their Close buttons take
+// focus like the settings Back button.
+test("backpack, shop and journal close buttons take focus on open", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const focused = src.match(/aria-label="Close" autoFocus/g) ?? [];
+  assert.equal(focused.length, 3, "backpack/shop/journal Close buttons do not all take focus");
+});
+
 // The first-play hint overlay covers the screen until tapped (or 12 s
 // pass) but was a bare div, so landing in it announced no dialog and
 // no name. Not aria-modal: it takes no focus and dismisses itself.

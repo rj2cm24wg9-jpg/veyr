@@ -960,7 +960,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
             <button onClick={() => leaveTo("journal")}><Glyph name="book" size={18} /><span className="vm-tab-label">Journal</span></button>
             <button onClick={() => leaveTo("map")}><Glyph name="map" size={18} /><span className="vm-tab-label">Map</span></button>
           </div>
-          <button className="vm-icon" onClick={() => api.press("close")} aria-label="Close">
+          <button className="vm-icon" onClick={() => api.press("close")} aria-label="Close" autoFocus>
             <Glyph name="close" size={22} />
           </button>
         </div>
@@ -1152,7 +1152,7 @@ function Shop({ api, hud }: { api: GameApi; hud: Hud }) {
           </div>
           <h2 className="vm-shopname">{sh.name}</h2>
           <span className="vm-crowns big" role="img" aria-label={countLabel(hud.crowns, "crown")} title={countLabel(hud.crowns, "crown")}>{hud.crowns}<ItemIcon id="coin_crown" size={20} /></span>
-          <button className="vm-icon" onClick={() => api.press("close")} aria-label="Close">
+          <button className="vm-icon" onClick={() => api.press("close")} aria-label="Close" autoFocus>
             <Glyph name="close" size={22} />
           </button>
         </div>
@@ -1278,7 +1278,7 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
       <div className="vm-panel wide vm-game-menu" role="dialog" aria-modal="true" aria-label="Journal">
         <div className="vm-panel-head">
           <h2>Journal</h2>
-          <button className="vm-icon" onClick={() => api.press("close")} aria-label="Close">
+          <button className="vm-icon" onClick={() => api.press("close")} aria-label="Close" autoFocus>
             <Glyph name="close" size={22} />
           </button>
         </div>

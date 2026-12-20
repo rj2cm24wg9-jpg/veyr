@@ -18,6 +18,7 @@ import {
   DESCRIPTIONS,
   MODIFIERS,
   SET_BONUS,
+  RARITY_COLOR,
 } from "./items.ts";
 
 // ---------------------------------------------------------------------------
@@ -145,5 +146,174 @@ describe("item set references", () => {
         assert.ok(def.set in SET_BONUS, `item "${id}" set "${def.set}" not in SET_BONUS`);
       }
     }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 6. No silent shadowing, no duplicate display names
+// ---------------------------------------------------------------------------
+
+describe("ITEMS and BASE_ITEMS do not shadow each other", () => {
+  it("no BASE_ITEMS id also exists in ITEMS (PLAY_ITEMS would silently overwrite it)", () => {
+    for (const def of BASE_ITEMS) {
+      assert.ok(!(def.id in ITEMS), `BASE_ITEMS id "${def.id}" also in ITEMS`);
+    }
+  });
+
+  it("PLAY_ITEMS holds every ITEMS and BASE_ITEMS entry", () => {
+    assert.equal(
+      Object.keys(PLAY_ITEMS).length,
+      Object.keys(ITEMS).length + BASE_ITEMS.length,
+    );
+  });
+
+  it("display names are unique across PLAY_ITEMS", () => {
+    const seen = new Map<string, string>();
+    for (const def of Object.values(PLAY_ITEMS)) {
+      assert.ok(!seen.has(def.name), `name "${def.name}" used by both "${seen.get(def.name)}" and "${def.id}"`);
+      seen.set(def.name, def.id);
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 7. Every item reads properly in the bag
+// ---------------------------------------------------------------------------
+
+describe("DESCRIPTIONS coverage", () => {
+  it("every PLAY_ITEMS entry has a non-empty description", () => {
+    for (const def of Object.values(PLAY_ITEMS)) {
+      assert.ok(DESCRIPTIONS[def.id]?.trim(), `item "${def.id}" has no description`);
+    }
+  });
+
+  it("a description that states a heal or defence number states the real one", () => {
+    for (const def of Object.values(PLAY_ITEMS)) {
+      const desc = DESCRIPTIONS[def.id] ?? "";
+      const heal = desc.match(/Restores (\d+) health/);
+      if (heal) assert.equal(Number(heal[1]), def.heal, `"${def.id}" description heal ${heal[1]} !== ${def.heal}`);
+      const defence = desc.match(/\+(\d+) defence/);
+      if (defence) assert.equal(Number(defence[1]), def.defence, `"${def.id}" description defence ${defence[1]} !== ${def.defence}`);
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 8. Item field sanity by kind
+// ---------------------------------------------------------------------------
+
+describe("item field sanity", () => {
+  it("stack, tier, value and rarity are in range for every item", () => {
+    for (const def of Object.values(PLAY_ITEMS)) {
+      assert.ok(def.name.trim(), `item "${def.id}" has an empty name`);
+      assert.ok(Number.isInteger(def.stack) && def.stack >= 1, `"${def.id}" stack ${def.stack}`);
+      assert.ok(def.tier >= 0 && def.tier <= 7, `"${def.id}" tier ${def.tier} outside 0-7`);
+      assert.ok(def.value >= 0, `"${def.id}" value ${def.value}`);
+      assert.ok(def.rarity in RARITY_COLOR, `"${def.id}" rarity "${def.rarity}" has no colour`);
+      if (def.soulbound) assert.equal(def.value, 0, `soulbound "${def.id}" must not have a shop value`);
+    }
+  });
+
+  it("weapons can actually be swung", () => {
+    for (const def of Object.values(PLAY_ITEMS)) {
+      if (def.kind !== "weapon") continue;
+      assert.equal(def.slot, "main", `weapon "${def.id}" slot "${def.slot}"`);
+      assert.ok(def.family, `weapon "${def.id}" has no family`);
+      assert.ok(def.moveset, `weapon "${def.id}" has no moveset`);
+      assert.ok(def.damage > 0 && def.range > 0, `weapon "${def.id}" damage/range not positive`);
+      assert.ok(def.stamLight > 0 && def.stamHeavy >= def.stamLight, `weapon "${def.id}" stamina costs`);
+    }
+  });
+
+  it("armour equips somewhere, consumables heal, materials do not equip", () => {
+    for (const def of Object.values(PLAY_ITEMS)) {
+      if (def.kind === "armour" || def.kind === "trinket") assert.notEqual(def.slot, "none", `"${def.id}" cannot be equipped`);
+      if (def.kind === "consumable") assert.ok(def.heal > 0, `consumable "${def.id}" heals ${def.heal}`);
+      if (def.kind === "mat") assert.equal(def.slot, "none", `material "${def.id}" has slot "${def.slot}"`);
+      if (def.element === "fire") assert.equal(def.kind, "weapon", `fire element on non-weapon "${def.id}"`);
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 9. Recipe shape and graph
+// ---------------------------------------------------------------------------
+
+describe("recipe shape", () => {
+  const all = [...RECIPES, ...BASE_RECIPES];
+
+  it("inputs are non-empty, distinct and never the output itself", () => {
+    for (const r of all) {
+      assert.ok(r.inputs.length > 0, `recipe "${r.id}" has no inputs`);
+      const ids = r.inputs.map((i) => i.id);
+      assert.equal(new Set(ids).size, ids.length, `recipe "${r.id}" lists an input twice`);
+      assert.ok(!ids.includes(r.out), `recipe "${r.id}" consumes its own output`);
+    }
+  });
+
+  it("output count and unlock level are sane, and the output fits in one stack", () => {
+    for (const r of all) {
+      const n = r.n ?? 1;
+      assert.ok(Number.isInteger(n) && n >= 1, `recipe "${r.id}" out count ${r.n}`);
+      assert.ok(n <= PLAY_ITEMS[r.out].stack, `recipe "${r.id}" makes ${n} of "${r.out}", stack is ${PLAY_ITEMS[r.out].stack}`);
+      if (r.level !== undefined) {
+        assert.ok(Number.isInteger(r.level) && r.level >= 1, `recipe "${r.id}" level ${r.level}`);
+      }
+    }
+  });
+
+  it("recipe name matches the output item name (charcoal is the one deliberate exception)", () => {
+    for (const r of all) {
+      if (r.id === "recipe_home_charcoal") continue;
+      assert.equal(r.name, PLAY_ITEMS[r.out].name, `recipe "${r.id}" name "${r.name}" !== output name "${PLAY_ITEMS[r.out].name}"`);
+    }
+  });
+
+  it("the recipe graph is acyclic: no output can be crafted, however indirectly, from itself", () => {
+    const producers = new Map<string, typeof all>();
+    for (const r of all) producers.set(r.out, [...(producers.get(r.out) ?? []), r]);
+    const reaches = (from: string, target: string, seen: Set<string>): boolean => {
+      if (from === target) return true;
+      if (seen.has(from)) return false;
+      seen.add(from);
+      return (producers.get(from) ?? []).some((r) => r.inputs.some((i) => reaches(i.id, target, seen)));
+    };
+    for (const r of all) {
+      for (const inp of r.inputs) {
+        assert.ok(!reaches(inp.id, r.out, new Set()), `recipe "${r.id}" is part of a crafting cycle via "${inp.id}"`);
+      }
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 10. Set bonuses and modifier costs
+// ---------------------------------------------------------------------------
+
+describe("SET_BONUS and MODIFIERS detail", () => {
+  it("each set bonus's piece count matches the pieces that exist", () => {
+    for (const [key, bonus] of Object.entries(SET_BONUS)) {
+      const pieces = Object.values(PLAY_ITEMS).filter((d) => d.set === key);
+      assert.equal(pieces.length, bonus.pieces, `set "${key}" claims ${bonus.pieces} pieces, ${pieces.length} exist`);
+      assert.ok(bonus.name.trim() && bonus.text.trim(), `set "${key}" has empty name/text`);
+    }
+  });
+
+  it("modifier costs are positive and every modifier says what it does", () => {
+    for (const mod of Object.values(MODIFIERS)) {
+      assert.ok(mod.name.trim() && mod.text.trim(), `modifier "${mod.id}" has empty name/text`);
+      assert.ok(mod.cost.length > 0, `modifier "${mod.id}" is free`);
+      for (const [itemId, n] of mod.cost) {
+        assert.ok(Number.isInteger(n) && n > 0, `modifier "${mod.id}" cost ${itemId} x${n}`);
+      }
+    }
+  });
+
+  it("moddedName prefixes, suffixes and passes through unknown modifiers", async () => {
+    const { moddedName } = await import("./items.ts");
+    assert.equal(moddedName("Iron Sword", "keen"), "Keen Iron Sword");
+    assert.equal(moddedName("Leather Boots", "fleet"), "Leather Boots of the Fleet");
+    assert.equal(moddedName("Iron Sword", null), "Iron Sword");
+    assert.equal(moddedName("Iron Sword", "no_such_mod"), "Iron Sword");
   });
 });

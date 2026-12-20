@@ -12,6 +12,15 @@ test("creator swatches are labelled from 1 and announce selection", () => {
   }
 });
 
+test("creator palettes derive from look.ts, not copied hex arrays", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  // App copied SKINS/HAIRS/COATS/BODY_NAMES from look.ts; retuning a
+  // palette there would leave the creator swatches showing old colours.
+  assert.ok(app.includes('from "./game/look"'), "App does not import creator palettes from look.ts");
+  assert.ok(!/const SKINS = \["#/.test(app), "App still hard-codes skin hexes");
+  assert.ok(!/const BODIES = \[/.test(app), "App still copies BODY_NAMES");
+});
+
 test("creator hair and beard segments announce selection, name field is labelled", () => {
   const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.ok(app.includes('aria-pressed={look.hair === i}'), "hair styles do not announce selection");

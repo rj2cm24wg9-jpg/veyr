@@ -8,6 +8,7 @@ import { LOAD_LIMIT } from "./game/rules";
 import { HUNGER_MAX } from "./game/systems/hunger";
 import { RANK_NAMES } from "./game/data/marks";
 import { TALENT_LEVEL_CAP } from "./game/data/talents";
+import { BODY_NAMES, COATS as COAT_HEX, HAIRS as HAIR_HEX, SKINS as SKIN_HEX } from "./game/look";
 import { Controls } from "./ui/Controls";
 import { Bindings } from "./ui/Bindings";
 import { HUD_TEXT_LABEL, HUD_TEXT_SIZES, hudText, setHudText, type HudTextSize } from "./ui/hudText";
@@ -28,11 +29,11 @@ import { TitleBackdrop } from "./ui/TitleBackdrop";
 import { PaintedMap } from "./ui/PaintedMap";
 import { Realm } from "./net/realm";
 
-const SKINS = ["#f0d8c0", "#e2c0a0", "#c8a080", "#a07858", "#6e4a32"];
-const HAIRS = ["#2a2118", "#5a3a22", "#8a5a2a", "#b89a6a", "#9a3a22", "#d8d0c4"];
-const COATS = ["#7a6248", "#5e6b45", "#6a3b2a", "#3c4458", "#8a7a5a", "#2e2a26"];
+const cssHex = (n: number) => `#${n.toString(16).padStart(6, "0")}`;
+const SKINS = SKIN_HEX.map(cssHex);
+const HAIRS = HAIR_HEX.map(cssHex);
+const COATS = COAT_HEX.map(cssHex);
 const STYLES = ["Tied", "Short", "Long", "Shaved"];
-const BODIES = ["Slight", "Average", "Broad"];
 
 const STATION_NAME: Record<string, string> = STATION_NAMES;
 
@@ -428,7 +429,7 @@ function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "No class
         <div className="vm-field">
           <label>Build</label>
           <div className="vm-seg" role="group" aria-label="Build">
-            {BODIES.map((b, i) => (
+            {BODY_NAMES.map((b, i) => (
               <button key={b} className={look.body === i ? "on" : ""} aria-pressed={look.body === i} onClick={() => set({ body: i as 0 | 1 | 2 })}>
                 {b}
               </button>

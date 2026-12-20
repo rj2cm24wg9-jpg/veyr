@@ -5,35 +5,13 @@ import { PLAY_ITEMS } from "../game/data/items";
 import type { GameApi, Hud } from "../game/Game";
 import { BUILD, pieceKinds } from "../game/systems/homestead";
 import { codes, keyLabel, type Binding } from "../game/bindings";
+import { usePanelFocus } from "./usePanelFocus";
 
 const key = (action: Binding) => keyLabel(codes(action)[0]);
 
 
 export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; api: GameApi; pad: boolean }) {
-  if (home.chest) return (
-    <div className="vm-home-modal" role="dialog" aria-modal="true" aria-label={home.chest.name}>
-      <section className="vm-home-panel vm-storage vm-scroll" onKeyDown={(event) => {
-        if (event.key !== "Tab") return;
-        const buttons = event.currentTarget.querySelectorAll<HTMLButtonElement>("button:not(:disabled)");
-        const first = buttons[0];
-        const last = buttons[buttons.length - 1];
-        if (event.target !== (event.shiftKey ? first : last)) return;
-        event.preventDefault();
-        (event.shiftKey ? last : first).focus();
-      }}>
-        <header><div><small>VEYRMARCH · HOMESTEAD</small><h2>{home.chest.name} <span role="img" aria-label={capacityLabel(home.chest.stock.length, home.chest.slots, "slots used")} title={capacityLabel(home.chest.stock.length, home.chest.slots, "slots used")}>{home.chest.stock.length} / {home.chest.slots}</span></h2></div><button autoFocus aria-label={`Close ${home.chest.name}`} onClick={() => api.build("closeChest")}><X size={18} /></button></header>
-        <p>Transfer one item at a time. Equipped, modified and key items stay with you.</p>
-        <div className="vm-storage-columns">
-          <section aria-label="Chest contents"><h3>In the chest</h3>{home.chest.stock.length === 0 && <p>Nothing stored yet.</p>}
-            {home.chest.stock.map(({ id, name, n }) => <button key={id} disabled={home.busy} onClick={() => api.chest("withdraw", id)} aria-label={`Take ${name}, ${n} stored${home.busy ? ", busy" : ""}`}>{name} <span>×{n} ↗</span></button>)}
-          </section>
-          <section aria-label="Bag contents"><h3>In your bag</h3>{home.chest.bag.length === 0 && <p>No storable items.</p>}
-            {home.chest.bag.map(({ id, name }) => <button key={id} disabled={home.busy} onClick={() => api.chest("deposit", id)} aria-label={`Store ${name}${home.busy ? ", busy" : ""}`}>{name}<span>↙</span></button>)}
-          </section>
-        </div>
-      </section>
-    </div>
-  );
+  if (home.chest) return <ChestPanel home={home} api={api} />;
   if (!home.enabled) return <aside className="vm-home-entry">Personal homesteads are available in Single Player and do not sync to online realms.</aside>;
   if (!home.building) return <button className="vm-home-entry vm-home-toggle" aria-label="Open homestead building" onClick={() => api.build("toggle")}><Hammer size={17} /> Homestead <kbd>{pad ? "L3" : key("build")}</kbd></button>;
   return (
@@ -70,5 +48,34 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
         <small className="vm-build-help">{pad ? "Right stick to aim · ← / → pick" : (typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches ? `Tap the ground to aim, then Place` : `Aim and click to place · ${key("previous")} / ${key("next")} pick`)}</small>
       </section>
     </>
+  );
+}
+
+function ChestPanel({ home, api }: { home: NonNullable<Hud["home"]>; api: GameApi }) {
+  const closeRef = usePanelFocus<HTMLButtonElement>();
+  if (!home.chest) return null;
+  return (
+    <div className="vm-home-modal" role="dialog" aria-modal="true" aria-label={home.chest.name}>
+      <section className="vm-home-panel vm-storage vm-scroll" onKeyDown={(event) => {
+        if (event.key !== "Tab") return;
+        const buttons = event.currentTarget.querySelectorAll<HTMLButtonElement>("button:not(:disabled)");
+        const first = buttons[0];
+        const last = buttons[buttons.length - 1];
+        if (event.target !== (event.shiftKey ? first : last)) return;
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      }}>
+        <header><div><small>VEYRMARCH · HOMESTEAD</small><h2>{home.chest.name} <span role="img" aria-label={capacityLabel(home.chest.stock.length, home.chest.slots, "slots used")} title={capacityLabel(home.chest.stock.length, home.chest.slots, "slots used")}>{home.chest.stock.length} / {home.chest.slots}</span></h2></div><button ref={closeRef} aria-label={`Close ${home.chest.name}`} onClick={() => api.build("closeChest")}><X size={18} /></button></header>
+        <p>Transfer one item at a time. Equipped, modified and key items stay with you.</p>
+        <div className="vm-storage-columns">
+          <section aria-label="Chest contents"><h3>In the chest</h3>{home.chest.stock.length === 0 && <p>Nothing stored yet.</p>}
+            {home.chest.stock.map(({ id, name, n }) => <button key={id} disabled={home.busy} onClick={() => api.chest("withdraw", id)} aria-label={`Take ${name}, ${n} stored${home.busy ? ", busy" : ""}`}>{name} <span>×{n} ↗</span></button>)}
+          </section>
+          <section aria-label="Bag contents"><h3>In your bag</h3>{home.chest.bag.length === 0 && <p>No storable items.</p>}
+            {home.chest.bag.map(({ id, name }) => <button key={id} disabled={home.busy} onClick={() => api.chest("deposit", id)} aria-label={`Store ${name}${home.busy ? ", busy" : ""}`}>{name}<span>↙</span></button>)}
+          </section>
+        </div>
+      </section>
+    </div>
   );
 }

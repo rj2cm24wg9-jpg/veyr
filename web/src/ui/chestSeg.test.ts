@@ -64,3 +64,24 @@ test("build pricing readout is a named group", () => {
     "pricing readout group is unlabelled",
   );
 });
+
+// The map hands focus back to whatever opened it when it closes; the
+// chest took focus on open (autoFocus) but dropped it on the document
+// body when it closed. The chest is its own component now so mount
+// means open, and its Close button uses the shared panel-focus hook.
+test("chest restores focus to its opener on close", () => {
+  const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("function ChestPanel("), "chest is not its own component");
+  assert.ok(
+    src.includes("const closeRef = usePanelFocus<HTMLButtonElement>();"),
+    "chest close button does not use the panel-focus hook",
+  );
+  assert.ok(
+    src.includes("<button ref={closeRef} aria-label={`Close ${home.chest.name}`}"),
+    "chest close button is not the hook's focus target",
+  );
+  assert.ok(!src.includes("autoFocus"), "chest still relies on autoFocus with no restore");
+  const hook = readFileSync(new URL("./usePanelFocus.ts", import.meta.url), "utf8");
+  assert.ok(hook.includes("const opener = document.activeElement;"), "hook does not capture the opener");
+  assert.ok(hook.includes("opener.isConnected"), "hook does not guard a disconnected opener");
+});

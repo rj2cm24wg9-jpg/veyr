@@ -23,6 +23,7 @@ import { hotbarKey } from "./ui/hotbarKey";
 import { countLabel } from "./ui/countLabel";
 import { zoneArt } from "./ui/zoneArt";
 import { xpLabel } from "./ui/xpLabel";
+import { compassLabel } from "./ui/compassLabel";
 import { bagItemLabel } from "./ui/bagItemLabel";
 import { ZoneLoading } from "./ui/ZoneLoading";
 import { Homestead } from "./ui/Homestead";
@@ -521,7 +522,7 @@ function Compass({ hud }: { hud: Hud }) {
   const span = Math.PI * 0.9;
   const marks = useMemo(() => ["N", "NE", "E", "SE", "S", "SW", "W", "NW"].map((l, i) => [l, i < 5 ? (i * Math.PI) / 4 : ((i - 8) * Math.PI) / 4] as const), []);
   return (
-    <div className="vm-compass">
+    <div className="vm-compass" role="img" aria-label={compassLabel(hud.bearing, hud.dist)}>
       {marks.map(([l, a]) => {
         const rel = Math.atan2(Math.sin(a - hud.camYaw), Math.cos(a - hud.camYaw));
         if (Math.abs(rel) > span / 2) return null;

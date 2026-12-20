@@ -19,7 +19,7 @@ Show the real starter outfit in New Character, regardless of the previously sele
 
 ## Assets
 
-No new assets were needed. The preview uses the existing in-repo starter outfit. The [Master Asset Library vault](https://drive.google.com/drive/folders/1qHk95WAQQpxIRU10U34tHECygbMZhzpe) redirected to Google sign-in, and this session had no usable Drive connector, so no Drive files were used. Before creating face customization assets, search the vault and [Meshy stuff](https://drive.google.com/drive/folders/1urlWF-UcIq6prLWEuNBs_ObmN4eL73vB) for suitable face or head assets and verify each file's licence.
+No new assets were needed. The preview uses the existing in-repo starter outfit; no Drive assets were used. The direct vault link required sign-in, but authenticated Drive access located the [Master Asset Library vault](https://drive.google.com/drive/folders/1qHk95WAQQpxIRU10U34tHECygbMZhzpe), [START_HERE_FOR_CLAUDE.md](https://docs.google.com/document/d/1gqlnW42K8MGfqUFRbck2IyVUQ1Px2j11/edit), the [master asset catalogue](https://drive.google.com/file/d/1Cvgry6wcC7ROW-NGa-PTvqMcepx46cVj/view), and [Meshy stuff](https://drive.google.com/drive/folders/1urlWF-UcIq6prLWEuNBs_ObmN4eL73vB). Before creating face customization assets, search these sources for suitable face or head assets and verify each file's licence.
 
 ## Decisions and remaining work
 

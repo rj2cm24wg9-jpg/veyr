@@ -1,4 +1,4 @@
-// AUD: battle music and the Grave King's piece in a real page. Fighting brings in War of the Veyrmarch
+// AUD: battle music and the Grave King's piece in a real page. Fighting brings in RPG Battle Loop
 // once, the world piece comes back where it left off, the Grave King's piece begins with his
 // introduction and belongs to him alone.
 //   node scripts/music-fight.mjs [--url http://127.0.0.1:4173/] [--out dir]
@@ -30,7 +30,7 @@ const music = () => V("music");
 const sounding = (m) => (m?.decks ?? []).filter((d) => !d.paused);
 const until = (fn, a, timeout = 180000) => page.waitForFunction(fn, a, { timeout, polling: 250 }).then(() => true, () => false);
 const cueIs = (cue, timeout) => until((c) => { const m = window.__veyr.music(); return !!m && m.cue === c && (c === null ? m.decks.every((d) => d.paused) : m.decks.some((d) => !d.paused && d.time > 0.3)); }, cue, timeout);
-const desc = (m) => `cue ${m?.cue}, track ${m?.track}, sounding ${sounding(m).map((d) => `${d.id} @ ${d.time.toFixed(1)}s`).join(" + ") || "none"}, starts ${JSON.stringify(m?.starts)}`;
+const desc = (m) => `cue ${m?.cue}, track ${m?.track}, sounding ${sounding(m).map((d) => `${d.src} @ ${d.time.toFixed(1)}s`).join(" + ") || "none"}, starts ${JSON.stringify(m?.starts)}`;
 try {
   phase("entry: load page");
   await page.goto(url);
@@ -54,6 +54,7 @@ try {
   if (!(await inPlay())) throw new Error(`stuck in entry: no world after ${secs(phaseAt)}s`);
   phase("calm: find a quiet place");
   await h.settle(4);
+  await V("setHour", 12);
   // a place with nothing that fights within 60 m
   await V("god", true);
   const CALM = new Set(["deer", "horse", "mouse", "rabbit"]);
@@ -73,10 +74,10 @@ try {
   const m0 = await music();
   check(calmed && sounding(m0).length === 1, `away from any foe the world cue has the scene (${desc(m0)})`);
   const world = sounding(m0)[0];
-  const war0 = m0.starts.war_of_the_veyrmarch ?? 0;
+  const war0 = m0.starts.combat_start ?? 0;
 
   // stand beside the nearest thing that fights
-  phase("fight: War of the Veyrmarch");
+  phase("fight: RPG Battle Loop");
   const foe = (await V("mobs")).filter((m) => !CALM.has(m.k)).sort((a, b) => Math.hypot(a.x - p0.x, a.z - p0.z) - Math.hypot(b.x - p0.x, b.z - p0.z))[0];
   await V("teleport", foe.x, foe.z - 2, p0.zone);
   let fought = await cueIs("combat", 60000);
@@ -87,11 +88,11 @@ try {
     fought = await cueIs("combat", 60000);
   }
   const m1 = await music();
-  check(fought && m1.track === "war_of_the_veyrmarch", `a fight brings in War of the Veyrmarch (${desc(m1)})`);
+  check(fought && m1.track === "combat_start", `a fight brings in RPG Battle Loop (${desc(m1)})`);
   await alone();
   const m2 = await music();
   const on2 = sounding(m2);
-  check(m2.starts.war_of_the_veyrmarch === war0 + 1 && on2.length === 1 && on2[0].id === "war_of_the_veyrmarch", `it is the only piece sounding and was started once (${desc(m2)})`);
+  check(m2.starts.combat_start === war0 + 1 && on2.length === 1 && on2[0].id === "combat_start", `it is the only piece sounding and was started once (${desc(m2)})`);
   await shot("combat");
 
   phase("leave: world piece carries on");
@@ -103,7 +104,7 @@ try {
   const m3 = await music();
   const on3 = sounding(m3);
   check(back && on3.length === 1 && on3[0].id === world?.id && on3[0].time > world?.time, `after the fight the world piece carries on from where it was (was ${world?.id} @ ${world?.time.toFixed(1)}s; ${desc(m3)})`);
-  check(m3.starts.war_of_the_veyrmarch === war0 + 1, "the battle piece was not started again");
+  check(m3.starts.combat_start === war0 + 1, "the battle piece was not started again");
 
   phase("grave king");
   // the Grave King: his piece from his introduction
@@ -114,12 +115,12 @@ try {
   const intro = await until(() => { const b = window.__veyr.bossState("grave_king"); return !!b && b.st !== "idle"; });
   const king = await cueIs("grave_king");
   const m4 = await music();
-  check(intro && king && m4.track === "the_grave_kings_awakening", `the Grave King's piece begins with his entrance (boss ${JSON.stringify((await V("bossState", "grave_king"))?.st)}; ${desc(m4)})`);
+  check(intro && king && m4.track === "boss_grave_king", `the Grave King's piece begins with his entrance (boss ${JSON.stringify((await V("bossState", "grave_king"))?.st)}; ${desc(m4)})`);
   await page.waitForTimeout(8000);
   await alone();
   const m5 = await music();
   const on5 = sounding(m5);
-  check(on5.length === 1 && on5[0].id === "the_grave_kings_awakening" && m5.starts.the_grave_kings_awakening === 1, `it is the only piece sounding and was started once (${desc(m5)})`);
+  check(on5.length === 1 && on5[0].id === "boss_grave_king" && m5.starts.boss_grave_king === 1, `it is the only piece sounding and was started once (${desc(m5)})`);
   await shot("grave-king");
 
   phase("boe: recorded boss piece");
@@ -132,8 +133,15 @@ try {
   const boss = await cueIs("boss", 60000);
   await alone();
   const m6 = await music();
-  check(boss && m6.track === "cc0_sinister_boss_appears" && sounding(m6).length === 1 && (await V("theme")) !== "boe", `Boe gets the recorded boss piece, not his synthesised theme (theme ${await V("theme")}; ${desc(m6)})`);
-  check(m6.starts.the_grave_kings_awakening === 1, "the Grave King's piece was not started for another boss");
+  check(boss && m6.track === "boss_start" && sounding(m6).length === 1 && (await V("theme")) !== "boe", `Boe gets the recorded boss loop, not his synthesised theme (theme ${await V("theme")}; ${desc(m6)})`);
+  check(m6.starts.boss_grave_king === 1, "the Grave King's piece was not started for another boss");
+  phase("defeat stinger");
+  await V("god", false);
+  const blow = await V("takeBlow", 99999, "test");
+  const defeated = await cueIs("defeat", 60000);
+  const m7 = await music();
+  check(blow.dead && defeated && m7.track === "defeat_death", `defeat interrupts the boss cue (${desc(m7)})`);
+  await shot("defeat");
   phase("done");
 } catch (e) { fails.push("harness: " + e.message); console.log(`FAIL harness in phase "${phaseName}": ` + e.message); }
 const errs = h.errors.filter((e) => !/net::ERR_FAILED|Failed to load resource/.test(e));

@@ -6777,7 +6777,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         indoor: ZONES[P.zone].indoor && !(P.zone === "castle" && P.z >= DUN.galleryZ1 + 4),
         sky: requestedWeather === "zone" ? undefined : { rain: wx.precip, wind: wx.wind },
         ...(music = musicNow()),
-        scene: { mode, zone: P.zone, region: region ?? "", indoor: ZONES[P.zone].indoor, boss: music.boss ?? musicIntroBoss() }, // AUD
+        scene: {
+          mode, zone: P.zone, region: region ?? "", indoor: ZONES[P.zone].indoor, boss: music.boss ?? musicIntroBoss(),
+          night: hour >= 20.5 || hour < 5.5, building: building && P.zone === "over",
+        },
       });
       if (nowPlaying() !== playingWas) {
         playingWas = nowPlaying();

@@ -4,6 +4,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { SFX, LOOPS, sfxFiles, loopFile, level, pickTake, type SfxId } from "./samples.ts";
+import { CREATURE_SFX, creatureCue } from "./creatureAudio.ts";
 
 const pub = join(dirname(fileURLToPath(import.meta.url)), "../../public");
 
@@ -75,13 +76,15 @@ test("every recorded effect is played by a cue in engine/audio.ts", () => {
   const src = readFileSync(join(here, "../game/engine/audio.ts"), "utf8");
   // AUDIO-02 Batch 4: gather and spent pick their pool through gatherVoice() in the engine bridge
   const bridge = readFileSync(join(here, "audio02/engineBridge.ts"), "utf8");
+  const creature = readFileSync(join(here, "creatureAudio.ts"), "utf8");
   for (const id of Object.keys(SFX) as SfxId[]) {
-    const used = src.includes(`"${id}"`) || bridge.includes(`id: '${id}'`) || (id.startsWith("step_") && src.includes("`step_${surface}`"));
+    const used = src.includes(`"${id}"`) || bridge.includes(`id: '${id}'`) || (id.startsWith("step_") && src.includes("`step_${surface}`"))
+      || (Object.hasOwn(CREATURE_SFX, id) && src.includes("creatureCue(event)") && creature.includes(`id: "${id}"`));
     assert.ok(used, `${id} is declared but no cue plays it`);
   }
 });
 
-test("every take that is not an ElevenLabs original is credited, CC0 and registered", () => {
+test("every take that is not an ElevenLabs original is credited and registered as CC0 or explicitly attributed CC BY", () => {
   const root = join(dirname(fileURLToPath(import.meta.url)), "../../..");
   const credits = readFileSync(join(root, "AUDIO_ASSET_CREDITS.md"), "utf8");
   const register = readFileSync(join(root, "Docs/art/ASSET_REGISTER.csv"), "utf8").split("\n");
@@ -92,6 +95,37 @@ test("every take that is not an ElevenLabs original is credited, CC0 and registe
     assert.ok(row, `audio/sfx/${f} has no register row`);
     if (/ElevenLabs/.test(row!)) continue;
     assert.ok(credits.includes(`\`audio/sfx/${f.replace(/\.(opus|m4a)$/, "")}\``), `${f} is not in AUDIO_ASSET_CREDITS.md`);
-    assert.match(row!, /,CC0-1\.0,/, `${f} is not registered as CC0-1.0`);
+    if (/^wild_boar_grunt_1\.(opus|m4a)$/.test(f)) {
+      assert.match(row, /,CC-BY-3\.0,Erdie,.*?,audio,confirmed,Docs\/audio\/CREATURE_AUDIO_NOTES\.md,/);
+      assert.match(credits, /Pig grunt - Erdie\.ogg — Erdie.*creativecommons\.org\/licenses\/by\/3\.0/);
+    } else {
+      assert.match(row!, /,CC0-1\.0,/, `${f} is not registered as CC0-1.0`);
+    }
   }
+});
+
+test("creature recordings cover actual configured beats, with exact delivery sizes and source provenance", () => {
+  const root = join(pub, "../../");
+  const lock = JSON.parse(readFileSync(join(root, "tools/audio02/creature.lock.json"), "utf8"));
+  const notes = readFileSync(join(root, "Docs/audio/CREATURE_AUDIO_NOTES.md"), "utf8");
+  assert.deepEqual(Object.keys(lock).sort(), Object.keys(CREATURE_SFX).map((id) => `audio/sfx/${id}_1`).sort());
+  for (const [path, row] of Object.entries(lock) as [string, {
+    drivePath: string; driveId: string; publisher: string; author: string; licence: string; sourceSha256: string;
+    encodings: Record<string, { bytes: number; loudest50MsDbfs: number }>;
+  }][]) {
+    assert.match(row.drivePath, /^Veyrmarch Master Asset Library \/ 13 — Sound Effects and Ambience \/ Wildlife \/ .+/);
+    assert.match(row.driveId, /^[\w-]{25,}$/);
+    assert.match(row.publisher, /^https:\/\//);
+    assert.ok(row.author);
+    assert.equal(row.licence, path === "audio/sfx/wild_boar_grunt_1" ? "CC-BY-3.0" : "CC0-1.0");
+    assert.match(row.sourceSha256, /^[a-f\d]{64}$/);
+    for (const value of [row.drivePath, row.driveId, row.publisher, row.licence]) assert.ok(notes.includes(value), value);
+    for (const ext of ["opus", "m4a"])
+      assert.equal(statSync(join(pub, `${path}.${ext}`)).size, row.encodings[ext].bytes);
+    assert.ok(Math.abs(row.encodings.opus.loudest50MsDbfs - row.encodings.m4a.loudest50MsDbfs) < 0.2, path);
+  }
+  assert.equal(creatureCue({ kind: "mouse", type: "hurt" })?.id, "wild_mouse_hurt");
+  assert.equal(creatureCue({ kind: "bird", type: "idle" })?.id, "wild_bird_takeoff");
+  assert.deepEqual(creatureCue({ kind: "wolf", type: "idle" }), creatureCue({ kind: "blackwolf", type: "idle" }));
+  assert.equal(creatureCue({ kind: "deer", type: "attack" }), undefined);
 });

@@ -1,3 +1,5 @@
+import { CREATURE_SFX, type CreatureSfx } from "./creatureAudio.ts";
+
 /**
  * Recorded sound effects and ambience beds: ElevenLabs Sound Effects (Docs/audio/SFX_MANIFEST.md) and
  * CC0 recordings from OpenGameArt (AUDIO_ASSET_CREDITS.md in the repository root), mixed in one pool
@@ -51,6 +53,7 @@ export const SFX = {
   thunder: 1,
   drip: 2,
   // nature:end
+  ...CREATURE_SFX,
 } as const;
 export type SfxId = keyof typeof SFX;
 
@@ -91,6 +94,7 @@ export class Samples {
   private last = new Map<string, number>();
   /** each take's loudness (see `level`), parallel to `bufs` */
   private levels = new Map<string, number[]>();
+  private requestedCreature = new Set<CreatureSfx>();
   private loops = new Map<LoopId, { gain: GainNode; started: boolean }>();
   private exts: string[];
   loaded = 0;
@@ -103,10 +107,13 @@ export class Samples {
     if (!this.exts.includes("m4a")) this.exts.push("m4a");
   }
 
-  /** Fetch and decode everything, small and frequent sounds first. Never rejects. */
+  /** Fetch and decode eager sounds, small and frequent sounds first. Never rejects. */
   async load() {
     const jobs: [string, string][] = [];
-    for (const id of Object.keys(SFX) as SfxId[]) for (const f of sfxFiles(id)) jobs.push([id, f]);
+    for (const id of Object.keys(SFX) as SfxId[]) {
+      if (Object.hasOwn(CREATURE_SFX, id)) continue;
+      for (const f of sfxFiles(id)) jobs.push([id, f]);
+    }
     for (const id of LOOPS) jobs.push([id, loopFile(id)]);
     // a few at a time, so the first fight does not queue behind the ambience beds
     let next = 0;
@@ -134,6 +141,19 @@ export class Samples {
       }
     };
     await Promise.all([worker(), worker(), worker(), worker()]);
+  }
+
+  async loadCreature(id: CreatureSfx) {
+    if (this.requestedCreature.has(id)) return;
+    this.requestedCreature.add(id);
+    const [base] = sfxFiles(id);
+    const buf = await this.fetchOne(base);
+    if (!buf) {
+      this.failed.push(base);
+      return;
+    }
+    this.bufs.set(id, [buf]);
+    this.loaded++;
   }
 
   private async fetchOne(base: string): Promise<AudioBuffer | null> {

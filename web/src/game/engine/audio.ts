@@ -2,6 +2,7 @@ import type { Music, ThemeId } from "./music";
 import { Soundtrack, type SoundtrackState } from "../../audio/player";
 import type { Scene } from "../../audio/manifest";
 import { Samples, type SfxId, type PlayOpts } from "../../audio/samples";
+import { CREATURE_IDLE_SECONDS, creatureCue, type CreatureAudioEvent, type CreatureSfx } from "../../audio/creatureAudio";
 import { SpatialAudio } from "../../audio/audio02/spatialAudio";
 import { FootstepDriver, type FootstepInput } from "../../audio/audio02/footsteps";
 import type { Vec3 } from "../../audio/audio02/types";
@@ -92,6 +93,7 @@ export class Audio {
   /** replicated event ids already sounded, oldest first (a multiplayer echo plays once) */
   private seen: string[] = [];
   private seenSet = new Set<string>();
+  private creatureIdleNext = new Map<CreatureSfx, number>();
   /** footsteps for characters the game does not step itself, driven by distance travelled */
   readonly footsteps = new FootstepDriver({
     play: (cue, o = {}) => {
@@ -666,6 +668,24 @@ export class Audio {
   }
   burn() {
     this.hiss(0.35, 1800, 0.3, { to: 600 });
+  }
+  creature(event: CreatureAudioEvent) {
+    const cue = creatureCue(event);
+    const { ctx, samples } = this;
+    if (!cue || !ctx || !this.enabled || !samples) return;
+    this.at(event.at, () => {
+      if (event.type === "idle") {
+        const now = ctx.currentTime;
+        if (now < (this.creatureIdleNext.get(cue.id) ?? 0)) return;
+        this.creatureIdleNext.set(cue.id, now + CREATURE_IDLE_SECONDS);
+      }
+      void samples.loadCreature(cue.id);
+      if (this.rec1(cue.id, cue.gain, { rate: cue.rate })) return;
+      if (event.kind === "mouse") this.squeak();
+      else if (event.kind === "deer") this.hiss(0.16, 620, 0.06, { type: "lowpass", to: 380 });
+      else if (event.kind === "bird") this.hiss(0.12, 1600, 0.05, { to: 850, type: "bandpass" });
+      else this.tone(95, 0.2, "triangle", 0.08, { to: 65 });
+    });
   }
   growl(at?: At) {
     this.at(at, () => {

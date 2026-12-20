@@ -7,6 +7,15 @@ In a Single Player overworld, open **Homestead** and choose **Free Floor**. Aim 
 - **Base `cb866a3`:** the homestead already supports a world-anchored 2 m grid, piece costs, rotation, preview and terrain checks, instanced geometry, salvage, and character-owned solo persistence. Reuse the existing floor asset and controls, inventory and transaction, terrain sampling, walkable surfaces, and save loader. The existing settlement ledger stays unchanged.
 - **Branch-only `58a6049`:** reviewed SETL-02 (`d017842`, happiness and farmer), SETL-03 (`e29e925`, wheat fields and timed harvest), SURV-01 (`bfafe15`, meal boons) and SURV-02 (`58a6049`, weather exposure). SETL-03 uses the same per-piece JSON and atomic inventory transaction as main, a useful pattern here. No branch-only code was imported: happiness, settlers, farming, boons, exposure, and the branch's seed/migration changes do not serve this slice. B09 remains held and the settlement-well migration stays unapplied.
 
+## Assets (Drive-first check)
+
+No new asset was added. Free Floor uses the existing homestead floor geometry and material, matching grid floors without changing existing homestead visuals.
+
+The 2026-12-20 review of the Veyrmarch Master Asset Library's [VEYRMARCH_MASTER_ASSET_CATALOG.csv](https://drive.google.com/file/d/1Cvgry6wcC7ROW-NGa-PTvqMcepx46cVj/view) identified these CC0-1.0 Kenney candidates for a later art pass. They were not used here and require a Painted Dusk recolour before use under the vault rules.
+
+- E-SURVIVAL-KIT-024 `floor` and E-SURVIVAL-KIT-049 `structure-floor`: [07 Environment/kenney_survival-kit-selected-glb.zip](https://drive.google.com/file/d/1SA2t8HMgW4GKEsuIOxVjxQP6dziBX-4o/view) ([Kenney Survival Kit](https://kenney.nl/assets/survival-kit)).
+- E-HOLIDAY-KIT-035 `floor-wood`: [06 Buildings/kenney_holiday-kit-selected-glb.zip](https://drive.google.com/file/d/1L5IB5fPBo-EsmTVX5IT_5UEDwN_ibPSQ/view) ([Kenney Holiday Kit](https://kenney.nl/assets/holiday-kit)).
+
 ## Ownership, saves and later sync
 
 - **Local ownership:** the character owns its personal floors. Floors use existing placement and salvage limits and do not join any online realm. This slice does not add shared permissions, wall/prop anchors on free floors, stacked pieces, or settlement progression.

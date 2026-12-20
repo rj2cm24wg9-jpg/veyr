@@ -44,9 +44,6 @@ function ktx2CapableLoader(): Promise<GLTFLoader> {
 }
 /** URLs whose embedded textures are KTX2 (MESHY-19 + MESHY-18 + MESHY-21 + WEAPONS-01/02 + TOOLKIT-01; the pine impostor is a standalone .ktx2 so it is not listed). */
 const KTX2_URLS = new Set([...meshy19Ktx2Urls(), ...meshy18Ktx2Urls(), ...meshy21Ktx2Urls(), ...weapons01Ktx2Urls(), ...toolkitKtx2Urls()]);
-/** True when a URL must load through the KTX2-capable loader. */
-export const modelNeedsKtx2 = (url: string) => KTX2_URLS.has(url);
-
 // PERF-02: Low-tier stand-ins (lowTier.ts) carry their base model's embedded KTX2 texture.
 for (const u of Object.values(LOW_TIER_MODELS)) KTX2_URLS.add(u);
 // STEVIE-01: the boss of Burger Land carries a KTX2 atlas

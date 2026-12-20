@@ -49,3 +49,13 @@ The proposed world ledger uses an exact contiguous prefix. Natural and crafted e
 5. Exercise the newly opened material path. Prepare and enter Stevie after slot 14 without endgame goods. After slot 15 verify the exclusive right, ending continuity, free exploration and no mandatory repeat or successor.
 
 No game content or graphics were created or acquired. No asset sourcing or live services were needed.
+
+## Local verification
+
+From `web/`, the prototype passed 12/12 and the related suite passed 282/282, with no failures or skips. TypeScript passed. The related suite exercises existing rules including local PGlite RPCs. The proposed progression rules remain isolated in the fixture.
+
+```sh
+node --experimental-strip-types --test src/game/play/s02-boss-encounter-prep.test.ts
+node --experimental-strip-types --test src/game/data/{bosses.integrity,bosstune,encounters.integrity,mining,progression.integrity}.test.ts src/game/play/bosses/{bram,stevie}.test.ts src/game/systems/encounters.test.ts server/rpc.test.mjs
+node_modules/.bin/tsc --noEmit
+```

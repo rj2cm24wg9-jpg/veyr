@@ -14,6 +14,8 @@ import {
 } from "../props";
 import type { ZoneBuild, ZoneEnv } from "../zone";
 import { KINGDOM_NPCS } from "./kingdom_npcs";
+import { lowTier } from "../../engine/lowTier.ts";
+import { HARRENVALE_WALL_RADIUS, KINGDOM_W04_ROADS, QUARRY_CAIRNS } from "../starterRegionW04.ts";
 
 /**
  * The Medieval Kingdom: the Kingsroad out of the west, the King's fields, Harrenvale on its hill
@@ -32,7 +34,7 @@ const B = Z.bounds;
 const SKIRT = 40;
 
 /** Harrenvale's curtain wall: centre-line radius, thickness, and the town floor height */
-const WALL_R = 44.6;
+const WALL_R = HARRENVALE_WALL_RADIUS;
 const WALL_T = 2.4;
 const TOWN_H = 6;
 /** gate angles (x = r cos a, z = r sin a): west, north, south */
@@ -52,10 +54,7 @@ const CHAIN_Z = -159;
 
 // ------------------------------------------------------------------ roads (local)
 
-const KINGSROAD = smoothPath([[-205, 0], [-160, 0.5], [-138, 2], [-112, -1.5], [-84, 1], [-62, -0.5], [-44, 0]]);
-const NORTH_ROAD = smoothPath([[0, 42], [2.5, 54], [11, 70], [24, 89], [36, 111], [49, 137], [59, 158], [63, 176], [66, 210]]);
-const SOUTH_ROAD = smoothPath([[0, -42], [0.6, -62], [-1.8, -86], [1.2, -108], [0, -124]]);
-const QUARRY_TRACK = smoothPath([[4, 58], [28, 61], [56, 55], [82, 47], [104, 42], [116, 41]]);
+const { kingsroad: KINGSROAD, north: NORTH_ROAD, south: SOUTH_ROAD, quarry: QUARRY_TRACK } = KINGDOM_W04_ROADS;
 const OLD_QUARRY_ROAD = smoothPath([[0.6, -66], [24, -74], [52, -79], [76, -80], [88, -80]]);
 const MILL_LANE = smoothPath([[-62, -0.5], [-68, -14], [-78, -30], [-87, -43], [-93, -53]]);
 const ROADS = [KINGSROAD, NORTH_ROAD, SOUTH_ROAD, QUARRY_TRACK, OLD_QUARRY_ROAD, MILL_LANE];
@@ -1386,6 +1385,28 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
     box("stoneDark", 3.15, 3.1, 0.35, f, 0, 1.55, 0.8, 0, 0, 0, 0x201820);
     lamp(ctx, W(x + 2.8), z - 1.5);
   }
+  let cairns: THREE.InstancedMesh | undefined;
+  if (!lowTier()) {
+    const stone = rockGeo(416, false, 0xc3aaa0, 0);
+    cairns = new THREE.InstancedMesh(stone, M.flat, QUARRY_CAIRNS.length * 2);
+    cairns.name = "W04 quarry trail cairns";
+    const pose = new THREE.Object3D();
+    for (const [i, { x, z }] of QUARRY_CAIRNS.entries()) {
+      const y = hL(x, z);
+      pose.position.set(W(x), y + 0.01, z);
+      pose.rotation.set(0, i * 1.4, 0);
+      pose.scale.set(0.68, 0.65, 0.57);
+      pose.updateMatrix();
+      cairns.setMatrixAt(i * 2, pose.matrix);
+      pose.position.y = y + 0.37;
+      pose.rotation.set(0.12, i * 1.4 + 1.1, -0.14);
+      pose.scale.set(0.44, 0.42, 0.38);
+      pose.updateMatrix();
+      cairns.setMatrixAt(i * 2 + 1, pose.matrix);
+      cairns.setColorAt(i * 2 + 1, new THREE.Color(0xd6a561));
+    }
+    root.add(cairns);
+  }
 
   const scatters: Cullable[] = [];
   const forest = new ChunkBatch(96, 170);
@@ -1649,6 +1670,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
 
   // ------------------------------------------------------------ per frame
   const update = (dt: number, t: number) => {
+    if (cairns) cairns.visible = !lowTier();
     sails.rotation.z -= dt * 0.55;
     if (bannerGeo && bannerBase && bannerTop) {
       const pos = bannerGeo.getAttribute("position") as THREE.BufferAttribute;

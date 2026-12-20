@@ -1,9 +1,9 @@
-import { PLAY_ITEMS as ITEMS } from "../game/data/items";
+import { PLAY_ITEMS as ITEMS, type Rarity } from "../game/data/items";
 /** Hand-drawn item icons in the art bible's palette. */
 
 const S = { fill: "none", stroke: "#17110c", strokeWidth: 1.8, strokeLinejoin: "round" as const, strokeLinecap: "round" as const };
 
-const GLOW: Record<string, string> = { uncommon: "#7fae5a", rare: "#5a8fd0", epic: "#a56ad8", legendary: "#e2a53c", unique: "#e2a53c" };
+const GLOW: Record<Exclude<Rarity, "common">, string> = { uncommon: "#7fae5a", rare: "#5a8fd0", epic: "#a56ad8", legendary: "#e2a53c", unique: "#e2a53c" };
 
 /**
  * Mounted once at the app root. Every item icon is drawn flat and then lit by this filter:

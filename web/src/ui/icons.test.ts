@@ -57,3 +57,10 @@ test("fire weapons show their ember, not just the ember sword", () => {
   assert.ok(src.includes('d.element === "fire"'), "fire element (ember bow, ruby blade) has no icon handling");
   assert.ok(src.includes("wpn_home_tongspear"), "Ember-Tip Spear has no icon handling (plain spearhead)");
 });
+
+test("rarity glow map is keyed by Rarity, common excluded", () => {
+  const src = readFileSync(new URL("./icons.tsx", import.meta.url), "utf8");
+  // Record<string, string> lets a new rarity ship with no glow gradient;
+  // keying by the union makes tsc demand one (common intentionally none).
+  assert.ok(src.includes('Record<Exclude<Rarity, "common">, string>'), "GLOW is not keyed by Rarity");
+});

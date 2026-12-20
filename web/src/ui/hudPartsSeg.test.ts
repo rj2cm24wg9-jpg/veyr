@@ -8,6 +8,6 @@ import { readFileSync } from "node:fs";
 // HudParts.tsx is JSX, so pin the wiring in source.
 test("quest tracker toggle controls the detail line it folds", () => {
   const src = readFileSync(new URL("./HudParts.tsx", import.meta.url), "utf8");
-  assert.ok(src.includes('aria-controls="vm-tracker-details"'), "toggle does not name what it controls");
+  assert.ok(src.includes('aria-controls={open && sub ? "vm-tracker-details" : undefined}'), "toggle does not name what it controls, or names it while the detail line is not rendered");
   assert.ok(src.includes('<span id="vm-tracker-details">{sub}</span>'), "detail line has no id to control");
 });

@@ -51,7 +51,7 @@ export class MustererPreview {
     this.mesh.visible = false;
     root.add(this.group);
     this.panel.setAttribute("role", "status");
-    this.panel.style.cssText = "position:absolute;top:calc(9px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:min(360px,56vw);padding:8px;text-align:center;border:1px solid #e2bd77;border-radius:8px;background:#171019;color:#fff1ce;font:600 14px/1.35 system-ui;pointer-events:none;z-index:5";
+    this.panel.style.cssText = "position:absolute;bottom:calc(clamp(14px, 150vh - 720px, 205px) + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(310px,56vw);padding:8px;text-align:center;white-space:pre-line;border:1px solid #e2bd77;border-radius:8px;background:#171019;color:#fff1ce;font:600 14px/1.35 system-ui;pointer-events:none;z-index:5";
     overlay.appendChild(this.panel);
     this.renderStatus();
   }

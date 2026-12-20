@@ -11,7 +11,7 @@ const device = touch ? "mobile" : "desktop";
 const h = await open({
   url: arg("url", "http://127.0.0.1:4173/"), quality: "low", seed: 12, touch,
   width: touch ? 390 : 800, height: touch ? 700 : 450,
-  query: "?bench=1&preview=musterer&fixed=1&hold=1&batchSteps=1",
+  query: "?bench=1&preview=musterer&fixed=1&hold=1&batchSteps=1", serviceWorkers: "block",
 });
 const { page, V } = h;
 const step = (frames) => V("step", frames);
@@ -63,6 +63,7 @@ const verifyDefense = async (move, result, key, lead, shot) => {
 };
 
 try {
+  console.log(`${device}: entering Single Player`);
   await h.enter("Musterer Preview");
   await V("setHour", 11);
   assert.equal(await V("musterStart", touch ? 3 : 1), true);
@@ -75,6 +76,7 @@ try {
   await verifyDefense("cut", "dodge", "Space", 4);
   await step(29);
   await resetPosition(initial);
+  await V("camDistance", 7);
   assert.ok(await V("musterHit", Math.ceil(initial.max * 0.41)) > 0);
   await until((s) => s.tell === "wave" && s.marker, "reinforcement tell");
   const wave = await until((s) => s.adds > 0, "reinforcement release");
@@ -83,6 +85,7 @@ try {
   await screenshot("reinforcements");
   await until((s) => s.tell === "lane" && s.marker, "grave lane");
   await screenshot("grave-lane");
+  await V("teleport", initial.origin.x + 4, initial.origin.z - 3, "waste");
   assert.ok(await V("musterHit", Math.ceil(initial.max * 0.40)) > 0);
   const enraged = await until((s) => s.phase === 3, "enrage at a move boundary");
   assert.ok(enraged.hp <= enraged.max * 0.2);

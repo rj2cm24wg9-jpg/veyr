@@ -20,7 +20,8 @@ test("seasons follow the saved day, change at midnight, then repeat", () => {
 
 test("a restored winter clock deterministically turns the same wet front into snow without thunder", () => {
   const seed = weatherSeed("winter-realm");
-  const hour = Array.from({ length: 72 * 4 }, (_, i) => 240 + i / 4)
+  // This seed has no thunderstorm in the first winter; its third winter includes one at 879.75.
+  const hour = Array.from({ length: 72 * 4 }, (_, i) => 816 + i / 4)
     .find((h) => weatherLabel(weatherAt(seed, h, CLIMATE.over)) === "storm");
   assert.notEqual(hour, undefined);
   const time = hour!;

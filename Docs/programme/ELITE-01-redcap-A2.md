@@ -11,3 +11,7 @@ Branch-only proposal. The second phase is an exception to the one-phase elite de
 | Unique drop — PROPOSAL only | **Redcap Cap**, a cosmetic trophy from the campaign design. No item ID, drop entry, flag, gate, seed, schema or migration. |
 
 The new attack is appended to the existing move table, preserving the old snapshot indices. No other mob’s attack selection changes. Reuses the shipped CC0 Gobkit Redcap variants (Orc Legionary, Iron Guard and Chain Brute; asset register lines 402–404); no model import or conversion.
+
+## Local verification
+
+From `web/`, run `node scripts/redcap-elite.mjs --url http://127.0.0.1:4173/ --out <evidence-directory>` and repeat with `--mobile`. The driver checks the original camp spawn, then isolates a Redcap to avoid its pack interfering with guard timing. Hooks place the fixture and cross half HP; keyboard and touch inputs drive parry, block and dodge.

@@ -1439,6 +1439,14 @@ export class Mob {
     return [this.x, this.z];
   }
 
+  private showTell(atk: Attack, progress: number) {
+    const [x, z] = this.origin(atk);
+    const yaw = atk.name === REDCAP_PROPOSAL.sweep.name ? this.yaw + Math.PI : this.yaw;
+    this.decal?.show(atk.shape, x, this.env.groundAt(x, z), z, yaw, atk.size, progress, {
+      half: atk.half, w: atk.width, color: atk.color ?? 0xd9663a,
+    });
+  }
+
   /** Whether a point stands inside this foe's current attack. */
   private inAttack(atk: Attack, ox: number, oz: number, px: number, pz: number) {
     const dx = px - ox;
@@ -1555,8 +1563,7 @@ export class Mob {
     if (this.state === "tell" && this.atk && this.decal) {
       const atk = this.atk;
       const k = 1 - Math.max(0, this.t) / atk.tell;
-      const [cx, cz] = this.origin(atk);
-      this.decal.show(atk.shape, cx, env.groundAt(cx, cz), cz, this.yaw, atk.size, k, { half: atk.half, w: atk.width, color: atk.color ?? 0xd9663a });
+      this.showTell(atk, k);
     }
     this.y = env.groundAt(this.x, this.z);
     this.animate(dt);
@@ -1955,10 +1962,7 @@ export class Mob {
             }
           }
         }
-        if (this.decal) {
-          const [cx, cz] = this.origin(atk);
-          this.decal.show(atk.shape, cx, env.groundAt(cx, cz), cz, this.yaw, atk.size, k, { half: atk.half, w: atk.width, color: atk.color ?? 0xd9663a });
-        }
+        if (this.decal) this.showTell(atk, k);
         if (this.t <= 0) {
           this.state = "active";
           this.t = atk.active;

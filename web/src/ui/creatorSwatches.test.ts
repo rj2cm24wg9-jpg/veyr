@@ -56,3 +56,10 @@ test("creator index casts derive from the Look type, not copied unions", () => {
   assert.ok(app.includes('i as Look["hair"]'), "hair cast still copies the union");
   assert.ok(!app.includes("i as 0 | 1 | 2"), "copied body/hair union cast remains");
 });
+
+test("creator confirm says why it is disabled", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  // Confirm disables on an empty name, but the click handler that set
+  // "Give your character a name" can never fire while disabled.
+  assert.ok(src.includes('${busy ? ", working" : !name.trim() ? ", give your character a name first" : ""}'), "confirm label hides why it is disabled");
+});

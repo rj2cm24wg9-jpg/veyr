@@ -492,6 +492,7 @@ function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "No class
           <button
             className="vm-mbtn primary"
             disabled={busy || !name.trim()}
+            aria-label={`${confirm}${busy ? ", working" : !name.trim() ? ", give your character a name first" : ""}`}
             onClick={async () => {
               if (!name.trim()) {
                 setLocalErr("Give your character a name.");

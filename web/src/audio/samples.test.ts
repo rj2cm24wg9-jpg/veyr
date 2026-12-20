@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
@@ -104,8 +105,11 @@ test("weapon pools ship two different CC0 takes with exact paired delivery sizes
       assert.equal(seen.has(row.sourceSha256), false, `${id} reuses a source recording`);
       seen.add(row.sourceSha256);
       for (const value of [row.drivePath, row.driveId, row.publisher, row.author, row.licence]) assert.ok(notes.includes(value), value);
-      for (const ext of ["opus", "m4a"])
-        assert.equal(statSync(join(pub, `${base.slice(1)}.${ext}`)).size, row.encodings[ext].bytes);
+      for (const ext of ["opus", "m4a"]) {
+        const delivered = readFileSync(join(pub, `${base.slice(1)}.${ext}`));
+        assert.equal(delivered.length, row.encodings[ext].bytes);
+        assert.equal(createHash("sha256").update(delivered).digest("hex"), row.encodings[ext].sha256);
+      }
       assert.ok(Math.abs(row.encodings.opus.loudest50MsDbfs - row.encodings.m4a.loudest50MsDbfs) < 0.35, base);
     }
     for (const r of [0, 0.25, 0.5, 0.75, 0.999]) {

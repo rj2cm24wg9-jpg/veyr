@@ -6,7 +6,8 @@ type Kind = ChartMark["k"] | "me";
 const labels: Record<Kind, string> = {
   me: "You", goal: "Objective", way: "Way on", npc: "Person", shop: "Shop", shrine: "Shrine found", ally: "Companion",
 };
-const order = ["me", "goal", "way", "shrine", "shop", "npc", "ally"] as const;
+const rank: Record<Kind, number> = { me: 0, goal: 1, way: 2, shrine: 3, shop: 4, npc: 5, ally: 6 };
+const order = (Object.keys(rank) as Kind[]).sort((a, b) => rank[a] - rank[b]);
 const symbol: Record<Kind, React.ReactNode> = {
   me: <path d="m8 2 5 11-5-2-5 2Z" fill="currentColor" />,
   goal: <><path d="m8 1 6 7-6 7-6-7Z" /><path d="m8 5 2.5 3L8 11 5.5 8Z" fill="currentColor" /></>,
@@ -26,7 +27,7 @@ function layOut(c: Chart, size: { w: number; h: number; dpr: number }) {
   const marks = [{ ...c.me, k: "me" as const, label: "Your position" }, ...c.marks];
   const used: { x: number; y: number }[] = [];
   const totals = new Map<string, number>();
-  return marks.sort((a, b) => order.indexOf(a.k) - order.indexOf(b.k)).map((mark) => {
+  return marks.sort((a, b) => rank[a.k] - rank[b.k]).map((mark) => {
     const [ax, ay] = mapPoint(c.zone, size, mark.x, mark.z);
     let x = ax;
     let y = ay;

@@ -8,6 +8,7 @@ import { bannerTex, signTex, waterNormalTex } from "../../engine/textures";
 import { ZONES } from "../../data/zones.ts";
 import { CACHE_DEFS, MOB_SPAWNS, NODE_DEFS } from "../../data/world.ts";
 import { MINE_ENTRANCE, SEAMS } from "../../data/mining";
+import { addBurgerPlacesDressing, BURGER_DRESSING_FOOTPRINTS, BURGER_SPUR_PATH } from "../burgerPlacesDressing";
 import { zoneNodes } from "../nodes";
 import {
   Frame, barrel, bench, cabbages, cart, cottage, crate, fence, hay, lamp, put, sack, signpost, smithy, stall, trough, well, woodpile, workbench, type Ctx,
@@ -58,7 +59,7 @@ const SOUTH_ROAD = smoothPath([[0, -42], [0.6, -62], [-1.8, -86], [1.2, -108], [
 const QUARRY_TRACK = smoothPath([[4, 58], [28, 61], [56, 55], [82, 47], [104, 42], [116, 41]]);
 const OLD_QUARRY_ROAD = smoothPath([[0.6, -66], [24, -74], [52, -79], [76, -80], [88, -80]]);
 const MILL_LANE = smoothPath([[-62, -0.5], [-68, -14], [-78, -30], [-87, -43], [-93, -53]]);
-const ROADS = [KINGSROAD, NORTH_ROAD, SOUTH_ROAD, QUARRY_TRACK, OLD_QUARRY_ROAD, MILL_LANE];
+const ROADS = [KINGSROAD, NORTH_ROAD, SOUTH_ROAD, QUARRY_TRACK, OLD_QUARRY_ROAD, MILL_LANE, BURGER_SPUR_PATH];
 /** Harrenvale's streets: gate to gate through the square */
 const STREETS: [number, number][][] = [[[-48, 0], [0, 0]], [[0, 0], [0, 48]], [[0, -48], [0, 0]]];
 
@@ -308,7 +309,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
   const T = { timber: 0x4a3f34, wood: 0x7a5e40, iron: 0x45474b, dark: 0x2a2622, slate: 0x6a7280, gold: 0xc8a040, red: 0x8e2f2f, cloth: 0xcdbba6, blue: 0x2f3a4a };
 
   /** spawn points, nodes and caches: scatter and set dressing keep off them */
-  const keepClear: [number, number, number][] = [];
+  const keepClear: (readonly [number, number, number])[] = [...BURGER_DRESSING_FOOTPRINTS];
   for (const n of NODE_DEFS) if (n.zone === "kingdom" && n.x !== undefined && n.z !== undefined) keepClear.push([n.x, n.z, 3]);
   for (const n of SEAMS) if (n.zone === "kingdom") keepClear.push([n.x, n.z, 2.6]);
   keepClear.push([MINE_ENTRANCE.x, MINE_ENTRANCE.z, 5]);
@@ -1323,6 +1324,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
   }
 
   // ------------------------------------------------------------ signs and milestones along the roads
+  addBurgerPlacesDressing(root, ctx, X, { bench, crate });
   root.add(signpost(ctx, W(-150), 4.2, -Math.PI / 2, new THREE.MeshLambertMaterial({ map: signTex("east"), vertexColors: true })));
   root.add(signpost(ctx, W(6.2), 60.4, Math.PI * 0.85, new THREE.MeshLambertMaterial({ map: signTex("north"), vertexColors: true })));
   root.add(signpost(ctx, W(58.6), 152, Math.PI, new THREE.MeshLambertMaterial({ map: signTex("north"), vertexColors: true })));
@@ -1343,7 +1345,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
     col.circle(W(x), z, 0.3);
   }
   // haystacks and a field barn or two
-  for (const [x, z, a] of [[-64, -58, 0.3], [-66, -59.4, 1.4], [30, -88, 0.8], [-128, 8, 0.2]] as const) hay(ctx, W(x), z, a);
+  for (const [x, z, a] of [[-64, -58, 0.3], [-66, -59.4, 1.4], [30, -88, 0.8], [-136, 10, 0.2]] as const) hay(ctx, W(x), z, a);
   cottage(ctx, W(-132), -38, 8, 6, 0.1, { roof: "thatch", seed: 91, chimney: false, h: 3.4 });
   cottage(ctx, W(58), -96, 7, 5.5, -0.5, { roof: "thatch", seed: 92, chimney: true });
 

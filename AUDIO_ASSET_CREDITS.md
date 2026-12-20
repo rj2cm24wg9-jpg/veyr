@@ -344,3 +344,66 @@ Both formats use the recordings listed below under [CC0 1.0](https://creativecom
 | `audio/sfx/ix_chest_open_1` | [chest-open.wav — SpritePilot](https://spritepilot.com/free-game-assets/sound-effects) |
 | `audio/sfx/ix_portal_1` | [portal.wav — SpritePilot](https://spritepilot.com/free-game-assets/sound-effects) |
 | `audio/amb/ix_portal_bed` | [portal.wav — SpritePilot](https://spritepilot.com/free-game-assets/sound-effects) |
+
+## Replacement ambience beds
+
+| Delivery stem (.opus and .m4a) | Recording | Creator | Licence and publisher |
+| --- | --- | --- | --- |
+| `audio/amb/wx_gust` | Strong Wind #1 | Joseph Sardin | [CC0 1.0, BigSoundBank](https://bigsoundbank.com/sound-s0146.html) |
+| `audio/amb/wx_insects` | Insect song #4 | Joseph Sardin | [CC0 1.0, BigSoundBank](https://bigsoundbank.com/sound-s3187.html) |
+
+These are the existing weather catalogue deliveries, reused unchanged for the same wind and night-insect meanings. The publisher source bytes match the staged files. Drive was not verified for this slice. See [the replacement notes](Docs/audio/ELEVENLABS_REPLACEMENT.md) for routing, processing and hashes.
+
+## UI, combat and remaining ambience replacements
+
+All rows deliver Opus and AAC-LC. Drive provenance was not verified.
+
+| Delivery stem | Recording | Creator | Licence and publisher |
+| --- | --- | --- | --- |
+| `audio/sfx/cc0_ui_click` | click2.wav | Kenney | [CC0 1.0, 51 UI sound effects](https://opengameart.org/content/51-ui-sound-effects-buttons-switches-and-clicks) |
+| `audio/sfx/cc0_hit_light` | sfx100v2_hit_03.ogg | rubberduck | [CC0 1.0, 100 CC0 SFX #2](https://opengameart.org/content/100-cc0-sfx-2) |
+| `audio/sfx/cc0_hit_heavy` | bfh1_hit_09.ogg | rubberduck | [CC0 1.0, 75 CC0 breaking / falling / hit SFX](https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx) |
+| `audio/sfx/cc0_block` | bfh1_wood_hit_02.ogg | rubberduck | [CC0 1.0, 75 CC0 breaking / falling / hit SFX](https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx) |
+| `audio/sfx/wc_sw_blade_1` | Whoosh #3 | Joseph Sardin | [CC0 1.0, BigSoundBank](https://bigsoundbank.com/sound-s1795.html) |
+| `audio/sfx/wc_sw_blade_2` | Whoosh #4 | Joseph Sardin | [CC0 1.0, BigSoundBank](https://bigsoundbank.com/sound-s1796.html) |
+| `audio/sfx/wc_sw_weight_1` | Whoosh #10 | Joseph Sardin | [CC0 1.0, BigSoundBank](https://bigsoundbank.com/sound-s1798.html) |
+| `audio/sfx/wc_sw_weight_2` | Whoosh #9 | Joseph Sardin | [CC0 1.0, BigSoundBank](https://bigsoundbank.com/sound-s1802.html) |
+| `audio/amb/cc0_rain` | Summer Rain on Terrace | Joseph Sardin | [CC0 1.0, BigSoundBank](https://bigsoundbank.com/sound-s1019.html) |
+| `audio/amb/cc0_forest` | Forest | Joseph Sardin | [CC0 1.0, BigSoundBank](https://bigsoundbank.com/sound-s0100.html) |
+| `audio/amb/cc0_crypt` | Cave #1 | Joseph Sardin | [CC0 1.0, BigSoundBank](https://bigsoundbank.com/sound-s2135.html) |
+| `audio/amb/cc0_stream` | Small Stream | Joseph Sardin | [CC0 1.0, BigSoundBank](https://bigsoundbank.com/sound-s0823.html) |
+
+## Final legacy SFX replacements
+
+Both Opus and AAC-LC are delivered for each stem below. Drive was not verified.
+
+| Delivery stem | Source file | Creator | Licence and publisher |
+| --- | --- | --- | --- |
+| `audio/sfx/cc0_hurt_1` | `mp3/hit4.mp3` | TinyWorlds | [CC0 1.0, 5 hit sounds dying](https://opengameart.org/content/5-hit-sounds-dying) |
+| `audio/sfx/cc0_hurt_2` | `mp3/hit5.mp3` | TinyWorlds | [CC0 1.0, 5 hit sounds dying](https://opengameart.org/content/5-hit-sounds-dying) |
+| `audio/sfx/cc0_parry_1` | `metal_hit_01.ogg` | rubberduck | [CC0 1.0, 100 cc0 metal and wood sfx](https://opengameart.org/content/100-cc0-metal-and-wood-sfx) |
+| `audio/sfx/cc0_parry_2` | `metal_hit_02.ogg` | rubberduck | [CC0 1.0, 100 cc0 metal and wood sfx](https://opengameart.org/content/100-cc0-metal-and-wood-sfx) |
+| `audio/sfx/cc0_crit_1` | `bfh1_hit_10.ogg` | rubberduck | [CC0 1.0, 75 cc0 breaking falling hit sfx](https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx) |
+| `audio/sfx/cc0_crit_2` | `bfh1_hit_11.ogg` | rubberduck | [CC0 1.0, 75 cc0 breaking falling hit sfx](https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx) |
+| `audio/sfx/cc0_dodge_1` | `battle_sound_effects/swish_2.wav` | artisticdude | [CC0 1.0, battle sound effects](https://opengameart.org/content/battle-sound-effects) |
+| `audio/sfx/cc0_dodge_2` | `OGG/cloth4.ogg` | Kenney | [CC0 1.0, 50 rpg sound effects](https://opengameart.org/content/50-rpg-sound-effects) |
+| `audio/sfx/cc0_death_1` | `0135.mp3` | Joseph Sardin | [CC0 1.0, BigSoundBank 0135](https://bigsoundbank.com/sound-s0135.html) |
+| `audio/sfx/cc0_death_2` | `0830.mp3` | Joseph Sardin | [CC0 1.0, BigSoundBank 0830](https://bigsoundbank.com/sound-s0830.html) |
+| `audio/sfx/cc0_growl_1` | `creature_monster_01.ogg` | rubberduck | [CC0 1.0, 80 cc0 rpg sfx](https://opengameart.org/content/80-cc0-rpg-sfx) |
+| `audio/sfx/cc0_growl_2` | `creature_monster_02.ogg` | rubberduck | [CC0 1.0, 80 cc0 rpg sfx](https://opengameart.org/content/80-cc0-rpg-sfx) |
+| `audio/sfx/cc0_thud_1` | `2452.mp3` | Joseph Sardin | [CC0 1.0, BigSoundBank 2452](https://bigsoundbank.com/sound-s2452.html) |
+| `audio/sfx/cc0_thud_2` | `2453.mp3` | Joseph Sardin | [CC0 1.0, BigSoundBank 2453](https://bigsoundbank.com/sound-s2453.html) |
+| `audio/sfx/cc0_pickup_1` | `OGG/handleCoins.ogg` | Kenney | [CC0 1.0, 50 rpg sound effects](https://opengameart.org/content/50-rpg-sound-effects) |
+| `audio/sfx/cc0_pickup_2` | `OGG/handleCoins2.ogg` | Kenney | [CC0 1.0, 50 rpg sound effects](https://opengameart.org/content/50-rpg-sound-effects) |
+| `audio/sfx/cc0_reward_1` | `2087.mp3` | Joseph Sardin | [CC0 1.0, BigSoundBank 2087](https://bigsoundbank.com/sound-s2087.html) |
+| `audio/sfx/cc0_reward_2` | `2088.mp3` | Joseph Sardin | [CC0 1.0, BigSoundBank 2088](https://bigsoundbank.com/sound-s2088.html) |
+| `audio/sfx/cc0_quest_1` | `1687.mp3` | Joseph Sardin | [CC0 1.0, BigSoundBank 1687](https://bigsoundbank.com/sound-s1687.html) |
+| `audio/sfx/cc0_quest_2` | `1688.mp3` | Joseph Sardin | [CC0 1.0, BigSoundBank 1688](https://bigsoundbank.com/sound-s1688.html) |
+| `audio/sfx/cc0_gate_1` | `2355.mp3` | Joseph Sardin | [CC0 1.0, BigSoundBank 2355](https://bigsoundbank.com/sound-s2355.html) |
+| `audio/sfx/cc0_gate_2` | `2357.mp3` | Joseph Sardin | [CC0 1.0, BigSoundBank 2357](https://bigsoundbank.com/sound-s2357.html) |
+| `audio/sfx/cc0_craft_1` | `3589.mp3` | Joseph Sardin | [CC0 1.0, BigSoundBank 3589](https://bigsoundbank.com/sound-s3589.html) |
+| `audio/sfx/cc0_craft_2` | `3590.mp3` | Joseph Sardin | [CC0 1.0, BigSoundBank 3590](https://bigsoundbank.com/sound-s3590.html) |
+| `audio/sfx/cc0_fibre_1` | `1299.mp3` | Joseph Sardin | [CC0 1.0, BigSoundBank 1299](https://bigsoundbank.com/sound-s1299.html) |
+| `audio/sfx/cc0_fibre_2` | `1300.mp3` | Joseph Sardin | [CC0 1.0, BigSoundBank 1300](https://bigsoundbank.com/sound-s1300.html) |
+| `audio/sfx/cc0_ember_1` | `spell_fire_02.ogg` | rubberduck | [CC0 1.0, 80 cc0 rpg sfx](https://opengameart.org/content/80-cc0-rpg-sfx) |
+| `audio/sfx/cc0_ember_2` | `spell_fire_04.ogg` | rubberduck | [CC0 1.0, 80 cc0 rpg sfx](https://opengameart.org/content/80-cc0-rpg-sfx) |

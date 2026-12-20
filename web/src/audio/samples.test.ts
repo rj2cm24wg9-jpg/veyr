@@ -11,6 +11,7 @@ import { INTERACTION_SFX, PORTAL_BED, interactionCue } from "./interactionAudio.
 import { WEAPON_COMBAT_SFX, weaponCue, type WeaponCombatSfx, type WeaponHitEvent } from "./weaponCombatAudio.ts";
 import { advanceHooves, RESTING_HOOVES, STEED_WATER_SFX, steedCue, waterCue, type SteedMotion } from "./steedWaterAudio.ts";
 import { enteredZone, PORTAL_QUEST_SFX, QUEST_STINGERS, REALM_CUES, questStingerKey } from "./portalQuestAudio.ts";
+import { playableLoopFile, playableSfxFiles, withheldAudioFiles } from "./delivery.ts";
 
 const pub = join(dirname(fileURLToPath(import.meta.url)), "../../public");
 
@@ -27,10 +28,66 @@ test("every recorded effect and bed has both delivery files", () => {
 
 test("no stray files under audio/sfx or audio/amb", () => {
   const known = new Set<string>();
-  for (const id of Object.keys(SFX) as SfxId[]) for (const b of sfxFiles(id)) known.add(b.split("/").pop()!);
-  for (const id of LOOPS) known.add(loopFile(id).split("/").pop()!);
+  for (const id of Object.keys(SFX) as SfxId[]) {
+    const stems = sfxFiles(id);
+    for (const stem of [...stems, ...playableSfxFiles(stems)]) known.add(stem.split("/").pop()!);
+  }
+  for (const id of LOOPS) {
+    const stem = loopFile(id);
+    known.add(stem.split("/").pop()!);
+    known.add(playableLoopFile(stem).split("/").pop()!);
+  }
   for (const dir of ["audio/sfx", "audio/amb"])
     for (const f of readdirSync(join(pub, dir))) assert.ok(known.has(f.replace(/\.(opus|m4a)$/, "")), `${dir}/${f} is not declared in samples.ts`);
+});
+
+test("retired takes are registered originals and their playable replacements are credited CC0", () => {
+  const root = join(pub, "../..");
+  const register = readFileSync(join(root, "Docs/art/ASSET_REGISTER.csv"), "utf8").split("\n");
+  const credits = readFileSync(join(root, "AUDIO_ASSET_CREDITS.md"), "utf8");
+  const lock = JSON.parse(readFileSync(join(root, "tools/audio02/elevenlabs-replacement.lock.json"), "utf8"));
+  const rows = new Map(register.map((row) => [row.slice(0, row.indexOf(",")), row]));
+  const excluded = new Set(withheldAudioFiles);
+  assert.equal(excluded.size, 114);
+  const active = new Set<string>();
+  const credited = (stem: string) => {
+    assert.ok(credits.includes(`\`${stem.slice(1)}\``), stem);
+    for (const ext of ["opus", "m4a"]) {
+      assert.match(rows.get(`${stem.slice(1)}.${ext}`) ?? "", /,CC0-1\.0,/, stem);
+    }
+  };
+  const locked = (stem: string) => {
+    credited(stem);
+    for (const ext of ["opus", "m4a"]) {
+      const data = readFileSync(join(pub, `${stem}.${ext}`));
+      assert.equal(data.length, lock[stem.slice(1)].encodings[ext].bytes);
+      assert.equal(createHash("sha256").update(data).digest("hex"), lock[stem.slice(1)].encodings[ext].sha256);
+    }
+  };
+  for (const id of Object.keys(SFX) as SfxId[]) {
+    const original = sfxFiles(id);
+    const playable = playableSfxFiles(original);
+    for (const stem of playable) active.add(stem);
+    for (const stem of playable.filter((stem) => !original.includes(stem))) locked(stem);
+    if (playable.every((stem, i) => stem === original[i]) && playable.length === original.length) continue;
+    assert.ok(playable.length >= Math.min(3, original.length), `${id} must retain variation`);
+    for (const stem of playable) credited(stem);
+  }
+  for (const id of LOOPS) {
+    const original = loopFile(id);
+    const replacement = playableLoopFile(original);
+    active.add(replacement);
+    if (replacement !== original) locked(replacement);
+  }
+  for (const path of excluded) {
+    assert.match(rows.get(path.slice(1)) ?? "", /ElevenLabs/, path);
+    assert.equal(active.has(path.replace(/\.(?:opus|m4a)$/, "")), false, path);
+  }
+  for (const [path, row] of rows) {
+    if (/^audio\/(sfx|amb)\//.test(path) && /,ElevenLabs Terms of Service/.test(row)) {
+      assert.ok(excluded.has(`/${path}`), `${path} is not excluded from delivery`);
+    }
+  }
 });
 
 test("level follows the loud part of a take, not its silence", () => {
@@ -73,8 +130,10 @@ test("pickTake never repeats the last take and reaches every other take evenly",
 });
 
 test("frequent actions have at least three takes", () => {
-  for (const id of ["step_grass", "step_dirt", "step_stone", "step_wood", "chop", "mine", "hit_l", "hit_h", "block", "ui"] as SfxId[])
+  for (const id of ["step_grass", "step_dirt", "step_stone", "step_wood", "chop", "mine", "hit_l", "hit_h", "block", "ui"] as SfxId[]) {
     assert.ok(SFX[id] >= 3, `${id} has ${SFX[id]} takes`);
+    assert.ok(playableSfxFiles(sfxFiles(id)).length >= 3, `${id} has fewer than three playable takes`);
+  }
 });
 
 test("every recorded effect is played by a cue in engine/audio.ts", () => {

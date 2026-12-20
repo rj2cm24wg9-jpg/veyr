@@ -5,6 +5,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin, type ResolvedConfig } from "vite";
 import { TRACKS, type TrackDef } from "./src/audio/manifest";
+import { withheldAudioFiles } from "./src/audio/delivery.ts";
 
 // GX-B02: KTX2Loader fetches the Basis transcoder by fixed file name from one directory. The two files are served from
 // three's own copy at /basis/ (dev) and written to dist/basis/ (build), so nothing is fetched from another host.
@@ -62,6 +63,7 @@ function soundtrackDelivery(): Plugin {
       outDir = resolve(cfg.root, cfg.build.outDir);
     },
     closeBundle() {
+      for (const path of withheldAudioFiles) rmSync(resolve(outDir, "." + path), { force: true });
       for (const track of Object.values<TrackDef>(TRACKS)) {
         if (track.delivery !== "hold") continue;
         for (const { src } of track.files) rmSync(resolve(outDir, "." + src), { force: true });

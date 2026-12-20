@@ -16,10 +16,12 @@ import { STEED_WATER_SFX, type SteedWaterSfx } from "./steedWaterAudio.ts";
 
 import { PORTAL_QUEST_SFX, type PortalQuestSfx } from "./portalQuestAudio.ts";
 
+import { playableLoopFile, playableSfxFiles } from "./delivery.ts";
+
 /**
  * Recorded sound effects and ambience beds: ElevenLabs Sound Effects (Docs/audio/SFX_MANIFEST.md) and
- * CC0 recordings from OpenGameArt (AUDIO_ASSET_CREDITS.md in the repository root), mixed in one pool
- * per cue.
+ * CC0 recordings (AUDIO_ASSET_CREDITS.md in the repository root). The delivery policy selects the
+ * playable takes and beds from the repository inventory.
  *
  * Every cue in engine/audio.ts asks here first and falls back to its synthesised version when the
  * recording is not loaded yet (or failed to load), so the game never waits on a download and is
@@ -153,9 +155,9 @@ export class Samples {
     for (const id of Object.keys(SFX) as SfxId[]) {
       if (id in LIFE_SFX || id in BOSS_SFX || id in ELITE_SFX || Object.hasOwn(COMBAT_SFX, id) || Object.hasOwn(CREATURE_SFX, id) || Object.hasOwn(INTERACTION_SFX, id)
           || Object.hasOwn(WEAPON_COMBAT_SFX, id) || Object.hasOwn(STEED_WATER_SFX, id) || Object.hasOwn(PORTAL_QUEST_SFX, id)) continue;
-      for (const f of sfxFiles(id)) jobs.push([id, f]);
+      for (const f of playableSfxFiles(sfxFiles(id))) jobs.push([id, f]);
     }
-    for (const id of WORLD_LOOPS) jobs.push([id, loopFile(id)]);
+    for (const id of WORLD_LOOPS) jobs.push([id, playableLoopFile(loopFile(id))]);
     // a few at a time, so the first fight does not queue behind the ambience beds
     let next = 0;
     const worker = async () => {

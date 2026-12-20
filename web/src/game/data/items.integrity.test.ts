@@ -1149,3 +1149,107 @@ describe("recipe economics", () => {
     }
   });
 });
+
+// ---------------------------------------------------------------------------
+// 22. Description defence numbers and set-bonus shape
+// ---------------------------------------------------------------------------
+
+describe("description defence numbers", () => {
+  it("every '+N defence' in a description equals the def, and only armour claims it", () => {
+    for (const def of Object.values(PLAY_ITEMS)) {
+      const m = DESCRIPTIONS[def.id].match(/\+(\d+) defence/);
+      if (!m) continue;
+      assert.equal(def.kind, "armour", `"${def.id}" (${def.kind}) claims defence in its description`);
+      assert.equal(Number(m[1]), def.defence, `"${def.id}" description says +${m[1]} defence, def is ${def.defence}`);
+    }
+  });
+
+  it("armour without a defence number is exactly the shields, cloth and grave-iron set", () => {
+    // Flavour-only descriptions are deliberate for these; any other armour
+    // losing its number hides a stat the player needs to compare pieces.
+    const silent = Object.values(PLAY_ITEMS)
+      .filter((d) => d.kind === "armour" && !/\+\d+ defence/.test(DESCRIPTIONS[d.id]))
+      .map((d) => d.id)
+      .sort();
+    assert.deepEqual(silent, [
+      "arm_cloth", "arm_gi_chest", "arm_gi_feet", "arm_gi_hands", "arm_gi_head",
+      "arm_gi_legs", "arm_gi_shield", "arm_iron_shield", "arm_steel_kite", "arm_stump_shield",
+    ]);
+  });
+
+  it("templated descriptions name the right slot", () => {
+    for (const def of Object.values(PLAY_ITEMS)) {
+      const m = DESCRIPTIONS[def.id].match(/^(\w+) armour, \+\d+ defence\.$/);
+      if (m) assert.equal(m[1].toLowerCase(), def.slot, `"${def.id}" description slot "${m[1]}" !== "${def.slot}"`);
+    }
+  });
+});
+
+describe("set bonuses", () => {
+  it("pieces needed equals the pieces that exist, one tier and rarity per set", () => {
+    for (const [set, bonus] of Object.entries(SET_BONUS)) {
+      const pieces = Object.values(PLAY_ITEMS).filter((d) => d.set === set);
+      assert.equal(bonus.pieces, pieces.length, `set "${set}" needs ${bonus.pieces} but ${pieces.length} exist`);
+      assert.equal(new Set(pieces.map((d) => d.tier)).size, 1, `set "${set}" spans tiers`);
+      assert.equal(new Set(pieces.map((d) => d.rarity)).size, 1, `set "${set}" spans rarities`);
+      assert.ok(bonus.name.length > 0 && bonus.text.length > 0, `set "${set}" has blank name/text`);
+    }
+    // No item claims a set with no bonus entry (it would never trigger).
+    for (const def of Object.values(PLAY_ITEMS)) {
+      if (def.set) assert.ok(SET_BONUS[def.set], `"${def.id}" set "${def.set}" has no SET_BONUS entry`);
+    }
+  });
+
+  it("bonus text percents are the implemented ones (Game.ts setWorn multipliers)", () => {
+    // Pinned against Game.ts: hound regen x1.25, bk damage x1.15 and
+    // block stamina x0.5. Changing either side without the other lies
+    // to the player in the tooltip.
+    assert.match(SET_BONUS.hound.text, /25% faster/);
+    assert.match(SET_BONUS.bk.text, /15% more/);
+    assert.match(SET_BONUS.bk.text, /half the stamina/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 23. Staff ember ladder and modifier enchanter costs
+// ---------------------------------------------------------------------------
+
+describe("staff ember ladder", () => {
+  it("ember heat rises with staff tier, top staff twice as hot", () => {
+    const staves = Object.values(PLAY_ITEMS)
+      .filter((d) => d.family === "staff")
+      .sort((a, b) => a.tier - b.tier);
+    assert.ok(staves.length >= 4, "fewer than four staves exist");
+    const heat = staves.map((d) => {
+      const passive = d.passive ?? "";
+      if (/twice as hot/.test(passive)) return 100;
+      const m = passive.match(/(\d+)% hotter/);
+      assert.ok(m, `staff "${d.id}" passive "${passive}" states no ember heat`);
+      return Number(m[1]);
+    });
+    for (let i = 1; i < heat.length; i++) {
+      assert.ok(heat[i] > heat[i - 1], `staff "${staves[i].id}" heat ${heat[i]} does not beat ${heat[i - 1]}`);
+      assert.ok(staves[i].damage > staves[i - 1].damage, `staff "${staves[i].id}" damage does not rise with tier`);
+    }
+  });
+});
+
+describe("modifier enchanter costs", () => {
+  it("costs are tradeable materials worth a sane band, never soulbound or gear", () => {
+    for (const mod of Object.values(MODIFIERS)) {
+      assert.ok(mod.cost.length > 0, `modifier "${mod.id}" is free to apply`);
+      let total = 0;
+      for (const [id, n] of mod.cost) {
+        const def = PLAY_ITEMS[id];
+        assert.ok(def, `modifier "${mod.id}" costs unknown item "${id}"`);
+        assert.equal(def.kind, "mat", `modifier "${mod.id}" costs ${def.kind} "${id}"`);
+        assert.equal(def.soulbound, false, `modifier "${mod.id}" costs soulbound "${id}"`);
+        assert.ok(Number.isInteger(n) && n > 0, `modifier "${mod.id}" cost count ${n} for "${id}"`);
+        total += def.value * n;
+      }
+      // Observed 21-56 crowns of mats; outside 10-100 is a typo, and a
+      // free/near-free modifier would make the enchanter choice meaningless.
+      assert.ok(total >= 10 && total <= 100, `modifier "${mod.id}" cost value ${total} outside 10-100`);
+    }
+  });
+});

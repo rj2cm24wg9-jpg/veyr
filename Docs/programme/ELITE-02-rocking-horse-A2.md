@@ -16,3 +16,5 @@ The variant is appended after the two original attack entries so existing snapsh
 ## Local verification
 
 From `web/`, run `node scripts/rocking-horse-elite.mjs --url http://127.0.0.1:4173/ --out <evidence-directory>` and repeat with `--mobile`. The driver uses the original Nursery spawn and hooks for placement, frame stepping and damage setup. Keyboard or touch controls drive the defences; the wall recovery check measures the punish bonus against the existing Nursery collision.
+
+The fixture raises guard before moving into the active charge's contact range: held frames still check for hits even when simulation time does not advance. It aims the second charge diagonally and takes the lane and recovery captures from inside the Nursery. The local Single Player check covers parry, block, dodge and the 20-to-27 damage punish; it does not verify an unaided clear, hosted co-op or live deployment.

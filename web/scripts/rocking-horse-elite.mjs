@@ -36,8 +36,8 @@ const withInput = async (key, action) => {
   }
 };
 const place = async (x, z, body) => {
-  await V("teleport", x, z, "castle");
   await V("face", body, 0.48, body);
+  await V("teleport", x, z, "castle");
 };
 const until = async (predicate, label, limit = 180, batch = 3) => {
   for (let elapsed = 0; elapsed <= limit; elapsed += batch) {
@@ -67,10 +67,13 @@ try {
   const charging = await until((m) => m.st === "active", "original charge starts after the buck's 0.60 s tell", 33, 1);
   assert.ok((await V("state")).time >= started + 0.9, "original charge winds up for about one second");
   console.log(`${device}: original Nursery charge visible`);
-  await place(charging.x, charging.z + 1.65, Math.PI);
   const parries = await mark("hand");
   const beforeParry = (await V("state")).hp;
-  await withInput("KeyF", () => step(11));
+  await withInput("KeyF", async () => {
+    // A held frame still checks collisions, so raise guard before placing the player in contact.
+    await place(charging.x, charging.z + 1.65, Math.PI);
+    await step(11);
+  });
   assert.equal((await horse()).st, "stagger", "timed guard parries the charge");
   assert.equal((await V("state")).hp, beforeParry);
   assert.equal(await mark("hand"), parries + 1);
@@ -90,19 +93,23 @@ try {
   const center = await until((m) => m.st === "chase", "buck recovery ends", 108);
   assert.equal((await V("hitMob", "horse", 60)).dealt, 60);
   await V("heal");
+  const wallX = spawn.x - 0.8;
   const wallZ = 81.1;
-  await place(spawn.x, wallZ, Math.PI);
+  await place(wallX, wallZ, Math.PI);
   const phaseTwo = await cue();
   assert.equal(phaseTwo.hp, 60);
   assert.ok(wallZ - center.z > 4 && wallZ - center.z < 14);
   await step(39);
   assert.equal((await horse()).st, "tell");
+  await place(spawn.x - 1.4, phaseTwo.z - 2, 0.22);
+  await step(1);
   await shot("phase-two-locked-charge");
-  await step(24);
+  await place(wallX, wallZ, Math.PI);
+  await step(23);
   assert.equal((await horse()).st, "tell", "the blue charge is still telegraphing after the old one-second tell");
   await step(7);
   assert.equal((await horse()).st, "active", "the blue charge commits into the lane");
-  await until((m) => m.st === "active" && m.z >= wallZ - 1.85, "locked charge approaches the wall", 59, 1);
+  await until((m) => m.st === "active" && Math.hypot(m.x - wallX, m.z - wallZ) <= 1.9, "locked charge approaches the wall", 59, 1);
   await V("face", Math.PI, 0.48, Math.PI / 2);
   const dodges = await mark("step");
   const beforeDodge = (await V("state")).hp;
@@ -115,6 +122,8 @@ try {
   console.log(`${device}: real ${touch ? "touch" : "Space"} dodge registered`);
   const impact = await until((m) => m.st === "recover", "wall interrupts the active charge", 12, 1);
   assert.ok(impact.z > 79 && impact.z < wallZ, `horse stopped at the painted door (z=${impact.z})`);
+  await place(impact.x, impact.z - 3, 0);
+  await step(1);
   await shot("wall-recovery");
   assert.equal((await V("hitMob", "horse", 20)).dealt, 27, "wall recovery applies the existing 35% punish bonus");
   console.log(`${device}: wall recovery confirmed; 20 damage became 27`);

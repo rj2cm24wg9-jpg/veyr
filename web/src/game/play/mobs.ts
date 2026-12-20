@@ -28,6 +28,7 @@ import { HABITATS, PROFILES, WILD_LIMITS, cadence, isWild, type Species } from "
 import { bolt, danger, fight, isCalm, makeBrain, readWildSnap, settle, sightIn, think, wildSnap, type Brain, type Senses, type Threat } from "../systems/wildlife/brain";
 import { place, respawnDelay, unseen, type Ground } from "../systems/wildlife/habitat";
 import { HARVEST } from "../systems/wildlife/species";
+import { WEST_BLACKWOOD_BOAR_PROPOSAL, selectWestBlackwoodBoarAttack } from "./westBlackwoodBoarRules";
 
 /**
  * Enemies. Every attack has a tell (a pose, a ground shape and a sound), an active window,
@@ -109,6 +110,9 @@ const QUADS: ReadonlySet<MobKind> = new Set<MobKind>(["wolf", "deer", "hound", "
 const A = (o: Partial<Attack> & Pick<Attack, "name" | "range" | "tell" | "dmg">): Attack => ({
   active: 0.25, recover: 0.6, shape: 1, size: 2.4, half: 0.6, lunge: 0, knock: 1.2, cooldown: 1.2, tellPose: "windup", hitPose: "light1", ...o,
 });
+
+const boarCharge = A({ name: "charge", range: 8, min: 3.5, tell: 0.8, active: 0.7, recover: 1.2, shape: 2, size: 8, width: 0.9, dmg: 14, lunge: 11, knock: 2.4, tellPose: "crouch", hitPose: "pounce", cooldown: 2.4, body: true });
+const westBlackwoodBoarPhaseTwoCharge = { ...boarCharge, ...WEST_BLACKWOOD_BOAR_PROPOSAL.charge };
 
 export const MOBS: Record<MobKind, Cfg> = {
   wolf: {
@@ -196,7 +200,8 @@ export const MOBS: Record<MobKind, Cfg> = {
     loot: MOB_LOOT.boar,
     attacks: [
       A({ name: "gore", range: 1.9, tell: 0.5, active: 0.2, recover: 0.7, shape: 1, size: 2.2, half: 0.6, dmg: 12, lunge: 3, knock: 1.8, tellPose: "crouch", hitPose: "bite", cooldown: 1.2 }),
-      A({ name: "charge", range: 8, min: 3.5, tell: 0.8, active: 0.7, recover: 1.2, shape: 2, size: 8, width: 0.9, dmg: 14, lunge: 11, knock: 2.4, tellPose: "crouch", hitPose: "pounce", cooldown: 2.4, body: true }),
+      boarCharge,
+      westBlackwoodBoarPhaseTwoCharge,
     ],
   },
 
@@ -1868,8 +1873,9 @@ export class Mob {
           env.floater("…", this.x, this.y + cfg.height + 0.6, this.z, "info");
           break;
         }
-        const eligible = cfg.attacks.filter((a) => d <= a.range && d >= (a.min ?? 0) && (this.kind !== "horse" || a.name !== "charge" || d > 4));
+        const eligible = cfg.attacks.filter((a) => a !== westBlackwoodBoarPhaseTwoCharge && d <= a.range && d >= (a.min ?? 0) && (this.kind !== "horse" || a.name !== "charge" || d > 4));
         let atk: Attack | null = pickAttack(eligible, !!cfg.mix, this.lastAtk, rng);
+        if (this.kind === "boar") atk = selectWestBlackwoodBoarAttack(atk, westBlackwoodBoarPhaseTwoCharge, this.key, this.hp, this.max);
         this.waitT -= dt;
         // melee foes take turns: the profile says how many may wind up on one target at a time
         const gate = attackGate({ state: this.state, hasTarget: sameZone, cd: this.cd, busy: cfg.keep ? 0 : this.busyOn(p), keeper: !!cfg.keep, maxAttackers: this.ai.maxAttackers, roll: rng() });

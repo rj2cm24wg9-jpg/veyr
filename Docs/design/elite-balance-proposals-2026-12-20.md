@@ -384,3 +384,72 @@ for slot 3/4 carrying HP outside 620–660 / 660–700, pressure
 above 17, or a tell under 1.4s should be retuned to this band
 before merge; above 700 slot 4 crowds Boe, below 620 it
 undercuts Bram and breaks the approved harder-each-time order.
+
+## Slice 10 — Boss rewards curve vs HP (whole ladder, slots 1–15)
+
+Method: shipped anchors from web/src/game/data/bosses.ts, proposed
+slots from slices 4, 7, 8 and 9. Rewards are granted once per
+character per world (bosses.ts header), so this curve prices
+progression, not farming — a generous boss cannot be re-run for
+XP/crowns, but it can still skip a level band or flood the crown
+economy once.
+
+| Slot | HP | XP | Crowns | XP/100 HP | Crowns/100 HP |
+|------|----|----|--------|-----------|---------------|
+| 1 Cookie (shipped) | 380 | 400 | 80 | 105 | 21 |
+| 2 Bram (shipped) | 600 | 700 | 150 | 117 | 25 |
+| 3 (slice 9) | 640 | 760 | 165 | 119 | 26 |
+| 4 Rusk (slice 9) | 680 | 830 | 180 | 122 | 26 |
+| 5 Boe (shipped) | 720 | 900 | 200 | 125 | 28 |
+| 6 (slice 4) | 815 | 1050 | 240 | 129 | 29 |
+| 7 (slice 4) | 920 | 1250 | 290 | 136 | 32 |
+| 8 (slice 4) | 1040 | 1500 | 345 | 144 | 33 |
+| 9 (slice 4) | 1175 | 1800 | 415 | 153 | 35 |
+| 10 (slice 4) | 1330 | 2100 | 500 | 158 | 38 |
+| 11 Finlay (shipped) | 1500 | 2500 | 600 | 167 | 40 |
+| 12 (slice 8) | 1800 | 3000 | 700 | 167 | 39 |
+| 13 (slice 8) | 2160 | 3550 | 850 | 164 | 39 |
+| 14 Grave King (shipped) | 2600 | 4200 | 1000 | 162 | 38 |
+| 15 Stevie (slice 7 band) | 3050 | 5200 | 1250 | 170 | 41 |
+
+Findings:
+- Rewards deliberately outgrow HP: XP/100 HP climbs 105 -> ~165
+  and crowns/100 HP 21 -> ~39 across the ladder, i.e. late bosses
+  pay ~55% more XP and ~85% more crowns per unit of pool than
+  Cookie. That is the right shape — player DPS grows faster than
+  boss HP, so time-to-kill falls late; paying more per HP keeps
+  reward per minute from collapsing. Do not flatten this to a
+  constant rate.
+- The proposed slots already interpolate monotonically between
+  the shipped anchors in both ratios; no proposed slot is a
+  reward spike or dip versus its neighbours. Stevie's shipped
+  900 HP / 1100 XP / 250 crowns (122 / 28) sits exactly on the
+  early curve, confirming slice 7: shipped Stevie is priced as a
+  slot-5-era optional, and only the finale band (170 / 41) puts
+  him at the top of both ratios.
+- XP per crown drifts 5.0 (Cookie) -> 4.2 (Grave King/Stevie
+  band): crowns get relatively more generous late. Flag, not
+  fix: if crown sinks (building, vendors) do not scale into the
+  late game, the last four bosses inject 1000–1250 each into an
+  economy priced for 80–200; check sink prices before slot 12
+  ships, not after.
+- Whole-ladder totals if all proposed slots ship: 29,740 XP and
+  6,965 crowns from bosses alone, of which slots 12–15 are
+  14,950 XP / 3,800 crowns — half the boss economy in the last
+  four kills. Any XP-to-level curve should be checked against
+  that back-loading before tuning quest/elite XP (slice 11).
+
+Rule proposed for any future boss draft: pick HP from its slot
+band first, then XP = HP x era rate (early 1.15–1.25, mid
+1.30–1.60 rising, late 1.60–1.70) and crowns = HP x era rate
+(early 0.25–0.28, mid 0.30–0.38 rising, late 0.38–0.41), round
+XP to 50 and crowns to 5–25. A draft more than 10% above its
+era rate in either currency needs a stated reason (gear gate,
+key boss); item rewards are priced separately and never traded
+against XP/crowns below the band, or the boss reads as a tax.
+
+Flags: proposal only — no shipped number, seed, DB or migration
+change. Item-reward power (Finlay's full armour set, Grave King's
+blade + pick) is outside this slice and may already be the real
+late-game reward; if so, crown rates above are the ceiling, not
+the target.

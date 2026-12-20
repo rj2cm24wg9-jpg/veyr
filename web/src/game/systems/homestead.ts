@@ -1,6 +1,7 @@
 import { BoxGeometry, BufferAttribute, Color, ConeGeometry, CylinderGeometry, type BufferGeometry } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { BASE_STATIONS, type BaseStation } from "../data/base-stations.ts";
+import { FARM_PLOT } from "./farming.ts";
 
 /** Playable overworld bounds. Mirrors BOUNDS in world/layout.ts; kept here rather than imported because layout.ts pulls in engine/noise through an extensionless import, which node --test cannot resolve — and this module must stay unit-testable. */
 export const WORLD_BOUNDS = { minX: -112, maxX: 236, minZ: -72, maxZ: 212 } as const;
@@ -39,6 +40,7 @@ export const BUILD: Record<string, PieceDef> = Object.assign(Object.create(null)
   campfire: { name: BASE_STATIONS.base_campfire.name, footprint: "prop", cost: BASE_STATIONS.base_campfire.cost, collision: [[0, 0, 0.75, 0.75]], interaction: { label: "Warm up and cook at the campfire", run: (c: PieceInteraction) => { c.warmUp(); c.openCraft(); } } },
   bed: { name: "Bedroll", footprint: "prop", cost: [["mat_wood", 2], ["mat_fibre", 2]], interaction: { label: "Set home respawn at this bedroll", run: (c: PieceInteraction) => c.rest() } },
   bench: { name: BASE_STATIONS.base_workbench.name, footprint: "prop", cost: BASE_STATIONS.base_workbench.cost, collision: [[0, 0, 1.48, 0.62]], interaction: { label: "Craft at your bench", run: (c: PieceInteraction) => c.openCraft() } },
+  [FARM_PLOT]: { name: "Wheat plot", footprint: "prop", cost: [["mat_wood", 2]] },
 });
 
 export function registerPiece(kind: PieceKind, def: PieceDef & { geometry: () => BufferGeometry }) {
@@ -182,13 +184,14 @@ export const pieceKinds = () => Object.keys(BUILD);
  * piece's world centre, written by snapPiece for every new placement; pieces saved
  * before world-anchored building have no x/z and are migrated in readHomestead.
  */
-export type Piece = { kind: PieceKind; i: number; j: number; turn: number; tier?: number; x?: number; z?: number };
+export type Piece = { kind: PieceKind; i: number; j: number; turn: number; tier?: number; x?: number; z?: number; plantedAt?: number };
 export const pieceTier = (p: Piece) => p.tier ?? 1;
 export type Stock = { id: string; n: number };
 export type Homestead = { pieces: Piece[]; chests: Record<string, Stock[]>; bed: string | null };
 export type BuildAction =
   | { type: "place"; piece: Piece; terrain?: readonly number[] }
   | { type: "remove" | "rest" | "upgrade"; key: string }
+  | { type: "plant" | "harvest"; key: string }
   | { type: "deposit" | "withdraw"; key: string; id: string };
 export const emptyHomestead = (): Homestead => ({ pieces: [], chests: {}, bed: null });
 export const edgePiece = (kind: PieceKind) => BUILD[kind]?.footprint === "edge";
@@ -323,12 +326,16 @@ export function placementIssue(plot: Homestead, p: Piece, count?: (id: string) =
   if (plot.pieces.length >= BUILD_LIMIT) return "You have built as much as the land will hold.";
   const key = pieceKey(p);
   if (plot.pieces.some((q) => pieceKey(q) === key)) return "That snap point is occupied.";
+  if (plot.pieces.some((q) => p.i === q.i && p.j === q.j &&
+    ((p.kind === FARM_PLOT && BUILD[q.kind].footprint === "floor") || (q.kind === FARM_PLOT && BUILD[p.kind].footprint === "floor"))))
+    return "A wheat plot needs bare ground.";
   if (p.kind === "roof" && !plot.pieces.some((q) => supports(q, p))) return "A roof needs a wall or doorway along one edge.";
   if (count && price(p.kind).some(({ id, n }) => count(id) < n)) return "Not enough materials.";
   return null;
 }
 
 export function removalIssue(plot: Homestead, p: Piece) {
+  if (p.kind === FARM_PLOT && p.plantedAt !== undefined) return "Harvest the wheat before removing this plot.";
   if (plot.chests[pieceKey(p)]?.length) return "Empty the chest before removing it.";
   if (plot.pieces.some((q) => q.kind === "roof" && supports(p, q) && !plot.pieces.some((wall) => wall !== p && supports(wall, q))))
     return "Remove the supported roof first.";
@@ -361,6 +368,8 @@ export function readHomestead(value: unknown): Homestead {
       if (oldKey !== pieceKey(piece)) remapped.set(oldKey, pieceKey(piece));
     }
     if (keys.has(pieceKey(piece))) continue;
+    if (p.kind === FARM_PLOT && typeof p.plantedAt === "number" && Number.isSafeInteger(p.plantedAt) && p.plantedAt >= 0)
+      piece.plantedAt = p.plantedAt;
     keys.add(pieceKey(piece));
     out.pieces.push(piece);
     if (out.pieces.length === BUILD_LIMIT) break;

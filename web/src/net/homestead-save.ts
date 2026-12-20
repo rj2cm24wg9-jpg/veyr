@@ -4,6 +4,7 @@ import { BASE_STATION_REACH, baseStationForPiece } from "../game/data/base-stati
 import { BASE_RECIPES, PLAY_ITEMS } from "../game/data/items.ts";
 import { baseCraftLock, storedCount } from "../game/systems/base-craft.ts";
 import type { StackJson } from "./realm.ts";
+import { FARM_CROP, FARM_PLOT, HARVEST_WHEAT, farmIssue } from "../game/systems/farming.ts";
 
 type Query = Pick<Transaction, "query">;
 const field = (char: string) => "homestead." + char;
@@ -86,6 +87,20 @@ export async function changeHomestead(db: Transaction, char: string, actor: { x:
     const { kind, i, j, turn } = target;
     const at = piecePoint(target);
     plot.pieces.push({ kind, i, j, turn, x: at.x, z: at.z });
+  } else if (action.type === "plant" || action.type === "harvest") {
+    if (target.kind !== FARM_PLOT) throw new Error("That is not a wheat plot.");
+    const { rows: [clock] } = await db.query<{ play_seconds: number }>("select play_seconds from vm_characters where id = $1", [char]);
+    const issue = farmIssue(action.type, target.plantedAt, clock.play_seconds, count(FARM_CROP));
+    if (issue) throw new Error(issue);
+    if (action.type === "plant") {
+      await db.query("select vm_take_item($1, $2, 1)", [char, FARM_CROP]);
+      target.plantedAt = clock.play_seconds;
+    } else {
+      await db.query("select vm_need_room($1, $2, $3)", [char, FARM_CROP, HARVEST_WHEAT]);
+      const { rows: [added] } = await db.query<{ n: number }>("select vm_add_item($1, $2, $3) as n", [char, FARM_CROP, HARVEST_WHEAT]);
+      if (added.n !== HARVEST_WHEAT) throw new Error("Could not add all the wheat.");
+      delete target.plantedAt;
+    }
   } else if (action.type === "upgrade") {
     const station = baseStationForPiece(target.kind);
     if (!station) throw new Error("That piece can't be upgraded.");

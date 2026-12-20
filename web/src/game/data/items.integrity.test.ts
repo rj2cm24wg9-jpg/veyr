@@ -1487,7 +1487,7 @@ describe("recipe stations", () => {
     // tier, and it is only ever 1 or 2 — the two station upgrade levels.
     for (const r of RECIPES) {
       assert.ok(!r.station.startsWith("base_"), `town recipe "${r.id}" at "${r.station}"`);
-      assert.equal(r.stationTier, undefined, `town recipe "${r.id}" has a station tier`);
+      assert.ok(!("stationTier" in r), `town recipe "${r.id}" has a station tier`);
     }
     for (const r of BASE_RECIPES) {
       assert.ok(r.station.startsWith("base_"), `homestead recipe "${r.id}" at "${r.station}"`);
@@ -1549,6 +1549,87 @@ describe("recipe stations", () => {
       } else if (out.tier >= 5) {
         assert.ok(level >= 5, `tier-${out.tier} recipe "${r.id}" unlocks at level ${level}`);
       }
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 28. Weapon price per damage, and trinket jewellery
+// ---------------------------------------------------------------------------
+
+describe("weapon price per damage", () => {
+  const tradeable = Object.values(PLAY_ITEMS).filter(
+    (d) => d.kind === "weapon" && !d.soulbound && d.damage > 0,
+  );
+  const perDamage = (d: (typeof tradeable)[number]) => d.value / d.damage;
+
+  it("even the cheapest town weapon per damage gets dearer every tier", () => {
+    // Shop value is what a weapon sells for; per point of damage it is
+    // the exchange rate between tiers. The floor rising every tier
+    // means no high-tier weapon is priced like a low-tier one — a
+    // mis-typed value (a missing zero) breaks the ladder loudly.
+    // Homestead weapons are excluded: they are priced as home-made
+    // goods and undercut the town floor at tiers 3-6 by design.
+    let floor = 0;
+    for (let tier = 1; tier <= 7; tier++) {
+      const town = tradeable.filter((d) => d.tier === tier && !d.id.includes("_home_"));
+      assert.ok(town.length > 0, `no town weapons at tier ${tier}`);
+      const cheapest = Math.min(...town.map(perDamage));
+      assert.ok(
+        cheapest > floor,
+        `tier ${tier} cheapest town weapon is ${cheapest.toFixed(2)} crowns/damage, not above ${floor.toFixed(2)}`,
+      );
+      floor = cheapest;
+    }
+  });
+
+  it("where a staff exists at a tier, it is the dearest weapon per damage", () => {
+    // Staffs hit soft for their tier; their price buys the ember heat
+    // pinned in section 23, not the damage number. If a staff ever
+    // prices below its tier-mates, either its value or its heat has
+    // been cut without the other. Tier 4 has no staff — a named gap,
+    // not an oversight this test should paper over.
+    for (let tier = 2; tier <= 7; tier++) {
+      const atTier = tradeable.filter((d) => d.tier === tier);
+      const staffs = atTier.filter((d) => d.family === "staff");
+      if (tier === 4) {
+        assert.equal(staffs.length, 0, "a tier-4 staff appeared; extend this test");
+        continue;
+      }
+      assert.ok(staffs.length > 0, `no staff at tier ${tier}`);
+      const dearest = atTier.reduce((m, d) => (perDamage(d) > perDamage(m) ? d : m));
+      assert.equal(dearest.family, "staff", `tier ${tier} dearest per damage is "${dearest.id}"`);
+    }
+  });
+});
+
+describe("trinket jewellery", () => {
+  it("jewellery climbs tier, rarity, defence and price per defence together", () => {
+    // Exactly three crafted jewellery pieces fill the trinket slot
+    // (the fourth trinket, the hound bell, is a kind-trinket passive
+    // item pinned in section 18). Each step up must be a step up on
+    // every axis, or the dearer piece is a trap purchase.
+    const jewellery = Object.values(PLAY_ITEMS)
+      .filter((d) => d.slot === "trinket" && d.kind === "armour")
+      .sort((a, b) => a.tier - b.tier);
+    assert.deepEqual(
+      jewellery.map((d) => d.id),
+      ["trk_home_amethyst_ring", "trk_home_sapphire_amulet", "trk_home_ruby_amulet"],
+    );
+    const rarityRank = ["common", "uncommon", "rare", "epic", "legendary", "unique"];
+    for (let i = 1; i < jewellery.length; i++) {
+      const prev = jewellery[i - 1];
+      const cur = jewellery[i];
+      assert.ok(cur.tier > prev.tier, `"${cur.id}" tier does not climb`);
+      assert.ok(
+        rarityRank.indexOf(cur.rarity) > rarityRank.indexOf(prev.rarity),
+        `"${cur.id}" rarity does not climb`,
+      );
+      assert.ok(cur.defence > prev.defence, `"${cur.id}" defence does not climb`);
+      assert.ok(
+        cur.value / cur.defence > prev.value / prev.defence,
+        `"${cur.id}" price per defence does not climb`,
+      );
     }
   });
 });

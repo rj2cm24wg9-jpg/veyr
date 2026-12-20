@@ -408,3 +408,16 @@ Both Opus and AAC-LC are delivered for each stem below. Drive was not verified.
 | `audio/sfx/cc0_fibre_2` | `1300.mp3` | Joseph Sardin | [CC0 1.0, BigSoundBank 1300](https://bigsoundbank.com/sound-s1300.html) |
 | `audio/sfx/cc0_ember_1` | `spell_fire_02.ogg` | rubberduck | [CC0 1.0, 80 cc0 rpg sfx](https://opengameart.org/content/80-cc0-rpg-sfx) |
 | `audio/sfx/cc0_ember_2` | `spell_fire_04.ogg` | rubberduck | [CC0 1.0, 80 cc0 rpg sfx](https://opengameart.org/content/80-cc0-rpg-sfx) |
+
+## The Second Bell — Opus and AAC deliveries
+
+| Stem | Source and creator | Licence | Vault file (folder 12) and provenance |
+| --- | --- | --- | --- |
+| `audio/music/story-act-1` | [Skye Cuillin](https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100346) — Kevin MacLeod | CC-BY 4.0 | [03 Mountain and Adventure/incompetech-Skye_Cuillin.mp3](https://drive.google.com/open?id=1CkXxJ_0O6h89RA9FFzhpnQerRJiSk36v); hash matched |
+| `audio/music/story-act-2` | [Stealth in the Woods](https://opengameart.org/content/stealth-music) — Lisboa | CC0 1.0 | [04 Cave and Dungeon/Stealth in the Woods_0.mp3](https://drive.google.com/open?id=1DkVi99FV40wWeqqAt0biQXngfurpjG4B); hash matched |
+| `audio/music/story-act-3` | [Clash Defiant](https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1600003) — Kevin MacLeod | CC-BY 4.0 | [06 Combat/incompetech-Clash_Defiant.mp3](https://drive.google.com/open?id=1A912G_C_pewkVcCSIlreutHDfiu1yGZ4); publisher bytes, Drive hash unverified |
+| `audio/music/story-act-4` | [Oppressive Gloom](https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100885) — Kevin MacLeod | CC-BY 4.0 | [08 Undead Wasteland and Dead Citadel/incompetech-Oppressive_Gloom.mp3](https://drive.google.com/open?id=1h6qSvff0HRkR_UZELV0Sl-OKW9Bfs9ox); hash matched |
+| `audio/music/story-act-5` | [Celtic Impulse](https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100297) — Kevin MacLeod | CC-BY 4.0 | [03 Mountain and Adventure/incompetech-Celtic_Impulse.mp3](https://drive.google.com/open?id=1C8lXz13WBwaFDd-p_71eX0qQ8mtH93rw); hash matched |
+| `audio/sfx/storyline_start_1`, `audio/sfx/storyline_complete_1` | [Mythica](https://opengameart.org/content/mythica) — congusbongus | CC0 1.0 | [10 Magical and Discovery/mythica.mp3](https://drive.google.com/open?id=1s1V4io7wGrgaylqCuvc7qUmNQOj93b3Y); hash matched; separate faded excerpts |
+
+Licence texts: [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/) and [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Transcodes, gain, and edits are recorded in [the lock](tools/audio02/storyline-audio.lock.json).

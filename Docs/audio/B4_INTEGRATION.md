@@ -12,4 +12,12 @@ This is a code-only reconciliation of the B4 branches from main `0dc5edd`. The d
 
 Bram's spawn gap remains unchanged. Named Waylay and Tollbreaker hooks await their gameplay producers; bird takeoff, ambiguous fixtures, steed vocals, swimming, quest failure, fish catch, soil excavation, place thresholds and seasons still lack corresponding transitions. See the catalogue notes for outstanding Charlie listening checks.
 
-Existing ElevenLabs sound effects and ambience were preserved. The four held ElevenLabs music tracks are not in the production build; see `AUDIO_MANIFEST.md` and the rights records for release status. Browser verification does not replace headphone and phone-speaker listening checks.
+## Final delivery
+
+The final integration preserves the original ElevenLabs files and rights records in the repository but excludes 102 SFX, 12 ambience and eight music encodings from production. The SFX replacement policy applies to eager legacy cue pools; dedicated B4 pools remain lazy.
+
+- Mapped storyline chapter transitions replace the generic quest stinger and UI feedback for the same event. They share the existing music stinger bus and ducking. Other quest and discovery transitions keep their existing cues.
+- Homestead, cave and night music retain priority over the outdoor act themes, which replace only generic calm exploration. Combat, boss, defeat and victory precedence is unchanged.
+- The ordinary wind and night beds reuse the verified gust and insect recordings. When a specific weather or season layer is audible, it takes precedence over the identical ordinary bed.
+
+Browser verification does not replace headphone and phone-speaker listening checks.

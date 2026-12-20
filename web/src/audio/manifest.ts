@@ -5,6 +5,8 @@
  * Docs/audio/AUDIO_MANIFEST.md describes every track and how it was measured.
  */
 
+import { STORYLINE_ACTS, type StorylineAct } from "./storylineAudio.ts";
+
 export type TrackFile = { src: string; type: string };
 
 export type TrackDef = {
@@ -30,6 +32,16 @@ function q04Track(title: string, stem: string, source: string, durationSec: numb
     files: [
       { src: `/audio/music/${stem}.opus`, type: 'audio/ogg; codecs="opus"' },
       { src: `/audio/music/${stem}.m4a`, type: 'audio/mp4; codecs="mp4a.40.2"' },
+    ],
+  };
+}
+
+function storylineTrack(act: StorylineAct, title: string, source: string, durationSec: number, gain: number): TrackDef {
+  return {
+    title, source, durationSec, gain, outroFadeSec: 2,
+    files: [
+      { src: `/audio/music/story-act-${act}.opus`, type: 'audio/ogg; codecs="opus"' },
+      { src: `/audio/music/story-act-${act}.m4a`, type: 'audio/mp4; codecs="mp4a.40.2"' },
     ],
   };
 }
@@ -140,6 +152,11 @@ export const TRACKS = {
     gain: 0.83,
     outroFadeSec: 0,
   },
+  story_act_1: storylineTrack(1, "Skye Cuillin", "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100346", 193.42, 0.48),
+  story_act_2: storylineTrack(2, "Stealth in the Woods", "https://opengameart.org/content/stealth-music", 152.80, 0.51),
+  story_act_3: storylineTrack(3, "Clash Defiant", "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1600003", 375.60, 0.49),
+  story_act_4: storylineTrack(4, "Oppressive Gloom", "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100885", 199.40, 0.74),
+  story_act_5: storylineTrack(5, "Celtic Impulse", "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100297", 158.24, 0.79),
 } satisfies Record<string, TrackDef>;
 
 export type TrackId = keyof typeof TRACKS;
@@ -158,6 +175,7 @@ export type Scene = {
   night?: boolean;
   building?: boolean;
   bossRewardSfx?: boolean;
+  storylineAct?: StorylineAct;
 };
 
 /** Every field given must match; a list matches any of its members. */
@@ -173,6 +191,7 @@ export type CueWhen = {
   night?: boolean;
   building?: boolean;
   bossRewardSfx?: boolean;
+  storylineAct?: StorylineAct;
 };
 
 export type CueDef<T extends string = string> = {
@@ -203,6 +222,10 @@ export const CUES: CueDef<TrackId>[] = [
   { id: "cave", when: { modes: WORLD_MODES, zones: ["mine", "kennel"] }, playlist: ["cave_enter"], gapSec: 0 },
   { id: "night_threat", when: { modes: WORLD_MODES, zones: ["hunt", "mire", "waste"], night: true }, playlist: ["night_threat"], gapSec: 6 },
   { id: "night", when: { modes: WORLD_MODES, indoor: false, night: true }, playlist: ["night_calm"], gapSec: 6 },
+  ...STORYLINE_ACTS.map((act): CueDef<TrackId> => ({
+    id: `story_act_${act}`, when: { modes: WORLD_MODES, indoor: false, boss: false, storylineAct: act },
+    playlist: [`story_act_${act}`], gapSec: 6,
+  })),
   { id: "world", when: { modes: WORLD_MODES, indoor: false, boss: false }, playlist: ["exploration_day"], gapSec: 6 },
 ];
 
@@ -218,6 +241,7 @@ export function cueMatches(w: CueWhen, s: Scene): boolean {
   if (w.night !== undefined && w.night !== s.night) return false;
   if (w.building !== undefined && w.building !== s.building) return false;
   if (w.bossRewardSfx !== undefined && w.bossRewardSfx !== !!s.bossRewardSfx) return false;
+  if (w.storylineAct !== undefined && w.storylineAct !== s.storylineAct) return false;
   return true;
 }
 

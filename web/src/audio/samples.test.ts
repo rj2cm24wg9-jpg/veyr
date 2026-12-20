@@ -5,19 +5,21 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { ELITE_KINDS, eliteCue } from "./eliteAudio.ts";
-import { SFX, LOOPS, sfxFiles, loopFile, level, pickTake, type SfxId } from "./samples.ts";
+import { SFX, LOOPS, sfxFiles, loopFile, level, pickTake, storylineFile, type SfxId } from "./samples.ts";
 import { CREATURE_SFX, creatureCue } from "./creatureAudio.ts";
 import { INTERACTION_SFX, PORTAL_BED, interactionCue } from "./interactionAudio.ts";
 import { WEAPON_COMBAT_SFX, weaponCue, type WeaponCombatSfx, type WeaponHitEvent } from "./weaponCombatAudio.ts";
 import { advanceHooves, RESTING_HOOVES, STEED_WATER_SFX, steedCue, waterCue, type SteedMotion } from "./steedWaterAudio.ts";
 import { enteredZone, PORTAL_QUEST_SFX, QUEST_STINGERS, REALM_CUES, questStingerKey } from "./portalQuestAudio.ts";
 import { playableLoopFile, playableSfxFiles, withheldAudioFiles } from "./delivery.ts";
+import { STORYLINE_STINGERS } from "./storylineAudio.ts";
 
 const pub = join(dirname(fileURLToPath(import.meta.url)), "../../public");
 
 test("every recorded effect and bed has both delivery files", () => {
   const want: string[] = [];
   for (const id of Object.keys(SFX) as SfxId[]) want.push(...sfxFiles(id));
+  for (const { id } of Object.values(STORYLINE_STINGERS)) want.push(storylineFile(id));
   for (const id of LOOPS) want.push(loopFile(id));
   for (const base of want)
     for (const ext of ["opus", "m4a"]) {
@@ -37,6 +39,7 @@ test("no stray files under audio/sfx or audio/amb", () => {
     known.add(stem.split("/").pop()!);
     known.add(playableLoopFile(stem).split("/").pop()!);
   }
+  for (const { id } of Object.values(STORYLINE_STINGERS)) known.add(storylineFile(id).split("/").pop()!);
   for (const dir of ["audio/sfx", "audio/amb"])
     for (const f of readdirSync(join(pub, dir))) assert.ok(known.has(f.replace(/\.(opus|m4a)$/, "")), `${dir}/${f} is not declared in samples.ts`);
 });

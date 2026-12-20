@@ -107,6 +107,7 @@ describe("TRACKS", () => {
       "cc0_sinister_boss_appears",
       "main_menu", "exploration_day", "cave_enter", "night_calm", "night_threat", "combat_start",
       "boss_start", "boss_grave_king", "homestead_build", "victory_stinger", "defeat_death",
+      "story_act_1", "story_act_2", "story_act_3", "story_act_4", "story_act_5",
     ]);
     assert.deepStrictEqual(new Set(trackIds), expected);
   });
@@ -193,7 +194,7 @@ describe("CUES", () => {
   it("pins the exact cue ids in order", () => {
     assert.deepStrictEqual(
       CUES.map((c) => c.id),
-      ["menu", "defeat", "victory", "grave_king", "boss", "combat", "homestead", "cave", "night_threat", "night", "world"],
+      ["menu", "defeat", "victory", "grave_king", "boss", "combat", "homestead", "cave", "night_threat", "night", "story_act_1", "story_act_2", "story_act_3", "story_act_4", "story_act_5", "world"],
     );
   });
 

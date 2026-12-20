@@ -1,6 +1,7 @@
 import type { Music, ThemeId } from "./music";
 import { Soundtrack, type SoundtrackState } from "../../audio/player";
 import type { Scene } from "../../audio/manifest";
+import { STORYLINE_STINGERS, type StorylineEvent } from "../../audio/storylineAudio";
 import { Samples, type SfxId, type PlayOpts } from "../../audio/samples";
 import { BOSS_AUDIO_PROFILES, BOSS_SFX, type BossAudioEvent, type BossSfxId } from "../../audio/bossAudio";
 import { eliteCue, type EliteAudioEvent } from "../../audio/eliteAudio";
@@ -126,6 +127,7 @@ export class Audio {
   private soundtrack: Soundtrack | null = null;
   /** recorded effects and ambience beds; null until the first gesture */
   private samples: Samples | null = null;
+  private pendingStoryline: StorylineEvent | null = null;
   private bed!: Record<"wind" | "rain" | "forest" | "night" | "crypt" | "water", GainNode>;
   private cave!: { drips: GainNode; deep: GainNode };
   private terrainLast: { event: TerrainAudioEvent["type"]; cue: SfxId; rate: number; recorded: boolean } | null = null;
@@ -1103,17 +1105,36 @@ export class Audio {
     if (this.musicOn) return this.samples?.loadPortalQuest(QUEST_STINGERS[type].id);
   }
   questStinger(event: QuestStingerEvent) {
-    const c = this.ctx;
     const samples = this.samples;
-    if (!c || !samples || !this.musicOn || !this.newAudioEvent(questStingerKey(event))) return;
+    if (!this.ctx || !samples || !this.musicOn || !this.newAudioEvent(questStingerKey(event))) return;
     const { id, gain, notes } = QUEST_STINGERS[event.type];
     void samples.loadPortalQuest(id);
-    const recorded = samples.play(id, this.stinger, { vol: gain });
-    const duration = recorded ? samples.portalQuestDuration(id) : 0.48 + 0.12 * (notes.length - 1);
-    this.stingerUntil = Math.max(this.stingerUntil, c.currentTime + duration);
+    this.playQuestStinger(id, gain, notes);
+  }
+
+  private playQuestStinger(id: Parameters<Samples["play"]>[0], gain: number, notes: readonly number[]) {
+    const samples = this.samples!;
+    const duration = samples.play(id, this.stinger, { vol: gain })
+      ? samples.duration(id) : 0;
+    this.stingerUntil = Math.max(this.stingerUntil, this.ctx!.currentTime + (duration || 0.48 + 0.12 * (notes.length - 1)));
     this.musicLevel();
-    if (!recorded) notes.forEach((note, i) => {
+    if (!duration) notes.forEach((note, i) => {
       this.tone(midi(note), 0.42, "triangle", 0.13 * gain, { delay: i * 0.12, dest: this.stinger });
+    });
+  }
+
+  storyline(event: StorylineEvent) {
+    const samples = this.samples;
+    if (!samples || !this.musicOn) return;
+    const pending = this.pendingStoryline;
+    if (pending?.type === event.type && pending.chapter === event.chapter) return;
+    this.pendingStoryline = event;
+    const { id, gain, notes } = STORYLINE_STINGERS[event.type];
+    void samples.loadStoryline(id).then(() => {
+      if (this.pendingStoryline !== event) return;
+      this.pendingStoryline = null;
+      if (!this.musicOn || !this.scene || ["title", "select", "create", "loading"].includes(this.scene.mode)) return;
+      this.playQuestStinger(id, gain, notes);
     });
   }
 
@@ -1207,7 +1228,9 @@ export class Audio {
       }
     }
     const recordedRain = this.weatherGains.has(indoor ? "wx_roof" : "wx_rain") && sm?.looping(indoor ? "wx_roof" : "wx_rain");
-    return { override, wet, wind, recordedRain };
+    const recordedGust = this.weatherGains.has("wx_gust") && sm?.looping("wx_gust");
+    const recordedInsects = this.weatherGains.has("wx_insects") && sm?.looping("wx_insects");
+    return { override, wet, wind, recordedRain, recordedGust, recordedInsects };
   }
 
   /**
@@ -1263,7 +1286,7 @@ export class Audio {
     const rain = wx.recordedRain ? 0 : Math.max(storm && !wx.override ? 1 : 0, skyRain);
     const wind = (o.indoor && !storm ? 0.05 : (0.2 + o.forest * 0.2 + (grave ? 0.2 : 0)) * (0.5 + this.gust)) + skyWind * 0.3 * (0.6 + this.gust);
     this.windGain.gain.setTargetAtTime(wind * (recWind ? 0.25 : 1), t, 0.8);
-    this.bed.wind.gain.setTargetAtTime(wind * 0.9 * recWind, t, 0.8);
+    this.bed.wind.gain.setTargetAtTime(wx.recordedGust ? 0 : wind * 0.9 * recWind, t, 0.8);
     this.leafGain.gain.setTargetAtTime(!o.indoor && o.forest > 0.5 && !recForest ? 0.035 * Math.max(0, this.gust - 0.3) * 2 : 0, t, 0.6);
     this.moanGain.gain.setTargetAtTime(grave ? 0.5 * this.gust * (recCrypt ? 0.3 : 1) : 0, t, 1.2);
     this.bed.crypt.gain.setTargetAtTime(grave || o.theme === "kennel" ? 0.55 * recCrypt : 0, t, 1.5);
@@ -1273,7 +1296,7 @@ export class Audio {
     // never sounds like one flock that never pauses for breath
     const chorus = Math.max(0.3, Math.min(1, 0.62 + 0.28 * Math.sin(t * 0.157 + 0.7) + 0.16 * Math.sin(t * 0.09 + 2.1)));
     this.bed.forest.gain.setTargetAtTime(!o.indoor && !grave ? (0.07 + 0.2 * o.forest) * chorus * daylight * recForest * (1 - 0.85 * skyRain) : 0, t, 1.5);
-    this.bed.night.gain.setTargetAtTime(!o.indoor && !grave ? 0.3 * (1 - daylight) * recNight * (1 - 0.7 * skyRain) : 0, t, 1.2);
+    this.bed.night.gain.setTargetAtTime(!o.indoor && !grave && !wx.recordedInsects ? 0.3 * (1 - daylight) * recNight * (1 - 0.7 * skyRain) : 0, t, 1.2);
     // the world steps back while there is fighting, so the blows read clearly
     const rec = this.scene && this.soundtrack ? this.soundtrack.update(this.scene, this.musicOn) : null;
     const stinger = rec?.track && (rec.cue === "victory" || rec.cue === "defeat");

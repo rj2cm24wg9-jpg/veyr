@@ -1,0 +1,176 @@
+{
+  "sources": {
+    "mountain_peaks": {
+      "title": "Skye Cuillin",
+      "author": "Kevin MacLeod",
+      "licence": "CC-BY-4.0",
+      "page": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100346",
+      "file": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Skye%20Cuillin.mp3",
+      "drivePath": "12 — Music and Soundtracks/03 Mountain and Adventure/incompetech-Skye_Cuillin.mp3",
+      "driveId": "1CkXxJ_0O6h89RA9FFzhpnQerRJiSk36v",
+      "driveSha256": "9edd236cfe08d0a339f2e6e096689d2940ae633a05855dd106cc2eba295dd367",
+      "bytes": 7861123,
+      "sha256": "9edd236cfe08d0a339f2e6e096689d2940ae633a05855dd106cc2eba295dd367"
+    },
+    "combat_large": {
+      "title": "Clash Defiant",
+      "author": "Kevin MacLeod",
+      "licence": "CC-BY-4.0",
+      "page": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1600003",
+      "file": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Clash%20Defiant.mp3",
+      "drivePath": "12 — Music and Soundtracks/06 Combat/incompetech-Clash_Defiant.mp3",
+      "driveId": "1A912G_C_pewkVcCSIlreutHDfiu1yGZ4",
+      "driveSha256": null,
+      "bytes": 12021086,
+      "sha256": "e2c0dfd33481c032fc8626c86f279b41a542d9b359f72c8b90833c28a1211f76"
+    },
+    "wasteland_explore": {
+      "title": "Oppressive Gloom",
+      "author": "Kevin MacLeod",
+      "licence": "CC-BY-4.0",
+      "page": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100885",
+      "file": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Oppressive%20Gloom.mp3",
+      "drivePath": "12 — Music and Soundtracks/08 Undead Wasteland and Dead Citadel/incompetech-Oppressive_Gloom.mp3",
+      "driveId": "1h6qSvff0HRkR_UZELV0Sl-OKW9Bfs9ox",
+      "driveSha256": "d630686bde6c92f832fb0cb16f6ce9009bf502c7db701139329af2a7683b1020",
+      "bytes": 7977933,
+      "sha256": "d630686bde6c92f832fb0cb16f6ce9009bf502c7db701139329af2a7683b1020"
+    },
+    "tavern": {
+      "title": "Celtic Impulse",
+      "author": "Kevin MacLeod",
+      "licence": "CC-BY-4.0",
+      "page": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100297",
+      "file": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Celtic%20Impulse.mp3",
+      "drivePath": "12 — Music and Soundtracks/03 Mountain and Adventure/incompetech-Celtic_Impulse.mp3",
+      "driveId": "1C8lXz13WBwaFDd-p_71eX0qQ8mtH93rw",
+      "driveSha256": "25db9b02ceb9875234f323cc89d38dcdbff2f0bb232d1dd0f662aa9ca5eddd8f",
+      "bytes": 6446732,
+      "sha256": "25db9b02ceb9875234f323cc89d38dcdbff2f0bb232d1dd0f662aa9ca5eddd8f"
+    },
+    "stealth": {
+      "title": "Stealth in the Woods",
+      "author": "Lisboa",
+      "licence": "CC0-1.0",
+      "page": "https://opengameart.org/content/stealth-music",
+      "file": "https://opengameart.org/sites/default/files/Stealth%20in%20the%20Woods_0.mp3",
+      "drivePath": "12 — Music and Soundtracks/04 Cave and Dungeon/Stealth in the Woods_0.mp3",
+      "driveId": "1DkVi99FV40wWeqqAt0biQXngfurpjG4B",
+      "driveSha256": "b3564bae7917e86f95b07b26733c08a355d0c87a949b5b51dde8f6dab910fb45",
+      "bytes": 6111678,
+      "sha256": "b3564bae7917e86f95b07b26733c08a355d0c87a949b5b51dde8f6dab910fb45"
+    },
+    "discovery": {
+      "title": "Mythica",
+      "author": "congusbongus",
+      "licence": "CC0-1.0",
+      "page": "https://opengameart.org/content/mythica",
+      "file": "https://opengameart.org/sites/default/files/mythica.mp3",
+      "drivePath": "12 — Music and Soundtracks/10 Magical and Discovery/mythica.mp3",
+      "driveId": "1s1V4io7wGrgaylqCuvc7qUmNQOj93b3Y",
+      "driveSha256": "8f135b336e5966483130bdc4311adfca949683fa120568f846fb4e7da635506c",
+      "bytes": 7489410,
+      "sha256": "8f135b336e5966483130bdc4311adfca949683fa120568f846fb4e7da635506c"
+    }
+  },
+  "deliveries": {
+    "audio/music/story-act-1.m4a": {
+      "source": "mountain_peaks",
+      "gain": 0.48,
+      "process": "Full track; no trim or hard loop; 2 s playback outro; 48 kHz stereo; peak-normalized to −1 dBFS with codec overshoot correction; AAC-LC 160 kbps; playback gain 0.48",
+      "bytes": 3921790,
+      "sha256": "f5939b446162a192f4b17385094391b6c8d7f78f7b2cfb8dd36c6445d7c1c424"
+    },
+    "audio/music/story-act-1.opus": {
+      "source": "mountain_peaks",
+      "gain": 0.48,
+      "process": "Full track; no trim or hard loop; 2 s playback outro; 48 kHz stereo; peak-normalized to −1 dBFS with codec overshoot correction; Opus 128 kbps; playback gain 0.48",
+      "bytes": 3505131,
+      "sha256": "50e642e42bb5d08b32490665ffa96b1262b5fc1848fa38773576f241666f623c"
+    },
+    "audio/music/story-act-2.m4a": {
+      "source": "stealth",
+      "gain": 0.51,
+      "process": "Full track; no trim or hard loop; 2 s playback outro; 48 kHz stereo; peak-normalized to −1 dBFS with codec overshoot correction; AAC-LC 160 kbps; playback gain 0.51",
+      "bytes": 3104682,
+      "sha256": "ddae6602dc066e8d26076627e0c97d89a688fc5b62289982a71e9bd2a0011a8b"
+    },
+    "audio/music/story-act-2.opus": {
+      "source": "stealth",
+      "gain": 0.51,
+      "process": "Full track; no trim or hard loop; 2 s playback outro; 48 kHz stereo; peak-normalized to −1 dBFS with codec overshoot correction; Opus 128 kbps; playback gain 0.51",
+      "bytes": 2674607,
+      "sha256": "7b008ef4567dba7e4e73aedfcda3cd5b4f5272ceb0664d2ee524404c5b23ed4c"
+    },
+    "audio/music/story-act-3.m4a": {
+      "source": "combat_large",
+      "gain": 0.49,
+      "process": "Full track; no trim or hard loop; 2 s playback outro; 48 kHz stereo; peak-normalized to −1 dBFS with codec overshoot correction; AAC-LC 160 kbps; playback gain 0.49",
+      "bytes": 7624196,
+      "sha256": "85c43d339d68241513711a891d0f4ad4a7db05d1f600432fe935e87123a2e88e"
+    },
+    "audio/music/story-act-3.opus": {
+      "source": "combat_large",
+      "gain": 0.49,
+      "process": "Full track; no trim or hard loop; 2 s playback outro; 48 kHz stereo; peak-normalized to −1 dBFS with codec overshoot correction; Opus 128 kbps; playback gain 0.49",
+      "bytes": 6205862,
+      "sha256": "562f9054280fbf0cc707588f3e7724c721994727ebac2a4954816f6d9416b9da"
+    },
+    "audio/music/story-act-4.m4a": {
+      "source": "wasteland_explore",
+      "gain": 0.74,
+      "process": "Full track; no trim or hard loop; 2 s playback outro; 48 kHz stereo; peak-normalized to −1 dBFS with codec overshoot correction; AAC-LC 160 kbps; playback gain 0.74",
+      "bytes": 4003818,
+      "sha256": "2e87b78c24acc051bbcbaafdf13e469c93ca311e5d37348f0b96ca54103bb5d3"
+    },
+    "audio/music/story-act-4.opus": {
+      "source": "wasteland_explore",
+      "gain": 0.74,
+      "process": "Full track; no trim or hard loop; 2 s playback outro; 48 kHz stereo; peak-normalized to −1 dBFS with codec overshoot correction; Opus 128 kbps; playback gain 0.74",
+      "bytes": 3215076,
+      "sha256": "8b152db4778b3ffd2e997f45c444a41d40403d0be4eb318fba0c033e3ab27ca9"
+    },
+    "audio/music/story-act-5.m4a": {
+      "source": "tavern",
+      "gain": 0.79,
+      "process": "Full track; no trim or hard loop; 2 s playback outro; 48 kHz stereo; peak-normalized to −1 dBFS with codec overshoot correction; AAC-LC 160 kbps; playback gain 0.79",
+      "bytes": 3216697,
+      "sha256": "cb299dd3c02c8b693eb332e942cb1ddcc609711523d7456bf52cfe69e3456e34"
+    },
+    "audio/music/story-act-5.opus": {
+      "source": "tavern",
+      "gain": 0.79,
+      "process": "Full track; no trim or hard loop; 2 s playback outro; 48 kHz stereo; peak-normalized to −1 dBFS with codec overshoot correction; Opus 128 kbps; playback gain 0.79",
+      "bytes": 3179457,
+      "sha256": "7f80e7fc8a39a45a36a939dc4af5913645e5ab85178db13402658fd718d911c6"
+    },
+    "audio/sfx/storyline_complete_1.m4a": {
+      "source": "discovery",
+      "gain": 0.48,
+      "process": "Excerpt 18.00–22.10 s; 0.05 s head and 0.75 s tail fades; 48 kHz stereo; peak-normalized to −1 dBFS with codec overshoot correction; AAC-LC 160 kbps; playback gain 0.48",
+      "bytes": 84415,
+      "sha256": "dc22268071c7d9d88ba7032b02c4a50d21ffe6c48611686789678168233f0730"
+    },
+    "audio/sfx/storyline_complete_1.opus": {
+      "source": "discovery",
+      "gain": 0.48,
+      "process": "Excerpt 18.00–22.10 s; 0.05 s head and 0.75 s tail fades; 48 kHz stereo; peak-normalized to −1 dBFS with codec overshoot correction; Opus 128 kbps; playback gain 0.48",
+      "bytes": 90992,
+      "sha256": "5c73932649b532c4d88e7beafeee6bd83731237a65dff206319c583fc65ca3f1"
+    },
+    "audio/sfx/storyline_start_1.m4a": {
+      "source": "discovery",
+      "gain": 0.39,
+      "process": "Excerpt 0.00–2.80 s; 0.55 s tail fade; 48 kHz stereo; peak-normalized to −1 dBFS with codec overshoot correction; AAC-LC 160 kbps; playback gain 0.39",
+      "bytes": 58990,
+      "sha256": "7723d54543cb17e65a115c8e6aa7d77b661b94f5aeb5c57d87d0a192705ce600"
+    },
+    "audio/sfx/storyline_start_1.opus": {
+      "source": "discovery",
+      "gain": 0.39,
+      "process": "Excerpt 0.00–2.80 s; 0.55 s tail fade; 48 kHz stereo; peak-normalized to −1 dBFS with codec overshoot correction; Opus 128 kbps; playback gain 0.39",
+      "bytes": 61914,
+      "sha256": "7917ee54a536ce274dead6aa9a580fe2294fa6a373a9ab7e76c52b5105d05492"
+    }
+  }
+}

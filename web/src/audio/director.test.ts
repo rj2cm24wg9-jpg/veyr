@@ -60,9 +60,10 @@ test("the shipped manifest is sound, and every delivery file exists", async () =
   assert.deepEqual(validateManifest(), []);
   const { existsSync, readFileSync } = await import("node:fs");
   // A track's source is either a source file kept in the repo, or a URL
-  // recorded in the CC0 licence lock file (tools/audio02/cc0-music.lock.json).
+  // recorded in a soundtrack licence lock.
   const lock = JSON.parse(readFileSync(new URL("../../../tools/audio02/cc0-music.lock.json", import.meta.url), "utf8")) as Record<string, { page: string }>;
-  const lockedPages = new Set(Object.values(lock).map((e) => e.page));
+  const storyLock = JSON.parse(readFileSync(new URL("../../../tools/audio02/storyline-audio.lock.json", import.meta.url), "utf8")) as { sources: Record<string, { page: string }> };
+  const lockedPages = new Set([...Object.values(lock), ...Object.values(storyLock.sources)].map((e) => e.page));
   for (const t of Object.values(TRACKS)) {
     for (const f of t.files) assert.ok(existsSync(new URL("../../public" + f.src, import.meta.url)), f.src);
     if (t.source.startsWith("http://") || t.source.startsWith("https://")) {

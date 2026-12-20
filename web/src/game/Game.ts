@@ -47,6 +47,7 @@ import type { CraftAudioEvent } from "../audio/lifeAudio";
 import { worldWeatherAudio } from "../audio/weatherAmbience";
 import type { ThemeId } from "./engine/music";
 import { TRACKS, type TrackId } from "../audio/manifest";
+import { storylineAct, storylineChapterEvent } from "../audio/storylineAudio";
 import { armourCode, armourLook } from "./play/gear";
 import { isPortalArch, LOW_HEALTH, lowHealthCue, meleeImpact } from "./audioHookEvents";
 import { Beam, DecalPool, Flashes, Trail } from "./engine/fx";
@@ -6953,6 +6954,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         scene: {
           mode, zone: P.zone, region: region ?? "", indoor: ZONES[P.zone].indoor, boss: music.boss ?? musicIntroBoss(),
           night: hour >= 20.5 || hour < 5.5, building: building && P.zone === "over",
+          storylineAct: storylineAct(quests),
           bossRewardSfx: mode === "reward" && bossRewardSfx,
         },
       });
@@ -8571,21 +8573,26 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   function questResult(id: string, op: "start" | "step", r: QuestJson) {
     const q = QUEST_BY_ID[id];
-    const wasDone = !!quests[id]?.done;
-    const beat = questAudioTransition(id, quests[id], r.quests?.[id]);
+    const before = quests[id];
+    const wasDone = !!before?.done;
+    const beat = questAudioTransition(id, before, r.quests?.[id]);
+    const story = !before && r.quests?.[id] && op === "start"
+      ? storylineChapterEvent(id, "start")
+      : r.done && !wasDone && op === "step" ? storylineChapterEvent(id, "complete") : undefined;
     quests = r.quests ?? quests;
     if (r.items) setItems(r.items);
     applyProgress({ xp: r.xp, level: r.level });
     if (!q) return;
-    if (beat) audio.questStinger(beat);
+    if (story) audio.storyline(story);
+    else if (beat) audio.questStinger(beat);
     if (op === "start") {
-      if (!beat) audio.ui({ type: "quest-accept" });
+      if (!story && !beat) audio.ui({ type: "quest-accept" });
       const on = carriesOn(q, giverAt(q.giver)?.zone ?? null);
       say((q.main ? "" : "New quest: ") + (on !== null ? q.name : (q.steps[0]?.text ?? q.name)));
       return;
     }
     if (r.done && !wasDone) {
-      if (!beat) audio.ui({ type: "quest-complete" });
+      if (!story && !beat) audio.ui({ type: "quest-complete" });
       const gifts = [q.rewards.xp ? q.rewards.xp + " XP" : "", q.rewards.crowns ? q.rewards.crowns + " crowns" : "", ...q.rewards.items.map(([it, n]) => (n > 1 ? n + " " : "") + item(it).name)].filter(Boolean).join(" · ");
       if (id === "q_gate") showBanner("KINGDOM UNLOCKED", "Harrenvale opens its gates: smiths, armourers, a tavern, the Castellan's work.");
       else showBanner(q.name, "Quest complete · " + gifts);

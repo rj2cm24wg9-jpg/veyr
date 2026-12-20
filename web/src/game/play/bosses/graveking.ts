@@ -3,16 +3,18 @@ import { BOSSES } from "../../data/bosses.ts";
 import { loadModel } from "../../engine/models";
 import type { Boss, BossEnv } from "../bossapi";
 import { Finlay } from "./finlay";
-
-/**
- * The Grave King (design bible 6.4). He fights as a dead captain of an older war: the same
- * three-phase duel as Finlay, his plate gone grave-green, his court's rite in phase three.
- */
+import { GRAVE_KING_COURT } from "./graveKingCourt";
 const SKELETON = "/models/skeleton_warrior.glb";
 const REGALIA = "/models/shared_boss_graveking_regalia.glb";
 
 export function createGraveKing(env: BossEnv, parent: THREE.Object3D): Boss {
-  const b = new Finlay(env, parent, BOSSES.grave_king, { weapon: "wpn_grave_blade", phases: ["", "The king", "Crown cracked", "The court rises"], greeting: "Kneel. Everyone does, in the end." });
+  const b = new Finlay(env, parent, BOSSES.grave_king, {
+    weapon: "wpn_grave_blade",
+    phases: ["", "The King", "The Royal Guard", "Enraged: The Last Court"],
+    greeting: "Kneel. Everyone does, in the end.",
+    riteLine: "The Last Court is in session. Run while you can.",
+    court: GRAVE_KING_COURT,
+  });
   b.plateMat.color.setHex(0xb8c4b0);
   b.plateMat.emissive = new THREE.Color(0x0e2a18);
   b.mat.color.setHex(0xa8b8a8);

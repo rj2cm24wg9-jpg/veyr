@@ -13,8 +13,9 @@ import { ThreatTable } from "../../systems/net/events";
 import { ZONES } from "../../data/zones.ts";
 import type { Boss, BossEnv } from "../bossapi";
 import { SILENT, type HurtOpts, type PlayerState } from "../env";
-import type { Mob } from "../mobs";
+import { Mob, type MobSnap } from "../mobs";
 import { weaponModel } from "../weapons";
+import { courtPosts, courtPulses, type GraveKingCourt } from "./graveKingCourt";
 
 /**
  * Finlay, Captain of the March (design bible: the Black Keep).
@@ -56,6 +57,7 @@ export type FinlaySnap = {
   hm: number; tx: number; tz: number; mv: number; cb: number; sd: number;
   /** the party size the runner is fighting at, so a new runner carries it on; absent from older clients */
   pp?: number;
+  court?: { guards: MobSnap[]; riteClock: number };
 };
 
 const LOOK: HumanLook = {
@@ -277,7 +279,8 @@ export class Finlay implements Boss {
   private riteDmg: number;
   /** scales every blow: a lighter boss wearing the captain's moves (Stevie) hits for less */
   private might: number;
-  constructor(private env: BossEnv, private parent: THREE.Object3D, def: BossDef = BOSSES.finlay, o: { weapon?: string; phases?: string[]; greeting?: string; riteLine?: string; riteDmg?: number; might?: number } = {}) {
+  private court?: GraveKingCourt;
+  constructor(private env: BossEnv, private parent: THREE.Object3D, def: BossDef = BOSSES.finlay, o: { weapon?: string; phases?: string[]; greeting?: string; riteLine?: string; riteDmg?: number; might?: number; court?: GraveKingCourt } = {}) {
     this.def = def;
     this.tide = new Pressure<PlayerState>(def.id);
     this.poise = new BossPoise(def.id);
@@ -285,6 +288,7 @@ export class Finlay implements Boss {
     this.riteLine = o.riteLine ?? "Smell my fingers.";
     this.riteDmg = o.riteDmg ?? 42;
     this.might = o.might ?? 1;
+    this.court = o.court;
     this.phaseNames = o.phases ?? ["", "The captain", "Helm off", "The rite"];
     this.cx = ZONES[this.def.zone].ox + this.def.x;
     this.cz = this.def.z;
@@ -379,6 +383,7 @@ export class Finlay implements Boss {
   }
 
   reset() {
+    if (this.court) this.clearCourtGuards();
     this.clearFight();
     this.tide.reset();
     this.poise.reset();
@@ -399,6 +404,7 @@ export class Finlay implements Boss {
   }
 
   setDead() {
+    if (this.court) this.clearCourtGuards();
     this.clearFight();
     this.st = "dead";
     this.hp = 0;
@@ -480,13 +486,18 @@ export class Finlay implements Boss {
   setPuppet(on: boolean) {
     if (this.puppet === on) return;
     this.puppet = on;
+    for (const guard of this.adds) guard.setPuppet(on);
     this.net = null;
     this.target = null;
     if (!on && this.fighting && !["intro", "stalk", "helm", "weak", "stagger", "hurt", "recover", "guard"].includes(this.st)) {
       // took over mid-attack: settle and decide afresh
       if (this.st === "rite") {
         // the rite's circles were already sent; let it finish as a weakness
-        this.go("weak", 2.5);
+        if (this.court) {
+          this.riteQ = [];
+          this.riteClock = 0;
+        }
+        this.go("weak", this.court?.weak ?? 2.5);
       } else this.recover(0.5);
       this.y = this.ground(this.x, this.z);
     }
@@ -497,6 +508,7 @@ export class Finlay implements Boss {
     return {
       s: STATES.indexOf(this.st), t: r(Math.max(0, this.t)), d: r(this.dur), x: r(this.x), z: r(this.z), y: r(this.y), yw: r(this.yaw),
       hp: this.hp, ph: this.phaseN, pp: this.tide.party, hm: this.helmOn ? 1 : 0, tx: r(this.tx), tz: r(this.tz), mv: r(this.mv), cb: this.comboI, sd: this.side,
+      ...(this.court && { court: { guards: this.adds.map((guard) => guard.snap()), riteClock: r(this.riteClock) } }),
     };
   }
 
@@ -528,20 +540,34 @@ export class Finlay implements Boss {
     this.comboI = sn.cb;
     this.side = sn.sd || 1;
     this.setHelm(!!sn.hm);
+    if (this.court) {
+      const guards = sn.court?.guards ?? [];
+      this.riteClock = sn.court?.riteClock ?? 0;
+      for (let i = this.adds.length - 1; i >= 0; i--) {
+        if (guards.some((guard) => guard[0] === this.adds[i].key)) continue;
+        this.adds[i].dispose();
+        this.adds.splice(i, 1);
+      }
+      for (const snap of guards) {
+        const guard = this.adds.find((mob) => mob.key === snap[0]) ?? this.makeCourtGuard(snap[0], snap[1], snap[2]);
+        guard.applySnap(snap);
+      }
+    }
   }
 
   update(dt: number, inArena: boolean) {
     void inArena;
     if (this.flash > 0) this.flash -= dt;
-    const glow = this.phaseN === 3 && this.fighting ? 0x1a2408 : 0x000000;
+    const glow = this.phaseN === 3 && this.fighting ? (this.court ? 0x557c17 : 0x1a2408) : 0x000000;
     this.mat.emissive.setHex(this.flash > 0 ? 0xff9966 : glow);
     this.mat.emissiveIntensity = this.flash > 0 ? 0.9 : 0.6;
-    this.plateMat.emissive.setHex(this.flash > 0 ? 0xff9966 : 0x000000);
+    this.plateMat.emissive.setHex(this.flash > 0 ? 0xff9966 : this.court ? glow : 0x000000);
     this.plateMat.emissiveIntensity = 0.7;
+    for (const guard of this.adds) guard.update(dt);
     if (this.puppet) return this.puppetUpdate(dt);
     if (this.fighting) this.poise.tick(dt, this.phaseN);
     // not during his own rite: one set of circles at a time
-    if (this.fighting && this.st !== "intro" && this.st !== "rite") {
+    if (this.fighting && this.st !== "intro" && this.st !== "rite" && (!this.court || this.phaseN < 3)) {
       for (const h of this.tide.step(dt, this.phaseN, this.foes().filter((q) => Math.hypot(q.x - this.cx, q.z - this.cz) <= this.def.reach), this.x, this.z)) {
         this.env.hazard(h.target, { kind: "rite", x: h.target.x, z: h.target.z, r: h.r, t: h.t, dmg: h.dmg, text: h.text });
       }
@@ -793,10 +819,11 @@ export class Finlay implements Boss {
     this.env.sparks.burst(14, this.x + Math.sin(this.yaw) * 0.7, this.y + 1.4, this.z + Math.cos(this.yaw) * 0.7, 5, 0xfff0c0, 0.3, 0.16, { up: 1 });
     this.env.floater("Guarded!", this.x, this.y + 2.6, this.z, "info");
     this.comboI = 1;
-    this.go("riptell", 0.3);
+    this.go("riptell", this.court?.riposteTell ?? 0.3);
   }
 
   private beginDeath() {
+    if (this.court) this.clearCourtGuards();
     this.env.decals.release(this.decal);
     this.decal = null;
     this.riteQ = [];
@@ -808,7 +835,7 @@ export class Finlay implements Boss {
   /** Starts the next combo blow's tell (≥ 0.45 s). */
   private startBlow(first: boolean) {
     const t = first ? (this.phaseN === 1 ? 0.6 : 0.5) : this.phaseN === 1 ? 0.5 : 0.45;
-    this.go("tell", t);
+    this.go("tell", this.court ? (first ? this.court.tells[this.phaseN - 1] : this.court.followupTell) : t);
   }
 
   // ------------------------------------------------------------ the fight (runs where the world runs)
@@ -822,14 +849,16 @@ export class Finlay implements Boss {
     let strafe = 0;
 
     // phase changes
-    if (this.fighting && !COMMITTED.includes(this.st)) {
-      if (this.phaseN === 1 && this.hp < this.max * 0.6) {
+    if (this.fighting && !COMMITTED.includes(this.st) && (!this.court || this.st === "stalk" || this.st === "recover")) {
+      if (this.phaseN === 1 && this.hp < this.max * (this.court?.crownAt ?? 0.6)) {
         this.phaseN = 2;
         this.go("helm", 1.7);
-      } else if (this.phaseN === 2 && this.hp < this.max * 0.25) {
+        if (this.court) env.speak("On your feet, my Royal Guard.");
+      } else if (this.phaseN === 2 && this.hp < this.max * (this.court?.enrageAt ?? 0.25)) {
         this.phaseN = 3;
+        if (this.court) this.clearCourtGuards();
         this.beginRite();
-      } else if (this.phaseN === 3 && this.riteClock >= RITE_AGAIN && (this.st === "stalk" || this.st === "recover")) {
+      } else if (this.phaseN === 3 && this.riteClock >= (this.court?.repeat ?? RITE_AGAIN) && (this.st === "stalk" || this.st === "recover")) {
         this.beginRite();
       }
     }
@@ -881,7 +910,7 @@ export class Finlay implements Boss {
             this.tz = p.z;
             this.sx = this.x;
             this.sz = this.z;
-            this.go("leaptell", LEAP_TELL);
+            this.go("leaptell", this.court?.leapTell ?? LEAP_TELL);
             break;
           }
           if (d < 3.4) {
@@ -921,7 +950,7 @@ export class Finlay implements Boss {
             this.tx = p.x;
             this.tz = p.z;
             this.go("lungetell", 0.6);
-          } else this.go("recover", this.phaseN === 3 ? 0.35 : 0.6);
+          } else this.go("recover", this.court?.recovery ?? (this.phaseN === 3 ? 0.35 : 0.6));
         }
         break;
       }
@@ -1044,7 +1073,10 @@ export class Finlay implements Boss {
           this.sfx.clack();
           env.dust.burst(10, this.helm.position.x, this.helm.position.y, this.helm.position.z, 2, 0x5a5650, 0.6, 0.2, { up: 1 });
         }
-        if (this.t <= 0) this.recover(0.1);
+        if (this.t <= 0) {
+          if (this.court) this.raiseCourtGuards();
+          this.recover(0.1);
+        }
         break;
       case "rite":
         this.updateRite(dt);
@@ -1121,10 +1153,15 @@ export class Finlay implements Boss {
     this.decal = null;
     this.kx = this.kz = 0;
     const qs = this.foes().filter((q) => this.inRing(q));
-    this.riteQ = qs.map((q, i) => ({ q, at: RITE_RAISE + i * RITE_GAP }));
+    this.riteQ = this.court
+      ? courtPulses(qs.length, this.court).map(({ target, at }) => ({ q: qs[target], at }))
+      : qs.map((q, i) => ({ q, at: RITE_RAISE + i * RITE_GAP }));
     this.riteEl = 0;
     const n = Math.max(1, qs.length);
-    this.go("rite", RITE_RAISE + (n - 1) * RITE_GAP + RITE_T + 0.2);
+    const duration = this.court
+      ? Math.max(this.court.raise, ...this.riteQ.map(({ at }) => at)) + this.court.hazardTell
+      : RITE_RAISE + (n - 1) * RITE_GAP + RITE_T;
+    this.go("rite", duration + 0.2);
     this.env.speak(this.riteLine);
   }
 
@@ -1136,13 +1173,41 @@ export class Finlay implements Boss {
       this.riteQ.splice(i, 1);
       const q = r.q;
       if (q.dead || q.zone !== this.def.zone) continue;
-      this.env.hazard(q, { kind: "rite", x: q.x, z: q.z, r: 2.2, t: RITE_T, dmg: this.riteDmg });
+      this.env.hazard(q, { kind: "rite", x: q.x, z: q.z, r: this.court?.hazardRadius ?? 2.2, t: this.court?.hazardTell ?? RITE_T, dmg: this.court?.hazardDamage ?? this.riteDmg });
     }
     if (this.t <= 0) {
       this.riteQ = [];
       this.riteClock = 0;
-      this.go("weak", 2.5);
+      this.go("weak", this.court?.weak ?? 2.5);
     }
+  }
+
+  private makeCourtGuard(key: string, x: number, z: number) {
+    const guard = new Mob("skeleton", x, z, this.def.zone, this.env, false);
+    guard.key = key;
+    guard.summoned = true;
+    guard.puppet = this.puppet;
+    guard.state = "chase";
+    guard.aggro = true;
+    guard.cd = 1.6;
+    this.adds.push(guard);
+    return guard;
+  }
+
+  private raiseCourtGuards() {
+    const n = Math.max(this.env.party?.(this.def.id) ?? 1, this.tide.party);
+    for (const [i, [dx, dz]] of courtPosts(n).entries()) {
+      const x = this.cx + dx, z = this.cz + dz;
+      this.makeCourtGuard(`grave-court:${i}`, x, z);
+      const y = this.ground(x, z);
+      this.env.flashes.ring(x, y + 0.12, z, 2, 0xb6df63, 1);
+      this.env.dust.burst(18, x, y + 0.25, z, 2, 0x7a9a3a, 0.8, 0.35, { up: 1.5 });
+    }
+  }
+
+  private clearCourtGuards() {
+    for (const guard of this.adds) guard.dispose();
+    this.adds.length = 0;
   }
 
   // ------------------------------------------------------------ puppets

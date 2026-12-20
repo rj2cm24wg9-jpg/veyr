@@ -1,0 +1,227 @@
+{
+  "audio/sfx/wild_wolf_howl_1": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Wildlife / wolf_howl_spritepilot_wolf_howl.wav",
+    "driveId": "1Egpxz0dTW7vP2Q0Uzj7bX-3Okh7yfmF-",
+    "publisher": "https://spritepilot.com/free-game-assets/sound-effects",
+    "author": "SpritePilot",
+    "licence": "CC0-1.0",
+    "sourceFile": "wolf-howl.wav",
+    "sourceSha256": "76ce408412c5c3e35fee2b01ca7e4f7a84dbfb6f82b418c73b8a3f633d4aa2a8",
+    "windowSeconds": [
+      0,
+      3.95
+    ],
+    "gainDb": 7.2,
+    "targetLoudest50MsDbfs": -7.0,
+    "encodings": {
+      "opus": {
+        "bytes": 66728,
+        "loudest50MsDbfs": -6.99
+      },
+      "m4a": {
+        "bytes": 80978,
+        "loudest50MsDbfs": -7.0
+      }
+    }
+  },
+  "audio/sfx/wild_boar_grunt_1": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Wildlife / pig_grunt_erdie_pig_grunt_erdie.ogg",
+    "driveId": "1EtF-fSxHmvzdxaXHJ9amKfNKi9exjJMc",
+    "publisher": "https://commons.wikimedia.org/wiki/File:Pig_grunt_-_Erdie.ogg",
+    "author": "Erdie",
+    "licence": "CC-BY-3.0",
+    "sourceFile": "Pig grunt - Erdie.ogg",
+    "sourceSha256": "1c3d7b63b87e4d85c0db20e0649e72fe4ba2aa9fd8da11424b23e8deb9c6fa37",
+    "windowSeconds": [
+      0,
+      2
+    ],
+    "gainDb": -1.06,
+    "targetLoudest50MsDbfs": -7.0,
+    "encodings": {
+      "opus": {
+        "bytes": 11364,
+        "loudest50MsDbfs": -14.42
+      },
+      "m4a": {
+        "bytes": 14739,
+        "loudest50MsDbfs": -14.5
+      }
+    }
+  },
+  "audio/sfx/wild_deer_call_1": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Wildlife / deer_rut_call_sardin_3618.mp3",
+    "driveId": "1kai5XSPx9xNI_McOHfRtnMDW7rdPSGJj",
+    "publisher": "https://bigsoundbank.com/sound-s3618.html",
+    "author": "Joseph Sardin",
+    "licence": "CC0-1.0",
+    "sourceFile": "3618.mp3",
+    "sourceSha256": "45a6c9d352c6ff4654f2e8463a450d71cfc653dafc22c0e6ee3af220a708fb7c",
+    "windowSeconds": [
+      0,
+      7.46
+    ],
+    "gainDb": -0.51,
+    "targetLoudest50MsDbfs": -7.0,
+    "encodings": {
+      "opus": {
+        "bytes": 100815,
+        "loudest50MsDbfs": -7.59
+      },
+      "m4a": {
+        "bytes": 114833,
+        "loudest50MsDbfs": -7.59
+      }
+    }
+  },
+  "audio/sfx/wild_mouse_attack_1": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Wildlife / rat_squeak_qubodup_qubodupsqueakyratattack.ogg",
+    "driveId": "1XOvmg4re4JqyRn-Zer64xAGHDX0hkwBE",
+    "publisher": "https://opengameart.org/content/squeaky-rat",
+    "author": "qubodup",
+    "licence": "CC0-1.0",
+    "sourceFile": "qubodupSqueakyRatAttack.ogg",
+    "sourceSha256": "f391ec4f6126d2534676591dea73a2e4c6edac1200a63b5122c7c3ef095359de",
+    "windowSeconds": [
+      0,
+      1
+    ],
+    "gainDb": -1.64,
+    "targetLoudest50MsDbfs": -7.0,
+    "encodings": {
+      "opus": {
+        "bytes": 4164,
+        "loudest50MsDbfs": -8.14
+      },
+      "m4a": {
+        "bytes": 4995,
+        "loudest50MsDbfs": -8.18
+      }
+    }
+  },
+  "audio/sfx/wild_mouse_hurt_1": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Wildlife / rat_squeak_qubodup_qubodupsqueakyratpain.ogg",
+    "driveId": "1TlNyHqnng5G5nPAkuCPtwNpRsAqsAVf8",
+    "publisher": "https://opengameart.org/content/squeaky-rat",
+    "author": "qubodup",
+    "licence": "CC0-1.0",
+    "sourceFile": "qubodupSqueakyRatPain.ogg",
+    "sourceSha256": "ffaaa50701c3d446c915f580dad7df42fdf31156ca79827007ae9656b0c513e0",
+    "windowSeconds": [
+      0,
+      1
+    ],
+    "gainDb": -1.01,
+    "targetLoudest50MsDbfs": -7.0,
+    "encodings": {
+      "opus": {
+        "bytes": 3890,
+        "loudest50MsDbfs": -9.83
+      },
+      "m4a": {
+        "bytes": 4050,
+        "loudest50MsDbfs": -9.87
+      }
+    }
+  },
+  "audio/sfx/wild_mouse_death_1": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Wildlife / rat_squeak_qubodup_qubodupsqueakyratdeath.ogg",
+    "driveId": "1ZNNU4yEgIlLNg5OYkm-rYvk-nGuuchkx",
+    "publisher": "https://opengameart.org/content/squeaky-rat",
+    "author": "qubodup",
+    "licence": "CC0-1.0",
+    "sourceFile": "qubodupSqueakyRatDeath.ogg",
+    "sourceSha256": "c797a80cd1e8201041584928849f050958cdc27081da25bbec696985f9e5314d",
+    "windowSeconds": [
+      0,
+      1
+    ],
+    "gainDb": -1.29,
+    "targetLoudest50MsDbfs": -7.0,
+    "encodings": {
+      "opus": {
+        "bytes": 7973,
+        "loudest50MsDbfs": -10.25
+      },
+      "m4a": {
+        "bytes": 9102,
+        "loudest50MsDbfs": -10.22
+      }
+    }
+  },
+  "audio/sfx/wild_zombie_aggro_1": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Wildlife / zombie_growl_sardin_2111.mp3",
+    "driveId": "1Q6bLRfDF_ZCZQbLT9OFF2vfvdN0VTXhQ",
+    "publisher": "https://bigsoundbank.com/sound-s2111.html",
+    "author": "Joseph Sardin",
+    "licence": "CC0-1.0",
+    "sourceFile": "2111.mp3",
+    "sourceSha256": "d6dd75b5469eee93b7d26cba0cc8cad924dcacce83f222feef54a517aaa5a05f",
+    "windowSeconds": [
+      0,
+      2.4
+    ],
+    "gainDb": -1.97,
+    "targetLoudest50MsDbfs": -7.0,
+    "encodings": {
+      "opus": {
+        "bytes": 16651,
+        "loudest50MsDbfs": -12.37
+      },
+      "m4a": {
+        "bytes": 22243,
+        "loudest50MsDbfs": -12.4
+      }
+    }
+  },
+  "audio/sfx/wild_zombie_attack_1": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Wildlife / zombie_growl_sardin_2112.mp3",
+    "driveId": "1_SXZUWlLI59LfywJ9cgpArW0LWl76q39",
+    "publisher": "https://bigsoundbank.com/sound-s2112.html",
+    "author": "Joseph Sardin",
+    "licence": "CC0-1.0",
+    "sourceFile": "2112.mp3",
+    "sourceSha256": "849ad5dffd736dbe4e04909efe6e70aecc6e0011367698c80bde0113dcf84dc8",
+    "windowSeconds": [
+      0,
+      3
+    ],
+    "gainDb": -2.34,
+    "targetLoudest50MsDbfs": -7.0,
+    "encodings": {
+      "opus": {
+        "bytes": 22299,
+        "loudest50MsDbfs": -15.29
+      },
+      "m4a": {
+        "bytes": 28469,
+        "loudest50MsDbfs": -15.42
+      }
+    }
+  },
+  "audio/sfx/wild_bird_takeoff_1": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Wildlife / pigeon_takeoff_sardin_0840.mp3",
+    "driveId": "1_F8jtQsL22ip3kkH647NoX1IadVM9rJT",
+    "publisher": "https://bigsoundbank.com/sound-s0840.html",
+    "author": "Joseph Sardin",
+    "licence": "CC0-1.0",
+    "sourceFile": "0840.mp3",
+    "sourceSha256": "67c57bb0f5062136a4488c404e416f39a434dc94ffee550996a3446d7664935e",
+    "windowSeconds": [
+      0,
+      2.2
+    ],
+    "gainDb": -2.16,
+    "targetLoudest50MsDbfs": -7.0,
+    "encodings": {
+      "opus": {
+        "bytes": 17620,
+        "loudest50MsDbfs": -20.99
+      },
+      "m4a": {
+        "bytes": 22992,
+        "loudest50MsDbfs": -21.06
+      }
+    }
+  }
+}

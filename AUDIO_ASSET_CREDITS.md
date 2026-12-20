@@ -90,6 +90,36 @@ Every file here is **CC0 1.0**; the licence field of each pack's OpenGameArt pag
 | `audio/sfx/drip_2` (.opus, .m4a) | `bubble_03.ogg` | 40 CC0 water / splash / slime SFX | rubberduck | https://opengameart.org/content/40-cc0-water-splash-slime-sfx (file: https://opengameart.org/sites/default/files/water-splash-slime-sfx.zip) | CC0 1.0; OGA page checked 2026-12-11 | Not required (CC0). Credited: rubberduck | 2026-12-11 | Leading and trailing silence trimmed (-60 dB). Peak-normalised to -1 dBFS, resampled to 48 kHz stereo; encoded to Opus 96 kbps in Ogg and AAC-LC 128 kbps in MP4; 0.53 s | Water dripping in the citadel: panned left or right |
 <!-- nature:end -->
 
+## Terrain mining and Lanternvein ambience
+
+Sources are the Session B Drive originals; individual paths, licence checks, and edits are listed in `Docs/audio/TERRAIN_AUDIO_NOTES.md` and `tools/audio02/terrain.lock.json`. Both Opus and AAC-LC are delivered at 48 kHz.
+
+| Delivery stem | Source recording | Creator | Licence and publisher page |
+| --- | --- | --- | --- |
+| `audio/sfx/terrain_soil_1` | Dig With a Shovel, one take | Joseph Sardin | [CC0 1.0](https://bigsoundbank.com/dig-shovel-s1305.html) |
+| `audio/sfx/terrain_stone_1` | Stones 02 | rubberduck | [CC0 1.0](https://opengameart.org/content/100-cc0-sfx-2) |
+| `audio/sfx/terrain_ore_1` | Rock Breaking 01 | rubberduck | [CC0 1.0](https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx) |
+| `audio/sfx/terrain_rubble_1` | Rock Falling 07 | rubberduck | [CC0 1.0](https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx) |
+| `audio/amb/terrain_drips` | Dripping water loop | Independent.nu | [CC0 1.0](https://opengameart.org/content/dripping-water-loop) |
+| `audio/amb/terrain_deep` | Cave #2 | Joseph Sardin | [CC0 1.0](https://bigsoundbank.com/cave-2-s2136.html) |
+
+## Q04 / V01: Session A soundtrack cues
+
+The following recordings were re-verified on their publisher pages. All files were peak-normalised, resampled to 48 kHz stereo and encoded as Ogg Opus at 128 kbps and AAC-LC at 160 kbps. Playback gain was matched against War of the Veyrmarch where headroom allowed. The two stingers have editorial tail trims, and the homestead loop has a head/tail trim to improve its seam.
+
+| Delivery stem (Opus and AAC) | Original recording | Creator and attribution | Licence | Publisher evidence | Edit |
+| --- | --- | --- | --- | --- | --- |
+| `audio/music/q04-exploration-day` | Lord of the Land (`Lord of the Land.mp3`) | Kevin MacLeod (incompetech.com) | [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/) | [Source](https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1400022), checked 2026-12-20 | No cuts |
+| `audio/music/q04-cave-enter` | Dark Cavern Ambient (`dark_cavern_ambient_002.ogg`) | Paul Wortmann | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [Source](https://opengameart.org/content/dark-cavern-ambient), checked 2026-12-20 | No cuts |
+| `audio/music/q04-night-calm` | Nighttime Solitude (`Nighttime Solitude [CC0].mp3`) | celestialghost8 | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [Source](https://opengameart.org/content/nighttime-solitude), checked 2026-12-20 | No cuts |
+| `audio/music/q04-night-threat` | Night Prowler (`S31-Night Prowler.ogg`) | section31 | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [Source](https://opengameart.org/content/night-prowler), checked 2026-12-20 | No cuts |
+| `audio/music/q04-combat-start` | RPG Battle Loop (`rbl_0.mp3`) | iamoneabe | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [Source](https://opengameart.org/content/rpg-battle-loop), checked 2026-12-20 | No cuts |
+| `audio/music/q04-boss-start` | Boss Battle Music (`Juhani Junkala - Epic Boss Battle [Seamlessly Looping].wav`) | Juhani Junkala (SubspaceAudio) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [Source](https://opengameart.org/content/boss-battle-music), checked 2026-12-20 | No cuts |
+| `audio/music/q04-boss-grave-king` | Agnus Dei X (`Agnus Dei X.mp3`) | Kevin MacLeod (incompetech.com) | [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/) | [Source](https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100679), checked 2026-12-20 | No cuts |
+| `audio/music/q04-homestead-build` | Medieval: The Old Tower Inn (`Loop_The_Old_Tower_Inn.wav`) | RandomMind | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [Source](https://opengameart.org/content/medieval-the-old-tower-inn), checked 2026-12-20 | Head 13 ms and tail 22 ms trimmed |
+| `audio/music/q04-victory-stinger` | Victory Fanfare (`fanfare1.mp3`) | ARoachIFoundOnMyPillow | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [Source](https://opengameart.org/content/victory-fanfare), checked 2026-12-20 | Tail trimmed at 5.23 s |
+| `audio/music/q04-defeat-death` | Game Over (`Game Over_1.ogg`) | Kistol | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [Source](https://opengameart.org/content/game-over), checked 2026-12-20 | Tail trimmed at 14.52 s |
+
 ## Licence evidence
 
 | Pack | Where the licence is stated |
@@ -103,6 +133,163 @@ Every file here is **CC0 1.0**; the licence field of each pack's OpenGameArt pag
 | Interface Sounds 1.0 (Kenney) | CC0 on the OGA page and in the pack's License.txt; credit optional. Page: https://opengameart.org/content/interface-sounds |
 | Battle Theme A; Battle Theme B for RPG; Sinister Boss Appears! (cynicmusic) | CC0 in each OpenGameArt page's License(s) field, re-read at import (text and date per track in the table above and in `tools/audio02/cc0-music.lock.json`). Pages: https://opengameart.org/content/battle-theme-a, https://opengameart.org/content/battle-theme-b-for-rpg, https://opengameart.org/content/sinister-boss-appears |
 
+## Boss encounter effects
+
+| Delivery stem (.opus, .m4a) | Original | Creator | Licence and publisher |
+| --- | --- | --- | --- |
+| `audio/sfx/boss_telegraph_1` | `magic-shield.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/boss_phase_1` | `lightning.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/boss_enrage_1` | `boss-roar.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/boss_death_1` | `body-fall.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/boss_victory_1` | Victory Fanfare (`fanfare1.mp3`) | ARoachIFoundOnMyPillow | [CC0 1.0](https://opengameart.org/content/victory-fanfare) |
+
+## Elite encounter stingers
+
+| Delivery stems | Author and recording | Publisher licence | Modifications |
+| --- | --- | --- | --- |
+| `audio/sfx/elite_engage_1`, `audio/sfx/elite_defeat_1` | Centurion_of_war, “Fear Me” | [CC0 1.0](https://opengameart.org/content/fear-me) | Two short excerpts, fades, loudness normalization, Opus and AAC delivery. |
+| `audio/sfx/elite_waylay_engage_1`, `audio/sfx/elite_waylay_defeat_1` | yd, “Menace” | [CC0 1.0](https://opengameart.org/content/menace) | Two short excerpts, fades, gain adjustment, Opus and AAC delivery. |
+| `audio/sfx/elite_tollbreaker_engage_1`, `audio/sfx/elite_tollbreaker_defeat_1`, `audio/sfx/elite_tollbreaker_phase_1`, `audio/sfx/elite_tollbreaker_enrage_1` | Spring Spring, “Great Boss” | [CC0 1.0](https://opengameart.org/content/great-boss) | Four short excerpts, fades, gain adjustment, Opus and AAC delivery. |
+| `audio/sfx/elite_kennelmaster_engage_1`, `audio/sfx/elite_kennelmaster_defeat_1` | Lisboa, “Boss Fight” | [CC0 1.0](https://opengameart.org/content/boss-fight-0) | Excerpts at 0–2.25s and 125.8s (2.95s); fades and gain matching. [Source and delivery hashes](tools/audio02/elite-stingers.lock.json). Drive: not verified (Drive 403). |
+| `audio/sfx/elite_horse_engage_1`, `audio/sfx/elite_horse_defeat_1` | Aureolus_Omicron, “Spooky Waltz (4 Music Box Tracks)” | [CC0 1.0](https://opengameart.org/content/4-music-box-tracks) | Excerpts at 0–2.25s and 10.65s (2.95s); fades and gain matching. [Source and delivery hashes](tools/audio02/elite-stingers.lock.json). Drive: not verified (Drive 403). |
+| `audio/sfx/elite_standard_bearer_engage_1`, `audio/sfx/elite_standard_bearer_defeat_1` | Spring Spring, “War Theme (version 2)” | [CC0 1.0](https://opengameart.org/content/war-theme) | Excerpts at 0–2.25s and 23s (2.95s); fades and gain matching. [Source and delivery hashes](tools/audio02/elite-stingers.lock.json). Drive: not verified (Drive 403). |
+| `audio/sfx/elite_grave_confessor_engage_1`, `audio/sfx/elite_grave_confessor_defeat_1` | qubodup and yd, “Dark Shrine Loop” | [CC0 1.0](https://opengameart.org/content/dark-shrine-loop) | Excerpts at 0–2.25s and 14.1s (2.95s); fades and gain matching. [Source and delivery hashes](tools/audio02/elite-stingers.lock.json). Drive: not verified (Drive 403). |
+| `audio/sfx/elite_witch_engage_1`, `audio/sfx/elite_witch_defeat_1` | tamesu, “Spooky Tune” | [CC0 1.0](https://opengameart.org/content/spooky-tune) | Excerpts at 0–2.25s and 16.1s (2.95s); fades and gain matching. [Source and delivery hashes](tools/audio02/elite-stingers.lock.json). Drive: not verified (Drive 403). |
+| `audio/sfx/elite_warlord_engage_1`, `audio/sfx/elite_warlord_defeat_1` | cynicmusic, “Dramatic Boss Encounter” | [CC0 1.0](https://opengameart.org/content/dramatic-boss-encounter) | Excerpts at 0–2.25s and 34.5s (2.95s); fades and gain matching. [Source and delivery hashes](tools/audio02/elite-stingers.lock.json). Drive: not verified (Drive 403). |
+
+## UI, gathering and crafting effects
+
+| Delivery stem (.opus, .m4a) | Original | Creator | Licence and publisher |
+| --- | --- | --- | --- |
+| `audio/sfx/life_ui_click_1` | `click.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/life_ui_hover_1` | `tap.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/life_ui_open_1` | `menu-open.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/life_ui_close_1` | `menu-close.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/life_ui_error_1` | `error.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/life_ui_notify_1` | `notification.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/life_ui_trade_1` | `coin-bag.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/life_ui_equip_1` | `item-equip.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/life_ui_loot_1` | `gem.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/life_ui_quest_1` | `scroll.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/life_ui_quest_complete_1` | `quest-complete.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/life_ui_level_1` | `level-up.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/life_ui_codex_1` | `page-turn.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/life_gather_fish_1` | `splash.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/life_craft_cooking_1` | `campfire.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/life_craft_alchemy_1` | `potion.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/life_craft_success_1` | `confirm.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/life_gather_chop_1` | `0536.mp3` | Joseph Sardin | [CC0 1.0](https://bigsoundbank.com/sound-0536-ax-wood.html) |
+| `audio/sfx/life_gather_herb_1` | `1300.mp3` | Joseph Sardin | [CC0 1.0](https://bigsoundbank.com/sound-1300-broken-twigs-2.html) |
+| `audio/sfx/life_gather_fall_1` | `wood_falling_06.ogg` | rubberduck | [CC0 1.0](https://opengameart.org/content/100-cc0-metal-and-wood-sfx) |
+| `audio/sfx/life_craft_workbench_1` | `0005.mp3` | Joseph Sardin | [CC0 1.0](https://bigsoundbank.com/sound-0005-nail-hammer-1.html) |
+| `audio/sfx/life_craft_forge_1` | `3590.mp3` | Joseph Sardin | [CC0 1.0](https://bigsoundbank.com/sound-3590-anvil-2.html) |
+| `audio/sfx/life_gather_skin_1` | `handleSmallLeather2.ogg` | Kenney | [CC0 1.0](https://opengameart.org/sites/default/files/RPGsounds_Kenney.zip) |
+
+## Places and settlement ambience
+
+These CC0 1.0 recordings were taken from Drive folder 13 and edited into gain-matched mono loops. Each cue has an Opus and an AAC delivery. Source paths, checksums and measurements are in [places ambience notes](Docs/audio/PLACES_AMBIENCE_NOTES.md) and the [lock](tools/audio02/places-ambience.lock.json).
+
+| Cue | Publisher recording | Creator and source | Licence |
+| --- | --- | --- | --- |
+| `place_village` | Strong Wind Village | [Joseph Sardin / BigSoundBank](https://bigsoundbank.com/sound-0625-strong-wind-village.html) | CC0 1.0 |
+| `place_hearth` | Fire Foley | [Joseph Sardin / BigSoundBank](https://bigsoundbank.com/sound-3322-fire-foley.html) | CC0 1.0 |
+| `place_livestock` | Herd 300 Sheep 2 | [Joseph Sardin / BigSoundBank](https://bigsoundbank.com/sound-2972-herd-300-sheep-2.html) | CC0 1.0 |
+| `place_water` | `ambient/river.wav` | [SpritePilot Sound Effects Pack](https://spritepilot.com/free-game-assets/sound-effects) | CC0 1.0 |
+| `place_gate_wind` | `ambient/wind.wav` | [SpritePilot Sound Effects Pack](https://spritepilot.com/free-game-assets/sound-effects) | CC0 1.0 |
+
+## Weather and seasons ambience
+
+The new CC0 1.0 loops have Opus and AAC deliveries. Exact Drive paths, source identity and measurements are in the [weather and seasons notes](Docs/audio/WEATHER_SEASONS_AMBIENCE_NOTES.md) and [lock](tools/audio02/weather-seasons.lock.json).
+
+| Cue | Publisher recording | Creator and source | Licence |
+| --- | --- | --- | --- |
+| `wx_rain` | Rain | [SpritePilot](https://spritepilot.com/free-game-assets/sound-effects) | CC0 1.0 |
+| `wx_roof` | Rain Roof | [SpritePilot](https://spritepilot.com/free-game-assets/sound-effects) | CC0 1.0 |
+| `wx_gust` | Strong Wind #1 | [Joseph Sardin](https://bigsoundbank.com/sound-s0146.html) | CC0 1.0 |
+| `wx_birds` | Forest | [SpritePilot](https://spritepilot.com/free-game-assets/sound-effects) | CC0 1.0 |
+| `wx_insects` | Insect song #4 | [Joseph Sardin](https://bigsoundbank.com/sound-s3187.html) | CC0 1.0 |
+| `wx_leaves` | Strong wind #4 | [Joseph Sardin](https://bigsoundbank.com/sound-s0154.html) | CC0 1.0 |
+
+## Creature and wildlife one-shots
+
+Delivery files are `web/public/audio/sfx/wild_*_1.{opus,m4a}`. Both encodings are trimmed, filtered, made mono, gain matched, faded and re-encoded. Exact Drive paths, source IDs and delivery sizes: [Creature audio notes](Docs/audio/CREATURE_AUDIO_NOTES.md).
+
+| Cue | Original and author | Licence |
+| --- | --- | --- |
+| `audio/sfx/wild_wolf_howl_1` | [wolf-howl.wav — SpritePilot](https://spritepilot.com/free-game-assets/sound-effects) | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `audio/sfx/wild_boar_grunt_1` | [Pig grunt - Erdie.ogg — Erdie](https://commons.wikimedia.org/wiki/File:Pig_grunt_-_Erdie.ogg) | [CC-BY-3.0](https://creativecommons.org/licenses/by/3.0/) |
+| `audio/sfx/wild_deer_call_1` | [3618.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s3618.html) | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `audio/sfx/wild_mouse_attack_1` | [qubodupSqueakyRatAttack.ogg — qubodup](https://opengameart.org/content/squeaky-rat) | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `audio/sfx/wild_mouse_hurt_1` | [qubodupSqueakyRatPain.ogg — qubodup](https://opengameart.org/content/squeaky-rat) | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `audio/sfx/wild_mouse_death_1` | [qubodupSqueakyRatDeath.ogg — qubodup](https://opengameart.org/content/squeaky-rat) | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `audio/sfx/wild_zombie_aggro_1` | [2111.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s2111.html) | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `audio/sfx/wild_zombie_attack_1` | [2112.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s2112.html) | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `audio/sfx/wild_bird_takeoff_1` | [0840.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s0840.html) | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+
+## Weapon and combat hit variations
+
+All takes use [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) originals. Both encodings and exact provenance are indexed in the [weapon audio notes](Docs/audio/WEAPON_COMBAT_AUDIO_NOTES.md).
+
+| Delivery stem | Recording and creator |
+| --- | --- |
+| `audio/sfx/wc_sw_blade_1` | [1795.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s1795.html) |
+| `audio/sfx/wc_sw_blade_2` | [1796.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s1796.html) |
+| `audio/sfx/wc_sw_weight_1` | [1798.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s1798.html) |
+| `audio/sfx/wc_sw_weight_2` | [1802.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s1802.html) |
+| `audio/sfx/wc_sw_quick_1` | [swish_3.wav — artisticdude](https://opengameart.org/content/battle-sound-effects) |
+| `audio/sfx/wc_sw_quick_2` | [swish_4.wav — artisticdude](https://opengameart.org/content/battle-sound-effects) |
+| `audio/sfx/wc_hit_blade_1` | [0127.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s0127.html) |
+| `audio/sfx/wc_hit_blade_2` | [hit1.mp3 — TinyWorlds](https://opengameart.org/content/5-hit-sounds-dying) |
+| `audio/sfx/wc_hit_axe_1` | [axe-hit.wav — SpritePilot](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/wc_hit_axe_2` | [hit3.mp3 — TinyWorlds](https://opengameart.org/content/5-hit-sounds-dying) |
+| `audio/sfx/wc_hit_thrust_1` | [0548.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s0548.html) |
+| `audio/sfx/wc_hit_thrust_2` | [hit2.mp3 — TinyWorlds](https://opengameart.org/content/5-hit-sounds-dying) |
+| `audio/sfx/wc_hit_blunt_1` | [heavy-thud.wav — SpritePilot](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/wc_hit_blunt_2` | [1084.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s1084.html) |
+| `audio/sfx/wc_hit_fist_1` | [kick.wav — SpritePilot](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/wc_hit_fist_2` | [punch-combo.wav — SpritePilot](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/wc_hit_wood_1` | [1588.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s1588.html) |
+| `audio/sfx/wc_hit_wood_2` | [2070.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s2070.html) |
+| `audio/sfx/wc_hit_metal_1` | [0706.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s0706.html) |
+| `audio/sfx/wc_hit_metal_2` | [metal-impact.wav — SpritePilot](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/wc_hit_bone_1` | [0596.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s0596.html) |
+| `audio/sfx/wc_hit_bone_2` | [1409.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s1409.html) |
+
+
+## Steed and water cues
+
+Both encodings use originals under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Exact Drive paths, file IDs, and edits are in [Steed and water audio notes](Docs/audio/STEED_WATER_AUDIO_NOTES.md).
+
+| Delivery stem | Original and creator |
+| --- | --- |
+| `audio/sfx/sw_hoof_soft_1` | [1854.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s1854.html) |
+| `audio/sfx/sw_hoof_hard_1` | [0496.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s0496.html) |
+| `audio/sfx/sw_snort_1` | [0286.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s0286.html) |
+| `audio/sfx/sw_whinny_1` | [0460.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s0460.html) |
+| `audio/sfx/sw_water_enter_1` | [1520.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s1520.html) |
+| `audio/sfx/sw_water_exit_1` | [1529.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s1529.html) |
+| `audio/sfx/sw_wade_1` | [1531.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s1531.html) |
+| `audio/sfx/sw_stroke_1` | [swim.wav — SpritePilot](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/sw_mount_1` | [beltHandle1.ogg — Kenney](https://opengameart.org/content/interface-sounds) |
+| `audio/sfx/sw_dismount_1` | [beltHandle2.ogg — Kenney](https://opengameart.org/content/interface-sounds) |
+
+
+## Realm transition and quest stingers
+
+All recordings are [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Exact Drive paths, IDs, and processing are in the [portal and quest audio notes](Docs/audio/PORTAL_QUEST_AUDIO_NOTES.md).
+
+| Delivery stem | Publisher and creator |
+| --- | --- |
+| `audio/sfx/pq_depart_1` | [wind-spell.wav — SpritePilot](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/pq_arrive_1` | [summon.wav — SpritePilot](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/pq_waystone_1` | [teleport.wav — SpritePilot](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/pq_start_1` | [2086.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s2086.html) |
+| `audio/sfx/pq_objective_1` | [1687.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s1687.html) |
+| `audio/sfx/pq_discovery_1` | [2089.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s2089.html) |
+| `audio/sfx/pq_complete_1` | [Sigil_3.ogg — Kistol](https://opengameart.org/content/sigil) |
+| `audio/sfx/pq_failed_1` | [Sigil_3.ogg — Kistol](https://opengameart.org/content/sigil) |
+| `audio/sfx/pq_chapter_1` | [Sigil_3.ogg — Kistol](https://opengameart.org/content/sigil) |
+
 ## Sources considered and not used in this batch
 
 | Source | Why not |
@@ -115,3 +302,45 @@ Every file here is **CC0 1.0**; the licence field of each pack's OpenGameArt pag
 | OpenGameArt "breaking rock" (themightyglider) | CC0 on its page, but it is a derivative of a Freesound file whose licence could not be checked. |
 | OpenGameArt "37 hits/punches" (Independent.nu) | CC0 on its page, but the description does not match the pack, so it was not trusted. |
 | OpenGameArt "10 impact/shield blocks" (StarNinjas), "Tree chop, fall, thud" (kheetor) | CC0, but both sources are clipped (peaks 6 to 15 dB over full scale when decoded). |
+
+### Combat SFX
+
+| Delivery stem | Publisher source file | Creator | Licence and publisher |
+|---|---|---|---|
+| `audio/sfx/combat_swing_1` (.opus, .m4a) | `sword-swing.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/combat_light_hit_1` (.opus, .m4a) | `dagger-stab.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/combat_heavy_hit_1` (.opus, .m4a) | `hammer-smash.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/combat_block_1` (.opus, .m4a) | `shield-block.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/combat_parry_1` (.opus, .m4a) | `parry.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/combat_dodge_1` (.opus, .m4a) | `swish_2.wav` | artisticdude | [CC0 1.0](https://opengameart.org/content/battle-sound-effects) |
+| `audio/sfx/combat_crit_1` (.opus, .m4a) | `sword-clash.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/combat_hurt_1` (.opus, .m4a) | `punch.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/combat_death_1` (.opus, .m4a) | `body-fall.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/combat_growl_1` (.opus, .m4a) | `boss-roar.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/combat_yelp_1` (.opus, .m4a) | `creature-squeak.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/combat_shriek_1` (.opus, .m4a) | `ghost.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/combat_ember_1` (.opus, .m4a) | `spell-cast.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/combat_burn_1` (.opus, .m4a) | `fireball.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/combat_charge_1` (.opus, .m4a) | `magic-shield.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/combat_beam_1` (.opus, .m4a) | `lightning.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/combat_bow_release_1` (.opus, .m4a) | `bow-shot.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/combat_bow_impact_1` (.opus, .m4a) | `arrow-hit.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/combat_armour_impact_1` (.opus, .m4a) | `armor-hit.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/combat_low_health_1` (.opus, .m4a) | `warning.wav` | SpritePilot | [CC0 1.0](https://spritepilot.com/free-game-assets/sound-effects) |
+
+## Environmental interaction cues
+
+Both formats use the recordings listed below under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Exact Drive paths, IDs, source edits and details: [Interaction audio notes](Docs/audio/INTERACTION_AUDIO_NOTES.md).
+
+| Delivery stem | Original and creator |
+| --- | --- |
+| `audio/sfx/ix_door_open_1` | [3205.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s3205.html) |
+| `audio/sfx/ix_door_close_1` | [3211.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s3211.html) |
+| `audio/sfx/ix_gate_open_1` | [2357.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s2357.html) |
+| `audio/sfx/ix_gate_close_1` | [metal_close_01.ogg — rubberduck](https://opengameart.org/content/100-cc0-metal-and-wood-sfx) |
+| `audio/sfx/ix_chest_close_1` | [wood_close_01.ogg — rubberduck](https://opengameart.org/content/100-cc0-metal-and-wood-sfx) |
+| `audio/sfx/ix_locked_1` | [0378.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s0378.html) |
+| `audio/sfx/ix_lever_1` | [0191.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s0191.html) |
+| `audio/sfx/ix_chest_open_1` | [chest-open.wav — SpritePilot](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/ix_portal_1` | [portal.wav — SpritePilot](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/amb/ix_portal_bed` | [portal.wav — SpritePilot](https://spritepilot.com/free-game-assets/sound-effects) |

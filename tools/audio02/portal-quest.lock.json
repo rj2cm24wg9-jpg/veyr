@@ -1,0 +1,209 @@
+{
+  "audio/sfx/pq_depart_1": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Magic / wind_spell_spritepilot_wind_spell.wav",
+    "driveId": "1vU2momoTJOFpHb2STFEczHTmXIBYSBqV",
+    "publisher": "https://spritepilot.com/free-game-assets/sound-effects",
+    "author": "SpritePilot",
+    "licence": "CC0-1.0",
+    "sourceFile": "wind-spell.wav",
+    "sourceSha256": "ba6a925705d20de26b167c65cd6ca72ccb4f4ca470ec33053033143c084b66a9",
+    "sourceStartSeconds": 0,
+    "processedDurationSeconds": 1.4856,
+    "gainDb": 3.72,
+    "targetLoudest100MsDbfs": -5.25,
+    "encodings": {
+      "opus": {
+        "bytes": 22989,
+        "loudest100MsDbfs": -12.29
+      },
+      "m4a": {
+        "bytes": 30782,
+        "loudest100MsDbfs": -12.39
+      }
+    }
+  },
+  "audio/sfx/pq_arrive_1": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Magic / summon_spritepilot_summon.wav",
+    "driveId": "13pif4KtzYzSv_hgTr-Tp5mHV9bwZYA4R",
+    "publisher": "https://spritepilot.com/free-game-assets/sound-effects",
+    "author": "SpritePilot",
+    "licence": "CC0-1.0",
+    "sourceFile": "summon.wav",
+    "sourceSha256": "b5d2865b4a73ec6cf2930cbfed92342c26539aa6160b711070fbbd7155f463a6",
+    "sourceStartSeconds": 0,
+    "processedDurationSeconds": 1.93069,
+    "gainDb": 1.46,
+    "targetLoudest100MsDbfs": -5.25,
+    "encodings": {
+      "opus": {
+        "bytes": 29375,
+        "loudest100MsDbfs": -8.77
+      },
+      "m4a": {
+        "bytes": 41115,
+        "loudest100MsDbfs": -8.78
+      }
+    }
+  },
+  "audio/sfx/pq_waystone_1": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Magic / teleport_spritepilot_teleport.wav",
+    "driveId": "1Y9hgosNBA312ddwkb55aViXfxwpXfkAm",
+    "publisher": "https://spritepilot.com/free-game-assets/sound-effects",
+    "author": "SpritePilot",
+    "licence": "CC0-1.0",
+    "sourceFile": "teleport.wav",
+    "sourceSha256": "33e99c8bf45e5eb52ad8988e413d9b31fb9db5f6661c9227df2fe200f84a1b51",
+    "sourceStartSeconds": 0,
+    "processedDurationSeconds": 1.36725,
+    "gainDb": 2.02,
+    "targetLoudest100MsDbfs": -5.25,
+    "encodings": {
+      "opus": {
+        "bytes": 20812,
+        "loudest100MsDbfs": -11.01
+      },
+      "m4a": {
+        "bytes": 29686,
+        "loudest100MsDbfs": -10.98
+      }
+    }
+  },
+  "audio/sfx/pq_start_1": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Weather and Environment / crystal_chimes_sardin_2086.mp3",
+    "driveId": "1xGrERzea7h0P9Igsf4LVLgP6hyeMQHqH",
+    "publisher": "https://bigsoundbank.com/sound-s2086.html",
+    "author": "Joseph Sardin",
+    "licence": "CC0-1.0",
+    "sourceFile": "2086.mp3",
+    "sourceSha256": "dc3a4a136f72562a5ec6b571190d58090b541a9b0654e595420a054f3d79e071",
+    "sourceStartSeconds": 0.11,
+    "processedDurationSeconds": 2.06,
+    "gainDb": -1.34,
+    "targetLoudest100MsDbfs": -5.25,
+    "encodings": {
+      "opus": {
+        "bytes": 41287,
+        "loudest100MsDbfs": -11.28
+      },
+      "m4a": {
+        "bytes": 45969,
+        "loudest100MsDbfs": -11.26
+      }
+    }
+  },
+  "audio/sfx/pq_objective_1": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Weather and Environment / triangle_chime_sardin_1687.mp3",
+    "driveId": "1mIV1st94hC07PX_n93FhJvkhNg7u6MIQ",
+    "publisher": "https://bigsoundbank.com/sound-s1687.html",
+    "author": "Joseph Sardin",
+    "licence": "CC0-1.0",
+    "sourceFile": "1687.mp3",
+    "sourceSha256": "d4f59f1e7077348fa7d5a179b763991cb8063c4b1a86302696e78bb7725927dd",
+    "sourceStartSeconds": 0,
+    "processedDurationSeconds": 0.81,
+    "gainDb": -1.7,
+    "targetLoudest100MsDbfs": -5.25,
+    "encodings": {
+      "opus": {
+        "bytes": 17692,
+        "loudest100MsDbfs": -17.2
+      },
+      "m4a": {
+        "bytes": 18296,
+        "loudest100MsDbfs": -17.2
+      }
+    }
+  },
+  "audio/sfx/pq_discovery_1": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Weather and Environment / crystal_chimes_sardin_2089.mp3",
+    "driveId": "1fvgmyjgbpDu6z05Ju8q2nrCwFU2tXo0F",
+    "publisher": "https://bigsoundbank.com/sound-s2089.html",
+    "author": "Joseph Sardin",
+    "licence": "CC0-1.0",
+    "sourceFile": "2089.mp3",
+    "sourceSha256": "1d5c073b237ee4da58783394497f1c1ce3f39ea044eaff660607d4106551add9",
+    "sourceStartSeconds": 0.12,
+    "processedDurationSeconds": 1.84,
+    "gainDb": -1.69,
+    "targetLoudest100MsDbfs": -5.25,
+    "encodings": {
+      "opus": {
+        "bytes": 38370,
+        "loudest100MsDbfs": -15.32
+      },
+      "m4a": {
+        "bytes": 35916,
+        "loudest100MsDbfs": -15.27
+      }
+    }
+  },
+  "audio/sfx/pq_complete_1": {
+    "drivePath": "Veyrmarch Master Asset Library / 12 — Music and Soundtracks / 10 Magical and Discovery / Sigil_3.ogg",
+    "driveId": "1CWlzMVXN7ifasY2K1GDiyASfpT7a5E4q",
+    "publisher": "https://opengameart.org/content/sigil",
+    "author": "Kistol",
+    "licence": "CC0-1.0",
+    "sourceFile": "Sigil_3.ogg",
+    "sourceSha256": "fec2ad1be306ee18ca6558fde18d47cb61d9c43d928302ffa0acf7c781cd2d4f",
+    "sourceStartSeconds": 6.6,
+    "processedDurationSeconds": 3.49017,
+    "gainDb": 1.78,
+    "targetLoudest100MsDbfs": -5.25,
+    "encodings": {
+      "opus": {
+        "bytes": 56735,
+        "loudest100MsDbfs": -12.38
+      },
+      "m4a": {
+        "bytes": 71762,
+        "loudest100MsDbfs": -12.39
+      }
+    }
+  },
+  "audio/sfx/pq_failed_1": {
+    "drivePath": "Veyrmarch Master Asset Library / 12 — Music and Soundtracks / 10 Magical and Discovery / Sigil_3.ogg",
+    "driveId": "1CWlzMVXN7ifasY2K1GDiyASfpT7a5E4q",
+    "publisher": "https://opengameart.org/content/sigil",
+    "author": "Kistol",
+    "licence": "CC0-1.0",
+    "sourceFile": "Sigil_3.ogg",
+    "sourceSha256": "fec2ad1be306ee18ca6558fde18d47cb61d9c43d928302ffa0acf7c781cd2d4f",
+    "sourceStartSeconds": 22.45,
+    "processedDurationSeconds": 2.78,
+    "gainDb": 2.64,
+    "targetLoudest100MsDbfs": -5.25,
+    "encodings": {
+      "opus": {
+        "bytes": 46482,
+        "loudest100MsDbfs": -12.1
+      },
+      "m4a": {
+        "bytes": 57572,
+        "loudest100MsDbfs": -12.06
+      }
+    }
+  },
+  "audio/sfx/pq_chapter_1": {
+    "drivePath": "Veyrmarch Master Asset Library / 12 — Music and Soundtracks / 10 Magical and Discovery / Sigil_3.ogg",
+    "driveId": "1CWlzMVXN7ifasY2K1GDiyASfpT7a5E4q",
+    "publisher": "https://opengameart.org/content/sigil",
+    "author": "Kistol",
+    "licence": "CC0-1.0",
+    "sourceFile": "Sigil_3.ogg",
+    "sourceSha256": "fec2ad1be306ee18ca6558fde18d47cb61d9c43d928302ffa0acf7c781cd2d4f",
+    "sourceStartSeconds": 50.0,
+    "processedDurationSeconds": 4.75,
+    "gainDb": 2.57,
+    "targetLoudest100MsDbfs": -5.25,
+    "encodings": {
+      "opus": {
+        "bytes": 77224,
+        "loudest100MsDbfs": -11.47
+      },
+      "m4a": {
+        "bytes": 97409,
+        "loudest100MsDbfs": -11.49
+      }
+    }
+  }
+}

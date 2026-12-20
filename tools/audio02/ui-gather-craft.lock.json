@@ -1,0 +1,457 @@
+{
+  "audio/sfx/life_ui_click_1": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / UI / click_spritepilot_click.wav",
+    "driveId": "1f_ioY-imqTrVtADvuyFSIJD_s8fojEpo",
+    "publisher": "https://spritepilot.com/free-game-assets/sound-effects",
+    "author": "SpritePilot",
+    "licence": "CC0-1.0",
+    "sourceFile": "click.wav",
+    "sourceSha256": "ccacf4986f06d182a95225ac7b97b5ad52a56788dc49302312b34b1594b3ae9b",
+    "gainDb": -2.37,
+    "clipSeconds": null,
+    "bytes": {
+      "opus": 3632,
+      "m4a": 2595
+    },
+    "rmsDbfs": {
+      "opus": -20.76,
+      "m4a": -20.77
+    }
+  },
+  "audio/sfx/life_ui_hover_1": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / UI / tap_spritepilot_tap.wav",
+    "driveId": "1QJEVuQLyla_6Cu7dKdoDh7ZUKJjG4z8Z",
+    "publisher": "https://spritepilot.com/free-game-assets/sound-effects",
+    "author": "SpritePilot",
+    "licence": "CC0-1.0",
+    "sourceFile": "tap.wav",
+    "sourceSha256": "0dc68a66bf560a162315fd2f45fc0b8bc62e337d42e6e284c16c9da69f783f9a",
+    "gainDb": 17.4,
+    "clipSeconds": [
+      0,
+      0.24
+    ],
+    "bytes": {
+      "opus": 4599,
+      "m4a": 5814
+    },
+    "rmsDbfs": {
+      "opus": -23.78,
+      "m4a": -23.78
+    }
+  },
+  "audio/sfx/life_ui_open_1": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / UI / menu_open_spritepilot_menu_open.wav",
+    "driveId": "1pdbAVBg6O5w3-Xgm1w0Qi7mQpw4AfUii",
+    "publisher": "https://spritepilot.com/free-game-assets/sound-effects",
+    "author": "SpritePilot",
+    "licence": "CC0-1.0",
+    "sourceFile": "menu-open.wav",
+    "sourceSha256": "a8fbb19e51b5bd0d3874046ad13b78bdc76a74b35b3f909c23bbe51b627c858b",
+    "gainDb": -5.18,
+    "clipSeconds": null,
+    "bytes": {
+      "opus": 7676,
+      "m4a": 10297
+    },
+    "rmsDbfs": {
+      "opus": -20.77,
+      "m4a": -20.77
+    }
+  },
+  "audio/sfx/life_ui_close_1": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / UI / menu_close_spritepilot_menu_close.wav",
+    "driveId": "1kvSORLb9IKvYKAqYBfj-p0UOfph2CAbz",
+    "publisher": "https://spritepilot.com/free-game-assets/sound-effects",
+    "author": "SpritePilot",
+    "licence": "CC0-1.0",
+    "sourceFile": "menu-close.wav",
+    "sourceSha256": "a8b5ee847e987f0d6d2d1c00db9516b9329d4e58006ea9a8c97d745127d45a33",
+    "gainDb": -14.1,
+    "clipSeconds": null,
+    "bytes": {
+      "opus": 7554,
+      "m4a": 7405
+    },
+    "rmsDbfs": {
+      "opus": -21.08,
+      "m4a": -20.77
+    }
+  },
+  "audio/sfx/life_ui_error_1": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / UI / error_spritepilot_error.wav",
+    "driveId": "1O4IRMP85246-ICtAEC_MazwVCrKofXOb",
+    "publisher": "https://spritepilot.com/free-game-assets/sound-effects",
+    "author": "SpritePilot",
+    "licence": "CC0-1.0",
+    "sourceFile": "error.wav",
+    "sourceSha256": "b715b2ee6e05049cbdfca3262180ffb18f4da583e8bc4e919db507b7ea4ccd96",
+    "gainDb": -2.34,
+    "clipSeconds": null,
+    "bytes": {
+      "opus": 18906,
+      "m4a": 17469
+    },
+    "rmsDbfs": {
+      "opus": -21.84,
+      "m4a": -20.77
+    }
+  },
+  "audio/sfx/life_ui_notify_1": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / UI / notification_spritepilot_notification.wav",
+    "driveId": "1vLvWQJX4Hk4eo4zsvrVcEqG5UcTN-jL_",
+    "publisher": "https://spritepilot.com/free-game-assets/sound-effects",
+    "author": "SpritePilot",
+    "licence": "CC0-1.0",
+    "sourceFile": "notification.wav",
+    "sourceSha256": "b39b23bfa9199f4dde95c20bf719e0f67766de8fe5b99350e06e8ea3398856eb",
+    "gainDb": 1.96,
+    "clipSeconds": null,
+    "bytes": {
+      "opus": 19952,
+      "m4a": 19430
+    },
+    "rmsDbfs": {
+      "opus": -20.76,
+      "m4a": -20.71
+    }
+  },
+  "audio/sfx/life_ui_trade_1": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Items Inventory / coin_bag_spritepilot_coin_bag.wav",
+    "driveId": "13RxiC7EG3Rm1v2C8xMwdl2jnNksriQIg",
+    "publisher": "https://spritepilot.com/free-game-assets/sound-effects",
+    "author": "SpritePilot",
+    "licence": "CC0-1.0",
+    "sourceFile": "coin-bag.wav",
+    "sourceSha256": "d3729911555217ae484083fcbac22a3886eb6cda99415e1a4b89ad5c886c064a",
+    "gainDb": -3.07,
+    "clipSeconds": null,
+    "bytes": {
+      "opus": 20360,
+      "m4a": 22286
+    },
+    "rmsDbfs": {
+      "opus": -20.63,
+      "m4a": -20.89
+    }
+  },
+  "audio/sfx/life_ui_equip_1": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Items Inventory / item_equip_spritepilot_item_equip.wav",
+    "driveId": "1XD8c5lYWOlqvZWASEqLqFYUwf04ME1Mv",
+    "publisher": "https://spritepilot.com/free-game-assets/sound-effects",
+    "author": "SpritePilot",
+    "licence": "CC0-1.0",
+    "sourceFile": "item-equip.wav",
+    "sourceSha256": "deb56837463fc839e5f0455f61f218b2cade6ecf17cf748bf3bba81893a5bbb9",
+    "gainDb": -0.48,
+    "clipSeconds": null,
+    "bytes": {
+      "opus": 13350,
+      "m4a": 16481
+    },
+    "rmsDbfs": {
+      "opus": -20.77,
+      "m4a": -20.84
+    }
+  },
+  "audio/sfx/life_ui_loot_1": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Items Inventory / gem_spritepilot_gem.wav",
+    "driveId": "1ai4gxFodcSLHsdX6J582N2T1Wexd2okH",
+    "publisher": "https://spritepilot.com/free-game-assets/sound-effects",
+    "author": "SpritePilot",
+    "licence": "CC0-1.0",
+    "sourceFile": "gem.wav",
+    "sourceSha256": "650c7af192872b697d6ae3474adcab066541a3880e17c3926e3db90a48166576",
+    "gainDb": -5.01,
+    "clipSeconds": null,
+    "bytes": {
+      "opus": 19969,
+      "m4a": 16448
+    },
+    "rmsDbfs": {
+      "opus": -20.77,
+      "m4a": -20.77
+    }
+  },
+  "audio/sfx/life_ui_quest_1": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Items Inventory / scroll_spritepilot_scroll.wav",
+    "driveId": "1yc25gsY2KBHLI5C9T8W9gKw7QezlfImk",
+    "publisher": "https://spritepilot.com/free-game-assets/sound-effects",
+    "author": "SpritePilot",
+    "licence": "CC0-1.0",
+    "sourceFile": "scroll.wav",
+    "sourceSha256": "4b7e5fd75892cf5e9b4a4e5414b45fb085be12262c099325275db2fb3842c21d",
+    "gainDb": -5.34,
+    "clipSeconds": null,
+    "bytes": {
+      "opus": 21675,
+      "m4a": 25735
+    },
+    "rmsDbfs": {
+      "opus": -20.7,
+      "m4a": -20.82
+    }
+  },
+  "audio/sfx/life_ui_quest_complete_1": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / UI / quest_complete_spritepilot_quest_complete.wav",
+    "driveId": "1AQ7bF7QbKE4ieYfFYA569e7ZIYAhy3r1",
+    "publisher": "https://spritepilot.com/free-game-assets/sound-effects",
+    "author": "SpritePilot",
+    "licence": "CC0-1.0",
+    "sourceFile": "quest-complete.wav",
+    "sourceSha256": "635bb112d882ab3747aa094eb8d450198fe30a116566ab528d071a74ab12ecb2",
+    "gainDb": -4.95,
+    "clipSeconds": null,
+    "bytes": {
+      "opus": 51264,
+      "m4a": 37908
+    },
+    "rmsDbfs": {
+      "opus": -20.73,
+      "m4a": -20.77
+    }
+  },
+  "audio/sfx/life_ui_level_1": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / UI / level_up_spritepilot_level_up.wav",
+    "driveId": "1Sjv2s8w6ipZG21Qfdd2FfdOYFCZlqFhh",
+    "publisher": "https://spritepilot.com/free-game-assets/sound-effects",
+    "author": "SpritePilot",
+    "licence": "CC0-1.0",
+    "sourceFile": "level-up.wav",
+    "sourceSha256": "c66e4a28af472329e33a2e42ca748af63be3286c12a8192b042215bfbf08af88",
+    "gainDb": 2.38,
+    "clipSeconds": null,
+    "bytes": {
+      "opus": 35695,
+      "m4a": 41760
+    },
+    "rmsDbfs": {
+      "opus": -20.8,
+      "m4a": -20.82
+    }
+  },
+  "audio/sfx/life_ui_codex_1": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / UI / page_turn_spritepilot_page_turn.wav",
+    "driveId": "1rrGHPbrbJveCIfNJ3tgo0t0OX3o3M5Ti",
+    "publisher": "https://spritepilot.com/free-game-assets/sound-effects",
+    "author": "SpritePilot",
+    "licence": "CC0-1.0",
+    "sourceFile": "page-turn.wav",
+    "sourceSha256": "6b94a949a64a79c24f9f1fbf93f88072c40eeca6257f6228e775442ab31754de",
+    "gainDb": 0.67,
+    "clipSeconds": null,
+    "bytes": {
+      "opus": 13836,
+      "m4a": 18226
+    },
+    "rmsDbfs": {
+      "opus": -20.77,
+      "m4a": -20.8
+    }
+  },
+  "audio/sfx/life_gather_fish_1": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Weather and Environment / splash_spritepilot_splash.wav",
+    "driveId": "1LXxM2DMAbIroUSGVkNFrkvCRF5oBLu8B",
+    "publisher": "https://spritepilot.com/free-game-assets/sound-effects",
+    "author": "SpritePilot",
+    "licence": "CC0-1.0",
+    "sourceFile": "splash.wav",
+    "sourceSha256": "abf3ab68abe8f19740d0114f8e3b511a4f0157746fb44dc7ed8128687b489562",
+    "gainDb": -4.54,
+    "clipSeconds": null,
+    "bytes": {
+      "opus": 33823,
+      "m4a": 39652
+    },
+    "rmsDbfs": {
+      "opus": -20.71,
+      "m4a": -20.82
+    }
+  },
+  "audio/sfx/life_craft_cooking_1": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Weather and Environment / campfire_spritepilot_campfire.wav",
+    "driveId": "1eJOGSl8nRH3mFWhD2aPcVsx4JBjGg-wv",
+    "publisher": "https://spritepilot.com/free-game-assets/sound-effects",
+    "author": "SpritePilot",
+    "licence": "CC0-1.0",
+    "sourceFile": "campfire.wav",
+    "sourceSha256": "dfadcdf27e3c1dc640feadc5f7d119ccd13728e914c69f6f116d8a7f4d52c274",
+    "gainDb": -1.67,
+    "clipSeconds": [
+      1,
+      1.25
+    ],
+    "bytes": {
+      "opus": 25143,
+      "m4a": 26242
+    },
+    "rmsDbfs": {
+      "opus": -23.77,
+      "m4a": -23.79
+    }
+  },
+  "audio/sfx/life_craft_alchemy_1": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Items Inventory / potion_spritepilot_potion.wav",
+    "driveId": "1EyW2hkhINlGkC-EFT3fMjqXw6pAxzX40",
+    "publisher": "https://spritepilot.com/free-game-assets/sound-effects",
+    "author": "SpritePilot",
+    "licence": "CC0-1.0",
+    "sourceFile": "potion.wav",
+    "sourceSha256": "e17502511370c8f887bf0920f87865d28907ceef631b407a0aca4c0134fc2823",
+    "gainDb": -7.63,
+    "clipSeconds": null,
+    "bytes": {
+      "opus": 51862,
+      "m4a": 37776
+    },
+    "rmsDbfs": {
+      "opus": -20.77,
+      "m4a": -20.77
+    }
+  },
+  "audio/sfx/life_craft_success_1": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / UI / confirm_spritepilot_confirm.wav",
+    "driveId": "1IE87yKfl-QF3gLdjvSDADuBqsX-j5v8N",
+    "publisher": "https://spritepilot.com/free-game-assets/sound-effects",
+    "author": "SpritePilot",
+    "licence": "CC0-1.0",
+    "sourceFile": "confirm.wav",
+    "sourceSha256": "8877215b06904ce7d4a05541bb5c8a0560f1fab05e9c37573edf9612fd3c8dcd",
+    "gainDb": 1.39,
+    "clipSeconds": null,
+    "bytes": {
+      "opus": 20059,
+      "m4a": 17475
+    },
+    "rmsDbfs": {
+      "opus": -20.77,
+      "m4a": -20.77
+    }
+  },
+  "audio/sfx/life_gather_chop_1": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Gathering Crafting Building / axe_on_wood_sardin_0536.mp3",
+    "driveId": "1d86vq0-86IxdRmYv6a6-D1a0cxYlfR9s",
+    "publisher": "https://bigsoundbank.com/sound-0536-ax-wood.html",
+    "author": "Joseph Sardin",
+    "licence": "CC0-1.0",
+    "sourceFile": "0536.mp3",
+    "sourceSha256": "be1c8095e72787dae7492e8195226ee05969634d4abbfaa89f00e4f995af0d75",
+    "gainDb": -8.34,
+    "clipSeconds": [
+      0.17,
+      0.4
+    ],
+    "bytes": {
+      "opus": 7286,
+      "m4a": 7818
+    },
+    "rmsDbfs": {
+      "opus": -20.77,
+      "m4a": -20.77
+    }
+  },
+  "audio/sfx/life_gather_herb_1": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Gathering Crafting Building / twigs_break_sardin_1300.mp3",
+    "driveId": "1XRifkjQ8hebYiAewJCPqLOA3FKPvwSbw",
+    "publisher": "https://bigsoundbank.com/sound-1300-broken-twigs-2.html",
+    "author": "Joseph Sardin",
+    "licence": "CC0-1.0",
+    "sourceFile": "1300.mp3",
+    "sourceSha256": "ce62655048dec39c4e574d47358b189ce88e539294430380f4163fd79bf9fe19",
+    "gainDb": -2.36,
+    "clipSeconds": [
+      0.14,
+      0.76
+    ],
+    "bytes": {
+      "opus": 17286,
+      "m4a": 14330
+    },
+    "rmsDbfs": {
+      "opus": -24.63,
+      "m4a": -24.64
+    }
+  },
+  "audio/sfx/life_gather_fall_1": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Gathering Crafting Building / tree_wood_fall_rubberduck_wood_falling_06.ogg",
+    "driveId": "1znEXVSFEQzvPQNe8IQ-yZOGTSrbU4zrH",
+    "publisher": "https://opengameart.org/content/100-cc0-metal-and-wood-sfx",
+    "author": "rubberduck",
+    "licence": "CC0-1.0",
+    "sourceFile": "wood_falling_06.ogg",
+    "sourceSha256": "663880c8e43f0f4fe9f001de8023f93ff874079fa84dde1d68aae0837c07a81f",
+    "gainDb": -8.25,
+    "clipSeconds": null,
+    "bytes": {
+      "opus": 14565,
+      "m4a": 11083
+    },
+    "rmsDbfs": {
+      "opus": -20.82,
+      "m4a": -20.8
+    }
+  },
+  "audio/sfx/life_craft_workbench_1": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Gathering Crafting Building / hammer_nail_wood_sardin_0005.mp3",
+    "driveId": "1jEsvqjGBYX3Abo42EQ77NlrXzd-9mJt2",
+    "publisher": "https://bigsoundbank.com/sound-0005-nail-hammer-1.html",
+    "author": "Joseph Sardin",
+    "licence": "CC0-1.0",
+    "sourceFile": "0005.mp3",
+    "sourceSha256": "5d82e54640f4fb0d9c533c4ab8355aecbfcf2e0bd35b608aa76dbb39b14310b4",
+    "gainDb": 10.62,
+    "clipSeconds": [
+      0.6,
+      0.56
+    ],
+    "bytes": {
+      "opus": 10153,
+      "m4a": 12622
+    },
+    "rmsDbfs": {
+      "opus": -23.52,
+      "m4a": -23.52
+    }
+  },
+  "audio/sfx/life_craft_forge_1": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Gathering Crafting Building / anvil_hammer_sardin_3590.mp3",
+    "driveId": "1BcqVdSDv41r4mPgGHZolP-s7LyraOiON",
+    "publisher": "https://bigsoundbank.com/sound-3590-anvil-2.html",
+    "author": "Joseph Sardin",
+    "licence": "CC0-1.0",
+    "sourceFile": "3590.mp3",
+    "sourceSha256": "df6ffd3c5981b2bc44952d69f997719222b33c79145eb6a17ab72899e6b14110",
+    "gainDb": -9.85,
+    "clipSeconds": [
+      0.19,
+      1.4
+    ],
+    "bytes": {
+      "opus": 25458,
+      "m4a": 30451
+    },
+    "rmsDbfs": {
+      "opus": -20.76,
+      "m4a": -20.77
+    }
+  },
+  "audio/sfx/life_gather_skin_1": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Items Inventory / leather_bag_inventory_kenney_handlesmallleather2.ogg",
+    "driveId": "1u1hXVLTpBUsuniQIEOptBEaRuqAfgH2f",
+    "publisher": "https://opengameart.org/sites/default/files/RPGsounds_Kenney.zip",
+    "author": "Kenney",
+    "licence": "CC0-1.0",
+    "sourceFile": "handleSmallLeather2.ogg",
+    "sourceSha256": "a66f6db5918ad016c28a9f2768f127a7f39b5fa04481e5a3b4e78ebe2a1c282d",
+    "gainDb": 10.1,
+    "clipSeconds": null,
+    "bytes": {
+      "opus": 5468,
+      "m4a": 7105
+    },
+    "rmsDbfs": {
+      "opus": -20.77,
+      "m4a": -20.84
+    }
+  }
+}

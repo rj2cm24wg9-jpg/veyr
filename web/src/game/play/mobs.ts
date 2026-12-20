@@ -9,8 +9,10 @@ import { lowTier, tierModelUrl } from "../engine/lowTier";
 import { mergeSkinnedParts } from "../engine/partmerge";
 import { MOB_LOOT } from "../content";
 import { SILENT, type Env, type PlayerState } from "./env";
+import { creatureCue, type CreatureAudioEvent } from "../../audio/creatureAudio";
 import type { ZoneId } from "../data/zones";
 import { weaponModel } from "./weapons";
+import { foeMeleeWeapon } from "../audioGameplay.ts";
 import { flatten, tint } from "../engine/kit";
 import { selectDisposable, type DisposeLater } from "../engine/dispose";
 import { poiseFor, poiseHit, poiseTick, type Poise } from "../systems/combat/poise";
@@ -998,6 +1000,25 @@ export class Mob {
     return this.heard ? this.env.audio : SILENT;
   }
 
+  private creatureSound(type: CreatureAudioEvent["type"]) {
+    const event = { kind: this.kind, type };
+    if (!creatureCue(event)) return false;
+    if (this.heard) this.env.audio.creature({ ...event, at: { pos: { x: this.x, y: this.y + this.cfg.height, z: this.z } } });
+    return true;
+  }
+
+  meleeWeapon(attack = this.atk) {
+    return attack ? foeMeleeWeapon(this.kind, !!(attack.ground || attack.target || attack.body || attack.name === "bash")) : undefined;
+  }
+
+  private swingSound(attack: Attack | null) {
+    const weapon = this.meleeWeapon(attack);
+    const heavy = (attack?.dmg ?? 0) > 14;
+    if (weapon) this.sfx.weaponHit({ weapon, type: "swing", heavy,
+      at: { pos: { x: this.x, y: this.env.groundAt(this.x, this.z) + 1, z: this.z } } });
+    else this.sfx.swing(heavy);
+  }
+
   constructor(public kind: MobKind, public homeX: number, public homeZ: number, public zone: ZoneId, private env: Env, public respawns = true) {
     PACK.add(this);
     this.cfg = MOBS[kind];
@@ -1363,6 +1384,7 @@ export class Mob {
     }
     if (this.hp <= 0) this.die();
     else {
+      if (d > 0) this.creatureSound("hurt");
       if (!this.cowed && COWARDS.has(this.kind) && this.hp < this.max * 0.3 && this.state !== "tell" && this.state !== "active") {
         // badly hurt: it breaks off for a breath, then comes back
         this.cowed = true;
@@ -1387,12 +1409,13 @@ export class Mob {
       this.stripped = false;
       this.sinkT = 0;
     }
+    const voiced = this.creatureSound("death");
     if (this.kind === "rabbit") this.sfx.squeak();
     if (this.cfg.family === "hound") this.sfx.yelp();
     if (!this.puppet && !this.wild) this.dishearten();
     if (this.kind === "soldier" || this.kind === "mouse" || this.kind === "horse" || this.kind === "crypt_dead") {
       this.env.dust.burst(26, this.x, this.y + 0.8, this.z, 4, 0xd8c8a8, 1.0, 0.18, { up: 2, grav: 7 });
-      this.sfx.clack();
+      if (!voiced) this.sfx.clack();
     } else this.env.dust.burst(14, this.x, this.y + 0.5, this.z, 2.5, 0x6a5a48, 0.8, 0.22, { up: 1.5 });
   }
 
@@ -1477,12 +1500,14 @@ export class Mob {
       this.aimZ = az;
     }
     const state = MOB_STATES[st] ?? "idle";
+    const hadSnapshot = this.net !== null;
     if (!this.net || Math.hypot(x - this.x, z - this.z) > 10) {
       this.x = x;
       this.z = z;
       this.yaw = yaw;
     }
     this.net = { x, z, yaw };
+    if (hadSnapshot && this.alive && hp > 0 && hp < this.hp) this.creatureSound("hurt");
     this.hp = hp;
     if (state === "dead" && this.alive) {
       this.die();
@@ -1505,10 +1530,11 @@ export class Mob {
         this.env.decals.release(this.decal);
         this.decal = null;
       }
+      if (hadSnapshot && state === "chase" && this.state === "idle") this.creatureSound("aggro");
       this.state = state;
       this.t = t;
       if (state === "tell") this.decal = this.env.decals.get();
-      if (state === "active") this.sfx.swing((this.atk?.dmg ?? 0) > 14);
+      if (state === "active" && !this.creatureSound("attack")) this.swingSound(this.cfg.attacks[atk] ?? null);
     } else if (Math.abs(this.t - t) > 0.2) this.t = t;
     this.atk = atk >= 0 ? this.cfg.attacks[atk] ?? null : null;
   }
@@ -1538,6 +1564,7 @@ export class Mob {
       this.animate(dt);
       return;
     }
+    if (this.state === "idle" && (!this.wild || isCalm(this.wild.state))) this.creatureSound("idle");
     this.t -= dt;
     const ox = this.x;
     const oz = this.z;
@@ -1692,13 +1719,13 @@ export class Mob {
     if (b.state === "alert" && was !== "alert" && b.why === "noticed") {
       // a deer snorts, a wolf growls low; a rabbit only freezes
       if (b.species === "deer" && this.heard && mayCry("deer", now)) this.sfx.hiss(0.16, 620, 0.06, { type: "lowpass", to: 380 });
-      if (b.species === "wolf" && this.heard && mayCry("wolf", now)) this.sfx.growl();
+      if (b.species === "wolf" && this.heard && mayCry("wolf", now) && !this.creatureSound("aggro")) this.sfx.growl();
     }
     if (b.state === "hunt" && !this.cfg.flees) {
       this.state = "chase";
       this.aggro = true;
       this.cd = 0.4 + rng() * 0.6;
-      if (was !== "alert" && this.heard && mayCry(this.kind, now)) this.sfx.growl();
+      if (was !== "alert" && this.heard && mayCry(this.kind, now) && !this.creatureSound("aggro")) this.sfx.growl();
       env.floater("!", this.x, this.y + this.cfg.height + 0.6, this.z, "info");
       this.rally();
     }
@@ -1784,6 +1811,7 @@ export class Mob {
     };
     switch (this.state) {
       case "idle": {
+        if (!this.wild || isCalm(this.wild.state)) this.creatureSound("idle");
         if (this.wild) {
           [want, wantX, wantZ] = this.wildStep(dt, face);
           break;
@@ -1812,11 +1840,13 @@ export class Mob {
             // AI-01: it watches its target for a moment before it commits to a first attack
             // AI-02: an ambusher springs the moment its prey is close
             this.cd = firstStrikeDelay(this.ai, rng());
-            if (this.kind === "wolf") this.sfx.growl();
-            else if (this.kind === "goblin" || this.kind === "redcap") this.sfx.shriek();
-            else if (this.kind === "soldier" || this.kind === "mouse") this.sfx.wind();
-            else if (cfg.cry === "bell") this.sfx.bell(0.14, 196);
-            else if (cfg.cry) this.sfx[cfg.cry]();
+            if (!this.creatureSound("aggro")) {
+              if (this.kind === "wolf") this.sfx.growl();
+              else if (this.kind === "goblin" || this.kind === "redcap") this.sfx.shriek();
+              else if (this.kind === "soldier" || this.kind === "mouse") this.sfx.wind();
+              else if (cfg.cry === "bell") this.sfx.bell(0.14, 196);
+              else if (cfg.cry) this.sfx[cfg.cry]();
+            }
             env.floater("!", this.x, this.y + cfg.height + 0.6, this.z, "info");
             this.rally();
           }
@@ -1960,7 +1990,7 @@ export class Mob {
           this.t = atk.active;
           env.decals.release(this.decal);
           this.decal = null;
-          this.sfx.swing(atk.dmg > 14);
+          if (!this.creatureSound("attack")) this.swingSound(atk);
         }
         break;
       }

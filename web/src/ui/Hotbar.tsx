@@ -33,6 +33,7 @@ export function Hotbar({ api, hud }: { api: GameApi; hud: Hud }) {
           className={`vm-hot-slot${s.selected ? " is-selected" : ""}${s.equipped ? " is-equipped" : ""}${!s.id ? " is-empty" : ""}${s.kind === "consumable" ? " is-consumable" : ""}`}
           aria-label={s.id ? `${s.name}${s.count > 1 ? ` ×${s.count}` : ""} (slot ${key(i)})${s.selected && s.kind === "consumable" ? " — press again to use" : ""}` : `Empty slot ${key(i)}`}
           aria-pressed={s.selected} title={s.id ? s.name : `Slot ${key(i)}`}
+          onPointerEnter={(e) => { if (s.id && e.pointerType === "mouse") api.hotbarHover(); }}
           onClick={() => api.hotbarSelect(i)}>
           <span className="vm-hot-key">{key(i)}</span>
           {s.id ? (

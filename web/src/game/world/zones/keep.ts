@@ -947,7 +947,6 @@ export function buildKeep(env: ZoneEnv): ZoneBuild {
       label: () => (env.flag("armoury") ? null : "Force the armoury door"),
       act: () => {
         if (env.flag("armoury")) return;
-        env.audio.thud();
         env.shake(0.1);
         env.setFlag("armoury");
         armouryCheckAt = lastT + 1.0;
@@ -958,7 +957,7 @@ export function buildKeep(env: ZoneEnv): ZoneBuild {
       label: () => (env.flag("crypt") ? null : "The crypt chain"),
       act: () => {
         if (env.flag("crypt")) return;
-        env.audio.clack();
+        env.audio.interact({ object: "lever", type: "pull", at: { pos: leverArm.position } });
         env.setFlag("crypt");
         cryptCheckAt = lastT + 1.0;
       },
@@ -998,7 +997,7 @@ export function buildKeep(env: ZoneEnv): ZoneBuild {
       if (me) env.say("The chain bites. The inner portcullis grinds up into the wall.");
     }
     if (env.flag("armoury") && !was.armoury) {
-      env.audio.thud();
+      if (me) env.audio.interact({ object: "door", type: "open", material: "iron", at: { pos: armDoor.position } });
       env.shake(0.2);
       if (me) env.say("The bar on the far side gives. The armoury door swings in.");
     }
@@ -1012,7 +1011,10 @@ export function buildKeep(env: ZoneEnv): ZoneBuild {
     was.crypt = env.flag("crypt");
     if (armouryCheckAt > 0 && t >= armouryCheckAt) {
       armouryCheckAt = -1;
-      if (!env.flag("armoury")) env.say("The door is barred from the barracks side. Its captain holds the key.");
+      if (!env.flag("armoury")) {
+        if (me) env.audio.interact({ object: "door", type: "locked", at: { pos: armDoor.position } });
+        env.say("The door is barred from the barracks side. Its captain holds the key.");
+      }
     }
     if (cryptCheckAt > 0 && t >= cryptCheckAt) {
       cryptCheckAt = -1;

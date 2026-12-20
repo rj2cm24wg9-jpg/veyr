@@ -1,9 +1,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
+import { ELITE_KINDS, eliteCue } from "./eliteAudio.ts";
 import { SFX, LOOPS, sfxFiles, loopFile, level, pickTake, type SfxId } from "./samples.ts";
+import { CREATURE_SFX, creatureCue } from "./creatureAudio.ts";
+import { INTERACTION_SFX, PORTAL_BED, interactionCue } from "./interactionAudio.ts";
+import { WEAPON_COMBAT_SFX, weaponCue, type WeaponCombatSfx, type WeaponHitEvent } from "./weaponCombatAudio.ts";
+import { advanceHooves, RESTING_HOOVES, STEED_WATER_SFX, steedCue, waterCue, type SteedMotion } from "./steedWaterAudio.ts";
+import { enteredZone, PORTAL_QUEST_SFX, QUEST_STINGERS, REALM_CUES, questStingerKey } from "./portalQuestAudio.ts";
 
 const pub = join(dirname(fileURLToPath(import.meta.url)), "../../public");
 
@@ -75,23 +82,222 @@ test("every recorded effect is played by a cue in engine/audio.ts", () => {
   const src = readFileSync(join(here, "../game/engine/audio.ts"), "utf8");
   // AUDIO-02 Batch 4: gather and spent pick their pool through gatherVoice() in the engine bridge
   const bridge = readFileSync(join(here, "audio02/engineBridge.ts"), "utf8");
+  const elite = readFileSync(join(here, "eliteAudio.ts"), "utf8");
+  const dedicated = new Set<SfxId>(ELITE_KINDS.flatMap((kind) => (["engage", "defeat"] as const)
+    .map((type) => eliteCue({ elite: kind, type }))));
+  const terrain = readFileSync(join(here, "terrain.ts"), "utf8");
+  const creature = readFileSync(join(here, "creatureAudio.ts"), "utf8");
+  const interactions = readFileSync(join(here, "interactionAudio.ts"), "utf8");
+  const weapon = readFileSync(join(here, "weaponCombatAudio.ts"), "utf8");
+  const motion = readFileSync(join(here, "steedWaterAudio.ts"), "utf8");
   for (const id of Object.keys(SFX) as SfxId[]) {
-    const used = src.includes(`"${id}"`) || bridge.includes(`id: '${id}'`) || (id.startsWith("step_") && src.includes("`step_${surface}`"));
+    const used = src.includes(`"${id}"`) || bridge.includes(`id: '${id}'`) || (id.startsWith("step_") && src.includes("`step_${surface}`"))
+      || (id.startsWith("elite_") && src.includes("eliteCue(event)") && (dedicated.has(id) || elite.includes(`"${id}"`)))
+      || (src.includes("terrainVoice(event)") && terrain.includes(`"${id}"`))
+      || (Object.hasOwn(CREATURE_SFX, id) && src.includes("creatureCue(event)") && creature.includes(`id: "${id}"`))
+      || (Object.hasOwn(INTERACTION_SFX, id) && src.includes("interactionCue(event)") && interactions.includes(`"${id}"`))
+      || (Object.hasOwn(WEAPON_COMBAT_SFX, id) && src.includes("weaponCue(event)") && weapon.includes(`"${id}"`))
+      || (Object.hasOwn(STEED_WATER_SFX, id) && src.includes("steedCue(event)") && src.includes("waterCue(event)") && motion.includes(`"${id}"`))
+      || (src.includes("REALM_CUES[event.type]") && src.includes("QUEST_STINGERS[event.type]")
+        && [...Object.values(REALM_CUES), ...Object.values(QUEST_STINGERS)].some((cue) => cue.id === id));
     assert.ok(used, `${id} is declared but no cue plays it`);
   }
 });
 
-test("every take that is not an ElevenLabs original is credited, CC0 and registered", () => {
+test("weapon pools ship two different CC0 takes with exact paired delivery sizes", () => {
+  const root = join(pub, "../..");
+  const lock = JSON.parse(readFileSync(join(root, "tools/audio02/weapon-combat.lock.json"), "utf8"));
+  const notes = readFileSync(join(root, "Docs/audio/WEAPON_COMBAT_AUDIO_NOTES.md"), "utf8");
+  const ids = Object.keys(WEAPON_COMBAT_SFX) as WeaponCombatSfx[];
+  const seen = new Set<string>();
+  const stems = ids.flatMap((id) => sfxFiles(id).map((f) => f.slice(1)));
+  assert.deepEqual(Object.keys(lock).sort(), stems.sort());
+  for (const id of ids) {
+    assert.equal(sfxFiles(id).length, 2);
+    for (const base of sfxFiles(id)) {
+      const row = lock[base.slice(1)];
+      assert.equal(row.licence, "CC0-1.0");
+      assert.match(row.drivePath, /^Veyrmarch Master Asset Library \/ 13 — Sound Effects and Ambience \/ .+ \/ .+/);
+      assert.match(row.driveId, /^[\w-]{25,}$/);
+      assert.match(row.publisher, /^https:\/\//);
+      assert.match(row.sourceSha256, /^[a-f\d]{64}$/);
+      assert.equal(seen.has(row.sourceSha256), false, `${id} reuses a source recording`);
+      seen.add(row.sourceSha256);
+      for (const value of [row.drivePath, row.driveId, row.publisher, row.author, row.licence]) assert.ok(notes.includes(value), value);
+      for (const ext of ["opus", "m4a"]) {
+        const delivered = readFileSync(join(pub, `${base.slice(1)}.${ext}`));
+        assert.equal(delivered.length, row.encodings[ext].bytes);
+        assert.equal(createHash("sha256").update(delivered).digest("hex"), row.encodings[ext].sha256);
+      }
+      assert.ok(Math.abs(row.encodings.opus.loudest50MsDbfs - row.encodings.m4a.loudest50MsDbfs) < 0.35, base);
+    }
+    for (const r of [0, 0.25, 0.5, 0.75, 0.999]) {
+      assert.equal(pickTake(WEAPON_COMBAT_SFX[id], 0, r), 1);
+      assert.equal(pickTake(WEAPON_COMBAT_SFX[id], 1, r), 0);
+    }
+  }
+});
+
+test("weapon family, material and attack type select the intended variations", () => {
+  const expected = {
+    sword: ["wc_sw_blade", "wc_hit_blade"], greatsword: ["wc_sw_weight", "wc_hit_blade"],
+    axe: ["wc_sw_weight", "wc_hit_axe"], mace: ["wc_sw_weight", "wc_hit_blunt"],
+    dagger: ["wc_sw_quick", "wc_hit_thrust"], spear: ["wc_sw_quick", "wc_hit_thrust"],
+    staff: ["wc_sw_blade", "wc_hit_blunt"], fists: ["wc_sw_quick", "wc_hit_fist"],
+    pick: ["wc_sw_weight", "wc_hit_thrust"],
+  } as const;
+  for (const weapon of Object.keys(expected) as (keyof typeof expected)[]) {
+    assert.deepEqual([weaponCue({ weapon, type: "swing" }).id, weaponCue({ weapon, type: "hit" }).id], expected[weapon]);
+  }
+  const hit = { weapon: "sword", type: "hit" } satisfies WeaponHitEvent;
+  assert.equal(weaponCue({ ...hit, surface: "bone" }).id, "wc_hit_bone");
+  assert.equal(weaponCue({ ...hit, surface: "metal" }).id, "wc_hit_metal");
+  assert.equal(weaponCue({ ...hit, surface: "wood" }).id, "wc_hit_wood");
+  assert.equal(weaponCue({ weapon: "shield", type: "block" }).id, "wc_hit_wood");
+  assert.ok(weaponCue({ ...hit, type: "crit" }).gain > weaponCue(hit).gain);
+  assert.ok(weaponCue({ ...hit, heavy: true }).rate < weaponCue(hit).rate);
+  assert.ok(weaponCue({ ...hit, weapon: "dagger" }).rate > weaponCue({ ...hit, weapon: "spear" }).rate);
+});
+
+test("steed and water catalogue ties each CC0 source to both exact delivery sizes", () => {
+  const root = join(pub, "../..");
+  const lock = JSON.parse(readFileSync(join(root, "tools/audio02/steed-water.lock.json"), "utf8"));
+  const notes = readFileSync(join(root, "Docs/audio/STEED_WATER_AUDIO_NOTES.md"), "utf8");
+  const stems = Object.keys(STEED_WATER_SFX).map((id) => `audio/sfx/${id}_1`);
+  assert.deepEqual(Object.keys(lock).sort(), stems.sort());
+  for (const stem of stems) {
+    const row = lock[stem];
+    assert.match(row.drivePath, /^Veyrmarch Master Asset Library \/ 13 — Sound Effects and Ambience \/ .+ \/ .+/);
+    assert.match(row.driveId, /^[\w-]{25,}$/);
+    assert.match(row.publisher, /^https:\/\//);
+    assert.match(row.sourceSha256, /^[a-f\d]{64}$/);
+    assert.equal(row.licence, "CC0-1.0");
+    for (const value of [row.drivePath, row.driveId, row.publisher, row.author, row.licence]) assert.ok(notes.includes(value), value);
+    for (const ext of ["opus", "m4a"])
+      assert.equal(statSync(join(pub, `${stem}.${ext}`)).size, row.encodings[ext].bytes);
+    assert.ok(Math.abs(row.encodings.opus.loudest50MsDbfs - row.encodings.m4a.loudest50MsDbfs) < 0.2, stem);
+  }
+});
+
+test("hoof contacts follow distance, preserve progress across gaits, and reset at rest", () => {
+  const motion: SteedMotion = { type: "gait", gait: "trot", surface: "dirt", speed: 6, dt: 0.01 };
+  const contacts = (o: SteedMotion) => {
+    let state = RESTING_HOOVES;
+    const hits = [];
+    for (let i = 0; i < 200; i++) {
+      const next = advanceHooves(state, o);
+      state = next.state;
+      if (next.hit) hits.push(i);
+    }
+    return hits;
+  };
+  assert.ok(contacts(motion).length > contacts({ ...motion, speed: 3 }).length);
+  assert.equal(contacts({ ...motion, speed: 0 }).length, 0);
+  const [a, b, c, d] = contacts({ ...motion, gait: "gallop", speed: 10.8 });
+  assert.ok(c - b > b - a && c - b > d - c, "gallop has a longer final gap");
+  const partial = advanceHooves(RESTING_HOOVES, { ...motion, dt: 0.10 }).state;
+  const transition = advanceHooves(partial, { ...motion, gait: "walk", dt: 0.01 });
+  assert.ok(transition.state.fraction > partial.fraction);
+  assert.deepEqual(advanceHooves(transition.state, { ...motion, speed: 0 }).state, RESTING_HOOVES);
+});
+
+test("surface families and water intensity choose distinct cues", () => {
+  const motion: SteedMotion = { type: "gait", gait: "walk", surface: "grass", speed: 2, dt: 0.016 };
+  assert.equal(steedCue(motion).id, "sw_hoof_soft");
+  assert.equal(steedCue({ ...motion, surface: "stone" }).id, "sw_hoof_hard");
+  assert.notEqual(steedCue({ ...motion, surface: "stone" }).rate, steedCue({ ...motion, surface: "wood" }).rate);
+  assert.equal(waterCue({ type: "wade", intensity: -1 }).gain, 0);
+  assert.equal(waterCue({ type: "wade", intensity: 0.5 }).gain, waterCue({ type: "wade" }).gain / 2);
+  assert.notEqual(waterCue({ type: "wade" }).id, waterCue({ type: "stroke" }).id);
+});
+
+test("realm and quest cues each ship exact paired CC0 encodings with credits", () => {
+  const root = join(pub, "../..");
+  const notes = readFileSync(join(root, "Docs/audio/PORTAL_QUEST_AUDIO_NOTES.md"), "utf8");
+  const credits = readFileSync(join(root, "AUDIO_ASSET_CREDITS.md"), "utf8");
+  const lock = JSON.parse(readFileSync(join(root, "tools/audio02/portal-quest.lock.json"), "utf8"));
+  const ids = [...Object.values(REALM_CUES), ...Object.values(QUEST_STINGERS)].map((cue) => cue.id);
+  assert.deepEqual(ids.sort(), Object.keys(PORTAL_QUEST_SFX).sort());
+  const stems = ids.map((id) => `audio/sfx/${id}_1`);
+  assert.deepEqual(Object.keys(lock).sort(), stems.sort());
+  for (const stem of stems) {
+    const row = lock[stem];
+    assert.match(row.drivePath, /^Veyrmarch Master Asset Library \/ 1[23] — .+ \/ .+ \/ .+/);
+    assert.match(row.driveId, /^[\w-]{25,}$/);
+    assert.match(row.publisher, /^https:\/\//);
+    assert.match(row.sourceSha256, /^[a-f\d]{64}$/);
+    assert.equal(row.licence, "CC0-1.0");
+    assert.ok(credits.includes(`${stem}\``));
+    for (const value of [row.drivePath, row.driveId, row.author, row.publisher, row.licence]) assert.ok(notes.includes(value), value);
+    for (const ext of ["opus", "m4a"])
+      assert.equal(statSync(join(pub, `${stem}.${ext}`)).size, row.encodings[ext].bytes);
+    assert.ok(Math.abs(row.encodings.opus.loudest100MsDbfs - row.encodings.m4a.loudest100MsDbfs) < 0.25, stem);
+  }
+});
+
+test("an automatic arrival is only an active play-to-play zone change", () => {
+  const home = { mode: "play", zone: "over" };
+  const castle = { ...home, zone: "castle" };
+  assert.equal(enteredZone(home, castle), true);
+  assert.equal(enteredZone(home, home), false);
+  assert.equal(enteredZone(null, castle), false);
+  assert.equal(enteredZone({ ...home, mode: "title" }, castle), false);
+  assert.equal(enteredZone(home, { ...castle, mode: "map" }), false);
+  assert.equal(enteredZone(home), false);
+});
+
+test("quest identity distinguishes objective stages and accepts canonical replicated IDs", () => {
+  const beat = { type: "objective" as const, questId: "road", stage: "first" };
+  assert.equal(questStingerKey(beat), questStingerKey({ ...beat }));
+  assert.notEqual(questStingerKey(beat), questStingerKey({ ...beat, stage: "second" }));
+  assert.notEqual(questStingerKey(beat), questStingerKey({ ...beat, questId: "other" }));
+  assert.equal(questStingerKey({ ...beat, eventId: "42" }), questStingerKey({ ...beat, stage: "second", eventId: "42" }));
+  assert.notEqual(questStingerKey({ ...beat, eventId: "42" }), questStingerKey({ ...beat, type: "complete", eventId: "42" }));
+});
+test("every take that is not an ElevenLabs original is credited and registered as CC0 or explicitly attributed CC BY", () => {
   const root = join(dirname(fileURLToPath(import.meta.url)), "../../..");
   const credits = readFileSync(join(root, "AUDIO_ASSET_CREDITS.md"), "utf8");
   const register = readFileSync(join(root, "Docs/art/ASSET_REGISTER.csv"), "utf8").split("\n");
   // never a non-commercial or no-derivatives licence
   assert.doesNotMatch(credits, /\|\s*CC[- ]BY[- ](NC|ND)/i);
-  for (const f of readdirSync(join(pub, "audio/sfx"))) {
-    const row = register.find((l) => l.startsWith(`audio/sfx/${f},`));
-    assert.ok(row, `audio/sfx/${f} has no register row`);
+  const paths = readdirSync(join(pub, "audio/sfx")).map((f) => `audio/sfx/${f}`);
+  paths.push(...["opus", "m4a"].map((ext) => `audio/amb/${PORTAL_BED}.${ext}`));
+  for (const f of paths) {
+    const row = register.find((l) => l.startsWith(`${f},`));
+    assert.ok(row, `${f} has no register row`);
     if (/ElevenLabs/.test(row!)) continue;
-    assert.ok(credits.includes(`\`audio/sfx/${f.replace(/\.(opus|m4a)$/, "")}\``), `${f} is not in AUDIO_ASSET_CREDITS.md`);
-    assert.match(row!, /,CC0-1\.0,/, `${f} is not registered as CC0-1.0`);
+    assert.ok(credits.includes(`\`${f.replace(/\.(opus|m4a)$/, "")}\``), `${f} is not in AUDIO_ASSET_CREDITS.md`);
+    if (/^audio\/sfx\/wild_boar_grunt_1\.(opus|m4a)$/.test(f)) {
+      assert.match(row, /,CC-BY-3\.0,Erdie,.*?,audio,confirmed,Docs\/audio\/CREATURE_AUDIO_NOTES\.md,/);
+      assert.match(credits, /Pig grunt - Erdie\.ogg — Erdie.*creativecommons\.org\/licenses\/by\/3\.0/);
+    } else {
+      assert.match(row!, /,CC0-1\.0,/, `${f} is not registered as CC0-1.0`);
+    }
   }
+});
+
+test("creature recordings cover actual configured beats, with exact delivery sizes and source provenance", () => {
+  const root = join(pub, "../../");
+  const lock = JSON.parse(readFileSync(join(root, "tools/audio02/creature.lock.json"), "utf8"));
+  const notes = readFileSync(join(root, "Docs/audio/CREATURE_AUDIO_NOTES.md"), "utf8");
+  assert.deepEqual(Object.keys(lock).sort(), Object.keys(CREATURE_SFX).map((id) => `audio/sfx/${id}_1`).sort());
+  for (const [path, row] of Object.entries(lock) as [string, {
+    drivePath: string; driveId: string; publisher: string; author: string; licence: string; sourceSha256: string;
+    encodings: Record<string, { bytes: number; loudest50MsDbfs: number }>;
+  }][]) {
+    assert.match(row.drivePath, /^Veyrmarch Master Asset Library \/ 13 — Sound Effects and Ambience \/ Wildlife \/ .+/);
+    assert.match(row.driveId, /^[\w-]{25,}$/);
+    assert.match(row.publisher, /^https:\/\//);
+    assert.ok(row.author);
+    assert.equal(row.licence, path === "audio/sfx/wild_boar_grunt_1" ? "CC-BY-3.0" : "CC0-1.0");
+    assert.match(row.sourceSha256, /^[a-f\d]{64}$/);
+    for (const value of [row.drivePath, row.driveId, row.publisher, row.licence]) assert.ok(notes.includes(value), value);
+    for (const ext of ["opus", "m4a"])
+      assert.equal(statSync(join(pub, `${path}.${ext}`)).size, row.encodings[ext].bytes);
+    assert.ok(Math.abs(row.encodings.opus.loudest50MsDbfs - row.encodings.m4a.loudest50MsDbfs) < 0.2, path);
+  }
+  assert.equal(creatureCue({ kind: "mouse", type: "hurt" })?.id, "wild_mouse_hurt");
+  assert.equal(creatureCue({ kind: "bird", type: "idle" })?.id, "wild_bird_takeoff");
+  assert.deepEqual(creatureCue({ kind: "wolf", type: "idle" }), creatureCue({ kind: "blackwolf", type: "idle" }));
+  assert.equal(creatureCue({ kind: "deer", type: "attack" }), undefined);
 });

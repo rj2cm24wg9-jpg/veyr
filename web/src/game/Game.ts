@@ -41,9 +41,14 @@ import { autoStarts, carriesOn, followed, hostedQuestCatalogue, isActive, isDone
 import { HEAL_FULL, LOAD_LIMIT, addItem, canMine, chopSeconds, consume, countOf, craftList, equip, equipped, gatherFits, gateOpen, holdsEdge, grantUniques, isHeal, item, packLoad, recipeHint, recipeLevel, roomFor, strikeDamage, tryCraft, type Stack, uidMinter } from "./rules";
 import { HOTBAR_SIZE, assignHotbarSlot, clearHotbarSlot, decodeHotbarAssignment, deriveHotbar, encodeHotbarAssignment, reconcileHotbar, resolveHotbarSlot, stowedWeaponId } from "./systems/hotbar";
 import { Audio } from "./engine/audio";
+import { terrainMaterial } from "../audio/terrain";
+import { craftAudioStation, herbNode } from "../audio/lifeGameplay";
+import type { CraftAudioEvent } from "../audio/lifeAudio";
+import { worldWeatherAudio } from "../audio/weatherAmbience";
 import type { ThemeId } from "./engine/music";
 import { TRACKS, type TrackId } from "../audio/manifest";
 import { armourCode, armourLook } from "./play/gear";
+import { isPortalArch, LOW_HEALTH, lowHealthCue, meleeImpact } from "./audioHookEvents";
 import { Beam, DecalPool, Flashes, Trail } from "./engine/fx";
 import { evictUnusedModels, loadModel, ModelActor, modelsLoading, poseAdventurer, setModelRenderer } from "./engine/models";
 import { setLowTierModels } from "./engine/lowTier";
@@ -82,6 +87,8 @@ import { BOSS_FACTORIES, type Boss, type BossEnv, type Hazard } from "./play/bos
 import "./play/bosses/index";
 import type { Env, HurtOpts, PlayerState } from "./play/env";
 import { MOBS, Mob, type MobKind, type MobSnap } from "./play/mobs";
+import { bossAudioId, bossTransition, eliteTransition, isElite } from "../audio/eliteAudio";
+import { foeContact, meleeWeapon, questAudioTransition, ridingGait, shieldContact, waterContact } from "./audioGameplay.ts";
 import { NPCS, Npc, VOSS_NPCS, npcQuality, type NpcDef } from "./play/npcs";
 import { ambientRemark, firstTime, newTalkMemory, nextLine, speakerPick } from "./play/npc-dialogue";
 import { TROPHY_REMARKS, latestBossNews } from "./data/npc-reactions";
@@ -303,6 +310,7 @@ export type GameApi = {
   use: (uid: string) => void;
   /** hotbar: select slot i (0-9), or cycle to the next/previous filled slot */
   hotbarSelect: (i: number) => void;
+  hotbarHover: () => void;
   hotbarCycle: (dir: 1 | -1) => void;
   /** hotbar: put an eligible item in a slot, or clear a slot. The choice is the player's own and persists per character (see loadHotbar). */
   hotbarAssign: (slot: number, defId: string) => void;
@@ -639,6 +647,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const subs = new Set<(h: Hud) => void>();
   let mode: Mode = "loading";
   let requestedWeather: WeatherLabel | "zone" | "live" = LIVE_WEATHER ? "live" : "zone";
+  const precipitationKind = () => requestedWeather === "snow" || CLIMATE[P.zone]?.cold ? "snow" : "rain";
   /** the weather as drawn and heard: eased toward what systems/weather.ts says the sky is doing */
   const wx: Weather = { ...CLEAR };
   let wxLabel: WeatherLabel = "clear";
@@ -661,6 +670,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   /** per boss: this character has never been paid for it, so its fall shows the reward screen */
   const rewardDue: Record<string, boolean> = {};
   let rewardBoss = "cookie";
+  let bossRewardSfx = false;
   let doneBoss = "";
   let bossLine: Hud["bossLine"] = null;
   /** hazards under the local player (Finlay's rite): judged by this client */
@@ -726,6 +736,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     rematchBase = b.max;
     b.setPuppet(false);
     b.reset();
+    heardBoss.delete(b);
     b.setMax(Math.round(rematchBase * REMATCH.hp));
     say(`${b.def.name} gets up. It remembers you.`);
   }
@@ -740,7 +751,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     noteKill("boss_" + def.id);
     syncRack();
     grant([["coin_crown", rematchCrowns(def.crowns)]]);
-    audio.reward();
+    if (!bossVictory(def.id)) audio.reward();
     say(`${def.name} falls again. Its trophy on your rack is gilded.`);
   }
 
@@ -1165,6 +1176,20 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const parryGate = new ParryGate();
   let reviveBusy = false;
   let lastBossSt = "";
+  const heardBoss = new WeakMap<Boss, { st: string; phaseN: number }>();
+  const engagedElites = new WeakMap<Mob, number>();
+  let eliteEncounter = 0;
+
+  function bossVictory(id: string) {
+    const boss = bossAudioId(id);
+    const encounter = bosses.get(id);
+    if (boss && encounter && heardBoss.has(encounter) && P.zone === encounter.def.zone) {
+      audio.boss({ boss, type: "victory" });
+      heardBoss.delete(encounter);
+      return true;
+    }
+    return false;
+  }
   /** A reward that arrived while the player was down or in a menu waits for them. */
   let rewardWaiting = false;
   /** the chapter ended while a menu was open: show the ending when play resumes */
@@ -1355,6 +1380,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (coach.done || mode !== "play") return;
     const line = coach.note(ev, playTime, level);
     if (!line) return;
+    audio.ui({ type: "notification" });
     try { localStorage.setItem(coachKey(), JSON.stringify(coach.list())); } catch { /* storage may be off */ }
     say(line);
   }
@@ -2365,7 +2391,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       },
       say,
       players: () => env.players(),
-      hurt: (d, sx, sz) => void hurtPlayer(d, sx, sz, { knock: 1.2 }),
+      hurt: (d, sx, sz) => {
+        if (z === "mine" && P.zone === z) {
+          audio.terrain({ type: "collapse", at: { pos: { x: sx, y: P.y + 1, z: sz } } });
+        }
+        void hurtPlayer(d, sx, sz, { knock: 1.2 });
+      },
       shake: (a) => (shake = Math.max(shake, a)),
     };
   }
@@ -2800,7 +2831,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   /** Breaks an ore wall open if a pick in the bag is good enough. */
   function breakVein(v: Vein) {
     if (broken(codex.mg, v.id) || sharedNow()) return;
-    const why = veinRefusal(v, toolTier());
+    const tier = toolTier();
+    const why = veinRefusal(v, tier);
     if (why) {
       audio.deny();
       say(why);
@@ -2809,8 +2841,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     (codex.mg ??= []).push(v.id);
     saveCodex(codexId, codex);
     const m = findMeshes.get(v.id);
-    if (m) sparks.burst(40, m.x, P.y + 1, m.z, 5, 0xffb060, 1.0, 0.25, { up: 4, grav: 6 });
-    audio.thud();
+    if (m) {
+      sparks.burst(40, m.x, P.y + 1, m.z, 5, 0xffb060, 1.0, 0.25, { up: 4, grav: 6 });
+      const at = { pos: { x: m.x, y: P.y + 1, z: m.z } };
+      audio.terrain({ type: "impact", material: "ore", tier, item: v.loot[0]?.[0], at });
+      audio.terrain({ type: "rubble", at });
+    }
     audio.reward();
     shake = Math.max(shake, 0.35);
     showBanner("WALL BROKEN", `${VEINS.filter((x) => broken(codex.mg, x.id)).length} of ${VEINS.length}`);
@@ -3187,7 +3223,6 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           if (cacheFull(c.items)) return;
           cacheFlags.add(c.id);
           foundPlace(c.id);
-          audio.pickup();
           void heartbeat().then(() => memberFlag(c.id));
         },
       });
@@ -3233,7 +3268,6 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         flags.chest = true;
         if (online) memberFlag("chest");
         else loot([["cons_bandage", 2], ["mat_fibre", 2], ["mat_wood", 1]]);
-        audio.pickup();
       },
     });
     syncRack();
@@ -3268,7 +3302,6 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         if (online) memberFlag("hollow");
         else loot([["mat_copper", 3], ["mat_leather", 1], ["cons_bandage", 1]]);
         say("Someone hid this in the giant's roots.");
-        audio.pickup();
       },
     });
     // shrines: rest, wake here after a fall, and travel between the ones you know
@@ -3309,6 +3342,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       act: () => {
         if (gateOpen(seals)) startGate();
         else {
+          audio.interact({ object: "gate", type: "locked", at: fixtureAt(a.gate) });
           openTalkLines("The Green Gate", "A March-Seal", MORE_LINES.gateShut);
           world!.gate.sealMat.uniforms.uTime.value += 3;
         }
@@ -3331,7 +3365,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         x: d.nurseryDoor.x, z: d.nurseryDoor.z, r: 2.8, zone: "castle", label: () => (flags.nursery ? null : "Painted door"),
         act: () => {
           const horse = mobs.find((m) => m.kind === "horse");
-          if (horse && horse.alive && (!online || !deadLeft.has("dh"))) openTalkLines("", "", MORE_LINES.horseDoor);
+          if (horse && horse.alive && (!online || !deadLeft.has("dh"))) {
+            audio.interact({ object: "door", type: "locked", at: fixtureAt(d.nurseryDoor) });
+            openTalkLines("", "", MORE_LINES.horseDoor);
+          }
           else openNursery();
         },
       });
@@ -3455,7 +3492,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         prompt = act.label;
         promptAct = () => act.run({
           piece, say, openCraft: openBag,
-          openChest: () => { chestKey = pieceKey(piece); push(); },
+          openChest: () => {
+            chestKey = pieceKey(piece);
+            if (piece.kind === "chest" || piece.kind === "strongbox") audio.interact({ object: "chest", type: "open", at: fixtureAt(at) });
+            push();
+          },
           rest: () => void changePlot({ type: "rest", key: pieceKey(piece) }, "Home respawn set."),
           warmUp: () => {
             if (combatT > 0 || performance.now() - warmedAt < 12000) return say("Give the campfire a moment.");
@@ -3526,8 +3567,16 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     homeView.preview(candidate ?? null, !buildIssue, removing);
   }
 
+  function closeChest() {
+    const piece = chestKey && homestead.pieces.find((p) => pieceKey(p) === chestKey);
+    if (piece && (piece.kind === "chest" || piece.kind === "strongbox")) {
+      audio.interact({ object: "chest", type: "close", at: fixtureAt(piecePoint(piece)) });
+    }
+    chestKey = null;
+  }
+
   function build(command: Parameters<GameApi["build"]>[0], kind?: PieceKind) {
-    if (command === "closeChest") { chestKey = null; push(); return; }
+    if (command === "closeChest") { closeChest(); push(); return; }
     if (mode !== "play" || P.dead) return;
     if (command === "toggle") {
       if (!homeReady) { say("Homesteads are personal to Single Player and do not sync to online realms."); return; }
@@ -3535,7 +3584,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       building = !building;
       buildAim = null;
       removing = false;
-      chestKey = null;
+      closeChest();
       P.holding = P.blocking = false;
     }
     if (building) {
@@ -3558,14 +3607,19 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   function loot(list: [string, number][]) {
     let left = 0;
+    let coins = false;
+    let loot = false;
     for (const [id, n] of list) {
       const got = Math.min(n, roomFor(items, id));
       left += n - got;
       if (got <= 0) continue;
+      if (id === "coin_crown") coins = true;
+      else loot = true;
       items = addItem(items, id, got, uid);
       floater(`+${got} ${item(id).name}`, P.x, P.y + 2.1, P.z, "heal");
     }
     healLeft(left);
+    if (coins || loot) audio.ui({ type: loot ? "loot" : "coin" });
     push();
   }
 
@@ -3626,7 +3680,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const key = strikeIds.get(n.id) ?? crypto.randomUUID();
     strikeIds.set(n.id, key);
     miningBusy = true;
-    audio.gather(n.item, nodeAt(n));
+    audio.terrain({ type: "impact", material: n.kind === "stone" ? "stone" : "ore", tier: mainWeapon().tier, item: n.item, at: nodeAt(n) });
     const d = Math.max(0.01, Math.hypot(n.x - P.x, n.z - P.z));
     const x = n.x + (P.x - n.x) * 0.8 / d, z = n.z + (P.z - n.z) * 0.8 / d;
     dust.burst(16, x, n.y + 0.9, z, 4, ORES[n.kind].color, 0.65, 0.16, { up: 2.8, grav: 10 });
@@ -3642,7 +3696,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       setItems(r.items);
       if (!r.drops.length) return;
       audio.pickup();
-      audio.spent(n.item, nodeAt(n)); // AUDIO-02: the seam gives way
+      audio.terrain({ type: "rubble", at: nodeAt(n) });
       dust.burst(26, x, n.y + 0.8, z, 5, ORES[n.kind].color, 0.85, 0.2, { up: 3.8, grav: 9 });
       const drops = r.drops.map(([id, count]) => `+${count} ${item(id).name}`).join(" · ");
       floater(drops, n.x, n.y + 1.65, n.z, "heal");
@@ -3662,7 +3716,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const st = nodeState.get(n.id) ?? { left: n.max, regrow: 0 };
     if (st.left <= 0) return;
     if (soloSession() && !gatherFits(items, n.item, !hasEdge())) return say("Your material pack is full. Make room before gathering.");
-    audio.gather(n.item, nodeAt(n));
+    const material = terrainMaterial(n.kind);
+    const herb = herbNode(n.kind);
+    if (material) audio.terrain({ type: "impact", material, tier: n.tier >= 2 ? toolTier() : 0, item: n.item, at: nodeAt(n) });
+    else if (!herb) audio.gather(n.item, nodeAt(n));
+    const spent = () => {
+      if (material) audio.terrain({ type: "rubble", at: nodeAt(n) });
+      else audio.spent(n.item, nodeAt(n));
+    };
     // what the Trail-Counted mark counts
     codex.ga = (codex.ga ?? 0) + 1;
     checkDeeds();
@@ -3685,10 +3746,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           const rg = Math.max(0, (Date.parse(r.node.regrow_at) - Date.parse(r.now)) / 1000);
           nodeState.set(n.id, { left: r.node.left, regrow: rg });
           online?.room.event({ k: "node", id: n.id, l: r.node.left, rg: Math.round(rg) });
+          if (herb && online === o) audio.gather({ type: "herb-pick", at: nodeAt(n) });
           floater(`+1 ${item(r.item).name}`, n.x, n.y + 1.4, n.z, "heal");
           if (r.node.left <= 0) {
             say(item(r.item).name + " · the node is spent for now");
-            audio.spent(n.item, nodeAt(n)); // AUDIO-02
+            spent();
           }
           if (!hasEdge() && countOf(items, "mat_flint") >= 2 && countOf(items, "mat_wood") >= 1) say("Enough for a knife. Open the bag → Craft.");
         })
@@ -3707,10 +3769,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     st.regrow = 75;
     nodeState.set(n.id, st);
     items = addItem(items, n.item, 1, uid);
+    if (herb) audio.gather({ type: "herb-pick", at: nodeAt(n) });
     floater(`+1 ${item(n.item).name}`, n.x, n.y + 1.4, n.z, "heal");
     if (st.left <= 0) {
       say(item(n.item).name + " · the node is spent for now");
-      audio.spent(n.item, nodeAt(n)); // AUDIO-02
+      spent();
     }
     if (!hasEdge() && countOf(items, "mat_flint") >= 2 && countOf(items, "mat_wood") >= 1) say("Enough for a knife. Open the bag → Craft.");
     push();
@@ -3723,7 +3786,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     talkTrades = trades;
     onTalkEnd = end ?? null;
     mode = "talk";
-    audio.ui();
+    audio.ui({ type: "open" });
     push();
   }
   function tradeList() {
@@ -3741,6 +3804,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (talkNpc) talkNpc.talkT = 0.5;
     talkNpc = null;
     mode = "play";
+    audio.ui({ type: "close" });
     const cb = onTalkEnd;
     onTalkEnd = null;
     cb?.();
@@ -3912,6 +3976,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     sparks.burst(30, x, groundAt(x, z) + 1.2, z, 2, 0xffd28a, 1.2, 0.2, { up: 1.5, grav: -0.5 });
     audio.bell(0.12, 523);
     if (first) {
+      audio.questStinger({ type: "discovery", placeId: `shrine:${id}` });
       showBanner(sh.name, "Shrine found · you will wake here, and travel between shrines you know");
       if (id === "forest") openTalkLines("Ruined shrine", "Giant Forest", MORE_LINES.shrine);
     } else openMap(id);
@@ -3924,7 +3989,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     mapHere = here;
     waystoneNote = "";
     mode = "map";
-    audio.ui();
+    audio.ui({ type: "open" });
     push();
   }
 
@@ -3980,6 +4045,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         if (!(await loadTravelZone(r.zone))) return say("That road is not open yet.");
         fadeThen(() => {
           const from = P.zone;
+          audio.realm({ type: "waystone" });
           setZone(r.zone);
           P.x = r.x;
           P.z = r.z;
@@ -4022,6 +4088,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         P.action = "none";
       }
       const from = P.zone;
+      audio.realm({ type: "waystone" });
       setZone(zone);
       P.x = at.x;
       P.z = at.z;
@@ -4082,6 +4149,21 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       chapterShut(p) ? "Chapter II is not open in online worlds yet. Play it in Single Player while the realm is updated." : p.shut ?? "It will not open.";
   let travelling = false;
   let shutSaidAt = 0;
+  let portalAmbience: string | undefined;
+
+  const fixtureAt = ({ x, z }: { x: number; z: number }) => ({ pos: { x, y: groundAt(x, z) + 1, z } });
+
+  function updatePortalAmbience() {
+    const near = mode === "play" && !P.dead ? PORTALS.find((p) => {
+      if (p.from !== P.zone || !isPortalArch(p.id) || !portalOpen(p)) return false;
+      const w = toWorld(p.from, p.x, p.z);
+      return Math.hypot(P.x - w.x, P.z - w.z) <= p.r + (portalAmbience === p.id ? 2 : 1);
+    })?.id : undefined;
+    if (near === portalAmbience || (near && !audio.samplesState)) return;
+    if (portalAmbience) audio.interact({ object: "portal", type: "ambience-leave" });
+    if (near) audio.interact({ object: "portal", type: "ambience-enter" });
+    portalAmbience = near;
+  }
 
   /** Through a door or along a road into the next zone. The server checks the doorway too. */
   function travel(p: PortalDef) {
@@ -4114,7 +4196,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (p.edge) {
         if (simNow() - shutSaidAt > 4000) say(shutText(p));
         shutSaidAt = simNow();
-      } else openTalkLines(p.label, "", [shutText(p)]);
+      } else {
+        audio.interact({ object: "door", type: "locked", at: fixtureAt(toWorld(p.from, p.x, p.z)) });
+        openTalkLines(p.label, "", [shutText(p)]);
+      }
       return;
     }
     if (p.id === "over_castle" && !hasEdge()) {
@@ -4122,6 +4207,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       return;
     }
     travelling = true;
+    if (isPortalArch(p.id)) audio.interact({ object: "portal", type: "travel", at: fixtureAt(toWorld(p.from, p.x, p.z)) });
+    else if (p.to !== P.zone) audio.realm({ type: "depart" });
     fadeThen(() => {
       travelling = false;
       const from = P.zone;
@@ -4176,7 +4263,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         flags.nursery = false;
         openTalkLines("", "", MORE_LINES.horseDoor);
       });
-    audio.thud();
+    if (dun) audio.interact({ object: "door", type: "open", at: fixtureAt(dun.anchors.nurseryDoor) });
     say("The painted door swings in. A music box is playing.");
   }
 
@@ -4393,7 +4480,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function swingCues(prev: number, next: number) {
     if (!isSwing(P.action)) return;
     trackFoes();
-    for (const c of cuesDue(P.action, prev, next, mainWeapon().id !== "wpn_fists")) if (c.id === "swing") audio.swing(P.action === "heavy");
+    const w = mainWeapon();
+    if (w.family === "bow") return;
+    const weapon = meleeWeapon(w.family);
+    const heavy = P.action === "heavy";
+    for (const c of cuesDue(P.action, prev, next, w.id !== "wpn_fists")) if (c.id === "swing") {
+      if (weapon) audio.weaponHit({ weapon, type: "swing", heavy });
+      else audio.swing(heavy);
+    }
   }
 
   /** Where each foe was on the previous swing frame, so a foe crossing the blade between frames is swept, not skipped (CB-01). */
@@ -4442,12 +4536,15 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     // DISC-01: Bloodrush makes this blow a certain critical; Kindled Blade bursts where it first lands
     const rush = tech.rush(playTime);
     let firstHit: { x: number; z: number } | null = null;
+    let lastImpact: ReturnType<typeof meleeImpact>;
     const fx = Math.sin(P.yaw);
     const fz = Math.cos(P.yaw);
     const ax = P.x + fx * 0.5;
     const az = P.z + fz * 0.5;
     let hits = 0;
     let swingCrit = false;
+    const weapon = meleeWeapon(w.family);
+    let contact: { crit: boolean; surface: ReturnType<typeof foeContact>; pos: { x: number; y: number; z: number } } | undefined;
     const chain = bwDef ? bwDef.dmgMul : spDef ? spDef.dmgMul : gsDef ? gsDef.dmgMul : axDef ? axDef.dmgMul : dgDef ? dgDef.dmgMul : msDef ? msDef.dmgMul : P.action === "light3" ? 1.2 : 1;
     // level, the Black Knight's Oath and a Finlay riposte all add to the weapon's own number
     const ripOld = riposte > 0 ? (w.id === "wpn_finlay_longsword" ? 2 : 1) + tm.riposte : 1;
@@ -4455,7 +4552,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const ripNew = ff("riposte") ? riposteFor(ripUntil, playTime, w.family, heavy) : 1;
     const ripo = Math.max(ripOld, ripNew);
     const dmgBase = strikeDamage({ weapon: w, heavy, skillRank: 0, weakness: false, blocking: false, shield: false, defence: 0 }) * statsFor(level).power * (setWorn("bk") ? 1.15 : 1) * ripo * tm.dmg * (1 + (MODIFIERS[mainMod()]?.dmg ?? 0)) * (bwDef ? 1 + marks.bow : 1);
-    const tryHit = (x: number, z: number, r: number, hit: (dmg: number) => number, open = false, target = "foe", who?: { x: number; z: number }, height = 1.8) => {
+    const tryHit = (x: number, z: number, r: number, hit: (dmg: number) => number, open = false, target = "foe", who?: Mob | Boss, height = 1.8) => {
       const dx = x - P.x;
       const dz = z - P.z;
       const d = Math.hypot(dx, dz);
@@ -4484,16 +4581,19 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       blowHard = false;
       if (combatLog.length < 2000) combatLog.push({ dmg, dealt, crit, open });
       if (dealt <= 0) return;
+      const at = { pos: { x, y: (who?.y ?? P.y) + height / 2, z } };
+      const materialCue = meleeImpact(who instanceof Mob ? who.kind : who?.def.id, at);
+      lastImpact = bwDef ? { type: "bow-impact", at } : materialCue;
       if (bwDef) noteArrow();
       const hx = P.x + (dx / (d || 1)) * Math.min(d, 1.2);
       const hz = P.z + (dz / (d || 1)) * Math.min(d, 1.2);
       const ev = swingHit({ attacker: online?.charId ?? "local", target: target, family: w.family, slot: P.action as "light1", t: playTime, at: { x: hx, y: P.y + 1.2, z: hz }, dmg });
+      if (!contact?.crit) contact = { crit, surface: foeContact(who instanceof Mob ? who.kind : undefined), pos: ev.at };
       hitEvents.push(ev);
       if (hitEvents.length > 32) hitEvents.shift();
       const fb = hitFeedback(ev, { crit, open });
       if (fb.burst) {
         sparks.burst(fb.burst[0], x, P.y + 1.3, z, 6, fb.burst[1], 0.4, 0.2, { up: 2, grav: 5 });
-        if (crit) audio.crit();
         shake = Math.max(shake, 0.18);
       }
       if (hits === 0) hitChain++;
@@ -4542,6 +4642,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
     if (bwDef) {
       const struck = arrowTargets(inLine, swingSlot);
+      audio.combat({ type: "bow-release", at: { pos: { x: P.x, y: P.y + 1.35, z: P.z } } });
       for (const t of struck) t.go();
       const last = struck[struck.length - 1];
       looseArrow(last ? Math.hypot(last.x - P.x, last.z - P.z) : reach);
@@ -4560,7 +4661,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (ripNew > 1) ripUntil = 0;
       const last = hitEvents[hitEvents.length - 1];
       if (impactGate.take(last)) {
-        audio.hit(heavy);
+        if (lastImpact) audio.combat(lastImpact);
+        else if (weapon && contact) audio.weaponHit({ weapon, type: contact.crit ? "crit" : "hit", heavy, surface: contact.surface, at: { pos: contact.pos } });
+        else if (swingCrit) audio.crit();
+        else audio.hit(heavy);
         const fb = hitFeedback(last);
         hitStop = clampHitStop(fb.hitStop);
         shake = Math.max(shake, fb.shake);
@@ -4859,6 +4963,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (!steed) steed = new SteedBody();
     zoneRoot(P.zone).add(steed.group);
     riding = true;
+    audio.steed({ type: "mount" });
     P.blocking = false;
     P.holding = false;
     dust.burst(10, P.x, P.y + 0.1, P.z, 2, 0x9a8a70, 0.8, 0.4, { up: 0.6, grav: 0, a: 0.4 });
@@ -4869,6 +4974,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     steedCallT = 0;
     if (!riding) return;
     riding = false;
+    audio.steed({ type: "stop" });
+    audio.steed({ type: "dismount" });
     steed?.group.parent?.remove(steed.group);
     if (thrown) say("You are thrown from the saddle!");
     dust.burst(8, P.x, P.y + 0.1, P.z, 1.5, 0x9a8a70, 0.6, 0.35, { up: 0.5, grav: 0, a: 0.4 });
@@ -4907,7 +5014,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     let d = dmg;
     const ang = Math.atan2(sx - P.x, sz - P.z);
     const facing = Math.abs(Math.atan2(Math.sin(ang - P.yaw), Math.cos(ang - P.yaw))) < 1.75;
-    if (P.blocking && facing && !o.unblockable) {
+    const guarded = P.blocking && facing && !o.unblockable;
+    if (guarded) {
       if (P.blockT < 0.22 + marks.parry && o.parryable && o.source) {
         o.source.stagger(1.3);
         // DISC-01 Shockguard: the parry rings outward and every other foe close by reels too
@@ -4937,7 +5045,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       d = Math.round(d * (P.shield ? 0.3 : gb ? gb.cut : BARE_BLOCK.cut));
       P.stam -= dmg * (P.shield ? 0.9 : gb ? gb.stam : BARE_BLOCK.stam) * (setWorn("bk") ? 0.5 : 1) * tm.blockCost;
       P.stamT = 0.8;
-      audio.block();
+      const weapon = P.shield ? "shield" : meleeWeapon(mainWeapon().family);
+      if (weapon && weapon !== "fists") {
+        const shield = weapon === "shield" ? items.find((s) => s.equipped && ITEMS[s.def]?.moveset === "shield") : undefined;
+        audio.weaponHit({ weapon, type: "block", surface: weapon === "shield" ? shieldContact(shield?.def) : "metal" });
+      } else audio.block();
       sparks.burst(8, P.x + Math.sin(P.yaw) * 0.6, P.y + 1.2, P.z + Math.cos(P.yaw) * 0.6, 3, 0xffe0b0, 0.3, 0.15);
       shake = Math.max(shake, guardFeedback("block").shake);
       if (P.stam <= 0) {
@@ -4977,7 +5089,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     combatT = 4;
     P.regenT = 6;
     floater(String(d), P.x, P.y + 2.0, P.z, "dmg");
-    audio.hurt();
+    if (!guarded) {
+      const source = o.source instanceof Mob ? o.source : o.parryable && o.src ? findMob(o.src) : undefined;
+      const contact = d > 0 && source && meleeImpact(equippedDefs().find((it) => it.kind === "armour" && it.slot === "chest")?.id, fixtureAt(P));
+      const weapon = d > 0 ? source?.meleeWeapon() : undefined;
+      if (contact) audio.combat(contact);
+      else if (weapon) audio.weaponHit({ weapon, type: "hit", heavy: dmg > 14, surface: "flesh" });
+      else audio.hurt();
+    }
     post.flash(0x8a1010, Math.min(0.35, 0.12 + d * 0.01));
     shake = Math.max(shake, 0.18 + d * 0.01);
     const dx = P.x - sx;
@@ -5148,62 +5267,72 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (mode !== "play") return;
     waystoneNote = "";
     mode = "bag";
-    audio.ui();
+    audio.ui({ type: "bag-open" });
     push();
+  }
+
+  function craftCue(station: CraftAudioEvent["station"] | undefined, type: CraftAudioEvent["type"]) {
+    if (station) audio.craft({ station, type });
+    else if (type === "success") audio.craft();
+    else if (type === "fail") audio.ui({ type: "error" });
   }
 
   function doCraft(id: string) {
     const base = BASE_RECIPES.find((r) => r.id === id);
     if (base) {
+      const station = craftAudioStation(base.station);
       const o = online;
       const lock = baseCraftLock(base, homestead, { x: P.x, z: P.z, zone: P.zone, level }, !!o?.realm.solo);
       if (lock || !o) {
         if (lock) say(lock);
-        audio.deny();
+        craftCue(station, "fail");
         return;
       }
+      craftCue(station, "start");
       void heartbeat()
         .then(() => (o.realm.backend as SoloBackend).craftAtHomestead(o.charId, o.worldId, id))
         .then((res) => {
           if (online !== o) return;
           homestead = res.plot;
           setItems(res.items);
-          audio.craft();
+          craftCue(station, "success");
           codex.crafts++;
           // a realm homestead craft (vm_home_craft) will report the realm's count; the solo one has none
           noteRealmCrafts((res as { crafts?: unknown }).crafts);
           checkDeeds();
           say(item(res.made).name + " crafted at home.");
           push();
-        }).catch(netError);
+        }).catch((e) => { if (online === o) netError(e, station); });
       return;
     }
     const r = RECIPES.find((x) => x.id === id);
     if (!r) return;
+    const station = craftAudioStation(r.station);
     if (level < recipeLevel(r)) {
       say("You need to be level " + recipeLevel(r) + " to craft that.");
-      audio.deny();
+      craftCue(station, "fail");
       return;
     }
     if (online) {
-      if (healFull(r.out, r.n ?? 1, r.inputs)) return;
+      if (healFull(r.out, r.n ?? 1, r.inputs, station)) return;
       if (r.station !== "hand" && r.station !== stationNear) {
         say("That needs a " + STATION_NAMES[r.station].toLowerCase() + ".");
-        audio.deny();
+        craftCue(station, "fail");
         return;
       }
       if (!r.inputs.every((i) => countOf(items, i.id) >= i.n)) {
         say("Missing materials.");
-        audio.deny();
+        craftCue(station, "fail");
         return;
       }
       // the server checks the station from your last known position, so tell it where you are first
+      craftCue(station, "start");
       const go = r.station === "hand" ? Promise.resolve() : heartbeat();
       go.then(() => rpc<{ items: StackJson[]; made: string; crafts?: number }>("vm_craft", { p_recipe: id, p_station: stationNear }))
         .then((res) => {
           setItems(res.items);
           const made = item(res.made);
-          audio.craft();
+          craftCue(station, "success");
           codex.crafts++;
           noteRealmCrafts(res.crafts);
           checkDeeds();
@@ -5213,13 +5342,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
             setTimeout(() => say("Show Tanic your knife."), 1800);
           }
         })
-        .catch(netError);
+        .catch((e) => netError(e, station));
       return;
     }
     const res = tryCraft(items, id, stationNear, uid, level);
     if (!res.ok) {
       say(res.reason === "full" ? HEAL_FULL + "." : res.reason === "station" ? (r.station === "forge" ? "That needs Mara's forge." : "That needs the workbench.") : "Missing materials.");
-      audio.deny();
+      craftCue(station, "fail");
       return;
     }
     items = res.items;
@@ -5229,7 +5358,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (s) items = equip(items, s.uid);
     }
     syncGear();
-    audio.craft();
+    craftCue(station, "start");
+    craftCue(station, "success");
     codex.crafts++;
     checkDeeds();
     say((made?.name ?? "Item") + " crafted" + (made?.slot === "main" ? " and equipped" : ""));
@@ -5285,7 +5415,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       rpc<{ items: StackJson[] }>("vm_trade", { p_trade: id })
         .then((r) => {
           setItems(r.items);
-          audio.pickup();
+          audio.ui({ type: "coin" });
           say(`Traded for ${t.get.n} ${item(t.get.id).name}`);
           if (talk) talk = { ...talk, trades: tradeList() };
           push();
@@ -5303,7 +5433,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       return;
     }
     items = addItem(next, t.get.id, t.get.n, uid);
-    audio.pickup();
+    audio.ui({ type: "coin" });
     say(`Traded for ${t.get.n} ${item(t.get.id).name}`);
     if (talk) talk = { ...talk, trades: tradeList() };
     push();
@@ -5420,7 +5550,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       items = equip(items, id);
       if (online) rpc<{ items: StackJson[] }>("vm_equip", { p_uid: id }, false).then((r) => setItems(r.items)).catch(netError);
       syncGear();
-      audio.ui();
+      audio.ui({ type: "equip" });
     }
     push();
   }
@@ -5444,7 +5574,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     P.holding = false;
     P.blocking = false;
     syncGear();
-    audio.ui();
+    audio.ui({ type: "equip" });
     push();
   }
 
@@ -5466,8 +5596,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (!uid) return;
     const d = item(id);
     if (hotbarSelected === i && d.kind === "consumable") { useItem(uid); return; }
+    const changed = hotbarSelected !== i;
     hotbarSelected = i;
     if (d.slot !== "none") useItem(uid);
+    else if (changed) audio.ui({ type: "hotbar" });
     push();
   }
 
@@ -5931,7 +6063,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       post.setWeatherGrade(weatherKind === "rain" ? { tint: profile.weatherTint, haze: profile.haze, lift: -profile.haze * 0.02 } : {});
     } else {
       const wet = wxOpen ? wx.precip : 0;
-      weather.setWeather(requestedWeather === "snow" || CLIMATE[P.zone]?.cold ? "snow" : "rain", wet, wx.wind);
+      weather.setWeather(precipitationKind(), wet, wx.wind);
       // rain cools and flattens the grade it falls through (day or night), rather than replacing it
       if (wet > 0.05) {
         wxTint.setHex(gradeNow.tint);
@@ -6134,19 +6266,21 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       steedCallT -= dt;
       if (steedCallT <= 0) mount();
     }
-    if (riding && (P.dead || online || ZONES[P.zone].indoor)) dismount();
+    if (riding && (P.dead || !soloSession() || ZONES[P.zone].indoor)) dismount();
     // movement
     // with the view held on a foe you circle it at a walk; Shift still breaks into a run
     const sprintWant = (mag > 0.92 && !lockOn) || heldBinding("sprint");
     P.sprint = !riding && sprintWant && (!inCombat || P.stam > 5) && P.action === "none" && !P.blocking;
     // in the saddle a gallop is free on an open road; with foes about it tires you like a run
     const gallop = riding && sprintWant && (!inCombat || P.stam > 5);
+    const waterAt = (x: number, z: number) => P.zone === "over" ? world!.terrain.waterAt(x, z) : (zones.get(P.zone)?.waterAt?.(x, z) ?? 0);
+    const wetBefore = playing ? waterAt(P.x, P.z) : 0;
+    const xBefore = P.x, zBefore = P.z;
     let target = 0;
     if (playing && canMove && mag > 0.08) {
       target = riding ? rideSpeed(Math.min(1, mag), gallop) : (P.sprint ? SPEEDS.sprint : SPEEDS.walk * Math.min(1, mag * 1.25)) * speedMul * tech.speedMul(playTime);
       if (P.blocking) target = Math.min(target, 2.0);
-      const wet = P.zone === "over" ? world.terrain.waterAt(P.x, P.z) : (zones.get(P.zone)?.waterAt?.(P.x, P.z) ?? 0);
-      if (wet > 0.3) target *= 0.7;
+      if (wetBefore > 0.3) target *= 0.7;
       if (soloSession() && packLoad(items) > LOAD_LIMIT) target *= 0.76;
     }
     if (P.sprint && inCombat && target > 0) {
@@ -6215,13 +6349,25 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (!inCombat && P.regenT <= 0 && P.hp > 0 && P.hp < P.maxHp) P.hp = Math.min(P.maxHp, P.hp + 2 * fed.hpRegen * dt);
     if (playing && mode === "play") tickHunger(dt, inCombat);
     // footsteps
+    const wet = playing ? waterAt(P.x, P.z) : 0;
+    const contact = playing && waterContact(wetBefore, wet);
+    if (contact) audio.water({ type: contact });
+    if (riding) {
+      const speed = Math.hypot(P.x - xBefore, P.z - zBefore) / dt;
+      const gait = playing ? ridingGait(speed, gallop) : undefined;
+      if (gait) audio.steed({ type: "gait", gait, speed, dt, surface: surfaceAt(P.zone, P.x, P.z) });
+      else audio.steed({ type: "stop" });
+    }
     P.phase = advanceHumanGait(P.phase, sp, P.sprint, dt);
     stepGait(playerGait, sp, P.yaw, dt);
     const footfall = stepIndex(P.phase / (2 * Math.PI), P.sprint);
     if (sp > 1 && footfall !== P.lastStep) {
       P.lastStep = footfall;
       const surf = surfaceAt(P.zone, P.x, P.z);
-      audio.step(surf);
+      if (!riding) {
+        if (wet > 0.3 && !contact) audio.water({ type: "wade", intensity: wet });
+        else if (wet <= 0.3) audio.step(surf);
+      }
       if (P.sprint && !ZONES[P.zone].indoor && Math.random() < 0.5) dust.emit({ x: P.x, y: P.y + 0.1, z: P.z, vx: (Math.random() - 0.5) * 0.6, vy: 0.5, vz: (Math.random() - 0.5) * 0.6, life: 0.7, size: 0.35, grow: 0.4, color: 0x9a8a70, a: 0.35, grav: 0 });
     }
     // pose
@@ -6422,6 +6568,18 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
       lastBossSt = zb.st;
       zb.update(dt, inArena);
+      const boss = bossAudioId(zb.def.id);
+      const previous = heardBoss.get(zb);
+      if (zb.st === "dormant" || P.dead) heardBoss.delete(zb);
+      else if (boss && (previous || (zb.fighting && arena(P)))) {
+        if (!previous) audio.prepareBossAudio();
+        const state = { st: zb.st, phaseN: zb.phaseN };
+        const event = previous && bossTransition(boss, previous, state);
+        if (event && event.type !== "victory") {
+          audio.boss({ ...event, at: { pos: { x: zb.x, y: zb.y, z: zb.z } } });
+        }
+        heardBoss.set(zb, state);
+      }
       if (zb.st === "dead" && !bossFinished.has(zb.def.id) && bossDoneT < 0) {
         bossDoneT = 1.4;
         doneBoss = zb.def.id;
@@ -6522,7 +6680,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     for (const m of mobs) if (m.kind === "soldier" && m.zone === "over" && m.alive) m.die();
     reward = ["wpn_cookie_blade", "wpn_cookie_pick", "key_cookie_core"].map((id) => ({ id, name: item(id).name, desc: DESCRIPTIONS[id] ?? "" }));
     mode = "reward";
-    audio.reward();
+    const playedVictory = bossVictory("cookie");
+    bossRewardSfx = playedVictory && audio.volume.sfx > 0 && !audio.muted;
+    if (!playedVictory) audio.reward();
     push();
   }
 
@@ -6690,6 +6850,16 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           if (!localNear) m.rig.group.visible = false;
           else if (m.bodyShown) m.rig.group.visible = true;
           m.update(dt);
+          if (localNear && isElite(m.kind)) {
+            const encounter = engagedElites.get(m);
+            const type = eliteTransition(encounter !== undefined, m.state);
+            if (type) {
+              const serial = encounter ?? ++eliteEncounter;
+              if (type === "engage") engagedElites.set(m, serial);
+              audio.elite({ elite: m.kind, type, at: { pos: { x: m.x, y: m.y, z: m.z }, eventId: `elite:${serial}:${type}` } });
+            }
+            if (m.state === "idle" || m.state === "dead") engagedElites.delete(m);
+          }
           if (!coach.done && m.state === "tell" && m.atk && Math.hypot(m.x - P.x, m.z - P.z) < m.atk.size + 1.5) coachNote("tell");
           const key = mobKey.get(m);
           if (m.alive && key) reloadedTimers.delete(key);
@@ -6735,6 +6905,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           }
           region = reg;
           const shown = placeShown.get(reg);
+          if (shown === undefined) audio.questStinger({ type: "discovery", placeId: `region:${reg}` });
           if (shown === undefined || performance.now() - shown > PLACE_AGAIN_MS) {
             [placeName, placeSub] = regionTitle(reg);
             placeAt = performance.now();
@@ -6777,10 +6948,18 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         box: !flags.cookie && (P.zone === "castle" || P.zone === "over") ? (P.zone === "castle" ? (P.z > DUN.galleryZ1 - 10 ? 0.9 : 0.25) : Math.max(0, 1 - Math.hypot(P.x - 0, P.z - 170) / 40) * 0.5) : 0,
         boxRate: cookie ? cookie.boxRate : 1,
         indoor: ZONES[P.zone].indoor && !(P.zone === "castle" && P.z >= DUN.galleryZ1 + 4),
-        sky: requestedWeather === "zone" ? undefined : { rain: wx.precip, wind: wx.wind },
+        weather: requestedWeather === "zone" ? undefined : worldWeatherAudio(precipitationKind(), wx.precip, wx.wind),
         ...(music = musicNow()),
-        scene: { mode, zone: P.zone, region: region ?? "", indoor: ZONES[P.zone].indoor, boss: music.boss ?? musicIntroBoss() }, // AUD
+        scene: {
+          mode, zone: P.zone, region: region ?? "", indoor: ZONES[P.zone].indoor, boss: music.boss ?? musicIntroBoss(),
+          night: hour >= 20.5 || hour < 5.5, building: building && P.zone === "over",
+          bossRewardSfx: mode === "reward" && bossRewardSfx,
+        },
       });
+      updatePortalAmbience();
+      const low = lowHealthCue(healthCueLatched, P.hp / P.maxHp);
+      if (low && !healthCueLatched && mode === "play" && !P.dead) audio.combat({ type: "low-health" });
+      if (!low || mode === "play") healthCueLatched = low;
       if (nowPlaying() !== playingWas) {
         playingWas = nowPlaying();
         push();
@@ -7074,11 +7253,15 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         if (mode === "play") openBag();
         else if (mode === "bag") {
           mode = "play";
+          audio.ui({ type: "bag-close" });
           push();
         }
         return;
       case "close":
-        if (mode === "bag" || mode === "pause" || mode === "shop" || mode === "journal" || mode === "map") mode = "play";
+        if (mode === "bag" || mode === "pause" || mode === "shop" || mode === "journal" || mode === "map") {
+          audio.ui({ type: mode === "bag" ? "bag-close" : "close" });
+          mode = "play";
+        }
         else if (mode === "talk") {
           talkQueue = [];
           advanceTalk();
@@ -7088,12 +7271,15 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       case "pause":
         if (mode === "play") {
           mode = "pause";
-          audio.ui();
+          audio.ui({ type: "open" });
           push();
         }
         return;
       case "resume":
-        if (mode === "pause") mode = "play";
+        if (mode === "pause") {
+          mode = "play";
+          audio.ui({ type: "close" });
+        }
         push();
         return;
       case "wake":
@@ -7286,14 +7472,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
   }
 
-  function netError(e: unknown) {
+  function netError(e: unknown, station?: CraftAudioEvent["station"]) {
     const msg = String((e as Error)?.message ?? e);
     if (/Failed to fetch|NetworkError|not running|did not answer|Load failed/i.test(msg)) say("The realm is not answering. Your last change may not have saved.");
     else if (msg === "materials") say("Missing materials.");
     else if (msg === "station") say("Stand at the bench or the forge for that.");
     else if (msg.length < 90) say(msg);
     else say("The realm refused that.");
-    audio.deny();
+    craftCue(station, "fail");
   }
 
   /** The server's inventory replaces ours. */
@@ -7313,13 +7499,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     return n > 0 && healFull("cons_bandage", n);
   }
   /** Before paying for something: true (and says so) when it is a healing item that will not fit. */
-  function healFull(def: string, n: number, spend: readonly { id: string; n: number }[] = []) {
+  function healFull(def: string, n: number, spend: readonly { id: string; n: number }[] = [], station?: CraftAudioEvent["station"]) {
     // what is handed over first makes room: a draught brewed from a draught fits
     let after: Stack[] = items;
     for (const g of spend) after = consume(after, g.id, g.n) ?? after;
     if (roomFor(after, def) >= n) return false;
     say(HEAL_FULL + ".");
-    audio.deny();
+    craftCue(station, "fail");
     return true;
   }
   function lootDrops(drops: { item: string; n: number }[]) {
@@ -7335,6 +7521,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       .then((r) => {
         setItems(r.items);
         lootDrops(r.drops);
+        if (r.drops.length) audio.ui({ type: r.drops.every((d) => d.item === "coin_crown") ? "coin" : "loot" });
         healLeft(r.full);
       })
       .catch(netError);
@@ -7359,7 +7546,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       weightX = 9;
     } else if (f === "nursery" && !flags.nursery) {
       flags.nursery = true;
-      audio.thud();
+      if (P.zone === "castle" && dun) audio.interact({ object: "door", type: "open", at: fixtureAt(dun.anchors.nurseryDoor) });
     } else if (f === "gate" && !flags.gate && !gateOpening) startGate(false);
     else if (f === "cookie" && !flags.cookie) {
       flags.cookie = true;
@@ -7438,13 +7625,15 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (!online) {
       const stacks = roll(m.cfg.loot, rng);
       if (stacks.length) loot(stacks.map((x) => [x.id, x.n]));
-      audio.gather("mat_fibre");
+      if (how === "dress") audio.gather({ type: "skin", at: { pos: m } });
       done(stacks, false);
       return;
     }
-    if (how === "dress") audio.gather("mat_fibre");
     claimLoot(key, m)
-      .then((r) => done(r.dup ? [] : r.drops.map((d) => ({ id: d.item, n: d.n })), r.dup))
+      .then((r) => {
+        if (!r.dup && how === "dress") audio.gather({ type: "skin", at: { pos: m } });
+        done(r.dup ? [] : r.drops.map((d) => ({ id: d.item, n: d.n })), r.dup);
+      })
       .catch((e) => {
         carcasses.settle(key, false);
         // a spoil claim from too far away is simply lost; a knelt-for harvest says why it failed
@@ -7487,6 +7676,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (r.dup) return;
     if (r.shared) questHint();
     lootDrops(r.drops);
+    if (r.drops.length) audio.ui({ type: r.drops.every((d) => d.item === "coin_crown") ? "coin" : "loot" });
     healLeft(r.full);
     const kind = m?.kind ?? MOB_SPAWNS.find((x) => x[0] === key)?.[1];
     if (kind) killCounts[kind] = (killCounts[kind] ?? 0) + 1;
@@ -7538,6 +7728,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const def = BOSSES[id];
     if (!def || bossFinished.has(id)) return;
     bossFinished.add(id);
+    const playedVictory = bossVictory(id);
+    const victorySfx = playedVictory && audio.volume.sfx > 0 && !audio.muted;
     noteKill("boss_" + id);
     syncRack();
     worldFlags[def.flag] = true;
@@ -7566,10 +7758,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         }
         reward = def.rewards.map(([rid]) => ({ id: rid, name: item(rid).name, desc: DESCRIPTIONS[rid] ?? "" }));
         rewardBoss = id;
+        bossRewardSfx = victorySfx;
         // a talk is never cut short: its end may take a quest (talkTo), so the prize waits for it
         if (mode === "play" || (MENU_MODES.includes(mode) && mode !== "talk")) mode = "reward";
         else rewardWaiting = true;
-        audio.reward();
+        if (!playedVictory) audio.reward();
       } else say(prize ? `${def.name} falls again in this world.` : `${def.name} is defeated.`);
     } catch (e) {
       netError(e);
@@ -7738,8 +7931,17 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           // nodes are overworld, so a player in a dungeon does not hear them through the walls.
           if (from !== me && !again && P.zone === "over") {
             const key = "node:" + from + ":" + id + ":" + num(ev.l);
-            audio.gather(n.item, nodeAt(n, key));
-            if (num(ev.l) <= 0) audio.spent(n.item, nodeAt(n, key + ":spent"));
+            const material = terrainMaterial(n.kind);
+            if (material) {
+              audio.terrain({ type: "impact", material, tier: 0, item: n.item, at: nodeAt(n, key) });
+              if (num(ev.l) <= 0) audio.terrain({ type: "rubble", at: nodeAt(n, key + ":spent") });
+            } else {
+              if (herbNode(n.kind)) audio.gather({ type: "herb-pick", at: nodeAt(n, key) });
+              else {
+                audio.gather(n.item, nodeAt(n, key));
+                if (num(ev.l) <= 0) audio.spent(n.item, nodeAt(n, key + ":spent"));
+              }
+            }
           }
         }
         return;
@@ -7954,7 +8156,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (codex.f.includes(id)) return;
     codex.f.push(id);
     saveCodex(codexId, codex);
-    if (RUMOURS[id]) showBanner("HIDDEN PLACE FOUND", RUMOURS[id].name);
+    if (RUMOURS[id]) {
+      showBanner("HIDDEN PLACE FOUND", RUMOURS[id].name);
+      audio.ui({ type: "codex-discovery" });
+    }
   }
   function checkMarks(fallen: number, quiet = false) {
     const x = { c: markCodex(), deaths: fallen };
@@ -8036,6 +8241,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     push();
   }
   /** A few times a second: deeds waiting to be announced, and hints for what is in front of the player. */
+  let healthCueLatched = false;
+
   function codexTick(dt: number) {
     if (mode !== "play") return;
     if (tip && performance.now() - tip.at > 9000) tip = null;
@@ -8051,7 +8258,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     } else if (markQueue.length && deedT <= 0 && (!banner || performance.now() - banner.at > 4000)) {
       const [name, boon] = markQueue.shift()!;
       showBanner("THE MARCH MARKS YOU", `${name} · ${boon}`);
-      audio.quest();
+      audio.ui({ type: "mark-earned" });
       deedT = 5.5;
     } else if (techQueue.length && deedT <= 0 && (!banner || performance.now() - banner.at > 4000)) {
       const id = techQueue.shift()!;
@@ -8080,7 +8287,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       else if (d < 9) showTip(codex.t.includes("fight") && P.shield ? "block" : "fight");
     }
     if (seen) saveCodex(codexId, codex);
-    if (P.hp / P.maxHp < 0.35 && !P.dead) showTip("hurt");
+    if (P.hp / P.maxHp < LOW_HEALTH && !P.dead) showTip("hurt");
     if (stationNear !== "hand") showTip("station");
     for (const sh of SHRINES) if (sh.zone === P.zone && Math.hypot(toWorld(sh.zone, sh.x, sh.z).x - P.x, sh.z - P.z) < 7) showTip("shrine");
     if (level >= 2) showTip("level");
@@ -8248,13 +8455,19 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (P.maxMana > 0) P.maxMana = st.mana;
     applyTalents();
     if (level !== before) checkTechniques({ c: markCodex(), deaths }, !announce);
-    if (p.quests) quests = p.quests;
+    if (p.quests) {
+      if (announce) for (const [id, next] of Object.entries(p.quests)) {
+        const beat = questAudioTransition(id, quests[id], next);
+        if (beat) audio.questStinger(beat);
+      }
+      quests = p.quests;
+    }
     if (p.kill_counts) Object.assign(killCounts, p.kill_counts);
     if (announce && level > before) {
       P.hp = P.maxHp;
       P.stam = P.maxStam;
       sparks.burst(40, P.x, P.y + 1.2, P.z, 3, 0xffd86a, 1.2, 0.22, { up: 3, grav: -0.5 });
-      audio.reward();
+      audio.ui({ type: "level-up" });
       showBanner("Level " + level, `Health ${P.maxHp} · Stamina ${P.maxStam}` + (talentFree(level, talents) > 0 ? " · A talent point to spend in the journal" : ""));
     }
     push();
@@ -8289,11 +8502,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           if (!def?.shared || !questOpen(def, questContent())) continue;
           const old = was[id];
           if (!old) {
-            audio.quest();
+            if (!questAudioTransition(id, old, st)) audio.ui({ type: "quest-accept" });
             say("Party mission: " + (def.steps[st.s]?.text ?? def.name));
           } else if (st.done && !old.done) {
             paid = true;
-            audio.reward();
+            if (!questAudioTransition(id, old, st)) audio.ui({ type: "quest-complete" });
             showBanner(def.name, "Party mission complete");
           } else if (st.s > old.s) {
             say(def.steps[st.s]?.text ?? def.name);
@@ -8359,18 +8572,20 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function questResult(id: string, op: "start" | "step", r: QuestJson) {
     const q = QUEST_BY_ID[id];
     const wasDone = !!quests[id]?.done;
+    const beat = questAudioTransition(id, quests[id], r.quests?.[id]);
     quests = r.quests ?? quests;
     if (r.items) setItems(r.items);
     applyProgress({ xp: r.xp, level: r.level });
     if (!q) return;
+    if (beat) audio.questStinger(beat);
     if (op === "start") {
-      audio.quest();
+      if (!beat) audio.ui({ type: "quest-accept" });
       const on = carriesOn(q, giverAt(q.giver)?.zone ?? null);
       say((q.main ? "" : "New quest: ") + (on !== null ? q.name : (q.steps[0]?.text ?? q.name)));
       return;
     }
     if (r.done && !wasDone) {
-      audio.reward();
+      if (!beat) audio.ui({ type: "quest-complete" });
       const gifts = [q.rewards.xp ? q.rewards.xp + " XP" : "", q.rewards.crowns ? q.rewards.crowns + " crowns" : "", ...q.rewards.items.map(([it, n]) => (n > 1 ? n + " " : "") + item(it).name)].filter(Boolean).join(" · ");
       if (id === "q_gate") showBanner("KINGDOM UNLOCKED", "Harrenvale opens its gates: smiths, armourers, a tavern, the Castellan's work.");
       else showBanner(q.name, "Quest complete · " + gifts);
@@ -8389,7 +8604,6 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
     const next = q.steps[r.step];
     if (next) {
-      audio.quest();
       say(next.text);
     }
   }
@@ -8421,7 +8635,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     talk = null;
     talkQueue = [];
     mode = "shop";
-    audio.ui();
+    audio.ui({ type: "open" });
     // the server checks the counter from the saved position
     void heartbeat();
     push();
@@ -8432,7 +8646,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     rpc<{ items: StackJson[]; crowns: number }>("vm_buy", { p_shop: shopId, p_item: itemId, p_n: n })
       .then((r) => {
         setItems(r.items);
-        audio.pickup();
+        audio.ui({ type: "buy" });
         say(`Bought ${n > 1 ? n + " " : ""}${item(itemId).name}`);
       })
       .catch(netError);
@@ -8444,7 +8658,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     rpc<{ items: StackJson[]; crowns: number }>("vm_sell", { p_shop: shopId, p_uid: uid, p_n: n })
       .then((r) => {
         setItems(r.items);
-        audio.pickup();
+        audio.ui({ type: "sell" });
         if (s) say(`Sold ${n > 1 ? n + " " : ""}${item(s.def).name}`);
       })
       .catch(netError);
@@ -8533,6 +8747,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     piecesNear: (kind, radius) => P.zone === "over" ? piecesNear(homestead, kind, P, radius) : [],
     build,
     hotbarSelect,
+    hotbarHover: () => { if (mode === "play" && !chestKey && !building) audio.ui({ type: "hover" }); },
     hotbarCycle,
     hotbarAssign,
     hotbarClear,
@@ -8655,7 +8870,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       items = equip(items, id);
       if (online) rpc<{ items: StackJson[] }>("vm_equip", { p_uid: id }, false).then((r) => setItems(r.items)).catch(netError);
       syncGear();
-      audio.ui();
+      audio.ui({ type: "equip" });
       push();
     },
     use: useItem,
@@ -8747,7 +8962,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     journal() {
       if (mode === "play" || mode === "pause") {
         mode = "journal";
-        audio.ui();
+        audio.ui({ type: "open" });
         push();
       }
     },
@@ -9195,6 +9410,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     theme: () => audio.theme,
     music: () => audio.soundtrackState, // AUD
     sfx: () => audio.samplesState, // AUD recorded effects
+    terrainAudio: () => audio.terrainState,
     zoneMobs: (z: ZoneId) => mobs.filter((m) => m.zone === z).map((m) => ({ key: mobKey.get(m) ?? m.key, k: m.kind, x: m.x, z: m.z, hp: m.hp, alive: m.alive, st: m.state })),
     // WILDLIFE-01: wild animals in a land, their calm-side state and whether a carcass waits to be dressed
     wild: (z: ZoneId = P.zone) => mobs.filter((m) => m.wild && m.zone === z).map((m) => ({

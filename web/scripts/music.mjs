@@ -1,5 +1,5 @@
 // AUD: the recorded soundtrack in a real page. Music waits for a gesture, one piece sounds at a time,
-// it is not restarted by a zone change, the bag, death and waking, or the way back to the title,
+// it is not restarted by a zone change or the bag; death plays one stinger before waking,
 // and the sound settings survive a reload.
 //   node scripts/music.mjs [--url http://127.0.0.1:4173/] [--out dir]
 // HEADLESS: this proves state and flow in software-rendered Chromium. Nobody hears anything here.
@@ -58,11 +58,10 @@ try {
 
   // a real click on the page (not on a button): the first gesture
   await page.mouse.click(8, 8);
-  const started = await until(() => { const m = window.__veyr.music(); return !!m && m.decks.some((d) => !d.paused && d.time > 0.5); });
+  const started = await until(() => window.__veyr.music()?.unlocked && window.__veyr.theme() === "title");
   const m1 = await music();
-  check(started && m1.cue === "menu" && m1.track === "veyrmarch_chronicle", `the menu music starts after the gesture (cue ${m1?.cue}, track ${m1?.track})`);
-  check(requested.length > 0 && requested.every((p) => p.includes("veyrmarch-chronicle")), `only the piece that plays is fetched (${[...new Set(requested)].join(", ")})`);
-  await steady("title");
+  check(started && m1.synth && m1.track === null, `the synthesized title theme starts after the gesture (cue ${m1?.cue}, track ${m1?.track})`);
+  check(requested.length === 0, `no recorded music is fetched in the menu (${[...new Set(requested)].join(", ")})`);
   await shot("title");
 
   // into the world without a reload
@@ -75,6 +74,7 @@ try {
   }
   check(await inPlay(), "reaches the world");
   await h.settle(4);
+  await V("setHour", 12);
   // a new character wakes to a fight, which has its own music (scripts/music-fight.mjs); the rest of this run is away from any foe
   await V("god", true);
   {
@@ -87,11 +87,11 @@ try {
     await V("teleport", calm.x, calm.z, p0.zone);
   }
   await until(() => { const m = window.__veyr.music(); return m.cue === "world" && m.decks.filter((d) => !d.paused).length === 1; }, null, 60000);
-  // the menu piece is taken up again after the fight: from here on nothing may start
+  // the exploration piece starts after the opening fight
   starts = total(await music());
   last = null;
   const mw = await steady("title to world");
-  check(mw.cue === "world", `the world cue has the scene (${mw.cue})`);
+  check(mw.cue === "world" && mw.track === "exploration_day", `the world cue has the scene (${mw.cue}, ${mw.track})`);
 
   await h.view("kingdom", 0, 20);
   check((await V("state")).zone === "kingdom", "moved to another zone");
@@ -116,10 +116,15 @@ try {
   const blow = await V("takeBlow", 99999, "test");
   await until(() => window.__veyr.state().mode === "dead");
   check(blow.dead && (await mode()) === "dead", "the player dies");
-  await steady("death");
+  const defeated = await until(() => window.__veyr.music()?.decks.some((d) => d.id === "defeat_death" && !d.paused && d.time > 0.3));
+  check(defeated, `death plays the recorded defeat stinger (${JSON.stringify(await music())})`);
+  const deathEnded = await until(() => window.__veyr.music()?.cue === "defeat" && window.__veyr.music()?.track === null);
+  check(deathEnded && (await music()).starts.defeat_death === 1, "the stinger ends without restarting on the death screen");
   await V("press", "wake");
   await until(() => window.__veyr.state().mode === "play");
   check((await mode()) === "play", "the player wakes");
+  await until(() => window.__veyr.music()?.track === "exploration_day" && window.__veyr.music().decks.filter((d) => !d.paused).length === 1);
+  starts += 2; // one stinger and one resume
   await steady("respawn");
   await shot("world");
 
@@ -132,25 +137,28 @@ try {
   await until(() => window.__veyr.music().decks.some((d) => !d.paused));
   starts += 1; // taken up again, once
   const mo = await steady("out of the dungeon");
-  check(sounding(mo)[0]?.time >= (md.decks[0]?.time ?? Infinity) - 0.5, "it resumes from where it was paused, not from the start");
+  check(sounding(mo)[0]?.time >= (md.decks.find((d) => d.id === "exploration_day")?.time ?? Infinity) - 0.5, "it resumes from where it was paused, not from the start");
 
   await V("press", "pause");
   await h.settle(2);
+  await page.locator('[aria-label="Music"] button').last().evaluate((button) => button.click());
+  const muted = await until(() => { const m = window.__veyr.music(); return m.track === null && m.decks.every((d) => d.paused); });
+  check(muted, "music off parks the currently playing exploration piece");
+  await page.locator('[aria-label="Music"] button').first().evaluate((button) => button.click());
   await V("press", "title");
   await until(() => window.__veyr.state().mode === "title");
   // the cue changes after the 1.5 s settle, counted in frames that software rendering makes slow
-  await until(() => window.__veyr.music().cue === "menu", null, 60000);
-  const mt = await steady("return to title");
-  check(mt.cue === "menu", `the menu cue has the scene again (${mt.cue})`);
+  const title = await until(() => window.__veyr.theme() === "title" && window.__veyr.music().decks.every((d) => d.paused), null, 60000);
+  check(title && (await music()).synth, "returning to title parks recorded music and restores the title theme");
   const files = [...new Set(requested)];
-  check(files.length <= 2 && files.every((f) => /veyrmarch-chronicle|war-of-the-veyrmarch/.test(f)), `only the menu and world piece and the opening fight's piece are fetched in the whole run (${files.join(", ")})`);
+  check(files.length <= 3 && files.every((f) => /q04-(exploration-day|combat-start|defeat-death)/.test(f)), `only selected tracks are fetched in the whole run (${files.join(", ")})`);
 
   // preferences: set through the settings panel, reload, read back
   await page.reload();
   await page.waitForSelector(".vm-title");
   await until(() => window.__veyr?.state?.().mode === "title");
   await page.mouse.click(8, 8);
-  check(await until(() => !!window.__veyr.music()?.decks.some((d) => !d.paused && d.time > 0.5)), "after a reload the menu music starts again with a gesture");
+  check(await until(() => window.__veyr.theme() === "title"), "after reload the synthesized title theme starts again with a gesture");
   await h.click("^Settings$");
   await page.waitForSelector(".vm-vol input");
   await page.evaluate(() => {
@@ -162,7 +170,7 @@ try {
   });
   await until(() => { const m = window.__veyr.music(); return m.track === null && m.decks.every((d) => d.paused); }, null, 60000);
   const quiet = await music();
-  check(sounding(quiet).length === 0 && quiet.track === null, `music off parks the piece (${quiet.track})`);
+  check(sounding(quiet).length === 0 && quiet.track === null, `music remains off in Settings (${quiet.track})`);
   const read = () => page.evaluate(() => ({
     keys: ["veyrmarch.muted", "veyrmarch.muted.music", "veyrmarch.vol.music", "veyrmarch.vol.sfx"].map((k) => localStorage.getItem(k)),
     ui: ["music", "sfx"].map((k) => document.querySelector(`.vm-vol input[data-vol=${k}]`)?.value).concat(document.querySelector('[aria-label="Music"] button:last-child')?.getAttribute("aria-pressed")),

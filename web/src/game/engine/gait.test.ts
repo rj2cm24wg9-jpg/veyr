@@ -66,3 +66,10 @@ test("gaitPick matches walking and running speed, with the requested clamps", ()
   const walkV = 1.4;
   assert.deepEqual(gaitPick(0.7, walkV, undefined), { clip: "walk", rate: 0.7 / walkV });
 });
+
+test("gaitPick with a NaN speed falls back to the slowest walk rate, never NaN", () => {
+  const pick = gaitPick(Number.NaN, 1.4, 4);
+  assert.equal(pick.clip, "walk");
+  assert.equal(pick.rate, 0.4);
+  assert.ok(Number.isFinite(gaitPick(Number.POSITIVE_INFINITY, 1.4, 4).rate));
+});

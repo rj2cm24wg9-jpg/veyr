@@ -83,3 +83,19 @@ test("developer segment is a named group like every other segment", () => {
   );
   assert.ok(!app.includes('<div className="vm-seg">'), "a bare vm-seg remains");
 });
+
+test("music on/off row is not a label wrapping its buttons", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  // The Music row was a <label> around the On/Off segment, unlike the
+  // volume rows beside it whose labels wrap range inputs. A button is a
+  // labelable element, so clicking the "Music" text activated the first
+  // button (On) — the row must be a plain div like its styling expects.
+  assert.ok(
+    !/<label className="vm-vol">\s*<span>Music<\/span>/.test(app),
+    "music row is still a label wrapping buttons",
+  );
+  assert.ok(
+    /<div className="vm-vol">\s*<span>Music<\/span>/.test(app),
+    "music row is not a plain div",
+  );
+});

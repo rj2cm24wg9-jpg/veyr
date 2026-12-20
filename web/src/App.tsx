@@ -1325,8 +1325,9 @@ function TravelMap({ api, hud }: { api: GameApi; hud: Hud }) {
 }
 
 function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
-  const live = hud.journal.filter((j) => !j.done);
-  const done = hud.journal.filter((j) => j.done);
+  const entries = hud.journal;
+  const live = entries.filter((j) => !j.done);
+  const done = entries.filter((j) => j.done);
   const [tab, setTab] = useState<"quests" | "marks" | "places" | "beasts" | "deeds" | "talents" | "disciplines" | "bounties">(() => {
     const hint = journalTabHint.current;
     journalTabHint.current = null;
@@ -1343,6 +1344,7 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
   const beasts = codex?.beasts ?? [];
   const places = codex?.places ?? [];
   const deeds = codex?.deeds ?? [];
+  const card = codex?.card;
   const marksRanks = marks.reduce((n, m) => n + m.rank, 0);
   const placesFound = places.filter((p) => p.found).length;
   const beastsSlain = beasts.filter((b) => b.kills > 0).length;
@@ -1476,12 +1478,12 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
         {tab === "marks" && (
           <div className="vm-journal vm-scroll">
             <p className="vm-sub">The March has no classes. What you do, often enough, leaves a mark.</p>
-            {codex?.card && (
+            {card && (
               <div className="vm-card">
                 <b>{hud.name}</b>
-                <em>{codex.card.title}</em>
+                <em>{card.title}</em>
                 <div className="vm-card-grid">
-                  {codex.card.lines.map(([k, v]) => (
+                  {card.lines.map(([k, v]) => (
                     <span key={k}>
                       <small>{k}</small>
                       {v}

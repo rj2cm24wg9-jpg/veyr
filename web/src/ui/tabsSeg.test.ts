@@ -130,3 +130,17 @@ test("journal resolves codex and free-point counts once", () => {
     assert.equal(journal.split(field).length - 1, 0, `${field} still walked in Journal`);
   }
 });
+
+// Journal filtered hud.journal twice from separate walks (live/done)
+// and walked codex.card three times in the marks tab (gate, title,
+// lines) while every other codex section was resolved up top.
+test("journal resolves entries and card once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const journal = src.slice(src.indexOf("function Journal"), src.indexOf("function Talk"));
+  assert.ok(journal.includes("const entries = hud.journal;"), "journal entries not resolved once");
+  assert.equal(journal.split("hud.journal").length - 1, 1, "hud.journal still walked in Journal");
+  assert.ok(journal.includes("const card = codex?.card;"), "journal card not resolved once");
+  assert.equal(journal.split("codex?.card").length - 1, 1, "codex.card still walked in Journal");
+  assert.ok(journal.includes("{card && ("), "card gate does not read the shared const");
+  assert.ok(journal.includes("<em>{card.title}</em>"), "card title does not read the shared const");
+});

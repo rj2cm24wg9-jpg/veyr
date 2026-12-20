@@ -38,3 +38,12 @@ test("creator hair style labels derive from HAIR_STYLES in look.ts", () => {
   assert.ok(app.includes("HAIR_STYLES"), "App does not derive hair styles from look.ts");
   assert.ok(!/const STYLES = \["Tied"/.test(app), "App still hard-codes hair style labels");
 });
+
+test("creator default look is single-sourced as DEFAULT_LOOK", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  // The default look literal was copied into the creator useState beside
+  // DEFAULT_LOOK; retuning the default would leave the two disagreeing.
+  assert.equal(app.split("{ body: 1, skin: 1, hair: 0, hairColor: 1, coat: 0, beard: 0 }").length - 1, 1,
+    "default look literal copied more than once in App");
+  assert.ok(app.includes("useState<Look>({ ...DEFAULT_LOOK })"), "creator does not start from DEFAULT_LOOK");
+});

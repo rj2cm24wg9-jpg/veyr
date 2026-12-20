@@ -414,7 +414,7 @@ function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "No class
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [localErr, setLocalErr] = useState("");
-  const [look, setLook] = useState<Look>({ body: 1, skin: 1, hair: 0, hairColor: 1, coat: 0, beard: 0 });
+  const [look, setLook] = useState<Look>({ ...DEFAULT_LOOK });
   const set = (p: Partial<Look>) => {
     const next = { ...look, ...p };
     setLook(next);

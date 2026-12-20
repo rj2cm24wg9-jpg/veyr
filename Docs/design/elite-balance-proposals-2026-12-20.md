@@ -102,3 +102,45 @@ Two flags:
    borderline for the same reason; 1.2s parity is safer.
    Damage itself is in band: 22–25 against Finlay pressure 26 and Grave
    King 30, with ink unblockable but fully avoidable via walkways.
+
+## Slice 4 — Mid-game boss ladder spacing, slots 6–11
+
+Anchors are shipped and fixed: slot 5 Boe 720 HP (scale 0.60, pressure 18,
+dmg x1.25, pace 0.85, 900 XP / 200 crowns) and slot 11 Finlay 1500 HP
+(scale 0.65, pressure 26, dmg x1.25, pace 0.80, 2500 XP / 600 crowns).
+Five unshipped bosses must fill a 2.08x HP gap. Even geometric spacing is
++13% HP per boss — gentler than every shipped step (Cookie->Bram +58%,
+Bram->Boe +20%, Finlay->Grave King +73%), which fits a long mid-game where
+player power also grows between bosses.
+
+Proposed ladder (solo HP / party scale / pressure dmg / pace / XP / crowns):
+
+| Slot | HP | Scale | Pressure | Pace | XP | Crowns |
+|------|----|-------|----------|------|----|--------|
+| 5 Boe (shipped) | 720 | 0.60 | 18 | 0.85 | 900 | 200 |
+| 6 | 815 | 0.60 | 19 | 0.84 | 1050 | 240 |
+| 7 | 920 | 0.60 | 21 | 0.83 | 1250 | 290 |
+| 8 | 1040 | 0.615 | 22 | 0.82 | 1500 | 345 |
+| 9 | 1175 | 0.625 | 23 | 0.815 | 1800 | 415 |
+| 10 | 1330 | 0.64 | 25 | 0.805 | 2100 | 500 |
+| 11 Finlay (shipped) | 1500 | 0.65 | 26 | 0.80 | 2500 | 600 |
+
+Notes:
+- Own-blow damage multiplier stays x1.25 across the whole span (Boe and
+  Finlay already share it); difficulty growth comes from HP, pressure
+  damage (+1–2 per slot) and pace, not a hidden multiplier climb.
+- Pressure tells stay 1.35s -> 1.3s across slots 6–10, never below the
+  1.2s PRESS_MIN_TELL floor; pressure cadence 8.5–10s as shipped.
+- Party scale rises in small steps so 4-fighter pools grow smoothly:
+  2016 (Boe) -> ~2280 -> ~2580 -> ~2960 -> ~3380 -> ~3880 -> 4425 (Finlay).
+
+Conflict with current drafts: slot #7 ~1300, Keeper #8 1340 and Widow
+~1380 sit 40%/29%/17% above this ladder. Kept as-is they force an +81%
+jump from Boe to slot 7 (with slot 6 squeezed underneath), then a +3%
+plateau, and slot 10 would need ~1440, leaving Finlay a +4% step. Either
+(a) adopt the geometric ladder and retune those three drafts down before
+they merge, or (b) explicitly accept a front-loaded mid-game where slots
+7–10 are mechanics-led and Finlay's step is mostly his kit. Recommendation
+is (a): Charlie's order says bosses get harder one after another, and HP
+is the one difficulty lever every player feels. No shipped number changes
+either way; identities and slot assignment remain Charlie's.

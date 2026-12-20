@@ -350,6 +350,14 @@ test("victory and defeat override a boss immediately and do not repeat in the sa
   assert.equal(tape.plays("victory_stinger"), 2);
 });
 
+test("boss reward effects take precedence over the soundtrack victory fanfare", () => {
+  const { tape, run, d } = rig();
+  d.unlock();
+  const reward = scene({ mode: "reward", bossRewardSfx: true });
+  assert.notEqual(run(reward, 0).track, "victory_stinger");
+  assert.equal(tape.plays("victory_stinger"), 0);
+});
+
 test("Q04 catalogue has a credited and licensed entry with both encodings for each new recording", async () => {
   const { readFileSync } = await import("node:fs");
   const lock = JSON.parse(readFileSync(new URL("../../../tools/audio02/cc0-music.lock.json", import.meta.url), "utf8"));

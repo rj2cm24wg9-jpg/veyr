@@ -156,6 +156,7 @@ export type Scene = {
   combat: number;
   night?: boolean;
   building?: boolean;
+  bossRewardSfx?: boolean;
 };
 
 /** Every field given must match; a list matches any of its members. */
@@ -170,6 +171,7 @@ export type CueWhen = {
   combatMin?: number;
   night?: boolean;
   building?: boolean;
+  bossRewardSfx?: boolean;
 };
 
 export type CueDef<T extends string = string> = {
@@ -191,7 +193,7 @@ export const WORLD_MODES = ["play", "bag", "talk", "dead", "reward", "pause", "s
 /** First match wins, so put the narrow cues (a boss, a region, combat) above the broad ones. */
 export const CUES: CueDef<TrackId>[] = [
   { id: "defeat", when: { modes: ["dead"] }, playlist: ["defeat_death"], gapSec: 0, oneShot: true },
-  { id: "victory", when: { modes: ["reward", "end"] }, playlist: ["victory_stinger"], gapSec: 0, oneShot: true },
+  { id: "victory", when: { modes: ["reward", "end"], bossRewardSfx: false }, playlist: ["victory_stinger"], gapSec: 0, oneShot: true },
   { id: "grave_king", when: { modes: WORLD_MODES, boss: ["grave_king"] }, playlist: ["boss_grave_king"], gapSec: 0 },
   { id: "boss", when: { modes: WORLD_MODES, boss: true }, playlist: ["boss_start", "cc0_sinister_boss_appears"], gapSec: 0 },
   { id: "combat", when: { modes: WORLD_MODES, boss: false, combatMin: 0.5 }, playlist: ["combat_start", "cc0_battle_theme_a", "cc0_battle_theme_b"], gapSec: 0, holdSec: 8 },
@@ -213,6 +215,7 @@ export function cueMatches(w: CueWhen, s: Scene): boolean {
   if (w.combatMin !== undefined && s.combat < w.combatMin) return false;
   if (w.night !== undefined && w.night !== s.night) return false;
   if (w.building !== undefined && w.building !== s.building) return false;
+  if (w.bossRewardSfx !== undefined && w.bossRewardSfx !== !!s.bossRewardSfx) return false;
   return true;
 }
 

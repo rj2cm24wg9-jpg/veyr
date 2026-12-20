@@ -670,6 +670,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   /** per boss: this character has never been paid for it, so its fall shows the reward screen */
   const rewardDue: Record<string, boolean> = {};
   let rewardBoss = "cookie";
+  let bossRewardSfx = false;
   let doneBoss = "";
   let bossLine: Hud["bossLine"] = null;
   /** hazards under the local player (Finlay's rite): judged by this client */
@@ -4591,7 +4592,6 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const fb = hitFeedback(ev, { crit, open });
       if (fb.burst) {
         sparks.burst(fb.burst[0], x, P.y + 1.3, z, 6, fb.burst[1], 0.4, 0.2, { up: 2, grav: 5 });
-        if (crit && !weapon) audio.crit();
         shake = Math.max(shake, 0.18);
       }
       if (hits === 0) hitChain++;
@@ -4661,6 +4661,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (impactGate.take(last)) {
         if (lastImpact) audio.combat(lastImpact);
         else if (weapon && contact) audio.weaponHit({ weapon, type: contact.crit ? "crit" : "hit", heavy, surface: contact.surface, at: { pos: contact.pos } });
+        else if (swingCrit) audio.crit();
         else audio.hit(heavy);
         const fb = hitFeedback(last);
         hitStop = clampHitStop(fb.hitStop);
@@ -6677,7 +6678,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     for (const m of mobs) if (m.kind === "soldier" && m.zone === "over" && m.alive) m.die();
     reward = ["wpn_cookie_blade", "wpn_cookie_pick", "key_cookie_core"].map((id) => ({ id, name: item(id).name, desc: DESCRIPTIONS[id] ?? "" }));
     mode = "reward";
-    if (!bossVictory("cookie")) audio.reward();
+    const playedVictory = bossVictory("cookie");
+    bossRewardSfx = playedVictory && audio.volume.sfx > 0 && !audio.muted;
+    if (!playedVictory) audio.reward();
     push();
   }
 
@@ -6948,6 +6951,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         scene: {
           mode, zone: P.zone, region: region ?? "", indoor: ZONES[P.zone].indoor, boss: music.boss ?? musicIntroBoss(),
           night: hour >= 20.5 || hour < 5.5, building: building && P.zone === "over",
+          bossRewardSfx: mode === "reward" && bossRewardSfx,
         },
       });
       updatePortalAmbience();
@@ -7723,6 +7727,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (!def || bossFinished.has(id)) return;
     bossFinished.add(id);
     const playedVictory = bossVictory(id);
+    const victorySfx = playedVictory && audio.volume.sfx > 0 && !audio.muted;
     noteKill("boss_" + id);
     syncRack();
     worldFlags[def.flag] = true;
@@ -7751,6 +7756,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         }
         reward = def.rewards.map(([rid]) => ({ id: rid, name: item(rid).name, desc: DESCRIPTIONS[rid] ?? "" }));
         rewardBoss = id;
+        bossRewardSfx = victorySfx;
         // a talk is never cut short: its end may take a quest (talkTo), so the prize waits for it
         if (mode === "play" || (MENU_MODES.includes(mode) && mode !== "talk")) mode = "reward";
         else rewardWaiting = true;

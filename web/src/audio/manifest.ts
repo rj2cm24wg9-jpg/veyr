@@ -18,9 +18,33 @@ export type TrackDef = {
   gain: number;
   /** fade applied by the player over the last seconds, for a recording that stops at full level */
   outroFadeSec: number;
+  /** Only for recordings with a verified end-to-start seam. */
+  loop?: boolean;
+  /** Retained in the repository, but withheld from the web build. */
+  delivery?: "hold";
 };
 
+function q04Track(title: string, stem: string, source: string, durationSec: number, gain: number, outroFadeSec: number, loop = false): TrackDef {
+  return {
+    title, source, durationSec, gain, outroFadeSec, loop,
+    files: [
+      { src: `/audio/music/${stem}.opus`, type: 'audio/ogg; codecs="opus"' },
+      { src: `/audio/music/${stem}.m4a`, type: 'audio/mp4; codecs="mp4a.40.2"' },
+    ],
+  };
+}
+
 export const TRACKS = {
+  exploration_day: q04Track("Lord of the Land", "q04-exploration-day", "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1400022", 186.49, 1, 2),
+  cave_enter: q04Track("Dark Cavern Ambient", "q04-cave-enter", "https://opengameart.org/content/dark-cavern-ambient", 120.02, 1, 0, true),
+  night_calm: q04Track("Nighttime Solitude", "q04-night-calm", "https://opengameart.org/content/nighttime-solitude", 192.02, 0.57, 2),
+  night_threat: q04Track("Night Prowler", "q04-night-threat", "https://opengameart.org/content/night-prowler", 152.73, 0.46, 2),
+  combat_start: q04Track("RPG Battle Loop", "q04-combat-start", "https://opengameart.org/content/rpg-battle-loop", 59.12, 0.55, 0, true),
+  boss_start: q04Track("Boss Battle Music", "q04-boss-start", "https://opengameart.org/content/boss-battle-music", 123.44, 0.34, 0, true),
+  boss_grave_king: q04Track("Agnus Dei X", "q04-boss-grave-king", "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100679", 91.11, 0.65, 2),
+  homestead_build: q04Track("Medieval: The Old Tower Inn", "q04-homestead-build", "https://opengameart.org/content/medieval-the-old-tower-inn", 49.92, 0.69, 0, true),
+  victory_stinger: q04Track("Victory Fanfare", "q04-victory-stinger", "https://opengameart.org/content/victory-fanfare", 5.24, 0.41, 0.18),
+  defeat_death: q04Track("Game Over", "q04-defeat-death", "https://opengameart.org/content/game-over", 14.53, 0.47, 0.18),
   veyrmarch_chronicle: {
     title: "Veyrmarch Chronicle",
     files: [
@@ -32,6 +56,7 @@ export const TRACKS = {
     gain: 0.5,
     // the recording fades itself to silence over its last 7 s
     outroFadeSec: 0,
+    delivery: "hold",
   },
   the_forgotten_kingdom: {
     title: "The Forgotten Kingdom",
@@ -44,6 +69,7 @@ export const TRACKS = {
     gain: 0.5,
     // the recording is still at full level in its last quarter second
     outroFadeSec: 5,
+    delivery: "hold",
   },
   war_of_the_veyrmarch: {
     title: "War of the Veyrmarch",
@@ -56,6 +82,7 @@ export const TRACKS = {
     gain: 0.5,
     // the recording falls to silence by itself over its last second
     outroFadeSec: 0,
+    delivery: "hold",
   },
   the_grave_kings_awakening: {
     title: "The Grave King's Awakening",
@@ -68,6 +95,7 @@ export const TRACKS = {
     gain: 0.5,
     // the recording falls to silence by itself over its last second
     outroFadeSec: 0,
+    delivery: "hold",
   },
   // CC0, cynicmusic via OpenGameArt (AUDIO_ASSET_CREDITS.md). Numbers are measured on import:
   // `node tools/audio02/fetch-cc0-music.mjs --fill` writes them; until then validateManifest() fails.
@@ -126,6 +154,8 @@ export type Scene = {
   boss: string | null;
   /** 0..1, how hard the fighting is */
   combat: number;
+  night?: boolean;
+  building?: boolean;
 };
 
 /** Every field given must match; a list matches any of its members. */
@@ -138,6 +168,8 @@ export type CueWhen = {
   boss?: boolean | string[];
   /** at least this much combat intensity */
   combatMin?: number;
+  night?: boolean;
+  building?: boolean;
 };
 
 export type CueDef<T extends string = string> = {
@@ -149,6 +181,8 @@ export type CueDef<T extends string = string> = {
   gapSec: number;
   /** once playing, the cue keeps the music this long after `combatMin` stops being met (the rest of `when` must still hold) */
   holdSec?: number;
+  /** Play once on entering the scene, then leave the music bus quiet. */
+  oneShot?: boolean;
 };
 
 /** every mode in which the player is in the world, menus over play and death included */
@@ -156,15 +190,16 @@ export const WORLD_MODES = ["play", "bag", "talk", "dead", "reward", "pause", "s
 
 /** First match wins, so put the narrow cues (a boss, a region, combat) above the broad ones. */
 export const CUES: CueDef<TrackId>[] = [
-  { id: "menu", when: { modes: ["title", "select", "create"] }, playlist: ["veyrmarch_chronicle"], gapSec: 6 },
-  // the Grave King has his own piece, from his introduction to his fall; no other boss uses it
-  { id: "grave_king", when: { modes: WORLD_MODES, boss: ["grave_king"] }, playlist: ["the_grave_kings_awakening"], gapSec: 0 },
-  // every other boss (AUDIO-02): one recorded boss piece in place of their synthesised themes.
-  // Remove this line to give those bosses their synthesised themes back.
-  { id: "boss", when: { modes: WORLD_MODES, boss: true }, playlist: ["cc0_sinister_boss_appears"], gapSec: 0 },
-  // fighting outside a boss room; three pieces in rotation so long fights don't loop one track (AUDIO-02)
-  { id: "combat", when: { modes: WORLD_MODES, boss: false, combatMin: 0.5 }, playlist: ["war_of_the_veyrmarch", "cc0_battle_theme_a", "cc0_battle_theme_b"], gapSec: 0, holdSec: 8 },
-  { id: "world", when: { modes: WORLD_MODES, indoor: false, boss: false }, playlist: ["the_forgotten_kingdom", "veyrmarch_chronicle"], gapSec: 20 },
+  { id: "defeat", when: { modes: ["dead"] }, playlist: ["defeat_death"], gapSec: 0, oneShot: true },
+  { id: "victory", when: { modes: ["reward", "end"] }, playlist: ["victory_stinger"], gapSec: 0, oneShot: true },
+  { id: "grave_king", when: { modes: WORLD_MODES, boss: ["grave_king"] }, playlist: ["boss_grave_king"], gapSec: 0 },
+  { id: "boss", when: { modes: WORLD_MODES, boss: true }, playlist: ["boss_start", "cc0_sinister_boss_appears"], gapSec: 0 },
+  { id: "combat", when: { modes: WORLD_MODES, boss: false, combatMin: 0.5 }, playlist: ["combat_start", "cc0_battle_theme_a", "cc0_battle_theme_b"], gapSec: 0, holdSec: 8 },
+  { id: "homestead", when: { modes: WORLD_MODES, zones: ["over"], building: true }, playlist: ["homestead_build"], gapSec: 0 },
+  { id: "cave", when: { modes: WORLD_MODES, zones: ["mine", "kennel"] }, playlist: ["cave_enter"], gapSec: 0 },
+  { id: "night_threat", when: { modes: WORLD_MODES, zones: ["hunt", "mire", "waste"], night: true }, playlist: ["night_threat"], gapSec: 6 },
+  { id: "night", when: { modes: WORLD_MODES, indoor: false, night: true }, playlist: ["night_calm"], gapSec: 6 },
+  { id: "world", when: { modes: WORLD_MODES, indoor: false, boss: false }, playlist: ["exploration_day"], gapSec: 6 },
 ];
 
 export function cueMatches(w: CueWhen, s: Scene): boolean {
@@ -176,6 +211,8 @@ export function cueMatches(w: CueWhen, s: Scene): boolean {
     if (typeof w.boss === "boolean" ? w.boss !== (s.boss !== null) : s.boss === null || !w.boss.includes(s.boss)) return false;
   }
   if (w.combatMin !== undefined && s.combat < w.combatMin) return false;
+  if (w.night !== undefined && w.night !== s.night) return false;
+  if (w.building !== undefined && w.building !== s.building) return false;
   return true;
 }
 
@@ -194,7 +231,11 @@ export function validateManifest(tracks: Record<string, TrackDef> = TRACKS, cues
     if (ids.has(c.id)) out.push(`cue ${c.id}: defined twice`);
     ids.add(c.id);
     if (!c.playlist.length) out.push(`cue ${c.id}: empty playlist`);
-    for (const t of c.playlist) if (!(t in tracks)) out.push(`cue ${c.id}: unknown track ${t}`);
+    for (const t of c.playlist) {
+      if (!(t in tracks)) out.push(`cue ${c.id}: unknown track ${t}`);
+      else if (tracks[t].delivery === "hold") out.push(`cue ${c.id}: withheld track ${t}`);
+      else if (c.oneShot && tracks[t].loop) out.push(`cue ${c.id}: a stinger cannot loop (${t})`);
+    }
     if (c.gapSec < 0) out.push(`cue ${c.id}: negative gap`);
     if (c.holdSec !== undefined && !(c.holdSec >= 0 && c.when.combatMin !== undefined)) out.push(`cue ${c.id}: holdSec needs combatMin`);
   }

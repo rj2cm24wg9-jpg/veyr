@@ -1235,7 +1235,8 @@ export class Audio {
       this.musicLevel();
     }
     this.mixPlace();
-    if (this.stingerUntil && (t >= this.stingerUntil || o.scene?.mode === "title" || o.scene?.mode === "select" || o.scene?.mode === "create")) {
+    const stingerEnded = this.stingerUntil > 0 && (t >= this.stingerUntil || o.scene?.mode === "title" || o.scene?.mode === "select" || o.scene?.mode === "create");
+    if (stingerEnded) {
       this.stingerUntil = 0;
       this.musicLevel();
     }
@@ -1274,8 +1275,10 @@ export class Audio {
     this.bed.forest.gain.setTargetAtTime(!o.indoor && !grave ? (0.07 + 0.2 * o.forest) * chorus * daylight * recForest * (1 - 0.85 * skyRain) : 0, t, 1.5);
     this.bed.night.gain.setTargetAtTime(!o.indoor && !grave ? 0.3 * (1 - daylight) * recNight * (1 - 0.7 * skyRain) : 0, t, 1.2);
     // the world steps back while there is fighting, so the blows read clearly
-    const duck = Math.min(1, Math.max(0, o.intensity)) * 0.4;
-    if (eliteEnded || Math.abs(duck - this.duck) > 0.01) {
+    const rec = this.scene && this.soundtrack ? this.soundtrack.update(this.scene, this.musicOn) : null;
+    const stinger = rec?.track && (rec.cue === "victory" || rec.cue === "defeat");
+    const duck = Math.max(Math.min(1, Math.max(0, o.intensity)) * 0.4, stinger ? 0.3 : 0);
+    if (eliteEnded || stingerEnded || Math.abs(duck - this.duck) > 0.01) {
       this.duck = duck;
       this.amb.gain.setTargetAtTime(this.levels().amb, t, 0.8);
     }
@@ -1343,7 +1346,6 @@ export class Audio {
       this.boxStep++;
     }
     // a scene the recorded soundtrack claims is silent on the synthesised side
-    const rec = this.scene && this.soundtrack ? this.soundtrack.update(this.scene, this.musicOn) : null;
     this.music?.tick(rec && !rec.synth ? "none" : o.theme, o.intensity, this.enabled);
   }
 }

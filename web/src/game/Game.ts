@@ -6945,7 +6945,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         indoor: ZONES[P.zone].indoor && !(P.zone === "castle" && P.z >= DUN.galleryZ1 + 4),
         weather: requestedWeather === "zone" ? undefined : worldWeatherAudio(precipitationKind(), wx.precip, wx.wind),
         ...(music = musicNow()),
-        scene: { mode, zone: P.zone, region: region ?? "", indoor: ZONES[P.zone].indoor, boss: music.boss ?? musicIntroBoss() }, // AUD
+        scene: {
+          mode, zone: P.zone, region: region ?? "", indoor: ZONES[P.zone].indoor, boss: music.boss ?? musicIntroBoss(),
+          night: hour >= 20.5 || hour < 5.5, building: building && P.zone === "over",
+        },
       });
       updatePortalAmbience();
       const low = lowHealthCue(healthCueLatched, P.hp / P.maxHp);

@@ -87,6 +87,7 @@ export class Soundtrack implements Deck {
       const file = def.files.find((f) => el.canPlayType(f.type) !== "");
       if (!file) return this.failTrack(id);
       el.preload = "auto";
+      el.loop = def.loop ?? false;
       el.src = file.src;
       const node = this.ctx.createMediaElementSource(el);
       const gain = this.ctx.createGain();
@@ -109,7 +110,7 @@ export class Soundtrack implements Deck {
     const slot = s;
     slot.state = "playing";
     slot.outro = false;
-    if (Math.abs(slot.el.currentTime - from) > 0.5) slot.el.currentTime = from;
+    if (from === 0 ? slot.el.currentTime !== 0 : Math.abs(slot.el.currentTime - from) > 0.5) slot.el.currentTime = from;
     if (fadeSec > 0) this.ramp(slot, def.gain, fadeSec);
     else {
       slot.gain.gain.cancelScheduledValues(this.ctx.currentTime);

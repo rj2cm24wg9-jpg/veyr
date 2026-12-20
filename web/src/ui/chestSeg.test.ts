@@ -16,8 +16,8 @@ test("place button names the piece and why it is disabled", () => {
   // "Place piece" never said which piece, and a disabled button still
   // promised the action while the reason sat in the status line.
   assert.ok(src.includes("`Place ${piece}`"), "place label does not name the piece");
-  assert.ok(src.includes('home.busy ? ", busy"'), "place label hides busy state");
-  assert.ok(src.includes('home.status || "not ready"'), "place label hides invalid reason");
+  assert.ok(src.includes('busy ? ", busy"'), "place label hides busy state");
+  assert.ok(src.includes('status || "not ready"'), "place label hides invalid reason");
 });
 
 test("chest buttons announce busy while disabled", () => {
@@ -32,7 +32,7 @@ test("rotate and salvage buttons name the piece and mode change", () => {
   // Rotate was bare while Place beside it names the piece; Salvage
   // kept saying "Salvage mode" while already in salvage mode.
   assert.ok(src.includes("aria-label={`Rotate ${piece}`}"), "rotate label does not name the piece");
-  assert.ok(src.includes('aria-label={home.removing ? "Leave salvage mode" : "Enter salvage mode"}'), "salvage label does not name the mode change");
+  assert.ok(src.includes('aria-label={removing ? "Leave salvage mode" : "Enter salvage mode"}'), "salvage label does not name the mode change");
 });
 
 test("close chest and homestead entry name what they open and close", () => {
@@ -63,7 +63,7 @@ test("build pricing readout is a named group", () => {
   // an unlabelled div, so nothing tied them to the selected piece (or
   // to salvage returns while removing).
   assert.ok(
-    src.includes('role="group" aria-label={home.removing ? "Salvage returns" : `${piece} cost`}'),
+    src.includes('role="group" aria-label={removing ? "Salvage returns" : `${piece} cost`}'),
     "pricing readout group is unlabelled",
   );
 });
@@ -104,4 +104,15 @@ test("chest panel resolves the chest once", () => {
   assert.ok(src.includes("const chest = home.chest;"), "chest not resolved once");
   // Entry check in Homestead + the const; nothing else walks it.
   assert.equal(src.split("home.chest").length - 1, 2, "chest still walked more than once");
+});
+
+// The builder walked home.removing twelve times per render (plus
+// valid/busy/status); now destructured once. ChestPanel keeps
+// home.busy, so that walk remains.
+test("builder resolves removing/valid/busy/status once", () => {
+  const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("const { removing, valid, busy, status } = home;"), "builder fields not resolved once");
+  assert.equal(src.split("home.removing").length - 1, 0, "removing still walked");
+  assert.equal(src.split("home.valid").length - 1, 0, "valid still walked");
+  assert.equal(src.split("home.status").length - 1, 0, "status still walked");
 });

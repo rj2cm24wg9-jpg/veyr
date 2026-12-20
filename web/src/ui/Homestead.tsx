@@ -27,10 +27,11 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
   const piece = BUILD[home.kind].name;
   const settlement = home.settlement;
   const next = settlement.next;
+  const { removing, valid, busy, status } = home;
   return (
     <>
       <div className="vm-home-reticle" aria-hidden="true" />
-      <section className="vm-home-panel vm-builder" aria-label="Homestead building" data-piece-count={home.count} data-valid={home.valid}>
+      <section className="vm-home-panel vm-builder" aria-label="Homestead building" data-piece-count={home.count} data-valid={valid}>
         <header>
           <div><small>VEYRMARCH · HOMESTEAD</small><h2>Homestead <Capacity count={home.count} limit={home.limit} unit="pieces placed" /></h2></div>
           <button aria-label="Exit build mode" onClick={() => api.build("toggle")}><X size={18} /></button>
@@ -39,7 +40,7 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
           {kinds.filter((kind) => home.known.includes(kind) || kind === home.kind).map((kind) => {
             const Glyph = BUILD_GLYPHS[kind] ?? Hammer;
             const def = BUILD[kind];
-            return <button key={kind} aria-label={pieceLabel(def.name, def.cost, (id) => PLAY_ITEMS[id]?.name)} aria-pressed={kind === home.kind && !home.removing}
+            return <button key={kind} aria-label={pieceLabel(def.name, def.cost, (id) => PLAY_ITEMS[id]?.name)} aria-pressed={kind === home.kind && !removing}
               onClick={() => api.build("select", kind)}><Glyph size={17} /><span>{def.name}</span></button>;
           })}
         </div>
@@ -49,15 +50,15 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
             <em key={n.label} className={n.have >= n.need ? "is-met" : ""}>{n.label} {Math.min(n.have, n.need)}/{n.need}</em>)}</span>}
         </div>
         {undiscovered && <small className="vm-build-help">{undiscovered}</small>}
-        <div className="vm-build-pricing" role="group" aria-label={home.removing ? "Salvage returns" : `${piece} cost`} title={home.removing ? "Half of each material, rounded down" : "Available / needed"}>
-          <strong>{home.removing ? "Salvage" : piece}</strong>
-          {home.cost.map(({ name, n, have }) => <span key={name} role="img" aria-label={costLabel(name, n, have, home.removing)} className={!home.removing && have < n ? "is-invalid" : ""}>{name} {home.removing ? `+${n}` : `${have}/${n}`}</span>)}
+        <div className="vm-build-pricing" role="group" aria-label={removing ? "Salvage returns" : `${piece} cost`} title={removing ? "Half of each material, rounded down" : "Available / needed"}>
+          <strong>{removing ? "Salvage" : piece}</strong>
+          {home.cost.map(({ name, n, have }) => <span key={name} role="img" aria-label={costLabel(name, n, have, removing)} className={!removing && have < n ? "is-invalid" : ""}>{name} {removing ? `+${n}` : `${have}/${n}`}</span>)}
         </div>
-        <p aria-live="polite" className={`vm-build-status ${home.valid ? "is-valid" : ""}`}>{home.status || (home.removing ? "Ready to salvage" : "Ready to place")}</p>
+        <p aria-live="polite" className={`vm-build-status ${valid ? "is-valid" : ""}`}>{status || (removing ? "Ready to salvage" : "Ready to place")}</p>
         <div className="vm-build-actions">
           <button aria-label={`Rotate ${piece}`} onClick={() => api.build("rotate")}><RotateCw size={15} /> Rotate <kbd>{pad ? "Y" : key("rotate")}</kbd></button>
-          <button aria-label={home.removing ? "Leave salvage mode" : "Enter salvage mode"} aria-pressed={home.removing} onClick={() => api.build("removal")}><Axe size={15} /> Salvage {!pad && <kbd>{key("salvage")}</kbd>}</button>
-          <button aria-label={`${home.removing ? "Remove piece" : `Place ${piece}`}${home.busy ? ", busy" : !home.valid ? `, ${home.status || "not ready"}` : ""}`} disabled={!home.valid || home.busy} onClick={() => api.build("place")}>{home.removing ? "Remove" : "Place"} <kbd>{pad ? "A" : key("place")}</kbd></button>
+          <button aria-label={removing ? "Leave salvage mode" : "Enter salvage mode"} aria-pressed={removing} onClick={() => api.build("removal")}><Axe size={15} /> Salvage {!pad && <kbd>{key("salvage")}</kbd>}</button>
+          <button aria-label={`${removing ? "Remove piece" : `Place ${piece}`}${busy ? ", busy" : !valid ? `, ${status || "not ready"}` : ""}`} disabled={!valid || busy} onClick={() => api.build("place")}>{removing ? "Remove" : "Place"} <kbd>{pad ? "A" : key("place")}</kbd></button>
         </div>
         <small className="vm-build-help">{pad ? "Right stick to aim · ← / → pick" : (typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches ? `Tap the ground to aim, then Place` : `Aim and click to place · ${key("previous")} / ${key("next")} pick`)}</small>
       </section>

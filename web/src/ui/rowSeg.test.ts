@@ -76,7 +76,7 @@ test("minimap button names the place and clock it shows", () => {
 // through the same aria prop hunger uses.
 test("vital bars announce full names, not tag abbreviations", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
-  assert.ok(src.includes('<Bar v={hud.hp} max={hud.maxHp} kind="hp" label="HP" aria="Health" />'), "health bar announces HP");
+  assert.ok(src.includes('<Bar v={hp} max={maxHp} kind="hp" label="HP" aria="Health" />'), "health bar announces HP");
   assert.ok(src.includes('<Bar v={hud.stam} max={hud.maxStam} kind="stam" label="ST" aria="Stamina" />'), "stamina bar announces ST");
   assert.ok(src.includes('<Bar v={hud.mana} max={hud.maxMana} kind="mana" label="EM" aria="Ember" />'), "ember bar announces EM");
 });
@@ -212,4 +212,13 @@ test("play hint effect and shell resolve mode, home and objective once", () => {
   assert.ok(!src.includes("!hud.home?.chest"), "hotbar gate still walks hud.home");
   assert.ok(src.includes("const objective = hud.objective;"), "objective not resolved once in Play");
   assert.ok(!src.includes("title={hud.objective}"), "tracker still walks hud.objective");
+});
+
+// Play read hud.hp/hud.maxHp twice per render: the low-health
+// vignette check and the health Bar.
+test("play resolves hp and maxHp once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("const { hp, maxHp } = hud;"), "hp/maxHp not resolved once");
+  assert.ok(src.includes("const low = hp / maxHp < 0.3;"), "low check still walks hud.hp");
+  assert.ok(src.includes('<Bar v={hp} max={maxHp} kind="hp" label="HP" aria="Health" />'), "health bar still walks hud.hp");
 });

@@ -715,7 +715,8 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
     return () => clearTimeout(t);
   }, [hint, mode]);
   const hurt = performance.now() - hud.hurtAt < 500;
-  const low = hud.hp / hud.maxHp < 0.3;
+  const { hp, maxHp } = hud;
+  const low = hp / maxHp < 0.3;
   const showControls = mode === "play";
   const hasParty = !!hud.online && !hud.online.solo;
   const home = hud.home;
@@ -743,7 +744,7 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
               <span className="vm-lvl">Lv {hud.level}</span>
             </div>
           </div>
-          <Bar v={hud.hp} max={hud.maxHp} kind="hp" label="HP" aria="Health" />
+          <Bar v={hp} max={maxHp} kind="hp" label="HP" aria="Health" />
           <Bar v={hud.stam} max={hud.maxStam} kind="stam" label="ST" aria="Stamina" />
           <Bar v={hud.hunger} max={HUNGER_MAX} kind={`food ${hungerState}`} label="FD" aria={`Hunger: ${HUNGER_LABEL[hungerState]}`} />
           {hud.ember && <Bar v={hud.mana} max={hud.maxMana} kind="mana" label="EM" aria="Ember" />}

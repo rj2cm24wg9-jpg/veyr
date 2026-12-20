@@ -1,0 +1,200 @@
+{
+  "audio/amb/wx_rain": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Weather and Environment / rain_spritepilot_rain.wav",
+    "driveId": "1lEABLnj73LbybA4i68LWw7uHDjYPmM1I",
+    "publisher": "https://spritepilot.com/free-game-assets/sound-effects",
+    "author": "SpritePilot",
+    "licence": "CC0-1.0",
+    "sourceFile": "rain.wav",
+    "sourceSha256": "0270dc4b08ce7237e746437007d649e4b48db4224220126617e2ee1c72443634",
+    "sourceWindowSeconds": [
+      0.2,
+      12.7
+    ],
+    "overlapSeconds": 0.65,
+    "edgeTaperSeconds": 0.005,
+    "pcmSeconds": 12.05,
+    "gainDb": 0.89,
+    "encodings": {
+      "opus": {
+        "bytes": 198279,
+        "rmsDbfs": -30.53,
+        "seamStep": 0.00187544,
+        "nearbyStepP95": 0.06257553,
+        "decodedSamples": 578400
+      },
+      "m4a": {
+        "bytes": 245074,
+        "rmsDbfs": -30.65,
+        "seamStep": 0.00031385,
+        "nearbyStepP95": 0.05853136,
+        "decodedSamples": 578560
+      }
+    }
+  },
+  "audio/amb/wx_roof": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Weather and Environment / rain_roof_spritepilot_rain_roof.wav",
+    "driveId": "1tE-q6H1HpjjlkU89i_QQaLUwxCra8Jd7",
+    "publisher": "https://spritepilot.com/free-game-assets/sound-effects",
+    "author": "SpritePilot",
+    "licence": "CC0-1.0",
+    "sourceFile": "rain-roof.wav",
+    "sourceSha256": "55135730e70ed6ee5913be427d7279accfe8ab1fdade2f3b13d83075ad4d2599",
+    "sourceWindowSeconds": [
+      0.2,
+      12.7
+    ],
+    "overlapSeconds": 0.65,
+    "edgeTaperSeconds": 0.005,
+    "pcmSeconds": 12.05,
+    "gainDb": -3.04,
+    "encodings": {
+      "opus": {
+        "bytes": 178500,
+        "rmsDbfs": -30.5,
+        "seamStep": 0.0002624,
+        "nearbyStepP95": 0.02628149,
+        "decodedSamples": 578400
+      },
+      "m4a": {
+        "bytes": 245175,
+        "rmsDbfs": -30.57,
+        "seamStep": 0.00022039,
+        "nearbyStepP95": 0.02540446,
+        "decodedSamples": 578560
+      }
+    }
+  },
+  "audio/amb/wx_gust": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Weather and Environment / amb_wind_strong_trees_sardin_0146.mp3",
+    "driveId": "1-92qfhInZxbYX3gGVC5AUtNHa1pxe7ec",
+    "publisher": "https://bigsoundbank.com/sound-s0146.html",
+    "author": "Joseph Sardin",
+    "licence": "CC0-1.0",
+    "sourceFile": "0146.mp3",
+    "sourceSha256": "4771496234685b09cd19a75961466ffca4755f0deffaae602fd4afbd68fb5fc9",
+    "sourceWindowSeconds": [
+      4,
+      16
+    ],
+    "overlapSeconds": 0.65,
+    "edgeTaperSeconds": 0.005,
+    "pcmSeconds": 15.35,
+    "gainDb": 4.99,
+    "encodings": {
+      "opus": {
+        "bytes": 220679,
+        "rmsDbfs": -30.5,
+        "seamStep": 0.00051083,
+        "nearbyStepP95": 0.00920569,
+        "decodedSamples": 736800
+      },
+      "m4a": {
+        "bytes": 312096,
+        "rmsDbfs": -30.55,
+        "seamStep": 0.00068075,
+        "nearbyStepP95": 0.00764406,
+        "decodedSamples": 737280
+      }
+    }
+  },
+  "audio/amb/wx_birds": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Weather and Environment / forest_spritepilot_forest.wav",
+    "driveId": "1SgME6KlQJ53a17EFEiNBx6_F_nLC8PoY",
+    "publisher": "https://spritepilot.com/free-game-assets/sound-effects",
+    "author": "SpritePilot",
+    "licence": "CC0-1.0",
+    "sourceFile": "forest.wav",
+    "sourceSha256": "1159a86af36197e3995c9d6f24b1ce6350af6dd92243c796048d37a4fb28aa27",
+    "sourceWindowSeconds": [
+      0.2,
+      12.7
+    ],
+    "overlapSeconds": 0.65,
+    "edgeTaperSeconds": 0.005,
+    "pcmSeconds": 12.05,
+    "gainDb": -1.22,
+    "encodings": {
+      "opus": {
+        "bytes": 181117,
+        "rmsDbfs": -30.5,
+        "seamStep": 0.00010909,
+        "nearbyStepP95": 0.01471208,
+        "decodedSamples": 578400
+      },
+      "m4a": {
+        "bytes": 245061,
+        "rmsDbfs": -30.55,
+        "seamStep": 0.00078005,
+        "nearbyStepP95": 0.01259145,
+        "decodedSamples": 578560
+      }
+    }
+  },
+  "audio/amb/wx_insects": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Wildlife / night_insect_loop_sardin_3187.mp3",
+    "driveId": "1Eu1DjxgVcPcUTaO_fcyrkC0jvm-vB9Im",
+    "publisher": "https://bigsoundbank.com/sound-s3187.html",
+    "author": "Joseph Sardin",
+    "licence": "CC0-1.0",
+    "sourceFile": "3187.mp3",
+    "sourceSha256": "f668c5a1c0125026782c2436b6bb05e6f253e9bb4fa927192c0ba81a11e52f73",
+    "sourceWindowSeconds": [
+      4,
+      16
+    ],
+    "overlapSeconds": 0.65,
+    "edgeTaperSeconds": 0.005,
+    "pcmSeconds": 15.35,
+    "gainDb": -10.87,
+    "encodings": {
+      "opus": {
+        "bytes": 453868,
+        "rmsDbfs": -30.51,
+        "seamStep": 0.00013638,
+        "nearbyStepP95": 0.07487516,
+        "decodedSamples": 736800
+      },
+      "m4a": {
+        "bytes": 330620,
+        "rmsDbfs": -30.53,
+        "seamStep": 0.00048787,
+        "nearbyStepP95": 0.07424659,
+        "decodedSamples": 737280
+      }
+    }
+  },
+  "audio/amb/wx_leaves": {
+    "drivePath": "Veyrmarch Master Asset Library / 13 — Sound Effects and Ambience / Weather and Environment / amb_wind_strong_leaves_sardin_0154.mp3",
+    "driveId": "1a2Qug2pC_36xFUx4S8Mz9VQ6TNM1ZFe5",
+    "publisher": "https://bigsoundbank.com/sound-s0154.html",
+    "author": "Joseph Sardin",
+    "licence": "CC0-1.0",
+    "sourceFile": "0154.mp3",
+    "sourceSha256": "164dace69f34fd60340d01a7da3593f41a2c7297be2aa1c20fb86fddf2ba6685",
+    "sourceWindowSeconds": [
+      4,
+      16
+    ],
+    "overlapSeconds": 0.65,
+    "edgeTaperSeconds": 0.005,
+    "pcmSeconds": 15.35,
+    "gainDb": -14.73,
+    "encodings": {
+      "opus": {
+        "bytes": 222895,
+        "rmsDbfs": -30.5,
+        "seamStep": 0.00059627,
+        "nearbyStepP95": 0.02084036,
+        "decodedSamples": 736800
+      },
+      "m4a": {
+        "bytes": 312131,
+        "rmsDbfs": -30.56,
+        "seamStep": 0.00008968,
+        "nearbyStepP95": 0.01677483,
+        "decodedSamples": 737280
+      }
+    }
+  }
+}

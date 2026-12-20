@@ -103,6 +103,19 @@ Every file here is **CC0 1.0**; the licence field of each pack's OpenGameArt pag
 | Interface Sounds 1.0 (Kenney) | CC0 on the OGA page and in the pack's License.txt; credit optional. Page: https://opengameart.org/content/interface-sounds |
 | Battle Theme A; Battle Theme B for RPG; Sinister Boss Appears! (cynicmusic) | CC0 in each OpenGameArt page's License(s) field, re-read at import (text and date per track in the table above and in `tools/audio02/cc0-music.lock.json`). Pages: https://opengameart.org/content/battle-theme-a, https://opengameart.org/content/battle-theme-b-for-rpg, https://opengameart.org/content/sinister-boss-appears |
 
+## Weather and seasons ambience
+
+The new CC0 1.0 loops have Opus and AAC deliveries. Exact Drive paths, source identity and measurements are in the [weather and seasons notes](Docs/audio/WEATHER_SEASONS_AMBIENCE_NOTES.md) and [lock](tools/audio02/weather-seasons.lock.json).
+
+| Cue | Publisher recording | Creator and source | Licence |
+| --- | --- | --- | --- |
+| `wx_rain` | Rain | [SpritePilot](https://spritepilot.com/free-game-assets/sound-effects) | CC0 1.0 |
+| `wx_roof` | Rain Roof | [SpritePilot](https://spritepilot.com/free-game-assets/sound-effects) | CC0 1.0 |
+| `wx_gust` | Strong Wind #1 | [Joseph Sardin](https://bigsoundbank.com/sound-s0146.html) | CC0 1.0 |
+| `wx_birds` | Forest | [SpritePilot](https://spritepilot.com/free-game-assets/sound-effects) | CC0 1.0 |
+| `wx_insects` | Insect song #4 | [Joseph Sardin](https://bigsoundbank.com/sound-s3187.html) | CC0 1.0 |
+| `wx_leaves` | Strong wind #4 | [Joseph Sardin](https://bigsoundbank.com/sound-s0154.html) | CC0 1.0 |
+
 ## Sources considered and not used in this batch
 
 | Source | Why not |

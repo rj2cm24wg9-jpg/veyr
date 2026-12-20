@@ -28,6 +28,7 @@ import { HABITATS, PROFILES, WILD_LIMITS, cadence, isWild, type Species } from "
 import { bolt, danger, fight, isCalm, makeBrain, readWildSnap, settle, sightIn, think, wildSnap, type Brain, type Senses, type Threat } from "../systems/wildlife/brain";
 import { place, respawnDelay, unseen, type Ground } from "../systems/wildlife/habitat";
 import { HARVEST } from "../systems/wildlife/species";
+import { CUTPURSE_CROSSCUT, CUTPURSE_RETREAT, CUTPURSE_SLASH_TELL, cutpurseMove, isWestRiseCutpurse } from "./westRiseCutpurse";
 
 /**
  * Enemies. Every attack has a tell (a pose, a ground shape and a sound), an active window,
@@ -66,6 +67,8 @@ type Attack = {
   body?: boolean;
   /** tell colour on the ground */
   color?: number;
+  tellYawOffset?: number;
+  unblockable?: boolean;
 };
 
 type Cfg = {
@@ -351,6 +354,9 @@ export const MOBS: Record<MobKind, Cfg> = {
     ],
   },
 };
+
+const CUTPURSE_SLASH = { ...MOBS.bandit.attacks[0], ...CUTPURSE_SLASH_TELL };
+const CUTPURSE_BANDIT: Cfg = { ...MOBS.bandit, attacks: [CUTPURSE_SLASH, A(CUTPURSE_CROSSCUT)] };
 
 /** A procedural body with no skeleton (the mouse, the rabbit), wrapped as a rig. */
 function critterRig(g: THREE.Group, height: number): Rig {
@@ -956,6 +962,7 @@ export class Mob {
   /** CB-05 directional flinch (veyrmarch.ff.reacts): side of the last blow, seconds since, and whether it was heavy */
   private react: { side: ReactSide; t: number; heavy: boolean } | null = null;
   private lastAtk = "";
+  private cutpurseRetreatLeft: number | null = null;
   /** has already broken and run once this life */
   private cowed = false;
   strafeDir = rng() < 0.5 ? 1 : -1;
@@ -998,9 +1005,10 @@ export class Mob {
     return this.heard ? this.env.audio : SILENT;
   }
 
-  constructor(public kind: MobKind, public homeX: number, public homeZ: number, public zone: ZoneId, private env: Env, public respawns = true) {
+  constructor(public kind: MobKind, public homeX: number, public homeZ: number, public zone: ZoneId, private env: Env, public respawns = true, key = "") {
     PACK.add(this);
-    this.cfg = MOBS[kind];
+    this.key = key;
+    this.cfg = isWestRiseCutpurse(kind, key, zone) ? CUTPURSE_BANDIT : MOBS[kind];
     this.ai = profileOf(kind);
     this.poise = poiseFor(kind);
     const made = makeRig(kind, this.id);
@@ -1212,6 +1220,7 @@ export class Mob {
     this.alive = true;
     this.state = "idle";
     this.target = null;
+    this.cutpurseRetreatLeft = null;
     if (this.wild) {
       // a new animal, not the old one stood up again: a fresh mind, a spot near the old home
       this.wild = makeBrain(this.wild.species, rng);
@@ -1554,7 +1563,7 @@ export class Mob {
       const atk = this.atk;
       const k = 1 - Math.max(0, this.t) / atk.tell;
       const [cx, cz] = this.origin(atk);
-      this.decal.show(atk.shape, cx, env.groundAt(cx, cz), cz, this.yaw, atk.size, k, { half: atk.half, w: atk.width, color: atk.color ?? 0xd9663a });
+      this.decal.show(atk.shape, cx, env.groundAt(cx, cz), cz, this.yaw + (atk.tellYawOffset ?? 0), atk.size, k, { half: atk.half, w: atk.width, color: atk.color ?? 0xd9663a });
     }
     this.y = env.groundAt(this.x, this.z);
     this.animate(dt);
@@ -1853,6 +1862,7 @@ export class Mob {
       }
       case "chase": {
         if (!sameZone || Math.hypot(this.x - this.homeX, this.z - this.homeZ) > cfg.leash) {
+          this.cutpurseRetreatLeft = null;
           this.state = "return";
           break;
         }
@@ -1861,24 +1871,34 @@ export class Mob {
         // AI-02: an opportunist comes in sooner on a target that has turned its back
         if (this.cd > 0 && this.ai.opportunist > 0 && backTurned(p, this)) this.cd -= dt * (cooldownRate(this.ai, true) - 1);
         // AI-01: a foe that is hurt, or outnumbered where its kind allows, breaks off before it commits
-        if (!this.cowed && retreatDecision({ state: this.state, hpFrac: this.hp / this.max, profile: this.ai, foesNear: this.foesNear(), alliesNear: this.allyPoints().length }) === "retreat") {
+        const cutpurse = cfg === CUTPURSE_BANDIT ? cutpurseMove(this.hp, this.max, this.cutpurseRetreatLeft) : null;
+        if (!cutpurse && !this.cowed && retreatDecision({ state: this.state, hpFrac: this.hp / this.max, profile: this.ai, foesNear: this.foesNear(), alliesNear: this.allyPoints().length }) === "retreat") {
           this.cowed = true;
           this.state = "flee";
           this.t = retreatTime(rng());
           env.floater("…", this.x, this.y + cfg.height + 0.6, this.z, "info");
           break;
         }
-        const eligible = cfg.attacks.filter((a) => d <= a.range && d >= (a.min ?? 0) && (this.kind !== "horse" || a.name !== "charge" || d > 4));
+        const attacks = cutpurse ? [cfg.attacks[cutpurse === "slash" ? 0 : 1]] : cfg.attacks;
+        const eligible = attacks.filter((a) => d <= a.range && d >= (a.min ?? 0) && (this.kind !== "horse" || a.name !== "charge" || d > 4));
         let atk: Attack | null = pickAttack(eligible, !!cfg.mix, this.lastAtk, rng);
         this.waitT -= dt;
         // melee foes take turns: the profile says how many may wind up on one target at a time
         const gate = attackGate({ state: this.state, hasTarget: sameZone, cd: this.cd, busy: cfg.keep ? 0 : this.busyOn(p), keeper: !!cfg.keep, maxAttackers: this.ai.maxAttackers, roll: rng() });
+        if (cutpurse === "retreat" && (this.cutpurseRetreatLeft !== null || (atk && gate.ok))) {
+          this.cutpurseRetreatLeft = Math.max(0, (this.cutpurseRetreatLeft ?? CUTPURSE_RETREAT.seconds) - dt);
+          want = CUTPURSE_RETREAT.speed;
+          wantX = this.x - p.x;
+          wantZ = this.z - p.z;
+          break;
+        }
         if (atk && gate.reason === "turn") {
           atk = null;
           this.cd = gate.retry;
           this.waitT = 1;
         }
         if (atk && gate.ok && canTransition(this.state, "tell")) {
+          if (cutpurse) this.cutpurseRetreatLeft = null;
           this.atk = atk;
           this.lastAtk = atk.name;
           this.state = "tell";
@@ -1911,7 +1931,7 @@ export class Mob {
           }
           break;
         }
-        const close = approachDist(this.ai, cfg.attacks);
+        const close = approachDist(this.ai, attacks);
         const intent = chaseIntent({ d, close, cd: this.cd, waitT: this.waitT, strafe: !!cfg.strafe, circle: this.ai.circle, backoff: this.ai.backoff });
         if (intent === "circle") {
           want = cfg.speed * 1.3;
@@ -1953,7 +1973,7 @@ export class Mob {
         }
         if (this.decal) {
           const [cx, cz] = this.origin(atk);
-          this.decal.show(atk.shape, cx, env.groundAt(cx, cz), cz, this.yaw, atk.size, k, { half: atk.half, w: atk.width, color: atk.color ?? 0xd9663a });
+          this.decal.show(atk.shape, cx, env.groundAt(cx, cz), cz, this.yaw + (atk.tellYawOffset ?? 0), atk.size, k, { half: atk.half, w: atk.width, color: atk.color ?? 0xd9663a });
         }
         if (this.t <= 0) {
           this.state = "active";
@@ -1982,7 +2002,7 @@ export class Mob {
             if (q.dead || q.zone !== this.zone || this.hitSet.has(q) || this.ignores(q)) continue;
             if (!this.inAttack(atk, ox, oz, q.x, q.z)) continue;
             this.hitSet.add(q);
-            env.hurt(q, atk.dmg, this.x, this.z, { knock: atk.knock, source: this, parryable: true, src: this.key });
+            env.hurt(q, atk.dmg, this.x, this.z, { knock: atk.knock, source: this, unblockable: atk.unblockable, parryable: !atk.unblockable, src: this.key });
             if (!atk.ground && q === p) this.hitDone = true;
           }
           if (atk.ground && this.t < atk.active * 0.5 && !this.hitDone) {

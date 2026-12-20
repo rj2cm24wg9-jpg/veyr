@@ -83,7 +83,7 @@ test("vital bars announce full names, not tag abbreviations", () => {
 // for a living character. Announce the number on screen.
 test("vital bar meter value matches the displayed number", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
-  assert.ok(src.includes('"aria-valuenow": Math.ceil(v)'), "meter value rounds while display ceils");
+  assert.ok(src.includes("aria-valuenow={Math.ceil(v)}"), "meter value rounds while display ceils");
   assert.ok(src.includes('<span className="vm-vbar-num">{Math.ceil(v)}/{max}</span>'), "displayed number changed");
 });
 
@@ -109,5 +109,17 @@ test("hunger meter label does not embed its value", () => {
   assert.ok(
     src.includes('aria={`Hunger: ${HUNGER_LABEL[hud.hungerState]}`}'),
     "hunger label still embeds the count the meter announces",
+  );
+});
+
+// Bar's label is a required string and every caller passes one
+// (HP/ST/FD/EM), so the `label ? {meter props} : {}` spread has a
+// dead branch; the meter props belong on the element directly.
+test("vital bar meter props are not behind a dead label conditional", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(!src.includes('...(label ? { role: "meter"'), "bar meter props still behind the dead label conditional");
+  assert.ok(
+    src.includes('<div className={`vm-vbar ${kind}`} role="meter" aria-label={aria ?? label} aria-valuenow={Math.ceil(v)} aria-valuemin={0} aria-valuemax={max} title={aria ?? label}>'),
+    "bar meter props not on the element directly",
   );
 });

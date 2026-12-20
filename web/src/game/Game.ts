@@ -81,7 +81,8 @@ import type { Cookie } from "./play/boss";
 import { BOSS_FACTORIES, type Boss, type BossEnv, type Hazard } from "./play/bossapi";
 import "./play/bosses/index";
 import type { Env, HurtOpts, PlayerState } from "./play/env";
-import { MOBS, Mob, type MobKind, type MobSnap } from "./play/mobs";
+import { MOBS, Mob, SILTBITER_MOB, type MobKind, type MobSnap } from "./play/mobs";
+import { isSiltbiter, sappedStamina, SILTBITER } from "./play/siltbiter";
 import { NPCS, Npc, VOSS_NPCS, npcQuality, type NpcDef } from "./play/npcs";
 import { ambientRemark, firstTime, newTalkMemory, nextLine, speakerPick } from "./play/npc-dialogue";
 import { TROPHY_REMARKS, latestBossNews } from "./data/npc-reactions";
@@ -1320,6 +1321,15 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const sent = scaled(o?.src, d, q.cid ?? "self");
       return q === P ? env.hurtPlayer(sent, sx, sz, o) : netHurt(q, sent, sx, sz, o);
     },
+    siltbiterBite: (q) => {
+      if (q !== P || P.dead || online?.realm.solo !== true || mode !== "play") return;
+      const next = sappedStamina(P.stam, P.iframe);
+      if (next === P.stam) return;
+      const spent = Math.round(P.stam - next);
+      P.stam = next;
+      P.stamT = Math.max(P.stamT, SILTBITER.bite.regenDelay);
+      floater(`−${spent} stamina`, P.x, P.y + 2.0, P.z, "info");
+    },
     dust, sparks, decals, flashes, beam, audio,
     col: null as unknown as Env["col"],
     groundAt: (x, z) => groundAt(x, z),
@@ -2531,7 +2541,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (zone !== only || mobByKey.has(key) || !zones.has(zone) || !(k in MOBS) || !admitted.has(key)) continue;
       const kind = k as MobKind;
       const w = toWorld(zone, x0, z0);
-      const m = new Mob(kind, w.x, w.z, zone, env, !ZONES[zone].indoor && kind !== "soldier" && k !== "kennelmaster");
+      const cfg = isSiltbiter(QS.get("siltbiter"), online?.realm.solo === true, key, kind, zone) ? SILTBITER_MOB : undefined;
+      const m = new Mob(kind, w.x, w.z, zone, env, !ZONES[zone].indoor && kind !== "soldier" && k !== "kennelmaster", cfg);
       m.key = key;
       mobs.push(m);
       mobKey.set(m, key);
@@ -9027,6 +9038,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     /** the sky as drawn now: each part 0..1, its one-word label, and how many drops are on screen */
     weather: () => ({ mode: requestedWeather, label: wxLabel, hour, sky: env.sky, ...wx, drawn: weather.drawn(), wind: shared.wind.value, windK: wx.wind }),
     combatLog: () => combatLog.slice(),
+    stamina: () => P.stam,
     /** ARCHERY-02: arrows now in the air or stuck where they struck */
     arrows: () => arrows.filter((a) => a.mesh.visible).map((a) => ({ x: a.mesh.position.x, z: a.mesh.position.z, flying: a.left > 0 })),
     fixed: () => ({ fixed: FIXED, hold: HOLD, simMs }),

@@ -9,6 +9,7 @@ import { lowTier, tierModelUrl } from "../engine/lowTier";
 import { mergeSkinnedParts } from "../engine/partmerge";
 import { MOB_LOOT } from "../content";
 import { SILENT, type Env, type PlayerState } from "./env";
+import { SILTBITER } from "./siltbiter";
 import type { ZoneId } from "../data/zones";
 import { weaponModel } from "./weapons";
 import { flatten, tint } from "../engine/kit";
@@ -350,6 +351,16 @@ export const MOBS: Record<MobKind, Cfg> = {
       A({ name: "absolution", range: 13, min: 3, tell: 1.0, active: 0.35, recover: 1.0, shape: 0, size: 3.6, dmg: 46, lunge: 0, knock: 2.2, tellPose: "cast", hitPose: "cast", ground: true, target: true, color: 0xd8f0ff, cooldown: 2.6 }),
     ],
   },
+};
+
+const SAPPING_BITE = A({
+  name: "sapping-bite", range: SILTBITER.bite.range, tell: SILTBITER.bite.tell, recover: SILTBITER.bite.recover,
+  shape: 0, size: SILTBITER.bite.range, color: SILTBITER.bite.color, dmg: 0, knock: 0, cooldown: 2.4,
+  tellPose: "crouch", hitPose: "bite",
+});
+
+export const SILTBITER_MOB: Cfg = {
+  ...MOBS.croc, hp: SILTBITER.hp, attacks: [...MOBS.croc.attacks, SAPPING_BITE],
 };
 
 /** A procedural body with no skeleton (the mouse, the rabbit), wrapped as a rig. */
@@ -998,9 +1009,9 @@ export class Mob {
     return this.heard ? this.env.audio : SILENT;
   }
 
-  constructor(public kind: MobKind, public homeX: number, public homeZ: number, public zone: ZoneId, private env: Env, public respawns = true) {
+  constructor(public kind: MobKind, public homeX: number, public homeZ: number, public zone: ZoneId, private env: Env, public respawns = true, cfg = MOBS[kind]) {
     PACK.add(this);
-    this.cfg = MOBS[kind];
+    this.cfg = cfg;
     this.ai = profileOf(kind);
     this.poise = poiseFor(kind);
     const made = makeRig(kind, this.id);
@@ -1025,7 +1036,7 @@ export class Mob {
     env.parent(zone).add(this.rig.group);
     this.y = env.groundAt(this.x, this.z);
     this.rig.group.position.set(this.x, this.y, this.z);
-    const worn = MODELS[kind];
+    const worn = cfg === SILTBITER_MOB ? undefined : MODELS[kind];
     if (worn) {
       const url = tierModelUrl(worn.urls[this.id % worn.urls.length]);
       if (worn.gob) {
@@ -1442,6 +1453,7 @@ export class Mob {
     const dx = px - ox;
     const dz = pz - oz;
     const dd = Math.hypot(dx, dz);
+    if (atk === SAPPING_BITE) return dd <= atk.size;
     if (atk.shape === 0) return dd < atk.size + 0.3;
     if (atk.shape === 1) {
       const ang = Math.abs(Math.atan2(Math.sin(Math.atan2(dx, dz) - this.yaw), Math.cos(Math.atan2(dx, dz) - this.yaw)));
@@ -1888,7 +1900,8 @@ export class Mob {
           this.aimX = p.x;
           this.aimZ = p.z;
           this.decal = env.decals.get();
-          if (cfg.family === "hound" || (this.kind === "croc" && atk.name === "bite")) this.sfx.growl();
+          if (cfg.family === "hound" || (this.kind === "croc" && atk.name === "bite") || atk === SAPPING_BITE) this.sfx.growl();
+          if (atk === SAPPING_BITE) env.floater("Sapping bite", this.x, this.y + cfg.height + 0.6, this.z, "info");
           if (this.kind === "horse" && atk.name === "charge") this.sfx.charge();
           if ((this.kind === "boar" && atk.name === "charge") || (this.kind === "kennelmaster" && atk.name === "slam")) this.sfx.charge();
           break;
@@ -1982,7 +1995,8 @@ export class Mob {
             if (q.dead || q.zone !== this.zone || this.hitSet.has(q) || this.ignores(q)) continue;
             if (!this.inAttack(atk, ox, oz, q.x, q.z)) continue;
             this.hitSet.add(q);
-            env.hurt(q, atk.dmg, this.x, this.z, { knock: atk.knock, source: this, parryable: true, src: this.key });
+            if (atk === SAPPING_BITE) env.siltbiterBite?.(q);
+            else env.hurt(q, atk.dmg, this.x, this.z, { knock: atk.knock, source: this, parryable: true, src: this.key });
             if (!atk.ground && q === p) this.hitDone = true;
           }
           if (atk.ground && this.t < atk.active * 0.5 && !this.hitDone) {

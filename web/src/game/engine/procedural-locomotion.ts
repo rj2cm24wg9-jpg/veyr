@@ -18,7 +18,7 @@ export function gaitCadence(speed: number, sprint: boolean): number {
 }
 
 export function advanceHumanGait(phase: number, speed: number, sprint: boolean, dt: number): number {
-  if (speed < 0.05) return phase;
+  if (!(speed >= 0.05) || !(dt > 0)) return phase;
   return phase + dt * gaitCadence(speed, sprint) * Math.PI;
 }
 
@@ -31,7 +31,7 @@ export const LEG_LENGTH = 0.92;
  * from sliding. Fades out below walking pace, where the old fixed amplitude still reads better.
  */
 export function strideAmp(speed: number, sprint: boolean, leg = LEG_LENGTH): number {
-  if (speed < 0.05) return 0;
+  if (!(speed >= 0.05)) return 0;
   const step = speed / gaitCadence(speed, sprint);
   const a = Math.asin(Math.min(0.9, step / (2 * leg)));
   return Math.min(0.75, a) * Math.min(1, speed / 1.2);

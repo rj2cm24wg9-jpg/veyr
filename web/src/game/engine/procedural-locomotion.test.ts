@@ -7,6 +7,10 @@ test("the phase gait is unchanged: advance is cadence · π per second, still at
   assert.equal(advanceHumanGait(1, 0.01, false, 0.1), 1);
   assert.ok(Math.abs(advanceHumanGait(0, 4.2, false, 0.5) - 0.5 * gaitCadence(4.2, false) * Math.PI) < 1e-12);
   assert.ok(gaitCadence(4.2, true) > gaitCadence(4.2, false));
+  // a NaN speed/dt must not poison the phase for every later frame
+  assert.equal(advanceHumanGait(1, NaN, false, 0.1), 1);
+  assert.equal(advanceHumanGait(1, 4.2, false, NaN), 1);
+  assert.equal(strideAmp(NaN, false), 0);
 });
 
 test("foot planting: the stance foot's ground speed equals the body's", () => {

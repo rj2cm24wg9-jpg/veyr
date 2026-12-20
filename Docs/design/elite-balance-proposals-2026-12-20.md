@@ -318,3 +318,69 @@ migration. Any draft for 12/13 already carrying HP outside
 1700–1900 / 2050–2280 should be retuned to this band before
 merge, for the same reason as slice 4's drafts. No shipped
 number changes.
+
+## Slice 9 — Early ladder, slots 1–5 (Cookie -> Bram -> Boe)
+
+Anchors are shipped and fixed (web/src/game/data/bosses.ts,
+data/bosstune.ts): slot 1 Cookie 380 HP, scale 0.60, own-blow
+x1.20, pace 0.85, pressure "far" 14 dmg / 1.5s tell / 9s
+cadence from phase 2, 400 XP / 80 crowns; slot 2 Bram 600 HP,
+scale 0.60, x1.15, pace 0.90, pressure "near" 16 / 1.5s / 10s
+from phase 2, 700 XP / 150 crowns, poise 320 (one of only two
+poise bosses shipped); slot 5 Boe 720 HP, scale 0.60, x1.25,
+pace 0.85, pressure "all" 18 / 1.35s / 8.5s from phase 2,
+900 XP / 200 crowns. Slots 3 and 4 are unshipped (#4 Rusk, the
+Peatbound is Charlie's approved identity, 20 Dec).
+
+Two spacing facts drive this slice:
+1. Cookie -> Bram is +58% HP, the largest single step in the
+   shipped ladder (mid-game +13%, late +20% per slice 8). That
+   is defensible only because Cookie is the teaching boss and
+   his rewards (blade + iron pick) are the gear jump that pays
+   for Bram; do not "fix" it by raising Cookie, or the first
+   boss stops teaching. Flag for playtest, not retune: if Bram
+   walls new players, soften Bram's kit, never Cookie's pool.
+2. Bram -> Boe is only 600 -> 720 with two bosses between:
+   +6.3% HP per boss, the flattest span in the game. Slots 3–4
+   therefore cannot be HP-led; like Bram himself (softer x1.15
+   and pace 0.90 than Cookie either side of him), their step
+   must come from mechanics, pressure pattern and cadence.
+
+Proposed ladder (solo HP / scale / pressure / pace / XP / crowns):
+
+| Slot | HP | Scale | Pressure | Pace | XP | Crowns |
+|------|----|-------|----------|------|----|--------|
+| 1 Cookie (shipped) | 380 | 0.60 | 14 | 0.85 | 400 | 80 |
+| 2 Bram (shipped) | 600 | 0.60 | 16 | 0.90 | 700 | 150 |
+| 3 | 640 | 0.60 | 17 | 0.88 | 760 | 165 |
+| 4 Rusk | 680 | 0.60 | 17 | 0.86 | 830 | 180 |
+| 5 Boe (shipped) | 720 | 0.60 | 18 | 0.85 | 900 | 200 |
+
+Notes:
+- Own-blow multiplier recovers Bram's dip gradually: x1.15 ->
+  x1.18 (3) -> x1.22 (4) -> x1.25 (Boe). Jumping straight to
+  x1.25 at slot 3 would make it hit harder than its HP step
+  justifies against early player HP pools.
+- Pressure damage plateaus at 17 for both slots on purpose;
+  differentiate by pattern and cadence instead (slot 3 single-
+  target 9.5s, slot 4 wider/all-fighter 9s, Boe shipped "all"
+  8.5s). Tells 1.45s -> 1.4s, still well clear of the 1.2s
+  PRESS_MIN_TELL floor — early bosses teach reading tells, so
+  no tell in slots 1–5 should approach the floor.
+- Party pools at four fighters (scale 0.60, x2.8): 1064 ->
+  1680 -> 1792 -> 1904 -> 2016. Smooth; keep scale flat 0.60
+  across the whole early span, as shipped.
+- Rewards grow slower than Cookie -> Bram (+75% XP) and match
+  the flat HP: +9%/+9%/+8% XP, crowns per 100 HP ~26 (Bram 25,
+  Boe 28), so neither new boss is a farm relative to neighbours.
+- Poise: Bram's 320 is an early-game exception, not a band to
+  fill. If slots 3–4 get poise, cap at 340–360 and keep the
+  stagger window no longer than Bram's 1.5s, or the flat HP
+  span inverts and slot 4 becomes the easier kill.
+
+Flags: numbers only — no kit, zone, seed, spawn key or
+migration proposed, and no shipped number changes. Any draft
+for slot 3/4 carrying HP outside 620–660 / 660–700, pressure
+above 17, or a tell under 1.4s should be retuned to this band
+before merge; above 700 slot 4 crowds Boe, below 620 it
+undercuts Bram and breaks the approved harder-each-time order.

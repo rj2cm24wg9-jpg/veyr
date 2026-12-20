@@ -931,7 +931,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
     <div className="vm-stats">
       <span>Level {hud.level} · {xpLabel(hud.xp, hud.xpLo, hud.xpHi).title}</span>
       <span>Health {hud.hp}/{hud.maxHp}</span>
-      <span>Stamina {hud.stam}/{hud.maxStam}</span>
+      <span>Stamina {Math.ceil(hud.stam)}/{hud.maxStam}</span>
       <span>Food {hud.hunger}/{HUNGER_MAX}</span>
       <span>Damage {main?.dmg ?? ITEMS.wpn_fists.damage} · Defence {hud.defence}</span>
       {hud.load !== null && <span>Carry weight {hud.load}/{LOAD_LIMIT}</span>}

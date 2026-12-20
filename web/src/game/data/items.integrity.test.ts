@@ -550,3 +550,66 @@ describe("craftability coverage", () => {
     }
   });
 });
+
+// ---------------------------------------------------------------------------
+// 15. Weapon family -> moveset mapping
+// ---------------------------------------------------------------------------
+
+describe("weapon family and moveset", () => {
+  // Two deliberate aliases: daggers swing the knife chain, staves the spear
+  // chain. Everything else swings its own name.
+  const canonical: Record<string, string> = {
+    fists: "fists", dagger: "knife", pick: "pick", sword: "sword", axe: "axe",
+    mace: "mace", spear: "spear", greatsword: "greatsword", staff: "spear", bow: "bow",
+  };
+  // Boss uniques with a moveset of their own; a new one must be added here
+  // deliberately, not slip in as a typo'd moveset string.
+  const uniqueMovesets: Record<string, string> = {
+    wpn_cookie_blade: "cookie_blade",
+    wpn_cookie_pick: "cookie_pick",
+    wpn_smacko: "smacko",
+    wpn_finlay_longsword: "finlay",
+  };
+
+  it("every weapon is main-hand, has a known family, and swings its canonical moveset", () => {
+    const seenFamilies = new Set<string>();
+    for (const def of Object.values(PLAY_ITEMS)) {
+      if (def.kind !== "weapon") continue;
+      assert.equal(def.slot, "main", `weapon "${def.id}" sits in slot "${def.slot}"`);
+      assert.ok(def.family in canonical, `weapon "${def.id}" family "${def.family}" has no canonical moveset`);
+      seenFamilies.add(def.family);
+      const expected = uniqueMovesets[def.id] ?? canonical[def.family];
+      assert.equal(def.moveset, expected, `weapon "${def.id}" (${def.family}) moveset "${def.moveset}" !== "${expected}"`);
+      if (def.id in uniqueMovesets) {
+        assert.equal(def.rarity, "unique", `"${def.id}" has a unique moveset but rarity "${def.rarity}"`);
+      }
+    }
+    assert.deepEqual([...seenFamilies].sort(), Object.keys(canonical).sort(), "a canonical family has no weapons left");
+  });
+
+  it("mining keys on moveset containing \"pick\": every pick qualifies, nothing else does", () => {
+    for (const def of Object.values(PLAY_ITEMS)) {
+      assert.equal(
+        def.moveset.includes("pick"),
+        def.family === "pick",
+        `"${def.id}" family "${def.family}" moveset "${def.moveset}" breaks the mining pick check`,
+      );
+    }
+    // A pick for every seam tier the ladder reaches (2..7), so no seam is
+    // gated behind a pick that does not exist.
+    const pickTiers = new Set(
+      Object.values(PLAY_ITEMS).filter((d) => d.family === "pick").map((d) => d.tier),
+    );
+    for (const tier of [2, 3, 4, 5, 6, 7]) {
+      assert.ok(pickTiers.has(tier), `no tier-${tier} pick exists`);
+    }
+  });
+
+  it("non-weapons carry no family or moveset, shields excepted", () => {
+    for (const def of Object.values(PLAY_ITEMS)) {
+      if (def.kind === "weapon" || def.slot === "off") continue;
+      assert.equal(def.family, "", `"${def.id}" (${def.kind}) claims family "${def.family}"`);
+      assert.equal(def.moveset, "", `"${def.id}" (${def.kind}) claims moveset "${def.moveset}"`);
+    }
+  });
+});

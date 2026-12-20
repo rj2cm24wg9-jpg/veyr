@@ -8,6 +8,8 @@ import type { ZoneId } from "../data/zones.ts";
 import type { Colliders } from "./collide";
 import type { NodeDef } from "./nodes";
 import type { Glow } from "./props";
+import type { CavePrep } from "./w05";
+import type { MovePlayer } from "./solo-route";
 
 /**
  * The contract between a zone builder (world/zones/*.ts) and the game.
@@ -56,6 +58,9 @@ export type ZoneInteract = { x: number; z: number; r: number; label: () => strin
 
 /** What a builder may use: materials, the shared colliders, world flags, players, sound. */
 export type ZoneEnv = {
+  cavePrep?: CavePrep;
+  /** Relocate the local solo player to a landing in this zone; shared sessions are refused. */
+  movePlayer: MovePlayer;
   M: Mats;
   col: Colliders;
   audio: Audio;

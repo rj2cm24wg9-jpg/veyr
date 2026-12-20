@@ -112,6 +112,9 @@ import { BOUNTIES, FINDS, pickBounties, type Find } from "./data/explore";
 import { ENCOUNTERS, type EncounterDef } from "./data/encounters";
 import { encounterLabel, encounterVisible, tollOutcome, travellerOutcome, type EncounterCtx } from "./systems/encounters";
 import { ORES, SEAM_REACH, VEINS, broken, pickFor, seamDamage, veinRefusal, type SeamState, type Vein } from "./data/mining";
+import type { Block } from "./world/excavation";
+import { GATE_HITS, W05_GATES, atGate, beyondSealedGate, gateRefusal, gateStrike, gateX, readCaveDepths, seamRevealed, type CaveDepths, type CaveGate } from "./world/w05";
+import { soloRouteMove, type MovePlayer } from "./world/solo-route";
 import { GRAVES, NAME_ALL, NAME_CROWNS, canName, graveLabel, laid, namesLeft } from "./data/naming";
 import { BEASTS, DEEDS, TIPS, freshCodex, loadCodex, nextTip, saveCodex, type Codex } from "./data/codex";
 import { REMATCH, RUMOURS, rematchCrowns, cardView, charmKey, charms, trophies, trophyLines, nextRumour, placesView, remark, studyNext, studyNotes, studyRank } from "./data/renown.ts";
@@ -415,6 +418,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   // ?freeze=1 holds game time, wall-clock shader time and ambient particles still once in play (Docs/perf/README.md §3)
   const QS = new URLSearchParams(location.search);
   const BENCH = QS.get("bench") === "1";
+  const W02 = QS.get("w02") === "1";
+  const W05 = QS.get("w05") === "1";
+  let caveDepths: CaveDepths | undefined;
   const homeTravelEnabled = localStorage.getItem("veyrmarch.ff.homeTravel") === "1";
   const FREEZE = QS.get("freeze") === "1";
   if (BENCH && /^(low|medium|high)$/.test(QS.get("tier") ?? "")) quality = QS.get("tier") as Quality;
@@ -786,6 +792,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function groundAt(x: number, z: number) {
     const b = zones.get(zoneAt(x));
     return b ? b.groundAt(x, z) : 0;
+  }
+  function excavatedFloor(x: number, z: number, feet: number) {
+    const field = world?.terrain.excavation?.field;
+    return field?.near(x, z) ? field.floor(x, feet, z) : groundAt(x, z);
   }
   /** The surface under a point, by the same rule as the local player's own footsteps (AUDIO-02). */
   function surfaceAt(zone: ZoneId, x: number, z: number): "grass" | "dirt" | "stone" | "wood" {
@@ -2254,7 +2264,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     loading = 0.15;
     push();
     await tick();
-    world = buildOverworld(M, { gate: () => flags.gate || (gateOpening && gateT > 0.8) });
+    world = buildOverworld(M, {
+      gate: () => flags.gate || (gateOpening && gateT > 0.8),
+      protectedVolume: W02 ? () => false : undefined,
+    });
     env.col = world.col;
     tagRest(world.root, "prop");
     scene.add(own(world.root, "over"));
@@ -2356,6 +2369,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   /** What a zone builder may touch. */
   function zoneEnv(z?: ZoneId): ZoneEnv {
     return {
+      ...(W05 && z === "mine" ? { cavePrep: { depths: () => caveDepths, label: caveGateLabel, mine: mineCaveGate } } : {}),
+      movePlayer,
       M: mats!, col: z === undefined ? world!.col : world!.col.scoped(z), audio,
       flag: (f) => !!worldFlags[f] || !!(flags as Record<string, boolean>)[f],
       setFlag: (f) => {
@@ -3466,6 +3481,28 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         });
       }
     }
+    if (W02 && !promptAct && view.first && online?.realm.solo && P.zone === "over") {
+      const field = world?.terrain.excavation?.field;
+      const cp = Math.cos(camPitch);
+      const block = field?.target([P.x, P.y + eyeStature - 0.13, P.z],
+        [Math.sin(camYaw) * cp, -Math.sin(camPitch), Math.cos(camYaw) * cp], SEAM_REACH);
+      if (field && block) {
+        const issue = field.issue(block);
+        const pick = mainWeapon();
+        const equipped = pick.moveset.includes("pick") && Boolean(seamDamage("stone", pick.tier));
+        prompt = issue ?? (equipped ? "Excavate rock" : "Equip a Stone Pick to excavate");
+        promptAct = () => {
+          if (issue || !equipped) {
+            audio.deny();
+            return say(issue ?? "Equip a Stone Pick or better.");
+          }
+          if (P.action !== "none") return;
+          startAction("gather", 0.7, hitWindow("gather.mine").at);
+          miningSwing = true;
+          pendingExcavation = block;
+        };
+      }
+    }
   }
 
   async function changePlot(action: BuildAction, message?: string) {
@@ -3570,6 +3607,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   function gather(n: NodeDef) {
     if (n.seam) {
+      if (!seamRevealed(n.id, caveDepths)) return;
       if (online?.mining !== true) {
         loadMining();
         say(online?.mining === false ? "Mining is available in Single Player until this realm is updated." : "Checking whether this realm supports mining.");
@@ -3605,9 +3643,61 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     pendingGather = n;
   }
   let pendingGather: NodeDef | null = null;
+  let pendingExcavation: Block | null = null;
+  let pendingCaveGate: CaveGate | null = null;
+  let caveSaveBusy = false;
+  const cavePickTier = () => {
+    const pick = mainWeapon();
+    return pick.moveset.includes("pick") ? pick.tier : 0;
+  };
+  function caveGateLabel(gate: CaveGate) {
+    const left = caveDepths?.[gate.id] ?? 0;
+    if (!left) return null;
+    return gateRefusal(gate, cavePickTier()) ?? `Mine rockfall · ${GATE_HITS - left}/${GATE_HITS}`;
+  }
+  function mineCaveGate(gate: CaveGate) {
+    if (!caveDepths?.[gate.id] || P.action !== "none" || caveSaveBusy) return;
+    const refusal = gateRefusal(gate, cavePickTier());
+    if (refusal) {
+      audio.deny();
+      return say(refusal);
+    }
+    P.yaw = Math.atan2(ZONES.mine.ox + gateX(gate) - P.x, gate.z - P.z);
+    startAction("gather", 0.7, hitWindow("gather.mine").at);
+    miningSwing = true;
+    pendingCaveGate = gate;
+  }
+  function finishCaveGate(gate: CaveGate) {
+    const session = online;
+    const depths = caveDepths;
+    if (!session?.realm.solo || !depths?.[gate.id] || P.zone !== "mine" || caveSaveBusy || Math.abs(P.z - gate.z) > SEAM_REACH) return;
+    const left = gateStrike(gate, depths[gate.id], cavePickTier());
+    if (left === depths[gate.id]) return;
+    const next = { ...depths, [gate.id]: left };
+    caveSaveBusy = true;
+    void (session.realm.backend as SoloBackend).saveCaveDepths(session.worldId, next).then(() => {
+      if (online !== session) return;
+      caveDepths = next;
+      audio.thud();
+      if (!left) say(gate.id === "upper" ? "Rockfall cleared. The Upper Gallery is open." : "Rockfall cleared. A coal vein is exposed below.");
+    }).catch((error) => { if (online === session) netError(error); })
+      .finally(() => { if (online === session) caveSaveBusy = false; });
+  }
+  function finishExcavation(block: Block) {
+    const session = online;
+    const excavation = world?.terrain.excavation;
+    if (!session?.realm.solo || P.zone !== "over" || !excavation) return;
+    const pick = mainWeapon();
+    if (!pick.moveset.includes("pick") || !seamDamage("stone", pick.tier) || !excavation.field.cut(block)) return;
+    excavation.rebuild();
+    audio.thud();
+    void (session.realm.backend as SoloBackend).saveExcavation(session.worldId, excavation.field.snapshot())
+      .catch((error) => { if (online === session) netError(error); });
+  }
   let chopping = false;
 
   function seamLabel(n: SeamNode) {
+    if (!seamRevealed(n.id, caveDepths)) return null;
     const label = item(n.item).name;
     if (online?.mining === false) return `${label} · Single Player mining`;
     if (online?.mining !== true) return `${label} · Check mining support`;
@@ -3620,7 +3710,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   function strikeSeam(n: SeamNode) {
     const o = online;
-    if (o?.mining !== true || miningBusy || n.seam.zone !== P.zone || Math.hypot(n.x - P.x, n.z - P.z) > SEAM_REACH + 0.2) return;
+    if (o?.mining !== true || miningBusy || !seamRevealed(n.id, caveDepths) || n.seam.zone !== P.zone || Math.hypot(n.x - P.x, n.z - P.z) > SEAM_REACH + 0.2) return;
     const key = strikeIds.get(n.id) ?? crypto.randomUUID();
     strikeIds.set(n.id, key);
     miningBusy = true;
@@ -4039,6 +4129,38 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
   }
 
+  const movePlayer = soloRouteMove({
+    session: () => online && {
+      solo: online.realm.solo && online.realm.backend.kind === "solo",
+      zone: P.zone,
+      ready: mode === "play" && !P.dead && !waking && !travelling && !riding && P.action === "none",
+    },
+    blocked: ({ zone, x, z }) => {
+      if (blockedAt(x, z) || (zone === "mine" && beyondSealedGate(z, caveDepths))) return true;
+      const y = excavatedFloor(x, z, Infinity);
+      const landing = env.col.resolve(x, z, 0.42, y);
+      return !Number.isFinite(y) || landing.x !== x || landing.z !== z;
+    },
+    move: async (at) => {
+      const o = online!;
+      travelling = true;
+      try {
+        await (o.realm.backend as SoloBackend).moveByWaystone(o.charId, o.worldId, at);
+        if (online !== o || P.zone !== at.zone || P.dead) return false;
+        P.x = at.x;
+        P.z = at.z;
+        P.y = excavatedFloor(at.x, at.z, Infinity);
+        P.kx = P.kz = P.vx = P.vz = 0;
+        snapCam();
+        nearestInteract();
+        push();
+        return true;
+      } finally {
+        travelling = false;
+      }
+    },
+  });
+
   function recallHome() {
     if (!homeTravelEnabled || mode !== "bag") return;
     if (!online?.realm.solo) return say("Home Stone recall is available in Single Player only.");
@@ -4193,6 +4315,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     miningSwing = false;
     // a new action forgets what an interrupted gather or revive was aimed at
     pendingGather = null;
+    pendingExcavation = null;
+    pendingCaveGate = null;
     pendingRevive = null;
     pendingDress = null;
     actionCount++;
@@ -5543,7 +5667,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         (P.zone === "castle" && P.z > DUN.galleryZ1 + 6 ? Infinity : 6.6) : Infinity;
       // Stay on the resolved player centre, never advance the lens through
       // a wall or interpolate across a corner. Clamp separately for stairs.
-      const y = eyeHeight(P.y, groundAt(P.x, P.z), ceiling, eyeStature, riding && steed ? steed.seat : null, bob);
+      const y = eyeHeight(P.y, excavatedFloor(P.x, P.z, P.y), ceiling, eyeStature, riding && steed ? steed.seat : null, bob);
       camera.position.set(P.x, y, P.z);
       const jolt = reducedMotion.matches ? 0 : Math.min(0.025, shake * 0.08);
       shake = Math.max(0, shake - rdt * 1.6);
@@ -6062,6 +6186,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
     const inCombat = combatT > 0;
     // action progress
+    const priorX = P.x, priorZ = P.z;
     let canMove = true;
     let speedMul = 1;
     if (P.action !== "none") {
@@ -6100,6 +6225,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         if (P.action === "gather" && pendingGather) {
           finishGather(pendingGather);
           pendingGather = null;
+        }
+        if (P.action === "gather" && pendingExcavation) {
+          finishExcavation(pendingExcavation);
+          pendingExcavation = null;
+        }
+        if (P.action === "gather" && pendingCaveGate) {
+          finishCaveGate(pendingCaveGate);
+          pendingCaveGate = null;
         }
         if (P.action === "gather" && pendingDress) {
           const m = pendingDress;
@@ -6191,7 +6324,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         else P.z = wp.z + Math.sign(P.z - wp.z) * 1.35;
       }
     }
-    const y = groundAt(P.x, P.z);
+    const field = P.zone === "over" ? world.terrain.excavation?.field : undefined;
+    if (field && (field.near(priorX, priorZ) || field.near(P.x, P.z))) {
+      const walked = field.walk(priorX, priorZ, P.x, P.z, P.y, eyeStature + 0.12);
+      P.x = walked.x;
+      P.z = walked.z;
+    }
+    const y = excavatedFloor(P.x, P.z, P.y);
     P.y = P.zone === "over" ? homeView?.walkHeight(P.x, P.z, P.y, y) ?? y : y;
     const sp = Math.hypot(P.vx, P.vz);
     P.speed = sp;
@@ -8459,6 +8598,15 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   function leaveOnline() {
+    pendingExcavation = null;
+    pendingCaveGate = null;
+    caveDepths = undefined;
+    caveSaveBusy = false;
+    const excavation = world?.terrain.excavation;
+    if (excavation?.stats().addedTriangles) {
+      excavation.field.restore(undefined);
+      excavation.rebuild();
+    }
     homestead = emptyHomestead();
     homeReady = building = removing = homeBusy = false;
     chestKey = null;
@@ -8801,6 +8949,21 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const c = e.character;
       const w = e.world;
       const mem = e.member;
+      if (W05 && realm.solo) {
+        const depths = await (realm.backend as SoloBackend).loadCaveDepths(w.id);
+        if (disposed || !isCurrent()) return;
+        caveDepths = readCaveDepths(depths);
+        // Existing saves below a newly enabled seal must still have a walkable exit.
+        if (mem.zone === "mine" && mem.z != null)
+          for (const gate of W05_GATES) if (mem.z > gate.z || atGate(gate, mem.z)) caveDepths[gate.id] = 0;
+      }
+      const excavation = world?.terrain.excavation;
+      if (realm.solo && excavation) {
+        const edits = await (realm.backend as SoloBackend).loadExcavation(w.id);
+        if (disposed || !isCurrent()) return;
+        excavation.field.restore(edits);
+        if (excavation.field.snapshot().length) excavation.rebuild();
+      }
       name = c.name;
       look = c.look as Look;
       items = c.items.map((x) => ({ uid: x.uid, def: x.def, count: x.count, equipped: x.equipped }));
@@ -8947,7 +9110,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           P.z = r.z;
         }
       }
-      P.y = groundAt(P.x, P.z);
+      P.y = excavatedFloor(P.x, P.z, Infinity);
       Object.assign(P, { dead: false, action: "none", kx: 0, kz: 0, vx: 0, vz: 0, stam: P.maxStam });
       const room = new Room(realm.backend, w.id, { id: c.id, name: c.name, look: c.look }, P.zone, e.session
         ? { cid: e.session, read: () => realm.call<PeerSession[]>("vm_peer_sessions", { p_world: w.id, p_char: c.id }) } : undefined);
@@ -9018,6 +9181,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   // test hooks for the browser harness (not used by the game)
   window.__veyr = {
+    ...(BENCH ? { movePlayer } : {}),
     /** test hooks: fix the gameplay random stream, and read back every player strike since load */
     seed: (n: number | null) => seedRng(n),
     /** WEATHER-01: "live" = the world's own changing sky, "zone" = each zone's fixed air (scripted runs), or hold one sky */
@@ -9043,7 +9207,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (zn !== P.zone) setZone(zn);
       P.x = x;
       P.z = z;
-      P.y = groundAt(x, z);
+      P.y = excavatedFloor(x, z, Infinity);
       snapCam();
       nearestInteract();
     },
@@ -9459,6 +9623,15 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           textures: renderer.info.memory.textures, geometries: renderer.info.memory.geometries, jsHeapUsed: heap ?? null,
         };
       },
+      excavation: () => {
+        const excavation = world?.terrain.excavation;
+        return {
+          edits: excavation?.field.snapshot() ?? [],
+          ...excavation?.stats(),
+          passes: passCounter.passes(),
+        };
+      },
+      cavePrep: () => ({ depths: caveDepths, busy: caveSaveBusy }),
       homesteadScreen: (x: number, z: number) => {
         const v = new THREE.Vector3(x, 0, z).project(camera);
         const box = canvas.getBoundingClientRect();
@@ -9590,6 +9763,6 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
 declare global {
   interface Window {
-    __veyr?: Record<string, (...args: never[]) => unknown>;
+    __veyr?: Record<string, (...args: never[]) => unknown> & { movePlayer?: MovePlayer };
   }
 }

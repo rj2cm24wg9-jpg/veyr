@@ -1222,7 +1222,7 @@ function TravelMap({ api, hud }: { api: GameApi; hud: Hud }) {
                       <b>{s.name}</b>
                       <span>{s.here ? "You are here" : s.known ? "Found" : "Not found yet"}</span>
                     </div>
-                    <button className="vm-mbtn small primary" disabled={!s.known || s.here || !m.here} onClick={() => api.travel(s.id)}>
+                    <button className="vm-mbtn small primary" disabled={!s.known || s.here || !m.here} aria-label={`Travel to ${s.name}, ${s.zoneName}`} onClick={() => api.travel(s.id)}>
                       Travel
                     </button>
                   </div>
@@ -1300,7 +1300,7 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
                 <span>{b.text}</span>
                 <small>Pays {b.reward}</small>
                 {!b.paid && b.n >= b.of && (
-                  <button className="vm-mbtn small primary vm-claim" onClick={() => api.claimBounty(b.id)}>
+                  <button className="vm-mbtn small primary vm-claim" aria-label={`Claim ${b.name}: pays ${b.reward}`} onClick={() => api.claimBounty(b.id)}>
                     Claim
                   </button>
                 )}
@@ -1467,7 +1467,7 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
           {live.length === 0 && <p className="vm-sub">No open quests. People in towns have work; talk to them.</p>}
           {live.map((j) => (
             <div key={j.id} className={`vm-quest ${j.main ? "main" : ""} ${j.tracked ? "tracked" : ""}`}>
-              <button className="vm-quest-follow" aria-pressed={j.tracked} onClick={() => api.follow(j.id)}>{j.tracked ? "Following" : "Follow"}</button>
+              <button className="vm-quest-follow" aria-pressed={j.tracked} aria-label={`${j.tracked ? "Stop following" : "Follow"} ${j.name}`} onClick={() => api.follow(j.id)}>{j.tracked ? "Following" : "Follow"}</button>
               <b>{j.name}{j.shared && <em> · Party mission</em>}</b>
               <span>
                 {j.step} {j.progress && <em>{j.progress}</em>}

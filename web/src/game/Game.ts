@@ -113,6 +113,7 @@ import { ENCOUNTERS, type EncounterDef } from "./data/encounters";
 import { encounterLabel, encounterVisible, tollOutcome, travellerOutcome, type EncounterCtx } from "./systems/encounters";
 import { ORES, SEAM_REACH, VEINS, broken, pickFor, seamDamage, veinRefusal, type SeamState, type Vein } from "./data/mining";
 import type { Block } from "./world/excavation";
+import { GATE_HITS, W05_GATES, atGate, gateRefusal, gateStrike, gateX, readCaveDepths, seamRevealed, type CaveDepths, type CaveGate } from "./world/w05";
 import { GRAVES, NAME_ALL, NAME_CROWNS, canName, graveLabel, laid, namesLeft } from "./data/naming";
 import { BEASTS, DEEDS, TIPS, freshCodex, loadCodex, nextTip, saveCodex, type Codex } from "./data/codex";
 import { REMATCH, RUMOURS, rematchCrowns, cardView, charmKey, charms, trophies, trophyLines, nextRumour, placesView, remark, studyNext, studyNotes, studyRank } from "./data/renown.ts";
@@ -417,6 +418,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const QS = new URLSearchParams(location.search);
   const BENCH = QS.get("bench") === "1";
   const W02 = QS.get("w02") === "1";
+  const W05 = QS.get("w05") === "1";
+  let caveDepths: CaveDepths | undefined;
   const homeTravelEnabled = localStorage.getItem("veyrmarch.ff.homeTravel") === "1";
   const FREEZE = QS.get("freeze") === "1";
   if (BENCH && /^(low|medium|high)$/.test(QS.get("tier") ?? "")) quality = QS.get("tier") as Quality;
@@ -2365,6 +2368,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   /** What a zone builder may touch. */
   function zoneEnv(z?: ZoneId): ZoneEnv {
     return {
+      ...(W05 && z === "mine" ? { cavePrep: { depths: () => caveDepths, label: caveGateLabel, mine: mineCaveGate } } : {}),
       M: mats!, col: z === undefined ? world!.col : world!.col.scoped(z), audio,
       flag: (f) => !!worldFlags[f] || !!(flags as Record<string, boolean>)[f],
       setFlag: (f) => {
@@ -3601,6 +3605,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   function gather(n: NodeDef) {
     if (n.seam) {
+      if (!seamRevealed(n.id, caveDepths)) return;
       if (online?.mining !== true) {
         loadMining();
         say(online?.mining === false ? "Mining is available in Single Player until this realm is updated." : "Checking whether this realm supports mining.");
@@ -3637,6 +3642,45 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
   let pendingGather: NodeDef | null = null;
   let pendingExcavation: Block | null = null;
+  let pendingCaveGate: CaveGate | null = null;
+  let caveSaveBusy = false;
+  const cavePickTier = () => {
+    const pick = mainWeapon();
+    return pick.moveset.includes("pick") ? pick.tier : 0;
+  };
+  function caveGateLabel(gate: CaveGate) {
+    const left = caveDepths?.[gate.id] ?? 0;
+    if (!left) return null;
+    return gateRefusal(gate, cavePickTier()) ?? `Mine rockfall · ${GATE_HITS - left}/${GATE_HITS}`;
+  }
+  function mineCaveGate(gate: CaveGate) {
+    if (!caveDepths?.[gate.id] || P.action !== "none" || caveSaveBusy) return;
+    const refusal = gateRefusal(gate, cavePickTier());
+    if (refusal) {
+      audio.deny();
+      return say(refusal);
+    }
+    P.yaw = Math.atan2(ZONES.mine.ox + gateX(gate) - P.x, gate.z - P.z);
+    startAction("gather", 0.7, hitWindow("gather.mine").at);
+    miningSwing = true;
+    pendingCaveGate = gate;
+  }
+  function finishCaveGate(gate: CaveGate) {
+    const session = online;
+    const depths = caveDepths;
+    if (!session?.realm.solo || !depths?.[gate.id] || P.zone !== "mine" || caveSaveBusy || Math.abs(P.z - gate.z) > SEAM_REACH) return;
+    const left = gateStrike(gate, depths[gate.id], cavePickTier());
+    if (left === depths[gate.id]) return;
+    const next = { ...depths, [gate.id]: left };
+    caveSaveBusy = true;
+    void (session.realm.backend as SoloBackend).saveCaveDepths(session.worldId, next).then(() => {
+      if (online !== session) return;
+      caveDepths = next;
+      audio.thud();
+      if (!left) say(gate.id === "upper" ? "Rockfall cleared. The Upper Gallery is open." : "Rockfall cleared. A coal vein is exposed below.");
+    }).catch((error) => { if (online === session) netError(error); })
+      .finally(() => { if (online === session) caveSaveBusy = false; });
+  }
   function finishExcavation(block: Block) {
     const session = online;
     const excavation = world?.terrain.excavation;
@@ -3651,6 +3695,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let chopping = false;
 
   function seamLabel(n: SeamNode) {
+    if (!seamRevealed(n.id, caveDepths)) return null;
     const label = item(n.item).name;
     if (online?.mining === false) return `${label} · Single Player mining`;
     if (online?.mining !== true) return `${label} · Check mining support`;
@@ -3663,7 +3708,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   function strikeSeam(n: SeamNode) {
     const o = online;
-    if (o?.mining !== true || miningBusy || n.seam.zone !== P.zone || Math.hypot(n.x - P.x, n.z - P.z) > SEAM_REACH + 0.2) return;
+    if (o?.mining !== true || miningBusy || !seamRevealed(n.id, caveDepths) || n.seam.zone !== P.zone || Math.hypot(n.x - P.x, n.z - P.z) > SEAM_REACH + 0.2) return;
     const key = strikeIds.get(n.id) ?? crypto.randomUUID();
     strikeIds.set(n.id, key);
     miningBusy = true;
@@ -4237,6 +4282,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     // a new action forgets what an interrupted gather or revive was aimed at
     pendingGather = null;
     pendingExcavation = null;
+    pendingCaveGate = null;
     pendingRevive = null;
     pendingDress = null;
     actionCount++;
@@ -6149,6 +6195,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         if (P.action === "gather" && pendingExcavation) {
           finishExcavation(pendingExcavation);
           pendingExcavation = null;
+        }
+        if (P.action === "gather" && pendingCaveGate) {
+          finishCaveGate(pendingCaveGate);
+          pendingCaveGate = null;
         }
         if (P.action === "gather" && pendingDress) {
           const m = pendingDress;
@@ -8515,6 +8565,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   function leaveOnline() {
     pendingExcavation = null;
+    pendingCaveGate = null;
+    caveDepths = undefined;
+    caveSaveBusy = false;
     const excavation = world?.terrain.excavation;
     if (excavation?.stats().addedTriangles) {
       excavation.field.restore(undefined);
@@ -8862,6 +8915,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const c = e.character;
       const w = e.world;
       const mem = e.member;
+      if (W05 && realm.solo) {
+        const depths = await (realm.backend as SoloBackend).loadCaveDepths(w.id);
+        if (disposed || !isCurrent()) return;
+        caveDepths = readCaveDepths(depths);
+        // Existing saves below a newly enabled seal must still have a walkable exit.
+        if (mem.zone === "mine" && mem.z != null)
+          for (const gate of W05_GATES) if (mem.z > gate.z || atGate(gate, mem.z)) caveDepths[gate.id] = 0;
+      }
       const excavation = world?.terrain.excavation;
       if (realm.solo && excavation) {
         const edits = await (realm.backend as SoloBackend).loadExcavation(w.id);
@@ -9535,6 +9596,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           passes: passCounter.passes(),
         };
       },
+      cavePrep: () => ({ depths: caveDepths, busy: caveSaveBusy }),
       homesteadScreen: (x: number, z: number) => {
         const v = new THREE.Vector3(x, 0, z).project(camera);
         const box = canvas.getBoundingClientRect();

@@ -9,6 +9,7 @@ import { tag } from "../../engine/tag";
 import { buildCaveShell, selfLit, type CaveLight } from "../cave";
 import { CHAMBERS, HOLLOW, LAKE, LAKE_LEVEL, mineFloor, mineRock, mineHeadroom, mineInside, mineRegion, mineTight, mineWater } from "../mineLayout";
 import { seamNodes } from "../mining";
+import { W05_GATES, atGate, gateWidth, gateX, seamRevealed } from "../w05";
 import { Frame, lamp, put, type Ctx } from "../props";
 import type { ZoneBuild, ZoneEnv } from "../zone";
 
@@ -179,7 +180,7 @@ function stillWater(lightAt: (x: number, y: number, z: number, out: THREE.Color)
   return mesh;
 }
 
-export function buildMine({ M, col, players, hurt, say, shake }: ZoneEnv): ZoneBuild {
+export function buildMine({ M, col, players, hurt, say, shake, cavePrep }: ZoneEnv): ZoneBuild {
   const root = new THREE.Group();
   root.name = "mine";
   const low = lowTier();
@@ -188,6 +189,9 @@ export function buildMine({ M, col, players, hurt, say, shake }: ZoneEnv): ZoneB
   const box = (key: keyof typeof M, f: Frame, w: number, h: number, d: number, x: number, y: number, color: number) =>
     put(ctx, key, boxUV(w, h, d, 2, 2), f, x, y, 0, 0, 0, 0, color, false);
   const lights: CaveLight[] = [];
+  const seals = cavePrep ? W05_GATES : [];
+  const sealed = (gate: typeof W05_GATES[number]) => (cavePrep?.depths()?.[gate.id] ?? 0) > 0;
+  let syncSeals = () => {};
 
   // ---------------------------------------------------------------- the miners' work
   // Pit props stand a stride in from the wall, clear of the seams, with a lamp on the free side.
@@ -301,8 +305,12 @@ export function buildMine({ M, col, players, hurt, say, shake }: ZoneEnv): ZoneB
     for (const [x, z, sc] of [[-9.0, 30.9, 1.25], [-9.9, 31.3, 0.95], [-8.5, 31.9, 0.7]] as const)
       stone.add(need(rock, "stalagmite_a"), set(x, mineFloor(x, z) - 0.08, z, r() * 6.28, sc), stoneTint(x, z, 1.15), shell.lightAt);
     // fallen rock: along the walls everywhere, and all over the floor where the deep roof is coming down
-    scatter(low ? 25 : 60, 4000, (x, z, d) => d > 0.2 && d < 1.7 && clear(x, z), (x, z) =>
-      stone.add(need(rock, "rubble_a"), set(x, mineFloor(x, z) - 0.03, z, r() * 6.28, 0.7 + r() * 1.1), stoneTint(x, z, 1.2), shell.lightAt));
+    let rubbleCount = 0;
+    scatter(low ? 25 : 60, 4000, (x, z, d) => d > 0.2 && d < 1.7 && clear(x, z), (x, z) => {
+      const transform = set(x, mineFloor(x, z) - 0.03, z, r() * 6.28, 0.7 + r() * 1.1);
+      if (rubbleCount++ >= seals.length * 10)
+        stone.add(need(rock, "rubble_a"), transform, stoneTint(x, z, 1.2), shell.lightAt);
+    });
     scatter(low ? 8 : 18, 3000, (x, z, d) => d > 0.4 && z > 71 && Math.abs(x - 5) < 5 && !nearSeam(x, z, 1.5), (x, z) =>
       stone.add(need(rock, "rubble_a"), set(x, mineFloor(x, z) - 0.03, z, r() * 6.28, 0.9 + r() * 1.3), stoneTint(x, z, 1.2), shell.lightAt));
 
@@ -324,7 +332,27 @@ export function buildMine({ M, col, players, hurt, say, shake }: ZoneEnv): ZoneB
       glow.add(need(gem, "mushroom_a"), set(sp.x, mineFloor(sp.x, sp.z) - 0.02, sp.z, sp.away, sp.scale), gemTint, null, 0.95);
     }
 
+    const rubble = need(rock, "rubble_a");
+    const gateVerts = rubble.getAttribute("position").count * 10;
+    for (const gate of [...seals].reverse()) {
+      const w = gateWidth(gate), z = gate.z, center = gateX(gate);
+      for (let i = 0; i < 10; i++) {
+        const x = center + (i % 5 - 2) * w / 5;
+        const y = mineFloor(x, z) - 0.08 + Math.floor(i / 5) * 1.5;
+        m.compose(at.set(X + x, y, z + (i % 2 ? 0.16 : 0)), q.setFromEuler(e.set(0, (i % 3 - 1) * 0.18, 0)), s.set(w / 4.1, 5.4, 1.3));
+        stone.add(rubble, m, stoneTint(x, z, 0.65), shell.lightAt);
+      }
+    }
     const stoneMesh = stone.mesh(selfLit(painted(new THREE.MeshLambertMaterial({ vertexColors: true }), 0.7)), "cave-dressing");
+    const ordinaryVerts = stoneMesh.geometry.getAttribute("position").count - seals.length * gateVerts;
+    if (seals.length) {
+      syncSeals = () => {
+        const count = Number(sealed(W05_GATES[0])) + Number(sealed(W05_GATES[1]));
+        const end = ordinaryVerts + count * gateVerts;
+        if (stoneMesh.geometry.drawRange.count !== end) stoneMesh.geometry.setDrawRange(0, end);
+      };
+      syncSeals();
+    }
     stoneMesh.castShadow = stoneMesh.receiveShadow = true;
     // crystals are light, not lit: unlit colour, bright enough to bloom
     root.add(stoneMesh, glow.mesh(new THREE.MeshBasicMaterial({ vertexColors: true }), "cave-crystals"));
@@ -333,11 +361,11 @@ export function buildMine({ M, col, players, hurt, say, shake }: ZoneEnv): ZoneB
 
   // Collapse warning at the deepest chamber: crossing it is survivable only if the player moves on.
   let collapseCooldown = 0;
-  const nodes = seamNodes(root, "mine", groundAt);
+  const nodes = seamNodes(root, "mine", groundAt, undefined, cavePrep && ((id) => seamRevealed(id, cavePrep.depths())));
   batch.build(root);
   return {
     root, groundAt, ceiling, nodes, anchors: {},
-    blocked: (x, z) => !mineInside(x - X, z),
+    blocked: (x, z) => !mineInside(x - X, z) || seals.some((g) => atGate(g, z) && sealed(g)),
     waterAt: (x, z) => mineWater(x - X, z),
     surfaceAt: () => "stone",
     regionAt: (x, z) => mineRegion(x - X, z),
@@ -349,8 +377,13 @@ export function buildMine({ M, col, players, hurt, say, shake }: ZoneEnv): ZoneB
       hollow: ["The Amethyst Hollow", "The miners never found it"],
     },
     fires: ctx.lamps, lamps: [], glows: ctx.glows,
+    interacts: cavePrep && seals.flatMap((gate) => [-0.29, 0, 0.29].map((side) => ({
+      x: X + gateX(gate) + side * gateWidth(gate), z: gate.z, r: 3,
+      label: () => cavePrep.label(gate), act: () => cavePrep.mine(gate),
+    }))),
     fog: { color: 0x1c1a26, density: 0.026 },
     update: (dt) => {
+      if (cavePrep) syncSeals();
       const player = players().find((p) => !p.dead);
       collapseCooldown = Math.max(0, collapseCooldown - dt);
       if (!player) return;

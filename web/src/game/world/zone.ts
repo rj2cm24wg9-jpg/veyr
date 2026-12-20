@@ -8,6 +8,7 @@ import type { ZoneId } from "../data/zones.ts";
 import type { Colliders } from "./collide";
 import type { NodeDef } from "./nodes";
 import type { Glow } from "./props";
+import type { CavePrep } from "./w05";
 
 /**
  * The contract between a zone builder (world/zones/*.ts) and the game.
@@ -56,6 +57,7 @@ export type ZoneInteract = { x: number; z: number; r: number; label: () => strin
 
 /** What a builder may use: materials, the shared colliders, world flags, players, sound. */
 export type ZoneEnv = {
+  cavePrep?: CavePrep;
   M: Mats;
   col: Colliders;
   audio: Audio;

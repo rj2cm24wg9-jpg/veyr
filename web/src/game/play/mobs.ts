@@ -9,6 +9,7 @@ import { lowTier, tierModelUrl } from "../engine/lowTier";
 import { mergeSkinnedParts } from "../engine/partmerge";
 import { MOB_LOOT } from "../content";
 import { SILENT, type Env, type PlayerState } from "./env";
+import { MUDSTEP, mudstepLanding, mudstepOccupied } from "./mudstep";
 import type { ZoneId } from "../data/zones";
 import { weaponModel } from "./weapons";
 import { flatten, tint } from "../engine/kit";
@@ -350,6 +351,16 @@ export const MOBS: Record<MobKind, Cfg> = {
       A({ name: "absolution", range: 13, min: 3, tell: 1.0, active: 0.35, recover: 1.0, shape: 0, size: 3.6, dmg: 46, lunge: 0, knock: 2.2, tellPose: "cast", hitPose: "cast", ground: true, target: true, color: 0xd8f0ff, cooldown: 2.6 }),
     ],
   },
+};
+
+const MUDSTEP_ATTACK = A({
+  name: "mudstep", range: MUDSTEP.range, min: MUDSTEP.min, tell: MUDSTEP.tell, dmg: 0,
+  shape: 0, size: MUDSTEP.radius, target: true, color: MUDSTEP.color, recover: MUDSTEP.recover,
+  cooldown: 2.7, tellPose: "charge",
+});
+
+export const MUDSTEP_MOB: Cfg = {
+  ...MOBS.drowned, hp: MUDSTEP.hp, attacks: [...MOBS.drowned.attacks, MUDSTEP_ATTACK],
 };
 
 /** A procedural body with no skeleton (the mouse, the rabbit), wrapped as a rig. */
@@ -998,9 +1009,9 @@ export class Mob {
     return this.heard ? this.env.audio : SILENT;
   }
 
-  constructor(public kind: MobKind, public homeX: number, public homeZ: number, public zone: ZoneId, private env: Env, public respawns = true) {
+  constructor(public kind: MobKind, public homeX: number, public homeZ: number, public zone: ZoneId, private env: Env, public respawns = true, cfg = MOBS[kind]) {
     PACK.add(this);
-    this.cfg = MOBS[kind];
+    this.cfg = cfg;
     this.ai = profileOf(kind);
     this.poise = poiseFor(kind);
     const made = makeRig(kind, this.id);
@@ -1025,7 +1036,7 @@ export class Mob {
     env.parent(zone).add(this.rig.group);
     this.y = env.groundAt(this.x, this.z);
     this.rig.group.position.set(this.x, this.y, this.z);
-    const worn = MODELS[kind];
+    const worn = cfg === MUDSTEP_MOB ? undefined : MODELS[kind];
     if (worn) {
       const url = tierModelUrl(worn.urls[this.id % worn.urls.length]);
       if (worn.gob) {
@@ -1435,6 +1446,15 @@ export class Mob {
     if (atk.target) return [this.aimX, this.aimZ];
     if (atk.ground) return [this.x + Math.sin(this.yaw) * 1.4, this.z + Math.cos(this.yaw) * 1.4];
     return [this.x, this.z];
+  }
+
+  private canMudstep(x: number, z: number): boolean {
+    const { ox, bounds } = ZONES[this.zone];
+    const r = this.cfg.radius;
+    if (x < ox + bounds.minX + r || x > ox + bounds.maxX - r || z < bounds.minZ + r || z > bounds.maxZ - r) return false;
+    if (Math.hypot(x - this.homeX, z - this.homeZ) > this.cfg.leash || this.env.blocked(x, z)) return false;
+    const open = this.env.col.resolve(x, z, r);
+    return Math.hypot(open.x - x, open.z - z) < 0.01;
   }
 
   /** Whether a point stands inside this foe's current attack. */
@@ -1869,6 +1889,8 @@ export class Mob {
           break;
         }
         const eligible = cfg.attacks.filter((a) => d <= a.range && d >= (a.min ?? 0) && (this.kind !== "horse" || a.name !== "charge" || d > 4));
+        const landing = eligible.includes(MUDSTEP_ATTACK) ? mudstepLanding(this, p) : null;
+        if (landing && !this.canMudstep(landing.x, landing.z)) eligible.splice(eligible.indexOf(MUDSTEP_ATTACK), 1);
         let atk: Attack | null = pickAttack(eligible, !!cfg.mix, this.lastAtk, rng);
         this.waitT -= dt;
         // melee foes take turns: the profile says how many may wind up on one target at a time
@@ -1885,9 +1907,10 @@ export class Mob {
           this.t = atk.tell;
           this.hitDone = false;
           this.hitSet.clear();
-          this.aimX = p.x;
-          this.aimZ = p.z;
+          this.aimX = atk === MUDSTEP_ATTACK && landing ? landing.x : p.x;
+          this.aimZ = atk === MUDSTEP_ATTACK && landing ? landing.z : p.z;
           this.decal = env.decals.get();
+          if (atk === MUDSTEP_ATTACK) env.floater("Stand on the mark", this.x, this.y + cfg.height + 0.6, this.z, "info");
           if (cfg.family === "hound" || (this.kind === "croc" && atk.name === "bite")) this.sfx.growl();
           if (this.kind === "horse" && atk.name === "charge") this.sfx.charge();
           if ((this.kind === "boar" && atk.name === "charge") || (this.kind === "kennelmaster" && atk.name === "slam")) this.sfx.charge();
@@ -1936,7 +1959,7 @@ export class Mob {
       case "tell": {
         const atk = this.atk!;
         const k = 1 - Math.max(0, this.t) / atk.tell;
-        if (k < (atk.target ? 0.3 : 0.7)) {
+        if (atk !== MUDSTEP_ATTACK && k < (atk.target ? 0.3 : 0.7)) {
           face(p.x, p.z, 5);
           this.aimX = p.x;
           this.aimZ = p.z;
@@ -1956,10 +1979,27 @@ export class Mob {
           this.decal.show(atk.shape, cx, env.groundAt(cx, cz), cz, this.yaw, atk.size, k, { half: atk.half, w: atk.width, color: atk.color ?? 0xd9663a });
         }
         if (this.t <= 0) {
-          this.state = "active";
-          this.t = atk.active;
           env.decals.release(this.decal);
           this.decal = null;
+          if (atk === MUDSTEP_ATTACK) {
+            const landing = { x: this.aimX, z: this.aimZ };
+            const denied = sameZone && mudstepOccupied(landing, p);
+            this.state = "recover";
+            this.t = denied ? MUDSTEP.deniedRecover : atk.recover;
+            this.cd = atk.cooldown + rng() * 0.6;
+            this.kx = this.kz = 0;
+            if (denied) {
+              env.floater("Mudstep stopped", this.x, this.y + cfg.height + 0.6, this.z, "info");
+            } else if (sameZone && this.canMudstep(landing.x, landing.z)) {
+              this.x = landing.x;
+              this.z = landing.z;
+              face(p.x, p.z, 60);
+              env.flashes.ring(this.x, env.groundAt(this.x, this.z), this.z, atk.size, MUDSTEP.color, 0.4);
+            }
+            break;
+          }
+          this.state = "active";
+          this.t = atk.active;
           this.sfx.swing(atk.dmg > 14);
         }
         break;

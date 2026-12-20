@@ -7,6 +7,7 @@ import type { GameApi, Hud, Look, Quality } from "./game/Game";
 import { LOAD_LIMIT } from "./game/rules";
 import { HUNGER_MAX } from "./game/systems/hunger";
 import { RANK_NAMES } from "./game/data/marks";
+import { TALENT_LEVEL_CAP } from "./game/data/talents";
 import { Controls } from "./ui/Controls";
 import { Bindings } from "./ui/Bindings";
 import { HUD_TEXT_LABEL, HUD_TEXT_SIZES, hudText, setHudText, type HudTextSize } from "./ui/hudText";
@@ -1350,7 +1351,7 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
         {tab === "talents" && tal && (
           <div className="vm-journal vm-scroll">
             <p className="vm-sub">
-              {tal.free > 0 ? `${tal.free} point${tal.free > 1 ? "s" : ""} to spend. ` : "No points to spend. "}One point comes with each level up to 25. There are more ranks than points, so choose.
+              {tal.free > 0 ? `${tal.free} point${tal.free > 1 ? "s" : ""} to spend. ` : "No points to spend. "}One point comes with each level up to {TALENT_LEVEL_CAP}. There are more ranks than points, so choose.
             </p>
             <div className="vm-talents">
               {tal.trees.map((t) => (

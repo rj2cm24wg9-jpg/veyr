@@ -77,8 +77,8 @@ test("minimap button names the place and clock it shows", () => {
 test("vital bars announce full names, not tag abbreviations", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.ok(src.includes('<Bar v={hp} max={maxHp} kind="hp" label="HP" aria="Health" />'), "health bar announces HP");
-  assert.ok(src.includes('<Bar v={hud.stam} max={hud.maxStam} kind="stam" label="ST" aria="Stamina" />'), "stamina bar announces ST");
-  assert.ok(src.includes('<Bar v={hud.mana} max={hud.maxMana} kind="mana" label="EM" aria="Ember" />'), "ember bar announces EM");
+  assert.ok(src.includes('<Bar v={stam} max={maxStam} kind="stam" label="ST" aria="Stamina" />'), "stamina bar announces ST");
+  assert.ok(src.includes('<Bar v={mana} max={maxMana} kind="mana" label="EM" aria="Ember" />'), "ember bar announces EM");
 });
 
 // The bar shows Math.ceil(v) ("1/100" while barely alive) but the
@@ -218,7 +218,17 @@ test("play hint effect and shell resolve mode, home and objective once", () => {
 // vignette check and the health Bar.
 test("play resolves hp and maxHp once", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
-  assert.ok(src.includes("const { hp, maxHp } = hud;"), "hp/maxHp not resolved once");
+  assert.ok(src.includes("const { hp, maxHp, stam, maxStam, ember, mana, maxMana } = hud;"), "hp/maxHp not resolved once");
   assert.ok(src.includes("const low = hp / maxHp < 0.3;"), "low check still walks hud.hp");
   assert.ok(src.includes('<Bar v={hp} max={maxHp} kind="hp" label="HP" aria="Health" />'), "health bar still walks hud.hp");
+});
+
+// Play destructured hp/maxHp once but still walked hud.stam,
+// hud.maxStam, hud.ember, hud.mana and hud.maxMana for the
+// stamina and ember bars; one destructure resolves them all.
+test("play resolves stamina and ember fields once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("const { hp, maxHp, stam, maxStam, ember, mana, maxMana } = hud;"), "play does not destructure vitals once");
+  assert.ok(src.includes('<Bar v={stam} max={maxStam} kind="stam"'), "stamina bar does not read the shared consts");
+  assert.ok(src.includes('{ember && <Bar v={mana} max={maxMana} kind="mana"'), "ember bar does not read the shared consts");
 });

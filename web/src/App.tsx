@@ -715,7 +715,7 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
     return () => clearTimeout(t);
   }, [hint, mode]);
   const hurt = performance.now() - hud.hurtAt < 500;
-  const { hp, maxHp } = hud;
+  const { hp, maxHp, stam, maxStam, ember, mana, maxMana } = hud;
   const low = hp / maxHp < 0.3;
   const showControls = mode === "play";
   const hasParty = !!hud.online && !hud.online.solo;
@@ -745,9 +745,9 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
             </div>
           </div>
           <Bar v={hp} max={maxHp} kind="hp" label="HP" aria="Health" />
-          <Bar v={hud.stam} max={hud.maxStam} kind="stam" label="ST" aria="Stamina" />
+          <Bar v={stam} max={maxStam} kind="stam" label="ST" aria="Stamina" />
           <Bar v={hud.hunger} max={HUNGER_MAX} kind={`food ${hungerState}`} label="FD" aria={`Hunger: ${HUNGER_LABEL[hungerState]}`} />
-          {hud.ember && <Bar v={hud.mana} max={hud.maxMana} kind="mana" label="EM" aria="Ember" />}
+          {ember && <Bar v={mana} max={maxMana} kind="mana" label="EM" aria="Ember" />}
           <div className="vm-xp-row" role="img" title={xp.title} aria-label={xp.title}>
             <span>XP</span>
             <div className="vm-xp">

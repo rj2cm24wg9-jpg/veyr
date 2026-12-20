@@ -23,3 +23,9 @@ B1's `8e7ade2` keeps its existing `ProtectedVolumeCheck = (volume: { min: Vec; m
 Next: agree on descriptor ownership and how provisional bands should affect authorization, then validate a foundation edge, a horizontally overlapping edit below its finite support, and an adjacent editable block. Actual denial, collision and reload still need W02 integration tests.
 
 Handover checkpoint: mask v6 code is at `4fd1817`. Focused tests: 28 passed; full suite: 6,823 passed; TypeScript and production build exited 0. The browser script changed only to expect mask v6; this checkpoint does not claim browser verification of the new bounds. See the limits above for unmeasured supports.
+
+### A1 → B1 ownership handoff (mask v6)
+
+Use one authored geometry source. The map/layout owner maintains building, route, opening and support descriptors alongside the placement code and supplies the unchanged terrain datum. A1 owns their read-only projection into versioned masks, the coordinate adapter and diagnostic IDs. B1 owns the W02 edit box, collision and persistence, and should consume the adapter at its existing check boundary. Keep the survey snapshots until a descriptor replacement passes parity tests. Do not copy them into a second excavation map.
+
+On a layout change, compare IDs and bounds in both cameras, including a nonzero zone offset, edge contact, a box wholly below a finite foundation and an adjacent free cell. Record the mask version with the results. A mismatch blocks integration. Charlie still needs to resolve authorization for unmeasured supports. This handoff documents the interface for review without asserting B1 sign-off. There is no dig hook here.

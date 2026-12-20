@@ -28,7 +28,9 @@ test("creator hair and beard segments announce selection, name field is labelled
   assert.ok(app.includes('aria-pressed={look.beard === 1}'), "bearded does not announce selection");
   assert.ok(app.includes('aria-label="Hair style"'), "hair segment group is unlabelled");
   assert.ok(app.includes('aria-label="Beard"'), "beard segment group is unlabelled");
-  assert.ok(app.includes('aria-label="Character name"'), "name input has no accessible name");
+  // Visible label is "Name" (tied by htmlFor); an aria-label of
+  // "Character name" overrides it, so voice control for "Name" misses.
+  assert.ok(!app.includes('aria-label="Character name"'), "name input aria-label overrides its visible Name label");
 });
 
 test("creator hair style labels derive from HAIR_STYLES in look.ts", () => {

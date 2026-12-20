@@ -435,7 +435,7 @@ function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "No class
         <p className="vm-sub">{sub}</p>
         <div className="vm-field">
           <label htmlFor="vm-creator-name">Name</label>
-          <input id="vm-creator-name" value={name} maxLength={18} aria-label="Character name" placeholder="Name your character" onChange={(e) => setName(e.target.value)} />
+          <input id="vm-creator-name" value={name} maxLength={18} placeholder="Name your character" onChange={(e) => setName(e.target.value)} />
         </div>
         <div className="vm-field">
           <label>Build</label>

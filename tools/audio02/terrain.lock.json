@@ -1,0 +1,98 @@
+{
+  "audio/sfx/terrain_soil_1": {
+    "catalogue": "B2-0711",
+    "drivePath": "VEYRMARCH — MASTER ASSET LIBRARY/13 - Sound Effects and Ambience/Weather and Environment/digging_shovel_loop_sardin_1305.mp3",
+    "driveId": "1t74UD9ufRccp4jsDTarnnzw3HbMvU7oV",
+    "publisher": "https://bigsoundbank.com/dig-shovel-s1305.html",
+    "author": "Joseph Sardin",
+    "licence": "CC0-1.0",
+    "verified": "2026-12-20",
+    "sourceSha256": "66fca6909df53df0efb47c5de1944e2e1b7895c72bd842a97089ae645a6f5192",
+    "loop": false,
+    "processing": "Extracted one take at 1.16–1.48 s; peak-matched and encoded",
+    "bytes": {
+      "opus": 6539,
+      "m4a": 10037
+    }
+  },
+  "audio/sfx/terrain_stone_1": {
+    "catalogue": "B-0597",
+    "drivePath": "VEYRMARCH — MASTER ASSET LIBRARY/13 - Sound Effects and Ambience/Gathering Crafting Building/stones_mining_rubberduck_sfx100v2_stones_02.ogg",
+    "driveId": "1KHYxvgj9NF19SY04feEZrp9LmxQY95gG",
+    "publisher": "https://opengameart.org/content/100-cc0-sfx-2",
+    "author": "rubberduck",
+    "licence": "CC0-1.0",
+    "verified": "2026-12-20",
+    "sourceSha256": "23f8c7335eb656ea759899946ed665712ec41f4572656f421f7f5652bea66279",
+    "loop": false,
+    "processing": "Peak-matched and encoded",
+    "bytes": {
+      "opus": 11538,
+      "m4a": 8833
+    }
+  },
+  "audio/sfx/terrain_ore_1": {
+    "catalogue": "B-0577",
+    "drivePath": "VEYRMARCH — MASTER ASSET LIBRARY/13 - Sound Effects and Ambience/Gathering Crafting Building/rock_break_mining_rubberduck_bfh1_rock_breaking_01.ogg",
+    "driveId": "17y77uLFqAv1ybHpOBCAjzcvgqXxKe2gU",
+    "publisher": "https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx",
+    "author": "rubberduck",
+    "licence": "CC0-1.0",
+    "verified": "2026-12-20",
+    "sourceSha256": "970cac3139e1530009ca87f8ee0dd800dc4da61917a5e62bdc83d475a9bf4da7",
+    "loop": false,
+    "processing": "Peak-matched and encoded",
+    "bytes": {
+      "opus": 14152,
+      "m4a": 12425
+    }
+  },
+  "audio/sfx/terrain_rubble_1": {
+    "catalogue": "B-0585",
+    "drivePath": "VEYRMARCH — MASTER ASSET LIBRARY/13 - Sound Effects and Ambience/Gathering Crafting Building/rock_fall_crumble_rubberduck_bfh1_rock_falling_07.ogg",
+    "driveId": "1mT7gQl9rAu8hKuagmOIZjST59ou7wrZP",
+    "publisher": "https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx",
+    "author": "rubberduck",
+    "licence": "CC0-1.0",
+    "verified": "2026-12-20",
+    "sourceSha256": "66a659f0082ab3a282804a3ce5c42f096d41706fff1fa24a5328905fe41883fc",
+    "loop": false,
+    "processing": "Peak-matched and encoded",
+    "bytes": {
+      "opus": 7507,
+      "m4a": 6616
+    }
+  },
+  "audio/amb/terrain_drips": {
+    "catalogue": "B-0897",
+    "drivePath": "VEYRMARCH — MASTER ASSET LIBRARY/13 - Sound Effects and Ambience/Weather and Environment/cave_dripping_water_loop_independentnu.flac",
+    "driveId": "1Jo_XfgWzwuJvnLy2w8Y_wCPCqCnSXwsc",
+    "publisher": "https://opengameart.org/content/dripping-water-loop",
+    "author": "Independent.nu",
+    "licence": "CC0-1.0",
+    "verified": "2026-12-20",
+    "sourceSha256": "247c0ef181c8ba8d190a6194f6ea02d9defb23b70194c52c7f9187b5b7b1cc61",
+    "loop": true,
+    "processing": "8 ms edge fades; peak-matched and encoded",
+    "bytes": {
+      "opus": 309778,
+      "m4a": 408492
+    }
+  },
+  "audio/amb/terrain_deep": {
+    "catalogue": "B2-0782",
+    "drivePath": "VEYRMARCH — MASTER ASSET LIBRARY/13 - Sound Effects and Ambience/Weather and Environment/cave_ambience_loop_sardin_2136.mp3",
+    "driveId": "17lOq8D9pxACykI7NM1BAwDymBLarMlER",
+    "publisher": "https://bigsoundbank.com/cave-2-s2136.html",
+    "author": "Joseph Sardin",
+    "licence": "CC0-1.0",
+    "verified": "2026-12-20",
+    "sourceSha256": "73de478c0a6cb6e127e5a8ef7533728a4bde028f758f8be5a76b556d94d55fc2",
+    "loop": true,
+    "processing": "Retained source loop edges; peak-matched and encoded",
+    "bytes": {
+      "opus": 1244553,
+      "m4a": 1460830
+    }
+  }
+}

@@ -41,6 +41,7 @@ import { autoStarts, carriesOn, followed, hostedQuestCatalogue, isActive, isDone
 import { HEAL_FULL, LOAD_LIMIT, addItem, canMine, chopSeconds, consume, countOf, craftList, equip, equipped, gatherFits, gateOpen, holdsEdge, grantUniques, isHeal, item, packLoad, recipeHint, recipeLevel, roomFor, strikeDamage, tryCraft, type Stack, uidMinter } from "./rules";
 import { HOTBAR_SIZE, assignHotbarSlot, clearHotbarSlot, decodeHotbarAssignment, deriveHotbar, encodeHotbarAssignment, reconcileHotbar, resolveHotbarSlot, stowedWeaponId } from "./systems/hotbar";
 import { Audio } from "./engine/audio";
+import { terrainMaterial } from "../audio/terrain";
 import type { ThemeId } from "./engine/music";
 import { TRACKS, type TrackId } from "../audio/manifest";
 import { armourCode, armourLook } from "./play/gear";
@@ -2365,7 +2366,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       },
       say,
       players: () => env.players(),
-      hurt: (d, sx, sz) => void hurtPlayer(d, sx, sz, { knock: 1.2 }),
+      hurt: (d, sx, sz) => {
+        if (z === "mine" && P.zone === z) {
+          audio.terrain({ type: "collapse", at: { pos: { x: sx, y: P.y + 1, z: sz } } });
+        }
+        void hurtPlayer(d, sx, sz, { knock: 1.2 });
+      },
       shake: (a) => (shake = Math.max(shake, a)),
     };
   }
@@ -2800,7 +2806,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   /** Breaks an ore wall open if a pick in the bag is good enough. */
   function breakVein(v: Vein) {
     if (broken(codex.mg, v.id) || sharedNow()) return;
-    const why = veinRefusal(v, toolTier());
+    const tier = toolTier();
+    const why = veinRefusal(v, tier);
     if (why) {
       audio.deny();
       say(why);
@@ -2809,8 +2816,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     (codex.mg ??= []).push(v.id);
     saveCodex(codexId, codex);
     const m = findMeshes.get(v.id);
-    if (m) sparks.burst(40, m.x, P.y + 1, m.z, 5, 0xffb060, 1.0, 0.25, { up: 4, grav: 6 });
-    audio.thud();
+    if (m) {
+      sparks.burst(40, m.x, P.y + 1, m.z, 5, 0xffb060, 1.0, 0.25, { up: 4, grav: 6 });
+      const at = { pos: { x: m.x, y: P.y + 1, z: m.z } };
+      audio.terrain({ type: "impact", material: "ore", tier, item: v.loot[0]?.[0], at });
+      audio.terrain({ type: "rubble", at });
+    }
     audio.reward();
     shake = Math.max(shake, 0.35);
     showBanner("WALL BROKEN", `${VEINS.filter((x) => broken(codex.mg, x.id)).length} of ${VEINS.length}`);
@@ -3624,7 +3635,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const key = strikeIds.get(n.id) ?? crypto.randomUUID();
     strikeIds.set(n.id, key);
     miningBusy = true;
-    audio.gather(n.item, nodeAt(n));
+    audio.terrain({ type: "impact", material: n.kind === "stone" ? "stone" : "ore", tier: mainWeapon().tier, item: n.item, at: nodeAt(n) });
     const d = Math.max(0.01, Math.hypot(n.x - P.x, n.z - P.z));
     const x = n.x + (P.x - n.x) * 0.8 / d, z = n.z + (P.z - n.z) * 0.8 / d;
     dust.burst(16, x, n.y + 0.9, z, 4, ORES[n.kind].color, 0.65, 0.16, { up: 2.8, grav: 10 });
@@ -3640,7 +3651,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       setItems(r.items);
       if (!r.drops.length) return;
       audio.pickup();
-      audio.spent(n.item, nodeAt(n)); // AUDIO-02: the seam gives way
+      audio.terrain({ type: "rubble", at: nodeAt(n) });
       dust.burst(26, x, n.y + 0.8, z, 5, ORES[n.kind].color, 0.85, 0.2, { up: 3.8, grav: 9 });
       const drops = r.drops.map(([id, count]) => `+${count} ${item(id).name}`).join(" · ");
       floater(drops, n.x, n.y + 1.65, n.z, "heal");
@@ -3660,7 +3671,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const st = nodeState.get(n.id) ?? { left: n.max, regrow: 0 };
     if (st.left <= 0) return;
     if (soloSession() && !gatherFits(items, n.item, !hasEdge())) return say("Your material pack is full. Make room before gathering.");
-    audio.gather(n.item, nodeAt(n));
+    const material = terrainMaterial(n.kind);
+    if (material) audio.terrain({ type: "impact", material, tier: n.tier >= 2 ? toolTier() : 0, item: n.item, at: nodeAt(n) });
+    else audio.gather(n.item, nodeAt(n));
+    const spent = () => {
+      if (material) audio.terrain({ type: "rubble", at: nodeAt(n) });
+      else audio.spent(n.item, nodeAt(n));
+    };
     // what the Trail-Counted mark counts
     codex.ga = (codex.ga ?? 0) + 1;
     checkDeeds();
@@ -3686,7 +3703,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           floater(`+1 ${item(r.item).name}`, n.x, n.y + 1.4, n.z, "heal");
           if (r.node.left <= 0) {
             say(item(r.item).name + " · the node is spent for now");
-            audio.spent(n.item, nodeAt(n)); // AUDIO-02
+            spent();
           }
           if (!hasEdge() && countOf(items, "mat_flint") >= 2 && countOf(items, "mat_wood") >= 1) say("Enough for a knife. Open the bag → Craft.");
         })
@@ -3708,7 +3725,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     floater(`+1 ${item(n.item).name}`, n.x, n.y + 1.4, n.z, "heal");
     if (st.left <= 0) {
       say(item(n.item).name + " · the node is spent for now");
-      audio.spent(n.item, nodeAt(n)); // AUDIO-02
+      spent();
     }
     if (!hasEdge() && countOf(items, "mat_flint") >= 2 && countOf(items, "mat_wood") >= 1) say("Enough for a knife. Open the bag → Craft.");
     push();
@@ -7736,8 +7753,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           // nodes are overworld, so a player in a dungeon does not hear them through the walls.
           if (from !== me && !again && P.zone === "over") {
             const key = "node:" + from + ":" + id + ":" + num(ev.l);
-            audio.gather(n.item, nodeAt(n, key));
-            if (num(ev.l) <= 0) audio.spent(n.item, nodeAt(n, key + ":spent"));
+            const material = terrainMaterial(n.kind);
+            if (material) {
+              audio.terrain({ type: "impact", material, tier: 0, item: n.item, at: nodeAt(n, key) });
+              if (num(ev.l) <= 0) audio.terrain({ type: "rubble", at: nodeAt(n, key + ":spent") });
+            } else {
+              audio.gather(n.item, nodeAt(n, key));
+              if (num(ev.l) <= 0) audio.spent(n.item, nodeAt(n, key + ":spent"));
+            }
           }
         }
         return;
@@ -9193,6 +9216,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     theme: () => audio.theme,
     music: () => audio.soundtrackState, // AUD
     sfx: () => audio.samplesState, // AUD recorded effects
+    terrainAudio: () => audio.terrainState,
     zoneMobs: (z: ZoneId) => mobs.filter((m) => m.zone === z).map((m) => ({ key: mobKey.get(m) ?? m.key, k: m.kind, x: m.x, z: m.z, hp: m.hp, alive: m.alive, st: m.state })),
     // WILDLIFE-01: wild animals in a land, their calm-side state and whether a carcass waits to be dressed
     wild: (z: ZoneId = P.zone) => mobs.filter((m) => m.wild && m.zone === z).map((m) => ({

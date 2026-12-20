@@ -13,6 +13,17 @@ Branch-only from `cb866a3fe6b39af73717a909012827a72ee5b993`. Charlie approved St
 
 The shipped `web/public/models/shared_boss_stevie_a.glb` is derived from [Stevie.zip](https://drive.google.com/file/d/1X7pJvI7sM3plQHGd7akJI6IoPlw_i_1y/view), in Meshy stuff / Character Skins. `Docs/art/RIGHTS_STEVIE_01.md` records the owner-supplied Meshy CC BY 4.0 attribution in `CREDITS.md` and the KayKit Adventurers CC0 skeleton and clips baked in Blender. The rights record does not provide the original Meshy source page or author. Reuse the shipped rig without binary changes or new Blender work.
 
+## Final-boss mechanics
+
+| Phase | What changes |
+| --- | --- |
+| The lunch rush | Keeps the opening flipper duel intact. Read the existing flipper warnings and use the normal dodge, facing block, or parry. |
+| Apron off (<60%) | A single kitchen crew wave joins at the end of the phase transition: one at party sizes 1–2, two at 3–4. The griddle sweep fixes its origin and aim for a 0.95 s warning; its 9 m by 3.1 m marker is the area tested at impact. Step aside, dodge, face the source and block, or parry during the existing timed guard window. |
+| Order up (<25%) | Keeps Stevie's original rite and recovery, then combines the sweep with a 2.8 m heat circle under the targeted fighter. The heat resolves after 2.15 s, is unblockable and can be avoided by leaving the circle. |
+| Full Heat (≤18% in phase three) | A HUD label and callout mark enrage. Sweep damage goes from 32 to 42 and the cooldown from 4 to 2.6 seconds, before the next clear opening in the duel. |
+
+The final pressure comes from overlapping decisions, not inflating entry-phase damage or making existing story content a harder gate. Kitchen crew, sweep timing and locked geometry travel on the existing boss snapshot, and the runner owns their damage. The adds are ordinary combat targets, not new realm loot sources. This is a mechanics target for #15, not a comparative playtest against all 15 bosses.
+
 ## Decisions for Charlie
 
 1. **Proposal only:** once Stevie is gated as the finale, set solo/base HP to **3,200** (Grave King: 2,600), with the normal realm party multiplier. Decide how existing solo worlds and prior victories carry over before changing the seed or stored HP.

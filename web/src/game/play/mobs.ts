@@ -28,6 +28,7 @@ import { HABITATS, PROFILES, WILD_LIMITS, cadence, isWild, type Species } from "
 import { bolt, danger, fight, isCalm, makeBrain, readWildSnap, settle, sightIn, think, wildSnap, type Brain, type Senses, type Threat } from "../systems/wildlife/brain";
 import { place, respawnDelay, unseen, type Ground } from "../systems/wildlife/habitat";
 import { HARVEST } from "../systems/wildlife/species";
+import { interruptsTowerRitual, isTowerNecromancer, towerNecromancerCanUse, TOWER_RITUAL, TOWER_RITUAL_INTERRUPT_STAGGER } from "./towerNecromancer";
 
 /**
  * Enemies. Every attack has a tell (a pose, a ground shape and a sound), an active window,
@@ -351,6 +352,8 @@ export const MOBS: Record<MobKind, Cfg> = {
     ],
   },
 };
+
+const TOWER_NECROMANCER: Cfg = { ...MOBS.necromancer, attacks: [...MOBS.necromancer.attacks, A(TOWER_RITUAL)] };
 
 /** A procedural body with no skeleton (the mouse, the rabbit), wrapped as a rig. */
 function critterRig(g: THREE.Group, height: number): Rig {
@@ -998,9 +1001,10 @@ export class Mob {
     return this.heard ? this.env.audio : SILENT;
   }
 
-  constructor(public kind: MobKind, public homeX: number, public homeZ: number, public zone: ZoneId, private env: Env, public respawns = true) {
+  constructor(public kind: MobKind, public homeX: number, public homeZ: number, public zone: ZoneId, private env: Env, public respawns = true, key = "") {
     PACK.add(this);
-    this.cfg = MOBS[kind];
+    this.key = key;
+    this.cfg = isTowerNecromancer(kind, key) ? TOWER_NECROMANCER : MOBS[kind];
     this.ai = profileOf(kind);
     this.poise = poiseFor(kind);
     const made = makeRig(kind, this.id);
@@ -1350,6 +1354,10 @@ export class Mob {
       this.state = "flee";
       this.t = 4;
       if (this.wild) bolt(this.wild, 4 + rng() * 2, "struck");
+    } else if (cfg === TOWER_NECROMANCER && interruptsTowerRitual(this.state, this.atk?.name, heavy, d)) {
+      this.stagger(TOWER_RITUAL_INTERRUPT_STAGGER);
+      this.cd = TOWER_RITUAL.cooldown;
+      env.floater("Ritual interrupted", this.x, this.y + cfg.height, this.z, "info");
     } else if (
       this.poise && ff("poise")
         // CB-03: a foe reels when its poise breaks, not on any heavy blow; hyper-armour drains the bar but cannot break it
@@ -1868,7 +1876,8 @@ export class Mob {
           env.floater("…", this.x, this.y + cfg.height + 0.6, this.z, "info");
           break;
         }
-        const eligible = cfg.attacks.filter((a) => d <= a.range && d >= (a.min ?? 0) && (this.kind !== "horse" || a.name !== "charge" || d > 4));
+        const eligible = cfg.attacks.filter((a) => d <= a.range && d >= (a.min ?? 0) && (this.kind !== "horse" || a.name !== "charge" || d > 4) &&
+          (cfg !== TOWER_NECROMANCER || towerNecromancerCanUse(a.name, this.hp, this.max)));
         let atk: Attack | null = pickAttack(eligible, !!cfg.mix, this.lastAtk, rng);
         this.waitT -= dt;
         // melee foes take turns: the profile says how many may wind up on one target at a time

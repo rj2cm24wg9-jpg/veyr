@@ -14,3 +14,14 @@ node scripts/gloamspoke-forest.mjs --mobile --out /path/to/evidence
 ```
 
 Use `--url http://127.0.0.1:4176/` for a preview on port 4176. This is a stock encounter baseline, outside the main boss order. Normal access, hosted combat, physical-device input and rewards were not tested. Retuning the existing key needs combat-owner agreement; a new key would also require synchronized realm spawn data. IDs and saves are unchanged.
+
+### Astra baseline rerun
+
+Add --first to either command for first-person coverage. The script checks the selected camera before and after recovery, asserts the stock 30 HP and compares player inventory and flags. The build and 1,067 combat tests passed. Local Chromium 156, Playwright 1.62.1, seed 57, Low, fixed simulation:
+
+| View | Space at 1280×720 | Touchscreen Dodge at 844×390 |
+| --- | ---: | ---: |
+| First person | 2.36 m | 2.37 m |
+| Third person | 2.36 m | 2.36 m |
+
+All four runs reached recovery with zero HP loss and no browser errors. Inspected eight tell and recovery screenshots. Nearby combatants and effects dominate the desktop recovery foreground, particularly in first person. Review readability on hardware before approving a new encounter. These results cover the existing g1 only. Leave identity, art, retuning, new spawn data and rewards for review. W10 still lacks a confirmed fill hook and material.

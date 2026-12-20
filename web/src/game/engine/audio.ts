@@ -2,14 +2,10 @@ import type { Music, ThemeId } from "./music";
 import { Soundtrack, type SoundtrackState } from "../../audio/player";
 import type { Scene } from "../../audio/manifest";
 import { Samples, type SfxId, type PlayOpts } from "../../audio/samples";
-<<<<<<< HEAD
 import type { CraftAudioEvent, GatherAudioEvent, LifeSfxId, UiAudioEvent } from "../../audio/lifeAudio";
 import { caveLevels, terrainVoice, type TerrainAudioEvent } from "../../audio/terrain";
 import { PLACE_AMBIENCE, PLACE_LOOPS, inPlaceWorld, scenePlace, type PlaceAmbienceEvent, type PlaceLoop } from "../../audio/placesAmbience";
-||||||| f74a89b
-=======
 import { inWeatherWorld, weatherBedGain, weatherLevel, WEATHER_LOOPS, type AudioSeason, type WeatherAmbience, type WeatherLoop } from "../../audio/weatherAmbience";
->>>>>>> 5b2674a
 import { SpatialAudio } from "../../audio/audio02/spatialAudio";
 import { FootstepDriver, type FootstepInput } from "../../audio/audio02/footsteps";
 import type { Vec3 } from "../../audio/audio02/types";
@@ -125,15 +121,11 @@ export class Audio {
   private terrainCount = 0;
   /** the scene of the last frame, so that a gesture can start its music at once */
   private scene: Scene | null = null;
-<<<<<<< HEAD
   private placeOverride: { zone: string; region: string; event: Extract<PlaceAmbienceEvent, { type: "enter" }> } | null = null;
   private placeGains = new Map<PlaceLoop, number>();
-||||||| f74a89b
-=======
   private weatherOverride: { zone: string; sky: WeatherAmbience } | null = null;
   private audioSeason: AudioSeason | null = null;
   private weatherGains = new Map<WeatherLoop, number>();
->>>>>>> 5b2674a
   /** ambience sits under the effects at a fixed share of the effects level */
   private get ambLevel() {
     return 0.62 * this.vol.ambience;
@@ -907,7 +899,6 @@ export class Audio {
     }
   }
 
-<<<<<<< HEAD
   place(event: PlaceAmbienceEvent) {
     if (!this.scene || !inPlaceWorld(this.scene)) return;
     const { zone, region } = this.scene;
@@ -936,8 +927,6 @@ export class Audio {
     }
   }
 
-||||||| f74a89b
-=======
   weather(sky: WeatherAmbience | null) {
     this.weatherOverride = sky && this.scene && inWeatherWorld(this.scene.mode) ? { zone: this.scene.zone, sky } : null;
   }
@@ -971,7 +960,6 @@ export class Audio {
     return { override, wet, wind, recordedRain };
   }
 
->>>>>>> 5b2674a
   /**
    * Per-frame ambience: wind, water, birds by day, crickets by night, the smith's hammer
    * near the forge, Cookie's music box near the castle, and the music for the place or fight.

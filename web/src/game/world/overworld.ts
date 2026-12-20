@@ -25,6 +25,7 @@ export type NodeKind = "flint" | "wood" | "fibre" | "stone" | "copper" | "iron";
 export type { NodeDef } from "./nodes";
 import type { NodeDef } from "./nodes";
 import { seamNodes } from "./mining";
+import { lowTier, overworldScatterDetail } from "../engine/lowTier";
 
 export type Deck = { minX: number; maxX: number; minZ: number; maxZ: number; y: number };
 
@@ -147,8 +148,10 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean }): Overwor
   // ------------------------------------------------------------ the forest
   const scatters: Cullable[] = [];
   const kinds: TreeKind[] = ["oak", "beech", "pine", "young"];
-  const forest = new ChunkBatch(64, 180);
-  const clutter = new ChunkBatch(64, 120);
+  const scatterDetail = overworldScatterDetail(lowTier());
+  const forest = new ChunkBatch(scatterDetail.forestChunk, 180);
+  const clutter = new ChunkBatch(scatterDetail.clutterChunk, 120);
+  clutter.lodNear = scatterDetail.clutterNear;
   clutter.cat = "prop";
   scatters.push(forest, clutter);
   const treeGeos: Record<string, ReturnType<typeof treeGeo>[]> = {};

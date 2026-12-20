@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { readGlb } from "./glbInfo.ts";
-import { LOW_TIER_MODELS, setLowTierModels, tierModelUrl } from "./lowTier.ts";
+import { LOW_TIER_MODELS, overworldScatterDetail, setLowTierModels, tierModelUrl } from "./lowTier.ts";
 
 const at = (rel: string) => fileURLToPath(new URL(rel, import.meta.url));
 const MODELS_DIR = at("../../../public/models/");
@@ -84,4 +84,9 @@ test("tierModelUrl selects Low stand-ins only on the Low tier", () => {
 test("model loading and mob spawning use the Low-tier resolver", () => {
   assert.ok(readFileSync(at("./models.ts"), "utf8").includes("LOW_TIER_MODELS"));
   assert.ok(readFileSync(at("../play/mobs.ts"), "utf8").includes("tierModelUrl("));
+});
+
+test("only Low changes Overworld forest and decorative clutter batches", () => {
+  assert.deepEqual(overworldScatterDetail(true), { forestChunk: 32, clutterChunk: 32, clutterNear: 48 });
+  assert.deepEqual(overworldScatterDetail(false), { forestChunk: 64, clutterChunk: 64, clutterNear: 70 });
 });

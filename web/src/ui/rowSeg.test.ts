@@ -47,13 +47,13 @@ test("labelled readouts carry a role so the label is announced", () => {
 
 test("toast and hint tip are live regions", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
-  assert.ok(src.includes('<div className="vm-tip" key={hud.tip.at} role="status">'), "hint tip is not announced");
+  assert.ok(src.includes('<div className="vm-tip" key={tip.at} role="status">'), "hint tip is not announced");
   assert.ok(src.includes('key={hud.toastId} role="status">'), "toast is not announced");
 });
 
 test("banner is a live region like toast, tip and place title", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
-  assert.ok(src.includes('<div className="vm-banner" key={hud.banner.at} role="status">'), "banner appears and vanishes unannounced");
+  assert.ok(src.includes('<div className="vm-banner" key={banner.at} role="status">'), "banner appears and vanishes unannounced");
 });
 
 test("WebGL failure is announced as an alert", () => {

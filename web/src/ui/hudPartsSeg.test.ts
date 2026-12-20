@@ -23,3 +23,13 @@ test("play reuses hasParty and resolves building once", () => {
   // Rotate hint (App shell) + station busy + the const; Play walks no more.
   assert.equal(src.split("hud.home?.building").length - 1, 2, "building still walked in Play");
 });
+
+// Play walked hud.tip three times per render (gate, key, text) and
+// hud.banner four times (gate, key, title, sub).
+test("play resolves tip and banner once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("const tip = hud.tip;"), "tip not resolved once");
+  assert.ok(src.includes("const banner = hud.banner;"), "banner not resolved once");
+  assert.ok(!src.includes("hud.tip."), "tip still walked in Play");
+  assert.ok(!src.includes("hud.banner."), "banner still walked in Play");
+});

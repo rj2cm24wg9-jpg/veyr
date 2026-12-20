@@ -710,6 +710,8 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
   const showControls = hud.mode === "play";
   const hasParty = !!hud.online && !hud.online.solo;
   const building = !!hud.home?.building;
+  const tip = hud.tip;
+  const banner = hud.banner;
   const ref = useMedia(REF_LAYOUT);
   const tracker = hud.objective ? <QuestTracker title={hud.objective} sub={hud.objectiveSub} /> : null;
   const xp = xpLabel(hud.xp, hud.xpLo, hud.xpHi);
@@ -794,10 +796,10 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
         </div>
         {!hud.boss && <Minimap hud={hud} onOpen={() => api.map()} />}
       </div>
-      {hud.tip && hud.mode === "play" && (
-        <div className="vm-tip" key={hud.tip.at} role="status">
+      {tip && hud.mode === "play" && (
+        <div className="vm-tip" key={tip.at} role="status">
           <b>Hint</b>
-          {hud.tip.text}
+          {tip.text}
         </div>
       )}
       {hud.bossLine && (
@@ -841,10 +843,10 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
       {hud.mode === "shop" && hud.shop && <Shop api={api} hud={hud} />}
       {hud.mode === "journal" && <Journal api={api} hud={hud} />}
       {hud.mode === "map" && hud.map && <TravelMap api={api} hud={hud} />}
-      {hud.banner && hud.mode !== "title" && (
-        <div className="vm-banner" key={hud.banner.at} role="status">
-          <div>{hud.banner.title}</div>
-          <small>{hud.banner.sub}</small>
+      {banner && hud.mode !== "title" && (
+        <div className="vm-banner" key={banner.at} role="status">
+          <div>{banner.title}</div>
+          <small>{banner.sub}</small>
         </div>
       )}
       {hud.mode === "dead" && hud.death && <DeathScreen api={api} hud={hud} />}

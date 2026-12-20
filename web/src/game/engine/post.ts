@@ -31,7 +31,7 @@ const GradeShader = {
     uRays: { value: 0 },
     uRayColor: { value: new THREE.Color(0xffe2b0) },
     uPx: { value: new THREE.Vector2(1 / 1280, 1 / 720) },
-    uSharp: { value: POST_TIERS.full.sharp },
+    uSharp: { value: POST_TIERS.full.sharp as number },
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;

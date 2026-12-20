@@ -286,6 +286,7 @@ function Main({ focus, toOnline, toSingle, toSettings }: { focus: "main" | "solo
 
 const VOL_LABEL: Record<keyof Hud["vol"], string> = { master: "Master", music: "Music", ambience: "Ambience", sfx: "Effects" };
 const QUALITY_LABEL: Record<Quality, string> = { low: "Low", medium: "Medium", high: "High" };
+const CAMERA_RANGE: Record<keyof typeof VIEW_RANGES, [string, number]> = { fov: ["Field of view", 1], sensitivity: ["Look speed", 5], bob: ["Head bob", 5] };
 
 function Settings({ hud, api, back }: { hud: Hud; api: GameApi; back: () => void }) {
   return (
@@ -334,8 +335,10 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
         </div>
         <p>Switch in play with {keyLabel(codes("perspective")[0])} or the eye. In first person, click the world for mouse look and press Esc to release. Drag to look on touchscreens.</p>
         {hud.view.first && <>
-          {([["fov", "Field of view", 1], ["sensitivity", "Look speed", 5], ["bob", "Head bob", 5]] as const).map(([key, label, step]) =>
-            { const [min, max] = VIEW_RANGES[key]; return (
+          {(Object.keys(CAMERA_RANGE) as (keyof typeof VIEW_RANGES)[]).map((key) => {
+            const [label, step] = CAMERA_RANGE[key];
+            const [min, max] = VIEW_RANGES[key];
+            return (
             <label className="vm-vol vm-camera-range" key={key}>
               <span>{label}</span>
               <input type="range" aria-label={label} min={min} max={max} step={step} value={hud.view[key]}
@@ -1046,7 +1049,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                               <b>{e.name}</b> <span>{e.text}</span>
                               <em>{e.cost}</em>
                             </div>
-                            <button className="vm-mbtn small primary" disabled={!e.ok} aria-label={`Set ${e.name} on ${selected.name}: ${e.cost}`} onClick={() => api.enchant(selected.uid, e.id)}>
+                            <button className="vm-mbtn small primary" disabled={!e.ok} aria-label={`Set ${e.name} on ${selected.name}: ${e.cost}${e.ok ? "" : ", not enough materials"}`} onClick={() => api.enchant(selected.uid, e.id)}>
                               Set
                             </button>
                           </div>

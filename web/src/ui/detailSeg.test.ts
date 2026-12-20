@@ -24,7 +24,7 @@ test("detail Type labels every item kind, coin included", () => {
 
 test("enchant Set button announces its cost", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
-  assert.ok(src.includes("on ${selected.name}: ${e.cost}`"), "enchant label hides cost");
+  assert.ok(src.includes("on ${selected.name}: ${e.cost}"), "enchant label hides cost");
 });
 
 test("kind and gear-slot labels are type-complete against the item unions", () => {
@@ -34,4 +34,11 @@ test("kind and gear-slot labels are type-complete against the item unions", () =
   // tsc demand a label for every union member.
   assert.ok(src.includes("const KIND_LABEL: Record<Kind, string>"), "KIND_LABEL is not keyed by Kind");
   assert.ok(src.includes('Record<Exclude<Slot, "none">, string>'), "gear slot labels are not keyed by Slot");
+});
+
+test("disabled enchant Set button says materials are short", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  // e.ok is purely "cost affordable" in Game's snapshot, so a disabled
+  // Set button can state that reason instead of promising the action.
+  assert.ok(src.includes('${e.ok ? "" : ", not enough materials"}'), "enchant label hides why it is disabled");
 });

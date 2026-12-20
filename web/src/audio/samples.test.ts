@@ -4,6 +4,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { SFX, LOOPS, sfxFiles, loopFile, level, pickTake, type SfxId } from "./samples.ts";
+import { enteredZone, PORTAL_QUEST_SFX, QUEST_STINGERS, REALM_CUES, questStingerKey } from "./portalQuestAudio.ts";
 
 const pub = join(dirname(fileURLToPath(import.meta.url)), "../../public");
 
@@ -76,9 +77,55 @@ test("every recorded effect is played by a cue in engine/audio.ts", () => {
   // AUDIO-02 Batch 4: gather and spent pick their pool through gatherVoice() in the engine bridge
   const bridge = readFileSync(join(here, "audio02/engineBridge.ts"), "utf8");
   for (const id of Object.keys(SFX) as SfxId[]) {
-    const used = src.includes(`"${id}"`) || bridge.includes(`id: '${id}'`) || (id.startsWith("step_") && src.includes("`step_${surface}`"));
+    const used = src.includes(`"${id}"`) || bridge.includes(`id: '${id}'`) || (id.startsWith("step_") && src.includes("`step_${surface}`"))
+      || (src.includes("REALM_CUES[event.type]") && src.includes("QUEST_STINGERS[event.type]")
+        && [...Object.values(REALM_CUES), ...Object.values(QUEST_STINGERS)].some((cue) => cue.id === id));
     assert.ok(used, `${id} is declared but no cue plays it`);
   }
+});
+
+test("realm and quest cues each ship exact paired CC0 encodings with credits", () => {
+  const root = join(pub, "../..");
+  const notes = readFileSync(join(root, "Docs/audio/PORTAL_QUEST_AUDIO_NOTES.md"), "utf8");
+  const credits = readFileSync(join(root, "AUDIO_ASSET_CREDITS.md"), "utf8");
+  const lock = JSON.parse(readFileSync(join(root, "tools/audio02/portal-quest.lock.json"), "utf8"));
+  const ids = [...Object.values(REALM_CUES), ...Object.values(QUEST_STINGERS)].map((cue) => cue.id);
+  assert.deepEqual(ids.sort(), Object.keys(PORTAL_QUEST_SFX).sort());
+  const stems = ids.map((id) => `audio/sfx/${id}_1`);
+  assert.deepEqual(Object.keys(lock).sort(), stems.sort());
+  for (const stem of stems) {
+    const row = lock[stem];
+    assert.match(row.drivePath, /^Veyrmarch Master Asset Library \/ 1[23] — .+ \/ .+ \/ .+/);
+    assert.match(row.driveId, /^[\w-]{25,}$/);
+    assert.match(row.publisher, /^https:\/\//);
+    assert.match(row.sourceSha256, /^[a-f\d]{64}$/);
+    assert.equal(row.licence, "CC0-1.0");
+    assert.ok(credits.includes(`${stem}\``));
+    for (const value of [row.drivePath, row.driveId, row.author, row.publisher, row.licence]) assert.ok(notes.includes(value), value);
+    for (const ext of ["opus", "m4a"])
+      assert.equal(statSync(join(pub, `${stem}.${ext}`)).size, row.encodings[ext].bytes);
+    assert.ok(Math.abs(row.encodings.opus.loudest100MsDbfs - row.encodings.m4a.loudest100MsDbfs) < 0.25, stem);
+  }
+});
+
+test("an automatic arrival is only an active play-to-play zone change", () => {
+  const home = { mode: "play", zone: "over" };
+  const castle = { ...home, zone: "castle" };
+  assert.equal(enteredZone(home, castle), true);
+  assert.equal(enteredZone(home, home), false);
+  assert.equal(enteredZone(null, castle), false);
+  assert.equal(enteredZone({ ...home, mode: "title" }, castle), false);
+  assert.equal(enteredZone(home, { ...castle, mode: "map" }), false);
+  assert.equal(enteredZone(home), false);
+});
+
+test("quest identity distinguishes objective stages and accepts canonical replicated IDs", () => {
+  const beat = { type: "objective" as const, questId: "road", stage: "first" };
+  assert.equal(questStingerKey(beat), questStingerKey({ ...beat }));
+  assert.notEqual(questStingerKey(beat), questStingerKey({ ...beat, stage: "second" }));
+  assert.notEqual(questStingerKey(beat), questStingerKey({ ...beat, questId: "other" }));
+  assert.equal(questStingerKey({ ...beat, eventId: "42" }), questStingerKey({ ...beat, stage: "second", eventId: "42" }));
+  assert.notEqual(questStingerKey({ ...beat, eventId: "42" }), questStingerKey({ ...beat, type: "complete", eventId: "42" }));
 });
 
 test("every take that is not an ElevenLabs original is credited, CC0 and registered", () => {

@@ -10,7 +10,7 @@ $$;
 
 create or replace function vm_gather(p_player uuid, p_secret text, p_world uuid, p_char uuid, p_node text) returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare v_c vm_characters; v_n vm_nodes; v_w vm_worlds; v_st jsonb; v_left int; v_regrow timestamptz; v_m vm_members;
+declare v_c vm_characters; v_n vm_nodes; v_w vm_worlds; v_st jsonb; v_left int; v_regrow timestamptz; v_m vm_members; v_got int;
 begin
   v_c := vm_own_char(p_player, p_secret, p_char);
   v_m := vm_member(p_world, p_char);
@@ -36,7 +36,8 @@ begin
   v_regrow := now() + interval '75 seconds';
   update vm_worlds set nodes = nodes || jsonb_build_object(p_node, jsonb_build_object('left', v_left, 'regrow_at', v_regrow)), updated_at = now()
     where id = p_world;
-  perform vm_add_item(p_char, v_n.item, 1);
+  v_got := vm_add_item(p_char, v_n.item, 1);
+  if v_got < 1 then perform vm_terrain_overflow(v_m, v_n.item, 1 - v_got); end if;
   update vm_characters set flags = flags || jsonb_build_object('gather_at', now()) where id = p_char;
   return jsonb_build_object('items', vm_items_json(p_char), 'item', v_n.item,
                             'node', jsonb_build_object('id', p_node, 'left', v_left, 'regrow_at', v_regrow), 'now', now());

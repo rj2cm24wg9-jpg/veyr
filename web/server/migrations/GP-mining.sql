@@ -27,7 +27,7 @@ create or replace function vm_mine(p_player uuid, p_secret text, p_world uuid, p
 language plpgsql security definer set search_path = public as $$
 declare
   v_c vm_characters; v_m vm_members; v_d vm_mine_defs; v_s vm_mine_state;
-  v_receipt text; v_tier int; v_drop jsonb; v_got int; v_drops jsonb := '[]'::jsonb;
+  v_receipt text; v_tier int; v_drop jsonb; v_n int; v_got int; v_drops jsonb := '[]'::jsonb;
 begin
   perform vm_own_char(p_player, p_secret, p_char);
   v_m := vm_member(p_world, p_char);
@@ -74,7 +74,9 @@ begin
       on conflict (character_id, node) do update set hits_left = excluded.hits_left, regrow_at = excluded.regrow_at;
     if v_s.hits_left = 0 then
       for v_drop in select value from jsonb_array_elements(v_d.drops) loop
-        v_got := vm_add_item(p_char, v_drop->>0, (v_drop->>1)::int);
+        v_n := (v_drop->>1)::int;
+        v_got := vm_add_item(p_char, v_drop->>0, v_n);
+        if v_got < v_n then perform vm_terrain_overflow(v_m, v_drop->>0, v_n - v_got); end if;
         if v_got > 0 then v_drops := v_drops || jsonb_build_array(jsonb_build_array(v_drop->>0, v_got)); end if;
       end loop;
     end if;

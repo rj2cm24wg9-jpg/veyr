@@ -950,15 +950,16 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
   const [sel, setSel] = useState<string | null>(null);
   const [cat, setCat] = useState<BagCat>("all");
   const closeRef = usePanelFocus<HTMLButtonElement>();
-  const items = hud.items.filter((i) => i.id !== "arm_cloth");
+  const all = hud.items;
+  const items = all.filter((i) => i.id !== "arm_cloth");
   const shown = items.filter((i) => inBagCategory(cat, i.kind, i.id));
   const selected = items.find((i) => i.uid === sel) ?? null;
   /** Hotbar assignment for the item in the detail panel: only weapons, tools and consumables may go on the bar. */
   const usable = !!selected && (selected.kind === "weapon" || selected.kind === "consumable");
   const assignedSlot = selected ? hud.hotbar.slots.findIndex((s) => s.id === selected.id) : -1;
-  const main = hud.items.find((i) => i.equipped && i.slot === "main");
-  const worn = (slot: string) => hud.items.find((i) => i.equipped && i.slot === slot);
-  const sets = Object.entries(SET_BONUS).filter(([k, b]) => hud.items.filter((i) => i.equipped && i.set === k).length >= b.pieces);
+  const main = all.find((i) => i.equipped && i.slot === "main");
+  const worn = (slot: string) => all.find((i) => i.equipped && i.slot === slot);
+  const sets = Object.entries(SET_BONUS).filter(([k, b]) => all.filter((i) => i.equipped && i.set === k).length >= b.pieces);
   const load = hud.load;
   const overloaded = load !== null && load > LOAD_LIMIT;
   const hungerState = hud.hungerState;

@@ -59,3 +59,14 @@ test("bag resolves carry load and overloaded once", () => {
   assert.ok(src.includes("const load = hud.load;"), "load const missing");
   assert.ok(src.includes("const overloaded = load !== null && load > LOAD_LIMIT;"), "overloaded const missing");
 });
+
+// The bag walked hud.items four times per render (visible list, main
+// hand, worn lookup, set-bonus count); now one `all` const. The
+// visible list still drops arm_cloth, but equipped lookups keep the
+// full list, so behaviour is unchanged.
+test("bag resolves hud.items once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.equal([...src.matchAll(/\bhud\.items\b/g)].length, 1, "hud.items must be read once");
+  assert.ok(src.includes("const all = hud.items;"), "all const missing");
+  assert.ok(src.includes('const items = all.filter((i) => i.id !== "arm_cloth");'), "visible list must derive from all");
+});

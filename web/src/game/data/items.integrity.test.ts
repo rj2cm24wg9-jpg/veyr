@@ -1253,3 +1253,53 @@ describe("modifier enchanter costs", () => {
     }
   });
 });
+
+// ---------------------------------------------------------------------------
+// 24. Weapon tier ceilings and recipe shape
+// ---------------------------------------------------------------------------
+
+describe("weapon tier ceilings", () => {
+  it("best tradeable damage and value rise strictly with tier (1-7)", () => {
+    // A higher tier whose best weapon is weaker or cheaper than the tier
+    // below makes the whole tier's crafting/loot pointless.
+    let prevDmg = 0, prevVal = 0;
+    for (let tier = 1; tier <= 7; tier++) {
+      const w = Object.values(PLAY_ITEMS).filter((d) => d.kind === "weapon" && d.tier === tier && !d.soulbound);
+      assert.ok(w.length > 0, `no tradeable tier-${tier} weapon exists`);
+      const dmg = Math.max(...w.map((d) => d.damage));
+      const val = Math.max(...w.map((d) => d.value));
+      assert.ok(dmg > prevDmg, `tier ${tier} best damage ${dmg} does not beat ${prevDmg}`);
+      assert.ok(val > prevVal, `tier ${tier} best value ${val} does not beat ${prevVal}`);
+      prevDmg = dmg; prevVal = val;
+    }
+  });
+});
+
+describe("recipe shape", () => {
+  const all = [...RECIPES, ...BASE_RECIPES];
+
+  it("1-4 distinct inputs, counts 1-7, inputs are mats/consumables/weapons only", () => {
+    for (const r of all) {
+      assert.ok(r.inputs.length >= 1 && r.inputs.length <= 4, `recipe "${r.id}" has ${r.inputs.length} inputs`);
+      assert.equal(new Set(r.inputs.map((i) => i.id)).size, r.inputs.length, `recipe "${r.id}" lists an input twice`);
+      for (const inp of r.inputs) {
+        assert.ok(Number.isInteger(inp.n) && inp.n >= 1 && inp.n <= 7, `recipe "${r.id}" input "${inp.id}" count ${inp.n}`);
+        assert.ok(
+          ["mat", "consumable", "weapon"].includes(PLAY_ITEMS[inp.id].kind),
+          `recipe "${r.id}" consumes a ${PLAY_ITEMS[inp.id].kind} "${inp.id}"`,
+        );
+      }
+    }
+  });
+
+  it("batch outputs (n>1) are only mats/consumables, 2-4 at a time", () => {
+    for (const r of all) {
+      if (r.n === undefined) continue;
+      assert.ok(r.n >= 2 && r.n <= 4, `recipe "${r.id}" batch size ${r.n}`);
+      assert.ok(
+        ["mat", "consumable"].includes(PLAY_ITEMS[r.out].kind),
+        `recipe "${r.id}" batches ${r.n} x ${PLAY_ITEMS[r.out].kind} "${r.out}"`,
+      );
+    }
+  });
+});

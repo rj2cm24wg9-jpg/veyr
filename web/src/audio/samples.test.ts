@@ -1,9 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { SFX, LOOPS, sfxFiles, loopFile, level, pickTake, type SfxId } from "./samples.ts";
+import { WEAPON_COMBAT_SFX, weaponCue, type WeaponCombatSfx, type WeaponHitEvent } from "./weaponCombatAudio.ts";
 
 const pub = join(dirname(fileURLToPath(import.meta.url)), "../../public");
 
@@ -75,10 +77,67 @@ test("every recorded effect is played by a cue in engine/audio.ts", () => {
   const src = readFileSync(join(here, "../game/engine/audio.ts"), "utf8");
   // AUDIO-02 Batch 4: gather and spent pick their pool through gatherVoice() in the engine bridge
   const bridge = readFileSync(join(here, "audio02/engineBridge.ts"), "utf8");
+  const weapon = readFileSync(join(here, "weaponCombatAudio.ts"), "utf8");
   for (const id of Object.keys(SFX) as SfxId[]) {
-    const used = src.includes(`"${id}"`) || bridge.includes(`id: '${id}'`) || (id.startsWith("step_") && src.includes("`step_${surface}`"));
+    const used = src.includes(`"${id}"`) || bridge.includes(`id: '${id}'`) || (id.startsWith("step_") && src.includes("`step_${surface}`"))
+      || (Object.hasOwn(WEAPON_COMBAT_SFX, id) && src.includes("weaponCue(event)") && weapon.includes(`"${id}"`));
     assert.ok(used, `${id} is declared but no cue plays it`);
   }
+});
+
+test("weapon pools ship two different CC0 takes with exact paired delivery sizes", () => {
+  const root = join(pub, "../..");
+  const lock = JSON.parse(readFileSync(join(root, "tools/audio02/weapon-combat.lock.json"), "utf8"));
+  const notes = readFileSync(join(root, "Docs/audio/WEAPON_COMBAT_AUDIO_NOTES.md"), "utf8");
+  const ids = Object.keys(WEAPON_COMBAT_SFX) as WeaponCombatSfx[];
+  const seen = new Set<string>();
+  const stems = ids.flatMap((id) => sfxFiles(id).map((f) => f.slice(1)));
+  assert.deepEqual(Object.keys(lock).sort(), stems.sort());
+  for (const id of ids) {
+    assert.equal(sfxFiles(id).length, 2);
+    for (const base of sfxFiles(id)) {
+      const row = lock[base.slice(1)];
+      assert.equal(row.licence, "CC0-1.0");
+      assert.match(row.drivePath, /^Veyrmarch Master Asset Library \/ 13 — Sound Effects and Ambience \/ .+ \/ .+/);
+      assert.match(row.driveId, /^[\w-]{25,}$/);
+      assert.match(row.publisher, /^https:\/\//);
+      assert.match(row.sourceSha256, /^[a-f\d]{64}$/);
+      assert.equal(seen.has(row.sourceSha256), false, `${id} reuses a source recording`);
+      seen.add(row.sourceSha256);
+      for (const value of [row.drivePath, row.driveId, row.publisher, row.author, row.licence]) assert.ok(notes.includes(value), value);
+      for (const ext of ["opus", "m4a"]) {
+        const delivered = readFileSync(join(pub, `${base.slice(1)}.${ext}`));
+        assert.equal(delivered.length, row.encodings[ext].bytes);
+        assert.equal(createHash("sha256").update(delivered).digest("hex"), row.encodings[ext].sha256);
+      }
+      assert.ok(Math.abs(row.encodings.opus.loudest50MsDbfs - row.encodings.m4a.loudest50MsDbfs) < 0.35, base);
+    }
+    for (const r of [0, 0.25, 0.5, 0.75, 0.999]) {
+      assert.equal(pickTake(WEAPON_COMBAT_SFX[id], 0, r), 1);
+      assert.equal(pickTake(WEAPON_COMBAT_SFX[id], 1, r), 0);
+    }
+  }
+});
+
+test("weapon family, material and attack type select the intended variations", () => {
+  const expected = {
+    sword: ["wc_sw_blade", "wc_hit_blade"], greatsword: ["wc_sw_weight", "wc_hit_blade"],
+    axe: ["wc_sw_weight", "wc_hit_axe"], mace: ["wc_sw_weight", "wc_hit_blunt"],
+    dagger: ["wc_sw_quick", "wc_hit_thrust"], spear: ["wc_sw_quick", "wc_hit_thrust"],
+    staff: ["wc_sw_blade", "wc_hit_blunt"], fists: ["wc_sw_quick", "wc_hit_fist"],
+    pick: ["wc_sw_weight", "wc_hit_thrust"],
+  } as const;
+  for (const weapon of Object.keys(expected) as (keyof typeof expected)[]) {
+    assert.deepEqual([weaponCue({ weapon, type: "swing" }).id, weaponCue({ weapon, type: "hit" }).id], expected[weapon]);
+  }
+  const hit = { weapon: "sword", type: "hit" } satisfies WeaponHitEvent;
+  assert.equal(weaponCue({ ...hit, surface: "bone" }).id, "wc_hit_bone");
+  assert.equal(weaponCue({ ...hit, surface: "metal" }).id, "wc_hit_metal");
+  assert.equal(weaponCue({ ...hit, surface: "wood" }).id, "wc_hit_wood");
+  assert.equal(weaponCue({ weapon: "shield", type: "block" }).id, "wc_hit_wood");
+  assert.ok(weaponCue({ ...hit, type: "crit" }).gain > weaponCue(hit).gain);
+  assert.ok(weaponCue({ ...hit, heavy: true }).rate < weaponCue(hit).rate);
+  assert.ok(weaponCue({ ...hit, weapon: "dagger" }).rate > weaponCue({ ...hit, weapon: "spear" }).rate);
 });
 
 test("every take that is not an ElevenLabs original is credited, CC0 and registered", () => {

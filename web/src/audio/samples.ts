@@ -1,3 +1,5 @@
+import { WEAPON_COMBAT_SFX, type WeaponCombatSfx } from "./weaponCombatAudio.ts";
+
 /**
  * Recorded sound effects and ambience beds: ElevenLabs Sound Effects (Docs/audio/SFX_MANIFEST.md) and
  * CC0 recordings from OpenGameArt (AUDIO_ASSET_CREDITS.md in the repository root), mixed in one pool
@@ -51,6 +53,7 @@ export const SFX = {
   thunder: 1,
   drip: 2,
   // nature:end
+  ...WEAPON_COMBAT_SFX,
 } as const;
 export type SfxId = keyof typeof SFX;
 
@@ -91,6 +94,7 @@ export class Samples {
   private last = new Map<string, number>();
   /** each take's loudness (see `level`), parallel to `bufs` */
   private levels = new Map<string, number[]>();
+  private requestedWeaponCombat = new Set<WeaponCombatSfx>();
   private loops = new Map<LoopId, { gain: GainNode; started: boolean }>();
   private exts: string[];
   loaded = 0;
@@ -103,10 +107,13 @@ export class Samples {
     if (!this.exts.includes("m4a")) this.exts.push("m4a");
   }
 
-  /** Fetch and decode everything, small and frequent sounds first. Never rejects. */
+  /** Fetch and decode eager cues, small and frequent sounds first. Never rejects. */
   async load() {
     const jobs: [string, string][] = [];
-    for (const id of Object.keys(SFX) as SfxId[]) for (const f of sfxFiles(id)) jobs.push([id, f]);
+    for (const id of Object.keys(SFX) as SfxId[]) {
+      if (Object.hasOwn(WEAPON_COMBAT_SFX, id)) continue;
+      for (const f of sfxFiles(id)) jobs.push([id, f]);
+    }
     for (const id of LOOPS) jobs.push([id, loopFile(id)]);
     // a few at a time, so the first fight does not queue behind the ambience beds
     let next = 0;
@@ -134,6 +141,20 @@ export class Samples {
       }
     };
     await Promise.all([worker(), worker(), worker(), worker()]);
+  }
+
+  async loadWeaponCombat(id: WeaponCombatSfx) {
+    if (this.requestedWeaponCombat.has(id)) return;
+    this.requestedWeaponCombat.add(id);
+    const buffers = (await Promise.all(sfxFiles(id).map(async (base) => {
+      const buffer = await this.fetchOne(base);
+      if (!buffer) this.failed.push(base);
+      return buffer;
+    }))).filter((buffer): buffer is AudioBuffer => buffer !== null);
+    if (!buffers.length) return;
+    this.bufs.set(id, buffers);
+    this.levels.set(id, buffers.map(level));
+    this.loaded += buffers.length;
   }
 
   private async fetchOne(base: string): Promise<AudioBuffer | null> {

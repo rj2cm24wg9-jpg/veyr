@@ -2,6 +2,7 @@ import type { Music, ThemeId } from "./music";
 import { Soundtrack, type SoundtrackState } from "../../audio/player";
 import type { Scene } from "../../audio/manifest";
 import { Samples, type SfxId, type PlayOpts } from "../../audio/samples";
+import { weaponCue, type WeaponHitEvent } from "../../audio/weaponCombatAudio";
 import { SpatialAudio } from "../../audio/audio02/spatialAudio";
 import { FootstepDriver, type FootstepInput } from "../../audio/audio02/footsteps";
 import type { Vec3 } from "../../audio/audio02/types";
@@ -498,6 +499,21 @@ export class Audio {
   private ring(base: number, dur: number, vol: number, delay = 0) {
     for (const [m, v] of [[1, 1], [2.32, 0.6], [3.87, 0.4], [5.19, 0.25], [6.71, 0.15]] as const)
       this.tone(base * m * (0.99 + Math.random() * 0.02), dur * (1 - m * 0.08), "sine", vol * v, { delay, attack: 0.002, pan: (Math.random() - 0.5) * 0.5 });
+  }
+  weaponHit(event: WeaponHitEvent) {
+    const samples = this.samples;
+    if (!this.ctx || !this.enabled || this.muted || this.vol.sfx <= 0 || !samples) return;
+    const { id, gain, rate } = weaponCue(event);
+    this.at(event.at, () => {
+      void samples.loadWeaponCombat(id);
+      if (this.rec1(id, gain * (0.94 + Math.random() * 0.12), { rate, spread: 0.10 })) return;
+      switch (event.type) {
+        case "swing": this.swing(!!event.heavy); break;
+        case "hit": this.hit(!!event.heavy, event.surface === undefined || event.surface === "flesh"); break;
+        case "crit": this.crit(); break;
+        case "block": this.block(); break;
+      }
+    });
   }
   swing(heavy: boolean, at?: At) {
     this.at(at, () => {

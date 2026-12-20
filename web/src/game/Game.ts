@@ -79,6 +79,7 @@ import { ZONE_BUILDERS, type ZoneBuild, type ZoneEnv } from "./world/zone";
 import "./world/zones/index";
 import type { Cookie } from "./play/boss";
 import { BOSS_FACTORIES, type Boss, type BossEnv, type Hazard } from "./play/bossapi";
+import type { Slot4Encounter } from "./play/bosses/slot4Encounter";
 import "./play/bosses/index";
 import type { Env, HurtOpts, PlayerState } from "./play/env";
 import { MOBS, Mob, type MobKind, type MobSnap } from "./play/mobs";
@@ -414,6 +415,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   // ?bench=1 pins the tier (?tier=, else the stored one), stops the automatic step-down and turns the test hooks on;
   // ?freeze=1 holds game time, wall-clock shader time and ambient particles still once in play (Docs/perf/README.md §3)
   const QS = new URLSearchParams(location.search);
+  const SLOT4_PREVIEW = QS.get("slot4Preview") === "1" && ["localhost", "127.0.0.1"].includes(location.hostname);
   const BENCH = QS.get("bench") === "1";
   const homeTravelEnabled = localStorage.getItem("veyrmarch.ff.homeTravel") === "1";
   const FREEZE = QS.get("freeze") === "1";
@@ -656,6 +658,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let cookie: Cookie | null = null;
   /** every boss built so far (one per zone at most), by id */
   const bosses = new Map<string, Boss>();
+  let slot4Preview: Slot4Encounter | null = null;
+
+  function clearSlot4Preview() {
+    if (!slot4Preview) return;
+    if (lockOn && "boss" in lockOn && lockOn.boss === slot4Preview) lockOn = null;
+    slot4Preview.dispose();
+    slot4Preview = null;
+  }
   /** bosses whose fall this session already handled (the world flag can arrive first) */
   const bossFinished = new Set<string>();
   /** per boss: this character has never been paid for it, so its fall shows the reward screen */
@@ -746,7 +756,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   function zoneBoss(): Boss | null {
     for (const b of bosses.values()) if (b.def.zone === P.zone) return b;
-    return null;
+    return slot4Preview?.def.zone === P.zone ? slot4Preview : null;
   }
   function arenaOf(d: BossDef) {
     return { x: ZONES[d.zone].ox + d.x, z: d.z, r: d.r };
@@ -4047,6 +4057,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   /** Shows one zone, hides the rest, and tells the room (each zone has its own runner). */
   function setZone(z: ZoneId) {
+    if (slot4Preview && z !== slot4Preview.def.zone) clearSlot4Preview();
     dismount();
     P.zone = z;
     lastZonePresent.set(z, simNow());
@@ -6366,7 +6377,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     // arena
     // the boss of this zone: whoever stands in its arena wakes it; only the zone's runner decides
     const zb = zoneBoss();
-    if (zb) {
+    if (zb && zb === slot4Preview) {
+      const A = arenaOf(zb.def);
+      if (P.dead) clearSlot4Preview();
+      else zb.update(dt, Math.hypot(P.x - A.x, P.z - A.z) < A.r - 1.5);
+    } else if (zb) {
       const A = arenaOf(zb.def);
       const arena = (q: PlayerState) => q.zone === zb.def.zone && !q.dead && Math.hypot(q.x - A.x, q.z - A.z) < A.r - 1.5;
       const inArena = online ? env.players().some(arena) : arena(P);
@@ -7515,7 +7530,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const x = P.x;
     const z = P.z;
     const id = c.def.id;
-    if (rematch === id) {
+    if (c === slot4Preview || rematch === id) {
       c.netHit(Math.max(0, c.hp - est), x, z, heavy, fire);
       return est;
     }
@@ -7586,12 +7601,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   type WorldSnap = { m: MobSnap[]; b: unknown; bi?: string };
   function worldSnap(): WorldSnap {
     const ps = env.players();
+    const b = zoneBoss();
+    const published = b === slot4Preview ? null : b;
     // this client runs only its own zone: snapshot that zone's foes (and its boss)
     const near = (m: Mob) => ps.some((q) => q.zone === m.zone && Math.hypot(q.x - m.x, q.z - m.z) < 120);
     return {
       m: mobs.filter((m) => m.zone === P.zone && (near(m) || (m.state !== "idle" && m.state !== "dead"))).map((m) => m.snap()),
-      b: zoneBoss()?.snap() ?? null,
-      bi: zoneBoss()?.def.id ?? "",
+      b: published?.snap() ?? null,
+      bi: published?.def.id ?? "",
     };
   }
 
@@ -7840,7 +7857,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function runnerDuties(dt: number) {
     const o = online!;
     const b = zoneBoss();
-    if (!b || worldFlags[b.def.flag] || !b.fighting || b.st === "intro") {
+    if (!b || b === slot4Preview || worldFlags[b.def.flag] || !b.fighting || b.st === "intro") {
       o.arenaEmptyT = 0;
       return;
     }
@@ -8459,6 +8476,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   function leaveOnline() {
+    clearSlot4Preview();
     homestead = emptyHomestead();
     homeReady = building = removing = homeBusy = false;
     chestKey = null;
@@ -9018,6 +9036,20 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   // test hooks for the browser harness (not used by the game)
   window.__veyr = {
+    ...(SLOT4_PREVIEW ? {
+      spawnSlot4Proposal: async (party = 1) => {
+        const o = online;
+        if (!o?.realm.solo || P.zone !== "mire" || mode !== "play" || zoneBoss() && !slot4Preview) return false;
+        const make = await import("./play/bosses/slot4Encounter").then((m) => m.loadSlot4());
+        if (disposed || online !== o || P.zone !== "mire" || mode !== "play") return false;
+        clearSlot4Preview();
+        slot4Preview = make(env, zoneRoot("mire"), party, say);
+        slot4Preview.startIntro();
+        return true;
+      },
+      slot4State: () => slot4Preview?.inspect() ?? null,
+      clearSlot4Proposal: clearSlot4Preview,
+    } : {}),
     /** test hooks: fix the gameplay random stream, and read back every player strike since load */
     seed: (n: number | null) => seedRng(n),
     /** WEATHER-01: "live" = the world's own changing sky, "zone" = each zone's fixed air (scripted runs), or hold one sky */
@@ -9182,7 +9214,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       return true;
     },
     strike: (id: string, dmg: number) => {
-      const b = bosses.get(id);
+      const b = slot4Preview?.def.id === id ? slot4Preview : bosses.get(id);
       return b ? bossHit(b, dmg, true, false) : 0;
     },
     bossState: (id: string) => {

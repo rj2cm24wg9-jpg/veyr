@@ -64,3 +64,9 @@ test("mark max rank derives from RANK_NAMES, not a literal 3", () => {
   assert.ok(!app.includes("m.rank < 3"), "mark progress hardcodes max rank 3");
   assert.ok(app.includes("const MAX_RANK = RANK_NAMES.length - 1;"), "MAX_RANK not derived from RANK_NAMES");
 });
+
+test("death buried rank uses MAX_RANK, not a literal 3", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(!app.includes("d.buried.rank >= 3"), "death buried rank hardcodes max rank 3");
+  assert.ok(app.includes("d.buried.rank >= MAX_RANK"), "death buried rank does not use MAX_RANK");
+});

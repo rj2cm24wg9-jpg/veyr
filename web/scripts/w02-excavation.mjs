@@ -74,6 +74,10 @@ async function verify(width, height, touch, first) {
     const before = await frameStats();
     console.log(JSON.stringify({ label, uncutLow: before.passes }));
     if (measureOnly) {
+      if (process.argv.includes("--attribute")) {
+        const { byCat, byOwner, heaviest } = await V("attribution", 12);
+        console.log(JSON.stringify({ label, byCat, byOwner, heaviest }));
+      }
       assert.deepEqual(h.errors, []);
       return;
     }

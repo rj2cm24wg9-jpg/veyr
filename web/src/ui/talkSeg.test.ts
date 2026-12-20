@@ -14,7 +14,7 @@ test("talk dialogue announces the full line, not the typewriter fragment", () =>
     "talk box is not a named dialog",
   );
   assert.ok(
-    src.includes('<p aria-label={t.text}><span aria-hidden="true">{t.text.slice(0, shown)}</span></p>'),
-    "dialogue paragraph does not carry the full line",
+    src.includes('<p role="img" aria-label={t.text}><span aria-hidden="true">{t.text.slice(0, shown)}</span></p>'),
+    "dialogue paragraph label has no role, so the full line is ignored",
   );
 });

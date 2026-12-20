@@ -1525,7 +1525,7 @@ function Talk({ api, hud }: { api: GameApi; hud: Hud }) {
             {t.role && <small>{t.role}</small>}
           </div>
         )}
-        <p aria-label={t.text}><span aria-hidden="true">{t.text.slice(0, shown)}</span></p>
+        <p role="img" aria-label={t.text}><span aria-hidden="true">{t.text.slice(0, shown)}</span></p>
         {t.shop && done && !t.more && (
           <div className="vm-trades" onClick={(e) => e.stopPropagation()}>
             <button className="vm-mbtn small primary" aria-label={t.name ? `Trade with ${t.name}` : "Trade"} onClick={() => api.openShop(t.shop!)}>

@@ -25,10 +25,10 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
         <p>Transfer one item at a time. Equipped, modified and key items stay with you.</p>
         <div className="vm-storage-columns">
           <section aria-label="Chest contents"><h3>In the chest</h3>{home.chest.stock.length === 0 && <p>Nothing stored yet.</p>}
-            {home.chest.stock.map(({ id, name, n }) => <button key={id} disabled={home.busy} onClick={() => api.chest("withdraw", id)} aria-label={`Take ${name}, ${n} stored`}>{name} <span>×{n} ↗</span></button>)}
+            {home.chest.stock.map(({ id, name, n }) => <button key={id} disabled={home.busy} onClick={() => api.chest("withdraw", id)} aria-label={`Take ${name}, ${n} stored${home.busy ? ", busy" : ""}`}>{name} <span>×{n} ↗</span></button>)}
           </section>
           <section aria-label="Bag contents"><h3>In your bag</h3>{home.chest.bag.length === 0 && <p>No storable items.</p>}
-            {home.chest.bag.map(({ id, name }) => <button key={id} disabled={home.busy} onClick={() => api.chest("deposit", id)} aria-label={`Store ${name}`}>{name}<span>↙</span></button>)}
+            {home.chest.bag.map(({ id, name }) => <button key={id} disabled={home.busy} onClick={() => api.chest("deposit", id)} aria-label={`Store ${name}${home.busy ? ", busy" : ""}`}>{name}<span>↙</span></button>)}
           </section>
         </div>
       </section>

@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 test("chest withdraw announces the stored count", () => {
   const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
   assert.ok(!src.includes("aria-label={`Take ${name}`}"), "withdraw label still hides count");
-  assert.ok(src.includes("aria-label={`Take ${name}, ${n} stored`}"), "withdraw label missing stored count");
+  assert.ok(src.includes("aria-label={`Take ${name}, ${n} stored"), "withdraw label missing stored count");
 });
 
 test("place button names the piece and why it is disabled", () => {
@@ -18,4 +18,11 @@ test("place button names the piece and why it is disabled", () => {
   assert.ok(src.includes("`Place ${BUILD[home.kind].name}`"), "place label does not name the piece");
   assert.ok(src.includes('home.busy ? ", busy"'), "place label hides busy state");
   assert.ok(src.includes('home.status || "not ready"'), "place label hides invalid reason");
+});
+
+test("chest buttons announce busy while disabled", () => {
+  const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
+  // Both directions disable on home.busy but labels promised the action.
+  assert.ok(src.includes('stored${home.busy ? ", busy" : ""}'), "withdraw label hides busy");
+  assert.ok(src.includes('Store ${name}${home.busy ? ", busy" : ""}'), "deposit label hides busy");
 });

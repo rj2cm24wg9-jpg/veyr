@@ -23,7 +23,7 @@ export function Bindings() {
       {actions.filter(action => BINDINGS[action][0] === group).map(action =>
         <div className="vm-binding-row" key={action}>
           <span>{BINDINGS[action][1]}</span>
-          <button type="button" className="vm-mbtn small" aria-label={`Change ${BINDINGS[action][1]}: ${codes(action, custom).map(keyLabel).join(" or ")}`}
+          <button type="button" className="vm-mbtn small" aria-label={editing === action ? `Press a key for ${BINDINGS[action][1]}, or Escape to cancel` : `Change ${BINDINGS[action][1]}: ${codes(action, custom).map(keyLabel).join(" or ")}`}
             onClick={() => { setEditing(action); setMessage(""); }}
             onBlur={() => setEditing(current => current === action ? null : current)}
             onKeyDown={event => {

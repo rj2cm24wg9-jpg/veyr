@@ -15,6 +15,7 @@ import { REF_LAYOUT, useMedia } from "./ui/useMedia";
 import { BAG_CATS, inBagCategory, type BagCat } from "./ui/bagCategory";
 import { Hotbar } from "./ui/Hotbar";
 import { hotbarKey } from "./ui/hotbarKey";
+import { countLabel } from "./ui/countLabel";
 import { ZoneLoading } from "./ui/ZoneLoading";
 import { Homestead } from "./ui/Homestead";
 import { Glyph, IconDefs, ItemIcon } from "./ui/icons";
@@ -1100,7 +1101,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
               </div>
             ))}
             {hud.crafts.length === 0 && <p className="vm-sub">Your crafting book is empty. Gather materials: a recipe appears once you hold everything it needs.</p>}
-            {hud.craftsHidden > 0 && <p className="vm-sub vm-craft-hidden">{hud.craftsHidden} recipes undiscovered. Find new materials to reveal them.</p>}
+            {hud.craftsHidden > 0 && <p className="vm-sub vm-craft-hidden">{countLabel(hud.craftsHidden, "recipe")} undiscovered. Find new materials to reveal them.</p>}
           </div>
         )}
       </div>
@@ -1140,7 +1141,7 @@ function Shop({ api, hud }: { api: GameApi; hud: Hud }) {
                   <ItemIcon id={it.id} size={40} />
                   <div className="vm-craft-text">
                     <b>{it.name}</b>
-                    <span>{it.price} crowns</span>
+                    <span>{countLabel(it.price, "crown")}</span>
                   </div>
                   <button className="vm-mbtn small primary" disabled={!it.ok} onClick={() => api.buy(it.id, 1)}>
                     Buy
@@ -1154,7 +1155,7 @@ function Shop({ api, hud }: { api: GameApi; hud: Hud }) {
                     <ItemIcon id={it.id} size={40} />
                     <div className="vm-craft-text">
                       <b>{it.name}{it.count > 1 ? ` ×${it.count}` : ""}</b>
-                      <span>{it.price} crowns each</span>
+                      <span>{countLabel(it.price, "crown")} each</span>
                     </div>
                     <button className="vm-mbtn small" onClick={() => api.sell(it.uid, 1)}>
                       Sell
@@ -1303,7 +1304,7 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
                 )}
               </div>
             ))}
-            {finds && <p className="vm-sub">Off the roads: {finds.caches} hidden caches opened, {finds.stones} rune stones read.</p>}
+            {finds && <p className="vm-sub">Off the roads: {countLabel(finds.caches, "hidden cache")} opened, {countLabel(finds.stones, "rune stone")} read.</p>}
           </div>
         )}
         {tab === "disciplines" && dis && (

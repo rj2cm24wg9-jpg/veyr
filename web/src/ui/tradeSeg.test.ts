@@ -12,3 +12,13 @@ test("trade button announces materials short when disabled", () => {
     "trade label does not announce materials short",
   );
 });
+
+// The shop Trade button was bare "Trade"; the shopkeeper's name sits in the
+// talk header, so tabbing to the button never said who you'd trade with.
+test("shop trade button names the shopkeeper", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(
+    src.includes('aria-label={t.name ? `Trade with ${t.name}` : "Trade"}'),
+    "shop trade label does not name the shopkeeper",
+  );
+});

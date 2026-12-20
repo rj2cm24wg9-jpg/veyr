@@ -3,13 +3,15 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
-import { SFX, LOOPS, sfxFiles, loopFile, level, pickTake, type SfxId } from "./samples.ts";
+import { SFX, LOOPS, sfxFiles, loopFile, level, pickTake, storylineFile, type SfxId } from "./samples.ts";
+import { STORYLINE_STINGERS } from "./storylineAudio.ts";
 
 const pub = join(dirname(fileURLToPath(import.meta.url)), "../../public");
 
 test("every recorded effect and bed has both delivery files", () => {
   const want: string[] = [];
   for (const id of Object.keys(SFX) as SfxId[]) want.push(...sfxFiles(id));
+  for (const { id } of Object.values(STORYLINE_STINGERS)) want.push(storylineFile(id));
   for (const id of LOOPS) want.push(loopFile(id));
   for (const base of want)
     for (const ext of ["opus", "m4a"]) {
@@ -21,6 +23,7 @@ test("every recorded effect and bed has both delivery files", () => {
 test("no stray files under audio/sfx or audio/amb", () => {
   const known = new Set<string>();
   for (const id of Object.keys(SFX) as SfxId[]) for (const b of sfxFiles(id)) known.add(b.split("/").pop()!);
+  for (const { id } of Object.values(STORYLINE_STINGERS)) known.add(storylineFile(id).split("/").pop()!);
   for (const id of LOOPS) known.add(loopFile(id).split("/").pop()!);
   for (const dir of ["audio/sfx", "audio/amb"])
     for (const f of readdirSync(join(pub, dir))) assert.ok(known.has(f.replace(/\.(opus|m4a)$/, "")), `${dir}/${f} is not declared in samples.ts`);

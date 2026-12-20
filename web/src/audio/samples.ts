@@ -1,3 +1,5 @@
+import type { StorylineSfx } from "./storylineAudio.ts";
+
 /**
  * Recorded sound effects and ambience beds: ElevenLabs Sound Effects (Docs/audio/SFX_MANIFEST.md) and
  * CC0 recordings from OpenGameArt (AUDIO_ASSET_CREDITS.md in the repository root), mixed in one pool
@@ -54,6 +56,10 @@ export const SFX = {
 } as const;
 export type SfxId = keyof typeof SFX;
 
+export function storylineFile(id: StorylineSfx): string {
+  return `/audio/sfx/${id}_1`;
+}
+
 /** seamless ambience loops (files are /audio/amb/<name>.<ext>) */
 export const LOOPS = ["amb_wind", "amb_rain", "amb_forest", "amb_night", "amb_crypt", "amb_water"] as const;
 export type LoopId = (typeof LOOPS)[number];
@@ -93,6 +99,7 @@ export class Samples {
   private levels = new Map<string, number[]>();
   private loops = new Map<LoopId, { gain: GainNode; started: boolean }>();
   private exts: string[];
+  private storylineLoads = new Map<StorylineSfx, Promise<void>>();
   loaded = 0;
   failed: string[] = [];
 
@@ -154,12 +161,28 @@ export class Samples {
     return (this.bufs.get(id)?.length ?? 0) > 0;
   }
 
+  loadStoryline(id: StorylineSfx): Promise<void> {
+    const cached = this.storylineLoads.get(id);
+    if (cached) return cached;
+    const base = storylineFile(id);
+    const loaded = this.fetchOne(base).then((buf) => {
+      if (!buf) {
+        this.failed.push(base);
+        return;
+      }
+      this.bufs.set(id, [buf]);
+      this.loaded++;
+    });
+    this.storylineLoads.set(id, loaded);
+    return loaded;
+  }
+
   /**
    * Choose the next take of a recorded effect, never the one that played last, with the gain that
    * matches it to its siblings; null when none is loaded. `play` uses this, and so does positional
    * playback (engine/audio.ts), so there is one variation system for every cue.
    */
-  take(id: SfxId, r: number = Math.random()): { buffer: AudioBuffer; trim: number } | null {
+  take(id: SfxId | StorylineSfx, r: number = Math.random()): { buffer: AudioBuffer; trim: number } | null {
     const list = this.bufs.get(id);
     if (!list?.length) return null;
     const i = pickTake(list.length, this.last.get(id), r);
@@ -168,7 +191,7 @@ export class Samples {
   }
 
   /** Play one take of a recorded effect; false when it is not available (the caller synthesises instead). */
-  play(id: SfxId, dest: AudioNode, o: PlayOpts = {}): boolean {
+  play(id: SfxId | StorylineSfx, dest: AudioNode, o: PlayOpts = {}): boolean {
     // never the same take twice running when there is a choice
     const take = this.take(id);
     if (!take) return false;

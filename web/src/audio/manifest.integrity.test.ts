@@ -105,6 +105,7 @@ describe("TRACKS", () => {
       "cc0_battle_theme_a",
       "cc0_battle_theme_b",
       "cc0_sinister_boss_appears",
+      "story_act_1", "story_act_2", "story_act_3", "story_act_4", "story_act_5",
     ]);
     assert.deepStrictEqual(new Set(trackIds), expected);
   });
@@ -191,7 +192,7 @@ describe("CUES", () => {
   it("pins the exact cue ids in order", () => {
     assert.deepStrictEqual(
       CUES.map((c) => c.id),
-      ["menu", "grave_king", "boss", "combat", "world"],
+      ["menu", "grave_king", "boss", "combat", "story_act_1", "story_act_2", "story_act_3", "story_act_4", "story_act_5", "world"],
     );
   });
 

@@ -5,6 +5,8 @@
  * Docs/audio/AUDIO_MANIFEST.md describes every track and how it was measured.
  */
 
+import { STORYLINE_ACTS, type StorylineAct } from "./storylineAudio.ts";
+
 export type TrackFile = { src: string; type: string };
 
 export type TrackDef = {
@@ -19,6 +21,16 @@ export type TrackDef = {
   /** fade applied by the player over the last seconds, for a recording that stops at full level */
   outroFadeSec: number;
 };
+
+function storylineTrack(act: StorylineAct, title: string, source: string, durationSec: number, gain: number): TrackDef {
+  return {
+    title, source, durationSec, gain, outroFadeSec: 2,
+    files: [
+      { src: `/audio/music/story-act-${act}.opus`, type: 'audio/ogg; codecs="opus"' },
+      { src: `/audio/music/story-act-${act}.m4a`, type: 'audio/mp4; codecs="mp4a.40.2"' },
+    ],
+  };
+}
 
 export const TRACKS = {
   veyrmarch_chronicle: {
@@ -111,6 +123,11 @@ export const TRACKS = {
     gain: 0.83,
     outroFadeSec: 0,
   },
+  story_act_1: storylineTrack(1, "Skye Cuillin", "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100346", 193.42, 0.48),
+  story_act_2: storylineTrack(2, "Stealth in the Woods", "https://opengameart.org/content/stealth-music", 152.80, 0.51),
+  story_act_3: storylineTrack(3, "Clash Defiant", "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1600003", 375.60, 0.49),
+  story_act_4: storylineTrack(4, "Oppressive Gloom", "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100885", 199.40, 0.74),
+  story_act_5: storylineTrack(5, "Celtic Impulse", "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100297", 158.24, 0.79),
 } satisfies Record<string, TrackDef>;
 
 export type TrackId = keyof typeof TRACKS;
@@ -126,6 +143,7 @@ export type Scene = {
   boss: string | null;
   /** 0..1, how hard the fighting is */
   combat: number;
+  storylineAct?: StorylineAct;
 };
 
 /** Every field given must match; a list matches any of its members. */
@@ -138,6 +156,7 @@ export type CueWhen = {
   boss?: boolean | string[];
   /** at least this much combat intensity */
   combatMin?: number;
+  storylineAct?: StorylineAct;
 };
 
 export type CueDef<T extends string = string> = {
@@ -164,6 +183,10 @@ export const CUES: CueDef<TrackId>[] = [
   { id: "boss", when: { modes: WORLD_MODES, boss: true }, playlist: ["cc0_sinister_boss_appears"], gapSec: 0 },
   // fighting outside a boss room; three pieces in rotation so long fights don't loop one track (AUDIO-02)
   { id: "combat", when: { modes: WORLD_MODES, boss: false, combatMin: 0.5 }, playlist: ["war_of_the_veyrmarch", "cc0_battle_theme_a", "cc0_battle_theme_b"], gapSec: 0, holdSec: 8 },
+  ...STORYLINE_ACTS.map((act): CueDef<TrackId> => ({
+    id: `story_act_${act}`, when: { modes: WORLD_MODES, indoor: false, boss: false, storylineAct: act },
+    playlist: [`story_act_${act}`], gapSec: 6,
+  })),
   { id: "world", when: { modes: WORLD_MODES, indoor: false, boss: false }, playlist: ["the_forgotten_kingdom", "veyrmarch_chronicle"], gapSec: 20 },
 ];
 
@@ -176,6 +199,7 @@ export function cueMatches(w: CueWhen, s: Scene): boolean {
     if (typeof w.boss === "boolean" ? w.boss !== (s.boss !== null) : s.boss === null || !w.boss.includes(s.boss)) return false;
   }
   if (w.combatMin !== undefined && s.combat < w.combatMin) return false;
+  if (w.storylineAct !== undefined && w.storylineAct !== s.storylineAct) return false;
   return true;
 }
 

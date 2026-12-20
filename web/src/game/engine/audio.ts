@@ -1,6 +1,7 @@
 import type { Music, ThemeId } from "./music";
 import { Soundtrack, type SoundtrackState } from "../../audio/player";
 import type { Scene } from "../../audio/manifest";
+import { STORYLINE_STINGERS, type StorylineEvent } from "../../audio/storylineAudio";
 import { Samples, type SfxId, type PlayOpts } from "../../audio/samples";
 import { SpatialAudio } from "../../audio/audio02/spatialAudio";
 import { FootstepDriver, type FootstepInput } from "../../audio/audio02/footsteps";
@@ -110,6 +111,7 @@ export class Audio {
   private soundtrack: Soundtrack | null = null;
   /** recorded effects and ambience beds; null until the first gesture */
   private samples: Samples | null = null;
+  private pendingStoryline: StorylineEvent | null = null;
   private bed!: Record<"wind" | "rain" | "forest" | "night" | "crypt" | "water", GainNode>;
   /** the scene of the last frame, so that a gesture can start its music at once */
   private scene: Scene | null = null;
@@ -750,6 +752,22 @@ export class Audio {
     if (this.rec1("quest", 0.45, { spread: 0 })) return;
     this.tone(midi(69), 0.25, "triangle", 0.12);
     this.tone(midi(74), 0.4, "triangle", 0.12, { delay: 0.12 });
+  }
+
+  storyline(event: StorylineEvent) {
+    const samples = this.samples;
+    if (!samples || !this.musicOn) return;
+    const pending = this.pendingStoryline;
+    if (pending?.type === event.type && pending.chapter === event.chapter) return;
+    this.pendingStoryline = event;
+    const { id, gain, notes } = STORYLINE_STINGERS[event.type];
+    void samples.loadStoryline(id).then(() => {
+      if (this.pendingStoryline !== event) return;
+      this.pendingStoryline = null;
+      if (!this.musicOn || !this.scene || ["title", "select", "create", "loading"].includes(this.scene.mode)) return;
+      if (samples.play(id, this.rec, { vol: gain })) return;
+      notes.forEach((note, i) => this.tone(midi(note), 0.42, "triangle", gain * 0.13, { delay: i * 0.12, dest: this.rec }));
+    });
   }
 
   /** Music box: the rhyme on a bell-like pluck. `rate` < 1 winds it down. */

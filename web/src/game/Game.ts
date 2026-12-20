@@ -79,6 +79,8 @@ import { ZONE_BUILDERS, type ZoneBuild, type ZoneEnv } from "./world/zone";
 import "./world/zones/index";
 import type { Cookie } from "./play/boss";
 import { BOSS_FACTORIES, type Boss, type BossEnv, type Hazard } from "./play/bossapi";
+import type { EliteTollbreakerEncounter } from "./play/bosses/eliteTollbreakerEncounter";
+import { TOLLBREAKER, tollbreakerPreviewAllowed } from "./play/bosses/eliteTollbreakerProposal";
 import "./play/bosses/index";
 import type { Env, HurtOpts, PlayerState } from "./play/env";
 import { MOBS, Mob, type MobKind, type MobSnap } from "./play/mobs";
@@ -414,6 +416,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   // ?bench=1 pins the tier (?tier=, else the stored one), stops the automatic step-down and turns the test hooks on;
   // ?freeze=1 holds game time, wall-clock shader time and ambient particles still once in play (Docs/perf/README.md §3)
   const QS = new URLSearchParams(location.search);
+  const TOLLBREAKER_PREVIEW = tollbreakerPreviewAllowed(location.hostname, QS);
   const BENCH = QS.get("bench") === "1";
   const homeTravelEnabled = localStorage.getItem("veyrmarch.ff.homeTravel") === "1";
   const FREEZE = QS.get("freeze") === "1";
@@ -654,6 +657,17 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let world: Overworld | null = null;
   let dun: Dungeon | null = null;
   let cookie: Cookie | null = null;
+  let tollbreakerPreview: EliteTollbreakerEncounter | null = null;
+  let tollbreakerRequest = 0;
+  const tollbreakerArena = TOLLBREAKER.arena;
+  const tollbreakerX = ZONES[tollbreakerArena.zone].ox + tollbreakerArena.x;
+  const inTollbreakerArena = () => P.zone === tollbreakerArena.zone
+    && Math.hypot(P.x - tollbreakerX, P.z - tollbreakerArena.z) <= tollbreakerArena.radius;
+  function clearTollbreaker() {
+    tollbreakerRequest++;
+    tollbreakerPreview?.dispose();
+    tollbreakerPreview = null;
+  }
   /** every boss built so far (one per zone at most), by id */
   const bosses = new Map<string, Boss>();
   /** bosses whose fall this session already handled (the world flag can arrive first) */
@@ -4047,6 +4061,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   /** Shows one zone, hides the rest, and tells the room (each zone has its own runner). */
   function setZone(z: ZoneId) {
+    if (TOLLBREAKER_PREVIEW && z !== P.zone) clearTollbreaker();
     dismount();
     P.zone = z;
     lastZonePresent.set(z, simNow());
@@ -4426,6 +4441,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function resolveSwing() {
     const w = mainWeapon();
     const heavy = P.action === "heavy";
+    if (tollbreakerPreview?.active && inTollbreakerArena() && w.family !== "bow") {
+      tollbreakerPreview.swing(P, w.range, heavy);
+      return;
+    }
     const swingSlot = heavy ? "heavy" : (P.action as "light1" | "light2" | "light3");
     const msDef = ff("movesets") ? attackOf(w.family, swingSlot) : undefined;
     const dgDef = w.family === "dagger" && ff("cb09") ? (heavy ? DAGGER.heavy : DAGGER.light[Math.max(0, Math.min(2, Number(P.action.slice(5)) - 1))]) : undefined;
@@ -6363,6 +6382,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
     }
     if (rematch && (P.dead || P.zone !== BOSSES[rematch].zone)) endRematch(false);
+    if (tollbreakerPreview) {
+      if (P.dead || !inTollbreakerArena()) clearTollbreaker();
+      else if (mode === "play") tollbreakerPreview.update(dt, P);
+    }
     // arena
     // the boss of this zone: whoever stands in its arena wakes it; only the zone's runner decides
     const zb = zoneBoss();
@@ -8459,6 +8482,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   function leaveOnline() {
+    if (TOLLBREAKER_PREVIEW) clearTollbreaker();
     homestead = emptyHomestead();
     homeReady = building = removing = homeBusy = false;
     chestKey = null;
@@ -9018,6 +9042,29 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   // test hooks for the browser harness (not used by the game)
   window.__veyr = {
+    ...(TOLLBREAKER_PREVIEW ? {
+      spawnTollbreakerProposal: async (party = 1) => {
+        const realm = online;
+        const eligible = () => !disposed && realm === online && realm?.realm.solo && mode === "play" && !P.dead && inTollbreakerArena();
+        if (!eligible() || !Number.isInteger(party) || party < 1 || party > 4 || blockedAt(tollbreakerX, tollbreakerArena.z)) return false;
+        clearTollbreaker();
+        const request = tollbreakerRequest;
+        const { EliteTollbreakerEncounter, loadTollbreakerActor } = await import("./play/bosses/eliteTollbreakerEncounter");
+        if (!eligible() || request !== tollbreakerRequest) return false;
+        const actor = await loadTollbreakerActor();
+        if (!eligible() || request !== tollbreakerRequest) {
+          actor.dispose();
+          return false;
+        }
+        zoneRoot(tollbreakerArena.zone).add(actor.root);
+        tollbreakerPreview = new EliteTollbreakerEncounter(actor, groundAt, say, party);
+        return true;
+      },
+      tollbreakerState: () => tollbreakerPreview?.inspect() ?? null,
+      strikeTollbreakerProposal: (damage: number) => tollbreakerPreview && mode === "play" && !P.dead && inTollbreakerArena()
+        ? tollbreakerPreview.hit(P, damage) : false,
+      clearTollbreakerProposal: clearTollbreaker,
+    } : {}),
     /** test hooks: fix the gameplay random stream, and read back every player strike since load */
     seed: (n: number | null) => seedRng(n),
     /** WEATHER-01: "live" = the world's own changing sky, "zone" = each zone's fixed air (scripted runs), or hold one sky */

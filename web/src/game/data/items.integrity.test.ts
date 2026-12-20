@@ -715,3 +715,58 @@ describe("recipe obtainability chain", () => {
     }
   });
 });
+
+// ---------------------------------------------------------------------------
+// 17. Consumable heal, price and description agreement
+// ---------------------------------------------------------------------------
+
+describe("consumable heal and price", () => {
+  const consumables = Object.values(PLAY_ITEMS).filter((d) => d.kind === "consumable");
+
+  it("every consumable heals, costs crowns, and stacks 10 or 20", () => {
+    assert.ok(consumables.length > 0);
+    for (const def of consumables) {
+      assert.ok(def.heal > 0, `"${def.id}" is a consumable that heals ${def.heal}`);
+      assert.ok(def.value > 0, `"${def.id}" is free at a shop (value ${def.value})`);
+      assert.ok(def.stack === 10 || def.stack === 20, `"${def.id}" stacks ${def.stack}, not 10 or 20`);
+      assert.equal(def.soulbound, false, `"${def.id}" is soulbound, so it cannot be traded or dropped`);
+    }
+  });
+
+  it("the description states the exact heal the item restores", () => {
+    for (const def of consumables) {
+      const match = DESCRIPTIONS[def.id]?.match(/Restores (\d+) health/);
+      assert.ok(match, `"${def.id}" description does not state its heal: "${DESCRIPTIONS[def.id]}"`);
+      assert.equal(Number(match[1]), def.heal, `"${def.id}" description says ${match[1]} health, def heals ${def.heal}`);
+    }
+  });
+
+  it("heal per crown stays in band, rot tonic excepted for its cure", () => {
+    // Priced for clearing rot, not for the 25 health; the only consumable
+    // under 1 heal per crown. A new one must justify itself here.
+    const curePriced = new Set(["cons_rot_tonic"]);
+    for (const def of consumables) {
+      const perCrown = def.heal / def.value;
+      if (curePriced.has(def.id)) {
+        assert.ok(def.passive, `"${def.id}" is cure-priced but carries no passive explaining it`);
+        continue;
+      }
+      assert.ok(perCrown >= 1 && perCrown <= 6, `"${def.id}" heals ${def.heal} for ${def.value} crowns (${perCrown.toFixed(2)}/crown)`);
+    }
+  });
+
+  it("best heal rises with rarity, and no consumable is legendary or unique", () => {
+    const best = new Map<string, number>();
+    for (const def of consumables) {
+      assert.ok(def.rarity !== "legendary" && def.rarity !== "unique", `"${def.id}" is a ${def.rarity} consumable`);
+      best.set(def.rarity, Math.max(best.get(def.rarity) ?? 0, def.heal));
+    }
+    const ladder = ["common", "uncommon", "rare", "epic"].filter((r) => best.has(r));
+    for (let i = 1; i < ladder.length; i++) {
+      assert.ok(
+        best.get(ladder[i])! > best.get(ladder[i - 1])!,
+        `best ${ladder[i]} heal ${best.get(ladder[i])} does not beat best ${ladder[i - 1]} heal ${best.get(ladder[i - 1])}`,
+      );
+    }
+  });
+});

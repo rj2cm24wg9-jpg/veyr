@@ -601,7 +601,6 @@ function sameBones(a: THREE.Bone[], b: THREE.Bone[]) {
 }
 
 /** The adventurer bodies share one rig; the knight file carries the clips for all of them. */
-export const ADV_ANIMS = "/models/adv_knight.glb";
 export const ADV = {
   knight: "/models/adv_knight.glb",
   rogue: "/models/adv_rogue.glb",
@@ -609,6 +608,7 @@ export const ADV = {
   barbarian: "/models/adv_barbarian.glb",
   mage: "/models/adv_mage.glb",
 };
+export const ADV_ANIMS = ADV.knight;
 export const ADV_HEIGHT = 1.72;
 export const ADV_HEAD = 0.58;
 

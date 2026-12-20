@@ -7,5 +7,5 @@ test("npcdress loads under node and its re-exports behave", () => {
   assert.equal(shade(0x804020, 1), 0x804020, "shade by 1 is identity");
   assert.equal(shade(0xffffff, 2), 0xffffff, "shade clamps channels at 255");
   assert.equal(shade(0x804020, 0), 0, "shade by 0 is black");
-  assert.ok(gaitPick(0).rate > 0, "gaitPick re-export is wired");
+  assert.ok(gaitPick(1, 1.4, 3.2).rate > 0, "gaitPick re-export is wired");
 });

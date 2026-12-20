@@ -1,11 +1,10 @@
-import type { Transaction } from "@electric-sql/pglite";
+import type { Query } from "./solo-db-port";
 import { type BuildAction, type Homestead, PLOT, WORLD_BOUNDS, pieceKey, piecePoint, pieceTier, placementIssue, price, readHomestead, removalIssue, storageOf, validateTerrainSamples } from "../game/systems/homestead.ts";
 import { BASE_STATION_REACH, baseStationForPiece } from "../game/data/base-stations.ts";
 import { BASE_RECIPES, PLAY_ITEMS } from "../game/data/items.ts";
 import { baseCraftLock, storedCount } from "../game/systems/base-craft.ts";
 import type { StackJson } from "./realm.ts";
 
-type Query = Pick<Transaction, "query">;
 const field = (char: string) => "homestead." + char;
 
 export async function loadHomestead(db: Query, char: string) {
@@ -17,7 +16,7 @@ async function writePlot(db: Query, char: string, plot: Homestead) {
   await db.query("insert into vm_solo_meta (k, v) values ($1, $2) on conflict (k) do update set v = excluded.v", [field(char), JSON.stringify(plot)]);
 }
 
-export async function craftAtHomestead(db: Transaction, char: string, world: string, id: string) {
+export async function craftAtHomestead(db: Query, char: string, world: string, id: string) {
   const recipe = BASE_RECIPES.find((r) => r.id === id);
   if (!recipe) throw new Error("Unknown homestead recipe");
   await db.query("select vm_lock_char($1)", [char]);
@@ -58,7 +57,7 @@ export async function craftAtHomestead(db: Transaction, char: string, world: str
   return { plot, items: after.items, made: recipe.out };
 }
 
-export async function changeHomestead(db: Transaction, char: string, actor: { x: number; z: number }, action: BuildAction) {
+export async function changeHomestead(db: Query, char: string, actor: { x: number; z: number }, action: BuildAction) {
   const plot = await loadHomestead(db, char);
   const { rows } = await db.query<{ items: StackJson[] }>("select vm_items_json($1) as items", [char]);
   const bag = rows[0].items;

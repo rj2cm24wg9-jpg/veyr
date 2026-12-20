@@ -1,8 +1,7 @@
-import type { Transaction } from "@electric-sql/pglite";
+import type { Query } from "./solo-db-port";
 import { isRawFood } from "../game/systems/hunger.ts";
 import type { StackJson } from "./realm.ts";
 
-type Query = Pick<Transaction, "query">;
 
 /**
  * SURVIVAL-01: eat one raw or gathered food from the bag, in the single-player save. Meals go through

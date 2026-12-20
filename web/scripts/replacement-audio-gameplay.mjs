@@ -19,7 +19,10 @@ try {
     localStorage.setItem("veyrmarch.muted", "0");
     const downloads = new WeakMap();
     const decoded = new WeakMap();
+    const destinations = new Map();
+    const gainTargets = new WeakMap();
     window.sampleStarts = [];
+    window.sampleGain = (path) => gainTargets.get(destinations.get(path));
     const arrayBuffer = Response.prototype.arrayBuffer;
     Response.prototype.arrayBuffer = async function () {
       const data = await arrayBuffer.call(this);
@@ -33,6 +36,19 @@ try {
         if (path) decoded.set(buffer, path);
         success?.(buffer);
       }, failure);
+    };
+    const connect = AudioNode.prototype.connect;
+    AudioNode.prototype.connect = function (dest, ...args) {
+      if (this instanceof AudioBufferSourceNode && this.loop && dest instanceof GainNode) {
+        const path = decoded.get(this.buffer);
+        if (path) destinations.set(path, dest.gain);
+      }
+      return connect.call(this, dest, ...args);
+    };
+    const setTargetAtTime = AudioParam.prototype.setTargetAtTime;
+    AudioParam.prototype.setTargetAtTime = function (target, ...args) {
+      gainTargets.set(this, target);
+      return setTargetAtTime.call(this, target, ...args);
     };
     const start = AudioBufferSourceNode.prototype.start;
     AudioBufferSourceNode.prototype.start = function (...args) {
@@ -56,9 +72,9 @@ try {
   assert.equal((await V("bench")).tier, "low");
   await V("renderMin", 8);
   await wait(() => !document.querySelector(".vm-fade") || Number(getComputedStyle(document.querySelector(".vm-fade")).opacity) === 0);
-  await wait(() => ["wx_gust", "wx_insects"].every((stem) =>
+  await wait(() => ["wx_gust", "wx_insects", "cc0_rain", "cc0_forest", "cc0_crypt", "cc0_stream"].every((stem) =>
     window.sampleStarts.some((sample) => sample.loop && sample.path === `/audio/amb/${stem}.opus`)));
-  console.log("ok   production Low: replacement wind and insect samples fetched, decoded and started as loops");
+  console.log("ok   production Low: all six replacement ambience beds fetched, decoded and started as loops");
 
   const mark = await page.evaluate(() => window.sampleStarts.length);
   await V("face", 0);
@@ -71,10 +87,34 @@ try {
   }
   const step = await page.evaluate((from) => window.sampleStarts.slice(from).find(({ path }) => path.includes("/step_")).path, mark);
   console.log(`ok   walking started a decoded CC0 footstep: ${step}`);
+
+  const beforeBag = await page.evaluate(() => window.sampleStarts.length);
+  await V("press", "bag");
+  await wait((from) => window.__veyr.state().mode === "bag" && window.sampleStarts.slice(from).some(({ path }) =>
+    /^\/audio\/sfx\/(cc0_ui_click|ui_[23])\.opus$/.test(path)), beforeBag);
+  await V("press", "close");
+  console.log("ok   opening the bag played a decoded CC0 UI take");
+
+  const beforeSwing = await page.evaluate(() => window.sampleStarts.length);
+  await page.evaluate(() => {
+    window.__veyr.wield("wpn_iron_axe");
+    window.__veyr.press("attackDown");
+    window.__veyr.press("attackUp");
+  });
+  await wait((from) => window.sampleStarts.slice(from).some(({ path }) =>
+    /^\/audio\/sfx\/wc_sw_blade_[12]\.opus$/.test(path)), beforeSwing);
+  console.log("ok   a melee attack played a decoded CC0 weapon swing");
+
+  await V("setWeather", "clear");
+  await wait(() => window.sampleGain("/audio/amb/cc0_rain.opus") === 0);
+  await V("setWeather", "rain");
+  await wait(() => window.sampleGain("/audio/amb/cc0_rain.opus") > 0.05);
+  console.log("ok   changing game weather from clear to rain raised the CC0 rain bed gain");
+
   assert.deepEqual(withheldAudioFiles.filter((file) => requested.has(file)), []);
   assert.deepEqual((await V("sfx")).failed, []);
-  assert.deepEqual(h.errors, []);
   await page.screenshot({ path: join(out, "replacement-audio-gameplay.png") });
+  assert.deepEqual(h.errors, []);
   console.log("ok   no retired sample requests, sample failures, or page/console errors");
 } finally {
   await h.browser.close();

@@ -113,7 +113,8 @@ import { ENCOUNTERS, type EncounterDef } from "./data/encounters";
 import { encounterLabel, encounterVisible, tollOutcome, travellerOutcome, type EncounterCtx } from "./systems/encounters";
 import { ORES, SEAM_REACH, VEINS, broken, pickFor, seamDamage, veinRefusal, type SeamState, type Vein } from "./data/mining";
 import type { Block } from "./world/excavation";
-import { GATE_HITS, W05_GATES, atGate, gateRefusal, gateStrike, gateX, readCaveDepths, seamRevealed, type CaveDepths, type CaveGate } from "./world/w05";
+import { GATE_HITS, W05_GATES, atGate, beyondSealedGate, gateRefusal, gateStrike, gateX, readCaveDepths, seamRevealed, type CaveDepths, type CaveGate } from "./world/w05";
+import { soloRouteMove, type MovePlayer } from "./world/solo-route";
 import { GRAVES, NAME_ALL, NAME_CROWNS, canName, graveLabel, laid, namesLeft } from "./data/naming";
 import { BEASTS, DEEDS, TIPS, freshCodex, loadCodex, nextTip, saveCodex, type Codex } from "./data/codex";
 import { REMATCH, RUMOURS, rematchCrowns, cardView, charmKey, charms, trophies, trophyLines, nextRumour, placesView, remark, studyNext, studyNotes, studyRank } from "./data/renown.ts";
@@ -2369,6 +2370,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function zoneEnv(z?: ZoneId): ZoneEnv {
     return {
       ...(W05 && z === "mine" ? { cavePrep: { depths: () => caveDepths, label: caveGateLabel, mine: mineCaveGate } } : {}),
+      movePlayer,
       M: mats!, col: z === undefined ? world!.col : world!.col.scoped(z), audio,
       flag: (f) => !!worldFlags[f] || !!(flags as Record<string, boolean>)[f],
       setFlag: (f) => {
@@ -4126,6 +4128,38 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       travelling = false;
     }
   }
+
+  const movePlayer = soloRouteMove({
+    session: () => online && {
+      solo: online.realm.solo && online.realm.backend.kind === "solo",
+      zone: P.zone,
+      ready: mode === "play" && !P.dead && !waking && !travelling && !riding && P.action === "none",
+    },
+    blocked: ({ zone, x, z }) => {
+      if (blockedAt(x, z) || (zone === "mine" && beyondSealedGate(z, caveDepths))) return true;
+      const y = excavatedFloor(x, z, Infinity);
+      const landing = env.col.resolve(x, z, 0.42, y);
+      return !Number.isFinite(y) || landing.x !== x || landing.z !== z;
+    },
+    move: async (at) => {
+      const o = online!;
+      travelling = true;
+      try {
+        await (o.realm.backend as SoloBackend).moveByWaystone(o.charId, o.worldId, at);
+        if (online !== o || P.zone !== at.zone || P.dead) return false;
+        P.x = at.x;
+        P.z = at.z;
+        P.y = excavatedFloor(at.x, at.z, Infinity);
+        P.kx = P.kz = P.vx = P.vz = 0;
+        snapCam();
+        nearestInteract();
+        push();
+        return true;
+      } finally {
+        travelling = false;
+      }
+    },
+  });
 
   function recallHome() {
     if (!homeTravelEnabled || mode !== "bag") return;
@@ -9147,6 +9181,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   // test hooks for the browser harness (not used by the game)
   window.__veyr = {
+    ...(BENCH ? { movePlayer } : {}),
     /** test hooks: fix the gameplay random stream, and read back every player strike since load */
     seed: (n: number | null) => seedRng(n),
     /** WEATHER-01: "live" = the world's own changing sky, "zone" = each zone's fixed air (scripted runs), or hold one sky */
@@ -9728,6 +9763,6 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
 declare global {
   interface Window {
-    __veyr?: Record<string, (...args: never[]) => unknown>;
+    __veyr?: Record<string, (...args: never[]) => unknown> & { movePlayer?: MovePlayer };
   }
 }

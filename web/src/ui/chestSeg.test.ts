@@ -15,7 +15,7 @@ test("place button names the piece and why it is disabled", () => {
   const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
   // "Place piece" never said which piece, and a disabled button still
   // promised the action while the reason sat in the status line.
-  assert.ok(src.includes("`Place ${BUILD[home.kind].name}`"), "place label does not name the piece");
+  assert.ok(src.includes("`Place ${piece}`"), "place label does not name the piece");
   assert.ok(src.includes('home.busy ? ", busy"'), "place label hides busy state");
   assert.ok(src.includes('home.status || "not ready"'), "place label hides invalid reason");
 });
@@ -31,7 +31,7 @@ test("rotate and salvage buttons name the piece and mode change", () => {
   const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
   // Rotate was bare while Place beside it names the piece; Salvage
   // kept saying "Salvage mode" while already in salvage mode.
-  assert.ok(src.includes("aria-label={`Rotate ${BUILD[home.kind].name}`}"), "rotate label does not name the piece");
+  assert.ok(src.includes("aria-label={`Rotate ${piece}`}"), "rotate label does not name the piece");
   assert.ok(src.includes('aria-label={home.removing ? "Leave salvage mode" : "Enter salvage mode"}'), "salvage label does not name the mode change");
 });
 
@@ -63,7 +63,7 @@ test("build pricing readout is a named group", () => {
   // an unlabelled div, so nothing tied them to the selected piece (or
   // to salvage returns while removing).
   assert.ok(
-    src.includes('role="group" aria-label={home.removing ? "Salvage returns" : `${BUILD[home.kind].name} cost`}'),
+    src.includes('role="group" aria-label={home.removing ? "Salvage returns" : `${piece} cost`}'),
     "pricing readout group is unlabelled",
   );
 });
@@ -87,4 +87,12 @@ test("chest restores focus to its opener on close", () => {
   const hook = readFileSync(new URL("./usePanelFocus.ts", import.meta.url), "utf8");
   assert.ok(hook.includes("const opener = document.activeElement;"), "hook does not capture the opener");
   assert.ok(hook.includes("opener.isConnected"), "hook does not guard a disconnected opener");
+});
+
+// The builder resolved BUILD[home.kind].name four times per render:
+// pricing group, pricing heading, Rotate label and Place label.
+test("builder resolves the selected piece name once", () => {
+  const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("const piece = BUILD[home.kind].name;"), "piece name not resolved once");
+  assert.equal(src.split("BUILD[home.kind]").length - 1, 1, "piece name still resolved more than once");
 });

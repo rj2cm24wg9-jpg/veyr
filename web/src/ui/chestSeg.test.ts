@@ -93,8 +93,8 @@ test("chest restores focus to its opener on close", () => {
 // pricing group, pricing heading, Rotate label and Place label.
 test("builder resolves the selected piece name once", () => {
   const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
-  assert.ok(src.includes("const piece = BUILD[home.kind].name;"), "piece name not resolved once");
-  assert.equal(src.split("BUILD[home.kind]").length - 1, 1, "piece name still resolved more than once");
+  assert.ok(src.includes("const piece = BUILD[selected].name;"), "piece name not resolved once");
+  assert.equal(src.split("BUILD[selected]").length - 1, 1, "piece name still resolved more than once");
 });
 
 // ChestPanel walked home.chest nine times per render (name x3,
@@ -111,7 +111,7 @@ test("chest panel resolves the chest once", () => {
 // home.busy, so that walk remains.
 test("builder resolves removing/valid/busy/status once", () => {
   const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
-  assert.ok(src.includes("const { removing, valid, busy, status } = home;"), "builder fields not resolved once");
+  assert.ok(src.includes("const { removing, valid, busy, status, kind: selected, count, limit, known, cost } = home;"), "builder fields not resolved once");
   assert.equal(src.split("home.removing").length - 1, 0, "removing still walked");
   assert.equal(src.split("home.valid").length - 1, 0, "valid still walked");
   assert.equal(src.split("home.status").length - 1, 0, "status still walked");

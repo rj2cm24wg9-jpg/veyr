@@ -22,25 +22,25 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
   if (home.chest) return <ChestPanel home={home} api={api} />;
   if (!home.enabled) return <aside className="vm-home-entry">Personal homesteads are available in Single Player and do not sync to online realms.</aside>;
   if (!home.building) return <button className="vm-home-entry vm-home-toggle" aria-label="Open homestead building" onClick={() => api.build("toggle")}><Hammer size={17} /> Homestead <kbd>{pad ? "L3" : key("build")}</kbd></button>;
+  const { removing, valid, busy, status, kind: selected, count, limit, known, cost } = home;
   const kinds = pieceKinds();
-  const undiscovered = undiscoveredLabel(kinds.length, home.known.length);
-  const piece = BUILD[home.kind].name;
+  const undiscovered = undiscoveredLabel(kinds.length, known.length);
+  const piece = BUILD[selected].name;
   const settlement = home.settlement;
   const next = settlement.next;
-  const { removing, valid, busy, status } = home;
   return (
     <>
       <div className="vm-home-reticle" aria-hidden="true" />
-      <section className="vm-home-panel vm-builder" aria-label="Homestead building" data-piece-count={home.count} data-valid={valid}>
+      <section className="vm-home-panel vm-builder" aria-label="Homestead building" data-piece-count={count} data-valid={valid}>
         <header>
-          <div><small>VEYRMARCH · HOMESTEAD</small><h2>Homestead <Capacity count={home.count} limit={home.limit} unit="pieces placed" /></h2></div>
+          <div><small>VEYRMARCH · HOMESTEAD</small><h2>Homestead <Capacity count={count} limit={limit} unit="pieces placed" /></h2></div>
           <button aria-label="Exit build mode" onClick={() => api.build("toggle")}><X size={18} /></button>
         </header>
         <div className="vm-build-picker" role="group" aria-label="Building pieces">
-          {kinds.filter((kind) => home.known.includes(kind) || kind === home.kind).map((kind) => {
+          {kinds.filter((kind) => known.includes(kind) || kind === selected).map((kind) => {
             const Glyph = BUILD_GLYPHS[kind] ?? Hammer;
             const def = BUILD[kind];
-            return <button key={kind} aria-label={pieceLabel(def.name, def.cost, (id) => PLAY_ITEMS[id]?.name)} aria-pressed={kind === home.kind && !removing}
+            return <button key={kind} aria-label={pieceLabel(def.name, def.cost, (id) => PLAY_ITEMS[id]?.name)} aria-pressed={kind === selected && !removing}
               onClick={() => api.build("select", kind)}><Glyph size={17} /><span>{def.name}</span></button>;
           })}
         </div>
@@ -52,7 +52,7 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
         {undiscovered && <small className="vm-build-help">{undiscovered}</small>}
         <div className="vm-build-pricing" role="group" aria-label={removing ? "Salvage returns" : `${piece} cost`} title={removing ? "Half of each material, rounded down" : "Available / needed"}>
           <strong>{removing ? "Salvage" : piece}</strong>
-          {home.cost.map(({ name, n, have }) => <span key={name} role="img" aria-label={costLabel(name, n, have, removing)} className={!removing && have < n ? "is-invalid" : ""}>{name} {removing ? `+${n}` : `${have}/${n}`}</span>)}
+          {cost.map(({ name, n, have }) => <span key={name} role="img" aria-label={costLabel(name, n, have, removing)} className={!removing && have < n ? "is-invalid" : ""}>{name} {removing ? `+${n}` : `${have}/${n}`}</span>)}
         </div>
         <p aria-live="polite" className={`vm-build-status ${valid ? "is-valid" : ""}`}>{status || (removing ? "Ready to salvage" : "Ready to place")}</p>
         <div className="vm-build-actions">

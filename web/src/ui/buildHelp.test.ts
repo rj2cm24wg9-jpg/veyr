@@ -49,7 +49,7 @@ test("capacity label says what the count and limit mean", () => {
   // One shared Capacity readout computes the label once for
   // aria-label and title; builder and chest headers render it.
   assert.equal(src.split("capacityLabel(count, limit, unit)").length - 1, 1, "capacity label computed more than once");
-  assert.match(src, /<Capacity count=\{home\.count\} limit=\{home\.limit\} unit="pieces placed" \/>/);
+  assert.match(src, /<Capacity count=\{count\} limit=\{limit\} unit="pieces placed" \/>/);
   assert.match(src, /<Capacity count=\{stock\.length\} limit=\{chest\.slots\} unit="slots used" \/>/);
 });
 
@@ -76,4 +76,15 @@ test("settlement block resolves the settlement once", () => {
   assert.equal(src.split("home.settlement").length - 1, 1, "settlement resolved more than once");
   assert.ok(src.includes("settlementLabel(settlement.name, next?.name ?? null, next?.needs ?? [])"), "settlement label does not read the shared consts");
   assert.ok(src.includes("data-tier={settlement.tier}"), "tier does not read the shared const");
+});
+
+// The builder walked home.kind four times per render (selected
+// piece name, picker filter, pressed state), home.count twice and
+// home.known twice; one destructure resolves them all.
+test("builder resolves kind, count and known once", () => {
+  const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
+  assert.equal(src.split("home.kind").length - 1, 0, "builder still walks home.kind");
+  assert.equal(src.split("home.count").length - 1, 0, "builder still walks home.count");
+  assert.equal(src.split("home.known").length - 1, 0, "builder still walks home.known");
+  assert.ok(src.includes("const { removing, valid, busy, status, kind: selected, count, limit, known, cost } = home;"), "builder does not destructure home once");
 });

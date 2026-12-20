@@ -141,7 +141,17 @@ async function defenses() {
   assert.equal((await V("perspective")).atEye, true);
   assert.equal((await wolf()).st, "tell", "the warning persists as the player sidesteps");
   await shot("cave-snap-warning");
+  const overheadYaw = forward - Math.PI / 2;
+  const cameraX = x - 1.1 * Math.sin(forward) + 0.9 * Math.sin(overheadYaw);
+  const cameraZ = z - 1.1 * Math.cos(forward) + 0.9 * Math.cos(overheadYaw);
+  await at(cameraX, cameraZ, overheadYaw);
+  await V("camDistance", 4.7);
   await view.evaluate((button) => button.click());
+  await V("face", overheadYaw, 1.45);
+  await step(1);
+  await shot("cave-snap-warning-pulled-back");
+  await V("camDistance", 2.1);
+  await at(side.x, side.z, cameraYaw);
   await V("god", false);
   await step(21);
   assert.notEqual((await wolf()).st, "tell", "the attack resolved");

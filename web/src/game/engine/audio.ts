@@ -3,7 +3,7 @@ import { Soundtrack, type SoundtrackState } from "../../audio/player";
 import type { Scene } from "../../audio/manifest";
 import { Samples, type SfxId, type PlayOpts } from "../../audio/samples";
 import { BOSS_AUDIO_PROFILES, BOSS_SFX, type BossAudioEvent, type BossSfxId } from "../../audio/bossAudio";
-import type { EliteAudioEvent, EliteSfxId } from "../../audio/eliteAudio";
+import { eliteCue, type EliteAudioEvent } from "../../audio/eliteAudio";
 import { SpatialAudio } from "../../audio/audio02/spatialAudio";
 import { FootstepDriver, type FootstepInput } from "../../audio/audio02/footsteps";
 import type { Vec3 } from "../../audio/audio02/types";
@@ -543,16 +543,21 @@ export class Audio {
 
   elite(event: EliteAudioEvent) {
     if (!this.ctx || !this.enabled || this.muted || this.vol.sfx <= 0 || !this.samples) return;
-    const engage = event.type === "engage";
-    const id: EliteSfxId = engage ? "elite_engage" : "elite_defeat";
+    const id = eliteCue(event);
+    const [duck, low, high] = {
+      engage: [2.25, 147, 220],
+      defeat: [3, 220, 294],
+      phase: [1.65, 196, 247],
+      enrage: [2, 110, 156],
+    }[event.type];
     this.at(event.at, () => {
-      this.eliteUntil = Math.max(this.eliteUntil, this.ctx!.currentTime + (engage ? 2.25 : 3));
+      this.eliteUntil = Math.max(this.eliteUntil, this.ctx!.currentTime + duck);
       this.musicLevel();
       this.amb.gain.setTargetAtTime(this.levels().amb, this.ctx!.currentTime, 0.08);
       this.samples!.requestEncounter(id);
       if (!this.rec1(id, 0.5, { spread: 0 })) {
-        this.tone(engage ? 147 : 220, 0.22, "triangle", 0.2);
-        this.tone(engage ? 220 : 294, 0.42, "triangle", 0.15, { delay: 0.14 });
+        this.tone(low, 0.22, "triangle", 0.2);
+        this.tone(high, 0.42, "triangle", 0.15, { delay: 0.14 });
       }
     });
   }

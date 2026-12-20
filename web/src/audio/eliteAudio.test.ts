@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { BOSSES } from "../game/data/bosses.ts";
-import { bossAudioId, bossTransition, ELITE_KINDS, ELITE_SFX, eliteTransition, isElite, type EliteSfxId } from "./eliteAudio.ts";
+import { bossAudioId, bossTransition, ELITE_KINDS, ELITE_SFX, eliteCue, eliteTransition, isElite, type EliteSfxId } from "./eliteAudio.ts";
 import { sfxFiles } from "./samples.ts";
 
 test("elite stingers read actual combat states and never play defeat on an unobserved carcass", () => {
@@ -33,6 +33,16 @@ test("boss cues come from phase and state edges, not steady tells or a loaded co
   assert.equal(bossTransition("cookie", state("dying"), state("dead")), undefined);
 });
 
+test("named elites select distinct takes without changing existing elite cues", () => {
+  for (const type of ["engage", "defeat"] as const) {
+    assert.equal(eliteCue({ elite: "warlord", type }), `elite_${type}`);
+    assert.equal(eliteCue({ elite: "waylay", type }), `elite_waylay_${type}`);
+    assert.equal(eliteCue({ elite: "tollbreaker", type }), `elite_tollbreaker_${type}`);
+  }
+  assert.equal(eliteCue({ elite: "tollbreaker", type: "phase" }), "elite_tollbreaker_phase");
+  assert.equal(eliteCue({ elite: "tollbreaker", type: "enrage" }), "elite_tollbreaker_enrage");
+});
+
 test("every elite cue has both locked delivery files and exact source provenance", () => {
   const root = new URL("../../../", import.meta.url);
   const file = (p: string) => readFileSync(new URL(p, root));
@@ -46,6 +56,11 @@ test("every elite cue has both locked delivery files and exact source provenance
     const row = lock[stem];
     assert.equal(row.licence, "CC0-1.0");
     assert.match(row.sourceSha256, /^[\da-f]{64}$/);
+    if (row.elite) {
+      assert.equal(eliteCue({ elite: row.elite, type: row.cue }), stem.replace("audio/sfx/", "").slice(0, -2));
+      assert.match(row.driveCatalogueSha256Prefix, /^[\da-f]{16}$/);
+      assert.ok(row.sourceSha256.startsWith(row.driveCatalogueSha256Prefix));
+    }
     assert.match(row.driveId, /^[\w-]+$/);
     const prefix = "Veyrmarch Master Asset Library / ";
     assert.ok(row.drivePath.startsWith(prefix));

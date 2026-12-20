@@ -118,6 +118,8 @@ Every file here is **CC0 1.0**; the licence field of each pack's OpenGameArt pag
 | Delivery stems | Author and recording | Publisher licence | Modifications |
 | --- | --- | --- | --- |
 | `audio/sfx/elite_engage_1`, `audio/sfx/elite_defeat_1` | Centurion_of_war, “Fear Me” | [CC0 1.0](https://opengameart.org/content/fear-me) | Two short excerpts, fades, loudness normalization, Opus and AAC delivery. |
+| `audio/sfx/elite_waylay_engage_1`, `audio/sfx/elite_waylay_defeat_1` | yd, “Menace” | [CC0 1.0](https://opengameart.org/content/menace) | Two short excerpts, fades, gain adjustment, Opus and AAC delivery. |
+| `audio/sfx/elite_tollbreaker_engage_1`, `audio/sfx/elite_tollbreaker_defeat_1`, `audio/sfx/elite_tollbreaker_phase_1`, `audio/sfx/elite_tollbreaker_enrage_1` | Spring Spring, “Great Boss” | [CC0 1.0](https://opengameart.org/content/great-boss) | Four short excerpts, fades, gain adjustment, Opus and AAC delivery. |
 
 ## Sources considered and not used in this batch
 

@@ -9,9 +9,36 @@ export function isElite(kind: MobKind): kind is EliteKind {
 }
 
 export type EliteBeat = "engage" | "defeat";
-export type EliteAudioEvent = { elite: EliteKind; type: EliteBeat; at: At };
-export const ELITE_SFX = { elite_engage: 1, elite_defeat: 1 } as const;
+type EliteCue =
+  | { elite: EliteKind | "waylay"; type: EliteBeat }
+  | { elite: "tollbreaker"; type: EliteBeat | "phase" | "enrage" };
+export type EliteAudioEvent = EliteCue & { at: At };
+export const ELITE_SFX = {
+  elite_engage: 1,
+  elite_defeat: 1,
+  elite_waylay_engage: 1,
+  elite_waylay_defeat: 1,
+  elite_tollbreaker_engage: 1,
+  elite_tollbreaker_defeat: 1,
+  elite_tollbreaker_phase: 1,
+  elite_tollbreaker_enrage: 1,
+} as const;
 export type EliteSfxId = keyof typeof ELITE_SFX;
+
+const SHARED_CUES = { engage: "elite_engage", defeat: "elite_defeat" } as const;
+const WAYLAY_CUES = { engage: "elite_waylay_engage", defeat: "elite_waylay_defeat" } as const;
+const TOLLBREAKER_CUES = {
+  engage: "elite_tollbreaker_engage",
+  defeat: "elite_tollbreaker_defeat",
+  phase: "elite_tollbreaker_phase",
+  enrage: "elite_tollbreaker_enrage",
+} as const;
+
+export function eliteCue(event: EliteCue): EliteSfxId {
+  if (event.elite === "tollbreaker") return TOLLBREAKER_CUES[event.type];
+  if (event.elite === "waylay") return WAYLAY_CUES[event.type];
+  return SHARED_CUES[event.type];
+}
 
 export function eliteTransition(wasEngaged: boolean, state: string): EliteBeat | undefined {
   if (state === "dead") return wasEngaged ? "defeat" : undefined;

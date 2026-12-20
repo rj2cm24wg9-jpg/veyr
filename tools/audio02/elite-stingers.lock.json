@@ -56,5 +56,197 @@
       "opus": "4b17d4a55f024c0ed4ebd12d1fe49dd471277275479c46427a9211394b0c02b6",
       "m4a": "e299bbc0602949b181c5997ec4e8d6380b242c9b8c570ff239c4ef27db6def2a"
     }
+  },
+  "audio/sfx/elite_waylay_engage_1": {
+    "cue": "engage",
+    "elite": "waylay",
+    "drivePath": "Veyrmarch Master Asset Library / 12 — Music and Soundtracks / 06 Combat / Menace.ogg",
+    "driveId": "1yEmijtsyT069QWK0OEc-s2A0Y-_2sGs2",
+    "publisher": "https://opengameart.org/content/menace",
+    "publisherFile": "https://opengameart.org/sites/default/files/Menace.ogg",
+    "author": "yd",
+    "licence": "CC0-1.0",
+    "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "sourceBytes": 2009975,
+    "sourceSha256": "c47cc4946945003a324ab79e8e5bed1f78bd099ce1dfcea9265d0309051c4bc3",
+    "driveCatalogueSha256Prefix": "c47cc4946945003a",
+    "verified": "2026-12-20",
+    "settings": "48 kHz stereo; FFmpeg fade-in 0.035s / fade-out 0.32s; linear gain toward -19 LUFS capped at -2 dBTP; Opus target 128 kbps, AAC-LC target 160 kbps faststart",
+    "start": 0,
+    "duration": 2.25,
+    "fadeOutStart": 1.93,
+    "gainDb": -3.09,
+    "bytes": {
+      "opus": 45197,
+      "m4a": 47128
+    },
+    "lufs": {
+      "opus": -19.0,
+      "m4a": -19.1
+    },
+    "sha256": {
+      "opus": "d954baf10b2c16fa4f53d563f7ef7c9d51d53079fa55a3e31b2b0d97b6543f45",
+      "m4a": "cc2566751c0aa0519918c669e1cc89014dc3aa73d9a39f754e789a1371dffaac"
+    }
+  },
+  "audio/sfx/elite_waylay_defeat_1": {
+    "cue": "defeat",
+    "elite": "waylay",
+    "drivePath": "Veyrmarch Master Asset Library / 12 — Music and Soundtracks / 06 Combat / Menace.ogg",
+    "driveId": "1yEmijtsyT069QWK0OEc-s2A0Y-_2sGs2",
+    "publisher": "https://opengameart.org/content/menace",
+    "publisherFile": "https://opengameart.org/sites/default/files/Menace.ogg",
+    "author": "yd",
+    "licence": "CC0-1.0",
+    "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "sourceBytes": 2009975,
+    "sourceSha256": "c47cc4946945003a324ab79e8e5bed1f78bd099ce1dfcea9265d0309051c4bc3",
+    "driveCatalogueSha256Prefix": "c47cc4946945003a",
+    "verified": "2026-12-20",
+    "settings": "48 kHz stereo; FFmpeg fade-in 0.035s / fade-out 0.32s; linear gain toward -19 LUFS capped at -2 dBTP; Opus target 128 kbps, AAC-LC target 160 kbps faststart",
+    "start": 94.7,
+    "duration": 3,
+    "fadeOutStart": 2.68,
+    "gainDb": -3.01,
+    "bytes": {
+      "opus": 52465,
+      "m4a": 56248
+    },
+    "lufs": {
+      "opus": -18.7,
+      "m4a": -18.9
+    },
+    "sha256": {
+      "opus": "1f26a05074841de0620fbf4a8a52488f01ce0567eb7dc5b8aed6bfb3b7597b1b",
+      "m4a": "63772b13006b05ff4b27429730514b90251a68bbcdc27430d1b18578e035cb00"
+    }
+  },
+  "audio/sfx/elite_tollbreaker_engage_1": {
+    "cue": "engage",
+    "elite": "tollbreaker",
+    "drivePath": "Veyrmarch Master Asset Library / 12 — Music and Soundtracks / 07 Boss and Grave King / Great Boss_0.ogg",
+    "driveId": "1Loq7WDR1W7yA2kaGTBy-0lY7gkvuhKlK",
+    "publisher": "https://opengameart.org/content/great-boss",
+    "publisherFile": "https://opengameart.org/sites/default/files/Great%20Boss.ogg",
+    "author": "Spring Spring",
+    "licence": "CC0-1.0",
+    "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "sourceBytes": 2697178,
+    "sourceSha256": "5a9eaa1236c36efbdf36c5b576c722057d8a7177f8277fd42105e013eaf19aac",
+    "driveCatalogueSha256Prefix": "5a9eaa1236c36efb",
+    "verified": "2026-12-20",
+    "settings": "48 kHz stereo; FFmpeg fade-in 0.035s / fade-out 0.32s; linear gain toward -19 LUFS capped at -2 dBTP; Opus target 128 kbps, AAC-LC target 160 kbps faststart",
+    "start": 0,
+    "duration": 2.25,
+    "fadeOutStart": 1.93,
+    "gainDb": -9.3,
+    "bytes": {
+      "opus": 38365,
+      "m4a": 46786
+    },
+    "lufs": {
+      "opus": -19.0,
+      "m4a": -19.2
+    },
+    "sha256": {
+      "opus": "44e35b50f045af0b02368e98c57d948188f8a0019f9eec12be17fc182b680c65",
+      "m4a": "074922f56da73c964404291ee063da08acb196659c46d744545b80f5bc5c1beb"
+    }
+  },
+  "audio/sfx/elite_tollbreaker_phase_1": {
+    "cue": "phase",
+    "elite": "tollbreaker",
+    "drivePath": "Veyrmarch Master Asset Library / 12 — Music and Soundtracks / 07 Boss and Grave King / Great Boss_0.ogg",
+    "driveId": "1Loq7WDR1W7yA2kaGTBy-0lY7gkvuhKlK",
+    "publisher": "https://opengameart.org/content/great-boss",
+    "publisherFile": "https://opengameart.org/sites/default/files/Great%20Boss.ogg",
+    "author": "Spring Spring",
+    "licence": "CC0-1.0",
+    "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "sourceBytes": 2697178,
+    "sourceSha256": "5a9eaa1236c36efbdf36c5b576c722057d8a7177f8277fd42105e013eaf19aac",
+    "driveCatalogueSha256Prefix": "5a9eaa1236c36efb",
+    "verified": "2026-12-20",
+    "settings": "48 kHz stereo; FFmpeg fade-in 0.035s / fade-out 0.32s; linear gain toward -19 LUFS capped at -2 dBTP; Opus target 128 kbps, AAC-LC target 160 kbps faststart",
+    "start": 23.25,
+    "duration": 1.65,
+    "fadeOutStart": 1.33,
+    "gainDb": -9.81,
+    "bytes": {
+      "opus": 25760,
+      "m4a": 34268
+    },
+    "lufs": {
+      "opus": -19.0,
+      "m4a": -19.1
+    },
+    "sha256": {
+      "opus": "729085ff258b22ebb3054eed84b70d0aa4412afa78ae129a10b0971aa708b7ac",
+      "m4a": "21382f717c937aca59de5e536ca595164ff1b64e098fb95a72f3aa2af532f238"
+    }
+  },
+  "audio/sfx/elite_tollbreaker_enrage_1": {
+    "cue": "enrage",
+    "elite": "tollbreaker",
+    "drivePath": "Veyrmarch Master Asset Library / 12 — Music and Soundtracks / 07 Boss and Grave King / Great Boss_0.ogg",
+    "driveId": "1Loq7WDR1W7yA2kaGTBy-0lY7gkvuhKlK",
+    "publisher": "https://opengameart.org/content/great-boss",
+    "publisherFile": "https://opengameart.org/sites/default/files/Great%20Boss.ogg",
+    "author": "Spring Spring",
+    "licence": "CC0-1.0",
+    "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "sourceBytes": 2697178,
+    "sourceSha256": "5a9eaa1236c36efbdf36c5b576c722057d8a7177f8277fd42105e013eaf19aac",
+    "driveCatalogueSha256Prefix": "5a9eaa1236c36efb",
+    "verified": "2026-12-20",
+    "settings": "48 kHz stereo; FFmpeg fade-in 0.035s / fade-out 0.32s; linear gain toward -19 LUFS capped at -2 dBTP; Opus target 128 kbps, AAC-LC target 160 kbps faststart",
+    "start": 60,
+    "duration": 2,
+    "fadeOutStart": 1.68,
+    "gainDb": -9.76,
+    "bytes": {
+      "opus": 30323,
+      "m4a": 41426
+    },
+    "lufs": {
+      "opus": -19.0,
+      "m4a": -19.2
+    },
+    "sha256": {
+      "opus": "01821092d76c244b395fcdea02dd4122267b695249c2f7f43a428099c7c3428e",
+      "m4a": "6ecc22757027e7c69580f95ae21e7f1e946ecaa89395ac7cbcef5160235c2069"
+    }
+  },
+  "audio/sfx/elite_tollbreaker_defeat_1": {
+    "cue": "defeat",
+    "elite": "tollbreaker",
+    "drivePath": "Veyrmarch Master Asset Library / 12 — Music and Soundtracks / 07 Boss and Grave King / Great Boss_0.ogg",
+    "driveId": "1Loq7WDR1W7yA2kaGTBy-0lY7gkvuhKlK",
+    "publisher": "https://opengameart.org/content/great-boss",
+    "publisherFile": "https://opengameart.org/sites/default/files/Great%20Boss.ogg",
+    "author": "Spring Spring",
+    "licence": "CC0-1.0",
+    "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "sourceBytes": 2697178,
+    "sourceSha256": "5a9eaa1236c36efbdf36c5b576c722057d8a7177f8277fd42105e013eaf19aac",
+    "driveCatalogueSha256Prefix": "5a9eaa1236c36efb",
+    "verified": "2026-12-20",
+    "settings": "48 kHz stereo; FFmpeg fade-in 0.035s / fade-out 0.32s; linear gain toward -19 LUFS capped at -2 dBTP; Opus target 128 kbps, AAC-LC target 160 kbps faststart",
+    "start": 107.95,
+    "duration": 3,
+    "fadeOutStart": 2.68,
+    "gainDb": -9.62,
+    "bytes": {
+      "opus": 44553,
+      "m4a": 61655
+    },
+    "lufs": {
+      "opus": -18.9,
+      "m4a": -19.1
+    },
+    "sha256": {
+      "opus": "fa4df26532802460ba6fc6d76e56f9dd30a14ad302f5a4b24256a8f83a1bd992",
+      "m4a": "af52c5a46c3f22774b5dd160b72026a72a732047aeef834088b6fde685e21d21"
+    }
   }
 }

@@ -1147,7 +1147,7 @@ function Shop({ api, hud }: { api: GameApi; hud: Hud }) {
                     <b>{it.name}</b>
                     <span>{countLabel(it.price, "crown")}</span>
                   </div>
-                  <button className="vm-mbtn small primary" disabled={!it.ok} aria-label={`Buy ${it.name} for ${countLabel(it.price, "crown")}`} onClick={() => api.buy(it.id, 1)}>
+                  <button className="vm-mbtn small primary" disabled={!it.ok} aria-label={`Buy ${it.name} for ${countLabel(it.price, "crown")}${it.price > hud.crowns ? ", not enough crowns" : ""}`} onClick={() => api.buy(it.id, 1)}>
                     Buy
                   </button>
                 </div>

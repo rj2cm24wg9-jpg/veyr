@@ -1,0 +1,9 @@
+# B01 — terrain-fitted free floor prep
+
+Based on main at `cb866a3fe6b39af73717a909012827a72ee5b993`. This branch brings together the existing V08 Free Floor slice (`b480fa5`) and the W10 terrain fit (`977bdaf`) for a single-player integration check. It is not the full tracker ticket or a replacement for either source branch.
+
+The [tracker](https://app.notion.com/p/43c9e6f3587b8108ab97ff474037ce64) places [W05](https://app.notion.com/p/43c9e6f3587b81379e8cef07e2e8715b) at 18 (Queued), [E03](https://app.notion.com/p/43c9e6f3587b813692c6dca801d057d7) at 19 (Astra, Review; needs E02 and W05), [E04](https://app.notion.com/p/43c9e6f3587b811c8e8cdd7f178572a8) at 20 (Astra, Review; needs E03) and [B01](https://app.notion.com/p/43c9e6f3587b816db00ded9e2881c75d) at 21 (unassigned, Queued; needs W10, W03 and E04). The [B02 handoff](https://app.notion.com/p/43c9e6f3587b81759e1ada8f17e76655) leaves B01 building work with Devin and keeps Astra's ownership/storage prep separate.
+
+Free floors apply the same terrain fit as grid floors, sampled at their exact saved x/z; they do not masquerade as grid-cell supports for furniture. The existing snap, rotation, preview, overlap and transactional debit paths are reused. No terrain edits, schema changes, new assets or processing are needed: the existing wooden mesh and material are reused, with the same instanced batch. See the V08 note for the earlier Drive asset review; none of those candidates are used here.
+
+Do not ship this branch alongside duplicate V08/W10 commits. After their merge pipeline settles, integrate the combined behaviour against the new main. Full B01 still needs W03 authority/protected-site integration and its E04 dependency. The current local checks for terrain, river and static obstructions are not an authoritative protected-site policy.

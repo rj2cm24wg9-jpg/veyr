@@ -1,7 +1,8 @@
 import { useState } from "react";
 import type { GameApi, Hud } from "../game/Game";
 import { DESCRIPTIONS, PLAY_ITEMS, RARITY_COLOR, type Rarity } from "../game/data/items.ts";
-import { Glyph, ItemIcon } from "./icons";
+import { ItemIcon } from "./icons";
+import { CraftingIcon } from "./CraftingIcon";
 import { CRAFT_CATS, craftCategory, craftableTimes, type CraftCat } from "./craftCategory.ts";
 
 type Craft = Hud["crafts"][number];
@@ -44,7 +45,7 @@ export function Crafting({ api, hud, stationName }: { api: GameApi; hud: Hud; st
       <div className="vm-bag-cats vm-scroll" role="group" aria-label="Recipe categories">
         {CRAFT_CATS.map(([c, label, icon]) => (
           <button key={c} type="button" className={cat === c ? "on" : ""} aria-pressed={cat === c} onClick={() => { setCat(c); setSelKey(null); setQty(1); }}>
-            {icon ? <ItemIcon id={icon} size={22} /> : <Glyph name={c === "all" ? "book" : "door"} size={20} />}
+            {icon ? <ItemIcon id={icon} size={22} /> : <CraftingIcon name={c === "all" ? "anvil" : "guarded-tower"} size={20} />}
             <span>{label}</span>
             <em>{rows.filter((r) => inCat(r, c)).length}</em>
           </button>
@@ -55,7 +56,7 @@ export function Crafting({ api, hud, stationName }: { api: GameApi; hud: Hud; st
           r.up ? (
             <div key={r.key} className={`vm-craft${r.u.ok ? " ok" : ""}${sel?.key === r.key ? " on" : ""}`}>
               <button type="button" className="vm-craft-pick" aria-pressed={sel?.key === r.key} onClick={() => pick(r.key)}>
-                <span className="vm-craft-glyph"><Glyph name="door" size={26} /></span>
+                <span className="vm-craft-glyph"><CraftingIcon name="guarded-tower" size={26} /></span>
                 <span className="vm-craft-text"><b>{r.u.name} · Tier 1</b><MaterialSummary inputs={r.u.inputs} /></span>
               </button>
               <button className="vm-mbtn small primary" disabled={!r.u.ok || busy} onClick={() => api.upgradeStation(r.u.key)}>Upgrade to Tier 2</button>
@@ -85,7 +86,7 @@ export function Crafting({ api, hud, stationName }: { api: GameApi; hud: Hud; st
           <>
             <div className="vm-craft-info vm-scroll">
               <div className="vm-detail-head">
-                <div className="vm-detail-art"><Glyph name="door" size={64} /></div>
+                <div className="vm-detail-art"><CraftingIcon name="guarded-tower" size={64} /></div>
                 <div><h3>{sel.u.name}</h3><p className="vm-rarity">Homestead station · Tier 1 to 2</p></div>
               </div>
               <Needs inputs={sel.u.inputs} />
@@ -115,9 +116,9 @@ export function Crafting({ api, hud, stationName }: { api: GameApi; hud: Hud; st
             </div>
             <div className="vm-craft-act">
               <div className="vm-qty" role="group" aria-label="Quantity">
-                <button type="button" aria-label="One fewer" disabled={!sel.c.ok || n <= 1 || busy} onClick={() => setQty(n - 1)}>−</button>
+                <button type="button" aria-label="One fewer" disabled={!sel.c.ok || n <= 1 || busy} onClick={() => setQty(n - 1)}><CraftingIcon name="minus" size={20} /></button>
                 <output aria-live="polite">{n}</output>
-                <button type="button" aria-label="One more" disabled={!sel.c.ok || n >= max || busy} onClick={() => setQty(n + 1)}>+</button>
+                <button type="button" aria-label="One more" disabled={!sel.c.ok || n >= max || busy} onClick={() => setQty(n + 1)}><CraftingIcon name="plus" size={20} /></button>
               </div>
               <button className="vm-mbtn primary vm-craft-go" disabled={!sel.c.ok || busy} onClick={() => void craft(sel.c.id, n)}>
                 {busy ? "Crafting…" : n > 1 ? `Craft ${n}` : "Craft"}
@@ -154,7 +155,7 @@ function Needs({ inputs, quantity = 1 }: { inputs: Inputs; quantity?: number }) 
             <ItemIcon id={i.id} size={22} />
             <span>{nameOf(i.id)}</span>
             <b>{i.have}/{i.n}</b>
-            <i aria-label={i.have >= i.n ? "enough" : `${i.n - i.have} missing`}>{i.have >= i.n ? "✓" : `−${i.n - i.have}`}</i>
+            <i aria-label={i.have >= i.n ? "enough" : `${i.n - i.have} missing`}>{i.have >= i.n ? <CraftingIcon name="check-mark" size={12} /> : `−${i.n - i.have}`}</i>
           </li>
         ))}
       </ul>

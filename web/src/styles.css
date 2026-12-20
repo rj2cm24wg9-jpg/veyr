@@ -4283,12 +4283,14 @@ html.vm-sheet-page body {
 #root .vm-needs li { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto auto; align-items: center; gap: 6px; font-size: var(--fs-small); overflow-wrap: anywhere; }
 #root .vm-needs li b { font-weight: 400; font-variant-numeric: tabular-nums; color: var(--bone); }
 #root .vm-needs li i { font-style: normal; text-align: right; }
+#root .vm-needs li i svg { vertical-align: middle; }
 #root .vm-needs li.has i { color: #8fc46a; }
 #root .vm-needs li.miss, #root .vm-needs li.miss b, #root .vm-needs li.miss i { color: #d08a60; }
 #root .vm-craft-where { margin: 0; font-size: var(--fs-small); color: #9fc27e; }
 #root .vm-craft-where.need { color: #d08a60; }
 #root .vm-qty { display: flex; align-items: center; justify-content: center; gap: 8px; }
 #root .vm-qty button {
+  display: grid; place-items: center;
   width: 44px; height: 44px; border-radius: var(--r-sm); border: 1px solid rgba(var(--gold-rgb), 0.45);
   background: linear-gradient(180deg, #2a221a, #17130f); color: var(--bone); font-size: var(--fs-h3); line-height: 1; cursor: pointer;
 }

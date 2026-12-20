@@ -34,3 +34,11 @@ test("rotate and salvage buttons name the piece and mode change", () => {
   assert.ok(src.includes("aria-label={`Rotate ${BUILD[home.kind].name}`}"), "rotate label does not name the piece");
   assert.ok(src.includes('aria-label={home.removing ? "Leave salvage mode" : "Enter salvage mode"}'), "salvage label does not name the mode change");
 });
+
+test("close chest and homestead entry name what they open and close", () => {
+  const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
+  // Close was generic beside the named chest dialog; the entry button
+  // announced its key hint as part of its name.
+  assert.ok(src.includes("aria-label={`Close ${home.chest.name}`}"), "close label does not name the chest");
+  assert.ok(src.includes('aria-label="Open homestead building"'), "entry label includes the key hint");
+});

@@ -21,7 +21,7 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
         event.preventDefault();
         (event.shiftKey ? last : first).focus();
       }}>
-        <header><div><small>VEYRMARCH · HOMESTEAD</small><h2>{home.chest.name} <span aria-label={capacityLabel(home.chest.stock.length, home.chest.slots, "slots used")} title={capacityLabel(home.chest.stock.length, home.chest.slots, "slots used")}>{home.chest.stock.length} / {home.chest.slots}</span></h2></div><button autoFocus aria-label="Close chest" onClick={() => api.build("closeChest")}><X size={18} /></button></header>
+        <header><div><small>VEYRMARCH · HOMESTEAD</small><h2>{home.chest.name} <span aria-label={capacityLabel(home.chest.stock.length, home.chest.slots, "slots used")} title={capacityLabel(home.chest.stock.length, home.chest.slots, "slots used")}>{home.chest.stock.length} / {home.chest.slots}</span></h2></div><button autoFocus aria-label={`Close ${home.chest.name}`} onClick={() => api.build("closeChest")}><X size={18} /></button></header>
         <p>Transfer one item at a time. Equipped, modified and key items stay with you.</p>
         <div className="vm-storage-columns">
           <section aria-label="Chest contents"><h3>In the chest</h3>{home.chest.stock.length === 0 && <p>Nothing stored yet.</p>}
@@ -35,7 +35,7 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
     </div>
   );
   if (!home.enabled) return <aside className="vm-home-entry">Personal homesteads are available in Single Player and do not sync to online realms.</aside>;
-  if (!home.building) return <button className="vm-home-entry vm-home-toggle" onClick={() => api.build("toggle")}><Hammer size={17} /> Homestead <kbd>{pad ? "L3" : key("build")}</kbd></button>;
+  if (!home.building) return <button className="vm-home-entry vm-home-toggle" aria-label="Open homestead building" onClick={() => api.build("toggle")}><Hammer size={17} /> Homestead <kbd>{pad ? "L3" : key("build")}</kbd></button>;
   return (
     <>
       <div className="vm-home-reticle" aria-hidden="true" />

@@ -76,13 +76,15 @@ try {
   await ready(["pq_start"]);
   assert.deepEqual(paths, ["/audio/sfx/pq_start_1.opus"]);
   console.log("ok   music mute prevents dispatch and fetch; first quest uses synth and suppresses the duplicate");
+  await page.screenshot({ path: join(out, "portal-quest-audio-bus.png") });
 
   await h.V("loadZone", "castle");
   await page.evaluate(() => { window.portalQuestCheck.played.length = 0; });
-  await h.V("teleport", OX.castle, 2, "castle");
+  await h.V("teleport", OX.castle, 4, "castle");
   await page.waitForFunction(() => window.portalQuestCheck.played.some(({ id }) => id === "pq_arrive"));
   await ready(["pq_arrive"]);
-  await h.V("teleport", OX.castle, 3, "castle");
+  await h.V("teleport", OX.castle, 12, "castle");
+  await h.V("face", 0);
   await h.settle(4);
   assert.deepEqual(await page.evaluate(() => window.portalQuestCheck.played), [{ id: "pq_arrive", recorded: false, bus: "effects" }]);
   console.log("ok   real scene edge dispatches one arrival; same-zone movement does not");
@@ -111,7 +113,6 @@ try {
   console.log("ok   six quest stingers use unducked music routing and restore soundtrack and ambience gains");
   assert.deepEqual(paths.slice().sort(), [...musicIds, ...realmIds].map((id) => `/audio/sfx/${id}_1.opus`).sort());
   console.log("ok   all nine Opus recordings fetched exactly once");
-  await page.screenshot({ path: join(out, "portal-quest-audio-bus.png") });
   assert.deepEqual(h.errors, []);
   console.log("ok   no page or console errors");
 } finally {

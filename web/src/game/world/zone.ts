@@ -69,6 +69,7 @@ export type ZoneEnv = {
   /** hurt the local player (traps): damage, from where */
   hurt: (dmg: number, sx: number, sz: number) => void;
   shake: (a: number) => void;
+  caveV05?: { active: () => boolean; pickTier: () => number; playerZ: () => number };
 };
 
 export type ZoneBuilder = (env: ZoneEnv) => ZoneBuild | Promise<ZoneBuild>;

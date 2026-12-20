@@ -2367,6 +2367,16 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       players: () => env.players(),
       hurt: (d, sx, sz) => void hurtPlayer(d, sx, sz, { knock: 1.2 }),
       shake: (a) => (shake = Math.max(shake, a)),
+      ...(z === "mine" && ff("cave_v05") ? {
+        caveV05: {
+          active: () => !sharedNow(),
+          pickTier: () => {
+            const pick = mainWeapon();
+            return pick.moveset.includes("pick") ? pick.tier : 0;
+          },
+          playerZ: () => P.zone === "mine" ? P.z : Infinity,
+        },
+      } : {}),
     };
   }
 

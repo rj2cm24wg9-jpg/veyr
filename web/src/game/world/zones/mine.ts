@@ -7,6 +7,7 @@ import { loadModel } from "../../engine/models";
 import { rng } from "../../engine/noise";
 import { tag } from "../../engine/tag";
 import { buildCaveShell, selfLit, type CaveLight } from "../cave";
+import { CAVE_GATE_X, CAVE_GATE_Z, CAVE_V05_BANDS, CaveRockGate, buildCaveRockGate, caveDepthAt, inCaveGate } from "../caveV05";
 import { CHAMBERS, HOLLOW, LAKE, LAKE_LEVEL, mineFloor, mineRock, mineHeadroom, mineInside, mineRegion, mineTight, mineWater } from "../mineLayout";
 import { seamNodes } from "../mining";
 import { Frame, lamp, put, type Ctx } from "../props";
@@ -179,7 +180,7 @@ function stillWater(lightAt: (x: number, y: number, z: number, out: THREE.Color)
   return mesh;
 }
 
-export function buildMine({ M, col, players, hurt, say, shake }: ZoneEnv): ZoneBuild {
+export function buildMine({ M, col, players, hurt, say, shake, audio, caveV05 }: ZoneEnv): ZoneBuild {
   const root = new THREE.Group();
   root.name = "mine";
   const low = lowTier();
@@ -235,6 +236,10 @@ export function buildMine({ M, col, players, hurt, say, shake }: ZoneEnv): ZoneB
     const y = mineFloor(s.x, s.z) + 0.3;
     lights.push({ x: X + s.x, y, z: s.z, color: SPORE, reach: 3.2, power: 0.8 });
     ctx.glows.push({ x: X + s.x, y, z: s.z, size: 1.3, color: SPORE });
+  }
+  if (caveV05?.active()) {
+    const z = CAVE_GATE_Z + 5, x = mineCenter(z);
+    lights.push({ x: X + x, y: mineFloor(x, z) + 1.6, z, color: 0x8f8ad6, reach: 8, power: 0.8 });
   }
 
   // ---------------------------------------------------------------- the rock itself
@@ -334,23 +339,69 @@ export function buildMine({ M, col, players, hurt, say, shake }: ZoneEnv): ZoneB
   // Collapse warning at the deepest chamber: crossing it is survivable only if the player moves on.
   let collapseCooldown = 0;
   const nodes = seamNodes(root, "mine", groundAt);
+  const gate = caveV05 ? new CaveRockGate() : undefined;
+  const rock = gate && buildCaveRockGate(X);
+  const gateBlocks = () => !!(caveV05?.active() && gate && !inCaveGate(caveV05.playerZ()) && gate.isBlocking(Date.now()));
+  const syncGate = () => {
+    if (rock && gate) {
+      const blocking = gateBlocks();
+      rock.sync(gate.hp, gate.maxHp, blocking);
+    }
+  };
+  if (rock) {
+    root.add(rock.mesh);
+    syncGate();
+  }
+  const gateInteracts = gate && caveV05 ? [-0.66, 0, 0.66].map((side) => ({
+    x: X + CAVE_GATE_X + side * mineWidth(CAVE_GATE_Z), z: CAVE_GATE_Z, r: 3.2,
+    label: () => {
+      if (!gateBlocks()) return null;
+      const check = gate.canMineGate(caveV05.pickTier());
+      return check.allowed ? `Mine rockfall · ${gate.maxHp - gate.hp}/${gate.maxHp}` : `Rockfall · Equip a ${check.requiredPickName}`;
+    },
+    act: () => {
+      if (!gateBlocks()) return;
+      const strike = gate.strikeGate(caveV05.pickTier(), Date.now());
+      if (strike.status === "refused") {
+        audio.deny();
+        say(strike.message);
+      } else if (strike.status === "depleted") {
+        audio.thud();
+        shake(0.25);
+        say("Rockfall broken. The Deep Seam is open.");
+      } else if (strike.status === "hit") {
+        audio.thud();
+        shake(0.10);
+      }
+      syncGate();
+    },
+  })) : undefined;
   batch.build(root);
   return {
     root, groundAt, ceiling, nodes, anchors: {},
-    blocked: (x, z) => !mineInside(x - X, z),
+    blocked: (x, z) => !mineInside(x - X, z) || (!!gate && inCaveGate(z) && gateBlocks()),
     waterAt: (x, z) => mineWater(x - X, z),
     surfaceAt: () => "stone",
-    regionAt: (x, z) => mineRegion(x - X, z),
+    regionAt: (x, z) => {
+      const region = mineRegion(x - X, z);
+      return caveV05?.active() && region !== "lake" && region !== "hollow" ? `cave-v05-${caveDepthAt(z)}` : region;
+    },
     regions: {
       mouth: ["Lanternvein Mine", "Copper in the old cut"],
       galleries: ["The Lower Galleries", "Coal and iron below the quarry"],
       deep: ["The Violet Lode", "Black iron and grave iron"],
       lake: ["The Still Water", "No lamp was ever carried this far"],
       hollow: ["The Amethyst Hollow", "The miners never found it"],
+      ...(gate ? {
+        "cave-v05-1": [CAVE_V05_BANDS[1].name, "Copper in the old cut"],
+        "cave-v05-2": [CAVE_V05_BANDS[2].name, "Coal and iron below the rockfall"],
+      } : {}),
     },
+    interacts: gateInteracts,
     fires: ctx.lamps, lamps: [], glows: ctx.glows,
     fog: { color: 0x1c1a26, density: 0.026 },
     update: (dt) => {
+      if (gate) syncGate();
       const player = players().find((p) => !p.dead);
       collapseCooldown = Math.max(0, collapseCooldown - dt);
       if (!player) return;

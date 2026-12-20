@@ -28,6 +28,7 @@ import { HABITATS, PROFILES, WILD_LIMITS, cadence, isWild, type Species } from "
 import { bolt, danger, fight, isCalm, makeBrain, readWildSnap, settle, sightIn, think, wildSnap, type Brain, type Senses, type Threat } from "../systems/wildlife/brain";
 import { place, respawnDelay, unseen, type Ground } from "../systems/wildlife/habitat";
 import { HARVEST } from "../systems/wildlife/species";
+import { KENNELMASTER_PROPOSAL, selectKennelmasterAttack } from "./kennelmasterRules";
 
 /**
  * Enemies. Every attack has a tell (a pose, a ground shape and a sound), an active window,
@@ -109,6 +110,9 @@ const QUADS: ReadonlySet<MobKind> = new Set<MobKind>(["wolf", "deer", "hound", "
 const A = (o: Partial<Attack> & Pick<Attack, "name" | "range" | "tell" | "dmg">): Attack => ({
   active: 0.25, recover: 0.6, shape: 1, size: 2.4, half: 0.6, lunge: 0, knock: 1.2, cooldown: 1.2, tellPose: "windup", hitPose: "light1", ...o,
 });
+
+const kennelmasterSlam = A({ name: "slam", range: 3.0, tell: 1.0, active: 0.3, recover: 1.3, shape: 0, size: 2.8, dmg: 22, lunge: 2, knock: 3, tellPose: "charge", hitPose: "heavy", ground: true, cooldown: 2.2 });
+const kennelmasterPhaseTwoSlam = { ...kennelmasterSlam, ...KENNELMASTER_PROPOSAL.slam };
 
 export const MOBS: Record<MobKind, Cfg> = {
   wolf: {
@@ -223,7 +227,8 @@ export const MOBS: Record<MobKind, Cfg> = {
     loot: MOB_LOOT.kennelmaster,
     attacks: [
       A({ name: "whip", range: 4.2, tell: 0.75, active: 0.3, recover: 0.9, shape: 1, size: 4.8, half: 1.15, dmg: 18, lunge: 1, knock: 2, tellPose: "windup", hitPose: "light1", cooldown: 1.6 }),
-      A({ name: "slam", range: 3.0, tell: 1.0, active: 0.3, recover: 1.3, shape: 0, size: 2.8, dmg: 22, lunge: 2, knock: 3, tellPose: "charge", hitPose: "heavy", ground: true, cooldown: 2.2 }),
+      kennelmasterSlam,
+      kennelmasterPhaseTwoSlam,
     ],
   },
 
@@ -1868,8 +1873,9 @@ export class Mob {
           env.floater("…", this.x, this.y + cfg.height + 0.6, this.z, "info");
           break;
         }
-        const eligible = cfg.attacks.filter((a) => d <= a.range && d >= (a.min ?? 0) && (this.kind !== "horse" || a.name !== "charge" || d > 4));
+        const eligible = cfg.attacks.filter((a) => a !== kennelmasterPhaseTwoSlam && d <= a.range && d >= (a.min ?? 0) && (this.kind !== "horse" || a.name !== "charge" || d > 4));
         let atk: Attack | null = pickAttack(eligible, !!cfg.mix, this.lastAtk, rng);
+        if (this.kind === "kennelmaster") atk = selectKennelmasterAttack(atk, kennelmasterPhaseTwoSlam, this.key, this.hp, this.max);
         this.waitT -= dt;
         // melee foes take turns: the profile says how many may wind up on one target at a time
         const gate = attackGate({ state: this.state, hasTarget: sameZone, cd: this.cd, busy: cfg.keep ? 0 : this.busyOn(p), keeper: !!cfg.keep, maxAttackers: this.ai.maxAttackers, roll: rng() });

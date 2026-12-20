@@ -7,15 +7,18 @@ const url = arg("url", "http://127.0.0.1:5173/");
 assert.ok(["localhost", "127.0.0.1"].includes(new URL(url).hostname));
 const out = arg("out", "elite-stingers-gameplay-out");
 mkdirSync(out, { recursive: true });
-const h = await open({ url, query: "?bench=1", width: 850, height: 480, quality: "low", seed: 37 });
+const h = await open({ url, width: 850, height: 480, quality: "low", seed: 37 });
 const { page, V } = h;
+page.setDefaultTimeout(90000);
 const requests = [];
 const capture = /^\/audio\/sfx\/(elite|boss)_.*\.opus$/;
 page.on("request", (req) => {
   const path = new URL(req.url()).pathname;
   if (capture.test(path)) requests.push(path);
 });
-const wait = (fn, data) => page.waitForFunction(fn, data, { timeout: 90000 });
+const wait = (fn, data) => page.waitForFunction(fn, data, { timeout: 90000, polling: 150 });
+const hasButton = (label) => wait((label) => [...document.querySelectorAll("button")].some((button) =>
+  !button.disabled && button.textContent.trim() === label), label);
 const beat = (method, type, actor) => wait(([method, type, actor]) =>
   window.encounterAudioTrace?.some(([key, event]) =>
     key === method && event?.type === type && (event.elite ?? event.boss) === actor), [method, type, actor]);
@@ -26,7 +29,21 @@ try {
     window.encounterAudioTrace = [];
   });
 
-  await h.enter("Encounter Audio");
+  await page.goto(url + "?bench=1&tier=low");
+  await page.waitForSelector(".vm-title");
+  assert.ok(await h.click("^Single Player"));
+  await hasButton("New Character");
+  assert.ok(await h.click("^New Character$"));
+  await page.fill(".vm-creator:not(.vm-select) input", "Encounter Audio");
+  assert.ok(await h.click("^Create$"));
+  await wait(() => !!document.querySelector(".vm-select"));
+  assert.ok(await h.click("^Play$"));
+  await hasButton("New World");
+  assert.ok(await h.click("^New World$"));
+  await hasButton("Create");
+  assert.ok(await h.click("^Create$"));
+  await wait(() => window.__veyr?.state().mode === "play");
+  await wait(() => !document.querySelector(".vm-fade") || Number(getComputedStyle(document.querySelector(".vm-fade")).opacity) === 0);
   console.log("ok   entered single-player on Low with no direct Audio calls");
   await V("renderMin", 8);
   await page.evaluate(async () => {
@@ -37,8 +54,10 @@ try {
       const original = Audio.prototype[key];
       Audio.prototype[key] = function (event) {
         window.encounterAudio = this;
-        window.encounterAudioTrace.push([key, event]);
-        return original.call(this, event);
+        const result = original.call(this, event);
+        const ducked = key === "elite" && this.eliteUntil > 0 && this.levels().rec < this.vol.music;
+        window.encounterAudioTrace.push([key, event, ducked]);
+        return result;
       };
     }
   });
@@ -51,7 +70,8 @@ try {
   await V("teleport", warlord.x + 2, warlord.z, "over");
   await wait(() => window.__veyr.zoneMobs("over").some((mob) => mob.k === "warlord" && mob.st === "chase"));
   await beat("elite", "engage", "warlord");
-  await wait(() => window.encounterAudio.eliteUntil > 0 && window.encounterAudio.levels().rec < window.encounterAudio.vol.music);
+  assert.ok(await page.evaluate(() => window.encounterAudioTrace.some(([key, event, ducked]) =>
+    key === "elite" && event.elite === "warlord" && event.type === "engage" && ducked)));
   await wait(() => window.encounterAudio.samples.has("elite_warlord_engage"));
   await wait(() => window.encounterAudio.eliteUntil === 0);
   await V("hitMob", "warlord", 10000);
@@ -61,6 +81,7 @@ try {
   const eliteBeats = await page.evaluate(() => window.encounterAudioTrace.filter(([key]) => key === "elite").map(([, event]) => event.type));
   assert.deepEqual(eliteBeats, ["engage", "defeat"]);
   console.log("ok   entering the Ironclad Warlord's range and landing a blow produced one engage and one defeat; ducking recovered");
+  await page.screenshot({ path: join(out, "elite-warlord-gameplay.png") });
 
   assert.ok(await V("loadZone", "castle"));
   await V("teleport", 1200, 104, "castle");
@@ -100,6 +121,8 @@ try {
     assert.ok(await V("loadZone", zone));
     const target = (await V("zoneMobs", zone)).find((mob) => mob.k === kind && mob.alive);
     assert.ok(target, kind);
+    await V("teleport", target.x + 32, target.z, zone);
+    await h.settle(3);
     await V("teleport", target.x + 2, target.z, zone);
     await beat("elite", "engage", kind);
     await wait((kind) => window.encounterAudio.samples.has(`elite_${kind}_engage`), kind);

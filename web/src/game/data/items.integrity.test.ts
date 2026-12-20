@@ -1474,3 +1474,81 @@ describe("unique passives", () => {
     }
   });
 });
+
+// ---------------------------------------------------------------------------
+// 27. Recipe stations and unlock gates
+// ---------------------------------------------------------------------------
+
+describe("recipe stations", () => {
+  it("town recipes use town stations, homestead recipes use base stations", () => {
+    // The two recipe lists are two crafting worlds: a homestead recipe
+    // pointing at a town station (or vice versa) would be uncraftable
+    // where the player stands. Only homestead recipes carry a station
+    // tier, and it is only ever 1 or 2 — the two station upgrade levels.
+    for (const r of RECIPES) {
+      assert.ok(!r.station.startsWith("base_"), `town recipe "${r.id}" at "${r.station}"`);
+      assert.equal(r.stationTier, undefined, `town recipe "${r.id}" has a station tier`);
+    }
+    for (const r of BASE_RECIPES) {
+      assert.ok(r.station.startsWith("base_"), `homestead recipe "${r.id}" at "${r.station}"`);
+      assert.ok(
+        r.stationTier === 1 || r.stationTier === 2,
+        `homestead recipe "${r.id}" station tier ${r.stationTier}`,
+      );
+      // A tier-2 station is a built upgrade, so its recipes also sit
+      // behind a character-level gate; none unlocks before level 5.
+      if (r.stationTier === 2) {
+        assert.ok((r.level ?? 1) >= 5, `tier-2 recipe "${r.id}" unlocks at level ${r.level}`);
+      }
+    }
+  });
+
+  it("stations only make what they are for", () => {
+    // Food and drink come from kitchens, alchemy and campfires; gear
+    // never does. A sword at the cook station would be a data slip the
+    // crafting UI would faithfully offer.
+    const kitchen = new Set(["alchemist", "cook", "hand", "base_alchemy", "base_campfire", "base_furnace"]);
+    for (const r of [...RECIPES, ...BASE_RECIPES]) {
+      const kind = PLAY_ITEMS[r.out].kind;
+      if (kind === "consumable") {
+        assert.ok(kitchen.has(r.station), `consumable recipe "${r.id}" at "${r.station}"`);
+      }
+      if (kind === "weapon" || kind === "armour") {
+        // Sole exception: the tier-1 stone knife is knapped by hand.
+        if (r.station === "hand") {
+          assert.ok(PLAY_ITEMS[r.out].tier <= 1, `hand recipe "${r.id}" makes tier ${PLAY_ITEMS[r.out].tier}`);
+        } else {
+          assert.ok(!kitchen.has(r.station), `gear recipe "${r.id}" at "${r.station}"`);
+        }
+        assert.notEqual(r.station, "base_sawmill", `gear recipe "${r.id}" at the sawmill`);
+      }
+    }
+  });
+
+  it("recipe name matches the item it makes, bar the charcoal", () => {
+    // The crafting list shows the recipe name; the bag shows the item
+    // name. They must agree or players hunt for an item they already
+    // own. Sole exception: the homestead burns wood into "Charcoal",
+    // which stacks as the shared Coal material.
+    const mismatches = [...RECIPES, ...BASE_RECIPES].filter(
+      (r) => r.name !== PLAY_ITEMS[r.out].name,
+    );
+    assert.deepEqual(mismatches.map((r) => r.id), ["recipe_home_charcoal"]);
+  });
+
+  it("high-tier gear recipes sit behind a level gate", () => {
+    // Tier is power; the unlock level is when the campaign lets you
+    // forge it. Nothing tier 5+ is craftable by a new character, and
+    // tier 7 waits for the endgame levels.
+    for (const r of [...RECIPES, ...BASE_RECIPES]) {
+      const out = PLAY_ITEMS[r.out];
+      if (out.kind !== "weapon" && out.kind !== "armour") continue;
+      const level = r.level ?? 1;
+      if (out.tier >= 7) {
+        assert.ok(level >= 14, `tier-7 recipe "${r.id}" unlocks at level ${level}`);
+      } else if (out.tier >= 5) {
+        assert.ok(level >= 5, `tier-${out.tier} recipe "${r.id}" unlocks at level ${level}`);
+      }
+    }
+  });
+});

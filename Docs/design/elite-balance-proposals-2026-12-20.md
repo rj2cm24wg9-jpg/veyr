@@ -72,3 +72,33 @@ player ~136 HP, Cookie 380 behind, Bram 600 ahead):
 - Party scale 0.32 (240 -> 470 at four, under Bram solo 600).
 - Slot6/slot10/P01 and identity remain Charlie's; no spawn key or realm
   data change is proposed here.
+
+## Slice 3 — Keeper of the Dry Page, slot #8 (devin/devin-a3-flooded-archive @b7424c7)
+
+As proposed: 1340 solo HP, party scale 0.615 (1340/2164/2988/3813), phases
+at 65%/35%, recovery speedup at 15% without shortening tells. Rising Ink
+25 damage / 1.35s tell, unblockable, with walkway-safe disks; Copied-action
+echo 22 / 0.9s; Quill Cut 22 / 1.05s. Preview-only, no flags or payout;
+merge only one Keeper/Istren as slot #8 (identity is Charlie's).
+
+What is right: party scale sits in the boss band (0.60–0.65), HP sits
+between the Reed Marshal draft (1300) and Widow draft (1380) at every party
+size, and ink's tell clears the 1.2s minimum with a readable safe route.
+
+Two flags:
+1. HP plateau. Slot #7 1300 -> Keeper 1340 -> Widow 1380 -> Finlay 1500 is
+   +3%/+3%/+9% per boss, against Cookie->Bram +58% and Finlay->Grave King
+   +73%. Strict boss order should feel harder each time; at this spacing
+   the difficulty step has to come entirely from mechanics. Proposal:
+   either widen the mid-game ladder (e.g. slot #7 ~1050, Keeper ~1200,
+   Widow ~1350, keeping Finlay 1500 as a clear step) or explicitly accept
+   a mechanics-led plateau and differentiate by damage/pace instead.
+   Coordinating predecessor/successor numbers is for the three owners
+   together, not a unilateral retune.
+2. Echo tell 0.9s is below PRESS_MIN_TELL (1.2s, "a lone player can always
+   walk out of one") and its dodge disk radius is 1.75m. Proposal: raise
+   echo tell to 1.2s, or shrink the dodge disk to ~1.35m (the move disk's
+   radius) if 0.9s is the intended reaction test. Quill Cut at 1.05s is
+   borderline for the same reason; 1.2s parity is safer.
+   Damage itself is in band: 22–25 against Finlay pressure 26 and Grave
+   King 30, with ink unblockable but fully avoidable via walkways.

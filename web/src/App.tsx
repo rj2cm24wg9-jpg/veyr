@@ -791,7 +791,7 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
         </div>
       )}
       {hint && hud.mode === "play" && (
-        <div className="vm-hint-overlay" onPointerDown={closeHint}>
+        <div className="vm-hint-overlay" role="dialog" aria-label="How to play" onPointerDown={closeHint}>
           <div className="vm-hint-left">
             <b>Move</b>
             <span>Left thumb anywhere. Push to the edge to run.</span>

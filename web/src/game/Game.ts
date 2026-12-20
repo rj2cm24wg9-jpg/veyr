@@ -82,6 +82,7 @@ import { BOSS_FACTORIES, type Boss, type BossEnv, type Hazard } from "./play/bos
 import "./play/bosses/index";
 import type { Env, HurtOpts, PlayerState } from "./play/env";
 import { MOBS, Mob, type MobKind, type MobSnap } from "./play/mobs";
+import { foeContact, meleeWeapon, questAudioTransition, ridingGait, shieldContact, waterContact } from "./audioGameplay.ts";
 import { NPCS, Npc, VOSS_NPCS, npcQuality, type NpcDef } from "./play/npcs";
 import { ambientRemark, firstTime, newTalkMemory, nextLine, speakerPick } from "./play/npc-dialogue";
 import { TROPHY_REMARKS, latestBossNews } from "./data/npc-reactions";
@@ -3910,6 +3911,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     sparks.burst(30, x, groundAt(x, z) + 1.2, z, 2, 0xffd28a, 1.2, 0.2, { up: 1.5, grav: -0.5 });
     audio.bell(0.12, 523);
     if (first) {
+      audio.questStinger({ type: "discovery", placeId: `shrine:${id}` });
       showBanner(sh.name, "Shrine found · you will wake here, and travel between shrines you know");
       if (id === "forest") openTalkLines("Ruined shrine", "Giant Forest", MORE_LINES.shrine);
     } else openMap(id);
@@ -3978,6 +3980,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         if (!(await loadTravelZone(r.zone))) return say("That road is not open yet.");
         fadeThen(() => {
           const from = P.zone;
+          audio.realm({ type: "waystone" });
           setZone(r.zone);
           P.x = r.x;
           P.z = r.z;
@@ -4020,6 +4023,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         P.action = "none";
       }
       const from = P.zone;
+      audio.realm({ type: "waystone" });
       setZone(zone);
       P.x = at.x;
       P.z = at.z;
@@ -4120,6 +4124,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       return;
     }
     travelling = true;
+    if (p.to !== P.zone) audio.realm({ type: "depart" });
     fadeThen(() => {
       travelling = false;
       const from = P.zone;
@@ -4391,7 +4396,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function swingCues(prev: number, next: number) {
     if (!isSwing(P.action)) return;
     trackFoes();
-    for (const c of cuesDue(P.action, prev, next, mainWeapon().id !== "wpn_fists")) if (c.id === "swing") audio.swing(P.action === "heavy");
+    const w = mainWeapon();
+    const weapon = meleeWeapon(w.family);
+    const heavy = P.action === "heavy";
+    for (const c of cuesDue(P.action, prev, next, w.id !== "wpn_fists")) if (c.id === "swing") {
+      if (weapon) audio.weaponHit({ weapon, type: "swing", heavy });
+      else audio.swing(heavy);
+    }
   }
 
   /** Where each foe was on the previous swing frame, so a foe crossing the blade between frames is swept, not skipped (CB-01). */
@@ -4446,6 +4457,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const az = P.z + fz * 0.5;
     let hits = 0;
     let swingCrit = false;
+    const weapon = meleeWeapon(w.family);
+    let contact: { crit: boolean; surface: ReturnType<typeof foeContact>; pos: { x: number; y: number; z: number } } | undefined;
     const chain = bwDef ? bwDef.dmgMul : spDef ? spDef.dmgMul : gsDef ? gsDef.dmgMul : axDef ? axDef.dmgMul : dgDef ? dgDef.dmgMul : msDef ? msDef.dmgMul : P.action === "light3" ? 1.2 : 1;
     // level, the Black Knight's Oath and a Finlay riposte all add to the weapon's own number
     const ripOld = riposte > 0 ? (w.id === "wpn_finlay_longsword" ? 2 : 1) + tm.riposte : 1;
@@ -4486,12 +4499,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const hx = P.x + (dx / (d || 1)) * Math.min(d, 1.2);
       const hz = P.z + (dz / (d || 1)) * Math.min(d, 1.2);
       const ev = swingHit({ attacker: online?.charId ?? "local", target: target, family: w.family, slot: P.action as "light1", t: playTime, at: { x: hx, y: P.y + 1.2, z: hz }, dmg });
+      if (!contact?.crit) contact = { crit, surface: foeContact(who instanceof Mob ? who.kind : undefined), pos: ev.at };
       hitEvents.push(ev);
       if (hitEvents.length > 32) hitEvents.shift();
       const fb = hitFeedback(ev, { crit, open });
       if (fb.burst) {
         sparks.burst(fb.burst[0], x, P.y + 1.3, z, 6, fb.burst[1], 0.4, 0.2, { up: 2, grav: 5 });
-        if (crit) audio.crit();
+        if (crit && !weapon) audio.crit();
         shake = Math.max(shake, 0.18);
       }
       if (hits === 0) hitChain++;
@@ -4558,7 +4572,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (ripNew > 1) ripUntil = 0;
       const last = hitEvents[hitEvents.length - 1];
       if (impactGate.take(last)) {
-        audio.hit(heavy);
+        if (weapon && contact) audio.weaponHit({ weapon, type: contact.crit ? "crit" : "hit", heavy, surface: contact.surface, at: { pos: contact.pos } });
+        else audio.hit(heavy);
         const fb = hitFeedback(last);
         hitStop = clampHitStop(fb.hitStop);
         shake = Math.max(shake, fb.shake);
@@ -4857,6 +4872,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (!steed) steed = new SteedBody();
     zoneRoot(P.zone).add(steed.group);
     riding = true;
+    audio.steed({ type: "mount" });
     P.blocking = false;
     P.holding = false;
     dust.burst(10, P.x, P.y + 0.1, P.z, 2, 0x9a8a70, 0.8, 0.4, { up: 0.6, grav: 0, a: 0.4 });
@@ -4867,6 +4883,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     steedCallT = 0;
     if (!riding) return;
     riding = false;
+    audio.steed({ type: "stop" });
+    audio.steed({ type: "dismount" });
     steed?.group.parent?.remove(steed.group);
     if (thrown) say("You are thrown from the saddle!");
     dust.burst(8, P.x, P.y + 0.1, P.z, 1.5, 0x9a8a70, 0.6, 0.35, { up: 0.5, grav: 0, a: 0.4 });
@@ -4905,7 +4923,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     let d = dmg;
     const ang = Math.atan2(sx - P.x, sz - P.z);
     const facing = Math.abs(Math.atan2(Math.sin(ang - P.yaw), Math.cos(ang - P.yaw))) < 1.75;
-    if (P.blocking && facing && !o.unblockable) {
+    const guarded = P.blocking && facing && !o.unblockable;
+    if (guarded) {
       if (P.blockT < 0.22 + marks.parry && o.parryable && o.source) {
         o.source.stagger(1.3);
         // DISC-01 Shockguard: the parry rings outward and every other foe close by reels too
@@ -4935,7 +4954,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       d = Math.round(d * (P.shield ? 0.3 : gb ? gb.cut : BARE_BLOCK.cut));
       P.stam -= dmg * (P.shield ? 0.9 : gb ? gb.stam : BARE_BLOCK.stam) * (setWorn("bk") ? 0.5 : 1) * tm.blockCost;
       P.stamT = 0.8;
-      audio.block();
+      const weapon = P.shield ? "shield" : meleeWeapon(mainWeapon().family);
+      if (weapon && weapon !== "fists") {
+        const shield = weapon === "shield" ? items.find((s) => s.equipped && ITEMS[s.def]?.moveset === "shield") : undefined;
+        audio.weaponHit({ weapon, type: "block", surface: weapon === "shield" ? shieldContact(shield?.def) : "metal" });
+      } else audio.block();
       sparks.burst(8, P.x + Math.sin(P.yaw) * 0.6, P.y + 1.2, P.z + Math.cos(P.yaw) * 0.6, 3, 0xffe0b0, 0.3, 0.15);
       shake = Math.max(shake, guardFeedback("block").shake);
       if (P.stam <= 0) {
@@ -4975,7 +4998,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     combatT = 4;
     P.regenT = 6;
     floater(String(d), P.x, P.y + 2.0, P.z, "dmg");
-    audio.hurt();
+    const source = o.source instanceof Mob ? o.source : o.parryable && o.src ? findMob(o.src) : undefined;
+    const weapon = !guarded && d > 0 ? source?.meleeWeapon() : undefined;
+    if (weapon) audio.weaponHit({ weapon, type: "hit", heavy: dmg > 14, surface: "flesh" });
+    else audio.hurt();
     post.flash(0x8a1010, Math.min(0.35, 0.12 + d * 0.01));
     shake = Math.max(shake, 0.18 + d * 0.01);
     const dx = P.x - sx;
@@ -6132,19 +6158,21 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       steedCallT -= dt;
       if (steedCallT <= 0) mount();
     }
-    if (riding && (P.dead || online || ZONES[P.zone].indoor)) dismount();
+    if (riding && (P.dead || !soloSession() || ZONES[P.zone].indoor)) dismount();
     // movement
     // with the view held on a foe you circle it at a walk; Shift still breaks into a run
     const sprintWant = (mag > 0.92 && !lockOn) || heldBinding("sprint");
     P.sprint = !riding && sprintWant && (!inCombat || P.stam > 5) && P.action === "none" && !P.blocking;
     // in the saddle a gallop is free on an open road; with foes about it tires you like a run
     const gallop = riding && sprintWant && (!inCombat || P.stam > 5);
+    const waterAt = (x: number, z: number) => P.zone === "over" ? world!.terrain.waterAt(x, z) : (zones.get(P.zone)?.waterAt?.(x, z) ?? 0);
+    const wetBefore = playing ? waterAt(P.x, P.z) : 0;
+    const xBefore = P.x, zBefore = P.z;
     let target = 0;
     if (playing && canMove && mag > 0.08) {
       target = riding ? rideSpeed(Math.min(1, mag), gallop) : (P.sprint ? SPEEDS.sprint : SPEEDS.walk * Math.min(1, mag * 1.25)) * speedMul * tech.speedMul(playTime);
       if (P.blocking) target = Math.min(target, 2.0);
-      const wet = P.zone === "over" ? world.terrain.waterAt(P.x, P.z) : (zones.get(P.zone)?.waterAt?.(P.x, P.z) ?? 0);
-      if (wet > 0.3) target *= 0.7;
+      if (wetBefore > 0.3) target *= 0.7;
       if (soloSession() && packLoad(items) > LOAD_LIMIT) target *= 0.76;
     }
     if (P.sprint && inCombat && target > 0) {
@@ -6213,13 +6241,25 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (!inCombat && P.regenT <= 0 && P.hp > 0 && P.hp < P.maxHp) P.hp = Math.min(P.maxHp, P.hp + 2 * fed.hpRegen * dt);
     if (playing && mode === "play") tickHunger(dt, inCombat);
     // footsteps
+    const wet = playing ? waterAt(P.x, P.z) : 0;
+    const contact = playing && waterContact(wetBefore, wet);
+    if (contact) audio.water({ type: contact });
+    if (riding) {
+      const speed = Math.hypot(P.x - xBefore, P.z - zBefore) / dt;
+      const gait = playing ? ridingGait(speed, gallop) : undefined;
+      if (gait) audio.steed({ type: "gait", gait, speed, dt, surface: surfaceAt(P.zone, P.x, P.z) });
+      else audio.steed({ type: "stop" });
+    }
     P.phase = advanceHumanGait(P.phase, sp, P.sprint, dt);
     stepGait(playerGait, sp, P.yaw, dt);
     const footfall = stepIndex(P.phase / (2 * Math.PI), P.sprint);
     if (sp > 1 && footfall !== P.lastStep) {
       P.lastStep = footfall;
       const surf = surfaceAt(P.zone, P.x, P.z);
-      audio.step(surf);
+      if (!riding) {
+        if (wet > 0.3 && !contact) audio.water({ type: "wade", intensity: wet });
+        else if (wet <= 0.3) audio.step(surf);
+      }
       if (P.sprint && !ZONES[P.zone].indoor && Math.random() < 0.5) dust.emit({ x: P.x, y: P.y + 0.1, z: P.z, vx: (Math.random() - 0.5) * 0.6, vy: 0.5, vz: (Math.random() - 0.5) * 0.6, life: 0.7, size: 0.35, grow: 0.4, color: 0x9a8a70, a: 0.35, grav: 0 });
     }
     // pose
@@ -6733,6 +6773,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           }
           region = reg;
           const shown = placeShown.get(reg);
+          if (shown === undefined) audio.questStinger({ type: "discovery", placeId: `region:${reg}` });
           if (shown === undefined || performance.now() - shown > PLACE_AGAIN_MS) {
             [placeName, placeSub] = regionTitle(reg);
             placeAt = performance.now();
@@ -8246,7 +8287,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (P.maxMana > 0) P.maxMana = st.mana;
     applyTalents();
     if (level !== before) checkTechniques({ c: markCodex(), deaths }, !announce);
-    if (p.quests) quests = p.quests;
+    if (p.quests) {
+      if (announce) for (const [id, next] of Object.entries(p.quests)) {
+        const beat = questAudioTransition(id, quests[id], next);
+        if (beat) audio.questStinger(beat);
+      }
+      quests = p.quests;
+    }
     if (p.kill_counts) Object.assign(killCounts, p.kill_counts);
     if (announce && level > before) {
       P.hp = P.maxHp;
@@ -8287,11 +8334,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           if (!def?.shared || !questOpen(def, questContent())) continue;
           const old = was[id];
           if (!old) {
-            audio.quest();
             say("Party mission: " + (def.steps[st.s]?.text ?? def.name));
           } else if (st.done && !old.done) {
             paid = true;
-            audio.reward();
             showBanner(def.name, "Party mission complete");
           } else if (st.s > old.s) {
             say(def.steps[st.s]?.text ?? def.name);
@@ -8357,18 +8402,18 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function questResult(id: string, op: "start" | "step", r: QuestJson) {
     const q = QUEST_BY_ID[id];
     const wasDone = !!quests[id]?.done;
+    const beat = questAudioTransition(id, quests[id], r.quests?.[id]);
     quests = r.quests ?? quests;
     if (r.items) setItems(r.items);
     applyProgress({ xp: r.xp, level: r.level });
     if (!q) return;
+    if (beat) audio.questStinger(beat);
     if (op === "start") {
-      audio.quest();
       const on = carriesOn(q, giverAt(q.giver)?.zone ?? null);
       say((q.main ? "" : "New quest: ") + (on !== null ? q.name : (q.steps[0]?.text ?? q.name)));
       return;
     }
     if (r.done && !wasDone) {
-      audio.reward();
       const gifts = [q.rewards.xp ? q.rewards.xp + " XP" : "", q.rewards.crowns ? q.rewards.crowns + " crowns" : "", ...q.rewards.items.map(([it, n]) => (n > 1 ? n + " " : "") + item(it).name)].filter(Boolean).join(" · ");
       if (id === "q_gate") showBanner("KINGDOM UNLOCKED", "Harrenvale opens its gates: smiths, armourers, a tavern, the Castellan's work.");
       else showBanner(q.name, "Quest complete · " + gifts);
@@ -8387,7 +8432,6 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
     const next = q.steps[r.step];
     if (next) {
-      audio.quest();
       say(next.text);
     }
   }

@@ -69,6 +69,7 @@ import { HOME, mayRecall } from "./data/home";
 import { revealSurvey } from "./data/discovery";
 import { PORTALS, SHRINES, STATIONS, STATION_NAMES, ZONES, toWorld, zoneAt, type PortalDef, type Station, type ZoneId } from "./data/zones";
 import { buildOverworld, type NodeDef, type Overworld } from "./world/overworld";
+import { STARTER_EXIT } from "./world/excavationProtection";
 import { buildMeshy20 } from "./world/meshy20";
 import { buildBirchGroves } from "./world/birch_groves";
 import { buildMeshyNpc02 } from "./world/meshy-npc02";
@@ -2262,7 +2263,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     await tick();
     world = buildOverworld(M, {
       gate: () => flags.gate || (gateOpening && gateT > 0.8),
-      protectedVolume: W02 ? () => false : undefined,
+      starterExcavation: W02,
     });
     env.col = world.col;
     tagRest(world.root, "prop");
@@ -3363,6 +3364,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function nearestInteract() {
     prompt = "";
     promptAct = null;
+    const field = W02 && online?.realm.solo && P.zone === "over" && !riding ? world?.terrain.excavation?.field : undefined;
+    if (field?.belowSurface(P.x, P.y, P.z) && camPitch <= 0.2) {
+      prompt = "Climb out of the starter cut";
+      promptAct = exitExcavation;
+      return;
+    }
     let best = 1e9;
     let fallback: { score: number; label: string; act: () => void } | undefined;
     for (const it of interacts) {
@@ -3476,12 +3483,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         });
       }
     }
-    if (W02 && !promptAct && view.first && online?.realm.solo && P.zone === "over") {
-      const field = world?.terrain.excavation?.field;
-      const cp = Math.cos(camPitch);
-      const block = field?.target([P.x, P.y + eyeStature - 0.13, P.z],
-        [Math.sin(camYaw) * cp, -Math.sin(camPitch), Math.cos(camYaw) * cp], SEAM_REACH);
-      if (field && block) {
+    if (field && !promptAct) {
+      const pitch = view.first ? camPitch : camPitch + Math.max(0, camPitch - 0.55) * 0.92;
+      const cp = Math.cos(pitch);
+      const block = field.target([P.x, P.y + eyeStature - 0.13, P.z],
+        [Math.sin(camYaw) * cp, -Math.sin(pitch), Math.cos(camYaw) * cp], SEAM_REACH);
+      if (block) {
         const issue = field.issue(block);
         const pick = mainWeapon();
         const equipped = pick.moveset.includes("pick") && Boolean(seamDamage("stone", pick.tier));
@@ -3639,6 +3646,16 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
   let pendingGather: NodeDef | null = null;
   let pendingExcavation: Block | null = null;
+  function exitExcavation() {
+    if (P.action !== "none" || !world?.terrain.excavation?.field.belowSurface(P.x, P.y, P.z)) return;
+    const at = world.col.resolve(STARTER_EXIT.x, STARTER_EXIT.z, 0.42);
+    P.x = at.x;
+    P.z = at.z;
+    P.y = groundAt(P.x, P.z);
+    P.vx = P.vz = P.kx = P.kz = 0;
+    snapCam();
+    void heartbeat();
+  }
   function finishExcavation(block: Block) {
     const session = online;
     const excavation = world?.terrain.excavation;
@@ -7091,7 +7108,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         if (mode === "talk") return advanceTalk();
         if (mode === "dead") return wake();
         if (mode !== "play" || P.dead) return;
-        if (view.first) nearestInteract();
+        if (view.first || W02) nearestInteract();
         if (riding && promptAct) dismount();
         if (promptAct) promptAct();
         push();

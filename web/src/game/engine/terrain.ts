@@ -7,7 +7,8 @@ import {
   BOUNDS, CASTLE_DOOR, CLEARINGS, CREEK, DUN_X, GATE, HILL, PATH_CAMP, PATH_EAST, PATH_MAIN, PATH_SHRINE, RIVER, VILLAGE,
 } from "../world/layout";
 import { PLOT, pointInPlot } from "../systems/homestead";
-import { BLOCK_WIDTH, Excavation, type ProtectedVolumeCheck } from "../world/excavation.ts";
+import { BLOCK_WIDTH, Excavation } from "../world/excavation.ts";
+import { STARTER_PATCH, starterProtection } from "../world/excavationProtection.ts";
 
 /** Height of the castle door terrace. */
 export const DOOR_H = 7;
@@ -103,7 +104,7 @@ export type Terrain = {
   excavation?: { field: Excavation; rebuild: () => void; stats: () => { rebuildMs: number; addedTriangles: number; removedTriangles: number } };
 };
 
-export function buildTerrain(protectedVolume?: ProtectedVolumeCheck): Terrain {
+export function buildTerrain(starterExcavation = false): Terrain {
   const nx = Math.ceil((BOUNDS.maxX - BOUNDS.minX) / STEP) + 1;
   const nz = Math.ceil((BOUNDS.maxZ - BOUNDS.minZ) / STEP) + 1;
   const heights = new Float32Array(nx * nz);
@@ -215,8 +216,8 @@ export function buildTerrain(protectedVolume?: ProtectedVolumeCheck): Terrain {
   };
   const heightAt = (x: number, z: number) => x > DUN_X - 200 ? 0 : grid(heights, x, z);
   let excavation: Terrain["excavation"];
-  if (protectedVolume) {
-    const field = new Excavation(heightAt, { minX: -76, maxX: -60, minZ: 12, maxZ: 28 }, protectedVolume);
+  if (starterExcavation) {
+    const field = new Excavation(heightAt, STARTER_PATCH, starterProtection(heightAt));
     let stats = { rebuildMs: 0, addedTriangles: 0, removedTriangles: 0 };
     excavation = { field, stats: () => stats, rebuild: () => {
       const start = performance.now();

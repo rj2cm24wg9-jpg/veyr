@@ -102,6 +102,10 @@ export class Excavation {
     return this.removed([i, j, 0]);
   }
 
+  belowSurface(x: number, y: number, z: number) {
+    return this.near(x, z) && y < this.height(x, z) - 0.1;
+  }
+
   near(x: number, z: number) {
     if (!this.size) return false;
     const w = BLOCK_WIDTH * CHUNK_WIDTH;

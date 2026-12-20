@@ -6,10 +6,12 @@ const out = arg("out", "w02-evidence");
 const url = arg("url", "http://127.0.0.1:5192/");
 mkdirSync(out, { recursive: true });
 
-async function verify(width, height, touch) {
-  const label = touch ? "mobile" : "desktop";
-  const h = await open({ url, width, height, touch, seed: 41, query: "?bench=1&w02=1&weather=zone",
-    storage: { "veyrmarch.view": '{"first":true,"bob":0}' } });
+async function verify(width, height, touch, first) {
+  const label = `${touch ? "mobile" : "desktop"}-${first ? "first" : "third"}`;
+  if (arg("only", label) !== label) return;
+  const measureOnly = process.argv.includes("--measure-only");
+  const h = await open({ url, width, height, touch, seed: 41, serviceWorkers: "block", query: "?bench=1&w02=1&weather=zone&tier=low",
+    storage: { "veyrmarch.view": JSON.stringify({ first, bob: 0 }) } });
   const { V, page } = h;
   await page.addInitScript(() => {
     const timer = setInterval(() => {
@@ -21,10 +23,15 @@ async function verify(width, height, touch) {
   const wait = (fn, arg) => page.waitForFunction(fn, arg, { timeout: 30000 });
   const state = () => V("state");
   const stats = () => V("excavation");
-  const aim = (yaw, pitch) => V("face", yaw, pitch);
+  const aim = (yaw, pitch) => V("face", yaw, first || pitch <= 0.55 ? pitch : (pitch + 0.92 * 0.55) / 1.92);
+  const interact = async () => {
+    if (touch) await page.locator(".vm-prompt").tap({ timeout: 30000 });
+    else await V("press", "interact");
+  };
   const frameStats = async () => {
     await V("renderMin", 1);
-    await wait(() => Object.values(window.__veyr.excavation().passes).some((pass) => pass.calls > 0));
+    await h.settle(12);
+    assert.equal((await V("benchFrame")).tier, "low");
     return stats();
   };
   const walk = async (yaw, x) => {
@@ -41,8 +48,13 @@ async function verify(width, height, touch) {
   const cut = async (count) => {
     await V("wield", "wpn_stone_pick");
     await wait(() => window.__veyr.prompt() === "Excavate rock");
-    await V("press", "interact");
-    await wait((n) => window.__veyr.excavation().edits.length === n && window.__veyr.state().action === "none", count);
+    await interact();
+    try {
+      await wait((n) => window.__veyr.excavation().edits.length === n && window.__veyr.state().action === "none", count);
+    } catch (error) {
+      console.error(label, "cut", count, "prompt", await V("prompt"), "state", await state(), "edits", (await stats()).edits);
+      throw error;
+    }
     costs.push((await stats()).rebuildMs);
     return (await stats()).edits.at(-1);
   };
@@ -50,20 +62,25 @@ async function verify(width, height, touch) {
     console.log(label, "entering Single Player");
     await h.enter("Quarry");
     console.log(label, "entered Single Player");
+    assert.equal(await page.getByRole("button", { name: "First-person view" }).getAttribute("aria-pressed"), String(first));
     await V("god", true);
+    await V("teleport", -71, 21, "over");
+    await V("setHour", 15);
+    await aim(Math.PI / 2, 0.58);
+    const before = await frameStats();
+    console.log(JSON.stringify({ label, uncutLow: before.passes }));
+    if (measureOnly) {
+      assert.deepEqual(h.errors, []);
+      return;
+    }
+    await V("renderMin", 8);
     await V("teleport", -69, 21, "over");
     await V("setHour", 15);
     await aim(Math.PI / 2, 1.51);
     const baseline = await state();
     await wait(() => window.__veyr.prompt() === "Equip a Stone Pick to excavate");
-    await V("press", "interact");
+    await interact();
     assert.equal((await stats()).edits.length, 0, "bare hands cannot excavate");
-    await V("teleport", -71, 21, "over");
-    await aim(Math.PI / 2, 0.58);
-    const before = await frameStats();
-    await V("renderMin", 8);
-    await V("teleport", -69, 21, "over");
-    await aim(Math.PI / 2, 1.51);
     assert.deepEqual(await cut(1), [-35, 10, 0]);
     assert.deepEqual(await cut(2), [-35, 10, 1]);
     assert.deepEqual(await cut(3), [-35, 10, 2]);
@@ -90,11 +107,23 @@ async function verify(width, height, touch) {
     await walk(Math.PI / 2, -63.65);
     const rim = await state();
     assert.ok(rim.y > step.y + 0.65, "walking steps out onto the original terrain");
+    await V("teleport", -63, 21, "over");
+    await aim(Math.PI / 2, 1.51);
+    assert.deepEqual(await cut(7), [-32, 10, 0], "cut joins the adjoining column across the chunk seam");
     await V("teleport", -71, 21, "over");
     await aim(Math.PI / 2, 0.58);
     const after = await frameStats();
     await page.screenshot({ path: `${out}/${label}-cut.png`, timeout: 90000 });
     await V("renderMin", 8);
+    const deny = async (edits) => {
+      await V("teleport", -61, 21, "over");
+      await aim(Math.PI / 2, 1.51);
+      await wait(() => window.__veyr.prompt() === "This ground is protected.");
+      await interact();
+      await h.settle(6);
+      assert.deepEqual((await stats()).edits, edits, "protected return lane rejects excavation");
+    };
+    await deny(after.edits);
     await V("soloPlace");
     await h.settle(20);
     await h.enter("Quarry");
@@ -102,9 +131,17 @@ async function verify(width, height, touch) {
     const saved = await state();
     await V("teleport", -69, 21, "over");
     assert.ok((await state()).y < baseline.y - 1.4, "reloaded excavation still has floor collision");
+    await aim(Math.PI / 2, 0);
+    await wait(() => window.__veyr.prompt() === "Climb out of the starter cut");
+    await interact();
+    await wait(() => Math.abs(window.__veyr.state().x + 73) < 0.5);
+    const landing = await state();
+    assert.ok(Math.abs(landing.y - (await V("ground", landing.x, landing.z)).y) < 0.05, "backup exit lands on intact terrain");
+    await V("wield", "wpn_stone_pick");
+    await deny(after.edits);
     assert.equal(saved.mode, "play");
     assert.deepEqual(h.errors, []);
-    console.log(`ok ${label}: pick gate, down, sideways, climb, reload; browser errors: []`);
+    console.log(`ok ${label}: pick gate, down, sideways, seam, climb, reload, backup exit, protection before and after reload; browser errors: []`);
     console.log(JSON.stringify({ label, before, after, rebuildMs: costs }));
   } finally {
     if (h.errors.length) console.error(label, "browser errors:", h.errors);
@@ -112,5 +149,7 @@ async function verify(width, height, touch) {
   }
 }
 
-await verify(1440, 900, false);
-await verify(844, 390, true);
+for (const first of [true, false]) {
+  await verify(1440, 900, false, first);
+  await verify(844, 390, true, first);
+}

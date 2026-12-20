@@ -55,10 +55,10 @@ export type Overworld = {
   groundAt: (x: number, z: number) => number;
 };
 
-export function buildOverworld(M: Mats, state: { gate: () => boolean; protectedVolume?: Parameters<typeof buildTerrain>[0] }): Overworld {
+export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExcavation?: boolean }): Overworld {
   const root = new THREE.Group();
   root.name = "overworld";
-  const terrain = buildTerrain(state.protectedVolume);
+  const terrain = buildTerrain(state.starterExcavation);
   root.add(terrain.mesh);
   const col = new Colliders();
   const batch = new Batch();

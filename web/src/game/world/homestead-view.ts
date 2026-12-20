@@ -134,7 +134,7 @@ export function createHomesteadView(col: Colliders, groundAt: (x: number, z: num
       for (const batch of batches.values()) { batch.mesh.count = 0; batch.pieces = []; }
       floorCells.clear();
       surfaces = enabled ? plot.pieces.filter((p) => BUILD[p.kind].footprint === "floor" || p.kind === "roof" || p.kind === "stairs") : [];
-      for (const p of surfaces) if (BUILD[p.kind].footprint === "floor") floorCells.add(`${p.i}:${p.j}`);
+      for (const p of surfaces) if (!p.free && BUILD[p.kind].footprint === "floor") floorCells.add(`${p.i}:${p.j}`);
       if (!enabled) return;
       const scoped = col.scoped("homestead");
       for (const kind of pieceKinds()) {
@@ -173,6 +173,23 @@ export function createHomesteadView(col: Colliders, groundAt: (x: number, z: num
       }
       const point = ray.ray.intersectPlane(plane, hit);
       return point ? { point, piece: undefined } : null;
+    },
+    aimFloor(camera: THREE.Camera, ndc: THREE.Vector2) {
+      ray.setFromCamera(ndc, camera);
+      const { ray: sight } = ray;
+      for (let t = 0.5; t <= 28; t += 0.5) {
+        sight.at(t, hit);
+        if (hit.y > groundAt(hit.x, hit.z)) continue;
+        let lo = t - 0.5, hi = t;
+        for (let i = 0; i < 8; i++) {
+          const mid = (lo + hi) / 2;
+          sight.at(mid, hit);
+          if (hit.y > groundAt(hit.x, hit.z)) lo = mid;
+          else hi = mid;
+        }
+        return sight.at(hi, hit);
+      }
+      return null;
     },
     preview(p: Piece | null, ok: boolean, removing = false) {
       grid.visible = !!p;

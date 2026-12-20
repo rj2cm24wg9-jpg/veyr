@@ -47,9 +47,11 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
         <div className="vm-build-picker" aria-label="Building pieces">
           {pieceKinds().filter((kind) => home.known.includes(kind) || kind === home.kind).map((kind) => {
             const Glyph = glyphs[kind as keyof typeof glyphs] ?? Hammer;
-            return <button key={kind} aria-label={BUILD[kind].name} aria-pressed={kind === home.kind && !home.removing}
+            return <button key={kind} aria-label={BUILD[kind].name} aria-pressed={kind === home.kind && !home.removing && !home.freeFloor}
               onClick={() => api.build("select", kind)}><Glyph size={17} /><span>{BUILD[kind].name}</span></button>;
           })}
+          <button aria-pressed={home.freeFloor && !home.removing}
+            onClick={() => api.build("freeFloor")}><Layers size={17} /><span>Free Floor</span></button>
         </div>
         <div className="vm-settlement" aria-label="Settlement" data-tier={home.settlement.tier}>
           <strong>{home.settlement.name}</strong>
@@ -58,10 +60,10 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
         </div>
         {pieceKinds().length > home.known.length && <small className="vm-build-help">{pieceKinds().length - home.known.length} more pieces to discover: carry new materials to see them.</small>}
         <div className="vm-build-pricing" title={home.removing ? "Half of each material, rounded down" : "Available / needed"}>
-          <strong>{home.removing ? "Salvage" : BUILD[home.kind].name}</strong>
+          <strong>{home.removing ? "Salvage" : home.freeFloor ? "Free Floor" : BUILD[home.kind].name}</strong>
           {home.cost.map(({ name, n, have }) => <span key={name} className={!home.removing && have < n ? "is-invalid" : ""}>{name} {home.removing ? `+${n}` : `${have}/${n}`}</span>)}
         </div>
-        <p className={`vm-build-status ${home.valid ? "is-valid" : ""}`}>{home.status || (home.removing ? "Ready to salvage" : "Ready to place")}</p>
+        <p className={`vm-build-status ${home.valid ? "is-valid" : ""}`}>{home.status || (home.removing ? "Ready to salvage" : home.freeFloor ? "Ready · snaps near another floor" : "Ready to place")}</p>
         <div className="vm-build-actions">
           <button aria-label="Rotate" onClick={() => api.build("rotate")}><RotateCw size={15} /> Rotate <kbd>{pad ? "Y" : key("rotate")}</kbd></button>
           <button aria-label="Salvage mode" aria-pressed={home.removing} onClick={() => api.build("removal")}><Axe size={15} /> Salvage {!pad && <kbd>{key("salvage")}</kbd>}</button>

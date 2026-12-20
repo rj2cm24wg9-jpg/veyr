@@ -181,8 +181,9 @@ export const pieceKinds = () => Object.keys(BUILD);
  * j = floor(z / 2), with edge pieces rounding one axis — see snapPiece). x/z are the
  * piece's world centre, written by snapPiece for every new placement; pieces saved
  * before world-anchored building have no x/z and are migrated in readHomestead.
+ * Free floors use x/z rather than i/j for their placement identity.
  */
-export type Piece = { kind: PieceKind; i: number; j: number; turn: number; tier?: number; x?: number; z?: number };
+export type Piece = { kind: PieceKind; i: number; j: number; turn: number; tier?: number; x?: number; z?: number; free?: true };
 export const pieceTier = (p: Piece) => p.tier ?? 1;
 export type Stock = { id: string; n: number };
 export type Homestead = { pieces: Piece[]; chests: Record<string, Stock[]>; bed: string | null };
@@ -224,7 +225,34 @@ export function piecePoint(p: Piece) {
   };
 }
 
+const FREE_PRECISION = 100;
+const FREE_SNAP_RADIUS = 0.45;
+
+/** Keep the aim point unless it is close to the centre of an adjoining floor cell. */
+export function freeFloorAt(plot: Homestead, x: number, z: number, turn: number): Piece {
+  let px = x, pz = z;
+  let nearest = FREE_SNAP_RADIUS;
+  for (const floor of plot.pieces) {
+    if (BUILD[floor.kind].footprint !== "floor") continue;
+    const at = piecePoint(floor);
+    const dx = x - at.x, dz = z - at.z;
+    if (Math.abs(dx) < FREE_SNAP_RADIUS && Math.abs(dz) < FREE_SNAP_RADIUS) continue;
+    const alongX = Math.abs(dx) > Math.abs(dz);
+    const sx = at.x + (alongX ? Math.sign(dx) * PLOT.step : 0);
+    const sz = at.z + (alongX ? 0 : Math.sign(dz) * PLOT.step);
+    const distance = Math.hypot(x - sx, z - sz);
+    if (distance < nearest) {
+      nearest = distance;
+      px = sx;
+      pz = sz;
+    }
+  }
+  const point = { x: Math.round(px * FREE_PRECISION) / FREE_PRECISION, z: Math.round(pz * FREE_PRECISION) / FREE_PRECISION };
+  return { ...snapPiece("floor", point.x, point.z, turn), ...point, free: true };
+}
+
 export function pieceKey(p: Piece) {
+  if (p.free) return `free:${p.x}:${p.z}`;
   const slot = edgePiece(p.kind) ? (p.turn % 2 ? "e" : "n") : BUILD[p.kind].footprint;
   return `${slot}:${p.i}:${p.j}`;
 }
@@ -232,7 +260,10 @@ export function pieceKey(p: Piece) {
 function inside(p: Piece) {
   if (!BUILD[p.kind] || ![p.i, p.j, p.turn].every(Number.isInteger) || p.turn < 0 || p.turn >= 4) return false;
   const at = piecePoint(p);
-  return at.x >= WORLD_BOUNDS.minX && at.x <= WORLD_BOUNDS.maxX && at.z >= WORLD_BOUNDS.minZ && at.z <= WORLD_BOUNDS.maxZ;
+  if (p.free && (p.kind !== "floor" || !Number.isFinite(p.x) || !Number.isFinite(p.z))) return false;
+  const margin = p.free ? PLOT.step / 2 : 0;
+  return at.x >= WORLD_BOUNDS.minX + margin && at.x <= WORLD_BOUNDS.maxX - margin &&
+    at.z >= WORLD_BOUNDS.minZ + margin && at.z <= WORLD_BOUNDS.maxZ - margin;
 }
 
 export function piecesNear(plot: Homestead, kind: PieceKind | null, origin: { x: number; z: number }, radius: number) {
@@ -322,7 +353,13 @@ export function placementIssue(plot: Homestead, p: Piece, count?: (id: string) =
   if (!inside(p)) return "That is beyond the edge of the world.";
   if (plot.pieces.length >= BUILD_LIMIT) return "You have built as much as the land will hold.";
   const key = pieceKey(p);
-  if (plot.pieces.some((q) => pieceKey(q) === key)) return "That snap point is occupied.";
+  if (plot.pieces.some((q) => {
+    if (pieceKey(q) === key) return true;
+    if ((!p.free && !q.free) || BUILD[p.kind].footprint !== "floor" || BUILD[q.kind].footprint !== "floor") return false;
+    const a = piecePoint(p), b = piecePoint(q);
+    const distance = Math.max(Math.abs(a.x - b.x), Math.abs(a.z - b.z));
+    return distance < PLOT.step - 1e-9;
+  })) return "That snap point is occupied.";
   if (p.kind === "roof" && !plot.pieces.some((q) => supports(q, p))) return "A roof needs a wall or doorway along one edge.";
   if (count && price(p.kind).some(({ id, n }) => count(id) < n)) return "Not enough materials.";
   return null;
@@ -349,9 +386,10 @@ export function readHomestead(value: unknown): Homestead {
     let piece: Piece;
     let oldKey: string | null = null;
     if (typeof p.x === "number" && typeof p.z === "number" && Number.isFinite(p.x) && Number.isFinite(p.z)) {
-      piece = { kind: p.kind, i: p.i, j: p.j, turn: p.turn, x: p.x, z: p.z, ...tier };
+      piece = { kind: p.kind, i: p.i, j: p.j, turn: p.turn, x: p.x, z: p.z, ...tier, ...(p.free === true ? { free: true as const } : {}) };
       if (!inside(piece)) continue;
     } else {
+      if (p.free === true) continue;
       // Legacy plot-relative save: the piece's world point comes from the old
       // plot origin; re-snap it onto the world-origin grid, keeping its place.
       oldKey = pieceKey(p as Piece);

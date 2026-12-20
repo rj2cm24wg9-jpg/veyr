@@ -16,3 +16,9 @@ export function settlementLabel(name: string, nextName: string | null, needs: re
   const parts = needs.map((n) => `${n.label} ${Math.min(n.have, n.need)}/${n.need}, ${n.have >= n.need ? "met" : "not met yet"}`);
   return `${name}. Next: ${nextName}. ${parts.join(". ")}.`;
 }
+
+/** Build pricing chip label: shortfall is otherwise colour-only (is-invalid class). */
+export function costLabel(name: string, n: number, have: number, removing: boolean): string {
+  if (removing) return `Salvage returns ${n} ${name}`;
+  return `${name} ${have} of ${n} needed, ${have >= n ? "enough" : "not enough"}`;
+}

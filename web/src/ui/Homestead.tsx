@@ -1,6 +1,6 @@
 import { Axe, Hammer, RotateCw, X } from "lucide-react";
 import { BUILD_GLYPHS } from "./homesteadGlyphs";
-import { pieceLabel, settlementLabel, undiscoveredLabel } from "./buildHelp";
+import { costLabel, pieceLabel, settlementLabel, undiscoveredLabel } from "./buildHelp";
 import { PLAY_ITEMS } from "../game/data/items";
 import type { GameApi, Hud } from "../game/Game";
 import { BUILD, pieceKinds } from "../game/systems/homestead";
@@ -59,9 +59,9 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
         {undiscoveredLabel(pieceKinds().length, home.known.length) && <small className="vm-build-help">{undiscoveredLabel(pieceKinds().length, home.known.length)}</small>}
         <div className="vm-build-pricing" title={home.removing ? "Half of each material, rounded down" : "Available / needed"}>
           <strong>{home.removing ? "Salvage" : BUILD[home.kind].name}</strong>
-          {home.cost.map(({ name, n, have }) => <span key={name} className={!home.removing && have < n ? "is-invalid" : ""}>{name} {home.removing ? `+${n}` : `${have}/${n}`}</span>)}
+          {home.cost.map(({ name, n, have }) => <span key={name} aria-label={costLabel(name, n, have, home.removing)} className={!home.removing && have < n ? "is-invalid" : ""}>{name} {home.removing ? `+${n}` : `${have}/${n}`}</span>)}
         </div>
-        <p className={`vm-build-status ${home.valid ? "is-valid" : ""}`}>{home.status || (home.removing ? "Ready to salvage" : "Ready to place")}</p>
+        <p aria-live="polite" className={`vm-build-status ${home.valid ? "is-valid" : ""}`}>{home.status || (home.removing ? "Ready to salvage" : "Ready to place")}</p>
         <div className="vm-build-actions">
           <button aria-label="Rotate" onClick={() => api.build("rotate")}><RotateCw size={15} /> Rotate <kbd>{pad ? "Y" : key("rotate")}</kbd></button>
           <button aria-label="Salvage mode" aria-pressed={home.removing} onClick={() => api.build("removal")}><Axe size={15} /> Salvage {!pad && <kbd>{key("salvage")}</kbd>}</button>

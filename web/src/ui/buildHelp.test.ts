@@ -24,3 +24,18 @@ test("settlement next-tier label says which needs are met", () => {
   );
   assert.equal(settlementLabel("Town", null, []), "Town.");
 });
+
+import { costLabel } from "./buildHelp.ts";
+import { readFileSync } from "node:fs";
+
+test("build pricing label says whether each material is enough", () => {
+  assert.equal(costLabel("Wood", 4, 6, false), "Wood 6 of 4 needed, enough");
+  assert.equal(costLabel("Stone", 2, 1, false), "Stone 1 of 2 needed, not enough");
+  assert.equal(costLabel("Wood", 2, 6, true), "Salvage returns 2 Wood");
+});
+
+test("placement status is announced as it changes", () => {
+  const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
+  assert.match(src, /vm-build-status[^>]*aria-live="polite"/);
+  assert.match(src, /aria-label=\{costLabel\(name, n, have, home\.removing\)\}/);
+});

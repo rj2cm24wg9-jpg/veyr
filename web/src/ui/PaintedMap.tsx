@@ -108,7 +108,7 @@ export function PaintedMap({ chart }: { chart: Chart }) {
         {inspected ? <><b>{labels[inspected.k]}</b><span>{inspected.label}</span></>
           : <><b>Survey notes</b><span>Hover, tap, or focus a pin to inspect it.</span></>}
       </div>
-      <div className="vm-chart-key" aria-label="Map legend">
+      <div className="vm-chart-key" role="group" aria-label="Map legend">
         {kinds.map((k) => <span key={k}><i className={k}><Seal kind={k} /></i>{labels[k]}</span>)}
       </div>
       {goal && <p className="vm-chart-note"><b>Objective:</b> {goal.label}</p>}

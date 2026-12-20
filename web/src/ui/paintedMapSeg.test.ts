@@ -8,3 +8,9 @@ test("map mark order is keyed by Kind so a new mark kind cannot sort first or mi
   assert.ok(src.includes("Record<Kind, number>"), "mark rank must be Record<Kind, number>");
   assert.ok(!src.includes("order.indexOf"), "sort must not use indexOf on a copied list");
 });
+
+test("map legend label carries a role so it is announced", () => {
+  // The legend div carried aria-label with no role, so screen readers
+  // ignored "Map legend" (same class as slice 107's readouts).
+  assert.ok(src.includes('<div className="vm-chart-key" role="group" aria-label="Map legend">'), "legend label has no role");
+});

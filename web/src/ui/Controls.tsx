@@ -1,3 +1,4 @@
+import { Eye } from "lucide-react";
 import { HEAL_CAP, isHeal } from "../game/rules";
 import { useEffect, useRef, useState, type PointerEvent as RPE } from "react";
 import type { GameApi, Hud, Press } from "../game/Game";
@@ -18,10 +19,57 @@ export function Controls({ api, hud }: { api: GameApi; hud: Hud }) {
   const looks = useRef(new Map<number, { x: number; y: number; moved: number; mouse: boolean }>());
   const [knob, setKnob] = useState<{ ox: number; oy: number; kx: number; ky: number } | null>(null);
 
-  useEffect(() => () => api.setStick(0, 0), [api]);
+  const first = hud.view.first;
+  const canLock = first && !hud.home?.building && !hud.home?.chest;
+  const mouseHeld = useRef(new Set<number>());
+  useEffect(() => {
+    const el = layer.current!;
+    const release = () => {
+      if (mouseHeld.current.size) api.cancelMouse(mouseHeld.current.has(0), mouseHeld.current.has(2));
+      mouseHeld.current.clear();
+    };
+    const reset = () => {
+      stick.current = null;
+      looks.current.clear();
+      setKnob(null);
+      api.setStick(0, 0);
+      release();
+      el.classList.remove("is-locked");
+      if (document.pointerLockElement === el) document.exitPointerLock();
+    };
+    const unlock = () => {
+      el.classList.toggle("is-locked", document.pointerLockElement === el);
+      if (document.pointerLockElement !== el) release();
+    };
+    const turn = (e: MouseEvent) => {
+      if (canLock && document.pointerLockElement === el) api.look(e.movementX * 0.55, e.movementY * 0.6);
+    };
+    document.addEventListener("mousemove", turn);
+    document.addEventListener("pointerlockchange", unlock);
+    window.addEventListener("blur", reset);
+    return () => {
+      document.removeEventListener("mousemove", turn);
+      document.removeEventListener("pointerlockchange", unlock);
+      window.removeEventListener("blur", reset);
+      reset();
+    };
+  }, [api, canLock]);
 
   const down = (e: RPE<HTMLDivElement>) => {
     const el = layer.current!;
+    if (e.pointerType === "mouse" && canLock) {
+      if (document.pointerLockElement === el) {
+        if (e.button === 0 || e.button === 2) {
+          mouseHeld.current.add(e.button);
+          api.press(e.button === 2 ? "blockDown" : "attackDown");
+        }
+        return;
+      }
+      // A rejected capture (e.g. embedded preview) leaves drag-to-look working.
+      if (e.button === 0 && el.requestPointerLock) {
+        try { el.requestPointerLock()?.catch(() => {}); } catch { /* drag */ }
+      }
+    }
     try {
       el.setPointerCapture(e.pointerId);
     } catch {
@@ -58,6 +106,7 @@ export function Controls({ api, hud }: { api: GameApi; hud: Hud }) {
       api.setStick(dd > 0 ? (dx / dd) * m : 0, dd > 0 ? (-dy / dd) * m : 0);
       return;
     }
+    if (document.pointerLockElement === layer.current) return;
     const l = looks.current.get(e.pointerId);
     if (l) {
       const dx = e.clientX - l.x;
@@ -69,6 +118,11 @@ export function Controls({ api, hud }: { api: GameApi; hud: Hud }) {
     }
   };
   const up = (e: RPE<HTMLDivElement>) => {
+    if (e.pointerType === "mouse" && e.type === "pointercancel") {
+      api.cancelMouse(mouseHeld.current.has(0), mouseHeld.current.has(2));
+      mouseHeld.current.clear();
+    } else if (e.pointerType === "mouse" && mouseHeld.current.delete(e.button))
+      api.press(e.button === 2 ? "blockUp" : "attackUp");
     const s = stick.current;
     if (s && s.id === e.pointerId) {
       stick.current = null;
@@ -83,7 +137,7 @@ export function Controls({ api, hud }: { api: GameApi; hud: Hud }) {
       if (hud.home?.building && l.moved < 6 && e.type !== "pointercancel") {
         api.aimBuild(e.clientX, e.clientY);
         if (l.mouse && e.button === 0) api.build("place");
-      } else if (l.mouse && l.moved < 6) {
+      } else if (l.mouse && l.moved < 6 && e.type === "pointerup" && document.pointerLockElement !== layer.current) {
         api.press("attackDown");
         api.press("attackUp");
       }
@@ -114,6 +168,15 @@ export function Controls({ api, hud }: { api: GameApi; hud: Hud }) {
   return (
     <>
       <div ref={layer} className="vm-touch" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onContextMenu={(e) => e.preventDefault()} />
+      {!hud.home?.chest && <>
+        <button className="vm-icon vm-eye" aria-label="First-person view" aria-pressed={first}
+          onKeyDown={e => { if (e.code === "Space" || e.code === "Enter") e.stopPropagation(); }}
+          onPointerDown={e => { if (e.pointerType === "mouse") e.preventDefault(); }}
+          title={`Switch perspective (${keyLabel(codes("perspective")[0])})`} onClick={() => api.setView({ first: !first })}>
+          <Eye size={22} aria-hidden />
+        </button>
+        {first && !(hud.home?.building && !hud.pad) && <div aria-hidden className={`vm-reticle${hud.prompt ? " ready" : ""}${hud.locked ? " locked" : ""}`} />}
+      </>}
       {knob ? (
         <div className="vm-stick" style={{ left: knob.ox, top: knob.oy }}>
           <div className="vm-knob" style={{ transform: `translate(${knob.kx}px, ${knob.ky}px)` }} />

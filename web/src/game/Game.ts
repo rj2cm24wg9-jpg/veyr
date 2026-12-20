@@ -1,3 +1,5 @@
+import { FirstPerson } from "./engine/firstPerson";
+import { aimScore, eyeHeight, pitchLimit, readView, sanitize, saveView, type View } from "./perspective";
 import { createPassCounter, createPerfHud } from "./engine/perfhud";
 import { codes, isNativeControlKey, matches, type Binding } from "./bindings";
 import { attribute, own, tag, tagOf, tagRest } from "./engine/tag";
@@ -12,7 +14,7 @@ import { DAGGER, QUICKSTEP, daggerDuration, openingMul } from "./systems/combat/
 import { GUARD_BREAK_STAGGER, guardBroken, openRiposte, riposteFor } from "./systems/combat/riposte";
 import { attackDuration, attackOf, attackStamina } from "./systems/combat/movesets";
 import { axeAttack, axeDuration } from "./systems/combat/axe";
-import { bowAttack } from "./systems/combat/bow";
+import { ARROW_SPEED, arrowFlight, arrowTargets, bowAttack } from "./systems/combat/bow";
 import { finishDamage, finishIframe, finishable } from "./systems/combat/finisher";
 import { altAfterEquip, rollAllowed, swapPlan, swapping } from "./systems/combat/weapon-swap";
 import { hardPoise, isUnaware, openingMulFor } from "./systems/combat/crit-backstab";
@@ -92,6 +94,7 @@ import { RemotePlayer, type NetPlayer } from "./play/remote";
 import { weaponModel } from "./play/weapons";
 import type { BossJson, CharacterJson, EnterJson, HeartbeatJson, QuestJson, Realm, StackJson } from "../net/realm";
 import type { SoloBackend } from "../net/solo";
+import { REALM_API } from "../net/api";
 import { Room, type Bundle, type Ev } from "../net/room";
 import { StageA } from "./systems/net";
 import { EngageQueue, mpB } from "./systems/net/engage";
@@ -228,6 +231,7 @@ export type Hud = {
   fade: number;
   stats: { time: number; deaths: number; kills: number };
   hurtAt: number;
+  view: View;
   quality: Quality;
   muted: boolean;
   /** AUD: music alone off, and the recorded piece playing now */
@@ -289,6 +293,7 @@ export type GameApi = {
   /** Turn the previewed character, in radians (drag on the selection screen). */
   spinPreview: (dx: number) => void;
   toTitle: () => void;
+  cancelMouse: (attack: boolean, block: boolean) => void;
   setStick: (x: number, y: number) => void;
   setKeys: (codes: string[]) => void;
   look: (dx: number, dy: number) => void;
@@ -325,6 +330,7 @@ export type GameApi = {
   build: (command: "toggle" | "rotate" | "place" | "removal" | "next" | "previous" | "select" | "closeChest", kind?: PieceKind) => void;
   aimBuild: (x: number, y: number) => void;
   chest: (type: "deposit" | "withdraw", id: string) => void;
+  setView: (change: Partial<View>) => void;
   setQuality: (q: Quality) => void;
   setPerfHud: (on: boolean) => void;
   /** records one sample a second, then downloads the JSON */
@@ -360,7 +366,7 @@ const freshFlags = (): Flags => ({
 
 // ------------------------------------------------------------------ the game
 
-type Interact = { x: number; z: number; r: number; zone: ZoneId; label: () => string | null; act: () => void; facing?: boolean; fallback?: () => boolean };
+type Interact = { x: number; z: number; r: number; zone: ZoneId; label: () => string | null; act: () => void; facing?: boolean; height?: number; radius?: number; fallback?: () => boolean };
 
 type Projectile = { x: number; y: number; z: number; vx: number; vz: number; life: number; zone: ZoneId; /** MAGE-01: fire damage fixed at the cast (the staff then in hand) */ dmg?: number };
 
@@ -397,6 +403,8 @@ const REWARD_TEXT: Record<string, { title: string; sub: string; seal: string }> 
 
 export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): GameApi {
   // ------------------------------------------------------------ renderer and scene
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  let view = readView();
   const isTouch = matchMedia("(pointer: coarse)").matches;
   const compactTouch = matchMedia("(pointer: coarse) and (max-height: 480px), (pointer: coarse) and (orientation: landscape) and (max-width: 760px)");
   // First run starts on Low: the title screen renders the full Hearthfen
@@ -585,6 +593,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       fireLayer.render(scene, camera);
     }
     else renderer.render(scene, camera);
+    if (atEye && hands && !building) hands.draw(renderer, scene, camera, sun, hemi);
     passCounter.end();
   };
   initKtx2(renderer, quality); // GX-B02: does nothing unless veyrmarch.ff.ktx2 is on
@@ -1197,7 +1206,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function updateTrail(dt: number) {
     const cutting = !!heldMain && isSwing(P.action) && trailOn(P.action, P.at / P.dur, mainWeapon().id !== "wpn_fists");
     const grip = playerActor?.handR ?? playerRig?.sockets.gripR;
-    if (!cutting || !grip) return swingTrail.update(dt);
+    if (atEye || !cutting || !grip) return swingTrail.update(dt);
     grip.updateWorldMatrix(true, false);
     const heavy = P.action === "heavy";
     swingTrail.update(dt, grip.localToWorld(_tb.copy(bladeBase)), grip.localToWorld(_tt.copy(bladeTip)), heavy ? 0xffc890 : 0xfff0dc, heavy ? 0.7 : 0.45);
@@ -1211,6 +1220,29 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let stowSocketGroup: THREE.Group | null = null;
 
   // camera
+  let hands: FirstPerson | null = null;
+  let atEye = false;
+  let stride = 0;
+  let thirdPitch = 0.3, eyePitch = 0.08;
+  let eyeStature = 1.8;
+  function setView(change: Partial<View>) {
+    const next = sanitize({ ...view, ...change });
+    if (next.first !== view.first) {
+      if (next.first) {
+        thirdPitch = camPitch;
+        camPitch = eyePitch;
+      } else {
+        eyePitch = camPitch;
+        camPitch = thirdPitch;
+      }
+      lookT = 0;
+      buildAim = null;
+    }
+    view = next;
+    saveView(view);
+    if (mode === "play") nearestInteract();
+    push();
+  }
   let camYaw = 0;
   let camPitch = 0.3;
   let camDist = 5.6;
@@ -1525,6 +1557,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       return;
     }
     const w = mainWeapon();
+    if (hands && w.family === "bow") prepareArrow(hands);
     const serial = ++heldVisualSerial;
     if (heldMain) heldMain.parent?.remove(heldMain);
     heldMain = null;
@@ -1591,6 +1624,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const pose = playerRig ? { p: playerRig.group.position.clone(), r: playerRig.group.rotation.y, v: playerRig.group.visible } : null;
     if (playerRig) playerRig.group.parent?.remove(playerRig.group);
     wornCode = armourCode(armourLook(equippedDefs()));
+    hands?.dispose();
+    hands = null;
+    eyeStature = lookToHuman(look).height ?? 1.8;
     playerRig = buildRealisticHuman({ ...lookToHuman(look, armourLook(equippedDefs())), keepArmour: true });
     if (pose) {
       playerRig.group.position.copy(pose.p);
@@ -2130,7 +2166,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }) : [],
       station: stationNear,
       hour, night: hour >= 20.5 || hour < 5.5,
-      reward, fade, stats: { time: playTime, deaths, kills }, hurtAt, quality, muted: audio.muted, musicMuted: audio.musicMuted, nowPlaying: nowPlaying(), perfHud: perfHud.on, vol: audio.volume,
+      reward, fade, stats: { time: playTime, deaths, kills }, hurtAt, view, quality, muted: audio.muted, musicMuted: audio.musicMuted, nowPlaying: nowPlaying(), perfHud: perfHud.on, vol: audio.volume,
       combat: combatT > 0, charge: P.holding ? Math.min(1, P.holdT / 0.35) : 0,
       inDungeon: ZONES[P.zone].indoor, zone: P.zone, fps: Math.round(fps), talentFree: talentFree(level, talents), focusFree: focusFree(),
       online: online ? onlineHud() : null,
@@ -3111,6 +3147,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     for (const [zid, zb] of zones)
       for (const n of zb.nodes) {
         interacts.push({
+          height: n.growTree || n.seam ? 2.5 : 0.65, radius: n.seam ? 1.4 : n.growTree ? 0.75 : 0.48,
           x: n.x, z: n.z, r: n.seam ? SEAM_REACH : 2.2, zone: zid,
           label: () => {
             if (n.seam) return seamLabel(n);
@@ -3301,6 +3338,19 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
   }
 
+  function sight(x: number, z: number, height: number, radius: number) {
+    const dx = x - P.x, dz = z - P.z, d = Math.hypot(dx, dz);
+    const eye = P.y + (riding && steed ? steed.seat + 0.76 : eyeStature - 0.13);
+    const score = aimScore(dx, dz, camYaw, camPitch, eye - groundAt(x, z), height, radius);
+    if (!Number.isFinite(score)) return Infinity;
+    // Targets such as trees, ore and doors have their own collider. Stop
+    // the visibility test at the near face, not the centre, of that volume.
+    for (let i = 0.18; i < d - radius; i += 0.12) {
+      if (env.col.hit(P.x + dx * i / d, P.z + dz * i / d, 0)) return Infinity;
+    }
+    return score;
+  }
+
   function nearestInteract() {
     prompt = "";
     promptAct = null;
@@ -3323,7 +3373,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (d > it.r) continue;
       const ang = Math.atan2(x - P.x, z - P.z);
       const front = Math.abs(Math.atan2(Math.sin(ang - P.yaw), Math.cos(ang - P.yaw)));
-      const score = d + front * 0.6;
+      const score = view.first ? sight(x, z, it.height ?? (npc ? 1.94 : 1.6), it.radius ?? (npc ? 0.38 : 0.78)) : d + front * 0.6;
+      if (!Number.isFinite(score)) continue;
       if (it.fallback?.()) {
         if (fallback && score >= fallback.score) continue;
         const label = it.label();
@@ -3341,8 +3392,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       for (const r of online.remotes.values()) {
         if (!r.state.dead || r.state.zone !== P.zone || !r.live(performance.now())) continue;
         const d = Math.hypot(r.state.x - P.x, r.state.z - P.z);
-        if (d > 2.6 || d >= best) continue;
-        best = d;
+        if (d > 2.6) continue;
+        const score = view.first ? sight(r.state.x, r.state.z, 0.75, 0.65) : d;
+        if (score >= best) continue;
+        best = score;
         prompt = "Revive " + r.name;
         promptAct = () => {
           if (P.action !== "none") return;
@@ -3361,8 +3414,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const key = m.key || mobKey.get(m);
       if (!key || !carcasses.ready(key, env.time)) continue;
       const d = Math.hypot(m.x - P.x, m.z - P.z);
-      if (d > 2.4 || d >= best) continue;
-      best = d;
+      if (d > 2.4) continue;
+      const score = view.first ? sight(m.x, m.z, 0.8, 0.68) : d;
+      if (score >= best) continue;
+      best = score;
       prompt = HARVEST[m.species!].verb;
       promptAct = () => {
         if (P.action !== "none" || !m.carcass) return;
@@ -3393,7 +3448,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         const act = BUILD[piece.kind].interaction;
         if (!act) continue;
         const at = piecePoint(piece);
-        const d = Math.hypot(P.x - at.x, P.z - at.z);
+        const d = view.first ? sight(at.x, at.z, 1.45, 0.8) : Math.hypot(P.x - at.x, P.z - at.z);
         if (d >= best) continue;
         best = d;
         prompt = act.label;
@@ -3442,6 +3497,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       homeView?.preview(null, false);
       return;
     }
+    if (atEye) camera.updateMatrixWorld();
     const aim = homeView.aim(camera, buildAim ?? homeNdc, removing);
     const fallback = { x: P.x + Math.sin(camYaw) * 3.1, z: P.z + Math.cos(camYaw) * 3.1 };
     const at = aim && (buildAim || Math.hypot(aim.point.x - P.x, aim.point.z - P.z) <= PLOT.reach) ? aim.point : fallback;
@@ -3998,6 +4054,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     for (const [id, b] of zones) b.root.visible = id === z;
     if (playerRig) zoneRoot(z).add(playerRig.group);
     for (const p of bolts) p.life = 0;
+    for (const a of arrows) a.left = a.stick = 0;
     if (online) {
       online.room.setZone(z);
       if (online.sa) {
@@ -4149,12 +4206,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function findTarget(range = 4.8): { x: number; z: number; r: number; y: number } | null {
     let best: { x: number; z: number; r: number; y: number } | null = null;
     let bs = 1e9;
-    const fx = Math.hypot(P.vx, P.vz) > 0.5 ? Math.atan2(P.vx, P.vz) : P.yaw;
+    const fx = view.first ? camYaw : Math.hypot(P.vx, P.vz) > 0.5 ? Math.atan2(P.vx, P.vz) : P.yaw;
     const consider = (x: number, z: number, r: number, y: number) => {
       const d = Math.hypot(x - P.x, z - P.z);
       if (d > range + r) return;
       const ang = Math.abs(Math.atan2(Math.sin(Math.atan2(x - P.x, z - P.z) - fx), Math.cos(Math.atan2(x - P.x, z - P.z) - fx)));
-      if (ang > 1.9) return;
+      if (ang > (view.first ? Math.atan2(r, d) + 0.065 : 1.9)) return;
       const sc = d + ang * 1.5;
       if (sc < bs) {
         bs = sc;
@@ -4171,6 +4228,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   function softLock(range = 4.8) {
+    if (view.first && !lockPos()) {
+      P.yaw = camYaw;
+      return;
+    }
     const t = lockPos() ?? findTarget(range);
     if (t) P.yaw = Math.atan2(t.x - P.x, t.z - P.z);
   }
@@ -4259,7 +4320,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const by = Math.atan2(t.x - P.x, t.z - P.z);
     const diff = Math.atan2(Math.sin(by - camYaw), Math.cos(by - camYaw));
     camYaw += diff * Math.min(1, rdt * 5);
-    camPitch += (0.3 - camPitch) * Math.min(1, rdt * 2);
+    const aim = view.first ? Math.atan2(P.y + eyeStature - 0.13 - t.y - Math.min(1.6, t.r * 1.65),
+      Math.max(0.4, Math.hypot(t.x - P.x, t.z - P.z))) : 0.3;
+    camPitch += (aim - camPitch) * Math.min(1, rdt * (view.first ? 5 : 2));
     lookT = 0;
   }
 
@@ -4458,13 +4521,31 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
       return onMobHit(m, marked(d, m.kind, heavy), heavy);
     };
-    for (const m of mobs) if (m.alive && m.zone === P.zone) tryHit(m.x, m.z, m.cfg.radius, (d) => foeBlow(m, d), opening(m), m.key || m.kind, m, m.cfg.height);
+    // ARCHERY-02: a bow's shot lands only on the foes its arrow reaches (systems/combat/bow.ts arrowTargets);
+    // every other weapon strikes all it reaches, as before
+    const inLine: { d: number; x: number; z: number; go: () => void }[] = [];
+    const strike = (x: number, z: number, r: number, go: () => void) => {
+      if (!bwDef) return go();
+      const d = Math.hypot(x - P.x, z - P.z);
+      if (d > reach + r) return;
+      const ang = Math.abs(Math.atan2(Math.sin(Math.atan2(x - P.x, z - P.z) - P.yaw), Math.cos(Math.atan2(x - P.x, z - P.z) - P.yaw)));
+      if (ang > arc && d > r + 0.4) return;
+      inLine.push({ d: Math.max(0, d - r), x, z, go });
+    };
+    for (const m of mobs) if (m.alive && m.zone === P.zone) strike(m.x, m.z, m.cfg.radius, () => tryHit(m.x, m.z, m.cfg.radius, (d) => foeBlow(m, d), opening(m), m.key || m.kind, m, m.cfg.height));
     const zb = zoneBoss();
     if (zb) {
-      if (zb.fighting) tryHit(zb.x, zb.z, 1.1, (d) => bossHit(zb, marked(d, "boss_" + zb.def.id, heavy), heavy, false), false, "boss_" + zb.def.id, zb, 1.8);
-      for (const m of zb.adds) if (m.alive) tryHit(m.x, m.z, m.cfg.radius, (d) => foeBlow(m, d), opening(m), m.key || m.kind, m, m.cfg.height);
+      if (zb.fighting) strike(zb.x, zb.z, 1.1, () => tryHit(zb.x, zb.z, 1.1, (d) => bossHit(zb, marked(d, "boss_" + zb.def.id, heavy), heavy, false), false, "boss_" + zb.def.id, zb, 1.8));
+      for (const m of zb.adds) if (m.alive) strike(m.x, m.z, m.cfg.radius, () => tryHit(m.x, m.z, m.cfg.radius, (d) => foeBlow(m, d), opening(m), m.key || m.kind, m, m.cfg.height));
     }
-    flashes.arc(ax, P.y + 1.15, az, P.yaw, reach * 0.8, P.action === "light3" || heavy, w.id === "wpn_cookie_blade" ? 0xffb0a0 : 0xffe6b8, P.action === "light2");
+    if (bwDef) {
+      const struck = arrowTargets(inLine, swingSlot);
+      for (const t of struck) t.go();
+      const last = struck[struck.length - 1];
+      looseArrow(last ? Math.hypot(last.x - P.x, last.z - P.z) : reach);
+    }
+    // a bow shows its arrow in flight (looseArrow), not a blade's swing
+    if (!atEye && !bwDef) flashes.arc(ax, P.y + 1.15, az, P.yaw, reach * 0.8, P.action === "light3" || heavy, w.id === "wpn_cookie_blade" ? 0xffb0a0 : 0xffe6b8, P.action === "light2");
     if (hits) {
       if (rush) tech.spendRush();
       // (assigned inside tryHit, which the compiler cannot see through)
@@ -4642,6 +4723,55 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (tech.cast(playTime)) floater("Kindled", P.x, P.y + 2.6, P.z, "fire");
   }
 
+  // ARCHERY-02: the arrow a bow looses (Quaternius arrow from the asset library, tip at the origin along +Z).
+  // Purely what you see: the shot's damage has already landed in resolveSwing.
+  const arrows: { mesh: THREE.Object3D; dx: number; dz: number; left: number; stick: number }[] = [];
+  let arrowTpl: Promise<THREE.Object3D> | null = null;
+  function arrowTemplate() {
+    return arrowTpl ??= loadModel(weapons01Url("shared_weapon_arrow_plain.glb")).then((g) => g.scene);
+  }
+  function prepareArrow(owner: FirstPerson) {
+    void arrowTemplate().then(t => { if (hands === owner) owner.nockArrow(t); }, () => {});
+  }
+  function looseArrow(dist: number) {
+    const fx = Math.sin(P.yaw);
+    const fz = Math.cos(P.yaw);
+    const x = P.x + fx * 0.6;
+    const y = P.y + 1.35;
+    const z = P.z + fz * 0.6;
+    const yaw = P.yaw;
+    const zone = P.zone;
+    void arrowTemplate().then((tpl) => {
+      if (P.zone !== zone) return;
+      let a = arrows.find((e) => e.left <= 0 && e.stick <= 0);
+      if (!a) {
+        const mesh = tag(tpl.clone(true), "fx");
+        scene.add(mesh);
+        a = { mesh, dx: 0, dz: 0, left: 0, stick: 0 };
+        arrows.push(a);
+      }
+      a.mesh.position.set(x, y, z);
+      a.mesh.rotation.set(0, yaw, 0);
+      a.mesh.visible = true;
+      a.dx = Math.sin(yaw);
+      a.dz = Math.cos(yaw);
+      a.left = arrowFlight(Math.max(0, dist - 0.6));
+      a.stick = 0.35;
+    }, () => {});
+  }
+
+  function updateArrows(dt: number) {
+    for (const a of arrows) {
+      if (a.left > 0) {
+        const t = Math.min(dt, a.left);
+        a.left -= t;
+        a.mesh.position.x += a.dx * ARROW_SPEED * t;
+        a.mesh.position.z += a.dz * ARROW_SPEED * t;
+      } else if (a.stick > 0) a.stick -= dt;
+      a.mesh.visible = a.left > 0 || a.stick > 0;
+    }
+  }
+
   function updateBolts(dt: number) {
     while (boltMeshes.length < bolts.length) {
       const m = tag(new THREE.Mesh(boltGeo, boltMat), "fx");
@@ -4788,6 +4918,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         if (mainWeapon().id === "wpn_finlay_longsword" || tm.riposte > 0) riposte = 3;
         if (ff("riposte")) ripUntil = openRiposte(playTime);
         audio.parry();
+        if (atEye) hands?.deflect();
         codex.parries++;
         if (realmMarks) realmMarks.parries++;
         markNote("parry");
@@ -5387,6 +5518,47 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   function updateCamera(dt: number, rdt: number) {
     if (!world) return;
+    // Keep portraits, the death scene and boss introductions on their original camera.
+    const inWorld = mode !== "title" && mode !== "select" && mode !== "create" && mode !== "loading";
+    const first = view.first && inWorld && !P.dead && !(introCam > 0 && introBoss && mode === "play");
+    const returning = atEye && !first;
+    if (returning) hands?.lower();
+    atEye = first;
+    if (playerRig && (first || returning)) playerRig.group.visible = !first;
+    const near = first ? 0.045 : 0.15;
+    const goal = first ? view.fov : camera.aspect < 1 ? 70 : 60;
+    if (camera.near !== near || camera.fov !== goal) {
+      camera.near = near;
+      camera.fov = !inWorld || reducedMotion.matches || FREEZE || Math.abs(camera.fov - goal) < 0.1
+        ? goal : THREE.MathUtils.lerp(camera.fov, goal, 1 - Math.exp(-rdt * 23));
+      camera.updateProjectionMatrix();
+    }
+    if (first) {
+      updateLock(rdt);
+      revealT = 0;
+      const motion = reducedMotion.matches || FREEZE ? 0 : view.bob / 100;
+      stride += (Math.min(1, P.speed / SPEEDS.walk) - stride) * (1 - Math.exp(-rdt * 10));
+      const bob = motion * stride * Math.sin(P.phase * 2) * (P.sprint ? 0.045 : 0.026);
+      const ceiling = ZONES[P.zone].indoor ? zones.get(P.zone)?.ceiling?.(P.x, P.z) ??
+        (P.zone === "castle" && P.z > DUN.galleryZ1 + 6 ? Infinity : 6.6) : Infinity;
+      // Stay on the resolved player centre, never advance the lens through
+      // a wall or interpolate across a corner. Clamp separately for stairs.
+      const y = eyeHeight(P.y, groundAt(P.x, P.z), ceiling, eyeStature, riding && steed ? steed.seat : null, bob);
+      camera.position.set(P.x, y, P.z);
+      const jolt = reducedMotion.matches ? 0 : Math.min(0.025, shake * 0.08);
+      shake = Math.max(0, shake - rdt * 1.6);
+      camera.rotation.set(-camPitch + jolt, Math.PI + camYaw, 0, "YXZ");
+      if (!building) {
+        if (!hands) {
+          hands = new FirstPerson(lookToHuman(look, armourLook(equippedDefs())));
+          if (mainWeapon().family === "bow") prepareArrow(hands);
+        }
+        const weapon = mainWeapon();
+        hands.equip(heldMain, heldOff, weapon.family === "bow");
+        hands.pose(P, weapon.family, rdt, camYaw, camera.aspect, stride, reducedMotion.matches, miningSwing);
+      }
+      return;
+    }
     if (mode === "title") {
       const t = performance.now() / 1000;
       const a = t * 0.04 + 2.2;
@@ -5472,7 +5644,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (y < g) y = g;
     if (P.zone === "castle" && !(P.z > DUN.galleryZ1 + 6)) y = Math.min(y, 6.6);
     else if (ZONES[P.zone].indoor && P.zone !== "castle") y = Math.min(y, zones.get(P.zone)?.ceiling?.(P.x, P.z) ?? 6.6);
-    const k = 1 - Math.exp(-rdt * 10);
+    const k = returning ? 1 : 1 - Math.exp(-rdt * 10);
     camPos.x += (x - camPos.x) * k;
     camPos.y += (y - camPos.y) * k;
     camPos.z += (z - camPos.z) * k;
@@ -6025,7 +6197,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     P.speed = sp;
     const lk = lockPos();
     const strafe = !riding && !!lk && !P.sprint && (P.action === "none" || P.action === "charge" || P.action === "cast");
-    if (strafe || (sp > 0.3 && (P.action === "none" || P.action === "charge" || P.action === "cast"))) {
+    // Keep the same direction through a committed strike. Moving sideways or
+    // backing away in first person should never turn a guard away from the foe.
+    if (view.first && !riding && !strafe && (P.action === "none" || P.action === "charge")) P.yaw = camYaw;
+    else if (strafe || (sp > 0.3 && (P.action === "none" || P.action === "charge" || P.action === "cast"))) {
       const want = strafe ? Math.atan2(lk!.x - P.x, lk!.z - P.z) : Math.atan2(P.vx, P.vz);
       const diff = Math.atan2(Math.sin(want - P.yaw), Math.cos(want - P.yaw));
       P.yaw += Math.sign(diff) * Math.min(Math.abs(diff), dt * (riding ? STEED_TURN : 12));
@@ -6544,6 +6719,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         nanCheck("mobs");
         tendCarcasses();
         updateBolts(dt);
+        updateArrows(dt);
         updateHazards(dt);
         if (bossLine && performance.now() - bossLine.at > 4200) bossLine = null;
         updateLockRing();
@@ -6589,7 +6765,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       // AUDIO-02: ears at the player's head, facing where the camera looks. The camera trails 5.6-12 m behind,
       // so hearing from it made a remote player at your side sound several metres away. Menus keep the camera.
       camera.getWorldDirection(camFwd);
-      if (mode === "title" || mode === "select" || mode === "create") audio.setListener(camera.position, camFwd);
+      if (atEye || mode === "title" || mode === "select" || mode === "create") audio.setListener(camera.position, camFwd);
       else audio.setListener(earPos.set(P.x, P.y + 1.6, P.z), camFwd);
       audio.tick({
         day: (hour > 6 && hour < 20) ? 1 : 0,
@@ -6657,7 +6833,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       renderer.setSize(w, h, false);
       post.setSize(w, h, pr);
       camera.aspect = w / h;
-      camera.fov = w < h ? 70 : 60;
+      camera.fov = atEye ? view.fov : w < h ? 70 : 60;
       camera.updateProjectionMatrix();
     }
   }
@@ -6674,6 +6850,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
     if (chestKey) {
       if (e.code === "Escape") build("closeChest");
+      return;
+    }
+    if (mode === "play" && matches("perspective", e.code)) {
+      setView({ first: !view.first });
       return;
     }
     if (matches("build", e.code) && mode === "play") { build("toggle"); return; }
@@ -6751,10 +6931,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     stickX = stickY = 0;
     P.blocking = false;
     P.holding = false;
+    if (P.action === "charge") P.action = "none";
   };
   const onVis = () => {
     if (!document.hidden) online?.room.resume();
     if (document.hidden) {
+      onBlur();
       if (mode === "play") {
         mode = "pause";
         push();
@@ -6852,6 +7034,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         if (mode === "talk") return advanceTalk();
         if (mode === "dead") return wake();
         if (mode !== "play" || P.dead) return;
+        if (view.first) nearestInteract();
         if (riding && promptAct) dismount();
         if (promptAct) promptAct();
         push();
@@ -8011,8 +8194,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     padFlick = flick;
     if (rx || ry) {
       if (building) buildAim = null;
-      camYaw -= rx * 2.6 * rdt;
-      camPitch = THREE.MathUtils.clamp(camPitch + ry * 1.5 * rdt, -0.15, 1.05);
+      const scale = view.first ? view.sensitivity / 100 : 1;
+      camYaw -= rx * 2.6 * rdt * scale;
+      camPitch = pitchLimit(camPitch + ry * 1.5 * rdt * scale, view.first);
       lookT = 0;
     }
     let any = !!(padX || padY || rx || ry);
@@ -8324,7 +8508,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     mode = "play";
     lookT = 10;
     camYaw = P.yaw;
-    camPitch = 0.3;
+    thirdPitch = 0.3;
+    camPitch = view.first ? eyePitch : thirdPitch;
     snapCam();
     for (const b of bosses.values()) {
       b.setPuppet(false);
@@ -8362,6 +8547,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     dispose() {
       disposed = true;
       cancelAnimationFrame(raf);
+      hands?.dispose();
       perfHud.dispose();
       steed?.dispose();
       companion.dispose();
@@ -8432,6 +8618,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       titleCam();
       push();
     },
+    cancelMouse(attack, block) {
+      if (attack) {
+        P.holding = false;
+        if (P.action === "charge") P.action = "none";
+      }
+      if (block) P.blocking = false;
+    },
     setStick(x, y) {
       stickX = x;
       stickY = y;
@@ -8441,8 +8634,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       for (const c of codes) keys.add(c);
     },
     look(dx, dy) {
-      camYaw -= dx * 0.0065;
-      camPitch = THREE.MathUtils.clamp(camPitch + dy * 0.004, -0.15, 1.05);
+      if (mode !== "play" || chestKey) return;
+      const scale = view.first ? view.sensitivity / 100 : 1;
+      camYaw -= dx * (view.first ? 0.0045 : 0.0065) * scale;
+      camPitch = pitchLimit(camPitch + dy * 0.004 * scale, view.first);
       lookT = 0;
     },
     press,
@@ -8560,6 +8755,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       push();
     },
     perfLog: (seconds) => void perfHud.log(seconds),
+    setView,
     setQuality(q) {
       quality = q;
       shadowCache.invalidate();
@@ -8773,7 +8969,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           push();
         }
       }).catch(() => {});
-      if (!realm.solo) void realm.backend.rpc<boolean>("vm_act1_missions", {}).then((available) => {
+      // The hosted migration adds this capability probe. A local realm can
+      // only answer functions in REALM_API. Keep its existing false default
+      // when the probe is absent, without sending an unsupported request.
+      const canProbeMissions = realm.backend.kind === "supabase" ||
+        (realm.backend.kind === "local" && REALM_API.includes("vm_act1_missions"));
+      if (canProbeMissions) void realm.backend.rpc<boolean>("vm_act1_missions", {}).then((available) => {
         if (online === session && available === true) {
           session.act1Missions = true;
           push();
@@ -8824,6 +9025,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     /** the sky as drawn now: each part 0..1, its one-word label, and how many drops are on screen */
     weather: () => ({ mode: requestedWeather, label: wxLabel, hour, sky: env.sky, ...wx, drawn: weather.drawn(), wind: shared.wind.value, windK: wx.wind }),
     combatLog: () => combatLog.slice(),
+    /** ARCHERY-02: arrows now in the air or stuck where they struck */
+    arrows: () => arrows.filter((a) => a.mesh.visible).map((a) => ({ x: a.mesh.position.x, z: a.mesh.position.z, flying: a.left > 0 })),
     fixed: () => ({ fixed: FIXED, hold: HOLD, simMs }),
     /** with ?fixed=1&hold=1: run exactly n simulation frames, then stand still again */
     step: (n: number) => new Promise<void>((res) => (HOLD ? ((stepLeft = Math.max(1, Math.floor(n))), (stepDone = res)) : res())),
@@ -8910,6 +9113,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     graves: () => GRAVES.map((g) => ({ id: g.id, name: g.name, laid: laid(codex.nd, g.id), carried: carried === g.id, at: findMeshes.get(g.id) ? { x: findMeshes.get(g.id)!.x, z: findMeshes.get(g.id)!.z } : null })),
     finds: () => FINDS.map((f) => ({ id: f.id, zone: f.zone, kind: f.kind, got: found(f.id), at: findMeshes.get(f.id) ? { x: findMeshes.get(f.id)!.x, z: findMeshes.get(f.id)!.z } : null })),
     setLevel: (n: number) => applyProgress({ xp: LEVEL_XP[n - 1] ?? 0, level: n }),
+    perspective: () => ({ ...view, atEye, pitch: camPitch, eye: camera.position.toArray(), fovNow: camera.fov,
+      visible: playerRig?.group.visible, prompt, weapon: mainWeapon().id }),
     lock: () => ({ at: lockPos(), camYaw, yaw: P.yaw }),
     press: (p: Press) => press(p),
     lockList: () => lockCandidates().length,

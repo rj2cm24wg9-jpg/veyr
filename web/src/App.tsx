@@ -689,6 +689,7 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
   const hasParty = !!hud.online && !hud.online.solo;
   const ref = useMedia(REF_LAYOUT);
   const tracker = hud.objective ? <QuestTracker title={hud.objective} sub={hud.objectiveSub} /> : null;
+  const xp = xpLabel(hud.xp, hud.xpLo, hud.xpHi);
   return (
     <>
       <div className={`vm-vignette ${hurt ? "hurt" : ""} ${low ? "low" : ""}`} />
@@ -708,12 +709,12 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
           <Bar v={hud.stam} max={hud.maxStam} kind="stam" label="ST" aria="Stamina" />
           <Bar v={hud.hunger} max={HUNGER_MAX} kind={`food ${hud.hungerState}`} label="FD" aria={`Hunger: ${HUNGER_LABEL[hud.hungerState]}`} />
           {hud.ember && <Bar v={hud.mana} max={hud.maxMana} kind="mana" label="EM" aria="Ember" />}
-          <div className="vm-xp-row" role="img" title={xpLabel(hud.xp, hud.xpLo, hud.xpHi).title} aria-label={xpLabel(hud.xp, hud.xpLo, hud.xpHi).title}>
+          <div className="vm-xp-row" role="img" title={xp.title} aria-label={xp.title}>
             <span>XP</span>
             <div className="vm-xp">
               <i style={{ width: `${hud.xpHi > hud.xpLo ? Math.min(100, ((hud.xp - hud.xpLo) / (hud.xpHi - hud.xpLo)) * 100) : 100}%` }} />
             </div>
-            <span className="vm-xp-num">{xpLabel(hud.xp, hud.xpLo, hud.xpHi).num}</span>
+            <span className="vm-xp-num">{xp.num}</span>
           </div>
           <div className="vm-weapon">
             <ItemIcon id={hud.weaponId} size={22} />

@@ -19,3 +19,13 @@ test("hud xp row uses xpLabel", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.match(src, /xpLabel\(hud\.xp, hud\.xpLo, hud\.xpHi\)/);
 });
+
+// The HUD XP row called xpLabel three times for one render (title,
+// aria-label, num); compute it once so the three can't drift apart.
+test("hud xp row computes xpLabel once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("const xp = xpLabel(hud.xp, hud.xpLo, hud.xpHi);"), "xp label not computed once");
+  assert.ok(src.includes('title={xp.title} aria-label={xp.title}'), "xp row title/label not from the single compute");
+  assert.ok(src.includes('<span className="vm-xp-num">{xp.num}</span>'), "xp row num not from the single compute");
+  assert.equal(src.match(/xpLabel\(hud\.xp, hud\.xpLo, hud\.xpHi\)/g)?.length, 2, "xpLabel still called per-attribute (const + bag stats only)");
+});

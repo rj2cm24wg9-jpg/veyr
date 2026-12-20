@@ -91,3 +91,119 @@ test("E03 main | Waste gather nodes grant grave iron one tier before the seam", 
     assert.equal(seamDamage("graveiron", node.tier), 0);
   }
 });
+
+// Everything below is a proposal fixture, separate from live terrain and balance.
+const hardness = { soil: 0, sand: 0, clay: 2, stone: 2, gravel: 0, rock: 3 };
+type Surface = keyof typeof hardness;
+function canDig(tool: string, surface: Surface) {
+  return (tool === "hands" || power(tool) > 0) && power(tool) >= hardness[surface];
+}
+
+test("E03 proposal | hands, all picks and wrong tools across six surfaces and both ore exposures", () => {
+  for (const tool of ["hands", ...Object.keys(PLAY_ITEMS)]) {
+    const tier = power(tool);
+    const allowed = tier >= 3 ? ["soil", "sand", "clay", "stone", "gravel", "rock"]
+      : tier === 2 ? ["soil", "sand", "clay", "stone", "gravel"]
+      : tool === "hands" ? ["soil", "sand", "gravel"] : [];
+    const surfaces = Object.keys(hardness) as Surface[];
+    assert.deepEqual(surfaces.filter(s => canDig(tool, s)), allowed, tool);
+    for (const ore of ores) {
+      // Hidden seam needs a separate host removal. Exposed seam bypasses host only.
+      const exposed = seamDamage(ore, tier) > 0;
+      const hidden = canDig(tool, "rock") && exposed;
+      assert.equal(exposed, tier >= gates[ore]);
+      assert.equal(hidden, tier >= Math.max(3, gates[ore]));
+    }
+  }
+});
+
+test("E03 proposal | a finite craft path pays every input before unlocking deeper deposits", () => {
+  const bag = new Map<string, number>();
+  function add(id: string, n: number) {
+    assert.ok(PLAY_ITEMS[id] && Number.isSafeInteger(n) && n > 0);
+    bag.set(id, (bag.get(id) ?? 0) + n);
+  }
+  function spend(id: string, n: number) {
+    const balance = bag.get(id) ?? 0;
+    assert.ok(n > 0 && balance >= n, id);
+    bag.set(id, balance - n);
+  }
+  function craft(id: string) {
+    const r = recipes.find(r => r.id === id);
+    assert.ok(r);
+    for (const i of r.inputs) spend(i.id, i.n);
+    add(r.out, "n" in r ? r.n ?? 1 : 1);
+  }
+  function mine(ore: Ore, tool: string, deposits: number) {
+    assert.ok(bag.get(tool));
+    const bundle = seamDrops(ore, power(tool));
+    assert.ok(bundle.length, ore);
+    for (const [id, n] of bundle) add(id, n * deposits);
+  }
+  for (const n of NODE_DEFS.filter(n => n.zone === "over" && !n.tier && !n.seal)) add(n.item, n.max);
+  craft("recipe_stone_pick");
+  mine("copper", "wpn_stone_pick", 2); // must be exposed before rock unlocks
+  craft("recipe_copper_pick");
+  mine("coal", "wpn_copper_pick", 5);
+  // Proposed limited bootstrap deposits, separate from ordinary seam gates.
+  function starter(tool: string, tier: number, ore: Ore, units: number) {
+    assert.ok(bag.get(tool) && power(tool) >= tier && tier < gates[ore]);
+    add(ORES[ore].item, units);
+  }
+  starter("wpn_copper_pick", 3, "iron", 3);
+  craft("recipe_iron_pick");
+  mine("iron", "wpn_iron_pick", 4);
+  for (let i = 0; i < 5; i++) craft("recipe_steel");
+  craft("recipe_home_plank");
+  craft("recipe_home_plank");
+  craft("recipe_home_steel_pick");
+  starter("wpn_home_steel_pick", 5, "blackiron", 4);
+  craft("recipe_home_blackiron_pick");
+  mine("blackiron", "wpn_home_blackiron_pick", 2);
+  // Test-only T7 upgrade cost. No item registration or boss reward assumed.
+  spend("wpn_home_blackiron_pick", 1);
+  spend("mat_black_iron", 4);
+  spend("mat_plank", 2);
+  for (const ore of ores) assert.ok(seamDamage(ore, 7) > 0);
+});
+
+test("E03 proposal | full pack refuses the whole bundle including incidental stone", () => {
+  function finish(ore: Ore, tier: number, capacity: number) {
+    const drops = seamDrops(ore, tier);
+    if (!drops.length || drops.reduce((sum, [, n]) => sum + n, 0) > capacity)
+      return { left: 1, drops: [], spent: 0 };
+    return { left: 0, drops, spent: 1 };
+  }
+  for (const ore of ores) {
+    const { tier, yield: n } = ORES[ore];
+    const needed = n + Number(ore !== "stone");
+    const refused = { left: 1, drops: [], spent: 0 };
+    assert.deepEqual(finish(ore, tier - 1, needed), refused);
+    assert.deepEqual(finish(ore, tier, 0), refused);
+    assert.deepEqual(finish(ore, tier, needed - 1), refused);
+    assert.deepEqual(finish(ore, tier, needed), { left: 0, drops: seamDrops(ore, tier), spent: 1 });
+  }
+});
+
+test("E03 proposal | renewal changes only depleted ore in eligible natural hosts", () => {
+  const delay = { common: 150, rare: 900 };
+  type Cell = { solid: boolean; dug: boolean; placed: boolean; base: boolean; protected: boolean; depleted: boolean };
+  function renew(cell: Cell, rarity: keyof typeof delay, elapsed: number) {
+    if (!cell.solid || cell.dug || cell.placed || cell.base || cell.protected || !cell.depleted || elapsed < delay[rarity])
+      return cell;
+    return { ...cell, depleted: false };
+  }
+  assert.ok(delay.rare > delay.common);
+  for (const rarity of ["common", "rare"] as const) {
+    for (let mask = 0; mask < 64; mask++) {
+      const cell = Object.freeze({ solid: !(mask & 1), dug: !!(mask & 2), placed: !!(mask & 4),
+        base: !!(mask & 8), protected: !!(mask & 16), depleted: !(mask & 32) });
+      assert.equal(renew(cell, rarity, delay[rarity] - 1), cell);
+      for (const elapsed of [delay[rarity], 1e9]) {
+        const next = renew(cell, rarity, elapsed);
+        assert.deepEqual(next, mask === 0 ? { ...cell, depleted: false } : cell);
+        assert.equal(renew(next, rarity, elapsed), next);
+      }
+    }
+  }
+});

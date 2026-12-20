@@ -1047,3 +1047,105 @@ describe("armour defence ladder by slot", () => {
     assert.ok(total("bk") > total("hound"), `bk total ${total("bk")} does not beat hound ${total("hound")}`);
   });
 });
+
+// ---------------------------------------------------------------------------
+// 21. Material stacks/values and recipe economics
+// ---------------------------------------------------------------------------
+
+describe("material stacks and values", () => {
+  const mats = Object.values(PLAY_ITEMS).filter((d) => d.kind === "mat");
+
+  it("stack size follows the family: bulk 99, gems 50, boss drops 5", () => {
+    for (const def of mats) {
+      if (def.id.startsWith("gem_")) {
+        assert.equal(def.stack, 50, `gem "${def.id}" stacks ${def.stack}`);
+      } else if (def.rarity === "unique") {
+        // Named boss drops are kept scarce so a stack means something.
+        assert.equal(def.stack, 5, `unique mat "${def.id}" stacks ${def.stack}`);
+      } else if (def.id === "mat_ruined_banner") {
+        assert.equal(def.stack, 10, `ruined banner stacks ${def.stack}`);
+      } else {
+        assert.equal(def.stack, 99, `mat "${def.id}" stacks ${def.stack}`);
+      }
+      assert.ok(
+        def.id.startsWith("mat_") || def.id.startsWith("herb_") || def.id.startsWith("gem_"),
+        `mat "${def.id}" has no mat/herb/gem prefix`,
+      );
+    }
+  });
+
+  it("gems rise in tier and value together; refined bars beat their ore", () => {
+    const gems = mats.filter((d) => d.id.startsWith("gem_")).sort((a, b) => a.tier - b.tier);
+    assert.ok(gems.length >= 3, "fewer than three gems exist");
+    for (let i = 1; i < gems.length; i++) {
+      assert.ok(gems[i].tier > gems[i - 1].tier, `gem "${gems[i].id}" tier does not rise`);
+      assert.ok(gems[i].value > gems[i - 1].value, `gem "${gems[i].id}" value does not rise with tier`);
+    }
+    // Smelting must add value, or the furnace loop pays to lose crowns.
+    const pairs: [string, string][] = [
+      ["mat_bronze_bar", "mat_copper"],
+      ["mat_silver_bar", "mat_silver"],
+      ["mat_gold_bar", "mat_gold"],
+      ["mat_steel", "mat_iron"],
+    ];
+    for (const [bar, ore] of pairs) {
+      assert.ok(
+        PLAY_ITEMS[bar].value > PLAY_ITEMS[ore].value,
+        `"${bar}" (${PLAY_ITEMS[bar].value}) is worth no more than "${ore}" (${PLAY_ITEMS[ore].value})`,
+      );
+    }
+  });
+
+  it("no common material sits above tier 5, and unique mats are the dearest of their tier", () => {
+    for (const def of mats) {
+      if (def.rarity === "common") {
+        assert.ok(def.tier <= 5, `common mat "${def.id}" is tier ${def.tier}`);
+      }
+      if (def.rarity === "unique") {
+        const tierMates = mats.filter((d) => d.tier === def.tier && d.id !== def.id);
+        assert.ok(
+          tierMates.every((d) => def.value > d.value),
+          `unique mat "${def.id}" (${def.value}) is not the dearest tier-${def.tier} mat`,
+        );
+      }
+    }
+  });
+});
+
+describe("recipe economics", () => {
+  const all = [...RECIPES, ...BASE_RECIPES];
+
+  it("crafting never consumes a soulbound item, and only three named axes come out soulbound", () => {
+    const soulboundOut: string[] = [];
+    for (const r of all) {
+      for (const inp of r.inputs) {
+        assert.equal(PLAY_ITEMS[inp.id].soulbound, false, `recipe "${r.id}" consumes soulbound "${inp.id}"`);
+      }
+      if (PLAY_ITEMS[r.out].soulbound) soulboundOut.push(r.out);
+      // Coins, keys and passive trinkets are found or earned, never made.
+      assert.ok(
+        ["weapon", "armour", "consumable", "mat"].includes(PLAY_ITEMS[r.out].kind),
+        `recipe "${r.id}" crafts a ${PLAY_ITEMS[r.out].kind}`,
+      );
+    }
+    assert.deepEqual(soulboundOut.sort(), ["wpn_crownbreaker_axe", "wpn_fangbreaker", "wpn_heartwood_axe"]);
+  });
+
+  it("output value stays within a sane band of input value (anti-typo)", () => {
+    // Values are vendor prices, so crafting can profit (ash staff x8) or
+    // run at a loss for homestead gear (bronze hands x0.33); outside
+    // 0.25x-8x is an extra-zero typo, not a balance choice. Soulbound
+    // outputs are worth 0 by design and are pinned in the test above.
+    for (const r of all) {
+      const inputValue = r.inputs.reduce((s, i) => s + PLAY_ITEMS[i.id].value * i.n, 0);
+      assert.ok(inputValue > 0, `recipe "${r.id}" inputs are worth nothing`);
+      const out = PLAY_ITEMS[r.out];
+      if (out.soulbound) continue;
+      const ratio = (out.value * (r.n ?? 1)) / inputValue;
+      assert.ok(
+        ratio >= 0.25 && ratio <= 8,
+        `recipe "${r.id}" value ratio x${ratio.toFixed(2)} (out ${out.value * (r.n ?? 1)}, in ${inputValue})`,
+      );
+    }
+  });
+});

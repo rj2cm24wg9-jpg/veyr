@@ -16,6 +16,7 @@ for (const dir of ["sfx", "amb", "music"]) {
   const remaining = files.filter(built);
   console.log(`${dir}: ${files.length - remaining.length} excluded; ${remaining.length} remaining`);
   for (const file of remaining.sort()) console.log(`  ${file}`);
+  if (dir !== "music") assert.deepEqual(remaining, [], `Uncleared ${dir} left in the production build`);
 }
 
 for (const file of withheldAudioFiles) assert.ok(!built(file), `Unexpected build delivery: ${file}`);

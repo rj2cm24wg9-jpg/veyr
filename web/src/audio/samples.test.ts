@@ -42,7 +42,7 @@ test("retired takes are registered originals and their playable replacements are
   const lock = JSON.parse(readFileSync(join(root, "tools/audio02/elevenlabs-replacement.lock.json"), "utf8"));
   const rows = new Map(register.map((row) => [row.slice(0, row.indexOf(",")), row]));
   const excluded = new Set(withheldAudioFiles);
-  assert.equal(excluded.size, 58);
+  assert.equal(excluded.size, 114);
   const active = new Set<string>();
   const credited = (stem: string) => {
     assert.ok(credits.includes(`\`${stem.slice(1)}\``), stem);
@@ -76,6 +76,11 @@ test("retired takes are registered originals and their playable replacements are
   for (const path of excluded) {
     assert.match(rows.get(path.slice(1)) ?? "", /ElevenLabs/, path);
     assert.equal(active.has(path.replace(/\.(?:opus|m4a)$/, "")), false, path);
+  }
+  for (const [path, row] of rows) {
+    if (/^audio\/(sfx|amb)\//.test(path) && /,ElevenLabs Terms of Service/.test(row)) {
+      assert.ok(excluded.has(`/${path}`), `${path} is not excluded from delivery`);
+    }
   }
 });
 

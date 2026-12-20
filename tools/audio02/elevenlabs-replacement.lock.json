@@ -350,5 +350,285 @@
         "loudest50MsDbfs": -14.35
       }
     }
+  },
+  "audio/sfx/cc0_hurt_1": {
+    "publisher": "https://opengameart.org/content/5-hit-sounds-dying", "attachment": "https://opengameart.org/sites/default/files/5Hit_Sounds.zip",
+    "author": "TinyWorlds", "licence": "CC0-1.0", "licenceCheckedOn": "2026-12-20", "driveStatus": "not verified",
+    "sourceFile": "mp3/hit4.mp3", "sourceSha256": "13e7b54241ef4e83c3597a687fa546d90b3a6878d698d882e7931f47df85e0c2",
+    "sourceWindowStartAndLengthSeconds": [0,null], "trimInWindowSeconds": [0.03,0.41], "gainDb": 8.05,
+    "encodings": {
+      "opus": { "bytes": 6886, "sha256": "900fb182c1c8a23eda6d4a9a6cd30375c35ab52b22ceee95232047e1391b58b1", "loudest50MsDbfs": -11.94 },
+      "m4a": { "bytes": 8705, "sha256": "fd18c0a8762c82ec76ddbe94c4340c8cf53de1103f977b01cc38bb9ac576df6a", "loudest50MsDbfs": -11.99 }
+    }
+  },
+  "audio/sfx/cc0_hurt_2": {
+    "publisher": "https://opengameart.org/content/5-hit-sounds-dying", "attachment": "https://opengameart.org/sites/default/files/5Hit_Sounds.zip",
+    "author": "TinyWorlds", "licence": "CC0-1.0", "licenceCheckedOn": "2026-12-20", "driveStatus": "not verified",
+    "sourceFile": "mp3/hit5.mp3", "sourceSha256": "f89f103513a3e741d140e99935127f9046def408ce79ea6f010d65ce04145ab8",
+    "sourceWindowStartAndLengthSeconds": [0,null], "trimInWindowSeconds": [0.03,0.45], "gainDb": 3.59,
+    "encodings": {
+      "opus": { "bytes": 7354, "sha256": "c071bf0cc958856978a2dd362f9b42925fa67a8dbb43fae3f0daba77b241f3f3", "loudest50MsDbfs": -12.27 },
+      "m4a": { "bytes": 9538, "sha256": "a1286d1033064acc25cabf87da7de1c49255eec6949e2a74abede3177358b60a", "loudest50MsDbfs": -12.26 }
+    }
+  },
+  "audio/sfx/cc0_parry_1": {
+    "publisher": "https://opengameart.org/content/100-cc0-metal-and-wood-sfx", "attachment": "https://opengameart.org/sites/default/files/100-CC0-wood-metal-SFX.zip",
+    "author": "rubberduck", "licence": "CC0-1.0", "licenceCheckedOn": "2026-12-20", "driveStatus": "not verified",
+    "sourceFile": "metal_hit_01.ogg", "sourceSha256": "f5fd185fce454947c1d91ce6757e219c4d7c6c139d4aa9d419cd7a79c7f6df3b",
+    "sourceWindowStartAndLengthSeconds": [0,null], "trimInWindowSeconds": [0,0.12], "gainDb": -5.03,
+    "encodings": {
+      "opus": { "bytes": 3034, "sha256": "746c5e0e854590acda56372a7656a5a26624fe1e88ca0eb7c519552cda30eb60", "loudest50MsDbfs": -15.37 },
+      "m4a": { "bytes": 4214, "sha256": "ceb2c7360ddb07f79cfbe726d4fe79ea498c0fddaa227a06b77255a741e574d5", "loudest50MsDbfs": -15.4 }
+    }
+  },
+  "audio/sfx/cc0_parry_2": {
+    "publisher": "https://opengameart.org/content/100-cc0-metal-and-wood-sfx", "attachment": "https://opengameart.org/sites/default/files/100-CC0-wood-metal-SFX.zip",
+    "author": "rubberduck", "licence": "CC0-1.0", "licenceCheckedOn": "2026-12-20", "driveStatus": "not verified",
+    "sourceFile": "metal_hit_02.ogg", "sourceSha256": "9074c0828727bd00834cabcaaf5b8cbff2cfad7b45676b95d86c0919e444f8b1",
+    "sourceWindowStartAndLengthSeconds": [0,null], "trimInWindowSeconds": [0,0.2], "gainDb": -5.08,
+    "encodings": {
+      "opus": { "bytes": 4085, "sha256": "968af6830463bff43239ec5da0bde5748a897947b56f412089bd732fe8338636", "loudest50MsDbfs": -17.87 },
+      "m4a": { "bytes": 5097, "sha256": "877918ca7e7a4b0c4823f70d0ab68c1428ce86d9d6ff402bc18becd2f40d9e46", "loudest50MsDbfs": -17.94 }
+    }
+  },
+  "audio/sfx/cc0_crit_1": {
+    "publisher": "https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx", "attachment": "https://opengameart.org/sites/default/files/sfx_breaking_and_falling.zip",
+    "author": "rubberduck", "licence": "CC0-1.0", "licenceCheckedOn": "2026-12-20", "driveStatus": "not verified",
+    "sourceFile": "bfh1_hit_10.ogg", "sourceSha256": "d940e43687f3bfd442a3796184b429add4afe6b5ac2e99a568ad2ce5eeb713b8",
+    "sourceWindowStartAndLengthSeconds": [0,null], "trimInWindowSeconds": [0,0.2], "gainDb": -3.53,
+    "encodings": {
+      "opus": { "bytes": 4116, "sha256": "25a8f957a97831a9912bcace4fe0a8bf179d4eb84ab28a260c521a86168f32df", "loudest50MsDbfs": -18.5 },
+      "m4a": { "bytes": 5190, "sha256": "2bb5b39c920defbc1bff2f8705da141346261182d07c489a05a44d59e340ff10", "loudest50MsDbfs": -18.63 }
+    }
+  },
+  "audio/sfx/cc0_crit_2": {
+    "publisher": "https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx", "attachment": "https://opengameart.org/sites/default/files/sfx_breaking_and_falling.zip",
+    "author": "rubberduck", "licence": "CC0-1.0", "licenceCheckedOn": "2026-12-20", "driveStatus": "not verified",
+    "sourceFile": "bfh1_hit_11.ogg", "sourceSha256": "2afec5267c68aeef3ffc20edd9364f20035b51bb61a0a25e0d4f4ce2eb4b381d",
+    "sourceWindowStartAndLengthSeconds": [0,null], "trimInWindowSeconds": [0,0.13], "gainDb": -2.78,
+    "encodings": {
+      "opus": { "bytes": 3056, "sha256": "9f54218faf9d9f16f1d7d9605801d4080a1022b8437feab887c1cd7cf7550cbb", "loudest50MsDbfs": -16.83 },
+      "m4a": { "bytes": 3836, "sha256": "edc2992b7d66baf263f8ce875cf5b4c28d602899173f6390901f4b12f00d539a", "loudest50MsDbfs": -16.86 }
+    }
+  },
+  "audio/sfx/cc0_dodge_1": {
+    "publisher": "https://opengameart.org/content/battle-sound-effects", "attachment": "https://opengameart.org/sites/default/files/battle_sound_effects_0.zip",
+    "author": "artisticdude", "licence": "CC0-1.0", "licenceCheckedOn": "2026-12-20", "driveStatus": "not verified",
+    "sourceFile": "battle_sound_effects/swish_2.wav", "sourceSha256": "690725fd44a99a4abd32d59c0efe8e28486afb564d3f5710cca75a2c786cf0f1",
+    "sourceWindowStartAndLengthSeconds": [0,null], "trimInWindowSeconds": [0.03,0.2], "gainDb": -4.73,
+    "encodings": {
+      "opus": { "bytes": 3696, "sha256": "13ffbcde4059c3e510d45f00c275eb2e3416b78ca97f14fc65bb66e89b7866ed", "loudest50MsDbfs": -16.38 },
+      "m4a": { "bytes": 4574, "sha256": "a6dcb1f0ac867738fee35a009ee83a1cf3db81bf630077992b1655a26cbae99d", "loudest50MsDbfs": -16.43 }
+    }
+  },
+  "audio/sfx/cc0_dodge_2": {
+    "publisher": "https://opengameart.org/content/50-rpg-sound-effects", "attachment": "https://opengameart.org/sites/default/files/RPGsounds_Kenney.zip",
+    "author": "Kenney", "licence": "CC0-1.0", "licenceCheckedOn": "2026-12-20", "driveStatus": "not verified",
+    "sourceFile": "OGG/cloth4.ogg", "sourceSha256": "e7ab9a6c4466dea874196c61f59bf1da05cfe58748f42fadd695d441a154a99b",
+    "sourceWindowStartAndLengthSeconds": [0,null], "trimInWindowSeconds": [0,0.37], "gainDb": 11.23,
+    "encodings": {
+      "opus": { "bytes": 6461, "sha256": "37ee14610aa091bbd65eb6e7f8b196e48326a22a76af10743c130be1c44f3363", "loudest50MsDbfs": -16.58 },
+      "m4a": { "bytes": 8768, "sha256": "dbcd4bda64a9b99af5b0937e1fd9ae9a1d4dc68880a8ea4bddcf9e297ec3f668", "loudest50MsDbfs": -16.74 }
+    }
+  },
+  "audio/sfx/cc0_death_1": {
+    "publisher": "https://bigsoundbank.com/sound-s0135.html", "attachment": "https://bigsoundbank.com/UPLOAD/mp3/0135.mp3",
+    "author": "Joseph Sardin", "licence": "CC0-1.0", "licenceCheckedOn": "2026-12-20", "driveStatus": "not verified",
+    "sourceFile": "0135.mp3", "sourceSha256": "1e520e22b8f680296cefb5af0728bcd6c6c6fd1f510be651701abc022c50dc76",
+    "sourceWindowStartAndLengthSeconds": [1.5,3.8], "trimInWindowSeconds": [0,3.8], "gainDb": 3.31,
+    "encodings": {
+      "opus": { "bytes": 68439, "sha256": "824808c6deb0eadd1c399c2ad8151d60eb0082e68347b2161a987b9081f4dd96", "loudest50MsDbfs": -12.17 },
+      "m4a": { "bytes": 78064, "sha256": "69cd8676ef11b1dcbdab3d3de445c3e3bbc32b54aa45a6c181798f30c06bb2fa", "loudest50MsDbfs": -12.17 }
+    }
+  },
+  "audio/sfx/cc0_death_2": {
+    "publisher": "https://bigsoundbank.com/sound-s0830.html", "attachment": "https://bigsoundbank.com/UPLOAD/mp3/0830.mp3",
+    "author": "Joseph Sardin", "licence": "CC0-1.0", "licenceCheckedOn": "2026-12-20", "driveStatus": "not verified",
+    "sourceFile": "0830.mp3", "sourceSha256": "37d7c1dbe5082428a063ea55fff59c8a788761e1e0e1dae592b2ac2c89ffae50",
+    "sourceWindowStartAndLengthSeconds": [1,3.8], "trimInWindowSeconds": [0,3.8], "gainDb": 0.39,
+    "encodings": {
+      "opus": { "bytes": 60353, "sha256": "31c8f5c6fcc5fbeb20b12616a7d7b37d709dba236e0c5199380c93de75296f25", "loudest50MsDbfs": -13.69 },
+      "m4a": { "bytes": 78026, "sha256": "b6419cd2c8348a8dd5a46b1eaca02dc2206a4e3e93920d363363bfae3220808c", "loudest50MsDbfs": -13.7 }
+    }
+  },
+  "audio/sfx/cc0_growl_1": {
+    "publisher": "https://opengameart.org/content/80-cc0-rpg-sfx", "attachment": "https://opengameart.org/sites/default/files/80-CC0-RPG-SFX_0.zip",
+    "author": "rubberduck", "licence": "CC0-1.0", "licenceCheckedOn": "2026-12-20", "driveStatus": "not verified",
+    "sourceFile": "creature_monster_01.ogg", "sourceSha256": "28d047e95058cecc3513eb831d14072318526fcb9207d8a50aad0f666e17893a",
+    "sourceWindowStartAndLengthSeconds": [0,null], "trimInWindowSeconds": [0,0.11], "gainDb": -3.28,
+    "encodings": {
+      "opus": { "bytes": 3345, "sha256": "d863b04df000e388e7add60554bd80294aed573afda03365759e92cb99692974", "loudest50MsDbfs": -16.07 },
+      "m4a": { "bytes": 3327, "sha256": "5b4c4b4482afa4d06454b06bd6d137b9f9784c3354bf172b5c3a98742387090b", "loudest50MsDbfs": -16.11 }
+    }
+  },
+  "audio/sfx/cc0_growl_2": {
+    "publisher": "https://opengameart.org/content/80-cc0-rpg-sfx", "attachment": "https://opengameart.org/sites/default/files/80-CC0-RPG-SFX_0.zip",
+    "author": "rubberduck", "licence": "CC0-1.0", "licenceCheckedOn": "2026-12-20", "driveStatus": "not verified",
+    "sourceFile": "creature_monster_02.ogg", "sourceSha256": "2892a32ddfc8d0fc3896f6487adf5a2eb6f3f5766fa02151bddd55e18f218f2f",
+    "sourceWindowStartAndLengthSeconds": [0,null], "trimInWindowSeconds": [0.02,0.1], "gainDb": -2.98,
+    "encodings": {
+      "opus": { "bytes": 2699, "sha256": "4b5ac6c2f4536b4547be5a121c5c94d3b6ed77cdf9675c8ab2044dda4347b4c3", "loudest50MsDbfs": -17.15 },
+      "m4a": { "bytes": 2927, "sha256": "2e1a489b0444c7c22cadfc64ef152a3185e48bd172eb06cc833e6cfad4e1bb56", "loudest50MsDbfs": -17.21 }
+    }
+  },
+  "audio/sfx/cc0_thud_1": {
+    "publisher": "https://bigsoundbank.com/sound-s2452.html", "attachment": "https://bigsoundbank.com/UPLOAD/mp3/2452.mp3",
+    "author": "Joseph Sardin", "licence": "CC0-1.0", "licenceCheckedOn": "2026-12-20", "driveStatus": "not verified",
+    "sourceFile": "2452.mp3", "sourceSha256": "a26171f80e6454a34b120e908b85a4b6beca87554f25d639bea6279b91afc96c",
+    "sourceWindowStartAndLengthSeconds": [0,1.5], "trimInWindowSeconds": [0.11,1.05], "gainDb": -1.74,
+    "encodings": {
+      "opus": { "bytes": 14498, "sha256": "9b4bdc945cfacc0042018adaea24f35e4f9d2c296a9271d80c0a9b38429f6cda", "loudest50MsDbfs": -14.28 },
+      "m4a": { "bytes": 20120, "sha256": "d8f0b6d5d73057e5e410e1c8f0fc1948b294f0630d04e497d5a34566c302fe7d", "loudest50MsDbfs": -14.24 }
+    }
+  },
+  "audio/sfx/cc0_thud_2": {
+    "publisher": "https://bigsoundbank.com/sound-s2453.html", "attachment": "https://bigsoundbank.com/UPLOAD/mp3/2453.mp3",
+    "author": "Joseph Sardin", "licence": "CC0-1.0", "licenceCheckedOn": "2026-12-20", "driveStatus": "not verified",
+    "sourceFile": "2453.mp3", "sourceSha256": "d7a9bb39d8c310d92c55a6c904a8ca4ade5f1f194b39838bb3978ec3057b8b2f",
+    "sourceWindowStartAndLengthSeconds": [0,1.5], "trimInWindowSeconds": [0.18,0.79], "gainDb": -1.78,
+    "encodings": {
+      "opus": { "bytes": 10057, "sha256": "42198d1876ed2ce90895ba2ea964667e8b2d64dee41d48f0be7a697820568a20", "loudest50MsDbfs": -11.17 },
+      "m4a": { "bytes": 13595, "sha256": "0b6e5912b4779e6cb53ab161ce75116d5808e54320bf9ec07e3511f573ba4c2a", "loudest50MsDbfs": -11.2 }
+    }
+  },
+  "audio/sfx/cc0_pickup_1": {
+    "publisher": "https://opengameart.org/content/50-rpg-sound-effects", "attachment": "https://opengameart.org/sites/default/files/RPGsounds_Kenney.zip",
+    "author": "Kenney", "licence": "CC0-1.0", "licenceCheckedOn": "2026-12-20", "driveStatus": "not verified",
+    "sourceFile": "OGG/handleCoins.ogg", "sourceSha256": "8a91f969e932df709df80ee124d86a51389eed9b67f22e5e716bc2bbf60d8dab",
+    "sourceWindowStartAndLengthSeconds": [0,null], "trimInWindowSeconds": [0.04,0.73], "gainDb": -4.51,
+    "encodings": {
+      "opus": { "bytes": 14619, "sha256": "d727fd3acbd64eff2a8439086ec74c7de62b46c5cd3edf280f0daed3d6a14a3e", "loudest50MsDbfs": -19.16 },
+      "m4a": { "bytes": 14828, "sha256": "b0c61ff7c11ca2db9a4c72082a1225a158315f5085f95253568e44a3c48dc719", "loudest50MsDbfs": -19.24 }
+    }
+  },
+  "audio/sfx/cc0_pickup_2": {
+    "publisher": "https://opengameart.org/content/50-rpg-sound-effects", "attachment": "https://opengameart.org/sites/default/files/RPGsounds_Kenney.zip",
+    "author": "Kenney", "licence": "CC0-1.0", "licenceCheckedOn": "2026-12-20", "driveStatus": "not verified",
+    "sourceFile": "OGG/handleCoins2.ogg", "sourceSha256": "4b857968d64f9ac9336a10ffac6694d7547e1f01566ad6857b30bc8db3ee6c32",
+    "sourceWindowStartAndLengthSeconds": [0,null], "trimInWindowSeconds": [0.01,0.29], "gainDb": 7.17,
+    "encodings": {
+      "opus": { "bytes": 7044, "sha256": "8f9843822ef3e06d22c641a7d93fd38f9f4e8461febc6d5b52a87390e148ae8f", "loudest50MsDbfs": -19.4 },
+      "m4a": { "bytes": 6808, "sha256": "bcce23837596e5d0127d4bb25f798ce764f8348e8e61647a0c339f3c91a254ac", "loudest50MsDbfs": -19.45 }
+    }
+  },
+  "audio/sfx/cc0_reward_1": {
+    "publisher": "https://bigsoundbank.com/sound-s2087.html", "attachment": "https://bigsoundbank.com/UPLOAD/mp3/2087.mp3",
+    "author": "Joseph Sardin", "licence": "CC0-1.0", "licenceCheckedOn": "2026-12-20", "driveStatus": "not verified",
+    "sourceFile": "2087.mp3", "sourceSha256": "628981c95c50f726d2a37dd1c0e8c2fb769624906f5caa99ba4bb3ce1939099c",
+    "sourceWindowStartAndLengthSeconds": [0,2.1], "trimInWindowSeconds": [0.07,1.88], "gainDb": -1.4,
+    "encodings": {
+      "opus": { "bytes": 34886, "sha256": "8db9f9ff73ecdc5c664467e880ae93d3da92651038982585eb9ab51f615a8019", "loudest50MsDbfs": -15.59 },
+      "m4a": { "bytes": 36168, "sha256": "aaf0363206ce387c0417b8006d1bbd0f035cea8da8b91e363004362ef05b6641", "loudest50MsDbfs": -15.59 }
+    }
+  },
+  "audio/sfx/cc0_reward_2": {
+    "publisher": "https://bigsoundbank.com/sound-s2088.html", "attachment": "https://bigsoundbank.com/UPLOAD/mp3/2088.mp3",
+    "author": "Joseph Sardin", "licence": "CC0-1.0", "licenceCheckedOn": "2026-12-20", "driveStatus": "not verified",
+    "sourceFile": "2088.mp3", "sourceSha256": "3623b2891c0256139993a92295f1904bebad3c14d9bae9bfc8247a400f4bdb4f",
+    "sourceWindowStartAndLengthSeconds": [0,2.3], "trimInWindowSeconds": [0.19,1.93], "gainDb": -1.17,
+    "encodings": {
+      "opus": { "bytes": 34587, "sha256": "f37ca788a432de09f191d30e25f8aed8781aef5b025bcc3b2f71494eb688906f", "loudest50MsDbfs": -14.72 },
+      "m4a": { "bytes": 34006, "sha256": "35c803981f2cd5ceaefedcedee4abeeb43f5bf933e082a928ea2676def0e4a7c", "loudest50MsDbfs": -14.72 }
+    }
+  },
+  "audio/sfx/cc0_quest_1": {
+    "publisher": "https://bigsoundbank.com/sound-s1687.html", "attachment": "https://bigsoundbank.com/UPLOAD/mp3/1687.mp3",
+    "author": "Joseph Sardin", "licence": "CC0-1.0", "licenceCheckedOn": "2026-12-20", "driveStatus": "not verified",
+    "sourceFile": "1687.mp3", "sourceSha256": "d4f59f1e7077348fa7d5a179b763991cb8063c4b1a86302696e78bb7725927dd",
+    "sourceWindowStartAndLengthSeconds": [0,1.15], "trimInWindowSeconds": [0.02,1.15], "gainDb": -1.7,
+    "encodings": {
+      "opus": { "bytes": 24152, "sha256": "5584a6259979e095586251e25afb17ebcf7f4c7716b2a64c4587bd27ea1c2c6d", "loudest50MsDbfs": -16.1 },
+      "m4a": { "bytes": 23282, "sha256": "f91773e9b1da8cfd59cd76466b7e15401b5076502be979ee0aaf61b0136d8149", "loudest50MsDbfs": -16.13 }
+    }
+  },
+  "audio/sfx/cc0_quest_2": {
+    "publisher": "https://bigsoundbank.com/sound-s1688.html", "attachment": "https://bigsoundbank.com/UPLOAD/mp3/1688.mp3",
+    "author": "Joseph Sardin", "licence": "CC0-1.0", "licenceCheckedOn": "2026-12-20", "driveStatus": "not verified",
+    "sourceFile": "1688.mp3", "sourceSha256": "af67b2ed8110e133fa5f1e1a25a0061a7b5828ccd6930bd0363825edc69aef43",
+    "sourceWindowStartAndLengthSeconds": [0,1.15], "trimInWindowSeconds": [0.02,1.15], "gainDb": -1.78,
+    "encodings": {
+      "opus": { "bytes": 24748, "sha256": "68c2528a2a176d3855f884a2adfa0b667fba2328ea094726da8f264d310dd87e", "loudest50MsDbfs": -12.96 },
+      "m4a": { "bytes": 24106, "sha256": "3352d104cd6c79ccc82544eac0a8813189dcce347331104d5a6db0228a3a369e", "loudest50MsDbfs": -12.97 }
+    }
+  },
+  "audio/sfx/cc0_gate_1": {
+    "publisher": "https://bigsoundbank.com/sound-s2355.html", "attachment": "https://bigsoundbank.com/UPLOAD/mp3/2355.mp3",
+    "author": "Joseph Sardin", "licence": "CC0-1.0", "licenceCheckedOn": "2026-12-20", "driveStatus": "not verified",
+    "sourceFile": "2355.mp3", "sourceSha256": "6981f85ad7d520de3c45373b95a1082d6ec609080b1d6d65965d3a88512e0e55",
+    "sourceWindowStartAndLengthSeconds": [0,2.55], "trimInWindowSeconds": [0.17,1.84], "gainDb": -2.6,
+    "encodings": {
+      "opus": { "bytes": 28348, "sha256": "4ce5deb66a49cf7cdc6a469a8466dbb9f513b31419eaf12132dbaed2a2dba2af", "loudest50MsDbfs": -9.87 },
+      "m4a": { "bytes": 34644, "sha256": "ea4ceaa7ebf968bd793daa2022743ea21d364067b44380b2a83c8884f9f2dc5e", "loudest50MsDbfs": -9.87 }
+    }
+  },
+  "audio/sfx/cc0_gate_2": {
+    "publisher": "https://bigsoundbank.com/sound-s2357.html", "attachment": "https://bigsoundbank.com/UPLOAD/mp3/2357.mp3",
+    "author": "Joseph Sardin", "licence": "CC0-1.0", "licenceCheckedOn": "2026-12-20", "driveStatus": "not verified",
+    "sourceFile": "2357.mp3", "sourceSha256": "3641ee512f24d9e96b1a67dccea54541096b42097ca503f76ddf5c616ae6d1b5",
+    "sourceWindowStartAndLengthSeconds": [0,2.6], "trimInWindowSeconds": [0.3,1.47], "gainDb": -2,
+    "encodings": {
+      "opus": { "bytes": 18952, "sha256": "2d95bab04a0d9f043d08b9962f1113598b8e8a9b12f27e3ae9bc020332513ea7", "loudest50MsDbfs": -10.68 },
+      "m4a": { "bytes": 25117, "sha256": "ee0a2e7d7b25475c4dfa37e856e5ef08111b08697a3f3a285851654cd296bb9a", "loudest50MsDbfs": -10.66 }
+    }
+  },
+  "audio/sfx/cc0_craft_1": {
+    "publisher": "https://bigsoundbank.com/sound-s3589.html", "attachment": "https://bigsoundbank.com/UPLOAD/mp3/3589.mp3",
+    "author": "Joseph Sardin", "licence": "CC0-1.0", "licenceCheckedOn": "2026-12-20", "driveStatus": "not verified",
+    "sourceFile": "3589.mp3", "sourceSha256": "1f8ec376fb1e98b8abea74252420422eaeb3a4c6b47ee46549c346d4d549c9ae",
+    "sourceWindowStartAndLengthSeconds": [1,2], "trimInWindowSeconds": [0,2], "gainDb": -1.55,
+    "encodings": {
+      "opus": { "bytes": 37594, "sha256": "08069d8474f52edbfa71fce2a1db9b9025828b4738b1074be0b581faac500271", "loudest50MsDbfs": -13 },
+      "m4a": { "bytes": 41282, "sha256": "04098e0d2d251a365d3071695c53e21d9cf66b0a2657c4021e494b71b7076ff8", "loudest50MsDbfs": -13.02 }
+    }
+  },
+  "audio/sfx/cc0_craft_2": {
+    "publisher": "https://bigsoundbank.com/sound-s3590.html", "attachment": "https://bigsoundbank.com/UPLOAD/mp3/3590.mp3",
+    "author": "Joseph Sardin", "licence": "CC0-1.0", "licenceCheckedOn": "2026-12-20", "driveStatus": "not verified",
+    "sourceFile": "3590.mp3", "sourceSha256": "df6ffd3c5981b2bc44952d69f997719222b33c79145eb6a17ab72899e6b14110",
+    "sourceWindowStartAndLengthSeconds": [0,1.4], "trimInWindowSeconds": [0.19,1.4], "gainDb": -1.06,
+    "encodings": {
+      "opus": { "bytes": 21560, "sha256": "b6e095efed0385c94da1248f5eedc40a96ede53c50e508ed085909327fa8b508", "loudest50MsDbfs": -12.23 },
+      "m4a": { "bytes": 25196, "sha256": "44ea513a20b836a9fcc3061034d0066b49dd100810d767cb5d155a3979afe214", "loudest50MsDbfs": -12.22 }
+    }
+  },
+  "audio/sfx/cc0_fibre_1": {
+    "publisher": "https://bigsoundbank.com/sound-s1299.html", "attachment": "https://bigsoundbank.com/UPLOAD/mp3/1299.mp3",
+    "author": "Joseph Sardin", "licence": "CC0-1.0", "licenceCheckedOn": "2026-12-20", "driveStatus": "not verified",
+    "sourceFile": "1299.mp3", "sourceSha256": "56823dcfc7f56edc6bdb5d4c9fa240ac4c55567513df6f4d174c0cde93c17640",
+    "sourceWindowStartAndLengthSeconds": [0,0.8], "trimInWindowSeconds": [0.11,0.8], "gainDb": 8.66,
+    "encodings": {
+      "opus": { "bytes": 16143, "sha256": "9d8f5202a0a8596c85daebe542c83122995e2d3d3c7dc100d4d799dab2f33ad3", "loudest50MsDbfs": -23.22 },
+      "m4a": { "bytes": 15170, "sha256": "1a0c7cf622104dba2323b0b8138fbce4850c6e10b3d483f6c8b0e681f10e4c95", "loudest50MsDbfs": -23.23 }
+    }
+  },
+  "audio/sfx/cc0_fibre_2": {
+    "publisher": "https://bigsoundbank.com/sound-s1300.html", "attachment": "https://bigsoundbank.com/UPLOAD/mp3/1300.mp3",
+    "author": "Joseph Sardin", "licence": "CC0-1.0", "licenceCheckedOn": "2026-12-20", "driveStatus": "not verified",
+    "sourceFile": "1300.mp3", "sourceSha256": "ce62655048dec39c4e574d47358b189ce88e539294430380f4163fd79bf9fe19",
+    "sourceWindowStartAndLengthSeconds": [0,0.8], "trimInWindowSeconds": [0.17,0.48], "gainDb": -2.36,
+    "encodings": {
+      "opus": { "bytes": 7532, "sha256": "c45c778d0ab1a404f2e9212256a338b4f024525bd5b155f6770dbfc8e3370be7", "loudest50MsDbfs": -24.63 },
+      "m4a": { "bytes": 5954, "sha256": "0118a4d81e22019aa6ed9895b9c755072b3956367ae033710b3ce5451222d175", "loudest50MsDbfs": -24.75 }
+    }
+  },
+  "audio/sfx/cc0_ember_1": {
+    "publisher": "https://opengameart.org/content/80-cc0-rpg-sfx", "attachment": "https://opengameart.org/sites/default/files/80-CC0-RPG-SFX_0.zip",
+    "author": "rubberduck", "licence": "CC0-1.0", "licenceCheckedOn": "2026-12-20", "driveStatus": "not verified",
+    "sourceFile": "spell_fire_02.ogg", "sourceSha256": "bf1eef4993f0adb4bd3a1c1ec91f8f6e4ddeb32d922671a14561846d5b7cab98",
+    "sourceWindowStartAndLengthSeconds": [0,null], "trimInWindowSeconds": [0,0.68], "gainDb": 19.28,
+    "encodings": {
+      "opus": { "bytes": 11312, "sha256": "bb9b9b28385b2fc2c804e7192afeaa3dd4d2a079322e248c02547c5c194b21d4", "loudest50MsDbfs": -14.05 },
+      "m4a": { "bytes": 14826, "sha256": "42b476606e2f1bb93ef8f09034425efa1b5b3f0784ddd28c268345d6d28fe559", "loudest50MsDbfs": -14.16 }
+    }
+  },
+  "audio/sfx/cc0_ember_2": {
+    "publisher": "https://opengameart.org/content/80-cc0-rpg-sfx", "attachment": "https://opengameart.org/sites/default/files/80-CC0-RPG-SFX_0.zip",
+    "author": "rubberduck", "licence": "CC0-1.0", "licenceCheckedOn": "2026-12-20", "driveStatus": "not verified",
+    "sourceFile": "spell_fire_04.ogg", "sourceSha256": "64d653cd0cc6eb71bb45a1dfbba29eaa769ed5b663cce275082d6971e4f2ca8e",
+    "sourceWindowStartAndLengthSeconds": [0,null], "trimInWindowSeconds": [0.02,1.16], "gainDb": 10.06,
+    "encodings": {
+      "opus": { "bytes": 18378, "sha256": "088d80a7862ff8fc9967943e47e68a03bf83f28d8ea262a34771ed5eb2d4f99f", "loudest50MsDbfs": -21.41 },
+      "m4a": { "bytes": 24275, "sha256": "d3f96fb1e2432e2fd222e8933c4b4384ae2800664d286ead5c216ed111460e9f", "loudest50MsDbfs": -21.43 }
+    }
   }
 }

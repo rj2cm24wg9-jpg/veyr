@@ -7,6 +7,10 @@ const retiredSfx = new Set(Object.entries(retiredSfxCounts).flatMap(([id, count]
 ));
 
 export const replacementTakes: Readonly<Partial<Record<string, string>>> = {
+  ...Object.fromEntries([
+    "hurt", "parry", "crit", "dodge", "death", "growl", "thud",
+    "pickup", "reward", "quest", "gate", "craft", "fibre", "ember",
+  ].flatMap((id) => [1, 2].map((take) => [`/audio/sfx/${id}_${take}`, `/audio/sfx/cc0_${id}_${take}`]))),
   "/audio/sfx/ui_1": "/audio/sfx/cc0_ui_click",
   "/audio/sfx/hit_l_3": "/audio/sfx/cc0_hit_light",
   "/audio/sfx/hit_h_2": "/audio/sfx/cc0_hit_heavy",

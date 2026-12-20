@@ -31,3 +31,16 @@ test("backpack and shop panels are named dialogs", () => {
     "shop panel is not a named dialog",
   );
 });
+
+// Same class: journal and ending panels.
+test("journal and ending panels are named dialogs", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(
+    src.includes('<div className="vm-panel wide vm-game-menu" role="dialog" aria-modal="true" aria-label="Journal">'),
+    "journal panel is not a named dialog",
+  );
+  assert.ok(
+    src.includes('className="vm-panel ending" role="dialog" aria-modal="true" aria-label={hud.ending === "graveking" ? "The Grave King has fallen" : "To be continued"}'),
+    "ending panel is not a named dialog",
+  );
+});

@@ -1271,7 +1271,7 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
   const deeds = hud.codex?.deeds ?? [];
   return (
     <div className="vm-panel-screen">
-      <div className="vm-panel wide vm-game-menu">
+      <div className="vm-panel wide vm-game-menu" role="dialog" aria-modal="true" aria-label="Journal">
         <div className="vm-panel-head">
           <h2>Journal</h2>
           <button className="vm-icon" onClick={() => api.press("close")} aria-label="Close">
@@ -1652,7 +1652,7 @@ function DeathScreen({ api, hud }: { api: GameApi; hud: Hud }) {
 function Ending({ api, hud }: { api: GameApi; hud: Hud }) {
   return (
     <div className="vm-panel-screen">
-      <div className="vm-panel ending">
+      <div className="vm-panel ending" role="dialog" aria-modal="true" aria-label={hud.ending === "graveking" ? "The Grave King has fallen" : "To be continued"}>
         <div className="vm-wordmark">{hud.ending === "graveking" ? "THE GRAVE KING HAS FALLEN" : "TO BE CONTINUED"}</div>
         {hud.ending === "graveking" ? (
           <p>The salt road waits.</p>

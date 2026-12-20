@@ -1313,14 +1313,16 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
     return hint ?? "quests";
   });
   const closeRef = usePanelFocus<HTMLButtonElement>();
-  const bounties = hud.codex?.bounties ?? [];
-  const finds = hud.codex?.finds;
-  const tal = hud.codex?.talents;
-  const dis = hud.codex?.disciplines;
-  const marks = hud.codex?.marks ?? [];
-  const beasts = hud.codex?.beasts ?? [];
-  const places = hud.codex?.places ?? [];
-  const deeds = hud.codex?.deeds ?? [];
+  const codex = hud.codex;
+  const { focusFree, talentFree } = hud;
+  const bounties = codex?.bounties ?? [];
+  const finds = codex?.finds;
+  const tal = codex?.talents;
+  const dis = codex?.disciplines;
+  const marks = codex?.marks ?? [];
+  const beasts = codex?.beasts ?? [];
+  const places = codex?.places ?? [];
+  const deeds = codex?.deeds ?? [];
   const marksRanks = marks.reduce((n, m) => n + m.rank, 0);
   const placesFound = places.filter((p) => p.found).length;
   const beastsSlain = beasts.filter((b) => b.kills > 0).length;
@@ -1353,11 +1355,11 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
               Bounties <em>{bountiesPaid}/{bounties.length}</em>
             </button>
           )}
-          <button className={tab === "disciplines" ? "on" : ""} aria-pressed={tab === "disciplines"} aria-label={`Disciplines${hud.focusFree > 0 ? `, ${hud.focusFree} focus free` : ""}`} onClick={() => setTab("disciplines")}>
-            Disciplines {hud.focusFree > 0 && <em>{hud.focusFree}</em>}
+          <button className={tab === "disciplines" ? "on" : ""} aria-pressed={tab === "disciplines"} aria-label={`Disciplines${focusFree > 0 ? `, ${focusFree} focus free` : ""}`} onClick={() => setTab("disciplines")}>
+            Disciplines {focusFree > 0 && <em>{focusFree}</em>}
           </button>
-          <button className={tab === "talents" ? "on" : ""} aria-pressed={tab === "talents"} aria-label={`Talents${hud.talentFree > 0 ? `, ${countLabel(hud.talentFree, "point")} to spend` : ""}`} onClick={() => setTab("talents")}>
-            Talents {hud.talentFree > 0 && <em>{hud.talentFree}</em>}
+          <button className={tab === "talents" ? "on" : ""} aria-pressed={tab === "talents"} aria-label={`Talents${talentFree > 0 ? `, ${countLabel(talentFree, "point")} to spend` : ""}`} onClick={() => setTab("talents")}>
+            Talents {talentFree > 0 && <em>{talentFree}</em>}
           </button>
           <button className={tab === "deeds" ? "on" : ""} aria-pressed={tab === "deeds"} aria-label={`Deeds, ${deedsDone} of ${deeds.length} deeds done`} onClick={() => setTab("deeds")}>
             Deeds <em>{deedsDone}/{deeds.length}</em>
@@ -1454,12 +1456,12 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
         {tab === "marks" && (
           <div className="vm-journal vm-scroll">
             <p className="vm-sub">The March has no classes. What you do, often enough, leaves a mark.</p>
-            {hud.codex?.card && (
+            {codex?.card && (
               <div className="vm-card">
                 <b>{hud.name}</b>
-                <em>{hud.codex.card.title}</em>
+                <em>{codex.card.title}</em>
                 <div className="vm-card-grid">
-                  {hud.codex.card.lines.map(([k, v]) => (
+                  {codex.card.lines.map(([k, v]) => (
                     <span key={k}>
                       <small>{k}</small>
                       {v}

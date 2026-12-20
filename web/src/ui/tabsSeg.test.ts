@@ -22,8 +22,8 @@ test("journal tab counts say what they count", () => {
     "beasts slain`}",
     "bounties paid`}",
     "deeds done`}",
-    'aria-label={`Disciplines${hud.focusFree > 0 ? `, ${hud.focusFree} focus free` : ""}`}',
-    'aria-label={`Talents${hud.talentFree > 0 ? `, ${countLabel(hud.talentFree, "point")} to spend` : ""}`}',
+    'aria-label={`Disciplines${focusFree > 0 ? `, ${focusFree} focus free` : ""}`}',
+    'aria-label={`Talents${talentFree > 0 ? `, ${countLabel(talentFree, "point")} to spend` : ""}`}',
   ]) {
     assert.ok(app.includes(label), `journal tab missing label: ${label}`);
   }
@@ -114,5 +114,19 @@ test("journal tab counts are computed once, not per label and badge", () => {
   ] as const) {
     assert.ok(app.includes(`const ${name} = ${expr};`), `${name} not computed once`);
     assert.equal(app.split(expr).length - 1, 1, `${name} expression still computed more than once`);
+  }
+});
+
+test("journal resolves codex and free-point counts once", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  // Journal walked hud.codex ten times per render (seven section
+  // lists plus the card) and hud.focusFree/hud.talentFree three
+  // times each (tab label gate, label count, badge).
+  const journal = app.slice(app.indexOf("function Journal"), app.indexOf("function Talk"));
+  assert.ok(journal.includes("const codex = hud.codex;"), "journal codex not resolved once");
+  assert.equal(journal.split("hud.codex").length - 1, 1, "hud.codex still walked in Journal");
+  assert.ok(journal.includes("const { focusFree, talentFree } = hud;"), "free-point counts not resolved once");
+  for (const field of ["hud.focusFree", "hud.talentFree"]) {
+    assert.equal(journal.split(field).length - 1, 0, `${field} still walked in Journal`);
   }
 });

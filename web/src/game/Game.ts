@@ -111,7 +111,7 @@ import { createTechniques } from "./systems/techniques.ts";
 import { BOUNTIES, FINDS, pickBounties, type Find } from "./data/explore";
 import { ENCOUNTERS, type EncounterDef } from "./data/encounters";
 import { encounterLabel, encounterVisible, tollOutcome, travellerOutcome, type EncounterCtx } from "./systems/encounters";
-import { ORES, SEAM_REACH, VEINS, broken, pickFor, seamDamage, veinRefusal, type SeamState, type Vein } from "./data/mining";
+import { ORES, SEAM_REACH, VEINS, broken, pickFor, seamDamage, seamInFront, veinRefusal, type SeamState, type Vein } from "./data/mining";
 import { GRAVES, NAME_ALL, NAME_CROWNS, canName, graveLabel, laid, namesLeft } from "./data/naming";
 import { BEASTS, DEEDS, TIPS, freshCodex, loadCodex, nextTip, saveCodex, type Codex } from "./data/codex";
 import { REMATCH, RUMOURS, rematchCrowns, cardView, charmKey, charms, trophies, trophyLines, nextRumour, placesView, remark, studyNext, studyNotes, studyRank } from "./data/renown.ts";
@@ -366,7 +366,7 @@ const freshFlags = (): Flags => ({
 
 // ------------------------------------------------------------------ the game
 
-type Interact = { x: number; z: number; r: number; zone: ZoneId; label: () => string | null; act: () => void; facing?: boolean; height?: number; radius?: number; fallback?: () => boolean };
+type Interact = { x: number; z: number; r: number; zone: ZoneId; label: () => string | null; act: () => void; facing?: boolean; height?: number; radius?: number; fallback?: () => boolean; seam?: boolean };
 
 type Projectile = { x: number; y: number; z: number; vx: number; vz: number; life: number; zone: ZoneId; /** MAGE-01: fire damage fixed at the cast (the staff then in hand) */ dmg?: number };
 
@@ -3148,7 +3148,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       for (const n of zb.nodes) {
         interacts.push({
           height: n.growTree || n.seam ? 2.5 : 0.65, radius: n.seam ? 1.4 : n.growTree ? 0.75 : 0.48,
-          x: n.x, z: n.z, r: n.seam ? SEAM_REACH : 2.2, zone: zid,
+          x: n.x, z: n.z, r: n.seam ? SEAM_REACH : 2.2, zone: zid, seam: !!n.seam,
           label: () => {
             if (n.seam) return seamLabel(n);
             const left = nodeLeft(n);
@@ -3371,6 +3371,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
       const d = Math.hypot(x - P.x, z - P.z);
       if (d > it.r) continue;
+      if (!view.first && it.seam && online?.mining === true && !seamInFront(x - P.x, z - P.z, camYaw)) continue;
       const ang = Math.atan2(x - P.x, z - P.z);
       const front = Math.abs(Math.atan2(Math.sin(ang - P.yaw), Math.cos(ang - P.yaw)));
       const score = view.first ? sight(x, z, it.height ?? (npc ? 1.94 : 1.6), it.radius ?? (npc ? 0.38 : 0.78)) : d + front * 0.6;
@@ -3576,6 +3577,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         return;
       }
       if (P.action !== "none" || miningBusy || nodeLeft(n) <= 0) return;
+      if (!view.first && !seamInFront(n.x - P.x, n.z - P.z, camYaw)) return;
       const pick = mainWeapon();
       if (!pick.moveset.includes("pick") || !seamDamage(n.kind, pick.tier)) {
         audio.deny();

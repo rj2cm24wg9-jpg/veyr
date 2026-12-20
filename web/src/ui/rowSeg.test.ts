@@ -57,3 +57,12 @@ test("WebGL failure is announced as an alert", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.ok(src.includes('<div className="vm-error" role="alert">'), "WebGL error appears unannounced");
 });
+
+test("minimap button names the place and clock it shows", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(
+    src.includes("aria-label={`Minimap${hud.place ? `, ${hud.place}` : \"\"}, ${clock}. Open the map`}"),
+    "minimap place/clock are aria-hidden with a static label",
+  );
+  assert.ok(src.includes('<span className="vm-mini-clock" aria-hidden="true">{clock}</span>'), "clock span does not share the label's value");
+});

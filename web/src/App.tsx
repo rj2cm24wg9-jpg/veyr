@@ -623,11 +623,12 @@ function Minimap({ hud, onOpen }: { hud: Hud; onOpen: () => void }) {
     g.stroke();
   }, [radar, hud.camYaw]);
   if (!radar) return null;
+  const clock = clockLabel(hud.hour, hud.online && !hud.online.solo ? hud.online.day : 0);
   return (
-    <button type="button" className={`vm-minimap-button${hud.prompt ? " is-prompt" : ""}`} aria-label="Minimap. Open the map" onClick={onOpen}>
+    <button type="button" className={`vm-minimap-button${hud.prompt ? " is-prompt" : ""}`} aria-label={`Minimap${hud.place ? `, ${hud.place}` : ""}, ${clock}. Open the map`} onClick={onOpen}>
       <canvas ref={ref} className="vm-minimap" aria-hidden="true" />
       {hud.place && <span className="vm-mini-place" aria-hidden="true">{hud.place}</span>}
-      <span className="vm-mini-clock" aria-hidden="true">{clockLabel(hud.hour, hud.online && !hud.online.solo ? hud.online.day : 0)}</span>
+      <span className="vm-mini-clock" aria-hidden="true">{clock}</span>
     </button>
   );
 }

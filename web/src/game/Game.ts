@@ -80,6 +80,8 @@ import "./world/zones/index";
 import type { Cookie } from "./play/boss";
 import { BOSS_FACTORIES, type Boss, type BossEnv, type Hazard } from "./play/bossapi";
 import "./play/bosses/index";
+import type { EliteLatchjawEncounter } from "./play/bosses/eliteLatchjawEncounter";
+import { LATCHJAW, latchjawPreviewAllowed } from "./play/bosses/eliteLatchjawProposal";
 import type { Env, HurtOpts, PlayerState } from "./play/env";
 import { MOBS, Mob, type MobKind, type MobSnap } from "./play/mobs";
 import { NPCS, Npc, VOSS_NPCS, npcQuality, type NpcDef } from "./play/npcs";
@@ -415,6 +417,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   // ?freeze=1 holds game time, wall-clock shader time and ambient particles still once in play (Docs/perf/README.md §3)
   const QS = new URLSearchParams(location.search);
   const BENCH = QS.get("bench") === "1";
+  const LATCHJAW_PREVIEW = latchjawPreviewAllowed(location.hostname, QS);
   const homeTravelEnabled = localStorage.getItem("veyrmarch.ff.homeTravel") === "1";
   const FREEZE = QS.get("freeze") === "1";
   if (BENCH && /^(low|medium|high)$/.test(QS.get("tier") ?? "")) quality = QS.get("tier") as Quality;
@@ -654,6 +657,17 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let world: Overworld | null = null;
   let dun: Dungeon | null = null;
   let cookie: Cookie | null = null;
+  let latchjawPreview: EliteLatchjawEncounter | null = null;
+  let latchjawRequest = 0;
+  const latchjawArena = LATCHJAW.arena;
+  const latchjawX = ZONES[latchjawArena.zone].ox + latchjawArena.x;
+  const inLatchjawArena = () => P.zone === latchjawArena.zone
+    && Math.hypot(P.x - latchjawX, P.z - latchjawArena.z) <= latchjawArena.radius;
+  function clearLatchjaw() {
+    latchjawRequest++;
+    latchjawPreview?.dispose();
+    latchjawPreview = null;
+  }
   /** every boss built so far (one per zone at most), by id */
   const bosses = new Map<string, Boss>();
   /** bosses whose fall this session already handled (the world flag can arrive first) */
@@ -4047,6 +4061,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   /** Shows one zone, hides the rest, and tells the room (each zone has its own runner). */
   function setZone(z: ZoneId) {
+    if (LATCHJAW_PREVIEW && z !== P.zone) clearLatchjaw();
     dismount();
     P.zone = z;
     lastZonePresent.set(z, simNow());
@@ -4426,6 +4441,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function resolveSwing() {
     const w = mainWeapon();
     const heavy = P.action === "heavy";
+    if (latchjawPreview?.active && inLatchjawArena() && w.family !== "bow") {
+      latchjawPreview.swing(P, w.range, heavy);
+      return;
+    }
     const swingSlot = heavy ? "heavy" : (P.action as "light1" | "light2" | "light3");
     const msDef = ff("movesets") ? attackOf(w.family, swingSlot) : undefined;
     const dgDef = w.family === "dagger" && ff("cb09") ? (heavy ? DAGGER.heavy : DAGGER.light[Math.max(0, Math.min(2, Number(P.action.slice(5)) - 1))]) : undefined;
@@ -6363,6 +6382,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
     }
     if (rematch && (P.dead || P.zone !== BOSSES[rematch].zone)) endRematch(false);
+    if (latchjawPreview) {
+      if (P.dead || !inLatchjawArena()) clearLatchjaw();
+      else if (mode === "play") latchjawPreview.update(dt, P);
+    }
     // arena
     // the boss of this zone: whoever stands in its arena wakes it; only the zone's runner decides
     const zb = zoneBoss();
@@ -8459,6 +8482,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   function leaveOnline() {
+    if (LATCHJAW_PREVIEW) clearLatchjaw();
     homestead = emptyHomestead();
     homeReady = building = removing = homeBusy = false;
     chestKey = null;
@@ -9018,6 +9042,29 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   // test hooks for the browser harness (not used by the game)
   window.__veyr = {
+    ...(LATCHJAW_PREVIEW ? {
+      spawnLatchjawProposal: async (party = 1) => {
+        const realm = online;
+        const eligible = () => !disposed && realm === online && realm?.realm.solo && mode === "play" && !P.dead && inLatchjawArena();
+        if (!eligible() || !Number.isInteger(party) || party < 1 || party > 4 || blockedAt(latchjawX, latchjawArena.z)) return false;
+        clearLatchjaw();
+        const request = latchjawRequest;
+        const { EliteLatchjawEncounter, loadLatchjawActor } = await import("./play/bosses/eliteLatchjawEncounter");
+        if (!eligible() || request !== latchjawRequest) return false;
+        const actor = await loadLatchjawActor();
+        if (!eligible() || request !== latchjawRequest) {
+          actor.dispose();
+          return false;
+        }
+        zoneRoot(latchjawArena.zone).add(actor.root);
+        latchjawPreview = new EliteLatchjawEncounter(actor, latchjawX, groundAt, say, party);
+        return true;
+      },
+      latchjawState: () => latchjawPreview?.inspect() ?? null,
+      strikeLatchjawProposal: (damage: number) => latchjawPreview && mode === "play" && !P.dead && inLatchjawArena()
+        ? latchjawPreview.hit(damage) : false,
+      clearLatchjawProposal: clearLatchjaw,
+    } : {}),
     /** test hooks: fix the gameplay random stream, and read back every player strike since load */
     seed: (n: number | null) => seedRng(n),
     /** WEATHER-01: "live" = the world's own changing sky, "zone" = each zone's fixed air (scripted runs), or hold one sky */

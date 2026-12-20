@@ -103,6 +103,22 @@ Every file here is **CC0 1.0**; the licence field of each pack's OpenGameArt pag
 | Interface Sounds 1.0 (Kenney) | CC0 on the OGA page and in the pack's License.txt; credit optional. Page: https://opengameart.org/content/interface-sounds |
 | Battle Theme A; Battle Theme B for RPG; Sinister Boss Appears! (cynicmusic) | CC0 in each OpenGameArt page's License(s) field, re-read at import (text and date per track in the table above and in `tools/audio02/cc0-music.lock.json`). Pages: https://opengameart.org/content/battle-theme-a, https://opengameart.org/content/battle-theme-b-for-rpg, https://opengameart.org/content/sinister-boss-appears |
 
+## Creature and wildlife one-shots
+
+Delivery files are `web/public/audio/sfx/wild_*_1.{opus,m4a}`. Both encodings are trimmed, filtered, made mono, gain matched, faded and re-encoded. Exact Drive paths, source IDs and delivery sizes: [Creature audio notes](Docs/audio/CREATURE_AUDIO_NOTES.md).
+
+| Cue | Original and author | Licence |
+| --- | --- | --- |
+| `audio/sfx/wild_wolf_howl_1` | [wolf-howl.wav — SpritePilot](https://spritepilot.com/free-game-assets/sound-effects) | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `audio/sfx/wild_boar_grunt_1` | [Pig grunt - Erdie.ogg — Erdie](https://commons.wikimedia.org/wiki/File:Pig_grunt_-_Erdie.ogg) | [CC-BY-3.0](https://creativecommons.org/licenses/by/3.0/) |
+| `audio/sfx/wild_deer_call_1` | [3618.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s3618.html) | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `audio/sfx/wild_mouse_attack_1` | [qubodupSqueakyRatAttack.ogg — qubodup](https://opengameart.org/content/squeaky-rat) | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `audio/sfx/wild_mouse_hurt_1` | [qubodupSqueakyRatPain.ogg — qubodup](https://opengameart.org/content/squeaky-rat) | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `audio/sfx/wild_mouse_death_1` | [qubodupSqueakyRatDeath.ogg — qubodup](https://opengameart.org/content/squeaky-rat) | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `audio/sfx/wild_zombie_aggro_1` | [2111.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s2111.html) | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `audio/sfx/wild_zombie_attack_1` | [2112.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s2112.html) | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `audio/sfx/wild_bird_takeoff_1` | [0840.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s0840.html) | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+
 ## Sources considered and not used in this batch
 
 | Source | Why not |

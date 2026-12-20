@@ -258,3 +258,63 @@ Land is gated as the finale (and the STEVIE-01 live migration is
 approved/applied), keep 900; apply the 3050 band in the same change
 that gates him last, with seed/migration regenerated then — not as a
 standalone numbers bump players meet mid-game.
+
+## Slice 8 — Late ladder, slots 12–14 (Finlay -> Grave King)
+
+Anchors are shipped and fixed (web/src/game/data/bosses.ts,
+data/bosstune.ts): slot 11 Finlay 1500 HP, scale 0.65, own-blow
+x1.25, pace 0.80, pressure "volley" 26 dmg / 1.3s tell / 10s
+cadence / chain 2 from phase 2, 2500 XP / 600 crowns; slot 14
+Grave King 2600 HP, scale 0.65, x1.40, pace 0.75, pressure
+"tide" 30 / 1.25s / 9s / chain 2 from phase 1, 4200 XP /
+1000 crowns. Only slots 12 and 13 sit between them, so this
+span is steeper than the mid-game: 2600/1500 over three steps
+is +20% HP per boss, against slice 4's +13% for slots 6–11.
+That steepening is right for a late game — player power, gear
+tiers and party coordination all jump faster here — but it
+leaves no room for a plateau: either unshipped boss drafted
+near 1500 or near 2600 breaks the "harder one after another"
+order at one end or the other.
+
+Proposed ladder (solo HP / scale / pressure / pace / XP / crowns):
+
+| Slot | HP | Scale | Pressure | Pace | XP | Crowns |
+|------|----|-------|----------|------|----|--------|
+| 11 Finlay (shipped) | 1500 | 0.65 | 26 | 0.80 | 2500 | 600 |
+| 12 | 1800 | 0.65 | 27 | 0.785 | 3000 | 700 |
+| 13 | 2160 | 0.65 | 29 | 0.77 | 3550 | 850 |
+| 14 Grave King (shipped) | 2600 | 0.65 | 30 | 0.75 | 4200 | 1000 |
+| 15 Stevie (slice 7 band) | 3050 | 0.65 | 34 | 0.72 | 5200 | 1250 |
+
+Notes:
+- Own-blow multiplier climbs here, unlike the flat mid-game:
+  x1.25 -> x1.30 (12) -> x1.35 (13) -> x1.40 (Grave King).
+  HP +20% and damage +4% per slot compound, so total threat
+  rises ~+25%/slot; do not also shorten tells below 1.25s or
+  the last three bosses become reaction tests, not fights.
+- Pressure tells: 1.3s (12), 1.25s (13 and Grave King) — the
+  1.2s PRESS_MIN_TELL floor is never the target, it is the
+  limit. Cadence 10s -> 9.5s -> 9s, chain 2 throughout.
+  Grave King is the only shipped boss whose pressure starts
+  in phase 1; keep that unique to him (slots 12–13 from
+  phase 2, like Finlay), so slot 14 still introduces a new
+  rule, not just bigger numbers.
+- Party pools at four fighters (scale 0.65, x2.95): 4425 ->
+  5310 -> 6372 -> 7670 -> ~9000 (Stevie band). Smooth at
+  every party size because scale is flat across the span.
+- Rewards grow ~+19%/slot, matching HP; crowns per 100 HP
+  stays ~40 (Finlay 40, Grave King 38), so no late boss is
+  a crown farm relative to its neighbours.
+- Poise precedent: only Bram (320) and Grave King (520)
+  have BOSS_POISE entries. If slots 12–13 get poise, band
+  420–480 max between them, never above Grave King's 520,
+  or a stagger window makes the nominally harder boss the
+  easier kill.
+
+Flags: identities for 12/13 are Charlie's approved names
+(#12 The Musterer, #13 Keeper of the Last Toll, 20 Dec) —
+this slice proposes numbers only, no kit, zone, seed or
+migration. Any draft for 12/13 already carrying HP outside
+1700–1900 / 2050–2280 should be retuned to this band before
+merge, for the same reason as slice 4's drafts. No shipped
+number changes.

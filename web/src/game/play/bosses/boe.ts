@@ -10,8 +10,9 @@ import type { Decal } from "../../engine/fx";
 import { tag as tagCat } from "../../engine/tag";
 import type { DisposeLater } from "../../engine/dispose";
 import type { Boss, BossEnv } from "../bossapi";
-import { SILENT, type HurtOpts, type PlayerState } from "../env";
-import type { Mob } from "../mobs";
+import { SILENT, type PlayerState } from "../env";
+import { Mob, type MobSnap } from "../mobs";
+import { BOE_DEFENSE, boeEnraged, boePackSize, boePhase, type BoeAttack } from "./boeRules.ts";
 
 /**
  * Boe, the Collared Hound (design bible): Elspeth's black English Cocker Spaniel. A real dog,
@@ -52,6 +53,12 @@ const STATES: St[] = [
   "dying", "dead",
 ];
 const TELLS: St[] = ["chargetell", "niptell", "pouncetell", "pulsetell", "divetell"];
+const BETWEEN_MOVES: St[] = ["idle", "recover", "land", "dizzy", "hurt", "roll"];
+const DEFENSE_OPTIONS = {
+  block: { color: 0xd9a754 },
+  parry: { color: 0x9adbd8 },
+  dodge: { color: 0xed5442 },
+};
 /** before the collar wakes: a dog that wants a pat */
 const PRE: St[] = ["intro", "play", "lick"];
 /** in the air: untouchable */
@@ -66,6 +73,7 @@ export type BoeSnap = {
   tx: number; tz: number; ln: number; mv: number; pr: number; sk: [string, number, number, number, number][];
   /** the party size the runner is fighting at, so a new runner carries it on; absent from older clients */
   pp?: number;
+  pack?: MobSnap[];
 };
 
 // ------------------------------------------------------------ the model
@@ -600,6 +608,7 @@ class Boe implements Boss {
   private stickMat = new THREE.MeshLambertMaterial({ color: 0x7a5634 });
   private mouthStick: THREE.Mesh;
   private disposed = false;
+  private warnedEnrage = false;
 
   constructor(private env: BossEnv, private parent: THREE.Object3D) {
     this.mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.FrontSide });
@@ -645,6 +654,9 @@ class Boe implements Boss {
   private get sfx() {
     return this.heard ? this.env.audio : SILENT;
   }
+  private get enraged() {
+    return boeEnraged(this.phaseN, this.hp, this.max);
+  }
 
   setMax(max: number) {
     if (!(max > 0)) return;
@@ -656,6 +668,7 @@ class Boe implements Boss {
   reset() {
     this.clearFight();
     this.press.reset();
+    this.warnedEnrage = false;
     this.restoreCollar();
     this.hp = this.max;
     this.st = "dormant";
@@ -731,7 +744,7 @@ class Boe implements Boss {
   }
 
   parry(s: number) {
-    if (!this.fighting || AIR.includes(this.st) || PRE.includes(this.st) || this.st === "phase") return;
+    if (this.st !== "nip" && this.st !== "recover" && this.st !== "idle") return;
     this.parried(s);
   }
 
@@ -740,6 +753,7 @@ class Boe implements Boss {
     this.puppet = on;
     this.net = null;
     this.target = null;
+    for (const m of this.adds) m.setPuppet(on);
     if (!on && this.fighting) {
       // take over mid-move: settle and decide afresh
       if (AIR.includes(this.st)) {
@@ -764,6 +778,7 @@ class Boe implements Boss {
       s: STATES.indexOf(this.st), t: r(Math.max(0, this.t)), d: r(this.dur), x: r(this.x), z: r(this.z), y: r(this.y), yw: r(this.yaw), hp: this.hp,
       ph: this.phaseN, pp: this.press.party, tx: r(this.tx), tz: r(this.tz), ln: r(this.len), mv: r(this.mv), pr: r(this.pulseR),
       sk: this.sticks.map((k) => [k.id, r(k.x), r(k.z), r(k.t), k.snapped ? 1 : 0]),
+      pack: this.adds.map((m) => m.snap()),
     };
   }
 
@@ -789,7 +804,7 @@ class Boe implements Boss {
       else if (st === "dormant" && prev !== "dormant") this.reset();
       else {
         this.st = st;
-        this.enter(st, prev);
+        this.enter(st, prev, sn.ph);
       }
     }
     this.hp = Math.min(this.hp, sn.hp);
@@ -813,11 +828,23 @@ class Boe implements Boss {
         this.sticks.splice(i, 1);
       }
     }
+    const pack = sn.pack ?? [];
+    for (const m of pack) {
+      const add = this.adds.find((a) => a.key === m[0]) ?? this.addHound(m[0], m[1], m[2]);
+      add.applySnap(m);
+    }
+    for (let i = this.adds.length - 1; i >= 0; i--)
+      if (!pack.some((m) => m[0] === this.adds[i].key)) this.removeHound(i);
   }
 
   // ---------------------------------------------------------- per frame
 
   update(dt: number, inArena: boolean) {
+    for (let i = this.adds.length - 1; i >= 0; i--) {
+      const m = this.adds[i];
+      m.update(dt);
+      if (!this.puppet && !m.alive && m.deadT > 5) this.removeHound(i);
+    }
     if (this.puppet) return this.puppetUpdate(dt);
     if (this.fighting && this.st !== "intro") {
       for (const h of this.press.step(dt, this.phaseN, this.foes().filter((q) => Math.hypot(q.x - AX, q.z - AZ) <= DEF.reach), this.x, this.z)) {
@@ -859,18 +886,23 @@ class Boe implements Boss {
     this.mv = 0;
 
     // phase changes (on the ground, between moves)
-    if (this.fighting && !PRE.includes(this.st) && this.st !== "glow" && this.st !== "phase" && !AIR.includes(this.st)) {
-      if (this.phaseN === 1 && this.hp < this.max * 0.66) {
-        this.phaseN = 2;
+    const nextPhase = boePhase(this.phaseN, this.hp, this.max, BETWEEN_MOVES.includes(this.st));
+    if (nextPhase !== this.phaseN) {
+      this.phaseN = nextPhase;
+      if (nextPhase === 2) {
         this.y = 0;
         this.go("phase", 1.6);
-        env.floater("The collar burns.", this.x, 3.4, this.z, "info");
-      } else if (this.phaseN === 2 && this.hp < this.max * 0.33) {
-        this.phaseN = 3;
+        const count = boePackSize(Math.max(this.press.party, env.party?.("boe") ?? 1));
+        for (let i = 0; i < count; i++) this.addHound("boe_pack_" + i, AX + (i === 0 ? -6 : 6), AZ + 4);
+      } else {
         this.y = 0;
         this.go("phase", 2.2);
-        env.floater("His ears harden into wings.", this.x, 3.4, this.z, "info");
       }
+      return;
+    }
+    if (this.enraged && !this.warnedEnrage && BETWEEN_MOVES.includes(this.st)) {
+      this.warnedEnrage = true;
+      env.speak("The collar is breaking. Dodge the dive!");
     }
 
     switch (this.st) {
@@ -977,7 +1009,7 @@ class Boe implements Boss {
         const bumped = Math.abs(s.x - nx) + Math.abs(s.z - nz) > 0.05;
         this.x = s.x;
         this.z = s.z;
-        this.strike((q) => Math.hypot(q.x - this.x, q.z - this.z) < 1.5, 14, this.x, this.z, { knock: 2.4 });
+        this.strike("charge", (q) => Math.hypot(q.x - this.x, q.z - this.z) < 1.5, 14, this.x, this.z, 2.4);
         if (bumped) {
           this.sfx.thud();
           if (this.heard) env.shake(0.3);
@@ -992,7 +1024,7 @@ class Boe implements Boss {
         break;
       }
       case "niptell":
-        this.faceTo(p.x, p.z, 7, dt);
+        if (k < 0.6) this.faceTo(p.x, p.z, 7, dt);
         if (this.t <= 0) {
           this.kx += Math.sin(this.yaw) * 5;
           this.kz += Math.cos(this.yaw) * 5;
@@ -1001,11 +1033,12 @@ class Boe implements Boss {
         break;
       case "nip":
         this.strike(
+          "nip",
           (q) => {
             const ang = Math.atan2(q.x - this.x, q.z - this.z);
             return Math.hypot(q.x - this.x, q.z - this.z) < 2.9 && Math.abs(Math.atan2(Math.sin(ang - this.yaw), Math.cos(ang - this.yaw))) < 0.8;
           },
-          10, this.x, this.z, { knock: 1.2, parryable: true, source: { stagger: (s) => this.parried(s) } },
+          10, this.x, this.z, 1.2,
         );
         if (this.t <= 0) this.recover(0.55);
         break;
@@ -1048,7 +1081,7 @@ class Boe implements Boss {
           this.y = 0;
           this.x = this.tx;
           this.z = this.tz;
-          this.strike((q) => Math.hypot(q.x - this.x, q.z - this.z) < 2.6, 18, this.x, this.z, { knock: 2.6 });
+          this.strike("pounce", (q) => Math.hypot(q.x - this.x, q.z - this.z) < 2.6, 18, this.x, this.z, 2.6);
           if (rng() < 0.35) this.go("roll", 0.7);
           else this.recover(1.0);
         }
@@ -1066,13 +1099,8 @@ class Boe implements Boss {
           if (this.hitSet.has(q)) continue;
           const dq = Math.hypot(q.x - this.x, q.z - this.z);
           if (dq > this.pulseR) continue;
-          // the ring passed this player: a dodge-roll through it is the only answer
           this.hitSet.add(q);
-          if (q.iframe > 0) {
-            if (q === env.player) env.floater("Through!", q.x, 2.4, q.z, "info");
-            continue;
-          }
-          env.hurt(q, 15, this.x, this.z, { knock: 1.8, unblockable: true, src: "boe" });
+          this.hurt("pulse", q, 15, this.x, this.z, 1.8);
         }
         if (this.t <= 0) {
           this.pulseR = 0;
@@ -1092,7 +1120,7 @@ class Boe implements Boss {
         if (this.t <= 0) {
           this.flyA = Math.atan2(this.x - AX, this.z - AZ);
           this.flyDir = rng() < 0.5 ? 1 : -1;
-          this.go("fly", 2.4 + rng() * 1.2);
+          this.go("fly", (this.enraged ? 1.5 : 2.4) + rng() * 1.2);
         }
         break;
       case "fly": {
@@ -1141,7 +1169,7 @@ class Boe implements Boss {
           this.y = 0;
           this.x = this.tx;
           this.z = this.tz;
-          this.strike((q) => Math.hypot(q.x - this.x, q.z - this.z) < 2.8, 22, this.x, this.z, { knock: 3 });
+          this.strike("dive", (q) => Math.hypot(q.x - this.x, q.z - this.z) < 2.8, 22, this.x, this.z, 3);
           this.go("land", 2.2);
         }
         break;
@@ -1209,7 +1237,7 @@ class Boe implements Boss {
     else if (this.st === "phase") glow = 1.6 + Math.sin(time * 14) * 0.4;
     else if (this.st === "dying") glow = this.collarFall ? 0 : rng() < 0.5 ? 0.9 : 0.1;
     else if (this.fighting && !PRE.includes(this.st)) glow = 0.55 + Math.sin(time * 4) * 0.2 + (this.phaseN - 1) * 0.15;
-    this.collarMat.emissiveIntensity = glow;
+    this.collarMat.emissiveIntensity = glow * (this.enraged && this.fighting ? 1.6 : 1);
 
     // the wings
     const wTarget = this.phaseN === 3 && this.fighting ? (this.st === "phase" ? ease(clamp01((k - 0.2) / 0.8)) : 1) : 0;
@@ -1220,20 +1248,20 @@ class Boe implements Boss {
     const dc = this.decal;
     switch (this.st) {
       case "chargetell":
-        dc?.show(2, this.x, 0, this.z, this.yaw, this.len, k, { w: 1.3 });
+        dc?.show(2, this.x, 0, this.z, this.yaw, this.len, k, { w: 1.5, ...DEFENSE_OPTIONS[BOE_DEFENSE.charge] });
         break;
       case "niptell":
-        dc?.show(1, this.x, 0, this.z, this.yaw, 2.9, k, { half: 0.8 });
+        dc?.show(1, this.x, 0, this.z, this.yaw, 2.9, k, { half: 0.8, ...DEFENSE_OPTIONS[BOE_DEFENSE.nip] });
         break;
       case "pouncetell":
-        dc?.show(0, this.tx, 0, this.tz, 0, 2.6, k);
+        dc?.show(0, this.tx, 0, this.tz, 0, 2.6, k, DEFENSE_OPTIONS[BOE_DEFENSE.pounce]);
         break;
       case "pulsetell":
-        dc?.show(0, this.x, 0, this.z, 0, 2.2, k, { color: 0xd8281a });
+        dc?.show(0, this.x, 0, this.z, 0, 2.2, k, DEFENSE_OPTIONS[BOE_DEFENSE.pulse]);
         if (rng() < dt * 20) env.sparks.emit({ x: this.x + Math.sin(this.yaw) * 0.9, y: 1.2, z: this.z + Math.cos(this.yaw) * 0.9, vx: (rng() - 0.5) * 2, vy: 1.5, vz: (rng() - 0.5) * 2, life: 0.4, size: 0.16, color: 0xff4a2a, grav: 2 });
         break;
       case "divetell":
-        dc?.show(0, this.tx, 0, this.tz, 0, 2.8, k, { color: 0xc8402a });
+        dc?.show(0, this.tx, 0, this.tz, 0, 2.8, k, DEFENSE_OPTIONS[BOE_DEFENSE.dive]);
         break;
     }
     if (this.st === "charge" || this.st === "pounce") {
@@ -1381,7 +1409,7 @@ class Boe implements Boss {
   }
 
   /** Sounds, decals and bursts when a state begins (the runner and puppets alike). */
-  private enter(st: St, prev: St) {
+  private enter(st: St, prev: St, phase = this.phaseN) {
     const env = this.env;
     if (TELLS.includes(prev) || st === "dying") {
       env.decals.release(this.decal);
@@ -1412,10 +1440,14 @@ class Boe implements Boss {
         this.sfx.growl();
         this.sfx.bell(0.08, 196);
         env.flashes.ring(this.x, 0, this.z, 2.4, 0xff3a1a, 0.6);
+        if (this.heard) env.speak("Guard the charge. Parry the snap.");
         break;
       case "chargetell":
       case "pouncetell":
         this.sfx.growl();
+        break;
+      case "niptell":
+        this.sfx.yelp();
         break;
       case "charge":
       case "pounce":
@@ -1442,7 +1474,8 @@ class Boe implements Boss {
         break;
       case "phase":
         this.sfx.growl();
-        if (this.phaseN === 3) this.sfx.shriek();
+        if (phase === 3) this.sfx.shriek();
+        if (this.heard) env.speak(phase === 2 ? "The collar calls the pack. Roll through the red rings." : "Boe takes flight. Dodge the red landing mark.");
         env.flashes.ring(this.x, 0, this.z, 3.2, 0xff3a1a, 0.7);
         break;
       case "lift":
@@ -1491,12 +1524,14 @@ class Boe implements Boss {
   }
 
   private beginDeath() {
+    while (this.adds.length) this.removeHound(this.adds.length - 1);
     this.y = Math.max(0, this.y);
     this.go("dying", 3.4);
     this.env.floater("He whimpers.", this.x, 3.0, this.z, "info");
   }
 
   private clearFight() {
+    while (this.adds.length) this.removeHound(this.adds.length - 1);
     this.env.decals.release(this.decal);
     this.decal = null;
     for (const s of this.sticks) this.clearStick(s);
@@ -1510,9 +1545,8 @@ class Boe implements Boss {
   dispose(defer?: DisposeLater) {
     if (this.disposed) return;
     this.disposed = true;
+    while (this.adds.length) this.removeHound(this.adds.length - 1, defer);
     this.clearFight();
-    for (const mob of this.adds) mob.dispose(defer);
-    this.adds.length = 0;
     this.rig.group.parent?.remove(this.rig.group);
     this.ring.parent?.remove(this.ring);
     const dispose = (resource: { dispose: () => void }) => defer ? defer(resource) : resource.dispose();
@@ -1529,6 +1563,23 @@ class Boe implements Boss {
 
   private foes() {
     return this.env.players().filter((q) => q.zone === "kennel" && !q.dead);
+  }
+
+  private addHound(key: string, x: number, z: number) {
+    const m = new Mob("kennel_hound", x, z, "kennel", this.env, false);
+    m.key = key;
+    m.summoned = true;
+    m.puppet = this.puppet;
+    m.state = "chase";
+    m.aggro = true;
+    m.cd = 1.2;
+    this.adds.push(m);
+    return m;
+  }
+
+  private removeHound(i: number, defer?: DisposeLater) {
+    this.adds[i].dispose(defer);
+    this.adds.splice(i, 1);
   }
 
   /** Nearest player first; then every ~6 s the next player in the arena takes a turn. */
@@ -1558,12 +1609,23 @@ class Boe implements Boss {
   }
 
   /** Hurts every standing player for whom `test` holds, once per move. */
-  private strike(test: (q: PlayerState) => boolean, dmg: number, sx: number, sz: number, o: HurtOpts) {
+  private strike(attack: BoeAttack, test: (q: PlayerState) => boolean, dmg: number, sx: number, sz: number, knock: number) {
+    const state = this.st;
     for (const q of this.foes()) {
       if (this.hitSet.has(q) || !test(q)) continue;
       this.hitSet.add(q);
-      this.env.hurt(q, Math.round(dmg * this.press.dmgMult((this.env.party?.("boe") ?? 1) >= 2)), sx, sz, { ...o, src: "boe" });
+      this.hurt(attack, q, dmg, sx, sz, knock);
+      if (this.st !== state) break;
     }
+  }
+
+  private hurt(attack: BoeAttack, q: PlayerState, dmg: number, sx: number, sz: number, knock: number) {
+    const defense = BOE_DEFENSE[attack];
+    const scale = this.press.dmgMult((this.env.party?.("boe") ?? 1) >= 2);
+    this.env.hurt(q, Math.round(dmg * scale * (this.enraged ? 1.2 : 1)), sx, sz, {
+      knock, src: "boe", unblockable: defense === "dodge", parryable: defense === "parry",
+      source: defense === "parry" ? { stagger: (s) => this.parried(s) } : undefined,
+    });
   }
 
   private faceTo(x: number, z: number, rate: number, dt: number) {
@@ -1606,7 +1668,7 @@ class Boe implements Boss {
       const s = this.sticks[i];
       s.t -= dt;
       if (!s.snapped) {
-        s.decal?.show(0, s.x, 0, s.z, 0, STICK_R, 1 - Math.max(0, s.t) / STICK_T, { color: 0xb04a3a });
+        s.decal?.show(0, s.x, 0, s.z, 0, STICK_R, 1 - Math.max(0, s.t) / STICK_T, DEFENSE_OPTIONS[BOE_DEFENSE.stick]);
         if (s.t < 0.5) s.mesh.rotation.z = Math.sin(env.time * 60) * 0.06;
         if (s.t <= 0) {
           s.snapped = true;
@@ -1618,7 +1680,7 @@ class Boe implements Boss {
           this.sfx.hit(false, true);
           if (this.heard) env.shake(0.12);
           if (!this.puppet)
-            for (const q of this.foes()) if (Math.hypot(q.x - s.x, q.z - s.z) < STICK_R) env.hurt(q, 12, s.x, s.z, { knock: 1.5, src: "boe" });
+            for (const q of this.foes()) if (Math.hypot(q.x - s.x, q.z - s.z) < STICK_R) this.hurt("stick", q, 12, s.x, s.z, 1.5);
           s.t = 0.6;
         }
       } else if (s.t <= 0) {

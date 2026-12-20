@@ -61,9 +61,12 @@ for (const [width, height, touch] of [[1280, 720, false], [844, 390, true]]) {
 
   try {
     await h.ctx.route((u) => u.origin !== url.origin, (r) => r.abort());
-    await h.enter("Oath Witness");
-    assert.equal((await V("fixed")).hold, true);
+    const entering = h.enter("Oath Witness");
+    entering.catch(() => {});
+    await page.locator(".vm-title").waitFor({ timeout: 120_000 });
     await V("renderMin", 36);
+    await entering;
+    assert.equal((await V("fixed")).hold, true);
     assert.equal(await V("loadZone", zone), true);
     assert.deepEqual((await mobs()).filter((m) => m.k === "black_guard").map(({ key, hp, alive }) => [key, hp, alive]),
       ["bg1", "bg2", "bg3", "bg4", "bg5"].map((id) => [id, 170, true]));

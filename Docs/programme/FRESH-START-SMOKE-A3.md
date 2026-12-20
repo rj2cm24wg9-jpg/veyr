@@ -44,10 +44,21 @@ Serve each production build with `npx vite preview --host 127.0.0.1
 --port PORT --strictPort` from `web/`: 4291 for current main (branch has the
 same code) and 4292 for the detached comparison. Run the unchanged CI smoke
 from each worktree with `node scripts/smoke.mjs --url http://127.0.0.1:PORT/
---out PATH`. Both runs printed:
+--out PATH`. The **two runs on `0dc5edd` and one on `cb866a3` completed,
+with byte-identical stdout: 30 OK lines and no failures**. The stock script
+hardcodes a 960×540 desktop context, briefly changes to 540×960 to verify
+the portrait note, then goes back to 960×540. It provides no touch/mobile
+or viewport flag, so the emulated mobile evidence below comes from the
+separate focused probe, not a modified CI smoke. Complete output:
 
 ```text
+ok   reduced-motion title stays still
+ok   title parallax resumes when motion is allowed
+ok   landscape note hidden on a landscape screen
+ok   landscape note shown on a portrait screen
+ok   landscape note hidden again on a landscape screen
 ok   new solo character reaches the world
+ok   a wolf is alive in the forest edge
 ok   a swing damages the wolf
 ok   the mill cache opens
 ok   the cache adds to the bag
@@ -55,9 +66,32 @@ ok   position is written to the device's world
 ok   position restored after reload (1.5, -16.0)
 ok   bag restored after reload
 ok   opened cache stays open after reload
+ok   offline reload draws with Cinzel and Alegreya Sans (true, true)
+ok   01-mill-cache.veyrsave: over at (1.5, -16); expected over at (1.5, -16)
+ok   01-mill-cache.veyrsave: exact bag restored
+ok   01-mill-cache.veyrsave: saved progression restored
+ok   03-after-q_cookie.veyrsave: castle at (1198.27, 100.6); expected castle at (1198.27, 100.6)
+ok   03-after-q_cookie.veyrsave: exact bag restored
+ok   03-after-q_cookie.veyrsave: saved progression restored
+ok   04-after-q_gate.veyrsave: kingdom at (3002.19, 38.74); expected kingdom at (3002.19, 38.74)
+ok   04-after-q_gate.veyrsave: exact bag restored
+ok   04-after-q_gate.veyrsave: saved progression restored
+ok   the Royal Kennels load directly
+ok   the Hunting Grounds are not loaded before waking
+ok   the player dies in the Royal Kennels
+ok   waking at the Royal Kennels entrance loads the Hunting Grounds
+ok   no page errors
+ok   no requests to Google Fonts
 ```
 
-These lines establish the fresh-start result, not a full-suite pass.
+Raw logs: `~/veyr-a3-fresh-ci-main.log`, `~/veyr-a3-fresh-ci-main-2.log`,
+and `~/veyr-a3-fresh-ci-cb.log`. Captures are in the `ci-main/`,
+`ci-main-2/`, and `ci-cb866a3/` evidence directories, respectively. No smoke
+failure stack or failure screenshot was produced. I inspected
+`ci-main-2/smoke-reloaded.png` (play restored in Hearthfen).
+`ci-main/smoke-01-mill-cache.png` is a dark frame, not visual proof of the
+import; the unchanged smoke's position, inventory and progression assertions
+all passed for that fixture.
 
 The focused probe is archived at
 `~/veyr-a3-fresh-start-evidence/fresh-start-probe.mjs`. Run
@@ -84,8 +118,8 @@ page errors or console errors. Warnings included RGBELoader deprecation,
 multiple KTX2 loaders and an unused key-art preload. Preliminary runs hit a
 45-second `New Character` wait on mobile while `Opening your worlds on this
 device…` was actually on screen, or screenshot waits on both viewports;
-  subsequent runs reached play. The mobile wait was not a missing **Begin** or
-  a toast failure, and its exact cause was not established.
+subsequent runs reached play. The mobile wait was not a missing **Begin** or
+a toast failure, and its exact cause was not established.
 
 An additional desktop pointer run on `cb866a3` dismissed the hint but did
 not observe the forced no-remedy text before the probe timed out. Its DOM
@@ -106,6 +140,36 @@ The 12-second hint capture itself was not reliably obtainable in the
 software-rendered runs; the hint and toast timings are from the recorded DOM
 transitions. Physical mobile and the original W01 command remain unverified.
 
+## W01 origin audit
+
+`git ls-remote --heads origin 'refs/heads/*w01*' 'refs/heads/*anchor*'`
+returned `devin/devin-a1-w01-anchors` at
+`5baa3923d9349bf48e72700bbff96cf9ef6ad67f`, forked from `cb866a3`.
+The branch changes only `layout.ts`, `protectedAnchors.ts` and
+`protectedAnchors.test.ts`. Its shared harness and both smoke entry points
+are byte-identical to `0dc5edd`.
+
+I fetched and searched all 271 advertised origin heads (including 32
+`codex/*` heads), checking smoke/harness changes since the merge base with
+`cb866a3` and searching `web/scripts` and `.github` for **Begin** selectors,
+the first-play hint selector and toast waits. The two non-merge harness
+changes were the zone-offset table on `claude/relaxed-turing-9oooya` and
+the optional device pixel ratio on `devin/1797185000-black-frame-test-wip`;
+neither changed the entry flow. For example, the wait in
+`claude/backpack-storage`'s `storage.mjs:255` expects a toast to **appear**
+after interacting with the backpack full. The progression check waits for
+HUD text during its ore scenario, and the dialogue check records toast text
+from conversations. None checks fresh-start toast dismissal. The **Begin**
+matches were a variable and an assertion message, not selectors. Neither
+W01 commit has a separate smoke script or recorded
+failure stack in its tree.
+
+No candidate reproducer was found to run against both checkouts. Without its
+command or trace, there is no A1 patch to propose and no demonstrated
+game-code bug to fix. Audit outputs are in
+`~/veyr-a3-fresh-start-evidence/origin-smoke-branches.tsv` and
+`origin-plain-begin-toast-grep.txt`.
+
 ## Scope and validation
 
 `npx tsc --noEmit -p .` exited 0; `npm test` reported 1925 tests, 1925
@@ -113,5 +177,6 @@ passed, 0 failed, 0 skipped; builds printed `✓ built in 13.61s` (current
 main) and `✓ built in 48.93s` (comparison). No product code, tests, timeout
 settings, save schema, live database, or Slot #7 changes. No PR or deployment.
 
-Drive upload unavailable: the connector returned `Error listing tools on
-server 'google-drive'. Please try again.` No upload is claimed.
+Drive upload still unavailable after one follow-up retry: the connector
+returned `Error listing tools on server 'google-drive'. Please try again.`
+No upload is claimed.

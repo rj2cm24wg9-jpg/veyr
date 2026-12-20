@@ -111,7 +111,7 @@ test("wake button key hint does not pollute its name", () => {
 test("hunger meter label does not embed its value", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.ok(
-    src.includes('aria={`Hunger: ${HUNGER_LABEL[hud.hungerState]}`}'),
+    src.includes('aria={`Hunger: ${HUNGER_LABEL[hungerState]}`}'),
     "hunger label still embeds the count the meter announces",
   );
 });
@@ -147,4 +147,12 @@ test("minimap resolves the place once", () => {
   assert.equal([...src.matchAll(/\bhud\.place\b/g)].length, 3, "minimap still walks hud.place");
   assert.ok(src.includes("const place = hud.place;"), "place const missing");
   assert.ok(src.includes('<span className="vm-mini-place" aria-hidden="true">{place}</span>'), "place span does not read the shared const");
+});
+
+// Play's hunger bar and Bag's hunger stat each walked
+// hud.hungerState twice per render (class + label lookup).
+test("hunger state resolved once in Play and Bag", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.equal(src.split("const hungerState = hud.hungerState;").length - 1, 2, "hungerState not resolved once per component");
+  assert.equal(src.split("hud.hungerState").length - 1, 2, "hud.hungerState still walked outside the consts");
 });

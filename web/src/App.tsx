@@ -704,7 +704,7 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
           <Bar v={hud.stam} max={hud.maxStam} kind="stam" label="ST" />
           <Bar v={hud.hunger} max={HUNGER_MAX} kind={`food ${hud.hungerState}`} label="FD" aria={`Hunger: ${HUNGER_LABEL[hud.hungerState]} (${hud.hunger}/${HUNGER_MAX})`} />
           {hud.ember && <Bar v={hud.mana} max={hud.maxMana} kind="mana" label="EM" />}
-          <div className="vm-xp-row" title={xpLabel(hud.xp, hud.xpLo, hud.xpHi).title} aria-label={xpLabel(hud.xp, hud.xpLo, hud.xpHi).title}>
+          <div className="vm-xp-row" role="img" title={xpLabel(hud.xp, hud.xpLo, hud.xpHi).title} aria-label={xpLabel(hud.xp, hud.xpLo, hud.xpHi).title}>
             <span>XP</span>
             <div className="vm-xp">
               <i style={{ width: `${hud.xpHi > hud.xpLo ? Math.min(100, ((hud.xp - hud.xpLo) / (hud.xpHi - hud.xpLo)) * 100) : 100}%` }} />
@@ -714,7 +714,7 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
           <div className="vm-weapon">
             <ItemIcon id={hud.weaponId} size={22} />
             <span>{hud.weapon}</span>
-            <em className="vm-crowns" aria-label={countLabel(hud.crowns, "crown")} title={countLabel(hud.crowns, "crown")}>{hud.crowns}<ItemIcon id="coin_crown" size={16} /></em>
+            <em className="vm-crowns" role="img" aria-label={countLabel(hud.crowns, "crown")} title={countLabel(hud.crowns, "crown")}>{hud.crowns}<ItemIcon id="coin_crown" size={16} /></em>
           </div>
           {hud.online && !hud.online.solo && <Party hud={hud} />}
           {ref && !hud.boss && tracker}
@@ -866,7 +866,7 @@ function Party({ hud }: { hud: Hud }) {
       </div>
       {others.length === 0 && <div className="vm-party-empty">Alone here. Share code {o.code}.</div>}
       {others.map((p, i) => (
-        <div key={i} className={`vm-party-row ${p.dead ? "down" : ""} ${p.away ? "away" : ""}`} aria-label={`${p.name}, ${p.away ? "away" : p.dead ? "down" : p.zone}, health ${p.hp} of ${p.max}`}>
+        <div key={i} className={`vm-party-row ${p.dead ? "down" : ""} ${p.away ? "away" : ""}`} role="img" aria-label={`${p.name}, ${p.away ? "away" : p.dead ? "down" : p.zone}, health ${p.hp} of ${p.max}`}>
           <span>{p.name}</span>
           <small>{p.away ? "away" : p.dead ? "down" : p.zone}</small>
           <i>
@@ -1078,7 +1078,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
               {hud.homeTravel && (hud.online?.solo
                 ? <button className="vm-mbtn small" onClick={api.recall}>Home Stone · Recall</button>
                 : <span>Home Stone · Single Player only</span>)}
-              <span className="vm-crowns" aria-label={countLabel(hud.crowns, "crown")} title={countLabel(hud.crowns, "crown")}><ItemIcon id="coin_crown" size={20} /> {hud.crowns}</span>
+              <span className="vm-crowns" role="img" aria-label={countLabel(hud.crowns, "crown")} title={countLabel(hud.crowns, "crown")}><ItemIcon id="coin_crown" size={20} /> {hud.crowns}</span>
             </div>
           </>
         ) : tab === "gear" ? (
@@ -1149,7 +1149,7 @@ function Shop({ api, hud }: { api: GameApi; hud: Hud }) {
             )}
           </div>
           <h2 className="vm-shopname">{sh.name}</h2>
-          <span className="vm-crowns big" aria-label={countLabel(hud.crowns, "crown")} title={countLabel(hud.crowns, "crown")}>{hud.crowns}<ItemIcon id="coin_crown" size={20} /></span>
+          <span className="vm-crowns big" role="img" aria-label={countLabel(hud.crowns, "crown")} title={countLabel(hud.crowns, "crown")}>{hud.crowns}<ItemIcon id="coin_crown" size={20} /></span>
           <button className="vm-icon" onClick={() => api.press("close")} aria-label="Close">
             <Glyph name="close" size={22} />
           </button>

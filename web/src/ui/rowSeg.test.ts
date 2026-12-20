@@ -34,3 +34,10 @@ test("party rows announce health, not just a bar", () => {
     "party row health is bar-only",
   );
 });
+
+test("labelled readouts carry a role so the label is announced", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes('className={`vm-party-row ${p.dead ? "down" : ""} ${p.away ? "away" : ""}`} role="img"'), "party row label has no role");
+  assert.ok(src.includes('<div className="vm-xp-row" role="img"'), "xp row label has no role");
+  assert.equal((src.match(/className="vm-crowns[^"]*" role="img"/g) ?? []).length, 3, "crown readouts lack role");
+});

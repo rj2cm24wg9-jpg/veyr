@@ -1,6 +1,6 @@
 import type { ZoneId } from "../data/zones.ts";
-import { distToPolyline, fbm } from "../engine/noise.ts";
-import { BONE_GATE, BONE_GATE_WALL, CASTLE_DOOR, CITADEL_MESA_BASE, CREEK, DUN, HILL, PATH_MAIN, RIVER_X } from "./layout.ts";
+import { distToPolyline, fbm, rng } from "../engine/noise.ts";
+import { BONE_GATE, BONE_GATE_WALL, CASTLE_DOOR, CITADEL_MESA_BASE, CREEK, DUN, HILL, PATH_MAIN, RIVER_X, VILLAGE } from "./layout.ts";
 import { PROTECTED_ANCHORS, type ProtectedAnchor } from "./protectedAnchors.ts";
 import { SURFACE_ROADS, type SurfaceRoad } from "./protectedRoads.ts";
 
@@ -84,6 +84,43 @@ const castleWalls = [
 
 const gatehouseDatum = () => 7 - 0.3;
 const hillDatum = (ground: Ground) => ground(HILL.x, HILL.z) - 0.5;
+const lodgeDatum = () => (fbm(-30 * 0.012 + 31, -79.5 * 0.012 - 7, 4) - 0.5) * 14 * 0.7 + 0.2;
+const drearDeckY = 0.62;
+const drearHuts = [
+  [-53, 64, 5.4, 5, Math.PI / 2], [-30, 57.5, 4, 3.6, -Math.PI / 2], [-55, 53, 4.4, 4, Math.PI / 2],
+  [-24, 68, 4, 4, -Math.PI / 2], [-44, 80, 4.6, 4, Math.PI], [-27, 48, 4, 4, 0],
+] as const;
+const drearStilts = drearHuts.flatMap(([hx, hz, w, d, yaw], hut) => {
+  const random = rng((hut + 1) * 71 + 3);
+  const c = Math.cos(yaw), s = Math.sin(yaw);
+  return [-1, 0, 1].flatMap((sx) => [-1, 1].map((sz) => {
+    const lx = sx * w / 2, lz = sz * d / 2 + (sz > 0 ? 0.6 : 0);
+    const pitch = (random() - 0.5) * 0.08, roll = (random() - 0.5) * 0.08;
+    const dx = -Math.sin(roll), dz = Math.sin(pitch) * Math.cos(roll);
+    return { id: `foundation:drear:stilts:${hut + 1}`, hx, hz, x: hx + c * lx + s * lz, z: hz - s * lx + c * lz,
+      axis: [c * dx + s * dz, Math.cos(pitch) * Math.cos(roll), -s * dx + c * dz] as const };
+  }));
+});
+
+const harrenvaleFoots = (() => {
+  const r = 44.6, half = 5.5 / r;
+  return [[-Math.PI / 2 + half, Math.PI / 2 - half], [Math.PI / 2 + half, Math.PI - half],
+    [-Math.PI + half, -Math.PI / 2 - half]].flatMap(([a0, a1], arc) => {
+    const n = Math.ceil((a1 - a0) * r / 6.5);
+    return Array.from({ length: n }, (_, i): AuthoredBase => {
+      const a = a0 + (a1 - a0) * i / n, b = a0 + (a1 - a0) * (i + 1) / n;
+      const mid = (a + b) / 2, radius = r * Math.cos((b - a) / 2);
+      const x = Math.cos(mid) * radius, z = Math.sin(mid) * radius;
+      const yaw = Math.atan2(-Math.cos(mid), -Math.sin(mid));
+      return { id: `foundation:harrenvale:curtain:${arc}:${i}`, zone: "kingdom",
+        x: x - 0.3 * Math.sin(yaw), z: z - 0.3 * Math.cos(yaw),
+        width: 2 * r * Math.sin((b - a) / 2) + 0.5, depth: 3.3, yaw, low: 0, high: 1.6, meshOnly: true,
+        datum: (ground) => Math.min(ground(Math.cos(a) * r, Math.sin(a) * r),
+          ground(Math.cos(b) * r, Math.sin(b) * r), ground(x, z), ground(x * 1.03, z * 1.03)) - 1.4 };
+    });
+  });
+})();
+
 const nurseryGap = Math.asin(2.5 / DUN.arena.r);
 const nurseryWalls = [
   [-Math.PI / 2 + nurseryGap, Math.PI / 2 - nurseryGap],
@@ -112,6 +149,8 @@ const authoredRounds: readonly AuthoredRound[] = [
     bottomRadius: 5.4, topRadius: 4.6, datum: hillDatum },
   { id: "foundation:cookie:nursery-floor", zone: "castle", x: 0, z: DUN.arena.z, low: 0.01, high: 0.01,
     bottomRadius: DUN.arena.r + 1, topRadius: DUN.arena.r + 1, datum: () => 0 },
+  { id: "foundation:millcross:windmill", zone: "kingdom", x: -101.5, z: -49.5, low: 0, high: 11,
+    bottomRadius: 3.5, topRadius: 2.5, datum: (ground) => ground(-101.5, -49.5) - 0.6 },
 ];
 
 const authoredBases: readonly AuthoredBase[] = [
@@ -147,15 +186,40 @@ const authoredBases: readonly AuthoredBase[] = [
     id: `foundation:${id}`, zone: "kingdom", x, z, width: w + 0.4, depth: d + 0.4, yaw,
     low: -0.45, high: 0.55, meshOnly: true, datum: (ground) => houseDatum(ground, x, z, w, d, yaw),
   })),
-  { id: "foundation:royal-lodge:plinth", zone: "hunt", x: -30, z: -79.5, width: 20.6, depth: 17.6,
-    low: -0.48, high: 0.02, meshOnly: true, datum: () => (fbm(-30 * 0.012 + 31, -79.5 * 0.012 - 7, 4) - 0.5) * 14 * 0.7 + 0.2 },
-  ...([
-    [-53, 64, 5.4, 5, Math.PI / 2], [-30, 57.5, 4, 3.6, -Math.PI / 2], [-55, 53, 4.4, 4, Math.PI / 2],
-    [-24, 68, 4, 4, -Math.PI / 2], [-44, 80, 4.6, 4, Math.PI], [-27, 48, 4, 4, 0],
-  ] as const).map(([x, z, w, d, yaw], i): AuthoredBase => ({
-    id: `foundation:drear:deck:${i + 1}`, zone: "mire", x: x + Math.sin(yaw) * 0.6, z: z + Math.cos(yaw) * 0.6,
-    width: w + 0.5, depth: d + 1.4, yaw, low: -0.16, high: 0, meshOnly: true, datum: () => 0.62,
+  ...([["over", "hearthfen", 10.5, 7.5, -Math.PI / 2], ["kingdom", "harrenvale", -17.5, 16, 1.0123]] as const)
+    .map(([zone, site, x, z, yaw]): AuthoredBase => ({
+      id: `foundation:${site}:smithy`, zone, x, z, width: 7.4, depth: 5.4, yaw,
+      low: -0.3, high: 0.3, meshOnly: true, datum: (ground) => houseDatum(ground, x, z, 7, 5, yaw),
+    })),
+  ...[Math.PI / 2, -Math.PI / 2, 0].flatMap((gap, i) => [-1, 1].map((side): AuthoredBase => {
+    const a = gap + side * (2.8 + 0.3) / VILLAGE.r;
+    const x = VILLAGE.x + Math.cos(a) * VILLAGE.r, z = VILLAGE.z + Math.sin(a) * VILLAGE.r;
+    return { id: `foundation:hearthfen:palisade-gate:${i}`, zone: "over", x, z, width: 0.4, depth: 0.4, yaw: -a,
+      low: -0.2, high: 4.8, meshOnly: true, datum: (ground) => ground(x, z) };
   })),
+  ...harrenvaleFoots,
+  { id: "foundation:royal-lodge:plinth", zone: "hunt", x: -30, z: -79.5, width: 20.6, depth: 17.6,
+    low: -0.48, high: 0.02, meshOnly: true, datum: lodgeDatum },
+  ...([
+    [-7, -8.5, -1, -8.5], [2.6, -8.5, 10, -8.5], [10, -8.5, 10, -4.2], [10, 5.6, 10, 8.5],
+    [-10, 8.5, -3, 8.5], [-3, 8.5, 4, 8.5], [4, 8.5, 10, 8.5], [-10, -6, -10, 8.5],
+  ] as const).map(([ax, az, bx, bz], i): AuthoredBase => ({
+    id: `foundation:royal-lodge:wall:${i}`, zone: "hunt", x: -30 + (ax + bx) / 2, z: -79.5 + (az + bz) / 2,
+    width: Math.hypot(bx - ax, bz - az) + 0.3, depth: 1, yaw: Math.atan2(bx - ax, bz - az) - Math.PI / 2,
+    low: 0, high: 0.9, meshOnly: true, datum: lodgeDatum,
+  })),
+  ...drearHuts.map(([x, z, w, d, yaw], i): AuthoredBase => ({
+    id: `foundation:drear:deck:${i + 1}`, zone: "mire", x: x + Math.sin(yaw) * 0.6, z: z + Math.cos(yaw) * 0.6,
+    width: w + 0.5, depth: d + 1.4, yaw, low: -0.16, high: 0, meshOnly: true, datum: () => drearDeckY,
+  })),
+  ...[-1, -0.5, 0, 0.5, 1].map((side): AuthoredBase => ({
+    id: "foundation:drear:village-deck-stringers", zone: "mire", x: -40 - side * (8 - 0.15), z: 62,
+    width: 0.16, depth: 22, low: -0.28, high: -0.08, meshOnly: true, datum: () => drearDeckY,
+  })),
+  { id: "foundation:sunken-chapel:nave", zone: "mire", x: 31, z: 2, width: 18, depth: 10,
+    low: -0.29, high: 0.01, meshOnly: true, datum: () => -0.24 },
+  { id: "foundation:last-rites-camp:censer-post", zone: "waste", x: -26, z: -96, width: 0.22, depth: 0.22,
+    low: 0, high: 3.2, meshOnly: true, datum: (ground) => ground(-26, -96) },
   ...Array.from({ length: 12 }, (_, i): AuthoredBase => {
     const a = i / 12 * Math.PI * 2, r = 15;
     return { id: `foundation:cookie:hill-wall:${i}`, zone: "over", x: HILL.x + Math.cos(a) * r, z: HILL.z + Math.sin(a) * r,
@@ -204,6 +268,21 @@ function hitsAuthoredRound(shape: AuthoredRound, rect: Footprint, edit: Protecte
   const t = top === bottom ? 0 : (Math.max(bottom, edit.min[1]) - bottom) / (top - bottom);
   const radius = shape.bottomRadius + (shape.topRadius - shape.bottomRadius) * t;
   return distanceToRect([shape.x, shape.z], rect) <= radius;
+}
+
+function hitsDrearStilt(post: (typeof drearStilts)[number], rect: Footprint, edit: ProtectedEditVolume, ground: Ground) {
+  const bottom = Math.min(ground(post.hx, post.hz) - 0.4, drearDeckY - 0.6);
+  const half = (drearDeckY - bottom + 0.1) / 2;
+  const interval = (center: number, axis: number) => {
+    const radial = Math.sqrt(Math.max(0, 1 - axis * axis));
+    const ends = [center - half * axis, center + half * axis];
+    return [Math.min(ends[0] - 0.15 * radial, ends[1] - 0.12 * radial),
+      Math.max(ends[0] + 0.15 * radial, ends[1] + 0.12 * radial)] as const;
+  };
+  const [minX, maxX] = interval(post.x, post.axis[0]);
+  const [minZ, maxZ] = interval(post.z, post.axis[2]);
+  const [minY, maxY] = interval((bottom + drearDeckY) / 2, post.axis[1]);
+  return edit.max[1] >= minY && edit.min[1] <= maxY && intersection(rect, { minX, maxX, minZ, maxZ }) !== null;
 }
 
 function hitsAuthoredBase(base: AuthoredBase, rect: Footprint, edit: ProtectedEditVolume, ground: Ground) {
@@ -328,6 +407,7 @@ export function protectedVolumeIds(zone: ZoneId, edit: ProtectedEditVolume, grou
     ...PROTECTED_ANCHORS.filter((anchor) => anchor.zone === zone && hitsAnchor(anchor, rect, edit, ground)).map(({ id }) => id),
     ...authoredBases.filter((base) => base.zone === zone && hitsAuthoredBase(base, rect, edit, ground)).map(({ id }) => id),
     ...authoredRounds.filter((shape) => shape.zone === zone && hitsAuthoredRound(shape, rect, edit, ground)).map(({ id }) => id),
+    ...(zone === "mire" ? drearStilts.filter((post) => hitsDrearStilt(post, rect, edit, ground)).map(({ id }) => id) : []),
     ...SURFACE_ROADS.filter((road) => road.zone === zone && hitsSurfaceRoad(road, rect, edit, ground)).map(({ id }) => id),
   ])];
 }

@@ -40,6 +40,30 @@ test("settlement footprints distinguish cottage plinths from raised Drear hut de
   assert.ok(!drearAt(-49.1, 0.5).includes("foundation:drear:deck:1"));
 });
 
+test("Drear hut stilts reach their authored depth and leave gaps under the raised deck", () => {
+  const at = (x: number, y: number, z: number) => protectedVolumeIds("mire", {
+    min: [x, y, z], max: [x, y, z],
+  }, () => -2);
+  assert.ok(at(-55.5, -2.4, 64).includes("foundation:drear:stilts:1"));
+  assert.ok(!at(-55.5, -2.5, 64).includes("foundation:drear:stilts:1"));
+  assert.ok(!at(-53, -1, 64).includes("foundation:drear:stilts:1"));
+  assert.ok(at(-40, 0.4, 62).includes("foundation:drear:village-deck-stringers"));
+  assert.ok(!at(-38, 0.4, 62).includes("foundation:drear:village-deck-stringers"));
+});
+
+test("settlement masonry supports retain gate access and use their local authored bottom", () => {
+  const at = (zone: "over" | "kingdom" | "mire", x: number, y: number, z: number) =>
+    protectedVolumeIds(zone, { min: [x, y, z], max: [x, y, z] }, ground);
+  const wall = (x: number, y: number, z: number) =>
+    at("kingdom", x, y, z).some((id) => id.startsWith("foundation:harrenvale:curtain:"));
+  assert.ok(wall(44.6, 8.7, 0));
+  assert.ok(!wall(44.6, 8.5, 0));
+  assert.ok(!wall(-44.6, 8.7, 0));
+  assert.ok(at("over", 10.5, 9.7, 7.5).includes("foundation:hearthfen:smithy"));
+  assert.ok(at("kingdom", -101.5, 9.41, -49.5).includes("foundation:millcross:windmill"));
+  assert.ok(at("mire", 22.1, -0.5, -2.9).includes("foundation:sunken-chapel:nave"));
+});
+
 test("castle hill walls and interior floor and wall bases stay separate from door openings", () => {
   const castleAt = (x: number, y: number, z: number) => protectedVolumeIds("castle", {
     min: [x, y, z], max: [x, y, z],

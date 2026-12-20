@@ -2,7 +2,7 @@
 // counters and balances. PGlite executes overlapping submissions serially.
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { mkdtempSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
@@ -127,4 +127,143 @@ test("duplicate with ample stock returns the same receipt and one economic effec
   assert.deepEqual(second, first);
   assert.deepEqual(await submit(a, { ...edit, keys: [1, 2] }), first);
   assert.deepEqual(await state(a), { seq: 1, stock: 9, earned: 2, versions: [1, 1, 0], receipts: 1, deltas: 1 });
+});
+
+test("lost ack survives client restart, session replacement and mutable checks", async () => {
+  const { a } = await setup();
+  await query("update balances set stock=1 where character_id=$1", [a.p_char]);
+  const dir = mkdtempSync(join(tmpdir(), "w03-"));
+  const pending = join(dir, a.p_world + "-" + a.p_char);
+  try {
+    writeFileSync(pending, JSON.stringify(intent()), { flag: "wx" });
+    const reload = () => JSON.parse(readFileSync(pending, "utf8"));
+    const lost = await submit(a, reload());
+    const saved = await state(a);
+    assert.equal(saved.stock, 0);
+    const { session, ...args } = a;
+    const fresh = await enter(args);
+    assert.notEqual(fresh.session, session);
+    await query("update vm_members set pos_at=now()-interval '11 seconds' where character_id=$1", [a.p_char]);
+    await assert.rejects(submit(a, reload()), /expired session/);
+    await assert.rejects(submit(fresh, intent([2])), /stale position/);
+    assert.deepEqual(await submit(fresh, reload()), lost);
+    assert.deepEqual(await state(a), saved);
+    unlinkSync(pending); // only after the receipt is acknowledged
+  } finally {
+    rmSync(pending, { force: true });
+    rmdirSync(dir);
+  }
+});
+
+test("a committed key binds material, target set and expected versions", async () => {
+  const { a } = await setup();
+  const edit = intent();
+  await submit(a, edit);
+  const saved = await state(a);
+  for (const change of [{ material: "clay" }, { keys: [2], expected: { 2: 0 } }, { expected: { 1: 1 } }]) {
+    await assert.rejects(submit(a, { ...edit, ...change }), /changed payload/);
+  }
+  await assert.rejects(submit(a, intent([1, 1])), /invalid edit/);
+  await assert.rejects(submit(a, intent([2], {})), /invalid edit/);
+  assert.deepEqual(await state(a), saved);
+});
+
+for (const [name, left, right] of [
+  ["two IDs at one version", [1], [1]],
+  ["reverse order with partially overlapping targets", [1, 2], [3, 2, 1]],
+]) {
+  test(name + " commit once and return all losing versions without partial writes", async () => {
+    const { a, b } = await setup();
+    const results = await Promise.all([submit(a, intent(left)), submit(b, intent(right))]);
+    const winner = results.findIndex(r => r.status === "committed");
+    assert.ok(winner >= 0);
+    const won = [left, right][winner];
+    const lost = [right, left][winner];
+    const version = k => Number(won.includes(k));
+    assert.deepEqual(results[1 - winner], {
+      status: "conflict", current: Object.fromEntries(lost.map(k => [k, version(k)])),
+    });
+    for (const [i, actor] of [a, b].entries()) {
+      assert.deepEqual(await state(actor), {
+        seq: 1, versions: [1, 2, 3].map(version), receipts: 1, deltas: 1,
+        stock: i === winner ? 9 : 10, earned: i === winner ? 2 : 0,
+      });
+    }
+  });
+}
+
+test("authentication and active membership gate new writes and receipt reads", async () => {
+  const { a, b } = await setup();
+  const outsider = await character("Cedar");
+  const edit = intent();
+  await submit(a, edit);
+  const saved = await state(a);
+  await query("update vm_members set last_seen=now()-interval '41 seconds' where character_id=$1", [a.p_char]);
+  for (const request of [edit, intent([2])]) {
+    await assert.rejects(submit({ ...a, p_secret: b.p_secret }, request), /Not signed in/);
+    await assert.rejects(submit({ ...b, p_char: a.p_char }, request), /not yours/);
+    await assert.rejects(submit({ ...a, ...outsider }, request), /non-member/);
+    await assert.rejects(submit(a, request), /expired session/);
+  }
+  assert.deepEqual(await state(a), saved);
+});
+
+test("failure at delta insertion rolls back the receipt, balances, versions and clock", async () => {
+  const { a } = await setup();
+  const edit = intent([1, 2]);
+  const before = await state(a);
+  await pg.exec("alter table deltas add constraint inject_failure check (false) not valid");
+  try {
+    await assert.rejects(submit(a, edit), /inject_failure/);
+  } finally {
+    await pg.exec("alter table deltas drop constraint inject_failure");
+  }
+  assert.deepEqual(await state(a), before);
+  assert.equal((await submit(a, edit)).seq, 1);
+  assert.equal((await state(a)).deltas, 1);
+});
+
+test("a gap fetches ordered deltas after the watermark and ignores late duplicates", async () => {
+  const { a, b } = await setup();
+  const first = await submit(a, intent());
+  const view = { ...first.versions };
+  let watermark = first.seq;
+  await submit(b, intent([2]));
+  await submit(a, intent([1, 3], { 1: 1, 3: 0 }));
+  const applied = [];
+  function apply({ seq, changes }) {
+    if (seq <= watermark) return;
+    assert.equal(seq, watermark + 1);
+    Object.assign(view, changes);
+    applied.push(seq);
+    watermark = seq;
+  }
+  const since = mark => query("select seq::int,changes from deltas where world_id=$1 and seq>$2 order by seq",
+    [b.p_world, mark]);
+  const [latest] = await since(2);
+  assert.equal(latest.seq, watermark + 2);
+  if (latest.seq > watermark + 1) (await since(watermark)).forEach(apply);
+  apply(latest);
+  assert.deepEqual(applied, [2, 3]);
+  assert.equal(watermark, 3);
+  assert.deepEqual([view[1], view[2], view[3]], (await state(a)).versions);
+});
+
+test("the same UUID in another character or world has an independent receipt", async () => {
+  const { a, b } = await setup();
+  const edit = intent();
+  const first = await submit(a, edit);
+  assert.equal((await submit(b, { ...intent([2]), id: edit.id })).seq, 2);
+  const { p_player, p_secret, p_char } = a;
+  const { id } = await rpc("vm_create_world", { p_player, p_secret, p_name: "Ridge" });
+  await query("insert into clocks(world_id) values($1)", [id]);
+  await query("insert into versions(world_id,k) values($1,1)", [id]);
+  const args = { p_player, p_secret, p_char, p_world: id };
+  const other = await enter(args);
+  assert.ok((await rpc("vm_heartbeat", { ...args, p_x: 1.5, p_z: -22, p_yaw: 0 })).ok);
+  assert.equal((await submit(other, { ...edit, material: "clay" })).seq, 1);
+  assert.deepEqual(await submit(a, edit), first);
+  assert.equal((await state(a)).receipts, 2);
+  assert.equal((await state(other)).receipts, 1);
+  assert.equal((await state(a)).stock, 8);
 });

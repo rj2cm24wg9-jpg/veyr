@@ -52,7 +52,7 @@ export function fbm(x: number, z: number, octaves = 4) {
   return sum / norm;
 }
 
-export const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);
+export const clamp = (v: number, lo: number, hi: number) => (Number.isNaN(v) || v < lo ? lo : v > hi ? hi : v);
 export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 export function smoothstep(e0: number, e1: number, x: number) {
   if (e1 === e0) return x < e0 ? 0 : 1;

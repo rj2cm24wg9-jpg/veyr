@@ -86,8 +86,9 @@ test("vital bars announce full names, not tag abbreviations", () => {
 // for a living character. Announce the number on screen.
 test("vital bar meter value matches the displayed number", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
-  assert.ok(src.includes("aria-valuenow={Math.ceil(v)}"), "meter value rounds while display ceils");
-  assert.ok(src.includes('<span className="vm-vbar-num">{Math.ceil(v)}/{max}</span>'), "displayed number changed");
+  assert.ok(src.includes("const shown = Math.ceil(v);"), "meter value rounds while display ceils");
+  assert.ok(src.includes("aria-valuenow={shown}"), "meter value does not read the ceiled const");
+  assert.ok(src.includes('<span className="vm-vbar-num">{shown}/{max}</span>'), "displayed number changed");
 });
 
 // The Wake button's key hint ("E / Enter", pad "A") sat inside the button
@@ -122,7 +123,18 @@ test("vital bar meter props are not behind a dead label conditional", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.ok(!src.includes('...(label ? { role: "meter"'), "bar meter props still behind the dead label conditional");
   assert.ok(
-    src.includes('<div className={`vm-vbar ${kind}`} role="meter" aria-label={aria ?? label} aria-valuenow={Math.ceil(v)} aria-valuemin={0} aria-valuemax={max} title={aria ?? label}>'),
+    src.includes('<div className={`vm-vbar ${kind}`} role="meter" aria-label={name} aria-valuenow={shown} aria-valuemin={0} aria-valuemax={max} title={name}>'),
     "bar meter props not on the element directly",
   );
+});
+
+// Bar computed Math.ceil(v) for both aria-valuenow and the visible
+// number, and resolved aria ?? label for both aria-label and title;
+// each belongs in one const both sides read.
+test("vital bar computes its value and name once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.equal(src.split("Math.ceil(v)").length - 1, 1, "bar ceils its value more than once");
+  assert.equal(src.split("aria ?? label").length - 1, 1, "bar resolves its name more than once");
+  assert.ok(src.includes("aria-valuenow={shown}"), "meter value does not read the shared const");
+  assert.ok(src.includes('<span className="vm-vbar-num">{shown}/{max}</span>'), "displayed number does not read the shared const");
 });

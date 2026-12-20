@@ -27,17 +27,28 @@ Use the candidate game SHA in `--revision` for W02 (the runner records the suppl
 
 **HEADLESS / SwiftShader:** counts are renderer evidence. Timings are software-rendered diagnostics for matched runs on this host, never device frame rates, GPU measurements, or pass/fail against the [real-device budgets](README.md#6-real-device-frame-time-device).
 
-## Partial baseline (matrix running)
+## Baseline (12 of 12 cells complete)
 
-Chromium 151.0.7922.34 on an 8-vCPU Intel Xeon Linux VM; no hardware GPU. Each cell shows **ready (s) / mean (ms) / p95 (ms) / calls / triangles / long tasks (total s)**.
+Chromium 151.0.7922.34 on an 8-vCPU Intel Xeon Linux VM; no hardware GPU. Each cell shows **ready (s) / mean (ms) / p95 (ms) / calls / triangles / long tasks (total s)**. Two-run spread is the absolute difference divided by the two-run mean, in the same order with long-task count and duration split.
 
-| Viewport / preset | Run 1 | Run 2 |
+| Viewport / preset | Run 1 | Run 2 | Two-run spread |
+| --- | ---: | ---: | ---: |
+| desktop / low | 49.36 / 1975.3 / 4499.8 / 212 / 375,955 / 2 (6.64) | 42.90 / 2090.5 / 4183.1 / 212 / 375,955 / 2 (8.10) | 14.0% / 5.7% / 7.3% / 0.0% / 0.0% / 0.0% / 19.8% |
+| desktop / medium | 92.52 / 6162.9 / 12066.3 / 518 / 1,551,633 / 3 (29.85) | 77.50 / 5555.3 / 11482.9 / 518 / 1,553,933 / 4 (26.73) | 17.7% / 10.4% / 5.0% / 0.0% / 0.1% / 28.6% / 11.0% |
+| desktop / high | 99.77 / 8474.7 / 16282.7 / 561 / 1,840,135 / 2 (17.10) | 92.90 / 6081.0 / 11782.8 / 561 / 1,839,898 / 2 (18.49) | 7.1% / 32.9% / 32.1% / 0.0% / 0.0% / 0.0% / 7.8% |
+| mobile / low | 27.00 / 498.6 / 1183.3 / 170 / 340,855 / 2 (2.43) | 25.75 / 474.3 / 950.0 / 170 / 340,855 / 2 (1.75) | 4.7% / 5.0% / 21.9% / 0.0% / 0.0% / 0.0% / 32.6% |
+| mobile / medium | 49.46 / 2253.0 / 4666.4 / 433 / 1,403,599 / 2 (8.36) | 47.72 / 1973.5 / 4133.2 / 432 / 1,403,241 / 3 (11.95) | 3.6% / 13.2% / 12.1% / 0.2% / 0.0% / 40.0% / 35.3% |
+| mobile / high | 58.07 / 3367.2 / 6666.4 / 490 / 1,669,209 / 2 (11.45) | 56.25 / 4002.6 / 6399.7 / 490 / 1,674,757 / 2 (26.14) | 3.2% / 17.2% / 4.1% / 0.0% / 0.3% / 0.0% / 78.2% |
+
+All 12 cells recorded 48 frames and zero console errors. Draw-call medians differed by at most one call, and triangle medians by at most 5,548 (0.34%). Frame-interval means differed by up to 32.9%, p95 intervals by up to 32.1%, and long-task durations by up to 78.2%. The last mobile High cell overlapped the start of W10 local verification. Repeat timings in isolation for W02 and use matched renderer counts as the primary signal on this host.
+
+| Viewport / preset | CDP task / script, run 1 (ms) | CDP task / script, run 2 (ms) |
 | --- | ---: | ---: |
-| desktop / low | 49.36 / 1975.3 / 4499.8 / 212 / 375,955 / 2 (6.64) | 42.90 / 2090.5 / 4183.1 / 212 / 375,955 / 2 (8.10) |
-| desktop / medium | 92.52 / 6162.9 / 12066.3 / 518 / 1,551,633 / 3 (29.85) | 77.50 / 5555.3 / 11482.9 / 518 / 1,553,933 / 4 (26.73) |
-| desktop / high | 99.77 / 8474.7 / 16282.7 / 561 / 1,840,135 / 2 (17.10) | Pending |
-| mobile / low | 27.00 / 498.6 / 1183.3 / 170 / 340,855 / 2 (2.43) | Pending |
-| mobile / medium | 49.46 / 2253.0 / 4666.4 / 433 / 1,403,599 / 2 (8.36) | Pending |
-| mobile / high | 58.07 / 3367.2 / 6666.4 / 490 / 1,669,209 / 2 (11.45) | Pending |
+| desktop / low | 7549.07 / 7415.81 | 8763.52 / 8678.64 |
+| desktop / medium | 30849.84 / 30681.64 | 27666.53 / 27537.78 |
+| desktop / high | 18186.52 / 18032.65 | 19344.46 / 19232.07 |
+| mobile / low | 3077.13 / 2997.61 | 2335.37 / 2183.97 |
+| mobile / medium | 9271.46 / 9174.53 | 12782.05 / 12680.47 |
+| mobile / high | 12432.09 / 12294.82 | 27142.72 / 26991.67 |
 
 Raw JSON, matrix log and inspected desktop/mobile Low start/end screenshots: `/home/ubuntu/b3-evidence/q05/`.

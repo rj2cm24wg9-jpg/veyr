@@ -15,3 +15,17 @@ Run `node scripts/w02-excavation.mjs --url <preview> --out <evidence-dir>` from 
 [Owner-only Drive findings](https://docs.google.com/document/d/1tDp5fTHX22r3i1z4uHwF7D4fcvQTq1PzW5WbvbdApHk/edit).
 
 **Drive-first review:** Checked the [master catalogue](https://drive.google.com/file/d/1Cvgry6wcC7ROW-NGa-PTvqMcepx46cVj/view), [Texture/PBR → terrain-ground](https://drive.google.com/drive/folders/1xMWUMaRvqu8skzjVJm6BTQt7GSZdqmT1), [Ready](https://drive.google.com/drive/folders/1TvWlJyZGfxyC13mCFuLyz2vD_3sAPLsk) and [Meshy stuff → Free Assets → Textures and Materials](https://drive.google.com/drive/folders/1Rb3DLPUEOn6oi-VHSKpjUHcB2MyCaMPT). Considered [Poly Haven rock_ground](https://drive.google.com/file/d/1WmzCscWoZrnDNZ8oRM2nfngcaT4iFaq7/view) and [ambientCG Ground106](https://drive.google.com/file/d/1hTmRck7RqSnST6VuoNMm465irBUuSI-n/view), both CC0. No new asset shipped: these packs would need separate sampling/material work to match the shipped terrain, while existing Painted Dusk soil/rock splats give the seam a shared material and preserve the single terrain draw. Blender does not help generate or verify an editable runtime mesh; no model import or export in W02.
+
+### B1 Low profile handoff · ff3989e
+
+Run the production preview locally with Playwright 1.62.1, Chromium 156 (SwiftShader), seed 41 and the existing W02 harness:
+
+```sh
+node scripts/w02-excavation.mjs --url http://127.0.0.1:4173/ --out /tmp/w02 --screenshots --attribute
+```
+
+Use main plus shadow to compare against 1,150 draws. The harness restores full rendering for each measurement. Keep other passes separate. The seven rebuild readings time JavaScript terrain work, including scheduling delay, on a shared two-CPU environment. These are neither GPU frame times nor a controlled comparison with 364c7ad. The supplied earlier 2,003 draws and 9.3 ms lack matching per-view traces here.
+
+The first desktop run passed pick refusal, seven cuts, cross-chunk excavation, walking out, protected return lane, reload, collision and emergency exit. Both captures show the same ground before and after the cut. The full ground grid is traversed for each edit and computeVertexNormals runs on the combined geometry before restoring the original surface normals (engine/terrain.ts:221–262). Profile local index updates and isolated cut-face normals next. Require face, seam, collision and reload parity before replacing the current path.
+
+W01 boundary: share authored layout footprints and terrain datum with A1. Keep B1's existing starter protection until versioned mask parity is reviewed. Do not wire A1's provisional bands into excavation from this profiling branch.

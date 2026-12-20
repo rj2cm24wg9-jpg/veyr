@@ -16,6 +16,16 @@ test("hotbar selection label is a live region, not aria-hidden", () => {
 // title, visible key chip); now one const per slot.
 test("hotbar slot key is resolved once per slot", () => {
   const src = readFileSync(new URL("./Hotbar.tsx", import.meta.url), "utf8");
-  assert.equal(src.split("key(i)").length - 1, 1, "slot key must be computed once");
-  assert.ok(src.includes("const k = key(i);"), "slot key const missing");
+  assert.equal(src.split("hotbarKey(i)").length - 1, 1, "slot key must be computed once");
+  assert.ok(src.includes("const k = hotbarKey(i);"), "slot key const missing");
+});
+
+// The bar aliased hotbarKey to a local `key` and walked bar.selected
+// for both the selection key and the press-again hint.
+test("hotbar uses hotbarKey directly and resolves the selected slot once", () => {
+  const src = readFileSync(new URL("./Hotbar.tsx", import.meta.url), "utf8");
+  assert.ok(!src.includes("const key = hotbarKey;"), "pointless key alias remains");
+  assert.ok(src.includes("const selected = bar?.selected ?? -1;"), "selected slot not resolved once");
+  assert.equal(src.split("bar.selected").length - 1, 0, "selected still walked");
+  assert.ok(src.includes("const k = hotbarKey(i);"), "slot key const missing");
 });

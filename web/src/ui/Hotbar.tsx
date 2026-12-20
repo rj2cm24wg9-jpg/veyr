@@ -7,15 +7,15 @@ import { hotbarKey } from "./hotbarKey";
 /** Item hotbar: 10 numbered slots (1-9, then 0) over the inventory. Click (or the number keys / mouse wheel) to select; weapons and tools equip, consumables use on a second press. Each slot shows its item icon, count and key number; consumables carry a green dot, and the selected item briefly appears in a name label above or below the bar. */
 export function Hotbar({ api, hud }: { api: GameApi; hud: Hud }) {
   const bar = hud.hotbar;
-  const selectedSlot = bar?.slots[bar.selected];
+  const selected = bar?.selected ?? -1;
+  const selectedSlot = bar?.slots[selected];
   const selectedId = selectedSlot?.id ?? "";
-  const selectionKey = `${bar?.selected ?? -1}:${selectedId}`;
+  const selectionKey = `${selected}:${selectedId}`;
   const [visible, setVisible] = useState(false);
   const top = useMedia("(pointer: coarse), (max-width: 720px)");
   const ref = useMedia(REF_LAYOUT);
   /** the bar sits along the top on phones, so its name label hangs over the bar instead of above it */
   const docked = top && !ref;
-  const key = hotbarKey;
   const touch = useMedia("(pointer: coarse)");
   useEffect(() => {
     if (!selectedId) {
@@ -30,7 +30,7 @@ export function Hotbar({ api, hud }: { api: GameApi; hud: Hud }) {
   return (
     <div className="vm-hotbar" role="toolbar" aria-label="Hotbar">
       {bar.slots.map((s, i) => {
-        const k = key(i);
+        const k = hotbarKey(i);
         return (
         <button key={i} type="button"
           className={`vm-hot-slot${s.selected ? " is-selected" : ""}${s.equipped ? " is-equipped" : ""}${!s.id ? " is-empty" : ""}${s.kind === "consumable" ? " is-consumable" : ""}`}
@@ -71,7 +71,7 @@ export function Hotbar({ api, hud }: { api: GameApi; hud: Hud }) {
             <>
               {" · "}
               <span style={{ color: "#b7cd8e" }}>
-                {touch ? "Tap again to use" : `Press ${key(bar.selected)} again to use`}
+                {touch ? "Tap again to use" : `Press ${hotbarKey(selected)} again to use`}
               </span>
             </>
           )}

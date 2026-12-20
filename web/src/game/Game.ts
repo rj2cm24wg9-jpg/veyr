@@ -12,6 +12,7 @@ import { FeedbackGate, clampHitStop, guardFeedback } from "./systems/combat/impa
 import type { HitEvent } from "./systems/combat/types";
 import { DAGGER, QUICKSTEP, daggerDuration, openingMul } from "./systems/combat/dagger";
 import { GUARD_BREAK_STAGGER, guardBroken, openRiposte, riposteFor } from "./systems/combat/riposte";
+import { graveParryBonus } from "./play/bosses/graveKingMechanics";
 import { attackDuration, attackOf, attackStamina } from "./systems/combat/movesets";
 import { axeAttack, axeDuration } from "./systems/combat/axe";
 import { ARROW_SPEED, arrowFlight, arrowTargets, bowAttack } from "./systems/combat/bow";
@@ -718,8 +719,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   /** A boss called back for another round: fought on this client only, harder, for crowns and a gilded trophy. */
   let rematch = "";
-  /** the `src` a boss stamps on its own blows (the Grave King fights as Finlay); helpers stamp their own key */
-  const BOSS_SRC = new Set(["cookie", "boe", "finlay", "rite"]);
+  /** the `src` a boss stamps on its own blows; helpers stamp their own key */
+  const BOSS_SRC = new Set(["cookie", "boe", "finlay", "grave_king", "rite"]);
   let rematchBase = 0;
   function startRematch(b: Boss) {
     rematch = b.def.id;
@@ -4906,7 +4907,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const ang = Math.atan2(sx - P.x, sz - P.z);
     const facing = Math.abs(Math.atan2(Math.sin(ang - P.yaw), Math.cos(ang - P.yaw))) < 1.75;
     if (P.blocking && facing && !o.unblockable) {
-      if (P.blockT < 0.22 + marks.parry && o.parryable && o.source) {
+      if (P.blockT < 0.22 + marks.parry + graveParryBonus(o.src) && o.parryable && o.source) {
         o.source.stagger(1.3);
         // DISC-01 Shockguard: the parry rings outward and every other foe close by reels too
         const shock = tech.shockRadius();
@@ -9187,7 +9188,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     },
     bossState: (id: string) => {
       const b = bosses.get(id);
-      return b ? { x: b.x, y: b.y, z: b.z, yaw: b.yaw, hp: b.hp, max: b.max, st: b.st, phase: b.phaseN, puppet: b.puppet } : null;
+      const encounter = (b as (Boss & { inspect?: () => unknown }) | undefined)?.inspect?.();
+      return b ? { x: b.x, y: b.y, z: b.z, yaw: b.yaw, hp: b.hp, max: b.max, st: b.st, phase: b.phaseN, puppet: b.puppet, ...(encounter ? { encounter } : {}) } : null;
     },
     hazards: () => hazards.map((h) => ({ x: h.h.x, z: h.h.z, r: h.h.r, left: h.left })),
     theme: () => audio.theme,

@@ -55,3 +55,7 @@ The Old Tower Inn was trimmed by about 13 ms at the head and 22 ms at the tail. 
 ## Browser evidence
 
 The low-tier Chromium runs use `web/scripts/music.mjs` and `web/scripts/music-fight.mjs` against Vite preview. The scripts report the director state and sounding media; screenshots only document game state, not audible quality. Evidence is saved outside the branch under `/home/ubuntu/veyr-q04-browser/` and `/home/ubuntu/veyr-q04-fight/` with sibling `.log` files.
+
+Both runs exited successfully and reported no page errors. Screenshots: `music-title.png`, `music-world.png` and `music-settings.png` in the first directory; `music-combat.png`, `music-grave-king.png` and `music-defeat.png` in the second. The title requested no music files. Exploration resumed after a fight; the Grave King and Boe took different tracks, and the defeat cue interrupted the boss track and did not repeat. Victory was covered by the director test, not by a browser run.
+
+The private findings Markdown was uploaded to the vault. The seven staged cue pairs remain outside the branch and are not in Drive: the connector can write Markdown but cannot upload binary encodings. They are available in `/home/ubuntu/Music/veyr-q04/transcodes/` for manual vault upload.

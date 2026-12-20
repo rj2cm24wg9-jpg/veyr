@@ -28,7 +28,7 @@ import { HABITATS, PROFILES, WILD_LIMITS, cadence, isWild, type Species } from "
 import { bolt, danger, fight, isCalm, makeBrain, readWildSnap, settle, sightIn, think, wildSnap, type Brain, type Senses, type Threat } from "../systems/wildlife/brain";
 import { place, respawnDelay, unseen, type Ground } from "../systems/wildlife/habitat";
 import { HARVEST } from "../systems/wildlife/species";
-import { BRASSRAIL_DASH, brassrailAttackIndex, isBrassrailGnawer } from "./brassrailGnawer";
+import { BRASSRAIL_DASH, BRASSRAIL_NIP_TELL, brassrailAttackIndex, isBrassrailGnawer } from "./brassrailGnawer";
 
 /**
  * Enemies. Every attack has a tell (a pose, a ground shape and a sound), an active window,
@@ -67,6 +67,7 @@ type Attack = {
   body?: boolean;
   /** tell colour on the ground */
   color?: number;
+  coneYawOffset?: number;
   unblockable?: boolean;
 };
 
@@ -354,7 +355,7 @@ export const MOBS: Record<MobKind, Cfg> = {
   },
 };
 
-const BRASSRAIL_PHASES = [MOBS.mouse.attacks, [A(BRASSRAIL_DASH)]] as const;
+const BRASSRAIL_PHASES = [[{ ...MOBS.mouse.attacks[0], ...BRASSRAIL_NIP_TELL }], [A(BRASSRAIL_DASH)]] as const;
 const BRASSRAIL_GNAWER: Cfg = { ...MOBS.mouse, attacks: [...BRASSRAIL_PHASES[0], ...BRASSRAIL_PHASES[1]] };
 
 /** A procedural body with no skeleton (the mouse, the rabbit), wrapped as a rig. */
@@ -1560,7 +1561,7 @@ export class Mob {
       const atk = this.atk;
       const k = 1 - Math.max(0, this.t) / atk.tell;
       const [cx, cz] = this.origin(atk);
-      this.decal.show(atk.shape, cx, env.groundAt(cx, cz), cz, this.yaw, atk.size, k, { half: atk.half, w: atk.width, color: atk.color ?? 0xd9663a });
+      this.decal.show(atk.shape, cx, env.groundAt(cx, cz), cz, this.yaw + (atk.coneYawOffset ?? 0), atk.size, k, { half: atk.half, w: atk.width, color: atk.color ?? 0xd9663a });
     }
     this.y = env.groundAt(this.x, this.z);
     this.animate(dt);
@@ -1960,7 +1961,7 @@ export class Mob {
         }
         if (this.decal) {
           const [cx, cz] = this.origin(atk);
-          this.decal.show(atk.shape, cx, env.groundAt(cx, cz), cz, this.yaw, atk.size, k, { half: atk.half, w: atk.width, color: atk.color ?? 0xd9663a });
+          this.decal.show(atk.shape, cx, env.groundAt(cx, cz), cz, this.yaw + (atk.coneYawOffset ?? 0), atk.size, k, { half: atk.half, w: atk.width, color: atk.color ?? 0xd9663a });
         }
         if (this.t <= 0) {
           this.state = "active";

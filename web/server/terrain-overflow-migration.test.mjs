@@ -14,7 +14,7 @@ const schema = read("./schema.sql").toString("utf8");
 const legacy = historical.map(([file]) => read("./migrations/" + file));
 const overflowName = "./migrations/GP-terrain_overflow.sql";
 const overflow = read(overflowName).toString("utf8");
-const affected = ["vm_gather", "vm_mine", "vm_pickup", "vm_terrain_overflow"];
+const affected = ["vm_gather", "vm_ground_near", "vm_mine", "vm_pickup", "vm_terrain_overflow", "vm_terrain_room"];
 const functions = (sql) => [...sql.matchAll(/^create or replace function (\w+)\([\s\S]*?\$\$;/gm)].map(([sql, name]) => [name, sql]);
 const fromSchema = new Map(functions(schema));
 const fromLegacy = new Map(legacy.flatMap((sql) => functions(sql.toString("utf8"))));
@@ -38,12 +38,14 @@ test("MP-60 still mirrors the unmodified part of the schema's trading section wo
   const from = "-- ------------------------------------------------------------------ MP-60: trading and dropping between players";
   const section = schema.slice(schema.indexOf(from), schema.indexOf("-- ------------------------------------------------------------------ privileges"));
   const beforeOverflow = section
+    .replace("-- The local SoloBackend creates vm_solo_meta before loading this schema. Hosted realms keep their existing rules.\n" + fromSchema.get("vm_terrain_room") + "\n\n", "")
     .replace("-- The ledger records no inventory sender for terrain yield; dropper still owns the pickup grace period.\n" + fromSchema.get("vm_terrain_overflow") + "\n\n", "")
+    .replace(fromSchema.get("vm_ground_near"), () => fromLegacy.get("vm_ground_near"))
     .replace(fromSchema.get("vm_pickup"), () => fromLegacy.get("vm_pickup"));
   assert.ok(section.length > 5000 && legacy[2].toString("utf8").includes(beforeOverflow));
 });
 
-test("the terrain migration carries exactly the four current definitions and rejects missing or drifted SQL", () => {
+test("the terrain migration carries the current definitions and rejects missing or drifted SQL", () => {
   const chain = legacy.map((sql) => sql.toString("utf8"));
   assert.deepEqual(functions(overflow).map(([name]) => name).sort(), affected);
   assertLatest([...chain, overflow]);
@@ -64,9 +66,9 @@ test("the terrain rollout replays twice over the historical chain and matches th
     await pg.exec("create role anon; create role authenticated;");
     await pg.exec(schema);
     const fresh = (await definitions()).rows;
-    await pg.exec("drop function vm_terrain_overflow(vm_members, text, int);");
+    await pg.exec("drop function vm_terrain_overflow(vm_members, text, int), vm_terrain_room(uuid, text, boolean);");
     for (const migration of legacy) await pg.exec(migration.toString("utf8"));
-    assert.deepEqual((await definitions()).rows.map((row) => row.proname), affected.slice(0, 3));
+    assert.deepEqual((await definitions()).rows.map((row) => row.proname), affected.filter((name) => fromLegacy.has(name)));
     await pg.exec(overflow);
     await pg.exec(overflow);
     assert.deepEqual((await definitions()).rows, fresh);

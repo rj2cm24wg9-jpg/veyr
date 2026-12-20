@@ -108,7 +108,7 @@ try {
   await step(12);
   await snap("05-stump");
 
-  // Inject legacy-style excess materials, then verify a live gather is refused without losing anything.
+  // Inject legacy-style excess materials, then verify live gathering sends yield to the ground.
   await V("teleport", next.x, next.z - 1.8, "over");
   await aim(next.x, next.z);
   assert.match(await V("prompt"), /Gather Wood/);
@@ -126,12 +126,17 @@ try {
   await V("give", "mat_stone", 41);
   const loaded = (await state()).items;
   await tapKey("KeyE");
-  await visible(page.getByText("Your material pack is full. Make room before gathering.", { exact: true }));
-  assert.equal((await wood(next.id)).left, next.left);
+  assert.equal((await state()).action, "gather");
+  await step(62);
+  await page.waitForFunction(({ id, left }) => window.__veyr.nodes("wood").some((n) => n.id === id && n.left === left - 1), next);
   assert.deepEqual((await state()).items, loaded);
-  await snap("06-gather-refused");
+  await V("teleport", next.x + 1.5, next.z - 3, "over");
+  await V("face", Math.atan2(-1.5, 1.2), 0.5);
+  await step(3);
+  await visible(page.getByRole("button", { name: /Pick up 1 × Wood/ }));
+  await snap("06-gather-overflow");
   await tapKey("KeyI");
-  await visible(page.getByText(/^Materials \d+\/40 · Overloaded$/));
+  await visible(page.getByText(/^Carry weight \d+\/40 · Overloaded$/));
   await snap("07-overloaded-bag");
 
   // Use a real wolf's pursuit to open the combat gate, then try the same Bag button.

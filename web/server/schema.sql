@@ -1368,10 +1368,10 @@ begin
   v_regrow := now() + interval '75 seconds';
   update vm_worlds set nodes = nodes || jsonb_build_object(p_node, jsonb_build_object('left', v_left, 'regrow_at', v_regrow)), updated_at = now()
     where id = p_world;
-  v_got := vm_add_item(p_char, v_n.item, 1);
+  v_got := vm_add_item(p_char, v_n.item, least(1, vm_terrain_room(p_char, v_n.item, true)));
   if v_got < 1 then perform vm_terrain_overflow(v_m, v_n.item, 1 - v_got); end if;
   update vm_characters set flags = flags || jsonb_build_object('gather_at', now()) where id = p_char;
-  return jsonb_build_object('items', vm_items_json(p_char), 'item', v_n.item,
+  return jsonb_build_object('items', vm_items_json(p_char), 'item', v_n.item, 'got', v_got,
                             'node', jsonb_build_object('id', p_node, 'left', v_left, 'regrow_at', v_regrow), 'now', now());
 end $$;
 
@@ -1449,7 +1449,7 @@ begin
     if v_s.hits_left = 0 then
       for v_drop in select value from jsonb_array_elements(v_d.drops) loop
         v_n := (v_drop->>1)::int;
-        v_got := vm_add_item(p_char, v_drop->>0, v_n);
+        v_got := vm_add_item(p_char, v_drop->>0, least(v_n, vm_terrain_room(p_char, v_drop->>0, false)));
         if v_got < v_n then perform vm_terrain_overflow(v_m, v_drop->>0, v_n - v_got); end if;
         if v_got > 0 then v_drops := v_drops || jsonb_build_array(jsonb_build_array(v_drop->>0, v_got)); end if;
       end loop;
@@ -3064,6 +3064,23 @@ alter table vm_exchanges enable row level security;
 alter table vm_xchg_log enable row level security;
 alter table vm_ground enable row level security;
 
+-- The local SoloBackend creates vm_solo_meta before loading this schema. Hosted realms keep their existing rules.
+create or replace function vm_terrain_room(p_char uuid, p_def text, p_starter boolean) returns int
+language sql stable security definer set search_path = public as $$
+  select case
+    when to_regclass('public.vm_solo_meta') is null then 1000000
+    when not exists (select 1 from vm_item_defs where id = p_def and kind = 'mat') then 1000000
+    when p_starter and p_def in ('mat_wood', 'mat_flint')
+      and not exists (select 1 from vm_items where character_id = p_char and def in
+        ('wpn_stone_knife', 'wpn_copper_sword', 'wpn_iron_sword', 'wpn_iron_axe', 'wpn_iron_mace',
+         'wpn_iron_spear', 'wpn_steel_sword', 'wpn_steel_dagger', 'wpn_steel_greatsword', 'wpn_cookie_blade', 'wpn_smacko'))
+      and (select coalesce(sum(count), 0) from vm_items where character_id = p_char and def = p_def)
+        < case when p_def = 'mat_flint' then 2 else 1 end then 1
+    else greatest(0, 40 - (select coalesce(sum(i.count), 0) from vm_items i join vm_item_defs d on d.id = i.def
+      where i.character_id = p_char and d.kind = 'mat'))::int
+  end
+$$;
+
 -- The ledger records no inventory sender for terrain yield; dropper still owns the pickup grace period.
 create or replace function vm_terrain_overflow(p_m vm_members, p_def text, p_n int) returns void
 language plpgsql security definer set search_path = public as $$
@@ -3377,6 +3394,8 @@ begin
   v_m := vm_member(p_world, p_char);
   return jsonb_build_object('on', vm_trading_on(), 'ground', coalesce((
     select jsonb_agg(jsonb_build_object('id', g.id, 'def', g.def, 'count', g.count, 'mod', g.mod, 'x', g.x, 'z', g.z, 'mine', g.dropper = p_char,
+      'zone', g.zone,
+      'terrain', exists (select 1 from vm_xchg_log where world_id = g.world_id and ref = g.id and kind = 'drop' and from_char is null),
       'free_in', greatest(0, ceil(extract(epoch from g.dropped_at + interval '30 seconds' - now()))::int),
       'gone_in', greatest(0, ceil(extract(epoch from g.expires_at - now()))::int)) order by g.dropped_at)
     from (select * from vm_ground where world_id = p_world and zone = v_m.zone and claimed_at is null and expires_at >= now() order by dropped_at limit 200) g), '[]'::jsonb));

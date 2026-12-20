@@ -343,6 +343,8 @@ test("terrain overflow rolls back on failure, survives death and reload, and is 
   const ground = (s) => call("vm_ground_near", s.args);
   const flint = (await ground(a)).ground.filter(({ def }) => def === "mat_flint");
   assert.deepEqual(flint.map(({ count }) => count), [1]);
+  assert.equal(flint[0].terrain, true);
+  assert.equal((await ground(a)).ground.find(({ id }) => id === manualDrop.drop.id)?.terrain, false);
   await assert.rejects(call("vm_gather", { ...a.args, p_node: "flint_0" }), /too fast/);
 
   const seam = SEAMS.find(({ ore, zone }) => ore === "stone" && zone === "over");
@@ -433,6 +435,41 @@ test("MP-60 dropping refuses what trading refuses, and is capped per player", as
   for (let i = 0; i < 12; i++) await drop("mat_wood");
   await assert.rejects(drop("mat_wood"), /Pick up what you dropped/);
   assert.equal(count(await items(a), "mat_wood"), 8);
+});
+
+test("solo gather and seam yield above 40 materials go to the ground, with the gather starter exception", async (t) => {
+  await db.pg.exec("create table vm_solo_meta (k text primary key, v text not null)");
+  t.after(() => db.pg.exec("drop table vm_solo_meta"));
+  const [a, b] = await party();
+  await give(a, "mat_fibre", 40);
+  await give(b, "mat_fibre", 39);
+  const gather = () => call("vm_gather", { ...a.args, p_node: "flint_0" });
+  const starter = await gather();
+  assert.equal(starter.got, 1);
+  assert.equal(count(starter.items, "mat_flint"), 1);
+  await give(a, "wpn_stone_knife");
+  await db.pg.query("update vm_characters set flags = flags - 'gather_at' where id = $1", [a.c.id]);
+  const full = await gather();
+  assert.equal(full.got, 0);
+  assert.equal(full.node.left, starter.node.left - 1);
+  const { ground } = await call("vm_ground_near", a.args);
+  assert.deepEqual(ground.map(({ def, count, terrain }) => ({ def, count, terrain })), [{ def: "mat_flint", count: 1, terrain: true }]);
+  const claim = (id) => call("vm_pickup", { ...a.args, p_id: id });
+  assert.equal(count((await claim(ground[0].id)).items, "mat_flint"), 2);
+  assert.deepEqual(await claim(ground[0].id), { ok: false, why: "gone" });
+  assert.deepEqual((await call("vm_ground_near", b.args)).ground, []);
+
+  await give(b, "wpn_copper_pick");
+  await db.pg.query("update vm_items set equipped = true where character_id = $1 and def = 'wpn_copper_pick'", [b.c.id]);
+  const seam = SEAMS.find(({ ore, zone }) => ore === "stone" && zone === "over");
+  await place(b, seam.x, seam.z, seam.zone);
+  const strike = () => call("vm_mine", { ...b.args, p_node: seam.id, p_strike: randomUUID() });
+  assert.equal((await strike()).node.left, 1);
+  await db.pg.query("update vm_characters set flags = flags - 'mine_at' where id = $1", [b.c.id]);
+  const mined = await strike();
+  assert.equal(mined.node.left, 0);
+  assert.deepEqual(mined.drops, [["mat_stone", 1]]);
+  assert.deepEqual((await call("vm_ground_near", b.args)).ground.map(({ def, count }) => [def, count]), [["mat_stone", 2]]);
 });
 
 test("MP-60 with the switch off nothing moves, and the status calls say so", async () => {

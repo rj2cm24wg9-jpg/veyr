@@ -1,4 +1,34 @@
 {
+  "main_menu": {
+    "title": "Teller of the Tales",
+    "page": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1400020",
+    "fileUrl": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Teller%20of%20the%20Tales.mp3",
+    "originalName": "Teller of the Tales.mp3",
+    "author": "Kevin MacLeod",
+    "licenceText": "CC-BY 4.0",
+    "licenceCheckedOn": "2026-12-20",
+    "drivePath": "12 — Music and Soundtracks/01 Main Theme and Menu/incompetech-Teller_of_the_Tales.mp3",
+    "driveId": "12MVWqLFYddyUmOUz_LksKEDgYSEliY75",
+    "stem": "q04-main-menu",
+    "sourceDuration": 212.375531,
+    "sourceSha256": "320b37a09fc37ec5962c975563541bee9bcbf1208b0181789248780286f4c1d4",
+    "driveSha256": "320b37a09fc37ec5962c975563541bee9bcbf1208b0181789248780286f4c1d4",
+    "sourceUsed": "Drive (SHA-256 identical to publisher download)",
+    "bytes": 6798250,
+    "durationSec": 212.38,
+    "lufs": -21,
+    "gain": 1,
+    "outroFadeSec": 2,
+    "loop": false,
+    "trimStartSec": 0,
+    "processing": "Full track, no cuts; 48 kHz stereo; +1.30 dB to -1 dBFS sample peak; playback gain matched to Veyrmarch Chronicle at 0.5, capped at 1.0.",
+    "outputBytes": 8265155,
+    "encodings": {
+      "opus": { "bytes": 3974098, "sha256": "2ff28220b8683b5e0f6726e01059c422b35d20c23aea1b25ca95c7aced74beae" },
+      "m4a": { "bytes": 4291057, "sha256": "cf93a8d04a671ca71b61226b7c0d1d9b1accca07ef7c2dc9b44617946fcfe82b" }
+    },
+    "importedOn": "2026-12-20"
+  },
   "cc0_battle_theme_a": {
     "title": "Battle Theme A",
     "page": "https://opengameart.org/content/battle-theme-a",

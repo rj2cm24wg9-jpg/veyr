@@ -96,6 +96,7 @@ The following recordings were re-verified on their publisher pages. All files we
 
 | Delivery stem (Opus and AAC) | Original recording | Creator and attribution | Licence | Publisher evidence | Edit |
 | --- | --- | --- | --- | --- | --- |
+| `audio/music/q04-main-menu` | Teller of the Tales (`Teller of the Tales.mp3`) | Kevin MacLeod (incompetech.com) | [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/) | [Source](https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1400020), checked 2026-12-20; [matching Drive file](https://drive.google.com/open?id=12MVWqLFYddyUmOUz_LksKEDgYSEliY75) | No cuts; transcode and peak normalisation |
 | `audio/music/q04-exploration-day` | Lord of the Land (`Lord of the Land.mp3`) | Kevin MacLeod (incompetech.com) | [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/) | [Source](https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1400022), checked 2026-12-20 | No cuts |
 | `audio/music/q04-cave-enter` | Dark Cavern Ambient (`dark_cavern_ambient_002.ogg`) | Paul Wortmann | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [Source](https://opengameart.org/content/dark-cavern-ambient), checked 2026-12-20 | No cuts |
 | `audio/music/q04-night-calm` | Nighttime Solitude (`Nighttime Solitude [CC0].mp3`) | celestialghost8 | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [Source](https://opengameart.org/content/nighttime-solitude), checked 2026-12-20 | No cuts |

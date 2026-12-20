@@ -60,3 +60,27 @@ test("Citadel mesa protection fills the gap to the sampled terrain but does not 
   assert.deepEqual(edit(45, 46), ["structure:citadel:mesa-base"]);
   assert.deepEqual(edit(45.01, 46), []);
 });
+
+test("Hearthfen plinth geometry and the castle gatehouse add finite, local foundation coverage", () => {
+  const at = (x: number, y: number, z: number) => protectedVolumeIds("over", { min: [x, y, z], max: [x, y, z] }, ground);
+  assert.ok(at(-12, 9.66, -13).includes("foundation:hearthfen:home"));
+  assert.ok(!at(-12, 9.64, -13).includes("foundation:hearthfen:home"));
+  assert.ok(!at(-9, 10, -9.5).includes("foundation:hearthfen:home"));
+  assert.ok(at(7.9, 7, 168).includes("foundation:cookie:gatehouse"));
+  assert.ok(!at(8.01, 7, 168).includes("foundation:cookie:gatehouse"));
+});
+
+test("Kingsbridge pier depth comes from the authored deck and pillar offsets, and IDs are unique", () => {
+  const edit = (low: number, high: number) => protectedVolumeIds("over", {
+    min: [72, low, -0.3], max: [92, high, 0.3],
+  }, ground).filter((id) => id.startsWith("bridge:"));
+  assert.deepEqual(edit(1, 1.05), ["bridge:kingsbridge:piers"]);
+  assert.deepEqual(edit(0, 1.04), []);
+  assert.deepEqual(edit(10.34, 10.36), ["bridge:kingsbridge:deck"]);
+});
+
+test("the authored east road shoulder protects only the graded surface outside the core corridor", () => {
+  const edit = (y: number) => protectedVolumeIds("over", { min: [224, y, 8], max: [224, y, 8] }, ground);
+  assert.ok(edit(10).includes("route:hearthfen-kingsbridge"));
+  assert.ok(!edit(9).includes("route:hearthfen-kingsbridge"));
+});

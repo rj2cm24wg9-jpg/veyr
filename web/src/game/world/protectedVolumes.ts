@@ -1,33 +1,82 @@
 import type { ZoneId } from "../data/zones.ts";
 import { distToPolyline } from "../engine/noise.ts";
-import { BONE_GATE, BONE_GATE_WALL, CITADEL_MESA_BASE } from "./layout.ts";
+import { BONE_GATE, BONE_GATE_WALL, CASTLE_DOOR, CITADEL_MESA_BASE, CREEK, PATH_MAIN, RIVER_X } from "./layout.ts";
 import { PROTECTED_ANCHORS, type ProtectedAnchor } from "./protectedAnchors.ts";
 
-export const PROTECTION_MASK_VERSION = 2;
+export const PROTECTION_MASK_VERSION = 3;
 
 type Vec = [number, number, number];
 export type ProtectedEditVolume = { min: Vec; max: Vec };
 type Ground = (x: number, z: number) => number;
 type Point = readonly [number, number];
 type Footprint = { minX: number; minZ: number; maxX: number; maxZ: number };
-type AuthoredBase = { id: string; zone: ZoneId; x: number; z: number; width: number; height: number; depth: number; datum: Point };
+type AuthoredBase = {
+  id: string; zone: ZoneId; x: number; z: number; width: number; depth: number; yaw?: number;
+  low: number; high: number; datum: (ground: Ground) => number;
+};
+
+const footbridge = PATH_MAIN.reduce((closest, p) =>
+  distToPolyline(...p, CREEK) < distToPolyline(...closest, CREEK) ? p : closest);
+const bridgeDeckY = (ground: Ground) => Math.max(ground(RIVER_X - 11, 0), ground(RIVER_X + 11, 0)) + 0.35;
+const footbridgeY = (ground: Ground) =>
+  Math.max(ground(footbridge[0], footbridge[1] - 4.5), ground(footbridge[0], footbridge[1] + 4.5)) + 0.25;
+
+function houseDatum(ground: Ground, x: number, z: number, width: number, depth: number, yaw: number) {
+  const c = Math.cos(yaw), s = Math.sin(yaw);
+  const corners = [-width / 2, width / 2].flatMap((dx) => [-depth / 2, depth / 2].map((dz) =>
+    ground(x + c * dx + s * dz, z - s * dx + c * dz)));
+  return Math.min(ground(x, z), ...corners);
+}
+
+// Overworld figures mirror the authored village plinth, gatehouse and bridge geometry in overworld.ts and village-kit.ts.
+const hearthfenHouses = [
+  ["home", -12, -13, 6.2, 4.6, Math.PI / 2 + 0.25],
+  ["tanic", -11.5, 10, 7, 5, Math.PI / 2 - 0.08],
+  ["west", -18.5, -1, 5.4, 4.4, Math.PI / 2 + 0.15],
+  ["northwest", -19, 16.5, 6, 4.6, Math.PI / 2 + 0.55],
+  ["penn", 14.5, -7, 6, 4.8, -Math.PI / 2 - 0.12],
+  ["east", 20.5, 7.5, 5.2, 4.4, -Math.PI / 2 + 0.3],
+  ["northeast", 12, 19.5, 5.6, 4.4, Math.PI + 0.2],
+  ["north", -8.5, 23, 4.2, 3.8, Math.PI - 0.4],
+] as const;
 
 const authoredBases: readonly AuthoredBase[] = [
   ...([-1, 1] as const).map((side): AuthoredBase => ({
     ...BONE_GATE_WALL, id: side < 0 ? "gate:bone:west-wall" : "gate:bone:east-wall", zone: "waste",
     x: BONE_GATE.x + side * BONE_GATE_WALL.x, z: BONE_GATE.z + BONE_GATE_WALL.z,
-    datum: [BONE_GATE.x, BONE_GATE.z],
+    low: 0, high: BONE_GATE_WALL.height, datum: (ground) => ground(BONE_GATE.x, BONE_GATE.z),
   })),
-  { ...CITADEL_MESA_BASE, id: "structure:citadel:mesa-base", zone: "waste", datum: [CITADEL_MESA_BASE.x, CITADEL_MESA_BASE.groundZ] },
+  { ...CITADEL_MESA_BASE, id: "structure:citadel:mesa-base", zone: "waste", low: 0, high: CITADEL_MESA_BASE.height,
+    datum: (ground) => ground(CITADEL_MESA_BASE.x, CITADEL_MESA_BASE.groundZ) },
+  ...hearthfenHouses.map(([id, x, z, w, d, yaw]): AuthoredBase => ({
+    id: `foundation:hearthfen:${id}`, zone: "over", x, z, width: w + 0.42, depth: d + 0.42, yaw,
+    low: -0.35, high: 0.55, datum: (ground) => houseDatum(ground, x, z, w, d, yaw),
+  })),
+  { id: "foundation:cookie:gatehouse", zone: "over", x: CASTLE_DOOR.x, z: CASTLE_DOOR.z + 3.2,
+    width: 16, depth: 4, low: 0, high: 9, datum: () => 7 - 0.3 },
+  { id: "bridge:hearthfen:footbridge", zone: "over", x: footbridge[0], z: footbridge[1], width: 2.4, depth: 9.2,
+    low: 0, high: 0.06, datum: footbridgeY },
+  { id: "bridge:kingsbridge:deck", zone: "over", x: RIVER_X, z: 0, width: 25, depth: 4.8,
+    low: 0, high: 0, datum: bridgeDeckY },
+  ...[-9, -3, 3, 9].map((x): AuthoredBase => ({
+    id: "bridge:kingsbridge:piers", zone: "over", x: RIVER_X + x, z: 0, width: 2.2, depth: 3.4,
+    low: -9.3, high: -0.3, datum: bridgeDeckY,
+  })),
 ];
 
 function hitsAuthoredBase(base: AuthoredBase, rect: Footprint, edit: ProtectedEditVolume, ground: Ground) {
-  const { x, z, width, depth, height, datum } = base;
-  const overlap = intersection(rect, { minX: x - width / 2, maxX: x + width / 2, minZ: z - depth / 2, maxZ: z + depth / 2 });
+  const { x, z, width, depth, yaw = 0, datum, low, high } = base;
+  const c = Math.cos(yaw), s = Math.sin(yaw), hw = width / 2, hd = depth / 2;
+  const hx = Math.abs(c) * hw + Math.abs(s) * hd, hz = Math.abs(s) * hw + Math.abs(c) * hd;
+  const overlap = intersection(rect, { minX: x - hx, maxX: x + hx, minZ: z - hz, maxZ: z + hz });
   if (!overlap) return false;
-  const y = ground(...datum);
+  const dx = (overlap.minX + overlap.maxX) / 2 - x, dz = (overlap.minZ + overlap.maxZ) / 2 - z;
+  const rx = (overlap.maxX - overlap.minX) / 2, rz = (overlap.maxZ - overlap.minZ) / 2;
+  if (Math.abs(c * dx - s * dz) > hw + Math.abs(c) * rx + Math.abs(s) * rz ||
+      Math.abs(s * dx + c * dz) > hd + Math.abs(s) * rx + Math.abs(c) * rz) return false;
+  const y = datum(ground);
   const support = ground((overlap.minX + overlap.maxX) / 2, (overlap.minZ + overlap.maxZ) / 2);
-  return edit.max[1] >= Math.min(y, support) && edit.min[1] <= y + height;
+  return edit.max[1] >= Math.min(y + low, support) && edit.min[1] <= y + high;
 }
 
 const profile: Record<ProtectedAnchor["kind"], readonly [below: number, above: number]> = {
@@ -88,11 +137,15 @@ function hitsAnchor(anchor: ProtectedAnchor, rect: Footprint, edit: ProtectedEdi
     const { halfWidth, points } = anchor;
     return points.slice(1).some((b, index) => {
       const a = points[index];
-      const overlap = intersection(rect, {
-        minX: Math.min(a[0], b[0]) - halfWidth, maxX: Math.max(a[0], b[0]) + halfWidth,
-        minZ: Math.min(a[1], b[1]) - halfWidth, maxZ: Math.max(a[1], b[1]) + halfWidth,
-      });
-      return overlap !== null && capsuleHitsRect(a, b, halfWidth, overlap) && hitsHeight(overlap, edit, ground, band);
+      const hits = (width: number, vertical: readonly [number, number]) => {
+        const overlap = intersection(rect, {
+          minX: Math.min(a[0], b[0]) - width, maxX: Math.max(a[0], b[0]) + width,
+          minZ: Math.min(a[1], b[1]) - width, maxZ: Math.max(a[1], b[1]) + width,
+        });
+        return overlap !== null && capsuleHitsRect(a, b, width, overlap) && hitsHeight(overlap, edit, ground, vertical);
+      };
+      // The Overworld terrain's grading dies out at path distance 7, with side paths offset by 0.6.
+      return hits(halfWidth, band) || (anchor.zone === "over" && hits(7 - (halfWidth === 2.8 ? 0.6 : 0), [0, 0]));
     });
   }
   const { x, z } = anchor;
@@ -109,10 +162,10 @@ export function protectedVolumeIds(zone: ZoneId, edit: ProtectedEditVolume, grou
   const [minX, , minZ] = edit.min;
   const [maxX, , maxZ] = edit.max;
   const rect = { minX, minZ, maxX, maxZ };
-  return [
+  return [...new Set([
     ...PROTECTED_ANCHORS.filter((anchor) => anchor.zone === zone && hitsAnchor(anchor, rect, edit, ground)).map(({ id }) => id),
     ...authoredBases.filter((base) => base.zone === zone && hitsAuthoredBase(base, rect, edit, ground)).map(({ id }) => id),
-  ];
+  ])];
 }
 
 /** Adapter for an excavation caller using world-space volume bounds. */

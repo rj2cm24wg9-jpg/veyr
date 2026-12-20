@@ -20,7 +20,8 @@ test("half health switches a guardable thrust to a delayed, unguardable overhead
   assert.equal(twiceOathedAttack(84, 170), overhead);
   assert.equal(thrust.shape, 2);
   assert.equal(thrust.unblockable, false);
-  assert.equal(overhead.shape, 1);
+  assert.equal(overhead.shape, 2);
+  assert.ok(overhead.width > thrust.width);
   assert.equal(overhead.hitPose, "heavy");
   assert.equal(overhead.unblockable, true);
   assert.ok(overhead.tell > thrust.tell);

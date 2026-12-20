@@ -13,6 +13,7 @@ import { atHomesteadBench, changeHomestead, craftAtHomestead, homesteadBed, load
 import type { Block } from "../game/world/excavation";
 import type { CaveDepths } from "../game/world/w05";
 import { eatRawFood } from "./food-save";
+import { refineOnce } from "./refining-save";
 
 /**
  * Single player is a private world hosted inside the browser: the realm's own SQL
@@ -380,7 +381,8 @@ export function soloBackend(): Promise<SoloBackend> {
       eatRawFood: (char, id, uid) => run(() => pg.transaction((tx) => eatRawFood(tx, char, id, uid))),
       rpc<T>(fn: string, args: Record<string, unknown>) {
         if (!API.has(fn)) return Promise.reject(new RealmError("Unknown function " + fn));
-        const names = Object.keys(args).filter((k) => /^p_[a-z_]+$/.test(k));
+        const request = fn === "vm_craft" && typeof args.p_refining_request === "string" ? args.p_refining_request : null;
+        const names = Object.keys(args).filter((k) => /^p_[a-z_]+$/.test(k) && k !== "p_refining_request");
         const sql = `select ${fn}(${names.map((k, i) => `${k} => $${i + 1}`).join(", ")}) as r`;
         const params = names.map((k) => {
           const v = args[k];
@@ -388,6 +390,13 @@ export function soloBackend(): Promise<SoloBackend> {
         });
         const done = run(async () => {
           try {
+            if (request !== null) return await pg.transaction(async (tx) => {
+              const result = await refineOnce(tx, args, request, async () => {
+                const { rows: [row] } = await tx.query<{ r: Awaited<ReturnType<typeof refineOnce>> }>(sql, params);
+                return row.r;
+              });
+              return result as T;
+            });
             if (fn === "vm_craft" && args.p_station === "bench" && typeof args.p_char === "string" && typeof args.p_world === "string") {
               const point = await atHomesteadBench(pg, args.p_char, args.p_world);
               if (point) return await pg.transaction(async (tx) => {
@@ -405,7 +414,7 @@ export function soloBackend(): Promise<SoloBackend> {
           }
         }, ROUTINE.has(fn));
         // a character or world is only reported as made or removed once that is saved on this device
-        return LASTING.has(fn)
+        return (request !== null || LASTING.has(fn))
           ? done.then(async (r) => {
               try {
                 await saver.mustPersist();

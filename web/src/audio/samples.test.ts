@@ -4,6 +4,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { SFX, LOOPS, sfxFiles, loopFile, level, pickTake, type SfxId } from "./samples.ts";
+import { INTERACTION_SFX, PORTAL_BED, interactionCue } from "./interactionAudio.ts";
 
 const pub = join(dirname(fileURLToPath(import.meta.url)), "../../public");
 
@@ -75,8 +76,10 @@ test("every recorded effect is played by a cue in engine/audio.ts", () => {
   const src = readFileSync(join(here, "../game/engine/audio.ts"), "utf8");
   // AUDIO-02 Batch 4: gather and spent pick their pool through gatherVoice() in the engine bridge
   const bridge = readFileSync(join(here, "audio02/engineBridge.ts"), "utf8");
+  const interactions = readFileSync(join(here, "interactionAudio.ts"), "utf8");
   for (const id of Object.keys(SFX) as SfxId[]) {
-    const used = src.includes(`"${id}"`) || bridge.includes(`id: '${id}'`) || (id.startsWith("step_") && src.includes("`step_${surface}`"));
+    const used = src.includes(`"${id}"`) || bridge.includes(`id: '${id}'`) || (id.startsWith("step_") && src.includes("`step_${surface}`"))
+      || (Object.hasOwn(INTERACTION_SFX, id) && src.includes("interactionCue(event)") && interactions.includes(`"${id}"`));
     assert.ok(used, `${id} is declared but no cue plays it`);
   }
 });
@@ -87,11 +90,48 @@ test("every take that is not an ElevenLabs original is credited, CC0 and registe
   const register = readFileSync(join(root, "Docs/art/ASSET_REGISTER.csv"), "utf8").split("\n");
   // never a non-commercial or no-derivatives licence
   assert.doesNotMatch(credits, /\|\s*CC[- ]BY[- ](NC|ND)/i);
-  for (const f of readdirSync(join(pub, "audio/sfx"))) {
-    const row = register.find((l) => l.startsWith(`audio/sfx/${f},`));
-    assert.ok(row, `audio/sfx/${f} has no register row`);
+  const paths = readdirSync(join(pub, "audio/sfx")).map((f) => `audio/sfx/${f}`);
+  paths.push(...["opus", "m4a"].map((ext) => `audio/amb/${PORTAL_BED}.${ext}`));
+  for (const f of paths) {
+    const row = register.find((l) => l.startsWith(`${f},`));
+    assert.ok(row, `${f} has no register row`);
     if (/ElevenLabs/.test(row!)) continue;
-    assert.ok(credits.includes(`\`audio/sfx/${f.replace(/\.(opus|m4a)$/, "")}\``), `${f} is not in AUDIO_ASSET_CREDITS.md`);
+    assert.ok(credits.includes(`\`${f.replace(/\.(opus|m4a)$/, "")}\``), `${f} is not in AUDIO_ASSET_CREDITS.md`);
     assert.match(row!, /,CC0-1\.0,/, `${f} is not registered as CC0-1.0`);
   }
+});
+
+test("interaction catalogue records Drive provenance, both file sizes and portal seam measurements", () => {
+  const root = join(pub, "../..");
+  const lock = JSON.parse(readFileSync(join(root, "tools/audio02/interaction.lock.json"), "utf8"));
+  const notes = readFileSync(join(root, "Docs/audio/INTERACTION_AUDIO_NOTES.md"), "utf8");
+  const stems = Object.keys(INTERACTION_SFX).map((id) => `audio/sfx/${id}_1`);
+  stems.push(`audio/amb/${PORTAL_BED}`);
+  assert.deepEqual(Object.keys(lock).sort(), stems.sort());
+  for (const stem of stems) {
+    const row = lock[stem];
+    assert.match(row.drivePath, /^Veyrmarch Master Asset Library \/ 13 — Sound Effects and Ambience \/ .+ \/ .+/);
+    assert.match(row.driveId, /^[\w-]{25,}$/);
+    assert.match(row.publisher, /^https:\/\//);
+    assert.match(row.sourceSha256, /^[a-f\d]{64}$/);
+    assert.equal(row.licence, "CC0-1.0");
+    for (const value of [row.drivePath, row.driveId, row.publisher, row.author, row.licence]) assert.ok(notes.includes(value), value);
+    for (const ext of ["opus", "m4a"]) {
+      const encoded = row.encodings[ext];
+      assert.equal(statSync(join(pub, `${stem}.${ext}`)).size, encoded.bytes);
+      if (stem.startsWith("audio/amb/")) assert.ok(encoded.seamStep < encoded.p95InteriorStep, ext);
+    }
+    assert.ok(Math.abs(row.encodings.opus.loudest50MsDbfs - row.encodings.m4a.loudest50MsDbfs) < 0.2, stem);
+  }
+});
+
+test("interaction beats distinguish materials and share only the intended variations", () => {
+  assert.equal(interactionCue({ object: "door", type: "close" }).id, "ix_door_close");
+  assert.equal(interactionCue({ object: "door", material: "iron", type: "close" }).id, "ix_gate_close");
+  assert.equal(interactionCue({ object: "chest", type: "locked" }).id, "ix_locked");
+  assert.equal(interactionCue({ object: "lever", type: "pull" }).id, "ix_lever");
+  const open = interactionCue({ object: "portal", type: "open" });
+  const travel = interactionCue({ object: "portal", type: "travel" });
+  assert.equal(open.id, travel.id);
+  assert.notEqual(open.rate, travel.rate);
 });

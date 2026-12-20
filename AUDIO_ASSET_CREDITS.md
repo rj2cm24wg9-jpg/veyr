@@ -103,6 +103,23 @@ Every file here is **CC0 1.0**; the licence field of each pack's OpenGameArt pag
 | Interface Sounds 1.0 (Kenney) | CC0 on the OGA page and in the pack's License.txt; credit optional. Page: https://opengameart.org/content/interface-sounds |
 | Battle Theme A; Battle Theme B for RPG; Sinister Boss Appears! (cynicmusic) | CC0 in each OpenGameArt page's License(s) field, re-read at import (text and date per track in the table above and in `tools/audio02/cc0-music.lock.json`). Pages: https://opengameart.org/content/battle-theme-a, https://opengameart.org/content/battle-theme-b-for-rpg, https://opengameart.org/content/sinister-boss-appears |
 
+## Environmental interaction cues
+
+Both formats use the recordings listed below under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Exact Drive paths, IDs, source edits and details: [Interaction audio notes](Docs/audio/INTERACTION_AUDIO_NOTES.md).
+
+| Delivery stem | Original and creator |
+| --- | --- |
+| `audio/sfx/ix_door_open_1` | [3205.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s3205.html) |
+| `audio/sfx/ix_door_close_1` | [3211.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s3211.html) |
+| `audio/sfx/ix_gate_open_1` | [2357.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s2357.html) |
+| `audio/sfx/ix_gate_close_1` | [metal_close_01.ogg — rubberduck](https://opengameart.org/content/100-cc0-metal-and-wood-sfx) |
+| `audio/sfx/ix_chest_close_1` | [wood_close_01.ogg — rubberduck](https://opengameart.org/content/100-cc0-metal-and-wood-sfx) |
+| `audio/sfx/ix_locked_1` | [0378.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s0378.html) |
+| `audio/sfx/ix_lever_1` | [0191.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s0191.html) |
+| `audio/sfx/ix_chest_open_1` | [chest-open.wav — SpritePilot](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/ix_portal_1` | [portal.wav — SpritePilot](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/amb/ix_portal_bed` | [portal.wav — SpritePilot](https://spritepilot.com/free-game-assets/sound-effects) |
+
 ## Sources considered and not used in this batch
 
 | Source | Why not |

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { resolveWakeTarget } from "../src/game/data/death.ts";
-import { tryCraft, countOf, uidMinter } from "../src/game/rules.ts";
+import { tryCraft, countOf, uidMinter, packLoad, LOAD_LIMIT } from "../src/game/rules.ts";
 import { ITEMS, RECIPES } from "../src/game/data/items.ts";
 import { MOB_LOOT, NODE_DEFS } from "../src/game/data/world.ts";
 import { ORES, SEAMS, VEINS, seamDamage, seamDrops } from "../src/game/data/mining.ts";
@@ -316,4 +316,47 @@ test("E04 funded replay: spare ingredients cannot pay for a duplicate refining r
   assert.equal(retried.bag.mat_iron, 4);
   assert.equal(retried.bag.mat_steel, 2);
   assert.equal(retried.bag.mat_coal, 6);
+});
+
+test("P04: the nominal shelter haul just fits, while holding Mara's copper requires staging", () => {
+  const before = run(fresh(), 6);
+  const load = bag => packLoad(Object.entries(bag).map(([def, count]) => ({ def, count })));
+  assert.equal(load(before.bag), 17);
+  const wood = 23;
+  assert.equal(load(before.bag) + wood, LOAD_LIMIT);
+  const carried = { ...before.bag, mat_copper: before.bag.mat_copper + 4 };
+  assert.equal(load(carried) + wood - LOAD_LIMIT, 4);
+  // Stage the first ten wood, build floor, doorway and a wall before the next haul.
+  const staged = structuredClone(before);
+  staged.bag = carried;
+  move(staged, "first trip", "mat_wood", 10);
+  assert.ok(load(staged.bag) <= LOAD_LIMIT);
+  for (const [kind] of pieces.slice(0, 3)) {
+    for (const { id, n } of price(kind)) move(staged, kind, id, -n);
+  }
+  move(staged, "second trip", "mat_wood", 13);
+  assert.ok(load(staged.bag) <= LOAD_LIMIT);
+});
+
+test("E03/E04: cellar coal can fund steel, so a dagger alone cannot certify discovery", () => {
+  const hidden = run(fresh(), 4);
+  const coal = hidden.ledger.find(e => e.source.startsWith("seam_mine_coal") && e.id === "mat_coal");
+  assert.equal(coal.n, 3);
+  const cellar = VEINS.find(v => v.id === "v_king_cellar");
+  const only = fresh();
+  for (const [id, n] of cellar.loot) move(only, cellar.id, id, n);
+  craft(only, "steel", "blacksmith", 1200);
+  craft(only, "steel", "blacksmith", 1200);
+  assert.equal(only.bag.mat_steel, 2);
+  assert.deepEqual(only.deposits, []);
+  assert.throws(() => advance(run(fresh(), 3), "hidden", { ...observed, revealedCoal: false }), /revealedCoal/);
+});
+
+test("P05: one meal receipt survives reload with two more servings available", () => {
+  const fed = reload(run(fresh(), 3));
+  assert.equal(fed.bag.cons_roast, 2);
+  const again = advance(fed, "ordinary");
+  assert.equal(again.bag.cons_roast, 2);
+  assert.equal(again.hunger, 63);
+  assert.equal(again.ledger.filter(e => e.source === "meal").length, 1);
 });

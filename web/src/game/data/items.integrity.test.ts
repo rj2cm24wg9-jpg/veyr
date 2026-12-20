@@ -360,3 +360,71 @@ describe("recipes have a station to craft at", () => {
     }
   });
 });
+
+// ---------------------------------------------------------------------------
+// 12. Kind-exclusive stats, stacking and shield identity
+// ---------------------------------------------------------------------------
+
+describe("kind-exclusive stats", () => {
+  it("only weapons deal damage, only armour defends, only consumables heal", () => {
+    for (const def of Object.values(PLAY_ITEMS)) {
+      if (def.kind !== "weapon") assert.equal(def.damage, 0, `"${def.id}" (${def.kind}) has damage ${def.damage}`);
+      if (def.kind !== "armour") assert.equal(def.defence, 0, `"${def.id}" (${def.kind}) has defence ${def.defence}`);
+      if (def.kind !== "consumable") assert.equal(def.heal, 0, `"${def.id}" (${def.kind}) heals ${def.heal}`);
+      if (def.kind !== "weapon") {
+        assert.equal(def.stamLight + def.stamHeavy + def.range, 0, `"${def.id}" (${def.kind}) has weapon stamina/range`);
+      }
+    }
+  });
+
+  it("equipment never stacks; materials and consumables always do", () => {
+    for (const def of Object.values(PLAY_ITEMS)) {
+      if (def.kind === "weapon" || def.kind === "armour" || def.kind === "trinket" || def.kind === "key") {
+        assert.equal(def.stack, 1, `"${def.id}" (${def.kind}) stacks to ${def.stack}, so a mod/equip state would be shared`);
+      }
+      if (def.kind === "mat" || def.kind === "consumable") {
+        assert.ok(def.stack > 1, `"${def.id}" (${def.kind}) does not stack`);
+      }
+    }
+  });
+
+  it("every off-hand item is a shield in family and moveset, and no other item claims to be", () => {
+    for (const def of Object.values(PLAY_ITEMS)) {
+      if (def.slot === "off") {
+        assert.equal(def.family, "shield", `off-hand "${def.id}" family "${def.family}" !== "shield" (held-model lookup keys on family)`);
+        assert.equal(def.moveset, "shield", `off-hand "${def.id}" moveset "${def.moveset}" !== "shield"`);
+        assert.ok(def.defence > 0, `shield "${def.id}" defends for ${def.defence}`);
+      } else {
+        assert.notEqual(def.family, "shield", `"${def.id}" is family shield but sits in slot "${def.slot}"`);
+      }
+    }
+  });
+
+  it("a passive is only carried by equippable kinds and reads as a finished sentence", () => {
+    for (const def of Object.values(PLAY_ITEMS)) {
+      if (!def.passive) continue;
+      assert.ok(def.kind === "weapon" || def.kind === "trinket" || def.kind === "consumable", `"${def.id}" (${def.kind}) carries a passive`);
+      assert.ok(def.passive.trim().endsWith("."), `"${def.id}" passive does not end with a full stop`);
+    }
+  });
+});
+
+describe("modifier text states the real numbers", () => {
+  it("every percentage or flat number in the text matches the modifier fields", () => {
+    for (const mod of Object.values(MODIFIERS)) {
+      const pct = (v: number) => Math.round(Math.abs(v) * 100);
+      if (mod.dmg !== undefined) assert.ok(mod.text.includes(`${pct(mod.dmg)}% damage`), `modifier "${mod.id}" text "${mod.text}" vs dmg ${mod.dmg}`);
+      if (mod.stam !== undefined) assert.ok(mod.text.includes(`${pct(mod.stam)}%`), `modifier "${mod.id}" text "${mod.text}" vs stam ${mod.stam}`);
+      if (mod.def !== undefined) assert.ok(mod.text.includes(`+${mod.def} defence`), `modifier "${mod.id}" text "${mod.text}" vs def ${mod.def}`);
+      if (mod.regen !== undefined) assert.ok(mod.text.includes(`${pct(mod.regen)}% faster`), `modifier "${mod.id}" text "${mod.text}" vs regen ${mod.regen}`);
+      assert.ok(
+        mod.dmg !== undefined || mod.stam !== undefined || mod.def !== undefined || mod.regen !== undefined,
+        `modifier "${mod.id}" changes no stat`,
+      );
+      // A weapon modifier must not also claim armour stats and vice versa:
+      // Game.ts reads dmg/stam off the main hand, def/regen off equipped armour.
+      if (mod.on === "weapon") assert.ok(mod.def === undefined && mod.regen === undefined, `weapon modifier "${mod.id}" carries armour stats`);
+      if (mod.on === "armour") assert.ok(mod.dmg === undefined && mod.stam === undefined, `armour modifier "${mod.id}" carries weapon stats`);
+    }
+  });
+});

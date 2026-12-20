@@ -235,12 +235,12 @@ const LIST: ItemDef[] = [
 export const ITEMS: Record<string, ItemDef> = Object.fromEntries(LIST.map((d) => [d.id, d]));
 
 export const BASE_ITEMS = [
-  armour("arm_home_buckler", "Oak Buckler", "off", 6, 2, 8, { moveset: "shield" }),
+  armour("arm_home_buckler", "Oak Buckler", "off", 6, 2, 8, { moveset: "shield", family: "shield" }),
   weapon("wpn_home_forged_blade", "Hearthforged Blade", "sword", 21, 2.4, 12, 23, 4, 24),
   weapon("wpn_home_forged_axe", "Riveted War Axe", "axe", 29, 2.5, 15, 27, 5, 38, { rarity: "uncommon" }),
   food("cons_home_salve", "Hearth Salve", 32, 6),
   armour("arm_home_hardened_vest", "Hardened Hide Vest", "chest", 8, 3, 16),
-  armour("arm_home_band_shield", "Ironband Shield", "off", 14, 4, 24, { moveset: "shield" }),
+  armour("arm_home_band_shield", "Ironband Shield", "off", 14, 4, 24, { moveset: "shield", family: "shield" }),
   weapon("wpn_home_tongspear", "Ember-Tip Spear", "spear", 30, 3.3, 14, 25, 5, 40, { rarity: "uncommon" }),
   armour("arm_home_rivet_legs", "Riveted Greaves", "legs", 11, 4, 25),
   food("cons_home_balm", "Ember Balm", 65, 18, { rarity: "uncommon" }),

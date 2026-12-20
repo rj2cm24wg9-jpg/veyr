@@ -106,7 +106,7 @@ export default function App() {
     <div className="vm-root">
       <canvas ref={canvas} className="vm-canvas" />
       <div ref={overlay} className="vm-overlay" />
-      {error && <div className="vm-error">This device could not start WebGL: {error}</div>}
+      {error && <div className="vm-error" role="alert">This device could not start WebGL: {error}</div>}
       <IconDefs />
       {api && hud && <Screens api={api} hud={hud} />}
       {loadingZone && <ZoneLoading zone={loadingZone} progress={booting ? hud?.loading : undefined} indeterminate={booting && !hud} />}

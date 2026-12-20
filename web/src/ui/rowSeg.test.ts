@@ -52,3 +52,8 @@ test("banner is a live region like toast, tip and place title", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.ok(src.includes('<div className="vm-banner" key={hud.banner.at} role="status">'), "banner appears and vanishes unannounced");
 });
+
+test("WebGL failure is announced as an alert", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes('<div className="vm-error" role="alert">'), "WebGL error appears unannounced");
+});

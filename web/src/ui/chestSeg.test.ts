@@ -39,7 +39,7 @@ test("close chest and homestead entry name what they open and close", () => {
   const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
   // Close was generic beside the named chest dialog; the entry button
   // announced its key hint as part of its name.
-  assert.ok(src.includes("aria-label={`Close ${home.chest.name}`}"), "close label does not name the chest");
+  assert.ok(src.includes("aria-label={`Close ${chest.name}`}"), "close label does not name the chest");
   assert.ok(src.includes('aria-label="Open homestead building"'), "entry label includes the key hint");
 });
 
@@ -80,7 +80,7 @@ test("chest restores focus to its opener on close", () => {
     "chest close button does not use the panel-focus hook",
   );
   assert.ok(
-    src.includes("<button ref={closeRef} aria-label={`Close ${home.chest.name}`}"),
+    src.includes("<button ref={closeRef} aria-label={`Close ${chest.name}`}"),
     "chest close button is not the hook's focus target",
   );
   assert.ok(!src.includes("autoFocus"), "chest still relies on autoFocus with no restore");
@@ -95,4 +95,13 @@ test("builder resolves the selected piece name once", () => {
   const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
   assert.ok(src.includes("const piece = BUILD[home.kind].name;"), "piece name not resolved once");
   assert.equal(src.split("BUILD[home.kind]").length - 1, 1, "piece name still resolved more than once");
+});
+
+// ChestPanel walked home.chest nine times per render (name x3,
+// stock x3, slots, bag x2).
+test("chest panel resolves the chest once", () => {
+  const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("const chest = home.chest;"), "chest not resolved once");
+  // Entry check in Homestead + the const; nothing else walks it.
+  assert.equal(src.split("home.chest").length - 1, 2, "chest still walked more than once");
 });

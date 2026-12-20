@@ -67,9 +67,10 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
 
 function ChestPanel({ home, api }: { home: NonNullable<Hud["home"]>; api: GameApi }) {
   const closeRef = usePanelFocus<HTMLButtonElement>();
-  if (!home.chest) return null;
+  const chest = home.chest;
+  if (!chest) return null;
   return (
-    <div className="vm-home-modal" role="dialog" aria-modal="true" aria-label={home.chest.name}>
+    <div className="vm-home-modal" role="dialog" aria-modal="true" aria-label={chest.name}>
       <section className="vm-home-panel vm-storage vm-scroll" onKeyDown={(event) => {
         if (event.key !== "Tab") return;
         const buttons = event.currentTarget.querySelectorAll<HTMLButtonElement>("button:not(:disabled)");
@@ -79,14 +80,14 @@ function ChestPanel({ home, api }: { home: NonNullable<Hud["home"]>; api: GameAp
         event.preventDefault();
         (event.shiftKey ? last : first).focus();
       }}>
-        <header><div><small>VEYRMARCH · HOMESTEAD</small><h2>{home.chest.name} <Capacity count={home.chest.stock.length} limit={home.chest.slots} unit="slots used" /></h2></div><button ref={closeRef} aria-label={`Close ${home.chest.name}`} onClick={() => api.build("closeChest")}><X size={18} /></button></header>
+        <header><div><small>VEYRMARCH · HOMESTEAD</small><h2>{chest.name} <Capacity count={chest.stock.length} limit={chest.slots} unit="slots used" /></h2></div><button ref={closeRef} aria-label={`Close ${chest.name}`} onClick={() => api.build("closeChest")}><X size={18} /></button></header>
         <p>Transfer one item at a time. Equipped, modified and key items stay with you.</p>
         <div className="vm-storage-columns">
-          <section aria-label="Chest contents"><h3>In the chest</h3>{home.chest.stock.length === 0 && <p>Nothing stored yet.</p>}
-            {home.chest.stock.map(({ id, name, n }) => <button key={id} disabled={home.busy} onClick={() => api.chest("withdraw", id)} aria-label={`Take ${name}, ${n} stored${home.busy ? ", busy" : ""}`}>{name} <span>×{n} ↗</span></button>)}
+          <section aria-label="Chest contents"><h3>In the chest</h3>{chest.stock.length === 0 && <p>Nothing stored yet.</p>}
+            {chest.stock.map(({ id, name, n }) => <button key={id} disabled={home.busy} onClick={() => api.chest("withdraw", id)} aria-label={`Take ${name}, ${n} stored${home.busy ? ", busy" : ""}`}>{name} <span>×{n} ↗</span></button>)}
           </section>
-          <section aria-label="Bag contents"><h3>In your bag</h3>{home.chest.bag.length === 0 && <p>No storable items.</p>}
-            {home.chest.bag.map(({ id, name }) => <button key={id} disabled={home.busy} onClick={() => api.chest("deposit", id)} aria-label={`Store ${name}${home.busy ? ", busy" : ""}`}>{name}<span>↙</span></button>)}
+          <section aria-label="Bag contents"><h3>In your bag</h3>{chest.bag.length === 0 && <p>No storable items.</p>}
+            {chest.bag.map(({ id, name }) => <button key={id} disabled={home.busy} onClick={() => api.chest("deposit", id)} aria-label={`Store ${name}${home.busy ? ", busy" : ""}`}>{name}<span>↙</span></button>)}
           </section>
         </div>
       </section>

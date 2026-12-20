@@ -50,7 +50,7 @@ test("capacity label says what the count and limit mean", () => {
   // aria-label and title; builder and chest headers render it.
   assert.equal(src.split("capacityLabel(count, limit, unit)").length - 1, 1, "capacity label computed more than once");
   assert.match(src, /<Capacity count=\{home\.count\} limit=\{home\.limit\} unit="pieces placed" \/>/);
-  assert.match(src, /<Capacity count=\{home\.chest\.stock\.length\} limit=\{home\.chest\.slots\} unit="slots used" \/>/);
+  assert.match(src, /<Capacity count=\{chest\.stock\.length\} limit=\{chest\.slots\} unit="slots used" \/>/);
 });
 
 test("placement status is announced as it changes", () => {

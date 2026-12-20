@@ -50,10 +50,10 @@ test("meshyBody defs keep their dialogue, stops and night behaviour (no new defs
   }
   // A Meshy body never sits on a def that holds a weapon or keeps a realistic base:
   // the Npc constructor only takes the meshy path when there is no hold.
-  assert.ok(NPCS_TS.includes("if (mb && !def.hold && npcQuality.detail > 0)"));
+  assert.ok(NPCS_TS.includes("if (mb && !def.hold && (npcQuality.detail > 0 || def.meshyOnLow))"));
   assert.ok(NPCS_TS.includes("if (!def.realisticBase)"));
 });
 
-test("Low tier never wears a Meshy body (dressed body instead)", () => {
-  assert.ok(NPCS_TS.includes("npcQuality.detail > 0"));
+test("Low tier wears the dressed body unless a named NPC opts in", () => {
+  assert.ok(NPCS_TS.includes("npcQuality.detail > 0 || def.meshyOnLow"));
 });

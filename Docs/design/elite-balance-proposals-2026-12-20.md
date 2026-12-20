@@ -42,3 +42,33 @@ Proposal (numbers only, identity unchanged):
 - Update the branch test band: assert solo HP between undead knight and
   standard bearer, and 4-fighter HP below Finlay's 4-fighter pool (4425),
   instead of below every boss's solo HP.
+
+## Slice 2 — Reedshank (@f83a198) and Gloamspoke (@cb0a3ec)
+
+Both branches are stock-encounter baselines only (dodge fixtures against the
+authored bandit `kb1` and goblin `g1`); neither proposes elite stats yet, and
+both correctly note a new spawn key needs synchronised realm data. So this
+slice sets the stat bands before anyone builds them, using Cairnclasp's
+lesson: anchor to the zone's ordinary mobs and the nearest elite/boss, not
+to an absolute HP number.
+
+Gloamspoke (Giant Forest, zone level 1; goblin 30 HP 9/7 dmg, redcap 90 HP
+18/12, Warlord elite already there at 300 HP 20/26, Bram 600):
+- HP 140–180. Above redcap so it reads as named, well below Warlord so the
+  forest keeps one clear top elite and a new player (100–127 HP) is not
+  walled by two.
+- Damage 14 light / 18 heavy, tells at least 0.6s / 0.85s (redcap parity).
+  No enrage damage multiplier this early; a speed-only phase change is
+  enough teaching.
+- Party scale 0.32 if it gets a pool (150 -> 294 at four, still under
+  Warlord solo).
+
+Reedshank (Kingsroad / Medieval Kingdom, zone level 5; bandit 55 HP 11/13,
+player ~136 HP, Cookie 380 behind, Bram 600 ahead):
+- HP 220–260: roughly 4–5x a bandit, below Cookie, the first elite that
+  can carry a two-phase fight.
+- Damage 16 light / 20 heavy, tells at least 0.55s / 0.9s; enrage at most
+  x1.2 damage (24 top hit, under Boe pressure-plus territory for its tier).
+- Party scale 0.32 (240 -> 470 at four, under Bram solo 600).
+- Slot6/slot10/P01 and identity remain Charlie's; no spawn key or realm
+  data change is proposed here.

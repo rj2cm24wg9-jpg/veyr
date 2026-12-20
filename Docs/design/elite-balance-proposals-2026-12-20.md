@@ -185,3 +185,37 @@ Worked checks: Warlord passes (300 HP, 20/26, tells 0.7/1.0s — slam tell
 is the minimum for its damage ratio). Cairnclasp as drafted fails rules
 1/3, passes 2/4/5; proposed 620 HP, 38/28 passes all. Gloamspoke and
 Reedshank bands in slice 2 already follow this standard.
+
+## Slice 6 — Shipped elites vs the standard: Warlord and Kennelmaster
+
+Read from main (web/src/game/play/mobs.ts, data/progression.ts,
+data/world.ts). Docs only; no shipped retune without Charlie's approval.
+
+Warlord (Giant Forest, zone 1): 300 HP, chop 20 / 0.7s, ground slam
+26 / 1.0s (size 2.8), 120 XP, 60 crowns. Passes rules 1/3/6: 79% of
+Cookie, top hit 1.63x Bram pressure is the ceiling precedent, rewards
+well under any boss. Two flags: (a) no party pool (rule 2) — 300 HP at
+four fighters is a speed bump next to Cookie's ~1064-1121 pool;
+(b) ground slam tell 1.0s is under the 1.2s walk-out floor (rule 4).
+
+Kennelmaster (Kennels, levels 7-10, before Boe): 420 HP, whip 18 / 0.75s
+(range 4.2), ground slam 22 / 1.0s (size 2.8), 220 XP, 80 crowns.
+Passes rules 1/3/6 against Boe: 58% of Boe's 720, damage in band
+(whip is the pull, slam the punish), rewards under Boe's 900/200.
+Note it already exceeds Cookie's 380 solo — correct for its tier, and a
+reminder that "below the nearest boss" means the next boss ahead, not
+every boss behind. Same two flags: no party pool (420 at four vs Boe
+2016), slam tell 1.0s under the 1.2s floor.
+
+Proposal (one change covers both, when Charlie approves shipped retunes):
+- Add the elite party pool 0.32 to both: Warlord 300/396/492/588,
+  Kennelmaster 420/554/689/823 — still far under Cookie/Boe pools at
+  every size, so co-op elites stay the shorter fight (rule 2).
+- Either raise both slam tells 1.0s -> 1.2s, or formally exempt
+  melee-range ground slams (size <=2.8, recover 1.3s) from the walk-out
+  floor in rule 4, since the player is already inside the circle when
+  the tell starts. Recommendation: exempt and document — raising the
+  tell makes the early game's two teaching elites feel sluggish, and
+  the 1.3s recovery already pays the player for dodging.
+- No HP/damage/reward change to either; both are the standard's
+  precedents, not exceptions to it.

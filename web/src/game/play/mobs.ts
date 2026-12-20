@@ -28,6 +28,7 @@ import { HABITATS, PROFILES, WILD_LIMITS, cadence, isWild, type Species } from "
 import { bolt, danger, fight, isCalm, makeBrain, readWildSnap, settle, sightIn, think, wildSnap, type Brain, type Senses, type Threat } from "../systems/wildlife/brain";
 import { place, respawnDelay, unseen, type Ground } from "../systems/wildlife/habitat";
 import { HARVEST } from "../systems/wildlife/species";
+import { STANDARD_BEARER_ATTACKS, standardBearerCanUse } from "./standardBearerRules";
 
 /**
  * Enemies. Every attack has a tell (a pose, a ground shape and a sound), an active window,
@@ -66,6 +67,7 @@ type Attack = {
   body?: boolean;
   /** tell colour on the ground */
   color?: number;
+  unblockable?: boolean;
 };
 
 type Cfg = {
@@ -337,10 +339,7 @@ export const MOBS: Record<MobKind, Cfg> = {
   standard_bearer: {
     hp: 900, speed: 1.4, run: 3.0, aggro: 15, leash: 30, radius: 0.75, height: 2.5, fireWeak: 1.1, mix: true, mass: 0.25, reel: 0.5, hyper: "attack", cry: "charge", xp: "standard_bearer",
     loot: MOB_LOOT.standard_bearer,
-    attacks: [
-      A({ name: "plant", range: 3.4, tell: 1.1, active: 0.3, recover: 1.3, shape: 0, size: 4.2, dmg: 48, lunge: 1, knock: 3.6, tellPose: "charge", hitPose: "heavy", ground: true, cooldown: 2.4 }),
-      A({ name: "pike", range: 4.6, min: 1.6, tell: 0.8, active: 0.3, recover: 1.0, shape: 2, size: 5.0, width: 0.8, dmg: 40, lunge: 5, knock: 2.8, tellPose: "windup", hitPose: "thrust", cooldown: 1.8 }),
-    ],
+    attacks: STANDARD_BEARER_ATTACKS.map(A),
   },
   grave_confessor: {
     hp: 1100, speed: 1.3, run: 2.8, aggro: 18, leash: 28, radius: 0.6, height: 2.3, fireWeak: 1.2, mix: true, keep: 6, mass: 0.3, reel: 0.6, hyper: "attack", unarmed: true, cry: "bell", xp: "grave_confessor",
@@ -1868,7 +1867,11 @@ export class Mob {
           env.floater("…", this.x, this.y + cfg.height + 0.6, this.z, "info");
           break;
         }
-        const eligible = cfg.attacks.filter((a) => d <= a.range && d >= (a.min ?? 0) && (this.kind !== "horse" || a.name !== "charge" || d > 4));
+        const eligible = cfg.attacks.filter((a) =>
+          d <= a.range && d >= (a.min ?? 0) &&
+          (this.kind !== "horse" || a.name !== "charge" || d > 4) &&
+          (this.kind !== "standard_bearer" || standardBearerCanUse(a.name, this.hp, this.max)),
+        );
         let atk: Attack | null = pickAttack(eligible, !!cfg.mix, this.lastAtk, rng);
         this.waitT -= dt;
         // melee foes take turns: the profile says how many may wind up on one target at a time
@@ -1982,7 +1985,7 @@ export class Mob {
             if (q.dead || q.zone !== this.zone || this.hitSet.has(q) || this.ignores(q)) continue;
             if (!this.inAttack(atk, ox, oz, q.x, q.z)) continue;
             this.hitSet.add(q);
-            env.hurt(q, atk.dmg, this.x, this.z, { knock: atk.knock, source: this, parryable: true, src: this.key });
+            env.hurt(q, atk.dmg, this.x, this.z, { knock: atk.knock, source: this, unblockable: atk.unblockable, parryable: !atk.unblockable, src: this.key });
             if (!atk.ground && q === p) this.hitDone = true;
           }
           if (atk.ground && this.t < atk.active * 0.5 && !this.hitDone) {

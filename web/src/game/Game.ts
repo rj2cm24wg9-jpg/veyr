@@ -79,6 +79,8 @@ import { ZONE_BUILDERS, type ZoneBuild, type ZoneEnv } from "./world/zone";
 import "./world/zones/index";
 import type { Cookie } from "./play/boss";
 import { BOSS_FACTORIES, type Boss, type BossEnv, type Hazard } from "./play/bossapi";
+import type { EliteKilnbreakerEncounter } from "./play/bosses/eliteKilnbreakerEncounter";
+import { KILNBREAKER, kilnbreakerPreviewAllowed } from "./play/bosses/eliteKilnbreakerProposal";
 import "./play/bosses/index";
 import type { Env, HurtOpts, PlayerState } from "./play/env";
 import { MOBS, Mob, type MobKind, type MobSnap } from "./play/mobs";
@@ -414,6 +416,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   // ?bench=1 pins the tier (?tier=, else the stored one), stops the automatic step-down and turns the test hooks on;
   // ?freeze=1 holds game time, wall-clock shader time and ambient particles still once in play (Docs/perf/README.md §3)
   const QS = new URLSearchParams(location.search);
+  const KILNBREAKER_PREVIEW = kilnbreakerPreviewAllowed(location.hostname, QS);
   const BENCH = QS.get("bench") === "1";
   const homeTravelEnabled = localStorage.getItem("veyrmarch.ff.homeTravel") === "1";
   const FREEZE = QS.get("freeze") === "1";
@@ -654,6 +657,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let world: Overworld | null = null;
   let dun: Dungeon | null = null;
   let cookie: Cookie | null = null;
+  let kilnPreview: EliteKilnbreakerEncounter | null = null;
+  let kilnRequest = 0;
+  function clearKilnbreaker() {
+    kilnRequest++;
+    kilnPreview?.dispose();
+    kilnPreview = null;
+  }
   /** every boss built so far (one per zone at most), by id */
   const bosses = new Map<string, Boss>();
   /** bosses whose fall this session already handled (the world flag can arrive first) */
@@ -4047,6 +4057,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   /** Shows one zone, hides the rest, and tells the room (each zone has its own runner). */
   function setZone(z: ZoneId) {
+    if (KILNBREAKER_PREVIEW && z !== P.zone) clearKilnbreaker();
     dismount();
     P.zone = z;
     lastZonePresent.set(z, simNow());
@@ -4426,6 +4437,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function resolveSwing() {
     const w = mainWeapon();
     const heavy = P.action === "heavy";
+    if (kilnPreview?.active) {
+      const dx = kilnPreview.x - P.x, dz = kilnPreview.z - P.z;
+      if (w.family !== "bow" && Math.hypot(dx, dz) <= w.range + (heavy ? 0.9 : 0.7)
+        && Math.cos(Math.atan2(dx, dz) - P.yaw) >= Math.cos(heavy ? 1.1 : 0.8)) {
+        kilnPreview.hit(heavy ? 24 : 15);
+      }
+      return;
+    }
     const swingSlot = heavy ? "heavy" : (P.action as "light1" | "light2" | "light3");
     const msDef = ff("movesets") ? attackOf(w.family, swingSlot) : undefined;
     const dgDef = w.family === "dagger" && ff("cb09") ? (heavy ? DAGGER.heavy : DAGGER.light[Math.max(0, Math.min(2, Number(P.action.slice(5)) - 1))]) : undefined;
@@ -6363,6 +6382,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
     }
     if (rematch && (P.dead || P.zone !== BOSSES[rematch].zone)) endRematch(false);
+    if (kilnPreview) {
+      const a = KILNBREAKER.arena;
+      if (P.dead || Math.hypot(P.x - ZONES[a.zone].ox - a.x, P.z - a.z) > a.radius) clearKilnbreaker();
+      else if (mode === "play") kilnPreview.update(dt, P);
+    }
     // arena
     // the boss of this zone: whoever stands in its arena wakes it; only the zone's runner decides
     const zb = zoneBoss();
@@ -8459,6 +8483,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   function leaveOnline() {
+    if (KILNBREAKER_PREVIEW) clearKilnbreaker();
     homestead = emptyHomestead();
     homeReady = building = removing = homeBusy = false;
     chestKey = null;
@@ -9018,6 +9043,30 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   // test hooks for the browser harness (not used by the game)
   window.__veyr = {
+    ...(KILNBREAKER_PREVIEW ? {
+      spawnKilnbreakerProposal: async (party = 1) => {
+        const a = KILNBREAKER.arena;
+        const o = online;
+        const eligible = () => !disposed && online === o && o?.realm.solo && mode === "play" && !P.dead && P.zone === a.zone
+          && Math.hypot(P.x - ZONES[a.zone].ox - a.x, P.z - a.z) <= a.radius;
+        if (!eligible() || !Number.isInteger(party) || party < 1 || party > 4 || blockedAt(ZONES[a.zone].ox + a.x, a.z)) return false;
+        clearKilnbreaker();
+        const id = kilnRequest;
+        const { EliteKilnbreakerEncounter, loadKilnbreakerActor } = await import("./play/bosses/eliteKilnbreakerEncounter");
+        if (id !== kilnRequest || !eligible()) return false;
+        const actor = await loadKilnbreakerActor(zoneRoot(a.zone));
+        if (id !== kilnRequest || !eligible()) {
+          actor.root.removeFromParent();
+          actor.dispose();
+          return false;
+        }
+        kilnPreview = new EliteKilnbreakerEncounter(actor, decals, groundAt, blockedAt, say, party);
+        return true;
+      },
+      kilnbreakerState: () => kilnPreview?.inspect() ?? null,
+      strikeKilnbreakerProposal: (damage: number) => kilnPreview?.hit(damage) ?? false,
+      clearKilnbreakerProposal: clearKilnbreaker,
+    } : {}),
     /** test hooks: fix the gameplay random stream, and read back every player strike since load */
     seed: (n: number | null) => seedRng(n),
     /** WEATHER-01: "live" = the world's own changing sky, "zone" = each zone's fixed air (scripted runs), or hold one sky */

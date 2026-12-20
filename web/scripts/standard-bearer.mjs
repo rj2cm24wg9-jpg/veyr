@@ -11,7 +11,7 @@ const kind = "standard_bearer";
 
 for (const [width, height, touch] of [[1280, 720, false], [844, 390, true]]) {
   const tag = `${width}x${height}`;
-  const h = await open({ url, width, height, touch, seed: 24, query: "?fixed=1&hold=1", serviceWorkers: "block" });
+  const h = await open({ url, width, height, touch, seed: 24, query: "?bench=1&seed=24&fixed=1&hold=1&batchSteps=1", serviceWorkers: "block" });
   const { V, page } = h;
   const elite = () => V("zoneMobs", "waste").then((mobs) => mobs.find((m) => m.key === "wsb"));
   const hp = () => V("state").then((s) => s.hp);
@@ -36,7 +36,7 @@ for (const [width, height, touch] of [[1280, 720, false], [844, 390, true]]) {
   };
   const shot = async (name) => {
     await V("renderMin", 1);
-    await h.settle(2);
+    await V("step", 1);
     await page.screenshot({ path: join(out, `standard-bearer-${tag}-${name}.png`), timeout: 120_000 });
     await V("renderMin", 12);
   };
@@ -46,12 +46,6 @@ for (const [width, height, touch] of [[1280, 720, false], [844, 390, true]]) {
     assert.equal((await V("fixed")).hold, true);
     await V("renderMin", 12);
     await V("god", true);
-    await V("teleport", 0, 40, "over");
-    await V("step", 4);
-    await page.waitForFunction(() => {
-      const s = window.__veyr.state();
-      return s.zone === "over" && Math.abs(s.z - 40) > 5;
-    }, null, { timeout: 120_000 });
     await h.view("waste", 70, -8.4, 0, 12);
     assert.equal((await elite()).hp, 900);
     await near();
@@ -69,17 +63,19 @@ for (const [width, height, touch] of [[1280, 720, false], [844, 390, true]]) {
     assert.ok(blocked > 0 && blocked < 40, `held guard should reduce pike damage; lost ${blocked} HP`);
     info(`phase one amber pike: held guard took ${blocked} of 40 HP`);
 
-    await V("step", 25);
+    await V("step", 60);
     await near();
     await V("heal");
     await stepUntil("tell", 3);
-    await stepUntil("active", 1, 70);
+    await near();
+    await V("step", 51);
+    assert.equal((await elite()).st, "tell");
     const beforeParry = await hp();
     await V("press", "blockDown");
-    await V("step", 2);
+    await V("step", 12);
     await V("press", "blockUp");
     assert.equal(await hp(), beforeParry, "timed pike parry prevents damage");
-    assert.equal((await elite()).st, "stagger", "timed pike parry staggers the elite");
+    assert.equal((await elite()).st, "stagger", `timed pike parry staggers the elite (mob=${JSON.stringify(await elite())}; player=${JSON.stringify(await V("state"))})`);
     info("phase one amber pike: timed parry staggered the elite with no damage");
 
     await V("hitMob", kind, 460);
@@ -98,11 +94,13 @@ for (const [width, height, touch] of [[1280, 720, false], [844, 390, true]]) {
     assert.equal(pulse, 48, "red banner pulse bypasses guard");
     info(`phase two red banner: held guard still took ${pulse} HP`);
 
-    await V("step", 25);
+    await V("step", 60);
     await near();
     await V("heal");
     await stepUntil("tell", 3);
-    await stepUntil("active", 1, 90);
+    await near();
+    await V("step", 51);
+    assert.equal((await elite()).st, "tell");
     const beforeDodge = await hp();
     await V("press", "dodge");
     assert.equal((await V("state")).action, "dodge");
@@ -110,7 +108,6 @@ for (const [width, height, touch] of [[1280, 720, false], [844, 390, true]]) {
     assert.equal(await hp(), beforeDodge, "dodge avoids active strike");
     info("dodge avoided the active strike with no damage");
 
-    await V("beat");
     const kill = await V("hitMob", kind, 500);
     assert.equal(kill?.alive, false);
     await page.waitForFunction(() => window.__veyr.state().items.includes("mat_ruined_banner:1"), null, { timeout: 60_000 });

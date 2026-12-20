@@ -7,6 +7,30 @@ const ground = () => 10;
 const ids = (min: ProtectedEditVolume["min"], max: ProtectedEditVolume["max"]) =>
   protectedVolumeIds("waste", { min, max }, ground);
 
+test("the castle steps and towers follow their individual heights and tapered footprints", () => {
+  const at = (x: number, y: number, z: number) =>
+    protectedVolumeIds("over", { min: [x, y, z], max: [x, y, z] }, ground);
+  assert.ok(at(2.4, 6.35, 164.2).includes("foundation:cookie:stair:0"));
+  assert.ok(!at(2.51, 6.35, 164.2).includes("foundation:cookie:stair:0"));
+  assert.ok(at(2.4, 5.45, 161.2).includes("foundation:cookie:stair:3"));
+  assert.ok(at(4.4, 18.65, 167.2).includes("foundation:cookie:gatehouse-tower:east"));
+  assert.ok(!at(4.4, 18.71, 167.2).includes("foundation:cookie:gatehouse-tower:east"));
+  assert.ok(at(5.2, 10, 192).includes("foundation:cookie:hill-keep"));
+  assert.ok(!at(5.2, 39, 192).includes("foundation:cookie:hill-keep"));
+});
+
+test("nursery walls preserve the north and south openings and the floor has no invented thickness", () => {
+  const at = (x: number, y: number, z: number) =>
+    protectedVolumeIds("castle", { min: [x, y, z], max: [x, y, z] }, () => 0);
+  const wall = (x: number, z: number) => at(x, 8, z).some((id) => id.startsWith("foundation:cookie:nursery-wall:"));
+  assert.ok(wall(14.9, 104));
+  assert.ok(!wall(0, 89));
+  assert.ok(!wall(0, 119));
+  assert.ok(at(15.5, 0.01, 104).includes("foundation:cookie:nursery-floor"));
+  assert.ok(!at(15.5, -0.01, 104).includes("foundation:cookie:nursery-floor"));
+  assert.ok(!at(16.01, 0.01, 104).includes("foundation:cookie:nursery-floor"));
+});
+
 test("settlement footprints distinguish cottage plinths from raised Drear hut decks", () => {
   assert.ok(protectedVolumeIds("kingdom", { min: [-86, 9.56, -52], max: [-86, 9.56, -52] }, ground).includes("foundation:millcross:aldo"));
   assert.ok(!protectedVolumeIds("kingdom", { min: [-86, 9.54, -52], max: [-86, 9.54, -52] }, ground).includes("foundation:millcross:aldo"));

@@ -4,7 +4,7 @@ import { BONE_GATE, BONE_GATE_WALL, CASTLE_DOOR, CITADEL_MESA_BASE, CREEK, DUN, 
 import { PROTECTED_ANCHORS, type ProtectedAnchor } from "./protectedAnchors.ts";
 import { SURFACE_ROADS, type SurfaceRoad } from "./protectedRoads.ts";
 
-export const PROTECTION_MASK_VERSION = 5;
+export const PROTECTION_MASK_VERSION = 6;
 
 type Vec = [number, number, number];
 export type ProtectedEditVolume = { min: Vec; max: Vec };
@@ -14,6 +14,9 @@ type Footprint = { minX: number; minZ: number; maxX: number; maxZ: number };
 type AuthoredBase = {
   id: string; zone: ZoneId; x: number; z: number; width: number; depth: number; yaw?: number;
   low: number; high: number; datum: (ground: Ground) => number; meshOnly?: true;
+};
+type AuthoredRound = Pick<AuthoredBase, "id" | "zone" | "x" | "z" | "low" | "high" | "datum"> & {
+  bottomRadius: number; topRadius: number;
 };
 
 const footbridge = PATH_MAIN.reduce((closest, p) =>
@@ -79,6 +82,38 @@ const castleWalls = [
   [2.4, DUN.galleryZ1, 2.4, DUN.arena.z - DUN.arena.r + 1, 0],
 ] as const;
 
+const gatehouseDatum = () => 7 - 0.3;
+const hillDatum = (ground: Ground) => ground(HILL.x, HILL.z) - 0.5;
+const nurseryGap = Math.asin(2.5 / DUN.arena.r);
+const nurseryWalls = [
+  [-Math.PI / 2 + nurseryGap, Math.PI / 2 - nurseryGap],
+  [Math.PI / 2 + nurseryGap, 3 * Math.PI / 2 - nurseryGap],
+].flatMap(([start, end]) => {
+  const count = Math.ceil((end - start) / 0.3);
+  return Array.from({ length: count }, (_, i): Omit<AuthoredBase, "id"> => {
+    const a = start + (end - start) * i / count;
+    const b = start + (end - start) * (i + 1) / count;
+    const r = DUN.arena.r;
+    return {
+      zone: "castle", x: (Math.cos(a) + Math.cos(b)) * r / 2, z: DUN.arena.z + (Math.sin(a) + Math.sin(b)) * r / 2,
+      width: 2 * r * Math.sin((b - a) / 2) + 0.3, depth: 1.2, yaw: Math.PI / 2 - (a + b) / 2,
+      low: 0, high: 9, meshOnly: true, datum: () => 0,
+    };
+  });
+});
+
+const authoredRounds: readonly AuthoredRound[] = [
+  ...Array.from({ length: 4 }, (_, i): AuthoredRound => {
+    const a = i * Math.PI / 2 + Math.PI / 4;
+    return { id: `foundation:cookie:hill-tower:${i}`, zone: "over", x: HILL.x + Math.cos(a) * 15, z: HILL.z + Math.sin(a) * 15,
+      bottomRadius: 3.4, topRadius: 3, low: 0, high: 16, datum: hillDatum };
+  }),
+  { id: "foundation:cookie:hill-keep", zone: "over", x: HILL.x, z: HILL.z, low: 0, high: 30,
+    bottomRadius: 5.4, topRadius: 4.6, datum: hillDatum },
+  { id: "foundation:cookie:nursery-floor", zone: "castle", x: 0, z: DUN.arena.z, low: 0.01, high: 0.01,
+    bottomRadius: DUN.arena.r + 1, topRadius: DUN.arena.r + 1, datum: () => 0 },
+];
+
 const authoredBases: readonly AuthoredBase[] = [
   ...([-1, 1] as const).map((side): AuthoredBase => ({
     ...BONE_GATE_WALL, id: side < 0 ? "gate:bone:west-wall" : "gate:bone:east-wall", zone: "waste",
@@ -98,7 +133,16 @@ const authoredBases: readonly AuthoredBase[] = [
     low: -0.35, high: 0.55, datum: (ground) => houseDatum(ground, x, z, w, d, yaw),
   })),
   { id: "foundation:cookie:gatehouse", zone: "over", x: CASTLE_DOOR.x, z: CASTLE_DOOR.z + 3.2,
-    width: 16, depth: 4, low: 0, high: 9, datum: () => 7 - 0.3 },
+    width: 16, depth: 4, low: 0, high: 9, datum: gatehouseDatum },
+  ...[-1, 1].map((side): AuthoredBase => ({
+    id: `foundation:cookie:gatehouse-tower:${side < 0 ? "west" : "east"}`, zone: "over",
+    x: CASTLE_DOOR.x + side * 4.4, z: CASTLE_DOOR.z + 2.2, width: 3.6, depth: 4.4,
+    low: 0, high: 12, meshOnly: true, datum: gatehouseDatum,
+  })),
+  ...Array.from({ length: 4 }, (_, i): AuthoredBase => ({
+    id: `foundation:cookie:stair:${i}`, zone: "over", x: CASTLE_DOOR.x, z: CASTLE_DOOR.z - 0.8 - i,
+    width: 5, depth: 1.2, low: -0.5 - i * 0.3, high: -0.2 - i * 0.3, meshOnly: true, datum: gatehouseDatum,
+  })),
   ...kingdomCottages.map(([id, x, z, w, d, yaw]): AuthoredBase => ({
     id: `foundation:${id}`, zone: "kingdom", x, z, width: w + 0.4, depth: d + 0.4, yaw,
     low: -0.45, high: 0.55, meshOnly: true, datum: (ground) => houseDatum(ground, x, z, w, d, yaw),
@@ -116,7 +160,7 @@ const authoredBases: readonly AuthoredBase[] = [
     const a = i / 12 * Math.PI * 2, r = 15;
     return { id: `foundation:cookie:hill-wall:${i}`, zone: "over", x: HILL.x + Math.cos(a) * r, z: HILL.z + Math.sin(a) * r,
       width: Math.PI * 2 * r / 12 + 0.4, depth: 2.2, yaw: -a + Math.PI / 2,
-      low: 0, high: 8, meshOnly: true, datum: (ground) => ground(HILL.x, HILL.z) - 0.5 };
+      low: 0, high: 8, meshOnly: true, datum: hillDatum };
   }),
   ...castleRooms.map(([id, halfWidth, z0, z1]): AuthoredBase => ({
     id: `foundation:cookie:interior:${id}`, zone: "castle", x: 0, z: (z0 + z1) / 2, width: halfWidth * 2,
@@ -132,6 +176,7 @@ const authoredBases: readonly AuthoredBase[] = [
         width: b - a, depth: 0.8, yaw, low: 0, high: 1.2, meshOnly: true, datum: () => 0 };
     });
   }),
+  ...nurseryWalls.map((wall, i) => ({ ...wall, id: `foundation:cookie:nursery-wall:${i}` })),
   { id: "bridge:hearthfen:footbridge", zone: "over", x: footbridge[0], z: footbridge[1], width: 2.4, depth: 9.2,
     low: 0, high: 0.06, datum: footbridgeY },
   ...[-1, 1].map((side): AuthoredBase => ({
@@ -151,6 +196,15 @@ const authoredBases: readonly AuthoredBase[] = [
     low: -9.3, high: -0.3, datum: bridgeDeckY,
   })),
 ];
+
+function hitsAuthoredRound(shape: AuthoredRound, rect: Footprint, edit: ProtectedEditVolume, ground: Ground) {
+  const y = shape.datum(ground);
+  const bottom = y + shape.low, top = y + shape.high;
+  if (edit.max[1] < bottom || edit.min[1] > top) return false;
+  const t = top === bottom ? 0 : (Math.max(bottom, edit.min[1]) - bottom) / (top - bottom);
+  const radius = shape.bottomRadius + (shape.topRadius - shape.bottomRadius) * t;
+  return distanceToRect([shape.x, shape.z], rect) <= radius;
+}
 
 function hitsAuthoredBase(base: AuthoredBase, rect: Footprint, edit: ProtectedEditVolume, ground: Ground) {
   const { x, z, width, depth, yaw = 0, datum, low, high } = base;
@@ -273,6 +327,7 @@ export function protectedVolumeIds(zone: ZoneId, edit: ProtectedEditVolume, grou
   return [...new Set([
     ...PROTECTED_ANCHORS.filter((anchor) => anchor.zone === zone && hitsAnchor(anchor, rect, edit, ground)).map(({ id }) => id),
     ...authoredBases.filter((base) => base.zone === zone && hitsAuthoredBase(base, rect, edit, ground)).map(({ id }) => id),
+    ...authoredRounds.filter((shape) => shape.zone === zone && hitsAuthoredRound(shape, rect, edit, ground)).map(({ id }) => id),
     ...SURFACE_ROADS.filter((road) => road.zone === zone && hitsSurfaceRoad(road, rect, edit, ground)).map(({ id }) => id),
   ])];
 }

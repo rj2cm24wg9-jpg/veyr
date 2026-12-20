@@ -81,7 +81,8 @@ import type { Cookie } from "./play/boss";
 import { BOSS_FACTORIES, type Boss, type BossEnv, type Hazard } from "./play/bossapi";
 import "./play/bosses/index";
 import type { Env, HurtOpts, PlayerState } from "./play/env";
-import { MOBS, Mob, type MobKind, type MobSnap } from "./play/mobs";
+import { MOBS, Mob, CINDERHUSH_MOB, type MobKind, type MobSnap } from "./play/mobs";
+import { emberSealUntil, isCinderhush } from "./play/cinderhush";
 import { NPCS, Npc, VOSS_NPCS, npcQuality, type NpcDef } from "./play/npcs";
 import { ambientRemark, firstTime, newTalkMemory, nextLine, speakerPick } from "./play/npc-dialogue";
 import { TROPHY_REMARKS, latestBossNews } from "./data/npc-reactions";
@@ -1184,6 +1185,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     action: "none", at: 0, dur: 1, hitAt: 0.4, hitDone: true, combo: 0, comboT: 0, queued: false,
     holding: false, holdT: 0, dodgeX: 0, dodgeZ: 0, stamT: 0, hurtT: 0, deadT: 0, phase: 0, lastStep: 0, regenT: 0, emberCd: 0, sprint: false,
   };
+  let emberSealedUntil = 0;
   let playerRig: Rig | null = null;
   let playerPoser: Poser | null = null;
   let playerActor: ModelActor | null = null;
@@ -1319,6 +1321,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     hurt: (q, d, sx, sz, o) => {
       const sent = scaled(o?.src, d, q.cid ?? "self");
       return q === P ? env.hurtPlayer(sent, sx, sz, o) : netHurt(q, sent, sx, sz, o);
+    },
+    cinderhushSeal: (q) => {
+      if (q !== P || P.dead || !flags.ember || online?.realm.solo !== true || mode !== "play") return;
+      const until = emberSealUntil(env.time, emberSealedUntil, P.iframe);
+      if (until === emberSealedUntil) return;
+      emberSealedUntil = until;
+      floater("Ember sealed", P.x, P.y + 2.0, P.z, "info");
     },
     dust, sparks, decals, flashes, beam, audio,
     col: null as unknown as Env["col"],
@@ -2118,7 +2127,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       mode, ending, loading, loadingZone, name,
       hp: Math.ceil(P.hp), maxHp: P.maxHp, stam: P.stam, maxStam: P.maxStam, mana: P.mana, maxMana: P.maxMana,
       hunger: Math.round(hunger), hungerState: hungerState(hunger),
-      ember: flags.ember, emberReady: P.mana >= 8 && P.emberCd <= 0, locked: !!lockOn,
+      ember: flags.ember, emberReady: P.mana >= 8 && P.emberCd <= 0 && env.time >= emberSealedUntil, locked: !!lockOn,
       weapon: w.name, weaponId: w.id, shield: P.shield,
       prompt, objective: obj.text, objectiveSub: obj.sub, bearing, dist, camYaw,
       place: placeName, placeSub, placeAt, placeBoss, toast, toastId, talk,
@@ -2531,7 +2540,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (zone !== only || mobByKey.has(key) || !zones.has(zone) || !(k in MOBS) || !admitted.has(key)) continue;
       const kind = k as MobKind;
       const w = toWorld(zone, x0, z0);
-      const m = new Mob(kind, w.x, w.z, zone, env, !ZONES[zone].indoor && kind !== "soldier" && k !== "kennelmaster");
+      const cfg = isCinderhush(QS.get("cinderhush"), online?.realm.solo === true, key, kind, zone) ? CINDERHUSH_MOB : undefined;
+      const m = new Mob(kind, w.x, w.z, zone, env, !ZONES[zone].indoor && kind !== "soldier" && k !== "kennelmaster", cfg);
       m.key = key;
       mobs.push(m);
       mobKey.set(m, key);
@@ -4050,6 +4060,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   /** Shows one zone, hides the rest, and tells the room (each zone has its own runner). */
   function setZone(z: ZoneId) {
     dismount();
+    if (z !== P.zone) emberSealedUntil = 0;
     P.zone = z;
     lastZonePresent.set(z, simNow());
     lockOn = null;
@@ -4702,6 +4713,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function castEmber() {
     if (mode !== "play" || P.dead || !flags.ember) return;
     if (P.action !== "none") return;
+    if (env.time < emberSealedUntil) {
+      say("Ember sealed");
+      return;
+    }
     // MAGE-01: a staff in the main hand makes Ember cheaper and quicker (none: 8 breath, 0.6 s, as before)
     const cast = emberCast(mainWeapon().id);
     if (P.mana < cast.cost) {
@@ -4999,6 +5014,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   function die(killer = "") {
+    emberSealedUntil = 0;
     P.hp = 0;
     P.dead = true;
     P.deadT = 0;
@@ -8504,6 +8520,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   function beginPlay() {
+    emberSealedUntil = 0;
     buildInteracts();
     syncGear();
     region = null;
@@ -9027,6 +9044,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     /** the sky as drawn now: each part 0..1, its one-word label, and how many drops are on screen */
     weather: () => ({ mode: requestedWeather, label: wxLabel, hour, sky: env.sky, ...wx, drawn: weather.drawn(), wind: shared.wind.value, windK: wx.wind }),
     combatLog: () => combatLog.slice(),
+    emberState: () => ({ mana: P.mana, stamina: P.stam, sealed: env.time < emberSealedUntil }),
     /** ARCHERY-02: arrows now in the air or stuck where they struck */
     arrows: () => arrows.filter((a) => a.mesh.visible).map((a) => ({ x: a.mesh.position.x, z: a.mesh.position.z, flying: a.left > 0 })),
     fixed: () => ({ fixed: FIXED, hold: HOLD, simMs }),

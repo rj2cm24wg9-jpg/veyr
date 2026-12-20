@@ -485,3 +485,68 @@ describe("RARITY_COLOR", () => {
     }
   });
 });
+
+// ---------------------------------------------------------------------------
+// 14. Craftability coverage: what no recipe makes, and duplicate outputs
+// ---------------------------------------------------------------------------
+
+describe("craftability coverage", () => {
+  const outputs = new Set([...RECIPES, ...BASE_RECIPES].map((r) => r.out));
+
+  it("every consumable can be crafted somewhere (town or homestead)", () => {
+    for (const def of Object.values(PLAY_ITEMS)) {
+      if (def.kind !== "consumable") continue;
+      assert.ok(outputs.has(def.id), `consumable "${def.id}" has no recipe, so it can only ever be found or bought`);
+    }
+  });
+
+  it("the only uncraftable weapons and armour are starting gear, uniques and the legendary set", () => {
+    // Anything else losing its recipe would silently become loot-only.
+    const starting = new Set(["wpn_fists", "arm_cloth"]);
+    for (const def of Object.values(PLAY_ITEMS)) {
+      if (def.kind !== "weapon" && def.kind !== "armour") continue;
+      if (outputs.has(def.id) || starting.has(def.id)) continue;
+      assert.ok(
+        def.rarity === "unique" || def.rarity === "legendary",
+        `"${def.id}" (${def.rarity} ${def.kind}) has no recipe and is not starting/unique/legendary gear`,
+      );
+    }
+    for (const id of starting) {
+      assert.ok(id in PLAY_ITEMS && !outputs.has(id), `starting item "${id}" vanished or gained a recipe`);
+    }
+  });
+
+  it("keys and crowns are never crafted, consumed as inputs, or spent on modifiers", () => {
+    const spent = new Set<string>();
+    for (const r of [...RECIPES, ...BASE_RECIPES]) for (const inp of r.inputs) spent.add(inp.id);
+    for (const mod of Object.values(MODIFIERS)) for (const [id] of mod.cost) spent.add(id);
+    for (const def of Object.values(PLAY_ITEMS)) {
+      if (def.kind !== "key" && def.kind !== "coin") continue;
+      assert.ok(!outputs.has(def.id), `"${def.id}" (${def.kind}) must not be a recipe output`);
+      assert.ok(!spent.has(def.id), `"${def.id}" (${def.kind}) must not be spent as a crafting/modifier cost`);
+    }
+  });
+
+  it("a duplicated output is exactly one town recipe plus its homestead twin, never dearer in town", () => {
+    const byOut = new Map<string, { town: (typeof RECIPES)[number][]; base: (typeof BASE_RECIPES)[number][] }>();
+    for (const r of RECIPES) (byOut.get(r.out) ?? byOut.set(r.out, { town: [], base: [] }).get(r.out)!).town.push(r);
+    for (const r of BASE_RECIPES) (byOut.get(r.out) ?? byOut.set(r.out, { town: [], base: [] }).get(r.out)!).base.push(r);
+    for (const [out, { town, base }] of byOut) {
+      assert.ok(town.length <= 1, `"${out}" has ${town.length} town recipes`);
+      assert.ok(base.length <= 1, `"${out}" has ${base.length} homestead recipes`);
+      if (town.length === 0 || base.length === 0) continue;
+      const [t, b] = [town[0], base[0]];
+      assert.equal(b.name, t.name, `homestead twin of "${t.id}" is named "${b.name}"`);
+      assert.equal(b.level ?? 0, t.level ?? 0, `homestead twin of "${t.id}" unlocks at a different level`);
+      assert.equal(b.n ?? 1, t.n ?? 1, `homestead twin of "${t.id}" yields a different count`);
+      // The homestead route may cost more (steel burns an extra coal at home)
+      // but must never undercut the town recipe it twins.
+      const townCost = new Map(t.inputs.map((i) => [i.id, i.n]));
+      for (const inp of b.inputs) {
+        assert.ok(inp.n >= (townCost.get(inp.id) ?? 0), `"${b.id}" uses less "${inp.id}" than town recipe "${t.id}"`);
+        townCost.delete(inp.id);
+      }
+      assert.equal(townCost.size, 0, `"${b.id}" drops town inputs ${[...townCost.keys()].join(", ")}`);
+    }
+  });
+});

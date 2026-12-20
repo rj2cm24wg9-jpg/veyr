@@ -20,3 +20,10 @@ test("binding change button announces the press-a-key state while editing", () =
     "editing label does not announce press-a-key state",
   );
 });
+
+// "Reset to defaults" stayed enabled with no custom bindings, promising
+// a reset that changes nothing.
+test("reset to defaults disables when nothing is customised", () => {
+  const src = readFileSync(new URL("./Bindings.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("disabled={Object.keys(custom).length === 0}"), "reset-to-defaults enabled with no customs");
+});

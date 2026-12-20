@@ -121,3 +121,21 @@ test("Q06 repeated join, heartbeat and entry preserve one avatar and one kill ac
   assert.equal((await loot()).dup, true);
   assert.deepEqual(await me(), saved);
 });
+
+test("Q06 legacy replay gap with spare materials and a multi-dose stack", async () => {
+  const { b, guest, join } = await pair();
+  await rpc("vm_join", join);
+  await pg.query(`select vm_add_item($1,'mat_flint',4), vm_add_item($1,'mat_wood',2),
+    vm_add_item($1,'cons_bandage',2)`, [b.p_char]);
+  const me = () => rpc("vm_character", guest);
+  const use = { ...guest, p_uid: (await me()).items.find(i => i.def === "cons_bandage").uid };
+  const craft = { ...b, p_recipe: "recipe_stone_knife", p_station: "hand" };
+  // These RPCs identify the recipe or stack, never the logical action.
+  await Promise.all([rpc("vm_craft", craft), rpc("vm_craft", craft)]);
+  await Promise.all([rpc("vm_use", use), rpc("vm_use", use)]);
+  const saved = await me();
+  assert.equal(saved.crafts, 2);
+  assert.equal(count(saved, "wpn_stone_knife"), 2);
+  assert.equal(count(saved, "cons_bandage"), 0);
+  assert.equal(count(saved, "mat_flint") + count(saved, "mat_wood"), 0);
+});

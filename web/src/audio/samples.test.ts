@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { SFX, LOOPS, sfxFiles, loopFile, level, pickTake, type SfxId } from "./samples.ts";
 import { CREATURE_SFX, creatureCue } from "./creatureAudio.ts";
+import { INTERACTION_SFX, PORTAL_BED, interactionCue } from "./interactionAudio.ts";
 
 const pub = join(dirname(fileURLToPath(import.meta.url)), "../../public");
 
@@ -77,9 +78,11 @@ test("every recorded effect is played by a cue in engine/audio.ts", () => {
   // AUDIO-02 Batch 4: gather and spent pick their pool through gatherVoice() in the engine bridge
   const bridge = readFileSync(join(here, "audio02/engineBridge.ts"), "utf8");
   const creature = readFileSync(join(here, "creatureAudio.ts"), "utf8");
+  const interactions = readFileSync(join(here, "interactionAudio.ts"), "utf8");
   for (const id of Object.keys(SFX) as SfxId[]) {
     const used = src.includes(`"${id}"`) || bridge.includes(`id: '${id}'`) || (id.startsWith("step_") && src.includes("`step_${surface}`"))
-      || (Object.hasOwn(CREATURE_SFX, id) && src.includes("creatureCue(event)") && creature.includes(`id: "${id}"`));
+      || (Object.hasOwn(CREATURE_SFX, id) && src.includes("creatureCue(event)") && creature.includes(`id: "${id}"`))
+      || (Object.hasOwn(INTERACTION_SFX, id) && src.includes("interactionCue(event)") && interactions.includes(`"${id}"`));
     assert.ok(used, `${id} is declared but no cue plays it`);
   }
 });
@@ -90,9 +93,11 @@ test("every take that is not an ElevenLabs original is credited and registered a
   const register = readFileSync(join(root, "Docs/art/ASSET_REGISTER.csv"), "utf8").split("\n");
   // never a non-commercial or no-derivatives licence
   assert.doesNotMatch(credits, /\|\s*CC[- ]BY[- ](NC|ND)/i);
-  for (const f of readdirSync(join(pub, "audio/sfx"))) {
-    const row = register.find((l) => l.startsWith(`audio/sfx/${f},`));
-    assert.ok(row, `audio/sfx/${f} has no register row`);
+  const paths = readdirSync(join(pub, "audio/sfx")).map((f) => `audio/sfx/${f}`);
+  paths.push(...["opus", "m4a"].map((ext) => `audio/amb/${PORTAL_BED}.${ext}`));
+  for (const f of paths) {
+    const row = register.find((l) => l.startsWith(`${f},`));
+    assert.ok(row, `${f} has no register row`);
     if (/ElevenLabs/.test(row!)) continue;
     assert.ok(credits.includes(`\`audio/sfx/${f.replace(/\.(opus|m4a)$/, "")}\``), `${f} is not in AUDIO_ASSET_CREDITS.md`);
     if (/^wild_boar_grunt_1\.(opus|m4a)$/.test(f)) {

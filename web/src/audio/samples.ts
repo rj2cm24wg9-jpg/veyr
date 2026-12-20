@@ -1,5 +1,6 @@
 import { COMBAT_SFX, type CombatSfxId } from "./combat.ts";
 import { CREATURE_SFX, type CreatureSfx } from "./creatureAudio.ts";
+import { INTERACTION_SFX, PORTAL_BED, type InteractionSfx } from "./interactionAudio.ts";
 
 /**
  * Recorded sound effects and ambience beds: ElevenLabs Sound Effects (Docs/audio/SFX_MANIFEST.md) and
@@ -56,11 +57,12 @@ export const SFX = {
   // nature:end
   ...COMBAT_SFX,
   ...CREATURE_SFX,
+  ...INTERACTION_SFX,
 } as const;
 export type SfxId = keyof typeof SFX;
 
 /** seamless ambience loops (files are /audio/amb/<name>.<ext>) */
-export const LOOPS = ["amb_wind", "amb_rain", "amb_forest", "amb_night", "amb_crypt", "amb_water"] as const;
+export const LOOPS = ["amb_wind", "amb_rain", "amb_forest", "amb_night", "amb_crypt", "amb_water", PORTAL_BED] as const;
 export type LoopId = (typeof LOOPS)[number];
 
 /** delivery formats, best first: Ogg Opus where the browser decodes it, AAC in MP4 everywhere else */
@@ -89,6 +91,7 @@ export function pickTake(n: number, last: number | undefined, r: number): number
 }
 
 export type PlayOpts = { vol?: number; rate?: number; pan?: number; delay?: number; dest?: AudioNode };
+type Loop = { gain: GainNode; source: AudioBufferSourceNode | null; fadeIn?: { target: number; time: number } };
 
 export class Samples {
   private ctx: AudioContext;
@@ -97,8 +100,9 @@ export class Samples {
   /** each take's loudness (see `level`), parallel to `bufs` */
   private levels = new Map<string, number[]>();
   private requestedCreature = new Set<CreatureSfx>();
-  private loops = new Map<LoopId, { gain: GainNode; started: boolean }>();
   private requestedCombat = new Set<CombatSfxId>();
+  private loops = new Map<LoopId, Loop>();
+  private lazyRequested = new Set<InteractionSfx | typeof PORTAL_BED>();
   private exts: string[];
   loaded = 0;
   failed: string[] = [];
@@ -110,14 +114,14 @@ export class Samples {
     if (!this.exts.includes("m4a")) this.exts.push("m4a");
   }
 
-  /** Fetch and decode eager sounds, small and frequent sounds first. Never rejects. */
+  /** Fetch and decode eager cues, small and frequent sounds first. Never rejects. */
   async load() {
     const jobs: [string, string][] = [];
     for (const id of Object.keys(SFX) as SfxId[]) {
-      if (Object.hasOwn(COMBAT_SFX, id) || Object.hasOwn(CREATURE_SFX, id)) continue;
+      if (Object.hasOwn(COMBAT_SFX, id) || Object.hasOwn(CREATURE_SFX, id) || Object.hasOwn(INTERACTION_SFX, id)) continue;
       for (const f of sfxFiles(id)) jobs.push([id, f]);
     }
-    for (const id of LOOPS) jobs.push([id, loopFile(id)]);
+    for (const id of LOOPS) if (id !== PORTAL_BED) jobs.push([id, loopFile(id)]);
     // a few at a time, so the first fight does not queue behind the ambience beds
     let next = 0;
     const worker = async () => {
@@ -140,7 +144,7 @@ export class Samples {
         }
         this.loaded++;
         const l = this.loops.get(id as LoopId);
-        if (l && !l.started) this.startLoop(id as LoopId, l);
+        if (l && !l.source) this.startLoop(id as LoopId, l);
       }
     };
     await Promise.all([worker(), worker(), worker(), worker()]);
@@ -170,6 +174,23 @@ export class Samples {
     }
     this.bufs.set(id, [buf]);
     this.loaded++;
+  }
+
+  async loadInteraction(id: InteractionSfx | typeof PORTAL_BED) {
+    if (this.lazyRequested.has(id)) return;
+    this.lazyRequested.add(id);
+    const base = id === PORTAL_BED ? loopFile(id) : sfxFiles(id)[0];
+    const buf = await this.fetchOne(base);
+    if (!buf) {
+      this.failed.push(base);
+      return;
+    }
+    this.bufs.set(id, [buf]);
+    this.loaded++;
+    if (id === PORTAL_BED) {
+      const l = this.loops.get(id);
+      if (l && !l.source) this.startLoop(id, l);
+    }
   }
 
   private async fetchOne(base: string): Promise<AudioBuffer | null> {
@@ -238,13 +259,13 @@ export class Samples {
   }
 
   /** A looping bed on `dest`, silent until its level is set; it starts as soon as its file arrives. */
-  loop(id: LoopId, dest: AudioNode): GainNode {
+  loop(id: LoopId, dest: AudioNode, fadeIn?: Loop["fadeIn"]): GainNode {
     const have = this.loops.get(id);
     if (have) return have.gain;
     const gain = this.ctx.createGain();
     gain.gain.value = 0;
     gain.connect(dest);
-    const l = { gain, started: false };
+    const l: Loop = { gain, source: null, fadeIn };
     this.loops.set(id, l);
     if (this.has(id)) this.startLoop(id, l);
     return gain;
@@ -252,10 +273,26 @@ export class Samples {
 
   /** whether a bed is actually sounding (so the synthesised stand-in can step back) */
   looping(id: LoopId) {
-    return this.loops.get(id)?.started ?? false;
+    return !!this.loops.get(id)?.source;
   }
 
-  private startLoop(id: LoopId, l: { gain: GainNode; started: boolean }) {
+  stopPortalLoop(fade: number) {
+    const l = this.loops.get(PORTAL_BED);
+    if (!l) return;
+    this.loops.delete(PORTAL_BED);
+    if (!l.source) {
+      l.gain.disconnect();
+      return;
+    }
+    const now = this.ctx.currentTime;
+    l.gain.gain.cancelScheduledValues(now);
+    l.gain.gain.setValueAtTime(l.gain.gain.value, now);
+    l.gain.gain.linearRampToValueAtTime(0, now + fade);
+    l.source.onended = () => l.gain.disconnect();
+    l.source.stop(now + fade);
+  }
+
+  private startLoop(id: LoopId, l: Loop) {
     const buf = this.bufs.get(id)?.[0];
     if (!buf) return;
     const src = this.ctx.createBufferSource();
@@ -264,7 +301,8 @@ export class Samples {
     src.connect(l.gain);
     // a random start point, so two visits never begin on the same bird
     src.start(0, Math.random() * buf.duration);
-    l.started = true;
+    if (l.fadeIn) l.gain.gain.setTargetAtTime(l.fadeIn.target, this.ctx.currentTime, l.fadeIn.time);
+    l.source = src;
   }
 }
 

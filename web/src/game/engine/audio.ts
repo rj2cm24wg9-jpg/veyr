@@ -4,6 +4,7 @@ import type { Scene } from "../../audio/manifest";
 import { Samples, type SfxId, type PlayOpts } from "../../audio/samples";
 import type { CombatAudioEvent, CombatSfxId } from "../../audio/combat";
 import { CREATURE_IDLE_SECONDS, creatureCue, type CreatureAudioEvent, type CreatureSfx } from "../../audio/creatureAudio";
+import { interactionCue, PORTAL_BED, type InteractionAudioEvent, type InteractionOneShot } from "../../audio/interactionAudio";
 import { SpatialAudio } from "../../audio/audio02/spatialAudio";
 import { FootstepDriver, type FootstepInput } from "../../audio/audio02/footsteps";
 import type { Vec3 } from "../../audio/audio02/types";
@@ -114,6 +115,7 @@ export class Audio {
   /** recorded effects and ambience beds; null until the first gesture */
   private samples: Samples | null = null;
   private bed!: Record<"wind" | "rain" | "forest" | "night" | "crypt" | "water", GainNode>;
+  private portalZone: string | null = null;
   /** the scene of the last frame, so that a gesture can start its music at once */
   private scene: Scene | null = null;
   /** ambience sits under the effects at a fixed share of the effects level */
@@ -794,8 +796,38 @@ export class Audio {
     notes.forEach((n, i) => this.tone(midi(n), 0.9, "triangle", 0.14, { delay: i * 0.11 }));
     this.bell(0.2, midi(74));
   }
+  private recordedInteraction(event: InteractionOneShot) {
+    const { id, gain, rate } = interactionCue(event);
+    void this.samples?.loadInteraction(id);
+    return this.rec1(id, gain, { rate });
+  }
+  interact(event: InteractionAudioEvent) {
+    const { ctx, samples } = this;
+    if (!ctx || !samples || !this.enabled) return;
+    if (event.type === "ambience-leave") {
+      this.portalZone = null;
+      samples.stopPortalLoop(0.25);
+      return;
+    }
+    if (event.type === "ambience-enter") {
+      if (this.scene?.mode !== "play" || this.portalZone !== null) return;
+      this.portalZone = this.scene.zone;
+      samples.loop(PORTAL_BED, this.amb, { target: 0.36, time: 0.12 });
+      void samples.loadInteraction(PORTAL_BED);
+      return;
+    }
+    this.at(event.at, () => {
+      if (this.recordedInteraction(event)) return;
+      if (event.object === "portal") {
+        this.tone(196, 0.46, "sine", 0.10, { to: event.type === "travel" ? 392 : 262, attack: 0.05 });
+      } else {
+        this.clack();
+      }
+    });
+  }
   gate() {
-    if (this.rec1("gate", 0.6, { spread: 0.02 })) {
+    if ((this.ctx && this.enabled && this.recordedInteraction({ object: "gate", type: "open" })) ||
+        this.rec1("gate", 0.6, { spread: 0.02 })) {
       this.bell(0.16, 196);
       return;
     }
@@ -847,6 +879,10 @@ export class Audio {
    */
   tick(o: { day: number; forest: number; water: number; forge: number; box: number; boxRate: number; indoor: boolean; theme: ThemeId; intensity: number; scene?: Omit<Scene, "combat">; /** WEATHER-01: what the sky is doing, each 0..1; when given, lightning (Game) calls thunder() itself */ sky?: { rain: number; wind: number } }) {
     this.scene = o.scene ? { ...o.scene, combat: o.intensity } : null;
+    if (this.portalZone !== null && (!this.enabled || this.scene?.mode !== "play" || this.scene.zone !== this.portalZone)) {
+      this.portalZone = null;
+      this.samples?.stopPortalLoop(0.25);
+    }
     const c = this.ctx;
     if (!c) return;
     const t = c.currentTime;

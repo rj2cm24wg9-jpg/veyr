@@ -95,10 +95,9 @@ try {
   assert.equal((await read()).pinned, true);
   for (let i = 0; i < 4; i++) {
     await click("strike");
-    await step(25);
+    if (i < 3) await step(25);
   }
   assert.equal((await read()).phase, 2);
-  if ((await read()).warning) await step(Math.ceil((await read()).warningLeft * 60));
   warning = await onset("Rising Ink");
   assert.equal(warning.disks.length, 3);
   await shot("rising-ink");

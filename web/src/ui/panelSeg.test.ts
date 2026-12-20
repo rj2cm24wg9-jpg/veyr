@@ -68,8 +68,9 @@ test("backpack, shop and journal close buttons take focus on open", () => {
 // primary action never took focus, unlike Wake on the death screen.
 test("pause, ending and reward primary buttons take focus on open", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
-  for (const action of ["resume", "endClose", "rewardClose"]) {
-    assert.ok(src.includes(`api.press("${action}")} autoFocus`), `${action} button does not take focus`);
+  assert.ok(src.includes('api.press("resume")} autoFocus'), "resume button does not take focus");
+  for (const action of ["endClose", "rewardClose"]) {
+    assert.ok(src.includes(`ref={primaryRef} className="vm-mbtn primary" onClick={() => api.press("${action}")}`), `${action} button does not take focus`);
   }
 });
 
@@ -95,4 +96,20 @@ test("backpack, shop, journal and map restore focus on close", () => {
   assert.equal(hooks.length, 3, "backpack/shop/journal do not all use the panel-focus hook");
   assert.ok(src.includes("const close = usePanelFocus<HTMLButtonElement>();"), "map does not use the shared hook");
   assert.ok(!src.includes("const opener = document.activeElement;"), "map still carries its inline focus copy");
+});
+
+// Same restore class: settings, reward, ending and the death screen
+// took focus on open but dropped it on close. Their primary buttons
+// use the shared panel-focus hook (Wake included, replacing its
+// hand-rolled focus effect).
+test("settings, reward, ending and death restore focus on close", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(
+    src.includes('<button ref={backRef} className="vm-icon" onClick={back} aria-label="Back">'),
+    "settings Back button does not use the panel-focus hook",
+  );
+  const primaries = src.match(/const primaryRef = usePanelFocus<HTMLButtonElement>\(\);/g) ?? [];
+  assert.equal(primaries.length, 2, "reward/ending do not both use the panel-focus hook");
+  assert.ok(src.includes("const wakeRef = usePanelFocus<HTMLButtonElement>();"), "Wake does not use the panel-focus hook");
+  assert.ok(!src.includes("wakeRef.current?.focus"), "death screen still carries its hand-rolled focus effect");
 });

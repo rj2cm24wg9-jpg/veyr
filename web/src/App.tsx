@@ -294,12 +294,13 @@ const QUALITY_LABEL: Record<Quality, string> = { low: "Low", medium: "Medium", h
 const CAMERA_RANGE: Record<keyof typeof VIEW_RANGES, [string, number]> = { fov: ["Field of view", 1], sensitivity: ["Look speed", 5], bob: ["Head bob", 5] };
 
 function Settings({ hud, api, back }: { hud: Hud; api: GameApi; back: () => void }) {
+  const backRef = usePanelFocus<HTMLButtonElement>();
   return (
     <div className="vm-panel-screen">
       <div className="vm-panel vm-game-menu" role="dialog" aria-modal="true" aria-label="Settings">
         <div className="vm-panel-head">
           <h2>Settings</h2>
-          <button className="vm-icon" onClick={back} aria-label="Back" autoFocus>
+          <button ref={backRef} className="vm-icon" onClick={back} aria-label="Back">
             <Glyph name="close" size={22} />
           </button>
         </div>
@@ -1552,6 +1553,7 @@ function Talk({ api, hud }: { api: GameApi; hud: Hud }) {
 }
 
 function Reward({ api, hud }: { api: GameApi; hud: Hud }) {
+  const primaryRef = usePanelFocus<HTMLButtonElement>();
   return (
     <div className="vm-reward">
       <div className="vm-reward-title">{hud.rewardText?.title ?? "Victory"}</div>
@@ -1566,7 +1568,7 @@ function Reward({ api, hud }: { api: GameApi; hud: Hud }) {
         ))}
       </div>
       {hud.rewardText?.seal && <div className="vm-seal">{hud.rewardText.seal}</div>}
-      <button className="vm-mbtn primary" onClick={() => api.press("rewardClose")} autoFocus>
+      <button ref={primaryRef} className="vm-mbtn primary" onClick={() => api.press("rewardClose")}>
         Take them
       </button>
     </div>
@@ -1574,15 +1576,12 @@ function Reward({ api, hud }: { api: GameApi; hud: Hud }) {
 }
 
 function DeathScreen({ api, hud }: { api: GameApi; hud: Hud }) {
-  const wakeRef = useRef<HTMLButtonElement>(null);
+  const wakeRef = usePanelFocus<HTMLButtonElement>();
   const d = hud.death!;
   const hasAlly = !!(hud.online && hud.online.players.some((p) => !p.me && !p.away && !p.dead));
   const buriedPct = Math.min(100, (d.buried.have / Math.max(1, d.buried.need)) * 100);
   const buriedRank = RANK_NAMES[d.buried.rank] || "";
 
-  useEffect(() => {
-    wakeRef.current?.focus({ preventScroll: true });
-  }, []);
 
   return (
     <div
@@ -1653,6 +1652,7 @@ function DeathScreen({ api, hud }: { api: GameApi; hud: Hud }) {
 }
 
 function Ending({ api, hud }: { api: GameApi; hud: Hud }) {
+  const primaryRef = usePanelFocus<HTMLButtonElement>();
   return (
     <div className="vm-panel-screen">
       <div className="vm-panel ending" role="dialog" aria-modal="true" aria-label={hud.ending === "graveking" ? "The Grave King has fallen" : "To be continued"}>
@@ -1687,7 +1687,7 @@ function Ending({ api, hud }: { api: GameApi; hud: Hud }) {
           The end of this chapter of VEYRMARCH. Your character, gear and world are saved{hud.ending === "graveking" ? "." : "; the Frostlands, the Wasteland and the Tear come next."}
         </p>
         <div className="vm-row">
-          <button className="vm-mbtn primary" onClick={() => api.press("endClose")} autoFocus>
+          <button ref={primaryRef} className="vm-mbtn primary" onClick={() => api.press("endClose")}>
             Keep exploring
           </button>
           <button className="vm-mbtn" onClick={() => api.toTitle()}>

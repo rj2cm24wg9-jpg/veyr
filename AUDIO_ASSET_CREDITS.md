@@ -90,6 +90,19 @@ Every file here is **CC0 1.0**; the licence field of each pack's OpenGameArt pag
 | `audio/sfx/drip_2` (.opus, .m4a) | `bubble_03.ogg` | 40 CC0 water / splash / slime SFX | rubberduck | https://opengameart.org/content/40-cc0-water-splash-slime-sfx (file: https://opengameart.org/sites/default/files/water-splash-slime-sfx.zip) | CC0 1.0; OGA page checked 2026-12-11 | Not required (CC0). Credited: rubberduck | 2026-12-11 | Leading and trailing silence trimmed (-60 dB). Peak-normalised to -1 dBFS, resampled to 48 kHz stereo; encoded to Opus 96 kbps in Ogg and AAC-LC 128 kbps in MP4; 0.53 s | Water dripping in the citadel: panned left or right |
 <!-- nature:end -->
 
+## Terrain mining and Lanternvein ambience
+
+Sources are the Session B Drive originals; individual paths, licence checks, and edits are listed in `Docs/audio/TERRAIN_AUDIO_NOTES.md` and `tools/audio02/terrain.lock.json`. Both Opus and AAC-LC are delivered at 48 kHz.
+
+| Delivery stem | Source recording | Creator | Licence and publisher page |
+| --- | --- | --- | --- |
+| `audio/sfx/terrain_soil_1` | Dig With a Shovel, one take | Joseph Sardin | [CC0 1.0](https://bigsoundbank.com/dig-shovel-s1305.html) |
+| `audio/sfx/terrain_stone_1` | Stones 02 | rubberduck | [CC0 1.0](https://opengameart.org/content/100-cc0-sfx-2) |
+| `audio/sfx/terrain_ore_1` | Rock Breaking 01 | rubberduck | [CC0 1.0](https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx) |
+| `audio/sfx/terrain_rubble_1` | Rock Falling 07 | rubberduck | [CC0 1.0](https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx) |
+| `audio/amb/terrain_drips` | Dripping water loop | Independent.nu | [CC0 1.0](https://opengameart.org/content/dripping-water-loop) |
+| `audio/amb/terrain_deep` | Cave #2 | Joseph Sardin | [CC0 1.0](https://bigsoundbank.com/cave-2-s2136.html) |
+
 ## Licence evidence
 
 | Pack | Where the licence is stated |

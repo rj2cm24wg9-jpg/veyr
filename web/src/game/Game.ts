@@ -125,6 +125,7 @@ import { BASE_STATION_REACH, baseStationForPiece } from "./data/base-stations";
 import { baseCraftLock, baseStationNeed, storedCount } from "./systems/base-craft";
 import { known as inBook, learn, learntLine, pieceKey as bookPiece, type Learnable } from "./systems/recipe-book";
 import { createHomesteadView } from "./world/homestead-view";
+import { cropStage, FARM_CROP, FARM_PLOT, HARVEST_WHEAT } from "./systems/farming";
 import { settlementLedger, tierRiseLine, type Ledger } from "./systems/settlement";
 import { HUNGER_RESPAWN, clampHunger, drainHunger, foodOf, hungerEffects, hungerName, hungerState, isRawFood, planEat, readHunger, starveHp, type HungerState } from "./systems/hunger";
 import { GALLOP_STAM, RIDER_HIP, STEED_CALL, STEED_LEVEL, STEED_TURN, mountRefusal, rideSpeed } from "./data/steed.ts";
@@ -3446,11 +3447,22 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
       for (const piece of near) {
         const act = BUILD[piece.kind].interaction;
-        if (!act) continue;
+        if (!act && piece.kind !== FARM_PLOT) continue;
         const at = piecePoint(piece);
         const d = view.first ? sight(at.x, at.z, 1.45, 0.8) : Math.hypot(P.x - at.x, P.z - at.z);
         if (d >= best) continue;
         best = d;
+        if (piece.kind === FARM_PLOT) {
+          const stage = cropStage(piece.plantedAt, playTime);
+          prompt = stage === "empty" ? "Sow wheat (1 Wheat)" : stage === "ripe" ? "Harvest wheat" : stage === "sprout" ? "Wheat sprouts · still growing" : "Wheat sown · still growing";
+          promptAct = stage === "empty"
+            ? () => void changePlot({ type: "plant", key: pieceKey(piece) }, "Wheat sown.")
+            : stage === "ripe"
+              ? () => void changePlot({ type: "harvest", key: pieceKey(piece) }, `Harvested ${HARVEST_WHEAT} Wheat.`)
+              : () => say("Let the wheat grow before harvesting.");
+          continue;
+        }
+        if (!act) continue;
         prompt = act.label;
         promptAct = () => act.run({
           piece, say, openCraft: openBag,
@@ -3474,6 +3486,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     homeBusy = true;
     push();
     try {
+      if (action.type === "plant" || action.type === "harvest") await heartbeat();
+      if (online !== o) return;
       const { plot, items: bag } = await (o.realm.backend as SoloBackend).changeHomestead(o.charId, { x: P.x, z: P.z }, action);
       if (online !== o) return;
       const tierBefore = settlementLedger(homestead).tier;
@@ -6631,7 +6645,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
       if (sim) {
         hour = (hour + dt / 90) % 24;
-        playTime += rdt;
+        const elapsed = online?.realm.solo ? dt : rdt;
+        playTime += elapsed;
+        if (online?.realm.solo) online.playAcc += elapsed;
         combatT = Math.max(0, combatT - dt);
       }
       const nanCheck = (tag: string) => {
@@ -7892,7 +7908,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       o.wxSent = weightX;
       o.room.event({ k: "wx", v: r2(weightX) });
     }
-    o.playAcc += rdt;
+    if (!o.realm.solo) o.playAcc += rdt;
     o.beatT -= rdt;
     flushEngage();
     if (o.beatT <= 0) void heartbeat();

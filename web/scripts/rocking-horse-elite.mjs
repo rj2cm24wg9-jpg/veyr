@@ -55,15 +55,19 @@ try {
   await V("loadZone", "castle");
   const spawn = await horse();
   assert.deepEqual([spawn.k, spawn.x, spawn.z, spawn.hp], ["horse", OX.castle, 72, 120]);
+  await V("teleport", spawn.x, spawn.z, "castle");
+  for (let i = 0; i < 4; i++) assert.equal((await V("hitMob", "soldier", 1000)).alive, false);
   await V("camDistance", 4.5);
-  await place(spawn.x, spawn.z - 4.8, 0);
+  await place(spawn.x, spawn.z + 7, Math.PI);
   await cue();
+  const started = (await V("state")).time;
   await step(30);
   assert.equal((await horse()).st, "tell");
   await shot("phase-one-charge");
+  const charging = await until((m) => m.st === "active", "original charge starts after the buck's 0.60 s tell", 33, 1);
+  assert.ok((await V("state")).time >= started + 0.9, "original charge winds up for about one second");
   console.log(`${device}: original Nursery charge visible`);
-  await until((m) => m.st === "active", "original charge starts", 33, 1);
-  await until((m) => m.st === "active" && m.z < spawn.z - 1.9, "original charge closes in", 30, 2);
+  await place(charging.x, charging.z + 1.65, Math.PI);
   const parries = await mark("hand");
   const beforeParry = (await V("state")).hp;
   await withInput("KeyF", () => step(11));
@@ -73,7 +77,7 @@ try {
   console.log(`${device}: real ${touch ? "touch" : "KeyF"} parry registered`);
 
   const afterParry = await horse();
-  await place(afterParry.x, afterParry.z - 1.8, 0);
+  await place(afterParry.x, afterParry.z + 1.8, Math.PI);
   await cue();
   await V("heal");
   const beforeBlock = (await V("state")).hp;
@@ -98,7 +102,7 @@ try {
   assert.equal((await horse()).st, "tell", "the blue charge is still telegraphing after the old one-second tell");
   await step(7);
   assert.equal((await horse()).st, "active", "the blue charge commits into the lane");
-  await until((m) => m.st === "active" && m.z >= wallZ - 2.25, "locked charge approaches the wall", 59, 1);
+  await until((m) => m.st === "active" && m.z >= wallZ - 1.85, "locked charge approaches the wall", 59, 1);
   await V("face", Math.PI, 0.48, Math.PI / 2);
   const dodges = await mark("step");
   const beforeDodge = (await V("state")).hp;

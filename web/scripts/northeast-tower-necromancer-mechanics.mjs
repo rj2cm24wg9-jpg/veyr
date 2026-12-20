@@ -125,21 +125,51 @@ async function half(key) {
 
 async function curtain() {
   await place("wn3");
-  await waitForTell("wn3");
+  const start = await page.evaluate(async () => {
+    const game = window.__veyr;
+    const current = () => game.zoneMobs("waste").find((m) => m.key === "wn3").st;
+    const before = current();
+    if (before === "tell") throw new Error("Can't time Pall Curtain: tell is already in progress");
+    for (let i = 0; i < 420; i++) {
+      await game.step(1);
+      if (current() === "tell") return { before, time: game.state().time };
+    }
+    throw new Error("No fresh Pall Curtain tell");
+  });
   await step(59);
   assert.equal((await foe("wn3")).st, "tell", "Curtain warns longer than Soulfire and has locked its facing");
+  return start;
+}
+
+async function finishWarning(start) {
+  const duration = await page.evaluate(async (time) => {
+    const game = window.__veyr;
+    const current = () => game.zoneMobs("waste").find((m) => m.key === "wn3").st;
+    for (let i = 0; i < 30 && current() === "tell"; i++) await game.step(1);
+    if (current() !== "active") throw new Error(`Expected Curtain to enter active from its tell, saw ${current()}`);
+    return game.state().time - time;
+  }, start.time);
+  assert.ok(duration >= 1.4 - 1e-9 && duration <= 1.4 + 1 / 60 + 1e-9, `full 1.4s warning, got ${duration.toFixed(4)}s`);
+  return duration;
 }
 
 async function defenses() {
-  await curtain();
+  const first = await curtain();
   const { x, z, hp } = await state();
+  const caster = await foe("wn3");
   await V("camDistance", 8);
+  const oldYaw = Math.atan2(x - caster.x, z - caster.z);
+  const movedYaw = Math.atan2(x + 1.5 - caster.x, z - 4.2 - caster.z);
+  const turn = Math.abs(Math.atan2(Math.sin(movedYaw - oldYaw), Math.cos(movedYaw - oldYaw)));
+  const radius = Math.hypot(x + 1.5 - caster.x, z - 4.2 - caster.z);
+  assert.ok(turn > 0.55 && turn < 1.6 && radius > 5.05 && radius < 6.95, "late move would be in the band if the caster turned to follow");
   await at(x + 1.5, z - 4.2, 0.82, 0.72);
   await step(9);
   assert.equal((await foe("wn3")).st, "tell", "captured the locked warning");
   await shot("pall-curtain-pulled-back");
-  await step(112);
-  assert.equal((await state()).hp, hp, "beyond the end of the band takes no damage");
+  const duration = await finishWarning(first);
+  await step(30);
+  assert.equal((await state()).hp, hp, "beyond the end of the locked band takes no damage");
 
   await curtain();
   await guard(36);
@@ -153,19 +183,20 @@ async function defenses() {
   await guard(16);
   assert.equal((await foe("wn3")).st, "stagger", "timed block parries Pall Curtain");
   assert.equal((await state()).hp, parryHp);
-  await step(110);
-
-  await curtain();
+  const postParry = await curtain();
+  assert.equal(postParry.before, "stagger", "watched the next windup from the parry stagger");
   await step(21);
+  assert.equal((await foe("wn3")).st, "tell", "post-parry cast is still telegraphing before the dodge");
   const dodgeHp = (await state()).hp;
   if (touch) { await touchDown("Dodge"); await release(); } else await page.keyboard.press("Space");
-  await step(16);
+  const postParryDuration = await finishWarning(postParry);
+  await step(12);
   assert.equal((await state()).action, "dodge");
   assert.equal((await state()).hp, dodgeHp);
   assert.notEqual((await foe("wn3")).st, "tell", "attack resolved during the dodge");
   for (let i = 0; i < 24 && (await state()).action === "dodge"; i++) await step(3);
   assert.equal((await state()).action, "none", "dodge finished before moving to the next test");
-  console.log(`${label}: past the end, parry and dodge took 0; block took ${blocked}`);
+  console.log(`${label}: initial and post-parry warnings ${duration.toFixed(4)}s and ${postParryDuration.toFixed(4)}s; facing locked; past the end, parry and dodge took 0; block took ${blocked}`);
 }
 
 async function claim(key, text, sub) {

@@ -717,7 +717,8 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
   const hungerState = hud.hungerState;
   const ref = useMedia(REF_LAYOUT);
   const tracker = hud.objective ? <QuestTracker title={hud.objective} sub={hud.objectiveSub} /> : null;
-  const xp = xpLabel(hud.xp, hud.xpLo, hud.xpHi);
+  const { xp: xpNow, xpLo, xpHi } = hud;
+  const xp = xpLabel(xpNow, xpLo, xpHi);
   return (
     <>
       <div className={`vm-vignette ${hurt ? "hurt" : ""} ${low ? "low" : ""}`} />
@@ -740,7 +741,7 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
           <div className="vm-xp-row" role="img" title={xp.title} aria-label={xp.title}>
             <span>XP</span>
             <div className="vm-xp">
-              <i style={{ width: `${xpFill(hud.xp, hud.xpLo, hud.xpHi)}%` }} />
+              <i style={{ width: `${xpFill(xpNow, xpLo, xpHi)}%` }} />
             </div>
             <span className="vm-xp-num">{xp.num}</span>
           </div>

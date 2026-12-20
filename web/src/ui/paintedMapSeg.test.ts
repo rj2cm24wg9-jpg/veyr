@@ -25,6 +25,13 @@ test("lands list is named", () => {
 test("legend kinds are gathered in one pass over the marks", () => {
   // The legend filter rescanned every mark for each of the six kinds
   // on every render; now one present-set is built from the marks.
-  assert.ok(!src.includes("chart.marks.some"), "legend filter must not rescan marks per kind");
-  assert.ok(src.includes("new Set(chart.marks.map((m) => m.k))"), "present kinds set missing");
+  assert.ok(!src.includes("marks.some"), "legend filter must not rescan marks per kind");
+  assert.ok(src.includes("new Set(marks.map((m) => m.k))"), "present kinds set missing");
+});
+
+test("chart fields are resolved once, not walked per readout", () => {
+  // name/goalElsewhere were read twice and marks three times per
+  // render (goal find, legend set, canvas label); now destructured.
+  assert.ok(src.includes("const { zone, survey, name, marks, explored, goalElsewhere, alliesElsewhere, lands, me } = chart;"), "chart fields not resolved once");
+  assert.equal(src.split("chart.").length - 1, 0, "chart still walked after destructuring");
 });

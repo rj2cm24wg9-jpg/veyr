@@ -120,7 +120,7 @@ test("settings, reward, ending and death restore focus on close", () => {
 // component now, mounting on open, and Resume uses the shared hook.
 test("pause restores focus on close", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
-  assert.ok(src.includes('{hud.mode === "pause" && <PausePanel api={api} hud={hud} />}'), "pause is not its own component");
+  assert.ok(src.includes('{mode === "pause" && <PausePanel api={api} hud={hud} />}'), "pause is not its own component");
   assert.ok(src.includes("function PausePanel({ api, hud }: { api: GameApi; hud: Hud })"), "PausePanel component missing");
   assert.ok(
     src.includes('<button ref={resumeRef} className="vm-mbtn primary" onClick={() => api.press("resume")}>'),

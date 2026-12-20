@@ -161,8 +161,21 @@ test("hunger state resolved once in Play and Bag", () => {
 // toast and hint gates each re-derived the same check.
 test("play gates reuse showControls", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
-  assert.equal(src.split('hud.mode === "play"').length - 1, 1, "play mode re-derived outside showControls");
+  assert.ok(src.includes('const showControls = mode === "play";'), "showControls not derived from resolved mode");
+  assert.ok(!src.includes('hud.mode === "play"'), "play mode re-derived outside showControls");
   for (const gate of ["{tip && showControls && (", "{toast && showControls && (", "{hint && showControls && ("]) {
     assert.ok(src.includes(gate), `${gate} does not reuse showControls`);
   }
+});
+
+// Play's panel gates each walked hud.mode per render (map opener,
+// bag/talk/shop/journal/map/dead/reward/end/pause, banner gate).
+test("play panel gates resolve mode once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("const mode = hud.mode;"), "mode not resolved once in Play");
+  for (const gate of ["bag", "talk", "shop", "journal", "map", "dead", "reward", "end", "pause"]) {
+    assert.ok(!src.includes(`{hud.mode === "${gate}"`), `${gate} gate still walks hud.mode`);
+  }
+  assert.ok(!src.includes('|| hud.mode === "map"'), "map opener still walks hud.mode");
+  assert.ok(!src.includes("banner && hud.mode"), "banner gate still walks hud.mode");
 });

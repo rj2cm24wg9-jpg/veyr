@@ -710,7 +710,8 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
   }, [hint, hud.mode]);
   const hurt = performance.now() - hud.hurtAt < 500;
   const low = hud.hp / hud.maxHp < 0.3;
-  const showControls = hud.mode === "play";
+  const mode = hud.mode;
+  const showControls = mode === "play";
   const hasParty = !!hud.online && !hud.online.solo;
   const building = !!hud.home?.building;
   const tip = hud.tip;
@@ -777,7 +778,7 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
           </div>
         )}
         <div className="vm-topright">
-          {(showControls || hud.mode === "map") && (
+          {(showControls || mode === "map") && (
             <button className="vm-icon vm-map-opener" onClick={() => api.map()} aria-label="Open map">
               <Glyph name="map" size={24} />
             </button>
@@ -843,21 +844,21 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
           <div className="vm-hint-tap">Tap to begin</div>
         </div>
       )}
-      {hud.mode === "bag" && <Bag api={api} hud={hud} />}
-      {hud.mode === "talk" && hud.talk && <Talk api={api} hud={hud} />}
-      {hud.mode === "shop" && hud.shop && <Shop api={api} hud={hud} />}
-      {hud.mode === "journal" && <Journal api={api} hud={hud} />}
-      {hud.mode === "map" && hud.map && <TravelMap api={api} hud={hud} />}
-      {banner && hud.mode !== "title" && (
+      {mode === "bag" && <Bag api={api} hud={hud} />}
+      {mode === "talk" && hud.talk && <Talk api={api} hud={hud} />}
+      {mode === "shop" && hud.shop && <Shop api={api} hud={hud} />}
+      {mode === "journal" && <Journal api={api} hud={hud} />}
+      {mode === "map" && hud.map && <TravelMap api={api} hud={hud} />}
+      {banner && mode !== "title" && (
         <div className="vm-banner" key={banner.at} role="status">
           <div>{banner.title}</div>
           <small>{banner.sub}</small>
         </div>
       )}
-      {hud.mode === "dead" && hud.death && <DeathScreen api={api} hud={hud} />}
-      {hud.mode === "reward" && hud.reward && <Reward api={api} hud={hud} />}
-      {hud.mode === "end" && <Ending api={api} hud={hud} />}
-      {hud.mode === "pause" && <PausePanel api={api} hud={hud} />}
+      {mode === "dead" && hud.death && <DeathScreen api={api} hud={hud} />}
+      {mode === "reward" && hud.reward && <Reward api={api} hud={hud} />}
+      {mode === "end" && <Ending api={api} hud={hud} />}
+      {mode === "pause" && <PausePanel api={api} hud={hud} />}
     </>
   );
 }

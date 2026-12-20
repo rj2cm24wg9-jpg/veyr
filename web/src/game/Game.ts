@@ -94,6 +94,7 @@ import { RemotePlayer, type NetPlayer } from "./play/remote";
 import { weaponModel } from "./play/weapons";
 import type { BossJson, CharacterJson, EnterJson, HeartbeatJson, QuestJson, Realm, StackJson } from "../net/realm";
 import type { SoloBackend } from "../net/solo";
+import { isRefiningCraft, readRefiningIntent } from "../net/refining-save";
 import { REALM_API } from "../net/api";
 import { Room, type Bundle, type Ev } from "../net/room";
 import { StageA } from "./systems/net";
@@ -1095,6 +1096,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     content: number;
   };
   let online: Online | null = null;
+  let refiningBusy: Online | null = null;
   let homestead = emptyHomestead();
   let homeView: ReturnType<typeof createHomesteadView> | null = null;
   let homeReady = false;
@@ -2077,16 +2079,18 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let craftsKnownKey = "";
   let craftsKnownCache: Hud["crafts"] = [];
   function craftsKnown(): Hud["crafts"] {
-    const key = items.map((s) => `${s.def}:${s.count}:${s.equipped ? 1 : 0}:${s.mod ?? ""}`).join("|") + "#" + level + "#" + (stationNear ?? "") + "#" + craftBook().join(",");
+    const o = online;
+    const key = items.map((s) => `${s.def}:${s.count}:${s.equipped ? 1 : 0}:${s.mod ?? ""}`).join("|") + "#" + level + "#" + (stationNear ?? "") + "#" + craftBook().join(",") + "#" + (o?.realm.solo ? o.charId + o.worldId : "");
     if (key === craftsKnownKey) return craftsKnownCache;
     craftsKnownKey = key;
     const book = new Set(craftBook());
     craftsKnownCache = RECIPES.filter((r) => book.has(r.id)).map((r) => {
-      const have = r.inputs.every((i) => countOf(items, i.id) >= i.n);
+      const retry = o?.realm.solo && isRefiningCraft(r.id) && !!pendingRefining(o, r.id);
+      const have = retry || r.inputs.every((i) => countOf(items, i.id) >= i.n);
       const can = r.station === "hand" || r.station === stationNear;
       const required = recipeLevel(r);
       const locked = required > level;
-      return { id: r.id, name: r.name, out: r.out, ok: !locked && have && can, have: recipeHint(r, items), station: r.station, can, level: required, locked };
+      return { id: r.id, name: r.name, out: r.out, ok: !locked && have && can && (!o || refiningBusy !== o), have: retry ? "Retry pending craft" : recipeHint(r, items), station: r.station, can, level: required, locked };
     });
     return craftsKnownCache;
   }
@@ -5150,6 +5154,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     push();
   }
 
+  function refiningKey(o: Online, id: string) {
+    return `veyrmarch.refining.v1.${o.charId}.${o.worldId}.${id}`;
+  }
+  function pendingRefining(o: Online, id: string) {
+    try { return readRefiningIntent(localStorage.getItem(refiningKey(o, id))); }
+    catch { return undefined; }
+  }
+
   function doCraft(id: string) {
     const base = BASE_RECIPES.find((r) => r.id === id);
     if (base) {
@@ -5184,25 +5196,45 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       return;
     }
     if (online) {
+      const o = online;
+      const refining = o.realm.solo && isRefiningCraft(id);
+      const pending = refining ? pendingRefining(o, id) : undefined;
+      if (refiningBusy === o) return;
       if (healFull(r.out, r.n ?? 1, r.inputs)) return;
       if (r.station !== "hand" && r.station !== stationNear) {
         say("That needs a " + STATION_NAMES[r.station].toLowerCase() + ".");
         audio.deny();
         return;
       }
-      if (!r.inputs.every((i) => countOf(items, i.id) >= i.n)) {
+      if (!pending && !r.inputs.every((i) => countOf(items, i.id) >= i.n)) {
         say("Missing materials.");
         audio.deny();
         return;
       }
+      const intent = refining ? pending ?? { request: crypto.randomUUID(), nextCrafts: codex.crafts + 1 } : undefined;
+      if (intent) {
+        try { localStorage.setItem(refiningKey(o, id), JSON.stringify(intent)); }
+        catch { return say("This device could not keep the refining request."); }
+        refiningBusy = o;
+        craftsKnownKey = "";
+        push();
+      }
       // the server checks the station from your last known position, so tell it where you are first
       const go = r.station === "hand" ? Promise.resolve() : heartbeat();
-      go.then(() => rpc<{ items: StackJson[]; made: string; crafts?: number }>("vm_craft", { p_recipe: id, p_station: stationNear }))
+      go.then(() => o.realm.call<{ items: StackJson[]; made: string; crafts?: number }>("vm_craft", {
+        p_world: o.worldId, p_char: o.charId, p_recipe: id, p_station: stationNear,
+        ...(intent ? { p_refining_request: intent.request } : {}),
+      }))
         .then((res) => {
+          if (online !== o) return;
           setItems(res.items);
           const made = item(res.made);
           audio.craft();
-          codex.crafts++;
+          if (intent) {
+            codex.crafts = Math.max(codex.crafts, intent.nextCrafts);
+            saveCodex(codexId, codex);
+            localStorage.removeItem(refiningKey(o, id));
+          } else codex.crafts++;
           noteRealmCrafts(res.crafts);
           checkDeeds();
           say(made.name + " crafted" + (made.slot === "main" && !made.moveset.includes("pick") ? " and equipped" : ""));
@@ -5211,7 +5243,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
             setTimeout(() => say("Show Tanic your knife."), 1800);
           }
         })
-        .catch(netError);
+        .catch((error) => { if (online === o) netError(error); })
+        .finally(() => {
+          if (intent && refiningBusy === o) {
+            refiningBusy = null;
+            craftsKnownKey = "";
+            if (online === o) push();
+          }
+        });
       return;
     }
     const res = tryCraft(items, id, stationNear, uid, level);

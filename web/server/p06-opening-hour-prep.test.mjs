@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { resolveWakeTarget } from "../src/game/data/death.ts";
+import { tryCraft, countOf, uidMinter } from "../src/game/rules.ts";
 import { ITEMS, RECIPES } from "../src/game/data/items.ts";
 import { MOB_LOOT, NODE_DEFS } from "../src/game/data/world.ts";
 import { ORES, SEAMS, VEINS, seamDamage, seamDrops } from "../src/game/data/mining.ts";
@@ -67,8 +69,12 @@ function craft(s, name, station, xp) {
   const entry = { key: r.id, needs: r.inputs.map(x => x.id) };
   learn(s.book, [entry], id => s.bag[id] > 0);
   if (!known(s.book, entry)) throw Error("undiscovered");
+  const bag = Object.entries(s.bag).filter(([, n]) => n > 0).map(([def, count], i) => ({ uid: "i" + i, def, count, equipped: false }));
+  const result = tryCraft(bag, r.id, station, uidMinter(() => bag), levelOf(xp));
+  if (!result.ok) throw Error(result.reason);
   for (const { id, n } of r.inputs) move(s, r.id, id, -n);
   move(s, r.id, r.out, r.n ?? 1);
+  for (const [id, n] of Object.entries(s.bag)) assert.equal(countOf(result.items, id), n, r.id + " " + id);
 }
 
 function mine(s, ore, tool, zone, count) {
@@ -175,4 +181,139 @@ test("every checkpoint refuses every skip and resumes when its missing evidence 
       assert.deepEqual(run(w).history, route);
     }
   }
+});
+
+test("P04 and E03: tier-zero loose stone cannot substitute for an equipped seam strike", () => {
+  assert.ok(capacity("mat_stone") > 0);
+  assert.equal(seamDamage("stone", 0), 0);
+  const w = run(fresh(), 2);
+  assert.throws(() => mine(w, "stone", "wpn_stone_knife", "over", 1), /tool/);
+  assert.equal(ORES.stone.hits, 3);
+  assert.equal(ORES.copper.hits, 4);
+  assert.equal(seamDamage("iron", ITEMS.wpn_copper_pick.tier), 0);
+  assert.ok(recipe("iron_pick").inputs.some(x => x.id === "mat_iron" && x.n === 3));
+  assert.equal(PORTALS.find(p => p.id === "over_kingdom").flag, "gate");
+  assert.equal(PORTALS.find(p => p.id === "kingdom_mine").to, "mine");
+  assert.equal(PORTALS.find(p => p.id === "mine_kingdom").to, "kingdom");
+  assert.equal(advance(w, "ordinary").bag.mat_copper, 1);
+});
+
+test("E04: enforce station and earned level gates even with all materials present", () => {
+  for (const [step, name, stationId, level] of [
+    ["ordinary", "copper_pick", "hf_forge", 2],
+    ["refine", "steel", "hv_smith", 6],
+    ["upgrade", "steel_dagger", "hv_smith", 7],
+  ]) {
+    const w = run(fresh(), route.indexOf(step));
+    const r = recipe(name);
+    assert.equal(STATIONS.find(s => s.id === stationId).kind, r.station);
+    assert.equal(tryCraft([], r.id, "hand", () => "unused", level).reason, "station");
+    const before = structuredClone(w);
+    assert.throws(() => advance(w, step, { ...observed, xp: LEVEL_XP[level - 1] - 1 }), /level/);
+    assert.deepEqual(w, before);
+    assert.deepEqual(run(advance(w, step, { ...observed, xp: LEVEL_XP[level - 1] })).history, route);
+  }
+});
+
+test("E04: split discovery scans do not combine and discovery alone cannot fund a batch", () => {
+  const book = {}, entry = { key: "recipe_steel", needs: recipe("steel").inputs.map(i => i.id) };
+  for (const only of entry.needs) assert.deepEqual(learn(book, [entry], id => id === only), []);
+  assert.deepEqual(learn(book, [entry], () => true), ["recipe_steel"]);
+  assert.ok(known(JSON.parse(JSON.stringify(book)), entry));
+  const w = run(fresh(), 4);
+  move(w, "other use", "mat_iron", -2);
+  const before = structuredClone(w);
+  assert.throws(() => advance(w, "refine"), /materials/);
+  assert.deepEqual(w, before); // no partial first ingot in the checkpoint model
+  move(w, "recover one iron", "mat_iron", 1);
+  assert.deepEqual(run(w).history, route);
+});
+
+test("conserve every prefix balance and distinguish ore, tool consumption and a quest reserve", () => {
+  const w = run();
+  const balance = {};
+  for (const { id, n } of w.ledger) {
+    balance[id] = (balance[id] ?? 0) + n;
+    assert.ok(balance[id] >= 0, id);
+  }
+  assert.deepEqual(balance, w.bag);
+  assert.deepEqual(Object.fromEntries(Object.entries(balance).filter(([, n]) => n)), {
+    wpn_stone_knife: 1, mat_stone: 5, mat_copper: 1, wpn_copper_pick: 1,
+    mat_coal: 6, mat_iron: 1, coin_crown: 70, wpn_steel_dagger: 1,
+  });
+  assert.equal(w.bag.wpn_stone_pick, 0);
+  assert.equal(w.bag.mat_steel, 0);
+  assert.equal(w.ledger.find(e => e.source === "Mara reserve").n, -4);
+  assert.equal(new Set(w.deposits).size, 5);
+  assert.equal(w.ledger.filter(e => e.source.startsWith("seam_mine_coal") && e.id === "mat_coal").length, 1);
+});
+
+test("B03: initial wood falls short, illegal roof and missing claim cannot advance the save", () => {
+  const w = run(fresh(), 6);
+  const wood = pieces.flatMap(([kind]) => price(kind)).filter(x => x.id === "mat_wood").reduce((n, x) => n + x.n, 0);
+  assert.equal(wood, 23);
+  assert.equal(wood - (capacity("mat_wood") - 5), 13);
+  assert.match(placementIssue(w.plot, { kind: "roof", i: 0, j: 0, turn: 0 }), /wall/);
+  assert.throws(() => advance(w, "shelter", { ...observed, claim: false }), /claim/);
+  const built = advance(w, "shelter");
+  assert.equal(built.plot.pieces.length, 7);
+  assert.deepEqual(run(built).plot, built.plot);
+});
+
+test("P05: hunger depletes before return without meals, and combat spends the buffer faster", () => {
+  assert.equal(drainHunger(HUNGER_START, 32 * 60), 0);
+  assert.equal(drainHunger(HUNGER_START, 20 * 60, true), 0);
+  const w = run();
+  assert.equal(w.hunger, 31.5);
+  assert.equal(w.bag.cons_roast, 0);
+  assert.equal(w.ledger.filter(x => x.source === "meal").length, 3);
+  assert.equal(drainHunger(w.hunger, 7 * 60), 14);
+});
+
+const reload = state => JSON.parse(JSON.stringify(state));
+function fall(s, life, diedZone) {
+  if (life !== s.life) return s;
+  const wake = resolveWakeTarget({ diedZone, flagsEntered: false, flagsCookie: false,
+    flagsShrine: false, respawnShrine: false, lastShrine: null, hasZone: () => true, zoneUnloadSolo: true });
+  return { ...s, deaths: s.deaths + 1, life: life + 1, wake };
+}
+
+test("P04: a fall at every checkpoint retains progress and an old life cannot die twice", () => {
+  const expected = run();
+  for (let i = 1; i < route.length; i++) {
+    const w = run(fresh(), i);
+    const awake = reload(fall(w, 1, i === 4 ? "mine" : "over"));
+    if (i === 4) assert.equal(awake.wake.zone, "kingdom");
+    assert.equal(fall(awake, 1, "over"), awake);
+    assert.equal(awake.deaths, 1);
+    assert.deepEqual(run(awake).ledger, expected.ledger);
+    assert.deepEqual(run(awake).plot, expected.plot);
+  }
+});
+
+test("P05/E04/B03: disconnect before or after each receipt, replay twice and resume", () => {
+  const expected = run();
+  for (const [i, step] of route.entries()) {
+    const previous = run(fresh(), i);
+    const offline = reload({ ...previous, connected: false });
+    assert.throws(() => advance(offline, step), /offline/);
+    const committed = advance({ ...offline, connected: true }, step);
+    const rejoined = reload(committed);
+    assert.equal(advance(advance(rejoined, step), step), rejoined);
+    assert.throws(() => advance(rejoined, step, observed, "different"), /order/);
+    assert.throws(() => advance(rejoined, route[(i + 1) % route.length], observed, "run-" + step), /key reuse/);
+    const final = run(rejoined);
+    assert.deepEqual(final, expected);
+    assert.equal(advance(final, step), final);
+  }
+});
+
+test("E04 funded replay: spare ingredients cannot pay for a duplicate refining receipt", () => {
+  const w = run(fresh(), 4);
+  move(w, "extra fixture stock", "mat_iron", 3);
+  const committed = reload(advance(w, "refine"));
+  const retried = advance(committed, "refine");
+  assert.equal(retried.bag.mat_iron, 4);
+  assert.equal(retried.bag.mat_steel, 2);
+  assert.equal(retried.bag.mat_coal, 6);
 });

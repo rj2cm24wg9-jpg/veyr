@@ -83,3 +83,96 @@ test("both fighters gain the Cookie exit, preserving active, completed and side 
   for (const actor of ["a","b"]) assert.deepEqual(await snapshot(actor), won);
   assert.deepEqual(await snapshot("a", 2), initial);
 });
+
+async function reconnect(actor) {
+  await db.query("update party set present=true where w=1 and actor=$1", [actor]);
+  return snapshot(actor);
+}
+
+test("absent nonparticipant gets realm access on re-entry but no personal loot or quest credit", async () => {
+  await db.exec("update party set present=false, eligible=false where w=1 and actor='b'");
+  await resolve(blow());
+  assert.equal(await snapshot("b"), undefined);
+  assert.deepEqual(await reconnect("b"), { cleared: 1, access, items: [], quests: original });
+  assert.equal(await resolve(blow()), "already cleared");
+  assert.deepEqual((await snapshot("b")).items, []);
+});
+
+test("lost acknowledgement survives disconnect, reload and changed-payload attempts", async () => {
+  const event = blow();
+  assert.deepEqual(await Promise.all([resolve(event), resolve(event)]), ["won","won"]);
+  await db.exec("update party set present=false where w=1 and actor='a'");
+  assert.deepEqual(await reconnect("a"), won);
+  assert.equal(await resolve(event), "won");
+  await assert.rejects(resolve({ ...event, tier: 2 }), /event mismatch/);
+  await assert.rejects(resolve({ ...event, actor: "b" }), /event mismatch/);
+  assert.deepEqual(await snapshot("a"), won);
+  assert.equal((await rows(db, "select * from receipt")).length, 1);
+  assert.equal(await resolve(event, 2), "won");
+});
+
+test("two submitted killing blows and a later repeat produce one victory", async () => {
+  const results = await Promise.all([resolve(blow()), resolve(blow("b"))]);
+  assert.deepEqual(results.sort(), ["already cleared","won"]);
+  assert.equal(await resolve(blow()), "already cleared");
+  assert.equal((await rows(db, "select * from victory")).length, 1);
+  for (const actor of ["a","b"]) assert.deepEqual(await snapshot(actor), won);
+});
+
+const die = () => db.transaction(async tx => {
+  await tx.query("select * from realm where w=1 for update");
+  await tx.query("update party set alive=false where w=1 and actor='a'");
+});
+
+test("death first invalidates a pending blow, a surviving ally can finish for eligible fighters", async () => {
+  await die();
+  await assert.rejects(resolve(blow()), /invalid blow/);
+  assert.deepEqual((await snapshot("a")).access, []);
+  assert.equal(await resolve(blow("b")), "won");
+  assert.deepEqual(await snapshot("a"), won);
+});
+
+test("kill first survives death and replay, a dead actor cannot start a new kill", async () => {
+  const event = blow();
+  await resolve(event);
+  await die();
+  assert.equal(await resolve(event), "won");
+  await assert.rejects(resolve(blow()), /invalid blow/);
+  assert.deepEqual(await snapshot("a"), won);
+});
+
+test("abort after receipt rolls back grants, flags, access, victory and retry state", async () => {
+  const event = blow();
+  const initial = await snapshot("a");
+  await assert.rejects(resolve(event, 1, true), /injected rollback/);
+  for (const actor of ["a","b"]) assert.deepEqual(await snapshot(actor), initial);
+  for (const table of ["receipt","victory"]) assert.deepEqual(await rows(db, "select * from " + table), []);
+  assert.equal(await resolve(event), "won");
+  assert.deepEqual(await snapshot("b"), won);
+});
+
+test("a tool alone cannot bypass the seal, and recipe permission is independent of pick power", async () => {
+  async function allowed(feature, power) {
+    const view = await snapshot("a");
+    return view.access.includes(feature) && (!feature.startsWith("deposit:") || power >= 4);
+  }
+  for (const feature of access) assert.equal(await allowed(feature, 7), false);
+  await resolve(blow());
+  for (const feature of access) {
+    assert.equal(await allowed(feature, 4), true);
+    assert.equal(await allowed(feature, 3), !feature.startsWith("deposit:"));
+  }
+});
+
+test("strict predecessor chain ends at Stevie without requiring a Stevie reward for entry", async () => {
+  for (let tier = 1; tier <= 15; tier++) {
+    await assert.rejects(resolve(blow("a", tier + 1)), /order/);
+    if (tier === 15) {
+      assert.equal((await snapshot("a")).cleared, 14);
+      assert.deepEqual((await snapshot("a")).items, ["wpn_cookie_pick"]);
+    }
+    assert.equal(await resolve(blow("a", tier)), "won");
+    assert.equal((await snapshot("a")).cleared, tier);
+  }
+  assert.equal(await resolve(blow("a", 15)), "already cleared");
+});

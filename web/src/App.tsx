@@ -834,7 +834,7 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
             {hud.online && !hud.online.solo && <WorldCodeRow hud={hud} />}
             <SettingsBody hud={hud} api={api} />
             <div className="vm-row vm-menu-actions">
-              <button className="vm-mbtn primary" onClick={() => api.press("resume")}>
+              <button className="vm-mbtn primary" onClick={() => api.press("resume")} autoFocus>
                 Resume
               </button>
               {hud.online && (
@@ -1567,7 +1567,7 @@ function Reward({ api, hud }: { api: GameApi; hud: Hud }) {
         ))}
       </div>
       {hud.rewardText?.seal && <div className="vm-seal">{hud.rewardText.seal}</div>}
-      <button className="vm-mbtn primary" onClick={() => api.press("rewardClose")}>
+      <button className="vm-mbtn primary" onClick={() => api.press("rewardClose")} autoFocus>
         Take them
       </button>
     </div>
@@ -1688,7 +1688,7 @@ function Ending({ api, hud }: { api: GameApi; hud: Hud }) {
           The end of this chapter of VEYRMARCH. Your character, gear and world are saved{hud.ending === "graveking" ? "." : "; the Frostlands, the Wasteland and the Tear come next."}
         </p>
         <div className="vm-row">
-          <button className="vm-mbtn primary" onClick={() => api.press("endClose")}>
+          <button className="vm-mbtn primary" onClick={() => api.press("endClose")} autoFocus>
             Keep exploring
           </button>
           <button className="vm-mbtn" onClick={() => api.toTitle()}>

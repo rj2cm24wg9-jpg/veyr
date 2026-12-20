@@ -64,6 +64,15 @@ test("backpack, shop and journal close buttons take focus on open", () => {
   assert.equal(focused.length, 3, "backpack/shop/journal Close buttons do not all take focus");
 });
 
+// Same class: pause, ending and reward are modal panels whose
+// primary action never took focus, unlike Wake on the death screen.
+test("pause, ending and reward primary buttons take focus on open", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  for (const action of ["resume", "endClose", "rewardClose"]) {
+    assert.ok(src.includes(`api.press("${action}")} autoFocus`), `${action} button does not take focus`);
+  }
+});
+
 // The first-play hint overlay covers the screen until tapped (or 12 s
 // pass) but was a bare div, so landing in it announced no dialog and
 // no name. Not aria-modal: it takes no focus and dismisses itself.

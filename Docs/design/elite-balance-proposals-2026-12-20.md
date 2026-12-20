@@ -657,3 +657,68 @@ Proposals (owner's call; no shipped retune without approval):
 Flags: proposal only — no shipped loot table, seed, DB or migration
 change. Item values are shop prices; if vendor sell rate or recipe
 costs move, re-price this slice before acting on it.
+
+## Slice 14 — Quest XP vs boss/elite rates
+
+Method: read-only pricing of shipped `QUESTS` (data/quests.ts, 31
+quests) against `LEVEL_XP` steps (data/progression.ts) and slices
+10–11 boss/elite rates. No number changed.
+
+| Band | Quests | XP | Crowns | Typical pay vs one level step at gate |
+|------|--------|----|--------|---------------------------------------|
+| Main road (7) | bell→wasteland | 6,030 | 1,660 | 80–250% early, 96–181% from Causeway on |
+| Side (24, one Ashen branch exclusive) | levels 1–17 | 6,460–6,660 achievable | 1,706–1,826 | 35–70% at levels 1–11, decaying to 20–29% in chapter 2 (levels 15–17) |
+| All one-time quests | — | 12,490–12,690 achievable | 3,366–3,486 | alone reaches level 16 (12,350) |
+| Shipped bosses (6, slice 10) | Cookie→Grave King + Stevie | 9,800 | 2,430 | — |
+| Quests + bosses | — | ~22,300–22,500 | ~5,800–5,900 | reaches level 20 (21,850) |
+
+Findings:
+- The one-time economy is front-loaded by design or accident:
+  every quest and boss in the game funds level 20 of a 100 cap
+  (1,261,330 total XP). Levels 21–100 are therefore almost
+  entirely repeatable mob/elite XP at slice 11's flat
+  0.45–0.55 XP/HP — at level 24's 4,010 step that is roughly
+  7,300–8,900 HP of kills per level, before party split. If the
+  100 cap is meant to be reachable in hundreds of hours, quest
+  XP cannot stay a level-1–17 system; future chapters need
+  main-road quests paying 100%+ of a step at their gate, or the
+  cap is a grind wall. Stated, not solved, here.
+- Main-road pay is healthy and deliberately spiky: Caller Cookie
+  250 XP at level 1 is 2.5 level steps, and it stacks with
+  Cookie's own 400 boss XP — the teaching arc catapults the
+  player to the level-5 Kennelmaster gate, which is correct.
+  The same double-dip at the finale (q_wasteland 3,000 + Grave
+  King 4,200 = 7,200, about 4.3 steps at level 14) is the
+  richest one-time moment in the game; keep, it is the ending.
+- Quest pay dwarfs the elite it sends you to: q_collar pays 600
+  XP for a Kennelmaster worth ~210 elite XP (slice 11 rate), and
+  q_witches 500 for two witches. That is right for one-time
+  content — the quest, not the kill, is the reward — but it
+  means elite XP tuning (slice 11) barely moves levelling speed
+  while quests remain; it only governs the post-quest grind.
+- Chapter-2 side quests decay: Last Drummer / Rib Causeway /
+  Bone Gate Watch pay 480/420/650 at levels 15–17, only
+  20–29% of a step versus 35–70% for levels 1–11 side work.
+  Their crown rate decays the same way (80–120 vs q_last_rites
+  300 at level 15). Either they are intended filler, or they
+  were priced before the step curve steepened.
+- The Ashen branch is a clean stated trade: truth 300 XP/180
+  crowns vs mercy 500 XP/60 crowns — XP for crowns at roughly
+  1.7 crowns per 10 XP forgone. No change proposed; it is the
+  only quest choice priced as a choice.
+
+Proposals (owner's call; no shipped retune without approval):
+- Rule for future quest drafts: main-road 100–150% of one level
+  step at gate level (teaching quests may exceed), side quests
+  35–55%, chapter finales may double-dip with their boss.
+- If chapter-2 side pay is not deliberate filler, lift to the
+  40% line: Last Drummer 480→740, Rib Causeway 420→820, Bone
+  Gate Watch 650→900 XP, crowns pro-rata (~140/160/165). Seed
+  change, owner's approval and migration route required.
+- Any chapter-3 quest plan should state its level funding
+  explicitly (which levels its XP buys), given the level-20
+  one-time ceiling above.
+
+Flags: proposal only — no shipped quest, seed, DB or migration
+change. Mob-kill XP earned during quests is excluded throughout,
+so real levelling is somewhat faster than the table.

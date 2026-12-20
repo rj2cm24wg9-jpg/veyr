@@ -24,3 +24,9 @@
 - No DB, seed, migration, campaign gating, or shipped registration changes. Boss registration and game wiring, reward item IDs and payout, the muster-seal gate, and the onward furnace/echometal unlock need separate approval. The preview must not grant persistent items, flags, or quest progress.
 - Coordinate predecessor and successor flags with the Reed Marshal and Widow of the Kiln owners before integration. Preserve legacy progress and the chapter's repeat-entry and one-payout contract. Keep shared renderer, harness, and post-processing unchanged.
 - Follow-up campaign integration needs an earlier-boss check even on the tunnel route, no second cost after cancelling or failing, reconnect-safe victory, one payout per eligible character, and a playable path with both detours skipped. None of those persistent behaviors is implemented by the preview.
+
+### Standalone handoff at b7424c7
+
+Six encounter and rule tests passed, as did TypeScript. Ran scripts/flooded-archive-preview.mjs in desktop and mobile modes against local Vite with Playwright 1.62.1 / Chromium 156. Both 1280×720 and 844×390 passed through victory without rewards or progress. Inspected four images per viewport. Rising Ink shows three warning outlines over the shelf lane, with the centre removed on the dry walkway. Copied strike, guard and movement each reported a 0.9-second simulated warning.
+
+The preview uses one fixed camera and scripted input including keyboard movement in mobile mode. Native touch-only completion, game cameras, multiplayer and campaign persistence remain unverified. The master chapter calls this slot 8. Reconcile the names used for adjacent chapters here with the earlier Reedbound Herald and Vaskra assignments before using any predecessor flags. Keep Drear, identity, art, registration and reward decisions with Charlie.

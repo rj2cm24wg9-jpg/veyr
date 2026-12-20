@@ -2,7 +2,13 @@ import assert from "node:assert/strict";
 import { readFileSync, statSync } from "node:fs";
 import { test } from "node:test";
 import { loopFile } from "./samples.ts";
-import { WEATHER_LOOPS, inWeatherWorld, weatherBedGain, weatherLevel } from "./weatherAmbience.ts";
+import { WEATHER_LOOPS, inWeatherWorld, weatherBedGain, weatherLevel, worldWeatherAudio } from "./weatherAmbience.ts";
+
+test("world audio preserves precipitation kind and strength, including dry wind", () => {
+  assert.deepEqual(worldWeatherAudio("rain", 0.3, 0.5), { precipitation: "rain", intensity: 0.3, wind: 0.5 });
+  assert.deepEqual(worldWeatherAudio("snow", 2, 0.2), { precipitation: "snow", intensity: 1, wind: 0.2 });
+  assert.deepEqual(worldWeatherAudio("snow", 0, 0.7), { precipitation: "none", intensity: 0, wind: 0.7 });
+});
 
 test("every weather bed has both gain-matched deliveries, credits and CC0 Drive provenance", () => {
   const root = new URL("../../../", import.meta.url);

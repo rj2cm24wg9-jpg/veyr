@@ -935,15 +935,15 @@ export class Audio {
     this.audioSeason = inWeatherWorld(this.scene?.mode) ? season : null;
   }
 
-  private mixWeather(sky: { rain: number; wind: number } | undefined, indoor: boolean, daylight: number, t: number) {
+  private mixWeather(weather: WeatherAmbience | undefined, indoor: boolean, daylight: number, t: number) {
     const sm = this.samples;
     const world = inWeatherWorld(this.scene?.mode);
     if (!world) this.audioSeason = null;
     if (!world || this.weatherOverride?.zone !== this.scene?.zone) this.weatherOverride = null;
-    const override = this.weatherOverride?.sky;
+    const override = world ? this.weatherOverride?.sky ?? weather : undefined;
     const precipitation = override?.precipitation ?? "rain";
-    const wet = precipitation === "none" ? 0 : weatherLevel(override?.intensity ?? (override ? 1 : sky?.rain ?? 0));
-    const wind = weatherLevel(override?.wind ?? sky?.wind ?? 0);
+    const wet = precipitation === "none" ? 0 : weatherLevel(override?.intensity ?? (override ? 1 : 0));
+    const wind = weatherLevel(override?.wind ?? 0);
     for (const id of WEATHER_LOOPS) {
       const raw = world ? weatherBedGain(id, precipitation, wet, wind, indoor, daylight, this.audioSeason) : 0;
       const gain = raw >= 0.005 ? Math.round(raw * 200) / 200 : 0;
@@ -964,7 +964,7 @@ export class Audio {
    * Per-frame ambience: wind, water, birds by day, crickets by night, the smith's hammer
    * near the forge, Cookie's music box near the castle, and the music for the place or fight.
    */
-  tick(o: { day: number; forest: number; water: number; forge: number; box: number; boxRate: number; indoor: boolean; theme: ThemeId; intensity: number; scene?: Omit<Scene, "combat">; /** WEATHER-01: what the sky is doing, each 0..1; when given, lightning (Game) calls thunder() itself */ sky?: { rain: number; wind: number } }) {
+  tick(o: { day: number; forest: number; water: number; forge: number; box: number; boxRate: number; indoor: boolean; theme: ThemeId; intensity: number; scene?: Omit<Scene, "combat">; /** WEATHER-01: when given, lightning (Game) calls thunder() itself */ weather?: WeatherAmbience }) {
     this.scene = o.scene ? { ...o.scene, combat: o.intensity } : null;
     if (this.placeOverride && (!this.scene || !inPlaceWorld(this.scene) ||
       this.placeOverride.zone !== this.scene.zone || this.placeOverride.region !== this.scene.region)) {
@@ -989,7 +989,7 @@ export class Audio {
     const recWind = has("amb_wind"), recRain = has("amb_rain"), recForest = has("amb_forest");
     const recNight = has("amb_night"), recCrypt = has("amb_crypt"), recWater = has("amb_water");
     const daylight = Math.max(0, Math.min(1, (o.day - 0.3) / 0.2));
-    const wx = this.mixWeather(o.sky, o.indoor, daylight, t);
+    const wx = this.mixWeather(o.weather, o.indoor, daylight, t);
     // the sky's own rain and wind; a roof takes most of both away
     const skyRain = (wx.override?.precipitation === "snow" ? 0 : wx.wet) * (o.indoor ? 0.3 : 1);
     const skyWind = wx.wind * (o.indoor ? 0.25 : 1);
@@ -1015,7 +1015,7 @@ export class Audio {
     }
     const hall = o.theme === "citadel" || o.theme === "grave_king" || o.theme === "kennel" || o.theme === "boe" ? 0.5 : o.indoor ? 0.38 : o.forest > 0.5 ? 0.2 : 0.14;
     this.wet.gain.setTargetAtTime(hall, t, 0.8);
-    if (storm && !o.sky && !wx.override && t > this.thunderNext) {
+    if (storm && !wx.override && t > this.thunderNext) {
       this.thunderNext = t + 14 + Math.random() * 22;
       this.thunder();
     }

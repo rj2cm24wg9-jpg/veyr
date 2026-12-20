@@ -12,6 +12,11 @@ export type WeatherAmbience = {
 export const inWeatherWorld = (mode?: string) => mode !== undefined && WORLD_MODES.includes(mode);
 export const weatherLevel = (n: number) => Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : 0;
 
+export function worldWeatherAudio(kind: "rain" | "snow", precip: number, wind: number): WeatherAmbience {
+  const intensity = weatherLevel(precip);
+  return { precipitation: intensity > 0 ? kind : "none", intensity, wind: weatherLevel(wind) };
+}
+
 export function weatherBedGain(id: WeatherLoop, precipitation: WeatherAmbience["precipitation"],
   wet: number, wind: number, indoor: boolean, daylight: number, season: AudioSeason | null) {
   const exposed = indoor ? 0.2 : 1;

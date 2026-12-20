@@ -1871,9 +1871,9 @@ export class Mob {
           env.floater("…", this.x, this.y + cfg.height + 0.6, this.z, "info");
           break;
         }
-        const eligible = cfg.attacks.filter((a) => d <= a.range && d >= (a.min ?? 0) && (this.kind !== "horse" || a.name !== "charge" || d > 4));
-        const phaseAttacks = this.kind === "warlord" ? eligible.filter((a) => warlordAttackAllowed(a.name, this.hp / this.max)) : eligible;
-        let atk: Attack | null = pickAttack(phaseAttacks, !!cfg.mix, this.lastAtk, rng);
+        const attacks = this.kind === "warlord" ? cfg.attacks.filter((a) => warlordAttackAllowed(a.name, this.hp / this.max)) : cfg.attacks;
+        const eligible = attacks.filter((a) => d <= a.range && d >= (a.min ?? 0) && (this.kind !== "horse" || a.name !== "charge" || d > 4));
+        let atk: Attack | null = pickAttack(eligible, !!cfg.mix, this.lastAtk, rng);
         this.waitT -= dt;
         // melee foes take turns: the profile says how many may wind up on one target at a time
         const gate = attackGate({ state: this.state, hasTarget: sameZone, cd: this.cd, busy: cfg.keep ? 0 : this.busyOn(p), keeper: !!cfg.keep, maxAttackers: this.ai.maxAttackers, roll: rng() });
@@ -1915,7 +1915,7 @@ export class Mob {
           }
           break;
         }
-        const close = approachDist(this.ai, cfg.attacks);
+        const close = approachDist(this.ai, attacks);
         const intent = chaseIntent({ d, close, cd: this.cd, waitT: this.waitT, strafe: !!cfg.strafe, circle: this.ai.circle, backoff: this.ai.backoff });
         if (intent === "circle") {
           want = cfg.speed * 1.3;

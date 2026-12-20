@@ -3,11 +3,15 @@ import { mkdirSync } from "node:fs";
 import { arg, open, OX } from "./lib/harness.mjs";
 
 const touch = process.argv.includes("--mobile");
-const platform = touch ? "mobile" : "desktop";
+const first = process.argv.includes("--first");
+const platform = (touch ? "mobile" : "desktop") + (first ? "-first" : "");
+const url = new URL(arg("url", "http://127.0.0.1:4173/"));
+assert.ok(["localhost", "127.0.0.1", "[::1]"].includes(url.hostname));
 const out = arg("out", "");
 if (out) mkdirSync(out, { recursive: true });
 const h = await open({
-  url: arg("url", "http://127.0.0.1:4173/"),
+  url: url.href, serviceWorkers: "block",
+  storage: { "veyrmarch.view": JSON.stringify({ first, bob: 0 }) },
   width: touch ? 844 : 1280, height: touch ? 390 : 720, touch, seed: 57,
   query: "?bench=1&tier=low&fixed=1&hold=1&batchSteps=1&weather=zone",
 });
@@ -45,10 +49,13 @@ try {
     }, 50);
   });
   await h.enter("Forest Scout");
+  const eye = page.getByRole("button", { name: "First-person view" });
+  assert.equal(await eye.getAttribute("aria-pressed"), String(first));
   assert.equal(await V("loadZone", zone), true);
   const spawned = await enemy();
   assert.equal(spawned?.k, "goblin");
   assert.equal(spawned.alive, true);
+  assert.equal(spawned.hp, 30, "stock g1 remains unchanged");
   const x = OX.over - 39;
   const z = 95.05;
   await V("setHour", 13);
@@ -78,6 +85,9 @@ try {
   const distance = Math.hypot(after.x - before.x, after.z - before.z);
   assert.ok(distance > 1, "the dodge should move the player");
   assert.equal(after.hp, before.hp, "the dodge should avoid damage through recovery");
+  assert.deepEqual(after.items, before.items);
+  assert.deepEqual(after.flags, before.flags);
+  assert.equal(await eye.getAttribute("aria-pressed"), String(first));
   await capture("recovery");
   assert.deepEqual(h.errors, []);
   console.log(`ok ${platform}: authored g1 (${spawned.hp} HP) entered tell and recovered; ${touch ? "touchscreen Dodge" : "Space"} moved ${distance.toFixed(2)} m with zero HP loss; browser errors: []`);

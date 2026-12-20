@@ -120,7 +120,7 @@ import { emberCast, emberDamage } from "./systems/combat/staff.ts";
 import { craftLines, starterBeat } from "./systems/starter.ts";
 import { Coach, readCoach, type CoachEvent } from "./systems/combat/coach.ts";
 import { MARKS, RANK_NAMES, makerHeal, makerReconcile, markBonuses, markBoon, markRank, markVs, marksView, progressPayload, readRealmMarks, realmCodex, zoneToNote, type MarkView, type RealmMarks } from "./data/marks.ts";
-import { BUILD, BUILD_LIMIT, PLOT, emptyHomestead, homesteadBed, pieceKey, pieceKinds, piecePoint, pointInPlot, piecesNear, pieceTier, placementIssue, price, removalIssue, snapPiece, storageOf, terrainIssue, terrainSamples, type BuildAction, type Piece, type PieceKind } from "./systems/homestead";
+import { BUILD, BUILD_LIMIT, PLOT, emptyHomestead, freeFloorAt, homesteadBed, pieceKey, pieceKinds, piecePoint, pointInPlot, piecesNear, pieceTier, placementIssue, price, removalIssue, snapPiece, storageOf, terrainIssue, terrainSamples, type BuildAction, type Piece, type PieceKind } from "./systems/homestead";
 import { BASE_STATION_REACH, baseStationForPiece } from "./data/base-stations";
 import { baseCraftLock, baseStationNeed, storedCount } from "./systems/base-craft";
 import { known as inBook, learn, learntLine, pieceKey as bookPiece, type Learnable } from "./systems/recipe-book";
@@ -268,7 +268,7 @@ export type Hud = {
     buried: BuriedProgress;
     waking: boolean;
   } | null;
-  home: { enabled: boolean; building: boolean; kind: PieceKind; removing: boolean; status: string; valid: boolean; busy: boolean; count: number; limit: number;
+  home: { enabled: boolean; building: boolean; kind: PieceKind; freeFloor: boolean; removing: boolean; status: string; valid: boolean; busy: boolean; count: number; limit: number;
     cost: { name: string; n: number; have: number }[]; chest: { name: string; slots: number; stock: { id: string; name: string; n: number }[]; bag: { id: string; name: string }[] } | null;
     /** piece kinds whose materials have been in hand, so they show in the build picker */
     known: PieceKind[];
@@ -327,7 +327,7 @@ export type GameApi = {
   recall: () => void;
   piecesNear: (kind: PieceKind | null, radius: number) => Piece[];
   upgradeStation: (key: string) => void;
-  build: (command: "toggle" | "rotate" | "place" | "removal" | "next" | "previous" | "select" | "closeChest", kind?: PieceKind) => void;
+  build: (command: "toggle" | "rotate" | "place" | "removal" | "next" | "previous" | "select" | "freeFloor" | "closeChest", kind?: PieceKind) => void;
   aimBuild: (x: number, y: number) => void;
   chest: (type: "deposit" | "withdraw", id: string) => void;
   setView: (change: Partial<View>) => void;
@@ -1102,6 +1102,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let building = false;
   let removing = false;
   let buildKind: PieceKind = "floor";
+  let buildFreeFloor = false;
   let buildTurn = 0;
   let buildPiece: Piece | null = null;
   let buildIssue = "";
@@ -2198,7 +2199,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         };
       })() : null,
       home: P.zone === "over" && mode === "play" ? {
-        enabled: homeReady, building, kind: buildKind, removing, status: buildIssue, valid: !!buildPiece && !buildIssue,
+        enabled: homeReady, building, kind: buildKind, freeFloor: buildFreeFloor, removing, status: buildIssue, valid: !!buildPiece && !buildIssue,
         busy: homeBusy, count: homestead.pieces.length, limit: BUILD_LIMIT,
         cost: building ? price(removing && buildPiece ? buildPiece.kind : buildKind, removing).map(({ id, n }) => ({ name: item(id).name, n, have: countOf(items, id) })) : [],
         known: knownPieces(),
@@ -3498,13 +3499,16 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       return;
     }
     if (atEye) camera.updateMatrixWorld();
-    const aim = homeView.aim(camera, buildAim ?? homeNdc, removing);
+    const free = buildFreeFloor && !removing;
+    const ndc = buildAim ?? homeNdc;
+    const aim = free ? null : homeView.aim(camera, ndc, removing);
     const fallback = { x: P.x + Math.sin(camYaw) * 3.1, z: P.z + Math.cos(camYaw) * 3.1 };
     const at = aim && (buildAim || Math.hypot(aim.point.x - P.x, aim.point.z - P.z) <= PLOT.reach) ? aim.point : fallback;
-    const snapped = snapPiece(buildKind, at.x, at.z, buildTurn);
-    const candidate = removing ? aim?.piece ?? [...piecesNear(homestead, null, at, 1.35)].reverse()[0] : snapped;
+    const ground = free ? homeView.aimFloor(camera, ndc) : null;
+    const candidate = free ? ground && freeFloorAt(homestead, ground.x, ground.z, buildTurn)
+      : removing ? aim?.piece ?? [...piecesNear(homestead, null, at, 1.35)].reverse()[0] : snapPiece(buildKind, at.x, at.z, buildTurn);
     buildPiece = candidate ?? null;
-    buildIssue = !candidate ? "Aim at a piece to salvage." : "";
+    buildIssue = !candidate ? removing ? "Aim at a piece to salvage." : "Aim at the ground." : "";
     if (candidate) {
       const loc = piecePoint(candidate);
       if (Math.hypot(P.x - loc.x, P.z - loc.z) > PLOT.reach) buildIssue = "Move closer to that snap point.";
@@ -3513,6 +3517,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         buildIssue = placementIssue(homestead, candidate, (id) => countOf(items, id)) ?? "";
         if (!buildIssue) buildIssue = terrainIssue(candidate.kind, loc, candidate.turn, (x, z) => groundAt(x, z)) ?? "";
         if (!buildIssue && world && world.col.hit(loc.x, loc.z, 0.3)) buildIssue = "Something is in the way.";
+        if (!buildIssue && candidate.free && world) {
+          const half = PLOT.step / 2;
+          for (let x = loc.x - half; x <= loc.x + half && !buildIssue; x += half)
+            for (let z = loc.z - half; z <= loc.z + half && !buildIssue; z += half) {
+              if (world.inRiver(x, z)) buildIssue = "Build on dry ground.";
+              else if (world.col.hit(x, z, 0.1)) buildIssue = "Something is in the way.";
+            }
+        }
         if (!buildIssue && BUILD[candidate.kind].collision?.length) {
           const yaw = candidate.turn * Math.PI / 2;
           const dx = P.x - loc.x, dz = P.z - loc.z;
@@ -3538,13 +3550,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       P.holding = P.blocking = false;
     }
     if (building) {
-      if (kind && BUILD[kind]) { buildKind = kind; removing = false; }
+      if (kind && BUILD[kind]) { buildKind = kind; removing = buildFreeFloor = false; }
+      if (command === "freeFloor") { buildKind = "floor"; buildFreeFloor = true; removing = false; }
       if (command === "rotate") buildTurn = (buildTurn + 1) % 4;
       if (command === "removal") removing = !removing;
       if ((command === "next" || command === "previous") && !kind) {
         const kinds = pieceKinds();
         buildKind = kinds[(kinds.indexOf(buildKind) + kinds.length + (command === "next" ? 1 : -1)) % kinds.length];
-        removing = false;
+        removing = buildFreeFloor = false;
       }
       updateBuild();
       if (command === "place" && buildPiece && !buildIssue) {
@@ -8461,6 +8474,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function leaveOnline() {
     homestead = emptyHomestead();
     homeReady = building = removing = homeBusy = false;
+    buildFreeFloor = false;
     chestKey = null;
     homeView?.refresh(homestead, false);
     const o = online;

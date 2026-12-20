@@ -83,9 +83,9 @@ export async function changeHomestead(db: Transaction, char: string, actor: { x:
     const terrain = validateTerrainSamples(target.kind, action.terrain);
     if (terrain) throw new Error(terrain);
     for (const { id, n } of price(target.kind)) await db.query("select vm_take_item($1, $2, $3)", [char, id, n]);
-    const { kind, i, j, turn } = target;
+    const { kind, i, j, turn, free } = target;
     const at = piecePoint(target);
-    plot.pieces.push({ kind, i, j, turn, x: at.x, z: at.z });
+    plot.pieces.push({ kind, i, j, turn, x: at.x, z: at.z, ...(free ? { free } : {}) });
   } else if (action.type === "upgrade") {
     const station = baseStationForPiece(target.kind);
     if (!station) throw new Error("That piece can't be upgraded.");

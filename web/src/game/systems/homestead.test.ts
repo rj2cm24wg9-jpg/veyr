@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { BASE_RECIPES } from "../data/items.ts";
 import { BASE_SOLO_ONLY, baseCraftLock, storedCount } from "./base-craft.ts";
-import { BUILD, emptyHomestead, legacyPiecePoint, pieceKey, pieceKinds, piecePoint, piecesNear, pieceTier, placementIssue, PLOT, price, readHomestead, removalIssue, snapPiece, storageOf, terrainIssue, terrainSamples, validateTerrainSamples, WOOD_DECK_BOTTOM, WOOD_DECK_TOP, woodDeckFit } from "./homestead.ts";
+import { BUILD, emptyHomestead, freeFloorAt, legacyPiecePoint, pieceKey, pieceKinds, piecePoint, piecesNear, pieceTier, placementIssue, PLOT, price, readHomestead, removalIssue, snapPiece, storageOf, terrainIssue, terrainSamples, validateTerrainSamples, WOOD_DECK_BOTTOM, WOOD_DECK_TOP, woodDeckFit } from "./homestead.ts";
 
 test("cell centres and rotated edges snap independently; opposing edges share a slot", () => {
   assert.deepEqual(piecePoint(snapPiece("floor", 0.3, 3.8, 0)), { x: 1, z: 4 });
@@ -60,6 +60,33 @@ test("building works anywhere in the world, far from the old plot", () => {
   assert.match(placementIssue(plot, snapPiece("floor", 40.2, 60.4, 0))!, /occupied/);
   const farWall = snapPiece("wall", -80, 150, 0);
   assert.equal(placementIssue(plot, farWall, () => 99), null);
+});
+
+test("free floors retain off-grid aim and rotation, then snap side by side with existing floors", () => {
+  const plot = emptyHomestead();
+  const first = freeFloorAt(plot, 40.352, 60.784, -1);
+  assert.deepEqual(piecePoint(first), { x: 40.35, z: 60.78 });
+  assert.equal(first.turn, 3);
+  plot.pieces.push(first);
+  const second = freeFloorAt(plot, 42.2, 60.9, 1);
+  assert.deepEqual(piecePoint(second), { x: 42.35, z: 60.78 });
+  assert.equal(placementIssue(plot, second, () => 2), null);
+  assert.deepEqual(piecePoint(freeFloorAt(plot, 42.35, 61.3, 0)), { x: 42.35, z: 61.3 });
+  const grid = { ...emptyHomestead(), pieces: [snapPiece("floor", 40, 60, 0)] };
+  assert.deepEqual(piecePoint(freeFloorAt(grid, 40.92, 57.8, 0)), { x: 41, z: 58 });
+});
+
+test("free floors reject shared footprints and retain their keys and costs after reloading", () => {
+  const plot = emptyHomestead();
+  const free = freeFloorAt(plot, 40.35, 60.78, 1);
+  assert.equal(placementIssue(plot, free, () => 1), "Not enough materials.");
+  assert.equal(placementIssue(plot, freeFloorAt(plot, PLOT.x, -72, 0)), "That is beyond the edge of the world.");
+  plot.pieces.push(free);
+  assert.equal(placementIssue(plot, free), "That snap point is occupied.");
+  assert.equal(placementIssue(plot, snapPiece("floor", 40, 61, 0)), "That snap point is occupied.");
+  assert.equal(placementIssue(plot, snapPiece("bed", 40, 60, 0)), null);
+  assert.deepEqual(price(free.kind), [{ id: "mat_wood", n: 2 }]);
+  assert.deepEqual(readHomestead(JSON.parse(JSON.stringify(plot))), plot);
 });
 
 test("uneven ground rejects a piece and roofs skip the terrain check", () => {

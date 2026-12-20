@@ -147,11 +147,11 @@ export function createHomesteadView(col: Colliders, groundAt: (x: number, z: num
       for (const p of surfaces) {
         if (BUILD[p.kind].footprint !== "floor") continue;
         const cell = `${p.i}:${p.j}`;
-        floorCells.add(cell);
+        if (!p.free) floorCells.add(cell);
         if (p.kind === "floor") {
           const deck = fitDeck(p);
           woodDecks.set(p, deck);
-          woodTops.set(cell, deck.top);
+          if (!p.free) woodTops.set(cell, deck.top);
         }
       }
       if (!enabled) return;
@@ -193,6 +193,23 @@ export function createHomesteadView(col: Colliders, groundAt: (x: number, z: num
       }
       const point = ray.ray.intersectPlane(plane, hit);
       return point ? { point, piece: undefined } : null;
+    },
+    aimFloor(camera: THREE.Camera, ndc: THREE.Vector2) {
+      ray.setFromCamera(ndc, camera);
+      const { ray: sight } = ray;
+      for (let t = 0.5; t <= 28; t += 0.5) {
+        sight.at(t, hit);
+        if (hit.y > groundAt(hit.x, hit.z)) continue;
+        let lo = t - 0.5, hi = t;
+        for (let i = 0; i < 8; i++) {
+          const mid = (lo + hi) / 2;
+          sight.at(mid, hit);
+          if (hit.y > groundAt(hit.x, hit.z)) lo = mid;
+          else hi = mid;
+        }
+        return sight.at(hi, hit);
+      }
+      return null;
     },
     preview(p: Piece | null, ok: boolean, removing = false) {
       grid.visible = !!p;

@@ -103,6 +103,35 @@ Every file here is **CC0 1.0**; the licence field of each pack's OpenGameArt pag
 | Interface Sounds 1.0 (Kenney) | CC0 on the OGA page and in the pack's License.txt; credit optional. Page: https://opengameart.org/content/interface-sounds |
 | Battle Theme A; Battle Theme B for RPG; Sinister Boss Appears! (cynicmusic) | CC0 in each OpenGameArt page's License(s) field, re-read at import (text and date per track in the table above and in `tools/audio02/cc0-music.lock.json`). Pages: https://opengameart.org/content/battle-theme-a, https://opengameart.org/content/battle-theme-b-for-rpg, https://opengameart.org/content/sinister-boss-appears |
 
+## Weapon and combat hit variations
+
+All takes use [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) originals. Both encodings and exact provenance are indexed in the [weapon audio notes](Docs/audio/WEAPON_COMBAT_AUDIO_NOTES.md).
+
+| Delivery stem | Recording and creator |
+| --- | --- |
+| `audio/sfx/wc_sw_blade_1` | [1795.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s1795.html) |
+| `audio/sfx/wc_sw_blade_2` | [1796.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s1796.html) |
+| `audio/sfx/wc_sw_weight_1` | [1798.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s1798.html) |
+| `audio/sfx/wc_sw_weight_2` | [1802.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s1802.html) |
+| `audio/sfx/wc_sw_quick_1` | [swish_3.wav — artisticdude](https://opengameart.org/content/battle-sound-effects) |
+| `audio/sfx/wc_sw_quick_2` | [swish_4.wav — artisticdude](https://opengameart.org/content/battle-sound-effects) |
+| `audio/sfx/wc_hit_blade_1` | [0127.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s0127.html) |
+| `audio/sfx/wc_hit_blade_2` | [hit1.mp3 — TinyWorlds](https://opengameart.org/content/5-hit-sounds-dying) |
+| `audio/sfx/wc_hit_axe_1` | [axe-hit.wav — SpritePilot](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/wc_hit_axe_2` | [hit3.mp3 — TinyWorlds](https://opengameart.org/content/5-hit-sounds-dying) |
+| `audio/sfx/wc_hit_thrust_1` | [0548.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s0548.html) |
+| `audio/sfx/wc_hit_thrust_2` | [hit2.mp3 — TinyWorlds](https://opengameart.org/content/5-hit-sounds-dying) |
+| `audio/sfx/wc_hit_blunt_1` | [heavy-thud.wav — SpritePilot](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/wc_hit_blunt_2` | [1084.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s1084.html) |
+| `audio/sfx/wc_hit_fist_1` | [kick.wav — SpritePilot](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/wc_hit_fist_2` | [punch-combo.wav — SpritePilot](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/wc_hit_wood_1` | [1588.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s1588.html) |
+| `audio/sfx/wc_hit_wood_2` | [2070.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s2070.html) |
+| `audio/sfx/wc_hit_metal_1` | [0706.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s0706.html) |
+| `audio/sfx/wc_hit_metal_2` | [metal-impact.wav — SpritePilot](https://spritepilot.com/free-game-assets/sound-effects) |
+| `audio/sfx/wc_hit_bone_1` | [0596.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s0596.html) |
+| `audio/sfx/wc_hit_bone_2` | [1409.mp3 — Joseph Sardin](https://bigsoundbank.com/sound-s1409.html) |
+
 ## Sources considered and not used in this batch
 
 | Source | Why not |

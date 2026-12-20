@@ -593,3 +593,67 @@ Flags: proposal only — no shipped number, loot table, seed, DB or
 migration change; the crown-split proposal touches server SQL and
 needs its owner's approval and migration route before anyone
 implements it.
+
+## Slice 13 — Elite item-loot value check
+
+Method: read-only pricing of shipped `MOB_LOOT` (data/world.ts) at
+shop `value` (data/items.ts; selling pays 30%), expected value over
+drop chance. Crowns from slice 11 for comparison. No number changed.
+
+| Elite | HP | Crowns | Item EV (shop value) | Item EV / 100 HP | Total value / 100 HP | Liquid if vendored* |
+|-------|----|--------|----------------------|------------------|----------------------|---------------------|
+| Warlord | 300 | 60 | 45 (2 iron, ½ steel, ½ draught) | 15 | 35 | 74 |
+| Witch | — | 30 | 11 (0.6 widowsveil, 0.2 ember shard) | — | — | 33 |
+| Kennelmaster | 420 | 80 | 150 (2 steel, 2 draughts, 3 hound hide) | 36 | 55 | 125 |
+| Standard Bearer | 900 | 160 | 360 (3 grave iron, banner, last rites) | 40 | 58 | 268 |
+| Grave Confessor | 1100 | 220 | 500 (3 grave iron, 5 grave dust, 2 last rites) | 45 | 65 | 370 |
+
+*Liquid = crowns + 30% of item EV, i.e. what a farmer who vendors
+everything actually mints. Crafting use is worth more than vendor.
+
+Findings:
+- Item loot, not crowns, is the larger half of a late elite's pay:
+  item EV is 75% of crowns for the Warlord but 188% (Kennelmaster),
+  225% (Bearer) and 227% (Confessor). Slice 11's flat crown rate is
+  therefore only half the reward curve — total value per 100 HP
+  climbs 35 -> 65, an era climb like the bosses', hidden in items.
+  That is defensible (items feed crafting sinks, crowns don't), but
+  it should be a stated choice, not an accident of loot tables.
+- The real farm risk is guaranteed rare materials, not value: both
+  Wasteland elites drop 3 grave iron at chance 1 on a 150s respawn.
+  One kill is a grave-iron helm (3) or three quarters of a grave
+  weapon (4); two kills fund a weapon plus change, bypassing the
+  tier-7 graveiron veins (yield 2, Soulbreaker-gated) and the
+  one-time caches. The Confessor also guarantees 2 epic Last Rites
+  draughts (140 shop value each) per kill — the best heal in the
+  game becomes a respawn timer, undercutting its level-14 recipe.
+- Party play multiplies this (slice 12 mechanics): materials split
+  by chance with a 0.4 floor, so four fighters mint an expected
+  4.8 grave iron per Confessor kill versus 3 solo; consumables are
+  unsplit, so each fighter gets both Last Rites — 8 epic draughts
+  minted per kill. Combined with slice 12's unsplit 220 crowns
+  each, a four-player Confessor farm is the single richest repeatable
+  loop found in slices 10–13.
+- Early elites are healthy: Warlord/Witch items are chance-based,
+  tier-appropriate and worth less than their crowns; Kennelmaster's
+  guaranteed steel/hide is generous but feeds level-7 crafting the
+  player is actively doing, and hound hide has no other rich source.
+
+Proposals (owner's call; no shipped retune without approval):
+- Rule for future elite drafts: item EV at shop value <= 150% of
+  guaranteed crowns, and at most ONE guaranteed rare-tier material;
+  further copies at chance <= 0.5. Guaranteed epic consumables:
+  at most 1, and only on the zone's top elite.
+- If the Confessor/Bearer farm bites, the smallest change that
+  preserves the kill feel: keep 2 grave iron + 1 last rites
+  guaranteed, move the 3rd grave iron and 2nd last rites to 0.5
+  chance (Confessor item EV 500 -> 400, still the richest elite).
+- Unshipped elites from slices 1–2, priced inside the rule:
+  Gloamspoke ~30 crowns of items (e.g. 1 ember shard at 0.5 +
+  widowsveil), Reedshank ~45 (1 steel at 0.5 + draught at 0.5),
+  Cairnclasp <= 180 (2 grave iron guaranteed is over the one-rare
+  rule — propose 1 guaranteed + 1 at 0.5, plus grave dust).
+
+Flags: proposal only — no shipped loot table, seed, DB or migration
+change. Item values are shop prices; if vendor sell rate or recipe
+costs move, re-price this slice before acting on it.

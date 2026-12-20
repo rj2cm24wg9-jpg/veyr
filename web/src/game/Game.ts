@@ -82,6 +82,7 @@ import { BOSS_FACTORIES, type Boss, type BossEnv, type Hazard } from "./play/bos
 import "./play/bosses/index";
 import type { Env, HurtOpts, PlayerState } from "./play/env";
 import { MOBS, Mob, type MobKind, type MobSnap } from "./play/mobs";
+import { bossAudioId, bossTransition, eliteTransition, isElite } from "../audio/eliteAudio";
 import { NPCS, Npc, VOSS_NPCS, npcQuality, type NpcDef } from "./play/npcs";
 import { ambientRemark, firstTime, newTalkMemory, nextLine, speakerPick } from "./play/npc-dialogue";
 import { TROPHY_REMARKS, latestBossNews } from "./data/npc-reactions";
@@ -726,6 +727,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     rematchBase = b.max;
     b.setPuppet(false);
     b.reset();
+    heardBoss.delete(b);
     b.setMax(Math.round(rematchBase * REMATCH.hp));
     say(`${b.def.name} gets up. It remembers you.`);
   }
@@ -740,7 +742,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     noteKill("boss_" + def.id);
     syncRack();
     grant([["coin_crown", rematchCrowns(def.crowns)]]);
-    audio.reward();
+    if (!bossVictory(def.id)) audio.reward();
     say(`${def.name} falls again. Its trophy on your rack is gilded.`);
   }
 
@@ -1165,6 +1167,20 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const parryGate = new ParryGate();
   let reviveBusy = false;
   let lastBossSt = "";
+  const heardBoss = new WeakMap<Boss, { st: string; phaseN: number }>();
+  const engagedElites = new WeakMap<Mob, number>();
+  let eliteEncounter = 0;
+
+  function bossVictory(id: string) {
+    const boss = bossAudioId(id);
+    const encounter = bosses.get(id);
+    if (boss && encounter && heardBoss.has(encounter) && P.zone === encounter.def.zone) {
+      audio.boss({ boss, type: "victory" });
+      heardBoss.delete(encounter);
+      return true;
+    }
+    return false;
+  }
   /** A reward that arrived while the player was down or in a menu waits for them. */
   let rewardWaiting = false;
   /** the chapter ended while a menu was open: show the ending when play resumes */
@@ -6420,6 +6436,18 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
       lastBossSt = zb.st;
       zb.update(dt, inArena);
+      const boss = bossAudioId(zb.def.id);
+      const previous = heardBoss.get(zb);
+      if (zb.st === "dormant" || P.dead) heardBoss.delete(zb);
+      else if (boss && (previous || (zb.fighting && arena(P)))) {
+        if (!previous) audio.prepareBossAudio();
+        const state = { st: zb.st, phaseN: zb.phaseN };
+        const event = previous && bossTransition(boss, previous, state);
+        if (event && event.type !== "victory") {
+          audio.boss({ ...event, at: { pos: { x: zb.x, y: zb.y, z: zb.z } } });
+        }
+        heardBoss.set(zb, state);
+      }
       if (zb.st === "dead" && !bossFinished.has(zb.def.id) && bossDoneT < 0) {
         bossDoneT = 1.4;
         doneBoss = zb.def.id;
@@ -6520,7 +6548,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     for (const m of mobs) if (m.kind === "soldier" && m.zone === "over" && m.alive) m.die();
     reward = ["wpn_cookie_blade", "wpn_cookie_pick", "key_cookie_core"].map((id) => ({ id, name: item(id).name, desc: DESCRIPTIONS[id] ?? "" }));
     mode = "reward";
-    audio.reward();
+    if (!bossVictory("cookie")) audio.reward();
     push();
   }
 
@@ -6688,6 +6716,16 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           if (!localNear) m.rig.group.visible = false;
           else if (m.bodyShown) m.rig.group.visible = true;
           m.update(dt);
+          if (localNear && isElite(m.kind)) {
+            const encounter = engagedElites.get(m);
+            const type = eliteTransition(encounter !== undefined, m.state);
+            if (type) {
+              const serial = encounter ?? ++eliteEncounter;
+              if (type === "engage") engagedElites.set(m, serial);
+              audio.elite({ elite: m.kind, type, at: { pos: { x: m.x, y: m.y, z: m.z }, eventId: `elite:${serial}:${type}` } });
+            }
+            if (m.state === "idle" || m.state === "dead") engagedElites.delete(m);
+          }
           if (!coach.done && m.state === "tell" && m.atk && Math.hypot(m.x - P.x, m.z - P.z) < m.atk.size + 1.5) coachNote("tell");
           const key = mobKey.get(m);
           if (m.alive && key) reloadedTimers.delete(key);
@@ -7536,6 +7574,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const def = BOSSES[id];
     if (!def || bossFinished.has(id)) return;
     bossFinished.add(id);
+    const playedVictory = bossVictory(id);
     noteKill("boss_" + id);
     syncRack();
     worldFlags[def.flag] = true;
@@ -7567,7 +7606,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         // a talk is never cut short: its end may take a quest (talkTo), so the prize waits for it
         if (mode === "play" || (MENU_MODES.includes(mode) && mode !== "talk")) mode = "reward";
         else rewardWaiting = true;
-        audio.reward();
+        if (!playedVictory) audio.reward();
       } else say(prize ? `${def.name} falls again in this world.` : `${def.name} is defeated.`);
     } catch (e) {
       netError(e);

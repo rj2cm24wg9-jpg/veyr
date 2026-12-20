@@ -28,6 +28,7 @@ import { HABITATS, PROFILES, WILD_LIMITS, cadence, isWild, type Species } from "
 import { bolt, danger, fight, isCalm, makeBrain, readWildSnap, settle, sightIn, think, wildSnap, type Brain, type Senses, type Threat } from "../systems/wildlife/brain";
 import { place, respawnDelay, unseen, type Ground } from "../systems/wildlife/habitat";
 import { HARVEST } from "../systems/wildlife/species";
+import { PALL_CURTAIN, insidePallCurtain, isNortheastTower, northeastTowerAttackAllowed, pallCurtainFootprint } from "./northeastTowerNecromancerRules";
 
 /**
  * Enemies. Every attack has a tell (a pose, a ground shape and a sound), an active window,
@@ -915,6 +916,7 @@ const CLIP_ALIAS: Partial<Record<MobKind, Partial<Record<string, string>>>> = {
 };
 // height of the stock model once its head is shrunk to the game's proportions
 const MODEL_HEIGHT = 1.72;
+const NORTHEAST_TOWER_ATTACKS = [...MOBS.necromancer.attacks, A(PALL_CURTAIN)];
 
 export class Mob {
   actor: ModelActor | null = null;
@@ -1439,6 +1441,7 @@ export class Mob {
 
   /** Whether a point stands inside this foe's current attack. */
   private inAttack(atk: Attack, ox: number, oz: number, px: number, pz: number) {
+    if (atk.name === PALL_CURTAIN.name) return insidePallCurtain(pallCurtainFootprint(this.x, this.z, this.yaw), px, pz);
     const dx = px - ox;
     const dz = pz - oz;
     const dd = Math.hypot(dx, dz);
@@ -1454,10 +1457,27 @@ export class Mob {
     return this.kind === "horse" || this.kind === "wolf" || atk.body ? dd < this.cfg.radius + 0.75 : along > -0.3 && along < atk.size * 0.9 && side < (atk.width ?? 0.7) + 0.35;
   }
 
+  private showWarning(atk: Attack, progress: number) {
+    if (!this.decal) return;
+    if (atk.name === PALL_CURTAIN.name) {
+      const { x, z, yaw, size, width } = pallCurtainFootprint(this.x, this.z, this.yaw);
+      const cx = x + Math.sin(yaw) * size / 2;
+      const cz = z + Math.cos(yaw) * size / 2;
+      this.decal.show(atk.shape, x, this.env.groundAt(cx, cz), z, yaw, size, progress, { w: width, color: atk.color });
+      return;
+    }
+    const [x, z] = this.origin(atk);
+    this.decal.show(atk.shape, x, this.env.groundAt(x, z), z, this.yaw, atk.size, progress, { half: atk.half, w: atk.width, color: atk.color ?? 0xd9663a });
+  }
+
+  private get attacks(): Attack[] {
+    return isNortheastTower(this.kind, this.key) ? NORTHEAST_TOWER_ATTACKS : this.cfg.attacks;
+  }
+
   /** Snapshot for the network. */
   snap(): MobSnap {
     const r = (v: number) => Math.round(v * 100) / 100;
-    const sn: MobSnap = [this.key, r(this.x), r(this.z), r(this.yaw), MOB_STATES.indexOf(this.state), Math.round(this.hp), this.atk ? this.cfg.attacks.indexOf(this.atk) : -1, r(Math.max(0, this.t)), MOB_KINDS.indexOf(this.kind)];
+    const sn: MobSnap = [this.key, r(this.x), r(this.z), r(this.yaw), MOB_STATES.indexOf(this.state), Math.round(this.hp), this.atk ? this.attacks.indexOf(this.atk) : -1, r(Math.max(0, this.t)), MOB_KINDS.indexOf(this.kind)];
     const aimed = this.atk?.target && (this.state === "tell" || this.state === "active");
     if (aimed) sn.push(r(this.aimX), r(this.aimZ));
     if (this.wild) {
@@ -1510,7 +1530,7 @@ export class Mob {
       if (state === "tell") this.decal = this.env.decals.get();
       if (state === "active") this.sfx.swing((this.atk?.dmg ?? 0) > 14);
     } else if (Math.abs(this.t - t) > 0.2) this.t = t;
-    this.atk = atk >= 0 ? this.cfg.attacks[atk] ?? null : null;
+    this.atk = atk >= 0 ? this.attacks[atk] ?? null : null;
   }
 
   /** Becomes the real thing (this client now runs the world) or a puppet. */
@@ -1553,8 +1573,7 @@ export class Mob {
     if (this.state === "tell" && this.atk && this.decal) {
       const atk = this.atk;
       const k = 1 - Math.max(0, this.t) / atk.tell;
-      const [cx, cz] = this.origin(atk);
-      this.decal.show(atk.shape, cx, env.groundAt(cx, cz), cz, this.yaw, atk.size, k, { half: atk.half, w: atk.width, color: atk.color ?? 0xd9663a });
+      this.showWarning(atk, k);
     }
     this.y = env.groundAt(this.x, this.z);
     this.animate(dt);
@@ -1868,7 +1887,9 @@ export class Mob {
           env.floater("…", this.x, this.y + cfg.height + 0.6, this.z, "info");
           break;
         }
-        const eligible = cfg.attacks.filter((a) => d <= a.range && d >= (a.min ?? 0) && (this.kind !== "horse" || a.name !== "charge" || d > 4));
+        const attacks = this.attacks;
+        const eligible = attacks.filter((a) => d <= a.range && d >= (a.min ?? 0) && (this.kind !== "horse" || a.name !== "charge" || d > 4)
+          && (attacks !== NORTHEAST_TOWER_ATTACKS || northeastTowerAttackAllowed(this.kind, this.key, a.name, this.hp / this.max)));
         let atk: Attack | null = pickAttack(eligible, !!cfg.mix, this.lastAtk, rng);
         this.waitT -= dt;
         // melee foes take turns: the profile says how many may wind up on one target at a time
@@ -1951,10 +1972,7 @@ export class Mob {
             }
           }
         }
-        if (this.decal) {
-          const [cx, cz] = this.origin(atk);
-          this.decal.show(atk.shape, cx, env.groundAt(cx, cz), cz, this.yaw, atk.size, k, { half: atk.half, w: atk.width, color: atk.color ?? 0xd9663a });
-        }
+        this.showWarning(atk, k);
         if (this.t <= 0) {
           this.state = "active";
           this.t = atk.active;

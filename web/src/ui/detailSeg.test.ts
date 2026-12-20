@@ -12,6 +12,16 @@ test("detail actions name the item or rune they act on", () => {
   assert.ok(src.includes("aria-label={`Set ${e.name} on ${selected.name}:"), "enchant label does not name rune and item");
 });
 
+test("detail Type labels every item kind, coin included", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const items = readFileSync(new URL("../game/data/items.ts", import.meta.url), "utf8");
+  const kinds = [...items.match(/export type Kind = ([^;]+);/)![1].matchAll(/"([a-z]+)"/g)].map((m) => m[1]);
+  const labelBlock = src.match(/const KIND_LABEL[^=]*= \{([^}]+)\}/)![1];
+  for (const kind of kinds) {
+    assert.ok(new RegExp(`\\b${kind}: "`).test(labelBlock), `KIND_LABEL has no label for ${kind}; detail Type would show the raw kind`);
+  }
+});
+
 test("enchant Set button announces its cost", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.ok(src.includes("on ${selected.name}: ${e.cost}`"), "enchant label hides cost");

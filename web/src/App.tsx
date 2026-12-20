@@ -883,7 +883,7 @@ function WorldCodeRow({ hud }: { hud: Hud }) {
 const bagTabHint: { current: "bag" | "craft" | "gear" | null } = { current: null };
 /** The Journal tab to open next (the backpack's Skills tab opens the Journal at Talents). */
 const journalTabHint: { current: "talents" | null } = { current: null };
-const KIND_LABEL: Record<string, string> = { weapon: "Weapon", armour: "Armour", consumable: "Consumable", mat: "Material", key: "Quest item", trinket: "Trinket" };
+const KIND_LABEL: Record<string, string> = { weapon: "Weapon", armour: "Armour", consumable: "Consumable", mat: "Material", key: "Quest item", trinket: "Trinket", coin: "Currency" };
 
 function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
   const [tab, setTab] = useState<"bag" | "craft" | "gear">(() => {

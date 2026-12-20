@@ -11,7 +11,7 @@ Re-read all 53 active [Muse tracker](https://app.notion.com/p/43c9e6f3587b8108ab
 | 1–7 | Q01 Check first, blank owner/branch, already delivered on B1 (`58b422d`); Q03 Queued and blank but merged; Q05 Queued and blank but B3 has `2ffadd5`. Q02/Q04/Q06/Q07 are already assigned. |
 | 8–18 | W01/W02/P02/W10/W04/W05 already have branch work despite blank tracker ownership; P04/E01/S01/E02 name A2 branches; W03 is Astra Review. |
 | 19–27 | E03/E04/B02/B03/P03 are Astra Review; B01/W12/P01 already have branch work or unmet dependencies. W11 is Queued, unassigned and branchless at order 24, needs E03/E04, and neither `cc2848b` nor `e78334e` is an ancestor of main. |
-| 28–53 | Astra owns P05/E05/E08/S02; P07, W14/W06 and farming overlap B1 work. Remaining rows depend on unmerged terrain, progression, weather or finale work, or Charlie's B09 decisions. |
+| 28–53 | Astra owns P05/E05/E08/S02; P07, W14/W06 and farming overlap B1 work. W09 and B04 require V08 (`b480fa5`) and V09 (`d7a184f`) respectively; neither branch head is on main. Remaining rows depend on unmerged terrain, progression, weather or finale work, or Charlie's B09 decisions. |
 
 ## Preview
 

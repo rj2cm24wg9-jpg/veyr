@@ -8,6 +8,7 @@ import { ADV, ADV_ANIMS, ModelActor, loadModel, modelReady, type ModelTemplate }
 import { lowTier, tierModelUrl } from "../engine/lowTier";
 import { mergeSkinnedParts } from "../engine/partmerge";
 import { MOB_LOOT } from "../content";
+import { WAYLAY } from "./waylay";
 import { SILENT, type Env, type PlayerState } from "./env";
 import type { ZoneId } from "../data/zones";
 import { weaponModel } from "./weapons";
@@ -60,6 +61,8 @@ type Attack = {
   ground?: boolean;
   /** centred on the spot the foe aimed at (locked early in the tell), not on the foe */
   target?: boolean;
+  trackUntil?: number;
+  decalYawOffset?: number;
   /** not used closer than this */
   min?: number;
   /** struck by touching the foe's body while it lunges (pounces, charges) */
@@ -69,6 +72,7 @@ type Attack = {
 };
 
 type Cfg = {
+  name?: string;
   hp: number;
   speed: number;
   run: number;
@@ -821,6 +825,16 @@ function mayCry(kind: string, now: number): boolean {
   return true;
 }
 
+export const WAYLAY_MOB: Cfg = {
+  ...MOBS.deserter,
+  name: WAYLAY.name,
+  hp: WAYLAY.hp,
+  attacks: [
+    A({ name: "blade fan", ...WAYLAY.sweep, shape: 1, active: 0.25, tellPose: "charge", hitPose: "heavy", cooldown: 2.1, decalYawOffset: Math.PI }),
+    MOBS.deserter.attacks[1],
+  ],
+};
+
 export const MOB_STATES = ["idle", "chase", "tell", "active", "recover", "stagger", "flee", "dead", "return"] as const;
 /** Network order of kinds: append only, never reorder (snapshots send the index). */
 export const MOB_KINDS: MobKind[] = [
@@ -998,9 +1012,9 @@ export class Mob {
     return this.heard ? this.env.audio : SILENT;
   }
 
-  constructor(public kind: MobKind, public homeX: number, public homeZ: number, public zone: ZoneId, private env: Env, public respawns = true) {
+  constructor(public kind: MobKind, public homeX: number, public homeZ: number, public zone: ZoneId, private env: Env, public respawns = true, cfg = MOBS[kind]) {
     PACK.add(this);
-    this.cfg = MOBS[kind];
+    this.cfg = cfg;
     this.ai = profileOf(kind);
     this.poise = poiseFor(kind);
     const made = makeRig(kind, this.id);
@@ -1437,6 +1451,10 @@ export class Mob {
     return [this.x, this.z];
   }
 
+  private showTell(atk: Attack, x: number, z: number, progress: number) {
+    this.decal?.show(atk.shape, x, this.env.groundAt(x, z), z, this.yaw + (atk.decalYawOffset ?? 0), atk.size, progress, { half: atk.half, w: atk.width, color: atk.color ?? 0xd9663a });
+  }
+
   /** Whether a point stands inside this foe's current attack. */
   private inAttack(atk: Attack, ox: number, oz: number, px: number, pz: number) {
     const dx = px - ox;
@@ -1554,7 +1572,7 @@ export class Mob {
       const atk = this.atk;
       const k = 1 - Math.max(0, this.t) / atk.tell;
       const [cx, cz] = this.origin(atk);
-      this.decal.show(atk.shape, cx, env.groundAt(cx, cz), cz, this.yaw, atk.size, k, { half: atk.half, w: atk.width, color: atk.color ?? 0xd9663a });
+      this.showTell(atk, cx, cz, k);
     }
     this.y = env.groundAt(this.x, this.z);
     this.animate(dt);
@@ -1817,7 +1835,7 @@ export class Mob {
             else if (this.kind === "soldier" || this.kind === "mouse") this.sfx.wind();
             else if (cfg.cry === "bell") this.sfx.bell(0.14, 196);
             else if (cfg.cry) this.sfx[cfg.cry]();
-            env.floater("!", this.x, this.y + cfg.height + 0.6, this.z, "info");
+            env.floater(cfg.name ?? "!", this.x, this.y + cfg.height + 0.6, this.z, "info");
             this.rally();
           }
         }
@@ -1936,7 +1954,7 @@ export class Mob {
       case "tell": {
         const atk = this.atk!;
         const k = 1 - Math.max(0, this.t) / atk.tell;
-        if (k < (atk.target ? 0.3 : 0.7)) {
+        if (k < (atk.trackUntil ?? (atk.target ? 0.3 : 0.7))) {
           face(p.x, p.z, 5);
           this.aimX = p.x;
           this.aimZ = p.z;
@@ -1953,7 +1971,7 @@ export class Mob {
         }
         if (this.decal) {
           const [cx, cz] = this.origin(atk);
-          this.decal.show(atk.shape, cx, env.groundAt(cx, cz), cz, this.yaw, atk.size, k, { half: atk.half, w: atk.width, color: atk.color ?? 0xd9663a });
+          this.showTell(atk, cx, cz, k);
         }
         if (this.t <= 0) {
           this.state = "active";

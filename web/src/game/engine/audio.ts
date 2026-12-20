@@ -4,6 +4,7 @@ import type { Scene } from "../../audio/manifest";
 import { Samples, type SfxId, type PlayOpts } from "../../audio/samples";
 import type { CraftAudioEvent, GatherAudioEvent, LifeSfxId, UiAudioEvent } from "../../audio/lifeAudio";
 import { caveLevels, terrainVoice, type TerrainAudioEvent } from "../../audio/terrain";
+import { PLACE_AMBIENCE, PLACE_LOOPS, inPlaceWorld, scenePlace, type PlaceAmbienceEvent, type PlaceLoop } from "../../audio/placesAmbience";
 import { SpatialAudio } from "../../audio/audio02/spatialAudio";
 import { FootstepDriver, type FootstepInput } from "../../audio/audio02/footsteps";
 import type { Vec3 } from "../../audio/audio02/types";
@@ -119,6 +120,8 @@ export class Audio {
   private terrainCount = 0;
   /** the scene of the last frame, so that a gesture can start its music at once */
   private scene: Scene | null = null;
+  private placeOverride: { zone: string; region: string; event: Extract<PlaceAmbienceEvent, { type: "enter" }> } | null = null;
+  private placeGains = new Map<PlaceLoop, number>();
   /** ambience sits under the effects at a fixed share of the effects level */
   private get ambLevel() {
     return 0.62 * this.vol.ambience;
@@ -892,15 +895,48 @@ export class Audio {
     }
   }
 
+  place(event: PlaceAmbienceEvent) {
+    if (!this.scene || !inPlaceWorld(this.scene)) return;
+    const { zone, region } = this.scene;
+    this.placeOverride = event.type === "enter" ? { zone, region, event } : null;
+    this.mixPlace();
+  }
+
+  private mixPlace() {
+    const sm = this.samples;
+    if (!sm || !this.ctx) return;
+    const local = this.placeOverride?.event;
+    const place = local?.place ?? scenePlace(this.scene);
+    const strength = local?.intensity ?? 1;
+    const intensity = Number.isFinite(strength) ? Math.max(0, Math.min(1, strength)) : 1;
+    const layers: Partial<Record<PlaceLoop, number>> = place ? PLACE_AMBIENCE[place] : {};
+    for (const id of PLACE_LOOPS) {
+      const gain = (layers[id] ?? 0) * intensity;
+      if (gain === (this.placeGains.get(id) ?? 0)) continue;
+      if (gain > 0) {
+        sm.placeLoop(id, this.amb).gain.setTargetAtTime(gain, this.ctx.currentTime, 0.23);
+        this.placeGains.set(id, gain);
+      } else {
+        sm.releasePlaceLoop(id);
+        this.placeGains.delete(id);
+      }
+    }
+  }
+
   /**
    * Per-frame ambience: wind, water, birds by day, crickets by night, the smith's hammer
    * near the forge, Cookie's music box near the castle, and the music for the place or fight.
    */
   tick(o: { day: number; forest: number; water: number; forge: number; box: number; boxRate: number; indoor: boolean; theme: ThemeId; intensity: number; scene?: Omit<Scene, "combat">; /** WEATHER-01: what the sky is doing, each 0..1; when given, lightning (Game) calls thunder() itself */ sky?: { rain: number; wind: number } }) {
     this.scene = o.scene ? { ...o.scene, combat: o.intensity } : null;
+    if (this.placeOverride && (!this.scene || !inPlaceWorld(this.scene) ||
+      this.placeOverride.zone !== this.scene.zone || this.placeOverride.region !== this.scene.region)) {
+      this.placeOverride = null;
+    }
     const c = this.ctx;
     if (!c) return;
     const t = c.currentTime;
+    this.mixPlace();
     // wind comes in gusts; leaves answer it in the forest
     this.gust = 0.55 + 0.3 * Math.sin(t * 0.21) + 0.15 * Math.sin(t * 0.53 + 1.3);
     const grave = o.theme === "waste" || o.theme === "citadel" || o.theme === "grave_king";

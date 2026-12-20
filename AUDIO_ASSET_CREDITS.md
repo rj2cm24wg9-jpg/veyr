@@ -144,6 +144,18 @@ Sources are the Session B Drive originals; individual paths, licence checks, and
 | `audio/sfx/life_craft_forge_1` | `3590.mp3` | Joseph Sardin | [CC0 1.0](https://bigsoundbank.com/sound-3590-anvil-2.html) |
 | `audio/sfx/life_gather_skin_1` | `handleSmallLeather2.ogg` | Kenney | [CC0 1.0](https://opengameart.org/sites/default/files/RPGsounds_Kenney.zip) |
 
+## Places and settlement ambience
+
+These CC0 1.0 recordings were taken from Drive folder 13 and edited into gain-matched mono loops. Each cue has an Opus and an AAC delivery. Source paths, checksums and measurements are in [places ambience notes](Docs/audio/PLACES_AMBIENCE_NOTES.md) and the [lock](tools/audio02/places-ambience.lock.json).
+
+| Cue | Publisher recording | Creator and source | Licence |
+| --- | --- | --- | --- |
+| `place_village` | Strong Wind Village | [Joseph Sardin / BigSoundBank](https://bigsoundbank.com/sound-0625-strong-wind-village.html) | CC0 1.0 |
+| `place_hearth` | Fire Foley | [Joseph Sardin / BigSoundBank](https://bigsoundbank.com/sound-3322-fire-foley.html) | CC0 1.0 |
+| `place_livestock` | Herd 300 Sheep 2 | [Joseph Sardin / BigSoundBank](https://bigsoundbank.com/sound-2972-herd-300-sheep-2.html) | CC0 1.0 |
+| `place_water` | `ambient/river.wav` | [SpritePilot Sound Effects Pack](https://spritepilot.com/free-game-assets/sound-effects) | CC0 1.0 |
+| `place_gate_wind` | `ambient/wind.wav` | [SpritePilot Sound Effects Pack](https://spritepilot.com/free-game-assets/sound-effects) | CC0 1.0 |
+
 ## Sources considered and not used in this batch
 
 | Source | Why not |

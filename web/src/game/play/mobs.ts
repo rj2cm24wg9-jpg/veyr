@@ -28,6 +28,7 @@ import { HABITATS, PROFILES, WILD_LIMITS, cadence, isWild, type Species } from "
 import { bolt, danger, fight, isCalm, makeBrain, readWildSnap, settle, sightIn, think, wildSnap, type Brain, type Senses, type Threat } from "../systems/wildlife/brain";
 import { place, respawnDelay, unseen, type Ground } from "../systems/wildlife/habitat";
 import { HARVEST } from "../systems/wildlife/species";
+import { meetsGaze, MIREGLARE } from "./mireglare";
 
 /**
  * Enemies. Every attack has a tell (a pose, a ground shape and a sound), an active window,
@@ -350,6 +351,16 @@ export const MOBS: Record<MobKind, Cfg> = {
       A({ name: "absolution", range: 13, min: 3, tell: 1.0, active: 0.35, recover: 1.0, shape: 0, size: 3.6, dmg: 46, lunge: 0, knock: 2.2, tellPose: "cast", hitPose: "cast", ground: true, target: true, color: 0xd8f0ff, cooldown: 2.6 }),
     ],
   },
+};
+
+const MIRE_GAZE = A({
+  name: "mire-gaze", range: MIREGLARE.gaze.range, tell: MIREGLARE.gaze.tell, recover: MIREGLARE.gaze.recover,
+  shape: 0, size: MIREGLARE.gaze.range, color: MIREGLARE.gaze.color, dmg: MIREGLARE.gaze.damage,
+  knock: 0, cooldown: 2.1, tellPose: "cast", hitPose: "cast",
+});
+
+export const MIREGLARE_MOB: Cfg = {
+  ...MOBS.drowned, hp: MIREGLARE.hp, attacks: [...MOBS.drowned.attacks, MIRE_GAZE],
 };
 
 /** A procedural body with no skeleton (the mouse, the rabbit), wrapped as a rig. */
@@ -998,9 +1009,9 @@ export class Mob {
     return this.heard ? this.env.audio : SILENT;
   }
 
-  constructor(public kind: MobKind, public homeX: number, public homeZ: number, public zone: ZoneId, private env: Env, public respawns = true) {
+  constructor(public kind: MobKind, public homeX: number, public homeZ: number, public zone: ZoneId, private env: Env, public respawns = true, cfg = MOBS[kind]) {
     PACK.add(this);
-    this.cfg = MOBS[kind];
+    this.cfg = cfg;
     this.ai = profileOf(kind);
     this.poise = poiseFor(kind);
     const made = makeRig(kind, this.id);
@@ -1025,7 +1036,7 @@ export class Mob {
     env.parent(zone).add(this.rig.group);
     this.y = env.groundAt(this.x, this.z);
     this.rig.group.position.set(this.x, this.y, this.z);
-    const worn = MODELS[kind];
+    const worn = cfg === MIREGLARE_MOB ? undefined : MODELS[kind];
     if (worn) {
       const url = tierModelUrl(worn.urls[this.id % worn.urls.length]);
       if (worn.gob) {
@@ -1888,6 +1899,10 @@ export class Mob {
           this.aimX = p.x;
           this.aimZ = p.z;
           this.decal = env.decals.get();
+          if (atk === MIRE_GAZE) {
+            env.floater("Turn away", this.x, this.y + cfg.height + 0.6, this.z, "info");
+            this.sfx.bell(0.35, 196);
+          }
           if (cfg.family === "hound" || (this.kind === "croc" && atk.name === "bite")) this.sfx.growl();
           if (this.kind === "horse" && atk.name === "charge") this.sfx.charge();
           if ((this.kind === "boar" && atk.name === "charge") || (this.kind === "kennelmaster" && atk.name === "slam")) this.sfx.charge();
@@ -1961,6 +1976,12 @@ export class Mob {
           env.decals.release(this.decal);
           this.decal = null;
           this.sfx.swing(atk.dmg > 14);
+          if (atk === MIRE_GAZE) {
+            this.hitDone = true;
+            if (sameZone && meetsGaze(p.yaw, this.x - p.x, this.z - p.z)) {
+              env.hurt(p, atk.dmg, this.x, this.z, { knock: 0, unblockable: true, src: this.key });
+            }
+          }
         }
         break;
       }

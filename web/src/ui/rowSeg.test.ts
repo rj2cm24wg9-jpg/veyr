@@ -156,3 +156,13 @@ test("hunger state resolved once in Play and Bag", () => {
   assert.equal(src.split("const hungerState = hud.hungerState;").length - 1, 2, "hungerState not resolved once per component");
   assert.equal(src.split("hud.hungerState").length - 1, 2, "hud.hungerState still walked outside the consts");
 });
+
+// Play derived showControls from hud.mode === "play" but the tip,
+// toast and hint gates each re-derived the same check.
+test("play gates reuse showControls", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.equal(src.split('hud.mode === "play"').length - 1, 1, "play mode re-derived outside showControls");
+  for (const gate of ["{tip && showControls && (", "{toast && showControls && (", "{hint && showControls && ("]) {
+    assert.ok(src.includes(gate), `${gate} does not reuse showControls`);
+  }
+});

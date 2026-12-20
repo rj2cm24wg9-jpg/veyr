@@ -800,7 +800,7 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
         </div>
         {!hud.boss && <Minimap hud={hud} onOpen={() => api.map()} />}
       </div>
-      {tip && hud.mode === "play" && (
+      {tip && showControls && (
         <div className="vm-tip" key={tip.at} role="status">
           <b>Hint</b>
           {tip.text}
@@ -818,12 +818,12 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
           <small>{title.b}</small>
         </div>
       )}
-      {toast && hud.mode === "play" && (
+      {toast && showControls && (
         <div className={building ? "vm-toast vm-build-toast" : "vm-toast"} key={hud.toastId} role="status">
           {toast}
         </div>
       )}
-      {hint && hud.mode === "play" && (
+      {hint && showControls && (
         <div className="vm-hint-overlay" role="dialog" aria-label="How to play" onPointerDown={closeHint}>
           <div className="vm-hint-left">
             <b>Move</b>

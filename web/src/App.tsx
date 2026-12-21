@@ -124,6 +124,7 @@ function Screens({ api, hud }: { api: GameApi; hud: Hud }) {
   const isCreate = mode === "create";
   const isTitle = mode === "title";
   const isSelect = mode === "select";
+  const isMenu = isTitle || isSelect;
   // a ?join=CODE link opens straight into online play
   const [screen, setScreen] = useState<"main" | "solo" | "settings" | "online">(() => (hasJoinLink() ? "online" : "main"));
   const onMain = screen === "main";
@@ -140,7 +141,7 @@ function Screens({ api, hud }: { api: GameApi; hud: Hud }) {
       if (isCreate) {
         api.toTitle();
         setScreen(creating);
-      } else if ((isTitle || isSelect) && !onMain) {
+      } else if (isMenu && !onMain) {
         if (isSelect) api.toTitle();
         setScreen("main");
       }
@@ -184,7 +185,7 @@ function Screens({ api, hud }: { api: GameApi; hud: Hud }) {
     return () => window.removeEventListener("popstate", onPop);
   }, [mode, creating, api]);
   if (mode === "loading") return null;
-  if (isTitle || isSelect) {
+  if (isMenu) {
     if (onMain)
       return <Main focus={cameFrom.current} toOnline={() => setScreen("online")} toSingle={() => setScreen("solo")} toSettings={() => setScreen("settings")} />;
     return (

@@ -376,3 +376,13 @@ test("screens resolve main-screen flag once", () => {
   assert.equal(screens.split('screen === "main"').length - 1, 1, 'screen === "main" still compared outside the flag');
   assert.equal(screens.split('screen !== "main"').length - 1, 0, 'screen !== "main" still compared outside the flag');
 });
+
+// Screens re-derived isTitle || isSelect in the Escape handler and
+// the menu render gate.
+test("screens resolve menu flag once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("const isMenu = isTitle || isSelect;"), "menu flag not resolved once");
+  assert.equal(src.split("isTitle || isSelect").length - 1, 1, "menu flag still re-derived outside its const");
+  assert.ok(src.includes("} else if (isMenu && !onMain) {"), "Escape handler does not read the menu flag");
+  assert.ok(src.includes("if (isMenu) {"), "menu gate does not read the menu flag");
+});

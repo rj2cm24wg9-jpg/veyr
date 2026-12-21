@@ -68,7 +68,7 @@ test("bag resolves hud.items once", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.equal([...src.matchAll(/\bhud\.items\b/g)].length, 1, "hud.items must be read once");
   assert.ok(src.includes("const all = hud.items;"), "all const missing");
-  assert.ok(src.includes('if (i.id === "arm_cloth") continue;'), "visible list must derive from all");
+  assert.ok(src.includes('if (id === "arm_cloth") continue;'), "visible list must derive from all");
 });
 
 // The bag read hud.hunger twice per render (stats Food line, foot
@@ -286,4 +286,14 @@ test("bag grid counts are resolved once", () => {
   assert.ok(bag.includes("const shownCount = shown.length;"), "shown count not resolved once");
   assert.equal(bag.split("items.length").length - 1, 1, "items.length still walked outside its const");
   assert.equal(bag.split("shown.length").length - 1, 1, "shown.length still walked outside its const");
+});
+
+// The bag's one gather pass walked i.equipped/i.slot/i.set/i.id/
+// i.kind/i.uid inline per item; destructure the fields once.
+test("bag gather pass resolves item fields once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("const { equipped, slot, set, id, kind, uid } = i;"), "item fields not destructured once");
+  for (const walk of ["i.equipped", "i.slot", "i.set", "i.id", "i.kind", "i.uid"]) {
+    assert.equal([...src.matchAll(new RegExp(`\\b${walk.replace(".", "\\.")}\\b`, "g"))].length, 0, `${walk} still walked in the gather pass`);
+  }
 });

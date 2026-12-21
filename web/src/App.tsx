@@ -1007,16 +1007,17 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
   const setCounts = new Map<string, number>();
   let selected: (typeof all)[number] | null = null;
   for (const i of all) {
-    if (i.equipped) {
-      if (!wornBySlot.has(i.slot)) wornBySlot.set(i.slot, i);
-      if (i.set) setCounts.set(i.set, (setCounts.get(i.set) ?? 0) + 1);
+    const { equipped, slot, set, id, kind, uid } = i;
+    if (equipped) {
+      if (!wornBySlot.has(slot)) wornBySlot.set(slot, i);
+      if (set) setCounts.set(set, (setCounts.get(set) ?? 0) + 1);
     }
-    if (i.id === "arm_cloth") continue;
+    if (id === "arm_cloth") continue;
     items.push(i);
-    if (inBagCategory(cat, i.kind, i.id)) shown.push(i);
-    const c = bagCategory(i.kind, i.id);
+    if (inBagCategory(cat, kind, id)) shown.push(i);
+    const c = bagCategory(kind, id);
     catCounts.set(c, (catCounts.get(c) ?? 0) + 1);
-    if (!selected && i.uid === sel) selected = i;
+    if (!selected && uid === sel) selected = i;
   }
   const itemCount = items.length;
   const shownCount = shown.length;

@@ -64,3 +64,12 @@ test("play resolves party layout class once", () => {
   assert.ok(src.includes('className={`vm-top${partyClass}${building ? " is-building" : ""}`}'), "top bar does not read partyClass");
   assert.equal(src.split('" has-party"').length - 1, 1, "party suffix still derived twice");
 });
+
+test("quest tracker resolves toggle verb once", () => {
+  // The toggle label derived Hide/Show from open inline; one verb
+  // const feeds the label so it cannot disagree with aria-expanded.
+  const src = readFileSync(new URL("./HudParts.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes('const verb = open ? "Hide" : "Show";'), "toggle verb not resolved once");
+  assert.ok(src.includes('aria-label={`${title}. ${verb} the quest details`}'), "toggle label does not read verb");
+  assert.ok(!src.includes('${open ? "Hide" : "Show"}'), "toggle verb still derived inline");
+});

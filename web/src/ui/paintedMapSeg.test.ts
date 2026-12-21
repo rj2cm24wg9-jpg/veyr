@@ -70,7 +70,7 @@ test("land, ally and leader rows resolve their fields once", () => {
   // walked p.id/p.ax/p.ay/p.x/p.y inline.
   assert.ok(src.includes("const landRows = lands.map(({ id, here, visited, name: landName }) => ({"), "land fields not destructured once");
   assert.ok(src.includes("alliesElsewhere.map(({ name: allyName, land }) =>"), "ally fields not destructured once");
-  assert.ok(src.includes("leaders.map(({ id, ax, ay, x, y }) =>"), "leader fields not destructured once");
+  assert.ok(src.includes("const leaderRows = leaders.map(({ id, ax, ay, x, y }) =>"), "leader fields not destructured once");
   const rows = src.slice(src.indexOf("vm-chart-leaders"));
   for (const walk of ["l.id", "l.here", "l.visited", "l.name", "a.name", "a.land", "p.id", "p.ax", "p.ay", "p.x", "p.y"]) {
     assert.equal(rows.split(walk).length - 1, 0, `${walk} still walked in rows`);
@@ -202,4 +202,12 @@ test("chart resolves land rows once", () => {
   assert.ok(src.includes("const landRows = lands.map(({ id, here, visited, name: landName }) => ({"), "land rows not resolved once");
   assert.ok(src.includes("{landRows.map(({ id, landClass, current, label }) => ("), "land row does not read landRows");
   assert.equal(src.split("aria-current={here ?").length - 1, 0, "land current still built in JSX");
+});
+
+test("chart resolves leader lines once", () => {
+  // Leader lines mapped ax/ay/x/y to line attrs inline in JSX beside
+  // resolved leaders; resolve leaderRows once.
+  assert.ok(src.includes("const leaderRows = leaders.map(({ id, ax, ay, x, y }) => ({ id, x1: ax, y1: ay, x2: x, y2: y }));"), "leader lines not resolved once");
+  assert.ok(src.includes("{leaderRows.map(({ id, x1, y1, x2, y2 }) => <line key={id} x1={x1} y1={y1} x2={x2} y2={y2} />)}"), "leader line does not read leaderRows");
+  assert.equal(src.split("x1={ax}").length - 1, 0, "leader attrs still built in JSX");
 });

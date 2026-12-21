@@ -111,6 +111,7 @@ export function PaintedMap({ chart }: { chart: Chart }) {
   const exploredNote = `${explored}% explored`;
   const allyNotes = alliesElsewhere.map(({ name: allyName, land }) => ({ allyName, note: `in ${land}` }));
   const goalElseNote = goalElsewhere ? `in ${goalElsewhere}` : undefined;
+  const leaderRows = leaders.map(({ id, ax, ay, x, y }) => ({ id, x1: ax, y1: ay, x2: x, y2: y }));
   const landRows = lands.map(({ id, here, visited, name: landName }) => ({
     id,
     landClass: [here && "here", !visited && "unseen"].filter(Boolean).join(" "),
@@ -126,7 +127,7 @@ export function PaintedMap({ chart }: { chart: Chart }) {
       <div className="vm-chart-field" ref={field}>
         <canvas ref={canvas} className="vm-chart-cv" role="img" aria-label={mapLabel} />
         <svg className="vm-chart-leaders" aria-hidden="true">
-          {leaders.map(({ id, ax, ay, x, y }) => <line key={id} x1={ax} y1={ay} x2={x} y2={y} />)}
+          {leaderRows.map(({ id, x1, y1, x2, y2 }) => <line key={id} x1={x1} y1={y1} x2={x2} y2={y2} />)}
         </svg>
         {pins.map(({ id, k, label, x, y }) => (
           <button key={id} type="button" className={pinClass(k)}

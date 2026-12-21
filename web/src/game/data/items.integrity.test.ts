@@ -5082,7 +5082,8 @@ describe("recipe level vs output-tier gap census", () => {
     assert.deepEqual(all.filter((r) => gap(r) === 14).map((r) => r.id), ["recipe_last_rites"]);
     const neg = all.filter((r) => gap(r) < 0);
     assert.equal(neg.length, 23);
-    assert.equal(neg.filter((r) => BASE_RECIPES.includes(r)).length, 17);
+    const baseIds = new Set(BASE_RECIPES.map((r) => r.id));
+    assert.equal(neg.filter((r) => baseIds.has(r.id)).length, 17);
     const bands: Record<number, [number, number, number]> = {};
     for (const r of all) {
       const t = PLAY_ITEMS[r.out].tier;
@@ -5140,5 +5141,87 @@ describe("passive word-count by rarity", () => {
       pass.filter((d) => wc(d) === 3).map((d) => d.id).sort(),
       ["wpn_ash_staff", "wpn_fangbreaker"],
     );
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 93. Most-consumed recipe inputs census
+// ---------------------------------------------------------------------------
+
+describe("most-consumed recipe inputs census", () => {
+  it("leather feeds the crafting economy; most inputs are shared", () => {
+    // §79 censuses inputs per recipe, §90 their value. By volume:
+    // 47 distinct inputs, 653 units across 136 recipes, leather
+    // alone in 51 recipes (71 units) — every armour set wants it.
+    // Town consumes 368 units to homestead's 285, yet only 18
+    // inputs are town-only and 9 base-only; the other 20 feed both
+    // worlds. Sixteen inputs are spent exactly once, six of them
+    // weapons consumed by their own upgrade (§51).
+    const all = [...RECIPES, ...BASE_RECIPES];
+    const units = new Map<string, number>();
+    const using = new Map<string, number>();
+    for (const r of all) {
+      for (const i of r.inputs) {
+        units.set(i.id, (units.get(i.id) ?? 0) + i.n);
+        using.set(i.id, (using.get(i.id) ?? 0) + 1);
+      }
+    }
+    assert.equal(units.size, 47);
+    assert.equal([...units.values()].reduce((a, b) => a + b, 0), 653);
+    assert.deepEqual(
+      [...units.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4),
+      [["mat_leather", 71], ["mat_wood", 59], ["mat_iron", 55], ["mat_steel", 52]],
+    );
+    assert.equal(using.get("mat_leather"), 51);
+    const worldUnits = (rs: readonly (typeof all)[number][]) =>
+      rs.reduce((a, r) => a + r.inputs.reduce((b, i) => b + i.n, 0), 0);
+    assert.equal(worldUnits(RECIPES), 368);
+    assert.equal(worldUnits(BASE_RECIPES), 285);
+    const inputsOf = (rs: readonly (typeof all)[number][]) => new Set(rs.flatMap((r) => r.inputs.map((i) => i.id)));
+    const town = inputsOf(RECIPES);
+    const base = inputsOf(BASE_RECIPES);
+    assert.equal([...town].filter((id) => !base.has(id)).length, 18);
+    assert.deepEqual(
+      [...base].filter((id) => !town.has(id)).sort(),
+      [
+        "cons_home_amethyst_tonic", "cons_home_salve", "gem_sapphire",
+        "mat_bronze_bar", "mat_gold_bar", "mat_plank", "mat_silver_bar",
+        "mat_stone", "mat_tin",
+      ],
+    );
+    assert.equal([...town].filter((id) => base.has(id)).length, 20);
+    const once = [...using.entries()].filter(([, n]) => n === 1).map(([id]) => id);
+    assert.equal(once.length, 16);
+    assert.equal(once.filter((id) => PLAY_ITEMS[id].kind === "weapon").length, 6);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 94. Item name length census
+// ---------------------------------------------------------------------------
+
+describe("item name length census", () => {
+  it("names run 4 to 24 characters, modal length 15", () => {
+    // §61 censuses name word counts, §70 punctuation. By character:
+    // five four-letter staples (Bone, Coal, Iron, Ruby, Wood), the
+    // Marrow of the Grave King longest at 24, and no name sits at
+    // 23 — the black knight pieces fill 20-22 beneath it.
+    const items = Object.values(PLAY_ITEMS);
+    const dist: Record<number, number> = {};
+    for (const d of items) dist[d.name.length] = (dist[d.name.length] ?? 0) + 1;
+    assert.deepEqual(dist, {
+      4: 5, 5: 5, 6: 5, 7: 3, 8: 8, 9: 8, 10: 21, 11: 20, 12: 11,
+      13: 8, 14: 16, 15: 22, 16: 16, 17: 10, 18: 13, 19: 4, 20: 6,
+      21: 1, 22: 1, 24: 1,
+    });
+    assert.deepEqual(
+      items.filter((d) => d.name.length === 4).map((d) => d.name).sort(),
+      ["Bone", "Coal", "Iron", "Ruby", "Wood"],
+    );
+    assert.deepEqual(
+      items.filter((d) => d.name.length >= 21).map((d) => d.name).sort(),
+      ["Black Knight Gauntlets", "Black Knight Sabatons", "Marrow of the Grave King"],
+    );
+    assert.equal(Math.max(...Object.values(dist)), 22);
   });
 });

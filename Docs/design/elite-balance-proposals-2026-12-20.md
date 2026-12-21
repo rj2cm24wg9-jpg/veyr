@@ -1270,3 +1270,105 @@ DB or migration change. Ignores hunger regen scaling, Fleet/
 Hound/Balanced/Heavy modifiers beyond the stacking note, and
 parry (free). Party play does not share stamina; each fighter
 paces their own pool.
+
+## Slice 22 — Poise / stagger thresholds vs weapon poise
+
+Three separate poise systems ship, and they do not agree.
+(1) Ordinary mobs: only 7 kinds have a bar (`POISE` in
+`systems/combat/poise.ts`, bar 600, hits-to-break by class):
+wolf/goblin 1 light / 1 heavy, bandit/drowned 2/1,
+black_guard 3/2, keep_knight/undead_knight 5/3. A blow
+takes bar/hits, mace/greatsword x1.6; regen after 3s at
+50%/s (full reset ~5s disengaged); break = 0.7s stagger,
+bar refills. (2) Every other mob kind — including all
+shipped elites (Warlord, Kennelmaster, standard bearer,
+grave confessor) — has no bar and keeps the old rule: any
+heavy outside hyper-armour (tell/active for `hyper:"attack"`,
+active for `hyper:"active"`) staggers 0.7s. (3) Bosses:
+only Bram (320, light 6 / heavy 42) and Grave King (520,
+5/46) have `BOSS_POISE`; +25% bar per phase, regen
+14-16/s after 3s, 8s immunity after a break, stagger
+1.5s/1.25s. Moveset poise numbers (dagger 1-2, sword 1-2,
+axe 3-6, greatsword 5-6, bow 2/5, charged 11-12) are
+defined per swing but neither mob nor boss poise reads
+them: both read only light-vs-heavy class (+ family x1.6
+for mobs, nothing for bosses).
+
+Hits to break, from full:
+| Foe | Sword light | Sword heavy | Mace/GS light | Mace/GS heavy |
+|-----|------------:|------------:|--------------:|--------------:|
+| Wolf/goblin | 1 | 1 | 1 | 1 |
+| Bandit/drowned | 2 | 1 | 2 | 1 |
+| Black guard | 3 | 2 | 2 | 2 |
+| Keep/undead knight | 5 | 3 | 4 | 2 |
+| Any elite (no bar) | never | 1 | never | 1 |
+| Bram p1/p2/p3 | 54/67/80 | 8/10/12 | same | same |
+| Grave King p1/p2/p3 | 104/130/156 | 12/15/17 | same | same |
+
+Findings:
+- The ladder is inverted at the top: a keep knight needs
+  3 heavies to stagger, a 1,100 HP grave confessor needs
+  1. Elites are the easiest foes in the game to interrupt
+  precisely because they were never given a bar. With
+  slice 18 elite TTK 8-14s and heavy cadence ~1s, a
+  heavy-only player can keep an elite staggered for most
+  of the fight outside its tell/active windows.
+- Mace bypasses the whole system: `onMobHit` staggers any
+  mob 1.4s on any mace heavy (Smacko 1.1s), after and
+  regardless of poise/hyper-armour. That is double the
+  normal stagger, on the family already granted x1.6
+  poise, and it makes the table above moot for mace
+  users — including vs elites. Greatsword, the other
+  x1.6 family, gets no such bypass, so the two guard-
+  breaker families are not priced alike (slice 18 DPS
+  already favours mace 1.93 over greatsword 1.53 factor).
+- Family x1.6 rarely crosses a threshold: it saves one
+  light on black guard/knights and one heavy on knights,
+  nothing elsewhere. Quoting "+60% poise" overstates a
+  benefit that is 0-1 hits; the moveset poise column
+  (greatsword light 5-6 vs sword 1-2, a 3-5x gap) would
+  differentiate families far more if anything read it.
+- Boss poise is heavy-only in practice: 54-156 lights vs
+  8-17 heavies, and light poise rate (~10-12/s at chain
+  cadence) is below regen (14-16/s) once a 3s gap opens,
+  so light chains contribute chip, never a break. That
+  is a defensible design (heavies break bosses), but it
+  should be stated: a dagger/bow player (slice 20) has
+  effectively no boss-stagger route except parry, and
+  family identity vanishes — mace heavy = dagger heavy
+  = 42/46 poise. Crit/backstab counting as heavy
+  (CB-14) is the one bridge.
+- Regen asymmetry: mob bars reset fully in ~5s, boss
+  bars refill 320 in ~26s of no contact (3s + 320/14).
+  Party play shares one boss bar with 8s immunity, so
+  four fighters break Bram in ~2 heavies each but cannot
+  chain it — correctly anti-stunlock, unlike elites.
+
+Proposals (owner's call; no shipped retune without approval):
+- Give shipped/proposed elites bars above knights:
+  light 6-8 / heavy 3-4 (Warlord/Kennelmaster 6/3,
+  bearer/confessor 8/4; proposed Cairnclasp 8/4 per
+  slice 1 scale), hyper-armour unchanged. No elite
+  should stagger easier than a keep knight.
+- Route the mace-heavy stagger through poise (e.g. mace
+  heavy = 2 heavy-class poise blows, stagger 1.0s on
+  break) or cap it with an 8s per-foe immunity like
+  bosses; keep Smacko as a stated unique exception.
+- Either wire moveset poise into boss/mob damage
+  (scale: sword light 1 = current light class) or
+  delete/annotate the column so future drafts stop
+  quoting numbers nothing reads. If wired, boss light
+  values must rise ~3x or lights stay chip by design.
+- State bands for future drafts: ordinary 1-5 lights,
+  elite 6-8, boss 8-17 heavies by phase, stagger
+  0.7s mob / 1.0s elite / 1.25-1.5s boss, immunity
+  8s boss / 4s elite, regen delay 3s everywhere.
+
+Flags: proposal only — no shipped poise, elite, boss,
+seed, DB or migration change. Assumes poise/reacts flags
+on (accepted 17 Dec); flag-off reverts mobs to
+heavy-staggers-all, which widens the elite gap further.
+Parry stagger (one per 8s, MP-32) and unique procs
+(Lullaby/Rootbound holds) are separate routes, not priced
+here. Next: 23. crit/element modifier value check;
+24. dodge i-frames vs tell lengths.

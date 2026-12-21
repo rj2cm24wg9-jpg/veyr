@@ -319,3 +319,16 @@ test("death screen resolves waking once", () => {
   assert.ok(src.includes("const waking = d.waking;"), "waking not resolved once in DeathScreen");
   assert.equal(src.split("d.waking").length - 1, 1, "d.waking still walked outside the const");
 });
+
+// Mark rows destructured their fields but still walked m.id for the
+// key and compared rank > 0 four times (class, rank label, boon/how,
+// next hint); id destructured, one marked const per row.
+test("mark rows resolve id and marked once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const start = src.indexOf("{marks.map");
+  const rows = src.slice(start, src.indexOf("{onPlaces &&", start));
+  assert.ok(rows.includes("const { id, name, rank, boon, how, have, need, next } = m;"), "mark fields not resolved once");
+  assert.equal(rows.split("m.id").length - 1, 0, "m.id still walked in mark rows");
+  assert.ok(rows.includes("const marked = rank > 0;"), "marked not resolved once");
+  assert.equal(rows.split("rank > 0").length - 1, 1, "rank > 0 still compared outside the const");
+});

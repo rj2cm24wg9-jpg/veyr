@@ -176,8 +176,8 @@ test("mark rows resolve their fields once", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   const journal = src.slice(src.indexOf("function Journal"), src.indexOf("function Talk"));
   const marks = journal.slice(journal.indexOf("{marks.map"), journal.indexOf('{onPlaces &&'));
-  assert.ok(marks.includes("const { name, rank, boon, how, have, need, next } = m;"), "mark fields not resolved once");
-  for (const field of ["m.rank", "m.have", "m.need", "m.how", "m.name", "m.boon", "m.next"]) {
+  assert.ok(marks.includes("const { id, name, rank, boon, how, have, need, next } = m;"), "mark fields not resolved once");
+  for (const field of ["m.id", "m.rank", "m.have", "m.need", "m.how", "m.name", "m.boon", "m.next"]) {
     assert.equal(marks.split(field).length - 1, 0, `${field} still walked in mark rows`);
   }
 });

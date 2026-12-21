@@ -264,3 +264,10 @@ test("generic resolves gilt trim once", () => {
   assert.ok(icons.includes('const trim = gilt ? "#d7a441"'), "trim does not read gilt");
   assert.ok(!icons.includes('const trim = rarity ==='), "trim still branched inline");
 });
+
+// Generic trinket-armour branched slot/kind inline beside resolved gilt; resolve once.
+test("generic resolves trinket armour once", () => {
+  assert.ok(icons.includes('const trinketArmour = slot === "trinket" && kind === "armour";'), "trinketArmour const missing");
+  assert.ok(icons.includes("if (trinketArmour) {"), "branch does not read trinketArmour");
+  assert.ok(!icons.includes('if (slot === "trinket"'), "trinket armour still branched inline");
+});

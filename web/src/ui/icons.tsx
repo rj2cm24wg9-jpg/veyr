@@ -445,7 +445,8 @@ function generic(id: string) {
       </g>
     );
   const gem = GEM_TINT.find(([k]) => id.includes(k))?.[1];
-  if (slot === "trinket" && kind === "armour") {
+  const trinketArmour = slot === "trinket" && kind === "armour";
+  if (trinketArmour) {
     const ring = id.includes("ring");
     const gemPath = ring ? "M24 10 L30 17 L24 22 L18 17 Z" : "M24 20 L32 29 L24 40 L16 29 Z";
     const shinePath = ring ? "M21 15 L24 12" : "M20 27 L24 23";

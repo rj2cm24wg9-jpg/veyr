@@ -40,9 +40,10 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
         <div className="vm-build-picker" role="group" aria-label="Building pieces">
           {kinds.filter((kind) => knownSet.has(kind) || kind === selected).map((kind) => {
             const Glyph = BUILD_GLYPHS[kind] ?? Hammer;
-            const def = BUILD[kind];
-            return <button key={kind} aria-label={pieceLabel(def.name, def.cost, (id) => PLAY_ITEMS[id]?.name)} aria-pressed={kind === selected && !removing}
-              onClick={() => api.build("select", kind)}><Glyph size={17} /><span>{def.name}</span></button>;
+            const { name: pieceName, cost: pieceCost } = BUILD[kind];
+            const on = kind === selected && !removing;
+            return <button key={kind} aria-label={pieceLabel(pieceName, pieceCost, (id) => PLAY_ITEMS[id]?.name)} aria-pressed={on}
+              onClick={() => api.build("select", kind)}><Glyph size={17} /><span>{pieceName}</span></button>;
           })}
         </div>
         <div className="vm-settlement" role="img" aria-label={settlementLabel(settlement.name, next?.name ?? null, next?.needs ?? [])} data-tier={settlement.tier}>

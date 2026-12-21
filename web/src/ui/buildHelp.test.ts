@@ -63,11 +63,17 @@ test("placement status is announced as it changes", () => {
 
 // Each picker button resolved BUILD[kind] three times per render
 // (label name, label cost, visible name); one def const per piece.
+// The rows then walked def.name twice and recomputed the pressed
+// state inline; fields destructured once, one on const per row.
 test("build picker resolves each piece definition once", () => {
   const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
   assert.equal(src.split("BUILD[kind]").length - 1, 1, "picker resolves BUILD[kind] more than once");
-  assert.ok(src.includes("pieceLabel(def.name, def.cost,"), "piece label does not read the shared def");
-  assert.ok(src.includes("<span>{def.name}</span>"), "visible piece name does not read the shared def");
+  assert.ok(src.includes("const { name: pieceName, cost: pieceCost } = BUILD[kind];"), "piece fields not resolved once");
+  assert.ok(src.includes("pieceLabel(pieceName, pieceCost,"), "piece label does not read the shared fields");
+  assert.ok(src.includes("<span>{pieceName}</span>"), "visible piece name does not read the shared fields");
+  assert.equal(src.split("def.name").length - 1, 0, "picker still walks def.name");
+  assert.ok(src.includes("const on = kind === selected && !removing;"), "pressed state not resolved once");
+  assert.ok(src.includes("aria-pressed={on}"), "pressed state does not read the shared const");
 });
 
 // The settlement block walked home.settlement seven times per

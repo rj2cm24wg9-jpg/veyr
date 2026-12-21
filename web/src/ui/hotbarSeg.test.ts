@@ -34,5 +34,18 @@ test("hotbar uses hotbarKey directly and resolves the selected slot once", () =>
 // early on an empty slot — a dead tab stop that promised selection.
 test("empty hotbar slots are disabled, filled slots are not", () => {
   const src = readFileSync(new URL("./Hotbar.tsx", import.meta.url), "utf8");
-  assert.ok(src.includes("disabled={!s.id}"), "empty hotbar slot is still a focusable dead button");
+  assert.ok(src.includes("disabled={!id}"), "empty hotbar slot is still a focusable dead button");
+});
+
+// Slot rows walked s.id/s.name/s.count/s.selected/s.kind repeatedly
+// per render (class, label, title, icon, name, count); fields resolve
+// once per slot.
+test("hotbar slot fields resolve once per slot", () => {
+  const src = readFileSync(new URL("./Hotbar.tsx", import.meta.url), "utf8");
+  const rows = src.slice(src.indexOf("bar.slots.map"), src.indexOf("vm-hot-label"));
+  assert.ok(rows.includes("const { id, name, count, selected: slotSelected, equipped, kind } = s;"), "slot fields not resolved once");
+  for (const field of ["s.id", "s.name", "s.count", "s.selected", "s.equipped", "s.kind"]) {
+    assert.equal(rows.split(field).length - 1, 0, `${field} still walked in slot rows`);
+  }
+  assert.ok(rows.includes('const isConsumable = kind === "consumable";'), "consumable flag not resolved once");
 });

@@ -31,18 +31,20 @@ export function Hotbar({ api, hud }: { api: GameApi; hud: Hud }) {
     <div className="vm-hotbar" role="toolbar" aria-label="Hotbar">
       {bar.slots.map((s, i) => {
         const k = hotbarKey(i);
+        const { id, name, count, selected: slotSelected, equipped, kind } = s;
+        const isConsumable = kind === "consumable";
         return (
-        <button key={i} type="button" disabled={!s.id}
-          className={`vm-hot-slot${s.selected ? " is-selected" : ""}${s.equipped ? " is-equipped" : ""}${!s.id ? " is-empty" : ""}${s.kind === "consumable" ? " is-consumable" : ""}`}
-          aria-label={s.id ? `${s.name}${s.count > 1 ? ` ×${s.count}` : ""}${s.equipped ? ", equipped" : ""}${s.kind === "consumable" ? ", consumable" : ""} (slot ${k})${s.selected && s.kind === "consumable" ? " — press again to use" : ""}` : `Empty slot ${k}`}
-          aria-pressed={s.selected} title={s.id ? s.name : `Slot ${k}`}
+        <button key={i} type="button" disabled={!id}
+          className={`vm-hot-slot${slotSelected ? " is-selected" : ""}${equipped ? " is-equipped" : ""}${!id ? " is-empty" : ""}${isConsumable ? " is-consumable" : ""}`}
+          aria-label={id ? `${name}${count > 1 ? ` ×${count}` : ""}${equipped ? ", equipped" : ""}${isConsumable ? ", consumable" : ""} (slot ${k})${slotSelected && isConsumable ? " — press again to use" : ""}` : `Empty slot ${k}`}
+          aria-pressed={slotSelected} title={id ? name : `Slot ${k}`}
           onClick={() => api.hotbarSelect(i)}>
           <span className="vm-hot-key">{k}</span>
-          {s.id ? (
+          {id ? (
             <>
-              <span className="vm-hot-icon"><ItemIcon id={s.id} size={30} /></span>
-              <span className="vm-hot-name">{s.name}</span>
-              {s.count > 1 && <span className="vm-hot-count">×{s.count}</span>}
+              <span className="vm-hot-icon"><ItemIcon id={id} size={30} /></span>
+              <span className="vm-hot-name">{name}</span>
+              {count > 1 && <span className="vm-hot-count">×{count}</span>}
             </>
           ) : null}
         </button>

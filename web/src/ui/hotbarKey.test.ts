@@ -16,6 +16,6 @@ test("bag picker announces the same slot key the hotbar shows", () => {
 
 test("hotbar slots announce equipped and consumable state, not just class", () => {
   const bar = readFileSync(new URL("./Hotbar.tsx", import.meta.url), "utf8");
-  assert.ok(bar.includes('s.equipped ? ", equipped"'), "equipped hotbar slot does not announce it");
-  assert.ok(bar.includes('s.kind === "consumable" ? ", consumable"'), "consumable hotbar slot does not announce it");
+  assert.ok(bar.includes('equipped ? ", equipped"'), "equipped hotbar slot does not announce it");
+  assert.ok(bar.includes('isConsumable ? ", consumable"'), "consumable hotbar slot does not announce it");
 });

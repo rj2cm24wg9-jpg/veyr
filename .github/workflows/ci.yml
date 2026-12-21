@@ -120,16 +120,38 @@ jobs:
       - name: smoke (title, new character, a swing, save, reload)
         timeout-minutes: 40
         run: node scripts/smoke.mjs --url http://127.0.0.1:4173/ --out smoke-out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke-out-smoke
+          path: web/smoke-out
+          if-no-files-found: ignore
+
+  # Split from browser-smoke (measured run 50853164851: smoke 32.8m +
+  # endings 5.5m sequential = critical path; endings also skipped entirely
+  # whenever smoke failed). Same scripts, same assertions.
+  browser-endings:
+    name: "browser: endings and character sheet"
+    needs: [changes, web-core]
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/browser-setup
       - name: endings (finlay, graveking at two sizes)
         timeout-minutes: 30
         run: node scripts/endings.mjs --url http://127.0.0.1:4173/ --out smoke-out
       - name: character sheet UI
+        if: always()
         timeout-minutes: 20
         run: node scripts/ui-sheet.mjs --url http://127.0.0.1:4173/ --out smoke-out
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: smoke-out-smoke
+          name: smoke-out-endings
           path: web/smoke-out
           if-no-files-found: ignore
 
@@ -150,16 +172,37 @@ jobs:
       - name: music (HEADLESS)
         timeout-minutes: 20
         run: node scripts/music.mjs --url http://127.0.0.1:4173/ --out smoke-out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke-out-music
+          path: web/smoke-out
+          if-no-files-found: ignore
+
+  # Split from browser-music (measured run 50853164851: 9.7 + 9.4 + 2.7m
+  # sequential; fight/zone also skipped whenever music failed).
+  browser-music-fight:
+    name: "browser: music in a fight and region loading"
+    needs: [changes, web-core]
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/browser-setup
       - name: music in a fight (HEADLESS)
         timeout-minutes: 20
         run: node scripts/music-fight.mjs --url http://127.0.0.1:4173/ --out smoke-out
       - name: region loading screen (HEADLESS)
+        if: always()
         timeout-minutes: 15
         run: node scripts/zone-loading.mjs --url http://127.0.0.1:4173/ --out smoke-out
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: smoke-out-music
+          name: smoke-out-music-fight
           path: web/smoke-out
           if-no-files-found: ignore
 
@@ -235,7 +278,10 @@ jobs:
       - name: HUD layout (U-20 bounding boxes at four sizes)
         timeout-minutes: 15
         run: node scripts/ui-layout.mjs --url http://127.0.0.1:4173/ --out smoke-out
+      # if: always() — measured run 50853164851, the layout failures skipped
+      # this step entirely, losing the death-screen coverage for that run
       - name: death and respawn screen (U-16 at three sizes)
+        if: always()
         timeout-minutes: 15
         run: node scripts/death-screen.mjs --url http://127.0.0.1:4173/ --out smoke-out
       - uses: actions/upload-artifact@v4

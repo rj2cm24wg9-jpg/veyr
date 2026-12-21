@@ -120,3 +120,12 @@ Failures, classified from log lines:
   profile × tier × pass (18 jobs, 55-min step cap), settle 2→1 frame,
   per-sample timing logged. Longest leg is now a single high pass;
   re-measure on the next dispatch.
+
+Slice 3 (same measured run): smoke step alone 32.8 min, endings 5.5 min
+sequential after it; music 9.7 + music-fight 9.4 + zone-loading 2.7 min
+sequential; death-screen step skipped outright when HUD layout failed.
+Endings+character-sheet and music-fight+zone-loading are now their own
+parallel jobs, and the trailing script in each pair runs `if: always()`
+so a failure no longer silently drops the next script's coverage. Same
+scripts, same assertions, same per-script timeouts. Projection: critical
+path drops ~5.5 min (smoke leg) until the next dispatch measures it.

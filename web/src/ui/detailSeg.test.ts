@@ -84,7 +84,7 @@ test("bag resolves hunger and crowns once", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.equal([...src.matchAll(/\bhud\.hunger\b/g)].length, 1, "hud.hunger must be read once (Play bar only)");
   assert.ok(src.includes("const { hunger, crowns, level"), "hunger/crowns destructure missing");
-  assert.ok(src.includes("<span>Food {hunger}/{HUNGER_MAX}</span>"), "stats food line not from the destructure");
+  assert.ok(src.includes("`Food ${hunger}/${HUNGER_MAX}`"), "stats food line not from the destructure");
   assert.ok(src.includes("{countLabel(crowns, \"Crown\")}"), "stats crown count not from the destructure");
 });
 
@@ -94,9 +94,9 @@ test("bag resolves hunger and crowns once", () => {
 test("bag resolves stats fields once", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.ok(src.includes("const { hunger, crowns, level, xp, xpLo, xpHi, hp, maxHp, stam, maxStam, defence } = hud;"), "bag stats fields not destructured once");
-  assert.ok(src.includes("<span>Level {level} · {xpLabel(xp, xpLo, xpHi).title}</span>"), "level stat does not read the shared consts");
-  assert.ok(src.includes("<span>Health {hp}/{maxHp}</span>"), "health stat does not read the shared consts");
-  assert.ok(src.includes("<span>Stamina {Math.max(0, Math.min(maxStam, Math.ceil(stam)))}/{maxStam}</span>"), "stamina stat does not read the shared consts");
+  assert.ok(src.includes("`Level ${level} · ${xpLabel(xp, xpLo, xpHi).title}`"), "level stat does not read the shared consts");
+  assert.ok(src.includes("`Health ${hp}/${maxHp}`"), "health stat does not read the shared consts");
+  assert.ok(src.includes("`Stamina ${Math.max(0, Math.min(maxStam, Math.ceil(stam)))}/${maxStam}`"), "stamina stat does not read the shared consts");
   assert.equal(src.split("hud.hp").length - 1, 0, "hud.hp still walked outside destructures");
   assert.equal(src.split("hud.defence").length - 1, 0, "hud.defence still walked outside the destructure");
 });
@@ -572,4 +572,18 @@ test("bag resolves carry fraction once", () => {
   assert.ok(src.includes("{hasLoad && <span>Carry weight {loadFrac}</span>}"), "stats carry line does not read loadFrac");
   assert.ok(src.includes("<b>Carry weight</b> {loadFrac}{overloadedNote}"), "bag foot does not read loadFrac");
   assert.equal(src.split("Carry weight {load}/{LOAD_LIMIT}").length - 1, 0, "carry fraction still built in JSX");
+});
+
+// Bag stats built level/health/stamina/food/damage lines inline in JSX
+// beside the resolved destructure; resolve each line once.
+test("bag stats resolve lines once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("const levelStat = `Level ${level} · ${xpLabel(xp, xpLo, xpHi).title}`;"), "level stat not resolved once");
+  assert.ok(src.includes("const healthStat = `Health ${hp}/${maxHp}`;"), "health stat not resolved once");
+  assert.ok(src.includes("const staminaStat = `Stamina ${Math.max(0, Math.min(maxStam, Math.ceil(stam)))}/${maxStam}`;"), "stamina stat not resolved once");
+  assert.ok(src.includes("const foodStat = `Food ${hunger}/${HUNGER_MAX}`;"), "food stat not resolved once");
+  assert.ok(src.includes("const damageStat = `Damage ${main?.dmg ?? ITEMS.wpn_fists.damage} · Defence ${defence}`;"), "damage stat not resolved once");
+  assert.ok(src.includes("<span>{levelStat}</span>"), "level line does not read levelStat");
+  assert.ok(src.includes("<span>{damageStat}</span>"), "damage line does not read damageStat");
+  assert.equal(src.split("Level {level}").length - 1, 0, "level stat still built in JSX");
 });

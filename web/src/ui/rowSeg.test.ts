@@ -109,7 +109,7 @@ test("vital bar number clamps to the bar like the fill", () => {
     "bar number can read past its max beside a full fill",
   );
   assert.ok(
-    src.includes("<span>Stamina {Math.max(0, Math.min(maxStam, Math.ceil(stam)))}/{maxStam}</span>"),
+    src.includes("`Stamina ${Math.max(0, Math.min(maxStam, Math.ceil(stam)))}/${maxStam}`"),
     "bag stamina stat can read past its max",
   );
 });

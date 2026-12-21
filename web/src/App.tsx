@@ -1127,6 +1127,11 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
   const hungerClass = ["vm-hunger-stat", hungerState].filter(Boolean).join(" ");
   const { hunger, crowns, level, xp, xpLo, xpHi, hp, maxHp, stam, maxStam, defence } = hud;
   const hungerNote = `Hunger ${HUNGER_LABEL[hungerState]} · ${hunger}/${HUNGER_MAX}`;
+  const levelStat = `Level ${level} · ${xpLabel(xp, xpLo, xpHi).title}`;
+  const healthStat = `Health ${hp}/${maxHp}`;
+  const staminaStat = `Stamina ${Math.max(0, Math.min(maxStam, Math.ceil(stam)))}/${maxStam}`;
+  const foodStat = `Food ${hunger}/${HUNGER_MAX}`;
+  const damageStat = `Damage ${main?.dmg ?? ITEMS.wpn_fists.damage} · Defence ${defence}`;
   const waystoneNote = hud.waystoneNote;
   const crafts = hud.crafts;
   const craftsHidden = hud.craftsHidden;
@@ -1149,11 +1154,11 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
   };
   const stats = (
     <div className="vm-stats">
-      <span>Level {level} · {xpLabel(xp, xpLo, xpHi).title}</span>
-      <span>Health {hp}/{maxHp}</span>
-      <span>Stamina {Math.max(0, Math.min(maxStam, Math.ceil(stam)))}/{maxStam}</span>
-      <span>Food {hunger}/{HUNGER_MAX}</span>
-      <span>Damage {main?.dmg ?? ITEMS.wpn_fists.damage} · Defence {defence}</span>
+      <span>{levelStat}</span>
+      <span>{healthStat}</span>
+      <span>{staminaStat}</span>
+      <span>{foodStat}</span>
+      <span>{damageStat}</span>
       {hasLoad && <span>Carry weight {loadFrac}</span>}
       <span>{countLabel(crowns, "Crown")}</span>
       {sets.map(([k, { name, text }]) => (

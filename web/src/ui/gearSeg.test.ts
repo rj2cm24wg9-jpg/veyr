@@ -18,7 +18,7 @@ test("gear stats stamina matches the vital bar's whole number", () => {
   // producers, stamina is not), so the stats line showed e.g. 87.342…/100
   // while the stamina bar beside it ceils to a whole number.
   assert.ok(
-    app.includes("<span>Stamina {Math.max(0, Math.min(maxStam, Math.ceil(stam)))}/{maxStam}</span>"),
+    app.includes("`Stamina ${Math.max(0, Math.min(maxStam, Math.ceil(stam)))}/${maxStam}`"),
     "gear stats show raw float stamina",
   );
 });

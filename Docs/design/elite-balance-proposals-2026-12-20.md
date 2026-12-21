@@ -2459,3 +2459,103 @@ Flags: proposal only — no shipped modifier,
 price, seed, DB or migration change. Next:
 35. talent point economy vs level cap;
 36. marks (deed) reward curve vs effort.
+
+## Slice 35 — talent point economy vs level cap (21 Dec, lane B)
+
+Proposal only. Sources: data/talents.ts,
+data/progression.ts, data/disciplines.ts;
+slices 14, 20, 21, 23, 25, 34.
+
+Shape: 12 talents x 3 ranks = 36 ranks in
+four trees of 9. One point per level from 2,
+stopping at TALENT_LEVEL_CAP 25, so 24 points
+ever. No prerequisites, no capstone, every
+rank the same size as the first, and no respec
+anywhere in the client.
+
+- The choice is thinner than it looks. 24 of
+  36 ranks is 67% coverage: a finished book
+  maxes eight of twelve talents, or two whole
+  trees (18) plus two more talents. Builds do
+  not diverge, they omit — and the omission is
+  always the same tree. Might + Wayfarer (the
+  trees slices 21/23 found strongest: damage,
+  roll discount, kill-heal) plus Riposte/
+  Bulwark leaves exactly the Ember tree
+  unspent. The one real decision the economy
+  offers is "skip Ember", which slice 20/25
+  already made for the player: Ember sustained
+  DPS is 7-9% of an era sword with no level
+  scaling, so its 9 ranks buy +60% of almost
+  nothing. A 67% book over one dead tree is
+  effectively a 24-of-27 book — near-total.
+- The last five points are grind-only. One-time
+  XP (quests + shipped bosses, slice 14) is
+  ~22,300, just past level 20 (21,850). Levels
+  21-25 cost another 17,350 XP — at the slice
+  29 ghost/necromancer ceiling (~13.8k/hr,
+  perfect camp) over an hour, realistically
+  several — for five points and no new content
+  to spend them on. The talent road ends five
+  levels after the game does.
+- Then choice stops for 97% of the XP road.
+  Levels 26-100 are 1,222,130 of 1,261,330
+  total XP and grant no points, only the
+  linear +9 HP/+3 stam/+0.03 power of slice
+  25, decaying under 1%/level. Disciplines/
+  Techniques (level + Mark gated, focus-swapped)
+  are the intended post-25 choice layer, but
+  they are unlocks, not allocation: once open,
+  owned for good. Nothing a player decides
+  after level 25 is permanent or scarce.
+- No respec makes early points a trap. Points
+  arrive from level 2, before a player can
+  know Ember is weak, shields don't tier
+  (slice 19) or block is mispriced vs roll
+  (slice 21). Nine points into Ember at level
+  10 is 37% of the lifetime budget, unrecoverable
+  except by rerolling the character. cleanTalents
+  trims over-spend but nothing refunds.
+- Rank value is flat, so there is no depth
+  reward: rank 3 of Keen Edge (+5%) costs the
+  same point as rank 1 and as rank 1 of
+  anything else. Combined with no prerequisites,
+  optimal play is cherry-picking first ranks
+  across trees; "tree identity" is a shelf label
+  (disciplines.ts says as much), not a build.
+- Point value vs level value: Hardy maxed is
+  +36 HP = four levels of HP (13% of the level
+  20 bar); Fleet maxed +30 stamina = ten levels
+  of stamina. A point is worth roughly 1-4
+  levels of the stat it touches — generous,
+  which is why the 67% coverage feels total.
+
+Proposals (owner's call; no shipped retune
+without approval):
+- Do not raise TALENT_LEVEL_CAP until ranks
+  grow: add a fourth rank or a capstone per
+  tree first, target coverage <=55% of ranks,
+  so a book is an omission of substance.
+- Add a respec as a crown sink (slice 15's
+  gap): e.g. 25 crowns x level, at a shrine/
+  lectern, full refund. Server-checked book
+  (PROG-01) means it needs the realm to own
+  the refund — owner/migration call, not done.
+- Either bring the last points inside the
+  content (cap 20, 19 points, coverage 53%)
+  or state that 21-25 is prestige grind; the
+  current shape promises a choice the shipped
+  world cannot host.
+- Fix Ember's base (slice 20) before judging
+  its tree; if Ember stays a sidearm, cut its
+  tree to two talents and give Archer (closed
+  discipline) the third slot when it opens.
+- Drafting rule for future talents: quote a
+  point as levels-of-stat (1-4 band above);
+  no talent may be strictly worse than another
+  at equal ranks (slice 23's Killing Eye).
+
+Flags: proposal only — no shipped talent,
+cap, seed, DB or migration change. Next:
+36. marks (deed) reward curve vs effort;
+37. technique focus slots vs unlock count.

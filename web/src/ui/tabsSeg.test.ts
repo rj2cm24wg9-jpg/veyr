@@ -365,3 +365,14 @@ test("beast rows resolve unknown gate once", () => {
   assert.ok(beasts.includes("{unknown ? <span"), "beast name gate does not read unknown");
   assert.ok(beasts.includes("{!unknown && ("), "beast where gate does not read unknown");
 });
+
+// Mark rows re-derived rank cap and have/need progress per use.
+test("mark rows resolve maxed and progress once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const journal = src.slice(src.indexOf("function Journal"), src.indexOf("function Talk"));
+  const marks = journal.slice(journal.indexOf("{marks.map"), journal.indexOf("{onPlaces &&"));
+  assert.ok(marks.includes("const maxed = rank >= MAX_RANK;"), "mark maxed gate not resolved once");
+  assert.ok(marks.includes("const progress = `${have}/${need}`;"), "mark progress not resolved once");
+  assert.ok(marks.includes("{maxed ? ("), "mark cap gate does not read maxed");
+  assert.ok(marks.includes("{progress} ·"), "mark progress text does not read progress");
+});

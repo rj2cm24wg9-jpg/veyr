@@ -1669,6 +1669,8 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
             {marks.map((m) => {
               const { id, name, rank, boon, how, have, need, next } = m;
               const marked = rank > 0;
+              const maxed = rank >= MAX_RANK;
+              const progress = `${have}/${need}`;
               return (
               <div key={id} className={`vm-quest vm-mark ${marked ? "main" : ""}`}>
                 <b>
@@ -1676,17 +1678,17 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
                   <em>{marked ? "Rank " + RANK_NAMES[rank] : "Unmarked"}</em>
                 </b>
                 <span>{marked ? boon : how}</span>
-                {rank < MAX_RANK ? (
+                {maxed ? (
+                  <small>Fully marked.</small>
+                ) : (
                   <>
                     <div className="vm-mark-bar">
                       <i style={{ width: `${Math.min(100, (have / need) * 100)}%` }} />
                     </div>
                     <small>
-                      {have}/{need} · {marked ? how + " " : ""}Next: {next}
+                      {progress} · {marked ? how + " " : ""}Next: {next}
                     </small>
                   </>
-                ) : (
-                  <small>Fully marked.</small>
                 )}
               </div>
               );

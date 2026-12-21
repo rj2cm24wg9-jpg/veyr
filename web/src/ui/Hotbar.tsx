@@ -28,6 +28,7 @@ export function Hotbar({ api, hud }: { api: GameApi; hud: Hud }) {
   /** the bar sits along the top on phones, so its name label hangs over the bar instead of above it */
   const docked = top && !ref;
   const touch = useMedia("(pointer: coarse)");
+  const useHint = touch ? "Tap again to use" : `Press ${hotbarKey(selected)} again to use`;
   useEffect(() => {
     if (!selectedId) return;
     const timer = window.setTimeout(() => setVisible(false), 2500);
@@ -85,7 +86,7 @@ export function Hotbar({ api, hud }: { api: GameApi; hud: Hud }) {
             <>
               {" · "}
               <span style={{ color: "#b7cd8e" }}>
-                {touch ? "Tap again to use" : `Press ${hotbarKey(selected)} again to use`}
+                {useHint}
               </span>
             </>
           )}

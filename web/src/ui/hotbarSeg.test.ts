@@ -126,3 +126,12 @@ test("hotbar slot label and title resolve once", () => {
   assert.ok(src.includes("title={slotTitle}"), "slot does not read slotTitle");
   assert.ok(!src.includes("aria-label={filled ?"), "slot label still inline");
 });
+
+// The selection label built its consumable use hint inline in JSX
+// beside resolved touch/selected; resolve once.
+test("hotbar resolves consumable use hint once", () => {
+  const src = readFileSync(new URL("./Hotbar.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes('const useHint = touch ? "Tap again to use" : `Press ${hotbarKey(selected)} again to use`;'), "use hint not resolved once");
+  assert.ok(src.includes("{useHint}"), "selection label does not read useHint");
+  assert.ok(!src.includes('{touch ? "Tap again to use"'), "use hint still inline");
+});

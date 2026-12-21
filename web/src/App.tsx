@@ -1069,6 +1069,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
   }
   const itemCount = items.length;
   const shownCount = shown.length;
+  const emptyNote = itemCount === 0 ? "Empty. Gather flint and wood in the forest." : "Nothing of this kind.";
   /** Hotbar assignment for the item in the detail panel: only weapons, tools and consumables may go on the bar. */
   const selKind = selected?.kind;
   const selConsumable = selKind === "consumable";
@@ -1184,7 +1185,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                 })}
               </div>
               <div className="vm-grid vm-scroll">
-                {shownCount === 0 && <p className="vm-sub vm-grid-note">{itemCount === 0 ? "Empty. Gather flint and wood in the forest." : "Nothing of this kind."}</p>}
+                {shownCount === 0 && <p className="vm-sub vm-grid-note">{emptyNote}</p>}
                 {shown.map((i) => {
                   const { uid, id, count, equipped, rarity } = i;
                   const on = sel === uid;

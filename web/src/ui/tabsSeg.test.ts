@@ -540,3 +540,13 @@ test("shop tabs resolve tab group label once", () => {
   assert.ok(shop.includes("aria-label={tabsLabel}"), "shop tab group does not read tabsLabel");
   assert.equal(shop.split('aria-label={buys ? "Buy or sell" : "Buy"}').length - 1, 0, "shop tab group label still branched in JSX");
 });
+
+// Bag grid built its empty note inline in JSX beside the resolved
+// itemCount/shownCount; resolve the note once with them.
+test("bag grid resolves empty note once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const bag = src.slice(src.indexOf("function Bag"), src.indexOf("function Shop"));
+  assert.ok(bag.includes('const emptyNote = itemCount === 0 ? "Empty. Gather flint and wood in the forest." : "Nothing of this kind.";'), "empty note not resolved once");
+  assert.ok(bag.includes('<p className="vm-sub vm-grid-note">{emptyNote}</p>'), "bag grid does not read emptyNote");
+  assert.equal(bag.split('{itemCount === 0 ? "Empty.').length - 1, 0, "empty note still branched in JSX");
+});

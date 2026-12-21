@@ -4115,3 +4115,50 @@ describe("description opening words", () => {
     ]);
   });
 });
+
+// ---------------------------------------------------------------------------
+// 68. Set bonus roster and material name forms
+// ---------------------------------------------------------------------------
+
+describe("set bonus roster", () => {
+  it("exactly two sets carry a bonus, each five body pieces at one tier", () => {
+    // The set field and SET_BONUS must agree: a piece naming a set with
+    // no bonus entry promises a reward that never triggers, and a bonus
+    // entry with no pieces is dead text in the journal.
+    const bySet = new Map<string, (typeof PLAY_ITEMS)[string][]>();
+    for (const def of Object.values(PLAY_ITEMS)) {
+      if (!def.set) continue;
+      bySet.set(def.set, [...(bySet.get(def.set) ?? []), def]);
+    }
+    assert.deepEqual([...bySet.keys()].sort(), Object.keys(SET_BONUS).sort());
+    for (const [set, pieces] of bySet) {
+      assert.equal(pieces.length, SET_BONUS[set].pieces, `set "${set}" piece count`);
+      assert.deepEqual(
+        pieces.map((d) => d.slot).sort(),
+        ["chest", "feet", "hands", "head", "legs"],
+        `set "${set}" does not cover the five body slots`,
+      );
+      assert.equal(new Set(pieces.map((d) => d.tier)).size, 1, `set "${set}" spans tiers`);
+      assert.ok(SET_BONUS[set].name.length >= 3, `set "${set}" bonus is unnamed`);
+      assert.ok(SET_BONUS[set].text.endsWith("."), `set "${set}" bonus text is unfinished`);
+    }
+  });
+});
+
+describe("material name forms", () => {
+  it("Bar, Ore and Ingot names are exactly the smelting chain", () => {
+    // The name form tells the player where a material sits in the
+    // chain: Ore is dug raw, Bar/Ingot is smelted. A gear piece or
+    // consumable borrowing the word, or a bar that is not smelted,
+    // breaks that shorthand.
+    const forms = Object.values(PLAY_ITEMS).filter((d) => /\b(Bar|Ore|Ingot)$/.test(d.name));
+    for (const def of forms) assert.equal(def.kind, "mat", `"${def.id}" (${def.kind}) is named like a material`);
+    const bars = forms.filter((d) => /\b(Bar|Ingot)$/.test(d.name)).map((d) => d.id).sort();
+    const ores = forms.filter((d) => d.name.endsWith(" Ore")).map((d) => d.id).sort();
+    assert.deepEqual(bars, ["mat_bronze_bar", "mat_gold_bar", "mat_silver_bar", "mat_steel"]);
+    assert.deepEqual(ores, ["mat_gold", "mat_silver", "mat_tin"]);
+    const crafted = new Set([...RECIPES, ...BASE_RECIPES].map((r) => r.out));
+    for (const id of bars) assert.ok(crafted.has(id), `bar "${id}" cannot be smelted`);
+    for (const id of ores) assert.ok(!crafted.has(id), `ore "${id}" is craftable, not dug`);
+  });
+});

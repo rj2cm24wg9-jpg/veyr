@@ -5780,3 +5780,93 @@ describe("description words and consumable heal by rarity", () => {
     assert.ok(heal.rare[1] < heal.epic[1]);
   });
 });
+
+// ---------------------------------------------------------------------------
+// 107. Station input-kind counts
+// ---------------------------------------------------------------------------
+
+describe("station input-kind counts", () => {
+  it("crafting eats materials; only three stations eat gear or food", () => {
+    // §57 pins which kinds each station may consume, §97 the unit
+    // totals. Counted by kind: 653 input units are 643 materials,
+    // 6 weapons and 4 consumables. Weapons are eaten only at
+    // bench, forge and enchanter (the upgrade benches, §51);
+    // consumables only at the two alchemy stations (§52). Every
+    // other station runs on materials alone.
+    const all = [...RECIPES, ...BASE_RECIPES];
+    const census: Record<string, Record<string, number>> = {};
+    for (const r of all) {
+      const c = (census[r.station] ??= {});
+      for (const i of r.inputs) {
+        const k = PLAY_ITEMS[i.id].kind;
+        c[k] = (c[k] ?? 0) + i.n;
+      }
+    }
+    assert.deepEqual(census, {
+      blacksmith: { mat: 96 },
+      armourer: { mat: 92 },
+      alchemist: { consumable: 2, mat: 11 },
+      hand: { mat: 5 },
+      bench: { mat: 71, weapon: 3 },
+      forge: { mat: 23, weapon: 1 },
+      enchanter: { mat: 38, weapon: 2 },
+      cook: { mat: 24 },
+      base_workbench: { mat: 25 },
+      base_forge: { mat: 17 },
+      base_anvil: { mat: 145 },
+      base_alchemy: { mat: 12, consumable: 2 },
+      base_rack: { mat: 10 },
+      base_furnace: { mat: 39 },
+      base_sawmill: { mat: 2 },
+      base_jeweller: { mat: 24 },
+      base_campfire: { mat: 9 },
+    });
+    const byKind: Record<string, number> = {};
+    for (const c of Object.values(census)) {
+      for (const [k, n] of Object.entries(c)) byKind[k] = (byKind[k] ?? 0) + n;
+    }
+    assert.deepEqual(byKind, { mat: 643, weapon: 6, consumable: 4 });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 108. Material stack census by tier
+// ---------------------------------------------------------------------------
+
+describe("material stack census by tier", () => {
+  it("materials stack 99 bar gems, boss mats and the banner", () => {
+    // §73 censuses stack sizes overall. Materials: 33 of 40 stack
+    // to 99 at every tier; the exceptions are the three gems at 50
+    // (§52), the three boss mats at 5, and the ruined banner alone
+    // at 10. No tier is stack-free of the 99 default.
+    const mats = Object.values(PLAY_ITEMS).filter((d) => d.kind === "mat");
+    assert.equal(mats.length, 40);
+    const census: Record<number, Record<number, number>> = {};
+    for (const d of mats) {
+      const c = (census[d.tier] ??= {});
+      c[d.stack] = (c[d.stack] ?? 0) + 1;
+    }
+    assert.deepEqual(census, {
+      0: { 99: 12 },
+      1: { 99: 1 },
+      2: { 99: 3 },
+      3: { 50: 1, 99: 4 },
+      4: { 5: 1, 99: 4 },
+      5: { 5: 1, 50: 1, 99: 6 },
+      6: { 10: 1, 50: 1, 99: 2 },
+      7: { 5: 1, 99: 1 },
+    });
+    assert.deepEqual(
+      mats.filter((d) => d.stack === 50).map((d) => d.id).sort(),
+      ["gem_amethyst", "gem_ruby", "gem_sapphire"],
+    );
+    assert.deepEqual(
+      mats.filter((d) => d.stack === 5).map((d) => d.id).sort(),
+      ["mat_boe_fang", "mat_bram_heartwood", "mat_king_marrow"],
+    );
+    assert.deepEqual(
+      mats.filter((d) => d.stack === 10).map((d) => d.id),
+      ["mat_ruined_banner"],
+    );
+  });
+});

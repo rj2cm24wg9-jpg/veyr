@@ -443,7 +443,10 @@ function generic(id: string) {
   }
   const isGem = id.startsWith("gem_");
   const isBar = id.endsWith("_bar");
-  if (kind === "mat" && (isGem || ORE_IDS.has(id) || isBar || id === "mat_brick" || id === "mat_glass" || id === "mat_plank")) {
+  const brick = id === "mat_brick";
+  const glass = id === "mat_glass";
+  const plank = id === "mat_plank";
+  if (kind === "mat" && (isGem || ORE_IDS.has(id) || isBar || brick || glass || plank)) {
     if (isGem)
       return (
         <g {...S}>
@@ -460,21 +463,21 @@ function generic(id: string) {
           <path d="M34 30 L40 20 V26 L34 36 Z" fill={shade(metal, 0.7)} />
         </g>
       );
-    if (id === "mat_brick")
+    if (brick)
       return (
         <g {...S}>
           <rect x="8" y="16" width="32" height="16" fill="#9a9584" />
           <path d="M8 24 H40 M18 16 V24 M30 16 V24 M24 24 V32 M12 24 V32 M36 24 V32" stroke="#5d5a52" />
         </g>
       );
-    if (id === "mat_glass")
+    if (glass)
       return (
         <g {...S}>
           <rect x="11" y="10" width="26" height="28" fill="#9fc6d4" fillOpacity={0.75} />
           <path d="M15 30 L29 14 M21 34 L33 20" stroke="#ffffff" strokeOpacity={0.8} />
         </g>
       );
-    if (id === "mat_plank")
+    if (plank)
       return (
         <g {...S}>
           <path d="M6 22 L40 14 L42 20 L8 28 Z M8 32 L42 24 L44 30 L10 38 Z" fill="#c89152" />

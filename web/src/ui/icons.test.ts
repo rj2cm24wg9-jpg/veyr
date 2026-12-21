@@ -124,3 +124,15 @@ test("consumable icons resolve stew, skewer and haunch once", () => {
     assert.equal(src.split(asked).length - 1, 1, `${asked} asked more than once`);
   }
 });
+
+// Material gate asked brick/glass/plank ids, then each branch
+// asked again; consts once.
+test("material icons resolve brick, glass and plank once", () => {
+  const src = readFileSync(new URL("./icons.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes('const brick = id === "mat_brick";'), "brick not resolved once");
+  assert.ok(src.includes('const glass = id === "mat_glass";'), "glass not resolved once");
+  assert.ok(src.includes('const plank = id === "mat_plank";'), "plank not resolved once");
+  for (const asked of ['id === "mat_brick"', 'id === "mat_glass"', 'id === "mat_plank"']) {
+    assert.equal(src.split(asked).length - 1, 1, `${asked} asked more than once`);
+  }
+});

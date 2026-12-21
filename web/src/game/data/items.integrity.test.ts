@@ -3717,3 +3717,87 @@ describe("armour set value shape", () => {
     assert.deepEqual(templated, expected);
   });
 });
+
+// ---------------------------------------------------------------------------
+// 60. Consumable description form
+// ---------------------------------------------------------------------------
+
+describe("consumable description form", () => {
+  const consumables = Object.values(PLAY_ITEMS).filter((d) => d.kind === "consumable");
+
+  it("nine town staples lead with the Restores sentence; the rest end with it", () => {
+    const leads = consumables.filter((d) => DESCRIPTIONS[d.id].startsWith("Restores ")).map((d) => d.id).sort();
+    assert.deepEqual(leads, [
+      "cons_bandage",
+      "cons_boar_roast",
+      "cons_bread",
+      "cons_draught",
+      "cons_greater_draught",
+      "cons_last_rites",
+      "cons_roast",
+      "cons_rot_tonic",
+      "cons_stew",
+    ]);
+    for (const d of consumables) {
+      if (leads.includes(d.id)) continue;
+      assert.match(DESCRIPTIONS[d.id], /\. Restores \d+ health/, `"${d.id}" Restores not the closing sentence`);
+    }
+    // Every homestead consumable is flavour-first.
+    for (const d of consumables.filter((d) => d.id.startsWith("cons_home_"))) {
+      assert.ok(!leads.includes(d.id), `"${d.id}" homestead consumable leads with Restores`);
+    }
+  });
+
+  it("only three consumables add a clause after the health number", () => {
+    const extra = consumables
+      .filter((d) => /Restores \d+ health and /.test(DESCRIPTIONS[d.id]))
+      .map((d) => d.id)
+      .sort();
+    assert.deepEqual(extra, ["cons_home_hearth_feast", "cons_home_spit_haunch", "cons_rot_tonic"]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 61. Name and description sentence shape
+// ---------------------------------------------------------------------------
+
+describe("name and description shape", () => {
+  const items = Object.values(PLAY_ITEMS);
+
+  it("names are 1-3 words, sole five-word exception the Grave King marrow", () => {
+    const words = (d: (typeof items)[number]) => d.name.split(" ").length;
+    assert.equal(items.filter((d) => words(d) === 2).length, 128);
+    assert.equal(items.filter((d) => words(d) === 3).length, 33);
+    assert.equal(items.filter((d) => words(d) === 1).length, 22);
+    assert.deepEqual(items.filter((d) => words(d) > 3).map((d) => d.id), ["mat_king_marrow"]);
+    // One-word names are raw mats, herbs, gems, coin, fists, Smacko, bandage.
+    for (const d of items.filter((d) => words(d) === 1)) {
+      assert.ok(
+        ["mat", "coin"].includes(d.kind) || ["wpn_fists", "wpn_smacko", "cons_bandage"].includes(d.id),
+        `"${d.id}" one-word ${d.kind}`,
+      );
+    }
+  });
+
+  it("names are Title Case, lower-case only for 'of the' in the marrow", () => {
+    for (const d of items) {
+      for (const w of d.name.split(" ")) {
+        assert.ok(/^[A-Z]/.test(w) || w === "of" || w === "the", `"${d.name}" word "${w}"`);
+      }
+    }
+    assert.deepEqual(
+      items.filter((d) => / (of|the) /.test(d.name)).map((d) => d.id),
+      ["mat_king_marrow"],
+    );
+  });
+
+  it("descriptions run 1-2 sentences; two named three-sentence exceptions", () => {
+    const sentences = (d: (typeof items)[number]) => (DESCRIPTIONS[d.id].match(/\./g) ?? []).length;
+    assert.equal(items.filter((d) => sentences(d) === 1).length, 61);
+    assert.equal(items.filter((d) => sentences(d) === 2).length, 121);
+    assert.deepEqual(
+      items.filter((d) => sentences(d) >= 3).map((d) => d.id).sort(),
+      ["arm_stump_shield", "cons_jerky"],
+    );
+  });
+});

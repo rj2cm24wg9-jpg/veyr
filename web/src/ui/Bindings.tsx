@@ -2,6 +2,7 @@ import { useState } from "react";
 import { actions, BINDINGS, bindingIssue, codes, keyLabel, restoreIssue, saveBindings, type Binding, type Overrides } from "../game/bindings";
 
 const groups = [...new Set(actions.map(action => BINDINGS[action][0]))];
+const grouped = groups.map(group => [group, actions.filter(action => BINDINGS[action][0] === group)] as const);
 
 export function Bindings() {
   const [editing, setEditing] = useState<Binding | null>(null);
@@ -19,12 +20,12 @@ export function Bindings() {
   return <details className="vm-bindings" onToggle={event => { if (!event.currentTarget.open) { setEditing(null); setMessage(""); } }}>
     <summary>Keyboard bindings</summary>
     <p>Select an action, then press a key. Escape or Cancel stops. Rebinding needs a physical keyboard.</p>
-    {groups.map(group => <fieldset key={group}>
+    {grouped.map(([group, groupActions]) => <fieldset key={group}>
       <legend>{group}</legend>
-      {actions.filter(action => BINDINGS[action][0] === group).map(action => {
-        const name = BINDINGS[action][1];
+      {groupActions.map(action => {
+        const [, name, defaultCodes] = BINDINGS[action];
         const keys = codes(action, custom).map(keyLabel);
-        const defaults = BINDINGS[action][2].map(keyLabel);
+        const defaults = defaultCodes.map(keyLabel);
         const isEditing = editing === action;
         return <div className="vm-binding-row" key={action}>
           <span>{name}</span>

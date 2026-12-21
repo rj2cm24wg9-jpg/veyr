@@ -45,7 +45,7 @@ test("binding row labels and custom count are computed once", () => {
   const src = readFileSync(new URL("./Bindings.tsx", import.meta.url), "utf8");
   for (const expr of [
     "codes(action, custom).map(keyLabel)",
-    "BINDINGS[action][2].map(keyLabel)",
+    "defaultCodes.map(keyLabel)",
     "Object.keys(custom).length",
   ]) {
     assert.equal(src.split(expr).length - 1, 1, `${expr} computed more than once`);
@@ -60,4 +60,15 @@ test("binding row resolves its editing state once", () => {
   const src = readFileSync(new URL("./Bindings.tsx", import.meta.url), "utf8");
   assert.equal(src.split("editing === action").length - 1, 1, "editing state compared more than once");
   assert.ok(src.includes("const isEditing = editing === action;"), "row editing state not resolved once");
+});
+
+// Groups were derived once at module level, but every render still
+// filtered the whole action list once per group, and each row walked
+// BINDINGS[action] twice (name, defaults).
+test("binding groups and row fields are resolved once", () => {
+  const src = readFileSync(new URL("./Bindings.tsx", import.meta.url), "utf8");
+  assert.equal(src.split("actions.filter").length - 1, 1, "actions filtered outside the one grouped build");
+  assert.ok(src.includes("const grouped = groups.map"), "grouped actions not built once");
+  assert.ok(!src.includes("BINDINGS[action][1]"), "row still walks BINDINGS[action] for its name");
+  assert.ok(src.includes("const [, name, defaultCodes] = BINDINGS[action];"), "row fields not resolved once");
 });

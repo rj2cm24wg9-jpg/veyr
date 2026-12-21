@@ -6273,3 +6273,79 @@ describe("armour value census by tier", () => {
     assert.ok(census[7][1] > census[5][2]);
   });
 });
+
+// ---------------------------------------------------------------------------
+// 119. Recipe input-tier census
+// ---------------------------------------------------------------------------
+
+describe("recipe input-tier census", () => {
+  it("tier-0 staples dominate inputs; tier 7 is town-only", () => {
+    // §114 censuses input rarity, §93 the most-consumed inputs.
+    // By input tier: 243 of 653 units are tier 0 (16 distinct
+    // staples), tier 5 is next at 126, and the curve dips hard at
+    // tiers 1-2 (15 and 13 units — one distinct tier-1 input).
+    // Town recipes never consume tier 1 and are the only users of
+    // tier 7 (35 units, 2 distinct inputs); homestead recipes top
+    // out at tier 6.
+    const census = (recipes: typeof RECIPES) => {
+      const c: Record<number, number> = {};
+      for (const r of recipes)
+        for (const inp of r.inputs) {
+          const t = PLAY_ITEMS[inp.id].tier;
+          c[t] = (c[t] ?? 0) + inp.n;
+        }
+      return c;
+    };
+    assert.deepEqual(census(RECIPES), { 0: 156, 2: 12, 3: 17, 4: 55, 5: 68, 6: 25, 7: 35 });
+    assert.deepEqual(census(BASE_RECIPES), { 0: 87, 1: 15, 2: 1, 3: 63, 4: 50, 5: 58, 6: 11 });
+    const distinct: Record<number, Set<string>> = {};
+    for (const r of [...RECIPES, ...BASE_RECIPES])
+      for (const inp of r.inputs) (distinct[PLAY_ITEMS[inp.id].tier] ??= new Set()).add(inp.id);
+    assert.deepEqual(
+      Object.fromEntries(Object.entries(distinct).map(([t, s]) => [t, s.size])),
+      { 0: 16, 1: 1, 2: 4, 3: 5, 4: 6, 5: 10, 6: 3, 7: 2 },
+    );
+    const all = census([...RECIPES, ...BASE_RECIPES]);
+    assert.equal(Object.values(all).reduce((a, b) => a + b, 0), 653);
+    assert.ok(all[0] > all[5] + all[4]);
+    assert.ok(all[1] + all[2] < all[6]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 120. Description character census by rarity
+// ---------------------------------------------------------------------------
+
+describe("description character census by rarity", () => {
+  it("unique items carry the longest prose; legendary the tersest", () => {
+    // §95 censuses description characters by kind, §106 words by
+    // rarity. In characters: unique averages 73.4 (floor 45, the
+    // highest of any rarity), rare 53.3, epic 51.8, uncommon
+    // 48.6, common 45.3 — and legendary collapses to 24.8, the
+    // five templated black knight lines (§58/§106).
+    const census: Record<string, [number, number, number, number]> = {};
+    for (const d of Object.values(PLAY_ITEMS)) {
+      const len = (DESCRIPTIONS[d.id] ?? "").length;
+      const e = (census[d.rarity] ??= [0, Infinity, -Infinity, 0]);
+      e[0] += 1;
+      e[1] = Math.min(e[1], len);
+      e[2] = Math.max(e[2], len);
+      e[3] += len;
+    }
+    assert.deepEqual(census, {
+      common: [74, 11, 96, 3352],
+      uncommon: [46, 18, 84, 2236],
+      rare: [29, 20, 100, 1546],
+      epic: [15, 26, 86, 777],
+      legendary: [5, 24, 26, 124],
+      unique: [15, 45, 104, 1101],
+    });
+    const avg = (r: string) => census[r][3] / census[r][0];
+    assert.ok(avg("unique") > avg("rare"));
+    assert.ok(avg("rare") > avg("epic"));
+    assert.ok(avg("epic") > avg("uncommon"));
+    assert.ok(avg("uncommon") > avg("common"));
+    assert.ok(avg("common") > avg("legendary") * 1.8);
+    assert.ok(census.unique[1] > census.epic[1]);
+  });
+});

@@ -5518,3 +5518,89 @@ describe("description sentence-length census", () => {
     );
   });
 });
+
+// ---------------------------------------------------------------------------
+// 101. Station output-kind counts
+// ---------------------------------------------------------------------------
+
+describe("station output-kind counts", () => {
+  it("armourer/base_anvil make the armour, smiths the weapons", () => {
+    // §35 pins which kinds each station may output; this pins how
+    // many. Armour is concentrated: armourer 23 + base_anvil 17 of
+    // 63 armour recipes. Only bench is perfectly split (8/8), only
+    // base_jeweller mixes a lone weapon into armour, and the two
+    // mat outputs at town stations are the blacksmith/enchanter
+    // refining exceptions.
+    const byStation: Record<string, Record<string, number>> = {};
+    for (const r of [...RECIPES, ...BASE_RECIPES]) {
+      const kind = PLAY_ITEMS[r.out].kind;
+      byStation[r.station] ??= {};
+      byStation[r.station][kind] = (byStation[r.station][kind] ?? 0) + 1;
+    }
+    assert.deepEqual(byStation, {
+      blacksmith: { weapon: 16, mat: 1 },
+      armourer: { armour: 23 },
+      alchemist: { consumable: 4 },
+      hand: { weapon: 1, consumable: 1 },
+      bench: { armour: 8, weapon: 8 },
+      forge: { weapon: 4 },
+      enchanter: { weapon: 5, mat: 1 },
+      cook: { consumable: 8 },
+      base_workbench: { armour: 3, weapon: 1 },
+      base_forge: { weapon: 2 },
+      base_anvil: { weapon: 8, armour: 17 },
+      base_alchemy: { consumable: 4 },
+      base_rack: { armour: 2 },
+      base_furnace: { mat: 7, consumable: 2 },
+      base_sawmill: { mat: 1 },
+      base_jeweller: { armour: 4, weapon: 1 },
+      base_campfire: { consumable: 4 },
+    });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 102. Recipe level census by station
+// ---------------------------------------------------------------------------
+
+describe("recipe level census by station", () => {
+  it("enchanter gates highest, hand/sawmill never gate", () => {
+    // Per station [recipes, min level, max level, ungated count,
+    // level sum] with ungated counted as level 1. §54 pinned the
+    // gated-only stations; here the full shape: enchanter's floor
+    // of 8 is the highest in the game, armourer's 23 recipes carry
+    // the largest level sum, and cook is the most open town
+    // station (6 of 8 ungated).
+    const levels = new Map<string, number[]>();
+    for (const r of [...RECIPES, ...BASE_RECIPES]) {
+      levels.set(r.station, [...(levels.get(r.station) ?? []), r.level ?? 1]);
+    }
+    assert.deepEqual(
+      Object.fromEntries(
+        [...levels.entries()].map(([s, v]) => [
+          s,
+          [v.length, Math.min(...v), Math.max(...v), v.filter((x) => x === 1).length, v.reduce((a, b) => a + b, 0)],
+        ]),
+      ),
+      {
+        blacksmith: [17, 1, 14, 1, 138],
+        armourer: [23, 5, 14, 0, 191],
+        alchemist: [4, 1, 14, 1, 31],
+        hand: [2, 1, 1, 2, 2],
+        bench: [16, 1, 8, 5, 44],
+        forge: [4, 2, 5, 0, 15],
+        enchanter: [6, 8, 15, 0, 63],
+        cook: [8, 1, 5, 6, 16],
+        base_workbench: [4, 1, 5, 3, 8],
+        base_forge: [2, 1, 8, 1, 9],
+        base_anvil: [25, 1, 11, 8, 164],
+        base_alchemy: [4, 1, 10, 1, 20],
+        base_rack: [2, 1, 6, 1, 7],
+        base_furnace: [9, 1, 9, 5, 35],
+        base_sawmill: [1, 1, 1, 1, 1],
+        base_jeweller: [5, 4, 12, 0, 47],
+        base_campfire: [4, 1, 5, 2, 12],
+      },
+    );
+  });
+});

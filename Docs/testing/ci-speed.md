@@ -1,0 +1,99 @@
+# CI speed: the two-hour browser job
+
+Charlie, 21 Dec 2026: fix the two-hour browser CI without weakening tests,
+preserving the full regression before production. Branch
+`muse/prep-c-ci-speed`, branch-only under the PR cap.
+
+## Before (measured, `gh api` step timings)
+
+Run 50812981262, browser job **108 min**; PR #176 run **121 min**:
+
+| Step | 50812981262 | #176 |
+| --- | ---: | ---: |
+| setup + unit tests + build | 2.0 | — |
+| smoke | 13.2 | 16.4 |
+| endings | 4.1 | 4.5 |
+| character sheet UI | 0.1 | 0.2 |
+| music | 5.3 | 6.5 |
+| music in a fight | 4.0 | 4.4 |
+| region loading | 1.1 | 1.2 |
+| location notice + map | 18.2 FAIL | 25.2 timeout (cap) |
+| HUD layout | SKIPPED | SKIPPED |
+| death screen | SKIPPED | SKIPPED |
+| black-frame | 60.2 timeout (cap) | 60.2 timeout (cap) |
+
+## Root cause
+
+**Black-frame could never finish.** It ran 3 profiles × 6 passes
+(Low/Medium/High ×2) sequentially in one 60-min step. Measured
+desktop-dpr1 passes: low 9m16, medium 17m15, high 23m44, low pass 2 8m28 —
+profile 1 alone projects ~99 min, and the step timed out at 4/18 passes
+with **0 black frames**. Each pass waited ~30 rendered frames
+(`settle(10)` + `view()` `settle(10)` + 10 samples) at SwiftShader
+~30–50 s/frame on Medium/High. The test was not failing; it was
+arithmetically impossible inside its cap.
+
+**Location notice + map** ran two scripts × 3 profiles sequentially in one
+25-min step, and its failure **skipped HUD layout and death screen** —
+coverage was being lost, not just time.
+
+**Repeated work:** one sequential job for everything; bench re-downloaded
+Chromium uncached every run; a `.claude/`-only PR (#177) burned the full
+~2 h browser job for config files.
+
+## Fix (no assertion, sample count or profile removed)
+
+- **Parallel jobs, shared build.** `web-core` (checks, unit tests, build,
+  bundle check) uploads `web/dist` once; browser jobs download it and run
+  in parallel: smoke group, music group, location notice (matrix ×3
+  profiles), map (matrix ×3), HUD layout + death, black-frame (matrix
+  3 profiles × 3 tiers, 2 passes each = the same 18 passes). Setup is one
+  composite action (`.github/actions/browser-setup`) with cached Playwright.
+- **Fewer frames waited, same frames judged.** Black-frame still samples
+  10 frames per pass and fails on any black/transparent one; it now waits
+  `settle(2)` instead of `settle(10)` twice per pass (~14 frames waited per
+  pass instead of ~30). Zone-notice `settle(10)` → `settle(3)`. Diagnostic
+  screenshot timeouts 180 s/60 s → 30 s (zone-notice's was already
+  best-effort; map's screenshot is asserted non-empty, so a >30 s screenshot
+  now fails that profile instead of eating the step — watch first runs).
+- **Targeted vs full.** A PR touching only `.claude/`, `Docs/` or markdown
+  runs `web-core` only. Every other PR, every main push and every manual
+  dispatch runs the full regression — full suite before production stands.
+  `.github/workflows/**` counts as code, so CI changes test themselves fully.
+- **Caching:** bench now caches Playwright like the other jobs; npm cache
+  was already on.
+- Scripts gained `--passes` (black-frame) and `--only` (zone-notice, map)
+  filters for the matrix; bare local runs still default to full coverage.
+
+One behaviour change to know: browser jobs now need `web-core`, so a unit
+test/build failure blocks them (fail-fast) where black-frame previously ran
+despite earlier failures. If the build itself fails there is no dist to
+test; if only unit tests fail, the run is already red.
+
+## Projected after (projection until measured)
+
+Wall-clock = web-core (~3 min) + longest parallel leg. Legs from the
+before timings: smoke group ~19 min, music ~12, notice/map one profile
+~4–7 each, layout ~10, black-frame high tier 2 passes at ~14 frames waited
+per pass ≈ 27–31 min (desktop-dpr1; dpr2 legs unmeasured, job cap 45).
+**Projected total ~30–35 min vs 108–121**, and every leg can actually
+finish — including HUD layout/death, previously skipped.
+
+## Measure it (no PR needed)
+
+```sh
+gh workflow run ci.yml --ref muse/prep-c-ci-speed
+gh run watch   # then compare job timings: gh api repos/<owner>/<repo>/actions/runs/<id>/jobs
+```
+
+`workflow_dispatch` always runs the full suite. Record the measured
+wall-clock and the black-frame dpr2 leg here after the first dispatch.
+
+## Verify at merge
+
+- If branch protection requires specific check names, the old
+  "browser reference client" name is gone (now `browser: …` jobs) and
+  skipped jobs on docs/config-only PRs must count as passing — update
+  required checks to the new names, or the merge gate will wait forever.
+- First full run: confirm map screenshots complete inside 30 s on the
+  runner, and black-frame dpr2/high finishes inside its 45-min job cap.

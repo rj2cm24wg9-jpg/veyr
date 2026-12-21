@@ -3,10 +3,13 @@ name: ci
 on:
   # Push runs CI only on main (post-merge validation). PR branches used to
   # trigger BOTH a push run and a pull_request run on the same SHA — two
-  # identical ~50 min browser runs per PR. pull_request alone covers PRs.
+  # identical browser runs per PR. pull_request alone covers PRs.
   push:
     branches: [main]
   pull_request:
+  # Manual full run on any branch: measures this workflow (Docs/testing/ci-speed.md)
+  # without opening a PR. Always code=true, like a main push.
+  workflow_dispatch:
 
 # A newer commit supersedes the older run on the same ref: cancel it instead
 # of letting stale runs finish and queue behind the new one.
@@ -15,8 +18,39 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Targeted vs full: a PR touching only .claude/, Docs/ or markdown cannot
+  # change the game, so it runs web-core (unit tests + build) only. Every
+  # other PR, every main push and every manual dispatch runs the full
+  # regression — full suite before production is preserved.
+  changes:
+    name: changed paths
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.detect.outputs.code }}
+    steps:
+      - id: detect
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"; echo "full run (${{ github.event_name }})"; exit 0
+          fi
+          files=$(gh api "repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files" --paginate --jq '.[].filename')
+          echo "$files"
+          code=false
+          while IFS= read -r f; do
+            [ -z "$f" ] && continue
+            case "$f" in
+              .claude/*|Docs/*|*.md|LICENSE|LICENSE.*) ;;
+              *) code=true ;;
+            esac
+          done <<< "$files"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
   sim:
     name: sim, server, client core, Unity compile checks
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -30,8 +64,10 @@ jobs:
       - run: dotnet run --project sim/Veyr.Check -c Release --no-build
       - run: dotnet run --project sim/Veyr.Loop -c Release --no-build
 
-  web:
-    name: browser reference client
+  # Checks, unit tests and the ONE build every browser job shares as an artifact.
+  # Always runs, including docs/config-only PRs.
+  web-core:
+    name: web core (checks, unit tests, build)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -58,86 +94,194 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npm run check:bundle
-      # Cache the browser like the mp job does: previously every web run
-      # re-downloaded Chromium and its system deps from scratch.
-      - id: pw
-        run: echo "version=$(node -p "require('playwright/package.json').version")" >> "$GITHUB_OUTPUT"
-      - id: pw-cache
-        uses: actions/cache@v4
+      - uses: actions/upload-artifact@v4
         with:
-          path: ~/.cache/ms-playwright
-          key: playwright-chromium-${{ runner.os }}-${{ steps.pw.outputs.version }}
-      - if: steps.pw-cache.outputs.cache-hit != 'true'
-        run: npx playwright install --with-deps chromium
+          name: web-dist
+          path: web/dist
+          if-no-files-found: error
+          retention-days: 1
+
+  # The browser scripts used to run sequentially in one ~2h job; they now run
+  # as parallel jobs against the shared dist. Same scripts, same assertions —
+  # see Docs/testing/ci-speed.md for the before timings and root cause.
+  browser-smoke:
+    name: "browser: smoke"
+    needs: [changes, web-core]
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      # local composite actions need the repo checked out first
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/browser-setup
       # three scripts on a software renderer took 20 min on a fast runner and over 30 on a slow one: one limit per script
       - name: smoke (title, new character, a swing, save, reload)
         timeout-minutes: 40
-        run: |
-          npx vite preview --host 127.0.0.1 --port 4173 --strictPort &
-          for i in $(seq 30); do curl -sf http://127.0.0.1:4173/ >/dev/null && break; sleep 1; done
-          node scripts/smoke.mjs --url http://127.0.0.1:4173/ --out smoke-out
+        run: node scripts/smoke.mjs --url http://127.0.0.1:4173/ --out smoke-out
       - name: endings (finlay, graveking at two sizes)
         timeout-minutes: 30
-        run: |
-          curl -sf http://127.0.0.1:4173/ >/dev/null || (npx vite preview --host 127.0.0.1 --port 4173 --strictPort & sleep 5)
-          node scripts/endings.mjs --url http://127.0.0.1:4173/ --out smoke-out
+        run: node scripts/endings.mjs --url http://127.0.0.1:4173/ --out smoke-out
       - name: character sheet UI
         timeout-minutes: 20
-        run: |
-          curl -sf http://127.0.0.1:4173/ >/dev/null || (npx vite preview --host 127.0.0.1 --port 4173 --strictPort & sleep 5)
-          node scripts/ui-sheet.mjs --url http://127.0.0.1:4173/ --out smoke-out
+        run: node scripts/ui-sheet.mjs --url http://127.0.0.1:4173/ --out smoke-out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke-out-smoke
+          path: web/smoke-out
+          if-no-files-found: ignore
+
+  browser-music:
+    name: "browser: music"
+    needs: [changes, web-core]
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      # local composite actions need the repo checked out first
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/browser-setup
       # AUD: recorded music waits for a gesture, plays one piece, is not restarted; settings survive a reload
       # music.mjs took 10 min and music-fight.mjs over 5 on a slow runner: one limit per script
       - name: music (HEADLESS)
         timeout-minutes: 20
-        run: |
-          curl -sf http://127.0.0.1:4173/ >/dev/null || (npx vite preview --host 127.0.0.1 --port 4173 --strictPort & sleep 5)
-          node scripts/music.mjs --url http://127.0.0.1:4173/ --out smoke-out
+        run: node scripts/music.mjs --url http://127.0.0.1:4173/ --out smoke-out
       - name: music in a fight (HEADLESS)
         timeout-minutes: 20
-        run: |
-          curl -sf http://127.0.0.1:4173/ >/dev/null || (npx vite preview --host 127.0.0.1 --port 4173 --strictPort & sleep 5)
-          node scripts/music-fight.mjs --url http://127.0.0.1:4173/ --out smoke-out
+        run: node scripts/music-fight.mjs --url http://127.0.0.1:4173/ --out smoke-out
       - name: region loading screen (HEADLESS)
         timeout-minutes: 15
-        run: |
-          curl -sf http://127.0.0.1:4173/ >/dev/null || (npx vite preview --host 127.0.0.1 --port 4173 --strictPort & sleep 5)
-          node scripts/zone-loading.mjs --url http://127.0.0.1:4173/ --out smoke-out
-      # UI: the location notice is one small line clear of the middle; the map opens, shows only what was found
-      - name: location notice and map (HEADLESS)
-        timeout-minutes: 25
-        run: |
-          curl -sf http://127.0.0.1:4173/ >/dev/null || (npx vite preview --host 127.0.0.1 --port 4173 --strictPort & sleep 5)
-          node scripts/zone-notice.mjs --url http://127.0.0.1:4173/ --out smoke-out
-          node scripts/map.mjs --url http://127.0.0.1:4173/ --out smoke-out
-      # its own step and limit: four game loads on a software renderer take about 8 minutes on the runner
-      - name: HUD layout (U-20 bounding boxes at four sizes)
-        timeout-minutes: 15
-        run: |
-          curl -sf http://127.0.0.1:4173/ >/dev/null || (npx vite preview --host 127.0.0.1 --port 4173 --strictPort & sleep 5)
-          node scripts/ui-layout.mjs --url http://127.0.0.1:4173/ --out smoke-out
-      - name: death and respawn screen (U-16 at three sizes)
-        timeout-minutes: 15
-        run: |
-          curl -sf http://127.0.0.1:4173/ >/dev/null || (npx vite preview --host 127.0.0.1 --port 4173 --strictPort & sleep 5)
-          node scripts/death-screen.mjs --url http://127.0.0.1:4173/ --out smoke-out
-      # permanent black-frame regression (PR #70): 10 frames at each of Low/Medium/High, twice, on three screen profiles; fails on any black or transparent frame
-      # runs even when an earlier browser step has failed (those have known flake families), as long as the build exists: otherwise this test would be skipped on most runs
-      - name: black-frame test (Low, Medium, High at three screen profiles)
-        if: ${{ !cancelled() && hashFiles('web/dist/index.html') != '' }}
-        timeout-minutes: 60
-        run: |
-          curl -sf http://127.0.0.1:4173/ >/dev/null || (npx vite preview --host 127.0.0.1 --port 4173 --strictPort & sleep 5)
-          node scripts/black-frame.mjs --url http://127.0.0.1:4173/ --out smoke-out
+        run: node scripts/zone-loading.mjs --url http://127.0.0.1:4173/ --out smoke-out
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: smoke
+          name: smoke-out-music
+          path: web/smoke-out
+          if-no-files-found: ignore
+
+  # UI: the location notice is one small line clear of the middle. One profile
+  # per job; sequential profiles in one step kept hitting the 25-min cap.
+  browser-notice:
+    name: "browser: location notice (${{ matrix.profile }})"
+    needs: [changes, web-core]
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [desktop, phone, phone-wide]
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      # local composite actions need the repo checked out first
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/browser-setup
+      - name: location notice (HEADLESS)
+        timeout-minutes: 25
+        run: node scripts/zone-notice.mjs --url http://127.0.0.1:4173/ --out smoke-out --only ${{ matrix.profile }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke-out-notice-${{ matrix.profile }}
+          path: web/smoke-out
+          if-no-files-found: ignore
+
+  # The map opens, shows only what was found. One profile per job, as above.
+  browser-map:
+    name: "browser: map (${{ matrix.profile }})"
+    needs: [changes, web-core]
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [desktop, phone, phone-wide]
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      # local composite actions need the repo checked out first
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/browser-setup
+      - name: map (HEADLESS)
+        timeout-minutes: 25
+        run: node scripts/map.mjs --url http://127.0.0.1:4173/ --out smoke-out --only ${{ matrix.profile }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke-out-map-${{ matrix.profile }}
+          path: web/smoke-out
+          if-no-files-found: ignore
+
+  # Parallel now: these used to be skipped whenever the location step failed.
+  browser-layout:
+    name: "browser: HUD layout and death screen"
+    needs: [changes, web-core]
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      # local composite actions need the repo checked out first
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/browser-setup
+      # four game loads on a software renderer take about 8 minutes on the runner
+      - name: HUD layout (U-20 bounding boxes at four sizes)
+        timeout-minutes: 15
+        run: node scripts/ui-layout.mjs --url http://127.0.0.1:4173/ --out smoke-out
+      - name: death and respawn screen (U-16 at three sizes)
+        timeout-minutes: 15
+        run: node scripts/death-screen.mjs --url http://127.0.0.1:4173/ --out smoke-out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke-out-layout
+          path: web/smoke-out
+          if-no-files-found: ignore
+
+  # Permanent black-frame regression (PR #70): 10 frames at each of
+  # Low/Medium/High, twice, on three screen profiles; fails on any black or
+  # transparent frame. Sequentially that is 18 passes at ~9-24 min each on
+  # SwiftShader and could never fit the old 60-min step cap (4/18 done at
+  # timeout, 0 black). One profile x tier (2 passes) per parallel job.
+  browser-black-frame:
+    name: "browser: black-frame (${{ matrix.profile }}, ${{ matrix.tier }})"
+    needs: [changes, web-core]
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [desktop-dpr1, desktop-dpr2, phone-landscape-dpr2]
+        tier: [low, medium, high]
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      # local composite actions need the repo checked out first
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/browser-setup
+      - name: black-frame test (${{ matrix.profile }}, ${{ matrix.tier }} passes 1-2)
+        timeout-minutes: 40
+        run: node scripts/black-frame.mjs --url http://127.0.0.1:4173/ --out smoke-out --profiles ${{ matrix.profile }} --passes ${{ matrix.tier }}:1,${{ matrix.tier }}:2
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke-out-black-frame-${{ matrix.profile }}-${{ matrix.tier }}
           path: web/smoke-out
           if-no-files-found: ignore
 
   bench:
     name: benchmark method validation and Low cold views 1-6 (HEADLESS counts)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -160,7 +304,16 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - run: npm ci
       - run: npm run build
-      - run: npx playwright install --with-deps chromium
+      # Cache Chromium like the browser jobs: this used to re-download it every run.
+      - id: pw
+        run: echo "version=$(node -p "require('playwright/package.json').version")" >> "$GITHUB_OUTPUT"
+      - id: pw-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ steps.pw.outputs.version }}
+      - if: steps.pw-cache.outputs.cache-hit != 'true'
+        run: npx playwright install --with-deps chromium
       - name: method validation scene (README §3)
         timeout-minutes: 30
         run: |
@@ -180,6 +333,8 @@ jobs:
 
   mp:
     name: multiplayer, four clients on the local realm (MP-T0)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     # the card's limit for the whole job
     timeout-minutes: 15

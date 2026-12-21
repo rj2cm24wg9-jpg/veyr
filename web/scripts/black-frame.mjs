@@ -1,5 +1,5 @@
 // Detect black or transparent WebGL frames at each graphics tier and device scale factor.
-//   node scripts/black-frame.mjs [--url http://127.0.0.1:4173/] [--out dir] [--samples 10] [--profiles desktop-dpr1,desktop-dpr2,phone-landscape-dpr2]
+//   node scripts/black-frame.mjs [--url http://127.0.0.1:4173/] [--out dir] [--samples 10] [--profiles desktop-dpr1,desktop-dpr2,phone-landscape-dpr2] [--passes low:1,low:2]
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { arg, open } from "./lib/harness.mjs";
@@ -15,7 +15,7 @@ const PROFILE_MAP = {
 };
 const allProfiles = Object.keys(PROFILE_MAP);
 const profiles = arg("profiles", allProfiles.join(",")).split(",").map((name) => name.trim()).filter(Boolean);
-const passes = [
+const allPasses = [
   { tier: "low", pass: 1 },
   { tier: "medium", pass: 1 },
   { tier: "high", pass: 1 },
@@ -23,6 +23,12 @@ const passes = [
   { tier: "medium", pass: 2 },
   { tier: "high", pass: 2 },
 ];
+// CI splits profile x tier across parallel jobs (see Docs/testing/ci-speed.md);
+// default stays the full 6 passes so a bare local run keeps full coverage.
+const passArg = arg("passes", "");
+const passes = passArg
+  ? passArg.split(",").map((s) => { const [tier, pass] = s.trim().split(":"); return { tier, pass: Number(pass) }; })
+  : allPasses;
 let failures = 0;
 let checks = 0;
 let selfTestDone = false;
@@ -39,6 +45,10 @@ if (!Number.isInteger(samples) || samples < 1) {
 }
 if (!profiles.length || profiles.some((name) => !PROFILE_MAP[name])) {
   console.error(`--profiles must be a comma list of ${allProfiles.join(", ")} (got ${arg("profiles", allProfiles.join(","))})`);
+  process.exit(1);
+}
+if (!passes.length || passes.some(({ tier, pass }) => !allPasses.some((p) => p.tier === tier && p.pass === pass))) {
+  console.error(`--passes must be a comma list of tier:pass from ${allPasses.map((p) => `${p.tier}:${p.pass}`).join(", ")} (got ${passArg})`);
   process.exit(1);
 }
 if (out) mkdirSync(out, { recursive: true });
@@ -241,16 +251,17 @@ async function runProfile(name) {
     };
 
     for (const { tier, pass } of passes) {
+      console.log(`pass start ${name} ${tier} pass ${pass} at ${((Date.now() - started) / 1000).toFixed(1)}s`);
       const active = await selectTier(h, tier);
       await h.V("teleport", spawn.x, spawn.z, spawn.zone);
       await h.V("face", spawn.camYaw, 0.3, spawn.yaw);
       await h.V("setHour", 12);
-      await h.settle(10);
-      await h.page.waitForTimeout(2000);
+      await h.settle(2);
+      await h.page.waitForTimeout(1000);
       let blackFrames = 0, transparentFrames = 0, worst = null;
       const spawnSamples = Math.ceil(samples / 2);
       for (let i = 0; i < samples; i++) {
-        if (i === spawnSamples) await h.view("over", 1.5, -20, Math.PI, 12);
+        if (i === spawnSamples) await h.view("over", 1.5, -20, Math.PI, 12, { settleFrames: 2 });
         await waitForSampleFrame(h);
         const frame = await readFrame(h.page);
         if (frame.black) blackFrames++;

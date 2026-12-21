@@ -1,0 +1,2 @@
+import assert from "node:assert/strict";import test from "node:test";import {staminaBarLabel,staminaBarFraction} from "./stamina-bar-label.ts";
+test("stamina",()=>{assert.equal(staminaBarLabel(30,60),"30 / 60");assert.equal(staminaBarLabel(90,60),"60 / 60");assert.equal(staminaBarLabel(-5,60),"0 / 60");assert.equal(staminaBarLabel(10,0),"0 / 0");assert.equal(staminaBarFraction(30,60),0.5);assert.equal(staminaBarFraction(90,60),1);assert.equal(staminaBarFraction(10,0),0)});

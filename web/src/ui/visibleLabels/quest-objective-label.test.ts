@@ -1,0 +1,2 @@
+import assert from "node:assert/strict";import test from "node:test";import {questObjectiveLabel} from "./quest-objective-label.ts";
+test("quest",()=>{assert.equal(questObjectiveLabel("Gather ore",3,10),"Gather ore (3/10)");assert.equal(questObjectiveLabel("Gather ore",10,10),"Gather ore (10/10) ✓");assert.equal(questObjectiveLabel("Gather ore",15,10),"Gather ore (10/10) ✓");assert.equal(questObjectiveLabel("",0,5),"")});

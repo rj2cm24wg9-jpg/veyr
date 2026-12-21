@@ -1,0 +1,2 @@
+import assert from "node:assert/strict";import test from "node:test";import {compassLabel} from "./compass-label.ts";
+test("compass",()=>{assert.equal(compassLabel(0),"N");assert.equal(compassLabel(45),"NE");assert.equal(compassLabel(90),"E");assert.equal(compassLabel(180),"S");assert.equal(compassLabel(270),"W");assert.equal(compassLabel(360),"N");assert.equal(compassLabel(-90),"W");assert.equal(compassLabel(23),"NE")});

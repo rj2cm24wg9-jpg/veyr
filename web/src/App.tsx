@@ -607,6 +607,7 @@ const RADAR_COLOR: Record<BlipKind, string> = { m: "#d8473a", e: "#ff8a3a", b: "
 function Minimap({ hud, onOpen }: { hud: Hud; onOpen: () => void }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const radar = hud.radar;
+  const camYaw = hud.camYaw;
   useEffect(() => {
     const cv = ref.current;
     if (!cv || !radar) return;
@@ -634,7 +635,7 @@ function Minimap({ hud, onOpen }: { hud: Hud; onOpen: () => void }) {
       g.stroke();
     }
     // north tick
-    const na = hud.camYaw;
+    const na = camYaw;
     g.fillStyle = "rgba(231,220,200,0.75)";
     g.font = "bold 9px Georgia, serif";
     g.textAlign = "center";
@@ -680,7 +681,7 @@ function Minimap({ hud, onOpen }: { hud: Hud; onOpen: () => void }) {
     g.beginPath();
     g.arc(c, c, ring, 0, Math.PI * 2);
     g.stroke();
-  }, [radar, hud.camYaw]);
+  }, [radar, camYaw]);
   if (!radar) return null;
   const clock = clockLabel(hud.hour, hud.online && !hud.online.solo ? hud.online.day : 0);
   const place = hud.place;

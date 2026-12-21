@@ -25,3 +25,14 @@ test("minimap resolves its geometry once", () => {
     assert.equal(minimap.split(expr).length - 1, 1, `${expr} still recomputed outside its const`);
   }
 });
+
+// Minimap walked hud.camYaw twice per render (north tick in the
+// paint effect, effect deps).
+test("minimap resolves camYaw once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const minimap = src.slice(src.indexOf("function Minimap"), src.indexOf("const HUNGER_LABEL"));
+  assert.ok(minimap.includes("const camYaw = hud.camYaw;"), "camYaw not resolved once");
+  assert.equal(minimap.split("hud.camYaw").length - 1, 1, "hud.camYaw still walked outside its const");
+  assert.ok(minimap.includes("const na = camYaw;"), "north tick does not read the camYaw const");
+  assert.ok(minimap.includes("}, [radar, camYaw]);"), "paint effect deps do not read the camYaw const");
+});

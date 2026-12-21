@@ -1,5 +1,13 @@
 # Credits
 
+## Crafting UI icons — game-icons.net (CC BY 3.0)
+
+Licence: [Creative Commons Attribution 3.0 Unported](https://creativecommons.org/licenses/by/3.0/).
+
+- [Anvil](https://game-icons.net/1x1/lorc/anvil.html) and [Guarded Tower](https://game-icons.net/1x1/lorc/guarded-tower.html) by Lorc; bronze variants from the asset library.
+- [Plus](https://game-icons.net/1x1/badges/plus.html) and [Minus](https://game-icons.net/1x1/badges/minus.html) by Badges; badge circles removed and symbols tinted to match the quantity buttons.
+- [Check Mark](https://game-icons.net/1x1/delapouite/check-mark.html) by Delapouite; tinted to match the materials status.
+
 ## 3D models — Meshy (CC BY 4.0) — batch MESHY-18
 
 Model created with Meshy – CC BY 4.0 License

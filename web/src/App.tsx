@@ -1050,8 +1050,9 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
               <div className="vm-bag-cats vm-scroll" role="group" aria-label="Item categories">
                 {BAG_CATS.map(([c, label, icon]) => {
                   const n = c === "all" ? items.length : catCounts.get(c) ?? 0;
+                  const on = cat === c;
                   return (
-                    <button key={c} type="button" className={cat === c ? "on" : ""} aria-pressed={cat === c} aria-label={`${label}, ${countLabel(n, "item")}`} onClick={() => setCat(c)}>
+                    <button key={c} type="button" className={on ? "on" : ""} aria-pressed={on} aria-label={`${label}, ${countLabel(n, "item")}`} onClick={() => setCat(c)}>
                       {icon ? <ItemIcon id={icon} size={22} /> : <Glyph name="bag" size={20} />}
                       <span>{label}</span>
                       <em>{n}</em>

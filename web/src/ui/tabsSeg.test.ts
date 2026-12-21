@@ -242,3 +242,13 @@ test("bag tab selection is resolved once per tab", () => {
     assert.ok(bag.includes(`className={${on} ? "on" : ""} aria-pressed={${on}}`), `${tab} button does not read its selection const`);
   }
 });
+
+// Each bag category button compared cat === c twice (class and
+// aria-pressed); selection now resolved once per row.
+test("bag category selection is resolved once per row", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const bag = src.slice(src.indexOf("function Bag"), src.indexOf("function Shop"));
+  assert.ok(bag.includes("const on = cat === c;"), "category selection not resolved once");
+  assert.equal(bag.split("cat === c").length - 1, 1, "cat === c still compared outside its const");
+  assert.ok(bag.includes('className={on ? "on" : ""} aria-pressed={on}'), "category button does not read its selection const");
+});

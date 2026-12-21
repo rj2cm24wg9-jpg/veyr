@@ -7,8 +7,8 @@ import { readFileSync } from "node:fs";
 // point to learn the next rank. App.tsx is JSX, pin labels in source.
 test("technique and talent buttons announce focus state and learn action", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
-  assert.ok(src.includes("aria-pressed={t.focused}"), "technique focus state not announced");
-  assert.ok(src.includes(": `${t.focused ? \"Take\" : \"Put\"} ${t.name} ${t.focused ? \"out of\" : \"in\"} focus`}"), "technique label does not name action");
+  assert.ok(src.includes("aria-pressed={focused}"), "technique focus state not announced");
+  assert.ok(src.includes(": `${focused ? \"Take\" : \"Put\"} ${name} ${focused ? \"out of\" : \"in\"} focus`}"), "technique label does not name action");
   assert.ok(src.includes(': `${verb} ${rank}`}'), "talent label does not name learn action and rank");
 });
 
@@ -32,8 +32,8 @@ test("talent button label matches disabled state", () => {
 // announced "Put X in focus" while disabled.
 test("technique button label matches disabled state", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
-  assert.ok(src.includes('!t.open ? `${t.name}, closed. Needs: ${t.needs}`'), "closed technique still announces Put in focus");
-  assert.ok(src.includes('dis.used >= dis.slots ? `Put ${t.name} in focus, every slot is full`'), "slot-blocked technique does not say slots are full");
+  assert.ok(src.includes('!open ? `${name}, closed. Needs: ${needs}`'), "closed technique still announces Put in focus");
+  assert.ok(src.includes('focusFull ? `Put ${name} in focus, every slot is full`'), "slot-blocked technique does not say slots are full");
 });
 
 // A talent already at rank 1+ still announced "Learn X" — you can't
@@ -60,4 +60,15 @@ test("talent rank phrase and verb are computed once", () => {
   const verb = 'd.rank > 0 ? "Raise" : "Learn"';
   assert.ok(src.includes(`const verb = ${verb};`), "talent verb not computed once");
   assert.equal(src.split(verb).length - 1, 1, "talent verb still chosen more than once");
+});
+
+// Each technique row walked t.focused/t.open/t.name repeatedly and
+// re-derived dis.used >= dis.slots three times; resolve the row
+// fields and the full-slots flag once.
+test("technique row resolves its fields and full flag once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.equal(src.split("dis.used >= dis.slots").length - 1, 1, "full-slots check still re-derived per row");
+  assert.ok(src.includes("const focusFull = dis ? dis.used >= dis.slots : false;"), "focusFull const missing");
+  assert.equal(src.split("t.focused").length - 1, 0, "technique row still walks t.focused");
+  assert.equal(src.split("t.open").length - 1, 0, "technique row still walks t.open");
 });

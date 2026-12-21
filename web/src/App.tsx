@@ -1360,6 +1360,7 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
   const finds = codex?.finds;
   const tal = codex?.talents;
   const dis = codex?.disciplines;
+  const focusFull = dis ? dis.used >= dis.slots : false;
   const marks = codex?.marks ?? [];
   const beasts = codex?.beasts ?? [];
   const places = codex?.places ?? [];
@@ -1443,24 +1444,27 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
                 <div key={d.id} className={`vm-tree ${d.open ? "" : "shut"}`}>
                   <h3>{d.name}</h3>
                   <small>{d.sub}</small>
-                  {d.techniques.map((t) => (
+                  {d.techniques.map((t) => {
+                    const { name, focused, open, needs, text } = t;
+                    return (
                     <button
                       key={t.id}
-                      className={`vm-talent vm-technique ${t.focused ? "has" : ""} ${t.open ? "" : "locked"}`}
-                      disabled={!t.open || (!t.focused && dis.used >= dis.slots)}
-                      aria-pressed={t.focused}
-                      aria-label={!t.open ? `${t.name}, closed. Needs: ${t.needs}` : !t.focused && dis.used >= dis.slots ? `Put ${t.name} in focus, every slot is full` : `${t.focused ? "Take" : "Put"} ${t.name} ${t.focused ? "out of" : "in"} focus`}
+                      className={`vm-talent vm-technique ${focused ? "has" : ""} ${open ? "" : "locked"}`}
+                      disabled={!open || (!focused && focusFull)}
+                      aria-pressed={focused}
+                      aria-label={!open ? `${name}, closed. Needs: ${needs}` : !focused && focusFull ? `Put ${name} in focus, every slot is full` : `${focused ? "Take" : "Put"} ${name} ${focused ? "out of" : "in"} focus`}
                       onClick={() => api.focus(t.id)}
                     >
                       <b>
-                        {t.name}
-                        <em>{t.focused ? "In focus" : t.open ? "Open" : "Closed"}</em>
+                        {name}
+                        <em>{focused ? "In focus" : open ? "Open" : "Closed"}</em>
                       </b>
-                      <span>{t.text}</span>
-                      {!t.open && <small>Needs: {t.needs}</small>}
-                      {t.open && !t.focused && dis.used >= dis.slots && <small>Every slot is full. Take one out of focus first.</small>}
+                      <span>{text}</span>
+                      {!open && <small>Needs: {needs}</small>}
+                      {open && !focused && focusFull && <small>Every slot is full. Take one out of focus first.</small>}
                     </button>
-                  ))}
+                    );
+                  })}
                 </div>
               ))}
             </div>

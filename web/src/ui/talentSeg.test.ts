@@ -24,8 +24,8 @@ test("talents tab derives the level cap from TALENT_LEVEL_CAP", () => {
 // the button was disabled — the label promised an action it can't do.
 test("talent button label matches disabled state", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
-  assert.ok(src.includes('d.rank >= d.max ? `${rank}, maxed`'), "maxed talent still announces Learn");
-  assert.ok(src.includes('tal.free <= 0 ? `${verb} ${rank}, no points to spend`'), "talent with no points does not say so");
+  assert.ok(src.includes('r >= max ? `${rank}, maxed`'), "maxed talent still announces Learn");
+  assert.ok(src.includes('free <= 0 ? `${verb} ${rank}, no points to spend`'), "talent with no points does not say so");
 });
 
 // A closed technique, or one blocked by full focus slots, still
@@ -54,10 +54,10 @@ test("talent button verb matches whether the talent is known", () => {
 // times and its Raise/Learn verb twice inside one aria-label.
 test("talent rank phrase and verb are computed once", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
-  const rank = "`${d.name}, rank ${d.rank} of ${d.max}`";
+  const rank = "`${name}, rank ${r} of ${max}`";
   assert.ok(src.includes(`const rank = ${rank};`), "talent rank phrase not computed once");
   assert.equal(src.split(rank).length - 1, 1, "talent rank phrase still built more than once");
-  const verb = 'd.rank > 0 ? "Raise" : "Learn"';
+  const verb = 'r > 0 ? "Raise" : "Learn"';
   assert.ok(src.includes(`const verb = ${verb};`), "talent verb not computed once");
   assert.equal(src.split(verb).length - 1, 1, "talent verb still chosen more than once");
 });
@@ -71,4 +71,13 @@ test("technique row resolves its fields and full flag once", () => {
   assert.ok(src.includes("const focusFull = dis ? dis.used >= dis.slots : false;"), "focusFull const missing");
   assert.equal(src.split("t.focused").length - 1, 0, "technique row still walks t.focused");
   assert.equal(src.split("t.open").length - 1, 0, "technique row still walks t.open");
+});
+
+// Talent rows walked d.rank/d.max and tal.free repeatedly per render;
+// resolve the row fields and free points once.
+test("talent row resolves rank, max and free points once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.equal(src.split(" d.rank >").length - 1, 0, "talent row still walks d.rank");
+  assert.equal(src.split("tal.free").length - 1, 0, "free points still walked per row");
+  assert.ok(src.includes("const free = tal?.free ?? 0;"), "free const missing");
 });

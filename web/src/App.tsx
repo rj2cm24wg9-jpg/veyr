@@ -1361,6 +1361,7 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
   const tal = codex?.talents;
   const dis = codex?.disciplines;
   const focusFull = dis ? dis.used >= dis.slots : false;
+  const free = tal?.free ?? 0;
   const marks = codex?.marks ?? [];
   const beasts = codex?.beasts ?? [];
   const places = codex?.places ?? [];
@@ -1473,7 +1474,7 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
         {tab === "talents" && tal && (
           <div className="vm-journal vm-scroll">
             <p className="vm-sub">
-              {tal.free > 0 ? `${tal.free} point${tal.free > 1 ? "s" : ""} to spend. ` : "No points to spend. "}One point comes with each level up to {TALENT_LEVEL_CAP}. There are more ranks than points, so choose.
+              {free > 0 ? `${free} point${free > 1 ? "s" : ""} to spend. ` : "No points to spend. "}One point comes with each level up to {TALENT_LEVEL_CAP}. There are more ranks than points, so choose.
             </p>
             <div className="vm-talents">
               {tal.trees.map((t) => (
@@ -1481,16 +1482,17 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
                   <h3>{t.name}</h3>
                   <small>{t.sub}</small>
                   {t.list.map((d) => {
-                    const rank = `${d.name}, rank ${d.rank} of ${d.max}`;
-                    const verb = d.rank > 0 ? "Raise" : "Learn";
+                    const { name, rank: r, max, text, next } = d;
+                    const rank = `${name}, rank ${r} of ${max}`;
+                    const verb = r > 0 ? "Raise" : "Learn";
                     return (
-                    <button key={d.id} className={`vm-talent ${d.rank > 0 ? "has" : ""}`} disabled={tal.free <= 0 || d.rank >= d.max} aria-label={d.rank >= d.max ? `${rank}, maxed` : tal.free <= 0 ? `${verb} ${rank}, no points to spend` : `${verb} ${rank}`} onClick={() => api.learn(d.id)}>
+                    <button key={d.id} className={`vm-talent ${r > 0 ? "has" : ""}`} disabled={free <= 0 || r >= max} aria-label={r >= max ? `${rank}, maxed` : free <= 0 ? `${verb} ${rank}, no points to spend` : `${verb} ${rank}`} onClick={() => api.learn(d.id)}>
                       <b>
-                        {d.name}
-                        <em>{d.rank}/{d.max}</em>
+                        {name}
+                        <em>{r}/{max}</em>
                       </b>
-                      <span>{d.text}</span>
-                      {d.next && tal.free > 0 && <small>Next: {d.next}</small>}
+                      <span>{text}</span>
+                      {next && free > 0 && <small>Next: {next}</small>}
                     </button>
                     );
                   })}

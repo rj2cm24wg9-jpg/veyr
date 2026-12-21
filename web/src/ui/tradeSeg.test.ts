@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 test("trade button announces materials short when disabled", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.ok(
-    src.includes("aria-label={`${label}${ok ? \"\" : \", not enough materials\"}`}"),
+    src.includes('const tradeLabel = `${label}${ok ? "" : ", not enough materials"}`;') && src.includes("aria-label={tradeLabel}"),
     "trade label does not announce materials short",
   );
 });
@@ -40,4 +40,13 @@ test("trade rows resolve their fields once", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.equal(src.split("tr.").length - 1, 0, "trade rows still walk tr.*");
   assert.ok(src.includes("const { id, ok, label } = tr;"), "trade rows do not destructure once");
+});
+
+// Trade rows built the accessible label inline in JSX beside the
+// resolved ok/label fields; resolve it once.
+test("trade rows resolve trade label once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const talk = src.slice(src.indexOf("function Talk"), src.indexOf("function Reward"));
+  assert.ok(talk.includes('const tradeLabel = `${label}${ok ? "" : ", not enough materials"}`;'), "trade label not resolved once");
+  assert.ok(talk.includes("aria-label={tradeLabel}"), "trade aria-label does not read tradeLabel");
 });

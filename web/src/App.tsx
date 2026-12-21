@@ -1930,8 +1930,9 @@ function Talk({ api, hud }: { api: GameApi; hud: Hud }) {
           <div className="vm-trades" onClick={(e) => e.stopPropagation()}>
             {trades.map((tr) => {
               const { id, ok, label } = tr;
+              const tradeLabel = `${label}${ok ? "" : ", not enough materials"}`;
               return (
-              <button key={id} className="vm-mbtn small" disabled={!ok} aria-label={`${label}${ok ? "" : ", not enough materials"}`} onClick={() => api.trade(id)}>
+              <button key={id} className="vm-mbtn small" disabled={!ok} aria-label={tradeLabel} onClick={() => api.trade(id)}>
                 {label}
               </button>
               );

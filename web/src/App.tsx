@@ -316,7 +316,7 @@ function HudTextField() {
   const [size, setSize] = useState<HudTextSize>(hudText);
   return (
     <div className="vm-field">
-      <label>HUD text</label>
+      <span className="vm-field-label">HUD text</span>
       <div className="vm-seg" role="group" aria-label="HUD text size">
         {HUD_TEXT_SIZES.map((s) => {
           const on = size === s;
@@ -354,7 +354,7 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
     <div className="vm-settings vm-scroll">
       {extra}
       <div className="vm-field">
-        <label>Camera</label>
+        <span className="vm-field-label">Camera</span>
         <div className="vm-seg" role="group" aria-label="Camera perspective">
           {[false, true].map(first => {
             const on = first === firstPerson;
@@ -383,7 +383,7 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
         </>}
       </div>
       <div className="vm-field">
-        <label>Graphics</label>
+        <span className="vm-field-label">Graphics</span>
         <div className="vm-seg" role="group" aria-label="Graphics quality">
           {(Object.keys(QUALITY_LABEL) as Quality[]).map((q) => {
             const on = quality === q;
@@ -398,7 +398,7 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
         <p>High adds light shafts and full bloom. Low drops shadows, grass and effects for older phones. {fps ? `Now ${fps} fps.` : ""}</p>
       </div>
       <div className="vm-field">
-        <label>Sound</label>
+        <span className="vm-field-label">Sound</span>
         <div className="vm-seg" role="group" aria-label="Sound">
           <button className={soundOnClass} aria-pressed={soundOn} onClick={() => api.setMuted(false)}>
             On
@@ -432,7 +432,7 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
       </div>
       <HudTextField />
       <div className="vm-field">
-        <label>Controls</label>
+        <span className="vm-field-label">Controls</span>
         <p>
           Touch: left thumb moves (push to the edge to run), right thumb drags the view. Tap the sword for quick strikes, hold it for a heavy blow. Roll with the arrow. Hold the shield to block; block just as a blow lands to parry. The ring button holds the view on one foe; tap it again to let go.
         </p>
@@ -440,7 +440,7 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
         <p>Gamepad{hud.pad ? " (connected)" : ""}: left stick move, right stick look, X or RB attack (hold for heavy), A roll, LB block, Y interact, LT Ember, D-pad up bandage, press the right stick to hold a foe in view, Back bag, Start pause.</p>
       </div>
       <div className="vm-field">
-        <label>Developer</label>
+        <span className="vm-field-label">Developer</span>
         <div className="vm-seg" role="group" aria-label="Developer">
           <button className={perfClass} aria-pressed={perfHud} onClick={() => api.setPerfHud(!perfHud)}>
             Performance overlay
@@ -482,7 +482,7 @@ function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "No class
           <input id="vm-creator-name" value={name} maxLength={18} placeholder="Name your character" onChange={(e) => setName(e.target.value)} />
         </div>
         <div className="vm-field">
-          <label>Build</label>
+          <span className="vm-field-label">Build</span>
           <div className="vm-seg" role="group" aria-label="Build">
             {BODY_NAMES.map((b, i) => {
               const on = body === i;
@@ -496,7 +496,7 @@ function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "No class
           </div>
         </div>
         <div className="vm-field">
-          <label>Skin</label>
+          <span className="vm-field-label">Skin</span>
           <div className="vm-swatches" role="group" aria-label="Skin">
             {SKINS.map((c, i) => {
               const on = skin === i;
@@ -508,7 +508,7 @@ function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "No class
           </div>
         </div>
         <div className="vm-field">
-          <label>Hair</label>
+          <span className="vm-field-label">Hair</span>
           <div className="vm-seg" role="group" aria-label="Hair style">
             {STYLES.map((s, i) => {
               const on = hair === i;
@@ -531,7 +531,7 @@ function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "No class
           </div>
         </div>
         <div className="vm-field">
-          <label>Beard</label>
+          <span className="vm-field-label">Beard</span>
           <div className="vm-seg" role="group" aria-label="Beard">
             <button className={cleanClass} aria-pressed={cleanShaven} onClick={() => set({ beard: 0 })}>
               Clean-shaven
@@ -542,7 +542,7 @@ function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "No class
           </div>
         </div>
         <div className="vm-field">
-          <label>Coat</label>
+          <span className="vm-field-label">Coat</span>
           <div className="vm-swatches" role="group" aria-label="Coat">
             {COATS.map((c, i) => {
               const on = coat === i;

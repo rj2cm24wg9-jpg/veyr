@@ -490,7 +490,7 @@ input {
   display: grid;
   gap: 6px;
 }
-.vm-field label {
+.vm-field label, .vm-field-label {
   font-family: var(--font-display);
   font-size: var(--fs-small);
   letter-spacing: 0.16em;

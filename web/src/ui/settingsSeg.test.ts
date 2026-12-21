@@ -229,3 +229,20 @@ test("settings resolves hud-text camera and quality classes once", () => {
   assert.equal(settings.split('const onClass = on ? "on" : "";').length - 1, 3, "settings row classes not resolved once per row map");
   assert.equal(settings.split('className={on ? "on" : ""}').length - 1, 0, "settings on class still branched in JSX");
 });
+
+// Settings/Creator field headings (Camera, Graphics, Build, Skin…)
+// were bare <label> elements naming no control: the groups below
+// carry their own aria-labels, and the one real label (Name) is
+// tied with htmlFor. Headings are spans now, CSS selector followed
+// so the gold small-caps styling is unchanged.
+test("field headings are not unassociated labels", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const panels = app.slice(app.indexOf("function HudTextField"), app.indexOf("function Compass"));
+  assert.equal(panels.split("<label>").length - 1, 0, "bare label heading remains in settings/creator");
+  for (const heading of ["HUD text", "Camera", "Graphics", "Sound", "Controls", "Developer", "Build", "Skin", "Hair", "Beard", "Coat"]) {
+    assert.ok(panels.includes(`<span className="vm-field-label">${heading}</span>`), `${heading} heading is not a field-label span`);
+  }
+  assert.ok(panels.includes('<label htmlFor="vm-creator-name">Name</label>'), "real Name label lost");
+  const css = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
+  assert.ok(css.includes(".vm-field label, .vm-field-label {"), "field-label styling did not follow the element swap");
+});

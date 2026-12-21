@@ -1540,6 +1540,14 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
   const onDisciplines = tab === "disciplines";
   const onTalents = tab === "talents";
   const onDeeds = tab === "deeds";
+  const questsClass = onQuests ? "on" : "";
+  const marksClass = onMarks ? "on" : "";
+  const placesClass = onPlaces ? "on" : "";
+  const beastsClass = onBeasts ? "on" : "";
+  const bountiesClass = onBounties ? "on" : "";
+  const disciplinesClass = onDisciplines ? "on" : "";
+  const talentsClass = onTalents ? "on" : "";
+  const deedsClass = onDeeds ? "on" : "";
   return (
     <div className="vm-panel-screen">
       <div className="vm-panel wide vm-game-menu" role="dialog" aria-modal="true" aria-label="Journal">
@@ -1550,30 +1558,30 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
           </button>
         </div>
         <div className="vm-tabs" role="group" aria-label="Journal sections">
-          <button className={onQuests ? "on" : ""} aria-pressed={onQuests} aria-label={`Quests, ${liveCount} active`} onClick={() => setTab("quests")}>
+          <button className={questsClass} aria-pressed={onQuests} aria-label={`Quests, ${liveCount} active`} onClick={() => setTab("quests")}>
             Quests <em>{liveCount}</em>
           </button>
-          <button className={onMarks ? "on" : ""} aria-pressed={onMarks} aria-label={`Marks, ${marksRanks} of ${marksMax} ranks earned`} onClick={() => setTab("marks")}>
+          <button className={marksClass} aria-pressed={onMarks} aria-label={`Marks, ${marksRanks} of ${marksMax} ranks earned`} onClick={() => setTab("marks")}>
             Marks <em>{marksRanks}/{marksMax}</em>
           </button>
-          <button className={onPlaces ? "on" : ""} aria-pressed={onPlaces} aria-label={`Places, ${placesFound} of ${placesCount} places found`} onClick={() => setTab("places")}>
+          <button className={placesClass} aria-pressed={onPlaces} aria-label={`Places, ${placesFound} of ${placesCount} places found`} onClick={() => setTab("places")}>
             Places <em>{placesFound}/{placesCount}</em>
           </button>
-          <button className={onBeasts ? "on" : ""} aria-pressed={onBeasts} aria-label={`Bestiary, ${beastsSlain} of ${beastsCount} beasts slain`} onClick={() => setTab("beasts")}>
+          <button className={beastsClass} aria-pressed={onBeasts} aria-label={`Bestiary, ${beastsSlain} of ${beastsCount} beasts slain`} onClick={() => setTab("beasts")}>
             Bestiary <em>{beastsSlain}/{beastsCount}</em>
           </button>
           {bountyCount > 0 && (
-            <button className={onBounties ? "on" : ""} aria-pressed={onBounties} aria-label={`Bounties, ${bountiesPaid} of ${bountyCount} bounties paid`} onClick={() => setTab("bounties")}>
+            <button className={bountiesClass} aria-pressed={onBounties} aria-label={`Bounties, ${bountiesPaid} of ${bountyCount} bounties paid`} onClick={() => setTab("bounties")}>
               Bounties <em>{bountiesPaid}/{bountyCount}</em>
             </button>
           )}
-          <button className={onDisciplines ? "on" : ""} aria-pressed={onDisciplines} aria-label={`Disciplines${hasFocusFree ? `, ${focusFree} focus free` : ""}`} onClick={() => setTab("disciplines")}>
+          <button className={disciplinesClass} aria-pressed={onDisciplines} aria-label={`Disciplines${hasFocusFree ? `, ${focusFree} focus free` : ""}`} onClick={() => setTab("disciplines")}>
             Disciplines {hasFocusFree && <em>{focusFree}</em>}
           </button>
-          <button className={onTalents ? "on" : ""} aria-pressed={onTalents} aria-label={`Talents${hasTalentFree ? `, ${countLabel(talentFree, "point")} to spend` : ""}`} onClick={() => setTab("talents")}>
+          <button className={talentsClass} aria-pressed={onTalents} aria-label={`Talents${hasTalentFree ? `, ${countLabel(talentFree, "point")} to spend` : ""}`} onClick={() => setTab("talents")}>
             Talents {hasTalentFree && <em>{talentFree}</em>}
           </button>
-          <button className={onDeeds ? "on" : ""} aria-pressed={onDeeds} aria-label={`Deeds, ${deedsDone} of ${deedsCount} deeds done`} onClick={() => setTab("deeds")}>
+          <button className={deedsClass} aria-pressed={onDeeds} aria-label={`Deeds, ${deedsDone} of ${deedsCount} deeds done`} onClick={() => setTab("deeds")}>
             Deeds <em>{deedsDone}/{deedsCount}</em>
           </button>
         </div>

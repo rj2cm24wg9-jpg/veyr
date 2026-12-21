@@ -173,7 +173,8 @@ test("journal tab selection is resolved once per tab", () => {
     const on = "on" + tab[0].toUpperCase() + tab.slice(1);
     assert.ok(journal.includes(`const ${on} = tab === "${tab}";`), `${tab} selection not resolved once`);
     assert.equal(journal.split(`tab === "${tab}"`).length - 1, 1, `tab === "${tab}" still compared outside its const`);
-    assert.ok(journal.includes(`className={${on} ? "on" : ""} aria-pressed={${on}}`), `${tab} button does not read its selection const`);
+    assert.ok(journal.includes(`className={${tab}Class} aria-pressed={${on}}`), `${tab} button does not read its selection const`);
+    assert.ok(journal.includes(`const ${tab}Class = ${on} ? "on" : "";`), `${tab} class not resolved once`);
   }
 });
 
@@ -471,4 +472,16 @@ test("bag tabs resolve tab classes once", () => {
   assert.equal(bag.split('onBag ? "on"').length - 1, 1, "onBag still branched outside its const");
   assert.equal(bag.split('onCraft ? "on"').length - 1, 1, "onCraft still branched outside its const");
   assert.equal(bag.split('onGear ? "on"').length - 1, 1, "onGear still branched outside its const");
+});
+
+// Journal tabs built their on class inline in JSX.
+test("journal tabs resolve tab classes once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const journal = src.slice(src.indexOf("function Journal"), src.indexOf("function Talk"));
+  for (const tab of ["quests", "marks", "places", "beasts", "bounties", "disciplines", "talents", "deeds"]) {
+    const on = "on" + tab[0].toUpperCase() + tab.slice(1);
+    assert.ok(journal.includes(`const ${tab}Class = ${on} ? "on" : "";`), `${tab} tab class not resolved once`);
+    assert.ok(journal.includes(`className={${tab}Class}`), `${tab} tab does not read ${tab}Class`);
+    assert.equal(journal.split(`${on} ? "on"`).length - 1, 1, `${on} still branched outside its const`);
+  }
 });

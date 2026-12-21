@@ -72,9 +72,10 @@ function ChestPanel({ home, api }: { home: NonNullable<Hud["home"]>; api: GameAp
   const chest = home.chest;
   if (!chest) return null;
   const { busy } = home;
-  const { stock, bag } = chest;
+  const { stock, bag, name: chestName, slots } = chest;
+  const stockCount = stock.length;
   return (
-    <div className="vm-home-modal" role="dialog" aria-modal="true" aria-label={chest.name}>
+    <div className="vm-home-modal" role="dialog" aria-modal="true" aria-label={chestName}>
       <section className="vm-home-panel vm-storage vm-scroll" onKeyDown={(event) => {
         if (event.key !== "Tab") return;
         const buttons = event.currentTarget.querySelectorAll<HTMLButtonElement>("button:not(:disabled)");
@@ -84,10 +85,10 @@ function ChestPanel({ home, api }: { home: NonNullable<Hud["home"]>; api: GameAp
         event.preventDefault();
         (event.shiftKey ? last : first).focus();
       }}>
-        <header><div><small>VEYRMARCH · HOMESTEAD</small><h2>{chest.name} <Capacity count={stock.length} limit={chest.slots} unit="slots used" /></h2></div><button ref={closeRef} aria-label={`Close ${chest.name}`} onClick={() => api.build("closeChest")}><X size={18} /></button></header>
+        <header><div><small>VEYRMARCH · HOMESTEAD</small><h2>{chestName} <Capacity count={stockCount} limit={slots} unit="slots used" /></h2></div><button ref={closeRef} aria-label={`Close ${chestName}`} onClick={() => api.build("closeChest")}><X size={18} /></button></header>
         <p>Transfer one item at a time. Equipped, modified and key items stay with you.</p>
         <div className="vm-storage-columns">
-          <section aria-label="Chest contents"><h3>In the chest</h3>{stock.length === 0 && <p>Nothing stored yet.</p>}
+          <section aria-label="Chest contents"><h3>In the chest</h3>{stockCount === 0 && <p>Nothing stored yet.</p>}
             {stock.map(({ id, name, n }) => <button key={id} disabled={busy} onClick={() => api.chest("withdraw", id)} aria-label={`Take ${name}, ${n} stored${busy ? ", busy" : ""}`}>{name} <span>×{n} ↗</span></button>)}
           </section>
           <section aria-label="Bag contents"><h3>In your bag</h3>{bag.length === 0 && <p>No storable items.</p>}

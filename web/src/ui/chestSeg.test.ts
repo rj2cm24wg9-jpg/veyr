@@ -39,7 +39,7 @@ test("close chest and homestead entry name what they open and close", () => {
   const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
   // Close was generic beside the named chest dialog; the entry button
   // announced its key hint as part of its name.
-  assert.ok(src.includes("aria-label={`Close ${chest.name}`}"), "close label does not name the chest");
+  assert.ok(src.includes("aria-label={`Close ${chestName}`}"), "close label does not name the chest");
   assert.ok(src.includes('aria-label="Open homestead building"'), "entry label includes the key hint");
 });
 
@@ -80,7 +80,7 @@ test("chest restores focus to its opener on close", () => {
     "chest close button does not use the panel-focus hook",
   );
   assert.ok(
-    src.includes("<button ref={closeRef} aria-label={`Close ${chest.name}`}"),
+    src.includes("<button ref={closeRef} aria-label={`Close ${chestName}`}"),
     "chest close button is not the hook's focus target",
   );
   assert.ok(!src.includes("autoFocus"), "chest still relies on autoFocus with no restore");
@@ -123,7 +123,7 @@ test("builder resolves removing/valid/busy/status once", () => {
 test("chest panel resolves busy, stock and bag once", () => {
   const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
   assert.ok(src.includes("const { busy } = home;"), "chest busy not resolved once");
-  assert.ok(src.includes("const { stock, bag } = chest;"), "chest stock/bag not resolved once");
+  assert.ok(src.includes("const { stock, bag, name: chestName, slots } = chest;"), "chest stock/bag not resolved once");
   assert.equal(src.split("home.busy").length - 1, 0, "busy still walked");
   assert.equal(src.split("chest.stock").length - 1, 0, "stock still walked");
   assert.equal(src.split("chest.bag").length - 1, 0, "bag still walked");
@@ -136,5 +136,17 @@ test("settlement need rows resolve their fields once", () => {
   assert.ok(src.includes("next.needs.map(({ label, have, need }) =>"), "need fields not resolved once");
   for (const field of ["n.label", "n.have", "n.need"]) {
     assert.equal(src.split(field).length - 1, 0, `${field} still walked in need rows`);
+  }
+});
+
+// ChestPanel still walked chest.name x3 (dialog label, heading,
+// close label), chest.slots and stock.length x2 (capacity, empty
+// note); resolve the fields and count once.
+test("chest panel resolves name, slots and stock count once", () => {
+  const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("const { stock, bag, name: chestName, slots } = chest;"), "chest fields not resolved once");
+  assert.ok(src.includes("const stockCount = stock.length;"), "stock count not resolved once");
+  for (const field of ["chest.name", "chest.slots", "stock.length"]) {
+    assert.equal(src.split(field).length - 1, field === "stock.length" ? 1 : 0, `${field} still walked in ChestPanel`);
   }
 });

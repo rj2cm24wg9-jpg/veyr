@@ -92,7 +92,7 @@ test("unknown journal entries announce as unknown, not question marks", () => {
 test("bounty board intro counts the board, not a hard-coded three", () => {
   const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.ok(!app.includes("Three bounties stand on the board"), "bounty intro hardcodes board size");
-  assert.ok(app.includes('bounties.length === 1 ? "bounty stands" : "bounties stand"'), "bounty intro does not count the board");
+  assert.ok(app.includes('bountyCount === 1 ? "bounty stands" : "bounties stand"'), "bounty intro does not count the board");
 });
 
 test("backpack tab group label covers every tab in it", () => {
@@ -224,8 +224,8 @@ test("bounty rows resolve their fields once", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   const journal = src.slice(src.indexOf("function Journal"), src.indexOf("function Talk"));
   const bounties = journal.slice(journal.indexOf("{bounties.map"), journal.indexOf('{onDisciplines &&'));
-  assert.ok(bounties.includes("const { name, paid, n, of, text, reward } = b;"), "bounty fields not resolved once");
-  for (const field of ["b.paid", "b.name", "b.reward", "b.n", "b.of", "b.text"]) {
+  assert.ok(bounties.includes("const { id, name, paid, n, of, text, reward } = b;"), "bounty fields not resolved once");
+  for (const field of ["b.id", "b.paid", "b.name", "b.reward", "b.n", "b.of", "b.text"]) {
     assert.equal(bounties.split(field).length - 1, 0, `${field} still walked in bounty rows`);
   }
 });

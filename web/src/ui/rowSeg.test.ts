@@ -286,3 +286,15 @@ test("deed rows resolve their fields once", () => {
     assert.equal(deeds.split(field).length - 1, 0, `${field} still walked in deed rows`);
   }
 });
+
+// Bounty rows walked b.id twice (key, claim) and the board size was
+// read four times (tab label, tab badge, intro count, intro grammar).
+test("bounty rows and board size resolve once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const start = src.indexOf("{bounties.map");
+  const rows = src.slice(start, src.indexOf("{finds &&", start));
+  assert.ok(rows.includes("const { id, name, paid, n, of, text, reward } = b;"), "bounty fields not resolved once");
+  assert.equal(rows.split("b.id").length - 1, 0, "b.id still walked in bounty rows");
+  assert.ok(src.includes("const bountyCount = bounties.length;"), "board size not resolved once");
+  assert.equal(src.split("bounties.length").length - 1, 1, "bounties.length still walked outside its const");
+});

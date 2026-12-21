@@ -1419,6 +1419,7 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
   const placesFound = places.filter((p) => p.found).length;
   const beastsSlain = beasts.filter((b) => b.kills > 0).length;
   const bountiesPaid = bounties.filter((b) => b.paid).length;
+  const bountyCount = bounties.length;
   const deedsDone = deeds.filter((d) => d.done).length;
   const onQuests = tab === "quests";
   const onMarks = tab === "marks";
@@ -1450,9 +1451,9 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
           <button className={onBeasts ? "on" : ""} aria-pressed={onBeasts} aria-label={`Bestiary, ${beastsSlain} of ${beasts.length} beasts slain`} onClick={() => setTab("beasts")}>
             Bestiary <em>{beastsSlain}/{beasts.length}</em>
           </button>
-          {bounties.length > 0 && (
-            <button className={onBounties ? "on" : ""} aria-pressed={onBounties} aria-label={`Bounties, ${bountiesPaid} of ${bounties.length} bounties paid`} onClick={() => setTab("bounties")}>
-              Bounties <em>{bountiesPaid}/{bounties.length}</em>
+          {bountyCount > 0 && (
+            <button className={onBounties ? "on" : ""} aria-pressed={onBounties} aria-label={`Bounties, ${bountiesPaid} of ${bountyCount} bounties paid`} onClick={() => setTab("bounties")}>
+              Bounties <em>{bountiesPaid}/{bountyCount}</em>
             </button>
           )}
           <button className={onDisciplines ? "on" : ""} aria-pressed={onDisciplines} aria-label={`Disciplines${focusFree > 0 ? `, ${focusFree} focus free` : ""}`} onClick={() => setTab("disciplines")}>
@@ -1467,11 +1468,11 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
         </div>
         {onBounties && (
           <div className="vm-journal vm-scroll">
-            <p className="vm-sub">{bounties.length} {bounties.length === 1 ? "bounty stands" : "bounties stand"} on the board. Kill what is asked, then claim the pay here. A new board goes up when all are paid.</p>
+            <p className="vm-sub">{bountyCount} {bountyCount === 1 ? "bounty stands" : "bounties stand"} on the board. Kill what is asked, then claim the pay here. A new board goes up when all are paid.</p>
             {bounties.map((b) => {
-              const { name, paid, n, of, text, reward } = b;
+              const { id, name, paid, n, of, text, reward } = b;
               return (
-              <div key={b.id} className={`vm-quest ${paid ? "done" : "main"}`}>
+              <div key={id} className={`vm-quest ${paid ? "done" : "main"}`}>
                 <b>
                   {name}
                   <em>{paid ? "Paid" : `${n}/${of}`}</em>
@@ -1479,7 +1480,7 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
                 <span>{text}</span>
                 <small>Pays {reward}</small>
                 {!paid && n >= of && (
-                  <button className="vm-mbtn small primary vm-claim" aria-label={`Claim ${name}: pays ${reward}`} onClick={() => api.claimBounty(b.id)}>
+                  <button className="vm-mbtn small primary vm-claim" aria-label={`Claim ${name}: pays ${reward}`} onClick={() => api.claimBounty(id)}>
                     Claim
                   </button>
                 )}

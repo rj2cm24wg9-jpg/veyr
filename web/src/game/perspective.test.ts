@@ -31,3 +31,14 @@ test("a pre-existing V shortcut survives camera binding migration", () => {
   assert.equal(migrated.block, "KeyC");
   assert.equal(migrated.perspective, "KeyN");
 });
+
+test("camera slider ranges derive from the sanitize clamps", async () => {
+  const { VIEW_RANGES } = await import("./perspective.ts");
+  assert.deepEqual(VIEW_RANGES, { fov: [55, 95], sensitivity: [20, 220], bob: [0, 100] });
+  assert.equal(sanitize({ fov: 1 }).fov, VIEW_RANGES.fov[0]);
+  assert.equal(sanitize({ sensitivity: 999 }).sensitivity, VIEW_RANGES.sensitivity[1]);
+  const { readFileSync } = await import("node:fs");
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(app.includes("VIEW_RANGES"), "App sliders must use VIEW_RANGES");
+  assert.ok(!app.includes('"fov", "Field of view", 55'), "App must not copy the fov range");
+});

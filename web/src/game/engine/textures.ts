@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { rng, type Rand } from "./noise";
+import { rng, type Rand } from "./noise.ts";
 
 /**
  * Every texture is painted on a canvas at load. No downloads, no licences, and each one

@@ -4,7 +4,8 @@ import { test } from "node:test";
 import { BOSSES } from "../../data/bosses.ts";
 import { bossTune, Pressure } from "../../data/bosstune.ts";
 import { ITEMS } from "../../data/items.ts";
-import { BURGER_GATE, PORTALS, ZONES, zoneAt } from "../../data/zones.ts";
+import { PORTALS, ZONES, zoneAt } from "../../data/zones.ts";
+import { BURGER_GATE } from "../../world/burgerPlaces.ts";
 
 const glb = () => {
   const b = readFileSync(new URL("../../../../public/models/shared_boss_stevie_a.glb", import.meta.url));
@@ -24,10 +25,10 @@ test("STEVIE-01: Stevie is a boss of Burger Land with his own unique drop and on
   for (const [id] of def.rewards) assert.ok(ITEMS[id], id);
 });
 
-test("STEVIE-01: Burger Land is reachable from Hearthfen and back, and its world x resolves to the zone", () => {
-  const inn = PORTALS.find((p) => p.id === "over_burger")!;
-  const out = PORTALS.find((p) => p.id === "burger_over")!;
-  assert.deepEqual([inn.from, inn.to, out.from, out.to], ["over", "burger", "burger", "over"]);
+test("STEVIE-01: Burger Land is reachable from the Kingdom and back, and its world x resolves to the zone", () => {
+  const inn = PORTALS.find((p) => p.id === "kingdom_burger")!;
+  const out = PORTALS.find((p) => p.id === "burger_kingdom")!;
+  assert.deepEqual([inn.from, inn.to, out.from, out.to], ["kingdom", "burger", "burger", "kingdom"]);
   assert.deepEqual([inn.x, inn.z], [BURGER_GATE.x, BURGER_GATE.z]);
   assert.ok(!inn.flag && !inn.chapter, "the bun arch needs no key");
   // each door lands you clear of the door back, so nobody bounces

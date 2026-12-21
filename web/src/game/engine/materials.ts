@@ -1,9 +1,9 @@
 import * as THREE from "three";
-import { painted, windy, windyBaked } from "./kit";
+import { painted, windy, windyBaked } from "./kit.ts";
 import {
   foliageTex,
   barkTex, fernTex, flagstoneTex, nurseryPaintTex, planksTex, plasterTex, shingleTex, stoneTex, thatchTex, wallpaperTex, wheatTex,
-} from "./textures";
+} from "./textures.ts";
 
 /** Shared materials. Vertex colour multiplies the map, so one material serves many tints. */
 export function makeMaterials() {

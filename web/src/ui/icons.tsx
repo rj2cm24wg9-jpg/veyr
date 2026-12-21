@@ -686,7 +686,8 @@ function generic(id: string) {
     const jerky = id === "cons_jerky";
     const skewer = id === "cons_meat_skewer";
     const haunch = id === "cons_home_spit_haunch";
-    if (id === "cons_bread")
+    const bread = id === "cons_bread";
+    if (bread)
       return (
         <g {...S}>
           <ellipse cx="24" cy="28" rx="16" ry="10" fill="#c8964e" />

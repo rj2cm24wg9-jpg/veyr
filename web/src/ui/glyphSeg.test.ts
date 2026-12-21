@@ -192,3 +192,10 @@ test("consumable resolves pie once", () => {
   assert.ok(icons.includes("if (pie)"), "pie branch does not read pie");
   assert.ok(!icons.includes('if (id === "cons_marrow_pie"'), "pie still branched inline");
 });
+
+// Consumable bread branched by raw id beside resolved stew/pie/jerky; resolve bread once.
+test("consumable resolves bread once", () => {
+  assert.ok(icons.includes('const bread = id === "cons_bread";'), "bread const missing");
+  assert.ok(icons.includes("if (bread)"), "bread branch does not read bread");
+  assert.ok(!icons.includes('if (id === "cons_bread")'), "bread still branched inline");
+});

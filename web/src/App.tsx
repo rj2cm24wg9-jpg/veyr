@@ -1505,15 +1505,15 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
                   <h3>{d.name}</h3>
                   <small>{d.sub}</small>
                   {d.techniques.map((t) => {
-                    const { name, focused, open, needs, text } = t;
+                    const { id, name, focused, open, needs, text } = t;
                     return (
                     <button
-                      key={t.id}
+                      key={id}
                       className={`vm-talent vm-technique ${focused ? "has" : ""} ${open ? "" : "locked"}`}
                       disabled={!open || (!focused && focusFull)}
                       aria-pressed={focused}
                       aria-label={!open ? `${name}, closed. Needs: ${needs}` : !focused && focusFull ? `Put ${name} in focus, every slot is full` : `${focused ? "Take" : "Put"} ${name} ${focused ? "out of" : "in"} focus`}
-                      onClick={() => api.focus(t.id)}
+                      onClick={() => api.focus(id)}
                     >
                       <b>
                         {name}
@@ -1541,11 +1541,11 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
                   <h3>{t.name}</h3>
                   <small>{t.sub}</small>
                   {t.list.map((d) => {
-                    const { name, rank: r, max, text, next } = d;
+                    const { id, name, rank: r, max, text, next } = d;
                     const rank = `${name}, rank ${r} of ${max}`;
                     const verb = r > 0 ? "Raise" : "Learn";
                     return (
-                    <button key={d.id} className={`vm-talent ${r > 0 ? "has" : ""}`} disabled={free <= 0 || r >= max} aria-label={r >= max ? `${rank}, maxed` : free <= 0 ? `${verb} ${rank}, no points to spend` : `${verb} ${rank}`} onClick={() => api.learn(d.id)}>
+                    <button key={id} className={`vm-talent ${r > 0 ? "has" : ""}`} disabled={free <= 0 || r >= max} aria-label={r >= max ? `${rank}, maxed` : free <= 0 ? `${verb} ${rank}, no points to spend` : `${verb} ${rank}`} onClick={() => api.learn(id)}>
                       <b>
                         {name}
                         <em>{r}/{max}</em>

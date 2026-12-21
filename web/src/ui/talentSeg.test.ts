@@ -90,3 +90,13 @@ test("disciplines header resolves slots, used and next slot once", () => {
   assert.equal(src.split("dis.used").length - 1, 0, "dis.used still walked per render");
   assert.equal(src.split("dis.nextSlot").length - 1, 0, "dis.nextSlot still walked per render");
 });
+
+// Technique/talent rows destructured their fields but still walked
+// t.id/d.id twice each (key + focus/learn call).
+test("technique and talent rows resolve id once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("const { id, name, focused, open, needs, text } = t;"), "technique id not resolved once");
+  assert.ok(src.includes("const { id, name, rank: r, max, text, next } = d;"), "talent id not resolved once");
+  assert.equal(src.split("api.focus(t.id)").length - 1, 0, "technique row still walks t.id");
+  assert.equal(src.split("api.learn(d.id)").length - 1, 0, "talent row still walks d.id");
+});

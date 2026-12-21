@@ -439,8 +439,10 @@ function generic(id: string) {
       </g>
     );
   }
-  if (kind === "mat" && (id.startsWith("gem_") || ORE_IDS.has(id) || id.endsWith("_bar") || id === "mat_brick" || id === "mat_glass" || id === "mat_plank")) {
-    if (id.startsWith("gem_"))
+  const isGem = id.startsWith("gem_");
+  const isBar = id.endsWith("_bar");
+  if (kind === "mat" && (isGem || ORE_IDS.has(id) || isBar || id === "mat_brick" || id === "mat_glass" || id === "mat_plank")) {
+    if (isGem)
       return (
         <g {...S}>
           <path d="M14 18 L20 10 H28 L34 18 L24 40 Z" fill={gem} />
@@ -448,7 +450,7 @@ function generic(id: string) {
           <path d="M18 16 L21 12" stroke="#ffffff" strokeOpacity={0.8} />
         </g>
       );
-    if (id.endsWith("_bar"))
+    if (isBar)
       return (
         <g {...S}>
           <path d="M8 30 L14 20 H40 L34 30 Z" fill={shade(metal, 1.15)} />

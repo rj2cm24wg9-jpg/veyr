@@ -82,3 +82,13 @@ test("generic icon resolves item fields once", () => {
     assert.ok(!src.includes(walk), `${walk} still walked`);
   }
 });
+
+// The material icon asked id.startsWith("gem_") and id.endsWith("_bar")
+// twice each (branch gate, then inner branch) for one answer.
+test("material icon resolves gem/bar once", () => {
+  const src = readFileSync(new URL("./icons.tsx", import.meta.url), "utf8");
+  assert.equal(src.split('id.startsWith("gem_")').length - 1, 1, "gem checked more than once");
+  assert.equal(src.split('id.endsWith("_bar")').length - 1, 1, "bar checked more than once");
+  assert.ok(src.includes('const isGem = id.startsWith("gem_");'), "gem not resolved once");
+  assert.ok(src.includes('const isBar = id.endsWith("_bar");'), "bar not resolved once");
+});

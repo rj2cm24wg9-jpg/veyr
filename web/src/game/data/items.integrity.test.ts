@@ -2589,3 +2589,137 @@ describe("passive roster by family", () => {
     }
   });
 });
+
+// ---------------------------------------------------------------------------
+// 41. Consumable healing by crafting station
+// ---------------------------------------------------------------------------
+
+describe("consumable healing by station", () => {
+  const all = [...RECIPES, ...BASE_RECIPES];
+  const cons = all.filter((r) => PLAY_ITEMS[r.out].kind === "consumable");
+  const healOf = (r: (typeof cons)[number]) => PLAY_ITEMS[r.out].heal;
+
+  it("each station's best heal sits in its own band", () => {
+    // Where you make a consumable caps how strong it is: hands and
+    // campfire keep you alive early, the cook feeds you, and only
+    // alchemy (town or homestead) bottles the big heals. A recipe
+    // moved to the wrong station would break that ladder silently.
+    const bands: Record<string, [number, number]> = {
+      hand: [28, 28],
+      base_campfire: [18, 75],
+      cook: [30, 90],
+      base_furnace: [55, 110],
+      base_alchemy: [32, 150],
+      alchemist: [25, 160],
+    };
+    for (const [station, [lo, hi]] of Object.entries(bands)) {
+      const rs = cons.filter((r) => r.station === station);
+      assert.ok(rs.length > 0, `station "${station}" makes no consumables`);
+      assert.equal(Math.min(...rs.map(healOf)), lo, `"${station}" weakest heal moved`);
+      assert.equal(Math.max(...rs.map(healOf)), hi, `"${station}" best heal moved`);
+    }
+    assert.deepEqual(
+      [...new Set(cons.map((r) => r.station))].sort(),
+      Object.keys(bands).sort(),
+      "a new consumable station appeared without a heal band",
+    );
+  });
+
+  it("big heals are level-gated wherever they are made", () => {
+    // Heal 90+ never unlocks before level 4, and the two 150+ heals
+    // sit at levels 10 and 14 — the station cannot be used to skip
+    // the consumable unlock ladder.
+    for (const r of cons) {
+      if (healOf(r) >= 90) {
+        assert.ok((r.level ?? 1) >= 4, `"${r.id}" heals ${healOf(r)} at level ${r.level ?? 1}`);
+      }
+      if (healOf(r) >= 150) {
+        assert.ok((r.level ?? 1) >= 10, `"${r.id}" heals ${healOf(r)} at level ${r.level ?? 1}`);
+      }
+    }
+    const lvl1Best = Math.max(...cons.filter((r) => (r.level ?? 1) === 1).map(healOf));
+    assert.equal(lvl1Best, 65, "best level-1 heal moved");
+  });
+
+  it("only roast and stew are made in both worlds, at the same level", () => {
+    // The town cook and the homestead campfire share exactly two
+    // dishes; both unlock at the same level in either world, so
+    // building a campfire never unlocks food early.
+    const byOut = new Map<string, typeof cons>();
+    for (const r of cons) byOut.set(r.out, [...(byOut.get(r.out) ?? []), r]);
+    const shared = [...byOut.entries()].filter(([, rs]) => rs.length > 1);
+    assert.deepEqual(shared.map(([out]) => out).sort(), ["cons_roast", "cons_stew"]);
+    for (const [out, rs] of shared) {
+      assert.deepEqual(
+        rs.map((r) => r.station).sort(),
+        ["base_campfire", "cook"],
+        `"${out}" is made somewhere unexpected`,
+      );
+      assert.equal(
+        new Set(rs.map((r) => r.level ?? 1)).size,
+        1,
+        `"${out}" unlocks at different levels by world`,
+      );
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 42. Material words in ids agree with tier
+// ---------------------------------------------------------------------------
+
+describe("material id tokens vs tier", () => {
+  const items = Object.values(PLAY_ITEMS);
+  const withToken = (token: string) =>
+    items.filter((d) => d.id.split("_").includes(token));
+
+  it("metal tokens pin their tier exactly", () => {
+    // The id is how other data (drops, shops, seeds) refers to a
+    // piece, and the material word in it is a tier promise: copper
+    // and bronze are tier 3, steel tier 5, blackiron tier 6,
+    // graveiron tier 7. A mis-tiered piece would read wrong in
+    // every table that lists it by id.
+    const pinned: Record<string, number> = {
+      copper: 3,
+      bronze: 3,
+      steel: 5,
+      blackiron: 6,
+      graveiron: 7,
+    };
+    for (const [token, tier] of Object.entries(pinned)) {
+      const hits = withToken(token);
+      assert.ok(hits.length >= 3, `token "${token}" has under three items`);
+      for (const d of hits) {
+        assert.equal(d.tier, tier, `"${d.id}" is ${token} but tier ${d.tier}`);
+      }
+    }
+  });
+
+  it("silver and gold gear sits one tier above its raw metal", () => {
+    // Raw silver/gold (and their bars) are the material tier; the
+    // homestead gear worked from them is one tier up. Pinning the
+    // offset stops a silver piece drifting to steel's tier or below
+    // its own ore.
+    for (const [token, matTier] of [["silver", 4], ["gold", 5]] as const) {
+      for (const d of withToken(token)) {
+        const expected = d.kind === "mat" ? matTier : matTier + 1;
+        assert.equal(d.tier, expected, `"${d.id}" (${d.kind}) is tier ${d.tier}, expected ${expected}`);
+      }
+    }
+  });
+
+  it("early material tokens never reach the metal tiers", () => {
+    // Flint, stone, leather and oak are the opening materials: even
+    // the best piece named for them stays at tier 3 or below, so the
+    // first metal tiers always outrank them by name as well as stats.
+    const caps: Record<string, number> = { flint: 0, leather: 1, stone: 2, oak: 3 };
+    for (const [token, cap] of Object.entries(caps)) {
+      const hits = withToken(token);
+      assert.ok(hits.length > 0, `token "${token}" vanished`);
+      for (const d of hits) {
+        assert.ok(d.tier <= cap, `"${d.id}" is ${token} but tier ${d.tier}`);
+      }
+      assert.equal(Math.max(...hits.map((d) => d.tier)), cap, `"${token}" no longer reaches tier ${cap}`);
+    }
+  });
+});

@@ -5951,10 +5951,87 @@ describe("weapon damage census by rarity", () => {
     });
     const ladder = ["common", "uncommon", "rare", "epic", "unique"];
     for (let i = 1; i < ladder.length; i++) {
-      const [pn, , pMax, pSum] = census[ladder[i - 1]];
-      const [n, , max, sum] = census[ladder[i]];
-      assert.ok(max > pMax, `${ladder[i]} ceiling should beat ${ladder[i - 1]}`);
-      assert.ok(sum / n > pSum / pn, `${ladder[i]} average should beat ${ladder[i - 1]}`);
+      const prev: [number, number, number, number] = census[ladder[i - 1]];
+      const cur: [number, number, number, number] = census[ladder[i]];
+      assert.ok(cur[2] > prev[2], `${ladder[i]} ceiling should beat ${ladder[i - 1]}`);
+      assert.ok(cur[3] / cur[0] > prev[3] / prev[0], `${ladder[i]} average should beat ${ladder[i - 1]}`);
     }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 111. Armour defence census by rarity
+// ---------------------------------------------------------------------------
+
+describe("armour defence census by rarity", () => {
+  it("epic armour leads; rare averages dip below uncommon", () => {
+    // §83 censuses defence by slot; by rarity the ladder is less
+    // tidy than weapons (§110). Floors climb 0<2<3 then legendary
+    // (the 5 bk pieces, §53) sits at 4 below epic's 6, and rare's
+    // average (7.0) dips under uncommon's (8.0) because rare holds
+    // the light jewellery. Epic leads on every measure, its 26
+    // ceiling the gi chest alone (§83).
+    const census: Record<string, [number, number, number, number]> = {};
+    for (const d of Object.values(PLAY_ITEMS).filter((d) => d.kind === "armour")) {
+      const c = (census[d.rarity] ??= [0, Infinity, 0, 0]);
+      c[0]++; c[1] = Math.min(c[1], d.defence);
+      c[2] = Math.max(c[2], d.defence); c[3] += d.defence;
+    }
+    assert.deepEqual(census, {
+      common: [25, 0, 14, 129],
+      uncommon: [14, 2, 15, 112],
+      rare: [11, 3, 16, 77],
+      legendary: [5, 4, 17, 46],
+      epic: [8, 6, 26, 112],
+    });
+    const avg = (r: string) => census[r][3] / census[r][0];
+    assert.ok(avg("rare") < avg("uncommon"));
+    assert.ok(avg("epic") > avg("legendary"));
+    assert.ok(avg("legendary") > avg("uncommon"));
+    assert.deepEqual(
+      Object.values(PLAY_ITEMS).filter((d) => d.defence === 26).map((d) => d.id),
+      ["arm_gi_chest"],
+    );
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 112. Description word census by tier
+// ---------------------------------------------------------------------------
+
+describe("description word census by tier", () => {
+  it("tier 1 is tersest, tier 2 wordiest, tier 0 widest", () => {
+    // §106 censuses description words by rarity; by tier, all 184
+    // items carry a description totalling 1,638 words. Tier 0 is
+    // the widest band (37 items) but mid-length on average; tier 1
+    // averages just 5.3 words (the starter kit), tier 2 the most
+    // at 10.6, and the top tiers stay wordy (t7 10.5) rather than
+    // thinning out.
+    const census: Record<number, [number, number, number, number]> = {};
+    for (const d of Object.values(PLAY_ITEMS)) {
+      const words = DESCRIPTIONS[d.id].trim().split(/\s+/).length;
+      const c = (census[d.tier] ??= [0, 0, Infinity, 0]);
+      c[0]++; c[1] += words;
+      c[2] = Math.min(c[2], words); c[3] = Math.max(c[3], words);
+    }
+    assert.deepEqual(census, {
+      0: [37, 301, 2, 19],
+      1: [7, 37, 4, 10],
+      2: [10, 106, 3, 19],
+      3: [20, 187, 6, 15],
+      4: [28, 260, 4, 19],
+      5: [41, 344, 3, 19],
+      6: [25, 235, 4, 18],
+      7: [16, 168, 4, 18],
+    });
+    const avg = (t: number) => census[t][1] / census[t][0];
+    for (let t = 0; t <= 7; t++) {
+      if (t !== 1) assert.ok(avg(1) < avg(t), `tier 1 should be terser than tier ${t}`);
+      if (t !== 2) assert.ok(avg(2) > avg(t), `tier 2 should be wordier than tier ${t}`);
+    }
+    assert.equal(
+      Object.values(census).reduce((s, c) => s + c[1], 0),
+      1638,
+    );
   });
 });

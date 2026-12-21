@@ -223,3 +223,13 @@ test("detail damage and defence are resolved once", () => {
   assert.equal(bag.split("selected.dmg").length - 1, 0, "selected.dmg still walked outside its const");
   assert.equal(bag.split("selected.def").length - 1, 0, "selected.def still walked outside its const");
 });
+
+// Detail pane walked selected.equipped twice (status row, equip
+// gate); resolved once as selEquipped.
+test("detail equipped flag is resolved once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const bag = src.slice(src.indexOf("function Bag"), src.indexOf("function Shop"));
+  assert.ok(bag.includes("const selEquipped = selected?.equipped ?? false;"), "equipped flag not resolved once");
+  assert.equal(bag.split("selected.equipped").length - 1, 0, "selected.equipped still walked outside its const");
+  assert.ok(bag.includes("{selEquipped && <><dt>Status</dt>"), "status row does not read the equipped const");
+});

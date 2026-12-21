@@ -993,6 +993,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
   const selName = selected?.name;
   const selDmg = selected?.dmg ?? 0;
   const selDef = selected?.def ?? 0;
+  const selEquipped = selected?.equipped ?? false;
   const assignedSlot = selected ? hud.hotbar.slots.findIndex((s) => s.id === selected.id) : -1;
   const main = wornBySlot.get("main");
   const sets = Object.entries(SET_BONUS).filter(([k, b]) => (setCounts.get(k) ?? 0) >= b.pieces);
@@ -1104,7 +1105,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                       {selDmg > 0 && <><dt>Damage</dt><dd>{selDmg}</dd></>}
                       {selDef > 0 && <><dt>Defence</dt><dd>{selDef}</dd></>}
                       <dt>Quantity</dt><dd>{selected.count}</dd>
-                      {selected.equipped && <><dt>Status</dt><dd>Equipped</dd></>}
+                      {selEquipped && <><dt>Status</dt><dd>Equipped</dd></>}
                     </dl>
                     {selected.modText && <p className="vm-passive">{selected.modText}</p>}
                     {selected.passive && <p className="vm-passive">{selected.passive}</p>}
@@ -1116,7 +1117,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                           {useVerb}
                         </button>
                       )}
-                      {selected.slot !== "none" && !selected.equipped && (
+                      {selected.slot !== "none" && !selEquipped && (
                         <button className="vm-mbtn primary small" aria-label={`Equip ${selName}`} onClick={() => api.equip(selected.uid)}>
                           Equip
                         </button>

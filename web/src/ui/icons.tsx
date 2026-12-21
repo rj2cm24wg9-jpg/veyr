@@ -594,7 +594,8 @@ function generic(id: string) {
       }
     }
   }
-  if (kind === "armour") {
+  const armour = kind === "armour";
+  if (armour) {
     const dark = shade(metal, 0.62);
     const lite = shade(metal, 1.25);
     const leather = set === "leather";

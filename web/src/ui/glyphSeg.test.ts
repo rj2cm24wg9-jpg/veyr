@@ -299,3 +299,10 @@ test("generic resolves herb prefix once", () => {
   assert.ok(icons.includes("if (herb) {"), "branch does not read herb");
   assert.ok(!icons.includes('if (id.startsWith("herb_"))'), "herb still branched inline");
 });
+
+// Generic armour branched kind inline beside resolved weapon; resolve armour once.
+test("generic resolves armour kind once", () => {
+  assert.ok(icons.includes('const armour = kind === "armour";'), "armour const missing");
+  assert.ok(icons.includes("if (armour) {"), "branch does not read armour");
+  assert.ok(!icons.includes('if (kind === "armour")'), "armour still branched inline");
+});

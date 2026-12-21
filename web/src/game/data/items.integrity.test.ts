@@ -2836,3 +2836,103 @@ describe("material words in names vs tier", () => {
     }
   });
 });
+
+// ---------------------------------------------------------------------------
+// 45. Armour slot words in names agree with slot
+// ---------------------------------------------------------------------------
+
+describe("armour slot words in names", () => {
+  const items = Object.values(PLAY_ITEMS);
+  const named = (word: string) =>
+    items.filter((d) => d.name.split(/\s+/).includes(word));
+
+  it("garment words pin the slot they equip in", () => {
+    // The name is what a player reads in loot and shop lists before
+    // equipping: a "Helm" that equipped as chest, or "Greaves" for
+    // hands, would be a data bug the slot field alone cannot catch.
+    const pinned: Record<string, string> = {
+      Helm: "head",
+      Cuirass: "chest",
+      Coat: "chest",
+      Gauntlets: "hands",
+      Bracers: "hands",
+      Greaves: "legs",
+      Legplates: "legs",
+      Boots: "feet",
+      Sabatons: "feet",
+      Amulet: "trinket",
+    };
+    for (const [word, slot] of Object.entries(pinned)) {
+      const hits = named(word);
+      assert.ok(hits.length >= 2, `name word "${word}" has under two items`);
+      for (const d of hits) {
+        assert.equal(d.slot, slot, `"${d.name}" (${d.id}) equips in "${d.slot}", expected "${slot}"`);
+      }
+    }
+  });
+
+  it("anything called a shield is an off-hand shield", () => {
+    // Shield in the name promises the off slot and the shield family
+    // the held-model lookup keys on (§12); a shield-named piece
+    // missing either would render or equip wrong.
+    const hits = named("Shield");
+    assert.ok(hits.length >= 5, "shield-named items vanished");
+    for (const d of hits) {
+      assert.equal(d.slot, "off", `"${d.name}" (${d.id}) slot is "${d.slot}"`);
+      assert.equal(d.family, "shield", `"${d.name}" (${d.id}) family is "${d.family}"`);
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 46. Weapon type words in names agree with family
+// ---------------------------------------------------------------------------
+
+describe("weapon type words in names", () => {
+  const items = Object.values(PLAY_ITEMS);
+  const named = (word: string) =>
+    items.filter((d) => d.name.split(/\s+/).includes(word));
+
+  it("type words pin the weapon family (and so the moveset)", () => {
+    // Family drives moveset, reach and stamina bands (§15/§19); the
+    // type word in the name is the player's only preview of that. A
+    // "Spear" in the sword family would swing wrong for its name.
+    const pinned: Record<string, string> = {
+      Sword: "sword",
+      Greatsword: "greatsword",
+      Axe: "axe",
+      Hatchet: "axe",
+      Mace: "mace",
+      Spear: "spear",
+      Staff: "staff",
+      Pick: "pick",
+      Pickaxe: "pick",
+      Bow: "bow",
+    };
+    for (const [word, family] of Object.entries(pinned)) {
+      const hits = named(word);
+      assert.ok(hits.length >= 2, `name word "${word}" has under two items`);
+      for (const d of hits) {
+        assert.equal(d.kind, "weapon", `"${d.name}" (${d.id}) is kind "${d.kind}"`);
+        assert.equal(d.family, family, `"${d.name}" (${d.id}) family is "${d.family}", expected "${family}"`);
+      }
+    }
+  });
+
+  it("blade and longsword names stay in the sword families", () => {
+    // The two loose type words: "Blade" spans sword and greatsword
+    // (the ruby blade is a greatsword), and "Longsword" covers
+    // Finlay's greatsword-family unique and the silver sword — but
+    // neither word may wander into another family.
+    for (const word of ["Blade", "Longsword"]) {
+      const hits = named(word);
+      assert.ok(hits.length >= 2, `name word "${word}" has under two items`);
+      for (const d of hits) {
+        assert.ok(
+          d.family === "sword" || d.family === "greatsword",
+          `"${d.name}" (${d.id}) family is "${d.family}"`,
+        );
+      }
+    }
+  });
+});

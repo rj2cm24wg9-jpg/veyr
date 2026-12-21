@@ -112,3 +112,15 @@ test("sword and pick icons resolve smacko and cookie pick once", () => {
   assert.equal(src.split('id === "wpn_smacko"').length - 1, 1, "smacko asked more than once");
   assert.equal(src.split('id === "wpn_cookie_pick"').length - 1, 1, "cookie pick asked more than once");
 });
+
+// Consumable branches asked stew/skewer/haunch ids twice each
+// (branch gate, inner detail); consts once.
+test("consumable icons resolve stew, skewer and haunch once", () => {
+  const src = readFileSync(new URL("./icons.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes('const stew = id === "cons_stew";'), "stew not resolved once");
+  assert.ok(src.includes('const skewer = id === "cons_meat_skewer";'), "skewer not resolved once");
+  assert.ok(src.includes('const haunch = id === "cons_home_spit_haunch";'), "haunch not resolved once");
+  for (const asked of ['id === "cons_stew"', 'id === "cons_meat_skewer"', 'id === "cons_home_spit_haunch"']) {
+    assert.equal(src.split(asked).length - 1, 1, `${asked} asked more than once`);
+  }
+});

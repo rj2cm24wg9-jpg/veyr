@@ -654,6 +654,9 @@ function generic(id: string) {
       cons_rot_tonic: "#7a8a3a",
     };
     const liquid = liquids[id] ?? (id.includes("draught") ? "#c8384a" : id.includes("tonic") ? "#6a9a4a" : "#c89a5a");
+    const stew = id === "cons_stew";
+    const skewer = id === "cons_meat_skewer";
+    const haunch = id === "cons_home_spit_haunch";
     if (id === "cons_bread")
       return (
         <g {...S}>
@@ -661,11 +664,11 @@ function generic(id: string) {
           <path d="M14 26 l4 -4 M22 24 l4 -4 M30 26 l4 -4" stroke="#8a5e2e" />
         </g>
       );
-    if (id === "cons_roast" || id === "cons_stew" || id === "cons_boar_roast")
+    if (id === "cons_roast" || stew || id === "cons_boar_roast")
       return (
         <g {...S}>
           <ellipse cx="24" cy="32" rx="16" ry="7" fill="#7a5e40" />
-          <ellipse cx="24" cy="28" rx="12" ry="6" fill={id === "cons_stew" ? "#a06030" : "#8a3e22"} />
+          <ellipse cx="24" cy="28" rx="12" ry="6" fill={stew ? "#a06030" : "#8a3e22"} />
         </g>
       );
     // solid food: drawn as food, not the potion flask below
@@ -686,13 +689,13 @@ function generic(id: string) {
           <path d="M18 20 l3 3 M27 20 l3 3" stroke="#8a5e2e" />
         </g>
       );
-    if (id === "cons_jerky" || id === "cons_meat_skewer" || id === "cons_home_spit_haunch")
+    if (id === "cons_jerky" || skewer || haunch)
       return (
         <g {...S}>
-          {id === "cons_meat_skewer" && <path d="M10 40 L38 8" stroke="#8a6a42" strokeWidth={2.6} />}
+          {skewer && <path d="M10 40 L38 8" stroke="#8a6a42" strokeWidth={2.6} />}
           <ellipse cx="24" cy="24" rx="13" ry="9" fill="#8a3e22" transform="rotate(-24 24 24)" />
           <path d="M15 28 C20 20 28 18 34 20" stroke="#c87a4a" />
-          {id === "cons_home_spit_haunch" && <path d="M33 30 l7 7 M40 33 a3.4 3.4 0 1 1 3 5" stroke="#efe8d8" strokeWidth={3} />}
+          {haunch && <path d="M33 30 l7 7 M40 33 a3.4 3.4 0 1 1 3 5" stroke="#efe8d8" strokeWidth={3} />}
         </g>
       );
     if (id === "cons_bone_broth")

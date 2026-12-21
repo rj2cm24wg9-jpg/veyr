@@ -4156,3 +4156,118 @@ stash, code, seed, DB or migration change
 made. Next: 50. character name/identity
 limits; 51. look/appearance option counts.
 Lane ends 18:21 today.
+
+## Slice 50 — character name / identity limits (21 Dec, lane B)
+
+Proposal only. Sources: vm_clean_name and
+vm_create_character in web/server/schema.sql,
+the Creator form and duplicate pre-check in
+web/src/App.tsx, world naming in
+web/src/ui/Online.tsx, slice 49 (slots).
+Verdict: the 18-character cap is consistent
+end to end, which is rare and good; the gaps
+are permanence (no rename), collisions
+between players, and no reserved-name rule.
+
+### The shipped rule
+
+- One to eighteen characters. The Creator
+  input caps typing at 18 (maxLength) and
+  the server truncates to 18 again in
+  vm_clean_name, so client and authority
+  agree — no silent shortening of a name
+  the player saw fit on screen.
+- Cleaning strips control characters and
+  angle brackets, then trims. A name that
+  cleans to empty is rejected outright
+  ("Give your character a name", decided
+  13 Dec) rather than silently becoming
+  "Walker"; the Walker fallback survives
+  only for importing a legacy save that
+  legitimately carries no name.
+- Uniqueness is per player, case-insensitive
+  on the cleaned name, non-deleted only.
+  The client pre-checks the profile list for
+  immediate feedback; the server re-checks
+  and is the authority. Deleting a character
+  frees its name at once (soft delete,
+  slice 49).
+- Worlds get 32 characters, cleaned the
+  same way, defaulting to "<name>'s Realm"
+  and falling back to "A Realm" when blank —
+  the opposite blank policy from characters,
+  and defensible: a world is a place, a
+  character is an identity.
+
+### Rough edges
+
+1. **No rename, ever.** There is no rename
+   function in the schema or UI. Combined
+   with slice 49 (six slots, no respec), a
+   name chosen in the first minute is as
+   permanent as the talent book: fixing a
+   typo or outgrowing a joke name costs a
+   slot and a replay, or living with it for
+   the 100–200 hours the storyline targets.
+   Identity permanence is currently stricter
+   than build permanence was ever designed
+   to be.
+2. **Collisions between players are free.**
+   Uniqueness stops at the player's own
+   roster, so two friends can both bring an
+   "Aria" into the same co-op world. With
+   nameplates and party UI keyed on display
+   name, that is an ambiguity the game
+   creates and the players must talk around.
+   Per-player uniqueness is the right call
+   for a small co-op game (global uniqueness
+   would make common names a land grab), but
+   nothing disambiguates duplicates in-world
+   — no account tag, no colour, no suffix.
+3. **No reserved or profanity rule.** Any
+   1–18 cleaned characters pass: NPC and
+   boss names (Stevie, Cookie, Bram), system
+   words, and profanity alike. In a
+   friends-only co-op game that is mostly
+   harmless, but a character named after a
+   boss or a quest-giver will confuse quest
+   text and party callouts, and there is no
+   lever to pull later without invalidating
+   existing names.
+4. **Truncation can manufacture duplicates.**
+   The duplicate check runs on the cleaned
+   (already truncated) name, so two distinct
+   long names sharing an 18-character prefix
+   collide — correctly rejected, but the
+   error quotes the truncated form, which
+   the player never typed. Minor, and only
+   reachable past the client's own cap via
+   import.
+
+### Proposals (none applied)
+
+- Add a rename, priced like the respec
+  slice 35 proposed (crown sink, cooldown),
+  or free-but-rare (once per character).
+  Either way decide name, respec and slot
+  count (slice 49) as one identity decision.
+- Disambiguate duplicate names in-world
+  only when they actually collide in a
+  party (suffix or colour), keeping
+  per-player uniqueness as shipped.
+- Reserve boss/NPC/system names at creation
+  with a small blocklist checked in
+  vm_create_character; grandfather nothing,
+  since no live rename exists to fix a
+  collision after the fact.
+- Drafting rule: the 18 cap lives in two
+  places (input maxLength, vm_clean_name);
+  change both or neither, and keep the
+  blank-name rejection — never reintroduce
+  a silent Walker.
+
+Flags: proposal only — no name rule,
+rename, blocklist, code, seed, DB or
+migration change made. Next: 51.
+look/appearance option counts. Lane ends
+18:21 today; this may be the final slice.

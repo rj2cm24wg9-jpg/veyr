@@ -98,3 +98,13 @@ test("gear slot resolves filled gate and icon id once", () => {
   assert.ok(!app.includes("it.name"), "gear slot still walks it.name");
   assert.ok(!app.includes("it.id"), "gear slot still walks it.id");
 });
+
+// Gear slots built their on class inline in JSX while the on gate
+// was resolved once; resolve the slot class once.
+test("gear slots resolve slot class once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const bag = src.slice(src.indexOf("function Bag"), src.indexOf("function Shop"));
+  assert.ok(bag.includes('const slotClass = ["vm-gslot", on && "on"].filter(Boolean).join(" ");'), "gear slot class not resolved once");
+  assert.ok(bag.includes("<button key={slot} className={slotClass}"), "gear slot does not read slotClass");
+  assert.equal(bag.split('vm-gslot ${on').length - 1, 0, "on still branched in gear slot class");
+});

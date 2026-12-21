@@ -321,7 +321,7 @@ test("place rows resolve the known gate once", () => {
   const places = journal.slice(journal.indexOf("{places.map"), journal.indexOf("{onBeasts &&"));
   assert.ok(places.includes("const known = heard || found;"), "place known gate not resolved once");
   assert.equal(places.split("heard || found").length - 1, 1, "heard || found still derived per use");
-  assert.ok(places.includes('${known ? "" : "done"}'), "place class does not read known");
+  assert.ok(places.includes('const state = found ? "main" : known ? "" : "done";'), "place state does not read known");
   assert.ok(places.includes("{known ? name :"), "place name gate does not read known");
 });
 
@@ -375,4 +375,15 @@ test("mark rows resolve maxed and progress once", () => {
   assert.ok(marks.includes("const progress = `${have}/${need}`;"), "mark progress not resolved once");
   assert.ok(marks.includes("{maxed ? ("), "mark cap gate does not read maxed");
   assert.ok(marks.includes("{progress} ·"), "mark progress text does not read progress");
+});
+
+// Place rows re-derived found/heard for class and detail line.
+test("place rows resolve state and detail once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const journal = src.slice(src.indexOf("function Journal"), src.indexOf("function Talk"));
+  const places = journal.slice(journal.indexOf("{places.map"), journal.indexOf("{onBeasts &&"));
+  assert.ok(places.includes('const state = found ? "main" : known ? "" : "done";'), "place state not resolved once");
+  assert.ok(places.includes('const detail = heard ? line : found ? "Found without being told." : "No one has told you of this yet.";'), "place detail not resolved once");
+  assert.ok(places.includes("className={`vm-quest ${state}`}"), "place class does not read state");
+  assert.ok(places.includes("<span>{detail}</span>"), "place detail line does not read detail");
 });

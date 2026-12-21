@@ -1701,13 +1701,15 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
             {places.map((p) => {
               const { id, name, found, heard, line } = p;
               const known = heard || found;
+              const state = found ? "main" : known ? "" : "done";
+              const detail = heard ? line : found ? "Found without being told." : "No one has told you of this yet.";
               return (
-              <div key={id} className={`vm-quest ${found ? "main" : ""} ${known ? "" : "done"}`}>
+              <div key={id} className={`vm-quest ${state}`}>
                 <b>
                   {known ? name : <span role="img" aria-label="Unknown place">? ? ?</span>}
                   {found && <em>Found</em>}
                 </b>
-                <span>{heard ? line : found ? "Found without being told." : "No one has told you of this yet."}</span>
+                <span>{detail}</span>
               </div>
               );
             })}

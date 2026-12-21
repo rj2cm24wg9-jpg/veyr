@@ -4852,3 +4852,115 @@ describe("consumable value census", () => {
     assert.ok(elixir.heal > draught.heal && elixir.value < draught.value);
   });
 });
+
+// ---------------------------------------------------------------------------
+// 87. Description word-count census
+// ---------------------------------------------------------------------------
+
+describe("description word-count census", () => {
+  it("templated armour is terse; lore items run long", () => {
+    // §61 pins sentence counts, §36 char length. Word counts: the
+    // 25 templated town-set pieces sit at 4 words (26th armour piece
+    // joins them), armour averages shortest of any multi-item kind,
+    // and only nine descriptions reach 17+ words — boss mats, staves
+    // and named uniques, never a templated piece.
+    const items = Object.values(PLAY_ITEMS);
+    const wc = (id: string) => DESCRIPTIONS[id].trim().split(/\s+/).length;
+    const dist: Record<number, number> = {};
+    for (const d of items) dist[wc(d.id)] = (dist[wc(d.id)] ?? 0) + 1;
+    assert.deepEqual(dist, {
+      2: 3, 3: 10, 4: 28, 5: 2, 6: 12, 7: 14, 8: 21, 9: 14, 10: 14,
+      11: 18, 12: 15, 13: 9, 14: 9, 15: 5, 16: 1, 17: 2, 18: 3, 19: 4,
+    });
+    assert.deepEqual(
+      items.filter((d) => wc(d.id) === 2).map((d) => d.id).sort(),
+      ["arm_cloth", "mat_leather", "mat_stone"],
+    );
+    assert.equal(items.filter((d) => d.kind === "armour" && wc(d.id) === 4).length, 26);
+    assert.deepEqual(
+      items.filter((d) => wc(d.id) >= 17).map((d) => d.id).sort(),
+      [
+        "arm_stump_shield",
+        "cons_home_hearth_feast",
+        "mat_boe_fang",
+        "mat_bram_heartwood",
+        "mat_king_marrow",
+        "wpn_amethyst_staff",
+        "wpn_ash_staff",
+        "wpn_home_ruby_blade",
+        "wpn_stevie_flipper",
+      ],
+    );
+    const avg = (kind: string) => {
+      const v = items.filter((d) => d.kind === kind);
+      return v.reduce((a, d) => a + wc(d.id), 0) / v.length;
+    };
+    assert.ok(avg("armour") < avg("consumable"));
+    assert.ok(avg("consumable") < avg("mat"));
+    assert.ok(avg("mat") < avg("weapon"));
+    assert.ok(avg("weapon") < avg("key"));
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 88. Recipe station output-value census
+// ---------------------------------------------------------------------------
+
+describe("recipe station output-value census", () => {
+  it("town stations mint the expensive gear; enchanter tops the list", () => {
+    // §54 pins station recipe counts, §39 value ratios. Output
+    // value (value x batch) per station: the enchanter's grave
+    // staff (1600) is the dearest single craft in the game, town
+    // recipes mint over 3x the homestead total, and the only
+    // zero-value outputs are the blacksmith's three soulbound axes.
+    const all = [...RECIPES, ...BASE_RECIPES];
+    const outVal = (r: (typeof all)[number]) => PLAY_ITEMS[r.out].value * (r.n ?? 1);
+    const byStation = new Map<string, number[]>();
+    for (const r of all) {
+      byStation.set(r.station, [...(byStation.get(r.station) ?? []), outVal(r)]);
+    }
+    assert.deepEqual(
+      Object.fromEntries(
+        [...byStation.entries()].map(([s, vs]) => [
+          s,
+          [vs.length, Math.min(...vs), Math.max(...vs), vs.reduce((a, b) => a + b, 0)],
+        ]),
+      ),
+      {
+        blacksmith: [17, 0, 1150, 6001],
+        armourer: [23, 50, 1000, 6860],
+        alchemist: [4, 28, 140, 298],
+        hand: [2, 6, 6, 12],
+        bench: [16, 8, 320, 881],
+        forge: [4, 30, 90, 240],
+        enchanter: [6, 30, 1600, 4070],
+        cook: [8, 8, 36, 160],
+        base_workbench: [4, 8, 24, 78],
+        base_forge: [2, 24, 40, 64],
+        base_anvil: [25, 13, 476, 3574],
+        base_alchemy: [4, 6, 160, 244],
+        base_rack: [2, 16, 29, 45],
+        base_furnace: [9, 5, 70, 269],
+        base_sawmill: [1, 6, 6, 6],
+        base_jeweller: [5, 60, 520, 1420],
+        base_campfire: [4, 8, 30, 76],
+      },
+    );
+    const town = RECIPES.reduce((a, r) => a + outVal(r), 0);
+    const base = BASE_RECIPES.reduce((a, r) => a + outVal(r), 0);
+    assert.equal(town, 18522);
+    assert.equal(base, 5776);
+    assert.ok(town > 3 * base);
+    assert.deepEqual(
+      all.filter((r) => outVal(r) === 0).map((r) => [r.id, r.station]).sort(),
+      [
+        ["recipe_crownbreaker_axe", "blacksmith"],
+        ["recipe_fangbreaker", "blacksmith"],
+        ["recipe_heartwood_axe", "blacksmith"],
+      ],
+    );
+    const dearest = all.reduce((a, r) => (outVal(r) > outVal(a) ? r : a));
+    assert.equal(dearest.id, "recipe_grave_staff");
+    assert.equal(outVal(dearest), 1600);
+  });
+});

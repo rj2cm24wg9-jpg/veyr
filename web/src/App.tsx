@@ -1689,17 +1689,18 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
           <div className="vm-journal vm-scroll">
             {beasts.map((b) => {
               const { id, name, boss, seen, kills, rank, lore, notes, where, next } = b;
+              const slain = kills > 0;
               return (
               <div key={id} className={`vm-quest ${boss ? "main" : ""} ${seen ? "" : "done"}`}>
                 <b>
                   {seen ? name : <span role="img" aria-label="Unknown beast">? ? ?</span>}
-                  {kills > 0 && (
+                  {slain && (
                     <em>
                       {STUDY_NAMES[rank]} ×{kills}
                     </em>
                   )}
                 </b>
-                <span>{kills > 0 ? lore : seen ? "Seen, not yet beaten. Kill one to learn its ways." : "Not yet met."}</span>
+                <span>{slain ? lore : seen ? "Seen, not yet beaten. Kill one to learn its ways." : "Not yet met."}</span>
                 {notes.map((n) => (
                   <span key={n}>{n}</span>
                 ))}

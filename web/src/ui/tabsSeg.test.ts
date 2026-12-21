@@ -324,3 +324,14 @@ test("place rows resolve the known gate once", () => {
   assert.ok(places.includes('${known ? "" : "done"}'), "place class does not read known");
   assert.ok(places.includes("{known ? name :"), "place name gate does not read known");
 });
+
+// Beast rows compared kills > 0 twice (study badge, lore choice).
+test("beast rows resolve the slain gate once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const journal = src.slice(src.indexOf("function Journal"), src.indexOf("function Talk"));
+  const beasts = journal.slice(journal.indexOf("{beasts.map"), journal.indexOf("{onDeeds &&"));
+  assert.ok(beasts.includes("const slain = kills > 0;"), "beast slain gate not resolved once");
+  assert.equal(beasts.split("kills > 0").length - 1, 1, "kills > 0 still compared per use");
+  assert.ok(beasts.includes("{slain && ("), "study badge does not read slain");
+  assert.ok(beasts.includes("{slain ? lore :"), "lore choice does not read slain");
+});

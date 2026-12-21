@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 test("chest withdraw announces the stored count", () => {
   const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
   assert.ok(!src.includes("aria-label={`Take ${name}`}"), "withdraw label still hides count");
-  assert.ok(src.includes("const takeLabel = `Take ${name}, ${n} stored${busySuffix}`;"), "withdraw label missing stored count");
+  assert.ok(src.includes("takeLabel: `Take ${name}, ${n} stored${busySuffix}`,"), "withdraw label missing stored count");
   assert.ok(src.includes("aria-label={takeLabel}"), "withdraw button does not read takeLabel");
 });
 
@@ -207,7 +207,7 @@ test("chest panel resolves close take and store labels once", () => {
   const chest = src.slice(src.indexOf("function ChestPanel"));
   assert.ok(chest.includes("const closeLabel = `Close ${chestName}`;"), "close label not resolved once");
   assert.ok(chest.includes("aria-label={closeLabel}"), "close button does not read closeLabel");
-  assert.ok(chest.includes("const takeLabel = `Take ${name}, ${n} stored${busySuffix}`;"), "take label not resolved once");
+  assert.ok(chest.includes("takeLabel: `Take ${name}, ${n} stored${busySuffix}`,"), "take label not resolved once");
   assert.ok(chest.includes("aria-label={takeLabel}"), "withdraw button does not read takeLabel");
   assert.ok(chest.includes("const storeLabel = `Store ${name}${busySuffix}`;"), "store label not resolved once");
   assert.ok(chest.includes("aria-label={storeLabel}"), "deposit button does not read storeLabel");
@@ -262,4 +262,13 @@ test("capacity resolves its visible fraction once", () => {
   assert.ok(src.includes("const capacityText = `${count} / ${limit}`;"), "capacity text not resolved once");
   assert.ok(src.includes("title={label}>{capacityText}</span>"), "capacity does not read capacityText");
   assert.equal(src.split("{count} / {limit}").length - 1, 0, "capacity fraction still built in JSX");
+});
+
+test("chest panel resolves stock rows once", () => {
+  // Stock rows built take label/count inline in JSX beside resolved
+  // stock/busySuffix; resolve stockRows once.
+  const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("const stockRows = stock.map(({ id, name, n }) => ({"), "stock rows not resolved once");
+  assert.ok(src.includes("{stockRows.map(({ id, name, countText, takeLabel }) => <button key={id} disabled={busy} onClick={() => api.chest(\"withdraw\", id)} aria-label={takeLabel}>{name} <span>{countText}</span></button>)}"), "stock row does not read stockRows");
+  assert.equal(src.split("{stock.map").length - 1, 0, "stock still mapped in JSX");
 });

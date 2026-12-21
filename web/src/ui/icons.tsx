@@ -469,14 +469,17 @@ function generic(id: string) {
         </g>
       );
     }
-    if (isBar)
+    if (isBar) {
+      const topFill = shade(metal, 1.15);
+      const sideFill = shade(metal, 0.7);
       return (
         <g {...S}>
-          <path d="M8 30 L14 20 H40 L34 30 Z" fill={shade(metal, 1.15)} />
+          <path d="M8 30 L14 20 H40 L34 30 Z" fill={topFill} />
           <path d="M8 30 H34 V36 H8 Z" fill={metal} />
-          <path d="M34 30 L40 20 V26 L34 36 Z" fill={shade(metal, 0.7)} />
+          <path d="M34 30 L40 20 V26 L34 36 Z" fill={sideFill} />
         </g>
       );
+    }
     if (brick)
       return (
         <g {...S}>

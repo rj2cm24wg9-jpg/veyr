@@ -143,3 +143,13 @@ test("sword resolves blade and guard paths once", () => {
   assert.ok(icons.includes("d={guardPath}"), "guard does not read guardPath");
   assert.ok(!icons.includes("d={big ?"), "sword paths still inline in JSX");
 });
+
+// The metal bar built its top/side shade fills inline in JSX
+// beside resolved metal; resolve topFill/sideFill once.
+test("metal bar resolves shade fills once", () => {
+  assert.ok(icons.includes("const topFill = shade(metal, 1.15);"), "topFill const missing");
+  assert.ok(icons.includes("const sideFill = shade(metal, 0.7);"), "sideFill const missing");
+  assert.ok(icons.includes("fill={topFill}"), "bar top does not read topFill");
+  assert.ok(icons.includes("fill={sideFill}"), "bar side does not read sideFill");
+  assert.ok(!icons.includes("fill={shade(metal,"), "bar shade still inline in JSX");
+});

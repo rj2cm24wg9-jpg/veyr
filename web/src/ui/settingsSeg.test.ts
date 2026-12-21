@@ -298,3 +298,12 @@ test("settings resolves gamepad heading once", () => {
   assert.ok(app.includes("<p>{gamepadHeading}:"), "gamepad line does not read gamepadHeading");
   assert.equal(app.split('Gamepad{hud.pad ? " (connected)" : ""}').length - 1, 0, "gamepad suffix still branched in JSX");
 });
+
+// Settings built the fps suffix inline in JSX beside resolved fps;
+// resolve the note once.
+test("settings resolves fps note once", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(app.includes('const fpsNote = fps ? `Now ${fps} fps.` : "";'), "fps note not resolved once");
+  assert.ok(app.includes("older phones. {fpsNote}</p>"), "graphics line does not read fpsNote");
+  assert.equal(app.split('{fps ? `Now ${fps} fps.`').length - 1, 0, "fps note still branched in JSX");
+});

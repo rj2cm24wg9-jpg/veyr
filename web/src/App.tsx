@@ -354,6 +354,7 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
   const musicOff = muted || musicMuted || vol.music === 0 || vol.master === 0;
   const gamepadHeading = pad ? "Gamepad (connected)" : "Gamepad";
   const musicStatus = musicOff ? "Music is off." : nowPlaying ? `Now playing: ${nowPlaying}.` : "Music starts with your first tap, click or key.";
+  const fpsNote = fps ? `Now ${fps} fps.` : "";
   return (
     <div className="vm-settings vm-scroll">
       {extra}
@@ -400,7 +401,7 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
             );
           })}
         </div>
-        <p>High adds light shafts and full bloom. Low drops shadows, grass and effects for older phones. {fps ? `Now ${fps} fps.` : ""}</p>
+        <p>High adds light shafts and full bloom. Low drops shadows, grass and effects for older phones. {fpsNote}</p>
       </div>
       <div className="vm-field">
         <span className="vm-field-label">Sound</span>

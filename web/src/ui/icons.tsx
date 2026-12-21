@@ -719,13 +719,15 @@ function generic(id: string) {
     );
   }
   if (id.startsWith("herb_")) {
-    const petal = id === "herb_marigold" ? "#e88a2a" : id === "herb_rotcap" ? "#8a7460" : "#d6dcea";
-    const core = id === "herb_marigold" ? "#8a4a12" : id === "herb_rotcap" ? "#4a3a30" : "#7a6aa8";
+    const marigold = id === "herb_marigold";
+    const rotcap = id === "herb_rotcap";
+    const petal = marigold ? "#e88a2a" : rotcap ? "#8a7460" : "#d6dcea";
+    const core = marigold ? "#8a4a12" : rotcap ? "#4a3a30" : "#7a6aa8";
     return (
       <g {...S}>
         <path d="M24 44 C24 34 23 28 24 20" stroke="#4e5c36" strokeWidth={2.6} />
         <path d="M24 34 C16 34 11 30 10 24 C17 24 22 28 24 34 Z M24 30 C31 30 36 27 38 21 C31 21 26 24 24 30 Z" fill="#6f8748" />
-        {id === "herb_rotcap" ? (
+        {rotcap ? (
           <>
             <path d="M10 20 C10 8 38 8 38 20 C30 23 18 23 10 20 Z" fill={petal} />
             <circle cx="18" cy="15" r="2" fill="#c8b8a0" stroke="none" />

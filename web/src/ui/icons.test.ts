@@ -92,3 +92,13 @@ test("material icon resolves gem/bar once", () => {
   assert.ok(src.includes('const isGem = id.startsWith("gem_");'), "gem not resolved once");
   assert.ok(src.includes('const isBar = id.endsWith("_bar");'), "bar not resolved once");
 });
+
+// The herb icon asked id === "herb_rotcap" three times (petal,
+// core, cap shape) and marigold twice; consts once.
+test("herb icon resolves marigold and rotcap once", () => {
+  const src = readFileSync(new URL("./icons.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes('const marigold = id === "herb_marigold";'), "marigold not resolved once");
+  assert.ok(src.includes('const rotcap = id === "herb_rotcap";'), "rotcap not resolved once");
+  assert.equal(src.split('id === "herb_marigold"').length - 1, 1, "marigold asked more than once");
+  assert.equal(src.split('id === "herb_rotcap"').length - 1, 1, "rotcap asked more than once");
+});

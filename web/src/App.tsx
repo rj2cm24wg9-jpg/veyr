@@ -1324,17 +1324,20 @@ function TravelMap({ api, hud }: { api: GameApi; hud: Hud }) {
               <h3 className="vm-zone-head" style={{ backgroundImage: `linear-gradient(90deg, rgba(20,17,14,.92) 0%, rgba(20,17,14,.35) 60%, rgba(20,17,14,.1)), url(${zoneArtUrl(shrines[0].zone as ZoneId)})` }}>
                 {zn}
               </h3>
-              {shrines.map((s) => (
-                  <div key={s.id} className={`vm-craft ${s.known ? "ok" : ""}`}>
+              {shrines.map((s) => {
+                const { name, zoneName, known, here } = s;
+                return (
+                  <div key={s.id} className={`vm-craft ${known ? "ok" : ""}`}>
                     <div className="vm-craft-text">
-                      <b>{s.name}</b>
-                      <span>{s.here ? "You are here" : s.known ? "Found" : "Not found yet"}</span>
+                      <b>{name}</b>
+                      <span>{here ? "You are here" : known ? "Found" : "Not found yet"}</span>
                     </div>
-                    <button className="vm-mbtn small primary" disabled={!s.known || s.here || !m.here} aria-label={s.here ? `${s.name}, ${s.zoneName}: you are here` : !s.known ? `${s.name}, ${s.zoneName}: not found yet` : !m.here ? `Travel to ${s.name}, ${s.zoneName}: rest at a shrine to travel` : `Travel to ${s.name}, ${s.zoneName}`} onClick={() => api.travel(s.id)}>
+                    <button className="vm-mbtn small primary" disabled={!known || here || !m.here} aria-label={here ? `${name}, ${zoneName}: you are here` : !known ? `${name}, ${zoneName}: not found yet` : !m.here ? `Travel to ${name}, ${zoneName}: rest at a shrine to travel` : `Travel to ${name}, ${zoneName}`} onClick={() => api.travel(s.id)}>
                       Travel
                     </button>
                   </div>
-                ))}
+                );
+              })}
             </div>
           ))}
         </div>

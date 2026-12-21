@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 // App.tsx is JSX, so pin the labels in source.
 test("travel, claim and follow buttons name their row", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
-  assert.ok(src.includes(": `Travel to ${s.name}, ${s.zoneName}`}"), "travel label does not name shrine and zone");
+  assert.ok(src.includes(": `Travel to ${name}, ${zoneName}`}"), "travel label does not name shrine and zone");
   assert.ok(src.includes("aria-label={`Claim ${name}: pays ${reward}`}"), "claim label does not name bounty and reward");
   assert.ok(src.includes("aria-label={`${tracked ? \"Stop following\" : \"Follow\"} ${name}`}"), "follow label does not name quest");
 });
@@ -261,4 +261,16 @@ test("travel map groups shrines by zone once", () => {
   assert.equal(src.split("m.shrines.find").length - 1, 0, "travel map still finds first shrine per zone");
   assert.equal(src.split(".filter((s) => s.zoneName").length - 1, 0, "travel map still filters shrines per zone");
   assert.ok(src.includes("const byZone = new Map<string, typeof m.shrines>();"), "shrines not grouped by zone once");
+});
+
+// Shrine travel rows walked s.name five times and s.zoneName four
+// times (heading, status, disabled reason, travel label).
+test("shrine rows resolve their fields once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const travel = src.slice(src.indexOf("function TravelMap"), src.indexOf("function Journal"));
+  const rows = travel.slice(travel.indexOf("{shrines.map"));
+  assert.ok(rows.includes("const { name, zoneName, known, here } = s;"), "shrine fields not resolved once");
+  for (const field of ["s.name", "s.zoneName", "s.known", "s.here"]) {
+    assert.equal(rows.split(field).length - 1, 0, `${field} still walked in shrine rows`);
+  }
 });

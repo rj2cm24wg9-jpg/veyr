@@ -4671,3 +4671,99 @@ describe("description opening-word census", () => {
     }
   });
 });
+
+// ---------------------------------------------------------------------------
+// 83. Armour defence census by slot
+// ---------------------------------------------------------------------------
+
+describe("armour defence census by slot", () => {
+  it("chest carries the most defence; grave-iron chest is the lone 26", () => {
+    // §20 pins the per-slot ladder; the census: 63 armour pieces hold
+    // 476 defence in total, chest the heaviest slot and hands the
+    // lightest, and no defence value between 19 and 25 exists — the
+    // grave-iron chest jumps straight from the 18s to 26. Two
+    // homestead pieces break their slot's tier order: rivet legs
+    // (t4, 11) out-defend every t5 leg piece, hound boots (t5, 11)
+    // every higher-tier foot piece.
+    const arm = Object.values(PLAY_ITEMS).filter((d) => d.kind === "armour");
+    assert.equal(arm.length, 63);
+    assert.equal(arm.reduce((s, a) => s + a.defence, 0), 476);
+    const bySlot = new Map<string, typeof arm>();
+    for (const a of arm) bySlot.set(a.slot, [...(bySlot.get(a.slot) ?? []), a]);
+    assert.deepEqual(
+      Object.fromEntries(
+        [...bySlot.entries()].map(([slot, ps]) => [
+          slot,
+          [ps.length, Math.max(...ps.map((p) => p.defence)), ps.reduce((s, p) => s + p.defence, 0)],
+        ]),
+      ),
+      {
+        off: [9, 18, 100],
+        chest: [11, 26, 125],
+        head: [10, 15, 66],
+        hands: [10, 10, 34],
+        legs: [10, 18, 91],
+        feet: [10, 11, 48],
+        trinket: [3, 6, 12],
+      },
+    );
+    assert.deepEqual(
+      arm.filter((a) => a.defence > 18).map((a) => [a.id, a.defence]),
+      [["arm_gi_chest", 26]],
+    );
+    assert.deepEqual(
+      arm.filter((a) => a.defence === 0).map((a) => a.id),
+      ["arm_cloth"],
+    );
+    const legs = bySlot.get("legs")!;
+    assert.ok(
+      legs.find((a) => a.id === "arm_home_rivet_legs")!.defence >
+        Math.max(...legs.filter((a) => a.tier === 5).map((a) => a.defence)),
+    );
+    const feet = bySlot.get("feet")!;
+    assert.ok(
+      feet.find((a) => a.id === "arm_home_hound_boots")!.defence >
+        Math.max(...feet.filter((a) => a.tier > 5).map((a) => a.defence)),
+    );
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 84. Recipe output-count census
+// ---------------------------------------------------------------------------
+
+describe("recipe output-count census", () => {
+  it("127 single-output recipes; batching is nine named recipes", () => {
+    // §24/§35 pin batch kinds and stations. The census: of 136
+    // recipes only nine yield more than one item, eight of them
+    // homestead — town jerky (x3) is the sole town batch, and the
+    // brick kiln's x4 is the largest yield in the game.
+    const all = [
+      ...RECIPES.map((r) => ({ ...r, world: "town" })),
+      ...BASE_RECIPES.map((r) => ({ ...r, world: "base" })),
+    ];
+    assert.equal(all.length, 136);
+    const census = new Map<number, number>();
+    for (const r of all) census.set(r.n ?? 1, (census.get(r.n ?? 1) ?? 0) + 1);
+    assert.deepEqual(Object.fromEntries([...census.entries()].sort((a, b) => a[0] - b[0])), {
+      1: 127,
+      2: 6,
+      3: 2,
+      4: 1,
+    });
+    assert.deepEqual(
+      all.filter((r) => (r.n ?? 1) > 1).map((r) => [r.id, r.n, r.world]).sort(),
+      [
+        ["recipe_home_amethyst_tonic", 2, "base"],
+        ["recipe_home_brick", 4, "base"],
+        ["recipe_home_bronze_bar", 2, "base"],
+        ["recipe_home_flatbread", 2, "base"],
+        ["recipe_home_glass", 2, "base"],
+        ["recipe_home_miner_pie", 2, "base"],
+        ["recipe_home_plank", 3, "base"],
+        ["recipe_home_ruby_elixir", 2, "base"],
+        ["recipe_jerky", 3, "town"],
+      ],
+    );
+  });
+});

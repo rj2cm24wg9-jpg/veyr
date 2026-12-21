@@ -792,3 +792,61 @@ Flags: proposal only — no shipped shop, price, seed, DB or
 migration change. Basket assumes one of each stocked item at
 listed price or item value; duplicate consumable purchases and
 mob-coin income excluded, both of which widen the surplus.
+
+## Slice 16 — Ordinary mob XP/HP curve
+
+Method: read-only join of shipped HP (play/mobs.ts, mirrored in
+schema vm_mob_hp) with shipped XP (seed vm_mob_kinds), 29 kinds.
+Elites (slice 11) and fauna shown for ordering only. No number
+changed.
+
+| Band | Kinds (XP/100HP) | Read |
+|------|------------------|------|
+| Early ordinary | soldier 33, wolf 35, boar 37, deserter 42, blackwolf 42, kennel hound 42, bandit 44, hound 44, goblin 47, redcap 50 | median ~42 |
+| Mid ordinary | croc 39, drowned 40, black guard 41, keep knight 42 | flat |
+| Late ordinary | undead knight 37, zombie 38, crypt dead 46, skeleton 48, necromancer 58, ghost 74 | two outliers |
+| Fauna | deer 25, horse 29, mouse 33, rabbit 0 | below ordinary, correct |
+| Elites (slice 11) | warlord 40 – witch 57, rule 45–55 | above ordinary median |
+
+Findings:
+- The ordinary curve is flat by design and that is right: median
+  ~42 XP/100HP from wolf (34 HP) to undead knight (380 HP), so
+  XP per kill grows through HP (10–14 early, 140 late) while the
+  repeatable rate never climbs. That matches slices 11/14 —
+  bosses carry the era climb (105→167) because they are
+  once-per-character; anything on a 150s respawn must not.
+- Ghost is the best XP/HP in the game: 96 XP on 130 HP = 74,
+  a third above the grave confessor's 55, with 6 respawning
+  waste spawns. Necromancer is next at 58 (150/260, 4 spawns).
+  Both are keep-distance casters with high fire weakness
+  (1.5/1.3), so some premium over the 42 median is earned —
+  but an ordinary respawning mob paying above the elite ceiling
+  inverts slice 11's ordering and makes ghost the default
+  levels-21–100 grind target regardless of intent.
+- The low end is coherent: wolf/soldier 33–35 are teaching
+  kills, zombie 38 is slow and fire-weak (1.6). Undead knight
+  at 37 is the one inversion — the toughest ordinary mob
+  (380 HP, guard, hyper) pays below median; fine if it is a
+  gatekeeper, wrong if the citadel is meant as a grind route.
+- Consistency flag: rabbit has an XP row (0) and 6 spawns but
+  no vm_mob_hp row (client HP 6) — the only kind missing from
+  the server HP table. Harmless at 0 XP, but the plausibility
+  bound's handling of an unknown kind should be confirmed.
+
+Proposals (owner's call; seed change, no shipped retune without
+approval):
+- Cap ordinary XP at the elite ceiling: ghost 96→72 (55/100HP),
+  necromancer 150→140 (54). Caster premium survives; inversion
+  does not.
+- Rule for future kinds: ordinary 35–50 XP/100HP, caster/keep
+  premium to 55 maximum, fauna ≤33, elites 45–55 (slice 11),
+  one-time bosses on their own climbing curve (slice 10).
+- Undead knight 140→160 (42, the median) only if citadel
+  grinding is intended; otherwise document it as a gatekeeper.
+- Add the missing rabbit vm_mob_hp row (6) with the next
+  approved seed/migration change — not done here.
+
+Flags: proposal only — no shipped mob, seed, DB or migration
+change. Rates ignore kill time, travel and loot value; ghost's
+keep-distance behaviour already taxes melee uptime, which is why
+the proposal caps it at the ceiling rather than the median.

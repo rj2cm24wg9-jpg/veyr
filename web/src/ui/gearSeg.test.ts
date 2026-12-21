@@ -66,3 +66,12 @@ test("gear slot selection and main-hand flag resolve once", () => {
   assert.ok(app.includes('const isMain = slot === "main";'), "main-hand flag not resolved once");
   assert.equal(app.split("sel === it.uid").length - 1, 1, "gear slot still compares selection repeatedly");
 });
+
+// Set bonus rows walked b.pieces in the filter and b.name/b.text in
+// the stats line; fields now destructured once in each.
+test("set bonus rows resolve their fields once", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(app.includes("Object.entries(SET_BONUS).filter(([k, { pieces }]) => (setCounts.get(k) ?? 0) >= pieces)"), "set filter does not destructure pieces");
+  assert.ok(app.includes("sets.map(([k, { name, text }]) =>"), "set bonus row does not destructure name/text");
+  assert.ok(!app.includes("{b.name}: {b.text}"), "set bonus row still walks b fields");
+});

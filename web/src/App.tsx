@@ -1001,7 +1001,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
   const selId = selected?.id ?? "";
   const assignedSlot = selId ? hud.hotbar.slots.findIndex((s) => s.id === selId) : -1;
   const main = wornBySlot.get("main");
-  const sets = Object.entries(SET_BONUS).filter(([k, b]) => (setCounts.get(k) ?? 0) >= b.pieces);
+  const sets = Object.entries(SET_BONUS).filter(([k, { pieces }]) => (setCounts.get(k) ?? 0) >= pieces);
   const selSet = selected?.set;
   const setBonus = selSet ? SET_BONUS[selSet] : undefined;
   const load = hud.load;
@@ -1032,8 +1032,8 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
       <span>Damage {main?.dmg ?? ITEMS.wpn_fists.damage} · Defence {defence}</span>
       {load !== null && <span>Carry weight {load}/{LOAD_LIMIT}</span>}
       <span>{countLabel(crowns, "Crown")}</span>
-      {sets.map(([k, b]) => (
-        <span key={k} className="vm-setbonus">{b.name}: {b.text}</span>
+      {sets.map(([k, { name, text }]) => (
+        <span key={k} className="vm-setbonus">{name}: {text}</span>
       ))}
     </div>
   );

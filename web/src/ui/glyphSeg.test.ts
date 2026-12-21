@@ -176,3 +176,11 @@ test("consumable resolves jerky once", () => {
   assert.ok(icons.includes("if (jerky || skewer || haunch)"), "meat branch does not read jerky");
   assert.ok(!icons.includes('id === "cons_jerky" ||'), "jerky still branched inline");
 });
+
+// Material lump branched king-marrow by raw id inline in JSX beside
+// resolved ingot/lumpFill; resolve kingMarrow once.
+test("material resolves king marrow once", () => {
+  assert.ok(icons.includes('const kingMarrow = id === "mat_king_marrow";'), "kingMarrow const missing");
+  assert.ok(icons.includes("{kingMarrow && <circle"), "lump does not read kingMarrow");
+  assert.ok(!icons.includes('{id === "mat_king_marrow" &&'), "king marrow still branched inline in JSX");
+});

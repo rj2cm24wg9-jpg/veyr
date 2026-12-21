@@ -804,6 +804,7 @@ function generic(id: string) {
   const col: Record<string, string> = { mat_coal: "#2a2826", mat_steel: "#c8ccd2", mat_black_iron: "#34363c", mat_wheat: "#d8b860", mat_meat: "#b05a4a", mat_hound_hide: "#2c2824", mat_boe_fang: "#efe8d8", mat_ember_shard: "#ff8a30", mat_king_marrow: "#e8dcc0" };
   const lumpCol = col[id];
   const lumpFill = lumpCol ?? "#a39888";
+  const kingMarrow = id === "mat_king_marrow";
   const ingot = id === "mat_steel" || id === "mat_black_iron";
   if (ingot)
     return (
@@ -815,7 +816,7 @@ function generic(id: string) {
   return (
     <g {...S}>
       <path d="M10 32 C10 20 18 12 28 14 C38 16 42 26 36 34 C30 40 14 40 10 32 Z" fill={lumpFill} />
-      {id === "mat_king_marrow" && <circle cx="24" cy="26" r="5" fill="#8e2f2f" />}
+      {kingMarrow && <circle cx="24" cy="26" r="5" fill="#8e2f2f" />}
     </g>
   );
 }

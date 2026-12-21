@@ -1774,6 +1774,7 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
               const maxed = rank >= MAX_RANK;
               const progress = `${have}/${need}`;
               const rowClass = ["vm-quest", "vm-mark", marked && "main"].filter(Boolean).join(" ");
+              const markWidth = `${Math.min(100, (have / need) * 100)}%`;
               return (
               <div key={id} className={rowClass}>
                 <b>
@@ -1786,7 +1787,7 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
                 ) : (
                   <>
                     <div className="vm-mark-bar">
-                      <i style={{ width: `${Math.min(100, (have / need) * 100)}%` }} />
+                      <i style={{ width: markWidth }} />
                     </div>
                     <small>
                       {progress} · {marked ? how + " " : ""}Next: {next}

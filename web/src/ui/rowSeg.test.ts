@@ -522,3 +522,12 @@ test("quest rows resolve follow label once", () => {
   assert.ok(src.includes("aria-label={followLabel}"), "follow button does not read followLabel");
   assert.equal(src.split("aria-label={`${followVerb} ${name}`}").length - 1, 0, "follow label still built in JSX");
 });
+
+// Mark rows built their progress-bar width inline in JSX beside
+// resolved have/need/progress/rowClass; resolve it once.
+test("mark rows resolve progress width once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("const markWidth = `${Math.min(100, (have / need) * 100)}%`;"), "mark width not resolved once");
+  assert.ok(src.includes("<i style={{ width: markWidth }} />"), "mark bar does not read markWidth");
+  assert.equal(src.split("(have / need) * 100").length - 1, 1, "mark width still built inline");
+});

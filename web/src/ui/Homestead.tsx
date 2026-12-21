@@ -46,6 +46,7 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
   const { name: settlementName, tier, next } = home.settlement;
   const nextName = next?.name ?? null;
   const nextNeeds = next?.needs ?? [];
+  const settlementAria = settlementLabel(settlementName, nextName, nextNeeds);
   const needRows = nextNeeds.map(({ label, have, need }) => ({
     label, needClass: have >= need ? "is-met" : "",
     text: `${label} ${Math.min(have, need)}/${need}`,
@@ -72,7 +73,7 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
           {pickerRows.map(({ kind, Glyph, pieceName, on, label }) => <button key={kind} aria-label={label} aria-pressed={on}
             onClick={() => api.build("select", kind)}><Glyph size={17} /><span>{pieceName}</span></button>)}
         </div>
-        <div className="vm-settlement" role="img" aria-label={settlementLabel(settlementName, nextName, nextNeeds)} data-tier={tier}>
+        <div className="vm-settlement" role="img" aria-label={settlementAria} data-tier={tier}>
           <strong>{settlementName}</strong>
           {next && <span>Next: {nextName} · {needRows.map(({ label, needClass, text }) => <em key={label} className={needClass}>{text}</em>)}</span>}
         </div>

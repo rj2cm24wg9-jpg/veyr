@@ -176,3 +176,12 @@ test("builder resolves cost rows once", () => {
   assert.ok(src.includes("{costRows.map(({ name, costClass, label, text }) => <span key={name} role=\"img\" aria-label={label} className={costClass}>{text}</span>)}"), "cost row does not read costRows");
   assert.equal(src.split("{cost.map").length - 1, 0, "cost still mapped in JSX");
 });
+
+test("builder resolves settlement label once", () => {
+  // Settlement div called settlementLabel inline in JSX beside
+  // resolved settlementName/nextName/nextNeeds; resolve once.
+  const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("const settlementAria = settlementLabel(settlementName, nextName, nextNeeds);"), "settlement label not resolved once");
+  assert.ok(src.includes('aria-label={settlementAria}'), "settlement does not read settlementAria");
+  assert.equal(src.split("aria-label={settlementLabel(").length - 1, 0, "settlement label still called in JSX");
+});

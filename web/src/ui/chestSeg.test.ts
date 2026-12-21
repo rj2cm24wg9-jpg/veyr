@@ -58,7 +58,7 @@ test("homestead readout labels carry roles so they are announced", () => {
   assert.ok(src.includes('<span role="img" aria-label={label} title={label}>'), "capacity readout lacks role");
   assert.equal((src.match(/<Capacity count=/g) ?? []).length, 2, "capacity readouts missing");
   assert.ok(src.includes('<div className="vm-build-picker" role="group" aria-label="Building pieces">'), "picker label has no role");
-  assert.ok(src.includes('<div className="vm-settlement" role="img" aria-label={settlementLabel'), "settlement label has no role");
+  assert.ok(src.includes('<div className="vm-settlement" role="img" aria-label={settlementAria}'), "settlement label has no role");
   assert.ok(src.includes('<span key={name} role="img" aria-label={label} className={costClass}>'), "cost readout lacks role");
 });
 

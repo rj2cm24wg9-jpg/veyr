@@ -139,3 +139,19 @@ test("ending resolves graveKing and stats once", () => {
   assert.equal(src.split("hud.ending").length - 1, 1, "hud.ending still compared more than once");
   assert.equal(src.split("hud.stats").length - 1, 1, "hud.stats still walked");
 });
+
+// Both focus traps (travel map, chest panel) walked event.shiftKey
+// twice and event.target inline per Tab press; resolve once.
+test("focus traps resolve shift and target once", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const travel = app.slice(app.indexOf("function TravelMap"), app.indexOf("function Journal"));
+  assert.ok(travel.includes("const { shiftKey: shift, target } = event;"), "travel trap fields not resolved once");
+  assert.equal(travel.split("event.shiftKey").length - 1, 0, "event.shiftKey still walked in travel trap");
+  assert.equal(travel.split("event.target").length - 1, 0, "event.target still walked in travel trap");
+  const home = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
+  const chest = home.slice(home.indexOf("function ChestPanel"));
+  assert.ok(chest.includes("const { shiftKey: shift, target, currentTarget } = event;"), "chest trap fields not resolved once");
+  assert.equal(chest.split("event.shiftKey").length - 1, 0, "event.shiftKey still walked in chest trap");
+  assert.equal(chest.split("event.target").length - 1, 0, "event.target still walked in chest trap");
+  assert.equal(chest.split("event.currentTarget").length - 1, 0, "event.currentTarget still walked in chest trap");
+});

@@ -88,12 +88,13 @@ function ChestPanel({ home, api }: { home: NonNullable<Hud["home"]>; api: GameAp
     <div className="vm-home-modal" role="dialog" aria-modal="true" aria-label={chestName}>
       <section className="vm-home-panel vm-storage vm-scroll" onKeyDown={(event) => {
         if (event.key !== "Tab") return;
-        const buttons = event.currentTarget.querySelectorAll<HTMLButtonElement>("button:not(:disabled)");
+        const { shiftKey: shift, target, currentTarget } = event;
+        const buttons = currentTarget.querySelectorAll<HTMLButtonElement>("button:not(:disabled)");
         const first = buttons[0];
         const last = buttons[buttons.length - 1];
-        if (event.target !== (event.shiftKey ? first : last)) return;
+        if (target !== (shift ? first : last)) return;
         event.preventDefault();
-        (event.shiftKey ? last : first).focus();
+        (shift ? last : first).focus();
       }}>
         <header><div><small>VEYRMARCH · HOMESTEAD</small><h2>{chestName} <Capacity count={stockCount} limit={slots} unit="slots used" /></h2></div><button ref={closeRef} aria-label={`Close ${chestName}`} onClick={() => api.build("closeChest")}><X size={18} /></button></header>
         <p>Transfer one item at a time. Equipped, modified and key items stay with you.</p>

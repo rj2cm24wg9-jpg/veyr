@@ -1382,13 +1382,14 @@ function TravelMap({ api, hud }: { api: GameApi; hud: Hud }) {
       <div className="vm-panel wide vm-map-panel" ref={panel} role="dialog" aria-modal="true" aria-labelledby="vm-map-heading"
         onKeyDown={(event) => {
           if (event.key !== "Tab") return;
+          const { shiftKey: shift, target } = event;
           const stops = panel.current?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)");
           if (!stops?.length) return;
           const first = stops[0];
           const last = stops[stops.length - 1];
-          if (event.shiftKey ? event.target === first : event.target === last) {
+          if (shift ? target === first : target === last) {
             event.preventDefault();
-            (event.shiftKey ? last : first).focus();
+            (shift ? last : first).focus();
           }
         }}>
         <div className="vm-panel-head">

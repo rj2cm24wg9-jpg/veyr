@@ -444,3 +444,13 @@ test("vital bar resolves bar class once", () => {
   assert.ok(bar.includes("className={barClass}"), "bar does not read barClass");
   assert.equal(bar.split("vm-vbar ${").length - 1, 0, "bar class still built inline");
 });
+
+// DeathScreen built its online/waking root class inline in JSX while
+// hasAlly and waking were resolved once; resolve the dead class once.
+test("death screen resolves dead class once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const dead = src.slice(src.indexOf("function DeathScreen"), src.indexOf("function Ending"));
+  assert.ok(dead.includes('const deadClass = ["vm-dead", hasAlly && "online", waking && "waking"].filter(Boolean).join(" ");'), "dead class not resolved once");
+  assert.ok(dead.includes("className={deadClass}"), "death root does not read deadClass");
+  assert.equal(dead.split("vm-dead${").length - 1, 0, "dead class still built inline");
+});

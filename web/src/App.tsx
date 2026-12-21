@@ -1909,11 +1909,11 @@ function DeathScreen({ api, hud }: { api: GameApi; hud: Hud }) {
   const buriedPct = Math.min(100, (buriedHave / Math.max(1, buriedNeed)) * 100);
   const buriedRank = RANK_NAMES[buriedRankNo] || "";
   const waking = d.waking;
-
+  const deadClass = ["vm-dead", hasAlly && "online", waking && "waking"].filter(Boolean).join(" ");
 
   return (
     <div
-      className={`vm-dead${hasAlly ? " online" : ""}${waking ? " waking" : ""}`}
+      className={deadClass}
       role="dialog"
       aria-modal="true"
       aria-labelledby="vm-dead-title"

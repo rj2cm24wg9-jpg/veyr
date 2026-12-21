@@ -1677,3 +1677,85 @@ seed, DB or migration change. Era levels are indicative
 (slice 14/19), TTK perfect-uptime as slice 18. Next:
 26. fall damage / hazard damage vs HP pool; 27. healing
 spell / regen vs consumables.
+
+## Slice 26 — Fall / hazard damage vs HP pool
+
+Method: every non-mob, non-boss-blow damage source that can
+reach the player, priced against the HP pool
+(`statsFor`: 100 + 9/level — 100 at level 1, ~136 in the
+castle era, 244–271 at Finlay era levels 17–20, 991 at
+cap). All of it routes through `hurtPlayer`, so armour
+(`defence / (defence + 60)`) cuts every source below
+unless stated, and dodge i-frames negate all of them.
+
+Findings:
+- There is no fall damage, and structurally cannot be
+  any today: the player has no jump (Space is dodge), no
+  vertical velocity or gravity, and `P.y` is snapped to
+  `groundAt` / `walkHeight` every frame. Knockback off a
+  ledge, a cliff or a keep wall costs nothing beyond the
+  blow itself, and terrain height is never a threat.
+  That is coherent for a ground-hugging game, but it
+  means verticality in level design (walls, drops, the
+  causeway) carries no risk price — worth a deliberate
+  decision before terrain work adds real height, because
+  retrofitting fall damage onto shipped routes players
+  already drop down will read as a nerf.
+- There is also no drowning, poison, burning or lava
+  damage to the player anywhere in the client: water is
+  a movement/visual state only, and the only damage-over
+  -time in the game is what the player deals. The whole
+  environmental damage budget is two sources.
+- Castle trap tiles: 12 raw, 0.6s arm tell, 2.5s
+  cooldown, blockable and armour-cut. At castle era
+  (~136 HP, early armour cutting roughly a tenth) that
+  is ~10–11 effective, 7–8% of the bar — correctly
+  priced as a teaching hazard: noticeable, never lethal
+  alone, and the 0.6s tell sits inside slice 24's
+  readable band. Standing on a tile through repeated
+  cycles is ~4 HP/s, slower than bandage healing
+  (slice 17), so it cannot soft-lock a careful player.
+- Finlay's rite hazard is the only true hazard in the
+  game: 42 raw, unblockable, r2.2 circle, 5s countdown,
+  plus a 1.2s stagger on hit. Armour still cuts it, so
+  at Finlay era it lands ~21–25 effective through
+  late armour — 8–10% of a 244–271 bar. The damage is
+  not the threat; the 1.2s stagger inside a boss arena
+  is, and that is good design. But note the escape
+  hatch: `hurtPlayer` returns early on dodge i-frames,
+  so rolling at expiry negates the rite entirely
+  without leaving the circle. If the rite is meant to
+  force movement, i-frames should not answer it; if it
+  is meant to test timing, the 5s tell makes that test
+  trivial. Either way it should be a stated rule, not
+  an accident of the shared damage path.
+- Both sources are flat numbers against a pool that
+  grows x2.7 by level 20 and x9.9 by cap, so hazards
+  decay exactly like mob hits do (slices 19/25): the
+  trap is 1.1% of a capped bar, the rite ~2%. Fine for
+  era-locked content revisited later, but any future
+  hazard meant to threaten at its own era must be
+  drafted as a share of era HP, not a flat number
+  copied from these two.
+
+Proposals (owner's call; no shipped retune without
+approval):
+- Decide fall damage now, before terrain height ships:
+  either state "no fall damage" as a design rule, or
+  draft it as a share of max HP past a safe drop
+  (e.g. free to 4m, then 4% of max HP per metre, capped
+  at 60%, never lethal from full HP) so it scales with
+  the pool instead of decaying like the flat hazards.
+- State the rite rule: movement-forcing (ignores
+  i-frames) or timing test (shorten the 5s tell). Keep
+  the stagger; it is the real price.
+- Drafting rule for future hazards: quote damage as %
+  of era HP (trap ~8%, rite ~9% + stagger are the
+  shipped benchmarks), state blockable/armour/i-frame
+  behaviour explicitly, and give every hazard a tell
+  inside slice 24's readable band.
+
+Flags: proposal only — no shipped hazard, trap, boss,
+seed, DB or migration change. Era levels indicative
+(slices 14/19/25). Next: 27. healing spell / regen vs
+consumables; 28. mount/steed speed vs sprint stamina.

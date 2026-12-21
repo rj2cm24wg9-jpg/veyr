@@ -62,13 +62,13 @@ export function TitleBackdrop() {
 
       if (ctx && sprite) {
         ctx.clearRect(0, 0, width, height);
-        EMBERS.forEach((ember, i) => {
-          const age = (ember.phase + elapsed / ember.lifetime) % 1;
+        EMBERS.forEach(({ x: emberX, phase, lifetime, size: emberSize }, i) => {
+          const age = (phase + elapsed / lifetime) % 1;
           const fade = Math.sin(age * Math.PI);
           const offset = Math.sin(elapsed * 0.7 + i * 2) * 0.024 + age * 0.07;
-          const px = (ember.x + offset) * width + x * 18;
+          const px = (emberX + offset) * width + x * 18;
           const py = (1.04 - age * 0.94) * height + y * 12;
-          const size = ember.size * (1 - age * 0.6);
+          const size = emberSize * (1 - age * 0.6);
           ctx.globalAlpha = fade * (0.48 + (i % 4) * 0.14);
           ctx.drawImage(sprite, px - size / 2, py - size / 2, size, size);
         });

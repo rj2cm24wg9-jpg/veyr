@@ -12,3 +12,13 @@ test("title backdrop resize resolves client size once", () => {
   assert.equal(src.split("surface.clientWidth").length - 1, 1, "clientWidth read more than once");
   assert.equal(src.split("surface.clientHeight").length - 1, 1, "clientHeight read more than once");
 });
+
+// The ember loop walked ember.phase/lifetime/x/size inline per
+// frame; destructure the fields once per ember.
+test("title backdrop ember loop resolves ember fields once", () => {
+  const src = readFileSync(new URL("./TitleBackdrop.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("EMBERS.forEach(({ x: emberX, phase, lifetime, size: emberSize }, i) => {"), "ember fields not destructured once");
+  for (const walk of ["ember.phase", "ember.lifetime", "ember.x", "ember.size"]) {
+    assert.equal(src.split(walk).length - 1, 0, `${walk} still walked inline`);
+  }
+});

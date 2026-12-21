@@ -1711,16 +1711,17 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
 
 function Talk({ api, hud }: { api: GameApi; hud: Hud }) {
   const { name, role, text, shop, more, trades } = hud.talk!;
+  const textLen = text.length;
   const [shown, setShown] = useState(0);
   useEffect(() => {
     setShown(0);
-    const id = setInterval(() => setShown((n) => (n >= text.length ? n : n + 2)), 16);
+    const id = setInterval(() => setShown((n) => (n >= textLen ? n : n + 2)), 16);
     return () => clearInterval(id);
-  }, [text]);
-  const done = shown >= text.length;
+  }, [text, textLen]);
+  const done = shown >= textLen;
   return (
-    <div className="vm-talk-wrap" onPointerDown={() => (done ? api.press("talk") : setShown(text.length))}>
-      <div className="vm-talk" role="dialog" aria-label={name ? `Talking with ${name}` : "Conversation"} onPointerDown={(e) => e.stopPropagation()} onClick={() => (done ? api.press("talk") : setShown(text.length))}>
+    <div className="vm-talk-wrap" onPointerDown={() => (done ? api.press("talk") : setShown(textLen))}>
+      <div className="vm-talk" role="dialog" aria-label={name ? `Talking with ${name}` : "Conversation"} onPointerDown={(e) => e.stopPropagation()} onClick={() => (done ? api.press("talk") : setShown(textLen))}>
         {name && (
           <div className="vm-talk-name">
             {name}

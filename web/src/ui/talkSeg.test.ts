@@ -18,3 +18,11 @@ test("talk dialogue announces the full line, not the typewriter fragment", () =>
     "dialogue paragraph label has no role, so the full line is ignored",
   );
 });
+
+test("talk resolves the line length once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const talk = src.slice(src.indexOf("function Talk("), src.indexOf("function Reward("));
+  assert.ok(talk.includes("const textLen = text.length;"), "line length is not resolved once");
+  assert.equal(talk.split("text.length").length - 1, 1, "line length is walked more than once");
+  assert.ok(talk.includes("const done = shown >= textLen;"), "done gate does not read the resolved length");
+});

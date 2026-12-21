@@ -157,3 +157,13 @@ test("craft tab resolves hidden recipes note once", () => {
   assert.ok(src.includes('{craftsHidden > 0 && <p className="vm-sub vm-craft-hidden">{hiddenNote}</p>}'), "craft tab does not read hiddenNote");
   assert.equal(src.split('undiscovered. Find new materials').length - 1, 1, "hidden note still built in JSX");
 });
+
+// Station upgrade rows built the Tier 1 title inline in JSX beside
+// resolved stationName; resolve the title once.
+test("station upgrade rows resolve tier title once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const upgrades = src.slice(src.indexOf("hud.stationUpgrades.map"), src.indexOf("crafts.map"));
+  assert.ok(upgrades.includes("const stationTitle = `${stationName} · Tier 1`;"), "station title not resolved once");
+  assert.ok(upgrades.includes("<b>{stationTitle}</b>"), "upgrade row does not read stationTitle");
+  assert.equal(upgrades.split("<b>{stationName} · Tier 1</b>").length - 1, 0, "station title still built in JSX");
+});

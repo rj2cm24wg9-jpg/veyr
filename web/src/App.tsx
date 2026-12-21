@@ -977,7 +977,10 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
   const assignedSlot = selected ? hud.hotbar.slots.findIndex((s) => s.id === selected.id) : -1;
   const main = all.find((i) => i.equipped && i.slot === "main");
   const worn = (slot: string) => all.find((i) => i.equipped && i.slot === slot);
-  const sets = Object.entries(SET_BONUS).filter(([k, b]) => all.filter((i) => i.equipped && i.set === k).length >= b.pieces);
+  const setCounts = new Map<string, number>();
+  for (const i of all) if (i.equipped && i.set) setCounts.set(i.set, (setCounts.get(i.set) ?? 0) + 1);
+  const sets = Object.entries(SET_BONUS).filter(([k, b]) => (setCounts.get(k) ?? 0) >= b.pieces);
+  const setBonus = selected?.set ? SET_BONUS[selected.set] : undefined;
   const load = hud.load;
   const overloaded = load !== null && load > LOAD_LIMIT;
   const hungerState = hud.hungerState;
@@ -1081,7 +1084,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                     </dl>
                     {selected.modText && <p className="vm-passive">{selected.modText}</p>}
                     {selected.passive && <p className="vm-passive">{selected.passive}</p>}
-                    {selected.set && SET_BONUS[selected.set] && <p className="vm-sub">Set: {SET_BONUS[selected.set].name}, {SET_BONUS[selected.set].pieces} pieces. {SET_BONUS[selected.set].text}</p>}
+                    {setBonus && <p className="vm-sub">Set: {setBonus.name}, {setBonus.pieces} pieces. {setBonus.text}</p>}
                     {selected.food > 0 && <p className="vm-sub">Food: fills hunger by {selected.food}{selected.raw ? " (raw: cook it for far more)" : ""}</p>}
                     <div className="vm-detail-actions">
                       {(selected.kind === "consumable" || selected.raw) && (

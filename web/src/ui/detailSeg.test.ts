@@ -104,3 +104,14 @@ test("bag counts categories in one pass", () => {
   assert.ok(src.includes("const catCounts = new Map<BagCat, number>();"), "category counts not gathered in one pass");
   assert.ok(src.includes("const n = c === \"all\" ? items.length : catCounts.get(c) ?? 0;"), "category tab does not read the shared counts");
 });
+
+// Bag filtered the whole item list once per set to count equipped
+// pieces, and looked the detail pane's set up three times; count
+// equipped sets in one pass and resolve the shown set once.
+test("bag counts equipped sets in one pass", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.equal(src.split("all.filter((i) => i.equipped && i.set").length - 1, 0, "bag still filters items per set");
+  assert.ok(src.includes("const setCounts = new Map<string, number>();"), "equipped sets not counted in one pass");
+  assert.equal(src.split("SET_BONUS[selected.set]").length - 1, 1, "detail pane still looks its set up repeatedly");
+  assert.ok(src.includes("const setBonus = selected?.set ? SET_BONUS[selected.set] : undefined;"), "shown set not resolved once");
+});

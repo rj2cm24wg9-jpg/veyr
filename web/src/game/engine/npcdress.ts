@@ -3,17 +3,17 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import type { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
-import { ADV, ADV_HEIGHT, ModelActor, loadAdventurer, loadModel, poseAdventurer, type ModelTemplate } from "./models";
-import type { DisposeLater } from "./dispose";
-import { shade, type ClassicBody, type GobKey, type NpcPlan, type Prop } from "../play/npcplan";
-import { ff } from "../../ui/flags";
-import type { HumanLook } from "./rig";
-import { lowTier } from "./lowTier";
-import { mergeSkinnedParts } from "./partmerge";
-import { retargetClip } from "./retarget";
-import { clipGroundSpeed, gaitPick } from "./gait";
+import { ADV, ADV_HEIGHT, ModelActor, loadAdventurer, loadModel, poseAdventurer, type ModelTemplate } from "./models.ts";
+import type { DisposeLater } from "./dispose.ts";
+import { shade, type ClassicBody, type GobKey, type NpcPlan, type Prop } from "../play/npcplan.ts";
+import { ff } from "../../ui/flags.ts";
+import type { HumanLook } from "./rig.ts";
+import { lowTier } from "./lowTier.ts";
+import { mergeSkinnedParts } from "./partmerge.ts";
+import { retargetClip } from "./retarget.ts";
+import { clipGroundSpeed, gaitPick, NPC_PACE_REF } from "./gait.ts";
 
-export { gaitPick } from "./gait";
+export { gaitPick } from "./gait.ts";
 
 /**
  * NPC dressing on the KayKit adventurer bodies (CC0). One body per person, a bare head swapped in for the hair
@@ -262,7 +262,7 @@ export function dressMeshy(url: string, height: number, clips: MeshyClips): Prom
         case "sweep": return animationNames.idle ? a.pose(animationNames.idle, dt, undefined, 0.8, 10) : stand(dt);
       }
       if (p.move > 0.08) {
-        const gait = gaitPick(p.move * 1.35, walkV, runV);
+        const gait = gaitPick(p.move * NPC_PACE_REF, walkV, runV);
         const name = gait.clip === "run" ? animationNames.run! : animationNames.walk;
         return a.pose(name, dt, undefined, gait.rate);
       }
@@ -297,7 +297,7 @@ function dress2(plan: NpcPlan, look: HumanLook, key: keyof typeof URL_2, body: M
     mat.needsUpdate = true;
   });
   const owned: THREE.BufferGeometry[] = [];
-  fit(a, plan, look, 1, owned);
+  fit(a, plan, 1, owned);
   const alt = plan.colourway + plan.props.length;
   void key;
   return { actor: a, pose: (p, dt) => poseMedium(a, alt, p, dt), dispose: (defer) => owned.forEach((g) => (defer ? defer(g) : g.dispose())) };
@@ -317,7 +317,7 @@ function dress1(plan: NpcPlan, look: HumanLook, detail: 0 | 1): Promise<Dressed>
     const owned: THREE.BufferGeometry[] = [];
     const textures: THREE.Texture[] = [];
     if (detail > 0) paint(a, look, textures);
-    fit(a, plan, look, detail, owned);
+    fit(a, plan, detail, owned);
     if (lowTier()) mergeSkinnedParts(a);
     return {
       actor: a,
@@ -441,7 +441,7 @@ function boxOf(root: THREE.Object3D, re: RegExp, inv: THREE.Matrix4): Box {
  * Measure the body (bind pose, in the actor's local space), build each prop there, merge per bone, and fix each
  * merged mesh to its bone. Props move with the bone exactly as the skin does.
  */
-function fit(a: ModelActor, plan: NpcPlan, look: HumanLook, detail: 0 | 1, owned: THREE.BufferGeometry[]) {
+function fit(a: ModelActor, plan: NpcPlan, detail: 0 | 1, owned: THREE.BufferGeometry[]) {
   if (!plan.props.length) return;
   const root = a.root;
   root.updateMatrixWorld(true);

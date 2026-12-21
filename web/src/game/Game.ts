@@ -67,7 +67,7 @@ import { DUN, GATE, REGION_TITLE, SPAWN, regionAt } from "./world/layout";
 import { chartOf, type Chart } from "./data/chart";
 import { HOME, mayRecall } from "./data/home";
 import { revealSurvey } from "./data/discovery";
-import { PORTALS, SHRINES, STATIONS, STATION_NAMES, ZONES, toWorld, zoneAt, type PortalDef, type Station, type ZoneId } from "./data/zones";
+import { PORTALS, SHRINES, STATIONS, STATION_NAMES, ZONES, firstPortalToward, toWorld, zoneAt, type PortalDef, type Station, type ZoneId } from "./data/zones";
 import { buildOverworld, type NodeDef, type Overworld } from "./world/overworld";
 import { buildMeshy20 } from "./world/meshy20";
 import { buildBirchGroves } from "./world/birch_groves";
@@ -1832,22 +1832,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const wayLand = new WeakMap<THREE.Vector3, ZoneId>();
   /** The first portal on the way from this zone toward another (doors form a small graph). */
   function wayTo(target: ZoneId): THREE.Vector3 | null {
-    if (target === P.zone) return null;
-    const prev = new Map<ZoneId, PortalDef>();
-    const seen = new Set<ZoneId>([P.zone]);
-    const queue: ZoneId[] = [P.zone];
-    while (queue.length) {
-      const z = queue.shift()!;
-      for (const p of PORTALS) {
-        if (p.from !== z || seen.has(p.to)) continue;
-        seen.add(p.to);
-        prev.set(p.to, p);
-        queue.push(p.to);
-      }
-    }
-    let step = prev.get(target);
+    const step = firstPortalToward(P.zone, target);
     if (!step) return null;
-    while (step.from !== P.zone) step = prev.get(step.from)!;
     const w = toWorld(step.from, step.x, step.z);
     const at = new THREE.Vector3(w.x, 0, w.z);
     wayLand.set(at, target);
@@ -2032,12 +2018,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   /**
    * The main road is walked and nobody has work: say so rather than go blank. A boss no quest names (Bram, Stevie) that
-   * still stands in this world is the one thing left to point at; with none, the chapter is done. Stevie is skipped
-   * in a shared world whose realm does not carry him yet (Burger Land's door is shut there).
+   * still stands in this world is the one thing left to point at; with none, the chapter is done.
    */
   function afterRoad(): { text: string; sub: string; at: THREE.Vector3 | null } {
     if (!roadDone(quests, questContent())) return { text: "", sub: "", at: null };
-    const id = OPTIONAL_BOSSES.find((b) => !worldFlags[BOSSES[b].flag] && !(BOSSES[b].zone === "burger" && !!online && !online.boss?.stevie));
+    const id = OPTIONAL_BOSSES.find((b) => !worldFlags[BOSSES[b].flag] && !(BOSSES[b].zone === "burger" && sharedNow()));
     if (id) {
       const b = BOSSES[id];
       const at = b.zone === P.zone ? new THREE.Vector3(ZONES[b.zone].ox + b.x, 0, b.z) : wayTo(b.zone);
@@ -2310,6 +2295,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     buildMeshyNpc02(world.root, world.groundAt, world.col, quality, "over");
     buildMeshyEnv01(world.root, world.groundAt, world.col, quality);
     zones.set("over", { root: world.root, groundAt: world.groundAt, blocked: world.inRiver, fires: world.fires, lamps: world.lamps, glows: [], nodes: world.nodes, anchors: world.anchors });
+    await spawnZoneBosses("over", world.root);
     loading = 0.6;
     push();
     await tick();
@@ -2390,6 +2376,21 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     for (const p of PORTALS) if (p.from === z) preloadZone(p.to);
   }
 
+  async function spawnZoneBosses(z: ZoneId, root: THREE.Object3D) {
+    for (const d of Object.values(BOSSES)) {
+      const make = d.zone === z && !bosses.has(d.id) ? BOSS_FACTORIES[d.id] : undefined;
+      if (!make) continue;
+      if (z !== "over") zoneLoadStage.set(z, "boss " + d.id);
+      const boss = (await make())(env, root);
+      if (worldFlags[d.flag]) boss.setDead();
+      else boss.reset();
+      boss.setPuppet(!!online && !(P.zone === z && online.room.isRunner));
+      const st = online?.boss[d.id];
+      if (st && st.max > 0 && !st.dead) boss.setMax(st.max);
+      bosses.set(d.id, boss);
+    }
+  }
+
   /** Builds a zone the first time anyone here needs it (its code is a separate download). */
   function ensureZone(z: ZoneId): Promise<boolean> {
     if (zones.has(z)) return Promise.resolve(true);
@@ -2464,18 +2465,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         for (const d of b.npcs ?? []) npcs.push(new Npc({ ...d, zone: z }, b.root));
         if (z === "kingdom") addCrowd(z, b.npcs ?? [], b.root);
         if (z === "kingdom" || z === "mire") buildMeshyNpc02(b.root, b.groundAt, zoneEnv(z).col, quality, z);
-        for (const d of Object.values(BOSSES)) {
-          const make = d.zone === z && !bosses.has(d.id) ? BOSS_FACTORIES[d.id] : undefined;
-          if (!make) continue;
-          zoneLoadStage.set(z, "boss " + d.id);
-          const boss = (await make())(env, b.root);
-          if (worldFlags[d.flag]) boss.setDead();
-          else boss.reset();
-          boss.setPuppet(!!online && !(P.zone === z && online.room.isRunner));
-          const st = online?.boss[d.id];
-          if (st && st.max > 0 && !st.dead) boss.setMax(st.max);
-          bosses.set(d.id, boss);
-        }
+        await spawnZoneBosses(z, b.root);
         zoneLoadStage.set(z, "mobs");
         spawnZoneMobs(z);
         watchMaterialUniforms(b.root);
@@ -4073,8 +4063,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const chapterShut = (p: PortalDef, shared = sharedNow()) => !!p.chapter && shared && questContent() < p.chapter;
   // the mine opens only once the realm is known to carry mining (a restore before the session exists trusts the save)
   const mineShut = (p: PortalDef, shared = !!online) => p.to === "mine" && shared && online?.mining !== true;
-  // STEVIE-01: Burger Land opens in a shared world only once the realm carries Stevie (seeded with the zone and its doors)
-  const burgerShut = (p: PortalDef, shared = !!online) => p.to === "burger" && shared && !online?.boss?.stevie;
+  const burgerShut = (p: PortalDef, shared = sharedNow()) => p.to === "burger" && shared;
   const portalOpen = (p: PortalDef, shared?: boolean) => !burgerShut(p, shared) && !mineShut(p, shared) && !chapterShut(p, shared) && (!p.flag || !!worldFlags[p.flag]);
   const shutText = (p: PortalDef) =>
     burgerShut(p) ? "Burger Land is available in Single Player until this realm is updated." :
@@ -8491,6 +8480,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (!Object.hasOwn(ZONES, id)) return null;
     const target = id as ZoneId;
     if (target !== "castle" && !zones.has(target) && !ZONE_BUILDERS[target]) return null;
+    // A legacy solo save can already be inside Burger Land without having opened the Green Gate.
+    if (target === "burger") return shared ? null : target;
     const reachable = new Set<ZoneId>(["over"]);
     for (const zone of reachable) {
       if (zone === target) return zone;

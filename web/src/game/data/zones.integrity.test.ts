@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import {
   ZONES, ZONE_IDS, zoneAt, toWorld, toLocal,
   PORTALS, SHRINES, STATIONS, STATION_NAMES, STATION_SLACK,
-  BURGER_GATE,
   type ZoneId, type Station,
 } from "./zones.ts";
+import { BURGER_GATE } from "../world/burgerPlaces.ts";
 
 describe("ZONES definitions", () => {
   it("ZONE_IDS matches ZONES keys", () => {
@@ -194,9 +194,9 @@ describe("STATIONS", () => {
 });
 
 describe("BURGER_GATE", () => {
-  it("is finite and inside over bounds", () => {
+  it("is finite and inside Kingdom bounds", () => {
     assert.ok(Number.isFinite(BURGER_GATE.x) && Number.isFinite(BURGER_GATE.z));
-    const b = ZONES.over.bounds;
+    const b = ZONES.kingdom.bounds;
     assert.ok(BURGER_GATE.x >= b.minX && BURGER_GATE.x <= b.maxX, "x in bounds");
     assert.ok(BURGER_GATE.z >= b.minZ && BURGER_GATE.z <= b.maxZ, "z in bounds");
   });

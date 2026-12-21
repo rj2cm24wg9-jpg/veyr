@@ -4347,3 +4347,57 @@ describe("description closings", () => {
     ]);
   });
 });
+
+// ---------------------------------------------------------------------------
+// 73. Stack-size census
+// ---------------------------------------------------------------------------
+
+describe("stack-size census", () => {
+  it("stack sizes are exactly the seven established values", () => {
+    // Bag UI and save code assume a small set of stack sizes: 1 for
+    // gear and keys, 5 boss drops, 10 bottled/banner, 20 food, 50
+    // gems, 99 bulk materials, 99999 crowns. A new size is a design
+    // decision that should show up here first.
+    const census = new Map<number, number>();
+    for (const def of Object.values(PLAY_ITEMS)) {
+      census.set(def.stack, (census.get(def.stack) ?? 0) + 1);
+    }
+    assert.deepEqual(
+      [...census.entries()].sort((a, b) => a[0] - b[0]),
+      [[1, 122], [5, 3], [10, 8], [20, 14], [50, 3], [99, 33], [99999, 1]],
+    );
+    const stackOne = new Set(
+      Object.values(PLAY_ITEMS).filter((d) => d.stack === 1).map((d) => d.kind),
+    );
+    assert.deepEqual([...stackOne].sort(), ["armour", "key", "trinket", "weapon"]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 74. Dearest piece per tier
+// ---------------------------------------------------------------------------
+
+describe("dearest piece per tier", () => {
+  it("the value ceiling rises every tier from 1, held by a weapon from tier 2", () => {
+    // The top price in each tier is the ladder players save towards.
+    // Tier 0 is the exception: consumables all sit there, so the Last
+    // Rites draught out-prices the starting gear. From tier 2 the
+    // ceiling is always a weapon, and a staff holds it at 2, 3, 6, 7.
+    const items = Object.values(PLAY_ITEMS);
+    const ceilings: number[] = [];
+    for (let tier = 1; tier <= 7; tier++) {
+      const inTier = items.filter((d) => d.tier === tier);
+      const dearest = inTier.reduce((a, b) => (b.value > a.value ? b : a));
+      ceilings.push(dearest.value);
+      if (tier >= 2) assert.equal(dearest.kind, "weapon", `tier ${tier} dearest "${dearest.id}" is not a weapon`);
+    }
+    assert.deepEqual(ceilings, [24, 40, 120, 160, 480, 900, 1600]);
+    const staffTiers = [2, 3, 6, 7].filter((tier) => {
+      const dearest = items.filter((d) => d.tier === tier).reduce((a, b) => (b.value > a.value ? b : a));
+      return dearest.family === "staff";
+    });
+    assert.deepEqual(staffTiers, [2, 3, 6, 7]);
+    const tier0 = items.filter((d) => d.tier === 0).reduce((a, b) => (b.value > a.value ? b : a));
+    assert.equal(tier0.id, "cons_last_rites");
+  });
+});

@@ -47,6 +47,7 @@ import { armourCode, armourLook } from "./play/gear";
 import { Beam, DecalPool, Flashes, Trail } from "./engine/fx";
 import { evictUnusedModels, loadModel, ModelActor, modelsLoading, poseAdventurer, setModelRenderer } from "./engine/models";
 import { setLowTierModels } from "./engine/lowTier";
+import { batchStarterProp } from "./engine/staticProps";
 import { meshy19Url } from "./engine/meshy19";
 import { toolkitUrl } from "./engine/toolkit";
 import { resolveWeapons01Held, weapons01Url } from "./engine/weapons01";
@@ -69,6 +70,7 @@ import { HOME, mayRecall } from "./data/home";
 import { revealSurvey } from "./data/discovery";
 import { PORTALS, SHRINES, STATIONS, STATION_NAMES, ZONES, firstPortalToward, toWorld, zoneAt, type PortalDef, type Station, type ZoneId } from "./data/zones";
 import { buildOverworld, type NodeDef, type Overworld } from "./world/overworld";
+import { STARTER_EXIT } from "./world/excavationProtection";
 import { buildMeshy20 } from "./world/meshy20";
 import { buildBirchGroves } from "./world/birch_groves";
 import { buildMeshyNpc02 } from "./world/meshy-npc02";
@@ -114,6 +116,7 @@ import { BOUNTIES, FINDS, pickBounties, type Find } from "./data/explore";
 import { ENCOUNTERS, type EncounterDef } from "./data/encounters";
 import { encounterLabel, encounterVisible, tollOutcome, travellerOutcome, type EncounterCtx } from "./systems/encounters";
 import { ORES, SEAM_REACH, VEINS, broken, pickFor, seamDamage, seamInFront, veinRefusal, type SeamState, type Vein } from "./data/mining";
+import type { Block } from "./world/excavation";
 import { GRAVES, NAME_ALL, NAME_CROWNS, canName, graveLabel, laid, namesLeft } from "./data/naming";
 import { BEASTS, DEEDS, TIPS, freshCodex, loadCodex, nextTip, saveCodex, type Codex } from "./data/codex";
 import { REMATCH, RUMOURS, rematchCrowns, cardView, charmKey, charms, trophies, trophyLines, nextRumour, placesView, remark, studyNext, studyNotes, studyRank } from "./data/renown.ts";
@@ -417,6 +420,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   // ?freeze=1 holds game time, wall-clock shader time and ambient particles still once in play (Docs/perf/README.md §3)
   const QS = new URLSearchParams(location.search);
   const BENCH = QS.get("bench") === "1";
+  const W02 = QS.get("w02") === "1";
   const homeTravelEnabled = localStorage.getItem("veyrmarch.ff.homeTravel") === "1";
   const FREEZE = QS.get("freeze") === "1";
   if (BENCH && /^(low|medium|high)$/.test(QS.get("tier") ?? "")) quality = QS.get("tier") as Quality;
@@ -788,6 +792,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function groundAt(x: number, z: number) {
     const b = zones.get(zoneAt(x));
     return b ? b.groundAt(x, z) : 0;
+  }
+  function excavatedFloor(x: number, z: number, feet: number) {
+    const field = world?.terrain.excavation?.field;
+    return field?.near(x, z) ? field.floor(x, feet, z) : groundAt(x, z);
   }
   /** The surface under a point, by the same rule as the local player's own footsteps (AUDIO-02). */
   function surfaceAt(zone: ZoneId, x: number, z: number): "grass" | "dirt" | "stone" | "wood" {
@@ -2242,7 +2250,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     loading = 0.15;
     push();
     await tick();
-    world = buildOverworld(M, { gate: () => flags.gate || (gateOpening && gateT > 0.8) });
+    world = buildOverworld(M, {
+      gate: () => flags.gate || (gateOpening && gateT > 0.8),
+      starterExcavation: W02,
+    });
     env.col = world.col;
     tagRest(world.root, "prop");
     scene.add(own(world.root, "over"));
@@ -2627,6 +2638,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (!zb || findMeshes.has(f.id)) return findMeshes.get(f.id);
     const { x, z } = findSpot(f);
     const root = tag(new THREE.Group(), "prop");
+    root.name = `find:${f.id}`;
     root.position.set(x, zb.groundAt(x, z), z);
     root.rotation.y = (x * 7.3 + z * 3.1) % 6.28;
     let lid: THREE.Object3D | undefined;
@@ -2641,14 +2653,17 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       top.rotation.y = Math.PI / 2;
       top.position.set(0, 0, 0.29);
       pivot.add(top);
+      const fittings: THREE.Mesh[] = [];
       for (const bx of [-0.3, 0.3]) {
         const band = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.52, 0.6), findMat.brass);
         band.position.set(bx, 0.25, 0);
         root.add(band);
+        fittings.push(band);
       }
       const lock = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, 0.05), findMat.brass);
       lock.position.set(0, 0.4, 0.3);
       root.add(box, pivot, lock);
+      batchStarterProp(root, [...fittings, lock], quality, W02 && f.zone === "over");
       lid = pivot;
       glow = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffd98a, transparent: true, opacity: 0.9, depthWrite: false }));
       glow.position.y = 1.0;
@@ -2657,6 +2672,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const ore = new THREE.MeshStandardMaterial({ color: 0xc8843a, roughness: 0.4, metalness: 0.7, emissive: 0x5a2c08, emissiveIntensity: 0.5 });
       const wall = new THREE.Group();
       wall.name = "wall";
+      const rocks: THREE.Mesh[] = [];
+      const orePieces: THREE.Mesh[] = [];
       for (let i = 0; i < 9; i++) {
         const a = (i * 2.4) % 6.28;
         const rr = i < 3 ? 0.35 : 1.0;
@@ -2665,11 +2682,15 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         rock.position.set(Math.cos(a) * rr, i < 3 ? 1.1 + i * 0.25 : 0.45, Math.sin(a) * rr);
         rock.rotation.set(i, i * 2, i * 3);
         wall.add(rock);
+        rocks.push(rock);
         const nug = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), ore);
         nug.position.copy(rock.position).multiplyScalar(1.25);
         nug.position.y = rock.position.y + 0.15;
         wall.add(nug);
+        orePieces.push(nug);
       }
+      batchStarterProp(wall, rocks, quality, W02 && f.zone === "over");
+      batchStarterProp(wall, orePieces, quality, W02 && f.zone === "over");
       const rubble = new THREE.Mesh(new THREE.DodecahedronGeometry(0.5, 0), findMat.stone);
       rubble.scale.set(2.4, 0.3, 2.4);
       rubble.position.y = 0.08;
@@ -2684,6 +2705,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       foot.scale.set(1.2, 0.4, 0.9);
       foot.position.y = 0.12;
       root.add(slab, foot);
+      batchStarterProp(root, [slab, foot], quality, W02 && f.zone === "over");
       glow = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.035, 6, 14), new THREE.MeshBasicMaterial({ color: f.kind === "grave" ? 0xd8ffb0 : 0x8fd8ff, transparent: true, opacity: 0.9, depthWrite: false }));
       glow.position.set(0, 1.35, 0.3);
     }
@@ -2729,6 +2751,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (!zb || encounterMeshes.has(e.id)) return encounterMeshes.get(e.id);
     const { x, z } = findSpot({ id: e.id, zone: e.zone, x: e.x, z: e.z, kind: "cache", text: "" });
     const root = tag(new THREE.Group(), "prop");
+    root.name = `encounter:${e.id}`;
     root.position.set(x, zb.groundAt(x, z), z);
     root.rotation.y = (x * 7.3 + z * 3.1) % 6.28;
     const glow = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffd98a, transparent: true, opacity: 0.9, depthWrite: false }));
@@ -2738,12 +2761,15 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       bed.rotation.z = 0.5;
       bed.rotation.y = 0.4;
       root.add(bed);
+      const cart: THREE.Mesh[] = [bed];
       for (const s of [-0.7, 0.7]) {
         const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.15, 10), findMat.wood);
         wheel.rotation.x = Math.PI / 2;
         wheel.position.set(s, 0.55, 0.7);
         root.add(wheel);
+        cart.push(wheel);
       }
+      batchStarterProp(root, cart, quality, W02 && e.zone === "over");
       glow.position.y = 1.6;
     } else {
       const post = new THREE.Mesh(new THREE.BoxGeometry(0.35, 1.6, 0.35), findMat.stone);
@@ -3364,6 +3390,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function nearestInteract() {
     prompt = "";
     promptAct = null;
+    const field = W02 && online?.realm.solo && P.zone === "over" && !riding ? world?.terrain.excavation?.field : undefined;
+    if (field?.belowSurface(P.x, P.y, P.z) && camPitch <= 0.2) {
+      prompt = "Climb out of the starter cut";
+      promptAct = exitExcavation;
+      return;
+    }
     let best = 1e9;
     let fallback: { score: number; label: string; act: () => void } | undefined;
     for (const it of interacts) {
@@ -3483,6 +3515,28 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
             say("The fire restores some health.");
           },
         });
+      }
+    }
+    if (field && !promptAct) {
+      const pitch = view.first ? camPitch : camPitch + Math.max(0, camPitch - 0.55) * 0.92;
+      const cp = Math.cos(pitch);
+      const block = field.target([P.x, P.y + eyeStature - 0.13, P.z],
+        [Math.sin(camYaw) * cp, -Math.sin(pitch), Math.cos(camYaw) * cp], SEAM_REACH);
+      if (block) {
+        const issue = field.issue(block);
+        const pick = mainWeapon();
+        const equipped = pick.moveset.includes("pick") && Boolean(seamDamage("stone", pick.tier));
+        prompt = issue ?? (equipped ? "Excavate rock" : "Equip a Stone Pick to excavate");
+        promptAct = () => {
+          if (issue || !equipped) {
+            audio.deny();
+            return say(issue ?? "Equip a Stone Pick or better.");
+          }
+          if (P.action !== "none") return;
+          startAction("gather", 0.7, hitWindow("gather.mine").at);
+          miningSwing = true;
+          pendingExcavation = block;
+        };
       }
     }
   }
@@ -3624,6 +3678,28 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     pendingGather = n;
   }
   let pendingGather: NodeDef | null = null;
+  let pendingExcavation: Block | null = null;
+  function exitExcavation() {
+    if (P.action !== "none" || !world?.terrain.excavation?.field.belowSurface(P.x, P.y, P.z)) return;
+    const at = world.col.resolve(STARTER_EXIT.x, STARTER_EXIT.z, 0.42);
+    P.x = at.x;
+    P.z = at.z;
+    P.y = groundAt(P.x, P.z);
+    P.vx = P.vz = P.kx = P.kz = 0;
+    snapCam();
+    void heartbeat();
+  }
+  function finishExcavation(block: Block) {
+    const session = online;
+    const excavation = world?.terrain.excavation;
+    if (!session?.realm.solo || P.zone !== "over" || !excavation) return;
+    const pick = mainWeapon();
+    if (!pick.moveset.includes("pick") || !seamDamage("stone", pick.tier) || !excavation.field.cut(block)) return;
+    excavation.rebuild();
+    audio.thud();
+    void (session.realm.backend as SoloBackend).saveExcavation(session.worldId, excavation.field.snapshot())
+      .catch((error) => { if (online === session) netError(error); });
+  }
   let chopping = false;
 
   function seamLabel(n: SeamNode) {
@@ -4220,6 +4296,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     miningSwing = false;
     // a new action forgets what an interrupted gather or revive was aimed at
     pendingGather = null;
+    pendingExcavation = null;
     pendingRevive = null;
     pendingDress = null;
     actionCount++;
@@ -5570,7 +5647,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         (P.zone === "castle" && P.z > DUN.galleryZ1 + 6 ? Infinity : 6.6) : Infinity;
       // Stay on the resolved player centre, never advance the lens through
       // a wall or interpolate across a corner. Clamp separately for stairs.
-      const y = eyeHeight(P.y, groundAt(P.x, P.z), ceiling, eyeStature, riding && steed ? steed.seat : null, bob);
+      const y = eyeHeight(P.y, excavatedFloor(P.x, P.z, P.y), ceiling, eyeStature, riding && steed ? steed.seat : null, bob);
       camera.position.set(P.x, y, P.z);
       const jolt = reducedMotion.matches ? 0 : Math.min(0.025, shake * 0.08);
       shake = Math.max(0, shake - rdt * 1.6);
@@ -6089,6 +6166,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
     const inCombat = combatT > 0;
     // action progress
+    const priorX = P.x, priorZ = P.z;
     let canMove = true;
     let speedMul = 1;
     if (P.action !== "none") {
@@ -6127,6 +6205,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         if (P.action === "gather" && pendingGather) {
           finishGather(pendingGather);
           pendingGather = null;
+        }
+        if (P.action === "gather" && pendingExcavation) {
+          finishExcavation(pendingExcavation);
+          pendingExcavation = null;
         }
         if (P.action === "gather" && pendingDress) {
           const m = pendingDress;
@@ -6218,7 +6300,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         else P.z = wp.z + Math.sign(P.z - wp.z) * 1.35;
       }
     }
-    const y = groundAt(P.x, P.z);
+    const field = P.zone === "over" ? world.terrain.excavation?.field : undefined;
+    if (field && (field.near(priorX, priorZ) || field.near(P.x, P.z))) {
+      const walked = field.walk(priorX, priorZ, P.x, P.z, P.y, eyeStature + 0.12);
+      P.x = walked.x;
+      P.z = walked.z;
+    }
+    const y = excavatedFloor(P.x, P.z, P.y);
     P.y = P.zone === "over" ? homeView?.walkHeight(P.x, P.z, P.y, y) ?? y : y;
     const sp = Math.hypot(P.vx, P.vz);
     P.speed = sp;
@@ -6563,7 +6651,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (!world) return;
     const d = quality === "low" ? 95 : quality === "medium" ? 150 : 200;
     const gd = quality === "low" ? 0 : quality === "medium" ? 40 : 60;
-    for (const s of world.scatters) s.cull(camera.position.x, camera.position.z, Math.min(s.maxDist, d));
+    world.cullStarterScatters(camera.position.x, camera.position.z, d, quality);
     cullGrass(gd);
     const zb = zones.get(P.zone);
     if (zb && P.zone !== "over") {
@@ -6638,7 +6726,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
     env.time += dt;
     if (fade !== fadeTarget) {
-      fade += Math.sign(fadeTarget - fade) * rdt * 3.2;
+      // Transitions run on wall-clock time, not capped frame time: on slow
+      // hardware a frame can take seconds, and advancing by rdt (capped at
+      // 0.05s) would stretch a ~0.3s fade over tens of seconds, delaying
+      // the callback (e.g. waking in Hearthfen) long past its banner.
+      const fadeDt = still ? 0 : FREEZE || FIXED ? 1 / 60 : real;
+      fade += Math.sign(fadeTarget - fade) * fadeDt * 3.2;
       if (fade >= 1) {
         fade = 1;
         fadeCb?.();
@@ -7063,7 +7156,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         if (mode === "talk") return advanceTalk();
         if (mode === "dead") return wake();
         if (mode !== "play" || P.dead) return;
-        if (view.first) nearestInteract();
+        if (view.first || W02) nearestInteract();
         if (riding && promptAct) dismount();
         if (promptAct) promptAct();
         push();
@@ -8488,6 +8581,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   function leaveOnline() {
+    pendingExcavation = null;
+    const excavation = world?.terrain.excavation;
+    if (excavation?.stats().addedTriangles) {
+      excavation.field.restore(undefined);
+      excavation.rebuild();
+    }
     homestead = emptyHomestead();
     homeReady = building = removing = homeBusy = false;
     chestKey = null;
@@ -8834,6 +8933,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const c = e.character;
       const w = e.world;
       const mem = e.member;
+      const excavation = world?.terrain.excavation;
+      if (realm.solo && excavation) {
+        const edits = await (realm.backend as SoloBackend).loadExcavation(w.id);
+        if (disposed || !isCurrent()) return;
+        excavation.field.restore(edits);
+        if (excavation.field.snapshot().length) excavation.rebuild();
+      }
       name = c.name;
       look = c.look as Look;
       items = c.items.map((x) => ({ uid: x.uid, def: x.def, count: x.count, equipped: x.equipped }));
@@ -8980,7 +9086,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           P.z = r.z;
         }
       }
-      P.y = groundAt(P.x, P.z);
+      P.y = excavatedFloor(P.x, P.z, Infinity);
       Object.assign(P, { dead: false, action: "none", kx: 0, kz: 0, vx: 0, vz: 0, stam: P.maxStam });
       const room = new Room(realm.backend, w.id, { id: c.id, name: c.name, look: c.look }, P.zone, e.session
         ? { cid: e.session, read: () => realm.call<PeerSession[]>("vm_peer_sessions", { p_world: w.id, p_char: c.id }) } : undefined);
@@ -9076,7 +9182,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (zn !== P.zone) setZone(zn);
       P.x = x;
       P.z = z;
-      P.y = groundAt(x, z);
+      P.y = excavatedFloor(x, z, Infinity);
       snapCam();
       nearestInteract();
     },
@@ -9490,6 +9596,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           frame: frameN, tier: quality, passes: passCounter.passes(), programs: renderer.info.programs?.length ?? 0,
           programKeys: (renderer.info.programs ?? []).map((p) => hash(p.cacheKey)).sort(),
           textures: renderer.info.memory.textures, geometries: renderer.info.memory.geometries, jsHeapUsed: heap ?? null,
+        };
+      },
+      excavation: () => {
+        const excavation = world?.terrain.excavation;
+        return {
+          edits: excavation?.field.snapshot() ?? [],
+          ...excavation?.stats(),
+          passes: passCounter.passes(),
         };
       },
       homesteadScreen: (x: number, z: number) => {

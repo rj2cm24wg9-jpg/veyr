@@ -997,7 +997,8 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
   const selDesc = selected?.desc;
   const selModText = selected?.modText;
   const selPassive = selected?.passive;
-  const assignedSlot = selected ? hud.hotbar.slots.findIndex((s) => s.id === selected.id) : -1;
+  const selId = selected?.id ?? "";
+  const assignedSlot = selId ? hud.hotbar.slots.findIndex((s) => s.id === selId) : -1;
   const main = wornBySlot.get("main");
   const sets = Object.entries(SET_BONUS).filter(([k, b]) => (setCounts.get(k) ?? 0) >= b.pieces);
   const setBonus = selected?.set ? SET_BONUS[selected.set] : undefined;
@@ -1095,7 +1096,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                   <>
                     <div className="vm-detail-head">
                       <div className="vm-detail-art" style={{ borderColor: selRarity !== "common" ? rarityColor : undefined }}>
-                        <ItemIcon id={selected.id} size={84} />
+                        <ItemIcon id={selId} size={84} />
                       </div>
                       <div>
                         <h3 style={{ color: rarityColor }}>{selName}</h3>
@@ -1139,7 +1140,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                             disabled={!usable}
                             aria-label={(here ? `Remove ${selName} from hotbar slot ${k}` : `Put ${selName} in hotbar slot ${k}${slotId ? ` (now ${slotName})` : ""}`) + `${usable ? "" : ", only weapons, tools and consumables go on the hotbar"}`}
                             title={here ? "Tap again to remove" : slotId ? slotName : `Slot ${k}`}
-                            onClick={() => (here ? api.hotbarClear(i) : api.hotbarAssign(i, selected.id))}>
+                            onClick={() => (here ? api.hotbarClear(i) : api.hotbarAssign(i, selId))}>
                             <span className="vm-hot-pick-key">{k}</span>
                             {slotId ? <ItemIcon id={slotId} size={26} /> : <span className="vm-hot-pick-empty">—</span>}
                           </button>

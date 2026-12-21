@@ -246,3 +246,13 @@ test("detail description texts are resolved once", () => {
   assert.equal(bag.split("selected.modText").length - 1, 0, "selected.modText still walked outside its const");
   assert.equal(bag.split("selected.passive").length - 1, 0, "selected.passive still walked outside its const");
 });
+
+// Detail pane walked selected.id three times (assigned-slot find,
+// detail icon, hotbar assign); resolved once as selId.
+test("detail item id is resolved once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const bag = src.slice(src.indexOf("function Bag"), src.indexOf("function Shop"));
+  assert.ok(bag.includes('const selId = selected?.id ?? "";'), "item id not resolved once");
+  assert.equal(bag.split("selected.id").length - 1, 0, "selected.id still walked outside its const");
+  assert.ok(bag.includes("s.id === selId"), "assigned-slot find does not read the id const");
+});

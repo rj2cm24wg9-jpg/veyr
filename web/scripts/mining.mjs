@@ -122,7 +122,7 @@ async function mine() {
   await move("kingdom", 2984, 16, 0);
   await V("press", "bag");
   const recipe = page.locator(".vm-craft").filter({ has: page.getByText("Steel Ingot", { exact: true }) });
-  await recipe.locator("button").evaluate((b) => { if (b.disabled) throw new Error("smelting not available"); b.click(); });
+  await recipe.getByRole("button", { name: "Craft Steel Ingot" }).evaluate((b) => { if (b.disabled) throw new Error("smelting not available"); b.click(); });
   await wait(() => window.__veyr.state().items.some((s) => s === "mat_steel:1"));
   await recipe.evaluate((e) => e.scrollIntoView({ block: "center" }));
   await shot("08-smelt-at-holts");

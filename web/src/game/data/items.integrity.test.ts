@@ -6684,3 +6684,92 @@ describe("consumable recipe-station census", () => {
     assert.equal(base.length, 10);
   });
 });
+
+// ---------------------------------------------------------------------------
+// 129. Armour slot-by-tier census
+// ---------------------------------------------------------------------------
+
+describe("armour slot-by-tier census", () => {
+  it("tier 5 holds 19 of 63 pieces; tier 2 is hands and shields only", () => {
+    // Exact matrix behind §33's coverage claims. Per tier the
+    // armour counts run 2/5/3/8/8/19/12/6 (tiers 0-7): tier 5
+    // alone is nearly a third of all armour and the only tier
+    // with every slot present (feet 4, head/chest/hands/legs 3
+    // each, off 2, trinket 1). Tier 2 is the thinnest geared
+    // tier — hunter hands plus two shields, no body set — and
+    // tier 0 is just cloth chest and the stump shield. Chest is
+    // the deepest slot (11), trinket the shallowest (3, tiers
+    // 3/5/6 only), and no slot exists at every tier.
+    const arm = Object.values(PLAY_ITEMS).filter((d) => d.kind === "armour");
+    assert.equal(arm.length, 63);
+    const perTier: Record<number, number> = {};
+    for (const d of arm) perTier[d.tier] = (perTier[d.tier] ?? 0) + 1;
+    assert.deepEqual(perTier, { 0: 2, 1: 5, 2: 3, 3: 8, 4: 8, 5: 19, 6: 12, 7: 6 });
+    const matrix: Record<string, Record<number, number>> = {};
+    for (const d of arm) {
+      matrix[d.slot] ??= {};
+      matrix[d.slot][d.tier] = (matrix[d.slot][d.tier] ?? 0) + 1;
+    }
+    assert.deepEqual(matrix, {
+      off: { 0: 1, 2: 2, 3: 1, 4: 2, 5: 2, 7: 1 },
+      chest: { 0: 1, 1: 1, 3: 2, 4: 1, 5: 3, 6: 2, 7: 1 },
+      head: { 1: 1, 3: 1, 4: 1, 5: 3, 6: 3, 7: 1 },
+      hands: { 1: 1, 2: 1, 3: 1, 4: 1, 5: 3, 6: 2, 7: 1 },
+      legs: { 1: 1, 3: 1, 4: 2, 5: 3, 6: 2, 7: 1 },
+      feet: { 1: 1, 3: 1, 4: 1, 5: 4, 6: 2, 7: 1 },
+      trinket: { 3: 1, 5: 1, 6: 1 },
+    });
+    assert.deepEqual(
+      arm.filter((d) => d.tier === 2).map((d) => d.id).sort(),
+      ["arm_home_buckler", "arm_hunter_hands", "arm_oak_shield"],
+    );
+    assert.deepEqual(
+      arm.filter((d) => d.tier === 0).map((d) => d.id).sort(),
+      ["arm_cloth", "arm_stump_shield"],
+    );
+    for (const tiers of Object.values(matrix)) assert.ok(Object.keys(tiers).length < 8);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 130. Tier-by-rarity census
+// ---------------------------------------------------------------------------
+
+describe("tier-by-rarity census", () => {
+  it("tiers 1-2 are common-only; legendary exists only at tier 6", () => {
+    // Exact matrix behind §31's rarity bands, all 184 items.
+    // Tier 0 is the odd one out (37 items, every rarity bar
+    // legendary/unique, because consumables and staples live
+    // there — its lone epic is cons_last_rites). Tiers 1 and 2
+    // are purely common; uncommon joins at tier 3, unique and
+    // rare at tier 4 (sole rare: wpn_heartwood_axe). From tier
+    // 5 common nearly vanishes (sole: mat_tallow), tier 6 is
+    // the only legendary tier (the 5 bk pieces) with one
+    // uncommon (mat_grave_dust), and tier 7 is epic/unique bar
+    // one rare mat (mat_grave_iron).
+    const items = Object.values(PLAY_ITEMS);
+    assert.equal(items.length, 184);
+    const matrix: Record<number, Record<string, number>> = {};
+    for (const d of items) {
+      matrix[d.tier] ??= {};
+      matrix[d.tier][d.rarity] = (matrix[d.tier][d.rarity] ?? 0) + 1;
+    }
+    assert.deepEqual(matrix, {
+      0: { common: 23, uncommon: 10, rare: 3, epic: 1 },
+      1: { common: 7 },
+      2: { common: 10 },
+      3: { common: 17, uncommon: 3 },
+      4: { common: 16, uncommon: 4, rare: 1, unique: 7 },
+      5: { common: 1, uncommon: 28, rare: 10, unique: 2 },
+      6: { uncommon: 1, rare: 14, epic: 4, legendary: 5, unique: 1 },
+      7: { rare: 1, epic: 10, unique: 5 },
+    });
+    const sole = (tier: number, rarity: string) =>
+      items.filter((d) => d.tier === tier && d.rarity === rarity).map((d) => d.id);
+    assert.deepEqual(sole(0, "epic"), ["cons_last_rites"]);
+    assert.deepEqual(sole(4, "rare"), ["wpn_heartwood_axe"]);
+    assert.deepEqual(sole(5, "common"), ["mat_tallow"]);
+    assert.deepEqual(sole(6, "uncommon"), ["mat_grave_dust"]);
+    assert.deepEqual(sole(7, "rare"), ["mat_grave_iron"]);
+  });
+});

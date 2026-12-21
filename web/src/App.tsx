@@ -991,6 +991,8 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
   const selRarity = selected?.rarity;
   const rarityColor = selRarity ? RARITY_COLOR[selRarity as Rarity] : undefined;
   const selName = selected?.name;
+  const selDmg = selected?.dmg ?? 0;
+  const selDef = selected?.def ?? 0;
   const assignedSlot = selected ? hud.hotbar.slots.findIndex((s) => s.id === selected.id) : -1;
   const main = wornBySlot.get("main");
   const sets = Object.entries(SET_BONUS).filter(([k, b]) => (setCounts.get(k) ?? 0) >= b.pieces);
@@ -1099,8 +1101,8 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                     {selected.desc && <p className="vm-detail-desc">{selected.desc}</p>}
                     <dl className="vm-detail-stats">
                       <dt>Type</dt><dd>{KIND_LABEL[selKind as Kind] ?? selKind}</dd>
-                      {selected.dmg > 0 && <><dt>Damage</dt><dd>{selected.dmg}</dd></>}
-                      {selected.def > 0 && <><dt>Defence</dt><dd>{selected.def}</dd></>}
+                      {selDmg > 0 && <><dt>Damage</dt><dd>{selDmg}</dd></>}
+                      {selDef > 0 && <><dt>Defence</dt><dd>{selDef}</dd></>}
                       <dt>Quantity</dt><dd>{selected.count}</dd>
                       {selected.equipped && <><dt>Status</dt><dd>Equipped</dd></>}
                     </dl>

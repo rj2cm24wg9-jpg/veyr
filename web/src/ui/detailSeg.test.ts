@@ -212,3 +212,14 @@ test("detail item rarity is resolved once", () => {
   assert.equal(bag.split("selected.rarity").length - 1, 0, "selected.rarity still walked outside its const");
   assert.ok(bag.includes("const rarityColor = selRarity ? RARITY_COLOR[selRarity as Rarity] : undefined;"), "rarity colour does not read the rarity const");
 });
+
+// Detail stats walked selected.dmg twice and selected.def twice
+// (gate + value each); resolved once as selDmg/selDef.
+test("detail damage and defence are resolved once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const bag = src.slice(src.indexOf("function Bag"), src.indexOf("function Shop"));
+  assert.ok(bag.includes("const selDmg = selected?.dmg ?? 0;"), "damage not resolved once");
+  assert.ok(bag.includes("const selDef = selected?.def ?? 0;"), "defence not resolved once");
+  assert.equal(bag.split("selected.dmg").length - 1, 0, "selected.dmg still walked outside its const");
+  assert.equal(bag.split("selected.def").length - 1, 0, "selected.def still walked outside its const");
+});

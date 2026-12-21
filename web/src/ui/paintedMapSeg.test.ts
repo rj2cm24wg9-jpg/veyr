@@ -163,3 +163,11 @@ test("seal resolves rotation style once", () => {
   assert.ok(src.includes("style={sealStyle}"), "seal does not read sealStyle");
   assert.equal(src.split("style={yaw ?").length - 1, 0, "seal style still built in JSX");
 });
+
+test("map pin position style format is owned once", () => {
+  // Pin buttons built their position style inline in JSX beside
+  // resolved x/y; one pinStyle owns the format.
+  assert.ok(src.includes("const pinStyle = (x: number, y: number) => ({ left: x, top: y });"), "pin style format not owned once");
+  assert.ok(src.includes("style={pinStyle(x, y)}"), "pin does not read pinStyle");
+  assert.equal(src.split("style={{ left: x, top: y }}").length - 1, 0, "pin style still built in JSX");
+});

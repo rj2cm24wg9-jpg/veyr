@@ -10,6 +10,7 @@ const rank: Record<Kind, number> = { me: 0, goal: 1, way: 2, shrine: 3, shop: 4,
 /** "Shrine found: …" — the one format canvas notes and pin labels share. */
 const pinLabel = (k: Kind, label: string) => `${labels[k]}: ${label}`;
 const pinClass = (k: Kind) => `vm-chart-pin ${k}`;
+const pinStyle = (x: number, y: number) => ({ left: x, top: y });
 const order = (Object.keys(rank) as Kind[]).sort((a, b) => rank[a] - rank[b]);
 const symbol: Record<Kind, React.ReactNode> = {
   me: <path d="m8 2 5 11-5-2-5 2Z" fill="currentColor" />,
@@ -120,7 +121,7 @@ export function PaintedMap({ chart }: { chart: Chart }) {
         </svg>
         {pins.map(({ id, k, label, x, y }) => (
           <button key={id} type="button" className={pinClass(k)}
-            style={{ left: x, top: y }} aria-label={pinLabel(k, label)}
+            style={pinStyle(x, y)} aria-label={pinLabel(k, label)}
             aria-pressed={selection === id}
             onPointerEnter={(event) => { if (event.pointerType === "mouse") setHover(id); }}
             onPointerLeave={() => setHover(undefined)}

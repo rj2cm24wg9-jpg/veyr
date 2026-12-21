@@ -2424,3 +2424,71 @@ describe("homestead gear value", () => {
     assert.ok(compared >= 5, `only ${compared} homestead weapons had a town peer`);
   });
 });
+
+// ---------------------------------------------------------------------------
+// 39. Recipe economics by crafting world
+// ---------------------------------------------------------------------------
+
+describe("recipe economics by world", () => {
+  type AnyRecipe = { out: string; n?: number; inputs: { id: string; n: number }[] };
+  const outValue = (r: AnyRecipe) => PLAY_ITEMS[r.out].value * (r.n ?? 1);
+  const inValue = (r: AnyRecipe) =>
+    r.inputs.reduce((sum, i) => sum + PLAY_ITEMS[i.id].value * i.n, 0);
+
+  it("every town recipe with a sellable output is worth more than its inputs", () => {
+    // Town crafting is a trade: the smith's margin is baked into item
+    // values, so a town recipe at or below input value would mean the
+    // finished piece sells for less than its own materials. The only
+    // exceptions are the three soulbound axes, which have no price.
+    const exceptions: string[] = [];
+    for (const r of RECIPES) {
+      if (outValue(r) > inValue(r)) continue;
+      exceptions.push(r.id);
+      assert.equal(PLAY_ITEMS[r.out].soulbound, true, `"${r.id}" crafts at a loss in town`);
+      assert.equal(outValue(r), 0, `"${r.id}" output has a price but crafts at a loss`);
+    }
+    assert.deepEqual(exceptions.sort(), [
+      "recipe_crownbreaker_axe",
+      "recipe_fangbreaker",
+      "recipe_heartwood_axe",
+    ]);
+  });
+
+  it("homestead gear mostly crafts at a sell-price loss, capping any money loop", () => {
+    // The mirror image at home: gear values sit below material cost for
+    // most pieces, so gathering, crafting and selling cannot print
+    // crowns. No homestead gear recipe may clear even 1.5x its inputs.
+    const gear = BASE_RECIPES.filter((r) =>
+      ["weapon", "armour"].includes(PLAY_ITEMS[r.out].kind),
+    );
+    assert.ok(gear.length >= 30, `only ${gear.length} homestead gear recipes`);
+    const atLoss = gear.filter((r) => outValue(r) < inValue(r));
+    assert.ok(
+      atLoss.length > gear.length / 2,
+      `only ${atLoss.length}/${gear.length} homestead gear recipes craft at a loss`,
+    );
+    for (const r of gear) {
+      assert.ok(
+        outValue(r) <= inValue(r) * 1.5,
+        `"${r.id}" returns ${outValue(r)} from ${inValue(r)} of inputs`,
+      );
+    }
+  });
+
+  it("batch recipes never lose value, and brick exactly breaks even", () => {
+    // Batching is the homestead/kitchen convenience for staples; a batch
+    // worth less than its inputs would punish the player for using the
+    // station built for bulk work.
+    const batch = [...RECIPES, ...BASE_RECIPES].filter((r) => (r.n ?? 1) > 1);
+    assert.ok(batch.length >= 5, `only ${batch.length} batch recipes`);
+    for (const r of batch) {
+      assert.ok(
+        outValue(r) >= inValue(r),
+        `batch "${r.id}" yields ${outValue(r)} from ${inValue(r)} of inputs`,
+      );
+    }
+    const brick = BASE_RECIPES.find((r) => r.id === "recipe_home_brick");
+    assert.ok(brick, "brick batch recipe missing");
+    assert.equal(outValue(brick), inValue(brick), "brick no longer breaks exactly even");
+  });
+});

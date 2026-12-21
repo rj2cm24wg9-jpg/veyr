@@ -724,9 +724,10 @@ function Bar({ v, max, kind, label, aria }: { v: number; max: number; kind: stri
   const name = aria ?? label;
   const shown = Math.max(0, Math.min(max, Math.ceil(v)));
   const barClass = ["vm-vbar", kind].filter(Boolean).join(" ");
+  const fillWidth = `${Math.max(0, Math.min(100, (v / max) * 100))}%`;
   return (
     <div className={barClass} role="meter" aria-label={name} aria-valuenow={shown} aria-valuemin={0} aria-valuemax={max} title={name}>
-      <i style={{ width: `${Math.max(0, Math.min(100, (v / max) * 100))}%` }} />
+      <i style={{ width: fillWidth }} />
       <span className="vm-vbar-tag">{label}</span>
       <span className="vm-vbar-num">{shown}/{max}</span>
     </div>

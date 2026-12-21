@@ -133,3 +133,13 @@ test("quest tracker toggle does not promise details it has not got", () => {
   assert.ok(src.includes('const label = sub ? `${title}. ${verb} the quest details` : title;'), "label promises details without a detail line");
   assert.ok(src.includes("aria-label={label}"), "toggle does not read label");
 });
+
+// Bar built its fill width inline in JSX beside resolved shown and
+// barClass; resolve the clamped width once.
+test("bar resolves fill width once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const bar = src.slice(src.indexOf("function Bar("), src.indexOf("function Crowns("));
+  assert.ok(bar.includes("const fillWidth = `${Math.max(0, Math.min(100, (v / max) * 100))}%`;"), "fill width not resolved once");
+  assert.ok(bar.includes("<i style={{ width: fillWidth }} />"), "bar fill does not read fillWidth");
+  assert.equal(bar.split("style={{ width: `${").length - 1, 0, "fill width still built inline");
+});

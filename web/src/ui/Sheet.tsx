@@ -154,11 +154,14 @@ export function Sheet() {
             <p>Done.</p>
           </div>
           <div className="vm-row">
-            {ITEMS.map((id, i) => (
-              <button key={id} aria-label={ITEM_DEFS[id]?.name ?? id} className={`vm-item ${i === 0 ? "on" : ""} ${i === 1 ? "eq" : ""}`}>
+            {ITEMS.map((id, i) => {
+              const itemClass = ["vm-item", i === 0 && "on", i === 1 && "eq"].filter(Boolean).join(" ");
+              return (
+              <button key={id} aria-label={ITEM_DEFS[id]?.name ?? id} className={itemClass}>
                 <ItemIcon id={id} />
               </button>
-            ))}
+              );
+            })}
             <div className="vm-item vm-item-empty" aria-hidden />
           </div>
           <p className="vm-rarity">rare · tier 2</p>

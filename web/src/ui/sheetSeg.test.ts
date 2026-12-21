@@ -47,3 +47,11 @@ test("sheet space list covers every spacing token and chip size resolves once", 
   assert.ok(sheet.includes("const size = `var(--sp-${s})`;"), "space chip size not resolved once");
   assert.equal(sheet.split("var(--sp-${s})").length - 1, 1, "space var still built outside the const");
 });
+
+// Sheet item buttons built their on/eq class inline in JSX;
+// resolve the item class once per row.
+test("sheet items resolve item class once", () => {
+  assert.ok(sheet.includes('const itemClass = ["vm-item", i === 0 && "on", i === 1 && "eq"].filter(Boolean).join(" ");'), "sheet item class not resolved once");
+  assert.ok(sheet.includes("className={itemClass}"), "sheet item does not read itemClass");
+  assert.ok(!sheet.includes('className={`vm-item ${i === 0'), "sheet item class still built inline in JSX");
+});

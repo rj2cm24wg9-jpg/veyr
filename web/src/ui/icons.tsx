@@ -516,7 +516,8 @@ function generic(id: string) {
       </g>
     );
   }
-  if (kind === "weapon") {
+  const weapon = kind === "weapon";
+  if (weapon) {
     // Ember-Tip Spear carries no fire element in data; its name/recipe are the ember.
     const ember = element === "fire" || id === "wpn_home_tongspear";
     const tipFill = ember ? "#ff8a30" : metal;

@@ -285,3 +285,10 @@ test("generic resolves mat kind once", () => {
   assert.ok(icons.includes("if (mat && (isGem"), "branch does not read mat");
   assert.ok(!icons.includes('if (kind === "mat"'), "mat still branched inline");
 });
+
+// Generic weapon branched kind inline beside resolved mat; resolve weapon once.
+test("generic resolves weapon kind once", () => {
+  assert.ok(icons.includes('const weapon = kind === "weapon";'), "weapon const missing");
+  assert.ok(icons.includes("if (weapon) {"), "branch does not read weapon");
+  assert.ok(!icons.includes('if (kind === "weapon")'), "weapon still branched inline");
+});

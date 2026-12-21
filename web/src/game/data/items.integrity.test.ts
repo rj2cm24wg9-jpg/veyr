@@ -5225,3 +5225,90 @@ describe("item name length census", () => {
     assert.equal(Math.max(...Object.values(dist)), 22);
   });
 });
+
+// ---------------------------------------------------------------------------
+// 95. Description character-length census by kind
+// ---------------------------------------------------------------------------
+
+describe("description character-length census by kind", () => {
+  it("weapons carry the most prose; armour the least per piece", () => {
+    // §87 censuses description words. By character: 9,136 across
+    // the roster, weapons the largest share, armour the shortest
+    // average of any multi-item kind (templated pieces, §59). The
+    // stevie flipper's 104 characters are the longest single
+    // description; leather's 11 the shortest.
+    const items = Object.values(PLAY_ITEMS);
+    const census: Record<string, [number, number, number, number]> = {};
+    for (const d of items) {
+      const len = DESCRIPTIONS[d.id].length;
+      const c = (census[d.kind] ??= [0, Infinity, -Infinity, 0]);
+      c[0] += 1;
+      c[1] = Math.min(c[1], len);
+      c[2] = Math.max(c[2], len);
+      c[3] += len;
+    }
+    assert.deepEqual(census, {
+      coin: [1, 69, 69, 69],
+      mat: [40, 11, 94, 2126],
+      weapon: [55, 18, 104, 3034],
+      armour: [63, 13, 82, 2593],
+      trinket: [1, 77, 77, 77],
+      consumable: [21, 19, 100, 1042],
+      key: [3, 58, 78, 195],
+    });
+    assert.equal(items.reduce((a, d) => a + DESCRIPTIONS[d.id].length, 0), 9136);
+    const avg = (kind: string) => census[kind][3] / census[kind][0];
+    assert.ok(avg("armour") < avg("consumable"));
+    assert.ok(avg("consumable") < avg("mat"));
+    assert.ok(avg("mat") < avg("weapon"));
+    assert.deepEqual(
+      items.filter((d) => DESCRIPTIONS[d.id].length === 104).map((d) => d.id),
+      ["wpn_stevie_flipper"],
+    );
+    assert.deepEqual(
+      items.filter((d) => DESCRIPTIONS[d.id].length === 11).map((d) => d.id),
+      ["mat_leather"],
+    );
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 96. Weapon value census by family
+// ---------------------------------------------------------------------------
+
+describe("weapon value census by family", () => {
+  it("swords hold the most value; staves the dearest single piece", () => {
+    // §85 censuses damage by family, §89 value by kind. By family:
+    // twelve swords total 3,384 crowns, ahead of five staves at
+    // 3,080 — yet the dearest single weapon is a staff (grave,
+    // 1,600, §88). Six families contain a soulbound zero-value
+    // member; dagger, spear, staff and bow are tradeable throughout.
+    const weapons = Object.values(PLAY_ITEMS).filter((d) => d.kind === "weapon");
+    const census: Record<string, [number, number, number, number]> = {};
+    for (const d of weapons) {
+      const c = (census[d.family] ??= [0, Infinity, -Infinity, 0]);
+      c[0] += 1;
+      c[1] = Math.min(c[1], d.value);
+      c[2] = Math.max(c[2], d.value);
+      c[3] += d.value;
+    }
+    assert.deepEqual(census, {
+      fists: [1, 0, 0, 0],
+      dagger: [3, 6, 850, 1056],
+      pick: [9, 0, 260, 490],
+      sword: [12, 0, 1100, 3384],
+      axe: [6, 0, 1150, 1308],
+      mace: [5, 0, 720, 857],
+      spear: [5, 40, 260, 690],
+      greatsword: [4, 0, 420, 740],
+      staff: [5, 40, 1600, 3080],
+      bow: [5, 26, 640, 1221],
+    });
+    assert.deepEqual(
+      Object.entries(census).filter(([, c]) => c[1] > 0).map(([f]) => f).sort(),
+      ["bow", "dagger", "spear", "staff"],
+    );
+    assert.ok(census.sword[3] > census.staff[3]);
+    assert.ok(census.staff[2] > census.axe[2]);
+  });
+});

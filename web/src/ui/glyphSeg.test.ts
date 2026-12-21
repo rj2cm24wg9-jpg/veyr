@@ -114,3 +114,14 @@ test("staff orb resolves fallback fill once", () => {
   assert.ok(icons.includes("fill={orbFill}"), "staff orb does not read orbFill");
   assert.ok(!icons.includes("fill={gem ?? metal}"), "staff orb fallback still inline in JSX");
 });
+
+// The trinket gem branched its path/shine and built its fallback
+// fill inline in JSX beside resolved ring/gem; resolve once.
+test("trinket gem resolves paths and fill once", () => {
+  assert.ok(icons.includes('const gemPath = ring ? "M24 10 L30 17 L24 22 L18 17 Z" : "M24 20 L32 29 L24 40 L16 29 Z";'), "gemPath const missing");
+  assert.ok(icons.includes('const shinePath = ring ? "M21 15 L24 12" : "M20 27 L24 23";'), "shinePath const missing");
+  assert.ok(icons.includes('const gemFill = gem ?? "#9b6fd0";'), "gemFill const missing");
+  assert.ok(icons.includes("d={gemPath} fill={gemFill}"), "trinket gem does not read gemPath/gemFill");
+  assert.ok(icons.includes("d={shinePath}"), "trinket shine does not read shinePath");
+  assert.ok(!icons.includes('d={ring ?'), "trinket paths still inline in JSX");
+});

@@ -442,11 +442,14 @@ function generic(id: string) {
   const gem = GEM_TINT.find(([k]) => id.includes(k))?.[1];
   if (slot === "trinket" && kind === "armour") {
     const ring = id.includes("ring");
+    const gemPath = ring ? "M24 10 L30 17 L24 22 L18 17 Z" : "M24 20 L32 29 L24 40 L16 29 Z";
+    const shinePath = ring ? "M21 15 L24 12" : "M20 27 L24 23";
+    const gemFill = gem ?? "#9b6fd0";
     return (
       <g {...S}>
         {ring ? <circle cx="24" cy="28" r="11" fill="none" stroke="#c9a64a" strokeWidth={5} /> : <path d="M10 8 C14 22 34 22 38 8" stroke="#c9a64a" strokeWidth={2.6} />}
-        <path d={ring ? "M24 10 L30 17 L24 22 L18 17 Z" : "M24 20 L32 29 L24 40 L16 29 Z"} fill={gem ?? "#9b6fd0"} />
-        <path d={ring ? "M21 15 L24 12" : "M20 27 L24 23"} stroke="#ffffff" strokeOpacity={0.7} />
+        <path d={gemPath} fill={gemFill} />
+        <path d={shinePath} stroke="#ffffff" strokeOpacity={0.7} />
       </g>
     );
   }

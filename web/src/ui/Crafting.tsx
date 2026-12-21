@@ -1,3 +1,5 @@
+import { STATION_NAMES, type Station } from "../game/data/zones";
+import { countLabel } from "./countLabel";
 import { useState } from "react";
 import type { GameApi, Hud } from "../game/Game";
 import { DESCRIPTIONS, PLAY_ITEMS, RARITY_COLOR, type Rarity } from "../game/data/items.ts";
@@ -7,18 +9,23 @@ import { CRAFT_CATS, craftCategory, craftableTimes, type CraftCat } from "./craf
 
 type Craft = Hud["crafts"][number];
 type Upgrade = Hud["stationUpgrades"][number];
-type Row = { key: string; up: false; c: Craft } | { key: string; up: true; u: Upgrade };
+type Row = { key: string; up: false; c: Craft; station: string } | { key: string; up: true; u: Upgrade };
 
 const nameOf = (id: string) => PLAY_ITEMS[id]?.name ?? id;
 
-export function Crafting({ api, hud, stationName }: { api: GameApi; hud: Hud; stationName: Record<string, string> }) {
+export function Crafting({ api, hud }: { api: GameApi; hud: Hud }) {
   const [cat, setCat] = useState<CraftCat>("all");
   const [selKey, setSelKey] = useState<string | null>(null);
   const [qty, setQty] = useState(1);
   const [busy, setBusy] = useState(false);
+  const crafts = hud.crafts;
+  const craftsHidden = hud.craftsHidden;
   const rows: Row[] = [
     ...hud.stationUpgrades.map((u): Row => ({ key: "up:" + u.key, up: true, u })),
-    ...hud.crafts.map((c): Row => ({ key: c.id, up: false, c })),
+    ...crafts.map((c): Row => {
+      const station = c.stationNeed ?? STATION_NAMES[c.station as Station] ?? c.station;
+      return { key: c.id, up: false, c, station };
+    }),
   ];
   const inCat = (r: Row, k: CraftCat) => k === "all" || (r.up ? k === "structures" : craftCategory(r.c.out) === k);
   const shown = rows.filter((r) => inCat(r, cat));
@@ -52,32 +59,38 @@ export function Crafting({ api, hud, stationName }: { api: GameApi; hud: Hud; st
         ))}
       </div>
       <div className="vm-crafts vm-scroll">
-        {shown.map((r) =>
-          r.up ? (
-            <div key={r.key} className={`vm-craft${r.u.ok ? " ok" : ""}${sel?.key === r.key ? " on" : ""}`}>
-              <button type="button" className="vm-craft-pick" aria-pressed={sel?.key === r.key} onClick={() => pick(r.key)}>
-                <span className="vm-craft-glyph"><CraftingIcon name="guarded-tower" size={26} /></span>
-                <span className="vm-craft-text"><b>{r.u.name} · Tier 1</b><MaterialSummary inputs={r.u.inputs} /></span>
-              </button>
-              <button className="vm-mbtn small primary" disabled={!r.u.ok || busy} onClick={() => api.upgradeStation(r.u.key)}>Upgrade to Tier 2</button>
-            </div>
-          ) : (
+        {shown.map((r) => {
+          if (r.up) {
+            const station = { ...r.u, cost: costLabel(r.u.inputs) };
+            return (
+              <div key={r.key} className={`vm-craft${r.u.ok ? " ok" : ""}${sel?.key === r.key ? " on" : ""}`}>
+                <button type="button" className="vm-craft-pick" aria-pressed={sel?.key === r.key} onClick={() => pick(r.key)}>
+                  <span className="vm-craft-glyph"><CraftingIcon name="guarded-tower" size={26} /></span>
+                  <span className="vm-craft-text"><b>{r.u.name} · Tier 1</b><MaterialSummary inputs={r.u.inputs} /></span>
+                </button>
+                <button className="vm-mbtn small primary" aria-label={`Upgrade ${station.name} to Tier 2: ${station.cost}${station.ok ? "" : hud.home?.busy ? ", busy" : ", not enough materials"}`} disabled={!r.u.ok || busy} onClick={() => api.upgradeStation(r.u.key)}>Upgrade to Tier 2</button>
+              </div>
+            );
+          }
+          const c = { ...r.c, have: costLabel(r.c.inputs) };
+          const station = r.station;
+          return (
             <div key={r.key} className={`vm-craft${r.c.ok ? " ok" : ""}${sel?.key === r.key ? " on" : ""}`}>
               <button type="button" className="vm-craft-pick" aria-pressed={sel?.key === r.key} onClick={() => pick(r.key)}>
                 <ItemIcon id={r.c.out} size={40} />
                 <span className="vm-craft-text">
                   <b>{r.c.name}</b>
                   <MaterialSummary inputs={r.c.inputs} />
-                  <em className={r.c.can ? "" : "need"}>{r.c.stationLock ?? r.c.stationNeed ?? stationName[r.c.station]}</em>
+                  <em className={r.c.can ? "" : "need"}>{r.c.stationLock ?? station}</em>
                   {r.c.locked && <em className="need">Unlocks at level {r.c.level}</em>}
                 </span>
               </button>
-              <button className="vm-mbtn small primary" aria-label={`Craft ${r.c.name}`} disabled={!r.c.ok || busy} onClick={() => { pick(r.key); void craft(r.c.id, 1); }}>Craft</button>
+              <button className="vm-mbtn small primary" aria-label={`Craft ${c.name}: ${c.have}${c.stationLock ? `. ${c.stationLock}` : c.locked ? `. Unlocks at level ${c.level}` : c.ok ? "" : !c.can ? `. Needs ${station}` : c.limit === 0 ? ". Healing items full" : ". Not enough materials"}`} disabled={!r.c.ok || busy} onClick={() => { pick(r.key); void craft(r.c.id, 1); }}>Craft</button>
             </div>
-          ),
-        )}
+          );
+        })}
         {shown.length === 0 && <p className="vm-sub">{rows.length ? "No recipes in this category yet." : "Your crafting book is empty. Gather the ingredients to discover a recipe."}</p>}
-        {hud.craftsHidden > 0 && <p className="vm-sub vm-craft-hidden">{hud.craftsHidden} recipes undiscovered. Find new materials to reveal them.</p>}
+        {craftsHidden > 0 && <p className="vm-sub vm-craft-hidden">{countLabel(craftsHidden, "recipe")} undiscovered. Find new materials to reveal them.</p>}
       </div>
       <section className="vm-detail vm-craft-detail" aria-label="Recipe details" key={sel?.key}>
         {!sel ? (
@@ -109,7 +122,7 @@ export function Crafting({ api, hud, stationName }: { api: GameApi; hud: Hud; st
               </div>
               {DESCRIPTIONS[sel.c.out] && <p className="vm-detail-desc">{DESCRIPTIONS[sel.c.out]}</p>}
               <Needs inputs={sel.c.inputs} quantity={n} />
-              <p className={`vm-craft-where${sel.c.can ? "" : " need"}`}>{sel.c.station === "hand" ? stationName.hand : `${sel.c.can ? "At" : "Needs"} ${sel.c.stationNeed ?? stationName[sel.c.station]}`}</p>
+              <p className={`vm-craft-where${sel.c.can ? "" : " need"}`}>{sel.c.station === "hand" ? STATION_NAMES.hand : `${sel.c.can ? "At" : "Needs"} ${sel.station}`}</p>
               {sel.c.stationLock && <p className="vm-craft-where need">{sel.c.stationLock}</p>}
               {sel.c.locked && <p className="vm-craft-where need">Unlocks at level {sel.c.level}</p>}
               {sel.c.limit === 0 && <p className="vm-craft-where need">Not enough room for more healing items.</p>}
@@ -132,6 +145,10 @@ export function Crafting({ api, hud, stationName }: { api: GameApi; hud: Hud; st
 }
 
 type Inputs = Craft["inputs"];
+
+function costLabel(inputs: Inputs) {
+  return inputs.map(({ id, n, have }) => `${nameOf(id)} ${have}/${n}`).join(" · ");
+}
 
 function MaterialSummary({ inputs }: { inputs: Inputs }) {
   return (

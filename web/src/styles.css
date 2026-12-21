@@ -4201,7 +4201,16 @@ html.vm-sheet-page body {
     transform: none;
   }
   .vm-reticle ~ .vm-hotbar .vm-hot-slot { flex: 1 1 0; }
-  .vm-reticle ~ .vm-home-entry.vm-home-toggle { right: calc(274px + var(--sar)); }
+  /* Five menu buttons in either camera. Keep Homestead clear of Map
+     and reserve its full width when a location notice is visible. */
+  .vm-home-entry.vm-home-toggle { right: calc(274px + var(--sar)); }
+  .vm-home-toggle ~ .vm-hud .vm-top .vm-place {
+    max-width: calc(100vw - 214px - 417px - var(--sal) - var(--sar));
+  }
+  .vm-vitals:not(:has(.vm-vbar.mana)) ~ .vm-top:not(.has-party) {
+    --top-y: 144px;
+    top: calc(var(--top-y) + var(--sat));
+  }
 }
 @media (orientation: portrait) and (max-width: 440px) {
   .vm-reticle ~ .vm-home-entry:not(.vm-home-toggle) { display: none; }
@@ -4312,7 +4321,7 @@ html.vm-sheet-page body {
   border-top: 1px solid rgba(var(--gold-rgb), 0.2);
 }
 @media (orientation: landscape) and (max-height: 480px) {
-  #root .vm-craftbook { grid-template-columns: 136px minmax(0, 1fr) 210px; }
+  #root .vm-craftbook { grid-template-columns: 158px minmax(0, 1fr) 210px; }
   #root .vm-craftbook .vm-craft { padding: 4px 6px 4px 4px; }
   #root .vm-craft-pick { grid-template-columns: 36px minmax(0, 1fr); }
   #root .vm-craft-pick > svg, #root .vm-craft-glyph { width: 36px; height: 36px; }

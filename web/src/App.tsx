@@ -1176,7 +1176,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
             {stats}
           </div>
         ) : (
-          <Crafting api={api} hud={hud} stationName={STATION_NAMES} />
+          <Crafting api={api} hud={hud} />
         )}
       </div>
     </div>

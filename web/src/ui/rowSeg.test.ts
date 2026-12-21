@@ -274,3 +274,15 @@ test("shrine rows resolve their fields once", () => {
     assert.equal(rows.split(field).length - 1, 0, `${field} still walked in shrine rows`);
   }
 });
+
+// Deed rows walked d.done three times (class, Done tag) plus
+// d.id/d.name/d.text; fields destructured once.
+test("deed rows resolve their fields once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const deedsStart = src.indexOf("{deeds.map");
+  const deeds = src.slice(deedsStart, src.indexOf("{live.length === 0", deedsStart));
+  assert.ok(deeds.includes("const { id, name, text, done } = d;"), "deed fields not resolved once");
+  for (const field of ["d.id", "d.name", "d.text", "d.done"]) {
+    assert.equal(deeds.split(field).length - 1, 0, `${field} still walked in deed rows`);
+  }
+});

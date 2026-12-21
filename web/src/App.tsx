@@ -1651,15 +1651,18 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
         )}
         {onDeeds && (
           <div className="vm-journal vm-scroll">
-            {deeds.map((d) => (
-              <div key={d.id} className={`vm-quest ${d.done ? "main" : "done"}`}>
+            {deeds.map((d) => {
+              const { id, name, text, done } = d;
+              return (
+              <div key={id} className={`vm-quest ${done ? "main" : "done"}`}>
                 <b>
-                  {d.name}
-                  {d.done && <em>Done</em>}
+                  {name}
+                  {done && <em>Done</em>}
                 </b>
-                <span>{d.text}</span>
+                <span>{text}</span>
               </div>
-            ))}
+              );
+            })}
           </div>
         )}
         {onQuests && <div className="vm-journal vm-scroll">

@@ -423,3 +423,12 @@ test("bag resolves carry weight class once", () => {
   assert.ok(src.includes("<span className={weightClass}>"), "carry weight does not read weightClass");
   assert.equal(src.split('overloaded ? " over"').length - 1, 0, "overloaded still branched in weight class");
 });
+
+// Bag foot built its hunger-stat state class inline in JSX; resolve
+// the hunger class once beside weightClass.
+test("bag resolves hunger class once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes('const hungerClass = ["vm-hunger-stat", hungerState].filter(Boolean).join(" ");'), "hunger class not resolved once");
+  assert.ok(src.includes("<span className={hungerClass}>"), "hunger stat does not read hungerClass");
+  assert.equal(src.split("vm-hunger-stat ${").length - 1, 0, "hunger class still built inline");
+});

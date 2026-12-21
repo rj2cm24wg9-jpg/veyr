@@ -1078,6 +1078,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
   const overloaded = hasLoad && load > LOAD_LIMIT;
   const weightClass = ["vm-weight", overloaded && "over"].filter(Boolean).join(" ");
   const hungerState = hud.hungerState;
+  const hungerClass = ["vm-hunger-stat", hungerState].filter(Boolean).join(" ");
   const { hunger, crowns, level, xp, xpLo, xpHi, hp, maxHp, stam, maxStam, defence } = hud;
   const waystoneNote = hud.waystoneNote;
   const crafts = hud.crafts;
@@ -1259,7 +1260,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                   <i style={{ width: `${Math.min(100, (load / LOAD_LIMIT) * 100)}%` }} />
                 </span>
               )}
-              <span className={`vm-hunger-stat ${hungerState}`}>Hunger {HUNGER_LABEL[hungerState]} · {hunger}/{HUNGER_MAX}</span>
+              <span className={hungerClass}>Hunger {HUNGER_LABEL[hungerState]} · {hunger}/{HUNGER_MAX}</span>
               {hud.homeTravel && (hud.online?.solo
                 ? <button className="vm-mbtn small" onClick={api.recall}>Home Stone · Recall</button>
                 : <span>Home Stone · Single Player only</span>)}

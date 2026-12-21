@@ -3154,3 +3154,90 @@ Flags: proposal only — no shipped bounty, item, spawn,
 seed, DB or migration change. Next: 41. shrine/fast-
 travel spacing vs zone size; 42. death penalty vs
 crown/XP loss.
+
+## Slice 41 — shrine/fast-travel spacing vs zone size (21 Dec, lane B)
+
+Method: SHRINES/ZONES/PORTALS (data/zones.ts),
+restAtShrine/fastTravel (Game.ts), speeds from slice 28
+(walk 4.2, sprint 6.4, gallop 10.8 m/s, all free out of
+combat). Straight-line distances; paths/terrain add.
+Proposal only; nothing shipped retuned.
+
+Headline: 6 shrines cover 5 outdoor zones, none indoors.
+Spacing is generous but uneven: every outdoor zone's
+worst corner is 242-305m from its shrine (38-48s sprint,
+22-28s gallop), yet shrines sit near zone entries, so the
+walk that matters — shrine to next dungeon door — grows
+through the campaign: forest->castle 62m (10s sprint),
+lodge->kennel 206m (32s), drear->keep 195m (31s),
+caldus->citadel 237m (37s). Death in a dungeon wakes you
+at its door (slice 42), so each boss attempt re-pays that
+leg plus the dungeon itself; late-game retry cost is
+~4x the castle's before the fight starts.
+
+Findings:
+
+- Density: over 348x284m/2 shrines, kingdom 320x340/1,
+  hunt 240x300/1, mire and waste 280x320/1 each. One
+  shrine per ~7-11ha outdoor zone; worst-corner sprint
+  38-48s is a sane band for a world this size, and the
+  steed (slice 28) halves it. No zone is stranded.
+- Placement is entry-weighted, not centre-weighted:
+  caldus is 56m from the waste entry but 237m from the
+  citadel; lodge 68m from hunt entry, 206m to kennel;
+  drear 99m from mire entry, 195m to keep. First arrival
+  is well served; the repeat trip (boss retries, bounty
+  boards slice 33, elite farming slice 11) pays full
+  zone length every time. Harrenvale is the exception —
+  central, 152-177m to all three exits, the model case.
+- Rest is free, instant, full HP/mana/stamina, no
+  cooldown, no enemy respawn/reset on rest. Combined
+  with slice 27 (regen 2 HP/s, bandage spam), a shrine
+  within ~60m of a fight is an infinite free refill;
+  only placement keeps that in check. Forest shrine is
+  62m from the castle door — fine for a teaching boss,
+  but the rule should be stated before a shrine lands
+  next to a late boss.
+- Travel is free and shrine-to-shrine only, discovered
+  shrines only, must stand at one (mapHere). No cost,
+  no cooldown: correct for 6 nodes, but it makes the
+  entry-weighted placement the whole travel economy —
+  there is no paid shortcut to price against (slice 15
+  crown sinks). Homestead Waystone/Home Stone recall is
+  behind a localStorage flag and solo-only, so online
+  parties have no home node at all (slice 28 party
+  pacing again).
+- First rest does not open the map (banner only); the
+  player must interact again to travel. Minor, but the
+  discovery moment is exactly when travel is wanted.
+- Pilgrim deed = rest at 4 of 6 shrines (slice 39
+  weighting): reachable by the mire, before the waste —
+  well placed.
+- Indoor zones (castle/kennel/keep/citadel/mine/burger,
+  80-150m deep) have no shrine by design; wake-at-door
+  is the checkpoint. That plus the outdoor leg above is
+  the real death tax, priced in slice 42.
+
+Proposals (owner's call; no shipped change without
+approval):
+
+- Drafting band for new zones: worst corner <=300m
+  from a shrine (<=47s sprint), shrine-to-next-dungeon
+  <=180m, or add a second shrine. Waste/citadel leg
+  (237m) is the one current breach; a mid-waste shrine
+  or moving caldus north ~60m fixes it without touching
+  first-arrival pacing much.
+- State the rest rule: free full refill is deliberate,
+  so no shrine within ~50m of a boss door past the
+  teaching tier, and rest never resets a live fight.
+- Decide the Home Stone: ship it for all (solo and
+  online) as the seventh node, or remove the flag.
+  A hidden localStorage feature is neither balance nor
+  a secret worth keeping.
+- Open the map on first rest too, after the banner.
+
+Flags: proposal only — no shrine, portal, seed, DB or
+migration change (shrines are seed rows via gen-seed;
+moving one is a migration-class change). Next: 42. death
+penalty vs crown/XP loss; 43. quest objective distance/
+backtracking.

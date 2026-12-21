@@ -49,9 +49,11 @@ export function IconDefs() {
 
 export function ItemIcon({ id, size = 44 }: { id: string; size?: number }) {
   const rar = ITEMS[id]?.rarity;
+  const showGlow = rar && rar !== "common";
+  const glowFill = `url(#vm-glow-${rar})`;
   return (
     <svg viewBox="0 0 48 48" width={size} height={size} aria-hidden>
-      {rar && rar !== "common" && <circle cx="24" cy="24" r="23" fill={`url(#vm-glow-${rar})`} />}
+      {showGlow && <circle cx="24" cy="24" r="23" fill={glowFill} />}
       <g filter="url(#vm-paint)">{art(id)}</g>
     </svg>
   );

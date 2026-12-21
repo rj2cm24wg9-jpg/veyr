@@ -739,6 +739,7 @@ function generic(id: string) {
     const rotcap = id === "herb_rotcap";
     const petal = marigold ? "#e88a2a" : rotcap ? "#8a7460" : "#d6dcea";
     const core = marigold ? "#8a4a12" : rotcap ? "#4a3a30" : "#7a6aa8";
+    const petalRows = [0, 60, 120, 180, 240, 300].map((r) => ({ r, transform: `rotate(${r} 24 15)` }));
     return (
       <g {...S}>
         <path d="M24 44 C24 34 23 28 24 20" stroke="#4e5c36" strokeWidth={2.6} />
@@ -758,8 +759,8 @@ function generic(id: string) {
           </>
         ) : (
           <>
-            {[0, 60, 120, 180, 240, 300].map((r) => (
-              <ellipse key={r} cx="24" cy="8" rx="4" ry="6" fill={petal} transform={`rotate(${r} 24 15)`} />
+            {petalRows.map((row) => (
+              <ellipse key={row.r} cx="24" cy="8" rx="4" ry="6" fill={petal} transform={row.transform} />
             ))}
             <circle cx="24" cy="15" r="3.6" fill={core} />
           </>

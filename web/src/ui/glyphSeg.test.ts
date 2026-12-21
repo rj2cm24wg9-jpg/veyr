@@ -44,3 +44,12 @@ test("cookie core teeth resolve centre once", () => {
   assert.ok(icons.includes("x={tx - 2.5}"), "tooth rect does not read tx");
   assert.ok(icons.includes("y={ty - 2.5}"), "tooth rect does not read ty");
 });
+
+// Herb petals built their rotate transform inline in JSX beside
+// resolved petal/core; resolve petalRows once.
+test("herb petals resolve rows once", () => {
+  assert.ok(icons.includes("const petalRows = [0, 60, 120, 180, 240, 300].map((r) => ({ r, transform: `rotate(${r} 24 15)` }));"), "petalRows const missing");
+  assert.ok(icons.includes("{petalRows.map((row) => ("), "petals do not read petalRows");
+  assert.ok(icons.includes("transform={row.transform}"), "petal does not read row transform");
+  assert.ok(!icons.includes("{[0, 60, 120, 180, 240, 300].map"), "petal angles still inline in JSX");
+});

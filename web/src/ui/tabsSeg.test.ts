@@ -344,3 +344,13 @@ test("talents intro counts points with countLabel", () => {
   assert.ok(journal.includes('{free > 0 ? `${countLabel(free, "point")} to spend. ` : "No points to spend. "}'), "talents intro does not count points with countLabel");
   assert.equal(journal.split("free > 1").length - 1, 0, "talents intro still hand-rolls the point plural");
 });
+
+// Bounty rows re-derived paid/progress for class, status and claim gate.
+test("bounty rows resolve claimable gate once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const journal = src.slice(src.indexOf("function Journal"), src.indexOf("function Talk"));
+  const bounties = journal.slice(journal.indexOf("{bounties.map"), journal.indexOf("{onDisciplines &&"));
+  assert.ok(bounties.includes("const claimable = !paid && n >= of;"), "bounty claimable gate not resolved once");
+  assert.equal(bounties.split("n >= of").length - 1, 1, "n >= of still compared per use");
+  assert.ok(bounties.includes("{claimable && ("), "claim button does not read claimable");
+});

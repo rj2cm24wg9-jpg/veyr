@@ -1546,6 +1546,7 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
             <p className="vm-sub">{bountyCount} {bountyCount === 1 ? "bounty stands" : "bounties stand"} on the board. Kill what is asked, then claim the pay here. A new board goes up when all are paid.</p>
             {bounties.map((b) => {
               const { id, name, paid, n, of, text, reward } = b;
+              const claimable = !paid && n >= of;
               return (
               <div key={id} className={`vm-quest ${paid ? "done" : "main"}`}>
                 <b>
@@ -1554,7 +1555,7 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
                 </b>
                 <span>{text}</span>
                 <small>Pays {reward}</small>
-                {!paid && n >= of && (
+                {claimable && (
                   <button className="vm-mbtn small primary vm-claim" aria-label={`Claim ${name}: pays ${reward}`} onClick={() => api.claimBounty(id)}>
                     Claim
                   </button>

@@ -71,3 +71,11 @@ test("timber resolves bark and end grain once", () => {
   assert.ok(icons.includes("stroke={bark}"), "log ring does not read bark");
   assert.ok(!icons.includes("timber["), "timber pair still indexed in JSX");
 });
+
+// The sword guard branched its stroke colour inline in JSX beside
+// resolved smacko/blade; resolve guard once.
+test("sword guard resolves stroke once", () => {
+  assert.ok(icons.includes('const guard = smacko ? "#b5893a" : "#55595e";'), "guard const missing");
+  assert.ok(icons.includes("stroke={guard}"), "guard path does not read guard");
+  assert.ok(!icons.includes('stroke={smacko ?'), "guard stroke still inline in JSX");
+});

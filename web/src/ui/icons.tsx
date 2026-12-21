@@ -148,11 +148,12 @@ function art(id: string) {
     case "wpn_smacko": {
       const smacko = id === "wpn_smacko";
       const blade = id === "wpn_copper_sword" ? "#c07a42" : id === "wpn_iron_sword" ? "#b0b6bc" : "#d0d4d8";
+      const guard = smacko ? "#b5893a" : "#55595e";
       return (
         <g {...S}>
           <path d="M18 30 L40 8 L42 6 L40 12 L22 34 Z" fill={blade} />
           <path d="M12 26 L26 40" stroke="#1c1916" strokeWidth={6} />
-          <path d="M12 26 L26 40" stroke={smacko ? "#b5893a" : "#55595e"} strokeWidth={3} />
+          <path d="M12 26 L26 40" stroke={guard} strokeWidth={3} />
           <path d="M8 44 L18 32" stroke="#3c2a1c" strokeWidth={5} />
           {smacko && <circle cx="19" cy="33" r="3" fill="#b5893a" />}
         </g>

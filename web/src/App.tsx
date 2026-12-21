@@ -360,9 +360,10 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
           {[false, true].map(first => {
             const on = first === firstPerson;
             const onClass = on ? "on" : "";
+            const perspectiveLabel = first ? "First person" : "Third person";
             return (
             <button key={String(first)} aria-pressed={on} className={onClass}
-              onClick={() => api.setView({ first })}>{first ? "First person" : "Third person"}</button>
+              onClick={() => api.setView({ first })}>{perspectiveLabel}</button>
             );
           })}
         </div>

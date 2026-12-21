@@ -270,3 +270,12 @@ test("volume rows resolve slider label and valuetext once", () => {
   assert.ok(app.includes("aria-label={volLabel}"), "volume slider does not read volLabel");
   assert.ok(app.includes("aria-valuetext={pctText}"), "volume slider does not read pctText");
 });
+
+// Camera segment rows built their visible label inline in JSX beside
+// the resolved on/onClass; resolve the perspective label once.
+test("camera segment resolves perspective label once", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(app.includes('const perspectiveLabel = first ? "First person" : "Third person";'), "perspective label not resolved once");
+  assert.ok(app.includes(">{perspectiveLabel}</button>"), "camera button does not read perspectiveLabel");
+  assert.equal(app.split('{first ? "First person" : "Third person"}').length - 1, 0, "perspective label still branched in JSX");
+});

@@ -1717,11 +1717,14 @@ function Talk({ api, hud }: { api: GameApi; hud: Hud }) {
         )}
         {trades.length > 0 && done && (
           <div className="vm-trades" onClick={(e) => e.stopPropagation()}>
-            {trades.map((tr) => (
-              <button key={tr.id} className="vm-mbtn small" disabled={!tr.ok} aria-label={`${tr.label}${tr.ok ? "" : ", not enough materials"}`} onClick={() => api.trade(tr.id)}>
-                {tr.label}
+            {trades.map((tr) => {
+              const { id, ok, label } = tr;
+              return (
+              <button key={id} className="vm-mbtn small" disabled={!ok} aria-label={`${label}${ok ? "" : ", not enough materials"}`} onClick={() => api.trade(id)}>
+                {label}
               </button>
-            ))}
+              );
+            })}
           </div>
         )}
         <div className="vm-talk-more">{done ? (more ? "Tap to continue" : "Tap to close") : ""}</div>

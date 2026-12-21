@@ -57,7 +57,8 @@ export function ZoneLoading({ zone, progress, indeterminate }: { zone: ZoneId; p
   // Boot shows the bottom-aligned layout; zone travel shows the top one.
   // indeterminate is the boot state before the game has reported any
   // progress — "Loading…" instead of a stuck, fabricated 0% (M3).
-  const travel = progress === undefined && !indeterminate;
+  const pct = indeterminate || progress === undefined ? null : Math.round(progress * 100);
+  const travel = pct === null && !indeterminate;
   const label = `Loading ${name}`;
   return (
     <section className={travel ? "vm-loading vm-loading-travel" : "vm-loading"} data-zone={zone} aria-label={label}>
@@ -69,7 +70,7 @@ export function ZoneLoading({ zone, progress, indeterminate }: { zone: ZoneId; p
         <p className="vm-loading-lore">{sub}</p>
         <div className="vm-loading-meter">
           <progress aria-label={label} max={1} value={indeterminate ? undefined : progress} />
-          <span aria-hidden="true">{indeterminate || progress === undefined ? "Loading…" : `${Math.round(progress * 100)}%`}</span>
+          <span aria-hidden="true">{pct === null ? "Loading…" : `${pct}%`}</span>
         </div>
       </div>
     </section>

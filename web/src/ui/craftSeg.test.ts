@@ -148,3 +148,12 @@ test("craft tab resolves station note once", () => {
   assert.ok(src.includes("Craft {stationNote && <em>{stationNote}</em>}"), "craft tab does not read stationNote");
   assert.equal(src.split("{atStation && <em>· {STATION_NAMES[station]}</em>}").length - 1, 0, "station note still branched in JSX");
 });
+
+// Craft tab built the undiscovered-recipes line inline in JSX beside
+// resolved craftsHidden; resolve the line once.
+test("craft tab resolves hidden recipes note once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes('const hiddenNote = `${countLabel(craftsHidden, "recipe")} undiscovered. Find new materials to reveal them.`;'), "hidden note not resolved once");
+  assert.ok(src.includes('{craftsHidden > 0 && <p className="vm-sub vm-craft-hidden">{hiddenNote}</p>}'), "craft tab does not read hiddenNote");
+  assert.equal(src.split('undiscovered. Find new materials').length - 1, 1, "hidden note still built in JSX");
+});

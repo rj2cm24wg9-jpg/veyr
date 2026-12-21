@@ -1142,6 +1142,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
   const waystoneNote = hud.waystoneNote;
   const crafts = hud.crafts;
   const craftsHidden = hud.craftsHidden;
+  const hiddenNote = `${countLabel(craftsHidden, "recipe")} undiscovered. Find new materials to reveal them.`;
   const onBag = tab === "bag";
   const onCraft = tab === "craft";
   const onGear = tab === "gear";
@@ -1397,7 +1398,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
               );
             })}
             {crafts.length === 0 && <p className="vm-sub">Your crafting book is empty. Gather materials: a recipe appears once you hold everything it needs.</p>}
-            {craftsHidden > 0 && <p className="vm-sub vm-craft-hidden">{countLabel(craftsHidden, "recipe")} undiscovered. Find new materials to reveal them.</p>}
+            {craftsHidden > 0 && <p className="vm-sub vm-craft-hidden">{hiddenNote}</p>}
           </div>
         )}
       </div>

@@ -27,8 +27,11 @@ function layOut(c: Chart, size: { w: number; h: number; dpr: number }) {
   const marks = [{ ...c.me, k: "me" as const, label: "Your position" }, ...c.marks];
   const used: { x: number; y: number }[] = [];
   const totals = new Map<string, number>();
+  const maxX = size.w - 21;
+  const maxY = size.h - 21;
   return marks.sort((a, b) => rank[a.k] - rank[b.k]).map((mark) => {
-    const [ax, ay] = mapPoint(c.zone, size, mark.x, mark.z);
+    const { k, label, x: markX, z: markZ } = mark;
+    const [ax, ay] = mapPoint(c.zone, size, markX, markZ);
     let x = ax;
     let y = ay;
     const overlaps = (px: number, py: number) => used.some((p) => (p.x - px) ** 2 + (p.y - py) ** 2 < 36 ** 2);
@@ -37,14 +40,14 @@ function layOut(c: Chart, size: { w: number; h: number; dpr: number }) {
         const r = 14 * Math.sqrt(n);
         const tx = ax + r * Math.cos(n * 2.4);
         const ty = ay + r * Math.sin(n * 2.4);
-        if (tx < 21 || ty < 21 || tx > size.w - 21 || ty > size.h - 21 || overlaps(tx, ty)) continue;
+        if (tx < 21 || ty < 21 || tx > maxX || ty > maxY || overlaps(tx, ty)) continue;
         x = tx;
         y = ty;
         break;
       }
     }
     used.push({ x, y });
-    const key = `${mark.k}:${mark.label}`;
+    const key = `${k}:${label}`;
     const run = (totals.get(key) ?? 0) + 1;
     totals.set(key, run);
     return { ...mark, id: `${key}:${run}`, ax, ay, x, y };

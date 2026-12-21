@@ -92,3 +92,14 @@ test("inspected pin readout resolves its fields once", () => {
   assert.ok(src.includes("const inspectText = inspected ? inspected.label :"), "inspect text not resolved once");
   assert.equal(src.split("inspected.").length - 1, 2, "inspected still walked in render");
 });
+
+test("layOut resolves mark fields and bounds once", () => {
+  // layOut walked mark.x/mark.z/mark.k/mark.label inline and
+  // recomputed size.w - 21 / size.h - 21 per spiral candidate.
+  assert.ok(src.includes("const { k, label, x: markX, z: markZ } = mark;"), "mark fields not destructured once");
+  assert.ok(src.includes("const maxX = size.w - 21;"), "x bound not resolved once");
+  assert.ok(src.includes("const maxY = size.h - 21;"), "y bound not resolved once");
+  for (const walk of ["mark.x", "mark.z", "mark.k", "mark.label"]) {
+    assert.equal(src.split(walk).length - 1, 0, `${walk} still walked`);
+  }
+});

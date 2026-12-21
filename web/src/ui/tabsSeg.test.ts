@@ -139,8 +139,8 @@ test("journal resolves codex and free-point counts once", () => {
   assert.ok(journal.includes("const hasTalentFree = talentFree > 0;"), "hasTalentFree const missing");
   assert.equal(journal.split("focusFree > 0").length - 1, 1, "focusFree gate re-derived outside hasFocusFree");
   assert.equal(journal.split("talentFree > 0").length - 1, 1, "talentFree gate re-derived outside hasTalentFree");
-  assert.ok(journal.includes("{hasFocusFree && <em>{focusFree}</em>}"), "disciplines badge does not gate on hasFocusFree");
-  assert.ok(journal.includes("{hasTalentFree && <em>{talentFree}</em>}"), "talents badge does not gate on hasTalentFree");
+  assert.ok(journal.includes("const focusBadge = hasFocusFree ? <em>{focusFree}</em> : null;"), "disciplines badge does not gate on hasFocusFree");
+  assert.ok(journal.includes("const talentBadge = hasTalentFree ? <em>{talentFree}</em> : null;"), "talents badge does not gate on hasTalentFree");
 });
 
 // Journal filtered hud.journal twice from separate walks (live/done)
@@ -595,4 +595,16 @@ test("journal resolves finds note once", () => {
   assert.ok(src.includes('const findsNote = finds ? `Off the roads: ${countLabel(finds.caches, "hidden cache")} opened, ${countLabel(finds.stones, "rune stone")} read.` : "";'), "finds note not resolved once");
   assert.ok(src.includes('{finds && <p className="vm-sub">{findsNote}</p>}'), "bounties tab does not read findsNote");
   assert.equal(src.split('Off the roads: {countLabel').length - 1, 0, "finds note still built in JSX");
+});
+
+// Journal tab buttons built disciplines/talents badges inline in JSX
+// beside resolved hasFocusFree/hasTalentFree; resolve each once.
+test("journal resolves disciplines and talents badges once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("const focusBadge = hasFocusFree ? <em>{focusFree}</em> : null;"), "focus badge not resolved once");
+  assert.ok(src.includes("const talentBadge = hasTalentFree ? <em>{talentFree}</em> : null;"), "talent badge not resolved once");
+  assert.ok(src.includes("Disciplines {focusBadge}"), "disciplines tab does not read focusBadge");
+  assert.ok(src.includes("Talents {talentBadge}"), "talents tab does not read talentBadge");
+  assert.equal(src.split("{hasFocusFree && <em>").length - 1, 0, "focus badge still branched in JSX");
+  assert.equal(src.split("{hasTalentFree && <em>").length - 1, 0, "talent badge still branched in JSX");
 });

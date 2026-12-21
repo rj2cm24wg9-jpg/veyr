@@ -1616,6 +1616,8 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
   const talentsIntro = `${free > 0 ? `${countLabel(free, "point")} to spend. ` : "No points to spend. "}One point comes with each level up to ${TALENT_LEVEL_CAP}. There are more ranks than points, so choose.`;
   const deedsLabel = `Deeds, ${deedsDone} of ${deedsCount} deeds done`;
   const deedsBadge = `${deedsDone}/${deedsCount}`;
+  const focusBadge = hasFocusFree ? <em>{focusFree}</em> : null;
+  const talentBadge = hasTalentFree ? <em>{talentFree}</em> : null;
   return (
     <div className="vm-panel-screen">
       <div className="vm-panel wide vm-game-menu" role="dialog" aria-modal="true" aria-label="Journal">
@@ -1644,10 +1646,10 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
             </button>
           )}
           <button className={disciplinesClass} aria-pressed={onDisciplines} aria-label={disciplinesLabel} onClick={() => setTab("disciplines")}>
-            Disciplines {hasFocusFree && <em>{focusFree}</em>}
+            Disciplines {focusBadge}
           </button>
           <button className={talentsClass} aria-pressed={onTalents} aria-label={talentsLabel} onClick={() => setTab("talents")}>
-            Talents {hasTalentFree && <em>{talentFree}</em>}
+            Talents {talentBadge}
           </button>
           <button className={deedsClass} aria-pressed={onDeeds} aria-label={deedsLabel} onClick={() => setTab("deeds")}>
             Deeds <em>{deedsBadge}</em>

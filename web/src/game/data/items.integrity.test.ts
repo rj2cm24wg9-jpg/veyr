@@ -6773,3 +6773,83 @@ describe("tier-by-rarity census", () => {
     assert.deepEqual(sole(7, "rare"), ["mat_grave_iron"]);
   });
 });
+
+// ---------------------------------------------------------------------------
+// 131. Kind-by-rarity census
+// ---------------------------------------------------------------------------
+
+describe("kind-by-rarity census", () => {
+  it("no legendary weapons, no unique armour, no epic materials", () => {
+    // The other axis of §130's matrix. Weapons span common to
+    // unique but never legendary (19/12/9/6/9); armour is the
+    // mirror — legendary 5 (bk set) but never unique
+    // (25/14/11/8/5). Materials stop at rare bar the 3 unique
+    // boss drops; consumables reach epic exactly once
+    // (cons_last_rites); keys are unique-only, the trinket
+    // rare-only and the crown coin common-only. Unique is the
+    // most concentrated rarity: 9 weapons + 3 keys + 3 mats.
+    const items = Object.values(PLAY_ITEMS);
+    const matrix: Record<string, Record<string, number>> = {};
+    for (const d of items) {
+      matrix[d.kind] ??= {};
+      matrix[d.kind][d.rarity] = (matrix[d.kind][d.rarity] ?? 0) + 1;
+    }
+    assert.deepEqual(matrix, {
+      coin: { common: 1 },
+      mat: { common: 19, uncommon: 13, rare: 5, unique: 3 },
+      weapon: { common: 19, uncommon: 12, rare: 9, epic: 6, unique: 9 },
+      armour: { common: 25, uncommon: 14, rare: 11, epic: 8, legendary: 5 },
+      trinket: { rare: 1 },
+      consumable: { common: 10, uncommon: 7, rare: 3, epic: 1 },
+      key: { unique: 3 },
+    });
+    const byRarity: Record<string, number> = {};
+    for (const d of items) byRarity[d.rarity] = (byRarity[d.rarity] ?? 0) + 1;
+    assert.deepEqual(byRarity, { common: 74, uncommon: 46, rare: 29, epic: 15, legendary: 5, unique: 15 });
+    assert.equal(items.filter((d) => d.rarity === "epic" && d.kind === "consumable")[0].id, "cons_last_rites");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 132. Recipe level census by output kind
+// ---------------------------------------------------------------------------
+
+describe("recipe level census by output kind", () => {
+  it("weapons gate deepest (15); materials never gate past 9", () => {
+    // §77 censused gates overall (99 gated / 37 ungated) and
+    // §102 by station; by output kind: weapon recipes 46
+    // (38 gated, ceiling 15 — recipe_grave_staff alone),
+    // armour 57 (45 gated, ceiling 14 — the six gi pieces),
+    // consumable 23 (11 gated, ceiling 14 — recipe_last_rites
+    // alone, so over half of cooking is open from the start),
+    // mat 10 (5 gated, ceiling 9 — recipe_home_gold_bar).
+    // Eleven recipes sit at level 14: four weapons (three
+    // graveiron plus crownbreaker), six gi armour pieces and
+    // last rites.
+    const all = [...RECIPES, ...BASE_RECIPES];
+    assert.equal(all.length, 136);
+    const expect: Record<string, { n: number; gated: number; max: number }> = {
+      weapon: { n: 46, gated: 38, max: 15 },
+      armour: { n: 57, gated: 45, max: 14 },
+      consumable: { n: 23, gated: 11, max: 14 },
+      mat: { n: 10, gated: 5, max: 9 },
+    };
+    for (const [kind, e] of Object.entries(expect)) {
+      const rs = all.filter((r) => PLAY_ITEMS[r.out].kind === kind);
+      assert.equal(rs.length, e.n, kind);
+      assert.equal(rs.filter((r) => r.level).length, e.gated, kind);
+      assert.equal(Math.max(...rs.map((r) => r.level ?? 0)), e.max, kind);
+    }
+    const atMax = (kind: string, lvl: number) =>
+      all.filter((r) => PLAY_ITEMS[r.out].kind === kind && (r.level ?? 0) === lvl).map((r) => r.id).sort();
+    assert.deepEqual(atMax("weapon", 15), ["recipe_grave_staff"]);
+    assert.deepEqual(atMax("armour", 14), [
+      "recipe_gi_chest", "recipe_gi_feet", "recipe_gi_hands",
+      "recipe_gi_head", "recipe_gi_legs", "recipe_gi_shield",
+    ]);
+    assert.deepEqual(atMax("consumable", 14), ["recipe_last_rites"]);
+    assert.deepEqual(atMax("mat", 9), ["recipe_home_gold_bar"]);
+    assert.equal(all.filter((r) => (r.level ?? 0) === 14).length, 11);
+    assert.equal(all.filter((r) => r.level).length, 99);
+  });
+});

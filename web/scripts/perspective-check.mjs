@@ -127,7 +127,7 @@ async function gameplay() {
   await V("give","mat_wood",1);
   await p.keyboard.press("i");
   await p.locator("button").filter({has: p.locator(".vm-tab-label", {hasText:"Craft"})}).first().click();
-  await p.locator(".vm-craft.ok").filter({hasText:"Stone Knife"}).getByRole("button").click();
+  await p.locator(".vm-craft.ok").filter({hasText:"Stone Knife"}).getByRole("button", {name:"Craft Stone Knife"}).click();
   await p.waitForFunction(() => window.__veyr.state().items.some(id => id.startsWith("wpn_stone_knife:")));
   await p.keyboard.press("Escape");
   console.log("Crafted", (await V("state")).items);

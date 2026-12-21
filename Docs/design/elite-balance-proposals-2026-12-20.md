@@ -3635,3 +3635,142 @@ Flags: proposal only — no weather, climate, code,
 seed, DB or migration change made. Next: 46.
 hunger rate vs food prices; 47. water/swim speed
 vs land travel. Lane ends 18:21 today.
+
+## Slice 46 — hunger rate vs food prices (21 Dec, lane B)
+
+Proposal only. Sources: `systems/hunger.ts`
+(FOODS, drain, states, effects), `data/items.ts`
+(heal/value/recipes), `data/shops.ts` (stock),
+`data/world.ts` (meat/wheat sources). No code,
+seed, DB or migration change.
+
+### The clock
+
+- Drain 2.5/min out of combat, x1.6 in combat
+  (4.0/min): 150 points/hour roaming, 240/hour
+  fighting. Full meter (100) empties in 40 min
+  roaming, 25 min fighting.
+- Fresh start 80: Well fed (>=75) lasts 2 min,
+  Satisfied (>=40) ends at 16 min, Hungry
+  (>=15) ends at 26 min, starving bleed from
+  then (0.5 hp/s to the 25% floor, slice 27).
+  Even eating to a full 100 buys only 10 min
+  of Well fed — its x1.5 hp-regen / x1.1 stam
+  bonus is a brief post-meal window, never a
+  state you can live in. That may be intended;
+  if Well fed is meant as the normal fed state,
+  the 75 threshold or the 2.5 drain is wrong,
+  not the food.
+- No drain offline, resting or dead; death
+  refills to at least 50 free (HUNGER_RESPAWN,
+  slice 42). Dying while starving is worth
+  ~35 nourishment — more than a roast (28,
+  12 crowns) — so the cheapest meal in the
+  game is a fall. Acceptable anti-spiral, but
+  note it caps how much pressure hunger can
+  ever apply near a shrine.
+
+### Nourishment per crown (shop-bought)
+
+Only three cooked foods are stocked anywhere
+(bread/roast/stew at the Gilded Ox, bread also
+at Harrenvale Market; raw meat 5 crowns at the
+Ox and Liss). No food is sold past the Kingdom
+except Liss's raw meat — the slice-15 late-sink
+gap again: hunger keeps draining in the hunt,
+waste and citadel, but the shops that feed it
+do not follow.
+
+| food | nourish | heal | price | nourish/crown | min fed* |
+|---|---|---|---|---|---|
+| Harrenvale Loaf | 24 | 30 | 8 | 3.00 | 9.6 |
+| Roast Meat | 28 | 42 | 12 | 2.33 | 11.2 |
+| Hunter's Stew | 45 | 75 | 30 | 1.50 | 18.0 |
+| Raw Meat (shop) | 6 | 0 | 5 | 1.20 | 2.4 |
+| Wheat (market, 2) | 3 | 0 | 2 | 1.50 | 1.2 |
+
+*Out of combat; divide by 1.6 in combat.
+
+- Staying merely Satisfied costs 150
+  nourishment/hour: ~50 crowns/hour in bread,
+  ~64 in roast, 100 in stew. Against slice-15
+  one-time minting (~7,500 total) and slice-33
+  bounty income (~585 crowns/board at lvl 20),
+  shop-feeding yourself is a real ongoing tax —
+  roughly a bounty board every 6-12 hours of
+  play just to eat bread. That is a defensible
+  survival pressure IF intended; it is currently
+  unstated anywhere.
+- The price ladder is really a heal ladder:
+  nourish/crown falls as heal rises (stew is
+  bought for 75 hp, not 45 nourishment). Fine,
+  but then bread is the only rational staple
+  and roast/stew are potions with a side of
+  food — say so in their descriptions, which
+  currently quote heal only and never nourish.
+
+### Cooking breaks the tax (by design?)
+
+Input value vs nourishment, home recipes:
+flatbread 2 wheat (value 2) -> 2x18 = 36;
+roast 1 meat (3) -> 28; miner's pie
+2 wheat + 1 meat (5) -> 2x40 = 80; spit
+haunch haunch+marigold (6) -> 50; feast
+(16) -> 80. A wheat node camped (slice 29:
+3 units/75s) or one deer (2 meat guaranteed)
+covers hours. So hunger prices only players
+who neither hunt nor gather — a nudge to the
+homestead loop, which is good design, but it
+means shop prices cannot be tuned as "the cost
+of eating"; they are the cost of *not* cooking.
+
+### Flag: four cooked foods do not feed
+
+Bone Broth (heal 55), Herbed Meat Skewer (50),
+Smoked Jerky (30) and Marrow Pie (65) are
+cooked at the cook station from meat/bone/
+wheat, but are absent from FOODS, so they heal
+and give zero nourishment — while the plainer
+roast from the same meat gives 28. Either an
+oversight from SURVIVAL-01 landing after the
+hunt foods, or an unstated heal-only class.
+Shipped nourish/heal ratios run 0.60-0.80
+(stew 0.60, boar roast 0.61, roast 0.67,
+spit 0.71, pie/feast 0.73, bread 0.80;
+flatbread 1.00 is the outlier). At ~0.65:
+broth ~36, skewer ~33, jerky ~20, marrow
+pie ~42 would slot them in without touching
+prices. Needs owner approval; not applied.
+
+### Proposals (none applied)
+
+- State the intended pressure: e.g. "a meal
+  every ~15-20 min roaming, bread ~50
+  crowns/hour if bought, near-free if cooked"
+  — then the drain, thresholds and prices can
+  be regression-checked against it.
+- Add the four hunt foods to FOODS at
+  nourish ~0.65x heal, or label them heal-only
+  in their descriptions. Add nourish to every
+  food description (heal-only text hides the
+  staple/potion split above).
+- Stock one staple past the Kingdom (roast at
+  Liss, and at the slice-15 late vendor when it
+  exists) so late lands tax crowns, not just
+  pack space; keep nourish/crown 2.3-3.0 for
+  staples, meals may sit lower as heal-led.
+- Decide Well fed: either lower its threshold
+  towards 60 (a stew from Satisfied then holds
+  it ~14 min) or accept it as a post-meal
+  window and stop pricing regen around it.
+- Drafting bands for future foods: nourish
+  0.60-0.80x heal, staple >=2.3 nourish/crown
+  at shop, cooked nourish >=8x input value
+  only where a station/level gates it (miner's
+  pie at 16x ungated is the current ceiling).
+
+Flags: proposal only — no hunger, food, price,
+code, seed, DB or migration change made. Next:
+47. water/swim speed vs land travel; 48. day
+length vs quest/session pacing. Lane ends
+18:21 today.

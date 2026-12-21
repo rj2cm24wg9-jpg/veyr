@@ -1596,6 +1596,7 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
                     const closed = !open;
                     const blocked = !focused && focusFull;
                     const focusLabel = focused ? `Take ${name} out of focus` : `Put ${name} in focus`;
+                    const state = focused ? "In focus" : open ? "Open" : "Closed";
                     return (
                     <button
                       key={id}
@@ -1607,7 +1608,7 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
                     >
                       <b>
                         {name}
-                        <em>{focused ? "In focus" : open ? "Open" : "Closed"}</em>
+                        <em>{state}</em>
                       </b>
                       <span>{text}</span>
                       {closed && <small>Needs: {needs}</small>}

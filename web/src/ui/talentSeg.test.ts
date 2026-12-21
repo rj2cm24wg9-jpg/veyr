@@ -145,3 +145,12 @@ test("technique focus label resolves once", () => {
   assert.equal(src.split('focused ? "out of"').length - 1, 0, "focus direction still derived inline");
   assert.ok(src.includes(": focusLabel}"), "technique aria-label does not read the focus label");
 });
+
+// Technique rows derived their state text inline from focused/open
+// while the class read the closed const; resolve the state once.
+test("technique rows resolve state label once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes('const state = focused ? "In focus" : open ? "Open" : "Closed";'), "technique state not resolved once");
+  assert.ok(src.includes("<em>{state}</em>"), "technique state text does not read state");
+  assert.equal(src.split('"In focus"').length - 1, 1, "state text built more than once");
+});

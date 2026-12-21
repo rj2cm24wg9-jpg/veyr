@@ -271,3 +271,10 @@ test("generic resolves trinket armour once", () => {
   assert.ok(icons.includes("if (trinketArmour) {"), "branch does not read trinketArmour");
   assert.ok(!icons.includes('if (slot === "trinket"'), "trinket armour still branched inline");
 });
+
+// Armour soft branched leather set inline beside resolved dark/lite; resolve leather once.
+test("armour resolves leather soft once", () => {
+  assert.ok(icons.includes('const leather = set === "leather";'), "leather const missing");
+  assert.ok(icons.includes("const soft = leather || tier <= 1;"), "soft does not read leather");
+  assert.ok(!icons.includes('const soft = set ==='), "soft still branched inline");
+});

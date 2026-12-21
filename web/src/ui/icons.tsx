@@ -595,7 +595,8 @@ function generic(id: string) {
   if (kind === "armour") {
     const dark = shade(metal, 0.62);
     const lite = shade(metal, 1.25);
-    const soft = set === "leather" || tier <= 1;
+    const leather = set === "leather";
+    const soft = leather || tier <= 1;
     switch (slot) {
       case "head":
         return soft ? (

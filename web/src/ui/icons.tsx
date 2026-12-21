@@ -175,7 +175,8 @@ function art(id: string) {
     case "wpn_copper_pick":
     case "wpn_cookie_pick": {
       const cookiePick = id === "wpn_cookie_pick";
-      const head = cookiePick ? "#b5893a" : id === "wpn_copper_pick" ? "#c07a42" : "#7a7670";
+      const copperPick = id === "wpn_copper_pick";
+      const head = cookiePick ? "#b5893a" : copperPick ? "#c07a42" : "#7a7670";
       const haft = cookiePick ? "#8e2f2f" : "#7a5e40";
       return (
         <g {...S}>

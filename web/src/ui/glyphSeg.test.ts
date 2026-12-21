@@ -242,3 +242,10 @@ test("sword resolves copper and iron blade once", () => {
   assert.ok(icons.includes("const blade = copperSword ?"), "blade does not read copperSword");
   assert.ok(!icons.includes('id === "wpn_copper_sword" ?'), "copper blade still branched inline");
 });
+
+// Pick head branched copper by raw id beside resolved cookiePick; resolve copperPick once.
+test("pick resolves copper head once", () => {
+  assert.ok(icons.includes('const copperPick = id === "wpn_copper_pick";'), "copperPick const missing");
+  assert.ok(icons.includes("cookiePick ? \"#b5893a\" : copperPick ?"), "head does not read copperPick");
+  assert.ok(!icons.includes('id === "wpn_copper_pick" ?'), "copper head still branched inline");
+});

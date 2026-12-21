@@ -3091,3 +3091,111 @@ describe("binder inputs in high-tier recipes", () => {
     assert.ok(starterOnly.length <= 10, `starter exceptions grew: ${starterOnly.join(", ")}`);
   });
 });
+
+// ---------------------------------------------------------------------------
+// 49. Consumable form words and homestead-only consumables
+// ---------------------------------------------------------------------------
+
+describe("consumable form words", () => {
+  const cons = Object.values(PLAY_ITEMS).filter((d) => d.kind === "consumable");
+  const makers = (id: string) =>
+    [...RECIPES, ...BASE_RECIPES].filter((r) => r.out === id);
+
+  it("the draught ladder heals more at every named step", () => {
+    // Plain, Greater, Last Rites: the names promise a strict
+    // upgrade path, and "Greater" is used nowhere else in the game,
+    // so the word always means this draught.
+    const draughts = cons.filter((d) => d.name.split(/\s+/).includes("Draught"));
+    assert.deepEqual(
+      draughts.map((d) => d.id).sort(),
+      ["cons_draught", "cons_greater_draught", "cons_last_rites"],
+    );
+    assert.ok(PLAY_ITEMS.cons_draught.heal! < PLAY_ITEMS.cons_greater_draught.heal!);
+    assert.ok(PLAY_ITEMS.cons_greater_draught.heal! < PLAY_ITEMS.cons_last_rites.heal!);
+    const greater = Object.values(PLAY_ITEMS).filter((d) =>
+      d.name.split(/\s+/).includes("Greater"),
+    );
+    assert.deepEqual(greater.map((d) => d.id), ["cons_greater_draught"]);
+  });
+
+  it("bottled forms stack to 10 and cooked forms to 20", () => {
+    // Draught/Tonic/Elixir are bottled and stack 10; the cooked
+    // forms (pie, roast, stew and friends) stack 20. The form
+    // word in the name is how a player predicts the stack size.
+    for (const word of ["Draught", "Tonic", "Elixir"]) {
+      const hits = cons.filter((d) => d.name.split(/\s+/).includes(word));
+      assert.ok(hits.length >= 1, `no ${word} consumable`);
+      for (const d of hits) assert.equal(d.stack, 10, `"${d.id}" stack is ${d.stack}`);
+    }
+    for (const word of ["Pie", "Stew", "Broth", "Loaf", "Flatbread", "Feast", "Jerky", "Skewer"]) {
+      const hits = cons.filter((d) => d.name.split(/\s+/).includes(word));
+      assert.ok(hits.length >= 1, `no ${word} consumable`);
+      for (const d of hits) assert.equal(d.stack, 20, `"${d.id}" stack is ${d.stack}`);
+    }
+    // Roast hides inside "Spit-Roast", so match it as a substring.
+    const roasts = cons.filter((d) => d.name.includes("Roast"));
+    assert.ok(roasts.length >= 3, "roast consumables vanished");
+    for (const d of roasts) assert.equal(d.stack, 20, `"${d.id}" stack is ${d.stack}`);
+  });
+
+  it("cons_home_ consumables are homestead-only, the rest have a town maker", () => {
+    // The home_ id prefix is a promise about where a consumable
+    // can be made: homestead stations only. Every other
+    // consumable keeps at least one town (or hand) recipe, even
+    // the roast and stew that also have homestead twins.
+    const home = cons.filter((d) => d.id.startsWith("cons_home_"));
+    assert.equal(home.length, 8);
+    for (const d of home) {
+      const recipes = makers(d.id);
+      assert.ok(recipes.length >= 1, `"${d.id}" is uncraftable`);
+      for (const r of recipes) {
+        assert.ok(r.station.startsWith("base_"), `"${r.id}" makes "${d.id}" in town`);
+      }
+    }
+    for (const d of cons.filter((c) => !c.id.startsWith("cons_home_"))) {
+      assert.ok(
+        makers(d.id).some((r) => !r.station.startsWith("base_")),
+        `"${d.id}" has no town maker but no home_ prefix`,
+      );
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 50. Ungated (level-absent) recipes are the starter set
+// ---------------------------------------------------------------------------
+
+describe("ungated starter recipes", () => {
+  it("recipes without a level make only common or uncommon, tier 4 at most", () => {
+    // An absent level means "available from level 1" (see
+    // RecipeDef). That starter set must stay humble: nothing
+    // soulbound, unique or legendary, and tier 4 is reached by
+    // exactly three named recipes.
+    const ungated = [...RECIPES, ...BASE_RECIPES].filter((r) => r.level === undefined);
+    assert.equal(RECIPES.filter((r) => r.level === undefined).length, 15);
+    assert.equal(BASE_RECIPES.filter((r) => r.level === undefined).length, 22);
+    for (const r of ungated) {
+      const out = PLAY_ITEMS[r.out];
+      assert.ok(out.tier <= 4, `"${r.id}" is ungated but makes tier ${out.tier}`);
+      assert.ok(
+        out.rarity === "common" || out.rarity === "uncommon",
+        `"${r.id}" is ungated but makes ${out.rarity} "${out.id}"`,
+      );
+      assert.ok(!out.soulbound, `"${r.id}" is ungated but makes soulbound "${out.id}"`);
+    }
+    assert.deepEqual(
+      ungated.filter((r) => PLAY_ITEMS[r.out].tier === 4).map((r) => r.id).sort(),
+      ["recipe_home_blade", "recipe_home_rivet_iron", "recipe_ironwood_spear"],
+    );
+  });
+
+  it("level gating starts at 2 in town and 4 at the homestead", () => {
+    // Town crafting introduces its first gate almost immediately;
+    // the homestead leaves a wider ungated starter set and only
+    // starts gating at level 4.
+    const townGated = RECIPES.filter((r) => r.level !== undefined);
+    const baseGated = BASE_RECIPES.filter((r) => r.level !== undefined);
+    assert.equal(Math.min(...townGated.map((r) => r.level!)), 2);
+    assert.equal(Math.min(...baseGated.map((r) => r.level!)), 4);
+  });
+});

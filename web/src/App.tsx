@@ -1567,13 +1567,15 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
                   <small>{treeSub}</small>
                   {techniques.map((t) => {
                     const { id, name, focused, open, needs, text } = t;
+                    const closed = !open;
+                    const blocked = !focused && focusFull;
                     return (
                     <button
                       key={id}
-                      className={`vm-talent vm-technique ${focused ? "has" : ""} ${open ? "" : "locked"}`}
-                      disabled={!open || (!focused && focusFull)}
+                      className={`vm-talent vm-technique ${focused ? "has" : ""} ${closed ? "locked" : ""}`}
+                      disabled={closed || blocked}
                       aria-pressed={focused}
-                      aria-label={!open ? `${name}, closed. Needs: ${needs}` : !focused && focusFull ? `Put ${name} in focus, every slot is full` : `${focused ? "Take" : "Put"} ${name} ${focused ? "out of" : "in"} focus`}
+                      aria-label={closed ? `${name}, closed. Needs: ${needs}` : blocked ? `Put ${name} in focus, every slot is full` : `${focused ? "Take" : "Put"} ${name} ${focused ? "out of" : "in"} focus`}
                       onClick={() => api.focus(id)}
                     >
                       <b>
@@ -1581,8 +1583,8 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
                         <em>{focused ? "In focus" : open ? "Open" : "Closed"}</em>
                       </b>
                       <span>{text}</span>
-                      {!open && <small>Needs: {needs}</small>}
-                      {open && !focused && focusFull && <small>Every slot is full. Take one out of focus first.</small>}
+                      {closed && <small>Needs: {needs}</small>}
+                      {open && blocked && <small>Every slot is full. Take one out of focus first.</small>}
                     </button>
                     );
                   })}
@@ -1607,15 +1609,18 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
                   {list.map((d) => {
                     const { id, name, rank: r, max, text, next } = d;
                     const rank = `${name}, rank ${r} of ${max}`;
-                    const verb = r > 0 ? "Raise" : "Learn";
+                    const known = r > 0;
+                    const verb = known ? "Raise" : "Learn";
+                    const maxed = r >= max;
+                    const noPoints = free <= 0;
                     return (
-                    <button key={id} className={`vm-talent ${r > 0 ? "has" : ""}`} disabled={free <= 0 || r >= max} aria-label={r >= max ? `${rank}, maxed` : free <= 0 ? `${verb} ${rank}, no points to spend` : `${verb} ${rank}`} onClick={() => api.learn(id)}>
+                    <button key={id} className={`vm-talent ${known ? "has" : ""}`} disabled={noPoints || maxed} aria-label={maxed ? `${rank}, maxed` : noPoints ? `${verb} ${rank}, no points to spend` : `${verb} ${rank}`} onClick={() => api.learn(id)}>
                       <b>
                         {name}
                         <em>{r}/{max}</em>
                       </b>
                       <span>{text}</span>
-                      {next && free > 0 && <small>Next: {next}</small>}
+                      {next && !noPoints && <small>Next: {next}</small>}
                     </button>
                     );
                   })}

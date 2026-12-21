@@ -24,16 +24,16 @@ test("talents tab derives the level cap from TALENT_LEVEL_CAP", () => {
 // the button was disabled — the label promised an action it can't do.
 test("talent button label matches disabled state", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
-  assert.ok(src.includes('r >= max ? `${rank}, maxed`'), "maxed talent still announces Learn");
-  assert.ok(src.includes('free <= 0 ? `${verb} ${rank}, no points to spend`'), "talent with no points does not say so");
+  assert.ok(src.includes('maxed ? `${rank}, maxed`'), "maxed talent still announces Learn");
+  assert.ok(src.includes('noPoints ? `${verb} ${rank}, no points to spend`'), "talent with no points does not say so");
 });
 
 // A closed technique, or one blocked by full focus slots, still
 // announced "Put X in focus" while disabled.
 test("technique button label matches disabled state", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
-  assert.ok(src.includes('!open ? `${name}, closed. Needs: ${needs}`'), "closed technique still announces Put in focus");
-  assert.ok(src.includes('focusFull ? `Put ${name} in focus, every slot is full`'), "slot-blocked technique does not say slots are full");
+  assert.ok(src.includes('closed ? `${name}, closed. Needs: ${needs}`'), "closed technique still announces Put in focus");
+  assert.ok(src.includes('blocked ? `Put ${name} in focus, every slot is full`'), "slot-blocked technique does not say slots are full");
 });
 
 // A talent already at rank 1+ still announced "Learn X" — you can't
@@ -57,7 +57,7 @@ test("talent rank phrase and verb are computed once", () => {
   const rank = "`${name}, rank ${r} of ${max}`";
   assert.ok(src.includes(`const rank = ${rank};`), "talent rank phrase not computed once");
   assert.equal(src.split(rank).length - 1, 1, "talent rank phrase still built more than once");
-  const verb = 'r > 0 ? "Raise" : "Learn"';
+  const verb = 'known ? "Raise" : "Learn"';
   assert.ok(src.includes(`const verb = ${verb};`), "talent verb not computed once");
   assert.equal(src.split(verb).length - 1, 1, "talent verb still chosen more than once");
 });
@@ -117,4 +117,21 @@ test("tree headers resolve their fields once", () => {
   for (const field of ["t.id", "t.name", "t.sub", "t.list"]) {
     assert.equal(tal.split(field).length - 1, 0, `${field} still walked in talent headers`);
   }
+});
+
+// Technique rows re-derived !open and !focused && focusFull for
+// disabled, label and hint lines; talent rows re-derived r > 0,
+// r >= max and free <= 0 for class, disabled, label and next line.
+test("technique and talent row gates resolve once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("const closed = !open;"), "technique closed gate not resolved once");
+  assert.ok(src.includes("const blocked = !focused && focusFull;"), "technique blocked gate not resolved once");
+  assert.equal(src.split("!focused && focusFull").length - 1, 1, "technique blocked gate still re-derived");
+  assert.ok(src.includes("disabled={closed || blocked}"), "technique disabled does not read the gates");
+  assert.ok(src.includes("const known = r > 0;"), "talent known gate not resolved once");
+  assert.ok(src.includes("const maxed = r >= max;"), "talent maxed gate not resolved once");
+  assert.ok(src.includes("const noPoints = free <= 0;"), "talent no-points gate not resolved once");
+  assert.equal(src.split("r >= max").length - 1, 1, "talent maxed gate still re-derived");
+  assert.equal(src.split("free <= 0").length - 1, 1, "talent no-points gate still re-derived");
+  assert.ok(src.includes("disabled={noPoints || maxed}"), "talent disabled does not read the gates");
 });

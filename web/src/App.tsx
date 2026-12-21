@@ -1073,6 +1073,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
   const load = hud.load;
   const hasLoad = load !== null;
   const overloaded = hasLoad && load > LOAD_LIMIT;
+  const weightClass = ["vm-weight", overloaded && "over"].filter(Boolean).join(" ");
   const hungerState = hud.hungerState;
   const { hunger, crowns, level, xp, xpLo, xpHi, hp, maxHp, stam, maxStam, defence } = hud;
   const waystoneNote = hud.waystoneNote;
@@ -1250,7 +1251,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
             </div>
             <div className="vm-bag-foot">
               {hasLoad && (
-                <span className={`vm-weight${overloaded ? " over" : ""}`}>
+                <span className={weightClass}>
                   <b>Carry weight</b> {load}/{LOAD_LIMIT}{overloaded ? " · Overloaded" : ""}
                   <i style={{ width: `${Math.min(100, (load / LOAD_LIMIT) * 100)}%` }} />
                 </span>

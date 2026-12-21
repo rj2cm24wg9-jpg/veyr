@@ -414,3 +414,12 @@ test("enchant rows resolve row class once", () => {
   assert.ok(bag.includes("<div key={id} className={rowClass}>"), "enchant row does not read rowClass");
   assert.equal(bag.split('vm-enchant ${ok').length - 1, 0, "ok still branched in enchant class");
 });
+
+// Bag foot built the carry-weight over class inline in JSX while
+// overloaded was resolved once; resolve the weight class once.
+test("bag resolves carry weight class once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes('const weightClass = ["vm-weight", overloaded && "over"].filter(Boolean).join(" ");'), "weight class not resolved once");
+  assert.ok(src.includes("<span className={weightClass}>"), "carry weight does not read weightClass");
+  assert.equal(src.split('overloaded ? " over"').length - 1, 0, "overloaded still branched in weight class");
+});

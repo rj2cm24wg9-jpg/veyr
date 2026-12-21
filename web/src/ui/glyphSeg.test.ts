@@ -249,3 +249,11 @@ test("pick resolves copper head once", () => {
   assert.ok(icons.includes("cookiePick ? \"#b5893a\" : copperPick ?"), "head does not read copperPick");
   assert.ok(!icons.includes('id === "wpn_copper_pick" ?'), "copper head still branched inline");
 });
+
+// Consumable liquid fallback branched draught/tonic by substring inline; resolve both once.
+test("consumable resolves draught and tonic liquid once", () => {
+  assert.ok(icons.includes('const draught = id.includes("draught");'), "draught const missing");
+  assert.ok(icons.includes('const tonic = id.includes("tonic");'), "tonic const missing");
+  assert.ok(icons.includes("liquids[id] ?? (draught ?"), "liquid does not read draught");
+  assert.ok(!icons.includes('(id.includes("draught") ?'), "draught still branched inline");
+});

@@ -683,7 +683,9 @@ function generic(id: string) {
       cons_home_balm: "#e87830",
       cons_rot_tonic: "#7a8a3a",
     };
-    const liquid = liquids[id] ?? (id.includes("draught") ? "#c8384a" : id.includes("tonic") ? "#6a9a4a" : "#c89a5a");
+    const draught = id.includes("draught");
+    const tonic = id.includes("tonic");
+    const liquid = liquids[id] ?? (draught ? "#c8384a" : tonic ? "#6a9a4a" : "#c89a5a");
     const stew = id === "cons_stew";
     const roastFill = stew ? "#a06030" : "#8a3e22";
     const pie = id === "cons_marrow_pie" || id === "cons_home_miner_pie";

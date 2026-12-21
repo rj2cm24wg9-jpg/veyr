@@ -77,3 +77,13 @@ test("station upgrade rows resolve their fields once", () => {
   assert.ok(!src.includes("{station.name}"), "station upgrade row still walks station.name");
   assert.ok(!src.includes("disabled={!station.ok}"), "station upgrade row still walks station.ok");
 });
+
+// Bag compared station against "hand" twice: the opening-tab choice
+// in the useState initializer and the Craft tab's station suffix.
+test("bag resolves the at-station flag once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes('const atStation = station !== "hand";'), "at-station flag not resolved once");
+  assert.equal(src.split('station !== "hand"').length - 1, 1, "station still compared against hand repeatedly");
+  assert.ok(src.includes('return hint ?? (atStation ? "craft" : "bag");'), "opening tab does not read the at-station flag");
+  assert.ok(src.includes("Craft {atStation &&"), "craft tab suffix does not read the at-station flag");
+});

@@ -3432,3 +3432,108 @@ describe("fire, legendary and unique roster", () => {
     }
   });
 });
+
+// ---------------------------------------------------------------------------
+// 54. Station roster and level profile
+// ---------------------------------------------------------------------------
+
+describe("station roster and level profile", () => {
+  const all = [...RECIPES, ...BASE_RECIPES];
+
+  it("seventeen stations: eight town, nine homestead, none shared", () => {
+    const town = new Set(RECIPES.map((r) => r.station));
+    const base = new Set(BASE_RECIPES.map((r) => r.station));
+    assert.equal(town.size, 8);
+    assert.equal(base.size, 9);
+    for (const s of base) {
+      assert.ok(s.startsWith("base_"), `homestead station "${s}" lacks base_ prefix`);
+      assert.ok(!(town as Set<string>).has(s), `station "${s}" serves both worlds`);
+    }
+    for (const s of town) assert.ok(!s.startsWith("base_"), `town station "${s}"`);
+    assert.equal(all.length, 136);
+    assert.equal(RECIPES.length, 80);
+    assert.equal(BASE_RECIPES.length, 56);
+  });
+
+  it("the busiest stations are the anvil, armourer and blacksmith", () => {
+    const counts = new Map<string, number>();
+    for (const r of all) counts.set(r.station, (counts.get(r.station) ?? 0) + 1);
+    assert.equal(counts.get("base_anvil"), 25);
+    assert.equal(counts.get("armourer"), 23);
+    assert.equal(counts.get("blacksmith"), 17);
+    assert.equal(counts.get("bench"), 16);
+    // Every station earns its place except the sawmill's single plank.
+    for (const [s, n] of counts) {
+      assert.ok(n >= (s === "base_sawmill" ? 1 : 2), `station "${s}" has only ${n} recipes`);
+    }
+  });
+
+  it("four stations have no ungated recipe; the enchanter gates hardest", () => {
+    const gated = [...new Set(all.map((r) => r.station))]
+      .filter((s) => all.filter((r) => r.station === s).every((r) => (r.level ?? 1) > 1))
+      .sort();
+    assert.deepEqual(gated, ["armourer", "base_jeweller", "enchanter", "forge"]);
+    const maxLevel = (s: string) =>
+      Math.max(...all.filter((r) => r.station === s).map((r) => r.level ?? 1));
+    assert.equal(maxLevel("enchanter"), 15);
+    for (const s of new Set(all.map((r) => r.station))) {
+      if (s !== "enchanter") assert.ok(maxLevel(s) <= 14, `"${s}" gates past the enchanter`);
+    }
+    // Armour is a mid-game craft in town: nothing before level 5.
+    const armourerMin = Math.min(
+      ...all.filter((r) => r.station === "armourer").map((r) => r.level ?? 1),
+    );
+    assert.equal(armourerMin, 5);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 55. Moveset roster and lore names in descriptions
+// ---------------------------------------------------------------------------
+
+describe("moveset roster", () => {
+  it("fourteen movesets; singletons are fists and the four unique weapons", () => {
+    const byMoveset = new Map<string, string[]>();
+    for (const d of Object.values(PLAY_ITEMS)) {
+      if (d.moveset) byMoveset.set(d.moveset, [...(byMoveset.get(d.moveset) ?? []), d.id]);
+    }
+    assert.equal(byMoveset.size, 14);
+    const singletons = [...byMoveset.entries()]
+      .filter(([, ids]) => ids.length === 1)
+      .map(([m]) => m)
+      .sort();
+    assert.deepEqual(singletons, ["cookie_blade", "cookie_pick", "finlay", "fists", "smacko"]);
+    assert.equal(byMoveset.get("spear")!.length, 10);
+    assert.equal(byMoveset.get("sword")!.length, 10);
+    assert.equal(byMoveset.get("pick")!.length, 8);
+  });
+
+  it("every weapon has a moveset; only shields join them", () => {
+    for (const d of Object.values(PLAY_ITEMS)) {
+      if (d.kind === "weapon") assert.ok(d.moveset, `"${d.id}" weapon without moveset`);
+      else if (d.moveset) {
+        assert.equal(d.family, "shield", `"${d.id}" (${d.kind}) has moveset "${d.moveset}"`);
+        assert.equal(d.moveset, "shield");
+      }
+    }
+    const shields = Object.values(PLAY_ITEMS).filter((d) => d.moveset === "shield");
+    assert.equal(shields.length, 9);
+  });
+
+  it("lore names appear only on their named items", () => {
+    // Proper nouns are flavour pinned to specific items; a new
+    // mention should be a deliberate lore decision, not drift.
+    const mentions = (name: string) =>
+      Object.values(PLAY_ITEMS)
+        .filter((d) => (DESCRIPTIONS[d.id] ?? "").includes(name))
+        .map((d) => d.id)
+        .sort();
+    assert.deepEqual(mentions("Elspeth"), ["key_red_collar"]);
+    assert.deepEqual(mentions("Corrin"), ["mat_bone"]);
+    assert.deepEqual(mentions("Harrenvale"), ["coin_crown"]);
+    assert.deepEqual(mentions("Hearthfen"), ["mat_oak"]);
+    assert.deepEqual(mentions("Mara"), ["wpn_copper_sword"]);
+    assert.deepEqual(mentions("Bram"), ["wpn_bram_maul", "wpn_heartwood_axe"]);
+    assert.deepEqual(mentions("Finlay"), ["wpn_blackiron_sword"]);
+  });
+});

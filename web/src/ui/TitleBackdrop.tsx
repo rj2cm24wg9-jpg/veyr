@@ -40,9 +40,11 @@ export function TitleBackdrop() {
     let targetX = 0, targetY = 0, x = 0, y = 0;
 
     function resize() {
-      const ratio = Math.min(1, 1280 / surface.clientWidth, 720 / surface.clientHeight);
-      width = surface.width = Math.max(1, Math.round(surface.clientWidth * ratio));
-      height = surface.height = Math.max(1, Math.round(surface.clientHeight * ratio));
+      const clientWidth = surface.clientWidth;
+      const clientHeight = surface.clientHeight;
+      const ratio = Math.min(1, 1280 / clientWidth, 720 / clientHeight);
+      width = surface.width = Math.max(1, Math.round(clientWidth * ratio));
+      height = surface.height = Math.max(1, Math.round(clientHeight * ratio));
     }
 
     function draw(now: number) {

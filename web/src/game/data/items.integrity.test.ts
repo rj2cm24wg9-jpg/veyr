@@ -7087,3 +7087,87 @@ describe("armour slot-by-rarity matrix", () => {
     assert.equal(rows.trinket.common, undefined);
   });
 });
+
+// ---------------------------------------------------------------------------
+// 139. Weapon tier-by-rarity matrix
+// ---------------------------------------------------------------------------
+
+describe("weapon tier-by-rarity matrix", () => {
+  it("uniques start at tier 4; tier 7 is epic and unique only", () => {
+    // §136-§137 matrix materials and consumables this way.
+    // Weapons: common-only through tier 2, first uncommon at
+    // tier 3, and tier 4 is where the boss uniques land (four
+    // of the nine). No legendary weapons exist at any tier;
+    // tier 7 splits 4 epic / 3 unique with nothing tradeable
+    // below epic.
+    const weapons = Object.values(PLAY_ITEMS).filter(
+      (d) => d.kind === "weapon",
+    );
+    const matrix: Record<number, Record<string, number>> = {};
+    for (const d of weapons) {
+      const row = (matrix[d.tier] ??= {});
+      row[d.rarity] = (row[d.rarity] ?? 0) + 1;
+    }
+    assert.deepEqual(matrix, {
+      0: { common: 1 },
+      1: { common: 1 },
+      2: { common: 4 },
+      3: { common: 6, uncommon: 1 },
+      4: { common: 7, rare: 1, unique: 4, uncommon: 1 },
+      5: { uncommon: 10, rare: 2, unique: 1 },
+      6: { rare: 6, epic: 2, unique: 1 },
+      7: { epic: 4, unique: 3 },
+    });
+    assert.equal(weapons.length, 55);
+    const rows = matrix as Record<number, Record<string, number>>;
+    for (let t = 0; t <= 7; t++) assert.equal(rows[t].legendary, undefined);
+    assert.deepEqual(
+      weapons
+        .filter((d) => d.tier === 4 && d.rarity === "unique")
+        .map((d) => d.id)
+        .sort(),
+      ["wpn_bram_maul", "wpn_cookie_blade", "wpn_cookie_pick", "wpn_stevie_flipper"],
+    );
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 140. Armour tier-by-rarity matrix
+// ---------------------------------------------------------------------------
+
+describe("armour tier-by-rarity matrix", () => {
+  it("common through tier 4, epic-only at tier 7", () => {
+    // The armour ladder is cleaner than the weapon one (§139):
+    // common-only tiers 0-2 and again at 4 (the single tier-3
+    // uncommon is the homestead amethyst ring), tier 5 jumps straight to
+    // uncommon/rare with no commons, tier 6 holds all five
+    // legendaries, and tier 7 is the six epic gi pieces alone.
+    const armour = Object.values(PLAY_ITEMS).filter(
+      (d) => d.kind === "armour",
+    );
+    const matrix: Record<number, Record<string, number>> = {};
+    for (const d of armour) {
+      const row = (matrix[d.tier] ??= {});
+      row[d.rarity] = (row[d.rarity] ?? 0) + 1;
+    }
+    assert.deepEqual(matrix, {
+      0: { common: 2 },
+      1: { common: 5 },
+      2: { common: 3 },
+      3: { common: 7, uncommon: 1 },
+      4: { common: 8 },
+      5: { uncommon: 13, rare: 6 },
+      6: { legendary: 5, rare: 5, epic: 2 },
+      7: { epic: 6 },
+    });
+    assert.equal(armour.length, 63);
+    const rows = matrix as Record<number, Record<string, number>>;
+    for (let t = 5; t <= 7; t++) assert.equal(rows[t].common, undefined);
+    assert.deepEqual(
+      armour
+        .filter((d) => d.tier === 3 && d.rarity === "uncommon")
+        .map((d) => d.id),
+      ["trk_home_amethyst_ring"],
+    );
+  });
+});

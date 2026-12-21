@@ -25,7 +25,7 @@ test("backpack and shop panels are named dialogs", () => {
   assert.ok(src.includes('const onCraft = tab === "craft";'), "craft tab selection is not resolved once");
   assert.ok(src.includes('const onGear = tab === "gear";'), "gear tab selection is not resolved once");
   assert.ok(
-    src.includes('className="vm-panel bag vm-game-menu" role="dialog" aria-modal="true" aria-label={onCraft ? "Crafting" : onGear ? "Equipment" : "Backpack"}'),
+    src.includes('const panelLabel = onCraft ? "Crafting" : onGear ? "Equipment" : "Backpack";') && src.includes('className="vm-panel bag vm-game-menu" role="dialog" aria-modal="true" aria-label={panelLabel}'),
     "backpack panel is not a named dialog",
   );
   assert.ok(
@@ -154,4 +154,13 @@ test("focus traps resolve shift and target once", () => {
   assert.equal(chest.split("event.shiftKey").length - 1, 0, "event.shiftKey still walked in chest trap");
   assert.equal(chest.split("event.target").length - 1, 0, "event.target still walked in chest trap");
   assert.equal(chest.split("event.currentTarget").length - 1, 0, "event.currentTarget still walked in chest trap");
+});
+
+// Bag panel built its dialog title inline in JSX beside the resolved
+// onCraft/onGear tab gates; resolve once.
+test("bag panel resolves dialog title once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes('const panelLabel = onCraft ? "Crafting" : onGear ? "Equipment" : "Backpack";'), "panel label not resolved once");
+  assert.ok(src.includes('className="vm-panel bag vm-game-menu" role="dialog" aria-modal="true" aria-label={panelLabel}'), "bag panel does not read panelLabel");
+  assert.ok(!src.includes("aria-label={onCraft ?"), "panel title still inline");
 });

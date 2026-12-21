@@ -1115,6 +1115,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
   const bagClass = onBag ? "on" : "";
   const craftClass = onCraft ? "on" : "";
   const gearClass = onGear ? "on" : "";
+  const panelLabel = onCraft ? "Crafting" : onGear ? "Equipment" : "Backpack";
   /** Skills, Journal and Map are their own screens: the tab closes the bag and opens them. */
   const leaveTo = (to: "skills" | "journal" | "map") => {
     api.press("close");
@@ -1140,7 +1141,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
   );
   return (
     <div className="vm-panel-screen">
-      <div className="vm-panel bag vm-game-menu" role="dialog" aria-modal="true" aria-label={onCraft ? "Crafting" : onGear ? "Equipment" : "Backpack"}>
+      <div className="vm-panel bag vm-game-menu" role="dialog" aria-modal="true" aria-label={panelLabel}>
         <div className="vm-panel-head">
           <div className="vm-tabs vm-pack-tabs" role="group" aria-label="Backpack sections">
             <button className={bagClass} aria-pressed={onBag} onClick={() => setTab("bag")}>

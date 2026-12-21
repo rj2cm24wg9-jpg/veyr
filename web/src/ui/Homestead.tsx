@@ -56,7 +56,8 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
           {next && <span>Next: {nextName} · {nextNeeds.map(({ label, have, need }) => {
             const met = have >= need;
             const shown = Math.min(have, need);
-            return <em key={label} className={met ? "is-met" : ""}>{label} {shown}/{need}</em>;
+            const needClass = met ? "is-met" : "";
+            return <em key={label} className={needClass}>{label} {shown}/{need}</em>;
           })}</span>}
         </div>
         {undiscovered && <small className="vm-build-help">{undiscovered}</small>}

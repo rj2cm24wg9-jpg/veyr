@@ -130,3 +130,12 @@ test("homestead resolves status class once", () => {
   assert.ok(src.includes('<p aria-live="polite" className={statusClass}>'), "status does not read statusClass");
   assert.equal(src.split('valid ? "is-valid"').length - 1, 0, "valid still branched in status class");
 });
+
+// Settlement need rows built the met class inline in JSX while met
+// was resolved once; resolve the need class once per row.
+test("settlement need rows resolve need class once", () => {
+  const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes('const needClass = met ? "is-met" : "";'), "need class not resolved once");
+  assert.ok(src.includes("<em key={label} className={needClass}>"), "need row does not read needClass");
+  assert.equal(src.split('met ? "is-met"').length - 1, 1, "met still branched outside needClass");
+});

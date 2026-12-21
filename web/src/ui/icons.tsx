@@ -459,14 +459,16 @@ function generic(id: string) {
   const glass = id === "mat_glass";
   const plank = id === "mat_plank";
   if (kind === "mat" && (isGem || ORE_IDS.has(id) || isBar || brick || glass || plank)) {
-    if (isGem)
+    if (isGem) {
+      const gemStroke = shade(gem ?? "#888888", 0.6);
       return (
         <g {...S}>
           <path d="M14 18 L20 10 H28 L34 18 L24 40 Z" fill={gem} />
-          <path d="M14 18 H34 M20 10 L24 18 L28 10 M24 18 V40" stroke={shade(gem ?? "#888888", 0.6)} />
+          <path d="M14 18 H34 M20 10 L24 18 L28 10 M24 18 V40" stroke={gemStroke} />
           <path d="M18 16 L21 12" stroke="#ffffff" strokeOpacity={0.8} />
         </g>
       );
+    }
     if (isBar)
       return (
         <g {...S}>

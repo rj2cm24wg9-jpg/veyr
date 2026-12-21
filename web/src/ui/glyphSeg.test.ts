@@ -125,3 +125,11 @@ test("trinket gem resolves paths and fill once", () => {
   assert.ok(icons.includes("d={shinePath}"), "trinket shine does not read shinePath");
   assert.ok(!icons.includes('d={ring ?'), "trinket paths still inline in JSX");
 });
+
+// The cut gem built its shade fallback inline in JSX beside
+// resolved gem; resolve gemStroke once.
+test("cut gem resolves shade stroke once", () => {
+  assert.ok(icons.includes('const gemStroke = shade(gem ?? "#888888", 0.6);'), "gemStroke const missing");
+  assert.ok(icons.includes("stroke={gemStroke}"), "cut gem does not read gemStroke");
+  assert.ok(!icons.includes('stroke={shade(gem ??'), "cut gem shade still inline in JSX");
+});

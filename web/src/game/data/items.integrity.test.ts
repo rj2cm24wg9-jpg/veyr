@@ -3361,3 +3361,74 @@ describe("gems and herbs", () => {
     assert.ok(users("herb_marigold").length >= 10, "marigold should be the common herb");
   });
 });
+
+// ---------------------------------------------------------------------------
+// 53. Fire weapons, legendary set, unique roster
+// ---------------------------------------------------------------------------
+
+describe("fire, legendary and unique roster", () => {
+  const all = [...RECIPES, ...BASE_RECIPES];
+
+  it("exactly three weapons burn, and each is forged with ember shards", () => {
+    // Fire is rare: the ember sword and bow (town upgrades) and
+    // the homestead ruby blade. Each carries a burn passive and
+    // its recipe consumes mat_ember_shard — the shard's only
+    // other use is staves, whose heat is a passive, not element.
+    const fire = Object.values(PLAY_ITEMS).filter((d) => d.element === "fire");
+    assert.deepEqual(
+      fire.map((d) => d.id).sort(),
+      ["wpn_ember_bow", "wpn_ember_sword", "wpn_home_ruby_blade"],
+    );
+    for (const d of fire) {
+      assert.equal(d.kind, "weapon");
+      assert.ok(d.tier >= 5 && d.tier <= 6, `"${d.id}" burns at tier ${d.tier}`);
+      assert.ok((d.passive ?? "").includes("burns"), `"${d.id}" passive should say it burns`);
+      const r = all.find((x) => x.out === d.id)!;
+      assert.ok(
+        r.inputs.some((i) => i.id === "mat_ember_shard"),
+        `"${r.id}" forges a fire weapon without ember shards`,
+      );
+    }
+    const shardUsers = all
+      .filter((r) => r.inputs.some((i) => i.id === "mat_ember_shard"))
+      .map((r) => PLAY_ITEMS[r.out]);
+    for (const out of shardUsers) {
+      assert.ok(
+        out.element === "fire" || out.family === "staff",
+        `ember shards spent on "${out.id}" (${out.family}, ${out.element})`,
+      );
+    }
+  });
+
+  it("legendary rarity is exactly the five-piece knight set", () => {
+    const legendary = Object.values(PLAY_ITEMS).filter((d) => d.rarity === "legendary");
+    assert.deepEqual(
+      legendary.map((d) => d.id).sort(),
+      ["arm_bk_chest", "arm_bk_feet", "arm_bk_hands", "arm_bk_head", "arm_bk_legs"],
+    );
+    for (const d of legendary) {
+      assert.equal(d.kind, "armour");
+      assert.equal(d.tier, 6);
+      assert.ok(d.soulbound, `"${d.id}" legendary but tradeable`);
+    }
+  });
+
+  it("unique rarity is fifteen named pieces: nine weapons, three keys, three boss mats", () => {
+    // Boss trophies and one-of-a-kind weapons/keys. The weapons
+    // and keys are soulbound; the three boss materials are the
+    // only tradeable uniques (they feed later crafting).
+    const unique = Object.values(PLAY_ITEMS).filter((d) => d.rarity === "unique");
+    assert.equal(unique.length, 15);
+    const byKind = (kind: string) =>
+      unique.filter((d) => d.kind === kind).map((d) => d.id).sort();
+    assert.deepEqual(byKind("mat"), ["mat_boe_fang", "mat_bram_heartwood", "mat_king_marrow"]);
+    assert.deepEqual(byKind("key"), ["key_cookie_core", "key_crown_shard", "key_red_collar"]);
+    assert.equal(byKind("weapon").length, 9);
+    assert.deepEqual(byKind("armour"), []);
+    assert.deepEqual(byKind("consumable"), []);
+    for (const d of unique) {
+      assert.ok(d.tier >= 4, `"${d.id}" unique below tier 4`);
+      assert.equal(d.soulbound, d.kind !== "mat", `"${d.id}" soulbound=${d.soulbound}`);
+    }
+  });
+});

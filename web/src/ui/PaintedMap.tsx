@@ -111,6 +111,11 @@ export function PaintedMap({ chart }: { chart: Chart }) {
   const exploredNote = `${explored}% explored`;
   const allyNotes = alliesElsewhere.map(({ name: allyName, land }) => ({ allyName, note: `in ${land}` }));
   const goalElseNote = goalElsewhere ? `in ${goalElsewhere}` : undefined;
+  const pinRows = pins.map(({ id, k, label, x, y }) => ({
+    id, k, className: pinClass(k), style: pinStyle(x, y),
+    ariaLabel: pinLabel(k, label), pressed: selection === id,
+    yaw: k === "me" ? me.yaw : undefined,
+  }));
   const leaderRows = leaders.map(({ id, ax, ay, x, y }) => ({ id, x1: ax, y1: ay, x2: x, y2: y }));
   const landRows = lands.map(({ id, here, visited, name: landName }) => ({
     id,
@@ -129,15 +134,15 @@ export function PaintedMap({ chart }: { chart: Chart }) {
         <svg className="vm-chart-leaders" aria-hidden="true">
           {leaderRows.map(({ id, x1, y1, x2, y2 }) => <line key={id} x1={x1} y1={y1} x2={x2} y2={y2} />)}
         </svg>
-        {pins.map(({ id, k, label, x, y }) => (
-          <button key={id} type="button" className={pinClass(k)}
-            style={pinStyle(x, y)} aria-label={pinLabel(k, label)}
-            aria-pressed={selection === id}
+        {pinRows.map(({ id, k, className, style, ariaLabel, pressed, yaw }) => (
+          <button key={id} type="button" className={className}
+            style={style} aria-label={ariaLabel}
+            aria-pressed={pressed}
             onPointerEnter={(event) => { if (event.pointerType === "mouse") setHover(id); }}
             onPointerLeave={() => setHover(undefined)}
             onFocus={() => setFocus(id)} onBlur={() => setFocus(undefined)}
             onClick={() => setSelection((old) => old === id ? undefined : id)}>
-            <i><Seal kind={k} yaw={k === "me" ? me.yaw : undefined} /></i>
+            <i><Seal kind={k} yaw={yaw} /></i>
           </button>
         ))}
       </div>

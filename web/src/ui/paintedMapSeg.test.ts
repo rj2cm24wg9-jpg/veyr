@@ -60,7 +60,7 @@ test("inspected pin and leader lines are gathered in one pass over the pins", ()
 test("pin rows resolve their fields once", () => {
   // Each pin button walked pin.id five times (key, pressed, hover,
   // focus, click) plus pin.k/pin.label/pin.x/pin.y inline.
-  assert.ok(src.includes("pins.map(({ id, k, label, x, y }) => ("), "pin fields not destructured once");
+  assert.ok(src.includes("const pinRows = pins.map(({ id, k, label, x, y }) => ({"), "pin fields not destructured once");
   assert.equal(src.split("pin.").length - 1, 5, "pin still walked outside the gather pass");
 });
 
@@ -128,7 +128,7 @@ test("map pin label format is owned once", () => {
   // from their own copy of the format; one pinLabel feeds both.
   assert.ok(src.includes("const pinLabel = (k: Kind, label: string) => `${labels[k]}: ${label}`;"), "pin label format not owned once");
   assert.ok(src.includes("notes.push(pinLabel(k, label));"), "canvas notes do not read pinLabel");
-  assert.ok(src.includes("aria-label={pinLabel(k, label)}"), "pin does not read pinLabel");
+  assert.ok(src.includes("ariaLabel: pinLabel(k, label)"), "pin does not read pinLabel");
   assert.equal(src.split("${labels[k]}: ${label}").length - 1, 1, "pin label format still duplicated");
 });
 
@@ -152,7 +152,7 @@ test("map pin class format is owned once", () => {
   // Pin buttons built their class inline in JSX beside resolved k;
   // one pinClass owns the format.
   assert.ok(src.includes("const pinClass = (k: Kind) => `vm-chart-pin ${k}`;"), "pin class format not owned once");
-  assert.ok(src.includes("className={pinClass(k)}"), "pin does not read pinClass");
+  assert.ok(src.includes("className: pinClass(k)"), "pin does not read pinClass");
   assert.equal(src.split("className={`vm-chart-pin").length - 1, 0, "pin class still built in JSX");
 });
 
@@ -168,7 +168,7 @@ test("map pin position style format is owned once", () => {
   // Pin buttons built their position style inline in JSX beside
   // resolved x/y; one pinStyle owns the format.
   assert.ok(src.includes("const pinStyle = (x: number, y: number) => ({ left: x, top: y });"), "pin style format not owned once");
-  assert.ok(src.includes("style={pinStyle(x, y)}"), "pin does not read pinStyle");
+  assert.ok(src.includes("style: pinStyle(x, y)"), "pin does not read pinStyle");
   assert.equal(src.split("style={{ left: x, top: y }}").length - 1, 0, "pin style still built in JSX");
 });
 
@@ -210,4 +210,13 @@ test("chart resolves leader lines once", () => {
   assert.ok(src.includes("const leaderRows = leaders.map(({ id, ax, ay, x, y }) => ({ id, x1: ax, y1: ay, x2: x, y2: y }));"), "leader lines not resolved once");
   assert.ok(src.includes("{leaderRows.map(({ id, x1, y1, x2, y2 }) => <line key={id} x1={x1} y1={y1} x2={x2} y2={y2} />)}"), "leader line does not read leaderRows");
   assert.equal(src.split("x1={ax}").length - 1, 0, "leader attrs still built in JSX");
+});
+
+test("chart resolves pin rows once", () => {
+  // Pin buttons built pressed/yaw/class/style/label inline in JSX
+  // beside resolved pins; resolve pinRows once.
+  assert.ok(src.includes("const pinRows = pins.map(({ id, k, label, x, y }) => ({"), "pin rows not resolved once");
+  assert.ok(src.includes("{pinRows.map(({ id, k, className, style, ariaLabel, pressed, yaw }) => ("), "pin row does not read pinRows");
+  assert.equal(src.split("aria-pressed={selection === id}").length - 1, 0, "pin pressed still built in JSX");
+  assert.equal(src.split('yaw={k === "me" ? me.yaw : undefined}').length - 1, 0, "pin yaw still built in JSX");
 });

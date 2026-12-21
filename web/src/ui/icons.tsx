@@ -571,10 +571,12 @@ function generic(id: string) {
         );
       default: {
         const big = family === "greatsword";
+        const bladePath = big ? "M10 38 L36 8 L40 8 L40 12 L14 42 Z" : "M12 36 L34 12 L38 12 L38 16 L16 38 Z";
+        const guardPath = big ? "M8 32 L18 42 M6 44 L10 40" : "M10 30 L18 38 M8 40 L12 36";
         return (
           <g {...S}>
-            <path d={big ? "M10 38 L36 8 L40 8 L40 12 L14 42 Z" : "M12 36 L34 12 L38 12 L38 16 L16 38 Z"} fill={metal} />
-            <path d={big ? "M8 32 L18 42 M6 44 L10 40" : "M10 30 L18 38 M8 40 L12 36"} stroke={trim} strokeWidth={3} />
+            <path d={bladePath} fill={metal} />
+            <path d={guardPath} stroke={trim} strokeWidth={3} />
             {ember && <path d="M18 32 L34 14" stroke="#ff8a30" strokeWidth={2} />}
           </g>
         );

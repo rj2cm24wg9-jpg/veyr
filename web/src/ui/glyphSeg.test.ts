@@ -133,3 +133,13 @@ test("cut gem resolves shade stroke once", () => {
   assert.ok(icons.includes("stroke={gemStroke}"), "cut gem does not read gemStroke");
   assert.ok(!icons.includes('stroke={shade(gem ??'), "cut gem shade still inline in JSX");
 });
+
+// The sword/greatsword branched blade and guard paths inline in
+// JSX beside resolved big; resolve bladePath/guardPath once.
+test("sword resolves blade and guard paths once", () => {
+  assert.ok(icons.includes('const bladePath = big ? "M10 38 L36 8 L40 8 L40 12 L14 42 Z" : "M12 36 L34 12 L38 12 L38 16 L16 38 Z";'), "bladePath const missing");
+  assert.ok(icons.includes('const guardPath = big ? "M8 32 L18 42 M6 44 L10 40" : "M10 30 L18 38 M8 40 L12 36";'), "guardPath const missing");
+  assert.ok(icons.includes("d={bladePath}"), "blade does not read bladePath");
+  assert.ok(icons.includes("d={guardPath}"), "guard does not read guardPath");
+  assert.ok(!icons.includes("d={big ?"), "sword paths still inline in JSX");
+});

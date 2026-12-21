@@ -1944,3 +1944,63 @@ Flags: proposal only — no shipped steed, speed,
 stamina, mark, seed, DB or migration change. Next:
 29. gather/craft time vs XP-per-hour rates; 30.
 inventory/pack load limit vs loot rates.
+
+## Slice 29 — Gather / craft time vs XP-per-hour
+
+Method: read-only join of NODE_DEFS, ORES/SEAMS,
+chopSeconds/tryCraft, the gather block in Game.ts,
+RECIPES, marks and progression. No number changed.
+
+- Gathering and crafting both pay 0 level XP.
+  finishGather adds 1 unit and the Trail-Counted
+  counter; tryCraft consumes inputs, adds 1 output
+  instantly, no XP, no timer. Only Marks progress:
+  Trail-Counted 40/150/400 gathers (+15/30/45%
+  hand-gather speed), Maker's Hands 8/30/80 crafts
+  (food/draughts heal +10/20/30%).
+- XP/hr is therefore degenerate: gather 0, craft 0,
+  vs respawn-capped mob upper bounds (slice 16)
+  ghost 13,824 XP/hr, necromancer 14,400 XP/hr
+  before kill time/travel. Gather/craft-only play
+  never levels; recipe gates (80 recipes, to level
+  15) force combat/quest XP first.
+- Hand gather 0.62s/unit (0.53/0.43/0.34s at Trail
+  ranks 1-3); chop 1.2s, 0.9s tier-4+ axe, 0.68s
+  tier 7+ — chopSeconds scans the whole bag, not
+  the equipped axe. Seam swing 0.7s; equal tier =
+  full hits (stone 3, graveiron 7), one over halves
+  (damage cap 2); yield once per 150s.
+- Regrow, not action time, bottlenecks: node 3 units
+  (iron 4), regrows whole in 75s, camped node = 144
+  units/hr theoretical; the 40-unit pack fills in
+  ~17 min camping pre-travel. 86 nodes, 72 seams:
+  wide, shallow.
+- Craft cost is inputs: 80 recipes, median 5 units,
+  mean 4.6, range 1-11, only 2 by hand. Maker rank
+  3 via bandages = 160 fibre (~54 node-visits), no
+  XP. Trail rank 3 = 400 gathers, >=134 node-visits,
+  248s pure action: the Mark measures travel.
+
+Proposals (owner's call; no shipped retune without
+approval):
+- Zero XP is defensible but unstated, and with
+  one-time XP funding only level 20 of 100 (slice
+  14) gather/craft has no route into levels 21-100.
+  State the rule in codex/help, or add small rates.
+- Regrow timers price added XP safely: 2 XP/unit
+  camped = 288 XP/hr, ~2% of the ghost bound, <1/3
+  of a level-10 step/hr; the pack caps a trip at
+  40 units = 80 XP. Craft XP must scale with input
+  units, never flat per click (instant craft +
+  bandage-spam otherwise).
+- If wanted: gather 1 XP tier 0/2, 2 XP tier 3-4,
+  3 XP tier 6-7 (seam once per seam); craft XP =
+  input units consumed. Server/seed change, owner
+  approval + migration route required — not done.
+- Drafting rule: quote regrow, units/cycle and
+  median inputs with any new node/recipe.
+
+Flags: proposal only — no shipped gather, craft,
+XP, seed, DB or migration change. Next:
+30. pack load limit vs loot rates; 31. respawn
+timers vs party size.

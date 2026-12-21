@@ -1599,10 +1599,11 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
                     const blocked = !focused && focusFull;
                     const focusLabel = focused ? `Take ${name} out of focus` : `Put ${name} in focus`;
                     const state = focused ? "In focus" : open ? "Open" : "Closed";
+                    const rowClass = ["vm-talent", "vm-technique", focused && "has", closed && "locked"].filter(Boolean).join(" ");
                     return (
                     <button
                       key={id}
-                      className={`vm-talent vm-technique ${focused ? "has" : ""} ${closed ? "locked" : ""}`}
+                      className={rowClass}
                       disabled={closed || blocked}
                       aria-pressed={focused}
                       aria-label={closed ? `${name}, closed. Needs: ${needs}` : blocked ? `Put ${name} in focus, every slot is full` : focusLabel}

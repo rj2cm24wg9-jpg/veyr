@@ -154,3 +154,13 @@ test("technique rows resolve state label once", () => {
   assert.ok(src.includes("<em>{state}</em>"), "technique state text does not read state");
   assert.equal(src.split('"In focus"').length - 1, 1, "state text built more than once");
 });
+
+// Technique rows built their has/locked class inline in JSX while
+// the state text was resolved once; resolve the row class once.
+test("technique rows resolve row class once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes('const rowClass = ["vm-talent", "vm-technique", focused && "has", closed && "locked"].filter(Boolean).join(" ");'), "technique row class not resolved once");
+  assert.ok(src.includes("className={rowClass}"), "technique class does not read rowClass");
+  assert.equal(src.split('focused ? "has"').length - 1, 0, "focused still branched in technique class");
+  assert.equal(src.split('closed ? "locked"').length - 1, 0, "closed still branched in technique class");
+});

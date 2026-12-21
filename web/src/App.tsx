@@ -470,6 +470,7 @@ function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "No class
   const cleanClass = cleanShaven ? "on" : "";
   const beardedClass = bearded ? "on" : "";
   const shownError = error || localErr;
+  const confirmLabel = `${confirm}${busy ? ", working" : !hasName ? ", give your character a name first" : ""}`;
   const set = (p: Partial<Look>) => {
     const next = { ...look, ...p };
     setLook(next);
@@ -566,7 +567,7 @@ function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "No class
           <button
             className="vm-mbtn primary"
             disabled={busy || !hasName}
-            aria-label={`${confirm}${busy ? ", working" : !hasName ? ", give your character a name first" : ""}`}
+            aria-label={confirmLabel}
             onClick={async () => {
               if (!hasName) {
                 setLocalErr("Give your character a name.");

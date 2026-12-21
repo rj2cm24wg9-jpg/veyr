@@ -64,7 +64,8 @@ test("creator confirm says why it is disabled", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   // Confirm disables on an empty name, but the click handler that set
   // "Give your character a name" can never fire while disabled.
-  assert.ok(src.includes('${busy ? ", working" : !hasName ? ", give your character a name first" : ""}'), "confirm label hides why it is disabled");
+  assert.ok(src.includes('const confirmLabel = `${confirm}${busy ? ", working" : !hasName ? ", give your character a name first" : ""}`;'), "confirm label hides why it is disabled");
+  assert.ok(src.includes("aria-label={confirmLabel}"), "confirm button does not read confirmLabel");
 });
 
 test("creator error is announced as an alert", () => {
@@ -174,4 +175,13 @@ test("creator resolves swatch labels once", () => {
   assert.ok(creator.includes('const swatchLabel = "coat " + (i + 1);'), "coat swatch label not resolved once");
   assert.equal(creator.split("aria-label={swatchLabel}").length - 1, 3, "swatch buttons do not read swatchLabel");
   assert.equal(creator.split('aria-label={"').length - 1, 0, "swatch label still built in JSX");
+});
+
+// Creator confirm button built its disabled-reason label inline in
+// JSX beside resolved busy/hasName; resolve confirmLabel once.
+test("creator resolves confirm label once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const creator = src.slice(src.indexOf("function Creator("), src.indexOf("function Compass"));
+  assert.ok(creator.includes('const confirmLabel = `${confirm}${busy ? ", working" : !hasName ? ", give your character a name first" : ""}`;'), "confirm label not resolved once");
+  assert.ok(creator.includes("aria-label={confirmLabel}"), "confirm button does not read confirmLabel");
 });

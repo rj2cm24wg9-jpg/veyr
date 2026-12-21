@@ -5680,3 +5680,103 @@ describe("material value census by rarity", () => {
     assert.ok(uniqueTotal > restTotal - 20, "unique mats nearly outweigh all other mats");
   });
 });
+
+// ---------------------------------------------------------------------------
+// 105. Weapon and armour value census by rarity
+// ---------------------------------------------------------------------------
+
+describe("weapon and armour value census by rarity", () => {
+  it("epic gear holds nearly half the gear value; soulbound rarities zero", () => {
+    // §89 censuses value by rarity overall, §104 materials alone.
+    // Gear: six epic weapons total 6,120 of 12,826 weapon value,
+    // eight epic armour pieces 4,640 of 10,359 — and the two
+    // soulbound rarities price at exactly zero (nine unique
+    // weapons, five legendary armour pieces, §53). Epic floors
+    // (520 weapon, 300 armour) clear every common ceiling.
+    const items = Object.values(PLAY_ITEMS);
+    const census = (kind: string) => {
+      const c: Record<string, [number, number, number, number]> = {};
+      for (const d of items.filter((i) => i.kind === kind)) {
+        const e = (c[d.rarity] ??= [0, Infinity, -Infinity, 0]);
+        e[0] += 1;
+        e[1] = Math.min(e[1], d.value);
+        e[2] = Math.max(e[2], d.value);
+        e[3] += d.value;
+      }
+      return c;
+    };
+    assert.deepEqual(census("weapon"), {
+      common: [19, 0, 120, 948],
+      uncommon: [12, 38, 320, 2118],
+      rare: [9, 0, 720, 3640],
+      epic: [6, 520, 1600, 6120],
+      unique: [9, 0, 0, 0],
+    });
+    assert.deepEqual(census("armour"), {
+      common: [25, 2, 143, 870],
+      uncommon: [14, 29, 333, 2189],
+      rare: [11, 132, 476, 2660],
+      legendary: [5, 0, 0, 0],
+      epic: [8, 300, 1000, 4640],
+    });
+    assert.ok(census("weapon").epic[1] > census("weapon").common[2]);
+    assert.ok(census("armour").epic[1] > census("armour").common[2]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 106. Description words and consumable heal by rarity
+// ---------------------------------------------------------------------------
+
+describe("description words and consumable heal by rarity", () => {
+  it("unique items get the longest prose; heal climbs with rarity", () => {
+    // §87 censuses description words overall, §92 passive words by
+    // rarity. Whole descriptions: unique items average longest
+    // (204 words over 15), legendary shortest — the five black
+    // knight pieces at exactly four templated words each (§59).
+    // Consumable heal floors climb every rarity step, common 18
+    // to the lone epic at 160, and rare's three average highest
+    // of the multi-item rarities.
+    const items = Object.values(PLAY_ITEMS);
+    const wc = (id: string) => DESCRIPTIONS[id].trim().split(/\s+/).length;
+    const words: Record<string, [number, number, number, number]> = {};
+    for (const d of items) {
+      const e = (words[d.rarity] ??= [0, Infinity, -Infinity, 0]);
+      e[0] += 1;
+      e[1] = Math.min(e[1], wc(d.id));
+      e[2] = Math.max(e[2], wc(d.id));
+      e[3] += wc(d.id);
+    }
+    assert.deepEqual(words, {
+      common: [74, 2, 19, 594],
+      uncommon: [46, 3, 16, 394],
+      unique: [15, 7, 19, 204],
+      rare: [29, 3, 19, 278],
+      epic: [15, 4, 18, 148],
+      legendary: [5, 4, 4, 20],
+    });
+    const avgWords = (r: string) => words[r][3] / words[r][0];
+    assert.ok(avgWords("unique") > avgWords("epic"));
+    assert.ok(avgWords("epic") > avgWords("rare"));
+    assert.ok(avgWords("rare") > avgWords("uncommon"));
+    assert.ok(avgWords("uncommon") > avgWords("common"));
+    assert.ok(avgWords("common") > avgWords("legendary"));
+    const heal: Record<string, [number, number, number, number]> = {};
+    for (const d of items.filter((i) => i.kind === "consumable")) {
+      const e = (heal[d.rarity] ??= [0, Infinity, -Infinity, 0]);
+      e[0] += 1;
+      e[1] = Math.min(e[1], d.heal);
+      e[2] = Math.max(e[2], d.heal);
+      e[3] += d.heal;
+    }
+    assert.deepEqual(heal, {
+      common: [10, 18, 65, 405],
+      uncommon: [7, 25, 95, 480],
+      rare: [3, 110, 150, 370],
+      epic: [1, 160, 160, 160],
+    });
+    assert.ok(heal.common[1] < heal.uncommon[1]);
+    assert.ok(heal.uncommon[1] < heal.rare[1]);
+    assert.ok(heal.rare[1] < heal.epic[1]);
+  });
+});

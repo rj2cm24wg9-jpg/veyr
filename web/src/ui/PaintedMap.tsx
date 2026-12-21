@@ -94,6 +94,8 @@ export function PaintedMap({ chart }: { chart: Chart }) {
     notes.push(`${labels[k]}: ${label}`);
   }
   const kinds = order.filter((k) => k === "me" || present.has(k));
+  const inspectHead = inspected ? labels[inspected.k] : "Survey notes";
+  const inspectText = inspected ? inspected.label : "Hover, tap, or focus a pin to inspect it.";
   return (
     <section className="vm-chart" aria-label="Survey chart">
       <div className="vm-chart-caption">
@@ -118,8 +120,7 @@ export function PaintedMap({ chart }: { chart: Chart }) {
         ))}
       </div>
       <div className="vm-chart-inspect">
-        {inspected ? <><b>{labels[inspected.k]}</b><span>{inspected.label}</span></>
-          : <><b>Survey notes</b><span>Hover, tap, or focus a pin to inspect it.</span></>}
+        <b>{inspectHead}</b><span>{inspectText}</span>
       </div>
       <div className="vm-chart-key" role="group" aria-label="Map legend">
         {kinds.map((k) => <span key={k}><i className={k}><Seal kind={k} /></i>{labels[k]}</span>)}

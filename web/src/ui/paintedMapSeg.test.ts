@@ -84,3 +84,11 @@ test("marks gather resolves kind and label once", () => {
   assert.ok(!src.includes("m.k"), "m.k still walked");
   assert.ok(!src.includes("goal.label"), "goal.label still walked");
 });
+
+test("inspected pin readout resolves its fields once", () => {
+  // The inspect line walked inspected.k/inspected.label inline in a
+  // ternary; heading and text now resolve once before render.
+  assert.ok(src.includes("const inspectHead = inspected ? labels[inspected.k] : \"Survey notes\";"), "inspect heading not resolved once");
+  assert.ok(src.includes("const inspectText = inspected ? inspected.label :"), "inspect text not resolved once");
+  assert.equal(src.split("inspected.").length - 1, 2, "inspected still walked in render");
+});

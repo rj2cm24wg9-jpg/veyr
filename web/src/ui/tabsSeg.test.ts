@@ -550,3 +550,12 @@ test("bag grid resolves empty note once", () => {
   assert.ok(bag.includes('<p className="vm-sub vm-grid-note">{emptyNote}</p>'), "bag grid does not read emptyNote");
   assert.equal(bag.split('{itemCount === 0 ? "Empty.').length - 1, 0, "empty note still branched in JSX");
 });
+
+// Journal built the bounty board intro inline in JSX beside the
+// resolved bountyCount; resolve the intro text once with it.
+test("journal resolves bounty intro once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes('const bountyIntro = `${bountyCount} ${bountyCount === 1 ? "bounty stands" : "bounties stand"} on the board. Kill what is asked, then claim the pay here. A new board goes up when all are paid.`;'), "bounty intro not resolved once");
+  assert.ok(src.includes('<p className="vm-sub">{bountyIntro}</p>'), "bounty board does not read bountyIntro");
+  assert.equal(src.split('{bountyCount} {bountyCount === 1 ?').length - 1, 0, "bounty intro still branched in JSX");
+});

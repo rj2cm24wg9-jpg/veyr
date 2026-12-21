@@ -1598,6 +1598,7 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
   const beastsBadge = `${beastsSlain}/${beastsCount}`;
   const bountiesLabel = `Bounties, ${bountiesPaid} of ${bountyCount} bounties paid`;
   const bountiesBadge = `${bountiesPaid}/${bountyCount}`;
+  const bountyIntro = `${bountyCount} ${bountyCount === 1 ? "bounty stands" : "bounties stand"} on the board. Kill what is asked, then claim the pay here. A new board goes up when all are paid.`;
   const disciplinesLabel = `Disciplines${hasFocusFree ? `, ${focusFree} focus free` : ""}`;
   const talentsLabel = `Talents${hasTalentFree ? `, ${countLabel(talentFree, "point")} to spend` : ""}`;
   const deedsLabel = `Deeds, ${deedsDone} of ${deedsCount} deeds done`;
@@ -1641,7 +1642,7 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
         </div>
         {onBounties && (
           <div className="vm-journal vm-scroll">
-            <p className="vm-sub">{bountyCount} {bountyCount === 1 ? "bounty stands" : "bounties stand"} on the board. Kill what is asked, then claim the pay here. A new board goes up when all are paid.</p>
+            <p className="vm-sub">{bountyIntro}</p>
             {bounties.map((b) => {
               const { id, name, paid, n, of, text, reward } = b;
               const claimable = !paid && n >= of;

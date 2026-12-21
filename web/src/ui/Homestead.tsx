@@ -58,7 +58,11 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
         {undiscovered && <small className="vm-build-help">{undiscovered}</small>}
         <div className="vm-build-pricing" role="group" aria-label={removing ? "Salvage returns" : `${piece} cost`} title={removing ? "Half of each material, rounded down" : "Available / needed"}>
           <strong>{removing ? "Salvage" : piece}</strong>
-          {cost.map(({ name, n, have }) => <span key={name} role="img" aria-label={costLabel(name, n, have, removing)} className={!removing && have < n ? "is-invalid" : ""}>{name} {removing ? `+${n}` : `${have}/${n}`}</span>)}
+          {cost.map(({ name, n, have }) => {
+            const short = !removing && have < n;
+            const amount = removing ? `+${n}` : `${have}/${n}`;
+            return <span key={name} role="img" aria-label={costLabel(name, n, have, removing)} className={short ? "is-invalid" : ""}>{name} {amount}</span>;
+          })}
         </div>
         <p aria-live="polite" className={`vm-build-status ${valid ? "is-valid" : ""}`}>{status || (removing ? "Ready to salvage" : "Ready to place")}</p>
         <div className="vm-build-actions">

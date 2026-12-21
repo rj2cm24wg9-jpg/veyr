@@ -111,3 +111,13 @@ test("piece picker gathers known kinds in a set", () => {
   assert.ok(src.includes("const knownSet = new Set(known);"), "picker does not gather known once");
   assert.ok(src.includes("knownSet.has(kind)"), "picker filter does not read the set");
 });
+
+// Each cost row asked removing twice (short class, shown amount)
+// and compared have < n inline; short/amount consts per row.
+test("cost rows resolve short and amount once", () => {
+  const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("const short = !removing && have < n;"), "cost short state not resolved once");
+  assert.ok(src.includes("const amount = removing ? `+${n}` : `${have}/${n}`;"), "cost amount not resolved once");
+  assert.ok(src.includes('className={short ? "is-invalid" : ""}'), "cost class does not read the shared const");
+  assert.ok(src.includes("{name} {amount}"), "cost text does not read the shared const");
+});

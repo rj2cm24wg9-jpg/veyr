@@ -964,22 +964,28 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
   const [cat, setCat] = useState<BagCat>("all");
   const closeRef = usePanelFocus<HTMLButtonElement>();
   const all = hud.items;
-  const items = all.filter((i) => i.id !== "arm_cloth");
-  const shown = items.filter((i) => inBagCategory(cat, i.kind, i.id));
+  const items: typeof all = [];
+  const shown: typeof all = [];
   const catCounts = new Map<BagCat, number>();
-  for (const i of items) {
+  const wornBySlot = new Map<string, (typeof all)[number]>();
+  const setCounts = new Map<string, number>();
+  let selected: (typeof all)[number] | null = null;
+  for (const i of all) {
+    if (i.equipped) {
+      if (!wornBySlot.has(i.slot)) wornBySlot.set(i.slot, i);
+      if (i.set) setCounts.set(i.set, (setCounts.get(i.set) ?? 0) + 1);
+    }
+    if (i.id === "arm_cloth") continue;
+    items.push(i);
+    if (inBagCategory(cat, i.kind, i.id)) shown.push(i);
     const c = bagCategory(i.kind, i.id);
     catCounts.set(c, (catCounts.get(c) ?? 0) + 1);
+    if (!selected && i.uid === sel) selected = i;
   }
-  const selected = items.find((i) => i.uid === sel) ?? null;
   /** Hotbar assignment for the item in the detail panel: only weapons, tools and consumables may go on the bar. */
   const usable = !!selected && (selected.kind === "weapon" || selected.kind === "consumable");
   const assignedSlot = selected ? hud.hotbar.slots.findIndex((s) => s.id === selected.id) : -1;
-  const wornBySlot = new Map<string, (typeof all)[number]>();
-  for (const i of all) if (i.equipped && !wornBySlot.has(i.slot)) wornBySlot.set(i.slot, i);
   const main = wornBySlot.get("main");
-  const setCounts = new Map<string, number>();
-  for (const i of all) if (i.equipped && i.set) setCounts.set(i.set, (setCounts.get(i.set) ?? 0) + 1);
   const sets = Object.entries(SET_BONUS).filter(([k, b]) => (setCounts.get(k) ?? 0) >= b.pieces);
   const setBonus = selected?.set ? SET_BONUS[selected.set] : undefined;
   const load = hud.load;

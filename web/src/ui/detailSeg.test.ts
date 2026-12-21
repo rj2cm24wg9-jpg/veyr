@@ -68,7 +68,7 @@ test("bag resolves hud.items once", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.equal([...src.matchAll(/\bhud\.items\b/g)].length, 1, "hud.items must be read once");
   assert.ok(src.includes("const all = hud.items;"), "all const missing");
-  assert.ok(src.includes('const items = all.filter((i) => i.id !== "arm_cloth");'), "visible list must derive from all");
+  assert.ok(src.includes('if (i.id === "arm_cloth") continue;'), "visible list must derive from all");
 });
 
 // The bag read hud.hunger twice per render (stats Food line, foot
@@ -114,4 +114,15 @@ test("bag counts equipped sets in one pass", () => {
   assert.ok(src.includes("const setCounts = new Map<string, number>();"), "equipped sets not counted in one pass");
   assert.equal(src.split("SET_BONUS[selected.set]").length - 1, 1, "detail pane still looks its set up repeatedly");
   assert.ok(src.includes("const setBonus = selected?.set ? SET_BONUS[selected.set] : undefined;"), "shown set not resolved once");
+});
+
+// Bag walked the item list six times per render (cloth filter,
+// category filter, category counts, selected find, worn gather,
+// set counts); gather everything in one pass over hud.items.
+test("bag gathers items, shown, selected, worn and sets in one pass", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.equal(src.split("all.filter(").length - 1, 0, "bag still filters the full item list");
+  assert.equal(src.split("items.filter(").length - 1, 0, "bag still filters the shown items");
+  assert.equal(src.split("items.find(").length - 1, 0, "bag still scans for the selected item");
+  assert.equal(src.split("for (const i of all)").length - 1, 1, "bag does not gather in a single pass");
 });

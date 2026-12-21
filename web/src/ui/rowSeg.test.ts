@@ -574,3 +574,12 @@ test("mark rows resolve progress note once", () => {
   assert.ok(src.includes("<small>{progressNote}</small>"), "mark row does not read progressNote");
   assert.equal(src.split("{progress} · {marked ?").length - 1, 0, "progress note still branched in JSX");
 });
+
+// Beast rows built their where/next note inline in JSX beside
+// resolved where/next/unknown; resolve the note once per row.
+test("beast rows resolve where note once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes('const whereNote = next ? `${where} · ${next}` : where;'), "where note not resolved once");
+  assert.ok(src.includes("<small>{whereNote}</small>"), "beast row does not read whereNote");
+  assert.equal(src.split('{next && " · " + next}').length - 1, 0, "where note still branched in JSX");
+});

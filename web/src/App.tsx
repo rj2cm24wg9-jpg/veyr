@@ -1840,6 +1840,7 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
               const slain = kills > 0;
               const unknown = !seen;
               const statusText = slain ? lore : unknown ? "Not yet met." : "Seen, not yet beaten. Kill one to learn its ways.";
+              const whereNote = next ? `${where} · ${next}` : where;
               return (
               <div key={id} className={`vm-quest ${boss ? "main" : ""} ${unknown ? "done" : ""}`}>
                 <b>
@@ -1854,12 +1855,7 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
                 {notes.map((n) => (
                   <span key={n}>{n}</span>
                 ))}
-                {!unknown && (
-                  <small>
-                    {where}
-                    {next && " · " + next}
-                  </small>
-                )}
+                {!unknown && <small>{whereNote}</small>}
               </div>
               );
             })}

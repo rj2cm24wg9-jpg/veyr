@@ -370,7 +370,7 @@ test("beast rows resolve unknown gate once", () => {
   assert.ok(beasts.includes("const unknown = !seen;"), "beast unknown gate not resolved once");
   assert.ok(beasts.includes('${unknown ? "done" : ""}'), "beast class does not read unknown");
   assert.ok(beasts.includes("{unknown ? <span"), "beast name gate does not read unknown");
-  assert.ok(beasts.includes("{!unknown && ("), "beast where gate does not read unknown");
+  assert.ok(beasts.includes("{!unknown && <small>{whereNote}</small>}"), "beast where gate does not read unknown");
 });
 
 // Mark rows re-derived rank cap and have/need progress per use.

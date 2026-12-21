@@ -1,0 +1,2 @@
+import assert from "node:assert/strict";import test from "node:test";import {timeOfDayLabel} from "./time-of-day-label.ts";
+test("tod",()=>{assert.equal(timeOfDayLabel(0),"Midnight");assert.equal(timeOfDayLabel(5),"Dawn");assert.equal(timeOfDayLabel(8),"Morning");assert.equal(timeOfDayLabel(12),"Midday");assert.equal(timeOfDayLabel(17),"Dusk");assert.equal(timeOfDayLabel(21),"Night");assert.equal(timeOfDayLabel(25),"Midnight")});

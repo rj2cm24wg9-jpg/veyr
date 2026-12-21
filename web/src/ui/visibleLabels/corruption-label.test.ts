@@ -1,0 +1,2 @@
+import assert from "node:assert/strict";import test from "node:test";import {corruptionLabel} from "./corruption-label.ts";
+test("corruption",()=>{assert.equal(corruptionLabel(0),"Uncorrupted");assert.equal(corruptionLabel(10),"Corruption 10%");assert.equal(corruptionLabel(49.9),"Corruption 49%");assert.equal(corruptionLabel(50),"Heavily corrupted");assert.equal(corruptionLabel(150),"Heavily corrupted");assert.equal(corruptionLabel(-5),"Uncorrupted")});

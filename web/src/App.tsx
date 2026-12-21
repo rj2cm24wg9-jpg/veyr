@@ -1368,6 +1368,7 @@ function Shop({ api, hud }: { api: GameApi; hud: Hud }) {
 
 function TravelMap({ api, hud }: { api: GameApi; hud: Hud }) {
   const m = hud.map!;
+  const { here: atShrine, chart } = m;
   const panel = useRef<HTMLDivElement>(null);
   const close = usePanelFocus<HTMLButtonElement>();
   const byZone = new Map<string, typeof m.shrines>();
@@ -1396,9 +1397,9 @@ function TravelMap({ api, hud }: { api: GameApi; hud: Hud }) {
             <Glyph name="close" size={22} />
           </button>
         </div>
-        <p className="vm-sub" role="status">{hud.waystoneNote || (m.here ? "Travel to a waystone or shrine you have found, or close to stay." : "Rest at a shrine to travel.")}</p>
+        <p className="vm-sub" role="status">{hud.waystoneNote || (atShrine ? "Travel to a waystone or shrine you have found, or close to stay." : "Rest at a shrine to travel.")}</p>
         <div className="vm-journal vm-scroll">
-          <PaintedMap chart={m.chart} />
+          <PaintedMap chart={chart} />
           <h3 className="vm-chart-name">Shrines</h3>
           {[...byZone].map(([zn, shrines]) => (
             <div key={zn}>
@@ -1413,7 +1414,7 @@ function TravelMap({ api, hud }: { api: GameApi; hud: Hud }) {
                       <b>{name}</b>
                       <span>{here ? "You are here" : known ? "Found" : "Not found yet"}</span>
                     </div>
-                    <button className="vm-mbtn small primary" disabled={!known || here || !m.here} aria-label={here ? `${name}, ${zoneName}: you are here` : !known ? `${name}, ${zoneName}: not found yet` : !m.here ? `Travel to ${name}, ${zoneName}: rest at a shrine to travel` : `Travel to ${name}, ${zoneName}`} onClick={() => api.travel(id)}>
+                    <button className="vm-mbtn small primary" disabled={!known || here || !atShrine} aria-label={here ? `${name}, ${zoneName}: you are here` : !known ? `${name}, ${zoneName}: not found yet` : !atShrine ? `Travel to ${name}, ${zoneName}: rest at a shrine to travel` : `Travel to ${name}, ${zoneName}`} onClick={() => api.travel(id)}>
                       Travel
                     </button>
                   </div>

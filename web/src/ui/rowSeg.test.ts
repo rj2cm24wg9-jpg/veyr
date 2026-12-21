@@ -344,3 +344,13 @@ test("mark rows resolve id and marked once", () => {
   assert.ok(rows.includes("const marked = rank > 0;"), "marked not resolved once");
   assert.equal(rows.split("rank > 0").length - 1, 1, "rank > 0 still compared outside the const");
 });
+
+// TravelMap walked m.here three times per render (intro note, Travel
+// disabled, Travel label) and m.chart inline; resolve both once.
+test("travel map resolves atShrine and chart once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const travel = src.slice(src.indexOf("function TravelMap"), src.indexOf("function Journal"));
+  assert.ok(travel.includes("const { here: atShrine, chart } = m;"), "atShrine/chart not resolved once");
+  assert.equal(travel.split("m.here").length - 1, 0, "m.here still walked in TravelMap");
+  assert.equal(travel.split("m.chart").length - 1, 0, "m.chart still walked in TravelMap");
+});

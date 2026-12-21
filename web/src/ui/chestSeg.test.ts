@@ -138,7 +138,7 @@ test("chest panel resolves busy, stock and bag once", () => {
 // render (key, met class, label, progress); fields resolve once.
 test("settlement need rows resolve their fields once", () => {
   const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
-  assert.ok(src.includes("nextNeeds.map(({ label, have, need }) =>"), "need fields not resolved once");
+  assert.ok(src.includes("const needRows = nextNeeds.map(({ label, have, need }) => ({"), "need fields not resolved once");
   for (const field of ["n.label", "n.have", "n.need"]) {
     assert.equal(src.split(field).length - 1, 0, `${field} still walked in need rows`);
   }
@@ -160,8 +160,8 @@ test("chest panel resolves name, slots and stock count once", () => {
 // Math.min for the shown progress; resolve both once per row.
 test("settlement need rows resolve met and shown once", () => {
   const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
-  assert.ok(src.includes("const met = have >= need;"), "met not resolved once");
-  assert.ok(src.includes("const shown = Math.min(have, need);"), "shown not resolved once");
+  assert.ok(src.includes('needClass: have >= need ? "is-met" : "",'), "met not resolved once");
+  assert.ok(src.includes("text: `${label} ${Math.min(have, need)}/${need}`,"), "shown not resolved once");
   assert.equal(src.split("have >= need").length - 1, 1, "have/need compared more than once");
   assert.equal(src.split("Math.min(have, need)").length - 1, 1, "shown progress computed more than once");
 });

@@ -45,6 +45,10 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
   const { name: settlementName, tier, next } = home.settlement;
   const nextName = next?.name ?? null;
   const nextNeeds = next?.needs ?? [];
+  const needRows = nextNeeds.map(({ label, have, need }) => ({
+    label, needClass: have >= need ? "is-met" : "",
+    text: `${label} ${Math.min(have, need)}/${need}`,
+  }));
   return (
     <>
       <div className="vm-home-reticle" aria-hidden="true" />
@@ -64,12 +68,7 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
         </div>
         <div className="vm-settlement" role="img" aria-label={settlementLabel(settlementName, nextName, nextNeeds)} data-tier={tier}>
           <strong>{settlementName}</strong>
-          {next && <span>Next: {nextName} · {nextNeeds.map(({ label, have, need }) => {
-            const met = have >= need;
-            const shown = Math.min(have, need);
-            const needClass = met ? "is-met" : "";
-            return <em key={label} className={needClass}>{label} {shown}/{need}</em>;
-          })}</span>}
+          {next && <span>Next: {nextName} · {needRows.map(({ label, needClass, text }) => <em key={label} className={needClass}>{text}</em>)}</span>}
         </div>
         {undiscovered && <small className="vm-build-help">{undiscovered}</small>}
         <div className="vm-build-pricing" role="group" aria-label={pricingLabel} title={pricingTitle}>

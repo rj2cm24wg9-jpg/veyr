@@ -257,3 +257,10 @@ test("consumable resolves draught and tonic liquid once", () => {
   assert.ok(icons.includes("liquids[id] ?? (draught ?"), "liquid does not read draught");
   assert.ok(!icons.includes('(id.includes("draught") ?'), "draught still branched inline");
 });
+
+// Generic trim branched unique/legendary rarity inline; resolve gilt once.
+test("generic resolves gilt trim once", () => {
+  assert.ok(icons.includes('const gilt = rarity === "unique" || rarity === "legendary";'), "gilt const missing");
+  assert.ok(icons.includes('const trim = gilt ? "#d7a441"'), "trim does not read gilt");
+  assert.ok(!icons.includes('const trim = rarity ==='), "trim still branched inline");
+});

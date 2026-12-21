@@ -433,7 +433,8 @@ function generic(id: string) {
   const { kind, set, slot, tier, rarity, element, family } = d;
   const forged = MATERIAL_TINT.find(([k]) => id.includes(k))?.[1];
   const metal = forged ?? (id === "wpn_ember_sword" ? "#e0a070" : id === "wpn_finlay_longsword" || set === "bk" ? "#2c2e34" : set === "hound" ? "#2a2622" : TIER_METAL[Math.min(6, tier)]);
-  const trim = rarity === "unique" || rarity === "legendary" ? "#d7a441" : "#4a3a2a";
+  const gilt = rarity === "unique" || rarity === "legendary";
+  const trim = gilt ? "#d7a441" : "#4a3a2a";
   const coinCrown = id === "coin_crown";
   if (coinCrown)
     return (

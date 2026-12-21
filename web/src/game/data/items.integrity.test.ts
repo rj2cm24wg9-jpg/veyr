@@ -6853,3 +6853,83 @@ describe("recipe level census by output kind", () => {
     assert.equal(all.filter((r) => r.level).length, 99);
   });
 });
+
+// ---------------------------------------------------------------------------
+// 133. Weapon family-by-tier matrix
+// ---------------------------------------------------------------------------
+
+describe("weapon family-by-tier matrix", () => {
+  it("no family spans every tier; spear is the narrowest band", () => {
+    // §33 checks family tier coverage loosely. The exact matrix:
+    // sword is widest (tiers 3-7, 12 pieces), spear exists only at
+    // tiers 4-5, mace and bow cap at tier 6, dagger is three
+    // isolated pieces at tiers 1, 5 and 7. Tier 7 holds dagger,
+    // pick, sword, axe, greatsword and staff — no mace, spear
+    // or bow reaches the top.
+    const weapons = Object.values(PLAY_ITEMS).filter((d) => d.kind === "weapon");
+    const matrix: Record<string, Record<number, number>> = {};
+    for (const d of weapons) {
+      const row = (matrix[d.family] ??= {});
+      row[d.tier] = (row[d.tier] ?? 0) + 1;
+    }
+    assert.deepEqual(matrix, {
+      fists: { 0: 1 },
+      dagger: { 1: 1, 5: 1, 7: 1 },
+      pick: { 2: 1, 3: 2, 4: 2, 5: 1, 6: 2, 7: 1 },
+      sword: { 3: 2, 4: 3, 5: 4, 6: 2, 7: 1 },
+      axe: { 2: 1, 4: 2, 5: 1, 7: 2 },
+      mace: { 3: 1, 4: 3, 6: 1 },
+      spear: { 4: 2, 5: 3 },
+      greatsword: { 5: 1, 6: 2, 7: 1 },
+      staff: { 2: 1, 3: 1, 5: 1, 6: 1, 7: 1 },
+      bow: { 2: 1, 3: 1, 4: 1, 5: 1, 6: 1 },
+    });
+    const tiersOf = (f: string) => Object.keys(matrix[f]).map(Number);
+    assert.equal(Math.max(...tiersOf("mace")), 6);
+    assert.equal(Math.max(...tiersOf("bow")), 6);
+    assert.deepEqual(tiersOf("spear"), [4, 5]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 134. Recipe gated share by station
+// ---------------------------------------------------------------------------
+
+describe("recipe gated share by station", () => {
+  it("armourer, forge, enchanter and jeweller gate every recipe", () => {
+    // §102 censuses recipe levels by station. The gated share:
+    // four stations gate 100% of their recipes, hand and sawmill
+    // gate none, and the cook is the most open town station at
+    // 2 of 8. Overall 99 of 136 recipes carry a level gate.
+    const all = [...RECIPES, ...BASE_RECIPES];
+    const share: Record<string, [number, number]> = {};
+    for (const r of all) {
+      const e = (share[r.station] ??= [0, 0]);
+      e[0] += 1;
+      if ((r.level ?? 1) > 1) e[1] += 1;
+    }
+    assert.deepEqual(share, {
+      blacksmith: [17, 16],
+      armourer: [23, 23],
+      alchemist: [4, 3],
+      hand: [2, 0],
+      bench: [16, 11],
+      forge: [4, 4],
+      enchanter: [6, 6],
+      cook: [8, 2],
+      base_workbench: [4, 1],
+      base_forge: [2, 1],
+      base_anvil: [25, 17],
+      base_alchemy: [4, 3],
+      base_rack: [2, 1],
+      base_furnace: [9, 4],
+      base_sawmill: [1, 0],
+      base_jeweller: [5, 5],
+      base_campfire: [4, 2],
+    });
+    const total = Object.values(share).reduce((s, e) => s + e[0], 0);
+    const gated = Object.values(share).reduce((s, e) => s + e[1], 0);
+    assert.equal(total, 136);
+    assert.equal(gated, 99);
+  });
+});

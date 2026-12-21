@@ -106,3 +106,11 @@ test("bow string resolves stroke and width once", () => {
   assert.ok(!icons.includes('stroke={ember ?'), "bow string stroke still inline in JSX");
   assert.ok(!icons.includes("strokeWidth={ember ?"), "bow string width still inline in JSX");
 });
+
+// The staff orb built its gem fallback inline in JSX beside
+// resolved gem/metal; resolve orbFill once.
+test("staff orb resolves fallback fill once", () => {
+  assert.ok(icons.includes("const orbFill = gem ?? metal;"), "orbFill const missing");
+  assert.ok(icons.includes("fill={orbFill}"), "staff orb does not read orbFill");
+  assert.ok(!icons.includes("fill={gem ?? metal}"), "staff orb fallback still inline in JSX");
+});

@@ -507,6 +507,7 @@ function generic(id: string) {
     const tipFill = ember ? "#ff8a30" : metal;
     const stringStroke = ember ? "#ff8a30" : "#d8d0c0";
     const stringWidth = ember ? 2.2 : 1.6;
+    const orbFill = gem ?? metal;
     switch (family) {
       case "axe":
         return (
@@ -559,7 +560,7 @@ function generic(id: string) {
           <g {...S}>
             <path d="M14 42 L32 14" stroke="#6a4e34" strokeWidth={4} />
             <path d="M26 18 C24 10 30 5 36 7 C42 9 42 17 37 20 C33 22 27 22 26 18 Z" fill="none" stroke="#7a5e40" strokeWidth={3} />
-            <circle cx="34" cy="14" r="5" fill={gem ?? metal} />
+            <circle cx="34" cy="14" r="5" fill={orbFill} />
             <path d="M20 33 l4 3 M24 27 l4 3" stroke={trim} strokeWidth={2.4} />
           </g>
         );

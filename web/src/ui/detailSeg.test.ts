@@ -173,7 +173,7 @@ test("detail rarity colour is resolved once", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.ok(src.includes("const rarityColor = selRarity ? RARITY_COLOR[selRarity as Rarity] : undefined;"), "rarity colour not resolved once");
   assert.equal(src.split("RARITY_COLOR[selRarity").length - 1, 1, "rarity colour still looked up outside its const");
-  assert.ok(src.includes('borderColor: selRarity !== "common" ? rarityColor : undefined'), "detail art does not read the colour const");
+  assert.ok(src.includes('const detailBorderColor = selRarity !== "common" ? rarityColor : undefined;'), "detail art does not read the colour const");
   assert.ok(src.includes("style={{ color: rarityColor }}"), "detail name does not read the colour const");
 });
 
@@ -525,4 +525,14 @@ test("bag item rows resolve rarity border once", () => {
   assert.ok(bag.includes('const borderColor = rarity !== "common" ? RARITY_COLOR[rarity as Rarity] : undefined;'), "border colour not resolved once");
   assert.ok(bag.includes("style={{ borderColor }}"), "bag item does not read borderColor");
   assert.equal(bag.split('style={{ borderColor: rarity !== "common"').length - 1, 0, "border colour still branched in JSX");
+});
+
+// Detail art built its rarity border colour inline in JSX beside
+// resolved selRarity/rarityColor; resolve the border colour once.
+test("detail art resolves rarity border once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const bag = src.slice(src.indexOf("function Bag"), src.indexOf("function Shop"));
+  assert.ok(bag.includes('const detailBorderColor = selRarity !== "common" ? rarityColor : undefined;'), "detail border colour not resolved once");
+  assert.ok(bag.includes('className="vm-detail-art" style={{ borderColor: detailBorderColor }}'), "detail art does not read detailBorderColor");
+  assert.equal(bag.split('style={{ borderColor: selRarity !== "common"').length - 1, 0, "detail border still branched in JSX");
 });

@@ -1086,6 +1086,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
   const rawNote = selRaw ? " (raw: cook it for far more)" : "";
   const selRarity = selected?.rarity;
   const rarityColor = selRarity ? RARITY_COLOR[selRarity as Rarity] : undefined;
+  const detailBorderColor = selRarity !== "common" ? rarityColor : undefined;
   const selName = selected?.name;
   const selDmg = selected?.dmg ?? 0;
   const selDef = selected?.def ?? 0;
@@ -1215,7 +1216,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                 {selected ? (
                   <>
                     <div className="vm-detail-head">
-                      <div className="vm-detail-art" style={{ borderColor: selRarity !== "common" ? rarityColor : undefined }}>
+                      <div className="vm-detail-art" style={{ borderColor: detailBorderColor }}>
                         <ItemIcon id={selId} size={84} />
                       </div>
                       <div>

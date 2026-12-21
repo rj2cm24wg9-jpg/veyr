@@ -135,7 +135,7 @@ test("wake button key hint does not pollute its name", () => {
 test("hunger meter label does not embed its value", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.ok(
-    src.includes('aria={`Hunger: ${HUNGER_LABEL[hungerState]}`}'),
+    src.includes('const hungerAria = `Hunger: ${HUNGER_LABEL[hungerState]}`;'),
     "hunger label still embeds the count the meter announces",
   );
 });
@@ -603,4 +603,15 @@ test("quest rows resolve step note once", () => {
   assert.ok(src.includes("const stepNote = `${sub} · step ${stepN} of ${steps}`;"), "step note not resolved once");
   assert.ok(src.includes("<small>{stepNote}</small>"), "quest row does not read stepNote");
   assert.equal(src.split("<small>{sub} · step {stepN} of {steps}</small>").length - 1, 0, "step note still built in JSX");
+});
+
+// HUD built the hunger bar kind/aria inline in JSX beside resolved
+// hungerState; resolve both once.
+test("hud resolves hunger bar kind and aria once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("const hungerKind = `food ${hungerState}`;"), "hunger kind not resolved once");
+  assert.ok(src.includes("const hungerAria = `Hunger: ${HUNGER_LABEL[hungerState]}`;"), "hunger aria not resolved once");
+  assert.ok(src.includes("kind={hungerKind}"), "hunger bar does not read hungerKind");
+  assert.ok(src.includes("aria={hungerAria}"), "hunger bar does not read hungerAria");
+  assert.equal(src.split("kind={`food ${hungerState}`}").length - 1, 0, "hunger kind still built in JSX");
 });

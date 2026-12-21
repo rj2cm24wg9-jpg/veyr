@@ -806,6 +806,8 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
   const tip = hud.tip;
   const banner = hud.banner;
   const hungerState = hud.hungerState;
+  const hungerKind = `food ${hungerState}`;
+  const hungerAria = `Hunger: ${HUNGER_LABEL[hungerState]}`;
   const ref = useMedia(REF_LAYOUT);
   const objective = hud.objective;
   const boss = hud.boss;
@@ -830,7 +832,7 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
           </div>
           <Bar v={hp} max={maxHp} kind="hp" label="HP" aria="Health" />
           <Bar v={stam} max={maxStam} kind="stam" label="ST" aria="Stamina" />
-          <Bar v={hud.hunger} max={HUNGER_MAX} kind={`food ${hungerState}`} label="FD" aria={`Hunger: ${HUNGER_LABEL[hungerState]}`} />
+          <Bar v={hud.hunger} max={HUNGER_MAX} kind={hungerKind} label="FD" aria={hungerAria} />
           {ember && <Bar v={mana} max={maxMana} kind="mana" label="EM" aria="Ember" />}
           <div className="vm-xp-row" role="img" title={xpTitle} aria-label={xpTitle}>
             <span>XP</span>

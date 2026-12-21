@@ -2492,3 +2492,100 @@ describe("recipe economics by world", () => {
     assert.equal(outValue(brick), inValue(brick), "brick no longer breaks exactly even");
   });
 });
+
+// ---------------------------------------------------------------------------
+// 40. Passive roster by weapon family
+// ---------------------------------------------------------------------------
+
+describe("passive roster by family", () => {
+  const weapons = Object.values(PLAY_ITEMS).filter((d) => d.kind === "weapon");
+  const byFamily = (family: string) => weapons.filter((d) => d.family === family);
+
+  it("spear, mace and greatsword share one family passive, uniques excepted", () => {
+    // Reach/Stun/Heavy are the family's identity in the bag: every
+    // tradeable piece that carries a passive carries the same text, so
+    // upgrading within the family never silently changes the rule.
+    const shared: Record<string, string> = {
+      spear: "Reach: strikes from further away.",
+      mace: "Stun: heavy swings stagger longer.",
+      greatsword: "Heavy: slow, but each heavy swing breaks guards.",
+    };
+    for (const [family, text] of Object.entries(shared)) {
+      const carriers = byFamily(family).filter((d) => d.passive && d.rarity !== "unique");
+      assert.ok(carriers.length >= 2, `family "${family}" has under two passive carriers`);
+      for (const d of carriers) {
+        assert.equal(d.passive, text, `"${d.id}" breaks the ${family} family passive`);
+      }
+    }
+    // The passive-less members are named, not a silent gap: a homestead
+    // tong spear and Stevie's flipper.
+    const silent = ["spear", "mace", "greatsword"]
+      .flatMap((f) => byFamily(f))
+      .filter((d) => !d.passive)
+      .map((d) => d.id)
+      .sort();
+    assert.deepEqual(silent, ["wpn_home_tongspear", "wpn_stevie_flipper"]);
+  });
+
+  it("every bow and staff carries a passive; no dagger or fists ever does", () => {
+    // Bows and staves are defined by their passive (Loose/Ember) from
+    // their tier-2 debut; daggers and fists stay plain at every tier,
+    // including the tier-7 graveiron dagger.
+    for (const family of ["bow", "staff"]) {
+      for (const d of byFamily(family)) {
+        assert.ok(d.passive, `${family} "${d.id}" carries no passive`);
+      }
+    }
+    for (const family of ["dagger", "fists"]) {
+      for (const d of byFamily(family)) {
+        assert.equal(d.passive, undefined, `${family} "${d.id}" gained a passive`);
+      }
+    }
+    // Bow passives graduate: Loose up to tier 4, then named upgrades.
+    for (const d of byFamily("bow")) {
+      if (d.tier <= 4) assert.match(d.passive!, /^Loose:/, `bow "${d.id}" lost Loose early`);
+      else assert.doesNotMatch(d.passive!, /^Loose:/, `bow "${d.id}" kept Loose past tier 4`);
+    }
+  });
+
+  it("sword and axe passives are earned, not family-wide", () => {
+    // Swords only carry a passive when fire or unique; the one axe
+    // passive is the iron axe's Cleave, and the soulbound axes carry
+    // none — pinning both stops a copy-paste passive spreading.
+    for (const d of byFamily("sword").filter((w) => w.passive)) {
+      assert.ok(
+        d.element === "fire" || d.rarity === "unique",
+        `sword "${d.id}" has a passive but is neither fire nor unique`,
+      );
+    }
+    const axePassives = byFamily("axe").filter((d) => d.passive).map((d) => d.id);
+    assert.deepEqual(axePassives, ["wpn_iron_axe"]);
+    const silentSoulbound = weapons
+      .filter((d) => d.soulbound && !d.passive)
+      .map((d) => d.id)
+      .sort();
+    assert.deepEqual(silentSoulbound, [
+      "wpn_crownbreaker_axe",
+      "wpn_heartwood_axe",
+      "wpn_stevie_flipper",
+    ]);
+  });
+
+  it("pick passives only promise mining the pick can actually do", () => {
+    // A pick's passive names the ore it breaks; that ore's tier must be
+    // reachable by the pick itself (a pick mines nodes up to its tier).
+    const picks = byFamily("pick").filter((d) => d.passive);
+    assert.deepEqual(
+      picks.map((d) => d.id).sort(),
+      ["wpn_cookie_pick", "wpn_fangbreaker", "wpn_soulbreaker_pick"],
+    );
+    for (const d of picks) {
+      assert.equal(d.soulbound, true, `passive pick "${d.id}" is tradeable`);
+      assert.ok(d.tier >= 4, `passive pick "${d.id}" arrives before tier 4`);
+    }
+    // Tradeable picks stay passive-free: their tier number is the promise.
+    for (const d of byFamily("pick").filter((w) => !w.soulbound)) {
+      assert.equal(d.passive, undefined, `tradeable pick "${d.id}" gained a passive`);
+    }
+  });
+});

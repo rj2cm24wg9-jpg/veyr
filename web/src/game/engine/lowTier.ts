@@ -10,5 +10,8 @@ let isLow: () => boolean = () => false;
 export const setLowTierModels = (low: () => boolean) => { isLow = low; };
 /** PERF-03: true on the Low tier (the getter the game hands over in Game.ts). */
 export const lowTier = (): boolean => isLow();
+export const starterScatter = (quality: string, excavation: boolean) => quality === "low" && excavation
+  ? { forest: 52, clutter: 32, fern: 36, near: 40 }
+  : null;
 /** The URL to load for a model: its Low stand-in on the Low tier, otherwise the URL itself. */
 export const tierModelUrl = (url: string): string => (isLow() && LOW_TIER_MODELS[url]) || url;

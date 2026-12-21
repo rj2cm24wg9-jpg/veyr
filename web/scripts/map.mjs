@@ -100,8 +100,21 @@ for (const [width, height, touch] of [[1280, 720, false], [390, 844, true], [844
     await page.keyboard.press("KeyM");
     await mode(page, "play");
     ok(true, "M toggles the map");
+    // Record the banner as it appears: it lives only ~5.2s wall-clock, and on
+    // slow SwiftShader frames a poll can miss it entirely even though it showed.
+    await page.evaluate(() => {
+      window.__coldBanner = "";
+      const record = () => {
+        const b = document.querySelector(".vm-banner small");
+        if (b) window.__coldBanner = b.textContent;
+      };
+      record();
+      new MutationObserver(record).observe(document.body, { childList: true, subtree: true, characterData: true });
+    });
     await V("teleport", 1.5, -22, "over");
-    await page.getByText("You should have died on that bridge. You woke in Hearthfen instead.").waitFor({ timeout });
+    await page.waitForFunction(
+      () => window.__coldBanner === "You should have died on that bridge. You woke in Hearthfen instead.",
+      null, { timeout, polling: 100 });
     await V("teleport", -38, -26, "over");
     await page.waitForFunction(() => !document.querySelector(".vm-prompt"), null, { timeout, polling: 100 });
     await hit(page, ".vm-minimap-button", touch);

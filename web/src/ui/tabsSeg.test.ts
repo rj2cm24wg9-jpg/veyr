@@ -587,3 +587,12 @@ test("journal resolves talents intro once", () => {
   assert.ok(src.includes('<p className="vm-sub">{talentsIntro}</p>'), "talents tab does not read talentsIntro");
   assert.equal(src.split('{free > 0 ? `${countLabel(free, "point")} to spend. `').length - 1, 1, "talents intro branched outside its const");
 });
+
+// Journal built the finds note inline in JSX beside resolved finds;
+// resolve the note once with it.
+test("journal resolves finds note once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes('const findsNote = finds ? `Off the roads: ${countLabel(finds.caches, "hidden cache")} opened, ${countLabel(finds.stones, "rune stone")} read.` : "";'), "finds note not resolved once");
+  assert.ok(src.includes('{finds && <p className="vm-sub">{findsNote}</p>}'), "bounties tab does not read findsNote");
+  assert.equal(src.split('Off the roads: {countLabel').length - 1, 0, "finds note still built in JSX");
+});

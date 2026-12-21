@@ -1608,6 +1608,7 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
   const beastsBadge = `${beastsSlain}/${beastsCount}`;
   const bountiesLabel = `Bounties, ${bountiesPaid} of ${bountyCount} bounties paid`;
   const bountiesBadge = `${bountiesPaid}/${bountyCount}`;
+  const findsNote = finds ? `Off the roads: ${countLabel(finds.caches, "hidden cache")} opened, ${countLabel(finds.stones, "rune stone")} read.` : "";
   const bountyIntro = `${bountyCount} ${bountyCount === 1 ? "bounty stands" : "bounties stand"} on the board. Kill what is asked, then claim the pay here. A new board goes up when all are paid.`;
   const disciplinesLabel = `Disciplines${hasFocusFree ? `, ${focusFree} focus free` : ""}`;
   const disciplinesIntro = `No classes. A Technique opens when your level allows it and a Mark proves you already fight that way. Every open Technique is yours for good; hold ${slots === 1 ? "one" : slots} in focus at a time and change your mind whenever no fight is on.${nextSlot > 0 ? ` Another focus slot opens at level ${nextSlot}.` : ""}`;
@@ -1677,7 +1678,7 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
               </div>
               );
             })}
-            {finds && <p className="vm-sub">Off the roads: {countLabel(finds.caches, "hidden cache")} opened, {countLabel(finds.stones, "rune stone")} read.</p>}
+            {finds && <p className="vm-sub">{findsNote}</p>}
           </div>
         )}
         {onDisciplines && dis && (

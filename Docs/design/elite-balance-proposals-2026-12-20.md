@@ -2954,3 +2954,90 @@ title, charm, trophy, seed, DB or
 migration change. Next:
 39. codex/journal completion % weighting;
 40. bounty board reward weighting by level.
+
+## Slice 39 — codex/journal completion % weighting (21 Dec, lane B)
+
+Proposal only; nothing shipped retuned.
+
+## What exists today
+
+There is no overall completion % anywhere. The journal shows per-tab
+counters (web/src/App.tsx Journal):
+
+- Marks: ranks earned / 39 (13 marks x 3)
+- Places: found / 11 (RUMOURS in data/renown.ts)
+- Bestiary: kinds killed at least once / 35 (29 ordinary + 6 bosses, data/codex.ts BEASTS)
+- Deeds: done / 26 (DEEDS)
+- Bounties: paid / 3 on the current board (repeatable, resets)
+- Quests: live count only, no denominator (31 quests exist, slice 14;
+  Ashen branch is exclusive so the achievable max is below 31)
+- Finds line: "N hidden caches opened, M rune stones read" — no denominator
+  (actual totals: 15 caches, 11 stones in data/explore.ts FINDS)
+- Explored % exists only per zone on the chart (data/discovery.ts
+  exploredPercent, 32x32 = 1,024 cells per zone, floored), never aggregated.
+
+## Findings
+
+1. **Naive sum weights effort badly.** Adding the four tab denominators
+   gives 111 units: marks 35%, bestiary 32%, deeds 23%, places 10%. One
+   mark rank (e.g. Deadeye III = 420 arrows, slice 36/38) would count the
+   same as one bestiary page (1 kill) or one deed (First Blood = 1 kill).
+   Any future overall % built by summing counters inherits this.
+
+2. **Bestiary counter saturates at 2.4% of its own depth.** The tab counts
+   kills > 0, so 35/35 needs 35 kills. But study ranks run Seen/Known (1)/
+   Studied (10)/Mastered (50), bosses mastered on 1 kill (data/renown.ts
+   studyRank). Mastering all 29 ordinary kinds is 1,450 kills; the counter
+   reads 100% after the first 35 and never moves again, while the per-page
+   "Studied at 10 / Mastered at 50" text keeps asking for more. Seen-but-
+   unkilled also counts 0 despite unlocking the name/where line.
+
+3. **Deeds double-count and nest.** 26 deeds include chains where the
+   terminal deed auto-completes the earlier ones (First Blood/Hunter/
+   Reaper; Scholar/Naturalist; Wanderer/Cartographer; Seeker/Nothing Left
+   Buried; Maker/Artisan; Seasoned/Veteran/Unmarked No Longer) and
+   re-count other tabs (4 boss deeds = bestiary pages, cache deeds =
+   finds, Naturalist = whole bestiary). Deeds are a highlight reel, not an
+   independent completion axis; weighting them equally double-pays the
+   same play.
+
+4. **Deeds 100% is not reachable on one-time content.** Unmarked No Longer
+   needs level 25, but slice 14 put the one-time XP ceiling at ~level 20;
+   Reaper (250 kills), Stubborn (10 deaths) and Paid in Full (full bounty
+   board in a day) are grind/failure-gated. A completion % including deeds
+   at full weight caps a thorough campaign player well below 100% with no
+   explanation in the UI.
+
+5. **Exploration is split across three unlinked systems.** Places 11
+   (rumour chests), finds 15 caches + 11 stones (no denominator shown),
+   and survey % per zone. Survey cells are equal-count per zone but zones
+   differ ~40x in area (Kingdom 320x340 m vs Lanternvein Mine 30x87 m,
+   data/zones.ts), so averaging zone % weights the mine the same as the
+   Kingdom; area-weighting is the honest aggregate. Radius-26 reveal on a
+   32x32 grid also means edge/unreachable cells may make a true 100%
+   survey impossible in some zones — worth verifying before ever showing
+   an aggregate.
+
+6. **Quests have no denominator for a good reason, keep it that way.**
+   Branch exclusivity (slice 14) means "31" would be a lie; live-count
+   only is correct unless the denominator becomes "achievable on this
+   character's branch".
+
+## Proposals (none applied)
+
+- **Option A (preferred, fits tone): no overall %.** Fix the counters
+  instead: finds line gains denominators (x/15 caches, y/11 stones);
+  bestiary tab counts rank points (Seen 1, Known 2, Studied 3, Mastered 4
+  = /140) so it keeps moving to mastery; quests stay live-count only.
+- **Option B: weighted completion**, if a % is ever wanted for the card:
+  quests (branch-achievable) 25, bosses/trophies 15, bestiary rank points
+  15, places+finds 15, marks (effort-weighted per slice 38) 10, deeds
+  terminal-only 10, survey area-weighted 10. Exclude bounties (repeatable)
+  and level (cap 100 vs content 20, slice 25).
+- Either way: state the rule in the journal sub-line so 100% is a promise
+  the shipped content can actually keep.
+
+Flags: proposal only — no shipped journal,
+codex, deed, seed, DB or migration change.
+Next: 40. bounty board reward weighting;
+41. shrine/fast-travel spacing vs zone size.

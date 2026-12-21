@@ -70,7 +70,8 @@ test("quest tracker resolves toggle verb once", () => {
   // const feeds the label so it cannot disagree with aria-expanded.
   const src = readFileSync(new URL("./HudParts.tsx", import.meta.url), "utf8");
   assert.ok(src.includes('const verb = open ? "Hide" : "Show";'), "toggle verb not resolved once");
-  assert.ok(src.includes('aria-label={`${title}. ${verb} the quest details`}'), "toggle label does not read verb");
+  assert.ok(src.includes('const label = sub ? `${title}. ${verb} the quest details` : title;'), "toggle label does not read verb");
+  assert.ok(src.includes("aria-label={label}"), "toggle does not read label");
   assert.ok(!src.includes('${open ? "Hide" : "Show"}'), "toggle verb still derived inline");
 });
 
@@ -120,4 +121,15 @@ test("play resolves toast class once", () => {
   assert.ok(play.includes('const toastClass = ["vm-toast", building && "vm-build-toast"].filter(Boolean).join(" ");'), "toast class not resolved once");
   assert.ok(play.includes("<div className={toastClass} key={toastId}"), "toast does not read toastClass");
   assert.equal(play.split('building ? "vm-toast').length - 1, 0, "building still branched in toast class");
+});
+
+// With no detail text the tracker toggle still announced
+// aria-expanded and "Hide the quest details" while controlling
+// nothing; expanded and the label now follow the detail line.
+test("quest tracker toggle does not promise details it has not got", () => {
+  const src = readFileSync(new URL("./HudParts.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("const expanded = !!showDetails;"), "expanded does not follow the detail line");
+  assert.ok(src.includes("aria-expanded={expanded}"), "toggle does not read expanded");
+  assert.ok(src.includes('const label = sub ? `${title}. ${verb} the quest details` : title;'), "label promises details without a detail line");
+  assert.ok(src.includes("aria-label={label}"), "toggle does not read label");
 });

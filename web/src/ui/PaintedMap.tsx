@@ -134,11 +134,14 @@ export function PaintedMap({ chart }: { chart: Chart }) {
       {goalElsewhere && <p className="vm-chart-note"><b>Objective:</b> in {goalElsewhere}</p>}
       {alliesElsewhere.map(({ name: allyName, land }) => <p className="vm-chart-note" key={allyName}><b>{allyName}:</b> in {land}</p>)}
       <ol className="vm-lands" aria-label="Lands">
-        {lands.map(({ id, here, visited, name: landName }) => (
-          <li key={id} data-zone={id} className={`${here ? "here" : ""} ${visited ? "" : "unseen"}`} aria-current={here ? "location" : undefined}>
+        {lands.map(({ id, here, visited, name: landName }) => {
+          const landClass = [here && "here", !visited && "unseen"].filter(Boolean).join(" ");
+          return (
+          <li key={id} data-zone={id} className={landClass} aria-current={here ? "location" : undefined}>
             {visited ? landName : "Not yet reached"}
           </li>
-        ))}
+          );
+        })}
       </ol>
     </section>
   );

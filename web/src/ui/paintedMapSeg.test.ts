@@ -68,7 +68,7 @@ test("land, ally and leader rows resolve their fields once", () => {
   // Land rows walked l.id twice (key, data-zone), l.here twice and
   // l.visited twice; ally rows walked a.name twice; leader lines
   // walked p.id/p.ax/p.ay/p.x/p.y inline.
-  assert.ok(src.includes("lands.map(({ id, here, visited, name: landName }) => ("), "land fields not destructured once");
+  assert.ok(src.includes("lands.map(({ id, here, visited, name: landName }) => {"), "land fields not destructured once");
   assert.ok(src.includes("alliesElsewhere.map(({ name: allyName, land }) =>"), "ally fields not destructured once");
   assert.ok(src.includes("leaders.map(({ id, ax, ay, x, y }) =>"), "leader fields not destructured once");
   const rows = src.slice(src.indexOf("vm-chart-leaders"));
@@ -113,4 +113,12 @@ test("painted map resolves its size once", () => {
   assert.ok(src.includes("const pins = sized ? layOut(chart, size) : [];"), "pin layout does not read size");
   // Twice total: the state destructure and the size const.
   assert.equal(src.split("{ w, h, dpr }").length - 1, 2, "size object still rebuilt");
+});
+
+test("land rows resolve land class once", () => {
+  // Land rows built the here/unseen class inline in JSX; resolve
+  // the land class once per row.
+  assert.ok(src.includes('const landClass = [here && "here", !visited && "unseen"].filter(Boolean).join(" ");'), "land class not resolved once");
+  assert.ok(src.includes("className={landClass}"), "land row does not read landClass");
+  assert.equal(src.split('here ? "here"').length - 1, 0, "here still branched in land class");
 });

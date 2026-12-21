@@ -7431,3 +7431,77 @@ describe("station input-slot span census", () => {
     );
   });
 });
+
+// ---------------------------------------------------------------------------
+// 147. Weapon moveset-by-rarity matrix
+// ---------------------------------------------------------------------------
+
+describe("weapon moveset-by-rarity matrix", () => {
+  it("sword spans four rarities; the four unique movesets are unique-only", () => {
+    // §143 splits passives by rarity and §141 families by
+    // rarity; this is the moveset cut. Thirteen movesets serve
+    // 55 weapons: sword is widest (common-epic, 10 weapons),
+    // spear matches its count but caps at epic via the staff
+    // alias, bow caps at rare, and fists plus the four named
+    // unique movesets (cookie_blade, cookie_pick, smacko,
+    // finlay) hold exactly one weapon each. No moveset reaches
+    // legendary — there are no legendary weapons (§139).
+    const matrix: Record<string, Record<string, number>> = {};
+    for (const d of Object.values(PLAY_ITEMS)) {
+      if (d.kind !== "weapon") continue;
+      const row = (matrix[d.moveset] ??= {});
+      row[d.rarity] = (row[d.rarity] ?? 0) + 1;
+    }
+    assert.deepEqual(matrix, {
+      fists: { common: 1 },
+      knife: { common: 1, uncommon: 1, epic: 1 },
+      pick: { common: 4, uncommon: 1, rare: 2, unique: 1 },
+      sword: { common: 4, uncommon: 2, rare: 2, epic: 2 },
+      axe: { common: 2, uncommon: 1, rare: 1, epic: 1, unique: 1 },
+      mace: { common: 2, rare: 1, unique: 2 },
+      spear: { common: 3, uncommon: 4, rare: 1, epic: 2 },
+      greatsword: { uncommon: 1, rare: 1, unique: 1 },
+      cookie_blade: { unique: 1 },
+      cookie_pick: { unique: 1 },
+      smacko: { unique: 1 },
+      finlay: { unique: 1 },
+      bow: { common: 2, uncommon: 2, rare: 1 },
+    });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 148. Passive-by-tier matrix
+// ---------------------------------------------------------------------------
+
+describe("passive-by-tier matrix", () => {
+  it("passives start at tier 2 for weapons; tier 1 has none at all", () => {
+    // §143 counted the 32 passives by kind and rarity; by tier
+    // they cluster mid-game: tier 4 holds the most (8 weapons),
+    // tiers 5 and 6 hold 7 weapons each (plus the hound bell
+    // trinket at tier 5), and tier 7 only 3. No tier-1 item and
+    // no armour piece carries a passive; the sole sub-tier-2
+    // passive is the tier-0 rot tonic.
+    const matrix: Record<string, Record<string, number>> = {};
+    for (const d of Object.values(PLAY_ITEMS)) {
+      if (!d.passive) continue;
+      const row = (matrix[d.tier] ??= {});
+      row[d.kind] = (row[d.kind] ?? 0) + 1;
+    }
+    assert.deepEqual(matrix, {
+      0: { consumable: 1 },
+      2: { weapon: 2 },
+      3: { weapon: 3 },
+      4: { weapon: 8 },
+      5: { weapon: 7, trinket: 1 },
+      6: { weapon: 7 },
+      7: { weapon: 3 },
+    });
+    assert.deepEqual(
+      Object.values(PLAY_ITEMS)
+        .filter((d) => d.passive && d.tier < 2)
+        .map((d) => d.id),
+      ["cons_rot_tonic"],
+    );
+  });
+});

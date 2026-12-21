@@ -516,3 +516,13 @@ test("detail resolves hotbar assigned note once", () => {
   assert.ok(bag.includes("put this item there{assignedNote}.</p>"), "hotbar help does not read assignedNote");
   assert.equal(bag.split("{assigned ? ` (now in slot").length - 1, 0, "assigned note still branched in JSX");
 });
+
+// Bag item rows built their rarity border colour inline in JSX beside
+// resolved rarity/rowClass; resolve the border colour once per row.
+test("bag item rows resolve rarity border once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const bag = src.slice(src.indexOf("function Bag"), src.indexOf("function Shop"));
+  assert.ok(bag.includes('const borderColor = rarity !== "common" ? RARITY_COLOR[rarity as Rarity] : undefined;'), "border colour not resolved once");
+  assert.ok(bag.includes("style={{ borderColor }}"), "bag item does not read borderColor");
+  assert.equal(bag.split('style={{ borderColor: rarity !== "common"').length - 1, 0, "border colour still branched in JSX");
+});

@@ -151,12 +151,15 @@ jobs:
           - { profile: desktop-dpr1, tier: medium, pass: 2, range: "1-10", timeout: 55 }
           - { profile: phone-landscape-dpr2, tier: medium, pass: 1, range: "1-10", timeout: 55 }
           - { profile: phone-landscape-dpr2, tier: medium, pass: 2, range: "1-10", timeout: 55 }
-          - { profile: desktop-dpr1, tier: low, pass: 1, range: "1-10", timeout: 55 }
-          - { profile: desktop-dpr1, tier: low, pass: 2, range: "1-10", timeout: 55 }
-          - { profile: desktop-dpr2, tier: low, pass: 1, range: "1-10", timeout: 55 }
-          - { profile: desktop-dpr2, tier: low, pass: 2, range: "1-10", timeout: 55 }
-          - { profile: phone-landscape-dpr2, tier: low, pass: 1, range: "1-10", timeout: 55 }
-          - { profile: phone-landscape-dpr2, tier: low, pass: 2, range: "1-10", timeout: 55 }
+          # Slice 9: low passes measured 7.4-16.4 min whole (dispatch
+          # 50902645107) — far under the high halves, but six separate jobs
+          # claim runner slots the queued high/medium legs need. Both low
+          # passes per profile now share one job/invocation (same 2 passes,
+          # same 10 judged frames each, one browser load instead of two);
+          # projected ~20-25 min sequential, still well under critical path.
+          - { profile: desktop-dpr1, tier: low, pass: "1+2", passes: "low:1,low:2", range: "1-10", timeout: 55 }
+          - { profile: desktop-dpr2, tier: low, pass: "1+2", passes: "low:1,low:2", range: "1-10", timeout: 55 }
+          - { profile: phone-landscape-dpr2, tier: low, pass: "1+2", passes: "low:1,low:2", range: "1-10", timeout: 55 }
     defaults:
       run:
         working-directory: web
@@ -166,7 +169,7 @@ jobs:
       - uses: ./.github/actions/browser-setup
       - name: black-frame test (${{ matrix.profile }}, ${{ matrix.tier }} pass ${{ matrix.pass }} samples ${{ matrix.range }})
         timeout-minutes: ${{ matrix.timeout }}
-        run: node scripts/black-frame.mjs --url http://127.0.0.1:4173/ --out smoke-out --profiles ${{ matrix.profile }} --passes ${{ matrix.tier }}:${{ matrix.pass }} --sample-range ${{ matrix.range }}
+        run: node scripts/black-frame.mjs --url http://127.0.0.1:4173/ --out smoke-out --profiles ${{ matrix.profile }} --passes ${{ matrix.passes || format('{0}:{1}', matrix.tier, matrix.pass) }} --sample-range ${{ matrix.range }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -226,9 +229,13 @@ jobs:
 
   # Split from browser-smoke (measured run 50853164851: smoke 32.8m +
   # endings 5.5m sequential = critical path; endings also skipped entirely
-  # whenever smoke failed). Same scripts, same assertions.
+  # whenever smoke failed). Slice 9: music joins this job — endings measured
+  # 4.8 min and music 7.1 min (dispatch 50902645107), ~12 min sequential is
+  # far under the black-frame critical path and frees a runner slot at
+  # release for a queued black-frame leg. Same scripts/assertions/caps;
+  # trailing steps if: always() so no failure drops later coverage.
   browser-endings:
-    name: "browser: endings and character sheet"
+    name: "browser: endings, character sheet and music"
     needs: [changes, web-core]
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
@@ -245,6 +252,11 @@ jobs:
         if: always()
         timeout-minutes: 20
         run: node scripts/ui-sheet.mjs --url http://127.0.0.1:4173/ --out smoke-out
+      # AUD: recorded music waits for a gesture, plays one piece, is not restarted; settings survive a reload
+      - name: music (HEADLESS)
+        if: always()
+        timeout-minutes: 20
+        run: node scripts/music.mjs --url http://127.0.0.1:4173/ --out smoke-out
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -252,31 +264,7 @@ jobs:
           path: web/smoke-out
           if-no-files-found: ignore
 
-  browser-music:
-    name: "browser: music"
-    needs: [changes, web-core]
-    if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: web
-    steps:
-      # local composite actions need the repo checked out first
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/browser-setup
-      # AUD: recorded music waits for a gesture, plays one piece, is not restarted; settings survive a reload
-      # music.mjs took 10 min and music-fight.mjs over 5 on a slow runner: one limit per script
-      - name: music (HEADLESS)
-        timeout-minutes: 20
-        run: node scripts/music.mjs --url http://127.0.0.1:4173/ --out smoke-out
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: smoke-out-music
-          path: web/smoke-out
-          if-no-files-found: ignore
-
-  # Split from browser-music (measured run 50853164851: 9.7 + 9.4 + 2.7m
+  # Split from the old browser-music job (measured run 50853164851: 9.7 + 9.4 + 2.7m
   # sequential; fight/zone also skipped whenever music failed).
   browser-music-fight:
     name: "browser: music in a fight and region loading"

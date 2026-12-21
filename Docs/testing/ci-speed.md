@@ -210,3 +210,26 @@ two runs competing for runners. Main ebad97aa old-CI run 50868079490
 finished for comparison: browser 122 min, notice desktop
 repeat-on-re-entry FAIL, HUD/death skipped, black-frame 60-min timeout
 after low+medium pass 1 (0 black) — the families this branch removes.
+
+Slice 7 final (dispatch 50890898427): cancelled 21:25Z with only the two
+slowest legs left (desktop-dpr2 high pass 2 spawn half, desktop-dpr1 high
+pass 2 whole — the leg slice 8 splits); 36 success, 3 failures all known
+families (notice phone cold-open, map phone-wide prompt-over-minimap, HUD
+layout overlaps). No clean wall-clock; slice 8 dispatch 50902645107
+(3f990d63) started 21:24Z instead. Interim slice 8: smoke 13.3 min and
+import 11.3 min in parallel, notice+map desktop pass 12.9, phone notice
+cold-open FAIL with map still run and passed (`if: always()` preserved
+coverage), phone-wide prompt-over-minimap, HUD layout — known families
+only. Queue still binds: 40 jobs, 21 started by 21:27Z, last leg
+(desktop-dpr1 high pass 2 spawn half) only started 21:49Z; per-job setup
+is only ~0.5 min, so slot count, not setup, is the cost.
+
+Slice 9: free slots by merging short jobs, no assertion changed. Low
+black-frame passes measured 7.4-16.4 min whole, so both low passes per
+profile share one job/invocation (`--passes low:1,low:2`, same 2 passes x
+10 judged frames, one browser load; projected ~20-25 min sequential).
+Endings (4.8 min) + music (7.1 min) share one job (~12 min sequential,
+trailing steps `if: always()`, per-script caps unchanged). 40 jobs -> 36;
+matrix coverage verified programmatically: exactly 18 passes x 10 samples,
+each judged once. Projection until a dispatch measures queue delay and
+wall-clock; not dispatched while 50902645107 is measuring slice 8.

@@ -267,6 +267,21 @@ test("Bram telegraphs the opening and follow-up swings, and their hits still off
   assert.equal(w.bram.st, "stagger");
 });
 
+test("the charge lane covers the damage radius on either side and past the endpoint", () => {
+  for (const offset of [-1.61, -1.55, 1.55, 1.61]) {
+    const w = makeWorld({ x: 40 + offset, z: 110 });
+    // Start after tracking locks, facing due south along the negative Z axis.
+    w.bram.applySnap({ ...w.bram.snap(), s: 5, t: 0.2, d: 0.9, yw: Math.PI });
+    step(w, 1, 1 / 60);
+    const lane = w.calls.find(c => c.kind === "decal" && c.shape === 2);
+    assert.ok(lane);
+    assert.equal((lane.o as { w: number }).w, 1.6);
+    assert.equal(lane.len, 12.6);
+    step(w, 40, 1 / 60);
+    assert.equal(w.calls.filter(c => c.kind === "hurt").length, Math.abs(offset) < 1.6 ? 1 : 0);
+  }
+});
+
 test("Bram stops tracking before a leap lands and leaves a punish window", () => {
   const w = makeWorld({ x: 46, z: 116.5 });
   w.bram.applySnap({ ...w.bram.snap(), s: 7, d: 0.8, t: 0.8, tx: 44, tz: 116.5, ph: 2, eg: 1, hp: 280 });

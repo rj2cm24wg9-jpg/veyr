@@ -107,7 +107,7 @@ try {
   assert.ok(await V("strike", "bram", Math.ceil(ready.hp * 0.51)), "test strike crosses half health");
   const rage = await until("phase-two reinforcement window", (b) => b.phase === 2 && b.st === "enrage", 360, 6);
   await V("camDistance", 7);
-  await aimFrom(47, 120, rage, first ? 0.12 : 0.35);
+  await aimFrom(42, 121, rage, first ? 0.18 : 0.54);
   await step(20, true);
   await screenshot("phase-two-wave");
   console.log(`${profile}: captured phase-two enrage at ${rage.hp}/${rage.max} HP`);
@@ -116,9 +116,12 @@ try {
   for (let i = 0; i < 50 && rangedTells.size; i++) {
     const b = await boss();
     if (b.st === "stalk") {
-      const dx = 40 - b.x, dz = 114 - b.z, d = Math.hypot(dx, dz);
-      await aimFrom(b.x + (d > 0.5 ? 7 * dx / d : 7), b.z + (d > 0.5 ? 7 * dz / d : 0), b, first ? 0.12 : 0.42);
+      // Draw the fight along the clearing, away from the altar and its pillars.
+      const side = b.x > 40 ? -1 : 1;
+      await aimFrom(b.x + side * 6.5, 120, b, first ? 0.32 : 0.55);
     } else if (rangedTells.has(b.st)) {
+      const pos = await V("state");
+      await V("face", Math.atan2(b.x - pos.x, b.z - pos.z), first ? (b.st === "leaptell" ? 0.62 : 0.33) : 0.6);
       await step(8, true);
       await screenshot(rangedTells.get(b.st));
       console.log(`${profile}: captured ${rangedTells.get(b.st)}`);

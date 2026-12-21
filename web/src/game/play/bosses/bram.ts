@@ -39,6 +39,7 @@ const TELLS: St[] = ["tell", "chargetell", "leaptell", "leap"];
 const COMMITTED: St[] = ["intro", "enrage", "leap", "slam", "charge", "dying", "dead", "dormant"];
 
 const CHARGE_LEN = 11;
+const CHARGE_RADIUS = 1.6;
 const CHARGE_T = 0.5;
 const CHARGE_TELL = 0.9;
 const LEAP_TELL = 0.8;
@@ -740,7 +741,7 @@ export class Bram implements Boss {
         this.x = s.x;
         this.z = s.z;
         if (rng() < 0.6) env.dust.emit({ x: this.x, y: this.y + 0.15, z: this.z, vx: rng() - 0.5, vy: 0.8, vz: rng() - 0.5, life: 0.5, size: 0.35, color: 0x4a4438, a: 0.5, grav: 1 });
-        this.strike((q) => Math.hypot(q.x - this.x, q.z - this.z) < 1.6, 22 + (Math.min(this.phaseN, 2) - 1) * 2, { knock: 3 });
+        this.strike((q) => Math.hypot(q.x - this.x, q.z - this.z) < CHARGE_RADIUS, 22 + (Math.min(this.phaseN, 2) - 1) * 2, { knock: 3 });
         if (this.t <= 0 || bumped) this.go("recover", 0.7);
         break;
       }
@@ -905,7 +906,7 @@ export class Bram implements Boss {
       case "chargetell":
         action = "thrust";
         at = 0.35 * ease(k);
-        this.decal?.show(2, this.x, this.y, this.z, this.yaw, CHARGE_LEN + 1, k, { w: 1.1, color: green });
+        this.decal?.show(2, this.x, this.y, this.z, this.yaw, CHARGE_LEN + CHARGE_RADIUS, k, { w: CHARGE_RADIUS, color: green });
         break;
       case "charge":
         action = "thrust";

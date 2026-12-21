@@ -4192,6 +4192,11 @@ html.vm-sheet-page body {
     top: calc(60px + var(--sat));
     right: calc(12px + var(--sar));
   }
+  .vm-hud:has(.vm-boss:not(.has-party)) ~ .vm-tip {
+    left: calc(114px + var(--sal));
+    top: calc(142px + var(--sat));
+    width: 208px;
+  }
   .vm-hud .vm-boss:not(.has-party) {
     left: calc(212px + var(--sal));
     right: calc(224px + var(--sar));

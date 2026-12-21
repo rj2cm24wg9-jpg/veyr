@@ -351,6 +351,7 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
   const musicOffClass = [musicMuted && "on"].filter(Boolean).join(" ");
   const perfClass = [perfHud && "on"].filter(Boolean).join(" ");
   const musicOff = muted || musicMuted || vol.music === 0 || vol.master === 0;
+  const musicStatus = musicOff ? "Music is off." : nowPlaying ? `Now playing: ${nowPlaying}.` : "Music starts with your first tap, click or key.";
   return (
     <div className="vm-settings vm-scroll">
       {extra}
@@ -432,7 +433,7 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
             </button>
           </div>
         </div>
-        <p aria-live="polite">{musicOff ? "Music is off." : nowPlaying ? `Now playing: ${nowPlaying}.` : "Music starts with your first tap, click or key."}</p>
+        <p aria-live="polite">{musicStatus}</p>
       </div>
       <HudTextField />
       <div className="vm-field">

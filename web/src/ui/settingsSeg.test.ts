@@ -258,7 +258,7 @@ test("music status counts master volume zero as off", () => {
     app.includes("const musicOff = muted || musicMuted || vol.music === 0 || vol.master === 0;"),
     "music status ignores master volume zero",
   );
-  assert.ok(app.includes('{musicOff ? "Music is off."'), "music line does not read the shared const");
+  assert.ok(app.includes('const musicStatus = musicOff ? "Music is off."'), "music line does not read the shared const");
 });
 
 // Volume rows built the slider label and percent valuetext inline
@@ -278,4 +278,13 @@ test("camera segment resolves perspective label once", () => {
   assert.ok(app.includes('const perspectiveLabel = first ? "First person" : "Third person";'), "perspective label not resolved once");
   assert.ok(app.includes(">{perspectiveLabel}</button>"), "camera button does not read perspectiveLabel");
   assert.equal(app.split('{first ? "First person" : "Third person"}').length - 1, 0, "perspective label still branched in JSX");
+});
+
+// Settings built the music status line inline in JSX beside the
+// resolved musicOff/nowPlaying; resolve the status text once.
+test("settings resolves music status once", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(app.includes('const musicStatus = musicOff ? "Music is off." : nowPlaying ? `Now playing: ${nowPlaying}.` : "Music starts with your first tap, click or key.";'), "music status not resolved once");
+  assert.ok(app.includes('<p aria-live="polite">{musicStatus}</p>'), "music line does not read musicStatus");
+  assert.equal(app.split('{musicOff ? "Music is off."').length - 1, 0, "music status still branched in JSX");
 });

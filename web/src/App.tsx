@@ -461,6 +461,8 @@ function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "No class
   const { body, skin, hair, hairColor, coat, beard } = look;
   const cleanShaven = beard === 0;
   const bearded = beard === 1;
+  const cleanClass = cleanShaven ? "on" : "";
+  const beardedClass = bearded ? "on" : "";
   const shownError = error || localErr;
   const set = (p: Partial<Look>) => {
     const next = { ...look, ...p };
@@ -481,8 +483,9 @@ function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "No class
           <div className="vm-seg" role="group" aria-label="Build">
             {BODY_NAMES.map((b, i) => {
               const on = body === i;
+              const onClass = on ? "on" : "";
               return (
-              <button key={b} className={on ? "on" : ""} aria-pressed={on} onClick={() => set({ body: i as Look["body"] })}>
+              <button key={b} className={onClass} aria-pressed={on} onClick={() => set({ body: i as Look["body"] })}>
                 {b}
               </button>
               );
@@ -494,8 +497,9 @@ function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "No class
           <div className="vm-swatches" role="group" aria-label="Skin">
             {SKINS.map((c, i) => {
               const on = skin === i;
+              const onClass = on ? "on" : "";
               return (
-              <button key={c} className={on ? "on" : ""} style={{ background: c }} onClick={() => set({ skin: i })} aria-label={"skin " + (i + 1)} aria-pressed={on} />
+              <button key={c} className={onClass} style={{ background: c }} onClick={() => set({ skin: i })} aria-label={"skin " + (i + 1)} aria-pressed={on} />
               );
             })}
           </div>
@@ -505,8 +509,9 @@ function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "No class
           <div className="vm-seg" role="group" aria-label="Hair style">
             {STYLES.map((s, i) => {
               const on = hair === i;
+              const onClass = on ? "on" : "";
               return (
-              <button key={s} className={on ? "on" : ""} aria-pressed={on} onClick={() => set({ hair: i as Look["hair"] })}>
+              <button key={s} className={onClass} aria-pressed={on} onClick={() => set({ hair: i as Look["hair"] })}>
                 {s}
               </button>
               );
@@ -515,8 +520,9 @@ function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "No class
           <div className="vm-swatches" role="group" aria-label="Hair colour">
             {HAIRS.map((c, i) => {
               const on = hairColor === i;
+              const onClass = on ? "on" : "";
               return (
-              <button key={c} className={on ? "on" : ""} style={{ background: c }} onClick={() => set({ hairColor: i })} aria-label={"hair colour " + (i + 1)} aria-pressed={on} />
+              <button key={c} className={onClass} style={{ background: c }} onClick={() => set({ hairColor: i })} aria-label={"hair colour " + (i + 1)} aria-pressed={on} />
               );
             })}
           </div>
@@ -524,10 +530,10 @@ function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "No class
         <div className="vm-field">
           <label>Beard</label>
           <div className="vm-seg" role="group" aria-label="Beard">
-            <button className={cleanShaven ? "on" : ""} aria-pressed={cleanShaven} onClick={() => set({ beard: 0 })}>
+            <button className={cleanClass} aria-pressed={cleanShaven} onClick={() => set({ beard: 0 })}>
               Clean-shaven
             </button>
-            <button className={bearded ? "on" : ""} aria-pressed={bearded} onClick={() => set({ beard: 1 })}>
+            <button className={beardedClass} aria-pressed={bearded} onClick={() => set({ beard: 1 })}>
               Bearded
             </button>
           </div>
@@ -537,8 +543,9 @@ function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "No class
           <div className="vm-swatches" role="group" aria-label="Coat">
             {COATS.map((c, i) => {
               const on = coat === i;
+              const onClass = on ? "on" : "";
               return (
-              <button key={c} className={on ? "on" : ""} style={{ background: c }} onClick={() => set({ coat: i })} aria-label={"coat " + (i + 1)} aria-pressed={on} />
+              <button key={c} className={onClass} style={{ background: c }} onClick={() => set({ coat: i })} aria-label={"coat " + (i + 1)} aria-pressed={on} />
               );
             })}
           </div>

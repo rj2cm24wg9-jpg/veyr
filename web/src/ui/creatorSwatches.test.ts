@@ -149,3 +149,16 @@ test("creator resolves look fields once", () => {
   assert.ok(creator.includes("const cleanShaven = beard === 0;"), "cleanShaven does not read the beard const");
   assert.ok(creator.includes("const on = body === i;"), "build selection does not read the body const");
 });
+
+// Creator segment/swatch rows built their on class inline in JSX
+// while selection was resolved once; resolve each row class once.
+test("creator resolves segment and swatch classes once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const creator = src.slice(src.indexOf("function Creator("), src.indexOf("function Compass"));
+  assert.equal(creator.split('const onClass = on ? "on" : "";').length - 1, 5, "creator row classes not resolved once per row map");
+  assert.equal(creator.split('className={on ? "on" : ""}').length - 1, 0, "creator on class still branched in JSX");
+  assert.ok(creator.includes('const cleanClass = cleanShaven ? "on" : "";'), "clean-shaven class not resolved once");
+  assert.ok(creator.includes('const beardedClass = bearded ? "on" : "";'), "bearded class not resolved once");
+  assert.ok(creator.includes("className={cleanClass}"), "clean-shaven button does not read cleanClass");
+  assert.ok(creator.includes("className={beardedClass}"), "bearded button does not read beardedClass");
+});

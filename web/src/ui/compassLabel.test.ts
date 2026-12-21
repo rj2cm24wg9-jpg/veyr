@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { compassLabel } from "./compassLabel.ts";
+import { compassDist, compassLabel } from "./compassLabel.ts";
 
 // The compass strip was purely visual: cardinal letters and an
 // objective diamond with a distance, none of it announced. Positive
@@ -15,6 +15,20 @@ test("compass label says where the objective lies", () => {
   assert.equal(compassLabel(-Math.PI + 0.1, 42), "Compass. Objective 42m behind you");
   // the strip hides the distance at 3m or closer; the label matches
   assert.equal(compassLabel(0, 2), "Compass. Objective ahead");
+});
+
+// The strip and its label each built the distance ("42m", hidden at
+// 3m or closer) from their own copy of the threshold and rounding;
+// one helper owns the format so they cannot drift apart.
+test("compass distance format is owned once", () => {
+  assert.equal(compassDist(42.4), "42m");
+  assert.equal(compassDist(3), "");
+  assert.equal(compassDist(2), "");
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("<small>{compassDist(dist)}</small>"), "strip does not read compassDist");
+  assert.equal(src.split("dist > 3").length - 1, 0, "strip still owns the distance threshold");
+  const helper = readFileSync(new URL("./compassLabel.ts", import.meta.url), "utf8");
+  assert.equal(helper.split("dist > 3").length - 1, 1, "distance threshold not owned once in the helper");
 });
 
 test("compass strip carries the label", () => {

@@ -23,7 +23,7 @@ import { hotbarKey } from "./ui/hotbarKey";
 import { countLabel } from "./ui/countLabel";
 import { zoneArtUrl } from "./ui/zoneArt";
 import { xpFill, xpLabel } from "./ui/xpLabel";
-import { compassLabel } from "./ui/compassLabel";
+import { compassDist, compassLabel } from "./ui/compassLabel";
 import { bagItemLabel } from "./ui/bagItemLabel";
 import { ZoneLoading } from "./ui/ZoneLoading";
 import { usePanelFocus } from "./ui/usePanelFocus";
@@ -605,7 +605,7 @@ function Compass({ hud }: { hud: Hud }) {
       })}
       {bearing !== null && (
         <span className={objectiveClass} style={{ left: left(Math.max(-halfSpan, Math.min(halfSpan, bearing))) }}>
-          ◆<small>{dist > 3 ? `${Math.round(dist)}m` : ""}</small>
+          ◆<small>{compassDist(dist)}</small>
         </span>
       )}
     </div>

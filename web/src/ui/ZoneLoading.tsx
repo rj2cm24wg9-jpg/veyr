@@ -18,6 +18,7 @@ function ZonePainting({ zone }: { zone: ZoneId }) {
   const { light, haze, ridge, land, landmark } = paintings[zone];
   const trees = zone === "over" || zone === "hunt";
   const indoor = ZONES[zone].indoor;
+  const waterPath = zone === "mire" ? "M63 226l211-4-68 9-117 1z M88 243l130-4-63 7z M162 262l103-9-31 8z" : "M181 203q48 7 40 19t-48 22q-45 13 40 33l101 43H154q-69-36-51-60 13-16 53-26 68-16 25-31z";
   return (
     <svg aria-hidden="true" className="vm-loading-art" viewBox="0 0 360 320" preserveAspectRatio="xMidYMid slice">
       <defs>
@@ -39,7 +40,7 @@ function ZonePainting({ zone }: { zone: ZoneId }) {
       <path fill={light} opacity=".2" d="M0 198q78-17 143 5t217-7v8q-138 33-233 7T0 205z" />
       <path fill={land} fillRule="evenodd" d={landmark} />
       <path fill={land} d="M0 214q60-32 130-15t118 6q66-25 112-1v116H0z" />
-      <path fill={light} opacity=".26" d={zone === "mire" ? "M63 226l211-4-68 9-117 1z M88 243l130-4-63 7z M162 262l103-9-31 8z" : "M181 203q48 7 40 19t-48 22q-45 13 40 33l101 43H154q-69-36-51-60 13-16 53-26 68-16 25-31z"} />
+      <path fill={light} opacity=".26" d={waterPath} />
       {trees && (
         <path fill={land} d="M22 220l20-40h-7l12-22 11 22h-7l18 40z M49 216l21-27h-7l11-22 13 22h-7l16 27z M274 221l19-39h-7l12-25 13 25h-7l18 39z M300 222l26-53h-8l14-27 14 27h-8l22 53z" />
       )}

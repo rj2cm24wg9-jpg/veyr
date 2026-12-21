@@ -32,3 +32,11 @@ test("loading section resolves loading class once", () => {
   assert.ok(src.includes("<section className={loadingClass}"), "section does not read loadingClass");
   assert.equal(src.split('travel ? "vm-loading').length - 1, 0, "travel still branched in section class");
 });
+
+// The painting branched the water path inline in JSX beside resolved
+// trees/indoor; resolve waterPath once beside them.
+test("zone painting resolves water path once", () => {
+  assert.ok(src.includes('const waterPath = zone === "mire" ?'), "waterPath const missing");
+  assert.ok(src.includes('d={waterPath}'), "water path does not read waterPath");
+  assert.equal(src.split('zone === "mire"').length - 1, 1, "mire check re-derived");
+});

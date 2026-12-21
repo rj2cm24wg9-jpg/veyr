@@ -181,3 +181,15 @@ test("mark rows resolve their fields once", () => {
     assert.equal(marks.split(field).length - 1, 0, `${field} still walked in mark rows`);
   }
 });
+
+// Place rows walked p.found four times and p.heard three times
+// (class, name gate, Found badge, line choice).
+test("place rows resolve their fields once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const journal = src.slice(src.indexOf("function Journal"), src.indexOf("function Talk"));
+  const places = journal.slice(journal.indexOf("{places.map"), journal.indexOf('{tab === "beasts"'));
+  assert.ok(places.includes("const { name, found, heard, line } = p;"), "place fields not resolved once");
+  for (const field of ["p.found", "p.heard", "p.name", "p.line"]) {
+    assert.equal(places.split(field).length - 1, 0, `${field} still walked in place rows`);
+  }
+});

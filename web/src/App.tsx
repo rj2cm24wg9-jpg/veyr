@@ -1558,15 +1558,18 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
         {tab === "places" && (
           <div className="vm-journal vm-scroll">
             <p className="vm-sub">Hidden places. People will tell you where to look, if you stop and talk.</p>
-            {places.map((p) => (
-              <div key={p.id} className={`vm-quest ${p.found ? "main" : ""} ${p.heard || p.found ? "" : "done"}`}>
+            {places.map((p) => {
+              const { name, found, heard, line } = p;
+              return (
+              <div key={p.id} className={`vm-quest ${found ? "main" : ""} ${heard || found ? "" : "done"}`}>
                 <b>
-                  {p.heard || p.found ? p.name : <span role="img" aria-label="Unknown place">? ? ?</span>}
-                  {p.found && <em>Found</em>}
+                  {heard || found ? name : <span role="img" aria-label="Unknown place">? ? ?</span>}
+                  {found && <em>Found</em>}
                 </b>
-                <span>{p.heard ? p.line : p.found ? "Found without being told." : "No one has told you of this yet."}</span>
+                <span>{heard ? line : found ? "Found without being told." : "No one has told you of this yet."}</span>
               </div>
-            ))}
+              );
+            })}
           </div>
         )}
         {tab === "beasts" && (

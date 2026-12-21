@@ -1,11 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ORES, SEAMS, VEINS, broken, mineCenter, mineTierAt, mineWidth, pickFor, seamDamage, seamDrops, veinRefusal, zoneBand, type Ore } from "./mining.ts";
+import { ORES, SEAMS, VEINS, broken, mineCenter, mineTierAt, mineWidth, pickFor, seamDamage, seamDrops, seamInFront, veinRefusal, zoneBand, type Ore } from "./mining.ts";
 import { GRAVES } from "./naming.ts";
 import { FINDS } from "./explore.ts";
 import { ZONES } from "./zones.ts";
 import { ITEMS } from "./items.ts";
 import { tryCraft } from "../rules.ts";
+
+test("a third-person seam must be ahead of the camera heading", () => {
+  assert.equal(seamInFront(1, 2, 0), true);
+  assert.equal(seamInFront(1, 2, Math.PI), false);
+  assert.equal(seamInFront(2, -1, Math.PI / 2), true);
+  assert.equal(seamInFront(-2, -1, Math.PI / 2), false);
+});
 
 test("every ore wall sits in an outdoor land, clear of other finds, and pays in real items", () => {
   assert.equal(new Set(VEINS.map((v) => v.id)).size, VEINS.length);

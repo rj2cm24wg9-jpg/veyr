@@ -1,0 +1,128 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+// Detail-pane actions were bare "Eat"/"Use"/"Equip"/"Set", so a
+// screen reader (or a tab through the pane) never said which item
+// or rune they act on. App.tsx is JSX, so pin the labels in source.
+test("detail actions name the item or rune they act on", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("aria-label={`${selected.food > 0 ? (selected.raw ? \"Eat raw\" : \"Eat\") : \"Use\"} ${selected.name}`}"), "eat/use label does not name the item");
+  assert.ok(src.includes("aria-label={`Equip ${selected.name}`}"), "equip label does not name the item");
+  assert.ok(src.includes("aria-label={`Set ${e.name} on ${selected.name}:"), "enchant label does not name rune and item");
+});
+
+test("detail Type labels every item kind, coin included", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const items = readFileSync(new URL("../game/data/items.ts", import.meta.url), "utf8");
+  const kinds = [...items.match(/export type Kind = ([^;]+);/)![1].matchAll(/"([a-z]+)"/g)].map((m) => m[1]);
+  const labelBlock = src.match(/const KIND_LABEL[^=]*= \{([^}]+)\}/)![1];
+  for (const kind of kinds) {
+    assert.ok(new RegExp(`\\b${kind}: "`).test(labelBlock), `KIND_LABEL has no label for ${kind}; detail Type would show the raw kind`);
+  }
+});
+
+test("enchant Set button announces its cost", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("on ${selected.name}: ${e.cost}"), "enchant label hides cost");
+});
+
+test("kind and gear-slot labels are type-complete against the item unions", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  // Record<string, string> lets a new Kind/Slot ship unlabelled and fall
+  // back to the raw id in the detail/gear panes; the Record types make
+  // tsc demand a label for every union member.
+  assert.ok(src.includes("const KIND_LABEL: Record<Kind, string>"), "KIND_LABEL is not keyed by Kind");
+  assert.ok(src.includes('Record<Exclude<Slot, "none">, string>'), "gear slot labels are not keyed by Slot");
+});
+
+test("disabled enchant Set button says materials are short", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  // e.ok is purely "cost affordable" in Game's snapshot, so a disabled
+  // Set button can state that reason instead of promising the action.
+  assert.ok(src.includes('${e.ok ? "" : ", not enough materials"}'), "enchant label hides why it is disabled");
+});
+
+test("hotbar assign slots say why they are disabled", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  // Slots disable when the item cannot go on the bar, but the label
+  // still promised "Put X in hotbar slot N"; the reason was a note below.
+  assert.ok(src.includes('${usable ? "" : ", only weapons, tools and consumables go on the hotbar"}'), "hotbar assign label hides why it is disabled");
+});
+
+// The bag walked hud.load five times per render (stats line, foot
+// gate, over class, readout, over text, bar width) and compared it
+// against LOAD_LIMIT twice; now one load/overloaded pair of consts.
+test("bag resolves carry load and overloaded once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.equal([...src.matchAll(/\bhud\.load\b/g)].length, 1, "hud.load must be read once");
+  assert.ok(src.includes("const load = hud.load;"), "load const missing");
+  assert.ok(src.includes("const overloaded = load !== null && load > LOAD_LIMIT;"), "overloaded const missing");
+});
+
+// The bag walked hud.items four times per render (visible list, main
+// hand, worn lookup, set-bonus count); now one `all` const. The
+// visible list still drops arm_cloth, but equipped lookups keep the
+// full list, so behaviour is unchanged.
+test("bag resolves hud.items once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.equal([...src.matchAll(/\bhud\.items\b/g)].length, 1, "hud.items must be read once");
+  assert.ok(src.includes("const all = hud.items;"), "all const missing");
+  assert.ok(src.includes('if (i.id === "arm_cloth") continue;'), "visible list must derive from all");
+});
+
+// The bag read hud.hunger twice per render (stats Food line, foot
+// hunger stat) and hud.crowns twice (stats count, foot readout);
+// now destructured once. Play's hunger bar and the HUD/shop crown
+// readouts keep their own single reads.
+test("bag resolves hunger and crowns once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.equal([...src.matchAll(/\bhud\.hunger\b/g)].length, 1, "hud.hunger must be read once (Play bar only)");
+  assert.ok(src.includes("const { hunger, crowns, level"), "hunger/crowns destructure missing");
+  assert.ok(src.includes("<span>Food {hunger}/{HUNGER_MAX}</span>"), "stats food line not from the destructure");
+  assert.ok(src.includes("{countLabel(crowns, \"Crown\")}"), "stats crown count not from the destructure");
+});
+
+// Bag's stats block walked hud.level/xp/xpLo/xpHi/hp/maxHp/stam/
+// maxStam/defence inline while its other fields were resolved once
+// above; one destructure with hunger/crowns.
+test("bag resolves stats fields once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("const { hunger, crowns, level, xp, xpLo, xpHi, hp, maxHp, stam, maxStam, defence } = hud;"), "bag stats fields not destructured once");
+  assert.ok(src.includes("<span>Level {level} · {xpLabel(xp, xpLo, xpHi).title}</span>"), "level stat does not read the shared consts");
+  assert.ok(src.includes("<span>Health {hp}/{maxHp}</span>"), "health stat does not read the shared consts");
+  assert.ok(src.includes("<span>Stamina {Math.ceil(stam)}/{maxStam}</span>"), "stamina stat does not read the shared consts");
+  assert.equal(src.split("hud.hp").length - 1, 0, "hud.hp still walked outside destructures");
+  assert.equal(src.split("hud.defence").length - 1, 0, "hud.defence still walked outside the destructure");
+});
+
+// Bag category tabs filtered the whole item list once per category
+// per render to count it; count each item's category in one pass.
+test("bag counts categories in one pass", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.equal(src.split("items.filter((i) => inBagCategory(c,").length - 1, 0, "bag still filters items per category");
+  assert.ok(src.includes("const catCounts = new Map<BagCat, number>();"), "category counts not gathered in one pass");
+  assert.ok(src.includes("const n = c === \"all\" ? items.length : catCounts.get(c) ?? 0;"), "category tab does not read the shared counts");
+});
+
+// Bag filtered the whole item list once per set to count equipped
+// pieces, and looked the detail pane's set up three times; count
+// equipped sets in one pass and resolve the shown set once.
+test("bag counts equipped sets in one pass", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.equal(src.split("all.filter((i) => i.equipped && i.set").length - 1, 0, "bag still filters items per set");
+  assert.ok(src.includes("const setCounts = new Map<string, number>();"), "equipped sets not counted in one pass");
+  assert.equal(src.split("SET_BONUS[selected.set]").length - 1, 1, "detail pane still looks its set up repeatedly");
+  assert.ok(src.includes("const setBonus = selected?.set ? SET_BONUS[selected.set] : undefined;"), "shown set not resolved once");
+});
+
+// Bag walked the item list six times per render (cloth filter,
+// category filter, category counts, selected find, worn gather,
+// set counts); gather everything in one pass over hud.items.
+test("bag gathers items, shown, selected, worn and sets in one pass", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.equal(src.split("all.filter(").length - 1, 0, "bag still filters the full item list");
+  assert.equal(src.split("items.filter(").length - 1, 0, "bag still filters the shown items");
+  assert.equal(src.split("items.find(").length - 1, 0, "bag still scans for the selected item");
+  assert.equal(src.split("for (const i of all)").length - 1, 1, "bag does not gather in a single pass");
+});

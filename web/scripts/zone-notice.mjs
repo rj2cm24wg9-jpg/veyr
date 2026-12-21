@@ -53,7 +53,7 @@ for (const [tag, width, height, touch] of [["desktop", 1280, 720, false], ["phon
     }
     if (!kingdomLoaded) throw new Error("kingdom never loaded");
     const read = () => page.evaluate(() => {
-      const box = (q) => { const e = document.querySelector(q); if (!e) return null; const r = e.getBoundingClientRect(); const c = getComputedStyle(e); return { x: r.left, y: r.top, w: r.width, h: r.height, r: r.right, b: r.bottom, font: parseFloat(getComputedStyle(e.querySelector("b") ?? e).fontSize), opacity: +c.opacity, pointerEvents: c.pointerEvents, text: e.textContent }; };
+      const box = (q) => { const e = document.querySelector(q); if (!e) return null; const r = e.getBoundingClientRect(); const c = getComputedStyle(e); return { x: r.left, y: r.top, w: r.width, h: r.height, r: r.right, b: r.bottom, font: parseFloat(getComputedStyle(e.querySelector("b") ?? e).fontSize), opacity: +c.opacity, visibility: c.visibility, pointerEvents: c.pointerEvents, text: e.textContent }; };
       return { place: box(".vm-place"), big: box(".vm-region"), W: innerWidth, H: innerHeight, others: [".vm-vitals", ".vm-topright", ".vm-minimap", ".vm-objective", ".vm-compass"].map((q) => ({ q, ...box(q) })).filter((o) => o.w) };
     });
     let watchNo = 0;
@@ -68,7 +68,7 @@ for (const [tag, width, height, touch] of [["desktop", 1280, 720, false], ["phon
         const box = (el) => {
           const r = el.getBoundingClientRect();
           const c = getComputedStyle(el);
-          return { x: r.left, y: r.top, w: r.width, h: r.height, r: r.right, b: r.bottom, font: parseFloat(getComputedStyle(el.querySelector("b") ?? el).fontSize), opacity: +c.opacity, pointerEvents: c.pointerEvents, text: el.textContent };
+          return { x: r.left, y: r.top, w: r.width, h: r.height, r: r.right, b: r.bottom, font: parseFloat(getComputedStyle(el.querySelector("b") ?? el).fontSize), opacity: +c.opacity, visibility: c.visibility, pointerEvents: c.pointerEvents, text: el.textContent };
         };
         const capture = () => {
           for (const el of document.querySelectorAll(".vm-place")) {
@@ -179,7 +179,7 @@ for (const [tag, width, height, touch] of [["desktop", 1280, 720, false], ["phon
     if (p) {
       check(p.font <= 13 && p.h <= 28, `${tag}: it is one small line (${p.font}px text, ${p.h.toFixed(0)}px high)`);
       check(p.b < s.H * 0.3 && p.x >= 0 && p.r <= s.W, `${tag}: it sits in the top 30% of the screen, clear of the middle, and on screen (y ${p.y.toFixed(0)} to ${p.b.toFixed(0)} of ${s.H}; x ${p.x.toFixed(0)} to ${p.r.toFixed(0)} of ${s.W})`);
-      const hit = others.filter((o) => p.x < o.r - 1 && o.x < p.r - 1 && p.y < o.b - 1 && o.y < p.b - 1).map((o) => o.q);
+      const hit = others.filter((o) => o.visibility === "visible" && p.x < o.r - 1 && o.x < p.r - 1 && p.y < o.b - 1 && o.y < p.b - 1).map((o) => o.q);
       check(hit.length === 0, `${tag}: it covers no other HUD box${hit.length ? " (" + hit.join(", ") + ")" : ""}`);
       check(p.pointerEvents === "none", `${tag}: it takes no clicks`);
     }

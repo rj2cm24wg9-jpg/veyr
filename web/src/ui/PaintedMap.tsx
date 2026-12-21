@@ -104,11 +104,12 @@ export function PaintedMap({ chart }: { chart: Chart }) {
   const inspectHead = inspected ? labels[inspected.k] : "Survey notes";
   const inspectText = inspected ? inspected.label : "Hover, tap, or focus a pin to inspect it.";
   const mapLabel = `Map of ${name}. You are marked with an arrow. ${notes.join(". ")}`;
+  const exploredNote = `${explored}% explored`;
   return (
     <section className="vm-chart" aria-label="Survey chart">
       <div className="vm-chart-caption">
         <h3 className="vm-chart-name">{name}</h3>
-        <span className="vm-chart-progress">{explored}% explored</span>
+        <span className="vm-chart-progress">{exploredNote}</span>
       </div>
       <div className="vm-chart-field" ref={field}>
         <canvas ref={canvas} className="vm-chart-cv" role="img" aria-label={mapLabel} />

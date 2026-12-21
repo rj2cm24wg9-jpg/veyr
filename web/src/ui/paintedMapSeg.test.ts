@@ -139,3 +139,11 @@ test("chart canvas resolves map label once", () => {
   assert.ok(src.includes("aria-label={mapLabel}"), "canvas does not read mapLabel");
   assert.equal(src.split("aria-label={`Map of").length - 1, 0, "map label still built in JSX");
 });
+
+test("chart caption resolves explored note once", () => {
+  // Caption built the explored-% line inline in JSX beside resolved
+  // explored; resolve the note once.
+  assert.ok(src.includes("const exploredNote = `${explored}% explored`;"), "explored note not resolved once");
+  assert.ok(src.includes('<span className="vm-chart-progress">{exploredNote}</span>'), "caption does not read exploredNote");
+  assert.equal(src.split(">{explored}% explored").length - 1, 0, "explored note still built in JSX");
+});

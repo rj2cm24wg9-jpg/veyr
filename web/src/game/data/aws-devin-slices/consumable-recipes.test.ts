@@ -1,0 +1,2 @@
+import assert from "node:assert/strict";import test from "node:test";import { CONSUMABLE_RECIPES } from "./consumable-recipes.ts";
+test("consumable",()=>{const r=CONSUMABLE_RECIPES;assert.ok(r.length>=4);for(const x of r){assert.ok(x.id.startsWith("brew_"));assert.ok(x.outputId.length>0);assert.ok(Array.isArray(x.inputs)&&x.inputs.length>=1);assert.ok(x.seconds>0);assert.equal(x.proposal,true)}});

@@ -1,0 +1,2 @@
+import assert from "node:assert/strict";import test from "node:test";import { CRAFTING_STATION_TIERS } from "./crafting-station-tiers.ts";
+test("stations",()=>{const r=CRAFTING_STATION_TIERS;assert.ok(r.length>=4);for(let i=0;i<r.length;i++){const x=r[i];assert.ok(x.id.startsWith("station_"));assert.ok(x.maxRecipeTier>=1&&x.maxRecipeTier<=15);assert.ok(Array.isArray(x.upgradeInputs)&&x.upgradeInputs.length>=1);assert.equal(x.proposal,true);if(i)assert.ok(x.tier>r[i-1].tier)}});

@@ -1,0 +1,2 @@
+import assert from "node:assert/strict";import test from "node:test";import { ORE_SMELTING_YIELDS } from "./ore-smelting-yields.ts";
+test("smelt",()=>{const r=ORE_SMELTING_YIELDS;assert.ok(r.length>=4);for(const x of r){assert.ok(x.id.startsWith("smelt_"));assert.ok(x.inputId.length>0);assert.ok(x.outputId.length>0);assert.ok(x.outputQty>0);assert.ok(x.fuelQty>0);assert.ok(x.seconds>0);assert.equal(x.proposal,true)}});

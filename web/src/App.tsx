@@ -1680,6 +1680,7 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
                     const closed = !open;
                     const blocked = !focused && focusFull;
                     const focusLabel = focused ? `Take ${name} out of focus` : `Put ${name} in focus`;
+                    const techniqueLabel = closed ? `${name}, closed. Needs: ${needs}` : blocked ? `Put ${name} in focus, every slot is full` : focusLabel;
                     const state = focused ? "In focus" : open ? "Open" : "Closed";
                     const rowClass = ["vm-talent", "vm-technique", focused && "has", closed && "locked"].filter(Boolean).join(" ");
                     return (
@@ -1688,7 +1689,7 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
                       className={rowClass}
                       disabled={closed || blocked}
                       aria-pressed={focused}
-                      aria-label={closed ? `${name}, closed. Needs: ${needs}` : blocked ? `Put ${name} in focus, every slot is full` : focusLabel}
+                      aria-label={techniqueLabel}
                       onClick={() => api.focus(id)}
                     >
                       <b>

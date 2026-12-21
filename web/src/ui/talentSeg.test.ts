@@ -143,7 +143,8 @@ test("technique focus label resolves once", () => {
   assert.ok(src.includes('const focusLabel = focused ? `Take ${name} out of focus` : `Put ${name} in focus`;'), "focus label not resolved once");
   assert.equal(src.split('focused ? "Take"').length - 1, 0, "focus verb still derived inline");
   assert.equal(src.split('focused ? "out of"').length - 1, 0, "focus direction still derived inline");
-  assert.ok(src.includes(": focusLabel}"), "technique aria-label does not read the focus label");
+  assert.ok(src.includes(": focusLabel;"), "technique label does not read the focus label");
+  assert.ok(src.includes("aria-label={techniqueLabel}"), "technique aria-label does not read techniqueLabel");
 });
 
 // Technique rows derived their state text inline from focused/open
@@ -185,4 +186,14 @@ test("discipline trees resolve tree class once", () => {
   assert.ok(disciplines.includes('const treeClass = ["vm-tree", !treeOpen && "shut"].filter(Boolean).join(" ");'), "tree class not resolved once");
   assert.ok(disciplines.includes("<div key={treeId} className={treeClass}>"), "tree does not read treeClass");
   assert.equal(disciplines.split('vm-tree ${treeOpen').length - 1, 0, "treeOpen still branched in tree class");
+});
+
+// Technique rows built the full accessible label inline in JSX beside
+// the resolved closed/blocked gates and focusLabel; resolve it once.
+test("technique rows resolve technique label once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const journal = src.slice(src.indexOf("function Journal"), src.indexOf("function Talk"));
+  const disciplines = journal.slice(journal.indexOf("{onDisciplines &&"), journal.indexOf("{onTalents &&"));
+  assert.ok(disciplines.includes('const techniqueLabel = closed ? `${name}, closed. Needs: ${needs}` : blocked ? `Put ${name} in focus, every slot is full` : focusLabel;'), "technique label not resolved once");
+  assert.ok(disciplines.includes("aria-label={techniqueLabel}"), "technique aria-label does not read techniqueLabel");
 });

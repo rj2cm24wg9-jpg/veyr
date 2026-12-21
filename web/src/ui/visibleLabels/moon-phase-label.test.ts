@@ -1,0 +1,2 @@
+import assert from "node:assert/strict";import test from "node:test";import {moonPhaseLabel} from "./moon-phase-label.ts";
+test("moon",()=>{assert.equal(moonPhaseLabel(0),"New moon");assert.equal(moonPhaseLabel(1),"Waxing crescent");assert.equal(moonPhaseLabel(2),"First quarter");assert.equal(moonPhaseLabel(3),"Waxing gibbous");assert.equal(moonPhaseLabel(4),"Full moon");assert.equal(moonPhaseLabel(8),"New moon");assert.equal(moonPhaseLabel(-1),"Waning crescent")});

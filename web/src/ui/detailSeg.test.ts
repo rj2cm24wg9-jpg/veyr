@@ -513,7 +513,7 @@ test("detail resolves hotbar assigned note once", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   const bag = src.slice(src.indexOf("function Bag"), src.indexOf("function Shop"));
   assert.ok(bag.includes('const assignedNote = assigned ? ` (now in slot ${hotbarKey(assignedSlot)})` : "";'), "assigned note not resolved once");
-  assert.ok(bag.includes("put this item there{assignedNote}.</p>"), "hotbar help does not read assignedNote");
+  assert.ok(bag.includes("const hotbarNote = `Hotbar — tap a slot to put this item there${assignedNote}.`;"), "hotbar help does not read assignedNote");
   assert.equal(bag.split("{assigned ? ` (now in slot").length - 1, 0, "assigned note still branched in JSX");
 });
 
@@ -618,4 +618,13 @@ test("detail resolves rarity and kind once", () => {
   assert.ok(src.includes('<p className="vm-rarity">{rarityNote}</p>'), "rarity line does not read rarityNote");
   assert.ok(src.includes("<dt>Type</dt><dd>{kindLabel}</dd>"), "type line does not read kindLabel");
   assert.equal(src.split("{selRarity} · tier {selTier}").length - 1, 0, "rarity note still built in JSX");
+});
+
+// Detail built the hotbar intro line inline in JSX beside resolved
+// assignedNote; resolve the line once.
+test("detail resolves hotbar intro once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("const hotbarNote = `Hotbar — tap a slot to put this item there${assignedNote}.`;"), "hotbar intro not resolved once");
+  assert.ok(src.includes('<p className="vm-sub">{hotbarNote}</p>'), "hotbar help does not read hotbarNote");
+  assert.equal(src.split("put this item there{assignedNote}").length - 1, 0, "hotbar intro still built in JSX");
 });

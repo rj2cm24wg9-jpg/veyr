@@ -4255,3 +4255,95 @@ describe("name punctuation", () => {
     }
   });
 });
+
+// ---------------------------------------------------------------------------
+// 71. Weapon range quantisation and ladder
+// ---------------------------------------------------------------------------
+
+describe("weapon range ladder", () => {
+  const weapons = Object.values(PLAY_ITEMS).filter((d) => d.kind === "weapon");
+
+  it("every range is a multiple of 0.05 and bows reach further each tier", () => {
+    // Reach is tuned in twentieths; an off-grid value is a typo or an
+    // unreviewed balance change. Bows are the one family whose reach
+    // is the progression: each tier shoots further than the last.
+    for (const def of weapons) {
+      assert.ok(
+        Math.abs(def.range * 20 - Math.round(def.range * 20)) < 1e-9,
+        `"${def.id}" range ${def.range} is off the 0.05 grid`,
+      );
+    }
+    const bows = weapons.filter((d) => d.family === "bow").sort((a, b) => a.tier - b.tier);
+    assert.deepEqual(bows.map((d) => d.tier), [2, 3, 4, 5, 6]);
+    for (let i = 1; i < bows.length; i++) {
+      assert.ok(bows[i].range > bows[i - 1].range, `"${bows[i].id}" does not outrange "${bows[i - 1].id}"`);
+    }
+  });
+
+  it("the longest reach in sword, axe, spear and greatsword is homestead-forged", () => {
+    // Homestead weapons trade price for reach: the forged blade, forged
+    // axe, tongspear and gold greatsword each out-reach every town piece
+    // of their family. If a town piece ever takes that crown, the
+    // homestead niche has quietly moved.
+    const longest: Record<string, string> = {
+      sword: "wpn_home_forged_blade",
+      axe: "wpn_home_forged_axe",
+      spear: "wpn_home_tongspear",
+      greatsword: "wpn_home_gold_greatsword",
+    };
+    for (const [family, id] of Object.entries(longest)) {
+      const fam = weapons.filter((d) => d.family === family);
+      const max = Math.max(...fam.map((d) => d.range));
+      assert.deepEqual(
+        fam.filter((d) => d.range === max).map((d) => d.id),
+        [id],
+        `${family} longest reach is not solely "${id}"`,
+      );
+    }
+    // Fists are the shortest reach in the game, alone below 1.5.
+    assert.deepEqual(
+      weapons.filter((d) => d.range < 1.5).map((d) => d.id),
+      ["wpn_fists"],
+    );
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 72. Description closings: templated endings
+// ---------------------------------------------------------------------------
+
+describe("description closings", () => {
+  it("only armour closes on defence, and the silent armour is named", () => {
+    // Most armour descriptions end with the templated "+N defence."
+    // line (53 of 63). The ten that do not are the shields with flavour
+    // text, the starting cloth and the grave-iron set; a new silent
+    // piece hides its defence number from the bag.
+    const closing = Object.values(PLAY_ITEMS).filter((d) => /defence\.$/.test(DESCRIPTIONS[d.id]));
+    assert.equal(closing.length, 53);
+    for (const def of closing) assert.equal(def.kind, "armour", `"${def.id}" (${def.kind}) closes on defence`);
+    const silent = Object.values(PLAY_ITEMS)
+      .filter((d) => d.kind === "armour" && !/defence\.$/.test(DESCRIPTIONS[d.id]))
+      .map((d) => d.id)
+      .sort();
+    assert.deepEqual(silent, [
+      "arm_cloth", "arm_gi_chest", "arm_gi_feet", "arm_gi_hands", "arm_gi_head",
+      "arm_gi_legs", "arm_gi_shield", "arm_iron_shield", "arm_steel_kite", "arm_stump_shield",
+    ]);
+  });
+
+  it("only consumables close on health, with four named exceptions", () => {
+    // 17 of 21 consumables end "Restores N health." The four that carry
+    // on past the number all add a second effect or flavour clause;
+    // nothing else in the catalogue may promise health it cannot give.
+    const closing = Object.values(PLAY_ITEMS).filter((d) => /health\.$/.test(DESCRIPTIONS[d.id]));
+    assert.equal(closing.length, 17);
+    for (const def of closing) assert.equal(def.kind, "consumable", `"${def.id}" (${def.kind}) closes on health`);
+    const exceptions = Object.values(PLAY_ITEMS)
+      .filter((d) => d.kind === "consumable" && !/health\.$/.test(DESCRIPTIONS[d.id]))
+      .map((d) => d.id)
+      .sort();
+    assert.deepEqual(exceptions, [
+      "cons_home_hearth_feast", "cons_home_spit_haunch", "cons_last_rites", "cons_rot_tonic",
+    ]);
+  });
+});

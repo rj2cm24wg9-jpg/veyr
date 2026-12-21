@@ -311,3 +311,11 @@ test("quest row ids resolve once", () => {
     assert.equal(rows.split(field).length - 1, 0, `${field} still walked in quest rows`);
   }
 });
+
+// DeathScreen walked d.waking four times per render (root class,
+// Wake disabled, Wake label, key-hint gate).
+test("death screen resolves waking once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("const waking = d.waking;"), "waking not resolved once in DeathScreen");
+  assert.equal(src.split("d.waking").length - 1, 1, "d.waking still walked outside the const");
+});

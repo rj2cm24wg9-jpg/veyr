@@ -1786,11 +1786,12 @@ function DeathScreen({ api, hud }: { api: GameApi; hud: Hud }) {
   const buried = d.buried;
   const buriedPct = Math.min(100, (buried.have / Math.max(1, buried.need)) * 100);
   const buriedRank = RANK_NAMES[buried.rank] || "";
+  const waking = d.waking;
 
 
   return (
     <div
-      className={`vm-dead${hasAlly ? " online" : ""}${d.waking ? " waking" : ""}`}
+      className={`vm-dead${hasAlly ? " online" : ""}${waking ? " waking" : ""}`}
       role="dialog"
       aria-modal="true"
       aria-labelledby="vm-dead-title"
@@ -1840,11 +1841,11 @@ function DeathScreen({ api, hud }: { api: GameApi; hud: Hud }) {
             ref={wakeRef}
             type="button"
             className="vm-mbtn primary vm-dead-wake"
-            disabled={d.waking}
+            disabled={waking}
             onClick={() => api.press("wake")}
           >
-            <span>{d.waking ? "Waking…" : "Wake"}</span>
-            {!d.waking && (
+            <span>{waking ? "Waking…" : "Wake"}</span>
+            {!waking && (
               <kbd className={`vm-dead-key${pad ? " pad" : ""}`} aria-hidden="true">
                 {pad ? "A" : "E / Enter"}
               </kbd>

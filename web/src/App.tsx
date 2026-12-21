@@ -1132,6 +1132,8 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
   const staminaStat = `Stamina ${Math.max(0, Math.min(maxStam, Math.ceil(stam)))}/${maxStam}`;
   const foodStat = `Food ${hunger}/${HUNGER_MAX}`;
   const damageStat = `Damage ${main?.dmg ?? ITEMS.wpn_fists.damage} · Defence ${defence}`;
+  const carryStat = `Carry weight ${loadFrac}`;
+  const crownsStat = countLabel(crowns, "Crown");
   const waystoneNote = hud.waystoneNote;
   const crafts = hud.crafts;
   const craftsHidden = hud.craftsHidden;
@@ -1159,8 +1161,8 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
       <span>{staminaStat}</span>
       <span>{foodStat}</span>
       <span>{damageStat}</span>
-      {hasLoad && <span>Carry weight {loadFrac}</span>}
-      <span>{countLabel(crowns, "Crown")}</span>
+      {hasLoad && <span>{carryStat}</span>}
+      <span>{crownsStat}</span>
       {sets.map(([k, { name, text }]) => (
         <span key={k} className="vm-setbonus">{name}: {text}</span>
       ))}

@@ -540,3 +540,15 @@ test("beast rows resolve status text once", () => {
   assert.ok(src.includes("<span>{statusText}</span>"), "beast row does not read statusText");
   assert.equal(src.split('{slain ? lore : unknown ?').length - 1, 0, "status text still branched in JSX");
 });
+
+// Mark rows built their rank and detail text inline in JSX beside
+// resolved marked/boon/how; resolve both once per row.
+test("mark rows resolve rank and detail text once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes('const rankText = marked ? "Rank " + RANK_NAMES[rank] : "Unmarked";'), "rank text not resolved once");
+  assert.ok(src.includes("const detailText = marked ? boon : how;"), "detail text not resolved once");
+  assert.ok(src.includes("<em>{rankText}</em>"), "mark row does not read rankText");
+  assert.ok(src.includes("<span>{detailText}</span>"), "mark row does not read detailText");
+  assert.equal(src.split('{marked ? "Rank "').length - 1, 0, "rank text still branched in JSX");
+  assert.equal(src.split("{marked ? boon : how}").length - 1, 0, "detail text still branched in JSX");
+});

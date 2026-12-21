@@ -1783,13 +1783,15 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
               const progress = `${have}/${need}`;
               const rowClass = ["vm-quest", "vm-mark", marked && "main"].filter(Boolean).join(" ");
               const markWidth = `${Math.min(100, (have / need) * 100)}%`;
+              const rankText = marked ? "Rank " + RANK_NAMES[rank] : "Unmarked";
+              const detailText = marked ? boon : how;
               return (
               <div key={id} className={rowClass}>
                 <b>
                   {name}
-                  <em>{marked ? "Rank " + RANK_NAMES[rank] : "Unmarked"}</em>
+                  <em>{rankText}</em>
                 </b>
-                <span>{marked ? boon : how}</span>
+                <span>{detailText}</span>
                 {maxed ? (
                   <small>Fully marked.</small>
                 ) : (

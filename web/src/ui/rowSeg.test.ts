@@ -565,3 +565,12 @@ test("death screen resolves wake text and key hint once", () => {
   assert.equal(dead.split('{waking ? "Waking').length - 1, 0, "wake text still branched in JSX");
   assert.equal(dead.split('{pad ? "A"').length - 1, 0, "wake key still branched in JSX");
 });
+
+// Mark rows built their progress note inline in JSX beside resolved
+// progress/marked/how/next; resolve the note once per row.
+test("mark rows resolve progress note once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes('const progressNote = `${progress} · ${marked ? how + " " : ""}Next: ${next}`;'), "progress note not resolved once");
+  assert.ok(src.includes("<small>{progressNote}</small>"), "mark row does not read progressNote");
+  assert.equal(src.split("{progress} · {marked ?").length - 1, 0, "progress note still branched in JSX");
+});

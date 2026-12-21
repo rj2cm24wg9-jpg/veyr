@@ -1445,11 +1445,12 @@ function Shop({ api, hud }: { api: GameApi; hud: Hud }) {
                   const many = count > 1;
                   const sellLabel = `Sell one ${itemName} for ${price}`;
                   const sellAllLabel = `Sell all ${count} ${itemName} for ${countLabel(cost * count, "crown")}`;
+                  const countNote = many ? ` ×${count}` : "";
                   return (
                   <div key={uid} className="vm-craft ok">
                     <ItemIcon id={id} size={40} />
                     <div className="vm-craft-text">
-                      <b>{itemName}{many ? ` ×${count}` : ""}</b>
+                      <b>{itemName}{countNote}</b>
                       <span>{price} each</span>
                     </div>
                     <button className="vm-mbtn small" aria-label={sellLabel} onClick={() => api.sell(uid, 1)}>
@@ -1786,6 +1787,7 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
               const markWidth = `${Math.min(100, (have / need) * 100)}%`;
               const rankText = marked ? "Rank " + RANK_NAMES[rank] : "Unmarked";
               const detailText = marked ? boon : how;
+              const progressNote = `${progress} · ${marked ? how + " " : ""}Next: ${next}`;
               return (
               <div key={id} className={rowClass}>
                 <b>
@@ -1800,9 +1802,7 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
                     <div className="vm-mark-bar">
                       <i style={{ width: markWidth }} />
                     </div>
-                    <small>
-                      {progress} · {marked ? how + " " : ""}Next: {next}
-                    </small>
+                    <small>{progressNote}</small>
                   </>
                 )}
               </div>

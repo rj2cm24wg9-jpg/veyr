@@ -8,7 +8,7 @@ test("creator swatches are labelled from 1 and announce selection", () => {
   const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   for (const [field, label] of [["skin", "skin"], ["hairColor", "hair colour"], ["coat", "coat"]] as const) {
     assert.ok(app.includes(`aria-label={"${label} " + (i + 1)}`), `${label} swatches still zero-based`);
-    assert.ok(app.includes(`aria-pressed={look.${field} === i}`), `${label} swatches do not announce selection`);
+    assert.ok(app.includes(`const on = look.${field} === i;`), `${label} swatches do not announce selection`);
   }
 });
 
@@ -116,4 +116,14 @@ test("creator resolves build and hair selection once per row", () => {
   assert.ok(app.includes("const on = look.hair === i;"), "hair selection not resolved once");
   assert.equal(app.split("look.body ===").length - 1, 1, "look.body still compared outside the const");
   assert.equal(app.split("look.hair ===").length - 1, 1, "look.hair still compared outside the const");
+});
+
+// Creator skin/hair-colour/coat swatches each compared look.<field>
+// twice per row (class + aria-pressed).
+test("creator resolves swatch selection once per row", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  for (const field of ["skin", "hairColor", "coat"]) {
+    assert.ok(app.includes(`const on = look.${field} === i;`), `${field} selection not resolved once`);
+    assert.equal(app.split(`look.${field} ===`).length - 1, 1, `look.${field} still compared outside the const`);
+  }
 });

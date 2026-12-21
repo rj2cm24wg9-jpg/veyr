@@ -1602,10 +1602,10 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
             {bounties.map((b) => {
               const { id, name, paid, n, of, text, reward } = b;
               const claimable = !paid && n >= of;
-              const state = paid ? "done" : "main";
+              const rowClass = ["vm-quest", paid ? "done" : "main"].filter(Boolean).join(" ");
               const tally = paid ? "Paid" : `${n}/${of}`;
               return (
-              <div key={id} className={`vm-quest ${state}`}>
+              <div key={id} className={rowClass}>
                 <b>
                   {name}
                   <em>{tally}</em>

@@ -421,9 +421,9 @@ test("bounty rows resolve paid state and tally once", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   const journal = src.slice(src.indexOf("function Journal"), src.indexOf("function Talk"));
   const bounties = journal.slice(journal.indexOf("{bounties.map"), journal.indexOf("{onDisciplines &&"));
-  assert.ok(bounties.includes('const state = paid ? "done" : "main";'), "bounty state not resolved once");
+  assert.ok(bounties.includes('const rowClass = ["vm-quest", paid ? "done" : "main"].filter(Boolean).join(" ");'), "bounty row class not resolved once");
   assert.ok(bounties.includes('const tally = paid ? "Paid" : `${n}/${of}`;'), "bounty tally not resolved once");
-  assert.ok(bounties.includes("className={`vm-quest ${state}`}"), "bounty class does not read state");
+  assert.ok(bounties.includes("className={rowClass}"), "bounty class does not read rowClass");
   assert.ok(bounties.includes("<em>{tally}</em>"), "bounty tally text does not read tally");
   assert.equal(bounties.split("paid ?").length - 1, 2, "paid still branched outside its consts");
 });

@@ -24,8 +24,8 @@ test("creator palettes derive from look.ts, not copied hex arrays", () => {
 test("creator hair and beard segments announce selection, name field is labelled", () => {
   const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.ok(app.includes('aria-pressed={look.hair === i}'), "hair styles do not announce selection");
-  assert.ok(app.includes('aria-pressed={look.beard === 0}'), "clean-shaven does not announce selection");
-  assert.ok(app.includes('aria-pressed={look.beard === 1}'), "bearded does not announce selection");
+  assert.ok(app.includes('aria-pressed={cleanShaven}'), "clean-shaven does not announce selection");
+  assert.ok(app.includes('aria-pressed={bearded}'), "bearded does not announce selection");
   assert.ok(app.includes('aria-label="Hair style"'), "hair segment group is unlabelled");
   assert.ok(app.includes('aria-label="Beard"'), "beard segment group is unlabelled");
   // Visible label is "Name" (tied by htmlFor); an aria-label of
@@ -97,4 +97,13 @@ test("creator resolves whether a name is given once", () => {
   assert.ok(creator.includes("const hasName = name.trim().length > 0;"), "name check is not resolved once");
   assert.equal(creator.split("name.trim()").length - 1, 1, "name is trimmed more than once");
   assert.ok(creator.includes("disabled={busy || !hasName}"), "confirm gate does not read the resolved check");
+});
+
+// Creator beard buttons each compared look.beard twice per render
+// (class + aria-pressed, for both values).
+test("creator resolves beard selection once", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(app.includes("const cleanShaven = look.beard === 0;"), "cleanShaven not resolved once");
+  assert.ok(app.includes("const bearded = look.beard === 1;"), "bearded not resolved once");
+  assert.equal(app.split("look.beard").length - 1, 2, "look.beard still walked outside the consts");
 });

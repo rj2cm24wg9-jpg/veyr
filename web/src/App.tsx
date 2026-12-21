@@ -440,6 +440,8 @@ function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "No class
   const [localErr, setLocalErr] = useState("");
   const [look, setLook] = useState<Look>({ ...DEFAULT_LOOK });
   const hasName = name.trim().length > 0;
+  const cleanShaven = look.beard === 0;
+  const bearded = look.beard === 1;
   const set = (p: Partial<Look>) => {
     const next = { ...look, ...p };
     setLook(next);
@@ -490,10 +492,10 @@ function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "No class
         <div className="vm-field">
           <label>Beard</label>
           <div className="vm-seg" role="group" aria-label="Beard">
-            <button className={look.beard === 0 ? "on" : ""} aria-pressed={look.beard === 0} onClick={() => set({ beard: 0 })}>
+            <button className={cleanShaven ? "on" : ""} aria-pressed={cleanShaven} onClick={() => set({ beard: 0 })}>
               Clean-shaven
             </button>
-            <button className={look.beard === 1 ? "on" : ""} aria-pressed={look.beard === 1} onClick={() => set({ beard: 1 })}>
+            <button className={bearded ? "on" : ""} aria-pressed={bearded} onClick={() => set({ beard: 1 })}>
               Bearded
             </button>
           </div>

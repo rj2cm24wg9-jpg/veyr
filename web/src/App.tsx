@@ -1261,19 +1261,20 @@ function Shop({ api, hud }: { api: GameApi; hud: Hud }) {
             : sell.length === 0
               ? <p className="vm-sub">Nothing they want. Equipped and soulbound things stay with you.</p>
               : sell.map((it) => {
-                  const price = countLabel(it.price, "crown");
+                  const { uid, id, name: itemName, count, price: cost } = it;
+                  const price = countLabel(cost, "crown");
                   return (
-                  <div key={it.uid} className="vm-craft ok">
-                    <ItemIcon id={it.id} size={40} />
+                  <div key={uid} className="vm-craft ok">
+                    <ItemIcon id={id} size={40} />
                     <div className="vm-craft-text">
-                      <b>{it.name}{it.count > 1 ? ` ×${it.count}` : ""}</b>
+                      <b>{itemName}{count > 1 ? ` ×${count}` : ""}</b>
                       <span>{price} each</span>
                     </div>
-                    <button className="vm-mbtn small" aria-label={`Sell one ${it.name} for ${price}`} onClick={() => api.sell(it.uid, 1)}>
+                    <button className="vm-mbtn small" aria-label={`Sell one ${itemName} for ${price}`} onClick={() => api.sell(uid, 1)}>
                       Sell
                     </button>
-                    {it.count > 1 && (
-                      <button className="vm-mbtn small" aria-label={`Sell all ${it.count} ${it.name} for ${countLabel(it.price * it.count, "crown")}`} onClick={() => api.sell(it.uid, it.count)}>
+                    {count > 1 && (
+                      <button className="vm-mbtn small" aria-label={`Sell all ${count} ${itemName} for ${countLabel(cost * count, "crown")}`} onClick={() => api.sell(uid, count)}>
                         All
                       </button>
                     )}

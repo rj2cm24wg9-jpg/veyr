@@ -95,3 +95,12 @@ test("bag resolves stats fields once", () => {
   assert.equal(src.split("hud.hp").length - 1, 0, "hud.hp still walked outside destructures");
   assert.equal(src.split("hud.defence").length - 1, 0, "hud.defence still walked outside the destructure");
 });
+
+// Bag category tabs filtered the whole item list once per category
+// per render to count it; count each item's category in one pass.
+test("bag counts categories in one pass", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.equal(src.split("items.filter((i) => inBagCategory(c,").length - 1, 0, "bag still filters items per category");
+  assert.ok(src.includes("const catCounts = new Map<BagCat, number>();"), "category counts not gathered in one pass");
+  assert.ok(src.includes("const n = c === \"all\" ? items.length : catCounts.get(c) ?? 0;"), "category tab does not read the shared counts");
+});

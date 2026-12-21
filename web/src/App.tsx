@@ -17,7 +17,7 @@ import { HUD_TEXT_LABEL, HUD_TEXT_SIZES, hudText, setHudText, type HudTextSize }
 import { CraftGlyph, Portrait, QuestTracker } from "./ui/HudParts";
 import { clockLabel } from "./ui/hudClock";
 import { REF_LAYOUT, useMedia } from "./ui/useMedia";
-import { BAG_CATS, inBagCategory, type BagCat } from "./ui/bagCategory";
+import { BAG_CATS, bagCategory, inBagCategory, type BagCat } from "./ui/bagCategory";
 import { Hotbar } from "./ui/Hotbar";
 import { hotbarKey } from "./ui/hotbarKey";
 import { countLabel } from "./ui/countLabel";
@@ -966,6 +966,11 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
   const all = hud.items;
   const items = all.filter((i) => i.id !== "arm_cloth");
   const shown = items.filter((i) => inBagCategory(cat, i.kind, i.id));
+  const catCounts = new Map<BagCat, number>();
+  for (const i of items) {
+    const c = bagCategory(i.kind, i.id);
+    catCounts.set(c, (catCounts.get(c) ?? 0) + 1);
+  }
   const selected = items.find((i) => i.uid === sel) ?? null;
   /** Hotbar assignment for the item in the detail panel: only weapons, tools and consumables may go on the bar. */
   const usable = !!selected && (selected.kind === "weapon" || selected.kind === "consumable");
@@ -1031,7 +1036,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
             <div className="vm-bag vm-pack">
               <div className="vm-bag-cats vm-scroll" role="group" aria-label="Item categories">
                 {BAG_CATS.map(([c, label, icon]) => {
-                  const n = c === "all" ? items.length : items.filter((i) => inBagCategory(c, i.kind, i.id)).length;
+                  const n = c === "all" ? items.length : catCounts.get(c) ?? 0;
                   return (
                     <button key={c} type="button" className={cat === c ? "on" : ""} aria-pressed={cat === c} aria-label={`${label}, ${countLabel(n, "item")}`} onClick={() => setCat(c)}>
                       {icon ? <ItemIcon id={icon} size={22} /> : <Glyph name="bag" size={20} />}

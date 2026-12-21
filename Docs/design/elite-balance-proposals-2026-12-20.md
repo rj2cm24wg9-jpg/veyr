@@ -2813,3 +2813,144 @@ technique, slot, mark, seed, DB or
 migration change. Next:
 38. renown score weighting vs marks/deeds;
 39. codex/journal completion % weighting.
+
+## Slice 38 — renown weighting vs marks/deeds (21 Dec, lane B)
+
+Method: data/renown.ts (studyRank, remark,
+epithet, cardView, charms, trophies,
+RUMOURS, REMATCH), thresholds in
+data/marks.ts, call sites in Game.ts;
+slices 14/23/36 for effort/power prices.
+Proposal only; nothing shipped retuned.
+
+Headline: there is no renown score. Every
+renown surface reads mark RANK only, and
+rank is unweighted — so deeds priced
+wildly differently in slice 36 count
+identically here.
+
+Findings:
+- Epithet and villager remark are both
+  "highest rank wins, earliest-listed mark
+  wins a tie" (strict > scan over MARKS
+  order: beast, grave, men, toys, hand,
+  step, buried, warden, maker, way,
+  ember, trail, deadeye). Two distortions
+  follow. (1) Order is a hidden weighting:
+  beast/grave/men win every tie they enter,
+  deadeye loses every tie — an archer at
+  Deadeye III (420 arrows) who also has
+  Beast III (200 kills) is titled "Terror
+  of the Tree Line", never "The One Who
+  Does Not Miss", and villagers remark on
+  wolves, not the bow. (2) Effort/power
+  inside a rank is invisible: Warden III
+  is 4 bosses and the strongest mark
+  (slice 36: +18% heavy) but loses the
+  title to any earlier-listed rank III —
+  Buried III (25 deaths, farmable) and
+  Toys III (120 toy kills) both outrank
+  it for the name, while Trail III (400
+  gathers) and Deadeye III lose to it
+  purely on list position. Progress
+  within a rank is also invisible: 199/200
+  beast kills and 80/200 are the same
+  rank II to every renown surface.
+- The character card's only aggregate,
+  "Mark ranks n/39", weights every rank
+  1/39 (2.6%) regardless of price. The
+  four cheapest rank Is — Wayfarer (3
+  zones), Much-Buried (3 deaths), Warden
+  (1 boss), Maker (8 crafts) — are 10% of
+  the card for opening-week deeds, while
+  Deadeye III alone (420 arrows) is 7.7%.
+  Card completion therefore front-loads:
+  breadth of cheap rank Is beats depth,
+  and the last ranks (200-kill marks,
+  400 gathers, 420 arrows) are the
+  slowest 2.6% steps in the game. Same
+  shape will hit any codex % (slice 39).
+- Charms repeat the flat weighting
+  visually: size 1.0/1.25/1.5 and glow at
+  rank III for all 13 marks, so a glowing
+  Buried stone (25 deaths) and a glowing
+  Warden horn (4 bosses) read as equal
+  honours on the character. Defensible as
+  "the March notices everything", but it
+  is a choice, not a neutral default.
+- Bestiary study is the one weighted-by-
+  content surface, and it is flat too:
+  Studied at 10 kills, Mastered at 50,
+  every kind — 50 rabbits (6 HP, flees)
+  costs the same mastery as 50 undead
+  knights, and a boss is Mastered on its
+  first kill. The information bought is
+  real (studied: HP, fire weakness, loot;
+  mastered: every blow + tell), so flat
+  thresholds price late-game knowledge
+  cheapest exactly where tells matter
+  most (slice 24) and early fauna dearest
+  relative to threat. Seen (rank 1) buys
+  nothing but the name.
+- Trophy rack: 6 pegs (Cookie, Boe, Bram,
+  Finlay, Stevie, Grave King), gilded on
+  the second kill. Rack order puts Stevie
+  before the Grave King, against the
+  Second Bell order (Grave King 14,
+  Stevie 15/final) — cosmetic now, wrong
+  signal once finale gating ships
+  (slice 7). Gilding prices a rematch
+  (HP x1.5, dmg x1.3, crowns halved) the
+  same for Cookie as for the Grave King;
+  no XP term in REMATCH, so gilding is
+  pure honour at half crowns.
+- Rumours: 11 hidden places, nextRumour
+  serves this zone's first unheard cache,
+  else road order — no weighting by cache
+  value, distance or level, so a villager
+  can point a lvl3 at the citadel ossuary
+  once the local rumour is heard. Heard/
+  found is binary; the card's "Hidden
+  places n/11" is the only renown number
+  with a true denominator besides ranks.
+
+Proposals (owner's call; no shipped retune
+without approval):
+- Decide what the epithet is FOR. If it is
+  identity ("what you mostly are"), break
+  ties by progress fraction into the next
+  rank, then by most recent rank-up, not
+  list order — deadeye stops losing every
+  tie and 199/200 stops equalling 80/200.
+  If it is honour ("the greatest deed"),
+  weight ranks by a stated deed price
+  (e.g. warden/buried/way ranks x2) and
+  publish the table beside slice 36.
+  Either beats silent list order.
+- Keep card n/39 (it is honest breadth),
+  but do not reuse unweighted rank sums
+  as a completion % elsewhere without the
+  front-loading caveat above.
+- Scale study thresholds by kind threat
+  (fauna 5/20, standard 10/50, elite/boss
+  1/3 via rematch) or state flat-50 as a
+  deliberate "know everything equally"
+  rule; give Seen one fact (family or
+  weakness sign) so rank 1 is not empty.
+- Reorder trophy pegs to storyline order
+  when finale gating lands; consider an
+  XP term for rematches so gilding late
+  bosses is not honour-only at half pay.
+- Drafting rule: every renown surface
+  states its weighting (rank, progress,
+  deed price) in one line, as slices
+  35-37 required for points/slots; "no
+  weighting" is itself a weighting by
+  list order and must be chosen, not
+  inherited.
+
+Flags: proposal only — no shipped mark,
+title, charm, trophy, seed, DB or
+migration change. Next:
+39. codex/journal completion % weighting;
+40. bounty board reward weighting by level.

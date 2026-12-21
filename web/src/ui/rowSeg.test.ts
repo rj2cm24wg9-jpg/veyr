@@ -595,3 +595,12 @@ test("quest rows resolve shared and progress badges once", () => {
   assert.equal(src.split("{shared && <em>").length - 1, 0, "shared badge still branched in JSX");
   assert.equal(src.split("{progress && <em>").length - 1, 0, "progress badge still branched in JSX");
 });
+
+// Quest rows built the step line inline in JSX beside resolved
+// sub/stepN/steps; resolve the line once per row.
+test("quest rows resolve step note once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("const stepNote = `${sub} · step ${stepN} of ${steps}`;"), "step note not resolved once");
+  assert.ok(src.includes("<small>{stepNote}</small>"), "quest row does not read stepNote");
+  assert.equal(src.split("<small>{sub} · step {stepN} of {steps}</small>").length - 1, 0, "step note still built in JSX");
+});

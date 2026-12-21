@@ -1894,6 +1894,7 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
             const rowClass = ["vm-quest", main && "main", tracked && "tracked"].filter(Boolean).join(" ");
             const sharedBadge = shared ? <em> · Party mission</em> : null;
             const progressBadge = progress ? <em>{progress}</em> : null;
+            const stepNote = `${sub} · step ${stepN} of ${steps}`;
             return (
             <div key={id} className={rowClass}>
               <button className="vm-quest-follow" aria-pressed={tracked} aria-label={followLabel} onClick={() => api.follow(id)}>{followText}</button>
@@ -1901,7 +1902,7 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
               <span>
                 {step} {progressBadge}
               </span>
-              <small>{sub} · step {stepN} of {steps}</small>
+              <small>{stepNote}</small>
             </div>
             );
           })}

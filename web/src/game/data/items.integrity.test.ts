@@ -8059,3 +8059,56 @@ describe("recipe station by top-input-tier matrix", () => {
     );
   });
 });
+
+// ---------------------------------------------------------------------------
+// 161. Description length by source and kind census
+// ---------------------------------------------------------------------------
+
+describe("description length by source and kind census", () => {
+  it("homestead items carry longer descriptions than town items", () => {
+    // §36 pinned every description at 10-120 finished
+    // chars; split by source, the 52 homestead items
+    // average 59.8 chars against 45.7 for the 132 town
+    // items, and no homestead description is terse — the
+    // shortest is 41 chars, where town mats go down to
+    // 11. The longest text in the game belongs to the
+    // stevie flipper (104), then the hearth feast (100).
+    // By kind, weapons carry the most prose in total and
+    // the sole coin and trinket sit mid-pack.
+    const census = (items: { id: string }[]) => {
+      const lens = items.map((d) => DESCRIPTIONS[d.id].length);
+      return {
+        n: items.length,
+        min: Math.min(...lens),
+        max: Math.max(...lens),
+        sum: lens.reduce((s, v) => s + v, 0),
+      };
+    };
+    assert.deepEqual(census(Object.values(ITEMS)), {
+      n: 132, min: 11, max: 104, sum: 6026,
+    });
+    assert.deepEqual(census(BASE_ITEMS), {
+      n: 52, min: 41, max: 100, sum: 3110,
+    });
+    const byKind: Record<string, ReturnType<typeof census>> = {};
+    for (const kind of new Set(Object.values(PLAY_ITEMS).map((d) => d.kind))) {
+      byKind[kind] = census(
+        Object.values(PLAY_ITEMS).filter((d) => d.kind === kind),
+      );
+    }
+    assert.deepEqual(byKind, {
+      coin: { n: 1, min: 69, max: 69, sum: 69 },
+      mat: { n: 40, min: 11, max: 94, sum: 2126 },
+      weapon: { n: 55, min: 18, max: 104, sum: 3034 },
+      armour: { n: 63, min: 13, max: 82, sum: 2593 },
+      trinket: { n: 1, min: 77, max: 77, sum: 77 },
+      consumable: { n: 21, min: 19, max: 100, sum: 1042 },
+      key: { n: 3, min: 58, max: 78, sum: 195 },
+    });
+    const longest = Object.entries(DESCRIPTIONS)
+      .sort((a, b) => b[1].length - a[1].length)
+      .slice(0, 2)
+      .map(([id]) => id);
+    assert.deepEqual(longest, ["wpn_stevie_flipper", "cons_home_hearth_feast"]);
+  });
+});

@@ -8,7 +8,7 @@ test("creator swatches are labelled from 1 and announce selection", () => {
   const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   for (const [field, label] of [["skin", "skin"], ["hairColor", "hair colour"], ["coat", "coat"]] as const) {
     assert.ok(app.includes(`aria-label={"${label} " + (i + 1)}`), `${label} swatches still zero-based`);
-    assert.ok(app.includes(`const on = look.${field} === i;`), `${label} swatches do not announce selection`);
+    assert.ok(app.includes(`const on = ${field} === i;`), `${label} swatches do not announce selection`);
   }
 });
 
@@ -23,7 +23,7 @@ test("creator palettes derive from look.ts, not copied hex arrays", () => {
 
 test("creator hair and beard segments announce selection, name field is labelled", () => {
   const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
-  assert.ok(app.includes('const on = look.hair === i;'), "hair styles do not announce selection");
+  assert.ok(app.includes('const on = hair === i;'), "hair styles do not announce selection");
   assert.ok(app.includes('aria-pressed={cleanShaven}'), "clean-shaven does not announce selection");
   assert.ok(app.includes('aria-pressed={bearded}'), "bearded does not announce selection");
   assert.ok(app.includes('aria-label="Hair style"'), "hair segment group is unlabelled");
@@ -103,19 +103,19 @@ test("creator resolves whether a name is given once", () => {
 // (class + aria-pressed, for both values).
 test("creator resolves beard selection once", () => {
   const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
-  assert.ok(app.includes("const cleanShaven = look.beard === 0;"), "cleanShaven not resolved once");
-  assert.ok(app.includes("const bearded = look.beard === 1;"), "bearded not resolved once");
-  assert.equal(app.split("look.beard").length - 1, 2, "look.beard still walked outside the consts");
+  assert.ok(app.includes("const cleanShaven = beard === 0;"), "cleanShaven not resolved once");
+  assert.ok(app.includes("const bearded = beard === 1;"), "bearded not resolved once");
+  assert.equal(app.split("look.beard").length - 1, 0, "look.beard still walked outside the destructure");
 });
 
 // Creator Build/Hair segment buttons each compared look.body/look.hair
 // twice per row (class + aria-pressed).
 test("creator resolves build and hair selection once per row", () => {
   const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
-  assert.ok(app.includes("const on = look.body === i;"), "build selection not resolved once");
-  assert.ok(app.includes("const on = look.hair === i;"), "hair selection not resolved once");
-  assert.equal(app.split("look.body ===").length - 1, 1, "look.body still compared outside the const");
-  assert.equal(app.split("look.hair ===").length - 1, 1, "look.hair still compared outside the const");
+  assert.ok(app.includes("const on = body === i;"), "build selection not resolved once");
+  assert.ok(app.includes("const on = hair === i;"), "hair selection not resolved once");
+  assert.equal(app.split("look.body ===").length - 1, 0, "look.body still compared outside the destructure");
+  assert.equal(app.split("look.hair ===").length - 1, 0, "look.hair still compared outside the destructure");
 });
 
 // Creator skin/hair-colour/coat swatches each compared look.<field>
@@ -123,8 +123,8 @@ test("creator resolves build and hair selection once per row", () => {
 test("creator resolves swatch selection once per row", () => {
   const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   for (const field of ["skin", "hairColor", "coat"]) {
-    assert.ok(app.includes(`const on = look.${field} === i;`), `${field} selection not resolved once`);
-    assert.equal(app.split(`look.${field} ===`).length - 1, 1, `look.${field} still compared outside the const`);
+    assert.ok(app.includes(`const on = ${field} === i;`), `${field} selection not resolved once`);
+    assert.equal(app.split(`look.${field} ===`).length - 1, 0, `look.${field} still compared outside the destructure`);
   }
 });
 
@@ -135,4 +135,17 @@ test("creator resolves shown error once", () => {
   assert.ok(creator.includes("const shownError = error || localErr;"), "shown error is not resolved once");
   assert.equal(creator.split("error || localErr").length - 1, 1, "error fallback still resolved outside the const");
   assert.ok(creator.includes('{shownError && <p className="vm-err" role="alert">{shownError}</p>}'), "alert does not read the resolved error");
+});
+
+// Creator walked look.<field> seven times per render (build, skin,
+// hair, hair colour, beard x2, coat selection compares); destructure
+// the fields once beside hasName.
+test("creator resolves look fields once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const creator = src.slice(src.indexOf("function Creator("), src.indexOf("function Compass"));
+  assert.ok(creator.includes("const { body, skin, hair, hairColor, coat, beard } = look;"), "look fields not resolved once");
+  for (const field of ["body", "skin", "hair", "hairColor", "coat", "beard"])
+    assert.equal(creator.split(`look.${field}`).length - 1, 0, `look.${field} still walked outside the destructure`);
+  assert.ok(creator.includes("const cleanShaven = beard === 0;"), "cleanShaven does not read the beard const");
+  assert.ok(creator.includes("const on = body === i;"), "build selection does not read the body const");
 });

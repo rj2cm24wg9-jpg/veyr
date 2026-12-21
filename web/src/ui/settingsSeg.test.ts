@@ -13,7 +13,7 @@ test("settings and creator segments announce selection", () => {
     ["sound on", "aria-pressed={soundOn}"],
     ["sound off", "aria-pressed={muted}"],
     ["performance overlay", "aria-pressed={perfHud}"],
-    ["creator build", "const on = look.body === i;"],
+    ["creator build", "const on = body === i;"],
   ] as const) {
     assert.ok(app.includes(needle), `${what} segment does not announce selection`);
   }

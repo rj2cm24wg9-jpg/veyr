@@ -453,8 +453,9 @@ function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "No class
   const [localErr, setLocalErr] = useState("");
   const [look, setLook] = useState<Look>({ ...DEFAULT_LOOK });
   const hasName = name.trim().length > 0;
-  const cleanShaven = look.beard === 0;
-  const bearded = look.beard === 1;
+  const { body, skin, hair, hairColor, coat, beard } = look;
+  const cleanShaven = beard === 0;
+  const bearded = beard === 1;
   const shownError = error || localErr;
   const set = (p: Partial<Look>) => {
     const next = { ...look, ...p };
@@ -474,7 +475,7 @@ function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "No class
           <label>Build</label>
           <div className="vm-seg" role="group" aria-label="Build">
             {BODY_NAMES.map((b, i) => {
-              const on = look.body === i;
+              const on = body === i;
               return (
               <button key={b} className={on ? "on" : ""} aria-pressed={on} onClick={() => set({ body: i as Look["body"] })}>
                 {b}
@@ -487,7 +488,7 @@ function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "No class
           <label>Skin</label>
           <div className="vm-swatches" role="group" aria-label="Skin">
             {SKINS.map((c, i) => {
-              const on = look.skin === i;
+              const on = skin === i;
               return (
               <button key={c} className={on ? "on" : ""} style={{ background: c }} onClick={() => set({ skin: i })} aria-label={"skin " + (i + 1)} aria-pressed={on} />
               );
@@ -498,7 +499,7 @@ function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "No class
           <label>Hair</label>
           <div className="vm-seg" role="group" aria-label="Hair style">
             {STYLES.map((s, i) => {
-              const on = look.hair === i;
+              const on = hair === i;
               return (
               <button key={s} className={on ? "on" : ""} aria-pressed={on} onClick={() => set({ hair: i as Look["hair"] })}>
                 {s}
@@ -508,7 +509,7 @@ function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "No class
           </div>
           <div className="vm-swatches" role="group" aria-label="Hair colour">
             {HAIRS.map((c, i) => {
-              const on = look.hairColor === i;
+              const on = hairColor === i;
               return (
               <button key={c} className={on ? "on" : ""} style={{ background: c }} onClick={() => set({ hairColor: i })} aria-label={"hair colour " + (i + 1)} aria-pressed={on} />
               );
@@ -530,7 +531,7 @@ function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "No class
           <label>Coat</label>
           <div className="vm-swatches" role="group" aria-label="Coat">
             {COATS.map((c, i) => {
-              const on = look.coat === i;
+              const on = coat === i;
               return (
               <button key={c} className={on ? "on" : ""} style={{ background: c }} onClick={() => set({ coat: i })} aria-label={"coat " + (i + 1)} aria-pressed={on} />
               );

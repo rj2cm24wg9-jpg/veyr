@@ -43,7 +43,7 @@ test("shop tabs announce the open tab", () => {
 test("mark rank numerals come from RANK_NAMES, not a copied list", () => {
   const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.ok(!app.includes('["", "I", "II", "III"]'), "mark rank numerals copied inline beside RANK_NAMES import");
-  assert.ok(app.includes('"Rank " + RANK_NAMES[m.rank]'), "mark rank does not read RANK_NAMES");
+  assert.ok(app.includes('"Rank " + RANK_NAMES[rank]'), "mark rank does not read RANK_NAMES");
 });
 
 test("beast study names come from STUDY_NAMES, not a copied list", () => {
@@ -64,7 +64,7 @@ test("bag category counts say what they count", () => {
 test("mark max rank derives from RANK_NAMES, not a literal 3", () => {
   const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.ok(!app.includes("marks.length * 3"), "marks tab total hardcodes max rank 3");
-  assert.ok(!app.includes("m.rank < 3"), "mark progress hardcodes max rank 3");
+  assert.ok(!app.includes("rank < 3"), "mark progress hardcodes max rank 3");
   assert.ok(app.includes("const MAX_RANK = RANK_NAMES.length - 1;"), "MAX_RANK not derived from RANK_NAMES");
 });
 
@@ -167,5 +167,17 @@ test("journal tab selection is resolved once per tab", () => {
     // One const plus the section gate; the button itself must not compare again.
     assert.equal(journal.split(`tab === "${tab}"`).length - 1, 2, `tab === "${tab}" still compared in the button`);
     assert.ok(journal.includes(`className={${on} ? "on" : ""} aria-pressed={${on}}`), `${tab} button does not read its selection const`);
+  }
+});
+
+// Mark rows walked m.rank five times (class, rank label, boon/how,
+// bar gate, next line) plus m.have/m.need/m.how twice each.
+test("mark rows resolve their fields once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const journal = src.slice(src.indexOf("function Journal"), src.indexOf("function Talk"));
+  const marks = journal.slice(journal.indexOf("{marks.map"), journal.indexOf('{tab === "places"'));
+  assert.ok(marks.includes("const { name, rank, boon, how, have, need, next } = m;"), "mark fields not resolved once");
+  for (const field of ["m.rank", "m.have", "m.need", "m.how", "m.name", "m.boon", "m.next"]) {
+    assert.equal(marks.split(field).length - 1, 0, `${field} still walked in mark rows`);
   }
 });

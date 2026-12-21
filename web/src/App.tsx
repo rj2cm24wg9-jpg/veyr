@@ -1529,27 +1529,30 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
                 </div>
               </div>
             )}
-            {marks.map((m) => (
-              <div key={m.id} className={`vm-quest vm-mark ${m.rank > 0 ? "main" : ""}`}>
+            {marks.map((m) => {
+              const { name, rank, boon, how, have, need, next } = m;
+              return (
+              <div key={m.id} className={`vm-quest vm-mark ${rank > 0 ? "main" : ""}`}>
                 <b>
-                  {m.name}
-                  <em>{m.rank > 0 ? "Rank " + RANK_NAMES[m.rank] : "Unmarked"}</em>
+                  {name}
+                  <em>{rank > 0 ? "Rank " + RANK_NAMES[rank] : "Unmarked"}</em>
                 </b>
-                <span>{m.rank > 0 ? m.boon : m.how}</span>
-                {m.rank < MAX_RANK ? (
+                <span>{rank > 0 ? boon : how}</span>
+                {rank < MAX_RANK ? (
                   <>
                     <div className="vm-mark-bar">
-                      <i style={{ width: `${Math.min(100, (m.have / m.need) * 100)}%` }} />
+                      <i style={{ width: `${Math.min(100, (have / need) * 100)}%` }} />
                     </div>
                     <small>
-                      {m.have}/{m.need} · {m.rank > 0 ? m.how + " " : ""}Next: {m.next}
+                      {have}/{need} · {rank > 0 ? how + " " : ""}Next: {next}
                     </small>
                   </>
                 ) : (
                   <small>Fully marked.</small>
                 )}
               </div>
-            ))}
+              );
+            })}
           </div>
         )}
         {tab === "places" && (

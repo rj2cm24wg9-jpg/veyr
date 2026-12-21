@@ -1616,16 +1616,19 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
         )}
         {tab === "quests" && <div className="vm-journal vm-scroll">
           {live.length === 0 && <p className="vm-sub">No open quests. People in towns have work; talk to them.</p>}
-          {live.map((j) => (
-            <div key={j.id} className={`vm-quest ${j.main ? "main" : ""} ${j.tracked ? "tracked" : ""}`}>
-              <button className="vm-quest-follow" aria-pressed={j.tracked} aria-label={`${j.tracked ? "Stop following" : "Follow"} ${j.name}`} onClick={() => api.follow(j.id)}>{j.tracked ? "Following" : "Follow"}</button>
-              <b>{j.name}{j.shared && <em> · Party mission</em>}</b>
+          {live.map((j) => {
+            const { main, tracked, name, shared, step, progress, sub, stepN, steps } = j;
+            return (
+            <div key={j.id} className={`vm-quest ${main ? "main" : ""} ${tracked ? "tracked" : ""}`}>
+              <button className="vm-quest-follow" aria-pressed={tracked} aria-label={`${tracked ? "Stop following" : "Follow"} ${name}`} onClick={() => api.follow(j.id)}>{tracked ? "Following" : "Follow"}</button>
+              <b>{name}{shared && <em> · Party mission</em>}</b>
               <span>
-                {j.step} {j.progress && <em>{j.progress}</em>}
+                {step} {progress && <em>{progress}</em>}
               </span>
-              <small>{j.sub} · step {j.stepN} of {j.steps}</small>
+              <small>{sub} · step {stepN} of {steps}</small>
             </div>
-          ))}
+            );
+          })}
           {done.length > 0 && <h3>Done</h3>}
           {done.map((j) => (
             <div key={j.id} className="vm-quest done">

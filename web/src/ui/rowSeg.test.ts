@@ -9,7 +9,7 @@ test("travel, claim and follow buttons name their row", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.ok(src.includes(": `Travel to ${s.name}, ${s.zoneName}`}"), "travel label does not name shrine and zone");
   assert.ok(src.includes("aria-label={`Claim ${b.name}: pays ${b.reward}`}"), "claim label does not name bounty and reward");
-  assert.ok(src.includes("aria-label={`${j.tracked ? \"Stop following\" : \"Follow\"} ${j.name}`}"), "follow label does not name quest");
+  assert.ok(src.includes("aria-label={`${tracked ? \"Stop following\" : \"Follow\"} ${name}`}"), "follow label does not name quest");
 });
 
 test("disabled travel button says why it cannot travel", () => {

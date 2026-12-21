@@ -133,7 +133,7 @@ test("chest panel resolves busy, stock and bag once", () => {
 // render (key, met class, label, progress); fields resolve once.
 test("settlement need rows resolve their fields once", () => {
   const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
-  assert.ok(src.includes("next.needs.map(({ label, have, need }) =>"), "need fields not resolved once");
+  assert.ok(src.includes("nextNeeds.map(({ label, have, need }) =>"), "need fields not resolved once");
   for (const field of ["n.label", "n.have", "n.need"]) {
     assert.equal(src.split(field).length - 1, 0, `${field} still walked in need rows`);
   }

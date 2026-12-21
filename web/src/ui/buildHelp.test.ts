@@ -78,12 +78,18 @@ test("build picker resolves each piece definition once", () => {
 
 // The settlement block walked home.settlement seven times per
 // render (label name/next/needs, tier, heading, next name/needs);
-// one settlement const, one next const.
+// fields destructured once, next name/needs resolved once.
 test("settlement block resolves the settlement once", () => {
   const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
   assert.equal(src.split("home.settlement").length - 1, 1, "settlement resolved more than once");
-  assert.ok(src.includes("settlementLabel(settlement.name, next?.name ?? null, next?.needs ?? [])"), "settlement label does not read the shared consts");
-  assert.ok(src.includes("data-tier={settlement.tier}"), "tier does not read the shared const");
+  assert.ok(src.includes("const { name: settlementName, tier, next } = home.settlement;"), "settlement fields not resolved once");
+  assert.ok(src.includes("const nextName = next?.name ?? null;"), "next name not resolved once");
+  assert.ok(src.includes("const nextNeeds = next?.needs ?? [];"), "next needs not resolved once");
+  assert.ok(src.includes("settlementLabel(settlementName, nextName, nextNeeds)"), "settlement label does not read the shared consts");
+  assert.ok(src.includes("data-tier={tier}"), "tier does not read the shared const");
+  assert.equal(src.split("settlement.name").length - 1, 0, "settlement.name still walked");
+  assert.equal(src.split("next.name").length - 1, 0, "next.name still walked");
+  assert.equal(src.split("next.needs").length - 1, 0, "next.needs still walked");
 });
 
 // The builder walked home.kind four times per render (selected

@@ -27,8 +27,9 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
   const knownSet = new Set(known);
   const undiscovered = undiscoveredLabel(kinds.length, known.length);
   const piece = BUILD[selected].name;
-  const settlement = home.settlement;
-  const next = settlement.next;
+  const { name: settlementName, tier, next } = home.settlement;
+  const nextName = next?.name ?? null;
+  const nextNeeds = next?.needs ?? [];
   return (
     <>
       <div className="vm-home-reticle" aria-hidden="true" />
@@ -46,9 +47,9 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
               onClick={() => api.build("select", kind)}><Glyph size={17} /><span>{pieceName}</span></button>;
           })}
         </div>
-        <div className="vm-settlement" role="img" aria-label={settlementLabel(settlement.name, next?.name ?? null, next?.needs ?? [])} data-tier={settlement.tier}>
-          <strong>{settlement.name}</strong>
-          {next && <span>Next: {next.name} · {next.needs.map(({ label, have, need }) =>
+        <div className="vm-settlement" role="img" aria-label={settlementLabel(settlementName, nextName, nextNeeds)} data-tier={tier}>
+          <strong>{settlementName}</strong>
+          {next && <span>Next: {nextName} · {nextNeeds.map(({ label, have, need }) =>
             <em key={label} className={have >= need ? "is-met" : ""}>{label} {Math.min(have, need)}/{need}</em>)}</span>}
         </div>
         {undiscovered && <small className="vm-build-help">{undiscovered}</small>}

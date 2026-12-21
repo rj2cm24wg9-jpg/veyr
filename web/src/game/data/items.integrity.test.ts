@@ -2015,3 +2015,93 @@ describe("weapon family coverage by tier", () => {
     assert.deepEqual(trinketTiers, [3, 5, 6], "trinket-slot jewellery tiers changed");
   });
 });
+
+// ---------------------------------------------------------------------------
+// 34. Material rarity/value bands and the modifier roster
+// ---------------------------------------------------------------------------
+
+describe("material rarity and value bands", () => {
+  it("mat rarity bands rise in value and no mat is epic or legendary", () => {
+    // Materials use only four rarities, and rarity must mean price:
+    // the cheapest and dearest mat of each band both rise strictly
+    // common < uncommon < rare < unique, so a rarity bump can never
+    // make a material cheaper than the band below it. Common mats
+    // stop at tier 5 and rare mats start at tier 5, keeping the
+    // early game free of rare drops and the endgame free of commons.
+    const mats = Object.values(PLAY_ITEMS).filter((d) => d.kind === "mat");
+    const bands = ["common", "uncommon", "rare", "unique"] as const;
+    assert.deepEqual(
+      [...new Set(mats.map((d) => d.rarity))].sort(),
+      [...bands].sort(),
+      "material rarities changed",
+    );
+    let prevMin = 0;
+    let prevMax = 0;
+    for (const rarity of bands) {
+      const band = mats.filter((d) => d.rarity === rarity);
+      assert.ok(band.length > 0, `no ${rarity} materials`);
+      const min = Math.min(...band.map((d) => d.value));
+      const max = Math.max(...band.map((d) => d.value));
+      assert.ok(min > prevMin, `${rarity} cheapest mat ${min} not above ${prevMin}`);
+      assert.ok(max > prevMax, `${rarity} dearest mat ${max} not above ${prevMax}`);
+      prevMin = min;
+      prevMax = max;
+    }
+    for (const d of mats) {
+      if (d.rarity === "common") {
+        assert.ok(d.tier <= 5, `common mat "${d.id}" at tier ${d.tier}`);
+        assert.ok(d.value <= 12, `common mat "${d.id}" worth ${d.value}`);
+      }
+      if (d.rarity === "rare") {
+        assert.ok(d.tier >= 5, `rare mat "${d.id}" at tier ${d.tier}`);
+        assert.ok(d.value >= 40, `rare mat "${d.id}" worth only ${d.value}`);
+      }
+      if (d.rarity === "unique") {
+        assert.ok(d.value >= 120, `unique mat "${d.id}" worth only ${d.value}`);
+      }
+    }
+  });
+});
+
+describe("modifier roster", () => {
+  it("exactly five modifiers: three weapon, two armour, one suffix", () => {
+    // The enchanter's roster is deliberately small (section 30 pins
+    // each modifier's text to its numbers). Weapon modifiers are
+    // prefixes trading damage against stamina; armour gets one
+    // prefix and the game's only suffix. A new modifier, or one
+    // moving between weapon and armour, is a design change that
+    // should land here first.
+    const mods = Object.values(MODIFIERS);
+    assert.equal(mods.length, 5, "modifier count changed");
+    assert.deepEqual(
+      mods.filter((m) => m.on === "weapon").map((m) => m.id).sort(),
+      ["balanced", "heavy", "keen"],
+      "weapon modifiers changed",
+    );
+    assert.deepEqual(
+      mods.filter((m) => m.on === "armour").map((m) => m.id).sort(),
+      ["fleet", "sturdy"],
+      "armour modifiers changed",
+    );
+    const suffixes = mods.filter((m) => m.suffix);
+    assert.deepEqual(
+      suffixes.map((m) => m.id),
+      ["fleet"],
+      "suffix modifiers changed",
+    );
+    // Every modifier does something, and only to its own gear kind:
+    // weapon mods never grant defence/regen, armour mods never
+    // grant damage or change swing stamina.
+    for (const m of mods) {
+      const effects = [m.dmg, m.stam, m.def, m.regen].filter((v) => v !== undefined);
+      assert.ok(effects.length > 0, `modifier "${m.id}" has no effect`);
+      if (m.on === "weapon") {
+        assert.equal(m.def, undefined, `weapon modifier "${m.id}" grants defence`);
+        assert.equal(m.regen, undefined, `weapon modifier "${m.id}" grants regen`);
+      } else {
+        assert.equal(m.dmg, undefined, `armour modifier "${m.id}" grants damage`);
+        assert.equal(m.stam, undefined, `armour modifier "${m.id}" changes swing stamina`);
+      }
+    }
+  });
+});

@@ -229,7 +229,7 @@ export type Hud = {
   /** recipes not yet in the book: their ingredients have never all been in hand */
   craftsHidden: number;
   crafts: { id: string; name: string; out: string; ok: boolean; inputs: CraftInput[]; limit?: number; station: string; can: boolean; level: number; locked: boolean; stationNeed?: string; stationLock?: string }[];
-  stationUpgrades: { key: string; name: string; ok: boolean; inputs: CraftInput[] }[];
+  stationUpgrades: { key: string; name: string; tier: number; ok: boolean; inputs: CraftInput[] }[];
   station: Station;
   hour: number;
   night: boolean;
@@ -2167,7 +2167,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         const station = baseStationForPiece(piece.kind);
         if (!station || pieceTier(piece) >= 2) return [];
         return [{
-          key: pieceKey(piece), name: station.name,
+          key: pieceKey(piece), name: station.name, tier: pieceTier(piece),
           inputs: station.upgrade.map(([id, n]) => ({ id, n, have: countOf(items, id) })),
           ok: !homeBusy && station.upgrade.every(([id, n]) => countOf(items, id) >= n),
         }];

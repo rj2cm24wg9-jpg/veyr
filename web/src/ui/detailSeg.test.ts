@@ -143,3 +143,12 @@ test("enchant rows resolve their fields once", () => {
   assert.ok(src.includes("const { id, name: runeName, text, cost, ok } = e;"), "enchant fields not resolved once");
   assert.ok(!src.includes("disabled={!e.ok}"), "enchant row still walks e.ok");
 });
+
+// Hotbar-assign slots walked s.id five times, assignedSlot === i and
+// hotbarKey(i) four times each per render.
+test("hotbar assign slots resolve their fields once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("const { id: slotId, name: slotName, kind: slotKind } = s;"), "assign slot fields not resolved once");
+  assert.ok(src.includes("const here = assignedSlot === i;"), "assign slot here flag not resolved once");
+  assert.ok(!src.includes("s.id ? ` (now ${s.name})`"), "assign slot still walks s.id/s.name");
+});

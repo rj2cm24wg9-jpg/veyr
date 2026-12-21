@@ -1112,17 +1112,22 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                     <div className="vm-hot-assign">
                       <p className="vm-sub">Hotbar — tap a slot to put this item there{assignedSlot >= 0 ? ` (now in slot ${hotbarKey(assignedSlot)})` : ""}.</p>
                       <div className="vm-hot-pick" role="group" aria-label="Assign to hotbar slot">
-                        {hud.hotbar.slots.map((s, i) => (
+                        {hud.hotbar.slots.map((s, i) => {
+                          const { id: slotId, name: slotName, kind: slotKind } = s;
+                          const here = assignedSlot === i;
+                          const k = hotbarKey(i);
+                          return (
                           <button key={i} type="button"
-                            className={`vm-hot-pick-slot${s.id ? " is-filled" : ""}${assignedSlot === i ? " is-here" : ""}${s.kind === "consumable" ? " is-consumable" : ""}`}
+                            className={`vm-hot-pick-slot${slotId ? " is-filled" : ""}${here ? " is-here" : ""}${slotKind === "consumable" ? " is-consumable" : ""}`}
                             disabled={!usable}
-                            aria-label={(assignedSlot === i ? `Remove ${selected.name} from hotbar slot ${hotbarKey(i)}` : `Put ${selected.name} in hotbar slot ${hotbarKey(i)}${s.id ? ` (now ${s.name})` : ""}`) + `${usable ? "" : ", only weapons, tools and consumables go on the hotbar"}`}
-                            title={assignedSlot === i ? "Tap again to remove" : s.id ? s.name : `Slot ${hotbarKey(i)}`}
-                            onClick={() => (assignedSlot === i ? api.hotbarClear(i) : api.hotbarAssign(i, selected.id))}>
-                            <span className="vm-hot-pick-key">{hotbarKey(i)}</span>
-                            {s.id ? <ItemIcon id={s.id} size={26} /> : <span className="vm-hot-pick-empty">—</span>}
+                            aria-label={(here ? `Remove ${selected.name} from hotbar slot ${k}` : `Put ${selected.name} in hotbar slot ${k}${slotId ? ` (now ${slotName})` : ""}`) + `${usable ? "" : ", only weapons, tools and consumables go on the hotbar"}`}
+                            title={here ? "Tap again to remove" : slotId ? slotName : `Slot ${k}`}
+                            onClick={() => (here ? api.hotbarClear(i) : api.hotbarAssign(i, selected.id))}>
+                            <span className="vm-hot-pick-key">{k}</span>
+                            {slotId ? <ItemIcon id={slotId} size={26} /> : <span className="vm-hot-pick-empty">—</span>}
                           </button>
-                        ))}
+                          );
+                        })}
                       </div>
                       {assignedSlot >= 0 && <p className="vm-sub">Tap its slot again to take it off the hotbar.</p>}
                       {!usable && <p className="vm-sub">Only weapons, tools and consumables go on the hotbar.</p>}

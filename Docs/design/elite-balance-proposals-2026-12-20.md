@@ -722,3 +722,73 @@ Proposals (owner's call; no shipped retune without approval):
 Flags: proposal only — no shipped quest, seed, DB or migration
 change. Mob-kill XP earned during quests is excluded throughout,
 so real levelling is somewhat faster than the table.
+
+## Slice 15 — Crown sinks vs minted totals
+
+Method: read-only pricing of shipped `SHOPS` (data/shops.ts, 7
+shops) and item values (data/items.ts) against slices 10/12/14
+minted totals. No number changed.
+
+| Source / sink | Crowns | Notes |
+|---------------|--------|-------|
+| Quests (slice 14) | 3,366–3,486 | one-time, achievable |
+| Shipped bosses (slice 10) | 2,430 | one-time per character |
+| Caches (data/explore.ts, 15) | 935 | one-time |
+| Vein walls (data/mining.ts, 5) | 690 | one-time |
+| One-time minted subtotal | ~7,420–7,540 | before mob coin, elite crowns, sales |
+| Repeatable minted | elite 60–220/kill (slice 11), mob coin, selling loot at 30% of value | uncapped; grave confessor 220 per 150s respawn is the extreme (slices 12–13) |
+| One of everything in every shop | 1,910 | Corrin 45, market 34, Holt 859, Brannoc 610, Ox 55, Maree 77, Liss 230 |
+| Plausible one-time kit | ~860 | steel sword 320 + iron set 420 + iron shield 120 |
+| Priciest repeatable shop item | 90 | greater draught at Liss; rot tonic 40, draught 28 |
+| Other shipped sinks | 25-crown road toll (optional, fight instead) | enchanting costs materials only; crafting, repair and reforging charge no crowns |
+
+Findings:
+- The sink side is roughly a quarter of one-time minting, and
+  almost all of it sits in Harrenvale (Holt + Brannoc = 1,469 of
+  the 1,910 basket). No shop exists in hunt, waste or citadel
+  zones, so crowns earned from Boe onward — including the Grave
+  King's 1,000 and q_wasteland's 800 — have literally nothing
+  new to buy. This confirms the gameplay audit's "no sink after
+  Harrenvale's steel" with current numbers.
+- The design target of unspent crowns ≤ 3,000 at the epilogue
+  (quest map §7) is unreachable by spending: a completionist who
+  buys one of everything still holds ~5,500 one-time crowns,
+  before any repeatable income. Either the target assumes sinks
+  that were never shipped (reforging 200/400/800/1,600 and
+  enchanting 60–300 in the same document), or it should be
+  restated. Do not tune minting down to meet it — slices 10/14
+  show quest/boss crown rates are internally consistent; the
+  missing side is sinks.
+- Consumables cannot close the gap at current prices: burning
+  the ~4,600-crown surplus after a full kit would take ~51
+  greater draughts bought at Liss, in a game whose shipped
+  bosses pay 80–1,000 crowns once. Late-game consumable pricing
+  (last rites value 140, not sold anywhere) is the obvious
+  repeatable sink if a waste/citadel vendor is added.
+- Selling is a second mint, not a sink: at 30% of value, the
+  guaranteed elite items of slice 13 convert straight back into
+  crowns (grave iron 60 → 18 each), so item-loot generosity and
+  crown inflation are the same lever.
+
+Proposals (owner's call; no shipped retune without approval):
+- Add the missing late sink before adding more crown sources:
+  a waste/citadel vendor selling last rites (~140), greater
+  draughts and grave-iron-tier consumables, priced so a Grave
+  King kill (1,000) funds roughly one boss attempt's supplies,
+  not a stockpile.
+- Give enchanting a crown component alongside materials
+  (design doc already prices 60–300 by tier); it is the only
+  repeatable, gear-scaled sink that grows with the player.
+  Server change (vm_enchant / vm_mod_costs), owner's approval
+  and migration route required — not done here.
+- Restate or retire the ≤ 3,000 unspent target once a late sink
+  ships; until then, treat ~5,500 unspent as the honest
+  completionist baseline and do not cut quest/boss crowns.
+- Rule for future content: any new one-time crown source over
+  ~300 should name its intended sink in the same proposal
+  (extends slice 10's crown-sink check before slot 12).
+
+Flags: proposal only — no shipped shop, price, seed, DB or
+migration change. Basket assumes one of each stocked item at
+listed price or item value; duplicate consumable purchases and
+mob-coin income excluded, both of which widen the surplus.

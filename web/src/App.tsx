@@ -1308,13 +1308,14 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
               const station = stationNeed ?? STATION_NAMES[stationId as Station] ?? stationId;
               const lockNote = stationLock ?? (locked ? `Unlocks at level ${level}` : null);
               const rowClass = ["vm-craft", locked ? "locked" : ok && "ok"].filter(Boolean).join(" ");
+              const needClass = [!can && "need"].filter(Boolean).join(" ");
               return (
               <div key={id} className={rowClass}>
                 <ItemIcon id={out} size={40} />
                 <div className="vm-craft-text">
                   <b>{name}</b>
                   <span>{have}</span>
-                  <em className={can ? "" : "need"}>{station}</em>
+                  <em className={needClass}>{station}</em>
                   {lockNote && <em className="need">{lockNote}</em>}
                 </div>
                 {!locked && <button className="vm-mbtn small primary" disabled={!ok} aria-label={`Craft ${name}: ${have}${lockNote ? `. ${lockNote}` : ok ? "" : !can ? `. Needs ${station}` : ". Not enough materials"}`} onClick={() => api.craft(id)}>

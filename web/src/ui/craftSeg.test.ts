@@ -107,3 +107,13 @@ test("craft rows resolve row class once", () => {
   assert.ok(crafts.includes("className={rowClass}"), "craft class does not read rowClass");
   assert.equal(crafts.split('locked ? "locked"').length - 1, 1, "locked class still branched in JSX");
 });
+
+// Craft rows built the station need class inline in JSX while the
+// row class was resolved once; resolve the need class once.
+test("craft rows resolve station need class once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const crafts = src.slice(src.indexOf("crafts.map"), src.indexOf("function Shop"));
+  assert.ok(crafts.includes('const needClass = [!can && "need"].filter(Boolean).join(" ");'), "craft need class not resolved once");
+  assert.ok(crafts.includes("<em className={needClass}>{station}</em>"), "station line does not read needClass");
+  assert.ok(!crafts.includes('className={can ? "" : "need"}'), "need class still branched in JSX");
+});

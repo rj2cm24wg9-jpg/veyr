@@ -1669,10 +1669,10 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
         {onQuests && <div className="vm-journal vm-scroll">
           {live.length === 0 && <p className="vm-sub">No open quests. People in towns have work; talk to them.</p>}
           {live.map((j) => {
-            const { main, tracked, name, shared, step, progress, sub, stepN, steps } = j;
+            const { id, main, tracked, name, shared, step, progress, sub, stepN, steps } = j;
             return (
-            <div key={j.id} className={`vm-quest ${main ? "main" : ""} ${tracked ? "tracked" : ""}`}>
-              <button className="vm-quest-follow" aria-pressed={tracked} aria-label={`${tracked ? "Stop following" : "Follow"} ${name}`} onClick={() => api.follow(j.id)}>{tracked ? "Following" : "Follow"}</button>
+            <div key={id} className={`vm-quest ${main ? "main" : ""} ${tracked ? "tracked" : ""}`}>
+              <button className="vm-quest-follow" aria-pressed={tracked} aria-label={`${tracked ? "Stop following" : "Follow"} ${name}`} onClick={() => api.follow(id)}>{tracked ? "Following" : "Follow"}</button>
               <b>{name}{shared && <em> · Party mission</em>}</b>
               <span>
                 {step} {progress && <em>{progress}</em>}
@@ -1682,11 +1682,14 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
             );
           })}
           {done.length > 0 && <h3>Done</h3>}
-          {done.map((j) => (
-            <div key={j.id} className="vm-quest done">
-              <b>{j.name}</b>
+          {done.map((j) => {
+            const { id, name } = j;
+            return (
+            <div key={id} className="vm-quest done">
+              <b>{name}</b>
             </div>
-          ))}
+            );
+          })}
         </div>}
       </div>
     </div>

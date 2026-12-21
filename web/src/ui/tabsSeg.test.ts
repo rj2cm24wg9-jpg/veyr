@@ -212,8 +212,8 @@ test("quest rows resolve their fields once", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   const journal = src.slice(src.indexOf("function Journal"), src.indexOf("function Talk"));
   const quests = journal.slice(journal.indexOf("{live.map"), journal.indexOf("{done.length"));
-  assert.ok(quests.includes("const { main, tracked, name, shared, step, progress, sub, stepN, steps } = j;"), "quest fields not resolved once");
-  for (const field of ["j.tracked", "j.name", "j.main", "j.shared", "j.step", "j.progress", "j.sub", "j.steps"]) {
+  assert.ok(quests.includes("const { id, main, tracked, name, shared, step, progress, sub, stepN, steps } = j;"), "quest fields not resolved once");
+  for (const field of ["j.id", "j.tracked", "j.name", "j.main", "j.shared", "j.step", "j.progress", "j.sub", "j.steps"]) {
     assert.equal(quests.split(field).length - 1, 0, `${field} still walked in quest rows`);
   }
 });

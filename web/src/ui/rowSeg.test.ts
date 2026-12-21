@@ -298,3 +298,16 @@ test("bounty rows and board size resolve once", () => {
   assert.ok(src.includes("const bountyCount = bounties.length;"), "board size not resolved once");
   assert.equal(src.split("bounties.length").length - 1, 1, "bounties.length still walked outside its const");
 });
+
+// Live quest rows walked j.id twice (key, follow) and done rows
+// walked j.id/j.name inline; fields destructured once.
+test("quest row ids resolve once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const start = src.indexOf("{live.map");
+  const rows = src.slice(start, src.indexOf("function Talk", start));
+  assert.ok(rows.includes("const { id, main, tracked, name, shared, step, progress, sub, stepN, steps } = j;"), "live quest fields not resolved once");
+  assert.ok(rows.includes("const { id, name } = j;"), "done quest fields not resolved once");
+  for (const field of ["j.id", "j.name"]) {
+    assert.equal(rows.split(field).length - 1, 0, `${field} still walked in quest rows`);
+  }
+});

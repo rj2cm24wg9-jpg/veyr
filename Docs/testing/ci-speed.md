@@ -250,3 +250,14 @@ browser script still invoked once. Projection until a dispatch measures
 slices 9+10; not dispatched while 50902645107 is still running (same-ref
 concurrency would cancel it, and runner competition would contaminate
 both measurements).
+
+Slice 8 final (dispatch 50902645107, 3f990d63): completed 22:30Z,
+wall-clock 65.3 min (21:24:43→22:30:00Z) vs 68.0 min slice 5 and
+108-121 min before. 37/40 jobs success; only failures known families
+(notice phone cold-open Hearthfen, map phone-wide prompt-over-minimap,
+HUD layout overlaps). Critical leg desktop-dpr2 high pass 1 samples 1-5
+62.3 min job (started at release 21:27Z; pass 2 spawn half 50.7, over
+halves 43.8/42.6, all pass, 0 black) — the leg slice 10 quarters.
+Next-longest phone high spawn 35.0, desktop-dpr1 medium whole 33.7.
+Slices 9+10 measurement dispatched as run 50919072786 on dfd29444 at
+22:53Z; projection until it completes.

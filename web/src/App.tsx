@@ -320,8 +320,9 @@ function HudTextField() {
       <div className="vm-seg" role="group" aria-label="HUD text size">
         {HUD_TEXT_SIZES.map((s) => {
           const on = size === s;
+          const onClass = on ? "on" : "";
           return (
-          <button key={s} className={on ? "on" : ""} aria-pressed={on} onClick={() => { setHudText(s); setSize(s); }}>
+          <button key={s} className={onClass} aria-pressed={on} onClick={() => { setHudText(s); setSize(s); }}>
             {HUD_TEXT_LABEL[s]}
           </button>
           );
@@ -357,8 +358,9 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
         <div className="vm-seg" role="group" aria-label="Camera perspective">
           {[false, true].map(first => {
             const on = first === firstPerson;
+            const onClass = on ? "on" : "";
             return (
-            <button key={String(first)} aria-pressed={on} className={on ? "on" : ""}
+            <button key={String(first)} aria-pressed={on} className={onClass}
               onClick={() => api.setView({ first })}>{first ? "First person" : "Third person"}</button>
             );
           })}
@@ -385,8 +387,9 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
         <div className="vm-seg" role="group" aria-label="Graphics quality">
           {(Object.keys(QUALITY_LABEL) as Quality[]).map((q) => {
             const on = quality === q;
+            const onClass = on ? "on" : "";
             return (
-            <button key={q} className={on ? "on" : ""} aria-pressed={on} onClick={() => api.setQuality(q)}>
+            <button key={q} className={onClass} aria-pressed={on} onClick={() => api.setQuality(q)}>
               {QUALITY_LABEL[q]}
             </button>
             );

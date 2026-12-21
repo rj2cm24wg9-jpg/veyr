@@ -220,3 +220,12 @@ test("settings resolves segment on classes once", () => {
     assert.ok(!app.includes(`className={${flag} ? "on" : ""}`), `${flag} on class still branched in JSX`);
   }
 });
+
+// Settings HUD-text/camera/quality rows built their on class inline
+// in JSX while selection was resolved once; resolve each row class once.
+test("settings resolves hud-text camera and quality classes once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const settings = src.slice(src.indexOf("function HudTextField"), src.indexOf("function Creator("));
+  assert.equal(settings.split('const onClass = on ? "on" : "";').length - 1, 3, "settings row classes not resolved once per row map");
+  assert.equal(settings.split('className={on ? "on" : ""}').length - 1, 0, "settings on class still branched in JSX");
+});

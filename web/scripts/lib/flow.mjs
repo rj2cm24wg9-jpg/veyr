@@ -65,6 +65,12 @@ export function nearPosition(state, x, z, tol = 3) {
   return Math.hypot(state.x - x, state.z - z) < tol;
 }
 
+/** Ground distance between two state snapshots — touch/keyboard move checks. Junk reads as 0, never NaN. */
+export function movedDistance(a, b) {
+  if (!a || !b || ![a.x, a.z, b.x, b.z].every(Number.isFinite)) return 0;
+  return Math.hypot(b.x - a.x, b.z - a.z);
+}
+
 /** Items gained between two bag snapshots, with counts (losses omitted). */
 export function bagGained(before = [], after = []) {
   const counts = new Map();

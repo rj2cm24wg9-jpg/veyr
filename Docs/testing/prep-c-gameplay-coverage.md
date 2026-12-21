@@ -40,9 +40,12 @@ Starter/open-world flows (`starter-flow.mjs`, `open-world-loop.mjs`,
    as-is. Fix direction: one preview-runnable flow script per system on
    the shared runner (`web/scripts/lib/flow.mjs`), added to CI with its
    own timeout step like the existing browser steps.
-2. **No touch gameplay test.** CI proves phone layouts render and the map
-   accepts taps, but nothing moves, attacks or interacts by touch.
-   `bram-spawn.mjs --profile touch` is the nearest script and is not in CI.
+2. **Touch gameplay is script-only.** Prep C slice 3 added the named
+   `scripts/touch-gameplay.mjs` (844x390: stick move, drag look, Attack-button
+   swing damages a wolf, prompt-button tap opens the mill cache; real pointer
+   events for the verbs, teleports only as setup like smoke). It is not in CI
+   yet — adding it as its own timed step is the remaining half of this gap.
+   `perspective-check.mjs` phone branch already covered move+look.
 3. **Continue path is only covered inside smoke's reload in CI.** Prep C
    slice 2 added the named regression script `scripts/save-reload.mjs`
    (bounded ~2-minute re-entry, explicit no-Continue FAIL line, position/

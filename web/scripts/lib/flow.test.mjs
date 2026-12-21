@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createFlow, bagEqual, bagGained, nearPosition } from "./flow.mjs";
+import { createFlow, bagEqual, bagGained, nearPosition, movedDistance } from "./flow.mjs";
 
 const quiet = () => { const lines = []; return { lines, log: (s) => lines.push(s) }; };
 
@@ -55,4 +55,11 @@ test("nearPosition accepts restored spots inside tolerance, rejects spawn and ju
   assert.equal(nearPosition({ x: 4.5, z: -16 }, 1.5, -16, 3), false);
   assert.equal(nearPosition(undefined, 1.5, -16), false);
   assert.equal(nearPosition({ x: NaN, z: -16 }, 1.5, -16), false);
+});
+
+test("movedDistance measures ground movement and reads junk as 0", () => {
+  assert.equal(movedDistance({ x: 0, z: 0 }, { x: 3, z: 4 }), 5);
+  assert.equal(movedDistance({ x: 1, z: 1 }, { x: 1, z: 1 }), 0);
+  assert.equal(movedDistance(undefined, { x: 1, z: 1 }), 0);
+  assert.equal(movedDistance({ x: NaN, z: 0 }, { x: 1, z: 1 }), 0);
 });

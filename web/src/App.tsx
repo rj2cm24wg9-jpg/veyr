@@ -1049,6 +1049,9 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
   const selEnchants = selected?.enchants ?? [];
   const selId = selected?.id ?? "";
   const selUid = selected?.uid ?? "";
+  const selTier = selected?.tier;
+  const selCount = selected?.count;
+  const selSlot = selected?.slot;
   const hotbarSlots = hud.hotbar.slots;
   const assignedSlot = selId ? hotbarSlots.findIndex((s) => s.id === selId) : -1;
   const assigned = assignedSlot >= 0;
@@ -1155,7 +1158,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                       </div>
                       <div>
                         <h3 style={{ color: rarityColor }}>{selName}</h3>
-                        <p className="vm-rarity">{selRarity} · tier {selected.tier}</p>
+                        <p className="vm-rarity">{selRarity} · tier {selTier}</p>
                       </div>
                     </div>
                     {selDesc && <p className="vm-detail-desc">{selDesc}</p>}
@@ -1163,7 +1166,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                       <dt>Type</dt><dd>{KIND_LABEL[selKind as Kind] ?? selKind}</dd>
                       {selDmg > 0 && <><dt>Damage</dt><dd>{selDmg}</dd></>}
                       {selDef > 0 && <><dt>Defence</dt><dd>{selDef}</dd></>}
-                      <dt>Quantity</dt><dd>{selected.count}</dd>
+                      <dt>Quantity</dt><dd>{selCount}</dd>
                       {selEquipped && <><dt>Status</dt><dd>Equipped</dd></>}
                     </dl>
                     {selModText && <p className="vm-passive">{selModText}</p>}
@@ -1176,7 +1179,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                           {useVerb}
                         </button>
                       )}
-                      {selected.slot !== "none" && !selEquipped && (
+                      {selSlot !== "none" && !selEquipped && (
                         <button className="vm-mbtn primary small" aria-label={`Equip ${selName}`} onClick={() => api.equip(selUid)}>
                           Equip
                         </button>

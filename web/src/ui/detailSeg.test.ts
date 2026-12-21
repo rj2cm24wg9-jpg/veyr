@@ -365,3 +365,19 @@ test("detail resolves selected uid once", () => {
   assert.ok(bag.includes("api.equip(selUid)"), "equip action does not read the uid const");
   assert.ok(bag.includes("api.enchant(selUid, id)"), "enchant action does not read the uid const");
 });
+
+// Detail pane still walked selected.tier/count/slot in its JSX
+// (rarity line, quantity row, equip gate) while every other field
+// resolves once beside selName; finish the set.
+test("detail resolves tier count and slot once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const bag = src.slice(src.indexOf("function Bag"), src.indexOf("function Shop"));
+  assert.ok(bag.includes("const selTier = selected?.tier;"), "selected tier not resolved once");
+  assert.ok(bag.includes("const selCount = selected?.count;"), "selected count not resolved once");
+  assert.ok(bag.includes("const selSlot = selected?.slot;"), "selected slot not resolved once");
+  for (const field of ["tier", "count", "slot"])
+    assert.equal(bag.split(`selected.${field}`).length - 1, 0, `selected.${field} still walked in detail JSX`);
+  assert.ok(bag.includes("tier {selTier}"), "rarity line does not read the tier const");
+  assert.ok(bag.includes("<dd>{selCount}</dd>"), "quantity row does not read the count const");
+  assert.ok(bag.includes('selSlot !== "none" && !selEquipped'), "equip gate does not read the slot const");
+});

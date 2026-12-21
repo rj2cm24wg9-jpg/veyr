@@ -1479,3 +1479,113 @@ EV ignores overkill waste (crits on near-dead foes),
 rounding per step, and parry/riposte multipliers
 (slice 19/21 territory). Next: 24. dodge i-frames vs
 tell lengths; 25. level power curve vs era HP.
+
+## Slice 24 — Dodge i-frames vs tell lengths
+
+Shipped dodge (Game.ts press "dodge"; CB-09/CB-12
+behind flags, off by default):
+
+| Dodge | Duration | I-frames | Vulnerable tail |
+|---|---:|---:|---:|
+| Roll (default/light) | 0.46s | 0.32s | 0.14s (30%) |
+| Dagger quickstep (CB-09) | 0.34s | 0.24s | 0.10s (29%) |
+| Medium load (CB-12) | 0.52s | 0.30s | 0.22s (42%) |
+| Heavy load (CB-12) | 0.58s | 0.28s | 0.30s (52%) |
+
+I-frames are front-loaded from the press; the roll
+also moves ~3m, so spatial escape is the primary
+defence and i-frames the backstop. Cost 20 stamina,
+gate 12 (slice 21); a press during the roll itself
+is discarded — no input buffering — so chained rolls
+need a fresh press after the action ends. A roll may
+cancel an attack only after its hit has landed and
+half its duration has passed, and hurt locks dodge
+for 0.15s. There is no post-hit i-frame window
+(only Last Stand 1.5s and revive 1.2s grant one).
+
+Enemy side: 54 mob attacks in mobs.ts, tells
+0.40-1.10s (median 0.625s), actives 0.15-1.05s
+(median 0.25s). Tell bands: 10 under 0.5s, 18 at
+0.5-0.7s, 14 at 0.7-0.9s, 12 at 0.9s+. Boss
+pressure circles tell 1.25-1.5s with a hard floor
+of 1.2s (PRESS_MIN_TELL, "a lone player can always
+walk out"), chains 0.6-0.7s apart.
+
+Findings:
+- Rolling on the tell is wrong for most attacks:
+  median tell 0.625s vs 0.32s i-frames means an
+  instant roll's invulnerability expires ~0.3s
+  before the blow lands. The skill is delaying the
+  press, which is good design — but nothing teaches
+  it, and the coach note fires on the tell, nudging
+  exactly the early roll that gets hit in the tail.
+- Full i-frame coverage of an active window, if the
+  player stays inside the shape, needs
+  i-frames >= active. The press window that achieves
+  it is i-frames minus active: at the median active
+  0.25s that is +0.07s for the light roll, -0.01s
+  for quickstep and -0.03s for CB-12 heavy — i.e.
+  dagger and heavy players cannot i-frame through a
+  typical blow in place at all and must also move
+  out of the shape. 36 of 54 actives exceed
+  quickstep's 0.24s; 9 exceed even the light roll's
+  0.32s (pounces 0.38s, charges 0.7-1.05s — those
+  are spatial dodges by design, correctly).
+- CB-12 heavy is the outlier: over half the roll
+  (0.30s) is vulnerable, longer than most mob
+  actives, at the same 3m distance travelled more
+  slowly. Combined with slice 21 (block pricing
+  already punishes heavy play), heavy armour pays
+  twice for the same defence. If CB-12 ships as
+  written, heavy players will feel rolls "not
+  working" when they are being clipped in the tail.
+- Short tells are mostly honest: the sub-0.5s
+  attacks are bites/nips/stabs at 5-18 damage,
+  reactable-but-tight at ~0.25s human reaction.
+  Two late exceptions break the pattern: ghost
+  chill (0.45s tell, 24 dmg) and necromancer claw
+  (0.45s, 26 dmg) — top-third damage on a
+  bottom-decile tell, in zones where slice 19 says
+  a hit is ~8-10% of the bar. No other 20+ damage
+  attack tells under 0.5s.
+- Boss pressure is the opposite extreme: 1.2s+
+  tells are walk-out design, the roll is never
+  required, and chain gaps (0.6-0.7s) exceed roll
+  duration (0.46s), so even a panicked roll leaves
+  time to reposition before the next circle. Boss
+  danger comes from the boss's own blows (mob-table
+  tells), not the circles — consistent with slice 5
+  tell floors, no change proposed.
+- No post-hit i-frames plus no dodge buffering is
+  the stunlock recipe: two mobs alternating 0.42s
+  bites can re-hit during the 0.15s hurt lock and
+  the unbuffered re-press gap. Slice 19's
+  hits-to-die math assumes hits arrive one at a
+  time; packs break that assumption, not armour.
+
+Proposals (owner's call; no shipped retune without approval):
+- Tell floor by damage for future attacks: 20+
+  damage tells at least 0.55s, 35+ at least 0.75s,
+  boss/elite pressure at least 1.2s (already
+  shipped). Bring chill and claw to 0.55s or cut
+  them to the sub-0.5s damage band (<=18).
+- Cap the vulnerable tail at ~0.15s in any load
+  band: CB-12 heavy 0.58s duration wants 0.43s
+  i-frames, or duration 0.50s at 0.35s i-frames.
+  Price heavy by distance/speed, not by a tail
+  longer than enemy actives.
+- Buffer dodge input for 0.15s (a press in the
+  roll's tail or hurt lock fires when legal) and
+  add a 0.3s post-hit i-frame window; both are
+  feel fixes that make slice 19/21 numbers true
+  in packs, neither changes solo balance.
+- Teach the delayed roll: coach text on first
+  tells should say wait for the blow, not roll on
+  the warning.
+
+Flags: proposal only — no shipped dodge, tell,
+active, flag-default, seed, DB or migration change.
+CB-09/CB-12 numbers are flag-off code paths, checked
+as written, not as played. Next: 25. level power
+curve vs era HP; 26. fall damage / hazard damage
+vs HP pool.

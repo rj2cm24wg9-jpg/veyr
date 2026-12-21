@@ -5312,3 +5312,90 @@ describe("weapon value census by family", () => {
     assert.ok(census.staff[2] > census.axe[2]);
   });
 });
+
+// ---------------------------------------------------------------------------
+// 97. Recipe station input census
+// ---------------------------------------------------------------------------
+
+describe("recipe station input census", () => {
+  it("the homestead anvil is the busiest bench in the game", () => {
+    // §88 censuses station output value, §93 inputs overall. By
+    // station: base_anvil runs 25 recipes consuming 145 units —
+    // more than any town station — while base_sawmill is the sole
+    // single-recipe station, eating one distinct input (wood).
+    // Blacksmith and bench tie widest at 13 distinct inputs.
+    const all = [...RECIPES, ...BASE_RECIPES];
+    const census = new Map<string, [number, number, Set<string>]>();
+    for (const r of all) {
+      const c = census.get(r.station) ?? [0, 0, new Set<string>()];
+      c[0] += 1;
+      c[1] += r.inputs.reduce((a, i) => a + i.n, 0);
+      for (const i of r.inputs) c[2].add(i.id);
+      census.set(r.station, c);
+    }
+    assert.deepEqual(
+      Object.fromEntries([...census.entries()].map(([s, c]) => [s, [c[0], c[1], c[2].size]])),
+      {
+        blacksmith: [17, 96, 13],
+        armourer: [23, 92, 8],
+        alchemist: [4, 13, 7],
+        hand: [2, 5, 3],
+        bench: [16, 74, 13],
+        forge: [4, 24, 6],
+        enchanter: [6, 40, 12],
+        cook: [8, 24, 5],
+        base_workbench: [4, 25, 6],
+        base_forge: [2, 17, 4],
+        base_anvil: [25, 145, 11],
+        base_alchemy: [4, 14, 7],
+        base_rack: [2, 10, 3],
+        base_furnace: [9, 39, 12],
+        base_sawmill: [1, 2, 1],
+        base_jeweller: [5, 24, 8],
+        base_campfire: [4, 9, 4],
+      },
+    );
+    assert.equal([...census.values()].reduce((a, c) => a + c[1], 0), 653);
+    const busiest = [...census.entries()].sort((a, b) => b[1][0] - a[1][0])[0];
+    assert.equal(busiest[0], "base_anvil");
+    assert.deepEqual(
+      [...census.entries()].filter(([, c]) => c[0] === 1).map(([s]) => s),
+      ["base_sawmill"],
+    );
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 98. Consumable heal census
+// ---------------------------------------------------------------------------
+
+describe("consumable heal census", () => {
+  it("21 consumables heal 18 to 160; the median is the draught", () => {
+    // §86 censuses consumable value, §41 heal by station. The heal
+    // ladder itself: 1,415 total across 21 items, 17 distinct
+    // values with four duplicated rungs (30, 55, 65, 110), median
+    // the 60-heal draught. Homestead cooking sums 595 against
+    // town's 820, but holds the second-strongest heal (ruby elixir
+    // 150, behind only last rites at 160).
+    const cons = Object.values(PLAY_ITEMS).filter((d) => d.kind === "consumable");
+    assert.equal(cons.length, 21);
+    const heals = cons.map((d) => d.heal).sort((a, b) => a - b);
+    assert.deepEqual(heals, [
+      18, 25, 28, 30, 30, 32, 42, 50, 55, 55, 60, 65, 65, 70, 75,
+      90, 95, 110, 110, 150, 160,
+    ]);
+    assert.equal(heals.reduce((a, b) => a + b, 0), 1415);
+    assert.equal(heals[10], 60);
+    assert.equal(cons.find((d) => d.heal === 60)?.id, "cons_draught");
+    const dup = [...new Set(heals)].filter((h) => heals.filter((x) => x === h).length > 1);
+    assert.deepEqual(dup, [30, 55, 65, 110]);
+    const home = cons.filter((d) => d.id.startsWith("cons_home_"));
+    assert.equal(home.length, 8);
+    assert.equal(home.reduce((a, d) => a + d.heal, 0), 595);
+    assert.equal(cons.filter((d) => !d.id.startsWith("cons_home_")).reduce((a, d) => a + d.heal, 0), 820);
+    assert.deepEqual(
+      cons.filter((d) => d.heal >= 150).map((d) => d.id).sort(),
+      ["cons_home_ruby_elixir", "cons_last_rites"],
+    );
+  });
+});

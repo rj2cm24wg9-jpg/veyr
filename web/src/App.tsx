@@ -1865,10 +1865,11 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
             const { id, main, tracked, name, shared, step, progress, sub, stepN, steps } = j;
             const followVerb = tracked ? "Stop following" : "Follow";
             const followText = tracked ? "Following" : "Follow";
+            const followLabel = `${followVerb} ${name}`;
             const rowClass = ["vm-quest", main && "main", tracked && "tracked"].filter(Boolean).join(" ");
             return (
             <div key={id} className={rowClass}>
-              <button className="vm-quest-follow" aria-pressed={tracked} aria-label={`${followVerb} ${name}`} onClick={() => api.follow(id)}>{followText}</button>
+              <button className="vm-quest-follow" aria-pressed={tracked} aria-label={followLabel} onClick={() => api.follow(id)}>{followText}</button>
               <b>{name}{shared && <em> · Party mission</em>}</b>
               <span>
                 {step} {progress && <em>{progress}</em>}

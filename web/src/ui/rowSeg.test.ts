@@ -12,7 +12,8 @@ test("travel, claim and follow buttons name their row", () => {
   assert.ok(src.includes("const place = `${name}, ${zoneName}`;"), "shrine place does not carry name and zone");
   assert.ok(src.includes("const claimLabel = `Claim ${name}: pays ${reward}`;"), "claim label does not name bounty and reward");
   assert.ok(src.includes("aria-label={claimLabel}"), "claim label does not name bounty and reward");
-  assert.ok(src.includes("aria-label={`${followVerb} ${name}`}"), "follow label does not name quest");
+  assert.ok(src.includes("const followLabel = `${followVerb} ${name}`;"), "follow label does not name quest");
+  assert.ok(src.includes("aria-label={followLabel}"), "follow label does not name quest");
   assert.ok(src.includes('const followVerb = tracked ? "Stop following" : "Follow";'), "follow verb does not carry both states");
 });
 
@@ -416,7 +417,8 @@ test("quest rows resolve follow labels once", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.ok(src.includes('const followVerb = tracked ? "Stop following" : "Follow";'), "follow verb not resolved once");
   assert.ok(src.includes('const followText = tracked ? "Following" : "Follow";'), "follow text not resolved once");
-  assert.ok(src.includes("aria-label={`${followVerb} ${name}`}"), "follow label does not read followVerb");
+  assert.ok(src.includes("const followLabel = `${followVerb} ${name}`;"), "follow label does not read followVerb");
+  assert.ok(src.includes("aria-label={followLabel}"), "follow label does not read followVerb");
   assert.ok(src.includes(">{followText}</button>"), "follow button face does not read followText");
 });
 
@@ -510,4 +512,13 @@ test("bounty rows resolve claim label once", () => {
   assert.ok(src.includes("const claimLabel = `Claim ${name}: pays ${reward}`;"), "claim label not resolved once");
   assert.ok(src.includes("aria-label={claimLabel}"), "claim button does not read claimLabel");
   assert.equal(src.split("aria-label={`Claim ${name}").length - 1, 0, "claim label still built in JSX");
+});
+
+// Quest rows built the Follow accessible label inline in JSX beside
+// resolved followVerb/followText/rowClass; resolve the follow label once.
+test("quest rows resolve follow label once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("const followLabel = `${followVerb} ${name}`;"), "follow label not resolved once");
+  assert.ok(src.includes("aria-label={followLabel}"), "follow button does not read followLabel");
+  assert.equal(src.split("aria-label={`${followVerb} ${name}`}").length - 1, 0, "follow label still built in JSX");
 });

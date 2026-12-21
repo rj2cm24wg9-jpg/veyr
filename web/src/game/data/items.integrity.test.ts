@@ -6035,3 +6035,80 @@ describe("description word census by tier", () => {
     );
   });
 });
+
+// ---------------------------------------------------------------------------
+// 113. Weapon range census by rarity
+// ---------------------------------------------------------------------------
+
+describe("weapon range census by rarity", () => {
+  it("epic and unique weapons are all melee; bows skew the rest", () => {
+    // §71 censuses range by family and tier. By rarity: epic and
+    // unique weapons top out at 2.15/2.45 — no epic or unique bow
+    // exists — while common, uncommon and rare each hold bows
+    // past 10. Uncommon averages longest (3.98) on its bows;
+    // epic shortest (1.98), all close work.
+    const weapons = Object.values(PLAY_ITEMS).filter((d) => d.kind === "weapon");
+    const census: Record<string, [number, number, number]> = {};
+    for (const d of weapons) {
+      const e = (census[d.rarity] ??= [0, Infinity, -Infinity]);
+      e[0] += 1;
+      e[1] = Math.min(e[1], d.range);
+      e[2] = Math.max(e[2], d.range);
+    }
+    assert.deepEqual(census, {
+      common: [19, 1.2, 10.5],
+      uncommon: [12, 1.55, 13],
+      rare: [9, 1.7, 13.5],
+      epic: [6, 1.6, 2.15],
+      unique: [9, 1.7, 2.45],
+    });
+    const avg = (r: string) => {
+      const v = weapons.filter((d) => d.rarity === r);
+      return v.reduce((a, d) => a + d.range, 0) / v.length;
+    };
+    assert.ok(avg("uncommon") > avg("rare"));
+    assert.ok(avg("rare") > avg("common"));
+    assert.ok(avg("common") > avg("unique"));
+    assert.ok(avg("unique") > avg("epic"));
+    assert.deepEqual(
+      weapons.filter((d) => d.range > 10).map((d) => d.rarity).sort(),
+      ["common", "rare", "uncommon", "uncommon"],
+    );
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 114. Recipe input rarity census
+// ---------------------------------------------------------------------------
+
+describe("recipe input rarity census", () => {
+  it("crafting runs on common inputs; unique inputs are boss mats", () => {
+    // §107 censuses input kinds, §109 output rarities. Inputs by
+    // rarity: 389 of 653 units common, 194 uncommon, 67 rare and
+    // exactly 3 unique — the three boss mats, each spent once,
+    // all in town recipes (§93). No epic or legendary input is
+    // ever consumed; homestead inputs run rarer-poor (14 rare
+    // units against town's 53).
+    const tally = (rs: readonly { inputs: { id: string; n: number }[] }[]) => {
+      const c: Record<string, number> = {};
+      for (const r of rs) {
+        for (const i of r.inputs) {
+          const k = PLAY_ITEMS[i.id].rarity;
+          c[k] = (c[k] ?? 0) + i.n;
+        }
+      }
+      return c;
+    };
+    assert.deepEqual(tally([...RECIPES, ...BASE_RECIPES]), {
+      common: 389, uncommon: 194, rare: 67, unique: 3,
+    });
+    assert.deepEqual(tally(RECIPES), { common: 216, uncommon: 96, rare: 53, unique: 3 });
+    assert.deepEqual(tally(BASE_RECIPES), { common: 173, uncommon: 98, rare: 14 });
+    const uniqueInputs = [...RECIPES, ...BASE_RECIPES]
+      .flatMap((r) => r.inputs)
+      .filter((i) => PLAY_ITEMS[i.id].rarity === "unique")
+      .map((i) => i.id)
+      .sort();
+    assert.deepEqual(uniqueInputs, ["mat_boe_fang", "mat_bram_heartwood", "mat_king_marrow"]);
+  });
+});

@@ -161,3 +161,13 @@ test("detail eat/use verb is resolved once", () => {
   assert.equal(src.split('"Eat raw"').length - 1, 1, "eat verb still computed outside its const");
   assert.ok(src.includes("aria-label={`${useVerb} ${selected.name}`}"), "eat/use label does not read the verb const");
 });
+
+// Detail art border and name colour each looked up
+// RARITY_COLOR[selected.rarity]; resolved once as rarityColor.
+test("detail rarity colour is resolved once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("const rarityColor = selected ? RARITY_COLOR[selected.rarity as Rarity] : undefined;"), "rarity colour not resolved once");
+  assert.equal(src.split("RARITY_COLOR[selected.rarity").length - 1, 1, "rarity colour still looked up outside its const");
+  assert.ok(src.includes('borderColor: selected.rarity !== "common" ? rarityColor : undefined'), "detail art does not read the colour const");
+  assert.ok(src.includes("style={{ color: rarityColor }}"), "detail name does not read the colour const");
+});

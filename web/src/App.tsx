@@ -985,6 +985,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
   /** Hotbar assignment for the item in the detail panel: only weapons, tools and consumables may go on the bar. */
   const usable = !!selected && (selected.kind === "weapon" || selected.kind === "consumable");
   const useVerb = selected ? (selected.food > 0 ? (selected.raw ? "Eat raw" : "Eat") : "Use") : "Use";
+  const rarityColor = selected ? RARITY_COLOR[selected.rarity as Rarity] : undefined;
   const assignedSlot = selected ? hud.hotbar.slots.findIndex((s) => s.id === selected.id) : -1;
   const main = wornBySlot.get("main");
   const sets = Object.entries(SET_BONUS).filter(([k, b]) => (setCounts.get(k) ?? 0) >= b.pieces);
@@ -1082,11 +1083,11 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                 {selected ? (
                   <>
                     <div className="vm-detail-head">
-                      <div className="vm-detail-art" style={{ borderColor: selected.rarity !== "common" ? RARITY_COLOR[selected.rarity as Rarity] : undefined }}>
+                      <div className="vm-detail-art" style={{ borderColor: selected.rarity !== "common" ? rarityColor : undefined }}>
                         <ItemIcon id={selected.id} size={84} />
                       </div>
                       <div>
-                        <h3 style={{ color: RARITY_COLOR[selected.rarity as Rarity] }}>{selected.name}</h3>
+                        <h3 style={{ color: rarityColor }}>{selected.name}</h3>
                         <p className="vm-rarity">{selected.rarity} · tier {selected.tier}</p>
                       </div>
                     </div>

@@ -189,7 +189,7 @@ test("detail item kind is resolved once", () => {
   const bag = src.slice(src.indexOf("function Bag"), src.indexOf("function Shop"));
   assert.ok(bag.includes("const selKind = selected?.kind;"), "item kind not resolved once");
   assert.equal(bag.split("selected.kind").length - 1, 0, "selected.kind still walked outside its const");
-  assert.ok(bag.includes('const usable = selKind === "weapon" || selKind === "consumable";'), "usable does not read the kind const");
+  assert.ok(bag.includes('const usable = selKind === "weapon" || selConsumable;'), "usable does not read the kind consts");
 });
 
 // Detail pane walked selected.food three times and selected.raw
@@ -296,4 +296,13 @@ test("bag gather pass resolves item fields once", () => {
   for (const walk of ["i.equipped", "i.slot", "i.set", "i.id", "i.kind", "i.uid"]) {
     assert.equal([...src.matchAll(new RegExp(`\\b${walk.replace(".", "\\.")}\\b`, "g"))].length, 0, `${walk} still walked in the gather pass`);
   }
+});
+
+// Detail pane compared selKind against "consumable" twice (hotbar
+// usable pair, eat/use gate); resolve the flag once.
+test("detail consumable flag is resolved once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const bag = src.slice(src.indexOf("function Bag"), src.indexOf("function Shop"));
+  assert.ok(bag.includes('const selConsumable = selKind === "consumable";'), "consumable flag not resolved once");
+  assert.equal(bag.split('selKind === "consumable"').length - 1, 1, 'selKind === "consumable" still compared outside the flag');
 });

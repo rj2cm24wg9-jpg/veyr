@@ -1027,7 +1027,8 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
   const shownCount = shown.length;
   /** Hotbar assignment for the item in the detail panel: only weapons, tools and consumables may go on the bar. */
   const selKind = selected?.kind;
-  const usable = selKind === "weapon" || selKind === "consumable";
+  const selConsumable = selKind === "consumable";
+  const usable = selKind === "weapon" || selConsumable;
   const selFood = selected?.food ?? 0;
   const selRaw = selected?.raw ?? false;
   const useVerb = selFood > 0 ? (selRaw ? "Eat raw" : "Eat") : "Use";
@@ -1161,7 +1162,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                     {setBonus && <p className="vm-sub">Set: {setBonus.name}, {setBonus.pieces} pieces. {setBonus.text}</p>}
                     {selFood > 0 && <p className="vm-sub">Food: fills hunger by {selFood}{selRaw ? " (raw: cook it for far more)" : ""}</p>}
                     <div className="vm-detail-actions">
-                      {(selKind === "consumable" || selRaw) && (
+                      {(selConsumable || selRaw) && (
                         <button className="vm-mbtn primary small" aria-label={`${useVerb} ${selName}`} onClick={() => api.use(selected.uid)}>
                           {useVerb}
                         </button>

@@ -348,7 +348,7 @@ test("beast rows resolve the slain gate once", () => {
 test("talents intro counts points with countLabel", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   const journal = src.slice(src.indexOf("function Journal"), src.indexOf("function Talk"));
-  assert.ok(journal.includes('{free > 0 ? `${countLabel(free, "point")} to spend. ` : "No points to spend. "}'), "talents intro does not count points with countLabel");
+  assert.ok(journal.includes('const talentsIntro = `${free > 0 ? `${countLabel(free, "point")} to spend. ` : "No points to spend. "}'), "talents intro does not count points with countLabel");
   assert.equal(journal.split("free > 1").length - 1, 0, "talents intro still hand-rolls the point plural");
 });
 
@@ -577,4 +577,13 @@ test("journal resolves disciplines intro once", () => {
   assert.ok(src.includes('const disciplinesIntro = `No classes. A Technique opens when your level allows it and a Mark proves you already fight that way. Every open Technique is yours for good; hold ${slots === 1 ? "one" : slots} in focus at a time and change your mind whenever no fight is on.${nextSlot > 0 ? ` Another focus slot opens at level ${nextSlot}.` : ""}`;'), "disciplines intro not resolved once");
   assert.ok(src.includes('<p className="vm-sub">{disciplinesIntro}</p>'), "disciplines tab does not read disciplinesIntro");
   assert.equal(src.split('              {slots === 1 ? "one" : slots}').length - 1, 0, "disciplines intro still branched in JSX");
+});
+
+// Journal built the talents intro inline in JSX beside the resolved
+// free points; resolve the intro text once with them.
+test("journal resolves talents intro once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes('const talentsIntro = `${free > 0 ? `${countLabel(free, "point")} to spend. ` : "No points to spend. "}One point comes with each level up to ${TALENT_LEVEL_CAP}. There are more ranks than points, so choose.`;'), "talents intro not resolved once");
+  assert.ok(src.includes('<p className="vm-sub">{talentsIntro}</p>'), "talents tab does not read talentsIntro");
+  assert.equal(src.split('{free > 0 ? `${countLabel(free, "point")} to spend. `').length - 1, 1, "talents intro branched outside its const");
 });

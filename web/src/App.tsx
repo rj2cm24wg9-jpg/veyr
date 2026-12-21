@@ -1611,6 +1611,7 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
   const disciplinesLabel = `Disciplines${hasFocusFree ? `, ${focusFree} focus free` : ""}`;
   const disciplinesIntro = `No classes. A Technique opens when your level allows it and a Mark proves you already fight that way. Every open Technique is yours for good; hold ${slots === 1 ? "one" : slots} in focus at a time and change your mind whenever no fight is on.${nextSlot > 0 ? ` Another focus slot opens at level ${nextSlot}.` : ""}`;
   const talentsLabel = `Talents${hasTalentFree ? `, ${countLabel(talentFree, "point")} to spend` : ""}`;
+  const talentsIntro = `${free > 0 ? `${countLabel(free, "point")} to spend. ` : "No points to spend. "}One point comes with each level up to ${TALENT_LEVEL_CAP}. There are more ranks than points, so choose.`;
   const deedsLabel = `Deeds, ${deedsDone} of ${deedsCount} deeds done`;
   const deedsBadge = `${deedsDone}/${deedsCount}`;
   return (
@@ -1727,9 +1728,7 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
         )}
         {onTalents && tal && (
           <div className="vm-journal vm-scroll">
-            <p className="vm-sub">
-              {free > 0 ? `${countLabel(free, "point")} to spend. ` : "No points to spend. "}One point comes with each level up to {TALENT_LEVEL_CAP}. There are more ranks than points, so choose.
-            </p>
+            <p className="vm-sub">{talentsIntro}</p>
             <div className="vm-talents">
               {tal.trees.map((t) => {
                 const { id: treeId, name: treeName, sub: treeSub, list } = t;

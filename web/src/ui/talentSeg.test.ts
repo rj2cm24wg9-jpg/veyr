@@ -18,7 +18,7 @@ test("technique and talent buttons announce focus state and learn action", () =>
 test("talents tab derives the level cap from TALENT_LEVEL_CAP", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.ok(!src.includes("each level up to 25"), "talents tab still hard-codes the level cap");
-  assert.ok(src.includes("each level up to {TALENT_LEVEL_CAP}"), "talents tab does not derive the level cap");
+  assert.ok(src.includes("each level up to ${TALENT_LEVEL_CAP}"), "talents tab does not derive the level cap");
 });
 
 // A maxed talent (or no free points) still announced "Learn X" while

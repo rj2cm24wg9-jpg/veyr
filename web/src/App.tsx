@@ -1328,10 +1328,11 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
           <div className="vm-crafts vm-scroll">
             {hud.stationUpgrades.map((station) => {
               const { key, name: stationName, cost, ok } = station;
+              const upgradeLabel = `Upgrade ${stationName} to Tier 2: ${cost}${ok ? "" : hud.home?.busy ? ", busy" : ", not enough materials"}`;
               return (
               <div key={key} className="vm-craft">
                 <div className="vm-craft-text"><b>{stationName} · Tier 1</b><span>{cost}</span></div>
-                <button className="vm-mbtn small" disabled={!ok} aria-label={`Upgrade ${stationName} to Tier 2: ${cost}${ok ? "" : hud.home?.busy ? ", busy" : ", not enough materials"}`} onClick={() => api.upgradeStation(key)}>Upgrade to Tier 2</button>
+                <button className="vm-mbtn small" disabled={!ok} aria-label={upgradeLabel} onClick={() => api.upgradeStation(key)}>Upgrade to Tier 2</button>
               </div>
               );
             })}

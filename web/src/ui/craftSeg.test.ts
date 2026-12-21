@@ -11,7 +11,8 @@ test("craft and station-upgrade buttons name recipe, station and cost", () => {
   // A station-locked recipe's button is disabled, but the lock reason
   // sat only in row text, so the label still promised "Craft X".
   assert.ok(src.includes("${lockNote ? `. ${lockNote}` :"), "craft label does not announce station lock");
-  assert.ok(src.includes("aria-label={`Upgrade ${stationName} to Tier 2: ${cost}"), "upgrade label does not name station and cost");
+  assert.ok(src.includes("const upgradeLabel = `Upgrade ${stationName} to Tier 2: ${cost}"), "upgrade label does not name station and cost");
+  assert.ok(src.includes("aria-label={upgradeLabel}"), "upgrade button does not read upgradeLabel");
   // Disabled for any other reason (wrong station, materials short) the
   // label still promised "Craft X" with no reason.
   assert.ok(src.includes("!can ? `. Needs ${station}`"), "craft label does not announce station need");
@@ -116,4 +117,14 @@ test("craft rows resolve station need class once", () => {
   assert.ok(crafts.includes('const needClass = [!can && "need"].filter(Boolean).join(" ");'), "craft need class not resolved once");
   assert.ok(crafts.includes("<em className={needClass}>{station}</em>"), "station line does not read needClass");
   assert.ok(!crafts.includes('className={can ? "" : "need"}'), "need class still branched in JSX");
+});
+
+// Station upgrade rows built their accessible label inline in JSX
+// beside resolved stationName/cost/ok; resolve it once.
+test("station upgrade rows resolve upgrade label once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const upgrades = src.slice(src.indexOf("hud.stationUpgrades.map"), src.indexOf("crafts.map"));
+  assert.ok(upgrades.includes("const upgradeLabel = `Upgrade ${stationName} to Tier 2: ${cost}${ok ? \"\" : hud.home?.busy ? \", busy\" : \", not enough materials\"}`;"), "upgrade label not resolved once");
+  assert.ok(upgrades.includes("aria-label={upgradeLabel}"), "upgrade button does not read upgradeLabel");
+  assert.equal(upgrades.split("Upgrade ${stationName}").length - 1, 1, "upgrade label still built in JSX");
 });

@@ -121,6 +121,9 @@ const DEFAULT_LOOK: Look = { body: 1, skin: 1, hair: 0, hairColor: 1, coat: 0, b
 
 function Screens({ api, hud }: { api: GameApi; hud: Hud }) {
   const mode = hud.mode;
+  const isCreate = mode === "create";
+  const isTitle = mode === "title";
+  const isSelect = mode === "select";
   // a ?join=CODE link opens straight into online play
   const [screen, setScreen] = useState<"main" | "solo" | "settings" | "online">(() => (hasJoinLink() ? "online" : "main"));
   const [creating, setCreating] = useState<"solo" | "online">("online");
@@ -133,11 +136,11 @@ function Screens({ api, hud }: { api: GameApi; hud: Hud }) {
     const onKey = (e: KeyboardEvent) => {
       if (e.code !== "Escape") return;
       if (/^(INPUT|SELECT|TEXTAREA)$/.test((e.target as HTMLElement)?.tagName)) return;
-      if (mode === "create") {
+      if (isCreate) {
         api.toTitle();
         setScreen(creating);
-      } else if ((mode === "title" || mode === "select") && screen !== "main") {
-        if (mode === "select") api.toTitle();
+      } else if ((isTitle || isSelect) && screen !== "main") {
+        if (isSelect) api.toTitle();
         setScreen("main");
       }
     };
@@ -168,11 +171,11 @@ function Screens({ api, hud }: { api: GameApi; hud: Hud }) {
   }, [screen]);
   useEffect(() => {
     const onPop = () => {
-      if (mode === "create") {
+      if (isCreate) {
         api.toTitle();
         setScreen(creating);
       } else {
-        if (mode === "select") api.toTitle();
+        if (isSelect) api.toTitle();
         setScreen("main");
       }
     };
@@ -180,14 +183,14 @@ function Screens({ api, hud }: { api: GameApi; hud: Hud }) {
     return () => window.removeEventListener("popstate", onPop);
   }, [mode, creating, api]);
   if (mode === "loading") return null;
-  if (mode === "title" || mode === "select") {
+  if (isTitle || isSelect) {
     if (screen === "main")
       return <Main focus={cameFrom.current} toOnline={() => setScreen("online")} toSingle={() => setScreen("solo")} toSettings={() => setScreen("settings")} />;
     return (
       <>
         {/* the painted key art stays for title screens; the selection screen
             hides it so the live 3D character shows through, as the creator does */}
-        {mode === "title" && <div className="vm-keyart back" aria-hidden="true" />}
+        {isTitle && <div className="vm-keyart back" aria-hidden="true" />}
         {screen === "settings" ? (
           <Settings hud={hud} api={api} back={() => setScreen("main")} />
         ) : (
@@ -206,7 +209,7 @@ function Screens({ api, hud }: { api: GameApi; hud: Hud }) {
       </>
     );
   }
-  if (mode === "create")
+  if (isCreate)
     return (
       <Creator
         api={api}

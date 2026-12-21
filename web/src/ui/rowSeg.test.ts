@@ -199,6 +199,16 @@ test("screens resolve mode once", () => {
   assert.ok(!src.includes("[hud.mode,"), "effect dep still walks hud.mode");
 });
 
+// Screens re-compared mode against create/title/select in both
+// handlers and the render gates.
+test("screens resolve mode flags once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  for (const flag of ["isCreate", "isTitle", "isSelect"])
+    assert.ok(src.includes(`const ${flag} = mode ===`), `${flag} not resolved once in Screens`);
+  for (const m of ["create", "title", "select"])
+    assert.equal(src.split(`mode === "${m}"`).length - 1, 1, `mode === "${m}" still compared outside its flag`);
+});
+
 // Play resolved mode for its panel gates but the hint auto-close
 // effect above the const still walked hud.mode in its guard and
 // deps, and hud.home/hud.objective were each read twice per render.

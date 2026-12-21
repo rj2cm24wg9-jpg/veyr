@@ -126,3 +126,12 @@ test("bag gathers items, shown, selected, worn and sets in one pass", () => {
   assert.equal(src.split("items.find(").length - 1, 0, "bag still scans for the selected item");
   assert.equal(src.split("for (const i of all)").length - 1, 1, "bag does not gather in a single pass");
 });
+
+// Each bag grid button walked i.uid (key, class, pressed, click),
+// i.equipped and i.count repeatedly per render.
+test("bag grid rows resolve their fields once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("const { uid, id, count, equipped, rarity } = i;"), "bag grid fields not resolved once");
+  assert.ok(src.includes("const on = sel === uid;"), "bag grid selection not resolved once");
+  assert.ok(!src.includes("sel === i.uid"), "bag grid still walks i.uid for selection");
+});

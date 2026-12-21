@@ -1058,13 +1058,17 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
               </div>
               <div className="vm-grid vm-scroll">
                 {shown.length === 0 && <p className="vm-sub vm-grid-note">{items.length === 0 ? "Empty. Gather flint and wood in the forest." : "Nothing of this kind."}</p>}
-                {shown.map((i) => (
-                  <button key={i.uid} className={`vm-item ${sel === i.uid ? "on" : ""} ${i.equipped ? "eq" : ""}`} aria-label={bagItemLabel(i)} aria-pressed={sel === i.uid} style={{ borderColor: i.rarity !== "common" ? RARITY_COLOR[i.rarity as Rarity] : undefined }} onClick={() => setSel(i.uid)}>
-                    <ItemIcon id={i.id} size={38} />
-                    {i.count > 1 && <b>{i.count}</b>}
-                    {i.equipped && <em>E</em>}
+                {shown.map((i) => {
+                  const { uid, id, count, equipped, rarity } = i;
+                  const on = sel === uid;
+                  return (
+                  <button key={uid} className={`vm-item ${on ? "on" : ""} ${equipped ? "eq" : ""}`} aria-label={bagItemLabel(i)} aria-pressed={on} style={{ borderColor: rarity !== "common" ? RARITY_COLOR[rarity as Rarity] : undefined }} onClick={() => setSel(uid)}>
+                    <ItemIcon id={id} size={38} />
+                    {count > 1 && <b>{count}</b>}
+                    {equipped && <em>E</em>}
                   </button>
-                ))}
+                  );
+                })}
                 {Array.from({ length: Math.max(0, 30 - shown.length) }, (_, k) => (
                   <div key={`e${k}`} className="vm-item vm-item-empty" aria-hidden />
                 ))}

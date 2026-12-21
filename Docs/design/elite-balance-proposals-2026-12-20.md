@@ -3889,3 +3889,146 @@ code, seed, DB or migration change made. Next:
 48. day length vs quest/session pacing; 49. save
 slot count vs character builds. Lane ends 18:21
 today.
+
+## Slice 48 — day length vs quest/session pacing (21 Dec, lane B)
+
+Proposal only. Sources: Game.ts clock
+(`hour += dt / 90`, start 6.6, cold-open wake
+7.5, bed rest, solo/shared sim gating), slice 41
+travel, slice 43 quest legs, slice 44 NPC hours,
+slice 45 weather, slice 46 hunger, slice 31
+respawns. Verdict: 36 minutes is the right day
+for this game; the rough edge is not its length
+but that night is skippable solo and forced in
+co-op, with nothing priced for the wait.
+
+### The shipped clock
+
+One game hour is 90 real seconds, so a full day
+is 36 real minutes. NPC day (05:36-21:00) is
+15.4 game hours = 23.1 real minutes; NPC night
+is 8.6 hours = 12.9 minutes, 35.8% of the cycle
+(slice 44). A new character wakes from the cold
+open at 07:30, giving 20.3 real minutes before
+shops close at 21:00 and 15.8 minutes before
+the 18:00 rest threshold — a generous first
+daylight window to learn in, correctly placed.
+
+Against session lengths (bands, not measured
+player data): 15 minutes is 0.42 of a day and
+can sit entirely inside one daylight stretch;
+30 minutes is 0.83 of a day, so most such
+sessions meet one nightfall or one dawn;
+60 minutes is 1.67 days (one or two nights);
+two hours is 3.33 days. That cadence is good:
+a short session is not forced through a night,
+a normal session sees the world change state
+once, and nobody waits long for a dawn they
+want. Lengthening the day would not reduce the
+night share (35.8% either way) and would make
+the forced night wait longer in real minutes;
+shortening it would make shop hours flicker.
+Keep 90s/hour.
+
+### What else is priced in days
+
+- Hunger: slice 46 drain is 150/hour roaming,
+  240/hour in combat (real hours), so one
+  36-minute day costs ~90 roaming or ~144 in
+  combat against a 100-point bar — roughly one
+  full bar per day, ~2.7 bars per two-hour
+  session. The day and the stomach agree; any
+  future day-length change must re-price hunger
+  or the coupling silently breaks.
+- Respawns: 150s is 1.67 game hours, 14.4
+  cycles per day (slice 31). A camped spawn is
+  a within-day farm, never a tomorrow farm —
+  consistent with bounties having no daily cap
+  (slice 33): nothing in the economy actually
+  resets at dawn, so the day is atmosphere and
+  shop hours, not an economic boundary. Fine,
+  but state it before adding daily anything.
+- Weather fronts run several game hours =
+  several real minutes (slice 45), so a front
+  is a within-session event, not a day event;
+  rain duty cycle is per-hour, unaffected by
+  day length.
+- Quest legs are tiny against the clock: side
+  legs 71-136m are 11-21s of sprint, 0.12-0.24
+  game hours (slice 43); even the worst boss
+  retry walk (237m, slice 41) is 37s, 0.41 game
+  hours. No quest can be failed or meaningfully
+  delayed by nightfall except through closed
+  shops — travel pacing and day pacing are
+  decoupled, which is right at this world size.
+
+### Rough edges
+
+1. **Night is opt-out solo, forced in co-op.**
+   Solo bed rest jumps 18:00-06:00 straight to
+   06:36 (and +2 game hours, 3 real minutes,
+   by day) with full heal, free and repeatable.
+   In a shared realm the clock only moves when
+   nobody else is present (vm_rest), and the
+   shared world keeps simulating behind menus,
+   while a solo world pauses outside play/dead.
+   So the same 12.9-minute night is a button
+   press alone and a real wait with friends,
+   with 6/7 shops shut and no signage
+   (slice 44). The fix is not a shorter day; it
+   is a co-op answer: party rest vote at a
+   shrine/bed, or night content worth the wait,
+   or both. Until then co-op sessions starting
+   near dusk pay a tax solo never sees.
+2. **Rest is also the best heal in the game.**
+   Full HP/stamina/mana, free, no cooldown,
+   plus time skip (slice 27/42 pricing). At a
+   36-minute day, walking home to rest is
+   cheap enough that consumables compete with
+   a bed, not with each other. A rest cost
+   (food, crowns, once-per-day) would price
+   the day properly; free rest makes day length
+   nearly irrelevant solo.
+3. **Five night definitions** (slice 44:
+   encounters 20:30, ambient 20:00, NPC 21:00,
+   dialogue dawn 04:30, rest 18:00) mean "night"
+   starts across a 3-game-hour (4.5 real
+   minute) smear. At this day length that smear
+   is 12.5% of the cycle — players feel dusk
+   as inconsistency, not transition. One
+   canonical dusk/dawn pair, with offsets
+   documented as deliberate, would fix it
+   without touching length.
+4. **No dawn reset means no daily rhythm to
+   teach.** Bounties, respawns, hunger and
+   shops all ignore the date. If dailies ever
+   arrive, a 36-minute day makes "daily" mean
+   "every half hour", which is a session timer
+   wearing a calendar's clothes — decide then
+   whether the reset is dawn, real-world date,
+   or session start, and say so in the UI.
+
+### Proposals (none applied)
+
+- Keep 90s/game hour (36-minute day); do not
+  lengthen to fix night — it lengthens the
+  forced wait instead.
+- Add a co-op rest vote (shrine or bed, all
+  present agree, jump to 06:36) so shared
+  night is a choice like solo night.
+- Price rest lightly (a meal, or once per
+  game day for the full heal; time skip stays
+  free) so consumables and the clock both
+  keep their value.
+- Publish one canonical dusk/dawn definition
+  and derive NPC/encounter/ambient/dialogue
+  offsets from it explicitly.
+- Drafting rule: any future day-length change
+  re-prices hunger (bar/day), shop-window
+  minutes and rest in the same change.
+
+Flags: proposal only — no clock, rest, hunger,
+code, seed, DB or migration change made. Next:
+49. save slot count vs character builds;
+50. character name/identity limits. Lane ends
+18:21 today.

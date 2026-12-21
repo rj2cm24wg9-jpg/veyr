@@ -49,6 +49,11 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
     label, needClass: have >= need ? "is-met" : "",
     text: `${label} ${Math.min(have, need)}/${need}`,
   }));
+  const pickerRows = kinds.filter((kind) => knownSet.has(kind) || kind === selected).map((kind) => {
+    const Glyph = BUILD_GLYPHS[kind] ?? Hammer;
+    const { name: pieceName, cost: pieceCost } = BUILD[kind];
+    return { kind, Glyph, pieceName, on: kind === selected && !removing, label: pieceLabel(pieceName, pieceCost, (id) => PLAY_ITEMS[id]?.name) };
+  });
   return (
     <>
       <div className="vm-home-reticle" aria-hidden="true" />
@@ -58,13 +63,8 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
           <button aria-label="Exit build mode" onClick={() => api.build("toggle")}><X size={18} /></button>
         </header>
         <div className="vm-build-picker" role="group" aria-label="Building pieces">
-          {kinds.filter((kind) => knownSet.has(kind) || kind === selected).map((kind) => {
-            const Glyph = BUILD_GLYPHS[kind] ?? Hammer;
-            const { name: pieceName, cost: pieceCost } = BUILD[kind];
-            const on = kind === selected && !removing;
-            return <button key={kind} aria-label={pieceLabel(pieceName, pieceCost, (id) => PLAY_ITEMS[id]?.name)} aria-pressed={on}
-              onClick={() => api.build("select", kind)}><Glyph size={17} /><span>{pieceName}</span></button>;
-          })}
+          {pickerRows.map(({ kind, Glyph, pieceName, on, label }) => <button key={kind} aria-label={label} aria-pressed={on}
+            onClick={() => api.build("select", kind)}><Glyph size={17} /><span>{pieceName}</span></button>)}
         </div>
         <div className="vm-settlement" role="img" aria-label={settlementLabel(settlementName, nextName, nextNeeds)} data-tier={tier}>
           <strong>{settlementName}</strong>

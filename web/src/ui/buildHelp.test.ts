@@ -72,7 +72,7 @@ test("build picker resolves each piece definition once", () => {
   assert.ok(src.includes("pieceLabel(pieceName, pieceCost,"), "piece label does not read the shared fields");
   assert.ok(src.includes("<span>{pieceName}</span>"), "visible piece name does not read the shared fields");
   assert.equal(src.split("def.name").length - 1, 0, "picker still walks def.name");
-  assert.ok(src.includes("const on = kind === selected && !removing;"), "pressed state not resolved once");
+  assert.ok(src.includes("on: kind === selected && !removing,"), "pressed state not resolved once");
   assert.ok(src.includes("aria-pressed={on}"), "pressed state does not read the shared const");
 });
 
@@ -157,4 +157,13 @@ test("builder resolves settlement need rows once", () => {
   assert.ok(src.includes("const needRows = nextNeeds.map(({ label, have, need }) => ({"), "need rows not resolved once");
   assert.ok(src.includes("{needRows.map(({ label, needClass, text }) => <em key={label} className={needClass}>{text}</em>)}"), "need row does not read needRows");
   assert.equal(src.split("{label} {shown}/{need}").length - 1, 0, "need text still built in JSX");
+});
+
+test("builder resolves picker rows once", () => {
+  // Picker rows filtered kinds and built glyph/label/pressed inline
+  // in JSX beside resolved knownSet/selected; resolve pickerRows once.
+  const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("const pickerRows = kinds.filter((kind) => knownSet.has(kind) || kind === selected).map((kind) => {"), "picker rows not resolved once");
+  assert.ok(src.includes("{pickerRows.map(({ kind, Glyph, pieceName, on, label }) => <button key={kind} aria-label={label} aria-pressed={on}"), "picker row does not read pickerRows");
+  assert.equal(src.split("{kinds.filter").length - 1, 0, "picker still filters in JSX");
 });

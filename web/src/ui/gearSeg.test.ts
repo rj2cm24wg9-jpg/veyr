@@ -9,7 +9,7 @@ test("gear slots announce their item and selection, empty slots are disabled", (
   const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.ok(app.includes("disabled={!it}"), "empty gear slot is still a live dead button");
   assert.ok(app.includes("aria-pressed={on}"), "selected gear slot does not announce selection");
-  assert.ok(app.includes('aria-label={`${label}: ${name}`}'), "gear slot does not announce slot and item together");
+  assert.ok(app.includes("aria-label={slotLabel}"), "gear slot does not announce slot and item together");
 });
 
 test("gear stats stamina matches the vital bar's whole number", () => {
@@ -42,7 +42,7 @@ test("gear slot name is a span, not a label inside the button", () => {
 test("gear slot resolves its shown name once, not per label and span", () => {
   const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.equal(app.split('it ? it.name : isMain ? "Fists" : "Empty"').length - 1, 1, "slot name resolved more than once per slot");
-  assert.ok(app.includes("aria-label={`${label}: ${name}`}"), "gear slot label does not read the shared name");
+  assert.ok(app.includes("const slotLabel = `${label}: ${name}`;"), "gear slot label does not read the shared name");
   assert.ok(app.includes("<span>{name}</span>"), "gear slot span does not read the shared name");
 });
 
@@ -74,4 +74,14 @@ test("set bonus rows resolve their fields once", () => {
   assert.ok(app.includes("Object.entries(SET_BONUS).filter(([k, { pieces }]) => (setCounts.get(k) ?? 0) >= pieces)"), "set filter does not destructure pieces");
   assert.ok(app.includes("sets.map(([k, { name, text }]) =>"), "set bonus row does not destructure name/text");
   assert.ok(!app.includes("{b.name}: {b.text}"), "set bonus row still walks b fields");
+});
+
+// Each gear slot built its "Slot: Item" label twice per render
+// (aria-label and title); resolve it once.
+test("gear slot label template is built once", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(app.includes("const slotLabel = `${label}: ${name}`;"), "gear slot label not resolved once");
+  assert.equal(app.split("`${label}: ${name}`").length - 1, 1, "gear slot label still built more than once");
+  assert.ok(app.includes("aria-label={slotLabel}"), "gear slot aria-label does not read the shared label");
+  assert.ok(app.includes("title={it ? slotLabel : label}"), "gear slot title does not read the shared label");
 });

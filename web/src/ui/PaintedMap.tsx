@@ -7,6 +7,8 @@ const labels: Record<Kind, string> = {
   me: "You", goal: "Objective", way: "Way on", npc: "Person", shop: "Shop", shrine: "Shrine found", ally: "Companion",
 };
 const rank: Record<Kind, number> = { me: 0, goal: 1, way: 2, shrine: 3, shop: 4, npc: 5, ally: 6 };
+/** "Shrine found: …" — the one format canvas notes and pin labels share. */
+const pinLabel = (k: Kind, label: string) => `${labels[k]}: ${label}`;
 const order = (Object.keys(rank) as Kind[]).sort((a, b) => rank[a] - rank[b]);
 const symbol: Record<Kind, React.ReactNode> = {
   me: <path d="m8 2 5 11-5-2-5 2Z" fill="currentColor" />,
@@ -96,7 +98,7 @@ export function PaintedMap({ chart }: { chart: Chart }) {
   for (const { k, label } of marks) {
     if (k === "goal" && !goalLabel) goalLabel = label;
     present.add(k);
-    notes.push(`${labels[k]}: ${label}`);
+    notes.push(pinLabel(k, label));
   }
   const kinds = order.filter((k) => k === "me" || present.has(k));
   const inspectHead = inspected ? labels[inspected.k] : "Survey notes";
@@ -114,7 +116,7 @@ export function PaintedMap({ chart }: { chart: Chart }) {
         </svg>
         {pins.map(({ id, k, label, x, y }) => (
           <button key={id} type="button" className={`vm-chart-pin ${k}`}
-            style={{ left: x, top: y }} aria-label={`${labels[k]}: ${label}`}
+            style={{ left: x, top: y }} aria-label={pinLabel(k, label)}
             aria-pressed={selection === id}
             onPointerEnter={(event) => { if (event.pointerType === "mouse") setHover(id); }}
             onPointerLeave={() => setHover(undefined)}

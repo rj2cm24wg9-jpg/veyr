@@ -44,7 +44,7 @@ test("goal, legend kinds and canvas notes are gathered in one pass over the mark
   assert.ok(!src.includes("marks.map"), "marks still mapped per readout");
   assert.ok(src.includes("for (const { k, label } of marks)"), "marks not gathered in one pass");
   assert.ok(src.includes("present.add(k);"), "legend kinds not gathered in the pass");
-  assert.ok(src.includes("notes.push(`${labels[k]}: ${label}`);"), "canvas notes not gathered in the pass");
+  assert.ok(src.includes("notes.push(pinLabel(k, label));"), "canvas notes not gathered in the pass");
 });
 
 test("inspected pin and leader lines are gathered in one pass over the pins", () => {
@@ -121,4 +121,13 @@ test("land rows resolve land class once", () => {
   assert.ok(src.includes('const landClass = [here && "here", !visited && "unseen"].filter(Boolean).join(" ");'), "land class not resolved once");
   assert.ok(src.includes("className={landClass}"), "land row does not read landClass");
   assert.equal(src.split('here ? "here"').length - 1, 0, "here still branched in land class");
+});
+
+test("map pin label format is owned once", () => {
+  // Canvas notes and pin aria-labels each built "Kind: label"
+  // from their own copy of the format; one pinLabel feeds both.
+  assert.ok(src.includes("const pinLabel = (k: Kind, label: string) => `${labels[k]}: ${label}`;"), "pin label format not owned once");
+  assert.ok(src.includes("notes.push(pinLabel(k, label));"), "canvas notes do not read pinLabel");
+  assert.ok(src.includes("aria-label={pinLabel(k, label)}"), "pin does not read pinLabel");
+  assert.equal(src.split("${labels[k]}: ${label}").length - 1, 1, "pin label format still duplicated");
 });

@@ -97,3 +97,13 @@ test("craft row resolves lock note once", () => {
   assert.ok(src.includes("${lockNote ? `. ${lockNote}` :"), "craft label does not read the shared note");
   assert.ok(!src.includes("(stationLock || locked)"), "craft row still re-derives the lock gate");
 });
+
+// Craft rows built their locked/ok class inline in JSX while lockNote
+// was resolved once; resolve the row class once.
+test("craft rows resolve row class once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const crafts = src.slice(src.indexOf("crafts.map"), src.indexOf("function Shop"));
+  assert.ok(crafts.includes('const rowClass = ["vm-craft", locked ? "locked" : ok && "ok"].filter(Boolean).join(" ");'), "craft row class not resolved once");
+  assert.ok(crafts.includes("className={rowClass}"), "craft class does not read rowClass");
+  assert.equal(crafts.split('locked ? "locked"').length - 1, 1, "locked class still branched in JSX");
+});

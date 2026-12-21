@@ -1296,8 +1296,9 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
               const { id, out, name, have, can, ok, locked, level, station: stationId, stationNeed, stationLock } = c;
               const station = stationNeed ?? STATION_NAMES[stationId as Station] ?? stationId;
               const lockNote = stationLock ?? (locked ? `Unlocks at level ${level}` : null);
+              const rowClass = ["vm-craft", locked ? "locked" : ok && "ok"].filter(Boolean).join(" ");
               return (
-              <div key={id} className={`vm-craft ${locked ? "locked" : ok ? "ok" : ""}`}>
+              <div key={id} className={rowClass}>
                 <ItemIcon id={out} size={40} />
                 <div className="vm-craft-text">
                   <b>{name}</b>

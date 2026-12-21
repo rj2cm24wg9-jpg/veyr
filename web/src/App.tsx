@@ -1451,7 +1451,7 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
             Deeds <em>{deedsDone}/{deeds.length}</em>
           </button>
         </div>
-        {tab === "bounties" && (
+        {onBounties && (
           <div className="vm-journal vm-scroll">
             <p className="vm-sub">{bounties.length} {bounties.length === 1 ? "bounty stands" : "bounties stand"} on the board. Kill what is asked, then claim the pay here. A new board goes up when all are paid.</p>
             {bounties.map((b) => {
@@ -1475,7 +1475,7 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
             {finds && <p className="vm-sub">Off the roads: {countLabel(finds.caches, "hidden cache")} opened, {countLabel(finds.stones, "rune stone")} read.</p>}
           </div>
         )}
-        {tab === "disciplines" && dis && (
+        {onDisciplines && dis && (
           <div className="vm-journal vm-scroll">
             <p className="vm-sub">
               No classes. A Technique opens when your level allows it and a Mark proves you already fight that way. Every open Technique is yours for good; hold{" "}
@@ -1516,7 +1516,7 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
             </div>
           </div>
         )}
-        {tab === "talents" && tal && (
+        {onTalents && tal && (
           <div className="vm-journal vm-scroll">
             <p className="vm-sub">
               {free > 0 ? `${free} point${free > 1 ? "s" : ""} to spend. ` : "No points to spend. "}One point comes with each level up to {TALENT_LEVEL_CAP}. There are more ranks than points, so choose.
@@ -1546,7 +1546,7 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
             </div>
           </div>
         )}
-        {tab === "marks" && (
+        {onMarks && (
           <div className="vm-journal vm-scroll">
             <p className="vm-sub">The March has no classes. What you do, often enough, leaves a mark.</p>
             {card && (
@@ -1589,7 +1589,7 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
             })}
           </div>
         )}
-        {tab === "places" && (
+        {onPlaces && (
           <div className="vm-journal vm-scroll">
             <p className="vm-sub">Hidden places. People will tell you where to look, if you stop and talk.</p>
             {places.map((p) => {
@@ -1606,7 +1606,7 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
             })}
           </div>
         )}
-        {tab === "beasts" && (
+        {onBeasts && (
           <div className="vm-journal vm-scroll">
             {beasts.map((b) => {
               const { name, boss, seen, kills, rank, lore, notes, where, next } = b;
@@ -1635,7 +1635,7 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
             })}
           </div>
         )}
-        {tab === "deeds" && (
+        {onDeeds && (
           <div className="vm-journal vm-scroll">
             {deeds.map((d) => (
               <div key={d.id} className={`vm-quest ${d.done ? "main" : "done"}`}>
@@ -1648,7 +1648,7 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
             ))}
           </div>
         )}
-        {tab === "quests" && <div className="vm-journal vm-scroll">
+        {onQuests && <div className="vm-journal vm-scroll">
           {live.length === 0 && <p className="vm-sub">No open quests. People in towns have work; talk to them.</p>}
           {live.map((j) => {
             const { main, tracked, name, shared, step, progress, sub, stepN, steps } = j;

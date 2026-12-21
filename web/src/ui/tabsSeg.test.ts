@@ -165,8 +165,7 @@ test("journal tab selection is resolved once per tab", () => {
   for (const tab of ["quests", "marks", "places", "beasts", "bounties", "disciplines", "talents", "deeds"]) {
     const on = "on" + tab[0].toUpperCase() + tab.slice(1);
     assert.ok(journal.includes(`const ${on} = tab === "${tab}";`), `${tab} selection not resolved once`);
-    // One const plus the section gate; the button itself must not compare again.
-    assert.equal(journal.split(`tab === "${tab}"`).length - 1, 2, `tab === "${tab}" still compared in the button`);
+    assert.equal(journal.split(`tab === "${tab}"`).length - 1, 1, `tab === "${tab}" still compared outside its const`);
     assert.ok(journal.includes(`className={${on} ? "on" : ""} aria-pressed={${on}}`), `${tab} button does not read its selection const`);
   }
 });
@@ -176,7 +175,7 @@ test("journal tab selection is resolved once per tab", () => {
 test("mark rows resolve their fields once", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   const journal = src.slice(src.indexOf("function Journal"), src.indexOf("function Talk"));
-  const marks = journal.slice(journal.indexOf("{marks.map"), journal.indexOf('{tab === "places"'));
+  const marks = journal.slice(journal.indexOf("{marks.map"), journal.indexOf('{onPlaces &&'));
   assert.ok(marks.includes("const { name, rank, boon, how, have, need, next } = m;"), "mark fields not resolved once");
   for (const field of ["m.rank", "m.have", "m.need", "m.how", "m.name", "m.boon", "m.next"]) {
     assert.equal(marks.split(field).length - 1, 0, `${field} still walked in mark rows`);
@@ -188,7 +187,7 @@ test("mark rows resolve their fields once", () => {
 test("place rows resolve their fields once", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   const journal = src.slice(src.indexOf("function Journal"), src.indexOf("function Talk"));
-  const places = journal.slice(journal.indexOf("{places.map"), journal.indexOf('{tab === "beasts"'));
+  const places = journal.slice(journal.indexOf("{places.map"), journal.indexOf('{onBeasts &&'));
   assert.ok(places.includes("const { name, found, heard, line } = p;"), "place fields not resolved once");
   for (const field of ["p.found", "p.heard", "p.name", "p.line"]) {
     assert.equal(places.split(field).length - 1, 0, `${field} still walked in place rows`);
@@ -200,7 +199,7 @@ test("place rows resolve their fields once", () => {
 test("beast rows resolve their fields once", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   const journal = src.slice(src.indexOf("function Journal"), src.indexOf("function Talk"));
-  const beasts = journal.slice(journal.indexOf("{beasts.map"), journal.indexOf('{tab === "deeds"'));
+  const beasts = journal.slice(journal.indexOf("{beasts.map"), journal.indexOf('{onDeeds &&'));
   assert.ok(beasts.includes("const { name, boss, seen, kills, rank, lore, notes, where, next } = b;"), "beast fields not resolved once");
   for (const field of ["b.seen", "b.kills", "b.name", "b.boss", "b.rank", "b.lore", "b.notes", "b.where", "b.next"]) {
     assert.equal(beasts.split(field).length - 1, 0, `${field} still walked in beast rows`);
@@ -224,7 +223,7 @@ test("quest rows resolve their fields once", () => {
 test("bounty rows resolve their fields once", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   const journal = src.slice(src.indexOf("function Journal"), src.indexOf("function Talk"));
-  const bounties = journal.slice(journal.indexOf("{bounties.map"), journal.indexOf('{tab === "disciplines"'));
+  const bounties = journal.slice(journal.indexOf("{bounties.map"), journal.indexOf('{onDisciplines &&'));
   assert.ok(bounties.includes("const { name, paid, n, of, text, reward } = b;"), "bounty fields not resolved once");
   for (const field of ["b.paid", "b.name", "b.reward", "b.n", "b.of", "b.text"]) {
     assert.equal(bounties.split(field).length - 1, 0, `${field} still walked in bounty rows`);
@@ -267,4 +266,16 @@ test("shop tab selection is resolved once per tab", () => {
     assert.ok(shop.includes(`className={${on} ? "on" : ""} aria-pressed={${on}}`), `${tab} button does not read its selection const`);
   }
   assert.ok(shop.includes("{onBuy\n"), "shop body gate does not read the buy const");
+});
+
+// Journal section gates each re-compared tab === "x" although the
+// selection consts already existed for the tab buttons.
+test("journal section gates read the selection consts", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const journal = src.slice(src.indexOf("function Journal"), src.indexOf("function Talk"));
+  for (const tab of ["quests", "marks", "places", "beasts", "bounties", "disciplines", "talents", "deeds"]) {
+    const on = "on" + tab[0].toUpperCase() + tab.slice(1);
+    assert.equal(journal.split(`tab === "${tab}"`).length - 1, 1, `tab === "${tab}" still compared outside its const`);
+    assert.ok(journal.includes(`{${on} &&`) || journal.includes(`{${on} && `), `${tab} section gate does not read its const`);
+  }
 });

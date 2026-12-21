@@ -14,18 +14,22 @@ export function Hotbar({ api, hud }: { api: GameApi; hud: Hud }) {
   const selectedName = selectedSlot?.name ?? "";
   const selectedConsumable = selectedSlot?.kind === "consumable";
   const selectionKey = `${selected}:${selectedId}`;
-  const [visible, setVisible] = useState(false);
+  const [visible, setVisible] = useState(!!selectedId);
+  const [prevKey, setPrevKey] = useState(selectionKey);
+  // Reset visibility during render, not in an effect, so the new
+  // name is announced by the live region in the same commit and
+  // the faded label can leave the accessibility tree.
+  if (prevKey !== selectionKey) {
+    setPrevKey(selectionKey);
+    setVisible(!!selectedId);
+  }
   const top = useMedia("(pointer: coarse), (max-width: 720px)");
   const ref = useMedia(REF_LAYOUT);
   /** the bar sits along the top on phones, so its name label hangs over the bar instead of above it */
   const docked = top && !ref;
   const touch = useMedia("(pointer: coarse)");
   useEffect(() => {
-    if (!selectedId) {
-      setVisible(false);
-      return;
-    }
-    setVisible(true);
+    if (!selectedId) return;
     const timer = window.setTimeout(() => setVisible(false), 2500);
     return () => window.clearTimeout(timer);
   }, [selectionKey]);
@@ -57,7 +61,7 @@ export function Hotbar({ api, hud }: { api: GameApi; hud: Hud }) {
         );
       })}
       {selectedId && (
-        <div className="vm-hot-label" role="status" style={{
+        <div className="vm-hot-label" role="status" aria-hidden={!visible} style={{
           position: "absolute",
           left: "50%",
           transform: docked ? "translate(-50%, -50%)" : "translateX(-50%)",

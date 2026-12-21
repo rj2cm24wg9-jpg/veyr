@@ -102,3 +102,16 @@ test("hotbar slot class is resolved once", () => {
   assert.ok(src.includes("className={slotClass}"), "slot does not read slotClass");
   assert.equal(src.split('slotSelected ? " is-selected"').length - 1, 0, "selected still branched in slot class");
 });
+
+// The selection label faded to opacity 0 after 2.5s but stayed in
+// the accessibility tree as a status region, so browsing read a
+// name that was no longer on screen. Visibility now resets during
+// render on selection change (so the live region still announces
+// the new name) and the faded label is aria-hidden.
+test("hotbar selection label is aria-hidden once faded out", () => {
+  const src = readFileSync(new URL("./Hotbar.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes('role="status" aria-hidden={!visible}'), "faded selection label still in the accessibility tree");
+  assert.ok(src.includes("if (prevKey !== selectionKey)"), "visibility does not reset synchronously on selection change");
+  assert.ok(src.includes("setVisible(!!selectedId);"), "selection change does not restore visibility before commit");
+  assert.ok(src.includes("window.setTimeout(() => setVisible(false), 2500)"), "fade timer missing");
+});

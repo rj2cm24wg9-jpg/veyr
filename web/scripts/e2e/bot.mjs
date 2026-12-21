@@ -284,7 +284,7 @@ export function makeBot(h, log = console.log) {
     await page.waitForFunction(() => window.__veyr.state().mode === "bag", null, { timeout: 30000 });
     await h.click("^Craft$");
     await page.waitForSelector(".vm-craft", { timeout: 30000 });
-    const ok = await page.evaluate((n) => { const b = [...document.querySelectorAll(".vm-craft")].find((r) => r.innerText.includes(n))?.querySelector("button"); if (!b || b.disabled) return false; b.click(); return true; }, name);
+    const ok = await page.evaluate((n) => { const b = [...document.querySelectorAll(".vm-craft")].find((r) => r.innerText.includes(n))?.querySelector("button.primary"); if (!b || b.disabled) return false; b.click(); return true; }, name);
     await page.waitForTimeout(1200);
     await tapKey("Escape");
     await page.waitForFunction(() => window.__veyr.state().mode === "play", null, { timeout: 30000 }).catch(() => {});

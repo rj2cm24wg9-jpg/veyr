@@ -2,7 +2,7 @@ import { codes, keyLabel } from "./game/bindings";
 import { VIEW_RANGES } from "./game/perspective";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { STATION_NAMES, type Station, type ZoneId } from "./game/data/zones";
+import { STATION_NAMES, type ZoneId } from "./game/data/zones";
 import { ITEMS, RARITY_COLOR, SET_BONUS, type Kind, type Rarity, type Slot } from "./game/data/items";
 import type { GameApi, Hud, Look, Quality } from "./game/Game";
 import { LOAD_LIMIT } from "./game/rules";
@@ -18,6 +18,7 @@ import { CraftGlyph, Portrait, QuestTracker } from "./ui/HudParts";
 import { clockLabel } from "./ui/hudClock";
 import { REF_LAYOUT, useMedia } from "./ui/useMedia";
 import { BAG_CATS, bagCategory, inBagCategory, type BagCat } from "./ui/bagCategory";
+import { Crafting } from "./ui/Crafting";
 import { Hotbar } from "./ui/Hotbar";
 import { hotbarKey } from "./ui/hotbarKey";
 import { countLabel } from "./ui/countLabel";
@@ -993,8 +994,6 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
   const hungerState = hud.hungerState;
   const { hunger, crowns, level, xp, xpLo, xpHi, hp, maxHp, stam, maxStam, defence } = hud;
   const waystoneNote = hud.waystoneNote;
-  const crafts = hud.crafts;
-  const craftsHidden = hud.craftsHidden;
   /** Skills, Journal and Map are their own screens: the tab closes the bag and opens them. */
   const leaveTo = (to: "skills" | "journal" | "map") => {
     api.press("close");
@@ -1177,33 +1176,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
             {stats}
           </div>
         ) : (
-          <div className="vm-crafts vm-scroll">
-            {hud.stationUpgrades.map((station) => (
-              <div key={station.key} className="vm-craft">
-                <div className="vm-craft-text"><b>{station.name} · Tier 1</b><span>{station.cost}</span></div>
-                <button className="vm-mbtn small" disabled={!station.ok} aria-label={`Upgrade ${station.name} to Tier 2: ${station.cost}${station.ok ? "" : hud.home?.busy ? ", busy" : ", not enough materials"}`} onClick={() => api.upgradeStation(station.key)}>Upgrade to Tier 2</button>
-              </div>
-            ))}
-            {crafts.map((c) => {
-              const station = c.stationNeed ?? STATION_NAMES[c.station as Station] ?? c.station;
-              return (
-              <div key={c.id} className={`vm-craft ${c.locked ? "locked" : c.ok ? "ok" : ""}`}>
-                <ItemIcon id={c.out} size={40} />
-                <div className="vm-craft-text">
-                  <b>{c.name}</b>
-                  <span>{c.have}</span>
-                  <em className={c.can ? "" : "need"}>{station}</em>
-                  {(c.stationLock || c.locked) && <em className="need">{c.stationLock ?? `Unlocks at level ${c.level}`}</em>}
-                </div>
-                {!c.locked && <button className="vm-mbtn small primary" disabled={!c.ok} aria-label={`Craft ${c.name}: ${c.have}${c.stationLock ? `. ${c.stationLock}` : c.ok ? "" : !c.can ? `. Needs ${station}` : ". Not enough materials"}`} onClick={() => api.craft(c.id)}>
-                  Craft
-                </button>}
-              </div>
-              );
-            })}
-            {crafts.length === 0 && <p className="vm-sub">Your crafting book is empty. Gather materials: a recipe appears once you hold everything it needs.</p>}
-            {craftsHidden > 0 && <p className="vm-sub vm-craft-hidden">{countLabel(craftsHidden, "recipe")} undiscovered. Find new materials to reveal them.</p>}
-          </div>
+          <Crafting api={api} hud={hud} />
         )}
       </div>
     </div>

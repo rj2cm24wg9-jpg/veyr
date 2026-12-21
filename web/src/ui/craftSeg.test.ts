@@ -4,9 +4,10 @@ import { readFileSync } from "node:fs";
 
 // Craft rows were bare "Craft" / "Upgrade to Tier 2", so tabbing the
 // list never said which recipe or station, or what it costs.
-// App.tsx is JSX, so pin the labels in source.
+// The bag and its recipe panel are JSX, so pin labels across both modules.
+const src = ["../App.tsx", "./Crafting.tsx"].map(path =>
+  readFileSync(new URL(path, import.meta.url), "utf8")).join("\n");
 test("craft and station-upgrade buttons name recipe, station and cost", () => {
-  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.ok(src.includes("aria-label={`Craft ${c.name}: ${c.have}"), "craft label does not name recipe and cost");
   // A station-locked recipe's button is disabled, but the lock reason
   // sat only in row text, so the label still promised "Craft X".
@@ -22,7 +23,6 @@ test("craft and station-upgrade buttons name recipe, station and cost", () => {
 });
 
 test("station names stay keyed by the Station union, not widened", () => {
-  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   // STATION_NAMES is Record<Station, string>; aliasing it to
   // Record<string, string> lets a typo'd station id render undefined
   // instead of failing typecheck.
@@ -33,7 +33,6 @@ test("station names stay keyed by the Station union, not widened", () => {
 // Each craft row resolved its station name twice per render: once for
 // the visible station line and once inside the Craft button's label.
 test("craft row station name is resolved once", () => {
-  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   const expr = "c.stationNeed ?? STATION_NAMES[c.station as Station] ?? c.station";
   assert.ok(src.includes(`const station = ${expr};`), "craft station name not resolved once");
   assert.equal(src.split(expr).length - 1, 1, "craft station expression still computed more than once");
@@ -42,7 +41,6 @@ test("craft row station name is resolved once", () => {
 // Bag read hud.station three times per render: the opening-tab
 // choice and twice in the Craft tab label.
 test("bag resolves the station once", () => {
-  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.ok(src.includes("const station = hud.station;"), "bag station not resolved once");
   assert.equal((src.match(/hud\.station(?![A-Za-z])/g) ?? []).length, 1, "hud.station still read more than once");
 });
@@ -51,7 +49,6 @@ test("bag resolves the station once", () => {
 // hud.crafts twice (rows + empty check) and hud.craftsHidden twice
 // (gate + count).
 test("bag resolves waystoneNote, crafts and craftsHidden once", () => {
-  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.ok(src.includes("const waystoneNote = hud.waystoneNote;"), "bag waystoneNote not resolved once");
   assert.ok(!src.includes("{hud.waystoneNote &&"), "bag note gate still walks hud.waystoneNote");
   assert.ok(src.includes("const crafts = hud.crafts;"), "bag crafts not resolved once");

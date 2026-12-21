@@ -2354,3 +2354,108 @@ Flags: proposal only — no shipped quest,
 bounty, seed, DB or migration change. Next:
 34. enchant modifier material cost vs value;
 35. talent point economy vs level cap.
+
+## Slice 34 — Enchant modifier cost vs value
+
+Method: read-only join of MODIFIERS and item
+values (data/items.ts), where each modifier is
+read in Game.ts, and vm_enchant / the craft proc
+/ vm_sell in web/server/schema.sql. Costs below
+are summed item value, the slice-32 yardstick.
+No number changed.
+
+- Five modifiers, flat prices. Keen +10% damage
+  costs 56 in value (ember shard 30 + steel 26);
+  Heavy +18% damage, +12% stamina cost, 37
+  (3 iron + 2 coal); Balanced -15% stamina, 34;
+  Sturdy +2 defence, 22; of the Fleet +10%
+  stamina regen, 21. Nothing in vm_enchant
+  scales price by the piece's tier or value.
+- Flat price, scaling benefit, so enchanting is
+  an endgame formality and an early-game trap.
+  Heavy is 92% of a copper sword's whole value
+  (37 of 40), 41% of an iron sword's, 15% of a
+  steel sword's and 3.4% of a grave iron
+  sword's — for the same +18%, which is worth
+  more absolute damage the later it is bought.
+  Keen on grave iron is 5% of the piece. No
+  rational player enchants before steel, and by
+  grave iron the price has stopped meaning
+  anything. The one lectern is in the kingdom,
+  so travel is not the gate either.
+- Heavy strictly dominates Keen for most builds:
+  nearly double the damage for two-thirds of
+  the price, paid in stamina the slice-21 pool
+  mostly absorbs. Keen's only edge is the
+  ember-shard flavour and stamina-tight
+  greatsword play. Balanced at 34 buys no
+  damage at all and is priced like a damage
+  modifier; its real value is enabling a chain
+  the pool otherwise forbids, which no flat
+  price captures.
+- Armour modifiers stack per piece, and that
+  is where the power hides. Sturdy on five
+  pieces is +10 defence for 110 in value:
+  leather 12 -> 22 (nearly double, and the
+  enchanting costs more than the 70-value set),
+  iron 24 -> 34, steel 35 -> 45, grave iron
+  79 -> 89 for 3.4% of the set's 3,200 value.
+  Fleet on five pieces is +50% stamina regen
+  for 105 — double the hound set bonus (+25%
+  for wearing all five) and double maxed Fleet
+  talent (+24%), and it multiplies with both.
+  The strongest regen source in the game is
+  the cheapest modifier, five times.
+- The shield counts. Shields are kind armour,
+  so they take Sturdy/Fleet, and gearDefence
+  excludes the off-hand's own defence but adds
+  every equipped piece's modifier defence —
+  a Sturdy shield is the only shield defence
+  that counts (slice 19), and a sixth Fleet
+  piece takes regen to +60%. Almost certainly
+  unintended; either way it should be a stated
+  rule, not a loop artefact.
+- The free route prices the paid one. Forge,
+  blacksmith and armourer crafts proc a random
+  modifier of the right kind 25% of the time,
+  so a chosen weapon modifier is ~1 craft in
+  12 and a chosen armour one ~1 in 8, free.
+  Against recrafting, the enchanter's flat
+  21-56 is cheap for grave iron (inputs ~324
+  in value) and dear for copper. Deterministic
+  choice is what is being sold; price it as
+  such.
+- Enchanting is not a crown sink and adds no
+  resale value: price is materials only
+  (slice 15's gap stands) and vm_sell pays 30%
+  of base value regardless of modifier, so the
+  whole cost is sunk on a piece that will be
+  replaced next tier.
+
+Proposals (owner's call; no shipped retune
+without approval):
+- Scale enchanter price with piece tier, e.g.
+  base cost x (0.5 + tier/4), or add a tier
+  material (black iron at tier 6, grave iron
+  at 7). Target: a modifier costs ~15-25% of
+  the piece's value at every tier, so the
+  decision exists early and late.
+- Reprice the weapon three against each other:
+  Heavy dearest or Keen up to +12-14%; Balanced
+  cheapest of the three. Drafting rule: quote
+  damage-per-value and stamina delta together;
+  no modifier may dominate another on both.
+- Cap Fleet stacking (diminishing after two
+  pieces, or +10% once) or raise its price to
+  match being the top regen source; decide
+  whether the shield takes armour modifiers
+  and whether Sturdy-on-shield counting is a
+  feature. State both in the codex.
+- Optional crown component at the lectern
+  (e.g. 10% of piece value) as one of slice
+  15's late sinks; seed/DB change, owner call.
+
+Flags: proposal only — no shipped modifier,
+price, seed, DB or migration change. Next:
+35. talent point economy vs level cap;
+36. marks (deed) reward curve vs effort.

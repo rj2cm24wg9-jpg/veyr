@@ -3774,3 +3774,118 @@ code, seed, DB or migration change made. Next:
 47. water/swim speed vs land travel; 48. day
 length vs quest/session pacing. Lane ends
 18:21 today.
+
+## Slice 47 — water/wading speed vs land travel (21 Dec, lane B)
+
+Proposal only. Sources: Game.ts movement block
+(wet factor, dodge, blockedAt), content.ts SPEEDS,
+data/steed.ts rideSpeed, engine/terrain.ts
+(creek/river fields), world/overworld.ts inRiver,
+zones/mire.ts + mineLayout.ts mineWater. There is
+no swimming anywhere: deep water is a wall, shallow
+water is a flat speed tax. That is a defensible
+scope cut, but the tax's shape has four rough edges.
+
+### The shipped rule
+
+One line: if waterAt(x,z) > 0.3, target speed
+x0.7. It applies to every gait and to the steed
+(the factor sits after rideSpeed), and stacks
+multiplicatively with the slice-30 overload x0.76.
+
+| gait | dry | wading | wading+overload |
+|---|---|---|---|
+| walk 4.2 | 4.20 | 2.94 | 2.23 |
+| sprint 6.4 | 6.40 | 4.48 | 3.40 |
+| block cap 2.0 | 2.00 | 1.40 | 1.06 |
+| trot 7.6 | 7.60 | 5.32 | 4.04 |
+| gallop 10.8 | 10.80 | 7.56 | 5.75 |
+
+A 100m mire crossing at sprint costs 22.3s vs
+15.6s dry (+43% time for -30% speed). Wading
+sprint (4.48) is barely above dry walk (4.2), so
+in the mire the sprint key buys almost nothing
+over walking on the causeway — the causeway/deck
+network is therefore the real mire speed system,
+and its coverage, not the 0.7, decides mire pace.
+
+### Rough edges
+
+1. **Binary, depth-blind.** wet 0.31 and wet 1.0
+   pay identically. In the mire the threshold trips
+   at ~5cm of water (h < -0.048 against WATER=0),
+   in the mine lake at 9cm depth — ankle water
+   costs the full 30%, waist water costs no more.
+   The field already carries depth (mire waterAt
+   runs 0..1 with depth; mineWater is depth/0.3),
+   so a graded factor is free: e.g. x(1 - 0.35*wet)
+   gives 0.90 at the current threshold, 0.65 in
+   the deep wade — gentler at edges, firmer in
+   the middle, same average.
+2. **Dodge ignores water.** The roll moves at
+   9 -> 4.05 m/s regardless of wet (only blockedAt
+   stops it), so rolling is the fastest way across
+   any wade and the correct escape in the mire —
+   slice 24's i-frame pricing assumed land. Either
+   scale roll speed by the same factor or state
+   "the roll is a lunge, water doesn't hold it".
+3. **Mobs ignore water.** No mob movement reads
+   waterAt; only the player (and steed) slow. In
+   the mire that inverts slice 28's escape pricing:
+   fleeing into water slows the player 30% and the
+   pursuer 0%, so the swamp is a trap for the
+   hunted, not the hunter — including for the
+   mire's own crocs, which gain nothing from home
+   water. A mob-side factor (0.85 ordinary, 1.0
+   for water kinds) would make terrain read both
+   ways.
+4. **Coverage is per-zone and silent.** Only over,
+   kingdom, mire and mine supply waterAt; hunt,
+   waste, citadel, keep, kennel and burger return
+   0, so any water dressing there is walk-through
+   at full speed. Fine if deliberate, but it means
+   "water slows you" is a mire/mine rule wearing a
+   global rule's clothes — worth one line in the
+   zone-authoring notes so a future lake in the
+   hunt doesn't ship frictionless by accident.
+
+### Deep water is a wall, consistently
+
+River centreline blocks within 6.2m except decks
+(bridge is the crossing); mire blocks below
+h < -1.3 off-deck; no drowning, no swim stamina,
+no fall-into-water case (slice 26). The creek
+(1.4-4.4m field) is the one true ford: ~6.6m of
+>0.3 field, ~1.5s wading sprint vs 1.0s dry —
+a nudge towards the path, correctly priced.
+Keep the wall; just decide it before terrain
+height (slice 26) makes a lake someone expects
+to swim.
+
+### Proposals (none applied)
+
+- Grade the factor with depth: x(1 - 0.35*wet)
+  past wet 0.15, replacing the 0.3 cliff; keep
+  decks/causeway at wet 0 as now.
+- Apply the same factor to dodge travel speed,
+  or document the exemption; apply 0.85 to
+  ordinary mobs in water, 1.0 to water kinds.
+- Cap combined slowdowns: wading+overload sprint
+  3.40 is 53% of dry sprint and block-wading
+  1.06 is near-stationary; floor total multiplier
+  at ~0.6 outside blocking.
+- Drafting band for future zones: wading sprint
+  should stay >= dry walk (4.2) so sprinting a
+  ford never feels broken — current 4.48 passes,
+  graded 0.65 deep (4.16) would just fail it, so
+  pair grading with a 0.7 floor at sprint or
+  accept causeway-only sprinting in deep mire.
+- Note waterAt coverage in zone-authoring docs:
+  new water dressing needs a waterAt or an
+  explicit "decorative, no slow" decision.
+
+Flags: proposal only — no speed, water, mob,
+code, seed, DB or migration change made. Next:
+48. day length vs quest/session pacing; 49. save
+slot count vs character builds. Lane ends 18:21
+today.

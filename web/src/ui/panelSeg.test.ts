@@ -22,8 +22,10 @@ test("settings and pause panels are named dialogs", () => {
 // the shop panel (named for the shopkeeper, like its heading).
 test("backpack and shop panels are named dialogs", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes('const onCraft = tab === "craft";'), "craft tab selection is not resolved once");
+  assert.ok(src.includes('const onGear = tab === "gear";'), "gear tab selection is not resolved once");
   assert.ok(
-    src.includes('className="vm-panel bag vm-game-menu" role="dialog" aria-modal="true" aria-label={tab === "craft" ? "Crafting" : tab === "gear" ? "Equipment" : "Backpack"}'),
+    src.includes('className="vm-panel bag vm-game-menu" role="dialog" aria-modal="true" aria-label={onCraft ? "Crafting" : onGear ? "Equipment" : "Backpack"}'),
     "backpack panel is not a named dialog",
   );
   assert.ok(

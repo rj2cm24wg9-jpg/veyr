@@ -6112,3 +6112,92 @@ describe("recipe input rarity census", () => {
     assert.deepEqual(uniqueInputs, ["mat_boe_fang", "mat_bram_heartwood", "mat_king_marrow"]);
   });
 });
+
+// ---------------------------------------------------------------------------
+// 115. Name character-length census by kind
+// ---------------------------------------------------------------------------
+
+describe("name character-length census by kind", () => {
+  it("armour names run longest; materials hold both extremes", () => {
+    // §94 censuses name lengths overall, §103 word counts by kind.
+    // By character and kind: armour averages longest of the
+    // multi-item kinds (947 over 63), materials shortest (346
+    // over 40) yet hold both the four-letter staples and the
+    // 24-character Marrow of the Grave King (§94). No weapon name
+    // passes 19 characters.
+    const items = Object.values(PLAY_ITEMS);
+    const census: Record<string, [number, number, number, number]> = {};
+    for (const d of items) {
+      const e = (census[d.kind] ??= [0, Infinity, -Infinity, 0]);
+      e[0] += 1;
+      e[1] = Math.min(e[1], d.name.length);
+      e[2] = Math.max(e[2], d.name.length);
+      e[3] += d.name.length;
+    }
+    assert.deepEqual(census, {
+      coin: [1, 6, 6, 6],
+      mat: [40, 4, 24, 346],
+      weapon: [55, 5, 19, 734],
+      armour: [63, 9, 22, 947],
+      trinket: [1, 20, 20, 20],
+      consumable: [21, 7, 20, 282],
+      key: [3, 11, 16, 40],
+    });
+    const avg = (k: string) => census[k][3] / census[k][0];
+    assert.ok(avg("armour") > avg("consumable"));
+    assert.ok(avg("consumable") > avg("weapon"));
+    assert.ok(avg("weapon") > avg("mat"));
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 116. Station output-tier census
+// ---------------------------------------------------------------------------
+
+describe("station output-tier census", () => {
+  it("food stations stay tier 0; only town benches reach tier 7", () => {
+    // §101 censuses output kinds by station, §109 rarities. By
+    // output tier: cook, alchemist, base_alchemy and base_campfire
+    // make tier-0 only (food and tonics carry no tier, §98);
+    // tier-7 outputs come only from blacksmith, armourer and
+    // enchanter — no homestead station reaches past tier 6, and
+    // base_anvil spans widest at home (tiers 3-6).
+    const all = [...RECIPES, ...BASE_RECIPES];
+    const census: Record<string, Record<number, number>> = {};
+    for (const r of all) {
+      const c = (census[r.station] ??= {});
+      const t = PLAY_ITEMS[r.out].tier;
+      c[t] = (c[t] ?? 0) + 1;
+    }
+    assert.deepEqual(census, {
+      blacksmith: { 4: 5, 5: 5, 6: 3, 7: 4 },
+      armourer: { 4: 6, 5: 11, 7: 6 },
+      alchemist: { 0: 4 },
+      hand: { 0: 1, 1: 1 },
+      bench: { 0: 1, 1: 5, 2: 6, 3: 2, 4: 1, 5: 1 },
+      forge: { 3: 2, 4: 2 },
+      enchanter: { 5: 3, 6: 2, 7: 1 },
+      cook: { 0: 8 },
+      base_workbench: { 2: 1, 3: 2, 4: 1 },
+      base_forge: { 4: 1, 5: 1 },
+      base_anvil: { 3: 7, 4: 1, 5: 10, 6: 7 },
+      base_alchemy: { 0: 4 },
+      base_rack: { 3: 1, 5: 1 },
+      base_furnace: { 0: 2, 2: 1, 3: 3, 4: 1, 5: 2 },
+      base_sawmill: { 1: 1 },
+      base_jeweller: { 3: 1, 5: 1, 6: 3 },
+      base_campfire: { 0: 4 },
+    });
+    assert.deepEqual(
+      Object.entries(census).filter(([, c]) => (c as Record<number, number>)[7]).map(([s]) => s).sort(),
+      ["armourer", "blacksmith", "enchanter"],
+    );
+    assert.deepEqual(
+      Object.entries(census)
+        .filter(([, c]) => Object.keys(c).length === 1 && (c as Record<number, number>)[0])
+        .map(([s]) => s)
+        .sort(),
+      ["alchemist", "base_alchemy", "base_campfire", "cook"],
+    );
+  });
+});

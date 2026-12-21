@@ -73,7 +73,8 @@ test("sell rows resolve the many gate once", () => {
   const sell = shop.slice(shop.indexOf("sell.map"));
   assert.ok(sell.includes("const many = count > 1;"), "sell many gate not resolved once");
   assert.equal(sell.split("count > 1").length - 1, 1, "count > 1 still compared per use");
-  assert.ok(sell.includes("{itemName}{many ?"), "sell heading does not read many");
+  assert.ok(sell.includes('const countNote = many ? ` ×${count}` : "";'), "sell heading does not read many");
+  assert.ok(sell.includes("<b>{itemName}{countNote}</b>"), "sell heading does not read countNote");
   assert.ok(sell.includes("{many && ("), "sell-all gate does not read many");
 });
 
@@ -114,4 +115,14 @@ test("shop rows resolve buy and sell labels once", () => {
   assert.equal(shop.split("Buy ${itemName}").length - 1, 1, "buy label still built in JSX");
   assert.equal(shop.split("Sell one ${itemName}").length - 1, 1, "sell label still built in JSX");
   assert.equal(shop.split("Sell all ${count}").length - 1, 1, "sell-all label still built in JSX");
+});
+
+// Sell rows built the count suffix inline in JSX beside resolved
+// many/count; resolve the note once.
+test("sell rows resolve count note once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const shop = src.slice(src.indexOf("function Shop"), src.indexOf("function TravelMap"));
+  assert.ok(shop.includes('const countNote = many ? ` ×${count}` : "";'), "count note not resolved once");
+  assert.ok(shop.includes("<b>{itemName}{countNote}</b>"), "sell row does not read countNote");
+  assert.equal(shop.split("{many ? ` ×").length - 1, 0, "count note still branched in JSX");
 });

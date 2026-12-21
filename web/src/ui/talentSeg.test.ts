@@ -175,3 +175,14 @@ test("talent rows resolve row class once", () => {
   assert.ok(talents.includes("className={rowClass}"), "talent class does not read rowClass");
   assert.equal(talents.split('known ? "has"').length - 1, 0, "known still branched in talent class");
 });
+
+// Discipline trees built their shut class inline in JSX while the
+// open gate was resolved once; resolve the tree class once.
+test("discipline trees resolve tree class once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const journal = src.slice(src.indexOf("function Journal"), src.indexOf("function Talk"));
+  const disciplines = journal.slice(journal.indexOf("{onDisciplines &&"), journal.indexOf("{onTalents &&"));
+  assert.ok(disciplines.includes('const treeClass = ["vm-tree", !treeOpen && "shut"].filter(Boolean).join(" ");'), "tree class not resolved once");
+  assert.ok(disciplines.includes("<div key={treeId} className={treeClass}>"), "tree does not read treeClass");
+  assert.equal(disciplines.split('vm-tree ${treeOpen').length - 1, 0, "treeOpen still branched in tree class");
+});

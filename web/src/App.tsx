@@ -1597,8 +1597,9 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
             <div className="vm-talents">
               {dis.list.map((d) => {
                 const { id: treeId, name: treeName, sub: treeSub, open: treeOpen, techniques } = d;
+                const treeClass = ["vm-tree", !treeOpen && "shut"].filter(Boolean).join(" ");
                 return (
-                <div key={treeId} className={`vm-tree ${treeOpen ? "" : "shut"}`}>
+                <div key={treeId} className={treeClass}>
                   <h3>{treeName}</h3>
                   <small>{treeSub}</small>
                   {techniques.map((t) => {

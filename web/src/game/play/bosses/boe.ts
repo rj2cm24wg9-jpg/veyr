@@ -12,7 +12,7 @@ import type { DisposeLater } from "../../engine/dispose";
 import type { Boss, BossEnv } from "../bossapi";
 import { SILENT, type PlayerState } from "../env";
 import { Mob, type MobSnap } from "../mobs";
-import { BOE_DEFENSE, boeEnraged, boePackSize, boePhase, type BoeAttack } from "./boeRules.ts";
+import { BOE_DIVE_RADIUS, boeDiveTracks, boeDiveHits, BOE_DEFENSE, boeEnraged, boePackSize, boePhase, type BoeAttack } from "./boeRules.ts";
 
 /**
  * Boe, the Collared Hound (design bible): Elspeth's black English Cocker Spaniel. A real dog,
@@ -1146,7 +1146,7 @@ class Boe implements Boss {
         break;
       }
       case "divetell":
-        if (k < 0.4) {
+        if (boeDiveTracks(k)) {
           const c = this.clampArena(p.x, p.z, 2);
           this.tx += (c.x - this.tx) * Math.min(1, dt * 5);
           this.tz += (c.z - this.tz) * Math.min(1, dt * 5);
@@ -1169,7 +1169,7 @@ class Boe implements Boss {
           this.y = 0;
           this.x = this.tx;
           this.z = this.tz;
-          this.strike("dive", (q) => Math.hypot(q.x - this.x, q.z - this.z) < 2.8, 22, this.x, this.z, 3);
+          this.strike("dive", (q) => boeDiveHits(q.x - this.x, q.z - this.z), 22, this.x, this.z, 3);
           this.go("land", 2.2);
         }
         break;
@@ -1261,7 +1261,11 @@ class Boe implements Boss {
         if (rng() < dt * 20) env.sparks.emit({ x: this.x + Math.sin(this.yaw) * 0.9, y: 1.2, z: this.z + Math.cos(this.yaw) * 0.9, vx: (rng() - 0.5) * 2, vy: 1.5, vz: (rng() - 0.5) * 2, life: 0.4, size: 0.16, color: 0xff4a2a, grav: 2 });
         break;
       case "divetell":
-        dc?.show(0, this.tx, 0, this.tz, 0, 2.8, k, DEFENSE_OPTIONS[BOE_DEFENSE.dive]);
+      case "dive": {
+        const locked = this.st === "dive" || !boeDiveTracks(k);
+        dc?.show(0, this.tx, 0, this.tz, 0, BOE_DIVE_RADIUS, this.st === "dive" ? 1 : k,
+          locked ? { color: 0xff321e, alpha: 0.95 } : DEFENSE_OPTIONS[BOE_DEFENSE.dive]);
+      }
         break;
     }
     if (this.st === "charge" || this.st === "pounce") {
@@ -1411,11 +1415,11 @@ class Boe implements Boss {
   /** Sounds, decals and bursts when a state begins (the runner and puppets alike). */
   private enter(st: St, prev: St, phase = this.phaseN) {
     const env = this.env;
-    if (TELLS.includes(prev) || st === "dying") {
+    if (TELLS.includes(prev) || prev === "dive" || st === "dying") {
       env.decals.release(this.decal);
       this.decal = null;
     }
-    if (TELLS.includes(st)) {
+    if (TELLS.includes(st) || st === "dive") {
       env.decals.release(this.decal);
       this.decal = env.decals.get();
     }

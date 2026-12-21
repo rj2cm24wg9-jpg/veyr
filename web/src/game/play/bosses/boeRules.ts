@@ -20,3 +20,8 @@ export const boeEnraged = (phase: number, hp: number, max: number) =>
   phase === 3 && max > 0 && hp / max <= 0.15;
 
 export const boePackSize = (fighters: number) => fighters >= 3 ? 2 : 1;
+
+// Match the danger circle to the hit test, including the descent after aim locks.
+export const BOE_DIVE_RADIUS = 2.8;
+export const boeDiveTracks = (progress: number) => progress < 0.4;
+export const boeDiveHits = (dx: number, dz: number) => Math.hypot(dx, dz) < BOE_DIVE_RADIUS;

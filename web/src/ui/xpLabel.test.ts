@@ -20,6 +20,15 @@ test("hud xp row uses xpLabel", () => {
   assert.match(src, /xpLabel\(xpNow, xpLo, xpHi\)/);
 });
 
+// The fill clamps both ends for xp below xpLo (stale save
+// thresholds) and past xpHi, but the label did not: the row read
+// "-50/200" or "250/200" beside an empty/full bar. Label and bar
+// must agree.
+test("xp label clamps progress to the span like the fill", () => {
+  assert.deepEqual(xpLabel(50, 100, 300), { num: "0/200", title: "0 / 200 XP" });
+  assert.deepEqual(xpLabel(400, 100, 300), { num: "200/200", title: "200 / 200 XP" });
+});
+
 // The HUD XP row called xpLabel three times for one render (title,
 // aria-label, num); compute it once so the three can't drift apart.
 test("hud xp row computes xpLabel once", () => {

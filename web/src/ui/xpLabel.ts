@@ -1,7 +1,9 @@
-/** HUD XP readout. At the level cap there is no next threshold (xpHi === xpLo), so show MAX, not "n/0". */
+/** HUD XP readout. At the level cap there is no next threshold (xpHi === xpLo), so show MAX, not "n/0". Progress clamps to the span like the fill, so xp below xpLo (stale save thresholds) or past xpHi never reads "-50/200" or "250/200" beside the bar. */
 export function xpLabel(xp: number, xpLo: number, xpHi: number): { num: string; title: string } {
   if (xpHi <= xpLo) return { num: "MAX", title: "Level cap reached" };
-  return { num: `${xp - xpLo}/${xpHi - xpLo}`, title: `${xp - xpLo} / ${xpHi - xpLo} XP` };
+  const span = xpHi - xpLo;
+  const done = Math.max(0, Math.min(span, xp - xpLo));
+  return { num: `${done}/${span}`, title: `${done} / ${span} XP` };
 }
 
 /** XP bar fill percent, clamped both ends like the vital bars. */

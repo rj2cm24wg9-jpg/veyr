@@ -1082,6 +1082,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
   const selRaw = selected?.raw ?? false;
   const edible = selFood > 0;
   const useVerb = edible ? (selRaw ? "Eat raw" : "Eat") : "Use";
+  const rawNote = selRaw ? " (raw: cook it for far more)" : "";
   const selRarity = selected?.rarity;
   const rarityColor = selRarity ? RARITY_COLOR[selRarity as Rarity] : undefined;
   const selName = selected?.name;
@@ -1229,7 +1230,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                     {selModText && <p className="vm-passive">{selModText}</p>}
                     {selPassive && <p className="vm-passive">{selPassive}</p>}
                     {setBonus && <p className="vm-sub">Set: {setBonus.name}, {setBonus.pieces} pieces. {setBonus.text}</p>}
-                    {edible && <p className="vm-sub">Food: fills hunger by {selFood}{selRaw ? " (raw: cook it for far more)" : ""}</p>}
+                    {edible && <p className="vm-sub">Food: fills hunger by {selFood}{rawNote}</p>}
                     <div className="vm-detail-actions">
                       {(selConsumable || selRaw) && (
                         <button className="vm-mbtn primary small" aria-label={useLabel} onClick={() => api.use(selUid)}>

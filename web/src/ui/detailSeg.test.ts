@@ -486,3 +486,13 @@ test("bag resolves carry load width once", () => {
   assert.ok(src.includes("<i style={{ width: loadWidth }} />"), "carry weight fill does not read loadWidth");
   assert.equal(src.split("(load / LOAD_LIMIT) * 100").length - 1, 1, "load width still built inline");
 });
+
+// Detail built the food raw suffix inline in JSX beside resolved
+// selFood/selRaw; resolve the note once.
+test("detail resolves food raw note once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const bag = src.slice(src.indexOf("function Bag"), src.indexOf("function Shop"));
+  assert.ok(bag.includes('const rawNote = selRaw ? " (raw: cook it for far more)" : "";'), "raw note not resolved once");
+  assert.ok(bag.includes("fills hunger by {selFood}{rawNote}</p>"), "food line does not read rawNote");
+  assert.equal(bag.split('{selRaw ? " (raw:').length - 1, 0, "raw note still branched in JSX");
+});

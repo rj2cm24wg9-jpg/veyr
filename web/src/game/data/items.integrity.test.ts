@@ -6287,7 +6287,7 @@ describe("recipe input-tier census", () => {
     // Town recipes never consume tier 1 and are the only users of
     // tier 7 (35 units, 2 distinct inputs); homestead recipes top
     // out at tier 6.
-    const census = (recipes: typeof RECIPES) => {
+    const census = (recipes: readonly { inputs: readonly { id: string; n: number }[] }[]) => {
       const c: Record<number, number> = {};
       for (const r of recipes)
         for (const inp of r.inputs) {
@@ -6347,5 +6347,91 @@ describe("description character census by rarity", () => {
     assert.ok(avg("uncommon") > avg("common"));
     assert.ok(avg("common") > avg("legendary") * 1.8);
     assert.ok(census.unique[1] > census.epic[1]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 121. Weapon heavy-stamina census by rarity
+// ---------------------------------------------------------------------------
+
+describe("weapon heavy-stamina census by rarity", () => {
+  it("heavy cost is as flat as light; ratio stays near double", () => {
+    // §117 censuses light stamina by rarity. Heavy is the same
+    // story: averages 18.1 (common) to 20.3 (rare), uncommon and
+    // rare dearest, epic barely above common. Per weapon the
+    // heavy/light ratio sits in a narrow band — tongspear lowest
+    // at 1.79x, fists highest at 2.33x, everything else between
+    // 1.8x and 2.23x.
+    const weapons = Object.values(PLAY_ITEMS).filter((d) => d.kind === "weapon");
+    const census: Record<string, [number, number, number, number]> = {};
+    for (const d of weapons) {
+      const e = (census[d.rarity] ??= [0, Infinity, -Infinity, 0]);
+      e[0] += 1;
+      e[1] = Math.min(e[1], d.stamHeavy);
+      e[2] = Math.max(e[2], d.stamHeavy);
+      e[3] += d.stamHeavy;
+    }
+    assert.deepEqual(census, {
+      common: [19, 14, 24, 344],
+      uncommon: [12, 12, 30, 242],
+      rare: [9, 16, 30, 183],
+      epic: [6, 14, 24, 110],
+      unique: [9, 13, 24, 180],
+    });
+    const avg = (r: string) => census[r][3] / census[r][0];
+    assert.ok(avg("rare") > avg("uncommon"));
+    assert.ok(avg("uncommon") > avg("unique"));
+    assert.ok(avg("unique") > avg("epic"));
+    assert.ok(avg("epic") > avg("common"));
+    assert.ok(avg("rare") - avg("common") < 2.5);
+    const ratios = weapons
+      .map((d) => [d.id, d.stamHeavy / d.stamLight] as [string, number])
+      .sort((a, b) => a[1] - b[1]);
+    assert.equal(ratios[0][0], "wpn_home_tongspear");
+    assert.equal(ratios[ratios.length - 1][0], "wpn_fists");
+    for (const [, r] of ratios) assert.ok(r > 1.75 && r < 2.35);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 122. Armour defence census by tier
+// ---------------------------------------------------------------------------
+
+describe("armour defence census by tier", () => {
+  it("average defence climbs every tier; tier 5 holds the most total", () => {
+    // §83 censuses defence by slot, §111 by rarity, §118 value by
+    // tier. Defence by tier: averages climb every step from
+    // tier 3 (4.8) to tier 7 (16.2); below that they wobble —
+    // tier 2's three pieces average 5.3, above tier 3, and tier
+    // 0 (3.0) sits above tier 1 (2.4). Tier 5's nineteen pieces
+    // hold the largest total (143 of 476). Tier-7 floor (10)
+    // clears the tier-3 ceiling (9); the 26-defence chest (§83)
+    // is tier 7's ceiling.
+    const armour = Object.values(PLAY_ITEMS).filter((d) => d.kind === "armour");
+    const census: Record<number, [number, number, number, number]> = {};
+    for (const d of armour) {
+      const e = (census[d.tier] ??= [0, Infinity, -Infinity, 0]);
+      e[0] += 1;
+      e[1] = Math.min(e[1], d.defence);
+      e[2] = Math.max(e[2], d.defence);
+      e[3] += d.defence;
+    }
+    assert.deepEqual(census, {
+      0: [2, 0, 6, 6],
+      1: [5, 1, 5, 12],
+      2: [3, 2, 8, 16],
+      3: [8, 2, 9, 38],
+      4: [8, 2, 14, 59],
+      5: [19, 3, 15, 143],
+      6: [12, 4, 17, 105],
+      7: [6, 10, 26, 97],
+    });
+    const avg = (t: number) => census[t][3] / census[t][0];
+    for (let t = 4; t <= 7; t++) assert.ok(avg(t) > avg(t - 1), `tier ${t} avg defence`);
+    assert.ok(avg(2) > avg(3));
+    assert.ok(avg(0) > avg(1));
+    assert.equal(Object.values(census).reduce((a, e) => a + e[3], 0), 476);
+    assert.ok(census[5][3] > census[6][3]);
+    assert.ok(census[7][1] > census[3][2]);
   });
 });

@@ -317,11 +317,14 @@ function HudTextField() {
     <div className="vm-field">
       <label>HUD text</label>
       <div className="vm-seg" role="group" aria-label="HUD text size">
-        {HUD_TEXT_SIZES.map((s) => (
-          <button key={s} className={size === s ? "on" : ""} aria-pressed={size === s} onClick={() => { setHudText(s); setSize(s); }}>
+        {HUD_TEXT_SIZES.map((s) => {
+          const on = size === s;
+          return (
+          <button key={s} className={on ? "on" : ""} aria-pressed={on} onClick={() => { setHudText(s); setSize(s); }}>
             {HUD_TEXT_LABEL[s]}
           </button>
-        ))}
+          );
+        })}
       </div>
       <p>Makes the names, numbers and notices on the play screen larger. Menus are unchanged.</p>
     </div>
@@ -344,10 +347,13 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
       <div className="vm-field">
         <label>Camera</label>
         <div className="vm-seg" role="group" aria-label="Camera perspective">
-          {[false, true].map(first => (
-            <button key={String(first)} aria-pressed={first === firstPerson} className={first === firstPerson ? "on" : ""}
+          {[false, true].map(first => {
+            const on = first === firstPerson;
+            return (
+            <button key={String(first)} aria-pressed={on} className={on ? "on" : ""}
               onClick={() => api.setView({ first })}>{first ? "First person" : "Third person"}</button>
-          ))}
+            );
+          })}
         </div>
         <p>Switch in play with {keyLabel(codes("perspective")[0])} or the eye. In first person, click the world for mouse look and press Esc to release. Drag to look on touchscreens.</p>
         {firstPerson && <>
@@ -368,11 +374,14 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
       <div className="vm-field">
         <label>Graphics</label>
         <div className="vm-seg" role="group" aria-label="Graphics quality">
-          {(Object.keys(QUALITY_LABEL) as Quality[]).map((q) => (
-            <button key={q} className={quality === q ? "on" : ""} aria-pressed={quality === q} onClick={() => api.setQuality(q)}>
+          {(Object.keys(QUALITY_LABEL) as Quality[]).map((q) => {
+            const on = quality === q;
+            return (
+            <button key={q} className={on ? "on" : ""} aria-pressed={on} onClick={() => api.setQuality(q)}>
               {QUALITY_LABEL[q]}
             </button>
-          ))}
+            );
+          })}
         </div>
         <p>High adds light shafts and full bloom. Low drops shadows, grass and effects for older phones. {fps ? `Now ${fps} fps.` : ""}</p>
       </div>

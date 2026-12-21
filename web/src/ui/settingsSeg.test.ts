@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 test("settings and creator segments announce selection", () => {
   const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   for (const [what, needle] of [
-    ["graphics quality", "aria-pressed={quality === q}"],
+    ["graphics quality", "const on = quality === q;"],
     ["sound on", "aria-pressed={!muted}"],
     ["sound off", "aria-pressed={muted}"],
     ["performance overlay", "aria-pressed={perfHud}"],
@@ -162,4 +162,18 @@ test("settings resolves first-person once", () => {
   const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.ok(app.includes("const firstPerson = view.first;"), "firstPerson not resolved once");
   assert.equal(app.split("view.first").length - 1, 1, "view.first still walked outside the const");
+});
+
+// HUD-text, camera and graphics segment buttons each compared the
+// current value twice per row (class + aria-pressed).
+test("settings resolves segment selection once per row", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  for (const [needle, walked] of [
+    ["const on = size === s;", "size === s"],
+    ["const on = first === firstPerson;", "first === firstPerson"],
+    ["const on = quality === q;", "quality === q"],
+  ] as const) {
+    assert.ok(app.includes(needle), `${walked} not resolved once`);
+    assert.equal(app.split(walked).length - 1, 1, `${walked} still compared outside the const`);
+  }
 });

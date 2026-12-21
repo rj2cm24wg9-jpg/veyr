@@ -7,7 +7,8 @@ import { readFileSync } from "node:fs";
 // JSX, so pin the label in source.
 test("binding cancel button names the action it cancels", () => {
   const src = readFileSync(new URL("./Bindings.tsx", import.meta.url), "utf8");
-  assert.ok(src.includes("aria-label={`Cancel changing ${name}`}"), "cancel label does not name the action");
+  assert.ok(src.includes("const cancelLabel = `Cancel changing ${name}`;"), "cancel label does not name the action");
+  assert.ok(src.includes("aria-label={cancelLabel}"), "cancel button does not read cancelLabel");
 });
 
 // While editing, the button's visible text switches to "Press a key…" but
@@ -16,7 +17,7 @@ test("binding cancel button names the action it cancels", () => {
 test("binding change button announces the press-a-key state while editing", () => {
   const src = readFileSync(new URL("./Bindings.tsx", import.meta.url), "utf8");
   assert.ok(
-    src.includes("isEditing ? `Press a key for ${name}, or Escape to cancel`"),
+    src.includes("const changeLabel = isEditing ? `Press a key for ${name}, or Escape to cancel`"),
     "editing label does not announce press-a-key state",
   );
 });
@@ -79,4 +80,19 @@ test("binding keydown resolves the pressed code once", () => {
   const src = readFileSync(new URL("./Bindings.tsx", import.meta.url), "utf8");
   assert.equal(src.split("event.code").length - 1, 1, "event.code walked more than once");
   assert.ok(src.includes("const code = event.code;"), "pressed code not resolved once");
+});
+
+// Binding row buttons built their accessible labels inline in JSX
+// beside the resolved name/keys/defaults/editing state; resolve once.
+test("binding row resolves change reset and cancel labels once", () => {
+  const src = readFileSync(new URL("./Bindings.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("const changeLabel = isEditing ? `Press a key for ${name}, or Escape to cancel` : `Change ${name}: ${keys.join(\" or \")}`;"), "change label not resolved once");
+  assert.ok(src.includes("aria-label={changeLabel}"), "change button does not read changeLabel");
+  assert.ok(src.includes("const resetLabel = `Reset ${name} to ${defaults.join(\" or \")}`;"), "reset label not resolved once");
+  assert.ok(src.includes("aria-label={resetLabel}"), "reset button does not read resetLabel");
+  assert.ok(src.includes("const cancelLabel = `Cancel changing ${name}`;"), "cancel label not resolved once");
+  assert.ok(src.includes("aria-label={cancelLabel}"), "cancel button does not read cancelLabel");
+  assert.ok(!src.includes("aria-label={isEditing ?"), "change label still inline");
+  assert.ok(!src.includes("aria-label={`Reset ${name}"), "reset label still inline");
+  assert.ok(!src.includes("aria-label={`Cancel changing ${name}`}"), "cancel label still inline");
 });

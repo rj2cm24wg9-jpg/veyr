@@ -27,9 +27,12 @@ export function Bindings() {
         const keys = codes(action, custom).map(keyLabel);
         const defaults = defaultCodes.map(keyLabel);
         const isEditing = editing === action;
+        const changeLabel = isEditing ? `Press a key for ${name}, or Escape to cancel` : `Change ${name}: ${keys.join(" or ")}`;
+        const resetLabel = `Reset ${name} to ${defaults.join(" or ")}`;
+        const cancelLabel = `Cancel changing ${name}`;
         return <div className="vm-binding-row" key={action}>
           <span>{name}</span>
-          <button type="button" className="vm-mbtn small" aria-label={isEditing ? `Press a key for ${name}, or Escape to cancel` : `Change ${name}: ${keys.join(" or ")}`}
+          <button type="button" className="vm-mbtn small" aria-label={changeLabel}
             onClick={() => { setEditing(action); setMessage(""); }}
             onBlur={() => setEditing(current => current === action ? null : current)}
             onKeyDown={event => {
@@ -49,7 +52,7 @@ export function Bindings() {
             {isEditing ? "Press a key…" : keys.join(" / ")}
           </button>
           {custom[action] && !isEditing && <button type="button" className="vm-mbtn small vm-binding-reset"
-            aria-label={`Reset ${name} to ${defaults.join(" or ")}`}
+            aria-label={resetLabel}
             onClick={() => {
               const issue = restoreIssue(action, custom);
               if (issue) { setMessage(`${name} cannot go back to its default yet: ${issue}`); return; }
@@ -58,7 +61,7 @@ export function Bindings() {
               update(next);
               setMessage(`${name} reset to ${defaults.join(" / ")}.`);
             }}>Reset</button>}
-          {isEditing && <button type="button" className="vm-mbtn small vm-binding-cancel" aria-label={`Cancel changing ${name}`}
+          {isEditing && <button type="button" className="vm-mbtn small vm-binding-cancel" aria-label={cancelLabel}
             onPointerDown={event => event.preventDefault()}
             onClick={() => { setEditing(null); setMessage(""); }}>Cancel</button>}
         </div>;

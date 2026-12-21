@@ -56,7 +56,14 @@ try {
     await V("aim", w.x, w.z);
     await V("press", "attackDown");
     await V("press", "attackUp");
-    await h.settle(20);
+    // Same 20-frame budget per swing, but stop waiting once the hit lands:
+    // under SwiftShader each frame is seconds, so a full settle(20) after
+    // an early hit is pure wall-clock.
+    for (let f = 0; f < 10 && !hurt; f++) {
+      await h.settle(2);
+      const after = (await V("zoneMobs", "over")).find((m) => m.key === w0.key);
+      if (!after || !after.alive || after.hp < w0.hp) hurt = true;
+    }
   }
   check(hurt, "a swing damages the wolf");
   await shot("wolf");

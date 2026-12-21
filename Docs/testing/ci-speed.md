@@ -129,3 +129,10 @@ parallel jobs, and the trailing script in each pair runs `if: always()`
 so a failure no longer silently drops the next script's coverage. Same
 scripts, same assertions, same per-script timeouts. Projection: critical
 path drops ~5.5 min (smoke leg) until the next dispatch measures it.
+
+Slice 4: smoke's swing loop waited a full `settle(20)` frames after every
+attack press before checking the wolf's HP — under SwiftShader that is
+seconds per frame paid even when the hit lands early. It now polls HP
+every 2 frames inside the same 20-frame-per-swing budget (same 12
+attempts, same assertion), exiting the wait as soon as the hit registers.
+Projection only until a dispatch measures the smoke leg.

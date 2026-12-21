@@ -73,7 +73,8 @@ test("each portal preserves the source trigger and destination point, with a sta
   }
   const gate = "portal:burger-land:entrance";
   assert.ok(matches(gate, { zone: "kingdom", ...BURGER_GATE }));
-  assert.equal(PORTAL_ANCHORS.find(({ id }) => id === gate)?.radius, BURGER_GATE.portalRadius);
+  const gateAnchor = PORTAL_ANCHORS.find(({ id }) => id === gate);
+  assert.ok(gateAnchor && "radius" in gateAnchor && gateAnchor.radius === BURGER_GATE.portalRadius);
   assert.ok(matches(gate, { zone: "kingdom", ...BURGER_GATE, x: BURGER_GATE.x + 3.19 }));
   assert.ok(!matches(gate, { zone: "kingdom", ...BURGER_GATE, x: BURGER_GATE.x + 3.21 }));
   assert.ok(!matches(gate, { zone: "over", ...BURGER_GATE }));

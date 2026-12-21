@@ -126,3 +126,13 @@ test("sell rows resolve count note once", () => {
   assert.ok(shop.includes("<b>{itemName}{countNote}</b>"), "sell row does not read countNote");
   assert.equal(shop.split("{many ? ` ×").length - 1, 0, "count note still branched in JSX");
 });
+
+// Sell rows built the price-each line inline in JSX beside resolved
+// price; resolve the line once.
+test("sell rows resolve price each note once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const shop = src.slice(src.indexOf("function Shop"), src.indexOf("function TravelMap"));
+  assert.ok(shop.includes('const priceNote = `${price} each`;'), "price note not resolved once");
+  assert.ok(shop.includes("<span>{priceNote}</span>"), "sell row does not read priceNote");
+  assert.equal(shop.split("<span>{price} each</span>").length - 1, 0, "price note still built in JSX");
+});

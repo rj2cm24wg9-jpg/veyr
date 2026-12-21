@@ -1470,12 +1470,13 @@ function Shop({ api, hud }: { api: GameApi; hud: Hud }) {
                   const sellLabel = `Sell one ${itemName} for ${price}`;
                   const sellAllLabel = `Sell all ${count} ${itemName} for ${countLabel(cost * count, "crown")}`;
                   const countNote = many ? ` ×${count}` : "";
+                  const priceNote = `${price} each`;
                   return (
                   <div key={uid} className="vm-craft ok">
                     <ItemIcon id={id} size={40} />
                     <div className="vm-craft-text">
                       <b>{itemName}{countNote}</b>
-                      <span>{price} each</span>
+                      <span>{priceNote}</span>
                     </div>
                     <button className="vm-mbtn small" aria-label={sellLabel} onClick={() => api.sell(uid, 1)}>
                       Sell

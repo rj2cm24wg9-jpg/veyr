@@ -7847,3 +7847,100 @@ describe("recipe unlock-level by output rarity census", () => {
     );
   });
 });
+
+// ---------------------------------------------------------------------------
+// 157. Recipe total input units by output rarity census
+// ---------------------------------------------------------------------------
+
+describe("recipe total input units by output rarity census", () => {
+  it("epic baskets are heaviest on average; the two 10-unit baskets are uncommon", () => {
+    // §155 counted distinct inputs; counting units instead,
+    // 653 input items go into 136 recipes. Average basket
+    // climbs common 4.4 < uncommon 4.7 < rare 5.1 < epic 6.1,
+    // and the floor climbs too: only common can be made from
+    // a single unit, epic needs at least three. The ceiling
+    // is not monotonic — the two 10-unit baskets are the
+    // uncommon homestead axe and ember spear, beaten only by
+    // the epic grave staff at 11. The unique crownbreaker
+    // sits mid-band at 6.
+    const all = [...RECIPES, ...BASE_RECIPES];
+    const expect: Record<string, { n: number; units: number; min: number; max: number }> = {
+      common: { n: 58, units: 254, min: 1, max: 8 },
+      uncommon: { n: 39, units: 185, min: 2, max: 10 },
+      rare: { n: 23, units: 117, min: 2, max: 8 },
+      epic: { n: 15, units: 91, min: 3, max: 11 },
+      unique: { n: 1, units: 6, min: 6, max: 6 },
+    };
+    const units = (r: (typeof all)[number]) =>
+      r.inputs.reduce((s, i) => s + i.n, 0);
+    for (const [rarity, e] of Object.entries(expect)) {
+      const rs = all.filter((r) => PLAY_ITEMS[r.out].rarity === rarity);
+      assert.equal(rs.length, e.n, rarity);
+      assert.equal(rs.reduce((s, r) => s + units(r), 0), e.units, rarity);
+      assert.equal(Math.min(...rs.map(units)), e.min, rarity);
+      assert.equal(Math.max(...rs.map(units)), e.max, rarity);
+    }
+    const avg = (rarity: string) =>
+      expect[rarity].units / expect[rarity].n;
+    assert.ok(avg("common") < avg("uncommon"));
+    assert.ok(avg("uncommon") < avg("rare"));
+    assert.ok(avg("rare") < avg("epic"));
+    assert.deepEqual(
+      all.filter((r) => units(r) >= 10).map((r) => r.id).sort(),
+      ["recipe_grave_staff", "recipe_home_axe", "recipe_home_ember_spear"],
+    );
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 158. Recipe value in/out by output rarity census
+// ---------------------------------------------------------------------------
+
+describe("recipe value in/out by output rarity census", () => {
+  it("epic mints the most value; rare and unique carry the soulbound zero", () => {
+    // §90 censused input value overall and §124 output value
+    // by tier; by output rarity, the 15 epic recipes mint
+    // 10,900 crowns of output from 3,972 of inputs — more
+    // output than common and uncommon combined. Every
+    // tradeable rarity mints more than it consumes in
+    // aggregate. The zero-output rows are the soulbound
+    // crafts: rare carries two of the three soulbound axes
+    // (min output 0) and the sole unique recipe, the
+    // crownbreaker, turns 536 crowns of inputs into a
+    // priceless output.
+    const all = [...RECIPES, ...BASE_RECIPES];
+    const expect: Record<
+      string,
+      { n: number; outVal: number; inVal: number; minOut: number; maxOut: number }
+    > = {
+      common: { n: 58, outVal: 2021, inVal: 1294, minOut: 5, maxOut: 143 },
+      uncommon: { n: 39, outVal: 4767, inVal: 2953, minOut: 18, maxOut: 333 },
+      rare: { n: 23, outVal: 6610, inVal: 4213, minOut: 0, maxOut: 720 },
+      epic: { n: 15, outVal: 10900, inVal: 3972, minOut: 140, maxOut: 1600 },
+      unique: { n: 1, outVal: 0, inVal: 536, minOut: 0, maxOut: 0 },
+    };
+    for (const [rarity, e] of Object.entries(expect)) {
+      const rs = all.filter((r) => PLAY_ITEMS[r.out].rarity === rarity);
+      const outs = rs.map((r) => PLAY_ITEMS[r.out].value * (r.n ?? 1));
+      assert.equal(rs.length, e.n, rarity);
+      assert.equal(outs.reduce((s, v) => s + v, 0), e.outVal, rarity);
+      assert.equal(
+        rs.reduce(
+          (s, r) =>
+            s + r.inputs.reduce((t, i) => t + PLAY_ITEMS[i.id].value * i.n, 0),
+          0,
+        ),
+        e.inVal,
+        rarity,
+      );
+      assert.equal(Math.min(...outs), e.minOut, rarity);
+      assert.equal(Math.max(...outs), e.maxOut, rarity);
+    }
+    for (const rarity of ["common", "uncommon", "rare", "epic"]) {
+      assert.ok(expect[rarity].outVal > expect[rarity].inVal, rarity);
+    }
+    assert.ok(
+      expect.epic.outVal > expect.common.outVal + expect.uncommon.outVal,
+    );
+  });
+});

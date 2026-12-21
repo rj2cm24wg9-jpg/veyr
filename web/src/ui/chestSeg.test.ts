@@ -150,3 +150,13 @@ test("chest panel resolves name, slots and stock count once", () => {
     assert.equal(src.split(field).length - 1, field === "stock.length" ? 1 : 0, `${field} still walked in ChestPanel`);
   }
 });
+
+// Need rows compared have/need for the met class and again inside
+// Math.min for the shown progress; resolve both once per row.
+test("settlement need rows resolve met and shown once", () => {
+  const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("const met = have >= need;"), "met not resolved once");
+  assert.ok(src.includes("const shown = Math.min(have, need);"), "shown not resolved once");
+  assert.equal(src.split("have >= need").length - 1, 1, "have/need compared more than once");
+  assert.equal(src.split("Math.min(have, need)").length - 1, 1, "shown progress computed more than once");
+});

@@ -1380,11 +1380,11 @@ function Shop({ api, hud }: { api: GameApi; hud: Hud }) {
 
 function TravelMap({ api, hud }: { api: GameApi; hud: Hud }) {
   const m = hud.map!;
-  const { here: atShrine, chart } = m;
+  const { here: atShrine, chart, shrines: allShrines } = m;
   const panel = useRef<HTMLDivElement>(null);
   const close = usePanelFocus<HTMLButtonElement>();
-  const byZone = new Map<string, typeof m.shrines>();
-  for (const s of m.shrines) {
+  const byZone = new Map<string, typeof allShrines>();
+  for (const s of allShrines) {
     const list = byZone.get(s.zoneName);
     if (list) list.push(s);
     else byZone.set(s.zoneName, [s]);

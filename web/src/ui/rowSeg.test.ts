@@ -281,7 +281,7 @@ test("travel map groups shrines by zone once", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.equal(src.split("m.shrines.find").length - 1, 0, "travel map still finds first shrine per zone");
   assert.equal(src.split(".filter((s) => s.zoneName").length - 1, 0, "travel map still filters shrines per zone");
-  assert.ok(src.includes("const byZone = new Map<string, typeof m.shrines>();"), "shrines not grouped by zone once");
+  assert.ok(src.includes("const byZone = new Map<string, typeof allShrines>();"), "shrines not grouped by zone once");
 });
 
 // Shrine travel rows walked s.name five times, s.zoneName four
@@ -356,13 +356,15 @@ test("mark rows resolve id and marked once", () => {
 });
 
 // TravelMap walked m.here three times per render (intro note, Travel
-// disabled, Travel label) and m.chart inline; resolve both once.
-test("travel map resolves atShrine and chart once", () => {
+// disabled, Travel label), m.chart inline and m.shrines twice (map
+// type, grouping loop); resolve all once.
+test("travel map resolves atShrine, chart and shrines once", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   const travel = src.slice(src.indexOf("function TravelMap"), src.indexOf("function Journal"));
-  assert.ok(travel.includes("const { here: atShrine, chart } = m;"), "atShrine/chart not resolved once");
+  assert.ok(travel.includes("const { here: atShrine, chart, shrines: allShrines } = m;"), "atShrine/chart/shrines not resolved once");
   assert.equal(travel.split("m.here").length - 1, 0, "m.here still walked in TravelMap");
   assert.equal(travel.split("m.chart").length - 1, 0, "m.chart still walked in TravelMap");
+  assert.equal(travel.split("m.shrines").length - 1, 0, "m.shrines still walked in TravelMap");
 });
 
 // Screens re-compared screen against "main" five times (Escape gate,

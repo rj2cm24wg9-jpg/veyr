@@ -1857,3 +1857,90 @@ Flags: proposal only — no shipped heal, regen, hunger,
 item, seed, DB or migration change. Next: 28. mount /
 steed speed vs sprint stamina; 29. gather/craft time
 vs XP-per-hour rates.
+
+## Slice 28 — Mount / steed speed vs sprint stamina
+
+Method: read-only join of data/steed.ts, content.ts
+SPEEDS, the movement block in Game.ts, data/zones.ts
+bounds and slice 21's stamina pool (100 -> 157). No
+number changed.
+
+Findings:
+- The ladder: walk 4.2, sprint 6.4, trot 7.6, gallop
+  10.8 m/s. Trot is +19% on sprint, gallop +69% on
+  sprint and 2.57x walk. Steed unlocks at level 5,
+  single-player and outdoors only, 0.7s whistle, no
+  cost or cooldown; any blow throws the rider, and
+  swinging, rolling, blocking or casting dismounts.
+- Out of combat both sprint and gallop are free:
+  stamina drains only while inCombat. So the real
+  travel comparison is sprint 6.4 vs gallop 10.8, and
+  a full stick (or any keyboard direction, mag = 1)
+  always gallops. Trot, like walk, is reachable only
+  on a part-pushed analogue stick — on keyboard the
+  steed has one speed and the hero has one speed.
+  Whether trot is a deliberate gamepad gait or dead
+  content for most players is currently unstated.
+- Crossing times make the unlock concrete: the
+  Kingdom is 320x340m, so corner to corner (~467m)
+  is ~111s walking, ~73s sprinting, ~61s trotting,
+  ~43s galloping. Mire and Wasteland (280x320m) are
+  similar. Gallop roughly halves the sprint crossing;
+  that is a strong but legible level-5 reward, and it
+  is why indoor zones (castle, kennel, keep, citadel,
+  mine) refusing the steed is the real pacing gate.
+- In combat the pricing inverts the speeds: sprint
+  costs 11 stamina/s, gallop only GALLOP_STAM 6/s,
+  both gated at stam > 5. From a full pool that is
+  ~8.6s / ~55m of sprint at level 1 (~13.8s / ~88m
+  at 157) against ~15.8s / ~171m of gallop (~25s /
+  ~273m at 157 — most of a zone). The steed will not
+  come into a fight, so this is purely an escape
+  budget: ride in, take no blow, and gallop out at
+  nearly double sprint speed for half the stamina
+  rate. One landed hit ends it (thrown), which is
+  the only thing pricing that escape.
+- Asymmetries worth stating: the Wayfarer mark cuts
+  sprint cost up to 45% (11 -> ~6.1/s, near gallop
+  rate) but does not touch GALLOP_STAM, so the
+  travel mark stops applying once mounted. Water
+  (x0.7) and pack overload (x0.76) do apply mounted
+  — wet gallop 7.6 is exactly dry trot, overloaded
+  gallop 8.2 still beats dry sprint, both together
+  5.7 loses to it — while action speedMul and
+  Slipstream do not apply mounted. Mounted turn is
+  5.5 rad/s vs 12 afoot, but at gallop that is still
+  a ~2m turn radius, and acceleration (k = 10/s) is
+  shared, so the horse reaches ~95% of gallop in
+  ~0.3s: no weight in the launch, only in the turn.
+- Online realms have no steed at all, so co-op
+  travel is capped at sprint 6.4 while solo gallops
+  at 10.8. That is a stated refusal message, not a
+  bug, but it means any future shared-realm steed
+  changes party pacing, not just solo convenience.
+
+Proposals (owner's call; no shipped retune without
+approval):
+- State the gait rule: either trot gets a keyboard
+  route (e.g. gallop only while Shift is held when
+  mounted) or trot is documented as analogue-only.
+  Same question, smaller, for walk afoot.
+- Apply Wayfarer to gallop or state why not: a
+  travel mark that switches off in the saddle reads
+  as a bug even if the numbers are fine.
+- State the escape budget deliberately: if ~170-270m
+  of combat gallop is intended, keep GALLOP_STAM 6
+  and say the thrown-on-hit rule is its price; if
+  not, price gallop at sprint's 11/s in combat
+  (still ~93-149m, still the best escape) rather
+  than cutting gallop speed, which is the reward.
+- Drafting rule for future mounts/zones: quote
+  corner-to-corner crossing at sprint and gallop,
+  keep gallop 1.5-1.8x sprint, and treat indoor
+  refusal as a pacing decision per zone, not a
+  default.
+
+Flags: proposal only — no shipped steed, speed,
+stamina, mark, seed, DB or migration change. Next:
+29. gather/craft time vs XP-per-hour rates; 30.
+inventory/pack load limit vs loot rates.

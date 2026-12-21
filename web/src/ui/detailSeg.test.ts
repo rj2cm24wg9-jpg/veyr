@@ -53,11 +53,16 @@ test("hotbar assign slots say why they are disabled", () => {
 // The bag walked hud.load five times per render (stats line, foot
 // gate, over class, readout, over text, bar width) and compared it
 // against LOAD_LIMIT twice; now one load/overloaded pair of consts.
+// The load !== null gate itself was still re-derived three times
+// (overloaded, stats line, foot readout); now one hasLoad const.
 test("bag resolves carry load and overloaded once", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.equal([...src.matchAll(/\bhud\.load\b/g)].length, 1, "hud.load must be read once");
   assert.ok(src.includes("const load = hud.load;"), "load const missing");
-  assert.ok(src.includes("const overloaded = load !== null && load > LOAD_LIMIT;"), "overloaded const missing");
+  assert.equal([...src.matchAll(/\bload !== null\b/g)].length, 1, "load null gate re-derived outside hasLoad");
+  assert.ok(src.includes("const hasLoad = load !== null;"), "hasLoad const missing");
+  assert.ok(src.includes("const overloaded = hasLoad && load > LOAD_LIMIT;"), "overloaded const missing");
+  assert.equal([...src.matchAll(/\{hasLoad &&/g)].length, 2, "load readouts do not gate on hasLoad");
 });
 
 // The bag walked hud.items four times per render (visible list, main

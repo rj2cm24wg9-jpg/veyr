@@ -1049,7 +1049,8 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
   const selSet = selected?.set;
   const setBonus = selSet ? SET_BONUS[selSet] : undefined;
   const load = hud.load;
-  const overloaded = load !== null && load > LOAD_LIMIT;
+  const hasLoad = load !== null;
+  const overloaded = hasLoad && load > LOAD_LIMIT;
   const hungerState = hud.hungerState;
   const { hunger, crowns, level, xp, xpLo, xpHi, hp, maxHp, stam, maxStam, defence } = hud;
   const waystoneNote = hud.waystoneNote;
@@ -1074,7 +1075,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
       <span>Stamina {Math.ceil(stam)}/{maxStam}</span>
       <span>Food {hunger}/{HUNGER_MAX}</span>
       <span>Damage {main?.dmg ?? ITEMS.wpn_fists.damage} · Defence {defence}</span>
-      {load !== null && <span>Carry weight {load}/{LOAD_LIMIT}</span>}
+      {hasLoad && <span>Carry weight {load}/{LOAD_LIMIT}</span>}
       <span>{countLabel(crowns, "Crown")}</span>
       {sets.map(([k, { name, text }]) => (
         <span key={k} className="vm-setbonus">{name}: {text}</span>
@@ -1222,7 +1223,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
               </div>
             </div>
             <div className="vm-bag-foot">
-              {load !== null && (
+              {hasLoad && (
                 <span className={`vm-weight${overloaded ? " over" : ""}`}>
                   <b>Carry weight</b> {load}/{LOAD_LIMIT}{overloaded ? " · Overloaded" : ""}
                   <i style={{ width: `${Math.min(100, (load / LOAD_LIMIT) * 100)}%` }} />

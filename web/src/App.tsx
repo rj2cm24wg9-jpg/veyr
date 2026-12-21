@@ -986,6 +986,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
   const usable = !!selected && (selected.kind === "weapon" || selected.kind === "consumable");
   const useVerb = selected ? (selected.food > 0 ? (selected.raw ? "Eat raw" : "Eat") : "Use") : "Use";
   const rarityColor = selected ? RARITY_COLOR[selected.rarity as Rarity] : undefined;
+  const selName = selected?.name;
   const assignedSlot = selected ? hud.hotbar.slots.findIndex((s) => s.id === selected.id) : -1;
   const main = wornBySlot.get("main");
   const sets = Object.entries(SET_BONUS).filter(([k, b]) => (setCounts.get(k) ?? 0) >= b.pieces);
@@ -1087,7 +1088,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                         <ItemIcon id={selected.id} size={84} />
                       </div>
                       <div>
-                        <h3 style={{ color: rarityColor }}>{selected.name}</h3>
+                        <h3 style={{ color: rarityColor }}>{selName}</h3>
                         <p className="vm-rarity">{selected.rarity} · tier {selected.tier}</p>
                       </div>
                     </div>
@@ -1105,12 +1106,12 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                     {selected.food > 0 && <p className="vm-sub">Food: fills hunger by {selected.food}{selected.raw ? " (raw: cook it for far more)" : ""}</p>}
                     <div className="vm-detail-actions">
                       {(selected.kind === "consumable" || selected.raw) && (
-                        <button className="vm-mbtn primary small" aria-label={`${useVerb} ${selected.name}`} onClick={() => api.use(selected.uid)}>
+                        <button className="vm-mbtn primary small" aria-label={`${useVerb} ${selName}`} onClick={() => api.use(selected.uid)}>
                           {useVerb}
                         </button>
                       )}
                       {selected.slot !== "none" && !selected.equipped && (
-                        <button className="vm-mbtn primary small" aria-label={`Equip ${selected.name}`} onClick={() => api.equip(selected.uid)}>
+                        <button className="vm-mbtn primary small" aria-label={`Equip ${selName}`} onClick={() => api.equip(selected.uid)}>
                           Equip
                         </button>
                       )}
@@ -1126,7 +1127,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                           <button key={i} type="button"
                             className={`vm-hot-pick-slot${slotId ? " is-filled" : ""}${here ? " is-here" : ""}${slotKind === "consumable" ? " is-consumable" : ""}`}
                             disabled={!usable}
-                            aria-label={(here ? `Remove ${selected.name} from hotbar slot ${k}` : `Put ${selected.name} in hotbar slot ${k}${slotId ? ` (now ${slotName})` : ""}`) + `${usable ? "" : ", only weapons, tools and consumables go on the hotbar"}`}
+                            aria-label={(here ? `Remove ${selName} from hotbar slot ${k}` : `Put ${selName} in hotbar slot ${k}${slotId ? ` (now ${slotName})` : ""}`) + `${usable ? "" : ", only weapons, tools and consumables go on the hotbar"}`}
                             title={here ? "Tap again to remove" : slotId ? slotName : `Slot ${k}`}
                             onClick={() => (here ? api.hotbarClear(i) : api.hotbarAssign(i, selected.id))}>
                             <span className="vm-hot-pick-key">{k}</span>
@@ -1149,7 +1150,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                               <b>{runeName}</b> <span>{text}</span>
                               <em>{cost}</em>
                             </div>
-                            <button className="vm-mbtn small primary" disabled={!ok} aria-label={`Set ${runeName} on ${selected.name}: ${cost}${ok ? "" : ", not enough materials"}`} onClick={() => api.enchant(selected.uid, id)}>
+                            <button className="vm-mbtn small primary" disabled={!ok} aria-label={`Set ${runeName} on ${selName}: ${cost}${ok ? "" : ", not enough materials"}`} onClick={() => api.enchant(selected.uid, id)}>
                               Set
                             </button>
                           </div>

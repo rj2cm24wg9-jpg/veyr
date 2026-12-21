@@ -7,9 +7,9 @@ import { readFileSync } from "node:fs";
 // or rune they act on. App.tsx is JSX, so pin the labels in source.
 test("detail actions name the item or rune they act on", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
-  assert.ok(src.includes("aria-label={`${useVerb} ${selected.name}`}"), "eat/use label does not name the item");
-  assert.ok(src.includes("aria-label={`Equip ${selected.name}`}"), "equip label does not name the item");
-  assert.ok(src.includes("aria-label={`Set ${runeName} on ${selected.name}:"), "enchant label does not name rune and item");
+  assert.ok(src.includes("aria-label={`${useVerb} ${selName}`}"), "eat/use label does not name the item");
+  assert.ok(src.includes("aria-label={`Equip ${selName}`}"), "equip label does not name the item");
+  assert.ok(src.includes("aria-label={`Set ${runeName} on ${selName}:"), "enchant label does not name rune and item");
 });
 
 test("detail Type labels every item kind, coin included", () => {
@@ -24,7 +24,7 @@ test("detail Type labels every item kind, coin included", () => {
 
 test("enchant Set button announces its cost", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
-  assert.ok(src.includes("on ${selected.name}: ${cost}"), "enchant label hides cost");
+  assert.ok(src.includes("on ${selName}: ${cost}"), "enchant label hides cost");
 });
 
 test("kind and gear-slot labels are type-complete against the item unions", () => {
@@ -159,7 +159,7 @@ test("detail eat/use verb is resolved once", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.ok(src.includes('const useVerb = selected ? (selected.food > 0 ? (selected.raw ? "Eat raw" : "Eat") : "Use") : "Use";'), "use verb not resolved once");
   assert.equal(src.split('"Eat raw"').length - 1, 1, "eat verb still computed outside its const");
-  assert.ok(src.includes("aria-label={`${useVerb} ${selected.name}`}"), "eat/use label does not read the verb const");
+  assert.ok(src.includes("aria-label={`${useVerb} ${selName}`}"), "eat/use label does not read the verb const");
 });
 
 // Detail art border and name colour each looked up
@@ -170,4 +170,14 @@ test("detail rarity colour is resolved once", () => {
   assert.equal(src.split("RARITY_COLOR[selected.rarity").length - 1, 1, "rarity colour still looked up outside its const");
   assert.ok(src.includes('borderColor: selected.rarity !== "common" ? rarityColor : undefined'), "detail art does not read the colour const");
   assert.ok(src.includes("style={{ color: rarityColor }}"), "detail name does not read the colour const");
+});
+
+// Detail pane walked selected.name six times (heading, eat/use,
+// equip, hotbar remove/put labels, enchant label); resolved once.
+test("detail item name is resolved once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const bag = src.slice(src.indexOf("function Bag"), src.indexOf("function Shop"));
+  assert.ok(bag.includes("const selName = selected?.name;"), "item name not resolved once");
+  assert.equal(bag.split("selected.name").length - 1, 0, "selected.name still walked outside its const");
+  assert.ok(bag.includes("aria-label={`${useVerb} ${selName}`}"), "eat/use label does not read the name const");
 });

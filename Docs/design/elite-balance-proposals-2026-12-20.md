@@ -1181,3 +1181,92 @@ or migration change. Ignores crits, fire-weak element bonus,
 Wildfire splash, Kindled Blade, enchanting and party scaling;
 all raise real numbers, none change the ordering. Boss/elite
 poise per arrow (2 light / 5 heavy) not assessed here.
+
+## Slice 21 — Stamina economy: swings, rolls, blocks, sprint
+
+Pool is 100 + 3/level (100 at level 1, 157 at 20, Fleet talent
++30 more). Regen is 32/s after a delay each spend resets
+(0.7s swing, 0.6s roll, 0.8s blocked hit, 0.4s sprint), 10/s
+while blocking. Swing cost is round((stamLight x1.4 or
+stamHeavy x1.3) x family multiplier + 2):
+
+| Weapon (typical) | Light | Heavy | Lights/full pool lvl 1 |
+|------------------|------:|------:|-----------------------:|
+| Steel dagger (6/12) | 10 | 18 | 10 |
+| Sword, any tier (10/20) | 16 | 28 | 6 |
+| Axe (12/24) | 19 | 33 | 5 |
+| Mace (12/24, x1.06/1.05) | 20 | 35 | 5 |
+| Steel greatsword (15/30) | 23 | 41 | 4 |
+| Grave King's Blade (11/22) | 17 | 31 | 5 |
+
+A roll costs a flat 20 (dagger quickstep 12) with a gate of 12:
+below 12 no roll at all, at 12-19 the roll clamps the pool to 0.
+Blocking costs per hit 0.9 x damage with a shield, 1.1 x for a
+greatsword half-guard, 1.3 x bare — so the biggest shipped mob
+hit (48, slice 19) costs 43 stamina shielded, 62 bare: 43%/62%
+of a level-1 pool, 27%/40% at level 20. Guard break at 0 takes
+that hit uncut plus a 0.9s stagger (riposte flag). Sprinting in
+combat drains 11/s (gallop 6/s), free out of combat; a full
+pool is ~9s of combat sprint at level 1, ~14s at 20.
+
+Findings:
+- Stamina never paces a single chain, only chain-plus-escape:
+  regen cannot start during a chain (0.7s delay vs 0.36-0.58s
+  swings), so a sword's two chains cost 96 of 100 and leave
+  nothing to roll with; the intended rhythm is two chains,
+  ~1.1s pause for one more swing (0.7 delay + 0.4 refill),
+  ~3.7s for a full pool. That is a healthy souls-like beat,
+  but it means boss TTKs in slice 18 (15-35s perfect-uptime)
+  are really ~40-55% uptime once rolls and pauses are priced:
+  quote boss fights at 30-60s of player time, not 15-35s.
+- Weapon tier does not buy stamina: stamLight/Heavy are flat
+  per family across tiers (sword 10/20 copper to grave), so
+  the pool growing 100 -> 157 is the only easing, worth about
+  two extra sword lights by level 20. Uniques quietly break
+  the family rule in the player's favour (Grave King's Blade
+  17/31 vs steel greatsword 23/41; Smacko 6/13) — good reward
+  design, but it should be a stated unique-weapon lever, not
+  an accident future drafts copy at random.
+- The roll is priced as 1.25 sword lights but gated below its
+  cost, so the last roll is discounted (12 stamina buys a 20
+  roll and an empty pool). Combined with Slipstream refunding
+  the full roll cost on a clean dodge, skilled play makes
+  rolling nearly free while blocking the same 30-damage hit
+  costs 27 shielded: defence pricing currently says always
+  roll, never block, unless the attack cannot be rolled.
+  Bulwark (x0.55 at rank 3) and the Black Knight set (x0.5)
+  stack to x0.275, making shield block 0.25 x damage — the
+  only build where blocking competes, and it is a 5-piece set
+  plus 3 talent points against a free discipline.
+- Cost-reduction stacking has no floor and the gates do not
+  scale: Light Feet x0.55 and Ghoststep mark x0.65 make a roll
+  cost 7.2, but the fixed 12 gate still refuses it at 8-11
+  stamina; likewise swings gate at half cost, so a discounted
+  swing is refused sooner than its price implies. Minor, but
+  the gate should be min(gate, actual cost) wherever a
+  discount applies.
+- Sprint is the cheapest stamina sink per second (11/s vs
+  ~38/s gross chain drain) and the only one suppressed regen
+  applies to, so kiting to refill does not work while
+  sprinting — correct, and worth stating as the rule that
+  keeps the 32/s regen honest.
+
+Proposals (owner's call; no shipped retune without approval):
+- State the stamina bands for future drafts: light chain
+  45-55% of an era pool, heavy 25-40%, roll ~20% (quickstep
+  ~12%), shield block 0.8-1.0 x damage, regen refilling a
+  full pool in 3-5s after a 0.6-0.8s delay; quote boss TTK
+  with stamina uptime (~50%) alongside slice 18's raw TTK.
+- Decide roll-vs-block pricing deliberately: either block
+  cost down (shield 0.9 -> 0.6 x damage puts a 30 hit at 18,
+  just under a roll) or Slipstream refunds half, so blocking
+  is a real choice before endgame set bonuses.
+- Scale the roll/swing gates by the discounted cost, and
+  record unique-weapon stamina discounts as an intentional
+  reward lever with a cap (~25% under family cost).
+
+Flags: proposal only — no shipped stamina, talent, mark, seed,
+DB or migration change. Ignores hunger regen scaling, Fleet/
+Hound/Balanced/Heavy modifiers beyond the stacking note, and
+parry (free). Party play does not share stamina; each fighter
+paces their own pool.

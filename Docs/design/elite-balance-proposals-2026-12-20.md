@@ -3326,3 +3326,106 @@ Flags: proposal only — no wake-order, seed, DB or
 migration change made. Next: 43. quest objective
 distance/backtracking; 44. NPC/shop opening hours vs
 day cycle.
+
+## Slice 43 — quest objective distance / backtracking (21 Dec, lane B)
+
+Proposal only; nothing shipped retuned.
+
+Headline: travel is the quest system's real cost and it
+is mostly well shaped. 31 quests, 84 steps (reach 24,
+talk 20, kill 17, give 12, flag 4, boss 4). The main
+road chains forward zone to zone with almost no return
+leg; side quests are out-and-back to the giver, with
+one-way objective legs of 71-136m in the early/mid game
+(11-21s sprint, 7-13s gallop, slice 28 speeds) — a
+round trip is 25-45s of walking around a 2-5 kill or
+single-reach objective. That ratio is healthy. The
+exceptions are all late: chapter-2 Caldus quests run
+101-211m one-way with no shortcut home, and two
+story returns re-walk whole zones.
+
+Findings:
+
+- Main road: forward-only by design and it works.
+  q_bell/q_cookie/q_gate/q_keep/q_wasteland never send
+  the player back to the giver; the reward lands where
+  the work ended and the next giver is ahead. Only
+  q_collar breaks the pattern (Boe in the kennel, then
+  give the collar to Elspeth in Harrenvale: kennel ->
+  hunt -> kingdom, the longest single return in the
+  game) and q_causeway loops on Phem in Drear
+  (talk/give/kill/talk, all local — fine).
+- Side quests: out-and-back, legs priced above.
+  Longest early/mid: patrol beacon 136m, Holt's quarry
+  135m, lamps camp 126m, first-hearth chain 71+91+122
+  = 284m triangle (the only true multi-leg tour, and
+  it teaches the forest shrine — keep). No shrine sits
+  near any kingdom objective (Harrenvale shrine is the
+  giver end), so both legs are walked; gallop halves
+  it once a steed is owned, which quietly makes the
+  steed the quest-speed upgrade.
+- Chapter 2 is where backtracking doubles. Caldus is
+  giver, shrine and camp at waste (-26,-96) and the
+  waste has no second shrine (slice 41), so shrine
+  travel cannot shorten a return to him — there is
+  nowhere to travel from. Rib causeway is a 419m loop
+  (121 out, 89 north, 208 back) for 420 XP; bone-gate
+  watch is 211m out plus citadel entry, then 211m+
+  back, for 650 XP. Against slice 14 (chapter-2 side
+  quests already decay to 20-29% of a level step),
+  these pay the least XP per metre in the game:
+  ~1.0-1.5 XP/m vs ~2.6 XP/m patrol, ~1.3 lamps.
+  The walk is the content (scouting quests), but the
+  return leg is pure repeat of the ash road.
+- q_ashen_truth is the other full re-walk: mire chapel
+  to Voss in Harrenvale, no objective en route, 300 XP
+  /180 crowns. The mercy branch stays at the chapel
+  (500 XP/60 crowns) — so the truth branch pays more
+  crowns for ~3x the travel and less XP. That may be
+  deliberate (law costs shoe leather), but it is
+  currently unstated; players choosing blind get the
+  worse rate.
+- Give-only quests (mara, penn, coal, stew, hides)
+  are pre-stockable: zero forced travel if carrying,
+  which rewards hoarding exactly as slice 30's pack
+  limit tries to tax. q_last_rites splits two gives to
+  the same NPC into sequential steps (tallow, then
+  dust): carrying both costs two talks in one spot,
+  carrying one costs a second trip into the waste.
+  Same shape in q_causeway's rotcap give.
+- Kill steps carry no coordinates; the objective text
+  names a place ("north-west fields", "witch pools")
+  and spawn density decides the real leg. Combined
+  with slice 31 (150s respawn, >45m hidden gate), a
+  kill-5/6 step at a thin spawn can cost more waiting
+  than walking — unpriced in quest data.
+
+Proposals (owner's call; no shipped change without
+approval):
+
+- Drafting band: side-quest one-way leg <=150m
+  (<=23s sprint) or the return leg must differ (new
+  route, escort, ambush, second objective). Current
+  breaches: rib causeway and bone-gate returns,
+  q_collar return, q_ashen_truth.
+- Cheapest chapter-2 fix is slice 41's mid-waste
+  shrine: it halves every Caldus return and the
+  citadel retry leg at once. Alternatively let Caldus
+  quests complete by letter/campfire report once the
+  reach/kill steps pass (talk step auto-passes at any
+  shrine) — data-only, but shipped behaviour.
+- State the ashen branch rates in the offer text
+  (truth = crowns + travel, mercy = XP + local), or
+  lift truth to ~450 XP so the branches price alike.
+- Merge same-NPC sequential gives into one step with
+  two items (needs a step-kind extension) or accept
+  both orders; do not leave the second-trip trap.
+- Quote XP/metre alongside XP in future quest drafts;
+  floor ~2 XP/m for out-and-back side quests at era
+  level, scouting quests excepted if stated.
+
+Flags: proposal only — no quest, shrine, seed, DB or
+migration change made (quests are seeded from
+quests.ts; any step change is a reseed). Next: 44.
+NPC/shop opening hours vs day cycle; 45. weather/
+season effect on travel/combat.

@@ -46,3 +46,13 @@ test("minimap resolves tick radius once", () => {
   assert.equal(minimap.split("c - 8").length - 1, 1, "c - 8 still recomputed outside its const");
   assert.ok(minimap.includes('g.fillText("N", c - Math.sin(na) * tick, c - Math.cos(na) * tick);'), "north tick does not read the tick const");
 });
+
+// Minimap built its prompt class inline in JSX, walking hud.prompt
+// in the button; resolve the button class once.
+test("minimap resolves prompt class once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const minimap = src.slice(src.indexOf("function Minimap"), src.indexOf("const HUNGER_LABEL"));
+  assert.ok(minimap.includes('const buttonClass = ["vm-minimap-button", hud.prompt && "is-prompt"].filter(Boolean).join(" ");'), "button class not resolved once");
+  assert.ok(minimap.includes('className={buttonClass}'), "minimap button does not read buttonClass");
+  assert.equal(minimap.split('vm-minimap-button${hud.prompt').length - 1, 0, "hud.prompt still branched in button class");
+});

@@ -11,3 +11,17 @@ test("radar colours are keyed by the blip-kind union", () => {
   assert.ok(src.includes("type BlipKind ="), "no BlipKind union for radar blips");
   assert.ok(src.includes("RADAR_COLOR: Record<BlipKind, string>"), "radar colour map not keyed by BlipKind");
 });
+
+// Minimap recomputed size * dpr twice (resize check + assignment),
+// c - 7 twice (blip scale, range rings) and c - 1.5 twice (outer
+// ring drawn before and after the blips) every frame.
+test("minimap resolves its geometry once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const minimap = src.slice(src.indexOf("function Minimap"), src.indexOf("const HUNGER_LABEL"));
+  assert.ok(minimap.includes("const scaled = size * dpr;"), "scaled size not resolved once");
+  assert.ok(minimap.includes("const inner = c - 7;"), "inner radius not resolved once");
+  assert.ok(minimap.includes("const ring = c - 1.5;"), "ring radius not resolved once");
+  for (const expr of ["size * dpr", "c - 7", "c - 1.5"]) {
+    assert.equal(minimap.split(expr).length - 1, 1, `${expr} still recomputed outside its const`);
+  }
+});

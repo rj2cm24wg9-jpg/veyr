@@ -605,22 +605,25 @@ function Minimap({ hud, onOpen }: { hud: Hud; onOpen: () => void }) {
     if (!cv || !radar) return;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const size = cv.clientWidth || 120;
-    if (cv.width !== size * dpr) cv.width = cv.height = size * dpr;
+    const scaled = size * dpr;
+    if (cv.width !== scaled) cv.width = cv.height = scaled;
     const g = cv.getContext("2d");
     if (!g) return;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, size, size);
     const c = size / 2;
-    const k = (c - 7) / radar.r;
+    const inner = c - 7;
+    const ring = c - 1.5;
+    const k = inner / radar.r;
     g.beginPath();
-    g.arc(c, c, c - 1.5, 0, Math.PI * 2);
+    g.arc(c, c, ring, 0, Math.PI * 2);
     g.fillStyle = "rgba(18,15,12,0.62)";
     g.fill();
     g.strokeStyle = "rgba(231,220,200,0.08)";
     g.lineWidth = 1;
     for (const f of [0.33, 0.66]) {
       g.beginPath();
-      g.arc(c, c, (c - 7) * f, 0, Math.PI * 2);
+      g.arc(c, c, inner * f, 0, Math.PI * 2);
       g.stroke();
     }
     // north tick
@@ -668,7 +671,7 @@ function Minimap({ hud, onOpen }: { hud: Hud; onOpen: () => void }) {
     g.strokeStyle = "rgba(215,164,65,0.55)";
     g.lineWidth = 1.5;
     g.beginPath();
-    g.arc(c, c, c - 1.5, 0, Math.PI * 2);
+    g.arc(c, c, ring, 0, Math.PI * 2);
     g.stroke();
   }, [radar, hud.camYaw]);
   if (!radar) return null;

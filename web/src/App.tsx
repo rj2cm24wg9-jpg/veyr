@@ -1052,6 +1052,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
   const selPassive = selected?.passive;
   const selEnchants = selected?.enchants ?? [];
   const selId = selected?.id ?? "";
+  const selUid = selected?.uid ?? "";
   const hotbarSlots = hud.hotbar.slots;
   const assignedSlot = selId ? hotbarSlots.findIndex((s) => s.id === selId) : -1;
   const assigned = assignedSlot >= 0;
@@ -1175,12 +1176,12 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                     {edible && <p className="vm-sub">Food: fills hunger by {selFood}{selRaw ? " (raw: cook it for far more)" : ""}</p>}
                     <div className="vm-detail-actions">
                       {(selConsumable || selRaw) && (
-                        <button className="vm-mbtn primary small" aria-label={`${useVerb} ${selName}`} onClick={() => api.use(selected.uid)}>
+                        <button className="vm-mbtn primary small" aria-label={`${useVerb} ${selName}`} onClick={() => api.use(selUid)}>
                           {useVerb}
                         </button>
                       )}
                       {selected.slot !== "none" && !selEquipped && (
-                        <button className="vm-mbtn primary small" aria-label={`Equip ${selName}`} onClick={() => api.equip(selected.uid)}>
+                        <button className="vm-mbtn primary small" aria-label={`Equip ${selName}`} onClick={() => api.equip(selUid)}>
                           Equip
                         </button>
                       )}
@@ -1220,7 +1221,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                               <b>{runeName}</b> <span>{text}</span>
                               <em>{cost}</em>
                             </div>
-                            <button className="vm-mbtn small primary" disabled={!ok} aria-label={`Set ${runeName} on ${selName}: ${cost}${ok ? "" : ", not enough materials"}`} onClick={() => api.enchant(selected.uid, id)}>
+                            <button className="vm-mbtn small primary" disabled={!ok} aria-label={`Set ${runeName} on ${selName}: ${cost}${ok ? "" : ", not enough materials"}`} onClick={() => api.enchant(selUid, id)}>
                               Set
                             </button>
                           </div>

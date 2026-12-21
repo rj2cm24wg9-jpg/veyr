@@ -353,3 +353,15 @@ test("hotbar assign rows resolve filled gate once", () => {
   assert.ok(bag.includes('${filled ? " is-filled" : ""}'), "filled class does not read the gate");
   assert.ok(bag.includes("{filled ? <ItemIcon id={slotId}"), "slot icon does not gate on filled");
 });
+
+// Detail actions walked selected.uid three times (use, equip,
+// enchant handlers); resolve the uid once beside the other fields.
+test("detail resolves selected uid once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const bag = src.slice(src.indexOf("function Bag"), src.indexOf("function Shop"));
+  assert.ok(bag.includes('const selUid = selected?.uid ?? "";'), "selected uid not resolved once");
+  assert.equal(bag.split("selected.uid").length - 1, 0, "selected.uid still walked in detail actions");
+  assert.ok(bag.includes("api.use(selUid)"), "use action does not read the uid const");
+  assert.ok(bag.includes("api.equip(selUid)"), "equip action does not read the uid const");
+  assert.ok(bag.includes("api.enchant(selUid, id)"), "enchant action does not read the uid const");
+});

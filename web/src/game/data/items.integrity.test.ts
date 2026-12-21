@@ -7505,3 +7505,90 @@ describe("passive-by-tier matrix", () => {
     );
   });
 });
+
+// ---------------------------------------------------------------------------
+// 149. Soulbound-by-tier matrix
+// ---------------------------------------------------------------------------
+
+describe("soulbound-by-tier matrix", () => {
+  it("nothing below tier 4 is soulbound; tier 6 holds the bk set", () => {
+    // §142 counted the 20 soulbound items by kind and rarity;
+    // by tier none sits below tier 4. Tier 4 holds five weapons
+    // and two keys, tier 5 one weapon and the hound bell, tier 6
+    // two weapons plus all five legendary bk armour pieces, and
+    // tier 7 three weapons and the last key. Armour is
+    // soulbound only at tier 6, keys only at tiers 4 and 7.
+    const matrix: Record<string, Record<string, number>> = {};
+    for (const d of Object.values(PLAY_ITEMS)) {
+      if (!d.soulbound) continue;
+      const row = (matrix[d.tier] ??= {});
+      row[d.kind] = (row[d.kind] ?? 0) + 1;
+    }
+    assert.deepEqual(matrix, {
+      4: { weapon: 5, key: 2 },
+      5: { weapon: 1, trinket: 1 },
+      6: { weapon: 2, armour: 5 },
+      7: { weapon: 3, key: 1 },
+    });
+    assert.equal(
+      Object.values(PLAY_ITEMS).filter((d) => d.soulbound).length,
+      20,
+    );
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 150. Modifier effect and cost census
+// ---------------------------------------------------------------------------
+
+describe("modifier effect and cost census", () => {
+  it("five modifiers: three weapon, two armour, one suffix, all mat-priced", () => {
+    // Earlier sections pin modifier text against its numbers
+    // and cost obtainability; this pins the roster shape. Five
+    // modifiers: keen/heavy/balanced on weapons, sturdy/fleet
+    // on armour, fleet the sole suffix ("of the Fleet"). Heavy
+    // is the only two-stat modifier (damage up, stamina up);
+    // every cost is 2-5 units across exactly two mat inputs,
+    // seven distinct mats in all, iron the most spent (5).
+    // Priced at item value, keen is dearest (56 crowns of mats,
+    // the ember shard) and fleet cheapest (21).
+    const mods = Object.values(MODIFIERS);
+    assert.equal(mods.length, 5);
+    assert.deepEqual(
+      mods.map((m) => [
+        m.id,
+        m.on,
+        m.suffix ?? false,
+        (["dmg", "stam", "def", "regen"] as const)
+          .filter((k) => m[k] !== undefined)
+          .join("+"),
+        m.cost.reduce((a, [, n]) => a + n, 0),
+        m.cost.reduce((a, [id, n]) => a + PLAY_ITEMS[id].value * n, 0),
+      ]),
+      [
+        ["keen", "weapon", false, "dmg", 2, 56],
+        ["heavy", "weapon", false, "dmg+stam", 5, 37],
+        ["balanced", "weapon", false, "stam", 3, 34],
+        ["sturdy", "armour", false, "def", 3, 22],
+        ["fleet", "armour", true, "regen", 5, 21],
+      ],
+    );
+    const spent: Record<string, number> = {};
+    for (const m of mods) {
+      assert.equal(m.cost.length, 2, m.id);
+      for (const [id, n] of m.cost) {
+        assert.equal(PLAY_ITEMS[id].kind, "mat", `${m.id} costs ${id}`);
+        spent[id] = (spent[id] ?? 0) + n;
+      }
+    }
+    assert.deepEqual(spent, {
+      mat_ember_shard: 1,
+      mat_steel: 2,
+      mat_iron: 5,
+      mat_coal: 2,
+      mat_leather: 3,
+      herb_widowsveil: 2,
+      mat_fibre: 3,
+    });
+  });
+});

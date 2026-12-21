@@ -44,7 +44,8 @@ test("the reference layout query is the same in the stylesheet and the component
 
 test("the quest tracker is one component, shown under the vitals in the reference layout and in the top lane otherwise", () => {
   const app = read("../App.tsx");
-  assert.match(app, /\{ref && !hud\.boss && tracker\}/);
+  assert.match(app, /const boss = hud\.boss;/);
+  assert.match(app, /\{ref && !boss && tracker\}/);
   assert.match(app, /\{!ref && tracker\}/);
   assert.equal(app.match(/<QuestTracker /g)?.length, 1);
 });

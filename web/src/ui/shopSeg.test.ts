@@ -14,12 +14,12 @@ test("shop buy/sell buttons name item, price and count", () => {
 
 test("buy button says when crowns are short", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
-  assert.ok(src.includes("it.price > hud.crowns ? \", not enough crowns\""), "buy label hides shortfall");
+  assert.ok(src.includes("it.price > crowns ? \", not enough crowns\""), "buy label hides shortfall");
 });
 
 test("empty buy stock says so instead of a blank panel", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
-  assert.ok(src.includes("sh.stock.length === 0"), "buy tab has no empty-stock branch");
+  assert.ok(src.includes("stock.length === 0"), "buy tab has no empty-stock branch");
   assert.ok(src.includes("Nothing for sale here."), "buy tab empty message missing");
 });
 
@@ -28,4 +28,13 @@ test("shop rows compute the price label once, not per span and button", () => {
   assert.equal(src.split('countLabel(it.price, "crown")').length - 1, 2, "price label computed more than once per row");
   assert.ok(src.includes("aria-label={`Buy ${it.name} for ${price}"), "buy label does not read the shared price");
   assert.ok(src.includes("aria-label={`Sell one ${it.name} for ${price}`}"), "sell label does not read the shared price");
+});
+
+// Shop walked sh.name/buys/stock/sell and hud.crowns on every render
+// (crowns again per buy row); one destructure resolves them.
+test("shop resolves shop fields and crowns once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.equal(src.split("sh.").length - 1, 0, "shop still walks sh fields");
+  assert.ok(src.includes("const { name, buys, stock, sell } = hud.shop!;"), "shop does not destructure hud.shop once");
+  assert.ok(src.includes("const { crowns } = hud;"), "shop does not resolve crowns once");
 });

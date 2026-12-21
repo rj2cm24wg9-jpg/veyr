@@ -11,8 +11,8 @@ test("crown balances announce as crowns, not a bare number", () => {
   // shop each render it instead of copy-pasting aria-label + title
   // countLabel pairs.
   assert.equal(src.split("countLabel(n, \"crown\")").length - 1, 1, "crown label computed more than once");
-  assert.equal(src.split("<Crowns n={hud.crowns}").length - 1, 2, "HUD and shop crown readouts must use Crowns");
-  assert.equal(src.split("<Crowns n={crowns}").length - 1, 1, "bag crown readout must use Crowns");
+  assert.equal(src.split("<Crowns n={hud.crowns}").length - 1, 1, "HUD crown readout must use Crowns");
+  assert.equal(src.split("<Crowns n={crowns}").length - 1, 2, "bag and shop crown readouts must use Crowns");
   assert.ok(!src.includes("countLabel(hud.crowns, \"crown\")"), "crown readout still inlined");
 });
 

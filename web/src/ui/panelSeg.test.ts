@@ -27,7 +27,7 @@ test("backpack and shop panels are named dialogs", () => {
     "backpack panel is not a named dialog",
   );
   assert.ok(
-    src.includes('<div className="vm-panel bag" role="dialog" aria-modal="true" aria-label={sh.name}>'),
+    src.includes('<div className="vm-panel bag" role="dialog" aria-modal="true" aria-label={name}>'),
     "shop panel is not a named dialog",
   );
 });

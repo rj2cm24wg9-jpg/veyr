@@ -36,7 +36,7 @@ test("shop tabs announce the open tab", () => {
   }
   // Sell only renders when the shop buys; the group label must not
   // promise a Sell tab that is not there.
-  assert.ok(app.includes('aria-label={sh.buys ? "Buy or sell" : "Buy"}'), "shop tab group label promises Sell when absent");
+  assert.ok(app.includes('aria-label={buys ? "Buy or sell" : "Buy"}'), "shop tab group label promises Sell when absent");
 });
 
 test("mark rank numerals come from RANK_NAMES, not a copied list", () => {

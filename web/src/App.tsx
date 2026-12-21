@@ -1208,34 +1208,35 @@ const SLOT_LABEL: Record<Exclude<Slot, "none">, string> = { main: "Main", off: "
 const SLOTS = Object.entries(SLOT_LABEL) as [Exclude<Slot, "none">, string][];
 
 function Shop({ api, hud }: { api: GameApi; hud: Hud }) {
-  const sh = hud.shop!;
+  const { name, buys, stock, sell } = hud.shop!;
+  const { crowns } = hud;
   const [tab, setTab] = useState<"buy" | "sell">("buy");
   const closeRef = usePanelFocus<HTMLButtonElement>();
   return (
     <div className="vm-panel-screen">
-      <div className="vm-panel bag" role="dialog" aria-modal="true" aria-label={sh.name}>
+      <div className="vm-panel bag" role="dialog" aria-modal="true" aria-label={name}>
         <div className="vm-panel-head">
-          <div className="vm-tabs" role="group" aria-label={sh.buys ? "Buy or sell" : "Buy"}>
+          <div className="vm-tabs" role="group" aria-label={buys ? "Buy or sell" : "Buy"}>
             <button className={tab === "buy" ? "on" : ""} aria-pressed={tab === "buy"} onClick={() => setTab("buy")}>
               Buy
             </button>
-            {sh.buys && (
+            {buys && (
               <button className={tab === "sell" ? "on" : ""} aria-pressed={tab === "sell"} onClick={() => setTab("sell")}>
                 Sell
               </button>
             )}
           </div>
-          <h2 className="vm-shopname">{sh.name}</h2>
-          <Crowns n={hud.crowns} big />
+          <h2 className="vm-shopname">{name}</h2>
+          <Crowns n={crowns} big />
           <button ref={closeRef} className="vm-icon" onClick={() => api.press("close")} aria-label="Close">
             <Glyph name="close" size={22} />
           </button>
         </div>
         <div className="vm-crafts vm-scroll">
           {tab === "buy"
-            ? sh.stock.length === 0
+            ? stock.length === 0
               ? <p className="vm-sub">Nothing for sale here.</p>
-              : sh.stock.map((it) => {
+              : stock.map((it) => {
                 const price = countLabel(it.price, "crown");
                 return (
                 <div key={it.id} className={`vm-craft ${it.ok ? "ok" : ""}`}>
@@ -1244,15 +1245,15 @@ function Shop({ api, hud }: { api: GameApi; hud: Hud }) {
                     <b>{it.name}</b>
                     <span>{price}</span>
                   </div>
-                  <button className="vm-mbtn small primary" disabled={!it.ok} aria-label={`Buy ${it.name} for ${price}${it.price > hud.crowns ? ", not enough crowns" : ""}`} onClick={() => api.buy(it.id, 1)}>
+                  <button className="vm-mbtn small primary" disabled={!it.ok} aria-label={`Buy ${it.name} for ${price}${it.price > crowns ? ", not enough crowns" : ""}`} onClick={() => api.buy(it.id, 1)}>
                     Buy
                   </button>
                 </div>
                 );
               })
-            : sh.sell.length === 0
+            : sell.length === 0
               ? <p className="vm-sub">Nothing they want. Equipped and soulbound things stay with you.</p>
-              : sh.sell.map((it) => {
+              : sell.map((it) => {
                   const price = countLabel(it.price, "crown");
                   return (
                   <div key={it.uid} className="vm-craft ok">

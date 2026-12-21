@@ -982,6 +982,8 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
     catCounts.set(c, (catCounts.get(c) ?? 0) + 1);
     if (!selected && i.uid === sel) selected = i;
   }
+  const itemCount = items.length;
+  const shownCount = shown.length;
   /** Hotbar assignment for the item in the detail panel: only weapons, tools and consumables may go on the bar. */
   const selKind = selected?.kind;
   const usable = selKind === "weapon" || selKind === "consumable";
@@ -1065,7 +1067,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
             <div className="vm-bag vm-pack">
               <div className="vm-bag-cats vm-scroll" role="group" aria-label="Item categories">
                 {BAG_CATS.map(([c, label, icon]) => {
-                  const n = c === "all" ? items.length : catCounts.get(c) ?? 0;
+                  const n = c === "all" ? itemCount : catCounts.get(c) ?? 0;
                   const on = cat === c;
                   return (
                     <button key={c} type="button" className={on ? "on" : ""} aria-pressed={on} aria-label={`${label}, ${countLabel(n, "item")}`} onClick={() => setCat(c)}>
@@ -1077,7 +1079,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                 })}
               </div>
               <div className="vm-grid vm-scroll">
-                {shown.length === 0 && <p className="vm-sub vm-grid-note">{items.length === 0 ? "Empty. Gather flint and wood in the forest." : "Nothing of this kind."}</p>}
+                {shownCount === 0 && <p className="vm-sub vm-grid-note">{itemCount === 0 ? "Empty. Gather flint and wood in the forest." : "Nothing of this kind."}</p>}
                 {shown.map((i) => {
                   const { uid, id, count, equipped, rarity } = i;
                   const on = sel === uid;
@@ -1089,7 +1091,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                   </button>
                   );
                 })}
-                {Array.from({ length: Math.max(0, 30 - shown.length) }, (_, k) => (
+                {Array.from({ length: Math.max(0, 30 - shownCount) }, (_, k) => (
                   <div key={`e${k}`} className="vm-item vm-item-empty" aria-hidden />
                 ))}
               </div>

@@ -102,7 +102,7 @@ test("bag counts categories in one pass", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.equal(src.split("items.filter((i) => inBagCategory(c,").length - 1, 0, "bag still filters items per category");
   assert.ok(src.includes("const catCounts = new Map<BagCat, number>();"), "category counts not gathered in one pass");
-  assert.ok(src.includes("const n = c === \"all\" ? items.length : catCounts.get(c) ?? 0;"), "category tab does not read the shared counts");
+  assert.ok(src.includes("const n = c === \"all\" ? itemCount : catCounts.get(c) ?? 0;"), "category tab does not read the shared counts");
 });
 
 // Bag filtered the whole item list once per set to count equipped
@@ -275,4 +275,15 @@ test("detail set is resolved once", () => {
   assert.ok(bag.includes("const selSet = selected?.set;"), "item set not resolved once");
   assert.equal(bag.split("selected.set").length - 1, 0, "selected.set still walked outside its const");
   assert.ok(bag.includes("const setBonus = selSet ? SET_BONUS[selSet] : undefined;"), "set bonus does not read the set const");
+});
+
+// Bag grid walked items.length twice (all-category count, empty
+// note) and shown.length twice (empty gate, filler cells).
+test("bag grid counts are resolved once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const bag = src.slice(src.indexOf("function Bag"), src.indexOf("function Shop"));
+  assert.ok(bag.includes("const itemCount = items.length;"), "item count not resolved once");
+  assert.ok(bag.includes("const shownCount = shown.length;"), "shown count not resolved once");
+  assert.equal(bag.split("items.length").length - 1, 1, "items.length still walked outside its const");
+  assert.equal(bag.split("shown.length").length - 1, 1, "shown.length still walked outside its const");
 });

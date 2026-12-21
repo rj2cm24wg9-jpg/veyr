@@ -4,14 +4,15 @@ import { mapPoint, paintMap } from "./mapPaint";
 
 type Kind = ChartMark["k"] | "me";
 const labels: Record<Kind, string> = {
-  me: "You", goal: "Objective", way: "Way on", npc: "Person", shop: "Shop", shrine: "Shrine found", ally: "Companion",
+  me: "You", goal: "Objective", way: "Way on", npc: "Person", shop: "Shop", shrine: "Shrine found", ally: "Companion", place: "Place",
 };
-const rank: Record<Kind, number> = { me: 0, goal: 1, way: 2, shrine: 3, shop: 4, npc: 5, ally: 6 };
+const rank: Record<Kind, number> = { me: 0, goal: 1, way: 2, shrine: 3, place: 4, shop: 5, npc: 6, ally: 7 };
 const order = (Object.keys(rank) as Kind[]).sort((a, b) => rank[a] - rank[b]);
 const symbol: Record<Kind, React.ReactNode> = {
   me: <path d="m8 2 5 11-5-2-5 2Z" fill="currentColor" />,
   goal: <><path d="m8 1 6 7-6 7-6-7Z" /><path d="m8 5 2.5 3L8 11 5.5 8Z" fill="currentColor" /></>,
   way: <path d="M3 14V8a5 5 0 0 1 10 0v6M1.5 14h13M5.7 14V8a2.3 2.3 0 0 1 4.6 0v6" />,
+  place: <path d="m2 13 4-9 3 6 2-3 3 6Z" />,
   shrine: <path d="M8 2c1 3.5 3.7 4.4 3.7 7a3.7 3.7 0 0 1-7.4 0C4.3 7 6 6 8 2ZM3 14h10" />,
   npc: <><circle cx="8" cy="5" r="2.4" /><path d="M3.4 14v-1.5a4.6 4.6 0 0 1 9.2 0V14Z" /></>,
   shop: <path d="M3 7.5V14h10V7.5M6 14v-3.7h4V14M2 7.5l1.5-4.3h9L14 7.5ZM6.5 3.2 6 7.5m3.5-4.3.5 4.3" />,

@@ -10,11 +10,11 @@ import { readFileSync } from "node:fs";
 test("talk dialogue announces the full line, not the typewriter fragment", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.ok(
-    src.includes('role="dialog" aria-label={t.name ? `Talking with ${t.name}` : "Conversation"}'),
+    src.includes('role="dialog" aria-label={name ? `Talking with ${name}` : "Conversation"}'),
     "talk box is not a named dialog",
   );
   assert.ok(
-    src.includes('<p role="img" aria-label={t.text}><span aria-hidden="true">{t.text.slice(0, shown)}</span></p>'),
+    src.includes('<p role="img" aria-label={text}><span aria-hidden="true">{text.slice(0, shown)}</span></p>'),
     "dialogue paragraph label has no role, so the full line is ignored",
   );
 });

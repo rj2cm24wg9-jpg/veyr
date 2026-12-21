@@ -32,7 +32,9 @@ test("number keys 1-9 pick slots 1-9 and 0 picks the tenth", () => {
   const game = read("../game/Game.ts");
   assert.match(game, /const n = \(Number\(e\.code\.slice\(5\)\) \+ 9\) % 10;\s*if \(n < HOTBAR_SIZE\) \{ hotbarSelect\(n\); return; \}/);
   const bar = read("./Hotbar.tsx");
-  assert.match(bar, /const key = \(i: number\) => \(i \+ 1\) % 10;/);
+  assert.match(bar, /import \{ hotbarKey \} from "\.\/hotbarKey";/);
+  assert.match(bar, /const k = hotbarKey\(i\);/);
+  assert.match(read("./hotbarKey.ts"), /export const hotbarKey = \(i: number\) => \(i \+ 1\) % 10;/);
 });
 
 test("the reference layout query is the same in the stylesheet and the component", () => {

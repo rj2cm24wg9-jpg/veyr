@@ -9,7 +9,7 @@ test("detail actions name the item or rune they act on", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.ok(src.includes("const useLabel = `${useVerb} ${selName}`;") && src.includes("aria-label={useLabel}"), "eat/use label does not name the item");
   assert.ok(src.includes("const equipLabel = `Equip ${selName}`;") && src.includes("aria-label={equipLabel}"), "equip label does not name the item");
-  assert.ok(src.includes("aria-label={`Set ${runeName} on ${selName}:"), "enchant label does not name rune and item");
+  assert.ok(src.includes("const setLabel = `Set ${runeName} on ${selName}:") && src.includes("aria-label={setLabel}"), "enchant label does not name rune and item");
 });
 
 test("detail Type labels every item kind, coin included", () => {
@@ -24,7 +24,7 @@ test("detail Type labels every item kind, coin included", () => {
 
 test("enchant Set button announces its cost", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
-  assert.ok(src.includes("on ${selName}: ${cost}"), "enchant label hides cost");
+  assert.ok(src.includes("const setLabel = `Set ${runeName} on ${selName}: ${cost}") && src.includes("aria-label={setLabel}"), "enchant label hides cost");
 });
 
 test("kind and gear-slot labels are type-complete against the item unions", () => {
@@ -40,7 +40,7 @@ test("disabled enchant Set button says materials are short", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   // e.ok is purely "cost affordable" in Game's snapshot, so a disabled
   // Set button can state that reason instead of promising the action.
-  assert.ok(src.includes('${ok ? "" : ", not enough materials"}'), "enchant label hides why it is disabled");
+  assert.ok(src.includes("const setLabel =") && src.includes('${ok ? "" : ", not enough materials"}') && src.includes("aria-label={setLabel}"), "enchant label hides why it is disabled");
 });
 
 test("hotbar assign slots say why they are disabled", () => {
@@ -453,4 +453,14 @@ test("hot-pick rows resolve assign label once", () => {
   assert.ok(bag.includes("const assignLabel = (here ? `Remove ${selName} from hotbar slot ${k}` : `Put ${selName} in hotbar slot ${k}${filled ? ` (now ${slotName})` : \"\"}`) + `${usable ? \"\" : \", only weapons, tools and consumables go on the hotbar\"}`;"), "assign label not resolved once");
   assert.ok(bag.includes("aria-label={assignLabel}"), "hot-pick row does not read assignLabel");
   assert.equal(bag.split("aria-label={(here ?").length - 1, 0, "assign label still built inline");
+});
+
+// Enchant rows built their Set accessible label inline in JSX beside
+// resolved runeName/cost/ok; resolve the label once.
+test("enchant rows resolve set label once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const bag = src.slice(src.indexOf("function Bag"), src.indexOf("function Shop"));
+  assert.ok(bag.includes("const setLabel = `Set ${runeName} on ${selName}: ${cost}${ok ? \"\" : \", not enough materials\"}`;"), "set label not resolved once");
+  assert.ok(bag.includes("aria-label={setLabel}"), "enchant row does not read setLabel");
+  assert.equal(bag.split("aria-label={`Set").length - 1, 0, "set label still built inline");
 });

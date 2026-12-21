@@ -1265,13 +1265,14 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                         {selEnchants.map((e) => {
                           const { id, name: runeName, text, cost, ok } = e;
                           const rowClass = ["vm-enchant", ok && "ok"].filter(Boolean).join(" ");
+                          const setLabel = `Set ${runeName} on ${selName}: ${cost}${ok ? "" : ", not enough materials"}`;
                           return (
                           <div key={id} className={rowClass}>
                             <div>
                               <b>{runeName}</b> <span>{text}</span>
                               <em>{cost}</em>
                             </div>
-                            <button className="vm-mbtn small primary" disabled={!ok} aria-label={`Set ${runeName} on ${selName}: ${cost}${ok ? "" : ", not enough materials"}`} onClick={() => api.enchant(selUid, id)}>
+                            <button className="vm-mbtn small primary" disabled={!ok} aria-label={setLabel} onClick={() => api.enchant(selUid, id)}>
                               Set
                             </button>
                           </div>

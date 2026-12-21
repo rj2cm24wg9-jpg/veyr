@@ -34,7 +34,7 @@ test("reset to defaults disables when nothing is customised", () => {
 test("reset to defaults says why it is disabled", () => {
   const src = readFileSync(new URL("./Bindings.tsx", import.meta.url), "utf8");
   assert.ok(
-    src.includes('aria-label={noCustoms ? "Reset to defaults, no custom bindings" : "Reset to defaults"}'),
+    src.includes('const resetDefaultsLabel = noCustoms ? "Reset to defaults, no custom bindings" : "Reset to defaults";') && src.includes("aria-label={resetDefaultsLabel}"),
     "disabled reset-to-defaults does not say why",
   );
 });
@@ -95,4 +95,13 @@ test("binding row resolves change reset and cancel labels once", () => {
   assert.ok(!src.includes("aria-label={isEditing ?"), "change label still inline");
   assert.ok(!src.includes("aria-label={`Reset ${name}"), "reset label still inline");
   assert.ok(!src.includes("aria-label={`Cancel changing ${name}`}"), "cancel label still inline");
+});
+
+// Reset-to-defaults built its accessible label inline in JSX beside
+// the resolved noCustoms gate; resolve once.
+test("bindings resolves reset-to-defaults label once", () => {
+  const src = readFileSync(new URL("./Bindings.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes('const resetDefaultsLabel = noCustoms ? "Reset to defaults, no custom bindings" : "Reset to defaults";'), "reset defaults label not resolved once");
+  assert.ok(src.includes("aria-label={resetDefaultsLabel}"), "reset defaults button does not read resetDefaultsLabel");
+  assert.ok(!src.includes("aria-label={noCustoms ?"), "reset defaults label still inline");
 });

@@ -16,6 +16,7 @@ export function Bindings() {
     setCustom(next);
   };
   const noCustoms = Object.keys(custom).length === 0;
+  const resetDefaultsLabel = noCustoms ? "Reset to defaults, no custom bindings" : "Reset to defaults";
 
   return <details className="vm-bindings" onToggle={event => { if (!event.currentTarget.open) { setEditing(null); setMessage(""); } }}>
     <summary>Keyboard bindings</summary>
@@ -68,7 +69,7 @@ export function Bindings() {
       })}
     </fieldset>)}
     <p>Fixed shortcuts: 1–9 and 0 select hotbar slots, Esc pauses or closes, and R locks a target (or swaps weapons when enabled). Drag to look; the mouse wheel cycles slots or targets.</p>
-    <button type="button" className="vm-mbtn small" disabled={noCustoms} aria-label={noCustoms ? "Reset to defaults, no custom bindings" : "Reset to defaults"} onClick={() => {
+    <button type="button" className="vm-mbtn small" disabled={noCustoms} aria-label={resetDefaultsLabel} onClick={() => {
       update({}); setEditing(null); setMessage("Default bindings restored.");
     }}>Reset to defaults</button>
     <p role="status">{message}</p>

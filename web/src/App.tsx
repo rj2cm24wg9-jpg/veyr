@@ -984,6 +984,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
   }
   /** Hotbar assignment for the item in the detail panel: only weapons, tools and consumables may go on the bar. */
   const usable = !!selected && (selected.kind === "weapon" || selected.kind === "consumable");
+  const useVerb = selected ? (selected.food > 0 ? (selected.raw ? "Eat raw" : "Eat") : "Use") : "Use";
   const assignedSlot = selected ? hud.hotbar.slots.findIndex((s) => s.id === selected.id) : -1;
   const main = wornBySlot.get("main");
   const sets = Object.entries(SET_BONUS).filter(([k, b]) => (setCounts.get(k) ?? 0) >= b.pieces);
@@ -1103,8 +1104,8 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                     {selected.food > 0 && <p className="vm-sub">Food: fills hunger by {selected.food}{selected.raw ? " (raw: cook it for far more)" : ""}</p>}
                     <div className="vm-detail-actions">
                       {(selected.kind === "consumable" || selected.raw) && (
-                        <button className="vm-mbtn primary small" aria-label={`${selected.food > 0 ? (selected.raw ? "Eat raw" : "Eat") : "Use"} ${selected.name}`} onClick={() => api.use(selected.uid)}>
-                          {selected.food > 0 ? (selected.raw ? "Eat raw" : "Eat") : "Use"}
+                        <button className="vm-mbtn primary small" aria-label={`${useVerb} ${selected.name}`} onClick={() => api.use(selected.uid)}>
+                          {useVerb}
                         </button>
                       )}
                       {selected.slot !== "none" && !selected.equipped && (

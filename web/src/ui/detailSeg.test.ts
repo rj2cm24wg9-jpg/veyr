@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 // or rune they act on. App.tsx is JSX, so pin the labels in source.
 test("detail actions name the item or rune they act on", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
-  assert.ok(src.includes("aria-label={`${selected.food > 0 ? (selected.raw ? \"Eat raw\" : \"Eat\") : \"Use\"} ${selected.name}`}"), "eat/use label does not name the item");
+  assert.ok(src.includes("aria-label={`${useVerb} ${selected.name}`}"), "eat/use label does not name the item");
   assert.ok(src.includes("aria-label={`Equip ${selected.name}`}"), "equip label does not name the item");
   assert.ok(src.includes("aria-label={`Set ${runeName} on ${selected.name}:"), "enchant label does not name rune and item");
 });
@@ -151,4 +151,13 @@ test("hotbar assign slots resolve their fields once", () => {
   assert.ok(src.includes("const { id: slotId, name: slotName, kind: slotKind } = s;"), "assign slot fields not resolved once");
   assert.ok(src.includes("const here = assignedSlot === i;"), "assign slot here flag not resolved once");
   assert.ok(!src.includes("s.id ? ` (now ${s.name})`"), "assign slot still walks s.id/s.name");
+});
+
+// The eat/use verb ternary was computed twice per render (aria-label
+// and button text); resolved once as useVerb.
+test("detail eat/use verb is resolved once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes('const useVerb = selected ? (selected.food > 0 ? (selected.raw ? "Eat raw" : "Eat") : "Use") : "Use";'), "use verb not resolved once");
+  assert.equal(src.split('"Eat raw"').length - 1, 1, "eat verb still computed outside its const");
+  assert.ok(src.includes("aria-label={`${useVerb} ${selected.name}`}"), "eat/use label does not read the verb const");
 });

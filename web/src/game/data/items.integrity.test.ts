@@ -4767,3 +4767,88 @@ describe("recipe output-count census", () => {
     );
   });
 });
+
+// ---------------------------------------------------------------------------
+// 85. Weapon damage census by family
+// ---------------------------------------------------------------------------
+
+describe("weapon damage census by family", () => {
+  it("greatswords hit hardest, staves softest; six weapons reach 39+", () => {
+    // §19/§24 pin reach, stamina and the tier ladder. The damage
+    // census: 55 weapons from fists (4) to the Grave Blade (52),
+    // greatsword the only family whose floor (35) beats most
+    // families' ceilings, staff the softest real weapon family —
+    // its grave staff caps at 20, under every other family's best.
+    const wpn = Object.values(PLAY_ITEMS).filter((d) => d.kind === "weapon");
+    assert.equal(wpn.length, 55);
+    const byFam = new Map<string, typeof wpn>();
+    for (const w of wpn) byFam.set(w.family, [...(byFam.get(w.family) ?? []), w]);
+    assert.deepEqual(
+      Object.fromEntries(
+        [...byFam.entries()].map(([fam, ws]) => [
+          fam,
+          [ws.length, Math.min(...ws.map((w) => w.damage)), Math.max(...ws.map((w) => w.damage))],
+        ]),
+      ),
+      {
+        fists: [1, 4, 4],
+        dagger: [3, 10, 28],
+        pick: [9, 7, 22],
+        sword: [12, 14, 39],
+        axe: [6, 10, 50],
+        mace: [5, 18, 34],
+        spear: [5, 18, 30],
+        greatsword: [4, 35, 52],
+        staff: [5, 6, 20],
+        bow: [5, 12, 33],
+      },
+    );
+    assert.deepEqual(
+      wpn.filter((w) => w.damage >= 39).map((w) => w.id).sort(),
+      [
+        "wpn_crownbreaker_axe",
+        "wpn_finlay_longsword",
+        "wpn_grave_blade",
+        "wpn_graveiron_axe",
+        "wpn_graveiron_sword",
+        "wpn_home_gold_greatsword",
+      ],
+    );
+    assert.deepEqual(
+      wpn.filter((w) => w.damage <= 7).map((w) => w.id).sort(),
+      ["wpn_ash_staff", "wpn_fists", "wpn_stone_pick"],
+    );
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 86. Consumable value census
+// ---------------------------------------------------------------------------
+
+describe("consumable value census", () => {
+  it("21 consumables, all even-priced, last rites dearest at 140", () => {
+    // §17 pins heal/value bands. The census: values run 4 (homestead
+    // flatbread) to 140 (last rites), every price even, only four
+    // consumables at 60+ — and the ruby elixir heals more than the
+    // dearer greater draught, homestead alchemy undercutting town.
+    const cons = Object.values(PLAY_ITEMS).filter((d) => d.kind === "consumable");
+    assert.equal(cons.length, 21);
+    assert.deepEqual(
+      cons.map((c) => c.value).sort((a, b) => a - b),
+      [4, 6, 6, 8, 8, 12, 14, 14, 16, 18, 20, 26, 28, 30, 30, 36, 40, 60, 80, 90, 140],
+    );
+    for (const c of cons) assert.equal(c.value % 2, 0, `"${c.id}" is odd-priced`);
+    assert.deepEqual(
+      cons.filter((c) => c.value >= 60).map((c) => [c.id, c.value]).sort(),
+      [
+        ["cons_greater_draught", 90],
+        ["cons_home_hearth_feast", 60],
+        ["cons_home_ruby_elixir", 80],
+        ["cons_last_rites", 140],
+      ],
+    );
+    const elixir = cons.find((c) => c.id === "cons_home_ruby_elixir")!;
+    const draught = cons.find((c) => c.id === "cons_greater_draught")!;
+    assert.ok(elixir.heal > draught.heal && elixir.value < draught.value);
+  });
+});

@@ -2156,3 +2156,94 @@ Flags: proposal only — no shipped respawn, loot,
 claim, seed, DB or migration change. Next:
 32. shop sell price (30%) vs craft input value;
 33. quest repeatability / daily content gap.
+
+## Slice 32 — Shop sell price (30%) vs craft input value
+
+Method: read-only join of SELL_RATE/SHOPS
+(shops.ts), ITEMS/RECIPES/BASE_RECIPES values
+(items.ts), shop sell list (Game.ts) and the
+seed sell function (server/gen-seed.mjs). All
+136 recipes priced: input value, cheapest shop
+input cost where stocked, floor(0.3 x out value).
+No number changed.
+
+- 30% with floor is really 17-30%. Sell pays
+  floor(value x 0.3), so value-4 leather/copper
+  sell for 1 (25%), value-9 iron for 2 (22%),
+  and anything value 3 or under cannot be sold
+  at all: wood, flint, fibre, stone, bone,
+  wheat, meat, marigold, tin (11 items). The
+  whole tier 0-2 gather economy pays zero crowns
+  raw; crafting is the only gate that turns
+  gathered units into money, which is a real
+  design stance currently made by arithmetic.
+- No buy-craft-sell loop exists. 37 of 80 main
+  recipes have every input shop-stocked; all 37
+  lose money bought-and-sold, closest draught
+  (3 marigold bought for 9, sells 8) and bandage
+  (bought 2, sells 1). But the guard is luck,
+  not a test: shops.integrity only checks stock
+  price >= 0.3 x value per item; the shops.ts
+  comment claims gen-seed checks the craft loop
+  and nothing in the suite prices a recipe.
+  One value edit could open a loop silently.
+- Crafting adds ~2.9x value at the median
+  (out value / input value, 80 recipes), so the
+  30% sell rate returns ~86% of input value on a
+  typical craft: selling your own work roughly
+  refunds the mats, never the labour. 24 recipes
+  sell above input value, 29 at or above — those
+  are the crown farms, and they farm gathered
+  (unsellable) inputs, not bought ones.
+- Outliers price the farm. Ash staff: 4 wood +
+  1 flint (input value 5, both unsellable) sells
+  for 12, repeatable at any forge — the best
+  crowns-per-gathered-unit in the game, from
+  tier-0 nodes. Hound set sells 328 total against
+  196 input value (hands/feet 39 from 18), so
+  hound-hide farming out-earns its own mats by
+  1.7x. Amethyst staff sells 270 from 216. None
+  breaks the bought-input rule; all three beat
+  elite crown rates per hour if inputs respawn
+  faster than elites (slices 11/31: nodes 75s).
+- Buy and sell anchors differ. Shops sell mats
+  at 1.5-2x value (iron 14 vs value 9, steel
+  40-44 vs 26, wood/fibre/wheat 2 vs 1), so the
+  real spread is wider than 30%: iron bought 14
+  sells back 2 (7x), steel 40 sells back 7.
+  Value is a sell-side anchor only; quoting a
+  recipe's input "value" understates bought cost
+  by ~1.6x and overstates gathered cost, which
+  is time (slice 29), not crowns.
+- Homestead recipes are tighter: only 2 of 56
+  BASE_RECIPES sell above input value (spit
+  haunch 7 from 6, hearth feast 18 from 16) —
+  the base-station economy is priced as
+  self-sufficiency, the forge economy as trade.
+  If that split is intended it is worth stating;
+  nothing in the data says so.
+
+Proposals (owner's call; no shipped retune
+without approval):
+- Keep SELL_RATE 0.3: loop-safe, a real sink
+  (slice 15), and the floor penalty on cheap
+  mats is the gather-economy gate above.
+- Add the missing integrity test (lane A
+  territory, flagged not done): every recipe's
+  sell price < cheapest shop input cost where
+  all inputs are stocked. Turns the shops.ts
+  comment into a checked claim.
+- Cap craft-farm outliers by value, not rate:
+  ash staff value 40 -> 24 (sells 7, still the
+  best wood sink) or add a tier-3 input; hound
+  pieces value -20% (set sells ~262, still
+  above input). Drafting rule: quote sell price
+  and sell/input-value with any new recipe;
+  flag anything over 1.5x on gathered inputs.
+- State the raw-mat rule in codex/help: common
+  mats are worthless unsold — craft or carry.
+
+Flags: proposal only — no shipped sell, shop,
+recipe, seed, DB or migration change. Next:
+33. quest repeatability / daily content gap;
+34. enchant modifier material cost vs value.

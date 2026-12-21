@@ -552,3 +552,16 @@ test("mark rows resolve rank and detail text once", () => {
   assert.equal(src.split('{marked ? "Rank "').length - 1, 0, "rank text still branched in JSX");
   assert.equal(src.split("{marked ? boon : how}").length - 1, 0, "detail text still branched in JSX");
 });
+
+// DeathScreen built the Wake button text and key hint inline in JSX
+// beside resolved waking/pad; resolve both once.
+test("death screen resolves wake text and key hint once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const dead = src.slice(src.indexOf("function DeathScreen"), src.indexOf("function Ending"));
+  assert.ok(dead.includes('const wakeText = waking ? "Waking…" : "Wake";'), "wake text not resolved once");
+  assert.ok(dead.includes('const wakeKey = pad ? "A" : "E / Enter";'), "wake key hint not resolved once");
+  assert.ok(dead.includes("<span>{wakeText}</span>"), "wake button does not read wakeText");
+  assert.ok(dead.includes("{wakeKey}"), "wake hint does not read wakeKey");
+  assert.equal(dead.split('{waking ? "Waking').length - 1, 0, "wake text still branched in JSX");
+  assert.equal(dead.split('{pad ? "A"').length - 1, 0, "wake key still branched in JSX");
+});

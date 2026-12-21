@@ -1999,6 +1999,8 @@ function DeathScreen({ api, hud }: { api: GameApi; hud: Hud }) {
   const waking = d.waking;
   const deadClass = ["vm-dead", hasAlly && "online", waking && "waking"].filter(Boolean).join(" ");
   const keyClass = ["vm-dead-key", pad && "pad"].filter(Boolean).join(" ");
+  const wakeText = waking ? "Waking…" : "Wake";
+  const wakeKey = pad ? "A" : "E / Enter";
 
   return (
     <div
@@ -2055,10 +2057,10 @@ function DeathScreen({ api, hud }: { api: GameApi; hud: Hud }) {
             disabled={waking}
             onClick={() => api.press("wake")}
           >
-            <span>{waking ? "Waking…" : "Wake"}</span>
+            <span>{wakeText}</span>
             {!waking && (
               <kbd className={keyClass} aria-hidden="true">
-                {pad ? "A" : "E / Enter"}
+                {wakeKey}
               </kbd>
             )}
           </button>

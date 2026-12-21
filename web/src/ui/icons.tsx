@@ -806,7 +806,7 @@ function generic(id: string) {
   if (ingot)
     return (
       <g {...S}>
-        <path d="M8 30 L16 20 H40 L32 30 Z" fill={lumpCol} />
+        <path d="M8 30 L16 20 H40 L32 30 Z" fill={lumpFill} />
         <path d="M8 30 V36 H32 V30 M32 36 L40 26 V20" fill="#6a6e74" />
       </g>
     );

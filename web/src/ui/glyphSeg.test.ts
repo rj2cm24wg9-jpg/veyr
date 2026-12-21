@@ -153,3 +153,10 @@ test("metal bar resolves shade fills once", () => {
   assert.ok(icons.includes("fill={sideFill}"), "bar side does not read sideFill");
   assert.ok(!icons.includes("fill={shade(metal,"), "bar shade still inline in JSX");
 });
+
+// The steel/black-iron ingot read raw lumpCol in JSX beside
+// resolved lumpFill; read the fallback-safe fill once.
+test("ingot resolves fallback fill once", () => {
+  assert.equal(icons.split("fill={lumpFill}").length - 1, 2, "ingot and lump must both read lumpFill");
+  assert.ok(!icons.includes("fill={lumpCol}"), "ingot still reads raw lumpCol");
+});

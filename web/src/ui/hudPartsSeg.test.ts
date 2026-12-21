@@ -73,3 +73,13 @@ test("quest tracker resolves toggle verb once", () => {
   assert.ok(src.includes('aria-label={`${title}. ${verb} the quest details`}'), "toggle label does not read verb");
   assert.ok(!src.includes('${open ? "Hide" : "Show"}'), "toggle verb still derived inline");
 });
+
+// Play built the vignette hurt/low class inline in JSX while hurt
+// and low were resolved once; resolve the vignette class once.
+test("play resolves vignette class once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes('const vignetteClass = ["vm-vignette", hurt && "hurt", low && "low"].filter(Boolean).join(" ");'), "vignette class not resolved once");
+  assert.ok(src.includes("<div className={vignetteClass} />"), "vignette does not read vignetteClass");
+  assert.equal(src.split('hurt ? "hurt"').length - 1, 0, "hurt still branched in vignette class");
+  assert.equal(src.split('low ? "low"').length - 1, 0, "low still branched in vignette class");
+});

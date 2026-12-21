@@ -760,6 +760,7 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
   const hurt = performance.now() - hud.hurtAt < 500;
   const { hp, maxHp, stam, maxStam, ember, mana, maxMana } = hud;
   const low = hp / maxHp < 0.3;
+  const vignetteClass = ["vm-vignette", hurt && "hurt", low && "low"].filter(Boolean).join(" ");
   const showControls = mode === "play";
   const hasParty = !!hud.online && !hud.online.solo;
   const partyClass = hasParty ? " has-party" : "";
@@ -777,7 +778,7 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
   const { title: xpTitle, num: xpNum } = xp;
   return (
     <>
-      <div className={`vm-vignette ${hurt ? "hurt" : ""} ${low ? "low" : ""}`} />
+      <div className={vignetteClass} />
       {showControls && <Controls api={api} hud={hud} />}
       {showControls && !building && !home?.chest && <Hotbar api={api} hud={hud} />}
       {showControls && home && <Homestead api={api} home={home} pad={hud.pad} />}

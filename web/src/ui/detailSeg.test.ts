@@ -233,3 +233,16 @@ test("detail equipped flag is resolved once", () => {
   assert.equal(bag.split("selected.equipped").length - 1, 0, "selected.equipped still walked outside its const");
   assert.ok(bag.includes("{selEquipped && <><dt>Status</dt>"), "status row does not read the equipped const");
 });
+
+// Detail pane walked selected.desc/modText/passive twice each
+// (gate + text); resolved once as selDesc/selModText/selPassive.
+test("detail description texts are resolved once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const bag = src.slice(src.indexOf("function Bag"), src.indexOf("function Shop"));
+  assert.ok(bag.includes("const selDesc = selected?.desc;"), "description not resolved once");
+  assert.ok(bag.includes("const selModText = selected?.modText;"), "mod text not resolved once");
+  assert.ok(bag.includes("const selPassive = selected?.passive;"), "passive text not resolved once");
+  assert.equal(bag.split("selected.desc").length - 1, 0, "selected.desc still walked outside its const");
+  assert.equal(bag.split("selected.modText").length - 1, 0, "selected.modText still walked outside its const");
+  assert.equal(bag.split("selected.passive").length - 1, 0, "selected.passive still walked outside its const");
+});

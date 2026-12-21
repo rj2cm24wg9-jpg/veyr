@@ -994,6 +994,9 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
   const selDmg = selected?.dmg ?? 0;
   const selDef = selected?.def ?? 0;
   const selEquipped = selected?.equipped ?? false;
+  const selDesc = selected?.desc;
+  const selModText = selected?.modText;
+  const selPassive = selected?.passive;
   const assignedSlot = selected ? hud.hotbar.slots.findIndex((s) => s.id === selected.id) : -1;
   const main = wornBySlot.get("main");
   const sets = Object.entries(SET_BONUS).filter(([k, b]) => (setCounts.get(k) ?? 0) >= b.pieces);
@@ -1099,7 +1102,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                         <p className="vm-rarity">{selRarity} · tier {selected.tier}</p>
                       </div>
                     </div>
-                    {selected.desc && <p className="vm-detail-desc">{selected.desc}</p>}
+                    {selDesc && <p className="vm-detail-desc">{selDesc}</p>}
                     <dl className="vm-detail-stats">
                       <dt>Type</dt><dd>{KIND_LABEL[selKind as Kind] ?? selKind}</dd>
                       {selDmg > 0 && <><dt>Damage</dt><dd>{selDmg}</dd></>}
@@ -1107,8 +1110,8 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                       <dt>Quantity</dt><dd>{selected.count}</dd>
                       {selEquipped && <><dt>Status</dt><dd>Equipped</dd></>}
                     </dl>
-                    {selected.modText && <p className="vm-passive">{selected.modText}</p>}
-                    {selected.passive && <p className="vm-passive">{selected.passive}</p>}
+                    {selModText && <p className="vm-passive">{selModText}</p>}
+                    {selPassive && <p className="vm-passive">{selPassive}</p>}
                     {setBonus && <p className="vm-sub">Set: {setBonus.name}, {setBonus.pieces} pieces. {setBonus.text}</p>}
                     {selFood > 0 && <p className="vm-sub">Food: fills hunger by {selFood}{selRaw ? " (raw: cook it for far more)" : ""}</p>}
                     <div className="vm-detail-actions">

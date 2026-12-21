@@ -1350,17 +1350,19 @@ function Shop({ api, hud }: { api: GameApi; hud: Hud }) {
   const [tab, setTab] = useState<"buy" | "sell">("buy");
   const onBuy = tab === "buy";
   const onSell = tab === "sell";
+  const buyClass = onBuy ? "on" : "";
+  const sellClass = onSell ? "on" : "";
   const closeRef = usePanelFocus<HTMLButtonElement>();
   return (
     <div className="vm-panel-screen">
       <div className="vm-panel bag" role="dialog" aria-modal="true" aria-label={name}>
         <div className="vm-panel-head">
           <div className="vm-tabs" role="group" aria-label={buys ? "Buy or sell" : "Buy"}>
-            <button className={onBuy ? "on" : ""} aria-pressed={onBuy} onClick={() => setTab("buy")}>
+            <button className={buyClass} aria-pressed={onBuy} onClick={() => setTab("buy")}>
               Buy
             </button>
             {buys && (
-              <button className={onSell ? "on" : ""} aria-pressed={onSell} onClick={() => setTab("sell")}>
+              <button className={sellClass} aria-pressed={onSell} onClick={() => setTab("sell")}>
                 Sell
               </button>
             )}

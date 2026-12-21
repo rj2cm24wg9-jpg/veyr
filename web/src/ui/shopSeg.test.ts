@@ -84,3 +84,15 @@ test("buy rows resolve row class once", () => {
   assert.ok(buy.includes("className={rowClass}"), "buy class does not read rowClass");
   assert.equal(buy.split('ok ? "ok"').length - 1, 0, "ok still branched in buy class");
 });
+
+// Shop tabs built their on class inline in JSX.
+test("shop tabs resolve tab classes once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const shop = src.slice(src.indexOf("function Shop"), src.indexOf("function Journal"));
+  assert.ok(shop.includes('const buyClass = onBuy ? "on" : "";'), "buy tab class not resolved once");
+  assert.ok(shop.includes('const sellClass = onSell ? "on" : "";'), "sell tab class not resolved once");
+  assert.ok(shop.includes("className={buyClass}"), "buy tab does not read buyClass");
+  assert.ok(shop.includes("className={sellClass}"), "sell tab does not read sellClass");
+  assert.equal(shop.split('onBuy ? "on"').length - 1, 1, "onBuy still branched outside its const");
+  assert.equal(shop.split('onSell ? "on"').length - 1, 1, "onSell still branched outside its const");
+});

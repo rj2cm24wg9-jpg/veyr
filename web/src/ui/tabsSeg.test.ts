@@ -271,7 +271,8 @@ test("shop tab selection is resolved once per tab", () => {
     const on = "on" + tab[0].toUpperCase() + tab.slice(1);
     assert.ok(shop.includes(`const ${on} = tab === "${tab}";`), `${tab} selection not resolved once`);
     assert.equal(shop.split(`tab === "${tab}"`).length - 1, 1, `tab === "${tab}" still compared outside its const`);
-    assert.ok(shop.includes(`className={${on} ? "on" : ""} aria-pressed={${on}}`), `${tab} button does not read its selection const`);
+    assert.ok(shop.includes(`className={${tab}Class} aria-pressed={${on}}`), `${tab} button does not read its selection const`);
+    assert.ok(shop.includes(`const ${tab}Class = ${on} ? "on" : "";`), `${tab} class not resolved once`);
   }
   assert.ok(shop.includes("{onBuy\n"), "shop body gate does not read the buy const");
 });

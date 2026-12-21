@@ -1759,3 +1759,101 @@ Flags: proposal only — no shipped hazard, trap, boss,
 seed, DB or migration change. Era levels indicative
 (slices 14/19/25). Next: 27. healing spell / regen vs
 consumables; 28. mount/steed speed vs sprint stamina.
+
+## Slice 27 — Healing / regen vs consumables
+
+Method: read-only join of every player healing source in
+Game.ts, systems/hunger.ts, data/items.ts and
+data/talents.ts against slice 17's consumable table and
+slice 25's HP pool (100 at level 1, 271 at 20, ~991 at
+cap). No number changed.
+
+Findings:
+- There is no healing spell. Mana exists and regenerates
+  (1.2/s in combat, 3/s out), but the only cast is ember
+  damage (slice 20). All sustain is passive regen,
+  campfire, kill-heal, food and consumables.
+- Passive regen is flat 2 HP/s, scaled only by hunger:
+  3.0 well fed, 2.0 satisfied, 1.0 hungry, 0 starving.
+  It runs only out of combat and only once regenT (6s
+  from the last hit) expires, so the earliest tick is
+  ~6s after the last blow. Full refill from empty:
+  ~50s at level 1, ~136s at level 20, ~8.3 minutes at
+  cap (satisfied; divide by 1.5 well fed). As a share of
+  the bar it decays 2.0%/s -> 0.74%/s -> 0.2%/s, the
+  same flat-number decay as hazards (slice 26) and mob
+  hits (slice 19). Whether late-game downtime of two-plus
+  minutes per bad fight is intended is currently an
+  accident of the flat 2, not a stated rule.
+- Against slice 17, consumables buy time and combat
+  access, nothing else: a bandage (28) is 14 seconds of
+  satisfied regen, a draught (60) 30s, greater (110) 55s,
+  last rites (160) 80s. Out of combat they are pure
+  convenience; in combat they are the only heal that
+  works at all, instant and cooldown-free (slice 17's
+  spam flag). Boss fights therefore assume potion access
+  — there is no other in-fight sustain to balance around.
+- The one in-combat trickle is kill-heal: wind talent
+  4 HP per rank per kill, Grave King's Blade Soul
+  Harvest 12 per kill, stacking. Against ordinary era
+  hits of 8-19% of the bar (slice 19) that refunds
+  roughly one hit per 2-4 kills at level 20 — a farming
+  sustain, useless in a boss arena with no adds. Fine as
+  priced, but it means add-free bosses are consumable
+  checks and add-heavy ones are not; worth stating when
+  drafting boss bands (slices 4/8/9).
+- Campfire warm-up at the homestead: +24 HP, 12s
+  cooldown, out of combat, and it does not check regenT,
+  so at home it stacks with passive regen for ~4 HP/s
+  effective. Flat again: 24% of a level-1 bar, 9% at
+  level 20. It is a homestead comfort, not a system.
+- Cooked food quietly beats draughts: meat skewer
+  50 heal / 14 crowns (3.6 per crown), bone broth
+  55/16 (3.4), marrow pie 65/20 (3.3), boar roast
+  90/36 and stew 75/30 (2.5) all beat the healing
+  draught's 60/28 (2.1) on heal-per-crown, and they
+  also fill the hunger meter that drives regen (stew
+  +45 nourish is ~18 minutes of meter, keeping the
+  1.5x well-fed regen alive). Only the bandage (4.7,
+  slice 17) beats food. If draughts are meant to be
+  the premium heal, food is underpriced; if food is
+  meant to be the real sustain economy, draughts are
+  the convenience tax. Either reading works — pick one
+  before pricing the slice-15 late vendor.
+- Starving is gentle by design: meter drains 2.5/min
+  (~34 minutes from full to hungry, ~40 to starving,
+  x1.6 in combat), then bleed is 0.5 HP/s down to a
+  25%-of-max floor and never below it — from a full
+  level-20 bar that floor is ~6.8 minutes away, and it
+  cannot kill. Hunger is a regen throttle, not a
+  survival threat; consistent with slice 26's finding
+  that the environment barely threatens the player.
+
+Proposals (owner's call; no shipped retune without
+approval):
+- State the downtime rule: either regen scales with
+  the pool (e.g. 1.0%/s satisfied, 1.5% well fed,
+  0.5% hungry — level 20 refills in ~100s, cap in the
+  same ~100s) or flat 2 HP/s is kept deliberately so
+  consumables and food matter more every era. The
+  current middle state is neither.
+- State the in-combat sustain rule for boss drafting:
+  consumables plus kill-heal only; add-free bosses are
+  priced assuming instant, cooldown-free potions
+  (links slice 17's bandage lockout proposal — if a
+  lockout lands, boss pressure bands need rechecking).
+- If a healing spell is ever added, draft it against
+  the bandage, not the draught: ~40-60 HP per cast
+  with a mana cost and a cooldown long enough that it
+  cannot replace consumables in a boss fight, or it
+  deletes slice 17's whole economy.
+- Decide food-vs-draught pricing before the late
+  vendor (slice 15): keep food as best heal-per-crown
+  after bandages, or raise food prices ~30% so draughts
+  lead. Do not stock last rites at the vendor until
+  this is settled, or it lands in a broken ladder.
+
+Flags: proposal only — no shipped heal, regen, hunger,
+item, seed, DB or migration change. Next: 28. mount /
+steed speed vs sprint stamina; 29. gather/craft time
+vs XP-per-hour rates.

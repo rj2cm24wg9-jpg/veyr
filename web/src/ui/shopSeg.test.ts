@@ -62,3 +62,14 @@ test("sell rows resolve their fields once", () => {
     assert.equal(sell.split(field).length - 1, 0, `${field} still walked in sell rows`);
   }
 });
+
+// Sell rows compared count > 1 twice (heading stack, All gate).
+test("sell rows resolve the many gate once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const shop = src.slice(src.indexOf("function Shop"), src.indexOf("function TravelMap"));
+  const sell = shop.slice(shop.indexOf("sell.map"));
+  assert.ok(sell.includes("const many = count > 1;"), "sell many gate not resolved once");
+  assert.equal(sell.split("count > 1").length - 1, 1, "count > 1 still compared per use");
+  assert.ok(sell.includes("{itemName}{many ?"), "sell heading does not read many");
+  assert.ok(sell.includes("{many && ("), "sell-all gate does not read many");
+});

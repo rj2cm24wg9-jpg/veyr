@@ -147,3 +147,11 @@ test("chart caption resolves explored note once", () => {
   assert.ok(src.includes('<span className="vm-chart-progress">{exploredNote}</span>'), "caption does not read exploredNote");
   assert.equal(src.split(">{explored}% explored").length - 1, 0, "explored note still built in JSX");
 });
+
+test("map pin class format is owned once", () => {
+  // Pin buttons built their class inline in JSX beside resolved k;
+  // one pinClass owns the format.
+  assert.ok(src.includes("const pinClass = (k: Kind) => `vm-chart-pin ${k}`;"), "pin class format not owned once");
+  assert.ok(src.includes("className={pinClass(k)}"), "pin does not read pinClass");
+  assert.equal(src.split("className={`vm-chart-pin").length - 1, 0, "pin class still built in JSX");
+});

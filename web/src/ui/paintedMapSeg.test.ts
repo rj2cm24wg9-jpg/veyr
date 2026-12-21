@@ -103,3 +103,14 @@ test("layOut resolves mark fields and bounds once", () => {
     assert.equal(src.split(walk).length - 1, 0, `${walk} still walked`);
   }
 });
+
+test("painted map resolves its size once", () => {
+  // Paint effect and pin layout each rebuilt { w, h, dpr } and
+  // re-derived w && h; one size/sized pair feeds both.
+  assert.ok(src.includes("const size = { w, h, dpr };"), "size not resolved once");
+  assert.ok(src.includes("const sized = w && h;"), "sized not resolved once");
+  assert.ok(src.includes("if (sized && canvas.current) paintMap(canvas.current, zone, survey, size);"), "paint effect does not read size");
+  assert.ok(src.includes("const pins = sized ? layOut(chart, size) : [];"), "pin layout does not read size");
+  // Twice total: the state destructure and the size const.
+  assert.equal(src.split("{ w, h, dpr }").length - 1, 2, "size object still rebuilt");
+});

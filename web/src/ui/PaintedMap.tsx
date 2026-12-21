@@ -62,6 +62,8 @@ export function PaintedMap({ chart }: { chart: Chart }) {
   const [focus, setFocus] = useState<string>();
   const [selection, setSelection] = useState<string>();
   const { zone, survey, name, marks, explored, goalElsewhere, alliesElsewhere, lands, me } = chart;
+  const size = { w, h, dpr };
+  const sized = w && h;
 
   useLayoutEffect(() => {
     const node = field.current!;
@@ -77,10 +79,10 @@ export function PaintedMap({ chart }: { chart: Chart }) {
   }, []);
 
   useLayoutEffect(() => {
-    if (w && h && canvas.current) paintMap(canvas.current, zone, survey, { w, h, dpr });
+    if (sized && canvas.current) paintMap(canvas.current, zone, survey, size);
   }, [zone, survey, w, h, dpr]);
 
-  const pins = w && h ? layOut(chart, { w, h, dpr }) : [];
+  const pins = sized ? layOut(chart, size) : [];
   const inspectId = hover ?? focus ?? selection;
   let inspected: (typeof pins)[number] | undefined;
   const leaders: typeof pins = [];

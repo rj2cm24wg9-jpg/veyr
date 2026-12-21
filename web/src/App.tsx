@@ -1002,7 +1002,8 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
   const assignedSlot = selId ? hud.hotbar.slots.findIndex((s) => s.id === selId) : -1;
   const main = wornBySlot.get("main");
   const sets = Object.entries(SET_BONUS).filter(([k, b]) => (setCounts.get(k) ?? 0) >= b.pieces);
-  const setBonus = selected?.set ? SET_BONUS[selected.set] : undefined;
+  const selSet = selected?.set;
+  const setBonus = selSet ? SET_BONUS[selSet] : undefined;
   const load = hud.load;
   const overloaded = load !== null && load > LOAD_LIMIT;
   const hungerState = hud.hungerState;

@@ -112,8 +112,8 @@ test("bag counts equipped sets in one pass", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.equal(src.split("all.filter((i) => i.equipped && i.set").length - 1, 0, "bag still filters items per set");
   assert.ok(src.includes("const setCounts = new Map<string, number>();"), "equipped sets not counted in one pass");
-  assert.equal(src.split("SET_BONUS[selected.set]").length - 1, 1, "detail pane still looks its set up repeatedly");
-  assert.ok(src.includes("const setBonus = selected?.set ? SET_BONUS[selected.set] : undefined;"), "shown set not resolved once");
+  assert.equal(src.split("SET_BONUS[selSet]").length - 1, 1, "detail pane still looks its set up repeatedly");
+  assert.ok(src.includes("const setBonus = selSet ? SET_BONUS[selSet] : undefined;"), "shown set not resolved once");
 });
 
 // Bag walked the item list six times per render (cloth filter,
@@ -265,4 +265,14 @@ test("detail enchants are resolved once", () => {
   assert.ok(bag.includes("const selEnchants = selected?.enchants ?? [];"), "enchants not resolved once");
   assert.equal(bag.split("selected.enchants").length - 1, 0, "selected.enchants still walked outside its const");
   assert.ok(bag.includes("{selEnchants.length > 0 && ("), "enchant gate does not read the enchants const");
+});
+
+// Set-bonus lookup walked selected.set twice in one expression
+// (gate + index); resolved once as selSet.
+test("detail set is resolved once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const bag = src.slice(src.indexOf("function Bag"), src.indexOf("function Shop"));
+  assert.ok(bag.includes("const selSet = selected?.set;"), "item set not resolved once");
+  assert.equal(bag.split("selected.set").length - 1, 0, "selected.set still walked outside its const");
+  assert.ok(bag.includes("const setBonus = selSet ? SET_BONUS[selSet] : undefined;"), "set bonus does not read the set const");
 });

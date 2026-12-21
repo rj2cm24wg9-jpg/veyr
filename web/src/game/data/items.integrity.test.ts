@@ -1945,3 +1945,73 @@ describe("recipe complexity", () => {
     ]);
   });
 });
+
+// ---------------------------------------------------------------------------
+// 33. Weapon-family and armour-slot coverage by tier
+// ---------------------------------------------------------------------------
+
+describe("weapon family coverage by tier", () => {
+  it("no weapon family is a one-tier novelty, and late tiers stay broad", () => {
+    // A family the player invests in must keep offering upgrades:
+    // every family except the starting fists spans at least two tiers
+    // (spear is the narrowest, tiers 4-5), and the greatsword is the
+    // last family to debut, at tier 5. From tier 3 on, each tier
+    // offers at least five families, peaking at eight at tier 5, so
+    // no late tier forces a family switch.
+    const weapons = Object.values(PLAY_ITEMS).filter((d) => d.kind === "weapon");
+    const families = [...new Set(weapons.map((d) => d.family))];
+    assert.equal(families.length, 10, "weapon family count changed");
+    for (const family of families) {
+      const tiers = [...new Set(weapons.filter((d) => d.family === family).map((d) => d.tier))];
+      if (family === "fists") {
+        assert.deepEqual(tiers, [0], "fists should exist only at tier 0");
+      } else {
+        assert.ok(tiers.length >= 2, `family "${family}" spans only tier(s) ${tiers}`);
+      }
+    }
+    const debut = (family: string) =>
+      Math.min(...weapons.filter((d) => d.family === family).map((d) => d.tier));
+    assert.equal(debut("greatsword"), 5, "greatsword debut tier changed");
+    for (const family of families) {
+      assert.ok(debut(family) <= 5, `family "${family}" debuts after tier 5`);
+    }
+    const breadth = (tier: number) =>
+      new Set(weapons.filter((d) => d.tier === tier).map((d) => d.family)).size;
+    for (let tier = 3; tier <= 7; tier++) {
+      assert.ok(breadth(tier) >= 5, `tier ${tier} offers only ${breadth(tier)} weapon families`);
+    }
+    assert.equal(breadth(5), 8, "tier 5 should be the broadest weapon tier");
+    assert.equal(
+      Math.max(...[0, 1, 2, 3, 4, 5, 6, 7].map(breadth)),
+      breadth(5),
+      "a tier out-broadens tier 5",
+    );
+  });
+
+  it("every body slot has an upgrade at every tier from 3 on", () => {
+    // The five body slots form the armour ladder (section 20): from
+    // tier 3 to 7 each tier must offer all five, or a player would
+    // carry a stale piece through a whole tier. Tier 1 is also a
+    // full set (the first crafted armour); tier 2 is the designed
+    // gap, offering only hands plus an off-hand shield. Trinket-slot
+    // jewellery stays sparse: exactly tiers 3, 5 and 6.
+    const armour = Object.values(PLAY_ITEMS).filter((d) => d.kind === "armour");
+    const body = ["head", "chest", "hands", "legs", "feet"];
+    const slotsAt = (tier: number) =>
+      new Set(armour.filter((d) => d.tier === tier).map((d) => d.slot));
+    for (const tier of [1, 3, 4, 5, 6, 7]) {
+      for (const slot of body) {
+        assert.ok(slotsAt(tier).has(slot as never), `no tier-${tier} ${slot} armour`);
+      }
+    }
+    assert.deepEqual(
+      [...slotsAt(2)].sort(),
+      ["hands", "off"],
+      "tier-2 armour slots changed from the designed hands+shield gap",
+    );
+    const trinketTiers = [
+      ...new Set(armour.filter((d) => d.slot === "trinket").map((d) => d.tier)),
+    ].sort((a, b) => a - b);
+    assert.deepEqual(trinketTiers, [3, 5, 6], "trinket-slot jewellery tiers changed");
+  });
+});

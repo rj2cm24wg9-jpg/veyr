@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 test("gear slots announce their item and selection, empty slots are disabled", () => {
   const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.ok(app.includes("disabled={!it}"), "empty gear slot is still a live dead button");
-  assert.ok(app.includes("aria-pressed={!!it && sel === it.uid}"), "selected gear slot does not announce selection");
+  assert.ok(app.includes("aria-pressed={on}"), "selected gear slot does not announce selection");
   assert.ok(app.includes('aria-label={`${label}: ${name}`}'), "gear slot does not announce slot and item together");
 });
 
@@ -41,7 +41,7 @@ test("gear slot name is a span, not a label inside the button", () => {
 
 test("gear slot resolves its shown name once, not per label and span", () => {
   const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
-  assert.equal(app.split('it ? it.name : slot === "main" ? "Fists" : "Empty"').length - 1, 1, "slot name resolved more than once per slot");
+  assert.equal(app.split('it ? it.name : isMain ? "Fists" : "Empty"').length - 1, 1, "slot name resolved more than once per slot");
   assert.ok(app.includes("aria-label={`${label}: ${name}`}"), "gear slot label does not read the shared name");
   assert.ok(app.includes("<span>{name}</span>"), "gear slot span does not read the shared name");
 });
@@ -56,4 +56,13 @@ test("gear slots gather worn pieces in one pass", () => {
   assert.ok(app.includes("const wornBySlot = new Map<string, (typeof all)[number]>();"), "worn-by-slot map missing");
   assert.ok(app.includes("const it = wornBySlot.get(slot);"), "gear slot does not read the gathered map");
   assert.ok(app.includes('const main = wornBySlot.get("main");'), "main hand does not read the gathered map");
+});
+
+// Gear slots compared sel === it.uid twice (class + aria-pressed)
+// and slot === "main" twice (name + icon) per render.
+test("gear slot selection and main-hand flag resolve once", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(app.includes("const on = !!it && sel === it.uid;"), "gear selection not resolved once");
+  assert.ok(app.includes('const isMain = slot === "main";'), "main-hand flag not resolved once");
+  assert.equal(app.split("sel === it.uid").length - 1, 1, "gear slot still compares selection repeatedly");
 });

@@ -4608,12 +4608,12 @@ describe("weapon stamina census", () => {
 // ---------------------------------------------------------------------------
 
 describe("material tier and value census", () => {
-  it("mats thin out with tier; grave iron alone breaks 120 crowns", () => {
+  it("mats thin out with tier; king marrow alone breaks 120 crowns", () => {
     // §21/§34 pin mat stacks and rarity bands. The census: 40 mats,
     // twelve of them tier-0 gatherables and only two at tier 7, and
-    // value ceilings that climb with tier except the smelted bars —
-    // silver/gold bars (120) outprice every raw mat of their tier,
-    // and grave iron at 400 is the dearest material in the game.
+    // value ceilings set by the unique boss drops — Boe's fang and
+    // Bram's heartwood at 120, the Grave King's marrow at 400 the
+    // dearest material in the game, above every smelted bar.
     const mats = Object.values(PLAY_ITEMS).filter((d) => d.kind === "mat");
     assert.equal(mats.length, 40);
     const byTier = new Map<number, typeof mats>();
@@ -4626,16 +4626,16 @@ describe("material tier and value census", () => {
     assert.deepEqual([0, 1, 2, 3, 4, 5, 6, 7].map(ceiling), [9, 2, 6, 30, 120, 120, 90, 400]);
     assert.deepEqual(
       mats.filter((m) => m.value > 120).map((m) => m.id),
-      ["mat_grave_iron"],
+      ["mat_king_marrow"],
     );
     assert.deepEqual(
       mats.filter((m) => m.value === 120).map((m) => m.id).sort(),
-      ["mat_gold_bar", "mat_silver_bar"],
+      ["mat_boe_fang", "mat_bram_heartwood"],
     );
     // The one-crown floor is exactly five raw gatherables.
     assert.deepEqual(
       mats.filter((m) => m.value === 1).map((m) => m.id).sort(),
-      ["mat_bone", "mat_fibre", "mat_flint", "mat_stone", "mat_wood"],
+      ["mat_fibre", "mat_flint", "mat_stone", "mat_wheat", "mat_wood"],
     );
   });
 });

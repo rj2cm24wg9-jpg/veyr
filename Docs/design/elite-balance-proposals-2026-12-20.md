@@ -3241,3 +3241,88 @@ migration change (shrines are seed rows via gen-seed;
 moving one is a migration-class change). Next: 42. death
 penalty vs crown/XP loss; 43. quest objective distance/
 backtracking.
+
+## Slice 42 — death penalty vs crown/XP loss (21 Dec, lane B)
+
+Proposal only; nothing shipped retuned.
+
+Headline: death costs no crowns, no XP, no items and no
+durability (there is none). vm_died only increments the
+deaths counter and restores hp = max_hp; wake() refills
+HP/stamina/mana in full and floors hunger at 50
+(HUNGER_RESPAWN), so a starving player wakes better fed
+than they fell. The whole penalty is time: the walk back
+(slice 41), the boss resetting to full, and whatever
+consumables were spent on the failed attempt. Death is
+also mildly rewarded — Much-Buried pays +3/6/9% guard at
+3/10/25 falls (slice 36), so the first 25 deaths are an
+investment, not a tax.
+
+Findings:
+
+- Material cost is zero by construction, at every level.
+  Against slice 15 (~7,500 one-time crowns minted, ~5,500
+  unspendable) and slice 14 (lvl20 one-time ceiling),
+  that is arguably right: a crown/XP death tax would tax
+  the scarcest currencies to solve an inflation problem
+  death did not cause, and XP loss would push players
+  below era bands (slice 25) for learning a boss.
+- The time tax is uneven and grows backwards. Dungeon
+  death wakes outside the door (castle: only until
+  Cookie falls), so retry = outdoor leg (62m castle to
+  237m citadel, slice 41) + dungeon depth + boss intro.
+  Outdoor death wakes at the last shrine rested at —
+  which may be zones away if the player pushed on
+  without resting. Early deaths are cheap, late deaths
+  dear, purely from geography.
+- Solo homestead bed overrides everything: wake() checks
+  home before door and shrine, so a solo player with a
+  built bed who dies in the citadel wakes at home in the
+  overworld, not outside the citadel door. Building a bed
+  can make boss retries longer, which is the opposite of
+  what a bed should mean. (homeReady is solo-only, so
+  online realms never see this.)
+- Boss reset is total: arena empty 6s (online runner) or
+  re-entry resets the fight via vm_boss_reset, no partial
+  credit, adds and phases restart. Combined with slice
+  25 era TTK (bosses 10-21s perfect uptime), a failed
+  attempt costs far more travel than fight. Consumables
+  spent are the only sunk material cost, and slice 17
+  bandage spam makes even that ~6 crowns a heal.
+- Co-op is the one place death has teeth: downed bleed
+  30s (20s in a boss arena), halved if downed again
+  within 60s, revive channel 3s (4s arena) interrupted
+  by a hit, a per-fight revive pool, and 10-15s shaken
+  after standing. Solo has no equivalent escalation —
+  the 1st and 50th death at the same boss cost the same.
+- No death spiral guard is needed (nothing is lost), but
+  there is also no mercy mechanic: no boss HP shave, no
+  hint escalation, no shrine-side refill of spent
+  consumables. A stuck player pays full travel every
+  attempt forever.
+
+Proposals (owner's call; no shipped change without
+approval):
+
+- State the rule: death taxes time only, never crowns/
+  XP/items. If a material sink is ever wanted, price it
+  as an optional offering at shrines (slice 15 sink),
+  not a death fine.
+- Fix wake priority: dungeon door before homestead bed
+  (bed only for outdoor deaths), so building a bed never
+  lengthens a boss retry. Client-only ordering change,
+  but shipped behaviour — needs approval.
+- Cap the retry tax per slice 41's band (shrine-to-
+  dungeon <=180m) rather than adding penalties; the
+  citadel leg is the current outlier.
+- Optional mercy after repeated falls to the same boss
+  (e.g. 5 deaths: boss starts at 90%, or a one-line
+  tell hint at the door). Proposal only; Much-Buried
+  already softens damage, so this may be unnecessary.
+- Keep co-op bleed/pool as the model if solo escalation
+  is ever wanted; do not import crown/XP loss to match.
+
+Flags: proposal only — no wake-order, seed, DB or
+migration change made. Next: 43. quest objective
+distance/backtracking; 44. NPC/shop opening hours vs
+day cycle.

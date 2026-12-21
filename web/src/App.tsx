@@ -366,11 +366,12 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
           {(Object.keys(CAMERA_RANGE) as (keyof typeof VIEW_RANGES)[]).map((key) => {
             const [label, step] = CAMERA_RANGE[key];
             const [min, max] = VIEW_RANGES[key];
-            const shown = key === "bob" && !view.bob ? "Off" : view[key] + (key === "fov" ? "°" : "%");
+            const value = view[key];
+            const shown = key === "bob" && !value ? "Off" : value + (key === "fov" ? "°" : "%");
             return (
             <label className="vm-vol vm-camera-range" key={key}>
               <span>{label}</span>
-              <input type="range" aria-label={label} aria-valuetext={shown} min={min} max={max} step={step} value={view[key]}
+              <input type="range" aria-label={label} aria-valuetext={shown} min={min} max={max} step={step} value={value}
                 onChange={e => api.setView({ [key]: Number(e.target.value) })} />
               <output>{shown}</output>
             </label>); })}

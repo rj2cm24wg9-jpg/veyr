@@ -127,6 +127,18 @@ test("settings resolves the view once", () => {
   assert.equal(app.split("hud.view").length - 1, 1, "hud.view still walked in SettingsBody");
 });
 
+// Each camera slider row walked view[key] twice (shown text, input
+// value) and re-read view.bob for the Off check; now one value const
+// per row, and the bob row's value is the bob amount itself.
+test("camera slider rows resolve their value once", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.equal(app.split("view[key]").length - 1, 1, "view[key] still walked outside the value const");
+  assert.ok(app.includes("const value = view[key];"), "camera value const missing");
+  assert.ok(!app.includes("view.bob"), "bob Off check still walks view.bob");
+  assert.ok(app.includes('const shown = key === "bob" && !value ? "Off" : value +'), "shown text not derived from value");
+  assert.ok(app.includes("value={value}"), "camera slider value not from the const");
+});
+
 // The performance-overlay toggle read hud.perfHud three times per
 // render (class, pressed state, click negation).
 test("settings resolves perfHud once", () => {

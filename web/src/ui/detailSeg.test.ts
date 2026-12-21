@@ -330,7 +330,8 @@ test("detail assigned gate is resolved once", () => {
   const bag = src.slice(src.indexOf("function Bag"), src.indexOf("function Shop"));
   assert.ok(bag.includes("const assigned = assignedSlot >= 0;"), "assigned gate not resolved once");
   assert.equal(bag.split("assignedSlot >= 0").length - 1, 1, "assignedSlot gate re-derived outside its const");
-  assert.equal([...bag.matchAll(/\{assigned [?&]/g)].length, 2, "hotbar notes do not gate on assigned");
+  assert.equal([...bag.matchAll(/\{assigned [?&]/g)].length, 1, "tap-again note does not gate on assigned");
+  assert.ok(bag.includes("const assignedNote = assigned ?"), "assigned note does not gate on assigned");
 });
 
 // Detail re-derived selFood > 0 twice (Eat/Use verb, food line
@@ -504,4 +505,14 @@ test("bag resolves overloaded note once", () => {
   assert.ok(src.includes('const overloadedNote = overloaded ? " · Overloaded" : "";'), "overloaded note not resolved once");
   assert.ok(src.includes("{load}/{LOAD_LIMIT}{overloadedNote}"), "carry readout does not read overloadedNote");
   assert.equal(src.split('{overloaded ? " · Overloaded"').length - 1, 0, "overloaded note still branched in JSX");
+});
+
+// Detail built the hotbar assigned-slot suffix inline in JSX beside
+// resolved assigned/assignedSlot; resolve the note once.
+test("detail resolves hotbar assigned note once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const bag = src.slice(src.indexOf("function Bag"), src.indexOf("function Shop"));
+  assert.ok(bag.includes('const assignedNote = assigned ? ` (now in slot ${hotbarKey(assignedSlot)})` : "";'), "assigned note not resolved once");
+  assert.ok(bag.includes("put this item there{assignedNote}.</p>"), "hotbar help does not read assignedNote");
+  assert.equal(bag.split("{assigned ? ` (now in slot").length - 1, 0, "assigned note still branched in JSX");
 });

@@ -23,8 +23,9 @@ test("place button names the piece and why it is disabled", () => {
 test("chest buttons announce busy while disabled", () => {
   const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
   // Both directions disable while busy but labels promised the action.
-  assert.ok(src.includes('stored${busy ? ", busy" : ""}'), "withdraw label hides busy");
-  assert.ok(src.includes('Store ${name}${busy ? ", busy" : ""}'), "deposit label hides busy");
+  assert.ok(src.includes('const busySuffix = busy ? ", busy" : "";'), "busy suffix not resolved once");
+  assert.ok(src.includes("stored${busySuffix}"), "withdraw label hides busy");
+  assert.ok(src.includes("Store ${name}${busySuffix}"), "deposit label hides busy");
 });
 
 test("rotate and salvage buttons name the piece and mode change", () => {
@@ -159,4 +160,13 @@ test("settlement need rows resolve met and shown once", () => {
   assert.ok(src.includes("const shown = Math.min(have, need);"), "shown not resolved once");
   assert.equal(src.split("have >= need").length - 1, 1, "have/need compared more than once");
   assert.equal(src.split("Math.min(have, need)").length - 1, 1, "shown progress computed more than once");
+});
+
+// Chest stock/bag labels each built the busy suffix inline;
+// resolve it once in ChestPanel.
+test("chest panel resolves busy suffix once", () => {
+  const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
+  const chest = src.slice(src.indexOf("function ChestPanel"));
+  assert.ok(chest.includes('const busySuffix = busy ? ", busy" : "";'), "busy suffix not resolved once");
+  assert.equal(chest.split('busy ? ", busy"').length - 1, 1, "busy suffix built more than once in ChestPanel");
 });

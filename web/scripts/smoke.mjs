@@ -5,13 +5,14 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { PGlite } from "@electric-sql/pglite";
 import { arg, open, tap } from "./lib/harness.mjs";
+import { createFlow, bagEqual } from "./lib/flow.mjs";
 
 const out = arg("out", "");
 if (out) mkdirSync(out, { recursive: true });
 const h = await open({ url: arg("url", "http://127.0.0.1:4173/"), width: 960, height: 540, quality: "low" });
 const { V, page } = h;
-const fails = [];
-const check = (ok, what) => { console.log(`${ok ? "ok  " : "FAIL"} ${what}`); if (!ok) fails.push(what); };
+const flow = createFlow();
+const check = flow.check;
 const shot = (name) => (out ? page.screenshot({ path: join(out, `smoke-${name}.png`) }) : null);
 try {
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -82,7 +83,7 @@ try {
   await h.enter("Smoke");
   const s = await V("state");
   check(Math.hypot(s.x - 1.5, s.z + 16) < 3, `position restored after reload (${s.x.toFixed(1)}, ${s.z.toFixed(1)})`);
-  check(JSON.stringify([...s.items].sort()) === JSON.stringify([...bag].sort()), "bag restored after reload");
+  check(bagEqual(s.items, bag), "bag restored after reload");
   check((await V("finds")).find((f) => f.id === "c_over_mill").got, "opened cache stays open after reload");
   await shot("reloaded");
   // P0-05: with the network gone, the kept page still opens and draws in its own typefaces
@@ -143,9 +144,7 @@ try {
   await page.waitForFunction(() => window.__veyr?.state().mode === "play", null, { timeout: 120000 });
   const wake = await V("state");
   check(wake.zone === "hunt" && (await V("zoneMobs", "hunt")).length > 0, "waking at the Royal Kennels entrance loads the Hunting Grounds");
-} catch (e) { fails.push("harness: " + e.message); console.log("FAIL harness: " + e.message); }
-const errs = h.errors.filter((e) => !/net::ERR_FAILED|Failed to load resource/.test(e));
-check(errs.length === 0, `no page errors${errs.length ? ": " + errs.slice(0, 3).join(" | ") : ""}`);
-check(h.blocked.length === 0, `no requests to Google Fonts${h.blocked.length ? ": " + h.blocked[0] : ""}`);
+} catch (e) { flow.fail("harness: " + e.message); }
+flow.pageErrors(h.errors, h.blocked);
 await h.browser.close();
-process.exit(fails.length ? 1 : 0);
+process.exit(flow.exitCode);

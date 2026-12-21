@@ -688,6 +688,7 @@ function generic(id: string) {
     const haunch = id === "cons_home_spit_haunch";
     const bread = id === "cons_bread";
     const roast = id === "cons_roast" || id === "cons_boar_roast";
+    const flatbread = id === "cons_home_flatbread";
     if (bread)
       return (
         <g {...S}>
@@ -703,7 +704,7 @@ function generic(id: string) {
         </g>
       );
     // solid food: drawn as food, not the potion flask below
-    if (id === "cons_home_flatbread")
+    if (flatbread)
       return (
         <g {...S}>
           <ellipse cx="24" cy="27" rx="17" ry="8" fill="#d8a860" />

@@ -146,15 +146,17 @@ export class Crowd {
       p.show = visible && !night && dc < 90;
       live[m.batch] = Math.max(live[m.batch], m.slot + 1);
       if (!p.show) {
-        this.batches[m.batch]?.set(m.slot, p, 0.8);
+        this.batches[m.batch]?.set(m.slot, p, m.speed);
         continue;
       }
       const dx = m.tx - p.x, dz = m.tz - p.z;
       const dist = Math.hypot(dx, dz);
       const dpl = Math.hypot(player.x - p.x, player.z - p.z);
+      let pace = m.speed;
       if (dpl < 1.3) {
         // step aside from the player rather than stand in their way
         const ax = (p.x - player.x) / (dpl || 1), az = (p.z - player.z) / (dpl || 1);
+        pace = 1.6;
         const s = resolve(p.x + ax * 1.6 * dt, p.z + az * 1.6 * dt);
         p.x = s.x;
         p.z = s.z;
@@ -193,7 +195,7 @@ export class Crowd {
         }
       }
       p.y = groundAt(p.x, p.z);
-      this.batches[m.batch]?.set(m.slot, p, 0.8);
+      this.batches[m.batch]?.set(m.slot, p, pace);
     }
     this.batches.forEach((b, k) => b?.flush(this.clock, live[k]));
   }

@@ -1408,6 +1408,7 @@ function Shop({ api, hud }: { api: GameApi; hud: Hud }) {
                 const { id, name: itemName, ok, price: cost } = it;
                 const price = countLabel(cost, "crown");
                 const rowClass = ["vm-craft", ok && "ok"].filter(Boolean).join(" ");
+                const buyLabel = `Buy ${itemName} for ${price}${cost > crowns ? ", not enough crowns" : ""}`;
                 return (
                 <div key={id} className={rowClass}>
                   <ItemIcon id={id} size={40} />
@@ -1415,7 +1416,7 @@ function Shop({ api, hud }: { api: GameApi; hud: Hud }) {
                     <b>{itemName}</b>
                     <span>{price}</span>
                   </div>
-                  <button className="vm-mbtn small primary" disabled={!ok} aria-label={`Buy ${itemName} for ${price}${cost > crowns ? ", not enough crowns" : ""}`} onClick={() => api.buy(id, 1)}>
+                  <button className="vm-mbtn small primary" disabled={!ok} aria-label={buyLabel} onClick={() => api.buy(id, 1)}>
                     Buy
                   </button>
                 </div>
@@ -1427,6 +1428,8 @@ function Shop({ api, hud }: { api: GameApi; hud: Hud }) {
                   const { uid, id, name: itemName, count, price: cost } = it;
                   const price = countLabel(cost, "crown");
                   const many = count > 1;
+                  const sellLabel = `Sell one ${itemName} for ${price}`;
+                  const sellAllLabel = `Sell all ${count} ${itemName} for ${countLabel(cost * count, "crown")}`;
                   return (
                   <div key={uid} className="vm-craft ok">
                     <ItemIcon id={id} size={40} />
@@ -1434,11 +1437,11 @@ function Shop({ api, hud }: { api: GameApi; hud: Hud }) {
                       <b>{itemName}{many ? ` ×${count}` : ""}</b>
                       <span>{price} each</span>
                     </div>
-                    <button className="vm-mbtn small" aria-label={`Sell one ${itemName} for ${price}`} onClick={() => api.sell(uid, 1)}>
+                    <button className="vm-mbtn small" aria-label={sellLabel} onClick={() => api.sell(uid, 1)}>
                       Sell
                     </button>
                     {many && (
-                      <button className="vm-mbtn small" aria-label={`Sell all ${count} ${itemName} for ${countLabel(cost * count, "crown")}`} onClick={() => api.sell(uid, count)}>
+                      <button className="vm-mbtn small" aria-label={sellAllLabel} onClick={() => api.sell(uid, count)}>
                         All
                       </button>
                     )}

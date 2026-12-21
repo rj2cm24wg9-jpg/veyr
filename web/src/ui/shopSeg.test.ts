@@ -7,9 +7,12 @@ import { readFileSync } from "node:fs";
 // the labels in source.
 test("shop buy/sell buttons name item, price and count", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
-  assert.ok(src.includes("aria-label={`Buy ${itemName} for ${price}"), "buy label hides item/price");
-  assert.ok(src.includes("aria-label={`Sell one ${itemName} for ${price}`}"), "sell label hides item/price");
-  assert.ok(src.includes("aria-label={`Sell all ${count} ${itemName} for ${countLabel(cost * count, \"crown\")}`}"), "sell-all label hides count/total");
+  assert.ok(src.includes("const buyLabel = `Buy ${itemName} for ${price}"), "buy label hides item/price");
+  assert.ok(src.includes("aria-label={buyLabel}"), "buy button does not read buyLabel");
+  assert.ok(src.includes("const sellLabel = `Sell one ${itemName} for ${price}`;"), "sell label hides item/price");
+  assert.ok(src.includes("aria-label={sellLabel}"), "sell button does not read sellLabel");
+  assert.ok(src.includes("const sellAllLabel = `Sell all ${count} ${itemName} for ${countLabel(cost * count, \"crown\")}`;"), "sell-all label hides count/total");
+  assert.ok(src.includes("aria-label={sellAllLabel}"), "sell-all button does not read sellAllLabel");
 });
 
 test("buy button says when crowns are short", () => {
@@ -26,8 +29,8 @@ test("empty buy stock says so instead of a blank panel", () => {
 test("shop rows compute the price label once, not per span and button", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.equal(src.split('countLabel(cost, "crown")').length - 1, 2, "price label computed more than once per row");
-  assert.ok(src.includes("aria-label={`Buy ${itemName} for ${price}"), "buy label does not read the shared price");
-  assert.ok(src.includes("aria-label={`Sell one ${itemName} for ${price}`}"), "sell label does not read the shared price");
+  assert.ok(src.includes("const buyLabel = `Buy ${itemName} for ${price}"), "buy label does not read the shared price");
+  assert.ok(src.includes("const sellLabel = `Sell one ${itemName} for ${price}`;"), "sell label does not read the shared price");
 });
 
 // Shop walked sh.name/buys/stock/sell and hud.crowns on every render
@@ -95,4 +98,20 @@ test("shop tabs resolve tab classes once", () => {
   assert.ok(shop.includes("className={sellClass}"), "sell tab does not read sellClass");
   assert.equal(shop.split('onBuy ? "on"').length - 1, 1, "onBuy still branched outside its const");
   assert.equal(shop.split('onSell ? "on"').length - 1, 1, "onSell still branched outside its const");
+});
+
+// Buy/sell rows built their accessible labels inline in JSX beside
+// resolved itemName/price/count/cost; resolve them once.
+test("shop rows resolve buy and sell labels once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const shop = src.slice(src.indexOf("function Shop"), src.indexOf("function TravelMap"));
+  assert.ok(shop.includes("const buyLabel = `Buy ${itemName} for ${price}${cost > crowns ? \", not enough crowns\" : \"\"}`;"), "buy label not resolved once");
+  assert.ok(shop.includes("aria-label={buyLabel}"), "buy button does not read buyLabel");
+  assert.ok(shop.includes("const sellLabel = `Sell one ${itemName} for ${price}`;"), "sell label not resolved once");
+  assert.ok(shop.includes("aria-label={sellLabel}"), "sell button does not read sellLabel");
+  assert.ok(shop.includes("const sellAllLabel = `Sell all ${count} ${itemName} for ${countLabel(cost * count, \"crown\")}`;"), "sell-all label not resolved once");
+  assert.ok(shop.includes("aria-label={sellAllLabel}"), "sell-all button does not read sellAllLabel");
+  assert.equal(shop.split("Buy ${itemName}").length - 1, 1, "buy label still built in JSX");
+  assert.equal(shop.split("Sell one ${itemName}").length - 1, 1, "sell label still built in JSX");
+  assert.equal(shop.split("Sell all ${count}").length - 1, 1, "sell-all label still built in JSX");
 });

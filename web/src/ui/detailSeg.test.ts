@@ -477,3 +477,12 @@ test("hot-pick and gear rows resolve title once", () => {
   assert.ok(!bag.includes('title={here ? "Tap again'), "hot-pick title still inline");
   assert.ok(!bag.includes("title={filled ? slotLabel"), "gear title still inline");
 });
+
+// The carry-weight readout built its fill width inline in JSX beside
+// resolved load/hasLoad/weightClass; resolve it once.
+test("bag resolves carry load width once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes('const loadWidth = hasLoad ? `${Math.min(100, (load / LOAD_LIMIT) * 100)}%` : "0%";'), "load width not resolved once");
+  assert.ok(src.includes("<i style={{ width: loadWidth }} />"), "carry weight fill does not read loadWidth");
+  assert.equal(src.split("(load / LOAD_LIMIT) * 100").length - 1, 1, "load width still built inline");
+});

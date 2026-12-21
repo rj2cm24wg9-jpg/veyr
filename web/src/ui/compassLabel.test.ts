@@ -60,8 +60,19 @@ test("compass resolves strip position once", () => {
 test("compass marks resolve their class once", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   const compass = src.slice(src.indexOf("function Compass"), src.indexOf("function Minimap"));
-  assert.ok(compass.includes('l.length > 1 ? " minor" : l === "N" ? " north" : ""'), "mark class not resolved in the memo");
+  assert.ok(compass.includes('l.length > 1 ? "minor" : l === "N" ? "north" : ""'), "mark class not resolved in the memo");
   assert.ok(compass.includes("marks.map(([l, a, cls])"), "mark class not destructured per row");
-  assert.ok(compass.includes("className={`vm-cmark${cls}`}"), "mark class not read from the row");
+  assert.ok(compass.includes("className={markClass}"), "mark class not read from the row");
   assert.equal(compass.split("l.length").length - 1, 1, "label length still walked outside the memo");
+});
+
+// Compass mark rows built their vm-cmark class inline in JSX with a
+// leading-space suffix in the memo; resolve the mark class once per
+// row via filter/join.
+test("compass marks resolve mark class once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const compass = src.slice(src.indexOf("function Compass"), src.indexOf("function Minimap"));
+  assert.ok(compass.includes('const markClass = ["vm-cmark", cls].filter(Boolean).join(" ");'), "mark class not resolved once");
+  assert.ok(compass.includes("className={markClass}"), "mark row does not read markClass");
+  assert.equal(compass.split("vm-cmark${").length - 1, 0, "mark class still built inline");
 });

@@ -574,15 +574,16 @@ function Compass({ hud }: { hud: Hud }) {
   const halfSpan = span / 2;
   const left = (v: number) => `${50 + (v / span) * 100}%`;
   const { bearing, camYaw, dist } = hud;
-  const marks = useMemo(() => ["N", "NE", "E", "SE", "S", "SW", "W", "NW"].map((l, i) => [l, i < 5 ? (i * Math.PI) / 4 : ((i - 8) * Math.PI) / 4, l.length > 1 ? " minor" : l === "N" ? " north" : ""] as const), []);
+  const marks = useMemo(() => ["N", "NE", "E", "SE", "S", "SW", "W", "NW"].map((l, i) => [l, i < 5 ? (i * Math.PI) / 4 : ((i - 8) * Math.PI) / 4, l.length > 1 ? "minor" : l === "N" ? "north" : ""] as const), []);
   const objectiveClass = ["vm-cobj", bearing !== null && Math.abs(bearing) > halfSpan && "edge"].filter(Boolean).join(" ");
   return (
     <div className="vm-compass" role="img" aria-label={compassLabel(bearing, dist)}>
       {marks.map(([l, a, cls]) => {
         const rel = Math.atan2(Math.sin(a - camYaw), Math.cos(a - camYaw));
         if (Math.abs(rel) > halfSpan) return null;
+        const markClass = ["vm-cmark", cls].filter(Boolean).join(" ");
         return (
-          <span key={l} className={`vm-cmark${cls}`} style={{ left: left(rel) }}>
+          <span key={l} className={markClass} style={{ left: left(rel) }}>
             {l}
           </span>
         );

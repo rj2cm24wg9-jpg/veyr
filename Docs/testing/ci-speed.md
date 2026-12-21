@@ -91,10 +91,23 @@ wall-clock and the black-frame dpr2 leg here after the first dispatch.
 
 ## Verify at merge
 
-- If branch protection requires specific check names, the old
-  "browser reference client" name is gone (now `browser: …` jobs) and
-  skipped jobs on docs/config-only PRs must count as passing — update
-  required checks to the new names, or the merge gate will wait forever.
+- Branch protection: verified 21 Dec 2026 evening GMT via `gh api` —
+  `branches/main/protection` returns 404 "Branch not protected",
+  `rulesets` is `[]` and `rules/branches/main` is `[]`. There is no
+  required-check gate to update; the merge gate is process, not GitHub.
+  If protection is ever added, the old "browser reference client" name
+  is gone; require the new names instead and make skipped jobs on
+  docs/config-only PRs count as passing, or the gate waits forever.
+  New check names: `changed paths`, `web core (checks, unit tests,
+  build)`, `sim, server, client core, Unity compile checks`,
+  `benchmark method validation and Low cold views 1-6 (HEADLESS
+  counts)`, `multiplayer, four clients on the local realm (MP-T0)`,
+  `browser: smoke`, `browser: endings and character sheet`,
+  `browser: music`, `browser: music in a fight and region loading`,
+  `browser: location notice (<profile>)` ×3, `browser: map
+  (<profile>)` ×3, `browser: HUD layout and death screen`,
+  `browser: black-frame (<profile>, <tier> pass <n> samples <range>)`
+  ×24.
 - First full run: confirm map screenshots complete inside 30 s on the
   runner, and black-frame dpr2/high finishes inside its 45-min job cap.
 

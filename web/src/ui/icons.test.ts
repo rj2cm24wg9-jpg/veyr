@@ -54,7 +54,7 @@ test("hide vest and trailrunner boots are not plate metal", () => {
 
 test("fire weapons show their ember, not just the ember sword", () => {
   const src = readFileSync(new URL("./icons.tsx", import.meta.url), "utf8");
-  assert.ok(src.includes('d.element === "fire"'), "fire element (ember bow, ruby blade) has no icon handling");
+  assert.ok(src.includes('element === "fire"'), "fire element (ember bow, ruby blade) has no icon handling");
   assert.ok(src.includes("wpn_home_tongspear"), "Ember-Tip Spear has no icon handling (plain spearhead)");
 });
 
@@ -71,4 +71,14 @@ test("trinket icon resolves ring once", () => {
   const src = readFileSync(new URL("./icons.tsx", import.meta.url), "utf8");
   assert.equal(src.split('id.includes("ring")').length - 1, 1, "ring checked more than once");
   assert.ok(src.includes('const ring = id.includes("ring");'), "ring not resolved once");
+});
+
+// generic() walked d.kind x6, d.set x3, d.slot/d.tier/d.family x2 for
+// one item definition.
+test("generic icon resolves item fields once", () => {
+  const src = readFileSync(new URL("./icons.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("const { kind, set, slot, tier, rarity, element, family } = d;"), "item fields not destructured once");
+  for (const walk of ["d.kind", "d.set", "d.slot", "d.tier", "d.rarity", "d.element", "d.family"]) {
+    assert.ok(!src.includes(walk), `${walk} still walked`);
+  }
 });

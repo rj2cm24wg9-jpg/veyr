@@ -416,9 +416,10 @@ function shade(hex: string, k: number) {
 function generic(id: string) {
   const d = ITEMS[id];
   if (!d) return <circle cx="24" cy="24" r="12" {...S} fill="#a39888" />;
+  const { kind, set, slot, tier, rarity, element, family } = d;
   const forged = MATERIAL_TINT.find(([k]) => id.includes(k))?.[1];
-  const metal = forged ?? (id === "wpn_ember_sword" ? "#e0a070" : id === "wpn_finlay_longsword" || d.set === "bk" ? "#2c2e34" : d.set === "hound" ? "#2a2622" : TIER_METAL[Math.min(6, d.tier)]);
-  const trim = d.rarity === "unique" || d.rarity === "legendary" ? "#d7a441" : "#4a3a2a";
+  const metal = forged ?? (id === "wpn_ember_sword" ? "#e0a070" : id === "wpn_finlay_longsword" || set === "bk" ? "#2c2e34" : set === "hound" ? "#2a2622" : TIER_METAL[Math.min(6, tier)]);
+  const trim = rarity === "unique" || rarity === "legendary" ? "#d7a441" : "#4a3a2a";
   if (id === "coin_crown")
     return (
       <g {...S}>
@@ -428,7 +429,7 @@ function generic(id: string) {
       </g>
     );
   const gem = GEM_TINT.find(([k]) => id.includes(k))?.[1];
-  if (d.slot === "trinket" && d.kind === "armour") {
+  if (slot === "trinket" && kind === "armour") {
     const ring = id.includes("ring");
     return (
       <g {...S}>
@@ -438,7 +439,7 @@ function generic(id: string) {
       </g>
     );
   }
-  if (d.kind === "mat" && (id.startsWith("gem_") || ORE_IDS.has(id) || id.endsWith("_bar") || id === "mat_brick" || id === "mat_glass" || id === "mat_plank")) {
+  if (kind === "mat" && (id.startsWith("gem_") || ORE_IDS.has(id) || id.endsWith("_bar") || id === "mat_brick" || id === "mat_glass" || id === "mat_plank")) {
     if (id.startsWith("gem_"))
       return (
         <g {...S}>
@@ -484,10 +485,10 @@ function generic(id: string) {
       </g>
     );
   }
-  if (d.kind === "weapon") {
+  if (kind === "weapon") {
     // Ember-Tip Spear carries no fire element in data; its name/recipe are the ember.
-    const ember = d.element === "fire" || id === "wpn_home_tongspear";
-    switch (d.family) {
+    const ember = element === "fire" || id === "wpn_home_tongspear";
+    switch (family) {
       case "axe":
         return (
           <g {...S}>
@@ -544,7 +545,7 @@ function generic(id: string) {
           </g>
         );
       default: {
-        const big = d.family === "greatsword";
+        const big = family === "greatsword";
         return (
           <g {...S}>
             <path d={big ? "M10 38 L36 8 L40 8 L40 12 L14 42 Z" : "M12 36 L34 12 L38 12 L38 16 L16 38 Z"} fill={metal} />
@@ -555,11 +556,11 @@ function generic(id: string) {
       }
     }
   }
-  if (d.kind === "armour") {
+  if (kind === "armour") {
     const dark = shade(metal, 0.62);
     const lite = shade(metal, 1.25);
-    const soft = d.set === "leather" || d.tier <= 1;
-    switch (d.slot) {
+    const soft = set === "leather" || tier <= 1;
+    switch (slot) {
       case "head":
         return soft ? (
           <g {...S}>
@@ -630,7 +631,7 @@ function generic(id: string) {
         );
     }
   }
-  if (d.kind === "trinket")
+  if (kind === "trinket")
     return (
       <g {...S}>
         <path d="M16 34 C16 22 32 22 32 34 Z" fill="#b5893a" />
@@ -638,7 +639,7 @@ function generic(id: string) {
         <path d="M24 22 V14" stroke="#8e2f2f" strokeWidth={3} />
       </g>
     );
-  if (d.kind === "consumable") {
+  if (kind === "consumable") {
     // each named drink/salve reads by its own colour; substring rules are the fallback
     const liquids: Record<string, string> = {
       cons_greater_draught: "#e83a5a", // brighter than the plain draught's #c8384a

@@ -163,6 +163,7 @@ export function Controls({ api, hud }: { api: GameApi; hud: Hud }) {
   });
 
   const bandages = hud.items.filter((i) => isHeal(i.id)).reduce((n, i) => n + i.count, 0);
+  const prompt = hud.home?.building || hud.home?.chest ? "" : hud.prompt;
   const promptIcon = hud.prompt.startsWith("Talk") ? "speak" : hud.prompt.startsWith("Gather") ? "gather" : /Enter|Leave|Out|door|Gate/i.test(hud.prompt) ? "door" : "hand";
 
   return (
@@ -186,11 +187,12 @@ export function Controls({ api, hud }: { api: GameApi; hud: Hud }) {
           <div className="vm-knob" />
         </div>
       )}
+      <div className="vm-prompt-announcement" aria-live="polite" aria-atomic="true">{prompt}</div>
       {!hud.home?.building && !hud.home?.chest && <div className="vm-cluster">
-        {hud.prompt && (
-          <button className="vm-btn vm-prompt" {...btn("interact")}>
+        {prompt && (
+          <button type="button" className="vm-btn vm-prompt" onClick={() => api.press("interact")}>
             <Glyph name={promptIcon as "hand"} size={22} />
-            <span>{hud.prompt}</span>
+            <span>{prompt}</span>
             {!hud.pad && <kbd aria-hidden="true">{keyLabel(codes("interact")[0])}</kbd>}
           </button>
         )}

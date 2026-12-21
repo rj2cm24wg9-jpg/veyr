@@ -4,6 +4,7 @@ import schemaSql from "../../server/schema.sql?raw";
 import seedSql from "../../server/seed.sql?raw";
 import { newerCodex, primeCodex } from "../game/data/codex";
 import { backfillSoloCrafts } from "./solo-crafts";
+import { soloPortalSeed } from "./solo-portal-seed";
 import { createSaver } from "./solo-save";
 import type { ZoneId } from "../game/data/zones";
 import { REALM_API } from "./api";
@@ -280,12 +281,13 @@ export function soloBackend(): Promise<SoloBackend> {
       durable = false;
       pg = await openDb();
     }
-    const version = hash(schemaSql + seedSql);
+    const version = hash(schemaSql + seedSql + soloPortalSeed);
     await pg.exec("create table if not exists vm_solo_meta (k text primary key, v text not null)");
     const have = await pg.query<{ v: string }>("select v from vm_solo_meta where k = 'schema'");
     if (have.rows[0]?.v !== version) {
       await pg.exec(schemaSql);
       await pg.exec(seedSql);
+      await pg.exec(soloPortalSeed);
       await pg.query("insert into vm_solo_meta (k, v) values ('schema', $1) on conflict (k) do update set v = excluded.v", [version]);
     }
     let chain = Promise.resolve();

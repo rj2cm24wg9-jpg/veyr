@@ -38,7 +38,7 @@ import { LEVEL_XP, armourCut, levelOf, statsFor } from "./data/progression.ts";
 import { QUEST_BY_ID, type QuestStep } from "./data/quests.ts";
 import { SELL_RATE, SHOPS } from "./data/shops.ts";
 import { autoStarts, carriesOn, followed, hostedQuestCatalogue, isActive, isDone, journal, levelWarning, nextWork, npcBusiness, OPTIONAL_BOSSES, questOpen, readyToStep, roadDone, tracked, type JournalEntry, type QuestBook, type QuestCtx } from "./systems/quests.ts";
-import { HEAL_FULL, LOAD_LIMIT, addItem, canMine, chopSeconds, consume, countOf, craftList, equip, equipped, gatherFits, gateOpen, holdsEdge, grantUniques, isHeal, item, packLoad, recipeHint, recipeLevel, roomFor, strikeDamage, tryCraft, type Stack, uidMinter } from "./rules";
+import { HEAL_FULL, LOAD_LIMIT, addItem, canMine, chopSeconds, consume, countOf, craftList, equip, equipped, gateOpen, holdsEdge, grantUniques, isHeal, item, packLoad, recipeHint, recipeLevel, roomFor, strikeDamage, tryCraft, type Stack, uidMinter } from "./rules";
 import { HOTBAR_SIZE, assignHotbarSlot, clearHotbarSlot, decodeHotbarAssignment, deriveHotbar, encodeHotbarAssignment, reconcileHotbar, resolveHotbarSlot, stowedWeaponId } from "./systems/hotbar";
 import { Audio } from "./engine/audio";
 import type { ThemeId } from "./engine/music";
@@ -68,7 +68,7 @@ import { DUN, GATE, REGION_TITLE, SPAWN, regionAt } from "./world/layout";
 import { chartOf, type Chart } from "./data/chart";
 import { HOME, mayRecall } from "./data/home";
 import { revealSurvey } from "./data/discovery";
-import { PORTALS, SHRINES, STATIONS, STATION_NAMES, ZONES, toWorld, zoneAt, type PortalDef, type Station, type ZoneId } from "./data/zones";
+import { PORTALS, SHRINES, STATIONS, STATION_NAMES, ZONES, firstPortalToward, toWorld, zoneAt, type PortalDef, type Station, type ZoneId } from "./data/zones";
 import { buildOverworld, type NodeDef, type Overworld } from "./world/overworld";
 import { STARTER_EXIT } from "./world/excavationProtection";
 import { buildMeshy20 } from "./world/meshy20";
@@ -93,7 +93,9 @@ import { KINGDOM_NPCS } from "./world/zones/kingdom_npcs";
 import { MIRE_NPCS } from "./world/zones/mire_npcs";
 import { WASTE_NPCS } from "./world/zones/waste_npcs";
 import { RemotePlayer, type NetPlayer } from "./play/remote";
+import { TerrainPickups } from "./play/terrain-pickups";
 import { weaponModel } from "./play/weapons";
+import { Exchange } from "../net/exchange";
 import type { BossJson, CharacterJson, EnterJson, HeartbeatJson, QuestJson, Realm, StackJson } from "../net/realm";
 import type { SoloBackend } from "../net/solo";
 import { REALM_API } from "../net/api";
@@ -1072,6 +1074,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   // ------------------------------------------------------------ online state (null in single player)
   type Online = {
     realm: Realm;
+    exchange: Exchange;
     room: Room;
     worldId: string;
     code: string;
@@ -1840,22 +1843,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const wayLand = new WeakMap<THREE.Vector3, ZoneId>();
   /** The first portal on the way from this zone toward another (doors form a small graph). */
   function wayTo(target: ZoneId): THREE.Vector3 | null {
-    if (target === P.zone) return null;
-    const prev = new Map<ZoneId, PortalDef>();
-    const seen = new Set<ZoneId>([P.zone]);
-    const queue: ZoneId[] = [P.zone];
-    while (queue.length) {
-      const z = queue.shift()!;
-      for (const p of PORTALS) {
-        if (p.from !== z || seen.has(p.to)) continue;
-        seen.add(p.to);
-        prev.set(p.to, p);
-        queue.push(p.to);
-      }
-    }
-    let step = prev.get(target);
+    const step = firstPortalToward(P.zone, target);
     if (!step) return null;
-    while (step.from !== P.zone) step = prev.get(step.from)!;
     const w = toWorld(step.from, step.x, step.z);
     const at = new THREE.Vector3(w.x, 0, w.z);
     wayLand.set(at, target);
@@ -2040,12 +2029,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   /**
    * The main road is walked and nobody has work: say so rather than go blank. A boss no quest names (Bram, Stevie) that
-   * still stands in this world is the one thing left to point at; with none, the chapter is done. Stevie is skipped
-   * in a shared world whose realm does not carry him yet (Burger Land's door is shut there).
+   * still stands in this world is the one thing left to point at; with none, the chapter is done.
    */
   function afterRoad(): { text: string; sub: string; at: THREE.Vector3 | null } {
     if (!roadDone(quests, questContent())) return { text: "", sub: "", at: null };
-    const id = OPTIONAL_BOSSES.find((b) => !worldFlags[BOSSES[b].flag] && !(BOSSES[b].zone === "burger" && !!online && !online.boss?.stevie));
+    const id = OPTIONAL_BOSSES.find((b) => !worldFlags[BOSSES[b].flag] && !(BOSSES[b].zone === "burger" && sharedNow()));
     if (id) {
       const b = BOSSES[id];
       const at = b.zone === P.zone ? new THREE.Vector3(ZONES[b.zone].ox + b.x, 0, b.z) : wayTo(b.zone);
@@ -2321,6 +2309,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     buildMeshyNpc02(world.root, world.groundAt, world.col, quality, "over");
     buildMeshyEnv01(world.root, world.groundAt, world.col, quality);
     zones.set("over", { root: world.root, groundAt: world.groundAt, blocked: world.inRiver, fires: world.fires, lamps: world.lamps, glows: [], nodes: world.nodes, anchors: world.anchors });
+    await spawnZoneBosses("over", world.root);
     loading = 0.6;
     push();
     await tick();
@@ -2401,6 +2390,21 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     for (const p of PORTALS) if (p.from === z) preloadZone(p.to);
   }
 
+  async function spawnZoneBosses(z: ZoneId, root: THREE.Object3D) {
+    for (const d of Object.values(BOSSES)) {
+      const make = d.zone === z && !bosses.has(d.id) ? BOSS_FACTORIES[d.id] : undefined;
+      if (!make) continue;
+      if (z !== "over") zoneLoadStage.set(z, "boss " + d.id);
+      const boss = (await make())(env, root);
+      if (worldFlags[d.flag]) boss.setDead();
+      else boss.reset();
+      boss.setPuppet(!!online && !(P.zone === z && online.room.isRunner));
+      const st = online?.boss[d.id];
+      if (st && st.max > 0 && !st.dead) boss.setMax(st.max);
+      bosses.set(d.id, boss);
+    }
+  }
+
   /** Builds a zone the first time anyone here needs it (its code is a separate download). */
   function ensureZone(z: ZoneId): Promise<boolean> {
     if (zones.has(z)) return Promise.resolve(true);
@@ -2475,18 +2479,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         for (const d of b.npcs ?? []) npcs.push(new Npc({ ...d, zone: z }, b.root));
         if (z === "kingdom") addCrowd(z, b.npcs ?? [], b.root);
         if (z === "kingdom" || z === "mire") buildMeshyNpc02(b.root, b.groundAt, zoneEnv(z).col, quality, z);
-        for (const d of Object.values(BOSSES)) {
-          const make = d.zone === z && !bosses.has(d.id) ? BOSS_FACTORIES[d.id] : undefined;
-          if (!make) continue;
-          zoneLoadStage.set(z, "boss " + d.id);
-          const boss = (await make())(env, b.root);
-          if (worldFlags[d.flag]) boss.setDead();
-          else boss.reset();
-          boss.setPuppet(!!online && !(P.zone === z && online.room.isRunner));
-          const st = online?.boss[d.id];
-          if (st && st.max > 0 && !st.dead) boss.setMax(st.max);
-          bosses.set(d.id, boss);
-        }
+        await spawnZoneBosses(z, b.root);
         zoneLoadStage.set(z, "mobs");
         spawnZoneMobs(z);
         watchMaterialUniforms(b.root);
@@ -2571,6 +2564,23 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   // ------------------------------------------------------------ interactions
   const interacts: Interact[] = [];
+  const terrainPickups = new TerrainPickups();
+
+  async function claimTerrain(id: string) {
+    if (P.action !== "none") return;
+    const o = online;
+    try {
+      const result = await terrainPickups.claim(id, heartbeat);
+      if (!result || online !== o) return;
+      if (result.ok) {
+        setItems(result.items);
+        audio.pickup();
+        say(`Picked up ${result.got.count} × ${item(result.got.def).name}`);
+      } else if (result.why === "full") say("Make room before picking this up.");
+    } catch (e) {
+      if (online === o) netError(e);
+    }
+  }
   // ---------------------------------------------------------- hidden caches and rune stones
   /** A real shared world (not the private one single player runs on this device). */
   const sharedNow = () => !!online && !online.realm.solo;
@@ -3421,6 +3431,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       prompt = label;
       promptAct = it.act;
     }
+    for (const drop of terrainPickups.nearby(P.x, P.z)) {
+      if (drop.zone !== P.zone) continue;
+      const score = view.first ? sight(drop.x, drop.z, 0.35, 0.28) : Math.hypot(drop.x - P.x, drop.z - P.z);
+      if (!Number.isFinite(score) || score >= best) continue;
+      best = score;
+      prompt = `Pick up ${drop.count} × ${item(drop.def).name}`;
+      promptAct = () => { if (drop.zone === P.zone) void claimTerrain(drop.id); };
+    }
     if (online)
       for (const r of online.remotes.values()) {
         if (!r.state.dead || r.state.zone !== P.zone || !r.live(performance.now())) continue;
@@ -3646,7 +3664,6 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
     if (P.action !== "none" && P.action !== "gather") return;
     if (n.growTree && (P.action !== "none" || chopping)) return;
-    if (soloSession() && !gatherFits(items, n.item, !hasEdge())) return say("Your material pack is full. Make room before gathering.");
     const tier = n.tier >= 2 ? (nodeTool(n) === "axe" ? axeTier() : toolTier()) : 9;
     const why = canMine(n.tier, n.seal, tier, seals);
     if (why) {
@@ -3716,6 +3733,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       strikeIds.delete(n.id);
       rememberSeam(r.node, r.now);
       setItems(r.items);
+      if (r.node.left <= 0) terrainPickups.refresh();
       if (!r.drops.length) return;
       audio.pickup();
       audio.spent(n.item, nodeAt(n)); // AUDIO-02: the seam gives way
@@ -3737,7 +3755,6 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (n.seam) return strikeSeam(n);
     const st = nodeState.get(n.id) ?? { left: n.max, regrow: 0 };
     if (st.left <= 0) return;
-    if (soloSession() && !gatherFits(items, n.item, !hasEdge())) return say("Your material pack is full. Make room before gathering.");
     audio.gather(n.item, nodeAt(n));
     // what the Trail-Counted mark counts
     codex.ga = (codex.ga ?? 0) + 1;
@@ -3752,8 +3769,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       // MARKS-02: the realm counts the gather itself; until it answers, it is counted here as well
       if (realmMarks?.gathers !== undefined) realmMarks.gathers++;
       const o = online;
-      rpc<{ items: StackJson[]; item: string; node: { id: string; left: number; regrow_at: string }; now: string }>("vm_gather", { p_node: n.id })
+      const zone = P.zone;
+      heartbeat().then(() => {
+        if (online !== o || P.zone !== zone) return;
+        return rpc<{ items: StackJson[]; item: string; got?: number; node: { id: string; left: number; regrow_at: string }; now: string }>("vm_gather", { p_node: n.id });
+      })
         .then((r) => {
+          if (!r || online !== o) return;
           if (BENCH && n.growTree) console.debug("[vm_gather]", JSON.stringify({ node: r.node, item: r.item, now: r.now }));
           // the realm counts a gather it granted once told of it; it checks the grant itself
           if (online === o && realmMarks?.gathers !== undefined) markNote("gather");
@@ -3761,7 +3783,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           const rg = Math.max(0, (Date.parse(r.node.regrow_at) - Date.parse(r.now)) / 1000);
           nodeState.set(n.id, { left: r.node.left, regrow: rg });
           online?.room.event({ k: "node", id: n.id, l: r.node.left, rg: Math.round(rg) });
-          floater(`+1 ${item(r.item).name}`, n.x, n.y + 1.4, n.z, "heal");
+          const label = item(r.item).name;
+          if (r.got === 0) {
+            terrainPickups.refresh();
+            floater(`${label} dropped on the ground`, n.x, n.y + 1.4, n.z, "heal");
+          } else floater(`+1 ${label}`, n.x, n.y + 1.4, n.z, "heal");
           if (r.node.left <= 0) {
             say(item(r.item).name + " · the node is spent for now");
             audio.spent(n.item, nodeAt(n)); // AUDIO-02
@@ -4149,8 +4175,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const chapterShut = (p: PortalDef, shared = sharedNow()) => !!p.chapter && shared && questContent() < p.chapter;
   // the mine opens only once the realm is known to carry mining (a restore before the session exists trusts the save)
   const mineShut = (p: PortalDef, shared = !!online) => p.to === "mine" && shared && online?.mining !== true;
-  // STEVIE-01: Burger Land opens in a shared world only once the realm carries Stevie (seeded with the zone and its doors)
-  const burgerShut = (p: PortalDef, shared = !!online) => p.to === "burger" && shared && !online?.boss?.stevie;
+  const burgerShut = (p: PortalDef, shared = sharedNow()) => p.to === "burger" && shared;
   const portalOpen = (p: PortalDef, shared?: boolean) => !burgerShut(p, shared) && !mineShut(p, shared) && !chapterShut(p, shared) && (!p.flag || !!worldFlags[p.flag]);
   const shutText = (p: PortalDef) =>
     burgerShut(p) ? "Burger Land is available in Single Player until this realm is updated." :
@@ -6813,6 +6838,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         updateHazards(dt);
         if (bossLine && performance.now() - bossLine.at > 4200) bossLine = null;
         updateLockRing();
+        terrainPickups.bind(online?.exchange ?? null, zones.get(P.zone)?.root ?? null);
+        void terrainPickups.poll(P.zone, groundAt, performance.now(), !soloSession());
         nearestInteract();
         edgePortals();
         const reg: string = P.zone === "castle" ? (P.z > DUN.galleryZ1 + 4 ? "nursery" : "dungeon") : P.zone === "over" ? regionAt(P.x, P.z) : zones.get(P.zone)?.regionAt?.(P.x, P.z) ?? P.zone;
@@ -8568,6 +8595,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     for (const r of o.remotes.values()) r.remove();
     o.remotes.clear();
     online = null;
+    terrainPickups.bind(null, null);
     realmCrafts = null;
     realmMarks = null;
     realmZones.clear();
@@ -8585,6 +8613,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (!Object.hasOwn(ZONES, id)) return null;
     const target = id as ZoneId;
     if (target !== "castle" && !zones.has(target) && !ZONE_BUILDERS[target]) return null;
+    // A legacy solo save can already be inside Burger Land without having opened the Green Gate.
+    if (target === "burger") return shared ? null : target;
     const reachable = new Set<ZoneId>(["over"]);
     for (const zone of reachable) {
       if (zone === target) return zone;
@@ -8648,6 +8678,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       steed?.dispose();
       companion.dispose();
       leaveOnline();
+      terrainPickups.dispose();
       homeView?.dispose();
       canvas.removeEventListener("wheel", onWheel);
       window.removeEventListener("keydown", onKeyDown);
@@ -9055,7 +9086,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const room = new Room(realm.backend, w.id, { id: c.id, name: c.name, look: c.look }, P.zone, e.session
         ? { cid: e.session, read: () => realm.call<PeerSession[]>("vm_peer_sessions", { p_world: w.id, p_char: c.id }) } : undefined);
       online = {
-        realm, room, worldId: w.id, code: w.code, worldName: w.name, charId: c.id, day: w.day, remotes: new Map(), tickT: 0, beatT: 5, playAcc: 0,
+        realm, exchange: new Exchange(realm, w.id, c.id), room, worldId: w.id, code: w.code, worldName: w.name, charId: c.id, day: w.day, remotes: new Map(), tickT: 0, beatT: 5, playAcc: 0,
         boss: Object.fromEntries(Object.entries(w.boss ?? {}).filter(([, v]) => !!v)) as Record<string, BossJson>, arenaEmptyT: 0, wxSent: weightX, runner: false, lastBeat: 0, sa: room.stageA ? new StageA(room, rpc, P.zone) : null, eng: mpB() && !realm.solo ? new EngageQueue() : null, claims: mpB() && !realm.solo && room.stageA ? new ClaimQueue() : null, reported: new Set<string>(),
         names: new Set(w.members.filter((m) => m.online && m.character_id !== c.id).map((m) => m.character_id)),
         act1Missions: realm.solo,

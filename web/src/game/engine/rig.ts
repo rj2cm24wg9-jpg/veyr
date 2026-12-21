@@ -9,6 +9,9 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
  * every pose is computed in code, so there are no animation files to load.
  */
 
+/** Height the procedural body is modelled at, in metres. Looks scale the group from this. */
+export const HUMAN_BASE_HEIGHT = 1.8;
+
 export type Rig = {
   group: THREE.Group;
   mesh: THREE.SkinnedMesh;
@@ -493,15 +496,15 @@ export function buildHuman(look: HumanLook): Rig {
   if (look.soldier) soldierParts(b, look.soldier, f, hs, look);
   // build() bakes the parts in place, so the kept copy is taken first
   const kept = look.keepArmour ? b.parts.slice(a0).map((p) => ({ bone: p.bone, geo: p.geo.clone(), color: p.color.clone(), metal: p.metal })) : undefined;
-  const height = (look.height ?? 1.8) / 1.8;
-  const rig = b.build(charMat, 1.8 * height);
+  const height = (look.height ?? HUMAN_BASE_HEIGHT) / HUMAN_BASE_HEIGHT;
+  const rig = b.build(charMat, HUMAN_BASE_HEIGHT * height);
   if (kept) {
     rig.armour = kept;
     rig.armourCode = JSON.stringify({
       armour: look.armour ?? null,
       frame: f,
       headScale: hs,
-      height: look.height ?? 1.8,
+      height: look.height ?? HUMAN_BASE_HEIGHT,
     });
   }
   rig.group.scale.setScalar(height);
@@ -529,7 +532,7 @@ export function buildRealisticHuman(look: HumanLook): Rig {
     ...look,
     headScale: Math.min(look.headScale ?? 1, 0.92),
     frame: look.frame ?? 1,
-    height: look.height ?? 1.8,
+    height: look.height ?? HUMAN_BASE_HEIGHT,
     face: look.face === "toy" ? undefined : look.face,
   });
   const high = rig.mesh;
@@ -619,29 +622,29 @@ function armourParts(b: RigBuilder, a: ArmourLook, f: number) {
     const c = ARM_COL[a.head], metal = metalFor(a.head);
     switch (a.head) {
       case "leather":
-        openCap(24, c.base, false);
+        openCap(24, c.base, metal);
         break;
       case "iron":
-        openCap(14, c.base, true);
-        panel("head", [[-0.096, -0.006], [-0.09, 0.006], [0.09, 0.006], [0.096, -0.006], [0.082, -0.012], [-0.082, -0.012]], c.trim, true, 0, 0.14, 0.082, 0.006, 0.008);
-        panel("head", [[-0.014, 0.13], [0.014, 0.13], [0.01, 0.045], [0, 0.015], [-0.01, 0.045]], c.trim, true, 0, 0, 0.095, 0.007, 0.008);
+        openCap(14, c.base, metal);
+        panel("head", [[-0.096, -0.006], [-0.09, 0.006], [0.09, 0.006], [0.096, -0.006], [0.082, -0.012], [-0.082, -0.012]], c.trim, metal, 0, 0.14, 0.082, 0.006, 0.008);
+        panel("head", [[-0.014, 0.13], [0.014, 0.13], [0.01, 0.045], [0, 0.015], [-0.01, 0.045]], c.trim, metal, 0, 0, 0.095, 0.007, 0.008);
         break;
       case "steel":
-        openCap(14, c.base, true);
+        openCap(14, c.base, metal);
         for (const side of [-1, 1]) {
-          panel("head", [[-0.026, -0.052], [-0.018, -0.08], [0.015, -0.088], [0.032, -0.048], [0.026, 0.025], [0, 0.05], [-0.025, 0.025]], c.base, true, side * 0.079, 0.065, 0.045, 0.006, 0.008, side * -0.28);
+          panel("head", [[-0.026, -0.052], [-0.018, -0.08], [0.015, -0.088], [0.032, -0.048], [0.026, 0.025], [0, 0.05], [-0.025, 0.025]], c.base, metal, side * 0.079, 0.065, 0.045, 0.006, 0.008, side * -0.28);
         }
-        panel("head", [[-0.014, -0.022], [-0.01, 0.012], [0, 0.048], [0.01, 0.012], [0.014, -0.022], [0, -0.033]], c.accent, true, 0, 0.155, -0.026, 0.006, 0.006);
-        band("neck", 0.098, 0.106, 0.024, -0.012, 1.05, c.trim, true, 12);
-        band("neck", 0.086, 0.094, 0.022, -0.047, 1.05, c.base, true, 12);
+        panel("head", [[-0.014, -0.022], [-0.01, 0.012], [0, 0.048], [0.01, 0.012], [0.014, -0.022], [0, -0.033]], c.accent, metal, 0, 0.155, -0.026, 0.006, 0.006);
+        band("neck", 0.098, 0.106, 0.024, -0.012, 1.05, c.trim, metal, 12);
+        band("neck", 0.086, 0.094, 0.022, -0.047, 1.05, c.base, metal, 12);
         break;
       case "hound": {
         const helm = closedLathe([
           [0, 0.18], [0.03, 0.177], [0.065, 0.16], [0.094, 0.132], [0.108, 0.09],
           [0.106, 0.035], [0.096, -0.006], [0, -0.006], [0, 0.18],
         ], 18, 1.16).translate(0, 0, headZ);
-        add("head", helm, c.base, false);
-        panel("head", [[-0.086, -0.01], [-0.08, 0.012], [-0.05, 0.024], [0, 0.03], [0.05, 0.024], [0.08, 0.012], [0.086, -0.01]], c.trim, false, 0, 0.115, 0.082, 0.008, 0.01);
+        add("head", helm, c.base, metal);
+        panel("head", [[-0.086, -0.01], [-0.08, 0.012], [-0.05, 0.024], [0, 0.03], [0.05, 0.024], [0.08, 0.012], [0.086, -0.01]], c.trim, metal, 0, 0.115, 0.082, 0.008, 0.01);
         break;
       }
       case "bk": {
@@ -653,11 +656,11 @@ function armourParts(b: RigBuilder, a: ArmourLook, f: number) {
           { y: 0.17, rx: 0.047, rz: 0.054 },
           { y: 0.184, rx: 0, rz: 0 },
         ], openArc.start, openArc.length, 10, 0.008, headZ);
-        add("head", great, c.base, true);
-        panel("head", [[-0.088, -0.045], [-0.082, 0.022], [-0.058, 0.045], [0.058, 0.045], [0.082, 0.022], [0.088, -0.045]], c.base, true, 0, 0.14, 0.082, 0.008, 0.008);
-        panel("head", [[-0.07, -0.06], [-0.062, 0.035], [0.062, 0.035], [0.07, -0.06], [0.052, -0.095], [-0.052, -0.095]], c.base, true, 0, 0.05, 0.082, 0.008, 0.008);
-        panel("head", [[-0.008, -0.014], [0.008, -0.014], [0.008, 0.014], [-0.008, 0.014]], c.accent, true, 0, 0.15, 0.091, 0.004, 0.004);
-        panel("head", [[-0.03, -0.006], [0.03, -0.006], [0.03, 0.006], [-0.03, 0.006]], c.accent, true, 0, 0.143, 0.092, 0.004, 0.004);
+        add("head", great, c.base, metal);
+        panel("head", [[-0.088, -0.045], [-0.082, 0.022], [-0.058, 0.045], [0.058, 0.045], [0.082, 0.022], [0.088, -0.045]], c.base, metal, 0, 0.14, 0.082, 0.008, 0.008);
+        panel("head", [[-0.07, -0.06], [-0.062, 0.035], [0.062, 0.035], [0.07, -0.06], [0.052, -0.095], [-0.052, -0.095]], c.base, metal, 0, 0.05, 0.082, 0.008, 0.008);
+        panel("head", [[-0.008, -0.014], [0.008, -0.014], [0.008, 0.014], [-0.008, 0.014]], c.accent, metal, 0, 0.15, 0.091, 0.004, 0.004);
+        panel("head", [[-0.03, -0.006], [0.03, -0.006], [0.03, 0.006], [-0.03, 0.006]], c.accent, metal, 0, 0.143, 0.092, 0.004, 0.004);
         break;
       }
     }

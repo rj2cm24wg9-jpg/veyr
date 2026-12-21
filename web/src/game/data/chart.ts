@@ -2,8 +2,9 @@
 // revealed can be tested without the game. Positions are zone-local metres; nothing here moves anything.
 import { PORTALS, SHRINES, ZONES, ZONE_IDS, toLocal, zoneAt, type ZoneId } from "./zones.ts";
 import { decodeSurvey, exploredPercent, pointRevealed } from "./discovery.ts";
+import { BURGER_GATE, WAYFARERS_REST } from "../world/burgerPlaces.ts";
 
-export type ChartMark = { k: "shrine" | "way" | "goal" | "ally" | "npc" | "shop"; x: number; z: number; label: string };
+export type ChartMark = { k: "shrine" | "way" | "goal" | "ally" | "npc" | "shop" | "place"; x: number; z: number; label: string };
 export type Chart = {
   zone: ZoneId;
   name: string;
@@ -41,6 +42,7 @@ export type ChartInput = {
 export function chartOf(i: ChartInput): Chart {
   const def = ZONES[i.zone];
   const survey = decodeSurvey(i.survey);
+  const b = def.bounds;
   const marks: ChartMark[] = [];
   // only shrines already found: the map never reveals one
   for (const s of SHRINES) if (s.zone === i.zone && i.shrines.has(s.id)) marks.push({ k: "shrine", x: s.x, z: s.z, label: s.name });
@@ -52,7 +54,10 @@ export function chartOf(i: ChartInput): Chart {
     if (seenWays.has(key)) continue;
     seenWays.add(key);
     const to = ZONES[p.to];
-    marks.push({ k: "way", x: p.x, z: p.z, label: i.visited.includes(p.to) ? to.name : "A way on" });
+    const gateName = p.from === "burger" ? BURGER_GATE.name
+      : p.to === "burger" && pointRevealed(survey, b, p.x, p.z)
+        ? BURGER_GATE.name + (i.visited.includes(p.to) ? ` · ${to.name}` : "") : null;
+    marks.push({ k: "way", x: p.x, z: p.z, label: gateName ?? (i.visited.includes(p.to) ? to.name : "A way on") });
   }
   let goalElsewhere: string | null = null;
   if (i.objective) {
@@ -65,7 +70,9 @@ export function chartOf(i: ChartInput): Chart {
     if (a.zone === i.zone) marks.push({ k: "ally", x: toLocal(i.zone, a.x, a.z).x, z: a.z, label: a.name });
     else alliesElsewhere.push({ name: a.name, land: i.visited.includes(a.zone) && ZONES[a.zone as ZoneId] ? ZONES[a.zone as ZoneId].name : "another land" });
   }
-  const b = def.bounds;
+  if (i.zone === "kingdom" && pointRevealed(survey, b, WAYFARERS_REST.x, WAYFARERS_REST.z)) {
+    marks.push({ k: "place", x: WAYFARERS_REST.x, z: WAYFARERS_REST.z, label: WAYFARERS_REST.name });
+  }
   for (const place of i.places ?? []) {
     const { x, z } = toLocal(i.zone, place.x, place.z);
     if (pointRevealed(survey, b, x, z)) marks.push({ ...place, x, z });

@@ -2,6 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chartOf, type ChartInput } from "./chart.ts";
 import { PORTALS, SHRINES, ZONES, ZONE_IDS } from "./zones.ts";
+import { revealSurvey, type Discovery } from "./discovery.ts";
+import { BURGER_GATE } from "../world/burgerPlaces.ts";
 
 const allShrineIds = new Set(SHRINES.map((s) => s.id));
 const allVisited = ZONE_IDS.slice();
@@ -61,7 +63,7 @@ test("me position is finite and clamped within bounds", () => {
 });
 
 test("all marks have a valid kind, finite in-bounds coordinates, and non-empty label", () => {
-  const validKinds = new Set(["shrine", "way", "goal", "ally", "npc", "shop"]);
+  const validKinds = new Set(["shrine", "way", "goal", "ally", "npc", "shop", "place"]);
   for (const id of ZONE_IDS) {
     const c = chartOf(inputFor(id));
     for (const m of c.marks) {
@@ -86,16 +88,18 @@ test("shrine mark labels resolve to SHRINES in that zone", () => {
 });
 
 test("named way marks resolve to an outgoing portal destination", () => {
+  const survey: Discovery = {};
+  revealSurvey(survey, "kingdom", ZONES.kingdom.ox + BURGER_GATE.x, BURGER_GATE.z);
   for (const id of ZONE_IDS) {
-    const c = chartOf(inputFor(id));
+    const c = chartOf(inputFor(id, { survey: survey[id] }));
     const wayMarks = c.marks.filter((m) => m.k === "way");
-    const portalDests = new Set(PORTALS.filter((p) => p.from === id).map((p) => p.to));
     for (const m of wayMarks) {
-      // label is either "A way on" or the destination zone's name
-      if (m.label !== "A way on") {
-        const destNames = new Set([...portalDests].map((d) => ZONES[d].name));
-        assert.ok(destNames.has(m.label), `way label '${m.label}' doesn't match any portal dest from ${id}`);
-      }
+      const doors = PORTALS.filter((p) => p.from === id && p.x === m.x && p.z === m.z);
+      assert.ok(doors.some((p) => {
+        const dest = p.from === "burger" ? BURGER_GATE.name
+          : p.to === "burger" ? `${BURGER_GATE.name} · ${ZONES[p.to].name}` : ZONES[p.to].name;
+        return m.label === "A way on" || m.label === dest;
+      }), `way mark '${m.label}' doesn't match any portal from ${id}`);
     }
   }
 });

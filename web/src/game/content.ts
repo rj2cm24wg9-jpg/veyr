@@ -40,6 +40,7 @@ export const MORE_LINES: Record<string, string[]> = {
   tanicAfter: [
     "That hill to the north was a nursery before it was a castle. Do not answer the box.",
     "If you want better than flint, bring copper from the creek to Mara's forge. You'll want a stone pick first.",
+    "If you're hungry, dress a rabbit for meat. Roast it at the Hunters' campfire in the glade.",
   ],
   tanicCookie: [
     "The bell carried all the way here. So did the quiet after it.",

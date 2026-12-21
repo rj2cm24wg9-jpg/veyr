@@ -3629,3 +3629,91 @@ describe("recipe input kinds by station", () => {
     }
   });
 });
+
+// ---------------------------------------------------------------------------
+// 58. Passive text form
+// ---------------------------------------------------------------------------
+
+describe("passive text form", () => {
+  const withPassive = Object.values(PLAY_ITEMS).filter((d) => d.passive);
+
+  it("32 passives: 30 weapons plus the bell and the rot tonic", () => {
+    assert.equal(withPassive.length, 32);
+    const nonWeapon = withPassive.filter((d) => d.kind !== "weapon").map((d) => d.id).sort();
+    assert.deepEqual(nonWeapon, ["cons_rot_tonic", "trk_hound_bell"]);
+    // Armour carries set bonuses instead; mats, keys and coin are inert.
+    for (const d of withPassive) {
+      assert.ok(!["armour", "mat", "key", "coin"].includes(d.kind), `"${d.id}" passive on ${d.kind}`);
+    }
+    assert.ok(!withPassive.some((d) => d.rarity === "legendary"));
+    assert.deepEqual(
+      withPassive.filter((d) => d.rarity === "epic").map((d) => d.id).sort(),
+      ["wpn_amethyst_staff", "wpn_grave_staff", "wpn_home_ruby_blade"],
+    );
+  });
+
+  it("every passive is one capitalised sentence of 17-72 chars", () => {
+    for (const d of withPassive) {
+      assert.match(d.passive!, /^[A-Z].*\.$/, `"${d.id}" passive not a sentence`);
+      assert.ok(d.passive!.length >= 17 && d.passive!.length <= 72, `"${d.id}" passive length ${d.passive!.length}`);
+    }
+  });
+
+  it("27 use the named 'Name: effect.' form; five plain sentences are named", () => {
+    const plain = withPassive.filter((d) => !/^[A-Z][^:]{1,30}: .+\.$/.test(d.passive!)).map((d) => d.id).sort();
+    assert.deepEqual(plain, [
+      "cons_rot_tonic",
+      "trk_hound_bell",
+      "wpn_cookie_pick",
+      "wpn_fangbreaker",
+      "wpn_soulbreaker_pick",
+    ]);
+    assert.equal(withPassive.length - plain.length, 27);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 59. Armour set value shape and templated descriptions
+// ---------------------------------------------------------------------------
+
+describe("armour set value shape", () => {
+  const sets: Record<string, string[]> = {
+    leather: ["head", "chest", "hands", "legs", "feet"].map((s) => `arm_leather_${s}`),
+    iron: ["head", "chest", "hands", "legs", "feet"].map((s) => `arm_iron_${s}`),
+    steel: ["head", "chest", "hands", "legs", "feet"].map((s) => `arm_steel_${s}`),
+    hound: ["head", "chest", "hands", "legs", "feet"].map((s) => `arm_hound_${s}`),
+    graveIron: ["head", "chest", "hands", "legs", "feet"].map((s) => `arm_gi_${s}`),
+    homeBronze: ["head", "chest", "hands", "legs", "feet"].map((s) => `arm_home_bronze_${s}`),
+    homeSilver: ["head", "chest", "hands", "legs", "feet"].map((s) => `arm_home_silver_${s}`),
+    homeGold: ["head", "chest", "hands", "legs", "feet"].map((s) => `arm_home_gold_${s}`),
+  };
+
+  it("in every formula set chest > legs > head > hands = feet in value", () => {
+    for (const [name, ids] of Object.entries(sets)) {
+      const v = Object.fromEntries(ids.map((id) => [PLAY_ITEMS[id].slot, PLAY_ITEMS[id].value]));
+      assert.ok(v.chest > v.legs && v.legs > v.head && v.head > v.hands, `${name} value order`);
+      assert.equal(v.hands, v.feet, `${name} hands/feet value`);
+    }
+  });
+
+  it("homestead gold armour is priced at exactly twice silver, slot for slot", () => {
+    for (const slot of ["head", "chest", "hands", "legs", "feet"]) {
+      assert.equal(
+        PLAY_ITEMS[`arm_home_gold_${slot}`].value,
+        2 * PLAY_ITEMS[`arm_home_silver_${slot}`].value,
+        `gold ${slot} not 2x silver`,
+      );
+    }
+  });
+
+  it("templated slot descriptions are exactly the five town sets, 25 pieces", () => {
+    const templated = Object.values(PLAY_ITEMS)
+      .filter((d) => /^(Head|Chest|Hands|Legs|Feet) armour/.test(DESCRIPTIONS[d.id] ?? ""))
+      .map((d) => d.id)
+      .sort();
+    const expected = ["arm_leather_", "arm_iron_", "arm_steel_", "arm_hound_", "arm_bk_"]
+      .flatMap((p) => ["head", "chest", "hands", "legs", "feet"].map((s) => `${p}${s}`))
+      .sort();
+    assert.deepEqual(templated, expected);
+  });
+});

@@ -188,8 +188,8 @@ test("place rows resolve their fields once", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   const journal = src.slice(src.indexOf("function Journal"), src.indexOf("function Talk"));
   const places = journal.slice(journal.indexOf("{places.map"), journal.indexOf('{onBeasts &&'));
-  assert.ok(places.includes("const { name, found, heard, line } = p;"), "place fields not resolved once");
-  for (const field of ["p.found", "p.heard", "p.name", "p.line"]) {
+  assert.ok(places.includes("const { id, name, found, heard, line } = p;"), "place fields not resolved once");
+  for (const field of ["p.id", "p.found", "p.heard", "p.name", "p.line"]) {
     assert.equal(places.split(field).length - 1, 0, `${field} still walked in place rows`);
   }
 });
@@ -200,8 +200,8 @@ test("beast rows resolve their fields once", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   const journal = src.slice(src.indexOf("function Journal"), src.indexOf("function Talk"));
   const beasts = journal.slice(journal.indexOf("{beasts.map"), journal.indexOf('{onDeeds &&'));
-  assert.ok(beasts.includes("const { name, boss, seen, kills, rank, lore, notes, where, next } = b;"), "beast fields not resolved once");
-  for (const field of ["b.seen", "b.kills", "b.name", "b.boss", "b.rank", "b.lore", "b.notes", "b.where", "b.next"]) {
+  assert.ok(beasts.includes("const { id, name, boss, seen, kills, rank, lore, notes, where, next } = b;"), "beast fields not resolved once");
+  for (const field of ["b.id", "b.seen", "b.kills", "b.name", "b.boss", "b.rank", "b.lore", "b.notes", "b.where", "b.next"]) {
     assert.equal(beasts.split(field).length - 1, 0, `${field} still walked in beast rows`);
   }
 });

@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 test("technique and talent buttons announce focus state and learn action", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.ok(src.includes("aria-pressed={focused}"), "technique focus state not announced");
-  assert.ok(src.includes(": `${focused ? \"Take\" : \"Put\"} ${name} ${focused ? \"out of\" : \"in\"} focus`}"), "technique label does not name action");
+  assert.ok(src.includes('const focusLabel = focused ? `Take ${name} out of focus` : `Put ${name} in focus`;'), "technique label does not name action");
   assert.ok(src.includes(': `${verb} ${rank}`}'), "talent label does not name learn action and rank");
 });
 
@@ -134,4 +134,14 @@ test("technique and talent row gates resolve once", () => {
   assert.equal(src.split("r >= max").length - 1, 1, "talent maxed gate still re-derived");
   assert.equal(src.split("free <= 0").length - 1, 1, "talent no-points gate still re-derived");
   assert.ok(src.includes("disabled={noPoints || maxed}"), "talent disabled does not read the gates");
+});
+
+// Technique rows derived the focus action twice inside one label
+// (Take/Put verb, out of/in direction); resolve the label once.
+test("technique focus label resolves once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes('const focusLabel = focused ? `Take ${name} out of focus` : `Put ${name} in focus`;'), "focus label not resolved once");
+  assert.equal(src.split('focused ? "Take"').length - 1, 0, "focus verb still derived inline");
+  assert.equal(src.split('focused ? "out of"').length - 1, 0, "focus direction still derived inline");
+  assert.ok(src.includes(": focusLabel}"), "technique aria-label does not read the focus label");
 });

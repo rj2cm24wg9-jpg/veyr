@@ -1579,13 +1579,14 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
                     const { id, name, focused, open, needs, text } = t;
                     const closed = !open;
                     const blocked = !focused && focusFull;
+                    const focusLabel = focused ? `Take ${name} out of focus` : `Put ${name} in focus`;
                     return (
                     <button
                       key={id}
                       className={`vm-talent vm-technique ${focused ? "has" : ""} ${closed ? "locked" : ""}`}
                       disabled={closed || blocked}
                       aria-pressed={focused}
-                      aria-label={closed ? `${name}, closed. Needs: ${needs}` : blocked ? `Put ${name} in focus, every slot is full` : `${focused ? "Take" : "Put"} ${name} ${focused ? "out of" : "in"} focus`}
+                      aria-label={closed ? `${name}, closed. Needs: ${needs}` : blocked ? `Put ${name} in focus, every slot is full` : focusLabel}
                       onClick={() => api.focus(id)}
                     >
                       <b>

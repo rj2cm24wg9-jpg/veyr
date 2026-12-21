@@ -817,6 +817,7 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
   const { title: xpTitle, num: xpNum } = xp;
   const levelNote = `Lv ${hud.level}`;
   const xpWidth = `${xpFill(xpNow, xpLo, xpHi)}%`;
+  const { name: hudName, weapon: hudWeapon, weaponId: hudWeaponId, crowns: hudCrowns } = hud;
   return (
     <>
       <div className={vignetteClass} />
@@ -828,7 +829,7 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
           <div className="vm-id">
             <Portrait />
             <div className="vm-name">
-              <span className="vm-name-text">{hud.name}</span>
+              <span className="vm-name-text">{hudName}</span>
               <span className="vm-lvl">{levelNote}</span>
             </div>
           </div>
@@ -844,9 +845,9 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
             <span className="vm-xp-num">{xpNum}</span>
           </div>
           <div className="vm-weapon">
-            <ItemIcon id={hud.weaponId} size={22} />
-            <span>{hud.weapon}</span>
-            <Crowns n={hud.crowns} size={16} />
+            <ItemIcon id={hudWeaponId} size={22} />
+            <span>{hudWeapon}</span>
+            <Crowns n={hudCrowns} size={16} />
           </div>
           {hasParty && <Party hud={hud} />}
           {ref && !boss && tracker}

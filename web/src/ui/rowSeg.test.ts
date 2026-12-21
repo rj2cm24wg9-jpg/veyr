@@ -49,7 +49,7 @@ test("labelled readouts carry a role so the label is announced", () => {
   // role; HUD, bag and shop all render it.
   assert.ok(src.includes('<span className={crownClass} role="img"'), "crown readout lacks role");
   assert.ok(src.includes('const crownClass = ["vm-crowns", big && "big"].filter(Boolean).join(" ");'), "crown class not resolved once");
-  assert.equal((src.match(/<Crowns n=\{(hud\.)?crowns\}/g) ?? []).length, 3, "crown readouts missing");
+  assert.equal((src.match(/<Crowns n=\{(hudCrowns|crowns)\}/g) ?? []).length, 3, "crown readouts missing");
 });
 
 test("toast and hint tip are live regions", () => {
@@ -625,4 +625,16 @@ test("hud resolves level note and xp width once", () => {
   assert.ok(src.includes('<span className="vm-lvl">{levelNote}</span>'), "level text does not read levelNote");
   assert.ok(src.includes("<i style={{ width: xpWidth }} />"), "xp bar does not read xpWidth");
   assert.equal(src.split("Lv {hud.level}").length - 1, 0, "level note still built in JSX");
+});
+
+// HUD walked hud.name/weapon/weaponId/crowns inline in JSX beside resolved
+// levelNote/xpWidth; resolve the identity/weapon row once.
+test("hud resolves name and weapon row once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("const { name: hudName, weapon: hudWeapon, weaponId: hudWeaponId, crowns: hudCrowns } = hud;"), "hud identity/weapon not destructured once");
+  assert.ok(src.includes('<span className="vm-name-text">{hudName}</span>'), "name does not read hudName");
+  assert.ok(src.includes("<ItemIcon id={hudWeaponId} size={22} />"), "weapon icon does not read hudWeaponId");
+  assert.ok(src.includes("<span>{hudWeapon}</span>"), "weapon name does not read hudWeapon");
+  assert.ok(src.includes("<Crowns n={hudCrowns} size={16} />"), "crowns do not read hudCrowns");
+  assert.equal(src.split("hud.weapon").length - 1, 0, "hud.weapon still walked in JSX");
 });

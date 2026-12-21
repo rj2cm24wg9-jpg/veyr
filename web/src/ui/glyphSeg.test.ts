@@ -199,3 +199,10 @@ test("consumable resolves bread once", () => {
   assert.ok(icons.includes("if (bread)"), "bread branch does not read bread");
   assert.ok(!icons.includes('if (id === "cons_bread")'), "bread still branched inline");
 });
+
+// Consumable roast branched two raw ids beside resolved stew/bread; resolve roast once.
+test("consumable resolves roast once", () => {
+  assert.ok(icons.includes('const roast = id === "cons_roast" || id === "cons_boar_roast";'), "roast const missing");
+  assert.ok(icons.includes("if (roast || stew)"), "roast branch does not read roast");
+  assert.ok(!icons.includes('if (id === "cons_roast"'), "roast still branched inline");
+});

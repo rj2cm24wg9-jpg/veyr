@@ -7592,3 +7592,84 @@ describe("modifier effect and cost census", () => {
     });
   });
 });
+
+// ---------------------------------------------------------------------------
+// 151. Stack-by-rarity matrix
+// ---------------------------------------------------------------------------
+
+describe("stack-by-rarity matrix", () => {
+  it("rarer items stack less: legendary never, unique only boss mats", () => {
+    // §144 split stack sizes by kind; by rarity the ceiling
+    // falls as rarity climbs. Common holds every size incl.
+    // the 99999 coin and 19 mats at 99; uncommon and rare
+    // still reach 99 (black/grave iron) and 50 (gems); epic
+    // stacks only via cons_last_rites at 10, legendary (the
+    // five bk pieces) never stacks, and unique stacks only
+    // as the three boss mats at 5.
+    const matrix: Record<string, Record<string, number>> = {};
+    for (const d of Object.values(PLAY_ITEMS)) {
+      const row = (matrix[d.rarity] ??= {});
+      row[d.stack] = (row[d.stack] ?? 0) + 1;
+    }
+    assert.deepEqual(matrix, {
+      common: { 1: 44, 10: 1, 20: 9, 99: 19, 99999: 1 },
+      uncommon: { 1: 26, 10: 3, 20: 4, 50: 1, 99: 12 },
+      rare: { 1: 21, 10: 3, 20: 1, 50: 2, 99: 2 },
+      epic: { 1: 14, 10: 1 },
+      legendary: { 1: 5 },
+      unique: { 1: 12, 5: 3 },
+    });
+    assert.deepEqual(
+      Object.values(PLAY_ITEMS)
+        .filter((d) => d.rarity === "epic" && d.stack > 1)
+        .map((d) => d.id),
+      ["cons_last_rites"],
+    );
+    assert.ok(
+      Object.values(PLAY_ITEMS)
+        .filter((d) => d.rarity === "unique" && d.stack > 1)
+        .every((d) => d.kind === "mat" && d.stack === 5),
+    );
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 152. Recipe output tier-by-rarity matrix
+// ---------------------------------------------------------------------------
+
+describe("recipe output tier-by-rarity matrix", () => {
+  it("crafted rarity climbs with output tier; tier 0 is consumables", () => {
+    // §145 split the 136 recipe outputs by kind and rarity;
+    // by output tier, gear rarity climbs cleanly: tiers 1-2
+    // common only, tier 5 uncommon/rare, tier 6 rare/epic,
+    // tier 7 epic plus the sole unique (crownbreaker). The
+    // tier-0 row is the exception that proves it: 24 recipes
+    // whose outputs never set a tier, mostly consumables, so
+    // it alone spans common to epic (cons_last_rites). Three
+    // outputs are craftable two ways: steel, roast, stew.
+    const all = [...RECIPES, ...BASE_RECIPES];
+    const matrix: Record<string, Record<string, number>> = {};
+    for (const r of all) {
+      const out = PLAY_ITEMS[r.out];
+      const row = (matrix[out.tier] ??= {});
+      row[out.rarity] = (row[out.rarity] ?? 0) + 1;
+    }
+    assert.deepEqual(matrix, {
+      0: { common: 12, uncommon: 8, rare: 3, epic: 1 },
+      1: { common: 7 },
+      2: { common: 8 },
+      3: { common: 16, uncommon: 2 },
+      4: { common: 15, uncommon: 2, rare: 1 },
+      5: { uncommon: 27, rare: 8 },
+      6: { rare: 11, epic: 4 },
+      7: { epic: 10, unique: 1 },
+    });
+    const outs: Record<string, number> = {};
+    for (const r of all) outs[r.out] = (outs[r.out] ?? 0) + 1;
+    assert.deepEqual(
+      Object.entries(outs).filter(([, n]) => n > 1).map(([id]) => id).sort(),
+      ["cons_roast", "cons_stew", "mat_steel"],
+    );
+    assert.equal(all.length, 136);
+  });
+});

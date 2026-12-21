@@ -354,3 +354,14 @@ test("bounty rows resolve claimable gate once", () => {
   assert.equal(bounties.split("n >= of").length - 1, 1, "n >= of still compared per use");
   assert.ok(bounties.includes("{claimable && ("), "claim button does not read claimable");
 });
+
+// Beast rows re-derived seen for class, name, lore and where gates.
+test("beast rows resolve unknown gate once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const journal = src.slice(src.indexOf("function Journal"), src.indexOf("function Talk"));
+  const beasts = journal.slice(journal.indexOf("{beasts.map"), journal.indexOf("{onDeeds &&"));
+  assert.ok(beasts.includes("const unknown = !seen;"), "beast unknown gate not resolved once");
+  assert.ok(beasts.includes('${unknown ? "done" : ""}'), "beast class does not read unknown");
+  assert.ok(beasts.includes("{unknown ? <span"), "beast name gate does not read unknown");
+  assert.ok(beasts.includes("{!unknown && ("), "beast where gate does not read unknown");
+});

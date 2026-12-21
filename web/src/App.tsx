@@ -1716,21 +1716,22 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
             {beasts.map((b) => {
               const { id, name, boss, seen, kills, rank, lore, notes, where, next } = b;
               const slain = kills > 0;
+              const unknown = !seen;
               return (
-              <div key={id} className={`vm-quest ${boss ? "main" : ""} ${seen ? "" : "done"}`}>
+              <div key={id} className={`vm-quest ${boss ? "main" : ""} ${unknown ? "done" : ""}`}>
                 <b>
-                  {seen ? name : <span role="img" aria-label="Unknown beast">? ? ?</span>}
+                  {unknown ? <span role="img" aria-label="Unknown beast">? ? ?</span> : name}
                   {slain && (
                     <em>
                       {STUDY_NAMES[rank]} ×{kills}
                     </em>
                   )}
                 </b>
-                <span>{slain ? lore : seen ? "Seen, not yet beaten. Kill one to learn its ways." : "Not yet met."}</span>
+                <span>{slain ? lore : unknown ? "Not yet met." : "Seen, not yet beaten. Kill one to learn its ways."}</span>
                 {notes.map((n) => (
                   <span key={n}>{n}</span>
                 ))}
-                {seen && (
+                {!unknown && (
                   <small>
                     {where}
                     {next && " · " + next}

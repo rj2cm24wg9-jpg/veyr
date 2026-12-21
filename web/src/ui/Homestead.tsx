@@ -30,6 +30,7 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
   const salvageLabel = removing ? "Leave salvage mode" : "Enter salvage mode";
   const placeVerb = removing ? "Remove" : "Place";
   const placeLabel = removing ? "Remove piece" : `Place ${piece}`;
+  const statusClass = ["vm-build-status", valid && "is-valid"].filter(Boolean).join(" ");
   const { name: settlementName, tier, next } = home.settlement;
   const nextName = next?.name ?? null;
   const nextNeeds = next?.needs ?? [];
@@ -67,7 +68,7 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
             return <span key={name} role="img" aria-label={costLabel(name, n, have, removing)} className={short ? "is-invalid" : ""}>{name} {amount}</span>;
           })}
         </div>
-        <p aria-live="polite" className={`vm-build-status ${valid ? "is-valid" : ""}`}>{status || (removing ? "Ready to salvage" : "Ready to place")}</p>
+        <p aria-live="polite" className={statusClass}>{status || (removing ? "Ready to salvage" : "Ready to place")}</p>
         <div className="vm-build-actions">
           <button aria-label={`Rotate ${piece}`} onClick={() => api.build("rotate")}><RotateCw size={15} /> Rotate <kbd>{pad ? "Y" : key("rotate")}</kbd></button>
           <button aria-label={salvageLabel} aria-pressed={removing} onClick={() => api.build("removal")}><Axe size={15} /> Salvage {!pad && <kbd>{key("salvage")}</kbd>}</button>

@@ -57,7 +57,7 @@ test("capacity label says what the count and limit mean", () => {
 
 test("placement status is announced as it changes", () => {
   const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
-  assert.match(src, /aria-live="polite" className=\{`vm-build-status/);
+  assert.ok(src.includes('<p aria-live="polite" className={statusClass}>'), "placement status is not a live region");
   assert.match(src, /aria-label=\{costLabel\(name, n, have, removing\)\}/);
 });
 
@@ -120,4 +120,13 @@ test("cost rows resolve short and amount once", () => {
   assert.ok(src.includes("const amount = removing ? `+${n}` : `${have}/${n}`;"), "cost amount not resolved once");
   assert.ok(src.includes('className={short ? "is-invalid" : ""}'), "cost class does not read the shared const");
   assert.ok(src.includes("{name} {amount}"), "cost text does not read the shared const");
+});
+
+// Homestead built the placement-status valid class inline in JSX
+// while valid was resolved once; resolve the status class once.
+test("homestead resolves status class once", () => {
+  const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes('const statusClass = ["vm-build-status", valid && "is-valid"].filter(Boolean).join(" ");'), "status class not resolved once");
+  assert.ok(src.includes('<p aria-live="polite" className={statusClass}>'), "status does not read statusClass");
+  assert.equal(src.split('valid ? "is-valid"').length - 1, 0, "valid still branched in status class");
 });

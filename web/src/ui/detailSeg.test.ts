@@ -47,7 +47,7 @@ test("hotbar assign slots say why they are disabled", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   // Slots disable when the item cannot go on the bar, but the label
   // still promised "Put X in hotbar slot N"; the reason was a note below.
-  assert.ok(src.includes('${usable ? "" : ", only weapons, tools and consumables go on the hotbar"}'), "hotbar assign label hides why it is disabled");
+  assert.ok(src.includes("const assignLabel =") && src.includes('${usable ? "" : ", only weapons, tools and consumables go on the hotbar"}') && src.includes("aria-label={assignLabel}"), "hotbar assign label hides why it is disabled");
 });
 
 // The bag walked hud.load five times per render (stats line, foot
@@ -443,4 +443,14 @@ test("detail resolves use and equip labels once", () => {
   assert.ok(src.includes("aria-label={equipLabel}"), "equip button does not read equipLabel");
   assert.equal(src.split("aria-label={`${useVerb}").length - 1, 0, "use label still built inline");
   assert.equal(src.split("aria-label={`Equip").length - 1, 0, "equip label still built inline");
+});
+
+// Hot-pick rows built their assign/remove accessible label inline in
+// JSX beside resolved here/filled/usable; resolve the label once.
+test("hot-pick rows resolve assign label once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const bag = src.slice(src.indexOf("function Bag"), src.indexOf("function Shop"));
+  assert.ok(bag.includes("const assignLabel = (here ? `Remove ${selName} from hotbar slot ${k}` : `Put ${selName} in hotbar slot ${k}${filled ? ` (now ${slotName})` : \"\"}`) + `${usable ? \"\" : \", only weapons, tools and consumables go on the hotbar\"}`;"), "assign label not resolved once");
+  assert.ok(bag.includes("aria-label={assignLabel}"), "hot-pick row does not read assignLabel");
+  assert.equal(bag.split("aria-label={(here ?").length - 1, 0, "assign label still built inline");
 });

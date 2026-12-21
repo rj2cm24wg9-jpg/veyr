@@ -68,7 +68,7 @@ test("build pricing readout is a named group", () => {
   // an unlabelled div, so nothing tied them to the selected piece (or
   // to salvage returns while removing).
   assert.ok(
-    src.includes('role="group" aria-label={removing ? "Salvage returns" : `${piece} cost`}'),
+    src.includes('role="group" aria-label={pricingLabel}') && src.includes('const pricingLabel = removing ? "Salvage returns" : `${piece} cost`;'),
     "pricing readout group is unlabelled",
   );
 });
@@ -214,4 +214,16 @@ test("chest panel resolves close take and store labels once", () => {
   assert.ok(!chest.includes("aria-label={`Close ${chestName}`}"), "close label still inline");
   assert.ok(!chest.includes("aria-label={`Take ${name}"), "take label still inline");
   assert.ok(!chest.includes("aria-label={`Store ${name}"), "store label still inline");
+});
+
+// The pricing group built its label, title and heading inline in JSX
+// beside resolved removing/piece; resolve them once.
+test("pricing group label title and heading resolve once", () => {
+  const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes('const pricingLabel = removing ? "Salvage returns" : `${piece} cost`;'), "pricing label not resolved once");
+  assert.ok(src.includes('const pricingTitle = removing ? "Half of each material, rounded down" : "Available / needed";'), "pricing title not resolved once");
+  assert.ok(src.includes('const pricingHeading = removing ? "Salvage" : piece;'), "pricing heading not resolved once");
+  assert.ok(src.includes('role="group" aria-label={pricingLabel} title={pricingTitle}'), "pricing group does not read the consts");
+  assert.ok(src.includes("<strong>{pricingHeading}</strong>"), "pricing heading does not read the const");
+  assert.ok(!src.includes('aria-label={removing ? "Salvage returns"'), "pricing label still inline");
 });

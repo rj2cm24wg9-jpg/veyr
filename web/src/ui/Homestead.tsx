@@ -32,6 +32,9 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
   const placeLabel = removing ? "Remove piece" : `Place ${piece}`;
   const rotateLabel = `Rotate ${piece}`;
   const placeActionLabel = `${placeLabel}${busy ? ", busy" : !valid ? `, ${status || "not ready"}` : ""}`;
+  const pricingLabel = removing ? "Salvage returns" : `${piece} cost`;
+  const pricingTitle = removing ? "Half of each material, rounded down" : "Available / needed";
+  const pricingHeading = removing ? "Salvage" : piece;
   const statusClass = ["vm-build-status", valid && "is-valid"].filter(Boolean).join(" ");
   const { name: settlementName, tier, next } = home.settlement;
   const nextName = next?.name ?? null;
@@ -63,8 +66,8 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
           })}</span>}
         </div>
         {undiscovered && <small className="vm-build-help">{undiscovered}</small>}
-        <div className="vm-build-pricing" role="group" aria-label={removing ? "Salvage returns" : `${piece} cost`} title={removing ? "Half of each material, rounded down" : "Available / needed"}>
-          <strong>{removing ? "Salvage" : piece}</strong>
+        <div className="vm-build-pricing" role="group" aria-label={pricingLabel} title={pricingTitle}>
+          <strong>{pricingHeading}</strong>
           {cost.map(({ name, n, have }) => {
             const short = !removing && have < n;
             const amount = removing ? `+${n}` : `${have}/${n}`;

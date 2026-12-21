@@ -768,7 +768,8 @@ function generic(id: string) {
       </g>
     );
   }
-  if (id.startsWith("herb_")) {
+  const herb = id.startsWith("herb_");
+  if (herb) {
     const marigold = id === "herb_marigold";
     const rotcap = id === "herb_rotcap";
     const widowsveil = id === "herb_widowsveil";

@@ -79,3 +79,11 @@ test("sword guard resolves stroke once", () => {
   assert.ok(icons.includes("stroke={guard}"), "guard path does not read guard");
   assert.ok(!icons.includes('stroke={smacko ?'), "guard stroke still inline in JSX");
 });
+
+// The stew/roast top branched its fill inline in JSX beside
+// resolved stew; resolve roastFill once.
+test("stew roast resolves top fill once", () => {
+  assert.ok(icons.includes('const roastFill = stew ? "#a06030" : "#8a3e22";'), "roastFill const missing");
+  assert.ok(icons.includes("fill={roastFill}"), "roast top does not read roastFill");
+  assert.ok(!icons.includes('fill={stew ?'), "roast fill still inline in JSX");
+});

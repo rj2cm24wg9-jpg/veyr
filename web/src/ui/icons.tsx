@@ -667,6 +667,7 @@ function generic(id: string) {
     };
     const liquid = liquids[id] ?? (id.includes("draught") ? "#c8384a" : id.includes("tonic") ? "#6a9a4a" : "#c89a5a");
     const stew = id === "cons_stew";
+    const roastFill = stew ? "#a06030" : "#8a3e22";
     const skewer = id === "cons_meat_skewer";
     const haunch = id === "cons_home_spit_haunch";
     if (id === "cons_bread")
@@ -680,7 +681,7 @@ function generic(id: string) {
       return (
         <g {...S}>
           <ellipse cx="24" cy="32" rx="16" ry="7" fill="#7a5e40" />
-          <ellipse cx="24" cy="28" rx="12" ry="6" fill={stew ? "#a06030" : "#8a3e22"} />
+          <ellipse cx="24" cy="28" rx="12" ry="6" fill={roastFill} />
         </g>
       );
     // solid food: drawn as food, not the potion flask below

@@ -88,8 +88,17 @@ test("hotbar slot filled gate is resolved once", () => {
   const src = readFileSync(new URL("./Hotbar.tsx", import.meta.url), "utf8");
   assert.ok(src.includes("const filled = !!id;"), "filled gate not resolved once");
   assert.ok(src.includes("disabled={!filled}"), "disabled does not read filled");
-  assert.ok(src.includes('${!filled ? " is-empty" : ""}'), "empty class does not read filled");
+  assert.ok(src.includes('!filled && "is-empty"'), "empty class does not read filled");
   assert.ok(src.includes("aria-label={filled ?"), "aria-label does not read filled");
   assert.ok(src.includes("title={filled ? name"), "title does not read filled");
   assert.ok(src.includes("{filled ? ("), "icon gate does not read filled");
+});
+
+// Slot rows built the selected/equipped/empty/consumable class
+// inline in JSX; resolve the slot class once.
+test("hotbar slot class is resolved once", () => {
+  const src = readFileSync(new URL("./Hotbar.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes('const slotClass = ["vm-hot-slot", slotSelected && "is-selected", equipped && "is-equipped", !filled && "is-empty", isConsumable && "is-consumable"].filter(Boolean).join(" ");'), "slot class not resolved once");
+  assert.ok(src.includes("className={slotClass}"), "slot does not read slotClass");
+  assert.equal(src.split('slotSelected ? " is-selected"').length - 1, 0, "selected still branched in slot class");
 });

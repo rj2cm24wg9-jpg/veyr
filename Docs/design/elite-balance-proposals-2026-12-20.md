@@ -850,3 +850,67 @@ Flags: proposal only — no shipped mob, seed, DB or migration
 change. Rates ignore kill time, travel and loot value; ghost's
 keep-distance behaviour already taxes melee uptime, which is why
 the proposal caps it at the ceiling rather than the median.
+
+## Slice 17 — Consumable heal-per-crown check
+
+Method: read-only join of shipped heal/value (data/items.ts;
+value = shop price, sell-back 30%) with shop stock
+(data/shops.ts) and player HP (progression.ts: 100 + 9/level,
+so 100 at level 1, 181 at 10, 271 at 20). No number changed.
+
+| Item | Heal | Price | Heal/crown | Stocked |
+|------|-----:|------:|-----------:|---------|
+| Bandage | 28 | 6 | 4.7 | Corrin, market, infirmary |
+| Harrenvale Loaf | 30 | 8 | 3.8 | market, Ox |
+| Roast Meat | 42 | 12 | 3.5 | Ox |
+| Hunter's Stew | 75 | 30 | 2.5 | Ox |
+| Healing Draught | 60 | 28 | 2.1 | infirmary, Liss |
+| Greater Draught | 110 | 90 | 1.2 | Liss (mire) only |
+| Last Rites | 160 | 140 | 1.1 | nowhere — craft/loot |
+| Rot Tonic | 25 | 40 | 0.6 | infirmary, Liss (+cleanse) |
+
+Findings:
+- Heal-per-crown falls monotonically with tier, which is the
+  right shape (premium buys burst, not efficiency) — but the
+  slope is steep: a bandage heals 3.8x more per crown than a
+  greater draught. A full level-20 refill (271 HP) costs
+  ~60 crowns in bandages (one stack of 10 = 280 heal) against
+  270 in greater draughts or 280 in last rites. With no use
+  cooldown in the useItem path, nothing but click count and
+  the 40-stack pack limit stops bandage spam being the
+  optimal heal at every level; draughts are a convenience
+  tax, not a tier.
+- Food is the middle lane and correctly priced for it: loaf/
+  roast/stew at 2.5–3.8 also carry nourish (24/28/45), so
+  their heal premium over bandages is paid for by hunger.
+  Crafted-only food beats shop food (bone broth 55/16 = 3.4,
+  marrow pie 65/20 = 3.3, boar roast 90/36 = 2.5) — crafting
+  is rewarded, consistent with makerHeal on top.
+- The top of the curve is unreachable by purchase: last rites
+  (160 heal, 59% of a level-20 pool) is stocked nowhere, and
+  greater draughts only at Liss in the mire — there is no
+  heal vendor in hunt/waste/citadel, the same late-sink gap
+  as slice 15. A Grave King attempt at level 20 currently
+  restocks from bandages or a trip back to the mire.
+- Rot tonic at 0.6 heal/crown is fine: the price is for the
+  cleanse, and it should never be compared as a heal.
+
+Proposals (owner's call; no shipped retune without approval):
+- Flatten the slope, don't invert it: bandage 6→9 crowns
+  (3.1/crown) or heal 28→20 (3.3), keeping it the cheapest
+  heal but not 4x the top tier. Alternatively give bandages
+  a short use lockout (e.g. 3s, draughts instant) so burst
+  is what the premium buys — a code change, owner's call.
+- Stock last rites at the slice-15 late vendor at its shipped
+  140 value; greater draughts at the same vendor at 90.
+  One boss kill then funds roughly one attempt's draughts,
+  as slice 15 proposed.
+- Rule for future consumables: shop heal 4.5→1.0 heal/crown
+  falling with tier, food priced 20–30% worse than the
+  same-tier draught for its nourish, cleanse/utility priced
+  on the effect with heal as a rider.
+
+Flags: proposal only — no shipped item, price, shop, seed, DB
+or migration change. Rates ignore makerHeal (crafted heals
+scale up), hunger value beyond the note above, and pack-slot
+pressure, which is the one real cost of bandage spam.

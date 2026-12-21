@@ -1607,41 +1607,41 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
 }
 
 function Talk({ api, hud }: { api: GameApi; hud: Hud }) {
-  const t = hud.talk!;
+  const { name, role, text, shop, more, trades } = hud.talk!;
   const [shown, setShown] = useState(0);
   useEffect(() => {
     setShown(0);
-    const id = setInterval(() => setShown((n) => (n >= t.text.length ? n : n + 2)), 16);
+    const id = setInterval(() => setShown((n) => (n >= text.length ? n : n + 2)), 16);
     return () => clearInterval(id);
-  }, [t.text]);
-  const done = shown >= t.text.length;
+  }, [text]);
+  const done = shown >= text.length;
   return (
-    <div className="vm-talk-wrap" onPointerDown={() => (done ? api.press("talk") : setShown(t.text.length))}>
-      <div className="vm-talk" role="dialog" aria-label={t.name ? `Talking with ${t.name}` : "Conversation"} onPointerDown={(e) => e.stopPropagation()} onClick={() => (done ? api.press("talk") : setShown(t.text.length))}>
-        {t.name && (
+    <div className="vm-talk-wrap" onPointerDown={() => (done ? api.press("talk") : setShown(text.length))}>
+      <div className="vm-talk" role="dialog" aria-label={name ? `Talking with ${name}` : "Conversation"} onPointerDown={(e) => e.stopPropagation()} onClick={() => (done ? api.press("talk") : setShown(text.length))}>
+        {name && (
           <div className="vm-talk-name">
-            {t.name}
-            {t.role && <small>{t.role}</small>}
+            {name}
+            {role && <small>{role}</small>}
           </div>
         )}
-        <p role="img" aria-label={t.text}><span aria-hidden="true">{t.text.slice(0, shown)}</span></p>
-        {t.shop && done && !t.more && (
+        <p role="img" aria-label={text}><span aria-hidden="true">{text.slice(0, shown)}</span></p>
+        {shop && done && !more && (
           <div className="vm-trades" onClick={(e) => e.stopPropagation()}>
-            <button className="vm-mbtn small primary" aria-label={t.name ? `Trade with ${t.name}` : "Trade"} onClick={() => api.openShop(t.shop!)}>
+            <button className="vm-mbtn small primary" aria-label={name ? `Trade with ${name}` : "Trade"} onClick={() => api.openShop(shop!)}>
               Trade
             </button>
           </div>
         )}
-        {t.trades.length > 0 && done && (
+        {trades.length > 0 && done && (
           <div className="vm-trades" onClick={(e) => e.stopPropagation()}>
-            {t.trades.map((tr) => (
+            {trades.map((tr) => (
               <button key={tr.id} className="vm-mbtn small" disabled={!tr.ok} aria-label={`${tr.label}${tr.ok ? "" : ", not enough materials"}`} onClick={() => api.trade(tr.id)}>
                 {tr.label}
               </button>
             ))}
           </div>
         )}
-        <div className="vm-talk-more">{done ? (t.more ? "Tap to continue" : "Tap to close") : ""}</div>
+        <div className="vm-talk-more">{done ? (more ? "Tap to continue" : "Tap to close") : ""}</div>
       </div>
     </div>
   );

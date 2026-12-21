@@ -18,7 +18,18 @@ test("trade button announces materials short when disabled", () => {
 test("shop trade button names the shopkeeper", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.ok(
-    src.includes('aria-label={t.name ? `Trade with ${t.name}` : "Trade"}'),
+    src.includes('aria-label={name ? `Trade with ${name}` : "Trade"}'),
     "shop trade label does not name the shopkeeper",
   );
+});
+
+// Talk walked t.name five times, t.text four and t.trades twice per
+// render; one destructure resolves them.
+test("talk resolves talk fields once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.equal(src.split("t.trades").length - 1, 0, "talk still walks t.trades");
+  assert.equal(src.split("t.shop").length - 1, 0, "talk still walks t.shop");
+  assert.equal(src.split("t.more").length - 1, 0, "talk still walks t.more");
+  assert.equal(src.split("t.role").length - 1, 0, "talk still walks t.role");
+  assert.ok(src.includes("const { name, role, text, shop, more, trades } = hud.talk!;"), "talk does not destructure hud.talk once");
 });

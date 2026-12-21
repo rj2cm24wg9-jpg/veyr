@@ -554,3 +554,12 @@ test("detail resolves food note once", () => {
   assert.ok(src.includes('{edible && <p className="vm-sub">{foodNote}</p>}'), "food line does not read foodNote");
   assert.equal(src.split("Food: fills hunger by {selFood}").length - 1, 0, "food note still built in JSX");
 });
+
+// Bag foot built the hunger line inline in JSX beside resolved
+// hungerState/hunger; resolve the line once.
+test("bag resolves hunger note once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("const hungerNote = `Hunger ${HUNGER_LABEL[hungerState]} · ${hunger}/${HUNGER_MAX}`;"), "hunger note not resolved once");
+  assert.ok(src.includes("<span className={hungerClass}>{hungerNote}</span>"), "hunger stat does not read hungerNote");
+  assert.equal(src.split("Hunger {HUNGER_LABEL[hungerState]}").length - 1, 0, "hunger note still built in JSX");
+});

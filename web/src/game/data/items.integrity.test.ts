@@ -2936,3 +2936,158 @@ describe("weapon type words in names", () => {
     }
   });
 });
+
+// ---------------------------------------------------------------------------
+// 47. Refined-material form words (Ore / Bar / Ingot / Brick / Plank / Pane)
+// ---------------------------------------------------------------------------
+
+describe("refined material form words", () => {
+  const items = Object.values(PLAY_ITEMS);
+  const mats = items.filter((d) => d.kind === "mat");
+  const named = (word: string) =>
+    mats.filter((d) => d.name.split(/\s+/).includes(word));
+  const makers = (id: string) =>
+    [...RECIPES, ...BASE_RECIPES].filter((r) => r.out === id);
+
+  it("ore is raw: tin, silver and gold, never craftable, tiers and values rise", () => {
+    // "Ore" in the name promises a mined raw material. If an ore
+    // became craftable, or a refined bar were renamed ore, the
+    // gather-then-smelt loop the names teach would break silently.
+    const ores = named("Ore").sort((a, b) => a.tier - b.tier);
+    assert.deepEqual(
+      ores.map((d) => d.id),
+      ["mat_tin", "mat_silver", "mat_gold"],
+    );
+    for (let i = 1; i < ores.length; i++) {
+      assert.ok(ores[i].tier > ores[i - 1].tier, "ore tiers must rise");
+      assert.ok(ores[i].value > ores[i - 1].value, "ore values must rise");
+    }
+    for (const d of ores) {
+      assert.equal(makers(d.id).length, 0, `"${d.id}" is ore but craftable`);
+    }
+  });
+
+  it("bars and the steel ingot are smelted from metal plus coal", () => {
+    // Every Bar/Ingot is a furnace product: craftable, and every
+    // recipe for one burns coal alongside the metal. Silver and
+    // gold bars keep their ore's tier and are worth over 2.5x it;
+    // bronze is the alloy, copper plus tin.
+    const refined = [...named("Bar"), ...named("Ingot")];
+    assert.deepEqual(
+      refined.map((d) => d.id).sort(),
+      ["mat_bronze_bar", "mat_gold_bar", "mat_silver_bar", "mat_steel"],
+    );
+    for (const d of refined) {
+      const recipes = makers(d.id);
+      assert.ok(recipes.length >= 1, `"${d.id}" is refined but uncraftable`);
+      for (const r of recipes) {
+        assert.ok(
+          r.inputs.some((i) => i.id === "mat_coal"),
+          `"${r.id}" smelts "${d.id}" without coal`,
+        );
+      }
+    }
+    for (const [bar, ore] of [
+      ["mat_silver_bar", "mat_silver"],
+      ["mat_gold_bar", "mat_gold"],
+    ] as const) {
+      assert.equal(PLAY_ITEMS[bar].tier, PLAY_ITEMS[ore].tier, `${bar} tier drifted from its ore`);
+      assert.ok(
+        PLAY_ITEMS[bar].value > 2.5 * PLAY_ITEMS[ore].value,
+        `${bar} is not worth smelting over ${ore}`,
+      );
+      assert.ok(
+        makers(bar).every((r) => r.inputs.some((i) => i.id === ore)),
+        `${bar} must be smelted from ${ore}`,
+      );
+    }
+    const bronze = makers("mat_bronze_bar");
+    assert.equal(bronze.length, 1);
+    assert.ok(bronze[0].inputs.some((i) => i.id === "mat_copper"), "bronze needs copper");
+    assert.ok(bronze[0].inputs.some((i) => i.id === "mat_tin"), "bronze needs tin");
+  });
+
+  it("brick, plank and pane are cheap homestead-only building mats", () => {
+    // The building-material forms are made at the homestead, never
+    // in town, and stay cheap and low-tier so settlement building
+    // is not gated behind endgame materials.
+    const building = [...named("Brick"), ...named("Plank"), ...named("Pane")];
+    assert.deepEqual(
+      building.map((d) => d.id).sort(),
+      ["mat_brick", "mat_glass", "mat_plank"],
+    );
+    for (const d of building) {
+      assert.ok(d.tier <= 3, `"${d.id}" tier ${d.tier} gates building too late`);
+      assert.ok(d.value <= 4, `"${d.id}" value ${d.value} is not cheap`);
+      const recipes = makers(d.id);
+      assert.ok(recipes.length >= 1, `"${d.id}" is uncraftable`);
+      for (const r of recipes) {
+        assert.ok(r.station.startsWith("base_"), `"${r.id}" makes "${d.id}" in town`);
+      }
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 48. Low-tier binder inputs in high-tier recipes
+// ---------------------------------------------------------------------------
+
+describe("binder inputs in high-tier recipes", () => {
+  const all = [...RECIPES, ...BASE_RECIPES];
+
+  it("only eight named inputs ever sit 3+ tiers below their output", () => {
+    // Leather grips, wooden hafts and bone fittings legitimately
+    // bind high-tier gear, so big tier gaps exist — but only from
+    // this named binder set. A new 3+-tier gap from any other
+    // material would mean a recipe quietly stopped needing
+    // tier-appropriate materials.
+    const binders = new Set<string>();
+    for (const r of all) {
+      const out = PLAY_ITEMS[r.out];
+      for (const i of r.inputs) {
+        if (out.tier - PLAY_ITEMS[i.id].tier >= 3) binders.add(i.id);
+      }
+    }
+    assert.deepEqual(
+      [...binders].sort(),
+      [
+        "gem_amethyst",
+        "herb_marigold",
+        "mat_bone",
+        "mat_flint",
+        "mat_leather",
+        "mat_plank",
+        "mat_stone",
+        "mat_wood",
+      ],
+    );
+    // Apart from the amethyst set into a staff and the marigold in
+    // an ember shard, every binder is a tier 0-1 staple.
+    for (const id of binders) {
+      if (id === "gem_amethyst") continue;
+      assert.ok(PLAY_ITEMS[id].tier <= 1, `"${id}" binder is tier ${PLAY_ITEMS[id].tier}`);
+    }
+  });
+
+  it("tier 4+ gear always consumes something within one tier of itself", () => {
+    // Binders may pad a recipe, but from tier 4 up the headline
+    // material must be present: no grave-iron sword forged from
+    // wood and leather alone. The only gear with no near-tier
+    // input is the tier 2-3 starter set.
+    const starterOnly: string[] = [];
+    for (const r of all) {
+      const out = PLAY_ITEMS[r.out];
+      if (out.kind !== "weapon" && out.kind !== "armour") continue;
+      const maxIn = Math.max(...r.inputs.map((i) => PLAY_ITEMS[i.id].tier));
+      if (maxIn < out.tier - 1) {
+        assert.ok(
+          out.tier <= 3,
+          `"${r.id}" makes tier ${out.tier} gear from tier ${maxIn} inputs at best`,
+        );
+        starterOnly.push(r.id);
+      }
+    }
+    assert.ok(starterOnly.length >= 5, "starter-gear exceptions vanished");
+    assert.ok(starterOnly.length <= 10, `starter exceptions grew: ${starterOnly.join(", ")}`);
+  });
+});

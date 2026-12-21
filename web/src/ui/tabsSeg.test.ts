@@ -60,7 +60,7 @@ test("beast study names come from STUDY_NAMES, not a copied list", () => {
 test("bag category counts say what they count", () => {
   const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.ok(
-    app.includes('aria-label={`${label}, ${countLabel(n, "item")}`}'),
+    app.includes('const catLabel = `${label}, ${countLabel(n, "item")}`;') && app.includes("aria-label={catLabel}"),
     "bag category count is a bare number beside the label",
   );
 });
@@ -519,4 +519,14 @@ test("journal tabs resolve tab labels and badges once", () => {
   for (const use of ["aria-label={questsLabel}", "aria-label={marksLabel}", "<em>{marksBadge}</em>", "<em>{placesBadge}</em>", "<em>{beastsBadge}</em>", "<em>{bountiesBadge}</em>", "<em>{deedsBadge}</em>"]) {
     assert.ok(app.includes(use), `journal tab does not read shared const: ${use}`);
   }
+});
+
+// Bag category rows built their count label inline in JSX beside
+// the resolved category class; resolve the label once with it.
+test("bag categories resolve category label once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const bag = src.slice(src.indexOf("function Bag"), src.indexOf("function Shop"));
+  assert.ok(bag.includes('const catLabel = `${label}, ${countLabel(n, "item")}`;'), "category label not resolved once");
+  assert.ok(bag.includes("aria-label={catLabel}"), "category button does not read catLabel");
+  assert.equal(bag.split('aria-label={`${label}, ${countLabel(n, "item")}`}').length - 1, 0, "category label still built in JSX");
 });

@@ -68,7 +68,7 @@ test("WebGL failure is announced as an alert", () => {
 test("minimap button names the place and clock it shows", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.ok(
-    src.includes("aria-label={`Minimap${place ? `, ${place}` : \"\"}, ${clock}. Open the map`}"),
+    src.includes('const buttonLabel = `Minimap${place ? `, ${place}` : ""}, ${clock}. Open the map`;') && src.includes("aria-label={buttonLabel}"),
     "minimap place/clock are aria-hidden with a static label",
   );
   assert.ok(src.includes('<span className="vm-mini-clock" aria-hidden="true">{clock}</span>'), "clock span does not share the label's value");
@@ -480,4 +480,14 @@ test("death screen resolves key class once", () => {
   assert.ok(dead.includes('const keyClass = ["vm-dead-key", pad && "pad"].filter(Boolean).join(" ");'), "key class not resolved once");
   assert.ok(dead.includes('<kbd className={keyClass} aria-hidden="true">'), "key hint does not read keyClass");
   assert.equal(dead.split("vm-dead-key${").length - 1, 0, "key class still built inline");
+});
+
+// Minimap built its button label inline in JSX beside the resolved
+// button class; resolve the button label once with it.
+test("minimap resolves button label once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const minimap = src.slice(src.indexOf("function Minimap"), src.indexOf("function Bar("));
+  assert.ok(minimap.includes('const buttonLabel = `Minimap${place ? `, ${place}` : ""}, ${clock}. Open the map`;'), "minimap button label not resolved once");
+  assert.ok(minimap.includes("aria-label={buttonLabel}"), "minimap button does not read buttonLabel");
+  assert.equal(minimap.split("aria-label={`Minimap${place").length - 1, 0, "minimap button label still built in JSX");
 });

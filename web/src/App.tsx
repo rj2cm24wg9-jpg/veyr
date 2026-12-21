@@ -702,8 +702,9 @@ function Minimap({ hud, onOpen }: { hud: Hud; onOpen: () => void }) {
   const clock = clockLabel(hud.hour, hud.online && !hud.online.solo ? hud.online.day : 0);
   const place = hud.place;
   const buttonClass = ["vm-minimap-button", hud.prompt && "is-prompt"].filter(Boolean).join(" ");
+  const buttonLabel = `Minimap${place ? `, ${place}` : ""}, ${clock}. Open the map`;
   return (
-    <button type="button" className={buttonClass} aria-label={`Minimap${place ? `, ${place}` : ""}, ${clock}. Open the map`} onClick={onOpen}>
+    <button type="button" className={buttonClass} aria-label={buttonLabel} onClick={onOpen}>
       <canvas ref={ref} className="vm-minimap" aria-hidden="true" />
       {place && <span className="vm-mini-place" aria-hidden="true">{place}</span>}
       <span className="vm-mini-clock" aria-hidden="true">{clock}</span>

@@ -2559,3 +2559,122 @@ Flags: proposal only — no shipped talent,
 cap, seed, DB or migration change. Next:
 36. marks (deed) reward curve vs effort;
 37. technique focus slots vs unlock count.
+
+## Slice 36 — marks (deed) reward curve vs effort (21 Dec, lane B)
+
+Proposal only. Sources: data/marks.ts,
+Game.ts marked()/parry/roll/guard/gather/
+sprint callsites, data/zones.ts; slices
+17, 20, 21, 29, 35.
+
+Shape: 13 marks x 3 ranks = 39 ranks, all
+simultaneously earnable, no choice, no cap,
+no decay. Thresholds mostly x3-4 then x2.5
+(20/80/200 kills; 40/150/400 gathers;
+40/160/420 arrows), bonuses mostly equal
+steps (+8/+6/+6 vs-family, +6/+6/+6 warden/
+ember, +15/+15/+15 wayfarer/trail).
+
+- Effort price decays ~8x per rank. Vs-family:
+  rank I is 20 kills for +8% (0.40%/kill),
+  II is 60 more for +6% (0.10%), III 120 more
+  for +6% (0.05%). That front-load is good
+  teaching, but it means III is a completionist
+  tail, not a goal: by 200 beast kills the
+  player has long out-levelled most beasts.
+  Same shape everywhere except the two marks
+  below. State it as the drafting rule rather
+  than letting future marks price III as if
+  it were chased.
+- Warden's Bane is the outlier bargain: 1/2/4
+  distinct bosses for +6/+12/+18% heavy
+  damage. Four boss kills — content the player
+  does anyway, once — buys nearly a vs-III
+  (200 kills) on every heavy against everything.
+  And it stacks additively in marked():
+  vs-III + warden-III = +38% on a heavy before
+  talents, modifiers, set bonus or level power.
+  Slice 18/25 TTK bands were quoted without
+  marks; a marked heavy build is ~28% faster
+  than those bands on its family. Either warden
+  goes to 2/4/6 bosses (needs the full ladder,
+  slice 4/8/9) or heavy's cap is stated and
+  TTK bands re-quoted marked.
+- Marks are a second talent book with no
+  omission. Slice 35: talents force skipping
+  ~33% of ranks. Marks force skipping nothing:
+  a completionist holds +20% vs a family,
+  +18% heavy, +15% bow, -35% roll cost,
+  +90ms parry window (0.22 -> 0.31s, +41%),
+  -9% damage taken, +30% healing, -45%
+  sprint-in-fight and hand-gather time, all
+  at once. That is more total power than the
+  24-point talent book, earned by repetition
+  rather than chosen. If marks are meant as
+  identity ("no classes"), some exclusivity
+  or a rank budget is the missing decision;
+  if they are meant as a completionist layer,
+  say so and price bosses assuming them.
+- Three marks are farmable in ways that invert
+  their fiction. Much-Buried: 25 falls for
+  -9% damage taken — dying on purpose is the
+  cheapest defensive rank in the game, and
+  falls count deaths, so it can be bought in
+  an afternoon at a trap tile (slice 26).
+  Maker's Hands III: 80 crafts for +30%
+  healing, which lands on slice 17's already
+  optimal bandage spam and makes it 30%
+  better again; 80 crafts is ~8 median recipes
+  of materials (slice 30), not a lifetime.
+  Deadeye III: 420 arrow hits (hits, not
+  kills) for +15%, farmable on respawning
+  low mobs at no risk once over-levelled.
+  None is broken alone; together they say
+  thresholds count events, not effort at era.
+- Two marks pay in currency slices already
+  found weak. Ember-Touched III is +18% of
+  Ember's 7-9%-of-sword sustained DPS
+  (slice 20): 160 burns for ~+1.4% of a sword.
+  Trail-Counted III is -45% hand-gather time,
+  but chopSeconds ignores forage, so the
+  main gather loop (wood) is untouched; the
+  boon text is honest ("by hand") and the
+  value is mostly node herbs. Both read as
+  equal citizens in the journal and are not.
+- Wayfarer is the best-shaped mark: 3/6/9 of
+  11 zones, -15/-30/-45% sprint-in-fight cost,
+  earned by the campaign itself, III near
+  completion. It is the template: threshold
+  tied to progression, not repetition. Bosses
+  (warden) could follow it; kills/gathers/
+  arrows cannot without era-gating the count.
+
+Proposals (owner's call; no shipped retune
+without approval):
+- Decide marks' job: identity (add a rank
+  budget or family exclusivity) or completion
+  layer (price boss HP/TTK assuming vs+warden
+  at era rank, restate slice 18/25 bands).
+- Warden to 2/4/6 distinct bosses once the
+  ladder ships, or cap marked() at +30%.
+- Era-gate farmable counts or accept farming:
+  falls only where the foe/trap is era-level,
+  arrow hits only on mobs within N levels.
+  Server counts these (MARKS-02), so any
+  change is a realm/migration call — not done.
+- Fix Ember base first (slice 20), then
+  reprice Ember-Touched; extend forage to a
+  smaller chop discount or say plainly that
+  Trail-Counted is a herb mark.
+- Drafting rule: quote a mark rank as
+  %-per-100-events at era and its stack with
+  talents/modifiers; no mark may beat a
+  talent point (slice 35: 1-4 levels of stat)
+  for under an hour of era play.
+
+Flags: proposal only — no shipped mark,
+threshold, seed, DB or migration change.
+MARKS-02 migration still awaiting approval;
+nothing here applies it. Next:
+37. technique focus slots vs unlock count;
+38. renown score weighting vs marks/deeds.

@@ -714,7 +714,7 @@ const HUNGER_LABEL: Record<Hud["hungerState"], string> = { well_fed: "Well fed",
 
 function Bar({ v, max, kind, label, aria }: { v: number; max: number; kind: string; label: string; aria?: string }) {
   const name = aria ?? label;
-  const shown = Math.ceil(v);
+  const shown = Math.max(0, Math.min(max, Math.ceil(v)));
   const barClass = ["vm-vbar", kind].filter(Boolean).join(" ");
   return (
     <div className={barClass} role="meter" aria-label={name} aria-valuenow={shown} aria-valuemin={0} aria-valuemax={max} title={name}>
@@ -1118,7 +1118,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
     <div className="vm-stats">
       <span>Level {level} · {xpLabel(xp, xpLo, xpHi).title}</span>
       <span>Health {hp}/{maxHp}</span>
-      <span>Stamina {Math.ceil(stam)}/{maxStam}</span>
+      <span>Stamina {Math.max(0, Math.min(maxStam, Math.ceil(stam)))}/{maxStam}</span>
       <span>Food {hunger}/{HUNGER_MAX}</span>
       <span>Damage {main?.dmg ?? ITEMS.wpn_fists.damage} · Defence {defence}</span>
       {hasLoad && <span>Carry weight {load}/{LOAD_LIMIT}</span>}

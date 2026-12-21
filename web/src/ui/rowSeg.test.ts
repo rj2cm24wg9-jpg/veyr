@@ -90,9 +90,25 @@ test("vital bars announce full names, not tag abbreviations", () => {
 // for a living character. Announce the number on screen.
 test("vital bar meter value matches the displayed number", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
-  assert.ok(src.includes("const shown = Math.ceil(v);"), "meter value rounds while display ceils");
+  assert.ok(src.includes("const shown = Math.max(0, Math.min(max, Math.ceil(v)));"), "meter value rounds while display ceils");
   assert.ok(src.includes("aria-valuenow={shown}"), "meter value does not read the ceiled const");
   assert.ok(src.includes('<span className="vm-vbar-num">{shown}/{max}</span>'), "displayed number changed");
+});
+
+// The bar fill clamps to 0..100% but the number and aria-valuenow did
+// not: applyTalents recomputes maxStam/maxMana without clamping the
+// current value (hp is clamped there, stam/mana are not), so a shrunk
+// max read "120/100" beside a full bar, valuenow above valuemax.
+test("vital bar number clamps to the bar like the fill", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(
+    src.includes("const shown = Math.max(0, Math.min(max, Math.ceil(v)));"),
+    "bar number can read past its max beside a full fill",
+  );
+  assert.ok(
+    src.includes("<span>Stamina {Math.max(0, Math.min(maxStam, Math.ceil(stam)))}/{maxStam}</span>"),
+    "bag stamina stat can read past its max",
+  );
 });
 
 // The Wake button's key hint ("E / Enter", pad "A") sat inside the button

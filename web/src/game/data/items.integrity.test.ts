@@ -3199,3 +3199,165 @@ describe("ungated starter recipes", () => {
     assert.equal(Math.min(...baseGated.map((r) => r.level!)), 4);
   });
 });
+
+// ---------------------------------------------------------------------------
+// 51. Upgrade-in-place recipes: gear/consumable inputs
+// ---------------------------------------------------------------------------
+
+describe("upgrade-in-place recipes", () => {
+  const all = [...RECIPES, ...BASE_RECIPES];
+
+  it("armour, keys and coin are never recipe inputs", () => {
+    // Crafting consumes materials, and occasionally a weapon or a
+    // lesser brew to upgrade — never a worn piece, a key or money.
+    for (const r of all) {
+      for (const input of r.inputs) {
+        const kind = PLAY_ITEMS[input.id].kind;
+        assert.ok(
+          kind === "mat" || kind === "weapon" || kind === "consumable",
+          `"${r.id}" consumes ${kind} "${input.id}"`,
+        );
+      }
+    }
+  });
+
+  it("exactly six recipes upgrade a weapon, always within its family", () => {
+    // The bow line is one long upgrade chain (hunting -> oak ->
+    // horn -> ironwood -> ember); the copper pick reforges the
+    // stone pick; the ember sword reforges steel at the same tier
+    // and gains fire. Every other weapon is crafted from raw mats.
+    const upgrades = all.filter((r) =>
+      r.inputs.some((i) => PLAY_ITEMS[i.id].kind === "weapon"),
+    );
+    assert.deepEqual(
+      upgrades.map((r) => r.id).sort(),
+      [
+        "recipe_copper_pick",
+        "recipe_ember_bow",
+        "recipe_ember_sword",
+        "recipe_horn_recurve",
+        "recipe_ironwood_warbow",
+        "recipe_oak_longbow",
+      ],
+    );
+    for (const r of upgrades) {
+      const base = PLAY_ITEMS[r.inputs.find((i) => PLAY_ITEMS[i.id].kind === "weapon")!.id];
+      const out = PLAY_ITEMS[r.out];
+      assert.equal(out.kind, "weapon", `"${r.id}" upgrades a weapon into ${out.kind}`);
+      assert.equal(out.family, base.family, `"${r.id}" changes family ${base.family} -> ${out.family}`);
+      assert.ok(out.damage > base.damage, `"${r.id}" output does not out-damage its base`);
+      if (r.id === "recipe_ember_sword") {
+        assert.equal(out.tier, base.tier);
+        assert.equal(base.element, "none");
+        assert.equal(out.element, "fire");
+      } else {
+        assert.equal(out.tier, base.tier + 1, `"${r.id}" skips a tier`);
+      }
+    }
+  });
+
+  it("exactly four recipes refine a consumable, always to a stronger heal", () => {
+    // Draught -> greater -> last rites in town; salve -> balm and
+    // amethyst tonic -> ruby elixir at the homestead. The refined
+    // brew always heals more, costs more and unlocks later.
+    const refinements = all.filter((r) =>
+      r.inputs.some((i) => PLAY_ITEMS[i.id].kind === "consumable"),
+    );
+    assert.deepEqual(
+      refinements.map((r) => r.id).sort(),
+      [
+        "recipe_greater_draught",
+        "recipe_home_balm",
+        "recipe_home_ruby_elixir",
+        "recipe_last_rites",
+      ],
+    );
+    for (const r of refinements) {
+      const base = PLAY_ITEMS[r.inputs.find((i) => PLAY_ITEMS[i.id].kind === "consumable")!.id];
+      const out = PLAY_ITEMS[r.out];
+      assert.equal(out.kind, "consumable");
+      assert.ok(out.heal > base.heal, `"${r.id}" refines ${base.heal} heal into ${out.heal}`);
+      assert.ok(out.value > base.value, `"${r.id}" output is not dearer than its base`);
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 52. Gems and herbs: the alchemy/jewellery raw materials
+// ---------------------------------------------------------------------------
+
+describe("gems and herbs", () => {
+  const all = [...RECIPES, ...BASE_RECIPES];
+
+  it("the three gems climb tier, rarity and value together", () => {
+    const gems = ["gem_amethyst", "gem_sapphire", "gem_ruby"].map((id) => PLAY_ITEMS[id]);
+    assert.deepEqual(gems.map((g) => g.tier), [3, 5, 6]);
+    assert.deepEqual(gems.map((g) => g.rarity), ["uncommon", "rare", "rare"]);
+    assert.deepEqual(gems.map((g) => g.value), [30, 60, 90]);
+    for (const g of gems) {
+      assert.equal(g.kind, "mat");
+      assert.equal(g.stack, 50, `"${g.id}" should stack like a gem`);
+    }
+    // No other gem_ items exist.
+    assert.deepEqual(
+      Object.keys(PLAY_ITEMS).filter((id) => id.startsWith("gem_")).sort(),
+      ["gem_amethyst", "gem_ruby", "gem_sapphire"],
+    );
+  });
+
+  it("jewellery is set with two gems and the matching bar metal", () => {
+    // Amethyst ring (bronze), sapphire amulet (silver), ruby
+    // amulet (gold): each piece keeps its gem's tier, defends
+    // more than the last and unlocks later. The circlet is the
+    // only piece set with two different gems.
+    const pieces: [string, string, string][] = [
+      ["recipe_home_amethyst_ring", "gem_amethyst", "mat_bronze_bar"],
+      ["recipe_home_sapphire_amulet", "gem_sapphire", "mat_silver_bar"],
+      ["recipe_home_ruby_amulet", "gem_ruby", "mat_gold_bar"],
+    ];
+    let lastDefence = 0;
+    let lastLevel = 0;
+    for (const [recipeId, gemId, barId] of pieces) {
+      const r = all.find((x) => x.id === recipeId)!;
+      assert.equal(r.station, "base_jeweller");
+      assert.equal(r.inputs.find((i) => i.id === gemId)?.n, 2, `"${recipeId}" gem count`);
+      assert.ok(r.inputs.some((i) => i.id === barId), `"${recipeId}" should use ${barId}`);
+      const out = PLAY_ITEMS[r.out];
+      assert.equal(out.tier, PLAY_ITEMS[gemId].tier, `"${out.id}" tier vs its gem`);
+      assert.ok(out.defence > lastDefence, `"${out.id}" does not out-defend the previous piece`);
+      assert.ok((r.level ?? 1) > lastLevel, `"${recipeId}" does not unlock later`);
+      lastDefence = out.defence;
+      lastLevel = r.level ?? 1;
+    }
+    const circlet = all.find((x) => x.id === "recipe_home_gold_circlet")!;
+    assert.deepEqual(
+      circlet.inputs.filter((i) => i.id.startsWith("gem_")).map((i) => i.id).sort(),
+      ["gem_ruby", "gem_sapphire"],
+    );
+  });
+
+  it("the three herbs have distinct roles and prices", () => {
+    // Marigold is the everyday herb (cooking and basic brews in
+    // both worlds); widowsveil only strengthens brews; rotcap
+    // exists solely for the rot tonic.
+    const herbs = ["herb_marigold", "herb_rotcap", "herb_widowsveil"].map((id) => PLAY_ITEMS[id]);
+    assert.deepEqual(herbs.map((h) => h.value), [2, 6, 9]);
+    for (const h of herbs) {
+      assert.equal(h.kind, "mat");
+      assert.equal(h.tier, 0);
+      assert.equal(h.stack, 99);
+    }
+    const users = (herb: string) =>
+      all.filter((r) => r.inputs.some((i) => i.id === herb)).map((r) => r.id);
+    assert.deepEqual(users("herb_rotcap"), ["recipe_rot_tonic"]);
+    for (const id of users("herb_widowsveil")) {
+      const r = all.find((x) => x.id === id)!;
+      assert.ok(
+        r.station === "alchemist" || r.station === "base_alchemy",
+        `"${id}" uses widowsveil outside alchemy`,
+      );
+      assert.ok(PLAY_ITEMS[r.out].heal >= 65, `"${id}" is a weak brew for widowsveil`);
+    }
+    assert.ok(users("herb_marigold").length >= 10, "marigold should be the common herb");
+  });
+});

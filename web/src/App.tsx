@@ -1110,6 +1110,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
   const sets = Object.entries(SET_BONUS).filter(([k, { pieces }]) => (setCounts.get(k) ?? 0) >= pieces);
   const selSet = selected?.set;
   const setBonus = selSet ? SET_BONUS[selSet] : undefined;
+  const setBonusNote = setBonus ? `Set: ${setBonus.name}, ${setBonus.pieces} pieces. ${setBonus.text}` : "";
   const load = hud.load;
   const hasLoad = load !== null;
   const overloaded = hasLoad && load > LOAD_LIMIT;
@@ -1235,7 +1236,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                     </dl>
                     {selModText && <p className="vm-passive">{selModText}</p>}
                     {selPassive && <p className="vm-passive">{selPassive}</p>}
-                    {setBonus && <p className="vm-sub">Set: {setBonus.name}, {setBonus.pieces} pieces. {setBonus.text}</p>}
+                    {setBonus && <p className="vm-sub">{setBonusNote}</p>}
                     {edible && <p className="vm-sub">Food: fills hunger by {selFood}{rawNote}</p>}
                     <div className="vm-detail-actions">
                       {(selConsumable || selRaw) && (

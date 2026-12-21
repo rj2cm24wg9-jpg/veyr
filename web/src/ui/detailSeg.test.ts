@@ -536,3 +536,12 @@ test("detail art resolves rarity border once", () => {
   assert.ok(bag.includes('className="vm-detail-art" style={{ borderColor: detailBorderColor }}'), "detail art does not read detailBorderColor");
   assert.equal(bag.split('style={{ borderColor: selRarity !== "common"').length - 1, 0, "detail border still branched in JSX");
 });
+
+// Detail built the set-bonus line inline in JSX beside resolved
+// setBonus; resolve the line once with it.
+test("detail resolves set bonus note once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes('const setBonusNote = setBonus ? `Set: ${setBonus.name}, ${setBonus.pieces} pieces. ${setBonus.text}` : "";'), "set bonus note not resolved once");
+  assert.ok(src.includes('{setBonus && <p className="vm-sub">{setBonusNote}</p>}'), "detail does not read setBonusNote");
+  assert.equal(src.split("Set: {setBonus.name}").length - 1, 0, "set bonus note still built in JSX");
+});

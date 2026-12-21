@@ -290,3 +290,12 @@ test("builder resolves salvage key hint once", () => {
   assert.ok(src.includes("{!pad && <kbd>{salvageKey}</kbd>}"), "salvage does not read salvageKey");
   assert.equal(src.split('{key("salvage")}').length - 1, 0, "salvage key still built in JSX");
 });
+
+test("chest panel resolves bag count once", () => {
+  // Bag empty note walked bag.length inline in JSX beside resolved
+  // stockCount; resolve bagCount once.
+  const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("const bagCount = bag.length;"), "bag count not resolved once");
+  assert.ok(src.includes("{bagCount === 0 && <p>No storable items.</p>}"), "bag empty note does not read bagCount");
+  assert.equal(src.split("{bag.length").length - 1, 0, "bag length still walked in JSX");
+});

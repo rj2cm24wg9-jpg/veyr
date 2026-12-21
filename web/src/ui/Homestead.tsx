@@ -100,6 +100,7 @@ function ChestPanel({ home, api }: { home: NonNullable<Hud["home"]>; api: GameAp
   const { busy } = home;
   const { stock, bag, name: chestName, slots } = chest;
   const stockCount = stock.length;
+  const bagCount = bag.length;
   const busySuffix = busy ? ", busy" : "";
   const closeLabel = `Close ${chestName}`;
   const stockRows = stock.map(({ id, name, n }) => ({
@@ -126,7 +127,7 @@ function ChestPanel({ home, api }: { home: NonNullable<Hud["home"]>; api: GameAp
           <section aria-label="Chest contents"><h3>In the chest</h3>{stockCount === 0 && <p>Nothing stored yet.</p>}
             {stockRows.map(({ id, name, countText, takeLabel }) => <button key={id} disabled={busy} onClick={() => api.chest("withdraw", id)} aria-label={takeLabel}>{name} <span>{countText}</span></button>)}
           </section>
-          <section aria-label="Bag contents"><h3>In your bag</h3>{bag.length === 0 && <p>No storable items.</p>}
+          <section aria-label="Bag contents"><h3>In your bag</h3>{bagCount === 0 && <p>No storable items.</p>}
             {bagRows.map(({ id, name, storeLabel }) => <button key={id} disabled={busy} onClick={() => api.chest("deposit", id)} aria-label={storeLabel}>{name}<span>↙</span></button>)}
           </section>
         </div>

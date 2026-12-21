@@ -246,3 +246,15 @@ test("field headings are not unassociated labels", () => {
   const css = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
   assert.ok(css.includes(".vm-field label, .vm-field-label {"), "field-label styling did not follow the element swap");
 });
+
+// The music status line said "Now playing: …" at master volume 0:
+// it checked muted/musicMuted/music volume but not the master
+// slider beside them, so silent music announced itself as playing.
+test("music status counts master volume zero as off", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(
+    app.includes("const musicOff = muted || musicMuted || vol.music === 0 || vol.master === 0;"),
+    "music status ignores master volume zero",
+  );
+  assert.ok(app.includes('{musicOff ? "Music is off."'), "music line does not read the shared const");
+});

@@ -73,3 +73,14 @@ test("sell rows resolve the many gate once", () => {
   assert.ok(sell.includes("{itemName}{many ?"), "sell heading does not read many");
   assert.ok(sell.includes("{many && ("), "sell-all gate does not read many");
 });
+
+// Buy rows built their ok class inline in JSX while price was resolved
+// once; resolve the row class once.
+test("buy rows resolve row class once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const shop = src.slice(src.indexOf("function Shop"), src.indexOf("function TravelMap"));
+  const buy = shop.slice(shop.indexOf("stock.map"), shop.indexOf("sell.map"));
+  assert.ok(buy.includes('const rowClass = ["vm-craft", ok && "ok"].filter(Boolean).join(" ");'), "buy row class not resolved once");
+  assert.ok(buy.includes("className={rowClass}"), "buy class does not read rowClass");
+  assert.equal(buy.split('ok ? "ok"').length - 1, 0, "ok still branched in buy class");
+});

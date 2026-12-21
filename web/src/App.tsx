@@ -1358,8 +1358,9 @@ function Shop({ api, hud }: { api: GameApi; hud: Hud }) {
               : stock.map((it) => {
                 const { id, name: itemName, ok, price: cost } = it;
                 const price = countLabel(cost, "crown");
+                const rowClass = ["vm-craft", ok && "ok"].filter(Boolean).join(" ");
                 return (
-                <div key={id} className={`vm-craft ${ok ? "ok" : ""}`}>
+                <div key={id} className={rowClass}>
                   <ItemIcon id={id} size={40} />
                   <div className="vm-craft-text">
                     <b>{itemName}</b>

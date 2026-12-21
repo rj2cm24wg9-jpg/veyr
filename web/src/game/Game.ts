@@ -38,7 +38,7 @@ import { LEVEL_XP, armourCut, levelOf, statsFor } from "./data/progression.ts";
 import { QUEST_BY_ID, type QuestStep } from "./data/quests.ts";
 import { SELL_RATE, SHOPS } from "./data/shops.ts";
 import { autoStarts, carriesOn, followed, hostedQuestCatalogue, isActive, isDone, journal, levelWarning, nextWork, npcBusiness, OPTIONAL_BOSSES, questOpen, readyToStep, roadDone, tracked, type JournalEntry, type QuestBook, type QuestCtx } from "./systems/quests.ts";
-import { HEAL_FULL, LOAD_LIMIT, addItem, canMine, chopSeconds, consume, countOf, craftList, equip, equipped, gatherFits, gateOpen, holdsEdge, grantUniques, isHeal, item, packLoad, recipeHint, recipeLevel, roomFor, strikeDamage, tryCraft, type Stack, uidMinter } from "./rules";
+import { HEAL_FULL, LOAD_LIMIT, addItem, canMine, chopSeconds, consume, countOf, craftList, equip, equipped, gateOpen, holdsEdge, grantUniques, isHeal, item, packLoad, recipeHint, recipeLevel, roomFor, strikeDamage, tryCraft, type Stack, uidMinter } from "./rules";
 import { HOTBAR_SIZE, assignHotbarSlot, clearHotbarSlot, decodeHotbarAssignment, deriveHotbar, encodeHotbarAssignment, reconcileHotbar, resolveHotbarSlot, stowedWeaponId } from "./systems/hotbar";
 import { Audio } from "./engine/audio";
 import type { ThemeId } from "./engine/music";
@@ -91,7 +91,9 @@ import { KINGDOM_NPCS } from "./world/zones/kingdom_npcs";
 import { MIRE_NPCS } from "./world/zones/mire_npcs";
 import { WASTE_NPCS } from "./world/zones/waste_npcs";
 import { RemotePlayer, type NetPlayer } from "./play/remote";
+import { TerrainPickups } from "./play/terrain-pickups";
 import { weaponModel } from "./play/weapons";
+import { Exchange } from "../net/exchange";
 import type { BossJson, CharacterJson, EnterJson, HeartbeatJson, QuestJson, Realm, StackJson } from "../net/realm";
 import type { SoloBackend } from "../net/solo";
 import { REALM_API } from "../net/api";
@@ -1064,6 +1066,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   // ------------------------------------------------------------ online state (null in single player)
   type Online = {
     realm: Realm;
+    exchange: Exchange;
     room: Room;
     worldId: string;
     code: string;
@@ -2550,6 +2553,23 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   // ------------------------------------------------------------ interactions
   const interacts: Interact[] = [];
+  const terrainPickups = new TerrainPickups();
+
+  async function claimTerrain(id: string) {
+    if (P.action !== "none") return;
+    const o = online;
+    try {
+      const result = await terrainPickups.claim(id, heartbeat);
+      if (!result || online !== o) return;
+      if (result.ok) {
+        setItems(result.items);
+        audio.pickup();
+        say(`Picked up ${result.got.count} × ${item(result.got.def).name}`);
+      } else if (result.why === "full") say("Make room before picking this up.");
+    } catch (e) {
+      if (online === o) netError(e);
+    }
+  }
   // ---------------------------------------------------------- hidden caches and rune stones
   /** A real shared world (not the private one single player runs on this device). */
   const sharedNow = () => !!online && !online.realm.solo;
@@ -3379,6 +3399,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       prompt = label;
       promptAct = it.act;
     }
+    for (const drop of terrainPickups.nearby(P.x, P.z)) {
+      if (drop.zone !== P.zone) continue;
+      const score = view.first ? sight(drop.x, drop.z, 0.35, 0.28) : Math.hypot(drop.x - P.x, drop.z - P.z);
+      if (!Number.isFinite(score) || score >= best) continue;
+      best = score;
+      prompt = `Pick up ${drop.count} × ${item(drop.def).name}`;
+      promptAct = () => { if (drop.zone === P.zone) void claimTerrain(drop.id); };
+    }
     if (online)
       for (const r of online.remotes.values()) {
         if (!r.state.dead || r.state.zone !== P.zone || !r.live(performance.now())) continue;
@@ -3582,7 +3610,6 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
     if (P.action !== "none" && P.action !== "gather") return;
     if (n.growTree && (P.action !== "none" || chopping)) return;
-    if (soloSession() && !gatherFits(items, n.item, !hasEdge())) return say("Your material pack is full. Make room before gathering.");
     const tier = n.tier >= 2 ? (nodeTool(n) === "axe" ? axeTier() : toolTier()) : 9;
     const why = canMine(n.tier, n.seal, tier, seals);
     if (why) {
@@ -3630,6 +3657,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       strikeIds.delete(n.id);
       rememberSeam(r.node, r.now);
       setItems(r.items);
+      if (r.node.left <= 0) terrainPickups.refresh();
       if (!r.drops.length) return;
       audio.pickup();
       audio.spent(n.item, nodeAt(n)); // AUDIO-02: the seam gives way
@@ -3651,7 +3679,6 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (n.seam) return strikeSeam(n);
     const st = nodeState.get(n.id) ?? { left: n.max, regrow: 0 };
     if (st.left <= 0) return;
-    if (soloSession() && !gatherFits(items, n.item, !hasEdge())) return say("Your material pack is full. Make room before gathering.");
     audio.gather(n.item, nodeAt(n));
     // what the Trail-Counted mark counts
     codex.ga = (codex.ga ?? 0) + 1;
@@ -3666,8 +3693,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       // MARKS-02: the realm counts the gather itself; until it answers, it is counted here as well
       if (realmMarks?.gathers !== undefined) realmMarks.gathers++;
       const o = online;
-      rpc<{ items: StackJson[]; item: string; node: { id: string; left: number; regrow_at: string }; now: string }>("vm_gather", { p_node: n.id })
+      const zone = P.zone;
+      heartbeat().then(() => {
+        if (online !== o || P.zone !== zone) return;
+        return rpc<{ items: StackJson[]; item: string; got?: number; node: { id: string; left: number; regrow_at: string }; now: string }>("vm_gather", { p_node: n.id });
+      })
         .then((r) => {
+          if (!r || online !== o) return;
           if (BENCH && n.growTree) console.debug("[vm_gather]", JSON.stringify({ node: r.node, item: r.item, now: r.now }));
           // the realm counts a gather it granted once told of it; it checks the grant itself
           if (online === o && realmMarks?.gathers !== undefined) markNote("gather");
@@ -3675,7 +3707,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           const rg = Math.max(0, (Date.parse(r.node.regrow_at) - Date.parse(r.now)) / 1000);
           nodeState.set(n.id, { left: r.node.left, regrow: rg });
           online?.room.event({ k: "node", id: n.id, l: r.node.left, rg: Math.round(rg) });
-          floater(`+1 ${item(r.item).name}`, n.x, n.y + 1.4, n.z, "heal");
+          const label = item(r.item).name;
+          if (r.got === 0) {
+            terrainPickups.refresh();
+            floater(`${label} dropped on the ground`, n.x, n.y + 1.4, n.z, "heal");
+          } else floater(`+1 ${label}`, n.x, n.y + 1.4, n.z, "heal");
           if (r.node.left <= 0) {
             say(item(r.item).name + " · the node is spent for now");
             audio.spent(n.item, nodeAt(n)); // AUDIO-02
@@ -6714,6 +6750,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         updateHazards(dt);
         if (bossLine && performance.now() - bossLine.at > 4200) bossLine = null;
         updateLockRing();
+        terrainPickups.bind(online?.exchange ?? null, zones.get(P.zone)?.root ?? null);
+        void terrainPickups.poll(P.zone, groundAt, performance.now(), !soloSession());
         nearestInteract();
         edgePortals();
         const reg: string = P.zone === "castle" ? (P.z > DUN.galleryZ1 + 4 ? "nursery" : "dungeon") : P.zone === "over" ? regionAt(P.x, P.z) : zones.get(P.zone)?.regionAt?.(P.x, P.z) ?? P.zone;
@@ -8463,6 +8501,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     for (const r of o.remotes.values()) r.remove();
     o.remotes.clear();
     online = null;
+    terrainPickups.bind(null, null);
     realmCrafts = null;
     realmMarks = null;
     realmZones.clear();
@@ -8545,6 +8584,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       steed?.dispose();
       companion.dispose();
       leaveOnline();
+      terrainPickups.dispose();
       homeView?.dispose();
       canvas.removeEventListener("wheel", onWheel);
       window.removeEventListener("keydown", onKeyDown);
@@ -8945,7 +8985,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const room = new Room(realm.backend, w.id, { id: c.id, name: c.name, look: c.look }, P.zone, e.session
         ? { cid: e.session, read: () => realm.call<PeerSession[]>("vm_peer_sessions", { p_world: w.id, p_char: c.id }) } : undefined);
       online = {
-        realm, room, worldId: w.id, code: w.code, worldName: w.name, charId: c.id, day: w.day, remotes: new Map(), tickT: 0, beatT: 5, playAcc: 0,
+        realm, exchange: new Exchange(realm, w.id, c.id), room, worldId: w.id, code: w.code, worldName: w.name, charId: c.id, day: w.day, remotes: new Map(), tickT: 0, beatT: 5, playAcc: 0,
         boss: Object.fromEntries(Object.entries(w.boss ?? {}).filter(([, v]) => !!v)) as Record<string, BossJson>, arenaEmptyT: 0, wxSent: weightX, runner: false, lastBeat: 0, sa: room.stageA ? new StageA(room, rpc, P.zone) : null, eng: mpB() && !realm.solo ? new EngageQueue() : null, claims: mpB() && !realm.solo && room.stageA ? new ClaimQueue() : null, reported: new Set<string>(),
         names: new Set(w.members.filter((m) => m.online && m.character_id !== c.id).map((m) => m.character_id)),
         act1Missions: realm.solo,

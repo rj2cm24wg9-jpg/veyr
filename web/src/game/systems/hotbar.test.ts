@@ -4,6 +4,18 @@ import { HOTBAR_SIZE, assignHotbarSlot, clearHotbarSlot, decodeHotbarAssignment,
 
 const stack = (uid: string, def: string, count = 1, equipped = false): HotbarStack => ({ uid, def, count, equipped });
 
+test("seven assigned slots survive save decoding and inventory reconciliation", () => {
+  const defs = ["cons_bandage", "wpn_stone_pick", "wpn_copper_sword", "wpn_iron_sword",
+    "wpn_iron_axe", "wpn_copper_pick", "wpn_stone_knife"];
+  const items = defs.map((def, i) => stack(`i${i + 1}`, def, i === 0 ? 4 : 1, i === 2));
+  const saved = [...Array(HOTBAR_SIZE - defs.length).fill(""), ...defs];
+  const reloaded = decodeHotbarAssignment(encodeHotbarAssignment(saved));
+  assert.deepEqual(reloaded, saved);
+  const returned = items.map((item) => ({ ...item })).reverse();
+  assert.deepEqual(reconcileHotbar(reloaded, returned), saved);
+  for (const [i, def] of defs.entries()) assert.equal(resolveHotbarSlot(returned, def), items[i].uid);
+});
+
 test("derive puts the equipped weapon first, then weapons by tier, tools, then heals", () => {
   const bar = deriveHotbar([
     stack("u1", "cons_bandage", 2),

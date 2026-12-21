@@ -102,7 +102,8 @@ test("vital bar meter value matches the displayed number", () => {
 test("wake button key hint does not pollute its name", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.ok(
-    src.includes('<kbd className={`vm-dead-key${pad ? " pad" : ""}`} aria-hidden="true">'),
+    src.includes('<kbd className={keyClass} aria-hidden="true">') &&
+      src.includes('const keyClass = ["vm-dead-key", pad && "pad"].filter(Boolean).join(" ");'),
     "wake key hint is announced as part of the button name",
   );
 });
@@ -453,4 +454,14 @@ test("death screen resolves dead class once", () => {
   assert.ok(dead.includes('const deadClass = ["vm-dead", hasAlly && "online", waking && "waking"].filter(Boolean).join(" ");'), "dead class not resolved once");
   assert.ok(dead.includes("className={deadClass}"), "death root does not read deadClass");
   assert.equal(dead.split("vm-dead${").length - 1, 0, "dead class still built inline");
+});
+
+// The wake key hint built its pad class inline in JSX while pad was
+// resolved once; resolve the key class once beside deadClass.
+test("death screen resolves key class once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const dead = src.slice(src.indexOf("function DeathScreen"), src.indexOf("function Ending"));
+  assert.ok(dead.includes('const keyClass = ["vm-dead-key", pad && "pad"].filter(Boolean).join(" ");'), "key class not resolved once");
+  assert.ok(dead.includes('<kbd className={keyClass} aria-hidden="true">'), "key hint does not read keyClass");
+  assert.equal(dead.split("vm-dead-key${").length - 1, 0, "key class still built inline");
 });

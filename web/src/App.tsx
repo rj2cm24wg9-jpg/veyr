@@ -1910,6 +1910,7 @@ function DeathScreen({ api, hud }: { api: GameApi; hud: Hud }) {
   const buriedRank = RANK_NAMES[buriedRankNo] || "";
   const waking = d.waking;
   const deadClass = ["vm-dead", hasAlly && "online", waking && "waking"].filter(Boolean).join(" ");
+  const keyClass = ["vm-dead-key", pad && "pad"].filter(Boolean).join(" ");
 
   return (
     <div
@@ -1968,7 +1969,7 @@ function DeathScreen({ api, hud }: { api: GameApi; hud: Hud }) {
           >
             <span>{waking ? "Waking…" : "Wake"}</span>
             {!waking && (
-              <kbd className={`vm-dead-key${pad ? " pad" : ""}`} aria-hidden="true">
+              <kbd className={keyClass} aria-hidden="true">
                 {pad ? "A" : "E / Enter"}
               </kbd>
             )}

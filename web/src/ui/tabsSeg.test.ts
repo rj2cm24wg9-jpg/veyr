@@ -72,7 +72,7 @@ test("mark max rank derives from RANK_NAMES, not a literal 3", () => {
 test("death buried rank uses MAX_RANK, not a literal 3", () => {
   const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.ok(!app.includes("d.buried.rank >= 3"), "death buried rank hardcodes max rank 3");
-  assert.ok(app.includes("buried.rank >= MAX_RANK"), "death buried rank does not use MAX_RANK");
+  assert.ok(app.includes("buriedRankNo >= MAX_RANK"), "death buried rank does not use MAX_RANK");
 });
 
 test("unknown journal entries announce as unknown, not question marks", () => {
@@ -296,4 +296,13 @@ test("journal tab badge lengths are resolved once", () => {
     assert.ok(journal.includes(`const ${name} = ${expr};`), `${name} not resolved once`);
     assert.equal(journal.split(expr).length - 1, 1, `${expr} still walked outside its const`);
   }
+});
+
+// DeathScreen walked buried.have/need/rank/boon inline (percent,
+// rank label, progress text, boon line).
+test("death screen resolves buried fields once", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const death = app.slice(app.indexOf("function DeathScreen"), app.indexOf("function Ending"));
+  assert.ok(death.includes("const { have: buriedHave, need: buriedNeed, rank: buriedRankNo, boon: buriedBoon } = buried;"), "buried fields not resolved once");
+  assert.equal(death.split("buried.").length - 1, 0, "buried. still walked outside the destructure");
 });

@@ -1827,8 +1827,9 @@ function DeathScreen({ api, hud }: { api: GameApi; hud: Hud }) {
   const hasAlly = !!(hud.online && hud.online.players.some((p) => !p.me && !p.away && !p.dead));
   const pad = hud.pad;
   const buried = d.buried;
-  const buriedPct = Math.min(100, (buried.have / Math.max(1, buried.need)) * 100);
-  const buriedRank = RANK_NAMES[buried.rank] || "";
+  const { have: buriedHave, need: buriedNeed, rank: buriedRankNo, boon: buriedBoon } = buried;
+  const buriedPct = Math.min(100, (buriedHave / Math.max(1, buriedNeed)) * 100);
+  const buriedRank = RANK_NAMES[buriedRankNo] || "";
   const waking = d.waking;
 
 
@@ -1863,12 +1864,12 @@ function DeathScreen({ api, hud }: { api: GameApi; hud: Hud }) {
             <div className="vm-dead-mark">
               <div className="vm-dead-mark-head">
                 <span>Much-Buried{buriedRank ? ` ${buriedRank}` : ""}</span>
-                <em>{buried.rank >= MAX_RANK ? countLabel(d.falls, "fall") : `${buried.have} / ${buried.need}`}</em>
+                <em>{buriedRankNo >= MAX_RANK ? countLabel(d.falls, "fall") : `${buriedHave} / ${buriedNeed}`}</em>
               </div>
               <div className="vm-mark-bar" aria-hidden="true">
                 <i style={{ width: `${buriedPct}%` }} />
               </div>
-              {buried.boon && <small className="vm-dead-boon">{buried.boon}</small>}
+              {buriedBoon && <small className="vm-dead-boon">{buriedBoon}</small>}
             </div>
           </div>
         </div>

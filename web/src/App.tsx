@@ -1599,7 +1599,7 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
         {onTalents && tal && (
           <div className="vm-journal vm-scroll">
             <p className="vm-sub">
-              {free > 0 ? `${free} point${free > 1 ? "s" : ""} to spend. ` : "No points to spend. "}One point comes with each level up to {TALENT_LEVEL_CAP}. There are more ranks than points, so choose.
+              {free > 0 ? `${countLabel(free, "point")} to spend. ` : "No points to spend. "}One point comes with each level up to {TALENT_LEVEL_CAP}. There are more ranks than points, so choose.
             </p>
             <div className="vm-talents">
               {tal.trees.map((t) => {

@@ -335,3 +335,12 @@ test("beast rows resolve the slain gate once", () => {
   assert.ok(beasts.includes("{slain && ("), "study badge does not read slain");
   assert.ok(beasts.includes("{slain ? lore :"), "lore choice does not read slain");
 });
+
+// Talents intro hand-rolled its point plural while the tab label
+// already used countLabel; share the count grammar.
+test("talents intro counts points with countLabel", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const journal = src.slice(src.indexOf("function Journal"), src.indexOf("function Talk"));
+  assert.ok(journal.includes('{free > 0 ? `${countLabel(free, "point")} to spend. ` : "No points to spend. "}'), "talents intro does not count points with countLabel");
+  assert.equal(journal.split("free > 1").length - 1, 0, "talents intro still hand-rolls the point plural");
+});

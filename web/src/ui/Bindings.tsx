@@ -37,13 +37,14 @@ export function Bindings() {
               event.preventDefault();
               event.stopPropagation();
               if (event.repeat) return;
-              if (event.code === "Escape") { setEditing(null); setMessage(""); return; }
+              const code = event.code;
+              if (code === "Escape") { setEditing(null); setMessage(""); return; }
               const issue = event.ctrlKey || event.altKey || event.metaKey
-                ? "Use a single key, not a shortcut." : bindingIssue(action, event.code, custom);
+                ? "Use a single key, not a shortcut." : bindingIssue(action, code, custom);
               if (issue) { setMessage(issue); return; }
-              update({ ...custom, [action]: event.code });
+              update({ ...custom, [action]: code });
               setEditing(null);
-              setMessage(`${name} set to ${keyLabel(event.code)}.`);
+              setMessage(`${name} set to ${keyLabel(code)}.`);
             }}>
             {isEditing ? "Press a key…" : keys.join(" / ")}
           </button>

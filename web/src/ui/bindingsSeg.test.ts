@@ -72,3 +72,11 @@ test("binding groups and row fields are resolved once", () => {
   assert.ok(!src.includes("BINDINGS[action][1]"), "row still walks BINDINGS[action] for its name");
   assert.ok(src.includes("const [, name, defaultCodes] = BINDINGS[action];"), "row fields not resolved once");
 });
+
+// The keydown handler walked event.code four times (Escape check,
+// binding issue, save, message); it resolves once.
+test("binding keydown resolves the pressed code once", () => {
+  const src = readFileSync(new URL("./Bindings.tsx", import.meta.url), "utf8");
+  assert.equal(src.split("event.code").length - 1, 1, "event.code walked more than once");
+  assert.ok(src.includes("const code = event.code;"), "pressed code not resolved once");
+});

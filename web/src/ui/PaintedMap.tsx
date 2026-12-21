@@ -103,7 +103,7 @@ export function PaintedMap({ chart }: { chart: Chart }) {
       <div className="vm-chart-field" ref={field}>
         <canvas ref={canvas} className="vm-chart-cv" role="img" aria-label={`Map of ${name}. You are marked with an arrow. ${notes.join(". ")}`} />
         <svg className="vm-chart-leaders" aria-hidden="true">
-          {leaders.map((p) => <line key={p.id} x1={p.ax} y1={p.ay} x2={p.x} y2={p.y} />)}
+          {leaders.map(({ id, ax, ay, x, y }) => <line key={id} x1={ax} y1={ay} x2={x} y2={y} />)}
         </svg>
         {pins.map(({ id, k, label, x, y }) => (
           <button key={id} type="button" className={`vm-chart-pin ${k}`}
@@ -126,11 +126,11 @@ export function PaintedMap({ chart }: { chart: Chart }) {
       </div>
       {goal && <p className="vm-chart-note"><b>Objective:</b> {goal.label}</p>}
       {goalElsewhere && <p className="vm-chart-note"><b>Objective:</b> in {goalElsewhere}</p>}
-      {alliesElsewhere.map((a) => <p className="vm-chart-note" key={a.name}><b>{a.name}:</b> in {a.land}</p>)}
+      {alliesElsewhere.map(({ name: allyName, land }) => <p className="vm-chart-note" key={allyName}><b>{allyName}:</b> in {land}</p>)}
       <ol className="vm-lands" aria-label="Lands">
-        {lands.map((l) => (
-          <li key={l.id} data-zone={l.id} className={`${l.here ? "here" : ""} ${l.visited ? "" : "unseen"}`} aria-current={l.here ? "location" : undefined}>
-            {l.visited ? l.name : "Not yet reached"}
+        {lands.map(({ id, here, visited, name: landName }) => (
+          <li key={id} data-zone={id} className={`${here ? "here" : ""} ${visited ? "" : "unseen"}`} aria-current={here ? "location" : undefined}>
+            {visited ? landName : "Not yet reached"}
           </li>
         ))}
       </ol>

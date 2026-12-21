@@ -63,3 +63,16 @@ test("pin rows resolve their fields once", () => {
   assert.ok(src.includes("pins.map(({ id, k, label, x, y }) => ("), "pin fields not destructured once");
   assert.equal(src.split("pin.").length - 1, 5, "pin still walked outside the gather pass");
 });
+
+test("land, ally and leader rows resolve their fields once", () => {
+  // Land rows walked l.id twice (key, data-zone), l.here twice and
+  // l.visited twice; ally rows walked a.name twice; leader lines
+  // walked p.id/p.ax/p.ay/p.x/p.y inline.
+  assert.ok(src.includes("lands.map(({ id, here, visited, name: landName }) => ("), "land fields not destructured once");
+  assert.ok(src.includes("alliesElsewhere.map(({ name: allyName, land }) =>"), "ally fields not destructured once");
+  assert.ok(src.includes("leaders.map(({ id, ax, ay, x, y }) =>"), "leader fields not destructured once");
+  const rows = src.slice(src.indexOf("vm-chart-leaders"));
+  for (const walk of ["l.id", "l.here", "l.visited", "l.name", "a.name", "a.land", "p.id", "p.ax", "p.ay", "p.x", "p.y"]) {
+    assert.equal(rows.split(walk).length - 1, 0, `${walk} still walked in rows`);
+  }
+});

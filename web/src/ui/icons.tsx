@@ -464,7 +464,8 @@ function generic(id: string) {
   const brick = id === "mat_brick";
   const glass = id === "mat_glass";
   const plank = id === "mat_plank";
-  if (kind === "mat" && (isGem || ORE_IDS.has(id) || isBar || brick || glass || plank)) {
+  const mat = kind === "mat";
+  if (mat && (isGem || ORE_IDS.has(id) || isBar || brick || glass || plank)) {
     if (isGem) {
       const gemStroke = shade(gem ?? "#888888", 0.6);
       return (

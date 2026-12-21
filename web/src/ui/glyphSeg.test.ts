@@ -278,3 +278,10 @@ test("armour resolves leather soft once", () => {
   assert.ok(icons.includes("const soft = leather || tier <= 1;"), "soft does not read leather");
   assert.ok(!icons.includes('const soft = set ==='), "soft still branched inline");
 });
+
+// Generic mat branched kind inline beside resolved isGem/isBar; resolve mat once.
+test("generic resolves mat kind once", () => {
+  assert.ok(icons.includes('const mat = kind === "mat";'), "mat const missing");
+  assert.ok(icons.includes("if (mat && (isGem"), "branch does not read mat");
+  assert.ok(!icons.includes('if (kind === "mat"'), "mat still branched inline");
+});

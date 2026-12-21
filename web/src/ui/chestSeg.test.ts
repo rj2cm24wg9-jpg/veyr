@@ -8,7 +8,8 @@ import { readFileSync } from "node:fs";
 test("chest withdraw announces the stored count", () => {
   const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
   assert.ok(!src.includes("aria-label={`Take ${name}`}"), "withdraw label still hides count");
-  assert.ok(src.includes("aria-label={`Take ${name}, ${n} stored"), "withdraw label missing stored count");
+  assert.ok(src.includes("const takeLabel = `Take ${name}, ${n} stored${busySuffix}`;"), "withdraw label missing stored count");
+  assert.ok(src.includes("aria-label={takeLabel}"), "withdraw button does not read takeLabel");
 });
 
 test("place button names the piece and why it is disabled", () => {
@@ -25,7 +26,8 @@ test("chest buttons announce busy while disabled", () => {
   // Both directions disable while busy but labels promised the action.
   assert.ok(src.includes('const busySuffix = busy ? ", busy" : "";'), "busy suffix not resolved once");
   assert.ok(src.includes("stored${busySuffix}"), "withdraw label hides busy");
-  assert.ok(src.includes("Store ${name}${busySuffix}"), "deposit label hides busy");
+  assert.ok(src.includes("const storeLabel = `Store ${name}${busySuffix}`;"), "deposit label hides busy");
+  assert.ok(src.includes("aria-label={storeLabel}"), "deposit button does not read storeLabel");
 });
 
 test("rotate and salvage buttons name the piece and mode change", () => {
@@ -41,7 +43,8 @@ test("close chest and homestead entry name what they open and close", () => {
   const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
   // Close was generic beside the named chest dialog; the entry button
   // announced its key hint as part of its name.
-  assert.ok(src.includes("aria-label={`Close ${chestName}`}"), "close label does not name the chest");
+  assert.ok(src.includes("const closeLabel = `Close ${chestName}`;"), "close label does not name the chest");
+  assert.ok(src.includes("aria-label={closeLabel}"), "close button does not read closeLabel");
   assert.ok(src.includes('aria-label="Open homestead building"'), "entry label includes the key hint");
 });
 
@@ -82,7 +85,7 @@ test("chest restores focus to its opener on close", () => {
     "chest close button does not use the panel-focus hook",
   );
   assert.ok(
-    src.includes("<button ref={closeRef} aria-label={`Close ${chestName}`}"),
+    src.includes("<button ref={closeRef} aria-label={closeLabel}"),
     "chest close button is not the hook's focus target",
   );
   assert.ok(!src.includes("autoFocus"), "chest still relies on autoFocus with no restore");
@@ -195,4 +198,20 @@ test("builder resolves rotate and place action labels once", () => {
   assert.ok(src.includes("aria-label={placeActionLabel}"), "place button does not read placeActionLabel");
   assert.ok(!src.includes("aria-label={`Rotate ${piece}`}"), "rotate label still inline");
   assert.ok(!src.includes("aria-label={`${placeLabel}"), "place action label still inline");
+});
+
+// Chest close/take/store buttons built their accessible labels inline
+// in JSX beside the resolved chest name and busy suffix; resolve once.
+test("chest panel resolves close take and store labels once", () => {
+  const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
+  const chest = src.slice(src.indexOf("function ChestPanel"));
+  assert.ok(chest.includes("const closeLabel = `Close ${chestName}`;"), "close label not resolved once");
+  assert.ok(chest.includes("aria-label={closeLabel}"), "close button does not read closeLabel");
+  assert.ok(chest.includes("const takeLabel = `Take ${name}, ${n} stored${busySuffix}`;"), "take label not resolved once");
+  assert.ok(chest.includes("aria-label={takeLabel}"), "withdraw button does not read takeLabel");
+  assert.ok(chest.includes("const storeLabel = `Store ${name}${busySuffix}`;"), "store label not resolved once");
+  assert.ok(chest.includes("aria-label={storeLabel}"), "deposit button does not read storeLabel");
+  assert.ok(!chest.includes("aria-label={`Close ${chestName}`}"), "close label still inline");
+  assert.ok(!chest.includes("aria-label={`Take ${name}"), "take label still inline");
+  assert.ok(!chest.includes("aria-label={`Store ${name}"), "store label still inline");
 });

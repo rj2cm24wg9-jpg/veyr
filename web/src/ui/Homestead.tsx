@@ -92,6 +92,7 @@ function ChestPanel({ home, api }: { home: NonNullable<Hud["home"]>; api: GameAp
   const { stock, bag, name: chestName, slots } = chest;
   const stockCount = stock.length;
   const busySuffix = busy ? ", busy" : "";
+  const closeLabel = `Close ${chestName}`;
   return (
     <div className="vm-home-modal" role="dialog" aria-modal="true" aria-label={chestName}>
       <section className="vm-home-panel vm-storage vm-scroll" onKeyDown={(event) => {
@@ -104,14 +105,14 @@ function ChestPanel({ home, api }: { home: NonNullable<Hud["home"]>; api: GameAp
         event.preventDefault();
         (shift ? last : first).focus();
       }}>
-        <header><div><small>VEYRMARCH · HOMESTEAD</small><h2>{chestName} <Capacity count={stockCount} limit={slots} unit="slots used" /></h2></div><button ref={closeRef} aria-label={`Close ${chestName}`} onClick={() => api.build("closeChest")}><X size={18} /></button></header>
+        <header><div><small>VEYRMARCH · HOMESTEAD</small><h2>{chestName} <Capacity count={stockCount} limit={slots} unit="slots used" /></h2></div><button ref={closeRef} aria-label={closeLabel} onClick={() => api.build("closeChest")}><X size={18} /></button></header>
         <p>Transfer one item at a time. Equipped, modified and key items stay with you.</p>
         <div className="vm-storage-columns">
           <section aria-label="Chest contents"><h3>In the chest</h3>{stockCount === 0 && <p>Nothing stored yet.</p>}
-            {stock.map(({ id, name, n }) => <button key={id} disabled={busy} onClick={() => api.chest("withdraw", id)} aria-label={`Take ${name}, ${n} stored${busySuffix}`}>{name} <span>×{n} ↗</span></button>)}
+            {stock.map(({ id, name, n }) => { const takeLabel = `Take ${name}, ${n} stored${busySuffix}`; return <button key={id} disabled={busy} onClick={() => api.chest("withdraw", id)} aria-label={takeLabel}>{name} <span>×{n} ↗</span></button>; })}
           </section>
           <section aria-label="Bag contents"><h3>In your bag</h3>{bag.length === 0 && <p>No storable items.</p>}
-            {bag.map(({ id, name }) => <button key={id} disabled={busy} onClick={() => api.chest("deposit", id)} aria-label={`Store ${name}${busySuffix}`}>{name}<span>↙</span></button>)}
+            {bag.map(({ id, name }) => { const storeLabel = `Store ${name}${busySuffix}`; return <button key={id} disabled={busy} onClick={() => api.chest("deposit", id)} aria-label={storeLabel}>{name}<span>↙</span></button>; })}
           </section>
         </div>
       </section>

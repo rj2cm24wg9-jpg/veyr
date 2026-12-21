@@ -1672,10 +1672,11 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
             <p className="vm-sub">Hidden places. People will tell you where to look, if you stop and talk.</p>
             {places.map((p) => {
               const { id, name, found, heard, line } = p;
+              const known = heard || found;
               return (
-              <div key={id} className={`vm-quest ${found ? "main" : ""} ${heard || found ? "" : "done"}`}>
+              <div key={id} className={`vm-quest ${found ? "main" : ""} ${known ? "" : "done"}`}>
                 <b>
-                  {heard || found ? name : <span role="img" aria-label="Unknown place">? ? ?</span>}
+                  {known ? name : <span role="img" aria-label="Unknown place">? ? ?</span>}
                   {found && <em>Found</em>}
                 </b>
                 <span>{heard ? line : found ? "Found without being told." : "No one has told you of this yet."}</span>

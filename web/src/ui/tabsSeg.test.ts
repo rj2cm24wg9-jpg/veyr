@@ -313,3 +313,14 @@ test("death screen resolves buried fields once", () => {
   assert.ok(death.includes("const { have: buriedHave, need: buriedNeed, rank: buriedRankNo, boon: buriedBoon } = buried;"), "buried fields not resolved once");
   assert.equal(death.split("buried.").length - 1, 0, "buried. still walked outside the destructure");
 });
+
+// Place rows re-derived heard || found twice (class, name gate).
+test("place rows resolve the known gate once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const journal = src.slice(src.indexOf("function Journal"), src.indexOf("function Talk"));
+  const places = journal.slice(journal.indexOf("{places.map"), journal.indexOf("{onBeasts &&"));
+  assert.ok(places.includes("const known = heard || found;"), "place known gate not resolved once");
+  assert.equal(places.split("heard || found").length - 1, 1, "heard || found still derived per use");
+  assert.ok(places.includes('${known ? "" : "done"}'), "place class does not read known");
+  assert.ok(places.includes("{known ? name :"), "place name gate does not read known");
+});

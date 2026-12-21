@@ -6201,3 +6201,75 @@ describe("station output-tier census", () => {
     );
   });
 });
+
+// ---------------------------------------------------------------------------
+// 117. Weapon light-stamina census by rarity
+// ---------------------------------------------------------------------------
+
+describe("weapon light-stamina census by rarity", () => {
+  it("stamina cost barely tracks rarity; uncommon swings dearest", () => {
+    // §80 censuses stamina by family. By rarity the light-swing
+    // cost is nearly flat — averages 9.0 to 10.25 with uncommon
+    // dearest and common cheapest — unlike damage (§110), whose
+    // floors and ceilings climb every step. Rarity buys damage,
+    // not heavier swings.
+    const weapons = Object.values(PLAY_ITEMS).filter((d) => d.kind === "weapon");
+    const census: Record<string, [number, number, number, number]> = {};
+    for (const d of weapons) {
+      const e = (census[d.rarity] ??= [0, Infinity, -Infinity, 0]);
+      e[0] += 1;
+      e[1] = Math.min(e[1], d.stamLight);
+      e[2] = Math.max(e[2], d.stamLight);
+      e[3] += d.stamLight;
+    }
+    assert.deepEqual(census, {
+      common: [19, 6, 12, 171],
+      uncommon: [12, 6, 15, 123],
+      rare: [9, 8, 15, 91],
+      epic: [6, 7, 12, 55],
+      unique: [9, 6, 12, 88],
+    });
+    const avg = (r: string) => census[r][3] / census[r][0];
+    assert.ok(avg("uncommon") > avg("rare"));
+    assert.ok(avg("rare") > avg("unique"));
+    assert.ok(avg("unique") > avg("epic"));
+    assert.ok(avg("epic") > avg("common"));
+    assert.ok(avg("uncommon") - avg("common") < 1.5);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 118. Armour value census by tier
+// ---------------------------------------------------------------------------
+
+describe("armour value census by tier", () => {
+  it("tier 7 holds the dearest armour; tier 5 the most pieces", () => {
+    // §99 censuses armour value by slot, §105 by rarity. By tier:
+    // six tier-7 pieces total 3,960, ahead of nineteen tier-5
+    // pieces at 3,389; tier 6 dips to 2,080 because the five
+    // soulbound black knight pieces price at zero (§105). Tier-7
+    // floor (450) clears every tier-5 ceiling (374).
+    const armour = Object.values(PLAY_ITEMS).filter((d) => d.kind === "armour");
+    const census: Record<number, [number, number, number, number]> = {};
+    for (const d of armour) {
+      const e = (census[d.tier] ??= [0, Infinity, -Infinity, 0]);
+      e[0] += 1;
+      e[1] = Math.min(e[1], d.value);
+      e[2] = Math.max(e[2], d.value);
+      e[3] += d.value;
+    }
+    assert.deepEqual(census, {
+      0: [2, 2, 10, 12],
+      1: [5, 8, 24, 70],
+      2: [3, 8, 24, 50],
+      3: [8, 13, 60, 209],
+      4: [8, 24, 143, 589],
+      5: [19, 29, 374, 3389],
+      6: [12, 0, 476, 2080],
+      7: [6, 450, 1000, 3960],
+    });
+    assert.ok(census[7][3] > census[5][3]);
+    assert.ok(census[5][3] > census[6][3]);
+    assert.ok(census[7][1] > census[5][2]);
+  });
+});

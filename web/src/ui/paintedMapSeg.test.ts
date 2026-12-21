@@ -187,3 +187,11 @@ test("chart resolves legend rows once", () => {
   assert.ok(src.includes("{legend.map(({ k, label }) => <span key={k}><i className={k}><Seal kind={k} /></i>{label}</span>)}"), "legend row does not read legend");
   assert.equal(src.split("{kinds.map((k) => <span").length - 1, 0, "legend row still built from kinds in JSX");
 });
+
+test("chart resolves objective elsewhere note once", () => {
+  // Objective elsewhere line built "in <land>" inline in JSX beside
+  // resolved goalElsewhere; resolve goalElseNote once.
+  assert.ok(src.includes("const goalElseNote = goalElsewhere ? `in ${goalElsewhere}` : undefined;"), "objective elsewhere note not resolved once");
+  assert.ok(src.includes("{goalElseNote && <p className=\"vm-chart-note\"><b>Objective:</b> {goalElseNote}</p>}"), "objective elsewhere row does not read goalElseNote");
+  assert.equal(src.split("in {goalElsewhere}").length - 1, 0, "objective elsewhere note still built in JSX");
+});

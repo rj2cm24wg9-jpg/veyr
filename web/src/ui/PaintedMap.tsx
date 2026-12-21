@@ -110,6 +110,7 @@ export function PaintedMap({ chart }: { chart: Chart }) {
   const mapLabel = `Map of ${name}. You are marked with an arrow. ${notes.join(". ")}`;
   const exploredNote = `${explored}% explored`;
   const allyNotes = alliesElsewhere.map(({ name: allyName, land }) => ({ allyName, note: `in ${land}` }));
+  const goalElseNote = goalElsewhere ? `in ${goalElsewhere}` : undefined;
   return (
     <section className="vm-chart" aria-label="Survey chart">
       <div className="vm-chart-caption">
@@ -140,7 +141,7 @@ export function PaintedMap({ chart }: { chart: Chart }) {
         {legend.map(({ k, label }) => <span key={k}><i className={k}><Seal kind={k} /></i>{label}</span>)}
       </div>
       {goalLabel && <p className="vm-chart-note"><b>Objective:</b> {goalLabel}</p>}
-      {goalElsewhere && <p className="vm-chart-note"><b>Objective:</b> in {goalElsewhere}</p>}
+      {goalElseNote && <p className="vm-chart-note"><b>Objective:</b> {goalElseNote}</p>}
       {allyNotes.map(({ allyName, note }) => <p className="vm-chart-note" key={allyName}><b>{allyName}:</b> {note}</p>)}
       <ol className="vm-lands" aria-label="Lands">
         {lands.map(({ id, here, visited, name: landName }) => {

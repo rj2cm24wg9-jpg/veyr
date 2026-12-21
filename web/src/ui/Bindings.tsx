@@ -31,6 +31,7 @@ export function Bindings() {
         const changeLabel = isEditing ? `Press a key for ${name}, or Escape to cancel` : `Change ${name}: ${keys.join(" or ")}`;
         const resetLabel = `Reset ${name} to ${defaults.join(" or ")}`;
         const cancelLabel = `Cancel changing ${name}`;
+        const keysText = isEditing ? "Press a key…" : keys.join(" / ");
         return <div className="vm-binding-row" key={action}>
           <span>{name}</span>
           <button type="button" className="vm-mbtn small" aria-label={changeLabel}
@@ -50,7 +51,7 @@ export function Bindings() {
               setEditing(null);
               setMessage(`${name} set to ${keyLabel(code)}.`);
             }}>
-            {isEditing ? "Press a key…" : keys.join(" / ")}
+            {keysText}
           </button>
           {custom[action] && !isEditing && <button type="button" className="vm-mbtn small vm-binding-reset"
             aria-label={resetLabel}

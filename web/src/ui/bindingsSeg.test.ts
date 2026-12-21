@@ -105,3 +105,12 @@ test("bindings resolves reset-to-defaults label once", () => {
   assert.ok(src.includes("aria-label={resetDefaultsLabel}"), "reset defaults button does not read resetDefaultsLabel");
   assert.ok(!src.includes("aria-label={noCustoms ?"), "reset defaults label still inline");
 });
+
+// Binding rows built their visible keys text inline in JSX beside
+// resolved isEditing/keys; resolve once.
+test("binding row resolves visible keys text once", () => {
+  const src = readFileSync(new URL("./Bindings.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes('const keysText = isEditing ? "Press a key…" : keys.join(" / ");'), "keys text not resolved once");
+  assert.ok(src.includes("{keysText}"), "change button does not read keysText");
+  assert.ok(!src.includes('{isEditing ? "Press a key…"'), "keys text still inline");
+});

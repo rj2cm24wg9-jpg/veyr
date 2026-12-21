@@ -118,7 +118,8 @@ test("cost rows resolve short and amount once", () => {
   const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
   assert.ok(src.includes("const short = !removing && have < n;"), "cost short state not resolved once");
   assert.ok(src.includes("const amount = removing ? `+${n}` : `${have}/${n}`;"), "cost amount not resolved once");
-  assert.ok(src.includes('className={short ? "is-invalid" : ""}'), "cost class does not read the shared const");
+  assert.ok(src.includes('const costClass = short ? "is-invalid" : "";'), "cost class not resolved once");
+  assert.ok(src.includes("className={costClass}"), "cost class does not read the shared const");
   assert.ok(src.includes("{name} {amount}"), "cost text does not read the shared const");
 });
 
@@ -138,4 +139,13 @@ test("settlement need rows resolve need class once", () => {
   assert.ok(src.includes('const needClass = met ? "is-met" : "";'), "need class not resolved once");
   assert.ok(src.includes("<em key={label} className={needClass}>"), "need row does not read needClass");
   assert.equal(src.split('met ? "is-met"').length - 1, 1, "met still branched outside needClass");
+});
+
+// Cost rows built the invalid class inline in JSX while short was
+// resolved once; resolve the cost class once per row.
+test("cost rows resolve cost class once", () => {
+  const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes('const costClass = short ? "is-invalid" : "";'), "cost class not resolved once");
+  assert.ok(src.includes("className={costClass}"), "cost row does not read costClass");
+  assert.equal(src.split('short ? "is-invalid"').length - 1, 1, "short still branched outside costClass");
 });

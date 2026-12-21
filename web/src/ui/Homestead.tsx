@@ -66,7 +66,8 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
           {cost.map(({ name, n, have }) => {
             const short = !removing && have < n;
             const amount = removing ? `+${n}` : `${have}/${n}`;
-            return <span key={name} role="img" aria-label={costLabel(name, n, have, removing)} className={short ? "is-invalid" : ""}>{name} {amount}</span>;
+            const costClass = short ? "is-invalid" : "";
+            return <span key={name} role="img" aria-label={costLabel(name, n, have, removing)} className={costClass}>{name} {amount}</span>;
           })}
         </div>
         <p aria-live="polite" className={statusClass}>{status || (removing ? "Ready to salvage" : "Ready to place")}</p>

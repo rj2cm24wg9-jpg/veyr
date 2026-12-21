@@ -914,3 +914,83 @@ Flags: proposal only — no shipped item, price, shop, seed, DB
 or migration change. Rates ignore makerHeal (crafted heals
 scale up), hunger value beyond the note above, and pack-slot
 pressure, which is the one real cost of bandage spam.
+
+## Slice 18 — Weapon DPS vs mob HP time-to-kill bands
+
+Method: read-only. Shipped weapon damage (data/items.ts) through
+each family's shipped light-chain bot formula (movesets.ts for
+sword/mace/spear; dagger.ts, axe.ts, greatsword.ts for their own
+tempos/multipliers), against shipped mob HP (play/mobs.ts).
+Perfect-uptime dummy numbers: real fights run longer (dodging,
+guard, stamina delay 0.4–0.8s before 32/s regen). No number
+changed.
+
+Light-chain DPS per point of weapon damage: dagger 2.96, spear
+2.06, sword 2.00, mace 1.93, axe 1.62, greatsword 1.53. The
+item table already compensates: at steel tier, sword 26→52 DPS,
+dagger 19→56, greatsword 35→54 — a spread of only ~8% across
+families whose headline damage differs by 84%. Grave tier:
+dirk 28→83, sword 39→78, axe 44→71 (axe lowest single-target,
+paid for by cleave). The uniques are not a tier skip:
+Crownbreaker 50→81 and Grave King's Blade 52→80 sit just
+2–4% over the grave iron sword's 78.
+
+| Era pairing | Weapon DPS | Target HP | Perfect-uptime TTK |
+|-------------|-----------:|----------:|-------------------:|
+| Stone knife → wolf/goblin | 30 | 34/30 | ~1.1s |
+| Copper sword → bandit/boar | 28 | 55/70 | 2.0–2.5s |
+| Iron sword → deserter / Warlord | 38 | 110 / 300 | 2.9s / 7.9s |
+| Steel sword → witch / keep knight / Kennelmaster | 52 | 140 / 260 / 420 | 2.7 / 5.0 / 8.1s |
+| Black iron → skeleton / necromancer | 66 | 150 / 260 | 2.3 / 3.9s |
+| Grave iron → undead knight / bearer / confessor | 78 | 380 / 900 / 1,100 | 4.9 / 11.5 / 14.1s |
+| Bosses at era weapon | 38–78 | Bram 600 → Grave King 2,600 | 15.8 / 13.8 / 22.7 / 33.3s |
+
+Findings:
+- Ordinary TTK is flat across the game by construction: weapon
+  DPS grows x2.8 (copper 28 → grave 78) while era mob HP grows
+  in step, holding perfect-uptime kills at ~2–5s from bandit to
+  undead knight. That matches slice 16's flat XP/HP — neither
+  grind speed nor kill feel inflates late; bosses and elites
+  carry the escalation (8–14s elites, 14–33s bosses at perfect
+  uptime, so roughly 30–90s real solo boss fights).
+- Boe is the shortest boss by TTK (13.8s perfect) despite
+  sitting after Bram (15.8s), because the steel jump (+37% DPS
+  over iron) outruns his HP step (600→720, +20%). Consistent
+  with slice 9's flat Bram→Boe span; a player who buys steel
+  before Boe shortens the fight, which is a gear reward, not
+  a defect — but it means Boe's difficulty must come from
+  mechanics, not pool.
+- Stamina does not gate the light chain at sword tempo:
+  ~30 stam/s spent vs 32/s regen (after the delay), pool
+  100+3/level. Dagger is the efficiency outlier at ~22 stam/s
+  for the top DPS — paid for by the shortest reach (range
+  1.55 + 0.4–0.55 reach) and narrowest arc, so the trade is
+  positioning risk. Axe/greatsword spend ~32/s for the lowest
+  single-target DPS; their payment is arc/cleave and poise.
+- Headline damage misleads by family (a 35 greatsword ≈ a 26
+  sword); any future weapon draft quoted on damage alone will
+  misprice by up to ~90%. Drafts should quote bot DPS.
+
+Proposals (owner's call; no shipped retune without approval):
+- TTK bands for future drafts, perfect-uptime at era weapon:
+  ordinary 2–5s, elite 8–15s, boss 15–35s rising by slot.
+  A draft outside its band should say why (mechanics-led
+  plateau, gear-gate, teaching fight).
+- Family rule: same-tier light-chain DPS within ±10% of the
+  tier's sword; dagger may sit at the top of that band only
+  while its reach/arc stay the shortest; axe/greatsword may
+  sit at the bottom only while cleave/poise stay exclusive.
+- Tier rule: next weapon tier +20–30% DPS over the last
+  (copper→iron +36% and iron→steel +37% are the steep steps;
+  steel→black iron +27%, black iron→grave +18% are the
+  template). Uniques ≤ +5% over their tier's best shop/craft
+  weapon, as Crownbreaker/Grave King's Blade already are.
+- Quote bot DPS (family formula) alongside damage in every
+  future weapon/elite/boss draft, extending slice 5's
+  state-your-context rule.
+
+Flags: proposal only — no shipped weapon, mob, seed, DB or
+migration change. Bot DPS ignores crit/backstab (dagger x2
+opening), element/fire-weak, guard factors, heavies (x1.6),
+enchanting (+10–18%) and party scaling; all raise real DPS
+above the table, none change the ordering.

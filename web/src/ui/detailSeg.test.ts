@@ -350,7 +350,7 @@ test("hotbar assign rows resolve filled gate once", () => {
   const bag = src.slice(src.indexOf("function Bag"), src.indexOf("function Shop"));
   assert.ok(bag.includes("const filled = !!slotId;"), "filled gate not resolved once");
   assert.equal(bag.split("slotId ?").length - 1, 0, "slotId truthiness still re-derived");
-  assert.ok(bag.includes('${filled ? " is-filled" : ""}'), "filled class does not read the gate");
+  assert.ok(bag.includes('filled && "is-filled"'), "filled class does not read the gate");
   assert.ok(bag.includes("{filled ? <ItemIcon id={slotId}"), "slot icon does not gate on filled");
 });
 
@@ -391,4 +391,16 @@ test("bag rows resolve row class once", () => {
   assert.ok(bag.includes("<button key={uid} className={rowClass}"), "bag row does not read rowClass");
   assert.equal(bag.split('vm-item ${on').length - 1, 0, "on still branched in bag row class");
   assert.equal(bag.split('equipped ? "eq"').length - 1, 0, "equipped still branched in bag row class");
+});
+
+// Hotbar-assign rows built their filled/here/consumable class
+// inline in JSX while those gates were resolved once; resolve
+// the slot class once.
+test("hot-pick rows resolve slot class once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const bag = src.slice(src.indexOf("function Bag"), src.indexOf("function Shop"));
+  assert.ok(bag.includes('const slotClass = ["vm-hot-pick-slot", filled && "is-filled", here && "is-here", slotKind === "consumable" && "is-consumable"].filter(Boolean).join(" ");'), "hot-pick slot class not resolved once");
+  assert.ok(bag.includes("className={slotClass}"), "hot-pick row does not read slotClass");
+  assert.equal(bag.split('filled ? " is-filled"').length - 1, 0, "filled still branched in hot-pick class");
+  assert.equal(bag.split('here ? " is-here"').length - 1, 0, "here still branched in hot-pick class");
 });

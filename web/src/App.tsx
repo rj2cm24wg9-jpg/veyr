@@ -1202,9 +1202,10 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                           const here = assignedSlot === i;
                           const filled = !!slotId;
                           const k = hotbarKey(i);
+                          const slotClass = ["vm-hot-pick-slot", filled && "is-filled", here && "is-here", slotKind === "consumable" && "is-consumable"].filter(Boolean).join(" ");
                           return (
                           <button key={i} type="button"
-                            className={`vm-hot-pick-slot${filled ? " is-filled" : ""}${here ? " is-here" : ""}${slotKind === "consumable" ? " is-consumable" : ""}`}
+                            className={slotClass}
                             disabled={!usable}
                             aria-label={(here ? `Remove ${selName} from hotbar slot ${k}` : `Put ${selName} in hotbar slot ${k}${filled ? ` (now ${slotName})` : ""}`) + `${usable ? "" : ", only weapons, tools and consumables go on the hotbar"}`}
                             title={here ? "Tap again to remove" : filled ? slotName : `Slot ${k}`}

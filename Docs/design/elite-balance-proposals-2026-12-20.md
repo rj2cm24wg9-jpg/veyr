@@ -2004,3 +2004,76 @@ Flags: proposal only — no shipped gather, craft,
 XP, seed, DB or migration change. Next:
 30. pack load limit vs loot rates; 31. respawn
 timers vs party size.
+
+## Slice 30 — Pack load limit vs loot rates
+
+Method: read-only join of rules.ts LOAD_LIMIT /
+packLoad / gatherFits / HEAL_CAP, their Game.ts
+call sites, RECIPES input totals and slice 13/29
+loot and node rates. No number changed.
+
+- The pack limit is materials-only and gather-only.
+  LOAD_LIMIT = 40 counts kind "mat" units (every
+  unit weighs 1: a grave-iron bar = a fibre);
+  gatherFits blocks gathering at 40, with a starter
+  exemption (flint <2, wood <1) so a full pack can
+  never soft-lock the first knife. Weapons, armour,
+  consumables, keys and crowns weigh nothing.
+- Everything else bypasses it. addItem caps only
+  healing items (HEAL_CAP 4, all kinds together);
+  mob/elite loot, quest rewards, shop buys and
+  crafted mats (bronze bar, brick x4, plank x3)
+  all land past 40. The only price is overload:
+  packLoad > 40 multiplies move speed by 0.76,
+  solo only — online load is null and neither the
+  gate nor the slowdown applies in a shared realm.
+- Against loot rates 40 is generous for combat,
+  tight for gathering. Slice 13: a full elite kill
+  drops 3 guaranteed mats, so ~13 elite kills fill
+  an empty pack; ordinary mat drops are chance-
+  based and slower. Slice 29: a camped node yields
+  144 units/hr, so gathering fills the pack in
+  ~17 min — the limit is a gathering trip timer,
+  not a loot constraint.
+- Against crafting it is well sized: median recipe
+  5 input units, max 11, so one full pack funds
+  ~8 median crafts or 3-4 top recipes; a full
+  steel armour set costs 17 units, grave-iron 20 —
+  either fits in one pack with room for the walk
+  home. No recipe needs a second trip by itself;
+  chains do (bronze set via bars: ~25 raw units
+  before leather, still one pack if gathered pure).
+- The bypass inverts the intent at the top end:
+  the efficient farmer never gathers, loots past
+  40, and pays only -24% speed — which slice 28
+  shows gallop mostly erases (overloaded gallop
+  8.2 still beats dry sprint 6.4). The gatherer,
+  the playstyle the limit prices, is the only one
+  hard-stopped.
+
+Proposals (owner's call; no shipped retune without
+approval):
+- Decide what the limit is for. If it is a trip
+  timer, apply it to loot/quest/shop mats too
+  (overflow to ground or refused with the same
+  message), and apply it online or state why solo
+  only. If it is anti-hoarding, 40 is fine as-is
+  and the overload slowdown is the real rule —
+  then say so in codex/help.
+- Weight by tier would price the top end without
+  touching early trips: e.g. tier 6-7 mats weigh 2.
+  A grave-iron set run (20 units) would fill the
+  pack exactly; fibre/wood trips unchanged. Seed/
+  server parity (vm_add_item) needs owner approval.
+- Keep the starter exemption and HEAL_CAP as the
+  two hard rules; they are the only caps that
+  cannot be bypassed and both prevent soft-locks
+  or potion spam (slice 17) rather than taxing fun.
+- Drafting rule: quote pack-load in units for any
+  new mat drop table; a guaranteed drop of 3+ mats
+  is a pack decision, not just a loot decision.
+
+Flags: proposal only — no shipped pack, loot,
+craft, seed, DB or migration change. Next:
+31. respawn timers vs party size; 32. shop sell
+price (30%) vs craft input value.

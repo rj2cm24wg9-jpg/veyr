@@ -155,3 +155,11 @@ test("settings resolves vol once", () => {
   assert.ok(app.includes("const vol = hud.vol;"), "vol not resolved once");
   assert.equal((app.match(/hud\.vol(?![A-Za-z])/g) ?? []).length, 1, "hud.vol still read more than once");
 });
+
+// SettingsBody walked view.first three times per render (camera
+// segment pressed, segment class, first-person sliders gate).
+test("settings resolves first-person once", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(app.includes("const firstPerson = view.first;"), "firstPerson not resolved once");
+  assert.equal(app.split("view.first").length - 1, 1, "view.first still walked outside the const");
+});

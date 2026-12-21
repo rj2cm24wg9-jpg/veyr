@@ -337,6 +337,7 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
   const fps = hud.fps;
   const nowPlaying = hud.nowPlaying;
   const vol = hud.vol;
+  const firstPerson = view.first;
   return (
     <div className="vm-settings vm-scroll">
       {extra}
@@ -344,12 +345,12 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
         <label>Camera</label>
         <div className="vm-seg" role="group" aria-label="Camera perspective">
           {[false, true].map(first => (
-            <button key={String(first)} aria-pressed={first === view.first} className={first === view.first ? "on" : ""}
+            <button key={String(first)} aria-pressed={first === firstPerson} className={first === firstPerson ? "on" : ""}
               onClick={() => api.setView({ first })}>{first ? "First person" : "Third person"}</button>
           ))}
         </div>
         <p>Switch in play with {keyLabel(codes("perspective")[0])} or the eye. In first person, click the world for mouse look and press Esc to release. Drag to look on touchscreens.</p>
-        {view.first && <>
+        {firstPerson && <>
           {(Object.keys(CAMERA_RANGE) as (keyof typeof VIEW_RANGES)[]).map((key) => {
             const [label, step] = CAMERA_RANGE[key];
             const [min, max] = VIEW_RANGES[key];

@@ -111,3 +111,13 @@ test("quest tracker resolves tracker class once", () => {
   assert.ok(src.includes("<div className={trackerClass}>"), "tracker does not read trackerClass");
   assert.equal(src.split('open ? "" : " is-collapsed"').length - 1, 0, "open still branched in tracker class");
 });
+
+// Play built the toast build class inline in JSX while building was
+// resolved once; resolve the toast class once beside topClass.
+test("play resolves toast class once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const play = src.slice(src.indexOf("export function Play"), src.indexOf("function Bag"));
+  assert.ok(play.includes('const toastClass = ["vm-toast", building && "vm-build-toast"].filter(Boolean).join(" ");'), "toast class not resolved once");
+  assert.ok(play.includes("<div className={toastClass} key={toastId}"), "toast does not read toastClass");
+  assert.equal(play.split('building ? "vm-toast').length - 1, 0, "building still branched in toast class");
+});

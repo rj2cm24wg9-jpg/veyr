@@ -772,6 +772,7 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
   const home = hud.home;
   const building = !!home?.building;
   const topClass = ["vm-top", hasParty && "has-party", building && "is-building"].filter(Boolean).join(" ");
+  const toastClass = ["vm-toast", building && "vm-build-toast"].filter(Boolean).join(" ");
   const tip = hud.tip;
   const banner = hud.banner;
   const hungerState = hud.hungerState;
@@ -882,7 +883,7 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
         </div>
       )}
       {toast && showControls && (
-        <div className={building ? "vm-toast vm-build-toast" : "vm-toast"} key={toastId} role="status">
+        <div className={toastClass} key={toastId} role="status">
           {toast}
         </div>
       )}

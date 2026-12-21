@@ -622,6 +622,7 @@ function Minimap({ hud, onOpen }: { hud: Hud; onOpen: () => void }) {
     const c = size / 2;
     const inner = c - 7;
     const ring = c - 1.5;
+    const tick = c - 8;
     const k = inner / radar.r;
     g.beginPath();
     g.arc(c, c, ring, 0, Math.PI * 2);
@@ -640,7 +641,7 @@ function Minimap({ hud, onOpen }: { hud: Hud; onOpen: () => void }) {
     g.font = "bold 9px Georgia, serif";
     g.textAlign = "center";
     g.textBaseline = "middle";
-    g.fillText("N", c - Math.sin(na) * (c - 8), c - Math.cos(na) * (c - 8));
+    g.fillText("N", c - Math.sin(na) * tick, c - Math.cos(na) * tick);
     for (const [x, y, t] of radar.pts) {
       const px = c + x * k;
       const py = c - y * k;

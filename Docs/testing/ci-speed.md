@@ -233,3 +233,20 @@ trailing steps `if: always()`, per-script caps unchanged). 40 jobs -> 36;
 matrix coverage verified programmatically: exactly 18 passes x 10 samples,
 each judged once. Projection until a dispatch measures queue delay and
 wall-clock; not dispatched while 50902645107 is measuring slice 8.
+
+Slice 10 (dispatch 50902645107 interim, slice-8 matrix): 35 success /
+3 known-family failures (notice phone cold-open, map phone-wide
+prompt-over-minimap, HUD layout) with only the desktop-dpr2 high spawn
+halves left, still running past 48/55 min job time; over halves finished
+42.6/43.8 min, per-sample 389-551s, setup to pass start only ~3 min — the
+leg is sample-bound, not setup-bound. Desktop-dpr2 high passes now run as
+quarter ranges (1-3/4-5/6-8/9-10, same 10 judged frames, 55-min cap),
+projected ~20-30 min per leg, leaving phone high spawn (35.0 min) and
+desktop-dpr1 medium whole (33.7 min) as the next-longest legs. The +4 jobs
+are offset by slice 9's -4 (36 -> 40, back to the slice-8 job count), so
+queue pressure should not grow. Matrix coverage re-verified
+programmatically: exactly 18 passes x 10 samples, each judged once; every
+browser script still invoked once. Projection until a dispatch measures
+slices 9+10; not dispatched while 50902645107 is still running (same-ref
+concurrency would cancel it, and runner competition would contaminate
+both measurements).

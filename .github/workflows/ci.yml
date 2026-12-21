@@ -127,10 +127,20 @@ jobs:
       # high both >52 min; phone medium 20/25 min stays whole.
       matrix:
         include:
-          - { profile: desktop-dpr2, tier: high, pass: 1, range: "1-5", timeout: 75 }
-          - { profile: desktop-dpr2, tier: high, pass: 1, range: "6-10", timeout: 75 }
-          - { profile: desktop-dpr2, tier: high, pass: 2, range: "1-5", timeout: 75 }
-          - { profile: desktop-dpr2, tier: high, pass: 2, range: "6-10", timeout: 75 }
+          # Slice 10: desktop-dpr2 high halves are still the critical path —
+          # dispatch 50902645107 over halves 42.6/43.8 min job, spawn halves
+          # still running past 48/55 min, per-sample 389-551s with only
+          # ~3 min setup. Quarter ranges (same 10 judged frames per pass)
+          # project ~20-30 min per leg; the +4 jobs are offset by slice 9's
+          # -4, so total job count and queue pressure stay at slice-8 level.
+          - { profile: desktop-dpr2, tier: high, pass: 1, range: "1-3", timeout: 55 }
+          - { profile: desktop-dpr2, tier: high, pass: 1, range: "4-5", timeout: 55 }
+          - { profile: desktop-dpr2, tier: high, pass: 1, range: "6-8", timeout: 55 }
+          - { profile: desktop-dpr2, tier: high, pass: 1, range: "9-10", timeout: 55 }
+          - { profile: desktop-dpr2, tier: high, pass: 2, range: "1-3", timeout: 55 }
+          - { profile: desktop-dpr2, tier: high, pass: 2, range: "4-5", timeout: 55 }
+          - { profile: desktop-dpr2, tier: high, pass: 2, range: "6-8", timeout: 55 }
+          - { profile: desktop-dpr2, tier: high, pass: 2, range: "9-10", timeout: 55 }
           - { profile: phone-landscape-dpr2, tier: high, pass: 1, range: "1-5", timeout: 75 }
           - { profile: phone-landscape-dpr2, tier: high, pass: 1, range: "6-10", timeout: 75 }
           - { profile: phone-landscape-dpr2, tier: high, pass: 2, range: "1-5", timeout: 75 }

@@ -569,3 +569,12 @@ test("travel map resolves status note once", () => {
   assert.ok(travel.includes('<p className="vm-sub" role="status">{travelNote}</p>'), "travel map does not read travelNote");
   assert.equal(travel.split("{hud.waystoneNote ||").length - 1, 0, "travel note still branched in JSX");
 });
+
+// Journal built the disciplines intro inline in JSX beside the
+// resolved slots/nextSlot; resolve the intro text once with them.
+test("journal resolves disciplines intro once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes('const disciplinesIntro = `No classes. A Technique opens when your level allows it and a Mark proves you already fight that way. Every open Technique is yours for good; hold ${slots === 1 ? "one" : slots} in focus at a time and change your mind whenever no fight is on.${nextSlot > 0 ? ` Another focus slot opens at level ${nextSlot}.` : ""}`;'), "disciplines intro not resolved once");
+  assert.ok(src.includes('<p className="vm-sub">{disciplinesIntro}</p>'), "disciplines tab does not read disciplinesIntro");
+  assert.equal(src.split('              {slots === 1 ? "one" : slots}').length - 1, 0, "disciplines intro still branched in JSX");
+});

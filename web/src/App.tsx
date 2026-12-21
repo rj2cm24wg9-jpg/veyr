@@ -1605,6 +1605,7 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
   const bountiesBadge = `${bountiesPaid}/${bountyCount}`;
   const bountyIntro = `${bountyCount} ${bountyCount === 1 ? "bounty stands" : "bounties stand"} on the board. Kill what is asked, then claim the pay here. A new board goes up when all are paid.`;
   const disciplinesLabel = `Disciplines${hasFocusFree ? `, ${focusFree} focus free` : ""}`;
+  const disciplinesIntro = `No classes. A Technique opens when your level allows it and a Mark proves you already fight that way. Every open Technique is yours for good; hold ${slots === 1 ? "one" : slots} in focus at a time and change your mind whenever no fight is on.${nextSlot > 0 ? ` Another focus slot opens at level ${nextSlot}.` : ""}`;
   const talentsLabel = `Talents${hasTalentFree ? `, ${countLabel(talentFree, "point")} to spend` : ""}`;
   const deedsLabel = `Deeds, ${deedsDone} of ${deedsCount} deeds done`;
   const deedsBadge = `${deedsDone}/${deedsCount}`;
@@ -1675,11 +1676,7 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
         )}
         {onDisciplines && dis && (
           <div className="vm-journal vm-scroll">
-            <p className="vm-sub">
-              No classes. A Technique opens when your level allows it and a Mark proves you already fight that way. Every open Technique is yours for good; hold{" "}
-              {slots === 1 ? "one" : slots} in focus at a time and change your mind whenever no fight is on.
-              {nextSlot > 0 && ` Another focus slot opens at level ${nextSlot}.`}
-            </p>
+            <p className="vm-sub">{disciplinesIntro}</p>
             <p className="vm-sub vm-focus-count">
               In focus: <b>{used}/{slots}</b>
             </p>

@@ -4271,3 +4271,90 @@ rename, blocklist, code, seed, DB or
 migration change made. Next: 51.
 look/appearance option counts. Lane ends
 18:21 today; this may be the final slice.
+
+## Slice 51 — look/appearance option counts (21 Dec)
+
+Shipped creator (`web/src/game/look.ts`, cleaned
+server-side by `vm_clean_look` in
+`web/server/schema.sql`, ranges kept in step by
+comment and `look.integrity.test.ts`): six axes —
+body 3 (Slight/Average/Broad; frame 0.9/1/1.12,
+height 1.74/1.80/1.84m), skin 5, hair style 4
+(tied/short/long/bald), hair colour 6, coat 6,
+beard 2. Nominal combinations
+3×5×4×6×6×2 = **4,320**. There is deliberately
+no sex field — build is the only body axis — and
+shirt, trousers, boots and belt are fixed colours
+for every character, so identity lives entirely
+in those six axes plus name (slice 50) and worn
+armour. Defaults (body 1, skin 1, hair 0,
+hairColor 1, coat 0, beard 0) are also the
+server fallbacks for a missing/invalid look, so a
+corrupt import degrades to a plain Average
+character rather than failing.
+
+### Effective distinctness
+
+- **Bald collapses hair colour.** With hair 3 and
+  no beard, the 6 hair colours are invisible:
+  nominal 4,320 is really ~3,870 visibly distinct
+  looks (bald+bearded keeps colour via the beard,
+  which takes the hair colour). The creator still
+  offers the colour control on a bald, clean-shaven
+  head — a dead control in that one combination,
+  against the CHARSELECT-01 rule in `look.test.ts`
+  that every exposed option must visibly change
+  the model.
+- **Armour retires the coat axis.** Coat is the
+  largest single colour area at creation, but
+  worn armour is drawn over the body and the
+  selection preview shows real gear; once a
+  character is armoured, their 6-way coat choice
+  mostly stops identifying them in a party.
+  Long-term distinctness rests on body, skin,
+  hair and beard — 3×5×4×6×2 = 720, before
+  helmets cover hair too.
+- **No post-creation change.** Like the name
+  (slice 50), there is no barber/redye path in
+  schema or UI: the look picked in minute one is
+  permanent across the 100–200h target, and the
+  only fix for a misclick is a fresh slot
+  (slice 49's six).
+- **Party collision is plausible, not rare.** Four
+  friends picking independently from ~720
+  armoured-visible looks collide exactly only
+  ~1% of the time, but near-collisions (same
+  body/hair/coat, differing only in skin shade)
+  are common, and defaults cluster: anyone who
+  accepts defaults is identical. Combined with
+  slice 50's duplicate names, the game gives a
+  party no guaranteed way to tell two members
+  apart at a glance.
+
+### Proposals (none applied)
+
+- Hide or disable the hair-colour control when
+  bald + clean-shaven, or let it dye the beard
+  slot visibly; keep the no-dead-controls rule
+  absolute.
+- Add a cheap in-world appearance change (barber/
+  dyer, crown sink like slices 35/50's respec and
+  rename) rather than more creation axes: 4,320
+  is plenty at creation; permanence is the gap.
+  Decide name, look, respec and slot count as one
+  identity package.
+- If a seventh axis is ever added, spend it on
+  something armour cannot cover (face marking,
+  hair ornament, cloak colour worn over armour)
+  and add it to `look.ts` and `vm_clean_look`
+  together, with the legacy-look fallback the
+  beard field modelled.
+- Drafting rule: quote effective distinct looks
+  (~3,870 creation / ~720 armoured), never the
+  nominal 4,320, when judging whether the
+  creator is rich enough.
+
+Flags: proposal only — no look axis, barber,
+code, seed, DB or migration change made. This is
+the final slice: lane B's 24h mandate ends
+18:21 today, 21 Dec.

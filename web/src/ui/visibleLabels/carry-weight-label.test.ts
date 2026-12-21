@@ -1,0 +1,2 @@
+import assert from "node:assert/strict";import test from "node:test";import {carryWeightLabel,carryWeightFraction} from "./carry-weight-label.ts";
+test("weight",()=>{assert.equal(carryWeightLabel(42.26,80),"42.3 / 80 kg");assert.equal(carryWeightLabel(90,80),"80.0 / 80 kg");assert.equal(carryWeightLabel(5,0),"0.0 / 0 kg");assert.equal(carryWeightFraction(40,80),0.5);assert.equal(carryWeightFraction(90,80),1);assert.equal(carryWeightFraction(5,0),0)});

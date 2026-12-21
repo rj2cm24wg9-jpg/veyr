@@ -1,0 +1,2 @@
+import assert from "node:assert/strict";import test from "node:test";import {hungerLabel} from "./hunger-label.ts";
+test("hunger",()=>{assert.equal(hungerLabel(90),"Well fed");assert.equal(hungerLabel(75),"Well fed");assert.equal(hungerLabel(50),"Peckish");assert.equal(hungerLabel(25),"Hungry");assert.equal(hungerLabel(10),"Starving");assert.equal(hungerLabel(0),"Starving");assert.equal(hungerLabel(200),"Well fed")});

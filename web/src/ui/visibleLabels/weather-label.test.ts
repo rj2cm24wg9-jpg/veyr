@@ -1,0 +1,2 @@
+import assert from "node:assert/strict";import test from "node:test";import {weatherLabel} from "./weather-label.ts";
+test("weather",()=>{assert.equal(weatherLabel("clear"),"Clear");assert.equal(weatherLabel("rain"),"Rain");assert.equal(weatherLabel("storm"),"Storm");assert.equal(weatherLabel("snow"),"Snow");assert.equal(weatherLabel("fog"),"Fog");assert.equal(weatherLabel("unknown-thing"),"Unknown")});

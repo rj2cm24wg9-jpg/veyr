@@ -56,3 +56,10 @@ test("inspected pin and leader lines are gathered in one pass over the pins", ()
   assert.ok(src.includes("for (const pin of pins)"), "pins not gathered in one pass");
   assert.ok(src.includes("leaders.push(pin);"), "leader pins not gathered in the pass");
 });
+
+test("pin rows resolve their fields once", () => {
+  // Each pin button walked pin.id five times (key, pressed, hover,
+  // focus, click) plus pin.k/pin.label/pin.x/pin.y inline.
+  assert.ok(src.includes("pins.map(({ id, k, label, x, y }) => ("), "pin fields not destructured once");
+  assert.equal(src.split("pin.").length - 1, 5, "pin still walked outside the gather pass");
+});

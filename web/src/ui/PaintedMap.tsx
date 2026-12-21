@@ -105,15 +105,15 @@ export function PaintedMap({ chart }: { chart: Chart }) {
         <svg className="vm-chart-leaders" aria-hidden="true">
           {leaders.map((p) => <line key={p.id} x1={p.ax} y1={p.ay} x2={p.x} y2={p.y} />)}
         </svg>
-        {pins.map((pin) => (
-          <button key={pin.id} type="button" className={`vm-chart-pin ${pin.k}`}
-            style={{ left: pin.x, top: pin.y }} aria-label={`${labels[pin.k]}: ${pin.label}`}
-            aria-pressed={selection === pin.id}
-            onPointerEnter={(event) => { if (event.pointerType === "mouse") setHover(pin.id); }}
+        {pins.map(({ id, k, label, x, y }) => (
+          <button key={id} type="button" className={`vm-chart-pin ${k}`}
+            style={{ left: x, top: y }} aria-label={`${labels[k]}: ${label}`}
+            aria-pressed={selection === id}
+            onPointerEnter={(event) => { if (event.pointerType === "mouse") setHover(id); }}
             onPointerLeave={() => setHover(undefined)}
-            onFocus={() => setFocus(pin.id)} onBlur={() => setFocus(undefined)}
-            onClick={() => setSelection((old) => old === pin.id ? undefined : pin.id)}>
-            <i><Seal kind={pin.k} yaw={pin.k === "me" ? me.yaw : undefined} /></i>
+            onFocus={() => setFocus(id)} onBlur={() => setFocus(undefined)}
+            onClick={() => setSelection((old) => old === id ? undefined : id)}>
+            <i><Seal kind={k} yaw={k === "me" ? me.yaw : undefined} /></i>
           </button>
         ))}
       </div>

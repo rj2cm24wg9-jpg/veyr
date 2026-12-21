@@ -98,7 +98,10 @@ try {
   await until("follow-up swing tell", (b) => b.st === "tell", 72, 12);
   const follow = await boss();
   const rolled = await V("state");
-  await V("face", Math.atan2(follow.x - rolled.x, follow.z - rolled.z), first ? 0.25 : 0.4);
+  // A forward keyboard roll can end inside Bram's model. Reframe the
+  // follow-up from the edge of the cone after verifying the real roll.
+  if (first && !mobile) await aimFrom(follow.x + 2.9, follow.z + 0.6, follow, 0.32);
+  else await V("face", Math.atan2(follow.x - rolled.x, follow.z - rolled.z), first ? 0.25 : 0.4);
   await step(8, true);
   await screenshot("follow-up-tell");
   const ready = await until("damageable phase one", (b) => b.phase === 1 && b.st === "stalk", 300, 18);
@@ -106,8 +109,10 @@ try {
   await V("face", 0, 0.13);
   assert.ok(await V("strike", "bram", Math.ceil(ready.hp * 0.51)), "test strike crosses half health");
   const rage = await until("phase-two reinforcement window", (b) => b.phase === 2 && b.st === "enrage", 360, 6);
-  await V("camDistance", 7);
-  await aimFrom(42, 121, rage, first ? 0.18 : 0.54);
+  const wide = first && mobile;
+  await V("camDistance", wide ? 7 : 3.8);
+  if (wide) await aimFrom(42, 121, rage, 0.18);
+  else await aimFrom(44, 119, rage, first ? 0.18 : 0.34);
   await step(20, true);
   await screenshot("phase-two-wave");
   console.log(`${profile}: captured phase-two enrage at ${rage.hp}/${rage.max} HP`);
@@ -118,10 +123,10 @@ try {
     if (b.st === "stalk") {
       // Draw the fight along the clearing, away from the altar and its pillars.
       const side = b.x > 40 ? -1 : 1;
-      await aimFrom(b.x + side * 6.5, 120, b, first ? 0.32 : 0.55);
+      await aimFrom(b.x + side * 6.5, wide ? 120 : 119.7, b, first ? 0.32 : 0.55);
     } else if (rangedTells.has(b.st)) {
       const pos = await V("state");
-      await V("face", Math.atan2(b.x - pos.x, b.z - pos.z), first ? (b.st === "leaptell" ? 0.62 : 0.33) : 0.6);
+      await V("face", Math.atan2(b.x - pos.x, b.z - pos.z), first ? (b.st === "leaptell" ? 0.62 : 0.33) : 0.32);
       await step(8, true);
       await screenshot(rangedTells.get(b.st));
       console.log(`${profile}: captured ${rangedTells.get(b.st)}`);

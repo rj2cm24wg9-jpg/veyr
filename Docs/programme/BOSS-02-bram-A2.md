@@ -1,6 +1,6 @@
 # BOSS-02 · Bram, Warden of the Giant Forest
 
-Charlie’s 20 Dec 08:56 order places Cookie first, Bram second, Boe fifth, Finlay eleventh, the Grave King fourteenth and Stevie fifteenth. This branch changes Bram alone, without a PR, migration, new progression gate, new asset or reward change. No live verification.
+Charlie’s 20 Dec 08:56 order places Cookie first, Bram second, Boe fifth, Finlay eleventh, the Grave King fourteenth and Stevie fifteenth. This branch tunes Bram and adjusts shared short-landscape boss HUD spacing. No new progression gate, asset, migration or reward change. No hosted verification.
 
 ## Bram encounter
 
@@ -26,16 +26,35 @@ The longer tells and single, capped reinforcement wave aim at the space between 
 
 ## Assets
 
-No import or Blender edit. Reused [KayKit barbarian](https://drive.google.com/open?id=1F6HW83RQUJ1TQdF-FkecTt8asaQ7uqOu) and [knight animation source](https://drive.google.com/open?id=1QsaEHJT6gu5mcvQTG9Sj8tuNvRVNue3K), both CC0-1.0 (asset register rows 18–19). The existing Gobkit minion models are CC0-1.0 (register rows 269 and 410–412). No Bram-specific skin surfaced in [Character Skins](https://drive.google.com/drive/folders/1DKpjAv4iAYfpPJ_xHULasVF4OkXIF4fr). The catalogue download was truncated; the generic Obsidian Warden was not imported or cleared for use.
+Existing branch asset notes follow. This rebase required no new asset or Drive download. Reused [KayKit barbarian](https://drive.google.com/open?id=1F6HW83RQUJ1TQdF-FkecTt8asaQ7uqOu) and [knight animation source](https://drive.google.com/open?id=1QsaEHJT6gu5mcvQTG9Sj8tuNvRVNue3K), both CC0-1.0 (asset register rows 18–19). The existing Gobkit minion models are CC0-1.0 (register rows 269 and 410–412). No Bram-specific skin surfaced in [Character Skins](https://drive.google.com/drive/folders/1DKpjAv4iAYfpPJ_xHULasVF4OkXIF4fr). The catalogue download was truncated; the generic Obsidian Warden was not imported or cleared for use.
+
+## Integration on main c002353f
+
+Git recognised the overworld spawn change as already applied by #168. The rebase retained main's Game.ts unchanged. The browser check requires a live Bram inside the shrine ring before calling the rematch hook.
+
+**Story conflict for Muse and Charlie.** Second Bell puts Bram second after Cookie and Stevie fifteenth, final and hardest. The current six-boss quest data still treats both as optional. See `web/src/game/systems/quests.ts:72` and `quests-after-road.test.ts:9–10`. This mechanics branch leaves the existing quest, save and reward IDs intact. Enforcing the fifteen-victory order needs a separate progression change with a legacy-save policy. Cookie's current PR is outside this branch.
+
+The swinging cone points down local −Z while the hit test uses +Z. Only Bram's cone rotates by π. The charge lane now uses the same 1.6 m radius as the active hit test, including the far end of the 11 m run. It previously warned only 1.1 m on either side. Obstacles can stop the charge early. The landing circle still has a 2.8 m radius.
+
+The optional `adds` field of Bram's fight snapshot carries up to two keyed goblin snapshots. A client receiving a pre-wave snapshot removes stale mirrors. A promoted runner keeps the received enrage flag, so retiring the mirrors does not start a second wave. No SQL, hosted migration, reward or character save changes.
 
 ## Verification
 
-On base `cb866a3`, Bram was defined and his factory was registered, but the desktop rematch check failed with `AssertionError [ERR_ASSERTION]: Bram is loaded` at `web/scripts/bram-fight.mjs:39:10`. Boot had already registered the overworld, so `ensureZone("over")` returned before reaching the lazy-zone boss creation loop. Boot now calls the same boss creation helper after registering the overworld; the helper retains the existing saved death state, runner/puppet handling, and shared max-HP initialization.
+From `web/`, run Vite locally and use the following for the four captures.
 
-The first working browser captures also exposed a reversed maul cone. The decal's local forward axis is opposite the melee hit test's; Bram now rotates only his maul cone to match the swing, without changing the shared decal code.
+```sh
+for profile in desktop mobile; do
+  for camera in third first; do
+    node scripts/bram-fight.mjs --url http://127.0.0.1:5173/ \
+      --profile "$profile" --camera "$camera" --out /tmp/bram
+  done
+done
+```
 
-Unit coverage drives the boss state machine, including defense metadata, a locked leap target, no overlapping major tell at enrage, one wave at each party size, puppet reconstruction and teardown. TypeScript passed; focused boss suites passed **34/34**, RPC boss-grant checks **13/13**, and the full web suite **1922/1922**. Seed regeneration produced no server diff.
+The harness uses the local solo backend, a fixed simulation clock and the normal camera preference. It reduces the loading buffer and skips intermediate draws on software WebGL, restoring the viewport before the fight and rendering the captures. It checks the opening and follow-up, uses real Space or touch Dodge input, then enables invulnerability and uses a test strike to cross half of rematch health (441/900). This does not prove an unaided win, normal campaign access or hosted co-op. Repeat on two real clients with a runner change, late join, death and reset before multiplayer sign-off.
 
-The browser driver uses existing hooks for positioning, a fixed simulation clock, a rematch and a test strike to reach phase two. The rematch uses existing rematch HP scaling rather than the normal 600-HP solo fight. The desktop keyboard and mobile Dodge button each started a real roll before the invulnerability hook was enabled for the remaining captures. This is not evidence of an unaided win or a hosted co-op run.
+Local results on Node 24.22.3 and Playwright 1.62.1 with system Chromium 156 (software WebGL, Low quality)
 
-Both profiles completed without browser errors. Inspected local evidence: desktop opening, follow-up, charge and leap tells in `/home/ubuntu/a2/bram/release/`; mobile tells and wave in `/home/ubuntu/a2/bram/final/`. For the desktop wave, use the earlier `/home/ubuntu/a2/bram/desktop-phase-two-wave.png`: the spawned goblin is visible on the left, though the shrine partly obscures Bram. The final desktop framing was more obstructed. The earlier capture predates the maul-cone correction, which did not change the wave.
+- The full suite passed 7,068 tests with zero skips. It was already running when the charge boundary case was added. The subsequent focused boss and UI run passed 341 tests including all 12 Bram cases. TypeScript, Vite production build and bundle checks passed.
+- Inspected opening, follow-up, reinforcement, charge and leap captures at 1280×720 desktop and 844×390 touch, in first and third person. Both inputs started a roll. Homestead now clears the boss bar in short landscape and the solo hint moves off the centre. These spacing rules apply across boss fights.
+- The initial wide third-person wave view ran into foliage. Closer recaptures improved the view. A forward keyboard roll can put the camera inside the model, so the desktop first-person follow-up is reframed after the roll check. Shrine columns, rocks, wolves and other tells can still obscure parts of the fight. One additional mobile capture stalled on character selection and completed on a fresh run. Its cause is unknown.

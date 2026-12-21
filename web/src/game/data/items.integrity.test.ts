@@ -6884,7 +6884,8 @@ describe("weapon family-by-tier matrix", () => {
       staff: { 2: 1, 3: 1, 5: 1, 6: 1, 7: 1 },
       bow: { 2: 1, 3: 1, 4: 1, 5: 1, 6: 1 },
     });
-    const tiersOf = (f: string) => Object.keys(matrix[f]).map(Number);
+    const tiersOf = (f: string) =>
+      Object.keys((matrix as Record<string, Record<number, number>>)[f]).map(Number);
     assert.equal(Math.max(...tiersOf("mace")), 6);
     assert.equal(Math.max(...tiersOf("bow")), 6);
     assert.deepEqual(tiersOf("spear"), [4, 5]);
@@ -6931,5 +6932,78 @@ describe("recipe gated share by station", () => {
     const gated = Object.values(share).reduce((s, e) => s + e[1], 0);
     assert.equal(total, 136);
     assert.equal(gated, 99);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 135. Description character census by tier
+// ---------------------------------------------------------------------------
+
+describe("description character census by tier", () => {
+  it("tier 2 descriptions run longest; tier 0 tersest", () => {
+    // §112 censuses description words by tier, §120 characters by
+    // rarity. By tier in characters: tier 2 averages longest
+    // (57.9), tier 1 tersest (31.0); tier 0 holds both the
+    // shortest (11) and a 100-character lore piece. Averages do
+    // not climb with tier — tier 5 (47.0) is terser than tier 3.
+    const items = Object.values(PLAY_ITEMS);
+    const census: Record<number, [number, number, number, number]> = {};
+    for (const d of items) {
+      const e = (census[d.tier] ??= [0, Infinity, -Infinity, 0]);
+      const v = DESCRIPTIONS[d.id].length;
+      e[0] += 1;
+      e[1] = Math.min(e[1], v);
+      e[2] = Math.max(e[2], v);
+      e[3] += v;
+    }
+    assert.deepEqual(census, {
+      0: [37, 11, 100, 1701],
+      1: [7, 24, 61, 217],
+      2: [10, 20, 96, 579],
+      3: [20, 33, 77, 1077],
+      4: [28, 23, 104, 1435],
+      5: [41, 18, 92, 1926],
+      6: [25, 24, 86, 1313],
+      7: [16, 26, 94, 888],
+    });
+    const avg = (t: number) => census[t][3] / census[t][0];
+    assert.ok(avg(2) > avg(7));
+    assert.ok(avg(7) > avg(3));
+    assert.ok(avg(5) < avg(3));
+    assert.ok(avg(1) < avg(0));
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 136. Material tier-by-rarity matrix
+// ---------------------------------------------------------------------------
+
+describe("material tier-by-rarity matrix", () => {
+  it("rare materials start at tier 5; unique mats sit at 4, 5 and 7", () => {
+    // §131 matrices kind by rarity. Materials alone: tiers 1-2
+    // are common-only, the first uncommon appears at tier 0
+    // (herbs and gems), rare starts at tier 5, and the three
+    // unique boss mats sit at tiers 4, 5 and 7 with no tier-6
+    // unique. Tier 0 is the biggest material tier at 12.
+    const mats = Object.values(PLAY_ITEMS).filter((d) => d.kind === "mat");
+    const matrix: Record<number, Record<string, number>> = {};
+    for (const d of mats) {
+      const row = (matrix[d.tier] ??= {});
+      row[d.rarity] = (row[d.rarity] ?? 0) + 1;
+    }
+    assert.deepEqual(matrix, {
+      0: { common: 9, uncommon: 3 },
+      1: { common: 1 },
+      2: { common: 3 },
+      3: { common: 4, uncommon: 1 },
+      4: { common: 1, unique: 1, uncommon: 3 },
+      5: { uncommon: 5, unique: 1, common: 1, rare: 1 },
+      6: { rare: 3, uncommon: 1 },
+      7: { unique: 1, rare: 1 },
+    });
+    const rows = matrix as Record<number, Record<string, number>>;
+    for (const t of [0, 1, 2, 3, 4]) assert.equal(rows[t].rare, undefined);
+    assert.equal(rows[6].unique, undefined);
+    assert.equal(mats.length, 40);
   });
 });

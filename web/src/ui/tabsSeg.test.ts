@@ -397,3 +397,17 @@ test("journal resolves done quest count and gate once", () => {
   assert.ok(journal.includes("const hasDone = doneCount > 0;"), "done gate not resolved once");
   assert.ok(journal.includes("{hasDone && <h3>Done</h3>}"), "done heading does not read hasDone");
 });
+
+// Party rows re-walked p.* for class, label, place and health bar.
+test("party rows resolve fields, place and health once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const party = src.slice(src.indexOf("function Party"), src.indexOf("function WorldCodeRow"));
+  assert.ok(party.includes("const alone = others.length === 0;"), "alone gate not resolved once");
+  assert.ok(party.includes("{alone && <div"), "empty line does not read alone");
+  assert.ok(party.includes("const { name, dead, away, zone, hp, max } = p;"), "party fields not resolved once");
+  assert.ok(party.includes('const where = away ? "away" : dead ? "down" : zone;'), "party place not resolved once");
+  assert.ok(party.includes("const health = Math.max(0, Math.min(100, (hp / max) * 100));"), "party health not resolved once");
+  for (const field of ["p.name", "p.dead", "p.away", "p.zone", "p.hp", "p.max"]) {
+    assert.equal(party.split(field).length - 1, 0, `${field} still walked in party rows`);
+  }
+});

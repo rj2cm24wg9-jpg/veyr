@@ -955,22 +955,28 @@ function PausePanel({ api, hud }: { api: GameApi; hud: Hud }) {
 function Party({ hud }: { hud: Hud }) {
   const o = hud.online!;
   const others = o.players.filter((p) => !p.me);
+  const alone = others.length === 0;
   return (
     <div className="vm-party">
       <div className="vm-party-head">
         <span>{o.world}</span>
         <em>{o.status === "connected" ? o.code : "Reconnecting…"}</em>
       </div>
-      {others.length === 0 && <div className="vm-party-empty">Alone here. Share code {o.code}.</div>}
-      {others.map((p, i) => (
-        <div key={i} className={`vm-party-row ${p.dead ? "down" : ""} ${p.away ? "away" : ""}`} role="img" aria-label={`${p.name}, ${p.away ? "away" : p.dead ? "down" : p.zone}, health ${p.hp} of ${p.max}`}>
-          <span>{p.name}</span>
-          <small>{p.away ? "away" : p.dead ? "down" : p.zone}</small>
+      {alone && <div className="vm-party-empty">Alone here. Share code {o.code}.</div>}
+      {others.map((p, i) => {
+        const { name, dead, away, zone, hp, max } = p;
+        const where = away ? "away" : dead ? "down" : zone;
+        const health = Math.max(0, Math.min(100, (hp / max) * 100));
+        return (
+        <div key={i} className={`vm-party-row ${dead ? "down" : ""} ${away ? "away" : ""}`} role="img" aria-label={`${name}, ${where}, health ${hp} of ${max}`}>
+          <span>{name}</span>
+          <small>{where}</small>
           <i>
-            <b style={{ width: `${Math.max(0, Math.min(100, (p.hp / p.max) * 100))}%` }} />
+            <b style={{ width: `${health}%` }} />
           </i>
         </div>
-      ))}
+        );
+      })}
     </div>
   );
 }

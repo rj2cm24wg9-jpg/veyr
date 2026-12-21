@@ -1574,28 +1574,31 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
         )}
         {tab === "beasts" && (
           <div className="vm-journal vm-scroll">
-            {beasts.map((b) => (
-              <div key={b.id} className={`vm-quest ${b.boss ? "main" : ""} ${b.seen ? "" : "done"}`}>
+            {beasts.map((b) => {
+              const { name, boss, seen, kills, rank, lore, notes, where, next } = b;
+              return (
+              <div key={b.id} className={`vm-quest ${boss ? "main" : ""} ${seen ? "" : "done"}`}>
                 <b>
-                  {b.seen ? b.name : <span role="img" aria-label="Unknown beast">? ? ?</span>}
-                  {b.kills > 0 && (
+                  {seen ? name : <span role="img" aria-label="Unknown beast">? ? ?</span>}
+                  {kills > 0 && (
                     <em>
-                      {STUDY_NAMES[b.rank]} ×{b.kills}
+                      {STUDY_NAMES[rank]} ×{kills}
                     </em>
                   )}
                 </b>
-                <span>{b.kills > 0 ? b.lore : b.seen ? "Seen, not yet beaten. Kill one to learn its ways." : "Not yet met."}</span>
-                {b.notes.map((n) => (
+                <span>{kills > 0 ? lore : seen ? "Seen, not yet beaten. Kill one to learn its ways." : "Not yet met."}</span>
+                {notes.map((n) => (
                   <span key={n}>{n}</span>
                 ))}
-                {b.seen && (
+                {seen && (
                   <small>
-                    {b.where}
-                    {b.next && " · " + b.next}
+                    {where}
+                    {next && " · " + next}
                   </small>
                 )}
               </div>
-            ))}
+              );
+            })}
           </div>
         )}
         {tab === "deeds" && (

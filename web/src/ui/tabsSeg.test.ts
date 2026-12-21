@@ -49,7 +49,7 @@ test("mark rank numerals come from RANK_NAMES, not a copied list", () => {
 test("beast study names come from STUDY_NAMES, not a copied list", () => {
   const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.ok(!app.includes('["", "", "Known", "Studied", "Mastered"]'), "beast study names copied inline");
-  assert.ok(app.includes("STUDY_NAMES[b.rank]"), "beast rank does not read STUDY_NAMES");
+  assert.ok(app.includes("STUDY_NAMES[rank]"), "beast rank does not read STUDY_NAMES");
   assert.ok(app.includes('from "./game/data/renown"'), "STUDY_NAMES not imported from renown");
 });
 
@@ -191,5 +191,17 @@ test("place rows resolve their fields once", () => {
   assert.ok(places.includes("const { name, found, heard, line } = p;"), "place fields not resolved once");
   for (const field of ["p.found", "p.heard", "p.name", "p.line"]) {
     assert.equal(places.split(field).length - 1, 0, `${field} still walked in place rows`);
+  }
+});
+
+// Beast rows walked b.seen three times and b.kills three times
+// (class, name gate, lore choice, study badge, where line).
+test("beast rows resolve their fields once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const journal = src.slice(src.indexOf("function Journal"), src.indexOf("function Talk"));
+  const beasts = journal.slice(journal.indexOf("{beasts.map"), journal.indexOf('{tab === "deeds"'));
+  assert.ok(beasts.includes("const { name, boss, seen, kills, rank, lore, notes, where, next } = b;"), "beast fields not resolved once");
+  for (const field of ["b.seen", "b.kills", "b.name", "b.boss", "b.rank", "b.lore", "b.notes", "b.where", "b.next"]) {
+    assert.equal(beasts.split(field).length - 1, 0, `${field} still walked in beast rows`);
   }
 });

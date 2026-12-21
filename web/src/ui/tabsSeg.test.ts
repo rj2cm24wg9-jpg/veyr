@@ -8,7 +8,8 @@ import { readFileSync } from "node:fs";
 test("journal tabs announce the open tab", () => {
   const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   for (const tab of ["quests", "marks", "places", "beasts", "bounties", "disciplines", "talents", "deeds"]) {
-    assert.ok(app.includes(`aria-pressed={tab === "${tab}"}`), `journal ${tab} tab does not announce selection`);
+    const on = "on" + tab[0].toUpperCase() + tab.slice(1);
+    assert.ok(app.includes(`aria-pressed={${on}}`), `journal ${tab} tab does not announce selection`);
   }
   assert.ok(app.includes('aria-label="Journal sections"'), "journal tab group unlabelled");
 });
@@ -153,4 +154,18 @@ test("journal partitions entries in one pass", () => {
   assert.ok(!journal.includes("entries.filter"), "journal still filters entries per partition");
   assert.ok(journal.includes("const live: typeof entries = [];"), "live partition missing");
   assert.ok(journal.includes("(j.done ? done : live).push(j);"), "entries not partitioned in one pass");
+});
+
+// Each journal tab button compared tab === "x" twice (class and
+// aria-pressed); selection now resolved once per tab.
+test("journal tab selection is resolved once per tab", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const journal = src.slice(src.indexOf("function Journal"), src.indexOf("function Talk"));
+  for (const tab of ["quests", "marks", "places", "beasts", "bounties", "disciplines", "talents", "deeds"]) {
+    const on = "on" + tab[0].toUpperCase() + tab.slice(1);
+    assert.ok(journal.includes(`const ${on} = tab === "${tab}";`), `${tab} selection not resolved once`);
+    // One const plus the section gate; the button itself must not compare again.
+    assert.equal(journal.split(`tab === "${tab}"`).length - 1, 2, `tab === "${tab}" still compared in the button`);
+    assert.ok(journal.includes(`className={${on} ? "on" : ""} aria-pressed={${on}}`), `${tab} button does not read its selection const`);
+  }
 });

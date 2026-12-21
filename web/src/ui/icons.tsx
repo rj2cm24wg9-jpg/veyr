@@ -682,6 +682,7 @@ function generic(id: string) {
     const liquid = liquids[id] ?? (id.includes("draught") ? "#c8384a" : id.includes("tonic") ? "#6a9a4a" : "#c89a5a");
     const stew = id === "cons_stew";
     const roastFill = stew ? "#a06030" : "#8a3e22";
+    const jerky = id === "cons_jerky";
     const skewer = id === "cons_meat_skewer";
     const haunch = id === "cons_home_spit_haunch";
     if (id === "cons_bread")
@@ -716,7 +717,7 @@ function generic(id: string) {
           <path d="M18 20 l3 3 M27 20 l3 3" stroke="#8a5e2e" />
         </g>
       );
-    if (id === "cons_jerky" || skewer || haunch)
+    if (jerky || skewer || haunch)
       return (
         <g {...S}>
           {skewer && <path d="M10 40 L38 8" stroke="#8a6a42" strokeWidth={2.6} />}

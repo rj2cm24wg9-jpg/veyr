@@ -168,3 +168,11 @@ test("herb resolves widowsveil once", () => {
   assert.ok(icons.includes(") : widowsveil ? ("), "herb head does not read widowsveil");
   assert.ok(!icons.includes('id === "herb_widowsveil" ?'), "widowsveil still branched inline in JSX");
 });
+
+// Consumable meat branched jerky by raw id inline beside resolved
+// skewer/haunch; resolve jerky once.
+test("consumable resolves jerky once", () => {
+  assert.ok(icons.includes('const jerky = id === "cons_jerky";'), "jerky const missing");
+  assert.ok(icons.includes("if (jerky || skewer || haunch)"), "meat branch does not read jerky");
+  assert.ok(!icons.includes('id === "cons_jerky" ||'), "jerky still branched inline");
+});

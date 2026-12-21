@@ -202,3 +202,21 @@ test("settings resolves sound and music toggles once", () => {
     assert.equal(app.split(walked).length - 1, 1, `${walked} still read outside the const`);
   }
 });
+
+// Settings sound/music/developer segment buttons built their on
+// class inline in JSX while the toggle flags were resolved once;
+// resolve each segment class once beside its flag.
+test("settings resolves segment on classes once", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  for (const [name, flag] of [
+    ["soundOnClass", "soundOn"],
+    ["soundOffClass", "muted"],
+    ["musicOnClass", "musicOn"],
+    ["musicOffClass", "musicMuted"],
+    ["perfClass", "perfHud"],
+  ] as const) {
+    assert.ok(app.includes(`const ${name} = [${flag} && "on"].filter(Boolean).join(" ");`), `${name} not resolved once`);
+    assert.ok(app.includes(`className={${name}}`), `${name} not read by its segment button`);
+    assert.ok(!app.includes(`className={${flag} ? "on" : ""}`), `${flag} on class still branched in JSX`);
+  }
+});

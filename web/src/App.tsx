@@ -344,6 +344,11 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
   const firstPerson = view.first;
   const soundOn = !muted;
   const musicOn = !musicMuted;
+  const soundOnClass = [soundOn && "on"].filter(Boolean).join(" ");
+  const soundOffClass = [muted && "on"].filter(Boolean).join(" ");
+  const musicOnClass = [musicOn && "on"].filter(Boolean).join(" ");
+  const musicOffClass = [musicMuted && "on"].filter(Boolean).join(" ");
+  const perfClass = [perfHud && "on"].filter(Boolean).join(" ");
   return (
     <div className="vm-settings vm-scroll">
       {extra}
@@ -392,10 +397,10 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
       <div className="vm-field">
         <label>Sound</label>
         <div className="vm-seg" role="group" aria-label="Sound">
-          <button className={soundOn ? "on" : ""} aria-pressed={soundOn} onClick={() => api.setMuted(false)}>
+          <button className={soundOnClass} aria-pressed={soundOn} onClick={() => api.setMuted(false)}>
             On
           </button>
-          <button className={muted ? "on" : ""} aria-pressed={muted} onClick={() => api.setMuted(true)}>
+          <button className={soundOffClass} aria-pressed={muted} onClick={() => api.setMuted(true)}>
             Off
           </button>
         </div>
@@ -412,10 +417,10 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
         <div className="vm-vol">
           <span>Music</span>
           <div className="vm-seg" role="group" aria-label="Music">
-            <button className={musicOn ? "on" : ""} aria-pressed={musicOn} onClick={() => api.setMusicMuted(false)}>
+            <button className={musicOnClass} aria-pressed={musicOn} onClick={() => api.setMusicMuted(false)}>
               On
             </button>
-            <button className={musicMuted ? "on" : ""} aria-pressed={musicMuted} onClick={() => api.setMusicMuted(true)}>
+            <button className={musicOffClass} aria-pressed={musicMuted} onClick={() => api.setMusicMuted(true)}>
               Off
             </button>
           </div>
@@ -434,7 +439,7 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
       <div className="vm-field">
         <label>Developer</label>
         <div className="vm-seg" role="group" aria-label="Developer">
-          <button className={perfHud ? "on" : ""} aria-pressed={perfHud} onClick={() => api.setPerfHud(!perfHud)}>
+          <button className={perfClass} aria-pressed={perfHud} onClick={() => api.setPerfHud(!perfHud)}>
             Performance overlay
           </button>
           <button onClick={() => api.perfLog(60)}>Record 60 s</button>

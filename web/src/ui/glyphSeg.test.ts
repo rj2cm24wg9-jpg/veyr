@@ -53,3 +53,11 @@ test("herb petals resolve rows once", () => {
   assert.ok(icons.includes("transform={row.transform}"), "petal does not read row transform");
   assert.ok(!icons.includes("{[0, 60, 120, 180, 240, 300].map"), "petal angles still inline in JSX");
 });
+
+// The material lump built its fallback colour inline in JSX beside
+// resolved lumpCol; resolve lumpFill once.
+test("material lump resolves fallback fill once", () => {
+  assert.ok(icons.includes('const lumpFill = lumpCol ?? "#a39888";'), "lumpFill const missing");
+  assert.ok(icons.includes("fill={lumpFill}"), "lump path does not read lumpFill");
+  assert.ok(!icons.includes('fill={lumpCol ??'), "lump fallback still inline in JSX");
+});

@@ -985,7 +985,9 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
   /** Hotbar assignment for the item in the detail panel: only weapons, tools and consumables may go on the bar. */
   const selKind = selected?.kind;
   const usable = selKind === "weapon" || selKind === "consumable";
-  const useVerb = selected ? (selected.food > 0 ? (selected.raw ? "Eat raw" : "Eat") : "Use") : "Use";
+  const selFood = selected?.food ?? 0;
+  const selRaw = selected?.raw ?? false;
+  const useVerb = selFood > 0 ? (selRaw ? "Eat raw" : "Eat") : "Use";
   const rarityColor = selected ? RARITY_COLOR[selected.rarity as Rarity] : undefined;
   const selName = selected?.name;
   const assignedSlot = selected ? hud.hotbar.slots.findIndex((s) => s.id === selected.id) : -1;
@@ -1104,9 +1106,9 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                     {selected.modText && <p className="vm-passive">{selected.modText}</p>}
                     {selected.passive && <p className="vm-passive">{selected.passive}</p>}
                     {setBonus && <p className="vm-sub">Set: {setBonus.name}, {setBonus.pieces} pieces. {setBonus.text}</p>}
-                    {selected.food > 0 && <p className="vm-sub">Food: fills hunger by {selected.food}{selected.raw ? " (raw: cook it for far more)" : ""}</p>}
+                    {selFood > 0 && <p className="vm-sub">Food: fills hunger by {selFood}{selRaw ? " (raw: cook it for far more)" : ""}</p>}
                     <div className="vm-detail-actions">
-                      {(selKind === "consumable" || selected.raw) && (
+                      {(selKind === "consumable" || selRaw) && (
                         <button className="vm-mbtn primary small" aria-label={`${useVerb} ${selName}`} onClick={() => api.use(selected.uid)}>
                           {useVerb}
                         </button>

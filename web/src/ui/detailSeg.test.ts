@@ -157,7 +157,7 @@ test("hotbar assign slots resolve their fields once", () => {
 // and button text); resolved once as useVerb.
 test("detail eat/use verb is resolved once", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
-  assert.ok(src.includes('const useVerb = selected ? (selected.food > 0 ? (selected.raw ? "Eat raw" : "Eat") : "Use") : "Use";'), "use verb not resolved once");
+  assert.ok(src.includes('const useVerb = selFood > 0 ? (selRaw ? "Eat raw" : "Eat") : "Use";'), "use verb not resolved once");
   assert.equal(src.split('"Eat raw"').length - 1, 1, "eat verb still computed outside its const");
   assert.ok(src.includes("aria-label={`${useVerb} ${selName}`}"), "eat/use label does not read the verb const");
 });
@@ -190,4 +190,15 @@ test("detail item kind is resolved once", () => {
   assert.ok(bag.includes("const selKind = selected?.kind;"), "item kind not resolved once");
   assert.equal(bag.split("selected.kind").length - 1, 0, "selected.kind still walked outside its const");
   assert.ok(bag.includes('const usable = selKind === "weapon" || selKind === "consumable";'), "usable does not read the kind const");
+});
+
+// Detail pane walked selected.food three times and selected.raw
+// three times (verb, food line pair, eat/use gate); resolved once.
+test("detail food and raw flags are resolved once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const bag = src.slice(src.indexOf("function Bag"), src.indexOf("function Shop"));
+  assert.ok(bag.includes("const selFood = selected?.food ?? 0;"), "food value not resolved once");
+  assert.ok(bag.includes("const selRaw = selected?.raw ?? false;"), "raw flag not resolved once");
+  assert.equal(bag.split("selected.food").length - 1, 0, "selected.food still walked outside its const");
+  assert.equal(bag.split("selected.raw").length - 1, 0, "selected.raw still walked outside its const");
 });

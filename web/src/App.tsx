@@ -1657,9 +1657,9 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
           <div className="vm-journal vm-scroll">
             <p className="vm-sub">Hidden places. People will tell you where to look, if you stop and talk.</p>
             {places.map((p) => {
-              const { name, found, heard, line } = p;
+              const { id, name, found, heard, line } = p;
               return (
-              <div key={p.id} className={`vm-quest ${found ? "main" : ""} ${heard || found ? "" : "done"}`}>
+              <div key={id} className={`vm-quest ${found ? "main" : ""} ${heard || found ? "" : "done"}`}>
                 <b>
                   {heard || found ? name : <span role="img" aria-label="Unknown place">? ? ?</span>}
                   {found && <em>Found</em>}
@@ -1673,9 +1673,9 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
         {onBeasts && (
           <div className="vm-journal vm-scroll">
             {beasts.map((b) => {
-              const { name, boss, seen, kills, rank, lore, notes, where, next } = b;
+              const { id, name, boss, seen, kills, rank, lore, notes, where, next } = b;
               return (
-              <div key={b.id} className={`vm-quest ${boss ? "main" : ""} ${seen ? "" : "done"}`}>
+              <div key={id} className={`vm-quest ${boss ? "main" : ""} ${seen ? "" : "done"}`}>
                 <b>
                   {seen ? name : <span role="img" aria-label="Unknown beast">? ? ?</span>}
                   {kills > 0 && (

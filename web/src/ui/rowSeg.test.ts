@@ -44,7 +44,8 @@ test("labelled readouts carry a role so the label is announced", () => {
   assert.ok(src.includes('<div className="vm-xp-row" role="img"'), "xp row label has no role");
   // Crown readouts share the Crowns component, which carries the
   // role; HUD, bag and shop all render it.
-  assert.ok(src.includes('className={`vm-crowns${big ? " big" : ""}`} role="img"'), "crown readout lacks role");
+  assert.ok(src.includes('<span className={crownClass} role="img"'), "crown readout lacks role");
+  assert.ok(src.includes('const crownClass = ["vm-crowns", big && "big"].filter(Boolean).join(" ");'), "crown class not resolved once");
   assert.equal((src.match(/<Crowns n=\{(hud\.)?crowns\}/g) ?? []).length, 3, "crown readouts missing");
 });
 

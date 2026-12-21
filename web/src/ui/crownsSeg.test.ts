@@ -28,3 +28,13 @@ test("bag stats unarmed damage derives from wpn_fists, not a copied 4", () => {
   assert.ok(!app.includes("main?.dmg ?? 4"), "unarmed damage copied as literal 4");
   assert.ok(app.includes("main?.dmg ?? ITEMS.wpn_fists.damage"), "unarmed damage does not read wpn_fists");
 });
+
+// Crowns built its big class inline in JSX while the label was
+// resolved once; resolve the crown class once.
+test("crowns resolves big class once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const crowns = src.slice(src.indexOf("function Crowns"), src.indexOf("export function Play"));
+  assert.ok(crowns.includes('const crownClass = ["vm-crowns", big && "big"].filter(Boolean).join(" ");'), "crown class not resolved once");
+  assert.ok(crowns.includes('<span className={crownClass} role="img"'), "crown readout does not read crownClass");
+  assert.equal(crowns.split('vm-crowns${big').length - 1, 0, "big still branched in crown class");
+});

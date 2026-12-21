@@ -713,9 +713,10 @@ function Bar({ v, max, kind, label, aria }: { v: number; max: number; kind: stri
 // and title.
 function Crowns({ n, size = 20, big = false, iconFirst = false }: { n: number; size?: number; big?: boolean; iconFirst?: boolean }) {
   const label = countLabel(n, "crown");
+  const crownClass = ["vm-crowns", big && "big"].filter(Boolean).join(" ");
   const icon = <ItemIcon id="coin_crown" size={size} />;
   return (
-    <span className={`vm-crowns${big ? " big" : ""}`} role="img" aria-label={label} title={label}>
+    <span className={crownClass} role="img" aria-label={label} title={label}>
       {iconFirst ? <>{icon} {n}</> : <>{n}{icon}</>}
     </span>
   );

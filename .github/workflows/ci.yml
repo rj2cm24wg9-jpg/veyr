@@ -249,18 +249,21 @@ jobs:
   # Low/Medium/High, twice, on three screen profiles; fails on any black or
   # transparent frame. Sequentially that is 18 passes at ~9-24 min each on
   # SwiftShader and could never fit the old 60-min step cap (4/18 done at
-  # timeout, 0 black). One profile x tier (2 passes) per parallel job.
+  # timeout, 0 black). One profile x tier x pass per parallel job (18 jobs):
+  # measured run 50853164851, a single high pass took 31 min (desktop-dpr1)
+  # and >39 min (desktop-dpr2), so 2 passes per job still broke a 40-min cap.
   browser-black-frame:
-    name: "browser: black-frame (${{ matrix.profile }}, ${{ matrix.tier }})"
+    name: "browser: black-frame (${{ matrix.profile }}, ${{ matrix.tier }} pass ${{ matrix.pass }})"
     needs: [changes, web-core]
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         profile: [desktop-dpr1, desktop-dpr2, phone-landscape-dpr2]
         tier: [low, medium, high]
+        pass: [1, 2]
     defaults:
       run:
         working-directory: web
@@ -268,13 +271,13 @@ jobs:
       # local composite actions need the repo checked out first
       - uses: actions/checkout@v4
       - uses: ./.github/actions/browser-setup
-      - name: black-frame test (${{ matrix.profile }}, ${{ matrix.tier }} passes 1-2)
-        timeout-minutes: 40
-        run: node scripts/black-frame.mjs --url http://127.0.0.1:4173/ --out smoke-out --profiles ${{ matrix.profile }} --passes ${{ matrix.tier }}:1,${{ matrix.tier }}:2
+      - name: black-frame test (${{ matrix.profile }}, ${{ matrix.tier }} pass ${{ matrix.pass }})
+        timeout-minutes: 55
+        run: node scripts/black-frame.mjs --url http://127.0.0.1:4173/ --out smoke-out --profiles ${{ matrix.profile }} --passes ${{ matrix.tier }}:${{ matrix.pass }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: smoke-out-black-frame-${{ matrix.profile }}-${{ matrix.tier }}
+          name: smoke-out-black-frame-${{ matrix.profile }}-${{ matrix.tier }}-${{ matrix.pass }}
           path: web/smoke-out
           if-no-files-found: ignore
 

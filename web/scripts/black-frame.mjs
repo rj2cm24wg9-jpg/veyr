@@ -53,7 +53,11 @@ if (!passes.length || passes.some(({ tier, pass }) => !allPasses.some((p) => p.t
 }
 if (out) mkdirSync(out, { recursive: true });
 
-async function waitFor(page, predicate, value, label, timeout = 30000) {
+// 180s, not 30s: measured 21 Dec dispatch run 50853164851, the first
+// low->medium/high switch on dpr2/phone profiles took >30s to mark the
+// Graphics button active under SwiftShader and failed both passes without
+// sampling a frame. Same assertion, longer wait for the UI to catch up.
+async function waitFor(page, predicate, value, label, timeout = 180000) {
   try {
     return await page.waitForFunction(predicate, value, { timeout, polling: 100 });
   } catch (error) {
@@ -256,14 +260,16 @@ async function runProfile(name) {
       await h.V("teleport", spawn.x, spawn.z, spawn.zone);
       await h.V("face", spawn.camYaw, 0.3, spawn.yaw);
       await h.V("setHour", 12);
-      await h.settle(2);
+      await h.settle(1);
       await h.page.waitForTimeout(1000);
       let blackFrames = 0, transparentFrames = 0, worst = null;
       const spawnSamples = Math.ceil(samples / 2);
       for (let i = 0; i < samples; i++) {
-        if (i === spawnSamples) await h.view("over", 1.5, -20, Math.PI, 12, { settleFrames: 2 });
+        if (i === spawnSamples) await h.view("over", 1.5, -20, Math.PI, 12, { settleFrames: 1 });
+        const sampleStarted = Date.now();
         await waitForSampleFrame(h);
         const frame = await readFrame(h.page);
+        console.log(`sample ${name} ${tier} pass ${pass} ${i + 1}/${samples} in ${((Date.now() - sampleStarted) / 1000).toFixed(1)}s dark=${(frame.darkRatio * 100).toFixed(2)}% clear=${(frame.clearRatio * 100).toFixed(2)}%`);
         if (frame.black) blackFrames++;
         if (frame.transparent) transparentFrames++;
         const score = Math.max(frame.darkRatio / 0.98, frame.clearRatio / 0.02);

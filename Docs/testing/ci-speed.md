@@ -97,3 +97,26 @@ wall-clock and the black-frame dpr2 leg here after the first dispatch.
   required checks to the new names, or the merge gate will wait forever.
 - First full run: confirm map screenshots complete inside 30 s on the
   runner, and black-frame dpr2/high finishes inside its 45-min job cap.
+
+## Measured after, run 50853164851 (21 Dec, dispatch, 0f263f33)
+
+Wall-clock **45.6 min** (17:03:10→17:48:47Z) vs 108–121 min browser job
+before. Location notice passed all 3 profiles (previously 25-min timeout /
+FAIL); smoke 39.1, music 22.4, map desktop 19.0/phone 3.9, layout 9.8.
+Failures, classified from log lines:
+
+- **Known game bugs, now visible instead of skipped/timed out:** HUD layout
+  overlaps at 844x390 (`.vm-vitals×.vm-top`, `.vm-vitals×.vm-hotbar`),
+  568x320 (`.vm-topright×.vm-home-entry` 46×44 in every state) and 480x280
+  tappability; map phone-wide 844x390 prompt-over-minimap (same family as
+  main 6ad524ee/d42aa371). Game-code fixes, not CI.
+- **Black-frame harness:** desktop-dpr2/phone medium+high failed in ~4 min
+  with `Graphics <tier> button did not activate` — the 30 s UI wait is too
+  short for the first low→medium/high switch under SwiftShader; no frame
+  was sampled. Raised to 180 s (same assertion).
+- **Black-frame duration:** one high pass = 31.2 min desktop-dpr1,
+  >38.7 min desktop-dpr2 (40-min step cap hit); medium pass 17.5 min
+  desktop-dpr1. Two passes per job cannot fit. Matrix is now
+  profile × tier × pass (18 jobs, 55-min step cap), settle 2→1 frame,
+  per-sample timing logged. Longest leg is now a single high pass;
+  re-measure on the next dispatch.

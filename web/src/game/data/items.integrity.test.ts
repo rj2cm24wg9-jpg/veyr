@@ -5399,3 +5399,122 @@ describe("consumable heal census", () => {
     );
   });
 });
+
+// ---------------------------------------------------------------------------
+// 99. Armour value census by slot
+// ---------------------------------------------------------------------------
+
+describe("armour value census by slot", () => {
+  it("chest holds the money; Grave Iron tops every worn slot", () => {
+    // §83 censuses armour defence, §96 weapon value by family. By
+    // slot [count, soulbound, min, max, sum]: chest is the dearest
+    // slot (2,643 of 10,359 total), hands the cheapest body slot.
+    // A Grave Iron piece is the dearest in every body/off slot;
+    // the five zero-value pieces are exactly the soulbound Black
+    // Knight set, and all three trinket-slot pieces are homestead
+    // jewellery with no soulbound among them.
+    const armour = Object.values(PLAY_ITEMS).filter((d) => d.kind === "armour");
+    const census = new Map<string, [number, number, number, number, number]>();
+    for (const d of armour) {
+      const c = census.get(d.slot) ?? [0, 0, Infinity, 0, 0];
+      c[0] += 1;
+      if (d.soulbound) c[1] += 1;
+      c[2] = Math.min(c[2], d.value);
+      c[3] = Math.max(c[3], d.value);
+      c[4] += d.value;
+      census.set(d.slot, c);
+    }
+    assert.deepEqual(Object.fromEntries(census), {
+      off: [9, 0, 8, 760, 1390],
+      chest: [11, 1, 0, 1000, 2643],
+      head: [10, 1, 0, 600, 1841],
+      hands: [10, 1, 0, 450, 1041],
+      legs: [10, 1, 0, 700, 1872],
+      feet: [10, 1, 0, 450, 1052],
+      trinket: [3, 0, 60, 300, 520],
+    });
+    assert.equal(armour.reduce((a, d) => a + d.value, 0), 10359);
+    for (const slot of ["chest", "legs", "head", "hands", "feet", "off"]) {
+      const dearest = armour
+        .filter((d) => d.slot === slot)
+        .sort((a, b) => b.value - a.value)[0];
+      assert.ok(dearest.id.startsWith("arm_gi_"), `${slot} dearest ${dearest.id}`);
+    }
+    assert.deepEqual(
+      armour.filter((d) => d.value === 0).map((d) => d.id).sort(),
+      ["arm_bk_chest", "arm_bk_feet", "arm_bk_hands", "arm_bk_head", "arm_bk_legs"],
+    );
+    assert.ok(
+      armour
+        .filter((d) => d.slot === "trinket")
+        .every((d) => d.id.startsWith("trk_home_") && !d.soulbound),
+    );
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 100. Description sentence-length census
+// ---------------------------------------------------------------------------
+
+describe("description sentence-length census", () => {
+  it("309 sentences, median 25 chars, none over 58", () => {
+    // §87 censuses whole-description words, §95 characters by kind.
+    // Sentence by sentence (split on ". ", trailing stop dropped):
+    // 309 sentences from "Raw" (mat_meat, 3 chars) to the ruby
+    // blade's 58-char ember-edge line, median 25, modal bucket
+    // 20-29. Only two sentences run six chars or fewer. Per kind
+    // [sentences, min, upper-median, max]: consumables are the
+    // most uniform (their "Restores N health" closers), keys the
+    // longest-median kind bar the lone coin.
+    const sentences: Array<[string, string]> = [];
+    for (const [id, desc] of Object.entries(DESCRIPTIONS)) {
+      for (const s of desc.split(". ")) sentences.push([id, s.replace(/\.$/, "")]);
+    }
+    assert.equal(sentences.length, 309);
+    const lens = sentences.map(([, s]) => s.length).sort((a, b) => a - b);
+    assert.equal(lens[0], 3);
+    assert.equal(lens[154], 25);
+    assert.equal(lens[lens.length - 1], 58);
+    assert.deepEqual(
+      [
+        lens.filter((x) => x < 10).length,
+        lens.filter((x) => x >= 10 && x < 20).length,
+        lens.filter((x) => x >= 20 && x < 30).length,
+        lens.filter((x) => x >= 30 && x < 40).length,
+        lens.filter((x) => x >= 40 && x < 50).length,
+        lens.filter((x) => x >= 50).length,
+      ],
+      [5, 63, 121, 71, 34, 15],
+    );
+    assert.deepEqual(
+      sentences.filter(([, s]) => s.length <= 6).map(([id, s]) => [id, s]),
+      [
+        ["mat_meat", "Raw"],
+        ["wpn_steel_dagger", "Quick"],
+      ],
+    );
+    assert.equal(sentences.find(([, s]) => s.length === 58)?.[0], "wpn_home_ruby_blade");
+    const byKind = new Map<string, number[]>();
+    for (const [id, s] of sentences) {
+      const kind = PLAY_ITEMS[id].kind;
+      byKind.set(kind, [...(byKind.get(kind) ?? []), s.length]);
+    }
+    assert.deepEqual(
+      Object.fromEntries(
+        [...byKind.entries()].map(([k, v]) => {
+          const sorted = [...v].sort((a, b) => a - b);
+          return [k, [v.length, sorted[0], sorted[Math.floor(v.length / 2)], sorted[v.length - 1]]];
+        }),
+      ),
+      {
+        mat: [70, 3, 31, 52],
+        consumable: [35, 18, 19, 57],
+        weapon: [99, 5, 27, 58],
+        key: [6, 25, 30, 42],
+        armour: [95, 12, 24, 56],
+        coin: [2, 17, 49, 49],
+        trinket: [2, 36, 38, 38],
+      },
+    );
+  });
+});

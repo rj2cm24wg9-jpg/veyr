@@ -1243,15 +1243,16 @@ function Shop({ api, hud }: { api: GameApi; hud: Hud }) {
             ? stock.length === 0
               ? <p className="vm-sub">Nothing for sale here.</p>
               : stock.map((it) => {
-                const price = countLabel(it.price, "crown");
+                const { id, name: itemName, ok, price: cost } = it;
+                const price = countLabel(cost, "crown");
                 return (
-                <div key={it.id} className={`vm-craft ${it.ok ? "ok" : ""}`}>
-                  <ItemIcon id={it.id} size={40} />
+                <div key={id} className={`vm-craft ${ok ? "ok" : ""}`}>
+                  <ItemIcon id={id} size={40} />
                   <div className="vm-craft-text">
-                    <b>{it.name}</b>
+                    <b>{itemName}</b>
                     <span>{price}</span>
                   </div>
-                  <button className="vm-mbtn small primary" disabled={!it.ok} aria-label={`Buy ${it.name} for ${price}${it.price > crowns ? ", not enough crowns" : ""}`} onClick={() => api.buy(it.id, 1)}>
+                  <button className="vm-mbtn small primary" disabled={!ok} aria-label={`Buy ${itemName} for ${price}${cost > crowns ? ", not enough crowns" : ""}`} onClick={() => api.buy(id, 1)}>
                     Buy
                   </button>
                 </div>

@@ -88,3 +88,12 @@ test("builder resolves kind, count and known once", () => {
   assert.equal(src.split("home.known").length - 1, 0, "builder still walks home.known");
   assert.ok(src.includes("const { removing, valid, busy, status, kind: selected, count, limit, known, cost } = home;"), "builder does not destructure home once");
 });
+
+// The piece picker rescanned the known list for every kind on every
+// render (known.includes per kind); one Set gathers it.
+test("piece picker gathers known kinds in a set", () => {
+  const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
+  assert.equal(src.split("known.includes").length - 1, 0, "picker still rescans known per kind");
+  assert.ok(src.includes("const knownSet = new Set(known);"), "picker does not gather known once");
+  assert.ok(src.includes("knownSet.has(kind)"), "picker filter does not read the set");
+});

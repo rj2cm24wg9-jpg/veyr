@@ -24,6 +24,7 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
   if (!home.building) return <button className="vm-home-entry vm-home-toggle" aria-label="Open homestead building" onClick={() => api.build("toggle")}><Hammer size={17} /> Homestead <kbd>{pad ? "L3" : key("build")}</kbd></button>;
   const { removing, valid, busy, status, kind: selected, count, limit, known, cost } = home;
   const kinds = pieceKinds();
+  const knownSet = new Set(known);
   const undiscovered = undiscoveredLabel(kinds.length, known.length);
   const piece = BUILD[selected].name;
   const settlement = home.settlement;
@@ -37,7 +38,7 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
           <button aria-label="Exit build mode" onClick={() => api.build("toggle")}><X size={18} /></button>
         </header>
         <div className="vm-build-picker" role="group" aria-label="Building pieces">
-          {kinds.filter((kind) => known.includes(kind) || kind === selected).map((kind) => {
+          {kinds.filter((kind) => knownSet.has(kind) || kind === selected).map((kind) => {
             const Glyph = BUILD_GLYPHS[kind] ?? Hammer;
             const def = BUILD[kind];
             return <button key={kind} aria-label={pieceLabel(def.name, def.cost, (id) => PLAY_ITEMS[id]?.name)} aria-pressed={kind === selected && !removing}

@@ -4602,3 +4602,72 @@ describe("weapon stamina census", () => {
     }
   });
 });
+
+// ---------------------------------------------------------------------------
+// 81. Material tier and value census
+// ---------------------------------------------------------------------------
+
+describe("material tier and value census", () => {
+  it("mats thin out with tier; grave iron alone breaks 120 crowns", () => {
+    // §21/§34 pin mat stacks and rarity bands. The census: 40 mats,
+    // twelve of them tier-0 gatherables and only two at tier 7, and
+    // value ceilings that climb with tier except the smelted bars —
+    // silver/gold bars (120) outprice every raw mat of their tier,
+    // and grave iron at 400 is the dearest material in the game.
+    const mats = Object.values(PLAY_ITEMS).filter((d) => d.kind === "mat");
+    assert.equal(mats.length, 40);
+    const byTier = new Map<number, typeof mats>();
+    for (const m of mats) byTier.set(m.tier, [...(byTier.get(m.tier) ?? []), m]);
+    assert.deepEqual(
+      Object.fromEntries([...byTier.entries()].sort((a, b) => a[0] - b[0]).map(([t, ms]) => [t, ms.length])),
+      { 0: 12, 1: 1, 2: 3, 3: 5, 4: 5, 5: 8, 6: 4, 7: 2 },
+    );
+    const ceiling = (t: number) => Math.max(...byTier.get(t)!.map((m) => m.value));
+    assert.deepEqual([0, 1, 2, 3, 4, 5, 6, 7].map(ceiling), [9, 2, 6, 30, 120, 120, 90, 400]);
+    assert.deepEqual(
+      mats.filter((m) => m.value > 120).map((m) => m.id),
+      ["mat_grave_iron"],
+    );
+    assert.deepEqual(
+      mats.filter((m) => m.value === 120).map((m) => m.id).sort(),
+      ["mat_gold_bar", "mat_silver_bar"],
+    );
+    // The one-crown floor is exactly five raw gatherables.
+    assert.deepEqual(
+      mats.filter((m) => m.value === 1).map((m) => m.id).sort(),
+      ["mat_bone", "mat_fibre", "mat_flint", "mat_stone", "mat_wood"],
+    );
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 82. Description opening-word census
+// ---------------------------------------------------------------------------
+
+describe("description opening-word census", () => {
+  it("A-led and slot-led openings dominate; 46 openings are one-offs", () => {
+    // §67/§69 pin slot-led and A/An/The openings. The full census:
+    // 74 distinct opening words across 184 descriptions, material
+    // names (Iron/Silver/Bronze) the next commonest after articles
+    // and slot words, and nearly two-thirds of openings used once —
+    // copy has not collapsed into a handful of templates.
+    const census = new Map<string, number>();
+    for (const def of Object.values(PLAY_ITEMS)) {
+      const word = DESCRIPTIONS[def.id].trim().split(/\s+/)[0].replace(/[^A-Za-z']/g, "");
+      census.set(word, (census.get(word) ?? 0) + 1);
+    }
+    assert.equal(census.size, 74);
+    assert.equal([...census.values()].filter((n) => n === 1).length, 46);
+    assert.deepEqual(
+      Object.fromEntries([...census.entries()].filter(([, n]) => n > 4).sort((a, b) => b[1] - a[1])),
+      {
+        A: 38, Restores: 9, Iron: 7, Silver: 6, Bronze: 6,
+        Head: 5, Chest: 5, Hands: 5, Legs: 5, Feet: 5,
+      },
+    );
+    for (const [word, n] of census) {
+      if (word === "A") continue;
+      assert.ok(n <= 9, `opening word "${word}" repeats ${n} times`);
+    }
+  });
+});

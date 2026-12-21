@@ -184,3 +184,11 @@ test("material resolves king marrow once", () => {
   assert.ok(icons.includes("{kingMarrow && <circle"), "lump does not read kingMarrow");
   assert.ok(!icons.includes('{id === "mat_king_marrow" &&'), "king marrow still branched inline in JSX");
 });
+
+// Consumable pie branched two raw ids inline beside resolved
+// stew/jerky/skewer/haunch; resolve pie once.
+test("consumable resolves pie once", () => {
+  assert.ok(icons.includes('const pie = id === "cons_marrow_pie" || id === "cons_home_miner_pie";'), "pie const missing");
+  assert.ok(icons.includes("if (pie)"), "pie branch does not read pie");
+  assert.ok(!icons.includes('if (id === "cons_marrow_pie"'), "pie still branched inline");
+});

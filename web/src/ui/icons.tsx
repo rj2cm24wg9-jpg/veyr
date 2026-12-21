@@ -682,6 +682,7 @@ function generic(id: string) {
     const liquid = liquids[id] ?? (id.includes("draught") ? "#c8384a" : id.includes("tonic") ? "#6a9a4a" : "#c89a5a");
     const stew = id === "cons_stew";
     const roastFill = stew ? "#a06030" : "#8a3e22";
+    const pie = id === "cons_marrow_pie" || id === "cons_home_miner_pie";
     const jerky = id === "cons_jerky";
     const skewer = id === "cons_meat_skewer";
     const haunch = id === "cons_home_spit_haunch";
@@ -709,7 +710,7 @@ function generic(id: string) {
           <circle cx="33" cy="24" r="1.4" fill="#a87038" stroke="none" />
         </g>
       );
-    if (id === "cons_marrow_pie" || id === "cons_home_miner_pie")
+    if (pie)
       return (
         <g {...S}>
           <path d="M9 26 C9 15 39 15 39 26 Z" fill="#c8964e" />

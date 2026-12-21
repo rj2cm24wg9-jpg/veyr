@@ -1256,13 +1256,15 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                 const it = wornBySlot.get(slot);
                 const uid = it?.uid;
                 const isMain = slot === "main";
-                const on = !!it && sel === uid;
-                const name = it ? it.name : isMain ? "Fists" : "Empty";
+                const filled = !!it;
+                const on = filled && sel === uid;
+                const name = it?.name ?? (isMain ? "Fists" : "Empty");
+                const iconId = it?.id ?? (isMain ? "wpn_fists" : null);
                 const slotLabel = `${label}: ${name}`;
                 return (
-                  <button key={slot} className={`vm-gslot ${on ? "on" : ""}`} disabled={!it} aria-pressed={on} aria-label={slotLabel} onClick={() => it && (setSel(uid!), setTab("bag"))} title={it ? slotLabel : label}>
+                  <button key={slot} className={`vm-gslot ${on ? "on" : ""}`} disabled={!filled} aria-pressed={on} aria-label={slotLabel} onClick={() => filled && (setSel(uid!), setTab("bag"))} title={filled ? slotLabel : label}>
                     <span className="vm-gslot-label">{label}</span>
-                    {it ? <ItemIcon id={it.id} size={36} /> : isMain ? <ItemIcon id="wpn_fists" size={36} /> : <div className="vm-empty" />}
+                    {iconId ? <ItemIcon id={iconId} size={36} /> : <div className="vm-empty" />}
                     <span>{name}</span>
                   </button>
                 );

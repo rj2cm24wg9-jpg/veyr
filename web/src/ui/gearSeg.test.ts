@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 // selected slot was shown only by the "on" class.
 test("gear slots announce their item and selection, empty slots are disabled", () => {
   const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
-  assert.ok(app.includes("disabled={!it}"), "empty gear slot is still a live dead button");
+  assert.ok(app.includes("disabled={!filled}"), "empty gear slot is still a live dead button");
   assert.ok(app.includes("aria-pressed={on}"), "selected gear slot does not announce selection");
   assert.ok(app.includes("aria-label={slotLabel}"), "gear slot does not announce slot and item together");
 });
@@ -41,7 +41,7 @@ test("gear slot name is a span, not a label inside the button", () => {
 
 test("gear slot resolves its shown name once, not per label and span", () => {
   const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
-  assert.equal(app.split('it ? it.name : isMain ? "Fists" : "Empty"').length - 1, 1, "slot name resolved more than once per slot");
+  assert.equal(app.split('it?.name ?? (isMain ? "Fists" : "Empty")').length - 1, 1, "slot name resolved more than once per slot");
   assert.ok(app.includes("const slotLabel = `${label}: ${name}`;"), "gear slot label does not read the shared name");
   assert.ok(app.includes("<span>{name}</span>"), "gear slot span does not read the shared name");
 });
@@ -63,7 +63,7 @@ test("gear slots gather worn pieces in one pass", () => {
 test("gear slot selection and main-hand flag resolve once", () => {
   const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.ok(app.includes("const uid = it?.uid;"), "gear uid not resolved once");
-  assert.ok(app.includes("const on = !!it && sel === uid;"), "gear selection not resolved once");
+  assert.ok(app.includes("const on = filled && sel === uid;"), "gear selection not resolved once");
   assert.ok(app.includes('const isMain = slot === "main";'), "main-hand flag not resolved once");
   assert.equal(app.split("it.uid").length - 1, 0, "gear slot still walks it.uid");
 });
@@ -84,5 +84,17 @@ test("gear slot label template is built once", () => {
   assert.ok(app.includes("const slotLabel = `${label}: ${name}`;"), "gear slot label not resolved once");
   assert.equal(app.split("`${label}: ${name}`").length - 1, 1, "gear slot label still built more than once");
   assert.ok(app.includes("aria-label={slotLabel}"), "gear slot aria-label does not read the shared label");
-  assert.ok(app.includes("title={it ? slotLabel : label}"), "gear slot title does not read the shared label");
+  assert.ok(app.includes("title={filled ? slotLabel : label}"), "gear slot title does not read the shared label");
+});
+
+// Each gear slot re-derived it truthiness six times (selection, name,
+// disabled, click, title, icon) and walked it.name/it.id separately.
+test("gear slot resolves filled gate and icon id once", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(app.includes("const filled = !!it;"), "gear slot filled gate not resolved once");
+  assert.ok(app.includes('const iconId = it?.id ?? (isMain ? "wpn_fists" : null);'), "gear slot icon id not resolved once");
+  assert.ok(app.includes("disabled={!filled}"), "gear slot disabled does not read the shared gate");
+  assert.ok(app.includes("{iconId ? <ItemIcon id={iconId} size={36} /> : <div className=\"vm-empty\" />}"), "gear slot icon does not read the shared id");
+  assert.ok(!app.includes("it.name"), "gear slot still walks it.name");
+  assert.ok(!app.includes("it.id"), "gear slot still walks it.id");
 });

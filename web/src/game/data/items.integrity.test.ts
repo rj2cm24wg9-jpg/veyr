@@ -4401,3 +4401,73 @@ describe("dearest piece per tier", () => {
     assert.equal(tier0.id, "cons_last_rites");
   });
 });
+
+// ---------------------------------------------------------------------------
+// 75. Id-prefix census
+// ---------------------------------------------------------------------------
+
+describe("id-prefix census", () => {
+  it("nine prefixes with exact counts; trk is the only split prefix", () => {
+    // §13 pins prefix/kind agreement; this pins the census itself, so a
+    // new prefix (or a quiet bulk addition under an old one) is a
+    // deliberate, reviewed change. trk_ is the sole prefix spanning two
+    // kinds: three armour jewellery pieces plus the hound bell trinket.
+    const census = new Map<string, number>();
+    for (const id of Object.keys(PLAY_ITEMS)) {
+      const prefix = id.split("_")[0];
+      census.set(prefix, (census.get(prefix) ?? 0) + 1);
+    }
+    assert.deepEqual(Object.fromEntries([...census.entries()].sort()), {
+      arm: 60, coin: 1, cons: 21, gem: 3, herb: 3, key: 3, mat: 34, trk: 4, wpn: 55,
+    });
+    const kindsByPrefix = new Map<string, Set<string>>();
+    for (const def of Object.values(PLAY_ITEMS)) {
+      const prefix = def.id.split("_")[0];
+      if (!kindsByPrefix.has(prefix)) kindsByPrefix.set(prefix, new Set());
+      kindsByPrefix.get(prefix)!.add(def.kind);
+    }
+    const split = [...kindsByPrefix.entries()].filter(([, k]) => k.size > 1).map(([p]) => p);
+    assert.deepEqual(split, ["trk"]);
+    const trkArmour = Object.values(PLAY_ITEMS)
+      .filter((d) => d.id.startsWith("trk_") && d.kind === "armour")
+      .map((d) => d.id)
+      .sort();
+    assert.deepEqual(trkArmour, [
+      "trk_home_amethyst_ring", "trk_home_ruby_amulet", "trk_home_sapphire_amulet",
+    ]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 76. Modifier cost totals
+// ---------------------------------------------------------------------------
+
+describe("modifier cost totals", () => {
+  it("weapon modifiers cost more than armour ones; keen dearest, fleet cheapest", () => {
+    // Exact basket values, so repricing a cost material (ember shard,
+    // steel, iron) surfaces here as a modifier-economy change too.
+    // Every modifier takes exactly two distinct materials.
+    const totals = new Map<string, number>();
+    for (const mod of Object.values(MODIFIERS)) {
+      assert.equal(mod.cost.length, 2, `"${mod.id}" cost inputs`);
+      assert.equal(new Set(mod.cost.map(([id]) => id)).size, 2, `"${mod.id}" repeats a cost material`);
+      totals.set(mod.id, mod.cost.reduce((sum, [id, n]) => sum + PLAY_ITEMS[id].value * n, 0));
+    }
+    assert.deepEqual(Object.fromEntries([...totals.entries()].sort()), {
+      balanced: 34, fleet: 21, heavy: 37, keen: 56, sturdy: 22,
+    });
+    const weaponCosts = Object.values(MODIFIERS).filter((m) => m.on === "weapon").map((m) => totals.get(m.id)!);
+    const armourCosts = Object.values(MODIFIERS).filter((m) => m.on === "armour").map((m) => totals.get(m.id)!);
+    assert.ok(Math.min(...weaponCosts) > Math.max(...armourCosts), "a weapon modifier undercuts an armour one");
+    // Keen is the only modifier paid for entirely in tier-5 materials;
+    // fleet the only one touching an herb.
+    const allTier5 = Object.values(MODIFIERS)
+      .filter((m) => m.cost.every(([id]) => PLAY_ITEMS[id].tier === 5))
+      .map((m) => m.id);
+    assert.deepEqual(allTier5, ["keen"]);
+    const herbUsers = Object.values(MODIFIERS)
+      .filter((m) => m.cost.some(([id]) => id.startsWith("herb_")))
+      .map((m) => m.id);
+    assert.deepEqual(herbUsers, ["fleet"]);
+  });
+});

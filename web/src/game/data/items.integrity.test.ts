@@ -5054,3 +5054,91 @@ describe("recipe input-value census", () => {
     assert.ok(PLAY_ITEMS[crownbreaker.out].soulbound);
   });
 });
+
+// ---------------------------------------------------------------------------
+// 91. Recipe level vs output-tier gap census
+// ---------------------------------------------------------------------------
+
+describe("recipe level vs output-tier gap census", () => {
+  it("unlock level tracks output tier; homestead runs ahead of it", () => {
+    // §77 censuses gates alone. Against output tier: the modal gap
+    // is +1 (38 recipes unlock one level past their tier), 23 unlock
+    // below tier — 17 of them homestead, the base letting you forge
+    // ahead of your level — and the widest gap is last rites, a
+    // tier-0 consumable gated to level 14. Tier 5+ outputs are
+    // never ungated (§50), tier 7 never before 14.
+    const all = [...RECIPES, ...BASE_RECIPES];
+    const gap = (r: (typeof all)[number]) => (r.level ?? 1) - PLAY_ITEMS[r.out].tier;
+    const dist: Record<number, number> = {};
+    for (const r of all) dist[gap(r)] = (dist[gap(r)] ?? 0) + 1;
+    assert.deepEqual(dist, {
+      "-3": 3, "-2": 13, "-1": 7, 0: 4, 1: 38, 2: 17, 3: 15, 4: 7,
+      5: 13, 6: 3, 7: 10, 8: 4, 10: 1, 14: 1,
+    });
+    assert.deepEqual(
+      all.filter((r) => gap(r) === -3).map((r) => r.id).sort(),
+      ["recipe_home_blade", "recipe_home_rivet_iron", "recipe_ironwood_spear"],
+    );
+    assert.deepEqual(all.filter((r) => gap(r) === 14).map((r) => r.id), ["recipe_last_rites"]);
+    const neg = all.filter((r) => gap(r) < 0);
+    assert.equal(neg.length, 23);
+    assert.equal(neg.filter((r) => BASE_RECIPES.includes(r)).length, 17);
+    const bands: Record<number, [number, number, number]> = {};
+    for (const r of all) {
+      const t = PLAY_ITEMS[r.out].tier;
+      const lv = r.level ?? 1;
+      const b = (bands[t] ??= [0, Infinity, -Infinity]);
+      b[0] += 1;
+      b[1] = Math.min(b[1], lv);
+      b[2] = Math.max(b[2], lv);
+    }
+    assert.deepEqual(bands, {
+      0: [24, 1, 14], 1: [7, 1, 2], 2: [8, 1, 3], 3: [18, 1, 6],
+      4: [18, 1, 7], 5: [35, 6, 9], 6: [15, 7, 12], 7: [11, 14, 15],
+    });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 92. Passive word-count by rarity
+// ---------------------------------------------------------------------------
+
+describe("passive word-count by rarity", () => {
+  it("rarer passives explain themselves at greater length", () => {
+    // §58 pins passive text form. By rarity the average length
+    // climbs every step — common 6.0 words to unique 8.6 — and the
+    // extremes are named: smacko's 12-word passive longest, the
+    // ash staff and fangbreaker tersest at 3. No legendary carries
+    // one (§58), so the ladder ends at unique.
+    const pass = Object.values(PLAY_ITEMS).filter((d) => d.passive);
+    assert.equal(pass.length, 32);
+    const wc = (d: (typeof pass)[number]) => d.passive!.trim().split(/\s+/).length;
+    const census: Record<string, [number, number, number]> = {};
+    for (const d of pass) {
+      const c = (census[d.rarity] ??= [0, Infinity, -Infinity]);
+      c[0] += 1;
+      c[1] = Math.min(c[1], wc(d));
+      c[2] = Math.max(c[2], wc(d));
+    }
+    assert.deepEqual(census, {
+      common: [8, 3, 9],
+      uncommon: [7, 5, 8],
+      rare: [7, 3, 11],
+      epic: [3, 6, 11],
+      unique: [7, 6, 12],
+    });
+    const avg = (rarity: string) => {
+      const v = pass.filter((d) => d.rarity === rarity);
+      return v.reduce((a, d) => a + wc(d), 0) / v.length;
+    };
+    const ladder = ["common", "uncommon", "rare", "epic", "unique"].map(avg);
+    for (let i = 1; i < ladder.length; i++) {
+      assert.ok(ladder[i] > ladder[i - 1], `passive length ladder breaks at step ${i}`);
+    }
+    assert.deepEqual(pass.filter((d) => wc(d) === 12).map((d) => d.id), ["wpn_smacko"]);
+    assert.deepEqual(
+      pass.filter((d) => wc(d) === 3).map((d) => d.id).sort(),
+      ["wpn_ash_staff", "wpn_fangbreaker"],
+    );
+  });
+});

@@ -2185,3 +2185,75 @@ describe("consumable stacks", () => {
     }
   });
 });
+
+// ---------------------------------------------------------------------------
+// 36. Slot-by-kind enum coverage, names and descriptions
+// ---------------------------------------------------------------------------
+
+describe("slot by kind", () => {
+  it("every kind equips only where it belongs, and every slot is used", () => {
+    // The equip UI trusts slot to decide where a piece goes; a weapon in
+    // a body slot or a mat that equips would corrupt loadouts and saves.
+    const allowed: Record<string, string[]> = {
+      coin: ["none"],
+      mat: ["none"],
+      weapon: ["main"],
+      armour: ["off", "head", "chest", "hands", "legs", "feet", "trinket"],
+      trinket: ["trinket"],
+      consumable: ["none"],
+      key: ["none"],
+    };
+    const usedSlots = new Set<string>();
+    for (const def of Object.values(PLAY_ITEMS)) {
+      assert.ok(allowed[def.kind], `item "${def.id}" has unknown kind "${def.kind}"`);
+      assert.ok(
+        allowed[def.kind].includes(def.slot),
+        `"${def.id}" (${def.kind}) equips in "${def.slot}"`,
+      );
+      usedSlots.add(def.slot);
+    }
+    assert.deepEqual(
+      [...usedSlots].sort(),
+      ["chest", "feet", "hands", "head", "legs", "main", "none", "off", "trinket"],
+      "an equip slot is unused or a new one appeared",
+    );
+  });
+});
+
+describe("names and descriptions", () => {
+  it("display names are unique, even ignoring case", () => {
+    // Two items sharing a name make shop, bag and quest text ambiguous
+    // about which one is meant.
+    const names = Object.values(PLAY_ITEMS).map((d) => d.name.toLowerCase());
+    assert.equal(new Set(names).size, names.length, "duplicate display name");
+    for (const def of Object.values(PLAY_ITEMS)) {
+      assert.equal(def.name, def.name.trim(), `"${def.id}" name has stray whitespace`);
+      assert.ok(def.name.length >= 3, `"${def.id}" name "${def.name}" is too short to read`);
+    }
+  });
+
+  it("descriptions are finished sentences; duplicates are only armour templates", () => {
+    const byText = new Map<string, string[]>();
+    for (const def of Object.values(PLAY_ITEMS)) {
+      const desc = DESCRIPTIONS[def.id] ?? "";
+      assert.ok(desc.length >= 10, `"${def.id}" description "${desc}" is a stub`);
+      assert.ok(desc.length <= 120, `"${def.id}" description runs ${desc.length} chars`);
+      assert.ok(desc.endsWith("."), `"${def.id}" description does not end with a full stop`);
+      assert.equal(desc, desc.trim(), `"${def.id}" description has stray whitespace`);
+      byText.set(desc, [...(byText.get(desc) ?? []), def.id]);
+    }
+    for (const [text, ids] of byText) {
+      if (ids.length === 1) continue;
+      // The only repeated text allowed is the templated armour line
+      // ("Hands armour, +3 defence.") shared by pieces in the same slot
+      // with the same defence, where the template is literally true of
+      // each of them.
+      const m = text.match(/^(Head|Chest|Hands|Legs|Feet) armour, \+(\d+) defence\.$/);
+      assert.ok(m, `description "${text}" is repeated by ${ids.join(", ")}`);
+      for (const id of ids) {
+        assert.equal(PLAY_ITEMS[id].slot, m[1].toLowerCase(), `"${id}" description names the wrong slot`);
+        assert.equal(PLAY_ITEMS[id].defence, Number(m[2]), `"${id}" description states the wrong defence`);
+      }
+    }
+  });
+});

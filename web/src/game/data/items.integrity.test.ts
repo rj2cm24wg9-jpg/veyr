@@ -2723,3 +2723,116 @@ describe("material id tokens vs tier", () => {
     }
   });
 });
+
+// ---------------------------------------------------------------------------
+// 43. Cross-world crafting dependencies
+// ---------------------------------------------------------------------------
+
+describe("cross-world crafting dependencies", () => {
+  const all = [...RECIPES, ...BASE_RECIPES];
+  const makers = new Map<string, typeof all>();
+  for (const r of all) makers.set(r.out, [...(makers.get(r.out) ?? []), r]);
+  const isHome = (station: string) => station.startsWith("base_");
+
+  it("only three recipes depend solely on the other world's crafting", () => {
+    // Town and homestead crafting are meant to stand alone: a craftable
+    // input should have a maker in the same world. Exactly three
+    // recipes break that, all through refined mats — town steel and
+    // ember shards need homestead charcoal (mat_coal is only made at
+    // base_furnace), and the homestead ruby blade needs a town-made
+    // ember shard. Pinning the list stops a new silent dependency
+    // making one world unplayable without the other.
+    const cross: string[] = [];
+    for (const r of all) {
+      for (const inp of r.inputs) {
+        const ms = makers.get(inp.id);
+        if (!ms) continue;
+        if (!ms.some((m) => isHome(m.station) === isHome(r.station))) {
+          cross.push(`${r.id} needs ${inp.id}`);
+        }
+      }
+    }
+    assert.deepEqual(cross.sort(), [
+      "recipe_ember_shard needs mat_coal",
+      "recipe_home_ruby_blade needs mat_ember_shard",
+      "recipe_steel needs mat_coal",
+    ]);
+  });
+
+  it("coal and ember shards each have exactly one maker, in opposite worlds", () => {
+    // The two mats behind the cross-world exceptions: if either gained
+    // a second maker the exception list above would shrink, and if a
+    // maker moved station it would grow — either change should be a
+    // deliberate data edit, not a side effect.
+    assert.deepEqual(
+      (makers.get("mat_coal") ?? []).map((r) => r.station),
+      ["base_furnace"],
+    );
+    assert.deepEqual(
+      (makers.get("mat_ember_shard") ?? []).map((r) => r.station),
+      ["enchanter"],
+    );
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 44. Material words in display names agree with tier
+// ---------------------------------------------------------------------------
+
+describe("material words in names vs tier", () => {
+  const items = Object.values(PLAY_ITEMS);
+  const named = (word: string) =>
+    items.filter((d) => d.name.split(/\s+/).includes(word));
+
+  it("single-material name words pin their tier exactly", () => {
+    // §42 pinned material tokens in ids; the display name makes the
+    // same promise to the player. Bronze/copper read tier 3, steel 5,
+    // houndhide 5, black/gilded/knight 6 — a piece renamed or
+    // re-tiered out of line would mislead every shop and loot list.
+    const pinned: Record<string, number> = {
+      Bronze: 3,
+      Copper: 3,
+      Steel: 5,
+      Houndhide: 5,
+      Black: 6,
+      Gilded: 6,
+      Knight: 6,
+    };
+    for (const [word, tier] of Object.entries(pinned)) {
+      const hits = named(word);
+      assert.ok(hits.length >= 3, `name word "${word}" has under three items`);
+      for (const d of hits) {
+        assert.equal(d.tier, tier, `"${d.name}" (${d.id}) is tier ${d.tier}, expected ${tier}`);
+      }
+    }
+  });
+
+  it("iron in a name is tiered by its qualifier", () => {
+    // Plain "Iron" is tier 4, "Black Iron" tier 6 and "Grave Iron"
+    // tier 7; the qualifier is the whole tier signal, so no iron-named
+    // piece may sit outside its qualifier's tier.
+    for (const d of items) {
+      if (/\bGrave Iron\b/.test(d.name)) {
+        assert.equal(d.tier, 7, `"${d.name}" (${d.id}) is tier ${d.tier}`);
+      } else if (/\bBlack Iron\b/.test(d.name)) {
+        assert.equal(d.tier, 6, `"${d.name}" (${d.id}) is tier ${d.tier}`);
+      } else if (/\bIron\b/.test(d.name)) {
+        assert.equal(d.tier, 4, `"${d.name}" (${d.id}) is tier ${d.tier}`);
+      }
+    }
+  });
+
+  it("grave iron in a description means tier 7", () => {
+    // Descriptions that claim grave iron construction belong only to
+    // the tier-7 grave iron pieces (plus the two soulbound uniques
+    // forged from it); a lower-tier piece borrowing the phrase would
+    // oversell itself in its own tooltip.
+    const hits = items.filter((d) =>
+      (DESCRIPTIONS[d.id] ?? "").toLowerCase().includes("grave iron"),
+    );
+    assert.ok(hits.length >= 5, "grave iron descriptions vanished");
+    for (const d of hits) {
+      assert.equal(d.tier, 7, `"${d.id}" claims grave iron at tier ${d.tier}`);
+    }
+  });
+});

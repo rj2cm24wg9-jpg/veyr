@@ -131,3 +131,11 @@ test("map pin label format is owned once", () => {
   assert.ok(src.includes("aria-label={pinLabel(k, label)}"), "pin does not read pinLabel");
   assert.equal(src.split("${labels[k]}: ${label}").length - 1, 1, "pin label format still duplicated");
 });
+
+test("chart canvas resolves map label once", () => {
+  // Canvas built its aria-label inline in JSX beside resolved
+  // name/notes; resolve the label once.
+  assert.ok(src.includes('const mapLabel = `Map of ${name}. You are marked with an arrow. ${notes.join(". ")}`;'), "map label not resolved once");
+  assert.ok(src.includes("aria-label={mapLabel}"), "canvas does not read mapLabel");
+  assert.equal(src.split("aria-label={`Map of").length - 1, 0, "map label still built in JSX");
+});

@@ -103,6 +103,7 @@ export function PaintedMap({ chart }: { chart: Chart }) {
   const kinds = order.filter((k) => k === "me" || present.has(k));
   const inspectHead = inspected ? labels[inspected.k] : "Survey notes";
   const inspectText = inspected ? inspected.label : "Hover, tap, or focus a pin to inspect it.";
+  const mapLabel = `Map of ${name}. You are marked with an arrow. ${notes.join(". ")}`;
   return (
     <section className="vm-chart" aria-label="Survey chart">
       <div className="vm-chart-caption">
@@ -110,7 +111,7 @@ export function PaintedMap({ chart }: { chart: Chart }) {
         <span className="vm-chart-progress">{explored}% explored</span>
       </div>
       <div className="vm-chart-field" ref={field}>
-        <canvas ref={canvas} className="vm-chart-cv" role="img" aria-label={`Map of ${name}. You are marked with an arrow. ${notes.join(". ")}`} />
+        <canvas ref={canvas} className="vm-chart-cv" role="img" aria-label={mapLabel} />
         <svg className="vm-chart-leaders" aria-hidden="true">
           {leaders.map(({ id, ax, ay, x, y }) => <line key={id} x1={ax} y1={ay} x2={x} y2={y} />)}
         </svg>

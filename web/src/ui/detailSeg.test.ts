@@ -598,3 +598,13 @@ test("bag stats resolve carry and crowns once", () => {
   assert.ok(src.includes("<span>{crownsStat}</span>"), "crowns line does not read crownsStat");
   assert.equal(src.split("Carry weight {loadFrac}").length - 1, 0, "carry stat still built in JSX");
 });
+
+// Bag stats built each set-bonus line inline in JSX beside resolved sets;
+// resolve the notes once.
+test("bag stats resolve set bonus notes once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("const setNotes = sets.map(([k, { name, text }]) => ({ k, note: `${name}: ${text}` }));"), "set notes not resolved once");
+  assert.ok(src.includes("{setNotes.map(({ k, note }) => ("), "set rows do not read setNotes");
+  assert.ok(src.includes('<span key={k} className="vm-setbonus">{note}</span>'), "set row does not read note");
+  assert.equal(src.split("{name}: {text}").length - 1, 0, "set note still built in JSX");
+});

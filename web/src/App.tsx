@@ -1113,6 +1113,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
   const assignedNote = assigned ? ` (now in slot ${hotbarKey(assignedSlot)})` : "";
   const main = wornBySlot.get("main");
   const sets = Object.entries(SET_BONUS).filter(([k, { pieces }]) => (setCounts.get(k) ?? 0) >= pieces);
+  const setNotes = sets.map(([k, { name, text }]) => ({ k, note: `${name}: ${text}` }));
   const selSet = selected?.set;
   const setBonus = selSet ? SET_BONUS[selSet] : undefined;
   const setBonusNote = setBonus ? `Set: ${setBonus.name}, ${setBonus.pieces} pieces. ${setBonus.text}` : "";
@@ -1163,8 +1164,8 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
       <span>{damageStat}</span>
       {hasLoad && <span>{carryStat}</span>}
       <span>{crownsStat}</span>
-      {sets.map(([k, { name, text }]) => (
-        <span key={k} className="vm-setbonus">{name}: {text}</span>
+      {setNotes.map(({ k, note }) => (
+        <span key={k} className="vm-setbonus">{note}</span>
       ))}
     </div>
   );

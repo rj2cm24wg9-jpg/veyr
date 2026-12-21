@@ -11,7 +11,7 @@ import { ff } from "../../../ui/flags.ts";
 import { ZONES } from "../../data/zones.ts";
 import type { Boss, BossEnv } from "../bossapi.ts";
 import { SILENT, type HurtOpts, type PlayerState } from "../env.ts";
-import { Mob, type MobSnap } from "../mobs.ts";
+import { Mob, MOB_KINDS, type MobSnap } from "../mobs.ts";
 import { weaponModel } from "../weapons.ts";
 
 /**
@@ -376,7 +376,13 @@ export class Bram implements Boss {
     this.comboN = sn.ph >= 3 ? 4 : sn.ph === 2 ? 3 : 2;
     this.side = sn.sd || 1;
     if (this.puppet) {
-      const incoming = this.fighting ? sn.adds ?? [] : [];
+      // Older runners omit adds. Only mirror the two reserved goblin slots,
+      // never arbitrary mob keys from a stale or malformed zone packet.
+      const incoming = this.fighting && sn.eg && Array.isArray(sn.adds)
+        ? sn.adds.slice(0, 2).filter((a) => Array.isArray(a) &&
+            (a[0] === `${this.def.id}-add-0` || a[0] === `${this.def.id}-add-1`) &&
+            a.length >= 9 && a.slice(1, 9).every(Number.isFinite) && MOB_KINDS[a[8]] === "goblin")
+        : [];
       for (let i = this.adds.length - 1; i >= 0; i--) {
         if (incoming.some(([key]) => key === this.adds[i].key)) continue;
         this.adds[i].dispose();

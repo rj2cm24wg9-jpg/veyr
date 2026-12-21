@@ -330,6 +330,29 @@ test("phase-two reinforcements spawn once, mirror on puppets, and retire on hand
   }
 });
 
+test("Bram mirrors only his own wave and accepts pre-wave runner snapshots", () => {
+  const w = makeWorld({ x: 40, z: 114 });
+  w.bram.startIntro();
+  for (let i = 0; i < 200 && w.bram.st !== "tell"; i++) step(w, 1, 0.025);
+  w.bram.netHit(290, w.foe.x, w.foe.z, false, false);
+  for (let i = 0; i < 300 && !w.bram.adds.length; i++) step(w, 1, 0.025);
+  const { adds, ...legacy } = w.bram.snap();
+  assert.ok(adds?.length);
+  const peer = makeWorld(w.foe);
+  peer.bram.setPuppet(true);
+  const add = adds[0];
+  peer.bram.applySnap({ ...legacy, adds: [["unrelated", ...add.slice(1)], add] });
+  assert.deepEqual(peer.bram.adds.map(m => m.key), [add[0]]);
+  const mirror = peer.bram.adds[0];
+  peer.bram.applySnap(legacy);
+  assert.equal(peer.bram.adds.length, 0);
+  assert.equal(mirror.rig.group.parent, null);
+  peer.bram.setPuppet(false);
+  step(peer, 5);
+  assert.equal(peer.bram.phaseN, 2);
+  assert.equal(peer.bram.adds.length, 0);
+});
+
 test("death happens once: a second killing blow does not restart the dying", () => {
   seedRng(11);
   try {

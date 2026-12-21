@@ -136,3 +136,11 @@ test("material icons resolve brick, glass and plank once", () => {
     assert.equal(src.split(asked).length - 1, 1, `${asked} asked more than once`);
   }
 });
+
+// Timber icon walked wood[id] four times (gate, log, end grain,
+// ring) for one lookup.
+test("timber icon resolves wood lookup once", () => {
+  const src = readFileSync(new URL("./icons.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("const timber = wood[id];"), "timber not resolved once");
+  assert.equal(src.split("wood[id]").length - 1, 1, "wood[id] walked more than once");
+});

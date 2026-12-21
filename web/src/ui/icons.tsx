@@ -761,12 +761,13 @@ function generic(id: string) {
   }
   // timber past plain wood: the same log, in the wood's own colour
   const wood: Record<string, [string, string]> = { mat_oak: ["#8a6a42", "#d8bc8c"], mat_ironwood: ["#4a4038", "#8a7a68"], mat_bram_heartwood: ["#6e3a2a", "#c86a4a"] };
-  if (wood[id])
+  const timber = wood[id];
+  if (timber)
     return (
       <g {...S}>
-        <rect x="8" y="17" width="30" height="14" rx="3" fill={wood[id][0]} />
-        <ellipse cx="38" cy="24" rx="5" ry="7" fill={wood[id][1]} />
-        <ellipse cx="38" cy="24" rx="2" ry="3" fill="none" stroke={wood[id][0]} />
+        <rect x="8" y="17" width="30" height="14" rx="3" fill={timber[0]} />
+        <ellipse cx="38" cy="24" rx="5" ry="7" fill={timber[1]} />
+        <ellipse cx="38" cy="24" rx="2" ry="3" fill="none" stroke={timber[0]} />
         <path d="M14 21 h12 M12 27 h16" stroke="#2c2118" />
       </g>
     );

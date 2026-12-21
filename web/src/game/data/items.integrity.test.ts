@@ -7215,3 +7215,43 @@ describe("weapon family-by-rarity matrix", () => {
     assert.equal(rows.dagger.rare, undefined);
   });
 });
+
+// ---------------------------------------------------------------------------
+// 142. Soulbound kind-by-rarity matrix
+// ---------------------------------------------------------------------------
+
+describe("soulbound kind-by-rarity matrix", () => {
+  it("twenty soulbound items: eleven weapons, five bk pieces, three keys, one bell", () => {
+    // §18 pins the soulbound rules (value 0, legendary/unique
+    // gear bound, unique mats tradeable) but not the roster.
+    // Exactly 20 of 184 items are soulbound, and none is a
+    // material, consumable or coin: weapons dominate (the nine
+    // uniques plus a rare axe and pick), armour contributes only the
+    // five legendary bk pieces, and the sole rare trinket is
+    // the hound bell.
+    const bound = Object.values(PLAY_ITEMS).filter((d) => d.soulbound);
+    const matrix: Record<string, Record<string, number>> = {};
+    for (const d of bound) {
+      const row = (matrix[d.kind] ??= {});
+      row[d.rarity] = (row[d.rarity] ?? 0) + 1;
+    }
+    assert.deepEqual(matrix, {
+      weapon: { rare: 2, unique: 9 },
+      armour: { legendary: 5 },
+      trinket: { rare: 1 },
+      key: { unique: 3 },
+    });
+    assert.equal(bound.length, 20);
+    const rows = matrix as Record<string, Record<string, number>>;
+    assert.equal(rows.mat, undefined);
+    assert.equal(rows.consumable, undefined);
+    assert.equal(rows.coin, undefined);
+    assert.deepEqual(
+      bound
+        .filter((d) => d.rarity === "rare")
+        .map((d) => d.id)
+        .sort(),
+      ["trk_hound_bell", "wpn_fangbreaker", "wpn_heartwood_axe"],
+    );
+  });
+});

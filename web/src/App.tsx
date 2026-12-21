@@ -1145,8 +1145,9 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                 {shown.map((i) => {
                   const { uid, id, count, equipped, rarity } = i;
                   const on = sel === uid;
+                  const rowClass = ["vm-item", on && "on", equipped && "eq"].filter(Boolean).join(" ");
                   return (
-                  <button key={uid} className={`vm-item ${on ? "on" : ""} ${equipped ? "eq" : ""}`} aria-label={bagItemLabel(i)} aria-pressed={on} style={{ borderColor: rarity !== "common" ? RARITY_COLOR[rarity as Rarity] : undefined }} onClick={() => setSel(uid)}>
+                  <button key={uid} className={rowClass} aria-label={bagItemLabel(i)} aria-pressed={on} style={{ borderColor: rarity !== "common" ? RARITY_COLOR[rarity as Rarity] : undefined }} onClick={() => setSel(uid)}>
                     <ItemIcon id={id} size={38} />
                     {count > 1 && <b>{count}</b>}
                     {equipped && <em>E</em>}

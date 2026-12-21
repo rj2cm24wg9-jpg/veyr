@@ -381,3 +381,14 @@ test("detail resolves tier count and slot once", () => {
   assert.ok(bag.includes("<dd>{selCount}</dd>"), "quantity row does not read the count const");
   assert.ok(bag.includes('selSlot !== "none" && !selEquipped'), "equip gate does not read the slot const");
 });
+
+// Bag grid rows built their on/eq class inline in JSX while the
+// on gate was resolved once; resolve the row class once.
+test("bag rows resolve row class once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const bag = src.slice(src.indexOf("function Bag"), src.indexOf("function Shop"));
+  assert.ok(bag.includes('const rowClass = ["vm-item", on && "on", equipped && "eq"].filter(Boolean).join(" ");'), "bag row class not resolved once");
+  assert.ok(bag.includes("<button key={uid} className={rowClass}"), "bag row does not read rowClass");
+  assert.equal(bag.split('vm-item ${on').length - 1, 0, "on still branched in bag row class");
+  assert.equal(bag.split('equipped ? "eq"').length - 1, 0, "equipped still branched in bag row class");
+});

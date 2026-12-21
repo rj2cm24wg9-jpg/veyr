@@ -10,7 +10,8 @@ test("travel, claim and follow buttons name their row", () => {
   assert.ok(src.includes("const travelLabel = here ?"), "travel label does not name shrine and zone");
   assert.ok(src.includes(": `Travel to ${place}`;"), "travel label does not name shrine and zone");
   assert.ok(src.includes("const place = `${name}, ${zoneName}`;"), "shrine place does not carry name and zone");
-  assert.ok(src.includes("aria-label={`Claim ${name}: pays ${reward}`}"), "claim label does not name bounty and reward");
+  assert.ok(src.includes("const claimLabel = `Claim ${name}: pays ${reward}`;"), "claim label does not name bounty and reward");
+  assert.ok(src.includes("aria-label={claimLabel}"), "claim label does not name bounty and reward");
   assert.ok(src.includes("aria-label={`${followVerb} ${name}`}"), "follow label does not name quest");
   assert.ok(src.includes('const followVerb = tracked ? "Stop following" : "Follow";'), "follow verb does not carry both states");
 });
@@ -500,4 +501,13 @@ test("shrine rows resolve travel label once", () => {
   assert.ok(src.includes('const travelLabel = here ? `${place}: you are here` : !known ? `${place}: not found yet` : !atShrine ? `Travel to ${place}: rest at a shrine to travel` : `Travel to ${place}`;'), "travel label not resolved once");
   assert.ok(src.includes("aria-label={travelLabel}"), "travel button does not read travelLabel");
   assert.equal(src.split("aria-label={here ?").length - 1, 0, "travel label still built in JSX");
+});
+
+// Bounty rows built the Claim accessible label inline in JSX beside
+// resolved claimable/rowClass/tally; resolve the claim label once.
+test("bounty rows resolve claim label once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("const claimLabel = `Claim ${name}: pays ${reward}`;"), "claim label not resolved once");
+  assert.ok(src.includes("aria-label={claimLabel}"), "claim button does not read claimLabel");
+  assert.equal(src.split("aria-label={`Claim ${name}").length - 1, 0, "claim label still built in JSX");
 });

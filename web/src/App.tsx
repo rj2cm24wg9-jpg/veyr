@@ -1637,6 +1637,7 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
               const claimable = !paid && n >= of;
               const rowClass = ["vm-quest", paid ? "done" : "main"].filter(Boolean).join(" ");
               const tally = paid ? "Paid" : `${n}/${of}`;
+              const claimLabel = `Claim ${name}: pays ${reward}`;
               return (
               <div key={id} className={rowClass}>
                 <b>
@@ -1646,7 +1647,7 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
                 <span>{text}</span>
                 <small>Pays {reward}</small>
                 {claimable && (
-                  <button className="vm-mbtn small primary vm-claim" aria-label={`Claim ${name}: pays ${reward}`} onClick={() => api.claimBounty(id)}>
+                  <button className="vm-mbtn small primary vm-claim" aria-label={claimLabel} onClick={() => api.claimBounty(id)}>
                     Claim
                   </button>
                 )}

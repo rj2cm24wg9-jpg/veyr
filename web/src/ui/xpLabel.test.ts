@@ -25,8 +25,11 @@ test("hud xp row uses xpLabel", () => {
 test("hud xp row computes xpLabel once", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.ok(src.includes("const xp = xpLabel(xpNow, xpLo, xpHi);"), "xp label not computed once");
-  assert.ok(src.includes('title={xp.title} aria-label={xp.title}'), "xp row title/label not from the single compute");
-  assert.ok(src.includes('<span className="vm-xp-num">{xp.num}</span>'), "xp row num not from the single compute");
+  assert.ok(src.includes("const { title: xpTitle, num: xpNum } = xp;"), "xp fields not resolved once");
+  assert.ok(src.includes('title={xpTitle} aria-label={xpTitle}'), "xp row title/label not from the single compute");
+  assert.equal(src.split("xp.title").length - 1, 0, "xp.title still walked");
+  assert.ok(src.includes('<span className="vm-xp-num">{xpNum}</span>'), "xp row num not from the single compute");
+  assert.equal(src.split("xp.num").length - 1, 0, "xp.num still walked");
   assert.equal(src.match(/xpLabel\(/g)?.length, 2, "xpLabel still called per-attribute (const + bag stats only)");
 });
 

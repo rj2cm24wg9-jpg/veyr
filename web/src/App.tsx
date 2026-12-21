@@ -775,6 +775,7 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
   const tracker = objective ? <QuestTracker title={objective} sub={hud.objectiveSub} /> : null;
   const { xp: xpNow, xpLo, xpHi } = hud;
   const xp = xpLabel(xpNow, xpLo, xpHi);
+  const { title: xpTitle, num: xpNum } = xp;
   return (
     <>
       <div className={`vm-vignette ${hurt ? "hurt" : ""} ${low ? "low" : ""}`} />
@@ -794,12 +795,12 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
           <Bar v={stam} max={maxStam} kind="stam" label="ST" aria="Stamina" />
           <Bar v={hud.hunger} max={HUNGER_MAX} kind={`food ${hungerState}`} label="FD" aria={`Hunger: ${HUNGER_LABEL[hungerState]}`} />
           {ember && <Bar v={mana} max={maxMana} kind="mana" label="EM" aria="Ember" />}
-          <div className="vm-xp-row" role="img" title={xp.title} aria-label={xp.title}>
+          <div className="vm-xp-row" role="img" title={xpTitle} aria-label={xpTitle}>
             <span>XP</span>
             <div className="vm-xp">
               <i style={{ width: `${xpFill(xpNow, xpLo, xpHi)}%` }} />
             </div>
-            <span className="vm-xp-num">{xp.num}</span>
+            <span className="vm-xp-num">{xpNum}</span>
           </div>
           <div className="vm-weapon">
             <ItemIcon id={hud.weaponId} size={22} />

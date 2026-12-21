@@ -7987,3 +7987,75 @@ describe("craftable kind-by-tier matrix", () => {
     }
   });
 });
+
+// ---------------------------------------------------------------------------
+// 160. Recipe station by top-input-tier matrix
+// ---------------------------------------------------------------------------
+
+describe("recipe station by top-input-tier matrix", () => {
+  it("armourer, forge, cook and jeweller never out-tier their inputs", () => {
+    // §29 pinned input tiers overall and §48 the low-tier
+    // binders; by station, the top input tier tells where
+    // high-tier work lives. Only blacksmith, armourer and
+    // enchanter consume tier-7 inputs in town, and only
+    // base_jeweller and base_anvil reach tier 6 at home.
+    // Armourer (23), forge (4), cook (8) and base_jeweller
+    // (5) always produce exactly their top input tier.
+    // Just five recipes consume above their output tier —
+    // three gem tonics/elixirs, the horn recurve and the
+    // stone brick — and just two jump three tiers above
+    // their inputs: the hide vest and charcoal.
+    const all = [...RECIPES, ...BASE_RECIPES];
+    const matrix: Record<string, Record<string, number>> = {};
+    const delta: Record<string, Record<string, number>> = {};
+    for (const r of all) {
+      const top = Math.max(...r.inputs.map((i) => PLAY_ITEMS[i.id].tier));
+      const row = (matrix[r.station] ??= {});
+      row[top] = (row[top] ?? 0) + 1;
+      const drow = (delta[r.station] ??= {});
+      const d = PLAY_ITEMS[r.out].tier - top;
+      drow[d] = (drow[d] ?? 0) + 1;
+    }
+    assert.deepEqual(matrix, {
+      blacksmith: { 4: 6, 5: 5, 6: 2, 7: 4 },
+      armourer: { 4: 6, 5: 11, 7: 6 },
+      alchemist: { 0: 3, 6: 1 },
+      hand: { 0: 2 },
+      bench: { 0: 11, 2: 2, 3: 1, 5: 2 },
+      forge: { 3: 2, 4: 2 },
+      enchanter: { 3: 1, 5: 4, 7: 1 },
+      cook: { 0: 8 },
+      base_workbench: { 0: 1, 3: 2, 4: 1 },
+      base_forge: { 3: 1, 4: 1 },
+      base_anvil: { 3: 7, 4: 9, 5: 8, 6: 1 },
+      base_alchemy: { 0: 2, 3: 1, 6: 1 },
+      base_rack: { 0: 1, 5: 1 },
+      base_furnace: { 0: 3, 3: 3, 4: 2, 5: 1 },
+      base_sawmill: { 0: 1 },
+      base_jeweller: { 3: 1, 5: 1, 6: 3 },
+      base_campfire: { 0: 4 },
+    });
+    for (const station of ["armourer", "forge", "cook", "base_jeweller"]) {
+      assert.deepEqual(Object.keys(delta[station]), ["0"], station);
+    }
+    const top = (r: (typeof all)[number]) =>
+      Math.max(...r.inputs.map((i) => PLAY_ITEMS[i.id].tier));
+    assert.deepEqual(
+      all.filter((r) => top(r) > PLAY_ITEMS[r.out].tier).map((r) => r.id).sort(),
+      [
+        "recipe_home_amethyst_tonic",
+        "recipe_home_brick",
+        "recipe_home_ruby_elixir",
+        "recipe_horn_recurve",
+        "recipe_last_rites",
+      ],
+    );
+    assert.deepEqual(
+      all
+        .filter((r) => PLAY_ITEMS[r.out].tier - top(r) >= 3)
+        .map((r) => r.id)
+        .sort(),
+      ["recipe_home_charcoal", "recipe_home_vest"],
+    );
+  });
+});

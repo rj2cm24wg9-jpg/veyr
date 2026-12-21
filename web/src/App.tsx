@@ -1129,6 +1129,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
   const craftClass = onCraft ? "on" : "";
   const gearClass = onGear ? "on" : "";
   const panelLabel = onCraft ? "Crafting" : onGear ? "Equipment" : "Backpack";
+  const stationNote = atStation ? `· ${STATION_NAMES[station]}` : "";
   /** Skills, Journal and Map are their own screens: the tab closes the bag and opens them. */
   const leaveTo = (to: "skills" | "journal" | "map") => {
     api.press("close");
@@ -1161,7 +1162,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
               <Glyph name="bag" size={18} /><span className="vm-tab-label">Backpack</span>
             </button>
             <button className={craftClass} aria-pressed={onCraft} onClick={() => setTab("craft")}>
-              <CraftGlyph size={18} /><span className="vm-tab-label">Craft {atStation && <em>· {STATION_NAMES[station]}</em>}</span>
+              <CraftGlyph size={18} /><span className="vm-tab-label">Craft {stationNote && <em>{stationNote}</em>}</span>
             </button>
             <button className={gearClass} aria-pressed={onGear} onClick={() => setTab("gear")}>
               <Glyph name="shield" size={18} /><span className="vm-tab-label">Equipment</span>

@@ -87,7 +87,7 @@ test("bag resolves the at-station flag once", () => {
   assert.ok(src.includes('const atStation = station !== "hand";'), "at-station flag not resolved once");
   assert.equal(src.split('station !== "hand"').length - 1, 1, "station still compared against hand repeatedly");
   assert.ok(src.includes('return hint ?? (atStation ? "craft" : "bag");'), "opening tab does not read the at-station flag");
-  assert.ok(src.includes("Craft {atStation &&"), "craft tab suffix does not read the at-station flag");
+  assert.ok(src.includes("const stationNote = atStation ?"), "craft tab suffix does not read the at-station flag");
 });
 
 // Each craft row re-derived its lock note three times (gate, text,
@@ -138,4 +138,13 @@ test("craft rows resolve craft label once", () => {
   assert.ok(crafts.includes("const craftLabel = `Craft ${name}: ${have}${lockNote ? `. ${lockNote}` : ok ? \"\" : !can ? `. Needs ${station}` : \". Not enough materials\"}`;"), "craft label not resolved once");
   assert.ok(crafts.includes("aria-label={craftLabel}"), "craft button does not read craftLabel");
   assert.equal(crafts.split("Craft ${name}").length - 1, 1, "craft label still built in JSX");
+});
+
+// Craft tab built its station note inline in JSX beside resolved
+// atStation/station; resolve the note once with them.
+test("craft tab resolves station note once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes('const stationNote = atStation ? `· ${STATION_NAMES[station]}` : "";'), "station note not resolved once");
+  assert.ok(src.includes("Craft {stationNote && <em>{stationNote}</em>}"), "craft tab does not read stationNote");
+  assert.equal(src.split("{atStation && <em>· {STATION_NAMES[station]}</em>}").length - 1, 0, "station note still branched in JSX");
 });

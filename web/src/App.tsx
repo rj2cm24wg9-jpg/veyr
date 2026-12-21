@@ -1421,6 +1421,11 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
   const bountiesPaid = bounties.filter((b) => b.paid).length;
   const bountyCount = bounties.length;
   const deedsDone = deeds.filter((d) => d.done).length;
+  const liveCount = live.length;
+  const marksMax = marks.length * MAX_RANK;
+  const placesCount = places.length;
+  const beastsCount = beasts.length;
+  const deedsCount = deeds.length;
   const onQuests = tab === "quests";
   const onMarks = tab === "marks";
   const onPlaces = tab === "places";
@@ -1439,17 +1444,17 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
           </button>
         </div>
         <div className="vm-tabs" role="group" aria-label="Journal sections">
-          <button className={onQuests ? "on" : ""} aria-pressed={onQuests} aria-label={`Quests, ${live.length} active`} onClick={() => setTab("quests")}>
-            Quests <em>{live.length}</em>
+          <button className={onQuests ? "on" : ""} aria-pressed={onQuests} aria-label={`Quests, ${liveCount} active`} onClick={() => setTab("quests")}>
+            Quests <em>{liveCount}</em>
           </button>
-          <button className={onMarks ? "on" : ""} aria-pressed={onMarks} aria-label={`Marks, ${marksRanks} of ${marks.length * MAX_RANK} ranks earned`} onClick={() => setTab("marks")}>
-            Marks <em>{marksRanks}/{marks.length * MAX_RANK}</em>
+          <button className={onMarks ? "on" : ""} aria-pressed={onMarks} aria-label={`Marks, ${marksRanks} of ${marksMax} ranks earned`} onClick={() => setTab("marks")}>
+            Marks <em>{marksRanks}/{marksMax}</em>
           </button>
-          <button className={onPlaces ? "on" : ""} aria-pressed={onPlaces} aria-label={`Places, ${placesFound} of ${places.length} places found`} onClick={() => setTab("places")}>
-            Places <em>{placesFound}/{places.length}</em>
+          <button className={onPlaces ? "on" : ""} aria-pressed={onPlaces} aria-label={`Places, ${placesFound} of ${placesCount} places found`} onClick={() => setTab("places")}>
+            Places <em>{placesFound}/{placesCount}</em>
           </button>
-          <button className={onBeasts ? "on" : ""} aria-pressed={onBeasts} aria-label={`Bestiary, ${beastsSlain} of ${beasts.length} beasts slain`} onClick={() => setTab("beasts")}>
-            Bestiary <em>{beastsSlain}/{beasts.length}</em>
+          <button className={onBeasts ? "on" : ""} aria-pressed={onBeasts} aria-label={`Bestiary, ${beastsSlain} of ${beastsCount} beasts slain`} onClick={() => setTab("beasts")}>
+            Bestiary <em>{beastsSlain}/{beastsCount}</em>
           </button>
           {bountyCount > 0 && (
             <button className={onBounties ? "on" : ""} aria-pressed={onBounties} aria-label={`Bounties, ${bountiesPaid} of ${bountyCount} bounties paid`} onClick={() => setTab("bounties")}>
@@ -1462,8 +1467,8 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
           <button className={onTalents ? "on" : ""} aria-pressed={onTalents} aria-label={`Talents${talentFree > 0 ? `, ${countLabel(talentFree, "point")} to spend` : ""}`} onClick={() => setTab("talents")}>
             Talents {talentFree > 0 && <em>{talentFree}</em>}
           </button>
-          <button className={onDeeds ? "on" : ""} aria-pressed={onDeeds} aria-label={`Deeds, ${deedsDone} of ${deeds.length} deeds done`} onClick={() => setTab("deeds")}>
-            Deeds <em>{deedsDone}/{deeds.length}</em>
+          <button className={onDeeds ? "on" : ""} aria-pressed={onDeeds} aria-label={`Deeds, ${deedsDone} of ${deedsCount} deeds done`} onClick={() => setTab("deeds")}>
+            Deeds <em>{deedsDone}/{deedsCount}</em>
           </button>
         </div>
         {onBounties && (
@@ -1673,7 +1678,7 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
           </div>
         )}
         {onQuests && <div className="vm-journal vm-scroll">
-          {live.length === 0 && <p className="vm-sub">No open quests. People in towns have work; talk to them.</p>}
+          {liveCount === 0 && <p className="vm-sub">No open quests. People in towns have work; talk to them.</p>}
           {live.map((j) => {
             const { id, main, tracked, name, shared, step, progress, sub, stepN, steps } = j;
             return (

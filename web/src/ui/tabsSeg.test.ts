@@ -17,7 +17,7 @@ test("journal tabs announce the open tab", () => {
 test("journal tab counts say what they count", () => {
   const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   for (const label of [
-    'aria-label={`Quests, ${live.length} active`}',
+    'aria-label={`Quests, ${liveCount} active`}',
     "ranks earned`}",
     "places found`}",
     "beasts slain`}",
@@ -277,5 +277,23 @@ test("journal section gates read the selection consts", () => {
     const on = "on" + tab[0].toUpperCase() + tab.slice(1);
     assert.equal(journal.split(`tab === "${tab}"`).length - 1, 1, `tab === "${tab}" still compared outside its const`);
     assert.ok(journal.includes(`{${on} &&`) || journal.includes(`{${on} && `), `${tab} section gate does not read its const`);
+  }
+});
+
+// Journal tab badges walked each list's length twice (aria-label and
+// visible <em>), marks multiplying by MAX_RANK both times, and the
+// quests empty gate walked live.length a third time.
+test("journal tab badge lengths are resolved once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const journal = src.slice(src.indexOf("function Journal"), src.indexOf("function Talk"));
+  for (const [name, expr] of [
+    ["liveCount", "live.length"],
+    ["marksMax", "marks.length * MAX_RANK"],
+    ["placesCount", "places.length"],
+    ["beastsCount", "beasts.length"],
+    ["deedsCount", "deeds.length"],
+  ] as const) {
+    assert.ok(journal.includes(`const ${name} = ${expr};`), `${name} not resolved once`);
+    assert.equal(journal.split(expr).length - 1, 1, `${expr} still walked outside its const`);
   }
 });

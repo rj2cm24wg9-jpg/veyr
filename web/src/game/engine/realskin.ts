@@ -23,7 +23,7 @@
  */
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import type { Rig } from "./rig.ts";
+import { HUMAN_BASE_HEIGHT, type Rig } from "./rig.ts";
 
 export const REAL_SKIN_URL = "/models/shared_player_archer_a.glb";
 
@@ -325,7 +325,7 @@ export class RealSkin {
     this.root = new THREE.Group();
     this.root.name = "real-skin";
     g.add(this.root);
-    // stand the model on the floor, as tall as the procedural body (group space is 1.8 m tall)
+    // stand the model on the floor, as tall as the procedural body (group space is HUMAN_BASE_HEIGHT tall)
     this.root.add(model);
     g.updateMatrixWorld(true);
     _inv.copy(g.matrixWorld).invert();
@@ -350,7 +350,7 @@ export class RealSkin {
     });
     if (!box.isEmpty()) {
       const h = box.max.y - box.min.y || 1;
-      const k = 1.8 / h;
+      const k = HUMAN_BASE_HEIGHT / h;
       model.scale.multiplyScalar(k);
       model.position.y -= box.min.y * k;
     }

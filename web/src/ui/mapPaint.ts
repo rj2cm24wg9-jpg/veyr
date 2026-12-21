@@ -1,6 +1,6 @@
-import { chartPoint, type Chart } from "../game/data/chart";
-import { cellRevealed, decodeSurvey, SURVEY_SIZE } from "../game/data/discovery";
-import { PORTALS, SHRINES, ZONES, type ZoneId } from "../game/data/zones";
+import { chartPoint, type Chart } from "../game/data/chart.ts";
+import { cellRevealed, decodeSurvey, SURVEY_SIZE } from "../game/data/discovery.ts";
+import { PORTALS, SHRINES, ZONES, type ZoneId } from "../game/data/zones.ts";
 
 type Size = { w: number; h: number; dpr: number };
 type Point = readonly [number, number];

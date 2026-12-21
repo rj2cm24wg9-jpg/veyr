@@ -1,0 +1,38 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+// Selecting a hotbar slot by number key or wheel showed the item
+// name in a label marked aria-hidden, so the change was never
+// announced unless focus happened to be on the slot button.
+// Hotbar.tsx is JSX, so pin the wiring in source.
+test("hotbar selection label is a live region, not aria-hidden", () => {
+  const src = readFileSync(new URL("./Hotbar.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes('<div className="vm-hot-label" role="status"'), "selection label is not announced");
+  assert.ok(!src.includes('className="vm-hot-label" aria-hidden'), "selection label is still aria-hidden");
+});
+
+// Each slot resolved its key number three times per render (aria-label,
+// title, visible key chip); now one const per slot.
+test("hotbar slot key is resolved once per slot", () => {
+  const src = readFileSync(new URL("./Hotbar.tsx", import.meta.url), "utf8");
+  assert.equal(src.split("hotbarKey(i)").length - 1, 1, "slot key must be computed once");
+  assert.ok(src.includes("const k = hotbarKey(i);"), "slot key const missing");
+});
+
+// The bar aliased hotbarKey to a local `key` and walked bar.selected
+// for both the selection key and the press-again hint.
+test("hotbar uses hotbarKey directly and resolves the selected slot once", () => {
+  const src = readFileSync(new URL("./Hotbar.tsx", import.meta.url), "utf8");
+  assert.ok(!src.includes("const key = hotbarKey;"), "pointless key alias remains");
+  assert.ok(src.includes("const selected = bar?.selected ?? -1;"), "selected slot not resolved once");
+  assert.equal(src.split("bar.selected").length - 1, 0, "selected still walked");
+  assert.ok(src.includes("const k = hotbarKey(i);"), "slot key const missing");
+});
+
+// Empty slots were focusable buttons, but Game.hotbarSelect returns
+// early on an empty slot — a dead tab stop that promised selection.
+test("empty hotbar slots are disabled, filled slots are not", () => {
+  const src = readFileSync(new URL("./Hotbar.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("disabled={!s.id}"), "empty hotbar slot is still a focusable dead button");
+});

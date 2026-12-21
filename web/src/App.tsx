@@ -1,20 +1,32 @@
 import { codes, keyLabel } from "./game/bindings";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { VIEW_RANGES } from "./game/perspective";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { STATION_NAMES } from "./game/data/zones";
-import { RARITY_COLOR, SET_BONUS, type Rarity } from "./game/data/items";
+import { STATION_NAMES, type Station, type ZoneId } from "./game/data/zones";
+import { ITEMS, RARITY_COLOR, SET_BONUS, type Kind, type Rarity, type Slot } from "./game/data/items";
 import type { GameApi, Hud, Look, Quality } from "./game/Game";
 import { LOAD_LIMIT } from "./game/rules";
+import { HUNGER_MAX } from "./game/systems/hunger";
 import { RANK_NAMES } from "./game/data/marks";
+import { STUDY_NAMES } from "./game/data/renown";
+import { TALENT_LEVEL_CAP } from "./game/data/talents";
+import { BODY_NAMES, COATS as COAT_HEX, HAIRS as HAIR_HEX, HAIR_STYLES, SKINS as SKIN_HEX } from "./game/look";
 import { Controls } from "./ui/Controls";
 import { Bindings } from "./ui/Bindings";
 import { HUD_TEXT_LABEL, HUD_TEXT_SIZES, hudText, setHudText, type HudTextSize } from "./ui/hudText";
 import { CraftGlyph, Portrait, QuestTracker } from "./ui/HudParts";
 import { clockLabel } from "./ui/hudClock";
 import { REF_LAYOUT, useMedia } from "./ui/useMedia";
-import { BAG_CATS, inBagCategory, type BagCat } from "./ui/bagCategory";
+import { BAG_CATS, bagCategory, inBagCategory, type BagCat } from "./ui/bagCategory";
 import { Hotbar } from "./ui/Hotbar";
+import { hotbarKey } from "./ui/hotbarKey";
+import { countLabel } from "./ui/countLabel";
+import { zoneArtUrl } from "./ui/zoneArt";
+import { xpFill, xpLabel } from "./ui/xpLabel";
+import { compassLabel } from "./ui/compassLabel";
+import { bagItemLabel } from "./ui/bagItemLabel";
 import { ZoneLoading } from "./ui/ZoneLoading";
+import { usePanelFocus } from "./ui/usePanelFocus";
 import { Homestead } from "./ui/Homestead";
 import { Glyph, IconDefs, ItemIcon } from "./ui/icons";
 import { Online, PlayerKey, copyText, hasJoinLink } from "./ui/Online";
@@ -22,13 +34,12 @@ import { TitleBackdrop } from "./ui/TitleBackdrop";
 import { PaintedMap } from "./ui/PaintedMap";
 import { Realm } from "./net/realm";
 
-const SKINS = ["#f0d8c0", "#e2c0a0", "#c8a080", "#a07858", "#6e4a32"];
-const HAIRS = ["#2a2118", "#5a3a22", "#8a5a2a", "#b89a6a", "#9a3a22", "#d8d0c4"];
-const COATS = ["#7a6248", "#5e6b45", "#6a3b2a", "#3c4458", "#8a7a5a", "#2e2a26"];
-const STYLES = ["Tied", "Short", "Long", "Shaved"];
-const BODIES = ["Slight", "Average", "Broad"];
-
-const STATION_NAME: Record<string, string> = STATION_NAMES;
+const cssHex = (n: number) => `#${n.toString(16).padStart(6, "0")}`;
+const SKINS = SKIN_HEX.map(cssHex);
+const HAIRS = HAIR_HEX.map(cssHex);
+const COATS = COAT_HEX.map(cssHex);
+const STYLES = HAIR_STYLES.map((s) => (s === "bald" ? "Shaved" : s[0].toUpperCase() + s.slice(1)));
+const MAX_RANK = RANK_NAMES.length - 1;
 
 function fmtTime(s: number) {
   const m = Math.floor(s / 60);
@@ -96,7 +107,7 @@ export default function App() {
     <div className="vm-root">
       <canvas ref={canvas} className="vm-canvas" />
       <div ref={overlay} className="vm-overlay" />
-      {error && <div className="vm-error">This device could not start WebGL: {error}</div>}
+      {error && <div className="vm-error" role="alert">This device could not start WebGL: {error}</div>}
       <IconDefs />
       {api && hud && <Screens api={api} hud={hud} />}
       {loadingZone && <ZoneLoading zone={loadingZone} progress={booting ? hud?.loading : undefined} indeterminate={booting && !hud} />}
@@ -109,6 +120,7 @@ export default function App() {
 const DEFAULT_LOOK: Look = { body: 1, skin: 1, hair: 0, hairColor: 1, coat: 0, beard: 0 };
 
 function Screens({ api, hud }: { api: GameApi; hud: Hud }) {
+  const mode = hud.mode;
   // a ?join=CODE link opens straight into online play
   const [screen, setScreen] = useState<"main" | "solo" | "settings" | "online">(() => (hasJoinLink() ? "online" : "main"));
   const [creating, setCreating] = useState<"solo" | "online">("online");
@@ -121,17 +133,17 @@ function Screens({ api, hud }: { api: GameApi; hud: Hud }) {
     const onKey = (e: KeyboardEvent) => {
       if (e.code !== "Escape") return;
       if (/^(INPUT|SELECT|TEXTAREA)$/.test((e.target as HTMLElement)?.tagName)) return;
-      if (hud.mode === "create") {
+      if (mode === "create") {
         api.toTitle();
         setScreen(creating);
-      } else if ((hud.mode === "title" || hud.mode === "select") && screen !== "main") {
-        if (hud.mode === "select") api.toTitle();
+      } else if ((mode === "title" || mode === "select") && screen !== "main") {
+        if (mode === "select") api.toTitle();
         setScreen("main");
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [hud.mode, screen, creating, api]);
+  }, [mode, screen, creating, api]);
   // Browser Back returns to the previous menu screen instead of leaving the
   // site (playtest: Back from Settings went to chrome://newtab). The menu is
   // a single page with no routing, so entering a sub-screen from the main
@@ -156,26 +168,26 @@ function Screens({ api, hud }: { api: GameApi; hud: Hud }) {
   }, [screen]);
   useEffect(() => {
     const onPop = () => {
-      if (hud.mode === "create") {
+      if (mode === "create") {
         api.toTitle();
         setScreen(creating);
       } else {
-        if (hud.mode === "select") api.toTitle();
+        if (mode === "select") api.toTitle();
         setScreen("main");
       }
     };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
-  }, [hud.mode, creating, api]);
-  if (hud.mode === "loading") return null;
-  if (hud.mode === "title" || hud.mode === "select") {
+  }, [mode, creating, api]);
+  if (mode === "loading") return null;
+  if (mode === "title" || mode === "select") {
     if (screen === "main")
       return <Main focus={cameFrom.current} toOnline={() => setScreen("online")} toSingle={() => setScreen("solo")} toSettings={() => setScreen("settings")} />;
     return (
       <>
         {/* the painted key art stays for title screens; the selection screen
             hides it so the live 3D character shows through, as the creator does */}
-        {hud.mode === "title" && <div className="vm-keyart back" aria-hidden="true" />}
+        {mode === "title" && <div className="vm-keyart back" aria-hidden="true" />}
         {screen === "settings" ? (
           <Settings hud={hud} api={api} back={() => setScreen("main")} />
         ) : (
@@ -194,7 +206,7 @@ function Screens({ api, hud }: { api: GameApi; hud: Hud }) {
       </>
     );
   }
-  if (hud.mode === "create")
+  if (mode === "create")
     return (
       <Creator
         api={api}
@@ -278,13 +290,18 @@ function Main({ focus, toOnline, toSingle, toSettings }: { focus: "main" | "solo
   );
 }
 
+const VOL_LABEL: Record<keyof Hud["vol"], string> = { master: "Master", music: "Music", ambience: "Ambience", sfx: "Effects" };
+const QUALITY_LABEL: Record<Quality, string> = { low: "Low", medium: "Medium", high: "High" };
+const CAMERA_RANGE: Record<keyof typeof VIEW_RANGES, [string, number]> = { fov: ["Field of view", 1], sensitivity: ["Look speed", 5], bob: ["Head bob", 5] };
+
 function Settings({ hud, api, back }: { hud: Hud; api: GameApi; back: () => void }) {
+  const backRef = usePanelFocus<HTMLButtonElement>();
   return (
     <div className="vm-panel-screen">
-      <div className="vm-panel vm-game-menu">
+      <div className="vm-panel vm-game-menu" role="dialog" aria-modal="true" aria-label="Settings">
         <div className="vm-panel-head">
           <h2>Settings</h2>
-          <button className="vm-icon" onClick={back} aria-label="Back" autoFocus>
+          <button ref={backRef} className="vm-icon" onClick={back} aria-label="Back">
             <Glyph name="close" size={22} />
           </button>
         </div>
@@ -312,6 +329,14 @@ function HudTextField() {
 }
 
 function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: React.ReactNode }) {
+  const muted = hud.muted;
+  const musicMuted = hud.musicMuted;
+  const view = hud.view;
+  const perfHud = hud.perfHud;
+  const quality = hud.quality;
+  const fps = hud.fps;
+  const nowPlaying = hud.nowPlaying;
+  const vol = hud.vol;
   return (
     <div className="vm-settings vm-scroll">
       {extra}
@@ -319,61 +344,69 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
         <label>Camera</label>
         <div className="vm-seg" role="group" aria-label="Camera perspective">
           {[false, true].map(first => (
-            <button key={String(first)} aria-pressed={first === hud.view.first} className={first === hud.view.first ? "on" : ""}
+            <button key={String(first)} aria-pressed={first === view.first} className={first === view.first ? "on" : ""}
               onClick={() => api.setView({ first })}>{first ? "First person" : "Third person"}</button>
           ))}
         </div>
         <p>Switch in play with {keyLabel(codes("perspective")[0])} or the eye. In first person, click the world for mouse look and press Esc to release. Drag to look on touchscreens.</p>
-        {hud.view.first && <>
-          {([["fov", "Field of view", 55, 95, 1], ["sensitivity", "Look speed", 20, 220, 5], ["bob", "Head bob", 0, 100, 5]] as const).map(([key, label, min, max, step]) =>
+        {view.first && <>
+          {(Object.keys(CAMERA_RANGE) as (keyof typeof VIEW_RANGES)[]).map((key) => {
+            const [label, step] = CAMERA_RANGE[key];
+            const [min, max] = VIEW_RANGES[key];
+            const shown = key === "bob" && !view.bob ? "Off" : view[key] + (key === "fov" ? "°" : "%");
+            return (
             <label className="vm-vol vm-camera-range" key={key}>
               <span>{label}</span>
-              <input type="range" aria-label={label} min={min} max={max} step={step} value={hud.view[key]}
+              <input type="range" aria-label={label} aria-valuetext={shown} min={min} max={max} step={step} value={view[key]}
                 onChange={e => api.setView({ [key]: Number(e.target.value) })} />
-              <output>{key === "bob" && !hud.view.bob ? "Off" : hud.view[key] + (key === "fov" ? "°" : "%")}</output>
-            </label>)}
+              <output>{shown}</output>
+            </label>); })}
           <p>Reduced motion on your device turns off head bob and camera shake.</p>
         </>}
       </div>
       <div className="vm-field">
         <label>Graphics</label>
-        <div className="vm-seg">
-          {(["low", "medium", "high"] as Quality[]).map((q) => (
-            <button key={q} className={hud.quality === q ? "on" : ""} onClick={() => api.setQuality(q)}>
-              {q[0].toUpperCase() + q.slice(1)}
+        <div className="vm-seg" role="group" aria-label="Graphics quality">
+          {(Object.keys(QUALITY_LABEL) as Quality[]).map((q) => (
+            <button key={q} className={quality === q ? "on" : ""} aria-pressed={quality === q} onClick={() => api.setQuality(q)}>
+              {QUALITY_LABEL[q]}
             </button>
           ))}
         </div>
-        <p>High adds light shafts and full bloom. Low drops shadows, grass and effects for older phones. {hud.fps ? `Now ${hud.fps} fps.` : ""}</p>
+        <p>High adds light shafts and full bloom. Low drops shadows, grass and effects for older phones. {fps ? `Now ${fps} fps.` : ""}</p>
       </div>
       <div className="vm-field">
         <label>Sound</label>
-        <div className="vm-seg">
-          <button className={!hud.muted ? "on" : ""} onClick={() => api.setMuted(false)}>
+        <div className="vm-seg" role="group" aria-label="Sound">
+          <button className={!muted ? "on" : ""} aria-pressed={!muted} onClick={() => api.setMuted(false)}>
             On
           </button>
-          <button className={hud.muted ? "on" : ""} onClick={() => api.setMuted(true)}>
+          <button className={muted ? "on" : ""} aria-pressed={muted} onClick={() => api.setMuted(true)}>
             Off
           </button>
         </div>
-        {(["master", "music", "ambience", "sfx"] as const).map((k) => (
+        {(Object.keys(VOL_LABEL) as (keyof Hud["vol"])[]).map((k) => {
+          const name = VOL_LABEL[k];
+          const pct = Math.round(vol[k] * 100);
+          return (
           <label className="vm-vol" key={k}>
-            <span>{{ master: "Master", music: "Music", ambience: "Ambience", sfx: "Effects" }[k]}</span>
-            <input type="range" data-vol={k} min={0} max={100} step={5} value={Math.round(hud.vol[k] * 100)} onChange={(e) => api.setVolume(k, Number(e.target.value) / 100)} />
+            <span>{name}</span>
+            <input type="range" data-vol={k} aria-label={name + " volume"} aria-valuetext={`${pct}%`} min={0} max={100} step={5} value={pct} onChange={(e) => api.setVolume(k, Number(e.target.value) / 100)} />
           </label>
-        ))}
-        <label className="vm-vol">
+          );
+        })}
+        <div className="vm-vol">
           <span>Music</span>
           <div className="vm-seg" role="group" aria-label="Music">
-            <button className={!hud.musicMuted ? "on" : ""} aria-pressed={!hud.musicMuted} onClick={() => api.setMusicMuted(false)}>
+            <button className={!musicMuted ? "on" : ""} aria-pressed={!musicMuted} onClick={() => api.setMusicMuted(false)}>
               On
             </button>
-            <button className={hud.musicMuted ? "on" : ""} aria-pressed={hud.musicMuted} onClick={() => api.setMusicMuted(true)}>
+            <button className={musicMuted ? "on" : ""} aria-pressed={musicMuted} onClick={() => api.setMusicMuted(true)}>
               Off
             </button>
           </div>
-        </label>
-        <p aria-live="polite">{hud.muted || hud.musicMuted || hud.vol.music === 0 ? "Music is off." : hud.nowPlaying ? `Now playing: ${hud.nowPlaying}.` : "Music starts with your first tap, click or key."}</p>
+        </div>
+        <p aria-live="polite">{muted || musicMuted || vol.music === 0 ? "Music is off." : nowPlaying ? `Now playing: ${nowPlaying}.` : "Music starts with your first tap, click or key."}</p>
       </div>
       <HudTextField />
       <div className="vm-field">
@@ -386,8 +419,8 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
       </div>
       <div className="vm-field">
         <label>Developer</label>
-        <div className="vm-seg">
-          <button className={hud.perfHud ? "on" : ""} onClick={() => api.setPerfHud(!hud.perfHud)}>
+        <div className="vm-seg" role="group" aria-label="Developer">
+          <button className={perfHud ? "on" : ""} aria-pressed={perfHud} onClick={() => api.setPerfHud(!perfHud)}>
             Performance overlay
           </button>
           <button onClick={() => api.perfLog(60)}>Record 60 s</button>
@@ -404,7 +437,7 @@ function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "No class
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [localErr, setLocalErr] = useState("");
-  const [look, setLook] = useState<Look>({ body: 1, skin: 1, hair: 0, hairColor: 1, coat: 0, beard: 0 });
+  const [look, setLook] = useState<Look>({ ...DEFAULT_LOOK });
   const set = (p: Partial<Look>) => {
     const next = { ...look, ...p };
     setLook(next);
@@ -412,18 +445,18 @@ function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "No class
   };
   return (
     <div className="vm-creator">
-      <div className="vm-creator-panel vm-scroll">
+      <div className="vm-creator-panel vm-scroll" role="dialog" aria-modal="true" aria-label={title}>
         <h2>{title}</h2>
         <p className="vm-sub">{sub}</p>
         <div className="vm-field">
-          <label>Name</label>
-          <input value={name} maxLength={18} placeholder="Name your character" onChange={(e) => setName(e.target.value)} />
+          <label htmlFor="vm-creator-name">Name</label>
+          <input id="vm-creator-name" value={name} maxLength={18} placeholder="Name your character" onChange={(e) => setName(e.target.value)} />
         </div>
         <div className="vm-field">
           <label>Build</label>
-          <div className="vm-seg">
-            {BODIES.map((b, i) => (
-              <button key={b} className={look.body === i ? "on" : ""} onClick={() => set({ body: i as 0 | 1 | 2 })}>
+          <div className="vm-seg" role="group" aria-label="Build">
+            {BODY_NAMES.map((b, i) => (
+              <button key={b} className={look.body === i ? "on" : ""} aria-pressed={look.body === i} onClick={() => set({ body: i as Look["body"] })}>
                 {b}
               </button>
             ))}
@@ -431,43 +464,43 @@ function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "No class
         </div>
         <div className="vm-field">
           <label>Skin</label>
-          <div className="vm-swatches">
+          <div className="vm-swatches" role="group" aria-label="Skin">
             {SKINS.map((c, i) => (
-              <button key={c} className={look.skin === i ? "on" : ""} style={{ background: c }} onClick={() => set({ skin: i })} aria-label={"skin " + i} />
+              <button key={c} className={look.skin === i ? "on" : ""} style={{ background: c }} onClick={() => set({ skin: i })} aria-label={"skin " + (i + 1)} aria-pressed={look.skin === i} />
             ))}
           </div>
         </div>
         <div className="vm-field">
           <label>Hair</label>
-          <div className="vm-seg">
+          <div className="vm-seg" role="group" aria-label="Hair style">
             {STYLES.map((s, i) => (
-              <button key={s} className={look.hair === i ? "on" : ""} onClick={() => set({ hair: i as 0 | 1 | 2 | 3 })}>
+              <button key={s} className={look.hair === i ? "on" : ""} aria-pressed={look.hair === i} onClick={() => set({ hair: i as Look["hair"] })}>
                 {s}
               </button>
             ))}
           </div>
-          <div className="vm-swatches">
+          <div className="vm-swatches" role="group" aria-label="Hair colour">
             {HAIRS.map((c, i) => (
-              <button key={c} className={look.hairColor === i ? "on" : ""} style={{ background: c }} onClick={() => set({ hairColor: i })} aria-label={"hair colour " + i} />
+              <button key={c} className={look.hairColor === i ? "on" : ""} style={{ background: c }} onClick={() => set({ hairColor: i })} aria-label={"hair colour " + (i + 1)} aria-pressed={look.hairColor === i} />
             ))}
           </div>
         </div>
         <div className="vm-field">
           <label>Beard</label>
-          <div className="vm-seg">
-            <button className={look.beard === 0 ? "on" : ""} onClick={() => set({ beard: 0 })}>
+          <div className="vm-seg" role="group" aria-label="Beard">
+            <button className={look.beard === 0 ? "on" : ""} aria-pressed={look.beard === 0} onClick={() => set({ beard: 0 })}>
               Clean-shaven
             </button>
-            <button className={look.beard === 1 ? "on" : ""} onClick={() => set({ beard: 1 })}>
+            <button className={look.beard === 1 ? "on" : ""} aria-pressed={look.beard === 1} onClick={() => set({ beard: 1 })}>
               Bearded
             </button>
           </div>
         </div>
         <div className="vm-field">
           <label>Coat</label>
-          <div className="vm-swatches">
+          <div className="vm-swatches" role="group" aria-label="Coat">
             {COATS.map((c, i) => (
-              <button key={c} className={look.coat === i ? "on" : ""} style={{ background: c }} onClick={() => set({ coat: i })} aria-label={"coat " + i} />
+              <button key={c} className={look.coat === i ? "on" : ""} style={{ background: c }} onClick={() => set({ coat: i })} aria-label={"coat " + (i + 1)} aria-pressed={look.coat === i} />
             ))}
           </div>
         </div>
@@ -478,6 +511,7 @@ function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "No class
           <button
             className="vm-mbtn primary"
             disabled={busy || !name.trim()}
+            aria-label={`${confirm}${busy ? ", working" : !name.trim() ? ", give your character a name first" : ""}`}
             onClick={async () => {
               if (!name.trim()) {
                 setLocalErr("Give your character a name.");
@@ -495,7 +529,7 @@ function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "No class
             {busy ? "…" : confirm}
           </button>
         </div>
-        {(error || localErr) && <p className="vm-err">{error || localErr}</p>}
+        {(error || localErr) && <p className="vm-err" role="alert">{error || localErr}</p>}
       </div>
     </div>
   );
@@ -503,11 +537,12 @@ function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "No class
 
 function Compass({ hud }: { hud: Hud }) {
   const span = Math.PI * 0.9;
+  const { bearing, camYaw, dist } = hud;
   const marks = useMemo(() => ["N", "NE", "E", "SE", "S", "SW", "W", "NW"].map((l, i) => [l, i < 5 ? (i * Math.PI) / 4 : ((i - 8) * Math.PI) / 4] as const), []);
   return (
-    <div className="vm-compass">
+    <div className="vm-compass" role="img" aria-label={compassLabel(bearing, dist)}>
       {marks.map(([l, a]) => {
-        const rel = Math.atan2(Math.sin(a - hud.camYaw), Math.cos(a - hud.camYaw));
+        const rel = Math.atan2(Math.sin(a - camYaw), Math.cos(a - camYaw));
         if (Math.abs(rel) > span / 2) return null;
         return (
           <span key={l} className={`vm-cmark${l.length > 1 ? " minor" : l === "N" ? " north" : ""}`} style={{ left: `${50 + (rel / span) * 100}%` }}>
@@ -515,16 +550,19 @@ function Compass({ hud }: { hud: Hud }) {
           </span>
         );
       })}
-      {hud.bearing !== null && (
-        <span className={`vm-cobj ${Math.abs(hud.bearing) > span / 2 ? "edge" : ""}`} style={{ left: `${50 + (Math.max(-span / 2, Math.min(span / 2, hud.bearing)) / span) * 100}%` }}>
-          ◆<small>{hud.dist > 3 ? `${Math.round(hud.dist)}m` : ""}</small>
+      {bearing !== null && (
+        <span className={`vm-cobj ${Math.abs(bearing) > span / 2 ? "edge" : ""}`} style={{ left: `${50 + (Math.max(-span / 2, Math.min(span / 2, bearing)) / span) * 100}%` }}>
+          ◆<small>{dist > 3 ? `${Math.round(dist)}m` : ""}</small>
         </span>
       )}
     </div>
   );
 }
 
-const RADAR_COLOR: Record<string, string> = { m: "#d8473a", e: "#ff8a3a", b: "#ff3a2a", a: "#b9a98a", n: "#e7c35a", s: "#7fc4e8", p: "#c9b8ff", f: "#7fe08a", o: "#ffd66a", g: "#fff3c4" };
+// Blip kinds Game's radar() emits: mob, elite, boss, animal, npc,
+// shrine, portal, friend, objective, glint.
+type BlipKind = "m" | "e" | "b" | "a" | "n" | "s" | "p" | "f" | "o" | "g";
+const RADAR_COLOR: Record<BlipKind, string> = { m: "#d8473a", e: "#ff8a3a", b: "#ff3a2a", a: "#b9a98a", n: "#e7c35a", s: "#7fc4e8", p: "#c9b8ff", f: "#7fe08a", o: "#ffd66a", g: "#fff3c4" };
 
 /** A round minimap that turns with the camera: foes, people, shrines, roads out and the goal. */
 function Minimap({ hud, onOpen }: { hud: Hud; onOpen: () => void }) {
@@ -563,7 +601,7 @@ function Minimap({ hud, onOpen }: { hud: Hud; onOpen: () => void }) {
     for (const [x, y, t] of radar.pts) {
       const px = c + x * k;
       const py = c - y * k;
-      g.fillStyle = RADAR_COLOR[t] ?? "#fff";
+      g.fillStyle = RADAR_COLOR[t as BlipKind] ?? "#fff";
       g.beginPath();
       if (t === "o") {
         g.moveTo(px, py - 5);
@@ -602,11 +640,13 @@ function Minimap({ hud, onOpen }: { hud: Hud; onOpen: () => void }) {
     g.stroke();
   }, [radar, hud.camYaw]);
   if (!radar) return null;
+  const clock = clockLabel(hud.hour, hud.online && !hud.online.solo ? hud.online.day : 0);
+  const place = hud.place;
   return (
-    <button type="button" className={`vm-minimap-button${hud.prompt ? " is-prompt" : ""}`} aria-label="Minimap. Open the map" onClick={onOpen}>
+    <button type="button" className={`vm-minimap-button${hud.prompt ? " is-prompt" : ""}`} aria-label={`Minimap${place ? `, ${place}` : ""}, ${clock}. Open the map`} onClick={onOpen}>
       <canvas ref={ref} className="vm-minimap" aria-hidden="true" />
-      {hud.place && <span className="vm-mini-place" aria-hidden="true">{hud.place}</span>}
-      <span className="vm-mini-clock" aria-hidden="true">{clockLabel(hud.hour, hud.online && !hud.online.solo ? hud.online.day : 0)}</span>
+      {place && <span className="vm-mini-place" aria-hidden="true">{place}</span>}
+      <span className="vm-mini-clock" aria-hidden="true">{clock}</span>
     </button>
   );
 }
@@ -614,30 +654,47 @@ function Minimap({ hud, onOpen }: { hud: Hud; onOpen: () => void }) {
 const HUNGER_LABEL: Record<Hud["hungerState"], string> = { well_fed: "Well fed", satisfied: "Satisfied", hungry: "Hungry", starving: "Starving" };
 
 function Bar({ v, max, kind, label, aria }: { v: number; max: number; kind: string; label: string; aria?: string }) {
+  const name = aria ?? label;
+  const shown = Math.ceil(v);
   return (
-    <div className={`vm-vbar ${kind}`} {...(label ? { role: "meter", "aria-label": aria ?? label, "aria-valuenow": Math.round(v), "aria-valuemin": 0, "aria-valuemax": max, title: aria ?? label } : {})}>
+    <div className={`vm-vbar ${kind}`} role="meter" aria-label={name} aria-valuenow={shown} aria-valuemin={0} aria-valuemax={max} title={name}>
       <i style={{ width: `${Math.max(0, Math.min(100, (v / max) * 100))}%` }} />
       <span className="vm-vbar-tag">{label}</span>
-      <span className="vm-vbar-num">{Math.ceil(v)}/{max}</span>
+      <span className="vm-vbar-num">{shown}/{max}</span>
     </div>
+  );
+}
+
+// Crown balance readout (HUD, bag, shop): coin icon plus number,
+// announced as crowns. The label is computed once for aria-label
+// and title.
+function Crowns({ n, size = 20, big = false, iconFirst = false }: { n: number; size?: number; big?: boolean; iconFirst?: boolean }) {
+  const label = countLabel(n, "crown");
+  const icon = <ItemIcon id="coin_crown" size={size} />;
+  return (
+    <span className={`vm-crowns${big ? " big" : ""}`} role="img" aria-label={label} title={label}>
+      {iconFirst ? <>{icon} {n}</> : <>{n}{icon}</>}
+    </span>
   );
 }
 
 export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
   const [toast, setToast] = useState("");
   const [title, setTitle] = useState<{ a: string; b: string; at: number; boss: boolean } | null>(null);
+  const { toast: toastText, toastId } = hud;
   useEffect(() => {
-    if (!hud.toast) return;
-    setToast(hud.toast);
+    if (!toastText) return;
+    setToast(toastText);
     const t = setTimeout(() => setToast(""), 3200);
     return () => clearTimeout(t);
-  }, [hud.toastId, hud.toast]);
+  }, [toastId, toastText]);
+  const { place: placeName, placeSub, placeAt, placeBoss } = hud;
   useEffect(() => {
-    if (!hud.placeAt) return;
-    setTitle({ a: hud.place, b: hud.placeSub, at: hud.placeAt, boss: hud.placeBoss });
-    const t = setTimeout(() => setTitle(null), hud.placeBoss ? 3600 : 4200);
+    if (!placeAt) return;
+    setTitle({ a: placeName, b: placeSub, at: placeAt, boss: placeBoss });
+    const t = setTimeout(() => setTitle(null), placeBoss ? 3600 : 4200);
     return () => clearTimeout(t);
-  }, [hud.placeAt, hud.place, hud.placeSub, hud.placeBoss]);
+  }, [placeAt, placeName, placeSub, placeBoss]);
   const [hint, setHint] = useState(() => {
     try {
       return localStorage.getItem("veyrmarch.hint") !== "1";
@@ -653,23 +710,33 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
       /* private mode */
     }
   };
+  const mode = hud.mode;
   useEffect(() => {
-    if (!hint || hud.mode !== "play") return;
+    if (!hint || mode !== "play") return;
     const t = setTimeout(closeHint, 12000);
     return () => clearTimeout(t);
-  }, [hint, hud.mode]);
+  }, [hint, mode]);
   const hurt = performance.now() - hud.hurtAt < 500;
-  const low = hud.hp / hud.maxHp < 0.3;
-  const showControls = hud.mode === "play";
+  const { hp, maxHp, stam, maxStam, ember, mana, maxMana } = hud;
+  const low = hp / maxHp < 0.3;
+  const showControls = mode === "play";
   const hasParty = !!hud.online && !hud.online.solo;
+  const home = hud.home;
+  const building = !!home?.building;
+  const tip = hud.tip;
+  const banner = hud.banner;
+  const hungerState = hud.hungerState;
   const ref = useMedia(REF_LAYOUT);
-  const tracker = hud.objective ? <QuestTracker title={hud.objective} sub={hud.objectiveSub} /> : null;
+  const objective = hud.objective;
+  const tracker = objective ? <QuestTracker title={objective} sub={hud.objectiveSub} /> : null;
+  const { xp: xpNow, xpLo, xpHi } = hud;
+  const xp = xpLabel(xpNow, xpLo, xpHi);
   return (
     <>
       <div className={`vm-vignette ${hurt ? "hurt" : ""} ${low ? "low" : ""}`} />
       {showControls && <Controls api={api} hud={hud} />}
-      {showControls && !hud.home?.building && !hud.home?.chest && <Hotbar api={api} hud={hud} />}
-      {showControls && hud.home && <Homestead api={api} home={hud.home} pad={hud.pad} />}
+      {showControls && !building && !home?.chest && <Hotbar api={api} hud={hud} />}
+      {showControls && home && <Homestead api={api} home={home} pad={hud.pad} />}
       <div className="vm-hud">
         <div className="vm-vitals">
           <div className="vm-id">
@@ -679,23 +746,23 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
               <span className="vm-lvl">Lv {hud.level}</span>
             </div>
           </div>
-          <Bar v={hud.hp} max={hud.maxHp} kind="hp" label="HP" />
-          <Bar v={hud.stam} max={hud.maxStam} kind="stam" label="ST" />
-          <Bar v={hud.hunger} max={100} kind={`food ${hud.hungerState}`} label="FD" aria={`Hunger: ${HUNGER_LABEL[hud.hungerState]} (${hud.hunger}/100)`} />
-          {hud.ember && <Bar v={hud.mana} max={hud.maxMana} kind="mana" label="EM" />}
-          <div className="vm-xp-row" title={`${hud.xp - hud.xpLo} / ${hud.xpHi - hud.xpLo} XP`}>
+          <Bar v={hp} max={maxHp} kind="hp" label="HP" aria="Health" />
+          <Bar v={stam} max={maxStam} kind="stam" label="ST" aria="Stamina" />
+          <Bar v={hud.hunger} max={HUNGER_MAX} kind={`food ${hungerState}`} label="FD" aria={`Hunger: ${HUNGER_LABEL[hungerState]}`} />
+          {ember && <Bar v={mana} max={maxMana} kind="mana" label="EM" aria="Ember" />}
+          <div className="vm-xp-row" role="img" title={xp.title} aria-label={xp.title}>
             <span>XP</span>
             <div className="vm-xp">
-              <i style={{ width: `${hud.xpHi > hud.xpLo ? Math.min(100, ((hud.xp - hud.xpLo) / (hud.xpHi - hud.xpLo)) * 100) : 100}%` }} />
+              <i style={{ width: `${xpFill(xpNow, xpLo, xpHi)}%` }} />
             </div>
-            <span className="vm-xp-num">{hud.xp - hud.xpLo}/{hud.xpHi - hud.xpLo}</span>
+            <span className="vm-xp-num">{xp.num}</span>
           </div>
           <div className="vm-weapon">
             <ItemIcon id={hud.weaponId} size={22} />
             <span>{hud.weapon}</span>
-            <em className="vm-crowns">{hud.crowns}<ItemIcon id="coin_crown" size={16} /></em>
+            <Crowns n={hud.crowns} size={16} />
           </div>
-          {hud.online && !hud.online.solo && <Party hud={hud} />}
+          {hasParty && <Party hud={hud} />}
           {ref && !hud.boss && tracker}
         </div>
         {hud.boss ? (
@@ -709,7 +776,7 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
             <div className="vm-boss-phase">{hud.boss.phaseName}</div>
           </div>
         ) : (
-          <div className={`vm-top${hasParty ? " has-party" : ""}${hud.home?.building ? " is-building" : ""}`}>
+          <div className={`vm-top${hasParty ? " has-party" : ""}${building ? " is-building" : ""}`}>
             <Compass hud={hud} />
             {!ref && tracker}
             {title && !title.boss && title.a && (
@@ -721,7 +788,7 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
           </div>
         )}
         <div className="vm-topright">
-          {(showControls || hud.mode === "map") && (
+          {(showControls || mode === "map") && (
             <button className="vm-icon vm-map-opener" onClick={() => api.map()} aria-label="Open map">
               <Glyph name="map" size={24} />
             </button>
@@ -745,10 +812,10 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
         </div>
         {!hud.boss && <Minimap hud={hud} onOpen={() => api.map()} />}
       </div>
-      {hud.tip && hud.mode === "play" && (
-        <div className="vm-tip" key={hud.tip.at}>
+      {tip && showControls && (
+        <div className="vm-tip" key={tip.at} role="status">
           <b>Hint</b>
-          {hud.tip.text}
+          {tip.text}
         </div>
       )}
       {hud.bossLine && (
@@ -758,18 +825,18 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
       )}
       {title && title.boss && (
         <div className="vm-region" key={title.at}>
-          <span className="vm-region-art" style={{ backgroundImage: `url(/art/zone-${hud.zone === "mine" ? "keep" : hud.zone === "burger" ? "over" : hud.zone}.webp)` }} />
+          <span className="vm-region-art" style={{ backgroundImage: `url(${zoneArtUrl(hud.zone)})` }} />
           <div>{title.a}</div>
           <small>{title.b}</small>
         </div>
       )}
-      {toast && hud.mode === "play" && (
-        <div className={hud.home?.building ? "vm-toast vm-build-toast" : "vm-toast"} key={hud.toastId}>
+      {toast && showControls && (
+        <div className={building ? "vm-toast vm-build-toast" : "vm-toast"} key={toastId} role="status">
           {toast}
         </div>
       )}
-      {hint && hud.mode === "play" && (
-        <div className="vm-hint-overlay" onPointerDown={closeHint}>
+      {hint && showControls && (
+        <div className="vm-hint-overlay" role="dialog" aria-label="How to play" onPointerDown={closeHint}>
           <div className="vm-hint-left">
             <b>Move</b>
             <span>Left thumb anywhere. Push to the edge to run.</span>
@@ -787,49 +854,56 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
           <div className="vm-hint-tap">Tap to begin</div>
         </div>
       )}
-      {hud.mode === "bag" && <Bag api={api} hud={hud} />}
-      {hud.mode === "talk" && hud.talk && <Talk api={api} hud={hud} />}
-      {hud.mode === "shop" && hud.shop && <Shop api={api} hud={hud} />}
-      {hud.mode === "journal" && <Journal api={api} hud={hud} />}
-      {hud.mode === "map" && hud.map && <TravelMap api={api} hud={hud} />}
-      {hud.banner && hud.mode !== "title" && (
-        <div className="vm-banner" key={hud.banner.at}>
-          <div>{hud.banner.title}</div>
-          <small>{hud.banner.sub}</small>
+      {mode === "bag" && <Bag api={api} hud={hud} />}
+      {mode === "talk" && hud.talk && <Talk api={api} hud={hud} />}
+      {mode === "shop" && hud.shop && <Shop api={api} hud={hud} />}
+      {mode === "journal" && <Journal api={api} hud={hud} />}
+      {mode === "map" && hud.map && <TravelMap api={api} hud={hud} />}
+      {banner && mode !== "title" && (
+        <div className="vm-banner" key={banner.at} role="status">
+          <div>{banner.title}</div>
+          <small>{banner.sub}</small>
         </div>
       )}
-      {hud.mode === "dead" && hud.death && <DeathScreen api={api} hud={hud} />}
-      {hud.mode === "reward" && hud.reward && <Reward api={api} hud={hud} />}
-      {hud.mode === "end" && <Ending api={api} hud={hud} />}
-      {hud.mode === "pause" && (
-        <div className="vm-panel-screen">
-          <div className="vm-panel vm-game-menu">
-            <div className="vm-panel-art" style={{ backgroundImage: `url(/art/zone-${hud.zone === "mine" ? "keep" : hud.zone === "burger" ? "over" : hud.zone}.webp)` }} />
-            <div className="vm-panel-head">
-              <h2>Paused</h2>
-            </div>
-            {hud.online && !hud.online.solo && <WorldCodeRow hud={hud} />}
-            <SettingsBody hud={hud} api={api} />
-            <div className="vm-row vm-menu-actions">
-              <button className="vm-mbtn primary" onClick={() => api.press("resume")}>
-                Resume
-              </button>
-              {hud.online && (
-                <button className="vm-mbtn" onClick={() => api.journal()}>
-                  Journal
-                </button>
-              )}
-              <button className="vm-mbtn" onClick={() => api.toTitle()}>
-                Characters
-              </button>
-              <button className="vm-mbtn" onClick={() => api.toTitle()}>
-                {hud.online && !hud.online.solo ? "Leave world" : "Save and quit"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {mode === "dead" && hud.death && <DeathScreen api={api} hud={hud} />}
+      {mode === "reward" && hud.reward && <Reward api={api} hud={hud} />}
+      {mode === "end" && <Ending api={api} hud={hud} />}
+      {mode === "pause" && <PausePanel api={api} hud={hud} />}
     </>
+  );
+}
+
+/** Pause menu. Its own component so it mounts on open and unmounts on
+ * close, letting Resume take focus and hand it back to the opener. */
+function PausePanel({ api, hud }: { api: GameApi; hud: Hud }) {
+  const resumeRef = usePanelFocus<HTMLButtonElement>();
+  return (
+    <div className="vm-panel-screen">
+      <div className="vm-panel vm-game-menu" role="dialog" aria-modal="true" aria-label="Paused">
+        <div className="vm-panel-art" style={{ backgroundImage: `url(${zoneArtUrl(hud.zone)})` }} />
+        <div className="vm-panel-head">
+          <h2>Paused</h2>
+        </div>
+        {hud.online && !hud.online.solo && <WorldCodeRow hud={hud} />}
+        <SettingsBody hud={hud} api={api} />
+        <div className="vm-row vm-menu-actions">
+          <button ref={resumeRef} className="vm-mbtn primary" onClick={() => api.press("resume")}>
+            Resume
+          </button>
+          {hud.online && (
+            <button className="vm-mbtn" onClick={() => api.journal()}>
+              Journal
+            </button>
+          )}
+          <button className="vm-mbtn" onClick={() => api.toTitle()}>
+            Characters
+          </button>
+          <button className="vm-mbtn" onClick={() => api.toTitle()}>
+            {hud.online && !hud.online.solo ? "Leave world" : "Save and quit"}
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -845,7 +919,7 @@ function Party({ hud }: { hud: Hud }) {
       </div>
       {others.length === 0 && <div className="vm-party-empty">Alone here. Share code {o.code}.</div>}
       {others.map((p, i) => (
-        <div key={i} className={`vm-party-row ${p.dead ? "down" : ""} ${p.away ? "away" : ""}`}>
+        <div key={i} className={`vm-party-row ${p.dead ? "down" : ""} ${p.away ? "away" : ""}`} role="img" aria-label={`${p.name}, ${p.away ? "away" : p.dead ? "down" : p.zone}, health ${p.hp} of ${p.max}`}>
           <span>{p.name}</span>
           <small>{p.away ? "away" : p.dead ? "down" : p.zone}</small>
           <i>
@@ -866,7 +940,7 @@ function WorldCodeRow({ hud }: { hud: Hud }) {
         <label>{o.world} · Day {o.day}</label>
         <b>{o.code}</b>
       </div>
-      <button className="vm-mbtn small" onClick={async () => setCopied(await copyText(o.code))}>
+      <button className="vm-mbtn small" aria-label={copied ? `Copied world code ${o.code}` : `Copy world code ${o.code}`} onClick={async () => setCopied(await copyText(o.code))}>
         {copied ? "Copied" : "Copy code"}
       </button>
     </div>
@@ -877,25 +951,50 @@ function WorldCodeRow({ hud }: { hud: Hud }) {
 const bagTabHint: { current: "bag" | "craft" | "gear" | null } = { current: null };
 /** The Journal tab to open next (the backpack's Skills tab opens the Journal at Talents). */
 const journalTabHint: { current: "talents" | null } = { current: null };
-const KIND_LABEL: Record<string, string> = { weapon: "Weapon", armour: "Armour", consumable: "Consumable", mat: "Material", key: "Quest item", trinket: "Trinket" };
+const KIND_LABEL: Record<Kind, string> = { weapon: "Weapon", armour: "Armour", consumable: "Consumable", mat: "Material", key: "Quest item", trinket: "Trinket", coin: "Currency" };
 
 function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
+  const station = hud.station;
   const [tab, setTab] = useState<"bag" | "craft" | "gear">(() => {
     const hint = bagTabHint.current;
     bagTabHint.current = null;
-    return hint ?? (hud.station !== "hand" ? "craft" : "bag");
+    return hint ?? (station !== "hand" ? "craft" : "bag");
   });
   const [sel, setSel] = useState<string | null>(null);
   const [cat, setCat] = useState<BagCat>("all");
-  const items = hud.items.filter((i) => i.id !== "arm_cloth");
-  const shown = items.filter((i) => inBagCategory(cat, i.kind, i.id));
-  const selected = items.find((i) => i.uid === sel) ?? null;
+  const closeRef = usePanelFocus<HTMLButtonElement>();
+  const all = hud.items;
+  const items: typeof all = [];
+  const shown: typeof all = [];
+  const catCounts = new Map<BagCat, number>();
+  const wornBySlot = new Map<string, (typeof all)[number]>();
+  const setCounts = new Map<string, number>();
+  let selected: (typeof all)[number] | null = null;
+  for (const i of all) {
+    if (i.equipped) {
+      if (!wornBySlot.has(i.slot)) wornBySlot.set(i.slot, i);
+      if (i.set) setCounts.set(i.set, (setCounts.get(i.set) ?? 0) + 1);
+    }
+    if (i.id === "arm_cloth") continue;
+    items.push(i);
+    if (inBagCategory(cat, i.kind, i.id)) shown.push(i);
+    const c = bagCategory(i.kind, i.id);
+    catCounts.set(c, (catCounts.get(c) ?? 0) + 1);
+    if (!selected && i.uid === sel) selected = i;
+  }
   /** Hotbar assignment for the item in the detail panel: only weapons, tools and consumables may go on the bar. */
   const usable = !!selected && (selected.kind === "weapon" || selected.kind === "consumable");
   const assignedSlot = selected ? hud.hotbar.slots.findIndex((s) => s.id === selected.id) : -1;
-  const main = hud.items.find((i) => i.equipped && i.slot === "main");
-  const worn = (slot: string) => hud.items.find((i) => i.equipped && i.slot === slot);
-  const sets = Object.entries(SET_BONUS).filter(([k, b]) => hud.items.filter((i) => i.equipped && i.set === k).length >= b.pieces);
+  const main = wornBySlot.get("main");
+  const sets = Object.entries(SET_BONUS).filter(([k, b]) => (setCounts.get(k) ?? 0) >= b.pieces);
+  const setBonus = selected?.set ? SET_BONUS[selected.set] : undefined;
+  const load = hud.load;
+  const overloaded = load !== null && load > LOAD_LIMIT;
+  const hungerState = hud.hungerState;
+  const { hunger, crowns, level, xp, xpLo, xpHi, hp, maxHp, stam, maxStam, defence } = hud;
+  const waystoneNote = hud.waystoneNote;
+  const crafts = hud.crafts;
+  const craftsHidden = hud.craftsHidden;
   /** Skills, Journal and Map are their own screens: the tab closes the bag and opens them. */
   const leaveTo = (to: "skills" | "journal" | "map") => {
     api.press("close");
@@ -907,13 +1006,13 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
   };
   const stats = (
     <div className="vm-stats">
-      <span>Level {hud.level} · {hud.xp - hud.xpLo}/{Math.max(1, hud.xpHi - hud.xpLo)} XP</span>
-      <span>Health {hud.hp}/{hud.maxHp}</span>
-      <span>Stamina {hud.stam}/{hud.maxStam}</span>
-      <span>Food {hud.hunger}/100</span>
-      <span>Damage {main?.dmg ?? 4} · Defence {hud.defence}</span>
-      {hud.load !== null && <span>Carry weight {hud.load}/{LOAD_LIMIT}</span>}
-      <span>Crowns {hud.crowns}</span>
+      <span>Level {level} · {xpLabel(xp, xpLo, xpHi).title}</span>
+      <span>Health {hp}/{maxHp}</span>
+      <span>Stamina {Math.ceil(stam)}/{maxStam}</span>
+      <span>Food {hunger}/{HUNGER_MAX}</span>
+      <span>Damage {main?.dmg ?? ITEMS.wpn_fists.damage} · Defence {defence}</span>
+      {load !== null && <span>Carry weight {load}/{LOAD_LIMIT}</span>}
+      <span>{countLabel(crowns, "Crown")}</span>
       {sets.map(([k, b]) => (
         <span key={k} className="vm-setbonus">{b.name}: {b.text}</span>
       ))}
@@ -921,14 +1020,14 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
   );
   return (
     <div className="vm-panel-screen">
-      <div className="vm-panel bag vm-game-menu">
+      <div className="vm-panel bag vm-game-menu" role="dialog" aria-modal="true" aria-label={tab === "craft" ? "Crafting" : tab === "gear" ? "Equipment" : "Backpack"}>
         <div className="vm-panel-head">
-          <div className="vm-tabs vm-pack-tabs" role="group" aria-label="Backpack, crafting and journal">
+          <div className="vm-tabs vm-pack-tabs" role="group" aria-label="Backpack sections">
             <button className={tab === "bag" ? "on" : ""} aria-pressed={tab === "bag"} onClick={() => setTab("bag")}>
               <Glyph name="bag" size={18} /><span className="vm-tab-label">Backpack</span>
             </button>
             <button className={tab === "craft" ? "on" : ""} aria-pressed={tab === "craft"} onClick={() => setTab("craft")}>
-              <CraftGlyph size={18} /><span className="vm-tab-label">Craft {hud.station !== "hand" && <em>· {STATION_NAME[hud.station]}</em>}</span>
+              <CraftGlyph size={18} /><span className="vm-tab-label">Craft {station !== "hand" && <em>· {STATION_NAMES[station]}</em>}</span>
             </button>
             <button className={tab === "gear" ? "on" : ""} aria-pressed={tab === "gear"} onClick={() => setTab("gear")}>
               <Glyph name="shield" size={18} /><span className="vm-tab-label">Equipment</span>
@@ -937,19 +1036,19 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
             <button onClick={() => leaveTo("journal")}><Glyph name="book" size={18} /><span className="vm-tab-label">Journal</span></button>
             <button onClick={() => leaveTo("map")}><Glyph name="map" size={18} /><span className="vm-tab-label">Map</span></button>
           </div>
-          <button className="vm-icon" onClick={() => api.press("close")} aria-label="Close">
+          <button ref={closeRef} className="vm-icon" onClick={() => api.press("close")} aria-label="Close">
             <Glyph name="close" size={22} />
           </button>
         </div>
-        {hud.waystoneNote && <p className="vm-sub" role="status">{hud.waystoneNote}</p>}
+        {waystoneNote && <p className="vm-sub" role="status">{waystoneNote}</p>}
         {tab === "bag" ? (
           <>
             <div className="vm-bag vm-pack">
               <div className="vm-bag-cats vm-scroll" role="group" aria-label="Item categories">
                 {BAG_CATS.map(([c, label, icon]) => {
-                  const n = c === "all" ? items.length : items.filter((i) => inBagCategory(c, i.kind, i.id)).length;
+                  const n = c === "all" ? items.length : catCounts.get(c) ?? 0;
                   return (
-                    <button key={c} type="button" className={cat === c ? "on" : ""} aria-pressed={cat === c} onClick={() => setCat(c)}>
+                    <button key={c} type="button" className={cat === c ? "on" : ""} aria-pressed={cat === c} aria-label={`${label}, ${countLabel(n, "item")}`} onClick={() => setCat(c)}>
                       {icon ? <ItemIcon id={icon} size={22} /> : <Glyph name="bag" size={20} />}
                       <span>{label}</span>
                       <em>{n}</em>
@@ -960,7 +1059,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
               <div className="vm-grid vm-scroll">
                 {shown.length === 0 && <p className="vm-sub vm-grid-note">{items.length === 0 ? "Empty. Gather flint and wood in the forest." : "Nothing of this kind."}</p>}
                 {shown.map((i) => (
-                  <button key={i.uid} className={`vm-item ${sel === i.uid ? "on" : ""} ${i.equipped ? "eq" : ""}`} aria-label={i.name} aria-pressed={sel === i.uid} style={{ borderColor: i.rarity !== "common" ? RARITY_COLOR[i.rarity as Rarity] : undefined }} onClick={() => setSel(i.uid)}>
+                  <button key={i.uid} className={`vm-item ${sel === i.uid ? "on" : ""} ${i.equipped ? "eq" : ""}`} aria-label={bagItemLabel(i)} aria-pressed={sel === i.uid} style={{ borderColor: i.rarity !== "common" ? RARITY_COLOR[i.rarity as Rarity] : undefined }} onClick={() => setSel(i.uid)}>
                     <ItemIcon id={i.id} size={38} />
                     {i.count > 1 && <b>{i.count}</b>}
                     {i.equipped && <em>E</em>}
@@ -984,7 +1083,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                     </div>
                     {selected.desc && <p className="vm-detail-desc">{selected.desc}</p>}
                     <dl className="vm-detail-stats">
-                      <dt>Type</dt><dd>{KIND_LABEL[selected.kind] ?? selected.kind}</dd>
+                      <dt>Type</dt><dd>{KIND_LABEL[selected.kind as Kind] ?? selected.kind}</dd>
                       {selected.dmg > 0 && <><dt>Damage</dt><dd>{selected.dmg}</dd></>}
                       {selected.def > 0 && <><dt>Defence</dt><dd>{selected.def}</dd></>}
                       <dt>Quantity</dt><dd>{selected.count}</dd>
@@ -992,31 +1091,31 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                     </dl>
                     {selected.modText && <p className="vm-passive">{selected.modText}</p>}
                     {selected.passive && <p className="vm-passive">{selected.passive}</p>}
-                    {selected.set && SET_BONUS[selected.set] && <p className="vm-sub">Set: {SET_BONUS[selected.set].name}, {SET_BONUS[selected.set].pieces} pieces. {SET_BONUS[selected.set].text}</p>}
+                    {setBonus && <p className="vm-sub">Set: {setBonus.name}, {setBonus.pieces} pieces. {setBonus.text}</p>}
                     {selected.food > 0 && <p className="vm-sub">Food: fills hunger by {selected.food}{selected.raw ? " (raw: cook it for far more)" : ""}</p>}
                     <div className="vm-detail-actions">
                       {(selected.kind === "consumable" || selected.raw) && (
-                        <button className="vm-mbtn primary small" onClick={() => api.use(selected.uid)}>
+                        <button className="vm-mbtn primary small" aria-label={`${selected.food > 0 ? (selected.raw ? "Eat raw" : "Eat") : "Use"} ${selected.name}`} onClick={() => api.use(selected.uid)}>
                           {selected.food > 0 ? (selected.raw ? "Eat raw" : "Eat") : "Use"}
                         </button>
                       )}
                       {selected.slot !== "none" && !selected.equipped && (
-                        <button className="vm-mbtn primary small" onClick={() => api.equip(selected.uid)}>
+                        <button className="vm-mbtn primary small" aria-label={`Equip ${selected.name}`} onClick={() => api.equip(selected.uid)}>
                           Equip
                         </button>
                       )}
                     </div>
                     <div className="vm-hot-assign">
-                      <p className="vm-sub">Hotbar — tap a slot to put this item there{assignedSlot >= 0 ? ` (now in slot ${assignedSlot + 1})` : ""}.</p>
+                      <p className="vm-sub">Hotbar — tap a slot to put this item there{assignedSlot >= 0 ? ` (now in slot ${hotbarKey(assignedSlot)})` : ""}.</p>
                       <div className="vm-hot-pick" role="group" aria-label="Assign to hotbar slot">
                         {hud.hotbar.slots.map((s, i) => (
                           <button key={i} type="button"
                             className={`vm-hot-pick-slot${s.id ? " is-filled" : ""}${assignedSlot === i ? " is-here" : ""}${s.kind === "consumable" ? " is-consumable" : ""}`}
                             disabled={!usable}
-                            aria-label={assignedSlot === i ? `Remove ${selected.name} from hotbar slot ${i + 1}` : `Put ${selected.name} in hotbar slot ${i + 1}${s.id ? ` (now ${s.name})` : ""}`}
-                            title={assignedSlot === i ? "Tap again to remove" : s.id ? s.name : `Slot ${i + 1}`}
+                            aria-label={(assignedSlot === i ? `Remove ${selected.name} from hotbar slot ${hotbarKey(i)}` : `Put ${selected.name} in hotbar slot ${hotbarKey(i)}${s.id ? ` (now ${s.name})` : ""}`) + `${usable ? "" : ", only weapons, tools and consumables go on the hotbar"}`}
+                            title={assignedSlot === i ? "Tap again to remove" : s.id ? s.name : `Slot ${hotbarKey(i)}`}
                             onClick={() => (assignedSlot === i ? api.hotbarClear(i) : api.hotbarAssign(i, selected.id))}>
-                            <span className="vm-hot-pick-key">{(i + 1) % 10}</span>
+                            <span className="vm-hot-pick-key">{hotbarKey(i)}</span>
                             {s.id ? <ItemIcon id={s.id} size={26} /> : <span className="vm-hot-pick-empty">—</span>}
                           </button>
                         ))}
@@ -1033,7 +1132,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                               <b>{e.name}</b> <span>{e.text}</span>
                               <em>{e.cost}</em>
                             </div>
-                            <button className="vm-mbtn small primary" disabled={!e.ok} onClick={() => api.enchant(selected.uid, e.id)}>
+                            <button className="vm-mbtn small primary" disabled={!e.ok} aria-label={`Set ${e.name} on ${selected.name}: ${e.cost}${e.ok ? "" : ", not enough materials"}`} onClick={() => api.enchant(selected.uid, e.id)}>
                               Set
                             </button>
                           </div>
@@ -1047,29 +1146,30 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
               </div>
             </div>
             <div className="vm-bag-foot">
-              {hud.load !== null && (
-                <span className={`vm-weight${hud.load > LOAD_LIMIT ? " over" : ""}`}>
-                  <b>Carry weight</b> {hud.load}/{LOAD_LIMIT}{hud.load > LOAD_LIMIT ? " · Overloaded" : ""}
-                  <i style={{ width: `${Math.min(100, (hud.load / LOAD_LIMIT) * 100)}%` }} />
+              {load !== null && (
+                <span className={`vm-weight${overloaded ? " over" : ""}`}>
+                  <b>Carry weight</b> {load}/{LOAD_LIMIT}{overloaded ? " · Overloaded" : ""}
+                  <i style={{ width: `${Math.min(100, (load / LOAD_LIMIT) * 100)}%` }} />
                 </span>
               )}
-              <span className={`vm-hunger-stat ${hud.hungerState}`}>Hunger {HUNGER_LABEL[hud.hungerState]} · {hud.hunger}/100</span>
+              <span className={`vm-hunger-stat ${hungerState}`}>Hunger {HUNGER_LABEL[hungerState]} · {hunger}/{HUNGER_MAX}</span>
               {hud.homeTravel && (hud.online?.solo
                 ? <button className="vm-mbtn small" onClick={api.recall}>Home Stone · Recall</button>
                 : <span>Home Stone · Single Player only</span>)}
-              <span className="vm-crowns"><ItemIcon id="coin_crown" size={20} /> {hud.crowns}</span>
+              <Crowns n={crowns} iconFirst />
             </div>
           </>
         ) : tab === "gear" ? (
           <div className="vm-gear-tab vm-scroll">
             <div className="vm-slots">
               {SLOTS.map(([slot, label]) => {
-                const it = slot === "main" ? main : worn(slot);
+                const it = wornBySlot.get(slot);
+                const name = it ? it.name : slot === "main" ? "Fists" : "Empty";
                 return (
-                  <button key={slot} className={`vm-gslot ${it && sel === it.uid ? "on" : ""}`} onClick={() => it && (setSel(it.uid), setTab("bag"))} title={it ? `${label}: ${it.name}` : label}>
-                    <label>{label}</label>
+                  <button key={slot} className={`vm-gslot ${it && sel === it.uid ? "on" : ""}`} disabled={!it} aria-pressed={!!it && sel === it.uid} aria-label={`${label}: ${name}`} onClick={() => it && (setSel(it.uid), setTab("bag"))} title={it ? `${label}: ${name}` : label}>
+                    <span className="vm-gslot-label">{label}</span>
                     {it ? <ItemIcon id={it.id} size={36} /> : slot === "main" ? <ItemIcon id="wpn_fists" size={36} /> : <div className="vm-empty" />}
-                    <span>{it ? it.name : slot === "main" ? "Fists" : "Empty"}</span>
+                    <span>{name}</span>
                   </button>
                 );
               })}
@@ -1081,25 +1181,28 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
             {hud.stationUpgrades.map((station) => (
               <div key={station.key} className="vm-craft">
                 <div className="vm-craft-text"><b>{station.name} · Tier 1</b><span>{station.cost}</span></div>
-                <button className="vm-mbtn small" disabled={!station.ok} onClick={() => api.upgradeStation(station.key)}>Upgrade to Tier 2</button>
+                <button className="vm-mbtn small" disabled={!station.ok} aria-label={`Upgrade ${station.name} to Tier 2: ${station.cost}${station.ok ? "" : hud.home?.busy ? ", busy" : ", not enough materials"}`} onClick={() => api.upgradeStation(station.key)}>Upgrade to Tier 2</button>
               </div>
             ))}
-            {hud.crafts.map((c) => (
+            {crafts.map((c) => {
+              const station = c.stationNeed ?? STATION_NAMES[c.station as Station] ?? c.station;
+              return (
               <div key={c.id} className={`vm-craft ${c.locked ? "locked" : c.ok ? "ok" : ""}`}>
                 <ItemIcon id={c.out} size={40} />
                 <div className="vm-craft-text">
                   <b>{c.name}</b>
                   <span>{c.have}</span>
-                  <em className={c.can ? "" : "need"}>{c.stationNeed ?? STATION_NAME[c.station]}</em>
+                  <em className={c.can ? "" : "need"}>{station}</em>
                   {(c.stationLock || c.locked) && <em className="need">{c.stationLock ?? `Unlocks at level ${c.level}`}</em>}
                 </div>
-                {!c.locked && <button className="vm-mbtn small primary" disabled={!c.ok} onClick={() => api.craft(c.id)}>
+                {!c.locked && <button className="vm-mbtn small primary" disabled={!c.ok} aria-label={`Craft ${c.name}: ${c.have}${c.stationLock ? `. ${c.stationLock}` : c.ok ? "" : !c.can ? `. Needs ${station}` : ". Not enough materials"}`} onClick={() => api.craft(c.id)}>
                   Craft
                 </button>}
               </div>
-            ))}
-            {hud.crafts.length === 0 && <p className="vm-sub">Your crafting book is empty. Gather materials: a recipe appears once you hold everything it needs.</p>}
-            {hud.craftsHidden > 0 && <p className="vm-sub vm-craft-hidden">{hud.craftsHidden} recipes undiscovered. Find new materials to reveal them.</p>}
+              );
+            })}
+            {crafts.length === 0 && <p className="vm-sub">Your crafting book is empty. Gather materials: a recipe appears once you hold everything it needs.</p>}
+            {craftsHidden > 0 && <p className="vm-sub vm-craft-hidden">{countLabel(craftsHidden, "recipe")} undiscovered. Find new materials to reveal them.</p>}
           </div>
         )}
       </div>
@@ -1107,64 +1210,75 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
   );
 }
 
-const SLOTS: [string, string][] = [["main", "Main"], ["off", "Off"], ["head", "Head"], ["chest", "Chest"], ["hands", "Hands"], ["legs", "Legs"], ["feet", "Feet"], ["trinket", "Trinket"]];
+const SLOT_LABEL: Record<Exclude<Slot, "none">, string> = { main: "Main", off: "Off", head: "Head", chest: "Chest", hands: "Hands", legs: "Legs", feet: "Feet", trinket: "Trinket" };
+const SLOTS = Object.entries(SLOT_LABEL) as [Exclude<Slot, "none">, string][];
 
 function Shop({ api, hud }: { api: GameApi; hud: Hud }) {
-  const sh = hud.shop!;
+  const { name, buys, stock, sell } = hud.shop!;
+  const { crowns } = hud;
   const [tab, setTab] = useState<"buy" | "sell">("buy");
+  const closeRef = usePanelFocus<HTMLButtonElement>();
   return (
     <div className="vm-panel-screen">
-      <div className="vm-panel bag">
+      <div className="vm-panel bag" role="dialog" aria-modal="true" aria-label={name}>
         <div className="vm-panel-head">
-          <div className="vm-tabs">
-            <button className={tab === "buy" ? "on" : ""} onClick={() => setTab("buy")}>
+          <div className="vm-tabs" role="group" aria-label={buys ? "Buy or sell" : "Buy"}>
+            <button className={tab === "buy" ? "on" : ""} aria-pressed={tab === "buy"} onClick={() => setTab("buy")}>
               Buy
             </button>
-            {sh.buys && (
-              <button className={tab === "sell" ? "on" : ""} onClick={() => setTab("sell")}>
+            {buys && (
+              <button className={tab === "sell" ? "on" : ""} aria-pressed={tab === "sell"} onClick={() => setTab("sell")}>
                 Sell
               </button>
             )}
           </div>
-          <h2 className="vm-shopname">{sh.name}</h2>
-          <span className="vm-crowns big">{hud.crowns}<ItemIcon id="coin_crown" size={20} /></span>
-          <button className="vm-icon" onClick={() => api.press("close")} aria-label="Close">
+          <h2 className="vm-shopname">{name}</h2>
+          <Crowns n={crowns} big />
+          <button ref={closeRef} className="vm-icon" onClick={() => api.press("close")} aria-label="Close">
             <Glyph name="close" size={22} />
           </button>
         </div>
         <div className="vm-crafts vm-scroll">
           {tab === "buy"
-            ? sh.stock.map((it) => (
+            ? stock.length === 0
+              ? <p className="vm-sub">Nothing for sale here.</p>
+              : stock.map((it) => {
+                const price = countLabel(it.price, "crown");
+                return (
                 <div key={it.id} className={`vm-craft ${it.ok ? "ok" : ""}`}>
                   <ItemIcon id={it.id} size={40} />
                   <div className="vm-craft-text">
                     <b>{it.name}</b>
-                    <span>{it.price} crowns</span>
+                    <span>{price}</span>
                   </div>
-                  <button className="vm-mbtn small primary" disabled={!it.ok} onClick={() => api.buy(it.id, 1)}>
+                  <button className="vm-mbtn small primary" disabled={!it.ok} aria-label={`Buy ${it.name} for ${price}${it.price > crowns ? ", not enough crowns" : ""}`} onClick={() => api.buy(it.id, 1)}>
                     Buy
                   </button>
                 </div>
-              ))
-            : sh.sell.length === 0
+                );
+              })
+            : sell.length === 0
               ? <p className="vm-sub">Nothing they want. Equipped and soulbound things stay with you.</p>
-              : sh.sell.map((it) => (
+              : sell.map((it) => {
+                  const price = countLabel(it.price, "crown");
+                  return (
                   <div key={it.uid} className="vm-craft ok">
                     <ItemIcon id={it.id} size={40} />
                     <div className="vm-craft-text">
                       <b>{it.name}{it.count > 1 ? ` ×${it.count}` : ""}</b>
-                      <span>{it.price} crowns each</span>
+                      <span>{price} each</span>
                     </div>
-                    <button className="vm-mbtn small" onClick={() => api.sell(it.uid, 1)}>
+                    <button className="vm-mbtn small" aria-label={`Sell one ${it.name} for ${price}`} onClick={() => api.sell(it.uid, 1)}>
                       Sell
                     </button>
                     {it.count > 1 && (
-                      <button className="vm-mbtn small" onClick={() => api.sell(it.uid, it.count)}>
+                      <button className="vm-mbtn small" aria-label={`Sell all ${it.count} ${it.name} for ${countLabel(it.price * it.count, "crown")}`} onClick={() => api.sell(it.uid, it.count)}>
                         All
                       </button>
                     )}
                   </div>
-                ))}
+                  );
+                })}
         </div>
       </div>
     </div>
@@ -1174,13 +1288,13 @@ function Shop({ api, hud }: { api: GameApi; hud: Hud }) {
 function TravelMap({ api, hud }: { api: GameApi; hud: Hud }) {
   const m = hud.map!;
   const panel = useRef<HTMLDivElement>(null);
-  const close = useRef<HTMLButtonElement>(null);
-  useLayoutEffect(() => {
-    const opener = document.activeElement;
-    close.current?.focus({ preventScroll: true });
-    return () => { if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true }); };
-  }, []);
-  const zones = [...new Set(m.shrines.map((s) => s.zoneName))];
+  const close = usePanelFocus<HTMLButtonElement>();
+  const byZone = new Map<string, typeof m.shrines>();
+  for (const s of m.shrines) {
+    const list = byZone.get(s.zoneName);
+    if (list) list.push(s);
+    else byZone.set(s.zoneName, [s]);
+  }
   return (
     <div className="vm-panel-screen vm-map-screen">
       <div className="vm-panel wide vm-map-panel" ref={panel} role="dialog" aria-modal="true" aria-labelledby="vm-map-heading"
@@ -1205,20 +1319,18 @@ function TravelMap({ api, hud }: { api: GameApi; hud: Hud }) {
         <div className="vm-journal vm-scroll">
           <PaintedMap chart={m.chart} />
           <h3 className="vm-chart-name">Shrines</h3>
-          {zones.map((zn) => (
+          {[...byZone].map(([zn, shrines]) => (
             <div key={zn}>
-              <h3 className="vm-zone-head" style={{ backgroundImage: `linear-gradient(90deg, rgba(20,17,14,.92) 0%, rgba(20,17,14,.35) 60%, rgba(20,17,14,.1)), url(/art/zone-${m.shrines.find((x) => x.zoneName === zn)!.zone}.webp)` }}>
+              <h3 className="vm-zone-head" style={{ backgroundImage: `linear-gradient(90deg, rgba(20,17,14,.92) 0%, rgba(20,17,14,.35) 60%, rgba(20,17,14,.1)), url(${zoneArtUrl(shrines[0].zone as ZoneId)})` }}>
                 {zn}
               </h3>
-              {m.shrines
-                .filter((s) => s.zoneName === zn)
-                .map((s) => (
+              {shrines.map((s) => (
                   <div key={s.id} className={`vm-craft ${s.known ? "ok" : ""}`}>
                     <div className="vm-craft-text">
                       <b>{s.name}</b>
                       <span>{s.here ? "You are here" : s.known ? "Found" : "Not found yet"}</span>
                     </div>
-                    <button className="vm-mbtn small primary" disabled={!s.known || s.here || !m.here} onClick={() => api.travel(s.id)}>
+                    <button className="vm-mbtn small primary" disabled={!s.known || s.here || !m.here} aria-label={s.here ? `${s.name}, ${s.zoneName}: you are here` : !s.known ? `${s.name}, ${s.zoneName}: not found yet` : !m.here ? `Travel to ${s.name}, ${s.zoneName}: rest at a shrine to travel` : `Travel to ${s.name}, ${s.zoneName}`} onClick={() => api.travel(s.id)}>
                       Travel
                     </button>
                   </div>
@@ -1232,61 +1344,73 @@ function TravelMap({ api, hud }: { api: GameApi; hud: Hud }) {
 }
 
 function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
-  const live = hud.journal.filter((j) => !j.done);
-  const done = hud.journal.filter((j) => j.done);
+  const entries = hud.journal;
+  const live: typeof entries = [];
+  const done: typeof entries = [];
+  for (const j of entries) (j.done ? done : live).push(j);
   const [tab, setTab] = useState<"quests" | "marks" | "places" | "beasts" | "deeds" | "talents" | "disciplines" | "bounties">(() => {
     const hint = journalTabHint.current;
     journalTabHint.current = null;
     return hint ?? "quests";
   });
-  const bounties = hud.codex?.bounties ?? [];
-  const finds = hud.codex?.finds;
-  const tal = hud.codex?.talents;
-  const dis = hud.codex?.disciplines;
-  const marks = hud.codex?.marks ?? [];
-  const beasts = hud.codex?.beasts ?? [];
-  const places = hud.codex?.places ?? [];
-  const deeds = hud.codex?.deeds ?? [];
+  const closeRef = usePanelFocus<HTMLButtonElement>();
+  const codex = hud.codex;
+  const { focusFree, talentFree } = hud;
+  const bounties = codex?.bounties ?? [];
+  const finds = codex?.finds;
+  const tal = codex?.talents;
+  const dis = codex?.disciplines;
+  const focusFull = dis ? dis.used >= dis.slots : false;
+  const marks = codex?.marks ?? [];
+  const beasts = codex?.beasts ?? [];
+  const places = codex?.places ?? [];
+  const deeds = codex?.deeds ?? [];
+  const card = codex?.card;
+  const marksRanks = marks.reduce((n, m) => n + m.rank, 0);
+  const placesFound = places.filter((p) => p.found).length;
+  const beastsSlain = beasts.filter((b) => b.kills > 0).length;
+  const bountiesPaid = bounties.filter((b) => b.paid).length;
+  const deedsDone = deeds.filter((d) => d.done).length;
   return (
     <div className="vm-panel-screen">
-      <div className="vm-panel wide vm-game-menu">
+      <div className="vm-panel wide vm-game-menu" role="dialog" aria-modal="true" aria-label="Journal">
         <div className="vm-panel-head">
           <h2>Journal</h2>
-          <button className="vm-icon" onClick={() => api.press("close")} aria-label="Close">
+          <button ref={closeRef} className="vm-icon" onClick={() => api.press("close")} aria-label="Close">
             <Glyph name="close" size={22} />
           </button>
         </div>
-        <div className="vm-tabs">
-          <button className={tab === "quests" ? "on" : ""} onClick={() => setTab("quests")}>
+        <div className="vm-tabs" role="group" aria-label="Journal sections">
+          <button className={tab === "quests" ? "on" : ""} aria-pressed={tab === "quests"} aria-label={`Quests, ${live.length} active`} onClick={() => setTab("quests")}>
             Quests <em>{live.length}</em>
           </button>
-          <button className={tab === "marks" ? "on" : ""} onClick={() => setTab("marks")}>
-            Marks <em>{marks.reduce((n, m) => n + m.rank, 0)}/{marks.length * 3}</em>
+          <button className={tab === "marks" ? "on" : ""} aria-pressed={tab === "marks"} aria-label={`Marks, ${marksRanks} of ${marks.length * MAX_RANK} ranks earned`} onClick={() => setTab("marks")}>
+            Marks <em>{marksRanks}/{marks.length * MAX_RANK}</em>
           </button>
-          <button className={tab === "places" ? "on" : ""} onClick={() => setTab("places")}>
-            Places <em>{places.filter((p) => p.found).length}/{places.length}</em>
+          <button className={tab === "places" ? "on" : ""} aria-pressed={tab === "places"} aria-label={`Places, ${placesFound} of ${places.length} places found`} onClick={() => setTab("places")}>
+            Places <em>{placesFound}/{places.length}</em>
           </button>
-          <button className={tab === "beasts" ? "on" : ""} onClick={() => setTab("beasts")}>
-            Bestiary <em>{beasts.filter((b) => b.kills > 0).length}/{beasts.length}</em>
+          <button className={tab === "beasts" ? "on" : ""} aria-pressed={tab === "beasts"} aria-label={`Bestiary, ${beastsSlain} of ${beasts.length} beasts slain`} onClick={() => setTab("beasts")}>
+            Bestiary <em>{beastsSlain}/{beasts.length}</em>
           </button>
           {bounties.length > 0 && (
-            <button className={tab === "bounties" ? "on" : ""} onClick={() => setTab("bounties")}>
-              Bounties <em>{bounties.filter((b) => b.paid).length}/{bounties.length}</em>
+            <button className={tab === "bounties" ? "on" : ""} aria-pressed={tab === "bounties"} aria-label={`Bounties, ${bountiesPaid} of ${bounties.length} bounties paid`} onClick={() => setTab("bounties")}>
+              Bounties <em>{bountiesPaid}/{bounties.length}</em>
             </button>
           )}
-          <button className={tab === "disciplines" ? "on" : ""} onClick={() => setTab("disciplines")}>
-            Disciplines {hud.focusFree > 0 && <em>{hud.focusFree}</em>}
+          <button className={tab === "disciplines" ? "on" : ""} aria-pressed={tab === "disciplines"} aria-label={`Disciplines${focusFree > 0 ? `, ${focusFree} focus free` : ""}`} onClick={() => setTab("disciplines")}>
+            Disciplines {focusFree > 0 && <em>{focusFree}</em>}
           </button>
-          <button className={tab === "talents" ? "on" : ""} onClick={() => setTab("talents")}>
-            Talents {hud.talentFree > 0 && <em>{hud.talentFree}</em>}
+          <button className={tab === "talents" ? "on" : ""} aria-pressed={tab === "talents"} aria-label={`Talents${talentFree > 0 ? `, ${countLabel(talentFree, "point")} to spend` : ""}`} onClick={() => setTab("talents")}>
+            Talents {talentFree > 0 && <em>{talentFree}</em>}
           </button>
-          <button className={tab === "deeds" ? "on" : ""} onClick={() => setTab("deeds")}>
-            Deeds <em>{deeds.filter((d) => d.done).length}/{deeds.length}</em>
+          <button className={tab === "deeds" ? "on" : ""} aria-pressed={tab === "deeds"} aria-label={`Deeds, ${deedsDone} of ${deeds.length} deeds done`} onClick={() => setTab("deeds")}>
+            Deeds <em>{deedsDone}/{deeds.length}</em>
           </button>
         </div>
         {tab === "bounties" && (
           <div className="vm-journal vm-scroll">
-            <p className="vm-sub">Three bounties stand on the board. Kill what is asked, then claim the pay here. A new board goes up when all three are paid.</p>
+            <p className="vm-sub">{bounties.length} {bounties.length === 1 ? "bounty stands" : "bounties stand"} on the board. Kill what is asked, then claim the pay here. A new board goes up when all are paid.</p>
             {bounties.map((b) => (
               <div key={b.id} className={`vm-quest ${b.paid ? "done" : "main"}`}>
                 <b>
@@ -1296,13 +1420,13 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
                 <span>{b.text}</span>
                 <small>Pays {b.reward}</small>
                 {!b.paid && b.n >= b.of && (
-                  <button className="vm-mbtn small primary vm-claim" onClick={() => api.claimBounty(b.id)}>
+                  <button className="vm-mbtn small primary vm-claim" aria-label={`Claim ${b.name}: pays ${b.reward}`} onClick={() => api.claimBounty(b.id)}>
                     Claim
                   </button>
                 )}
               </div>
             ))}
-            {finds && <p className="vm-sub">Off the roads: {finds.caches} hidden caches opened, {finds.stones} rune stones read.</p>}
+            {finds && <p className="vm-sub">Off the roads: {countLabel(finds.caches, "hidden cache")} opened, {countLabel(finds.stones, "rune stone")} read.</p>}
           </div>
         )}
         {tab === "disciplines" && dis && (
@@ -1320,22 +1444,27 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
                 <div key={d.id} className={`vm-tree ${d.open ? "" : "shut"}`}>
                   <h3>{d.name}</h3>
                   <small>{d.sub}</small>
-                  {d.techniques.map((t) => (
+                  {d.techniques.map((t) => {
+                    const { name, focused, open, needs, text } = t;
+                    return (
                     <button
                       key={t.id}
-                      className={`vm-talent vm-technique ${t.focused ? "has" : ""} ${t.open ? "" : "locked"}`}
-                      disabled={!t.open || (!t.focused && dis.used >= dis.slots)}
+                      className={`vm-talent vm-technique ${focused ? "has" : ""} ${open ? "" : "locked"}`}
+                      disabled={!open || (!focused && focusFull)}
+                      aria-pressed={focused}
+                      aria-label={!open ? `${name}, closed. Needs: ${needs}` : !focused && focusFull ? `Put ${name} in focus, every slot is full` : `${focused ? "Take" : "Put"} ${name} ${focused ? "out of" : "in"} focus`}
                       onClick={() => api.focus(t.id)}
                     >
                       <b>
-                        {t.name}
-                        <em>{t.focused ? "In focus" : t.open ? "Open" : "Closed"}</em>
+                        {name}
+                        <em>{focused ? "In focus" : open ? "Open" : "Closed"}</em>
                       </b>
-                      <span>{t.text}</span>
-                      {!t.open && <small>Needs: {t.needs}</small>}
-                      {t.open && !t.focused && dis.used >= dis.slots && <small>Every slot is full. Take one out of focus first.</small>}
+                      <span>{text}</span>
+                      {!open && <small>Needs: {needs}</small>}
+                      {open && !focused && focusFull && <small>Every slot is full. Take one out of focus first.</small>}
                     </button>
-                  ))}
+                    );
+                  })}
                 </div>
               ))}
             </div>
@@ -1344,15 +1473,18 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
         {tab === "talents" && tal && (
           <div className="vm-journal vm-scroll">
             <p className="vm-sub">
-              {tal.free > 0 ? `${tal.free} point${tal.free > 1 ? "s" : ""} to spend. ` : "No points to spend. "}One point comes with each level up to 25. There are more ranks than points, so choose.
+              {tal.free > 0 ? `${tal.free} point${tal.free > 1 ? "s" : ""} to spend. ` : "No points to spend. "}One point comes with each level up to {TALENT_LEVEL_CAP}. There are more ranks than points, so choose.
             </p>
             <div className="vm-talents">
               {tal.trees.map((t) => (
                 <div key={t.id} className="vm-tree">
                   <h3>{t.name}</h3>
                   <small>{t.sub}</small>
-                  {t.list.map((d) => (
-                    <button key={d.id} className={`vm-talent ${d.rank > 0 ? "has" : ""}`} disabled={tal.free <= 0 || d.rank >= d.max} onClick={() => api.learn(d.id)}>
+                  {t.list.map((d) => {
+                    const rank = `${d.name}, rank ${d.rank} of ${d.max}`;
+                    const verb = d.rank > 0 ? "Raise" : "Learn";
+                    return (
+                    <button key={d.id} className={`vm-talent ${d.rank > 0 ? "has" : ""}`} disabled={tal.free <= 0 || d.rank >= d.max} aria-label={d.rank >= d.max ? `${rank}, maxed` : tal.free <= 0 ? `${verb} ${rank}, no points to spend` : `${verb} ${rank}`} onClick={() => api.learn(d.id)}>
                       <b>
                         {d.name}
                         <em>{d.rank}/{d.max}</em>
@@ -1360,7 +1492,8 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
                       <span>{d.text}</span>
                       {d.next && tal.free > 0 && <small>Next: {d.next}</small>}
                     </button>
-                  ))}
+                    );
+                  })}
                 </div>
               ))}
             </div>
@@ -1369,12 +1502,12 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
         {tab === "marks" && (
           <div className="vm-journal vm-scroll">
             <p className="vm-sub">The March has no classes. What you do, often enough, leaves a mark.</p>
-            {hud.codex?.card && (
+            {card && (
               <div className="vm-card">
                 <b>{hud.name}</b>
-                <em>{hud.codex.card.title}</em>
+                <em>{card.title}</em>
                 <div className="vm-card-grid">
-                  {hud.codex.card.lines.map(([k, v]) => (
+                  {card.lines.map(([k, v]) => (
                     <span key={k}>
                       <small>{k}</small>
                       {v}
@@ -1387,10 +1520,10 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
               <div key={m.id} className={`vm-quest vm-mark ${m.rank > 0 ? "main" : ""}`}>
                 <b>
                   {m.name}
-                  <em>{m.rank > 0 ? "Rank " + ["", "I", "II", "III"][m.rank] : "Unmarked"}</em>
+                  <em>{m.rank > 0 ? "Rank " + RANK_NAMES[m.rank] : "Unmarked"}</em>
                 </b>
                 <span>{m.rank > 0 ? m.boon : m.how}</span>
-                {m.rank < 3 ? (
+                {m.rank < MAX_RANK ? (
                   <>
                     <div className="vm-mark-bar">
                       <i style={{ width: `${Math.min(100, (m.have / m.need) * 100)}%` }} />
@@ -1412,7 +1545,7 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
             {places.map((p) => (
               <div key={p.id} className={`vm-quest ${p.found ? "main" : ""} ${p.heard || p.found ? "" : "done"}`}>
                 <b>
-                  {p.heard || p.found ? p.name : "? ? ?"}
+                  {p.heard || p.found ? p.name : <span role="img" aria-label="Unknown place">? ? ?</span>}
                   {p.found && <em>Found</em>}
                 </b>
                 <span>{p.heard ? p.line : p.found ? "Found without being told." : "No one has told you of this yet."}</span>
@@ -1425,10 +1558,10 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
             {beasts.map((b) => (
               <div key={b.id} className={`vm-quest ${b.boss ? "main" : ""} ${b.seen ? "" : "done"}`}>
                 <b>
-                  {b.seen ? b.name : "? ? ?"}
+                  {b.seen ? b.name : <span role="img" aria-label="Unknown beast">? ? ?</span>}
                   {b.kills > 0 && (
                     <em>
-                      {["", "", "Known", "Studied", "Mastered"][b.rank]} ×{b.kills}
+                      {STUDY_NAMES[b.rank]} ×{b.kills}
                     </em>
                   )}
                 </b>
@@ -1463,7 +1596,7 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
           {live.length === 0 && <p className="vm-sub">No open quests. People in towns have work; talk to them.</p>}
           {live.map((j) => (
             <div key={j.id} className={`vm-quest ${j.main ? "main" : ""} ${j.tracked ? "tracked" : ""}`}>
-              <button className="vm-quest-follow" aria-pressed={j.tracked} onClick={() => api.follow(j.id)}>{j.tracked ? "Following" : "Follow"}</button>
+              <button className="vm-quest-follow" aria-pressed={j.tracked} aria-label={`${j.tracked ? "Stop following" : "Follow"} ${j.name}`} onClick={() => api.follow(j.id)}>{j.tracked ? "Following" : "Follow"}</button>
               <b>{j.name}{j.shared && <em> · Party mission</em>}</b>
               <span>
                 {j.step} {j.progress && <em>{j.progress}</em>}
@@ -1484,47 +1617,48 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
 }
 
 function Talk({ api, hud }: { api: GameApi; hud: Hud }) {
-  const t = hud.talk!;
+  const { name, role, text, shop, more, trades } = hud.talk!;
   const [shown, setShown] = useState(0);
   useEffect(() => {
     setShown(0);
-    const id = setInterval(() => setShown((n) => (n >= t.text.length ? n : n + 2)), 16);
+    const id = setInterval(() => setShown((n) => (n >= text.length ? n : n + 2)), 16);
     return () => clearInterval(id);
-  }, [t.text]);
-  const done = shown >= t.text.length;
+  }, [text]);
+  const done = shown >= text.length;
   return (
-    <div className="vm-talk-wrap" onPointerDown={() => (done ? api.press("talk") : setShown(t.text.length))}>
-      <div className="vm-talk" onPointerDown={(e) => e.stopPropagation()} onClick={() => (done ? api.press("talk") : setShown(t.text.length))}>
-        {t.name && (
+    <div className="vm-talk-wrap" onPointerDown={() => (done ? api.press("talk") : setShown(text.length))}>
+      <div className="vm-talk" role="dialog" aria-label={name ? `Talking with ${name}` : "Conversation"} onPointerDown={(e) => e.stopPropagation()} onClick={() => (done ? api.press("talk") : setShown(text.length))}>
+        {name && (
           <div className="vm-talk-name">
-            {t.name}
-            {t.role && <small>{t.role}</small>}
+            {name}
+            {role && <small>{role}</small>}
           </div>
         )}
-        <p>{t.text.slice(0, shown)}</p>
-        {t.shop && done && !t.more && (
+        <p role="img" aria-label={text}><span aria-hidden="true">{text.slice(0, shown)}</span></p>
+        {shop && done && !more && (
           <div className="vm-trades" onClick={(e) => e.stopPropagation()}>
-            <button className="vm-mbtn small primary" onClick={() => api.openShop(t.shop!)}>
+            <button className="vm-mbtn small primary" aria-label={name ? `Trade with ${name}` : "Trade"} onClick={() => api.openShop(shop!)}>
               Trade
             </button>
           </div>
         )}
-        {t.trades.length > 0 && done && (
+        {trades.length > 0 && done && (
           <div className="vm-trades" onClick={(e) => e.stopPropagation()}>
-            {t.trades.map((tr) => (
-              <button key={tr.id} className="vm-mbtn small" disabled={!tr.ok} onClick={() => api.trade(tr.id)}>
+            {trades.map((tr) => (
+              <button key={tr.id} className="vm-mbtn small" disabled={!tr.ok} aria-label={`${tr.label}${tr.ok ? "" : ", not enough materials"}`} onClick={() => api.trade(tr.id)}>
                 {tr.label}
               </button>
             ))}
           </div>
         )}
-        <div className="vm-talk-more">{done ? (t.more ? "Tap to continue" : "Tap to close") : ""}</div>
+        <div className="vm-talk-more">{done ? (more ? "Tap to continue" : "Tap to close") : ""}</div>
       </div>
     </div>
   );
 }
 
 function Reward({ api, hud }: { api: GameApi; hud: Hud }) {
+  const primaryRef = usePanelFocus<HTMLButtonElement>();
   return (
     <div className="vm-reward">
       <div className="vm-reward-title">{hud.rewardText?.title ?? "Victory"}</div>
@@ -1539,7 +1673,7 @@ function Reward({ api, hud }: { api: GameApi; hud: Hud }) {
         ))}
       </div>
       {hud.rewardText?.seal && <div className="vm-seal">{hud.rewardText.seal}</div>}
-      <button className="vm-mbtn primary" onClick={() => api.press("rewardClose")}>
+      <button ref={primaryRef} className="vm-mbtn primary" onClick={() => api.press("rewardClose")}>
         Take them
       </button>
     </div>
@@ -1547,15 +1681,14 @@ function Reward({ api, hud }: { api: GameApi; hud: Hud }) {
 }
 
 function DeathScreen({ api, hud }: { api: GameApi; hud: Hud }) {
-  const wakeRef = useRef<HTMLButtonElement>(null);
+  const wakeRef = usePanelFocus<HTMLButtonElement>();
   const d = hud.death!;
   const hasAlly = !!(hud.online && hud.online.players.some((p) => !p.me && !p.away && !p.dead));
-  const buriedPct = Math.min(100, (d.buried.have / Math.max(1, d.buried.need)) * 100);
-  const buriedRank = RANK_NAMES[d.buried.rank] || "";
+  const pad = hud.pad;
+  const buried = d.buried;
+  const buriedPct = Math.min(100, (buried.have / Math.max(1, buried.need)) * 100);
+  const buriedRank = RANK_NAMES[buried.rank] || "";
 
-  useEffect(() => {
-    wakeRef.current?.focus({ preventScroll: true });
-  }, []);
 
   return (
     <div
@@ -1565,7 +1698,7 @@ function DeathScreen({ api, hud }: { api: GameApi; hud: Hud }) {
       aria-labelledby="vm-dead-title"
     >
       <div className="vm-dead-card">
-        <div className="vm-dead-art" style={{ backgroundImage: `url(/art/zone-${hud.zone}.webp)` }} aria-hidden="true" />
+        <div className="vm-dead-art" style={{ backgroundImage: `url(${zoneArtUrl(hud.zone)})` }} aria-hidden="true" />
         <div className="vm-dead-head">
           <div className="vm-dead-zone">{d.fellIn}</div>
           <h2 id="vm-dead-title" className="vm-dead-title">You fell</h2>
@@ -1588,12 +1721,12 @@ function DeathScreen({ api, hud }: { api: GameApi; hud: Hud }) {
             <div className="vm-dead-mark">
               <div className="vm-dead-mark-head">
                 <span>Much-Buried{buriedRank ? ` ${buriedRank}` : ""}</span>
-                <em>{d.buried.rank >= 3 ? `${d.falls} falls` : `${d.buried.have} / ${d.buried.need}`}</em>
+                <em>{buried.rank >= MAX_RANK ? countLabel(d.falls, "fall") : `${buried.have} / ${buried.need}`}</em>
               </div>
               <div className="vm-mark-bar" aria-hidden="true">
                 <i style={{ width: `${buriedPct}%` }} />
               </div>
-              {d.buried.boon && <small className="vm-dead-boon">{d.buried.boon}</small>}
+              {buried.boon && <small className="vm-dead-boon">{buried.boon}</small>}
             </div>
           </div>
         </div>
@@ -1614,8 +1747,8 @@ function DeathScreen({ api, hud }: { api: GameApi; hud: Hud }) {
           >
             <span>{d.waking ? "Waking…" : "Wake"}</span>
             {!d.waking && (
-              <kbd className={`vm-dead-key${hud.pad ? " pad" : ""}`}>
-                {hud.pad ? "A" : "E / Enter"}
+              <kbd className={`vm-dead-key${pad ? " pad" : ""}`} aria-hidden="true">
+                {pad ? "A" : "E / Enter"}
               </kbd>
             )}
           </button>
@@ -1626,11 +1759,14 @@ function DeathScreen({ api, hud }: { api: GameApi; hud: Hud }) {
 }
 
 function Ending({ api, hud }: { api: GameApi; hud: Hud }) {
+  const primaryRef = usePanelFocus<HTMLButtonElement>();
+  const graveKing = hud.ending === "graveking";
+  const stats = hud.stats;
   return (
     <div className="vm-panel-screen">
-      <div className="vm-panel ending">
-        <div className="vm-wordmark">{hud.ending === "graveking" ? "THE GRAVE KING HAS FALLEN" : "TO BE CONTINUED"}</div>
-        {hud.ending === "graveking" ? (
+      <div className="vm-panel ending" role="dialog" aria-modal="true" aria-label={graveKing ? "The Grave King has fallen" : "To be continued"}>
+        <div className="vm-wordmark">{graveKing ? "THE GRAVE KING HAS FALLEN" : "TO BE CONTINUED"}</div>
+        {graveKing ? (
           <p>The salt road waits.</p>
         ) : (
           <p>
@@ -1640,7 +1776,7 @@ function Ending({ api, hud }: { api: GameApi; hud: Hud }) {
         )}
         <div className="vm-endstats">
           <div>
-            <b>{fmtTime(hud.stats.time)}</b>
+            <b>{fmtTime(stats.time)}</b>
             <span>played</span>
           </div>
           <div>
@@ -1648,19 +1784,19 @@ function Ending({ api, hud }: { api: GameApi; hud: Hud }) {
             <span>level</span>
           </div>
           <div>
-            <b>{hud.stats.kills}</b>
-            <span>foes</span>
+            <b>{stats.kills}</b>
+            <span>{stats.kills === 1 ? "foe" : "foes"}</span>
           </div>
           <div>
-            <b>{hud.stats.deaths}</b>
-            <span>falls</span>
+            <b>{stats.deaths}</b>
+            <span>{stats.deaths === 1 ? "fall" : "falls"}</span>
           </div>
         </div>
         <p className="vm-sub">
-          The end of this chapter of VEYRMARCH. Your character, gear and world are saved{hud.ending === "graveking" ? "." : "; the Frostlands, the Wasteland and the Tear come next."}
+          The end of this chapter of VEYRMARCH. Your character, gear and world are saved{graveKing ? "." : "; the Frostlands, the Wasteland and the Tear come next."}
         </p>
         <div className="vm-row">
-          <button className="vm-mbtn primary" onClick={() => api.press("endClose")}>
+          <button ref={primaryRef} className="vm-mbtn primary" onClick={() => api.press("endClose")}>
             Keep exploring
           </button>
           <button className="vm-mbtn" onClick={() => api.toTitle()}>

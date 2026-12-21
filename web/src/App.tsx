@@ -1130,17 +1130,20 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                     {selected.enchants.length > 0 && (
                       <div className="vm-enchants">
                         <p className="vm-sub">The enchanter can set one rune (it replaces any other):</p>
-                        {selected.enchants.map((e) => (
-                          <div key={e.id} className={`vm-enchant ${e.ok ? "ok" : ""}`}>
+                        {selected.enchants.map((e) => {
+                          const { id, name: runeName, text, cost, ok } = e;
+                          return (
+                          <div key={id} className={`vm-enchant ${ok ? "ok" : ""}`}>
                             <div>
-                              <b>{e.name}</b> <span>{e.text}</span>
-                              <em>{e.cost}</em>
+                              <b>{runeName}</b> <span>{text}</span>
+                              <em>{cost}</em>
                             </div>
-                            <button className="vm-mbtn small primary" disabled={!e.ok} aria-label={`Set ${e.name} on ${selected.name}: ${e.cost}${e.ok ? "" : ", not enough materials"}`} onClick={() => api.enchant(selected.uid, e.id)}>
+                            <button className="vm-mbtn small primary" disabled={!ok} aria-label={`Set ${runeName} on ${selected.name}: ${cost}${ok ? "" : ", not enough materials"}`} onClick={() => api.enchant(selected.uid, id)}>
                               Set
                             </button>
                           </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     )}
                   </>

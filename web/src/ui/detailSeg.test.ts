@@ -9,7 +9,7 @@ test("detail actions name the item or rune they act on", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.ok(src.includes("aria-label={`${selected.food > 0 ? (selected.raw ? \"Eat raw\" : \"Eat\") : \"Use\"} ${selected.name}`}"), "eat/use label does not name the item");
   assert.ok(src.includes("aria-label={`Equip ${selected.name}`}"), "equip label does not name the item");
-  assert.ok(src.includes("aria-label={`Set ${e.name} on ${selected.name}:"), "enchant label does not name rune and item");
+  assert.ok(src.includes("aria-label={`Set ${runeName} on ${selected.name}:"), "enchant label does not name rune and item");
 });
 
 test("detail Type labels every item kind, coin included", () => {
@@ -24,7 +24,7 @@ test("detail Type labels every item kind, coin included", () => {
 
 test("enchant Set button announces its cost", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
-  assert.ok(src.includes("on ${selected.name}: ${e.cost}"), "enchant label hides cost");
+  assert.ok(src.includes("on ${selected.name}: ${cost}"), "enchant label hides cost");
 });
 
 test("kind and gear-slot labels are type-complete against the item unions", () => {
@@ -40,7 +40,7 @@ test("disabled enchant Set button says materials are short", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   // e.ok is purely "cost affordable" in Game's snapshot, so a disabled
   // Set button can state that reason instead of promising the action.
-  assert.ok(src.includes('${e.ok ? "" : ", not enough materials"}'), "enchant label hides why it is disabled");
+  assert.ok(src.includes('${ok ? "" : ", not enough materials"}'), "enchant label hides why it is disabled");
 });
 
 test("hotbar assign slots say why they are disabled", () => {
@@ -134,4 +134,12 @@ test("bag grid rows resolve their fields once", () => {
   assert.ok(src.includes("const { uid, id, count, equipped, rarity } = i;"), "bag grid fields not resolved once");
   assert.ok(src.includes("const on = sel === uid;"), "bag grid selection not resolved once");
   assert.ok(!src.includes("sel === i.uid"), "bag grid still walks i.uid for selection");
+});
+
+// Enchant rows walked e.ok (class, disabled, label), e.id, e.name
+// and e.cost repeatedly per render.
+test("enchant rows resolve their fields once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("const { id, name: runeName, text, cost, ok } = e;"), "enchant fields not resolved once");
+  assert.ok(!src.includes("disabled={!e.ok}"), "enchant row still walks e.ok");
 });

@@ -1704,6 +1704,8 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
                     const blocked = !focused && focusFull;
                     const focusLabel = focused ? `Take ${name} out of focus` : `Put ${name} in focus`;
                     const techniqueLabel = closed ? `${name}, closed. Needs: ${needs}` : blocked ? `Put ${name} in focus, every slot is full` : focusLabel;
+                    const needsNote = closed ? `Needs: ${needs}` : "";
+                    const fullNote = open && blocked ? "Every slot is full. Take one out of focus first." : "";
                     const state = focused ? "In focus" : open ? "Open" : "Closed";
                     const rowClass = ["vm-talent", "vm-technique", focused && "has", closed && "locked"].filter(Boolean).join(" ");
                     return (
@@ -1720,8 +1722,8 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
                         <em>{state}</em>
                       </b>
                       <span>{text}</span>
-                      {closed && <small>Needs: {needs}</small>}
-                      {open && blocked && <small>Every slot is full. Take one out of focus first.</small>}
+                      {closed && <small>{needsNote}</small>}
+                      {open && blocked && <small>{fullNote}</small>}
                     </button>
                     );
                   })}

@@ -208,3 +208,16 @@ test("talent rows resolve learn label once", () => {
   assert.ok(talents.includes('const learnLabel = maxed ? `${rank}, maxed` : noPoints ? `${verb} ${rank}, no points to spend` : `${verb} ${rank}`;'), "learn label not resolved once");
   assert.ok(talents.includes("aria-label={learnLabel}"), "talent aria-label does not read learnLabel");
 });
+
+// Technique rows built the needs and slots-full notes inline in JSX
+// beside resolved closed/open/blocked; resolve each note once.
+test("technique rows resolve needs and full notes once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const journal = src.slice(src.indexOf("function Journal"), src.indexOf("function Talk"));
+  const disciplines = journal.slice(journal.indexOf("{onDisciplines &&"), journal.indexOf("{onTalents &&"));
+  assert.ok(disciplines.includes('const needsNote = closed ? `Needs: ${needs}` : "";'), "needs note not resolved once");
+  assert.ok(disciplines.includes('const fullNote = open && blocked ? "Every slot is full. Take one out of focus first." : "";'), "full note not resolved once");
+  assert.ok(disciplines.includes("{closed && <small>{needsNote}</small>}"), "technique row does not read needsNote");
+  assert.ok(disciplines.includes("{open && blocked && <small>{fullNote}</small>}"), "technique row does not read fullNote");
+  assert.equal(disciplines.split("<small>Needs: {needs}</small>").length - 1, 0, "needs note still built in JSX");
+});

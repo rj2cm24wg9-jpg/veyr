@@ -313,3 +313,10 @@ test("generic resolves trinket kind once", () => {
   assert.ok(icons.includes("if (trinket)"), "branch does not read trinket");
   assert.ok(!icons.includes('if (kind === "trinket")'), "trinket still branched inline");
 });
+
+// Generic consumable branched kind inline beside resolved trinket; resolve consumable once.
+test("generic resolves consumable kind once", () => {
+  assert.ok(icons.includes('const consumable = kind === "consumable";'), "consumable const missing");
+  assert.ok(icons.includes("if (consumable) {"), "branch does not read consumable");
+  assert.ok(!icons.includes('if (kind === "consumable")'), "consumable still branched inline");
+});

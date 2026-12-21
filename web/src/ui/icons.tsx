@@ -680,7 +680,8 @@ function generic(id: string) {
         <path d="M24 22 V14" stroke="#8e2f2f" strokeWidth={3} />
       </g>
     );
-  if (kind === "consumable") {
+  const consumable = kind === "consumable";
+  if (consumable) {
     // each named drink/salve reads by its own colour; substring rules are the fallback
     const liquids: Record<string, string> = {
       cons_greater_draught: "#e83a5a", // brighter than the plain draught's #c8384a

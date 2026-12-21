@@ -227,3 +227,10 @@ test("consumable resolves feast once", () => {
   assert.ok(icons.includes("if (feast)"), "feast branch does not read feast");
   assert.ok(!icons.includes('if (id === "cons_home_hearth_feast")'), "feast still branched inline");
 });
+
+// Generic coin branched by raw id beside resolved metal/trim; resolve coinCrown once.
+test("generic resolves coin crown once", () => {
+  assert.ok(icons.includes('const coinCrown = id === "coin_crown";'), "coinCrown const missing");
+  assert.ok(icons.includes("if (coinCrown)"), "coin branch does not read coinCrown");
+  assert.ok(!icons.includes('if (id === "coin_crown")'), "coin crown still branched inline");
+});

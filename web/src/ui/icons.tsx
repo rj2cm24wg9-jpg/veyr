@@ -431,7 +431,8 @@ function generic(id: string) {
   const forged = MATERIAL_TINT.find(([k]) => id.includes(k))?.[1];
   const metal = forged ?? (id === "wpn_ember_sword" ? "#e0a070" : id === "wpn_finlay_longsword" || set === "bk" ? "#2c2e34" : set === "hound" ? "#2a2622" : TIER_METAL[Math.min(6, tier)]);
   const trim = rarity === "unique" || rarity === "legendary" ? "#d7a441" : "#4a3a2a";
-  if (id === "coin_crown")
+  const coinCrown = id === "coin_crown";
+  if (coinCrown)
     return (
       <g {...S}>
         <circle cx="20" cy="26" r="11" fill="#c9b48a" />

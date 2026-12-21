@@ -144,3 +144,13 @@ test("journal resolves entries and card once", () => {
   assert.ok(journal.includes("{card && ("), "card gate does not read the shared const");
   assert.ok(journal.includes("<em>{card.title}</em>"), "card title does not read the shared const");
 });
+
+// Journal filtered the entry list twice per render to split live
+// quests from done ones; now one partition pass.
+test("journal partitions entries in one pass", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const journal = src.slice(src.indexOf("function Journal"), src.indexOf("function Talk"));
+  assert.ok(!journal.includes("entries.filter"), "journal still filters entries per partition");
+  assert.ok(journal.includes("const live: typeof entries = [];"), "live partition missing");
+  assert.ok(journal.includes("(j.done ? done : live).push(j);"), "entries not partitioned in one pass");
+});

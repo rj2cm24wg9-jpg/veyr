@@ -1337,8 +1337,9 @@ function TravelMap({ api, hud }: { api: GameApi; hud: Hud }) {
 
 function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
   const entries = hud.journal;
-  const live = entries.filter((j) => !j.done);
-  const done = entries.filter((j) => j.done);
+  const live: typeof entries = [];
+  const done: typeof entries = [];
+  for (const j of entries) (j.done ? done : live).push(j);
   const [tab, setTab] = useState<"quests" | "marks" | "places" | "beasts" | "deeds" | "talents" | "disciplines" | "bounties">(() => {
     const hint = journalTabHint.current;
     journalTabHint.current = null;

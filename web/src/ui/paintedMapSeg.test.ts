@@ -27,7 +27,7 @@ test("legend kinds are gathered in one pass over the marks", () => {
   // on every render; now one present-set is built from the marks.
   assert.ok(!src.includes("marks.some"), "legend filter must not rescan marks per kind");
   assert.ok(src.includes("const present = new Set<Kind>();"), "present kinds set missing");
-  assert.ok(src.includes("present.add(m.k);"), "present kinds not gathered in one pass");
+  assert.ok(src.includes("present.add(k);"), "present kinds not gathered in one pass");
 });
 
 test("chart fields are resolved once, not walked per readout", () => {
@@ -42,9 +42,9 @@ test("goal, legend kinds and canvas notes are gathered in one pass over the mark
   // goal, map for the legend kinds, map again for the canvas label.
   assert.ok(!src.includes("marks.find"), "goal still found by rescanning marks");
   assert.ok(!src.includes("marks.map"), "marks still mapped per readout");
-  assert.ok(src.includes("for (const m of marks)"), "marks not gathered in one pass");
-  assert.ok(src.includes("present.add(m.k);"), "legend kinds not gathered in the pass");
-  assert.ok(src.includes("notes.push(`${labels[m.k]}: ${m.label}`);"), "canvas notes not gathered in the pass");
+  assert.ok(src.includes("for (const { k, label } of marks)"), "marks not gathered in one pass");
+  assert.ok(src.includes("present.add(k);"), "legend kinds not gathered in the pass");
+  assert.ok(src.includes("notes.push(`${labels[k]}: ${label}`);"), "canvas notes not gathered in the pass");
 });
 
 test("inspected pin and leader lines are gathered in one pass over the pins", () => {
@@ -75,4 +75,12 @@ test("land, ally and leader rows resolve their fields once", () => {
   for (const walk of ["l.id", "l.here", "l.visited", "l.name", "a.name", "a.land", "p.id", "p.ax", "p.ay", "p.x", "p.y"]) {
     assert.equal(rows.split(walk).length - 1, 0, `${walk} still walked in rows`);
   }
+});
+
+test("marks gather resolves kind and label once", () => {
+  // The marks pass walked m.k three times (goal gate, present set,
+  // note) plus m.label, and the objective note walked goal.label.
+  assert.ok(src.includes("for (const { k, label } of marks)"), "mark fields not destructured once");
+  assert.ok(!src.includes("m.k"), "m.k still walked");
+  assert.ok(!src.includes("goal.label"), "goal.label still walked");
 });

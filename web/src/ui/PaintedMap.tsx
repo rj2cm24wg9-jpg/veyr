@@ -85,13 +85,13 @@ export function PaintedMap({ chart }: { chart: Chart }) {
     if (pin.id === inspectId && !inspected) inspected = pin;
     if (pin.ax !== pin.x || pin.ay !== pin.y) leaders.push(pin);
   }
-  let goal: ChartMark | undefined;
+  let goalLabel: string | undefined;
   const present = new Set<Kind>();
   const notes: string[] = [];
-  for (const m of marks) {
-    if (m.k === "goal" && !goal) goal = m;
-    present.add(m.k);
-    notes.push(`${labels[m.k]}: ${m.label}`);
+  for (const { k, label } of marks) {
+    if (k === "goal" && !goalLabel) goalLabel = label;
+    present.add(k);
+    notes.push(`${labels[k]}: ${label}`);
   }
   const kinds = order.filter((k) => k === "me" || present.has(k));
   return (
@@ -124,7 +124,7 @@ export function PaintedMap({ chart }: { chart: Chart }) {
       <div className="vm-chart-key" role="group" aria-label="Map legend">
         {kinds.map((k) => <span key={k}><i className={k}><Seal kind={k} /></i>{labels[k]}</span>)}
       </div>
-      {goal && <p className="vm-chart-note"><b>Objective:</b> {goal.label}</p>}
+      {goalLabel && <p className="vm-chart-note"><b>Objective:</b> {goalLabel}</p>}
       {goalElsewhere && <p className="vm-chart-note"><b>Objective:</b> in {goalElsewhere}</p>}
       {alliesElsewhere.map(({ name: allyName, land }) => <p className="vm-chart-note" key={allyName}><b>{allyName}:</b> in {land}</p>)}
       <ol className="vm-lands" aria-label="Lands">

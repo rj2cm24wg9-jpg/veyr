@@ -1273,7 +1273,12 @@ function TravelMap({ api, hud }: { api: GameApi; hud: Hud }) {
   const m = hud.map!;
   const panel = useRef<HTMLDivElement>(null);
   const close = usePanelFocus<HTMLButtonElement>();
-  const zones = [...new Set(m.shrines.map((s) => s.zoneName))];
+  const byZone = new Map<string, typeof m.shrines>();
+  for (const s of m.shrines) {
+    const list = byZone.get(s.zoneName);
+    if (list) list.push(s);
+    else byZone.set(s.zoneName, [s]);
+  }
   return (
     <div className="vm-panel-screen vm-map-screen">
       <div className="vm-panel wide vm-map-panel" ref={panel} role="dialog" aria-modal="true" aria-labelledby="vm-map-heading"
@@ -1298,14 +1303,12 @@ function TravelMap({ api, hud }: { api: GameApi; hud: Hud }) {
         <div className="vm-journal vm-scroll">
           <PaintedMap chart={m.chart} />
           <h3 className="vm-chart-name">Shrines</h3>
-          {zones.map((zn) => (
+          {[...byZone].map(([zn, shrines]) => (
             <div key={zn}>
-              <h3 className="vm-zone-head" style={{ backgroundImage: `linear-gradient(90deg, rgba(20,17,14,.92) 0%, rgba(20,17,14,.35) 60%, rgba(20,17,14,.1)), url(${zoneArtUrl(m.shrines.find((x) => x.zoneName === zn)!.zone as ZoneId)})` }}>
+              <h3 className="vm-zone-head" style={{ backgroundImage: `linear-gradient(90deg, rgba(20,17,14,.92) 0%, rgba(20,17,14,.35) 60%, rgba(20,17,14,.1)), url(${zoneArtUrl(shrines[0].zone as ZoneId)})` }}>
                 {zn}
               </h3>
-              {m.shrines
-                .filter((s) => s.zoneName === zn)
-                .map((s) => (
+              {shrines.map((s) => (
                   <div key={s.id} className={`vm-craft ${s.known ? "ok" : ""}`}>
                     <div className="vm-craft-text">
                       <b>{s.name}</b>

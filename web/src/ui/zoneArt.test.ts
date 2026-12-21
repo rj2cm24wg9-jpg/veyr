@@ -27,5 +27,5 @@ test("every zone-art background in App goes through zoneArtUrl", () => {
   assert.ok(!app.includes("/art/zone-"), "zone art path template still copied in App");
   assert.ok(!app.includes('hud.zone === "mine"'), "inline mine/burger art mapping remains");
   assert.ok((app.match(/zoneArtUrl\(hud\.zone\)/g) ?? []).length >= 3, "region, pause and death art must all use zoneArtUrl");
-  assert.ok(app.includes("zoneArtUrl(m.shrines.find"), "shrine-head art must use zoneArtUrl");
+  assert.ok(app.includes("zoneArtUrl(shrines[0].zone"), "shrine-head art must use zoneArtUrl");
 });

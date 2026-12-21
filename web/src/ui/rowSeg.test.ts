@@ -253,3 +253,12 @@ test("play resolves region title fields once", () => {
   assert.ok(src.includes("const { place: placeName, placeSub, placeAt, placeBoss } = hud;"), "title fields not destructured once");
   assert.ok(src.includes("}, [placeAt, placeName, placeSub, placeBoss]);"), "title effect deps do not read the shared consts");
 });
+
+// TravelMap found each zone's first shrine and filtered the shrine
+// list again per zone per render; group shrines by zone once.
+test("travel map groups shrines by zone once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.equal(src.split("m.shrines.find").length - 1, 0, "travel map still finds first shrine per zone");
+  assert.equal(src.split(".filter((s) => s.zoneName").length - 1, 0, "travel map still filters shrines per zone");
+  assert.ok(src.includes("const byZone = new Map<string, typeof m.shrines>();"), "shrines not grouped by zone once");
+});

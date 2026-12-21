@@ -63,7 +63,7 @@ test("creator confirm says why it is disabled", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   // Confirm disables on an empty name, but the click handler that set
   // "Give your character a name" can never fire while disabled.
-  assert.ok(src.includes('${busy ? ", working" : !name.trim() ? ", give your character a name first" : ""}'), "confirm label hides why it is disabled");
+  assert.ok(src.includes('${busy ? ", working" : !hasName ? ", give your character a name first" : ""}'), "confirm label hides why it is disabled");
 });
 
 test("creator error is announced as an alert", () => {
@@ -89,4 +89,12 @@ test("creator Name label is tied to its input", () => {
   // "Name" did not focus the field like a label should.
   assert.ok(src.includes('<label htmlFor="vm-creator-name">Name</label>'), "Name label not tied to input");
   assert.ok(src.includes('id="vm-creator-name"'), "name input has no id for its label");
+});
+
+test("creator resolves whether a name is given once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const creator = src.slice(src.indexOf("function Creator("), src.indexOf("function ", src.indexOf("function Creator(") + 10));
+  assert.ok(creator.includes("const hasName = name.trim().length > 0;"), "name check is not resolved once");
+  assert.equal(creator.split("name.trim()").length - 1, 1, "name is trimmed more than once");
+  assert.ok(creator.includes("disabled={busy || !hasName}"), "confirm gate does not read the resolved check");
 });

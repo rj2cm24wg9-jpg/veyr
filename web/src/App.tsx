@@ -438,6 +438,7 @@ function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "No class
   const [busy, setBusy] = useState(false);
   const [localErr, setLocalErr] = useState("");
   const [look, setLook] = useState<Look>({ ...DEFAULT_LOOK });
+  const hasName = name.trim().length > 0;
   const set = (p: Partial<Look>) => {
     const next = { ...look, ...p };
     setLook(next);
@@ -510,10 +511,10 @@ function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "No class
           </button>
           <button
             className="vm-mbtn primary"
-            disabled={busy || !name.trim()}
-            aria-label={`${confirm}${busy ? ", working" : !name.trim() ? ", give your character a name first" : ""}`}
+            disabled={busy || !hasName}
+            aria-label={`${confirm}${busy ? ", working" : !hasName ? ", give your character a name first" : ""}`}
             onClick={async () => {
-              if (!name.trim()) {
+              if (!hasName) {
                 setLocalErr("Give your character a name.");
                 return;
               }

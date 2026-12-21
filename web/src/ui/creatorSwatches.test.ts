@@ -70,7 +70,7 @@ test("creator error is announced as an alert", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   // A failed confirm (e.g. online create rejected) drops the error in
   // unannounced, like the WebGL failure did before it became an alert.
-  assert.ok(src.includes('<p className="vm-err" role="alert">{error || localErr}</p>'), "creator error appears unannounced");
+  assert.ok(src.includes('<p className="vm-err" role="alert">{shownError}</p>'), "creator error appears unannounced");
 });
 
 test("creator swatch groups are named like the segment groups", () => {
@@ -126,4 +126,13 @@ test("creator resolves swatch selection once per row", () => {
     assert.ok(app.includes(`const on = look.${field} === i;`), `${field} selection not resolved once`);
     assert.equal(app.split(`look.${field} ===`).length - 1, 1, `look.${field} still compared outside the const`);
   }
+});
+
+// Creator resolved error || localErr twice per render (alert gate + text).
+test("creator resolves shown error once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const creator = src.slice(src.indexOf("function Creator("), src.indexOf("function ", src.indexOf("function Creator(") + 10));
+  assert.ok(creator.includes("const shownError = error || localErr;"), "shown error is not resolved once");
+  assert.equal(creator.split("error || localErr").length - 1, 1, "error fallback still resolved outside the const");
+  assert.ok(creator.includes('{shownError && <p className="vm-err" role="alert">{shownError}</p>}'), "alert does not read the resolved error");
 });

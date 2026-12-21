@@ -458,6 +458,7 @@ function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "No class
   const hasName = name.trim().length > 0;
   const cleanShaven = look.beard === 0;
   const bearded = look.beard === 1;
+  const shownError = error || localErr;
   const set = (p: Partial<Look>) => {
     const next = { ...look, ...p };
     setLook(next);
@@ -564,7 +565,7 @@ function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "No class
             {busy ? "…" : confirm}
           </button>
         </div>
-        {(error || localErr) && <p className="vm-err" role="alert">{error || localErr}</p>}
+        {shownError && <p className="vm-err" role="alert">{shownError}</p>}
       </div>
     </div>
   );

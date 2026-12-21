@@ -24,3 +24,11 @@ test("unknown percent gate is resolved once", () => {
   assert.ok(src.includes("const unknown = pct === null;"), "unknown gate const missing");
   assert.equal(src.split("pct === null").length - 1, 1, "pct null check re-derived");
 });
+
+// The section built the travel class inline in JSX while travel was
+// resolved once; resolve the loading class once beside travel.
+test("loading section resolves loading class once", () => {
+  assert.ok(src.includes('const loadingClass = ["vm-loading", travel && "vm-loading-travel"].filter(Boolean).join(" ");'), "loading class not resolved once");
+  assert.ok(src.includes("<section className={loadingClass}"), "section does not read loadingClass");
+  assert.equal(src.split('travel ? "vm-loading').length - 1, 0, "travel still branched in section class");
+});

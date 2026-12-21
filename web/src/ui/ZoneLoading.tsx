@@ -60,9 +60,10 @@ export function ZoneLoading({ zone, progress, indeterminate }: { zone: ZoneId; p
   const pct = indeterminate || progress === undefined ? null : Math.round(progress * 100);
   const unknown = pct === null;
   const travel = unknown && !indeterminate;
+  const loadingClass = ["vm-loading", travel && "vm-loading-travel"].filter(Boolean).join(" ");
   const label = `Loading ${name}`;
   return (
-    <section className={travel ? "vm-loading vm-loading-travel" : "vm-loading"} data-zone={zone} aria-label={label}>
+    <section className={loadingClass} data-zone={zone} aria-label={label}>
       <ZonePainting zone={zone} />
       <div className="vm-loading-frame" aria-hidden="true" />
       <div className="vm-loading-copy">

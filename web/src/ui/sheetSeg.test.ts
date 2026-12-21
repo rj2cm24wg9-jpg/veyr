@@ -36,3 +36,14 @@ test("every token the sheet lists is still defined in styles.css", () => {
   for (const r of list("RADII")) assert.ok(css.includes(`--r-${r}:`), `--r-${r} listed on sheet but not defined`);
   for (const t of list("MOTION")) assert.ok(css.includes(`--t-${t}:`), `--t-${t} listed on sheet but not defined`);
 });
+
+test("sheet space list covers every spacing token and chip size resolves once", () => {
+  const m = sheet.match(/const SPACE = \[([^\]]*)\]/);
+  assert.ok(m, "SPACE list missing from Sheet");
+  const space = [...m[1].matchAll(/\d+/g)].map((x) => x[0]);
+  for (const s of defined("sp")) assert.ok(space.includes(s), `--sp-${s} missing from sheet SPACE`);
+  for (const s of space) assert.ok(css.includes(`--sp-${s}:`), `--sp-${s} listed on sheet but not defined`);
+  // chip built var(--sp-…) twice (width and height)
+  assert.ok(sheet.includes("const size = `var(--sp-${s})`;"), "space chip size not resolved once");
+  assert.equal(sheet.split("var(--sp-${s})").length - 1, 1, "space var still built outside the const");
+});

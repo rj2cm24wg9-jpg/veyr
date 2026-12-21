@@ -48,12 +48,15 @@ export function Sheet() {
       </Sec>
 
       <Sec id="space" title="Space and shape">
-        {SPACE.map((s) => (
-          <div className="vm-sheet-chip" key={s}>
-            <i style={{ width: `var(--sp-${s})`, height: `var(--sp-${s})`, background: "var(--gold)" }} />
-            <code>--sp-{s}</code>
-          </div>
-        ))}
+        {SPACE.map((s) => {
+          const size = `var(--sp-${s})`;
+          return (
+            <div className="vm-sheet-chip" key={s}>
+              <i style={{ width: size, height: size, background: "var(--gold)" }} />
+              <code>--sp-{s}</code>
+            </div>
+          );
+        })}
         {RADII.map((r) => (
           <div className="vm-sheet-chip" key={r}>
             <i style={{ borderRadius: `var(--r-${r})`, background: "var(--copper)" }} />

@@ -7007,3 +7007,83 @@ describe("material tier-by-rarity matrix", () => {
     assert.equal(mats.length, 40);
   });
 });
+
+// ---------------------------------------------------------------------------
+// 137. Consumable tier-by-rarity matrix
+// ---------------------------------------------------------------------------
+
+describe("consumable tier-by-rarity matrix", () => {
+  it("every consumable is tier 0; rarity alone carries the ladder", () => {
+    // §136 matrices materials by tier and rarity. Consumables
+    // collapse the tier axis entirely: all 21 sit at tier 0, so
+    // progression is rarity-only (10 common, 7 uncommon, 3 rare,
+    // 1 epic). The sole epic is cons_last_rites; the rares are
+    // the greater draught and the two homestead top ends.
+    const cons = Object.values(PLAY_ITEMS).filter(
+      (d) => d.kind === "consumable",
+    );
+    const matrix: Record<number, Record<string, number>> = {};
+    for (const d of cons) {
+      const row = (matrix[d.tier] ??= {});
+      row[d.rarity] = (row[d.rarity] ?? 0) + 1;
+    }
+    assert.deepEqual(matrix, {
+      0: { common: 10, uncommon: 7, rare: 3, epic: 1 },
+    });
+    assert.equal(cons.length, 21);
+    assert.deepEqual(
+      cons.filter((d) => d.rarity === "epic").map((d) => d.id),
+      ["cons_last_rites"],
+    );
+    assert.deepEqual(
+      cons
+        .filter((d) => d.rarity === "rare")
+        .map((d) => d.id)
+        .sort(),
+      ["cons_greater_draught", "cons_home_hearth_feast", "cons_home_ruby_elixir"],
+    );
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 138. Armour slot-by-rarity matrix
+// ---------------------------------------------------------------------------
+
+describe("armour slot-by-rarity matrix", () => {
+  it("legendaries are the bk set; trinkets never come common", () => {
+    // §129 matrices armour slot by tier, §131 kind by rarity.
+    // Slot by rarity: each of chest/head/hands/legs/feet holds
+    // exactly one legendary — the five tier-6 bk pieces — and
+    // the epics are the tier-7 gi set (shield included) plus
+    // the gold circlet and ruby amulet. Shields (off) have no
+    // rare or legendary; trinkets start at uncommon.
+    const armour = Object.values(PLAY_ITEMS).filter(
+      (d) => d.kind === "armour",
+    );
+    const matrix: Record<string, Record<string, number>> = {};
+    for (const d of armour) {
+      const row = (matrix[d.slot] ??= {});
+      row[d.rarity] = (row[d.rarity] ?? 0) + 1;
+    }
+    assert.deepEqual(matrix, {
+      off: { common: 6, uncommon: 2, epic: 1 },
+      chest: { common: 5, uncommon: 2, rare: 2, legendary: 1, epic: 1 },
+      head: { common: 3, uncommon: 2, rare: 2, legendary: 1, epic: 2 },
+      hands: { common: 4, uncommon: 2, rare: 2, legendary: 1, epic: 1 },
+      legs: { common: 4, uncommon: 2, rare: 2, legendary: 1, epic: 1 },
+      feet: { common: 3, uncommon: 3, rare: 2, legendary: 1, epic: 1 },
+      trinket: { uncommon: 1, rare: 1, epic: 1 },
+    });
+    assert.equal(armour.length, 63);
+    assert.deepEqual(
+      armour
+        .filter((d) => d.rarity === "legendary")
+        .map((d) => d.id)
+        .sort(),
+      ["arm_bk_chest", "arm_bk_feet", "arm_bk_hands", "arm_bk_head", "arm_bk_legs"],
+    );
+    const rows = matrix as Record<string, Record<string, number>>;
+    assert.equal(rows.off.rare, undefined);
+    assert.equal(rows.trinket.common, undefined);
+  });
+});

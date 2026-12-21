@@ -753,6 +753,7 @@ function generic(id: string) {
   if (id.startsWith("herb_")) {
     const marigold = id === "herb_marigold";
     const rotcap = id === "herb_rotcap";
+    const widowsveil = id === "herb_widowsveil";
     const petal = marigold ? "#e88a2a" : rotcap ? "#8a7460" : "#d6dcea";
     const core = marigold ? "#8a4a12" : rotcap ? "#4a3a30" : "#7a6aa8";
     const petalRows = [0, 60, 120, 180, 240, 300].map((r) => ({ r, transform: `rotate(${r} 24 15)` }));
@@ -767,7 +768,7 @@ function generic(id: string) {
             <circle cx="28" cy="13" r="1.6" fill="#c8b8a0" stroke="none" />
             <circle cx="31" cy="18" r="1.3" fill="#c8b8a0" stroke="none" />
           </>
-        ) : id === "herb_widowsveil" ? (
+        ) : widowsveil ? (
           // pale fronds hanging like a veil, not a flower head
           <>
             <path d="M24 20 C18 12 12 10 8 12 C12 20 18 24 24 22 C30 24 36 20 40 12 C36 10 30 12 24 20 Z" fill={petal} />

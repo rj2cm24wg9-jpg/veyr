@@ -160,3 +160,11 @@ test("ingot resolves fallback fill once", () => {
   assert.equal(icons.split("fill={lumpFill}").length - 1, 2, "ingot and lump must both read lumpFill");
   assert.ok(!icons.includes("fill={lumpCol}"), "ingot still reads raw lumpCol");
 });
+
+// Herb head branched widowsveil by raw id inline in JSX beside
+// resolved marigold/rotcap; resolve widowsveil once.
+test("herb resolves widowsveil once", () => {
+  assert.ok(icons.includes('const widowsveil = id === "herb_widowsveil";'), "widowsveil const missing");
+  assert.ok(icons.includes(") : widowsveil ? ("), "herb head does not read widowsveil");
+  assert.ok(!icons.includes('id === "herb_widowsveil" ?'), "widowsveil still branched inline in JSX");
+});

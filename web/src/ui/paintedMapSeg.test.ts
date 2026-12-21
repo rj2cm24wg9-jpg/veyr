@@ -155,3 +155,11 @@ test("map pin class format is owned once", () => {
   assert.ok(src.includes("className={pinClass(k)}"), "pin does not read pinClass");
   assert.equal(src.split("className={`vm-chart-pin").length - 1, 0, "pin class still built in JSX");
 });
+
+test("seal resolves rotation style once", () => {
+  // Seal built its rotation style inline in JSX beside resolved yaw;
+  // resolve the style once.
+  assert.ok(src.includes("const sealStyle = yaw ? { transform: `rotate(${yaw}rad)` } : undefined;"), "seal style not resolved once");
+  assert.ok(src.includes("style={sealStyle}"), "seal does not read sealStyle");
+  assert.equal(src.split("style={yaw ?").length - 1, 0, "seal style still built in JSX");
+});

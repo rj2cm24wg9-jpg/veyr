@@ -43,9 +43,10 @@ export function QuestTracker({ title, sub }: { title: string; sub: string }) {
     }
   });
   const toggle = () => {
-    setOpen(!open);
+    const next = !open;
+    setOpen(next);
     try {
-      localStorage.setItem(TRACKER_KEY, open ? "0" : "1");
+      localStorage.setItem(TRACKER_KEY, next ? "1" : "0");
     } catch {
       /* private mode: the choice lasts for this visit */
     }

@@ -44,3 +44,13 @@ test("quest tracker detail gate is resolved once", () => {
   assert.ok(src.includes('{showDetails && <span id="vm-tracker-details">{sub}</span>}'), "detail line does not read showDetails");
   assert.equal(src.split("open && sub").length - 1, 1, "detail gate still re-derived");
 });
+
+test("quest tracker toggle resolves next state once", () => {
+  // toggle negated open for setOpen and re-derived it for the
+  // persisted flag; one next const feeds both.
+  const src = readFileSync(new URL("./HudParts.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("const next = !open;"), "next state not resolved once");
+  assert.ok(src.includes("setOpen(next);"), "setOpen does not read next");
+  assert.ok(src.includes('localStorage.setItem(TRACKER_KEY, next ? "1" : "0");'), "persisted flag does not read next");
+  assert.ok(!src.includes("setOpen(!open)"), "toggle still negates open inline");
+});

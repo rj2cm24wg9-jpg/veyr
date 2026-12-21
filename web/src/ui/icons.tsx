@@ -773,16 +773,18 @@ function generic(id: string) {
     );
   // materials: a lump in its colour
   const col: Record<string, string> = { mat_coal: "#2a2826", mat_steel: "#c8ccd2", mat_black_iron: "#34363c", mat_wheat: "#d8b860", mat_meat: "#b05a4a", mat_hound_hide: "#2c2824", mat_boe_fang: "#efe8d8", mat_ember_shard: "#ff8a30", mat_king_marrow: "#e8dcc0" };
-  if (id === "mat_steel" || id === "mat_black_iron")
+  const lumpCol = col[id];
+  const ingot = id === "mat_steel" || id === "mat_black_iron";
+  if (ingot)
     return (
       <g {...S}>
-        <path d="M8 30 L16 20 H40 L32 30 Z" fill={col[id]} />
+        <path d="M8 30 L16 20 H40 L32 30 Z" fill={lumpCol} />
         <path d="M8 30 V36 H32 V30 M32 36 L40 26 V20" fill="#6a6e74" />
       </g>
     );
   return (
     <g {...S}>
-      <path d="M10 32 C10 20 18 12 28 14 C38 16 42 26 36 34 C30 40 14 40 10 32 Z" fill={col[id] ?? "#a39888"} />
+      <path d="M10 32 C10 20 18 12 28 14 C38 16 42 26 36 34 C30 40 14 40 10 32 Z" fill={lumpCol ?? "#a39888"} />
       {id === "mat_king_marrow" && <circle cx="24" cy="26" r="5" fill="#8e2f2f" />}
     </g>
   );

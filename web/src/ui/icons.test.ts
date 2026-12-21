@@ -144,3 +144,12 @@ test("timber icon resolves wood lookup once", () => {
   assert.ok(src.includes("const timber = wood[id];"), "timber not resolved once");
   assert.equal(src.split("wood[id]").length - 1, 1, "wood[id] walked more than once");
 });
+
+// Steel/black-iron ingot and the plain lump each looked up col[id]
+// for the same material colour.
+test("material lump resolves colour and ingot once", () => {
+  const src = readFileSync(new URL("./icons.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("const lumpCol = col[id];"), "lump colour not resolved once");
+  assert.ok(src.includes('const ingot = id === "mat_steel" || id === "mat_black_iron";'), "ingot not resolved once");
+  assert.equal(src.split("col[id]").length - 1, 1, "col[id] walked more than once");
+});

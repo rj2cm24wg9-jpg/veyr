@@ -259,7 +259,8 @@ test("bag category selection is resolved once per row", () => {
   const bag = src.slice(src.indexOf("function Bag"), src.indexOf("function Shop"));
   assert.ok(bag.includes("const on = cat === c;"), "category selection not resolved once");
   assert.equal(bag.split("cat === c").length - 1, 1, "cat === c still compared outside its const");
-  assert.ok(bag.includes('className={on ? "on" : ""} aria-pressed={on}'), "category button does not read its selection const");
+  assert.ok(bag.includes('className={catClass} aria-pressed={on}'), "category button does not read its selection const");
+  assert.ok(bag.includes('const catClass = on ? "on" : "";'), "category class not resolved once");
 });
 
 // Each shop tab button compared tab === "x" twice (class and
@@ -484,4 +485,14 @@ test("journal tabs resolve tab classes once", () => {
     assert.ok(journal.includes(`className={${tab}Class}`), `${tab} tab does not read ${tab}Class`);
     assert.equal(journal.split(`${on} ? "on"`).length - 1, 1, `${on} still branched outside its const`);
   }
+});
+
+// Bag category rows built their on class inline in JSX while
+// selection was resolved once; resolve the category class once.
+test("bag categories resolve category class once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const bag = src.slice(src.indexOf("function Bag"), src.indexOf("function Shop"));
+  assert.ok(bag.includes('const catClass = on ? "on" : "";'), "category class not resolved once");
+  assert.ok(bag.includes("className={catClass}"), "category button does not read catClass");
+  assert.equal(bag.split('className={on ? "on" : ""}').length - 1, 0, "category on class still branched in JSX");
 });

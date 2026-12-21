@@ -288,3 +288,13 @@ test("settings resolves music status once", () => {
   assert.ok(app.includes('<p aria-live="polite">{musicStatus}</p>'), "music line does not read musicStatus");
   assert.equal(app.split('{musicOff ? "Music is off."').length - 1, 0, "music status still branched in JSX");
 });
+
+// Settings built the gamepad connected suffix inline in JSX from
+// hud.pad; resolve pad and the heading once.
+test("settings resolves gamepad heading once", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(app.includes("const pad = hud.pad;"), "pad not resolved once");
+  assert.ok(app.includes('const gamepadHeading = pad ? "Gamepad (connected)" : "Gamepad";'), "gamepad heading not resolved once");
+  assert.ok(app.includes("<p>{gamepadHeading}:"), "gamepad line does not read gamepadHeading");
+  assert.equal(app.split('Gamepad{hud.pad ? " (connected)" : ""}').length - 1, 0, "gamepad suffix still branched in JSX");
+});

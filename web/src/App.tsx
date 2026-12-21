@@ -341,6 +341,7 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
   const quality = hud.quality;
   const fps = hud.fps;
   const nowPlaying = hud.nowPlaying;
+  const pad = hud.pad;
   const vol = hud.vol;
   const firstPerson = view.first;
   const soundOn = !muted;
@@ -351,6 +352,7 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
   const musicOffClass = [musicMuted && "on"].filter(Boolean).join(" ");
   const perfClass = [perfHud && "on"].filter(Boolean).join(" ");
   const musicOff = muted || musicMuted || vol.music === 0 || vol.master === 0;
+  const gamepadHeading = pad ? "Gamepad (connected)" : "Gamepad";
   const musicStatus = musicOff ? "Music is off." : nowPlaying ? `Now playing: ${nowPlaying}.` : "Music starts with your first tap, click or key.";
   return (
     <div className="vm-settings vm-scroll">
@@ -442,7 +444,7 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
           Touch: left thumb moves (push to the edge to run), right thumb drags the view. Tap the sword for quick strikes, hold it for a heavy blow. Roll with the arrow. Hold the shield to block; block just as a blow lands to parry. The ring button holds the view on one foe; tap it again to let go.
         </p>
         <Bindings />
-        <p>Gamepad{hud.pad ? " (connected)" : ""}: left stick move, right stick look, X or RB attack (hold for heavy), A roll, LB block, Y interact, LT Ember, D-pad up bandage, press the right stick to hold a foe in view, Back bag, Start pause.</p>
+        <p>{gamepadHeading}: left stick move, right stick look, X or RB attack (hold for heavy), A roll, LB block, Y interact, LT Ember, D-pad up bandage, press the right stick to hold a foe in view, Back bag, Start pause.</p>
       </div>
       <div className="vm-field">
         <span className="vm-field-label">Developer</span>

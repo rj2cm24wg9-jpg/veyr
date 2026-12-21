@@ -40,7 +40,7 @@ export const QUEST_SITE_ANCHORS: readonly TriggerAnchor[] = QUESTS.flatMap(({ id
 export const PORTAL_ANCHORS: readonly (TriggerAnchor | SiteAnchor)[] = PORTALS.flatMap(
   ({ id, from, x, z, r, to, tx, tz }): (TriggerAnchor | SiteAnchor)[] => [
     {
-      id: id === "over_burger" ? "portal:burger-land:entrance" : `portal:${id}:entrance`,
+      id: id === "kingdom_burger" ? "portal:burger-land:entrance" : `portal:${id}:entrance`,
       kind: "portal-entrance", zone: from, x, z, radius: r,
     },
     { id: `portal:${id}:arrival`, kind: "portal-arrival", zone: to, x: tx, z: tz },

@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { BOSSES } from "../data/bosses.ts";
 import { QUESTS } from "../data/quests.ts";
-import { BURGER_GATE, PORTALS, SHRINES } from "../data/zones.ts";
+import { PORTALS, SHRINES } from "../data/zones.ts";
+import { BURGER_GATE } from "./burgerPlaces.ts";
 import { BELL, CASTLE_DOOR, DUN, PATH_CAMP, PATH_EAST, PATH_MAIN, PATH_SHRINE, SPAWN } from "./layout.ts";
 import {
   BOSS_ARENA_ANCHORS, PORTAL_ANCHORS, PROTECTED_ANCHORS, QUEST_SITE_ANCHORS, ROUTE_ANCHORS,
@@ -64,17 +65,18 @@ test("quest-site bounds come from coordinate-based reaches, not whole-zone goals
 test("each portal preserves the source trigger and destination point, with a stable Burger Land entrance ID", () => {
   assert.equal(PORTAL_ANCHORS.length, 2 * PORTALS.length);
   for (const portal of PORTALS) {
-    const id = portal.id === "over_burger" ? "portal:burger-land:entrance" : `portal:${portal.id}:entrance`;
+    const id = portal.id === "kingdom_burger" ? "portal:burger-land:entrance" : `portal:${portal.id}:entrance`;
     assert.ok(matches(id, { zone: portal.from, x: portal.x, z: portal.z }));
     const arrival = `portal:${portal.id}:arrival`;
     assert.ok(matches(arrival, { zone: portal.to, x: portal.tx, z: portal.tz }));
     assert.ok(!matches(arrival, { zone: portal.to, x: portal.tx, z: portal.tz + 0.01 }));
   }
   const gate = "portal:burger-land:entrance";
-  assert.ok(matches(gate, { zone: "over", ...BURGER_GATE }));
-  assert.ok(matches(gate, { zone: "over", ...BURGER_GATE, x: BURGER_GATE.x + 3.2 }));
-  assert.ok(!matches(gate, { zone: "over", ...BURGER_GATE, x: BURGER_GATE.x + 3.21 }));
-  assert.ok(!matches(gate, { zone: "kingdom", ...BURGER_GATE }));
+  assert.ok(matches(gate, { zone: "kingdom", ...BURGER_GATE }));
+  assert.equal(PORTAL_ANCHORS.find(({ id }) => id === gate)?.radius, BURGER_GATE.portalRadius);
+  assert.ok(matches(gate, { zone: "kingdom", ...BURGER_GATE, x: BURGER_GATE.x + 3.19 }));
+  assert.ok(!matches(gate, { zone: "kingdom", ...BURGER_GATE, x: BURGER_GATE.x + 3.21 }));
+  assert.ok(!matches(gate, { zone: "over", ...BURGER_GATE }));
 });
 
 test("route corridors follow every authored polyline and stop at a rounded edge", () => {

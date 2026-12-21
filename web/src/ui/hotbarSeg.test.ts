@@ -49,3 +49,14 @@ test("hotbar slot fields resolve once per slot", () => {
   }
   assert.ok(rows.includes('const isConsumable = kind === "consumable";'), "consumable flag not resolved once");
 });
+
+// The selection label walked selectedSlot.id/name/kind inline after
+// selectedId was already resolved; fields resolve once.
+test("hotbar selected slot fields resolve once", () => {
+  const src = readFileSync(new URL("./Hotbar.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("const selectedName = selectedSlot?.name ?? \"\";"), "selected name not resolved once");
+  assert.ok(src.includes("const selectedConsumable = selectedSlot?.kind === \"consumable\";"), "selected kind not resolved once");
+  for (const walk of ["selectedSlot.name", "selectedSlot.kind"]) {
+    assert.equal(src.split(walk).length - 1, 0, `${walk} still walked`);
+  }
+});

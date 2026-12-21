@@ -10,6 +10,8 @@ export function Hotbar({ api, hud }: { api: GameApi; hud: Hud }) {
   const selected = bar?.selected ?? -1;
   const selectedSlot = bar?.slots[selected];
   const selectedId = selectedSlot?.id ?? "";
+  const selectedName = selectedSlot?.name ?? "";
+  const selectedConsumable = selectedSlot?.kind === "consumable";
   const selectionKey = `${selected}:${selectedId}`;
   const [visible, setVisible] = useState(false);
   const top = useMedia("(pointer: coarse), (max-width: 720px)");
@@ -50,7 +52,7 @@ export function Hotbar({ api, hud }: { api: GameApi; hud: Hud }) {
         </button>
         );
       })}
-      {selectedSlot?.id && (
+      {selectedId && (
         <div className="vm-hot-label" role="status" style={{
           position: "absolute",
           left: "50%",
@@ -68,8 +70,8 @@ export function Hotbar({ api, hud }: { api: GameApi; hud: Hud }) {
           opacity: visible ? 1 : 0,
           ...(docked ? { top: "50%" } : { bottom: "calc(100% + 6px)" }),
         }}>
-          {selectedSlot.name}
-          {selectedSlot.kind === "consumable" && (
+          {selectedName}
+          {selectedConsumable && (
             <>
               {" · "}
               <span style={{ color: "#b7cd8e" }}>

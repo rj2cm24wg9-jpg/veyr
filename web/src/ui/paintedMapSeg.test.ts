@@ -179,3 +179,11 @@ test("chart resolves ally elsewhere notes once", () => {
   assert.ok(src.includes("{allyNotes.map(({ allyName, note }) => <p className=\"vm-chart-note\" key={allyName}><b>{allyName}:</b> {note}</p>)}"), "ally row does not read allyNotes");
   assert.equal(src.split("in {land}").length - 1, 0, "ally note still built in JSX");
 });
+
+test("chart resolves legend rows once", () => {
+  // Legend rows walked labels[k] inline in JSX beside resolved
+  // kinds; resolve legend rows once.
+  assert.ok(src.includes("const legend = kinds.map((k) => ({ k, label: labels[k] }));"), "legend rows not resolved once");
+  assert.ok(src.includes("{legend.map(({ k, label }) => <span key={k}><i className={k}><Seal kind={k} /></i>{label}</span>)}"), "legend row does not read legend");
+  assert.equal(src.split("{kinds.map((k) => <span").length - 1, 0, "legend row still built from kinds in JSX");
+});

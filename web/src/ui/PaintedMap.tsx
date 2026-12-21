@@ -104,6 +104,7 @@ export function PaintedMap({ chart }: { chart: Chart }) {
     notes.push(pinLabel(k, label));
   }
   const kinds = order.filter((k) => k === "me" || present.has(k));
+  const legend = kinds.map((k) => ({ k, label: labels[k] }));
   const inspectHead = inspected ? labels[inspected.k] : "Survey notes";
   const inspectText = inspected ? inspected.label : "Hover, tap, or focus a pin to inspect it.";
   const mapLabel = `Map of ${name}. You are marked with an arrow. ${notes.join(". ")}`;
@@ -136,7 +137,7 @@ export function PaintedMap({ chart }: { chart: Chart }) {
         <b>{inspectHead}</b><span>{inspectText}</span>
       </div>
       <div className="vm-chart-key" role="group" aria-label="Map legend">
-        {kinds.map((k) => <span key={k}><i className={k}><Seal kind={k} /></i>{labels[k]}</span>)}
+        {legend.map(({ k, label }) => <span key={k}><i className={k}><Seal kind={k} /></i>{label}</span>)}
       </div>
       {goalLabel && <p className="vm-chart-note"><b>Objective:</b> {goalLabel}</p>}
       {goalElsewhere && <p className="vm-chart-note"><b>Objective:</b> in {goalElsewhere}</p>}

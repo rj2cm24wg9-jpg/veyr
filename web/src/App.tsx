@@ -815,6 +815,8 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
   const { xp: xpNow, xpLo, xpHi } = hud;
   const xp = xpLabel(xpNow, xpLo, xpHi);
   const { title: xpTitle, num: xpNum } = xp;
+  const levelNote = `Lv ${hud.level}`;
+  const xpWidth = `${xpFill(xpNow, xpLo, xpHi)}%`;
   return (
     <>
       <div className={vignetteClass} />
@@ -827,7 +829,7 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
             <Portrait />
             <div className="vm-name">
               <span className="vm-name-text">{hud.name}</span>
-              <span className="vm-lvl">Lv {hud.level}</span>
+              <span className="vm-lvl">{levelNote}</span>
             </div>
           </div>
           <Bar v={hp} max={maxHp} kind="hp" label="HP" aria="Health" />
@@ -837,7 +839,7 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
           <div className="vm-xp-row" role="img" title={xpTitle} aria-label={xpTitle}>
             <span>XP</span>
             <div className="vm-xp">
-              <i style={{ width: `${xpFill(xpNow, xpLo, xpHi)}%` }} />
+              <i style={{ width: xpWidth }} />
             </div>
             <span className="vm-xp-num">{xpNum}</span>
           </div>

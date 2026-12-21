@@ -615,3 +615,14 @@ test("hud resolves hunger bar kind and aria once", () => {
   assert.ok(src.includes("aria={hungerAria}"), "hunger bar does not read hungerAria");
   assert.equal(src.split("kind={`food ${hungerState}`}").length - 1, 0, "hunger kind still built in JSX");
 });
+
+// HUD built the level text and xp bar width inline in JSX beside resolved
+// xpNow/xpLo/xpHi; resolve both once.
+test("hud resolves level note and xp width once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("const levelNote = `Lv ${hud.level}`;"), "level note not resolved once");
+  assert.ok(src.includes("const xpWidth = `${xpFill(xpNow, xpLo, xpHi)}%`;"), "xp width not resolved once");
+  assert.ok(src.includes('<span className="vm-lvl">{levelNote}</span>'), "level text does not read levelNote");
+  assert.ok(src.includes("<i style={{ width: xpWidth }} />"), "xp bar does not read xpWidth");
+  assert.equal(src.split("Lv {hud.level}").length - 1, 0, "level note still built in JSX");
+});

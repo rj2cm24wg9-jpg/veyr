@@ -51,7 +51,7 @@ test("xp fill clamps both ends and fills at the cap", () => {
   assert.equal(xpFill(400, 100, 300), 100);
   assert.equal(xpFill(999999, 998765, 998765), 100);
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
-  assert.ok(src.includes("width: `${xpFill(xpNow, xpLo, xpHi)}%`"), "xp bar not using xpFill");
+  assert.ok(src.includes("const xpWidth = `${xpFill(xpNow, xpLo, xpHi)}%`;"), "xp bar not using xpFill");
 });
 
 // Play read hud.xp/xpLo/xpHi twice per render (xpLabel for the row,
@@ -64,5 +64,5 @@ test("play resolves xp fields once", () => {
   }
   assert.ok(src.includes("const { xp: xpNow, xpLo, xpHi } = hud;"), "xp destructure missing");
   assert.ok(src.includes("const xp = xpLabel(xpNow, xpLo, xpHi);"), "xp label not from the destructure");
-  assert.ok(src.includes("width: `${xpFill(xpNow, xpLo, xpHi)}%`"), "xp bar not from the destructure");
+  assert.ok(src.includes("const xpWidth = `${xpFill(xpNow, xpLo, xpHi)}%`;"), "xp bar not from the destructure");
 });

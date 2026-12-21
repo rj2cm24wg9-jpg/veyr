@@ -1182,12 +1182,15 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
           </div>
         ) : (
           <div className="vm-crafts vm-scroll">
-            {hud.stationUpgrades.map((station) => (
-              <div key={station.key} className="vm-craft">
-                <div className="vm-craft-text"><b>{station.name} · Tier 1</b><span>{station.cost}</span></div>
-                <button className="vm-mbtn small" disabled={!station.ok} aria-label={`Upgrade ${station.name} to Tier 2: ${station.cost}${station.ok ? "" : hud.home?.busy ? ", busy" : ", not enough materials"}`} onClick={() => api.upgradeStation(station.key)}>Upgrade to Tier 2</button>
+            {hud.stationUpgrades.map((station) => {
+              const { key, name: stationName, cost, ok } = station;
+              return (
+              <div key={key} className="vm-craft">
+                <div className="vm-craft-text"><b>{stationName} · Tier 1</b><span>{cost}</span></div>
+                <button className="vm-mbtn small" disabled={!ok} aria-label={`Upgrade ${stationName} to Tier 2: ${cost}${ok ? "" : hud.home?.busy ? ", busy" : ", not enough materials"}`} onClick={() => api.upgradeStation(key)}>Upgrade to Tier 2</button>
               </div>
-            ))}
+              );
+            })}
             {crafts.map((c) => {
               const { id, out, name, have, can, ok, locked, level, station: stationId, stationNeed, stationLock } = c;
               const station = stationNeed ?? STATION_NAMES[stationId as Station] ?? stationId;

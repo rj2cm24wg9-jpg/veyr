@@ -11,14 +11,14 @@ test("craft and station-upgrade buttons name recipe, station and cost", () => {
   // A station-locked recipe's button is disabled, but the lock reason
   // sat only in row text, so the label still promised "Craft X".
   assert.ok(src.includes("${stationLock ? `. ${stationLock}` :"), "craft label does not announce station lock");
-  assert.ok(src.includes("aria-label={`Upgrade ${station.name} to Tier 2: ${station.cost}"), "upgrade label does not name station and cost");
+  assert.ok(src.includes("aria-label={`Upgrade ${stationName} to Tier 2: ${cost}"), "upgrade label does not name station and cost");
   // Disabled for any other reason (wrong station, materials short) the
   // label still promised "Craft X" with no reason.
   assert.ok(src.includes("!can ? `. Needs ${station}`"), "craft label does not announce station need");
   assert.ok(src.includes("\". Not enough materials\""), "craft label does not announce materials short");
   // Upgrade ok is !homeBusy && affordable; hud.home.busy tells the two
   // apart, so a disabled upgrade can say which.
-  assert.ok(src.includes("station.ok ? \"\" : hud.home?.busy ? \", busy\" : \", not enough materials\""), "upgrade label does not announce disabled reason");
+  assert.ok(src.includes("ok ? \"\" : hud.home?.busy ? \", busy\" : \", not enough materials\""), "upgrade label does not announce disabled reason");
 });
 
 test("station names stay keyed by the Station union, not widened", () => {
@@ -67,4 +67,13 @@ test("craft row resolves its fields once", () => {
   assert.ok(src.includes("const { id, out, name, have, can, ok, locked, level, station: stationId, stationNeed, stationLock } = c;"), "craft row fields not resolved once");
   assert.ok(!src.includes("{c.name}"), "craft row still walks c.name");
   assert.ok(!src.includes("disabled={!c.ok}"), "craft row still walks c.ok");
+});
+
+// Each station-upgrade row walked station.name/cost/ok repeatedly
+// per render (text, label, disabled, click).
+test("station upgrade rows resolve their fields once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("const { key, name: stationName, cost, ok } = station;"), "station upgrade fields not resolved once");
+  assert.ok(!src.includes("{station.name}"), "station upgrade row still walks station.name");
+  assert.ok(!src.includes("disabled={!station.ok}"), "station upgrade row still walks station.ok");
 });

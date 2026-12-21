@@ -983,7 +983,8 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
     if (!selected && i.uid === sel) selected = i;
   }
   /** Hotbar assignment for the item in the detail panel: only weapons, tools and consumables may go on the bar. */
-  const usable = !!selected && (selected.kind === "weapon" || selected.kind === "consumable");
+  const selKind = selected?.kind;
+  const usable = selKind === "weapon" || selKind === "consumable";
   const useVerb = selected ? (selected.food > 0 ? (selected.raw ? "Eat raw" : "Eat") : "Use") : "Use";
   const rarityColor = selected ? RARITY_COLOR[selected.rarity as Rarity] : undefined;
   const selName = selected?.name;
@@ -1094,7 +1095,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                     </div>
                     {selected.desc && <p className="vm-detail-desc">{selected.desc}</p>}
                     <dl className="vm-detail-stats">
-                      <dt>Type</dt><dd>{KIND_LABEL[selected.kind as Kind] ?? selected.kind}</dd>
+                      <dt>Type</dt><dd>{KIND_LABEL[selKind as Kind] ?? selKind}</dd>
                       {selected.dmg > 0 && <><dt>Damage</dt><dd>{selected.dmg}</dd></>}
                       {selected.def > 0 && <><dt>Defence</dt><dd>{selected.def}</dd></>}
                       <dt>Quantity</dt><dd>{selected.count}</dd>
@@ -1105,7 +1106,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                     {setBonus && <p className="vm-sub">Set: {setBonus.name}, {setBonus.pieces} pieces. {setBonus.text}</p>}
                     {selected.food > 0 && <p className="vm-sub">Food: fills hunger by {selected.food}{selected.raw ? " (raw: cook it for far more)" : ""}</p>}
                     <div className="vm-detail-actions">
-                      {(selected.kind === "consumable" || selected.raw) && (
+                      {(selKind === "consumable" || selected.raw) && (
                         <button className="vm-mbtn primary small" aria-label={`${useVerb} ${selName}`} onClick={() => api.use(selected.uid)}>
                           {useVerb}
                         </button>

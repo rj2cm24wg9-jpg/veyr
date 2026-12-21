@@ -181,3 +181,13 @@ test("detail item name is resolved once", () => {
   assert.equal(bag.split("selected.name").length - 1, 0, "selected.name still walked outside its const");
   assert.ok(bag.includes("aria-label={`${useVerb} ${selName}`}"), "eat/use label does not read the name const");
 });
+
+// Detail pane walked selected.kind five times (usable pair, type
+// label pair, eat/use gate); resolved once as selKind.
+test("detail item kind is resolved once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const bag = src.slice(src.indexOf("function Bag"), src.indexOf("function Shop"));
+  assert.ok(bag.includes("const selKind = selected?.kind;"), "item kind not resolved once");
+  assert.equal(bag.split("selected.kind").length - 1, 0, "selected.kind still walked outside its const");
+  assert.ok(bag.includes('const usable = selKind === "weapon" || selKind === "consumable";'), "usable does not read the kind const");
+});

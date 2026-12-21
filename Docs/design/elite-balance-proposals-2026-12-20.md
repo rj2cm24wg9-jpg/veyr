@@ -3521,3 +3521,117 @@ Flags: proposal only — no NPC, shop, clock, seed,
 DB or migration change made. Next: 45. weather/
 season effect on travel/combat; 46. hunger rate
 vs food prices.
+
+## Slice 45 — weather/season effects on travel/combat (21 Dec, lane B)
+
+Method: systems/weather.ts (WEATHER-01) + every
+consumer of wx.* in Game.ts; duty cycle simulated
+from weatherAt itself (3 seeds x 365 days, quarter-
+hour steps, label thresholds as shipped). Proposal
+only; no code/DB change.
+
+Duty cycle (% of hours by label; means cloud/
+precip/storm/fog/wind):
+
+- over:    clear 45.9, overcast 22.3, rain 23.1,
+  storm 2.1, fog 6.6; means .51/.19/.02/.13/.38
+- kingdom: clear 54.0, overcast 23.0, rain 19.0,
+  storm 0.9, fog 3.2; means .45/.14/.01/.08/.44
+- hunt:    clear 38.7, overcast 20.8, rain 26.9,
+  storm 2.4, fog 11.2; means .55/.23/.03/.19/.36
+- mire:    clear 31.3, overcast 19.9, rain 33.1,
+  storm 3.3, fog 12.5; means .62/.29/.04/.22/.31
+- keep:    rain 74.2, storm 25.8 (floor 0.7);
+  means .97/.84/.25/.27/.76 — never clear, as
+  authored.
+- waste:   clear 81.6, overcast 14.4, fog 4.0,
+  no precip (ash instead); wind mean .57, the
+  windiest open land.
+
+Findings:
+
+- Weather is cosmetic-plus-wildlife, nothing else.
+  Consumers: sun/hemi dimming (sun up to -62% at
+  full cover), fog density (x(1+2.4*fog+0.7*precip),
+  capped 0.04), sky/grade tint, rain/snow draw,
+  lightning flash+thunder (no damage), audio
+  rain/wind loops, NPC weather remarks, and
+  LIVING-02 wildlife: sight x(1-0.3*foul) and prey
+  sheltering p=0.6 when foul>0.5. No effect on
+  player/mob speed, stamina, damage, fire/Ember
+  (slice 23: fire already read by nothing), bow
+  arc, gathering, prices or spawn rates. Travel
+  and combat numbers are weather-invariant.
+- The one gameplay lever is therefore hunting:
+  foul>0.5 holds 25.0% of hours in over, 16.8%
+  kingdom, 33.5% hunt, 41.8% mire, 100% keep,
+  3.6% waste. In the Mire two hours in five prey
+  sight is cut up to 30% and calm prey mostly
+  bed down — a real, unstated hunting window.
+  Waiting for it is cheap: fronts are ~5 game-
+  hours wide (7.5 real min) and bed-rest jumps
+  the clock (slice 44), so weather is farmable
+  by sleeping until the label suits.
+- Storm is rare everywhere except the Keep
+  (0.9-3.3% of hours; label needs storm>0.45,
+  mean storm only .01-.04). Thunder/lightning
+  content most players see only at the Keep,
+  where it is permanent — the label there is
+  storm a quarter of the time, so the "storm
+  breaking" line (45s cooldown) fires on label
+  flips inside one unbroken storm.
+- Snow is unreachable in live play: no CLIMATE
+  entry sets cold:true, so precip always draws
+  as rain; snow exists only via forced
+  ?weather=/setWeather. Likewise no seasons:
+  weatherAt takes (seed, hours, climate) with no
+  day-of-year term, and nothing else reads a
+  season. The Second Bell's five acts currently
+  have no seasonal lever to pull.
+- Fog label (fog>0.45) is dawn-gated mist plus
+  precip*0.32, so rain suppresses the fog label
+  (mist x(1-precip)) even as fog density rises —
+  the murkiest Mire hours read "rain", and the
+  "mist rising" line never announces them.
+- Determinism is a feature: same world+hour =
+  same sky for the whole party, no sync cost.
+  Any gameplay coupling added later inherits
+  party-wide fairness for free — but also means
+  a bad-weather penalty cannot be dodged by one
+  player, only waited/slept out by all.
+
+Proposals (owner's call; no shipped change without
+approval):
+
+- Decide the coupling explicitly: either state
+  "weather is mood + hunting" in a codex line
+  (cheapest, current numbers already support
+  it), or add ONE symmetric lever — e.g. rain
+  douses Ember/fire procs (gives slice 23's dead
+  fire element a counter) or storm wind bends
+  bow shots (slice 20: bow has no DPS tax).
+  Do not add speed/stamina taxes: slice 28/41
+  travel times are already the death tax.
+- If seasons are wanted for the five acts, add
+  a day-of-year term to climate wet/fog (pure
+  function, same determinism) rather than a new
+  system; drafting band: seasonal swing <= the
+  over->mire climate gap, so no land leaves its
+  identity. Assign cold:true to one land (Keep
+  courts or a future high land) or delete the
+  snow path — dead code reads as a promise.
+- Drafting bands for future lands: rain label
+  15-35% of hours, storm label <=5% outside a
+  floored land, foul>0.5 <=45% (Mire is the
+  ceiling), clear >=30% outside floored lands.
+  Current climates all sit inside these; keep
+  them as the regression test if climates retune.
+- Keep label: suppress weather-change lines in
+  floored lands (the storm never breaks there),
+  and let fog label win over rain when fog>0.45
+  and precip<0.3 so dawn mist announces itself.
+
+Flags: proposal only — no weather, climate, code,
+seed, DB or migration change made. Next: 46.
+hunger rate vs food prices; 47. water/swim speed
+vs land travel. Lane ends 18:21 today.

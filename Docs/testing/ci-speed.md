@@ -165,3 +165,19 @@ run as parallel half jobs (6 jobs → 12, 75-min step cap). Same 18 passes,
 same 10 judged frames each, same assertions; reducing samples or DPR
 would weaken the test and was not done. Projection: longest leg is now a
 half pass (~45-60 min) until a dispatch measures it.
+
+Slice 7 (dispatch 50875304850 interim, slice-5 matrix): smoke passed in
+25.2 min (swing now 15 s after slice 4; save-file imports 11.5 min of it),
+notice phone/phone-wide and map desktop/phone passed, black-frame halves
+passed at 18-42 min. Remaining failures all known families (notice desktop
+repeat-on-re-entry, map phone-wide prompt-over-minimap, HUD layout
+overlaps). New bottleneck is runner queueing: 35 browser jobs released
+together, ~20 run concurrently, 15 queued — a phone high half started
+26 min in purely by queue order, so wall-clock is queue + longest late
+leg, not longest leg. Fix, no assertion changed: black-frame job defined
+before the other browser jobs with its matrix slowest-first (longest legs
+claim slots first; GitHub does not document scheduling order, so this is a
+hypothesis the next dispatch measures), and smoke's import + Royal Kennels
+block split into `smoke-import.mjs` as its own parallel job (assertions
+verbatim; projected smoke leg ~13.5 min, import leg ~13 min). Projection
+until a dispatch on this slice measures it.

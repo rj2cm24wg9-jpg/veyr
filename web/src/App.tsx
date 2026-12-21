@@ -1644,8 +1644,9 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
                     const verb = known ? "Raise" : "Learn";
                     const maxed = r >= max;
                     const noPoints = free <= 0;
+                    const rowClass = ["vm-talent", known && "has"].filter(Boolean).join(" ");
                     return (
-                    <button key={id} className={`vm-talent ${known ? "has" : ""}`} disabled={noPoints || maxed} aria-label={maxed ? `${rank}, maxed` : noPoints ? `${verb} ${rank}, no points to spend` : `${verb} ${rank}`} onClick={() => api.learn(id)}>
+                    <button key={id} className={rowClass} disabled={noPoints || maxed} aria-label={maxed ? `${rank}, maxed` : noPoints ? `${verb} ${rank}, no points to spend` : `${verb} ${rank}`} onClick={() => api.learn(id)}>
                       <b>
                         {name}
                         <em>{r}/{max}</em>

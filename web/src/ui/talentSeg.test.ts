@@ -164,3 +164,14 @@ test("technique rows resolve row class once", () => {
   assert.equal(src.split('focused ? "has"').length - 1, 0, "focused still branched in technique class");
   assert.equal(src.split('closed ? "locked"').length - 1, 0, "closed still branched in technique class");
 });
+
+// Talent rows built their has class inline in JSX while the known
+// gate was resolved once; resolve the row class once.
+test("talent rows resolve row class once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const journal = src.slice(src.indexOf("function Journal"), src.indexOf("function Talk"));
+  const talents = journal.slice(journal.indexOf("{onTalents &&"), journal.indexOf("{onMarks &&"));
+  assert.ok(talents.includes('const rowClass = ["vm-talent", known && "has"].filter(Boolean).join(" ");'), "talent row class not resolved once");
+  assert.ok(talents.includes("className={rowClass}"), "talent class does not read rowClass");
+  assert.equal(talents.split('known ? "has"').length - 1, 0, "known still branched in talent class");
+});

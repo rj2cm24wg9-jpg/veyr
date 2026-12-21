@@ -1827,6 +1827,7 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
               const { id, name, boss, seen, kills, rank, lore, notes, where, next } = b;
               const slain = kills > 0;
               const unknown = !seen;
+              const statusText = slain ? lore : unknown ? "Not yet met." : "Seen, not yet beaten. Kill one to learn its ways.";
               return (
               <div key={id} className={`vm-quest ${boss ? "main" : ""} ${unknown ? "done" : ""}`}>
                 <b>
@@ -1837,7 +1838,7 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
                     </em>
                   )}
                 </b>
-                <span>{slain ? lore : unknown ? "Not yet met." : "Seen, not yet beaten. Kill one to learn its ways."}</span>
+                <span>{statusText}</span>
                 {notes.map((n) => (
                   <span key={n}>{n}</span>
                 ))}

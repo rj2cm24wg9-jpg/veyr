@@ -531,3 +531,12 @@ test("mark rows resolve progress width once", () => {
   assert.ok(src.includes("<i style={{ width: markWidth }} />"), "mark bar does not read markWidth");
   assert.equal(src.split("(have / need) * 100").length - 1, 1, "mark width still built inline");
 });
+
+// Beast rows built their status text inline in JSX beside resolved
+// slain/unknown; resolve the status text once per row.
+test("beast rows resolve status text once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes('const statusText = slain ? lore : unknown ? "Not yet met." : "Seen, not yet beaten. Kill one to learn its ways.";'), "status text not resolved once");
+  assert.ok(src.includes("<span>{statusText}</span>"), "beast row does not read statusText");
+  assert.equal(src.split('{slain ? lore : unknown ?').length - 1, 0, "status text still branched in JSX");
+});

@@ -340,7 +340,7 @@ test("beast rows resolve the slain gate once", () => {
   assert.ok(beasts.includes("const slain = kills > 0;"), "beast slain gate not resolved once");
   assert.equal(beasts.split("kills > 0").length - 1, 1, "kills > 0 still compared per use");
   assert.ok(beasts.includes("{slain && ("), "study badge does not read slain");
-  assert.ok(beasts.includes("{slain ? lore :"), "lore choice does not read slain");
+  assert.ok(beasts.includes("const statusText = slain ? lore :"), "lore choice does not read slain");
 });
 
 // Talents intro hand-rolled its point plural while the tab label

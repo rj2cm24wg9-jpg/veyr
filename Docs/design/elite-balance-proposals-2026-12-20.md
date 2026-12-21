@@ -1077,3 +1077,107 @@ migration change. Ignores marks.guard, talents, Last Stand,
 iframes and party scaling; boss attack damage lives outside
 play/mobs.ts and is not covered here (proposed boss pressure
 27–34 from slices 8–9 would land inside the elite band).
+
+## Slice 20 — Bow / staff ranged DPS vs melee
+
+Method: read-only. Shipped bow/staff damage (data/items.ts),
+bow multipliers (systems/combat/bow.ts), Ember cast table
+(systems/combat/staff.ts) and Game.ts swing timing. Neither
+family has a movesetFamily, so both swing the old shared chain
+(light 0.38/0.38/0.5s, heavy 0.62s, swingScale 1) — a staff's
+moveset:"spear" item field does not reach attackOf(w.family).
+Same bot convention as slice 18 (chain time + 0.45x0.25 reset
+per blow), base numbers before level power. No number changed.
+
+Bow light-chain DPS per point of damage is 1.94 (multipliers
+1/1/1.1 over 1.60s), 97% of the sword's 2.00. The item table
+then gives the bow MORE damage than the same-tier sword, so
+ranged pays no DPS tax at all until the path ends:
+
+| Tier | Bow DPS (range) | Sword DPS | Bow vs sword |
+|------|----------------:|----------:|-------------:|
+| 2 | Hunting 23 (9m) | — | — |
+| 3 | Oak Longbow 33 (10.5m) | Copper 28 | +18% |
+| 4 | Horn Recurve 43 (11.5m) | Iron 38 | +12% |
+| 5 | Ironwood Warbow 56 (13m) | Steel 52 | +8% |
+| 6 | Emberstring 64 (13.5m) | Black Iron 66 | -3% |
+| 7 | — no bow — | Grave Iron 78 | archer ends at 82% |
+
+Staff Ember is the opposite shape: burst comparable to an era
+sword, sustained almost nothing. Ember damage is flat
+14 x staff power (16 ash -> 28 grave; Kindling talents to x1.6
+on top), cast action 0.5s, cooldown 0.6->0.4s, breath cost
+8->6 against a pool of 30+2/level refilling at 1.2/s in combat:
+
+| Staff (unlock) | Ember hit | Burst DPS | Casts/pool | Sustained DPS |
+|----------------|----------:|----------:|-----------:|--------------:|
+| Ash (lvl 3) | 16 | 27 | 4 | 2.4 |
+| Oak (lvl 6) | 18 | 33 | 5 | 3.1 |
+| Ironwood (lvl 9) | 21 | 42 | 6 | 3.6 |
+| Amethyst (lvl 12) | 24 | 48 | 8 | 4.8 |
+| Grave Iron (lvl 15) | 28 | 56 | 9 | 5.6 |
+
+Staff melee is a fallback, not a rotation: old-chain factor
+2.00 on 6-20 damage is 12-40 DPS, about half the era sword.
+
+Findings:
+- The bow's real price is aim, not damage: arc 0.22 rad
+  (~13 degrees) against the sword's 1.2, one foe per arrow
+  (two at full draw) against a cleaving sweep, and no shield.
+  That may be price enough — but archery.test.ts says "a bow
+  trades damage for reach: weaker than a same-tier sword"
+  while only asserting warbow < steel x1.15, and the warbow
+  (29) is in fact stronger than the steel sword (26). The
+  stated design rule and the shipped table disagree; one of
+  them should be corrected so future bow drafts price against
+  the intended rule. Owner's call which.
+- Full-draw spam is the bow's best single-target DPS, unlike
+  melee: heavy is strikeDamage x1.6 times bow dmgMul 1.15 =
+  x1.84 per 0.62s, factor 2.51 vs light 1.94 (+29%), plus
+  +3m reach and pierce 2 (sword heavy is only +9% over its
+  light chain). Stamina is the only brake: ~31/s at hunting
+  tier against 32/s regen, ~37/s at warbow, so early bows
+  full-draw forever and late bows drain the pool. If quick
+  loose is meant to be the sustained shot and full draw the
+  opener, the numbers currently say the reverse.
+- Ember does not scale with level power (statsFor power
+  x1.57 at level 20 multiplies every weapon swing, bow
+  included, plus Deadeye marks to +15% for arrows), so the
+  mage falls further behind the longer the game runs: grave
+  Ember burst 56 base against grave sword 78 base becomes
+  56 against ~123 at level 20 before talents. Kindling x1.6
+  closes most of it (90) only for a fully invested mage.
+  Ember is therefore an opener/burst tool (9 casts, 252
+  damage, then 5.6 DPS) wearing a primary-weapon costume;
+  a mage main currently needs the staff-melee fallback at
+  half sword DPS for most of a long fight.
+- Both ranged paths end early or thin: no tier-7 bow (the
+  archer's last upgrade is tier 6, 82% of grave sword DPS,
+  partly paid back by Emberstring's fire element), and the
+  grave staff's 1,600-crown value is the dearest weapon in
+  the table for the weakest sustained output.
+
+Proposals (owner's call; no shipped retune without approval):
+- State the ranged rule explicitly and draft to it: either
+  bow light DPS 85-95% of same-tier sword (current table
+  97-118%, so trim bow damage or accept and rewrite the test
+  comment), with the missing tier-7 bow drafted at ~70 DPS
+  (damage ~36 at the current factor) if the path is to reach
+  the Wasteland era.
+- Decide full draw's job: if sustained, keep and say so; if
+  opener, its factor should sit at or below the light chain
+  (dmgMul ~0.9 at current timing) with pierce/reach as the
+  payment.
+- Give Ember a scaling term before drafting mage content on
+  it — e.g. emberDamage x statsFor(level).power like every
+  swing, or staff power rising to x2.6 at grave — and quote
+  burst and sustained DPS separately in future staff drafts,
+  extending slice 18's quote-the-real-number rule. A primary
+  ranged weapon should sustain at least ~50% of era sword
+  DPS; Ember currently sustains 7-9%.
+
+Flags: proposal only — no shipped bow, staff, Ember, seed, DB
+or migration change. Ignores crits, fire-weak element bonus,
+Wildfire splash, Kindled Blade, enchanting and party scaling;
+all raise real numbers, none change the ordering. Boss/elite
+poise per arrow (2 light / 5 heavy) not assessed here.

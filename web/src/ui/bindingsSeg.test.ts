@@ -114,3 +114,12 @@ test("binding row resolves visible keys text once", () => {
   assert.ok(src.includes("{keysText}"), "change button does not read keysText");
   assert.ok(!src.includes('{isEditing ? "Press a key…"'), "keys text still inline");
 });
+
+// Binding rows joined the default keys inline in the reset handler
+// beside resolved defaults; resolve defaultsText once.
+test("binding row resolves defaults text once", () => {
+  const src = readFileSync(new URL("./Bindings.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes('const defaultsText = defaults.join(" / ");'), "defaults text not resolved once");
+  assert.ok(src.includes("setMessage(`${name} reset to ${defaultsText}.`);"), "reset message does not read defaultsText");
+  assert.ok(!src.includes('reset to ${defaults.join'), "reset message still joins inline");
+});

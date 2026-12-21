@@ -32,6 +32,7 @@ export function Bindings() {
         const resetLabel = `Reset ${name} to ${defaults.join(" or ")}`;
         const cancelLabel = `Cancel changing ${name}`;
         const keysText = isEditing ? "Press a key…" : keys.join(" / ");
+        const defaultsText = defaults.join(" / ");
         return <div className="vm-binding-row" key={action}>
           <span>{name}</span>
           <button type="button" className="vm-mbtn small" aria-label={changeLabel}
@@ -61,7 +62,7 @@ export function Bindings() {
               const next = { ...custom };
               delete next[action];
               update(next);
-              setMessage(`${name} reset to ${defaults.join(" / ")}.`);
+              setMessage(`${name} reset to ${defaultsText}.`);
             }}>Reset</button>}
           {isEditing && <button type="button" className="vm-mbtn small vm-binding-cancel" aria-label={cancelLabel}
             onPointerDown={event => event.preventDefault()}

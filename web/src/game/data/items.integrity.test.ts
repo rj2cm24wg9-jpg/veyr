@@ -5870,3 +5870,91 @@ describe("material stack census by tier", () => {
     );
   });
 });
+
+// ---------------------------------------------------------------------------
+// 109. Station output-rarity counts
+// ---------------------------------------------------------------------------
+
+describe("station output-rarity counts", () => {
+  it("epic work lives at five stations; four make commons only", () => {
+    // §101 pins output kinds per station; this pins output rarity.
+    // Of 136 recipes, 58 make commons and only one makes a unique
+    // (the blacksmith's crownbreaker axe). Epic outputs come from
+    // just five stations — blacksmith, armourer, alchemist,
+    // enchanter and base_jeweller (the homestead's lone epic
+    // bench) — while forge, hand, base_workbench and base_sawmill
+    // never rise above common. No recipe makes a legendary.
+    const census: Record<string, Record<string, number>> = {};
+    for (const r of [...RECIPES, ...BASE_RECIPES]) {
+      const c = (census[r.station] ??= {});
+      const rarity = PLAY_ITEMS[r.out].rarity;
+      c[rarity] = (c[rarity] ?? 0) + 1;
+    }
+    assert.deepEqual(census, {
+      blacksmith: { epic: 3, uncommon: 5, common: 4, rare: 4, unique: 1 },
+      armourer: { epic: 6, common: 6, uncommon: 6, rare: 5 },
+      alchemist: { epic: 1, uncommon: 2, rare: 1 },
+      hand: { common: 2 },
+      bench: { common: 13, uncommon: 3 },
+      forge: { common: 4 },
+      enchanter: { rare: 3, epic: 2, uncommon: 1 },
+      cook: { common: 6, uncommon: 2 },
+      base_workbench: { common: 4 },
+      base_forge: { common: 1, uncommon: 1 },
+      base_anvil: { uncommon: 10, common: 8, rare: 7 },
+      base_alchemy: { common: 1, uncommon: 2, rare: 1 },
+      base_rack: { common: 1, uncommon: 1 },
+      base_furnace: { common: 5, uncommon: 3, rare: 1 },
+      base_sawmill: { common: 1 },
+      base_jeweller: { uncommon: 1, rare: 1, epic: 3 },
+      base_campfire: { common: 2, uncommon: 2 },
+    });
+    const totals: Record<string, number> = {};
+    for (const c of Object.values(census)) {
+      for (const [k, n] of Object.entries(c)) totals[k] = (totals[k] ?? 0) + n;
+    }
+    assert.deepEqual(totals, {
+      epic: 15, common: 58, uncommon: 39, rare: 23, unique: 1,
+    });
+    assert.deepEqual(
+      [...RECIPES, ...BASE_RECIPES]
+        .filter((r) => PLAY_ITEMS[r.out].rarity === "unique")
+        .map((r) => r.out),
+      ["wpn_crownbreaker_axe"],
+    );
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 110. Weapon damage census by rarity
+// ---------------------------------------------------------------------------
+
+describe("weapon damage census by rarity", () => {
+  it("floors, ceilings and averages all climb with rarity", () => {
+    // §85 censuses damage by family; by rarity the ladder is clean:
+    // floors 4<9<12<16, ceilings 23<35<40<44<52 and averages climb
+    // at every step. There are no legendary weapons — the unique
+    // tier (9 weapons, Grave Blade's 52 the ceiling) sits above
+    // epic, and common is the widest band at 19 weapons.
+    const census: Record<string, [number, number, number, number]> = {};
+    for (const d of Object.values(PLAY_ITEMS).filter((d) => d.kind === "weapon")) {
+      const c = (census[d.rarity] ??= [0, Infinity, 0, 0]);
+      c[0]++; c[1] = Math.min(c[1], d.damage);
+      c[2] = Math.max(c[2], d.damage); c[3] += d.damage;
+    }
+    assert.deepEqual(census, {
+      common: [19, 4, 23, 267],
+      uncommon: [12, 9, 35, 290],
+      rare: [9, 12, 40, 243],
+      epic: [6, 16, 44, 182],
+      unique: [9, 16, 52, 294],
+    });
+    const ladder = ["common", "uncommon", "rare", "epic", "unique"];
+    for (let i = 1; i < ladder.length; i++) {
+      const [pn, , pMax, pSum] = census[ladder[i - 1]];
+      const [n, , max, sum] = census[ladder[i]];
+      assert.ok(max > pMax, `${ladder[i]} ceiling should beat ${ladder[i - 1]}`);
+      assert.ok(sum / n > pSum / pn, `${ladder[i]} average should beat ${ladder[i - 1]}`);
+    }
+  });
+});

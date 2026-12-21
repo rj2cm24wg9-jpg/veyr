@@ -1,0 +1,2 @@
+import assert from "node:assert/strict";import test from "node:test";import {healthBarLabel,healthBarFraction} from "./health-bar-label.ts";
+test("health",()=>{assert.equal(healthBarLabel(72,100),"72 / 100");assert.equal(healthBarLabel(150,100),"100 / 100");assert.equal(healthBarLabel(-5,100),"0 / 100");assert.equal(healthBarLabel(10,0),"0 / 0");assert.equal(healthBarFraction(50,100),0.5);assert.equal(healthBarFraction(200,100),1);assert.equal(healthBarFraction(5,0),0)});

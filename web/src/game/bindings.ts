@@ -101,7 +101,7 @@ export function isNativeControlKey(code: string, inPlay: boolean, ...elements: (
     elements.some(element => !!element && (
       element.isContentEditable ||
       /^(INPUT|SELECT|TEXTAREA)$/.test(element.tagName) ||
-      (element.tagName === "BUTTON" && (!inPlay || !!element.closest(".vm-home-panel")))
+      (element.tagName === "BUTTON" && (!inPlay || !!element.closest(".vm-home-panel, .vm-prompt")))
     ));
 }
 

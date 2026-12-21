@@ -54,3 +54,13 @@ test("quest tracker toggle resolves next state once", () => {
   assert.ok(src.includes('localStorage.setItem(TRACKER_KEY, next ? "1" : "0");'), "persisted flag does not read next");
   assert.ok(!src.includes("setOpen(!open)"), "toggle still negates open inline");
 });
+
+test("play resolves party layout class once", () => {
+  // Boss bar and top bar each derived the has-party suffix from
+  // hasParty; one partyClass const feeds both layouts.
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes('const partyClass = hasParty ? " has-party" : "";'), "party class not resolved once");
+  assert.ok(src.includes('className={`vm-boss${partyClass}`}'), "boss bar does not read partyClass");
+  assert.ok(src.includes('className={`vm-top${partyClass}${building ? " is-building" : ""}`}'), "top bar does not read partyClass");
+  assert.equal(src.split('" has-party"').length - 1, 1, "party suffix still derived twice");
+});

@@ -765,6 +765,7 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
   const low = hp / maxHp < 0.3;
   const showControls = mode === "play";
   const hasParty = !!hud.online && !hud.online.solo;
+  const partyClass = hasParty ? " has-party" : "";
   const home = hud.home;
   const building = !!home?.building;
   const tip = hud.tip;
@@ -812,7 +813,7 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
           {ref && !boss && tracker}
         </div>
         {boss ? (
-          <div className={`vm-boss${hasParty ? " has-party" : ""}`}>
+          <div className={`vm-boss${partyClass}`}>
             <div className="vm-boss-name">{boss.name}</div>
             <div className="vm-boss-bar">
               <i style={{ width: `${(boss.hp / boss.max) * 100}%` }} />
@@ -822,7 +823,7 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
             <div className="vm-boss-phase">{boss.phaseName}</div>
           </div>
         ) : (
-          <div className={`vm-top${hasParty ? " has-party" : ""}${building ? " is-building" : ""}`}>
+          <div className={`vm-top${partyClass}${building ? " is-building" : ""}`}>
             <Compass hud={hud} />
             {!ref && tracker}
             {title && !title.boss && title.a && (

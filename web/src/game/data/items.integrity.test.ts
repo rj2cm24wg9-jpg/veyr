@@ -2257,3 +2257,170 @@ describe("names and descriptions", () => {
     }
   });
 });
+
+// ---------------------------------------------------------------------------
+// 37. Set pieces against their same-tier peers
+// ---------------------------------------------------------------------------
+
+describe("set pieces vs peers", () => {
+  const all = Object.values(PLAY_ITEMS);
+  const rarityRank: Record<string, number> = {
+    common: 0, uncommon: 1, rare: 2, epic: 3, legendary: 4, unique: 5,
+  };
+  const peersOf = (def: (typeof all)[number]) =>
+    all.filter((x) => !x.set && x.kind === "armour" && x.slot === def.slot && x.tier === def.tier);
+
+  it("the only sets worn are the ones with a bonus, in body slots", () => {
+    assert.deepEqual(
+      [...new Set(all.filter((d) => d.set).map((d) => d.set))].sort(),
+      Object.keys(SET_BONUS).sort(),
+      "a set tag exists with no bonus, or a bonus with no pieces",
+    );
+    for (const def of all.filter((d) => d.set)) {
+      assert.ok(
+        ["head", "chest", "hands", "legs", "feet"].includes(def.slot),
+        `set piece "${def.id}" sits in "${def.slot}", outside the five body slots`,
+      );
+      assert.ok(peersOf(def).length > 0, `set piece "${def.id}" has no same-tier peer to price against`);
+      for (const peer of peersOf(def)) {
+        assert.ok(
+          rarityRank[def.rarity] > rarityRank[peer.rarity],
+          `set piece "${def.id}" (${def.rarity}) is no rarer than peer "${peer.id}" (${peer.rarity})`,
+        );
+      }
+    }
+  });
+
+  it("houndhide pays a premium for the bonus, not for defence", () => {
+    // Every hound piece costs more than any same-slot, same-tier peer
+    // while defending no better than the best of them: the crowns buy
+    // Pack Runner, and a stat edit that made houndhide both dearest and
+    // toughest would obsolete the steel set it sits beside.
+    for (const def of all.filter((d) => d.set === "hound")) {
+      const peers = peersOf(def);
+      assert.ok(
+        def.value > Math.max(...peers.map((p) => p.value)),
+        `"${def.id}" at ${def.value} is not dearer than every peer`,
+      );
+      assert.ok(
+        def.defence <= Math.max(...peers.map((p) => p.defence)),
+        `"${def.id}" defends ${def.defence}, better than every peer, on top of its premium`,
+      );
+    }
+  });
+
+  it("the Black Knight set out-defends the gilded set it shares tier 6 with", () => {
+    // Soulbound and legendary, so its only price is the fight: each
+    // piece must at least match the homestead gilded piece in its slot,
+    // and the set as a whole must beat it, or the reward reads as a
+    // downgrade from gear the player can already craft.
+    let bkTotal = 0;
+    let goldTotal = 0;
+    for (const def of all.filter((d) => d.set === "bk")) {
+      const gold = PLAY_ITEMS[`arm_home_gold_${def.slot}`];
+      assert.ok(gold, `no gilded peer for "${def.id}"`);
+      assert.ok(
+        def.defence >= gold.defence,
+        `"${def.id}" defends ${def.defence}, less than gilded "${gold.id}" at ${gold.defence}`,
+      );
+      bkTotal += def.defence;
+      goldTotal += gold.defence;
+    }
+    assert.ok(bkTotal > goldTotal, `Black Knight total ${bkTotal} does not beat gilded ${goldTotal}`);
+    assert.ok(PLAY_ITEMS.arm_bk_chest.defence > PLAY_ITEMS.arm_home_gold_chest.defence);
+    assert.ok(PLAY_ITEMS.arm_bk_legs.defence > PLAY_ITEMS.arm_home_gold_legs.defence);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 38. Homestead gear: the discount is the point
+// ---------------------------------------------------------------------------
+
+describe("homestead gear value", () => {
+  const all = Object.values(PLAY_ITEMS);
+  const isHome = (id: string) => id.includes("_home_");
+  const gear = all.filter((d) => d.kind === "weapon" || d.kind === "armour");
+
+  it("homestead gear is mid-game, tradeable and never top rarity", () => {
+    // Stations are built once the homestead stands and outgrown by the
+    // tier-7 town ladder; soulbound or legendary home gear would break
+    // both the selling economy and the endgame chase.
+    const home = gear.filter((d) => isHome(d.id));
+    assert.ok(home.length > 0, "no homestead gear at all");
+    for (const def of home) {
+      assert.ok(def.tier >= 2 && def.tier <= 6, `"${def.id}" is tier ${def.tier}`);
+      assert.equal(def.soulbound, false, `"${def.id}" is soulbound homestead gear`);
+      assert.ok(
+        !["legendary", "unique"].includes(def.rarity),
+        `"${def.id}" is ${def.rarity} homestead gear`,
+      );
+    }
+  });
+
+  it("at every shared tier the dearest homestead piece undercuts the dearest town piece", () => {
+    for (let tier = 2; tier <= 6; tier++) {
+      const home = gear.filter((d) => isHome(d.id) && d.tier === tier && !d.soulbound);
+      const town = gear.filter((d) => !isHome(d.id) && d.tier === tier && !d.soulbound);
+      assert.ok(home.length > 0 && town.length > 0, `tier ${tier} lacks a home or town side`);
+      assert.ok(
+        Math.max(...home.map((d) => d.value)) < Math.max(...town.map((d) => d.value)),
+        `tier ${tier}: dearest homestead piece is not cheaper than the dearest town piece`,
+      );
+      assert.ok(
+        Math.min(...home.map((d) => d.value)) <= Math.min(...town.map((d) => d.value)),
+        `tier ${tier}: cheapest homestead piece costs more than the cheapest town piece`,
+      );
+    }
+  });
+
+  it("same slot and tier, homestead armour is cheaper than every town peer", () => {
+    // The silver set matching steel defence for less is the reward for
+    // building the stations; a value typo above the town price would
+    // silently remove the reason to craft it.
+    let compared = 0;
+    for (const def of gear.filter((d) => isHome(d.id) && d.kind === "armour")) {
+      const peers = gear.filter(
+        (x) => !isHome(x.id) && x.kind === "armour" && x.slot === def.slot && x.tier === def.tier && !x.soulbound,
+      );
+      if (peers.length === 0) continue;
+      compared++;
+      for (const peer of peers) {
+        assert.ok(
+          def.value < peer.value,
+          `"${def.id}" at ${def.value} is not cheaper than town peer "${peer.id}" at ${peer.value}`,
+        );
+      }
+      // Cheaper, not weaker: only the tier-2 buckler defends less than
+      // its town peer, as the first shield a new homestead can raise.
+      if (def.id !== "arm_home_buckler") {
+        assert.ok(
+          def.defence >= Math.min(...peers.map((p) => p.defence)),
+          `"${def.id}" defends ${def.defence}, below every town peer`,
+        );
+      }
+    }
+    assert.ok(compared >= 10, `only ${compared} homestead armour pieces had a town peer`);
+  });
+
+  it("same family and tier, homestead weapons are cheaper and hit at least as hard", () => {
+    let compared = 0;
+    for (const def of gear.filter((d) => isHome(d.id) && d.kind === "weapon")) {
+      const peers = gear.filter(
+        (x) => !isHome(x.id) && x.kind === "weapon" && x.family === def.family && x.tier === def.tier && !x.soulbound,
+      );
+      if (peers.length === 0) continue;
+      compared++;
+      for (const peer of peers) {
+        assert.ok(
+          def.value < peer.value,
+          `"${def.id}" at ${def.value} is not cheaper than town peer "${peer.id}" at ${peer.value}`,
+        );
+      }
+      assert.ok(
+        def.damage >= Math.min(...peers.map((p) => p.damage)),
+        `"${def.id}" deals ${def.damage}, below every town peer`,
+      );
+    }
+    assert.ok(compared >= 5, `only ${compared} homestead weapons had a town peer`);
+  });
+});

@@ -254,6 +254,17 @@ test("play resolves region title fields once", () => {
   assert.ok(src.includes("}, [placeAt, placeName, placeSub, placeBoss]);"), "title effect deps do not read the shared consts");
 });
 
+// Play walked hud.boss seven times per render (tracker gate,
+// boss bar name/hp/max/phase, minimap gate); resolve it once.
+// hud.bossLine is a different field and stays as is.
+test("play resolves boss once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("const boss = hud.boss;"), "boss not resolved once in Play");
+  assert.equal((src.match(/hud\.boss(?![A-Za-z])/g) ?? []).length, 1, "play still walks hud.boss");
+  assert.ok(src.includes("{boss ? ("), "boss bar gate does not read the shared const");
+  assert.ok(src.includes("{!boss && <Minimap"), "minimap gate does not read the shared const");
+});
+
 // TravelMap found each zone's first shrine and filtered the shrine
 // list again per zone per render; group shrines by zone once.
 test("travel map groups shrines by zone once", () => {

@@ -763,6 +763,7 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
   const hungerState = hud.hungerState;
   const ref = useMedia(REF_LAYOUT);
   const objective = hud.objective;
+  const boss = hud.boss;
   const tracker = objective ? <QuestTracker title={objective} sub={hud.objectiveSub} /> : null;
   const { xp: xpNow, xpLo, xpHi } = hud;
   const xp = xpLabel(xpNow, xpLo, xpHi);
@@ -798,17 +799,17 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
             <Crowns n={hud.crowns} size={16} />
           </div>
           {hasParty && <Party hud={hud} />}
-          {ref && !hud.boss && tracker}
+          {ref && !boss && tracker}
         </div>
-        {hud.boss ? (
+        {boss ? (
           <div className={`vm-boss${hasParty ? " has-party" : ""}`}>
-            <div className="vm-boss-name">{hud.boss.name}</div>
+            <div className="vm-boss-name">{boss.name}</div>
             <div className="vm-boss-bar">
-              <i style={{ width: `${(hud.boss.hp / hud.boss.max) * 100}%` }} />
+              <i style={{ width: `${(boss.hp / boss.max) * 100}%` }} />
               <span className="pip" style={{ left: "66%" }} />
               <span className="pip" style={{ left: "33%" }} />
             </div>
-            <div className="vm-boss-phase">{hud.boss.phaseName}</div>
+            <div className="vm-boss-phase">{boss.phaseName}</div>
           </div>
         ) : (
           <div className={`vm-top${hasParty ? " has-party" : ""}${building ? " is-building" : ""}`}>
@@ -845,7 +846,7 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
             <Glyph name="menu" size={24} />
           </button>
         </div>
-        {!hud.boss && <Minimap hud={hud} onOpen={() => api.map()} />}
+        {!boss && <Minimap hud={hud} onOpen={() => api.map()} />}
       </div>
       {tip && showControls && (
         <div className="vm-tip" key={tip.at} role="status">

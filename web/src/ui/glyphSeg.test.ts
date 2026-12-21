@@ -87,3 +87,11 @@ test("stew roast resolves top fill once", () => {
   assert.ok(icons.includes("fill={roastFill}"), "roast top does not read roastFill");
   assert.ok(!icons.includes('fill={stew ?'), "roast fill still inline in JSX");
 });
+
+// The spear tip branched its fill inline in JSX beside resolved
+// ember/metal; resolve tipFill once.
+test("spear tip resolves fill once", () => {
+  assert.ok(icons.includes('const tipFill = ember ? "#ff8a30" : metal;'), "tipFill const missing");
+  assert.ok(icons.includes("fill={tipFill}"), "spear tip does not read tipFill");
+  assert.ok(!icons.includes('fill={ember ?'), "spear tip fill still inline in JSX");
+});

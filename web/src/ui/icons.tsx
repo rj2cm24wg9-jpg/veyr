@@ -504,6 +504,7 @@ function generic(id: string) {
   if (kind === "weapon") {
     // Ember-Tip Spear carries no fire element in data; its name/recipe are the ember.
     const ember = element === "fire" || id === "wpn_home_tongspear";
+    const tipFill = ember ? "#ff8a30" : metal;
     switch (family) {
       case "axe":
         return (
@@ -524,7 +525,7 @@ function generic(id: string) {
         return (
           <g {...S}>
             <path d="M8 42 L34 14" stroke="#7a5e40" strokeWidth={3} />
-            <path d="M32 16 L42 6 L38 18 Z" fill={ember ? "#ff8a30" : metal} />
+            <path d="M32 16 L42 6 L38 18 Z" fill={tipFill} />
           </g>
         );
       case "dagger":

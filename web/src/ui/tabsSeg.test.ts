@@ -246,7 +246,8 @@ test("bag tab selection is resolved once per tab", () => {
     const on = "on" + tab[0].toUpperCase() + tab.slice(1);
     assert.ok(bag.includes(`const ${on} = tab === "${tab}";`), `${tab} selection not resolved once`);
     assert.equal(bag.split(`tab === "${tab}"`).length - 1, 1, `tab === "${tab}" still compared outside its const`);
-    assert.ok(bag.includes(`className={${on} ? "on" : ""} aria-pressed={${on}}`), `${tab} button does not read its selection const`);
+    assert.ok(bag.includes(`className={${tab}Class} aria-pressed={${on}}`), `${tab} button does not read its selection const`);
+    assert.ok(bag.includes(`const ${tab}Class = ${on} ? "on" : "";`), `${tab} class not resolved once`);
   }
 });
 
@@ -454,4 +455,19 @@ test("mark rows resolve row class once", () => {
   assert.ok(marks.includes('const rowClass = ["vm-quest", "vm-mark", marked && "main"].filter(Boolean).join(" ");'), "mark row class not resolved once");
   assert.ok(marks.includes("className={rowClass}"), "mark class does not read rowClass");
   assert.equal(marks.split('marked ? "main"').length - 1, 0, "marked still branched in mark class");
+});
+
+// Bag pack tabs built their on class inline in JSX.
+test("bag tabs resolve tab classes once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const bag = src.slice(src.indexOf("function Bag"), src.indexOf("function Shop"));
+  assert.ok(bag.includes('const bagClass = onBag ? "on" : "";'), "bag tab class not resolved once");
+  assert.ok(bag.includes('const craftClass = onCraft ? "on" : "";'), "craft tab class not resolved once");
+  assert.ok(bag.includes('const gearClass = onGear ? "on" : "";'), "gear tab class not resolved once");
+  assert.ok(bag.includes("className={bagClass}"), "bag tab does not read bagClass");
+  assert.ok(bag.includes("className={craftClass}"), "craft tab does not read craftClass");
+  assert.ok(bag.includes("className={gearClass}"), "gear tab does not read gearClass");
+  assert.equal(bag.split('onBag ? "on"').length - 1, 1, "onBag still branched outside its const");
+  assert.equal(bag.split('onCraft ? "on"').length - 1, 1, "onCraft still branched outside its const");
+  assert.equal(bag.split('onGear ? "on"').length - 1, 1, "onGear still branched outside its const");
 });

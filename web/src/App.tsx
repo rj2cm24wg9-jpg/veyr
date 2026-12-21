@@ -1092,6 +1092,9 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
   const onBag = tab === "bag";
   const onCraft = tab === "craft";
   const onGear = tab === "gear";
+  const bagClass = onBag ? "on" : "";
+  const craftClass = onCraft ? "on" : "";
+  const gearClass = onGear ? "on" : "";
   /** Skills, Journal and Map are their own screens: the tab closes the bag and opens them. */
   const leaveTo = (to: "skills" | "journal" | "map") => {
     api.press("close");
@@ -1120,13 +1123,13 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
       <div className="vm-panel bag vm-game-menu" role="dialog" aria-modal="true" aria-label={onCraft ? "Crafting" : onGear ? "Equipment" : "Backpack"}>
         <div className="vm-panel-head">
           <div className="vm-tabs vm-pack-tabs" role="group" aria-label="Backpack sections">
-            <button className={onBag ? "on" : ""} aria-pressed={onBag} onClick={() => setTab("bag")}>
+            <button className={bagClass} aria-pressed={onBag} onClick={() => setTab("bag")}>
               <Glyph name="bag" size={18} /><span className="vm-tab-label">Backpack</span>
             </button>
-            <button className={onCraft ? "on" : ""} aria-pressed={onCraft} onClick={() => setTab("craft")}>
+            <button className={craftClass} aria-pressed={onCraft} onClick={() => setTab("craft")}>
               <CraftGlyph size={18} /><span className="vm-tab-label">Craft {atStation && <em>· {STATION_NAMES[station]}</em>}</span>
             </button>
-            <button className={onGear ? "on" : ""} aria-pressed={onGear} onClick={() => setTab("gear")}>
+            <button className={gearClass} aria-pressed={onGear} onClick={() => setTab("gear")}>
               <Glyph name="shield" size={18} /><span className="vm-tab-label">Equipment</span>
             </button>
             <button onClick={() => leaveTo("skills")}><Glyph name="flame" size={18} /><span className="vm-tab-label">Skills</span></button>

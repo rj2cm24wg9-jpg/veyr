@@ -3041,3 +3041,116 @@ Flags: proposal only — no shipped journal,
 codex, deed, seed, DB or migration change.
 Next: 40. bounty board reward weighting;
 41. shrine/fast-travel spacing vs zone size.
+
+## Slice 40 — bounty board reward weighting by level (21 Dec, lane B)
+
+Method: BOUNTIES/pickBounties (data/explore.ts),
+board/claim in Game.ts, MOB_XP (data/progression.ts),
+MOB_LOOT and spawn counts (data/world.ts), item values
+(data/items.ts). Board EV simulated exactly over 2,000
+board stamps per level. Slice 33 covered repeatability
+and the pool; this slice prices each bounty. Proposal
+only; nothing shipped retuned.
+
+Headline: crowns are only ~60% of board pay. The item
+leg is 20-40% of every bounty's total value, so a lvl20
+board is worth ~944 in total (585 crowns + ~359 item
+value), not the 585 slice 33 quoted in crowns alone. Two
+boards ≈ the whole one-of-everything basket from slice
+15, items included.
+
+Findings:
+
+- Item leg is unweighted and late-game epic. Skeleton
+  and ghost bounties each pay a Last Rites (value 140,
+  epic, stocked nowhere per slice 17); at lvl17+ the
+  pool holds both, so a board mints ~1.0 Last Rites
+  expected, uncapped, on top of the grave confessor's
+  guaranteed pair (slice 13). The board is a second
+  repeatable epic-consumable faucet, and nobody priced
+  it as one. Greater draughts ride along the same way
+  (croc/keep/knight).
+
+- Crowns per 100 mob XP is mostly a clean era band,
+  ~45-50 (wolf 42, bandit 49, deserter 46, hound 47,
+  drowned 45, knight 50), with three rich outliers: boar
+  91, toys 89, croc 75; and two poor ones: skeleton 28,
+  keep 35. Boar and croc also drop no crowns, so the
+  bounty is their whole crown rate; knight stacks 70
+  bounty + 50 guaranteed loot crowns = 120/kill, the
+  richest ordinary kill in the game once boarded.
+
+- Mixed-kind bounties pay flat for unequal work, so the
+  cheap kind is the bounty: toys = 8 mice (4 XP) not
+  soldiers, keep = 6 crypt dead (60 XP, no crown loot)
+  not keep knights (110 XP, 40 crowns), ghost = 5 ghosts
+  not necromancers (150 XP, 60 crowns). The stated level
+  prices the hardest kind; the paid effort is the
+  easiest. Hound is the honourable exception (22-36 XP
+  spread).
+
+- Three bounties ask for more kills than exist: redcap
+  n=2 from 1 spawn, goblin n=6 from 3, deserter n=4 from
+  3. With 150s respawn (slice 31) those boards cannot
+  finish in one pass, and there is no abandon or reroll
+  — a board refreshes only when all three are paid, so
+  one scarce bounty gates the other two slots. Early
+  boards are the worst hit: at lvl1 the pool is only
+  wolf/goblin/redcap/toys, so ~3 boards in 4 carry a
+  respawn-gated bounty.
+
+- Pay freezes at lvl20. Board EV crowns by level: lvl1
+  113, lvl5 153, lvl8 222, lvl11 310, lvl14 360, lvl17
+  495, lvl20 585 — then identical at lvl25, 40 and 100,
+  pool still drawing lvl11 drowned/croc work. Against a
+  level step that keeps growing (slice 25), the board's
+  relative value decays to nothing across exactly the
+  21-100 span slice 33 wanted it to serve. Kills per
+  board stay 15-18 throughout, so effort is flat while
+  pay first climbs 5x then stops.
+
+- The +2 level gate cuts both ways: a lvl1 board can
+  draw lvl3 toys, and pickBounties sorts by distance
+  only, so at lvl14 the pool still includes lvl6
+  deserter. Nearness is a preference, never a floor
+  (slice 33); priced per kill, a stale slot pays a third
+  of the era rate for the same slot.
+
+Proposals (owner's call; no shipped retune without
+approval):
+
+- Price the item leg: quote bounty total value (crowns +
+  item) in the drafting rule, keep items at or under
+  ~25% of total, and take Last Rites off repeatable
+  bounties (greater draught is enough) unless the board
+  is deliberately the epic faucet — then cap boards
+  (slice 33) and say so.
+
+- Drafting band: crowns per 100 mob XP 40-55 at the
+  bounty's level, loot crowns counted. That trims
+  boar/toys/croc toward the band and lifts
+  skeleton/keep; knight's stacked 120/kill is the
+  ceiling case to check first.
+
+- Mixed kinds: either single-kind bounties, or weight n
+  by kind (e.g. keep knight counts 2), or price to the
+  easiest kind and lower the stated level. Do not price
+  the hardest and pay for the easiest.
+
+- Scarcity rule: n at or under the placed spawn count of
+  its kinds, or add spawns. Redcap 2-from-1 is the fix-
+  first case. Add abandon/reroll (one slot, crown cost —
+  a small sink for slice 15) so a gated board is a
+  choice, not a lock.
+
+- Past lvl20, scale board pay or retire the board
+  honestly: e.g. crowns x(1 + 0.02 x (level-20)) capped
+  at x2, pool floor rising with level, so the directed
+  loop keeps pace with the grind it routes. Only with
+  slice 33's cap decision; uncapped scaling is a bigger
+  mint.
+
+Flags: proposal only — no shipped bounty, item, spawn,
+seed, DB or migration change. Next: 41. shrine/fast-
+travel spacing vs zone size; 42. death penalty vs
+crown/XP loss.

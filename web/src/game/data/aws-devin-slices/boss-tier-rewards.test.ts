@@ -1,0 +1,2 @@
+import assert from "node:assert/strict";import test from "node:test";import { BOSS_TIER_REWARDS } from "./boss-tier-rewards.ts";
+test("rewards",()=>{const r=BOSS_TIER_REWARDS;assert.ok(r.length>=4);for(let i=0;i<r.length;i++){const x=r[i];assert.ok(Number.isInteger(x.bossOrder)&&x.bossOrder>=1&&x.bossOrder<=15);assert.ok(x.rewardItemId.length>0);assert.ok(x.tier>=1&&x.tier<=15);assert.equal(x.proposal,true);if(i)assert.ok(x.bossOrder>r[i-1].bossOrder)}});

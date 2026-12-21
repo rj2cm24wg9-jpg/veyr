@@ -1,0 +1,2 @@
+import assert from "node:assert/strict";import test from "node:test";import { TOOL_DURABILITY_TABLE } from "./tool-durability-table.ts";
+test("durability",()=>{const r=TOOL_DURABILITY_TABLE;assert.ok(r.length>=4);for(let i=0;i<r.length;i++){const x=r[i];assert.ok(x.id.startsWith("tool_"));assert.ok(x.maxDurability>0);assert.ok(x.wearPerUse>0&&x.wearPerUse<x.maxDurability);assert.equal(x.proposal,true);if(i)assert.ok(x.tier>r[i-1].tier)}});

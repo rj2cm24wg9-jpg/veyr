@@ -671,7 +671,8 @@ function generic(id: string) {
         );
     }
   }
-  if (kind === "trinket")
+  const trinket = kind === "trinket";
+  if (trinket)
     return (
       <g {...S}>
         <path d="M16 34 C16 22 32 22 32 34 Z" fill="#b5893a" />

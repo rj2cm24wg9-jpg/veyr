@@ -33,7 +33,8 @@ test("journal tab counts say what they count", () => {
 test("shop tabs announce the open tab", () => {
   const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   for (const tab of ["buy", "sell"]) {
-    assert.ok(app.includes(`aria-pressed={tab === "${tab}"}`), `shop ${tab} tab does not announce selection`);
+    const on = "on" + tab[0].toUpperCase() + tab.slice(1);
+    assert.ok(app.includes(`aria-pressed={${on}}`), `shop ${tab} tab does not announce selection`);
   }
   // Sell only renders when the shop buys; the group label must not
   // promise a Sell tab that is not there.
@@ -137,7 +138,7 @@ test("journal resolves codex and free-point counts once", () => {
 // lines) while every other codex section was resolved up top.
 test("journal resolves entries and card once", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
-  const journal = src.slice(src.indexOf("function Journal"), src.indexOf("function Talk"));
+  const journal = src.slice(src.indexOf("function TravelMap"), src.indexOf("function Talk"));
   assert.ok(journal.includes("const entries = hud.journal;"), "journal entries not resolved once");
   assert.equal(journal.split("hud.journal").length - 1, 1, "hud.journal still walked in Journal");
   assert.ok(journal.includes("const card = codex?.card;"), "journal card not resolved once");
@@ -251,4 +252,19 @@ test("bag category selection is resolved once per row", () => {
   assert.ok(bag.includes("const on = cat === c;"), "category selection not resolved once");
   assert.equal(bag.split("cat === c").length - 1, 1, "cat === c still compared outside its const");
   assert.ok(bag.includes('className={on ? "on" : ""} aria-pressed={on}'), "category button does not read its selection const");
+});
+
+// Each shop tab button compared tab === "x" twice (class and
+// aria-pressed) and the buy gate compared it a third time; selection
+// now resolved once per tab.
+test("shop tab selection is resolved once per tab", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const shop = src.slice(src.indexOf("function Shop"), src.indexOf("function Journal"));
+  for (const tab of ["buy", "sell"]) {
+    const on = "on" + tab[0].toUpperCase() + tab.slice(1);
+    assert.ok(shop.includes(`const ${on} = tab === "${tab}";`), `${tab} selection not resolved once`);
+    assert.equal(shop.split(`tab === "${tab}"`).length - 1, 1, `tab === "${tab}" still compared outside its const`);
+    assert.ok(shop.includes(`className={${on} ? "on" : ""} aria-pressed={${on}}`), `${tab} button does not read its selection const`);
+  }
+  assert.ok(shop.includes("{onBuy\n"), "shop body gate does not read the buy const");
 });

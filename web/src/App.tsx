@@ -1241,17 +1241,19 @@ function Shop({ api, hud }: { api: GameApi; hud: Hud }) {
   const { name, buys, stock, sell } = hud.shop!;
   const { crowns } = hud;
   const [tab, setTab] = useState<"buy" | "sell">("buy");
+  const onBuy = tab === "buy";
+  const onSell = tab === "sell";
   const closeRef = usePanelFocus<HTMLButtonElement>();
   return (
     <div className="vm-panel-screen">
       <div className="vm-panel bag" role="dialog" aria-modal="true" aria-label={name}>
         <div className="vm-panel-head">
           <div className="vm-tabs" role="group" aria-label={buys ? "Buy or sell" : "Buy"}>
-            <button className={tab === "buy" ? "on" : ""} aria-pressed={tab === "buy"} onClick={() => setTab("buy")}>
+            <button className={onBuy ? "on" : ""} aria-pressed={onBuy} onClick={() => setTab("buy")}>
               Buy
             </button>
             {buys && (
-              <button className={tab === "sell" ? "on" : ""} aria-pressed={tab === "sell"} onClick={() => setTab("sell")}>
+              <button className={onSell ? "on" : ""} aria-pressed={onSell} onClick={() => setTab("sell")}>
                 Sell
               </button>
             )}
@@ -1263,7 +1265,7 @@ function Shop({ api, hud }: { api: GameApi; hud: Hud }) {
           </button>
         </div>
         <div className="vm-crafts vm-scroll">
-          {tab === "buy"
+          {onBuy
             ? stock.length === 0
               ? <p className="vm-sub">Nothing for sale here.</p>
               : stock.map((it) => {

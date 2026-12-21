@@ -8,7 +8,8 @@ import { readFileSync } from "node:fs";
 // HudParts.tsx is JSX, so pin the wiring in source.
 test("quest tracker toggle controls the detail line it folds", () => {
   const src = readFileSync(new URL("./HudParts.tsx", import.meta.url), "utf8");
-  assert.ok(src.includes('aria-controls={open && sub ? "vm-tracker-details" : undefined}'), "toggle does not name what it controls, or names it while the detail line is not rendered");
+  assert.ok(src.includes('aria-controls={showDetails ? "vm-tracker-details" : undefined}'), "toggle does not name what it controls, or names it while the detail line is not rendered");
+  assert.ok(src.includes("const showDetails = open && sub;"), "detail gate not resolved once");
   assert.ok(src.includes('<span id="vm-tracker-details">{sub}</span>'), "detail line has no id to control");
 });
 
@@ -32,4 +33,14 @@ test("play resolves tip and banner once", () => {
   assert.ok(src.includes("const banner = hud.banner;"), "banner not resolved once");
   assert.ok(!src.includes("hud.tip."), "tip still walked in Play");
   assert.ok(!src.includes("hud.banner."), "banner still walked in Play");
+});
+
+test("quest tracker detail gate is resolved once", () => {
+  // aria-controls and the detail line each re-derived open && sub;
+  // one showDetails const feeds both so they cannot disagree.
+  const src = readFileSync(new URL("./HudParts.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("const showDetails = open && sub;"), "showDetails not resolved once");
+  assert.ok(src.includes('aria-controls={showDetails ? "vm-tracker-details" : undefined}'), "aria-controls does not read showDetails");
+  assert.ok(src.includes('{showDetails && <span id="vm-tracker-details">{sub}</span>}'), "detail line does not read showDetails");
+  assert.equal(src.split("open && sub").length - 1, 1, "detail gate still re-derived");
 });

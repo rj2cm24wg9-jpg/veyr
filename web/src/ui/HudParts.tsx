@@ -50,14 +50,15 @@ export function QuestTracker({ title, sub }: { title: string; sub: string }) {
       /* private mode: the choice lasts for this visit */
     }
   };
+  const showDetails = open && sub;
   return (
     <div className={`vm-objective vm-tracker${open ? "" : " is-collapsed"}`}>
-      <button type="button" className="vm-tracker-head" aria-expanded={open} aria-controls={open && sub ? "vm-tracker-details" : undefined} aria-label={`${title}. ${open ? "Hide" : "Show"} the quest details`} onClick={toggle}>
+      <button type="button" className="vm-tracker-head" aria-expanded={open} aria-controls={showDetails ? "vm-tracker-details" : undefined} aria-label={`${title}. ${open ? "Hide" : "Show"} the quest details`} onClick={toggle}>
         <i className="vm-tracker-mark" aria-hidden="true" />
         <b>{title}</b>
         <i className="vm-tracker-chev" aria-hidden="true" />
       </button>
-      {open && sub && <span id="vm-tracker-details">{sub}</span>}
+      {showDetails && <span id="vm-tracker-details">{sub}</span>}
     </div>
   );
 }

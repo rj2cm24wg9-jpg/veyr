@@ -102,3 +102,12 @@ test("play resolves top bar class once", () => {
   assert.ok(src.includes("<div className={topClass}>"), "top bar does not read topClass");
   assert.equal(src.split('building ? " is-building"').length - 1, 0, "building still branched in top bar class");
 });
+
+// QuestTracker built the collapsed class inline in JSX while open
+// was resolved once; resolve the tracker class once.
+test("quest tracker resolves tracker class once", () => {
+  const src = readFileSync(new URL("./HudParts.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes('const trackerClass = ["vm-objective", "vm-tracker", !open && "is-collapsed"].filter(Boolean).join(" ");'), "tracker class not resolved once");
+  assert.ok(src.includes("<div className={trackerClass}>"), "tracker does not read trackerClass");
+  assert.equal(src.split('open ? "" : " is-collapsed"').length - 1, 0, "open still branched in tracker class");
+});

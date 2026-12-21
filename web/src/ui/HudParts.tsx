@@ -53,8 +53,9 @@ export function QuestTracker({ title, sub }: { title: string; sub: string }) {
   };
   const showDetails = open && sub;
   const verb = open ? "Hide" : "Show";
+  const trackerClass = ["vm-objective", "vm-tracker", !open && "is-collapsed"].filter(Boolean).join(" ");
   return (
-    <div className={`vm-objective vm-tracker${open ? "" : " is-collapsed"}`}>
+    <div className={trackerClass}>
       <button type="button" className="vm-tracker-head" aria-expanded={open} aria-controls={showDetails ? "vm-tracker-details" : undefined} aria-label={`${title}. ${verb} the quest details`} onClick={toggle}>
         <i className="vm-tracker-mark" aria-hidden="true" />
         <b>{title}</b>

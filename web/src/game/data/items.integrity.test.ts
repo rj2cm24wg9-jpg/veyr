@@ -6611,3 +6611,76 @@ describe("small-kind census", () => {
     assert.equal(coin.rarity, "common");
   });
 });
+
+// ---------------------------------------------------------------------------
+// 127. Consumable census: homestead vs field
+// ---------------------------------------------------------------------------
+
+describe("consumable homestead vs field census", () => {
+  it("eight homestead consumables heal more per crown than thirteen field ones", () => {
+    // §17 pins heal/value bands across all 21 consumables.
+    // Split by the cons_home_ prefix: 8 homestead vs 13 field.
+    // Homestead heals 18-150 (595 total) for 238 crowns of
+    // value — exactly 2.5 heal per crown in aggregate — while
+    // field consumables heal 25-160 (820) for 448, about 1.83
+    // per crown. The only epic consumable is field; homestead
+    // caps at rare but holds two of the three rares.
+    const cons = Object.values(PLAY_ITEMS).filter((d) => d.kind === "consumable");
+    const home = cons.filter((d) => d.id.startsWith("cons_home_"));
+    const field = cons.filter((d) => !d.id.startsWith("cons_home_"));
+    const sum = (a: typeof cons, f: (d: (typeof cons)[number]) => number) => a.reduce((s, d) => s + f(d), 0);
+    assert.equal(home.length, 8);
+    assert.equal(field.length, 13);
+    assert.equal(Math.min(...home.map((d) => d.heal)), 18);
+    assert.equal(Math.max(...home.map((d) => d.heal)), 150);
+    assert.equal(sum(home, (d) => d.heal), 595);
+    assert.equal(sum(home, (d) => d.value), 238);
+    assert.equal(sum(home, (d) => d.heal) / sum(home, (d) => d.value), 2.5);
+    assert.equal(Math.min(...field.map((d) => d.heal)), 25);
+    assert.equal(Math.max(...field.map((d) => d.heal)), 160);
+    assert.equal(sum(field, (d) => d.heal), 820);
+    assert.equal(sum(field, (d) => d.value), 448);
+    assert.ok(sum(field, (d) => d.heal) / sum(field, (d) => d.value) < 2);
+    const rar = (a: typeof cons) => {
+      const c: Record<string, number> = {};
+      for (const d of a) c[d.rarity] = (c[d.rarity] ?? 0) + 1;
+      return c;
+    };
+    assert.deepEqual(rar(home), { common: 3, uncommon: 3, rare: 2 });
+    assert.deepEqual(rar(field), { common: 7, uncommon: 4, rare: 1, epic: 1 });
+    assert.ok(home.every((d) => d.tier === 0) && field.every((d) => d.tier === 0));
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 128. Consumable recipe-station census
+// ---------------------------------------------------------------------------
+
+describe("consumable recipe-station census", () => {
+  it("23 recipes cover 21 consumables; roast and stew have homestead twins", () => {
+    // Every consumable is craftable (§14). By station: town
+    // cook 8, alchemist 4, hand 1 (the bandage); homestead
+    // base_alchemy 4, base_campfire 4, base_furnace 2. That is
+    // 23 recipes for 21 consumables — cons_roast and cons_stew
+    // are the two with both a town and a homestead recipe, and
+    // every cons_home_ output is made only at a base station.
+    const all = [...RECIPES, ...BASE_RECIPES];
+    const cr = all.filter((r) => PLAY_ITEMS[r.out].kind === "consumable");
+    assert.equal(cr.length, 23);
+    const byStation: Record<string, number> = {};
+    for (const r of cr) byStation[r.station] = (byStation[r.station] ?? 0) + 1;
+    assert.deepEqual(byStation, { alchemist: 4, hand: 1, cook: 8, base_alchemy: 4, base_furnace: 2, base_campfire: 4 });
+    const outs = cr.map((r) => r.out);
+    assert.equal(new Set(outs).size, 21);
+    const dup = [...new Set(outs.filter((o, i) => outs.indexOf(o) !== i))].sort();
+    assert.deepEqual(dup, ["cons_roast", "cons_stew"]);
+    for (const r of cr) {
+      if (r.out.startsWith("cons_home_")) assert.ok(r.station.startsWith("base_"), r.out);
+    }
+    assert.equal(cr.find((r) => r.station === "hand")?.out, "cons_bandage");
+    const town = cr.filter((r) => !r.station.startsWith("base_"));
+    const base = cr.filter((r) => r.station.startsWith("base_"));
+    assert.equal(town.length, 13);
+    assert.equal(base.length, 10);
+  });
+});

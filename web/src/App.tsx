@@ -1780,9 +1780,10 @@ function Talk({ api, hud }: { api: GameApi; hud: Hud }) {
     return () => clearInterval(id);
   }, [text, textLen]);
   const done = shown >= textLen;
+  const advance = () => (done ? api.press("talk") : setShown(textLen));
   return (
-    <div className="vm-talk-wrap" onPointerDown={() => (done ? api.press("talk") : setShown(textLen))}>
-      <div className="vm-talk" role="dialog" aria-label={name ? `Talking with ${name}` : "Conversation"} onPointerDown={(e) => e.stopPropagation()} onClick={() => (done ? api.press("talk") : setShown(textLen))}>
+    <div className="vm-talk-wrap" onPointerDown={advance}>
+      <div className="vm-talk" role="dialog" aria-label={name ? `Talking with ${name}` : "Conversation"} onPointerDown={(e) => e.stopPropagation()} onClick={advance}>
         {name && (
           <div className="vm-talk-name">
             {name}

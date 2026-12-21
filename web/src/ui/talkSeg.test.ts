@@ -26,3 +26,14 @@ test("talk resolves the line length once", () => {
   assert.equal(talk.split("text.length").length - 1, 1, "line length is walked more than once");
   assert.ok(talk.includes("const done = shown >= textLen;"), "done gate does not read the resolved length");
 });
+
+// Talk repeated its advance ternary in the wrap pointer handler and
+// the dialog click handler; resolve it once.
+test("talk resolves advance once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const talk = src.slice(src.indexOf("function Talk("), src.indexOf("function Reward("));
+  assert.ok(talk.includes('const advance = () => (done ? api.press("talk") : setShown(textLen));'), "advance not resolved once");
+  assert.equal(talk.split('api.press("talk")').length - 1, 1, "talk press still repeated outside advance");
+  assert.ok(talk.includes("onPointerDown={advance}"), "wrap handler does not read advance");
+  assert.ok(talk.includes("onClick={advance}"), "dialog handler does not read advance");
+});

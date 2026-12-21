@@ -102,3 +102,13 @@ test("herb icon resolves marigold and rotcap once", () => {
   assert.equal(src.split('id === "herb_marigold"').length - 1, 1, "marigold asked more than once");
   assert.equal(src.split('id === "herb_rotcap"').length - 1, 1, "rotcap asked more than once");
 });
+
+// The sword branch asked id === "wpn_smacko" twice (guard, pommel)
+// and the pick branch id === "wpn_cookie_pick" twice (head, haft).
+test("sword and pick icons resolve smacko and cookie pick once", () => {
+  const src = readFileSync(new URL("./icons.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes('const smacko = id === "wpn_smacko";'), "smacko not resolved once");
+  assert.ok(src.includes('const cookiePick = id === "wpn_cookie_pick";'), "cookie pick not resolved once");
+  assert.equal(src.split('id === "wpn_smacko"').length - 1, 1, "smacko asked more than once");
+  assert.equal(src.split('id === "wpn_cookie_pick"').length - 1, 1, "cookie pick asked more than once");
+});

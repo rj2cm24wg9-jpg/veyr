@@ -144,14 +144,15 @@ function art(id: string) {
     case "wpn_copper_sword":
     case "wpn_iron_sword":
     case "wpn_smacko": {
+      const smacko = id === "wpn_smacko";
       const blade = id === "wpn_copper_sword" ? "#c07a42" : id === "wpn_iron_sword" ? "#b0b6bc" : "#d0d4d8";
       return (
         <g {...S}>
           <path d="M18 30 L40 8 L42 6 L40 12 L22 34 Z" fill={blade} />
           <path d="M12 26 L26 40" stroke="#1c1916" strokeWidth={6} />
-          <path d="M12 26 L26 40" stroke={id === "wpn_smacko" ? "#b5893a" : "#55595e"} strokeWidth={3} />
+          <path d="M12 26 L26 40" stroke={smacko ? "#b5893a" : "#55595e"} strokeWidth={3} />
           <path d="M8 44 L18 32" stroke="#3c2a1c" strokeWidth={5} />
-          {id === "wpn_smacko" && <circle cx="19" cy="33" r="3" fill="#b5893a" />}
+          {smacko && <circle cx="19" cy="33" r="3" fill="#b5893a" />}
         </g>
       );
     }
@@ -168,8 +169,9 @@ function art(id: string) {
     case "wpn_stone_pick":
     case "wpn_copper_pick":
     case "wpn_cookie_pick": {
-      const head = id === "wpn_cookie_pick" ? "#b5893a" : id === "wpn_copper_pick" ? "#c07a42" : "#7a7670";
-      const haft = id === "wpn_cookie_pick" ? "#8e2f2f" : "#7a5e40";
+      const cookiePick = id === "wpn_cookie_pick";
+      const head = cookiePick ? "#b5893a" : id === "wpn_copper_pick" ? "#c07a42" : "#7a7670";
+      const haft = cookiePick ? "#8e2f2f" : "#7a5e40";
       return (
         <g {...S}>
           <path d="M14 42 L32 12" stroke="#1c1916" strokeWidth={6} />

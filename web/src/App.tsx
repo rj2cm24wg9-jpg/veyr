@@ -995,6 +995,9 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
   const waystoneNote = hud.waystoneNote;
   const crafts = hud.crafts;
   const craftsHidden = hud.craftsHidden;
+  const onBag = tab === "bag";
+  const onCraft = tab === "craft";
+  const onGear = tab === "gear";
   /** Skills, Journal and Map are their own screens: the tab closes the bag and opens them. */
   const leaveTo = (to: "skills" | "journal" | "map") => {
     api.press("close");
@@ -1020,16 +1023,16 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
   );
   return (
     <div className="vm-panel-screen">
-      <div className="vm-panel bag vm-game-menu" role="dialog" aria-modal="true" aria-label={tab === "craft" ? "Crafting" : tab === "gear" ? "Equipment" : "Backpack"}>
+      <div className="vm-panel bag vm-game-menu" role="dialog" aria-modal="true" aria-label={onCraft ? "Crafting" : onGear ? "Equipment" : "Backpack"}>
         <div className="vm-panel-head">
           <div className="vm-tabs vm-pack-tabs" role="group" aria-label="Backpack sections">
-            <button className={tab === "bag" ? "on" : ""} aria-pressed={tab === "bag"} onClick={() => setTab("bag")}>
+            <button className={onBag ? "on" : ""} aria-pressed={onBag} onClick={() => setTab("bag")}>
               <Glyph name="bag" size={18} /><span className="vm-tab-label">Backpack</span>
             </button>
-            <button className={tab === "craft" ? "on" : ""} aria-pressed={tab === "craft"} onClick={() => setTab("craft")}>
+            <button className={onCraft ? "on" : ""} aria-pressed={onCraft} onClick={() => setTab("craft")}>
               <CraftGlyph size={18} /><span className="vm-tab-label">Craft {station !== "hand" && <em>· {STATION_NAMES[station]}</em>}</span>
             </button>
-            <button className={tab === "gear" ? "on" : ""} aria-pressed={tab === "gear"} onClick={() => setTab("gear")}>
+            <button className={onGear ? "on" : ""} aria-pressed={onGear} onClick={() => setTab("gear")}>
               <Glyph name="shield" size={18} /><span className="vm-tab-label">Equipment</span>
             </button>
             <button onClick={() => leaveTo("skills")}><Glyph name="flame" size={18} /><span className="vm-tab-label">Skills</span></button>
@@ -1041,7 +1044,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
           </button>
         </div>
         {waystoneNote && <p className="vm-sub" role="status">{waystoneNote}</p>}
-        {tab === "bag" ? (
+        {onBag ? (
           <>
             <div className="vm-bag vm-pack">
               <div className="vm-bag-cats vm-scroll" role="group" aria-label="Item categories">
@@ -1171,7 +1174,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
               <Crowns n={crowns} iconFirst />
             </div>
           </>
-        ) : tab === "gear" ? (
+        ) : onGear ? (
           <div className="vm-gear-tab vm-scroll">
             <div className="vm-slots">
               {SLOTS.map(([slot, label]) => {

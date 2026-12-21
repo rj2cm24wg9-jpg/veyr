@@ -229,3 +229,16 @@ test("bounty rows resolve their fields once", () => {
     assert.equal(bounties.split(field).length - 1, 0, `${field} still walked in bounty rows`);
   }
 });
+
+// Each bag tab button compared tab === "x" twice (class and
+// aria-pressed), and the panel label/gates compared again.
+test("bag tab selection is resolved once per tab", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const bag = src.slice(src.indexOf("function Bag"), src.indexOf("function Shop"));
+  for (const tab of ["bag", "craft", "gear"]) {
+    const on = "on" + tab[0].toUpperCase() + tab.slice(1);
+    assert.ok(bag.includes(`const ${on} = tab === "${tab}";`), `${tab} selection not resolved once`);
+    assert.equal(bag.split(`tab === "${tab}"`).length - 1, 1, `tab === "${tab}" still compared outside its const`);
+    assert.ok(bag.includes(`className={${on} ? "on" : ""} aria-pressed={${on}}`), `${tab} button does not read its selection const`);
+  }
+});

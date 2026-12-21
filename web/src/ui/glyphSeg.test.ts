@@ -234,3 +234,11 @@ test("generic resolves coin crown once", () => {
   assert.ok(icons.includes("if (coinCrown)"), "coin branch does not read coinCrown");
   assert.ok(!icons.includes('if (id === "coin_crown")'), "coin crown still branched inline");
 });
+
+// Sword blade branched copper/iron by raw id beside resolved smacko; resolve both once.
+test("sword resolves copper and iron blade once", () => {
+  assert.ok(icons.includes('const copperSword = id === "wpn_copper_sword";'), "copperSword const missing");
+  assert.ok(icons.includes('const ironSword = id === "wpn_iron_sword";'), "ironSword const missing");
+  assert.ok(icons.includes("const blade = copperSword ?"), "blade does not read copperSword");
+  assert.ok(!icons.includes('id === "wpn_copper_sword" ?'), "copper blade still branched inline");
+});

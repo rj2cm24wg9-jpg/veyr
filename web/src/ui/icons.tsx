@@ -147,7 +147,9 @@ function art(id: string) {
     case "wpn_iron_sword":
     case "wpn_smacko": {
       const smacko = id === "wpn_smacko";
-      const blade = id === "wpn_copper_sword" ? "#c07a42" : id === "wpn_iron_sword" ? "#b0b6bc" : "#d0d4d8";
+      const copperSword = id === "wpn_copper_sword";
+      const ironSword = id === "wpn_iron_sword";
+      const blade = copperSword ? "#c07a42" : ironSword ? "#b0b6bc" : "#d0d4d8";
       const guard = smacko ? "#b5893a" : "#55595e";
       return (
         <g {...S}>

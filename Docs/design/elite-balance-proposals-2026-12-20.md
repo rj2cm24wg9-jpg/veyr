@@ -4032,3 +4032,127 @@ code, seed, DB or migration change made. Next:
 49. save slot count vs character builds;
 50. character name/identity limits. Lane ends
 18:21 today.
+
+## Slice 49 — save slots vs character builds (21 Dec, lane B)
+
+Proposal only. Sources: vm_create_character /
+vm_import_character / vm_delete_character and
+the world cap in web/server/schema.sql,
+web/src/ui/Online.tsx character cards,
+web/src/net/migrate.ts legacy slots, slices
+12 (once-per-character boss rewards), 14
+(Ashen branch), 35 (talents, no respec), 37
+(technique focus). Verdict: six slots is
+enough only if respec ships; without it, the
+roster is the respec, and six is tight against
+four trees plus the agreed ten save slots.
+
+### The shipped roster
+
+- Six characters per profile, enforced on the
+  server for both creation and legacy import
+  ("You already have six characters"), with
+  the New Character button disabled at six.
+  Owned worlds are also capped at six.
+- Solo and online keep separate lists, so the
+  real ceiling is twelve rows — but siloed: a
+  solo build cannot visit a friend's world and
+  an online build cannot use the solo list, so
+  no player experiences twelve usable slots.
+- Delete is soft (the row stays for world
+  history) and frees the slot immediately.
+  Duplicate names are banned per player,
+  case-insensitive, non-deleted only.
+- Legacy saves are three slots (slot0..2) and
+  at most three imports per device; imported
+  characters count against the same six, so a
+  returning player can arrive with half the
+  roster already spent, and an import that
+  hits a full roster fails quietly and retries
+  next visit (migrate.ts catch).
+
+### What a slot actually buys
+
+A character is not class-locked: weapon,
+armour and technique focus swap freely
+(slices 18/37), so an alt is not needed to
+try a bow or a greatsword. What is permanent
+per character is the talent book (24 points
+of 36 ranks, four trees, no respec — slice
+35), marks (slice 36), quest branch (the
+Ashen choice is exclusive — slice 14) and
+identity/look. So slot demand is: one main,
+one per remaining tree a player wants to
+feel (up to three more, Ember being the
+experiment slice 35 says players trap points
+in), one quest-branch alt, one co-op
+character kept at friends' level — six before
+any hardcore, fresh-start or second-look
+character, and the solo/online split means
+that budget is spent twice, once per list.
+
+- The cap is not an economy control. Boss
+  rewards are once per character (slice 12),
+  so a full ladder is worth ~6,965 crowns and
+  29,740 XP per character (slice 10) and six
+  slots bound that at six ladders — but
+  delete-and-reroll frees a slot at once, so
+  the bound is a full playthrough of effort,
+  not the number six. No shared stash or
+  character-to-character transfer exists, so
+  an alt cannot feed a main; each roster slot
+  re-earns its own gear.
+- The character card shows name, level,
+  weapon, place and worn pieces — not tree,
+  talent points or branch. The one thing a
+  slot is for (a different build) is the one
+  thing the select screen does not show, so
+  alt choice is by memory and weapon icon.
+
+### Rough edges
+
+1. **Six shipped vs ten agreed.** The master
+   storyline (Charlie, 20 Dec) sets save
+   slots at ten; the server ships six. That
+   is a decision conflict to settle, not a
+   tuning tweak: raising it touches the
+   server cap, the UI disable and the import
+   cap together, and any live change rides
+   the character-selection DB approval —
+   nothing here applies it.
+2. **Slots substitute for respec.** Slice 35
+   proposed a crown-sink respec; until it
+   exists, every talent mistake or curiosity
+   costs a slot and a replay. Six slots with
+   respec is generous; six without is the
+   minimum viable roster counted above.
+3. **Imports spend slots silently.** Three
+   legacy imports can halve a fresh online
+   roster before the player makes a character,
+   with no warning at import time and no
+   build shown on the card to judge them by.
+
+### Proposals (none applied)
+
+- Settle six vs the agreed ten explicitly.
+  If no respec is coming, ten matches the
+  demand (four trees, branch alt, co-op,
+  experiments, per-list split); if respec
+  ships, keep six and say slots are identity,
+  not build storage.
+- Show tree/talent summary and quest branch
+  on the character card so alts are chosen by
+  build, not by weapon.
+- Warn before legacy import how many of the
+  six slots it will occupy, and let the
+  player pick which slots to bring in.
+- Drafting rule: slot count, respec and
+  talent coverage (slice 35) are one decision;
+  never change one without re-pricing the
+  other two.
+
+Flags: proposal only — no slot cap, respec,
+stash, code, seed, DB or migration change
+made. Next: 50. character name/identity
+limits; 51. look/appearance option counts.
+Lane ends 18:21 today.

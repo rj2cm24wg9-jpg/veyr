@@ -83,3 +83,13 @@ test("play resolves vignette class once", () => {
   assert.equal(src.split('hurt ? "hurt"').length - 1, 0, "hurt still branched in vignette class");
   assert.equal(src.split('low ? "low"').length - 1, 0, "low still branched in vignette class");
 });
+
+// Compass built the objective edge class inline in JSX, re-deriving
+// the off-strip gate; resolve the objective class once.
+test("compass resolves objective class once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const compass = src.slice(src.indexOf("function Compass"), src.indexOf("// Blip kinds"));
+  assert.ok(compass.includes('const objectiveClass = ["vm-cobj", bearing !== null && Math.abs(bearing) > halfSpan && "edge"].filter(Boolean).join(" ");'), "objective class not resolved once");
+  assert.ok(compass.includes("<span className={objectiveClass}"), "objective does not read objectiveClass");
+  assert.equal(compass.split('vm-cobj ${Math.abs(bearing)').length - 1, 0, "bearing still branched in objective class");
+});

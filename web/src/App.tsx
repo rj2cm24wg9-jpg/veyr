@@ -575,6 +575,7 @@ function Compass({ hud }: { hud: Hud }) {
   const left = (v: number) => `${50 + (v / span) * 100}%`;
   const { bearing, camYaw, dist } = hud;
   const marks = useMemo(() => ["N", "NE", "E", "SE", "S", "SW", "W", "NW"].map((l, i) => [l, i < 5 ? (i * Math.PI) / 4 : ((i - 8) * Math.PI) / 4, l.length > 1 ? " minor" : l === "N" ? " north" : ""] as const), []);
+  const objectiveClass = ["vm-cobj", bearing !== null && Math.abs(bearing) > halfSpan && "edge"].filter(Boolean).join(" ");
   return (
     <div className="vm-compass" role="img" aria-label={compassLabel(bearing, dist)}>
       {marks.map(([l, a, cls]) => {
@@ -587,7 +588,7 @@ function Compass({ hud }: { hud: Hud }) {
         );
       })}
       {bearing !== null && (
-        <span className={`vm-cobj ${Math.abs(bearing) > halfSpan ? "edge" : ""}`} style={{ left: left(Math.max(-halfSpan, Math.min(halfSpan, bearing))) }}>
+        <span className={objectiveClass} style={{ left: left(Math.max(-halfSpan, Math.min(halfSpan, bearing))) }}>
           ◆<small>{dist > 3 ? `${Math.round(dist)}m` : ""}</small>
         </span>
       )}

@@ -282,7 +282,7 @@ test("armour resolves leather soft once", () => {
 // Generic mat branched kind inline beside resolved isGem/isBar; resolve mat once.
 test("generic resolves mat kind once", () => {
   assert.ok(icons.includes('const mat = kind === "mat";'), "mat const missing");
-  assert.ok(icons.includes("if (mat && (isGem"), "branch does not read mat");
+  assert.ok(icons.includes("if (mat && matSpecial) {"), "branch does not read mat");
   assert.ok(!icons.includes('if (kind === "mat"'), "mat still branched inline");
 });
 
@@ -319,4 +319,11 @@ test("generic resolves consumable kind once", () => {
   assert.ok(icons.includes('const consumable = kind === "consumable";'), "consumable const missing");
   assert.ok(icons.includes("if (consumable) {"), "branch does not read consumable");
   assert.ok(!icons.includes('if (kind === "consumable")'), "consumable still branched inline");
+});
+
+// Generic mat gate branched six resolved flags inline; resolve matSpecial once.
+test("generic resolves mat special gate once", () => {
+  assert.ok(icons.includes("const matSpecial = isGem || ORE_IDS.has(id) || isBar || brick || glass || plank;"), "matSpecial const missing");
+  assert.ok(icons.includes("if (mat && matSpecial) {"), "gate does not read matSpecial");
+  assert.ok(!icons.includes("if (mat && (isGem"), "mat gate still branched inline");
 });

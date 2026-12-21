@@ -2105,3 +2105,83 @@ describe("modifier roster", () => {
     }
   });
 });
+
+// ---------------------------------------------------------------------------
+// 35. Station output kinds, batch crafting and consumable stacks
+// ---------------------------------------------------------------------------
+
+describe("station output kinds", () => {
+  it("each station only makes what its trade implies", () => {
+    // A recipe filed at the wrong station is invisible where the player
+    // looks for it and baffling where it appears. The map is the current
+    // roster; a station learning a new trade is a deliberate data change.
+    const allowed: Record<string, string[]> = {
+      blacksmith: ["weapon", "mat"],
+      armourer: ["armour"],
+      alchemist: ["consumable"],
+      hand: ["weapon", "consumable"],
+      bench: ["armour", "weapon"],
+      forge: ["weapon"],
+      enchanter: ["weapon", "mat"],
+      cook: ["consumable"],
+      base_workbench: ["armour", "weapon"],
+      base_forge: ["weapon"],
+      base_anvil: ["weapon", "armour"],
+      base_alchemy: ["consumable"],
+      base_rack: ["armour"],
+      base_furnace: ["mat", "consumable"],
+      base_sawmill: ["mat"],
+      base_jeweller: ["armour", "weapon"],
+      base_campfire: ["consumable"],
+    };
+    const seen = new Set<string>();
+    for (const r of [...RECIPES, ...BASE_RECIPES]) {
+      seen.add(r.station);
+      assert.ok(allowed[r.station], `recipe "${r.id}" uses unknown station "${r.station}"`);
+      assert.ok(
+        allowed[r.station].includes(PLAY_ITEMS[r.out].kind),
+        `recipe "${r.id}" makes a ${PLAY_ITEMS[r.out].kind} at the ${r.station}`,
+      );
+    }
+    assert.deepEqual([...seen].sort(), Object.keys(allowed).sort(), "station roster drifted");
+  });
+
+  it("batch recipes only live at cook and homestead stations", () => {
+    // Batching is a homestead/kitchen convenience: town gear stations
+    // forge one piece at a time, so a batch there would bypass the
+    // per-piece material and level gates.
+    for (const r of [...RECIPES, ...BASE_RECIPES]) {
+      if ((r.n ?? 1) <= 1) continue;
+      assert.ok(
+        r.station === "cook" || r.station.startsWith("base_"),
+        `batch recipe "${r.id}" (x${r.n}) sits at town station "${r.station}"`,
+      );
+    }
+  });
+});
+
+describe("consumable stacks", () => {
+  it("draughts stack 10, food stacks 20, and the stack tells you which", () => {
+    // Stack size is the bag's shorthand: bottled healing (bandage,
+    // draughts, tonics, elixirs) stacks 10, cooked food stacks 20. A
+    // consumable in the wrong stack would also break batch economics.
+    const bottled = [
+      "cons_bandage", "cons_draught", "cons_greater_draught", "cons_rot_tonic",
+      "cons_last_rites", "cons_home_amethyst_tonic", "cons_home_ruby_elixir",
+    ];
+    for (const def of Object.values(PLAY_ITEMS)) {
+      if (def.kind !== "consumable") continue;
+      assert.equal(
+        def.stack,
+        bottled.includes(def.id) ? 10 : 20,
+        `consumable "${def.id}" stacks ${def.stack}`,
+      );
+    }
+    // The strong bottled heals out-heal every food except the hearth
+    // feast; bandage and rot tonic are the named low-heal exceptions.
+    for (const id of bottled) {
+      if (id === "cons_bandage" || id === "cons_rot_tonic") continue;
+      assert.ok(PLAY_ITEMS[id].heal >= 60, `bottled "${id}" heals only ${PLAY_ITEMS[id].heal}`);
+    }
+  });
+});

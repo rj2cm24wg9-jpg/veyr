@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createFlow, bagEqual, bagGained } from "./flow.mjs";
+import { createFlow, bagEqual, bagGained, nearPosition } from "./flow.mjs";
 
 const quiet = () => { const lines = []; return { lines, log: (s) => lines.push(s) }; };
 
@@ -46,4 +46,13 @@ test("bagGained reports only net gains, with counts", () => {
   assert.deepEqual(bagGained(["ore"], ["ore", "ore", "gem"]), [{ id: "ore", n: 1 }, { id: "gem", n: 1 }]);
   assert.deepEqual(bagGained(["ore", "gem"], ["ore"]), []);
   assert.deepEqual(bagGained([], []), []);
+});
+
+test("nearPosition accepts restored spots inside tolerance, rejects spawn and junk", () => {
+  assert.equal(nearPosition({ x: 1.5, z: -16 }, 1.5, -16), true);
+  assert.equal(nearPosition({ x: 3.4, z: -14.2 }, 1.5, -16, 3), true);
+  assert.equal(nearPosition({ x: 0, z: 72 }, 1.5, -16, 3), false);
+  assert.equal(nearPosition({ x: 4.5, z: -16 }, 1.5, -16, 3), false);
+  assert.equal(nearPosition(undefined, 1.5, -16), false);
+  assert.equal(nearPosition({ x: NaN, z: -16 }, 1.5, -16), false);
 });

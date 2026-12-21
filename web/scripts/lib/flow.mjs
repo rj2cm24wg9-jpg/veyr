@@ -59,6 +59,12 @@ export function bagEqual(a = [], b = []) {
   return true;
 }
 
+/** True when a state snapshot sits within `tol` of (x, z) — reload-restore checks. */
+export function nearPosition(state, x, z, tol = 3) {
+  if (!state || !Number.isFinite(state.x) || !Number.isFinite(state.z)) return false;
+  return Math.hypot(state.x - x, state.z - z) < tol;
+}
+
 /** Items gained between two bag snapshots, with counts (losses omitted). */
 export function bagGained(before = [], after = []) {
   const counts = new Map();

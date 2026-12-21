@@ -43,9 +43,11 @@ Starter/open-world flows (`starter-flow.mjs`, `open-world-loop.mjs`,
 2. **No touch gameplay test.** CI proves phone layouts render and the map
    accepts taps, but nothing moves, attacks or interacts by touch.
    `bram-spawn.mjs --profile touch` is the nearest script and is not in CI.
-3. **Continue path is only covered inside smoke's reload.** The known
-   no-Continue failure family has no small, fast, named regression script;
-   when smoke times out the signal is buried in a 40-minute step.
+3. **Continue path is only covered inside smoke's reload in CI.** Prep C
+   slice 2 added the named regression script `scripts/save-reload.mjs`
+   (bounded ~2-minute re-entry, explicit no-Continue FAIL line, position/
+   zone/bag restore checks on the shared runner); it is not in CI yet —
+   adding it as its own timed step is the remaining half of this gap.
 4. **MP gate is 5 of 23 scenarios.** The rest are baseline-only because
    their time limits flake on CI runners (`scripts/mp/expected.json`);
    shared-boss/reconnect/revive regressions can land unnoticed.

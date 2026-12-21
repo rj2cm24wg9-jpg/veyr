@@ -433,3 +433,14 @@ test("deed rows resolve done state once", () => {
   assert.ok(deeds.includes("className={`vm-quest ${state}`}"), "deed class does not read state");
   assert.equal(deeds.split("done ?").length - 1, 1, "done still branched outside its const");
 });
+
+// Quest rows built their main/tracked class inline in JSX.
+test("quest rows resolve row class once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const journal = src.slice(src.indexOf("function Journal"), src.indexOf("function Talk"));
+  const quests = journal.slice(journal.indexOf("{live.map"), journal.indexOf("{hasDone"));
+  assert.ok(quests.includes('const rowClass = ["vm-quest", main && "main", tracked && "tracked"].filter(Boolean).join(" ");'), "quest row class not resolved once");
+  assert.ok(quests.includes("className={rowClass}"), "quest class does not read rowClass");
+  assert.equal(quests.split('main ? "main"').length - 1, 0, "main still branched in quest class");
+  assert.equal(quests.split('tracked ? "tracked"').length - 1, 0, "tracked still branched in quest class");
+});

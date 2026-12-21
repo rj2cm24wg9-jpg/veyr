@@ -171,3 +171,11 @@ test("map pin position style format is owned once", () => {
   assert.ok(src.includes("style={pinStyle(x, y)}"), "pin does not read pinStyle");
   assert.equal(src.split("style={{ left: x, top: y }}").length - 1, 0, "pin style still built in JSX");
 });
+
+test("chart resolves ally elsewhere notes once", () => {
+  // Ally notes built their "in <land>" line inline in JSX beside
+  // resolved alliesElsewhere; resolve allyNotes once.
+  assert.ok(src.includes("const allyNotes = alliesElsewhere.map(({ name: allyName, land }) => ({ allyName, note: `in ${land}` }));"), "ally notes not resolved once");
+  assert.ok(src.includes("{allyNotes.map(({ allyName, note }) => <p className=\"vm-chart-note\" key={allyName}><b>{allyName}:</b> {note}</p>)}"), "ally row does not read allyNotes");
+  assert.equal(src.split("in {land}").length - 1, 0, "ally note still built in JSX");
+});

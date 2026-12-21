@@ -18,7 +18,7 @@ test("trade button announces materials short when disabled", () => {
 test("shop trade button names the shopkeeper", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.ok(
-    src.includes('aria-label={name ? `Trade with ${name}` : "Trade"}'),
+    src.includes('const shopTradeLabel = name ? `Trade with ${name}` : "Trade";') && src.includes("aria-label={shopTradeLabel}"),
     "shop trade label does not name the shopkeeper",
   );
 });

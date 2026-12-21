@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
 test("talk dialogue announces the full line, not the typewriter fragment", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.ok(
-    src.includes('role="dialog" aria-label={name ? `Talking with ${name}` : "Conversation"}'),
+    src.includes('const talkLabel = name ? `Talking with ${name}` : "Conversation";') && src.includes('role="dialog" aria-label={talkLabel}'),
     "talk box is not a named dialog",
   );
   assert.ok(
@@ -48,4 +48,16 @@ test("talk resolves show gates and tap hint once", () => {
   assert.ok(talk.includes("{showShop && ("), "shop button does not read showShop");
   assert.ok(talk.includes("{showTrades && ("), "trades do not read showTrades");
   assert.ok(talk.includes("{tapHint}"), "tap hint text does not read tapHint");
+});
+
+// Talk dialog and shop-trade buttons built their accessible labels
+// inline in JSX beside the resolved name; resolve once.
+test("talk resolves dialog and shop trade labels once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const talk = src.slice(src.indexOf("function Talk("), src.indexOf("function Reward("));
+  assert.ok(talk.includes('const talkLabel = name ? `Talking with ${name}` : "Conversation";'), "talk label not resolved once");
+  assert.ok(talk.includes('role="dialog" aria-label={talkLabel}'), "talk dialog does not read talkLabel");
+  assert.ok(talk.includes('const shopTradeLabel = name ? `Trade with ${name}` : "Trade";'), "shop trade label not resolved once");
+  assert.ok(talk.includes("aria-label={shopTradeLabel}"), "shop trade button does not read shopTradeLabel");
+  assert.ok(!talk.includes("aria-label={name ?"), "talk labels still inline");
 });

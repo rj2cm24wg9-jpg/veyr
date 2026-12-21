@@ -1909,9 +1909,11 @@ function Talk({ api, hud }: { api: GameApi; hud: Hud }) {
   const showShop = shop && done && !more;
   const showTrades = trades.length > 0 && done;
   const tapHint = done ? (more ? "Tap to continue" : "Tap to close") : "";
+  const talkLabel = name ? `Talking with ${name}` : "Conversation";
+  const shopTradeLabel = name ? `Trade with ${name}` : "Trade";
   return (
     <div className="vm-talk-wrap" onPointerDown={advance}>
-      <div className="vm-talk" role="dialog" aria-label={name ? `Talking with ${name}` : "Conversation"} onPointerDown={(e) => e.stopPropagation()} onClick={advance}>
+      <div className="vm-talk" role="dialog" aria-label={talkLabel} onPointerDown={(e) => e.stopPropagation()} onClick={advance}>
         {name && (
           <div className="vm-talk-name">
             {name}
@@ -1921,7 +1923,7 @@ function Talk({ api, hud }: { api: GameApi; hud: Hud }) {
         <p role="img" aria-label={text}><span aria-hidden="true">{text.slice(0, shown)}</span></p>
         {showShop && (
           <div className="vm-trades" onClick={(e) => e.stopPropagation()}>
-            <button className="vm-mbtn small primary" aria-label={name ? `Trade with ${name}` : "Trade"} onClick={() => api.openShop(shop!)}>
+            <button className="vm-mbtn small primary" aria-label={shopTradeLabel} onClick={() => api.openShop(shop!)}>
               Trade
             </button>
           </div>

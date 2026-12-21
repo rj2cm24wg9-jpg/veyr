@@ -2247,3 +2247,110 @@ Flags: proposal only — no shipped sell, shop,
 recipe, seed, DB or migration change. Next:
 33. quest repeatability / daily content gap;
 34. enchant modifier material cost vs value.
+
+## Slice 33 — Quest repeatability / daily gap
+
+Method: read-only join of QUESTS (quests.ts,
+31 quests), quest state (systems/quests.ts),
+BOUNTIES/pickBounties (explore.ts) and the
+bounty board in Game.ts. Board expected values
+computed over the nearest-six pool pickBounties
+draws from. No number changed.
+
+- No quest repeats, and none can. QuestDef has
+  no repeatable or cooldown field; done is
+  terminal in the client book and the server
+  pays each reward exactly once (slice 14:
+  12,490-12,690 XP, lvl16 from quests alone).
+  There is no daily quest, no weekly, and no
+  reset of any kind in the quest system. When
+  the 31 are done, directed content is done.
+- The repeatable layer exists — it is the
+  bounty board, and it is not daily. 14
+  bounties (kill n of kind), three per board,
+  a new board the moment all three are paid,
+  seeded by board count, not by date. Nothing
+  caps boards per day, so the board is an
+  unlimited crown mint gated only by kill and
+  travel time. Slice 15's minting total was
+  one-time sources only; boards sit outside it
+  and outgrow it: at lvl20 a board is worth
+  ~585 crowns expected (nearest-six pool:
+  knight 280, ghost 240, skeleton 210, keep
+  170, croc 140, drowned 130) for ~17 kills,
+  plus an item each. Two boards ≈ the whole
+  plausible-kit basket from slice 15.
+- Board pay climbs steeply, then flattens
+  wrong. Expected board crowns by level:
+  lvl1 ~112, lvl5 ~152, lvl10 ~310, lvl15
+  ~422, lvl20 ~585, for a near-constant
+  15-18 kills. Crowns per kill runs 5 (wolf,
+  goblin) to 70 (undead knight), but the
+  nearest-six pool keeps lvl11 bounties
+  (130-140) in a lvl20 board, so a third of
+  endgame boards pay half rate for kills the
+  player outlevels by nine. The pool prefers
+  near-level, it does not exclude stale.
+- Bounties pay no XP. Repeatable XP is mob
+  grind only (slices 14/16), and bounty kills
+  pay their ordinary mob XP, so the board
+  routes the grind rather than adding to it —
+  good design, worth stating. But it means
+  the directed repeatable loop does nothing
+  for lvls 21-100, the exact span slice 14
+  flagged as pure repeatable grind.
+- The board is single-player only. noteBounty
+  and claimBounty return early when shared,
+  and the journal shows no bounties in a
+  party. Shared quests are one-time, so co-op
+  endgame repeatable content is elite/mob
+  farming alone — including the unsplit-crown
+  grave confessor of slice 12, which at four
+  fighters mints faster than any board. The
+  party game has the worse repeatable economy
+  and no directed loop at all.
+- Small mismatch: the Paid in Full deed says
+  "claim all three bounties in one day", but
+  boards have no day; the check is simply all
+  three paid. Harmless, but the text promises
+  a daily structure the game does not have.
+
+Proposals (owner's call; no shipped retune
+without approval):
+- Keep story and side quests one-time; do not
+  make commissions repeatable as-is — side
+  quests pay tier materials (q_coal and
+  q_holt_rivets each pay a steel ingot), so
+  repeating them mints progression.
+  The board is the right repeatable shape.
+- Decide what the board is for. If it is the
+  endgame crown source, slice 15's sink
+  proposals become urgent, not optional:
+  ~585 crowns/board with no cap against a
+  1,910 one-of-everything basket. If it is a
+  gentle daily nudge, cap it (one board/day
+  or diminishing crowns after the first) and
+  the deed text becomes true.
+- Tighten the pool at the top: exclude
+  bounties more than ~6 levels below the
+  player once six nearer exist, so lvl20
+  boards stop drawing lvl11 work. Drafting
+  rule: quote board EV crowns and kills at
+  the bounty level when adding one; keep
+  crowns/kill inside the era band.
+- Give the party a board: shared progress,
+  crown reward split by vm_xp_split(n) as
+  proposed in slice 12, so co-op's directed
+  loop pays less per head than solo farming
+  the confessor. Server change, owner call.
+- Optional XP: a flat ~15% of a level step
+  per board would make the board the lvls
+  21-100 directed loop without touching mob
+  rates. Only with the cap decision above;
+  uncapped board XP would outrun slice 16's
+  flat ordinary curve.
+
+Flags: proposal only — no shipped quest,
+bounty, seed, DB or migration change. Next:
+34. enchant modifier material cost vs value;
+35. talent point economy vs level cap.

@@ -35,10 +35,11 @@ export function Hotbar({ api, hud }: { api: GameApi; hud: Hud }) {
         const k = hotbarKey(i);
         const { id, name, count, selected: slotSelected, equipped, kind } = s;
         const isConsumable = kind === "consumable";
+        const many = count > 1;
         return (
         <button key={i} type="button" disabled={!id}
           className={`vm-hot-slot${slotSelected ? " is-selected" : ""}${equipped ? " is-equipped" : ""}${!id ? " is-empty" : ""}${isConsumable ? " is-consumable" : ""}`}
-          aria-label={id ? `${name}${count > 1 ? ` ×${count}` : ""}${equipped ? ", equipped" : ""}${isConsumable ? ", consumable" : ""} (slot ${k})${slotSelected && isConsumable ? " — press again to use" : ""}` : `Empty slot ${k}`}
+          aria-label={id ? `${name}${many ? ` ×${count}` : ""}${equipped ? ", equipped" : ""}${isConsumable ? ", consumable" : ""} (slot ${k})${slotSelected && isConsumable ? " — press again to use" : ""}` : `Empty slot ${k}`}
           aria-pressed={slotSelected} title={id ? name : `Slot ${k}`}
           onClick={() => api.hotbarSelect(i)}>
           <span className="vm-hot-key">{k}</span>
@@ -46,7 +47,7 @@ export function Hotbar({ api, hud }: { api: GameApi; hud: Hud }) {
             <>
               <span className="vm-hot-icon"><ItemIcon id={id} size={30} /></span>
               <span className="vm-hot-name">{name}</span>
-              {count > 1 && <span className="vm-hot-count">×{count}</span>}
+              {many && <span className="vm-hot-count">×{count}</span>}
             </>
           ) : null}
         </button>

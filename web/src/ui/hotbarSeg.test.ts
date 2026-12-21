@@ -60,3 +60,12 @@ test("hotbar selected slot fields resolve once", () => {
     assert.equal(src.split(walk).length - 1, 0, `${walk} still walked`);
   }
 });
+
+// Slot rows compared count > 1 twice (aria-label stack, count
+// badge); resolve the many gate once.
+test("hotbar slot many gate is resolved once", () => {
+  const src = readFileSync(new URL("./Hotbar.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("const many = count > 1;"), "many gate not resolved once");
+  assert.equal(src.split("count > 1").length - 1, 1, "count gate re-derived outside its const");
+  assert.ok(src.includes("{many && <span"), "count badge does not gate on many");
+});

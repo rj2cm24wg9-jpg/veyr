@@ -26,7 +26,8 @@ test("legend kinds are gathered in one pass over the marks", () => {
   // The legend filter rescanned every mark for each of the six kinds
   // on every render; now one present-set is built from the marks.
   assert.ok(!src.includes("marks.some"), "legend filter must not rescan marks per kind");
-  assert.ok(src.includes("new Set(marks.map((m) => m.k))"), "present kinds set missing");
+  assert.ok(src.includes("const present = new Set<Kind>();"), "present kinds set missing");
+  assert.ok(src.includes("present.add(m.k);"), "present kinds not gathered in one pass");
 });
 
 test("chart fields are resolved once, not walked per readout", () => {
@@ -34,4 +35,14 @@ test("chart fields are resolved once, not walked per readout", () => {
   // render (goal find, legend set, canvas label); now destructured.
   assert.ok(src.includes("const { zone, survey, name, marks, explored, goalElsewhere, alliesElsewhere, lands, me } = chart;"), "chart fields not resolved once");
   assert.equal(src.split("chart.").length - 1, 0, "chart still walked after destructuring");
+});
+
+test("goal, legend kinds and canvas notes are gathered in one pass over the marks", () => {
+  // PaintedMap walked marks three times per render: find for the
+  // goal, map for the legend kinds, map again for the canvas label.
+  assert.ok(!src.includes("marks.find"), "goal still found by rescanning marks");
+  assert.ok(!src.includes("marks.map"), "marks still mapped per readout");
+  assert.ok(src.includes("for (const m of marks)"), "marks not gathered in one pass");
+  assert.ok(src.includes("present.add(m.k);"), "legend kinds not gathered in the pass");
+  assert.ok(src.includes("notes.push(`${labels[m.k]}: ${m.label}`);"), "canvas notes not gathered in the pass");
 });

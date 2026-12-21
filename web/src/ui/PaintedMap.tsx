@@ -79,8 +79,14 @@ export function PaintedMap({ chart }: { chart: Chart }) {
 
   const pins = w && h ? layOut(chart, { w, h, dpr }) : [];
   const inspected = pins.find((pin) => pin.id === (hover ?? focus ?? selection));
-  const goal = marks.find((m) => m.k === "goal");
-  const present = new Set(marks.map((m) => m.k));
+  let goal: ChartMark | undefined;
+  const present = new Set<Kind>();
+  const notes: string[] = [];
+  for (const m of marks) {
+    if (m.k === "goal" && !goal) goal = m;
+    present.add(m.k);
+    notes.push(`${labels[m.k]}: ${m.label}`);
+  }
   const kinds = order.filter((k) => k === "me" || present.has(k));
   return (
     <section className="vm-chart" aria-label="Survey chart">
@@ -89,7 +95,7 @@ export function PaintedMap({ chart }: { chart: Chart }) {
         <span className="vm-chart-progress">{explored}% explored</span>
       </div>
       <div className="vm-chart-field" ref={field}>
-        <canvas ref={canvas} className="vm-chart-cv" role="img" aria-label={`Map of ${name}. You are marked with an arrow. ${marks.map((m) => `${labels[m.k]}: ${m.label}`).join(". ")}`} />
+        <canvas ref={canvas} className="vm-chart-cv" role="img" aria-label={`Map of ${name}. You are marked with an arrow. ${notes.join(". ")}`} />
         <svg className="vm-chart-leaders" aria-hidden="true">
           {pins.filter((p) => p.ax !== p.x || p.ay !== p.y).map((p) => <line key={p.id} x1={p.ax} y1={p.ay} x2={p.x} y2={p.y} />)}
         </svg>

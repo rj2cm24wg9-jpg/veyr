@@ -994,3 +994,86 @@ migration change. Bot DPS ignores crit/backstab (dagger x2
 opening), element/fire-weak, guard factors, heavies (x1.6),
 enchanting (+10–18%) and party scaling; all raise real DPS
 above the table, none change the ordering.
+
+## Slice 19 — Armour defence vs mob damage: hits-to-die
+
+Method: read-only. Shipped set defence (data/items.ts) through
+armourCut = defence/(defence+60) (data/progression.ts), player
+HP 100+9/level (statsFor), against shipped mob attack damage
+(play/mobs.ts), rounded as Game.ts rounds. Era levels are
+indicative (slice 14: quests+bosses reach ~level 20). No number
+changed.
+
+Set totals and what they buy: leather 12 (cut 17%, eHP x1.20),
+iron 24 (29%, x1.40), hound 29 (33%, x1.48), steel 35 (37%,
+x1.58), black knight 46 (43%, x1.77), grave iron 79 (57%,
+x2.32; +sturdy on all five pieces 89, x2.48). Tier steps in
+effective HP: leather->iron +17%, iron->steel +13%, steel->BK
++19%, BK->grave +31% — the grave jump is the steepest armour
+step in the game, roughly double the grave weapon step (+18%,
+slice 18), so the Wasteland gear gate is defensive first.
+
+| Era pairing | HP / defence | Hit taken | Hits to die |
+|-------------|-------------:|----------:|------------:|
+| Lvl 2 leather vs wolf bite 8 / bandit slash 11 | 109 / 12 | 7 / 9 | 16 / 13 |
+| Lvl 8 iron vs deserter 13–14 / Warlord slam 26 | 163 / 24 | 9–10 / 19 | 17–19 / 9 |
+| Lvl 12 steel vs witch hex 22 / keep knight cleave 32 | 199 / 35 | 14 / 20 | 15 / 10 |
+| Lvl 16 BK vs skeleton 26–28 / zombie slam 34 | 235 / 46 | 15–16 / 19 | 15–16 / 13 |
+| Lvl 20 grave vs undead knight 34–42 / bearer plant 48 | 271 / 79 | 15–18 / 21 | 16–19 / 13 |
+| Lvl 20 steel (skipped tiers) vs bearer plant 48 | 271 / 35 | 30 | 10 |
+
+Findings:
+- Hits-to-die is flat across the whole game by construction,
+  the mirror of slices 16/18: player eHP grows x4.8 (lvl 2
+  leather ~131 to lvl 20 grave ~628) while era mob damage
+  grows x5.3 (wolf 8 to undead knight 42), so an era ordinary
+  light hit always costs 6–8% of the bar (13–19 hits) and the
+  era heavy/elite hit 8–12% (9–14 hits). Nothing shipped
+  one- or two-shots an era-geared player; the single biggest
+  mob hit in the game (standard bearer plant, 48) is 8% of a
+  grave-geared bar and still only 11% in steel. Difficulty
+  therefore has to come from tells, adds and pressure rate —
+  consistent with slice 5's tell floors — never from raw hit
+  size, and any future draft quoting a hit above ~15% of the
+  era bar is proposing a new damage class, not a tuning tweak.
+- Hound (29) sits below steel (35) at higher value (1,100 vs
+  980): a deliberate sidegrade, trading ~6% eHP for Pack
+  Runner's +25% stamina regen. Fine as designed; worth saying
+  in the set's description so it does not read as a strict
+  upgrade path.
+- FLAG — shields have no tier. gearDefence() excludes the
+  off-hand slot ("the shield works by blocking"), and blocking
+  is a flat x0.3 damage / x0.9 stamina for any shield. So the
+  stump shield (10 crowns, +6 defence), iron heater (120, +10)
+  and steel kite (280, +14) are mechanically identical, and
+  their "+N defence" descriptions describe a number that
+  never enters the formula. Either the defence should count
+  (steel set + kite = 49, cut 37%->45%, ~+15% eHP — a real
+  build choice against two-handing) or block quality should
+  scale by tier (e.g. x0.35/0.30/0.25), or the descriptions
+  should stop quoting defence. Owner's call; no shipped
+  change made here.
+- Block stacking is very strong late: shield block then grave
+  armour turns the 48 plant into 6 (88% total cut), bare block
+  into 13. The limiter is stamina (0.9x damage: 43 of a ~157
+  pool at level 20, so ~3–4 such blocks) and the guard-break
+  rule restoring the full unblocked hit — the real spike in
+  the system is a broken guard, not any single mob hit.
+
+Proposals (owner's call; no shipped retune without approval):
+- Hits-to-die bands for future drafts at era gear/level:
+  ordinary light 13–19 hits (6–8% of bar), ordinary heavy /
+  elite 9–14 (8–12%), boss pressure hits inside the elite
+  band. A draft outside its band should say why.
+- Armour tier rule: next set +13–20% eHP over the last (the
+  shipped template except BK->grave +31%); a bigger jump
+  should be named a gear gate, as grave iron in effect is.
+- Resolve the shield tier flag above before any new shield is
+  drafted; until then quote shields on block factor, not
+  defence, extending slice 18's quote-the-real-number rule.
+
+Flags: proposal only — no shipped armour, mob, seed, DB or
+migration change. Ignores marks.guard, talents, Last Stand,
+iframes and party scaling; boss attack damage lives outside
+play/mobs.ts and is not covered here (proposed boss pressure
+27–34 from slices 8–9 would land inside the elite band).

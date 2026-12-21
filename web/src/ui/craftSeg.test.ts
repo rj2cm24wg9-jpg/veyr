@@ -7,7 +7,8 @@ import { readFileSync } from "node:fs";
 // App.tsx is JSX, so pin the labels in source.
 test("craft and station-upgrade buttons name recipe, station and cost", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
-  assert.ok(src.includes("aria-label={`Craft ${name}: ${have}"), "craft label does not name recipe and cost");
+  assert.ok(src.includes("const craftLabel = `Craft ${name}: ${have}"), "craft label does not name recipe and cost");
+  assert.ok(src.includes("aria-label={craftLabel}"), "craft button does not read craftLabel");
   // A station-locked recipe's button is disabled, but the lock reason
   // sat only in row text, so the label still promised "Craft X".
   assert.ok(src.includes("${lockNote ? `. ${lockNote}` :"), "craft label does not announce station lock");
@@ -127,4 +128,14 @@ test("station upgrade rows resolve upgrade label once", () => {
   assert.ok(upgrades.includes("const upgradeLabel = `Upgrade ${stationName} to Tier 2: ${cost}${ok ? \"\" : hud.home?.busy ? \", busy\" : \", not enough materials\"}`;"), "upgrade label not resolved once");
   assert.ok(upgrades.includes("aria-label={upgradeLabel}"), "upgrade button does not read upgradeLabel");
   assert.equal(upgrades.split("Upgrade ${stationName}").length - 1, 1, "upgrade label still built in JSX");
+});
+
+// Craft rows built their accessible label inline in JSX beside
+// resolved name/have/lockNote/ok/can/station; resolve it once.
+test("craft rows resolve craft label once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const crafts = src.slice(src.indexOf("crafts.map"), src.indexOf("function Shop"));
+  assert.ok(crafts.includes("const craftLabel = `Craft ${name}: ${have}${lockNote ? `. ${lockNote}` : ok ? \"\" : !can ? `. Needs ${station}` : \". Not enough materials\"}`;"), "craft label not resolved once");
+  assert.ok(crafts.includes("aria-label={craftLabel}"), "craft button does not read craftLabel");
+  assert.equal(crafts.split("Craft ${name}").length - 1, 1, "craft label still built in JSX");
 });

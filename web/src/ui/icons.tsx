@@ -428,14 +428,16 @@ function generic(id: string) {
       </g>
     );
   const gem = GEM_TINT.find(([k]) => id.includes(k))?.[1];
-  if (d.slot === "trinket" && d.kind === "armour")
+  if (d.slot === "trinket" && d.kind === "armour") {
+    const ring = id.includes("ring");
     return (
       <g {...S}>
-        {id.includes("ring") ? <circle cx="24" cy="28" r="11" fill="none" stroke="#c9a64a" strokeWidth={5} /> : <path d="M10 8 C14 22 34 22 38 8" stroke="#c9a64a" strokeWidth={2.6} />}
-        <path d={id.includes("ring") ? "M24 10 L30 17 L24 22 L18 17 Z" : "M24 20 L32 29 L24 40 L16 29 Z"} fill={gem ?? "#9b6fd0"} />
-        <path d={id.includes("ring") ? "M21 15 L24 12" : "M20 27 L24 23"} stroke="#ffffff" strokeOpacity={0.7} />
+        {ring ? <circle cx="24" cy="28" r="11" fill="none" stroke="#c9a64a" strokeWidth={5} /> : <path d="M10 8 C14 22 34 22 38 8" stroke="#c9a64a" strokeWidth={2.6} />}
+        <path d={ring ? "M24 10 L30 17 L24 22 L18 17 Z" : "M24 20 L32 29 L24 40 L16 29 Z"} fill={gem ?? "#9b6fd0"} />
+        <path d={ring ? "M21 15 L24 12" : "M20 27 L24 23"} stroke="#ffffff" strokeOpacity={0.7} />
       </g>
     );
+  }
   if (d.kind === "mat" && (id.startsWith("gem_") || ORE_IDS.has(id) || id.endsWith("_bar") || id === "mat_brick" || id === "mat_glass" || id === "mat_plank")) {
     if (id.startsWith("gem_"))
       return (

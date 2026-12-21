@@ -64,3 +64,11 @@ test("rarity glow map is keyed by Rarity, common excluded", () => {
   // keying by the union makes tsc demand one (common intentionally none).
   assert.ok(src.includes('Record<Exclude<Rarity, "common">, string>'), "GLOW is not keyed by Rarity");
 });
+
+// The trinket icon asked id.includes("ring") three times (band, gem
+// shape, highlight) for one answer.
+test("trinket icon resolves ring once", () => {
+  const src = readFileSync(new URL("./icons.tsx", import.meta.url), "utf8");
+  assert.equal(src.split('id.includes("ring")').length - 1, 1, "ring checked more than once");
+  assert.ok(src.includes('const ring = id.includes("ring");'), "ring not resolved once");
+});

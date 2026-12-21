@@ -7255,3 +7255,78 @@ describe("soulbound kind-by-rarity matrix", () => {
     );
   });
 });
+
+// ---------------------------------------------------------------------------
+// 143. Passive kind-by-rarity matrix
+// ---------------------------------------------------------------------------
+
+describe("passive kind-by-rarity matrix", () => {
+  it("thirty-two passives: thirty weapons, one bell, one tonic", () => {
+    // §12 pins which kinds may carry a passive and §26 that
+    // unique passives are one of a kind, but not the roster.
+    // Weapons carry 30 of 32 passives across every rarity bar
+    // legendary (none are weapons, §139); armour never carries
+    // one, and the only non-weapon passives are the rare hound
+    // bell and the uncommon rot tonic.
+    const carriers = Object.values(PLAY_ITEMS).filter((d) => d.passive);
+    const matrix: Record<string, Record<string, number>> = {};
+    for (const d of carriers) {
+      const row = (matrix[d.kind] ??= {});
+      row[d.rarity] = (row[d.rarity] ?? 0) + 1;
+    }
+    assert.deepEqual(matrix, {
+      weapon: { common: 8, uncommon: 6, rare: 6, epic: 3, unique: 7 },
+      trinket: { rare: 1 },
+      consumable: { uncommon: 1 },
+    });
+    assert.equal(carriers.length, 32);
+    const rows = matrix as Record<string, Record<string, number>>;
+    assert.equal(rows.armour, undefined);
+    assert.equal(rows.mat, undefined);
+    assert.equal(rows.key, undefined);
+    assert.deepEqual(
+      carriers
+        .filter((d) => d.kind !== "weapon")
+        .map((d) => d.id)
+        .sort(),
+      ["cons_rot_tonic", "trk_hound_bell"],
+    );
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 144. Stack kind-by-size matrix
+// ---------------------------------------------------------------------------
+
+describe("stack kind-by-size matrix", () => {
+  it("gear stacks one, bulk mats 99, consumables split 10/20", () => {
+    // §12 pins equipment stack 1 and §21 the material stack
+    // families, but not the full census. All 119 weapons and
+    // armour pieces stack singly with the trinket and 3 keys;
+    // 33 of 40 mats are bulk 99, the exceptions being 3 boss
+    // drops at 5, the ruined banner at 10 and 3 gems at 50;
+    // consumables split 7 at 10 against 14 at 20, and crowns
+    // alone stack to 99999.
+    const matrix: Record<string, Record<number, number>> = {};
+    for (const d of Object.values(PLAY_ITEMS)) {
+      const row = (matrix[d.kind] ??= {});
+      row[d.stack] = (row[d.stack] ?? 0) + 1;
+    }
+    assert.deepEqual(matrix, {
+      coin: { 99999: 1 },
+      mat: { 5: 3, 10: 1, 50: 3, 99: 33 },
+      weapon: { 1: 55 },
+      armour: { 1: 63 },
+      trinket: { 1: 1 },
+      consumable: { 10: 7, 20: 14 },
+      key: { 1: 3 },
+    });
+    assert.deepEqual(
+      Object.values(PLAY_ITEMS)
+        .filter((d) => d.kind === "mat" && d.stack === 5)
+        .map((d) => d.id)
+        .sort(),
+      ["mat_boe_fang", "mat_bram_heartwood", "mat_king_marrow"],
+    );
+  });
+});

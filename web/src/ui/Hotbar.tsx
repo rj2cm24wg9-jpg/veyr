@@ -43,11 +43,13 @@ export function Hotbar({ api, hud }: { api: GameApi; hud: Hud }) {
         const many = count > 1;
         const filled = !!id;
         const slotClass = ["vm-hot-slot", slotSelected && "is-selected", equipped && "is-equipped", !filled && "is-empty", isConsumable && "is-consumable"].filter(Boolean).join(" ");
+        const slotLabel = filled ? `${name}${many ? ` ×${count}` : ""}${equipped ? ", equipped" : ""}${isConsumable ? ", consumable" : ""} (slot ${k})${slotSelected && isConsumable ? " — press again to use" : ""}` : `Empty slot ${k}`;
+        const slotTitle = filled ? name : `Slot ${k}`;
         return (
         <button key={i} type="button" disabled={!filled}
           className={slotClass}
-          aria-label={filled ? `${name}${many ? ` ×${count}` : ""}${equipped ? ", equipped" : ""}${isConsumable ? ", consumable" : ""} (slot ${k})${slotSelected && isConsumable ? " — press again to use" : ""}` : `Empty slot ${k}`}
-          aria-pressed={slotSelected} title={filled ? name : `Slot ${k}`}
+          aria-label={slotLabel}
+          aria-pressed={slotSelected} title={slotTitle}
           onClick={() => api.hotbarSelect(i)}>
           <span className="vm-hot-key">{k}</span>
           {filled ? (

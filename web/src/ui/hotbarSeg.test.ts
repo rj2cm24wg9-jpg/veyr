@@ -89,8 +89,8 @@ test("hotbar slot filled gate is resolved once", () => {
   assert.ok(src.includes("const filled = !!id;"), "filled gate not resolved once");
   assert.ok(src.includes("disabled={!filled}"), "disabled does not read filled");
   assert.ok(src.includes('!filled && "is-empty"'), "empty class does not read filled");
-  assert.ok(src.includes("aria-label={filled ?"), "aria-label does not read filled");
-  assert.ok(src.includes("title={filled ? name"), "title does not read filled");
+  assert.ok(src.includes("const slotLabel = filled ?"), "aria-label does not read filled");
+  assert.ok(src.includes("const slotTitle = filled ? name"), "title does not read filled");
   assert.ok(src.includes("{filled ? ("), "icon gate does not read filled");
 });
 
@@ -114,4 +114,15 @@ test("hotbar selection label is aria-hidden once faded out", () => {
   assert.ok(src.includes("if (prevKey !== selectionKey)"), "visibility does not reset synchronously on selection change");
   assert.ok(src.includes("setVisible(!!selectedId);"), "selection change does not restore visibility before commit");
   assert.ok(src.includes("window.setTimeout(() => setVisible(false), 2500)"), "fade timer missing");
+});
+
+// Slot rows built the accessible label and title inline in JSX beside
+// resolved filled/name/many/equipped/consumable/key; resolve once.
+test("hotbar slot label and title resolve once", () => {
+  const src = readFileSync(new URL("./Hotbar.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("const slotLabel = filled ?"), "slot label not resolved once");
+  assert.ok(src.includes("const slotTitle = filled ? name : `Slot ${k}`;"), "slot title not resolved once");
+  assert.ok(src.includes("aria-label={slotLabel}"), "slot does not read slotLabel");
+  assert.ok(src.includes("title={slotTitle}"), "slot does not read slotTitle");
+  assert.ok(!src.includes("aria-label={filled ?"), "slot label still inline");
 });

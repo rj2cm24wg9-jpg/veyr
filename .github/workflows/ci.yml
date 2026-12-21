@@ -299,17 +299,44 @@ jobs:
   # measured run 50853164851, a single high pass took 31 min (desktop-dpr1)
   # and >39 min (desktop-dpr2), so 2 passes per job still broke a 40-min cap.
   browser-black-frame:
-    name: "browser: black-frame (${{ matrix.profile }}, ${{ matrix.tier }} pass ${{ matrix.pass }})"
+    name: "browser: black-frame (${{ matrix.profile }}, ${{ matrix.tier }} pass ${{ matrix.pass }} samples ${{ matrix.range }})"
     needs: [changes, web-core]
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 85
     strategy:
       fail-fast: false
+      # Slice 5: the slowest passes split into parallel half jobs
+      # (--sample-range 1-5 / 6-10, same 10 judged frames per pass).
+      # Measured dispatch 50862567971: desktop-dpr2 medium 47/53 min,
+      # high hit the 55-min cap at 4/10 samples (~11 min/frame), phone
+      # high both >52 min; phone medium 20/25 min stays whole.
       matrix:
-        profile: [desktop-dpr1, desktop-dpr2, phone-landscape-dpr2]
-        tier: [low, medium, high]
-        pass: [1, 2]
+        include:
+          - { profile: desktop-dpr1, tier: low, pass: 1, range: "1-10", timeout: 55 }
+          - { profile: desktop-dpr1, tier: low, pass: 2, range: "1-10", timeout: 55 }
+          - { profile: desktop-dpr1, tier: medium, pass: 1, range: "1-10", timeout: 55 }
+          - { profile: desktop-dpr1, tier: medium, pass: 2, range: "1-10", timeout: 55 }
+          - { profile: desktop-dpr1, tier: high, pass: 1, range: "1-10", timeout: 55 }
+          - { profile: desktop-dpr1, tier: high, pass: 2, range: "1-10", timeout: 55 }
+          - { profile: desktop-dpr2, tier: low, pass: 1, range: "1-10", timeout: 55 }
+          - { profile: desktop-dpr2, tier: low, pass: 2, range: "1-10", timeout: 55 }
+          - { profile: desktop-dpr2, tier: medium, pass: 1, range: "1-5", timeout: 75 }
+          - { profile: desktop-dpr2, tier: medium, pass: 1, range: "6-10", timeout: 75 }
+          - { profile: desktop-dpr2, tier: medium, pass: 2, range: "1-5", timeout: 75 }
+          - { profile: desktop-dpr2, tier: medium, pass: 2, range: "6-10", timeout: 75 }
+          - { profile: desktop-dpr2, tier: high, pass: 1, range: "1-5", timeout: 75 }
+          - { profile: desktop-dpr2, tier: high, pass: 1, range: "6-10", timeout: 75 }
+          - { profile: desktop-dpr2, tier: high, pass: 2, range: "1-5", timeout: 75 }
+          - { profile: desktop-dpr2, tier: high, pass: 2, range: "6-10", timeout: 75 }
+          - { profile: phone-landscape-dpr2, tier: low, pass: 1, range: "1-10", timeout: 55 }
+          - { profile: phone-landscape-dpr2, tier: low, pass: 2, range: "1-10", timeout: 55 }
+          - { profile: phone-landscape-dpr2, tier: medium, pass: 1, range: "1-10", timeout: 55 }
+          - { profile: phone-landscape-dpr2, tier: medium, pass: 2, range: "1-10", timeout: 55 }
+          - { profile: phone-landscape-dpr2, tier: high, pass: 1, range: "1-5", timeout: 75 }
+          - { profile: phone-landscape-dpr2, tier: high, pass: 1, range: "6-10", timeout: 75 }
+          - { profile: phone-landscape-dpr2, tier: high, pass: 2, range: "1-5", timeout: 75 }
+          - { profile: phone-landscape-dpr2, tier: high, pass: 2, range: "6-10", timeout: 75 }
     defaults:
       run:
         working-directory: web
@@ -317,13 +344,13 @@ jobs:
       # local composite actions need the repo checked out first
       - uses: actions/checkout@v4
       - uses: ./.github/actions/browser-setup
-      - name: black-frame test (${{ matrix.profile }}, ${{ matrix.tier }} pass ${{ matrix.pass }})
-        timeout-minutes: 55
-        run: node scripts/black-frame.mjs --url http://127.0.0.1:4173/ --out smoke-out --profiles ${{ matrix.profile }} --passes ${{ matrix.tier }}:${{ matrix.pass }}
+      - name: black-frame test (${{ matrix.profile }}, ${{ matrix.tier }} pass ${{ matrix.pass }} samples ${{ matrix.range }})
+        timeout-minutes: ${{ matrix.timeout }}
+        run: node scripts/black-frame.mjs --url http://127.0.0.1:4173/ --out smoke-out --profiles ${{ matrix.profile }} --passes ${{ matrix.tier }}:${{ matrix.pass }} --sample-range ${{ matrix.range }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: smoke-out-black-frame-${{ matrix.profile }}-${{ matrix.tier }}-${{ matrix.pass }}
+          name: smoke-out-black-frame-${{ matrix.profile }}-${{ matrix.tier }}-${{ matrix.pass }}-${{ matrix.range }}
           path: web/smoke-out
           if-no-files-found: ignore
 

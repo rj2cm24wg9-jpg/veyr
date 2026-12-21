@@ -1,5 +1,5 @@
 // Detect black or transparent WebGL frames at each graphics tier and device scale factor.
-//   node scripts/black-frame.mjs [--url http://127.0.0.1:4173/] [--out dir] [--samples 10] [--profiles desktop-dpr1,desktop-dpr2,phone-landscape-dpr2] [--passes low:1,low:2]
+//   node scripts/black-frame.mjs [--url http://127.0.0.1:4173/] [--out dir] [--samples 10] [--profiles desktop-dpr1,desktop-dpr2,phone-landscape-dpr2] [--passes low:1,low:2] [--sample-range 1-5]
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { arg, open } from "./lib/harness.mjs";
@@ -51,6 +51,22 @@ if (!passes.length || passes.some(({ tier, pass }) => !allPasses.some((p) => p.t
   console.error(`--passes must be a comma list of tier:pass from ${allPasses.map((p) => `${p.tier}:${p.pass}`).join(", ")} (got ${passArg})`);
   process.exit(1);
 }
+// CI splits the slowest passes into parallel half jobs (see
+// Docs/testing/ci-speed.md slice 5): measured 21 Dec dispatch 50862567971,
+// one desktop-dpr2 high frame takes ~11 min under SwiftShader, so a whole
+// 10-sample pass projects ~110 min. --sample-range a-b judges only samples
+// a..b (1-indexed) of each pass; the halves together judge the same 10
+// frames at the same views. Default is the full range.
+const rangeArg = arg("sample-range", "");
+const rangeMatch = /^(\d+)-(\d+)$/.exec(rangeArg.trim());
+const sampleRange = rangeArg
+  ? (rangeMatch ? { from: Number(rangeMatch[1]), to: Number(rangeMatch[2]) } : null)
+  : { from: 1, to: samples };
+if (!sampleRange || sampleRange.from < 1 || sampleRange.to > samples || sampleRange.from > sampleRange.to) {
+  console.error(`--sample-range must be a-b with 1 <= a <= b <= ${samples} (got ${rangeArg})`);
+  process.exit(1);
+}
+const judgedFrames = sampleRange.to - sampleRange.from + 1;
 if (out) mkdirSync(out, { recursive: true });
 
 // 180s, not 30s: measured 21 Dec dispatch run 50853164851, the first
@@ -264,7 +280,11 @@ async function runProfile(name) {
       await h.page.waitForTimeout(1000);
       let blackFrames = 0, transparentFrames = 0, worst = null;
       const spawnSamples = Math.ceil(samples / 2);
-      for (let i = 0; i < samples; i++) {
+      // Samples 1..spawnSamples judge the spawn view, the rest the over view.
+      // A range starting at/after the switch must move to the over view first
+      // so its frames are the same judged frames as in a full pass.
+      if (sampleRange.from - 1 >= spawnSamples) await h.view("over", 1.5, -20, Math.PI, 12, { settleFrames: 1 });
+      for (let i = sampleRange.from - 1; i < sampleRange.to; i++) {
         if (i === spawnSamples) await h.view("over", 1.5, -20, Math.PI, 12, { settleFrames: 1 });
         const sampleStarted = Date.now();
         await waitForSampleFrame(h);
@@ -285,7 +305,7 @@ async function runProfile(name) {
       const tierActive = active.buttonOn && active.mode === "play";
       const passed = blackFrames === 0 && transparentFrames === 0 && tierActive;
       check(passed,
-        `${name} ${tier} pass ${pass}: ${blackFrames} black, ${transparentFrames} transparent of ${samples} frames (${tierActive ? "tier active" : "tier inactive"}; button on=${active.buttonOn}, mode=${active.mode}; worst frame ${worst?.sample ?? "n/a"} dark=${((worst?.darkRatio ?? 0) * 100).toFixed(2)}%, clear=${((worst?.clearRatio ?? 0) * 100).toFixed(2)}%)`);
+        `${name} ${tier} pass ${pass}: ${blackFrames} black, ${transparentFrames} transparent of ${judgedFrames} frames (samples ${sampleRange.from}-${sampleRange.to} of ${samples}; ${tierActive ? "tier active" : "tier inactive"}; button on=${active.buttonOn}, mode=${active.mode}; worst frame ${worst?.sample ?? "n/a"} dark=${((worst?.darkRatio ?? 0) * 100).toFixed(2)}%, clear=${((worst?.clearRatio ?? 0) * 100).toFixed(2)}%)`);
       nextPass++;
     }
   } catch (error) {
@@ -296,7 +316,7 @@ async function runProfile(name) {
     }
     for (let i = nextPass; i < passes.length; i++) {
       const { tier, pass } = passes[i];
-      check(false, `${name} ${tier} pass ${pass}: not completed (${error.message})`);
+      check(false, `${name} ${tier} pass ${pass}: not completed (samples ${sampleRange.from}-${sampleRange.to} of ${samples}; ${error.message})`);
     }
   } finally {
     if (h) {

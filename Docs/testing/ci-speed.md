@@ -136,3 +136,19 @@ seconds per frame paid even when the hit lands early. It now polls HP
 every 2 frames inside the same 20-frame-per-swing budget (same 12
 attempts, same assertion), exiting the wait as soon as the hit registers.
 Projection only until a dispatch measures the smoke leg.
+
+Slice 5 (dispatch 50862567971, slice-2 matrix): black-frame legs measured
+desktop-dpr2 medium 47/53 min, high pass 1 hit the 55-min cap at 4/10
+samples with 0 black/0 transparent (per-sample 289/763/655/739 s — one
+high-dpr2 frame is ~11 min under SwiftShader at 2560x1440, so a whole
+10-sample pass projects ~110 min and fits no sane cap), high pass 2 also
+failed at the cap, phone-landscape high both >52 min; phone medium
+20/25 min and every low/dpr1 leg passed whole. The tier-switch 180 s wait
+worked (passes started and sampled). Fix: `--sample-range a-b` in
+black-frame.mjs judges only samples a..b of a pass (spawn view for 1-5,
+over view for 6-10, exactly as a full pass), and the three slow
+profile/tier combos (desktop-dpr2 medium+high, phone high, both passes)
+run as parallel half jobs (6 jobs → 12, 75-min step cap). Same 18 passes,
+same 10 judged frames each, same assertions; reducing samples or DPR
+would weaken the test and was not done. Projection: longest leg is now a
+half pass (~45-60 min) until a dispatch measures it.

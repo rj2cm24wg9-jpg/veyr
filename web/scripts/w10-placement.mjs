@@ -13,7 +13,7 @@ for (const touch of [false, true]) for (const first of [false, true]) {
   const { V, page } = h;
   const click = async locator => touch ? locator.tap() : locator.click();
   const press = name => click(page.getByRole("button", { name, exact: true }));
-  const cell = x => click(page.locator(`[data-cell="${x},10"]`));
+  const cell = (x, z = 10) => click(page.locator(`[data-cell="${x},${z}"]`));
   const edits = async n => page.waitForFunction(n => window.__veyr.excavation().edits.length === n, n);
   const shot = async name => {
     await V("renderMin", 1);
@@ -47,6 +47,13 @@ for (const touch of [false, true]) for (const first of [false, true]) {
     await press("Rotate · W");
     await press("Rotate · S");
     console.log(label, await page.locator(".earth-options").innerText());
+    let row = 10;
+    for (const z of [10, 9, 11]) {
+      row = z;
+      await cell(-35, z);
+      if (await page.getByRole("button", { name: "Apply Terrace" }).isEnabled()) break;
+      console.log(z, await page.locator(".earth-options").innerText());
+    }
     await press("Apply Terrace");
     await edits(1);
     await shot("terrace");
@@ -58,7 +65,7 @@ for (const touch of [false, true]) for (const first of [false, true]) {
     await press("Apply Terrace");
     await edits(1);
     await press("Backfill");
-    await cell(-34);
+    await cell(-34, row);
     await press("Fill · Soil");
     await shot("backfill");
     await press("Apply Backfill");

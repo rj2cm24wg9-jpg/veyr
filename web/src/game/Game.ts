@@ -3719,10 +3719,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         if (Math.hypot(x - P.x, z - P.z) > 5 || Math.abs(v.max[1] - P.y) > 4.5) return "Out of reach.";
         if (area.inRiver(x, z)) return "Keep the waterway clear.";
         if ((!cutting || !("cut" in intent)) && touches(P, 0.42)) return "Step off the marked cell.";
-        if (area.col.hit(x, z, Math.SQRT2) || homestead.pieces.some(p => touches(piecePoint(p), 1)) ||
+        if (area.col.occupiesCell(x, z)) return "Occupied by a solid object.";
+        if (homestead.pieces.some(p => touches(piecePoint(p), 1)) ||
             mobs.some(m => m.zone === "over" && m.alive && touches(m, m.cfg.radius)) ||
-            npcs.some(n => n.zone === "over" && touches(n, 0.45)) ||
-            area.nodes.some(n => touches(n, 0.25))) return "That cell is occupied.";
+            npcs.some(n => n.zone === "over" && touches(n, 0.45))) return "That cell is occupied.";
+        if (area.nodes.some(n => touches(n, 0.25))) return "Occupied by a resource.";
         return null;
       },
     }, intent);

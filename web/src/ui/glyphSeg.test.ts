@@ -95,3 +95,14 @@ test("spear tip resolves fill once", () => {
   assert.ok(icons.includes("fill={tipFill}"), "spear tip does not read tipFill");
   assert.ok(!icons.includes('fill={ember ?'), "spear tip fill still inline in JSX");
 });
+
+// The bow string branched stroke and width inline in JSX beside
+// resolved ember; resolve stringStroke/stringWidth once.
+test("bow string resolves stroke and width once", () => {
+  assert.ok(icons.includes('const stringStroke = ember ? "#ff8a30" : "#d8d0c0";'), "stringStroke const missing");
+  assert.ok(icons.includes("const stringWidth = ember ? 2.2 : 1.6;"), "stringWidth const missing");
+  assert.ok(icons.includes("stroke={stringStroke}"), "bow string does not read stringStroke");
+  assert.ok(icons.includes("strokeWidth={stringWidth}"), "bow string does not read stringWidth");
+  assert.ok(!icons.includes('stroke={ember ?'), "bow string stroke still inline in JSX");
+  assert.ok(!icons.includes("strokeWidth={ember ?"), "bow string width still inline in JSX");
+});

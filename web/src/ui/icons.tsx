@@ -505,6 +505,8 @@ function generic(id: string) {
     // Ember-Tip Spear carries no fire element in data; its name/recipe are the ember.
     const ember = element === "fire" || id === "wpn_home_tongspear";
     const tipFill = ember ? "#ff8a30" : metal;
+    const stringStroke = ember ? "#ff8a30" : "#d8d0c0";
+    const stringWidth = ember ? 2.2 : 1.6;
     switch (family) {
       case "axe":
         return (
@@ -546,7 +548,7 @@ function generic(id: string) {
         return (
           <g {...S}>
             <path d="M16 6 C34 14 34 34 16 42" fill="none" stroke="#7a5e40" strokeWidth={4} />
-            <path d="M16 6 L16 42" stroke={ember ? "#ff8a30" : "#d8d0c0"} strokeWidth={ember ? 2.2 : 1.6} />
+            <path d="M16 6 L16 42" stroke={stringStroke} strokeWidth={stringWidth} />
             <path d="M10 24 H38" stroke="#6a4e34" strokeWidth={2.6} />
             <path d="M38 24 l-7 -4 v8 Z" fill={metal} />
             <path d="M10 24 l5 -4 M10 24 l5 4" stroke="#b59a55" strokeWidth={2.4} />

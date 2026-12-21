@@ -41,7 +41,7 @@ test("shop tabs announce the open tab", () => {
   }
   // Sell only renders when the shop buys; the group label must not
   // promise a Sell tab that is not there.
-  assert.ok(app.includes('aria-label={buys ? "Buy or sell" : "Buy"}'), "shop tab group label promises Sell when absent");
+  assert.ok(app.includes('const tabsLabel = buys ? "Buy or sell" : "Buy";') && app.includes("aria-label={tabsLabel}"), "shop tab group label promises Sell when absent");
 });
 
 test("mark rank numerals come from RANK_NAMES, not a copied list", () => {
@@ -271,7 +271,7 @@ test("bag category selection is resolved once per row", () => {
 // now resolved once per tab.
 test("shop tab selection is resolved once per tab", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
-  const shop = src.slice(src.indexOf("function Shop"), src.indexOf("function Journal"));
+  const shop = src.slice(src.indexOf("function Shop"), src.indexOf("function TravelMap"));
   for (const tab of ["buy", "sell"]) {
     const on = "on" + tab[0].toUpperCase() + tab.slice(1);
     assert.ok(shop.includes(`const ${on} = tab === "${tab}";`), `${tab} selection not resolved once`);
@@ -529,4 +529,14 @@ test("bag categories resolve category label once", () => {
   assert.ok(bag.includes('const catLabel = `${label}, ${countLabel(n, "item")}`;'), "category label not resolved once");
   assert.ok(bag.includes("aria-label={catLabel}"), "category button does not read catLabel");
   assert.equal(bag.split('aria-label={`${label}, ${countLabel(n, "item")}`}').length - 1, 0, "category label still built in JSX");
+});
+
+// Shop tab group built its label inline in JSX beside the resolved
+// tab classes; resolve the group label once with them.
+test("shop tabs resolve tab group label once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const shop = src.slice(src.indexOf("function Shop"), src.indexOf("function TravelMap"));
+  assert.ok(shop.includes('const tabsLabel = buys ? "Buy or sell" : "Buy";'), "shop tab group label not resolved once");
+  assert.ok(shop.includes("aria-label={tabsLabel}"), "shop tab group does not read tabsLabel");
+  assert.equal(shop.split('aria-label={buys ? "Buy or sell" : "Buy"}').length - 1, 0, "shop tab group label still branched in JSX");
 });

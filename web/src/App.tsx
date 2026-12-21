@@ -1365,12 +1365,13 @@ function Shop({ api, hud }: { api: GameApi; hud: Hud }) {
   const onSell = tab === "sell";
   const buyClass = onBuy ? "on" : "";
   const sellClass = onSell ? "on" : "";
+  const tabsLabel = buys ? "Buy or sell" : "Buy";
   const closeRef = usePanelFocus<HTMLButtonElement>();
   return (
     <div className="vm-panel-screen">
       <div className="vm-panel bag" role="dialog" aria-modal="true" aria-label={name}>
         <div className="vm-panel-head">
-          <div className="vm-tabs" role="group" aria-label={buys ? "Buy or sell" : "Buy"}>
+          <div className="vm-tabs" role="group" aria-label={tabsLabel}>
             <button className={buyClass} aria-pressed={onBuy} onClick={() => setTab("buy")}>
               Buy
             </button>

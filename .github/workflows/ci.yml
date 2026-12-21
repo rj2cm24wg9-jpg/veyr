@@ -139,8 +139,14 @@ jobs:
           - { profile: desktop-dpr2, tier: medium, pass: 1, range: "6-10", timeout: 75 }
           - { profile: desktop-dpr2, tier: medium, pass: 2, range: "1-5", timeout: 75 }
           - { profile: desktop-dpr2, tier: medium, pass: 2, range: "6-10", timeout: 75 }
-          - { profile: desktop-dpr1, tier: high, pass: 1, range: "1-10", timeout: 55 }
-          - { profile: desktop-dpr1, tier: high, pass: 2, range: "1-10", timeout: 55 }
+          # Slice 8: dpr1 high whole passes measured 38.8/44.8 min and in
+          # dispatch 50890898427 only claimed runner slots 16 min in (matrix
+          # order is not scheduling order), projecting them as the critical
+          # path past the dpr2 halves. Split into halves like slice 5.
+          - { profile: desktop-dpr1, tier: high, pass: 1, range: "1-5", timeout: 55 }
+          - { profile: desktop-dpr1, tier: high, pass: 1, range: "6-10", timeout: 55 }
+          - { profile: desktop-dpr1, tier: high, pass: 2, range: "1-5", timeout: 55 }
+          - { profile: desktop-dpr1, tier: high, pass: 2, range: "6-10", timeout: 55 }
           - { profile: desktop-dpr1, tier: medium, pass: 1, range: "1-10", timeout: 55 }
           - { profile: desktop-dpr1, tier: medium, pass: 2, range: "1-10", timeout: 55 }
           - { profile: phone-landscape-dpr2, tier: medium, pass: 1, range: "1-10", timeout: 55 }
@@ -297,10 +303,17 @@ jobs:
           path: web/smoke-out
           if-no-files-found: ignore
 
-  # UI: the location notice is one small line clear of the middle. One profile
-  # per job; sequential profiles in one step kept hitting the 25-min cap.
-  browser-notice:
-    name: "browser: location notice (${{ matrix.profile }})"
+  # UI: the location notice is one small line clear of the middle; the map
+  # opens and shows only what was found. One profile per job (sequential
+  # profiles in one step kept hitting the 25-min cap). Slice 8: notice and
+  # map for the same profile share a job (6 jobs -> 3): measured dispatch
+  # 50890898427 notice 3.2-5.7 min + map 2.6-6.7 min per profile, far under
+  # the black-frame legs, and every freed runner slot lets a queued
+  # black-frame leg start earlier (~20 concurrent, 16 queued that run).
+  # Same scripts/assertions/per-script 25-min caps; map runs if: always()
+  # so a notice failure cannot drop map coverage.
+  browser-notice-map:
+    name: "browser: location notice and map (${{ matrix.profile }})"
     needs: [changes, web-core]
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
@@ -318,37 +331,14 @@ jobs:
       - name: location notice (HEADLESS)
         timeout-minutes: 25
         run: node scripts/zone-notice.mjs --url http://127.0.0.1:4173/ --out smoke-out --only ${{ matrix.profile }}
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: smoke-out-notice-${{ matrix.profile }}
-          path: web/smoke-out
-          if-no-files-found: ignore
-
-  # The map opens, shows only what was found. One profile per job, as above.
-  browser-map:
-    name: "browser: map (${{ matrix.profile }})"
-    needs: [changes, web-core]
-    if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        profile: [desktop, phone, phone-wide]
-    defaults:
-      run:
-        working-directory: web
-    steps:
-      # local composite actions need the repo checked out first
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/browser-setup
       - name: map (HEADLESS)
+        if: always()
         timeout-minutes: 25
         run: node scripts/map.mjs --url http://127.0.0.1:4173/ --out smoke-out --only ${{ matrix.profile }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: smoke-out-map-${{ matrix.profile }}
+          name: smoke-out-notice-map-${{ matrix.profile }}
           path: web/smoke-out
           if-no-files-found: ignore
 

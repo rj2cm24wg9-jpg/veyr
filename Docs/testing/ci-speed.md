@@ -193,3 +193,20 @@ repeat-on-re-entry, map phone-wide prompt-over-minimap, HUD layout
 overlaps — all known families, no new family. Critical path was queue
 delay (spawn half pass 1 started 20 min in) + 47.8 min leg. Slice 7
 measurement dispatched as run 50890898427 on 908226f5.
+
+Slice 8 (dispatch 50890898427 interim, slice-7 matrix): slowest-first
+ordering is not scheduling order — desktop-dpr2 high spawn halves claimed
+slots at release, but desktop-dpr1 high whole passes (38.8/44.8 min
+measured) and phone medium only started 16-17 min in, projecting dpr1 high
+as the critical path past the dpr2 halves. Smoke split measured: smoke job
+11.2 min, import job 11.6 min in parallel (was 25.6 min combined). Fix, no
+assertion changed: desktop-dpr1 high passes split into sample-range halves
+(same 10 judged frames), and location-notice + map share one job per
+profile (6 jobs → 3; measured 3.2-5.7 + 2.6-6.7 min, per-script 25-min
+caps unchanged, map `if: always()`) to free runner slots for queued
+black-frame legs. Projection until a dispatch on this slice measures it;
+not dispatched while 50890898427 is still measuring slice 7, to avoid the
+two runs competing for runners. Main ebad97aa old-CI run 50868079490
+finished for comparison: browser 122 min, notice desktop
+repeat-on-re-entry FAIL, HUD/death skipped, black-frame 60-min timeout
+after low+medium pass 1 (0 black) — the families this branch removes.

@@ -459,11 +459,14 @@ function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "No class
         <div className="vm-field">
           <label>Build</label>
           <div className="vm-seg" role="group" aria-label="Build">
-            {BODY_NAMES.map((b, i) => (
-              <button key={b} className={look.body === i ? "on" : ""} aria-pressed={look.body === i} onClick={() => set({ body: i as Look["body"] })}>
+            {BODY_NAMES.map((b, i) => {
+              const on = look.body === i;
+              return (
+              <button key={b} className={on ? "on" : ""} aria-pressed={on} onClick={() => set({ body: i as Look["body"] })}>
                 {b}
               </button>
-            ))}
+              );
+            })}
           </div>
         </div>
         <div className="vm-field">
@@ -477,11 +480,14 @@ function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "No class
         <div className="vm-field">
           <label>Hair</label>
           <div className="vm-seg" role="group" aria-label="Hair style">
-            {STYLES.map((s, i) => (
-              <button key={s} className={look.hair === i ? "on" : ""} aria-pressed={look.hair === i} onClick={() => set({ hair: i as Look["hair"] })}>
+            {STYLES.map((s, i) => {
+              const on = look.hair === i;
+              return (
+              <button key={s} className={on ? "on" : ""} aria-pressed={on} onClick={() => set({ hair: i as Look["hair"] })}>
                 {s}
               </button>
-            ))}
+              );
+            })}
           </div>
           <div className="vm-swatches" role="group" aria-label="Hair colour">
             {HAIRS.map((c, i) => (

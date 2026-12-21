@@ -23,7 +23,7 @@ test("creator palettes derive from look.ts, not copied hex arrays", () => {
 
 test("creator hair and beard segments announce selection, name field is labelled", () => {
   const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
-  assert.ok(app.includes('aria-pressed={look.hair === i}'), "hair styles do not announce selection");
+  assert.ok(app.includes('const on = look.hair === i;'), "hair styles do not announce selection");
   assert.ok(app.includes('aria-pressed={cleanShaven}'), "clean-shaven does not announce selection");
   assert.ok(app.includes('aria-pressed={bearded}'), "bearded does not announce selection");
   assert.ok(app.includes('aria-label="Hair style"'), "hair segment group is unlabelled");
@@ -106,4 +106,14 @@ test("creator resolves beard selection once", () => {
   assert.ok(app.includes("const cleanShaven = look.beard === 0;"), "cleanShaven not resolved once");
   assert.ok(app.includes("const bearded = look.beard === 1;"), "bearded not resolved once");
   assert.equal(app.split("look.beard").length - 1, 2, "look.beard still walked outside the consts");
+});
+
+// Creator Build/Hair segment buttons each compared look.body/look.hair
+// twice per row (class + aria-pressed).
+test("creator resolves build and hair selection once per row", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(app.includes("const on = look.body === i;"), "build selection not resolved once");
+  assert.ok(app.includes("const on = look.hair === i;"), "hair selection not resolved once");
+  assert.equal(app.split("look.body ===").length - 1, 1, "look.body still compared outside the const");
+  assert.equal(app.split("look.hair ===").length - 1, 1, "look.hair still compared outside the const");
 });

@@ -503,7 +503,7 @@ test("detail resolves food raw note once", () => {
 test("bag resolves overloaded note once", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.ok(src.includes('const overloadedNote = overloaded ? " · Overloaded" : "";'), "overloaded note not resolved once");
-  assert.ok(src.includes("{load}/{LOAD_LIMIT}{overloadedNote}"), "carry readout does not read overloadedNote");
+  assert.ok(src.includes("{loadFrac}{overloadedNote}"), "carry readout does not read overloadedNote");
   assert.equal(src.split('{overloaded ? " · Overloaded"').length - 1, 0, "overloaded note still branched in JSX");
 });
 
@@ -562,4 +562,14 @@ test("bag resolves hunger note once", () => {
   assert.ok(src.includes("const hungerNote = `Hunger ${HUNGER_LABEL[hungerState]} · ${hunger}/${HUNGER_MAX}`;"), "hunger note not resolved once");
   assert.ok(src.includes("<span className={hungerClass}>{hungerNote}</span>"), "hunger stat does not read hungerNote");
   assert.equal(src.split("Hunger {HUNGER_LABEL[hungerState]}").length - 1, 0, "hunger note still built in JSX");
+});
+
+// Stats and bag foot each built the carry fraction inline in JSX beside
+// resolved load/hasLoad; resolve it once for both.
+test("bag resolves carry fraction once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes('const loadFrac = hasLoad ? `${load}/${LOAD_LIMIT}` : "";'), "carry fraction not resolved once");
+  assert.ok(src.includes("{hasLoad && <span>Carry weight {loadFrac}</span>}"), "stats carry line does not read loadFrac");
+  assert.ok(src.includes("<b>Carry weight</b> {loadFrac}{overloadedNote}"), "bag foot does not read loadFrac");
+  assert.equal(src.split("Carry weight {load}/{LOAD_LIMIT}").length - 1, 0, "carry fraction still built in JSX");
 });

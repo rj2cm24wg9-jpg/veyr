@@ -1120,6 +1120,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
   const weightClass = ["vm-weight", overloaded && "over"].filter(Boolean).join(" ");
   const loadWidth = hasLoad ? `${Math.min(100, (load / LOAD_LIMIT) * 100)}%` : "0%";
   const overloadedNote = overloaded ? " · Overloaded" : "";
+  const loadFrac = hasLoad ? `${load}/${LOAD_LIMIT}` : "";
   const hungerState = hud.hungerState;
   const hungerClass = ["vm-hunger-stat", hungerState].filter(Boolean).join(" ");
   const { hunger, crowns, level, xp, xpLo, xpHi, hp, maxHp, stam, maxStam, defence } = hud;
@@ -1151,7 +1152,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
       <span>Stamina {Math.max(0, Math.min(maxStam, Math.ceil(stam)))}/{maxStam}</span>
       <span>Food {hunger}/{HUNGER_MAX}</span>
       <span>Damage {main?.dmg ?? ITEMS.wpn_fists.damage} · Defence {defence}</span>
-      {hasLoad && <span>Carry weight {load}/{LOAD_LIMIT}</span>}
+      {hasLoad && <span>Carry weight {loadFrac}</span>}
       <span>{countLabel(crowns, "Crown")}</span>
       {sets.map(([k, { name, text }]) => (
         <span key={k} className="vm-setbonus">{name}: {text}</span>
@@ -1311,7 +1312,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
             <div className="vm-bag-foot">
               {hasLoad && (
                 <span className={weightClass}>
-                  <b>Carry weight</b> {load}/{LOAD_LIMIT}{overloadedNote}
+                  <b>Carry weight</b> {loadFrac}{overloadedNote}
                   <i style={{ width: loadWidth }} />
                 </span>
               )}

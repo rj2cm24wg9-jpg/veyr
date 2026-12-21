@@ -130,6 +130,8 @@ function Screens({ api, hud }: { api: GameApi; hud: Hud }) {
   const onMain = screen === "main";
   const [creating, setCreating] = useState<"solo" | "online">("online");
   const [createErr, setCreateErr] = useState("");
+  const toMain = () => setScreen("main");
+  const backToList = () => { api.toTitle(); setScreen(creating); };
   // M5: Escape backs out of menu screens. The game's window key handler
   // treats Escape as "close", which is a no-op on the title / character
   // screens, so the menu stack handles it here instead. Skipped while typing
@@ -139,11 +141,10 @@ function Screens({ api, hud }: { api: GameApi; hud: Hud }) {
       if (e.code !== "Escape") return;
       if (/^(INPUT|SELECT|TEXTAREA)$/.test((e.target as HTMLElement)?.tagName)) return;
       if (isCreate) {
-        api.toTitle();
-        setScreen(creating);
+        backToList();
       } else if (isMenu && !onMain) {
         if (isSelect) api.toTitle();
-        setScreen("main");
+        toMain();
       }
     };
     window.addEventListener("keydown", onKey);
@@ -174,11 +175,10 @@ function Screens({ api, hud }: { api: GameApi; hud: Hud }) {
   useEffect(() => {
     const onPop = () => {
       if (isCreate) {
-        api.toTitle();
-        setScreen(creating);
+        backToList();
       } else {
         if (isSelect) api.toTitle();
-        setScreen("main");
+        toMain();
       }
     };
     window.addEventListener("popstate", onPop);
@@ -194,13 +194,13 @@ function Screens({ api, hud }: { api: GameApi; hud: Hud }) {
             hides it so the live 3D character shows through, as the creator does */}
         {isTitle && <div className="vm-keyart back" aria-hidden="true" />}
         {screen === "settings" ? (
-          <Settings hud={hud} api={api} back={() => setScreen("main")} />
+          <Settings hud={hud} api={api} back={toMain} />
         ) : (
           <Online
             key={screen}
             api={api}
             solo={screen === "solo"}
-            back={() => setScreen("main")}
+            back={toMain}
             newCharacter={() => {
               setCreating(screen);
               setCreateErr("");
@@ -219,10 +219,7 @@ function Screens({ api, hud }: { api: GameApi; hud: Hud }) {
         sub="Your character travels with you between worlds: gear, health and progress."
         confirm="Create"
         error={createErr}
-        back={() => {
-          api.toTitle();
-          setScreen(creating);
-        }}
+        back={backToList}
         onConfirm={async (name, look) => {
           try {
             const clean = name.trim();
@@ -241,8 +238,7 @@ function Screens({ api, hud }: { api: GameApi; hud: Hud }) {
             } catch {
               /* ignore */
             }
-            api.toTitle();
-            setScreen(creating);
+            backToList();
           } catch (e) {
             setCreateErr(String((e as Error)?.message ?? e));
           }

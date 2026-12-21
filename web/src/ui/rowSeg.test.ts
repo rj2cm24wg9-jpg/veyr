@@ -408,3 +408,17 @@ test("shrine travel row resolves place and status once", () => {
   assert.ok(src.includes("<span>{status}</span>"), "shrine sub-line does not read the shared status");
   assert.equal(src.split("${name}, ${zoneName}").length - 1, 1, "shrine place still rebuilt per label branch");
 });
+
+// Screens repeated the back-to-list pair (toTitle + setScreen(creating))
+// in Escape, Back, Creator back and create success, and setScreen("main")
+// in Escape, Back, Settings back and Online back.
+test("screens resolve back handlers once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const screens = src.slice(src.indexOf("function Screens"), src.indexOf("function Main"));
+  assert.ok(screens.includes('const toMain = () => setScreen("main");'), "toMain not resolved once");
+  assert.ok(screens.includes("const backToList = () => { api.toTitle(); setScreen(creating); };"), "backToList not resolved once");
+  assert.equal(screens.split('setScreen("main")').length - 1, 1, "setScreen main still repeated outside toMain");
+  assert.equal(screens.split("setScreen(creating)").length - 1, 1, "setScreen creating still repeated outside backToList");
+  assert.ok(screens.includes("back={toMain}"), "panel back does not read toMain");
+  assert.ok(screens.includes("back={backToList}"), "creator back does not read backToList");
+});

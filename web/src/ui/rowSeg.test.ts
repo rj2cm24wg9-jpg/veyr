@@ -9,7 +9,8 @@ test("travel, claim and follow buttons name their row", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.ok(src.includes(": `Travel to ${name}, ${zoneName}`}"), "travel label does not name shrine and zone");
   assert.ok(src.includes("aria-label={`Claim ${name}: pays ${reward}`}"), "claim label does not name bounty and reward");
-  assert.ok(src.includes("aria-label={`${tracked ? \"Stop following\" : \"Follow\"} ${name}`}"), "follow label does not name quest");
+  assert.ok(src.includes("aria-label={`${followVerb} ${name}`}"), "follow label does not name quest");
+  assert.ok(src.includes('const followVerb = tracked ? "Stop following" : "Follow";'), "follow verb does not carry both states");
 });
 
 test("disabled travel button says why it cannot travel", () => {
@@ -385,4 +386,14 @@ test("screens resolve menu flag once", () => {
   assert.equal(src.split("isTitle || isSelect").length - 1, 1, "menu flag still re-derived outside its const");
   assert.ok(src.includes("} else if (isMenu && !onMain) {"), "Escape handler does not read the menu flag");
   assert.ok(src.includes("if (isMenu) {"), "menu gate does not read the menu flag");
+});
+
+// Quest rows derived the follow verb for the aria-label and the
+// following text for the button face from tracked separately.
+test("quest rows resolve follow labels once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes('const followVerb = tracked ? "Stop following" : "Follow";'), "follow verb not resolved once");
+  assert.ok(src.includes('const followText = tracked ? "Following" : "Follow";'), "follow text not resolved once");
+  assert.ok(src.includes("aria-label={`${followVerb} ${name}`}"), "follow label does not read followVerb");
+  assert.ok(src.includes(">{followText}</button>"), "follow button face does not read followText");
 });

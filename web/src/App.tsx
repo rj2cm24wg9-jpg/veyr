@@ -1752,9 +1752,11 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
           {liveCount === 0 && <p className="vm-sub">No open quests. People in towns have work; talk to them.</p>}
           {live.map((j) => {
             const { id, main, tracked, name, shared, step, progress, sub, stepN, steps } = j;
+            const followVerb = tracked ? "Stop following" : "Follow";
+            const followText = tracked ? "Following" : "Follow";
             return (
             <div key={id} className={`vm-quest ${main ? "main" : ""} ${tracked ? "tracked" : ""}`}>
-              <button className="vm-quest-follow" aria-pressed={tracked} aria-label={`${tracked ? "Stop following" : "Follow"} ${name}`} onClick={() => api.follow(id)}>{tracked ? "Following" : "Follow"}</button>
+              <button className="vm-quest-follow" aria-pressed={tracked} aria-label={`${followVerb} ${name}`} onClick={() => api.follow(id)}>{followText}</button>
               <b>{name}{shared && <em> · Party mission</em>}</b>
               <span>
                 {step} {progress && <em>{progress}</em>}

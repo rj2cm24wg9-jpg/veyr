@@ -18,7 +18,7 @@ test("gear stats stamina matches the vital bar's whole number", () => {
   // producers, stamina is not), so the stats line showed e.g. 87.342…/100
   // while the stamina bar beside it ceils to a whole number.
   assert.ok(
-    app.includes("<span>Stamina {Math.ceil(hud.stam)}/{hud.maxStam}</span>"),
+    app.includes("<span>Stamina {Math.ceil(stam)}/{maxStam}</span>"),
     "gear stats show raw float stamina",
   );
 });
@@ -44,4 +44,16 @@ test("gear slot resolves its shown name once, not per label and span", () => {
   assert.equal(app.split('it ? it.name : slot === "main" ? "Fists" : "Empty"').length - 1, 1, "slot name resolved more than once per slot");
   assert.ok(app.includes("aria-label={`${label}: ${name}`}"), "gear slot label does not read the shared name");
   assert.ok(app.includes("<span>{name}</span>"), "gear slot span does not read the shared name");
+});
+
+// Each gear slot scanned the whole item list for its worn piece
+// (worn(slot) per slot, plus a separate find for the main hand);
+// now worn pieces are gathered by slot in one pass.
+test("gear slots gather worn pieces in one pass", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(!app.includes("const worn = (slot: string)"), "worn lookup still rescans items per slot");
+  assert.ok(!app.includes('all.find((i) => i.equipped'), "equipped pieces still found by rescanning items");
+  assert.ok(app.includes("const wornBySlot = new Map<string, (typeof all)[number]>();"), "worn-by-slot map missing");
+  assert.ok(app.includes("const it = wornBySlot.get(slot);"), "gear slot does not read the gathered map");
+  assert.ok(app.includes('const main = wornBySlot.get("main");'), "main hand does not read the gathered map");
 });

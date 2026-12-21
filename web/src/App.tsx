@@ -975,8 +975,9 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
   /** Hotbar assignment for the item in the detail panel: only weapons, tools and consumables may go on the bar. */
   const usable = !!selected && (selected.kind === "weapon" || selected.kind === "consumable");
   const assignedSlot = selected ? hud.hotbar.slots.findIndex((s) => s.id === selected.id) : -1;
-  const main = all.find((i) => i.equipped && i.slot === "main");
-  const worn = (slot: string) => all.find((i) => i.equipped && i.slot === slot);
+  const wornBySlot = new Map<string, (typeof all)[number]>();
+  for (const i of all) if (i.equipped && !wornBySlot.has(i.slot)) wornBySlot.set(i.slot, i);
+  const main = wornBySlot.get("main");
   const setCounts = new Map<string, number>();
   for (const i of all) if (i.equipped && i.set) setCounts.set(i.set, (setCounts.get(i.set) ?? 0) + 1);
   const sets = Object.entries(SET_BONUS).filter(([k, b]) => (setCounts.get(k) ?? 0) >= b.pieces);
@@ -1156,7 +1157,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
           <div className="vm-gear-tab vm-scroll">
             <div className="vm-slots">
               {SLOTS.map(([slot, label]) => {
-                const it = slot === "main" ? main : worn(slot);
+                const it = wornBySlot.get(slot);
                 const name = it ? it.name : slot === "main" ? "Fists" : "Empty";
                 return (
                   <button key={slot} className={`vm-gslot ${it && sel === it.uid ? "on" : ""}`} disabled={!it} aria-pressed={!!it && sel === it.uid} aria-label={`${label}: ${name}`} onClick={() => it && (setSel(it.uid), setTab("bag"))} title={it ? `${label}: ${name}` : label}>

@@ -378,7 +378,7 @@ test("detail resolves tier count and slot once", () => {
   assert.ok(bag.includes("const selSlot = selected?.slot;"), "selected slot not resolved once");
   for (const field of ["tier", "count", "slot"])
     assert.equal(bag.split(`selected.${field}`).length - 1, 0, `selected.${field} still walked in detail JSX`);
-  assert.ok(bag.includes("tier {selTier}"), "rarity line does not read the tier const");
+  assert.ok(bag.includes("const rarityNote = `${selRarity} · tier ${selTier}`;"), "rarity line does not read the tier const");
   assert.ok(bag.includes("<dd>{selCount}</dd>"), "quantity row does not read the count const");
   assert.ok(bag.includes('selSlot !== "none" && !selEquipped'), "equip gate does not read the slot const");
 });
@@ -607,4 +607,15 @@ test("bag stats resolve set bonus notes once", () => {
   assert.ok(src.includes("{setNotes.map(({ k, note }) => ("), "set rows do not read setNotes");
   assert.ok(src.includes('<span key={k} className="vm-setbonus">{note}</span>'), "set row does not read note");
   assert.equal(src.split("{name}: {text}").length - 1, 0, "set note still built in JSX");
+});
+
+// Detail built rarity/tier and type lines inline in JSX beside resolved
+// selRarity/selTier/selKind; resolve each once.
+test("detail resolves rarity and kind once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("const rarityNote = `${selRarity} · tier ${selTier}`;"), "rarity note not resolved once");
+  assert.ok(src.includes("const kindLabel = KIND_LABEL[selKind as Kind] ?? selKind;"), "kind label not resolved once");
+  assert.ok(src.includes('<p className="vm-rarity">{rarityNote}</p>'), "rarity line does not read rarityNote");
+  assert.ok(src.includes("<dt>Type</dt><dd>{kindLabel}</dd>"), "type line does not read kindLabel");
+  assert.equal(src.split("{selRarity} · tier {selTier}").length - 1, 0, "rarity note still built in JSX");
 });

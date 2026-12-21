@@ -1106,6 +1106,8 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
   const selTier = selected?.tier;
   const selCount = selected?.count;
   const selSlot = selected?.slot;
+  const rarityNote = `${selRarity} · tier ${selTier}`;
+  const kindLabel = KIND_LABEL[selKind as Kind] ?? selKind;
   const useLabel = `${useVerb} ${selName}`;
   const equipLabel = `Equip ${selName}`;
   const hotbarSlots = hud.hotbar.slots;
@@ -1239,12 +1241,12 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                       </div>
                       <div>
                         <h3 style={{ color: rarityColor }}>{selName}</h3>
-                        <p className="vm-rarity">{selRarity} · tier {selTier}</p>
+                        <p className="vm-rarity">{rarityNote}</p>
                       </div>
                     </div>
                     {selDesc && <p className="vm-detail-desc">{selDesc}</p>}
                     <dl className="vm-detail-stats">
-                      <dt>Type</dt><dd>{KIND_LABEL[selKind as Kind] ?? selKind}</dd>
+                      <dt>Type</dt><dd>{kindLabel}</dd>
                       {selDmg > 0 && <><dt>Damage</dt><dd>{selDmg}</dd></>}
                       {selDef > 0 && <><dt>Defence</dt><dd>{selDef}</dd></>}
                       <dt>Quantity</dt><dd>{selCount}</dd>

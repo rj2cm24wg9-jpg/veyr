@@ -7,8 +7,8 @@ import { readFileSync } from "node:fs";
 // or rune they act on. App.tsx is JSX, so pin the labels in source.
 test("detail actions name the item or rune they act on", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
-  assert.ok(src.includes("aria-label={`${useVerb} ${selName}`}"), "eat/use label does not name the item");
-  assert.ok(src.includes("aria-label={`Equip ${selName}`}"), "equip label does not name the item");
+  assert.ok(src.includes("const useLabel = `${useVerb} ${selName}`;") && src.includes("aria-label={useLabel}"), "eat/use label does not name the item");
+  assert.ok(src.includes("const equipLabel = `Equip ${selName}`;") && src.includes("aria-label={equipLabel}"), "equip label does not name the item");
   assert.ok(src.includes("aria-label={`Set ${runeName} on ${selName}:"), "enchant label does not name rune and item");
 });
 
@@ -96,7 +96,7 @@ test("bag resolves stats fields once", () => {
   assert.ok(src.includes("const { hunger, crowns, level, xp, xpLo, xpHi, hp, maxHp, stam, maxStam, defence } = hud;"), "bag stats fields not destructured once");
   assert.ok(src.includes("<span>Level {level} · {xpLabel(xp, xpLo, xpHi).title}</span>"), "level stat does not read the shared consts");
   assert.ok(src.includes("<span>Health {hp}/{maxHp}</span>"), "health stat does not read the shared consts");
-  assert.ok(src.includes("<span>Stamina {Math.ceil(stam)}/{maxStam}</span>"), "stamina stat does not read the shared consts");
+  assert.ok(src.includes("<span>Stamina {Math.max(0, Math.min(maxStam, Math.ceil(stam)))}/{maxStam}</span>"), "stamina stat does not read the shared consts");
   assert.equal(src.split("hud.hp").length - 1, 0, "hud.hp still walked outside destructures");
   assert.equal(src.split("hud.defence").length - 1, 0, "hud.defence still walked outside the destructure");
 });
@@ -164,7 +164,7 @@ test("detail eat/use verb is resolved once", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.ok(src.includes('const useVerb = edible ? (selRaw ? "Eat raw" : "Eat") : "Use";'), "use verb not resolved once");
   assert.equal(src.split('"Eat raw"').length - 1, 1, "eat verb still computed outside its const");
-  assert.ok(src.includes("aria-label={`${useVerb} ${selName}`}"), "eat/use label does not read the verb const");
+  assert.ok(src.includes("const useLabel = `${useVerb} ${selName}`;") && src.includes("aria-label={useLabel}"), "eat/use label does not read the verb const");
 });
 
 // Detail art border and name colour each looked up
@@ -184,7 +184,7 @@ test("detail item name is resolved once", () => {
   const bag = src.slice(src.indexOf("function Bag"), src.indexOf("function Shop"));
   assert.ok(bag.includes("const selName = selected?.name;"), "item name not resolved once");
   assert.equal(bag.split("selected.name").length - 1, 0, "selected.name still walked outside its const");
-  assert.ok(bag.includes("aria-label={`${useVerb} ${selName}`}"), "eat/use label does not read the name const");
+  assert.ok(bag.includes("const useLabel = `${useVerb} ${selName}`;") && bag.includes("aria-label={useLabel}"), "eat/use label does not read the name const");
 });
 
 // Detail pane walked selected.kind five times (usable pair, type
@@ -431,4 +431,16 @@ test("bag resolves hunger class once", () => {
   assert.ok(src.includes('const hungerClass = ["vm-hunger-stat", hungerState].filter(Boolean).join(" ");'), "hunger class not resolved once");
   assert.ok(src.includes("<span className={hungerClass}>"), "hunger stat does not read hungerClass");
   assert.equal(src.split("vm-hunger-stat ${").length - 1, 0, "hunger class still built inline");
+});
+
+// Detail use/equip buttons built their accessible labels inline in
+// JSX beside resolved useVerb/selName; resolve the labels once.
+test("detail resolves use and equip labels once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("const useLabel = `${useVerb} ${selName}`;"), "use label not resolved once");
+  assert.ok(src.includes("const equipLabel = `Equip ${selName}`;"), "equip label not resolved once");
+  assert.ok(src.includes("aria-label={useLabel}"), "use button does not read useLabel");
+  assert.ok(src.includes("aria-label={equipLabel}"), "equip button does not read equipLabel");
+  assert.equal(src.split("aria-label={`${useVerb}").length - 1, 0, "use label still built inline");
+  assert.equal(src.split("aria-label={`Equip").length - 1, 0, "equip label still built inline");
 });

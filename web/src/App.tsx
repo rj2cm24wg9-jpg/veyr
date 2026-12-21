@@ -1090,6 +1090,8 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
   const selTier = selected?.tier;
   const selCount = selected?.count;
   const selSlot = selected?.slot;
+  const useLabel = `${useVerb} ${selName}`;
+  const equipLabel = `Equip ${selName}`;
   const hotbarSlots = hud.hotbar.slots;
   const assignedSlot = selId ? hotbarSlots.findIndex((s) => s.id === selId) : -1;
   const assigned = assignedSlot >= 0;
@@ -1221,12 +1223,12 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                     {edible && <p className="vm-sub">Food: fills hunger by {selFood}{selRaw ? " (raw: cook it for far more)" : ""}</p>}
                     <div className="vm-detail-actions">
                       {(selConsumable || selRaw) && (
-                        <button className="vm-mbtn primary small" aria-label={`${useVerb} ${selName}`} onClick={() => api.use(selUid)}>
+                        <button className="vm-mbtn primary small" aria-label={useLabel} onClick={() => api.use(selUid)}>
                           {useVerb}
                         </button>
                       )}
                       {selSlot !== "none" && !selEquipped && (
-                        <button className="vm-mbtn primary small" aria-label={`Equip ${selName}`} onClick={() => api.equip(selUid)}>
+                        <button className="vm-mbtn primary small" aria-label={equipLabel} onClick={() => api.equip(selUid)}>
                           Equip
                         </button>
                       )}

@@ -15,7 +15,7 @@ test("place button names the piece and why it is disabled", () => {
   const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
   // "Place piece" never said which piece, and a disabled button still
   // promised the action while the reason sat in the status line.
-  assert.ok(src.includes("`Place ${piece}`"), "place label does not name the piece");
+  assert.ok(src.includes('const placeLabel = removing ? "Remove piece" : `Place ${piece}`;'), "place label does not name the piece");
   assert.ok(src.includes('busy ? ", busy"'), "place label hides busy state");
   assert.ok(src.includes('status || "not ready"'), "place label hides invalid reason");
 });
@@ -33,7 +33,7 @@ test("rotate and salvage buttons name the piece and mode change", () => {
   // Rotate was bare while Place beside it names the piece; Salvage
   // kept saying "Salvage mode" while already in salvage mode.
   assert.ok(src.includes("aria-label={`Rotate ${piece}`}"), "rotate label does not name the piece");
-  assert.ok(src.includes('aria-label={removing ? "Leave salvage mode" : "Enter salvage mode"}'), "salvage label does not name the mode change");
+  assert.ok(src.includes('const salvageLabel = removing ? "Leave salvage mode" : "Enter salvage mode";'), "salvage label does not name the mode change");
 });
 
 test("close chest and homestead entry name what they open and close", () => {
@@ -169,4 +169,16 @@ test("chest panel resolves busy suffix once", () => {
   const chest = src.slice(src.indexOf("function ChestPanel"));
   assert.ok(chest.includes('const busySuffix = busy ? ", busy" : "";'), "busy suffix not resolved once");
   assert.equal(chest.split('busy ? ", busy"').length - 1, 1, "busy suffix built more than once in ChestPanel");
+});
+
+// Builder action buttons re-derived removing for the salvage label,
+// place label and place face; resolve the action labels once.
+test("builder resolves action labels once", () => {
+  const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes('const salvageLabel = removing ? "Leave salvage mode" : "Enter salvage mode";'), "salvage label not resolved once");
+  assert.ok(src.includes('const placeVerb = removing ? "Remove" : "Place";'), "place verb not resolved once");
+  assert.ok(src.includes('const placeLabel = removing ? "Remove piece" : `Place ${piece}`;'), "place label not resolved once");
+  assert.ok(src.includes("aria-label={salvageLabel}"), "salvage button does not read salvageLabel");
+  assert.ok(src.includes("aria-label={`${placeLabel}"), "place button does not read placeLabel");
+  assert.ok(src.includes(">{placeVerb} <kbd>"), "place face does not read placeVerb");
 });

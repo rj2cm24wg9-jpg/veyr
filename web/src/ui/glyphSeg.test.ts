@@ -33,3 +33,14 @@ test("wheat grains resolve row cy once", () => {
   assert.equal(icons.split("20 - i * 5").length - 1, 1, "grain cy recomputed");
   assert.ok(icons.includes("cy={cy}"), "grain ellipse does not read cy");
 });
+
+// Cookie-core teeth recomputed 24 + cos/sin(a) * 15 twice each per
+// tooth (x/y attrs and rotate transform); resolve tx/ty/deg once.
+test("cookie core teeth resolve centre once", () => {
+  assert.ok(icons.includes("const tx = 24 + Math.cos(a) * 15;"), "tooth tx const missing");
+  assert.ok(icons.includes("const ty = 24 + Math.sin(a) * 15;"), "tooth ty const missing");
+  assert.equal(icons.split("Math.cos(a)").length - 1, 1, "tooth cos recomputed");
+  assert.equal(icons.split("Math.sin(a)").length - 1, 1, "tooth sin recomputed");
+  assert.ok(icons.includes("x={tx - 2.5}"), "tooth rect does not read tx");
+  assert.ok(icons.includes("y={ty - 2.5}"), "tooth rect does not read ty");
+});

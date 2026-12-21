@@ -188,7 +188,10 @@ function art(id: string) {
           <circle cx="24" cy="24" r="13" fill="#b5893a" />
           {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => {
             const a = (i / 8) * Math.PI * 2;
-            return <rect key={i} x={24 + Math.cos(a) * 15 - 2.5} y={24 + Math.sin(a) * 15 - 2.5} width="5" height="5" fill="#b5893a" transform={`rotate(${(a * 180) / Math.PI} ${24 + Math.cos(a) * 15} ${24 + Math.sin(a) * 15})`} />;
+            const tx = 24 + Math.cos(a) * 15;
+            const ty = 24 + Math.sin(a) * 15;
+            const deg = (a * 180) / Math.PI;
+            return <rect key={i} x={tx - 2.5} y={ty - 2.5} width="5" height="5" fill="#b5893a" transform={`rotate(${deg} ${tx} ${ty})`} />;
           })}
           <circle cx="24" cy="24" r="6" fill="#8e2f2f" />
           <circle cx="22" cy="22" r="2" fill="#ffe8c0" stroke="none" />

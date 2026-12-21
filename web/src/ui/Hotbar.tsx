@@ -29,6 +29,8 @@ export function Hotbar({ api, hud }: { api: GameApi; hud: Hud }) {
   const docked = top && !ref;
   const touch = useMedia("(pointer: coarse)");
   const useHint = touch ? "Tap again to use" : `Press ${hotbarKey(selected)} again to use`;
+  const labelTransform = docked ? "translate(-50%, -50%)" : "translateX(-50%)";
+  const labelOpacity = visible ? 1 : 0;
   useEffect(() => {
     if (!selectedId) return;
     const timer = window.setTimeout(() => setVisible(false), 2500);
@@ -68,7 +70,7 @@ export function Hotbar({ api, hud }: { api: GameApi; hud: Hud }) {
         <div className="vm-hot-label" role="status" aria-hidden={!visible} style={{
           position: "absolute",
           left: "50%",
-          transform: docked ? "translate(-50%, -50%)" : "translateX(-50%)",
+          transform: labelTransform,
           whiteSpace: "nowrap",
           pointerEvents: "none",
           zIndex: 1,
@@ -79,7 +81,7 @@ export function Hotbar({ api, hud }: { api: GameApi; hud: Hud }) {
           borderRadius: "var(--r-md-l)",
           fontSize: "var(--fs-caption)",
           transition: "opacity .25s",
-          opacity: visible ? 1 : 0,
+          opacity: labelOpacity,
           ...(docked ? { top: "50%" } : { bottom: "calc(100% + 6px)" }),
         }}>
           {selectedName}

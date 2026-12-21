@@ -145,3 +145,14 @@ test("hotbar slot count text resolves once", () => {
   assert.ok(src.includes("<span className=\"vm-hot-count\">{countText}</span>"), "visible count does not read countText");
   assert.ok(!src.includes("×{count}"), "visible count still inline");
 });
+
+// The selection label branched its transform and opacity inline in
+// the style beside resolved docked/visible; resolve both once.
+test("hotbar selection label resolves transform and opacity once", () => {
+  const src = readFileSync(new URL("./Hotbar.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes('const labelTransform = docked ? "translate(-50%, -50%)" : "translateX(-50%)";'), "label transform not resolved once");
+  assert.ok(src.includes("const labelOpacity = visible ? 1 : 0;"), "label opacity not resolved once");
+  assert.ok(src.includes("transform: labelTransform,"), "label style does not read labelTransform");
+  assert.ok(src.includes("opacity: labelOpacity,"), "label style does not read labelOpacity");
+  assert.ok(!src.includes('transform: docked ?'), "label transform still inline");
+});

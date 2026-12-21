@@ -67,8 +67,8 @@ test("talent rank phrase and verb are computed once", () => {
 // fields and the full-slots flag once.
 test("technique row resolves its fields and full flag once", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
-  assert.equal(src.split("dis.used >= dis.slots").length - 1, 1, "full-slots check still re-derived per row");
-  assert.ok(src.includes("const focusFull = dis ? dis.used >= dis.slots : false;"), "focusFull const missing");
+  assert.equal(src.split("used >= slots").length - 1, 1, "full-slots check still re-derived per row");
+  assert.ok(src.includes("const focusFull = dis ? used >= slots : false;"), "focusFull const missing");
   assert.equal(src.split("t.focused").length - 1, 0, "technique row still walks t.focused");
   assert.equal(src.split("t.open").length - 1, 0, "technique row still walks t.open");
 });
@@ -80,4 +80,13 @@ test("talent row resolves rank, max and free points once", () => {
   assert.equal(src.split(" d.rank >").length - 1, 0, "talent row still walks d.rank");
   assert.equal(src.split("tal.free").length - 1, 0, "free points still walked per row");
   assert.ok(src.includes("const free = tal?.free ?? 0;"), "free const missing");
+});
+
+// Disciplines header walked dis.slots three times and dis.used /
+// dis.nextSlot twice per render; resolve them once.
+test("disciplines header resolves slots, used and next slot once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.equal(src.split("dis.slots").length - 1, 0, "dis.slots still walked per render");
+  assert.equal(src.split("dis.used").length - 1, 0, "dis.used still walked per render");
+  assert.equal(src.split("dis.nextSlot").length - 1, 0, "dis.nextSlot still walked per render");
 });

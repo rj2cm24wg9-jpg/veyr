@@ -1360,7 +1360,10 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
   const finds = codex?.finds;
   const tal = codex?.talents;
   const dis = codex?.disciplines;
-  const focusFull = dis ? dis.used >= dis.slots : false;
+  const slots = dis?.slots ?? 0;
+  const used = dis?.used ?? 0;
+  const nextSlot = dis?.nextSlot ?? 0;
+  const focusFull = dis ? used >= slots : false;
   const free = tal?.free ?? 0;
   const marks = codex?.marks ?? [];
   const beasts = codex?.beasts ?? [];
@@ -1434,11 +1437,11 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
           <div className="vm-journal vm-scroll">
             <p className="vm-sub">
               No classes. A Technique opens when your level allows it and a Mark proves you already fight that way. Every open Technique is yours for good; hold{" "}
-              {dis.slots === 1 ? "one" : dis.slots} in focus at a time and change your mind whenever no fight is on.
-              {dis.nextSlot > 0 && ` Another focus slot opens at level ${dis.nextSlot}.`}
+              {slots === 1 ? "one" : slots} in focus at a time and change your mind whenever no fight is on.
+              {nextSlot > 0 && ` Another focus slot opens at level ${nextSlot}.`}
             </p>
             <p className="vm-sub vm-focus-count">
-              In focus: <b>{dis.used}/{dis.slots}</b>
+              In focus: <b>{used}/{slots}</b>
             </p>
             <div className="vm-talents">
               {dis.list.map((d) => (

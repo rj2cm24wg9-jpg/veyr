@@ -58,13 +58,14 @@ test("gear slots gather worn pieces in one pass", () => {
   assert.ok(app.includes('const main = wornBySlot.get("main");'), "main hand does not read the gathered map");
 });
 
-// Gear slots compared sel === it.uid twice (class + aria-pressed)
+// Gear slots walked it.uid twice (selection compare, click select)
 // and slot === "main" twice (name + icon) per render.
 test("gear slot selection and main-hand flag resolve once", () => {
   const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
-  assert.ok(app.includes("const on = !!it && sel === it.uid;"), "gear selection not resolved once");
+  assert.ok(app.includes("const uid = it?.uid;"), "gear uid not resolved once");
+  assert.ok(app.includes("const on = !!it && sel === uid;"), "gear selection not resolved once");
   assert.ok(app.includes('const isMain = slot === "main";'), "main-hand flag not resolved once");
-  assert.equal(app.split("sel === it.uid").length - 1, 1, "gear slot still compares selection repeatedly");
+  assert.equal(app.split("it.uid").length - 1, 0, "gear slot still walks it.uid");
 });
 
 // Set bonus rows walked b.pieces in the filter and b.name/b.text in

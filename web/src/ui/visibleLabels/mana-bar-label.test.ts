@@ -1,0 +1,2 @@
+import assert from "node:assert/strict";import test from "node:test";import {manaBarLabel,manaFraction} from "./mana-bar-label.ts";
+test("mana",()=>{assert.equal(manaBarLabel(30,50),"30 / 50");assert.equal(manaBarLabel(60,50),"50 / 50");assert.equal(manaBarLabel(-5,50),"0 / 50");assert.equal(manaBarLabel(10,0),"0 / 0");assert.equal(manaFraction(25,50),0.5);assert.equal(manaFraction(10,0),0);assert.equal(manaFraction(99,50),1)});

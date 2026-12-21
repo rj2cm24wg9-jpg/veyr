@@ -1,0 +1,2 @@
+import assert from "node:assert/strict";import test from "node:test";import {sleepLabel} from "./sleep-label.ts";
+test("sleep",()=>{assert.equal(sleepLabel(90),"Rested");assert.equal(sleepLabel(75),"Rested");assert.equal(sleepLabel(50),"Tired");assert.equal(sleepLabel(25),"Weary");assert.equal(sleepLabel(10),"Exhausted");assert.equal(sleepLabel(150),"Rested");assert.equal(sleepLabel(-5),"Exhausted")});

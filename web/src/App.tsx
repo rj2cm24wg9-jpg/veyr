@@ -502,8 +502,9 @@ function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "No class
             {SKINS.map((c, i) => {
               const on = skin === i;
               const onClass = on ? "on" : "";
+              const swatchLabel = "skin " + (i + 1);
               return (
-              <button key={c} className={onClass} style={{ background: c }} onClick={() => set({ skin: i })} aria-label={"skin " + (i + 1)} aria-pressed={on} />
+              <button key={c} className={onClass} style={{ background: c }} onClick={() => set({ skin: i })} aria-label={swatchLabel} aria-pressed={on} />
               );
             })}
           </div>
@@ -525,8 +526,9 @@ function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "No class
             {HAIRS.map((c, i) => {
               const on = hairColor === i;
               const onClass = on ? "on" : "";
+              const swatchLabel = "hair colour " + (i + 1);
               return (
-              <button key={c} className={onClass} style={{ background: c }} onClick={() => set({ hairColor: i })} aria-label={"hair colour " + (i + 1)} aria-pressed={on} />
+              <button key={c} className={onClass} style={{ background: c }} onClick={() => set({ hairColor: i })} aria-label={swatchLabel} aria-pressed={on} />
               );
             })}
           </div>
@@ -548,8 +550,9 @@ function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "No class
             {COATS.map((c, i) => {
               const on = coat === i;
               const onClass = on ? "on" : "";
+              const swatchLabel = "coat " + (i + 1);
               return (
-              <button key={c} className={onClass} style={{ background: c }} onClick={() => set({ coat: i })} aria-label={"coat " + (i + 1)} aria-pressed={on} />
+              <button key={c} className={onClass} style={{ background: c }} onClick={() => set({ coat: i })} aria-label={swatchLabel} aria-pressed={on} />
               );
             })}
           </div>

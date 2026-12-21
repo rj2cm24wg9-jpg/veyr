@@ -7,7 +7,8 @@ import { readFileSync } from "node:fs";
 test("creator swatches are labelled from 1 and announce selection", () => {
   const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   for (const [field, label] of [["skin", "skin"], ["hairColor", "hair colour"], ["coat", "coat"]] as const) {
-    assert.ok(app.includes(`aria-label={"${label} " + (i + 1)}`), `${label} swatches still zero-based`);
+    assert.ok(app.includes(`const swatchLabel = "${label} " + (i + 1);`), `${label} swatches still zero-based`);
+    assert.ok(app.includes("aria-label={swatchLabel}"), `${label} swatches do not read swatchLabel`);
     assert.ok(app.includes(`const on = ${field} === i;`), `${label} swatches do not announce selection`);
   }
 });
@@ -161,4 +162,16 @@ test("creator resolves segment and swatch classes once", () => {
   assert.ok(creator.includes('const beardedClass = bearded ? "on" : "";'), "bearded class not resolved once");
   assert.ok(creator.includes("className={cleanClass}"), "clean-shaven button does not read cleanClass");
   assert.ok(creator.includes("className={beardedClass}"), "bearded button does not read beardedClass");
+});
+
+// Creator swatch rows built their accessible label inline in JSX
+// beside the resolved onClass; resolve each swatch label once.
+test("creator resolves swatch labels once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const creator = src.slice(src.indexOf("function Creator("), src.indexOf("function Compass"));
+  assert.ok(creator.includes('const swatchLabel = "skin " + (i + 1);'), "skin swatch label not resolved once");
+  assert.ok(creator.includes('const swatchLabel = "hair colour " + (i + 1);'), "hair colour swatch label not resolved once");
+  assert.ok(creator.includes('const swatchLabel = "coat " + (i + 1);'), "coat swatch label not resolved once");
+  assert.equal(creator.split("aria-label={swatchLabel}").length - 1, 3, "swatch buttons do not read swatchLabel");
+  assert.equal(creator.split('aria-label={"').length - 1, 0, "swatch label still built in JSX");
 });

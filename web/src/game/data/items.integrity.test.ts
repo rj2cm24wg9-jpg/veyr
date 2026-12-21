@@ -7673,3 +7673,88 @@ describe("recipe output tier-by-rarity matrix", () => {
     assert.equal(all.length, 136);
   });
 });
+
+// ---------------------------------------------------------------------------
+// 153. Recipe batch-output census
+// ---------------------------------------------------------------------------
+
+describe("recipe batch-output census", () => {
+  it("only nine recipes batch, all mats or consumables, max four", () => {
+    // §152 counted recipe outputs; the batch size n is its
+    // own axis. 127 of 136 recipes make one item. The nine
+    // that batch make only mats or consumables, never gear:
+    // six make two (bronze bar, glass, three homestead
+    // consumables and miner pie), jerky and planks make
+    // three, and brick alone makes four. Eight of the nine
+    // are homestead recipes; town jerky is the exception.
+    const all = [...RECIPES, ...BASE_RECIPES];
+    const census: Record<string, number> = {};
+    for (const r of all) census[r.n ?? 1] = (census[r.n ?? 1] ?? 0) + 1;
+    assert.deepEqual(census, { 1: 127, 2: 6, 3: 2, 4: 1 });
+    const batch = all.filter((r) => (r.n ?? 1) > 1);
+    assert.deepEqual(
+      batch.map((r) => r.id).sort(),
+      [
+        "recipe_home_amethyst_tonic",
+        "recipe_home_brick",
+        "recipe_home_bronze_bar",
+        "recipe_home_flatbread",
+        "recipe_home_glass",
+        "recipe_home_miner_pie",
+        "recipe_home_plank",
+        "recipe_home_ruby_elixir",
+        "recipe_jerky",
+      ],
+    );
+    for (const r of batch) {
+      assert.ok(
+        ["mat", "consumable"].includes(PLAY_ITEMS[r.out].kind),
+        `${r.id} batches ${PLAY_ITEMS[r.out].kind}`,
+      );
+    }
+    assert.equal(RECIPES.filter((r) => (r.n ?? 1) > 1).length, 1);
+    assert.equal(BASE_RECIPES.filter((r) => (r.n ?? 1) > 1).length, 8);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 154. Weapon moveset-by-tier matrix
+// ---------------------------------------------------------------------------
+
+describe("weapon moveset-by-tier matrix", () => {
+  it("staves swing as spears; bow stops at tier 6, knife skips 2-4", () => {
+    // §147 split the 13 movesets by rarity; by tier, sword
+    // and spear span tiers 3-7 and 2-7 (spear's ten include
+    // all five staves, which borrow the spear swing set —
+    // there is no staff moveset). Bow is one per tier 2-6
+    // with no tier 7, knife appears at tiers 1, 5 and 7
+    // only, greatsword debuts at tier 5, and the four
+    // unique movesets sit at tiers 4-6.
+    const matrix: Record<string, Record<string, number>> = {};
+    for (const d of Object.values(PLAY_ITEMS)) {
+      if (d.kind !== "weapon") continue;
+      const row = (matrix[d.moveset] ??= {});
+      row[d.tier] = (row[d.tier] ?? 0) + 1;
+    }
+    assert.deepEqual(matrix, {
+      fists: { 0: 1 },
+      knife: { 1: 1, 5: 1, 7: 1 },
+      pick: { 2: 1, 3: 2, 4: 1, 5: 1, 6: 2, 7: 1 },
+      sword: { 3: 2, 4: 2, 5: 3, 6: 2, 7: 1 },
+      axe: { 2: 1, 4: 2, 5: 1, 7: 2 },
+      mace: { 3: 1, 4: 3, 6: 1 },
+      spear: { 2: 1, 3: 1, 4: 2, 5: 4, 6: 1, 7: 1 },
+      greatsword: { 5: 1, 6: 1, 7: 1 },
+      cookie_blade: { 4: 1 },
+      cookie_pick: { 4: 1 },
+      smacko: { 5: 1 },
+      finlay: { 6: 1 },
+      bow: { 2: 1, 3: 1, 4: 1, 5: 1, 6: 1 },
+    });
+    assert.ok(
+      Object.values(PLAY_ITEMS)
+        .filter((d) => d.family === "staff")
+        .every((d) => d.moveset === "spear"),
+    );
+  });
+});

@@ -34,7 +34,8 @@ test("hotbar uses hotbarKey directly and resolves the selected slot once", () =>
 // early on an empty slot — a dead tab stop that promised selection.
 test("empty hotbar slots are disabled, filled slots are not", () => {
   const src = readFileSync(new URL("./Hotbar.tsx", import.meta.url), "utf8");
-  assert.ok(src.includes("disabled={!id}"), "empty hotbar slot is still a focusable dead button");
+  assert.ok(src.includes("const filled = !!id;"), "filled gate not resolved from id");
+  assert.ok(src.includes("disabled={!filled}"), "empty hotbar slot is still a focusable dead button");
 });
 
 // Slot rows walked s.id/s.name/s.count/s.selected/s.kind repeatedly
@@ -79,4 +80,16 @@ test("hotbar slots resolve once", () => {
   assert.ok(src.includes("const selectedSlot = slots[selected];"), "selected slot not from the const");
   assert.ok(src.includes("if (!bar || !slots.some((s) => s.id)) return null;"), "any-filled gate not from the const");
   assert.ok(src.includes("{slots.map((s, i) => {"), "slot rows not from the const");
+});
+
+// Slot rows re-derived id truthiness five times (disabled, empty
+// class, aria-label, title, icon gate); resolve the filled gate once.
+test("hotbar slot filled gate is resolved once", () => {
+  const src = readFileSync(new URL("./Hotbar.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("const filled = !!id;"), "filled gate not resolved once");
+  assert.ok(src.includes("disabled={!filled}"), "disabled does not read filled");
+  assert.ok(src.includes('${!filled ? " is-empty" : ""}'), "empty class does not read filled");
+  assert.ok(src.includes("aria-label={filled ?"), "aria-label does not read filled");
+  assert.ok(src.includes("title={filled ? name"), "title does not read filled");
+  assert.ok(src.includes("{filled ? ("), "icon gate does not read filled");
 });

@@ -37,14 +37,15 @@ export function Hotbar({ api, hud }: { api: GameApi; hud: Hud }) {
         const { id, name, count, selected: slotSelected, equipped, kind } = s;
         const isConsumable = kind === "consumable";
         const many = count > 1;
+        const filled = !!id;
         return (
-        <button key={i} type="button" disabled={!id}
-          className={`vm-hot-slot${slotSelected ? " is-selected" : ""}${equipped ? " is-equipped" : ""}${!id ? " is-empty" : ""}${isConsumable ? " is-consumable" : ""}`}
-          aria-label={id ? `${name}${many ? ` ×${count}` : ""}${equipped ? ", equipped" : ""}${isConsumable ? ", consumable" : ""} (slot ${k})${slotSelected && isConsumable ? " — press again to use" : ""}` : `Empty slot ${k}`}
-          aria-pressed={slotSelected} title={id ? name : `Slot ${k}`}
+        <button key={i} type="button" disabled={!filled}
+          className={`vm-hot-slot${slotSelected ? " is-selected" : ""}${equipped ? " is-equipped" : ""}${!filled ? " is-empty" : ""}${isConsumable ? " is-consumable" : ""}`}
+          aria-label={filled ? `${name}${many ? ` ×${count}` : ""}${equipped ? ", equipped" : ""}${isConsumable ? ", consumable" : ""} (slot ${k})${slotSelected && isConsumable ? " — press again to use" : ""}` : `Empty slot ${k}`}
+          aria-pressed={slotSelected} title={filled ? name : `Slot ${k}`}
           onClick={() => api.hotbarSelect(i)}>
           <span className="vm-hot-key">{k}</span>
-          {id ? (
+          {filled ? (
             <>
               <span className="vm-hot-icon"><ItemIcon id={id} size={30} /></span>
               <span className="vm-hot-name">{name}</span>

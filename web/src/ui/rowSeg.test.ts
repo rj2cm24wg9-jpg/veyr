@@ -7,7 +7,8 @@ import { readFileSync } from "node:fs";
 // App.tsx is JSX, so pin the labels in source.
 test("travel, claim and follow buttons name their row", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
-  assert.ok(src.includes(": `Travel to ${place}`}"), "travel label does not name shrine and zone");
+  assert.ok(src.includes("const travelLabel = here ?"), "travel label does not name shrine and zone");
+  assert.ok(src.includes(": `Travel to ${place}`;"), "travel label does not name shrine and zone");
   assert.ok(src.includes("const place = `${name}, ${zoneName}`;"), "shrine place does not carry name and zone");
   assert.ok(src.includes("aria-label={`Claim ${name}: pays ${reward}`}"), "claim label does not name bounty and reward");
   assert.ok(src.includes("aria-label={`${followVerb} ${name}`}"), "follow label does not name quest");
@@ -490,4 +491,13 @@ test("minimap resolves button label once", () => {
   assert.ok(minimap.includes('const buttonLabel = `Minimap${place ? `, ${place}` : ""}, ${clock}. Open the map`;'), "minimap button label not resolved once");
   assert.ok(minimap.includes("aria-label={buttonLabel}"), "minimap button does not read buttonLabel");
   assert.equal(minimap.split("aria-label={`Minimap${place").length - 1, 0, "minimap button label still built in JSX");
+});
+
+// Shrine travel rows built the accessible label inline in JSX beside
+// resolved place/status/rowClass; resolve the travel label once.
+test("shrine rows resolve travel label once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes('const travelLabel = here ? `${place}: you are here` : !known ? `${place}: not found yet` : !atShrine ? `Travel to ${place}: rest at a shrine to travel` : `Travel to ${place}`;'), "travel label not resolved once");
+  assert.ok(src.includes("aria-label={travelLabel}"), "travel button does not read travelLabel");
+  assert.equal(src.split("aria-label={here ?").length - 1, 0, "travel label still built in JSX");
 });

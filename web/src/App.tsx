@@ -1500,13 +1500,14 @@ function TravelMap({ api, hud }: { api: GameApi; hud: Hud }) {
                 const place = `${name}, ${zoneName}`;
                 const status = here ? "You are here" : known ? "Found" : "Not found yet";
                 const rowClass = ["vm-craft", known && "ok"].filter(Boolean).join(" ");
+                const travelLabel = here ? `${place}: you are here` : !known ? `${place}: not found yet` : !atShrine ? `Travel to ${place}: rest at a shrine to travel` : `Travel to ${place}`;
                 return (
                   <div key={id} className={rowClass}>
                     <div className="vm-craft-text">
                       <b>{name}</b>
                       <span>{status}</span>
                     </div>
-                    <button className="vm-mbtn small primary" disabled={!known || here || !atShrine} aria-label={here ? `${place}: you are here` : !known ? `${place}: not found yet` : !atShrine ? `Travel to ${place}: rest at a shrine to travel` : `Travel to ${place}`} onClick={() => api.travel(id)}>
+                    <button className="vm-mbtn small primary" disabled={!known || here || !atShrine} aria-label={travelLabel} onClick={() => api.travel(id)}>
                       Travel
                     </button>
                   </div>

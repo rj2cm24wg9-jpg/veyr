@@ -54,3 +54,14 @@ test("compass resolves strip position once", () => {
   assert.ok(compass.includes("const left = (v: number) => `${50 + (v / span) * 100}%`;"), "strip position not resolved once");
   assert.equal(compass.split("/ span) * 100").length - 1, 1, "strip position still recomputed outside the helper");
 });
+
+// Compass re-derived each cardinal's minor/north class from its label
+// on every render; the memoised marks carry their class once.
+test("compass marks resolve their class once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const compass = src.slice(src.indexOf("function Compass"), src.indexOf("function Minimap"));
+  assert.ok(compass.includes('l.length > 1 ? " minor" : l === "N" ? " north" : ""'), "mark class not resolved in the memo");
+  assert.ok(compass.includes("marks.map(([l, a, cls])"), "mark class not destructured per row");
+  assert.ok(compass.includes("className={`vm-cmark${cls}`}"), "mark class not read from the row");
+  assert.equal(compass.split("l.length").length - 1, 1, "label length still walked outside the memo");
+});

@@ -14,7 +14,8 @@ const key = (action: Binding) => keyLabel(codes(action)[0]);
 // for aria-label and title.
 function Capacity({ count, limit, unit }: { count: number; limit: number; unit: string }) {
   const label = capacityLabel(count, limit, unit);
-  return <span role="img" aria-label={label} title={label}>{count} / {limit}</span>;
+  const capacityText = `${count} / ${limit}`;
+  return <span role="img" aria-label={label} title={label}>{capacityText}</span>;
 }
 
 

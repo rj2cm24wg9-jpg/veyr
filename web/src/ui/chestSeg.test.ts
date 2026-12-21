@@ -254,3 +254,12 @@ test("homestead resolves entry rotate and place key hints once", () => {
   assert.equal(src.split('{pad ? "Y"').length - 1, 0, "rotate key still branched in JSX");
   assert.equal(src.split('{pad ? "A"').length - 1, 0, "place key still branched in JSX");
 });
+
+test("capacity resolves its visible fraction once", () => {
+  // Capacity built its visible count/limit fraction inline in JSX
+  // beside resolved label; resolve capacityText once.
+  const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("const capacityText = `${count} / ${limit}`;"), "capacity text not resolved once");
+  assert.ok(src.includes("title={label}>{capacityText}</span>"), "capacity does not read capacityText");
+  assert.equal(src.split("{count} / {limit}").length - 1, 0, "capacity fraction still built in JSX");
+});

@@ -78,7 +78,13 @@ export function PaintedMap({ chart }: { chart: Chart }) {
   }, [zone, survey, w, h, dpr]);
 
   const pins = w && h ? layOut(chart, { w, h, dpr }) : [];
-  const inspected = pins.find((pin) => pin.id === (hover ?? focus ?? selection));
+  const inspectId = hover ?? focus ?? selection;
+  let inspected: (typeof pins)[number] | undefined;
+  const leaders: typeof pins = [];
+  for (const pin of pins) {
+    if (pin.id === inspectId && !inspected) inspected = pin;
+    if (pin.ax !== pin.x || pin.ay !== pin.y) leaders.push(pin);
+  }
   let goal: ChartMark | undefined;
   const present = new Set<Kind>();
   const notes: string[] = [];
@@ -97,7 +103,7 @@ export function PaintedMap({ chart }: { chart: Chart }) {
       <div className="vm-chart-field" ref={field}>
         <canvas ref={canvas} className="vm-chart-cv" role="img" aria-label={`Map of ${name}. You are marked with an arrow. ${notes.join(". ")}`} />
         <svg className="vm-chart-leaders" aria-hidden="true">
-          {pins.filter((p) => p.ax !== p.x || p.ay !== p.y).map((p) => <line key={p.id} x1={p.ax} y1={p.ay} x2={p.x} y2={p.y} />)}
+          {leaders.map((p) => <line key={p.id} x1={p.ax} y1={p.ay} x2={p.x} y2={p.y} />)}
         </svg>
         {pins.map((pin) => (
           <button key={pin.id} type="button" className={`vm-chart-pin ${pin.k}`}

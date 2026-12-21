@@ -46,3 +46,13 @@ test("goal, legend kinds and canvas notes are gathered in one pass over the mark
   assert.ok(src.includes("present.add(m.k);"), "legend kinds not gathered in the pass");
   assert.ok(src.includes("notes.push(`${labels[m.k]}: ${m.label}`);"), "canvas notes not gathered in the pass");
 });
+
+test("inspected pin and leader lines are gathered in one pass over the pins", () => {
+  // PaintedMap walked pins three times per render: find for the
+  // inspected pin, filter for the displaced-pin leader lines, then
+  // the button map. The first two now share one pass.
+  assert.ok(!src.includes("pins.find"), "inspected pin still found by rescanning pins");
+  assert.ok(!src.includes("pins.filter"), "leader lines still filtered by rescanning pins");
+  assert.ok(src.includes("for (const pin of pins)"), "pins not gathered in one pass");
+  assert.ok(src.includes("leaders.push(pin);"), "leader pins not gathered in the pass");
+});

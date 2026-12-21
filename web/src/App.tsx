@@ -1752,6 +1752,7 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
                     const noPoints = free <= 0;
                     const rowClass = ["vm-talent", known && "has"].filter(Boolean).join(" ");
                     const learnLabel = maxed ? `${rank}, maxed` : noPoints ? `${verb} ${rank}, no points to spend` : `${verb} ${rank}`;
+                    const nextNote = next ? `Next: ${next}` : "";
                     return (
                     <button key={id} className={rowClass} disabled={noPoints || maxed} aria-label={learnLabel} onClick={() => api.learn(id)}>
                       <b>
@@ -1759,7 +1760,7 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
                         <em>{r}/{max}</em>
                       </b>
                       <span>{text}</span>
-                      {next && !noPoints && <small>Next: {next}</small>}
+                      {next && !noPoints && <small>{nextNote}</small>}
                     </button>
                     );
                   })}

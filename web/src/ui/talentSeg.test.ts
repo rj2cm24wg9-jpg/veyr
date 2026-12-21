@@ -221,3 +221,14 @@ test("technique rows resolve needs and full notes once", () => {
   assert.ok(disciplines.includes("{open && blocked && <small>{fullNote}</small>}"), "technique row does not read fullNote");
   assert.equal(disciplines.split("<small>Needs: {needs}</small>").length - 1, 0, "needs note still built in JSX");
 });
+
+// Talent rows built the next-rank note inline in JSX beside resolved
+// next/noPoints; resolve the note once.
+test("talent rows resolve next note once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const journal = src.slice(src.indexOf("function Journal"), src.indexOf("function Talk"));
+  const talents = journal.slice(journal.indexOf("{onTalents &&"), journal.indexOf("{onMarks &&"));
+  assert.ok(talents.includes('const nextNote = next ? `Next: ${next}` : "";'), "next note not resolved once");
+  assert.ok(talents.includes("{next && !noPoints && <small>{nextNote}</small>}"), "talent row does not read nextNote");
+  assert.equal(talents.split("<small>Next: {next}</small>").length - 1, 0, "next note still built in JSX");
+});

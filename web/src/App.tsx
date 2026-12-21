@@ -769,6 +769,7 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
   const partyClass = hasParty ? " has-party" : "";
   const home = hud.home;
   const building = !!home?.building;
+  const topClass = ["vm-top", hasParty && "has-party", building && "is-building"].filter(Boolean).join(" ");
   const tip = hud.tip;
   const banner = hud.banner;
   const hungerState = hud.hungerState;
@@ -824,7 +825,7 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
             <div className="vm-boss-phase">{boss.phaseName}</div>
           </div>
         ) : (
-          <div className={`vm-top${partyClass}${building ? " is-building" : ""}`}>
+          <div className={topClass}>
             <Compass hud={hud} />
             {!ref && tracker}
             {title && !title.boss && title.a && (

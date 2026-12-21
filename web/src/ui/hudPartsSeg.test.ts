@@ -61,7 +61,7 @@ test("play resolves party layout class once", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.ok(src.includes('const partyClass = hasParty ? " has-party" : "";'), "party class not resolved once");
   assert.ok(src.includes('className={`vm-boss${partyClass}`}'), "boss bar does not read partyClass");
-  assert.ok(src.includes('className={`vm-top${partyClass}${building ? " is-building" : ""}`}'), "top bar does not read partyClass");
+  assert.ok(src.includes("<div className={topClass}>"), "top bar does not read topClass");
   assert.equal(src.split('" has-party"').length - 1, 1, "party suffix still derived twice");
 });
 
@@ -92,4 +92,13 @@ test("compass resolves objective class once", () => {
   assert.ok(compass.includes('const objectiveClass = ["vm-cobj", bearing !== null && Math.abs(bearing) > halfSpan && "edge"].filter(Boolean).join(" ");'), "objective class not resolved once");
   assert.ok(compass.includes("<span className={objectiveClass}"), "objective does not read objectiveClass");
   assert.equal(compass.split('vm-cobj ${Math.abs(bearing)').length - 1, 0, "bearing still branched in objective class");
+});
+
+// Play built the top-bar party/building class inline in JSX while
+// hasParty and building were resolved once; resolve it once.
+test("play resolves top bar class once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes('const topClass = ["vm-top", hasParty && "has-party", building && "is-building"].filter(Boolean).join(" ");'), "top bar class not resolved once");
+  assert.ok(src.includes("<div className={topClass}>"), "top bar does not read topClass");
+  assert.equal(src.split('building ? " is-building"').length - 1, 0, "building still branched in top bar class");
 });

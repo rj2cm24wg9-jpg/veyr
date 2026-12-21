@@ -433,8 +433,8 @@ test("deed rows resolve done state once", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   const journal = src.slice(src.indexOf("function Journal"), src.indexOf("function Talk"));
   const deeds = journal.slice(journal.indexOf("{deeds.map"), journal.indexOf("{onQuests &&"));
-  assert.ok(deeds.includes('const state = done ? "main" : "done";'), "deed state not resolved once");
-  assert.ok(deeds.includes("className={`vm-quest ${state}`}"), "deed class does not read state");
+  assert.ok(deeds.includes('const rowClass = ["vm-quest", done ? "main" : "done"].filter(Boolean).join(" ");'), "deed row class not resolved once");
+  assert.ok(deeds.includes("className={rowClass}"), "deed class does not read rowClass");
   assert.equal(deeds.split("done ?").length - 1, 1, "done still branched outside its const");
 });
 

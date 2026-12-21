@@ -1812,9 +1812,9 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
           <div className="vm-journal vm-scroll">
             {deeds.map((d) => {
               const { id, name, text, done } = d;
-              const state = done ? "main" : "done";
+              const rowClass = ["vm-quest", done ? "main" : "done"].filter(Boolean).join(" ");
               return (
-              <div key={id} className={`vm-quest ${state}`}>
+              <div key={id} className={rowClass}>
                 <b>
                   {name}
                   {done && <em>Done</em>}

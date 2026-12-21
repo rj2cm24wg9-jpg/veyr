@@ -162,7 +162,7 @@ test("hotbar assign slots resolve their fields once", () => {
 // and button text); resolved once as useVerb.
 test("detail eat/use verb is resolved once", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
-  assert.ok(src.includes('const useVerb = selFood > 0 ? (selRaw ? "Eat raw" : "Eat") : "Use";'), "use verb not resolved once");
+  assert.ok(src.includes('const useVerb = edible ? (selRaw ? "Eat raw" : "Eat") : "Use";'), "use verb not resolved once");
   assert.equal(src.split('"Eat raw"').length - 1, 1, "eat verb still computed outside its const");
   assert.ok(src.includes("aria-label={`${useVerb} ${selName}`}"), "eat/use label does not read the verb const");
 });
@@ -331,4 +331,14 @@ test("detail assigned gate is resolved once", () => {
   assert.ok(bag.includes("const assigned = assignedSlot >= 0;"), "assigned gate not resolved once");
   assert.equal(bag.split("assignedSlot >= 0").length - 1, 1, "assignedSlot gate re-derived outside its const");
   assert.equal([...bag.matchAll(/\{assigned [?&]/g)].length, 2, "hotbar notes do not gate on assigned");
+});
+
+// Detail re-derived selFood > 0 twice (Eat/Use verb, food line
+// gate); resolve the edible gate once.
+test("detail edible gate is resolved once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const bag = src.slice(src.indexOf("function Bag"), src.indexOf("function Shop"));
+  assert.ok(bag.includes("const edible = selFood > 0;"), "edible gate not resolved once");
+  assert.equal(bag.split("selFood > 0").length - 1, 1, "selFood gate re-derived outside its const");
+  assert.ok(bag.includes("{edible && <p"), "food line does not gate on edible");
 });

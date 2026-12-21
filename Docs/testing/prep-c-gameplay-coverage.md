@@ -39,7 +39,12 @@ Starter/open-world flows (`starter-flow.mjs`, `open-world-loop.mjs`,
    dev server (funding hook), so they cannot run against a preview build
    as-is. Fix direction: one preview-runnable flow script per system on
    the shared runner (`web/scripts/lib/flow.mjs`), added to CI with its
-   own timeout step like the existing browser steps.
+   own timeout step like the existing browser steps. Prep C slice 5 added
+   the first: `scripts/mining-flow.mjs` (copper seam: no-pick refusal,
+   Stone Pick equipped through the bag UI so `vm_equip` syncs, four hits,
+   ore only on break) — preview-runnable, not yet in CI, not yet
+   browser-run. Crafting/building/boss flows still owed; crafting needs a
+   preview-safe funding route or a real gather-then-craft path.
 2. **Touch gameplay is script-only.** Prep C slice 3 added the named
    `scripts/touch-gameplay.mjs` (844x390: stick move, drag look, Attack-button
    swing damages a wolf, prompt-button tap opens the mill cache; real pointer

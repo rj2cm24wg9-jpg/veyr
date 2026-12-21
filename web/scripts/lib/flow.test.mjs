@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createFlow, bagEqual, bagGained, nearPosition, movedDistance } from "./flow.mjs";
+import { createFlow, bagEqual, bagGained, nearPosition, movedDistance, itemCount } from "./flow.mjs";
 
 const quiet = () => { const lines = []; return { lines, log: (s) => lines.push(s) }; };
 
@@ -62,4 +62,13 @@ test("movedDistance measures ground movement and reads junk as 0", () => {
   assert.equal(movedDistance({ x: 1, z: 1 }, { x: 1, z: 1 }), 0);
   assert.equal(movedDistance(undefined, { x: 1, z: 1 }), 0);
   assert.equal(movedDistance({ x: NaN, z: 0 }, { x: 1, z: 1 }), 0);
+});
+
+test("itemCount totals def:n entries and reads junk as absent", () => {
+  assert.equal(itemCount(["mat_copper:3", "mat_stone:1"], "mat_copper"), 3);
+  assert.equal(itemCount(["mat_copper:2", "mat_copper:1"], "mat_copper"), 3);
+  assert.equal(itemCount(["mat_copper"], "mat_copper"), 1);
+  assert.equal(itemCount(["mat_copper_ore:5"], "mat_copper"), 0);
+  assert.equal(itemCount([], "mat_copper"), 0);
+  assert.equal(itemCount(undefined, "mat_copper"), 0);
 });

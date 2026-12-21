@@ -71,6 +71,17 @@ export function movedDistance(a, b) {
   return Math.hypot(b.x - a.x, b.z - a.z);
 }
 
+/** Total count of one def in a state().items snapshot ("def:n" entries; a bare def counts 1). */
+export function itemCount(items = [], def) {
+  let n = 0;
+  for (const s of items) {
+    if (typeof s !== "string") continue;
+    const [id, c] = s.split(":");
+    if (id === def) n += Number(c) || 1;
+  }
+  return n;
+}
+
 /** Items gained between two bag snapshots, with counts (losses omitted). */
 export function bagGained(before = [], after = []) {
   const counts = new Map();

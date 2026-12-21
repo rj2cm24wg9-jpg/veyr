@@ -4211,3 +4211,47 @@ describe("description opening articles", () => {
     ]);
   });
 });
+
+// ---------------------------------------------------------------------------
+// 70. Name punctuation roster
+// ---------------------------------------------------------------------------
+
+describe("name punctuation", () => {
+  it("apostrophes appear only as possessives, on exactly the named pieces", () => {
+    // A possessive name credits an owner (Cookie, Boe, Bram), which is
+    // why these pieces read as one-offs even when tradeable. A stray
+    // apostrophe elsewhere is a typo the bag would show every time.
+    const owners = new Map<string, number>();
+    const named: string[] = [];
+    for (const def of Object.values(PLAY_ITEMS)) {
+      assert.doesNotMatch(def.name, /\d/, `"${def.id}" name "${def.name}" carries a digit`);
+      if (!def.name.includes("'")) continue;
+      const m = def.name.match(/^([A-Z][a-z]+(?: [A-Z][a-z]+)?)'s /);
+      assert.ok(m, `"${def.id}" name "${def.name}" apostrophe is not a possessive`);
+      owners.set(m[1], (owners.get(m[1]) ?? 0) + 1);
+      named.push(def.id);
+    }
+    assert.deepEqual(named.sort(), [
+      "cons_home_hearth_feast", "cons_home_miner_pie", "cons_stew", "key_cookie_core",
+      "key_red_collar", "mat_boe_fang", "mat_bram_heartwood", "trk_hound_bell",
+      "wpn_bram_maul", "wpn_cookie_blade", "wpn_cookie_pick", "wpn_finlay_longsword",
+      "wpn_grave_blade", "wpn_stevie_flipper",
+    ]);
+    // Only the three recurring characters own more than one named piece.
+    assert.deepEqual(
+      [...owners.entries()].filter(([, n]) => n > 1).sort(),
+      [["Boe", 2], ["Bram", 2], ["Cookie", 3]],
+    );
+  });
+
+  it("hyphenated names are exactly the three compound forms", () => {
+    const hyphenated = Object.values(PLAY_ITEMS)
+      .filter((d) => d.name.includes("-"))
+      .map((d) => d.id)
+      .sort();
+    assert.deepEqual(hyphenated, ["arm_hunter_hands", "cons_home_spit_haunch", "wpn_home_tongspear"]);
+    for (const id of hyphenated) {
+      assert.match(PLAY_ITEMS[id].name, /^[A-Z][a-z]+-[A-Z][a-z]+ /, `"${id}" hyphen form drifted`);
+    }
+  });
+});

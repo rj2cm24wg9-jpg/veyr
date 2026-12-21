@@ -1471,6 +1471,7 @@ function Shop({ api, hud }: { api: GameApi; hud: Hud }) {
 function TravelMap({ api, hud }: { api: GameApi; hud: Hud }) {
   const m = hud.map!;
   const { here: atShrine, chart, shrines: allShrines } = m;
+  const travelNote = hud.waystoneNote || (atShrine ? "Travel to a waystone or shrine you have found, or close to stay." : "Rest at a shrine to travel.");
   const panel = useRef<HTMLDivElement>(null);
   const close = usePanelFocus<HTMLButtonElement>();
   const byZone = new Map<string, typeof allShrines>();
@@ -1500,7 +1501,7 @@ function TravelMap({ api, hud }: { api: GameApi; hud: Hud }) {
             <Glyph name="close" size={22} />
           </button>
         </div>
-        <p className="vm-sub" role="status">{hud.waystoneNote || (atShrine ? "Travel to a waystone or shrine you have found, or close to stay." : "Rest at a shrine to travel.")}</p>
+        <p className="vm-sub" role="status">{travelNote}</p>
         <div className="vm-journal vm-scroll">
           <PaintedMap chart={chart} />
           <h3 className="vm-chart-name">Shrines</h3>

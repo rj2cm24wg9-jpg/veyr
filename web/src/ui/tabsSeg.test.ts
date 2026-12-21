@@ -559,3 +559,13 @@ test("journal resolves bounty intro once", () => {
   assert.ok(src.includes('<p className="vm-sub">{bountyIntro}</p>'), "bounty board does not read bountyIntro");
   assert.equal(src.split('{bountyCount} {bountyCount === 1 ?').length - 1, 0, "bounty intro still branched in JSX");
 });
+
+// Travel map built its status note inline in JSX from hud.waystoneNote
+// and atShrine; resolve the note once with the map fields.
+test("travel map resolves status note once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const travel = src.slice(src.indexOf("function TravelMap"), src.indexOf("function Journal"));
+  assert.ok(travel.includes('const travelNote = hud.waystoneNote || (atShrine ? "Travel to a waystone or shrine you have found, or close to stay." : "Rest at a shrine to travel.");'), "travel note not resolved once");
+  assert.ok(travel.includes('<p className="vm-sub" role="status">{travelNote}</p>'), "travel map does not read travelNote");
+  assert.equal(travel.split("{hud.waystoneNote ||").length - 1, 0, "travel note still branched in JSX");
+});

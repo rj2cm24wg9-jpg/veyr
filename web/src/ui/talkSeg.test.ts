@@ -37,3 +37,15 @@ test("talk resolves advance once", () => {
   assert.ok(talk.includes("onPointerDown={advance}"), "wrap handler does not read advance");
   assert.ok(talk.includes("onClick={advance}"), "dialog handler does not read advance");
 });
+
+// Talk re-derived done/more for the shop gate, trades gate and tap hint.
+test("talk resolves show gates and tap hint once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const talk = src.slice(src.indexOf("function Talk("), src.indexOf("function Reward("));
+  assert.ok(talk.includes("const showShop = shop && done && !more;"), "shop gate not resolved once");
+  assert.ok(talk.includes("const showTrades = trades.length > 0 && done;"), "trades gate not resolved once");
+  assert.ok(talk.includes('const tapHint = done ? (more ? "Tap to continue" : "Tap to close") : "";'), "tap hint not resolved once");
+  assert.ok(talk.includes("{showShop && ("), "shop button does not read showShop");
+  assert.ok(talk.includes("{showTrades && ("), "trades do not read showTrades");
+  assert.ok(talk.includes("{tapHint}"), "tap hint text does not read tapHint");
+});

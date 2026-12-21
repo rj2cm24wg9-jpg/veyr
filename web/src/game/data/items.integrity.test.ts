@@ -7758,3 +7758,92 @@ describe("weapon moveset-by-tier matrix", () => {
     );
   });
 });
+
+// ---------------------------------------------------------------------------
+// 155. Recipe input-count by output rarity matrix
+// ---------------------------------------------------------------------------
+
+describe("recipe input-count by output rarity matrix", () => {
+  it("single-input stops at uncommon; four-input is rare-plus only", () => {
+    // §32 split recipe complexity by kind and tier; by output
+    // rarity, nine single-input recipes are eight common plus
+    // the uncommon draught, and nothing rare or better is
+    // made from one thing. Two inputs is the mode for common
+    // (40 of 58) and uncommon (29 of 39); three takes over
+    // for rare (13 of 23) and epic (7 of 15). The three
+    // four-input recipes are the rare hearth feast and the
+    // two epic staves; the sole unique recipe
+    // (crownbreaker) takes three.
+    const all = [...RECIPES, ...BASE_RECIPES];
+    const matrix: Record<string, Record<string, number>> = {};
+    for (const r of all) {
+      const row = (matrix[PLAY_ITEMS[r.out].rarity] ??= {});
+      row[r.inputs.length] = (row[r.inputs.length] ?? 0) + 1;
+    }
+    assert.deepEqual(matrix, {
+      common: { 1: 8, 2: 40, 3: 10 },
+      uncommon: { 1: 1, 2: 29, 3: 9 },
+      rare: { 2: 9, 3: 13, 4: 1 },
+      epic: { 2: 6, 3: 7, 4: 2 },
+      unique: { 3: 1 },
+    });
+    assert.deepEqual(
+      all
+        .filter((r) => r.inputs.length === 1 && PLAY_ITEMS[r.out].rarity !== "common")
+        .map((r) => r.id),
+      ["recipe_draught"],
+    );
+    assert.deepEqual(
+      all.filter((r) => r.inputs.length === 4).map((r) => r.id).sort(),
+      ["recipe_amethyst_staff", "recipe_grave_staff", "recipe_home_hearth_feast"],
+    );
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 156. Recipe unlock-level by output rarity census
+// ---------------------------------------------------------------------------
+
+describe("recipe unlock-level by output rarity census", () => {
+  it("rare and epic always gate; ceilings climb 5/9/11/15", () => {
+    // §132 censused gates by output kind; by output rarity
+    // the ladder is clean: common ceilings at level 5 (the
+    // iron set plus ironband) with 36 of 58 ungated, uncommon
+    // ceilings at 9 with the draught the sole ungated recipe,
+    // and every rare (floor 5, ceiling 11) and epic (floor
+    // 11, ceiling 15) recipe is gated. The unique
+    // crownbreaker gates at 14, inside the epic band. No
+    // legendary output is craftable at all.
+    const all = [...RECIPES, ...BASE_RECIPES];
+    const expect: Record<string, { n: number; gated: number; min: number; max: number }> = {
+      common: { n: 58, gated: 22, min: 0, max: 5 },
+      uncommon: { n: 39, gated: 38, min: 0, max: 9 },
+      rare: { n: 23, gated: 23, min: 5, max: 11 },
+      epic: { n: 15, gated: 15, min: 11, max: 15 },
+      unique: { n: 1, gated: 1, min: 14, max: 14 },
+    };
+    for (const [rarity, e] of Object.entries(expect)) {
+      const rs = all.filter((r) => PLAY_ITEMS[r.out].rarity === rarity);
+      assert.equal(rs.length, e.n, rarity);
+      assert.equal(rs.filter((r) => r.level).length, e.gated, rarity);
+      assert.equal(Math.min(...rs.map((r) => r.level ?? 0)), e.min, rarity);
+      assert.equal(Math.max(...rs.map((r) => r.level ?? 0)), e.max, rarity);
+    }
+    assert.equal(
+      all.filter((r) => PLAY_ITEMS[r.out].rarity === "legendary").length,
+      0,
+    );
+    assert.deepEqual(
+      all
+        .filter((r) => PLAY_ITEMS[r.out].rarity === "uncommon" && !r.level)
+        .map((r) => r.id),
+      ["recipe_draught"],
+    );
+    assert.deepEqual(
+      all
+        .filter((r) => PLAY_ITEMS[r.out].rarity === "epic" && r.level === 11)
+        .map((r) => r.id),
+      ["recipe_home_ruby_amulet"],
+    );
+  });
+});

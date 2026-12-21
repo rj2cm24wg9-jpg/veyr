@@ -135,3 +135,13 @@ test("hotbar resolves consumable use hint once", () => {
   assert.ok(src.includes("{useHint}"), "selection label does not read useHint");
   assert.ok(!src.includes('{touch ? "Tap again to use"'), "use hint still inline");
 });
+
+// Slot rows built the count text twice, once in the accessible
+// label and once visible; resolve countText once and share it.
+test("hotbar slot count text resolves once", () => {
+  const src = readFileSync(new URL("./Hotbar.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("const countText = `×${count}`;"), "count text not resolved once");
+  assert.ok(src.includes("${many ? ` ${countText}` : \"\"}"), "slot label does not read countText");
+  assert.ok(src.includes("<span className=\"vm-hot-count\">{countText}</span>"), "visible count does not read countText");
+  assert.ok(!src.includes("×{count}"), "visible count still inline");
+});

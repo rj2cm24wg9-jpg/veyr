@@ -44,7 +44,8 @@ export function Hotbar({ api, hud }: { api: GameApi; hud: Hud }) {
         const many = count > 1;
         const filled = !!id;
         const slotClass = ["vm-hot-slot", slotSelected && "is-selected", equipped && "is-equipped", !filled && "is-empty", isConsumable && "is-consumable"].filter(Boolean).join(" ");
-        const slotLabel = filled ? `${name}${many ? ` ×${count}` : ""}${equipped ? ", equipped" : ""}${isConsumable ? ", consumable" : ""} (slot ${k})${slotSelected && isConsumable ? " — press again to use" : ""}` : `Empty slot ${k}`;
+        const countText = `×${count}`;
+        const slotLabel = filled ? `${name}${many ? ` ${countText}` : ""}${equipped ? ", equipped" : ""}${isConsumable ? ", consumable" : ""} (slot ${k})${slotSelected && isConsumable ? " — press again to use" : ""}` : `Empty slot ${k}`;
         const slotTitle = filled ? name : `Slot ${k}`;
         return (
         <button key={i} type="button" disabled={!filled}
@@ -57,7 +58,7 @@ export function Hotbar({ api, hud }: { api: GameApi; hud: Hud }) {
             <>
               <span className="vm-hot-icon"><ItemIcon id={id} size={30} /></span>
               <span className="vm-hot-name">{name}</span>
-              {many && <span className="vm-hot-count">×{count}</span>}
+              {many && <span className="vm-hot-count">{countText}</span>}
             </>
           ) : null}
         </button>

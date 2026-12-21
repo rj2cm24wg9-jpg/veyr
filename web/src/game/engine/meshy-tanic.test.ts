@@ -4,11 +4,42 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
+import { registerHooks } from "node:module";
+import { setImmediate } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { Group } from "three";
+import ts from "typescript";
 
 const at = (rel: string) => fileURLToPath(new URL(rel, import.meta.url));
 const FILE = at("../../../public/models/shared_npc_tanic_a.glb");
 const NPCS_TS = readFileSync(at("../play/npcs.ts"), "utf8");
+
+const dressStub = `data:text/javascript,${encodeURIComponent(`
+  export let dressMeshy, dressNpc;
+  export function setDress(meshy, standard) { dressMeshy = meshy; dressNpc = standard; }
+`)}`;
+const hook = registerHooks({
+  load(url, context, nextLoad) {
+    if (url === new URL("../play/npcs.ts", import.meta.url).href) {
+      return { format: "module", shortCircuit: true, source: ts.transpileModule(NPCS_TS, {
+        compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+      }).outputText };
+    }
+    return nextLoad(url, context);
+  },
+  resolve(specifier, context, nextResolve) {
+    if (context.parentURL?.endsWith("/play/npcs.ts") && specifier === "../engine/npcdress") {
+      return nextResolve(dressStub, context);
+    }
+    if (specifier.startsWith(".") && !/\.[^/]+$/.test(specifier)) {
+      return nextResolve(`${specifier}.ts`, context);
+    }
+    return nextResolve(specifier, context);
+  },
+});
+const { Npc, NPCS, npcQuality } = await import("../play/npcs.ts");
+const { setDress } = await import(dressStub);
+hook.deregister();
 
 function glbJson(path: string) {
   const b = readFileSync(path);
@@ -47,7 +78,42 @@ test("Tanic wears the Meshy body with walk, idle and talk clips; role and stops 
   assert.ok(def.includes('night: "stay"'));
   assert.ok(!def.includes("hold:"), "a held weapon would bypass the Meshy body");
   assert.equal(NPCS_TS.split('id: "tanic"').length - 1, 1);
+  assert.deepEqual(NPCS.filter((n) => n.meshyOnLow).map((n) => n.id), ["tanic"]);
 });
+
+for (const { id, rejectMeshy, expected } of [
+  { id: "tanic", rejectMeshy: false, expected: ["/models/shared_npc_tanic_a.glb"] },
+  { id: "penn", rejectMeshy: false, expected: ["standard:0"] },
+  { id: "tanic", rejectMeshy: true, expected: ["/models/shared_npc_tanic_a.glb", "standard:0"] },
+]) {
+  test(`${id} on Low uses ${expected.join(" then ")}`, async () => {
+    const calls: string[] = [];
+    const mesh = new Group();
+    const fallback = new Group();
+    const dressed = (root: Group) => ({ actor: { root, dispose() {} }, pose() {}, dispose() {} });
+    setDress(async (url: string) => {
+      calls.push(url);
+      if (rejectMeshy) throw new Error("model load failed");
+      return dressed(mesh);
+    }, async (_plan: unknown, _look: unknown, detail: number) => {
+      calls.push(`standard:${detail}`);
+      return dressed(fallback);
+    });
+    const def = NPCS.find((d) => d.id === id);
+    assert.ok(def?.meshyBody);
+    const saved = npcQuality.detail;
+    npcQuality.detail = 0;
+    const npc = new Npc(def, new Group());
+    try {
+      await setImmediate();
+      assert.deepEqual(calls, expected);
+      assert.equal((id === "tanic" && !rejectMeshy ? mesh : fallback).parent, npc.rig.group);
+    } finally {
+      npc.dispose();
+      npcQuality.detail = saved;
+    }
+  });
+}
 
 test("Tanic's register row and credit say CC-BY-4.0 with Meshy attribution, never CC0", () => {
   const rows = readFileSync(at("../../../../Docs/art/ASSET_REGISTER.csv"), "utf8").split(/\r?\n/).filter((r) => r.startsWith("models/shared_npc_tanic_a.glb,"));

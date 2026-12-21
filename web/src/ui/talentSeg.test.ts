@@ -100,3 +100,21 @@ test("technique and talent rows resolve id once", () => {
   assert.equal(src.split("api.focus(t.id)").length - 1, 0, "technique row still walks t.id");
   assert.equal(src.split("api.learn(d.id)").length - 1, 0, "talent row still walks d.id");
 });
+
+// Discipline/talent tree headers walked d./t. id/name/sub plus
+// open/techniques/list inline; fields destructured once.
+test("tree headers resolve their fields once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const disStart = src.indexOf("{dis.list.map");
+  const dis = src.slice(disStart, src.indexOf("{onTalents", disStart));
+  assert.ok(dis.includes("const { id: treeId, name: treeName, sub: treeSub, open: treeOpen, techniques } = d;"), "discipline header not resolved once");
+  for (const field of ["d.id", "d.name", "d.sub", "d.open", "d.techniques"]) {
+    assert.equal(dis.split(field).length - 1, 0, `${field} still walked in discipline headers`);
+  }
+  const talStart = src.indexOf("{tal.trees.map");
+  const tal = src.slice(talStart, src.indexOf("{onMarks", talStart));
+  assert.ok(tal.includes("const { id: treeId, name: treeName, sub: treeSub, list } = t;"), "talent header not resolved once");
+  for (const field of ["t.id", "t.name", "t.sub", "t.list"]) {
+    assert.equal(tal.split(field).length - 1, 0, `${field} still walked in talent headers`);
+  }
+});

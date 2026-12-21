@@ -1501,11 +1501,13 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
               In focus: <b>{used}/{slots}</b>
             </p>
             <div className="vm-talents">
-              {dis.list.map((d) => (
-                <div key={d.id} className={`vm-tree ${d.open ? "" : "shut"}`}>
-                  <h3>{d.name}</h3>
-                  <small>{d.sub}</small>
-                  {d.techniques.map((t) => {
+              {dis.list.map((d) => {
+                const { id: treeId, name: treeName, sub: treeSub, open: treeOpen, techniques } = d;
+                return (
+                <div key={treeId} className={`vm-tree ${treeOpen ? "" : "shut"}`}>
+                  <h3>{treeName}</h3>
+                  <small>{treeSub}</small>
+                  {techniques.map((t) => {
                     const { id, name, focused, open, needs, text } = t;
                     return (
                     <button
@@ -1527,7 +1529,8 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
                     );
                   })}
                 </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         )}
@@ -1537,11 +1540,13 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
               {free > 0 ? `${free} point${free > 1 ? "s" : ""} to spend. ` : "No points to spend. "}One point comes with each level up to {TALENT_LEVEL_CAP}. There are more ranks than points, so choose.
             </p>
             <div className="vm-talents">
-              {tal.trees.map((t) => (
-                <div key={t.id} className="vm-tree">
-                  <h3>{t.name}</h3>
-                  <small>{t.sub}</small>
-                  {t.list.map((d) => {
+              {tal.trees.map((t) => {
+                const { id: treeId, name: treeName, sub: treeSub, list } = t;
+                return (
+                <div key={treeId} className="vm-tree">
+                  <h3>{treeName}</h3>
+                  <small>{treeSub}</small>
+                  {list.map((d) => {
                     const { id, name, rank: r, max, text, next } = d;
                     const rank = `${name}, rank ${r} of ${max}`;
                     const verb = r > 0 ? "Raise" : "Learn";
@@ -1557,7 +1562,8 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
                     );
                   })}
                 </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         )}

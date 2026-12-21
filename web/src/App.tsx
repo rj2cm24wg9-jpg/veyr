@@ -567,13 +567,14 @@ function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "No class
 
 function Compass({ hud }: { hud: Hud }) {
   const span = Math.PI * 0.9;
+  const halfSpan = span / 2;
   const { bearing, camYaw, dist } = hud;
   const marks = useMemo(() => ["N", "NE", "E", "SE", "S", "SW", "W", "NW"].map((l, i) => [l, i < 5 ? (i * Math.PI) / 4 : ((i - 8) * Math.PI) / 4] as const), []);
   return (
     <div className="vm-compass" role="img" aria-label={compassLabel(bearing, dist)}>
       {marks.map(([l, a]) => {
         const rel = Math.atan2(Math.sin(a - camYaw), Math.cos(a - camYaw));
-        if (Math.abs(rel) > span / 2) return null;
+        if (Math.abs(rel) > halfSpan) return null;
         return (
           <span key={l} className={`vm-cmark${l.length > 1 ? " minor" : l === "N" ? " north" : ""}`} style={{ left: `${50 + (rel / span) * 100}%` }}>
             {l}
@@ -581,7 +582,7 @@ function Compass({ hud }: { hud: Hud }) {
         );
       })}
       {bearing !== null && (
-        <span className={`vm-cobj ${Math.abs(bearing) > span / 2 ? "edge" : ""}`} style={{ left: `${50 + (Math.max(-span / 2, Math.min(span / 2, bearing)) / span) * 100}%` }}>
+        <span className={`vm-cobj ${Math.abs(bearing) > halfSpan ? "edge" : ""}`} style={{ left: `${50 + (Math.max(-halfSpan, Math.min(halfSpan, bearing)) / span) * 100}%` }}>
           ◆<small>{dist > 3 ? `${Math.round(dist)}m` : ""}</small>
         </span>
       )}

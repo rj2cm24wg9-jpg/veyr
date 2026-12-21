@@ -36,3 +36,12 @@ test("compass resolves bearing, camYaw and dist once", () => {
     assert.equal(compass.split(field).length - 1, 0, `${field} still walked in Compass`);
   }
 });
+
+// Compass recomputed span / 2 four times per render (mark gate,
+// objective edge check, both clamp bounds).
+test("compass resolves half-span once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const compass = src.slice(src.indexOf("function Compass"), src.indexOf("function Minimap"));
+  assert.ok(compass.includes("const halfSpan = span / 2;"), "half-span not resolved once");
+  assert.equal(compass.split("span / 2").length - 1, 1, "span / 2 still recomputed outside the const");
+});

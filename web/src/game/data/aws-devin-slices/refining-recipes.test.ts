@@ -1,0 +1,2 @@
+import assert from "node:assert/strict";import test from "node:test";import { REFINING_RECIPES } from "./refining-recipes.ts";
+test("refining",()=>{const r=REFINING_RECIPES;assert.ok(r.length>=4);for(const x of r){assert.ok(x.id.startsWith("refine_"));assert.ok(x.outputId.length>0);assert.ok(x.inputs.length>=1);for(const i of x.inputs)assert.ok(Number.isInteger(i.qty)&&i.qty>0);assert.ok(x.station.length>0);assert.equal(x.proposal,true)}});

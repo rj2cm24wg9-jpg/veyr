@@ -185,3 +185,13 @@ test("creator resolves confirm label once", () => {
   assert.ok(creator.includes('const confirmLabel = `${confirm}${busy ? ", working" : !hasName ? ", give your character a name first" : ""}`;'), "confirm label not resolved once");
   assert.ok(creator.includes("aria-label={confirmLabel}"), "confirm button does not read confirmLabel");
 });
+
+// Creator confirm button built its visible text inline in JSX
+// beside resolved busy/confirmLabel; resolve confirmText once.
+test("creator resolves confirm text once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const creator = src.slice(src.indexOf("function Creator("), src.indexOf("function Compass"));
+  assert.ok(creator.includes('const confirmText = busy ? "…" : confirm;'), "confirm text not resolved once");
+  assert.ok(creator.includes("{confirmText}"), "confirm button does not read confirmText");
+  assert.equal(creator.split('{busy ? "…" : confirm}').length - 1, 0, "confirm text still branched in JSX");
+});

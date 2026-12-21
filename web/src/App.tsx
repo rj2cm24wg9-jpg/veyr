@@ -476,6 +476,7 @@ function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "No class
   const beardedClass = bearded ? "on" : "";
   const shownError = error || localErr;
   const confirmLabel = `${confirm}${busy ? ", working" : !hasName ? ", give your character a name first" : ""}`;
+  const confirmText = busy ? "…" : confirm;
   const set = (p: Partial<Look>) => {
     const next = { ...look, ...p };
     setLook(next);
@@ -587,7 +588,7 @@ function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "No class
               }
             }}
           >
-            {busy ? "…" : confirm}
+            {confirmText}
           </button>
         </div>
         {shownError && <p className="vm-err" role="alert">{shownError}</p>}

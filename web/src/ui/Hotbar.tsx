@@ -8,7 +8,8 @@ import { hotbarKey } from "./hotbarKey";
 export function Hotbar({ api, hud }: { api: GameApi; hud: Hud }) {
   const bar = hud.hotbar;
   const selected = bar?.selected ?? -1;
-  const selectedSlot = bar?.slots[selected];
+  const slots = bar?.slots ?? [];
+  const selectedSlot = slots[selected];
   const selectedId = selectedSlot?.id ?? "";
   const selectedName = selectedSlot?.name ?? "";
   const selectedConsumable = selectedSlot?.kind === "consumable";
@@ -28,10 +29,10 @@ export function Hotbar({ api, hud }: { api: GameApi; hud: Hud }) {
     const timer = window.setTimeout(() => setVisible(false), 2500);
     return () => window.clearTimeout(timer);
   }, [selectionKey]);
-  if (!bar || !bar.slots.some((s) => s.id)) return null;
+  if (!bar || !slots.some((s) => s.id)) return null;
   return (
     <div className="vm-hotbar" role="toolbar" aria-label="Hotbar">
-      {bar.slots.map((s, i) => {
+      {slots.map((s, i) => {
         const k = hotbarKey(i);
         const { id, name, count, selected: slotSelected, equipped, kind } = s;
         const isConsumable = kind === "consumable";

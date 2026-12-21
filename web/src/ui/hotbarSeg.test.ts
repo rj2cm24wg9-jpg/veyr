@@ -42,7 +42,7 @@ test("empty hotbar slots are disabled, filled slots are not", () => {
 // once per slot.
 test("hotbar slot fields resolve once per slot", () => {
   const src = readFileSync(new URL("./Hotbar.tsx", import.meta.url), "utf8");
-  const rows = src.slice(src.indexOf("bar.slots.map"), src.indexOf("vm-hot-label"));
+  const rows = src.slice(src.indexOf("slots.map"), src.indexOf("vm-hot-label"));
   assert.ok(rows.includes("const { id, name, count, selected: slotSelected, equipped, kind } = s;"), "slot fields not resolved once");
   for (const field of ["s.id", "s.name", "s.count", "s.selected", "s.equipped", "s.kind"]) {
     assert.equal(rows.split(field).length - 1, 0, `${field} still walked in slot rows`);
@@ -68,4 +68,15 @@ test("hotbar slot many gate is resolved once", () => {
   assert.ok(src.includes("const many = count > 1;"), "many gate not resolved once");
   assert.equal(src.split("count > 1").length - 1, 1, "count gate re-derived outside its const");
   assert.ok(src.includes("{many && <span"), "count badge does not gate on many");
+});
+
+// The bar walked bar.slots three times per render (selected slot,
+// any-filled gate, slot rows); resolve the slots once.
+test("hotbar slots resolve once", () => {
+  const src = readFileSync(new URL("./Hotbar.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("const slots = bar?.slots ?? [];"), "slots not resolved once");
+  assert.equal(src.split("bar.slots").length - 1, 0, "bar.slots still walked outside its const");
+  assert.ok(src.includes("const selectedSlot = slots[selected];"), "selected slot not from the const");
+  assert.ok(src.includes("if (!bar || !slots.some((s) => s.id)) return null;"), "any-filled gate not from the const");
+  assert.ok(src.includes("{slots.map((s, i) => {"), "slot rows not from the const");
 });

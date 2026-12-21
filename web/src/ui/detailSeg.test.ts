@@ -311,3 +311,14 @@ test("detail consumable flag is resolved once", () => {
   assert.ok(bag.includes('const selConsumable = selKind === "consumable";'), "consumable flag not resolved once");
   assert.equal(bag.split('selKind === "consumable"').length - 1, 1, 'selKind === "consumable" still compared outside the flag');
 });
+
+// Bag walked hud.hotbar.slots twice per render (assigned-slot
+// lookup, assign picker rows); resolve the slots once.
+test("bag resolves hotbar slots once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const bag = src.slice(src.indexOf("function Bag"), src.indexOf("function Shop"));
+  assert.ok(bag.includes("const hotbarSlots = hud.hotbar.slots;"), "hotbar slots not resolved once");
+  assert.equal(bag.split("hud.hotbar.slots").length - 1, 1, "hud.hotbar.slots still walked outside its const");
+  assert.ok(bag.includes("hotbarSlots.findIndex"), "assigned lookup does not read the slots const");
+  assert.ok(bag.includes("{hotbarSlots.map((s, i) => {"), "assign picker does not read the slots const");
+});

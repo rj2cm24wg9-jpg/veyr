@@ -1045,7 +1045,8 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
   const selPassive = selected?.passive;
   const selEnchants = selected?.enchants ?? [];
   const selId = selected?.id ?? "";
-  const assignedSlot = selId ? hud.hotbar.slots.findIndex((s) => s.id === selId) : -1;
+  const hotbarSlots = hud.hotbar.slots;
+  const assignedSlot = selId ? hotbarSlots.findIndex((s) => s.id === selId) : -1;
   const main = wornBySlot.get("main");
   const sets = Object.entries(SET_BONUS).filter(([k, { pieces }]) => (setCounts.get(k) ?? 0) >= pieces);
   const selSet = selected?.set;
@@ -1179,7 +1180,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                     <div className="vm-hot-assign">
                       <p className="vm-sub">Hotbar — tap a slot to put this item there{assignedSlot >= 0 ? ` (now in slot ${hotbarKey(assignedSlot)})` : ""}.</p>
                       <div className="vm-hot-pick" role="group" aria-label="Assign to hotbar slot">
-                        {hud.hotbar.slots.map((s, i) => {
+                        {hotbarSlots.map((s, i) => {
                           const { id: slotId, name: slotName, kind: slotKind } = s;
                           const here = assignedSlot === i;
                           const k = hotbarKey(i);

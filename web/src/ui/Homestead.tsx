@@ -47,8 +47,8 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
         </div>
         <div className="vm-settlement" role="img" aria-label={settlementLabel(settlement.name, next?.name ?? null, next?.needs ?? [])} data-tier={settlement.tier}>
           <strong>{settlement.name}</strong>
-          {next && <span>Next: {next.name} · {next.needs.map((n) =>
-            <em key={n.label} className={n.have >= n.need ? "is-met" : ""}>{n.label} {Math.min(n.have, n.need)}/{n.need}</em>)}</span>}
+          {next && <span>Next: {next.name} · {next.needs.map(({ label, have, need }) =>
+            <em key={label} className={have >= need ? "is-met" : ""}>{label} {Math.min(have, need)}/{need}</em>)}</span>}
         </div>
         {undiscovered && <small className="vm-build-help">{undiscovered}</small>}
         <div className="vm-build-pricing" role="group" aria-label={removing ? "Salvage returns" : `${piece} cost`} title={removing ? "Half of each material, rounded down" : "Available / needed"}>

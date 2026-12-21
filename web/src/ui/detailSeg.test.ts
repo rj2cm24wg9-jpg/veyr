@@ -496,3 +496,12 @@ test("detail resolves food raw note once", () => {
   assert.ok(bag.includes("fills hunger by {selFood}{rawNote}</p>"), "food line does not read rawNote");
   assert.equal(bag.split('{selRaw ? " (raw:').length - 1, 0, "raw note still branched in JSX");
 });
+
+// The carry-weight readout built its overloaded suffix inline in JSX
+// beside resolved load/overloaded; resolve the note once.
+test("bag resolves overloaded note once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes('const overloadedNote = overloaded ? " · Overloaded" : "";'), "overloaded note not resolved once");
+  assert.ok(src.includes("{load}/{LOAD_LIMIT}{overloadedNote}"), "carry readout does not read overloadedNote");
+  assert.equal(src.split('{overloaded ? " · Overloaded"').length - 1, 0, "overloaded note still branched in JSX");
+});

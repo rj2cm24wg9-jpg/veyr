@@ -322,3 +322,13 @@ test("bag resolves hotbar slots once", () => {
   assert.ok(bag.includes("hotbarSlots.findIndex"), "assigned lookup does not read the slots const");
   assert.ok(bag.includes("{hotbarSlots.map((s, i) => {"), "assign picker does not read the slots const");
 });
+
+// Detail hotbar note re-derived assignedSlot >= 0 twice (now-in-slot
+// suffix, tap-again note); resolve the assigned gate once.
+test("detail assigned gate is resolved once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const bag = src.slice(src.indexOf("function Bag"), src.indexOf("function Shop"));
+  assert.ok(bag.includes("const assigned = assignedSlot >= 0;"), "assigned gate not resolved once");
+  assert.equal(bag.split("assignedSlot >= 0").length - 1, 1, "assignedSlot gate re-derived outside its const");
+  assert.equal([...bag.matchAll(/\{assigned [?&]/g)].length, 2, "hotbar notes do not gate on assigned");
+});

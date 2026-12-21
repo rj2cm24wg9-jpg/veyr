@@ -4042,3 +4042,76 @@ describe("recipe id naming", () => {
     }
   });
 });
+
+// ---------------------------------------------------------------------------
+// 66. Family roster by kind
+// ---------------------------------------------------------------------------
+
+describe("family roster by kind", () => {
+  it("family means weapon type or shield, and nothing else carries one", () => {
+    // Held-model and moveset lookups key on family. A mat or consumable
+    // with a family, or a body-armour piece claiming one, would be
+    // rendered or animated as something it is not.
+    const weaponFamilies = new Set<string>();
+    let shields = 0;
+    for (const def of Object.values(PLAY_ITEMS)) {
+      if (def.kind === "weapon") {
+        assert.notEqual(def.family, "", `weapon "${def.id}" has no family`);
+        assert.notEqual(def.family, "shield", `weapon "${def.id}" claims the shield family`);
+        weaponFamilies.add(def.family);
+      } else if (def.family === "shield") {
+        shields++;
+        assert.equal(def.kind, "armour", `"${def.id}" is shield family but kind ${def.kind}`);
+        assert.equal(def.slot, "off", `shield "${def.id}" equips in ${def.slot}, not off`);
+      } else {
+        assert.equal(def.family, "", `"${def.id}" (${def.kind}) carries family "${def.family}"`);
+      }
+    }
+    assert.deepEqual(
+      [...weaponFamilies].sort(),
+      ["axe", "bow", "dagger", "fists", "greatsword", "mace", "pick", "spear", "staff", "sword"],
+      "weapon family roster drifted",
+    );
+    assert.equal(shields, 9, "shield count drifted");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 67. Description opening words
+// ---------------------------------------------------------------------------
+
+describe("description opening words", () => {
+  it("slot-led descriptions are exactly the templated town set pieces", () => {
+    // Five town sets describe every piece with the same template
+    // ("Chest armour, +6 defence."). A slot word opening any other
+    // description would read as a template that lost its numbers, and
+    // a set piece losing the template breaks the set's uniform voice.
+    for (const slot of ["head", "chest", "hands", "legs", "feet"]) {
+      const word = slot[0].toUpperCase() + slot.slice(1);
+      const led = Object.values(PLAY_ITEMS).filter((d) => DESCRIPTIONS[d.id].startsWith(`${word} `));
+      assert.equal(led.length, 5, `${led.length} descriptions open with "${word}"`);
+      for (const def of led) {
+        assert.equal(def.slot, slot, `"${def.id}" opens with ${word} but equips in ${def.slot}`);
+        assert.match(DESCRIPTIONS[def.id], new RegExp(`^${word} armour, \\+\\d+ defence\\.$`));
+      }
+    }
+  });
+
+  it("only the named pieces open their description with their own name", () => {
+    // The bag already shows the name above the description, so most
+    // descriptions spend their opening on flavour. The exceptions are
+    // the homestead metal pieces (whose second sentence carries the
+    // templated slot line) plus three town pieces; a new one joining
+    // them should be a deliberate voice choice, not an accident.
+    const repeats = Object.values(PLAY_ITEMS)
+      .filter((d) => DESCRIPTIONS[d.id].toLowerCase().startsWith(d.name.toLowerCase()))
+      .map((d) => d.id)
+      .sort();
+    assert.deepEqual(repeats, [
+      "arm_cloth", "arm_gi_legs", "arm_home_bronze_hands", "arm_home_bronze_head",
+      "arm_home_bronze_legs", "arm_home_gold_feet", "arm_home_gold_hands",
+      "arm_home_silver_feet", "arm_home_silver_hands", "arm_home_silver_legs",
+      "mat_iron",
+    ]);
+  });
+});

@@ -2077,3 +2077,82 @@ Flags: proposal only — no shipped pack, loot,
 craft, seed, DB or migration change. Next:
 31. respawn timers vs party size; 32. shop sell
 price (30%) vs craft input value.
+
+## Slice 31 — Respawn timers vs party size
+
+Method: read-only join of RESPAWN_SECONDS
+(world.ts), Mob respawnT/reset (mobs.ts), wildlife
+HABITATS/respawnDelay/unseen, SEAM_RESPAWN_SECONDS,
+bossHp party pool (bosses.ts) and slices 11-13/29
+rates. No number changed.
+
+- One flat timer prices everything repeatable.
+  Every non-wild mob — rabbit-tier fauna aside,
+  ordinary mob, elite, grave confessor — respawns
+  150s after death; seams also 150s, nodes regrow
+  75s (slice 29). Wildlife alone varies: rabbit
+  150 / deer 180 / wolf 210, plus carcass keeps
+  90-120s if unstripped, floored at the server's
+  150s claim window so a beast cannot return
+  while its loot claim is live. Bosses and indoor
+  foes never respawn (once-per-character, slice
+  12) — correct.
+- The timer is a floor, not a schedule. Reset also
+  needs hidden: every player >45m away or in
+  another zone (wildlife 35-50m unseen radius).
+  A solo camper must leave and return; a party
+  spread across a zone blocks respawns for each
+  other — four players quartering the Wasteland
+  can keep most of it suppressed indefinitely
+  without killing anything. Party size thus
+  lengthens effective respawn while shortening
+  kill time (no elite party pool, slice 6; boss
+  pool x2.8-2.95 at four), a double swing no
+  number in the data states.
+- Throughput is timer-capped, party or not. At
+  150s a single spawn pays at most 24 kills/hr:
+  slice 16 ghost bound 13,824 XP/hr solo becomes,
+  at four with XP split 2.6 (slice 12), ~5,320
+  XP/hr each from one ghost — the party must
+  rotate spawns (4 waste ghosts, 3 necromancers)
+  or accept less per head than solo. Crowns go
+  the other way: unsplit (slice 12 flag), so the
+  confessor mints 880/kill at four on the same
+  150s — timer flat, minting x4.
+- Population does not scale with party either.
+  Wildlife caps are per land (deer 6/rabbit 8/
+  wolf 8) times a perf population factor (1.0),
+  never player count; ordinary spawns are fixed
+  placements. Four hunters share a solo-sized
+  world: contention, not abundance, is the party
+  economy — defensible for a private co-op of
+  friends, but it is a choice currently made by
+  absence.
+
+Proposals (owner's call; no shipped retune without
+approval):
+- Keep 150s flat for ordinary mobs (it is the
+  farming price slices 11/16 rely on), but state
+  the hidden gate in codex/help: "things return
+  when unwatched" is a rule players can plan
+  around only if told.
+- If party farming should hold per-head rates,
+  scale the timer, not the pool, for elites:
+  150/135/120/105s at 1-4 fighters present in
+  zone — still above the 150s claim floor only
+  if the claim window shrinks with it (server
+  change, owner approval). Otherwise accept and
+  document party rotation as the intended play.
+- Fix the suppression externality cheaply: hidden
+  check against nearest player only beyond a
+  hard cap (e.g. reset at 300s regardless,
+  pop-in accepted) so a spread party cannot
+  freeze a zone. Client-only, no seed change.
+- Drafting rule: quote respawn, hidden radius
+  and spawn count per zone with any new elite;
+  kills/hr ceiling = spawns x 24 at 150s.
+
+Flags: proposal only — no shipped respawn, loot,
+claim, seed, DB or migration change. Next:
+32. shop sell price (30%) vs craft input value;
+33. quest repeatability / daily content gap.

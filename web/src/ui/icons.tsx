@@ -690,6 +690,7 @@ function generic(id: string) {
     const roast = id === "cons_roast" || id === "cons_boar_roast";
     const flatbread = id === "cons_home_flatbread";
     const broth = id === "cons_bone_broth";
+    const feast = id === "cons_home_hearth_feast";
     if (bread)
       return (
         <g {...S}>
@@ -739,7 +740,7 @@ function generic(id: string) {
           <path d="M18 15 c2 -3 -2 -4 0 -7 M27 15 c2 -3 -2 -4 0 -7" stroke="#d8d0c0" />
         </g>
       );
-    if (id === "cons_home_hearth_feast")
+    if (feast)
       return (
         <g {...S}>
           <ellipse cx="24" cy="35" rx="17" ry="5" fill="#6a6e74" />

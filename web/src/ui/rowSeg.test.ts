@@ -583,3 +583,15 @@ test("beast rows resolve where note once", () => {
   assert.ok(src.includes("<small>{whereNote}</small>"), "beast row does not read whereNote");
   assert.equal(src.split('{next && " · " + next}').length - 1, 0, "where note still branched in JSX");
 });
+
+// Quest rows built their shared/progress badges inline in JSX beside
+// resolved shared/progress; resolve each badge once per row.
+test("quest rows resolve shared and progress badges once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("const sharedBadge = shared ? <em> · Party mission</em> : null;"), "shared badge not resolved once");
+  assert.ok(src.includes("const progressBadge = progress ? <em>{progress}</em> : null;"), "progress badge not resolved once");
+  assert.ok(src.includes("<b>{name}{sharedBadge}</b>"), "quest row does not read sharedBadge");
+  assert.ok(src.includes("{step} {progressBadge}"), "quest row does not read progressBadge");
+  assert.equal(src.split("{shared && <em>").length - 1, 0, "shared badge still branched in JSX");
+  assert.equal(src.split("{progress && <em>").length - 1, 0, "progress badge still branched in JSX");
+});

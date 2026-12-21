@@ -423,3 +423,13 @@ test("screens resolve back handlers once", () => {
   assert.ok(screens.includes("back={toMain}"), "panel back does not read toMain");
   assert.ok(screens.includes("back={backToList}"), "creator back does not read backToList");
 });
+
+// Shrine travel rows built their ok class inline in JSX while place and
+// status were resolved once; resolve the row class once.
+test("shrine travel rows resolve row class once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const travel = src.slice(src.indexOf("function TravelMap"), src.indexOf("function Journal"));
+  assert.ok(travel.includes('const rowClass = ["vm-craft", known && "ok"].filter(Boolean).join(" ");'), "shrine row class not resolved once");
+  assert.ok(travel.includes("className={rowClass}"), "shrine class does not read rowClass");
+  assert.equal(travel.split('known ? "ok"').length - 1, 0, "known still branched in shrine class");
+});

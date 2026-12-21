@@ -1447,8 +1447,9 @@ function TravelMap({ api, hud }: { api: GameApi; hud: Hud }) {
                 const { id, name, zoneName, known, here } = s;
                 const place = `${name}, ${zoneName}`;
                 const status = here ? "You are here" : known ? "Found" : "Not found yet";
+                const rowClass = ["vm-craft", known && "ok"].filter(Boolean).join(" ");
                 return (
-                  <div key={id} className={`vm-craft ${known ? "ok" : ""}`}>
+                  <div key={id} className={rowClass}>
                     <div className="vm-craft-text">
                       <b>{name}</b>
                       <span>{status}</span>

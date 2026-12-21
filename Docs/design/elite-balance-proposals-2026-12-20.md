@@ -2678,3 +2678,138 @@ MARKS-02 migration still awaiting approval;
 nothing here applies it. Next:
 37. technique focus slots vs unlock count;
 38. renown score weighting vs marks/deeds.
+
+## Slice 37 — technique focus slots vs unlock count (21 Dec, lane B)
+
+Method: data/disciplines.ts (TECHNIQUES,
+TECH, FOCUS_LEVELS), systems/techniques.ts,
+mark thresholds in data/marks.ts, swap rule
+in Game.ts focus(); slices 14/20/21/23/25/
+35/36 for content ceiling and scaling.
+Proposal only; nothing shipped retuned.
+
+The mismatch in one table:
+
+  level   techniques eligible*   focus slots
+  1       0                      1
+  5       1 (Bloodrush)          1
+  6       3 (+Shockguard,        1
+             Slipstream)
+  8-10    6 (+Cinder Step,       1
+             Seeker's Eye,
+             Last Stand)
+  12-14   8 (all; +Reaping Arc,  1
+             Kindled Blade)
+  20      8                      2
+  26/40/  8                      3/4/5/6
+  50/60
+  *level gate only; mark gate below.
+
+Findings:
+- The slot curve is priced for a 100-level
+  game (FOCUS_LEVELS [1,20,26,40,50,60])
+  and the unlock curve for a 14-level one.
+  One-time content ends ~lvl20 (slices
+  14/35), so a normal character plays the
+  whole shipped campaign holding 1 of 8
+  techniques, gets the second slot as the
+  content runs out, and slots 3-6 sit in
+  the grind-only levels slice 35 priced at
+  97% of the XP road. Even at lvl60, 2 of
+  8 stay benched forever; no level ever
+  holds all 8, and no new technique opens
+  after 14 to fill slots 3-6 with. The two
+  curves were clearly drafted against
+  different games.
+- The first slot is also early and empty:
+  it opens at lvl1, four levels before the
+  first technique can open (Bloodrush,
+  lvl5). The journal shows a slot with
+  nothing to put in it for the whole
+  opening, then 3 candidates arrive within
+  one level (5-6) for the same single slot.
+- Mark gates barely ration the unlocks.
+  Six of eight need only rank I (20 beast
+  kills, 8 parries, 12 dodges, 15 burns,
+  40 gathers, 1 boss) — all earnable
+  incidentally before their level gate.
+  The two rank-II gates are Last Stand
+  (Much-Buried II = 10 deaths, farmable,
+  slice 36) and Kindled Blade (60 burns).
+  So eligibility ≈ level, and by lvl10 a
+  typical character already owns ~6
+  techniques and can field 1.
+- Free out-of-combat swapping turns that
+  scarcity into a per-fight loadout, not a
+  build: focus() refuses only while
+  combatT > 0, no shrine/camp/cooldown
+  cost. That is a defensible design ("what
+  kind of fighter to be today", per the
+  file header), but it makes utility
+  techniques free: Seeker's Eye (45m
+  cache/rune reveal) never competes for
+  the combat slot — swap it in to walk,
+  swap a combat technique back before a
+  fight. Any future utility technique is
+  priced at zero slots by the same route.
+- Within the one real slot, value is very
+  uneven, so the choice collapses.
+  Scaling techniques grow with the
+  character: Bloodrush (guaranteed crit,
+  feeds the slice-23 x5.08 stack),
+  Slipstream (roll refund +20% speed;
+  slice 21 already prices rolling over
+  blocking), Last Stand (death cheat every
+  180s). Flat ones decay: Cinder Step is
+  10 flat fire damage and Kindled Blade
+  bursts for 60% of Ember — both inherit
+  Ember's no-level-scaling decay (slices
+  20/25: ~5% of a sword at lvl20, ~2% at
+  cap). Reaping Arc (light-3 arc x1.5,
+  +0.4m) and Shockguard (3m parry stagger
+  0.9s) sit between: real, situational.
+  A rational single slot is Bloodrush,
+  Slipstream or Last Stand; the two Ember
+  techniques are benched by arithmetic,
+  not taste — same Ember trap as slices
+  35/36, third system in a row.
+- Coverage gap: 2 techniques per open
+  discipline (melee/guard/ember/way), none
+  for Archer, which is closed ("opens when
+  the bow is a weapon") while bows already
+  ship at sword-level DPS (slice 20).
+  Deadeye marks (slice 36) therefore gate
+  no technique at all.
+
+Proposals (owner's call; no shipped retune
+without approval):
+- Align the curves to the shipped game:
+  e.g. FOCUS_LEVELS [1,10,16,26,40,55] —
+  3 of 8 fielded by campaign's end (37%,
+  a real choice), slots 4-6 as grind
+  rewards, and draft techniques 9-12
+  (levels 20-50) before promising slot 6.
+  Or keep 1-slot scarcity deliberately and
+  say so in the journal; what not to keep
+  is 8 unlocks by 14 against 1 slot to 20.
+- Decide the swap rule's intent: if focus
+  is identity, swap only at shrine/camp;
+  if it is a loadout, give utility its own
+  slot type so Seeker's Eye competes with
+  future utility, not with nothing.
+- Fix Ember scaling first (slice 20), then
+  reprice Cinder Step/Kindled Blade as
+  %-of-weapon or level-scaled; until then
+  no flat-damage technique can win a slot.
+- Drafting rule: every technique states
+  whether it scales (%/refund/cheat) or is
+  flat, and flat ones carry an era-HP
+  quote (slice 26 rule); unlock level and
+  slot level are drafted on the same
+  content ceiling (slice 35).
+
+Flags: proposal only — no shipped
+technique, slot, mark, seed, DB or
+migration change. Next:
+38. renown score weighting vs marks/deeds;
+39. codex/journal completion % weighting.

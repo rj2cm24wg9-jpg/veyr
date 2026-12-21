@@ -245,7 +245,7 @@ jobs:
   # release for a queued black-frame leg. Same scripts/assertions/caps;
   # trailing steps if: always() so no failure drops later coverage.
   browser-endings:
-    name: "browser: endings, character sheet and music"
+    name: "browser: endings, character sheet, music and region loading"
     needs: [changes, web-core]
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
@@ -267,27 +267,12 @@ jobs:
         if: always()
         timeout-minutes: 20
         run: node scripts/music.mjs --url http://127.0.0.1:4173/ --out smoke-out
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: smoke-out-endings
-          path: web/smoke-out
-          if-no-files-found: ignore
-
-  # Split from the old browser-music job (measured run 50853164851: 9.7 + 9.4 + 2.7m
-  # sequential; fight/zone also skipped whenever music failed).
-  browser-music-fight:
-    name: "browser: music in a fight and region loading"
-    needs: [changes, web-core]
-    if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: web
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/browser-setup
+      # Slice 11: music-fight + zone-loading join this job (measured dispatch
+      # 50919072786: endings job 14.4 min, fight job 7.0 min; ~21 min
+      # sequential is far under the black-frame critical path and frees a
+      # runner slot at release). Same scripts/assertions/caps, if: always().
       - name: music in a fight (HEADLESS)
+        if: always()
         timeout-minutes: 20
         run: node scripts/music-fight.mjs --url http://127.0.0.1:4173/ --out smoke-out
       - name: region loading screen (HEADLESS)
@@ -297,7 +282,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: smoke-out-music-fight
+          name: smoke-out-endings
           path: web/smoke-out
           if-no-files-found: ignore
 
@@ -310,15 +295,23 @@ jobs:
   # black-frame leg start earlier (~20 concurrent, 16 queued that run).
   # Same scripts/assertions/per-script 25-min caps; map runs if: always()
   # so a notice failure cannot drop map coverage.
+  # Slice 11: phone + phone-wide share one job (measured dispatch
+  # 50919072786: 5.9 + 6.2 min; desktop 13.9 min stays alone). Frees another
+  # runner slot at release for a queued black-frame leg; both profiles still
+  # run even if the first fails (loop collects the exit code).
   browser-notice-map:
-    name: "browser: location notice and map (${{ matrix.profile }})"
+    name: "browser: location notice and map (${{ matrix.label }})"
     needs: [changes, web-core]
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        profile: [desktop, phone, phone-wide]
+        include:
+          - label: desktop
+            profiles: desktop
+          - label: phone and phone-wide
+            profiles: phone phone-wide
     defaults:
       run:
         working-directory: web
@@ -328,15 +321,25 @@ jobs:
       - uses: ./.github/actions/browser-setup
       - name: location notice (HEADLESS)
         timeout-minutes: 25
-        run: node scripts/zone-notice.mjs --url http://127.0.0.1:4173/ --out smoke-out --only ${{ matrix.profile }}
+        run: |
+          fail=0
+          for p in ${{ matrix.profiles }}; do
+            node scripts/zone-notice.mjs --url http://127.0.0.1:4173/ --out smoke-out --only "$p" || fail=1
+          done
+          exit $fail
       - name: map (HEADLESS)
         if: always()
         timeout-minutes: 25
-        run: node scripts/map.mjs --url http://127.0.0.1:4173/ --out smoke-out --only ${{ matrix.profile }}
+        run: |
+          fail=0
+          for p in ${{ matrix.profiles }}; do
+            node scripts/map.mjs --url http://127.0.0.1:4173/ --out smoke-out --only "$p" || fail=1
+          done
+          exit $fail
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: smoke-out-notice-map-${{ matrix.profile }}
+          name: smoke-out-notice-map-${{ matrix.label }}
           path: web/smoke-out
           if-no-files-found: ignore
 

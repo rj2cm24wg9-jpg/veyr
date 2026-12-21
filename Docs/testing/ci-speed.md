@@ -261,3 +261,21 @@ halves 43.8/42.6, all pass, 0 black) — the leg slice 10 quarters.
 Next-longest phone high spawn 35.0, desktop-dpr1 medium whole 33.7.
 Slices 9+10 measurement dispatched as run 50919072786 on dfd29444 at
 22:53Z; projection until it completes.
+
+Slices 9+10 final (dispatch 50919072786, dfd29444): completed 23:47Z,
+wall-clock 54.2 min (22:53:06→23:47:16Z) vs slice 8 65.3, slice 5 68.0,
+108-121 min before. 37/40 jobs success; only failures known families
+(notice desktop repeat-on-re-entry, map phone-wide prompt-over-minimap,
+HUD layout overlaps). Quartered desktop-dpr2 high legs 9.4-38.2 min job
+(was 62.3 spawn half); all black-frame legs pass, 0 black. Critical path
+is now runner queueing + medium/low whole legs: longest job desktop-dpr2
+medium pass 1 samples 1-5 40.2 min (started 23:04Z), last to finish
+desktop-dpr2 low pass 1+2 30.5 min after a 21-min queue delay; medium
+whole legs 26.5-32.1 min queued 12-23 min. Slice 11 frees two more
+runner slots at release without dropping coverage: music-fight +
+zone-loading join the endings job (14.4 + 7.0 min measured), notice+map
+phone and phone-wide share one job (5.9 + 6.2 min; desktop 13.9 stays
+alone); 40 -> 38 jobs, same scripts/assertions/caps, if: always() /
+exit-code-collecting loops so no failure drops later coverage.
+Projection until a dispatch measures slice 11 (branch push triggers no
+CI; dispatch only when no other measurement is running on this ref).

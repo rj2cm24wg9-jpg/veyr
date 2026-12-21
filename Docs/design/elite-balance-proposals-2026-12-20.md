@@ -1589,3 +1589,91 @@ CB-09/CB-12 numbers are flag-off code paths, checked
 as written, not as played. Next: 25. level power
 curve vs era HP; 26. fall damage / hazard damage
 vs HP pool.
+
+## Slice 25 — Level power curve vs era HP
+
+Method: read-only. statsFor (data/progression.ts) against
+slice 18's era TTK table and slice 19's era levels. Slice 18
+quoted weapon DPS at power 1.0; this slice applies the level
+multiplier slice 18 omitted. No number changed.
+
+What a level gives: maxHp 100+9/level, stamina 100+3,
+power 1+0.03/level multiplying weapon damage (Game.ts strike
+path, bow marks included), mana 30+2. At the campaign's end
+(~level 20, slice 14) that is 271 HP and x1.57 damage; at
+the cap, 991 HP and x3.97.
+
+| Era pairing (slice 18/19 levels) | Power | TTK at power 1 | TTK at era level |
+|----------------------------------|------:|---------------:|-----------------:|
+| Lvl 8 iron sword → Warlord 300 | x1.21 | 7.9s | 6.5s |
+| Lvl 12 steel → witch 140 / keep knight 260 / Kennelmaster 420 | x1.33 | 2.7 / 5.0 / 8.1s | 2.0 / 3.8 / 6.1s |
+| Lvl 16 black iron → necromancer 260 | x1.45 | 3.9s | 2.7s |
+| Lvl 20 grave → undead knight 380 / bearer 900 / confessor 1,100 | x1.57 | 4.9 / 11.5 / 14.1s | 3.1 / 7.3 / 9.0s |
+| Bosses Bram / Boe / Finlay / Grave King | x1.21–1.57 | 15.8 / 13.8 / 22.7 / 33.3s | 13.1 / 10.4 / 15.7 / 21.2s |
+
+Findings:
+- Slice 18's bands were power-1 numbers, so they overstate
+  every era fight by 21–57%. Corrected, shipped elites sit
+  at 6–9s perfect-uptime (below slice 18's own 8–15s elite
+  band for Warlord, Kennelmaster and bearer) and bosses at
+  10–21s (Boe and Bram below the 15–35s boss band). The
+  bands are not wrong as targets; they were measured
+  against the wrong DPS. Any draft quoting TTK must state
+  the level, extending slice 5's state-your-context rule —
+  a boss drafted to 25s at power 1 is a 16s fight at era
+  level.
+- Ordinary TTK still holds: combined weapon-plus-power DPS
+  grows x3.9 (copper at lvl 5, 31 DPS, to grave at lvl 20,
+  122 DPS) against era ordinary HP growth bandit 55 to
+  undead knight 380 (x6.9), so ordinary kills actually
+  lengthen slightly across the game (1.8s to 3.1s) rather
+  than flattening. Healthy direction; the escalation
+  slices 16/18 described survives the correction.
+- Both curves are linear, so each level is worth less than
+  the last exactly where the XP step is largest: power
+  +3.0% relative at level 2, +1.9% at 20, +0.76% at 99;
+  HP +9% of bar at level 2, +0.9% at 99. The level 99 step
+  is 29,500 XP (49 grave confessor kills solo at 600) for
+  under 1% more damage and health. Levels 21–100 are a
+  prestige grind, not a power curve, and should be sold to
+  the player as such (titles, marks, cosmetics) rather
+  than implying strength.
+- Past level 20 there is no era left to scale against, so
+  the curve only trivialises shipped content: at level
+  100 a grave sword runs 310 DPS, the Grave King is an
+  8.4s perfect-uptime kill, the confessor 3.5s, and the
+  game's biggest mob hit (bearer, 48) takes 21 of 991 HP
+  through grave armour — 47 hits to die. That is either a
+  deliberate victory lap or it needs an era, a zone power
+  cap, or party-scaled pools (slice 5) to mean anything;
+  it cannot stay unexamined while the cap advertises 100.
+- Ember does not scale with level at all: burst is a flat
+  14 x talent x staff power (max 56, slice 20), so its
+  sustained share of era sword DPS falls from slice 20's
+  7–9% at power 1 to ~5% at level 20 and ~2% at the cap.
+  Mana (+2/level) buys frequency, never size. If Ember is
+  meant to stay a sidearm this is consistent; if it is
+  meant to be a build, it needs the same power multiplier
+  the strike path already applies to bow.
+
+Proposals (owner's call; no shipped retune without approval):
+- Restate slice 18's TTK bands at era level, perfect
+  uptime: ordinary 2–4s, elite 6–10s, boss 12–25s rising
+  by slot; drafts quote DPS at a stated level.
+- Decide what levels 21–100 are for before advertising the
+  cap: prestige rewards, a new era, or a shipped-zone
+  effective-power cap (e.g. power counted to level 25,
+  x1.72, in current zones). Any of the three is coherent;
+  silent trivialisation is not.
+- Apply statsFor power to Ember burst, or state in the
+  staff descriptions that Ember does not grow with level.
+- If late levels should feel like power, make power
+  compounding past 25 (e.g. x1.01/level relative) instead
+  of +0.03 flat — but only alongside content that needs
+  it, per the era decision above.
+
+Flags: proposal only — no shipped progression, weapon, mob,
+seed, DB or migration change. Era levels are indicative
+(slice 14/19), TTK perfect-uptime as slice 18. Next:
+26. fall damage / hazard damage vs HP pool; 27. healing
+spell / regen vs consumables.

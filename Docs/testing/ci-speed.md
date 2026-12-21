@@ -181,3 +181,15 @@ hypothesis the next dispatch measures), and smoke's import + Royal Kennels
 block split into `smoke-import.mjs` as its own parallel job (assertions
 verbatim; projected smoke leg ~13.5 min, import leg ~13 min). Projection
 until a dispatch on this slice measures it.
+
+Slice 5 measured final (dispatch 50875304850, 053e1439): wall-clock
+**68.0 min** (18:59:39→20:07:38Z) vs 108–121 min before — worse than the
+45.6 min first dispatch because that run's black-frame legs failed fast
+(~4 min tier-switch) instead of sampling. All 24 black-frame legs passed,
+0 black everywhere, including desktop-dpr2 high spawn halves (job
+47.8/51.7 min; over halves 41.7/24.0 min) — the sample-range split works,
+no leg hit its cap. Smoke 25.6 min job. Only failures: notice desktop
+repeat-on-re-entry, map phone-wide prompt-over-minimap, HUD layout
+overlaps — all known families, no new family. Critical path was queue
+delay (spawn half pass 1 started 20 min in) + 47.8 min leg. Slice 7
+measurement dispatched as run 50890898427 on 908226f5.

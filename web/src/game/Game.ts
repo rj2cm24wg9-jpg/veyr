@@ -6726,7 +6726,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
     env.time += dt;
     if (fade !== fadeTarget) {
-      fade += Math.sign(fadeTarget - fade) * rdt * 3.2;
+      // Transitions run on wall-clock time, not capped frame time: on slow
+      // hardware a frame can take seconds, and advancing by rdt (capped at
+      // 0.05s) would stretch a ~0.3s fade over tens of seconds, delaying
+      // the callback (e.g. waking in Hearthfen) long past its banner.
+      const fadeDt = still ? 0 : FREEZE || FIXED ? 1 / 60 : real;
+      fade += Math.sign(fadeTarget - fade) * fadeDt * 3.2;
       if (fade >= 1) {
         fade = 1;
         fadeCb?.();

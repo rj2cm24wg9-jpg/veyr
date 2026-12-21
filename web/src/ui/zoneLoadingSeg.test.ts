@@ -15,7 +15,12 @@ test("loading progress state is resolved once", () => {
   // Travel layout, meter value and percent text each re-derived
   // indeterminate/progress-undefined; one pct const feeds all three.
   assert.ok(src.includes("const pct = indeterminate || progress === undefined ? null : Math.round(progress * 100);"), "pct not resolved once");
-  assert.ok(src.includes("const travel = pct === null && !indeterminate;"), "travel not derived from pct");
+  assert.ok(src.includes("const travel = unknown && !indeterminate;"), "travel not derived from unknown");
   assert.equal(src.split("progress === undefined").length - 1, 1, "progress-undefined still re-derived");
-  assert.ok(src.includes("{pct === null ? \"Loading…\" : `${pct}%`}"), "percent text does not read pct");
+  assert.ok(src.includes("{unknown ? \"Loading…\" : `${pct}%`}"), "percent text does not read unknown/pct");
+});
+
+test("unknown percent gate is resolved once", () => {
+  assert.ok(src.includes("const unknown = pct === null;"), "unknown gate const missing");
+  assert.equal(src.split("pct === null").length - 1, 1, "pct null check re-derived");
 });

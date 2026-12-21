@@ -7944,3 +7944,46 @@ describe("recipe value in/out by output rarity census", () => {
     );
   });
 });
+
+// ---------------------------------------------------------------------------
+// 159. Craftable kind-by-tier matrix
+// ---------------------------------------------------------------------------
+
+describe("craftable kind-by-tier matrix", () => {
+  it("armour is craftable at every tier but 0 and 6; mats stop at tier 5", () => {
+    // §14 pinned which items are uncraftable; as a matrix,
+    // 136 recipes cover 133 distinct outputs. Armour is the
+    // most craftable kind: every piece at tiers 1-5 and 7
+    // has a recipe, the gaps being cloth at tier 0 and the
+    // five legendary bk pieces at tier 6 (7 of 12). Weapons
+    // peak at tiers 4-5 (9 and 12 recipes) with the unique
+    // drops missing. Consumables are all tier 0, 23 recipes
+    // for 21 items (roast/stew twins). Craftable mats stop
+    // at tier 5 — every tier 6-7 material is gathered or
+    // dropped, never made. No key, coin or trinket recipe
+    // exists at any tier.
+    const all = [...RECIPES, ...BASE_RECIPES];
+    const matrix: Record<string, Record<string, number>> = {};
+    for (const r of all) {
+      const d = PLAY_ITEMS[r.out];
+      const row = (matrix[d.kind] ??= {});
+      row[d.tier] = (row[d.tier] ?? 0) + 1;
+    }
+    assert.deepEqual(matrix, {
+      weapon: { 1: 1, 2: 4, 3: 7, 4: 9, 5: 12, 6: 8, 7: 5 },
+      armour: { 0: 1, 1: 5, 2: 3, 3: 8, 4: 8, 5: 19, 6: 7, 7: 6 },
+      consumable: { 0: 23 },
+      mat: { 1: 1, 2: 1, 3: 3, 4: 1, 5: 4 },
+    });
+    assert.equal(new Set(all.map((r) => r.out)).size, 133);
+    const outs = new Set(all.map((r) => r.out));
+    for (const d of Object.values(PLAY_ITEMS)) {
+      if (d.kind === "armour" && d.tier !== 0 && d.tier !== 6) {
+        assert.ok(outs.has(d.id), `armour ${d.id} tier ${d.tier} uncraftable`);
+      }
+      if (d.kind === "mat" && d.tier >= 6) {
+        assert.ok(!outs.has(d.id), `mat ${d.id} tier ${d.tier} craftable`);
+      }
+    }
+  });
+});

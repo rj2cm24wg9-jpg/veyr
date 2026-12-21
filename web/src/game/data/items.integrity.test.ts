@@ -6435,3 +6435,92 @@ describe("armour defence census by tier", () => {
     assert.ok(census[7][1] > census[3][2]);
   });
 });
+
+// ---------------------------------------------------------------------------
+// 123. Weapon value census by tier
+// ---------------------------------------------------------------------------
+
+describe("weapon value census by tier", () => {
+  it("ceilings climb every tier; soulbound zeros start at tier 4", () => {
+    // §96 censuses weapon value by family, §105 by rarity, §118
+    // armour value by tier. By tier: the dearest weapon climbs
+    // every step (6 at tier 1 to 1600 at tier 7, the grave
+    // staff), totals climb too, and tier 7 alone holds over a
+    // third of all weapon value. Zero-value (soulbound) weapons
+    // appear from tier 4 up — twelve of them, fists aside — so
+    // every tier 4+ floor is 0 while tiers 1-3 floors climb.
+    const weapons = Object.values(PLAY_ITEMS).filter((d) => d.kind === "weapon");
+    const census: Record<number, [number, number, number, number]> = {};
+    for (const d of weapons) {
+      const e = (census[d.tier] ??= [0, Infinity, -Infinity, 0]);
+      e[0] += 1;
+      e[1] = Math.min(e[1], d.value);
+      e[2] = Math.max(e[2], d.value);
+      e[3] += d.value;
+    }
+    assert.deepEqual(census, {
+      0: [1, 0, 0, 0],
+      1: [1, 6, 6, 6],
+      2: [4, 8, 40, 84],
+      3: [7, 22, 120, 349],
+      4: [13, 0, 160, 789],
+      5: [13, 0, 480, 2738],
+      6: [9, 0, 900, 4160],
+      7: [7, 0, 1600, 4700],
+    });
+    for (let t = 2; t <= 7; t++) {
+      assert.ok(census[t][2] > census[t - 1][2], `tier ${t} ceiling`);
+      assert.ok(census[t][3] > census[t - 1][3], `tier ${t} total`);
+    }
+    const total = Object.values(census).reduce((a, e) => a + e[3], 0);
+    assert.equal(total, 12826);
+    assert.ok(census[7][3] * 3 > total);
+    assert.equal(weapons.filter((d) => d.value === 0).length, 12);
+    for (let t = 4; t <= 7; t++) assert.equal(census[t][1], 0);
+    assert.ok(census[3][1] > census[2][1] && census[2][1] > census[1][1]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 124. Recipe output-value census by output tier
+// ---------------------------------------------------------------------------
+
+describe("recipe output-value census by output tier", () => {
+  it("tier 7 crafts mint the most; tier 5 has the most recipes", () => {
+    // §88 censuses output value by station, §116 output tier by
+    // station. By output tier across all 136 recipes: tier 7's
+    // eleven crafts mint 8,660 — more than tiers 0-4 combined —
+    // tier 5 has the most recipes (35) and the second-largest
+    // total, and tier 6 nearly matches it from fifteen. Floors
+    // are 0 only at tiers 4, 6 and 7 (the soulbound axes, §88);
+    // tier 5's floor (26) is the highest of any tier.
+    const all = [...RECIPES, ...BASE_RECIPES];
+    const census: Record<number, [number, number, number, number]> = {};
+    for (const r of all) {
+      const out = PLAY_ITEMS[r.out];
+      const v = out.value * (r.n ?? 1);
+      const e = (census[out.tier] ??= [0, Infinity, -Infinity, 0]);
+      e[0] += 1;
+      e[1] = Math.min(e[1], v);
+      e[2] = Math.max(e[2], v);
+      e[3] += v;
+    }
+    assert.deepEqual(census, {
+      0: [24, 6, 160, 882],
+      1: [7, 6, 24, 82],
+      2: [8, 8, 40, 142],
+      3: [18, 5, 120, 595],
+      4: [18, 0, 160, 1418],
+      5: [35, 26, 480, 6279],
+      6: [15, 0, 900, 6240],
+      7: [11, 0, 1600, 8660],
+    });
+    assert.equal(all.length, 136);
+    assert.ok(census[7][3] > census[0][3] + census[1][3] + census[2][3] + census[3][3] + census[4][3]);
+    assert.ok(census[5][0] > census[0][0]);
+    assert.ok(census[5][3] > census[6][3] && census[6][3] > census[4][3] * 4);
+    for (const t of [4, 6, 7]) assert.equal(census[t][1], 0);
+    for (const t of [0, 1, 2, 3, 5]) assert.ok(census[t][1] > 0);
+    assert.ok(census[5][1] > census[3][1] && census[5][1] > census[0][1]);
+  });
+});

@@ -54,6 +54,11 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
     const { name: pieceName, cost: pieceCost } = BUILD[kind];
     return { kind, Glyph, pieceName, on: kind === selected && !removing, label: pieceLabel(pieceName, pieceCost, (id) => PLAY_ITEMS[id]?.name) };
   });
+  const costRows = cost.map(({ name, n, have }) => ({
+    name, costClass: !removing && have < n ? "is-invalid" : "",
+    label: costLabel(name, n, have, removing),
+    text: `${name} ${removing ? `+${n}` : `${have}/${n}`}`,
+  }));
   return (
     <>
       <div className="vm-home-reticle" aria-hidden="true" />
@@ -73,12 +78,7 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
         {undiscovered && <small className="vm-build-help">{undiscovered}</small>}
         <div className="vm-build-pricing" role="group" aria-label={pricingLabel} title={pricingTitle}>
           <strong>{pricingHeading}</strong>
-          {cost.map(({ name, n, have }) => {
-            const short = !removing && have < n;
-            const amount = removing ? `+${n}` : `${have}/${n}`;
-            const costClass = short ? "is-invalid" : "";
-            return <span key={name} role="img" aria-label={costLabel(name, n, have, removing)} className={costClass}>{name} {amount}</span>;
-          })}
+          {costRows.map(({ name, costClass, label, text }) => <span key={name} role="img" aria-label={label} className={costClass}>{text}</span>)}
         </div>
         <p aria-live="polite" className={statusClass}>{statusText}</p>
         <div className="vm-build-actions">

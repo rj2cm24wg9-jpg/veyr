@@ -58,7 +58,7 @@ test("capacity label says what the count and limit mean", () => {
 test("placement status is announced as it changes", () => {
   const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
   assert.ok(src.includes('<p aria-live="polite" className={statusClass}>'), "placement status is not a live region");
-  assert.match(src, /aria-label=\{costLabel\(name, n, have, removing\)\}/);
+  assert.ok(src.includes("label: costLabel(name, n, have, removing),"), "cost label not resolved once");
 });
 
 // Each picker button resolved BUILD[kind] three times per render
@@ -116,11 +116,11 @@ test("piece picker gathers known kinds in a set", () => {
 // and compared have < n inline; short/amount consts per row.
 test("cost rows resolve short and amount once", () => {
   const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
-  assert.ok(src.includes("const short = !removing && have < n;"), "cost short state not resolved once");
-  assert.ok(src.includes("const amount = removing ? `+${n}` : `${have}/${n}`;"), "cost amount not resolved once");
-  assert.ok(src.includes('const costClass = short ? "is-invalid" : "";'), "cost class not resolved once");
+  assert.ok(src.includes('costClass: !removing && have < n ? "is-invalid" : "",'), "cost short state not resolved once");
+  assert.ok(src.includes("text: `${name} ${removing ? `+${n}` : `${have}/${n}`}`,"), "cost amount not resolved once");
+  assert.ok(src.includes('costClass: !removing && have < n ? "is-invalid" : "",'), "cost class not resolved once");
   assert.ok(src.includes("className={costClass}"), "cost class does not read the shared const");
-  assert.ok(src.includes("{name} {amount}"), "cost text does not read the shared const");
+  assert.ok(src.includes("className={costClass}>{text}</span>"), "cost text does not read the shared const");
 });
 
 // Homestead built the placement-status valid class inline in JSX
@@ -145,9 +145,9 @@ test("settlement need rows resolve need class once", () => {
 // resolved once; resolve the cost class once per row.
 test("cost rows resolve cost class once", () => {
   const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
-  assert.ok(src.includes('const costClass = short ? "is-invalid" : "";'), "cost class not resolved once");
+  assert.ok(src.includes('costClass: !removing && have < n ? "is-invalid" : "",'), "cost class not resolved once");
   assert.ok(src.includes("className={costClass}"), "cost row does not read costClass");
-  assert.equal(src.split('short ? "is-invalid"').length - 1, 1, "short still branched outside costClass");
+  assert.equal(src.split('have < n ? "is-invalid"').length - 1, 1, "short still branched outside costClass");
 });
 
 test("builder resolves settlement need rows once", () => {
@@ -166,4 +166,13 @@ test("builder resolves picker rows once", () => {
   assert.ok(src.includes("const pickerRows = kinds.filter((kind) => knownSet.has(kind) || kind === selected).map((kind) => {"), "picker rows not resolved once");
   assert.ok(src.includes("{pickerRows.map(({ kind, Glyph, pieceName, on, label }) => <button key={kind} aria-label={label} aria-pressed={on}"), "picker row does not read pickerRows");
   assert.equal(src.split("{kinds.filter").length - 1, 0, "picker still filters in JSX");
+});
+
+test("builder resolves cost rows once", () => {
+  // Cost rows built short/amount/class/label/text inline in JSX
+  // beside resolved cost; resolve costRows once.
+  const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("const costRows = cost.map(({ name, n, have }) => ({"), "cost rows not resolved once");
+  assert.ok(src.includes("{costRows.map(({ name, costClass, label, text }) => <span key={name} role=\"img\" aria-label={label} className={costClass}>{text}</span>)}"), "cost row does not read costRows");
+  assert.equal(src.split("{cost.map").length - 1, 0, "cost still mapped in JSX");
 });

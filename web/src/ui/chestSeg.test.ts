@@ -26,7 +26,7 @@ test("chest buttons announce busy while disabled", () => {
   // Both directions disable while busy but labels promised the action.
   assert.ok(src.includes('const busySuffix = busy ? ", busy" : "";'), "busy suffix not resolved once");
   assert.ok(src.includes("stored${busySuffix}"), "withdraw label hides busy");
-  assert.ok(src.includes("const storeLabel = `Store ${name}${busySuffix}`;"), "deposit label hides busy");
+  assert.ok(src.includes("storeLabel: `Store ${name}${busySuffix}`,"), "deposit label hides busy");
   assert.ok(src.includes("aria-label={storeLabel}"), "deposit button does not read storeLabel");
 });
 
@@ -209,7 +209,7 @@ test("chest panel resolves close take and store labels once", () => {
   assert.ok(chest.includes("aria-label={closeLabel}"), "close button does not read closeLabel");
   assert.ok(chest.includes("takeLabel: `Take ${name}, ${n} stored${busySuffix}`,"), "take label not resolved once");
   assert.ok(chest.includes("aria-label={takeLabel}"), "withdraw button does not read takeLabel");
-  assert.ok(chest.includes("const storeLabel = `Store ${name}${busySuffix}`;"), "store label not resolved once");
+  assert.ok(chest.includes("storeLabel: `Store ${name}${busySuffix}`,"), "store label not resolved once");
   assert.ok(chest.includes("aria-label={storeLabel}"), "deposit button does not read storeLabel");
   assert.ok(!chest.includes("aria-label={`Close ${chestName}`}"), "close label still inline");
   assert.ok(!chest.includes("aria-label={`Take ${name}"), "take label still inline");
@@ -271,4 +271,13 @@ test("chest panel resolves stock rows once", () => {
   assert.ok(src.includes("const stockRows = stock.map(({ id, name, n }) => ({"), "stock rows not resolved once");
   assert.ok(src.includes("{stockRows.map(({ id, name, countText, takeLabel }) => <button key={id} disabled={busy} onClick={() => api.chest(\"withdraw\", id)} aria-label={takeLabel}>{name} <span>{countText}</span></button>)}"), "stock row does not read stockRows");
   assert.equal(src.split("{stock.map").length - 1, 0, "stock still mapped in JSX");
+});
+
+test("chest panel resolves bag rows once", () => {
+  // Bag rows built store label inline in JSX beside resolved
+  // bag/busySuffix; resolve bagRows once.
+  const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("const bagRows = bag.map(({ id, name }) => ({"), "bag rows not resolved once");
+  assert.ok(src.includes("{bagRows.map(({ id, name, storeLabel }) => <button key={id} disabled={busy} onClick={() => api.chest(\"deposit\", id)} aria-label={storeLabel}>{name}<span>↙</span></button>)}"), "bag row does not read bagRows");
+  assert.equal(src.split("{bag.map").length - 1, 0, "bag still mapped in JSX");
 });

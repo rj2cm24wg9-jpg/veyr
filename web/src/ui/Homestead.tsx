@@ -104,6 +104,9 @@ function ChestPanel({ home, api }: { home: NonNullable<Hud["home"]>; api: GameAp
   const stockRows = stock.map(({ id, name, n }) => ({
     id, name, countText: `×${n} ↗`, takeLabel: `Take ${name}, ${n} stored${busySuffix}`,
   }));
+  const bagRows = bag.map(({ id, name }) => ({
+    id, name, storeLabel: `Store ${name}${busySuffix}`,
+  }));
   return (
     <div className="vm-home-modal" role="dialog" aria-modal="true" aria-label={chestName}>
       <section className="vm-home-panel vm-storage vm-scroll" onKeyDown={(event) => {
@@ -123,7 +126,7 @@ function ChestPanel({ home, api }: { home: NonNullable<Hud["home"]>; api: GameAp
             {stockRows.map(({ id, name, countText, takeLabel }) => <button key={id} disabled={busy} onClick={() => api.chest("withdraw", id)} aria-label={takeLabel}>{name} <span>{countText}</span></button>)}
           </section>
           <section aria-label="Bag contents"><h3>In your bag</h3>{bag.length === 0 && <p>No storable items.</p>}
-            {bag.map(({ id, name }) => { const storeLabel = `Store ${name}${busySuffix}`; return <button key={id} disabled={busy} onClick={() => api.chest("deposit", id)} aria-label={storeLabel}>{name}<span>↙</span></button>; })}
+            {bagRows.map(({ id, name, storeLabel }) => <button key={id} disabled={busy} onClick={() => api.chest("deposit", id)} aria-label={storeLabel}>{name}<span>↙</span></button>)}
           </section>
         </div>
       </section>

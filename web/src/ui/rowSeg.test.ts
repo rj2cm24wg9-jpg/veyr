@@ -7,7 +7,8 @@ import { readFileSync } from "node:fs";
 // App.tsx is JSX, so pin the labels in source.
 test("travel, claim and follow buttons name their row", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
-  assert.ok(src.includes(": `Travel to ${name}, ${zoneName}`}"), "travel label does not name shrine and zone");
+  assert.ok(src.includes(": `Travel to ${place}`}"), "travel label does not name shrine and zone");
+  assert.ok(src.includes("const place = `${name}, ${zoneName}`;"), "shrine place does not carry name and zone");
   assert.ok(src.includes("aria-label={`Claim ${name}: pays ${reward}`}"), "claim label does not name bounty and reward");
   assert.ok(src.includes("aria-label={`${followVerb} ${name}`}"), "follow label does not name quest");
   assert.ok(src.includes('const followVerb = tracked ? "Stop following" : "Follow";'), "follow verb does not carry both states");
@@ -396,4 +397,14 @@ test("quest rows resolve follow labels once", () => {
   assert.ok(src.includes('const followText = tracked ? "Following" : "Follow";'), "follow text not resolved once");
   assert.ok(src.includes("aria-label={`${followVerb} ${name}`}"), "follow label does not read followVerb");
   assert.ok(src.includes(">{followText}</button>"), "follow button face does not read followText");
+});
+
+// Each shrine travel row rebuilt "name, zone" four times inside its
+// button label and re-derived the here/found status for the sub-line.
+test("shrine travel row resolves place and status once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("const place = `${name}, ${zoneName}`;"), "shrine place not resolved once");
+  assert.ok(src.includes('const status = here ? "You are here" : known ? "Found" : "Not found yet";'), "shrine status not resolved once");
+  assert.ok(src.includes("<span>{status}</span>"), "shrine sub-line does not read the shared status");
+  assert.equal(src.split("${name}, ${zoneName}").length - 1, 1, "shrine place still rebuilt per label branch");
 });

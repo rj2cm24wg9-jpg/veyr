@@ -61,3 +61,13 @@ test("material lump resolves fallback fill once", () => {
   assert.ok(icons.includes("fill={lumpFill}"), "lump path does not read lumpFill");
   assert.ok(!icons.includes('fill={lumpCol ??'), "lump fallback still inline in JSX");
 });
+
+// Timber indexed its bark/end-grain pair three times inline in JSX
+// beside resolved timber; destructure bark/endGrain once.
+test("timber resolves bark and end grain once", () => {
+  assert.ok(icons.includes("const [bark, endGrain] = timber;"), "bark/endGrain destructure missing");
+  assert.ok(icons.includes("fill={bark}"), "log body does not read bark");
+  assert.ok(icons.includes("fill={endGrain}"), "log end does not read endGrain");
+  assert.ok(icons.includes("stroke={bark}"), "log ring does not read bark");
+  assert.ok(!icons.includes("timber["), "timber pair still indexed in JSX");
+});

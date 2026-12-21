@@ -10,7 +10,7 @@ test("settings and creator segments announce selection", () => {
   const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   for (const [what, needle] of [
     ["graphics quality", "const on = quality === q;"],
-    ["sound on", "aria-pressed={!muted}"],
+    ["sound on", "aria-pressed={soundOn}"],
     ["sound off", "aria-pressed={muted}"],
     ["performance overlay", "aria-pressed={perfHud}"],
     ["creator build", "const on = look.body === i;"],
@@ -175,5 +175,18 @@ test("settings resolves segment selection once per row", () => {
   ] as const) {
     assert.ok(app.includes(needle), `${walked} not resolved once`);
     assert.equal(app.split(walked).length - 1, 1, `${walked} still compared outside the const`);
+  }
+});
+
+// Sound/Music On/Off buttons each negated/read muted twice
+// (class + aria-pressed, both buttons).
+test("settings resolves sound and music toggles once", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  for (const [needle, walked] of [
+    ["const soundOn = !muted;", "!muted"],
+    ["const musicOn = !musicMuted;", "!musicMuted"],
+  ] as const) {
+    assert.ok(app.includes(needle), `${walked} not resolved once`);
+    assert.equal(app.split(walked).length - 1, 1, `${walked} still read outside the const`);
   }
 });

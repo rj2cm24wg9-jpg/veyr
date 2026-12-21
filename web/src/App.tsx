@@ -341,6 +341,8 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
   const nowPlaying = hud.nowPlaying;
   const vol = hud.vol;
   const firstPerson = view.first;
+  const soundOn = !muted;
+  const musicOn = !musicMuted;
   return (
     <div className="vm-settings vm-scroll">
       {extra}
@@ -388,7 +390,7 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
       <div className="vm-field">
         <label>Sound</label>
         <div className="vm-seg" role="group" aria-label="Sound">
-          <button className={!muted ? "on" : ""} aria-pressed={!muted} onClick={() => api.setMuted(false)}>
+          <button className={soundOn ? "on" : ""} aria-pressed={soundOn} onClick={() => api.setMuted(false)}>
             On
           </button>
           <button className={muted ? "on" : ""} aria-pressed={muted} onClick={() => api.setMuted(true)}>
@@ -408,7 +410,7 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
         <div className="vm-vol">
           <span>Music</span>
           <div className="vm-seg" role="group" aria-label="Music">
-            <button className={!musicMuted ? "on" : ""} aria-pressed={!musicMuted} onClick={() => api.setMusicMuted(false)}>
+            <button className={musicOn ? "on" : ""} aria-pressed={musicOn} onClick={() => api.setMusicMuted(false)}>
               On
             </button>
             <button className={musicMuted ? "on" : ""} aria-pressed={musicMuted} onClick={() => api.setMusicMuted(true)}>

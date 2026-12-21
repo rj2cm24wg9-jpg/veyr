@@ -1244,12 +1244,13 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                           const k = hotbarKey(i);
                           const slotClass = ["vm-hot-pick-slot", filled && "is-filled", here && "is-here", slotKind === "consumable" && "is-consumable"].filter(Boolean).join(" ");
                           const assignLabel = (here ? `Remove ${selName} from hotbar slot ${k}` : `Put ${selName} in hotbar slot ${k}${filled ? ` (now ${slotName})` : ""}`) + `${usable ? "" : ", only weapons, tools and consumables go on the hotbar"}`;
+                          const pickTitle = here ? "Tap again to remove" : filled ? slotName : `Slot ${k}`;
                           return (
                           <button key={i} type="button"
                             className={slotClass}
                             disabled={!usable}
                             aria-label={assignLabel}
-                            title={here ? "Tap again to remove" : filled ? slotName : `Slot ${k}`}
+                            title={pickTitle}
                             onClick={() => (here ? api.hotbarClear(i) : api.hotbarAssign(i, selId))}>
                             <span className="vm-hot-pick-key">{k}</span>
                             {filled ? <ItemIcon id={slotId} size={26} /> : <span className="vm-hot-pick-empty">—</span>}
@@ -1314,8 +1315,9 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                 const iconId = it?.id ?? (isMain ? "wpn_fists" : null);
                 const slotLabel = `${label}: ${name}`;
                 const slotClass = ["vm-gslot", on && "on"].filter(Boolean).join(" ");
+                const slotTitle = filled ? slotLabel : label;
                 return (
-                  <button key={slot} className={slotClass} disabled={!filled} aria-pressed={on} aria-label={slotLabel} onClick={() => filled && (setSel(uid!), setTab("bag"))} title={filled ? slotLabel : label}>
+                  <button key={slot} className={slotClass} disabled={!filled} aria-pressed={on} aria-label={slotLabel} onClick={() => filled && (setSel(uid!), setTab("bag"))} title={slotTitle}>
                     <span className="vm-gslot-label">{label}</span>
                     {iconId ? <ItemIcon id={iconId} size={36} /> : <div className="vm-empty" />}
                     <span>{name}</span>

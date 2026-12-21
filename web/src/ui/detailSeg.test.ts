@@ -464,3 +464,16 @@ test("enchant rows resolve set label once", () => {
   assert.ok(bag.includes("aria-label={setLabel}"), "enchant row does not read setLabel");
   assert.equal(bag.split("aria-label={`Set").length - 1, 0, "set label still built inline");
 });
+
+// Hot-pick and gear rows built their title inline in JSX beside
+// resolved here/filled/slotName and filled/slotLabel; resolve once.
+test("hot-pick and gear rows resolve title once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const bag = src.slice(src.indexOf("function Bag"), src.indexOf("function Shop"));
+  assert.ok(bag.includes('const pickTitle = here ? "Tap again to remove" : filled ? slotName : `Slot ${k}`;'), "hot-pick title not resolved once");
+  assert.ok(bag.includes("title={pickTitle}"), "hot-pick row does not read pickTitle");
+  assert.ok(bag.includes("const slotTitle = filled ? slotLabel : label;"), "gear title not resolved once");
+  assert.ok(bag.includes("title={slotTitle}"), "gear row does not read slotTitle");
+  assert.ok(!bag.includes('title={here ? "Tap again'), "hot-pick title still inline");
+  assert.ok(!bag.includes("title={filled ? slotLabel"), "gear title still inline");
+});

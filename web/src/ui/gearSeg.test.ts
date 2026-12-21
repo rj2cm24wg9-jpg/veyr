@@ -18,7 +18,7 @@ test("gear stats stamina matches the vital bar's whole number", () => {
   // producers, stamina is not), so the stats line showed e.g. 87.342…/100
   // while the stamina bar beside it ceils to a whole number.
   assert.ok(
-    app.includes("<span>Stamina {Math.ceil(stam)}/{maxStam}</span>"),
+    app.includes("<span>Stamina {Math.max(0, Math.min(maxStam, Math.ceil(stam)))}/{maxStam}</span>"),
     "gear stats show raw float stamina",
   );
 });
@@ -84,7 +84,7 @@ test("gear slot label template is built once", () => {
   assert.ok(app.includes("const slotLabel = `${label}: ${name}`;"), "gear slot label not resolved once");
   assert.equal(app.split("`${label}: ${name}`").length - 1, 1, "gear slot label still built more than once");
   assert.ok(app.includes("aria-label={slotLabel}"), "gear slot aria-label does not read the shared label");
-  assert.ok(app.includes("title={filled ? slotLabel : label}"), "gear slot title does not read the shared label");
+  assert.ok(app.includes("const slotTitle = filled ? slotLabel : label;") && app.includes("title={slotTitle}"), "gear slot title does not read the shared label");
 });
 
 // Each gear slot re-derived it truthiness six times (selection, name,

@@ -227,3 +227,15 @@ test("pricing group label title and heading resolve once", () => {
   assert.ok(src.includes("<strong>{pricingHeading}</strong>"), "pricing heading does not read the const");
   assert.ok(!src.includes('aria-label={removing ? "Salvage returns"'), "pricing label still inline");
 });
+
+// The builder built its status line and aim help inline in JSX beside
+// resolved status/removing/pad; resolve both once.
+test("builder resolves status text and aim help once", () => {
+  const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes('const statusText = status || (removing ? "Ready to salvage" : "Ready to place");'), "status text not resolved once");
+  assert.ok(src.includes("const helpText = pad ?"), "aim help not resolved once");
+  assert.ok(src.includes('className={statusClass}>{statusText}</p>'), "status line does not read statusText");
+  assert.ok(src.includes('<small className="vm-build-help">{helpText}</small>'), "aim help does not read helpText");
+  assert.ok(!src.includes('{status || (removing ?'), "status text still inline");
+  assert.ok(!src.includes('{pad ? "Right stick to aim'), "aim help still inline");
+});

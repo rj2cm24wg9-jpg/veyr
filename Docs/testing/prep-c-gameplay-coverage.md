@@ -51,6 +51,12 @@ Starter/open-world flows (`starter-flow.mjs`, `open-world-loop.mjs`,
    (bounded ~2-minute re-entry, explicit no-Continue FAIL line, position/
    zone/bag restore checks on the shared runner); it is not in CI yet —
    adding it as its own timed step is the remaining half of this gap.
+   First preview run 21 Dec (branch build, SwiftShader, ~15 min wall):
+   Continue/zone/bag restored, no page errors, but restored position
+   (-7.4, -11.3) sat ~10 m from the (1.5, -16) teleport target. The script
+   now logs the actual pre-save position and asserts restore fidelity
+   against it, so landing drift vs restore relocation is distinguishable
+   on the next run; smoke keeps the stricter target assertion.
 4. **MP gate is 5 of 23 scenarios.** The rest are baseline-only because
    their time limits flake on CI runners (`scripts/mp/expected.json`);
    shared-boss/reconnect/revive regressions can land unnoticed.

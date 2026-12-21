@@ -16,7 +16,8 @@ const h = await open({ url, width: 844, height: 390, quality: "low", touch: true
 const { V, page } = h;
 const flow = createFlow();
 const check = flow.check;
-const shot = (name) => (out ? page.screenshot({ path: join(out, `touch-${name}.png`) }) : null);
+// Bounded screenshot: can stall for minutes under SwiftShader (see save-reload.mjs).
+const shot = (name) => (out ? page.screenshot({ path: join(out, `touch-${name}.png`), timeout: 60000 }).catch(() => null) : null);
 // Same proven dispatch pattern as perspective-check.mjs phone branch.
 const pointer = (type, id, x, y) =>
   page.locator(".vm-touch").dispatchEvent(type, { pointerId: id, pointerType: "touch", clientX: x, clientY: y, bubbles: true });

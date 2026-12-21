@@ -18,7 +18,9 @@ const h = await open({ url, width: 960, height: 540, quality: "low" });
 const { V, page } = h;
 const flow = createFlow();
 const check = flow.check;
-const shot = (name) => (out ? page.screenshot({ path: join(out, `save-reload-${name}.png`) }) : null);
+// Bounded: Playwright screenshots can stall for minutes on this page under
+// SwiftShader (baseline capture, 21 Dec); a screenshot must never eat the step.
+const shot = (name) => (out ? page.screenshot({ path: join(out, `save-reload-${name}.png`), timeout: 60000 }).catch(() => null) : null);
 const inPlay = () => page.evaluate(() => window.__veyr?.state?.().mode === "play").catch(() => false);
 
 try {
@@ -27,9 +29,17 @@ try {
   await V("god", true);
 
   // Distinctive spot away from spawn, same proven coordinates smoke uses.
+  // Record where the player actually stands before saving: first preview run
+  // (21 Dec) restored (-7.4, -11.3), ~10 m from the teleport target, with
+  // Continue/zone/bag all correct — landing drift or restore relocation is
+  // indistinguishable unless the pre-save position is in the log. Assert
+  // restore fidelity against the saved position; smoke keeps the stricter
+  // target assertion in CI.
   await V("teleport", 1.5, -16, "over");
   await h.settle(4);
-  const bagBefore = (await V("state")).items;
+  const before = await V("state");
+  const bagBefore = before.items;
+  console.log(`save-reload: pre-save position (${before.x.toFixed(1)}, ${before.z.toFixed(1)}), teleport target (1.5, -16)`);
   check(await V("soloPlace"), "save-reload: position is written to the device's world");
   // The solo DB writes beside the frames; smoke's proven settle is 8s.
   await page.waitForTimeout(8000);
@@ -53,7 +63,7 @@ try {
     await h.settle(4);
     const s = await V("state");
     check(s.zone === "over", `save-reload: zone restored after reload (${s.zone})`);
-    check(nearPosition(s, 1.5, -16, 3), `save-reload: position restored after reload (${s.x.toFixed(1)}, ${s.z.toFixed(1)})`);
+    check(nearPosition(s, before.x, before.z, 3), `save-reload: position restored after reload (${s.x.toFixed(1)}, ${s.z.toFixed(1)} vs saved ${before.x.toFixed(1)}, ${before.z.toFixed(1)})`);
     check(bagEqual(s.items, bagBefore), "save-reload: bag restored after reload");
     await shot("reloaded");
   }

@@ -4964,3 +4964,93 @@ describe("recipe station output-value census", () => {
     assert.equal(outVal(dearest), 1600);
   });
 });
+
+// ---------------------------------------------------------------------------
+// 89. Item value census by kind, rarity and tier
+// ---------------------------------------------------------------------------
+
+describe("item value census by kind, rarity and tier", () => {
+  it("epics hold 43% of catalogue value; legendaries are priceless", () => {
+    // §74 pins the dearest item per tier. The full census: 184
+    // items totalling 25162 crowns of catalogue value, weapons
+    // ahead of armour, 15 epics holding more value than all 74
+    // commons and 46 uncommons combined, and tier 7 outvaluing
+    // tier 5 despite 25 fewer items.
+    const items = Object.values(PLAY_ITEMS);
+    assert.equal(items.reduce((a, d) => a + d.value, 0), 25162);
+    const census = (key: (d: (typeof items)[number]) => string | number) => {
+      const m = new Map<string | number, [number, number]>();
+      for (const d of items) {
+        const [n, sum] = m.get(key(d)) ?? [0, 0];
+        m.set(key(d), [n + 1, sum + d.value]);
+      }
+      return Object.fromEntries(m);
+    };
+    assert.deepEqual(census((d) => d.kind), {
+      coin: [1, 1],
+      mat: [40, 1290],
+      weapon: [55, 12826],
+      armour: [63, 10359],
+      trinket: [1, 0],
+      consumable: [21, 686],
+      key: [3, 0],
+    });
+    assert.deepEqual(census((d) => d.rarity), {
+      common: [74, 1996],
+      uncommon: [46, 4806],
+      unique: [15, 640],
+      rare: [29, 6820],
+      epic: [15, 10900],
+      legendary: [5, 0],
+    });
+    assert.deepEqual(census((d) => d.tier), {
+      0: [37, 734],
+      1: [7, 78],
+      2: [10, 145],
+      3: [20, 613],
+      4: [28, 1577],
+      5: [41, 6477],
+      6: [25, 6418],
+      7: [16, 9120],
+    });
+    const epic = items.filter((d) => d.rarity === "epic");
+    assert.ok(epic.reduce((a, d) => a + d.value, 0) > 25162 * 0.43);
+    assert.ok(Math.min(...epic.map((d) => d.value)) >= 140);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 90. Recipe input-value census
+// ---------------------------------------------------------------------------
+
+describe("recipe input-value census", () => {
+  it("dearest basket feeds a soulbound axe; cheapest costs 2 crowns", () => {
+    // §88 pins station output values, §39 output/input ratios.
+    // Input baskets: no recipe is free, the dearest (536) feeds
+    // the soulbound crownbreaker axe — value destroyed by design —
+    // and homestead baskets total 82% of town despite minting
+    // under a third of the output value (§88).
+    const all = [...RECIPES, ...BASE_RECIPES];
+    const inVal = (r: (typeof all)[number]) =>
+      r.inputs.reduce((a, i) => a + PLAY_ITEMS[i.id].value * i.n, 0);
+    for (const r of all) assert.ok(inVal(r) > 0, `"${r.id}" has a free basket`);
+    assert.deepEqual(
+      all.map((r) => [r.id, inVal(r)]).sort((a, b) => (b[1] as number) - (a[1] as number)).slice(0, 3),
+      [
+        ["recipe_crownbreaker_axe", 536],
+        ["recipe_home_gold_chest", 460],
+        ["recipe_grave_staff", 414],
+      ],
+    );
+    assert.equal(Math.min(...all.map(inVal)), 2);
+    assert.deepEqual(
+      all.filter((r) => inVal(r) === 2).map((r) => r.id).sort(),
+      ["recipe_bandage", "recipe_home_flatbread", "recipe_home_plank"],
+    );
+    assert.equal(RECIPES.reduce((a, r) => a + inVal(r), 0), 7129);
+    assert.equal(BASE_RECIPES.reduce((a, r) => a + inVal(r), 0), 5839);
+    const crownbreaker = all.find((r) => r.id === "recipe_crownbreaker_axe")!;
+    assert.equal(PLAY_ITEMS[crownbreaker.out].value, 0);
+    assert.ok(PLAY_ITEMS[crownbreaker.out].soulbound);
+  });
+});

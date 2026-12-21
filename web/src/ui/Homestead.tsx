@@ -21,7 +21,8 @@ function Capacity({ count, limit, unit }: { count: number; limit: number; unit: 
 export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; api: GameApi; pad: boolean }) {
   if (home.chest) return <ChestPanel home={home} api={api} />;
   if (!home.enabled) return <aside className="vm-home-entry">Personal homesteads are available in Single Player and do not sync to online realms.</aside>;
-  if (!home.building) return <button className="vm-home-entry vm-home-toggle" aria-label="Open homestead building" onClick={() => api.build("toggle")}><Hammer size={17} /> Homestead <kbd>{pad ? "L3" : key("build")}</kbd></button>;
+  const entryKey = pad ? "L3" : key("build");
+  if (!home.building) return <button className="vm-home-entry vm-home-toggle" aria-label="Open homestead building" onClick={() => api.build("toggle")}><Hammer size={17} /> Homestead <kbd>{entryKey}</kbd></button>;
   const { removing, valid, busy, status, kind: selected, count, limit, known, cost } = home;
   const kinds = pieceKinds();
   const knownSet = new Set(known);
@@ -37,6 +38,8 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
   const pricingHeading = removing ? "Salvage" : piece;
   const statusClass = ["vm-build-status", valid && "is-valid"].filter(Boolean).join(" ");
   const statusText = status || (removing ? "Ready to salvage" : "Ready to place");
+  const rotateKey = pad ? "Y" : key("rotate");
+  const placeKey = pad ? "A" : key("place");
   const helpText = pad ? "Right stick to aim · ← / → pick" : (typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches ? `Tap the ground to aim, then Place` : `Aim and click to place · ${key("previous")} / ${key("next")} pick`);
   const { name: settlementName, tier, next } = home.settlement;
   const nextName = next?.name ?? null;
@@ -79,9 +82,9 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
         </div>
         <p aria-live="polite" className={statusClass}>{statusText}</p>
         <div className="vm-build-actions">
-          <button aria-label={rotateLabel} onClick={() => api.build("rotate")}><RotateCw size={15} /> Rotate <kbd>{pad ? "Y" : key("rotate")}</kbd></button>
+          <button aria-label={rotateLabel} onClick={() => api.build("rotate")}><RotateCw size={15} /> Rotate <kbd>{rotateKey}</kbd></button>
           <button aria-label={salvageLabel} aria-pressed={removing} onClick={() => api.build("removal")}><Axe size={15} /> Salvage {!pad && <kbd>{key("salvage")}</kbd>}</button>
-          <button aria-label={placeActionLabel} disabled={!valid || busy} onClick={() => api.build("place")}>{placeVerb} <kbd>{pad ? "A" : key("place")}</kbd></button>
+          <button aria-label={placeActionLabel} disabled={!valid || busy} onClick={() => api.build("place")}>{placeVerb} <kbd>{placeKey}</kbd></button>
         </div>
         <small className="vm-build-help">{helpText}</small>
       </section>

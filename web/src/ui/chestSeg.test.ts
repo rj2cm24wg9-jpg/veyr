@@ -239,3 +239,18 @@ test("builder resolves status text and aim help once", () => {
   assert.ok(!src.includes('{status || (removing ?'), "status text still inline");
   assert.ok(!src.includes('{pad ? "Right stick to aim'), "aim help still inline");
 });
+
+// Homestead built its entry/rotate/place key hints inline in JSX from
+// pad; resolve each key hint once.
+test("homestead resolves entry rotate and place key hints once", () => {
+  const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes('const entryKey = pad ? "L3" : key("build");'), "entry key not resolved once");
+  assert.ok(src.includes('const rotateKey = pad ? "Y" : key("rotate");'), "rotate key not resolved once");
+  assert.ok(src.includes('const placeKey = pad ? "A" : key("place");'), "place key not resolved once");
+  assert.ok(src.includes("<kbd>{entryKey}</kbd>"), "entry does not read entryKey");
+  assert.ok(src.includes("<kbd>{rotateKey}</kbd>"), "rotate does not read rotateKey");
+  assert.ok(src.includes("<kbd>{placeKey}</kbd>"), "place does not read placeKey");
+  assert.equal(src.split('{pad ? "L3"').length - 1, 0, "entry key still branched in JSX");
+  assert.equal(src.split('{pad ? "Y"').length - 1, 0, "rotate key still branched in JSX");
+  assert.equal(src.split('{pad ? "A"').length - 1, 0, "place key still branched in JSX");
+});

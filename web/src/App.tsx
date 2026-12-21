@@ -1191,16 +1191,17 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                         {hotbarSlots.map((s, i) => {
                           const { id: slotId, name: slotName, kind: slotKind } = s;
                           const here = assignedSlot === i;
+                          const filled = !!slotId;
                           const k = hotbarKey(i);
                           return (
                           <button key={i} type="button"
-                            className={`vm-hot-pick-slot${slotId ? " is-filled" : ""}${here ? " is-here" : ""}${slotKind === "consumable" ? " is-consumable" : ""}`}
+                            className={`vm-hot-pick-slot${filled ? " is-filled" : ""}${here ? " is-here" : ""}${slotKind === "consumable" ? " is-consumable" : ""}`}
                             disabled={!usable}
-                            aria-label={(here ? `Remove ${selName} from hotbar slot ${k}` : `Put ${selName} in hotbar slot ${k}${slotId ? ` (now ${slotName})` : ""}`) + `${usable ? "" : ", only weapons, tools and consumables go on the hotbar"}`}
-                            title={here ? "Tap again to remove" : slotId ? slotName : `Slot ${k}`}
+                            aria-label={(here ? `Remove ${selName} from hotbar slot ${k}` : `Put ${selName} in hotbar slot ${k}${filled ? ` (now ${slotName})` : ""}`) + `${usable ? "" : ", only weapons, tools and consumables go on the hotbar"}`}
+                            title={here ? "Tap again to remove" : filled ? slotName : `Slot ${k}`}
                             onClick={() => (here ? api.hotbarClear(i) : api.hotbarAssign(i, selId))}>
                             <span className="vm-hot-pick-key">{k}</span>
-                            {slotId ? <ItemIcon id={slotId} size={26} /> : <span className="vm-hot-pick-empty">—</span>}
+                            {filled ? <ItemIcon id={slotId} size={26} /> : <span className="vm-hot-pick-empty">—</span>}
                           </button>
                           );
                         })}

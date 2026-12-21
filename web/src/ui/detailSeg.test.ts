@@ -342,3 +342,14 @@ test("detail edible gate is resolved once", () => {
   assert.equal(bag.split("selFood > 0").length - 1, 1, "selFood gate re-derived outside its const");
   assert.ok(bag.includes("{edible && <p"), "food line does not gate on edible");
 });
+
+// Hotbar-assign rows re-derived slotId truthiness four times
+// (filled class, now suffix, title, icon gate); resolve it once.
+test("hotbar assign rows resolve filled gate once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const bag = src.slice(src.indexOf("function Bag"), src.indexOf("function Shop"));
+  assert.ok(bag.includes("const filled = !!slotId;"), "filled gate not resolved once");
+  assert.equal(bag.split("slotId ?").length - 1, 0, "slotId truthiness still re-derived");
+  assert.ok(bag.includes('${filled ? " is-filled" : ""}'), "filled class does not read the gate");
+  assert.ok(bag.includes("{filled ? <ItemIcon id={slotId}"), "slot icon does not gate on filled");
+});

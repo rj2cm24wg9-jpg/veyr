@@ -7330,3 +7330,104 @@ describe("stack kind-by-size matrix", () => {
     );
   });
 });
+
+// ---------------------------------------------------------------------------
+// 145. Recipe output kind-by-rarity matrix
+// ---------------------------------------------------------------------------
+
+describe("recipe output kind-by-rarity matrix", () => {
+  it("136 recipes make no legendary, key or coin; one unique", () => {
+    // Earlier sections pin what recipes consume and where;
+    // this pins what they produce. Across 80 town and 56
+    // homestead recipes the outputs are 46 weapons, 57 armour,
+    // 23 consumables and 10 mats — never a legendary (the five
+    // bk pieces are found, §142), key, coin or trinket. The
+    // sole unique output is the crownbreaker axe; homestead
+    // recipes top out at epic and make no unique at all.
+    const matrix = (recipes: readonly { out: string }[]) => {
+      const out: Record<string, Record<string, number>> = {};
+      for (const r of recipes) {
+        const d = PLAY_ITEMS[r.out];
+        const row = (out[d.kind] ??= {});
+        row[d.rarity] = (row[d.rarity] ?? 0) + 1;
+      }
+      return out;
+    };
+    assert.deepEqual(matrix(RECIPES), {
+      weapon: { common: 14, uncommon: 7, rare: 7, epic: 5, unique: 1 },
+      armour: { common: 14, uncommon: 6, rare: 5, epic: 6 },
+      consumable: { common: 7, uncommon: 4, rare: 1, epic: 1 },
+      mat: { uncommon: 2 },
+    });
+    assert.deepEqual(matrix(BASE_RECIPES), {
+      weapon: { common: 4, uncommon: 5, rare: 2, epic: 1 },
+      armour: { common: 10, uncommon: 8, rare: 6, epic: 2 },
+      consumable: { common: 4, uncommon: 4, rare: 2 },
+      mat: { common: 5, uncommon: 3 },
+    });
+    assert.equal(RECIPES.length + BASE_RECIPES.length, 136);
+    assert.deepEqual(
+      [...RECIPES, ...BASE_RECIPES]
+        .filter((r) => PLAY_ITEMS[r.out].rarity === "unique")
+        .map((r) => r.out),
+      ["wpn_crownbreaker_axe"],
+    );
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 146. Station input-slot span census
+// ---------------------------------------------------------------------------
+
+describe("station input-slot span census", () => {
+  it("base_anvil runs 25 recipes; only enchanter and furnace reach 4 inputs", () => {
+    // §97 censuses which inputs each station draws on; this
+    // pins how wide its recipes are. Per station: recipe count
+    // and min/max/total distinct input slots. Gear stations
+    // never go below 2 inputs, single-input recipes live only
+    // at hand/alchemist/cook and three homestead stations, and
+    // the 4-input ceiling is reached by just three recipes:
+    // two enchanter staves and the hearth feast.
+    const span: Record<
+      string,
+      { n: number; min: number; max: number; total: number }
+    > = {};
+    for (const r of [...RECIPES, ...BASE_RECIPES]) {
+      const e = (span[r.station] ??= { n: 0, min: 99, max: 0, total: 0 });
+      e.n += 1;
+      e.min = Math.min(e.min, r.inputs.length);
+      e.max = Math.max(e.max, r.inputs.length);
+      e.total += r.inputs.length;
+    }
+    assert.deepEqual(span, {
+      blacksmith: { n: 17, min: 2, max: 3, total: 43 },
+      armourer: { n: 23, min: 2, max: 3, total: 47 },
+      alchemist: { n: 4, min: 1, max: 3, total: 8 },
+      hand: { n: 2, min: 1, max: 2, total: 3 },
+      bench: { n: 16, min: 2, max: 3, total: 37 },
+      forge: { n: 4, min: 2, max: 3, total: 11 },
+      enchanter: { n: 6, min: 2, max: 4, total: 17 },
+      cook: { n: 8, min: 1, max: 3, total: 16 },
+      base_workbench: { n: 4, min: 2, max: 3, total: 9 },
+      base_forge: { n: 2, min: 3, max: 3, total: 6 },
+      base_anvil: { n: 25, min: 2, max: 3, total: 59 },
+      base_alchemy: { n: 4, min: 2, max: 3, total: 9 },
+      base_rack: { n: 2, min: 2, max: 2, total: 4 },
+      base_furnace: { n: 9, min: 1, max: 4, total: 20 },
+      base_sawmill: { n: 1, min: 1, max: 1, total: 1 },
+      base_jeweller: { n: 5, min: 2, max: 3, total: 12 },
+      base_campfire: { n: 4, min: 1, max: 3, total: 7 },
+    });
+    assert.deepEqual(
+      [...RECIPES, ...BASE_RECIPES]
+        .filter((r) => r.inputs.length === 4)
+        .map((r) => r.id)
+        .sort(),
+      [
+        "recipe_amethyst_staff",
+        "recipe_grave_staff",
+        "recipe_home_hearth_feast",
+      ],
+    );
+  });
+});

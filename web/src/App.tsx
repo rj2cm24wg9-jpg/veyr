@@ -1404,14 +1404,14 @@ function TravelMap({ api, hud }: { api: GameApi; hud: Hud }) {
                 {zn}
               </h3>
               {shrines.map((s) => {
-                const { name, zoneName, known, here } = s;
+                const { id, name, zoneName, known, here } = s;
                 return (
-                  <div key={s.id} className={`vm-craft ${known ? "ok" : ""}`}>
+                  <div key={id} className={`vm-craft ${known ? "ok" : ""}`}>
                     <div className="vm-craft-text">
                       <b>{name}</b>
                       <span>{here ? "You are here" : known ? "Found" : "Not found yet"}</span>
                     </div>
-                    <button className="vm-mbtn small primary" disabled={!known || here || !m.here} aria-label={here ? `${name}, ${zoneName}: you are here` : !known ? `${name}, ${zoneName}: not found yet` : !m.here ? `Travel to ${name}, ${zoneName}: rest at a shrine to travel` : `Travel to ${name}, ${zoneName}`} onClick={() => api.travel(s.id)}>
+                    <button className="vm-mbtn small primary" disabled={!known || here || !m.here} aria-label={here ? `${name}, ${zoneName}: you are here` : !known ? `${name}, ${zoneName}: not found yet` : !m.here ? `Travel to ${name}, ${zoneName}: rest at a shrine to travel` : `Travel to ${name}, ${zoneName}`} onClick={() => api.travel(id)}>
                       Travel
                     </button>
                   </div>

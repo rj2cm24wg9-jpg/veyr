@@ -263,14 +263,15 @@ test("travel map groups shrines by zone once", () => {
   assert.ok(src.includes("const byZone = new Map<string, typeof m.shrines>();"), "shrines not grouped by zone once");
 });
 
-// Shrine travel rows walked s.name five times and s.zoneName four
-// times (heading, status, disabled reason, travel label).
+// Shrine travel rows walked s.name five times, s.zoneName four
+// times (heading, status, disabled reason, travel label) and
+// s.id twice (key, travel).
 test("shrine rows resolve their fields once", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   const travel = src.slice(src.indexOf("function TravelMap"), src.indexOf("function Journal"));
   const rows = travel.slice(travel.indexOf("{shrines.map"));
-  assert.ok(rows.includes("const { name, zoneName, known, here } = s;"), "shrine fields not resolved once");
-  for (const field of ["s.name", "s.zoneName", "s.known", "s.here"]) {
+  assert.ok(rows.includes("const { id, name, zoneName, known, here } = s;"), "shrine fields not resolved once");
+  for (const field of ["s.id", "s.name", "s.zoneName", "s.known", "s.here"]) {
     assert.equal(rows.split(field).length - 1, 0, `${field} still walked in shrine rows`);
   }
 });

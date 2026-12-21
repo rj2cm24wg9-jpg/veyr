@@ -111,6 +111,12 @@ export function PaintedMap({ chart }: { chart: Chart }) {
   const exploredNote = `${explored}% explored`;
   const allyNotes = alliesElsewhere.map(({ name: allyName, land }) => ({ allyName, note: `in ${land}` }));
   const goalElseNote = goalElsewhere ? `in ${goalElsewhere}` : undefined;
+  const landRows = lands.map(({ id, here, visited, name: landName }) => ({
+    id,
+    landClass: [here && "here", !visited && "unseen"].filter(Boolean).join(" "),
+    current: here ? "location" as const : undefined,
+    label: visited ? landName : "Not yet reached",
+  }));
   return (
     <section className="vm-chart" aria-label="Survey chart">
       <div className="vm-chart-caption">
@@ -144,14 +150,9 @@ export function PaintedMap({ chart }: { chart: Chart }) {
       {goalElseNote && <p className="vm-chart-note"><b>Objective:</b> {goalElseNote}</p>}
       {allyNotes.map(({ allyName, note }) => <p className="vm-chart-note" key={allyName}><b>{allyName}:</b> {note}</p>)}
       <ol className="vm-lands" aria-label="Lands">
-        {lands.map(({ id, here, visited, name: landName }) => {
-          const landClass = [here && "here", !visited && "unseen"].filter(Boolean).join(" ");
-          return (
-          <li key={id} data-zone={id} className={landClass} aria-current={here ? "location" : undefined}>
-            {visited ? landName : "Not yet reached"}
-          </li>
-          );
-        })}
+        {landRows.map(({ id, landClass, current, label }) => (
+          <li key={id} data-zone={id} className={landClass} aria-current={current}>{label}</li>
+        ))}
       </ol>
     </section>
   );

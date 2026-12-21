@@ -10,7 +10,7 @@ test("craft and station-upgrade buttons name recipe, station and cost", () => {
   assert.ok(src.includes("aria-label={`Craft ${name}: ${have}"), "craft label does not name recipe and cost");
   // A station-locked recipe's button is disabled, but the lock reason
   // sat only in row text, so the label still promised "Craft X".
-  assert.ok(src.includes("${stationLock ? `. ${stationLock}` :"), "craft label does not announce station lock");
+  assert.ok(src.includes("${lockNote ? `. ${lockNote}` :"), "craft label does not announce station lock");
   assert.ok(src.includes("aria-label={`Upgrade ${stationName} to Tier 2: ${cost}"), "upgrade label does not name station and cost");
   // Disabled for any other reason (wrong station, materials short) the
   // label still promised "Craft X" with no reason.
@@ -86,4 +86,14 @@ test("bag resolves the at-station flag once", () => {
   assert.equal(src.split('station !== "hand"').length - 1, 1, "station still compared against hand repeatedly");
   assert.ok(src.includes('return hint ?? (atStation ? "craft" : "bag");'), "opening tab does not read the at-station flag");
   assert.ok(src.includes("Craft {atStation &&"), "craft tab suffix does not read the at-station flag");
+});
+
+// Each craft row re-derived its lock note three times (gate, text,
+// button label suffix); resolve it once.
+test("craft row resolves lock note once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("const lockNote = stationLock ?? (locked ? `Unlocks at level ${level}` : null);"), "craft lock note not resolved once");
+  assert.ok(src.includes("{lockNote && <em className=\"need\">{lockNote}</em>}"), "craft lock line does not read the shared note");
+  assert.ok(src.includes("${lockNote ? `. ${lockNote}` :"), "craft label does not read the shared note");
+  assert.ok(!src.includes("(stationLock || locked)"), "craft row still re-derives the lock gate");
 });

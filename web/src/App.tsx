@@ -1286,6 +1286,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
             {crafts.map((c) => {
               const { id, out, name, have, can, ok, locked, level, station: stationId, stationNeed, stationLock } = c;
               const station = stationNeed ?? STATION_NAMES[stationId as Station] ?? stationId;
+              const lockNote = stationLock ?? (locked ? `Unlocks at level ${level}` : null);
               return (
               <div key={id} className={`vm-craft ${locked ? "locked" : ok ? "ok" : ""}`}>
                 <ItemIcon id={out} size={40} />
@@ -1293,9 +1294,9 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                   <b>{name}</b>
                   <span>{have}</span>
                   <em className={can ? "" : "need"}>{station}</em>
-                  {(stationLock || locked) && <em className="need">{stationLock ?? `Unlocks at level ${level}`}</em>}
+                  {lockNote && <em className="need">{lockNote}</em>}
                 </div>
-                {!locked && <button className="vm-mbtn small primary" disabled={!ok} aria-label={`Craft ${name}: ${have}${stationLock ? `. ${stationLock}` : ok ? "" : !can ? `. Needs ${station}` : ". Not enough materials"}`} onClick={() => api.craft(id)}>
+                {!locked && <button className="vm-mbtn small primary" disabled={!ok} aria-label={`Craft ${name}: ${have}${lockNote ? `. ${lockNote}` : ok ? "" : !can ? `. Needs ${station}` : ". Not enough materials"}`} onClick={() => api.craft(id)}>
                   Craft
                 </button>}
               </div>

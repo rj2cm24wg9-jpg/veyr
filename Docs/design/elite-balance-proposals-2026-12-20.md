@@ -1372,3 +1372,110 @@ Parry stagger (one per 8s, MP-32) and unique procs
 (Lullaby/Rootbound holds) are separate routes, not priced
 here. Next: 23. crit/element modifier value check;
 24. dodge i-frames vs tell lengths.
+
+## Slice 23 — Crit / element modifier value
+
+Shipped numbers: base crit 5%, crit x1.75 (`BASE_CRIT`/
+`CRIT_MUL`, `data/talents.ts`), rolled per foe per swing
+in `tryHit`, stacking multiplicatively after the
+0.92-1.08 damage variance and before the opening
+multiplier. Killing Eye adds +5pp crit per rank (max
+20%); Keen Edge adds +5% flat damage per rank;
+Executioner adds +15% per rank to opening blows only.
+Openings: x1.25 reeling/aware backstab, x1.5 unaware
+sneak and x2.0 dagger backstab (CB-14, flag-gated;
+dagger x2.0 ships regardless). Bloodrush makes the
+next blow within 5s of a kill a certain crit. Fire
+element exists on three weapons (Emberforged Sword,
+Emberstring Bow, Rubyheart Blade) with passives
+promising "every hit burns, more so against cloth
+and wax" — but nothing reads the `element` field:
+no burn, no cloth/wax weakness table, no resistance
+anywhere in combat. Ember the spell is separate
+(base 14, staff power x1.15-2.0, Kindling +20%/rank,
+Ember-Touched mark +6/12/18%).
+
+Expected value, per talent point:
+| Investment | EV damage gain |
+|------------|---------------:|
+| Base crit (free) | +3.75% |
+| Killing Eye, per rank | +3.75% |
+| Killing Eye max (20% crit) | +15.0% total |
+| Keen Edge, per rank | +5.0% |
+| Keen Edge max | +15.0% total |
+| Executioner, per rank | +15% on openings only |
+| Keen modifier (enchant) | +10% |
+| Heavy modifier | +18%, swings +12% stamina |
+
+Findings:
+- Killing Eye is strictly worse than Keen Edge point
+  for point on damage: +3.75% expected vs +5% certain,
+  and the maxed totals only tie (+15% each) because
+  the free base 5% is counted in Eye's column. Eye's
+  real payoffs are variance (burst kills, slice 18
+  TTK thresholds) and, with CB-14 on, poise: a light
+  crit breaks poise as a heavy (slice 22), so maxed
+  Eye turns 1 in 5 lights into a heavy-class poise
+  hit. That is a genuine identity, but the talent
+  text sells only chance, so players comparing text
+  will read Eye as the damage pick and be wrong.
+- Stacking is fully multiplicative with no cap:
+  dagger backstab x2.0 x Executioner x1.45 x crit
+  x1.75 = x5.08 on one blow (x3.81 for a non-dagger
+  sneak crit, x3.18 reeling crit maxed). Against
+  slice 18 boss TTK that is one blow worth ~5 light
+  hits; Bloodrush lets a player schedule the crit
+  half of it after any add kill, including boss adds.
+  Bosses take crits (only openings are excluded), so
+  add phases are also crit-charge phases. Not broken
+  at shipped HP, but any future "+crit damage" source
+  multiplies an already x5 stack — price it against
+  the stack, not against x1.
+- Fire element is flavour text with a damage premium
+  baked in: Emberforged 28 vs steel sword 26 (+7.7%)
+  at double the value (480 vs 240); Rubyheart 35 vs
+  black iron 33 (+6%); Emberstring 33 is the tier-6
+  bow step over warbow 29. The premium is roughly a
+  Keen modifier's worth, so the weapons are not
+  underpowered — but the promised burn and cloth/wax
+  weakness do not exist, the same "column nothing
+  reads" pattern as moveset poise (slice 22) and
+  shield defence (slice 19). A player saving the
+  Emberforged for cloth foes is playing a rule the
+  game does not have.
+- Modifier pricing vs talents: Keen (+10%, ember
+  shard + steel) is worth two Keen Edge ranks;
+  Heavy (+18% for +12% stamina, slice 21 pool math
+  makes that ~1 extra swing per two chains) is the
+  best damage-per-cost in the game and its materials
+  (3 iron, 2 coal) are the cheapest of the five.
+  Balanced (-15% stamina) is worth less than one
+  Light Feet rank on rolls and nothing on damage.
+  Enchant choice is currently Heavy unless stamina-
+  starved; the other four are dominated or niche.
+
+Proposals (owner's call; no shipped retune without approval):
+- Either raise Killing Eye to +7pp/rank (EV +5.25%,
+  just over Keen Edge, paying for variance) or state
+  the poise identity in its text once CB-14 is on by
+  default; do not leave it a silent trap pick.
+- Wire fire element or reword the passives: cheapest
+  honest version is +15% vs a named cloth/wax kind
+  list (the marks system already keeps kind lists);
+  a burn DoT needs server/MP thought and is not a
+  docs-only call. Until wired, drop "more so against
+  cloth and wax" from the text.
+- Cap the single-blow stack in future design at
+  ~x5 (current max) and quote new crit/opening
+  sources as multipliers on that stack.
+- Reprice Heavy's cost up (steel-tier materials) or
+  its stamina to +20% so Keen/Balanced are real
+  choices; state modifier bands: damage mods
+  +10-18%, stamina trade at least 1:1.
+
+Flags: proposal only — no shipped crit, talent,
+element, modifier, seed, DB or migration change.
+EV ignores overkill waste (crits on near-dead foes),
+rounding per step, and parry/riposte multipliers
+(slice 19/21 territory). Next: 24. dodge i-frames vs
+tell lengths; 25. level power curve vs era HP.

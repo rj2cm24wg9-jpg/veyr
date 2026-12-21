@@ -66,7 +66,7 @@ export function Crafting({ api, hud }: { api: GameApi; hud: Hud }) {
               <div key={r.key} className={`vm-craft${r.u.ok ? " ok" : ""}${sel?.key === r.key ? " on" : ""}`}>
                 <button type="button" className="vm-craft-pick" aria-pressed={sel?.key === r.key} onClick={() => pick(r.key)}>
                   <span className="vm-craft-glyph"><CraftingIcon name="guarded-tower" size={26} /></span>
-                  <span className="vm-craft-text"><b>{r.u.name} · Tier 1</b><MaterialSummary inputs={r.u.inputs} /></span>
+                  <span className="vm-craft-text"><b>{r.u.name} · Tier {r.u.tier}</b><MaterialSummary inputs={r.u.inputs} /></span>
                 </button>
                 <button className="vm-mbtn small primary" aria-label={`Upgrade ${station.name} to Tier 2: ${station.cost}${station.ok ? "" : hud.home?.busy ? ", busy" : ", not enough materials"}`} disabled={!r.u.ok || busy} onClick={() => api.upgradeStation(r.u.key)}>Upgrade to Tier 2</button>
               </div>
@@ -100,7 +100,7 @@ export function Crafting({ api, hud }: { api: GameApi; hud: Hud }) {
             <div className="vm-craft-info vm-scroll">
               <div className="vm-detail-head">
                 <div className="vm-detail-art"><CraftingIcon name="guarded-tower" size={64} /></div>
-                <div><h3>{sel.u.name}</h3><p className="vm-rarity">Homestead station · Tier 1 to 2</p></div>
+                <div><h3>{sel.u.name}</h3><p className="vm-rarity">Homestead station · Tier {sel.u.tier} to 2</p></div>
               </div>
               <Needs inputs={sel.u.inputs} />
             </div>

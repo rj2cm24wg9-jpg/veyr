@@ -30,6 +30,13 @@ test("station names stay keyed by the Station union, not widened", () => {
   assert.ok(src.includes("STATION_NAMES[station]"), "craft tab does not read station name from the typed map");
 });
 
+test("station-upgrade tier labels use the station's current tier", () => {
+  const game = readFileSync(new URL("../game/Game.ts", import.meta.url), "utf8");
+  assert.ok(game.includes("name: station.name, tier: pieceTier(piece)"), "HUD upgrade entry does not include the station's tier");
+  assert.ok(src.includes("{r.u.name} · Tier {r.u.tier}"), "upgrade row does not show the station's current tier");
+  assert.ok(src.includes("Tier {sel.u.tier} to 2"), "upgrade details do not show the station's current tier");
+});
+
 // Each craft row resolved its station name twice per render: once for
 // the visible station line and once inside the Craft button's label.
 test("craft row station name is resolved once", () => {

@@ -3537,3 +3537,95 @@ describe("moveset roster", () => {
     assert.deepEqual(mentions("Finlay"), ["wpn_blackiron_sword"]);
   });
 });
+
+// ---------------------------------------------------------------------------
+// 56. Item roster census
+// ---------------------------------------------------------------------------
+
+describe("item roster census", () => {
+  const items = Object.values(PLAY_ITEMS);
+
+  it("184 items: 132 town plus 52 homestead, disjoint", () => {
+    assert.equal(items.length, 184);
+    assert.equal(Object.keys(ITEMS).length, 132);
+    assert.equal(BASE_ITEMS.length, 52);
+    for (const d of BASE_ITEMS) {
+      assert.ok(!ITEMS[d.id], `homestead item "${d.id}" also in town ITEMS`);
+      assert.ok(PLAY_ITEMS[d.id], `homestead item "${d.id}" missing from PLAY_ITEMS`);
+    }
+  });
+
+  it("kind census: armour and weapons dominate, singletons are coin and bell", () => {
+    const count = (kind: string) => items.filter((d) => d.kind === kind).length;
+    assert.equal(count("armour"), 63);
+    assert.equal(count("weapon"), 55);
+    assert.equal(count("mat"), 40);
+    assert.equal(count("consumable"), 21);
+    assert.equal(count("key"), 3);
+    assert.equal(count("coin"), 1);
+    assert.equal(count("trinket"), 1);
+  });
+
+  it("tier 5 is the widest tier and rarity thins as it climbs", () => {
+    const tier = (t: number) => items.filter((d) => d.tier === t).length;
+    assert.equal(tier(5), 41);
+    for (let t = 1; t <= 7; t++) {
+      if (t !== 5) assert.ok(tier(t) < tier(5), `tier ${t} outnumbers tier 5`);
+    }
+    const rarity = (r: string) => items.filter((d) => d.rarity === r).length;
+    assert.ok(rarity("common") > rarity("uncommon"));
+    assert.ok(rarity("uncommon") > rarity("rare"));
+    assert.ok(rarity("rare") > rarity("epic"));
+    assert.equal(rarity("legendary"), 5);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 57. Recipe input-kind profile per station
+// ---------------------------------------------------------------------------
+
+describe("recipe input kinds by station", () => {
+  const all = [...RECIPES, ...BASE_RECIPES];
+  const inputKinds = (station: string) =>
+    new Set(
+      all
+        .filter((r) => r.station === station)
+        .flatMap((r) => r.inputs.map((i) => PLAY_ITEMS[i.id].kind)),
+    );
+
+  it("only bench, forge and enchanter consume finished weapons", () => {
+    // Upgrade-in-place work happens at exactly three town
+    // stations; every homestead station works from raw mats.
+    for (const s of new Set(all.map((r) => r.station))) {
+      const eatsWeapons = inputKinds(s).has("weapon");
+      assert.equal(
+        eatsWeapons,
+        ["bench", "enchanter", "forge"].includes(s),
+        `station "${s}" weapon-input profile changed`,
+      );
+    }
+  });
+
+  it("only the two alchemy stations consume consumables", () => {
+    for (const s of new Set(all.map((r) => r.station))) {
+      const eatsConsumables = inputKinds(s).has("consumable");
+      assert.equal(
+        eatsConsumables,
+        ["alchemist", "base_alchemy"].includes(s),
+        `station "${s}" consumable-input profile changed`,
+      );
+    }
+  });
+
+  it("every other station works from materials alone", () => {
+    for (const s of new Set(all.map((r) => r.station))) {
+      for (const kind of inputKinds(s)) {
+        assert.ok(
+          kind === "mat" || kind === "weapon" || kind === "consumable",
+          `station "${s}" consumes kind "${kind}"`,
+        );
+      }
+      assert.ok(inputKinds(s).has("mat"), `station "${s}" uses no materials`);
+    }
+  });
+});

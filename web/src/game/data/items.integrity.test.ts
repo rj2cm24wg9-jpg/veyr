@@ -4162,3 +4162,52 @@ describe("material name forms", () => {
     for (const id of ores) assert.ok(!crafted.has(id), `ore "${id}" is craftable, not dug`);
   });
 });
+
+// ---------------------------------------------------------------------------
+// 69. Description openings: articles and possessives
+// ---------------------------------------------------------------------------
+
+describe("description opening articles", () => {
+  it("every description opens capitalised, with A/An agreeing with the next word", () => {
+    // The bag renders descriptions verbatim, so a lowercase opening or
+    // "a amethyst" ships straight to the player. Article-led openings
+    // are the commonest voice in the catalogue (46 of 184), which makes
+    // the agreement worth pinning rather than eyeballing.
+    let a = 0;
+    let an = 0;
+    for (const def of Object.values(PLAY_ITEMS)) {
+      const text = DESCRIPTIONS[def.id];
+      assert.match(text, /^[A-Z]/, `"${def.id}" description opens lowercase: "${text.slice(0, 30)}"`);
+      const m = text.match(/^(A|An) ([A-Za-z]+)/);
+      if (!m) continue;
+      if (m[1] === "An") {
+        an++;
+        assert.match(m[2], /^[aeiou]/i, `"${def.id}" says "An ${m[2]}" before a consonant`);
+      } else {
+        a++;
+        assert.match(m[2], /^[^aeiou]/i, `"${def.id}" says "A ${m[2]}" before a vowel`);
+      }
+    }
+    assert.equal(a, 38, "A-led description count drifted");
+    assert.equal(an, 4, "An-led description count drifted");
+  });
+
+  it("only the named pieces open with The or a possessive", () => {
+    // "The" claims uniqueness, so it is reserved for one-of-a-kind
+    // things: the coin itself, the Keep's iron, the Grave King's blade
+    // and the ember bow. A possessive opening credits a maker or owner
+    // (Mara, Holt, Blackwood, Boe) and is likewise a deliberate choice.
+    const the = Object.values(PLAY_ITEMS)
+      .filter((d) => DESCRIPTIONS[d.id].startsWith("The "))
+      .map((d) => d.id)
+      .sort();
+    assert.deepEqual(the, ["coin_crown", "mat_black_iron", "wpn_ember_bow", "wpn_grave_blade"]);
+    const possessive = Object.values(PLAY_ITEMS)
+      .filter((d) => /^[A-Z][a-z]+'s /.test(DESCRIPTIONS[d.id]))
+      .map((d) => d.id)
+      .sort();
+    assert.deepEqual(possessive, [
+      "mat_boe_fang", "mat_ironwood", "wpn_copper_sword", "wpn_fangbreaker", "wpn_steel_sword",
+    ]);
+  });
+});

@@ -166,9 +166,9 @@ test("detail eat/use verb is resolved once", () => {
 // RARITY_COLOR[selected.rarity]; resolved once as rarityColor.
 test("detail rarity colour is resolved once", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
-  assert.ok(src.includes("const rarityColor = selected ? RARITY_COLOR[selected.rarity as Rarity] : undefined;"), "rarity colour not resolved once");
-  assert.equal(src.split("RARITY_COLOR[selected.rarity").length - 1, 1, "rarity colour still looked up outside its const");
-  assert.ok(src.includes('borderColor: selected.rarity !== "common" ? rarityColor : undefined'), "detail art does not read the colour const");
+  assert.ok(src.includes("const rarityColor = selRarity ? RARITY_COLOR[selRarity as Rarity] : undefined;"), "rarity colour not resolved once");
+  assert.equal(src.split("RARITY_COLOR[selRarity").length - 1, 1, "rarity colour still looked up outside its const");
+  assert.ok(src.includes('borderColor: selRarity !== "common" ? rarityColor : undefined'), "detail art does not read the colour const");
   assert.ok(src.includes("style={{ color: rarityColor }}"), "detail name does not read the colour const");
 });
 
@@ -201,4 +201,14 @@ test("detail food and raw flags are resolved once", () => {
   assert.ok(bag.includes("const selRaw = selected?.raw ?? false;"), "raw flag not resolved once");
   assert.equal(bag.split("selected.food").length - 1, 0, "selected.food still walked outside its const");
   assert.equal(bag.split("selected.raw").length - 1, 0, "selected.raw still walked outside its const");
+});
+
+// Detail pane walked selected.rarity three times (colour lookup,
+// art border gate, rarity line); resolved once as selRarity.
+test("detail item rarity is resolved once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const bag = src.slice(src.indexOf("function Bag"), src.indexOf("function Shop"));
+  assert.ok(bag.includes("const selRarity = selected?.rarity;"), "item rarity not resolved once");
+  assert.equal(bag.split("selected.rarity").length - 1, 0, "selected.rarity still walked outside its const");
+  assert.ok(bag.includes("const rarityColor = selRarity ? RARITY_COLOR[selRarity as Rarity] : undefined;"), "rarity colour does not read the rarity const");
 });

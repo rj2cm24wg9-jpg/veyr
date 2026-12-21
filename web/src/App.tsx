@@ -988,7 +988,8 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
   const selFood = selected?.food ?? 0;
   const selRaw = selected?.raw ?? false;
   const useVerb = selFood > 0 ? (selRaw ? "Eat raw" : "Eat") : "Use";
-  const rarityColor = selected ? RARITY_COLOR[selected.rarity as Rarity] : undefined;
+  const selRarity = selected?.rarity;
+  const rarityColor = selRarity ? RARITY_COLOR[selRarity as Rarity] : undefined;
   const selName = selected?.name;
   const assignedSlot = selected ? hud.hotbar.slots.findIndex((s) => s.id === selected.id) : -1;
   const main = wornBySlot.get("main");
@@ -1087,12 +1088,12 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                 {selected ? (
                   <>
                     <div className="vm-detail-head">
-                      <div className="vm-detail-art" style={{ borderColor: selected.rarity !== "common" ? rarityColor : undefined }}>
+                      <div className="vm-detail-art" style={{ borderColor: selRarity !== "common" ? rarityColor : undefined }}>
                         <ItemIcon id={selected.id} size={84} />
                       </div>
                       <div>
                         <h3 style={{ color: rarityColor }}>{selName}</h3>
-                        <p className="vm-rarity">{selected.rarity} · tier {selected.tier}</p>
+                        <p className="vm-rarity">{selRarity} · tier {selected.tier}</p>
                       </div>
                     </div>
                     {selected.desc && <p className="vm-detail-desc">{selected.desc}</p>}

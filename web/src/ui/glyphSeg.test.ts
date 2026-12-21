@@ -25,3 +25,11 @@ test("item icon resolves rarity glow once", () => {
   assert.ok(icons.includes("{showGlow && <circle"), "glow circle does not read showGlow");
   assert.ok(icons.includes("fill={glowFill}"), "glow circle does not read glowFill");
 });
+
+// Wheat grains recomputed 20 - i * 5 three times per row (both cy
+// attrs and both rotate transforms); resolve grain cy once per row.
+test("wheat grains resolve row cy once", () => {
+  assert.ok(icons.includes("const cy = 20 - i * 5;"), "grain cy const missing");
+  assert.equal(icons.split("20 - i * 5").length - 1, 1, "grain cy recomputed");
+  assert.ok(icons.includes("cy={cy}"), "grain ellipse does not read cy");
+});

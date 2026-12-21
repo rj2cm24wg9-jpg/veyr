@@ -270,12 +270,15 @@ function art(id: string) {
       return (
         <g {...S}>
           <path d="M24 44 V22 M17 44 C17 34 14 28 12 22 M31 44 C31 34 34 28 36 22" stroke="#a8842e" strokeWidth={2.4} />
-          {[0, 1, 2].map((i) => (
-            <g key={i}>
-              <ellipse cx="21" cy={20 - i * 5} rx="3" ry="4" fill="#e2bd58" transform={`rotate(-28 21 ${20 - i * 5})`} />
-              <ellipse cx="27" cy={20 - i * 5} rx="3" ry="4" fill="#e2bd58" transform={`rotate(28 27 ${20 - i * 5})`} />
-            </g>
-          ))}
+          {[0, 1, 2].map((i) => {
+            const cy = 20 - i * 5;
+            return (
+              <g key={i}>
+                <ellipse cx="21" cy={cy} rx="3" ry="4" fill="#e2bd58" transform={`rotate(-28 21 ${cy})`} />
+                <ellipse cx="27" cy={cy} rx="3" ry="4" fill="#e2bd58" transform={`rotate(28 27 ${cy})`} />
+              </g>
+            );
+          })}
           <ellipse cx="24" cy="5" rx="2.6" ry="4" fill="#efd27a" />
           <ellipse cx="11" cy="18" rx="2.6" ry="4.5" fill="#d8b04c" transform="rotate(-20 11 18)" />
           <ellipse cx="37" cy="18" rx="2.6" ry="4.5" fill="#d8b04c" transform="rotate(20 37 18)" />

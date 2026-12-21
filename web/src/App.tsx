@@ -1492,6 +1492,8 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
   const bountyCount = bounties.length;
   const deedsDone = deeds.filter((d) => d.done).length;
   const liveCount = live.length;
+  const doneCount = done.length;
+  const hasDone = doneCount > 0;
   const marksMax = marks.length * MAX_RANK;
   const placesCount = places.length;
   const beastsCount = beasts.length;
@@ -1779,7 +1781,7 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
             </div>
             );
           })}
-          {done.length > 0 && <h3>Done</h3>}
+          {hasDone && <h3>Done</h3>}
           {done.map((j) => {
             const { id, name } = j;
             return (

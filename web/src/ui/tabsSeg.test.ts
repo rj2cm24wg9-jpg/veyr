@@ -218,7 +218,7 @@ test("beast rows resolve their fields once", () => {
 test("quest rows resolve their fields once", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   const journal = src.slice(src.indexOf("function Journal"), src.indexOf("function Talk"));
-  const quests = journal.slice(journal.indexOf("{live.map"), journal.indexOf("{done.length"));
+  const quests = journal.slice(journal.indexOf("{live.map"), journal.indexOf("{hasDone"));
   assert.ok(quests.includes("const { id, main, tracked, name, shared, step, progress, sub, stepN, steps } = j;"), "quest fields not resolved once");
   for (const field of ["j.id", "j.tracked", "j.name", "j.main", "j.shared", "j.step", "j.progress", "j.sub", "j.steps"]) {
     assert.equal(quests.split(field).length - 1, 0, `${field} still walked in quest rows`);
@@ -386,4 +386,14 @@ test("place rows resolve state and detail once", () => {
   assert.ok(places.includes('const detail = heard ? line : found ? "Found without being told." : "No one has told you of this yet.";'), "place detail not resolved once");
   assert.ok(places.includes("className={`vm-quest ${state}`}"), "place class does not read state");
   assert.ok(places.includes("<span>{detail}</span>"), "place detail line does not read detail");
+});
+
+// Quest done heading walked done.length inline while liveCount was resolved.
+test("journal resolves done quest count and gate once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const journal = src.slice(src.indexOf("function Journal"), src.indexOf("function Talk"));
+  assert.ok(journal.includes("const doneCount = done.length;"), "done count not resolved once");
+  assert.equal(journal.split("done.length").length - 1, 1, "done.length still walked outside its const");
+  assert.ok(journal.includes("const hasDone = doneCount > 0;"), "done gate not resolved once");
+  assert.ok(journal.includes("{hasDone && <h3>Done</h3>}"), "done heading does not read hasDone");
 });

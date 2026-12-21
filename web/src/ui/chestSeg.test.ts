@@ -32,7 +32,8 @@ test("rotate and salvage buttons name the piece and mode change", () => {
   const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
   // Rotate was bare while Place beside it names the piece; Salvage
   // kept saying "Salvage mode" while already in salvage mode.
-  assert.ok(src.includes("aria-label={`Rotate ${piece}`}"), "rotate label does not name the piece");
+  assert.ok(src.includes("const rotateLabel = `Rotate ${piece}`;"), "rotate label does not name the piece");
+  assert.ok(src.includes("aria-label={rotateLabel}"), "rotate button does not read rotateLabel");
   assert.ok(src.includes('const salvageLabel = removing ? "Leave salvage mode" : "Enter salvage mode";'), "salvage label does not name the mode change");
 });
 
@@ -179,6 +180,19 @@ test("builder resolves action labels once", () => {
   assert.ok(src.includes('const placeVerb = removing ? "Remove" : "Place";'), "place verb not resolved once");
   assert.ok(src.includes('const placeLabel = removing ? "Remove piece" : `Place ${piece}`;'), "place label not resolved once");
   assert.ok(src.includes("aria-label={salvageLabel}"), "salvage button does not read salvageLabel");
-  assert.ok(src.includes("aria-label={`${placeLabel}"), "place button does not read placeLabel");
+  assert.ok(src.includes("const placeActionLabel = `${placeLabel}"), "place action label does not read placeLabel");
+  assert.ok(src.includes("aria-label={placeActionLabel}"), "place button does not read placeActionLabel");
   assert.ok(src.includes(">{placeVerb} <kbd>"), "place face does not read placeVerb");
+});
+
+// Builder Rotate/Place buttons built their accessible labels inline
+// in JSX beside the resolved salvage/place labels; resolve both once.
+test("builder resolves rotate and place action labels once", () => {
+  const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("const rotateLabel = `Rotate ${piece}`;"), "rotate label not resolved once");
+  assert.ok(src.includes('const placeActionLabel = `${placeLabel}${busy ? ", busy" : !valid ? `, ${status || "not ready"}` : ""}`;'), "place action label not resolved once");
+  assert.ok(src.includes("aria-label={rotateLabel}"), "rotate button does not read rotateLabel");
+  assert.ok(src.includes("aria-label={placeActionLabel}"), "place button does not read placeActionLabel");
+  assert.ok(!src.includes("aria-label={`Rotate ${piece}`}"), "rotate label still inline");
+  assert.ok(!src.includes("aria-label={`${placeLabel}"), "place action label still inline");
 });

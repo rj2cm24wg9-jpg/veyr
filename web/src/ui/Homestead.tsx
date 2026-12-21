@@ -30,6 +30,8 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
   const salvageLabel = removing ? "Leave salvage mode" : "Enter salvage mode";
   const placeVerb = removing ? "Remove" : "Place";
   const placeLabel = removing ? "Remove piece" : `Place ${piece}`;
+  const rotateLabel = `Rotate ${piece}`;
+  const placeActionLabel = `${placeLabel}${busy ? ", busy" : !valid ? `, ${status || "not ready"}` : ""}`;
   const statusClass = ["vm-build-status", valid && "is-valid"].filter(Boolean).join(" ");
   const { name: settlementName, tier, next } = home.settlement;
   const nextName = next?.name ?? null;
@@ -72,9 +74,9 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
         </div>
         <p aria-live="polite" className={statusClass}>{status || (removing ? "Ready to salvage" : "Ready to place")}</p>
         <div className="vm-build-actions">
-          <button aria-label={`Rotate ${piece}`} onClick={() => api.build("rotate")}><RotateCw size={15} /> Rotate <kbd>{pad ? "Y" : key("rotate")}</kbd></button>
+          <button aria-label={rotateLabel} onClick={() => api.build("rotate")}><RotateCw size={15} /> Rotate <kbd>{pad ? "Y" : key("rotate")}</kbd></button>
           <button aria-label={salvageLabel} aria-pressed={removing} onClick={() => api.build("removal")}><Axe size={15} /> Salvage {!pad && <kbd>{key("salvage")}</kbd>}</button>
-          <button aria-label={`${placeLabel}${busy ? ", busy" : !valid ? `, ${status || "not ready"}` : ""}`} disabled={!valid || busy} onClick={() => api.build("place")}>{placeVerb} <kbd>{pad ? "A" : key("place")}</kbd></button>
+          <button aria-label={placeActionLabel} disabled={!valid || busy} onClick={() => api.build("place")}>{placeVerb} <kbd>{pad ? "A" : key("place")}</kbd></button>
         </div>
         <small className="vm-build-help">{pad ? "Right stick to aim · ← / → pick" : (typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches ? `Tap the ground to aim, then Place` : `Aim and click to place · ${key("previous")} / ${key("next")} pick`)}</small>
       </section>

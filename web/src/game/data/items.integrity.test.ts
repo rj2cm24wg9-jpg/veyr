@@ -7171,3 +7171,47 @@ describe("armour tier-by-rarity matrix", () => {
     );
   });
 });
+
+// ---------------------------------------------------------------------------
+// 141. Weapon family-by-rarity matrix
+// ---------------------------------------------------------------------------
+
+describe("weapon family-by-rarity matrix", () => {
+  it("sword spans five rarities; spear and bow cap at rare", () => {
+    // §133 matrices weapon family by tier, §139 tier by rarity.
+    // Family by rarity: sword is the broadest family (12 pieces,
+    // common through unique, no legendary — none exist, §139),
+    // while spear and bow never pass rare and greatsword never
+    // drops to common. Dagger skips rare entirely on its way to
+    // a lone epic; mace skips uncommon and epic.
+    const weapons = Object.values(PLAY_ITEMS).filter(
+      (d) => d.kind === "weapon",
+    );
+    const matrix: Record<string, Record<string, number>> = {};
+    for (const d of weapons) {
+      const row = (matrix[d.family] ??= {});
+      row[d.rarity] = (row[d.rarity] ?? 0) + 1;
+    }
+    assert.deepEqual(matrix, {
+      fists: { common: 1 },
+      dagger: { common: 1, uncommon: 1, epic: 1 },
+      pick: { common: 4, uncommon: 1, rare: 2, unique: 2 },
+      sword: { common: 4, uncommon: 2, rare: 2, epic: 2, unique: 2 },
+      axe: { common: 2, uncommon: 1, rare: 1, epic: 1, unique: 1 },
+      mace: { common: 2, rare: 1, unique: 2 },
+      spear: { common: 2, uncommon: 3 },
+      greatsword: { uncommon: 1, rare: 1, unique: 2 },
+      staff: { common: 1, uncommon: 1, rare: 1, epic: 2 },
+      bow: { common: 2, uncommon: 2, rare: 1 },
+    });
+    assert.equal(weapons.length, 55);
+    const rows = matrix as Record<string, Record<string, number>>;
+    for (const row of Object.values(rows)) {
+      assert.equal(row.legendary, undefined);
+    }
+    assert.equal(rows.spear.epic, undefined);
+    assert.equal(rows.bow.unique, undefined);
+    assert.equal(rows.greatsword.common, undefined);
+    assert.equal(rows.dagger.rare, undefined);
+  });
+});

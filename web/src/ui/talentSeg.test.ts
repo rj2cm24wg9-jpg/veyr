@@ -9,7 +9,8 @@ test("technique and talent buttons announce focus state and learn action", () =>
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.ok(src.includes("aria-pressed={focused}"), "technique focus state not announced");
   assert.ok(src.includes('const focusLabel = focused ? `Take ${name} out of focus` : `Put ${name} in focus`;'), "technique label does not name action");
-  assert.ok(src.includes(': `${verb} ${rank}`}'), "talent label does not name learn action and rank");
+  assert.ok(src.includes(': `${verb} ${rank}`;'), "talent label does not name learn action and rank");
+  assert.ok(src.includes("aria-label={learnLabel}"), "talent aria-label does not read learnLabel");
 });
 
 // The talents tab hard-coded "up to 25" while data/talents.ts owns
@@ -196,4 +197,14 @@ test("technique rows resolve technique label once", () => {
   const disciplines = journal.slice(journal.indexOf("{onDisciplines &&"), journal.indexOf("{onTalents &&"));
   assert.ok(disciplines.includes('const techniqueLabel = closed ? `${name}, closed. Needs: ${needs}` : blocked ? `Put ${name} in focus, every slot is full` : focusLabel;'), "technique label not resolved once");
   assert.ok(disciplines.includes("aria-label={techniqueLabel}"), "technique aria-label does not read techniqueLabel");
+});
+
+// Talent rows built the full accessible label inline in JSX beside the
+// resolved maxed/noPoints gates, verb and rank; resolve it once.
+test("talent rows resolve learn label once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const journal = src.slice(src.indexOf("function Journal"), src.indexOf("function Talk"));
+  const talents = journal.slice(journal.indexOf("{onTalents &&"), journal.indexOf("{onMarks &&"));
+  assert.ok(talents.includes('const learnLabel = maxed ? `${rank}, maxed` : noPoints ? `${verb} ${rank}, no points to spend` : `${verb} ${rank}`;'), "learn label not resolved once");
+  assert.ok(talents.includes("aria-label={learnLabel}"), "talent aria-label does not read learnLabel");
 });

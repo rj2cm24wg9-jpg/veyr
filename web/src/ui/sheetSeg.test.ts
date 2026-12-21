@@ -55,3 +55,11 @@ test("sheet items resolve item class once", () => {
   assert.ok(sheet.includes("className={itemClass}"), "sheet item does not read itemClass");
   assert.ok(!sheet.includes('className={`vm-item ${i === 0'), "sheet item class still built inline in JSX");
 });
+
+// Sheet item buttons walked ITEM_DEFS fallback inline in JSX beside
+// resolved itemClass; resolve the item name once per row.
+test("sheet items resolve item name once", () => {
+  assert.ok(sheet.includes("const itemName = ITEM_DEFS[id]?.name ?? id;"), "sheet item name not resolved once");
+  assert.ok(sheet.includes("aria-label={itemName}"), "sheet item does not read itemName");
+  assert.equal(sheet.split("aria-label={ITEM_DEFS").length - 1, 0, "sheet item name still built in JSX");
+});

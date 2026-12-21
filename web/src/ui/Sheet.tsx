@@ -156,8 +156,9 @@ export function Sheet() {
           <div className="vm-row">
             {ITEMS.map((id, i) => {
               const itemClass = ["vm-item", i === 0 && "on", i === 1 && "eq"].filter(Boolean).join(" ");
+              const itemName = ITEM_DEFS[id]?.name ?? id;
               return (
-              <button key={id} aria-label={ITEM_DEFS[id]?.name ?? id} className={itemClass}>
+              <button key={id} aria-label={itemName} className={itemClass}>
                 <ItemIcon id={id} />
               </button>
               );

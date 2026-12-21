@@ -45,3 +45,12 @@ test("compass resolves half-span once", () => {
   assert.ok(compass.includes("const halfSpan = span / 2;"), "half-span not resolved once");
   assert.equal(compass.split("span / 2").length - 1, 1, "span / 2 still recomputed outside the const");
 });
+
+// Compass recomputed the strip position 50 + (v / span) * 100 for
+// every cardinal mark and again for the objective diamond.
+test("compass resolves strip position once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const compass = src.slice(src.indexOf("function Compass"), src.indexOf("function Minimap"));
+  assert.ok(compass.includes("const left = (v: number) => `${50 + (v / span) * 100}%`;"), "strip position not resolved once");
+  assert.equal(compass.split("/ span) * 100").length - 1, 1, "strip position still recomputed outside the helper");
+});

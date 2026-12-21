@@ -700,8 +700,9 @@ const HUNGER_LABEL: Record<Hud["hungerState"], string> = { well_fed: "Well fed",
 function Bar({ v, max, kind, label, aria }: { v: number; max: number; kind: string; label: string; aria?: string }) {
   const name = aria ?? label;
   const shown = Math.ceil(v);
+  const barClass = ["vm-vbar", kind].filter(Boolean).join(" ");
   return (
-    <div className={`vm-vbar ${kind}`} role="meter" aria-label={name} aria-valuenow={shown} aria-valuemin={0} aria-valuemax={max} title={name}>
+    <div className={barClass} role="meter" aria-label={name} aria-valuenow={shown} aria-valuemin={0} aria-valuemax={max} title={name}>
       <i style={{ width: `${Math.max(0, Math.min(100, (v / max) * 100))}%` }} />
       <span className="vm-vbar-tag">{label}</span>
       <span className="vm-vbar-num">{shown}/{max}</span>

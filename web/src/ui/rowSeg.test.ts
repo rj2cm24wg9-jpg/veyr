@@ -127,7 +127,7 @@ test("vital bar meter props are not behind a dead label conditional", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.ok(!src.includes('...(label ? { role: "meter"'), "bar meter props still behind the dead label conditional");
   assert.ok(
-    src.includes('<div className={`vm-vbar ${kind}`} role="meter" aria-label={name} aria-valuenow={shown} aria-valuemin={0} aria-valuemax={max} title={name}>'),
+    src.includes('<div className={barClass} role="meter" aria-label={name} aria-valuenow={shown} aria-valuemin={0} aria-valuemax={max} title={name}>'),
     "bar meter props not on the element directly",
   );
 });
@@ -433,4 +433,14 @@ test("shrine travel rows resolve row class once", () => {
   assert.ok(travel.includes('const rowClass = ["vm-craft", known && "ok"].filter(Boolean).join(" ");'), "shrine row class not resolved once");
   assert.ok(travel.includes("className={rowClass}"), "shrine class does not read rowClass");
   assert.equal(travel.split('known ? "ok"').length - 1, 0, "known still branched in shrine class");
+});
+
+// Bar built its vm-vbar kind class inline in JSX; resolve the bar
+// class once beside name/shown.
+test("vital bar resolves bar class once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const bar = src.slice(src.indexOf("function Bar("), src.indexOf("function Crowns"));
+  assert.ok(bar.includes('const barClass = ["vm-vbar", kind].filter(Boolean).join(" ");'), "bar class not resolved once");
+  assert.ok(bar.includes("className={barClass}"), "bar does not read barClass");
+  assert.equal(bar.split("vm-vbar ${").length - 1, 0, "bar class still built inline");
 });

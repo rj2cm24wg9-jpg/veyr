@@ -689,6 +689,7 @@ function generic(id: string) {
     const bread = id === "cons_bread";
     const roast = id === "cons_roast" || id === "cons_boar_roast";
     const flatbread = id === "cons_home_flatbread";
+    const broth = id === "cons_bone_broth";
     if (bread)
       return (
         <g {...S}>
@@ -730,7 +731,7 @@ function generic(id: string) {
           {haunch && <path d="M33 30 l7 7 M40 33 a3.4 3.4 0 1 1 3 5" stroke="#efe8d8" strokeWidth={3} />}
         </g>
       );
-    if (id === "cons_bone_broth")
+    if (broth)
       return (
         <g {...S}>
           <path d="M8 22 H40 C40 34 33 40 24 40 C15 40 8 34 8 22 Z" fill="#7a5e40" />

@@ -213,3 +213,10 @@ test("consumable resolves flatbread once", () => {
   assert.ok(icons.includes("if (flatbread)"), "flatbread branch does not read flatbread");
   assert.ok(!icons.includes('if (id === "cons_home_flatbread")'), "flatbread still branched inline");
 });
+
+// Consumable broth branched by raw id beside resolved flatbread/pie; resolve broth once.
+test("consumable resolves broth once", () => {
+  assert.ok(icons.includes('const broth = id === "cons_bone_broth";'), "broth const missing");
+  assert.ok(icons.includes("if (broth)"), "broth branch does not read broth");
+  assert.ok(!icons.includes('if (id === "cons_bone_broth")'), "broth still branched inline");
+});

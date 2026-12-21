@@ -4471,3 +4471,52 @@ describe("modifier cost totals", () => {
     assert.deepEqual(herbUsers, ["fleet"]);
   });
 });
+
+// ---------------------------------------------------------------------------
+// 77. Recipe level census
+// ---------------------------------------------------------------------------
+
+describe("recipe level census", () => {
+  it("gates cluster at 5, 7, 8 and 14; no recipe gates at 13; grave staff alone at 15", () => {
+    // The unlock curve is stepped, not smooth: tier bands land at
+    // levels 5/7/8 and the grave-iron set at 14, with the grave staff
+    // the single level-15 recipe. A recipe slipped to a stray level
+    // (13 has none) breaks the band it was priced for.
+    const all = [...RECIPES, ...BASE_RECIPES];
+    const census = new Map<number, number>();
+    for (const r of all) census.set(r.level ?? 1, (census.get(r.level ?? 1) ?? 0) + 1);
+    assert.deepEqual(Object.fromEntries([...census.entries()].sort((a, b) => a[0] - b[0])), {
+      1: 37, 2: 7, 3: 2, 4: 3, 5: 18, 6: 5, 7: 18, 8: 16, 9: 3, 10: 4, 11: 8, 12: 3, 14: 11, 15: 1,
+    });
+    assert.ok(!census.has(13), "a recipe gates at level 13");
+    assert.deepEqual(all.filter((r) => r.level === 15).map((r) => r.id), ["recipe_grave_staff"]);
+    const gated = all.filter((r) => (r.level ?? 1) > 1).length;
+    assert.equal(gated, 99);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 78. Description closing words
+// ---------------------------------------------------------------------------
+
+describe("description closing words", () => {
+  it("only defence, health and it close more than four descriptions", () => {
+    // §72 pins the templated defence/health closings. Beyond those,
+    // copy stays varied: "it" (14) is the only other repeated closer
+    // above four, and no other closing word repeats more than four
+    // times, so descriptions do not collapse into a template.
+    const census = new Map<string, number>();
+    for (const def of Object.values(PLAY_ITEMS)) {
+      const word = DESCRIPTIONS[def.id].trim().split(/\s+/).pop()!
+        .replace(/[^A-Za-z]/g, "").toLowerCase();
+      census.set(word, (census.get(word) ?? 0) + 1);
+    }
+    assert.equal(census.get("defence"), 53);
+    assert.equal(census.get("health"), 17);
+    assert.equal(census.get("it"), 14);
+    for (const [word, n] of census) {
+      if (["defence", "health", "it"].includes(word)) continue;
+      assert.ok(n <= 4, `closing word "${word}" repeats ${n} times`);
+    }
+  });
+});

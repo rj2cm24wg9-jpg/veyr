@@ -281,3 +281,12 @@ test("chest panel resolves bag rows once", () => {
   assert.ok(src.includes("{bagRows.map(({ id, name, storeLabel }) => <button key={id} disabled={busy} onClick={() => api.chest(\"deposit\", id)} aria-label={storeLabel}>{name}<span>↙</span></button>)}"), "bag row does not read bagRows");
   assert.equal(src.split("{bag.map").length - 1, 0, "bag still mapped in JSX");
 });
+
+test("builder resolves salvage key hint once", () => {
+  // Salvage button built its key hint inline in JSX beside resolved
+  // rotateKey/placeKey; resolve salvageKey once.
+  const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes('const salvageKey = key("salvage");'), "salvage key not resolved once");
+  assert.ok(src.includes("{!pad && <kbd>{salvageKey}</kbd>}"), "salvage does not read salvageKey");
+  assert.equal(src.split('{key("salvage")}').length - 1, 0, "salvage key still built in JSX");
+});

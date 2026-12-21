@@ -40,6 +40,7 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
   const statusClass = ["vm-build-status", valid && "is-valid"].filter(Boolean).join(" ");
   const statusText = status || (removing ? "Ready to salvage" : "Ready to place");
   const rotateKey = pad ? "Y" : key("rotate");
+  const salvageKey = key("salvage");
   const placeKey = pad ? "A" : key("place");
   const helpText = pad ? "Right stick to aim · ← / → pick" : (typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches ? `Tap the ground to aim, then Place` : `Aim and click to place · ${key("previous")} / ${key("next")} pick`);
   const { name: settlementName, tier, next } = home.settlement;
@@ -83,7 +84,7 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
         <p aria-live="polite" className={statusClass}>{statusText}</p>
         <div className="vm-build-actions">
           <button aria-label={rotateLabel} onClick={() => api.build("rotate")}><RotateCw size={15} /> Rotate <kbd>{rotateKey}</kbd></button>
-          <button aria-label={salvageLabel} aria-pressed={removing} onClick={() => api.build("removal")}><Axe size={15} /> Salvage {!pad && <kbd>{key("salvage")}</kbd>}</button>
+          <button aria-label={salvageLabel} aria-pressed={removing} onClick={() => api.build("removal")}><Axe size={15} /> Salvage {!pad && <kbd>{salvageKey}</kbd>}</button>
           <button aria-label={placeActionLabel} disabled={!valid || busy} onClick={() => api.build("place")}>{placeVerb} <kbd>{placeKey}</kbd></button>
         </div>
         <small className="vm-build-help">{helpText}</small>

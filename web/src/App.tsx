@@ -1684,8 +1684,9 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
               const marked = rank > 0;
               const maxed = rank >= MAX_RANK;
               const progress = `${have}/${need}`;
+              const rowClass = ["vm-quest", "vm-mark", marked && "main"].filter(Boolean).join(" ");
               return (
-              <div key={id} className={`vm-quest vm-mark ${marked ? "main" : ""}`}>
+              <div key={id} className={rowClass}>
                 <b>
                   {name}
                   <em>{marked ? "Rank " + RANK_NAMES[rank] : "Unmarked"}</em>

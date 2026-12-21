@@ -444,3 +444,14 @@ test("quest rows resolve row class once", () => {
   assert.equal(quests.split('main ? "main"').length - 1, 0, "main still branched in quest class");
   assert.equal(quests.split('tracked ? "tracked"').length - 1, 0, "tracked still branched in quest class");
 });
+
+// Mark rows built their main class inline in JSX while the marked
+// gate was resolved once; resolve the row class once.
+test("mark rows resolve row class once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const journal = src.slice(src.indexOf("function Journal"), src.indexOf("function Talk"));
+  const marks = journal.slice(journal.indexOf("{marks.map"), journal.indexOf("{onPlaces &&"));
+  assert.ok(marks.includes('const rowClass = ["vm-quest", "vm-mark", marked && "main"].filter(Boolean).join(" ");'), "mark row class not resolved once");
+  assert.ok(marks.includes("className={rowClass}"), "mark class does not read rowClass");
+  assert.equal(marks.split('marked ? "main"').length - 1, 0, "marked still branched in mark class");
+});

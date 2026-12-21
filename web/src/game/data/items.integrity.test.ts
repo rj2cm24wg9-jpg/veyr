@@ -6524,3 +6524,90 @@ describe("recipe output-value census by output tier", () => {
     assert.ok(census[5][1] > census[3][1] && census[5][1] > census[0][1]);
   });
 });
+
+// ---------------------------------------------------------------------------
+// 125. Weapon damage census by tier
+// ---------------------------------------------------------------------------
+
+describe("weapon damage census by tier", () => {
+  it("ceilings and floors climb from tier 2; totals peak at tier 5", () => {
+    // §123 censuses weapon value by tier with the same counts.
+    // Damage: ceilings climb every tier from tier 2 (12 to 52),
+    // floors climb too (6 to 20), yet totals peak at tier 5
+    // (327 across 13 weapons) and fall after, because higher
+    // tiers hold fewer weapons. Tier 1's lone weapon (10)
+    // out-damages tier 2's floor; fists (tier 0) deal 4.
+    const weapons = Object.values(PLAY_ITEMS).filter((d) => d.kind === "weapon");
+    const census: Record<number, [number, number, number, number]> = {};
+    for (const d of weapons) {
+      const e = (census[d.tier] ??= [0, Infinity, -Infinity, 0]);
+      e[0] += 1;
+      e[1] = Math.min(e[1], d.damage);
+      e[2] = Math.max(e[2], d.damage);
+      e[3] += d.damage;
+    }
+    assert.deepEqual(census, {
+      0: [1, 4, 4, 4],
+      1: [1, 10, 10, 10],
+      2: [4, 6, 12, 35],
+      3: [7, 9, 18, 93],
+      4: [13, 12, 34, 288],
+      5: [13, 12, 35, 327],
+      6: [9, 16, 40, 264],
+      7: [7, 20, 52, 255],
+    });
+    for (let t = 3; t <= 7; t++) assert.ok(census[t][2] > census[t - 1][2], `tier ${t} ceiling`);
+    for (let t = 3; t <= 7; t++) assert.ok(census[t][1] >= census[t - 1][1], `tier ${t} floor`);
+    assert.ok(census[7][1] > census[3][2]);
+    assert.ok(census[5][3] > census[4][3] && census[5][3] > census[6][3] && census[6][3] > census[7][3]);
+    assert.ok(census[1][1] > census[2][1]);
+    assert.equal(Object.values(census).reduce((a, e) => a + e[3], 0), 1276);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 126. Small-kind census (trinket / key / coin)
+// ---------------------------------------------------------------------------
+
+describe("small-kind census", () => {
+  it("five items total; only the crown coin is tradeable or stacks", () => {
+    // Kinds census: 55 weapons, 63 armour, 40 mats, 21
+    // consumables — and just five of everything else. The lone
+    // trinket and all three keys are soulbound, value 0, stack
+    // 1, statless; the crown coin is the opposite (common,
+    // tier 0, value 1, stacks to 99999, not soulbound). Keys
+    // are all unique rarity, two at tier 4 and the crown shard
+    // at tier 7; the hound bell is rare tier 5.
+    const all = Object.values(PLAY_ITEMS);
+    const byKind: Record<string, number> = {};
+    for (const d of all) byKind[d.kind] = (byKind[d.kind] ?? 0) + 1;
+    assert.deepEqual(byKind, { coin: 1, mat: 40, weapon: 55, armour: 63, trinket: 1, consumable: 21, key: 3 });
+    assert.equal(all.length, 184);
+    const small = all.filter((d) => ["trinket", "key", "coin"].includes(d.kind));
+    assert.equal(small.length, 5);
+    for (const d of small) {
+      assert.equal(d.damage + d.defence + d.heal, 0, d.id);
+      assert.equal(d.family, "", d.id);
+      assert.equal(d.moveset, "", d.id);
+    }
+    const bound = small.filter((d) => d.soulbound);
+    assert.deepEqual(bound.map((d) => d.id).sort(), ["key_cookie_core", "key_crown_shard", "key_red_collar", "trk_hound_bell"]);
+    for (const d of bound) {
+      assert.equal(d.value, 0, d.id);
+      assert.equal(d.stack, 1, d.id);
+    }
+    const keys = all.filter((d) => d.kind === "key");
+    assert.ok(keys.every((d) => d.rarity === "unique" && d.slot === "none"));
+    assert.deepEqual(keys.map((d) => d.tier).sort(), [4, 4, 7]);
+    const bell = PLAY_ITEMS["trk_hound_bell"];
+    assert.equal(bell.rarity, "rare");
+    assert.equal(bell.tier, 5);
+    assert.equal(bell.slot, "trinket");
+    const coin = PLAY_ITEMS["coin_crown"];
+    assert.equal(coin.soulbound, false);
+    assert.equal(coin.value, 1);
+    assert.equal(coin.stack, 99999);
+    assert.equal(coin.tier, 0);
+    assert.equal(coin.rarity, "common");
+  });
+});

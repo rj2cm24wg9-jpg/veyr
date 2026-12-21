@@ -256,3 +256,13 @@ test("detail item id is resolved once", () => {
   assert.equal(bag.split("selected.id").length - 1, 0, "selected.id still walked outside its const");
   assert.ok(bag.includes("s.id === selId"), "assigned-slot find does not read the id const");
 });
+
+// Detail pane walked selected.enchants twice (length gate, rune
+// list map); resolved once as selEnchants.
+test("detail enchants are resolved once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const bag = src.slice(src.indexOf("function Bag"), src.indexOf("function Shop"));
+  assert.ok(bag.includes("const selEnchants = selected?.enchants ?? [];"), "enchants not resolved once");
+  assert.equal(bag.split("selected.enchants").length - 1, 0, "selected.enchants still walked outside its const");
+  assert.ok(bag.includes("{selEnchants.length > 0 && ("), "enchant gate does not read the enchants const");
+});

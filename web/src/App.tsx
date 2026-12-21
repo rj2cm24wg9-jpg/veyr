@@ -997,6 +997,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
   const selDesc = selected?.desc;
   const selModText = selected?.modText;
   const selPassive = selected?.passive;
+  const selEnchants = selected?.enchants ?? [];
   const selId = selected?.id ?? "";
   const assignedSlot = selId ? hud.hotbar.slots.findIndex((s) => s.id === selId) : -1;
   const main = wornBySlot.get("main");
@@ -1150,10 +1151,10 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                       {assignedSlot >= 0 && <p className="vm-sub">Tap its slot again to take it off the hotbar.</p>}
                       {!usable && <p className="vm-sub">Only weapons, tools and consumables go on the hotbar.</p>}
                     </div>
-                    {selected.enchants.length > 0 && (
+                    {selEnchants.length > 0 && (
                       <div className="vm-enchants">
                         <p className="vm-sub">The enchanter can set one rune (it replaces any other):</p>
-                        {selected.enchants.map((e) => {
+                        {selEnchants.map((e) => {
                           const { id, name: runeName, text, cost, ok } = e;
                           return (
                           <div key={id} className={`vm-enchant ${ok ? "ok" : ""}`}>

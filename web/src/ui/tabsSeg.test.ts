@@ -217,3 +217,15 @@ test("quest rows resolve their fields once", () => {
     assert.equal(quests.split(field).length - 1, 0, `${field} still walked in quest rows`);
   }
 });
+
+// Bounty rows walked b.paid three times (class, Paid badge, claim
+// gate) plus b.name/b.reward/b.n/b.of twice each.
+test("bounty rows resolve their fields once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const journal = src.slice(src.indexOf("function Journal"), src.indexOf("function Talk"));
+  const bounties = journal.slice(journal.indexOf("{bounties.map"), journal.indexOf('{tab === "disciplines"'));
+  assert.ok(bounties.includes("const { name, paid, n, of, text, reward } = b;"), "bounty fields not resolved once");
+  for (const field of ["b.paid", "b.name", "b.reward", "b.n", "b.of", "b.text"]) {
+    assert.equal(bounties.split(field).length - 1, 0, `${field} still walked in bounty rows`);
+  }
+});

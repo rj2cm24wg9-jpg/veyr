@@ -1423,21 +1423,24 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
         {tab === "bounties" && (
           <div className="vm-journal vm-scroll">
             <p className="vm-sub">{bounties.length} {bounties.length === 1 ? "bounty stands" : "bounties stand"} on the board. Kill what is asked, then claim the pay here. A new board goes up when all are paid.</p>
-            {bounties.map((b) => (
-              <div key={b.id} className={`vm-quest ${b.paid ? "done" : "main"}`}>
+            {bounties.map((b) => {
+              const { name, paid, n, of, text, reward } = b;
+              return (
+              <div key={b.id} className={`vm-quest ${paid ? "done" : "main"}`}>
                 <b>
-                  {b.name}
-                  <em>{b.paid ? "Paid" : `${b.n}/${b.of}`}</em>
+                  {name}
+                  <em>{paid ? "Paid" : `${n}/${of}`}</em>
                 </b>
-                <span>{b.text}</span>
-                <small>Pays {b.reward}</small>
-                {!b.paid && b.n >= b.of && (
-                  <button className="vm-mbtn small primary vm-claim" aria-label={`Claim ${b.name}: pays ${b.reward}`} onClick={() => api.claimBounty(b.id)}>
+                <span>{text}</span>
+                <small>Pays {reward}</small>
+                {!paid && n >= of && (
+                  <button className="vm-mbtn small primary vm-claim" aria-label={`Claim ${name}: pays ${reward}`} onClick={() => api.claimBounty(b.id)}>
                     Claim
                   </button>
                 )}
               </div>
-            ))}
+              );
+            })}
             {finds && <p className="vm-sub">Off the roads: {countLabel(finds.caches, "hidden cache")} opened, {countLabel(finds.stones, "rune stone")} read.</p>}
           </div>
         )}

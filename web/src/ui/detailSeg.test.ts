@@ -404,3 +404,13 @@ test("hot-pick rows resolve slot class once", () => {
   assert.equal(bag.split('filled ? " is-filled"').length - 1, 0, "filled still branched in hot-pick class");
   assert.equal(bag.split('here ? " is-here"').length - 1, 0, "here still branched in hot-pick class");
 });
+
+// Enchant rows built their ok class inline in JSX while the ok gate
+// was resolved once; resolve the row class once.
+test("enchant rows resolve row class once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const bag = src.slice(src.indexOf("function Bag"), src.indexOf("function Shop"));
+  assert.ok(bag.includes('const rowClass = ["vm-enchant", ok && "ok"].filter(Boolean).join(" ");'), "enchant row class not resolved once");
+  assert.ok(bag.includes("<div key={id} className={rowClass}>"), "enchant row does not read rowClass");
+  assert.equal(bag.split('vm-enchant ${ok').length - 1, 0, "ok still branched in enchant class");
+});

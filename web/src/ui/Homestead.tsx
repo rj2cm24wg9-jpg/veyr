@@ -47,6 +47,7 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
   const nextName = next?.name ?? null;
   const nextNeeds = next?.needs ?? [];
   const settlementAria = settlementLabel(settlementName, nextName, nextNeeds);
+  const nextPrefix = next ? `Next: ${nextName} · ` : "";
   const needRows = nextNeeds.map(({ label, have, need }) => ({
     label, needClass: have >= need ? "is-met" : "",
     text: `${label} ${Math.min(have, need)}/${need}`,
@@ -75,7 +76,7 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
         </div>
         <div className="vm-settlement" role="img" aria-label={settlementAria} data-tier={tier}>
           <strong>{settlementName}</strong>
-          {next && <span>Next: {nextName} · {needRows.map(({ label, needClass, text }) => <em key={label} className={needClass}>{text}</em>)}</span>}
+          {next && <span>{nextPrefix}{needRows.map(({ label, needClass, text }) => <em key={label} className={needClass}>{text}</em>)}</span>}
         </div>
         {undiscovered && <small className="vm-build-help">{undiscovered}</small>}
         <div className="vm-build-pricing" role="group" aria-label={pricingLabel} title={pricingTitle}>

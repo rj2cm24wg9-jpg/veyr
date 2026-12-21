@@ -185,3 +185,12 @@ test("builder resolves settlement label once", () => {
   assert.ok(src.includes('aria-label={settlementAria}'), "settlement does not read settlementAria");
   assert.equal(src.split("aria-label={settlementLabel(").length - 1, 0, "settlement label still called in JSX");
 });
+
+test("builder resolves settlement next line once", () => {
+  // Settlement Next line built "Next: <name> · " inline in JSX beside
+  // resolved nextName; resolve nextPrefix once.
+  const src = readFileSync(new URL("./Homestead.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("const nextPrefix = next ? `Next: ${nextName} · ` : \"\";"), "next line not resolved once");
+  assert.ok(src.includes("{next && <span>{nextPrefix}{needRows.map"), "next line does not read nextPrefix");
+  assert.equal(src.split("Next: {nextName}").length - 1, 0, "next line still built in JSX");
+});

@@ -25,7 +25,7 @@ test("settings and creator segments announce selection", () => {
 test("volume sliders carry their label as accessible name", () => {
   const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.ok(
-    app.includes('aria-label={name + " volume"}'),
+    app.includes('const volLabel = name + " volume";') && app.includes("aria-label={volLabel}"),
     "volume sliders have no accessible name",
   );
   // The channel labels were copied inline twice (visible text and
@@ -67,7 +67,7 @@ test("settings sliders announce the value the screen shows", () => {
     "camera slider does not announce its shown value",
   );
   assert.ok(
-    app.includes('aria-valuetext={`${pct}%`}'),
+    app.includes("const pctText = `${pct}%`;") && app.includes("aria-valuetext={pctText}"),
     "volume slider does not announce percent",
   );
 });
@@ -104,8 +104,10 @@ test("volume rows compute label and percent once, not per span and slider", () =
   const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.equal(app.split("VOL_LABEL[k]").length - 1, 1, "volume label looked up more than once per row");
   assert.equal(app.split("Math.round(vol[k] * 100)").length - 1, 1, "volume percent computed more than once per row");
-  assert.ok(app.includes('aria-label={name + " volume"}'), "volume slider does not read the shared label");
-  assert.ok(app.includes("aria-valuetext={`${pct}%`}"), "volume slider does not announce the shared percent");
+  assert.ok(app.includes('const volLabel = name + " volume";'), "volume slider does not read the shared label");
+  assert.ok(app.includes("aria-label={volLabel}"), "volume slider does not read volLabel");
+  assert.ok(app.includes("const pctText = `${pct}%`;"), "volume slider does not announce the shared percent");
+  assert.ok(app.includes("aria-valuetext={pctText}"), "volume slider does not read pctText");
 });
 
 // Settings read hud.muted and hud.musicMuted five times each per
@@ -257,4 +259,14 @@ test("music status counts master volume zero as off", () => {
     "music status ignores master volume zero",
   );
   assert.ok(app.includes('{musicOff ? "Music is off."'), "music line does not read the shared const");
+});
+
+// Volume rows built the slider label and percent valuetext inline
+// in JSX beside the resolved name/pct; resolve both once per row.
+test("volume rows resolve slider label and valuetext once", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(app.includes('const volLabel = name + " volume";'), "volume slider label not resolved once");
+  assert.ok(app.includes("const pctText = `${pct}%`;"), "volume valuetext not resolved once");
+  assert.ok(app.includes("aria-label={volLabel}"), "volume slider does not read volLabel");
+  assert.ok(app.includes("aria-valuetext={pctText}"), "volume slider does not read pctText");
 });

@@ -191,6 +191,7 @@ function terrain(zone: ZoneId, size: Size) {
 }
 
 function fog(g: CanvasRenderingContext2D, zone: ZoneId, size: Size, encoded: Chart["survey"]) {
+  const { w, h } = size;
   const { left, top, width, height } = field(zone, size);
   const bytes = decodeSurvey(encoded);
   const dx = width / SURVEY_SIZE;
@@ -208,7 +209,7 @@ function fog(g: CanvasRenderingContext2D, zone: ZoneId, size: Size, encoded: Cha
     wash(cloud, left + random() * width, top + random() * height, width * (0.14 + random() * 0.3), height * (0.08 + random() * 0.20),
       i % 3 ? "#d3c0a9" : "#827765", 0.36, -0.37);
   }
-  paperGrain(cloud, size.w, size.h, random);
+  paperGrain(cloud, w, h, random);
   cloud.globalCompositeOperation = "destination-out";
   for (let row = 0; row < SURVEY_SIZE; row++) {
     for (let col = 0; col < SURVEY_SIZE; col++) {
@@ -223,16 +224,17 @@ function fog(g: CanvasRenderingContext2D, zone: ZoneId, size: Size, encoded: Cha
     }
   }
   cloud.restore();
-  g.drawImage(veil, 0, 0, size.w, size.h);
+  g.drawImage(veil, 0, 0, w, h);
   g.strokeStyle = "#76513b83";
   g.strokeRect(left, top, width, height);
 }
 
 export function paintMap(cv: HTMLCanvasElement, zone: ZoneId, survey: Chart["survey"], size: Size) {
+  const { w, h } = size;
   const g = surface(cv, size);
-  g.drawImage(terrain(zone, size), 0, 0, size.w, size.h);
+  g.drawImage(terrain(zone, size), 0, 0, w, h);
   fog(g, zone, size, survey);
-  frame(g, size.w, size.h);
+  frame(g, w, h);
   const { left, top } = field(zone, size);
   if (left < 67 && top < 73) compass(g, 39, (top + 12) / 2, (top - 16) / 57);
   else compass(g, 39, 43);

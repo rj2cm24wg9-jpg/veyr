@@ -1761,8 +1761,9 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
           <div className="vm-journal vm-scroll">
             {deeds.map((d) => {
               const { id, name, text, done } = d;
+              const state = done ? "main" : "done";
               return (
-              <div key={id} className={`vm-quest ${done ? "main" : "done"}`}>
+              <div key={id} className={`vm-quest ${state}`}>
                 <b>
                   {name}
                   {done && <em>Done</em>}

@@ -423,3 +423,13 @@ test("bounty rows resolve paid state and tally once", () => {
   assert.ok(bounties.includes("<em>{tally}</em>"), "bounty tally text does not read tally");
   assert.equal(bounties.split("paid ?").length - 1, 2, "paid still branched outside its consts");
 });
+
+// Deed rows re-derived done for class and Done badge.
+test("deed rows resolve done state once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const journal = src.slice(src.indexOf("function Journal"), src.indexOf("function Talk"));
+  const deeds = journal.slice(journal.indexOf("{deeds.map"), journal.indexOf("{onQuests &&"));
+  assert.ok(deeds.includes('const state = done ? "main" : "done";'), "deed state not resolved once");
+  assert.ok(deeds.includes("className={`vm-quest ${state}`}"), "deed class does not read state");
+  assert.equal(deeds.split("done ?").length - 1, 1, "done still branched outside its const");
+});

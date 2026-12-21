@@ -17,14 +17,17 @@ test("journal tabs announce the open tab", () => {
 test("journal tab counts say what they count", () => {
   const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   for (const label of [
-    'aria-label={`Quests, ${liveCount} active`}',
-    "ranks earned`}",
-    "places found`}",
-    "beasts slain`}",
-    "bounties paid`}",
-    "deeds done`}",
-    'aria-label={`Disciplines${hasFocusFree ? `, ${focusFree} focus free` : ""}`}',
-    'aria-label={`Talents${hasTalentFree ? `, ${countLabel(talentFree, "point")} to spend` : ""}`}',
+    "const questsLabel = `Quests, ${liveCount} active`;",
+    "const marksLabel = `Marks, ${marksRanks} of ${marksMax} ranks earned`;",
+    "const placesLabel = `Places, ${placesFound} of ${placesCount} places found`;",
+    "const beastsLabel = `Bestiary, ${beastsSlain} of ${beastsCount} beasts slain`;",
+    "const bountiesLabel = `Bounties, ${bountiesPaid} of ${bountyCount} bounties paid`;",
+    "const deedsLabel = `Deeds, ${deedsDone} of ${deedsCount} deeds done`;",
+    'const disciplinesLabel = `Disciplines${hasFocusFree ? `, ${focusFree} focus free` : ""}`;',
+    'const talentsLabel = `Talents${hasTalentFree ? `, ${countLabel(talentFree, "point")} to spend` : ""}`;',
+    "aria-label={questsLabel}",
+    "aria-label={disciplinesLabel}",
+    "aria-label={talentsLabel}",
   ]) {
     assert.ok(app.includes(label), `journal tab missing label: ${label}`);
   }
@@ -495,4 +498,25 @@ test("bag categories resolve category class once", () => {
   assert.ok(bag.includes('const catClass = on ? "on" : "";'), "category class not resolved once");
   assert.ok(bag.includes("className={catClass}"), "category button does not read catClass");
   assert.equal(bag.split('className={on ? "on" : ""}').length - 1, 0, "category on class still branched in JSX");
+});
+
+// Journal tab buttons each built their count label inline in JSX and
+// the fraction badges beside them rebuilt the same numbers; labels
+// and badges resolve once beside the tab classes.
+test("journal tabs resolve tab labels and badges once", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  for (const decl of [
+    "const questsLabel = `Quests, ${liveCount} active`;",
+    "const marksLabel = `Marks, ${marksRanks} of ${marksMax} ranks earned`;",
+    "const marksBadge = `${marksRanks}/${marksMax}`;",
+    "const placesBadge = `${placesFound}/${placesCount}`;",
+    "const beastsBadge = `${beastsSlain}/${beastsCount}`;",
+    "const bountiesBadge = `${bountiesPaid}/${bountyCount}`;",
+    "const deedsBadge = `${deedsDone}/${deedsCount}`;",
+  ]) {
+    assert.ok(app.includes(decl), `journal tab const missing: ${decl}`);
+  }
+  for (const use of ["aria-label={questsLabel}", "aria-label={marksLabel}", "<em>{marksBadge}</em>", "<em>{placesBadge}</em>", "<em>{beastsBadge}</em>", "<em>{bountiesBadge}</em>", "<em>{deedsBadge}</em>"]) {
+    assert.ok(app.includes(use), `journal tab does not read shared const: ${use}`);
+  }
 });

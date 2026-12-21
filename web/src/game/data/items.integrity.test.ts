@@ -4520,3 +4520,85 @@ describe("description closing words", () => {
     }
   });
 });
+
+// ---------------------------------------------------------------------------
+// 79. Recipe input-count census
+// ---------------------------------------------------------------------------
+
+describe("recipe input-count census", () => {
+  it("two-input recipes dominate both worlds; totals cap at 11 items", () => {
+    // §32 pins which recipes are single/four-input. The shape around
+    // them: 84 of 136 recipes take exactly two distinct inputs, town
+    // and homestead in the same proportions, and no recipe consumes
+    // more than 11 items total (grave staff) — a recipe ballooning
+    // past that is a data slip, not a grind design.
+    type AnyRecipe = { id: string; inputs: { id: string; n: number }[] };
+    const census = (list: readonly AnyRecipe[], fn: (r: AnyRecipe) => number) => {
+      const m = new Map<number, number>();
+      for (const r of list) m.set(fn(r), (m.get(fn(r)) ?? 0) + 1);
+      return Object.fromEntries([...m.entries()].sort((a, b) => a[0] - b[0]));
+    };
+    const all = [...RECIPES, ...BASE_RECIPES];
+    assert.deepEqual(census(all, (r) => r.inputs.length), { 1: 9, 2: 84, 3: 40, 4: 3 });
+    assert.deepEqual(census(RECIPES, (r) => r.inputs.length), { 1: 5, 2: 50, 3: 23, 4: 2 });
+    assert.deepEqual(census(BASE_RECIPES, (r) => r.inputs.length), { 1: 4, 2: 34, 3: 17, 4: 1 });
+    const total = (r: AnyRecipe) => r.inputs.reduce((s, i) => s + i.n, 0);
+    assert.deepEqual(census(all, total), {
+      1: 2, 2: 11, 3: 22, 4: 31, 5: 26, 6: 18, 7: 15, 8: 7, 9: 1, 10: 2, 11: 1,
+    });
+    assert.deepEqual(all.filter((r) => total(r) === 11).map((r) => r.id), ["recipe_grave_staff"]);
+    // Per-input counts stay small: 1 is commonest, 7 the sole maximum.
+    const perInput = new Map<number, number>();
+    for (const r of all) for (const i of r.inputs) perInput.set(i.n, (perInput.get(i.n) ?? 0) + 1);
+    assert.deepEqual(Object.fromEntries([...perInput.entries()].sort((a, b) => a[0] - b[0])), {
+      1: 118, 2: 94, 3: 57, 4: 28, 5: 9, 6: 2, 7: 1,
+    });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 80. Weapon stamina census
+// ---------------------------------------------------------------------------
+
+describe("weapon stamina census", () => {
+  it("light swings cost 6-15, heavies 12-30, pick and staff never vary", () => {
+    // §19 pins heavy/light ratios and family light caps. The census
+    // around them: 8 is the modal light cost (17 weapons), nothing
+    // swings cheaper than fists/steel dagger/smacko at 6, and the
+    // dearest heavy is 30 (two greatswords). Picks and staves are
+    // fixed-cost families at every tier; every other family varies.
+    const wpns = Object.values(PLAY_ITEMS).filter((d) => d.kind === "weapon");
+    const census = (fn: (d: (typeof wpns)[number]) => number) => {
+      const m = new Map<number, number>();
+      for (const w of wpns) m.set(fn(w), (m.get(fn(w)) ?? 0) + 1);
+      return Object.fromEntries([...m.entries()].sort((a, b) => a[0] - b[0]));
+    };
+    assert.deepEqual(census((w) => w.stamLight), {
+      6: 3, 7: 2, 8: 17, 9: 7, 10: 11, 11: 4, 12: 7, 14: 1, 15: 3,
+    });
+    assert.deepEqual(census((w) => w.stamHeavy), {
+      12: 1, 13: 1, 14: 3, 16: 15, 17: 2, 18: 4, 19: 2, 20: 11,
+      21: 1, 22: 4, 23: 1, 24: 6, 25: 1, 27: 1, 30: 2,
+    });
+    assert.deepEqual(
+      wpns.filter((w) => w.stamLight === 6).map((w) => w.id).sort(),
+      ["wpn_fists", "wpn_smacko", "wpn_steel_dagger"],
+    );
+    assert.deepEqual(
+      wpns.filter((w) => w.stamHeavy === 30).map((w) => w.id).sort(),
+      ["wpn_home_gold_greatsword", "wpn_steel_greatsword"],
+    );
+    for (const family of ["pick", "staff"]) {
+      const fam = wpns.filter((w) => w.family === family);
+      assert.ok(fam.length >= 5, `${family} family shrank`);
+      for (const w of fam) {
+        assert.equal(w.stamLight, 8, `"${w.id}" light cost drifted`);
+        assert.equal(w.stamHeavy, 16, `"${w.id}" heavy cost drifted`);
+      }
+    }
+    // Axe/mace are the heavy families: no light swing under 10.
+    for (const w of wpns.filter((d) => d.family === "axe" || d.family === "mace")) {
+      assert.ok(w.stamLight >= 10, `"${w.id}" swings too cheap for its family`);
+    }
+  });
+});

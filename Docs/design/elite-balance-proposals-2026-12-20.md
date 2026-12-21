@@ -3429,3 +3429,95 @@ migration change made (quests are seeded from
 quests.ts; any step change is a reseed). Next: 44.
 NPC/shop opening hours vs day cycle; 45. weather/
 season effect on travel/combat.
+
+## Slice 44 — NPC/shop hours vs day cycle (21 Dec)
+
+Proposal only; nothing shipped changed. Sources:
+Game.ts (hour advance, NPC night gate, rest, talk
+interact), play/npcs.ts, data/shops.ts, keeper defs
+in kingdom/mire npcs, systems/encounters.ts,
+play/npc-dialogue.ts.
+
+The clock: 1 game hour = 90s real (hour += dt/90),
+so a full day is 36 real minutes, starting 06:36.
+NPC night is 21:00-05:36 — 8.6 game hours, 12.9
+real minutes, 35.8% of every day. In that window
+every NPC with a night home walks there (5-13m for
+shopkeepers), turns invisible (indoors) and loses
+their Talk prompt (label gated on rig visibility).
+There is no explicit opening-hours system: closing
+is a side effect of the keeper leaving.
+
+- 6 of 7 shops therefore close at 21:00: Corrin,
+  Wenna, Holt, Brannoc, Odo, Maree. The exception
+  is Liss (night: "stay") — the Mire boat-shop, the
+  only greater-draught source (slice 17), trades at
+  03:00 while the Harrenvale infirmary does not.
+  That may be characterful (boat trader, no home),
+  but it is currently accidental-looking: no line
+  states it, and the map still marks all 7 shops
+  identically at night, so a player following the
+  marker at 22:00 finds an empty counter with no
+  "closed, back at dawn" signal.
+- Quest NPCs close on the same gate, so turn-ins
+  and offers are unavailable 36% of the day. Solo
+  the tax is small: bed rest jumps >18:00/<06:00
+  straight to 06:36 (and heals, slice 42). Online
+  rest only moves the world clock if nobody else
+  is in the realm — a party that needs bandages
+  at 21:30 waits up to ~13 real minutes, plays
+  night content, or travels to Liss. Co-op is
+  exactly where a closed infirmary bites (revive
+  consumables, slice 42 bleed pool), and exactly
+  where the skip is disabled.
+- Walk-home/return adds soft edges: keepers leave
+  at 21:00 but stay talkable (and sell) until they
+  reach home and vanish — Wenna's home is 12.5m
+  from her counter, ~9s at 1.35m/s, longer if the
+  player body-blocks (NPCs stop within 1.3m).
+  Dawn return is the mirror: prompt reappears
+  only when visible again. Effective hours are
+  thus ~21:00-05:36 plus a walk, unstated anywhere.
+- Five different "nights" coexist: encounters
+  20:30-05:30, ambient/fireflies 20:00-05:30,
+  NPCs 21:00-05:36, dialogue remarks 21:00-04:30
+  (dawn 04:30-06:30), rest-skip >18:00/<06:00.
+  A night encounter can start at 20:30 while
+  shops are still open, and an NPC can remark
+  "dawn" at 05:00 while still indoors/invisible
+  for another 36 game-minutes. Each is locally
+  sensible; together they make "night" unlearnable
+  as a single rule.
+
+Proposals (owner's call; no shipped change without
+approval):
+
+- State hours where the player looks: shop map
+  markers dim/label "closed till dawn" 21:00-05:36,
+  and one keeper line each naming closing time.
+  Keep Liss 24h but say so in her lines — a stated
+  exception reads as character, an unstated one
+  as a bug.
+- Decide the co-op case explicitly: either one
+  24h consumable source per era zone (infirmary
+  night bell / vending crate at shrine, bandages
+  only, slice 17 prices), or party rest vote.
+  Current state (closed shops + no clock skip)
+  is the worst combination and looks unintended.
+- Unify night definitions behind one isNightHour
+  (encounters.ts already exports one) with named
+  offsets only where deliberate (dialogue dawn).
+  Drafting band: service availability >=60% of
+  the day cycle, or a stated night alternative;
+  current 64.2% passes solo only because rest
+  skips the closed window for free.
+- Quest turn-in grace: allow completing a ready
+  give/talk step at the NPC's door at night (talk
+  prompt, no shop), so a finished quest never
+  waits 13 minutes on geography. Offers can
+  still wait for morning.
+
+Flags: proposal only — no NPC, shop, clock, seed,
+DB or migration change made. Next: 45. weather/
+season effect on travel/combat; 46. hunger rate
+vs food prices.

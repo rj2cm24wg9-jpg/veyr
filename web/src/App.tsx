@@ -1555,11 +1555,13 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
             {bounties.map((b) => {
               const { id, name, paid, n, of, text, reward } = b;
               const claimable = !paid && n >= of;
+              const state = paid ? "done" : "main";
+              const tally = paid ? "Paid" : `${n}/${of}`;
               return (
-              <div key={id} className={`vm-quest ${paid ? "done" : "main"}`}>
+              <div key={id} className={`vm-quest ${state}`}>
                 <b>
                   {name}
-                  <em>{paid ? "Paid" : `${n}/${of}`}</em>
+                  <em>{tally}</em>
                 </b>
                 <span>{text}</span>
                 <small>Pays {reward}</small>

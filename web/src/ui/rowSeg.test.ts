@@ -32,14 +32,15 @@ test("copy code button names the code it copies", () => {
 test("party rows announce health, not just a bar", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.ok(
-    src.includes('aria-label={`${p.name}, ${p.away ? "away" : p.dead ? "down" : p.zone}, health ${p.hp} of ${p.max}`}'),
+    src.includes('aria-label={`${name}, ${where}, health ${hp} of ${max}`}') &&
+      src.includes('const where = away ? "away" : dead ? "down" : zone;'),
     "party row health is bar-only",
   );
 });
 
 test("labelled readouts carry a role so the label is announced", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
-  assert.ok(src.includes('className={`vm-party-row ${p.dead ? "down" : ""} ${p.away ? "away" : ""}`} role="img"'), "party row label has no role");
+  assert.ok(src.includes('className={`vm-party-row ${dead ? "down" : ""} ${away ? "away" : ""}`} role="img"'), "party row label has no role");
   assert.ok(src.includes('<div className="vm-xp-row" role="img"'), "xp row label has no role");
   // Crown readouts share the Crowns component, which carries the
   // role; HUD, bag and shop all render it.

@@ -1449,6 +1449,8 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
   const closeRef = usePanelFocus<HTMLButtonElement>();
   const codex = hud.codex;
   const { focusFree, talentFree } = hud;
+  const hasFocusFree = focusFree > 0;
+  const hasTalentFree = talentFree > 0;
   const bounties = codex?.bounties ?? [];
   const finds = codex?.finds;
   const tal = codex?.talents;
@@ -1509,11 +1511,11 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
               Bounties <em>{bountiesPaid}/{bountyCount}</em>
             </button>
           )}
-          <button className={onDisciplines ? "on" : ""} aria-pressed={onDisciplines} aria-label={`Disciplines${focusFree > 0 ? `, ${focusFree} focus free` : ""}`} onClick={() => setTab("disciplines")}>
-            Disciplines {focusFree > 0 && <em>{focusFree}</em>}
+          <button className={onDisciplines ? "on" : ""} aria-pressed={onDisciplines} aria-label={`Disciplines${hasFocusFree ? `, ${focusFree} focus free` : ""}`} onClick={() => setTab("disciplines")}>
+            Disciplines {hasFocusFree && <em>{focusFree}</em>}
           </button>
-          <button className={onTalents ? "on" : ""} aria-pressed={onTalents} aria-label={`Talents${talentFree > 0 ? `, ${countLabel(talentFree, "point")} to spend` : ""}`} onClick={() => setTab("talents")}>
-            Talents {talentFree > 0 && <em>{talentFree}</em>}
+          <button className={onTalents ? "on" : ""} aria-pressed={onTalents} aria-label={`Talents${hasTalentFree ? `, ${countLabel(talentFree, "point")} to spend` : ""}`} onClick={() => setTab("talents")}>
+            Talents {hasTalentFree && <em>{talentFree}</em>}
           </button>
           <button className={onDeeds ? "on" : ""} aria-pressed={onDeeds} aria-label={`Deeds, ${deedsDone} of ${deedsCount} deeds done`} onClick={() => setTab("deeds")}>
             Deeds <em>{deedsDone}/{deedsCount}</em>

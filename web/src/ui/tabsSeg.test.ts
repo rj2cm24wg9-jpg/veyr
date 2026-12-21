@@ -23,8 +23,8 @@ test("journal tab counts say what they count", () => {
     "beasts slain`}",
     "bounties paid`}",
     "deeds done`}",
-    'aria-label={`Disciplines${focusFree > 0 ? `, ${focusFree} focus free` : ""}`}',
-    'aria-label={`Talents${talentFree > 0 ? `, ${countLabel(talentFree, "point")} to spend` : ""}`}',
+    'aria-label={`Disciplines${hasFocusFree ? `, ${focusFree} focus free` : ""}`}',
+    'aria-label={`Talents${hasTalentFree ? `, ${countLabel(talentFree, "point")} to spend` : ""}`}',
   ]) {
     assert.ok(app.includes(label), `journal tab missing label: ${label}`);
   }
@@ -131,6 +131,13 @@ test("journal resolves codex and free-point counts once", () => {
   for (const field of ["hud.focusFree", "hud.talentFree"]) {
     assert.equal(journal.split(field).length - 1, 0, `${field} still walked in Journal`);
   }
+  // Each tab then re-derived its > 0 gate for the label and the badge.
+  assert.ok(journal.includes("const hasFocusFree = focusFree > 0;"), "hasFocusFree const missing");
+  assert.ok(journal.includes("const hasTalentFree = talentFree > 0;"), "hasTalentFree const missing");
+  assert.equal(journal.split("focusFree > 0").length - 1, 1, "focusFree gate re-derived outside hasFocusFree");
+  assert.equal(journal.split("talentFree > 0").length - 1, 1, "talentFree gate re-derived outside hasTalentFree");
+  assert.ok(journal.includes("{hasFocusFree && <em>{focusFree}</em>}"), "disciplines badge does not gate on hasFocusFree");
+  assert.ok(journal.includes("{hasTalentFree && <em>{talentFree}</em>}"), "talents badge does not gate on hasTalentFree");
 });
 
 // Journal filtered hud.journal twice from separate walks (live/done)

@@ -364,3 +364,13 @@ test("travel map resolves atShrine and chart once", () => {
   assert.equal(travel.split("m.here").length - 1, 0, "m.here still walked in TravelMap");
   assert.equal(travel.split("m.chart").length - 1, 0, "m.chart still walked in TravelMap");
 });
+
+// Screens re-compared screen against "main" five times (Escape gate,
+// cameFrom tracking, history push gate, render gate).
+test("screens resolve main-screen flag once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const screens = src.slice(src.indexOf("function Screens"), src.indexOf("function Main"));
+  assert.ok(screens.includes('const onMain = screen === "main";'), "onMain not resolved once in Screens");
+  assert.equal(screens.split('screen === "main"').length - 1, 1, 'screen === "main" still compared outside the flag');
+  assert.equal(screens.split('screen !== "main"').length - 1, 0, 'screen !== "main" still compared outside the flag');
+});

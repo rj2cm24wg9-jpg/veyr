@@ -126,6 +126,7 @@ function Screens({ api, hud }: { api: GameApi; hud: Hud }) {
   const isSelect = mode === "select";
   // a ?join=CODE link opens straight into online play
   const [screen, setScreen] = useState<"main" | "solo" | "settings" | "online">(() => (hasJoinLink() ? "online" : "main"));
+  const onMain = screen === "main";
   const [creating, setCreating] = useState<"solo" | "online">("online");
   const [createErr, setCreateErr] = useState("");
   // M5: Escape backs out of menu screens. The game's window key handler
@@ -139,7 +140,7 @@ function Screens({ api, hud }: { api: GameApi; hud: Hud }) {
       if (isCreate) {
         api.toTitle();
         setScreen(creating);
-      } else if ((isTitle || isSelect) && screen !== "main") {
+      } else if ((isTitle || isSelect) && !onMain) {
         if (isSelect) api.toTitle();
         setScreen("main");
       }
@@ -158,9 +159,9 @@ function Screens({ api, hud }: { api: GameApi; hud: Hud }) {
   const prevScreen = useRef(screen);
   // the sub-screen last left for the main menu: its button takes focus again, not Play
   const cameFrom = useRef<typeof screen>("main");
-  if (screen !== "main") cameFrom.current = screen;
+  if (!onMain) cameFrom.current = screen;
   useEffect(() => {
-    if (prevScreen.current === "main" && screen !== "main") {
+    if (prevScreen.current === "main" && !onMain) {
       try {
         history.pushState({ veyrScreen: screen }, "");
       } catch {
@@ -184,7 +185,7 @@ function Screens({ api, hud }: { api: GameApi; hud: Hud }) {
   }, [mode, creating, api]);
   if (mode === "loading") return null;
   if (isTitle || isSelect) {
-    if (screen === "main")
+    if (onMain)
       return <Main focus={cameFrom.current} toOnline={() => setScreen("online")} toSingle={() => setScreen("solo")} toSettings={() => setScreen("settings")} />;
     return (
       <>

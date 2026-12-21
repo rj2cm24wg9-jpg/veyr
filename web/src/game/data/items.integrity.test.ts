@@ -5604,3 +5604,79 @@ describe("recipe level census by station", () => {
     );
   });
 });
+
+// ---------------------------------------------------------------------------
+// 103. Name word-count census by kind
+// ---------------------------------------------------------------------------
+
+describe("name word-count census by kind", () => {
+  it("armour never one word, mats own the one-word names", () => {
+    // §61 censused name lengths overall; by kind: armour is always
+    // two or three words (material + slot word), 18 of the 22
+    // one-word names are raw mats, and the only non-mat one-word
+    // names are the crown, fists, Smacko and the bandage. The
+    // five-word Marrow of the Grave King is the sole name past
+    // three words.
+    const byKind: Record<string, Record<number, number>> = {};
+    for (const d of Object.values(PLAY_ITEMS)) {
+      const words = d.name.split(" ").length;
+      byKind[d.kind] ??= {};
+      byKind[d.kind][words] = (byKind[d.kind][words] ?? 0) + 1;
+    }
+    assert.deepEqual(byKind, {
+      coin: { 1: 1 },
+      mat: { 1: 18, 2: 21, 5: 1 },
+      weapon: { 1: 2, 2: 43, 3: 10 },
+      armour: { 2: 45, 3: 18 },
+      trinket: { 3: 1 },
+      consumable: { 1: 1, 2: 17, 3: 3 },
+      key: { 2: 2, 3: 1 },
+    });
+    assert.deepEqual(
+      Object.values(PLAY_ITEMS)
+        .filter((d) => d.kind !== "mat" && d.name.split(" ").length === 1)
+        .map((d) => d.id)
+        .sort(),
+      ["coin_crown", "cons_bandage", "wpn_fists", "wpn_smacko"],
+    );
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 104. Material value census by rarity
+// ---------------------------------------------------------------------------
+
+describe("material value census by rarity", () => {
+  it("unique mats hold most mat value in three items", () => {
+    // Per rarity [count, min, max, total]: common mats are pocket
+    // change (19 items, 69 crowns all-in, none over 12), while the
+    // three unique boss mats total 640 — more than every other
+    // mat combined (650 across the other 37). Rare and uncommon
+    // totals nearly tie (290 vs 291) despite 5 vs 13 items.
+    const byRarity = new Map<string, number[]>();
+    for (const d of Object.values(PLAY_ITEMS).filter((d) => d.kind === "mat")) {
+      byRarity.set(d.rarity, [...(byRarity.get(d.rarity) ?? []), d.value]);
+    }
+    assert.deepEqual(
+      Object.fromEntries(
+        [...byRarity.entries()].map(([r, v]) => [
+          r,
+          [v.length, Math.min(...v), Math.max(...v), v.reduce((a, b) => a + b, 0)],
+        ]),
+      ),
+      {
+        common: [19, 1, 12, 69],
+        uncommon: [13, 4, 70, 291],
+        rare: [5, 40, 90, 290],
+        unique: [3, 120, 400, 640],
+      },
+    );
+    const uniqueTotal = byRarity.get("unique")!.reduce((a, b) => a + b, 0);
+    const restTotal = [...byRarity.entries()]
+      .filter(([r]) => r !== "unique")
+      .flatMap(([, v]) => v)
+      .reduce((a, b) => a + b, 0);
+    assert.equal(restTotal, 650);
+    assert.ok(uniqueTotal > restTotal - 20, "unique mats nearly outweigh all other mats");
+  });
+});

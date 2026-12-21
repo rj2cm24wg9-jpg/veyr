@@ -3917,3 +3917,128 @@ describe("passive name roster", () => {
     assert.equal(byName.get("Ember string")![0].element, "fire");
   });
 });
+
+// ---------------------------------------------------------------------------
+// 64. Description voice and digits
+// ---------------------------------------------------------------------------
+
+describe("description voice and digits", () => {
+  const items = Object.values(PLAY_ITEMS);
+
+  it("descriptions never shout, ask, quote or speak in first person", () => {
+    for (const d of items) {
+      const desc = DESCRIPTIONS[d.id];
+      assert.ok(!/[!?"]/.test(desc), `"${d.id}" punctuation in "${desc}"`);
+      assert.ok(!/\b(I|we|my|our)\b/.test(desc), `"${d.id}" first person in "${desc}"`);
+      assert.ok(!desc.includes("(") && !desc.includes("—"), `"${d.id}" aside in "${desc}"`);
+    }
+    // Sole semicolon in the catalogue is the crown's.
+    assert.deepEqual(items.filter((d) => DESCRIPTIONS[d.id].includes(";")).map((d) => d.id), ["coin_crown"]);
+    assert.deepEqual(
+      items.filter((d) => DESCRIPTIONS[d.id].includes(":")).map((d) => d.id).sort(),
+      ["key_red_collar", "mat_meat", "wpn_home_gold_greatsword", "wpn_home_ruby_blade"],
+    );
+  });
+
+  it("second person is rare and named: seven 'you', seven 'your'", () => {
+    assert.deepEqual(
+      items.filter((d) => /\byou\b/i.test(DESCRIPTIONS[d.id])).map((d) => d.id).sort(),
+      [
+        "cons_home_hearth_feast",
+        "cons_home_spit_haunch",
+        "herb_widowsveil",
+        "mat_iron",
+        "mat_meat",
+        "mat_wheat",
+        "wpn_finlay_longsword",
+      ],
+    );
+    const your = items.filter((d) => /\byour\b/i.test(DESCRIPTIONS[d.id]));
+    assert.equal(your.length, 7);
+    // "your own bench/fire/anvil" is homestead flavour, bar the bronze bar.
+    for (const d of your) {
+      assert.ok(d.id.includes("_home_") || d.id === "mat_bronze_bar", `"${d.id}" your outside homestead`);
+    }
+  });
+
+  it("digits in descriptions are only armour defence or consumable heal", () => {
+    const digit = items.filter((d) => /\d/.test(DESCRIPTIONS[d.id]));
+    assert.deepEqual([...new Set(digit.map((d) => d.kind))].sort(), ["armour", "consumable"]);
+    for (const d of digit.filter((x) => x.kind === "armour")) {
+      assert.match(DESCRIPTIONS[d.id], /\+\d+ defence/, `"${d.id}" digit not defence`);
+    }
+    for (const d of digit.filter((x) => x.kind === "consumable")) {
+      assert.match(DESCRIPTIONS[d.id], /Restores \d+ health/, `"${d.id}" digit not heal`);
+    }
+    // No weapon or mat description quotes a stat number.
+    for (const d of items.filter((x) => x.kind === "weapon" || x.kind === "mat")) {
+      assert.ok(!/\d/.test(DESCRIPTIONS[d.id]), `"${d.id}" stat digit in description`);
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 65. Recipe id naming
+// ---------------------------------------------------------------------------
+
+describe("recipe id naming", () => {
+  const all = [
+    ...RECIPES.map((r) => ({ ...r, world: "town" as const })),
+    ...BASE_RECIPES.map((r) => ({ ...r, world: "base" as const })),
+  ];
+
+  it("every recipe id is recipe_-prefixed, and 'home' in the id means homestead", () => {
+    for (const r of all) {
+      assert.ok(r.id.startsWith("recipe_"), `"${r.id}" prefix`);
+      assert.equal(r.id.includes("home"), r.world === "base", `"${r.id}" home/world mismatch`);
+    }
+  });
+
+  it("homestead recipes making a non-homestead item are exactly the shared staples", () => {
+    const shared = BASE_RECIPES.filter((r) => !r.out.includes("_home_")).map((r) => r.out).sort();
+    assert.deepEqual(shared, [
+      "cons_roast",
+      "cons_stew",
+      "mat_brick",
+      "mat_bronze_bar",
+      "mat_coal",
+      "mat_glass",
+      "mat_gold_bar",
+      "mat_plank",
+      "mat_silver_bar",
+      "mat_steel",
+    ]);
+    // Town recipes never make a homestead item.
+    for (const r of RECIPES) assert.ok(!r.out.includes("_home_"), `"${r.id}" town makes homestead item`);
+  });
+
+  it("recipe id suffix mirrors the output suffix, bar nineteen named renames", () => {
+    const strip = (s: string) => s.replace(/^(recipe_|wpn_|arm_|cons_|mat_|trk_|gem_|herb_)/, "");
+    const mismatch = all.filter((r) => strip(r.id) !== strip(r.out)).map((r) => r.id).sort();
+    assert.deepEqual(mismatch, [
+      "recipe_home_axe",
+      "recipe_home_blade",
+      "recipe_home_brick",
+      "recipe_home_bronze_bar",
+      "recipe_home_camp_roast",
+      "recipe_home_camp_stew",
+      "recipe_home_charcoal",
+      "recipe_home_ember_spear",
+      "recipe_home_glass",
+      "recipe_home_gold_bar",
+      "recipe_home_ironband",
+      "recipe_home_oak_buckler",
+      "recipe_home_plank",
+      "recipe_home_rivet_iron",
+      "recipe_home_silver_bar",
+      "recipe_home_steel",
+      "recipe_home_trail_boots",
+      "recipe_home_vest",
+      "recipe_hunter_bracers",
+    ]);
+    // All but one rename is a homestead recipe; hunter bracers is the town exception.
+    for (const id of mismatch) {
+      assert.ok(id.startsWith("recipe_home_") || id === "recipe_hunter_bracers", `"${id}" town rename`);
+    }
+  });
+});

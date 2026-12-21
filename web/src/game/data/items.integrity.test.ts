@@ -3801,3 +3801,119 @@ describe("name and description shape", () => {
     );
   });
 });
+
+// ---------------------------------------------------------------------------
+// 62. Value roundness by tier and kind
+// ---------------------------------------------------------------------------
+
+describe("value roundness", () => {
+  const items = Object.values(PLAY_ITEMS);
+  const priced = items.filter((d) => d.value > 0);
+
+  it("tier 7 is priced entirely in round tens; tier 1 has no round price at all", () => {
+    const t7 = priced.filter((d) => d.tier === 7);
+    assert.equal(t7.length, 12);
+    for (const d of t7) assert.equal(d.value % 10, 0, `"${d.id}" tier-7 value ${d.value}`);
+    const t1 = priced.filter((d) => d.tier === 1);
+    assert.equal(t1.length, 7);
+    for (const d of t1) assert.notEqual(d.value % 5, 0, `"${d.id}" tier-1 round value ${d.value}`);
+  });
+
+  it("the share of round-five prices climbs with tier, bar the formula-priced armour sets", () => {
+    const share = (t: number) => {
+      const a = priced.filter((d) => d.tier === t);
+      return a.filter((d) => d.value % 5 === 0).length / a.length;
+    };
+    assert.ok(share(7) === 1 && share(6) > share(3) && share(3) > share(1), "roundness does not climb");
+    // Tier 6's only non-round prices are the homestead gold set plus grave dust:
+    // armour is formula-priced (see set value shape), weapons/mats round off.
+    assert.deepEqual(
+      priced.filter((d) => d.tier === 6 && d.value % 5 !== 0).map((d) => d.id).sort(),
+      [
+        "arm_home_gold_chest",
+        "arm_home_gold_feet",
+        "arm_home_gold_hands",
+        "arm_home_gold_head",
+        "arm_home_gold_legs",
+        "mat_grave_dust",
+      ],
+    );
+  });
+
+  it("only six raw staples sit at the one-crown floor, coin included", () => {
+    assert.deepEqual(
+      items.filter((d) => d.value === 1).map((d) => d.id).sort(),
+      ["coin_crown", "mat_fibre", "mat_flint", "mat_stone", "mat_wheat", "mat_wood"],
+    );
+    for (const d of items.filter((d) => d.value === 1 && d.id !== "coin_crown")) {
+      assert.equal(d.kind, "mat", `"${d.id}" one-crown non-mat`);
+      assert.equal(d.tier, 0, `"${d.id}" one-crown above tier 0`);
+    }
+  });
+
+  it("town weapons from tier 2 up are round-five priced; homestead forgings are the exceptions", () => {
+    const odd = items
+      .filter((d) => d.kind === "weapon" && d.tier >= 2 && d.value > 0 && d.value % 5 !== 0)
+      .map((d) => d.id)
+      .sort();
+    assert.deepEqual(odd, [
+      "wpn_home_bronze_mace",
+      "wpn_home_bronze_pick",
+      "wpn_home_forged_axe",
+      "wpn_home_forged_blade",
+      "wpn_hunting_bow",
+      "wpn_stone_pick",
+    ]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 63. Passive name roster
+// ---------------------------------------------------------------------------
+
+describe("passive name roster", () => {
+  const items = Object.values(PLAY_ITEMS);
+  const named = items.filter((d) => d.passive?.includes(":"));
+  const byName = new Map<string, typeof named>();
+  for (const d of named) {
+    const name = d.passive!.split(":")[0];
+    byName.set(name, [...(byName.get(name) ?? []), d]);
+  }
+
+  it("shared passive names stay inside one weapon family", () => {
+    const shared = [...byName.entries()].filter(([, v]) => v.length > 1);
+    assert.deepEqual(
+      Object.fromEntries(shared.map(([n, v]) => [n, v.length])),
+      { Ember: 5, Reach: 4, Loose: 3, Stun: 3, "Ember edge": 2, Heavy: 2 },
+    );
+    for (const [name, v] of shared) {
+      assert.equal(new Set(v.map((d) => d.family)).size, 1, `"${name}" spans families`);
+    }
+    assert.equal(byName.get("Ember")![0].family, "staff");
+    assert.equal(byName.get("Reach")![0].family, "spear");
+    assert.equal(byName.get("Loose")![0].family, "bow");
+    assert.equal(byName.get("Stun")![0].family, "mace");
+  });
+
+  it("one-off named passives belong to unique weapons, bar Cleave and the bow graduations", () => {
+    const singles = [...byName.entries()].filter(([, v]) => v.length === 1);
+    assert.deepEqual(
+      singles.map(([n]) => n).sort(),
+      ["Captain's Riposte", "Cleave", "Ember string", "Full draw", "Lullaby", "Rootbound", "Smack", "Soul Harvest"],
+    );
+    for (const [name, v] of singles) {
+      if (["Cleave", "Ember string", "Full draw"].includes(name)) continue;
+      assert.equal(v[0].rarity, "unique", `"${name}" one-off passive on non-unique "${v[0].id}"`);
+    }
+    // Cleave is the sole axe passive; Full draw / Ember string graduate the bow line.
+    assert.equal(byName.get("Cleave")![0].id, "wpn_iron_axe");
+    assert.ok(byName.get("Full draw")![0].tier > Math.max(...byName.get("Loose")!.map((d) => d.tier)));
+    assert.ok(byName.get("Ember string")![0].tier > byName.get("Full draw")![0].tier);
+  });
+
+  it("Ember staff heat names never collide with the fire weapons' Ember edge", () => {
+    for (const d of byName.get("Ember")!) assert.equal(d.element, "none", `"${d.id}" Ember staff is fire`);
+    for (const d of byName.get("Ember edge")!) assert.equal(d.element, "fire", `"${d.id}" Ember edge not fire`);
+    assert.equal(byName.get("Ember string")![0].element, "fire");
+  });
+});

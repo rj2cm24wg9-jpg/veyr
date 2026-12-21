@@ -769,10 +769,20 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
         {hud.boss ? (
           <div className={`vm-boss${hasParty ? " has-party" : ""}`}>
             <div className="vm-boss-name">{hud.boss.name}</div>
-            <div className="vm-boss-bar">
-              <i style={{ width: `${(hud.boss.hp / hud.boss.max) * 100}%` }} />
-              <span className="pip" style={{ left: "66%" }} />
-              <span className="pip" style={{ left: "33%" }} />
+            <div className="vm-boss-meter">
+              <div
+                className="vm-boss-bar"
+                role="progressbar"
+                aria-label={`${hud.boss.name}, health ${hud.boss.hp} of ${hud.boss.max}`}
+                aria-valuemin={0}
+                aria-valuemax={hud.boss.max}
+                aria-valuenow={hud.boss.hp}
+              >
+                <i style={{ width: `${(hud.boss.hp / hud.boss.max) * 100}%` }} />
+                <span className="pip" style={{ left: "66%" }} />
+                <span className="pip" style={{ left: "33%" }} />
+              </div>
+              <span className="vm-boss-hp">{hud.boss.hp} / {hud.boss.max} HP</span>
             </div>
             <div className="vm-boss-phase">{hud.boss.phaseName}</div>
           </div>

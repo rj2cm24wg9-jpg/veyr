@@ -877,16 +877,26 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean }): Overwor
     put(ctx, "stone", new THREE.CylinderGeometry(2.4, 3.4, 11, 12), f, 0, 5.5, 0);
     put(ctx, "thatch", new THREE.ConeGeometry(3.0, 3.4, 12), f, 0, 12.6, 0, 0, 0, 0, 0xd8c8a0);
     col.circle(wx, wz, 3.4);
+    // the four arms are baked into one vertex-coloured mesh that turns as a whole: one draw, not eight
+    const arms = new THREE.Group();
+    const sparMat = new THREE.MeshLambertMaterial({ color: 0x5b4632 });
+    const clothMat = new THREE.MeshLambertMaterial({ color: 0xcdbba6 });
     for (let i = 0; i < 4; i++) {
       const arm = new THREE.Group();
-      const spar = new THREE.Mesh(new THREE.BoxGeometry(0.25, 7.5, 0.18), new THREE.MeshLambertMaterial({ color: 0x5b4632 }));
+      const spar = new THREE.Mesh(new THREE.BoxGeometry(0.25, 7.5, 0.18), sparMat);
       spar.position.y = 3.75;
-      const cloth = new THREE.Mesh(new THREE.BoxGeometry(1.6, 5.6, 0.05), new THREE.MeshLambertMaterial({ color: 0xcdbba6 }));
+      const cloth = new THREE.Mesh(new THREE.BoxGeometry(1.6, 5.6, 0.05), clothMat);
       cloth.position.set(0.9, 4.4, 0);
       arm.add(spar, cloth);
       arm.rotation.z = (i / 4) * Math.PI * 2;
-      sails.add(arm);
+      arms.add(arm);
     }
+    const baked = flatten(arms, M.flat);
+    baked.name = "mill-sails";
+    sails.add(baked);
+    arms.traverse((o) => (o as THREE.Mesh).isMesh && (o as THREE.Mesh).geometry.dispose());
+    sparMat.dispose();
+    clothMat.dispose();
     sails.position.copy(f.at(0, 10.5, 3.3));
     sails.rotation.y = 0.6;
     root.add(sails);

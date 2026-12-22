@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { FIRST_STEPS, craftNeeds, firstStep } from "../game/systems/starter";
+import "./first-steps.css";
 
 const stroke = { fill: "none", stroke: "currentColor", strokeWidth: 2.2, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
 
@@ -31,6 +33,27 @@ export function CraftGlyph({ size = 24 }: { size?: number }) {
   );
 }
 
+/** Under the title: a line of words, or the materials still to gather with a tick on each one done; and, for a new character, how far through the first steps they are. */
+function TrackerDetails({ title, sub }: { title: string; sub: string }) {
+  const needs = craftNeeds(sub);
+  const step = firstStep(title, sub);
+  return (
+    <>
+      {needs ? (
+        <span id="vm-tracker-details" className="vm-needs">
+          {needs.map((n) => <em key={n.name} className={n.have >= n.n ? "is-done" : undefined}>{n.name} {n.have}/{n.n}</em>)}
+        </span>
+      ) : <span id="vm-tracker-details">{sub}</span>}
+      {step && (
+        <span className="vm-first-steps" role="img" aria-label={`First steps: ${step} of ${FIRST_STEPS}`}>
+          {Array.from({ length: FIRST_STEPS }, (_, i) => <i key={i} className={i + 1 < step ? "is-done" : i + 1 === step ? "is-now" : undefined} />)}
+          First steps {step}/{FIRST_STEPS}
+        </span>
+      )}
+    </>
+  );
+}
+
 const TRACKER_KEY = "veyrmarch.quest.open";
 
 /** The quest tracker: the current objective's title, its description, and a toggle that folds it to the title alone. The choice is kept on this device. */
@@ -57,7 +80,7 @@ export function QuestTracker({ title, sub }: { title: string; sub: string }) {
         <b>{title}</b>
         <i className="vm-tracker-chev" aria-hidden="true" />
       </button>
-      {open && sub && <span id="vm-tracker-details">{sub}</span>}
+      {open && sub && <TrackerDetails title={title} sub={sub} />}
     </div>
   );
 }

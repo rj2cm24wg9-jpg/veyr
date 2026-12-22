@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { STARTER_LEVEL_CAP, craftLines, starterBeat } from "./starter.ts";
+import { STARTER_LEVEL_CAP, craftLines, craftNeeds, firstStep, starterBeat } from "./starter.ts";
+import { EDGE_ITEMS, QUESTS } from "../data/quests.ts";
 import type { QuestBook, QuestCtx } from "./quests.ts";
 
 const done = { s: 0, b: 0, done: true }, live = (s = 0) => ({ s, b: 0, done: false });
@@ -13,9 +14,38 @@ function ctx(over: Partial<QuestCtx> & { items?: Record<string, number> } = {}):
 }
 const afterBell: QuestBook = { q_bell: done, q_cookie: live() };
 
-test("starter flow is silent until Tanic has seen the knife", () => {
+test("before the bell is done the starter flow speaks only for the knife Tanic asked for", () => {
   assert.equal(starterBeat({}, ctx()), null);
-  assert.equal(starterBeat({ q_bell: live(1) }, ctx()), null);
+  assert.equal(starterBeat({ q_bell: live(0) }, ctx()), null, "Tanic has not asked yet");
+  const knife = starterBeat({ q_bell: live(1) }, ctx());
+  assert.deepEqual([knife?.id, knife?.kind === "craft" && knife.recipe], ["knife", "recipe_stone_knife"]);
+  assert.equal(starterBeat({ q_bell: live(1) }, ctx({ zone: "castle" })), null, "no materials to point at elsewhere");
+  for (const edge of EDGE_ITEMS) assert.equal(starterBeat({ q_bell: live(1) }, ctx({ items: { [edge]: 1 } })), null, `${edge} already meets the step`);
+  assert.equal(starterBeat({ q_bell: live(2) }, ctx()), null, "Tanic waits to see it");
+});
+
+test("the first knife: both materials stay on the list, then it says how to make it", () => {
+  const lines = (items: Record<string, number>) => {
+    const b = starterBeat({ q_bell: live(1) }, ctx({ items }));
+    assert.ok(b?.kind === "craft");
+    return craftLines(b, "the bench");
+  };
+  assert.deepEqual(lines({}), { text: "Gather for a Stone Knife", sub: "Flint 0/2 · Wood 0/1" });
+  assert.deepEqual(lines({ mat_flint: 5 }), { text: "Gather for a Stone Knife", sub: "Flint 2/2 · Wood 0/1" });
+  assert.deepEqual(lines({ mat_flint: 2, mat_wood: 1 }), { text: "Make a Stone Knife", sub: "Open your bag and choose Craft. No bench needed." });
+});
+
+test("the tracker reads counted materials, and leaves other lines as words", () => {
+  assert.deepEqual(craftNeeds("Flint 2/2 · Wood 0/1"), [{ name: "Flint", have: 2, n: 2 }, { name: "Wood", have: 0, n: 1 }]);
+  for (const s of ["", "Workshop lane", "Workbench · you have everything", "Kneel by the carcass. The kill counts once it is dressed · 1/5"]) assert.equal(craftNeeds(s), null, s);
+  for (const q of QUESTS) for (const s of q.steps) assert.equal(craftNeeds(`${s.sub} · 1/4`), null, `${q.id}: ${s.sub}`);
+});
+
+test("the first steps run one to four and nothing later counts as one", () => {
+  const [meet, , show] = QUESTS.find((q) => q.id === "q_bell")!.steps;
+  assert.deepEqual([firstStep(meet.text, meet.sub), firstStep("Gather for a Stone Knife", ""), firstStep("Make a Stone Knife", ""), firstStep(show.text, show.sub)], [1, 2, 3, 4]);
+  assert.equal(firstStep("Speak to Tanic", "Hearthfen · they have work for you"), null, "later work of his");
+  for (const q of QUESTS) if (q.id !== "q_bell") for (const s of q.steps) assert.equal(firstStep(s.text, s.sub), null, q.id);
 });
 
 test("starter flow walks Sera, the wolves, a pick, Mara, the copper, then the sword, in that order", () => {

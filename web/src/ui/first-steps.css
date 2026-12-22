@@ -1,0 +1,28 @@
+/* quest tracker: gathered materials ticked off, and a new character's first steps */
+.vm-needs { display: flex; flex-wrap: wrap; gap: 1px 12px; }
+.vm-needs em { font-style: normal; white-space: nowrap; }
+.vm-needs em::before {
+  content: "";
+  display: inline-block;
+  box-sizing: border-box;
+  width: 9px;
+  height: 9px;
+  margin-right: 6px;
+  border: 1.5px solid #d8ccb8;
+  border-radius: 2px;
+}
+.vm-needs em.is-done { color: #b9d68a; }
+.vm-needs em.is-done::before {
+  width: 6px;
+  height: 11px;
+  margin: 0 8px 0 1px;
+  border-color: #b9d68a;
+  border-width: 0 2px 2px 0;
+  border-radius: 0;
+  transform: rotate(40deg);
+}
+.vm-tracker > .vm-first-steps { display: flex; align-items: center; gap: 5px; color: #e4c988; }
+.vm-first-steps i { width: 7px; height: 7px; border: 1.5px solid var(--gold); transform: rotate(45deg); opacity: 0.6; }
+.vm-first-steps i.is-done { background: var(--gold); opacity: 1; }
+.vm-first-steps i.is-now { opacity: 1; box-shadow: 0 0 5px 1px var(--gold); }
+.vm-first-steps i:last-of-type { margin-right: 5px; }

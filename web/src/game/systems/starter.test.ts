@@ -32,7 +32,7 @@ test("the first knife: both materials stay on the list, then it says how to make
   };
   assert.deepEqual(lines({}), { text: "Gather for a Stone Knife", sub: "Flint 0/2 · Wood 0/1" });
   assert.deepEqual(lines({ mat_flint: 5 }), { text: "Gather for a Stone Knife", sub: "Flint 2/2 · Wood 0/1" });
-  assert.deepEqual(lines({ mat_flint: 2, mat_wood: 1 }), { text: "Make a Stone Knife", sub: "Open your bag and choose Craft. No bench needed." });
+  assert.deepEqual(lines({ mat_flint: 2, mat_wood: 1 }), { text: "Make a Stone Knife", sub: "Open your bag and choose Craft." });
 });
 
 test("the tracker reads counted materials, and leaves other lines as words", () => {

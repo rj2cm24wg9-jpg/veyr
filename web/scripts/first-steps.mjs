@@ -12,12 +12,17 @@ const h = await open({
   url: arg("url", "http://127.0.0.1:4173/"), width, height, touch: only !== "desktop", dpr: Number(arg("dpr", 1)), seed: 41, serviceWorkers: "block",
   query: "?bench=1&tier=low&seed=41&fixed=1&hold=1&batchSteps=1",
 });
-const { V, page } = h;
+const { page } = h;
+/** `step` only counts down in play: with a talk or the bag open, wait for the page instead. */
+const V = async (fn, ...a) => (fn === "step" && (await h.V("state")).mode !== "play" ? page.waitForTimeout(80) : h.V(fn, ...a));
 await page.addInitScript(() => { const t = setInterval(() => { if (window.__veyr) { window.__veyr.renderMin(12); clearInterval(t); } }, 50); });
-const shot = async (n) => { await V("renderMin", 1); await V("step", 6); await page.waitForTimeout(250); await page.screenshot({ path: `${out}/${only}-${n}.png` }); await V("renderMin", 12); };
+const shot = async (n) => {
+  // a place's name has the tracker's slot on a phone for its first seconds
+  for (let i = 0; i < 150 && await page.locator(".vm-place").count(); i++) { await V("step", 2); await page.waitForTimeout(100); }
+  await V("renderMin", 1); await V("step", 6); await page.waitForTimeout(250); await page.screenshot({ path: `${out}/${only}-${n}.png` }); await V("renderMin", 12); };
 const tracker = () => page.evaluate(() => ({
   title: document.querySelector(".vm-tracker-head b")?.textContent ?? "",
-  needs: [...document.querySelectorAll(".vm-needs em")].map((e) => e.textContent + (e.classList.contains("is-done") ? " done" : "")),
+  needs: [...document.querySelectorAll(".vm-track-needs em")].map((e) => e.textContent + (e.classList.contains("is-done") ? " done" : "")),
   step: document.querySelector(".vm-first-steps")?.getAttribute("aria-label") ?? null,
 }));
 /** Steps the game until the tracker's title matches. */

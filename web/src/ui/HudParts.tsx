@@ -40,7 +40,7 @@ function TrackerDetails({ title, sub }: { title: string; sub: string }) {
   return (
     <>
       {needs ? (
-        <span id="vm-tracker-details" className="vm-needs">
+        <span id="vm-tracker-details" className="vm-track-needs">
           {needs.map((n) => <em key={n.name} className={n.have >= n.n ? "is-done" : undefined}>{n.name} {n.have}/{n.n}</em>)}
         </span>
       ) : <span id="vm-tracker-details">{sub}</span>}

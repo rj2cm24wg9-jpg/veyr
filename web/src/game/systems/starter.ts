@@ -78,7 +78,7 @@ export function craftLines(beat: Extract<StarterBeat, { kind: "craft" }>, statio
   const name = ITEMS[beat.item].name;
   return missing.length
     ? { text: `Gather for a ${name}`, sub: list }
-    : { text: `Make a ${name}`, sub: beat.station === "hand" ? "Open your bag and choose Craft. No bench needed." : `${stationName} · you have everything` };
+    : { text: `Make a ${name}`, sub: beat.station === "hand" ? "Open your bag and choose Craft." : `${stationName} · you have everything` };
 }
 
 export type Need = { name: string; have: number; n: number };

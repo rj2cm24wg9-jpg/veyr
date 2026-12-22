@@ -99,6 +99,19 @@ MCP servers are declared in `.mcp.json`, started by `tools/mcp/launch.mjs`, no s
 A listed tool is not proof it works — test before relying on it, report what you ran.
 Blender MCP is not installed (GPL/GUI) — don't plan around it.
 
+## Session startup (permanent, Charlie 22 Dec 2026)
+Before any development work, every session (pinned, resumed, new) must:
+1. Read Anthropic's guide https://claude.dev/blog/getting-the-most-out-of-opus-5-6/ in full
+   and apply it: full problem + self-check, screenshots/drawings direct, planned follow-up
+   round (max two), capped testing, medium effort default, real-time vs offline explicit,
+   documented controls, quiet terminal = working, independent thinking.
+2. Check available tools/plugins/skills (Blender, Playwright, Chrome DevTools, Context7,
+   GitHub, Copilot, Supabase, Vercel, Three.js, Drive, Notion, 53 toolkit skills) and
+   actively use the relevant ones — Blender is default for all 3D work (characters, armour,
+   weapons, tools, animation, environment, buildings, creatures, materials, optimisation).
+   Never force irrelevant tools; verify a tool works before relying on it.
+3. Confirm in your first update: guide read, tools verified, model/effort, objective.
+
 ## Branches, merge, deploy
 - Max two open feature branches; one merge at a time; nearly-finished first; pinned sessions
   never paused/terminated/deprioritised. Never two lanes on the same files/prompt. Never force-push.

@@ -235,13 +235,16 @@ jobs:
 
   # Split from browser-smoke (measured run 50853164851: smoke 32.8m +
   # endings 5.5m sequential = critical path; endings also skipped entirely
-  # whenever smoke failed). Slice 9: music joins this job — endings measured
-  # 4.8 min and music 7.1 min (dispatch 50902645107), ~12 min sequential is
-  # far under the black-frame critical path and frees a runner slot at
-  # release for a queued black-frame leg. Same scripts/assertions/caps;
-  # trailing steps if: always() so no failure drops later coverage.
+  # whenever smoke failed). Slices 9+11 merged music/fight/zone-loading in
+  # here on median timings, but dispatch 50929712194 showed the variance:
+  # endings step 16.4 min + music step 17.4 min in one run made this a
+  # 43.0-min job, the longest completed leg. Slice 13 splits it back into
+  # endings+sheet (~16.6 min that run) and music+fight+zone (~26.1 min)
+  # as parallel jobs: +1 job (40 -> 41), same scripts/assertions/caps,
+  # trailing steps if: always() so no failure drops later coverage. Merge
+  # decisions from here use worst observed step times, not medians.
   browser-endings:
-    name: "browser: endings, character sheet, music and region loading"
+    name: "browser: endings and character sheet"
     needs: [changes, web-core]
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
@@ -258,15 +261,28 @@ jobs:
         if: always()
         timeout-minutes: 20
         run: node scripts/ui-sheet.mjs --url http://127.0.0.1:4173/ --out smoke-out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke-out-endings
+          path: web/smoke-out
+          if-no-files-found: ignore
+
+  browser-music:
+    name: "browser: music, music in a fight and region loading"
+    needs: [changes, web-core]
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/browser-setup
       # AUD: recorded music waits for a gesture, plays one piece, is not restarted; settings survive a reload
       - name: music (HEADLESS)
-        if: always()
         timeout-minutes: 20
         run: node scripts/music.mjs --url http://127.0.0.1:4173/ --out smoke-out
-      # Slice 11: music-fight + zone-loading join this job (measured dispatch
-      # 50919072786: endings job 14.4 min, fight job 7.0 min; ~21 min
-      # sequential is far under the black-frame critical path and frees a
-      # runner slot at release). Same scripts/assertions/caps, if: always().
       - name: music in a fight (HEADLESS)
         if: always()
         timeout-minutes: 20
@@ -278,7 +294,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: smoke-out-endings
+          name: smoke-out-music
           path: web/smoke-out
           if-no-files-found: ignore
 

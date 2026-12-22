@@ -298,3 +298,23 @@ programmatically: exactly 18 passes x 10 samples, each judged once;
 every browser script still invoked once; YAML parses. Projection until a
 dispatch measures it; not dispatched while 50929712194 is measuring
 slice 11 (same-ref concurrency would cancel it).
+
+Slice 11 near-final (dispatch 50929712194, c18ce629, checked 00:52Z):
+34 success / 3 failure / 1 running (desktop-dpr2 medium pass 1 samples
+1-5, started 00:20:55Z after a ~24-min queue; sibling half took 35.9
+min, so wall-clock projects ~63 min, worse than slices 9+10's 54.2 —
+variance + queue, not a new failure family). Failures classified from
+log lines, all known families: map phone-wide prompt-over-minimap, HUD
+layout overlaps, and music piece-restart counts (chronicle x3/x4,
+forgotten-kingdom restarts; same music family as #175/#178). Root
+cause of the long leg: slices 9+11 merged endings+sheet+music+fight+
+zone on median step times, but this run endings took 16.4 min and
+music 17.4 min, making one 43.0-min job — longest completed leg.
+Total completed runner-minutes 685.7 over ~20 concurrent slots is a
+~34-min floor; tail imbalance is the loss. Slice 13 splits that job
+into endings+sheet (~16.6 min this run) and music+fight+zone (~26.1
+min) in parallel, +1 job (40 -> 41), same scripts/assertions/caps,
+if: always() preserved. Merge decisions from here use worst observed
+step times. Not dispatched while 50929712194 is still running
+(same-ref concurrency would cancel it); slices 12+13 measure together
+in the next dispatch. Branch push alone triggers no CI.

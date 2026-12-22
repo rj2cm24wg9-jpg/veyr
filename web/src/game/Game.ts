@@ -58,6 +58,7 @@ import { WATER, installHeightFog, rockGeo, shared } from "./engine/kit";
 import { makeMaterials } from "./engine/materials";
 import { Particles, buildGlows } from "./engine/particles";
 import { ElementsVisuals } from "./engine/elements";
+import { leafy, lookAtPlayer, seeThrough, ContactShadows, installDuskTone, type Standing } from "./engine/dusk";
 import { FireLayer, type Fire } from "./vendor/patch-fire/index.js";
 import { Poser, buildRealisticHuman, poseHuman, type ArmourLook, type HumanAction, type HumanLook, type Rig } from "./engine/rig";
 import { advanceHumanGait, newGait, stepGait, strideAmp } from "./engine/procedural-locomotion";
@@ -465,7 +466,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   // drawn. three.js recommends turning this off in production; development builds (and ?shaderdebug=1) keep it.
   renderer.debug.checkShaderErrors = !import.meta.env.PROD || QS.get("shaderdebug") === "1";
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  installDuskTone(renderer); // ACES with the Painted Dusk grade, for whatever is drawn straight to the screen (all of Low)
   renderer.toneMappingExposure = 1.0;
   renderer.shadowMap.enabled = quality !== "low";
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -641,6 +642,25 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   scene.add(dust.points, sparks.points);
   scene.add(weather.root);
   const decals = new DecalPool(scene, shared.time);
+  const contact = new ContactShadows(scene);
+  const standing: Standing[] = [];
+  /** PAINTED-DUSK-01: the soft dark under everyone near enough to see, nearest first */
+  const groundBodies = () => {
+    standing.length = 0;
+    const add = (o: { x: number; z: number; yaw: number }, y: number, r: number, long = 1) => {
+      if (Math.abs(o.x - camera.position.x) < 34 && Math.abs(o.z - camera.position.z) < 34) standing.push({ x: o.x, y, z: o.z, yaw: o.yaw, r, long });
+    };
+    if (mode !== "loading") {
+      if (!atEye && playerRig?.group.visible) add(P, P.y, riding ? 0.62 : 0.5, riding ? 2 : 1);
+      for (const n of npcs) if (n.zone === P.zone && n.rig.group.visible) add(n, n.y, 0.5);
+      if (online) for (const r of online.remotes.values()) if (r.state.zone === P.zone && r.rig.group.visible) add(r.state, r.state.y, 0.5);
+      for (const m of mobs) if (m.zone === P.zone && m.rig.group.visible && m.alive) add(m, m.y, m.cfg.radius * (m.fourLegged ? 0.95 : 1.15), m.fourLegged ? 1.7 : 1);
+      for (const b of bosses.values()) if (b.def.zone === P.zone && b.st !== "dead") add(b, groundAt(b.x, b.z), b.def.id === "cookie" ? 1.5 : 0.95, b.def.id === "boe" ? 1.6 : 1);
+    }
+    if (standing.length > 40) standing.sort((a, b) => (a.x - camera.position.x) ** 2 + (a.z - camera.position.z) ** 2 - (b.x - camera.position.x) ** 2 - (b.z - camera.position.z) ** 2);
+    // real shadows do most of the work on Medium and High
+    contact.update(standing, groundAt, quality === "low" ? 0.78 : 0.4);
+  };
   const flashes = new Flashes(scene);
   const beam = new Beam(scene);
 
@@ -2248,7 +2268,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       model.position.copy(position);
       model.rotation.y = yaw;
       model.scale.setScalar(scale);
-      model.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
+      const tree = url.includes("_tree_");
+      model.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh) return;
+        m.castShadow = m.receiveShadow = true;
+        // the template's own material, shared by every copy: dressed once
+        if (tree) for (const mat of Array.isArray(m.material) ? m.material : [m.material]) if (!mat.userData.leafy) { mat.userData.leafy = true; seeThrough(leafy(mat)); }
+      });
       parent.add(model);
     }, () => {});
   }
@@ -6856,30 +6883,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           const key = mobKey.get(m);
           if (m.alive && key) reloadedTimers.delete(key);
         }
-        // keep mobs apart (PERF-01: squared distances with a cheap axis reject, no sqrt on the
-        // reject path, and every other frame — separation is cosmetic at 30 Hz)
-        if (frameN % 2 === 0) {
-          for (let i = 0; i < mobs.length; i++)
-            for (let j = i + 1; j < mobs.length; j++) {
-              const a = mobs[i];
-              const b = mobs[j];
-              if (!a.alive || !b.alive || a.zone !== b.zone || a.puppet || b.puppet) continue;
-              const dx = b.x - a.x;
-              const dz = b.z - a.z;
-              const min = a.cfg.radius + b.cfg.radius;
-              if (Math.abs(dx) >= min || Math.abs(dz) >= min) continue;
-              const d2 = dx * dx + dz * dz;
-              if (d2 >= min * min || d2 < 0.000001) continue;
-              const d = Math.sqrt(d2);
-              const push = (min - d) / 2;
-              const kx = (dx / d) * push;
-              const kz = (dz / d) * push;
-              a.x -= kx;
-              a.z -= kz;
-              b.x += kx;
-              b.z += kz;
-            }
-        }
+        // foes are kept apart, by weight, as each one moves (Mob.stepClear, BODY-01)
         nanCheck("mobs");
         tendCarcasses();
         updateBolts(dt);
@@ -6976,6 +6980,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
     } else if (!BATCH_STEPS || (!held && stepLeft === 0)) {
       updateFireFx(rdt);
+      groundBodies();
+      lookAtPlayer(camera, mode === "loading" || atEye || !playerRig?.group.visible ? null : { x: P.x, y: P.y + 1.1, z: P.z });
       draw(rdt);
     }
     hudT += rdt;
@@ -8724,6 +8730,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       cancelAnimationFrame(raf);
       hands?.dispose();
       perfHud.dispose();
+      contact.dispose();
       steed?.dispose();
       companion.dispose();
       leaveOnline();

@@ -1383,6 +1383,11 @@ export class Mob {
     return d;
   }
 
+  /** longer than it is wide */
+  get fourLegged() {
+    return !!this.wild || this.kind === "horse" || this.cfg.family === "hound";
+  }
+
   /** the share of a shove this body takes (body.ts): light 1, heavy 0.3 */
   get takes() {
     return this.kind === "horse" || this.kind === "redcap" ? 0.3 : this.cfg.mass ?? 1;
@@ -1403,8 +1408,8 @@ export class Mob {
     const r = this.cfg.radius;
     for (const o of PACK) {
       if (o === this || o.env !== this.env || !o.alive || o.zone !== this.zone) continue;
-      const reach = (r + o.cfg.radius) * 0.9;
-      if (Math.abs(o.x - this.x) < reach && Math.abs(o.z - this.z) < reach) near.push({ x: o.x, z: o.z, r: o.cfg.radius * 0.9, takes: o.takes, id: o.id });
+      const reach = r + o.cfg.radius;
+      if (Math.abs(o.x - this.x) < reach && Math.abs(o.z - this.z) < reach) near.push({ x: o.x, z: o.z, r: o.cfg.radius, takes: o.takes, id: o.id });
     }
     // a rolling player passes through; a standing one is not walked into
     for (const q of this.env.players()) if (!q.dead && q.zone === this.zone && q.iframe <= 0 && Math.abs(q.x - this.x) < r + 0.5 && Math.abs(q.z - this.z) < r + 0.5) near.push({ x: q.x, z: q.z, r: 0.38, takes: 0, solid: true });

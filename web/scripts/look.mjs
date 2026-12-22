@@ -6,19 +6,17 @@ import { OX, arg, open } from "./lib/harness.mjs";
 
 const out = arg("out", "/tmp/look"), tag = arg("tag", "now"), set = arg("set", "world"), quality = arg("quality", "low"), only = arg("views", "");
 mkdirSync(out, { recursive: true });
-const h = await open({ url: arg("url", "http://127.0.0.1:4173/"), width: +arg("w", 1280), height: +arg("h", 720), quality, touch: process.argv.includes("--touch"), query: "?fixed=1&seed=1" + (set === "world" || set === "hud" ? "" : "&hold=1"), seed: 1 });
+const h = await open({ url: arg("url", "http://127.0.0.1:4173/"), width: +arg("w", 1280), height: +arg("h", 720), quality, touch: process.argv.includes("--touch"), query: "?fixed=1&seed=1&hold=1", seed: 1 });
 const { page, V } = h;
-const held = set === "mob" || set === "boss";
 const log = { set, quality, stats: {}, errors: h.errors };
 /** run n frames; only the last is drawn when the clock is held, so a second of play costs one picture */
 const step = async (n) => {
-  if (!held) return h.settle(n);
   await V("renderMin", 100000);
   if (n > 1) await V("step", n - 1);
   await V("renderMin", 1);
   await V("step", 1);
 };
-const shot = async (name) => { await page.screenshot({ path: `${out}/${tag}-${quality}-${name}.png` }); log.stats[name] = await V("perf"); };
+const shot = async (name) => { await page.screenshot({ path: `${out}/${tag}-${quality}-${name}.png` }); log.stats[name] = 1; };
 const want = (n) => !only || only.split(",").includes(n);
 const quiet = ".vm-toast,.vm-region,.vm-place,.vm-hint{opacity:0!important}";
 // [name, zone, x, z, yaw, hour, camera distance]
@@ -27,19 +25,20 @@ const WORLD = [
   ["night", "over", -2, -4, 2.2, 22.5], ["kingdom", "kingdom", 0, 0, 0.5, 15], ["mire", "mire", 0, 0, 0.4, 14], ["waste", "waste", 0, 0, 0.3, 13],
 ];
 try {
-  if (held) {
-    // the clock is held from the first frame, so it has to be fed while the menus lead into the world
-    const feed = setInterval(() => page.evaluate(() => window.__veyr?.step?.(2)).catch(() => {}), 60);
-    await h.enter("Look");
-    clearInterval(feed);
-    await page.waitForTimeout(500);
-  } else await h.enter("Look");
+  // the clock is held from the first frame, so it has to be fed while the menus lead into the world
+  const feed = setInterval(() => page.evaluate(() => window.__veyr?.step?.(2)).catch(() => {}), 60);
+  await h.enter("Look");
+  // the solo world's own heartbeat sets the hour: hold the one asked for
+  await page.evaluate(() => { window.__hour = 12; setInterval(() => window.__veyr.setHour(window.__hour), 8); });
+  await page.waitForTimeout(4000); // out of the wake-up fade
+  clearInterval(feed);
+  await page.waitForTimeout(500);
   await V("setWeather", "zone");
   await V("god", true);
   await V("setLevel", 12);
   if (set !== "hud") await page.addStyleTag({ content: quiet });
   const go = async (zone, x, z, yaw, hour) => {
-    await V("setHour", hour); await V("loadZone", zone); await V("teleport", OX[zone] + x, z, zone); await V("face", yaw); await step(held ? 30 : 12);
+    await page.evaluate((h) => { window.__hour = h; }, hour); await V("loadZone", zone); await V("teleport", OX[zone] + x, z, zone); await V("face", yaw); await step(200);
   };
   if (set === "world" || set === "hud") {
     for (const [name, zone, x, z, yaw, hour, cam] of set === "hud" ? [["hud", "over", 1.5, -16, 3.3, 10]] : WORLD) {
@@ -47,14 +46,14 @@ try {
       await go(zone, x, z, yaw, hour);
       await V("camDistance", cam ?? null);
       if (set === "hud") { await V("wield", "wpn_iron_longsword").catch(() => {}); await V("takeBlow", 30); }
-      await h.settle(cam ? 12 : 8);
+      await step(20);
       await shot(name);
     }
   }
   if (set === "mob") {
     const kind = arg("kind", "wolf"), zone = arg("zone", "over");
     await V("loadZone", zone);
-    await V("setHour", 15);
+    await page.evaluate(() => { window.__hour = 15; });
     await step(5);
     const list = (await V("zoneMobs", zone)).filter((m) => m.k === kind && m.alive);
     const m0 = list[+arg("nth", 0)];
@@ -64,6 +63,15 @@ try {
     await V("camDistance", 6.5);
     let m = await mob(), st = m.st, tells = 0;
     log.trace = [];
+    // wake it: one light blow, then stand and let it come
+    for (let k = 0; k < 6 && (await mob()).hp === m0.hp; k++) {
+      m = await mob();
+      await V("teleport", m.x + 1.2, m.z, zone);
+      await V("aim", m.x, m.z);
+      await V("swing", false);
+      await V("renderMin", 100000);
+      await V("step", 30);
+    }
     for (let i = 0; i < 900; i++) {
       await V("aim", m.x, m.z);
       await V("heal");
@@ -72,7 +80,7 @@ try {
       m = await mob();
       if (m.st !== st) {
         log.trace.push([i * 2, st, m.st, +m.x.toFixed(2), +m.z.toFixed(2)]);
-        if (m.st === "tell" && ++tells === 1) { await V("face", Math.atan2(m.x - (await V("state")).x, m.z - (await V("state")).z), 0.62); await step(18); await shot("mob-tell"); }
+        if (m.st === "tell" && ++tells === 1) { await V("face", Math.atan2(m.x - (await V("state")).x, m.z - (await V("state")).z), 0.62); await step(+arg("into", 18)); await shot("mob-tell"); }
         else if (m.st === "active" && tells >= 1) { await V("renderMin", 1); await V("step", 2); await shot("mob-strike"); st = m.st; break; }
         st = (await mob()).st;
       }
@@ -100,8 +108,21 @@ try {
     const id = arg("id", "boe"), zone = arg("zone", "kennel"), [x, z] = arg("at", "0,107").split(",").map(Number);
     await go(zone, x, z, 0, 12);
     await V("camDistance", 9);
+    await V("soloPlace"); // the solo server only starts a fight for someone it knows is there
+    await step(60);
     let b = await V("bossState", id), st = b.st, shots = 0;
     log.trace = [];
+    // draw first blood
+    for (let k = 0; k < 40 && (await V("bossState", id)).hp >= b.max; k++) {
+      const n = await V("bossState", id);
+      if (n.st !== "dormant" && n.st !== "intro") { await V("teleport", n.x, n.z - 1.6, zone); await V("aim", n.x, n.z); await V("swing", false); }
+      await V("renderMin", 100000);
+      await V("step", 30);
+      await page.waitForTimeout(150);
+    }
+    b = await V("bossState", id);
+    log.awake = b;
+    await V("teleport", b.x, b.z - 6, zone);
     for (let i = 0; i < 1500 && shots < 3; i++) {
       await V("aim", b.x, b.z);
       await V("heal");
@@ -134,6 +155,6 @@ try {
     }
   }
 } catch (e) { log.errors.push("look: " + e.message); }
-writeFileSync(`${out}/${tag}-${quality}-${set}${held ? "-" + arg("kind", arg("id", "x")) : ""}.json`, JSON.stringify(log, null, 1));
+writeFileSync(`${out}/${tag}-${quality}-${set}${set === "mob" || set === "boss" ? "-" + arg("kind", arg("id", "x")) : ""}.json`, JSON.stringify(log, null, 1));
 console.log(JSON.stringify({ stats: log.stats, travel: log.travel, trace: log.trace?.slice(-6), errors: log.errors.slice(0, 5) }));
 await h.browser.close();

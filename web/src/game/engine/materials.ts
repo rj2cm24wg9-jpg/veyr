@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { leafy, seeThrough } from "./dusk.ts";
 import { painted, windy, windyBaked } from "./kit.ts";
 import {
   foliageTex,
@@ -29,10 +30,10 @@ export function makeMaterials() {
     window: new THREE.MeshStandardMaterial({ color: 0x2a2018, emissive: 0xffb050, emissiveIntensity: 0, roughness: 0.28 }),
     ember: new THREE.MeshBasicMaterial({ color: 0xff7a2a }),
     bark: L({ map: barkTex(false) }, 0.96),
-    fern: painted(windy(B({ map: fernTex(), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.98 }), 0.08, 0.1, 1), 0.6),
+    fern: leafy(painted(windy(B({ map: fernTex(), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.98 }), 0.08, 0.1, 1), 0.6)),
     grass: windy(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), 0.12, 0.05, 0.6),
-    wheat: painted(windy(B({ map: wheatTex(), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.98 }), 0.16, 0.2, 1.2), 0.6),
-    foliage: painted(windyBaked(B({ map: foliageTex(), alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.94 }), 0.35), 0.7),
+    wheat: leafy(painted(windy(B({ map: wheatTex(), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.98 }), 0.16, 0.2, 1.2), 0.6)),
+    foliage: seeThrough(leafy(painted(windyBaked(B({ map: foliageTex(), alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.94 }), 0.35), 0.7))),
     clutter: L({}),
   };
 }

@@ -1,3 +1,4 @@
+import { GRAVES, QUEST_STONES } from "../data/naming.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { EDGE_ITEMS, QUESTS, QUEST_BY_ID } from "../data/quests.ts";
@@ -511,4 +512,10 @@ test("starter: every edge The Bell Rang accepts is an edge to Tanic, the castle 
   assert.equal(holdsEdge([]), false);
   assert.equal(holdsEdge([{ uid: "i1", def: "mat_flint", count: 2, equipped: false }]), false);
   assert.equal(holdsEdge([{ uid: "i1", def: "wpn_fists", count: 1, equipped: false }]), false);
+});
+
+test("Maren's Name leads to a headstone that stands in shared worlds", () => {
+  const step = QUESTS.find((q) => q.id === "q_marens_name")!.steps[0] as { x: number; z: number };
+  const stone = GRAVES.find((g) => g.x === step.x && g.z === step.z);
+  assert.ok(stone && QUEST_STONES.has(stone.id));
 });

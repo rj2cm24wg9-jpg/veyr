@@ -43,13 +43,15 @@ try {
     for (const [dx, dz] of [[1.1, 0], [-1.1, 0], [0, 1.1], [0, -1.1]]) {
       if ((await p.state()).mode === "bag") await p.V("press", "bag");
       await p.teleport("kingdom", holt.x - ZONES.kingdom.ox + dx, holt.z + dz);
-      await p.V("face", Math.atan2(-dx, -dz));
+      // Holt works under the smithy roof: bring the camera in under it, or it looks down through the thatch
+      await p.V("face", Math.atan2(-dx, -dz), 0.12);
+      await p.V("camDistance", 2.2);
       opened = await until(async () => {
         // his forge station may have answered instead: close it (the bag toggles) and face him again
         const m = (await p.state()).mode;
         if (m === "bag") await p.V("press", "bag");
         else if (m !== "play" && m !== "talk") await p.clearModals();
-        await p.V("face", Math.atan2(-dx, -dz));
+        await p.V("face", Math.atan2(-dx, -dz), 0.12);
         await p.V("interact");
         return (await p.state()).mode === "talk";
       }, { timeout: 8000, every: 400 });
@@ -67,6 +69,7 @@ try {
   await talkThrough("offer");
   assert.ok(await until(async () => !!(await p.character()).quests[quest.id], { timeout: 15000, every: 300 }), "Maren's Name taken from Holt");
   log("taken from Holt");
+  await p.V("camDistance", null);
 
   // the grave: followed from the Journal, the objective marks it
   await p.page.click('[aria-label="Journal"]');
@@ -85,7 +88,11 @@ try {
   assert.ok(grave, `the objective marks the grave (it reads "${(await obj()).text}")`);
   const gx = grave.at.x - ZONES.waste.ox, gz = grave.at.z;
   assert.ok(Math.hypot(gx - quest.steps[0].x, gz - quest.steps[0].z) < 1, `the marker is on the stone (${gx.toFixed(1)}, ${gz.toFixed(1)})`);
-  await p.teleport("waste", gx + 1.5, gz);
+  // beside the stone, turned to it, so the picture shows what the player finds
+  await p.teleport("waste", gx + 1.3, gz + 2.5);
+  await p.V("face", Math.PI, 0.35);
+  const stone = (await p.V("graves")).find((g) => g.id === "g_waste_maren");
+  assert.ok(stone?.at && stone.shown, "there is a headstone to find at Maren Holt's grave, in a shared world too");
   await shot("grave");
   const next = await until(async () => { const v = await obj(); return /Lay the dead in her row/.test(v.text) ? v : false; }, { timeout: 30000, every: 300 });
   assert.ok(next, `standing at the grave passes the step (objective "${(await obj()).text}")`);

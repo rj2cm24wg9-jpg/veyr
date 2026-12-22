@@ -2,6 +2,7 @@
  * Naming the dead. The Grave King forbade burial, so the dead of the Wasteland forgot who they were.
  * A few graves still carry a name. Take one up, say it to one of the walking dead, and it lies down for good.
  * Single-player worlds only; the names given back are kept with the codex on this device.
+ * A shared world shows only the stones a quest sends a party to (QUEST_STONES), with no name to take.
  */
 import type { Find } from "./explore.ts";
 
@@ -15,6 +16,9 @@ export const GRAVES: Grave[] = [
   { id: "g_waste_brann", zone: "waste", kind: "grave", x: -36, z: 70, name: "Brann Dace", text: "\"Brann Dace. Owed money in three towns. Paid in full here.\"", said: "It laughs, or the wind does. Then nothing." },
   { id: "g_waste_edda", zone: "waste", kind: "grave", x: 30, z: 108, name: "Edda Thorne", text: "\"Edda Thorne, last to leave the Citadel gate. She was not leaving.\"", said: "It turns once toward the Citadel, and lets go." },
 ];
+
+/** Stones a quest leads to: they stand in shared worlds too, so the party finds something there. */
+export const QUEST_STONES: ReadonlySet<string> = new Set(["g_waste_maren"]);
 
 /** The dead who can still be told who they were: the rank and file, not their captains or what calls them. */
 export const NAMEABLE = ["skeleton", "zombie", "undead_knight", "crypt_dead", "drowned"];

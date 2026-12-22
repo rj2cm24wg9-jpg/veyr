@@ -117,7 +117,7 @@ import { ENCOUNTERS, type EncounterDef } from "./data/encounters";
 import { encounterLabel, encounterVisible, tollOutcome, travellerOutcome, type EncounterCtx } from "./systems/encounters";
 import { ORES, SEAM_REACH, VEINS, broken, pickFor, seamDamage, seamInFront, veinRefusal, type SeamState, type Vein } from "./data/mining";
 import type { Block } from "./world/excavation";
-import { GRAVES, NAME_ALL, NAME_CROWNS, canName, graveLabel, laid, namesLeft } from "./data/naming";
+import { GRAVES, NAME_ALL, NAME_CROWNS, QUEST_STONES, canName, graveLabel, laid, namesLeft } from "./data/naming";
 import { BEASTS, DEEDS, TIPS, freshCodex, loadCodex, nextTip, saveCodex, type Codex } from "./data/codex";
 import { REMATCH, RUMOURS, rematchCrowns, cardView, charmKey, charms, trophies, trophyLines, nextRumour, placesView, remark, studyNext, studyNotes, studyRank } from "./data/renown.ts";
 import type { Card, Charm, PlaceView } from "./data/renown.ts";
@@ -2901,9 +2901,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const got = f.kind === "vein" ? broken(codex.mg, f.id) : f.kind === "grave" ? laid(codex.nd, f.id) || carried === f.id : found(f.id);
       const wall = f.kind === "vein" ? m.root.getObjectByName("wall") : null;
       if (wall) wall.visible = !got;
-      m.root.visible = !sharedNow();
-      m.glow.visible = !got;
-      if (!got) {
+      // in a shared world a quest's stone stands, without the glint that marks a name to take
+      const stoneOnly = sharedNow() && f.kind === "grave" && QUEST_STONES.has(f.id);
+      m.root.visible = !sharedNow() || stoneOnly;
+      m.glow.visible = !got && !stoneOnly;
+      if (!got && !stoneOnly) {
         m.glow.position.y = (f.kind === "cache" ? 1.0 : f.kind === "vein" ? 2.1 : 1.35) + Math.sin(findT * 2 + m.x) * 0.06;
         (m.glow.material as THREE.MeshBasicMaterial).opacity = 0.55 + Math.sin(findT * 3 + m.z) * 0.35;
         if (f.kind !== "cache") m.glow.rotation.z = findT * 0.6;
@@ -3185,7 +3187,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         if (!m) continue;
         interacts.push({ x: m.x, z: m.z, r: 3.2, zone: v.zone, label: () => (broken(codex.mg, v.id) ? null : "Break the ore wall"), act: () => breakVein(v) });
       }
-    if (!sharedNow())
+    if (sharedNow()) for (const g of GRAVES) { if (QUEST_STONES.has(g.id)) buildFind(g); }
+    else
       for (const g of GRAVES) {
         const m = buildFind(g);
         if (!m) continue;
@@ -9281,7 +9284,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     },
     ground: (x: number, z: number) => ({ y: groundAt(x, z), blocked: blockedAt(x, z) }),
     veins: () => VEINS.map((v) => ({ id: v.id, zone: v.zone, tier: v.tier, broken: broken(codex.mg, v.id), at: findMeshes.get(v.id) ? { x: findMeshes.get(v.id)!.x, z: findMeshes.get(v.id)!.z } : null })),
-    graves: () => GRAVES.map((g) => ({ id: g.id, name: g.name, laid: laid(codex.nd, g.id), carried: carried === g.id, at: findMeshes.get(g.id) ? { x: findMeshes.get(g.id)!.x, z: findMeshes.get(g.id)!.z } : null })),
+    graves: () => GRAVES.map((g) => ({ id: g.id, name: g.name, laid: laid(codex.nd, g.id), carried: carried === g.id, shown: !!findMeshes.get(g.id)?.root.visible, at: findMeshes.get(g.id) ? { x: findMeshes.get(g.id)!.x, z: findMeshes.get(g.id)!.z } : null })),
     finds: () => FINDS.map((f) => ({ id: f.id, zone: f.zone, kind: f.kind, got: found(f.id), at: findMeshes.get(f.id) ? { x: findMeshes.get(f.id)!.x, z: findMeshes.get(f.id)!.z } : null })),
     setLevel: (n: number) => applyProgress({ xp: LEVEL_XP[n - 1] ?? 0, level: n }),
     perspective: () => ({ ...view, atEye, pitch: camPitch, eye: camera.position.toArray(), fovNow: camera.fov,

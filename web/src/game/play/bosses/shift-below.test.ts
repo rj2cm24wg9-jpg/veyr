@@ -1,0 +1,346 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { registerHooks } from "node:module";
+import * as THREE from "three";
+import { BOSSES, bossHp } from "../../data/bosses.ts";
+import { PRESS_MIN_TELL } from "../../data/bosstune.ts";
+import { ITEMS } from "../../data/items.ts";
+import { ZONES } from "../../data/zones.ts";
+import { mineFloor, mineHeadroom, mineInside } from "../../world/mineLayout.ts";
+import type { BossEnv } from "../bossapi";
+import type { HurtOpts, PlayerState } from "../env";
+import type { ShiftParts } from "./shift-below";
+
+const hooks = registerHooks({
+  resolve(specifier, context, nextResolve) {
+    try {
+      return nextResolve(specifier, context);
+    } catch (error) {
+      if (specifier.startsWith(".") && !/\.[^/]+$/.test(specifier)) return nextResolve(`${specifier}.ts`, context);
+      throw error;
+    }
+  },
+});
+const { ShiftBelow, SHIFT, SHIFT_BELOW, CRANKS } = await import("./shift-below.ts").finally(() => hooks.deregister());
+
+const OX = ZONES.mine.ox;
+const DT = 1 / 30;
+type Hurt = { q: PlayerState; dmg: number; x: number; z: number; o: HurtOpts };
+type Show = { shape: number; x: number; z: number; yaw: number; r: number; p: number; color?: number };
+
+function world(at: [number, number][] = [[-4, 66.5]]) {
+  const hurts: Hurt[] = [];
+  const words: string[] = [];
+  const shows: Show[] = [];
+  let out = 0; // decals not given back
+  const foes = at.map(([x, z]) => ({ x: OX + x, z, zone: "mine", dead: false }) as unknown as PlayerState);
+  const quiet = new Proxy({}, { get: () => () => undefined });
+  const env = {
+    time: 0, player: foes[0], players: () => foes, heard: () => true, audio: quiet, dust: quiet, sparks: quiet, flashes: quiet, shake: () => {},
+    speak: (t: string) => words.push(t), floater: (t: string) => words.push(t),
+    decals: {
+      get: () => (out++, { show: (shape: number, x: number, _y: number, z: number, yaw: number, r: number, p: number, o: { color?: number }) => shows.push({ shape, x, z, yaw, r, p, color: o.color }) }),
+      release: (d: unknown) => void (d && out--),
+    },
+    hurt: (q: PlayerState, dmg: number, x: number, z: number, o: HurtOpts) => (hurts.push({ q, dmg, x, z, o }), true),
+    col: { resolve: (x: number, z: number) => ({ x, z }) },
+    groundAt: (x: number, z: number) => mineFloor(x - OX, z),
+    blocked: (x: number, z: number) => !mineInside(x - OX, z),
+  };
+  const parent = new THREE.Group();
+  const piece = () => ({ geo: new THREE.BufferGeometry(), at: new THREE.Vector3() });
+  const parts = Object.fromEntries(["frame", "lamps", "drum", "hook", "chain", "cage_b", "crank_post", "crank_wheel"].map((n) => [n, piece()])) as ShiftParts;
+  const boss = new ShiftBelow(env as unknown as BossEnv, parent, parts);
+  const tick = (n = 1) => {
+    for (let i = 0; i < n; i++) {
+      env.time += DT;
+      boss.update(DT, true);
+    }
+  };
+  /** runs until `f`; returns seconds taken */
+  const until = (f: () => boolean, max = 40) => {
+    let t = 0;
+    while (!f()) {
+      assert.ok(t < max, `gave up in ${boss.st}, phase ${boss.phaseN}`);
+      tick();
+      t += DT;
+    }
+    return t;
+  };
+  const hit = (hp: number) => boss.netHit(hp, foes[0].x, foes[0].z, false, false);
+  const toPhase = (n: 2 | 3) => {
+    if (boss.st === "dormant") boss.startIntro();
+    until(() => boss.st === "haul");
+    hit(Math.floor(boss.max * (n === 2 ? 0.55 : 0.2)));
+    until(() => boss.phaseN === n && boss.st === "haul");
+  };
+  return { boss, env, foes, hurts, words, shows, parent, tick, until, hit, toPhase, held: () => out };
+}
+
+test("data: sits between Bram and Boe, pays items that exist, and is not registered by this change", () => {
+  assert.equal(BOSSES.shift_below, undefined);
+  assert.ok(BOSSES.bram.hp < SHIFT_BELOW.hp && SHIFT_BELOW.hp < BOSSES.boe.hp);
+  assert.deepEqual([1, 2, 3, 4].map((n) => bossHp(SHIFT_BELOW, n)), [660, 1056, 1452, 1848]);
+  for (const [id] of SHIFT_BELOW.rewards) assert.ok(ITEMS[id], id);
+  assert.ok(!Object.values(BOSSES).some((b) => b.zone === SHIFT_BELOW.zone), "one boss to a zone");
+});
+
+test("the landing: both cranks and the whole floor can be reached, and a raised cage fits under the roof", () => {
+  for (const c of CRANKS) {
+    for (let a = 0; a < 6.28; a += 0.5) {
+      const r = 0.7; // somewhere to stand on every side of the post
+      assert.ok(mineInside(c.x + Math.cos(a) * r, c.z + Math.sin(a) * r), `crank ${c.x} at ${a}`);
+    }
+    assert.ok(Math.hypot(c.x - SHIFT_BELOW.x, c.z - SHIFT_BELOW.z) < SHIFT_BELOW.r, "inside the arena");
+  }
+  assert.ok(CRANKS[0].x < SHIFT_BELOW.x && CRANKS[1].x > SHIFT_BELOW.x, "one each side");
+  assert.ok(mineHeadroom(SHIFT_BELOW.x, SHIFT_BELOW.z) > 4.4 + 3.3, "4.4 m of lift and a 3.3 m cage");
+});
+
+test("tells are long enough to answer: hook and chain 0.65 s, falling cages 1.2 s and half a second standing still", () => {
+  assert.ok(Math.min(SHIFT.sway.tell, SHIFT.sway.back, SHIFT.lash.tell) >= 0.65);
+  assert.ok(SHIFT.drop.hoist + SHIFT.drop.fall >= PRESS_MIN_TELL && SHIFT.second.tell >= PRESS_MIN_TELL);
+  assert.ok(SHIFT.drop.lock + SHIFT.drop.fall >= 0.5 && SHIFT.second.lock >= 0.5);
+});
+
+test("phase one goes hook, chain, hook, drop, each after its own red tell", () => {
+  const w = world();
+  w.boss.startIntro();
+  const seen: string[] = [];
+  let last = "";
+  for (let i = 0; i < 900 && seen.length < 4; i++) {
+    w.tick();
+    if (w.boss.st !== last && ["swaytell", "lashtell", "hoist"].includes(w.boss.st)) seen.push(w.boss.st);
+    last = w.boss.st;
+  }
+  assert.deepEqual(seen, ["swaytell", "lashtell", "swaytell", "hoist"]);
+  assert.deepEqual([...new Set(w.shows.map((s) => s.shape))].sort(), [0, 1, 2], "ring, cone and line");
+  assert.ok(w.shows.every((s) => s.color === 0xd8452a), "every one red; no crank ring yet");
+});
+
+test("the hook hits only in front, can be blocked and parried, and a parry opens the axle", () => {
+  const w = world();
+  w.boss.startIntro();
+  w.until(() => w.boss.st === "sway");
+  w.tick();
+  assert.equal(w.hurts.length, 1);
+  assert.ok(w.hurts[0].o.parryable && !w.hurts[0].o.unblockable);
+  assert.equal(w.hurts[0].o.src, "shift_below");
+  w.tick(5);
+  assert.equal(w.hurts.length, 1, "once a swing");
+  w.hurts[0].o.source!.stagger(1.5);
+  assert.equal(w.boss.st, "stagger");
+  assert.ok(w.boss.hitFlags().dizzy);
+
+  const b = world();
+  b.boss.startIntro();
+  b.until(() => b.boss.st === "swaytell" && b.boss.t < 0.2);
+  b.foes[0].x = b.boss.x - Math.sin(b.boss.yaw) * 2; // through to its back once it has stopped turning
+  b.foes[0].z = b.boss.z - Math.cos(b.boss.yaw) * 2;
+  b.until(() => b.boss.st === "rest");
+  assert.equal(b.hurts.length, 0);
+});
+
+test("the chain can be blocked but not parried, and misses whoever steps off its line", () => {
+  for (const step of [false, true]) {
+    const w = world([[-4, 70]]);
+    w.boss.startIntro();
+    w.until(() => w.boss.st === "lashtell" && w.boss.t < 0.3);
+    if (step) {
+      w.foes[0].x += Math.cos(w.boss.yaw) * 1.6;
+      w.foes[0].z -= Math.sin(w.boss.yaw) * 1.6;
+    }
+    w.until(() => w.boss.st === "rest");
+    const lash = w.hurts.filter((h) => h.dmg === SHIFT.lash.dmg);
+    assert.equal(lash.length, step ? 0 : 1);
+    if (!step) assert.ok(!lash[0].o.parryable && !lash[0].o.unblockable);
+    w.boss.parry(1);
+    assert.equal(w.boss.st, "rest");
+  }
+});
+
+test("the drop follows, then holds still; walking out of it is enough, and the jam opens the axle", () => {
+  for (const walk of [false, true]) {
+    const w = world();
+    w.boss.startIntro();
+    w.until(() => w.boss.st === "hoist");
+    w.tick(3);
+    assert.equal(w.boss.canTakeHit(), false, "out of reach");
+    w.until(() => w.boss.t <= SHIFT.drop.lock);
+    const ring = w.shows.at(-1)!;
+    w.hurts.length = 0;
+    let secs = 0;
+    while (w.boss.st !== "jam") {
+      if (walk) w.foes[0].z += 4 * DT; // an ordinary walk
+      w.tick();
+      secs += DT;
+      if (w.boss.st !== "jam") assert.deepEqual([w.shows.at(-1)!.x, w.shows.at(-1)!.z], [ring.x, ring.z]);
+    }
+    assert.ok(Math.abs(secs - 0.7) < 0.1, `${secs}`);
+    assert.equal(w.hurts.length, walk ? 0 : 1);
+    if (!walk) assert.ok(w.hurts[0].o.unblockable);
+    assert.ok(w.boss.canTakeHit() && w.boss.hitFlags().dizzy);
+    assert.ok(w.until(() => !w.boss.hitFlags().dizzy) > 2.4);
+  }
+});
+
+test("the drop goes to whoever hangs back, and never into rock", () => {
+  const w = world([[-4, 65.5], [-10.8, 64]]);
+  w.boss.startIntro();
+  w.until(() => w.boss.st === "fall");
+  assert.ok(w.boss.x < OX - 8, "the far player");
+  assert.ok(mineInside(w.boss.x - OX, w.boss.z));
+});
+
+test("phase two waits for the blow under way, then sends a second cage after the first", () => {
+  const w = world();
+  w.boss.startIntro();
+  w.until(() => w.boss.st === "swaytell");
+  w.hit(360);
+  assert.ok(w.until(() => w.boss.st === "surge") > 0.8, "the tell and the swing played out");
+  assert.equal(w.boss.canTakeHit(), false);
+  w.until(() => w.boss.second !== null);
+  const born = w.env.time;
+  w.until(() => w.boss.st === "jam");
+  const first = w.env.time;
+  assert.ok(w.boss.second, "still coming when the first has landed");
+  w.hurts.length = 0;
+  w.until(() => w.boss.second === null);
+  assert.ok(w.env.time - born >= PRESS_MIN_TELL && w.env.time - first > 0.4);
+  assert.equal(w.hurts[0].dmg, SHIFT.second.dmg);
+  assert.equal(w.boss.st, "jam", "the axle is still open after it");
+  assert.ok(w.boss.t > 1.5);
+});
+
+test("either crank pins the second cage, even one already falling, and is then spent for a while", () => {
+  for (const i of [0, 1]) {
+    const w = world();
+    w.boss.startIntro();
+    w.until(() => w.boss.st === "haul");
+    assert.equal(w.boss.crankReady(i), false, "nothing to stop in phase one");
+    w.toPhase(2);
+    w.until(() => w.boss.st === "hoist");
+    [w.foes[0].x, w.foes[0].z] = [w.boss.cranks[i].x, w.boss.cranks[i].z + 0.8];
+    w.until(() => w.boss.pinned > 0, 3);
+    assert.equal(w.boss.second, null);
+    assert.ok(w.words.includes("Second cage pinned!"));
+    assert.equal(w.boss.crankReady(0) || w.boss.crankReady(1), false);
+    w.until(() => w.boss.st === "jam");
+    w.until(() => w.boss.st === "hoist");
+    w.until(() => w.boss.st === "jam");
+    assert.equal(w.boss.second, null, "the next drop comes alone");
+    w.foes[0].x = w.boss.cx;
+    w.until(() => w.boss.crankReady(i), 20);
+  }
+});
+
+test("leaving a crank early loses the turn", () => {
+  const w = world();
+  w.toPhase(2);
+  const c = w.boss.cranks[1];
+  [w.foes[0].x, w.foes[0].z] = [c.x, c.z + 0.8];
+  w.tick(15);
+  assert.ok(c.turned > 0.4 && c.turned < 1);
+  w.foes[0].x = w.boss.cx;
+  w.tick(40);
+  assert.equal(c.turned, 0);
+  assert.equal(w.boss.pinned, 0);
+});
+
+test("phase three repeats one beat; it slips by itself, but a crank opens it sooner and for longer", () => {
+  const w = world();
+  w.toPhase(2);
+  w.toPhase(3);
+  const beats: string[] = [];
+  let last = "";
+  w.until(() => {
+    if (w.boss.st !== last && ["swaytell", "hoist"].includes(w.boss.st)) beats.push(w.boss.st);
+    last = w.boss.st;
+    return w.words.includes("The drum slips!");
+  }, 60);
+  assert.deepEqual(beats, Array(3).fill(["swaytell", "swaytell", "hoist"]).flat());
+  const slip = w.until(() => !w.boss.hitFlags().dizzy);
+
+  w.until(() => w.boss.st === "hoist");
+  [w.foes[0].x, w.foes[0].z] = [w.boss.cranks[0].x, w.boss.cranks[0].z + 0.8];
+  w.until(() => w.words.includes("Drum brake on!"), 3);
+  w.until(() => w.boss.st === "stopped", 1);
+  assert.ok(w.until(() => !w.boss.hitFlags().dizzy) > slip + 1.5);
+});
+
+test("a blow through both thresholds still shows phase two before three", () => {
+  const w = world();
+  w.boss.startIntro();
+  w.until(() => w.boss.st === "haul");
+  w.hit(50);
+  w.until(() => w.boss.st === "surge");
+  assert.equal(w.boss.phaseN, 2);
+  w.until(() => w.boss.phaseN === 3, 5);
+});
+
+test("a puppet shows the same fight and never strikes; it can take over without an unseen blow", () => {
+  const a = world();
+  const b = world();
+  b.boss.setPuppet(true);
+  a.toPhase(2);
+  const send = () => b.boss.applySnap(JSON.parse(JSON.stringify(a.boss.snap())));
+  for (let i = 0; i < 400 && !(a.boss.second && a.boss.st === "fall"); i++) {
+    a.tick();
+    b.tick();
+    if (i % 3 === 0) send();
+  }
+  send();
+  assert.equal(b.boss.st, "fall");
+  assert.equal(b.boss.phaseN, 2);
+  assert.ok(b.boss.second);
+  assert.equal(b.hurts.length, 0);
+  assert.equal(b.boss.hp, a.boss.hp);
+  b.boss.setPuppet(false);
+  assert.equal(b.boss.st, "rest");
+  assert.equal(b.boss.second, null);
+  b.until(() => b.hurts.length > 0);
+  assert.ok(["sway", "lash", "jam"].includes(b.boss.st), "its next blow had a tell of its own");
+  b.boss.applySnap({ s: 3 });
+  b.boss.applySnap(null);
+  assert.ok(Number.isFinite(b.boss.x));
+});
+
+test("it dies once, lets go of every ring, and a reset starts it clean", () => {
+  const w = world();
+  w.toPhase(2);
+  w.until(() => w.boss.second !== null);
+  w.hit(0);
+  assert.equal(w.boss.st, "dying");
+  assert.equal(w.held(), 0);
+  w.hurts.length = 0;
+  w.until(() => w.boss.st === "dead", 5);
+  assert.equal(w.hurts.length, 0, "nothing lands after it");
+  assert.equal(w.words.filter((t) => t.startsWith("That one was for the dog")).length, 1);
+  w.boss.reset();
+  assert.deepEqual([w.boss.st, w.boss.phaseN, w.boss.hp, w.boss.second, w.boss.pinned], ["dormant", 1, 660, null, 0]);
+  w.boss.startIntro();
+  w.until(() => w.boss.st === "hoist");
+  w.boss.dispose();
+  assert.equal(w.held(), 0);
+  assert.equal(w.parent.children.length, 0);
+});
+
+test("an empty landing: it goes home and waits", () => {
+  const w = world();
+  w.boss.startIntro();
+  w.until(() => w.boss.st === "haul");
+  w.foes[0].dead = true;
+  w.tick(200);
+  assert.equal(w.boss.st, "haul");
+  assert.ok(Math.hypot(w.boss.x - w.boss.cx, w.boss.z - w.boss.cz) < 0.3);
+});
+
+test("the model has every piece, within the boss budget", () => {
+  const buf = readFileSync(new URL("../../../../public/models/shared_shift_cage_a.glb", import.meta.url));
+  const json = JSON.parse(buf.toString("utf8", 20, 20 + buf.readUInt32LE(12)));
+  const names = new Set(json.nodes.map((n: { name: string }) => n.name));
+  for (const n of ["frame", "lamps", "drum", "hook", "chain", "cage_b", "crank_post", "crank_wheel"]) assert.ok(names.has(n), n);
+  const tris = json.meshes.reduce((s: number, m: { primitives: { indices: number }[] }) => s + m.primitives.reduce((a, p) => a + json.accessors[p.indices].count / 3, 0), 0);
+  assert.ok(tris < 12000, `${tris}`);
+});

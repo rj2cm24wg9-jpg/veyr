@@ -4354,6 +4354,7 @@ html.vm-sheet-page body {
   #root .vm-craftbook .vm-bag-cats { grid-column: 1 / -1; }
   #root .vm-craftbook .vm-craft-detail { max-height: none; }
   #root .vm-craft-act { grid-template-columns: minmax(0, 1fr); }
+}
 
 /* W10 solo starter cut. The grid keeps north up in both camera modes. */
 .earth-entry, .earth-panel {

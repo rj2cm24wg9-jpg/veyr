@@ -26,3 +26,5 @@
 .vm-first-steps i.is-done { background: var(--gold); opacity: 1; }
 .vm-first-steps i.is-now { opacity: 1; box-shadow: 0 0 5px 1px var(--gold); }
 .vm-first-steps i:last-of-type { margin-right: 5px; }
+/* under the vitals on a large screen there is room below: a long title wraps rather than being cut */
+.vm-vitals .vm-tracker-head b { white-space: normal; }

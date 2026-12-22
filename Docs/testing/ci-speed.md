@@ -353,3 +353,20 @@ low+medium, 0 black; attempt 2 re-running MP-T0 (MPT-06 regression
 classification still owed by owner). No new failure family from #179
 or main; both are exactly what this branch's parallelisation + changes
 gate address. Live bundle index-oUnkR1pj.js unchanged.
+
+Slices 12+13 FINAL (dispatch 50944039961, 08c0ce4d): wall-clock
+54.8 min (01:22:53→02:17:39Z 22 Dec) vs slices 9+10 54.2, slice 11
+61.9, before 108–121. 39/41 success; both failures classified from
+log lines, known game-bug families only: map 844x390 prompt-over-
+minimap; HUD layout overlaps (844x390 vitals×top/hotbar, 568x320
+topright×home-entry 46×44, 480x280 tappability). All 18 black-frame
+passes (180 samples) pass, 0 black. Slice 13 split confirmed
+(endings+sheet 7.4, music+fight+zone 20.0 vs 43.0 merged); slice 12
+smoke+import 16.8, desktop notice+map+layout+death 38.9 job.
+Critical path = queue + variance tail (dpr2 low merged leg finished
+last, 36.9-min job after ~18-min queue). ~55 min is the measured
+plateau at ~20 runner slots; further splitting trades leg length
+for queue delay. Branch merged with main a43db769 (#179) 22 Dec;
+ready for PR when main chat assigns a slot (only #88 open).
+Main 8d56e2ce MP-T0 attempt 2 PASSED — MPT-06 was timing/flake,
+not a regression. #179 merged 01:59Z, live index-Ci3oAtpK.js.

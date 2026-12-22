@@ -17,7 +17,7 @@ import {
 import {
   Frame, barrel, bellFrame, bench, cabbages, cart, cottage, crate, fence, hay, lamp, palisade, put, sack, signpost, skep, smithy, stall, toyBlock, trough, well, woodpile, workbench, type Ctx, type Glow,
 } from "./props";
-import { towerMill } from "./mill";
+import { MILL, inMillYard, towerMill } from "./mill";
 import { buildVillageHouse } from "./village-kit";
 import { buildPlacedLandmarks } from "./landmark-kit";
 
@@ -834,7 +834,10 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
       if (r() < 0.1) forest.add("leaf", M.foliage, hedgeG, x, h(x, z) - 0.2, z, r() * 6, 0.9 + r() * 0.5, 0.9 + r() * 0.5, false, { from: 0.2, scale: 5 });
       continue;
     }
-    if (plotWheat(x, z)) wheatSet.add(x, h(x, z) - 0.05, z, r() * 6, 0.9 + r() * 0.35, 0.85 + r() * 0.4);
+    if (plotWheat(x, z)) {
+      const [turn, sc, sy] = [r() * 6, 0.9 + r() * 0.35, 0.85 + r() * 0.4]; // drawn even in the mill's yard, so nothing after it moves
+      if (!inMillYard(x - MILL.x, z - MILL.z, MILL.rot)) wheatSet.add(x, h(x, z) - 0.05, z, turn, sc, sy);
+    }
     else if (r() < 0.25) grassSets[i % 2].add(x, h(x, z) - 0.02, z, r() * 6, 1, 1);
   }
   // farm fields along the road to the Kingsbridge
@@ -871,7 +874,7 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
   cottage(ctx, 132, -22, 7, 5, 0.3, { roof: "thatch", seed: 31 });
   cottage(ctx, 150, 24, 6, 5, -0.4, { roof: "thatch", seed: 32 });
   cottage(ctx, 156, 30, 9, 6, -0.4, { roof: "shingle", seed: 33, chimney: false, h: 3.4 });
-  const sails = towerMill(ctx, M, 168, -34, 0.6);
+  const sails = towerMill(ctx, M, MILL.x, MILL.z, MILL.rot);
   root.add(sails);
   // Voss's checkpoint
   const banners: THREE.Mesh[] = [];

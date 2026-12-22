@@ -16,6 +16,16 @@ const HEAD = 2.4;
 const radiusAt = (y: number) => FOOT + ((HEAD - FOOT) * y) / HEIGHT;
 const LEAN = Math.atan((FOOT - HEAD) / HEIGHT);
 
+export const MILL = { x: 168, z: -34, rot: 0.6 };
+
+/** the trodden yard no crop is sown in: a ring at the wall, wider before the door, and a path out from it */
+export function inMillYard(dx: number, dz: number, rot: number) {
+  const out = dx * Math.sin(rot) + dz * Math.cos(rot);
+  const across = dx * Math.cos(rot) - dz * Math.sin(rot);
+  const d = Math.hypot(dx, dz);
+  return d < 4.4 || (d < 6.4 && out > Math.abs(across)) || (out > 0 && out < 12 && Math.abs(across) < 1.3);
+}
+
 /** a course of the tower from y0 to y1, standing `proud` of the wall line, with the masonry kept at one scale */
 function course(y0: number, y1: number, proud = 0) {
   const g = new THREE.CylinderGeometry(radiusAt(y1) + proud, radiusAt(y0) + proud, y1 - y0, 16, 1);

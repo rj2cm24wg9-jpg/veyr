@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { tag } from "./tag";
+import { tag } from "./tag.ts";
 
 /**
  * Ground telegraphs, swing arcs, shockwaves and beams. A tell is a pose, a shape and a sound
@@ -87,7 +87,9 @@ export class Decal {
 
 export class DecalPool {
   private all: Decal[] = [];
-  constructor(private parent: THREE.Object3D, private time: { value: number }) {}
+  private parent: THREE.Object3D;
+  private time: { value: number };
+  constructor(parent: THREE.Object3D, time: { value: number }) { this.parent = parent; this.time = time; }
   get() {
     let d = this.all.find((x) => !x.busy);
     if (!d) {
@@ -105,7 +107,7 @@ export class DecalPool {
   }
 }
 
-type Fading = { mesh: THREE.Mesh; life: number; max: number; grow: number; base: number };
+type Fading = { mesh: THREE.Mesh; life: number; max: number; grow: number; base: number; alpha: number };
 
 /**
  * Short-lived additive meshes: swing arcs and shockwave rings.
@@ -120,7 +122,8 @@ export class Flashes {
   private free: THREE.Mesh[] = [];
   private arcGeo = new THREE.RingGeometry(0.75, 1.0, 20, 1, -1.2, 2.4);
   private ringGeo = new THREE.RingGeometry(0.85, 1.0, 40);
-  constructor(private parent: THREE.Object3D) {}
+  private parent: THREE.Object3D;
+  constructor(parent: THREE.Object3D) { this.parent = parent; }
   private take(geo: THREE.BufferGeometry, color: number, opacity: number) {
     let m = this.free.pop();
     if (!m) {
@@ -142,14 +145,14 @@ export class Flashes {
     if (vertical) m.rotation.set(0, yaw - Math.PI / 2, Math.PI / 2, "YXZ");
     else m.rotation.set(-Math.PI / 2, 0, -yaw + Math.PI / 2 + (flip ? Math.PI : 0), "YXZ");
     m.scale.setScalar(radius);
-    this.items.push({ mesh: m, life: 0.16, max: 0.16, grow: 0.15, base: radius });
+    this.items.push({ mesh: m, life: 0.16, max: 0.16, grow: 0.15, base: radius, alpha: 0.7 });
   }
   ring(x: number, y: number, z: number, radius: number, color = 0xffd9a0, life = 0.5) {
     const m = this.take(this.ringGeo, color, 0.8);
     m.rotation.x = -Math.PI / 2;
     m.position.set(x, y + 0.15, z);
     m.scale.setScalar(0.3);
-    this.items.push({ mesh: m, life, max: life, grow: radius, base: 0.3 });
+    this.items.push({ mesh: m, life, max: life, grow: radius, base: 0.3, alpha: 0.8 });
   }
   update(dt: number) {
     for (let i = this.items.length - 1; i >= 0; i--) {
@@ -158,7 +161,7 @@ export class Flashes {
       const t = 1 - Math.max(0, f.life) / f.max;
       const s = f.base + f.grow * t;
       f.mesh.scale.setScalar(s);
-      (f.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - t) * 0.8;
+      (f.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - t) * f.alpha;
       if (f.life <= 0) {
         f.mesh.visible = false;
         this.free.push(f.mesh);
@@ -202,7 +205,10 @@ export class Trail {
   private alpha: Float32Array;
   private pts: { b: THREE.Vector3; t: THREE.Vector3; age: number }[] = [];
   private mat: THREE.ShaderMaterial;
-  constructor(parent: THREE.Object3D, private n = 16, private life = 0.2) {
+  private n: number;
+  private life: number;
+  constructor(parent: THREE.Object3D, n = 16, life = 0.2) {
+    this.n = n; this.life = life;
     this.pos = new Float32Array(n * 6);
     this.alpha = new Float32Array(n * 2);
     const g = new THREE.BufferGeometry();

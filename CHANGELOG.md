@@ -9,6 +9,10 @@
 - **Quick Nock** (level 14, Deadeye II): rolling through an attack readies your next arrow; loosed within 3 seconds, it is a certain critical. It is spent with the arrow, whether or not it lands.
 - Both take a focus slot like any other Technique, so a character still chooses what kind of fighter to be today.
 
+### A boss is sized for everyone who walks in (MPT-06)
+
+- A party that entered an arena together could meet a boss with health for only two or three of them, because the realm counts saved places and a client saves its place only every few seconds. Each player's place is now saved as they cross in, and for the first moments of a fight the realm is asked again while the pool is smaller than the party. Once a blow has landed the size stands, as before. No database change.
+
 ### The realm keeps Ember-Touched, Trail-Counted and Deadeye (MARKS-02)
 
 - In a realm, the three newest Marks are now counted by the realm, as the others are, instead of by the device alone. Foes burned by Ember and arrows landed are reported as they happen, at most once every 0.3 s each, so they do not crowd out a parry or a roll. A gather by hand counts only once the realm has granted it, and only once per gather.

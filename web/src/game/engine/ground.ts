@@ -72,7 +72,7 @@ export function groundHeights(kind: GroundKind, n = GROUND_SIZE): Float32Array {
     for (let i = 0; i < tufts; i++) {
       const cx = r() * n, cy = r() * n, lean = r() * Math.PI * 2, blades = 4 + Math.floor(r() * 5);
       for (let b = 0; b < blades; b++) {
-        const ang = lean + (r() - 0.5) * 2.2, len = (4 + r() * 9) * (n / 256), top = 0.55 + r() * 0.45;
+        const ang = lean + (r() - 0.5) * 2.2, len = (4 + r() * 9) * (n / GROUND_SIZE), top = 0.55 + r() * 0.45;
         for (let t = 0; t <= len; t += 0.5) {
           const k = t / len;
           const i2 = at(Math.round(cx + Math.cos(ang) * t), Math.round(cy + Math.sin(ang) * t));
@@ -87,7 +87,7 @@ export function groundHeights(kind: GroundKind, n = GROUND_SIZE): Float32Array {
     const stones = Math.round((n * n) / 420);
     for (let i = 0; i < stones; i++) {
       const cx = r() * n, cy = r() * n, big = r() < 0.18;
-      const rad = (big ? 4 + r() * 5 : 1.2 + r() * 2.6) * (n / 256), top = big ? 0.75 + r() * 0.25 : 0.5 + r() * 0.3;
+      const rad = (big ? 4 + r() * 5 : 1.2 + r() * 2.6) * (n / GROUND_SIZE), top = big ? 0.75 + r() * 0.25 : 0.5 + r() * 0.3;
       const sq = 0.7 + r() * 0.6, R = Math.ceil(rad * 1.5);
       for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
         const d = Math.hypot(dx * sq, dy / sq) / rad;

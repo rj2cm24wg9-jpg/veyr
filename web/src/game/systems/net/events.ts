@@ -362,6 +362,40 @@ export class EncounterJoiner {
 }
 
 /**
+ * MPT-06: a fight begun by a party that walked in together could be sized for fewer than stand there. The realm counts
+ * the places it has saved, and a client saves its place only every few seconds. So each client saves its place as it
+ * crosses in, and the runner, for the first moments of a fight, asks again while the pool is smaller than the fighters
+ * it sees in the arena. The realm refuses once a blow has landed, so a fight under way is never reset. Pure.
+ */
+export const POOL_SIZE = { everyMs: 600, tries: 4 };
+
+export class PoolSizer {
+  private left = 0;
+  private waited = 0;
+
+  /** a fight has just begun */
+  begin() {
+    this.left = POOL_SIZE.tries;
+    this.waited = 0;
+  }
+
+  /** advance by `dtMs`; true when the realm should be asked to size the pool again */
+  due(dtMs: number, short: boolean): boolean {
+    if (this.left <= 0) return false;
+    this.waited += dtMs;
+    if (this.waited < POOL_SIZE.everyMs) return false;
+    this.waited = 0;
+    this.left--;
+    return short;
+  }
+
+  /** the fight is over, or a blow has landed */
+  stop() {
+    this.left = 0;
+  }
+}
+
+/**
  * MP-31 (veyrmarch.ff.mpB): the boss's damage in a party, and who it fights. The size and the multiplier are the
  * realm's (n_locked and dmg in the boss JSON, MP-30); the runner applies the multiplier to what it sends.
  * Solo and n = 1 never reach this: the multiplier is exactly 1.

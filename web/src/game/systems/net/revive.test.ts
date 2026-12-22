@@ -136,3 +136,19 @@ test("Game staggers a boss on a parry only when the realm grants it, with mpB (M
   assert.match(g, /if \(pb && mpB\(\) && !o\.realm\.solo\) \{[\s\S]{0,700}"vm_parry"[\s\S]{0,400}if \(!a\?\.granted\) return;\s*\n\s*parryGate\.granted\(id, Date\.now\(\)\);\s*\n\s*pb\.parry\(t\);/);
   assert.ok(g.includes("if (pb) pb.parry(t);"), "the old path is kept for the flag off");
 });
+
+test("PoolSizer asks again only early in a fight and only while the pool is short of the party (MPT-06)", async () => {
+  const { PoolSizer, POOL_SIZE } = await import("./events.ts");
+  const p = new PoolSizer();
+  assert.equal(p.due(POOL_SIZE.everyMs, true), false, "no fight has begun");
+  p.begin();
+  assert.equal(p.due(POOL_SIZE.everyMs - 1, true), false, "not at once");
+  assert.equal(p.due(1, true), true);
+  assert.equal(p.due(POOL_SIZE.everyMs, false), false, "a pool of the right size is left alone");
+  let asked = 0;
+  for (let i = 0; i < 50; i++) if (p.due(POOL_SIZE.everyMs, true)) asked++;
+  assert.equal(asked, POOL_SIZE.tries - 2, "then it stops for good");
+  p.begin();
+  p.stop();
+  assert.equal(p.due(POOL_SIZE.everyMs, true), false, "never after a blow has landed");
+});

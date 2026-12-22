@@ -26,24 +26,60 @@ const openDisciplines = async () => {
 };
 const closePanel = async () => { await page.keyboard.press("Escape"); await page.waitForTimeout(300); };
 
-/** Stand `dist` metres from the nearest foe, aim at it, loose a full draw; return the health it lost. */
-async function fullDrawAt(dist) {
-  const mobs = await V("mobs");
-  assert.ok(mobs.length, "a foe in this zone");
-  const st = await V("state");
-  const m = mobs.sort((a, b) => Math.hypot(a.x - st.x, a.z - st.z) - Math.hypot(b.x - st.x, b.z - st.z))[0];
-  // approach from the side of the foe that faces the zone's middle, so the spot is open ground
-  const l = Math.hypot(m.x, m.z) || 1;
-  await V("teleport", m.x - (m.x / l) * dist, m.z - (m.z / l) * dist);
-  await page.waitForTimeout(400);
-  const now = (await V("mobs")).find((q) => Math.hypot(q.x - m.x, q.z - m.z) < 1.5) ?? m;
-  await V("aim", now.x, now.z);
-  const me = await V("state");
-  const gap = Math.hypot(now.x - me.x, now.z - me.z);
-  await V("swing", true);
-  await page.waitForTimeout(1200);
-  const after = (await V("mobs")).find((q) => Math.hypot(q.x - now.x, q.z - now.z) < 3);
-  return { gap, lost: now.hp - (after?.hp ?? 0), kind: now.k };
+/**
+ * Arrows, level and focus as the check needs them. The realm keeps the true count of arrows landed and its next
+ * answer replaces the hook's, so this is set again right before each shot.
+ */
+async function hold(...names) {
+  const ids = names.map((n) => n.toLowerCase().replace(" ", ""));
+  const t = await tech();
+  if (!ids.every((id) => t.open.includes(id))) { await V("tally", "bo", 160); await V("setLevel", 20); }
+  const cur = (await tech()).focus;
+  if (cur.length === ids.length && ids.every((id) => cur.includes(id))) return;
+  await openDisciplines();
+  for (const [id, name] of [["steadydraw", "Steady Draw"], ["quicknock", "Quick Nock"]])
+    if ((await tech()).focus.includes(id) !== ids.includes(id)) await pressTechnique(name);
+  await page.waitForFunction((n) => window.__veyr.techniques().focus.length === n, ids.length, { timeout: 15000 });
+  await closePanel();
+}
+
+const CRITTERS = /rabbit|deer|bird|crow|hen|chicken|fish|sheep|cow/;
+/** Loose full draws at a foe `dist` metres off, with `focus` held; a shot counts only if the foe kept its distance. */
+async function fullDrawAt(dist, focus) {
+  for (let i = 0; i < 8; i++) {
+    const st = await V("state");
+    const foes = (await V("mobs")).filter((m) => !CRITTERS.test(m.k));
+    assert.ok(foes.length, "a foe in this zone");
+    const m = foes.sort((a, b) => Math.hypot(a.x - st.x, a.z - st.z) - Math.hypot(b.x - st.x, b.z - st.z))[i % Math.min(4, foes.length)];
+    // approach from the side of the foe that faces the zone's middle, so the spot is open ground
+    const l = Math.hypot(m.x, m.z) || 1;
+    await V("teleport", m.x - (m.x / l) * dist, m.z - (m.z / l) * dist);
+    await hold(...focus);
+    const r = await page.evaluate(async ([kind, x, z]) => {
+      const v = window.__veyr;
+      const near = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+      const find = (p) => v.mobs().filter((q) => q.k === kind).sort((a, b) => near(a, p) - near(b, p))[0];
+      const a = find({ x, z });
+      if (!a) return null;
+      v.aim(a.x, a.z);
+      const focus = v.techniques().focus;
+      const gap = near(a, v.state());
+      v.swing(true);
+      let last = a;
+      const until = performance.now() + 4000;
+      while (performance.now() < until) {
+        await new Promise((r) => requestAnimationFrame(r));
+        const q = find(last);
+        if (!q || near(q, last) > 3) return { kind, focus, gap, end: near(last, v.state()), lost: a.hp };
+        last = q;
+        if (q.hp < a.hp) return { kind, focus, gap, end: near(q, v.state()), lost: a.hp - q.hp };
+      }
+      return { kind, focus, gap, end: near(last, v.state()), lost: 0 };
+    }, [m.k, m.x, m.z]);
+    if (r) console.log(`  shot ${i + 1}: ${r.kind} at ${r.gap.toFixed(1)} m (${r.end.toFixed(1)} m after), focus ${r.focus.join("+") || "none"}, took ${r.lost}`);
+    if (r && Math.min(r.gap, r.end) > 13.2 && Math.max(r.gap, r.end) < 15.5 && r.focus.includes("steadydraw") === focus.includes("Steady Draw")) return r;
+  }
+  throw new Error("no foe kept its distance for a fair shot");
 }
 
 try {
@@ -74,15 +110,10 @@ try {
   await V("give", "wpn_hunting_bow", 1);
   await V("wield", "wpn_hunting_bow");
   await settle(4);
-  const withDraw = await fullDrawAt(14);
-  console.log(`HEADLESS: with Steady Draw, a full draw at ${withDraw.gap.toFixed(1)} m took ${withDraw.lost} from a ${withDraw.kind}`);
+  // (the miss comes first: the journal will not change focus in the middle of a fight, and a hit starts one)
+  const without = await fullDrawAt(14, ["Quick Nock"]);
+  const withDraw = await fullDrawAt(14, ["Steady Draw", "Quick Nock"]);
   await shot("02-steady-draw-lands");
-  await openDisciplines();
-  await pressTechnique("Steady Draw");
-  await page.waitForFunction(() => window.__veyr.techniques().focus.length === 1);
-  await closePanel();
-  const without = await fullDrawAt(14);
-  console.log(`HEADLESS: without it, a full draw at ${without.gap.toFixed(1)} m took ${without.lost}`);
   assert.ok(withDraw.lost > 0, "Steady Draw carries a full draw to 14 m");
   assert.equal(without.lost, 0, "a Hunting Bow's full draw does not reach 14 m on its own");
 

@@ -329,3 +329,27 @@ queued ~24 min — queue + tail imbalance, not assertion failure; all
 black legs pass, 0 black). Slices 12+13 measurement dispatched run
 50944039961 on 08c0ce4d at 01:22:53Z 22 Dec. Projection until it
 completes; branch push alone triggers no CI.
+
+Slices 12+13 interim (dispatch 50944039961, 08c0ce4d, checked ~01:52Z
+22 Dec): 21 success / 1 failure / 18 black legs running or queued.
+Failure classified from log lines, known family: map phone-wide
+844x390 prompt-over-minimap (notice steps passed). Slice 13 split
+works so far: endings+sheet 7.4 min, music+fight+zone 20.0 min
+parallel (was one 43.0-min job). Slice 12 smoke+import re-merge
+16.8 min. Desktop notice+map+layout+death: notice+map 11.8 min,
+layout 11.5 min (known HUD overlap FAIL), death still running —
+watch final vs the ~30-min projection. Queue still binds: late black
+legs started up to ~27 min after release. No new slice until this
+dispatch's final wall-clock lands (merge/split decisions on measured
+worst cases, not interim medians).
+
+Queue classification 22 Dec ~01:52Z: #179 run 50925793861 completed
+failure, known families only — music-fight entry timeout (632s of
+240s, load family) + black-frame 60-min timeout after dpr1 low+medium
+pass 1, 0 black; core/benchmark/MP success. Main 8d56e2ce run
+50922183140 attempt 1 browser failure known families only — notice
+desktop repeat-on-re-entry + black-frame 60-min timeout after dpr1
+low+medium, 0 black; attempt 2 re-running MP-T0 (MPT-06 regression
+classification still owed by owner). No new failure family from #179
+or main; both are exactly what this branch's parallelisation + changes
+gate address. Live bundle index-oUnkR1pj.js unchanged.

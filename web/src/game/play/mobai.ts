@@ -328,6 +328,21 @@ export function lurkDepth(under: boolean, riseLeft: number, height: number): num
 }
 
 /**
+ * EN-02 over the network: what the client running a foe sends about its ambush. Nothing when it is not under, 0 while it
+ * lies sunk, else the seconds of rise left (never rounded down to 0, which would say "sunk" again).
+ */
+export function lurkSnap(under: boolean, riseLeft: number): number | undefined {
+  if (!under) return undefined;
+  return riseLeft > 0 ? Math.max(0.01, Math.round(riseLeft * 100) / 100) : 0;
+}
+
+/** Reads it back; anything missing or odd (an older client) means it stands in the open. */
+export function readLurkSnap(v: unknown): { under: boolean; rise: number } {
+  if (typeof v !== "number" || !Number.isFinite(v) || v < 0) return { under: false, rise: 0 };
+  return { under: true, rise: Math.min(v, RISE_T) };
+}
+
+/**
  * EN-02: line-of-sight checks are shared out a frame at a time. Each frame (one `now`) gives `perFrame` checks; a foe that
  * finds none left keeps its last answer and asks again next frame, so a crowd never costs more than the budget.
  */

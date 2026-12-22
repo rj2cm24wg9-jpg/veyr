@@ -22,7 +22,7 @@ import { GOB, GOB_MORE, groundActor, loadGobkit, gobkitReady } from "./gobkit";
 import {
   approachDist, attackGate, canTransition, chaseIntent, flankSide, pickAttack, pickTarget, profileOf, retreatDecision, retreatTime, spacingPush, type Profile,
   backTurned, CHASE_REACH, cooldownRate, patrolPoint, firstStrikeDelay, moraleOnDeath, noticeRange, notices, retreatHeading, SEARCH_T,
-  losBudget, lurkDepth, RISE_T, RISE_UP,
+  losBudget, lurkDepth, lurkSnap, readLurkSnap, RISE_T, RISE_UP,
 } from "./mobai";
 /** EN-02: every foe's line-of-sight checks share one budget a frame (LOS_PER_FRAME) */
 const LOS = losBudget();
@@ -839,7 +839,7 @@ export const MOB_KINDS: MobKind[] = [
  * ws: a wild animal's calm state (WILD_STATES index: grazing, alert, resting...) so other players see it too;
  * lc: 1 while its carcass still lies there to be dressed.
  */
-export type MobSnap = [key: string, x: number, z: number, yaw: number, st: number, hp: number, atk: number, t: number, kind: number, ax?: number | null, az?: number | null, ws?: number, lc?: number];
+export type MobSnap = [key: string, x: number, z: number, yaw: number, st: number, hp: number, atk: number, t: number, kind: number, ax?: number | null, az?: number | null, ws?: number | null, lc?: number | null, lk?: number];
 
 /** Foes drawn from a modelled, clip-animated glTF instead of the procedural rig. `adv`: an adventurer body on the shared rig. */
 type Worn = {
@@ -1492,12 +1492,17 @@ export class Mob {
       if (!aimed) sn.push(null, null);
       sn.push(...wildSnap(this.wild, this.carcass));
     }
+    const lk = lurkSnap(this.under, this.riseT);
+    if (lk !== undefined) {
+      while (sn.length < 13) sn.push(null);
+      sn.push(lk);
+    }
     return sn;
   }
 
   /** Applies a snapshot from the client that runs the world. */
   applySnap(sn: MobSnap) {
-    const [, x, z, yaw, st, hp, atk, t, , ax, az, ws, lc] = sn;
+    const [, x, z, yaw, st, hp, atk, t, , ax, az, ws, lc, lk] = sn;
     const wildIn = readWildSnap(ws, lc);
     if (this.wild && wildIn.state) this.wild.state = wildIn.state;
     if (typeof ax === "number" && typeof az === "number") {
@@ -1528,6 +1533,15 @@ export class Mob {
       this.x = x;
       this.z = z;
     }
+    // EN-02: a lurker lies sunk, bubbles and surfaces here as it does for the client that runs it
+    const lurk = readLurkSnap(state === "dead" ? undefined : lk);
+    if (lurk.rise > 0 && this.riseT <= 0) {
+      this.bubbleT = 0;
+      this.sfx.gurgle();
+    }
+    if (this.under && !lurk.under && state !== "dead") this.surface();
+    this.under = lurk.under;
+    if (lurk.rise <= 0 || this.riseT <= 0 || Math.abs(this.riseT - lurk.rise) > 0.2) this.riseT = lurk.rise;
     if (state !== this.state) {
       if (this.state === "tell") {
         this.env.decals.release(this.decal);
@@ -1547,6 +1561,11 @@ export class Mob {
     this.puppet = on;
     this.net = null;
     this.target = null;
+    // taking over from a client that plays with ambushes on: without them here it would lie sunk for good
+    if (!on && !ff("perception")) {
+      this.under = false;
+      this.riseT = 0;
+    }
     if (!on && this.alive && (this.state === "tell" || this.state === "active")) {
       this.env.decals.release(this.decal);
       this.decal = null;
@@ -1567,6 +1586,11 @@ export class Mob {
       return;
     }
     this.t -= dt;
+    if (this.riseT > 0) {
+      // held just short of up until the runner says it is
+      this.riseT = Math.max(0.01, this.riseT - dt);
+      this.bubble(dt);
+    }
     const ox = this.x;
     const oz = this.z;
     if (this.net) {
@@ -1811,6 +1835,17 @@ export class Mob {
     }
     this.riseT -= dt;
     face(p.x, p.z, 2);
+    this.bubble(dt);
+    if (this.riseT > 0) return true;
+    this.under = false;
+    this.riseT = 0;
+    this.risen = true;
+    this.surface();
+    return false;
+  }
+
+  /** The bubbles over a rising lurker. */
+  private bubble(dt: number) {
     this.bubbleT -= dt;
     if (this.bubbleT <= 0 && this.riseT > RISE_UP * 0.5) {
       this.bubbleT = 0.12;
@@ -1818,12 +1853,11 @@ export class Mob {
       const r = rng() * (this.cfg.radius + 0.3);
       this.env.dust.burst(4, this.x + Math.cos(a) * r, this.y + 0.05, this.z + Math.sin(a) * r, 0.7, 0xb0aa84, 0.6, 0.22, { up: 1.5, grav: 2.5 });
     }
-    if (this.riseT > 0) return true;
-    this.under = false;
-    this.riseT = 0;
-    this.risen = true;
+  }
+
+  /** The splash of mud as it comes up. */
+  private surface() {
     this.env.dust.burst(12, this.x, this.y + 0.2, this.z, 2.2, 0x5a5640, 0.7, 0.2, { up: 1.8, grav: 6 });
-    return false;
   }
 
   /**

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   PROFILES, approachDist, assessDelay, attackGate, canTransition, chaseIntent, flankSide, meleeReach, pickAttack, pickTarget, profileOf, retreatDecision, retreatTime,
   spacingPush, backTurned, cooldownRate, firstStrikeDelay, moraleOnDeath, nightReach, noticeRange, notices, patrolPoint, playerNoise, retreatHeading, VIEW_HALF, type StateName,
-  losBudget, LOS_PER_FRAME, lurkDepth, RISE_T, RISE_TELL, RISE_UP,
+  losBudget, LOS_PER_FRAME, lurkDepth, lurkSnap, readLurkSnap, RISE_T, RISE_TELL, RISE_UP,
 } from "./mobai.ts";
 
 const STATES: StateName[] = ["idle", "chase", "tell", "active", "recover", "stagger", "flee", "dead", "return"];
@@ -300,4 +300,15 @@ test("EN-02 line-of-sight budget: a frame gives LOS_PER_FRAME checks, and the ne
   assert.ok(b.take(1.016), "a new frame refills it");
   const small = losBudget(2);
   assert.deepEqual([small.take(5), small.take(5), small.take(5)], [true, true, false]);
+});
+
+test("EN-02 ambush over the network: sunk, rising and up survive the trip, and an older client's foe stands in the open", () => {
+  const trip = (under: boolean, rise: number) => readLurkSnap(JSON.parse(JSON.stringify([lurkSnap(under, rise) ?? null]))[0]);
+  assert.deepEqual(trip(false, 0), { under: false, rise: 0 });
+  assert.deepEqual(trip(true, 0), { under: true, rise: 0 });
+  assert.deepEqual(trip(true, RISE_T), { under: true, rise: RISE_T });
+  assert.equal(trip(true, 0.001).rise, 0.01, "the last moment of the rise is never read as sunk");
+  assert.equal(lurkSnap(false, 0), undefined, "a foe in the open adds nothing to the snapshot");
+  for (const odd of [undefined, null, "1", NaN, Infinity, -1]) assert.deepEqual(readLurkSnap(odd), { under: false, rise: 0 }, String(odd));
+  assert.equal(readLurkSnap(99).rise, RISE_T, "never longer than a whole rise");
 });

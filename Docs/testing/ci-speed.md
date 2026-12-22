@@ -279,3 +279,22 @@ alone); 40 -> 38 jobs, same scripts/assertions/caps, if: always() /
 exit-code-collecting loops so no failure drops later coverage.
 Projection until a dispatch measures slice 11 (branch push triggers no
 CI; dispatch only when no other measurement is running on this ref).
+
+Slice 11 interim (dispatch 50929712194, c18ce629, ~30 min in): 16 success,
+2 failures known families only (map phone-wide prompt-over-minimap; HUD
+layout overlaps, death-screen still ran via if: always() and passed), 18
+black legs running, 2 queued. Smoke 8.2 + import 11.6 min parallel,
+notice+map desktop 12.0 pass, phone+phone-wide 9.0 (map FAIL known),
+layout 18.4. Medium whole legs still the tail risk (dpr1 medium p1 21.8,
+phone medium p2 26.2 min job); endings+music merged job running past
+27 min (endings step alone 16.4 this run — variance, watch final).
+Slice 12 rebalances the tail: desktop-dpr1 + phone medium whole passes
+split into sample-range halves (same 10 judged frames per pass, projected
+~13-18 min/leg), +4 jobs offset by re-merging now-short jobs — smoke
+import back into smoke (if: always(), ~20 min sequential) and HUD
+layout + death screen into the notice+map desktop leg (if: always(),
+~30 min sequential) — net 38 -> 40 job instances. Matrix re-verified
+programmatically: exactly 18 passes x 10 samples, each judged once;
+every browser script still invoked once; YAML parses. Projection until a
+dispatch measures it; not dispatched while 50929712194 is measuring
+slice 11 (same-ref concurrency would cancel it).

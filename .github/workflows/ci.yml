@@ -157,10 +157,21 @@ jobs:
           - { profile: desktop-dpr1, tier: high, pass: 1, range: "6-10", timeout: 55 }
           - { profile: desktop-dpr1, tier: high, pass: 2, range: "1-5", timeout: 55 }
           - { profile: desktop-dpr1, tier: high, pass: 2, range: "6-10", timeout: 55 }
-          - { profile: desktop-dpr1, tier: medium, pass: 1, range: "1-10", timeout: 55 }
-          - { profile: desktop-dpr1, tier: medium, pass: 2, range: "1-10", timeout: 55 }
-          - { profile: phone-landscape-dpr2, tier: medium, pass: 1, range: "1-10", timeout: 55 }
-          - { profile: phone-landscape-dpr2, tier: medium, pass: 2, range: "1-10", timeout: 55 }
+          # Slice 12: medium whole legs are the queued tail now (dispatch
+          # 50919072786: 26.5-33.7 min job, queued 12-23 min; dispatch
+          # 50929712194 interim: dpr1 medium p1 21.8, phone medium p2 26.2).
+          # Halves (same 10 judged frames per pass) project ~13-18 min, so a
+          # late-queued half no longer sets the wall-clock. +4 jobs, offset
+          # below by re-merging short jobs (smoke+import, layout into
+          # notice+map desktop): net 38 -> 40 jobs.
+          - { profile: desktop-dpr1, tier: medium, pass: 1, range: "1-5", timeout: 55 }
+          - { profile: desktop-dpr1, tier: medium, pass: 1, range: "6-10", timeout: 55 }
+          - { profile: desktop-dpr1, tier: medium, pass: 2, range: "1-5", timeout: 55 }
+          - { profile: desktop-dpr1, tier: medium, pass: 2, range: "6-10", timeout: 55 }
+          - { profile: phone-landscape-dpr2, tier: medium, pass: 1, range: "1-5", timeout: 55 }
+          - { profile: phone-landscape-dpr2, tier: medium, pass: 1, range: "6-10", timeout: 55 }
+          - { profile: phone-landscape-dpr2, tier: medium, pass: 2, range: "1-5", timeout: 55 }
+          - { profile: phone-landscape-dpr2, tier: medium, pass: 2, range: "6-10", timeout: 55 }
           # Slice 9: low passes measured 7.4-16.4 min whole (dispatch
           # 50902645107) — far under the high halves, but six separate jobs
           # claim runner slots the queued high/medium legs need. Both low
@@ -192,7 +203,7 @@ jobs:
   # as parallel jobs against the shared dist. Same scripts, same assertions —
   # see Docs/testing/ci-speed.md for the before timings and root cause.
   browser-smoke:
-    name: "browser: smoke"
+    name: "browser: smoke and save import"
     needs: [changes, web-core]
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
@@ -207,33 +218,18 @@ jobs:
       - name: smoke (title, new character, a swing, save, reload)
         timeout-minutes: 40
         run: node scripts/smoke.mjs --url http://127.0.0.1:4173/ --out smoke-out
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: smoke-out-smoke
-          path: web/smoke-out
-          if-no-files-found: ignore
-
-  # Split from browser-smoke (measured dispatch 50875304850: save-file imports
-  # were 11.5 of smoke's 25.2 min and depend on none of smoke's state).
-  browser-smoke-import:
-    name: "browser: smoke save import and kennels"
-    needs: [changes, web-core]
-    if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: web
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/browser-setup
+      # Slice 12: import re-joins smoke (dispatch 50929712194 interim:
+      # smoke 8.2 + import 11.6 min parallel; ~20 min sequential is now well
+      # under the black-frame tail and frees a slot for a medium half).
+      # if: always() so a smoke failure cannot drop import coverage.
       - name: smoke import (save fixtures, Royal Kennels wake)
+        if: always()
         timeout-minutes: 30
         run: node scripts/smoke-import.mjs --url http://127.0.0.1:4173/ --out smoke-out
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: smoke-out-smoke-import
+          name: smoke-out-smoke
           path: web/smoke-out
           if-no-files-found: ignore
 
@@ -336,40 +332,23 @@ jobs:
             node scripts/map.mjs --url http://127.0.0.1:4173/ --out smoke-out --only "$p" || fail=1
           done
           exit $fail
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: smoke-out-notice-map-${{ matrix.label }}
-          path: web/smoke-out
-          if-no-files-found: ignore
-
-  # Parallel now: these used to be skipped whenever the location step failed.
-  browser-layout:
-    name: "browser: HUD layout and death screen"
-    needs: [changes, web-core]
-    if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: web
-    steps:
-      # local composite actions need the repo checked out first
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/browser-setup
-      # four game loads on a software renderer take about 8 minutes on the runner
+      # Slice 12: HUD layout + death screen join the desktop leg only
+      # (notice+map desktop 12.0 + layout job 18.4 min measured dispatch
+      # 50929712194 interim; ~30 min sequential, still under the tail, and
+      # frees a slot for a medium half). if: always() on both so no earlier
+      # failure drops this coverage (the old sequential job lost it).
       - name: HUD layout (U-20 bounding boxes at four sizes)
+        if: always() && matrix.label == 'desktop'
         timeout-minutes: 15
         run: node scripts/ui-layout.mjs --url http://127.0.0.1:4173/ --out smoke-out
-      # if: always() — measured run 50853164851, the layout failures skipped
-      # this step entirely, losing the death-screen coverage for that run
       - name: death and respawn screen (U-16 at three sizes)
-        if: always()
+        if: always() && matrix.label == 'desktop'
         timeout-minutes: 15
         run: node scripts/death-screen.mjs --url http://127.0.0.1:4173/ --out smoke-out
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: smoke-out-layout
+          name: smoke-out-notice-map-${{ matrix.label }}
           path: web/smoke-out
           if-no-files-found: ignore
 

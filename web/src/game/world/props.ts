@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { Batch, boxUV, prep, tint } from "../engine/kit";
+import { lowTier } from "../engine/lowTier";
 import type { Mats } from "../engine/materials";
 import { rng } from "../engine/noise";
 import type { Colliders } from "./collide";
@@ -197,7 +198,7 @@ export function barrel(ctx: Ctx, x: number, z: number, s = 1, water = false) {
 
 export function sack(ctx: Ctx, x: number, z: number) {
   const f = new Frame(x, ctx.h(x, z), z, x * 3);
-  const g = new THREE.SphereGeometry(0.3, 8, 6);
+  const g = new THREE.SphereGeometry(0.3, ...((lowTier() ? [6, 4] : [8, 6]) as [number, number]));
   g.scale(1, 1.2, 0.85);
   put(ctx, "flat", g, f, 0, 0.3, 0, 0, 0, 0, 0xa8977a);
 }

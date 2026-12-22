@@ -67,3 +67,28 @@ export function tierRiseLine(before: number, after: number): string | null {
   if (after === 1) return "Beds, a well, a fence and food put by. Your camp has become a village.";
   return null;
 }
+
+/** SETL-04: a field ripens this long after it is sown (real time, so it grows while you are away). */
+export const FIELD_GROW_MS = 20 * 60 * 1000;
+/** Wheat cut from one ripe field. */
+export const FIELD_YIELD = 4;
+
+type Field = Homestead["pieces"][number];
+const growthLeft = (field: Field, now: number) => (field.sown ?? 0) + FIELD_GROW_MS - now;
+const minutes = (ms: number) => Math.max(1, Math.ceil(ms / 60000));
+
+/** One line for the settlement panel: null with no field, else how many are ripe, or minutes to the next one. */
+export function fieldStatus(plot: Homestead, now: number): { text: string; ripe: boolean } | null {
+  const left = plot.pieces.filter((p) => p.kind === "field").map((f) => growthLeft(f, now));
+  if (!left.length) return null;
+  const ripe = left.filter((ms) => ms <= 0).length;
+  if (ripe) return { text: ripe === 1 ? "Wheat ready to cut" : `${ripe} wheat fields ready to cut`, ripe: true };
+  return { text: `Wheat ripe in ${minutes(Math.min(...left))} min`, ripe: false };
+}
+
+/** Why a field cannot be cut now, or null when it can. */
+export function harvestIssue(piece: Field, now: number): string | null {
+  if (piece.kind !== "field") return "That is not a field.";
+  const left = growthLeft(piece, now);
+  return left > 0 ? `The wheat is still growing. Ready in ${minutes(left)} min.` : null;
+}

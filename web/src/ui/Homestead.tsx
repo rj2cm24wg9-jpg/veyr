@@ -45,8 +45,9 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
               onClick={() => api.build("select", kind)}><Glyph size={17} /><span>{def.name}</span></button>;
           })}
         </div>
-        <div className="vm-settlement" role="img" aria-label={settlementLabel(settlement.name, next?.name ?? null, next?.needs ?? [])} data-tier={settlement.tier}>
+        <div className="vm-settlement" role="img" aria-label={settlementLabel(settlement.name, next?.name ?? null, next?.needs ?? []) + (home.fields ? ` ${home.fields.text}.` : "")} data-tier={settlement.tier}>
           <strong>{settlement.name}</strong>
+          {home.fields && <b className={`vm-fields ${home.fields.ripe ? "is-ripe" : ""}`}>{home.fields.text}</b>}
           {next && <span>Next: {next.name} · {next.needs.map((n) =>
             <em key={n.label} className={n.have >= n.need ? "is-met" : ""}>{n.label} {Math.min(n.have, n.need)}/{n.need}</em>)}</span>}
         </div>

@@ -15,7 +15,7 @@ export const WORLD_BOUNDS = { minX: -112, maxX: 236, minZ: -72, maxZ: 212 } as c
 export const PLOT = { x: 6, z: -53, cells: 10, step: 2, height: 2.4, reach: 7 } as const;
 export const BUILD_LIMIT = 240;
 export type PieceKind = string;
-export type PieceInteraction = { piece: Piece; say: (text: string) => void; openChest: () => void; rest: () => void; warmUp: () => void; openCraft: () => void };
+export type PieceInteraction = { piece: Piece; say: (text: string) => void; openChest: () => void; rest: () => void; warmUp: () => void; openCraft: () => void; harvest: () => void };
 export type PieceDef = {
   name: string;
   cost: readonly (readonly [id: string, n: number])[];
@@ -166,6 +166,24 @@ const STONE_PIECES: Record<string, PieceDef & { geometry: () => BufferGeometry }
       [box(0.03, 0.5, 0.03, 0, 1.18), 0xb59a6a], [new CylinderGeometry(0.11, 0.09, 0.18, 8).translate(0, 0.86, 0), ironC],
       [box(1.6, 0.06, 0.62, 0, 0, 0).rotateX(-0.5).translate(0, 1.95, -0.27), timber], [box(1.6, 0.06, 0.62, 0, 0, 0).rotateX(0.5).translate(0, 1.95, 0.27), timber],
     ]) },
+  /**
+   * SETL-04: a wheat field, sown with wheat when it is placed. Once it has grown (systems/settlement.ts
+   * FIELD_GROW_MS) it is cut for wheat and sown again. No collision: you walk through a field.
+   */
+  field: { name: "Wheat field", footprint: "prop", cost: [["mat_wood", 2], ["mat_wheat", 3]],
+    interaction: { label: "Harvest the wheat", run: (c: PieceInteraction) => c.harvest() },
+    geometry: look([
+      [box(1.84, 0.1, 1.84, 0, 0.05), 0x4a3626],
+      ...[-0.66, -0.22, 0.22, 0.66].map((z) => [box(1.7, 0.06, 0.16, 0, 0.12, z), 0x5c4330] as [BufferGeometry, number]),
+      ...[-0.66, -0.22, 0.22, 0.66].flatMap((z, r) => [-0.7, -0.42, -0.14, 0.14, 0.42, 0.7].flatMap((x, k) => {
+        const h = 0.62 + ((r * 6 + k) % 4) * 0.05;
+        const lean = ((r + k) % 3 - 1) * 0.08;
+        return [
+          [box(0.05, h, 0.05, 0, h / 2).rotateZ(lean).translate(x, 0.12, z), 0xb8a04a],
+          [box(0.08, 0.16, 0.08, 0, h + 0.06).rotateZ(lean).translate(x, 0.12, z), 0xe0bf62],
+        ] as [BufferGeometry, number][];
+      })),
+    ]) },
 };
 for (const [kind, def] of Object.entries(STONE_PIECES)) registerPiece(kind, def);
 
@@ -182,13 +200,13 @@ export const pieceKinds = () => Object.keys(BUILD);
  * piece's world centre, written by snapPiece for every new placement; pieces saved
  * before world-anchored building have no x/z and are migrated in readHomestead.
  */
-export type Piece = { kind: PieceKind; i: number; j: number; turn: number; tier?: number; x?: number; z?: number };
+export type Piece = { kind: PieceKind; i: number; j: number; turn: number; tier?: number; x?: number; z?: number; /** SETL-04: when a field was last sown (ms since epoch) */ sown?: number };
 export const pieceTier = (p: Piece) => p.tier ?? 1;
 export type Stock = { id: string; n: number };
 export type Homestead = { pieces: Piece[]; chests: Record<string, Stock[]>; bed: string | null };
 export type BuildAction =
   | { type: "place"; piece: Piece; terrain?: readonly number[] }
-  | { type: "remove" | "rest" | "upgrade"; key: string }
+  | { type: "remove" | "rest" | "upgrade" | "harvest"; key: string }
   | { type: "deposit" | "withdraw"; key: string; id: string };
 export const emptyHomestead = (): Homestead => ({ pieces: [], chests: {}, bed: null });
 export const edgePiece = (kind: PieceKind) => BUILD[kind]?.footprint === "edge";
@@ -345,7 +363,7 @@ export function readHomestead(value: unknown): Homestead {
   const remapped = new Map<string, string>();
   if (Array.isArray(raw.pieces)) for (const p of raw.pieces) {
     if (!p || !BUILD[p.kind] || ![p.i, p.j, p.turn].every(Number.isInteger) || p.turn < 0 || p.turn >= 4) continue;
-    const tier = Number.isSafeInteger(p.tier) && p.tier! > 0 ? { tier: p.tier } : {};
+    const tier = { ...(Number.isSafeInteger(p.tier) && p.tier! > 0 ? { tier: p.tier } : {}), ...(Number.isSafeInteger(p.sown) && p.sown! >= 0 ? { sown: p.sown } : {}) };
     let piece: Piece;
     let oldKey: string | null = null;
     if (typeof p.x === "number" && typeof p.z === "number" && Number.isFinite(p.x) && Number.isFinite(p.z)) {

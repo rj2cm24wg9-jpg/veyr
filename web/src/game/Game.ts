@@ -130,7 +130,7 @@ import { BASE_STATION_REACH, baseStationForPiece } from "./data/base-stations";
 import { baseCraftLock, baseStationNeed, storedCount } from "./systems/base-craft";
 import { known as inBook, learn, learntLine, pieceKey as bookPiece, type Learnable } from "./systems/recipe-book";
 import { createHomesteadView } from "./world/homestead-view";
-import { settlementLedger, tierRiseLine, type Ledger } from "./systems/settlement";
+import { FIELD_YIELD, fieldStatus, settlementLedger, tierRiseLine, type Ledger } from "./systems/settlement";
 import { HUNGER_RESPAWN, clampHunger, drainHunger, foodOf, hungerEffects, hungerName, hungerState, isRawFood, planEat, readHunger, starveHp, type HungerState } from "./systems/hunger";
 import { GALLOP_STAM, RIDER_HIP, STEED_CALL, STEED_LEVEL, STEED_TURN, mountRefusal, rideSpeed } from "./data/steed.ts";
 import { SteedBody } from "./play/steed";
@@ -280,7 +280,9 @@ export type Hud = {
     /** piece kinds whose materials have been in hand, so they show in the build picker */
     known: PieceKind[];
     /** SETL-01: camp → village ledger for this homestead */
-    settlement: Ledger } | null;
+    settlement: Ledger;
+    /** SETL-04: how the wheat fields stand, or null with none */
+    fields: ReturnType<typeof fieldStatus> } | null;
   /** item hotbar: 10 slots assigned over the inventory, with the selected slot */
   hotbar: { slots: { uid: string | null; id: string; name: string; count: number; equipped: boolean; kind: string; selected: boolean }[]; selected: number };
   /** the steed: `has` once it can be called here (level, single player), `riding` in the saddle, `calling` after the whistle */
@@ -2211,6 +2213,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         cost: building ? price(removing && buildPiece ? buildPiece.kind : buildKind, removing).map(({ id, n }) => ({ name: item(id).name, n, have: countOf(items, id) })) : [],
         known: knownPieces(),
         settlement: settlementLedger(homestead),
+        fields: fieldStatus(homestead, Date.now()),
         chest: chestKey ? {
           name: (() => { const p = homestead.pieces.find((q) => pieceKey(q) === chestKey); return p && p.kind !== "chest" ? BUILD[p.kind].name : "Storage chest"; })(),
           slots: (() => { const p = homestead.pieces.find((q) => pieceKey(q) === chestKey); return p ? storageOf(p.kind) : 16; })(),
@@ -3519,6 +3522,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           piece, say, openCraft: openBag,
           openChest: () => { chestKey = pieceKey(piece); push(); },
           rest: () => void changePlot({ type: "rest", key: pieceKey(piece) }, "Home respawn set."),
+          harvest: () => void changePlot({ type: "harvest", key: pieceKey(piece) }, `You cut the wheat: ${FIELD_YIELD} Wheat.`),
           warmUp: () => {
             if (combatT > 0 || performance.now() - warmedAt < 12000) return say("Give the campfire a moment.");
             if (P.hp >= P.maxHp) return say("The fire keeps the chill away.");

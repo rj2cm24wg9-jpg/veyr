@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { BUILD, emptyHomestead, placementIssue, readHomestead, snapPiece, type Homestead } from "./homestead.ts";
-import { settlementLedger, storedFood, tierRiseLine, VILLAGE_FOOD, VILLAGE_PALISADE } from "./settlement.ts";
+import { FIELD_GROW_MS, FIELD_YIELD, fieldStatus, harvestIssue, settlementLedger, storedFood, tierRiseLine, VILLAGE_FOOD, VILLAGE_PALISADE } from "./settlement.ts";
 
 const at = (kind: string, x: number, z = 10, turn = 0) => snapPiece(kind, x, z, turn);
 
@@ -91,4 +91,39 @@ test("SETL-01: the realm migration carries the well, so a live realm can be brou
   assert.match(sql, /on conflict \(kind\) do update/, "safe to run more than once");
   const seed = readFileSync(new URL("../../../server/seed.sql", import.meta.url), "utf8");
   assert.match(seed, /\('well', 'Well', 'prop'/, "single player reseeds itself from seed.sql, so it has the well with no manual step");
+});
+
+test("SETL-04: the wheat field is a buildable piece, sown with wheat, low, and walkable", () => {
+  const f = BUILD.field;
+  assert.equal(f.name, "Wheat field");
+  assert.ok(f.cost.some(([id, n]) => id === "mat_wheat" && n > 0), "sown with wheat");
+  assert.ok(!f.collision, "you walk through a field");
+  const geo = f.geometry!();
+  geo.computeBoundingBox();
+  assert.ok(geo.boundingBox!.min.y >= -0.01 && geo.boundingBox!.max.y < 1.2, "knee-to-waist-high wheat on the ground");
+  assert.ok(geo.getAttribute("position").count / 3 < 1500, "within the kit-piece triangle budget");
+  geo.dispose();
+  assert.equal(readHomestead({ pieces: [{ ...at("field", 3), sown: 1234 }], chests: {}, bed: null }).pieces[0]?.sown, 1234, "a save keeps when it was sown");
+  assert.equal(readHomestead({ pieces: [{ ...at("field", 3), sown: -5 }], chests: {}, bed: null }).pieces[0]?.sown, undefined, "a bad sowing time is dropped");
+});
+
+test("SETL-04: a field is cut only when ripe, and gives back more than it was sown with", () => {
+  const T = 1_800_000_000_000;
+  const field = { ...at("field", 50), sown: T };
+  assert.equal(harvestIssue(field, T + FIELD_GROW_MS), null);
+  assert.match(harvestIssue(field, T + FIELD_GROW_MS - 61_000)!, /still growing. Ready in 2 min/);
+  assert.match(harvestIssue(at("well", 3), T)!, /not a field/);
+  assert.ok(FIELD_YIELD > BUILD.field.cost.find(([id]) => id === "mat_wheat")![1]);
+});
+
+test("SETL-04: the settlement panel says when the wheat is ready", () => {
+  const T = 1_800_000_000_000;
+  const status = (...sown: number[]) => fieldStatus({ pieces: sown.map((t, k) => ({ ...at("field", -40 + k * 3), sown: t })), chests: {}, bed: null }, T);
+  assert.equal(status(), null, "no field, no line");
+  assert.deepEqual(status(T), { text: "Wheat ripe in 20 min", ripe: false });
+  assert.equal(status(T - FIELD_GROW_MS + 61_000)!.text, "Wheat ripe in 2 min", "rounds up");
+  assert.equal(status(T - FIELD_GROW_MS + 1)!.text, "Wheat ripe in 1 min", "never says 0");
+  assert.deepEqual(status(T - FIELD_GROW_MS, T), { text: "Wheat ready to cut", ripe: true });
+  assert.equal(status(T - FIELD_GROW_MS, T - 2 * FIELD_GROW_MS)!.text, "2 wheat fields ready to cut");
+  assert.equal(status(T - 5 * 60_000, T - 15 * 60_000)!.text, "Wheat ripe in 5 min", "the soonest field");
 });

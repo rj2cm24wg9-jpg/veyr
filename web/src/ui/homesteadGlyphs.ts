@@ -1,7 +1,7 @@
 import {
   Anvil, AppWindow, Armchair, Bed, Box, BrickWall, Castle, Cog, DoorOpen, Droplet, Factory,
   Fence, Flag, Flame, FlaskConical, Flower2, Gem, Grid2x2, Heater, House, Lamp, LampWallUp, Layers,
-  Layers2, Logs, Package, Shirt, Table, Vault, Wrench,
+  Layers2, Logs, Package, Shirt, Table, Vault, Wheat, Wrench,
   type LucideIcon,
 } from "lucide-react";
 
@@ -15,5 +15,5 @@ export const BUILD_GLYPHS: Record<string, LucideIcon> = {
   base_furnace: Heater, base_sawmill: Cog, base_jeweller: Gem, base_rack: Shirt,
   stone_floor: Grid2x2, stone_wall: Castle, window: AppWindow, palisade: Logs,
   barrel: Package, strongbox: Vault, table: Table, chair: Armchair,
-  torch: LampWallUp, lantern: Lamp, planter: Flower2, banner: Flag, well: Droplet,
+  torch: LampWallUp, lantern: Lamp, planter: Flower2, banner: Flag, well: Droplet, field: Wheat,
 };

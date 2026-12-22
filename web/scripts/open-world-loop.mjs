@@ -108,7 +108,7 @@ try {
   await step(12);
   await snap("05-stump");
 
-  // Inject legacy-style excess materials, then verify a live gather is refused without losing anything.
+  // Inject legacy-style excess materials, then verify live gathering sends yield to the ground.
   await V("teleport", next.x, next.z - 1.8, "over");
   await aim(next.x, next.z);
   assert.match(await V("prompt"), /Gather Wood/);
@@ -123,15 +123,22 @@ try {
   await reportPosition("Recall during gather:");
   await V("teleport", next.x, next.z - 1.8, "over");
   await aim(next.x, next.z);
+  assert.equal(await V("soloPlace"), true, "the server shares the test teleport position");
   await V("give", "mat_stone", 41);
-  const loaded = (await state()).items;
+  const { x: gatherX, z: gatherZ, items: loaded } = await state();
   await tapKey("KeyE");
-  await visible(page.getByText("Your material pack is full. Make room before gathering.", { exact: true }));
-  assert.equal((await wood(next.id)).left, next.left);
+  assert.equal((await state()).action, "gather");
+  await step(62);
+  await page.waitForFunction(({ id, left }) => window.__veyr.nodes("wood").some((n) => n.id === id && n.left === left - 1), next);
   assert.deepEqual((await state()).items, loaded);
-  await snap("06-gather-refused");
+  await V("teleport", gatherX, gatherZ, "over");
+  for (let i = 0; i < 12 && !(await V("prompt")).startsWith("Pick up 1 × Wood"); i++) await step(8);
+  assert.equal(await V("prompt"), "Pick up 1 × Wood");
+  await step(8);
+  await visible(page.getByRole("button", { name: /Pick up 1 × Wood/ }));
+  await snap("06-gather-overflow");
   await tapKey("KeyI");
-  await visible(page.getByText(/^Materials \d+\/40 · Overloaded$/));
+  await visible(page.getByText(/^Carry weight \d+\/40 · Overloaded$/));
   await snap("07-overloaded-bag");
 
   // Use a real wolf's pursuit to open the combat gate, then try the same Bag button.
@@ -153,9 +160,9 @@ try {
   await reportPosition("Combat recall refused:");
   await snap("08-recall-refused-in-combat");
 
-  // Leave the test encounter and let recent combat expire before trying from a safe spot.
+  // Leave the pursuer's simulation range and let recent combat expire.
   await tapKey("Escape");
-  await V("teleport", -7.4, -9.8, "over");
+  await V("teleport", 16, -68, "over");
   await step(300);
   await tapKey("KeyI");
   await reportPosition("Before home recall:");

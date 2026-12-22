@@ -98,3 +98,15 @@ test("Space and Enter activate menu controls but do not steal gameplay bindings 
   assert.equal(isNativeControlKey("Escape", false, button), false);
   assert.ok(codes("dodge", {}).includes("Space"));
 });
+
+test("the in-play prompt reserves native button keys but still allows E and ordinary gameplay bindings", () => {
+  const prompt = {
+    tagName: "BUTTON",
+    isContentEditable: false,
+    closest: (selector: string) => selector.split(",").some((part) => part.trim() === ".vm-prompt") ? {} as Element : null,
+  };
+  for (const code of ["Space", "Enter", "NumpadEnter"]) {
+    assert.equal(isNativeControlKey(code, true, prompt), true);
+  }
+  assert.equal(isNativeControlKey("KeyE", true, prompt), false);
+});

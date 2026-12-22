@@ -23,6 +23,8 @@ import {
   approachDist, attackGate, canTransition, chaseIntent, flankSide, pickAttack, pickTarget, profileOf, retreatDecision, retreatTime, spacingPush, type Profile,
   backTurned, cooldownRate, firstStrikeDelay, moraleOnDeath, noticeRange, retreatHeading,
 } from "./mobai";
+import { StrikeMark } from "./strikemark";
+import { addShove, drive, FALL_DECAY, heft, partFrom, reachOf, shove, SHOVE_DECAY, touch, travel, type Body, type Mark, type Reach } from "../systems/combat/body.ts";
 import { ZONES } from "../data/zones";
 import { HABITATS, PROFILES, WILD_LIMITS, cadence, isWild, type Species } from "../systems/wildlife/species";
 import { bolt, danger, fight, isCalm, makeBrain, readWildSnap, settle, sightIn, think, wildSnap, type Brain, type Senses, type Threat } from "../systems/wildlife/brain";
@@ -941,6 +943,9 @@ export class Mob {
   hitDone = false;
   phase = rng() * 6;
   speed = 0;
+  /** BODY-01: its own walking velocity, and the ground its current blow is landing on */
+  private v = { x: 0, z: 0 };
+  private live: StrikeMark;
   kx = 0;
   kz = 0;
   flash = 0;
@@ -1001,6 +1006,7 @@ export class Mob {
   constructor(public kind: MobKind, public homeX: number, public homeZ: number, public zone: ZoneId, private env: Env, public respawns = true) {
     PACK.add(this);
     this.cfg = MOBS[kind];
+    this.live = new StrikeMark(env.decals);
     this.ai = profileOf(kind);
     this.poise = poiseFor(kind);
     const made = makeRig(kind, this.id);
@@ -1174,6 +1180,7 @@ export class Mob {
 
   remove() {
     this.rig.group.parent?.remove(this.rig.group);
+    this.live.clear();
     this.env.decals.release(this.decal);
     this.decal = null;
   }
@@ -1238,6 +1245,8 @@ export class Mob {
     this.cowed = false;
     this.shaken = false;
     this.struck.clear();
+    this.live.clear();
+    this.v.x = this.v.z = this.kx = this.kz = 0;
     this.rig.group.visible = true;
     this.deadT = 0;
     this.env.decals.release(this.decal);
@@ -1305,6 +1314,7 @@ export class Mob {
     if (!this.alive) return;
     this.state = "stagger";
     this.t = t * (this.cfg.reel ?? 1);
+    this.live.clear();
     this.env.decals.release(this.decal);
     this.decal = null;
   }
@@ -1338,12 +1348,10 @@ export class Mob {
     this.hp -= d;
     this.flash = 0.12;
     if (ff("reacts")) this.react = { side: reactSide(this, { x: fromX, z: fromZ }), t: 0, heavy };
-    const dx = this.x - fromX;
-    const dz = this.z - fromZ;
-    const len = Math.hypot(dx, dz) || 1;
-    const push = (heavy ? 5 : 2.5) * (this.kind === "horse" || this.kind === "redcap" ? 0.3 : cfg.mass ?? 1);
-    this.kx += (dx / len) * push;
-    this.kz += (dz / len) * push;
+    // BODY-01: a shove by weight and weapon; the blow that kills carries the body
+    const k = addShove({ x: this.kx, z: this.kz }, { x: fromX, z: fromZ }, this, shove({ heavy, takes: this.takes, family, fire, kills: this.hp <= 0 }));
+    this.kx = k.x;
+    this.kz = k.z;
     this.aggro = true;
     this.wildStruck = true;
     if (this.cfg.flees) {
@@ -1375,7 +1383,44 @@ export class Mob {
     return d;
   }
 
+  /** the share of a shove this body takes (body.ts): light 1, heavy 0.3 */
+  get takes() {
+    return this.kind === "horse" || this.kind === "redcap" ? 0.3 : this.cfg.mass ?? 1;
+  }
+
+  /** Moves the body over the ground: never through a wall, along an edge rather than stuck on it. */
+  private go(dx: number, dz: number) {
+    const env = this.env;
+    const o = travel(this, dx, dz, this.cfg.radius, { blocked: env.blocked, resolve: (x, z, r) => env.col.resolve(x, z, r) });
+    this.x = o.x;
+    this.z = o.z;
+    return o.struck * Math.hypot(dx, dz);
+  }
+
+  /** Keeps it out of its packmates and off the player's toes. */
+  private stepClear(dt: number) {
+    const near: Body[] = [];
+    const r = this.cfg.radius;
+    for (const o of PACK) {
+      if (o === this || o.env !== this.env || !o.alive || o.zone !== this.zone) continue;
+      const reach = (r + o.cfg.radius) * 0.9;
+      if (Math.abs(o.x - this.x) < reach && Math.abs(o.z - this.z) < reach) near.push({ x: o.x, z: o.z, r: o.cfg.radius * 0.9, takes: o.takes, id: o.id });
+    }
+    // a rolling player passes through; a standing one is not walked into
+    for (const q of this.env.players()) if (!q.dead && q.zone === this.zone && q.iframe <= 0 && Math.abs(q.x - this.x) < r + 0.5 && Math.abs(q.z - this.z) < r + 0.5) near.push({ x: q.x, z: q.z, r: 0.38, takes: 0, solid: true });
+    if (!near.length) return;
+    const p = partFrom({ x: this.x, z: this.z, r: r * 0.9, takes: this.takes, id: this.id }, near, dt);
+    if (p.x || p.z) this.go(p.x, p.z);
+  }
+
   die() {
+    // what it was doing carries on into the fall
+    if (!this.puppet) {
+      this.kx += this.v.x * 0.6;
+      this.kz += this.v.z * 0.6;
+    }
+    this.v.x = this.v.z = 0;
+    this.live.clear();
     this.alive = false;
     this.hp = 0;
     this.state = "dead";
@@ -1437,21 +1482,43 @@ export class Mob {
     return [this.x, this.z];
   }
 
-  /** Whether a point stands inside this foe's current attack. */
-  private inAttack(atk: Attack, ox: number, oz: number, px: number, pz: number) {
-    const dx = px - ox;
-    const dz = pz - oz;
-    const dd = Math.hypot(dx, dz);
-    if (atk.shape === 0) return dd < atk.size + 0.3;
-    if (atk.shape === 1) {
-      const ang = Math.abs(Math.atan2(Math.sin(Math.atan2(dx, dz) - this.yaw), Math.cos(Math.atan2(dx, dz) - this.yaw)));
-      return dd < atk.size * 0.85 + 0.3 && ang < (atk.half ?? 0.6) + 0.3;
-    }
-    const fx = Math.sin(this.yaw);
-    const fz = Math.cos(this.yaw);
-    const along = dx * fx + dz * fz;
-    const side = Math.abs(-dx * fz + dz * fx);
-    return this.kind === "horse" || this.kind === "wolf" || atk.body ? dd < this.cfg.radius + 0.75 : along > -0.3 && along < atk.size * 0.9 && side < (atk.width ?? 0.7) + 0.35;
+  /** A charge or a pounce strikes whatever the body touches on its way. */
+  private byTouch(atk: Attack) {
+    return atk.shape === 2 && (this.kind === "horse" || this.kind === "wolf" || !!atk.body);
+  }
+
+  /** What the attack covers, as drawn and as judged (body.ts). */
+  private reach(atk: Attack): Reach {
+    return reachOf(atk, this.cfg.radius, this.byTouch(atk));
+  }
+
+  /** Draws the wind-up's mark: exactly the ground the blow will strike. */
+  private drawTell(atk: Attack, k: number) {
+    const [cx, cz] = this.origin(atk);
+    const r = this.reach(atk);
+    this.decal?.show(r.shape, cx, this.env.groundAt(cx, cz), cz, this.yaw, r.size, k, { half: r.half, w: r.width, color: atk.color ?? 0xd9663a });
+  }
+
+  /** The wind-up is over: the ground it was aimed at is fixed. */
+  private strikeHere(atk: Attack) {
+    // another client sets it where the runner says the foe stands, not where its own copy has got to
+    const at = this.puppet && this.net ? this.net : this;
+    const ahead = atk.ground ? 1.4 : 0;
+    const x = atk.target ? this.aimX : at.x + Math.sin(at.yaw) * ahead;
+    const z = atk.target ? this.aimZ : at.z + Math.cos(at.yaw) * ahead;
+    const mark: Mark = { ...this.reach(atk), x, z, yaw: at.yaw };
+    // a ground blow lands halfway through; the rest are live for the whole of it
+    this.live.set(mark, this.env.groundAt(x, z), atk.color ?? 0xd9663a, atk.ground ? atk.active * 0.5 : atk.active);
+  }
+
+  /** Whether the blow has reached someone: they stand on its mark, and the lunging body is near enough by now. */
+  private landsOn(atk: Attack, q: PlayerState) {
+    if (!this.live.has(q)) return false;
+    if (atk.ground || atk.target || atk.shape === 0) return true;
+    const d = this.distTo(q.x, q.z);
+    if (this.byTouch(atk)) return d < touch(this.cfg.radius);
+    if (atk.shape === 1) return d < atk.size * 0.85 + 0.3;
+    return (q.x - this.x) * Math.sin(this.yaw) + (q.z - this.z) * Math.cos(this.yaw) < atk.size * 0.9;
   }
 
   /** Snapshot for the network. */
@@ -1508,7 +1575,12 @@ export class Mob {
       this.state = state;
       this.t = t;
       if (state === "tell") this.decal = this.env.decals.get();
-      if (state === "active") this.sfx.swing((this.atk?.dmg ?? 0) > 14);
+      if (state === "active") {
+        this.sfx.swing((this.atk?.dmg ?? 0) > 14);
+        // BODY-01: the mark the runner judges by, set down where this client last saw the wind-up
+        const a = atk >= 0 ? this.cfg.attacks[atk] : null;
+        if (a) this.strikeHere(a);
+      } else this.live.clear();
     } else if (Math.abs(this.t - t) > 0.2) this.t = t;
     this.atk = atk >= 0 ? this.cfg.attacks[atk] ?? null : null;
   }
@@ -1522,6 +1594,7 @@ export class Mob {
     if (!on && this.alive && (this.state === "tell" || this.state === "active")) {
       this.env.decals.release(this.decal);
       this.decal = null;
+      this.live.clear();
       this.state = "chase";
       this.cd = 0.6;
     }
@@ -1533,7 +1606,15 @@ export class Mob {
     if (this.flash > 0) this.flash -= dt;
     this.mat.emissive.setHex(this.flash > 0 ? 0xff8866 : 0x000000);
     this.mat.emissiveIntensity = this.flash > 0 ? 0.9 : 0;
+    this.live.update(dt);
     if (this.state === "dead") {
+      if (this.net && this.deadT < 1.5) {
+        // the body slides to where the runner's came to rest
+        const k = Math.min(1, dt * 9);
+        this.x += (this.net.x - this.x) * k;
+        this.z += (this.net.z - this.z) * k;
+        this.y = env.groundAt(this.x, this.z);
+      }
       this.lie(dt);
       this.animate(dt);
       return;
@@ -1550,12 +1631,7 @@ export class Mob {
     }
     const sp = Math.hypot(this.x - ox, this.z - oz) / Math.max(dt, 1e-3);
     this.speed += (Math.min(sp, 12) - this.speed) * Math.min(1, dt * 6);
-    if (this.state === "tell" && this.atk && this.decal) {
-      const atk = this.atk;
-      const k = 1 - Math.max(0, this.t) / atk.tell;
-      const [cx, cz] = this.origin(atk);
-      this.decal.show(atk.shape, cx, env.groundAt(cx, cz), cz, this.yaw, atk.size, k, { half: atk.half, w: atk.width, color: atk.color ?? 0xd9663a });
-    }
+    if (this.state === "tell" && this.atk) this.drawTell(this.atk, 1 - Math.max(0, this.t) / this.atk.tell);
     this.y = env.groundAt(this.x, this.z);
     this.animate(dt);
   }
@@ -1751,7 +1827,14 @@ export class Mob {
     if (this.flash > 0) this.flash -= dt;
     this.mat.emissive.setHex(this.flash > 0 ? 0xff8866 : 0x000000);
     this.mat.emissiveIntensity = this.flash > 0 ? 0.9 : 0;
+    this.live.update(dt);
     if (this.state === "dead") {
+      if (Math.abs(this.kx) + Math.abs(this.kz) > 0.05) {
+        this.go(this.kx * dt, this.kz * dt);
+        this.kx *= Math.exp(-dt * FALL_DECAY);
+        this.kz *= Math.exp(-dt * FALL_DECAY);
+        this.y = env.groundAt(this.x, this.z);
+      }
       this.lie(dt);
       this.respawnT -= dt;
       const hidden = this.wild ? unseen(this.wild.species, this, env.players()) : env.players().every((q) => this.distTo(q.x, q.z) > 45 || q.zone !== this.zone);
@@ -1777,10 +1860,12 @@ export class Mob {
     let want = 0;
     let wantX = 0;
     let wantZ = 0;
+    // BODY-01: a heavy body comes round slowly
+    const turn = this.wild ? 1 : heft(this.takes).turn;
     const face = (tx: number, tz: number, rate: number) => {
       const ty = Math.atan2(tx - this.x, tz - this.z);
       const diff = Math.atan2(Math.sin(ty - this.yaw), Math.cos(ty - this.yaw));
-      this.yaw += Math.sign(diff) * Math.min(Math.abs(diff), rate * dt);
+      this.yaw += Math.sign(diff) * Math.min(Math.abs(diff), rate * turn * dt);
     };
     switch (this.state) {
       case "idle": {
@@ -1951,15 +2036,13 @@ export class Mob {
             }
           }
         }
-        if (this.decal) {
-          const [cx, cz] = this.origin(atk);
-          this.decal.show(atk.shape, cx, env.groundAt(cx, cz), cz, this.yaw, atk.size, k, { half: atk.half, w: atk.width, color: atk.color ?? 0xd9663a });
-        }
+        this.drawTell(atk, k);
         if (this.t <= 0) {
           this.state = "active";
           this.t = atk.active;
           env.decals.release(this.decal);
           this.decal = null;
+          this.strikeHere(atk);
           this.sfx.swing(atk.dmg > 14);
         }
         break;
@@ -1967,8 +2050,10 @@ export class Mob {
       case "active": {
         const atk = this.atk!;
         want = 0;
-        this.kx += Math.sin(this.yaw) * atk.lunge * dt * 8;
-        this.kz += Math.cos(this.yaw) * atk.lunge * dt * 8;
+        if (!this.hitDone || !this.byTouch(atk)) {
+          this.kx += Math.sin(this.yaw) * atk.lunge * dt * 8;
+          this.kz += Math.cos(this.yaw) * atk.lunge * dt * 8;
+        }
         const lim = atk.lunge;
         const kl = Math.hypot(this.kx, this.kz);
         if (kl > lim && lim > 0) {
@@ -1976,13 +2061,19 @@ export class Mob {
           this.kz *= lim / kl;
         }
         if (!this.hitDone) {
-          const [ox, oz] = this.origin(atk);
+          const { x: ox, z: oz } = this.live.at ?? this;
           // each player is struck at most once per attack
           for (const q of env.players()) {
             if (q.dead || q.zone !== this.zone || this.hitSet.has(q) || this.ignores(q)) continue;
-            if (!this.inAttack(atk, ox, oz, q.x, q.z)) continue;
+            if (!this.landsOn(atk, q)) continue;
             this.hitSet.add(q);
             env.hurt(q, atk.dmg, this.x, this.z, { knock: atk.knock, source: this, parryable: true, src: this.key });
+            if (this.byTouch(atk)) {
+              // it runs into you: a light body is stopped by it, a heavy one ploughs on
+              const keep = 1 - 0.7 * Math.min(1, this.takes);
+              this.kx *= keep;
+              this.kz *= keep;
+            }
             if (!atk.ground && q === p) this.hitDone = true;
           }
           if (atk.ground && this.t < atk.active * 0.5 && !this.hitDone) {
@@ -2018,34 +2109,30 @@ export class Mob {
       }
     }
     if (this.wild) this.syncWild();
-    // movement
-    let vx = 0;
-    let vz = 0;
-    if (want > 0) {
-      const l = Math.hypot(wantX, wantZ) || 1;
-      vx = (wantX / l) * want;
-      vz = (wantZ / l) * want;
-    }
-    this.speed += (Math.hypot(vx, vz) - this.speed) * Math.min(1, dt * 8);
-    const decay = Math.exp(-dt * (this.state === "active" ? 2 : 7));
-    let nx = this.x + (vx + this.kx) * dt;
-    let nz = this.z + (vz + this.kz) * dt;
+    // movement (BODY-01): its legs gain and shed speed by its weight; a shove rides on top and dies away
+    const l = Math.hypot(wantX, wantZ) || 1;
+    drive(this.v, want > 0 ? (wantX / l) * want : 0, want > 0 ? (wantZ / l) * want : 0, this.takes, dt);
+    this.speed += (Math.hypot(this.v.x, this.v.z) - this.speed) * Math.min(1, dt * 12);
+    const lost = this.go((this.v.x + this.kx) * dt, (this.v.z + this.kz) * dt);
+    const decay = Math.exp(-dt * (this.state === "active" ? 2 : SHOVE_DECAY));
+    const hard = Math.hypot(this.kx, this.kz);
     this.kx *= decay;
     this.kz *= decay;
-    if (env.blocked(nx, nz)) {
-      nx = this.x;
-      nz = this.z;
-    }
-    const solved = env.col.resolve(nx, nz, cfg.radius);
-    if (this.kind === "horse" && this.state === "active" && (Math.abs(solved.x - nx) + Math.abs(solved.z - nz) > 0.05)) {
+    if (this.kind === "horse" && this.state === "active" && lost > 0.05) {
       this.state = "recover";
       this.t = (this.atk?.recover ?? 1) + 0.5;
       this.kx = this.kz = 0;
+      this.live.clear();
       this.sfx.thud();
       if (this.heard) env.shake(0.2);
+    } else if (lost > 0.4 * hard * dt && hard > 2.5) {
+      // driven into a wall or a trunk: the shove ends there, with a knock and a puff of dust
+      env.dust.burst(8, this.x, this.y + this.cfg.height * 0.4, this.z, 2.2, 0x8a7a64, 0.5, 0.2, { up: 1, grav: 5 });
+      this.sfx.thud();
+      this.kx *= 0.15;
+      this.kz *= 0.15;
     }
-    this.x = solved.x;
-    this.z = solved.z;
+    if (d < 45) this.stepClear(dt);
     this.y = env.groundAt(this.x, this.z);
     this.animate(dt);
   }

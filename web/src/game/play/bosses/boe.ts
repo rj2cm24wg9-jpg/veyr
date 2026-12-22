@@ -10,6 +10,10 @@ import type { Decal } from "../../engine/fx";
 import { tag as tagCat } from "../../engine/tag";
 import type { DisposeLater } from "../../engine/dispose";
 import type { Boss, BossEnv } from "../bossapi";
+import { Flinch } from "../../systems/combat/react";
+import { drive } from "../../systems/combat/body.ts";
+import { ff } from "../../../ui/flags";
+import { StrikeMark, carry, rock } from "../strikemark.ts";
 import { SILENT, type HurtOpts, type PlayerState } from "../env";
 import type { Mob } from "../mobs";
 
@@ -38,6 +42,11 @@ const S = 2.4;
 const STICK_T = 2.5;
 const STICK_R = 2.2;
 const PULSE_V = 8;
+/** How near his body the charge strikes, and how far the snap of a nip carries him: his marks are drawn from these. */
+const RUSH_R = 1.5;
+const NIP = { reach: 2.9, half: 0.8, step: 0.6 };
+/** While he does these a blow does not shift him. */
+const ROOTED: St[] = ["charge", "nip", "pounce", "pulse", "phase", "dying", "dead", "dormant"];
 const FLY_Y = 3.6;
 
 type St =
@@ -560,8 +569,8 @@ class Boe implements Boss {
   /** move speed this frame (m/s), forward along yaw */
   mv = 0;
   private gait = 0;
-  private kx = 0;
-  private kz = 0;
+  kx = 0;
+  kz = 0;
   /** attack target point (pounce, dive, fetch) */
   private tx = 0;
   private tz = 0;
@@ -600,8 +609,13 @@ class Boe implements Boss {
   private stickMat = new THREE.MeshLambertMaterial({ color: 0x7a5634 });
   private mouthStick: THREE.Mesh;
   private disposed = false;
+  /** BODY-01: the ground his current blow is landing on, the speed of his own legs, and the lean away from a blow */
+  private live: StrikeMark;
+  private v = { x: 0, z: 0 };
+  private flinch = new Flinch();
 
   constructor(private env: BossEnv, private parent: THREE.Object3D) {
+    this.live = new StrikeMark(env.decals);
     this.mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.FrontSide });
     this.rig = buildBoe(this.mat);
     this.poser = new Poser(this.rig);
@@ -724,6 +738,8 @@ class Boe implements Boss {
         this.env.floater("Staggered!", this.x, 3.4, this.z, "crit");
       }
     }
+    if (ff("reacts")) this.flinch.hit(this, { x: fromX, z: fromZ }, heavy);
+    if (!this.puppet && !ROOTED.includes(this.st) && !AIR.includes(this.st)) rock(this, { x: fromX, z: fromZ }, heavy, fire);
     this.hp = Math.max(0, Math.min(this.hp, hp));
     this.flash = 0.12;
     this.env.dust.burst(fire ? 6 : 10, this.x + (fromX - this.x) * 0.3, this.y + 1.0, this.z + (fromZ - this.z) * 0.3, 3, 0x2a262c, 0.6, 0.14, { up: 1.5 });
@@ -785,6 +801,10 @@ class Boe implements Boss {
       this.dur = Math.max(0.001, sn.d);
     }
     if (st !== prev) {
+      // what the state's marks are drawn from, before it begins
+      this.tx = sn.tx;
+      this.tz = sn.tz;
+      this.len = sn.ln;
       if (st === "dead" && prev !== "dying") this.setDead();
       else if (st === "dormant" && prev !== "dormant") this.reset();
       else {
@@ -971,13 +991,8 @@ class Boe implements Boss {
         break;
       case "charge": {
         const sp = 15;
-        const nx = this.x + Math.sin(this.yaw) * sp * dt;
-        const nz = this.z + Math.cos(this.yaw) * sp * dt;
-        const s = env.col.resolve(nx, nz, 0.9);
-        const bumped = Math.abs(s.x - nx) + Math.abs(s.z - nz) > 0.05;
-        this.x = s.x;
-        this.z = s.z;
-        this.strike((q) => Math.hypot(q.x - this.x, q.z - this.z) < 1.5, 14, this.x, this.z, { knock: 2.4 });
+        const bumped = carry(this, Math.sin(this.yaw) * sp * dt, Math.cos(this.yaw) * sp * dt, 0.9, env.col);
+        this.strike((q) => this.live.has(q) && Math.hypot(q.x - this.x, q.z - this.z) < RUSH_R, 14, this.x, this.z, { knock: 2.4 });
         if (bumped) {
           this.sfx.thud();
           if (this.heard) env.shake(0.3);
@@ -992,7 +1007,7 @@ class Boe implements Boss {
         break;
       }
       case "niptell":
-        this.faceTo(p.x, p.z, 7, dt);
+        if (k < 0.7) this.faceTo(p.x, p.z, 7, dt);
         if (this.t <= 0) {
           this.kx += Math.sin(this.yaw) * 5;
           this.kz += Math.cos(this.yaw) * 5;
@@ -1001,10 +1016,7 @@ class Boe implements Boss {
         break;
       case "nip":
         this.strike(
-          (q) => {
-            const ang = Math.atan2(q.x - this.x, q.z - this.z);
-            return Math.hypot(q.x - this.x, q.z - this.z) < 2.9 && Math.abs(Math.atan2(Math.sin(ang - this.yaw), Math.cos(ang - this.yaw))) < 0.8;
-          },
+          (q) => this.live.has(q) && Math.hypot(q.x - this.x, q.z - this.z) < NIP.reach,
           10, this.x, this.z, { knock: 1.2, parryable: true, source: { stagger: (s) => this.parried(s) } },
         );
         if (this.t <= 0) this.recover(0.55);
@@ -1048,7 +1060,7 @@ class Boe implements Boss {
           this.y = 0;
           this.x = this.tx;
           this.z = this.tz;
-          this.strike((q) => Math.hypot(q.x - this.x, q.z - this.z) < 2.6, 18, this.x, this.z, { knock: 2.6 });
+          this.strike((q) => this.live.has(q), 18, this.x, this.z, { knock: 2.6 });
           if (rng() < 0.35) this.go("roll", 0.7);
           else this.recover(1.0);
         }
@@ -1141,7 +1153,7 @@ class Boe implements Boss {
           this.y = 0;
           this.x = this.tx;
           this.z = this.tz;
-          this.strike((q) => Math.hypot(q.x - this.x, q.z - this.z) < 2.8, 22, this.x, this.z, { knock: 3 });
+          this.strike((q) => this.live.has(q), 22, this.x, this.z, { knock: 3 });
           this.go("land", 2.2);
         }
         break;
@@ -1165,17 +1177,13 @@ class Boe implements Boss {
     }
 
     // motion
-    if (this.mv > 0 && this.st !== "charge") {
-      const nx = this.x + Math.sin(this.yaw) * this.mv * dt;
-      const nz = this.z + Math.cos(this.yaw) * this.mv * dt;
-      const s = env.col.resolve(nx, nz, 0.9);
-      this.x = s.x;
-      this.z = s.z;
-    }
+    // BODY-01: his legs gather and spend speed; a charge or a leap carries him on its own
+    const ownLegs = this.st !== "charge" && this.st !== "pounce" && !AIR.includes(this.st);
+    if (ownLegs) drive(this.v, Math.sin(this.yaw) * this.mv, Math.cos(this.yaw) * this.mv, 0.7, dt);
+    else this.v.x = this.v.z = 0;
+    if (this.v.x || this.v.z) carry(this, this.v.x * dt, this.v.z * dt, 0.9, env.col);
     if (this.kx || this.kz) {
-      const s = env.col.resolve(this.x + this.kx * dt, this.z + this.kz * dt, 0.9);
-      this.x = s.x;
-      this.z = s.z;
+      carry(this, this.kx * dt, this.kz * dt, 0.9, env.col);
       this.kx *= Math.exp(-dt * 6);
       this.kz *= Math.exp(-dt * 6);
       if (Math.abs(this.kx) + Math.abs(this.kz) < 0.05) this.kx = this.kz = 0;
@@ -1217,13 +1225,14 @@ class Boe implements Boss {
     if (this.wings < 0.002) this.wings = 0;
 
     // telegraphs
+    this.live.update(dt);
     const dc = this.decal;
     switch (this.st) {
       case "chargetell":
-        dc?.show(2, this.x, 0, this.z, this.yaw, this.len, k, { w: 1.3 });
+        dc?.show(2, this.x, 0, this.z, this.yaw, this.len + RUSH_R, k, { w: RUSH_R });
         break;
       case "niptell":
-        dc?.show(1, this.x, 0, this.z, this.yaw, 2.9, k, { half: 0.8 });
+        dc?.show(1, this.x, 0, this.z, this.yaw, NIP.reach + NIP.step, k, { half: NIP.half });
         break;
       case "pouncetell":
         dc?.show(0, this.tx, 0, this.tz, 0, 2.6, k);
@@ -1362,6 +1371,10 @@ class Boe implements Boss {
     this.pose(dt, act, at, move, wag, flap);
     this.rig.group.position.set(this.x, this.y + this.env.groundAt(this.x, this.z), this.z);
     this.rig.group.rotation.y = this.yaw;
+    const lean = this.flinch.step(dt, this.st === "hurt" || this.st === "dizzy");
+    this.rig.group.rotation.order = "YXZ";
+    this.rig.group.rotation.x = lean?.pitch ?? 0;
+    this.rig.group.rotation.z = lean?.roll ?? 0;
   }
 
   private pose(dt: number, act: Act, at: number, move = 0, wag = 0.3, flap = 0) {
@@ -1391,6 +1404,15 @@ class Boe implements Boss {
       env.decals.release(this.decal);
       this.decal = env.decals.get();
     }
+    // BODY-01: the ground is fixed as the blow begins, and it is what the blow is judged by
+    this.live.clear();
+    const at = this.puppet && this.net ? this.net : this;
+    const here = { x: at.x, z: at.z, yaw: at.yaw };
+    const there = { x: this.tx, z: this.tz, yaw: 0, shape: 0 as const, half: 0, width: 0 };
+    if (st === "charge") this.live.set({ ...here, shape: 2, size: this.len + RUSH_R, half: 0, width: RUSH_R }, 0, 0xd9663a, this.dur);
+    else if (st === "nip") this.live.set({ ...here, shape: 1, size: NIP.reach + NIP.step, half: NIP.half, width: 0 }, 0, 0xd9663a, this.dur);
+    else if (st === "pounce") this.live.set({ ...there, size: 2.6 }, 0, 0xd9663a, this.dur);
+    else if (st === "dive") this.live.set({ ...there, size: 2.8 }, 0, 0xc8402a, this.dur);
     if (prev === "pounce" || prev === "dive") {
       const big = prev === "dive";
       env.flashes.ring(this.x, 0, this.z, big ? 4.2 : 3.6, 0xff9a70, 0.55);
@@ -1497,6 +1519,9 @@ class Boe implements Boss {
   }
 
   private clearFight() {
+    this.live.clear();
+    this.flinch.clear();
+    this.v.x = this.v.z = 0;
     this.env.decals.release(this.decal);
     this.decal = null;
     for (const s of this.sticks) this.clearStick(s);

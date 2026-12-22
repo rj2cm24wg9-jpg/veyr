@@ -8,6 +8,7 @@ import { rng, seedRng } from "./engine/rng";
 import { hitWindow } from "./engine/anim/markers";
 import { cuesDue, hitFeedback, isSwing, stepIndex, strideFor, swingHit, trailOn } from "./systems/combat/cues";
 import { sweepArc } from "./systems/combat/sweep";
+import { partFrom, type Body as SolidBody } from "./systems/combat/body.ts";
 import { FeedbackGate, clampHitStop, guardFeedback } from "./systems/combat/impact";
 import type { HitEvent } from "./systems/combat/types";
 import { DAGGER, QUICKSTEP, daggerDuration, openingMul } from "./systems/combat/dagger";
@@ -6315,6 +6316,17 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (P.zone === "castle" && dun && !flags.slab) {
       const wp = dun.weight.position;
       if (Math.abs(P.z - wp.z) < 1.3 && P.x < wp.x && P.x > wp.x - 1.6 && P.vx > 0.5) weightX = Math.min(9, weightX + P.vx * dt * 0.5);
+    }
+    // BODY-01: foes have bodies too. A roll goes through them; anything else is eased off them, more by a heavy one.
+    if (!riding && P.iframe <= 0 && P.action !== "dodge") {
+      const near: SolidBody[] = [];
+      for (const m of mobs) if (m.alive && m.zone === P.zone && !m.cfg.flees && Math.abs(m.x - P.x) < 3 && Math.abs(m.z - P.z) < 3) near.push({ x: m.x, z: m.z, r: m.cfg.radius * 0.9, takes: m.takes });
+      for (const b of bosses.values()) if (b.def.zone === P.zone && b.fighting && b.y - P.y < 1.2) near.push({ x: b.x, z: b.z, r: 0.75, takes: 0, solid: true });
+      const off = near.length ? partFrom({ x: P.x, z: P.z, r: 0.38, takes: 1 }, near, dt) : null;
+      if (off && (off.x || off.z) && !blockedAt(P.x + off.x, P.z + off.z)) {
+        P.x += off.x;
+        P.z += off.z;
+      }
     }
     const solved = env.col.resolve(P.x, P.z, 0.42, P.y);
     P.x = solved.x;

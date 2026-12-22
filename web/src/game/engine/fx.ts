@@ -11,33 +11,39 @@ export type Shape = 0 | 1 | 2; // ring, cone, line
 const decalVert = /* glsl */ `
   varying vec2 vUv;
   void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
+// BODY-01: `s` is how far into the shape a pixel is, along the way it fills; `rim` is its distance (m-ish) from the edge.
+// The shape itself is unchanged: systems/combat/body.ts judges blows by the same bounds. A dark bed keeps the mark
+// readable on pale stone and in grass, a bright front runs outward and meets the rim as the blow lands, and a mark
+// that is landing (uHot) burns.
 const decalFrag = /* glsl */ `
-  uniform float uP; uniform float uA; uniform vec3 uC; uniform int uShape; uniform float uHalf; uniform float uTime;
+  uniform float uP; uniform float uA; uniform vec3 uC; uniform int uShape; uniform float uHalf; uniform float uTime; uniform float uHot;
   varying vec2 vUv;
   void main() {
     vec2 p = vUv * 2.0 - 1.0;
-    float inside = 0.0; float edge = 0.0; float fill = 0.0;
+    float inside; float edge; float s;
     if (uShape == 0) {
-      float r = length(p);
-      inside = step(r, 1.0);
-      edge = smoothstep(0.86, 0.96, r) * inside;
-      fill = step(r, uP) * inside;
+      s = length(p);
+      inside = step(s, 1.0);
+      edge = smoothstep(0.88, 0.97, s);
     } else if (uShape == 1) {
-      float r = length(p);
-      float ang = atan(p.x, p.y);
-      inside = step(r, 1.0) * step(abs(ang), uHalf);
-      edge = max(smoothstep(0.86, 0.97, r), smoothstep(uHalf - 0.08, uHalf, abs(ang))) * inside;
-      fill = step(r, uP) * inside;
+      s = length(p);
+      float ang = abs(atan(p.x, p.y));
+      inside = step(s, 1.0) * step(ang, uHalf);
+      edge = max(smoothstep(0.88, 0.97, s), smoothstep(uHalf - 0.09 / max(s, 0.25), uHalf, ang));
     } else {
-      float y = vUv.y;
+      s = vUv.y;
       inside = step(abs(p.x), 1.0);
-      edge = smoothstep(0.75, 0.95, abs(p.x));
-      fill = step(y, uP);
+      edge = max(smoothstep(0.8, 0.95, abs(p.x)), smoothstep(0.965, 0.99, s));
     }
-    float pulse = 0.75 + 0.25 * sin(uTime * 18.0);
-    float a = (inside * 0.16 + fill * 0.32 + edge * 0.55 * pulse) * uA;
-    if (a < 0.01) discard;
-    gl_FragColor = vec4(uC, a);
+    if (inside < 0.5) discard;
+    float fill = step(s, uP);
+    float front = fill * smoothstep(uP - 0.16, uP, s) * (1.0 - uHot);
+    float late = smoothstep(0.7, 1.0, uP) * (1.0 - uHot);
+    float pulse = 1.0 - 0.3 * late * (0.5 + 0.5 * sin(uTime * 26.0));
+    float a = 0.2 + fill * (0.2 + 0.14 * late) + front * 0.3 + edge * 0.6 * pulse + uHot * 0.22;
+    vec3 col = mix(uC * 0.32, uC, clamp(fill * 0.75 + edge + uHot, 0.0, 1.0));
+    col = mix(col, vec3(1.0, 0.86, 0.62), clamp(front * 0.55 + edge * 0.25 * late + uHot * (0.3 + 0.45 * edge), 0.0, 0.85));
+    gl_FragColor = vec4(col, clamp(a, 0.0, 0.92) * uA);
     #include <colorspace_fragment>
   }`;
 
@@ -47,7 +53,7 @@ export class Decal {
   busy = false;
   constructor(time: { value: number }) {
     this.mat = new THREE.ShaderMaterial({
-      uniforms: { uP: { value: 0 }, uA: { value: 1 }, uC: { value: new THREE.Color(0xd96a3a) }, uShape: { value: 0 }, uHalf: { value: 0.6 }, uTime: time },
+      uniforms: { uP: { value: 0 }, uA: { value: 1 }, uC: { value: new THREE.Color(0xd96a3a) }, uShape: { value: 0 }, uHalf: { value: 0.6 }, uHot: { value: 0 }, uTime: time },
       vertexShader: decalVert,
       fragmentShader: decalFrag,
       transparent: true,
@@ -63,11 +69,12 @@ export class Decal {
     this.mesh.frustumCulled = false;
   }
   /** Ring: radius r. Cone: radius r, half-angle. Line: half-width w, length r (from origin forward). */
-  show(shape: Shape, x: number, y: number, z: number, yaw: number, r: number, progress: number, opts: { half?: number; w?: number; color?: number; alpha?: number } = {}) {
+  show(shape: Shape, x: number, y: number, z: number, yaw: number, r: number, progress: number, opts: { half?: number; w?: number; color?: number; alpha?: number; hot?: number } = {}) {
     this.mesh.visible = true;
     this.mat.uniforms.uShape.value = shape;
     this.mat.uniforms.uP.value = progress;
     this.mat.uniforms.uA.value = opts.alpha ?? 1;
+    this.mat.uniforms.uHot.value = opts.hot ?? 0;
     this.mat.uniforms.uHalf.value = opts.half ?? 0.6;
     this.mat.uniforms.uC.value.setHex(opts.color ?? 0xd96a3a);
     this.mesh.rotation.set(0, yaw, 0);

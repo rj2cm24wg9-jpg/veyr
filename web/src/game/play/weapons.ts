@@ -235,9 +235,9 @@ function familyModel(g: THREE.Group, id: string, grip: THREE.Material) {
     }
     case "shield": {
       if (id === "arm_steel_kite") {
-        const s = mesh(new THREE.CylinderGeometry(0.3, 0.12, 0.8, 4, 1), phong(0x9aa0a6, 70), 0, 0, 0, Math.PI / 2, Math.PI / 4, 0);
-        s.scale.set(1, 1, 0.18);
-        g.add(s);
+        // wide at the shoulders, narrow at the foot, flat: turned and flattened in the geometry so it stands upright, face on +z
+        const kite = new THREE.CylinderGeometry(0.3, 0.12, 0.74, 4, 1).rotateY(Math.PI / 4).scale(1, 1, 0.18);
+        g.add(mesh(kite, phong(0x9aa0a6, 70)));
       } else {
         g.add(mesh(new THREE.CylinderGeometry(0.34, 0.3, 0.07, 6), phong(0x6a6e74, 60), 0, 0, 0, Math.PI / 2, 0, 0));
         g.add(mesh(new THREE.TorusGeometry(0.33, 0.025, 5, 6), phong(0x3a3c40), 0, 0, 0));

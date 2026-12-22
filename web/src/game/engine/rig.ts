@@ -704,8 +704,8 @@ function armourParts(b: RigBuilder, a: ArmourLook, f: number) {
   if (a.legs) {
     const c = ARM_COL[a.legs], metal = metalFor(a.legs);
     const skirt = closedLathe([
-      [0, 0.13], [0.15 * f, 0.13], [0.18 * f, 0.08], [0.2 * f, -0.13],
-      [0.24 * f, -0.34], [0.3 * f, -0.58], [0, -0.58], [0, 0.08],
+      [0, 0.13], [0.15 * f, 0.13], [0.18 * f, 0.08], [0.2 * f, -0.08],
+      [0.215 * f, -0.2], [0, -0.2], [0, 0.08],
     ], 12, 0.78);
     add("hips", skirt, c.base, metal);
     for (const side of ["L", "R"]) {
@@ -721,11 +721,17 @@ function armourParts(b: RigBuilder, a: ArmourLook, f: number) {
         ], 10, 1.14).translate(0, 0, 0.09);
         add("shin" + side, greave, c.base, true);
         if (a.legs === "steel") {
-          for (const z of [0.0, 0.095]) panel("hips", [[-0.055, -0.14], [-0.045, 0.025], [0.045, 0.025], [0.055, -0.14], [0.035, -0.2], [-0.035, -0.2]], c.trim, true, side === "L" ? 0.19 * f : -0.19 * f, -0.22, z + 0.11, 0.006, 0.008);
+          for (const z of [0.0, 0.095]) panel("hips", [[-0.055, -0.14], [-0.045, 0.025], [0.045, 0.025], [0.055, -0.14], [0.035, -0.2], [-0.035, -0.2]], c.trim, true, side === "L" ? 0.19 * f : -0.19 * f, -0.1, z + 0.11, 0.006, 0.008);
         } else {
-          panel("hips", [[-0.06, -0.17], [-0.045, 0.025], [0.045, 0.025], [0.06, -0.17], [0.04, -0.23], [-0.04, -0.23]], c.trim, true, side === "L" ? 0.19 * f : -0.19 * f, -0.2, 0.18, 0.008, 0.01);
+          panel("hips", [[-0.06, -0.17], [-0.045, 0.025], [0.045, 0.025], [0.06, -0.17], [0.04, -0.23], [-0.04, -0.23]], c.trim, true, side === "L" ? 0.19 * f : -0.19 * f, -0.07, 0.18, 0.008, 0.01);
         }
-      } else if (a.legs === "iron") {
+      } else {
+        // the lower leg, below the short skirt: an iron greave, or the leggings' own cloth gathered into the boot
+        add("shin" + side, closedLathe([
+          [0, 0.02], [0.056 * f, 0.02], [0.062 * f, -0.08], [0.048 * f, -0.26], [0.042 * f, -0.33], [0, -0.33], [0, 0.02],
+        ], 8, 1.12), a.legs === "iron" ? c.trim : c.base, metal);
+      }
+      if (a.legs === "iron") {
         panel("shin" + side, [[-0.052, -0.025], [-0.04, 0.035], [0.04, 0.035], [0.052, -0.025], [0.035, -0.09], [-0.035, -0.09]], c.trim, true, 0, -0.02, 0.095, 0.006, 0.007);
       }
     }

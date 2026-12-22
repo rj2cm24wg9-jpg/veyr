@@ -366,3 +366,13 @@ test("every chest armour carries a waist band on the spine bone, closing the gap
   }
 });
 
+test("leg armour is a short skirt over separate legs, not a gown to the shins", () => {
+  for (const style of ARMOUR_STYLES) {
+    const { rig, skin } = setup(style);
+    const hips = rig.armour!.filter((part) => part.bone === "hips").map((part) => partBounds(rig, part)).reduce((all, box) => all.union(box), new THREE.Box3());
+    const thigh = partBounds(rig, rig.armour!.find((part) => part.bone === "thighL")!);
+    assert.ok(hips.min.y > thigh.min.y + 0.05, `${style} skirt ends ${(hips.min.y - thigh.min.y).toFixed(2)} above the knee end of the thigh plate`);
+    for (const side of ["L", "R"]) assert.ok(rig.armour!.some((part) => part.bone === `shin${side}`), `${style} covers shin${side}`);
+    skin.dispose();
+  }
+});

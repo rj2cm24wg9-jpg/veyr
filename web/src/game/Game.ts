@@ -1615,13 +1615,16 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         playerActor.handL.add(heldOff);
       } else (playerSkin?.holder("foreL") ?? playerRig.bones.foreL).add(heldOff);
       const held = heldOff;
-      // MESHY-18: any equipped shield-moveset item gets the round wooden shield visual.
+      // MESHY-18: the wooden shields wear the modelled round shield.
       const shield18 = resolveMeshy18Held({ id: shield.def, family: ITEMS[shield.def]?.family ?? "", moveset: ITEMS[shield.def]?.moveset ?? "" });
       if (shield18) void loadModel(meshy18Url(`${shield18.key}.glb`)).then((tpl) => {
         if (serial !== heldVisualSerial || heldOff !== held) return;
         const model = tpl.scene.clone(true);
-        model.scale.setScalar(1 / (playerActor?.root.scale.x ?? 1));
+        // the model is 0.8 m across with its origin at the bottom rim: a 0.56 m shield, centred on the arm
+        const k = 0.7 / (playerActor?.root.scale.x ?? 1);
+        model.scale.setScalar(k);
         model.rotation.set(0, Math.PI / 2, 0);
+        model.position.copy(held.position).y -= 0.4 * k;
         model.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
         held.parent?.remove(held);
         heldOff = model;

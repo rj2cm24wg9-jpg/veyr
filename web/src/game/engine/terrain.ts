@@ -1,13 +1,15 @@
 import * as THREE from "three";
 import { tag } from "./tag";
 import { clamp, distToPolyline, fbm, lerp, smoothstep } from "./noise";
-import { painted } from "./kit";
+import { painted, rockGeo } from "./kit";
 import { groundy, splatOf } from "./ground";
 import {
   BOUNDS, CASTLE_DOOR, CLEARINGS, CREEK, DUN_X, GATE, HILL, PATH_CAMP, PATH_EAST, PATH_MAIN, PATH_SHRINE, RIVER, VILLAGE,
 } from "../world/layout";
 import { PLOT, pointInPlot } from "../systems/homestead";
 import { BLOCK_WIDTH, Excavation } from "../world/excavation.ts";
+import { exposedNuggets, MAX_NUGGETS, oreAt } from "../world/excavationOre.ts";
+import { ORES } from "../data/mining.ts";
 import { STARTER_PATCH, starterProtection } from "../world/excavationProtection.ts";
 
 /** Height of the castle door terrace. */
@@ -219,6 +221,30 @@ export function buildTerrain(starterExcavation = false): Terrain {
   if (starterExcavation) {
     const field = new Excavation(heightAt, STARTER_PATCH, starterProtection(heightAt));
     let stats = { rebuildMs: 0, addedTriangles: 0, removedTriangles: 0 };
+    const lumps = new THREE.InstancedMesh(rockGeo(71, false, 0xd8d2c8, 0), new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), MAX_NUGGETS);
+    lumps.name = "excavation-ore";
+    lumps.receiveShadow = true;
+    tag(lumps, "terrain");
+    mesh.add(lumps);
+    const oreColor = new THREE.Color();
+    const placeOre = () => {
+      const at = new THREE.Object3D();
+      const nuggets = exposedNuggets(field);
+      nuggets.forEach((n, i) => {
+        at.position.set(...n.at);
+        at.rotation.set(n.turn, n.turn * 2, 0);
+        at.scale.set(n.size * 1.3, n.size * 0.8, n.size);
+        at.updateMatrix();
+        lumps.setMatrixAt(i, at.matrix);
+        lumps.setColorAt(i, oreColor.setHex(ORES[n.ore].color));
+      });
+      lumps.count = nuggets.length;
+      lumps.visible = nuggets.length > 0;
+      lumps.instanceMatrix.needsUpdate = true;
+      if (lumps.instanceColor) lumps.instanceColor.needsUpdate = true;
+      lumps.computeBoundingSphere();
+    };
+    placeOre();
     excavation = { field, stats: () => stats, rebuild: () => {
       const start = performance.now();
       const indices: number[] = [];
@@ -229,12 +255,14 @@ export function buildTerrain(starterExcavation = false): Terrain {
       }
       const removedTriangles = (idx.length - indices.length) / 3;
       const p: number[] = [], colors: number[] = [], weights: number[] = [], tex: number[] = [];
-      field.faces(({ block, corners, top }) => {
+      field.faces(({ block, solid, corners, top }) => {
         const tone = 0.52 + (1 - block[2] / 8) * 0.18;
+        const ore = oreAt(solid);
+        const rock = ore === "stone" ? COL.dirt : oreColor.setHex(ORES[ore].color).lerp(COL.dirt, 0.6);
         const first = nx * nz + p.length / 3;
         for (const [x, y, z] of corners) {
           p.push(x, y, z);
-          colors.push(COL.dirt.r * tone, COL.dirt.g * tone, COL.dirt.b * tone);
+          colors.push(rock.r * tone, rock.g * tone, rock.b * tone);
           weights.push(0, top ? 0.7 : 0.25, top ? 0.3 : 0.75);
           tex.push(x / 6, z / 6);
         }
@@ -259,6 +287,7 @@ export function buildTerrain(starterExcavation = false): Terrain {
         mesh.geometry = next;
       } else mesh.geometry = geo;
       if (previous !== mesh.geometry) previous.dispose();
+      placeOre();
       stats = { rebuildMs: performance.now() - start, removedTriangles, addedTriangles: p.length / 6 };
     } };
   }

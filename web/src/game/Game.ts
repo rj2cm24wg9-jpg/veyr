@@ -71,6 +71,7 @@ import { revealSurvey } from "./data/discovery";
 import { PORTALS, SHRINES, STATIONS, STATION_NAMES, ZONES, firstPortalToward, toWorld, zoneAt, type PortalDef, type Station, type ZoneId } from "./data/zones";
 import { buildOverworld, type NodeDef, type Overworld } from "./world/overworld";
 import { STARTER_EXIT } from "./world/excavationProtection";
+import { oreAt } from "./world/excavationOre";
 import { buildMeshy20 } from "./world/meshy20";
 import { buildBirchGroves } from "./world/birch_groves";
 import { buildMeshyNpc02 } from "./world/meshy-npc02";
@@ -3537,14 +3538,17 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (block) {
         const issue = field.issue(block);
         const pick = mainWeapon();
-        const equipped = pick.moveset.includes("pick") && Boolean(seamDamage("stone", pick.tier));
-        prompt = issue ?? (equipped ? "Excavate rock" : "Equip a Stone Pick to excavate");
+        const ore = oreAt(block);
+        const equipped = pick.moveset.includes("pick") && Boolean(seamDamage(ore, pick.tier));
+        const label = ore === "stone" ? "rock" : item(ORES[ore].item).name;
+        const needs = pickFor(ORES[ore].tier) ?? `tier ${ORES[ore].tier} pick`;
+        prompt = issue ?? (equipped ? `Excavate ${label}` : ore === "stone" ? "Equip a Stone Pick to excavate" : `${label} · Equip ${needs}`);
         promptAct = () => {
           if (issue || !equipped) {
             audio.deny();
-            return say(issue ?? "Equip a Stone Pick or better.");
+            return say(issue ?? `Equip a ${needs} or better.`);
           }
-          if (P.action !== "none") return;
+          if (P.action !== "none" || digging) return;
           startAction("gather", 0.7, hitWindow("gather.mine").at);
           miningSwing = true;
           pendingExcavation = block;
@@ -3691,6 +3695,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
   let pendingGather: NodeDef | null = null;
   let pendingExcavation: Block | null = null;
+  let digging = false;
   function exitExcavation() {
     if (P.action !== "none" || !world?.terrain.excavation?.field.belowSurface(P.x, P.y, P.z)) return;
     const at = world.col.resolve(STARTER_EXIT.x, STARTER_EXIT.z, 0.42);
@@ -3706,11 +3711,38 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const excavation = world?.terrain.excavation;
     if (!session?.realm.solo || P.zone !== "over" || !excavation) return;
     const pick = mainWeapon();
-    if (!pick.moveset.includes("pick") || !seamDamage("stone", pick.tier) || !excavation.field.cut(block)) return;
+    const ore = oreAt(block);
+    const { min, max } = excavation.field.volume(block);
+    const x = (min[0] + max[0]) / 2, z = (min[2] + max[2]) / 2, y = (min[1] + max[1]) / 2;
+    if (digging || !pick.moveset.includes("pick") || !seamDamage(ore, pick.tier) || !excavation.field.cut(block)) return;
+    digging = true;
     excavation.rebuild();
     audio.thud();
-    void (session.realm.backend as SoloBackend).saveExcavation(session.worldId, excavation.field.snapshot())
-      .catch((error) => { if (online === session) netError(error); });
+    dust.burst(22, x, y, z, 4, ore === "stone" ? 0x9a8262 : ORES[ore].color, 0.75, 0.18, { up: 3, grav: 10 });
+    const backend = session.realm.backend as SoloBackend;
+    // the save checks reach against where the realm last saw the player, and pays with the cut
+    heartbeat().then(() => backend.digExcavation(session.charId, session.worldId, block)).then((r) => {
+      if (online !== session) return;
+      setItems(r.items);
+      const name = item(r.item).name;
+      if (r.got) {
+        audio.pickup();
+        floater(`+${r.got} ${name}`, x, y + 0.9, z, "heal");
+      }
+      if (r.dropped) {
+        terrainPickups.refresh();
+        say(`Bag full · ${r.dropped} ${name} dropped on the ground`);
+      }
+    }).catch(async (error) => {
+      if (online !== session) return;
+      // nothing was paid or saved: put the rock back as the save has it
+      const saved = await backend.loadExcavation(session.worldId);
+      if (online !== session) return;
+      excavation.field.restore(saved);
+      excavation.rebuild();
+      netError(error);
+    }).catch((error) => { if (online === session) netError(error); })
+      .finally(() => { digging = false; });
   }
   let chopping = false;
 
@@ -6876,7 +6908,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         if (bossLine && performance.now() - bossLine.at > 4200) bossLine = null;
         updateLockRing();
         terrainPickups.bind(online?.exchange ?? null, zones.get(P.zone)?.root ?? null);
-        void terrainPickups.poll(P.zone, groundAt, performance.now(), !soloSession());
+        void terrainPickups.poll(P.zone, (x, z) => excavatedFloor(x, z, Infinity), performance.now(), !soloSession());
         nearestInteract();
         edgePortals();
         const reg: string = P.zone === "castle" ? (P.z > DUN.galleryZ1 + 4 ? "nursery" : "dungeon") : P.zone === "over" ? regionAt(P.x, P.z) : zones.get(P.zone)?.regionAt?.(P.x, P.z) ?? P.zone;
@@ -9457,6 +9489,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
             kills,
           }
         : null,
+    /** test hook: equip something the saved character owns, through the realm as the hotbar does */
+    equipOwned: async (def: string) => {
+      if (!online) return;
+      const c = await online.realm.character(online.charId);
+      const owned = c.items.find((i) => i.def === def);
+      if (owned) setItems((await rpc<{ items: StackJson[] }>("vm_equip", { p_uid: owned.uid }, false)).items);
+    },
     refresh: () => {
       // test hook: take the saved character as it now stands (bag, level, quest book)
       if (online)

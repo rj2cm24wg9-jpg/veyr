@@ -13,3 +13,11 @@ test("the Hearthfen mill keeps its wheel to one draw and its place in the world"
   assert.match(read("./overworld.ts"), /towerMill\(ctx, M, MILL\.x, MILL\.z, MILL\.rot\)/);
   assert.match(mill, /MILL = \{ x: 168, z: -34, rot: 0\.6 \}/);
 });
+
+test("the Hearthfen mill is lit after dark: one door lantern for the light pool, and window halos no smaller than a cottage's", () => {
+  assert.equal(mill.match(/ctx\.lamps\.push\(/g)?.length, 1, "the four pooled lights are shared with the village, so the mill asks for one");
+  const cottage = Number(read("./village-kit.ts").match(/ctx\.glows\.push\(\{[^}]*size: ([\d.]+)/)?.[1]);
+  const sizes = [...mill.matchAll(/ctx\.glows\.push\(\{[^}]*size: ([\d.]+)/g)].map((m) => Number(m[1]));
+  assert.equal(sizes.length, 2, "windows and lantern");
+  for (const s of sizes) assert.ok(s >= cottage, `halo ${s} against a cottage's ${cottage}`);
+});

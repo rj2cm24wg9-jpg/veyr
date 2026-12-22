@@ -65,7 +65,7 @@ export function sailGeometry() {
     bar(0.26, 7.5, 0.2, 0, 3.75, 0, a, SPAR, 0, [0, 1, 4, 5]);
     // the lattice is pitched to the wind, the cloth laced over the front of it
     const TWIST = 0.16;
-    for (let k = 0; k <= BARS; k += low ? 2 : 1) bar(2.0, 0.08, 0.08, 0.72, FROM + k * STEP, 0, a, SPAR, TWIST, [2, 3, 4, 5]);
+    for (let k = 0; k <= BARS; k += low ? 2 : 1) bar(2.0, 0.08, 0.08, 0.72, FROM + k * STEP, 0, a, SPAR, TWIST, [4, 5]);
     for (const x of [-0.24, 0.72, 1.68]) bar(0.08, BARS * STEP + 0.1, 0.08, x, FROM + (BARS * STEP) / 2, 0, a, SPAR, TWIST, [0, 1, 4, 5]);
     for (let k = 0; k < BARS / 2; k++) {
       // one arm has lost its outermost cloth, and another is reefed short: the lattice shows through
@@ -120,6 +120,14 @@ export function towerMill(ctx: Ctx, M: Mats, x: number, z: number, rot: number) 
   put(ctx, "flat", onWall(new THREE.BoxGeometry(1.8, 0.24, 0.4)), f, 0, 2.7, dz - 0.06, -LEAN, 0, 0, TIMBER);
   put(ctx, "stone", faces(boxUV(1.9, 0.5, 1.0, 1, 1), low ? [2, 4] : [0, 1, 2, 4]), f, 0, 0.2, dz + 0.6, 0, 0, 0, 0xc8c0b4);
 
+  // a lantern hung beside the door: the only light on the yard after dark. It sits below and ahead of the sails' sweep
+  put(ctx, "flat", faces(new THREE.BoxGeometry(0.09, 0.09, 0.8), low ? [0, 1, 2] : [0, 1, 2, 3, 4]), f, 1.2, 2.72, dz + 0.2, 0, 0, 0, TIMBER);
+  put(ctx, "metal", new THREE.ConeGeometry(0.22, 0.18, 4, 1, low), f, 1.2, 2.5, dz + 0.5, 0, Math.PI / 4, 0, 0x55595e, false);
+  put(ctx, "window", faces(new THREE.BoxGeometry(0.2, 0.28, 0.2), [0, 1, 4, 5]), f, 1.2, 2.28, dz + 0.5, 0, 0, 0, 0xffffff, false);
+  const lit = f.at(1.2, 2.28, dz + 0.5);
+  ctx.glows.push({ x: lit.x, y: lit.y, z: lit.z, size: 4, color: 0xffb060 });
+  ctx.lamps.push(lit);
+
   // small lit windows, round the tower so one shows from every side
   for (const [a, wy] of [[0.62, 6.3], [-0.7, 3.2], [2.2, 6.3], [-2.1, 6.3], [Math.PI, 3.2]]) {
     const wf = round(a);
@@ -132,7 +140,7 @@ export function towerMill(ctx: Ctx, M: Mats, x: number, z: number, rot: number) 
       put(ctx, "flat", onWall(new THREE.BoxGeometry(0.05, 0.8, 0.14)), wf, 0, wy, wz + 0.02, -LEAN, 0, 0, TIMBER);
     }
     const p = wf.at(0, wy, wz + 0.2);
-    ctx.glows.push({ x: p.x, y: p.y, z: p.z, size: 1.5, color: 0xffa040 });
+    ctx.glows.push({ x: p.x, y: p.y, z: p.z, size: 3.2, color: 0xffa040 });
   }
 
   // a spent millstone leans by the door, with the day's sacks on the other side; Low goes without

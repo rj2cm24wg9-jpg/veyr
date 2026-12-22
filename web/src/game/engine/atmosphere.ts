@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { tag } from "./tag";
+import { tag } from "./tag.ts";
 
 /** Cheap, data-only atmosphere knobs per land. The weather itself is systems/weather.ts. */
 export type AtmosphereProfile = {

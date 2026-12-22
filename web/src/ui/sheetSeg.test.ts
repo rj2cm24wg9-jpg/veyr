@@ -1,0 +1,38 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const sheet = readFileSync(new URL("./Sheet.tsx", import.meta.url), "utf8");
+const css = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
+
+// The design sheet exists to check a token change in one place,
+// but its hand-kept lists had drifted behind styles.css: the
+// --c-* role colours, --fs-vbar and the -l radii never showed.
+// Every token in those families must appear on the sheet.
+function list(name: string): string[] {
+  const m = sheet.match(new RegExp(`const ${name} = \\[([^\\]]*)\\]`));
+  assert.ok(m, `${name} list missing from Sheet`);
+  return [...m[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]);
+}
+
+function defined(prefix: string): string[] {
+  return [...css.matchAll(new RegExp(`^\\s*--${prefix}-([a-z0-9-]+):`, "gm"))].map((x) => x[1]);
+}
+
+test("sheet lists cover every colour role, type, radius and motion token", () => {
+  const colours = list("COLOURS");
+  for (const role of defined("c")) assert.ok(colours.includes(`--c-${role}`), `--c-${role} missing from sheet COLOURS`);
+  const type = list("TYPE");
+  for (const t of defined("fs")) assert.ok(type.includes(t), `--fs-${t} missing from sheet TYPE`);
+  const radii = list("RADII");
+  for (const r of defined("r")) assert.ok(radii.includes(r), `--r-${r} missing from sheet RADII`);
+  const motion = list("MOTION");
+  for (const t of defined("t")) assert.ok(motion.includes(t), `--t-${t} missing from sheet MOTION`);
+});
+
+test("every token the sheet lists is still defined in styles.css", () => {
+  for (const c of list("COLOURS")) assert.ok(css.includes(`${c}:`), `${c} listed on sheet but not defined`);
+  for (const t of list("TYPE")) assert.ok(css.includes(`--fs-${t}:`), `--fs-${t} listed on sheet but not defined`);
+  for (const r of list("RADII")) assert.ok(css.includes(`--r-${r}:`), `--r-${r} listed on sheet but not defined`);
+  for (const t of list("MOTION")) assert.ok(css.includes(`--t-${t}:`), `--t-${t} listed on sheet but not defined`);
+});

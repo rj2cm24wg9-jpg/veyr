@@ -2,10 +2,16 @@ import * as THREE from "three";
 
 type BoneTransform = { position: THREE.Vector3; quaternion: THREE.Quaternion; scale: THREE.Vector3 };
 
+/** Reference NPC walk speed (m/s): pose.move is actual speed divided by this
+ *  (play/npcs.ts) and multiplied back before gaitPick (engine/npcdress.ts),
+ *  so both sides must use this one value. Matches npc-movement's default. */
+export const NPC_PACE_REF = 1.35;
+
 export function gaitPick(speed: number, walkV: number, runV: number | undefined): { clip: "walk" | "run"; rate: number } {
   const run = runV !== undefined && speed > 2.0;
   const base = run ? runV! : walkV;
-  const ratio = Number.isFinite(base) && base > 0 ? speed / base : Infinity;
+  const raw = Number.isFinite(base) && base > 0 ? speed / base : Infinity;
+  const ratio = Number.isNaN(raw) ? 0 : raw; // a NaN speed must not become a NaN animation rate
   return { clip: run ? "run" : "walk", rate: Math.max(0.4, Math.min(1.8, ratio)) };
 }
 

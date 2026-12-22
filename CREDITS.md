@@ -1,5 +1,13 @@
 # Credits
 
+## Crafting UI icons — game-icons.net (CC BY 3.0)
+
+Licence: [Creative Commons Attribution 3.0 Unported](https://creativecommons.org/licenses/by/3.0/).
+
+- [Anvil](https://game-icons.net/1x1/lorc/anvil.html) and [Guarded Tower](https://game-icons.net/1x1/lorc/guarded-tower.html) by Lorc; bronze variants from the asset library.
+- [Plus](https://game-icons.net/1x1/badges/plus.html) and [Minus](https://game-icons.net/1x1/badges/minus.html) by Badges; badge circles removed and symbols tinted to match the quantity buttons.
+- [Check Mark](https://game-icons.net/1x1/delapouite/check-mark.html) by Delapouite; tinted to match the materials status.
+
 ## 3D models — Meshy (CC BY 4.0) — batch MESHY-18
 
 Model created with Meshy – CC BY 4.0 License
@@ -212,3 +220,8 @@ Basis: owner's library-plus-Terms policy decision of 11 Dec 2026 14:38 plus Mesh
 | `web/public/models/shared_tool_axe_hatchet_ironfang.glb` | Iron Axe, held/stowed by the player (grip straightened in Blender 5.3.0) |
 | `web/public/models/shared_tool_pickaxe_copperfang.glb` | Fangbreaker Pickaxe, held/stowed by the player |
 | `web/public/models/shared_weapon_bow_hunting.glb`, `shared_weapon_staff_ash.glb` | Hunting Bow and Ash Staff: own work (Blender 5.3.0, `web/scripts/weapons01/make_bow_staff.py`), no third-party licence |
+
+## Quaternius, "Medieval Weapons Pack" (CC0 1.0): arrow
+
+Not required by the licence; credited anyway. https://opengameart.org/content/lowpoly-medieval-weapons. `web/public/models/shared_weapon_arrow_plain.glb`
+is the pack's arrow, re-pivoted to fly tip-first by `web/scripts/weapons01/convert_library_arrow.py`; it is the arrow seen in flight from every bow shot.

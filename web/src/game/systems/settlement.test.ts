@@ -2,8 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { BUILD, emptyHomestead, placementIssue, readHomestead, snapPiece, type Homestead } from "./homestead.ts";
-import { FIELD_GROW_MS, FIELD_YIELD, fieldStatus, harvestIssue, happiness, HUNGRY_CAP, settlementLedger, settlerLines, settlersPresent, settlerStops, SETTLERS, storedFood, tierRiseLine, VILLAGE_FOOD, VILLAGE_PALISADE } from "./settlement.ts";
-import { piecePoint } from "./homestead.ts";
+import { settlementLedger, storedFood, tierRiseLine, VILLAGE_FOOD, VILLAGE_PALISADE } from "./settlement.ts";
 
 const at = (kind: string, x: number, z = 10, turn = 0) => snapPiece(kind, x, z, turn);
 
@@ -92,100 +91,4 @@ test("SETL-01: the realm migration carries the well, so a live realm can be brou
   assert.match(sql, /on conflict \(kind\) do update/, "safe to run more than once");
   const seed = readFileSync(new URL("../../../server/seed.sql", import.meta.url), "utf8");
   assert.match(seed, /\('well', 'Well', 'prop'/, "single player reseeds itself from seed.sql, so it has the well with no manual step");
-});
-
-/** The same plot with its food store emptied (the pieces stay). */
-function starved(plot: Homestead): Homestead {
-  return { ...plot, chests: Object.fromEntries(Object.keys(plot.chests).map((k) => [k, []])) };
-}
-
-test("SETL-02: happiness is five needs of 20 points each, and a full village is content", () => {
-  const h = happiness(village());
-  assert.deepEqual(h.needs.map((n) => n.label), ["Food", "Water", "Beds", "Safety", "Work"]);
-  assert.equal(h.score, 100);
-  assert.equal(happiness(emptyHomestead()).score, 0);
-  const c = happiness({ ...camp(), chests: { a: [{ id: "cons_bread", n: 5 }] } });
-  assert.deepEqual(c.needs.map((n) => n.score), [10, 0, 5, 0, 0], "half the food, a quarter of the beds");
-  assert.equal(c.score, 15);
-});
-
-test("SETL-02: happiness falls hard when food hits zero, whatever else stands", () => {
-  const h = happiness(starved(village()));
-  assert.equal(h.needs[0].score, 0);
-  assert.equal(h.score, HUNGRY_CAP);
-});
-
-test("SETL-02: the farmer arrives at a fed, content village, from data", () => {
-  const farmer = SETTLERS.find((s) => s.role === "Farmer");
-  assert.ok(farmer, "the farmer is a data row");
-  assert.deepEqual(settlersPresent(village()).map((s) => s.id), [farmer.id]);
-  assert.deepEqual(settlersPresent(camp()), [], "a camp is not enough");
-});
-
-test("SETL-02: missing food does not spawn the farmer, and an emptied store sends the farmer away", () => {
-  assert.deepEqual(settlersPresent(village("food")), [], "short of the village food line");
-  assert.deepEqual(settlersPresent(starved(village())), [], "no food at all");
-  const farmer = SETTLERS[0];
-  assert.deepEqual(settlerLines(village("food"), village()), [farmer.arrive]);
-  assert.deepEqual(settlerLines(village(), starved(village())), [farmer.leave]);
-  assert.deepEqual(settlerLines(village(), village()), [], "nothing said when nothing changes");
-});
-
-test("SETL-02: settlers work beside the well, the workbench and the fire, facing each", () => {
-  const plot = village();
-  const stops = settlerStops(plot);
-  assert.deepEqual(stops.map((s) => s.act), ["gather", "sweep", "none"]);
-  for (const [s, kind] of stops.map((s, k) => [s, ["well", "bench", "campfire"][k]] as const)) {
-    const at = piecePoint(plot.pieces.find((p) => p.kind === kind)!);
-    assert.ok(Math.abs(Math.hypot(s.x - at.x, s.z - at.z) - 1.3) < 1e-9, kind + ": 1.3 m out");
-    const yaw = Math.atan2(at.x - s.x, at.z - s.z);
-    assert.ok(Math.abs(yaw - s.face) < 1e-9, kind + ": facing it");
-  }
-  assert.deepEqual(settlerStops(emptyHomestead()), []);
-});
-
-test("SETL-02: Hearthfen is not replaced by the player village", () => {
-  // play/npcs.ts is read as text: its Npc class needs the full TypeScript compiler, not type stripping
-  const ids = new Set([...readFileSync(new URL("../play/npcs.ts", import.meta.url), "utf8").matchAll(/\bid: "([a-z_0-9]+)"/g)].map((m) => m[1]));
-  assert.ok(ids.has("tanic") && ids.has("mara"), "Hearthfen keeps its people");
-  for (const s of SETTLERS) assert.ok(!ids.has(s.id), s.id + " is not a Hearthfen NPC id");
-});
-
-test("SETL-03: the wheat field is a buildable piece, sown with wheat, low, and walkable", () => {
-  const f = BUILD.field;
-  assert.equal(f.name, "Wheat field");
-  assert.ok(f.cost.some(([id, n]) => id === "mat_wheat" && n > 0), "sown with wheat");
-  assert.ok(!f.collision, "you walk through a field");
-  const geo = f.geometry!();
-  geo.computeBoundingBox();
-  assert.ok(geo.boundingBox!.min.y >= -0.01 && geo.boundingBox!.max.y < 1.2, "knee-to-waist-high wheat on the ground");
-  assert.ok(geo.getAttribute("position").count / 3 < 1500, "within the kit-piece triangle budget");
-  geo.dispose();
-  assert.equal(readHomestead({ pieces: [{ ...at("field", 3), sown: 1234 }], chests: {}, bed: null }).pieces[0]?.sown, 1234, "a save keeps when it was sown");
-  assert.equal(readHomestead({ pieces: [{ ...at("field", 3), sown: -5 }], chests: {}, bed: null }).pieces[0]?.sown, undefined, "a bad sowing time is dropped");
-});
-
-test("SETL-03: a field is harvested only when ripe and only while a farmer lives here", () => {
-  const t0 = 1_000_000_000_000;
-  const field = { ...at("field", 50), sown: t0 };
-  const fed = { ...village(), pieces: [...village().pieces, field] };
-  assert.equal(harvestIssue(fed, field, t0 + FIELD_GROW_MS), null, "ripe, with Wenna to tend it");
-  assert.match(harvestIssue(fed, field, t0 + FIELD_GROW_MS - 61_000)!, /still growing. Ready in 2 min/);
-  const empty = starved(fed);
-  assert.match(harvestIssue(empty, empty.pieces.find((p) => p.kind === "field")!, t0 + FIELD_GROW_MS)!, /Nobody tends this field/, "no farmer, no harvest");
-  assert.match(harvestIssue(fed, fed.pieces.find((p) => p.kind === "well")!, t0)!, /not a field/);
-  assert.ok(FIELD_YIELD > BUILD.field.cost.find(([id]) => id === "mat_wheat")![1], "a harvest returns more wheat than the sowing cost");
-});
-
-test("SETL-04: the settlement panel says when the wheat is ready", () => {
-  const T = 1_800_000_000_000;
-  assert.equal(fieldStatus(village(), T), null, "no field, no line");
-  const sown = (p: Homestead, ...times: number[]) => ({ ...p, pieces: [...p.pieces, ...times.map((t, k) => ({ ...at("field", -40 + k * 3, 0), sown: t }))] });
-  assert.equal(fieldStatus(sown(village("food"), T - FIELD_GROW_MS), T), "Wheat untended", "no farmer, nobody tends it");
-  assert.equal(fieldStatus(sown(village(), T), T), "Wheat ripe in 20 min");
-  assert.equal(fieldStatus(sown(village(), T - FIELD_GROW_MS + 61_000), T), "Wheat ripe in 2 min", "rounds up, never says 0");
-  assert.equal(fieldStatus(sown(village(), T - FIELD_GROW_MS + 1_000), T), "Wheat ripe in 1 min");
-  assert.equal(fieldStatus(sown(village(), T - FIELD_GROW_MS, T), T), "Wheat ready to cut");
-  assert.equal(fieldStatus(sown(village(), T - FIELD_GROW_MS, T - 2 * FIELD_GROW_MS), T), "2 fields ready to cut");
-  assert.equal(fieldStatus(sown(village(), T - 5 * 60_000, T - 15 * 60_000), T), "Wheat ripe in 5 min", "the soonest field");
 });

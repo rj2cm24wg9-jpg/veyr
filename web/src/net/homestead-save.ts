@@ -1,12 +1,10 @@
-import type { Transaction } from "@electric-sql/pglite";
+import type { Query } from "./solo-db-port";
 import { type BuildAction, type Homestead, PLOT, WORLD_BOUNDS, pieceKey, piecePoint, pieceTier, placementIssue, price, readHomestead, removalIssue, storageOf, validateTerrainSamples } from "../game/systems/homestead.ts";
 import { BASE_STATION_REACH, baseStationForPiece } from "../game/data/base-stations.ts";
 import { BASE_RECIPES, PLAY_ITEMS } from "../game/data/items.ts";
 import { baseCraftLock, storedCount } from "../game/systems/base-craft.ts";
-import { FIELD_YIELD, harvestIssue } from "../game/systems/settlement.ts";
 import type { StackJson } from "./realm.ts";
 
-type Query = Pick<Transaction, "query">;
 const field = (char: string) => "homestead." + char;
 
 export async function loadHomestead(db: Query, char: string) {
@@ -18,7 +16,7 @@ async function writePlot(db: Query, char: string, plot: Homestead) {
   await db.query("insert into vm_solo_meta (k, v) values ($1, $2) on conflict (k) do update set v = excluded.v", [field(char), JSON.stringify(plot)]);
 }
 
-export async function craftAtHomestead(db: Transaction, char: string, world: string, id: string) {
+export async function craftAtHomestead(db: Query, char: string, world: string, id: string) {
   const recipe = BASE_RECIPES.find((r) => r.id === id);
   if (!recipe) throw new Error("Unknown homestead recipe");
   await db.query("select vm_lock_char($1)", [char]);
@@ -59,7 +57,7 @@ export async function craftAtHomestead(db: Transaction, char: string, world: str
   return { plot, items: after.items, made: recipe.out };
 }
 
-export async function changeHomestead(db: Transaction, char: string, actor: { x: number; z: number }, action: BuildAction, now = Date.now()) {
+export async function changeHomestead(db: Query, char: string, actor: { x: number; z: number }, action: BuildAction) {
   const plot = await loadHomestead(db, char);
   const { rows } = await db.query<{ items: StackJson[] }>("select vm_items_json($1) as items", [char]);
   const bag = rows[0].items;
@@ -86,8 +84,7 @@ export async function changeHomestead(db: Transaction, char: string, actor: { x:
     for (const { id, n } of price(target.kind)) await db.query("select vm_take_item($1, $2, $3)", [char, id, n]);
     const { kind, i, j, turn } = target;
     const at = piecePoint(target);
-    // SETL-03: a field is sown as it is placed (its wheat is part of the price)
-    plot.pieces.push({ kind, i, j, turn, x: at.x, z: at.z, ...(kind === "field" ? { sown: now } : {}) });
+    plot.pieces.push({ kind, i, j, turn, x: at.x, z: at.z });
   } else if (action.type === "upgrade") {
     const station = baseStationForPiece(target.kind);
     if (!station) throw new Error("That piece can't be upgraded.");
@@ -102,13 +99,6 @@ export async function changeHomestead(db: Transaction, char: string, actor: { x:
     plot.pieces = plot.pieces.filter((p) => p !== target);
     delete plot.chests[key];
     if (plot.bed === key) plot.bed = null;
-  } else if (action.type === "harvest") {
-    const issue = harvestIssue(plot, target, now);
-    if (issue) throw new Error(issue);
-    await db.query("select vm_need_room($1, $2, $3)", [char, "mat_wheat", FIELD_YIELD]);
-    const { rows: added } = await db.query<{ n: number }>("select vm_add_item($1, $2, $3) as n", [char, "mat_wheat", FIELD_YIELD]);
-    if (added[0].n !== FIELD_YIELD) throw new Error("Your bag has no room for the wheat.");
-    target.sown = now;
   } else if (action.type === "rest") {
     if (target.kind !== "bed") throw new Error("That is not a bedroll.");
     plot.bed = key;

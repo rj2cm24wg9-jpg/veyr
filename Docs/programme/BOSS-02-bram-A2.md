@@ -58,3 +58,17 @@ Local results on Node 24.22.3 and Playwright 1.62.1 with system Chromium 156 (so
 - The full suite passed 7,068 tests with zero skips. It was already running when the charge boundary case was added. The subsequent focused boss and UI run passed 341 tests including all 12 Bram cases. TypeScript, Vite production build and bundle checks passed.
 - Inspected opening, follow-up, reinforcement, charge and leap captures at 1280×720 desktop and 844×390 touch, in first and third person. Both inputs started a roll. Homestead now clears the boss bar in short landscape and the solo hint moves off the centre. These spacing rules apply across boss fights.
 - The initial wide third-person wave view ran into foliage. Closer recaptures improved the view. A forward keyboard roll can put the camera inside the model, so the desktop first-person follow-up is reframed after the roll check. Shrine columns, rocks, wolves and other tells can still obscure parts of the fight. One additional mobile capture stalled on character selection and completed on a fresh run. Its cause is unknown.
+
+## Integration on main 8de8a49 (22 Dec 2026)
+
+The preserved branch was merged unchanged, then three things were fixed after looking at the captures:
+
+- **Red tells.** The coach line says "Red on the ground is a blow coming", but Bram's warnings were moss green on grass. All of them are now red.
+- **Heartwood phase waits its turn.** Crossing 20% HP could wipe a warning already on the ground. Like the 50% change, it now waits for the current attack to finish.
+- **Phone boss bar.** The HP readout added to main in eb7df97 ran under the five menu buttons at 844×390. It now ends before them.
+
+Evidence, headless Chromium with software WebGL (counts, never frame rate):
+
+- `MPT-06-BRAM` (new, four real clients on the local realm): pool 1680 equals 1121 left plus 559 server-priced hits, bars 0.0% off, both reinforcements on every client, one client driving them. `MPT-06` (Boe) still passes. The new scenario runs last, and is not in `expected.json`, so it cannot fail the CI job or take a gated scenario's time.
+- Natural solo kill, not a rematch: all three phases, reward card, Thorn Maul and Heartwood in the bag, and both still there after a reload with Bram dead.
+- Low tier, 844×390, one fixed view of the shrine: 114 calls / 320,929 triangles (all passes) in phase one, 119 / 324,641 with the solo reinforcement. A party of three or four gets a second goblin, about five more calls, which would pass the 120-call limit in that view. Not measured.

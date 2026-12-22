@@ -256,6 +256,8 @@ test("Bram telegraphs the opening and follow-up swings, and their hits still off
   const cone = w.calls.find((c) => c.kind === "decal" && c.shape === 1);
   assert.ok(cone && typeof cone.yaw === "number");
   assert.ok(Math.cos(cone.yaw - w.bram.yaw) < -0.999, "the decal's -Z axis faces the swing");
+  const ink = (cone.o as { color: number }).color;
+  assert.ok((ink >> 16) > 2 * ((ink >> 8) & 255), "the tell is red, as the coach teaches, not green on grass");
   assert.equal(w.calls.filter((c) => c.kind === "hurt").length, 0);
   for (let i = 0; i < 60 && w.bram.comboI === 0; i++) step(w, 1, 0.025);
   assert.equal(w.bram.st, "tell");
@@ -471,6 +473,30 @@ test("heartwood phase (ff.poise): a third phase at a fifth of his health, once; 
       assert.equal(world.bram.phaseN, 3, "never back to two");
       const sn = world.bram.snap() as { ph: number };
       assert.equal(sn.ph, 3);
+    });
+  } finally {
+    seedRng(null);
+  }
+});
+
+test("the heartwood phase waits for the attack on the ground: a tell is never wiped by crossing a fifth of his health", () => {
+  seedRng(11);
+  try {
+    withFlags(["poise"], () => {
+      const w = makeWorld({ x: 41, z: 116.5 });
+      toStalk(w);
+      w.bram.netHit(300, 41, 116.5, false, false);
+      for (let i = 0; i < 200 && w.bram.phaseN < 2; i++) step(w, 1, 0.025);
+      for (let i = 0; i < 400 && w.bram.st !== "tell"; i++) step(w, 1, 0.025);
+      assert.equal(w.bram.st, "tell");
+      w.bram.netHit(110, 41, 116.5, false, false);
+      step(w, 1, 0.025);
+      assert.equal(w.bram.st, "tell", "the blow he announced still comes");
+      assert.equal(w.bram.phaseN, 2);
+      const seen: string[] = [];
+      for (let i = 0; i < 300 && w.bram.phaseN < 3; i++) seen.push(...step(w, 1, 0.025));
+      assert.ok(seen.includes("swing"));
+      assert.equal(w.bram.phaseN, 3, "then the heartwood splits");
     });
   } finally {
     seedRng(null);

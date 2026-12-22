@@ -4213,7 +4213,7 @@ html.vm-sheet-page body {
   }
   .vm-hud .vm-boss:not(.has-party) {
     left: calc(212px + var(--sal));
-    right: calc(224px + var(--sar));
+    right: calc(276px + var(--sar)); /* the HP readout ends before the five menu buttons */
     width: auto;
     transform: none;
   }

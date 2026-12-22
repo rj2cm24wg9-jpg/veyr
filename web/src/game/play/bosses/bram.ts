@@ -629,12 +629,14 @@ export class Bram implements Boss {
     let strafe = 0;
 
     // phase change: the forest rages, once
-    if (this.fighting && !COMMITTED.includes(this.st) && !TELLS.includes(this.st) && this.st !== "swing" && !this.enraged && this.hp <= this.max * 0.5) {
+    // never mid-attack: a tell on the ground always plays out, so the dodge or block it asks for still counts
+    const free = this.fighting && !COMMITTED.includes(this.st) && !TELLS.includes(this.st) && this.st !== "swing";
+    if (free && !this.enraged && this.hp <= this.max * 0.5) {
       this.enraged = true;
       this.phaseN = 2;
       this.go("enrage", 1.5);
       this.summon();
-    } else if (this.fighting && this.phaseN === 2 && !COMMITTED.includes(this.st) && ff("poise") && this.hp <= this.max * 0.2) {
+    } else if (free && this.phaseN === 2 && ff("poise") && this.hp <= this.max * 0.2) {
       // the heartwood splits, once: shorter pauses, four-hit combos, more leaps and charges
       this.phaseN = 3;
       this.env.floater("The heartwood splits!", this.x, this.y + 2.8, this.z, "crit");
@@ -885,7 +887,8 @@ export class Bram implements Boss {
     let action: HumanAction = "none";
     let at = 0;
     let over: Over = null;
-    const green = 0x8aa040;
+    // the coach teaches "red on the ground is a blow coming"; moss green vanished into the grass here
+    const danger = 0xd8452a;
     switch (this.st) {
       case "intro":
         over = k < 0.7 ? "low" : null;
@@ -897,7 +900,7 @@ export class Bram implements Boss {
         action = blow;
         at = split * ease(k);
         // The cone decal points along local -Z; Bram swings toward +Z.
-        this.decal?.show(1, this.x, this.y, this.z, this.yaw + Math.PI, this.comboI === this.comboN - 1 ? 3.4 : 3.1, k, { half: this.comboI === this.comboN - 1 ? 0.75 : 1.05, color: green });
+        this.decal?.show(1, this.x, this.y, this.z, this.yaw + Math.PI, this.comboI === this.comboN - 1 ? 3.4 : 3.1, k, { half: this.comboI === this.comboN - 1 ? 0.75 : 1.05, color: danger });
         break;
       case "swing":
         action = blow;
@@ -906,7 +909,7 @@ export class Bram implements Boss {
       case "chargetell":
         action = "thrust";
         at = 0.35 * ease(k);
-        this.decal?.show(2, this.x, this.y, this.z, this.yaw, CHARGE_LEN + CHARGE_RADIUS, k, { w: CHARGE_RADIUS, color: green });
+        this.decal?.show(2, this.x, this.y, this.z, this.yaw, CHARGE_LEN + CHARGE_RADIUS, k, { w: CHARGE_RADIUS, color: danger });
         break;
       case "charge":
         action = "thrust";
@@ -916,14 +919,14 @@ export class Bram implements Boss {
         action = "charge";
         at = k * 0.5;
         const pk = (k * LEAP_TELL) / (LEAP_TELL + LEAP_AIR);
-        this.decal?.show(0, this.tx, this.ground(this.tx, this.tz), this.tz, 0, 2.8, pk, { color: green });
+        this.decal?.show(0, this.tx, this.ground(this.tx, this.tz), this.tz, 0, 2.8, pk, { color: danger });
         break;
       }
       case "leap": {
         action = "heavy";
         at = 0.2 * k;
         const pk = (LEAP_TELL + k * LEAP_AIR) / (LEAP_TELL + LEAP_AIR);
-        this.decal?.show(0, this.tx, this.ground(this.tx, this.tz), this.tz, 0, 2.8, pk, { color: green });
+        this.decal?.show(0, this.tx, this.ground(this.tx, this.tz), this.tz, 0, 2.8, pk, { color: danger });
         break;
       }
       case "slam":

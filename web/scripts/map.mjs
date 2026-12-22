@@ -1,5 +1,5 @@
 // U-11: the painted survey, on a production preview in headless Chromium / SwiftShader.
-//   node scripts/map.mjs [--url http://127.0.0.1:4173/] [--out dir]
+//   node scripts/map.mjs [--url http://127.0.0.1:4173/] [--out dir] [--only desktop|phone|phone-wide]
 import { mkdirSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { arg, open } from "./lib/harness.mjs";
@@ -82,7 +82,11 @@ async function layout(page) {
   });
 }
 
-for (const [width, height, touch] of [[1280, 720, false], [390, 844, true], [844, 390, true]]) {
+// CI runs one profile per parallel job (Docs/testing/ci-speed.md); default is all three.
+const only = arg("only", "");
+const PROFILES = { desktop: [1280, 720, false], phone: [390, 844, true], "phone-wide": [844, 390, true] };
+if (only && !PROFILES[only]) { console.error(`--only must be one of ${Object.keys(PROFILES).join(", ")} (got ${only})`); process.exit(1); }
+for (const [width, height, touch] of (only ? [PROFILES[only]] : Object.values(PROFILES))) {
   const tag = `${width}x${height}`;
   const short = height === 390;
   const h = await open({ url, width, height, touch, seed: 11 });
@@ -187,7 +191,7 @@ for (const [width, height, touch] of [[1280, 720, false], [390, 844, true], [844
     }
     if (out) {
       const file = resolve(out, `map-${tag}.png`);
-      await page.screenshot({ path: file, timeout: 60000, animations: "disabled" });
+      await page.screenshot({ path: file, timeout: 30000, animations: "disabled" });
       ok(statSync(file).size > 0, `wrote ${file}`);
     }
     await page.keyboard.press("Escape");

@@ -1,6 +1,6 @@
 // UI: the location notice. Entering a region shows one small line under the compass, never the large
 // centred title; it does not cover the middle of the screen, fades, and is not repeated on re-crossing.
-//   node scripts/zone-notice.mjs [--url http://127.0.0.1:4173/] [--out dir]
+//   node scripts/zone-notice.mjs [--url http://127.0.0.1:4173/] [--out dir] [--only desktop|phone|phone-wide]
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { arg, open } from "./lib/harness.mjs";
@@ -17,7 +17,11 @@ const fail = (what) => {
   else console.log("  browser: no matching console messages");
 };
 const check = (ok, what) => { if (ok) console.log(`ok   ${what}`); else fail(what); };
-for (const [tag, width, height, touch] of [["desktop", 1280, 720, false], ["phone", 390, 844, true], ["phone-wide", 844, 390, true]]) {
+// CI runs one profile per parallel job (Docs/testing/ci-speed.md); default is all three.
+const only = arg("only", "");
+const PROFILES = [["desktop", 1280, 720, false], ["phone", 390, 844, true], ["phone-wide", 844, 390, true]];
+if (only && !PROFILES.some(([tag]) => tag === only)) { console.error(`--only must be one of ${PROFILES.map(([tag]) => tag).join(", ")} (got ${only})`); process.exit(1); }
+for (const [tag, width, height, touch] of PROFILES.filter(([tag]) => !only || tag === only)) {
   const h = await open({ url, width, height, quality: "low", touch });
   const { V, page } = h;
   browserMessages = [];
@@ -39,7 +43,7 @@ for (const [tag, width, height, touch] of [["desktop", 1280, 720, false], ["phon
       await page.waitForTimeout(200);
     }
     if (!woke) throw new Error("cold open did not finish in Hearthfen");
-    await h.settle(10);
+    await h.settle(3);
     let kingdomLoaded = false;
     for (let attempt = 1; attempt <= 5; attempt++) {
       const result = await V("loadZone", "kingdom");
@@ -151,7 +155,7 @@ for (const [tag, width, height, touch] of [["desktop", 1280, 720, false], ["phon
     // mean the notice is over: wait for the game to report the region and a notice older than its 4.2s life
     await page.waitForFunction(() => { const s = window.__veyr.state(); return s.region === "market" && s.notice.age !== null && s.notice.age > 4600; }, null, { timeout: 120000, polling: 100 }).catch(() => null);
     await gone();
-    await h.settle(10);
+    await h.settle(3);
     const noticeState = async (label) => { const n = (await V("state")).notice; console.log(`${tag}: notice state ${label}: ${JSON.stringify(n)}`); return n; };
     const beforeNotice = await noticeState("before Harrenvale entry");
     const firstWatch = await armWatch();
@@ -166,7 +170,7 @@ for (const [tag, width, height, touch] of [["desktop", 1280, 720, false], ["phon
     const up = await awaitNotice(firstWatch);
     const firstSeen = (await watchData(firstWatch))?.first;
     const s = await read();
-    if (out) await page.screenshot({ path: join(out, `zone-notice-${tag}.png`), timeout: 180000 }).catch(() => null);
+    if (out) await page.screenshot({ path: join(out, `zone-notice-${tag}.png`), timeout: 30000 }).catch(() => null);
     const p = firstSeen ?? s.place;
     const others = firstSeen?.others ?? s.others;
     // the game must agree: Harrenvale's own notice (not the market's) was produced and the watcher saw that one

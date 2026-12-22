@@ -8,7 +8,8 @@ import {
 } from "../world/layout";
 import { PLOT, pointInPlot } from "../systems/homestead";
 import { BLOCK_WIDTH, Excavation } from "../world/excavation.ts";
-import { STARTER_PATCH, starterProtection } from "../world/excavationProtection.ts";
+import { cutScar, STARTER_PATCH, starterProtection } from "../world/excavationProtection.ts";
+import { cutSurface } from "../world/cutSurface.ts";
 
 /** Height of the castle door terrace. */
 export const DOOR_H = 7;
@@ -101,7 +102,7 @@ export type Terrain = {
   /** 0 on open ground, 1 on the path bed: used to keep props off the lanes. */
   pathAt: (x: number, z: number) => number;
   waterAt: (x: number, z: number) => number;
-  excavation?: { field: Excavation; rebuild: () => void; stats: () => { rebuildMs: number; addedTriangles: number; removedTriangles: number } };
+  excavation?: { field: Excavation; rebuild: () => void; /** Back to untouched ground, with no ore showing. */ clear: () => void; stats: () => { rebuildMs: number; addedTriangles: number; removedTriangles: number } };
 };
 
 export function buildTerrain(starterExcavation = false): Terrain {
@@ -164,7 +165,8 @@ export function buildTerrain(starterExcavation = false): Terrain {
       c.lerp(COL.rock, smoothstep(0.55, 0.95, slope) * 0.85);
       const wet = Math.max(s.creek, s.river);
       c.lerp(COL.wet, smoothstep(0.05, 0.6, wet));
-      const dirt = s.path * (0.75 + n2 * 0.35);
+      // the Old Cut is a worked place: the turf over it is trodden back to bare earth
+      const dirt = Math.max(s.path * (0.75 + n2 * 0.35), starterExcavation ? cutScar(x, z) * (0.6 + n2 * 0.6) : 0);
       tmp.copy(COL.dirt).lerp(COL.dirtLight, s.kingdom * 0.7 + n1 * 0.2);
       c.lerp(tmp, clamp(dirt, 0, 1));
       if (s.village > 0.5) {
@@ -218,48 +220,46 @@ export function buildTerrain(starterExcavation = false): Terrain {
   let excavation: Terrain["excavation"];
   if (starterExcavation) {
     const field = new Excavation(heightAt, STARTER_PATCH, starterProtection(heightAt));
-    let stats = { rebuildMs: 0, addedTriangles: 0, removedTriangles: 0 };
-    excavation = { field, stats: () => stats, rebuild: () => {
-      const start = performance.now();
-      const indices: number[] = [];
-      for (let j = 0; j < nz - 1; j++) for (let i = 0; i < nx - 1; i++) {
-        if (field.topRemoved((BOUNDS.minX + i * STEP) / BLOCK_WIDTH, (BOUNDS.minZ + j * STEP) / BLOCK_WIDTH)) continue;
-        const from = (j * (nx - 1) + i) * 6;
-        indices.push(idx[from], idx[from + 1], idx[from + 2], idx[from + 3], idx[from + 4], idx[from + 5]);
-      }
-      const removedTriangles = (idx.length - indices.length) / 3;
-      const p: number[] = [], colors: number[] = [], weights: number[] = [], tex: number[] = [];
-      field.faces(({ block, corners, top }) => {
-        const tone = 0.52 + (1 - block[2] / 8) * 0.18;
-        const first = nx * nz + p.length / 3;
-        for (const [x, y, z] of corners) {
-          p.push(x, y, z);
-          colors.push(COL.dirt.r * tone, COL.dirt.g * tone, COL.dirt.b * tone);
-          weights.push(0, top ? 0.7 : 0.25, top ? 0.3 : 0.75);
-          tex.push(x / 6, z / 6);
-        }
-        indices.push(first, first + 1, first + 2, first + 2, first + 1, first + 3);
-      });
-      const combine = (base: Float32Array, extra: number[]) => {
-        const joined = new Float32Array(base.length + extra.length);
-        joined.set(base);
-        joined.set(extra, base.length);
-        return joined;
-      };
+    const columns = nx - 1;
+    const none = { rebuildMs: 0, addedTriangles: 0, removedTriangles: 0 };
+    let stats = none;
+    const show = (next: THREE.BufferGeometry) => {
       const previous = mesh.geometry;
-      if (p.length) {
-        const next = new THREE.BufferGeometry();
-        next.setAttribute("position", new THREE.BufferAttribute(combine(pos, p), 3));
-        next.setAttribute("color", new THREE.BufferAttribute(combine(col, colors), 3));
-        next.setAttribute("splat", new THREE.BufferAttribute(combine(splat, weights), 3));
-        next.setAttribute("uv", new THREE.BufferAttribute(combine(uv, tex), 2));
-        next.setIndex(indices);
-        next.computeVertexNormals();
-        (next.getAttribute("normal").array as Float32Array).set(geo.getAttribute("normal").array);
-        mesh.geometry = next;
-      } else mesh.geometry = geo;
-      if (previous !== mesh.geometry) previous.dispose();
-      stats = { rebuildMs: performance.now() - start, removedTriangles, addedTriangles: p.length / 6 };
+      mesh.geometry = next;
+      if (previous !== next && previous !== geo) previous.dispose();
+    };
+    excavation = { field, stats: () => stats, clear: () => {
+      field.restore(undefined);
+      stats = none;
+      show(geo);
+    }, rebuild: () => {
+      const start = performance.now();
+      const cut = cutSurface(field, nx * nz);
+      // Only breached columns lose their two surface triangles: the new faces take those index slots first, the rest are appended.
+      const slots: number[] = [];
+      for (const [i, j, k] of field.snapshot()) if (k === 0)
+        slots.push(((j * BLOCK_WIDTH - BOUNDS.minZ) / STEP * columns + (i * BLOCK_WIDTH - BOUNDS.minX) / STEP) * 6);
+      const size = idx.length - slots.length * 6 + cut.index.length;
+      const total = nx * nz + cut.position.length / 3;
+      const index = new (total > 65535 ? Uint32Array : Uint16Array)(Math.max(size, idx.length));
+      index.set(idx);
+      let used = 0;
+      for (const at of slots) {
+        // every breached column opens more than two triangles, so its slots are always filled
+        for (let n = 0; n < 6; n++) index[at + n] = cut.index[used++];
+      }
+      index.set(cut.index.slice(used), idx.length);
+      const next = new THREE.BufferGeometry();
+      for (const [name, extra] of [["position", cut.position], ["normal", cut.normal], ["color", cut.color], ["splat", cut.splat], ["uv", cut.uv]] as const) {
+        const base = geo.getAttribute(name) as THREE.BufferAttribute;
+        const joined = new Float32Array(base.array.length + extra.length);
+        joined.set(base.array);
+        joined.set(extra, base.array.length);
+        next.setAttribute(name, new THREE.BufferAttribute(joined, base.itemSize));
+      }
+      next.setIndex(new THREE.BufferAttribute(index, 1));
+      show(next);
+      stats = { rebuildMs: performance.now() - start, removedTriangles: slots.length * 2, addedTriangles: cut.index.length / 3 };
     } };
   }
 

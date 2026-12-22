@@ -79,11 +79,12 @@ export function seamDrops(ore: Ore, pickTier: number): [string, number][] {
 
 /**
  * The pick to go and get for ore of this tier: the lowest-tier pick that can break it, one you can make or buy in
- * preference to a soulbound reward. Null when no pick reaches that tier.
+ * preference to a soulbound reward, and of two at one tier the plainer (a Copper Pick, not the Bronze one that itself
+ * needs coal). Null when no pick reaches that tier.
  */
 export function pickFor(tier: number): string | null {
   const picks = Object.values(ITEMS).filter((d) => d.moveset.includes("pick") && d.tier >= tier);
-  picks.sort((a, b) => Number(a.soulbound) - Number(b.soulbound) || a.tier - b.tier || a.name.localeCompare(b.name));
+  picks.sort((a, b) => Number(a.soulbound) - Number(b.soulbound) || a.tier - b.tier || a.damage - b.damage || a.name.localeCompare(b.name));
   return picks[0]?.name ?? null;
 }
 

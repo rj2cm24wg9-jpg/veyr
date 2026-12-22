@@ -70,7 +70,9 @@ import { HOME, mayRecall } from "./data/home";
 import { revealSurvey } from "./data/discovery";
 import { PORTALS, SHRINES, STATIONS, STATION_NAMES, ZONES, firstPortalToward, toWorld, zoneAt, type PortalDef, type Station, type ZoneId } from "./data/zones";
 import { buildOverworld, type NodeDef, type Overworld } from "./world/overworld";
-import { STARTER_EXIT } from "./world/excavationProtection";
+import { STARTER_EXIT, STARTER_PATCH, inStarterPatch } from "./world/excavationProtection";
+import { breaksRock, rockAt, type Rock } from "./world/geology";
+import { digStep } from "./systems/dig";
 import { buildMeshy20 } from "./world/meshy20";
 import { buildBirchGroves } from "./world/birch_groves";
 import { buildMeshyNpc02 } from "./world/meshy-npc02";
@@ -116,7 +118,7 @@ import { BOUNTIES, FINDS, pickBounties, type Find } from "./data/explore";
 import { ENCOUNTERS, type EncounterDef } from "./data/encounters";
 import { encounterLabel, encounterVisible, tollOutcome, travellerOutcome, type EncounterCtx } from "./systems/encounters";
 import { ORES, SEAM_REACH, VEINS, broken, pickFor, seamDamage, seamInFront, veinRefusal, type SeamState, type Vein } from "./data/mining";
-import type { Block } from "./world/excavation";
+import { BUILT_OVER, builtOver, type Block } from "./world/excavation";
 import { GRAVES, NAME_ALL, NAME_CROWNS, canName, graveLabel, laid, namesLeft } from "./data/naming";
 import { BEASTS, DEEDS, TIPS, freshCodex, loadCodex, nextTip, saveCodex, type Codex } from "./data/codex";
 import { REMATCH, RUMOURS, rematchCrowns, cardView, charmKey, charms, trophies, trophyLines, nextRumour, placesView, remark, studyNext, studyNotes, studyRank } from "./data/renown.ts";
@@ -422,6 +424,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   // ?freeze=1 holds game time, wall-clock shader time and ambient particles still once in play (Docs/perf/README.md §3)
   const QS = new URLSearchParams(location.search);
   const BENCH = QS.get("bench") === "1";
+  /** The undecided W02 Low profile (thinner scatter, batched starter props) stays opt-in; the Old Cut itself does not need it. */
   const W02 = QS.get("w02") === "1";
   const homeTravelEnabled = localStorage.getItem("veyrmarch.ff.homeTravel") === "1";
   const FREEZE = QS.get("freeze") === "1";
@@ -1948,6 +1951,18 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     return null;
   }
 
+  /** The Old Cut's next step, while you stand at it or carry its ore with no quest to follow (systems/dig.ts). */
+  function digObjective(): { text: string; sub: string; at: THREE.Vector3 | null } | null {
+    if (!online?.realm.solo || P.zone !== "over") return null;
+    const picks = items.map((s) => item(s.def)).filter((d) => d.moveset.includes("pick"));
+    const step = digStep({ count: (id) => countOf(items, id), level, pickTier: Math.max(0, ...picks.map((d) => d.tier)), built: (kind) => homestead.pieces.some((p) => p.kind === kind) });
+    if (!step) return null;
+    const st = STATIONS.find((x) => x.kind === step.at && x.zone === "over");
+    const at = step.at === "cut" ? { x: (STARTER_PATCH.minX + STARTER_PATCH.maxX) / 2, z: (STARTER_PATCH.minZ + STARTER_PATCH.maxZ) / 2 }
+      : step.at === "home" ? (homestead.pieces[0] ? piecePoint(homestead.pieces[0]) : { x: PLOT.x + PLOT.cells * PLOT.step / 2, z: PLOT.z + PLOT.cells * PLOT.step / 2 }) : st ?? null;
+    return { text: step.text, sub: step.sub, at: at && new THREE.Vector3(at.x, 0, at.z) };
+  }
+
   function objective(): { text: string; sub: string; at: THREE.Vector3 | null } {
     if (!world) return { text: "", sub: "", at: null };
     const nearestNode = (match: (n: NodeDef) => boolean) => {
@@ -1966,6 +1981,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     // the first twenty minutes: Hearthfen's own work, in order, before the castle (systems/starter.ts)
     // a quest the player chose to follow speaks before the starter path does
     const own = online ? followed(quests, questContent(), followQuest) : null;
+    if (!own && inStarterPatch(P.x, P.z, 6)) {
+      const dig = digObjective();
+      if (dig) return dig;
+    }
     const beat = online && !own ? starterBeat(quests, questCtx()) : null;
     if (beat?.kind === "talk") {
       const g = giverAt(beat.npc);
@@ -1999,7 +2018,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           }
           if (best) return { text: `Dress the ${step.kind}`, sub: `Kneel by the carcass. The kill counts once it is dressed${prog}`, at: new THREE.Vector3(best.x, 0, best.z) };
         }
-        return { text: step.text, sub: step.sub + prog, at: stepTarget(step) };
+        const cut = step.item === "mat_copper" && online?.realm.solo ? " · or dig the Old Cut, west of the village" : "";
+        return { text: step.text, sub: step.sub + cut + prog, at: stepTarget(step) };
       }
     }
     // between quests (the last one just ended, or the next is still on its way from the server)
@@ -2066,6 +2086,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const who = g?.name ?? "the quest giver";
     const where = g ? ZONES[g.zone].name : "";
     if (w.kind === "talk") return { text: `Speak to ${who}`, sub: `${where ? where + " · " : ""}they have work for you`, at: g?.at ?? null };
+    const dig = digObjective();
+    if (dig) return dig;
     return { text: `${who} has side work at level ${w.quest.level}`, sub: `${where ? where + " · " : ""}not needed for the main road`, at: null };
   }
 
@@ -2264,7 +2286,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     await tick();
     world = buildOverworld(M, {
       gate: () => flags.gate || (gateOpening && gateT > 0.8),
-      starterExcavation: W02,
+      starterExcavation: true,
+      starterLowProfile: W02,
     });
     env.col = world.col;
     tagRest(world.root, "prop");
@@ -3399,10 +3422,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     return score;
   }
 
+  /** Digging is Single Player's: a hosted realm would have to own the ground first (W03). */
+  const canDig = () => !!online?.realm.solo && P.zone === "over" && !riding && inStarterPatch(P.x, P.z, 4);
+  const digLabel = (rock: Rock) => (rock === "stone" ? "Excavate rock" : `Excavate ${item(ORES[rock].item).name.toLowerCase()}`);
+
   function nearestInteract() {
     prompt = "";
     promptAct = null;
-    const field = W02 && online?.realm.solo && P.zone === "over" && !riding ? world?.terrain.excavation?.field : undefined;
+    const field = canDig() ? world?.terrain.excavation?.field : undefined;
     if (field?.belowSurface(P.x, P.y, P.z) && camPitch <= 0.2) {
       prompt = "Climb out of the starter cut";
       promptAct = exitExcavation;
@@ -3447,6 +3474,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (drop.zone !== P.zone) continue;
       const score = view.first ? sight(drop.x, drop.z, 0.35, 0.28) : Math.hypot(drop.x - P.x, drop.z - P.z);
       if (!Number.isFinite(score) || score >= best) continue;
+      if (canDig() && item(drop.def).kind === "mat" && packLoad(items) >= LOAD_LIMIT) continue; // no room for it: let the pick keep working
       best = score;
       prompt = `Pick up ${drop.count} × ${item(drop.def).name}`;
       promptAct = () => { if (drop.zone === P.zone) void claimTerrain(drop.id); };
@@ -3535,16 +3563,18 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const block = field.target([P.x, P.y + eyeStature - 0.13, P.z],
         [Math.sin(camYaw) * cp, -Math.sin(pitch), Math.cos(camYaw) * cp], SEAM_REACH);
       if (block) {
-        const issue = field.issue(block);
+        const issue = field.issue(block) ?? (builtOver(block, homestead.pieces.map(piecePoint)) ? BUILT_OVER : null);
         const pick = mainWeapon();
-        const equipped = pick.moveset.includes("pick") && Boolean(seamDamage("stone", pick.tier));
-        prompt = issue ?? (equipped ? "Excavate rock" : "Equip a Stone Pick to excavate");
+        const rock = rockAt(block);
+        const equipped = pick.moveset.includes("pick") && breaksRock(rock, pick.tier);
+        const needs = pickFor(ORES[rock].tier);
+        prompt = issue ?? (equipped ? digLabel(rock) : rock === "stone" ? `Equip a ${needs} to excavate` : `${item(ORES[rock].item).name} · Equip a ${needs}`);
         promptAct = () => {
           if (issue || !equipped) {
             audio.deny();
-            return say(issue ?? "Equip a Stone Pick or better.");
+            return say(issue ?? (rock === "stone" ? `Equip a ${needs} or better.` : `Too hard for this pick. ${item(ORES[rock].item).name} wants a ${needs} or better.`));
           }
-          if (P.action !== "none") return;
+          if (P.action !== "none" || digging) return;
           startAction("gather", 0.7, hitWindow("gather.mine").at);
           miningSwing = true;
           pendingExcavation = block;
@@ -3701,16 +3731,49 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     snapCam();
     void heartbeat();
   }
+  /** A strike is on its way to the save: the next waits for it, so no block is asked for twice. */
+  let digging = false;
+  const STRUCK: Record<Exclude<Rock, "stone">, [title: string, sub: string]> = {
+    copper: ["COPPER STRUCK", "Follow the green down. Four make a Copper Pick at Mara's Forge."],
+    tin: ["TIN STRUCK", "Smelted with copper over coal, it makes bronze."],
+    coal: ["COAL STRUCK", "Fuel for a Stone Furnace on your homestead."],
+  };
   function finishExcavation(block: Block) {
     const session = online;
     const excavation = world?.terrain.excavation;
-    if (!session?.realm.solo || P.zone !== "over" || !excavation) return;
+    if (!session?.realm.solo || P.zone !== "over" || !excavation || digging || excavation.field.issue(block)) return;
+    const rock = rockAt(block);
     const pick = mainWeapon();
-    if (!pick.moveset.includes("pick") || !seamDamage("stone", pick.tier) || !excavation.field.cut(block)) return;
-    excavation.rebuild();
-    audio.thud();
-    void (session.realm.backend as SoloBackend).saveExcavation(session.worldId, excavation.field.snapshot())
-      .catch((error) => { if (online === session) netError(error); });
+    if (!pick.moveset.includes("pick") || !breaksRock(rock, pick.tier)) return;
+    const { min, max } = excavation.field.volume(block);
+    const x = (min[0] + max[0]) / 2, y = (min[1] + max[1]) / 2, z = (min[2] + max[2]) / 2;
+    const color = rock === "stone" ? 0x9a8c7a : ORES[rock].color;
+    digging = true;
+    audio.gather(ORES[rock].item, nodeAt({ x, y, z }));
+    dust.burst(14, x, y + 0.3, z, 3.2, 0x8d7d68, 0.7, 0.2, { up: 2.2, grav: 9 });
+    sparks.burst(rock === "stone" ? 6 : 12, x, y + 0.3, z, 4, 0xffe0b0, 0.28, 0.11, { up: 2 });
+    shake = Math.max(shake, 0.1);
+    heartbeat()
+      .then(() => online === session ? (session.realm.backend as SoloBackend).excavate(session.charId, session.worldId, block) : null)
+      .then((r) => {
+        if (!r || online !== session) return;
+        const first = rock !== "stone" && !excavation.field.snapshot().some((b) => rockAt(b) === rock);
+        excavation.field.cut(block);
+        excavation.rebuild();
+        setItems(r.items);
+        audio.thud();
+        audio.pickup();
+        dust.burst(20, x, y + 0.2, z, 4.2, color, 0.85, 0.22, { up: 3.2, grav: 9 });
+        const drops = r.drops.map(([id, n]) => `+${n} ${item(id).name}`).join(" · ");
+        if (drops) floater(drops, x, max[1] + 0.9, z, "heal");
+        if (r.spilled) {
+          terrainPickups.refresh();
+          say("Your bag is full. The rest lies at your feet.");
+        }
+        if (first) showBanner(...STRUCK[rock]);
+      })
+      .catch((error) => { if (online === session) netError(error); })
+      .finally(() => { if (online === session) digging = false; });
   }
   let chopping = false;
 
@@ -6876,7 +6939,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         if (bossLine && performance.now() - bossLine.at > 4200) bossLine = null;
         updateLockRing();
         terrainPickups.bind(online?.exchange ?? null, zones.get(P.zone)?.root ?? null);
-        void terrainPickups.poll(P.zone, groundAt, performance.now(), !soloSession());
+        void terrainPickups.poll(P.zone, (x, z) => (P.zone === "over" ? excavatedFloor(x, z, Infinity) : groundAt(x, z)), performance.now(), !soloSession());
         nearestInteract();
         edgePortals();
         const reg: string = P.zone === "castle" ? (P.z > DUN.galleryZ1 + 4 ? "nursery" : "dungeon") : P.zone === "over" ? regionAt(P.x, P.z) : zones.get(P.zone)?.regionAt?.(P.x, P.z) ?? P.zone;
@@ -7188,7 +7251,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         if (mode === "talk") return advanceTalk();
         if (mode === "dead") return wake();
         if (mode !== "play" || P.dead) return;
-        if (view.first || W02) nearestInteract();
+        if (view.first || canDig()) nearestInteract();
         if (riding && promptAct) dismount();
         if (promptAct) promptAct();
         push();
@@ -8614,11 +8677,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   function leaveOnline() {
     pendingExcavation = null;
-    const excavation = world?.terrain.excavation;
-    if (excavation?.stats().addedTriangles) {
-      excavation.field.restore(undefined);
-      excavation.rebuild();
-    }
+    digging = false;
+    world?.terrain.excavation?.clear();
     homestead = emptyHomestead();
     homeReady = building = removing = homeBusy = false;
     chestKey = null;
@@ -8970,7 +9030,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         const edits = await (realm.backend as SoloBackend).loadExcavation(w.id);
         if (disposed || !isCurrent()) return;
         excavation.field.restore(edits);
-        if (excavation.field.snapshot().length) excavation.rebuild();
+        excavation.rebuild();
       }
       name = c.name;
       look = c.look as Look;

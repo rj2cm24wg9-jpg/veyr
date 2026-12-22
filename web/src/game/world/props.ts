@@ -464,3 +464,35 @@ export function toyBlock(scene: THREE.Object3D, x: number, y: number, z: number,
   scene.add(m);
   return m;
 }
+
+/**
+ * The Old Cut's furniture, east of the patch and clear of its return lane: a hoist to find it by from the village, the
+ * spoil it raised, and a lamp. Merged into the village's own batches, so it adds triangles but no draw call.
+ */
+export function oldCut(ctx: Ctx) {
+  const x = -57.6, z = 20;
+  const f = new Frame(x, ctx.h(x, z), z, 0);
+  const beam = (w: number, h: number, d: number, lx: number, ly: number, lz: number, rx = 0, rz = 0, color: number = C.timber) =>
+    put(ctx, "flat", new THREE.BoxGeometry(w, h, d), f, lx, ly, lz, rx, 0, rz, color);
+  for (const s of [-1, 1]) for (const t of [-1, 1]) beam(0.18, 4.1, 0.18, t * 0.62, 1.95, s * 1.5, 0, t * 0.3);
+  for (const s of [-1, 1]) beam(1.7, 0.13, 0.13, 0, 1.3, s * 1.5);
+  beam(0.24, 0.24, 3.9, 0, 3.85, 0);
+  beam(3.4, 0.2, 0.2, -1.1, 4.02, 0);
+  put(ctx, "planksDark", new THREE.CylinderGeometry(0.2, 0.2, 2.7, 8), f, 0, 1.45, 0, Math.PI / 2);
+  beam(0.07, 0.75, 0.07, 0, 1.45, 1.75, 0, 0.7, C.iron);
+  // the bucket, hung over the lip of the cut
+  beam(0.04, 2.1, 0.04, -2.55, 2.95, 0, 0, 0, C.straw);
+  put(ctx, "planks", new THREE.CylinderGeometry(0.32, 0.25, 0.5, 9), f, -2.55, 1.7, 0);
+  put(ctx, "metal", new THREE.TorusGeometry(0.32, 0.025, 4, 9), f, -2.55, 1.88, 0, Math.PI / 2, 0, 0, C.iron, false);
+  ctx.col.box(x, z, 1.5, 3.4, 0);
+  // spoil: rock with the green still on it
+  const r = rng(77);
+  for (let i = 0; i < 13; i++) {
+    const sx = x + 1.2 + (r() - 0.5) * 3.2, sz = z + 5.2 + (r() - 0.5) * 2.8, s = 0.24 + r() * 0.42;
+    put(ctx, "flat", new THREE.DodecahedronGeometry(s, 0), new Frame(sx, ctx.h(sx, sz), sz, r() * 6), 0, s * 0.42, 0, r() * 3, 0, r() * 3, i % 4 === 1 ? 0x5f9a82 : i % 4 === 3 ? 0xa86a42 : 0x857b70);
+  }
+  ctx.col.circle(x + 1.2, z + 5.2, 1.3);
+  crate(ctx, x + 1.7, z - 2.4, 0.7, 0.3);
+  barrel(ctx, x + 1.5, z - 3.5, 0.9);
+  lamp(ctx, x - 0.4, z - 5.2, -Math.PI / 2);
+}

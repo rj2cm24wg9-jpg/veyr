@@ -1,6 +1,7 @@
 import { BoxGeometry, BufferAttribute, Color, ConeGeometry, CylinderGeometry, type BufferGeometry } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { BASE_STATIONS, type BaseStation } from "../data/base-stations.ts";
+import { inStarterPatch } from "../world/excavation.ts";
 
 /** Playable overworld bounds. Mirrors BOUNDS in world/layout.ts; kept here rather than imported because layout.ts pulls in engine/noise through an extensionless import, which node --test cannot resolve — and this module must stay unit-testable. */
 export const WORLD_BOUNDS = { minX: -112, maxX: 236, minZ: -72, maxZ: 212 } as const;
@@ -320,6 +321,8 @@ export function terrainIssue(kind: PieceKind, at: { x: number; z: number }, turn
 
 export function placementIssue(plot: Homestead, p: Piece, count?: (id: string) => number) {
   if (!inside(p)) return "That is beyond the edge of the world.";
+  const at = piecePoint(p);
+  if (inStarterPatch(at.x, at.z, 0.9)) return "The Old Cut is dug ground. Build beyond it.";
   if (plot.pieces.length >= BUILD_LIMIT) return "You have built as much as the land will hold.";
   const key = pieceKey(p);
   if (plot.pieces.some((q) => pieceKey(q) === key)) return "That snap point is occupied.";

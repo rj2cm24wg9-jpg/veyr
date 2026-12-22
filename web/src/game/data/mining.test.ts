@@ -85,6 +85,7 @@ test("every ore names a pick to go and make, and it is a pick that can break it"
     assert.ok(seamDamage(ore, pick.tier) > 0, ore);
   }
   assert.equal(pickFor(2), "Stone Pick");
+  assert.equal(pickFor(3), "Copper Pick", "coal must not ask for a Bronze Pick, which is made with coal");
   assert.equal(pickFor(4), "Iron Pick");
   assert.equal(pickFor(99), null);
 });

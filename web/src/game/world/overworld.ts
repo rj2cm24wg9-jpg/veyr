@@ -17,6 +17,7 @@ import {
 import {
   Frame, barrel, bellFrame, bench, cabbages, cart, cottage, crate, fence, hay, lamp, palisade, put, sack, signpost, skep, smithy, stall, toyBlock, trough, well, woodpile, workbench, type Ctx, type Glow,
 } from "./props";
+import { towerMill } from "./mill";
 import { buildVillageHouse } from "./village-kit";
 import { buildPlacedLandmarks } from "./landmark-kit";
 
@@ -870,38 +871,8 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
   cottage(ctx, 132, -22, 7, 5, 0.3, { roof: "thatch", seed: 31 });
   cottage(ctx, 150, 24, 6, 5, -0.4, { roof: "thatch", seed: 32 });
   cottage(ctx, 156, 30, 9, 6, -0.4, { roof: "shingle", seed: 33, chimney: false, h: 3.4 });
-  const sails = new THREE.Group();
-  {
-    const wx = 168;
-    const wz = -34;
-    const f = new Frame(wx, h(wx, wz), wz, 0.6);
-    put(ctx, "stone", new THREE.CylinderGeometry(2.4, 3.4, 11, 12), f, 0, 5.5, 0);
-    put(ctx, "thatch", new THREE.ConeGeometry(3.0, 3.4, 12), f, 0, 12.6, 0, 0, 0, 0, 0xd8c8a0);
-    col.circle(wx, wz, 3.4);
-    // the four arms are baked into one vertex-coloured mesh that turns as a whole: one draw, not eight
-    const arms = new THREE.Group();
-    const sparMat = new THREE.MeshLambertMaterial({ color: 0x5b4632 });
-    const clothMat = new THREE.MeshLambertMaterial({ color: 0xcdbba6 });
-    for (let i = 0; i < 4; i++) {
-      const arm = new THREE.Group();
-      const spar = new THREE.Mesh(new THREE.BoxGeometry(0.25, 7.5, 0.18), sparMat);
-      spar.position.y = 3.75;
-      const cloth = new THREE.Mesh(new THREE.BoxGeometry(1.6, 5.6, 0.05), clothMat);
-      cloth.position.set(0.9, 4.4, 0);
-      arm.add(spar, cloth);
-      arm.rotation.z = (i / 4) * Math.PI * 2;
-      arms.add(arm);
-    }
-    const baked = flatten(arms, M.flat);
-    baked.name = "mill-sails";
-    sails.add(baked);
-    arms.traverse((o) => (o as THREE.Mesh).isMesh && (o as THREE.Mesh).geometry.dispose());
-    sparMat.dispose();
-    clothMat.dispose();
-    sails.position.copy(f.at(0, 10.5, 3.3));
-    sails.rotation.y = 0.6;
-    root.add(sails);
-  }
+  const sails = towerMill(ctx, M, 168, -34, 0.6);
+  root.add(sails);
   // Voss's checkpoint
   const banners: THREE.Mesh[] = [];
   {

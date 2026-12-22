@@ -16,15 +16,61 @@ import {
   toggleFocus,
   disciplinesView,
   type DisciplineId,
+  type Discipline,
+  type Technique,
   type TechniqueId,
 } from "./disciplines.ts";
-import { MARKS } from "./marks.ts";
+import { MARKS, type MarkCtx } from "./marks.ts";
 import { freshCodex } from "./codex.ts";
+import { LEVEL_CAP } from "./progression.ts";
+import { createTechniques } from "../systems/techniques.ts";
 
 /* ------------------------------------------------------------------ */
 /*  Talent tree ids that DISCIPLINES may reference                     */
 /* ------------------------------------------------------------------ */
 const VALID_TREES = new Set(["might", "guard", "ember", "way"]);
+
+/* ------------------------------------------------------------------ */
+/*  What makes a Discipline worth opening                              */
+/* ------------------------------------------------------------------ */
+/** A character who has done everything a Mark can count. */
+function veteran(): MarkCtx {
+  const c = freshCodex();
+  for (const m of MARKS) if (typeof m.src === "object") for (const k of m.src.kills) c.k[k] = 9999;
+  c.parries = c.dodges = c.falls = c.crafts = c.em = c.ga = c.bo = 9999;
+  c.z = Array.from({ length: 99 }, (_, i) => `z${i}`);
+  return { c, deaths: 0 };
+}
+
+/** Everything systems/techniques.ts answers through one staged fight with `focus` held. */
+function played(focus: TechniqueId[]) {
+  const s = createTechniques();
+  s.setFocus(focus);
+  const slots = ["light1", "light2", "light3", "heavy"];
+  return JSON.stringify([
+    s.kill(0), s.rush(1), s.cast(0), s.kindled(1), s.dodge(0), s.speedMul(0.1), s.nocked(1),
+    s.shockRadius(), s.glintRange(), s.lastStand(0, 10, 50), s.standWait(1),
+    slots.map((k) => [s.arcMul(k), s.reachAdd(k), s.drawReach(k), s.drawMul(k)]),
+  ]);
+}
+
+/** Why a Technique is only a placeholder; "" when a player can earn it, focus it, and see it change the fight. */
+function placeholder(t: Technique): string {
+  if (!t.name.trim() || !t.text.trim()) return "has no name or text";
+  if (technique(t.id) !== t) return "is not a defined Technique";
+  if (!techniqueOpen(t, LEVEL_CAP, veteran())) return "can never be opened";
+  if (!toggleFocus([], t.id, LEVEL_CAP, veteran()).includes(t.id)) return "cannot be put in focus";
+  if (played([t.id]) === played([])) return "does nothing in play";
+  return "";
+}
+
+/** Why an open Discipline has nothing to teach; "" when it has a Talent tree, or Techniques that are all usable. */
+function nothingToTeach(id: string, d: Discipline, techniques: readonly Technique[]): string {
+  if (d.tree !== undefined) return VALID_TREES.has(d.tree) ? "" : `tree "${d.tree}" unknown`;
+  const own = techniques.filter((t) => t.discipline === id);
+  if (!own.length) return "neither a Talent tree nor a Technique";
+  return own.map((t) => [t.id, placeholder(t)]).filter(([, why]) => why).map(([tid, why]) => `${tid} ${why}`).join("; ");
+}
 
 /* ------------------------------------------------------------------ */
 /*  DISCIPLINES record                                                 */
@@ -51,12 +97,28 @@ describe("DISCIPLINES record", () => {
     }
   });
 
-  it("open Disciplines all have a tree; closed ones may not", () => {
+  it("open Disciplines all have a Talent tree or usable Techniques; closed ones may not", () => {
     for (const [id, d] of Object.entries(DISCIPLINES)) {
       if (d.open) {
-        assert.ok(d.tree !== undefined, `open discipline ${id} lacks a tree`);
+        const why = nothingToTeach(id, d, TECHNIQUES);
+        assert.equal(why, "", `open discipline ${id}: ${why}`);
       }
     }
+  });
+
+  it("an open Discipline with neither, or with only a placeholder Technique, fails that rule", () => {
+    const bare: Discipline = { name: "Archer", sub: "x", open: true };
+    const draw = technique("steadydraw")!;
+    assert.match(nothingToTeach("archer", bare, []), /neither/);
+    assert.match(nothingToTeach("archer", bare, TECHNIQUES.filter((t) => t.discipline !== "archer")), /neither/, "another Discipline's do not count");
+    assert.match(nothingToTeach("archer", bare, [{ ...draw, text: " " }]), /no name or text/);
+    assert.match(nothingToTeach("archer", bare, [{ ...draw, id: "todo" as TechniqueId }]), /not a defined/);
+    assert.match(nothingToTeach("archer", bare, [draw, { ...draw }]), /not a defined/, "one real Technique does not excuse a fake one");
+    assert.equal(played(["todo" as TechniqueId]), played([]), "an id no rule answers to changes nothing");
+  });
+
+  it("every Technique is usable: it can be earned, focused, and changes the fight", () => {
+    for (const t of TECHNIQUES) assert.equal(placeholder(t), "", `${t.id} ${placeholder(t)}`);
   });
 });
 

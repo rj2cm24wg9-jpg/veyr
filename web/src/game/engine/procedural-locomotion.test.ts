@@ -7,6 +7,10 @@ test("the phase gait is unchanged: advance is cadence · π per second, still at
   assert.equal(advanceHumanGait(1, 0.01, false, 0.1), 1);
   assert.ok(Math.abs(advanceHumanGait(0, 4.2, false, 0.5) - 0.5 * gaitCadence(4.2, false) * Math.PI) < 1e-12);
   assert.ok(gaitCadence(4.2, true) > gaitCadence(4.2, false));
+  // a NaN speed/dt must not poison the phase for every later frame
+  assert.equal(advanceHumanGait(1, NaN, false, 0.1), 1);
+  assert.equal(advanceHumanGait(1, 4.2, false, NaN), 1);
+  assert.equal(strideAmp(NaN, false), 0);
 });
 
 test("foot planting: the stance foot's ground speed equals the body's", () => {
@@ -42,6 +46,14 @@ test("start, stop and turn blends", () => {
   for (let i = 1; i <= 20; i++) { stepGait(l, 4.2, i * 0.1, 1 / 60); stepGait(r, 4.2, -i * 0.1, 1 / 60); stepGait(z, 0, i * 0.1, 1 / 60); }
   assert.ok(l.bank < -0.02 && r.bank > 0.02 && Math.abs(z.bank) < 1e-9, `${l.bank} ${r.bank} ${z.bank}`);
   assert.ok(Math.abs(newGait().lean) === 0 && stepGait(newGait(), 3, 1, 0).primed === false, "first frame only primes");
+  // one NaN frame must not poison lean/bank/brake for every later frame
+  const n = newGait();
+  stepGait(n, NaN, 0, 1 / 60);
+  assert.equal(n.primed, false, "a NaN speed does not prime the state");
+  stepGait(n, 4.2, 0, 1 / 60);
+  stepGait(n, NaN, NaN, NaN);
+  stepGait(n, 4.2, 0.1, 1 / 60);
+  assert.ok(Number.isFinite(n.lean) && Number.isFinite(n.bank) && Number.isFinite(n.brake), `${n.lean} ${n.bank} ${n.brake}`);
 });
 
 test("attack keys: without hitAt the curve is the original", () => {

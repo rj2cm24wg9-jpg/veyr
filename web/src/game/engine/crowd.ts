@@ -230,6 +230,7 @@ export class CrowdBatch {
   private m = new THREE.Matrix4();
   private q = new THREE.Quaternion();
   private lastWalk: Uint8Array;
+  private lastSpeed: Float32Array;
   private dirtyAnim = false;
 
   readonly count: number;
@@ -250,6 +251,7 @@ export class CrowdBatch {
     this.anim.setUsage(THREE.DynamicDrawUsage);
     this.baked.geometry.setAttribute("aAnim", this.anim);
     this.lastWalk = new Uint8Array(count).fill(255);
+    this.lastSpeed = new Float32Array(count).fill(NaN);
     this.mesh.castShadow = shadows;
     this.mesh.receiveShadow = false;
     if (shadows) {
@@ -269,8 +271,11 @@ export class CrowdBatch {
     this.mesh.setMatrixAt(i, this.m);
     this.mesh.setColorAt(i, p.shade);
     const w = p.walking ? 1 : 0;
-    if (this.lastWalk[i] !== w) {
+    // rewrite on pace change too: members move at their own speed (and faster
+    // stepping aside), and a fixed cycle rate makes their feet slide
+    if (this.lastWalk[i] !== w || (w && this.lastSpeed[i] !== walkSpeed)) {
       this.lastWalk[i] = w;
+      this.lastSpeed[i] = walkSpeed;
       this.anim.setXYZ(i, p.phase, w ? FRAMES : 0, w ? walkSpeed : 0.22);
       this.dirtyAnim = true;
     }

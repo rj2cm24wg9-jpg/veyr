@@ -12,7 +12,7 @@ export function iblIntensity(dayK: number, indoor: boolean) {
   if (indoor) return IBL_DAY;
   // full strength while the sun is still 3 degrees up (dayK 0.5), so sunsets keep their light;
   // eases down to the night share by the time the sun is 4 degrees under (dayK 0)
-  const x = Math.min(1, Math.max(0, dayK / 0.5));
+  const x = Number.isNaN(dayK) ? 0 : Math.min(1, Math.max(0, dayK / 0.5));
   const k = x * x * (3 - 2 * x);
   return IBL_DAY * (IBL_NIGHT_SHARE + (1 - IBL_NIGHT_SHARE) * k);
 }
@@ -30,7 +30,7 @@ export async function installIbl(renderer: THREE.WebGLRenderer, scene: THREE.Sce
   // LIGHTING-01: was 0.28 — the sunset HDR already adds warm ambient on top of
   // the hemisphere light, so a lower intensity keeps PBR reflections without
   // double-lighting every sunlit surface.
-  scene.environmentIntensity = 0.18;
+  scene.environmentIntensity = IBL_DAY;
   hdr.dispose();
   pmrem.dispose();
   return env;

@@ -28,7 +28,8 @@ test("resetting does not read the action's own override as a conflict, and keeps
 test("the editor offers Reset only on a changed row and checks the conflict before saving", () => {
   const ui = readFileSync(new URL("../ui/Bindings.tsx", import.meta.url), "utf8");
   const reset = ui.slice(ui.indexOf("vm-binding-reset"), ui.indexOf("vm-binding-cancel"));
-  assert.ok(ui.includes("custom[action] && editing !== action"), "Reset shows only for an overridden row that is not being captured");
+  assert.ok(ui.includes("const isEditing = editing === action;"), "row capture state is not resolved once");
+  assert.ok(ui.includes("custom[action] && !isEditing"), "Reset shows only for an overridden row that is not being captured");
   assert.ok(reset.indexOf("restoreIssue(action, custom)") !== -1 && reset.indexOf("restoreIssue(action, custom)") < reset.indexOf("update(next)"), "the conflict is checked before the save");
 });
 
@@ -37,5 +38,6 @@ test("the title menu returns focus to the button of the screen just left, and Se
   assert.ok(app.includes('autoFocus={focus === "settings"}'));
   assert.ok(app.includes('autoFocus={focus === "solo"}'));
   assert.ok(app.includes('autoFocus={focus === "main" || focus === "online"}'));
-  assert.match(app, /aria-label="Back" autoFocus>/);
+  assert.ok(app.includes("const backRef = usePanelFocus<HTMLButtonElement>();"), "Settings does not focus via usePanelFocus");
+  assert.match(app, /<button ref=\{backRef\}[^>]*aria-label="Back">/);
 });

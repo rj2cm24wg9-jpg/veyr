@@ -1,0 +1,17 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { Particles } from "./particles.ts";
+
+test("particles expire back to the pool and can be re-emitted", () => {
+  const p = new Particles(4, true, { value: 100 });
+  p.emit({ x: 0, y: 1, z: 0, life: 0.1, size: 0.2, color: 0xff0000 });
+  p.update(0.05);
+  assert.equal(p.count, 1);
+  assert.equal(p.points.geometry.drawRange.count, 1);
+  p.update(0.1);
+  assert.equal(p.count, 0, "expired particle returns to the pool");
+  assert.equal(p.points.geometry.drawRange.count, 0);
+  p.emit({ x: 0, y: 1, z: 0, life: 1, size: 0.2, color: 0x00ff00 });
+  p.update(0.01);
+  assert.equal(p.count, 1, "pooled particle is reusable");
+});

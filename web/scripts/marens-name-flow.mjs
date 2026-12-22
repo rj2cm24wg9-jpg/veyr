@@ -89,11 +89,13 @@ try {
   const gx = grave.at.x - ZONES.waste.ox, gz = grave.at.z;
   assert.ok(Math.hypot(gx - quest.steps[0].x, gz - quest.steps[0].z) < 1, `the marker is on the stone (${gx.toFixed(1)}, ${gz.toFixed(1)})`);
   // beside the stone, turned to it, so the picture shows what the player finds
-  await p.teleport("waste", gx + 1.3, gz + 2.5);
-  await p.V("face", Math.PI, 0.35);
+  await p.teleport("waste", gx + 1.7, gz);
+  await p.V("face", Math.PI, 0.1, -Math.PI / 2);
+  await p.V("camDistance", 5);
   const stone = (await p.V("graves")).find((g) => g.id === "g_waste_maren");
   assert.ok(stone?.at && stone.shown, "there is a headstone to find at Maren Holt's grave, in a shared world too");
   await shot("grave");
+  await p.V("camDistance", null);
   const next = await until(async () => { const v = await obj(); return /Lay the dead in her row/.test(v.text) ? v : false; }, { timeout: 30000, every: 300 });
   assert.ok(next, `standing at the grave passes the step (objective "${(await obj()).text}")`);
   log("at the grave");

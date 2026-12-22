@@ -4337,7 +4337,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         best = { x, z, r, y };
       }
     };
-    for (const m of mobs) if (m.alive && m.zone === P.zone && !m.cfg.flees) consider(m.x, m.z, m.cfg.radius, m.y);
+    for (const m of mobs) if (m.alive && m.zone === P.zone && !m.cfg.flees && !m.under) consider(m.x, m.z, m.cfg.radius, m.y);
     const zb = zoneBoss();
     if (zb && zb.fighting) {
       consider(zb.x, zb.z, 1.1, zb.y);
@@ -8310,7 +8310,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     for (const sh of SHRINES) if (sh.zone === P.zone) add(toWorld(sh.zone, sh.x, sh.z).x, sh.z, "s");
     for (const p of PORTALS) if (p.from === P.zone) add(toWorld(p.from, p.x, p.z).x, p.z, "p");
     for (const n of npcs) if (n.zone === P.zone) add(n.x, n.z, "n");
-    for (const m of mobs) if (m.alive && m.zone === P.zone) add(m.x, m.z, m.cfg.flees ? "a" : ELITES.has(m.kind) ? "e" : "m");
+    // EN-02: a lurker lying sunk shows no dot until it begins to bubble
+    for (const m of mobs) if (m.alive && m.zone === P.zone && !(m.under && m.riseT <= 0)) add(m.x, m.z, m.cfg.flees ? "a" : ELITES.has(m.kind) ? "e" : "m");
     const zb = zoneBoss();
     if (zb && zb.st !== "dead" && zb.st !== "dying") add(zb.x, zb.z, "b");
     if (online) for (const r of online.remotes.values()) if (r.state.zone === P.zone && r.live(performance.now())) add(r.state.x, r.state.z, "f");

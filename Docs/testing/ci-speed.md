@@ -318,3 +318,14 @@ if: always() preserved. Merge decisions from here use worst observed
 step times. Not dispatched while 50929712194 is still running
 (same-ref concurrency would cancel it); slices 12+13 measure together
 in the next dispatch. Branch push alone triggers no CI.
+
+Slice 11 final (dispatch 50929712194, c18ce629): completed 00:56:12Z,
+wall-clock 61.9 min (23:54:18→00:56:12Z) vs slices 9+10 54.2, slice 8
+65.3, before 108-121. 35/38 success; failures known families only
+(map phone-wide prompt-over-minimap, HUD layout overlaps, music
+piece-restart). Longest legs: endings+music merged 43.0 min (slice 13
+splits it), black-frame dpr2 medium halves 35.9/35.3 min (second half
+queued ~24 min — queue + tail imbalance, not assertion failure; all
+black legs pass, 0 black). Slices 12+13 measurement dispatched run
+50944039961 on 08c0ce4d at 01:22:53Z 22 Dec. Projection until it
+completes; branch push alone triggers no CI.

@@ -69,6 +69,6 @@ The preserved branch was merged unchanged, then three things were fixed after lo
 
 Evidence, headless Chromium with software WebGL (counts, never frame rate):
 
-- `MPT-06-BRAM` (new, four real clients on the local realm): pool 1680 equals 1121 left plus 559 server-priced hits, bars 0.0% off, both reinforcements on every client, one client driving them. `MPT-06` (Boe) still passes. The new scenario runs last, and is not in `expected.json`, so it cannot fail the CI job or take a gated scenario's time.
+- `MPT-06-BRAM` (new, four real clients on the local realm): pool 1680 equals 1121 left plus 559 server-priced hits, bars 0.0% off, both reinforcements on every client, one client driving them. `MPT-06` (Boe) still passes. The new scenario runs last, and is not in `expected.json`, so its result does not gate CI and it never takes a turn from a gated scenario. It adds about a minute to that job when there is time to start it.
 - Natural solo kill, not a rematch: all three phases, reward card, Thorn Maul and Heartwood in the bag, and both still there after a reload with Bram dead.
 - Low tier, 844×390, one fixed view of the shrine: 114 calls / 320,929 triangles (all passes) in phase one, 119 / 324,641 with the solo reinforcement. A party of three or four gets a second goblin, about five more calls, which would pass the 120-call limit in that view. Not measured.

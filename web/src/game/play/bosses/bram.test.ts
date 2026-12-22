@@ -1,5 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { registerHooks, stripTypeScriptTypes } from "node:module";
+import ts from "typescript";
 import * as THREE from "three";
 import { seedRng } from "../../engine/rng.ts";
 import { BOSSES, bossHp } from "../../data/bosses.ts";
@@ -7,9 +9,34 @@ import { bossTune } from "../../data/bosstune.ts";
 import { ITEMS } from "../../data/items.ts";
 import { TROPHY_IDS } from "../../data/renown.ts";
 import { BEASTS } from "../../data/codex.ts";
-import { Bram } from "./bram.ts";
 import type { BossEnv } from "../bossapi";
 import type { PlayerState } from "../env";
+
+const hooks = registerHooks({
+  resolve(specifier, context, nextResolve) {
+    try {
+      return nextResolve(specifier, context);
+    } catch (error) {
+      if (specifier.startsWith(".") && !/\.[^/]+$/.test(specifier)) return nextResolve(`${specifier}.ts`, context);
+      throw error;
+    }
+  },
+  load(url, context, nextLoad) {
+    const result = nextLoad(url, context);
+    if (result.source == null) return result;
+    const source = result.source.toString();
+    if (url.endsWith("/mobs.ts")) return {
+      ...result, format: "module",
+      source: ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ESNext } }).outputText,
+    };
+    if (url.endsWith("/gobkit.ts")) return {
+      ...result, format: "module",
+      source: stripTypeScriptTypes(source.replace("const p = shared()", "return Promise.reject(new Error('No WebGL in Node')); const p = shared()")),
+    };
+    return result;
+  },
+});
+const { Bram } = await import("./bram.ts").finally(() => hooks.deregister());
 
 /**
  * Bram, Warden of the Giant Forest — driven through the public Boss surface with a
@@ -18,7 +45,7 @@ import type { PlayerState } from "../env";
 
 type Call = { kind: string; [k: string]: unknown };
 
-function makeWorld(foeAt: { x: number; z: number }) {
+function makeWorld(foeAt: { x: number; z: number }, party = 1) {
   const calls: Call[] = [];
   const foe = { x: foeAt.x, z: foeAt.z, zone: "over", dead: false } as unknown as PlayerState;
   const foes = [foe];
@@ -32,12 +59,15 @@ function makeWorld(foeAt: { x: number; z: number }) {
   };
   const audio = {
     swing: () => {}, charge: () => {}, thud: () => {}, block: () => {}, dodge: () => {},
-    parry: () => {}, growl: () => {}, bell: () => {}, clack: () => {}, death: () => {},
+    parry: () => {}, growl: () => {}, bell: () => {}, clack: () => {}, death: () => {}, shriek: () => {},
   };
+  const parent = new THREE.Group();
   const env = {
     time: 0,
     player: foe,
     players: () => foes,
+    party: () => party,
+    parent: () => parent,
     heard: () => true,
     audio,
     speak: (text: string) => calls.push({ kind: "speak", text }),
@@ -51,8 +81,9 @@ function makeWorld(foeAt: { x: number; z: number }) {
     shake: () => {},
     col: { resolve: (x: number, z: number) => ({ x, z }) },
     groundAt: () => 0,
+    blocked: () => false,
+    combat: () => {},
   };
-  const parent = new THREE.Group();
   const bram = new Bram(env as unknown as BossEnv, parent);
   return { bram, foe, foes, env, calls, parent };
 }
@@ -70,7 +101,7 @@ function step(world: ReturnType<typeof makeWorld>, n: number, dt = 0.1): string[
 
 function toStalk(world: ReturnType<typeof makeWorld>) {
   world.bram.startIntro();
-  const seen = step(world, 100);
+  const seen = untilStalk(world);
   assert.ok(seen.includes("stalk"), "boss reaches stalk, saw: " + [...new Set(seen)].join(","));
   assert.equal(world.bram.st, "stalk");
   return seen;
@@ -136,7 +167,8 @@ test("phase transition: enrage at half health, exactly once", () => {
     assert.equal(world.bram.enraged, false);
     // at half: the forest rages, once
     world.bram.netHit(300, 41, 116.5, false, false);
-    const seen = step(world, 5);
+    const seen: string[] = [];
+    for (let i = 0; i < 40 && !seen.includes("enrage"); i++) seen.push(...step(world, 1));
     assert.ok(seen.includes("enrage"), "enrage starts at half health, saw: " + [...new Set(seen)].join(","));
     assert.equal(world.bram.phaseN, 2);
     assert.equal(world.bram.enraged, true);
@@ -211,6 +243,129 @@ test("attacks: combo tells land, charge only at range, leap only in phase two", 
   } finally {
     seedRng(null);
   }
+});
+
+test("Bram telegraphs the opening and follow-up swings, and their hits still offer a parry", () => {
+  const w = makeWorld({ x: 40, z: 114 });
+  for (let i = 0; i < 200 && w.bram.st !== "tell"; i++) {
+    if (!i) w.bram.startIntro();
+    step(w, 1, 0.025);
+  }
+  assert.equal(w.bram.st, "tell");
+  assert.equal(w.bram.dur, 0.8);
+  const cone = w.calls.find((c) => c.kind === "decal" && c.shape === 1);
+  assert.ok(cone && typeof cone.yaw === "number");
+  assert.ok(Math.cos(cone.yaw - w.bram.yaw) < -0.999, "the decal's -Z axis faces the swing");
+  assert.equal(w.calls.filter((c) => c.kind === "hurt").length, 0);
+  for (let i = 0; i < 60 && w.bram.comboI === 0; i++) step(w, 1, 0.025);
+  assert.equal(w.bram.st, "tell");
+  assert.equal(w.bram.dur, 0.65);
+  const response = w.calls.find((c) => c.kind === "hurt")?.o as { parryable?: boolean; source: { stagger: (s: number) => void }; unblockable?: boolean };
+  assert.equal(response.parryable, true);
+  assert.notEqual(response.unblockable, true);
+  response.source.stagger(1.3);
+  assert.equal(w.bram.st, "stagger");
+});
+
+test("the charge lane covers the damage radius on either side and past the endpoint", () => {
+  for (const offset of [-1.61, -1.55, 1.55, 1.61]) {
+    const w = makeWorld({ x: 40 + offset, z: 110 });
+    // Start after tracking locks, facing due south along the negative Z axis.
+    w.bram.applySnap({ ...w.bram.snap(), s: 5, t: 0.2, d: 0.9, yw: Math.PI });
+    step(w, 1, 1 / 60);
+    const lane = w.calls.find(c => c.kind === "decal" && c.shape === 2);
+    assert.ok(lane);
+    assert.equal((lane.o as { w: number }).w, 1.6);
+    assert.equal(lane.len, 12.6);
+    step(w, 40, 1 / 60);
+    assert.equal(w.calls.filter(c => c.kind === "hurt").length, Math.abs(offset) < 1.6 ? 1 : 0);
+  }
+});
+
+test("Bram stops tracking before a leap lands and leaves a punish window", () => {
+  const w = makeWorld({ x: 46, z: 116.5 });
+  w.bram.applySnap({ ...w.bram.snap(), s: 7, d: 0.8, t: 0.8, tx: 44, tz: 116.5, ph: 2, eg: 1, hp: 280 });
+  step(w, 1);
+  assert.ok(w.bram.tx > 44, "the early tell tracks the target");
+  step(w, 3);
+  const locked = w.bram.tx;
+  w.foe.x = 49;
+  step(w, 1);
+  assert.equal(w.bram.tx, locked);
+  const seen: string[] = [];
+  for (let i = 0; i < 20 && w.bram.st !== "recover"; i++) seen.push(...step(w, 1));
+  assert.ok(seen.includes("slam"));
+  assert.equal(w.bram.dur, 0.9);
+  assert.equal(w.calls.filter((c) => c.kind === "hurt").length, 0, "moving out of the locked circle avoids impact");
+});
+
+test("phase-two reinforcements spawn once, mirror on puppets, and retire on handoff, death and reset", () => {
+  for (const [party, n] of [[1, 1], [2, 1], [3, 2], [4, 2]]) {
+    const w = makeWorld({ x: 40, z: 114 }, party);
+    w.bram.startIntro();
+    for (let i = 0; i < 200 && w.bram.st !== "tell"; i++) step(w, 1, 0.025);
+    assert.equal(w.bram.st, "tell");
+    w.bram.netHit(300, w.foe.x, w.foe.z, false, false);
+    step(w, 1, 0.025);
+    assert.equal(w.bram.st, "tell");
+    assert.equal(w.bram.adds.length, 0);
+    const seen: string[] = [];
+    for (let i = 0; i < 150 && !seen.includes("enrage"); i++) seen.push(...step(w, 1, 0.025));
+    assert.equal(w.bram.st, "enrage");
+    assert.equal(w.bram.adds.length, n);
+    const originalKeys = w.bram.adds.map((m) => m.key);
+    assert.ok(w.bram.adds.every((m) => m.kind === "goblin" && !m.puppet && !m.respawns));
+
+    const peer = makeWorld(w.foe);
+    peer.bram.setPuppet(true);
+    peer.bram.applySnap(w.bram.snap());
+    const mirrors = [...peer.bram.adds];
+    peer.bram.applySnap(w.bram.snap());
+    assert.deepEqual(peer.bram.adds, mirrors);
+    assert.deepEqual(mirrors.map((m) => m.key), originalKeys);
+    assert.ok(mirrors.every((m) => m.puppet));
+    peer.bram.setPuppet(false);
+    assert.ok(mirrors.every((m) => !m.rig.group.parent));
+    step(peer, 30);
+    assert.equal(peer.bram.adds.length, 0, "the new runner does not summon again");
+
+    step(w, 23);
+    assert.deepEqual(w.bram.adds.map((m) => m.key), originalKeys);
+    const snapshot = w.bram.snap();
+    const actors = [...w.bram.adds];
+    w.bram.netHit(0, w.foe.x, w.foe.z, false, false);
+    assert.equal(w.bram.adds.length, 0);
+    assert.ok(actors.every((m) => !m.rig.group.parent));
+    peer.bram.setPuppet(true);
+    peer.bram.applySnap(snapshot);
+    const restored = [...peer.bram.adds];
+    peer.bram.reset();
+    assert.equal(peer.bram.adds.length, 0);
+    assert.ok(restored.every((m) => !m.rig.group.parent));
+  }
+});
+
+test("Bram mirrors only his own wave and accepts pre-wave runner snapshots", () => {
+  const w = makeWorld({ x: 40, z: 114 });
+  w.bram.startIntro();
+  for (let i = 0; i < 200 && w.bram.st !== "tell"; i++) step(w, 1, 0.025);
+  w.bram.netHit(290, w.foe.x, w.foe.z, false, false);
+  for (let i = 0; i < 300 && !w.bram.adds.length; i++) step(w, 1, 0.025);
+  const { adds, ...legacy } = w.bram.snap();
+  assert.ok(adds?.length);
+  const peer = makeWorld(w.foe);
+  peer.bram.setPuppet(true);
+  const add = adds[0];
+  peer.bram.applySnap({ ...legacy, adds: [["unrelated", ...add.slice(1)], add] });
+  assert.deepEqual(peer.bram.adds.map(m => m.key), [add[0]]);
+  const mirror = peer.bram.adds[0];
+  peer.bram.applySnap(legacy);
+  assert.equal(peer.bram.adds.length, 0);
+  assert.equal(mirror.rig.group.parent, null);
+  peer.bram.setPuppet(false);
+  step(peer, 5);
+  assert.equal(peer.bram.phaseN, 2);
+  assert.equal(peer.bram.adds.length, 0);
 });
 
 test("death happens once: a second killing blow does not restart the dying", () => {

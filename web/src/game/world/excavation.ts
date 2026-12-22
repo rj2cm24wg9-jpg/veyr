@@ -9,18 +9,8 @@ export type Block = [column: number, row: number, layer: number];
 export type Vec = [number, number, number];
 export type Volume = { min: Vec; max: Vec };
 export type ProtectedVolumeCheck = (volume: Volume) => boolean;
-/** `host` is the standing block the face belongs to: its rock is what the wall shows. */
-type Face = { block: Block; host: Block; corners: [Vec, Vec, Vec, Vec]; top: boolean };
+type Face = { block: Block; corners: [Vec, Vec, Vec, Vec]; top: boolean };
 type Patch = { minX: number; maxX: number; minZ: number; maxZ: number };
-
-/** The one place that can be dug: the Old Cut, west of Hearthfen. Kept here, free of the world's data, so building rules can ask too. */
-export const STARTER_PATCH: Patch = { minX: -76, maxX: -60, minZ: 12, maxZ: 28 };
-export const inStarterPatch = (x: number, z: number, pad = 0) =>
-  x > STARTER_PATCH.minX - pad && x < STARTER_PATCH.maxX + pad && z > STARTER_PATCH.minZ - pad && z < STARTER_PATCH.maxZ + pad;
-/** True when something built at one of these points stands on the block's column (a piece covers up to a metre each way). */
-export const builtOver = ([i, j]: Block, points: readonly { x: number; z: number }[]) => points.some((p) =>
-  Math.abs(p.x - (i + 0.5) * BLOCK_WIDTH) < BLOCK_WIDTH - 0.1 && Math.abs(p.z - (j + 0.5) * BLOCK_WIDTH) < BLOCK_WIDTH - 0.1);
-export const BUILT_OVER = "Something is built on this ground.";
 
 export const intersects = (a: Volume, b: Volume) =>
   a.min.every((value, i) => value <= b.max[i] && b.min[i] <= a.max[i]);
@@ -46,7 +36,7 @@ export class Excavation {
     this.protectedVolume = protectedVolume;
   }
 
-  removed(b: Block) {
+  private removed(b: Block) {
     return this.chunks.get(chunkKey(b))?.has(key(b)) ?? false;
   }
 
@@ -169,8 +159,8 @@ export class Excavation {
       const A = p(0, 0, k + 1), D = p(0, w, k + 1), E = p(w, w, k + 1), C = p(w, 0, k + 1);
       const faces: Face["corners"][] = [[e, c, E, C], [a, d, A, D], [d, e, D, E], [c, a, C, A], [A, D, C, E], [c, e, a, d]];
       offsets.forEach(([dx, dz, dy], f) => {
-        const host: Block = [i + dx, j + dz, k + dy];
-        if (host[2] >= 0 && !this.removed(host)) visitor({ block: b, host, corners: faces[f], top: f === 4 });
+        if (k + dy >= 0 && !this.removed([i + dx, j + dz, k + dy]))
+          visitor({ block: b, corners: faces[f], top: f === 4 });
       });
     }
   }

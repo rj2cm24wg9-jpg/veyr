@@ -191,11 +191,7 @@ export function groundy<T extends THREE.Material>(mat: T, bump = 1): T {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nattribute vec3 splat;\nvarying vec3 vGrSplat;\nvarying vec3 vGrW;")
-      .replace("#include <project_vertex>", `#include <project_vertex>
-        vGrSplat = max(splat, 0.0);
-        vGrW = (modelMatrix * vec4(transformed, 1.0)).xyz;
-        // a negative turf weight marks an excavated face: shear by height, or a wall smears the ground texture into streaks
-        if (splat.x < 0.0) vGrW.xz += vGrW.y * vec2(0.83, 0.61);`);
+      .replace("#include <project_vertex>", "#include <project_vertex>\nvGrSplat = splat;\nvGrW = (modelMatrix * vec4(transformed, 1.0)).xyz;");
     shader.fragmentShader = shader.fragmentShader
       .replace(
         "#include <common>",

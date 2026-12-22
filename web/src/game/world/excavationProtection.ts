@@ -2,15 +2,10 @@ import { BOSSES } from "../data/bosses.ts";
 import { QUESTS } from "../data/quests.ts";
 import { PORTALS, SHRINES } from "../data/zones.ts";
 import { distToPolyline } from "../engine/noise.ts";
-import { BLOCK_DEPTH, BLOCK_WIDTH, inStarterPatch, intersects, MAX_LAYERS, STARTER_PATCH, type ProtectedVolumeCheck, type Volume } from "./excavation.ts";
+import { BLOCK_DEPTH, BLOCK_WIDTH, intersects, MAX_LAYERS, type ProtectedVolumeCheck, type Volume } from "./excavation.ts";
 import { BELL, CASTLE_DOOR, PATH_CAMP, PATH_EAST, PATH_MAIN, PATH_SHRINE, SPAWN } from "./layout.ts";
 
-export { STARTER_PATCH, inStarterPatch };
-/** 1 in the middle of the patch, 0 at its edge: how bare the ground is worn. */
-export const cutScar = (x: number, z: number) => {
-  const edge = Math.min(x - STARTER_PATCH.minX, STARTER_PATCH.maxX - x, z - STARTER_PATCH.minZ, STARTER_PATCH.maxZ - z);
-  return Math.max(0, Math.min(1, edge / 4));
-};
+export const STARTER_PATCH = { minX: -76, maxX: -60, minZ: 12, maxZ: 28 };
 export const STARTER_EXIT = { x: -73, z: 21 };
 const RETURN_ROUTE = [[-61, 12], [-61, 28]] as const;
 const FOUNDATION = MAX_LAYERS * BLOCK_DEPTH;

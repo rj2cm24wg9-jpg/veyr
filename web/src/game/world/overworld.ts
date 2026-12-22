@@ -11,12 +11,11 @@ import { Colliders } from "./collide";
 import { NODE_DEFS } from "../data/world";
 import { treeNodes } from "./nodes";
 import { pointInPlot } from "../systems/homestead";
-import { inStarterPatch } from "./excavationProtection";
 import {
   BELL, BOUNDS, BRIDGE, CASTLE_DOOR, CLEARINGS, CREEK, GATE, HILL, IRON, PATH_EAST, PATH_MAIN, RIVER, RIVER_X, VILLAGE, VOSS,
 } from "./layout";
 import {
-  Frame, barrel, bellFrame, bench, cabbages, cart, cottage, crate, fence, hay, lamp, oldCut, palisade, put, sack, signpost, skep, smithy, stall, toyBlock, trough, well, woodpile, workbench, type Ctx, type Glow,
+  Frame, barrel, bellFrame, bench, cabbages, cart, cottage, crate, fence, hay, lamp, palisade, put, sack, signpost, skep, smithy, stall, toyBlock, trough, well, woodpile, workbench, type Ctx, type Glow,
 } from "./props";
 import { buildVillageHouse } from "./village-kit";
 import { buildPlacedLandmarks } from "./landmark-kit";
@@ -55,7 +54,7 @@ export type Overworld = {
   groundAt: (x: number, z: number) => number;
 };
 
-export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExcavation?: boolean; /** W02's thinner Low scatter: not decided, so off unless asked for. */ starterLowProfile?: boolean }): Overworld {
+export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExcavation?: boolean }): Overworld {
   const root = new THREE.Group();
   root.name = "overworld";
   const terrain = buildTerrain(state.starterExcavation);
@@ -129,8 +128,6 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
   put(ctx, "metal", new THREE.BoxGeometry(0.16, 0.16, 0.06), cf, 0, 0.55, 0.31, 0, 0, 0, 0xb87333);
   col.box(-8.3, -16.0, 1.1, 0.7, 0.25 + Math.PI / 2);
 
-  oldCut(ctx);
-
   // signs
   const signs: [number, number, number, Parameters<typeof signTex>[0]][] = [
     [8.2, 12.6, -0.3, "anvil"], [4.2, 15.8, 0.3, "bench"], [16.6, -8.8, -1.2, "hive"], [-7.0, -9.6, 1.4, "bed"],
@@ -165,7 +162,7 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
   const flat = (g: THREE.BufferGeometry, x: number, y: number, z: number, ry: number, sc: number, sy = sc) => clutter.add("flat", M.clutter, g, x, y, z, ry, sc, sy, false, undefined, farOf.get(g));
   scatters.push(fernSet);
   const cullStarterScatters = (x: number, z: number, distance: number, quality: string) => {
-    const detail = starterScatter(quality, !!state.starterLowProfile);
+    const detail = starterScatter(quality, !!terrain.excavation);
     forest.lodNear = clutter.lodNear = detail?.near ?? LOD_NEAR_LOW;
     forest.cull(x, z, Math.min(distance, detail?.forest ?? forest.maxDist));
     clutter.cull(x, z, Math.min(distance, detail?.clutter ?? clutter.maxDist));
@@ -220,7 +217,7 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
       const s = k === "young" ? 0.8 + r() * 0.5 : 0.8 + r() * 0.45;
       const yaw = r() * Math.PI * 2;
       const sy = s * (0.9 + r() * 0.25);
-      if (pointInPlot(x, z, 2) || inStarterPatch(x, z, 4)) continue;
+      if (pointInPlot(x, z, 2)) continue;
       forest.add("leaf", M.foliage, tg.whole, x, h(x, z) - 0.15, z, yaw, s, sy, true, sway(k), tg.far);
       col.circle(x, z, radiusOf(k) * s + 0.15);
     }
@@ -238,7 +235,7 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
     const near = Math.min(distToPolyline(x, z, PATH_MAIN), distToPolyline(x, z, PATH_EAST));
     const y = h(x, z);
     const roll = r();
-    const plot = pointInPlot(x, z, 1) || inStarterPatch(x, z, 0.5);
+    const plot = pointInPlot(x, z, 1);
     if (roll < 0.56 && near > 2.6 && roll >= 0.53) {
       const yaw = r() * 6, s = 0.8 + r() * 0.5;
       if (!plot) flat(flowerG, x, y, z, yaw, s);
@@ -286,9 +283,7 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
     if (r() > keep) continue;
     if (fbm(x * 0.15, z * 0.15, 2) < 0.38) continue;
     const s = 0.75 + r() * 0.55;
-    const yaw = r() * 6, sy = s * (0.8 + r() * 0.5);
-    if (inStarterPatch(x, z)) continue; // nothing may grow on ground that can be dug away
-    grassSets[i % 2].add(x, h(x, z) - 0.02, z, yaw, s, sy);
+    grassSets[i % 2].add(x, h(x, z) - 0.02, z, r() * 6, s, s * (0.8 + r() * 0.5));
   }
   for (let i = 0; i < 30000; i++) {
     const x = BOUNDS.minX + 10 + r() * (GATE.x - BOUNDS.minX - 14);
@@ -299,8 +294,7 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
     for (const c of CLEARINGS) if (Math.hypot(x - c.x, z - c.z) < c.r + 4) keep = 0.95;
     if (r() > keep) continue;
     const s = 0.8 + r() * 0.6;
-    const yaw = r() * 6, sy = s * (0.7 + r() * 0.7);
-    if (!inStarterPatch(x, z)) meadow.add(x, h(x, z) - 0.015, z, yaw, s, sy);
+    meadow.add(x, h(x, z) - 0.015, z, r() * 6, s, s * (0.7 + r() * 0.7));
   }
 
   // giant roots arching over the main path

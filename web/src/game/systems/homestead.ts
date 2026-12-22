@@ -1,7 +1,7 @@
 import { BoxGeometry, BufferAttribute, Color, ConeGeometry, CylinderGeometry, type BufferGeometry } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { BASE_STATIONS, type BaseStation } from "../data/base-stations.ts";
-import { inStarterPatch } from "../world/excavation.ts";
+import { isFireStation, stationGeometry, type FireStation } from "../world/stations.ts";
 
 /** Playable overworld bounds. Mirrors BOUNDS in world/layout.ts; kept here rather than imported because layout.ts pulls in engine/noise through an extensionless import, which node --test cannot resolve — and this module must stay unit-testable. */
 export const WORLD_BOUNDS = { minX: -112, maxX: 236, minZ: -72, maxZ: 212 } as const;
@@ -48,12 +48,10 @@ export function registerPiece(kind: PieceKind, def: PieceDef & { geometry: () =>
 }
 
 const box = (w: number, h: number, d: number, x: number, y: number, z = 0) => new BoxGeometry(w, h, d).translate(x, y, z);
-/** Stations drawn here; the workbench and campfire are first-homestead pieces with their own look. */
-const geometry: Record<Exclude<BaseStation, "base_workbench" | "base_campfire">, () => BufferGeometry[]> = {
-  base_forge: () => [box(1.35, 0.3, 1.15, 0, 0.15), box(1.15, 0.4, 0.95, 0, 0.49), box(0.58, 0.65, 0.48, 0, 0.92, -0.22)],
+/** Stations drawn here; the furnace and forge are modelled (world/stations.ts), the workbench and campfire are first-homestead pieces. */
+const geometry: Record<Exclude<BaseStation, "base_workbench" | "base_campfire" | FireStation>, () => BufferGeometry[]> = {
   base_anvil: () => [box(0.7, 0.54, 0.56, 0, 0.27), box(0.46, 0.2, 0.38, 0, 0.64), box(1.2, 0.16, 0.49, 0, 0.78)],
   base_alchemy: () => [box(1.34, 0.12, 0.7, 0, 0.78), box(0.17, 0.72, 0.59, -0.52, 0.36), box(0.17, 0.72, 0.59, 0.52, 0.36), new CylinderGeometry(0.18, 0.26, 0.32, 10).translate(0.25, 1, 0)],
-  base_furnace: () => [box(1.3, 1.1, 1.1, 0, 0.55), box(1.4, 0.16, 1.2, 0, 1.18), box(0.5, 0.42, 0.06, 0, 0.42, 0.56), box(0.36, 0.9, 0.36, 0.3, 1.6, -0.25)],
   base_sawmill: () => [box(1.6, 0.12, 0.7, 0, 0.82), box(0.14, 0.8, 0.6, -0.68, 0.4), box(0.14, 0.8, 0.6, 0.68, 0.4), new CylinderGeometry(0.34, 0.34, 0.04, 16).rotateX(Math.PI / 2).translate(0.1, 0.98, 0), box(0.9, 0.2, 0.24, -0.3, 0.98, 0.12)],
   base_jeweller: () => [box(1.2, 0.1, 0.62, 0, 0.86), box(1.1, 0.8, 0.54, 0, 0.4), new CylinderGeometry(0.03, 0.03, 0.4, 6).translate(0.4, 1.11, -0.15), new CylinderGeometry(0.12, 0.08, 0.1, 8).translate(0.4, 1.3, -0.15), box(0.2, 0.08, 0.2, -0.3, 0.95, 0)],
   base_rack: () => [box(0.12, 1.45, 0.58, -0.54, 0.72), box(0.12, 1.45, 0.58, 0.54, 0.72), box(1.2, 0.12, 0.12, 0, 1.36), box(0.8, 0.75, 0.12, 0, 0.92)],
@@ -61,10 +59,8 @@ const geometry: Record<Exclude<BaseStation, "base_workbench" | "base_campfire">,
 
 /** Each station's colours, one per part in order (the last repeats). */
 const STATION_PAINT: Record<keyof typeof geometry, number[]> = {
-  base_forge: [0x6d6b60, 0x8f8e7d, 0x3b3b3b],
   base_anvil: [0x805033, 0x454d50, 0x5a6266],
   base_alchemy: [0xc89152, 0x805033, 0x805033, 0x6aa38a],
-  base_furnace: [0x8f8e7d, 0x6d6b60, 0xff8c3a, 0x5d5a52],
   base_sawmill: [0xc89152, 0x805033, 0x805033, 0xb8c0c4, 0xa87a48],
   base_jeweller: [0x6b3f5a, 0x805033, 0xd4a755, 0xd4a755, 0x9b6fd0],
   base_rack: [0x805033, 0x805033, 0x805033, 0xb7a784],
@@ -82,12 +78,12 @@ function painted(parts: BufferGeometry[], hexes: number[]) {
   });
 }
 
-for (const id of Object.keys(geometry) as (keyof typeof geometry)[]) {
+for (const id of ["base_forge", "base_anvil", "base_alchemy", "base_furnace", "base_sawmill", "base_jeweller", "base_rack"] as const) {
   const { kind, name, cost } = BASE_STATIONS[id];
   registerPiece(kind, {
     name, cost, footprint: "prop", collision: [[0, 0, 1.35, 0.85]],
     interaction: { label: "Craft at " + name, run: (c) => c.openCraft() },
-    geometry: () => {
+    geometry: isFireStation(id) ? () => stationGeometry(id) : () => {
       const parts = painted(geometry[id](), STATION_PAINT[id]);
       const merged = mergeGeometries(parts);
       for (const part of parts) part.dispose();
@@ -321,8 +317,6 @@ export function terrainIssue(kind: PieceKind, at: { x: number; z: number }, turn
 
 export function placementIssue(plot: Homestead, p: Piece, count?: (id: string) => number) {
   if (!inside(p)) return "That is beyond the edge of the world.";
-  const at = piecePoint(p);
-  if (inStarterPatch(at.x, at.z, 0.9)) return "The Old Cut is dug ground. Build beyond it.";
   if (plot.pieces.length >= BUILD_LIMIT) return "You have built as much as the land will hold.";
   const key = pieceKey(p);
   if (plot.pieces.some((q) => pieceKey(q) === key)) return "That snap point is occupied.";

@@ -14,6 +14,7 @@ export function createTechniques() {
   let kindledUntil = -1;
   let slipUntil = -1;
   let standAt = -Infinity;
+  let nockUntil = -1;
 
   const has = (id: TechniqueId) => focus.has(id);
 
@@ -25,10 +26,11 @@ export function createTechniques() {
       if (!has("bloodrush")) rushUntil = -1;
       if (!has("kindled")) kindledUntil = -1;
       if (!has("slipstream")) slipUntil = -1;
+      if (!has("quicknock")) nockUntil = -1;
     },
     /** A new life: nothing primed carries over. The Last Stand cooldown does (it is the cost of the last one). */
     reset() {
-      rushUntil = kindledUntil = slipUntil = -1;
+      rushUntil = kindledUntil = slipUntil = nockUntil = -1;
     },
 
     // ---- Melee
@@ -76,15 +78,32 @@ export function createTechniques() {
       kindledUntil = -1;
     },
 
-    // ---- A clean roll (an attack rolled through) feeds two Techniques
-    /** What a roll through an attack sets off. `cinder`: scatter fire. `slip`: stamina back and a burst of speed. */
-    dodge(t: number): { cinder: boolean; slip: boolean } {
+    // ---- A clean roll (an attack rolled through) feeds three Techniques
+    /**
+     * What a roll through an attack sets off. `cinder`: scatter fire. `slip`: stamina back and a burst of speed.
+     * `nock`: the next arrow is readied (Quick Nock).
+     */
+    dodge(t: number): { cinder: boolean; slip: boolean; nock: boolean } {
       const slip = has("slipstream");
       if (slip) slipUntil = t + TECH.slipWindow;
-      return { cinder: has("cinderstep"), slip };
+      const nock = has("quicknock");
+      if (nock) nockUntil = t + TECH.nockWindow;
+      return { cinder: has("cinderstep"), slip, nock };
     },
     /** Movement speed multiplier right now. */
     speedMul: (t: number) => (has("slipstream") && t <= slipUntil ? TECH.slipSpeed : 1),
+
+    // ---- Archer
+    /** Metres a shot from this slot carries past the bow's own line (Steady Draw: a full draw only). */
+    drawReach: (slot: string) => (has("steadydraw") && slot === "heavy" ? TECH.drawReach : 0),
+    /** How much harder a shot from this slot lands (1 = as the bow looses). */
+    drawMul: (slot: string) => (has("steadydraw") && slot === "heavy" ? TECH.drawDmg : 1),
+    /** Is the next arrow a certain critical? */
+    nocked: (t: number) => has("quicknock") && t <= nockUntil,
+    /** The readied arrow was loosed (it is spent whether or not it lands). */
+    spendNock() {
+      nockUntil = -1;
+    },
 
     // ---- Wayfarer
     /** Metres at which unfound caches and stones show on the minimap (0 = they do not). */

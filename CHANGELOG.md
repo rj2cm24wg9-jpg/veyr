@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### The Archer Discipline opens (DISC-02)
+
+- The journal's Archer shelf was closed, waiting for the bow. It is open now, with two Techniques that, like the others, are never bought: they open with the level and with the Deadeye Mark (arrows landed on foes).
+- **Steady Draw** (level 8, Deadeye I): a full draw carries 4 metres further and lands 25% harder. Quick loosing is unchanged.
+- **Quick Nock** (level 14, Deadeye II): rolling through an attack readies your next arrow; loosed within 3 seconds, it is a certain critical. It is spent with the arrow, whether or not it lands.
+- Both take a focus slot like any other Technique, so a character still chooses what kind of fighter to be today.
+
 ### The realm keeps Ember-Touched, Trail-Counted and Deadeye (MARKS-02)
 
 - In a realm, the three newest Marks are now counted by the realm, as the others are, instead of by the device alone. Foes burned by Ember and arrows landed are reported as they happen, at most once every 0.3 s each, so they do not crowd out a parry or a roll. A gather by hand counts only once the realm has granted it, and only once per gather.

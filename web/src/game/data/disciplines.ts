@@ -31,12 +31,12 @@ export const DISCIPLINES: Record<DisciplineId, Discipline> = {
   guard: { name: "Guard", sub: "Shield, parry and the refusal to fall", tree: "guard", open: true },
   ember: { name: "Ember", sub: "The breath that burns", tree: "ember", open: true },
   way: { name: "Wayfarer", sub: "Lungs, legs and a good eye for the land", tree: "way", open: true },
-  archer: { name: "Archer", sub: "Opens when the bow is a weapon of the March", open: false },
+  archer: { name: "Archer", sub: "Bow and patience: the foe never reaches you", open: true },
 };
 
 export const DISCIPLINE_ORDER: DisciplineId[] = ["melee", "guard", "ember", "way", "archer"];
 
-export type TechniqueId = "bloodrush" | "reaping" | "shockguard" | "laststand" | "cinderstep" | "kindled" | "slipstream" | "glint";
+export type TechniqueId = "bloodrush" | "reaping" | "shockguard" | "laststand" | "cinderstep" | "kindled" | "slipstream" | "glint" | "steadydraw" | "quicknock";
 
 export type Technique = {
   id: TechniqueId;
@@ -76,6 +76,11 @@ export const TECH = {
   slipSpeed: 1.2,
   /** metres at which unfound caches and rune stones show on the minimap */
   glintRange: 45,
+  /** metres further, and how much harder, a full draw carries with Steady Draw */
+  drawReach: 4,
+  drawDmg: 1.25,
+  /** seconds a clean roll keeps the next arrow a certain critical (Quick Nock) */
+  nockWindow: 3,
 } as const;
 
 export const TECHNIQUES: Technique[] = [
@@ -86,6 +91,8 @@ export const TECHNIQUES: Technique[] = [
   { id: "cinderstep", discipline: "ember", name: "Cinder Step", level: 8, mark: "ember", rank: 1, text: `Rolling through an attack scatters cinders that burn every foe within ${TECH.cinderRadius} metres.` },
   { id: "kindled", discipline: "ember", name: "Kindled Blade", level: 14, mark: "ember", rank: 2, text: `Casting Ember kindles your weapon for ${TECH.kindleWindow} seconds: the next blow that lands bursts into fire around the foe.` },
   { id: "slipstream", discipline: "way", name: "Slipstream", level: 6, mark: "step", rank: 1, text: "Rolling through an attack gives the roll's stamina back and a short burst of speed." },
+  { id: "steadydraw", discipline: "archer", name: "Steady Draw", level: 8, mark: "deadeye", rank: 1, text: `A full draw carries ${TECH.drawReach} metres further and lands ${Math.round((TECH.drawDmg - 1) * 100)}% harder.` },
+  { id: "quicknock", discipline: "archer", name: "Quick Nock", level: 14, mark: "deadeye", rank: 2, text: `Rolling through an attack readies your next arrow: loosed within ${TECH.nockWindow} seconds, it is a certain critical.` },
   { id: "glint", discipline: "way", name: "Seeker's Eye", level: 9, mark: "trail", rank: 1, text: `Hidden caches and unread rune stones within ${TECH.glintRange} metres show on the minimap.` },
 ];
 

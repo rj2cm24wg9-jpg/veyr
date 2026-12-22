@@ -133,7 +133,6 @@ export class Colliders {
     return { x: px, z: pz };
   }
 
-  /** True if the point is inside any active box or circle (for camera pull-in). */
   /** W02's 2m cells align with bucket boundaries. Test the square itself,
    * including the separating axes of rotated boxes, without a corner halo. */
   occupiesCell(x: number, z: number) {
@@ -152,6 +151,7 @@ export class Colliders {
     return false;
   }
 
+  /** True if the point is inside any active box or circle (for camera pull-in). */
   hit(x: number, z: number, pad = 0.2) {
     const v = this.grid.get(this.key(Math.floor(x / CELL), Math.floor(z / CELL)));
     if (!v) return false;

@@ -4,11 +4,13 @@ import { arg, open } from "./lib/harness.mjs";
 
 const out = arg("out", "/tmp/w10-shots");
 mkdirSync(out, { recursive: true });
-for (const touch of [false, true]) for (const first of [false, true]) {
-  const label = (touch ? "mobile" : "desktop") + (first ? "-first" : "-third");
+const screens = { desktop: [1280, 720], mobile: [844, 390], portrait: [390, 844] };
+for (const [screen, [width, height]] of Object.entries(screens)) for (const first of [false, true]) {
+  const touch = screen !== "desktop";
+  const label = screen + (first ? "-first" : "-third");
   if (arg("only", label) !== label) continue;
-  const h = await open({ url: arg("url", "http://127.0.0.1:5173/"), width: touch ? 844 : 1280, height: touch ? 390 : 720,
-    touch, seed: 41, serviceWorkers: "block", query: "?bench=1&w02=1&tier=low&seed=41&fixed=1&hold=1&batchSteps=1",
+  const h = await open({ url: arg("url", "http://127.0.0.1:5173/"), width, height,
+    touch, dpr: Number(arg("dpr", 1)), seed: 41, serviceWorkers: "block", query: "?bench=1&w02=1&tier=low&seed=41&fixed=1&hold=1&batchSteps=1",
     storage: { "veyrmarch.view": JSON.stringify({ first, bob: 0 }) } });
   const { V, page } = h;
   const click = async locator => touch ? locator.tap() : locator.click();
@@ -39,7 +41,13 @@ for (const touch of [false, true]) for (const first of [false, true]) {
     await V("wield", "wpn_stone_pick");
     await V("step", 45);
     assert.equal((await V("perspective")).atEye, first);
+    if (first) assert.equal(await page.locator(".vm-reticle").count(), 1);
+    await shot("closed");
     await press("Earthworks");
+    // the open panel stands clear of the attack buttons and fits the screen
+    assert.equal(await page.locator(".vm-cluster").count(), 0);
+    const box = await page.locator(".earth-panel").boundingBox();
+    assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.width <= width && box.y + box.height <= height, JSON.stringify(box));
     await press("Terrace");
     await cell(-35);
     await press("Rotate · E");
@@ -71,6 +79,23 @@ for (const touch of [false, true]) for (const first of [false, true]) {
     await press("Apply Backfill");
     await edits(0);
     assert.ok((await V("state")).items.includes("mat_stone:1"));
+    await press("Terrace");
+    await cell(-35, row);
+    await press("Apply Terrace");
+    await edits(1);
+    await press("Close earthworks");
+    assert.equal(await page.locator(".vm-cluster").count(), 1);
+    if (arg("reload", "")) {
+      const soil = async () => { await press("Earthworks"); return page.locator(".earth-panel header span").innerText(); };
+      const before = await soil();
+      await page.waitForTimeout(5000);
+      await h.enter("Earthworks");
+      await V("teleport", -71, 21, "over");
+      await V("step", 45);
+      await edits(1);
+      assert.equal(await soil(), before);
+      console.log(label, "reloaded", before);
+    }
     assert.deepEqual(h.errors, []);
     console.log(label, "passed");
   } catch (e) {

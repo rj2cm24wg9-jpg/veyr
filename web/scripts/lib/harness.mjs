@@ -58,13 +58,13 @@ export async function open({ url, width = 1280, height = 720, dpr = 1, quality =
     await settle(4);
   };
   /** Move to a zone-local spot the way the tour does. */
-  const view = async (zone, x, z, yaw, hour) => {
+  const view = async (zone, x, z, yaw, hour, opts = {}) => {
     if (hour !== undefined) await V("setHour", hour);
     await V("loadZone", zone);
     await page.waitForTimeout(300);
     await V("teleport", OX[zone] + x, z, zone);
     if (yaw !== undefined) await V("face", yaw);
-    await settle(10);
+    await settle(opts.settleFrames ?? 10);
   };
   return { browser, ctx, page, V, settle, click, enter, view, errors, blocked };
 }

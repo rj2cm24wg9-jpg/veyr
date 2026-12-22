@@ -5,19 +5,19 @@ import { Batch } from "../../engine/kit";
 import { fbm, noise2, rng, smoothstep } from "../../engine/noise";
 import { buildFieldTerrain } from "../../engine/terrain";
 import { BURGER, bottle, bunArch, burger, burgerSign, fries, soda } from "../burger-kit";
+import { BURGER_ARRIVAL, BURGER_EXIT as ARCH, BURGER_GATE } from "../burgerPlaces";
 import { zoneNodes } from "../nodes";
 import { Frame, put, type Ctx, type Glow } from "../props";
 import type { ZoneBuild, ZoneEnv } from "../zone";
 
 /**
- * Burger Land (STEVIE-01): a small open land of toasted-bun hills behind a bun arch south of
- * Hearthfen. A ketchup-and-mustard lane runs north between giant burgers, fry cartons and soda cups
+ * Burger Land (STEVIE-01): a small open land of toasted-bun hills behind Barley Arch.
+ * A ketchup-and-mustard lane runs north between giant burgers, fry cartons and soda cups
  * to the Griddle, a steel ring where Stevie works the grill. Everything is code geometry in one batch.
  */
 const X = ZONES.burger.ox;
 const V3 = THREE.Vector3;
 export const GRIDDLE = { x: BOSSES.stevie.x, z: BOSSES.stevie.z, r: BOSSES.stevie.r };
-const ARCH = { x: 0, z: 1.8 };
 const STALL = { x: 0, z: 93 };
 const laneX = (z: number) => Math.sin(z * 0.07) * 3 * smoothstep(8, 20, z) * (1 - smoothstep(46, 56, z));
 
@@ -27,7 +27,7 @@ export function burgerHeight(x: number, z: number) {
   let h = (fbm(x * 0.035, z * 0.035, 3) - 0.5) * 3.2 + noise2(x * 0.14, z * 0.14) * 0.2;
   const lane = 1 - smoothstep(3, 7, Math.abs(x - laneX(z)));
   const ring = 1 - smoothstep(GRIDDLE.r + 2, GRIDDLE.r + 8, Math.hypot(x - GRIDDLE.x, z - GRIDDLE.z));
-  const gate = 1 - smoothstep(6, 11, Math.hypot(x - ARCH.x, z - 4));
+  const gate = 1 - smoothstep(6, 11, Math.hypot(x - ARCH.x, z - ARCH.z));
   const stall = 1 - smoothstep(6, 10, Math.hypot(x - STALL.x, z - STALL.z));
   h *= 1 - Math.max(lane * 0.9, ring, gate, stall);
   h += smoothstep(B.maxX - 8, B.maxX + 8, Math.abs(x)) * 9;
@@ -81,13 +81,13 @@ export function buildBurger(env: ZoneEnv): ZoneBuild {
   for (const s of [
     burgerSign(ctx, F(5.2, 9, Math.PI), ["BURGER LAND", "Stevie's Griddle: north"]),
     burgerSign(ctx, F(-6.5, 48, Math.PI * 0.9), ["THE GRIDDLE", "Order at the ring. Bring friends."]),
-    burgerSign(ctx, F(-5.2, 4.5, 0), ["HEARTHFEN", "back through the bun"]),
+    burgerSign(ctx, F(-5.2, ARCH.z + 2.7, 0), [BURGER_GATE.name, "back through the bun"]),
   ]) if (s) root.add(s);
-  anchors.arrive = new V3(X, H(0, 5), 5);
+  anchors.arrive = new V3(X + BURGER_ARRIVAL.x, H(BURGER_ARRIVAL.x, BURGER_ARRIVAL.z), BURGER_ARRIVAL.z);
 
   // ------------------------------------------------------------ the fields: giant food either side of the lane
   const clear = (x: number, z: number, pad: number) =>
-    Math.abs(x - laneX(z)) > 4.5 + pad && Math.hypot(x - GRIDDLE.x, z - GRIDDLE.z) > GRIDDLE.r + 5 + pad && Math.hypot(x - ARCH.x, z - 4) > 8 + pad && Math.hypot(x - STALL.x, z - STALL.z) > 9 + pad;
+    Math.abs(x - laneX(z)) > 4.5 + pad && Math.hypot(x - GRIDDLE.x, z - GRIDDLE.z) > GRIDDLE.r + 5 + pad && Math.hypot(x - ARCH.x, z - ARCH.z) > 8 + pad && Math.hypot(x - STALL.x, z - STALL.z) > 9 + pad;
   const placed: [number, number, number][] = [];
   const free = (x: number, z: number, rad: number) => placed.every(([px, pz, pr]) => Math.hypot(px - x, pz - z) > pr + rad + 0.6);
   for (let i = 0; i < 150 && placed.length < 46; i++) {
@@ -174,7 +174,7 @@ export function buildBurger(env: ZoneEnv): ZoneBuild {
   const nodes = zoneNodes(M, root, col, "burger", groundAt);
 
   const regions: Record<string, [string, string]> = {
-    bun_gate: ["The Bun Gate", "Hearthfen is back through the bun"],
+    bun_gate: ["The Bun Gate", `${BURGER_GATE.name} is back through the bun`],
     griddle: ["The Griddle", "Stevie's ring. The steel is hot."],
     stall: ["Stevie's", "Best burgers this side of the bun"],
     burger: ["Burger Land", "Sesame hills. Something is on the grill."],

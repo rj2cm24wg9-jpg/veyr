@@ -8,6 +8,7 @@ import { planNpc } from "./npcplan";
 import type { ZoneId } from "../data/zones";
 import { selectDisposable, type DisposeLater } from "../engine/dispose";
 import { npcMoveSpeed } from "./npc-movement";
+import { NPC_PACE_REF } from "../engine/gait";
 
 /**
  * Hearthfen's people. Each walks a loop of stops and does something at each one
@@ -41,9 +42,10 @@ export type NpcDef = {
   /**
    * Meshy body (MESHY-NPC-02): a rigged Meshy GLB replaces the dressed body on Medium/High,
    * driven by its own clips. Never combined with `hold` (a Meshy rig has no weapon socket) or
-   * `realisticBase`; on Low, or if the model fails to load, the dressed body is worn instead.
+   * `realisticBase`; on Low without an opt-in, or if loading fails, the dressed body is worn instead.
    */
   meshyBody?: { url: string } & MeshyClips;
+  meshyOnLow?: true;
 };
 
 export const NPCS: NpcDef[] = [
@@ -52,6 +54,7 @@ export const NPCS: NpcDef[] = [
     look: { skin: 0xe2c8b0, hair: 0x5a3a22, hairStyle: "tied", shirt: 0xcdbba6, coat: 0x3a3430, coatLong: true, trousers: 0x2e2a26, boots: 0x231d18, height: 1.98, frame: 0.95, pin: true, belt: 0x231d18 },
     // TANIC-01: Meshy skin, rigged in Blender for free; Walking/Idle_11/Talk are retargeted onto it at load
     meshyBody: { url: "/models/shared_npc_tanic_a.glb", walk: "Walking", run: "Running", idle: "Idle_11", talk: "Talk" },
+    meshyOnLow: true,
     stops: [{ x: -6.2, z: 9.5, wait: 14, act: "none", face: 1.6 }, { x: -6.6, z: 12.2, wait: 8, act: "talk", face: 1.2 }, { x: -3.2, z: 4.8, wait: 6, act: "none", face: 0.4 }],
     night: "stay",
     speed: 1.1,
@@ -211,7 +214,7 @@ export class Npc {
         this.pose = pose;
       };
       const mb = def.meshyBody;
-      if (mb && !def.hold && npcQuality.detail > 0) {
+      if (mb && !def.hold && (npcQuality.detail > 0 || def.meshyOnLow)) {
         // a Meshy body on its own rig; any failure falls back to the dressed body, never to nothing
         dressMeshy(mb.url, plan.height, mb).then(wear, () => { dressNpc(plan, def.look, npcQuality.detail).then(wear, () => {}); });
       } else {
@@ -320,7 +323,7 @@ export class Npc {
     this.y = groundAt(this.x, this.z);
     this.rig.group.position.set(this.x, this.y, this.z);
     this.rig.group.rotation.y = this.yaw;
-    const hp = { t: t + this.x, move: this.speed / 1.35, phase: this.phase, action: act, at: 0, block: false, armed: !!def.hold && act === "none" };
+    const hp = { t: t + this.x, move: this.speed / NPC_PACE_REF, phase: this.phase, action: act, at: 0, block: false, armed: !!def.hold && act === "none" };
     if (this.actor && this.pose) this.pose(act === "hammer" || act === "gather" ? { ...hp, at: (t * 0.4) % 1 } : hp, dt);
     else poseHuman(this.poser, hp, dt);
   }

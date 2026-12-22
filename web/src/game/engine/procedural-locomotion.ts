@@ -18,7 +18,7 @@ export function gaitCadence(speed: number, sprint: boolean): number {
 }
 
 export function advanceHumanGait(phase: number, speed: number, sprint: boolean, dt: number): number {
-  if (speed < 0.05) return phase;
+  if (!(speed >= 0.05) || !(dt > 0)) return phase;
   return phase + dt * gaitCadence(speed, sprint) * Math.PI;
 }
 
@@ -31,7 +31,7 @@ export const LEG_LENGTH = 0.92;
  * from sliding. Fades out below walking pace, where the old fixed amplitude still reads better.
  */
 export function strideAmp(speed: number, sprint: boolean, leg = LEG_LENGTH): number {
-  if (speed < 0.05) return 0;
+  if (!(speed >= 0.05)) return 0;
   const step = speed / gaitCadence(speed, sprint);
   const a = Math.asin(Math.min(0.9, step / (2 * leg)));
   return Math.min(0.75, a) * Math.min(1, speed / 1.2);
@@ -49,7 +49,9 @@ const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
  *   bank   sideways roll into a turn, scaled by speed.
  */
 export function stepGait(s: GaitState, speed: number, yaw: number, dt: number): GaitState {
-  if (dt <= 0) return s;
+  // a non-finite frame leaves the state untouched: lean/bank/brake are stateful,
+  // so one NaN would otherwise poison every later frame
+  if (!(dt > 0) || !Number.isFinite(speed) || !Number.isFinite(yaw)) return s;
   if (!s.primed) {
     s.speed = speed;
     s.yaw = yaw;

@@ -79,8 +79,8 @@ export function bunArch(ctx: Ctx, f: Frame) {
 
 /** A lettered board (its own small canvas texture): the land signs itself. Stands on two posts. */
 export function burgerSign(ctx: Ctx, f: Frame, lines: [string, string?], w = 3.2): THREE.Mesh | null {
-  put(ctx, "flat", new THREE.BoxGeometry(0.16, 2.6, 0.16), f, -w / 2 + 0.2, 1.3, 0, 0, 0, 0, BURGER.bunDark);
-  put(ctx, "flat", new THREE.BoxGeometry(0.16, 2.6, 0.16), f, w / 2 - 0.2, 1.3, 0, 0, 0, 0, BURGER.bunDark);
+  put(ctx, "flat", new THREE.BoxGeometry(0.16, 2.6, 0.16), f, -w / 2 + 0.2, 1.3, -0.12, 0, 0, 0, BURGER.bunDark);
+  put(ctx, "flat", new THREE.BoxGeometry(0.16, 2.6, 0.16), f, w / 2 - 0.2, 1.3, -0.12, 0, 0, 0, BURGER.bunDark);
   put(ctx, "flat", new THREE.BoxGeometry(w + 0.2, 1.5, 0.1), f, 0, 2.2, -0.02, 0, 0, 0, BURGER.box);
   const p = f.at(0, 0, 0);
   ctx.col.box(p.x, p.z, w, 0.4, f.rot);

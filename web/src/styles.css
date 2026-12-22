@@ -4392,3 +4392,7 @@ html.vm-sheet-page body {
 @media (min-width: 760px) and (max-height: 470px) {
   .earth-panel { transform: translateY(50%); }
 }
+/* portrait phones: beside the view button, clear of the attack buttons */
+@media (orientation: portrait) and (max-width: 759px) {
+  .earth-entry { left: calc(68px + var(--sal)); bottom: calc(236px + var(--sab)); transform: none; }
+}

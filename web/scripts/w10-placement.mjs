@@ -15,6 +15,15 @@ for (const [screen, [width, height]] of Object.entries(screens)) for (const firs
   const { V, page } = h;
   const click = async locator => touch ? locator.tap() : locator.click();
   const press = name => click(page.getByRole("button", { name, exact: true }));
+  // the test pick is only in the hand: any inventory sync puts it away again
+  const terrace = async () => {
+    for (let i = 0; i < 5; i++) {
+      await V("wield", "wpn_stone_pick");
+      await V("step", 4);
+      if (await page.getByRole("button", { name: "Apply Terrace" }).isEnabled()) return press("Apply Terrace");
+    }
+    throw new Error("terrace refused: " + await page.locator(".earth-options").innerText());
+  };
   const cell = (x, z = 10) => click(page.locator(`[data-cell="${x},${z}"]`));
   const edits = async n => page.waitForFunction(n => window.__veyr.excavation().edits.length === n, n);
   const shot = async name => {
@@ -59,10 +68,12 @@ for (const [screen, [width, height]] of Object.entries(screens)) for (const firs
     for (const z of [10, 9, 11]) {
       row = z;
       await cell(-35, z);
+      await V("wield", "wpn_stone_pick");
+      await V("step", 4);
       if (await page.getByRole("button", { name: "Apply Terrace" }).isEnabled()) break;
       console.log(z, await page.locator(".earth-options").innerText());
     }
-    await press("Apply Terrace");
+    await terrace();
     await edits(1);
     await shot("terrace");
     await press("Flatten");
@@ -70,7 +81,7 @@ for (const [screen, [width, height]] of Object.entries(screens)) for (const firs
     await edits(0);
     await V("wield", "wpn_stone_pick");
     await press("Terrace");
-    await press("Apply Terrace");
+    await terrace();
     await edits(1);
     await press("Backfill");
     await cell(-34, row);
@@ -81,10 +92,19 @@ for (const [screen, [width, height]] of Object.entries(screens)) for (const firs
     assert.ok((await V("state")).items.includes("mat_stone:1"));
     await press("Terrace");
     await cell(-35, row);
-    await press("Apply Terrace");
+    await terrace();
     await edits(1);
     await press("Close earthworks");
     assert.equal(await page.locator(".vm-cluster").count(), 1);
+    await V("wield", "wpn_stone_pick");
+    await V("step", 60);
+    // no two touch controls may overlap
+    const overlaps = await page.evaluate(() => {
+      const all = [...document.querySelectorAll(".earth-entry, .vm-home-toggle, .vm-eye, .vm-cluster button")].map((e) => [e.className, e.getBoundingClientRect()]);
+      return all.filter(([n, a]) => n.includes("earth-entry") && all.some(([m, b]) => m !== n && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom)).length;
+    });
+    assert.equal(overlaps, 0);
+    await shot("dug");
     if (arg("reload", "")) {
       const soil = async () => { await press("Earthworks"); return page.locator(".earth-panel header span").innerText(); };
       const before = await soil();

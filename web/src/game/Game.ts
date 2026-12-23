@@ -83,6 +83,7 @@ import { buildMeshy20 } from "./world/meshy20";
 import { Banners, type Banner, type BannerKind } from "./systems/banners.ts";
 import { fallView, type FallView } from "./systems/fallShot.ts";
 import { FallBrush } from "./systems/fallBrush.ts";
+import { toppleTurn } from "./systems/fallClear.ts";
 import { buildBirchGroves } from "./world/birch_groves";
 import { buildMeshyNpc02 } from "./world/meshy-npc02";
 import { buildMeshyEnv01 } from "./world/meshy-env01";
@@ -1111,6 +1112,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let introCam = 0;
   /** the fallen boss has the screen: the view leaves the hero for the body, and waits on it behind the prize (seconds in, seconds since it lay still, and how far the shot has let go) */
   const fallBrush = new FallBrush();
+  /** Bram fights among pillars: how far his body turns as it goes down so that it lies clear of them (drawn only: where he stood is unchanged) */
+  let topple: { b: Boss; turn: number; t: number } | null = null;
   let fallShot: { b: Boss; t: number; down: number; prize: boolean; out: number; view: FallView; ax: number; az: number; flat: number } | null = null;
   const FALL_IN = 0.7;
   const FALL_HOLD = 2.6;
@@ -7084,6 +7087,15 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (zb.st === "dying" && lastBossSt !== "dying" && lastBossSt !== "dead" && !P.dead && Math.hypot(P.x - zb.x, P.z - zb.z) < 30) bossFell(zb);
       lastBossSt = zb.st;
       zb.update(dt, inArena);
+      if (topple?.b === zb) {
+        const body = (zb as { rig?: { group?: THREE.Object3D } }).rig?.group;
+        if ((zb.st !== "dying" && zb.st !== "dead") || !body) topple = null;
+        else {
+          topple.t += dt;
+          const k = Math.min(1, topple.t / 1.1);
+          body.rotation.y = zb.yaw + topple.turn * k * k * (3 - 2 * k);
+        }
+      }
       if (zb.st === "dead" && !bossFinished.has(zb.def.id) && bossDoneT < 0) {
         bossDoneT = 1.4;
         doneBoss = zb.def.id;
@@ -7191,11 +7203,15 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   /** The moment a boss goes down: its name is said, and the view turns to it from the side nothing stands in. */
   function bossFell(b: Boss) {
     showBanner(b.def.name.split(",")[0], "has fallen", "fell");
+    const solid = (x: number, z: number, pad: number) => env.col.hit(x, z, pad);
+    const turn = b.def.id === "bram" ? toppleTurn(solid, b.x, b.z, b.yaw) : 0;
+    topple = turn ? { b, turn, t: 0 } : null;
+    const lies = b.yaw + turn;
     if (FREEZE || CALM_FLASH) return;
     const a0 = Math.atan2(P.x - b.x, P.z - b.z);
-    fallShot = { flat: 0, b, t: 0, down: 0, prize: false, out: 0, ax: b.x, az: b.z, view: fallView((x, z, pad) => env.col.hit(x, z, pad), b.x, b.z, a0, b.yaw, b.y > groundAt(b.x, b.z) + 1, (at) => !!b.hidden?.(at)) };
+    fallShot = { flat: 0, b, t: 0, down: 0, prize: false, out: 0, ax: b.x, az: b.z, view: fallView(solid, b.x, b.z, a0, lies, b.y > groundAt(b.x, b.z) + 1, (at) => !!b.hidden?.(at)) };
     const { side, rad } = fallShot.view;
-    fallBrush.find(scene, { x: b.x + Math.sin(a0 + side) * rad, z: b.z + Math.cos(a0 + side) * rad }, b, b.yaw);
+    fallBrush.find(scene, { x: b.x + Math.sin(a0 + side) * rad, z: b.z + Math.cos(a0 + side) * rad }, b, lies);
   }
 
   function finishCookie() {
@@ -9969,6 +9985,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       b.setDead();
       startRematch(b);
       return true;
+    },
+    /** stands a boss somewhere, facing the way given (only on the client that runs it) */
+    bossPlace: (id: string, x: number, z: number, yaw: number) => {
+      const b = bosses.get(id);
+      if (b && !b.puppet) (b.x = x), (b.z = z), (b.yaw = yaw);
     },
     strike: (id: string, dmg: number) => {
       const b = bosses.get(id);

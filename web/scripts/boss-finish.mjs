@@ -18,6 +18,8 @@ const quality = arg("quality", "low");
 const size = arg("size", "844x390").split("x").map(Number);
 const port = Number(arg("port", "8900"));
 const measure = process.argv.includes("--measure");
+/** x,z,yaw: where the boss stands as it takes the last blow, for a fall against a pillar */
+const stand = arg("stand", "").split(",").filter(Boolean).map(Number);
 const def = BOSSES[id];
 const log = (...a) => console.error("FINISH", `${Math.round((Date.now() - t0) / 1000)}s`, ...a);
 const t0 = Date.now();
@@ -76,7 +78,15 @@ try {
     tick();
   }, [id]);
   await until(async () => {
-    for (const p of P) await p.V("strike", id, 9999);
+    if (stand.length) for (const p of P) await p.page.evaluate(([b, at]) => {
+      const v = window.__veyr;
+      if (v.bossState(b).puppet) return;
+      // the realm takes a moment to price the blow: he is held there until it does
+      const hold = () => { if (!["dying", "dead"].includes(v.bossState(b).st)) v.bossPlace(b, ...at), requestAnimationFrame(hold); };
+      if (!window.__held) (window.__held = true), hold();
+      v.strike(b, 9999);
+    }, [id, stand]);
+    else for (const p of P) await p.V("strike", id, 9999);
     return ["dying", "dead"].includes((await P[0].V("bossState", id)).st);
   }, { timeout: 90000, every: 250 });
   log("it falls");

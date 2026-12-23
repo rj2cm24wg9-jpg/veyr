@@ -1,0 +1,156 @@
+import { BufferGeometry, Float32BufferAttribute, Matrix3, PlaneGeometry, Vector3, type BufferAttribute, type Matrix4 } from "three";
+import type { Closing } from "./hearthfen-closing.ts";
+import { note, recall } from "./hearthfen-memory.ts";
+import { whose } from "./seam-memory.ts";
+import { BOW_0_MESH, COIL_0_MESH, COIL_1_MESH, COIL_2_MESH, HIDE_0_MESH, HIDE_1_MESH, HIDE_2_MESH, PICK_0_MESH, ROLL_0_MESH, ROLL_1_MESH, ROLL_2_MESH } from "./hearthfen-market-meshes.ts";
+
+/**
+ * What Corrin has laid out. Each thing bought comes off the counter, a SOLD OUT tag stands where the last one was, and
+ * the counter is filled again at dawn. It is the look of the stall only: nothing is saved or sent, and the shop itself
+ * (data/shops.ts) never runs short.
+ */
+export const STOCK = { mat_leather: 3, cons_bandage: 3, mat_fibre: 3, wpn_stone_pick: 1, wpn_hunting_bow: 1 } as const;
+type Item = keyof typeof STOCK;
+const ITEMS = Object.keys(STOCK) as Item[];
+
+/** The counter's pieces; the highest numbered of each goes first. */
+export const UNITS: readonly { mesh: string; item: Item; n: number }[] = ([
+  ["mat_leather", [HIDE_0_MESH, HIDE_1_MESH, HIDE_2_MESH]],
+  ["cons_bandage", [ROLL_0_MESH, ROLL_1_MESH, ROLL_2_MESH]],
+  ["mat_fibre", [COIL_0_MESH, COIL_1_MESH, COIL_2_MESH]],
+  ["wpn_stone_pick", [PICK_0_MESH]],
+  ["wpn_hunting_bow", [BOW_0_MESH]],
+] as const).flatMap(([item, meshes]) => meshes.map((mesh, n) => ({ mesh, item, n })));
+
+/** The stall stands shut for nearly twelve game hours (90 s each): gone for eleven, you may have missed the whole night. */
+export const AWAY_MS = 11 * 90_000;
+
+/** The hour a new morning's goods are out: resting through a night wakes you at 6.6. */
+const DAWN = 6.5;
+/** The most the clock ever jumps on (resting from dusk to dawn): more than this is it being put right, backwards. */
+const SKIP = 13;
+
+export class Stock {
+  /** `kept`: the name it is remembered by over a reload; none, and it is not. */
+  private kept?: string;
+  constructor(kept?: string) { this.kept = kept; }
+  private owner = "";
+  private keep() { if (this.kept) note(this.kept, { ...this.left, hour: this.seen }); }
+  /** The last game hour it was told. */
+  private seen?: number;
+  /** Told the hour as the clock moves, so a dawn is seen once however it came: waited for, or slept through. */
+  tick(hour: number) {
+    const from = this.seen;
+    if (from === undefined) return void (this.seen = hour);
+    const gone = (hour - from + 24) % 24, toDawn = (DAWN - from + 24) % 24;
+    if (gone >= 23) return; // a hair backwards: keep what was seen, so dawn is not crossed twice
+    this.seen = hour;
+    if (toDawn > 0 && gone >= toDawn && gone <= SKIP) {
+      this.sync();
+      this.seen = hour;
+      this.restock();
+    }
+  }
+  /** Another character may be playing in the same tab: theirs is another note. */
+  sync() { if (this.kept && this.owner !== whose()) this.load(); }
+  /** As the character left it, unless a night has passed since. */
+  load() {
+    this.seen = undefined;
+    this.owner = whose();
+    this.restock(false); // full, without writing over the note
+    const n = this.kept ? recall(this.kept) : undefined;
+    if (!n || n.age > AWAY_MS) return;
+    if (typeof n.v.hour === "number" && n.v.hour >= 0 && n.v.hour < 24) this.seen = n.v.hour;
+    for (const item of ITEMS) {
+      const q = n.v[item];
+      if (typeof q === "number" && Number.isInteger(q) && q >= 0 && q <= STOCK[item]) this.left[item] = q;
+    }
+  }
+  left: Record<Item, number> = { ...STOCK };
+  private asked: Partial<Record<Item, number>> = {};
+  /** Ask for `n` before the sale is sent: null if the counter has not got them, counting sales not yet answered.
+   * Call what it returns once the answer is in. */
+  hold(item: string, n: number, hour?: number): (() => void) | null {
+    if (!(item in STOCK)) return () => {};
+    this.sync();
+    if (hour !== undefined) this.tick(hour);
+    const k = item as Item, waiting = this.asked[k] ?? 0;
+    if (n > this.left[k] - waiting) return null;
+    this.asked[k] = waiting + n;
+    return () => { this.asked[k] = (this.asked[k] ?? 0) - n; };
+  }
+  private night = false;
+  private dirty = false;
+  /** Is there one left to buy: what the shop window greys its button by. */
+  has(item: string, hour: number) {
+    const done = this.hold(item, 1, hour);
+    done?.();
+    return done !== null;
+  }
+  sold(item: string, n: number, hour?: number) {
+    if (hour !== undefined) this.tick(hour);
+    if (!(item in STOCK) || !(n > 0)) return;
+    this.sync();
+    this.left[item as Item] = Math.max(0, this.left[item as Item] - Math.floor(n));
+    this.dirty = true;
+    this.keep();
+  }
+  restock(save = true) {
+    this.left = { ...STOCK };
+    this.night = false;
+    this.dirty = true;
+    if (save) this.keep();
+  }
+  /** `closing`: how far the stall is shut up. `gap`: ms since it was last looked at. Night is once the goods are under
+   * the counter; morning is when they start out again, so they rise full. True on the frame it restocks. */
+  clock(closing: Closing, gap: number) {
+    const stowed = closing.done("goods") === 1;
+    const morning = gap > AWAY_MS || (this.night && !stowed);
+    if (morning && (gap > AWAY_MS || this.seen === undefined)) this.restock(); // else tick() has it
+    if (stowed) this.night = true;
+    return morning;
+  }
+  /** True once after anything changed. */
+  redraw() {
+    const was = this.dirty;
+    this.dirty = false;
+    return was;
+  }
+}
+
+/** The one stall's stock. */
+export const corrinStock = new Stock("stall");
+
+/** Where each tag stands on the stall: before its goods, the bow's beside it on the post. */
+const TAGS: Record<Item, readonly [number, number, number]> = {
+  mat_leather: [-1.08, 1.04, 0.9], cons_bandage: [-0.42, 1.04, 0.9], mat_fibre: [0.14, 1.04, 0.9], wpn_stone_pick: [1.02, 1.04, 0.9], wpn_hunting_bow: [-1.52, 1.5, 1.02],
+};
+export const TAG = { w: 0.52, h: 0.39 } as const;
+
+/** The tags, as corners of the village's signs mesh. `uv` is the painted tag (left, bottom, width, height). */
+export function buildTags(uv: readonly [number, number, number, number], on: Matrix4, closing: Closing, stock: Stock = corrinStock) {
+  const quad = new PlaneGeometry(TAG.w, TAG.h).toNonIndexed(), spot = quad.getAttribute("position"), tex = quad.getAttribute("uv");
+  const corners = ITEMS.length * spot.count;
+  const geo = new BufferGeometry();
+  geo.setAttribute("position", new Float32BufferAttribute(new Float32Array(corners * 3), 3));
+  geo.setAttribute("normal", new Float32BufferAttribute(new Float32Array(corners * 3), 3));
+  geo.setAttribute("color", new Float32BufferAttribute(new Float32Array(corners * 3).fill(1), 3));
+  geo.setAttribute("uv", new Float32BufferAttribute(ITEMS.flatMap(() => Array.from({ length: spot.count }, (_, k) => [uv[0] + tex.getX(k) * uv[2], uv[1] + tex.getY(k) * uv[3]])).flat(), 2));
+  const p = new Vector3(), face = new Vector3(0, 0, 1).applyMatrix3(new Matrix3().setFromMatrix4(on));
+  const pose = (at: BufferAttribute, nor: BufferAttribute, first: number) => {
+    let i = first;
+    for (const item of ITEMS) {
+      const out = stock.left[item] === 0 && closing.done("goods") === 0, [x, y, z] = TAGS[item];
+      for (let k = 0; k < spot.count; k++, i++) {
+        p.set(x, y, z);
+        if (out) p.set(x + spot.getX(k), y + spot.getY(k), z);
+        p.applyMatrix4(on);
+        at.setXYZ(i, p.x, p.y, p.z);
+        nor.setXYZ(i, face.x, face.y, face.z);
+      }
+    }
+    for (const a of [at, nor]) { a.addUpdateRange(first * 3, corners * 3); a.needsUpdate = true; }
+  };
+  pose(geo.getAttribute("position") as BufferAttribute, geo.getAttribute("normal") as BufferAttribute, 0);
+  return { geo, corners, pose };
+}

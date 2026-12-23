@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { skyPhase, waterLight } from "./sky-phase.ts";
+import { gloomLamps, skyPhase, underlight, waterLight } from "./sky-phase.ts";
 import { createFireflies, wrapAround, FIREFLY_REACH } from "./fireflies.ts";
 
 test("daylight draws none of the night sky", () => {
@@ -73,4 +73,22 @@ test("dawn fades change smoothly, and the creek hands from moon to sun at sunris
   }
   assert.ok(waterLight(0.75, 0, true).moon, "moon still on the water with the sun at the horizon");
   assert.ok(!waterLight(0.6, 0, true).moon);
+});
+
+test("rain and thunder bring the lamps on, dry skies do not", () => {
+  assert.equal(gloomLamps(0, 0), 0);
+  assert.ok(gloomLamps(1, 0) > 0.3, "rain lights the whole lantern round");
+  assert.ok(gloomLamps(1, 1) <= 0.5);
+});
+
+test("cloud is lit from underneath only by a low sun, and a storm smothers it", () => {
+  assert.equal(underlight(0), 0);
+  assert.equal(underlight(1), 0);
+  assert.ok(underlight(0.5) > 0.9);
+  assert.ok(underlight(0.5, 1) < 0.25);
+});
+
+test("cloud takes the sun off the creek", () => {
+  assert.ok(waterLight(0, 1).strength < 0.15);
+  assert.equal(waterLight(0, 0).strength, 1);
 });

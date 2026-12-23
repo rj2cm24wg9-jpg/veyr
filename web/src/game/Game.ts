@@ -66,7 +66,7 @@ import { Poser, buildRealisticHuman, poseHuman, type ArmourLook, type HumanActio
 import { advanceHumanGait, newGait, stepGait, strideAmp } from "./engine/procedural-locomotion";
 import { buildSky } from "./engine/sky";
 import { createFireflies } from "./engine/fireflies.ts";
-import { skyPhase, waterLight } from "./engine/sky-phase.ts";
+import { gloomLamps, skyPhase, waterLight } from "./engine/sky-phase.ts";
 import { MOON_DIR, MOON_GLINT } from "./engine/sky-dusk.ts";
 import { alignEnvironment, installIbl, iblIntensity, iblSpecular } from "./engine/ibl";
 import { blockTex } from "./engine/textures";
@@ -6491,7 +6491,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     shadowFocus.copy(shadowRight).multiplyScalar(ra).addScaledVector(shadowUp, ua).addScaledVector(shadowFwd, fa);
     sun.target.position.copy(shadowFocus);
     sun.position.copy(shadowFocus).addScaledVector(sunDir, 100);
-    const lamps = skyPhase(night, 0, morning).lamps;
+    const lamps = Math.max(skyPhase(night, 0, morning).lamps, wxLit ? gloomLamps(wx.precip, wx.storm) : 0); // rain brings the lights on
     glowI.value = ZONES[P.zone].indoor ? 1.1 : 0.15 + lamps * 1.1;
     if (!windowMeshSearched) {
       windowMeshSearched = true;

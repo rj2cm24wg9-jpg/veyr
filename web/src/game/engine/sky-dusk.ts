@@ -125,6 +125,60 @@ export function buildDome() {
   return { mesh, uniforms: mat.uniforms };
 }
 
+/**
+ * The cloud deck: the same grey cover as before, now with painted billows, and at sunset and sunrise
+ * a low underlight toward the sun. One draw call, only while there is cloud.
+ */
+export function buildDeck() {
+  const mat = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    transparent: true,
+    depthWrite: false,
+    uniforms: {
+      uColor: color(0x8a929c),
+      uGlow: color(0x000000),
+      uSun: { value: new THREE.Vector3(0, 0, 1) },
+      uOpacity: { value: 0 },
+      uTime: { value: 0 },
+    },
+    vertexShader: /* glsl */ `
+      varying vec3 vDir;
+      void main() {
+        vDir = position;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uColor, uGlow, uSun;
+      uniform float uOpacity, uTime;
+      varying vec3 vDir;
+      float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float noise(vec2 p) {
+        vec2 i = floor(p), f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + 1.0), f.x), f.y);
+      }
+      float fbm(vec2 p) { return noise(p) * 0.55 + noise(p * 2.13 + 7.1) * 0.3 + noise(p * 4.37 + 3.7) * 0.15; }
+      void main() {
+        vec3 dir = normalize(vDir);
+        float y = max(dir.y, 0.0);
+        float n = fbm(dir.xz / (y + 0.22) * vec2(1.1, 1.8) + vec2(uTime * 0.012, 0.0));
+        float toSun = dot(normalize(dir.xz + 1e-5), normalize(uSun.xz + 1e-5)) * 0.5 + 0.5;
+        vec3 col = uColor * (0.62 + 0.76 * n);
+        col += uGlow * (1.0 - smoothstep(0.04, 0.55, y)) * (0.15 + 0.85 * toSun * toSun) * smoothstep(0.3, 0.75, n);
+        gl_FragColor = vec4(col, uOpacity);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(820, 16, 8), mat);
+  mesh.name = "cloud-deck";
+  mesh.frustumCulled = false;
+  mesh.visible = false;
+  // first of the see-through things, so smoke, leaves and rain against the sky are drawn over it
+  mesh.renderOrder = -1;
+  return { mesh, uniforms: mat.uniforms };
+}
+
 export function buildStars(count = 900) {
   const position = new Float32Array(count * 3);
   const tint = new Float32Array(count * 3);

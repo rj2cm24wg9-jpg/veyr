@@ -1,8 +1,8 @@
 import * as THREE from "three";
 import { Sky as PhysicalSky } from "three/examples/jsm/objects/Sky.js";
 import { tag } from "./tag";
-import { buildDome, buildStars } from "./sky-dusk.ts";
-import { skyPhase } from "./sky-phase.ts";
+import { buildDeck, buildDome, buildStars } from "./sky-dusk.ts";
+import { skyPhase, underlight } from "./sky-phase.ts";
 
 /** Physical atmosphere by day; the Painted Dusk dome, moon and stars (sky-dusk.ts) take over as the sun goes down. */
 export type Sky = {
@@ -24,14 +24,9 @@ export function buildSky(): Sky {
   group.name = "sky";
   // WEATHER-01: the cloud deck. The physical sky has no notion of cover, so an overcast sky is a grey
   // shell drawn over it (and over the stars); it is not drawn at all under a clear sky.
-  const deckMat = new THREE.MeshBasicMaterial({ color: 0x8a929c, side: THREE.BackSide, transparent: true, opacity: 0, depthWrite: false, fog: false });
-  const deck = new THREE.Mesh(new THREE.SphereGeometry(820, 16, 8), deckMat);
-  deck.name = "cloud-deck";
-  deck.frustumCulled = false;
-  deck.visible = false;
-  // first of the see-through things, so smoke, leaves and rain against the sky are drawn over it
-  deck.renderOrder = -1;
+  const clouds = buildDeck(), deck = clouds.mesh;
   const deckDay = new THREE.Color(0x8d959f), deckNight = new THREE.Color(0x0c0e13), deckStorm = new THREE.Color(0x4b5159);
+  const deckViolet = new THREE.Color(0x4a3f66), glowDusk = new THREE.Color(0.85, 0.3, 0.09), glowDawn = new THREE.Color(0.8, 0.34, 0.28);
   group.add(physical, dome.mesh, nightStars.mesh, deck);
   // The stock shader leaves the sun disc near 60 000 and the Mie halo around it in the
   // thousands. Under bloom that energy spread over the whole frame, so looking toward
@@ -85,8 +80,12 @@ export function buildSky(): Sky {
       nightStars.uniforms.uTime.value = time;
       deck.visible = cloud > 0.02;
       if (deck.visible) {
-        deckMat.opacity = Math.min(1, cloud * 0.94 + storm * 0.06);
-        deckMat.color.copy(deckDay).lerp(deckStorm, Math.min(1, storm)).lerp(deckNight, Math.min(1, night * 1.05));
+        const u = clouds.uniforms, low = underlight(night, storm);
+        u.uOpacity.value = Math.min(1, cloud * 0.94 + storm * 0.06);
+        u.uTime.value = time;
+        (u.uSun.value as THREE.Vector3).copy(sunDir);
+        (u.uColor.value as THREE.Color).copy(deckDay).lerp(deckStorm, Math.min(1, storm)).lerp(deckNight, Math.min(1, night * 1.05)).lerp(deckViolet, phase.dusk * 0.55);
+        (u.uGlow.value as THREE.Color).copy(morning ? glowDawn : glowDusk).multiplyScalar(low);
       }
     },
   };

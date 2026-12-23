@@ -43,14 +43,19 @@
 - Ore knocked loose lies at the foot of the rock, so the work done is there to count. The blow that breaks the seam sweeps it all up, and what the seam pays leaps from where it lay.
 - Each blow makes the stone round the wound jump. The last one bursts the rock apart in chunks that tumble into the heap, and when the seam returns they climb back from the foot up and lock together. A reload keeps the wound where it was struck.
 - A spent seam is a heap of cold ash. Ore then sprouts on it a lump at a time over the respawn, while the heap swells and its colour climbs from the foot, so how far along it is shows at a glance. When it is ready it heaves back up, and a slow gleam passes over ore that can be worked. A reload finds the sprouts where they were (kept with the character on the device).
-- Ore on a gallery wall no longer fills the screen when the camera backs into it.
+- Every blow sounds the rock, and the nearest seam your pick can work answers: sparks of its ore's colour run over the ground toward it, more of them abreast for richer ore, and it beats like a struck bell with motes rising over it. Break a seam and the trail stays long enough to walk by. If all are spent, it points to the one due back first.
+- A renewing seam now begins with glints that wink in the rubble before they swell into ore.
+- Lanternvein has its spoil tub back on the rails. It rolls up to the seam you are working and the waste rock of every seam you break goes in, flecked with that ore. The fifth load fills it: it runs out to daylight, is tipped, and comes back empty. The rails now go on past the Deep Gallery to the last seam in the mine: a tub filled down there is turned over at a tip in the Violet Lode, and the heap beside the rails grows with every tub until it is full. Tub, heap and buffer stop are solid: you walk round them, and a rolling tub shoulders you off the rails. It is a picture of the work done; what a seam pays goes to your bag as before.
+- Ore on a gallery wall no longer fills the screen when the camera backs into it. Nor does the camera jump up among the stalactites when you stand with your back to the end of the rails.
 - Hits, yields, respawn time and saves are unchanged. Same draws as before and no more triangles. The rocks are original work (`tools/asset-pipeline/ore_seam.py`).
+
 ### Light, surfaces and air (rendering upgrade)
 
 - Every tier: nearly everything in the world is now a physically based material, so brass, steel, wet stone, wood and cloth each answer the light in their own way. The image-based light turns with the game's sun, so highlights agree with the shadows. Haze follows true distance, turns bluer far off and warms toward a low sun. On Low, matt surfaces still use the cheap lighting program and no draw call is added.
 - Medium and High: stone, planks, plaster, shingle, thatch, bark and flagstone have relief and uneven shine, made on load from the textures the game already ships (nothing new to download).
 - High: contact shadows where things meet the ground, reflections of the real scene in water and polished surfaces, temporal anti-aliasing (the shimmer in distant leaves is gone) and motion blur that follows both camera and moving bodies. Settings has a Motion blur switch, and it stays off when your device asks for reduced motion.
 - Known limits: swaying leaves, crowds and the companion dog blur with the camera only, and first-person hands are drawn after these effects, as before.
+
 ### The realm keeps Ember-Touched, Trail-Counted and Deadeye (MARKS-02)
 
 - In a realm, the three newest Marks are now counted by the realm, as the others are, instead of by the device alone. Foes burned by Ember and arrows landed are reported as they happen, at most once every 0.3 s each, so they do not crowd out a parry or a roll. A gather by hand counts only once the realm has granted it, and only once per gather.

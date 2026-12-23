@@ -247,6 +247,7 @@ export function buildPiece(f: DigField, piece: Piece, lawnAt: (x: number, z: num
  * - a pixel is worked out as earth or as rock, both only along the join (what takes a derivative stays outside the two)
  * - earth: dark loam, ochre and pale silt, with stones lying in the stonier beds
  * - soft clods, broken strokes where the spade came down, and grit
+ * - stones, large and small, are rounded by the same light from above, which also lays their shade on the earth beneath; the small ones shrink to nothing where the view changes from one side to another, or a corner cuts them in half
  * - each slab leans its own way too, less at arm's length, so lamplight finds broken faces far down a tunnel; quiet near soil, gone before a far face could flicker
  * - rock: beds of cool and warm stone, split in some places and whole in others; some cracks gape and run on; of the lesser ones that meet at a corner, one or two die out, so no slab is ringed
  * - thin leaves of the bed, broken and wandering, carry the stone where nothing has split it
@@ -310,7 +311,8 @@ export function digMaterial(lamp: { value: THREE.Vector4 }) {
         diffuseColor.rgb = mix(diffuseColor.rgb, vDigOwn, itself);
         float yields = 0.5 * smoothstep(0.38, 0.62, vDig.x);
         float deep = k.r - (0.63 - 0.13 * smoothstep(0.35, 0.9, stony)) + (e.r - 0.5) * 0.05 - yields, px = max(fwidth(k.r), 0.006);
-        float bite = f.r - (0.61 - 0.07 * stony) - yields;
+        float facing = smoothstep(0.5, 0.8, max(w.x, max(w.y, w.z)));
+        float bite = f.r - (0.61 - 0.07 * stony) - yields - 0.35 * (1.0 - facing);
         float held = max(smoothstep(-0.06, 0.02, deep), smoothstep(-0.05, 0.0, bite) * close), slab = clamp(0.16 + (k.a - 0.16) / clamp(k.b * 5.0, 0.2, 1.0), 0.44, 0.76);
         float edge = mix(mix(vDig.x, vDig.w, itself) + (e.a - 0.4) * 0.12 + (grain - 0.47) * 0.1 * close + sin(vDigW.x * 6.1 + vDigW.y * 7.9 + vDigW.z * 5.3 + 2.0 * sin(vDigW.y * 4.3 - vDigW.x * 2.7 + vDigW.z * 3.7)) * 0.06, 0.0, held) - 0.5, ep = max(fwidth(edge), 0.006);
         float rock = smoothstep(-ep, ep, edge);
@@ -319,11 +321,11 @@ export function digMaterial(lamp: { value: THREE.Vector4 }) {
         float cleft = k.b + ((f.a - 0.48) * 0.05 + (grain - 0.47) * 0.14) * close + (e.a - 0.4) * 0.05, cp = max(fwidth(cleft) * 0.7, 0.003);
         float solid = smoothstep(0.7, 1.0, vDig.x) * (1.0 - 0.15 * close);
         vec3 cut = vec3(0.0);
-        float seen = 1.0 - smoothstep(0.014, 0.035, spread), facing = smoothstep(0.5, 0.8, max(w.x, max(w.y, w.z)));
+        float seen = 1.0 - smoothstep(0.014, 0.035, spread);
+        vec2 here = digPlane(bent, w) * (w.y > max(w.x, w.z) ? vec2(1.25, 0.9) : vec2(1.33, 0.96));
+        float level = log2(max(spread * 200.0, 1.0));
         if (rock * seen * facing > 0.0) {
-          vec2 by = w.y > max(w.x, w.z) ? vec2(1.25, 0.9) : vec2(1.33, 0.96);
-          vec2 here = digPlane(bent, w) * by;
-          float level = log2(max(spread * 200.0, 1.0)), climb = textureLod(uDigCut, here + vec2(0.002, 0.006), level).b - textureLod(uDigCut, here, level).b;
+          float climb = textureLod(uDigCut, here + vec2(0.002, 0.006), level).b - textureLod(uDigCut, here, level).b;
           climb *= -10.0;
           if (close > 0.0) climb -= (textureLod(uDigCut, near + vec2(0.002, 0.006), log2(max(foot * 512.0, 1.0))).b - f.b) * 7.0 * close;
           climb *= rock * seen * facing * (0.4 + 0.6 * smoothstep(0.5, 1.0, vDig.x)) * (0.35 + 0.65 * smoothstep(-0.8, 0.4, calm)) / (1.0 + abs(climb));
@@ -338,11 +340,19 @@ export function digMaterial(lamp: { value: THREE.Vector4 }) {
           float stroke = sin(vDigW.y * 74.0 + along * 9.0 + e.a * 16.0 + sin(along * 5.0) * 2.0);
           stroke = smoothstep(0.25, 0.85, stroke) * smoothstep(0.42, 0.62, e.a + (e.r - 0.5) * 0.6);
           float press = smoothstep(-0.07, 0.0, bite) * (1.0 - smoothstep(-fp, fp, bite));
-          earth *= 1.0 + ((e.a - 0.4) * 0.3 + (crumb.r - 0.5) * 1.5 - stroke * 0.24 - press * 0.4) * close;
+          earth *= 1.0 + ((e.a - 0.4) * 0.3 + (crumb.r - 0.5) * 1.5 - stroke * 0.24 - press * 0.2) * close;
           earth = mix(earth, mix(vec3(0.7, 0.74, 0.95), vec3(2.0, 1.95, 1.9), f.g), grit1);
+          if (close * smoothstep(-0.1, 0.0, bite) > 0.0)
+            earth *= 1.0 + clamp((f.r - textureLod(uDigCut, near + vec2(0.002, 0.006), log2(max(foot * 512.0, 1.0))).r) * 6.0, -0.5, 0.4) * smoothstep(-0.1, 0.0, bite) * close;
           float under = smoothstep(-0.08, 0.0, deep) * (1.0 - stone);
           vec3 pebble = mix(vec3(0.62, 0.68, 0.98), vec3(2.4, 2.4, 2.45), k.g) * (0.66 + 0.4 * smoothstep(0.0, 0.1, deep)) * (1.0 + (grain - 0.47) * 2.6 * close);
           earth = mix(earth * (1.0 - under * 0.32) * (1.0 - 0.25 * smoothstep(-0.05, 0.0, edge) * (1.0 - grit1)), pebble, stone);
+          earth *= 1.0 + ((e.b - 0.5) * 0.7 * (1.0 - stone) + (crumb.b - 0.5) * 0.9 * close) * seen;
+          float buried = smoothstep(-0.14, 0.0, deep) * seen * facing;
+          if (buried > 0.0) {
+            float swell = textureLod(uDigCut, here, level).r - textureLod(uDigCut, here + vec2(0.002, 0.006), level).r;
+            earth *= 1.0 + clamp(swell * 6.0, -0.55, 0.45) * buried;
+          }
         }
         if (rock > 0.0) {
           float lean = slab * 15.0;
@@ -390,7 +400,7 @@ export function digMaterial(lamp: { value: THREE.Vector4 }) {
         reflectedLight.indirectDiffuse += diffuseColor.rgb * lit;
       }`);
   };
-  mat.customProgramCacheKey = () => "dug-ground-56";
+  mat.customProgramCacheKey = () => "dug-ground-58";
   return mat;
 }
 

@@ -87,6 +87,25 @@ export function aoTint(geo: THREE.BufferGeometry, base: THREE.ColorRepresentatio
   });
 }
 
+/**
+ * Gusts the player can watch arrive. The travelling wave is wind.ts's own, so drifting leaves keep step with it; here it
+ * is held back to near calm and then let go as a front that rolls through about every six seconds, some stronger than
+ * others. A front leans a plant over and turns its leaves, whose pale undersides show as a band of light crossing the wood.
+ */
+export const GUST_GLSL = /* glsl */ `
+float vFront(vec2 p, float t) {
+  float d = dot(p, VWIND);
+  return smoothstep(0.42, 0.76, vGust(p, t)) * (0.74 + 0.26 * sin(d * 0.023 - t * 0.23));
+}
+/** how far a plant leans downwind; it gives less the further it is already over, so a storm bends and never flattens */
+float vLean(vec2 p, float t, float front, float wind) {
+  float x = wind * (0.3 + 2.3 * front + (0.16 + 0.2 * front) * sin(t * 1.9 + p.x * 0.31 + p.y * 0.23));
+  return x / (1.0 + 0.16 * abs(x));
+}
+/** leaves turned over by the wind: their pale, dusty undersides, a shade darker again in the calm between */
+vec3 vTurn(float front, float wind) { return 0.94 + vec3(0.95, 0.9, 0.72) * front * min(wind, 1.2); }
+`;
+
 /** Inject a wind sway into a material. Vertices above `from` metres bend downwind, more with height; instanced plants also vary in height and tone. */
 export function windy<T extends THREE.Material>(mat: T, strength: number, from: number, scale = 10): T {
   const uniforms = {
@@ -101,7 +120,7 @@ export function windy<T extends THREE.Material>(mat: T, strength: number, from: 
     shader.uniforms.uStir = brush.stir;
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nuniform float uTime; uniform float uWind; uniform float uWindStrength; uniform float uWindFrom; uniform float uWindScale;\n" + WIND_GLSL + BRUSH_GLSL)
+      .replace("#include <common>", "#include <common>\nuniform float uTime; uniform float uWind; uniform float uWindStrength; uniform float uWindFrom; uniform float uWindScale;\n" + WIND_GLSL + GUST_GLSL + BRUSH_GLSL)
       .replace(
         "#include <begin_vertex>",
         `#include <begin_vertex>
@@ -123,9 +142,16 @@ export function windy<T extends THREE.Material>(mat: T, strength: number, from: 
             #endif
           #endif
           vec2 at = wo.xz + (wm * position).xz;
-          float bend = uWindStrength * k * uWind * (vPush(at, uTime) + 0.22 * sin(uTime * 6.3 + at.x * 2.1 + at.y * 1.7));
+          float front = vFront(at, uTime);
+          float bend = uWindStrength * k * uWind * (0.4 + 8.5 * front + (0.3 + 1.4 * front) * sin(uTime * 1.9 + at.x * 0.31 + at.y * 0.23) + (0.15 + 1.3 * front) * sin(uTime * 6.3 + at.x * 2.1 + at.y * 1.7));
+          #ifdef USE_COLOR
+            vColor.rgb *= mix(vec3(1.0), vTurn(front, uWind), min(1.0, k * 1.4));
+          #endif
+          // a stem bows over rather than stretching: never past its own height, and lower the further it goes
+          float tall = length(wm[1]), stem = max(0.02, k * uWindScale * tall);
+          bend /= length(vec2(1.0, bend / (stem * 0.85)));
           transformed += vLocal(wm, VWIND * bend);
-          float tall = length(wm[1]);
+          transformed.y -= 0.5 * bend * bend / stem / max(1e-4, tall);
           vec3 give = vBrush(wo + wm * position, position.y * tall, uTime);
           transformed += vLocal(wm, give.xz);
           transformed.y += give.y / max(1e-4, tall);
@@ -157,7 +183,7 @@ export function windyBaked<T extends THREE.Material>(mat: T, strength: number): 
     shader.uniforms.uStir = brush.stir;
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nuniform float uTime; uniform float uWind; uniform float uWindBakedStrength; attribute float aSway;\n" + WIND_GLSL + BRUSH_GLSL)
+      .replace("#include <common>", "#include <common>\nuniform float uTime; uniform float uWind; uniform float uWindBakedStrength; attribute float aSway;\n" + WIND_GLSL + GUST_GLSL + BRUSH_GLSL)
       .replace(
         "#include <begin_vertex>",
         `#include <begin_vertex>
@@ -167,10 +193,18 @@ export function windyBaked<T extends THREE.Material>(mat: T, strength: number): 
             wm = wm * instanceMatrix;
           #endif
           vec3 at = (wm * vec4(position, 1.0)).xyz;
-          transformed += vLocal(mat3(wm), VWIND * (uWindBakedStrength * aSway * uWind * vPush(at.xz, uTime)));
-          // leaf cards shiver, harder in a gust; wood samples the atlas corner (uv 0.012) and stays stiff
-          float leaf = step(0.03, uv.x) * min(1.0, aSway * 5.0) * uWind * (0.35 + vGust(at.xz, uTime));
+          float front = vFront(at.xz, uTime);
+          transformed += vLocal(mat3(wm), VWIND * (uWindBakedStrength * aSway * vLean(at.xz, uTime, front, uWind)));
+          // wood samples the atlas corner (uv 0.012) and stays stiff; boughs of leaves toss, low ones too, and every card shivers
+          float leafy = step(0.03, uv.x) * min(1.0, aSway * 5.0), bough = dot(floor(at / 2.5), vec3(1.7, 2.9, 2.3));
+          float toss = leafy * min(uWind, 1.6) * front;
+          transformed += vLocal(mat3(wm), VWIND * (toss * (0.42 + 0.2 * sin(uTime * 3.1 + bough))));
+          transformed.y += toss * 0.24 * sin(uTime * 2.6 + bough * 1.3);
+          float leaf = leafy * uWind * (0.3 + 1.6 * front);
           transformed += leaf * 0.055 * vec3(sin(uTime * 5.3 + dot(at, vec3(2.7, 1.9, 3.3))), sin(uTime * 6.1 + dot(at, vec3(1.7, 3.1, 2.3))), sin(uTime * 4.7 + dot(at, vec3(3.1, 2.3, 1.3))));
+          #ifdef USE_COLOR
+            vColor.rgb *= mix(vec3(1.0), vTurn(front, uWind), leafy);
+          #endif
           // baked plants have forgotten their root, so height is taken from the hero's feet; wood stays put
           vec3 give = vBrush(at, step(0.03, uv.x) * (at.y - uBrush[0].z), uTime);
           transformed += vLocal(mat3(wm), give.xz);
@@ -295,8 +329,8 @@ const LOD_STEP = 2;
 /** Moved this far (m) since a chunk was last chosen, or first seen: choose it at once (a teleport, a new zone). */
 const LOD_JUMP = 12;
 
-/** A plant in the wind, or pushed aside, stays within this (m) of where it was planted. */
-const SWAY_ROOM = 1.5;
+/** A plant pushed aside, or in the wind, stays within this (m) of where it was planted, and a little more for each metre up. */
+const SWAY_ROOM = 1.5, SWAY_ROOM_UP = 0.05;
 /** A tree is measured in slices this tall (m): a crown that hangs over the camera is not in view because its trunk's box would be. */
 const SLICE = 6;
 const tri = new THREE.Box3();
@@ -326,7 +360,10 @@ function plantBoxes(shapes: THREE.BufferGeometry[]) {
     b.min.y = Math.max(b.min.y, base + k * SLICE);
     if (k < n - 1) b.max.y = Math.min(b.max.y, base + (k + 1) * SLICE);
   });
-  return boxes.filter((b) => !b.isEmpty()).map((b) => b.expandByScalar(SWAY_ROOM));
+  return boxes.filter((b) => !b.isEmpty()).map((b) => {
+    const more = SWAY_ROOM_UP * (b.max.y - base);
+    return b.expandByScalar(SWAY_ROOM).expandByVector(corner.set(more, 0, more));
+  });
 }
 
 /**

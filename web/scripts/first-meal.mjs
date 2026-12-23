@@ -3,12 +3,14 @@
 //   VITE_MP_TEST=1 npx vite build --outDir <dir>, serve it, then
 //   node scripts/first-meal.mjs --url http://127.0.0.1:4173/ --only desktop|mobile|portrait --out <dir> [--before 1]
 // --before: the same places in a build without the beat, for comparison.
+// --dawn 1: supper at night, then on into the first dawn: home to the bedroll, the board, Sera's notice taken (systems/first-dawn.ts).
 import assert from "node:assert/strict";
 import { arg, open } from "./lib/harness.mjs";
 
 const screens = { desktop: [1280, 720], mobile: [844, 390], portrait: [390, 844] };
-const only = arg("only", "desktop"), out = arg("out", "."), before = !!arg("before", "");
+const only = arg("only", "desktop"), out = arg("out", "."), before = !!arg("before", ""), dawn = !!arg("dawn", "");
 const [width, height] = screens[only], FIRE = { x: -11, z: 53 };
+const BOARD = { x: -2.1, z: -15.3 }, FRONT = { x: Math.sin(Math.PI - 0.5), z: Math.cos(Math.PI - 0.5) };
 const h = await open({ url: arg("url", "http://127.0.0.1:4173/"), width, height, touch: only !== "desktop", seed: 41, serviceWorkers: "block", query: "?bench=1&tier=low&seed=41&fixed=1&hold=1&batchSteps=1" });
 const { page } = h, t0 = Date.now();
 const note = (...a) => console.log(only, `${Math.round((Date.now() - t0) / 1000)}s`, ...a);
@@ -22,6 +24,7 @@ const until = async (ok, what, n = 80) => { for (let i = 0; i < n; i++) { if (aw
 const shot = async (n) => {
   for (let i = 0; i < 80 && await page.locator(".vm-place").count(); i++) { await V("step", 2); await page.waitForTimeout(100); }
   await V("renderMin", 1); await V("step", 6); await page.waitForTimeout(300);
+  for (let i = 0; n === "7-night" && i < 30; i++) { await V("setHour", 22); await V("step", 4); await page.waitForTimeout(100); if ((await page.locator(".vm-loop b").textContent()) === "Sleep till first light") break; }
   await page.screenshot({ path: `${out}/${only}-${before ? "before" : "meal"}-${n}.png` });
   const p = await h.V("perf"); note(n, `calls ${p.calls} tris ${p.tris}`);
   await V("renderMin", 12);
@@ -50,7 +53,7 @@ async function expect(title) {
 const atFire = async () => { await V("teleport", FIRE.x - 1.7, FIRE.z - 1.6, "over"); await V("face", 0.35); await V("camDistance", 6); await V("step", 30); };
 
 try {
-  await h.enter("Newcomer"); await V("god", true); await V("setHour", 18.4);
+  await h.enter("Newcomer"); await V("god", true); await V("setHour", dawn ? 22 : 18.4);
   if (!before) assert.equal(await meal(), null, "nothing about supper before Tanic has seen the knife");
   await tanic();
   // handed over, not made (first-loop.mjs plays the making): only once Tanic's work is taken, then worn from the card
@@ -96,6 +99,39 @@ try {
   await expect("A hot meal");
   if (!before) assert.equal((await V("hungerTest")).state, "well_fed");
   await atFire(); await shot("5-fed");
+  if (dawn) {
+    const card = () => page.evaluate(() => document.querySelector(".vm-loop b")?.textContent ?? null);
+    const says = async (t) => {
+      for (let i = 0; i < 150 && (await card()) !== t; i++) { await V("step", 4); await page.waitForTimeout(80); }
+      assert.equal(await card(), t); note("ok:", t);
+    };
+    const clear = () => page.evaluate(() => { const c = document.querySelector(".vm-loop"), a = c.getBoundingClientRect(); return [a.left >= 0 && a.right <= innerWidth, [".vm-meal", ".vm-touch button", ".vm-vitals", ".vm-minimap-button"].filter((s) => [...document.querySelectorAll(s)].some((e) => { const o = e.getBoundingClientRect(); return o.width && a.left < o.right && o.left < a.right && a.top < o.bottom && o.top < a.bottom; }))]; });
+    // the realm owns the clock and puts its own hour back within seconds, so the night is laid on again at each look
+    for (let i = 0; i < 40 && (await card()) !== "Sleep till first light"; i++) { await V("setHour", 22); await V("step", 4); await page.waitForTimeout(60); }
+    assert.equal(await card(), "Sleep till first light"); note("ok: Sleep till first light"); assert.deepEqual(await clear(), [true, []]); await V("setHour", 22); await shot("7-night");
+    await V("teleport", -7.4, -10.9, "over"); await V("face", Math.PI); await V("step", 20);
+    assert.match(await V("prompt"), /bedroll/); await V("interact");
+    await until(async () => ((await V("step", 10)), (await page.locator(".vm-panel").count()) > 0 || (await card()) === "First dawn"), "the night passes", 150);
+    await V("step", 40); await page.waitForTimeout(1200);
+    if (await page.locator(".vm-panel").count()) { await V("press", "close"); await V("step", 10); }
+    await says("First dawn"); await V("setHour", 6.6); await V("teleport", 1.5, -30, "over"); await V("face", 0); await V("camDistance", 7); await V("step", 40); await shot("8-dawn");
+    await V("camDistance", 5.8); await V("teleport", BOARD.x + FRONT.x * 1.9, BOARD.z + FRONT.z * 1.9, "over"); await V("face", Math.atan2(-FRONT.x, -FRONT.z)); await V("step", 12); await V("renderMin", 1); await V("step", 3);
+    const read = page.locator(".vm-nb-cluster button");
+    await until(async () => (await read.count()) > 0, "the board can be read"); await read.evaluate((e) => e.click());
+    await page.waitForSelector(".vm-nb .is-fresh");
+    assert.match(await page.locator(".vm-nb .is-fresh .vm-nb-stamp").textContent(), /New this morning/);
+    await page.waitForTimeout(700);
+    const seen = await page.locator(".vm-nb-take").evaluate((e) => { const a = e.getBoundingClientRect(), o = e.closest(".vm-scroll").getBoundingClientRect(); return a.top >= o.top && a.bottom <= o.bottom + 1 && a.height >= 40; });
+    assert.ok(seen, "the take button is on screen");
+    await page.screenshot({ path: `${out}/${only}-meal-9-board.png` }); note("ok: the new notice is lit");
+    await page.locator(".vm-nb-take").evaluate((e) => e.click()); await V("step", 10);
+    await says("Sera's notice is yours"); await page.waitForTimeout(900);
+    assert.equal(await page.locator(".vm-dawn-won").count(), 1);
+    await page.screenshot({ path: `${out}/${only}-meal-10-taken.png` });
+    await page.waitForTimeout(10_000); await V("step", 10);
+    await says("Speak to Sera");
+    assert.equal(await page.locator(".vm-dawn-won").count(), 0);
+  }
   if (!before) {
     await page.reload(); await h.enter("Newcomer"); await V("god", true); await V("hungerTest", 30); await atFire(); await V("step", 30);
     assert.equal(await meal(), null, "once is enough: no card after a reload, even hungry");

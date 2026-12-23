@@ -38,10 +38,10 @@ export function buildDome() {
       uDuskWarm: color(0xf09a55),
       uDuskCool: color(0x6b5a8c),
       // the late afternoon, before the rose comes
-      uGoldTop: color(0x8c86a0),
-      uGoldMid: color(0xeaa650),
-      uGoldWarm: color(0xffbc44),
-      uGoldCool: color(0xcc9a68),
+      uGoldTop: color(0xb08a5c),
+      uGoldMid: color(0xf0ac3c),
+      uGoldWarm: color(0xffc232),
+      uGoldCool: color(0xb89472),
       // sunrise is the same sky in rose and cooler violet, so morning does not read as evening
       uDawn: { value: 0 },
       uDawnTop: color(0x5a6aa8),
@@ -85,13 +85,15 @@ export function buildDome() {
 
         vec3 night = mix(mix(uNightLow, uNightMid, smoothstep(0.02, 0.24, y)), uNightTop, smoothstep(0.2, 0.75, y));
         // evening starts gold and deepens to rose and violet as the gradient closes over the day sky
-        float gold = (1.0 - uDawn) * (1.0 - smoothstep(0.3, 0.9, uAlpha));
+        float gold = (1.0 - uDawn) * (1.0 - smoothstep(0.6, 0.86, uAlpha));
         vec3 low = mix(mix(mix(uDuskCool, uGoldCool, gold), uDawnCool, uDawn), mix(mix(uDuskWarm, uGoldWarm, gold), uDawnWarm, uDawn), pow(toSun, 2.2));
         // trees and roofs hide the horizon from the village, so both ends of the day reach up past them
         vec3 mid = mix(mix(uDuskMid, uGoldMid, gold), uDawnMid, uDawn);
         vec3 top = mix(mix(uDuskTop, uGoldTop, gold), uDawnTop, uDawn);
         vec3 dusk = mix(mix(low, mid, smoothstep(0.03, 0.42, y)), top, smoothstep(0.45, 0.95, y));
-        vec3 col = mix(night, dusk, uDusk);
+        // while it is gold the painted sky covers more of the blue than the hour would, most toward the sun
+        float hold = gold * smoothstep(0.08, 0.4, uAlpha);
+        vec3 col = mix(night, dusk, max(uDusk, hold));
 
         // the sun going down, inside its warm corner
         float s = max(dot(dir, uSun), 0.0);
@@ -130,7 +132,7 @@ export function buildDome() {
 
         // the horizon melts into the same air the distant trees fade to
         vec3 lin = mix(uHaze, untone(col), smoothstep(0.0, 0.13, dir.y));
-        gl_FragColor = vec4(lin, uAlpha);
+        gl_FragColor = vec4(lin, max(uAlpha, hold * mix(0.5, 0.95, toSun)));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,

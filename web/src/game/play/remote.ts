@@ -8,10 +8,12 @@ import { armourFromCode, wearsWool } from "./gear";
 import { WOOL_COAT, drawnGear, skipHiddenBody, wearCloth } from "./cloth";
 import { type ModelActor, dressAdventurer, poseAdventurer } from "../engine/models";
 import { REAL_SKIN_URL, RealSkin } from "../engine/realskin";
-import { strideAmp } from "../engine/procedural-locomotion";
+import { advanceHumanGait, newGait, stepGait, strideAmp } from "../engine/procedural-locomotion";
 import { ITEMS } from "../data/items";
 import { dressWeapon, heldSide, loadShield } from "./held";
 import { loadGobkit } from "./gobkit";
+import { BlowWatch, minesRock, strikePeak } from "./peerblow";
+import { PeerFx, readyArrow } from "./peerfx";
 
 /** What a client sends about its own player every tick. */
 export type NetPlayer = {
@@ -63,6 +65,11 @@ export class RemotePlayer {
   private dur = 1;
   private ac = -1;
   private phase = 0;
+  private speed = 0;
+  private posed: HumanAction = "none";
+  private gait = newGait();
+  private blows = new BlowWatch();
+  private fx: PeerFx | null = null;
   private weapon = "";
   private shield = 0;
   private held: THREE.Object3D | null = null;
@@ -160,6 +167,7 @@ export class RemotePlayer {
       if (this.held) this.held.parent?.remove(this.held);
       this.held = null;
       const w = ITEMS[n.w];
+      if (w?.family === "bow") readyArrow();
       if (w && n.w !== "wpn_fists") {
         const held = weaponModel(n.w);
         held.scale.multiplyScalar(k);
@@ -216,6 +224,7 @@ export class RemotePlayer {
     if (last && Math.hypot(last.x - n.x, last.z - n.z) > 12) this.buf.length = 0;
     this.buf.push({ t: now, x: n.x, z: n.z, y: n.y, yaw: n.yw });
     if (this.buf.length > 24) this.buf.shift();
+    this.blows.hear(n.ac, n.a);
     if (n.ac !== this.ac || n.a !== this.action) {
       this.ac = n.ac;
       this.action = n.a;
@@ -274,6 +283,7 @@ export class RemotePlayer {
     const g = this.rig.group;
     if (!n || !this.live(now)) {
       g.visible = false;
+      this.fx?.show(false);
       return;
     }
     const s = this.sample(now);
@@ -288,34 +298,56 @@ export class RemotePlayer {
     // the zone may have been built here after this player went into it
     if (!g.parent && n.zn === localZone) this.parent(n.zn)?.add(g);
     g.visible = n.zn === localZone && !!g.parent;
-    if (!g.visible) return;
+    this.fx?.show(g.visible);
+    if (!g.visible) return this.blows.forget();
     g.position.set(s.x, s.y, s.z);
     g.rotation.y = s.yaw;
-    const speed = dt > 0 ? Math.min(9, Math.hypot(s.x - ox, s.z - oz) / dt) : 0;
-    this.phase += (speed / (n.sp ? 1.6 : 1.15)) * dt * Math.PI;
+    // the drawn speed, smoothed: network jitter would otherwise read as hard stops and starts
+    if (dt > 0) this.speed += (Math.min(9, Math.hypot(s.x - ox, s.z - oz) / dt) - this.speed) * (1 - Math.exp(-dt * 14));
+    const speed = this.speed < 0.03 ? 0 : this.speed;
+    this.phase = advanceHumanGait(this.phase, speed, !!n.sp, dt);
+    stepGait(this.gait, speed, s.yaw, dt);
     if (this.action === "dead") this.at += dt;
     else if (this.action !== "none") {
       this.at = Math.min(1, this.at + dt / this.dur);
       if (this.at >= 1 && this.action !== "charge") this.action = "none";
     }
-    const family = ITEMS[n.w]?.family;
+    const item = ITEMS[n.w];
+    const family = item?.family;
+    const armed = !!n.w && n.w !== "wpn_fists";
+    const rock = minesRock(this.action, this.dur, item?.moveset);
+    this.posed = rock ? "heavy" : this.action;
     const hp = {
-      t: time, move: (speed / 4.2) * (n.sp ? 1.45 : 1), phase: this.phase, action: this.action, at: this.at,
-      block: !!n.b && this.action === "none", armed: !!n.w && n.w !== "wpn_fists",
+      t: time, move: (speed / 4.2) * (n.sp ? 1.45 : 1), phase: this.phase, action: this.posed, at: this.at,
+      block: !!n.b && this.action === "none", armed,
       style: family === "bow" || family === "staff" ? family : undefined, plant: strideAmp(speed, !!n.sp),
+      strikeAt: strikePeak(this.action, armed, rock), lean: this.gait.lean, bank: this.gait.bank, brake: this.gait.brake,
     } as const;
     if (this.actor) poseAdventurer(this.actor, hp, dt);
     else poseHuman(this.poser, hp, dt);
     this.skin?.sync();
+    const blow = this.blows.strike(this.at, armed);
+    if (blow) {
+      if (!this.fx) {
+        let scene: THREE.Object3D = g;
+        while (scene.parent) scene = scene.parent;
+        this.fx = new PeerFx(scene);
+      }
+      this.fx.strike(blow, item, s.x, s.y, s.z, s.yaw);
+    }
+    // stepped as the local player's effects are: on a slow frame a slash must not be over before it was drawn once
+    this.fx?.update(Math.min(0.05, dt), this.action, this.at, this.held, item);
   }
 
   /** What others see on this player (browser checks). */
   drawn() {
-    return { ...drawnGear(this.rig, this.held), weapon: this.weapon, code: this.armour, skin: !!this.skin };
+    return { ...drawnGear(this.rig, this.held), weapon: this.weapon, code: this.armour, skin: !!this.skin, blows: { ...(this.fx?.count ?? { slash: 0, arrow: 0, ember: 0 }), drawing: this.fx?.drawing() ?? 0, flying: this.fx?.flying() ?? [] }, pose: this.posed, speed: this.speed };
   }
 
   remove() {
     this.gone = true;
+    this.fx?.dispose();
+    this.fx = null;
     this.empty();
     this.shed();
     this.actor?.dispose();

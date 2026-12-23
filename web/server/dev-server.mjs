@@ -61,8 +61,10 @@ const server = createServer((req, res) => {
     req.on("data", (c) => (body += c));
     req.on("end", async () => {
       try {
-        const { world, flag } = JSON.parse(body);
-        await db.pg.query("update vm_worlds set flags = flags || jsonb_build_object($2::text, true) where id = $1::uuid", [world, flag]);
+        const { world, flag, char } = JSON.parse(body);
+        // `char`: a flag of the character's own (ember also gives the breath that casting takes)
+        if (char) await db.pg.query("update vm_characters set flags = flags || jsonb_build_object($2::text, true), mana_max = greatest(mana_max, 30) where id = $1::uuid", [char, flag]);
+        else await db.pg.query("update vm_worlds set flags = flags || jsonb_build_object($2::text, true) where id = $1::uuid", [world, flag]);
         res.writeHead(200, { ...cors, "content-type": "application/json" });
         res.end("{}");
       } catch (e) {

@@ -135,7 +135,7 @@ body:has(.vm-cue-live) .vm-banner { opacity: 0.15 !important; }
 /* a short screen has no room for a message under the fight: it goes between the vitals and the compass */
 @media (orientation: portrait) and (max-width: 600px) and (max-height: 779px) and (pointer: coarse) {
   #root .vm-toast.vm-toast:not(.vm-build-toast) { top: calc(150px + var(--sat)); bottom: auto; left: calc((100vw - 94px + var(--sal) - var(--sar)) / 2); max-width: calc(100vw - 118px - var(--sal) - var(--sar)); padding: 4px 8px; font-size: var(--fs-small); line-height: 1.2; }
-  #root:has(.has-party) .vm-toast.vm-toast:not(.vm-build-toast) { top: calc(222px + var(--sat)); }
+  #root:has(.has-party) .vm-toast.vm-toast:not(.vm-build-toast) { top: calc(222px + var(--sat)); animation-name: vm-banner-fade; } /* nor to slide: the compass is 1px below */
   /* with a party the message comes down as far as the banner: the banner makes way */
   #root:has(.vm-top.has-party) .vm-banner { top: calc(265px + var(--sat)); animation-name: vm-banner-fade; } /* no room to swell */
   /* the longest of them must still end above the plaque, or a boss's bar */

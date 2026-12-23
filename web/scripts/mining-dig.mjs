@@ -54,11 +54,13 @@ async function verify(width, height, touch, first) {
   const cut = async (pitch) => {
     await face(EAST, pitch);
     const { target } = await dug();
+    if (process.argv.includes("--trace")) console.log("cut", pitch, JSON.stringify(target), await V("prompt"), JSON.stringify(await state().then((s) => [s.x, s.y, s.z, s.mode])));
     if (target) assert.ok(await hold(), `one hold breaks ${target.cell} (prompt: ${await V("prompt")})`);
   };
-  const walk = async (ms) => {
+  /** Holds forward until the state asked for is reached; a real obstacle runs out the time and fails the check after it. */
+  const walk = async (there, arg) => {
     await page.keyboard.down("KeyW");
-    await page.waitForTimeout(ms);
+    await page.waitForFunction(there, arg, { timeout: 20000 }).catch(() => {});
     await page.keyboard.up("KeyW");
     await h.settle(3);
   };
@@ -118,7 +120,9 @@ async function verify(width, height, touch, first) {
 
     for (let step = 0; step < 6; step++) {
       for (const pitch of [0.05, 0.6]) await cut(pitch);
-      await walk(900);
+      const goal = Math.floor((await state()).x) + 1.6; // well into the block just opened
+      await walk((x) => window.__veyr.state().x > x, goal);
+      assert.ok((await state()).x > goal - 0.05, `step ${step} walks into the opened block (${(await state()).x.toFixed(2)}, wanted ${goal})`);
       if (process.argv.includes("--trace")) console.log("step", step, JSON.stringify(await state().then((s) => [s.x, s.y, s.z])), JSON.stringify((await dug()).target), await V("prompt"), JSON.stringify((await dug()).hud));
     }
     assert.ok((await state()).x > -63.9, "the tunnel runs east across the 16 m seam at x = -64");
@@ -138,7 +142,7 @@ async function verify(width, height, touch, first) {
     assert.ok(await hold(), "a shallow block was cut");
     await h.settle(12);
     assert.ok((await state()).y < rim - 0.6, "standing in the cut");
-    await walk(1500);
+    await walk((y) => window.__veyr.state().y > y, rim - 0.5);
     assert.ok((await state()).y > rim - 0.5, "walking steps back up onto the ground");
     await shot("surface");
 

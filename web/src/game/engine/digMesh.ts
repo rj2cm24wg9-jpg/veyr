@@ -156,8 +156,9 @@ export function buildPiece(f: DigField, piece: Piece, lawnAt: (x: number, z: num
   };
 
   const rockIds = new Map<number, number>(), lawnIds = new Map<number, number>();
-  const onRock = (a: number, b: number, c: number) => {
-    const id = n3(a, b, c), known = rockIds.get(id);
+  /** The corner as the block `own` shows it: smooth in shape, but leaning to that block's colour, so stone looks like stone beside soil. */
+  const onRock = (a: number, b: number, c: number, own: Matter) => {
+    const id = n3(a, b, c) * 64 + MATTER[own].code, known = rockIds.get(id);
     if (known !== undefined) return known;
     const v = vert(a, b, c), g = out.rock;
     let r = 0, gr = 0, bl = 0, rocky = 0, ground = 0, sun = 0, glow = 0, air = 0;
@@ -174,8 +175,9 @@ export function buildPiece(f: DigField, piece: Piece, lawnAt: (x: number, z: num
     const nook = 0.55 + 0.45 * Math.min(1, air / 4);
     const n = g.position.length / 3;
     g.position.push(...v.p); g.normal.push(...v.n);
-    g.color.push(r / ground * shade, gr / ground * shade, bl / ground * shade);
-    g.dig.push(rocky / ground, sun / air * nook, glow / air * nook);
+    const mine = tintOf(own), lean = (all: number, one: number) => all / ground * 0.4 + one * 0.6;
+    g.color.push(lean(r, mine.r) * shade, lean(gr, mine.g) * shade, lean(bl, mine.b) * shade);
+    g.dig.push(lean(rocky, MATTER[own].rock), sun / air * nook, glow / air * nook);
     rockIds.set(id, n);
     return n;
   };
@@ -198,7 +200,8 @@ export function buildPiece(f: DigField, piece: Piece, lawnAt: (x: number, z: num
       const lawn = plain[here] && plain[there];
       // untouched grass is the terrain's to draw, except in the squares beside a hole; its level sides have no area
       if (lawn && (axis !== 1 || !drawn(i, l))) continue;
-      const put = lawn ? onLawn : onRock;
+      const [oi, oj, ol] = up ? [i, j, l] : [i + da, j + db, l + dc], m = f.matter(oi, oj, ol);
+      const put = (x: number, y: number, z: number) => lawn ? onLawn(x, y, z) : onRock(x, y, z, m ?? "soil");
       const q = axis === 0 ? [put(a + 1, b, c), put(a + 1, b + 1, c), put(a + 1, b, c + 1), put(a + 1, b + 1, c + 1)]
         : axis === 1 ? [put(a, b + 1, c), put(a, b + 1, c + 1), put(a + 1, b + 1, c), put(a + 1, b + 1, c + 1)]
         : [put(a, b, c + 1), put(a + 1, b, c + 1), put(a, b + 1, c + 1), put(a + 1, b + 1, c + 1)];
@@ -206,8 +209,6 @@ export function buildPiece(f: DigField, piece: Piece, lawnAt: (x: number, z: num
       // the terrain splits its squares from (0,1) to (1,0); so does this
       if (up) idx.push(q[0], q[1], q[2], q[2], q[1], q[3]); else idx.push(q[0], q[2], q[1], q[2], q[3], q[1]);
       if (lawn) continue;
-      const [oi, oj, ol] = up ? [i, j, l] : [i + da, j + db, l + dc];
-      const m = f.matter(oi, oj, ol);
       if (!m || !isOre(m)) continue;
       const s = up ? 1 : -1, [ai, aj, al] = up ? [i + da, j + db, l + dc] : [i, j, l], lit = light(ai, aj, al);
       out.ore.push({ x: oi + 0.5 + da * s * 0.46, y: oj + 0.5 + db * s * 0.46, z: ol + 0.5 + dc * s * 0.46, nx: da * s, ny: db * s, nz: dc * s,
@@ -248,7 +249,7 @@ export function digMaterial(lamp: { value: THREE.Vector4 }) {
         vec3 gx = dFdx(vDigW) * 1.3, gy = dFdy(vDigW) * 1.3;
         vec2 dx = w.y > max(w.x, w.z) ? gx.xz : sideX ? gx.zy : gx.xy, dy = w.y > max(w.x, w.z) ? gy.xz : sideX ? gy.zy : gy.xy;
         vec4 f = textureGrad(uDigCut, near, dx, dy);
-        vec4 crumb = textureGrad(uDigSoil, near * 1.7, dx * 1.7, dy * 1.7);
+        vec4 crumb = textureGrad(uDigSoil, near * 2.6, dx * 2.6, dy * 2.6);
         float spread = max(length(dx), length(dy)), close = 1.0 - smoothstep(0.004, 0.014, spread), fp = max(spread * 1.6, 0.012);
         // the beds lie level but not flat, and their edges are ragged
         float roll = sin(vDigW.x * 0.31 + sin(vDigW.z * 0.23) * 1.7) * 0.3 + sin(vDigW.z * 0.53 + vDigW.x * 0.17) * 0.2;
@@ -278,7 +279,7 @@ export function digMaterial(lamp: { value: THREE.Vector4 }) {
         earth = mix(earth * (1.0 - under * 0.45), pebble, stone);
 
         // rock: beds of cool and warm stone split into faces lit from above; some cracks gape, others nearly close
-        vec3 cliff = mix(vec3(0.74, 0.77, 0.92), vec3(1.22, 1.16, 1.02), tone) * (0.4 + 1.2 * k.a);
+        vec3 cliff = mix(vec3(0.7, 0.78, 0.98), vec3(1.2, 1.2, 1.14), tone) * (0.4 + 1.2 * k.a);
         float gape = 0.02 + 0.07 * smoothstep(0.25, 0.6, e.a + 0.35 * sin(vDigW.x * 1.9 + vDigW.y * 2.7 + vDigW.z * 2.3)), cp = max(fwidth(k.b), 0.012);
         float crack = 1.0 - smoothstep(gape - cp, gape + cp, k.b);
         cliff *= 1.0 - seam * 0.22;
@@ -288,7 +289,7 @@ export function digMaterial(lamp: { value: THREE.Vector4 }) {
         cliff = mix(cliff, cliff * vec3(0.3, 0.28, 0.42), crack * smoothstep(0.0, 0.05, gape));
 
         // loose earth is greyer than its block's own colour, so that lamplight does not turn it orange
-        diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15))), diffuseColor.rgb, mix(0.62, 0.85, rock));
+        diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15))), diffuseColor.rgb, mix(0.62, 0.7, rock));
         // the deepest rock is nearly black: give it enough of its own to be read by
         diffuseColor.rgb = (diffuseColor.rgb + vec3(0.035, 0.032, 0.05) * rock) * mix(earth, cliff, rock);
         vec2 b = (e.gb - 0.5) * 2.0 * mix(0.6 - stone * 0.45, 0.08, rock)
@@ -307,11 +308,11 @@ export function digMaterial(lamp: { value: THREE.Vector4 }) {
         vec3 nw = vDigN + digBump * 0.9;
         nw /= max(length(nw), 0.001);
         float carried = uDigLamp.w * (1.0 - sky * 0.75) * (0.35 + 0.65 * max(0.0, dot(nw, toLamp / max(far, 0.01)))) * pow(max(0.0, 1.0 - far / 11.0), 2.0);
-        vec3 lit = vec3(0.045, 0.038, 0.075) * (1.0 - sky) + vec3(1.35, 0.78, 0.36) * carried + vec3(1.5, 0.8, 0.34) * vDig.z * vDig.z;
+        vec3 lit = vec3(0.045, 0.038, 0.075) * (1.0 - sky) + vec3(1.5, 1.0, 0.58) * carried + vec3(1.5, 0.8, 0.34) * vDig.z * vDig.z;
         reflectedLight.indirectDiffuse += diffuseColor.rgb * lit;
       }`);
   };
-  mat.customProgramCacheKey = () => "dug-ground-4";
+  mat.customProgramCacheKey = () => "dug-ground-6";
   return mat;
 }
 

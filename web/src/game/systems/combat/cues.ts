@@ -10,6 +10,7 @@
  * - `trailOn`, `cuesDue` and `stepsCrossed` read the clip's markers for the trail, sounds and steps.
  */
 import { sfxAt, steps, stride, trail, type SfxCue } from "../../engine/anim/markers.ts";
+import { noteLanded } from "../../combat/hero-guard.ts";
 import { attackId, type AttackId, type AttackSlot, type HitEvent, type Vec3 } from "./types.ts";
 
 export type SwingSlot = Extract<AttackSlot, "light1" | "light2" | "light3" | "heavy">;
@@ -34,11 +35,12 @@ export type HitFeedback = {
   shake: number;
 };
 
-/** What effects and audio show for a connecting blow (unchanged from before CB-00). */
+/** What effects and audio show for a connecting blow of yours. CB-04: a riposte that lands bursts amber and holds the frame longest. */
 export function hitFeedback(e: HitEvent, o: { crit?: boolean; open?: boolean } = {}): HitFeedback {
   const slot = slotOf(e.attack);
   const heavy = slot === "heavy";
   const finisher = slot === "light3";
+  if (noteLanded()) return { sparks: [16, 7], floater: "crit", burst: [26, 0xffa62e], hitStop: 0.12, shake: 0.26 };
   return {
     sparks: heavy ? [14, 6] : [8, 4],
     floater: heavy || finisher || o.crit || o.open ? "crit" : "dmg",

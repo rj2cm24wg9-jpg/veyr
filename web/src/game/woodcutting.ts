@@ -188,7 +188,7 @@ export function seedlingGeo() {
 }
 
 /** How far out from the middle of the stump a seedling stands, clear of the cut face, and how tall it gets. */
-const BESIDE = 0.5, SEEDLING = 1.7;
+const BESIDE = 0.6, SEEDLING = 1.7;
 
 /**
  * How big the new growth is, 0 to 1. It comes up once the felled tree has gone, gains height for as long as the realm keeps
@@ -415,8 +415,8 @@ export class Woodcutting {
     }
     this.put(this.notches[t.slot], notch);
     if (shoot) {
-      if (isPine(n)) { // beside the stump, on the side the axe came from, so the cut face stays in view
-        const x = n.x + t.dx * BESIDE, z = n.z + t.dz * BESIDE;
+      if (isPine(n)) { // off to one side of whoever cut it, so neither hides the other
+        const x = n.x + (t.dx * 0.25 + t.dz * 0.97) * BESIDE, z = n.z + (t.dz * 0.25 - t.dx * 0.97) * BESIDE;
         m4.compose(pos.set(x, this.fx.ground ? this.fx.ground(x, z) : n.y, z), yaw.setFromAxisAngle(UP, t.turn), scale.setScalar(grown * SEEDLING));
       } else m4.compose(pos.set(n.x, n.y + 0.3 * t.size, n.z), yaw.setFromAxisAngle(UP, t.turn), scale.setScalar(grown * 1.25 * t.size));
     }

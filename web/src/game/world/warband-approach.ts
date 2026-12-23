@@ -6,6 +6,7 @@ import { tag } from "../engine/tag";
 import type { Colliders } from "./collide";
 import { BONES, GATE, MARK, POST, STAKES, STAND, STANDARD, WATCH, lineNear, signed, type Spot } from "./warband-line";
 import { buildWardenDoor } from "./warden-door";
+import { trodden } from "./toy-road-line";
 import { barren } from "./warden-line";
 
 /**
@@ -195,7 +196,7 @@ export function buildWarbandApproach(parent: THREE.Object3D, h: (x: number, z: n
   lod.addLevel(new THREE.Group().add(root), 0);
   lod.addLevel(new THREE.Object3D(), low ? FAR.low : FAR.high);
   parent.add(lod);
-  burn(parent, (x, z) => signed(x, z) > -1 || Math.hypot(x - STAND.x, z - STAND.z) < 3.6 || barren(x, z, low ? 6.5 : 0)); // once for both places: it can only be done once
+  burn(parent, (x, z) => signed(x, z) > -1 || Math.hypot(x - STAND.x, z - STAND.z) < 3.6 || barren(x, z, low ? 6.5 : 0) || trodden(x, z, low ? 32 : 0)); // once for all of it: it can only be done once
   buildWardenDoor(parent, h, col, quality); // the other end of the walk: Bram's ground
 
   // what stands in the way of a tree or a rock stays out; asked before any of our own colliders exist

@@ -4,6 +4,7 @@ import { painted } from "../engine/kit";
 import { loadModel } from "../engine/models";
 import { tag } from "../engine/tag";
 import type { Colliders } from "./collide";
+import { toyRoad } from "./toy-road";
 import { CLAWS, CREEPERS, DOOR, FOOT, GROVE, WATCHPOST, within, type Spot } from "./warden-line";
 
 /**
@@ -12,14 +13,14 @@ import { CLAWS, CREEPERS, DOOR, FOOT, GROVE, WATCHPOST, within, type Spot } from
  * it grown into the wood, and a ring of roots lies on the very circle where he wakes. Sap shows in their seams: dull from
  * the path, brighter as you come up, breathing slowly; the ring itself stirs. (Red on the ground still only ever means a blow.)
  *
- * Scenery and small colliders only. One draw call on every tier, plus the turned earth on Medium and High. Low is over its
+ * Scenery and small colliders only. One draw call on every tier (the road from the castle is in it too), plus the turned earth on Medium and High. Low is over its
  * budget here before this, so there it pays its way: while the door is near enough to draw, it draws the world's few embers
  * too, in the place of the call they had to themselves, and nothing small grows on the ground the roots have turned.
  */
 export const WARDEN_KIT = "/models/over_prop_warden_a.glb";
 
 const DEEP = 0.63; // how far the kit's roots run on below the ground (make_warden_kit.py)
-const FAR = { low: 60, high: 120 };
+const FAR = { low: 68, high: 120 }; // Low: as far as the castle door, because the road to it is in the same mesh
 
 /** 0 from the fork, 1 at the door: how awake the roots look. */
 export const waking = (distance: number) => 1 - THREE.MathUtils.smoothstep(distance, 10, 27);
@@ -27,20 +28,23 @@ export const waking = (distance: number) => 1 - THREE.MathUtils.smoothstep(dista
 type Geo = THREE.BufferGeometry;
 type Ground = (x: number, z: number) => number;
 
-/** Plain position, normal, colour, and aLive: how much a point glows, how much of that breathes, how far it heaves. */
-function living(g: Geo, glow = 0, breath = 0, heave: (i: number) => number = () => 0): Geo {
+/**
+ * Plain position, normal, colour, and aLive: how much a point glows, how much of that breathes, how far it heaves, and
+ * how many metres along the road's root it lies (0 for everything else; toy-road.ts).
+ */
+export function living(g: Geo, glow = 0, breath = 0, heave: (i: number) => number = () => 0, run: (i: number) => number = () => 0): Geo {
   const flat = g.index ? g.toNonIndexed() : g;
   for (const n of Object.keys(flat.attributes)) if (!["position", "normal", "color"].includes(n)) flat.deleteAttribute(n);
   const c = flat.getAttribute("color"), n = c.count;
   flat.setAttribute("color", new THREE.Float32BufferAttribute(Array.from({ length: n }, (_, i) => [c.getX(i), c.getY(i), c.getZ(i)]).flat(), 3));
-  flat.setAttribute("aLive", new THREE.Float32BufferAttribute(Array.from({ length: n }, (_, i) => [glow, breath, heave(i)]).flat(), 3));
+  flat.setAttribute("aLive", new THREE.Float32BufferAttribute(Array.from({ length: n }, (_, i) => [glow, breath, heave(i), run(i)]).flat(), 4));
   return flat;
 }
 
 /** The roots along the ground: a ridge that follows the land, and a broken seam of sap along its top. */
-function creeper({ pts: all, heave }: (typeof CREEPERS)[number], h: Ground, low: boolean): Geo[] {
-  const pts = low ? all.filter((_, i) => i % 2 === 0) : all, across = low ? 2 : 4;
-  const wood = { pos: [] as number[], col: [] as number[], lift: [] as number[] }, sap = { pos: [] as number[], col: [] as number[], lift: [] as number[] };
+export function creeper({ pts: all, heave }: { pts: readonly { x: number; z: number; r: number; s?: number }[]; heave: number }, h: Ground, low: boolean): Geo[] {
+  const pts = low && all[0].s === undefined ? all.filter((_, i) => i % 2 === 0) : all, across = low ? 2 : 4;
+  const bare = () => ({ pos: [] as number[], col: [] as number[], lift: [] as number[], run: [] as number[] }), wood = bare(), sap = bare();
   const rows = pts.map((p, i) => {
     const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], d = Math.hypot(b.x - a.x, b.z - a.z) || 1;
     const nx = -(b.z - a.z) / d, nz = (b.x - a.x) / d;
@@ -50,21 +54,32 @@ function creeper({ pts: all, heave }: (typeof CREEPERS)[number], h: Ground, low:
       return [x, h(x, z) + v * p.r, z];
     });
   });
-  const quad = (into: typeof wood, q: number[][], c: number[], lift: number) => {
-    for (const k of [0, 1, 2, 2, 1, 3]) { into.pos.push(...q[k]); into.col.push(...c); into.lift.push(lift); }
+  const quad = (into: typeof wood, q: number[][], c: number[], lift: number, i: number, c2 = c) => {
+    for (const k of [0, 1, 2, 2, 1, 3]) { into.pos.push(...q[k]); into.col.push(...(k > 1 ? c2 : c)); into.lift.push(lift); into.run.push(pts[k > 1 ? i + 1 : i].s ?? 0); }
   };
-  const split = (i: number) => i >= 0 && i + 1 < rows.length && Math.sin(i * 2.3) > -0.35;
+  const road = pts[1].s !== undefined, wide = road ? (low ? 0.24 : 0.36) : low ? 0.22 : 0.24; // the road's seam is there to be followed: wider, and seldom broken
+  const split = (i: number) => i >= 0 && i + 1 < rows.length && Math.sin(i * 2.3) > (road ? -0.85 : -0.35);
   const mid = across / 2;
+  // the colour is the row's, so one length runs into the next; moss comes and goes on one shoulder
+  const bark = (i: number, k: number) => {
+    const shade = 0.85 + 0.22 * Math.sin(i * 1.9), moss = k === mid - 1 ? 0.7 * THREE.MathUtils.smoothstep(Math.sin(i * 0.9), -0.2, 0.9) : 0;
+    return [0.14 * shade, 0.095 * shade, 0.07 * shade].map((v, n) => THREE.MathUtils.lerp(v, [0.12, 0.145, 0.055][n], moss));
+  };
   for (let i = 0; i + 1 < rows.length; i++) {
-    const [a, b] = [rows[i], rows[i + 1]], shade = 0.8 + 0.3 * Math.sin(i * 2.9);
-    for (let k = 0; k < across; k++) quad(wood, [a[k], a[k + 1], b[k], b[k + 1]], k === mid - 1 && Math.sin(i * 1.3) > 0.2 ? [0.13, 0.16, 0.055] : [0.14 * shade, 0.095 * shade, 0.07 * shade], heave);
+    const [a, b] = [rows[i], rows[i + 1]];
+    for (let k = 0; k < across; k++) quad(wood, [a[k], a[k + 1], b[k], b[k + 1]], bark(i, k), heave, i, bark(i + 1, k));
     if (split(i)) {
       // from the crown a little way down either side, closing to a point where the split ends
       const lip = (row: number[][], side: number, open: boolean) => {
-        const k = open ? (low ? 0.22 : 0.24) : 0.01, p = row[mid], q = row[mid + side];
+        const k = open ? wide : 0.01, p = row[mid], q = row[mid + side];
         return [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k + 0.015, p[2] + (q[2] - p[2]) * k];
       };
-      quad(sap, [lip(a, -1, split(i - 1)), lip(a, 1, split(i - 1)), lip(b, -1, split(i + 1)), lip(b, 1, split(i + 1))], [1, 0.3, 0.035], heave);
+const crown = (row: number[][]) => [row[mid][0], row[mid][1] + 0.02, row[mid][2]];
+      const [a0, b0] = [split(i - 1), split(i + 1)], amber = [1, 0.3, 0.035];
+      if (road) { // down from the crown on the side the road sees, and on the other where there is triangle to spare
+        quad(sap, [lip(a, -1, a0), crown(a), lip(b, -1, b0), crown(b)], amber, heave, i);
+        if (!low) quad(sap, [crown(a), lip(a, 1, a0), crown(b), lip(b, 1, b0)], amber, heave, i);
+      } else quad(sap, [lip(a, -1, a0), lip(a, 1, a0), lip(b, -1, b0), lip(b, 1, b0)], amber, heave, i);
     }
   }
   return [wood, sap].map((m, i) => {
@@ -72,27 +87,50 @@ function creeper({ pts: all, heave }: (typeof CREEPERS)[number], h: Ground, low:
     g.setAttribute("position", new THREE.Float32BufferAttribute(m.pos, 3));
     g.setAttribute("color", new THREE.Float32BufferAttribute(m.col, 3));
     g.computeVertexNormals();
-    return living(g, i, i, (n) => m.lift[n]);
+    return living(g, i, i, (n) => m.lift[n], (n) => m.run[n]);
   });
 }
 
-function livingMaterial() {
+/** Low: leaves out the triangles nobody can see, those in the earth and the undersides of what lies near it. */
+export function seen(g: Geo, h: Ground): Geo {
+  const p = g.getAttribute("position"), keep: number[] = [], [a, b, c, n] = [0, 1, 2, 3].map(() => new THREE.Vector3());
+  for (let i = 0; i < p.count; i += 3) {
+    a.fromBufferAttribute(p, i); b.fromBufferAttribute(p, i + 1); c.fromBufferAttribute(p, i + 2);
+    const up = [a, b, c].map((v) => v.y - h(v.x, v.z));
+    n.copy(b).sub(a).cross(c.clone().sub(a)).normalize();
+    if (Math.max(...up) > 0.03 && !(n.y < -0.6 && Math.min(...up) < 0.9)) keep.push(i, i + 1, i + 2);
+  }
+  const out = new THREE.BufferGeometry();
+  for (const [name, attr] of Object.entries(g.attributes)) out.setAttribute(name, new THREE.Float32BufferAttribute(keep.flatMap((i) => Array.from({ length: attr.itemSize }, (_, k) => attr.getComponent(i, k))), attr.itemSize));
+  return out;
+}
+
+/** Metres between two pulses of sap on the road's root, and how fast they run: a little quicker than a sprint, always towards Bram. */
+export const PULSE = { gap: 22, speed: 9 } as const;
+
+export function livingMaterial(low: boolean) {
   const uniforms = { uWake: { value: 0 }, uBreath: { value: 1 }, uTime: { value: 0 } };
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.94, side: THREE.DoubleSide });
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms);
     s.vertexShader = s.vertexShader
-      .replace("#include <common>", "#include <common>\nattribute vec3 aLive; varying vec2 vLive; uniform float uWake; uniform float uTime;")
+      .replace("#include <common>", "#include <common>\nattribute vec4 aLive; varying vec2 vLive; varying float vRun; uniform float uWake; uniform float uTime;")
       .replace("#include <begin_vertex>", `#include <begin_vertex>
-        vLive = aLive.xy;
-        transformed.y += aLive.z * uWake * 0.09 * max(0.0, sin(uTime * 1.5 + position.x * 0.55 + position.z * 0.4));`);
+        vLive = aLive.xy; vRun = aLive.w;
+        if (aLive.w > 0.0) { float b = mod(uTime * PULSE_SPEED - aLive.w, PULSE_GAP); transformed.y += 0.07 * exp(-b * b * 0.35); }
+        transformed.y += aLive.z * uWake * 0.09 * max(0.0, sin(uTime * 1.5 + position.x * 0.55 + position.z * 0.4));`)
+      .replace(/PULSE_SPEED/g, PULSE.speed.toFixed(1)).replace(/PULSE_GAP/g, PULSE.gap.toFixed(1));
     s.fragmentShader = s.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying vec2 vLive; uniform float uBreath;")
+      .replace("#include <common>", "#include <common>\nvarying vec2 vLive; varying float vRun; uniform float uBreath; uniform float uTime;")
       .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
-        totalEmissiveRadiance += vColor.rgb * vLive.x * mix(1.0, uBreath, vLive.y);
-        diffuseColor.rgb *= 1.0 - min(vLive.x, 1.0);`);
+        // a bright head with a tail behind it, over a seam that never quite goes out
+        float behind = mod(uTime * PULSE_SPEED - vRun, PULSE_GAP);
+        float glow = vRun > 0.0 ? 0.35 + PULSE_PEAK * exp(-behind * 0.42) * smoothstep(0.0, 0.5, behind) : mix(1.0, uBreath, vLive.y);
+        totalEmissiveRadiance += vColor.rgb * vLive.x * glow;
+        diffuseColor.rgb *= 1.0 - min(vLive.x, 1.0);`)
+      .replace("PULSE_PEAK", low ? "1.1" : "3.0").replace(/PULSE_SPEED/g, PULSE.speed.toFixed(1)).replace(/PULSE_GAP/g, PULSE.gap.toFixed(1));
   };
-  mat.customProgramCacheKey = () => "warden-living";
+  mat.customProgramCacheKey = () => "warden-living" + low;
   return { mat, uniforms };
 }
 
@@ -144,6 +182,8 @@ export function buildWardenDoor(parent: THREE.Object3D, h: Ground, col: Collider
   col.circle(stump.x, stump.z, 0.6);
   col.circle(staff.x, staff.z, 0.2);
 
+  const road = toyRoad(h, col, low);
+
   const lod = new THREE.LOD();
   lod.name = "warden-door";
   lod.position.set(DOOR.x, h(DOOR.x, DOOR.z), DOOR.z);
@@ -158,7 +198,7 @@ export function buildWardenDoor(parent: THREE.Object3D, h: Ground, col: Collider
   if (low && terrain) stain(terrain);
   else root.add(turnedEarth(h));
 
-  void loadModel(WARDEN_KIT).then((t) => {
+  void Promise.all([loadModel(WARDEN_KIT), road]).then(([t, toys]) => {
     const m = new THREE.Matrix4(), up = new THREE.Vector3(0, 1, 0);
     const place = (name: string, p: Spot, size = 1, sink = 0) =>
       (t.scene.getObjectByName(name) as THREE.Mesh).geometry.clone().applyMatrix4(m.compose(new THREE.Vector3(p.x, h(p.x, p.z) - DEEP * size - sink, p.z), new THREE.Quaternion().setFromAxisAngle(up, p.yaw), new THREE.Vector3(size, size, size)));
@@ -167,7 +207,9 @@ export function buildWardenDoor(parent: THREE.Object3D, h: Ground, col: Collider
       living(place("post", WATCHPOST)), living(place("post_lit", WATCHPOST), 2.4),
       ...claws.flatMap((p) => [living(place("claw", p, p.size, 0.1)), living(place("claw_sap", p, p.size, 0.1), 1, 1)]),
       ...CREEPERS.filter((_, i) => !low || i !== 1).flatMap((c) => creeper(c, h, low)), // Low: one strand to the ring
+      ...toys((name, p, size) => place(name, p, size, 0.1)),
     ];
+    if (low) parts.splice(0, parts.length, ...parts.map((g) => seen(g, h)));
     // Low: the embers of the world's fires, all in one small mesh; copied in here, and the original shown when this is not
     const embers = low ? (parent.children.find((o) => o.name === "ember") as THREE.Mesh | undefined) : undefined;
     if (embers) {
@@ -175,7 +217,7 @@ export function buildWardenDoor(parent: THREE.Object3D, h: Ground, col: Collider
       e.setAttribute("color", new THREE.Float32BufferAttribute(Array.from({ length: e.getAttribute("position").count }, () => [r, g, b]).flat(), 3));
       parts.push(living(e, 1));
     }
-    const { mat, uniforms } = livingMaterial();
+    const { mat, uniforms } = livingMaterial(low);
     const all = tag(new THREE.Mesh(mergeGeometries(parts)!, painted(mat)), "prop", "over");
     all.name = "warden-living";
     all.castShadow = all.receiveShadow = !low;

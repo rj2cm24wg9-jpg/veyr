@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { rng } from "./engine/noise.ts";
+import { surface } from "./engine/surface.ts";
 import { tag } from "./engine/tag.ts";
 
 /** What this layer needs to know of a choppable tree: the same node the realm counts. */
@@ -180,7 +181,7 @@ export class Woodcutting {
     this.fx = fx;
     const parts = [...PAINT.map(markGeo), notchGeo(), logGeometry(), shootGeo()];
     const verts = parts.reduce((n, g) => n + g.getAttribute("position").count, 0), index = parts.reduce((n, g) => n + g.index!.count, 0);
-    const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+    const mat = surface({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.92 });
     this.root = tag(new THREE.BatchedMesh(MAX_TREES * 3 + MAX_LOGS, verts, index, mat), "prop", "shared");
     this.root.name = "woodcutting";
     this.root.receiveShadow = true;

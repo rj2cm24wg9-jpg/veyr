@@ -1,9 +1,11 @@
 import {
   BoxGeometry, BufferGeometry, CanvasTexture, Color, ConeGeometry, CylinderGeometry, Float32BufferAttribute, Matrix4, Mesh, MeshLambertMaterial, PlaneGeometry, SRGBColorSpace, Vector3,
+  type BufferAttribute, type DirectionalLight, type ShaderMaterial,
 } from "three";
 import { boxUV, merge, tint } from "../engine/kit.ts";
 import { lowTier } from "../engine/lowTier.ts";
 import { tag } from "../engine/tag.ts";
+import { Flock, buildDoves, doves } from "./hearthfen-doves.ts";
 import { trodden } from "./hearthfen-ground.ts";
 import { buildLanterns, byHand } from "./hearthfen-lanterns.ts";
 import { BARROW_MESH, BOARD_MESH, STALL_MESH } from "./hearthfen-market-meshes.ts";
@@ -26,6 +28,14 @@ export const MARKET = {
 /** The middle of the lane between the stall and the well; its x runs from one to the other. */
 const CROSSING = { x: 0.75, z: -5.05, yaw: -0.2 } as const;
 
+/** Where the doves feed: on the old paving, clear of Corrin's two stops. */
+export const FEED = [[2.3, -3.9], [2.9, -5.4], [2.0, -4.9], [2.9, -2.9], [2.2, -5.9], [3.2, -4.6], [2.1, -3.0], [3.3, -6.6]] as const;
+/** Where they fly to: along the awning and the noticeboard's ridge, in the piece's own metres. */
+export const PERCHES = [
+  ["stall", -1.1, 2.45, 0.1], ["board", 0.5, 2.64, 0], ["stall", 0.2, 2.53, -0.35], ["board", -0.7, 2.64, 0], ["stall", 1.15, 2.43, 0.2],
+  ["stall", -0.45, 2.41, 0.3], ["board", 1.0, 2.64, 0], ["stall", 0.7, 2.57, -0.5],
+] as const;
+
 type Mark = "anvil" | "bench" | "hive" | "bed" | "north" | "east" | "trade" | "notice";
 /** x, z, yaw (the painted face looks along it), mark */
 export const SIGNS: readonly (readonly [number, number, number, Mark])[] = [
@@ -46,6 +56,8 @@ export const PAPERS = [
   { id: "scrap", px: [704, 352, 160, 96], x: -0.74, y: 1.05, w: 0.46, h: 0.28, turn: 0.06 },
 ] as const;
 const SHEET = { w: 1024, h: 512 };
+/** a plain patch of the sheet, for what is only painted by its corners */
+const WHITE = [944, 440, 64, 64] as const;
 
 /** Reads what tools/asset-pipeline/hearthfen_kit.py packed: shared points (11, 10 and 11 bits across the piece), three 5-bit shades a face, the piece's colours (16-bit), which one each face has, the way from its first corner to the other two, and the steps from one first corner to the next. The faces Low leaves out come last. */
 export function unpackMarket(packed: string, low = false) {
@@ -77,14 +89,21 @@ export function unpackMarket(packed: string, low = false) {
 type Spot = { x: number; z: number; yaw: number };
 export const frame = (ctx: Ctx, s: Spot) => new Matrix4().makeRotationY(s.yaw).setPosition(s.x, ctx.h(s.x, s.z), s.z);
 
+/** Four panes: the iron cap and foot hide where a top and a bottom would be. */
+const pane = () => {
+  const g = new BoxGeometry(0.16, 0.25, 0.16), faces = [...g.index!.array];
+  faces.splice(12, 12);
+  return g.setIndex(faces);
+};
+
 /** A hanging lantern: iron cap and foot, glass from the village's window material (it lights at dusk with the houses), and a warm pool of light. */
 export function lantern(ctx: Ctx, m: Matrix4, x: number, y: number, z: number) {
   const iron = (g: BufferGeometry, dy: number) => ctx.batch.add("flat", ctx.M.flat, tint(g.translate(x, y + dy, z).applyMatrix4(m), 0x3c3a3a), false);
-  iron(new ConeGeometry(0.17, 0.13, 4).rotateY(Math.PI / 4), 0.19);
-  iron(new ConeGeometry(0.15, 0.05, 4, 1, true).rotateY(Math.PI / 4), -0.13);
+  iron(new ConeGeometry(0.17, 0.13, 4, 1, lowTier()).rotateY(Math.PI / 4), 0.19);
+  iron(new ConeGeometry(0.15, 0.05, lowTier() ? 3 : 4, 1, true).rotateY(Math.PI / 4), -0.13);
   // the dark glass a player sees when it is out, just inside the lit one
   ctx.batch.add("flat", ctx.M.flat, tint(new CylinderGeometry(0.085, 0.085, 0.23, 3, 1, true).translate(x, y, z).applyMatrix4(m), 0x4a3a28), false);
-  ctx.batch.add("window", ctx.M.window, new BoxGeometry(0.16, 0.25, 0.16).translate(x, y, z).applyMatrix4(m), false);
+  ctx.batch.add("window", ctx.M.window, pane().translate(x, y, z).applyMatrix4(m), false);
   const p = new Vector3(x, y, z).applyMatrix4(m);
   ctx.glows.push({ x: p.x, y: p.y, z: p.z, size: 3, color: 0xffb060 });
   ctx.lamps.push(p);
@@ -101,7 +120,9 @@ export function buildMarket(ctx: Ctx) {
     ctx.col.box(s.x, s.z, s.w, s.d, s.yaw);
   }
   const stall = frame(ctx, MARKET.stall), board = frame(ctx, MARKET.board);
-  ctx.batch.add("planks", ctx.M.planks, boxUV(3, 0.9, 1, 1, 1).translate(0, 0.45, 0.55).applyMatrix4(stall));
+  const counter = boxUV(3, 0.9, 1, 1, 1), sides = [...counter.index!.array];
+  sides.splice(18, 6); // it stands on the ground
+  ctx.batch.add("planks", ctx.M.planks, counter.setIndex(sides).translate(0, 0.45, 0.55).applyMatrix4(stall));
   trodden(ctx, stall, 0, 1.45, 2.2, 1.3, 6, true); // where his customers stand
   const flags = paving(ctx, [
     { m: stall, x: 0, z: 2, long: 4, wide: 1.9, seed: 11, sunk: 0.12 },
@@ -151,17 +172,35 @@ export function buildSigns(ctx: Ctx) {
   };
   for (const [x, z, yaw, mark] of SIGNS) {
     const m = frame(ctx, { x, z, yaw });
-    ctx.batch.add("flat", ctx.M.flat, tint(new CylinderGeometry(0.1, 0.1, 1.9, 4, 1, true).rotateY(Math.PI / 4).translate(0, 0.95, 0).applyMatrix4(m), 0x4a3f34));
+    ctx.batch.add("flat", ctx.M.flat, tint(new CylinderGeometry(0.1, 0.1, 1.9, lowTier() ? 3 : 4, 1, true).rotateY(Math.PI / 4).translate(0, 0.95, 0).applyMatrix4(m), 0x4a3f34));
     ctx.col.circle(x, z, 0.15);
     plaque(m, mark, 1.1, 0.55, 1.62, 0.09);
   }
   const board = frame(ctx, MARKET.board);
   plaque(board, "notice", 0.92, 0.46, 2.62, 0.52);
   PAPERS.forEach((p, i) => parts.push(onSheet(new PlaneGeometry(p.w, p.h), p.px).rotateZ(p.turn).translate(p.x, p.y, 0.052 + i * 0.004).applyMatrix4(board)));
+  const n = doves(), flock = new Flock(FEED.slice(0, n).map(([x, z]) => ({ x, y: ctx.h(x, z) + 0.028, z })), PERCHES.slice(0, n).map(([on, x, y, z], i) => {
+    const at = new Vector3(x, y, z).applyMatrix4(frame(ctx, MARKET[on]));
+    return { x: at.x, y: at.y, z: at.z, yaw: MARKET[on].yaw + (i % 3 ? 1 : -1) * (1.15 + 0.3 * Math.sin(i * 2.7)) };
+  }), (x, z) => ctx.h(x, z) + 0.028);
+  const birds = buildDoves(unpackMarket, [(WHITE[0] + WHITE[2] / 2) / SHEET.w, 1 - (WHITE[1] + WHITE[3] / 2) / SHEET.h], flock);
+  parts.push(birds.geo);
   const mesh = new Mesh(merge(parts), new MeshLambertMaterial({ map: paintSheet(), vertexColors: true }));
   mesh.name = "hearthfen-signs";
   mesh.castShadow = true;
-  mesh.add(buildLanterns(ctx, MARKET.stall)); // the one thing here that hangs in the scene itself
+  const lanterns = buildLanterns(ctx, MARKET.stall), glow = lanterns.material as ShaderMaterial;
+  mesh.add(lanterns); // it hangs in the scene itself, like these signs
+  const at = mesh.geometry.getAttribute("position") as BufferAttribute, normal = mesh.geometry.getAttribute("normal") as BufferAttribute;
+  let sun: DirectionalLight | undefined, last = 0;
+  mesh.onBeforeRender = (_r, scene) => {
+    // the game's sun always aims at the player, and its glow says how dark it is
+    sun ??= scene.children.find((o): o is DirectionalLight => (o as DirectionalLight).isDirectionalLight);
+    const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000), you = sun?.target.position;
+    if (!you || dt <= 0 || Math.hypot(you.x - FEED[0][0], you.z - FEED[0][1]) > 60) return;
+    last = now;
+    flock.step(dt, you, (glow.uniforms.uI.value - 0.15) / 1.1);
+    birds.pose(at, normal, at.count - birds.corners);
+  };
   return tag(mesh, "prop");
 }
 
@@ -191,6 +230,7 @@ function paintSheet() {
     PAINT[p.id](g, w, h, r);
     g.restore();
   }
+  g.fillStyle = "#fff"; g.fillRect(...WHITE);
   const t = new CanvasTexture(canvas);
   t.colorSpace = SRGBColorSpace;
   t.anisotropy = 4;

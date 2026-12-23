@@ -150,6 +150,32 @@ export function crowdPlan(spots: Spot[], jobs: Job[], tier: CrowdTier, seed: str
 /** lamplighters step out: the round will not wait for them */
 const LAMP_PACE = 1.5;
 
+/** The points to walk through to get from one place to another without brushing anything; none when the straight way will do. */
+function around(from: Pt, to: Pt, clear: (x: number, z: number) => boolean): Pt[] {
+  const dx = to.x - from.x, dz = to.z - from.z, d = Math.hypot(dx, dz);
+  const open = (a: Pt, b: Pt) => {
+    const n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.25);
+    for (let i = 1; i < n; i++) if (!clear(a.x + ((b.x - a.x) * i) / n, a.z + ((b.z - a.z) * i) / n)) return false;
+    return true;
+  };
+  // somebody working among the pumpkins squeezes in as they always have
+  if (d < 1 || !clear(to.x, to.z) || open(from, to)) return [];
+  let first = -1, last = 0;
+  for (let s = 0; s < d; s += 0.25) if (!clear(from.x + (dx * s) / d, from.z + (dz * s) / d)) { if (first < 0) first = s; last = s; }
+  // one thing in the way: a step to the nearer side as they come up to it, and back as they leave it
+  const past = (side: number) => {
+    const at = (s: number) => ({ x: from.x + (dx * s - dz * side) / d, z: from.z + (dz * s + dx * side) / d });
+    const a = at(Math.max(d * 0.1, first - 0.6)), b = at(Math.min(d * 0.9, last + 0.6));
+    return clear(a.x, a.z) && clear(b.x, b.z) && open(from, a) && open(a, b) && open(b, to) ? [a, b, to] : null;
+  };
+  if (first >= 0) for (let off = 0.2; off <= 3; off += 0.2) for (const side of [1, -1]) {
+    // with room to spare where there is any, as people cut their corners
+    const way = past(off * side);
+    if (way) return past((off + 0.35) * side) ?? way;
+  }
+  return wayHome(from, to, clear) ?? [];
+}
+
 export class Crowd {
   private batches: CrowdBatch[] = [];
   private members: Member[] = [];
@@ -323,11 +349,13 @@ export class Crowd {
         turnTo(p, task.face ?? p.yaw, dt * 6);
         p.clip = "weave";
         m.wait -= dt;
-        if (m.wait <= 0) this.next(m);
+        if (m.wait <= 0) this.next(m, clear);
       } else if (dpl < 1 && !m.hop && m.p.clip !== "light") {
         // step aside from the player rather than stand in their way
         let ax = (p.x - player.x) / (dpl || 1), az = (p.z - player.z) / (dpl || 1);
-        if (stop && !stop.wait && dist < 1.6) this.next(m); // stood on the corner they were turning at: near enough
+        const then = m.path[0];
+        if (stop && !stop.wait && dist < 1.6) this.next(m, clear); // stood on the corner they were turning at: near enough
+        else if (then && !then.hop && !then.step && dist < 1.6) this.corner(m);
         else if (dist > near) {
           // on their way somewhere: round the player on the side that gets them there, not back and forth
           const side = az * dx - ax * dz < 0 ? -1 : 1;
@@ -361,7 +389,7 @@ export class Crowd {
           m.stuck = 0;
           if (this.detour(m, clear)) this.corner(m);
           else if (m.path.length) this.corner(m);
-          else if (m.job && m.day === "out") this.next(m);
+          else if (m.job && m.day === "out") this.next(m, clear);
           else {
             m.tx = p.x;
             m.tz = p.z;
@@ -376,7 +404,7 @@ export class Crowd {
         m.stuck = 0;
         const stop = m.job.stops[m.at];
         m.wait -= dt;
-        if (m.wait <= 0 && m.job.stops.length > 1) this.next(m);
+        if (m.wait <= 0 && m.job.stops.length > 1) this.next(m, clear);
         // somebody close by gets the attention of anyone with nothing in hand
         if (stop.wait > 0) {
           p.clip = dpl < 2.6 && !busy ? (m.job.gait === "carry" ? "hold" : "idle") : this.atRest(m);
@@ -568,13 +596,15 @@ export class Crowd {
     this.corner(m);
   }
 
-  /** set off for the next stop of the round */
-  private next(m: Member) {
+  /** set off for the next stop of the round, round whatever stands in the way: the better tiers put out things Low does not */
+  private next(m: Member, clear: (x: number, z: number) => boolean) {
     m.at = (m.at + 1) % m.job!.stops.length;
     const s = m.job!.stops[m.at];
     m.tx = s.x;
     m.tz = s.z;
     m.wait = s.wait * (0.8 + this.rand() * 0.4);
+    m.path = around(m.p, s, clear);
+    if (m.path.length) this.corner(m);
   }
 
   /** call `say` for everyone greeting the player just now */

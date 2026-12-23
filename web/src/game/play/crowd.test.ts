@@ -110,6 +110,57 @@ test("Hearthfen's rounds: every tier fits its budget, Low sees work, talk and wa
   }
 });
 
+/** a round thing `r` across the middle that people are kept 0.38 m off, as the game does it */
+const post = (px: number, pz: number, r: number) => (x: number, z: number) => {
+  const d = Math.hypot(x - px, z - pz), min = r + 0.38;
+  return d >= min ? { x, z } : { x: px + ((x - px) / (d || 1)) * min, z: pz + ((z - pz) / (d || 1)) * min };
+};
+
+test("something stood on a round at the better tiers is walked round, never scraped along", async () => {
+  const { Crowd } = await import("./crowd.ts");
+  const THREE = await import("three");
+  // the stone well Medium and High put by the north road, then the same thing square in the way
+  for (const [px, pz] of [[-0.5, 8.5], [0.7, 8.5]]) {
+    const solid = post(px, pz, 1);
+    const c = new Crowd(new THREE.Group(), "over", [], "high", "crowd-over", () => 0.5, HEARTHFEN_LIFE);
+    const far = { x: 200, z: 200 }, cam = { x: 0, z: 0 }, at = new Set<number>();
+    let pushed = 0, widest = 0;
+    const resolve = (x: number, z: number) => solid(x, z);
+    for (let t = 0; t < 200; t += 0.05) {
+      c.update(0.05, false, true, () => 0, resolve, far, cam, 10, []);
+      const m = c.roll().find((q) => q.id === "north-walker")!;
+      at.add(m.at);
+      if (Math.hypot(m.x - px, m.z - pz) < 1.385) pushed++;
+      widest = Math.max(widest, Math.abs(m.x - 0.7));
+    }
+    assert.equal(pushed, 0, `well at ${px}: ${pushed} steps against it`);
+    assert.equal(at.size, 4, "the whole round");
+    assert.ok(widest < 2.2, `no wider of it than need be: ${widest.toFixed(1)} m`);
+    c.dispose();
+  }
+});
+
+test("stand on a corner of the way home and they still get home", async () => {
+  const { Crowd } = await import("./crowd.ts");
+  const THREE = await import("three");
+  const c = new Crowd(new THREE.Group(), "over", [], "low", "crowd-over", () => 0.5, HEARTHFEN_LIFE);
+  const cam = { x: 0, z: 0 };
+  // a long wall between the work and the houses beyond it
+  const solid = (x: number, z: number) => (Math.abs(z - 4) < 0.6 && x > -30 && x < 6 ? { x, z: z < 4 ? 3.4 : 4.6 } : { x, z });
+  let me = { x: 200, z: 200 };
+  const blocked = new Set<string>();
+  const targets = () => (c as unknown as { members: { job?: { id: string }; tx: number; tz: number; path: unknown[]; day: string }[] }).members;
+  for (let t = 0, hour = 17; t < 400; t += 0.05, hour = Math.min(19.4, hour + 0.05 / 90)) {
+    // always stood exactly where somebody means to turn next
+    const w = targets().find((q) => q.day === "going" && q.path.length);
+    if (w) { me = { x: w.tx, z: w.tz }; blocked.add(w.job!.id); }
+    c.update(0.05, false, true, () => 0, solid, me, cam, hour, []);
+  }
+  assert.ok(blocked.size > 0, "stood in somebody's way");
+  assert.deepEqual(c.roll().filter((q) => q.day !== "in").map((q) => q.id), [], `stood in the way of ${[...blocked]}`);
+  c.dispose();
+});
+
 test("a crowd member works, turns to a player who comes close, greets once, and walks the round", async () => {
   const { Crowd } = await import("./crowd.ts");
   const THREE = await import("three");

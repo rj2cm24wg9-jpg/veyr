@@ -240,10 +240,10 @@ export function painted<T extends THREE.Material>(mat: T, amount = 1): T {
 }
 
 /**
- * PERF-05: the chunk LOD switch distance is a per-tier value. Only Low builds far twins (ChunkBatch.add), so this is
- * Low's distance; Medium and High keep full detail at every range.
+ * PERF-05: the LOD switch distance is a per-tier value, measured to each plant. Only Low builds far shapes
+ * (ChunkBatch.add), so this is Low's distance; Medium and High keep full detail at every range.
  */
-export const LOD_NEAR_LOW = 70;
+export const LOD_NEAR_LOW = 32;
 
 export type Cullable = { cull: (x: number, z: number, d?: number) => void; maxDist: number };
 
@@ -260,16 +260,104 @@ function toneLeaves(g: THREE.BufferGeometry, x: number, z: number) {
   }
 }
 
+type Planted = { x: number; z: number; near: THREE.BufferGeometry; /** undefined: no LOD of its own; null: not drawn beyond the switch */ far?: THREE.BufferGeometry | null; distant?: THREE.BufferGeometry; reach: number };
+
+/** Plants this much past the switch keep the detail they had, so standing on the line does not flicker. */
+const LOD_HOLD = 3;
+/** Past this (m) a tree whose far shape carries a `distant` one shows that: mist hides a third of its colour by then. */
+const LOD_DISTANT = 64;
+/** The camera moves this far (m) before plants are chosen again. */
+const LOD_STEP = 2;
+/** Moved this far (m) since a chunk was last chosen, or first seen: choose it at once (a teleport, a new zone). */
+const LOD_JUMP = 12;
+
+/**
+ * Low's woodland: one mesh per chunk that holds every plant's near and far shape, and an index listing the one shape
+ * each plant shows now. Detail follows the distance to the plant instead of to its 64 m chunk, for the same one call.
+ */
+class PlantLod {
+  readonly geo = new THREE.BufferGeometry();
+  private readonly plants: { x: number; z: number; reach: number; runs: ([number, number] | null)[] }[] = [];
+  /** every shape's triangles, back to back; the drawn index copies runs out of it */
+  private readonly source: Uint16Array | Uint32Array;
+  private readonly shown: Uint8Array; // 0 nothing, 1 near, 2 far, 3 distant
+  private readonly index: THREE.BufferAttribute;
+
+  constructor(planted: Planted[]) {
+    const shapes = new Map<THREE.BufferGeometry, [number, number]>();
+    const list: THREE.BufferGeometry[] = [];
+    let at = 0;
+    const run = (g: THREE.BufferGeometry) => {
+      let r = shapes.get(g);
+      if (!r) {
+        shapes.set(g, (r = [at, g.index!.count]));
+        list.push(g);
+        at += g.index!.count;
+      }
+      return r;
+    };
+    let most = 0;
+    for (const p of planted) {
+      const near = run(p.near);
+      const far = p.far === null ? null : p.far ? run(p.far) : near;
+      const runs = [null, near, far, p.distant ? run(p.distant) : far];
+      this.plants.push({ x: p.x, z: p.z, reach: p.reach, runs });
+      most += Math.max(...runs.map((r) => r?.[1] ?? 0));
+    }
+    const all = merge(list);
+    for (const [name, attribute] of Object.entries(all.attributes)) this.geo.setAttribute(name, attribute);
+    const Index = all.getAttribute("position").count > 65535 ? Uint32Array : Uint16Array;
+    this.source = new Index(all.index!.array);
+    this.index = new THREE.BufferAttribute(new Index(most), 1).setUsage(THREE.DynamicDrawUsage);
+    this.geo.setIndex(this.index);
+    this.geo.computeBoundingSphere();
+    this.geo.setDrawRange(0, 0);
+    this.shown = new Uint8Array(this.plants.length);
+  }
+
+  /** Choose every plant's shape for a camera at (px, pz). Returns whether there is anything to draw. */
+  select(px: number, pz: number, near: number, reach: number) {
+    let changed = false;
+    this.plants.forEach((p, i) => {
+      const d = Math.hypot(p.x - px, p.z - pz), was = this.shown[i];
+      const hold = (shape: number) => (was && was <= shape ? LOD_HOLD : 0);
+      let now = d < near + hold(1) ? 1 : d < LOD_DISTANT + hold(2) ? 2 : 3;
+      if (!p.runs[now] || d > Math.min(p.reach, reach) + hold(3)) now = 0;
+      if (now !== was) {
+        this.shown[i] = now;
+        changed = true;
+      }
+    });
+    if (changed) {
+      let n = 0;
+      this.plants.forEach((p, i) => {
+        const r = p.runs[this.shown[i]];
+        if (!r) return;
+        this.index.array.set(this.source.subarray(r[0], r[0] + r[1]), n);
+        n += r[1];
+      });
+      this.index.clearUpdateRanges();
+      this.index.addUpdateRange(0, n);
+      this.index.needsUpdate = true;
+      this.geo.setDrawRange(0, n);
+    }
+    return this.geo.drawRange.count > 0;
+  }
+}
+
+/** One chunk of a ChunkBatch; the last four say where, and for what distances, its plants were last chosen. */
+type WoodChunk = { mesh: THREE.Mesh; lod?: PlantLod; cx: number; cz: number; drawn: boolean; px: number; pz: number; near: number; lim: number };
+
 /**
  * Static scatter baked into one mesh per chunk per material. All tree species share one
  * atlas material, so a chunk of forest is a single draw call.
  */
 export class ChunkBatch implements Cullable {
-  private buckets = new Map<string, { cx: number; cz: number; mat: THREE.Material; shadow: boolean; geos: THREE.BufferGeometry[]; farGeos: THREE.BufferGeometry[]; hasLod?: boolean; key: string }>();
+  private buckets = new Map<string, { cx: number; cz: number; mat: THREE.Material; shadow: boolean; geos: THREE.BufferGeometry[]; planted: Planted[]; key: string }>();
   /** budget category of every mesh this batch builds (engine/tag.ts) */
   cat: Cat = "foliage";
-  private meshes: { mesh: THREE.Mesh; far?: THREE.Mesh; cx: number; cz: number }[] = [];
-  /** PERF-04: chunks whose centre is farther than this (m) draw their `far` geometry. Far twins are only built on Low, so Medium and High never switch. */
+  private meshes: WoodChunk[] = [];
+  /** PERF-04: plants farther than this (m) show their `far` geometry. Far shapes are only built on Low, so Medium and High never switch. */
   public lodNear = LOD_NEAR_LOW;
   private chunk: number;
   public maxDist: number;
@@ -277,13 +365,13 @@ export class ChunkBatch implements Cullable {
     this.chunk = chunk;
     this.maxDist = maxDist;
   }
-  add(key: string, mat: THREE.Material, geo: THREE.BufferGeometry, x: number, y: number, z: number, ry = 0, sc = 1, sy = sc, shadow = false, sway?: { from: number; scale: number }, far?: THREE.BufferGeometry | null) {
+  add(key: string, mat: THREE.Material, geo: THREE.BufferGeometry, x: number, y: number, z: number, ry = 0, sc = 1, sy = sc, shadow = false, sway?: { from: number; scale: number }, far?: THREE.BufferGeometry | null, reach = Infinity) {
     const cx = Math.floor(x / this.chunk);
     const cz = Math.floor(z / this.chunk);
     const k = cx + "," + cz + "," + key;
     let b = this.buckets.get(k);
     if (!b) {
-      b = { cx: (cx + 0.5) * this.chunk, cz: (cz + 0.5) * this.chunk, mat, shadow, geos: [], farGeos: [], key };
+      b = { cx: (cx + 0.5) * this.chunk, cz: (cz + 0.5) * this.chunk, mat, shadow, geos: [], planted: [], key };
       this.buckets.set(k, b);
     }
     // trees (sway starts well off the ground) vary in height too; their girth, and so their collision, does not
@@ -301,58 +389,48 @@ export class ChunkBatch implements Cullable {
       g.applyMatrix4(m4);
       return prep(g);
     };
-    const near = bake(geo);
-    b.geos.push(near);
-    // on Low every member gets a far twin: its LOD where it has one, else itself (bushes share the trees' bucket)
-    if (lowTier()) {
-      if (far === undefined) b.farGeos.push(near);
-      else {
-        if (far) b.farGeos.push(bake(far)); // null: too small to see in a far chunk, left out
-        b.hasLod = true;
-      }
-    }
+    if (lowTier()) b.planted.push({ x, z, near: bake(geo), far: far ? bake(far) : far, distant: far?.userData.distant && bake(far.userData.distant), reach });
+    else b.geos.push(bake(geo));
   }
   build(parent: THREE.Object3D) {
     for (const b of this.buckets.values()) {
-      const g = mergeGeometries(b.geos, false);
+      const lod = b.planted.length ? new PlantLod(b.planted) : undefined;
+      const g = lod?.geo ?? mergeGeometries(b.geos, false);
       if (!g) continue;
-      g.computeBoundingSphere();
+      if (!lod) g.computeBoundingSphere();
       const mesh = new THREE.Mesh(g, b.mat);
       mesh.castShadow = b.shadow;
       mesh.receiveShadow = true;
       mesh.name = b.key;
       tag(mesh, this.cat);
       parent.add(mesh);
-      let far: THREE.Mesh | undefined;
-      // only for buckets holding at least one LOD'd tree (otherwise the far mesh would be a copy of the near one)
-      if (b.hasLod && b.farGeos.length) {
-        const fg = mergeGeometries(b.farGeos, false);
-        if (fg) {
-          fg.computeBoundingSphere();
-          far = new THREE.Mesh(fg, b.mat);
-          far.castShadow = b.shadow;
-          far.receiveShadow = true;
-          far.name = b.key;
-          far.visible = false;
-          tag(far, this.cat);
-          parent.add(far);
-        }
-      }
-      this.meshes.push({ mesh, far, cx: b.cx, cz: b.cz });
+      this.meshes.push({ mesh, lod, cx: b.cx, cz: b.cz, px: Infinity, pz: Infinity, near: 0, lim: 0, drawn: true });
     }
     this.buckets.clear();
   }
   cull(px: number, pz: number, dist = this.maxDist) {
     const lim = dist + this.chunk * 0.75;
+    // a world built on Low and then switched up shows every plant in full
+    const near = lowTier() ? this.lodNear : Infinity;
+    // the game culls four times a second: walking refreshes the two chunks left longest each time, not the whole wood at once
+    const stale: { m: WoodChunk; d: number }[] = [];
+    const choose = (m: WoodChunk) => {
+      m.drawn = m.lod!.select(px, pz, near, lim);
+      m.px = px;
+      m.pz = pz;
+      m.near = near;
+      m.lim = lim;
+    };
+    const ranged = (m: WoodChunk) => Math.hypot(m.cx - px, m.cz - pz) < lim;
     for (const m of this.meshes) {
-      const d = Math.hypot(m.cx - px, m.cz - pz);
-      const inRange = d < lim;
-      if (m.far) {
-        const near = inRange && d < this.lodNear;
-        m.mesh.visible = near;
-        m.far.visible = inRange && !near;
-      } else m.mesh.visible = inRange;
+      if (!m.lod || !ranged(m)) continue;
+      const d = Math.hypot(m.px - px, m.pz - pz);
+      if (near !== m.near || lim !== m.lim || d > LOD_JUMP) choose(m);
+      else if (d > LOD_STEP) stale.push({ m, d });
     }
+    stale.sort((a, b) => b.d - a.d);
+    for (const s of stale.slice(0, 2)) choose(s.m);
+    for (const m of this.meshes) m.mesh.visible = ranged(m) && m.drawn;
   }
 }
 
@@ -535,15 +613,27 @@ export function treeGeo(kind: TreeKind, seed: number): TreeGeo {
   const ftuv = farTrunkGeo.getAttribute("uv");
   for (let i = 0; i < ftuv.count; i++) ftuv.setXY(i, 0.012, 0.012);
   const far = merge([farTrunkGeo, farLeaves]);
+  // the furthest shape: the bare trunk and a quarter of the cards, larger again (PlantLod picks it)
+  const pole = farParts[0].clone();
+  const puv = pole.getAttribute("uv");
+  for (let i = 0; i < puv.count; i++) puv.setXY(i, 0.012, 0.012);
+  far.userData.distant = merge([pole, crown(rng(seed * 571 + kind.length * 3), clusters, Math.max(1, Math.round(cards / 4)), cardSize * 1.9, top, hue, quad, true)]);
   return { trunk: trunkGeo, leaves, whole, far, height: H, radius: R };
 }
 
-export function bushGeo(seed: number, size = 1, atlas = false) {
+export function bushGeo(seed: number, size = 1, atlas = false, cards = 9, grow = 1) {
   const r = rng(seed * 31 + 5);
   const clusters = [];
   const n = 2 + Math.floor(r() * 3);
   for (let i = 0; i < n; i++) clusters.push({ x: (r() - 0.5) * 1.6 * size, y: (0.6 + r() * 0.5) * size, z: (r() - 0.5) * 1.6 * size, rad: (0.8 + r() * 0.4) * size });
-  return crown(r, clusters, 9, 1.4 * size, new THREE.Vector3(0, 0, 0), new THREE.Color(0xffffff), ATLAS.bush, atlas);
+  return crown(r, clusters, cards, 1.4 * size * grow, new THREE.Vector3(0, 0, 0), new THREE.Color(0xffffff), ATLAS.bush, atlas);
+}
+
+/** Ground clutter that Low draws in the same call as the trees: it samples the leaf atlas' plain patch, as their wood does. */
+export function onLeafAtlas(geo: THREE.BufferGeometry) {
+  const g = prep(geo.clone()), uv = g.getAttribute("uv");
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, 0.012, 0.012);
+  return g;
 }
 
 /** Six crossed fern fronds leaning out from the centre. */

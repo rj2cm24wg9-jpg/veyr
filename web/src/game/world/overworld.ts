@@ -2,9 +2,9 @@ import * as THREE from "three";
 import { surface } from "../engine/surface";
 import { tag } from "../engine/tag";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { watery, Batch, ChunkBatch, Scatter, bushGeo, flatten, type Cullable, fernGeo, flowerGeo, grassGeo, LOD_NEAR_LOW, logGeo, mushroomGeo, prep, rockGeo, rootGeo, stumpGeo, tint, treeGeo, wheatGeo, type TreeKind } from "../engine/kit";
+import { watery, Batch, ChunkBatch, Scatter, bushGeo, flatten, type Cullable, fernGeo, flowerGeo, grassGeo, LOD_NEAR_LOW, logGeo, mushroomGeo, onLeafAtlas, prep, rockGeo, rootGeo, stumpGeo, tint, treeGeo, wheatGeo, type TreeKind } from "../engine/kit";
 import type { Mats } from "../engine/materials";
-import { starterScatter } from "../engine/lowTier";
+import { lowTier, starterScatter } from "../engine/lowTier";
 import { distToPolyline, fbm, rng, smoothstep } from "../engine/noise";
 import { DOOR_H, buildTerrain, rawHeight, type Terrain } from "../engine/terrain";
 import { bannerTex, blockTex, glowTex, shaftTex, signTex, waterNormalTex } from "../engine/textures";
@@ -25,6 +25,11 @@ import { buildVillageHouse } from "./village-kit";
 import { MARKET, buildMarket, buildSigns } from "./hearthfen-market";
 import { buildWell } from "./hearthfen-well";
 import { buildPlacedLandmarks } from "./landmark-kit";
+
+/** How far off (m) Low still draws the woodland floor: mushrooms and flowers, then rocks, logs and stumps. */
+const FLOWERS_LOW = 28;
+const CLUTTER_LOW = 70;
+const FERNS_LOW = 58;
 
 export type NodeKind = "flint" | "wood" | "fibre" | "stone" | "copper" | "iron";
 export type { NodeDef } from "./nodes";
@@ -156,22 +161,30 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
 
   const fernSet = new Scatter([{ geo: fernGeo(), mat: M.fern }], 64, 70);
   const bushGeos = [0, 1].map((i) => bushGeo(i + 3, 1, true));
+  const bushFar = [0, 1].map((i) => bushGeo(i + 3, 1, true, 4, 1.45)); // the same bush in fewer, larger cards (Low, far off)
   const rockGeos = [0, 1].map((i) => rockGeo(i + 1));
   const logG = logGeo(5, 0.42);
   const stumpG = stumpGeo(0.5, 0.6);
   const mushG = mushroomGeo(3);
   const flowerG = flowerGeo(11);
-  const bushAdd = (i: number, x: number, y: number, z: number, ry: number, sc: number) => forest.add("leaf", M.foliage, bushGeos[i % 2], x, y, z, ry, sc, sc, false, { from: 0.2, scale: 5 });
-  // PERF-04: far clutter chunks on Low draw coarser rocks and skip mushrooms and flowers (a couple of pixels at that range)
-  const farOf = new Map<THREE.BufferGeometry, THREE.BufferGeometry | null>([[mushG, null], [flowerG, null], ...rockGeos.map((g, i) => [g, rockGeo(i + 1, true, 0x8a847a, 1)] as const)]);
-  const flat = (g: THREE.BufferGeometry, x: number, y: number, z: number, ry: number, sc: number, sy = sc) => clutter.add("flat", M.clutter, g, x, y, z, ry, sc, sy, false, undefined, farOf.get(g));
+  const bushAdd = (i: number, x: number, y: number, z: number, ry: number, sc: number) => forest.add("leaf", M.foliage, bushGeos[i % 2], x, y, z, ry, sc, sc, false, { from: 0.2, scale: 5 }, bushFar[i % 2]);
+  // Low: rocks turn coarse with distance, mushrooms and flowers stop where they are a few pixels tall, and all of it is
+  // planted with the trees so that a chunk of woodland, floor included, is one draw
+  const low = lowTier();
+  const farOf = new Map<THREE.BufferGeometry, THREE.BufferGeometry | null>([[mushG, null], [flowerG, null], ...rockGeos.map((g, i) => [g, rockGeo(i + 1, true, 0x8a847a, 0)] as const)]);
+  const floor = new Map([mushG, flowerG, logG, stumpG, ...rockGeos].map((g) => [g, { geo: low ? onLeafAtlas(g) : g, far: low && farOf.get(g) ? onLeafAtlas(farOf.get(g)!) : farOf.get(g) }] as const));
+  const flat = (g: THREE.BufferGeometry, x: number, y: number, z: number, ry: number, sc: number, sy = sc) => {
+    const f = floor.get(g)!;
+    if (low) forest.add("leaf", M.foliage, f.geo, x, y, z, ry, sc, sy, true, { from: 0, scale: Infinity }, f.far, f.far === null ? FLOWERS_LOW : CLUTTER_LOW);
+    else clutter.add("flat", M.clutter, g, x, y, z, ry, sc, sy);
+  };
   scatters.push(fernSet);
   const cullStarterScatters = (x: number, z: number, distance: number, quality: string) => {
     const detail = starterScatter(quality, !!terrain.excavation);
     forest.lodNear = clutter.lodNear = detail?.near ?? LOD_NEAR_LOW;
     forest.cull(x, z, Math.min(distance, detail?.forest ?? forest.maxDist));
     clutter.cull(x, z, Math.min(distance, detail?.clutter ?? clutter.maxDist));
-    fernSet.cull(x, z, Math.min(distance, detail?.fern ?? fernSet.maxDist));
+    fernSet.cull(x, z, Math.min(distance, detail?.fern ?? (quality === "low" ? FERNS_LOW : fernSet.maxDist)));
     for (const s of scatters) {
       if (s !== forest && s !== clutter && s !== fernSet) s.cull(x, z, Math.min(distance, s.maxDist));
     }

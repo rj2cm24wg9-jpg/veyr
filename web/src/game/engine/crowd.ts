@@ -228,10 +228,13 @@ export class CrowdBatch {
   private mat: THREE.MeshStandardMaterial;
   private depth: THREE.MeshDepthMaterial | null = null;
   private m = new THREE.Matrix4();
+  private at = new THREE.Vector3();
   private q = new THREE.Quaternion();
   private lastWalk: Uint8Array;
   private lastSpeed: Float32Array;
   private dirtyAnim = false;
+  /** Low: the people showing this frame, so the batch is skipped when all of them are out of view */
+  private shown = new THREE.Box3();
 
   readonly count: number;
 
@@ -244,7 +247,8 @@ export class CrowdBatch {
     this.mat.customProgramCacheKey = () => "crowd-vat";
     this.mesh = new THREE.InstancedMesh(this.baked.geometry, this.mat, count);
     this.mesh.name = "crowd";
-    this.mesh.frustumCulled = false;
+    this.mesh.frustumCulled = !shadows;
+    this.mesh.boundingSphere = new THREE.Sphere();
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(count * 3).fill(1), 3);
     this.anim = new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3);
@@ -269,6 +273,7 @@ export class CrowdBatch {
     this.q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, p.yaw);
     this.m.compose(new THREE.Vector3(p.x, p.y, p.z), this.q, new THREE.Vector3(s, s, s));
     this.mesh.setMatrixAt(i, this.m);
+    if (p.show) this.shown.expandByPoint(this.at.set(p.x, p.y + 1, p.z));
     this.mesh.setColorAt(i, p.shade);
     const w = p.walking ? 1 : 0;
     // rewrite on pace change too: members move at their own speed (and faster
@@ -284,6 +289,9 @@ export class CrowdBatch {
   flush(time: number, used: number) {
     this.uniforms.uTime.value = time;
     this.mesh.count = used;
+    this.shown.getBoundingSphere(this.mesh.boundingSphere!);
+    this.mesh.boundingSphere!.radius += 2.5; // room for the bodies themselves
+    this.shown.makeEmpty();
     this.mesh.instanceMatrix.needsUpdate = true;
     if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
     if (this.dirtyAnim) this.anim.needsUpdate = true;

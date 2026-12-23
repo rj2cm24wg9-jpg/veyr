@@ -4451,17 +4451,17 @@ html.vm-sheet-page body {
 }
 .earth-panel {
   bottom: calc(16px + var(--sab)); width: min(368px, 94vw); padding: 12px;
-  border: 1px solid var(--gold); border-radius: 10px; color: var(--bone);
+  border: 1px solid var(--gold); border-radius: var(--r-2xl); color: var(--bone);
   background: linear-gradient(150deg, #302518fa, #100d0afa); box-shadow: 0 8px 32px #0009;
-  display: grid; gap: 8px; font-size: 14px;
+  display: grid; gap: 8px; font-size: var(--fs-body);
 }
 .earth-panel header, .earth-tools, .earth-body { display: flex; align-items: center; gap: 6px; justify-content: space-between; }
 .earth-panel header b { font: 17px var(--font-display); color: var(--gold); }
-.earth-panel button { color: var(--bone); background: #30271e; border: 1px solid #856537; border-radius: 4px; min-height: 40px; cursor: pointer; font: inherit; }
-.earth-panel header button { width: 40px; font-size: 20px; }
+.earth-panel button { color: var(--bone); background: #30271e; border: 1px solid #856537; border-radius: var(--r-md); min-height: 40px; cursor: pointer; font: inherit; }
+.earth-panel header button { width: 40px; font-size: var(--fs-h3-s); }
 .earth-tools button { flex: 1; }
 .earth-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; width: 55%; }
-.earth-grid button { min-width: 0; padding: 0; font-size: 12px; }
+.earth-grid button { min-width: 0; padding: 0; font-size: var(--fs-small); }
 .earth-grid .dug { background: #0d0b08; color: #ffcf78; }
 .earth-panel button[aria-pressed=true], .earth-panel > button:enabled {
   background: linear-gradient(#ffdc88,#cd933a); color: #25180c; font-weight: bold;

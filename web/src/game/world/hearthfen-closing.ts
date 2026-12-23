@@ -1,5 +1,6 @@
 import { BufferGeometry, Float32BufferAttribute, Vector3, type BufferAttribute, type Matrix4 } from "three";
 import { AWNING_MESH, CRATES_MESH, GOODS_MESH, SHUTTERS_MESH } from "./hearthfen-market-meshes.ts";
+import { UNITS, corrinStock, type Stock } from "./hearthfen-stock.ts";
 import { COVER_MESH } from "./hearthfen-supper-meshes.ts";
 
 /**
@@ -70,11 +71,12 @@ const slide = (p: Vector3, k: number) => {
 /** Moves one corner; what it returns, if anything, dims the corner's colour. */
 type Move = (p: Vector3, c: Closing, mid: Vector3) => number | void;
 const furled = (p: Vector3, k: number, back: number, front: number, y: number) => { gather(p, k, back, front, y); return 1 - 0.5 * k; };
+const stow: Move = (p, c) => { const k = c.done("goods"); p.x *= 1 - 0.1 * k; p.y -= 1.12 * k; };
 const PIECES: readonly (readonly [string, "stall" | "supper", Move])[] = [
   [AWNING_MESH, "stall", (p, c) => furled(p, c.done("awning"), -1.08, 1.24, 2.68)],
   [COVER_MESH, "supper", (p, c) => furled(p, c.done("cover"), -1.5, 1.42, 2.8)],
   // under the counter, and in from its ends
-  [GOODS_MESH, "stall", (p, c) => { const k = c.done("goods"); p.x *= 1 - 0.1 * k; p.y -= 1.12 * k; }],
+  [GOODS_MESH, "stall", stow],
   [SHUTTERS_MESH, "stall", (p, c, mid) => slide(p, Math.min(1, Math.max(0, c.done("shutters") * 1.25 - (mid.x > 0 ? 0.25 : 0))))],
   [CRATES_MESH, "stall", (p, c, mid) => {
     for (const job of ["keg", "crate"] as const) if (near(mid, LOOSE[job].at[0], LOOSE[job].at[1]) < LOOSE[job].r) lift(p, c.done(job), LOOSE[job]);
@@ -91,8 +93,11 @@ export const blocks = (closing: Closing) => [
 ];
 
 /** `unpack` is the market's own; `uv` is a plain white spot on the signs' sheet, `leaf` the shutter painted there (left, bottom, width, height). */
-export function buildClosing(unpack: (mesh: string) => BufferGeometry, uv: readonly [number, number], leaf: readonly [number, number, number, number], frames: Record<"stall" | "supper", Matrix4>, closing: Closing) {
-  const parts = PIECES.map(([mesh, on, move]) => ({ geo: unpack(mesh), on: frames[on], move }));
+export function buildClosing(unpack: (mesh: string) => BufferGeometry, uv: readonly [number, number], leaf: readonly [number, number, number, number], frames: Record<"stall" | "supper", Matrix4>, closing: Closing, stock: Stock = corrinStock) {
+  // a thing that has been bought is drawn down to nothing, inside the counter
+  const sold = UNITS.map((u) => [u.mesh, "stall", ((p, c) => { if (u.n >= stock.left[u.item]) p.set(0, 0.45, 0.55); else stow(p, c, p); }) as Move] as const);
+  const all = [...PIECES, ...sold];
+  const parts = all.map(([mesh, on, move]) => ({ geo: unpack(mesh), on: frames[on], move }));
   const day = Float32Array.from(parts.flatMap((p) => [...p.geo.getAttribute("position").array])), corners = day.length / 3;
   const geo = new BufferGeometry();
   geo.setAttribute("position", new Float32BufferAttribute(new Float32Array(corners * 3), 3));
@@ -100,7 +105,7 @@ export function buildClosing(unpack: (mesh: string) => BufferGeometry, uv: reado
   geo.setAttribute("uv", new Float32BufferAttribute(parts.flatMap(({ geo: g }, i) => {
     const p = g.getAttribute("position");
     return Array.from({ length: p.count }, (_, k) => {
-      if (PIECES[i][0] !== SHUTTERS_MESH) return uv;
+      if (all[i][0] !== SHUTTERS_MESH) return uv;
       const x = Math.abs(p.getX(k)); // the two are each other's mirror: their latches meet
       return [leaf[0] + ((x - 0.01) / 1.39) * leaf[2], leaf[1] + ((p.getY(k) - 0.08) / 0.79) * leaf[3]];
     });

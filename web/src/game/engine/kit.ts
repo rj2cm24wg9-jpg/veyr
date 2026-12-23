@@ -3,6 +3,7 @@ import { catOfKey, tag, type Cat } from "./tag.ts";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { fbm, noise2, range, rng, type Rand } from "./noise.ts";
 import { lowTier } from "./lowTier.ts";
+import { leafTint, treeHeight, WIND_GLSL } from "./wind.ts";
 
 /**
  * Geometry kit. Every generated geometry carries position, normal, uv and color so
@@ -85,7 +86,7 @@ export function aoTint(geo: THREE.BufferGeometry, base: THREE.ColorRepresentatio
   });
 }
 
-/** Inject a wind sway into a Lambert material. Vertices above `from` metres sway more with height. */
+/** Inject a wind sway into a material. Vertices above `from` metres bend downwind, more with height; instanced plants also vary in height and tone. */
 export function windy<T extends THREE.Material>(mat: T, strength: number, from: number, scale = 10): T {
   const uniforms = {
     uWindStrength: { value: Number(strength.toFixed(3)) },
@@ -97,20 +98,30 @@ export function windy<T extends THREE.Material>(mat: T, strength: number, from: 
     shader.uniforms.uWind = shared.wind;
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nuniform float uTime; uniform float uWind; uniform float uWindStrength; uniform float uWindFrom; uniform float uWindScale;")
+      .replace("#include <common>", "#include <common>\nuniform float uTime; uniform float uWind; uniform float uWindStrength; uniform float uWindFrom; uniform float uWindScale;\n" + WIND_GLSL)
       .replace(
         "#include <begin_vertex>",
         `#include <begin_vertex>
         {
-          vec3 wp = position;
+          mat3 wm = mat3(modelMatrix);
+          vec3 wo = modelMatrix[3].xyz;
           #ifdef USE_INSTANCING
-            wp = (instanceMatrix * vec4(position, 1.0)).xyz;
+            wm = wm * mat3(instanceMatrix);
+            wo = (modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xyz;
           #endif
           float k = max(0.0, position.y - uWindFrom) / uWindScale;
-          float ph = uTime * 1.4 + wp.x * 0.21 + wp.z * 0.17;
-          float sw = (sin(ph) * 0.7 + sin(ph * 2.3 + 1.7) * 0.3) * uWindStrength * k * uWind;
-          transformed.x += sw;
-          transformed.z += sw * 0.6;
+          #ifdef USE_INSTANCING
+            // no two clumps alike: height by plant, and drifts of moss and straw across the sward
+            float ph = fract(sin(dot(floor(wo.xz * 8.0), vec2(12.9898, 78.233)) * 0.01) * 43758.5453);
+            float drift = 0.5 + 0.3 * sin(wo.x * 0.19 + wo.z * 0.11) + 0.2 * sin(wo.z * 0.31 - wo.x * 0.07);
+            transformed.y *= 0.78 + 0.5 * ph;
+            #ifdef USE_COLOR
+              vColor.rgb *= mix(vec3(1.0), mix(vec3(0.8, 0.94, 0.78), vec3(1.28, 1.06, 0.68), clamp(drift * 0.75 + ph * 0.25, 0.0, 1.0)), min(1.0, k * 1.4));
+            #endif
+          #endif
+          vec2 at = wo.xz + (wm * position).xz;
+          float bend = uWindStrength * k * uWind * (vPush(at, uTime) + 0.22 * sin(uTime * 6.3 + at.x * 2.1 + at.y * 1.7));
+          transformed += vLocal(wm, VWIND * bend);
         }`,
       );
   };
@@ -126,15 +137,20 @@ export function windyBaked<T extends THREE.Material>(mat: T, strength: number): 
     shader.uniforms.uWind = shared.wind;
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nuniform float uTime; uniform float uWind; uniform float uWindBakedStrength; attribute float aSway;")
+      .replace("#include <common>", "#include <common>\nuniform float uTime; uniform float uWind; uniform float uWindBakedStrength; attribute float aSway;\n" + WIND_GLSL)
       .replace(
         "#include <begin_vertex>",
         `#include <begin_vertex>
         {
-          float ph = uTime * 1.4 + position.x * 0.21 + position.z * 0.17;
-          float sw = (sin(ph) * 0.7 + sin(ph * 2.3 + 1.7) * 0.3) * uWindBakedStrength * aSway * uWind;
-          transformed.x += sw;
-          transformed.z += sw * 0.6;
+          mat4 wm = modelMatrix;
+          #ifdef USE_INSTANCING
+            wm = wm * instanceMatrix;
+          #endif
+          vec3 at = (wm * vec4(position, 1.0)).xyz;
+          transformed += vLocal(mat3(wm), VWIND * (uWindBakedStrength * aSway * uWind * vPush(at.xz, uTime)));
+          // leaf cards shiver, harder in a gust; wood samples the atlas corner (uv 0.012) and stays stiff
+          float leaf = step(0.03, uv.x) * min(1.0, aSway * 5.0) * uWind * (0.35 + vGust(at.xz, uTime));
+          transformed += leaf * 0.055 * vec3(sin(uTime * 5.3 + dot(at, vec3(2.7, 1.9, 3.3))), sin(uTime * 6.1 + dot(at, vec3(1.7, 3.1, 2.3))), sin(uTime * 4.7 + dot(at, vec3(3.1, 2.3, 1.3))));
         }`,
       );
   };
@@ -231,6 +247,19 @@ export const LOD_NEAR_LOW = 70;
 
 export type Cullable = { cull: (x: number, z: number, d?: number) => void; maxDist: number };
 
+/** Give one plant's leaves (not its wood, which samples the atlas corner) their own tone. */
+function toneLeaves(g: THREE.BufferGeometry, x: number, z: number) {
+  const uv = g.getAttribute("uv"), col = g.getAttribute("color");
+  if (!uv || !col) return;
+  let broad: ReturnType<typeof leafTint> | undefined, pine: typeof broad;
+  for (let i = 0; i < col.count; i++) {
+    const u = uv.getX(i);
+    if (u < 0.03) continue;
+    const t = u < 0.5 && uv.getY(i) > 0.5 ? (pine ??= leafTint(x, z, true)) : (broad ??= leafTint(x, z, false));
+    col.setXYZ(i, col.getX(i) * t[0], col.getY(i) * t[1], col.getZ(i) * t[2]);
+  }
+}
+
 /**
  * Static scatter baked into one mesh per chunk per material. All tree species share one
  * atlas material, so a chunk of forest is a single draw call.
@@ -257,6 +286,8 @@ export class ChunkBatch implements Cullable {
       b = { cx: (cx + 0.5) * this.chunk, cz: (cz + 0.5) * this.chunk, mat, shadow, geos: [], farGeos: [], key };
       this.buckets.set(k, b);
     }
+    // trees (sway starts well off the ground) vary in height too; their girth, and so their collision, does not
+    if (sway && sway.from >= 2) sy *= treeHeight(x, z);
     m4.compose(v.set(x, y, z), q.setFromEuler(e.set(0, ry, 0)), s.set(sc, sy, sc));
     const bake = (src: THREE.BufferGeometry) => {
       const g = src.clone();
@@ -265,6 +296,7 @@ export class ChunkBatch implements Cullable {
         const a = new Float32Array(pos.count);
         for (let i = 0; i < pos.count; i++) a[i] = Math.max(0, pos.getY(i) - sway.from) / sway.scale;
         g.setAttribute("aSway", new THREE.BufferAttribute(a, 1));
+        toneLeaves(g, x, z);
       }
       g.applyMatrix4(m4);
       return prep(g);

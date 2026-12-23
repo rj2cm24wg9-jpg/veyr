@@ -871,9 +871,9 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
       {mode === "journal" && <Journal api={api} hud={hud} />}
       {mode === "map" && hud.map && <TravelMap api={api} hud={hud} />}
       {banner && mode !== "title" && (
-        <div className={`vm-banner${banner.kind ? " " + banner.kind : ""}${banner.out ? " out" : ""}`} key={banner.at} role="status">
-          <div>{banner.title}</div>
-          <small>{banner.sub}</small>
+        <div className="vm-banner" key={banner.at} role="status">
+          <div className={`${banner.kind ?? ""}${banner.out ? " out" : ""}`}>{banner.title}</div>
+          <small className={`${banner.kind ?? ""}${banner.out ? " out" : ""}`}>{banner.sub}</small>
         </div>
       )}
       {mode === "dead" && hud.death && <DeathScreen api={api} hud={hud} />}

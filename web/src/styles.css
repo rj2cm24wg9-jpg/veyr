@@ -2089,13 +2089,13 @@ input {
   text-align: center;
   pointer-events: none;
   z-index: 30;
-  transition: opacity 0.55s ease;
   animation: vm-banner 0.5s ease backwards;
 }
 /* how long it stays is the game's to say (systems/banners.ts): time behind a prize or a hitch is not time read */
-.vm-banner.out { opacity: 0; }
-.vm-banner.fell div { font-size: clamp(20px, 3.6vw, 40px); letter-spacing: 0.12em; max-width: 78vw; }
-.vm-banner.fell small { font-family: var(--font-display); letter-spacing: 0.3em; text-transform: uppercase; }
+.vm-banner > * { transition: opacity 0.55s ease; }
+.vm-banner > .out { opacity: 0; }
+.vm-banner > div.fell { font-size: clamp(20px, 3.6vw, 40px); letter-spacing: 0.12em; max-width: 78vw; }
+.vm-banner > small.fell { font-family: var(--font-display); letter-spacing: 0.3em; text-transform: uppercase; }
 .vm-banner div {
   display: inline-block;
   padding: 6px 28px;
@@ -2120,7 +2120,7 @@ input {
 @media (orientation: landscape) and (max-height: 460px) {
   .vm-banner div { font-size: clamp(16px, 3vw, 28px); letter-spacing: 0.08em; padding-inline: 20px; }
   .vm-banner small { max-width: 36vw; }
-  .vm-banner.fell div { max-width: 50vw; font-size: clamp(18px, 3.3vw, 30px); }
+  .vm-banner > div.fell { max-width: 50vw; font-size: clamp(18px, 3.3vw, 30px); }
 }
 @keyframes vm-banner {
   from {

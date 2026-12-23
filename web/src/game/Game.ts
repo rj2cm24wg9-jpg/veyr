@@ -408,9 +408,6 @@ const REWARD_TEXT: Record<string, { title: string; sub: string; seal: string }> 
   bram: { title: "Bram falls", sub: "The warden kneels among the old stones. The trees lean back, and let go.", seal: "The thorn maul · The shrine is quiet again." },
   stevie: { title: "Stevie is flipped", sub: "He sits down on the bun, winded. The grill hisses on without him.", seal: "Stevie's Flipper · Burger Land is yours to wander." },
   grave_king: { title: "The Grave King falls", sub: "The court stops kneeling. One by one, the dead lie down.", seal: "The crown is broken · A shard points south-west, toward the salt road." },
-  hollow_bear: { title: "The Hollow Bear falls", sub: "It lies down among the roots, slowly, like something going back to sleep.", seal: "The hollow oak is only a tree again." },
-  broodmother: { title: "The Broodmother falls", sub: "Her legs fold. All through the silk, the small ones stop moving.", seal: "The webs hang slack. Nothing in the Mire is listening to them now." },
-  tuskgrave: { title: "Tuskgrave falls", sub: "The last of the herd goes down in the ash that took the others.", seal: "The ground has stopped shaking." },
 };
 
 export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): GameApi {

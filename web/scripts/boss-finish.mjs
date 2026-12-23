@@ -1,6 +1,6 @@
 // What a player sees when a boss falls, on the local realm with real clients: the body, the words, the prize, the
 // level, then the journal. A recorder inside each page notes, every drawn frame, which of those can really be seen.
-//   npm run mp:build && node scripts/boss-finish.mjs --boss hollow_bear --players 1 --out shots
+//   npm run mp:build && node scripts/boss-finish.mjs --boss bram --players 1 --out shots
 // The hero is placed in the arena, cannot be killed and strikes through the boss's own damage path; the fall, the
 // realm's payment and everything after it are the game's own.
 import assert from "node:assert/strict";
@@ -11,7 +11,7 @@ import { arg } from "./lib/harness.mjs";
 import { BOSSES } from "../src/game/data/bosses.ts";
 import { LEVEL_XP } from "../src/game/data/progression.ts";
 
-const id = arg("boss", "hollow_bear");
+const id = arg("boss", "bram");
 const count = Number(arg("players", "1"));
 const out = arg("out", "");
 const quality = arg("quality", "low");
@@ -38,7 +38,7 @@ try {
   for (let i = 1; i < count; i++) P.push(await newPlayer(session, "Friend" + i, { code }));
   for (const p of P) {
     await stack.dev("story", { char: p.char, done: ["q_bell", "q_cookie", "q_gate"], xp });
-    await stack.dev("give", { char: p.char, def: "wpn_veyrite_greatsword", n: 1, equip: true });
+    await stack.dev("give", { char: p.char, def: "wpn_steel_greatsword", n: 1, equip: true });
     await p.closeTab();
     await p.reopen();
     await p.V("setQuality", quality).catch(() => {});

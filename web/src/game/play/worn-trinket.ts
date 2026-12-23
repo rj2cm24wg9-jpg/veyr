@@ -55,6 +55,20 @@ function dusk(rows: number[]) {
   return rows;
 }
 
+/** The middle of the ring's cuff, which its favour hangs about. */
+const CUFF: P = [0, 62, 0];
+/**
+ * What hangs from the ring's cuff, as it falls with the arm down. Behind the hero only the outer side of the wrist clears the
+ * cloak and the bow, so the jewel stands off that side in a bronze setting, facing the player, with violet silk below it.
+ */
+function favour(id: string): number[] {
+  const s = new Shapes(), [gem, lit, metal] = GEMS[id];
+  stone(s, [-112, 62, -14], [-0.25, 0.1, -1], 4, 88, 88, 12, metal, metal);
+  stone(s, [-118, 63, -27], [-0.25, 0.1, -1], 6, 56, 64, 34, gem, lit);
+  s.strap([-118, 4, -18], [-172, -152, -34], [0.94, -0.34, 0], 54, 6, SILK);
+  return s.rows;
+}
+
 function shape(id: string, bare = false): number[] {
   const s = new Shapes();
   if (id === "trk_hound_bell") {
@@ -68,13 +82,9 @@ function shape(id: string, bare = false): number[] {
   if (id.endsWith("_ring")) {
     ring(s, 0, bare ? 0 : -70, bare ? 0 : 30, 13, 6, bare ? 5 : 4, gem, lit, metal);
     if (bare) return s.rows;
-    // the ring's cuff. Behind the hero only the outer side of the wrist clears the cloak and the bow, so its jewel stands
-    // off that side in a bronze setting, facing the player, with a favour of violet silk hung from it
     band(s, 0, 62, 0, 50, 8, 34, 5, metal);
     s.strap([0, 30, 52], [0, -64, 46], [1, 0, 0], 11, 5, metal);
-    stone(s, [-112, 62, -14], [-0.25, 0.1, -1], 4, 88, 88, 12, metal, metal);
-    stone(s, [-118, 63, -27], [-0.25, 0.1, -1], 6, 56, 64, 34, gem, lit);
-    s.strap([-118, 4, -18], [-172, -152, -34], [0.94, -0.34, 0], 54, 6, SILK);
+    s.rows.push(...favour(id)); // last, so that TrinketWear can find it
     return dusk(s.rows);
   }
   collar(s, gem, lit, metal);
@@ -97,7 +107,7 @@ function collar(s: Shapes, gem: P, lit: P, metal: P) {
     const n = out(k), low = along(at(k), [[0, -1, 0], h + 6], [n, 6]);
     stone(s, low, n, 6, w * 1.3, h * 1.25, 9, metal, metal);
     stone(s, along(low, [n, 9]), n, 6, w * 0.95, h * 0.95, 16, gem, lit);
-    if (k) s.strap(along(low, [[0, -1, 0], h]), along(low, [[0, -1, 0], h + 120], [[0, 0, -1], 26]), [1, 0, 0], 58, 6, gem);
+    if (k) s.strap(along(low, [[0, -1, 0], h * 0.85], [n, 12]), along(low, [[0, -1, 0], h + 120], [[0, 0, -1], 46]), [1, 0, 0], 58, 6, gem);
   }
 }
 
@@ -124,6 +134,8 @@ export function trinketMesh(id: string, bare = false): THREE.Mesh | null {
 type Body = { bones: Record<string, THREE.Object3D>; mesh: THREE.Object3D };
 type Skin = { holder(bone: string): THREE.Object3D | null } | null;
 
+const PIVOT = new THREE.Vector3(...CUFF).divideScalar(1000);
+
 /** Keeps the worn trinket on whichever body is on screen. `update` runs once a frame, after the body is posed. */
 export class TrinketWear {
   private id = "";
@@ -134,7 +146,9 @@ export class TrinketWear {
   private pace = new THREE.Vector3();
   private swing = { x: 0, z: 0, vx: 0, vz: 0 };
   private now = new THREE.Vector3();
+  private rest: { at: Float32Array; face: Float32Array } | null = null; // the ring's favour as it was made
   private turn = new THREE.Quaternion();
+  private upright = new THREE.Quaternion();
 
   /** `hand`: the right hand drawn in first person, when there is one. */
   update(items: readonly { def: string; equipped: boolean }[], body: Body | null, skin: Skin, dt: number, hand: THREE.Object3D | null = null) {
@@ -155,6 +169,7 @@ export class TrinketWear {
       this.settle();
     }
     if (place.swings) this.sway(dt);
+    if (this.rest) this.hang(body.mesh);
     if (place.bone === "chest") {
       // over a breastplate the collar lies on the steel, not under it
       const chest = armourLook(items.filter((i) => i.equipped && PLAY_ITEMS[i.def]).map((i) => PLAY_ITEMS[i.def])).chest, plate = !!chest && chest !== "leather";
@@ -171,7 +186,11 @@ export class TrinketWear {
     this.inHand = null;
     if (!this.mesh) return;
     this.mesh.position.set(...PLACES[id].at);
+    this.rest = null;
     if (id.endsWith("_ring")) {
+      const geo = this.mesh.geometry, from = -favour(id).length / 2; // six numbers a corner there, three here
+      this.rest = { at: (geo.getAttribute("position").array as Float32Array).slice(from), face: (geo.getAttribute("normal").array as Float32Array).slice(from) };
+      geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 0.35); // wherever the favour hangs
       // an archer's thumb ring: round the thumb where it closes over the haft, the stone up towards the eye
       this.inHand = trinketMesh(id, true)!;
       const thumb = new THREE.Vector3(-0.021, 0.01, -0.017).normalize();
@@ -180,6 +199,20 @@ export class TrinketWear {
       this.inHand.position.set(-0.0245, 0.036, 0.0305);
       this.inHand.scale.setScalar(1.45);
     }
+  }
+
+  /** The favour is tied on, not nailed: however the sword arm is held, it falls straight down and its jewel faces back. */
+  private hang(hero: THREE.Object3D) {
+    const { at, face } = this.rest!, geo = this.mesh!.geometry, v = this.now;
+    const q = this.mesh!.getWorldQuaternion(this.turn).invert().multiply(hero.getWorldQuaternion(this.upright));
+    const p = geo.getAttribute("position"), n = geo.getAttribute("normal"), from = p.count - at.length / 3;
+    for (let i = 0; i * 3 < at.length; i++) {
+      v.fromArray(at, i * 3).sub(PIVOT).applyQuaternion(q).add(PIVOT);
+      p.setXYZ(from + i, v.x, v.y, v.z);
+      v.fromArray(face, i * 3).applyQuaternion(q);
+      n.setXYZ(from + i, v.x, v.y, v.z);
+    }
+    p.needsUpdate = n.needsUpdate = true;
   }
 
   private settle() {

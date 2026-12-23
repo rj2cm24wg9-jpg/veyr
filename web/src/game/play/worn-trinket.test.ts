@@ -87,6 +87,24 @@ test("the hound bell is big enough to know from behind", () => {
   assert.ok(seen > 150, `${seen.toFixed(0)} cm2 of brass faces back`);
 });
 
+test("the ring's silk falls straight down and its jewel faces back however the sword arm is held", () => {
+  const w = new TrinketWear(), b = body(), s = skin(b), group = b.group;
+  group.rotation.y = 0.8;
+  for (const [x, y, z] of [[0, 0, 0], [-Math.PI / 2, 0, 0], [-2.6, 0.5, -0.4], [-1.2, -0.9, 0.6]]) {
+    b.bones.handR.rotation.set(x, y, z);
+    w.update(wear("trk_home_amethyst_ring"), b, s, 0.016);
+    group.updateMatrixWorld(true);
+    let mesh!: THREE.Mesh; group.traverse((o) => { if (o.name.startsWith("worn:")) mesh = o as THREE.Mesh; });
+    const p = mesh.geometry.getAttribute("position"), n = mesh.geometry.getAttribute("normal"), cuff = mesh.localToWorld(new THREE.Vector3(0, 0.062, 0));
+    const back = new THREE.Vector3(0, 0, -1).applyQuaternion(group.quaternion), low = new THREE.Vector3(0, 9, 0), v = new THREE.Vector3();
+    for (let i = p.count - 36; i < p.count; i++) { mesh.localToWorld(v.fromBufferAttribute(p, i)).sub(cuff); if (v.y < low.y) low.copy(v); }
+    assert.ok(low.y < -0.19, `silk ends ${low.y.toFixed(2)} m from the cuff`);
+    let faces = 0; // the jewel's table: the corners just before the silk, facing the player
+    for (let i = p.count - 96; i < p.count - 36; i++) faces = Math.max(faces, v.fromBufferAttribute(n, i).transformDirection(mesh.matrixWorld).dot(back));
+    assert.ok(faces > 0.9, `jewel faces back ${faces.toFixed(2)}`);
+  }
+});
+
 test("it follows the hero onto a rebuilt body (a change of armour) and onto the skin when that loads", () => {
   const w = new TrinketWear(), a = body(), b = body();
   w.update(wear("trk_hound_bell"), a, null, 0.016);

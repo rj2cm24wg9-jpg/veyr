@@ -32,7 +32,7 @@ export function cutLayer(n = CUT_SIZE): Uint8Array {
     for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) {
       const at = (wrap(b + j, ROWS) * COLS + wrap(a + i, COLS)) * 7;
       const dx = fu - (a + i + 0.08 + 0.84 * faces[at + 0]), dy = fv - (b + j + 0.2 + 0.6 * faces[at + 1]);
-      const dist = Math.hypot(dx, dy * 1.15 + dx * 0.3 * (faces[at + 6] - 0.5));
+      const lean = dy * 1.15 + dx * 0.3 * (faces[at + 6] - 0.5), dist = Math.sqrt(dx * dx + lean * lean);
       if (dist < near) { next = near; near = dist; face = faces[at + 2]; fx = dx; fy = dy; } else if (dist < next) next = dist;
     }
     // stones: worn ovals of very mixed size, a third of the cells empty
@@ -49,7 +49,7 @@ export function cutLayer(n = CUT_SIZE): Uint8Array {
       if (s > inside) { inside = s; tone = stones[at + 5]; lift = dy / r + 0.35 * dx / r * (tone > 0.5 ? 1 : -1); }
     }
     out[o] = byte(0.5 + inside * 1.6);
-    out[o + 1] = byte(0.18 + 0.42 * tone + 0.3 * lift);
+    out[o + 1] = byte(0.2 + 0.4 * tone + 0.4 * lift);
     out[o + 2] = byte((next - near) * 1.6);
     // A split face slopes its own way, keeps a bright upper lip and carries the drag of the pick across it.
     // Both faces fade to one dark value where they meet, or the jump between them would show the texture's own steps.

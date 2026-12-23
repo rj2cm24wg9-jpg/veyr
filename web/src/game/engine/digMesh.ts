@@ -175,7 +175,7 @@ export function buildPiece(f: DigField, piece: Piece, lawnAt: (x: number, z: num
     const nook = 0.55 + 0.45 * Math.min(1, air / 4);
     const n = g.position.length / 3;
     g.position.push(...v.p); g.normal.push(...v.n);
-    const mine = tintOf(own), lean = (all: number, one: number) => all / ground * 0.4 + one * 0.6;
+    const mine = tintOf(own), lean = (all: number, one: number) => all / ground * 0.65 + one * 0.35;
     g.color.push(lean(r, mine.r) * shade, lean(gr, mine.g) * shade, lean(bl, mine.b) * shade);
     g.dig.push(lean(rocky, MATTER[own].rock), sun / air * nook, glow / air * nook);
     rockIds.set(id, n);
@@ -250,22 +250,23 @@ export function digMaterial(lamp: { value: THREE.Vector4 }) {
         vec2 dx = w.y > max(w.x, w.z) ? gx.xz : sideX ? gx.zy : gx.xy, dy = w.y > max(w.x, w.z) ? gy.xz : sideX ? gy.zy : gy.xy;
         vec4 f = textureGrad(uDigCut, near, dx, dy);
         vec4 crumb = textureGrad(uDigSoil, near * 2.6, dx * 2.6, dy * 2.6);
+        float grain = min(crumb.r, 0.54); // the texture without its pebbles, for the faces of stones
         float spread = max(length(dx), length(dy)), close = 1.0 - smoothstep(0.004, 0.014, spread), fp = max(spread * 1.6, 0.012);
         // the beds lie level but not flat, and their edges are ragged
         float roll = sin(vDigW.x * 0.31 + sin(vDigW.z * 0.23) * 1.7) * 0.3 + sin(vDigW.z * 0.53 + vDigW.x * 0.17) * 0.2;
-        float bed = (vDigW.y + roll) * 1.9 + (e.a - 0.4) * 0.42 + sin((vDigW.x + vDigW.z) * 2.3) * 0.07;
+        float bed = (vDigW.y + roll) * 2.5 + (e.a - 0.4) * 0.42 + sin((vDigW.x + vDigW.z) * 2.3) * 0.07;
         float n = floor(bed), in01 = bed - n, soft = clamp(fwidth(bed), 0.015, 0.5);
         // each bed is as thick as its own number says, the next one filling what it leaves
         float split = 0.25 + 0.5 * digHash(n + 31.0);
         float over = smoothstep(split - soft, split + soft, in01);
         float tone = mix(digHash(n), digHash(n + 1.0), over), stony = mix(digHash(n + 57.0), digHash(n + 58.0), over);
         float seam = 1.0 - smoothstep(0.0, 0.05 + soft, abs(in01 - split));
-        float edge = vDig.x + (e.a - 0.4) * 0.3 + (k.a - 0.5) * 0.3 - 0.5, ep = max(fwidth(edge), 0.02);
+        float edge = vDig.x + (e.a - 0.4) * 0.4 + (f.a - 0.48) * 0.4 - 0.5, ep = max(fwidth(edge), 0.02);
         float rock = smoothstep(-ep, ep, edge);
 
         // earth: dark loam, ochre and pale silt, with stones lying in the stonier beds
-        vec3 earth = mix(mix(vec3(0.5, 0.52, 0.68), vec3(1.05, 1.0, 0.92), smoothstep(0.1, 0.45, tone)), vec3(1.5, 1.52, 1.55), smoothstep(0.62, 0.9, tone));
-        earth *= (0.6 + 0.8 * e.r) * (1.0 - seam * 0.25);
+        vec3 earth = mix(mix(vec3(0.68, 0.7, 0.9), vec3(1.2, 1.16, 1.06), smoothstep(0.15, 0.4, tone)), vec3(1.85, 1.86, 1.84), smoothstep(0.62, 0.85, tone));
+        earth *= (0.6 + 0.8 * e.r) * (1.0 - seam * 0.35);
         // soft clods, broken strokes where the spade came down, and grit
         float grit1 = smoothstep(-fp, fp, f.r - (0.61 - 0.07 * stony)) * close;
         float along = vDigW.x + vDigW.z, stroke = sin(vDigW.y * 74.0 + along * 9.0 + e.a * 16.0 + sin(along * 5.0) * 2.0);
@@ -275,25 +276,27 @@ export function digMaterial(lamp: { value: THREE.Vector4 }) {
         earth = mix(earth, mix(vec3(0.7, 0.74, 0.95), vec3(2.0, 1.95, 1.9), f.g), grit1);
         float deep = k.r - (0.63 - 0.13 * smoothstep(0.35, 0.9, stony)) + (e.r - 0.5) * 0.05, px = max(fwidth(k.r), 0.006);
         float stone = smoothstep(-px, px, deep), under = smoothstep(-0.08, 0.0, deep) * (1.0 - stone);
-        vec3 pebble = mix(vec3(0.62, 0.68, 0.98), vec3(2.3, 2.3, 2.35), k.g) * (0.8 + 0.4 * e.r);
+        vec3 pebble = mix(vec3(0.62, 0.68, 0.98), vec3(2.4, 2.4, 2.45), k.g) * (0.66 + 0.4 * smoothstep(0.0, 0.1, deep)) * (1.0 + (grain - 0.47) * 1.4 * close);
         earth = mix(earth * (1.0 - under * 0.45), pebble, stone);
 
         // rock: beds of cool and warm stone split into faces lit from above; some cracks gape, others nearly close
         vec3 cliff = mix(vec3(0.7, 0.78, 0.98), vec3(1.2, 1.2, 1.14), tone) * (0.4 + 1.2 * k.a);
         float gape = 0.02 + 0.07 * smoothstep(0.25, 0.6, e.a + 0.35 * sin(vDigW.x * 1.9 + vDigW.y * 2.7 + vDigW.z * 2.3)), cp = max(fwidth(k.b), 0.012);
         float crack = 1.0 - smoothstep(gape - cp, gape + cp, k.b);
-        cliff *= 1.0 - seam * 0.22;
+        cliff *= 1.0 - seam * 0.35;
+        // lamplight on the worn lip beside each crack
+        cliff *= 1.0 + 0.3 * smoothstep(gape, gape + 0.03, k.b) * (1.0 - smoothstep(gape + 0.03, gape + 0.12, k.b));
         // chips the pick has struck off each face
-        cliff *= 1.0 + (f.a - 0.48) * 0.8 * close;
+        cliff *= 1.0 + ((f.a - 0.48) * 0.8 + (grain - 0.47) * 1.6) * close;
         cliff *= 1.0 - (1.0 - smoothstep(0.05, 0.06 + fp * 2.0, f.b)) * 0.4 * close * step(0.45, k.a + tone * 0.4);
         cliff = mix(cliff, cliff * vec3(0.3, 0.28, 0.42), crack * smoothstep(0.0, 0.05, gape));
 
         // loose earth is greyer than its block's own colour, so that lamplight does not turn it orange
-        diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15))), diffuseColor.rgb, mix(0.62, 0.7, rock));
+        diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15))), diffuseColor.rgb, mix(0.5, 0.7, rock));
         // the deepest rock is nearly black: give it enough of its own to be read by
         diffuseColor.rgb = (diffuseColor.rgb + vec3(0.035, 0.032, 0.05) * rock) * mix(earth, cliff, rock);
         vec2 b = (e.gb - 0.5) * 2.0 * mix(0.6 - stone * 0.45, 0.08, rock)
-          + (crumb.gb - 0.5) * 1.2 * close * (1.0 - rock) * (1.0 - stone);
+          + (crumb.gb - 0.5) * close * mix(1.2 * (1.0 - stone), 0.0, rock);
         digBump = vec3(0.0, b.y, b.x) * w.x + vec3(b.x, 0.0, b.y) * w.y + vec3(b.x, b.y, 0.0) * w.z;
       }`)
       .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal += (viewMatrix * vec4(digBump, 0.0)).xyz * 0.9;\nnormal = dot(normal, normal) > 0.0001 ? normalize(normal) : vec3(0.0, 0.0, 1.0);")
@@ -312,7 +315,7 @@ export function digMaterial(lamp: { value: THREE.Vector4 }) {
         reflectedLight.indirectDiffuse += diffuseColor.rgb * lit;
       }`);
   };
-  mat.customProgramCacheKey = () => "dug-ground-6";
+  mat.customProgramCacheKey = () => "dug-ground-8";
   return mat;
 }
 

@@ -10,7 +10,7 @@ const url = arg("url", "http://127.0.0.1:5192/");
 mkdirSync(out, { recursive: true });
 
 const EAST = Math.PI / 2;
-const SPOT = [-70, 20];
+let SPOT = [-70, 20];
 const VILLAGE_SPOT = [12, 0];
 
 async function verify(width, height, touch, first) {
@@ -87,6 +87,21 @@ async function verify(width, height, touch, first) {
     await h.enter("Quarry");
     await V("god", true);
     await V("setHour", 15);
+    await V("teleport", ...SPOT, "over");
+    await h.settle(4);
+    // Old hollows run through the deep rock, and falling into one is the game's own doing: take the first row that has
+    // none under the shaft or the tunnel, so that this route is about digging.
+    const row = await page.evaluate(([x, z]) => {
+      const { groundIs } = window.__veyr, top = Math.floor(window.__veyr.state().y);
+      for (let l = z; l < z + 9; l++) {
+        let whole = true;
+        for (let i = x - 1; i <= x + 9; i++) for (let j = top - 9; j <= top - 2; j++) if (!groundIs(i, j, l)) whole = false;
+        if (whole) return l;
+      }
+      return null;
+    }, SPOT);
+    assert.ok(row !== null, "solid ground to dig in within nine rows");
+    SPOT = [SPOT[0], row];
     await V("teleport", ...SPOT, "over");
     await h.settle(4);
     const top = (await state()).y;

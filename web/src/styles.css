@@ -1627,7 +1627,7 @@ input {
 .vm-replies .vm-reply {
   justify-content: flex-start;
   text-align: left;
-  min-height: 40px;
+  min-height: 44px;
   white-space: normal;
 }
 

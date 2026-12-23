@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { Batch, boxUV } from "../engine/kit";
 import type { Mats } from "../engine/materials";
+import { lowTier } from "../engine/lowTier";
 import { NIGHT_SLOTS, type NightKind, type NightSlot } from "../data/night";
 import { ZONES, type ZoneId } from "../data/zones";
 import { Frame, put, type Ctx } from "./props";
@@ -12,7 +13,8 @@ import type { Colliders } from "./collide";
  * a den of bones under a bear's rocks, crystals and slime where the cave things live.
  *
  * Everything goes through the Batch, so a zone's haunts are one mesh per material (four or five draw calls);
- * webs and crystals get a material each of their own, shared by every zone.
+ * webs and crystals get a material each of their own, shared by every zone. On Low the solid pieces share the one
+ * flat vertex-coloured material, so a zone's haunts cost two or three calls.
  */
 
 type Kind = "web" | "camp" | "graves" | "den" | "slime" | "roost";
@@ -54,6 +56,12 @@ export function buildHaunts(zone: ZoneId, M: Mats, col: Colliders | null, ground
   for (const s of NIGHT_SLOTS) if (s.zone === zone) groups.set(s.group, [...(groups.get(s.group) ?? []), s]);
   if (!groups.size) return root;
   const batch = new Batch();
+  if (lowTier()) {
+    const flat = M.flat;
+    M = { ...M, bark: flat, stoneGrey: flat, stoneDark: flat, plaster: flat, planks: flat, planksDark: flat };
+    const add = batch.add.bind(batch); // the batch groups by name: one name for the one material
+    batch.add = (key, mat, geo, shadow) => add(mat === flat ? "flat" : key, mat, geo, shadow);
+  }
   const ctx: Ctx = { batch, M, col: col as Colliders, h: groundAt, glows: [], smoke: [], fires: [], lamps: [] };
   const extra = mats();
   const ox = ZONES[zone].ox;

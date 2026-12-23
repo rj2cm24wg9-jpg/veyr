@@ -46,7 +46,7 @@ import { TRACKS, type TrackId } from "../audio/manifest";
 import { armourCode, armourLook } from "./play/gear";
 import { Beam, DecalPool, Flashes, Trail } from "./engine/fx";
 import { evictUnusedModels, loadModel, ModelActor, modelsLoading, poseAdventurer, setModelRenderer } from "./engine/models";
-import { setLowTierModels } from "./engine/lowTier";
+import { lowTier, setLowTierModels } from "./engine/lowTier";
 import { batchStarterProp } from "./engine/staticProps";
 import { meshy19Url } from "./engine/meshy19";
 import { toolkitUrl } from "./engine/toolkit";
@@ -592,6 +592,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   /** one frame's drawing: every caller (the frame loop, the method-validation scene) goes through the same counters */
   let shadowTick = 0;
   const grassProjection = new THREE.Matrix4();
+  const mobView = new THREE.Frustum(), mobViewM = new THREE.Matrix4(), mobBall = new THREE.Sphere(new THREE.Vector3(), 6);
   const grassView = { frustum: new THREE.Frustum(), focalPixels: 0 };
   const draw = (rdt: number) => {
     if (quality === "medium" && world) {
@@ -7030,6 +7031,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
             } else deadLeft.set(key, next);
           }
         }
+        // Low tier: an animated foe's own bounds cannot be trusted for culling (PERF-01), so every foe within 110 m was
+        // drawn, even behind the camera. A sphere wider than any foe is safe, and Low casts no shadows to lose.
+        const cull = lowTier();
+        if (cull) mobView.setFromProjectionMatrix(mobViewM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
         const nearAny = (m: Mob) => everyone.some((q) => q.zone === m.zone && (ZONES[m.zone].indoor || Math.hypot(m.x - q.x, m.z - q.z) <= 110));
         for (const m of mobs) {
           const localNear = m.zone === P.zone && (ZONES[m.zone].indoor || Math.hypot(m.x - P.x, m.z - P.z) <= 110);
@@ -7043,6 +7048,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           if (!localNear) m.rig.group.visible = false;
           else if (m.bodyShown) m.rig.group.visible = true;
           m.update(dt);
+          if (cull && localNear && m.rig.group.visible) {
+            mobBall.center.set(m.x, m.y + 1, m.z);
+            if (!mobView.intersectsSphere(mobBall)) m.rig.group.visible = false; // shown again at the top of the next frame
+          }
           if (!coach.done && m.state === "tell" && m.atk && Math.hypot(m.x - P.x, m.z - P.z) < m.atk.size + 1.5) coachNote("tell");
           const key = mobKey.get(m);
           if (m.alive && key) reloadedTimers.delete(key);
@@ -9621,7 +9630,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       nearestInteract();
     },
     setHour: (h: number) => (hour = h),
-    mobs: () => mobs.filter((m) => m.alive && m.zone === P.zone).map((m) => ({ k: m.kind, x: m.x, z: m.z, hp: m.hp })),
+    mobs: () => mobs.filter((m) => m.alive && m.zone === P.zone).map((m) => ({ k: m.kind, x: m.x, z: m.z, hp: m.hp, body: !!m.actor })), // body: it wears its real model, not the stand-in
     /** NPC-03: talk to an NPC of this zone by id, wherever they stand; then talkView() and choose(i) */
     talkNpc: (id: string) => {
       const n = npcs.find((q) => q.def.id === id && q.zone === P.zone);

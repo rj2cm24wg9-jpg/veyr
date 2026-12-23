@@ -85,6 +85,9 @@ try {
   for (const kind of ["spider", "broodmother", "warg", "gravewolf", "bear", "bat", "ooze", "skel_archer", "wraith"]) {
     await h.V("spawnTest", kind, 2);
     await h.settle(40);
+    // standing is not enough: a model that fails to load leaves the stand-in body behind
+    const dressed = await wait(async () => (await h.V("mobs")).some((m) => m.k === kind && m.body), 30);
+    check(!!dressed, `${kind} wears its own model`);
     await h.page.screenshot({ path: `${out}/kind_${kind}.png` });
     const ms = await h.V("mobs");
     check(ms.some((m) => m.k === kind), `${kind} stands and lives (${ms.filter((m) => m.k === kind).length})`);

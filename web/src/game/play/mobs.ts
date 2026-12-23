@@ -385,7 +385,7 @@ export const MOBS: Record<MobKind, Cfg> = {
     attacks: [A({ name: "nip", range: 1.4, tell: 0.4, active: 0.15, recover: 0.45, shape: 1, size: 1.6, half: 0.6, dmg: 4, lunge: 3, tellPose: "crouch", hitPose: "bite", cooldown: 0.9 })],
   },
   broodmother: {
-    hp: 520, speed: 1.6, run: 3.6, aggro: 14, leash: 24, radius: 1.5, height: 2.1, fireWeak: 1.5, mix: true, mass: 0.3, reel: 0.5, hyper: "attack", cry: "chitter", xp: "broodmother", trait: "brood",
+    hp: 520, speed: 1.6, run: 3.6, aggro: 14, leash: 24, radius: 1.5, height: 1.55, fireWeak: 1.5, mix: true, mass: 0.3, reel: 0.5, hyper: "attack", cry: "chitter", xp: "broodmother", trait: "brood",
     loot: MOB_LOOT.broodmother,
     attacks: [
       A({ name: "bite", range: 3.2, tell: 0.7, active: 0.25, recover: 0.9, shape: 1, size: 3.4, half: 0.8, dmg: 22, lunge: 3, knock: 2, tellPose: "crouch", hitPose: "bite", cooldown: 1.6 }),
@@ -998,6 +998,10 @@ export type MobSnap = [key: string, x: number, z: number, yaw: number, st: numbe
 
 /** Foes drawn from a modelled, clip-animated glTF instead of the procedural rig. `adv`: an adventurer body on the shared rig. */
 type Worn = {
+  /** the model's own scale, for a body whose height says nothing of its size (a bat in flight is all wing) */
+  scale?: number;
+  /** metres the body hangs above the ground (its clips are centred on its feet) */
+  lift?: number;
   urls: string[]; tint?: number; adv?: boolean; fade?: number; ears?: number; eyes?: number; head?: number; quad?: boolean;
   gob?: boolean; size?: number; roughness?: number; metalness?: number; emissive?: number; emissiveIntensity?: number;
   /** NIGHT-01: a creature with its own named clips; the map says which clip plays for each state and attack */
@@ -1079,7 +1083,7 @@ const MODELS: Partial<Record<MobKind, Worn>> = {
     beast: { idle: "Idle", walk: "Walk", run: "Run", hurt: "Hit", death: "Death", tell: "Rear", hit: "Swipe", alert: "Idle", notice: "Roar", lurk: "Sleep", atk: { swipe: ["Swipe", "Swipe"], slam: ["Rear", "Slam"], charge: ["Roar", "Run"] } },
   },
   bat: {
-    urls: ["/models/shared_mob_bat_a.glb"], quad: true, tint: 0xffffff, roughness: 0.85, eyes: 0xffa040,
+    urls: ["/models/shared_mob_bat_a.glb"], quad: true, scale: 0.8, lift: 1.3, tint: 0xffffff, roughness: 0.85, eyes: 0xffa040,
     beast: { idle: "Hover", walk: "Fly", run: "Fly", hurt: "Hit", death: "Death", tell: "Screech", hit: "Dive", alert: "Hover", notice: "Screech" },
   },
   ooze: {
@@ -1091,7 +1095,8 @@ const MODELS: Partial<Record<MobKind, Worn>> = {
     beast: { idle: "Idle", walk: "Crawl", run: "Crawl", hurt: "Hit", death: "Death", tell: "Lash", hit: "Lash", notice: "Reform" },
   },
   skel_archer: { urls: [SK.rogue], tint: 0xd8c8a8 },
-  wraith: { urls: [GOB.ghost], gob: true, tint: 0x8090c0, fade: 0.5 },
+  // a robed dead thing half there, not the friendly sheet the restless ghosts wear
+  wraith: { urls: [SK.mage], tint: 0x8fa4d8, fade: 0.55, eyes: 0xbfe0ff, emissive: 0x1c2c58, emissiveIntensity: 0.5 },
 };
 /** Meshy-named clips: the Warlord's GLB carries its own clip names (Running, Walking,
  *  Attack, Axe_Spin_Attack), not the shared adventurer set — and the shared clips
@@ -1268,7 +1273,7 @@ export class Mob {
         const body = modelReady(url);
         const clips = modelReady(anim);
         if (body && clips) this.wear(worn, body, clips);
-        else Promise.all([loadModel(url), loadModel(anim)]).then(([b, c]) => this.wear(worn, b, c), () => {});
+        else Promise.all([loadModel(url), loadModel(anim)]).then(([b, c]) => this.wear(worn, b, c), (e) => console.warn(`[mob] ${kind} keeps its stand-in body:`, e));
       }
     }
   }
@@ -1283,7 +1288,9 @@ export class Mob {
     // so a wolf/deer/horse keeps its individual colour once its model loads. Tint only —
     // the model's scale (and the mob's collision radius) never changes.
     const actor = new ModelActor(tpl, this.cfg.height / MODEL_HEIGHT, worn.quad ? 1 : (worn.head ?? 0.58), shadeTint(worn.tint ?? 0xb8b0a0, wildlifeVariant(this.kind, this.id).shade), clips);
-    if (worn.quad) actor.fit(this.cfg.height);
+    if (worn.scale) actor.root.scale.setScalar(worn.scale);
+    else if (worn.quad) actor.fit(this.cfg.height);
+    if (worn.lift) actor.root.position.y = worn.lift;
     if (worn.gob) groundActor(actor, this.cfg.height * (worn.size ?? 1));
     this.beast = !!worn.quad;
     this.clips = worn.beast ?? null;

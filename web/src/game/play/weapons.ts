@@ -231,9 +231,11 @@ function loft(sections: typeof AXE_CHEEK) {
   return geo;
 }
 
+const AXE_ROLL = -0.95;
+
 /** The Iron Axe: a bearded head forged round its eye, a ground edge, and an ash haft wedged through the top. */
 function forgedAxe(g: THREE.Group, grip: THREE.Material) {
-  const ash = lam(0x7d5c3c);
+  const ash = lam(0x6c5038);
   const iron = new THREE.MeshStandardMaterial({ color: 0x74716d, metalness: 0.4, roughness: 0.62 });
   const ground = new THREE.MeshStandardMaterial({ color: 0xc6c2ba, metalness: 0.55, roughness: 0.36 });
   // oval in the hand, a touch thicker at the foot, and standing proud of the eye with an iron wedge driven in
@@ -250,6 +252,8 @@ function forgedAxe(g: THREE.Group, grip: THREE.Material) {
   g.add(mesh(wrap, grip, 0, 0.03, 0));
   g.add(mesh(loft(AXE_CHEEK), iron));
   g.add(mesh(loft([AXE_CHEEK[AXE_CHEEK.length - 1], AXE_EDGE]), ground));
+  // rolled in the fist: straight ahead, its owner sees only the thin of the blade and takes it for a spear
+  g.rotation.y = AXE_ROLL;
 }
 
 /** Weapons and shields without a hand-made model: built from their family and tier. */

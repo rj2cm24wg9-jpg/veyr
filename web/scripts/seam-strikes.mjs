@@ -1,10 +1,10 @@
 // The ore seams, played in Single Player: strike copper until it breaks, see the ore leap out and be paid, watch the
 // heap sprout, have it return and strike it again, all in Lanternvein; then a loose rock above ground. HEADLESS: counts are counts, never frame rate.
-//   node scripts/seam-strikes.mjs --url http://127.0.0.1:5173/ --out shots [--phone] [--dpr 2] [--before] [--film] [--ores] [--loop] [--tub [--deep]]
+//   node scripts/seam-strikes.mjs --url http://127.0.0.1:5173/ --out shots [--phone] [--dpr 2] [--before] [--film] [--ores] [--loop] [--tub [--deep] [--eyes]]
 // --phone also reloads the page on a half-mined seam. --film takes four strikes, the break, the sweep and the return at true speed: the whole game steps 1/60 s a frame, a picture every other frame (seam-*.mp4, needs ffmpeg).
 // --ores takes only a blow and the break on coal, iron, grave iron and ruby, side by side.
 // --loop films the round: sound a rock, break it, walk where it points, work that one out, and see the first renew (seam-round.mp4 and stills).
-// --tub films the spoil tub: two seams broken into a tub three loads full, which goes out, is tipped and comes back (seam-tub.mp4); with --deep, the same on the deep line (seam-deep-tub.mp4).
+// --tub films the spoil tub: two seams broken into a tub three loads full, which is tipped at the near tip and comes back (seam-tub.mp4); with --deep, the same at the deep one (seam-deep-tub.mp4), --eyes in first person.
 // --before takes the same views on a build from before this change. Needs a Vite dev server (it arranges a pick).
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -136,7 +136,7 @@ try {
     // the deep line with --deep: the same round at the bottom of the mine, tipped in sight on a heap one tip high
     const [first, second, beside, was, pick, side, film_, shot_] = deep
       ? ["seam_mine_gold_1", "seam_mine_graveiron_1", "seam_mine_silver_2", { z: 67.4, loads: ["silver", "blackiron", "gold"], heap: ["iron"] }, "wpn_soulbreaker_pick", -1, "deep-tub", "t2-deep"]
-      : [id, "seam_mine_stone_1", "seam_mine_copper_1", { z: 9.7, loads: ["stone", "tin", "copper"] }, "wpn_stone_pick", -1, "tub", "t1-beside-a-left-wall"];
+      : [id, "seam_mine_stone_1", "seam_mine_copper_1", { z: 9.7, loads: ["stone", "tin", "copper"], heap: [], upper: ["tin"] }, "wpn_stone_pick", -1, "tub", "t1-beside-a-left-wall"];
     const note = () => page.evaluate(() => JSON.parse(localStorage.getItem(`veyrmarch.tub.${localStorage.getItem("veyrmarch.char") ?? "local"}`)));
     // three loads in it already, as a reload would find it
     await V("beat");
@@ -157,6 +157,7 @@ try {
       const [x, tz] = await page.evaluate(async (z) => { const { berth } = await import("/src/game/world/seam-tub.ts"), { railAt } = await import("/src/game/world/seam-line.ts"); return [17000 + railAt(berth(z)).x, berth(z)]; }, z);
       await V("face", Math.atan2(x - st.x, tz - st.z), 0.3);
     };
+    if (process.argv.includes("--eyes")) await page.keyboard.press("v", { delay: 60 });
     // no wolf walks through the picture
     for (let i = 0; i < 40; i++) { const foe = (await V("mobs"))[0]; if (!foe) break; await V("hitMob", foe.k, 9999); await page.waitForTimeout(100); }
     const near = await seam(beside);
@@ -183,14 +184,14 @@ try {
       else if (stage === "second") { if ((await seam(b.id)).left) { if (t - since > 0.8) await swing(); } else { await look(b.z); await go("full"); } }
       else if (stage === "full" && t - since > 3.2) {
         if (deep) { await V("teleport", 16999, 69, "mine"); await V("camDistance", 4); await V("face", Math.atan2(0, 1), 0.3); } // up the line from the tip, as it comes in
-        else await V("face", Math.atan2(17000 - st.x, -st.z), 0.2);
+        else { await V("teleport", 17007.4, 14.8, "mine"); await V("camDistance", 4); await V("face", Math.atan2(-2.6, 4.6), 0.3); } // the tip from the seam just broken
         await go("away");
       }
-      return stage === "away" && t - since > (deep ? 9 : 13);
+      return stage === "away" && t - since > 9;
     });
     assert.equal(stage, "away");
     assert.deepEqual((await note()).loads, [], "it was tipped");
-    if (deep) assert.equal((await note()).heap.length, 2, "on the heap");
+    assert.equal((await note())[deep ? "heap" : "upper"].length, 2, "on the heap");
     assert.deepEqual(errors, []);
     log("PASS");
     await browser.close();

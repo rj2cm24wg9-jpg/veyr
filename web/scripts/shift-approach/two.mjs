@@ -7,7 +7,7 @@ import { OX, arg } from "../lib/harness.mjs";
 import { launch, newPlayer, sleep, startStack, until } from "../mp/driver.mjs";
 import { mineCenter } from "../../src/game/data/mining.ts";
 import { GROVE } from "../../src/game/world/warden-line.ts";
-import { LANDING } from "../../src/game/world/shift-approach-run.ts";
+import { DIAL, LANDING } from "../../src/game/world/shift-approach-run.ts";
 
 const out = arg("out", "/tmp/shift-approach"), tier = arg("tier", "low");
 mkdirSync(out, { recursive: true });
@@ -21,7 +21,7 @@ const seat = (size, ctxOpts) => ({
     await ctx.addInitScript((t) => {
       try { localStorage.setItem("veyrmarch.quality", t); } catch {}
       const gl = WebGL2RenderingContext.prototype, where = gl.getUniformLocation, set = gl.uniform1f, ours = new WeakMap();
-      window.__line = { uLit: 0, uRed: 0, uSeal: 0 }; window.__reds = 0;
+      window.__line = { uLit: 0, uRed: 0, uSeal: 0, uTurn: 0 }; window.__reds = 0;
       gl.getUniformLocation = function (p, n) { const l = where.call(this, p, n); if (l && n in window.__line) ours.set(l, n); return l; };
       gl.uniform1f = function (l, v) { const n = l && ours.get(l); if (n) { if (n === "uRed" && v > 0 && window.__line.uRed === 0) window.__reds++; window.__line[n] = v; } return set.call(this, l, v); };
     }, tier);
@@ -70,6 +70,15 @@ try {
   assert.ok((await says(A, /The bells stop/)).ok, "called off"); await back;
   await sleep(1500); assert.ok((await both(line)).every((l) => l.uRed === 0));
   console.log("bells for both; called off when she turned back");
+
+  // Bel reads the dial at the mouth while Ada brings the cage down, sixty metres below
+  await go(B, DIAL.x - 2, DIAL.z - 3.6); await B.V("face", 0.3, 0.08); await B.frames(3, 60000);
+  assert.ok((await line(B)).uTurn > 1.5, "the needle stands at the top");
+  await go(A, ...BESIDE);
+  assert.ok((await until(async () => (await line(B)).uTurn < -1.5, { timeout: 30000 })).ok, "and drops as the cage does: " + JSON.stringify(await line(B)));
+  await shot(B, "mobile", "dial");
+  await go(A, ...HALL); assert.ok((await until(async () => (await line(B)).uTurn > 1.8, { timeout: 40000 })).ok, "and climbs as it is hauled up");
+  await sleep(1500); console.log("the dial at the mouth follows the cage for a friend who is not there");
 
   // both go in; the picture is of the bells, and then of the cage
   await both((p) => p.frames(2, 60000));

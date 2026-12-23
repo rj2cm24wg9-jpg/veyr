@@ -7,10 +7,12 @@ import { lowTier } from "../engine/lowTier.ts";
 import { tag } from "../engine/tag.ts";
 import { Closing, ROLL, SUPPER, blocks, buildClosing } from "./hearthfen-closing.ts";
 import { Flock, buildDoves, doves } from "./hearthfen-doves.ts";
+import { SWAY_REACH, Sway, buildSway, type Hung } from "./hearthfen-sway.ts";
 import { trodden } from "./hearthfen-ground.ts";
 import { buildLanterns, byHand } from "./hearthfen-lanterns.ts";
 import { BARROW_MESH, BOARD_MESH, STALL_MESH } from "./hearthfen-market-meshes.ts";
 import { paving } from "./hearthfen-paving.ts";
+import { HOOKS_MESH, PAIL_MESH } from "./hearthfen-well-meshes.ts";
 import type { Ctx } from "./props";
 
 /**
@@ -26,6 +28,9 @@ export const MARKET = {
   barrow: { x: 7.9, z: -9.4, yaw: 0.7, w: 1.6, d: 2 },
 } as const;
 
+/** The well: its yard is in hearthfen-well.ts; its sign and bucket hang with the others here. */
+export const WELL = { x: -3.6, z: -6, yaw: Math.PI - 0.52 } as const;
+
 /** The middle of the lane between the stall and the well; its x runs from one to the other. */
 const CROSSING = { x: 0.75, z: -5.05, yaw: -0.2 } as const;
 
@@ -33,8 +38,8 @@ const CROSSING = { x: 0.75, z: -5.05, yaw: -0.2 } as const;
 export const FEED = [[2.3, -3.9], [2.9, -5.4], [2.0, -4.9], [2.9, -2.9], [2.2, -5.9], [3.2, -4.6], [2.1, -3.0], [3.3, -6.6]] as const;
 /** Where they fly to: along the awning and the noticeboard's ridge, in the piece's own metres. */
 export const PERCHES = [
-  ["stall", -1.1, 2.45, 0.1], ["board", 0.5, 2.64, 0], ["stall", 0.2, 2.53, -0.35], ["board", -0.7, 2.64, 0], ["stall", 1.15, 2.43, 0.2],
-  ["stall", -0.45, 2.41, 0.3], ["board", 1.0, 2.64, 0], ["stall", 0.7, 2.57, -0.5],
+  ["stall", -1.1, 2.45, 0.1], ["board", 1.3, 2.64, 0], ["stall", 0.2, 2.53, -0.35], ["board", -0.8, 2.64, 0], ["stall", 1.15, 2.43, 0.2],
+  ["stall", -0.45, 2.41, 0.3], ["board", 0.85, 2.64, 0], ["stall", 0.7, 2.57, -0.5],
 ] as const;
 
 /** The market's one clock: its colliders are laid with the ground, its moving pieces with the signs. */
@@ -66,6 +71,8 @@ const WHITE = [944, 440, 64, 64] as const;
 
 /** and one of the stall's shutters, which both leaves share */
 const LEAF = [868, 354, 152, 82] as const;
+/** and the well's own board */
+const WATER = [706, 450, 234, 60] as const;
 
 /** Reads what tools/asset-pipeline/hearthfen_kit.py packed: shared points (11, 10 and 11 bits across the piece), three 5-bit shades a face, the piece's colours (16-bit), which one each face has, the way from its first corner to the other two, and the steps from one first corner to the next. The faces Low leaves out come last. */
 export function unpackMarket(packed: string, low = false) {
@@ -189,8 +196,22 @@ export function buildSigns(ctx: Ctx) {
     plaque(m, mark, 1.1, 0.55, 1.62, 0.09);
   }
   const board = frame(ctx, MARKET.board);
-  plaque(board, "notice", 0.92, 0.46, 2.62, 0.52);
-  PAPERS.forEach((p, i) => parts.push(onSheet(new PlaneGeometry(p.w, p.h), p.px).rotateZ(p.turn).translate(p.x, p.y, 0.052 + i * 0.004).applyMatrix4(board)));
+  // what hangs: the two signs on their straps, the well's bucket on its rope, and the papers by their nails
+  const well = frame(ctx, WELL), hooks = () => unpackMarket(HOOKS_MESH), sign = (px: readonly number[], w: number, h: number) => {
+    const g = onSheet(new BoxGeometry(w, h, 0.05), px), faces = [...g.index!.array];
+    faces.splice(24 - hidden, hidden);
+    return g.setIndex(faces).translate(0, -0.1 - h / 2, 0);
+  };
+  const hung: Hung[] = [
+    { on: board.clone().multiply(new Matrix4().makeTranslation(0, 2.89, 0.72)), geos: [sign(cell("notice"), 1.24, 0.5), hooks()], swing: 1, long: 0.45 },
+    { on: well.clone().multiply(new Matrix4().makeTranslation(0, 2.72, 0.95)), geos: [sign(WATER, 1.1, 0.282), hooks()], swing: 1.2, long: 0.3 },
+    { on: well.clone().multiply(new Matrix4().makeTranslation(0.1, 1.62, 0.13)), geos: [unpackMarket(PAIL_MESH, lowTier()).translate(-0.1, -1.62, -0.13)], swing: 0.8, long: 0.6, round: true },
+    ...PAPERS.map((p, i) => ({
+      on: board.clone().multiply(new Matrix4().makeRotationZ(p.turn).setPosition(p.x, p.y, 0.052 + i * 0.004)), geos: [onSheet(new PlaneGeometry(p.w, p.h), p.px)], swing: 0, long: 1, lift: p.h / 2,
+    })),
+  ];
+  const sway = new Sway(hung), hanging = buildSway(hung, [(WHITE[0] + WHITE[2] / 2) / SHEET.w, 1 - (WHITE[1] + WHITE[3] / 2) / SHEET.h], sway);
+  parts.push(hanging.geo);
   const white = [(WHITE[0] + WHITE[2] / 2) / SHEET.w, 1 - (WHITE[1] + WHITE[3] / 2) / SHEET.h] as const, low = lowTier();
   const closing = closingOf(ctx), stalls = buildClosing((m) => unpackMarket(m, low), white, [LEAF[0] / SHEET.w, 1 - (LEAF[1] + LEAF[3]) / SHEET.h, LEAF[2] / SHEET.w, LEAF[3] / SHEET.h], { stall: frame(ctx, MARKET.stall), supper: frame(ctx, SUPPER) }, closing);
   parts.push(stalls.geo);
@@ -220,6 +241,10 @@ export function buildSigns(ctx: Ctx) {
       flock.rest(closing.done("awning") > 0 ? byNight : byDay);
     }
     last = now;
+    if (Math.hypot(you.x - MARKET.board.x, you.z - MARKET.board.z) < SWAY_REACH) {
+      sway.step(dt, you);
+      hanging.pose(at, normal, at.count - birds.corners - stalls.corners - hanging.corners);
+    }
     flock.step(dt, you, night);
     birds.pose(at, normal, at.count - birds.corners);
   };
@@ -253,6 +278,7 @@ function paintSheet() {
     g.restore();
   }
   g.fillStyle = "#fff"; g.fillRect(...WHITE);
+  g.save(); g.translate(WATER[0], WATER[1]); paintWell(g, WATER[2], WATER[3], r); g.restore();
   g.save(); g.translate(LEAF[0], LEAF[1]); paintShutter(g, LEAF[2], LEAF[3], r); g.restore();
   const t = new CanvasTexture(canvas);
   t.colorSpace = SRGBColorSpace;
@@ -286,19 +312,43 @@ function paintShutter(g: Pen, w: number, h: number, r: () => number) {
   g.fillStyle = "#c07a44"; g.fillRect(0, h * 0.44 + 2, 17, 12);
 }
 
+/** The well's board: pale letters between two drops, on wood gone grey-green with the damp. */
+function paintWell(g: Pen, w: number, h: number, r: () => number) {
+  g.beginPath(); g.rect(0, 0, w, h); g.clip();
+  g.fillStyle = "#3f4238"; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 9; i++) { g.strokeStyle = `rgba(${i % 2 ? "18,18,14" : "150,150,112"},0.3)`; g.lineWidth = 1 + r() * 2; const y = r() * h; g.beginPath(); g.moveTo(0, y); g.lineTo(w, y + (r() - 0.5) * 6); g.stroke(); }
+  g.strokeStyle = "#b98a3e"; g.lineWidth = 4; g.strokeRect(4, 4, w - 8, h - 8);
+  g.fillStyle = CREAM;
+  write(g, "WELL", w / 2, h - 13, 48);
+  g.fillStyle = "#9fc0c4";
+  for (const x of [28, w - 28]) { g.beginPath(); g.moveTo(x, 13); g.quadraticCurveTo(x + 13, 32, x + 9, 39); g.arc(x, 38, 9.5, 0, Math.PI); g.quadraticCurveTo(x - 13, 32, x, 13); g.fill(); }
+}
+
 function paintSign(g: Pen, mark: Mark, r: () => number) {
   g.fillStyle = "#4f3a26"; g.fillRect(0, 0, 256, 128);
   for (let i = 0; i < 16; i++) { g.strokeStyle = `rgba(${i % 2 ? "24,16,10" : "150,112,70"},0.3)`; g.lineWidth = 1 + r() * 2; const y = r() * 128; g.beginPath(); g.moveTo(0, y); g.lineTo(256, y + (r() - 0.5) * 9); g.stroke(); }
   g.strokeStyle = "#b98a3e"; g.lineWidth = 5; g.strokeRect(7, 7, 242, 114);
   g.fillStyle = g.strokeStyle = CREAM;
+  // this one is read from the road: all word, and a nail either side
+  if (mark === "notice") {
+    write(g, WORDS[mark], 128, 80, 46);
+    g.fillStyle = "#e2ae58"; for (const [x, y] of [[24, 24], [232, 24], [24, 104], [232, 104]]) { g.beginPath(); g.arc(x, y, 5, 0, 7); g.fill(); }
+    g.fillRect(64, 96, 128, 4);
+    return;
+  }
   write(g, WORDS[mark], 128, 107, WORDS[mark].length > 8 ? 31 : 38);
-  g.translate(128, 42); g.lineWidth = 6; g.strokeStyle = g.fillStyle = "#e2ae58"; g.beginPath();
+  g.translate(128, 42); g.strokeStyle = g.fillStyle = "#e2ae58";
+  drawMark(g, mark);
+}
+
+/** A trade's own mark, about its middle, in the pen's colour: on its sign, and beside its owner's name on the board. */
+function drawMark(g: Pen, mark: Mark) {
+  g.lineWidth = 6; g.beginPath();
   if (mark === "anvil") { g.moveTo(-34, -18); g.lineTo(32, -18); g.lineTo(16, -4); g.lineTo(9, 8); g.lineTo(18, 20); g.lineTo(-18, 20); g.lineTo(-9, 8); g.lineTo(-14, -4); g.closePath(); g.fill(); }
   else if (mark === "bench") { g.moveTo(-34, -4); g.lineTo(34, -4); g.moveTo(-25, -4); g.lineTo(-28, 20); g.moveTo(25, -4); g.lineTo(28, 20); g.moveTo(-10, -18); g.lineTo(14, -18); g.moveTo(2, -18); g.lineTo(2, -6); g.stroke(); }
   else if (mark === "hive") { for (let i = 0; i < 4; i++) { g.moveTo(-26 + i * 6, 18 - i * 11); g.lineTo(26 - i * 6, 18 - i * 11); } g.lineWidth = 9; g.stroke(); }
   else if (mark === "bed") { g.moveTo(-30, 2); g.lineTo(0, -22); g.lineTo(30, 2); g.moveTo(-20, 0); g.lineTo(-20, 20); g.lineTo(20, 20); g.lineTo(20, 0); g.stroke(); }
   else if (mark === "trade") { g.moveTo(-28, -14); g.lineTo(28, -14); g.moveTo(0, -22); g.lineTo(0, 20); g.moveTo(-12, 20); g.lineTo(12, 20); g.stroke(); for (const s of [-28, 28]) { g.beginPath(); g.arc(s, 0, 11, 0, Math.PI); g.closePath(); g.fill(); } }
-  else if (mark === "notice") { g.rect(-20, -20, 40, 40); g.moveTo(-9, -8); g.lineTo(9, -8); g.moveTo(-9, 4); g.lineTo(9, 4); g.stroke(); }
   // the gate signs stand facing whoever is about to walk out: straight on
   else { g.moveTo(0, 22); g.lineTo(0, -20); g.moveTo(-15, -5); g.lineTo(0, -21); g.lineTo(15, -5); g.stroke(); }
 }
@@ -306,12 +356,12 @@ function paintSign(g: Pen, mark: Mark, r: () => number) {
 /** What each paper says. Names, trades and places are the game's own (play/npcs.ts, data/shops.ts, data/world.ts); nothing here offers a task or a reward. */
 const PAINT: Record<(typeof PAPERS)[number]["id"], (g: Pen, w: number, h: number, r: () => number) => void> = {
   folk(g, w) {
-    write(g, "NEW TO", w / 2, 50, 30);
-    write(g, "HEARTHFEN?", w / 2, 82, 34);
-    g.lineWidth = 3; g.beginPath(); g.moveTo(28, 98); g.lineTo(w - 28, 98); g.stroke();
-    [["Tanic", "workshop lane"], ["Corrin", "market stall"], ["Mara", "the smithy"], ["Old Penn", "the hives"]].forEach(([who, where], i) => {
-      g.fillStyle = "#8c3a1e"; write(g, who, w / 2, 130 + i * 60, 34, HAND, 800);
-      g.fillStyle = INK; write(g, where, w / 2, 159 + i * 60, 33, HAND, 700);
+    write(g, "NEW HERE?", w / 2, 66, 42);
+    g.lineWidth = 4; g.beginPath(); g.moveTo(24, 82); g.lineTo(w - 24, 82); g.stroke();
+    // each beside the mark on the sign where they are to be found
+    ([["Tanic", "bench"], ["Corrin", "trade"], ["Mara", "anvil"], ["Old Penn", "hive"]] as const).forEach(([who, where], i) => {
+      g.save(); g.translate(50, 124 + i * 64); g.strokeStyle = g.fillStyle = "#8c3a1e"; drawMark(g, where); g.restore();
+      g.fillStyle = INK; g.textAlign = "left"; write(g, who, 98, 139 + i * 64, 46, HAND, 800); g.textAlign = "center";
     });
   },
   wolves(g, w) {
@@ -320,7 +370,7 @@ const PAINT: Record<(typeof PAPERS)[number]["id"], (g: Pen, w: number, h: number
     g.closePath(); g.fill();
     g.fillStyle = "#c0923c"; for (const s of [-1, 1]) { g.beginPath(); g.moveTo(s * 10, 0); g.lineTo(s * 28, -10); g.lineTo(s * 24, 4); g.closePath(); g.fill(); }
     g.restore();
-    write(g, "WOLVES", w / 2, 170, 36);
+    write(g, "WOLVES", w / 2, 172, 39);
     write(g, "north woods", w / 2, 204, 32, HAND, 800);
   },
   trade(g, w) {

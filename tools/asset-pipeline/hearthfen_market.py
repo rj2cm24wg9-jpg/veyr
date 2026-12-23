@@ -91,6 +91,7 @@ for side in (-1, 1):
             b.box((x, y, side * z), (w, 0.045, 0.32), (0x5a, 0x4c, 0x42) if (row + (x > 0)) % 2 else (0x67, 0x58, 0x4a), (side * 0.62, 0, 0), 0.012, skip=("back" if side > 0 else "front",))
 b.box((0, 2.61, 0), (3.0, 0.07, 0.12), DARK)
 b.box((-1.38, 2.2, 0.16), (0.05, 0.05, 0.5), IRON)                                              # the lantern's arm
+for x in (-0.42, 0.42): b.rod((x, 2.6, 0), (x, 2.9, 0.72), 0.024, IRON)                          # the arms its sign swings from
 b.detail = True
 for x, z, r in ((0.95, 0.34, 0.12), (1.12, 0.42, 0.09), (-0.9, 0.32, 0.1)): b.ball((x, r * 0.5, z), r, MOSS, 0.8)
 for x, z in ((0.9, 0.5), (1.02, 0.56), (1.18, 0.55), (-0.85, 0.45)): b.ball((x, 0.17, z), 0.045, GOLD, 1, 0)

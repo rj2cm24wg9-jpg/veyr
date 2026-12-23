@@ -9,9 +9,9 @@ import type { Ctx } from "./props";
  * open tail faces whoever walks in. It joins the village's own batches, so it adds no draw. Scenery only: nothing is
  * saved or sent.
  */
-export const WAGON = { x: -4.2, z: -19, yaw: 1.85 } as const;
+export const WAGON = { x: -4.5, z: -20.2, yaw: 1.85 } as const;
 /** What stops a walker, in the wagon's own metres: x, z, width, depth */
-const SOLID = [[0.25, 0, 3.5, 1.7], [-2.25, 0, 1.6, 0.85], [0.65, 1.42, 2.3, 1.15]] as const;
+const SOLID = [[0.25, 0, 3.5, 1.7], [-2.25, 0, 1.6, 0.85], [0.65, 1.46, 2.3, 1.25]] as const;
 
 export function buildWagon(ctx: Ctx) {
   const at = frame(ctx, WAGON), p = new Vector3();

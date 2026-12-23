@@ -26,7 +26,7 @@ export class Shapes {
   strap(a: P, b: P, side: P, w: number, t: number, k: P) {
     const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = Math.hypot(...d);
     const n = [(d[1] * side[2] - d[2] * side[1]) / l, (d[2] * side[0] - d[0] * side[2]) / l, (d[0] * side[1] - d[1] * side[0]) / l];
-    const end = (p: P): P[] => ([[1, 1], [-1, 1], [-1, -1], [1, -1]] as const).map(([u, v]) => [0, 1, 2].map((i) => p[i] + (side[i] * u * w + n[i] * v * t) / 2) as unknown as P);
+    const end = (p: P): P[] => ([[1, 1], [1, -1], [-1, -1], [-1, 1]] as const).map(([u, v]) => [0, 1, 2].map((i) => p[i] + (side[i] * u * w + n[i] * v * t) / 2) as unknown as P);
     this.loft([end(a), end(b)], k);
   }
 }

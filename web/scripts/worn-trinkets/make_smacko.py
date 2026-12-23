@@ -200,10 +200,16 @@ def finish(bm, kinds):
     skin(img)
 
 
-smacko()
-for p in ob.data.polygons:
-    p.use_smooth = True
-ob.data.set_sharp_from_angle(angle=math.radians(35))
-bpy.ops.export_scene.gltf(filepath=out, export_format="GLB", use_selection=True, export_yup=True)
-co = np.array([v.co for v in ob.data.vertices])
-print("SMACKO tris", len(ob.data.polygons), "from", co.min(0).round(3), "to", co.max(0).round(3))
+def export(name):
+    ob.name = ob.data.name = name.lower()
+    for p in ob.data.polygons:
+        p.use_smooth = True
+    ob.data.set_sharp_from_angle(angle=math.radians(35))
+    bpy.ops.export_scene.gltf(filepath=out, export_format="GLB", use_selection=True, export_yup=True)
+    co = np.array([v.co for v in ob.data.vertices])
+    print(name, "tris", len(ob.data.polygons), "from", co.min(0).round(3), "to", co.max(0).round(3))
+
+
+if __name__ == "__main__":  # boss-arms/make_boss_arms.py borrows the maker and the paint
+    smacko()
+    export("SMACKO")

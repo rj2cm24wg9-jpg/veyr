@@ -51,9 +51,9 @@ export const MODELS = [
 ];
 
 /** A file's text with its additions. Throws when an anchor is missing or stands more than once; never half wired. */
-export function wire(file, source) {
+export function wire(file, source, seam = SEAM) {
   let out = source;
-  for (const { after, add } of SEAM.filter((s) => s.file === file)) {
+  for (const { after, add } of seam.filter((s) => s.file === file)) {
     if (out.includes(add)) continue;
     const n = out.split(after).length - 1;
     if (n !== 1) throw new Error(`seam anchor stands ${n} times in ${file}: ${after.trim()}`);
@@ -62,17 +62,20 @@ export function wire(file, source) {
   return out;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const files = [...new Set(SEAM.map((s) => s.file))].map((f) => [f, readFileSync(new URL(f, web), "utf8")]);
-  const wired = files.map(([f, s]) => [f, wire(f, s)]); // every file must fit before any is written
+/** Shows whether a seam fits, or with --write puts it in. `from`: the folder its models wait in. */
+export function run(seam, models, from) {
+  const files = [...new Set(seam.map((s) => s.file))].map((f) => [f, readFileSync(new URL(f, web), "utf8")]);
+  const wired = files.map(([f, s]) => [f, wire(f, s, seam)]); // every file must fit before any is written
   const register = new URL("../Docs/art/ASSET_REGISTER.csv", web);
   const rows = readFileSync(register, "utf8");
   const write = process.argv.includes("--write");
   if (write) {
     for (const [f, s] of wired) writeFileSync(new URL(f, web), s);
-    for (const m of MODELS) copyFileSync(new URL(m.from, import.meta.url), new URL("public/models/" + m.file, web));
-    const due = MODELS.filter((m) => !rows.includes(m.file)).map((m) => m.row + "\n");
+    for (const m of models) copyFileSync(new URL(m.from, from), new URL("public/models/" + m.file, web));
+    const due = models.filter((m) => !rows.includes(m.file)).map((m) => m.row + "\n");
     if (due.length) writeFileSync(register, rows.replace(/\n*$/, "\n") + due.join(""));
   }
-  console.log(write ? "wired" : `fits: ${SEAM.length} additions in ${files.length} files, ${MODELS.length} models, ${MODELS.length} register rows`);
+  console.log(write ? "wired" : `fits: ${seam.length} additions in ${files.length} files, ${models.length} models, ${models.length} register rows`);
 }
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) run(SEAM, MODELS, import.meta.url);

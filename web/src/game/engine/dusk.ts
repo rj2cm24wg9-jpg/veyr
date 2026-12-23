@@ -2,6 +2,8 @@ import * as THREE from "three";
 import { StrikeScars } from "./scars.ts";
 import { type Bit, CLOD, damp, GRAVITY, kick, SLID, SPRAY, STEPPED } from "./spray.ts";
 import { MARK, PRINTS, SOAK, soakOf, Tracks, type Underfoot, type Walker } from "./tracks.ts";
+import { Shallows } from "./shallows.ts";
+import { DAMP, DAMPS, DROPS, Wading, WAKES, type Mark } from "./wade.ts";
 
 /**
  * PAINTED-DUSK-01: the look of the light, for the pictures that have no post chain of their own.
@@ -127,6 +129,67 @@ export function seeThrough<T extends THREE.Material>(mat: T): T {
   return mat;
 }
 
+/** Rings, foam, wet prints and drops: the same quads and shader as ContactShadows, in a mesh that is drawn after water. */
+class Wakes {
+  readonly mesh: THREE.InstancedMesh;
+  private kind = new THREE.InstancedBufferAttribute(new Float32Array((WAKES + DAMPS + DROPS) * 4), 4).setUsage(THREE.DynamicDrawUsage);
+  private ends = new Float64Array(WAKES + DAMPS + DROPS);
+  private next = { wake: 0, damp: 0, drop: 0 };
+  private m = new THREE.Matrix4();
+  private q = new THREE.Quaternion();
+  private p = new THREE.Vector3();
+  private s = new THREE.Vector3();
+  private up = new THREE.Vector3(0, 1, 0);
+
+  private parent: THREE.Object3D;
+
+  constructor(parent: THREE.Object3D, mat: THREE.ShaderMaterial) {
+    this.parent = parent;
+    const g = new THREE.PlaneGeometry(2, 2);
+    g.rotateX(-Math.PI / 2);
+    g.setAttribute("aKind", this.kind);
+    this.mesh = new THREE.InstancedMesh(g, mat, WAKES + DAMPS + DROPS);
+    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage).array.fill(0);
+    this.mesh.name = "wakes";
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 3;
+    parent.add(this.mesh);
+  }
+
+  lay(p: Mark, y: number, now: number) {
+    const i = p.mark < DAMP ? this.next.wake++ % WAKES : WAKES + (this.next.damp++ % DAMPS);
+    this.m.compose(this.p.set(p.x, y + 0.03, p.z), this.q.setFromAxisAngle(this.up, p.yaw), this.s.set(p.wide, 1, p.long));
+    this.mesh.setMatrixAt(i, this.m);
+    this.put(i, p.mark + p.seed * 0.99, now, p.lasts, p.flank ? 1 : 0);
+  }
+
+  toss(b: Bit, y: number, now: number) {
+    const i = WAKES + DAMPS + (this.next.drop++ % DROPS);
+    this.mesh.instanceMatrix.array.set([b.vx, b.vy, b.vz, 0, b.size, b.grow, 0, 0, 0, 0, 0, 0, b.x, y + b.y, b.z, 1], i * 16);
+    this.put(i, b.mark + b.seed * 0.99, now, b.lasts, b.tint);
+  }
+
+  private put(i: number, kind: number, now: number, lasts: number, tint: number) {
+    this.kind.setXYZW(i, kind, now, lasts, tint);
+    this.ends[i] = now + lasts;
+    this.mesh.instanceMatrix.needsUpdate = this.kind.needsUpdate = true;
+  }
+
+  /** Draws as far as the last one still to be seen; nothing at all once they have gone. */
+  show(now: number) {
+    let n = this.ends.length;
+    while (n > 0 && this.ends[n - 1] <= now) n--;
+    this.mesh.count = n;
+    this.mesh.visible = n > 0;
+  }
+
+  dispose() {
+    this.parent.remove(this.mesh);
+    this.mesh.geometry.dispose();
+    this.mesh.dispose();
+  }
+}
+
 /** `far`: too far off for a shadow to be seen under it, near enough to leave tracks. */
 export type Standing = Walker & { yaw: number; long?: number; far?: boolean };
 
@@ -159,6 +222,11 @@ export class ContactShadows {
   private trod = 0;
   private where = 0;
   private wet = 0;
+  /** FORD-01: what lies on water has to be drawn after it. Made when someone first wades, and one more draw call only while it shows. */
+  private over: Wakes | null = null;
+  private shallows = new Shallows();
+  private wading = new Wading();
+  private look = 0;
   private dice = 0;
   private roll = () => {
     const s = Math.sin(++this.dice * 78.233) * 43758.5453;
@@ -167,7 +235,10 @@ export class ContactShadows {
   private at = 0;
   private shown = 0;
 
+  private parent: THREE.Object3D;
+
   constructor(parent: THREE.Object3D) {
+    this.parent = parent;
     const g = new THREE.PlaneGeometry(2, 2);
     g.rotateX(-Math.PI / 2);
     g.setAttribute("aKind", this.kind);
@@ -202,6 +273,16 @@ export class ContactShadows {
             gl_Position = projectionMatrix * b;
             return;
           }
+          if ( vKind.x > 12.5 ) {
+            // rings spread and foam drifts apart as they age; wet prints dry
+            vWash = clamp( ( uNow - aKind.y ) / aKind.z, 0.0, 1.0 );
+            vTint.x = aKind.w;
+            float spread = vKind.x < 13.5 ? mix( 0.22, 1.0, sqrt( vWash ) ) : vKind.x < 14.5 ? mix( 0.75, 1.25, vWash ) : 1.0;
+            vec4 w = viewMatrix * instanceMatrix * vec4( position * spread, 1.0 );
+            vFar = ( 1.0 - smoothstep( 20.0, 32.0, - w.z ) ) * step( vWash, 0.999 );
+            gl_Position = projectionMatrix * w;
+            return;
+          }
           // 0 dry, 1 washed out; it spreads as it goes, blood the most
           vWash = vKind.x < 0.5 ? 0.0 : clamp( ( uRain - aKind.w ) / ( vKind.x > 11.5 ? ${SOAK.heap.toFixed(1)} : vKind.x > 10.5 ? ${SOAK.scratch.toFixed(1)} : vKind.x > 9.5 ? ${SOAK.scuff.toFixed(1)} : vKind.x > 8.5 ? ${SOAK.fall.toFixed(1)} : vKind.x > 5.5 ? ${SOAK.skid.toFixed(1)} : vKind.x > 4.5 ? ${SOAK.blood.toFixed(1)} : ${SOAK.print.toFixed(1)} ), 0.0, 1.0 );
           vec4 v = viewMatrix * instanceMatrix * vec4( position.x * ( 1.0 + vWash * ( vKind.x > 4.5 && vKind.x < 5.5 ? 0.8 : 0.25 ) ), position.y, position.z * ( 1.0 + vWash * ( vKind.x > 4.5 && vKind.x < 5.5 ? 0.8 : 0.0 ) ), 1.0 );
@@ -214,6 +295,47 @@ export class ContactShadows {
         // an oval pressed at c, r across and long: 1 inside, soft at the rim, and softer as rain works at it
         float dent( vec2 p, vec2 c, vec2 r ) { return 1.0 - smoothstep( 0.55 - 0.55 * vWash, 1.0, length( ( p - c ) / r ) ); }
         void main() {
+          if ( vKind.x > 12.5 ) {
+            float s = vKind.y * 6.2831853;
+            float left = 1.0 - vWash;
+            vec3 c = vec3( 0.0 ); float a = 0.0;
+            if ( vKind.x < 13.5 ) {
+              // a painted ring, broken here and there: amber where it leans to the light, violet behind its crest
+              float r = length( vP ); float t = atan( vP.y, vP.x );
+              // of a wake only the flanks, drawn out backwards, each length running into the next
+              float gap = vTint.x > 0.5
+                ? smoothstep( 0.62, 0.9, abs( vP.x ) / max( r, 0.01 ) ) * smoothstep( -1.0, -0.5, vP.y ) * ( 1.0 - smoothstep( 0.1, 0.6, vP.y ) ) * 0.85
+                : ( 0.62 + 0.38 * sin( t * 3.0 + s ) * sin( t * 5.0 - s * 2.0 ) ) * 0.8;
+              r = vTint.x > 0.5 ? abs( vP.x ) + 0.3 * vP.y + 0.1 : r + 0.025 * sin( t * 7.0 + s );
+              float crest = 1.0 - smoothstep( 0.0, 0.11, abs( r - 0.86 ) );
+              float back = 1.0 - smoothstep( 0.0, 0.14, abs( r - 0.69 ) );
+              c = mix( mix( vec3( 0.2, 0.2, 0.3 ), vec3( 0.52, 0.4, 0.26 ), smoothstep( -0.5, 0.8, vP.x ) ), vec3( 0.022, 0.016, 0.045 ), step( crest, back ) );
+              a = max( crest * 0.75, back * 0.4 ) * gap * left;
+            } else if ( vKind.x < 14.5 ) {
+              // each patch turned its own way and pulled about, or a run of them makes a chequer
+              vec2 q = mat2( cos( s ), sin( s ), - sin( s ), cos( s ) ) * vP;
+              q += 0.28 * vec2( sin( q.y * 4.3 + s * 3.0 ), sin( q.x * 3.7 - s * 2.0 ) );
+              float f = sin( q.x * 5.0 + s ) * sin( q.y * 6.3 - s * 2.0 ) + 0.55 * sin( q.x * 12.7 + 2.0 * sin( q.y * 7.0 ) + s * 3.0 );
+              a = smoothstep( 0.1 + vWash, 0.7 + vWash, f + 0.9 - 0.9 * dot( vP, vP ) ) * ( 1.0 - smoothstep( 0.5, 1.0, length( vP ) ) ) * 0.5 * left;
+              c = mix( vec3( 0.3, 0.3, 0.38 ), vec3( 0.5, 0.45, 0.37 ), smoothstep( -0.4, 0.6, f ) );
+            } else if ( vKind.x < 15.5 ) {
+              float m = max( dent( vP, vec2( 0.0, 0.3 ), vec2( 0.8, 0.66 ) ), dent( vP, vec2( 0.0, -0.62 ), vec2( 0.6, 0.38 ) ) );
+              float shine = dent( vP, vec2( 0.2, 0.42 ), vec2( 0.3, 0.26 ) ) * step( vWash, 0.6 );
+              c = mix( vec3( 0.012, 0.01, 0.018 ), vec3( 0.2, 0.2, 0.25 ), shine * 0.8 );
+              a = m * 0.62 * smoothstep( 0.0, 0.5, left );
+            } else {
+              // where the feet went: water wiped to the sides, bright along both edges
+              float e = abs( vP.x + 0.1 * sin( vP.y * 3.0 + s ) ) + 0.07 * sin( vP.y * 13.0 + s * 2.0 + vP.x * 5.0 );
+              float ends = smoothstep( -1.0, -0.6, vP.y ) * ( 1.0 - smoothstep( 0.7, 1.0, vP.y ) );
+              float rim = 1.0 - smoothstep( 0.0, 0.2, abs( e - 0.68 ) );
+              rim *= 0.55 + 0.45 * sin( vP.y * 7.0 + s * 3.0 + sign( vP.x ) );
+              c = mix( vec3( 0.014, 0.012, 0.024 ), vec3( 0.19, 0.19, 0.24 ), rim );
+              a = max( rim * 0.5, 0.55 * ( 1.0 - smoothstep( 0.5, 0.75, e ) ) ) * ends * smoothstep( 0.0, 0.5, left );
+            }
+            gl_FragColor = vec4( c * mix( 0.1, 1.0, uDay ), a * vFar );
+            #include <colorspace_fragment>
+            return;
+          }
           if ( vKind.x > 11.5 ) {
             // earth pushed up in a crescent ahead of what slid: lit on the near side, dark beyond; scraped bare behind it
             float s = vKind.y * 6.2831853;
@@ -359,6 +481,7 @@ export class ContactShadows {
       const fell = (this.mat.uniforms.uRain.value += Math.min(1, Math.max(0, now - this.at)) * (walk.rain ?? 0));
       // through a door into another land: its ground is as wet as its own sky, not as the last one's
       if (bodies.length) {
+        if (Math.abs(bodies[0].x - this.where) > 300) this.look = 0;
         if (Math.abs(bodies[0].x - this.where) > 300) this.wet = (walk.rain ?? 0) > 0.02 ? 1 : 0;
         this.where = bodies[0].x;
       }
@@ -366,6 +489,17 @@ export class ContactShadows {
       this.at = now;
       StrikeScars.wet.value.set(this.wet, walk.rain ?? 0);
       for (const s of StrikeScars.slams.splice(0)) for (const b of kick({ x: s.x, z: s.z, yaw: 0, speed: 0, r: s.size, under: walk.under(s.x, s.z), end: false, slam: true }, this.wet, this.roll)) this.toss(b, groundAt(s.x, s.z), now, false);
+      // a land's water is built with it; soon after a door, then now and again
+      if (now >= this.look || now < this.look - 20) {
+        this.shallows.survey(this.parent);
+        this.look = now + (this.look ? 15 : 2);
+      }
+      for (const b of bodies) {
+        const deep = this.shallows.at(b.x, b.z) - b.y;
+        // the river is under three metres; more than that is a tunnel beneath it
+        b.wade = deep > 0 && deep < 3 ? deep : 0;
+      }
+      this.ford(bodies, now, walk.under, groundAt);
       for (const p of this.tracks.step(bodies, now, walk.under, groundAt)) {
         const i = MAX + p.slot;
         this.lay(i, p.x, groundAt(p.x, p.z), p.z, p.yaw, p.wide, p.long, 0.025, groundAt);
@@ -396,6 +530,18 @@ export class ContactShadows {
     this.mat.uniforms.uA.value = strength;
   }
 
+  private ford(bodies: readonly Standing[], now: number, under: (x: number, z: number) => Underfoot, groundAt: (x: number, z: number) => number) {
+    const marks = this.wading.step(bodies, now, this.wet, under, groundAt);
+    if (marks.length || this.wading.bits.length) this.over ??= new Wakes(this.parent, this.mat);
+    const over = this.over;
+    if (!over) return;
+    // on the water's face, or the floor if that is higher
+    const face = (x: number, z: number) => Math.max(this.shallows.at(x, z), groundAt(x, z));
+    for (const p of marks) over.lay(p, face(p.x, p.z), now);
+    for (const b of this.wading.bits) over.toss(b, face(b.x, b.z), now);
+    over.show(now);
+  }
+
   private toss(b: Bit, y: number, now: number, step: boolean) {
     const slot = step ? this.trod++ % STEPPED : STEPPED + (this.thrown++ % SLID);
     const i = MAX + PRINTS + slot;
@@ -417,6 +563,7 @@ export class ContactShadows {
   }
 
   dispose() {
+    this.over?.dispose();
     StrikeScars.ground = null;
     StrikeScars.slams.length = 0;
     StrikeScars.wet.value.set(0, 0);

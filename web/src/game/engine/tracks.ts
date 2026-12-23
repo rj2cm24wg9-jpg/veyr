@@ -43,7 +43,7 @@ const SHAPE: Record<Exclude<Foot, "none">, Shape> = {
   paw: { stride: 0.55, apart: 0.13, wide: 0.165, long: 0.185 },
 };
 
-export type Walker = { x: number; y: number; z: number; r: number; who?: object; foot?: Foot; hurt?: boolean; /** sliding from a blow, not walking */ thrown?: boolean; /** staggered in another player's game, which does not say how hard a blow threw it: told by how it moves */ led?: boolean; yaw?: number; /** too far off to see what it kicks up */ far?: boolean };
+export type Walker = { x: number; y: number; z: number; r: number; who?: object; foot?: Foot; hurt?: boolean; /** sliding from a blow, not walking */ thrown?: boolean; /** staggered in another player's game, which does not say how hard a blow threw it: told by how it moves */ led?: boolean; yaw?: number; /** too far off to see what it kicks up */ far?: boolean; /** how deep it stands in water, and whether its feet have gone from under it (engine/wade.ts) */ wade?: number; slip?: boolean };
 export type Print = { slot: number; mark: number; x: number; z: number; yaw: number; wide: number; long: number; lasts: number; seed: number };
 
 /** A stretch of ground a thrown body has just slid over, going `yaw`; `end` where it came to rest, or where a charge
@@ -60,6 +60,9 @@ const ROLLS: Record<string, number> = { wolf: 1, deer: 1, blackwolf: 1, hound: 1
 
 /** Moved by a blow, backwards; its own lunges carry a body forwards. */
 const shoved = (m: Mortal, yaw: number) => m.kx !== undefined && m.kz !== undefined && Math.hypot(m.kx, m.kz) > 1 && m.kx * Math.sin(yaw) + m.kz * Math.cos(yaw) < 0;
+
+/** In the air, up on something that is not the ground, or in water, which keeps no mark. */
+const aloft = (b: Walker, ground: (x: number, z: number) => number) => Math.abs(b.y - ground(b.x, b.z)) > 0.2 || (b.wade ?? 0) > 0.06;
 
 type Gait = { /** dead, and down */ fell?: boolean; x: number; z: number; at: number; gone: number; left: boolean; n: number; slid?: boolean; /** metres slid so far, the fastest it went, and which way */ run?: number; top?: number; way?: number; /** the one roll all lengths of a slide share, so its lines run on */ grain?: number; /** where and when it last came to rest, and the heap it left */ rest?: { at: number; x: number; z: number; slot?: number }; /** how fast it has been going of late, and seconds it has stood since */ pace?: number; still?: number };
 
@@ -113,7 +116,7 @@ export class Tracks {
         continue;
       }
       const light = b.foot === "boot" && b.r < HEAVY;
-      const thrown = b.thrown || (shoved(m, b.yaw ?? 0) && !(b.foot === "shoe" && !m.kind) && (m.y ?? b.y) - ground(b.x, b.z) < 0.3);
+      const thrown = b.thrown || (!b.slip && shoved(m, b.yaw ?? 0) && !(b.foot === "shoe" && !m.kind) && (m.y ?? b.y) - ground(b.x, b.z) < 0.3);
       const dx = b.x - g.x;
       const dz = b.z - g.z;
       const d = Math.hypot(dx, dz);
@@ -145,7 +148,7 @@ export class Tracks {
       g.gone += d;
       if (b.led || m.cid) {
         const back = -(dx * Math.sin(b.yaw ?? 0) + dz * Math.cos(b.yaw ?? 0)) / dt;
-        g.slid = back > (g.slid ? FOOTING : m.cid ? SHOVED : FLUNG) && back * dt > d * 0.5;
+        g.slid = !b.slip && back > (g.slid ? FOOTING : m.cid ? SHOVED : FLUNG) && back * dt > d * 0.5;
       }
       if (thrown || g.slid) {
         // one long scrape laid end over end, as wide as the body is heavy
@@ -159,7 +162,7 @@ export class Tracks {
         g.way = Math.atan2(dx, dz);
         if (g.run > SHUFFLE) this.going.set(b.who, { ...b });
         const soft = under(b.x, b.z);
-        if (Math.abs(b.y - ground(b.x, b.z)) > 0.2) continue;
+        if (aloft(b, ground)) continue;
         if (d / dt >= FOOTING) this.slides.push({ x: b.x, z: b.z, yaw: g.way, speed: d / dt, r: b.r, under: soft, end: false });
         out.push({ slot: this.slot("beast"), mark: SCRAPE[soft], x: b.x - dx / d * long / 2, z: b.z - dz / d * long / 2, yaw: Math.atan2(dx, dz), wide: 0.62 * b.r, long: long * 0.62, lasts: LASTS.people, seed: g.grain! });
         continue;
@@ -173,7 +176,7 @@ export class Tracks {
       g.left = !g.left;
       g.n++;
       // in the air, or up on something that is not the ground
-      if (Math.abs(b.y - ground(b.x, b.z)) > 0.2) continue;
+      if (aloft(b, ground)) continue;
       const soft = under(b.x, b.z);
       const yaw = Math.atan2(dx, dz);
       const side = (g.left ? 1 : -1) * s.apart * big;
@@ -192,7 +195,7 @@ export class Tracks {
 
   /** A slide or a charge ends: what it throws up, and on soft ground the earth it pushed ahead of it. */
   private stop(b: Walker, g: Gait, speed: number, now: number, under: (x: number, z: number) => Underfoot, ground: (x: number, z: number) => number, out: Print[]) {
-    if (Math.abs(b.y - ground(b.x, b.z)) > 0.2) return;
+    if (aloft(b, ground)) return;
     const soft = under(b.x, b.z);
     const way = g.way ?? 0;
     // a slide that catches and goes on is one slide: its heap is pushed along, not left behind

@@ -6326,13 +6326,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     let liveSky: SkyCapture | null = null;
     if (quality !== "low" && !indoorNow && hdrMean) {
       skyEnv ??= createSkyEnv(renderer, sky.dome, sky.deck);
-      envGround.copy(hemi.groundColor).multiplyScalar(hemi.intensity);
+      envGround.copy(hemi.groundColor).multiplyScalar(litEased.hemiI); // the eased level: a lightning flash must not be captured
       liveSky = skyEnv.update({ hour: h, key: `${P.zone}|${mode === "title" || mode === "select" || mode === "create"}|${Math.round(cover * 6)}`, dayK, sunDir, ground: envGround, settled: sunGap < 0.02 });
     }
     if (liveSky && hdrMean) {
       scene.environment = liveSky.texture;
-      // same overall level as the HDR the lighting was tuned on (and #132's sun-down curve); colour and direction from the sky
-      scene.environmentIntensity = iblIntensity(liveSky.dayK, false) * skyEnvGain(hdrMean, liveSky.meanLum) * skyEnvLift(liveSky.dayK) * envGain;
+      // same overall level as the HDR the lighting was tuned on (and #132's sun-down curve); colour and direction from the
+      // sky. The level follows the clock, not the capture, or dusk would dim in steps
+      scene.environmentIntensity = iblIntensity(dayK, false) * skyEnvGain(hdrMean, liveSky.meanLum) * skyEnvLift(dayK) * envGain;
     } else {
       scene.environment = hdrEnv;
       scene.environmentIntensity = iblIntensity(dayK, indoorNow);

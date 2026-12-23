@@ -85,10 +85,9 @@ export function skyEnvGain(hdrMean: number, skyMean: number) {
   return Math.min(SKY_ENV_MAX_GAIN, hdrMean / skyMean);
 }
 
-/** Daylight lift on top of the level match. Matching mean luminance leaves the sky darker on lit surfaces than the
- *  HDR's sun lobe was (Medium measured 2-7 points under main by day); x1.5 brings every day hour back within ~2.
- *  Eases in with the same curve as iblIntensity, so nights (dayK 0) keep the plain match. */
-export const SKY_ENV_DAY_LIFT = 1.5;
+/** Daylight lift on top of the level match: matching mean luminance alone leaves lit surfaces a little darker than the
+ *  HDR's sun lobe did. Eases in with the same curve as iblIntensity, so nights (dayK 0) keep the plain match. */
+export const SKY_ENV_DAY_LIFT = 1.2;
 export function skyEnvLift(dayK: number) {
   const t = Math.min(1, Math.max(0, dayK / 0.5));
   return 1 + (SKY_ENV_DAY_LIFT - 1) * t * t * (3 - 2 * t);
@@ -103,6 +102,14 @@ export const SKY_ENV_STEP_H = 0.2;
 export const SKY_ENV_STEADY_STEP_H = 0.6;
 export const skyEnvStep = (dayK: number) => (dayK > 0 && dayK < 1 ? SKY_ENV_STEP_H : SKY_ENV_STEADY_STEP_H);
 
+/** Moon and starlight for the capture (linear radiance over the upper half). The drawn night sky is all but black, and
+ *  lit by it alone the ground away from a lamp could not be read; this keeps night at the level it had, in cool violet. */
+export const MOONLIGHT = [0.27, 0.255, 0.57] as const;
+export function moonlight(dayK: number, out: THREE.Color) {
+  const k = 1 - Math.min(1, Math.max(0, dayK));
+  return out.setRGB(MOONLIGHT[0] * k, MOONLIGHT[1] * k, MOONLIGHT[2] * k);
+}
+
 /** Hours apart on a 24 h clock (23.9 and 0.1 are 0.2 apart). */
 export function hoursApart(a: number, b: number) {
   const d = Math.abs(a - b) % 24;
@@ -114,8 +121,8 @@ export function skyEnvStale(last: { hour: number; key: string } | null, hour: nu
   return !last || last.key !== key || hoursApart(last.hour, hour) >= step - 1e-6;
 }
 
-/** One capture of the sky: its light, and the state it was taken in (level and turn must follow the capture, not the clock). */
-export type SkyCapture = { texture: THREE.Texture; hour: number; key: string; dayK: number; sunAzimuth: number; meanLum: number };
+/** One capture of the sky: its light, and the state it was taken in (it is turned from the sun it was taken under). */
+export type SkyCapture = { texture: THREE.Texture; hour: number; key: string; sunAzimuth: number; meanLum: number };
 type SkyNow = { hour: number; key: string; dayK: number; sunDir: THREE.Vector3; ground: THREE.Color; settled: boolean };
 
 /** Medium/High (VISUAL_AUDIT Q2): light from the sky actually overhead instead of a fixed sunset photograph.
@@ -137,7 +144,12 @@ export function createSkyEnv(renderer: THREE.WebGLRenderer, dome: THREE.Mesh, de
   const ground = new THREE.Mesh(new THREE.SphereGeometry(100, 16, 4, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), groundMat);
   ground.frustumCulled = false;
   ground.renderOrder = -1;
-  envScene.add(envDome, envDeck, ground);
+  // added over the deck too: a clouded night is dim, not blind
+  const moonMat = new THREE.MeshBasicMaterial({ side: THREE.BackSide, fog: false, depthTest: false, depthWrite: false, transparent: true, blending: THREE.AdditiveBlending });
+  const moon = new THREE.Mesh(new THREE.SphereGeometry(100, 16, 4, 0, Math.PI * 2, 0, Math.PI / 2), moonMat);
+  moon.frustumCulled = false;
+  moon.renderOrder = -1.5;
+  envScene.add(envDome, envDeck, moon, ground);
   // a 4 px cube of the same sky, read back once per capture (96 pixels) for its mean brightness
   const probe = new THREE.WebGLCubeRenderTarget(4, { type: THREE.HalfFloatType });
   const probeCam = new THREE.CubeCamera(0.1, 1000, probe);
@@ -162,10 +174,12 @@ export function createSkyEnv(renderer: THREE.WebGLRenderer, dome: THREE.Mesh, de
         pending = true;
         envDeck.visible = deck.visible;
         groundMat.color.copy(groundColor);
+        moonlight(dayK, moonMat.color);
+        moon.visible = dayK < 1;
         const rt = gen.fromScene(envScene, 0, 0.1, 1000, { size: SKY_ENV_SIZE });
         rt.texture.name = "sky-env";
         probeCam.update(renderer, envScene);
-        const cap = { texture: rt.texture, hour, key, dayK, sunAzimuth: Math.atan2(sunDir.z, sunDir.x), meanLum: 0 };
+        const cap = { texture: rt.texture, hour, key, sunAzimuth: Math.atan2(sunDir.z, sunDir.x), meanLum: 0 };
         void Promise.all(faces.map((px, face) => renderer.readRenderTargetPixelsAsync(probe, 0, 0, 4, 4, px, face))).then(
           () => {
             if (dead) return rt.dispose();
@@ -185,6 +199,8 @@ export function createSkyEnv(renderer: THREE.WebGLRenderer, dome: THREE.Mesh, de
       shown = null;
       ground.geometry.dispose();
       groundMat.dispose();
+      moon.geometry.dispose();
+      moonMat.dispose();
       probe.dispose();
       gen.dispose();
     },

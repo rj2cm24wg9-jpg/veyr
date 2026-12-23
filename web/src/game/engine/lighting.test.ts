@@ -86,9 +86,10 @@ test("lighting: the sky environment (Medium/High) re-renders only on a clock ste
   assert.ok(/quality !== "low" && !indoorNow && hdrMean\) \{\s*skyEnv \?\?= createSkyEnv/.test(game), "the sky environment must stay off Low and out of interiors");
   assert.ok(game.includes("skyEnv?.dispose();"), "the sky environment is not disposed");
   // after a clock jump the sun eases over about a second; capturing mid-ease held a half-moved sun (night sky at noon,
-  // lit at the x6 cap) until the next step. The capture waits for the sun to settle, and the level follows the capture.
+  // lit at the x6 cap) until the next step. The capture waits for the sun to settle.
   assert.match(game, /settled: sunGap < 0\.02 \}/, "the sky environment must wait for the eased sun to settle");
-  assert.match(game, /iblIntensity\(liveSky\.dayK, false\) \* skyEnvGain\(hdrMean, liveSky\.meanLum\) \* skyEnvLift\(liveSky\.dayK\)/, "the sky light level must follow the captured sky");
+  assert.match(game, /iblIntensity\(dayK, false\) \* skyEnvGain\(hdrMean, liveSky\.meanLum\) \* skyEnvLift\(dayK\)/, "the level must follow the clock every frame, or dusk dims in steps");
+  assert.ok(game.includes("envGround.copy(hemi.groundColor).multiplyScalar(litEased.hemiI)"), "a lightning flash must not be captured into the ground light");
   const ibl = readFileSync(new URL("./ibl.ts", import.meta.url), "utf8");
   assert.match(ibl, /!pending && settled && skyEnvStale\(/, "one capture at a time, and only under a settled sun");
   assert.doesNotMatch(ibl, /readRenderTargetPixels\(/, "a blocking read-back stalls the frame it lands on");
@@ -118,4 +119,15 @@ test("lighting: the sky environment keeps the HDR's overall level; only colour a
   assert.equal(skyEnvLift(0.5), SKY_ENV_DAY_LIFT, "full lift once the sun is 3 degrees up");
   assert.equal(skyEnvLift(1), SKY_ENV_DAY_LIFT);
   assert.ok(skyEnvLift(0.25) > 1 && skyEnvLift(0.25) < SKY_ENV_DAY_LIFT);
+});
+
+test("lighting: moonlight holds the night's level under the gain cap, and is gone by day", async () => {
+  const THREE = await import("three");
+  const { moonlight, SKY_ENV_MAX_GAIN } = await import("./ibl.ts");
+  const c = moonlight(0, new THREE.Color());
+  // over half the sphere, against the HDR's measured mean of 0.84
+  const mean = (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b) / 2;
+  assert.ok(mean * SKY_ENV_MAX_GAIN > 0.75, "a near-black sky would leave the unlit ground unreadable");
+  assert.ok(c.b > c.r && c.r > c.g, "cool violet, not grey or green");
+  assert.deepEqual(moonlight(1, new THREE.Color()).toArray(), [0, 0, 0]);
 });

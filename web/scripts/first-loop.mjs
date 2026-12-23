@@ -4,6 +4,7 @@
 // --beat sword starts as Mara is paid (handed the pick and her copper): copper again, wood and flint, her forge, and the castle road.
 // --beat castle starts armed (handed the sword): the forest road, the brass weight, the rocking horse, Cookie, and the board again.
 // --beat penn is Old Penn's errand, picked off the board as soon as Tanic is answered: the hives, four fibre, and the shelf of honey.
+// --beat bramble is Captain Bramble's errand, picked off the board: the bridge, and the watch-fire at the board's foot.
 // Every material is gathered where the gold marker stands; nothing is handed over in the first loop.
 //   VITE_MP_TEST=1 npx vite build --outDir <dir>, serve it, then
 //   node scripts/first-loop.mjs --url http://127.0.0.1:4173/ --only desktop|mobile|portrait --out <dir> [--before 1]
@@ -12,7 +13,7 @@ import assert from "node:assert/strict";
 import { arg, open } from "./lib/harness.mjs";
 
 const screens = { desktop: [1280, 720], mobile: [844, 390], portrait: [390, 844] };
-const only = arg("only", "desktop"), out = arg("out", "."), before = !!arg("before", ""), beat = arg("beat", ""), wolves = beat === "wolves", copper = beat === "copper", sword = beat === "sword", penn = beat === "penn", castle = beat === "castle";
+const only = arg("only", "desktop"), out = arg("out", "."), before = !!arg("before", ""), beat = arg("beat", ""), wolves = beat === "wolves", copper = beat === "copper", sword = beat === "sword", penn = beat === "penn", castle = beat === "castle", bramble = beat === "bramble";
 const [width, height] = screens[only];
 const h = await open({
   url: arg("url", "http://127.0.0.1:4173/"), width, height, touch: only !== "desktop", dpr: Number(arg("dpr", 1)), seed: 41, serviceWorkers: "block",
@@ -298,6 +299,45 @@ async function playPenn() {
   await expect("Speak to Sera", 1); // the starter path has its place back
 }
 /** From Sera's thanks to Mara's: nothing is handed over, and each step waits for the card to ask for it. */
+async function playBramble() {
+  await V("god", true);
+  await talkTo("tanic"); await handKnife(); if (!before) await tapCard("Equip it");
+  await expect("Return to Tanic", 5); await talkTo("tanic");
+  await until(async () => /Sera/.test((await V("objective")).text ?? ""), "Sera's work is next");
+  for (let i = 0; i < 6 && !/Lv\s*[2-9]/i.test(await page.locator(".vm-vitals").innerText()); i++) await takeWolf(); // Bramble asks for level 2
+  await until(async () => /Lv\s*[2-9]/i.test(await page.locator(".vm-vitals").innerText()), "level 2");
+  const slip = page.locator(".vm-nb-note", { hasText: /Timber over Stone/i });
+  if (!before) {
+    await readBoard();
+    // one errand at a time: picking Bramble's puts Penn's back
+    const penn = page.locator(".vm-nb-note", { hasText: /Smoke and Bees/i });
+    await penn.locator("button", { hasText: "Show on objective line" }).click(); assert.match(await penn.innerText(), /Picked/i);
+    await slip.locator("button", { hasText: "Show on objective line" }).click();
+    assert.doesNotMatch(await penn.innerText(), /Picked/i);
+    assert.match(await slip.innerText(), /Picked/i);
+    await slip.scrollIntoViewIfNeeded(); await page.waitForTimeout(250);
+    await page.screenshot({ path: `${out}/${only}-bramble-t0-board.png` });
+    await closeBoard();
+  }
+  await V("teleport", 6, -14, "over"); await V("face", 0.6); await V("step", 10);
+  await expect("Speak to Bramble", 1); await quiet(); await shot("t1-speak");
+  await talkTo("bramble");
+  await expect("Inspect the bridge", 2);
+  if (!before) assert.match((await V("objective")).text, /timber patch/, "the game's own objective follows it too");
+  await V("teleport", 62, 0, "over"); await V("face", Math.PI / 2); await V("step", 12); await quiet(); await shot("t2-bridge");
+  await V("teleport", 80, 0, "over"); await V("step", 12);
+  await expect("Report to Bramble", 3); await quiet(); await shot("t3-on-the-bridge");
+  for (const x of [55, 28, 8]) { await V("teleport", x, 0, "over"); await V("step", 6); await V("beat"); await page.waitForTimeout(3500); } // the realm lets nobody cross 80 m in one stride
+  await talkTo("bramble"); await expect("Bramble's notice done", 3);
+  await V("teleport", BOARD.x + FRONT.x * 3.4, BOARD.z + FRONT.z * 3.4, "over"); await V("face", Math.atan2(-FRONT.x, -FRONT.z)); await V("step", 20); await page.waitForTimeout(700);
+  await until(async () => !(await page.locator(".vm-tip").count()), "the level's hint has gone").catch(() => {}); await quiet(); await expect("Bramble's notice done", 3); await shot("t4-done");
+  if (before) return;
+  await readBoard();
+  assert.match(await page.locator(".vm-nb-won").innerText(), /Timber over Stone answered/);
+  await page.screenshot({ path: `${out}/${only}-bramble-t5-board.png` });
+  await closeBoard();
+  await expect("Speak to Sera", 1); // the starter path has its place back
+}
 async function playCopper() {
   await untilSera();
   if (!before) {
@@ -342,7 +382,7 @@ try {
   await h.enter("Newcomer");
   page.setDefaultTimeout(30000);
   await V("setHour", 11); await V("step", 20);
-  if (beat) { await (castle ? playCastle() : penn ? playPenn() : sword ? playSword() : copper ? playCopper() : playWolves()); assert.deepEqual(h.errors, []); throw null; }
+  if (beat) { await (bramble ? playBramble() : castle ? playCastle() : penn ? playPenn() : sword ? playSword() : copper ? playCopper() : playWolves()); assert.deepEqual(h.errors, []); throw null; }
   await expect("Read the noticeboard", 1); await shot("1-wake");
   if (!before) {
     await readBoard();

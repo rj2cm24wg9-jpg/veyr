@@ -3,11 +3,12 @@ import type { GameApi, Hud } from "../game/Game";
 import { firstLoop, type LoopCard } from "../game/systems/first-loop.ts";
 import { CASTLE_ID, castleLoop } from "../game/systems/castle-loop.ts";
 import { copperLoop } from "../game/systems/copper-loop.ts";
+import { BRAMBLE_ID, brambleLoop, brambleTaken } from "../game/systems/bramble-loop.ts";
 import { PENN_ID, pennLoop, pennTaken } from "../game/systems/penn-loop.ts";
 import { SWORD_ID, swordLoop } from "../game/systems/sword-loop.ts";
 import { questAnswered, wolfLoop } from "../game/systems/wolf-loop.ts";
 import { setHung, setLoopGoal, setLoopMark, type Keepsake } from "../game/world/loop-mark-spot";
-import { castleOf, copperOf, pennOf, swordOf, useBoardRead, wolvesOf, type BoardRead } from "./boardRead";
+import { castleOf, copperOf, brambleOf, pennOf, swordOf, useBoardRead, wolvesOf, type BoardRead } from "./boardRead";
 import { Glyph, ItemIcon } from "./icons";
 import "./first-loop.css";
 
@@ -36,7 +37,7 @@ function useGiveWay(next: LoopCard | null, state: BoardRead, mark: (v: BoardRead
 
 /**
  * In the quest tracker's place while a new character is on the first loop, on Sera's wolves, on Mara's
- * copper, on the sword and the castle road after those, or on Old Penn's errand if they picked it off the board: the step in hand, where, and what is still to gather. Anyone else gets the
+ * copper, on the sword and the castle road after those, or on Old Penn's or Captain Bramble's errand if they picked it off the board: the step in hand, where, and what is still to gather. Anyone else gets the
  * tracker passed in. Only this device remembers the board was read; saves are untouched.
  */
 export function FirstLoopOr({ api, hud, onCraft, children }: { api: GameApi; hud: Hud; onCraft: () => void; children: ReactNode }) {
@@ -47,6 +48,7 @@ export function FirstLoopOr({ api, hud, onCraft, children }: { api: GameApi; hud
   const { state: edge, mark: markEdge } = useBoardRead(swordOf(who));
   const { state: keep, mark: markKeep } = useBoardRead(castleOf(who));
   const { state: bees, mark: markBees } = useBoardRead(pennOf(who));
+  const { state: walk, mark: markWalk } = useBoardRead(brambleOf(who));
   const [open, setOpen] = useState(() => load(OPEN_KEY) !== "0");
   const here = hud.zone === "over" && !!hud.online && !hud.home?.building;
   const blade = hud.weaponId === "wpn_fists" ? hud.items.filter((i) => i.kind === "weapon" && !i.equipped).sort((a, b) => b.dmg - a.dmg)[0] : undefined;
@@ -62,22 +64,29 @@ export function FirstLoopOr({ api, hud, onCraft, children }: { api: GameApi; hud
   const inside = hud.zone === "castle";
   const castle = here || (inside && !!hud.online) ? castleLoop({ objective: hud.objective, inside, hunger: hud.hungerState, answered: keep === "done" }) : null;
   const penn = here ? pennLoop({ objective: hud.objective, count, picked: bees === "read", answered: bees === "done" }) : null;
+  const bramble = here ? brambleLoop({ objective: hud.objective, picked: walk === "read", answered: walk === "done" }) : null;
   const road = wolves && wolves.stage !== "speak" ? wolves : first ?? wolves ?? copper ?? sword ?? castle;
-  const card = penn ?? road; // Penn's errand is only ever here by the player's own choice
+  // the errands are only ever here by the player's own choice: the one under way, else good news, else the one still to be asked for
+  const errands = [penn, bramble].filter((c) => c !== null), rank = (c: LoopCard) => (c.stage === "speak" ? 2 : c.stage === "done" ? 1 : 0);
+  const card = errands.sort((a, b) => rank(a) - rank(b))[0] ?? road;
   const stage = first?.stage;
   useBeat(questAnswered("q_wolves", hud.banner), hunt, markHunt, wolves?.stage, "hide");
   useBeat(questAnswered("q_mara", hud.banner), ore, markOre, copper?.stage, "lantern");
   useBeat(count(SWORD_ID) > 0, edge, markEdge, sword?.stage);
-  useBeat(questAnswered(CASTLE_ID, hud.banner), keep, markKeep, castle?.stage);
+  useBeat(questAnswered(CASTLE_ID, hud.banner), keep, markKeep, castle?.stage, "hat");
   useBeat(questAnswered(PENN_ID, hud.banner), bees, markBees, penn && penn.stage !== "speak" ? penn.stage : undefined, "honey");
+  useBeat(questAnswered(BRAMBLE_ID, hud.banner), walk, markWalk, bramble && bramble.stage !== "speak" ? bramble.stage : undefined, "fire");
   // picked on the board and now taken: the objective line follows it, as the board said it would
   const taken = bees === "read" && pennTaken(hud.toast);
   useEffect(() => { if (taken) { markBees("new"); api.follow(PENN_ID); } }, [taken, markBees, api]);
+  const sent = walk === "read" && brambleTaken(hud.toast);
+  useEffect(() => { if (sent) { markWalk("new"); api.follow(BRAMBLE_ID); } }, [sent, markWalk, api]);
   useGiveWay(wolves, stage === "done" ? "done" : state, mark);
   useGiveWay(copper, hunt, markHunt);
   useGiveWay(sword, ore, markOre);
   useGiveWay(castle, edge, markEdge);
   useGiveWay(road, bees, markBees);
+  useGiveWay(road, walk, markWalk);
   useEffect(() => { if (stage && stage !== "done" && (state === "" || state === "over")) mark("new"); }, [stage, state, mark]);
   // the good news stays a minute, or until the board is read again; then the next objective has its place back
   useEffect(() => {

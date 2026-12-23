@@ -23,11 +23,13 @@ const PAY = `Earned ${COOKIE.rewards.xp} XP, ${COOKIE.rewards.crowns} crowns`;
 
 export function castleLoop({ objective, inside, hunger, answered }: CastleView): LoopCard | null {
   const card = (c: Pick<LoopCard, "stage" | "step" | "title" | "where"> & Partial<LoopCard>): LoopCard => ({ of: CASTLE_STEPS, mark: inside ? null : "goal", needs: [], ...c });
+  // another player in a shared world can have done a step already, and anyone can walk back out: then the castle itself comes first
+  const there = (sub: string) => (inside ? sub : "In Cookie's castle, north through the forest");
   // the board said to go fed: say so while there is still time to
   if (objective === FIND.text) return card({ stage: "road", step: 1, title: FIND.text, where: hunger === "hungry" || hunger === "starving" ? "Eat something first, then north through the forest" : FIND.sub });
-  if (objective === WEIGHT.text) return card({ stage: "weight", step: 2, title: WEIGHT.text, where: WEIGHT.sub });
-  if (objective === HORSE.text) return card({ stage: "horse", step: 3, title: "Silence the horse", where: "It rocks in the toy gallery. Then the painted door" });
-  if (objective === FIGHT.text) return card({ stage: "fight", step: 4, title: FIGHT.text, where: FIGHT.sub });
+  if (objective === WEIGHT.text) return card({ stage: "weight", step: 2, title: WEIGHT.text, where: there(WEIGHT.sub) });
+  if (objective === HORSE.text) return card({ stage: "horse", step: 3, title: "Silence the horse", where: there("It rocks in the toy gallery. Then the painted door") });
+  if (objective === FIGHT.text) return card({ stage: "fight", step: 4, title: FIGHT.text, where: there(FIGHT.sub) });
   if (answered) return card({ stage: "done", step: CASTLE_STEPS, title: "Cookie is beaten", where: `Next: ${objective || "new work"}`, mark: inside ? null : "board", pay: PAY });
   return null;
 }

@@ -35,8 +35,8 @@ export function setLoopGoal(g: LoopGoal | null) { goal = g; }
 /** The newest goal, once: null when nothing new has been said. */
 export function takeLoopGoal() { const g = goal; goal = null; return g; }
 
-/** What the village hangs by the board for a character who has answered it: Sera's hide, Mara's lantern, Old Penn's honey. */
-export type Keepsake = "hide" | "lantern" | "honey";
+/** What the village hangs by the board for a character who has answered it: Sera's hide, Mara's lantern, Old Penn's honey, Cookie's hat, Captain Bramble's watch-fire. */
+export type Keepsake = "hide" | "lantern" | "honey" | "hat" | "fire";
 const hung = new Map<Keepsake, boolean>(), hearHung = new Map<Keepsake, (v: boolean) => void>();
 export function setHung(k: Keepsake, v: boolean) { if (v !== !!hung.get(k)) { hung.set(k, v); hearHung.get(k)?.(v); } }
 export function onHung(k: Keepsake, f: (v: boolean) => void) { hearHung.set(k, f); f(!!hung.get(k)); }

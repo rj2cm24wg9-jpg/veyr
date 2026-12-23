@@ -5,14 +5,14 @@ import { BOARD, REACH, canRead, sightBoard } from "../world/noticeboard-sight.ts
 import { starterBeat } from "./starter.ts";
 import { FIRST_TEN, boardTally, firstTen, type BoardView } from "./first-ten.ts";
 
-const view = (journal: Partial<BoardView["journal"][number]>[] = [], level = 1, bag: Record<string, number> = {}) =>
-  firstTen({ journal: journal.map((j) => ({ id: "", done: false, tracked: false, stepN: 1, progress: "", ...j })), level, count: (id) => bag[id] ?? 0 });
+const view = (journal: Partial<BoardView["journal"][number]>[] = [], level = 1, bag: Record<string, number> = {}, solo = true) =>
+  firstTen({ journal: journal.map((j) => ({ id: "", done: false, tracked: false, stepN: 1, progress: "", ...j })), level, solo, count: (id) => bag[id] ?? 0 });
 const states = (n: ReturnType<typeof view>) => Object.fromEntries(n.map((x) => [x.id, x.state]));
 const DONE = (id: string) => ({ id, done: true });
 
 test("a newcomer is led to Tanic, and told what everything else waits for", () => {
   const n = view();
-  assert.deepEqual(states(n), { q_bell: "now", q_wolves: "later", q_mara: "later", q_cookie: "later", q_penn: "open" });
+  assert.deepEqual(states(n), { q_bell: "now", q_wolves: "later", q_mara: "later", q_cookie: "later", q_penn: "open", q_bridge_timber: "later" });
   assert.equal(n[0].steps[0].text, "Speak to Tanic");
   assert.equal(n[0].steps[0].state, "now");
   assert.equal(n[1].gate, "After Tanic's work");
@@ -27,7 +27,7 @@ test("the knife step lists what is still to gather", () => {
 
 test("one notice leads at a time, in the order the work is best done", () => {
   const after = view([DONE("q_bell"), { id: "q_cookie", tracked: true }]);
-  assert.deepEqual(states(after), { q_bell: "done", q_wolves: "now", q_mara: "later", q_cookie: "open", q_penn: "open" });
+  assert.deepEqual(states(after), { q_bell: "done", q_wolves: "now", q_mara: "later", q_cookie: "open", q_penn: "open", q_bridge_timber: "later" });
   assert.deepEqual([after[3].taken, after[3].begun], [true, false], "the castle road opens by itself; it is not under way yet");
   assert.equal(after[1].steps[0].text, "Speak to Sera");
   assert.equal(after[2].gate, "When you reach level 2");
@@ -37,7 +37,7 @@ test("one notice leads at a time, in the order the work is best done", () => {
   for (let k = 0; k <= FIRST_TEN.length; k++) {
     const n = view(FIRST_TEN.slice(0, k).map(DONE), 9);
     assert.equal(n.filter((x) => x.state === "now").length, k < FIRST_TEN.length ? 1 : 0);
-    assert.deepEqual(boardTally(n), { done: k, of: 5 });
+    assert.deepEqual(boardTally(n), { done: k, of: 6 });
   }
 });
 
@@ -66,6 +66,14 @@ test("after Mara the board and the objective line both ask for the sword, then b
   bag.wpn_copper_sword = 1;
   assert.deepEqual([view([...done, road], 3, bag)[3].steps[0].text, view([...done, road], 3, bag)[3].state], ["Find Cookie's Castle", "now"]);
   assert.equal(view([...done, road], 5)[3].steps[0].text, "Find Cookie's Castle", "past the guidance the road is simply open");
+});
+
+test("a shared world's board leaves out work its giver would not offer there, unless it is already in hand", () => {
+  const ids = (n: ReturnType<typeof view>) => n.map((x) => x.id);
+  assert.ok(ids(view([DONE("q_bell")], 3)).includes("q_bridge_timber"));
+  const shared = view([DONE("q_bell")], 3, {}, false);
+  assert.ok(!ids(shared).includes("q_bridge_timber")); assert.equal(boardTally(shared).of, 5);
+  assert.ok(ids(view([DONE("q_bell"), { id: "q_bridge_timber" }], 3, {}, false)).includes("q_bridge_timber"));
 });
 
 test("notices say what the quests say", () => {

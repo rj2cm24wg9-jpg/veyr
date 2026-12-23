@@ -14,7 +14,7 @@ const VIEWS = { board: [-2.1 + FX * 4, -15.3 + FZ * 4, Math.atan2(-FX, -FZ)], wa
 const lift = () => V("renderMin", 12);
 await h.enter("Phone"); await lift();
 // a character who has answered everything: each loop's own record on this device says so before the page starts again
-await page.evaluate(() => { const k = Object.keys(localStorage).find((x) => /^veyrmarch\.board\./.test(x)); if (k) for (const b of ["wolves", "copper", "penn"]) localStorage.setItem(`${k}.${b}`, "over"); });
+await page.evaluate(() => { const k = Object.keys(localStorage).find((x) => /^veyrmarch\.board\./.test(x)); if (k) for (const b of ["wolves", "copper", "penn", "castle", "bramble"]) localStorage.setItem(`${k}.${b}`, "over"); });
 await h.enter("Phone"); await V("god", true);
 const rows = [];
 for (const [name, [x, z, yaw]] of Object.entries(VIEWS)) {

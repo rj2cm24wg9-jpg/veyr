@@ -1,8 +1,9 @@
 // Two real players in one shared realm, on different loops at once: Ash forges the Copper Sword while Bryn runs Old Penn's
 // errand, then Ash runs it too. After every step both screens are read: each tracker, gold marker, board and hung keepsake
 // must follow its own player only. Uses the multiplayer driver (local realm + relay, one browser context per player).
+// --beat castle: Ash and Bryn take Cookie's castle together while Cole, new to the village, runs Old Penn's errand.
 //   put a VITE_MP_TEST=1 build with the wiring patch applied in scripts/mp/.build/test, then
-//   node scripts/first-loop-pair.mjs --out <dir> [--realm-port 8791] [--web-port 4191]
+//   node scripts/first-loop-pair.mjs --out <dir> [--beat castle] [--realm-port 8791] [--web-port 4191]
 import { arg } from "./lib/harness.mjs";
 import { launch, Player, startStack, until } from "./mp/driver.mjs";
 
@@ -23,7 +24,7 @@ const see = (p) => p.page.evaluate(() => {
     title: c?.querySelector("b").textContent ?? document.querySelector(".vm-tracker b")?.textContent ?? null, loop: !!c,
     needs: [...(c?.querySelectorAll("em") ?? [])].map((x) => x.textContent).join(", "),
     mark: mark?.visible && Math.hypot(e[0], e[1], e[2]) > 0 ? { x: +e[12].toFixed(1), z: +e[14].toFixed(1) } : null,
-    hung: ["hide", "lantern", "honey"].filter((k) => scene?.getObjectByName("noticeboard-" + k)?.visible),
+    hung: scene?.getObjectByName("noticeboard")?.userData.hung ?? [],
     kept: Object.fromEntries(Object.entries(localStorage).filter(([k]) => k.startsWith("veyrmarch.board.")).map(([k, v]) => [k.split(".").slice(3).join("."), v])),
   };
 });
@@ -79,13 +80,13 @@ const pickPenn = (p) => p.page.evaluate(() => { const n = [...document.querySele
 const near = (m, x, z, d) => !!m && Math.hypot(m.x - x, m.z - z) < d;
 const quests = async (p) => (await p.character()).quests ?? (await p.character()).character?.quests;
 
-try {
-  const join = async (name, code) => {
+const join = async (name, code) => {
     const p = new Player(session, name); await p.open(); session.players.push(p);
     // three announces its scenes to devtools: that is how the marker and the shelf are read
     await p.ctx.addInitScript(() => { window.__scenes = []; const d = new EventTarget(); d.addEventListener("observe", (e) => e.detail?.isScene && window.__scenes.push(e.detail)); window.__THREE_DEVTOOLS__ = d; });
     await p.enter(code ? { code } : { create: true }); return p;
   };
+async function loops() {
   const A = await join("Ash"), B = await join("Bryn", A.code);
   console.log(T(), "both in", A.code);
   // start each where the loop begins: Ash paid by Mara, Bryn just answered by Tanic
@@ -166,11 +167,81 @@ try {
   check("the realm saved each player's own quests", qa.q_penn?.done && qb.q_penn?.done && !qb.q_mara && !qb.q_wolves?.done && qa.q_mara?.done, { qa, qb });
   await B.closeTab(); await B.reopen(); await expect(B, "Speak to Sera"); await until(async () => (await see(B)).hung.includes("honey"), { timeout: 20000 });
   check("Bryn's shelf is there after a reload", (await see(B)).hung.includes("honey"), await see(B));
-  for (const p of [A, B]) {
+  finish([A, B]);
+}
+function finish(all) {
+  for (const p of all) {
     const fails = p.rpcFails.filter((f) => f.error !== "network");
     console.log(T(), p.name, "realm refusals:", JSON.stringify(fails.map((f) => `${f.fn}: ${f.error}`)));
     check(`${p.name}: no page errors`, p.errors.filter((e) => !/status of 400|Failed to load resource/.test(e)).length === 0, p.errors.slice(0, 4));
   }
+}
+/** The castle together, and an errand apart: what is shared by the realm (doors, Cookie) must not move the third player's guidance. */
+async function castle() {
+  const A = await join("Ash"), B = await join("Bryn", A.code), C = await join("Cole", A.code), OX = 1200;
+  console.log(T(), "all in", A.code);
+  for (const p of [A, B, C]) await p.closeTab();
+  for (const p of [A, B]) { await stack.dev("story", { char: p.char, done: ["q_bell", "q_wolves", "q_mara"], xp: 340 }); await stack.dev("give", { char: p.char, def: "wpn_copper_sword", n: 1, equip: true }); }
+  await stack.dev("story", { char: C.char, done: ["q_bell"], xp: 120 }); await stack.dev("give", { char: C.char, def: "wpn_stone_knife", n: 1, equip: true });
+  for (const p of [A, B, C]) await p.reopen();
+  for (const p of [A, B, C]) { await p.V("god", true); await p.V("setHour", 11); }
+  await expect(A, "Find Cookie's Castle"); await expect(B, "Find Cookie's Castle"); await expect(C, "Speak to Sera");
+
+  // Bramble's errand is not offered in a shared realm yet, so the board there must not promise it
+  await openBoard(C); check("a shared world's board leaves Bramble's notice out", !/Timber over Stone/i.test(await C.page.locator(".vm-nb").innerText())); await pickPenn(C); await closeBoard(C);
+  await expect(C, "Speak to Old Penn"); await talk(C, "penn"); await expect(C, "Gather fibre", "Fibre 0/4"); const c0 = await see(C);
+  const own = async (why) => { const n = await see(C); check(`Cole's errand and shelf are untouched ${why}`, n.title === c0.title && n.needs === c0.needs && !n.hung.length, n); };
+
+  // Ash and Bryn go in
+  const g = (await A.V("anchors")).castleDoor;
+  for (const p of [A, B]) { await p.teleport("over", g.x, g.z - 6); await p.teleport("castle", 0, 4); }
+  await expect(A, "Move the brass weight"); await expect(B, "Move the brass weight");
+  const d = (await A.V("anchors")).dun, flag = async (p, f) => (await p.net()).flags[f] === true;
+  const heave = await until(async () => {
+    if (await flag(A, "slab")) return true;
+    for (let i = 0; i < 7; i++) { const x = d.weightHome.x + 1.6 * i; await A.V("teleport", x, d.weightHome.z - 1.9, "castle"); await A.V("aim", x, d.weightHome.z); await A.frames(2); if (/Heave/.test((await A.V("prompt")) ?? "")) { await A.V("interact"); await nap(500); } }
+    return false;
+  }, { timeout: 60000 });
+  check("Ash moves the weight", heave.ok); await expect(A, "Silence the horse"); await expect(B, "Silence the horse"); await own("when Ash moves the weight");
+  const still1 = await until(async () => { const m = (await A.V("zoneMobs", "castle")).find((x) => x.k === "horse"); if (!m?.alive) return true; await A.V("teleport", m.x, m.z - 1.6, "castle"); await A.frames(1); await A.V("hitMob", "horse", 40); await nap(300); return false; }, { timeout: 60000, every: 100 });
+  const open = await until(async () => { if (await flag(A, "nursery")) return true; await A.V("teleport", d.nurseryDoor.x, d.nurseryDoor.z - 1.5, "castle"); await A.V("aim", d.nurseryDoor.x, d.nurseryDoor.z); await A.frames(2); await A.V("interact"); await nap(500); return false; }, { timeout: 40000 });
+  check("the horse is stilled and the painted door opens", still1.ok && open.ok); await until(() => flag(C, "nursery"), { timeout: 15000 }); await nap(6000); await own("when the painted door opens");
+
+  // Cole's errand, while the other two stand before Cookie
+  const walk = (async () => { await gather(C, "fibre", "mat_fibre", 4); await expect(C, "Return to Old Penn", "Fibre 4/4"); await talk(C, "penn"); return expect(C, "Penn's notice done"); })();
+  await A.teleport("castle", -3, 100); await B.teleport("castle", 3, 100);
+  const up = await until(async () => (await Promise.all([A, B].map((p) => p.V("bossState", "cookie")))).every((b) => b && !["intro", "dormant"].includes(b.st)), { timeout: 45000 });
+  check("Cookie is up for both", up.ok); await shot(B, "c1-cookie");
+  await until(async () => { for (const p of [A, B]) await p.V("strike", "cookie", 40); return (await flag(A, "cookie")); }, { timeout: 90000, every: 300 });
+  for (const p of [A, B]) await until(async () => { const m = (await p.state()).mode; if (m === "play") return true; if (m === "reward") await p.V("press", "rewardClose"); return false; }, { timeout: 20000 });
+  await walk; await expect(A, "Cookie is beaten"); await expect(B, "Cookie is beaten");
+  const c = await see(C); check("Cole's own errand is what is marked answered, not the castle", !["done", "over"].includes(c.kept["Cole.castle"]) && c.kept["Cole.penn"] === "done", c);
+
+  // the prize can still be on its way: it opens over anything. Good news lasts a minute, so the boards are read first
+  for (const p of [A, B]) await until(async () => { const m = (await p.state()).mode; if (m === "reward") await p.V("press", "rewardClose"); return m === "play"; }, { timeout: 15000 });
+  await Promise.all([openBoard(A), openBoard(C)]);
+  const [wa, wc] = await Promise.all([A, C].map((p) => p.page.locator(".vm-nb-won").innerText({ timeout: 4000 }).catch(() => "no news")));
+  check("Ash's board says the castle is quiet", /The castle is quiet/.test(wa), wa); check("Cole's board says Penn, and nothing of Cookie", /Smoke and Bees answered/.test(wc) && !/Cookie is beaten/.test(wc), wc);
+  await Promise.all([closeBoard(A), closeBoard(C)]);
+  // at the board together: each sees what they earned
+  await Promise.all([before(A, 3.4), before(B, 4.6), before(C, 4)]);
+  await until(async () => (await Promise.all([see(A), see(B), see(C)])).every((s, i) => s.hung.includes(i < 2 ? "hat" : "honey")), { timeout: 15000 });
+  const hung = (await Promise.all([see(A), see(B), see(C)])).map((s) => [...s.hung].sort().join());
+  check("the hat hangs for Ash (who read the board, so with Sera's hide and Mara's lantern, long earned) and Bryn, only the shelf for Cole", hung[0] === "hat,hide,lantern" && hung[1] === "hat" && hung[2] === "honey", hung);
+  await shot(A, "c2-board"); await shot(C, "c2-board");
+  // known, and not the board's to mend: systems/starter.ts reads the realm's shared doors as this player's own steps, so its guidance ends here
+  await nap(1500); console.log(T(), "note: Cole's objective once others have opened the castle:", (await C.V("objective")).text, "| card:", (await see(C)).title);
+
+  const [qa, qb, qc] = await Promise.all([A, B, C].map(quests));
+  check("the realm saved each player's own quests", qa.q_cookie?.done && qb.q_cookie?.done && !qc.q_cookie?.done && qc.q_penn?.done && !qa.q_penn && !qb.q_penn, { qa, qb, qc });
+  await Promise.all([A, C].map(async (p) => { await p.closeTab(); await p.reopen(); }));
+  await until(async () => (await see(A)).hung.length && (await see(C)).hung.length, { timeout: 20000 });
+  const back = (await Promise.all([see(A), see(C)])).map((s) => [...s.hung].sort().join()); check("after a reload Ash has all three and Cole only the shelf", back[0] === "hat,hide,lantern" && back[1] === "honey", back);
+  // a late comer, with Cookie already down in this world
+  await C.teleport("castle", 0, 90); await nap(6000); console.log(T(), "note: Cole at the castle after Cookie fell:", JSON.stringify({ ...(await see(C)), objective: await C.V("objective"), cookie: (await C.V("bossState", "cookie"))?.st }));
+  finish([A, B, C]);
+}
+try { await (arg("beat", "") === "castle" ? castle() : loops());
 } catch (e) { bad++; console.log(T(), "FAIL", e.message.slice(0, 600)); for (const p of session.players) { console.log(p.name, JSON.stringify(await see(p).catch(() => null))); await p.page.screenshot({ path: `${out}/pair-fail-${p.name}.png` }).catch(() => {}); } }
 console.log(T(), bad ? `${bad} FAILED` : "passed");
 await browser.close(); stack.stop(); process.exit(bad ? 1 : 0);

@@ -29,15 +29,18 @@ export type BoardView = {
   journal: { id: string; done: boolean; tracked: boolean; stepN: number; progress: string }[];
   level: number;
   count: (item: string) => number;
+  /** a single-player world */
+  solo: boolean;
 };
 
 /** The order of the first ten minutes. `plea` is for quests whose giver has no written offer. */
-const ORDER: { id: string; who: string; where: string; plea?: string }[] = [
+const ORDER: { id: string; who: string; where: string; plea?: string; /** its giver only offers it in single-player worlds until shared realms host the Act I missions (systems/quests.ts) */ soloOnly?: true }[] = [
   { id: "q_bell", who: "Tanic", where: "Workshop lane, west of the bell", plea: "New faces, see me first. Nobody goes past the stakes without an edge." },
   { id: "q_wolves", who: "Sera", where: "By the north stakes" },
   { id: "q_mara", who: "Mara", where: "At her forge, east of the bell" }, // where the objective line goes next (systems/starter.ts)
   { id: "q_cookie", who: "Tanic", where: "North through the Giant Forest", plea: "There is a castle on the hill past the forest. Go armed, and go fed." },
-  { id: "q_penn", who: "Old Penn", where: "By the hives, east of the road" }, // an errand for whenever you pass
+  { id: "q_penn", who: "Old Penn", where: "By the hives, east of the road" }, // errands for whenever you pass
+  { id: "q_bridge_timber", who: "Captain Bramble", where: "Walking the stakes: south gate, bell, east side", soloOnly: true },
 ];
 export const FIRST_TEN = ORDER.map((o) => o.id);
 
@@ -59,7 +62,7 @@ export function firstTen(view: BoardView): Notice[] {
   const beat = starterBeat(known, { level: view.level, content: 1, zone: "over", count: view.count } as QuestCtx);
   const swordless = done("q_mara") && beat?.kind === "craft" ? beat : null;
   let led = false; // one notice leads: the first that can be worked on now
-  return ORDER.map(({ id, who, where, plea }) => {
+  return ORDER.filter((o) => !o.soloOnly || view.solo || book.has(o.id)).map(({ id, who, where, plea }) => {
     const q = quest(id), entry = book.get(id);
     const owed = q.requires.filter((r) => !done(r)).map((r) => ORDER.find((o) => o.id === r)?.who ?? quest(r).name);
     const gate = entry ? "" : owed.length ? `After ${owed.join(" and ")}'s work` : view.level < q.level ? `When you reach level ${q.level}` : "";

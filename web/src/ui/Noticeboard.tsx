@@ -3,10 +3,11 @@ import type { GameApi, Hud } from "../game/Game";
 import { codes, keyLabel } from "../game/bindings";
 import { boardTally, firstTen, type Notice } from "../game/systems/first-ten.ts";
 import { CASTLE_ID } from "../game/systems/castle-loop.ts";
+import { BRAMBLE_ID } from "../game/systems/bramble-loop.ts";
 import { PENN_ID } from "../game/systems/penn-loop.ts";
 import { SWORD_ID } from "../game/systems/sword-loop.ts";
 import { REACH, canRead } from "../game/world/noticeboard-sight";
-import { boardRead, markBoard, nextRead, castleOf, copperOf, pennOf, swordOf, useBoardRead, wolvesOf } from "./boardRead";
+import { boardRead, markBoard, nextRead, castleOf, copperOf, brambleOf, pennOf, swordOf, useBoardRead, wolvesOf } from "./boardRead";
 import { Glyph, ItemIcon } from "./icons";
 import { usePanelFocus } from "./usePanelFocus";
 import "./noticeboard.css";
@@ -65,7 +66,7 @@ const STAMP: Record<Notice["state"], string> = { done: "Done", now: "Start here"
 
 function Noticeboard({ api, hud, onJournal }: { api: GameApi; hud: Hud; onJournal: () => void }) {
   const closeRef = usePanelFocus<HTMLButtonElement>();
-  const notices = firstTen({ journal: hud.journal, level: hud.level, count: (id) => hud.items.reduce((n, i) => n + (i.id === id ? i.count : 0), 0) });
+  const notices = firstTen({ journal: hud.journal, level: hud.level, solo: !!hud.online?.solo, count: (id) => hud.items.reduce((n, i) => n + (i.id === id ? i.count : 0), 0) });
   const { done, of } = boardTally(notices);
   const next = notices.find((n) => n.state === "now");
   const who = `${hud.online?.code ?? ""}.${hud.name}`;
@@ -81,14 +82,26 @@ function Noticeboard({ api, hud, onJournal }: { api: GameApi; hud: Hud; onJourna
   const [sixth] = useState(() => beaten && ["new", "done"].includes(boardRead(castleOf(who))));
   const smoked = notices.some((n) => n.id === PENN_ID && n.state === "done");
   const [fifth] = useState(() => smoked && ["new", "read", "done"].includes(boardRead(pennOf(who))));
-  const { state: bees, mark: markBees } = useBoardRead(pennOf(who));
-  const taken = notices.some((n) => n.id === PENN_ID && n.taken);
-  // Tanic's knife comes before any errand; after that, Penn's can be picked at any time
-  const pick = notices[0].state === "done" && !taken && !smoked ? { on: bees === "read", set: (on: boolean) => markBees(on ? "read" : "") } : undefined;
+  const walked = notices.some((n) => n.id === BRAMBLE_ID && n.state === "done");
+  const [seventh] = useState(() => walked && ["new", "read", "done"].includes(boardRead(brambleOf(who))));
+  const errand: Record<string, ReturnType<typeof useBoardRead>> = { [PENN_ID]: useBoardRead(pennOf(who)), [BRAMBLE_ID]: useBoardRead(brambleOf(who)) };
+  // Tanic's knife comes before any errand; after that, each can be picked once it is open, one at a time
+  const pick = (n: Notice) => {
+    const own = errand[n.id];
+    if (!own || notices[0].state !== "done" || n.taken || n.gate || n.state === "done") return undefined;
+    return { on: own.state === "read", set: (on: boolean) => {
+      if (on) for (const o of Object.values(errand)) if (o !== own && o.state === "read") o.mark("");
+      own.mark(on ? "read" : "");
+    } };
+  };
+  const taken = notices.some((n) => n.id === PENN_ID && n.taken), sent = notices.some((n) => n.id === BRAMBLE_ID && n.taken);
   useEffect(() => { if (taken && boardRead(pennOf(who)) === "read") markBoard(pennOf(who), "new"); }, [who, taken]);
+  useEffect(() => { if (sent && boardRead(brambleOf(who)) === "read") markBoard(brambleOf(who), "new"); }, [who, sent]);
   useEffect(() => { if (smoked) markBoard(pennOf(who), "over"); }, [who, smoked]);
+  useEffect(() => { if (walked) markBoard(brambleOf(who), "over"); }, [who, walked]);
   const news: [boolean, string, string][] = [ // the newest first; one is enough
-    [sixth, "The castle is quiet.", "Cookie is beaten, and the road east is open."],
+    [seventh, "Timber over Stone answered.", "Captain Bramble has lit a watch-fire at the board's foot."],
+    [sixth, "The castle is quiet.", "Cookie is beaten, and his hat sits on the board's roof."],
     [fifth, "Smoke and Bees answered.", "Old Penn has left a skep and honey on the board's shelf."],
     [fourth, "Armed for the road.", "Your Copper Sword is made."],
     [third, "Third notice answered.", "Mara has hung a copper lantern by the board."],
@@ -100,7 +113,7 @@ function Noticeboard({ api, hud, onJournal }: { api: GameApi; hud: Hud; onJourna
   useEffect(() => { if (quiet) markBoard(wolvesOf(who), "over"); }, [who, quiet]);
   useEffect(() => { if (paid) markBoard(copperOf(who), "over"); }, [who, paid]);
   useEffect(() => { if (fourth) markBoard(swordOf(who), "over"); }, [who, fourth]);
-  useEffect(() => { if (sixth) markBoard(castleOf(who), "over"); }, [who, sixth]);
+  useEffect(() => { if (beaten) markBoard(castleOf(who), "over"); }, [who, beaten]);
   useEffect(() => markBoard(who, nextRead(boardRead(who), hud.ember)), [who, hud.ember]);
   return (
     <div className="vm-panel-screen">
@@ -114,7 +127,7 @@ function Noticeboard({ api, hud, onJournal }: { api: GameApi; hud: Hud; onJourna
         {won && <p className="vm-nb-won" role="status"><b>{won[1]}</b> {won[2]}{next && ` Next: ${next.title}, for ${next.giver}.`}</p>}
         <p className="vm-nb-lead">{done === of ? "Every notice here is answered. The road is yours." : `Work for a newcomer, in the order it is best done. ${done} of ${of} done.`}</p>
         <ol className="vm-nb-list vm-scroll">
-          {notices.map((n) => <Pinned key={n.id} n={n} onFollow={() => api.follow(n.id)} pick={n.id === PENN_ID ? pick : undefined} />)}
+          {notices.map((n) => <Pinned key={n.id} n={n} onFollow={() => api.follow(n.id)} pick={pick(n)} />)}
         </ol>
         <button type="button" className="vm-mbtn vm-nb-journal" onClick={onJournal}>Open the Journal</button>
       </div>

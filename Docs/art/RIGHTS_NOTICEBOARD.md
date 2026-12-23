@@ -28,3 +28,11 @@
   `web/scripts/assets/build-honeyshelf.py` (Blender 5.3), packed by the same script. 890 triangles, one mesh, one material, no textures.
 - Checked first: the Drive library's beekeeping pack (`3dassets_beekeeping-and-honey-farm-glb.zip`). Its honey jar (screw lid, glass, label)
   and steel smoker were looked at and not used: both are modern. It has no straw skep. Nothing of it is in this model.
+
+## Cookie's hat on the ridge, Captain Bramble's watch-fire at the foot
+
+- Files: `over_prop_cookiehat_a.glb` (506 triangles, one material) and `over_prop_watchfire_a.glb` (388 triangles, two materials, the
+  embers drawn unlit), staged the same way. Source: none. Modelled from nothing for Veyrmarch by `web/scripts/assets/build-boardgifts.py`
+  (Blender 5.3), packed by the same script. No textures.
+- Checked first: the Drive library's `mint_black-silk-top-hat.glb` (Drive id `1xI8f1jv-hF_N-VYMagowxQRHasYSaII-`). It was looked at and
+  not used: 18,744 triangles, and neither the file nor the repository records a licence for it. Nothing of it is in this model.

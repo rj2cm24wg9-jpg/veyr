@@ -7,6 +7,8 @@ import {
   BOUNDS, CASTLE_DOOR, CLEARINGS, CREEK, DUN_X, GATE, HILL, PATH_CAMP, PATH_EAST, PATH_MAIN, PATH_SHRINE, RIVER, VILLAGE,
 } from "../world/layout";
 import { PLOT, pointInPlot } from "../systems/homestead";
+import { BLOCK_WIDTH, Excavation } from "../world/excavation.ts";
+import { STARTER_PATCH, starterProtection } from "../world/excavationProtection.ts";
 
 /** Height of the castle door terrace. */
 export const DOOR_H = 7;
@@ -99,9 +101,10 @@ export type Terrain = {
   /** 0 on open ground, 1 on the path bed: used to keep props off the lanes. */
   pathAt: (x: number, z: number) => number;
   waterAt: (x: number, z: number) => number;
+  excavation?: { field: Excavation; rebuild: () => void; stats: () => { rebuildMs: number; addedTriangles: number; removedTriangles: number } };
 };
 
-export function buildTerrain(): Terrain {
+export function buildTerrain(starterExcavation = false): Terrain {
   const nx = Math.ceil((BOUNDS.maxX - BOUNDS.minX) / STEP) + 1;
   const nz = Math.ceil((BOUNDS.maxZ - BOUNDS.minZ) / STEP) + 1;
   const heights = new Float32Array(nx * nz);
@@ -211,10 +214,59 @@ export function buildTerrain(): Terrain {
     if (u + v <= 1) return a + (b - a) * u + (d - a) * v;
     return e + (d - e) * (1 - u) + (b - e) * (1 - v);
   };
+  const heightAt = (x: number, z: number) => x > DUN_X - 200 ? 0 : grid(heights, x, z);
+  let excavation: Terrain["excavation"];
+  if (starterExcavation) {
+    const field = new Excavation(heightAt, STARTER_PATCH, starterProtection(heightAt));
+    let stats = { rebuildMs: 0, addedTriangles: 0, removedTriangles: 0 };
+    excavation = { field, stats: () => stats, rebuild: () => {
+      const start = performance.now();
+      const indices: number[] = [];
+      for (let j = 0; j < nz - 1; j++) for (let i = 0; i < nx - 1; i++) {
+        if (field.topRemoved((BOUNDS.minX + i * STEP) / BLOCK_WIDTH, (BOUNDS.minZ + j * STEP) / BLOCK_WIDTH)) continue;
+        const from = (j * (nx - 1) + i) * 6;
+        indices.push(idx[from], idx[from + 1], idx[from + 2], idx[from + 3], idx[from + 4], idx[from + 5]);
+      }
+      const removedTriangles = (idx.length - indices.length) / 3;
+      const p: number[] = [], colors: number[] = [], weights: number[] = [], tex: number[] = [];
+      field.faces(({ block, corners, top }) => {
+        const tone = 0.52 + (1 - block[2] / 8) * 0.18;
+        const first = nx * nz + p.length / 3;
+        for (const [x, y, z] of corners) {
+          p.push(x, y, z);
+          colors.push(COL.dirt.r * tone, COL.dirt.g * tone, COL.dirt.b * tone);
+          weights.push(0, top ? 0.7 : 0.25, top ? 0.3 : 0.75);
+          tex.push(x / 6, z / 6);
+        }
+        indices.push(first, first + 1, first + 2, first + 2, first + 1, first + 3);
+      });
+      const combine = (base: Float32Array, extra: number[]) => {
+        const joined = new Float32Array(base.length + extra.length);
+        joined.set(base);
+        joined.set(extra, base.length);
+        return joined;
+      };
+      const previous = mesh.geometry;
+      if (p.length) {
+        const next = new THREE.BufferGeometry();
+        next.setAttribute("position", new THREE.BufferAttribute(combine(pos, p), 3));
+        next.setAttribute("color", new THREE.BufferAttribute(combine(col, colors), 3));
+        next.setAttribute("splat", new THREE.BufferAttribute(combine(splat, weights), 3));
+        next.setAttribute("uv", new THREE.BufferAttribute(combine(uv, tex), 2));
+        next.setIndex(indices);
+        next.computeVertexNormals();
+        (next.getAttribute("normal").array as Float32Array).set(geo.getAttribute("normal").array);
+        mesh.geometry = next;
+      } else mesh.geometry = geo;
+      if (previous !== mesh.geometry) previous.dispose();
+      stats = { rebuildMs: performance.now() - start, removedTriangles, addedTriangles: p.length / 6 };
+    } };
+  }
 
   return {
     mesh,
-    heightAt: (x, z) => (x > DUN_X - 200 ? 0 : grid(heights, x, z)),
+    heightAt,
+    excavation,
     pathAt: (x, z) => (x > DUN_X - 200 ? 0 : grid(paths, x, z)),
     waterAt: (x, z) => (x > DUN_X - 200 ? 0 : grid(waters, x, z)),
   };

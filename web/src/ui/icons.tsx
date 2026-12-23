@@ -1,9 +1,9 @@
-import { PLAY_ITEMS as ITEMS } from "../game/data/items";
+import { PLAY_ITEMS as ITEMS, type Rarity } from "../game/data/items";
 /** Hand-drawn item icons in the art bible's palette. */
 
 const S = { fill: "none", stroke: "#17110c", strokeWidth: 1.8, strokeLinejoin: "round" as const, strokeLinecap: "round" as const };
 
-const GLOW: Record<string, string> = { uncommon: "#7fae5a", rare: "#5a8fd0", epic: "#a56ad8", legendary: "#e2a53c", unique: "#e2a53c" };
+const GLOW: Record<Exclude<Rarity, "common">, string> = { uncommon: "#7fae5a", rare: "#5a8fd0", epic: "#a56ad8", legendary: "#e2a53c", unique: "#e2a53c" };
 
 /**
  * Mounted once at the app root. Every item icon is drawn flat and then lit by this filter:
@@ -199,6 +199,45 @@ function art(id: string) {
           <circle cx="24" cy="24" r="3" fill="#55595e" />
         </g>
       );
+    case "arm_home_buckler":
+      // oak planks and a boss, not the metal heater shield
+      return (
+        <g {...S}>
+          <circle cx="24" cy="24" r="16" fill="#8a6a42" />
+          <path d="M16 10 V38 M24 8 V40 M32 10 V38" stroke="#5d452a" />
+          <circle cx="24" cy="24" r="5" fill="#6a6e74" />
+          <circle cx="24" cy="24" r="16" fill="none" stroke="#4a3a2a" strokeWidth={2.6} />
+        </g>
+      );
+    case "arm_home_gold_circlet":
+      // a jewelled band, not a full helm
+      return (
+        <g {...S}>
+          <path d="M8 20 C14 30 34 30 40 20 L40 27 C34 36 14 36 8 27 Z" fill="#e3bd4a" />
+          <path d="M24 27 L28 32 L24 38 L20 32 Z" fill="#d63a4a" />
+          <circle cx="14" cy="28" r="2.4" fill="#3f6fd8" />
+          <circle cx="34" cy="28" r="2.4" fill="#3f6fd8" />
+        </g>
+      );
+    case "arm_home_hardened_vest":
+      // hardened hide with bone toggles, not a copper breastplate
+      return (
+        <g {...S}>
+          <path d="M16 8 L21 14 H27 L32 8 L38 14 L34 20 V40 H14 V20 L10 14 Z" fill="#8a5a3a" />
+          <path d="M24 14 V40 M17 24 h14 M17 32 h14" stroke="#5d3a22" />
+          <path d="M21 24 h6 M21 32 h6" stroke="#e4d7c3" strokeWidth={2.6} />
+        </g>
+      );
+    case "arm_home_hound_boots":
+      // hound-hide trail boots, not steel sabatons
+      return (
+        <g {...S}>
+          <path d="M14 6 H26 V26 C32 26 40 28 42 34 V38 H14 Z" fill="#4a3a2c" />
+          <path d="M12 38 H43 V42 H12 Z" fill="#2c2118" />
+          <path d="M14 12 H26 M14 20 H26" stroke="#c8a678" />
+          <path d="M26 26 C22 26 18 28 15 31" stroke="#c8a678" />
+        </g>
+      );
     case "arm_cloth":
       return (
         <g {...S}>
@@ -389,14 +428,16 @@ function generic(id: string) {
       </g>
     );
   const gem = GEM_TINT.find(([k]) => id.includes(k))?.[1];
-  if (d.slot === "trinket" && d.kind === "armour")
+  if (d.slot === "trinket" && d.kind === "armour") {
+    const ring = id.includes("ring");
     return (
       <g {...S}>
-        {id.includes("ring") ? <circle cx="24" cy="28" r="11" fill="none" stroke="#c9a64a" strokeWidth={5} /> : <path d="M10 8 C14 22 34 22 38 8" stroke="#c9a64a" strokeWidth={2.6} />}
-        <path d={id.includes("ring") ? "M24 10 L30 17 L24 22 L18 17 Z" : "M24 20 L32 29 L24 40 L16 29 Z"} fill={gem ?? "#9b6fd0"} />
-        <path d={id.includes("ring") ? "M21 15 L24 12" : "M20 27 L24 23"} stroke="#ffffff" strokeOpacity={0.7} />
+        {ring ? <circle cx="24" cy="28" r="11" fill="none" stroke="#c9a64a" strokeWidth={5} /> : <path d="M10 8 C14 22 34 22 38 8" stroke="#c9a64a" strokeWidth={2.6} />}
+        <path d={ring ? "M24 10 L30 17 L24 22 L18 17 Z" : "M24 20 L32 29 L24 40 L16 29 Z"} fill={gem ?? "#9b6fd0"} />
+        <path d={ring ? "M21 15 L24 12" : "M20 27 L24 23"} stroke="#ffffff" strokeOpacity={0.7} />
       </g>
     );
+  }
   if (d.kind === "mat" && (id.startsWith("gem_") || ORE_IDS.has(id) || id.endsWith("_bar") || id === "mat_brick" || id === "mat_glass" || id === "mat_plank")) {
     if (id.startsWith("gem_"))
       return (
@@ -444,6 +485,8 @@ function generic(id: string) {
     );
   }
   if (d.kind === "weapon") {
+    // Ember-Tip Spear carries no fire element in data; its name/recipe are the ember.
+    const ember = d.element === "fire" || id === "wpn_home_tongspear";
     switch (d.family) {
       case "axe":
         return (
@@ -464,7 +507,7 @@ function generic(id: string) {
         return (
           <g {...S}>
             <path d="M8 42 L34 14" stroke="#7a5e40" strokeWidth={3} />
-            <path d="M32 16 L42 6 L38 18 Z" fill={metal} />
+            <path d="M32 16 L42 6 L38 18 Z" fill={ember ? "#ff8a30" : metal} />
           </g>
         );
       case "dagger":
@@ -481,13 +524,32 @@ function generic(id: string) {
             <path d="M18 12 C26 8 36 10 42 18 C34 14 26 14 18 12 Z" fill={metal} />
           </g>
         );
+      case "bow":
+        return (
+          <g {...S}>
+            <path d="M16 6 C34 14 34 34 16 42" fill="none" stroke="#7a5e40" strokeWidth={4} />
+            <path d="M16 6 L16 42" stroke={ember ? "#ff8a30" : "#d8d0c0"} strokeWidth={ember ? 2.2 : 1.6} />
+            <path d="M10 24 H38" stroke="#6a4e34" strokeWidth={2.6} />
+            <path d="M38 24 l-7 -4 v8 Z" fill={metal} />
+            <path d="M10 24 l5 -4 M10 24 l5 4" stroke="#b59a55" strokeWidth={2.4} />
+          </g>
+        );
+      case "staff":
+        return (
+          <g {...S}>
+            <path d="M14 42 L32 14" stroke="#6a4e34" strokeWidth={4} />
+            <path d="M26 18 C24 10 30 5 36 7 C42 9 42 17 37 20 C33 22 27 22 26 18 Z" fill="none" stroke="#7a5e40" strokeWidth={3} />
+            <circle cx="34" cy="14" r="5" fill={gem ?? metal} />
+            <path d="M20 33 l4 3 M24 27 l4 3" stroke={trim} strokeWidth={2.4} />
+          </g>
+        );
       default: {
         const big = d.family === "greatsword";
         return (
           <g {...S}>
             <path d={big ? "M10 38 L36 8 L40 8 L40 12 L14 42 Z" : "M12 36 L34 12 L38 12 L38 16 L16 38 Z"} fill={metal} />
             <path d={big ? "M8 32 L18 42 M6 44 L10 40" : "M10 30 L18 38 M8 40 L12 36"} stroke={trim} strokeWidth={3} />
-            {id === "wpn_ember_sword" && <path d="M18 32 L34 14" stroke="#ff8a30" strokeWidth={2} />}
+            {ember && <path d="M18 32 L34 14" stroke="#ff8a30" strokeWidth={2} />}
           </g>
         );
       }
@@ -577,7 +639,16 @@ function generic(id: string) {
       </g>
     );
   if (d.kind === "consumable") {
-    const liquid = id.includes("draught") ? "#c8384a" : id.includes("tonic") ? "#6a9a4a" : "#c89a5a";
+    // each named drink/salve reads by its own colour; substring rules are the fallback
+    const liquids: Record<string, string> = {
+      cons_greater_draught: "#e83a5a", // brighter than the plain draught's #c8384a
+      cons_home_amethyst_tonic: "#8a5ac8",
+      cons_home_ruby_elixir: "#a8122e",
+      cons_home_salve: "#e8d8a8",
+      cons_home_balm: "#e87830",
+      cons_rot_tonic: "#7a8a3a",
+    };
+    const liquid = liquids[id] ?? (id.includes("draught") ? "#c8384a" : id.includes("tonic") ? "#6a9a4a" : "#c89a5a");
     if (id === "cons_bread")
       return (
         <g {...S}>
@@ -590,6 +661,51 @@ function generic(id: string) {
         <g {...S}>
           <ellipse cx="24" cy="32" rx="16" ry="7" fill="#7a5e40" />
           <ellipse cx="24" cy="28" rx="12" ry="6" fill={id === "cons_stew" ? "#a06030" : "#8a3e22"} />
+        </g>
+      );
+    // solid food: drawn as food, not the potion flask below
+    if (id === "cons_home_flatbread")
+      return (
+        <g {...S}>
+          <ellipse cx="24" cy="27" rx="17" ry="8" fill="#d8a860" />
+          <circle cx="17" cy="25" r="1.8" fill="#a87038" stroke="none" />
+          <circle cx="27" cy="29" r="1.8" fill="#a87038" stroke="none" />
+          <circle cx="33" cy="24" r="1.4" fill="#a87038" stroke="none" />
+        </g>
+      );
+    if (id === "cons_marrow_pie" || id === "cons_home_miner_pie")
+      return (
+        <g {...S}>
+          <path d="M9 26 C9 15 39 15 39 26 Z" fill="#c8964e" />
+          <path d="M9 26 H39 L36 38 H12 Z" fill="#8a5e2e" />
+          <path d="M18 20 l3 3 M27 20 l3 3" stroke="#8a5e2e" />
+        </g>
+      );
+    if (id === "cons_jerky" || id === "cons_meat_skewer" || id === "cons_home_spit_haunch")
+      return (
+        <g {...S}>
+          {id === "cons_meat_skewer" && <path d="M10 40 L38 8" stroke="#8a6a42" strokeWidth={2.6} />}
+          <ellipse cx="24" cy="24" rx="13" ry="9" fill="#8a3e22" transform="rotate(-24 24 24)" />
+          <path d="M15 28 C20 20 28 18 34 20" stroke="#c87a4a" />
+          {id === "cons_home_spit_haunch" && <path d="M33 30 l7 7 M40 33 a3.4 3.4 0 1 1 3 5" stroke="#efe8d8" strokeWidth={3} />}
+        </g>
+      );
+    if (id === "cons_bone_broth")
+      return (
+        <g {...S}>
+          <path d="M8 22 H40 C40 34 33 40 24 40 C15 40 8 34 8 22 Z" fill="#7a5e40" />
+          <ellipse cx="24" cy="22" rx="16" ry="4.5" fill="#c8a86a" />
+          <path d="M18 15 c2 -3 -2 -4 0 -7 M27 15 c2 -3 -2 -4 0 -7" stroke="#d8d0c0" />
+        </g>
+      );
+    if (id === "cons_home_hearth_feast")
+      return (
+        <g {...S}>
+          <ellipse cx="24" cy="35" rx="17" ry="5" fill="#6a6e74" />
+          <ellipse cx="24" cy="27" rx="12" ry="8" fill="#8a3e22" />
+          <path d="M33 21 l7 -7 M40 11 a3.4 3.4 0 1 1 3 5" stroke="#efe8d8" strokeWidth={3} />
+          <circle cx="15" cy="32" r="3" fill="#c8964e" />
+          <circle cx="33" cy="33" r="3" fill="#6a9a4a" />
         </g>
       );
     return (
@@ -613,6 +729,12 @@ function generic(id: string) {
             <circle cx="28" cy="13" r="1.6" fill="#c8b8a0" stroke="none" />
             <circle cx="31" cy="18" r="1.3" fill="#c8b8a0" stroke="none" />
           </>
+        ) : id === "herb_widowsveil" ? (
+          // pale fronds hanging like a veil, not a flower head
+          <>
+            <path d="M24 20 C18 12 12 10 8 12 C12 20 18 24 24 22 C30 24 36 20 40 12 C36 10 30 12 24 20 Z" fill={petal} />
+            <path d="M14 18 C13 26 14 32 12 38 M20 21 C20 29 21 34 20 40 M28 21 C28 29 27 34 28 40 M34 18 C35 26 34 32 36 38" stroke={core} strokeWidth={2.2} />
+          </>
         ) : (
           <>
             {[0, 60, 120, 180, 240, 300].map((r) => (
@@ -624,8 +746,19 @@ function generic(id: string) {
       </g>
     );
   }
+  // timber past plain wood: the same log, in the wood's own colour
+  const wood: Record<string, [string, string]> = { mat_oak: ["#8a6a42", "#d8bc8c"], mat_ironwood: ["#4a4038", "#8a7a68"], mat_bram_heartwood: ["#6e3a2a", "#c86a4a"] };
+  if (wood[id])
+    return (
+      <g {...S}>
+        <rect x="8" y="17" width="30" height="14" rx="3" fill={wood[id][0]} />
+        <ellipse cx="38" cy="24" rx="5" ry="7" fill={wood[id][1]} />
+        <ellipse cx="38" cy="24" rx="2" ry="3" fill="none" stroke={wood[id][0]} />
+        <path d="M14 21 h12 M12 27 h16" stroke="#2c2118" />
+      </g>
+    );
   // materials: a lump in its colour
-  const col: Record<string, string> = { mat_coal: "#2a2826", mat_steel: "#c8ccd2", mat_black_iron: "#34363c", mat_wheat: "#d8b860", mat_meat: "#b05a4a", mat_hound_hide: "#2c2824", mat_boe_fang: "#efe8d8", mat_ember_shard: "#ff8a30" };
+  const col: Record<string, string> = { mat_coal: "#2a2826", mat_steel: "#c8ccd2", mat_black_iron: "#34363c", mat_wheat: "#d8b860", mat_meat: "#b05a4a", mat_hound_hide: "#2c2824", mat_boe_fang: "#efe8d8", mat_ember_shard: "#ff8a30", mat_king_marrow: "#e8dcc0" };
   if (id === "mat_steel" || id === "mat_black_iron")
     return (
       <g {...S}>
@@ -636,11 +769,17 @@ function generic(id: string) {
   return (
     <g {...S}>
       <path d="M10 32 C10 20 18 12 28 14 C38 16 42 26 36 34 C30 40 14 40 10 32 Z" fill={col[id] ?? "#a39888"} />
+      {id === "mat_king_marrow" && <circle cx="24" cy="26" r="5" fill="#8e2f2f" />}
     </g>
   );
 }
 
-export function Glyph({ name, size = 26 }: { name: "sword" | "dodge" | "shield" | "flame" | "hand" | "bag" | "menu" | "heal" | "close" | "speak" | "gather" | "door" | "book" | "target" | "map" | "steed"; size?: number }) {
+// Every glyph Glyph can draw; the design sheet renders this list
+// so a new glyph cannot be missing from it.
+export const GLYPH_NAMES = ["sword", "dodge", "shield", "flame", "hand", "bag", "menu", "heal", "close", "speak", "gather", "door", "book", "target", "map", "steed"] as const;
+export type GlyphName = (typeof GLYPH_NAMES)[number];
+
+export function Glyph({ name, size = 26 }: { name: GlyphName; size?: number }) {
   const p = { fill: "none", stroke: "currentColor", strokeWidth: 2.4, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
   return (
     <svg viewBox="0 0 32 32" width={size} height={size} aria-hidden>

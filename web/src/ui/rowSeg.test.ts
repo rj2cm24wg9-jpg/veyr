@@ -1,0 +1,264 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+// Travel / bounty Claim / quest Follow rows were bare verbs, so
+// tabbing never said which shrine, bounty or quest they act on.
+// App.tsx is JSX, so pin the labels in source.
+test("travel, claim and follow buttons name their row", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes(": `Travel to ${s.name}, ${s.zoneName}`}"), "travel label does not name shrine and zone");
+  assert.ok(src.includes("aria-label={`Claim ${b.name}: pays ${b.reward}`}"), "claim label does not name bounty and reward");
+  assert.ok(src.includes("aria-label={`${j.tracked ? \"Stop following\" : \"Follow\"} ${j.name}`}"), "follow label does not name quest");
+});
+
+test("disabled travel button says why it cannot travel", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("you are here`"), "travel label does not say you are already here");
+  assert.ok(src.includes("not found yet`"), "travel label does not say shrine not found");
+  assert.ok(src.includes("rest at a shrine to travel`"), "travel label does not say rest at a shrine first");
+});
+
+test("copy code button names the code it copies", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(
+    src.includes('aria-label={copied ? `Copied world code ${o.code}` : `Copy world code ${o.code}`}'),
+    "copy code label does not name the code",
+  );
+});
+
+test("party rows announce health, not just a bar", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(
+    src.includes('aria-label={`${p.name}, ${p.away ? "away" : p.dead ? "down" : p.zone}, health ${p.hp} of ${p.max}`}'),
+    "party row health is bar-only",
+  );
+});
+
+test("labelled readouts carry a role so the label is announced", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes('className={`vm-party-row ${p.dead ? "down" : ""} ${p.away ? "away" : ""}`} role="img"'), "party row label has no role");
+  assert.ok(src.includes('<div className="vm-xp-row" role="img"'), "xp row label has no role");
+  // Crown readouts share the Crowns component, which carries the
+  // role; HUD, bag and shop all render it.
+  assert.ok(src.includes('className={`vm-crowns${big ? " big" : ""}`} role="img"'), "crown readout lacks role");
+  assert.equal((src.match(/<Crowns n=\{(hud\.)?crowns\}/g) ?? []).length, 3, "crown readouts missing");
+});
+
+test("toast and hint tip are live regions", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes('<div className="vm-tip" key={tip.at} role="status">'), "hint tip is not announced");
+  assert.ok(src.includes('key={toastId} role="status">'), "toast is not announced");
+});
+
+test("banner is a live region like toast, tip and place title", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes('<div className="vm-banner" key={banner.at} role="status">'), "banner appears and vanishes unannounced");
+});
+
+test("WebGL failure is announced as an alert", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes('<div className="vm-error" role="alert">'), "WebGL error appears unannounced");
+});
+
+test("minimap button names the place and clock it shows", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(
+    src.includes("aria-label={`Minimap${place ? `, ${place}` : \"\"}, ${clock}. Open the map`}"),
+    "minimap place/clock are aria-hidden with a static label",
+  );
+  assert.ok(src.includes('<span className="vm-mini-clock" aria-hidden="true">{clock}</span>'), "clock span does not share the label's value");
+});
+
+// The vital bars' visible tags are abbreviations (HP/ST/EM) and the
+// meter label fell back to the tag, so a screen reader heard "HP"
+// while hunger beside it spells out "Hunger: ...". Pass full names
+// through the same aria prop hunger uses.
+test("vital bars announce full names, not tag abbreviations", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes('<Bar v={hp} max={maxHp} kind="hp" label="HP" aria="Health" />'), "health bar announces HP");
+  assert.ok(src.includes('<Bar v={stam} max={maxStam} kind="stam" label="ST" aria="Stamina" />'), "stamina bar announces ST");
+  assert.ok(src.includes('<Bar v={mana} max={maxMana} kind="mana" label="EM" aria="Ember" />'), "ember bar announces EM");
+});
+
+// The bar shows Math.ceil(v) ("1/100" while barely alive) but the
+// meter announced Math.round(v), so a screen reader heard health 0
+// for a living character. Announce the number on screen.
+test("vital bar meter value matches the displayed number", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("const shown = Math.ceil(v);"), "meter value rounds while display ceils");
+  assert.ok(src.includes("aria-valuenow={shown}"), "meter value does not read the ceiled const");
+  assert.ok(src.includes('<span className="vm-vbar-num">{shown}/{max}</span>'), "displayed number changed");
+});
+
+// The Wake button's key hint ("E / Enter", pad "A") sat inside the button
+// with no aria-label to override it, so the button announced as
+// "Wake E / Enter". The interact prompt's key hint is aria-hidden and the
+// homestead buttons' hints sit under aria-labels; hide this one too.
+test("wake button key hint does not pollute its name", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(
+    src.includes('<kbd className={`vm-dead-key${pad ? " pad" : ""}`} aria-hidden="true">'),
+    "wake key hint is announced as part of the button name",
+  );
+});
+
+// The hunger meter's label embeds its value ("Hunger: Hungry
+// (42/100)") while the meter also carries aria-valuenow, so the
+// number is announced twice. Health, stamina and ember beside it
+// name only and let the meter value speak; hunger keeps its state
+// word and drops the embedded count.
+test("hunger meter label does not embed its value", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(
+    src.includes('aria={`Hunger: ${HUNGER_LABEL[hungerState]}`}'),
+    "hunger label still embeds the count the meter announces",
+  );
+});
+
+// Bar's label is a required string and every caller passes one
+// (HP/ST/FD/EM), so the `label ? {meter props} : {}` spread has a
+// dead branch; the meter props belong on the element directly.
+test("vital bar meter props are not behind a dead label conditional", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(!src.includes('...(label ? { role: "meter"'), "bar meter props still behind the dead label conditional");
+  assert.ok(
+    src.includes('<div className={`vm-vbar ${kind}`} role="meter" aria-label={name} aria-valuenow={shown} aria-valuemin={0} aria-valuemax={max} title={name}>'),
+    "bar meter props not on the element directly",
+  );
+});
+
+// Bar computed Math.ceil(v) for both aria-valuenow and the visible
+// number, and resolved aria ?? label for both aria-label and title;
+// each belongs in one const both sides read.
+test("vital bar computes its value and name once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.equal(src.split("Math.ceil(v)").length - 1, 1, "bar ceils its value more than once");
+  assert.equal(src.split("aria ?? label").length - 1, 1, "bar resolves its name more than once");
+  assert.ok(src.includes("aria-valuenow={shown}"), "meter value does not read the shared const");
+  assert.ok(src.includes('<span className="vm-vbar-num">{shown}/{max}</span>'), "displayed number does not read the shared const");
+});
+
+// The minimap read hud.place three times per render (label gate,
+// label text, visible span); now one place const, the only hud.place
+// read left (Play's title effect destructures its place fields).
+test("minimap resolves the place once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.equal([...src.matchAll(/\bhud\.place\b/g)].length, 1, "minimap still walks hud.place");
+  assert.ok(src.includes("const place = hud.place;"), "place const missing");
+  assert.ok(src.includes('<span className="vm-mini-place" aria-hidden="true">{place}</span>'), "place span does not read the shared const");
+});
+
+// Play's hunger bar and Bag's hunger stat each walked
+// hud.hungerState twice per render (class + label lookup).
+test("hunger state resolved once in Play and Bag", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.equal(src.split("const hungerState = hud.hungerState;").length - 1, 2, "hungerState not resolved once per component");
+  assert.equal(src.split("hud.hungerState").length - 1, 2, "hud.hungerState still walked outside the consts");
+});
+
+// Play derived showControls from hud.mode === "play" but the tip,
+// toast and hint gates each re-derived the same check.
+test("play gates reuse showControls", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes('const showControls = mode === "play";'), "showControls not derived from resolved mode");
+  assert.ok(!src.includes('hud.mode === "play"'), "play mode re-derived outside showControls");
+  for (const gate of ["{tip && showControls && (", "{toast && showControls && (", "{hint && showControls && ("]) {
+    assert.ok(src.includes(gate), `${gate} does not reuse showControls`);
+  }
+});
+
+// Play's panel gates each walked hud.mode per render (map opener,
+// bag/talk/shop/journal/map/dead/reward/end/pause, banner gate).
+test("play panel gates resolve mode once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("const mode = hud.mode;"), "mode not resolved once in Play");
+  for (const gate of ["bag", "talk", "shop", "journal", "map", "dead", "reward", "end", "pause"]) {
+    assert.ok(!src.includes(`{hud.mode === "${gate}"`), `${gate} gate still walks hud.mode`);
+  }
+  assert.ok(!src.includes('|| hud.mode === "map"'), "map opener still walks hud.mode");
+  assert.ok(!src.includes("banner && hud.mode"), "banner gate still walks hud.mode");
+});
+
+// DeathScreen walked hud.pad twice (key class + key label) and
+// d.buried six times per render.
+test("death screen resolves pad and buried once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("const pad = hud.pad;"), "pad not resolved once in DeathScreen");
+  assert.ok(!src.includes('hud.pad ? "A"'), "hud.pad still walked in DeathScreen");
+  assert.ok(src.includes("const buried = d.buried;"), "buried not resolved once");
+  assert.equal(src.split("d.buried").length - 1, 1, "d.buried still walked outside the const");
+});
+
+// Screens walked hud.mode eleven times per render (Escape/Back
+// handlers, deps, loading/title/select/create gates).
+test("screens resolve mode once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.equal(src.split("const mode = hud.mode;").length - 1, 2, "mode not resolved once in Screens and Play");
+  assert.ok(!src.includes('if (hud.mode ==='), "Screens gate still walks hud.mode");
+  assert.ok(!src.includes("[hud.mode,"), "effect dep still walks hud.mode");
+});
+
+// Play resolved mode for its panel gates but the hint auto-close
+// effect above the const still walked hud.mode in its guard and
+// deps, and hud.home/hud.objective were each read twice per render.
+test("play hint effect and shell resolve mode, home and objective once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(!src.includes('hud.mode !== "play"'), "hint effect still walks hud.mode");
+  assert.ok(!src.includes("[hint, hud.mode]"), "hint effect dep still walks hud.mode");
+  assert.equal(src.split("hud.mode").length - 1, 3, "hud.mode walked outside booting check and the two consts");
+  assert.ok(src.includes("const home = hud.home;"), "home not resolved once in Play");
+  assert.ok(!src.includes("hud.home && <Homestead"), "homestead gate still walks hud.home");
+  assert.ok(!src.includes("!hud.home?.chest"), "hotbar gate still walks hud.home");
+  assert.ok(src.includes("const objective = hud.objective;"), "objective not resolved once in Play");
+  assert.ok(!src.includes("title={hud.objective}"), "tracker still walks hud.objective");
+});
+
+// Play read hud.hp/hud.maxHp twice per render: the low-health
+// vignette check and the health Bar.
+test("play resolves hp and maxHp once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("const { hp, maxHp, stam, maxStam, ember, mana, maxMana } = hud;"), "hp/maxHp not resolved once");
+  assert.ok(src.includes("const low = hp / maxHp < 0.3;"), "low check still walks hud.hp");
+  assert.ok(src.includes('<Bar v={hp} max={maxHp} kind="hp" label="HP" aria="Health" />'), "health bar still walks hud.hp");
+});
+
+// Play destructured hp/maxHp once but still walked hud.stam,
+// hud.maxStam, hud.ember, hud.mana and hud.maxMana for the
+// stamina and ember bars; one destructure resolves them all.
+test("play resolves stamina and ember fields once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("const { hp, maxHp, stam, maxStam, ember, mana, maxMana } = hud;"), "play does not destructure vitals once");
+  assert.ok(src.includes('<Bar v={stam} max={maxStam} kind="stam"'), "stamina bar does not read the shared consts");
+  assert.ok(src.includes('{ember && <Bar v={mana} max={maxMana} kind="mana"'), "ember bar does not read the shared consts");
+});
+
+// Play's toast effect walked hud.toast three times (guard, set,
+// deps) and hud.toastId twice (deps, render key); one destructure.
+test("play resolves toast text and id once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.equal(src.split("hud.toast").length - 1, 0, "play still walks hud.toast");
+  assert.ok(src.includes("const { toast: toastText, toastId } = hud;"), "toast fields not destructured once");
+  assert.ok(src.includes("}, [toastId, toastText]);"), "toast effect deps do not read the shared consts");
+});
+
+// Play's region-title effect walked hud.placeAt three times (guard,
+// snapshot, deps), hud.placeBoss three times (snapshot, timeout,
+// deps) and hud.place/placeSub twice each; one destructure.
+test("play resolves region title fields once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.equal(src.split("hud.placeAt").length - 1, 0, "play still walks hud.placeAt");
+  assert.equal(src.split("hud.placeSub").length - 1, 0, "play still walks hud.placeSub");
+  assert.equal(src.split("hud.placeBoss").length - 1, 0, "play still walks hud.placeBoss");
+  assert.ok(src.includes("const { place: placeName, placeSub, placeAt, placeBoss } = hud;"), "title fields not destructured once");
+  assert.ok(src.includes("}, [placeAt, placeName, placeSub, placeBoss]);"), "title effect deps do not read the shared consts");
+});
+
+// TravelMap found each zone's first shrine and filtered the shrine
+// list again per zone per render; group shrines by zone once.
+test("travel map groups shrines by zone once", () => {
+  const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.equal(src.split("m.shrines.find").length - 1, 0, "travel map still finds first shrine per zone");
+  assert.equal(src.split(".filter((s) => s.zoneName").length - 1, 0, "travel map still filters shrines per zone");
+  assert.ok(src.includes("const byZone = new Map<string, typeof m.shrines>();"), "shrines not grouped by zone once");
+});

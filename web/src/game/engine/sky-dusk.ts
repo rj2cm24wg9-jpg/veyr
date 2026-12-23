@@ -224,18 +224,23 @@ export function buildStars(count = 900) {
     blending: THREE.AdditiveBlending,
     uniforms: { uAlpha: { value: 0 }, uTime: { value: 0 }, uPx: { value: 1 } },
     vertexShader: /* glsl */ `
-      attribute vec3 tint; attribute vec2 star; uniform float uTime, uPx; varying vec3 vC;
+      attribute vec3 tint; attribute vec2 star; uniform float uTime, uPx, uAlpha; varying vec3 vC; varying float vOut;
       void main() {
+        // stars come out one by one: the brightest while the west is still warm, the faint crowd at full dark
+        float bright = clamp((star.x - 1.3) / 2.6, 0.0, 1.0);
+        float due = 0.75 * (1.0 - sqrt(bright)) * (0.45 + 0.55 * fract(star.y * 3.7));
+        vOut = smoothstep(due, due + 0.2, uAlpha);
         float twinkle = 0.8 + 0.2 * sin(uTime * (1.2 + fract(star.y) * 2.0) + star.y);
         vC = tint * twinkle;
-        gl_PointSize = star.x * uPx;
+        // and the first of them stand out, larger than they will look among the rest
+        gl_PointSize = star.x * uPx * (1.0 + 0.9 * bright * (1.0 - uAlpha));
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
       }`,
     fragmentShader: /* glsl */ `
-      uniform float uAlpha; varying vec3 vC;
+      varying vec3 vC; varying float vOut;
       void main() {
         float a = 1.0 - smoothstep(0.35, 1.0, length(gl_PointCoord - 0.5) * 2.0);
-        gl_FragColor = vec4(vC, a * uAlpha);
+        gl_FragColor = vec4(vC, a * vOut);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,

@@ -24,6 +24,13 @@ const withTool = (tool: string | null | undefined) => (tool ? ` with ${/^[AEIOU]
 /** A tool made from the very material: no way to get the first of it. */
 const needsItself = (tool: string | null | undefined, id: string) => !!tool && RECIPES.some((r) => ITEMS[r.out]?.name === tool && r.inputs.some((i) => i.id === id));
 
+/** The first pick that breaks this ore and is not made of it. A pick won from a boss counts: it is how the first emberite is dug. */
+const seamPick = (tier: number, id: string) => {
+  const usual = pickFor(tier);
+  if (!needsItself(usual, id)) return usual;
+  return Object.values(ITEMS).filter((d) => d.moveset.includes("pick") && d.tier >= tier && !needsItself(d.name, id)).sort((a, b) => a.tier - b.tier || a.name.localeCompare(b.name))[0]?.name ?? null;
+};
+
 /** Mined or gathered, or null when there is nowhere to, or the tool that does it is made of this. */
 function dug(id: string): string | null {
   const nodes = NODE_DEFS.filter((n) => n.item === id);
@@ -36,8 +43,8 @@ function dug(id: string): string | null {
   const ores = Object.entries(ORES).filter(([, o]) => o.item === id).map(([k]) => k);
   const seam = earliest(SEAMS.filter((s) => ores.includes(s.ore)));
   if (!seam) return null;
-  const tool = pickFor(ORES[seam.ore].tier);
-  return needsItself(tool, id) ? null : `Mine a seam in ${at(seam.zone)}${withTool(tool)}`;
+  const tool = seamPick(ORES[seam.ore].tier, id);
+  return !tool ? null : `Mine a seam in ${at(seam.zone)}${withTool(tool)}`;
 }
 
 /**
@@ -58,13 +65,16 @@ function hunts(id: string) {
   return [...found.values()].sort((a, b) => Number(b.placed) - Number(a.placed) || order.indexOf(a.zone) - order.indexOf(b.zone) || b.worth - a.worth);
 }
 
+/** A creature with no page in the bestiary goes by its own name: cave_spider is Cave Spider. */
+const named = (kind: string) => kind.replace(/(^|_)([a-z])/g, (_, gap, c) => (gap ? " " : "") + c.toUpperCase());
+
 /** Every other way: made, dropped or won. */
 function otherwise(id: string): string | null {
   const made = RECIPES.find((r) => r.out === id);
   if (made) return made.station === "hand" ? "Make it from your bag" : `Make it at the ${STATION_NAMES[made.station].toLowerCase()}`;
   if (BASE_RECIPES.some((r) => r.out === id)) return "Make it at your homestead";
   const hunt = hunts(id)[0];
-  if (hunt) return `Dropped by ${BEASTS[hunt.kind]?.name ?? hunt.kind}${hunt.night ? " at night" : ""} in ${at(hunt.zone)}`;
+  if (hunt) return `Dropped by ${BEASTS[hunt.kind]?.name ?? named(hunt.kind)}${hunt.night ? " at night" : ""} in ${at(hunt.zone)}`;
   const boss = earliest(Object.values(BOSSES).filter((b) => b.rewards.some(([i]) => i === id)));
   return boss ? `Won from ${boss.name.split(",")[0]}` : null;
 }

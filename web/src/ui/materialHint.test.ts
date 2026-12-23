@@ -29,3 +29,9 @@ test("a hint fits a phone line: short land names, and no shop in another land", 
   assert.equal(materialHint("mat_leather"), "Dropped by Deer in Hearthfen · also sold at Corrin's Stall");
   assert.equal(materialHint("herb_marigold"), "Gather in the Medieval Kingdom · also sold at Harrenvale Market");
 });
+
+test("the caves' own materials: a pick you can have first, and creatures by name", () => {
+  assert.equal(materialHint("mat_emberite"), "Mine a seam in Emberdeep with a Fangbreaker Pickaxe");
+  assert.match(materialHint("mat_spider_silk")!, /^Dropped by Cave Spider in/);
+  for (const r of RECIPES) for (const i of r.inputs) assert.doesNotMatch(materialHint(i.id)!, /_/, i.id);
+});

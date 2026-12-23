@@ -26,7 +26,7 @@ export function caveWalker(h, cave, shot) {
       fights.most = Math.max(fights.most, foes.length);
       if (!s.items.some((i) => i.startsWith(SWORD))) await V("wield", SWORD);
       if (s.hp <= 0) throw new Error(`killed by the ${m.k}`);
-      if (Date.now() > end) break;
+      if (Date.now() > end) { await shot("stuck"); throw new Error(`no end to the fight: ${foes.map((f) => `${f.k} ${f.st} ${f.hp} hp at ${f.x.toFixed(1)}, ${f.z.toFixed(1)}`).join("; ")}, you at ${x.toFixed(1)}, ${z.toFixed(1)}`); }
       await V("face", Math.atan2(m.x - x, m.z - z), 0.15);
       if (m.st === "tell" && (m.d < 4 || m.k === "ghost") && Date.now() - rolled > 900) { rolled = Date.now(); await page.keyboard.press("k"); }
       else if (m.d < 2.2) { await go(false); await page.keyboard.press("j"); }

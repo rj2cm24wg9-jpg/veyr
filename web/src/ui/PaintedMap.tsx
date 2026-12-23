@@ -5,13 +5,15 @@ import { mapPoint, paintMap } from "./mapPaint";
 
 type Kind = ChartMark["k"] | "me";
 const labels: Record<Kind, string> = {
-  me: "You", goal: "Objective", way: "Way on", npc: "Person", shop: "Shop", shrine: "Shrine found", ally: "Companion", cave: "Cave",
+  me: "You", goal: "Objective", way: "Way on", npc: "Person", shop: "Shop", shrine: "Shrine found", ally: "Companion", place: "Place", cave: "Cave",
 };
-const order = ["me", "goal", "way", "cave", "shrine", "shop", "npc", "ally"] as const;
+const rank: Record<Kind, number> = { me: 0, goal: 1, way: 2, cave: 3, shrine: 4, place: 5, shop: 6, npc: 7, ally: 8 };
+const order = (Object.keys(rank) as Kind[]).sort((a, b) => rank[a] - rank[b]);
 const symbol: Record<Kind, React.ReactNode> = {
   me: <path d="m8 2 5 11-5-2-5 2Z" fill="currentColor" />,
   goal: <><path d="m8 1 6 7-6 7-6-7Z" /><path d="m8 5 2.5 3L8 11 5.5 8Z" fill="currentColor" /></>,
   way: <path d="M3 14V8a5 5 0 0 1 10 0v6M1.5 14h13M5.7 14V8a2.3 2.3 0 0 1 4.6 0v6" />,
+  place: <path d="m2 13 4-9 3 6 2-3 3 6Z" />,
   shrine: <path d="M8 2c1 3.5 3.7 4.4 3.7 7a3.7 3.7 0 0 1-7.4 0C4.3 7 6 6 8 2ZM3 14h10" />,
   npc: <><circle cx="8" cy="5" r="2.4" /><path d="M3.4 14v-1.5a4.6 4.6 0 0 1 9.2 0V14Z" /></>,
   shop: <path d="M3 7.5V14h10V7.5M6 14v-3.7h4V14M2 7.5l1.5-4.3h9L14 7.5ZM6.5 3.2 6 7.5m3.5-4.3.5 4.3" />,
@@ -28,7 +30,7 @@ function layOut(c: Chart, size: { w: number; h: number; dpr: number }) {
   const marks: (ChartMark | (Chart["me"] & { k: "me"; label: string; tier?: undefined }))[] = [{ ...c.me, k: "me" as const, label: "Your position" }, ...c.marks];
   const used: { x: number; y: number }[] = [];
   const totals = new Map<string, number>();
-  return marks.sort((a, b) => order.indexOf(a.k) - order.indexOf(b.k)).map((mark) => {
+  return marks.sort((a, b) => rank[a.k] - rank[b.k]).map((mark) => {
     const [ax, ay] = mapPoint(c.zone, size, mark.x, mark.z);
     let x = ax;
     let y = ay;
@@ -59,7 +61,8 @@ export function PaintedMap({ chart }: { chart: Chart }) {
   const [hover, setHover] = useState<string>();
   const [focus, setFocus] = useState<string>();
   const [selection, setSelection] = useState<string>();
-  const { zone, survey } = chart;
+  const { zone, survey, name, marks, explored, goalElsewhere, alliesElsewhere, lands, me } = chart;
+  const { caves } = chart;
 
   useLayoutEffect(() => {
     const node = field.current!;
@@ -80,16 +83,23 @@ export function PaintedMap({ chart }: { chart: Chart }) {
 
   const pins = w && h ? layOut(chart, { w, h, dpr }) : [];
   const inspected = pins.find((pin) => pin.id === (hover ?? focus ?? selection));
-  const goal = chart.marks.find((m) => m.k === "goal");
-  const kinds = order.filter((k) => k === "me" || chart.marks.some((m) => m.k === k));
+  let goal: ChartMark | undefined;
+  const present = new Set<Kind>();
+  const notes: string[] = [];
+  for (const m of marks) {
+    if (m.k === "goal" && !goal) goal = m;
+    present.add(m.k);
+    notes.push(`${labels[m.k]}: ${m.label}`);
+  }
+  const kinds = order.filter((k) => k === "me" || present.has(k));
   return (
     <section className="vm-chart" aria-label="Survey chart">
       <div className="vm-chart-caption">
-        <h3 className="vm-chart-name">{chart.name}</h3>
-        <span className="vm-chart-progress">{chart.explored}% explored</span>
+        <h3 className="vm-chart-name">{name}</h3>
+        <span className="vm-chart-progress">{explored}% explored</span>
       </div>
       <div className="vm-chart-field" ref={field}>
-        <canvas ref={canvas} className="vm-chart-cv" role="img" aria-label={`Map of ${chart.name}. You are marked with an arrow. ${chart.marks.map((m) => `${labels[m.k]}: ${m.label}`).join(". ")}`} />
+        <canvas ref={canvas} className="vm-chart-cv" role="img" aria-label={`Map of ${name}. You are marked with an arrow. ${notes.join(". ")}`} />
         <svg className="vm-chart-leaders" aria-hidden="true">
           {pins.filter((p) => p.ax !== p.x || p.ay !== p.y).map((p) => <line key={p.id} x1={p.ax} y1={p.ay} x2={p.x} y2={p.y} />)}
         </svg>
@@ -101,7 +111,7 @@ export function PaintedMap({ chart }: { chart: Chart }) {
             onPointerLeave={() => setHover(undefined)}
             onFocus={() => setFocus(pin.id)} onBlur={() => setFocus(undefined)}
             onClick={() => setSelection((old) => old === pin.id ? undefined : pin.id)}>
-            <i><Seal kind={pin.k} yaw={pin.k === "me" ? chart.me.yaw : undefined} /></i>
+            <i><Seal kind={pin.k} yaw={pin.k === "me" ? me.yaw : undefined} /></i>
           </button>
         ))}
       </div>
@@ -109,17 +119,17 @@ export function PaintedMap({ chart }: { chart: Chart }) {
         {inspected ? <><b>{labels[inspected.k]}</b><span>{inspected.label}</span></>
           : <><b>Survey notes</b><span>Hover, tap, or focus a pin to inspect it.</span></>}
       </div>
-      <div className="vm-chart-key" aria-label="Map legend">
+      <div className="vm-chart-key" role="group" aria-label="Map legend">
         {kinds.map((k) => <span key={k}><i className={k}><Seal kind={k} /></i>{labels[k]}</span>)}
       </div>
       {goal && <p className="vm-chart-note"><b>Objective:</b> {goal.label}</p>}
-      {chart.goalElsewhere && <p className="vm-chart-note"><b>Objective:</b> in {chart.goalElsewhere}</p>}
-      {chart.alliesElsewhere.map((a) => <p className="vm-chart-note" key={a.name}><b>{a.name}:</b> in {a.land}</p>)}
-      {chart.caves.length > 0 && (
+      {goalElsewhere && <p className="vm-chart-note"><b>Objective:</b> in {goalElsewhere}</p>}
+      {alliesElsewhere.map((a) => <p className="vm-chart-note" key={a.name}><b>{a.name}:</b> in {a.land}</p>)}
+      {caves.length > 0 && (
         <div className="vm-caves" aria-label="Cave journal">
           <b>Caves found</b>
           <ul>
-            {chart.caves.map((c) => (
+            {caves.map((c) => (
               <li key={c.id} data-cave={c.id} className={`${c.here ? "here" : ""} ${c.entered ? "" : "unseen"}`}>
                 <span className="vm-cave-name">{c.name}</span>
                 <span className="vm-cave-land">{c.land}</span>
@@ -131,8 +141,8 @@ export function PaintedMap({ chart }: { chart: Chart }) {
           </ul>
         </div>
       )}
-      <ol className="vm-lands">
-        {chart.lands.map((l) => (
+      <ol className="vm-lands" aria-label="Lands">
+        {lands.map((l) => (
           <li key={l.id} data-zone={l.id} className={`${l.here ? "here" : ""} ${l.visited ? "" : "unseen"}`} aria-current={l.here ? "location" : undefined}>
             {l.visited ? l.name : "Not yet reached"}
           </li>

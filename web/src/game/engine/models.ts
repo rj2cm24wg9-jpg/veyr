@@ -44,11 +44,10 @@ function ktx2CapableLoader(): Promise<GLTFLoader> {
 }
 /** URLs whose embedded textures are KTX2 (MESHY-19 + MESHY-18 + MESHY-21 + WEAPONS-01/02 + TOOLKIT-01; the pine impostor is a standalone .ktx2 so it is not listed). */
 const KTX2_URLS = new Set([...meshy19Ktx2Urls(), ...meshy18Ktx2Urls(), ...meshy21Ktx2Urls(), ...weapons01Ktx2Urls(), ...toolkitKtx2Urls()]);
-/** True when a URL must load through the KTX2-capable loader. */
-export const modelNeedsKtx2 = (url: string) => KTX2_URLS.has(url);
-
 // PERF-02: Low-tier stand-ins (lowTier.ts) carry their base model's embedded KTX2 texture.
 for (const u of Object.values(LOW_TIER_MODELS)) KTX2_URLS.add(u);
+// STEVIE-01: the boss of Burger Land carries a KTX2 atlas
+KTX2_URLS.add("/models/shared_boss_stevie_a.glb");
 
 export function loadModel(url: string): Promise<ModelTemplate> {
   const hit = pending.get(url);
@@ -602,7 +601,6 @@ function sameBones(a: THREE.Bone[], b: THREE.Bone[]) {
 }
 
 /** The adventurer bodies share one rig; the knight file carries the clips for all of them. */
-export const ADV_ANIMS = "/models/adv_knight.glb";
 export const ADV = {
   knight: "/models/adv_knight.glb",
   rogue: "/models/adv_rogue.glb",
@@ -610,6 +608,7 @@ export const ADV = {
   barbarian: "/models/adv_barbarian.glb",
   mage: "/models/adv_mage.glb",
 };
+export const ADV_ANIMS = ADV.knight;
 export const ADV_HEIGHT = 1.72;
 export const ADV_HEAD = 0.58;
 

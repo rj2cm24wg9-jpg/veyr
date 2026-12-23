@@ -10,6 +10,7 @@ import { zoneNodes } from "../nodes";
 import { buildPlacedLandmarks } from "../landmark-kit";
 import { Frame, put, type Ctx, type Glow } from "../props";
 import type { ZoneBuild, ZoneEnv } from "../zone";
+import { BONE_GATE as GATE, BONE_GATE_WALL, CITADEL_MESA_BASE } from "../layout.ts";
 
 /**
  * The Undead Wasteland (design bible 6.4): ash that is not snow, a dead river crossed by a causeway
@@ -20,7 +21,6 @@ const X = ZONES.waste.ox;
 const V3 = THREE.Vector3;
 const CAMP = { x: -26, z: -100 };
 const VILLAGE = { x: -72, z: -38 };
-const GATE = { x: 0, z: 132 };
 const TOWERS = [
   { x: 100, z: -76 },
   { x: -100, z: 76 },
@@ -272,12 +272,13 @@ export function buildWaste(env: ZoneEnv): ZoneBuild {
   // ------------------------------------------------------------ the bone gate and the Citadel's mesa
   {
     const f = F(GATE.x, GATE.z, 0, H(GATE.x, GATE.z));
+    const wall = BONE_GATE_WALL;
     for (const side of [-1, 1]) {
       put(ctx, "stoneDark", boxUV(3, 12, 3), f, side * 6, 6, 0, 0, 0, 0, 0x3e3c44);
       put(ctx, "flat", new THREE.SphereGeometry(1.4, 8, 6), f, side * 6, 13, 0, 0, 0, 0, 0xe0d8c4);
-      put(ctx, "stoneDark", boxUV(30, 10, 3), f, side * 22.5, 5, 1, 0, 0, 0, 0x34323a);
+      put(ctx, "stoneDark", boxUV(wall.width, wall.height, wall.depth), f, side * wall.x, wall.height / 2, wall.z, 0, 0, 0, 0x34323a);
       col.box(X + GATE.x + side * 6, GATE.z, 3.2, 3.2);
-      col.box(X + GATE.x + side * 22.5, GATE.z + 1, 30, 3);
+      col.box(X + GATE.x + side * wall.x, GATE.z + wall.z, wall.width, wall.depth);
     }
     put(ctx, "stoneDark", boxUV(15, 2.4, 3), f, 0, 11.2, 0, 0, 0, 0, 0x3e3c44);
     for (let k = -5; k <= 5; k++) put(ctx, "flat", new THREE.CylinderGeometry(0.12, 0.12, 2.2, 5), f, k * 0.9, 9.0, 0.8, 0, 0, Math.PI, 0xe0d8c4);
@@ -287,8 +288,9 @@ export function buildWaste(env: ZoneEnv): ZoneBuild {
       glows.push({ x: g.x, y: g.y, z: g.z, size: 5, color: 0x9affd0 });
     }
     // the Citadel on its mesa, black against the ash sky
-    const m = F(0, 168, 0, H(0, 160));
-    put(ctx, "stoneDark", boxUV(70, 30, 30), m, 0, 15, 0, 0, 0, 0, 0x26242a);
+    const mesa = CITADEL_MESA_BASE;
+    const m = F(mesa.x, mesa.z, 0, H(mesa.x, mesa.groundZ));
+    put(ctx, "stoneDark", boxUV(mesa.width, mesa.height, mesa.depth), m, 0, mesa.height / 2, 0, 0, 0, 0, 0x26242a);
     put(ctx, "stoneDark", boxUV(14, 50, 14), m, 0, 25, -4, 0, 0, 0, 0x2a2830);
     for (const side of [-1, 1]) put(ctx, "stoneDark", boxUV(9, 40, 9), m, side * 26, 20, -2, 0, 0, 0, 0x2a2830);
     // battlements, spires and lit slits, so it reads as a fortress and not a block

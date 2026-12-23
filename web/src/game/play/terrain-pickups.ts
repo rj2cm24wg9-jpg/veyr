@@ -1,0 +1,92 @@
+import * as THREE from "three";
+import type { Exchange, GroundJson } from "../../net/exchange.ts";
+
+type Ground = GroundJson & { freeAt: number; expiresAt: number; marker: THREE.Mesh };
+
+export class TerrainPickups {
+  private geometry = new THREE.OctahedronGeometry(0.28);
+  private material = new THREE.MeshBasicMaterial({ color: 0xffbd68 });
+  private drops = new Map<string, Ground>();
+  private exchange: Pick<Exchange, "ground" | "pickup"> | null = null;
+  private root: THREE.Object3D | null = null;
+  private generation = 0;
+  private revision = 0;
+  private nextPoll = 0;
+  private polling = false;
+  private claiming = false;
+
+  bind(exchange: Pick<Exchange, "ground" | "pickup"> | null, root: THREE.Object3D | null) {
+    if (exchange === this.exchange && root === this.root) return;
+    for (const drop of this.drops.values()) drop.marker.removeFromParent();
+    this.drops.clear();
+    this.exchange = exchange;
+    this.root = root;
+    this.generation++;
+    this.nextPoll = 0;
+    this.polling = this.claiming = false;
+  }
+
+  refresh() { this.nextPoll = 0; }
+
+  private remove(id: string) {
+    this.drops.get(id)?.marker.removeFromParent();
+    this.drops.delete(id);
+  }
+
+  async poll(zone: string, groundAt: (x: number, z: number) => number, now = performance.now(), repeat = true) {
+    for (const drop of this.drops.values()) if (drop.expiresAt <= now) this.remove(drop.id);
+    const { exchange, root, generation, revision } = this;
+    if (!exchange || !root || now < this.nextPoll || this.polling || this.claiming) return;
+    this.nextPoll = repeat ? now + 2000 : Infinity;
+    this.polling = true;
+    try {
+      const { ground } = await exchange.ground();
+      if (generation !== this.generation || revision !== this.revision) return;
+      const seen = new Set<string>();
+      for (const drop of ground) {
+        if (drop.terrain !== true || drop.zone !== zone || drop.gone_in <= 0) continue;
+        seen.add(drop.id);
+        const marker = this.drops.get(drop.id)?.marker ?? new THREE.Mesh(this.geometry, this.material);
+        marker.position.set(drop.x, groundAt(drop.x, drop.z) + 0.35, drop.z);
+        if (!marker.parent) root.add(marker);
+        this.drops.set(drop.id, { ...drop, marker, freeAt: now + drop.free_in * 1000, expiresAt: now + drop.gone_in * 1000 });
+      }
+      for (const id of this.drops.keys()) if (!seen.has(id)) this.remove(id);
+    } catch {
+      if (!repeat && generation === this.generation) this.nextPoll = now + 2000;
+    } finally {
+      if (generation === this.generation) this.polling = false;
+    }
+  }
+
+  nearby(x: number, z: number, now = performance.now()) {
+    return this.claiming ? [] : [...this.drops.values()].filter((drop) =>
+      (drop.mine || drop.freeAt <= now) && drop.expiresAt > now && Math.hypot(drop.x - x, drop.z - z) <= 2.6);
+  }
+
+  async claim(id: string, before: () => Promise<void>) {
+    const { exchange, generation } = this;
+    if (!exchange || this.claiming || !this.drops.has(id)) return;
+    this.claiming = true;
+    this.revision++;
+    try {
+      await before();
+      if (generation !== this.generation) return;
+      const result = await exchange.pickup(id);
+      if (generation !== this.generation) return;
+      if (result.ok || result.why === "gone") this.remove(id);
+      return result;
+    } finally {
+      if (generation === this.generation) {
+        this.claiming = false;
+        this.refresh();
+      }
+    }
+  }
+
+  dispose() {
+    this.bind(null, null);
+    this.geometry.dispose();
+    this.material.dispose();
+  }
+}

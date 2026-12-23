@@ -3,8 +3,9 @@
 import { PORTALS, SHRINES, ZONES, ZONE_IDS, toLocal, zoneAt, type ZoneId } from "./zones.ts";
 import { decodeSurvey, exploredPercent, pointRevealed } from "./discovery.ts";
 import { CAVES, CAVE_TIERS, isCave, levelText, type CaveTier } from "./caves.ts";
+import { BURGER_GATE, WAYFARERS_REST } from "../world/burgerPlaces.ts";
 
-export type ChartMark = { k: "shrine" | "way" | "goal" | "ally" | "npc" | "shop" | "cave"; x: number; z: number; label: string; tier?: CaveTier };
+export type ChartMark = { k: "shrine" | "way" | "goal" | "ally" | "npc" | "shop" | "place" | "cave"; x: number; z: number; label: string; tier?: CaveTier };
 /** A cave in the journal: one the player has seen the mouth of or been inside. */
 export type CaveNote = { id: string; name: string; land: string; tier: CaveTier; level: string; skulls: number; entered: boolean; here: boolean };
 export type Chart = {
@@ -75,7 +76,10 @@ export function chartOf(i: ChartInput): Chart {
     if (seenWays.has(key)) continue;
     seenWays.add(key);
     const to = ZONES[p.to];
-    marks.push({ k: "way", x: p.x, z: p.z, label: i.visited.includes(p.to) ? to.name : "A way on" });
+    const gateName = p.from === "burger" ? BURGER_GATE.name
+      : p.to === "burger" && pointRevealed(survey, b, p.x, p.z)
+        ? BURGER_GATE.name + (i.visited.includes(p.to) ? ` · ${to.name}` : "") : null;
+    marks.push({ k: "way", x: p.x, z: p.z, label: gateName ?? (i.visited.includes(p.to) ? to.name : "A way on") });
   }
   let goalElsewhere: string | null = null;
   if (i.objective) {
@@ -87,6 +91,9 @@ export function chartOf(i: ChartInput): Chart {
   for (const a of i.allies) {
     if (a.zone === i.zone) marks.push({ k: "ally", x: toLocal(i.zone, a.x, a.z).x, z: a.z, label: a.name });
     else alliesElsewhere.push({ name: a.name, land: i.visited.includes(a.zone) && ZONES[a.zone as ZoneId] ? ZONES[a.zone as ZoneId].name : "another land" });
+  }
+  if (i.zone === "kingdom" && pointRevealed(survey, b, WAYFARERS_REST.x, WAYFARERS_REST.z)) {
+    marks.push({ k: "place", x: WAYFARERS_REST.x, z: WAYFARERS_REST.z, label: WAYFARERS_REST.name });
   }
   for (const place of i.places ?? []) {
     const { x, z } = toLocal(i.zone, place.x, place.z);

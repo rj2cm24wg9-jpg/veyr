@@ -317,3 +317,9 @@ test("the real hero's feet stay grounded through continuous walk and sprint", as
     results.map(({ speed, min, max }) => `speed ${speed} sole min ${min.toFixed(3)} max ${max.toFixed(3)}`).join("; "),
   );
 });
+
+test("the skin fit derives from HUMAN_BASE_HEIGHT, not a copied 1.8 literal", () => {
+  const src = readFileSync(new URL("./realskin.ts", import.meta.url), "utf8");
+  assert.match(src, /HUMAN_BASE_HEIGHT \/ h/);
+  assert.doesNotMatch(src, /1\.8 \/ h/);
+});

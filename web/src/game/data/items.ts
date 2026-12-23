@@ -149,6 +149,7 @@ const LIST: ItemDef[] = [
   weapon("wpn_smacko", "Smacko", "sword", 28, 1.9, 6, 13, 5, 0, { moveset: "smacko", soulbound: true, rarity: "unique", passive: "Smack: every fourth hit lands twice, and charged hits knock foes flying." }),
   weapon("wpn_finlay_longsword", "Finlay's Longsword", "greatsword", 40, 2.35, 10, 21, 6, 0, { moveset: "finlay", soulbound: true, rarity: "unique", passive: "Captain's Riposte: after a parry, your next hit deals double." }),
   weapon("wpn_bram_maul", "Bram's Thorn Maul", "mace", 30, 2.1, 12, 24, 4, 0, { soulbound: true, rarity: "unique", passive: "Rootbound: heavy swings sometimes root foes where they stand." }),
+  weapon("wpn_stevie_flipper", "Stevie's Flipper", "mace", 34, 2.1, 12, 24, 4, 0, { soulbound: true, rarity: "unique" }),
 
   // ---- shields
   armour("arm_stump_shield", "Stump Shield", "off", 6, 0, 10, { moveset: "shield", family: "shield" }),
@@ -240,7 +241,7 @@ const LIST: ItemDef[] = [
   weapon("wpn_steel_pickaxe", "Steel Pickaxe", "pick", 15, 1.65, 8, 16, 5, 110, { rarity: "uncommon" }),
   weapon("wpn_prospector_pick", "Prospector's Pick", "pick", 10, 1.6, 8, 16, 3, 40, { rarity: "uncommon" }),
   weapon("wpn_emberite_pick", "Emberite Pick", "pick", 24, 1.7, 8, 16, 7, 1400, { rarity: "epic", element: "fire", passive: "Breaks grave iron, and every cave ore at full speed." }),
-  weapon("wpn_veyrheart_pick", "Veyrheart Pick", "pick", 30, 1.75, 8, 16, 8, 3200, { rarity: "legendary", passive: "Breaks every seam in Veyrmarch at full speed." }),
+  weapon("wpn_veyrheart_pick", "Veyrheart Pick", "pick", 30, 1.75, 8, 16, 7, 3200, { rarity: "legendary", passive: "Breaks every seam in Veyrmarch, and hits as hard as a war axe." }),
   weapon("wpn_webcutter", "Webcutter", "dagger", 17, 1.55, 6, 12, 4, 150, { rarity: "uncommon" }),
   weapon("wpn_blightsilver_sword", "Blightsilver Sword", "sword", 30, 2.05, 10, 20, 5, 520, { rarity: "rare" }),
   weapon("wpn_rimeglass_pike", "Rimeglass Pike", "spear", 29, 2.85, 10, 20, 5, 560, { rarity: "rare", passive: "Reach: strikes from further away." }),
@@ -253,7 +254,7 @@ const LIST: ItemDef[] = [
   weapon("wpn_chaplain_censer", "The Drowned Chaplain's Censer", "mace", 34, 1.9, 11, 22, 6, 900, { rarity: "epic", passive: "Stun: heavy swings stagger longer." }),
   weapon("wpn_rimefang", "Rimefang", "sword", 40, 2.1, 10, 20, 6, 1300, { rarity: "epic" }),
   armour("arm_emberwarden_chest", "Emberwarden's Hauberk", "chest", 28, 7, 1800, { rarity: "epic" }),
-  weapon("wpn_heartseeker", "Heartseeker", "greatsword", 60, 2.5, 11, 22, 8, 4000, { rarity: "legendary", passive: "Found where Veyr's heart beats. Nothing else in the land cuts as deep." }),
+  weapon("wpn_heartseeker", "Heartseeker", "greatsword", 60, 2.5, 11, 22, 7, 4000, { rarity: "legendary", passive: "Found where Veyr's heart beats. Nothing else in the land cuts as deep." }),
 ];
 
 export const ITEMS: Record<string, ItemDef> = Object.fromEntries(LIST.map((d) => [d.id, d]));
@@ -493,7 +494,7 @@ export const DESCRIPTIONS: Record<string, string> = {
   wpn_steel_pickaxe: "A smith's steel head on an iron pick. It bites blightsilver and rimeglass.",
   wpn_prospector_pick: "Somebody's good pick, left behind in a hurry. It breaks coal and quartz.",
   wpn_emberite_pick: "An emberite head on a black iron haft. Grave iron splits under it.",
-  wpn_veyrheart_pick: "The finest pick in Veyrmarch. Every seam gives under it on the first swings.",
+  wpn_veyrheart_pick: "The finest pick in Veyrmarch. No seam is too hard for it, and it doubles as a weapon.",
   wpn_webcutter: "A thin iron blade wrapped in silk. Quick in the hand.",
   wpn_blightsilver_sword: "Bright silver gone green at the fuller. The undead do not like the colour.",
   wpn_rimeglass_pike: "A long shaft with a head of ice that does not melt.",
@@ -510,6 +511,7 @@ export const DESCRIPTIONS: Record<string, string> = {
   cons_last_rites: "Restores 160 health. Tastes of smoke and myrrh.",
   wpn_graveiron_sword: "A long, cold blade. Undead hesitate before it.",
   wpn_graveiron_axe: "Heavy enough to end an argument with a skeleton.",
+  wpn_stevie_flipper: "A grill flipper the size of a shovel, still warm. It has turned ten thousand burgers and one adventurer.",
   wpn_grave_blade: "The Grave King's own blade. It drinks what it cuts.",
   wpn_soulbreaker_pick: "A pick with a priest's blessing on the haft. Grave iron splits under it.",
   key_crown_shard: "A shard of the Grave King's crown. It points south-west, toward the salt road.",

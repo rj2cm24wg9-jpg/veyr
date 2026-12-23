@@ -1,4 +1,4 @@
-import type { ZoneId } from "./zones.ts";
+import type { LandId } from "./zones.ts";
 
 /**
  * Bosses share one shape on the server: a health pool per world, priced hits from the arena,
@@ -10,7 +10,7 @@ export type BossDef = {
   name: string;
   /** the line under the name when the fight starts */
   title: string;
-  zone: ZoneId;
+  zone: LandId;
   /** arena centre (local) and radius; hits are accepted from `reach` metres of the centre */
   x: number;
   z: number;
@@ -44,6 +44,10 @@ export const BOSSES: Record<string, BossDef> = {
     hp: 1500, scale: 0.65, xp: 2500, crowns: 600,
     rewards: [["wpn_finlay_longsword", 1], ["arm_bk_head", 1], ["arm_bk_chest", 1], ["arm_bk_hands", 1], ["arm_bk_legs", 1], ["arm_bk_feet", 1]],
     flag: "finlay", music: "boss_finlay",
+  },
+  stevie: {
+    id: "stevie", name: "Stevie, Lord of Burger Land", title: "He was only flipping burgers. Then you walked in.", zone: "burger", x: 0, z: 72, r: 15, reach: 34,
+    hp: 900, scale: 0.6, xp: 1100, crowns: 250, rewards: [["wpn_stevie_flipper", 1], ["cons_greater_draught", 2]], flag: "stevie", music: "boss_boe",
   },
   grave_king: {
     id: "grave_king", name: "The Grave King", title: "The court kneels. The femurs creak. He stands.", zone: "citadel", x: 0, z: 112, r: 16, reach: 36,

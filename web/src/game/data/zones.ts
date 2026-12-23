@@ -3,15 +3,16 @@
  * an origin far from the others, so one number line holds them all: a position's x says which
  * zone it is in (see zoneAt). Only the zone you stand in is drawn and simulated.
  *
- * This file is shared with the server (server/gen-seed.mjs turns portals, shrines and stations
- * into seed rows), so positions here are the truth both sides check against.
+ * This file is shared with the server (server/gen-seed.mjs turns realm portals, shrines and
+ * stations into seed rows). Solo can supply its own portals to the local database.
  */
 
 import { MINE_ENTRANCE } from "./mining.ts";
 import { CAVES, CAVE_IDS, caveAt, caveLayout, caveOx, type CaveBiome, type CaveDef, type CaveId } from "./caves.ts";
+import { BURGER_ARRIVAL, BURGER_EXIT, BURGER_GATE, BURGER_PROTECTION, BURGER_RETURN } from "../world/burgerPlaces.ts";
 
-/** The ten lands of the road, and the caves under them (data/caves.ts). */
-export type LandId = "over" | "castle" | "kingdom" | "hunt" | "kennel" | "mire" | "keep" | "waste" | "citadel" | "mine";
+/** The lands above ground, and the caves under them (data/caves.ts). */
+export type LandId = "over" | "castle" | "kingdom" | "hunt" | "kennel" | "mire" | "keep" | "waste" | "citadel" | "mine" | "burger";
 export type ZoneId = LandId | CaveId;
 
 export type ZoneDef = {
@@ -46,6 +47,7 @@ export const ZONES: Record<ZoneId, ZoneDef> = {
   waste: { id: "waste", name: "The Undead Wasteland", sub: "Ash that is not snow. No birds.", indoor: false, ox: 13000, bounds: { minX: -140, maxX: 140, minZ: -160, maxZ: 160 }, music: "waste", level: 16 },
   citadel: { id: "citadel", name: "The Dead Citadel", sub: "The court still kneels. The king never left.", indoor: true, ox: 15000, bounds: { minX: -40, maxX: 40, minZ: -4, maxZ: 140 }, music: "citadel", level: 18 },
   mine: { id: "mine", name: "The Lanternvein Mine", sub: "Old timber. Deeper seams.", indoor: true, ox: 17000, bounds: { minX: -15, maxX: 15, minZ: 0, maxZ: 87 }, music: "castle", level: 5 },
+  burger: { id: "burger", name: "Burger Land", sub: "Sesame hills. Something is on the grill.", indoor: false, ox: 19000, bounds: { minX: -36, maxX: 36, minZ: 0, maxZ: 104 }, music: "hearthfen", level: 6 },
   ...caveZones(),
 };
 
@@ -56,8 +58,8 @@ function caveZones() {
   } satisfies ZoneDef])) as Record<CaveId, ZoneDef>;
 }
 
-/** The lands in the order of the road (the optional mine last). Caves are listed apart: CAVE_IDS. */
-export const ZONE_IDS: LandId[] = ["over", "castle", "kingdom", "hunt", "kennel", "mire", "keep", "waste", "citadel", "mine"];
+/** Every land, in ZONES order (the road, then the mine and Burger Land). Caves are listed apart: CAVE_IDS. */
+export const ZONE_IDS = (Object.keys(ZONES) as ZoneId[]).filter((z): z is LandId => !z.startsWith("cave_"));
 export const ALL_ZONE_IDS = [...ZONE_IDS, ...CAVE_IDS] as ZoneId[];
 
 /** Which zone a world position belongs to (zones sit 1000+ m apart on x). */
@@ -71,7 +73,8 @@ export function zoneAt(x: number): ZoneId {
   if (x < 12000) return "keep";
   if (x < 14000) return "waste";
   if (x < 16000) return "citadel";
-  return caveAt(x) ?? "mine";
+  // the caves lie past Burger Land, from x 20000 (data/caves.ts)
+  return caveAt(x) ?? (x < 18000 ? "mine" : "burger");
 }
 
 export const toWorld = (zone: ZoneId, x: number, z: number) => ({ x: ZONES[zone].ox + x, z });
@@ -104,7 +107,7 @@ export type PortalDef = {
   vein?: string;
 };
 
-export const PORTALS: PortalDef[] = [
+const commonPortals: PortalDef[] = [
   { id: "over_castle", from: "over", x: 0, z: 163.5, r: 3.2, to: "castle", tx: 0, tz: 4, tyaw: 0, label: "Enter Cookie's Castle" },
   { id: "castle_over", from: "castle", x: 0, z: 2.2, r: 2.4, to: "over", tx: 0, tz: 161, tyaw: Math.PI, label: "Leave the castle" },
   { id: "castle_over_gate", from: "castle", x: 0, z: 117.8, r: 3, to: "over", tx: 0, tz: 161, tyaw: Math.PI, label: "Out to the hill", flag: "cookie" },
@@ -128,6 +131,34 @@ export const PORTALS: PortalDef[] = [
   ...cavePortals(),
   { id: "mine_kingdom", from: "mine", x: 0, z: 1.5, r: 2.6, to: "kingdom", tx: MINE_ENTRANCE.x, tz: MINE_ENTRANCE.z - 4, tyaw: Math.PI, label: "Climb out to the quarry" },
 ];
+
+/** Keep the unpublished realm catalog unchanged until a coordinated STEVIE-01 release. */
+export const REALM_BURGER_PORTALS: readonly PortalDef[] = [
+  { id: "over_burger", from: "over", x: 1.5, z: -48, r: 3.2, to: "burger", tx: 0, tz: 5, tyaw: 0, label: "Step through to Burger Land" },
+  { id: "burger_over", from: "burger", x: 0, z: 1.8, r: 2.6, to: "over", tx: 1.5, tz: -43, tyaw: 0, label: "Back to Hearthfen" },
+];
+export const REALM_PORTALS = [...commonPortals, ...REALM_BURGER_PORTALS];
+
+export const SOLO_BURGER_PORTALS: readonly PortalDef[] = [
+  { id: BURGER_PROTECTION.anchor.portal, from: "kingdom", x: BURGER_GATE.x, z: BURGER_GATE.z, r: BURGER_GATE.portalRadius, to: "burger", tx: BURGER_ARRIVAL.x, tz: BURGER_ARRIVAL.z, tyaw: BURGER_ARRIVAL.yaw, label: "Step through to Burger Land" },
+  { id: "burger_kingdom", from: "burger", x: BURGER_EXIT.x, z: BURGER_EXIT.z, r: BURGER_EXIT.portalRadius, to: "kingdom", tx: BURGER_RETURN.x, tz: BURGER_RETURN.z, tyaw: BURGER_RETURN.yaw, label: `Back to ${BURGER_GATE.name}` },
+];
+export const PORTALS = [...commonPortals, ...SOLO_BURGER_PORTALS];
+
+export function firstPortalToward(from: ZoneId, to: ZoneId): PortalDef | undefined {
+  if (from === to) return;
+  const first = new Map<ZoneId, PortalDef>();
+  const seen = new Set<ZoneId>([from]);
+  for (const zone of seen) {
+    for (const p of PORTALS) {
+      if (p.from !== zone || seen.has(p.to)) continue;
+      const step = first.get(zone) ?? p;
+      if (p.to === to) return step;
+      seen.add(p.to);
+      first.set(p.to, step);
+    }
+  }
+}
 
 // ------------------------------------------------------------------ shrines (respawn and fast travel)
 

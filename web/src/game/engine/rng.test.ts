@@ -20,3 +20,23 @@ test("different seeds differ, and null returns to Math.random", () => {
   seedRng(null);
   assert.notEqual(rng(), rng());
 });
+
+test("an empty or blank ?seed= does not seed stream 0", async () => {
+  const { seedFromQuery } = await import("./rng.ts");
+  assert.equal(seedFromQuery(null), null);
+  assert.equal(seedFromQuery(""), null);
+  assert.equal(seedFromQuery("  "), null);
+  assert.equal(seedFromQuery("abc"), null);
+  assert.equal(seedFromQuery("0"), 0, "an explicit zero seed still counts");
+  assert.equal(seedFromQuery("42"), 42);
+});
+
+test("seedRng with a non-finite seed returns to Math.random, not stream 0", () => {
+  seedRng(0);
+  const stream0 = rng();
+  seedRng(Number.NaN);
+  assert.notEqual(rng(), stream0);
+  seedRng(Number.POSITIVE_INFINITY);
+  assert.notEqual(rng(), rng(), "unseeded stream varies");
+  seedRng(null);
+});

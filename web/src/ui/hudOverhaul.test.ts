@@ -12,6 +12,9 @@ test("the world clock reads as hours and minutes, with the shared world's day wh
   assert.equal(clockLabel(0), "00:00");
   assert.equal(clockLabel(6.5, 0), "06:30");
   assert.equal(clockLabel(24.25), "00:15");
+  assert.equal(clockLabel(Number.NaN), "00:00", "a non-finite hour never renders NaN:NaN");
+  assert.equal(clockLabel(Number.POSITIVE_INFINITY, 2), "Day 2 – 00:00");
+  assert.equal(clockLabel(8, 2.5), "Day 2 – 08:00", "the day is a whole number");
 });
 
 test("the hotbar has ten slots, and a bar saved with eight still loads", () => {
@@ -29,7 +32,9 @@ test("number keys 1-9 pick slots 1-9 and 0 picks the tenth", () => {
   const game = read("../game/Game.ts");
   assert.match(game, /const n = \(Number\(e\.code\.slice\(5\)\) \+ 9\) % 10;\s*if \(n < HOTBAR_SIZE\) \{ hotbarSelect\(n\); return; \}/);
   const bar = read("./Hotbar.tsx");
-  assert.match(bar, /const key = \(i: number\) => \(i \+ 1\) % 10;/);
+  assert.match(bar, /import \{ hotbarKey \} from "\.\/hotbarKey";/);
+  assert.match(bar, /const k = hotbarKey\(i\);/);
+  assert.match(read("./hotbarKey.ts"), /export const hotbarKey = \(i: number\) => \(i \+ 1\) % 10;/);
 });
 
 test("the reference layout query is the same in the stylesheet and the component", () => {

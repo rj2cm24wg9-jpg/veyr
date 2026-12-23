@@ -10,6 +10,12 @@ export type WeatherGrade = { tint?: number; haze?: number; lift?: number };
 
 export const DEFAULT_GRADE: Grade = { tint: 0xffffff, sat: 1.08, contrast: 1.06, vignette: 0.2, bloom: 0.3, lift: 0 };
 
+/** Per-tier post settings, shared by construction and setLite so the two cannot drift apart. */
+const POST_TIERS = {
+  full: { samples: 4, bloomScale: 0.5, sharp: 0.35 },
+  lite: { samples: 2, bloomScale: 0.25, sharp: 0.2 },
+} as const;
+
 const GradeShader = {
   uniforms: {
     tDiffuse: { value: null as THREE.Texture | null },
@@ -25,7 +31,7 @@ const GradeShader = {
     uRays: { value: 0 },
     uRayColor: { value: new THREE.Color(0xffe2b0) },
     uPx: { value: new THREE.Vector2(1 / 1280, 1 / 720) },
-    uSharp: { value: 0.35 },
+    uSharp: { value: POST_TIERS.full.sharp as number },
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
@@ -97,7 +103,7 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
   const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType }));
   // the scene is drawn once into its own multisampled target, whose depth feeds the ambient occlusion
   const depth = new THREE.DepthTexture(1, 1);
-  const sceneRT = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4, depthTexture: depth });
+  const sceneRT = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: POST_TIERS.full.samples, depthTexture: depth });
   const overlayRT = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
   const input = new ShaderPass(new THREE.ShaderMaterial({
     uniforms: { tDiffuse: { value: sceneRT.texture } },
@@ -135,7 +141,7 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
   const tint = new THREE.Color();
   let flash = 0;
   let rays = 0;
-  let bloomScale = 0.5;
+  let bloomScale: number = POST_TIERS.full.bloomScale;
   let overlay: ((color: THREE.Texture, depth: THREE.DepthTexture, camera: THREE.Camera, target: THREE.WebGLRenderTarget) => boolean) | null = null;
   let weather: WeatherGrade = {};
   return {
@@ -144,7 +150,8 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
     passes: (): [string, object][] => [["input", input], ["gtao", ao], ["bloom", bloom], ["grade", grade]],
     /** Medium runs a lighter chain: quarter-res bloom, no light shafts, no ambient occlusion. */
     setLite(lite: boolean) {
-      const samples = lite ? 2 : 4;
+      const tier = lite ? POST_TIERS.lite : POST_TIERS.full;
+      const samples = tier.samples;
       if (sceneRT.samples !== samples) {
         sceneRT.dispose();
         sceneRT.samples = samples;
@@ -152,8 +159,8 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
       if (lite && !this.lite) composer.writeBuffer.dispose();
       ao.enabled = !lite;
       input.needsSwap = !lite;
-      bloomScale = lite ? 0.25 : 0.5;
-      u.uSharp.value = lite ? 0.2 : 0.35;
+      bloomScale = tier.bloomScale;
+      u.uSharp.value = tier.sharp;
       this.lite = lite;
     },
     lite: false,
@@ -220,5 +227,6 @@ export const ZONE_GRADES: Record<string, Grade> = {
   mire: { tint: 0xdff0dc, sat: 0.86, contrast: 1.1, vignette: 0.28, bloom: 0.35, lift: 0.01 },
   keep: { tint: 0xe4e8f0, sat: 0.82, contrast: 1.14, vignette: 0.29, bloom: 0.3, lift: 0 },
   waste: { tint: 0xece8e4, sat: 0.8, contrast: 1.2, vignette: 0.27, bloom: 0.2, lift: 0 },
+  burger: { tint: 0xfff0d4, sat: 1.18, contrast: 1.05, vignette: 0.16, bloom: 0.32, lift: 0.005 },
   citadel: { tint: 0xd8e0f4, sat: 0.7, contrast: 1.18, vignette: 0.33, bloom: 0.55, lift: 0 },
 };

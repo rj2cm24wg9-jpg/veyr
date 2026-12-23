@@ -55,7 +55,7 @@ describe("Tanic's workshop", () => {
   it("leaves nowhere a player can be pinned between the bench and the saw horses", () => {
     const { ctx } = build();
     for (let x = -3; x < 3; x += 0.2) { const p = out(x, 1.7); assert.ok(free(ctx.col, p.x, p.z), `along the front at ${x.toFixed(1)}`); }
-    for (let x = -7.5; x < -1; x += 0.2) { const p = out(x, 3.4); assert.ok(free(ctx.col, p.x, p.z), `past the horses at ${x.toFixed(1)}`); }
+    for (let x = -8; x < -1; x += 0.2) { const p = out(x, 3.4); assert.ok(free(ctx.col, p.x, p.z), `past the horses at ${x.toFixed(1)}`); }
   });
 
   it("is built with the well, and keeps grass off both", () => {

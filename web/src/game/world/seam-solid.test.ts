@@ -5,7 +5,7 @@ import { SEAMS } from "../data/mining.ts";
 import { Colliders } from "./collide.ts";
 import { lowPost } from "./seam-low.ts";
 import { mineFloor, mineInside } from "./mineLayout.ts";
-import { DEEP, railAt, TIP } from "./seam-line.ts";
+import { DEEP, railAt, TIPS } from "./seam-line.ts";
 import { tubSound, type Voice } from "./seam-sound.ts";
 import { berth, beside, FULL, roll, spoilTub } from "./seam-tub.ts";
 
@@ -17,7 +17,7 @@ test.beforeEach(() => { store.clear(); performance.now = () => clock; });
 test.afterEach(() => { performance.now = real; });
 
 /** The tub, its solids, everything it says, and a player who is moved as Game.ts moves one. */
-function stand(note?: { z: number; loads: string[]; heap: string[] }) {
+function stand(note?: { z: number; loads: string[]; heap: string[]; upper?: string[] }) {
   if (note) store.set("veyrmarch.tub.local", JSON.stringify(note));
   const land = new Colliders(), said: string[] = [];
   const me = { x: 0, y: 0, z: 0 };
@@ -64,7 +64,8 @@ test("a rolling tub shoulders you off the rails; it neither carries you along no
 });
 
 /** The middle of the heap. */
-const { x: tipX, yaw } = railAt(TIP), MID = { x: OX + tipX - 2.25 * Math.cos(yaw), z: TIP + 2.25 * Math.sin(yaw) };
+const { x: tipX, yaw } = railAt(TIPS[1].z), MID = { x: OX + tipX - 2.25 * Math.cos(yaw), z: TIPS[1].z + 2.25 * Math.sin(yaw) };
+const near = railAt(TIPS[0].z), UPPER = { x: OX + near.x + 2.25 * Math.cos(near.yaw), z: TIPS[0].z - 2.25 * Math.sin(near.yaw) };
 /** How near to a point a player gets who walks straight at it from each side. */
 function nearest(land: Colliders, at: { x: number; z: number }) {
   let near = 9;
@@ -76,9 +77,9 @@ function nearest(land: Colliders, at: { x: number; z: number }) {
 }
 
 test("whoever finds themselves inside one of them, at a reload or a change of character, is out at once", () => {
-  const { land, step } = stand({ z: 52.4, loads: [], heap: ["iron", "gold", "iron", "gold"] });
+  const { land, step } = stand({ z: 52.4, loads: [], heap: ["iron", "gold", "iron", "gold"], upper: ["iron", "gold", "iron", "gold"] });
   step();
-  const mids = [{ x: OX + railAt(52.4).x, z: 52.4, r: 0.6 }, { ...MID, r: 1 }, { x: OX + railAt(85.2).x, z: 85.45, r: 0.45 }];
+  const mids = [{ x: OX + railAt(52.4).x, z: 52.4, r: 0.6 }, { ...MID, r: 1 }, { ...UPPER, r: 1 }, { x: OX + railAt(85.2).x, z: 85.45, r: 0.45 }];
   for (const m of mids) for (const mine of [ME, 0.7]) for (let a = 0; a < 6.28; a += 0.17) for (let d = 0.01; d < m.r; d += 0.07) {
     let at = { x: m.x + d * Math.cos(a), z: m.z + d * Math.sin(a) };
     for (let i = 0; i < 4; i++) at = land.resolve(at.x, at.z, mine);
@@ -94,8 +95,8 @@ test("the seam decides where a tub is emptied, whichever way it came, and it is 
     step();
     tub.come(s.z); tub.load("iron", OX + s.x, 1, s.z);
     for (let i = 0; i < 1500; i++) step();
-    const { z, loads, heap } = tub.state();
-    assert.deepEqual([loads, heap], [0, s.z < DEEP ? 0 : 1], `${s.id} from ${from}`);
+    const { z, loads, heap, upper } = tub.state();
+    assert.deepEqual([loads, upper, heap], [0, ...(s.z < DEEP ? [1, 0] : [0, 1])], `${s.id} from ${from}`);
     assert.equal(JSON.parse(store.get("veyrmarch.tub.local")!).z, z, s.id);
     const again = stand();
     again.step();
@@ -110,7 +111,7 @@ test("the heap is solid from the first tip and wider with the second, and eases 
   const { tub, me, step } = stand({ z: 69.6, loads: Array(FULL - 1).fill("gold"), heap: [] });
   Object.assign(me, { x: MID.x + 0.1, z: MID.z });
   step();
-  tub.come(TIP); tub.load("gold", MID.x, 1, TIP);
+  tub.come(TIPS[1].z); tub.load("gold", MID.x, 1, TIPS[1].z);
   for (let i = 0; i < 600; i++) {
     const { x, z } = me;
     step();
@@ -178,12 +179,38 @@ test("it is heard rolling, loading and tipping, more as it goes faster; far off 
   assert.deepEqual(said, []);
 });
 
+test("nothing it says is ever asked for at no volume, which the sound engine refuses", () => {
+  const loud = (_: number, __: number, a: unknown, b?: unknown) => assert.ok((typeof a === "number" ? a : (b as number)) > 0);
+  const at = { x: 0, y: 0, z: 0 }, says = tubSound({ audio: { tone: (f, d, _, vol) => loud(f, d, vol), hiss: (d, f, vol) => loud(d, f, vol), step: () => {} }, players: () => [{ x: 2, y: 0, z: 0 }] }, at);
+  for (const full of [0, 0.2, 1]) for (const v of [0, 0.01, 5.5]) for (let z = 0; z < 4; z += 0.1) says.roll(z, z + 0.1, v, full);
+  for (let n = 1; n <= FULL; n++) says.land(n);
+  for (let t = 0; t < 3.2; t += 0.03) says.tip(t, t + 0.03);
+});
+
+test("the fuller it is the lower it rolls, and each load lands duller than the last", () => {
+  const heard: { hz: number; wood: number; stone: number } = { hz: 0, wood: 0, stone: 0 };
+  const says = tubSound({ audio: { tone: (hz) => void (heard.hz = Math.max(heard.hz, hz)), hiss: () => {}, step: (s, o) => void (heard[s as "wood" | "stone"] = o?.vol ?? 0) }, players: () => [{ x: 2, y: 0, z: 2 }] }, { x: 0, y: 0, z: 0 });
+  const rolling = [0, 0.4, 1].map((full) => { heard.hz = 0; for (let z = 0; z < 4; z += 0.1) says.roll(z, z + 0.1, 3, full); return heard.hz; });
+  assert.ok(rolling[0] > rolling[1] && rolling[1] > rolling[2], rolling.join());
+  const landing = [1, 2, 3, 4, 5].map((nth) => { says.land(nth); return heard.stone / heard.wood; });
+  for (let i = 1; i < 5; i++) assert.ok(landing[i] > landing[i - 1] * 1.2, landing.join());
+});
+
+test("the gallery is open past the near tip with its heap at full height, both ways", () => {
+  const { me, step } = stand({ z: 40, loads: [], heap: [], upper: ["iron", "gold", "iron", "gold"] }), rail = OX + railAt(TIPS[0].z).x;
+  for (const [from, way] of [[14, 1], [25, -1]]) for (const x of [rail - 1, rail, rail + 0.5]) {
+    Object.assign(me, { x, z: from });
+    for (let i = 0; i < 110; i++) step(0, 3.5 * way);
+    assert.ok((me.z - TIPS[0].z) * way > 4, `held up at ${me.z.toFixed(1)}`);
+  }
+});
+
 test("it squeals once as it brakes, at any frame rate, and not when it only creeps", () => {
   for (const fps of [120, 60, 30, 10]) for (const [goal, times] of [[30, 1], [0.2, 0]]) {
     let squeals = 0, z = 0, v = 0;
     const at = { x: 0, y: 0, z: 0 };
     const says = tubSound({ audio: { tone: (hz) => void (squeals += +(hz === 1180)), hiss: () => {}, step: () => {} }, players: () => [{ x: 2, y: 0, z: 0 }] }, at);
-    for (let i = 0; i < 20 * fps; i++) { const was = z; [z, v] = roll(z, v, goal, 1 / fps); if (z !== was) says.roll(was, z, v); }
+    for (let i = 0; i < 20 * fps; i++) { const was = z; [z, v] = roll(z, v, goal, 1 / fps); if (z !== was) says.roll(was, z, v, 0); }
     assert.equal(squeals, times, `${fps} fps to ${goal}`);
   }
 });
@@ -198,7 +225,7 @@ test("another character in the same mine finds their own tub and heap, and leave
   step();
   assert.deepEqual([tub.state().z, tub.state().loads, tub.state().heap, nearest(land, MID) > 1], [20, 2, 0, false]);
   tub.load("tin", OX, 1, 20);
-  assert.deepEqual(JSON.parse(store.get("veyrmarch.tub.b")!), { z: 20, loads: ["tin", "tin", "tin"], heap: [] });
+  assert.deepEqual(JSON.parse(store.get("veyrmarch.tub.b")!), { z: 20, loads: ["tin", "tin", "tin"], heap: [], upper: [] });
   assert.deepEqual(JSON.parse(store.get("veyrmarch.tub.a")!), a);
   store.set("veyrmarch.char", "new"); // one who has never been down here
   step();

@@ -14,7 +14,7 @@ registerHooks({
   },
 });
 
-const { BENT, RUN, RUN_LENGTH, TOYS, trodden } = await import("./toy-road-line.ts");
+const { BENT, RUN, RUN_LENGTH, STIR, TOYS, TOY_S, leanOf, stir, trodden } = await import("./toy-road-line.ts");
 const { TOY_KIT } = await import("./toy-road.ts");
 const THREE = await import("three");
 const { PULSE, living, pulseAt, seen } = await import("./warden-door.ts");
@@ -131,4 +131,14 @@ test("a wall beside a toy only moves what it touches, whichever way it is turned
     assert.ok(at(0, 0.7) && at(1.5, 0));
     assert.ok(!at(0, 0.8) && !at(1.7, 0));
   }
+});
+
+test("a toy is thrown towards Bram as the pulse passes, and stands again before the next", () => {
+  const over = Array.from({ length: 221 }, (_, i) => stir(i / 10));
+  assert.equal(over[0], 0);
+  assert.ok(Math.max(...over.slice(0, 40)) > 0.4 && Math.max(...over) === Math.max(...over.slice(0, 40)), "forward first, and that is the furthest it goes");
+  assert.ok(Math.min(...over) < -0.1, "then back");
+  assert.ok(Math.abs(stir(PULSE.gap)) * leanOf(TOYS.length - 1) < 0.002, "no jerk when the next one comes");
+  TOYS.slice(1).forEach((_, i) => { assert.ok(TOY_S[i + 1] > TOY_S[i], "one after the other down the road"); assert.ok(leanOf(i + 1) > leanOf(i), "harder the nearer to him"); });
+  assert.equal(leanOf(0), STIR.lean[0]);
 });

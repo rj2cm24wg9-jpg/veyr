@@ -1,11 +1,13 @@
 // The road from Cookie to Bram, seen and walked in the real game (production build, `vite preview`).
-//   node scripts/w10/road.mjs --url http://127.0.0.1:4173/ --out <dir> [--profile desktop|mobile] [--tier low|high] [--part look|walk] [--only step,fork]
+//   node scripts/w10/road.mjs --url http://127.0.0.1:4173/ --out <dir> [--profile desktop|mobile] [--tier low|high] [--part look|walk|stir] [--only step,fork]
+// stir: every toy with the pulse not yet there, and with it just past.
 // look: a picture and the main-pass counts at each stop.  walk: down the road and round the fork on foot, with nothing in the way.
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { arg, open } from "../lib/harness.mjs";
 import { PATH_MAIN } from "../../src/game/world/layout.ts";
+import { TOYS, TOY_S } from "../../src/game/world/toy-road-line.ts";
 import { DOOR, toShrine } from "../../src/game/world/warden-line.ts";
 
 const out = arg("out", "/tmp/w10"), tier = arg("tier", "low"), only = arg("only", "");
@@ -54,6 +56,20 @@ try {
       await V("renderMin", 1e6);
       console.log(name, stop, "foes", (await V("mobs")).filter((m) => Math.hypot(m.x - p.x, m.z - p.z) < 60).length, "calls", s.calls, "tris", s.tris);
     }
+  } else if (part === "stir") {
+    await V("god", true);
+    // the clock the pulse goes by, held `behind` metres past a toy (warden-door.ts: 22 m apart, 9 m/s)
+    const hold = (metres) => page.evaluate((m) => { const real = (window.__now ??= Date.now); Date.now = m === null ? real : () => Math.floor(real() / 22000) * 22000 + (m / 9) * 1000; }, metres);
+    for (const [i, t] of TOYS.entries()) {
+      if (tier === "low" && i === 3) continue; // Low leaves it out
+      const a = t.yaw + 1.25, p = { x: t.x - Math.sin(a) * 2.4 + Math.cos(a) * 1.5, z: t.z - Math.cos(a) * 2.4 - Math.sin(a) * 1.5 }, by = { x: p.x + Math.sin(a), z: p.z + Math.cos(a) }; // on the road's side, looking past it
+      for (const [when, behind] of [["before", 21.9], ["thrown", 1.9]]) {
+        await V("setHour", 17.8); await V("teleport", p.x, p.z, "over"); await face(p, by, 0.14); await step(6);
+        await hold((TOY_S[i] + behind) % 22); await V("teleport", p.x, p.z, "over"); await face(p, by, 0.14);
+        await V("renderMin", 1); await step(2); await page.screenshot({ path: join(out, `${name}-toy${i}-${when}.png`), timeout: 120000 }); await V("renderMin", 1e6); await hold(null);
+      }
+    }
+    console.log(name, "ok: every toy pictured before the pulse and after it");
   } else {
     await V("god", true);
     const legs = [road(158), road(148), road(138), road(128), road(118), road(109), toShrine(4), toShrine(12), toShrine(20)];

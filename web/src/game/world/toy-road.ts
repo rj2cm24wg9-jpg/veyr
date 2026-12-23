@@ -10,6 +10,9 @@ import type { Spot } from "./warden-line";
  * W10: the road between the two bosses. Come out of Cookie's door and a root has lifted beside the step; the sap in its
  * seam runs away from you in pulses, down the road, round the fork and in under the root door to Bram. Along it stand the
  * pull-along toys Cookie sent that way: whole by the castle, tipped and grown over further on. The last still faces him.
+ * As a pulse passes under a toy it lights and is thrown forward, the way Bram is, and rocks to a stand: harder the nearer
+ * it is to him, one after the other down the road, and the same for everyone (the pulse goes by the clock). Beaten, he
+ * lets them go: the last by his door first, and the one at the castle's step last.
  *
  * Scenery and small colliders only, the same for every player. It is drawn in warden-door.ts's one mesh, so it adds no
  * draw call; on Low it leaves out the bent roots and one horse, and the ferns along the root pay for the rest.
@@ -36,9 +39,10 @@ export async function toyRoad(h: (x: number, z: number) => number, col: Collider
     return new THREE.Matrix4().compose(new THREE.Vector3(p.x, (back + front + left + right) / 4 - p.sink, p.z), turn, new THREE.Vector3(1, 1, 1));
   };
   const kit = await loadModel(TOY_KIT).catch(() => null);
+  // on the one mesh a toy's vertices carry its number, below 0, where the root's carry their metres
   return (root) => [
     ...creeper({ pts: RUN, heave: 0 }, h, low).map((g) => ({ g, way: "strand" as const })),
     ...bent.flatMap((p) => [living(root("claw", p, p.size)), living(root("claw_sap", p, p.size), 1, 1)].map((g) => ({ g, way: clawWay(p) }))),
-    ...(kit ? toys.map((p) => ({ g: living((kit.scene.getObjectByName(p.part) as THREE.Mesh).geometry.clone().applyMatrix4(standing(p))), way: roomy(p) })) : []),
+    ...(kit ? toys.map((p) => ({ g: living((kit.scene.getObjectByName(p.part) as THREE.Mesh).geometry.clone().applyMatrix4(standing(p)), 0, 0, undefined, () => -1 - TOYS.indexOf(p)), way: roomy(p) })) : []),
   ];
 }

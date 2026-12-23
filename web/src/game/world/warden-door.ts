@@ -7,7 +7,7 @@ import type { Colliders } from "./collide";
 import { bramRest } from "./bram-rest";
 import { makeWay, roomy, row } from "./make-way";
 import { clawWay, toyRoad, type Part } from "./toy-road";
-import { RUN_LENGTH } from "./toy-road-line";
+import { RUN_LENGTH, STIR, TOYS, TOY_S, leanOf } from "./toy-road-line";
 import { CLAWS, CREEPERS, DOOR, FOOT, GROVE, TRAIL, TRAIL_SIZE, TRAIL_SUNK, WATCHPOST, within, type Spot } from "./warden-line";
 
 /**
@@ -36,7 +36,7 @@ type Ground = (x: number, z: number) => number;
 
 /**
  * Plain position, normal, colour, and aLive: how much a point glows (below 0: only once Bram is beaten), how much of that breathes, how far it heaves, and
- * how many metres along the road's root it lies (0 for everything else; toy-road.ts).
+ * how many metres along the road's root it lies (0 for everything else, and below 0 the number of a toy; toy-road.ts).
  */
 export function living(g: Geo, glow = 0, breath = 0, heave: (i: number) => number = () => 0, run: (i: number) => number = () => 0): Geo {
   const flat = g.index ? g.toNonIndexed() : g;
@@ -121,26 +121,36 @@ export const pulseAt = (ms: number) => ((ms / 1000) * PULSE.speed) % PULSE.gap;
 /** How far the sap has gone out and the moss come in: at his ground first, then back along the road to the castle, `run` metres down it (0 off the road). */
 const STILL = `float stillAt(float run) { return run > 0.0 ? smoothstep(0.0, 1.0, (uRest * ${(RUN_LENGTH + 14).toFixed(1)} - ${RUN_LENGTH.toFixed(1)} + run) / 14.0) : smoothstep(0.0, 0.3, uRest); }`;
 
-export function livingMaterial(low: boolean) {
-  const uniforms = { uWake: { value: 0 }, uBreath: { value: 1 }, uTime: { value: 0 }, uRun: { value: 0 }, uRest: { value: 0 } };
+export function livingMaterial(low: boolean, h: Ground = () => 0) {
+  const uniforms = { uToy: { value: TOYS.map((p) => new THREE.Vector4(p.x, h(p.x, p.z), p.z, p.yaw)) }, uStir: { value: TOYS.map((_, i) => new THREE.Vector2(TOY_S[i], leanOf(i))) }, uWake: { value: 0 }, uBreath: { value: 1 }, uTime: { value: 0 }, uRun: { value: 0 }, uRest: { value: 0 } };
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.94, side: THREE.DoubleSide });
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms);
     s.vertexShader = s.vertexShader
-      .replace("#include <common>", "#include <common>\nattribute vec4 aLive; varying vec2 vLive; varying float vRun; uniform float uWake; uniform float uTime; uniform float uRun; uniform float uRest;\n" + STILL)
+      .replace("#include <common>", `#include <common>\nattribute vec4 aLive; varying vec2 vLive; varying float vRun; uniform float uWake; uniform float uTime; uniform float uRun; uniform float uRest; varying float vStir;\n#define TOYS ${TOYS.length}\nuniform vec4 uToy[TOYS]; uniform vec2 uStir[TOYS];\n` + STILL)
       .replace("#include <begin_vertex>", `#include <begin_vertex>
-        vLive = aLive.xy; vRun = aLive.w;
+        vLive = aLive.xy; vRun = aLive.w; vStir = 0.0;
+        if (aLive.w < -0.5) { // a toy: over onto its front edge, then its back one, so that it never goes into the ground
+          int n = int(-aLive.w - 0.5); vec4 toy = uToy[n]; float past = mod(uRun - uStir[n].x, PULSE_GAP), awake = 1.0 - stillAt(uStir[n].x);
+          float a = awake * uStir[n].y * exp(-past * ${STIR.fade}) * sin(past * ${STIR.beat});
+          vec2 on = vec2(sin(toy.w), cos(toy.w)); vec3 d = transformed - toy.xyz;
+          float along = dot(d.xz, on), foot = sign(a) * ${STIR.foot}, u = along - foot;
+          transformed.xz += on * (foot + u * cos(a) + d.y * sin(a) - along);
+          transformed.y += d.y * cos(a) - u * sin(a) - d.y;
+          vStir = awake * exp(-past * 0.3) * smoothstep(0.0, 0.6, past) * (0.18 + 0.82 * exp(-max(d.y, 0.0) * 2.2)); // from the root, so from below
+        }
         if (aLive.w > 0.0) { float b = mod(uRun - aLive.w, PULSE_GAP); transformed.y += 0.07 * exp(-b * b * 0.35) * (1.0 - stillAt(aLive.w)); }
         transformed.y += aLive.z * uWake * (1.0 - stillAt(0.0)) * 0.09 * max(0.0, sin(uTime * 1.5 + position.x * 0.55 + position.z * 0.4));`)
       .replace(/PULSE_GAP/g, PULSE.gap.toFixed(1));
     s.fragmentShader = s.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying vec2 vLive; varying float vRun; uniform float uBreath; uniform float uRun; uniform float uRest;\n" + STILL)
+      .replace("#include <common>", "#include <common>\nvarying vec2 vLive; varying float vRun; varying float vStir; uniform float uBreath; uniform float uRun; uniform float uRest;\n" + STILL)
       .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
         // a bright head with a tail behind it, over a seam that never quite goes out
         float behind = mod(uRun - vRun, PULSE_GAP);
         float glow = vRun > 0.0 ? 0.35 + PULSE_PEAK * exp(-behind * 0.42) * smoothstep(0.0, 0.5, behind) : mix(1.0, uBreath, vLive.y);
         float still = vLive.y > 0.0 ? stillAt(vRun) : 0.0; // the watch-post's lantern burns on
         totalEmissiveRadiance += vLive.x < 0.0 ? vColor.rgb * -vLive.x * smoothstep(0.3, 0.6, uRest) : vColor.rgb * vLive.x * glow * (1.0 - still);
+        totalEmissiveRadiance += (vColor.rgb * vec3(1.0, 0.36, 0.08) + vec3(0.05, 0.014, 0.002)) * vStir; // the sap going by, on its paint
         diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - min(abs(vLive.x), 1.0) * (vLive.x < 0.0 ? 0.9 : 1.0)), vec3(0.12, 0.16, 0.05) * (0.85 + 0.3 * sin(vRun * 1.7)), still);`)
       .replace("PULSE_PEAK", low ? "1.1" : "3.0").replace(/PULSE_GAP/g, PULSE.gap.toFixed(1));
   };
@@ -239,7 +249,7 @@ export function buildWardenDoor(parent: THREE.Object3D, h: Ground, col: Collider
       e.setAttribute("color", new THREE.Float32BufferAttribute(Array.from({ length: e.getAttribute("position").count }, () => [r, g, b]).flat(), 3));
       parts.push({ g: living(e, 1) });
     }
-    const { mat, uniforms } = livingMaterial(low), rest = bramRest(parent);
+    const { mat, uniforms } = livingMaterial(low, h), rest = bramRest(parent);
     const all = tag(new THREE.Mesh(mergeGeometries(parts.map((q) => q.g))!, painted(mat)), "prop", "over");
     all.name = "warden-living";
     all.castShadow = all.receiveShadow = !low;

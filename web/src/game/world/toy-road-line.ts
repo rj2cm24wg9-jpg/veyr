@@ -53,6 +53,17 @@ export const TOYS: readonly Toy[] = [
   { part: "horse", ...facing({ x: 13.4, z: 113.4 }, toShrine(WAKE_S)), tip: -0.1, sink: 0.25, r: 0.6 },
 ];
 
+/** Each toy's place along the root: when a pulse of the sap gets there, it stirs. */
+export const TOY_S: readonly number[] = TOYS.map((t) => RUN.reduce((a, p) => (Math.hypot(p.x - t.x, p.z - t.z) < Math.hypot(a.x - t.x, a.z - t.z) ? p : a)).s);
+/**
+ * A stir: thrown forward, the way it is headed, then rocking back and forward until it stands again before the next pulse.
+ * `lean` is in radians, for the first toy and the last (the nearer to Bram, the harder); `foot` is from its middle to the edge it rocks on.
+ */
+export const STIR = { lean: [0.13, 0.26], fade: 0.24, beat: 0.62, foot: 0.5 } as const;
+export const leanOf = (i: number) => STIR.lean[0] + ((STIR.lean[1] - STIR.lean[0]) * i) / (TOYS.length - 1);
+/** How far over a toy is, of its lean, when the pulse is `behind` metres past it. The shader in warden-door.ts does the same sum. */
+export const stir = (behind: number) => Math.exp(-behind * STIR.fade) * Math.sin(behind * STIR.beat);
+
 /** Roots risen beside the road, each larger than the last and all bent the way he is. */
 export const BENT: readonly (Spot & { size: number })[] = [
   { ...road(136.5, 6.2), size: 0.62 }, { ...road(126.5, 6.6, -0.35), size: 0.85 }, { ...facing({ x: 11.2, z: 116.4 }, toShrine(WAKE_S)), size: 1.1 },

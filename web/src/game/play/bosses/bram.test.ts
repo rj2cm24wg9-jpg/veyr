@@ -301,6 +301,40 @@ test("Bram stops tracking before a leap lands and leaves a punish window", () =>
   assert.equal(w.calls.filter((c) => c.kind === "hurt").length, 0, "moving out of the locked circle avoids impact");
 });
 
+test("the bell slam: the ring lies still from the second stroke, to its edge it strikes, and past the gap it does not; a friend sees the same", async () => {
+  const { LEAP, TOLL } = await import("./bram-toll.ts");
+  const ringOf = (w: ReturnType<typeof makeWorld>) => w.parent.children.find((o) => o.name === "bram-toll-ring") as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  for (const [off, hits] of [[TOLL.r - 0.05, 1], [TOLL.safe, 0]] as const) {
+    const w = makeWorld({ x: 44, z: 116.5 }), peer = makeWorld({ x: 47, z: 110 });
+    w.bram.applySnap({ ...w.bram.snap(), s: 7, d: LEAP.tell, t: LEAP.tell, tx: 44, tz: 116.5, ph: 2, eg: 1, hp: 280 });
+    peer.bram.setPuppet(true);
+    let fixedAt: { x: number; z: number } | null = null, last = 0;
+    for (let i = 0; i < 140 && w.bram.st !== "recover"; i++) {
+      step(w, 1, 1 / 60);
+      peer.bram.applySnap(w.bram.snap());
+      step(peer, 1, 1 / 60);
+      const mine = ringOf(w), theirs = ringOf(peer);
+      assert.equal(theirs.visible, mine.visible);
+      if (!mine.visible) continue;
+      assert.ok(Math.hypot(theirs.position.x - mine.position.x, theirs.position.z - mine.position.z) < 0.03, "in the same place");
+      const at = mine.material.uniforms.uAt.value;
+      assert.ok(Math.abs(theirs.material.uniforms.uAt.value - at) < 0.03, "and as far along");
+      assert.ok(at >= last);
+      last = at;
+      if (!mine.material.uniforms.uFixed.value) continue;
+      fixedAt ??= { x: mine.position.x, z: mine.position.z };
+      assert.deepEqual({ x: mine.position.x, z: mine.position.z }, fixedAt, "it no longer follows");
+      w.foe.x = fixedAt.x + off;
+      w.foe.z = fixedAt.z;
+    }
+    assert.ok(fixedAt && last > 0.95, "full as he lands");
+    assert.equal(w.calls.filter((c) => c.kind === "hurt").length, hits);
+    assert.equal(ringOf(w).visible, false);
+    w.bram.dispose();
+    assert.equal(ringOf(w), undefined, "nothing of it is left behind");
+  }
+});
+
 test("phase-two reinforcements spawn once, mirror on puppets, and retire on handoff, death and reset", () => {
   for (const [party, n] of [[1, 1], [2, 1], [3, 2], [4, 2]]) {
     const w = makeWorld({ x: 40, z: 114 }, party);

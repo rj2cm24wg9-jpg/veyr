@@ -15,6 +15,7 @@ import type { Boss, BossEnv } from "../bossapi.ts";
 import { SILENT, type HurtOpts, type PlayerState } from "../env.ts";
 import { Mob, MOB_KINDS, type MobSnap } from "../mobs.ts";
 import { weaponModel } from "../weapons.ts";
+import { BramToll, FIXED, LEAP, TOLL, tolled } from "./bram-toll.ts";
 
 /**
  * Bram, Warden of the Giant Forest (the first memorable boss: the ruined shrine
@@ -35,8 +36,9 @@ const STATES: St[] = [
   "dormant", "intro", "stalk", "tell", "swing", "chargetell", "charge",
   "leaptell", "leap", "slam", "recover", "enrage", "stagger", "hurt", "dying", "dead",
 ];
-/** States that draw a ground telegraph (the leap keeps its landing circle while airborne). */
+/** States with a telegraph on the ground (the leap keeps its landing ring while airborne: bram-toll.ts draws that one). */
 const TELLS: St[] = ["tell", "chargetell", "leaptell", "leap"];
+const LEAPS: St[] = ["leaptell", "leap"];
 /** States a blow cannot interrupt. */
 const COMMITTED: St[] = ["intro", "enrage", "leap", "slam", "charge", "dying", "dead", "dormant"];
 
@@ -44,9 +46,6 @@ const CHARGE_LEN = 11;
 const CHARGE_RADIUS = 1.6;
 const CHARGE_T = 0.5;
 const CHARGE_TELL = 0.9;
-const LEAP_TELL = 0.8;
-const LEAP_LOCK = 0.35;
-const LEAP_AIR = 0.45;
 
 export type BramSnap = {
   s: number; t: number; d: number; x: number; z: number; y: number; yw: number; hp: number; ph: number;
@@ -117,6 +116,10 @@ export class Bram implements Boss {
   deadT = 0;
   hitDone = false;
   decal: Decal | null = null;
+  private toll: BramToll;
+  /** how far through the leap's warning it was, for the stroke as the ring is fixed; and the leaps told in words in this fight */
+  private tolledTo = 0;
+  private told = 0;
   /** how hard he fights for this many fighters, and his pressure attack (data/bosstune.ts) */
   private tide: Pressure<PlayerState>;
   private net: { x: number; z: number; y: number; yaw: number } | null = null;
@@ -151,6 +154,7 @@ export class Bram implements Boss {
     this.rig.sockets.gripR.add(this.holder);
     this.poser = new Poser(this.rig);
     parent.add(this.rig.group);
+    this.toll = new BramToll(parent, this.holder);
     this.place();
     this.pose(1, "none", 0);
   }
@@ -181,6 +185,8 @@ export class Bram implements Boss {
   }
 
   private clearFight() {
+    this.toll.hide();
+    this.told = this.tolledTo = 0;
     this.env.decals.release(this.decal);
     this.decal = null;
     this.lastHit.clear();
@@ -217,6 +223,7 @@ export class Bram implements Boss {
     this.disposed = true;
     this.clearAdds(defer);
     this.clearFight();
+    this.toll.dispose();
     const actor = this.actor;
     actor?.dispose(defer);
     this.actor = null;
@@ -401,6 +408,25 @@ export class Bram implements Boss {
 
   update(dt: number, inArena: boolean) {
     void inArena;
+    this.run(dt);
+    const at = LEAPS.includes(this.st) ? tolled(this.st === "leap", this.t) : 0;
+    const me = this.env.player, far = Math.hypot(me.x - this.x, me.z - this.z);
+    // the second stroke: from here the ring stays where it is
+    if (at >= FIXED && this.tolledTo > 0 && this.tolledTo < FIXED) {
+      this.stroke(392);
+      this.env.sparks.burst(12, this.x, this.y + 2.2, this.z, 2.5, 0xffb04a, 0.6, 0.14, { up: 1.5, grav: 2 });
+    }
+    this.tolledTo = at;
+    this.toll.hang(dt, me.zone === this.def.zone && far < 34, this.yaw, this.y, at, Math.sin(this.gait) * Math.min(0.3, this.mv * 0.12));
+  }
+
+  /** One stroke of the bell on his maul, fainter from further off. */
+  private stroke(base: number) {
+    const me = this.env.player;
+    this.sfx.bell(0.26 * Math.max(0.15, 1 - Math.hypot(me.x - this.x, me.z - this.z) / 60), base);
+  }
+
+  private run(dt: number) {
     if (this.flash > 0) this.flash -= dt;
     const glow = this.phaseN >= 3 && this.fighting ? 0x2a3a0c : this.phaseN === 2 && this.fighting ? 0x1a2408 : 0x000000;
     this.mat.emissive.setHex(this.flash > 0 ? 0xff9966 : glow);
@@ -507,12 +533,12 @@ export class Bram implements Boss {
   /** What every client does when the state changes: telegraphs, sounds, dust. */
   private enter(st: St, prev: St) {
     const env = this.env;
-    const keepDecal = prev === "leaptell" && st === "leap";
-    if (TELLS.includes(prev) && !keepDecal) {
+    if (LEAPS.includes(prev) && !LEAPS.includes(st)) this.toll.hide();
+    if (TELLS.includes(prev)) {
       env.decals.release(this.decal);
       this.decal = null;
     }
-    if (TELLS.includes(st) && !this.decal) this.decal = env.decals.get();
+    if (TELLS.includes(st) && !LEAPS.includes(st) && !this.decal) this.decal = env.decals.get();
     switch (st) {
       case "swing":
         this.sfx.swing(this.comboI >= 2);
@@ -525,9 +551,13 @@ export class Bram implements Boss {
         break;
       case "leaptell":
         this.sfx.charge();
+        this.stroke(294);
+        if (this.told++ < 2) env.floater("The bell! Out of the ring!", this.tx, this.y + 2, this.tz, "info");
         break;
       case "slam":
-        env.flashes.ring(this.x, this.y + 0.1, this.z, 3, 0x8aa040, 0.5);
+        this.toll.land();
+        this.stroke(196);
+        env.flashes.ring(this.x, this.y + 0.1, this.z, TOLL.r, 0xffa04a, 0.5);
         env.dust.burst(26, this.x, this.y + 0.3, this.z, 6, 0x4a4438, 0.9, 0.35, { up: 1.5 });
         this.sfx.thud();
         if (this.heard) env.shake(0.5);
@@ -614,6 +644,7 @@ export class Bram implements Boss {
     if (this.st === "dying" || this.st === "dead") return;
     this.env.decals.release(this.decal);
     this.decal = null;
+    this.toll.hide();
     this.clearAdds();
     this.kx = this.kz = 0;
     this.mv = 0;
@@ -682,7 +713,7 @@ export class Bram implements Boss {
             this.tz = p.z;
             this.sx = this.x;
             this.sz = this.z;
-            this.go("leaptell", LEAP_TELL);
+            this.go("leaptell", LEAP.tell);
             break;
           }
           if (d < 3.4) {
@@ -755,7 +786,7 @@ export class Bram implements Boss {
       }
       case "leaptell":
         this.faceTo(this.tx, this.tz, 6, dt);
-        if (p && this.t > LEAP_LOCK) {
+        if (p && this.t > LEAP.lock) {
           this.tx += (p.x - this.tx) * Math.min(1, dt * 4);
           this.tz += (p.z - this.tz) * Math.min(1, dt * 4);
         }
@@ -764,7 +795,7 @@ export class Bram implements Boss {
           this.sx = this.x;
           this.sz = this.z;
           this.kx = this.kz = 0;
-          this.go("leap", LEAP_AIR);
+          this.go("leap", LEAP.air);
           this.sfx.swing(true);
         }
         break;
@@ -776,7 +807,7 @@ export class Bram implements Boss {
           this.x = this.tx;
           this.z = this.tz;
           this.go("slam", 0.3);
-          this.strike((q) => Math.hypot(q.x - this.x, q.z - this.z) < 2.8, 28, { knock: 3.2 });
+          this.strike((q) => Math.hypot(q.x - this.x, q.z - this.z) < TOLL.r, 28, { knock: 3.2 });
         }
         break;
       }
@@ -924,15 +955,13 @@ export class Bram implements Boss {
       case "leaptell": {
         action = "charge";
         at = k * 0.5;
-        const pk = (k * LEAP_TELL) / (LEAP_TELL + LEAP_AIR);
-        this.decal?.show(0, this.tx, this.ground(this.tx, this.tz), this.tz, 0, 2.8, pk, { color: danger });
+        this.toll.show(this.tx, this.tz, (x, z) => this.ground(x, z), tolled(false, this.t), env.time);
         break;
       }
       case "leap": {
         action = "heavy";
         at = 0.2 * k;
-        const pk = (LEAP_TELL + k * LEAP_AIR) / (LEAP_TELL + LEAP_AIR);
-        this.decal?.show(0, this.tx, this.ground(this.tx, this.tz), this.tz, 0, 2.8, pk, { color: danger });
+        this.toll.show(this.tx, this.tz, (x, z) => this.ground(x, z), tolled(true, this.t), env.time);
         break;
       }
       case "slam":

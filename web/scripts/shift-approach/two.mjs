@@ -21,7 +21,7 @@ const seat = (size, ctxOpts) => ({
     await ctx.addInitScript((t) => {
       try { localStorage.setItem("veyrmarch.quality", t); } catch {}
       const gl = WebGL2RenderingContext.prototype, where = gl.getUniformLocation, set = gl.uniform1f, ours = new WeakMap();
-      window.__line = { uLit: 0, uRed: 0, uSeal: 0, uTurn: 0 }; window.__reds = 0;
+      window.__line = { uLit: 0, uRed: 0, uSeal: 0, uTurn: 0, uBack: 0 }; window.__reds = 0;
       gl.getUniformLocation = function (p, n) { const l = where.call(this, p, n); if (l && n in window.__line) ours.set(l, n); return l; };
       gl.uniform1f = function (l, v) { const n = l && ours.get(l); if (n) { if (n === "uRed" && v > 0 && window.__line.uRed === 0) window.__reds++; window.__line[n] = v; } return set.call(this, l, v); };
     }, tier);
@@ -66,9 +66,10 @@ try {
   const before = await both(line);
   await go(B, ...BACK); await go(A, ...BESIDE);
   assert.ok((await until(async () => (await both(line)).every((l, i) => l.reds > before[i].reds), { timeout: 6000, every: 50 })).ok, "the bells light the line red for both");
+  assert.ok((await until(async () => (await both(line)).every((l) => l.uBack === 1), { timeout: 3000, every: 50 })).ok, "and the way back green");
   const back = go(A, ...BACK);
   assert.ok((await says(A, /The bells stop/)).ok, "called off"); await back;
-  await sleep(1500); assert.ok((await both(line)).every((l) => l.uRed === 0));
+  await sleep(1500); assert.ok((await both(line)).every((l) => l.uRed === 0 && l.uBack === 0), "and the line is dull again for both");
   console.log("bells for both; called off when she turned back");
 
   // Bel reads the dial at the mouth while Ada brings the cage down, sixty metres below
@@ -95,6 +96,8 @@ try {
     await p.V("interact"); assert.ok((await says(p, /Empty\. The bar/)).ok, p.name + " looks in");
   }
   console.log("down for both, and each can look into it");
+
+  assert.ok((await both(line)).every((l) => l.uBack > 0.5), "the way back shows for both while it waits");
 
   // Bel closes the game beside it and comes back: it is down, and falls on nobody
   await B.V("god", false); await B.V("beat"); await sleep(1500);

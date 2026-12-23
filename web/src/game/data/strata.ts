@@ -46,6 +46,14 @@ export const MATTER_BY_CODE = new Map(Object.entries(MATTER).map(([id, d]) => [d
 /** Ground a player can carry and put back, by item. Ore is never put back as a paying block. */
 export const PLACEABLE = new Map(Object.entries(MATTER).filter(([, d]) => d.code < 20).map(([id, d]) => [d.item, id as Earth]));
 export const isOre = (m: Matter) => MATTER[m].code >= 20;
+/** Of the pack's room for materials, how much plain rubble leaves for ore. */
+export const ORE_ROOM = 12;
+/** Would a heap on the ground fit a pack already carrying `load` of `limit`, without rubble eating the room kept for ore? */
+export function heapFits(item: string, count: number, load: number, limit: number) {
+  const dug = Object.keys(MATTER) as Matter[];
+  const rubble = dug.some((m) => MATTER[m].item === item && !isOre(m)) && !dug.some((m) => MATTER[m].item === item && isOre(m));
+  return load + count <= limit - (rubble ? ORE_ROOM : 0);
+}
 
 /** The five layers, by metres below the grass. Each is harder than the last. */
 export const LAYERS = [

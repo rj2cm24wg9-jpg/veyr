@@ -50,6 +50,12 @@ async function verify(width, height, touch, first) {
     await h.settle(3);
     return changed;
   };
+  /** Every block in view must give way to one hold, whatever lies on the floor. */
+  const cut = async (pitch) => {
+    await face(EAST, pitch);
+    const { target } = await dug();
+    if (target) assert.ok(await hold(), `one hold breaks ${target.cell} (prompt: ${await V("prompt")})`);
+  };
   const walk = async (ms) => {
     await page.keyboard.down("KeyW");
     await page.waitForTimeout(ms);
@@ -95,19 +101,19 @@ async function verify(width, height, touch, first) {
     await V("teleport", ...SPOT, "over");
     await h.settle(4);
 
-    await V("homesteadTestFund", [["wpn_iron_pick", 1], ["mat_wood", 4], ["mat_fibre", 4]]);
+    await V("homesteadTestFund", [["wpn_iron_pick", 1], ["mat_wood", 4], ["mat_fibre", 4], ["mat_stone", 28]]); // rubble no longer fits: it heaps underfoot, and digging must carry on
     await page.keyboard.press("Digit1");
     await h.settle(4);
     const before = await cost();
 
-    for (const pitch of [1.4, 0.75, 1.5, 1.5, 1.5, 1.5]) await face(EAST, pitch).then(() => hold());
+    for (const pitch of [1.4, 0.75, 1.5, 1.5, 1.5, 1.5]) await cut(pitch);
     assert.ok((await count()) >= by + 4, "a shaft was cut downward");
     assert.ok((await state()).y < top - 2.5, "feet follow the shaft floor down");
 
     for (let step = 0; step < 6; step++) {
-      for (const pitch of [0.05, 0.6]) await face(EAST, pitch).then(() => hold());
+      for (const pitch of [0.05, 0.6]) await cut(pitch);
       await walk(900);
-      if (process.argv.includes("--trace")) console.log("step", step, JSON.stringify(await state().then((s) => [s.x, s.y, s.z])), JSON.stringify((await dug()).target));
+      if (process.argv.includes("--trace")) console.log("step", step, JSON.stringify(await state().then((s) => [s.x, s.y, s.z])), JSON.stringify((await dug()).target), await V("prompt"), JSON.stringify((await dug()).hud));
     }
     assert.ok((await state()).x > -63.9, "the tunnel runs east across the 16 m seam at x = -64");
     assert.ok((await dug()).snug, "the camera comes in under a roof");

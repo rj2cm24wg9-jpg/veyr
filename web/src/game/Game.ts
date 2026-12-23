@@ -3674,6 +3674,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
     for (const drop of terrainPickups.nearby(P.x, P.z)) {
       if (drop.zone !== P.zone) continue;
+      if (canDig && camPitch > 0.38 && mainWeapon().moveset.includes("pick") && item(drop.def).kind === "mat" && !digging!.heapFits(drop.def, drop.count, packLoad(items), LOAD_LIMIT)) continue;
       const score = view.first ? sight(drop.x, drop.z, 0.35, 0.28) : Math.hypot(drop.x - P.x, drop.z - P.z);
       if (!Number.isFinite(score) || score >= best) continue;
       best = score;
@@ -3801,7 +3802,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
       for (const drop of terrainPickups.nearby(P.x, P.z)) {
         if (drop.zone !== P.zone || Math.hypot(drop.x - P.x, drop.z - P.z) > 1.1 || !roomFor(items, drop.def)) continue;
-        if (item(drop.def).kind === "mat" && packLoad(items) + drop.count > LOAD_LIMIT) continue;
+        // a heap there is no room for never stands between the pick and the rock
+        if (item(drop.def).kind === "mat" && !dig.heapFits(drop.def, drop.count, packLoad(items), LOAD_LIMIT)) continue;
         prompt = `Pick up ${drop.count} × ${item(drop.def).name}`;
         promptAct = () => void claimTerrain(drop.id);
         return;

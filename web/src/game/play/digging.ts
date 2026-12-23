@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { blow, blowsFor, hash3, isOre, LAYERS, layerAt, type Matter, MATTER, PLACEABLE, SEASON_DAYS } from "../data/strata.ts";
+import { blow, blowsFor, hash3, heapFits, isOre, LAYERS, layerAt, type Matter, MATTER, PLACEABLE, SEASON_DAYS } from "../data/strata.ts";
 import { DigView, type Lawn } from "../engine/digMesh.ts";
 import { loadModel } from "../engine/models.ts";
 import type { Particles } from "../engine/particles.ts";
@@ -108,6 +108,7 @@ function crackTextures() {
 export class Digging {
   readonly field: DigField;
   readonly swing = SWING;
+  readonly heapFits = heapFits;
   readonly view: DigView;
   private readonly host: DigHost;
   private store: Store | null = null;

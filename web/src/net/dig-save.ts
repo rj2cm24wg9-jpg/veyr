@@ -1,3 +1,4 @@
+import { ORE_ROOM } from "../game/data/strata.ts";
 import { LOAD_LIMIT } from "../game/rules.ts";
 import type { Query } from "./solo-db-port";
 import type { StackJson } from "./realm.ts";
@@ -6,7 +7,7 @@ import type { DigSave } from "../game/world/digField.ts";
 /** Digging in the single-player save: one row for each 32 m square of a world's land. */
 const field = (world: string, region = "") => `excavation.v2.${world}.${region}`;
 /** Rubble is left lying while the pack still has this much room, so the ore under it can be carried home. */
-export const ORE_ROOM = 12;
+export { ORE_ROOM };
 
 /** `starter` goes in first: every part saved since then already says what became of its blocks. */
 export type GroundSave = { parts: unknown[]; starter: unknown };

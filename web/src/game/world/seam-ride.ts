@@ -1,18 +1,18 @@
 /**
- * Riding the spoil tub: you stand on the board at its tail, look where you want to go, and it rolls there, to the last seam
- * in the mine or back up to daylight. Push along the rails to drive it on, or the other way to brake and turn back; push
- * aside, roll, or press the key again to step off. It takes no part in what a seam pays, and each player rides their own.
+ * Riding the spoil tub: you stand on the board at its tail, look where you want to go, and it rolls that way to the
+ * next stop (seam-halts.ts). Push along the rails to drive it on past, or the other way to brake and turn back; push aside, roll, or press the key again to step off. It takes no part in what a seam pays, and each player rides their own.
  *
  * Zones are updated after the player has moved and before the camera is placed (Game.ts). So each frame this reads where the
  * player's own legs would have taken them from where it last put them, which is what they are pushing at, and puts them back.
  */
 import type { PlayerState } from "../play/env";
 import { mineInside } from "./mineLayout.ts";
+import { haltAfter, haltFrom, HALTS, tidings } from "./seam-halts.ts";
 import { railAt, TIPS } from "./seam-line.ts";
 import { gaze } from "./seam-rock.ts";
 import type { ZoneInteract } from "./zone";
 
-type Rider = Pick<PlayerState, "x" | "y" | "z"> & Partial<Pick<PlayerState, "yaw" | "dead" | "zone" | "action">> & {
+type Rider = Pick<PlayerState, "x" | "y" | "z"> & Partial<Pick<PlayerState, "yaw" | "dead" | "zone" | "action" | "main">> & {
   /** How fast their own legs carry them; Game.ts brings it up to speed over a tenth of a second. */
   vx?: number; vz?: number;
   /** How far through a pace they are. */
@@ -22,16 +22,17 @@ type Rider = Pick<PlayerState, "x" | "y" | "z"> & Partial<Pick<PlayerState, "yaw
 export type Seat = { stops: ZoneInteract[]; lift: (x: number, z: number) => number; say?: (text: string) => void; /** the world stands still: a menu is open in a world of one's own */ held?: boolean };
 
 /** How far it goes. Whoever comes in from the quarry stands at 4, and the way out reaches almost as far. */
-export const ENDS = [6, 83.6] as const;
+export const ENDS = [HALTS[0].z, HALTS[HALTS.length - 1].z] as const;
 /** Rolling by itself, and driven. */
 export const ROLL = 5.5, DRIVE = 8.5;
 const TAIL = 1, BOARD = 0.385, REACH = 2.2, GAP = 1.2;
-/** Seconds to get up, to get down, and to stand at the end of the line before getting down. */
-const UP = 0.35, DOWN = 0.28, REST = 0.45;
+/** Seconds to get up, to get down, to stand at a stop before getting down, and to be under way before being told how. */
+const UP = 0.35, DOWN = 0.28, REST = 0.6, TOLD = 3.4;
 
 /** What the tub lets its rider do to it (seam-tub.ts). */
 export type Reins = {
   z: () => number;
+  speed: () => number;
   /** Standing idle, with room in it: nobody rides off with a load still in the air, nor on a full tub. */
   idle: () => boolean;
   still: () => boolean;
@@ -45,6 +46,8 @@ export type Reins = {
 
 export function rides(seat: Seat, players: () => Rider[], ground: (x: number, z: number) => number, ox: number, tub: Reins) {
   let phase: "off" | "up" | "on" | "down" = "off", t = 0, way = 1, end = -1, rested = 0, told = false;
+  // the stop it is making for, and whether it is being driven, and so may yet go by it
+  let to = 0, driven = false, cried = -1;
   // where the rider was last put, where they came from or are going to, and how long they have pushed along and aside
   const put = { x: 0, y: 0, z: 0 }, other = { x: 0, z: 0 };
   let along = 0, aside = 0, free = false;
@@ -54,23 +57,29 @@ export function rides(seat: Seat, players: () => Rider[], ground: (x: number, z:
   const frame = () => { const z = tub.z(), { x, yaw } = railAt(z); return { x: ox + x, z, c: Math.cos(yaw), s: Math.sin(yaw), yaw }; };
   const tail = () => { const f = frame(); return { x: f.x + end * TAIL * f.s, z: f.z + end * TAIL * f.c }; };
   const lifted = () => (phase === "up" ? t / UP : phase === "down" ? 1 - t / DOWN : phase === "on" ? 1 : 0);
-  const go = (to: number) => { way = to; tub.drive(ENDS[way > 0 ? 1 : 0], ROLL); };
+  /** Makes for that stop, and says what is to be had there. */
+  const make = (i: number) => { to = i; driven = false; if (i !== cried) seat.say?.(tidings(cried = i, players()[0]?.main)); };
+  /** Which way whoever got on now would go: where they look, or the only way there is. */
+  const heads = () => {
+    const z = tub.z(), f = frame();
+    return z >= ENDS[1] - 1 ? -1 : z <= ENDS[0] + 1 ? 1 : gaze.x * f.s + gaze.z * f.c > 0 ? 1 : -1;
+  };
   /** Let go of, where they are; `gone` when it is another's tub from here on. */
   const drop = (gone = false) => { if (phase !== "off") { phase = "off"; if (!gone) tub.leave(); } };
 
   const board = () => {
-    const p = players()[0], z = tub.z();
+    const p = players()[0];
     if (!p || p.dead || phase !== "off" || !tub.idle()) return;
-    const f = frame(), looks = gaze.x * f.s + gaze.z * f.c > 0 ? 1 : -1;
-    // at the end of the line there is only one way to go
-    const to = z >= ENDS[1] - 1 ? -1 : z <= ENDS[0] + 1 ? 1 : looks;
-    end = -to;
+    const f = frame();
+    way = heads();
+    end = -way;
     phase = "up"; t = rested = along = aside = leant = 0; free = false; rolled = p.action === "dodge";
     Object.assign(other, { x: p.x, z: p.z }); Object.assign(put, { x: p.x, y: p.y, z: p.z });
-    if (p.yaw !== undefined) p.yaw = f.yaw + (to > 0 ? 0 : Math.PI);
+    if (p.yaw !== undefined) p.yaw = f.yaw + (way > 0 ? 0 : Math.PI);
     tub.step("wood");
-    if (!told) { told = true; seat.say?.("Push along the rails to drive. Push aside to step off."); }
-    go(to);
+    cried = -1;
+    make(haltFrom(tub.z(), way));
+    tub.drive(HALTS[to].z, ROLL);
   };
   /** Down on that side of the rails if there is clear floor there, or else on the other. */
   const alight = (side = 0) => {
@@ -87,20 +96,22 @@ export function rides(seat: Seat, players: () => Rider[], ground: (x: number, z:
   };
 
   const nearest = (i: number) => Math.round((tub.z() - ENDS[0]) / GAP) === i;
+  const near = () => { const p = players()[0]; return !!p && !p.dead && Math.hypot(p.x - ox - railAt(tub.z()).x, p.z - tub.z()) < REACH; };
   for (let i = 0, z: number = ENDS[0]; z <= ENDS[1] + GAP / 2; i++, z += GAP) {
     const x = ox + railAt(z).x;
-    const near = () => { const p = players()[0]; return !!p && !p.dead && nearest(i) && Math.hypot(p.x - ox - railAt(tub.z()).x, p.z - tub.z()) < REACH; };
     // a prompt of last resort, so it can be generous to whoever stands by it: whatever else is in reach, and the seam above
     // all, comes first
-    const up: ZoneInteract & { fallback: () => boolean; height: number; radius: number } = { x, z, r: REACH + GAP, height: 2, radius: 1.7, fallback: () => true, label: () => (phase === "off" && tub.idle() && near() ? "Ride the tub" : null), act: board };
+    const up: ZoneInteract & { fallback: () => boolean; height: number; radius: number } = { x, z, r: REACH + GAP, height: 2, radius: 1.7, fallback: () => true, label: () => (phase === "off" && nearest(i) && tub.idle() && near() ? `Ride to ${HALTS[haltFrom(tub.z(), heads())].name}` : null), act: board };
     // and once up, one that is there whichever way you look
-    const off: ZoneInteract & { height: number; radius: number } = { x, z, r: TAIL + GAP, height: 5, radius: 9, label: () => ((phase === "on" || phase === "up") && nearest(i) ? "Step off" : null), act: () => alight() };
+    const off: ZoneInteract & { height: number; radius: number } = { x, z, r: TAIL + GAP, height: 5, radius: 9, label: () => ((phase === "on" || phase === "up") && nearest(i) ? `Step off · ${HALTS[to].name}` : null), act: () => alight() };
     seat.stops.push(up, off);
   }
   seat.lift = (x, z) => (phase !== "off" && Math.hypot(x - put.x, z - put.z) < 0.6 ? BOARD * lifted() : 0);
 
   return {
     up: () => phase !== "off",
+    /** The stop it is making for, or would for whoever stands by it, or -1. */
+    bound: () => (phase === "up" || phase === "on" ? to : phase === "off" && tub.idle() && near() ? haltFrom(tub.z(), heads()) : -1),
     drop,
     /** Before the tub moves: what the rider is pushing at. */
     push(dt: number) {
@@ -120,8 +131,17 @@ export function rides(seat: Seat, players: () => Rider[], ground: (x: number, z:
       if (p.action === "dodge") { if (!rolled) alight(leant > 0 ? lean : side); return; }
       if (Math.abs(b) > 0.6 && Math.abs(b) > Math.abs(a)) { lean = Math.sign(b); leant = 0.3; } else leant -= dt;
       if (aside > 0.22) return alight(side);
-      if (along > 0.12) { way = Math.sign(a); tub.drive(ENDS[way > 0 ? 1 : 0], DRIVE); }
-      else tub.drive(ENDS[way > 0 ? 1 : 0], ROLL);
+      if (along > 0.12) {
+        way = Math.sign(a); driven = true;
+        // where it would halt if they let go of it now
+        to = haltAfter(tub.z(), way, tub.speed());
+        tub.drive(ENDS[way > 0 ? 1 : 0], DRIVE);
+      } else {
+        // not for one who is getting off, nor where the line ends
+        if (driven && !along && !aside && !tub.still()) make(haltAfter(tub.z(), way, tub.speed()));
+        if (!driven) tub.drive(HALTS[to].z, ROLL);
+      }
+      if (!told && t > TOLD) { told = true; seat.say?.("Push along the rails to drive on past a stop. Push aside to step off."); }
     },
     /** After it has moved: the rider goes with it. */
     carry(dt: number) {

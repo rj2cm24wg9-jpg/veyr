@@ -36,7 +36,9 @@ if (has("--two")) {
     const last = seen.at(-1);
     assert.ok(last[0] > from + 15, "it carried them"); assert.ok(Math.abs(last[0] - last[1]) < 6, "the other sees them go");
     assert.ok(passed, "they went by");
-    await a.V("interact"); await sleep(1500);
+    // it may have halted already and set them down
+    if ((await a.V("prompt"))?.startsWith("Step off")) await a.V("interact");
+    await sleep(1500);
     assert.equal((await a.V("prompt"))?.startsWith("Step off") ?? false, false);
     assert.equal(await note(b), before, "the other's own tub is where it was");
     assert.deepEqual([...a.rpcFails, ...b.rpcFails], [], "the realm refused nothing");
@@ -120,9 +122,9 @@ try {
     log("filmed", i, "pictures, up at", up.toFixed(1), JSON.stringify(await at()));
     assert.ok(up > 0 && (await at()).z > 80);
   } else {
-    await beside(parked, 1); await until("^Ride"); await shot("1-beside");
-    await press(); await page.waitForFunction(() => /Push along the rails/.test(document.body.textContent), null, { polling: 30, timeout: 5000 });
-    await until("^Step off"); await page.waitForTimeout(900);
+    await beside(parked, 1); await until("^Ride to Cart Hall"); await shot("1-beside");
+    await press(); await page.waitForFunction(() => /Next stop: the Cart Hall. Iron and silver/.test(document.body.textContent), null, { polling: 30, timeout: 5000 });
+    await until("^Step off · Cart Hall"); await page.waitForTimeout(900);
     // the bag holds the ride, as it holds everything in a world of one's own
     await page.keyboard.press("i", { delay: 60 }); await page.waitForFunction(() => window.__veyr.state().mode === "bag"); await page.waitForTimeout(200);
     const held = await at(); await page.waitForTimeout(1500); assert.ok(Math.abs((await at()).z - held.z) < 0.01, "held"); log("held by the bag at", held.z.toFixed(1));
@@ -141,6 +143,12 @@ try {
     if (phone) await push("d", 700); else await page.keyboard.press(" ", { delay: 60 });
     await page.waitForTimeout(3000); assert.ok(!/^Step/.test(await prompt()), "off with a roll");
     await standing((await noted()).z);
+    // left to itself it halts at the stop its prompt named, by the board of that name
+    await page.keyboard.press("v", { delay: 60 }); await beside((await noted()).z, 1); await until("^Ride");
+    const name = (await prompt()).replace(/^Ride to /, "").replace(/E$/, ""), stop = await page.evaluate(async (name) => (await import("/src/game/world/seam-halts.ts")).HALTS.find((h) => name === h.name), name);
+    await press(); await until("^Step off"); await page.waitForFunction(() => !/^Step off/.test(window.__veyr.prompt() ?? ""), null, { polling: 100, timeout: 60000 }); await page.waitForTimeout(1500);
+    log("halted at", name, JSON.stringify((await noted()).z)); assert.equal((await noted()).z, stop.z); await standing(stop.z);
+    const post = await railAt(stop.z); await V("teleport", 17000 + post.x, stop.z - 4.5, "mine"); await V("face", stop.side * 0.3, -0.1); await settle(4); await shot("5-the-board");
     // and a reload on the way
     const again = (await noted()).z;
     await beside(again, 1); await until("^Ride"); await press(); await until("^Step off"); await page.waitForTimeout(3000);

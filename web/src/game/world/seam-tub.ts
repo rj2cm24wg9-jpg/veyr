@@ -11,13 +11,13 @@ import { lowLine } from "./seam-low.ts";
 import { deepLine, HEAP, railAt, SPOIL, tipOf, TIPS } from "./seam-line.ts";
 import { noteTub, tubNote, whose } from "./seam-memory.ts";
 import { facets, now } from "./seam-rock.ts";
+import { haltSigns, PULL } from "./seam-halts.ts";
 import { ENDS, mates, rides, ROLL, type Seat } from "./seam-ride.ts";
 import { tubSound, type Voice } from "./seam-sound.ts";
 import { TUB_MESH } from "./seam-tub-mesh.ts";
 
 export const FULL = 5;
 const BESIDE = 1.6, WHEEL = 0.17;
-const PULL = 3.2;
 /** Seconds a load is in the air, first piece to last, and how long a full tub waits before it goes. */
 export const THROWN = 1.15;
 const REST = 0.7;
@@ -152,7 +152,7 @@ export function spoilTub(root: THREE.Object3D, ground: (x: number, z: number) =>
 
   const idle = () => z === goal && v === 0 && !out && !due.length && loads.length < FULL && thrown > THROWN;
   const ride = voice?.stops ? rides(voice as Voice & Seat, voice.players, ground, ox, {
-    z: () => z, idle, still: () => z === goal && v === 0,
+    z: () => z, speed: () => v, idle, still: () => z === goal && v === 0,
     drive(to, speed) {
       goal = to; fast = speed;
       // noted as it goes, so that a reload finds it near where it was
@@ -172,6 +172,8 @@ export function spoilTub(root: THREE.Object3D, ground: (x: number, z: number) =>
     return { mesh, put(z) { uTub.value.x = z / WHEEL; put(z); } };
   });
 
+  const signs = ride && haltSigns(root, ground, ox, col);
+
   /** Every frame. */
   const tick = () => {
     const t = now(), dt = Math.min(0.25, Math.max(0, t - last));
@@ -184,6 +186,7 @@ export function spoilTub(root: THREE.Object3D, ground: (x: number, z: number) =>
     ride?.push(dt);
     move(dt);
     ride?.carry(dt);
+    if (ride) signs?.light(ride.bound(), dt);
   };
   /** Does nothing at all while the tub stands idle. */
   const move = (dt: number) => {
@@ -253,7 +256,7 @@ export function spoilTub(root: THREE.Object3D, ground: (x: number, z: number) =>
     show();
   };
   return {
-    mesh, line: line.mesh, tick,
+    mesh, line: line.mesh, signs: ride && signs && { mesh: signs.mesh, lit: signs.lit, bound: ride.bound }, tick,
     /** A blow lands on the seam at `at`: the tub is wanted beside it. */
     come(at: number) {
       const was = next;

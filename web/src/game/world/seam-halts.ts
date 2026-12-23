@@ -1,0 +1,159 @@
+/**
+ * The stops on the Lanternvein rails, one to each of the mine's named chambers. A tub that is ridden and left to itself halts
+ * at the next of them; each has a board with its name, the ore to be had there and the pick that opens it, and the lantern
+ * is lit on the board of the stop the tub is making for. What a stop serves is read off the seams themselves (data/mining.ts).
+ */
+import * as THREE from "three";
+import { PLAY_ITEMS } from "../data/items.ts";
+import { ORES, pickFor, SEAMS, type Ore } from "../data/mining.ts";
+import { tag } from "../engine/tag.ts";
+import type { Colliders } from "./collide";
+import { CHAMBERS } from "./mineLayout.ts";
+import { railAt } from "./seam-line.ts";
+import { lowPost } from "./seam-low.ts";
+import { facets } from "./seam-rock.ts";
+import { SIGN_MESH } from "./seam-tub-mesh.ts";
+
+/** How hard the tub brakes, m/s2. */
+export const PULL = 3.2;
+/** Nobody is set down again sooner than this. */
+const HOP = 4;
+
+/** Where the tub halts, and the side its board stands on: clear of the seams, the lamps, both tips and whoever steps off,
+ * and going down not on the side the camera looks over the shoulder from. */
+const AT = [{ z: 6, side: -1 }, { z: 27, side: 1 }, { z: 45, side: 1 }, { z: 64, side: 1 }, { z: 83.6, side: 1 }] as const;
+const CALLED: Partial<Record<Ore, string>> = { blackiron: "black iron", graveiron: "grave iron" };
+export const called = (ore: Ore) => CALLED[ore] ?? ore;
+
+const best = (a: Ore, b: Ore) => ORES[b].tier - ORES[a].tier;
+const near = (z: number) => AT.reduce((n, h, i) => (Math.abs(h.z - z) < Math.abs(AT[n].z - z) ? i : n), 0);
+export const HALTS = AT.map(({ z, side }, i) => {
+  // the seams nearer this stop than any other, the hardest ore first; four are as many as the board has room for
+  const ores = [...new Set(SEAMS.filter((s) => s.zone === "mine" && near(s.z) === i).map((s) => s.ore))].sort(best).slice(0, 4);
+  const tier = ORES[ores[0]].tier;
+  return { z, side, name: CHAMBERS[i].name.replace(/^The /, ""), ores, tier, pick: pickFor(tier) ?? `Tier ${tier} pick` };
+});
+
+/** The stop a tub at `z` will make, going that way at `v`: the first it can brake for, and further off than `least`. */
+export function haltAfter(z: number, way: number, v = 0, least = 0): number {
+  const go = Math.max(0, v * way), room = Math.max(least, (go * go) / (2 * PULL) + (go ? 0.3 : 0.05));
+  const ahead = HALTS.flatMap((h, i) => ((h.z - z) * way >= room ? [i] : []));
+  return way > 0 ? ahead[0] ?? HALTS.length - 1 : ahead.at(-1) ?? 0;
+}
+/** The one somebody getting on there would be taken to. */
+export const haltFrom = (z: number, way: number) => haltAfter(z, way, 0, HOP);
+
+/** What to tell whoever rides there with this in their hand. */
+export function tidings(i: number, held?: string) {
+  const { name, ores, tier, pick } = HALTS[i], d = held === undefined ? undefined : PLAY_ITEMS[held], can = d?.moveset.includes("pick") ? d.tier : 0;
+  const top = ores.filter((o) => ORES[o].tier === tier).map(called);
+  const what = top.length > 1 ? `${top.slice(0, -1).join(", ")} and ${top.at(-1)}` : top[0];
+  const need = `you need ${tier >= 6 ? "the" : /^[AEIOU]/.test(pick) ? "an" : "a"} ${pick}`;
+  return `Next stop: the ${name}. ${what[0].toUpperCase()}${what.slice(1)}: ${can >= tier ? "your pick will do" : need}.`;
+}
+
+const CELL = [512, 256] as const, W = CELL[0] * 2, H = CELL[1] * 3;
+/** The five boards painted on one sheet, two abreast; the sixth place is left white, for everything that is not a board. */
+function paint() {
+  const c = document.createElement("canvas");
+  c.width = W; c.height = H;
+  const g = c.getContext("2d")!;
+  g.fillStyle = "#fff"; g.fillRect(0, 0, W, H);
+  g.textAlign = "center"; g.textBaseline = "middle";
+  /** As large as `size`, or as will fit. */
+  const word = (text: string, x: number, y: number, size: number, wide: number, font: string) => {
+    g.font = `bold ${size}px ${font}`;
+    g.font = `bold ${Math.min(size, Math.floor((size * wide) / g.measureText(text).width))}px ${font}`;
+    g.fillText(text, x, y);
+  };
+  const DISPLAY = 'Cinzel, "Iowan Old Style", Palatino, Georgia, serif', PLAIN = '"Alegreya Sans", "Avenir Next", system-ui, sans-serif';
+  for (const [i, h] of HALTS.entries()) {
+    g.save();
+    g.translate((i % 2) * CELL[0], Math.floor(i / 2) * CELL[1]);
+    g.fillStyle = "#33241a"; g.fillRect(0, 0, ...CELL);
+    // three planks
+    for (const y of [85, 170]) { g.fillStyle = "#1c130e"; g.fillRect(0, y, CELL[0], 3); g.fillStyle = "#47332399"; g.fillRect(0, y + 3, CELL[0], 2); }
+    g.strokeStyle = "#a8843f"; g.lineWidth = 6; g.strokeRect(9, 9, CELL[0] - 18, CELL[1] - 18);
+    g.fillStyle = "#f2e4c4"; word(h.name.toUpperCase(), 256, 50, 66, 466, DISPLAY);
+    const step = 460 / h.ores.length;
+    for (const [k, ore] of h.ores.entries()) {
+      const x = 26 + step * (k + 0.5), y = 113, r = 30;
+      // the ore as it sits in the seam: a cut lump, light on one side
+      const p = [0, 1, 2, 3, 4].map((n) => [x + r * Math.sin(n * 1.257 + k), y - r * Math.cos(n * 1.257 + k)]);
+      const col = new THREE.Color(ORES[ore].color);
+      p.forEach((a, n) => {
+        const b = p[(n + 1) % 5];
+        g.fillStyle = `#${col.clone().multiplyScalar(0.62 + 0.38 * Math.max(0, Math.cos(n * 1.257 + k + 1.3))).getHexString()}`;
+        g.beginPath(); g.moveTo(x - 5, y - 6); g.lineTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.closePath(); g.fill();
+      });
+      g.fillStyle = "#f2e4c4"; word(called(ore), x, 166, 40, step - 8, PLAIN);
+    }
+    g.fillStyle = "#e3b95c"; word(h.pick, 256, 216, 44, 450, PLAIN);
+    g.restore();
+  }
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  return map;
+}
+
+/** Stands the boards beside the rails. `light(i, dt)` lights the lantern of that stop, or none for -1. */
+export function haltSigns(root: THREE.Object3D, ground: (x: number, z: number) => number, ox: number, solids?: Colliders) {
+  const { n, position, color, lump } = facets(SIGN_MESH);
+  const pos: number[] = [], col: number[] = [], uv: number[] = [], sign: number[] = [];
+  const m = new THREE.Matrix4(), v = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+  const own = { half: 0.84, high: 0.42, x: 1.35, y: 2.45, thick: 0.047 }; // the board of ore_tub.py
+  const blank = [0.75, 0.17];
+  for (const [i, h] of HALTS.entries()) {
+    const { x, yaw } = railAt(h.z);
+    m.makeRotationAxis(up, h.side < 0 ? yaw + Math.PI : yaw).setPosition(x, ground(ox + x, h.z), h.z);
+    for (let k = 0; k < n; k++) {
+      v.fromArray(position, k * 3).applyMatrix4(m);
+      pos.push(...v.toArray()); col.push(color[k * 3], color[k * 3 + 1], color[k * 3 + 2]); uv.push(...blank);
+      sign.push(i, lump[k * 4 + 3]);
+    }
+    // the lettering, on both faces of the board, each to be read from its own side
+    const u0 = (i % 2) / 2, v1 = 1 - Math.floor(i / 2) / 3;
+    for (const face of [1, -1]) for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) {
+      v.set(own.x + face * a * own.half, own.y + b * own.high, face * own.thick).applyMatrix4(m);
+      pos.push(...v.toArray()); col.push(1, 1, 1); uv.push(u0 + (a + 1) / 4, v1 - (1 - b) / 6);
+      sign.push(i, 2);
+    }
+    const post = v.set(2.35, 0, 0).applyMatrix4(m);
+    if (solids) lowPost(solids, ox + post.x, post.z, 0.07);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  geo.setAttribute("aSign", new THREE.Float32BufferAttribute(sign, 2)); // which stop, and 0 timber, 1 the lantern's glass, 2 the lettering
+  geo.computeVertexNormals();
+  geo.computeBoundingSphere();
+  const uLit = { value: HALTS.map(() => 0) };
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, map: typeof document === "undefined" ? null : paint() });
+  mat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, { uLit });
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", `#include <common>\nattribute vec2 aSign;\nuniform float uLit[${HALTS.length}];\nvarying vec2 vLit;`)
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\n  vLit = vec2(uLit[int(aSign.x + 0.5)], aSign.y);");
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", "#include <common>\nvarying vec2 vLit;")
+      // the lettering can always be read; lit, the board stands out down the gallery
+      .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
+  if (vLit.y > 1.5) totalEmissiveRadiance += diffuseColor.rgb * mix(vec3(0.3), vec3(1.25, 0.95, 0.6), vLit.x);
+  else if (vLit.y > 0.5) totalEmissiveRadiance += mix(vec3(0.03, 0.02, 0.01), vec3(3.2, 1.75, 0.6), vLit.x);
+  else totalEmissiveRadiance += diffuseColor.rgb * vec3(0.55, 0.32, 0.12) * vLit.x;`);
+  };
+  const mesh = tag(new THREE.Mesh(geo, mat), "prop");
+  mesh.name = "halt-signs";
+  mesh.position.x = ox;
+  root.add(mesh);
+  return {
+    mesh,
+    light(on: number, dt: number) {
+      const all = uLit.value;
+      for (let i = 0; i < all.length; i++) all[i] += Math.max(-dt * 3, Math.min(dt * 5, (i === on ? 1 : 0) - all[i]));
+    },
+    lit: () => uLit.value.map((l) => l > 0.5).indexOf(true),
+  };
+}

@@ -4,6 +4,7 @@ import test from "node:test";
 import { SEAMS } from "../data/mining.ts";
 import { Colliders } from "./collide.ts";
 import { mineFloor, mineInside } from "./mineLayout.ts";
+import { HALTS } from "./seam-halts.ts";
 import { DRIVE, ENDS, ROLL, type Seat } from "./seam-ride.ts";
 import { railAt, TIPS } from "./seam-line.ts";
 import { gaze } from "./seam-rock.ts";
@@ -42,16 +43,16 @@ function stand(note: object, fps = 60) {
   const run = (s: number, ax = 0, az = 0) => { for (let i = 0; i < s * fps; i++) step(ax, az); };
   /** The prompts in reach, the way Game.ts asks for them. */
   const offers = () => seat.stops.filter((s) => Math.hypot(s.x - me.x, s.z - me.z) <= s.r && s.label()).sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z));
-  const key = (name: string) => { const it = offers().find((s) => s.label() === name); assert.ok(it, `no "${name}" here`); it.act(); };
+  const key = (name: string) => { const it = offers().find((s) => s.label()!.startsWith(name)); assert.ok(it, `no "${name}" here`); it.act(); };
   /** Beside the tub, looking up or down the gallery, and on. */
   const board = (way: number, side = 1) => {
     const z = tub.state().z, { x, yaw } = railAt(z);
     Object.assign(me, { x: OX + x + side * 1.4 * Math.cos(yaw), z: z - side * 1.4 * Math.sin(yaw) });
     gaze.set(0, 0, way);
     step(); step();
-    key("Ride the tub");
+    key("Ride to ");
   };
-  const ridden = () => offers().some((s) => s.label() === "Step off");
+  const ridden = () => offers().some((s) => s.label()!.startsWith("Step off"));
   return { heard, root, mates, tub, me, step, run, offers, key, board, ridden, said, seat, land, floor };
 }
 const EMPTY = { loads: [], heap: [], upper: [] };
@@ -63,10 +64,12 @@ const safe = (s: ReturnType<typeof stand>, why: string) => {
   assert.ok(Math.abs(s.me.y - s.floor(s.me.x, s.me.z)) < 0.05, `off the ground: ${why}`);
 };
 
-test("it carries you to the last seam in the mine and back to daylight, and puts you down on open floor at each end", () => {
+test("left to itself it halts at every stop there and back, and puts you down on open floor by the board", () => {
   const s = stand({ z: 20, ...EMPTY });
-  for (const [way, end] of [[1, ENDS[1]], [-1, ENDS[0]], [1, ENDS[1]]]) {
+  for (const [way, i] of [[1, 1], [1, 2], [1, 3], [1, 4], [-1, 3], [-1, 2], [-1, 1], [-1, 0], [1, 1]]) {
+    const { z: end, name } = HALTS[i];
     s.board(way);
+    assert.equal(s.tub.signs?.bound(), i);
     s.run(0.6);
     let last = s.me.z, t = 0;
     for (; s.ridden() && t < 40; t += 1 / 60) {
@@ -77,18 +80,78 @@ test("it carries you to the last seam in the mine and back to daylight, and puts
     }
     s.run(0.5);
     assert.equal(s.tub.state().z, end);
-    assert.ok(t < 20 && !s.ridden(), `${t.toFixed(1)} s`);
-    safe(s, `end ${end}`);
+    assert.ok(t < 8 && !s.ridden(), `${t.toFixed(1)} s`);
+    safe(s, name);
+    const { x, z } = s.me;
     s.run(1);
-    assert.ok(Math.abs(s.me.z - end) < 3);
+    assert.deepEqual([s.me.x, s.me.z], [x, z], "clear of the post as well");
   }
 });
 
+test("driven, it goes by every stop, and the prompt names the one it would halt at", () => {
+  for (const fps of [60, 30, 12]) for (const way of [1, -1]) {
+    const s = stand({ z: way > 0 ? ENDS[0] : ENDS[1], ...EMPTY }, fps), called: string[] = [];
+    s.board(way); s.run(0.6);
+    for (let i = 0; i < 30 * fps && s.ridden(); i++) {
+      s.step(0, 4.2 * way);
+      const label = s.offers().find((o) => o.label()!.startsWith("Step off"))?.label();
+      if (label && called.at(-1) !== label) called.push(label);
+    }
+    assert.equal(s.tub.state().z, way > 0 ? ENDS[1] : ENDS[0]);
+    assert.deepEqual(called, (way > 0 ? HALTS.slice(1) : HALTS.slice(0, -1).reverse()).map((h) => `Step off · ${h.name}`));
+  }
+});
+
+test("let go of anywhere at any speed, it halts at the stop it named", () => {
+  for (const way of [1, -1]) for (let hold = 0.3; hold < 8; hold += 0.37) {
+    const s = stand({ z: way > 0 ? ENDS[0] : ENDS[1], ...EMPTY });
+    s.board(way); s.run(0.6); s.run(hold, 0, 4.2 * way);
+    s.step(); s.step();
+    const to = HALTS[s.tub.signs!.bound()];
+    assert.ok(s.said.at(-1)!.startsWith(`Next stop: the ${to.name}.`));
+    s.run(9);
+    assert.equal(s.tub.state().z, to.z, `${way}, ${hold.toFixed(2)} s`);
+  }
+});
+
+test("a stop is called once, and never to somebody who is getting off or has arrived", () => {
+  const calls = (s: ReturnType<typeof stand>) => s.said.filter((t) => t.startsWith("Next stop")).length;
+  const s = stand({ z: 28, ...EMPTY });
+  s.board(1); s.run(0.6);
+  for (let i = 0; i < 8; i++) { s.run(0.15, 0, 4.2); s.run(0.1); }
+  assert.equal(calls(s), 1, "tapping forward");
+  s.run(1.5, 0, 4.2);
+  const before = calls(s);
+  s.run(0.5, 4.2, 0);
+  assert.ok(!s.ridden());
+  assert.equal(calls(s), before, "stepping off");
+  const e = stand({ z: 28, ...EMPTY });
+  e.board(1);
+  for (let i = 0; i < 600 && e.tub.state().z !== ENDS[1]; i++) e.step(0, 4.2);
+  assert.equal(e.tub.state().z, ENDS[1]);
+  e.step(0, 4.2); e.step(); e.step();
+  assert.ok(e.ridden());
+  assert.equal(calls(e), 1, "at the end of the line");
+});
+
+test("the prompt names the stop you look toward, and its lantern is lit and no other", () => {
+  const s = stand({ z: 45, ...EMPTY });
+  const { x, yaw } = railAt(45);
+  Object.assign(s.me, { x: OX + x + 1.4 * Math.cos(yaw), z: 45 - 1.4 * Math.sin(yaw) });
+  for (const [way, i] of [[1, 3], [-1, 1]]) {
+    gaze.set(0, 0, way); s.run(1);
+    assert.deepEqual(s.offers().map((o) => o.label()), [`Ride to ${HALTS[i].name}`]);
+    assert.equal(s.tub.signs!.lit(), i);
+  }
+  Object.assign(s.me, { x: OX + railAt(30).x, z: 30 }); s.run(1);
+  assert.equal(s.tub.signs!.lit(), -1);
+});
+
 test("pushing along the rails is faster than running, and pushing the other way turns it round", () => {
-  const s = stand({ z: 20, ...EMPTY });
-  s.board(1); s.run(3);
-  let z = s.me.z; s.run(1);
-  assert.ok(Math.abs(s.me.z - z - ROLL) < 0.2, "by itself");
+  const s = stand({ z: 28, ...EMPTY });
+  s.board(1); s.run(1.7);
+  let z = s.me.z; s.run(0.5);
+  assert.ok(Math.abs(s.me.z - z - ROLL / 2) < 0.1, "by itself");
   s.run(1.5, 0, 4.2);
   z = s.me.z; s.run(1, 0, 4.2);
   assert.ok(s.me.z - z > DRIVE - 0.3 && DRIVE > 6.4, "driven");
@@ -116,9 +179,9 @@ test("a push aside steps off on that side, at any frame rate, wherever on the li
 });
 
 test("whoever walked up to it with the key still down stays on", () => {
-  const s = stand({ z: 30, ...EMPTY });
+  const s = stand({ z: 28, ...EMPTY });
   s.board(1);
-  s.run(2, -4.2, 0);
+  s.run(1.5, -4.2, 0);
   assert.ok(s.ridden());
   s.run(0.3); s.run(0.6, -4.2, 0);
   assert.ok(!s.ridden());
@@ -130,10 +193,11 @@ test("the key gets you down as well; the prompts are for whoever is there, and f
   s.step();
   assert.equal(s.offers().length, 0, "out of reach");
   s.board(1); s.run(2);
-  assert.deepEqual(s.offers().map((o) => o.label()), ["Step off"]);
-  s.key("Step off"); s.run(1);
+  assert.deepEqual(s.offers().map((o) => o.label()), ["Step off · Cart Hall"]);
+  s.key("Step off "); s.run(1);
   safe(s, "by the key");
-  assert.ok(s.said.length === 1, "told how once");
+  s.run(3); s.board(1); s.run(3.5, 0, 4.2); s.key("Step off "); s.run(5); s.board(-1); s.run(5, 0, -4.2);
+  assert.equal(s.said.filter((t) => t.startsWith("Push along")).length, 1, "told how once");
   const full = stand({ z: 30, ...EMPTY, loads: Array(FULL).fill("iron") });
   for (let i = 0; i < 30; i++) { full.step(); const z = full.tub.state().z; Object.assign(full.me, { x: OX + railAt(z).x + 1.4, z }); assert.equal(full.offers().length, 0, "on its way to the tip"); }
 });
@@ -148,7 +212,7 @@ test("a ride keeps the loads, and the work goes on where it left the tub", () =>
   const s = stand({ z: 30, loads: ["tin", "copper"], heap: ["iron"], upper: ["tin"] });
   s.board(1); s.run(1.2);
   s.tub.come(33); // a blow at a seam it is passing does not call it back
-  s.run(6); s.key("Step off"); s.run(3);
+  s.run(3, 0, 4.2); s.key("Step off "); s.run(3);
   const { z, loads, heap, upper } = s.tub.state();
   assert.deepEqual([loads, heap, upper], [2, 1, 1]);
   assert.ok(z > 50);
@@ -162,7 +226,7 @@ test("a ride keeps the loads, and the work goes on where it left the tub", () =>
 
 test("a reload in the middle of a ride finds the tub near by with its loads, and nobody inside it", () => {
   const s = stand({ z: 10, loads: ["tin"], heap: [], upper: [] });
-  s.board(1); s.run(8);
+  s.board(1); s.run(4, 0, 4.2);
   const note = JSON.parse(store.get("veyrmarch.tub.local")!), at = s.me.z;
   assert.ok(Math.abs(note.z - at) < 10, `${note.z} and ${at}`);
   const b = stand(note);
@@ -200,21 +264,21 @@ test("riding past both tips with their heaps full goes through neither", () => {
   const s = stand({ z: 10, loads: [], heap: Array(4).fill("iron"), upper: Array(4).fill("iron") });
   s.board(1); s.run(0.5);
   for (let i = 0; i < 1200 && s.ridden(); i++) {
-    s.step();
+    s.step(0, 4.2);
     for (const { z, side } of TIPS) { const { x, yaw } = railAt(z); assert.ok(Math.hypot(s.me.x - OX - x - side * 2.25 * Math.cos(yaw), s.me.z - z + side * 2.25 * Math.sin(yaw)) > 1.5); }
   }
 });
 
 test("a menu in a world of one's own holds the ride where it is", () => {
-  const s = stand({ z: 20, ...EMPTY });
-  s.board(1); s.run(2);
+  const s = stand({ z: 28, ...EMPTY });
+  s.board(1); s.run(1);
   const { x, z } = s.me;
   s.seat.held = true;
   for (let i = 0; i < 900; i++) { clock += 1000 / 60; s.tub.tick(); }
   assert.deepEqual([s.me.x, s.me.z], [x, z]);
   s.seat.held = false;
   s.run(1);
-  assert.ok(s.ridden() && s.me.z > z + 3 && s.me.z < z + 7);
+  assert.ok(s.ridden() && s.me.z > z + 3 && s.me.z < z + 6);
 });
 
 test("whoever leaves the mine from the board has left the tub", () => {
@@ -243,7 +307,7 @@ test("nobody is put down in a heap", () => {
     const s = stand({ z: z - 8, loads: [], heap: Array(4).fill("iron"), upper: Array(4).fill("iron") });
     s.board(1);
     while (s.me.z < z + off) s.step();
-    if (how === "key") s.key("Step off"); else for (let i = 0; i < 30 && s.ridden(); i++) s.step(4.2 * side, 0);
+    if (how === "key") s.key("Step off "); else for (let i = 0; i < 30 && s.ridden(); i++) s.step(4.2 * side, 0);
     let x = s.me.x;
     for (let i = 0; i < 60; i++) { s.step(); assert.ok(Math.abs(s.me.x - x) < 0.25, `thrown ${(s.me.x - x).toFixed(2)} at ${z}, ${off}, ${how}`); x = s.me.x; }
   }
@@ -277,7 +341,7 @@ test("a rock that broke as they set out is in the tub, and is not thrown the len
   const s = stand({ z: 12, ...EMPTY });
   s.board(1); s.run(0.3);
   s.tub.come(12); s.tub.load("tin", OX + 1, 1, 12);
-  s.run(7); s.key("Step off"); s.run(1);
+  s.run(4, 0, 4.2); s.key("Step off "); s.run(1);
   while (s.tub.state().z !== s.tub.state().goal) s.step();
   s.heard.n = 0; s.run(2);
   assert.equal(s.tub.state().loads, 1);

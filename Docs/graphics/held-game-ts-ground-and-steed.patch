@@ -1,0 +1,38 @@
+HELD, not applied: for the owner of web/src/game/Game.ts. Apply with `git apply` from the repository root.
+In the order of the file:
+1. The player, struck backwards, scrapes the ground and throws it up as foes do (engine/tracks.ts, engine/spray.ts). Type-checked only. No longer needed since SKID-02, which reads the blow from the player itself; harmless if applied.
+2. Single-player riders are thrown off the moment they mount, because `online` is also set in a solo realm. Tried in a throwaway build: riding works.
+3. No dry dust under a player sprinting in the rain; engine/spray.ts draws the splash. Type-checked only.
+Bosses need nothing here either: SKID-02 reads theirs the same way.
+
+diff --git a/web/src/game/Game.ts b/web/src/game/Game.ts
+index 6dc754d3..f4be0489 100644
+--- a/web/src/game/Game.ts
++++ b/web/src/game/Game.ts
+@@ -658,7 +658,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
+       if (off < (long > 1 ? 70 : 34)) standing.push({ x: o.x, y, z: o.z, yaw: o.yaw, r, long, who: o, foot, hurt, thrown, led, far: fallen || off >= 34 });
+     };
+     if (mode !== "loading") {
+-      if (!atEye && playerRig?.group.visible) add(P, P.y, riding ? 0.62 : 0.5, riding ? 2 : 1, riding ? "shoe" : "boot");
++      if (!atEye && playerRig?.group.visible) add(P, P.y, riding ? 0.62 : 0.5, riding ? 2 : 1, riding ? "shoe" : "boot", false, !riding && thrownBack(P));
+       for (const n of npcs) if (n.zone === P.zone && n.rig.group.visible) add(n, n.y, 0.5);
+       if (online) for (const r of online.remotes.values()) if (r.state.zone === P.zone && r.rig.group.visible) add(r.state, r.state.y, 0.5);
+       for (const m of mobs) if (m.zone === P.zone && m.rig.group.visible && (m.alive || m.deadT < 1.5)) add(m, m.y, m.cfg.radius * (m.fourLegged ? 0.95 : 1.15), m.fourLegged ? 1.7 : 1, footOf(m.kind, m.fourLegged), m.fourLegged && m.hp < m.max * 0.75, !m.alive || thrownBack(m), !m.alive, m.puppet && m.state === "stagger");
+@@ -6314,7 +6314,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
+       steedCallT -= dt;
+       if (steedCallT <= 0) mount();
+     }
+-    if (riding && (P.dead || online || ZONES[P.zone].indoor)) dismount();
++    if (riding && (P.dead || !soloSession() || ZONES[P.zone].indoor)) dismount();
+     // movement
+     // with the view held on a foe you circle it at a walk; Shift still breaks into a run
+     const sprintWant = (mag > 0.92 && !lockOn) || heldBinding("sprint");
+@@ -6419,7 +6419,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
+       P.lastStep = footfall;
+       const surf = surfaceAt(P.zone, P.x, P.z);
+       audio.step(surf);
+-      if (P.sprint && !ZONES[P.zone].indoor && Math.random() < 0.5) dust.emit({ x: P.x, y: P.y + 0.1, z: P.z, vx: (Math.random() - 0.5) * 0.6, vy: 0.5, vz: (Math.random() - 0.5) * 0.6, life: 0.7, size: 0.35, grow: 0.4, color: 0x9a8a70, a: 0.35, grav: 0 });
++      if (P.sprint && !ZONES[P.zone].indoor && groundRain < 0.02 && Math.random() < 0.5) dust.emit({ x: P.x, y: P.y + 0.1, z: P.z, vx: (Math.random() - 0.5) * 0.6, vy: 0.5, vz: (Math.random() - 0.5) * 0.6, life: 0.7, size: 0.35, grow: 0.4, color: 0x9a8a70, a: 0.35, grav: 0 });
+     }
+     // pose
+     const g = playerRig.group;

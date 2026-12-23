@@ -3845,12 +3845,15 @@ html.vm-sheet-page body {
 .vm-mini-place, .vm-mini-clock { display: none; }
 
 @media (orientation: landscape) and (min-width: 1000px) and (min-height: 560px) {
-  #root .vm-vitals { width: 276px; padding: 10px 12px; gap: 5px; }
-  #root .vm-portrait { display: block; }
+  /* PAINTED-DUSK-01: a slimmer plate that lets the world through; health is the one bar at full height */
+  #root .vm-vitals { width: 236px; padding: 7px 10px 8px; gap: 4px; background: linear-gradient(180deg, rgba(38, 30, 34, 0.84), rgba(16, 13, 16, 0.76)); border-color: rgba(var(--gold-rgb), 0.3); box-shadow: 0 4px 14px rgba(var(--shade-rgb), 0.35); }
+  #root .vm-portrait { display: block; width: 40px; height: 40px; }
   #root .vm-id .vm-name { font-size: var(--fs-body); }
   #root .vm-vbar, #root .vm-vbar.stam, #root .vm-vbar.mana, #root .vm-vbar.food { height: 15px; }
+  #root .vm-vbar:not(.hp) { height: 12px; }
   #root .vm-vbar-tag { width: 15px; height: 15px; }
   #root .vm-vbar-num { line-height: 15px; }
+  #root .vm-vbar:not(.hp) .vm-vbar-num { line-height: 12px; }
   #root .vm-vitals .vm-tracker { position: absolute; left: 0; right: 0; top: calc(100% + 10px); padding: 8px 12px; }
   #root .vm-vitals .vm-tracker-head b { font-size: var(--fs-body); }
   #root .vm-top, #root .vm-boss { top: calc(8px + var(--sat)); left: 50%; right: auto; transform: translateX(-50%); }

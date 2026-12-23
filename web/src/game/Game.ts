@@ -8,6 +8,7 @@ import { rng, seedRng } from "./engine/rng";
 import { hitWindow } from "./engine/anim/markers";
 import { cuesDue, hitFeedback, isSwing, stepIndex, strideFor, swingHit, trailOn } from "./systems/combat/cues";
 import { sweepArc } from "./systems/combat/sweep";
+import { partFrom, type Body as SolidBody } from "./systems/combat/body.ts";
 import { FeedbackGate, clampHitStop, guardFeedback } from "./systems/combat/impact";
 import type { HitEvent } from "./systems/combat/types";
 import { DAGGER, QUICKSTEP, daggerDuration, openingMul } from "./systems/combat/dagger";
@@ -57,8 +58,10 @@ import { WATER, installHeightFog, rockGeo, shared } from "./engine/kit";
 import { makeMaterials } from "./engine/materials";
 import { Particles, buildGlows } from "./engine/particles";
 import { ElementsVisuals } from "./engine/elements";
+import { footOf, type Foot } from "./engine/tracks";
+import { leafy, lookAtPlayer, seeThrough, ContactShadows, installDuskTone, type Standing } from "./engine/dusk";
 import { FireLayer, type Fire } from "./vendor/patch-fire/index.js";
-import { Poser, buildRealisticHuman, poseHuman, type ArmourLook, type HumanAction, type HumanLook, type Rig } from "./engine/rig";
+import { Poser, buildRealisticHuman, poseHuman, rim, type ArmourLook, type HumanAction, type HumanLook, type Rig } from "./engine/rig";
 import { advanceHumanGait, newGait, stepGait, strideAmp } from "./engine/procedural-locomotion";
 import { buildSky } from "./engine/sky";
 import { installIbl, iblIntensity } from "./engine/ibl";
@@ -464,7 +467,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   // drawn. three.js recommends turning this off in production; development builds (and ?shaderdebug=1) keep it.
   renderer.debug.checkShaderErrors = !import.meta.env.PROD || QS.get("shaderdebug") === "1";
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  installDuskTone(renderer); // ACES with the Painted Dusk grade, for whatever is drawn straight to the screen (all of Low)
   renderer.toneMappingExposure = 1.0;
   renderer.shadowMap.enabled = quality !== "low";
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -640,6 +643,31 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   scene.add(dust.points, sparks.points);
   scene.add(weather.root);
   const decals = new DecalPool(scene, shared.time);
+  const contact = new ContactShadows(scene);
+  const standing: Standing[] = [];
+  let groundLight = 1;
+  let groundRain = 0;
+  /** sliding backwards from a blow; its own lunges carry it forwards */
+  const thrownBack = (o: { kx: number; kz: number; yaw: number }) => Math.hypot(o.kx, o.kz) > 1 && o.kx * Math.sin(o.yaw) + o.kz * Math.cos(o.yaw) < 0;
+  /** PAINTED-DUSK-01: the soft dark under everyone near enough to see, nearest first */
+  const groundBodies = () => {
+    standing.length = 0;
+    // TRACKS-01: beasts are followed further off than a shadow shows, so that there is a trail to find
+    const add = (o: { x: number; z: number; yaw: number }, y: number, r: number, long = 1, foot: Foot = "boot", hurt = false, thrown = false, fallen = false, led = false) => {
+      const off = Math.max(Math.abs(o.x - camera.position.x), Math.abs(o.z - camera.position.z));
+      if (off < (long > 1 ? 70 : 34)) standing.push({ x: o.x, y, z: o.z, yaw: o.yaw, r, long, who: o, foot, hurt, thrown, led, far: fallen || off >= 34 });
+    };
+    if (mode !== "loading") {
+      if (!atEye && playerRig?.group.visible) add(P, P.y, riding ? 0.62 : 0.5, riding ? 2 : 1, riding ? "shoe" : "boot");
+      for (const n of npcs) if (n.zone === P.zone && n.rig.group.visible) add(n, n.y, 0.5);
+      if (online) for (const r of online.remotes.values()) if (r.state.zone === P.zone && r.rig.group.visible) add(r.state, r.state.y, 0.5);
+      for (const m of mobs) if (m.zone === P.zone && m.rig.group.visible && (m.alive || m.deadT < 1.5)) add(m, m.y, m.cfg.radius * (m.fourLegged ? 0.95 : 1.15), m.fourLegged ? 1.7 : 1, footOf(m.kind, m.fourLegged), m.fourLegged && m.hp < m.max * 0.75, !m.alive || thrownBack(m), !m.alive, m.puppet && m.state === "stagger");
+      for (const b of bosses.values()) if (b.def.zone === P.zone && b.st !== "dead") add(b, groundAt(b.x, b.z), b.def.id === "cookie" ? 1.5 : 0.95, b.def.id === "boe" ? 1.6 : 1, b.def.id === "boe" || b.def.id === "cookie" ? "paw" : "boot");
+    }
+    if (standing.length > 40) standing.sort((a, b) => (a.x - camera.position.x) ** 2 + (a.z - camera.position.z) ** 2 - (b.x - camera.position.x) ** 2 - (b.z - camera.position.z) ** 2);
+    // real shadows do most of the work on Medium and High
+    contact.update(standing, groundAt, quality === "low" ? 0.78 : 0.4, { now: shared.time.value, day: groundLight, rain: groundRain, under: (x, z) => surfaceAt(P.zone, x, z) });
+  };
   const flashes = new Flashes(scene);
   const beam = new Beam(scene);
 
@@ -1398,6 +1426,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   function updateOverlay(dt: number) {
+    // callouts over a boss stop under its name and bar instead of printing across them, one line each
+    const roof = floaters.length && zoneBoss()?.fighting ? (document.querySelector(".vm-boss")?.getBoundingClientRect().bottom ?? 0) + 16 : 0;
+    let held = 0;
     for (let i = floaters.length - 1; i >= 0; i--) {
       const f = floaters[i];
       f.life -= dt;
@@ -1409,7 +1440,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         continue;
       }
       const k = f.life / f.max;
-      f.el.style.transform = `translate3d(${p.x}px, ${p.y}px, 0) translate(-50%, -50%) scale(${0.85 + Math.min(1, (1 - k) * 6) * 0.25})`;
+      f.el.style.transform = `translate3d(${p.x}px, ${roof && p.y < roof + held * 26 ? roof + held++ * 26 : p.y}px, 0) translate(-50%, -50%) scale(${0.85 + Math.min(1, (1 - k) * 6) * 0.25})`;
       f.el.style.opacity = String(Math.min(1, k * 3));
     }
     const seen = new Set<number>();
@@ -2247,7 +2278,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       model.position.copy(position);
       model.rotation.y = yaw;
       model.scale.setScalar(scale);
-      model.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
+      const tree = url.includes("_tree_");
+      model.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh) return;
+        m.castShadow = m.receiveShadow = true;
+        // the template's own material, shared by every copy: dressed once
+        if (tree) for (const mat of Array.isArray(m.material) ? m.material : [m.material]) if (!mat.userData.leafy) { mat.userData.leafy = true; seeThrough(leafy(mat)); }
+      });
       parent.add(model);
     }, () => {});
   }
@@ -4452,7 +4490,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       return;
     }
     if (held) lockDecal.show(0, t.x, t.y, t.z, 0, t.r + 0.55 + Math.sin(performance.now() / 180) * 0.05, 0, { color: 0xff6a3a, alpha: 0.9 });
-    else lockDecal.show(0, t.x, t.y, t.z, 0, t.r + 0.45, 0, { color: 0xffd27a, alpha: 0.55 });
+    else lockDecal.show(0, t.x, t.y, t.z, 0, t.r + 0.45, 0, { color: 0xffd27a, alpha: 0.4 });
   }
 
   function attack(heavy: boolean) {
@@ -5857,6 +5895,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const el = THREE.MathUtils.lerp(a.el, b.el, t);
     const dayK = THREE.MathUtils.clamp((el + 4) / 14, 0, 1);
     // the environment light is a sunset HDR; without this it kept lighting every surface at full strength all night
+    groundLight = ZONES[P.zone]?.indoor ? 0.4 : Math.min(1, Math.max(0, dayK || 0));
+    rim.power.value = ZONES[P.zone]?.indoor ? 0.4 : 0.2 + 0.35 * groundLight;
     if (scene.environment) scene.environmentIntensity = iblIntensity(dayK, !!ZONES[P.zone]?.indoor);
     const azi = ((h - 6) / 14) * Math.PI;
     const elR = THREE.MathUtils.degToRad(el);
@@ -5948,6 +5988,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     else stepToward(wx, wxTo, rdt);
     /** under the sky itself: the open lands, and the roofless courts of the Keep */
     const wxOpen = live && !menu && (!ZONES[P.zone].indoor || openSky);
+    groundRain = wxOpen ? wx.precip : 0;
     /** the authored grey of an open court already is an overcast sky; only the open lands are dimmed */
     const wxLit = wxOpen && !ZONES[P.zone].indoor;
     const cover = wxLit ? wx.cloud : 0;
@@ -6315,6 +6356,17 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (P.zone === "castle" && dun && !flags.slab) {
       const wp = dun.weight.position;
       if (Math.abs(P.z - wp.z) < 1.3 && P.x < wp.x && P.x > wp.x - 1.6 && P.vx > 0.5) weightX = Math.min(9, weightX + P.vx * dt * 0.5);
+    }
+    // BODY-01: foes have bodies too. A roll goes through them; anything else is eased off them, more by a heavy one.
+    if (!riding && P.iframe <= 0 && P.action !== "dodge") {
+      const near: SolidBody[] = [];
+      for (const m of mobs) if (m.alive && m.zone === P.zone && !m.cfg.flees && Math.abs(m.x - P.x) < 3 && Math.abs(m.z - P.z) < 3) near.push({ x: m.x, z: m.z, r: m.cfg.radius * 0.9, takes: m.takes });
+      for (const b of bosses.values()) if (b.def.zone === P.zone && b.fighting && b.y - P.y < 1.2) near.push({ x: b.x, z: b.z, r: 0.75, takes: 0, solid: true });
+      const off = near.length ? partFrom({ x: P.x, z: P.z, r: 0.38, takes: 1 }, near, dt) : null;
+      if (off && (off.x || off.z) && !blockedAt(P.x + off.x, P.z + off.z)) {
+        P.x += off.x;
+        P.z += off.z;
+      }
     }
     const solved = env.col.resolve(P.x, P.z, 0.42, P.y);
     P.x = solved.x;
@@ -6844,30 +6896,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           const key = mobKey.get(m);
           if (m.alive && key) reloadedTimers.delete(key);
         }
-        // keep mobs apart (PERF-01: squared distances with a cheap axis reject, no sqrt on the
-        // reject path, and every other frame — separation is cosmetic at 30 Hz)
-        if (frameN % 2 === 0) {
-          for (let i = 0; i < mobs.length; i++)
-            for (let j = i + 1; j < mobs.length; j++) {
-              const a = mobs[i];
-              const b = mobs[j];
-              if (!a.alive || !b.alive || a.zone !== b.zone || a.puppet || b.puppet) continue;
-              const dx = b.x - a.x;
-              const dz = b.z - a.z;
-              const min = a.cfg.radius + b.cfg.radius;
-              if (Math.abs(dx) >= min || Math.abs(dz) >= min) continue;
-              const d2 = dx * dx + dz * dz;
-              if (d2 >= min * min || d2 < 0.000001) continue;
-              const d = Math.sqrt(d2);
-              const push = (min - d) / 2;
-              const kx = (dx / d) * push;
-              const kz = (dz / d) * push;
-              a.x -= kx;
-              a.z -= kz;
-              b.x += kx;
-              b.z += kz;
-            }
-        }
+        // foes are kept apart, by weight, as each one moves (Mob.stepClear, BODY-01)
         nanCheck("mobs");
         tendCarcasses();
         updateBolts(dt);
@@ -6963,6 +6992,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
     } else if (!BATCH_STEPS || (!held && stepLeft === 0)) {
       updateFireFx(rdt);
+      groundBodies();
+      lookAtPlayer(camera, mode === "loading" || atEye || !playerRig?.group.visible ? null : { x: P.x, y: P.y + 1.1, z: P.z });
       draw(rdt);
     }
     hudT += rdt;
@@ -8711,6 +8742,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       cancelAnimationFrame(raf);
       hands?.dispose();
       perfHud.dispose();
+      contact.dispose();
       steed?.dispose();
       companion.dispose();
       leaveOnline();

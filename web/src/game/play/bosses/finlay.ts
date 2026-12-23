@@ -8,6 +8,8 @@ import { Poser, buildHuman, characterMaterial, rimmed, poseHuman, type HumanActi
 import { BOSSES, type BossDef } from "../../data/bosses.ts";
 import { BossPoise, Pressure } from "../../data/bosstune.ts";
 import { Flinch } from "../../systems/combat/react";
+import { drive } from "../../systems/combat/body.ts";
+import { StrikeMark, carry, rock } from "../strikemark.ts";
 import { ff } from "../../../ui/flags";
 import { ThreatTable } from "../../systems/net/events";
 import { ZONES } from "../../data/zones.ts";
@@ -44,6 +46,12 @@ const COMMITTED: St[] = ["intro", "helm", "rite", "leap", "slam", "lunge", "dyin
 
 const LUNGE_LEN = 10;
 const LUNGE_T = 0.42;
+/** How near a body the rush strikes: the lane it draws is as wide, and ends as far past its last step. */
+const RUSH_R = 1.6;
+/** How far the step into a blow carries him: the mark is drawn that much longer. */
+const STEP = 0.45;
+/** How much of a boss's own weight his stride answers to (systems/combat/body.ts). */
+const STRIDE = 0.5;
 const LEAP_TELL = 0.28;
 const LEAP_AIR = 0.42;
 const RITE_RAISE = 1.3;
@@ -256,6 +264,9 @@ export class Finlay implements Boss {
   /** veyrmarch.ff.poise (the Grave King only: Finlay has no bar) and veyrmarch.ff.reacts */
   private poise: BossPoise;
   private flinch = new Flinch();
+  /** BODY-01: the ground his current blow is landing on, and the speed of his own stride */
+  private live: StrikeMark;
+  private v = { x: 0, z: 0 };
   private riteQ: { q: PlayerState; at: number }[] = [];
   private riteEl = 0;
   private net: { x: number; z: number; y: number; yaw: number } | null = null;
@@ -279,6 +290,7 @@ export class Finlay implements Boss {
   private might: number;
   constructor(private env: BossEnv, private parent: THREE.Object3D, def: BossDef = BOSSES.finlay, o: { weapon?: string; phases?: string[]; greeting?: string; riteLine?: string; riteDmg?: number; might?: number } = {}) {
     this.def = def;
+    this.live = new StrikeMark(env.decals);
     this.tide = new Pressure<PlayerState>(def.id);
     this.poise = new BossPoise(def.id);
     this.greeting = o.greeting ?? "You're late.";
@@ -334,6 +346,8 @@ export class Finlay implements Boss {
   }
 
   private clearFight() {
+    this.live.clear();
+    this.v.x = this.v.z = 0;
     this.env.decals.release(this.decal);
     this.decal = null;
     this.riteQ = [];
@@ -463,6 +477,7 @@ export class Finlay implements Boss {
       }
     }
     if (ff("reacts")) this.flinch.hit(this, { x: fromX, z: fromZ }, heavy);
+    if (!this.puppet && this.yields) rock(this, { x: fromX, z: fromZ }, heavy, fire);
     this.hp = Math.max(0, Math.min(this.hp, hp));
     this.flash = 0.12;
     this.env.sparks.burst(fire ? 6 : 10, this.x + (fromX - this.x) * 0.3, this.y + 1.3, this.z + (fromZ - this.z) * 0.3, 4, 0xffe6b8, 0.35, 0.14, { up: 1, grav: 6 });
@@ -514,7 +529,15 @@ export class Finlay implements Boss {
     this.net = { x: sn.x, z: sn.z, y: sn.y, yaw: sn.yw };
     const prev = this.st;
     this.st = st;
-    if (st !== prev) this.enter(st, prev);
+    if (st !== prev) {
+      // what the state's marks are drawn from, before it begins
+      this.phaseN = sn.ph;
+      this.comboI = sn.cb;
+      this.tx = sn.tx;
+      this.tz = sn.tz;
+      this.dur = Math.max(0.001, sn.d);
+      this.enter(st, prev);
+    }
     if (st !== prev || Math.abs(this.t - sn.t) > 0.25) {
       this.t = sn.t;
       this.dur = Math.max(0.001, sn.d);
@@ -665,6 +688,13 @@ export class Finlay implements Boss {
       this.decal = null;
     }
     if (TELLS.includes(st) && !this.decal) this.decal = env.decals.get();
+    // BODY-01: the ground is fixed as the blow begins, and it is what the blow is judged by
+    this.live.clear();
+    const at = this.puppet && this.net ? this.net : this;
+    if (st === "swing") this.live.set({ ...this.swingReach(), x: at.x, z: at.z, yaw: at.yaw }, this.y, this.red, this.dur * 0.7);
+    else if (st === "lunge") this.live.set({ shape: 2, size: LUNGE_LEN + RUSH_R, half: 0, width: RUSH_R, x: at.x, z: at.z, yaw: at.yaw }, this.y, this.red, this.dur, this);
+    else if (st === "slam") this.live.set({ shape: 0, size: 2.8, half: 0, width: 0, x: this.tx, z: this.tz, yaw: 0 }, this.y, this.red, 0.12);
+    else if (st === "ripost") this.live.set({ shape: 1, size: 3.4 + STEP, half: 1.0, width: 0, x: at.x, z: at.z, yaw: at.yaw }, this.y, 0xfff0c0, this.dur);
     switch (st) {
       case "tell":
       case "riptell":
@@ -796,6 +826,21 @@ export class Finlay implements Boss {
     this.go("riptell", 0.3);
   }
 
+  /** What a combo blow covers, his step into it included: drawn by the tell, judged by the swing. */
+  private swingReach() {
+    const last = this.comboI >= 2;
+    return { shape: 1 as const, size: (last ? 3.4 : 3.1) + STEP, half: last ? 0.75 : 1.05, width: 0 };
+  }
+
+  /** Whether a blow can shift him: not while he is committed, nor in the middle of his own. */
+  private get yields() {
+    return !COMMITTED.includes(this.st) && !["swing", "ripost", "leaptell"].includes(this.st);
+  }
+
+  private get red() {
+    return this.phaseN === 3 ? 0xc0402a : 0xd96a3a;
+  }
+
   private beginDeath() {
     this.env.decals.release(this.decal);
     this.decal = null;
@@ -909,7 +954,7 @@ export class Finlay implements Boss {
       case "swing": {
         const last = this.comboI >= 2;
         if (k < 0.7)
-          this.strike((q) => this.inCone(q, last ? 3.4 : 3.1, last ? 0.75 : 1.05), (last ? 22 : 16) + (this.phaseN - 1) * 2, { knock: last ? 2.8 : 1.6, parryable: true, source: { stagger: (s) => this.parry(s) } });
+          this.strike((q) => this.live.has(q) && Math.hypot(q.x - this.x, q.z - this.z) < (last ? 3.4 : 3.1), (last ? 22 : 16) + (this.phaseN - 1) * 2, { knock: last ? 2.8 : 1.6, parryable: true, source: { stagger: (s) => this.parry(s) } });
         if (k > 0.4 && !this.hitDone) {
           this.hitDone = true;
           env.flashes.arc(this.x + Math.sin(this.yaw) * 0.6, this.y + 1.15, this.z + Math.cos(this.yaw) * 0.6, this.yaw, 2.6, last, 0xc8ccd8, this.comboI === 1);
@@ -950,7 +995,7 @@ export class Finlay implements Boss {
       }
       case "riptell": {
         const q = this.ripTarget;
-        if (q) this.faceTo(q.x, q.z, 12, dt);
+        if (q && k < 0.7) this.faceTo(q.x, q.z, 12, dt);
         if (this.t <= 0) {
           this.go("ripost", 0.22);
           this.kx += Math.sin(this.yaw) * 5;
@@ -959,7 +1004,7 @@ export class Finlay implements Boss {
         break;
       }
       case "ripost":
-        this.strike((q) => this.inCone(q, 3.4, 1.0), 22, { knock: 2.4, parryable: true, source: { stagger: (s) => this.parry(s) } });
+        this.strike((q) => this.live.has(q) && Math.hypot(q.x - this.x, q.z - this.z) < 3.4, 22, { knock: 2.4, parryable: true, source: { stagger: (s) => this.parry(s) } });
         if (!this.hitDone) {
           this.hitDone = true;
           env.flashes.arc(this.x + Math.sin(this.yaw) * 0.6, this.y + 1.15, this.z + Math.cos(this.yaw) * 0.6, this.yaw, 2.6, false, 0xfff0c0, true);
@@ -980,20 +1025,16 @@ export class Finlay implements Boss {
         break;
       case "lunge": {
         const sp = LUNGE_LEN / LUNGE_T;
-        const nx = this.x + Math.sin(this.yaw) * sp * dt;
-        const nz = this.z + Math.cos(this.yaw) * sp * dt;
-        const s = env.col.resolve(nx, nz, 0.7);
-        const bumped = Math.abs(s.x - nx) + Math.abs(s.z - nz) > 0.05;
-        this.x = s.x;
-        this.z = s.z;
+        const bumped = carry(this, Math.sin(this.yaw) * sp * dt, Math.cos(this.yaw) * sp * dt, 0.7, env.col);
         if (rng() < 0.6) env.dust.emit({ x: this.x, y: this.y + 0.15, z: this.z, vx: rng() - 0.5, vy: 0.8, vz: rng() - 0.5, life: 0.5, size: 0.35, color: 0x4a4744, a: 0.5, grav: 1 });
-        this.strike((q) => Math.hypot(q.x - this.x, q.z - this.z) < 1.6, 24 + (this.phaseN - 2) * 3, { knock: 3 });
+        this.strike((q) => this.live.has(q) && Math.hypot(q.x - this.x, q.z - this.z) < RUSH_R, 24 + (this.phaseN - 2) * 3, { knock: 3 });
         if (this.t <= 0 || bumped) this.go("recover", 0.7);
         break;
       }
       case "leaptell":
         this.faceTo(this.tx, this.tz, 6, dt);
-        if (p) {
+        // he picks his spot, then commits to it: the ring stands still before he leaves the ground
+        if (p && k < 0.6) {
           this.tx += (p.x - this.tx) * Math.min(1, dt * 4);
           this.tz += (p.z - this.tz) * Math.min(1, dt * 4);
         }
@@ -1014,7 +1055,7 @@ export class Finlay implements Boss {
           this.x = this.tx;
           this.z = this.tz;
           this.go("slam", 0.3);
-          this.strike((q) => Math.hypot(q.x - this.x, q.z - this.z) < 2.8, 30, { knock: 3.2 });
+          this.strike((q) => this.live.has(q), 30, { knock: 3.2 });
         }
         break;
       }
@@ -1067,20 +1108,17 @@ export class Finlay implements Boss {
     }
 
     // motion
-    if (this.mv > 0 || strafe) {
+    {
+      // BODY-01: his stride gathers and spends speed; a leap or a rush carries him on its own
       const fx = Math.sin(this.yaw);
       const fz = Math.cos(this.yaw);
-      const vx = fx * this.mv + fz * strafe * this.side;
-      const vz = fz * this.mv - fx * strafe * this.side;
-      const s = env.col.resolve(this.x + vx * dt, this.z + vz * dt, 0.7);
-      this.x = s.x;
-      this.z = s.z;
+      drive(this.v, fx * this.mv + fz * strafe * this.side, fz * this.mv - fx * strafe * this.side, STRIDE, dt);
+      if (this.st === "leap" || this.st === "lunge") this.v.x = this.v.z = 0;
+      if (this.v.x || this.v.z) carry(this, this.v.x * dt, this.v.z * dt, 0.7, env.col);
       if (strafe) this.mv = Math.max(this.mv, strafe);
     }
     if ((this.kx || this.kz) && this.st !== "leap") {
-      const s = env.col.resolve(this.x + this.kx * dt, this.z + this.kz * dt, 0.7);
-      this.x = s.x;
-      this.z = s.z;
+      carry(this, this.kx * dt, this.kz * dt, 0.7, env.col);
       const decay = this.st === "evade" ? 0 : 7;
       this.kx *= Math.exp(-dt * decay);
       this.kz *= Math.exp(-dt * decay);
@@ -1178,6 +1216,7 @@ export class Finlay implements Boss {
 
   /** Telegraphs, particles and the pose for the current state (runner and puppets alike). */
   private present(dt: number) {
+    this.live.update(dt);
     const env = this.env;
     const k = 1 - Math.max(0, this.t) / this.dur;
     const blow: HumanAction = this.comboI === 0 ? "light1" : this.comboI === 1 ? "light2" : "light3";
@@ -1185,7 +1224,7 @@ export class Finlay implements Boss {
     let action: HumanAction = "none";
     let at = 0;
     let over: Over = null;
-    const red = this.phaseN === 3 ? 0xc0402a : 0xd96a3a;
+    const red = this.red;
     switch (this.st) {
       case "intro":
         over = k < 0.7 ? "low" : null;
@@ -1196,7 +1235,7 @@ export class Finlay implements Boss {
       case "tell":
         action = blow;
         at = split * ease(k);
-        this.decal?.show(1, this.x, this.y, this.z, this.yaw, this.comboI >= 2 ? 3.4 : 3.1, k, { half: this.comboI >= 2 ? 0.75 : 1.05, color: red });
+        this.decal?.show(1, this.x, this.y, this.z, this.yaw, this.swingReach().size, k, { half: this.swingReach().half, color: red });
         break;
       case "swing":
         action = blow;
@@ -1208,7 +1247,7 @@ export class Finlay implements Boss {
       case "riptell":
         action = "light2";
         at = 0.3 * k;
-        this.decal?.show(1, this.x, this.y, this.z, this.yaw, 3.4, k, { half: 1.0, color: 0xfff0c0 });
+        this.decal?.show(1, this.x, this.y, this.z, this.yaw, 3.4 + STEP, k, { half: 1.0, color: 0xfff0c0 });
         break;
       case "ripost":
         action = "light2";
@@ -1217,7 +1256,7 @@ export class Finlay implements Boss {
       case "lungetell":
         action = "thrust";
         at = 0.35 * ease(k);
-        this.decal?.show(2, this.x, this.y, this.z, this.yaw, LUNGE_LEN + 1, k, { w: 1.1, color: red });
+        this.decal?.show(2, this.x, this.y, this.z, this.yaw, LUNGE_LEN + RUSH_R, k, { w: RUSH_R, color: red });
         break;
       case "lunge":
         action = "thrust";

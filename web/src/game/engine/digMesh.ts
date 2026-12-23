@@ -230,8 +230,9 @@ export function digMaterial(lamp: { value: THREE.Vector4 }) {
       vec3 digBump = vec3(0.0);`)
       .replace("#include <color_fragment>", `#include <color_fragment>
       {
-        vec3 w = pow(abs(normalize(vDigN)), vec3(4.0));
-        w /= w.x + w.y + w.z;
+        // where two walls meet back to back their normals can cancel out: never divide by that
+        vec3 w = pow(abs(vDigN / max(length(vDigN), 0.001)), vec3(4.0));
+        w = w / max(w.x + w.y + w.z, 0.001);
         vec4 e = texture2D(uDigSoil, vDigW.zy * 0.45) * w.x + texture2D(uDigSoil, vDigW.xz * 0.45) * w.y + texture2D(uDigSoil, vDigW.xy * 0.45) * w.z;
         vec4 rx = texture2D(uDigRock, vDigW.zy * 0.31), ry = texture2D(uDigRock, vDigW.xz * 0.31), rz = texture2D(uDigRock, vDigW.xy * 0.31);
         vec4 r = rx * w.x + ry * w.y + rz * w.z;
@@ -241,7 +242,7 @@ export function digMaterial(lamp: { value: THREE.Vector4 }) {
         vec2 b = (t.gb - 0.5) * 2.0;
         digBump = vec3(0.0, b.y, b.x) * w.x + vec3(b.x, 0.0, b.y) * w.y + vec3(b.x, b.y, 0.0) * w.z;
       }`)
-      .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal = normalize(normal + (viewMatrix * vec4(digBump, 0.0)).xyz * 0.9);")
+      .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal += (viewMatrix * vec4(digBump, 0.0)).xyz * 0.9;\nnormal = dot(normal, normal) > 0.0001 ? normalize(normal) : vec3(0.0, 0.0, 1.0);")
       .replace("#include <aomap_fragment>", `#include <aomap_fragment>
       {
         float sky = vDig.y;
@@ -250,13 +251,14 @@ export function digMaterial(lamp: { value: THREE.Vector4 }) {
         // the dark is violet, never black; flame is amber
         vec3 toLamp = uDigLamp.xyz - vDigW;
         float far = length(toLamp);
-        vec3 nw = normalize(vDigN + digBump * 0.9);
+        vec3 nw = vDigN + digBump * 0.9;
+        nw /= max(length(nw), 0.001);
         float carried = uDigLamp.w * (1.0 - sky * 0.75) * (0.35 + 0.65 * max(0.0, dot(nw, toLamp / max(far, 0.01)))) * pow(max(0.0, 1.0 - far / 11.0), 2.0);
         vec3 lit = vec3(0.045, 0.038, 0.075) * (1.0 - sky) + vec3(1.35, 0.78, 0.36) * carried + vec3(1.5, 0.8, 0.34) * vDig.z * vDig.z;
         reflectedLight.indirectDiffuse += diffuseColor.rgb * lit;
       }`);
   };
-  mat.customProgramCacheKey = () => "dug-ground-1";
+  mat.customProgramCacheKey = () => "dug-ground-2";
   return mat;
 }
 
@@ -281,6 +283,12 @@ export class DigView {
     this.opts = opts;
     this.group.name = "dug-ground";
     this.group.visible = false;
+  }
+  /** The model of exposed ore, once it has loaded. */
+  setLump(g: THREE.BufferGeometry) {
+    this.opts.lump.dispose();
+    this.opts.lump = g;
+    if (this.lumps) this.lumps.geometry = g;
   }
   get pending() { return this.queue.size; }
   stats() {

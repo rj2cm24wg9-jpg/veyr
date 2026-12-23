@@ -48,14 +48,15 @@ export async function changeGround(db: Query, char: string, world: string, c: Gr
       "select vm_add_item($1, $2, least($3::int, greatest(0, vm_terrain_room($1, $2, false) - $4::int))) as got", [char, id, n, rubble ? ORE_ROOM : 0]));
     dropped = n - got;
     if (dropped > 0) {
+      // a day, not the five minutes of a dropped sword: what was dug and left is not thrown away.
       // rubble heaps up on the pile already there instead of littering the floor with one marker a block
       const { rows: [pile] } = await db.query<{ id: string }>(
-        `update vm_ground set count = count + $5, dropped_at = now(), expires_at = now() + interval '5 minutes'
+        `update vm_ground set count = count + $5, dropped_at = now(), expires_at = now() + interval '1 day'
            where id = (select id from vm_ground where world_id = $1 and dropper = $2 and zone = 'over' and def = $3 and mod is null
              and claimed_at is null and expires_at > now() and count + $5 <= 99 and abs(x - $4::real) < 4 and abs(z - $6::real) < 4 limit 1)
            returning id`, [world, char, id, c.x, dropped, c.z]);
       const drop = pile ?? (await db.query<{ id: string }>(
-        "insert into vm_ground (world_id, zone, x, z, def, count, dropper) values ($1, 'over', $2, $3, $4, $5, $6) returning id", [world, c.x, c.z, id, dropped, char])).rows[0];
+        "insert into vm_ground (world_id, zone, x, z, def, count, dropper, expires_at) values ($1, 'over', $2, $3, $4, $5, $6, now() + interval '1 day') returning id", [world, c.x, c.z, id, dropped, char])).rows[0];
       await db.query("insert into vm_xchg_log (world_id, kind, ref, def, n) values ($1, 'drop', $2, $3, $4)", [world, drop.id, id, dropped]);
     }
   }

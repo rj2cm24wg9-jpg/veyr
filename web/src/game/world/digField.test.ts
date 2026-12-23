@@ -157,3 +157,35 @@ test("a lamp hangs in the open, lets a body through, and survives a save", () =>
   assert.ok(g.unhang([0, -1, 0]));
   assert.deepEqual(g.lamps(), []);
 });
+
+test("a save leaves out blows that are not paid for yet, and the ground in play keeps them", () => {
+  const f = flat();
+  f.dig([0, -1, 0]);
+  const paid = f.save();
+  f.dig([0, -2, 0]);
+  f.dig([0, -3, 0]);
+  f.place([0, -3, 0], "sand");
+  const now = f.cells();
+  assert.deepEqual(f.saveWithout("0,0", [{ c: [0, -2, 0], was: undefined }, { c: [0, -3, 0], was: undefined }, { c: [0, -3, 0], was: 0 }]), paid);
+  assert.deepEqual(f.cells(), now);
+});
+
+test("rock yields a little ore again each season without filling a hole", () => {
+  const f = flat();
+  f.dig([5, -8, 5]);
+  const count = () => { let n = 0; for (let i = 0; i < 40; i++) for (let l = 0; l < 40; l++) { const m = f.matter(i, -8, l); if (m && isOre(m)) n++; } return n; };
+  const before = count();
+  f.season = 9;
+  assert.ok(count() > before && count() < before + 40);
+  assert.equal(f.solid(5, -8, 5), false);
+});
+
+test("a body that drops into a shaft while leaning over its edge is not left wedged in the wall", () => {
+  const f = flat();
+  for (let j = -1; j > -5; j--) f.dig([0, j, 0]);
+  for (const [x, z] of [[0.01, 0.5], [0.99, 0.01], [0.5, 0.5]]) {
+    const at = f.clearOf(x, -4, z, 1.8) ?? { x, z };
+    assert.ok(f.fits(at.x, -4, at.z, 1.8), `${x}, ${z}`);
+    assert.ok(Math.floor(at.x) === 0 && Math.floor(at.z) === 0);
+  }
+});

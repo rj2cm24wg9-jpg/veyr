@@ -113,8 +113,17 @@ export function earthAt(i: number, j: number, l: number, depth: number, seed: nu
   return "basalt";
 }
 
-export const matterAt = (i: number, j: number, l: number, depth: number, seed: number): Matter =>
-  oreAt(i, j, l, depth, seed) ?? earthAt(i, j, l, depth, seed);
+export function matterAt(i: number, j: number, l: number, depth: number, seed: number, season = 0): Matter {
+  const m = oreAt(i, j, l, depth, seed) ?? earthAt(i, j, l, depth, seed);
+  if (!season || depth < 3 || isOre(m) || MATTER[m].rock < 1 || hash3(i, j, l, seed + 100 + season) > REGROWN) return m;
+  const lodes = LODES[layerAt(depth)];
+  let pick = hash3(l, i, j, seed + 101 + season) * lodes.reduce((n, [, w]) => n + w, 0);
+  for (const [id, w] of lodes) if ((pick -= w) < 0) return id;
+  return m;
+}
+/** Worked rock slowly yields again: each season a few plain blocks, in old tunnel walls too, turn to ore. No hole is filled. */
+const REGROWN = 0.005;
+export const SEASON_DAYS = 3;
 
 /** Old hollows: long winding tubes that open into chambers, never within 5 m of the grass. */
 export function hollowAt(i: number, j: number, l: number, depth: number, seed: number) {

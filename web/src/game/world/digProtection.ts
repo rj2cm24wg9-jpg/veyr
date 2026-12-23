@@ -1,5 +1,6 @@
 import type { Cell } from "./digField.ts";
 import { cellKey } from "./digField.ts";
+import { HILL, VILLAGE } from "./layout.ts";
 import { protectedVolumeIds } from "./protectedVolumes.ts";
 
 /** Protected places rest on this much ground, so nothing ever hangs over a dug-out foundation. */
@@ -15,6 +16,11 @@ const reason = (id: string) => /^(route|road|path|street|lane|track)/.test(id) |
   : /foundation|castle|gate|structure|settlement/.test(id) ? "Walls stand on this ground."
   : "This place is not to be broken.";
 
+/** The keep and its yard: nothing under them may be hollowed out, however deep. */
+export const CASTLE_GROUND = 28;
+/** Boss grounds, quest sites and the castle are whole all the way down; a road or a house only rests on its footing. */
+const WHOLE = /^(boss|quest|castle)/;
+
 /** Why a block of the Hearthfen country may not be changed, or null. Below its footing, everything may be tunnelled. */
 export function landRefusal({ height, water, plot }: Site) {
   const known = new Map<number, string | null>();
@@ -24,7 +30,11 @@ export function landRefusal({ height, water, plot }: Site) {
     let why = known.get(k);
     if (why === undefined) {
       const [i, j, l] = c, h = height(i + 0.5, l + 0.5);
-      if (h - j > FOOTING + 3) why = null;
+      if (Math.hypot(i + 0.5 - HILL.x, l + 0.5 - HILL.z) < CASTLE_GROUND) why = "The castle stands on this ground.";
+      else if (h - j > FOOTING + 3) {
+        const at = protectedVolumeIds("over", { min: [i, h - 0.5, l], max: [i + 1, h + 1, l + 1] }, height).find((id) => WHOLE.test(id));
+        why = at ? reason(at) : null;
+      } else if (Math.hypot(i + 0.5 - VILLAGE.x, l + 0.5 - VILLAGE.z) < VILLAGE.r) why = "Hearthfen stands on this ground. Dig beyond its fence.";
       else if (plot(i + 0.5, l + 0.5, 1.5)) why = "This is your homestead. Build here from the build menu (B).";
       else if (wet(i, l)) why = "The water would come in.";
       else {

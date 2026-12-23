@@ -4,7 +4,7 @@ import type { Exchange, GroundJson } from "../../net/exchange.ts";
 type Ground = GroundJson & { freeAt: number; expiresAt: number; marker: THREE.Mesh };
 
 export class TerrainPickups {
-  private geometry = new THREE.OctahedronGeometry(0.28);
+  private geometry: THREE.BufferGeometry = new THREE.OctahedronGeometry(0.28);
   private material = new THREE.MeshBasicMaterial({ color: 0xffbd68 });
   private drops = new Map<string, Ground>();
   private exchange: Pick<Exchange, "ground" | "pickup"> | null = null;
@@ -26,6 +26,13 @@ export class TerrainPickups {
     this.polling = this.claiming = false;
   }
 
+  /** The heap of spoil, once its model has loaded. */
+  setHeap(geometry: THREE.BufferGeometry) {
+    this.geometry.dispose();
+    this.geometry = geometry;
+    for (const drop of this.drops.values()) drop.marker.geometry = geometry;
+  }
+
   refresh() { this.nextPoll = 0; }
 
   private remove(id: string) {
@@ -33,7 +40,7 @@ export class TerrainPickups {
     this.drops.delete(id);
   }
 
-  async poll(zone: string, groundAt: (x: number, z: number) => number, now = performance.now(), repeat = true) {
+  async poll(zone: string, groundAt: (x: number, z: number, was?: number) => number, now = performance.now(), repeat = true) {
     for (const drop of this.drops.values()) if (drop.expiresAt <= now) this.remove(drop.id);
     const { exchange, root, generation, revision } = this;
     if (!exchange || !root || now < this.nextPoll || this.polling || this.claiming) return;
@@ -46,8 +53,9 @@ export class TerrainPickups {
       for (const drop of ground) {
         if (drop.terrain !== true || drop.zone !== zone || drop.gone_in <= 0) continue;
         seen.add(drop.id);
-        const marker = this.drops.get(drop.id)?.marker ?? new THREE.Mesh(this.geometry, this.material);
-        marker.position.set(drop.x, groundAt(drop.x, drop.z) + 0.35, drop.z);
+        // the save keeps no height, so a drop stays at the level where it was first seen, however deep that is
+        const known = this.drops.get(drop.id)?.marker, marker = known ?? new THREE.Mesh(this.geometry, this.material);
+        marker.position.set(drop.x, groundAt(drop.x, drop.z, known?.position.y) + 0.35, drop.z);
         if (!marker.parent) root.add(marker);
         this.drops.set(drop.id, { ...drop, marker, freeAt: now + drop.free_in * 1000, expiresAt: now + drop.gone_in * 1000 });
       }

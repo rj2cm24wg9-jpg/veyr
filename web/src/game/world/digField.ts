@@ -33,7 +33,10 @@ export class DigField {
   readonly height: (x: number, z: number) => number;
   readonly bounds: Bounds;
   refuse: (cell: Cell) => string | null;
-  readonly seed: number;
+  /** Each world has its own veins and hollows. */
+  seed: number;
+  /** Which few blocks of plain rock have turned to ore since; 0 is none. */
+  season = 0;
 
   constructor(height: (x: number, z: number) => number, bounds: Bounds, refuse: (cell: Cell) => string | null = () => null, seed = 7) {
     this.height = height;
@@ -76,7 +79,7 @@ export class DigField {
     const c = this.change(i, j, l);
     if (c !== undefined) return c > 0 && c !== LAMP ? MATTER_BY_CODE.get(c) ?? "soil" : null;
     const d = this.depth(i, j, l);
-    return d > 0 && !this.hollow(i, j, l, d) ? matterAt(i, j, l, d, this.seed) : null;
+    return d > 0 && !this.hollow(i, j, l, d) ? matterAt(i, j, l, d, this.seed, this.season) : null;
   }
 
   private outside([i, j, l]: Cell) {
@@ -108,6 +111,14 @@ export class DigField {
     const k = cellKey(i, j, l);
     if (!this.changes.has(k)) this.columns.set(colKey(i, l), (this.columns.get(colKey(i, l)) ?? 0) + 1);
     this.changes.set(k, v);
+  }
+  /** The save as it stood before `later` changes, which are not written yet and may still fail. */
+  saveWithout(region: string, later: readonly { c: Cell; was: number | undefined }[]): DigSave {
+    const now = later.map(({ c }) => this.change(...c));
+    for (const { c, was } of [...later].reverse()) this.revert(c, was);
+    const save = this.save(region);
+    later.forEach(({ c }, n) => this.revert(c, now[n]));
+    return save;
   }
   /** Puts one block back to what it was before a change that could not be saved. */
   revert(c: Cell, was: number | undefined) {
@@ -200,6 +211,12 @@ export class DigField {
     }
     return true;
   }
+  /** A body that has dropped beside a wall it was leaning over stands clear of it, inside its own column. */
+  clearOf(x: number, feet: number, z: number, tall: number) {
+    if (this.fits(x, feet, z, tall)) return null;
+    const keep = (v: number) => Math.min(Math.floor(v) + 1 - RADIUS - 0.02, Math.max(Math.floor(v) + RADIUS + 0.02, v)), nx = keep(x), nz = keep(z);
+    return this.fits(nx, feet, z, tall) ? { x: nx, z } : this.fits(x, feet, nz, tall) ? { x, z: nz } : this.fits(nx, feet, nz, tall) ? { x: nx, z: nz } : null;
+  }
   /** Moves a body from (x, z) toward (nx, nz), sliding along what it meets and stepping up one block. */
   walk(x: number, z: number, nx: number, nz: number, y: number, tall: number) {
     const can = (ax: number, az: number) => {
@@ -221,7 +238,7 @@ export class DigField {
   surface(x: number, z: number) { return this.near(x, z, 0) ? this.floor(x, this.height(x, z) + RISE, z) : this.height(x, z); }
 
   cells(): [number, number][] { return [...this.changes].sort((a, b) => a[0] - b[0]); }
-  clear() { this.changes.clear(); this.columns.clear(); }
+  clear() { this.changes.clear(); this.columns.clear(); this.hollows.clear(); }
 
   /**
    * Sorted block numbers as gaps, grouped by what fills them: about four characters a block. With a region, only

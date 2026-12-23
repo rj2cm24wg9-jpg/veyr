@@ -162,6 +162,10 @@ export function Controls({ api, hud }: { api: GameApi; hud: Hud }) {
     onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
   });
 
+  // rock is worked by holding the button, so its press begins on the way down and the click that follows is spent
+  const mining = useRef(false);
+  const held = btn("workDown", "workUp");
+  const work = { ...held, onPointerDown: (e: RPE) => { mining.current = true; held.onPointerDown(e); } };
   const bandages = hud.items.filter((i) => isHeal(i.id)).reduce((n, i) => n + i.count, 0);
   const prompt = hud.home?.building || hud.home?.chest ? "" : hud.prompt;
   const promptIcon = hud.prompt.startsWith("Talk") ? "speak" : hud.prompt.startsWith("Gather") ? "gather" : /Enter|Leave|Out|door|Gate/i.test(hud.prompt) ? "door" : "hand";
@@ -187,10 +191,10 @@ export function Controls({ api, hud }: { api: GameApi; hud: Hud }) {
           <div className="vm-knob" />
         </div>
       )}
-      <div className="vm-prompt-announcement" aria-live="polite" aria-atomic="true">{prompt}</div>
+      <div className="vm-prompt-announcement" aria-live="polite" aria-atomic="true">{hud.hold ? prompt.split(" · ")[0] : prompt}</div>
       {!hud.home?.building && !hud.home?.chest && <div className="vm-cluster">
         {prompt && (
-          <button type="button" className="vm-btn vm-prompt" onClick={() => api.press("interact")}>
+          <button type="button" className="vm-btn vm-prompt" {...(hud.hold || mining.current ? work : {})} onClick={() => { if (mining.current) mining.current = false; else api.press("interact"); }}>
             <Glyph name={promptIcon as "hand"} size={22} />
             <span>{prompt}</span>
             {!hud.pad && <kbd aria-hidden="true">{keyLabel(codes("interact")[0])}</kbd>}

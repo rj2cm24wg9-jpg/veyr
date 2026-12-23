@@ -1000,6 +1000,11 @@ input {
   font-size: var(--fs-body);
 }
 .vm-home-toggle { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.vm-mining { display: grid; gap: 6px; max-width: min(340px, 72vw); }
+.vm-mining p { margin: 0; }
+.vm-mining p span { opacity: 0.8; }
+.vm-mining div { display: flex; flex-wrap: wrap; gap: 6px; }
+.vm-mining button { display: flex; align-items: center; gap: 6px; min-width: 44px; min-height: 44px; padding: 0 10px; }
 .vm-builder {
   position: absolute;
   left: calc(16px + var(--sal));
@@ -3458,6 +3463,14 @@ html.vm-sheet-page body {
     right: calc(220px + var(--sar));
     top: calc(8px + var(--sat));
     bottom: auto;
+  }
+  .vm-home-entry.vm-mining {
+    display: grid;
+    left: auto;
+    right: calc(64px + var(--sar));
+    top: calc(64px + var(--sat));
+    bottom: auto;
+    padding: 6px 8px;
   }
 }
 @media (orientation: landscape) and (max-height: 460px) and (min-width: 601px) {

@@ -3,8 +3,9 @@ import { test } from "node:test";
 import { PLOT, pointInPlot } from "../systems/homestead.ts";
 import { BOSSES } from "../data/bosses.ts";
 import { PORTALS, SHRINES } from "../data/zones.ts";
+import { QUEST_SITE_ANCHORS } from "./protectedAnchors.ts";
 import { landRefusal } from "./digProtection.ts";
-import { BELL, BOUNDS, CASTLE_DOOR, PATH_CAMP, PATH_EAST, PATH_MAIN, PATH_SHRINE, SPAWN } from "./layout.ts";
+import { BELL, BOUNDS, CASTLE_DOOR, HILL, PATH_CAMP, PATH_EAST, PATH_MAIN, PATH_SHRINE, SPAWN, VILLAGE } from "./layout.ts";
 
 const refuse = landRefusal({ height: () => 0, water: (x) => (x > 200 ? 1 : 0), plot: (x, z, p) => pointInPlot(x, z, p) });
 const at = (x: number, z: number, j = -1) => refuse([Math.floor(x), j, Math.floor(z)]);
@@ -16,6 +17,19 @@ test("roads, the bell, the castle door, shrines, gates, boss grounds, water and 
   for (const s of kept) for (const j of [-1, -4]) assert.ok(at(s.x, s.z, j), JSON.stringify(s));
   assert.match(at(210, 0)!, /water/);
   assert.match(at(PLOT.x + 2, PLOT.z + 2)!, /homestead/);
+});
+
+test("the village and the castle are whole between their houses and walls, and no boss ground or quest site can be undermined", () => {
+  const disc = (s: { x: number; z: number }, r: number, depths: number[]) => {
+    for (let a = 0; a < 12; a++) for (const k of [0, 0.5, 0.9]) for (const j of depths) {
+      const x = s.x + Math.cos(a * Math.PI / 6) * r * k, z = s.z + Math.sin(a * Math.PI / 6) * r * k;
+      assert.ok(at(x, z, j), `${x.toFixed(0)}, ${z.toFixed(0)}, ${j}`);
+    }
+  };
+  disc(VILLAGE, VILLAGE.r, [-1, -6]);
+  disc(HILL, 26, [-1, -6, -14, -40]);
+  for (const b of Object.values(BOSSES)) if (b.zone === "over") disc(b, b.r, [-1, -6, -14, -40]);
+  for (const q of QUEST_SITE_ANCHORS) if (q.zone === "over") disc(q, q.radius, [-1, -14, -40]);
 });
 
 test("nothing can be piled up on a road, and a deep tunnel may pass under it", () => {

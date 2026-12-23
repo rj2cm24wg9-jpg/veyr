@@ -29,6 +29,7 @@ import { bagItemLabel } from "./ui/bagItemLabel";
 import { ZoneLoading } from "./ui/ZoneLoading";
 import { usePanelFocus } from "./ui/usePanelFocus";
 import { Homestead } from "./ui/Homestead";
+import { Mining } from "./ui/Mining";
 import { Glyph, IconDefs, ItemIcon } from "./ui/icons";
 import { Online, PlayerKey, copyText, hasJoinLink } from "./ui/Online";
 import { TitleBackdrop } from "./ui/TitleBackdrop";
@@ -737,7 +738,8 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
       <div className={`vm-vignette ${hurt ? "hurt" : ""} ${low ? "low" : ""}`} />
       {showControls && <Controls api={api} hud={hud} />}
       {showControls && !building && !home?.chest && <Hotbar api={api} hud={hud} />}
-      {showControls && home && <Homestead api={api} home={home} pad={hud.pad} />}
+      {showControls && hud.dig && !home?.chest && <Mining dig={hud.dig} api={api} pad={hud.pad} />}
+      {showControls && home && (!hud.dig || home.chest) && <Homestead api={api} home={home} pad={hud.pad} />}
       <div className="vm-hud">
         <div className="vm-vitals">
           <div className="vm-id">

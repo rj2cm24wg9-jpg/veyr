@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import * as THREE from "three";
 import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
 import type { Pass } from "three/examples/jsm/postprocessing/Pass.js";
-import { createPost } from "./post.ts";
+import { BLOOM_SOURCE, createPost, SKY_GLOW, SKY_GLOW_SHARE } from "./post.ts";
 
 test("post keeps the opaque finite-RGB input before bloom and grades to screen", () => {
   const scene = new THREE.Scene();
@@ -64,4 +64,20 @@ test("post keeps the opaque finite-RGB input before bloom and grades to screen",
   assert.equal(intermediateDisposals, 1);
   const on = [...passes].filter(([, p]) => (p as Pass).enabled).map(([name]) => name);
   assert.deepEqual(on, ["input", "bloom", "grade"], "Medium keeps the short chain");
+});
+
+test("by day the open sky is not a lamp: only the sun and its halo feed the glow, and only a share of them", () => {
+  const post = createPost({ getPixelRatio: () => 1 } as unknown as THREE.WebGLRenderer, new THREE.Scene(), new THREE.PerspectiveCamera());
+  const bloom = new Map(post.passes()).get("bloom") as { materialHighPassFilter: THREE.ShaderMaterial; threshold: number };
+  const u = bloom.materialHighPassFilter.uniforms;
+  assert.equal(bloom.materialHighPassFilter.fragmentShader, BLOOM_SOURCE);
+  assert.ok(u.tDepth.value instanceof THREE.DepthTexture, "the filter must see which pixels are bare sky");
+  // what an open noon sky (about 1.2 linear) adds over the whole picture; the stock filter added all of it
+  const t = Math.min(1, Math.max(0, (1.2 - SKY_GLOW[0]) / (SKY_GLOW[1] - SKY_GLOW[0])));
+  assert.equal(t * t * (3 - 2 * t) * SKY_GLOW_SHARE, 0);
+  assert.ok(SKY_GLOW_SHARE <= 0.25, "the halo round the sun is wide: in full it whites out the view into the light");
+  assert.equal(u.uDay.value, 0);
+  post.setDaylight(1);
+  assert.equal(u.uDay.value, 1);
+  assert.match(BLOOM_SOURCE, /, v \), uDay \)/, "after dark flames and the moon against the sky keep their glow");
 });

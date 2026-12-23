@@ -3,6 +3,7 @@ import { flatten } from "../engine/kit.ts";
 import { vertexPbr } from "../engine/surface.ts";
 import { PLAY_ITEMS as ITEMS } from "../data/items.ts";
 import { homeAxe, homeBlade, homeSpear } from "./home-arms.ts";
+import { addTierTool } from "./tier-tools.ts";
 
 /** One draw per weapon: steel, brass, wood and hide keep their own shine through a per-vertex attribute. */
 const heldMat = vertexPbr(new THREE.MeshStandardMaterial({ vertexColors: true }));
@@ -79,6 +80,7 @@ function meshyHammer(out: THREE.Group, stand: THREE.Object3D) {
 function buildWeapon(id: string): THREE.Group {
   const g = new THREE.Group();
   const grip = lam(0x3c2a1c);
+  if (addTierTool(g, id)) return g;
   switch (id) {
     case "wpn_stone_knife": {
       g.add(mesh(new THREE.CylinderGeometry(0.022, 0.026, 0.16, 6), lam(0x7a5e40), 0, 0.02, 0));

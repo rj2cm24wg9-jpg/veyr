@@ -67,7 +67,7 @@ export default defineConfig({
         manualChunks(id) {
           // Hearthfen market set pieces (packed mesh data + builders) get their own cached chunk so
           // Game-*.js stays under the 900 kB budget; still a static dependency, loaded with the game.
-          if (/\/src\/game\/world\/hearthfen-[^/]+\.ts$/.test(id)) return "hearthfen";
+          if (/\/src\/game\/(world\/hearthfen-[^/]+|(world|data)\/second-bell)\.ts$/.test(id)) return "hearthfen";
           // The fire library is third-party and seldom changes: its own cached chunk, loaded with the game as before.
           if (id.includes("/src/game/vendor/patch-fire/")) return "patch-fire";
           // The ore seams' packed rocks and spoil tub: data alone, for the same reason.

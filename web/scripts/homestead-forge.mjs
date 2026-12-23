@@ -38,12 +38,12 @@ try {
   const panel = page.getByRole("region", { name: "Homestead building" });
   await panel.waitFor();
   const place = async (name, x, z, count) => {
-    await tap(page, name);
+    await tap(page, new RegExp(`^${name}: `));
     const point = await V("homesteadScreen", x, z);
     await page.mouse.move(point.x, point.y);
     await V("arrive");
     await page.waitForFunction(() => document.querySelector(".vm-builder")?.getAttribute("data-valid") === "true");
-    await tap(page, "Place piece");
+    await tap(page, `Place ${name}`);
     await page.waitForFunction((n) => document.querySelector(".vm-builder")?.getAttribute("data-piece-count") === String(n), count);
   };
   await place("Home Forge", 13, -38, 1);

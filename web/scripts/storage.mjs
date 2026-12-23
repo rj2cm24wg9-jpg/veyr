@@ -84,12 +84,12 @@ try {
   // build a chest beside the plot centre
   await page.keyboard.press("KeyB");
   await page.getByRole("region", { name: "Homestead building" }).waitFor();
-  await tap(page, "Chest");
+  await tap(page, /^Chest: /);
   const point = await V("homesteadScreen", 11, -38);
   await page.mouse.move(point.x, point.y);
   await V("arrive");
   await page.waitForFunction(() => document.querySelector(".vm-builder")?.getAttribute("data-valid") === "true");
-  await tap(page, "Place piece");
+  await tap(page, "Place Chest");
   await page.waitForFunction(() => document.querySelector(".vm-builder")?.getAttribute("data-piece-count") === "1");
   await tap(page, "Exit build mode");
 
@@ -298,11 +298,11 @@ try {
   const footer = await page.evaluate(() => document.querySelector('[data-testid="bag-slots"]')?.textContent ?? "");
   check(/Backpack \d+\/20 slots/.test(footer), `the backpack screen shows its slots ("${footer}")`);
   await shot("07-backpack-screen");
-  await tap(page, "Copper Sword");
+  await tap(page, /^Copper Sword(, .*)?$/);
   const hadSword = (await V("state")).items.includes("wpn_copper_sword:1");
-  await tap(page, "Equip", { optional: true });
-  await settle(6);
-  check(hadSword && await page.evaluate(() => [...document.querySelectorAll(".vm-item.eq")].some((b) => b.getAttribute("aria-label") === "Copper Sword")), "11 equipping the copper sword still works");
+  await tap(page, "Equip Copper Sword");
+  await page.waitForFunction(() => [...document.querySelectorAll(".vm-item.eq")].some((b) => /^Copper Sword(, .*)?, equipped$/.test(b.getAttribute("aria-label") ?? ""))).catch(() => {});
+  check(hadSword && await page.evaluate(() => [...document.querySelectorAll(".vm-item.eq")].some((b) => /^Copper Sword(, .*)?, equipped$/.test(b.getAttribute("aria-label") ?? ""))), "11 equipping the copper sword still works");
   await page.locator(".vm-tabs").getByRole("button", { name: /^Craft/ }).evaluate((b) => b.click());
   const bandage = page.locator(".vm-craft").filter({ hasText: "Bandage" }).first();
   await bandage.scrollIntoViewIfNeeded();

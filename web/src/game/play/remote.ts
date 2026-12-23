@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { doing } from "./doing";
 import { Poser, buildRealisticHuman, poseHuman, type HumanAction, type HumanLook, type Rig } from "../engine/rig";
 import type { PlayerState } from "./env";
 import type { ZoneId } from "../data/zones";
@@ -52,6 +53,8 @@ const RING_FADE_DOWN = 32;
 const RING_FAR_DOWN = 52;
 const RING_AMBER = 0xffb257;
 const RING_DOWN = 0xd9533a;
+/** seconds the tag of a job stays after its last swing, so that it does not flicker between presses */
+const DOING_LINGER = 1.2;
 
 /**
  * One ring, soft at both edges, with a notch ahead of it for the way its owner faces: flat on the ground, +z forward, 1 draw.
@@ -93,6 +96,7 @@ function ring() {
   mesh.name = "peer-ring";
   mesh.onBeforeRender = (_r, _s, camera) => {
     const d = _eye.setFromMatrixPosition(camera.matrixWorld).distanceTo(_at.setFromMatrixPosition(mesh.matrixWorld));
+    mesh.userData.eye = camera; // kept: this hook only runs while the ring is on screen, the tag needs the distance always
     const down = !!mesh.userData.down;
     const grow = THREE.MathUtils.smoothstep(d, RING_GROW_FROM, RING_GROW_TO);
     m.opacity = THREE.MathUtils.lerp(down ? 0.9 : 0.7, 0.95, grow) * (1 - THREE.MathUtils.smoothstep(d, down ? RING_FADE_DOWN : RING_FADE, down ? RING_FAR_DOWN : RING_FAR));
@@ -134,6 +138,9 @@ export class RemotePlayer {
   private actor: ModelActor | null = null;
   /** the ring on the ground; it hangs beside the body, which is rebuilt and hidden under it as armour and models change */
   private ring = ring();
+  /** the tag above the nameplate naming the job they are at, and the seconds it has left */
+  private tag = document.createElement("em");
+  private busy = 0;
 
   constructor(public cid: string, public charId: string, public name: string, private look: HumanLook, private body: number, private parent: (zone: ZoneId) => THREE.Object3D | null, overlay: HTMLElement) {
     this.rig = buildRealisticHuman(look);
@@ -145,6 +152,12 @@ export class RemotePlayer {
     this.plate.className = "vm-plate";
     this.plate.innerHTML = `<span></span><i><b></b></i>`;
     (this.plate.firstChild as HTMLElement).textContent = name;
+    this.tag.className = "vm-doing";
+    // hung above the plate, so the name and health bar stay where they were; between them in the page, as Game takes the
+    // plate's last child for the health bar
+    this.tag.style.cssText = "display:none;position:absolute;left:50%;bottom:100%;transform:translateX(-50%);margin-bottom:2px;padding:1px 8px;" +
+      "border-radius:9px;border:1px solid rgba(201,160,90,.6);background:rgba(24,19,14,.8);color:#f0d9a0;font-size:11px;font-style:normal;line-height:1.5;letter-spacing:.04em;white-space:nowrap";
+    this.plate.insertBefore(this.tag, this.plate.lastChild);
     this.plate.style.display = "none";
     overlay.appendChild(this.plate);
     this.dress();
@@ -259,6 +272,12 @@ export class RemotePlayer {
       this.action = n.a;
       this.at = n.at;
       this.dur = Math.max(0.05, n.du);
+      const job = doing(this.action, this.dur);
+      if (job) {
+        this.tag.textContent = job;
+        this.busy = this.dur + DOING_LINGER;
+      } else if (this.action === "none") this.busy = Math.min(this.busy, DOING_LINGER); // done, or broken off
+      else this.busy = 0; // they have turned to something else
     }
     if ((n.ar ?? "") !== this.armour) {
       // armour is part of the body mesh: rebuild it, then hang the weapon and shield again
@@ -330,6 +349,13 @@ export class RemotePlayer {
     if (!g.parent && n.zn === localZone) this.parent(n.zn)?.add(g);
     g.visible = n.zn === localZone && !!g.parent;
     this.ring.visible = g.visible;
+    this.busy = Math.max(0, this.busy - dt);
+    const doingNow = this.busy > 0 && !this.state.dead;
+    this.tag.style.display = doingNow ? "" : "none";
+    // it thins and goes with distance just as the ring under them does
+    const eye = this.ring.userData.eye as THREE.Camera | undefined;
+    const off = eye ? _eye.setFromMatrixPosition(eye.matrixWorld).distanceTo(_at.set(s.x, s.y, s.z)) : 0;
+    if (doingNow) this.tag.style.opacity = (1 - THREE.MathUtils.smoothstep(off, RING_FADE, RING_FAR)).toFixed(2);
     if (!g.visible) return;
     g.position.set(s.x, s.y, s.z);
     g.rotation.y = s.yaw;

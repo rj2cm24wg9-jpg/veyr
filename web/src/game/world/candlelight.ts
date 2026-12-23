@@ -12,7 +12,7 @@ export const REACH = 6, SLOTS = 6, BINS = 256;
 /** A slow, uneven breath of a few percent; never a blink. */
 export const flicker = (seconds: number) => 1 + 0.035 * Math.sin(seconds * 5.1) + 0.025 * Math.sin(seconds * 8.7 + 1.3) + 0.02 * Math.sin(seconds * 13.9 + 0.4);
 /** Firelight is lost in sunlight: whole at night, most of it at dusk, a faint warm patch at noon. */
-export const inDaylight = (sun: number) => 1 - 0.8 * THREE.MathUtils.smoothstep(sun, 1.2, 2.4);
+export const inDaylight = (sun: number) => 1 - 0.9 * THREE.MathUtils.smoothstep(sun, 1.2, 2.4);
 
 type Fire = {
   /** where the light is cast from, in the piece's own space: beside or above the flame, or it would only skim what lies level with it */

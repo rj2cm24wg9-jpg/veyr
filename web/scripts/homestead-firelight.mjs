@@ -121,7 +121,10 @@ try {
   for (const x of [9, 11, 13, 15]) await place("Wall", x, -45);
   for (const x of [9, 11, 13, 15]) await place("Floor", x, -46);
   await place("Wall", ...WALL, 1);
-  const dark = await see("0-dark"), noonDark = await see("0-noon", 12.5);
+  // noon first: the very first night picture is taken before the higher tiers have settled into the dark
+  const noonDark = await see("0-noon", 12.5);
+  await see("0-settle"); // the first picture of the night after noon still reads lighter on the higher tiers
+  const dark = await see("0-dark");
   assert.ok(Math.max(...dark.own, ...dark.behind, ...dark.far) < 45, "both rooms are dark at 23:00 before a fire is built");
   for (const [name, drop] of [["Torch post", 0.65], ["Lantern post", 0.65], ["Stone Furnace", 0.8], ["Home Forge", 0.8], ["Campfire", 1.3]]) {
     const id = name.toLowerCase().replace(" ", "-");

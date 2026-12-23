@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { surface } from "../engine/surface";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { tag } from "../engine/tag";
-import { BUILD, BUILD_LIMIT, emptyHomestead, isWall, PLOT, pieceKey, pieceKinds, piecePoint, type Homestead, type Piece, type PieceKind } from "../systems/homestead";
+import { BUILD, BUILD_LIMIT, emptyHomestead, isWall, PLOT, pieceKey, pieceKinds, piecePoint, terrainSamples, WOOD_DECK_BOTTOM, WOOD_DECK_TOP, woodDeckFit, type Homestead, type Piece, type PieceKind } from "../systems/homestead";
 import { groundAlongRay } from "../systems/build-site";
 import { bedrollGeometry, createHomeBed } from "./bedroll";
 import { candlelit, kindle } from "./candlelight";
@@ -13,7 +13,7 @@ const oak = 0xc89152;
 const iron = 0x454d50;
 const stone = 0x8f8e7d;
 const radians = (p: Piece) => p.turn * Math.PI / 2;
-const deckY = 0.16;
+const deckY = WOOD_DECK_TOP;
 const stairSteps = 8;
 const stairRun = 1.6;
 
@@ -40,7 +40,7 @@ function builtin(kind: PieceKind): THREE.BufferGeometry {
   return model((box, cylinder) => {
     if (kind === "floor" || kind === "roof") {
       const y = kind === "roof" ? PLOT.height : deckY - 0.1;
-      box(0, y - 0.07, 0, 1.98, 0.17, 1.98, timber);
+      box(0, kind === "floor" ? WOOD_DECK_BOTTOM + 0.085 : y - 0.07, 0, 1.98, 0.17, 1.98, timber);
       for (let i = 0; i < 5; i++) box((i - 2) * 0.4, y + 0.045, 0, 0.38, 0.11, 1.97, kind === "roof" ? [0x444d49, 0x576058][i % 2] : [oak, 0xbb8048][i % 2]);
     } else if (kind === "wall" || kind === "doorway" || kind === "fence") {
       const wall = kind !== "fence";
@@ -123,16 +123,23 @@ export function createHomesteadView(col: Colliders, groundAt: (x: number, z: num
   }
   const batches = new Map<PieceKind, { mesh: THREE.InstancedMesh; pieces: Piece[] }>();
   const matrix = new THREE.Matrix4();
+  const scale = new THREE.Vector3(1, 1, 1);
   const ray = new THREE.Raycaster();
   const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   const hit = new THREE.Vector3();
   const floorCells = new Set<string>();
+  const woodDecks = new Map<Piece, ReturnType<typeof woodDeckFit>>();
+  const woodTops = new Map<string, number>();
+  let previewDeck: { x: number; z: number; turn: number; fit: ReturnType<typeof woodDeckFit> } | undefined;
   let surfaces: Piece[] = [];
   let active = false;
+  const fitDeck = (p: Piece) => woodDeckFit(terrainSamples(p.kind, piecePoint(p), p.turn, groundAt));
   function yOf(p: Piece) {
     const at = piecePoint(p);
     const ground = groundAt(at.x, at.z);
-    return ground + (BUILD[p.kind].footprint === "prop" && floorCells.has(`${p.i}:${p.j}`) && p.kind !== "stairs" ? deckY : 0);
+    const cell = `${p.i}:${p.j}`;
+    if (BUILD[p.kind].footprint !== "prop" || p.kind === "stairs" || !floorCells.has(cell)) return ground;
+    return woodTops.get(cell) ?? ground + deckY;
   }
   const fires = candlelit(solid);
   const homeBed = createHomeBed(root, solid, yOf);
@@ -155,8 +162,20 @@ export function createHomesteadView(col: Colliders, groundAt: (x: number, z: num
       col.drop("homestead");
       for (const batch of batches.values()) { batch.mesh.count = 0; batch.pieces = []; }
       floorCells.clear();
+      woodDecks.clear();
+      woodTops.clear();
+      previewDeck = undefined;
       surfaces = enabled ? plot.pieces.filter((p) => BUILD[p.kind].footprint === "floor" || p.kind === "roof" || p.kind === "stairs") : [];
-      for (const p of surfaces) if (BUILD[p.kind].footprint === "floor") floorCells.add(`${p.i}:${p.j}`);
+      for (const p of surfaces) {
+        if (BUILD[p.kind].footprint !== "floor") continue;
+        const cell = `${p.i}:${p.j}`;
+        floorCells.add(cell);
+        if (p.kind === "floor") {
+          const deck = fitDeck(p);
+          woodDecks.set(p, deck);
+          woodTops.set(cell, deck.top);
+        }
+      }
       if (!enabled) {
         fires.refresh(emptyHomestead(), yOf); // or the ground would stay lit by what is no longer there
         return;
@@ -179,7 +198,8 @@ export function createHomesteadView(col: Colliders, groundAt: (x: number, z: num
         for (const [index, p] of pieces.entries()) {
           const at = piecePoint(p);
           const yaw = radians(p);
-          matrix.makeRotationY(yaw).setPosition(at.x, yOf(p), at.z);
+          const deck = woodDecks.get(p);
+          matrix.makeRotationY(yaw).scale(scale.set(1, deck?.scale ?? 1, 1)).setPosition(at.x, deck?.origin ?? yOf(p), at.z);
           batch.mesh.setMatrixAt(index, matrix);
           // colliders compare against the mover's world height, so the eaves are measured from the ground the wall stands on;
           // the same 0.3 m allowance as walkHeight lets somebody on a neighbouring roof cross where the ground slopes
@@ -221,10 +241,17 @@ export function createHomesteadView(col: Colliders, groundAt: (x: number, z: num
       ghost.visible = lines.visible = !!p;
       if (!p) return;
       const { x, z } = piecePoint(p);
-      const y = yOf(p);
-      grid.position.set(x, y + 0.005, z);
+      let deck = woodDecks.get(p);
+      if (p.kind === "floor" && !deck) {
+        if (!previewDeck || previewDeck.x !== x || previewDeck.z !== z || previewDeck.turn !== p.turn)
+          previewDeck = { x, z, turn: p.turn, fit: fitDeck(p) };
+        deck = previewDeck.fit;
+      }
+      const y = deck?.origin ?? yOf(p);
+      grid.position.set(x, (deck?.top ?? y) + 0.005, z);
       ghost.geometry = geometry(p.kind);
       ghost.position.set(x, y + 0.022, z);
+      ghost.scale.y = deck?.scale ?? 1;
       ghost.rotation.y = radians(p);
       const tint = ok ? removing ? 0xffba54 : 0x70ed9a : 0xff5c54;
       preview.color.setHex(tint);
@@ -245,6 +272,8 @@ export function createHomesteadView(col: Colliders, groundAt: (x: number, z: num
         const dx = x - at.x;
         const dz = z - at.z;
         if (Math.max(Math.abs(dx), Math.abs(dz)) > 1.01) continue;
+        const deck = woodDecks.get(p);
+        if (deck) { y = Math.max(y, deck.top); continue; }
         const ground = groundAt(at.x, at.z);
         if (BUILD[p.kind].footprint === "floor") y = Math.max(y, ground + deckY);
         else if (p.kind === "roof" && previous >= ground + PLOT.height - 0.3) y = Math.max(y, ground + PLOT.height + 0.1);

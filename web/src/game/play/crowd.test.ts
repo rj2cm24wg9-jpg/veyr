@@ -2,8 +2,9 @@
 //   node --experimental-strip-types --test src/game/play/crowd.test.ts
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CROWD_BUDGET, crowdSpots } from "./crowd.ts";
-import { FRAMES, ROWS, bakeCostume, type Costume } from "../engine/crowd.ts";
+import { COSTUMES, CROWD_BUDGET, crowdPlan, crowdSpots } from "./crowd.ts";
+import { HEARTHFEN_LIFE, outfit } from "./village-life.ts";
+import { CLIPS, FRAMES, ROWS, bakeCostume, type Costume } from "../engine/crowd.ts";
 
 const stops = [
   { x: 4.6, z: -4.2, wait: 20 }, { x: 4.8, z: -6.4, wait: 6 }, { x: -6.2, z: 9.5, wait: 14 }, { x: -6.6, z: 12.2, wait: 8 },
@@ -28,7 +29,7 @@ test("the budget falls with the tier and Low draws the fewest costumes", () => {
 
 test("no stops, no crowd", () => assert.deepEqual(crowdSpots([], 16), []));
 
-const base: Costume = { skin: 0xd8b8a0, hair: 0x333333, top: 0x886644, bottom: 0x444444, boots: 0x222222, cut: "tunic", height: 1.75 };
+const base: Costume = { boots: 0x222222, cut: "tunic", height: 1.75 };
 
 test("baked bodies are light, human-sized and animated", () => {
   for (const cut of ["tunic", "dress", "cloak"] as const) {
@@ -49,4 +50,84 @@ test("baked bodies are light, human-sized and animated", () => {
     assert.ok(diff(FRAMES, FRAMES + FRAMES / 4) > 0.1, "walk swings the limbs");
     assert.ok(diff(0, FRAMES / 4) < 0.05, "idle is a breath, not a stride");
   }
+});
+
+test("work clips move the arms, planted feet stay put, and a tool folds away when it is not in use", () => {
+  const b = bakeCostume(base);
+  const n = b.geometry.getAttribute("position").count;
+  const data = b.vat.image.data as Float32Array;
+  const at = (clip: (typeof CLIPS)[number], f: number, i: number) => { const o = ((CLIPS.indexOf(clip) * FRAMES + f) * n + i) * 4; return [data[o], data[o + 1], data[o + 2]]; };
+  for (const clip of ["talk", "sweep", "hoe"] as const) {
+    let hand = 0, foot = 0;
+    for (let i = 0; i < n; i++) for (let f = 1; f < FRAMES; f++) {
+      const p = at(clip, 0, i), q = at(clip, f, i), d = Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+      if (at("idle", 0, i)[1] < 0.1) foot = Math.max(foot, d);
+      else hand = Math.max(hand, d);
+    }
+    assert.ok(hand > 0.12, `${clip} moves ${hand}`);
+    assert.ok(foot < 0.03, `${clip} feet slide ${foot}`);
+  }
+  // nothing pokes through the ground, and only the sweeper's broom reaches out past arm's length at the floor
+  for (let i = 0; i < data.length; i += 4) assert.ok(data[i + 1] > -0.06, `below ground ${data[i + 1]}`);
+  const reach = (clip: (typeof CLIPS)[number]) => { let r = 0; for (let i = 0; i < n; i++) { const p = at(clip, 0, i); if (p[1] < 0.2) r = Math.max(r, Math.hypot(p[0], p[2])); } return r; };
+  assert.ok(reach("sweep") > 0.4 && reach("idle") < 0.35, `${reach("sweep")} ${reach("idle")}`);
+});
+
+test("colours are light enough to read: no villager is a silhouette", () => {
+  // the regression this guards: converting sRGB to linear twice left every cloth under 2% grey
+  const b = bakeCostume(base);
+  const col = b.geometry.getAttribute("color"), part = b.geometry.getAttribute("aPart");
+  let sum = 0, k = 0;
+  for (let i = 0; i < col.count; i++) if (part.getX(i) > 0) { sum += col.getX(i); k++; assert.ok(col.getX(i) > 0.4, "even a fold keeps the person's own colour"); }
+  assert.ok(sum / k > 0.8, `mean shade ${sum / k}`);
+});
+
+test("neighbours do not share an outfit", () => {
+  for (const cut of ["tunic", "dress", "cloak"] as const) {
+    const tops = new Set(Array.from({ length: 8 }, (_, i) => outfit(i, 1234, cut).top));
+    assert.equal(tops.size, 8);
+    for (let i = 0; i < 40; i++) assert.notEqual(outfit(i, 1234, "dress").top, outfit(i, 1234, "dress").bottom);
+  }
+});
+
+test("Hearthfen's rounds: every tier fits its budget, Low sees work, talk and walking, pairs face each other", () => {
+  for (const tier of ["low", "medium", "high"] as const) {
+    const plan = crowdPlan(crowdSpots(stops, CROWD_BUDGET[tier].people), HEARTHFEN_LIFE, tier, "crowd-over");
+    assert.ok(plan.length <= CROWD_BUDGET[tier].people);
+    assert.ok(plan.every((p) => p.k < CROWD_BUDGET[tier].costumes && p.k < COSTUMES.length));
+  }
+  const low = HEARTHFEN_LIFE.slice(0, CROWD_BUDGET.low.people);
+  const clips = new Set(low.flatMap((j) => j.stops.map((s) => s.clip)));
+  for (const c of ["sweep", "hoe", "talk"] as const) assert.ok(clips.has(c), c);
+  assert.ok(low.some((j) => j.gait === "carry"));
+  assert.equal(new Set(HEARTHFEN_LIFE.map((j) => j.id)).size, HEARTHFEN_LIFE.length);
+  const turns = HEARTHFEN_LIFE.filter((j) => j.turn !== undefined);
+  for (const a of turns) {
+    const b = turns.find((o) => o !== a && Math.hypot(o.stops[0].x - a.stops[0].x, o.stops[0].z - a.stops[0].z) < 2.2);
+    assert.ok(b && b.turn !== a.turn, a.id + " has somebody to talk to");
+    const want = Math.atan2(b!.stops[0].x - a.stops[0].x, b!.stops[0].z - a.stops[0].z), f = a.stops[0].face!;
+    assert.ok(Math.cos(want - f) > 0.9, `${a.id} faces ${b!.id}: ${want.toFixed(2)}`);
+  }
+});
+
+test("a crowd member works, turns to a player who comes close, greets once, and walks the round", async () => {
+  const { Crowd } = await import("./crowd.ts");
+  const THREE = await import("three");
+  const c = new Crowd(new THREE.Group(), "over", [], "low", "crowd-over", () => 0, HEARTHFEN_LIFE);
+  const cam = { x: 0, z: 0 }, free = (x: number, z: number) => ({ x, z });
+  const step = (s: number, me: { x: number; z: number }) => { for (let i = 0; i < s * 20; i++) c.update(0.05, false, true, () => 0, free, me, cam); };
+  const said = () => { const out: string[] = []; c.eachSpeech((id) => out.push(id)); return out; };
+  step(2, { x: 60, z: 60 });
+  assert.equal(c.roll().find((m) => m.id === "south-bed")!.clip, "hoe");
+  assert.deepEqual(said(), []);
+  const g = c.roll().find((m) => m.id === "gossip-a")!;
+  step(1, { x: g.x, z: g.z - 2 });
+  assert.ok(said().includes("gossip-a"));
+  step(8, { x: g.x, z: g.z - 2 });
+  assert.ok(!said().includes("gossip-a"), "not over and over");
+  const seen = new Set<number>();
+  for (let i = 0; i < 200; i++) { step(1, { x: 60, z: 60 }); seen.add(c.roll().find((m) => m.id === "road-walker")!.at); }
+  assert.equal(seen.size, HEARTHFEN_LIFE.find((j) => j.id === "road-walker")!.stops.length);
+  c.update(0.05, true, true, () => 0, free, cam, cam);
+  assert.ok(c.roll().every((m) => !m.show), "indoors at night");
 });

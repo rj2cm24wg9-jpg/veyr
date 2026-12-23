@@ -3,150 +3,295 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import type { DisposeLater } from "./dispose";
 
 /**
- * Instanced background people. One InstancedMesh per costume; each is a ~600-triangle human (7.5 heads tall,
- * rounded limbs, no chibi proportions) whose idle and walk cycles are baked once into a float texture and played
- * on the GPU, so a crowd of forty is three to five draw calls and no per-person skinning or mixer.
+ * Instanced background people. One InstancedMesh per body shape; each is a human of under a thousand triangles
+ * (7.5 heads tall, rounded limbs, no chibi proportions) whose clips (stand, walk, talk, sweep, hoe, carry, stand with a basket) are
+ * baked once into a float texture and played on the GPU, so a crowd of forty is three to five draw calls and no
+ * per-person skinning or mixer. Skin, hair and the two cloth colours are per person, so nobody shares an outfit
+ * and variety costs no draw call. A broom, a hoe and a basket are part of the body and folded away to a point in
+ * the clips that do not use them.
  *
  * The body is built from primitives in this file (no third-party asset, no texture). It is for people seen beyond
- * a few metres; anyone you can talk to is a full KayKit body (engine/npcdress.ts).
+ * a few metres; anyone you can talk to is a full KayKit or Meshy body (engine/npcdress.ts).
  */
 
 export type Costume = {
-  skin: number;
-  hair: number;
-  top: number;
-  bottom: number;
   boots: number;
-  /** "tunic": trousers and a belted tunic; "dress": a long skirt; "cloak": a hooded cloak, hunched */
+  /** "tunic": trousers and a belted tunic; "dress": a long skirt and apron; "cloak": a hooded cloak, hunched */
   cut: "tunic" | "dress" | "cloak";
   /** a hat: straw brim, or none */
   hat?: "straw" | "cap";
   height: number;
 };
 
-/** 12 frames of idle, then 12 of walk, as rows of the texture */
+/** One person's colours (sRGB hex), applied per instance. */
+export type Outfit = { skin: number; hair: number; top: number; bottom: number };
+
+/** 12 frames of each clip, one after another, as rows of the texture */
 export const FRAMES = 12;
-export const ROWS = FRAMES * 2;
+export const CLIPS = ["idle", "walk", "talk", "sweep", "hoe", "carry", "hold"] as const;
+export type Clip = (typeof CLIPS)[number];
+export const ROWS = FRAMES * CLIPS.length;
+/** cycles a second of the clips that stay on the spot; walking clips run at pace / STRIDE */
+const RATE: Record<Clip, number> = { idle: 0.22, walk: 1, talk: 0.32, sweep: 0.5, hoe: 0.45, carry: 1, hold: 0.22 };
+/** metres covered by one walk cycle at full height: twice the ground a planted foot passes under the hip */
+const SWING = 0.36;
+export const STRIDE = 4 * 0.93 * Math.sin(SWING);
 
-type Part = { geo: THREE.BufferGeometry; pivot: THREE.Vector3; kind: "static" | "legL" | "legR" | "armL" | "armR" | "head" | "torso" };
+type Kind = "static" | "legL" | "legR" | "shinL" | "shinR" | "armL" | "armR" | "foreL" | "foreR" | "head" | "torso" | "broom" | "hoe" | "basket";
+type Part = { geo: THREE.BufferGeometry; kind: Kind };
+/** which of a person's colours a vertex takes; 0 keeps the vertex colour as it is */
+const FIXED = 0, SKIN = 1, HAIR = 2, TOP = 3, BOTTOM = 4;
 
-function tint(geo: THREE.BufferGeometry, color: number) {
+/** `color` is a plain sRGB hex for FIXED parts, or a grey shade (0..1) that multiplies the person's own colour. */
+function tint(g: THREE.BufferGeometry, part: number, color: number) {
   // indexed on purpose: the baked frames hold one column per unique vertex, and a float texture is at most 4096 wide
-  const g = geo;
   g.deleteAttribute("uv");
-  const c = new THREE.Color(color).convertSRGBToLinear();
+  // THREE.Color already turns an sRGB hex into linear; converting again here once made every villager near black
+  const c = part === FIXED ? new THREE.Color(color) : new THREE.Color().setScalar(color);
   const n = g.getAttribute("position").count;
   const col = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) col.set([c.r, c.g, c.b], i * 3);
   g.setAttribute("color", new THREE.BufferAttribute(col, 3));
+  g.setAttribute("aPart", new THREE.BufferAttribute(new Float32Array(n).fill(part), 1));
   return g;
 }
 
-/** a tapered limb segment from `a` down to `b` */
-function limb(a: THREE.Vector3, b: THREE.Vector3, ra: number, rb: number, color: number, sides = 7) {
+/** a tapered limb segment from `a` down to `b`; open ended, since every end sits inside the next piece */
+function limb(a: THREE.Vector3, b: THREE.Vector3, ra: number, rb: number, part: number, color: number, sides = 7) {
   const len = a.distanceTo(b);
-  const g = new THREE.CylinderGeometry(ra, rb, len, sides, 1);
+  const g = new THREE.CylinderGeometry(ra, rb, len, sides, 1, true);
   const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), a.clone().sub(b).normalize());
   g.applyMatrix4(new THREE.Matrix4().compose(a.clone().add(b).multiplyScalar(0.5), q, new THREE.Vector3(1, 1, 1)));
-  return tint(g, color);
+  return tint(g, part, color);
 }
 
-function ball(c: THREE.Vector3, r: THREE.Vector3, color: number, ws = 9, hs = 7) {
+function ball(c: THREE.Vector3, r: THREE.Vector3, part: number, color: number, ws = 8, hs = 6) {
   const g = new THREE.SphereGeometry(1, ws, hs);
   g.applyMatrix4(new THREE.Matrix4().compose(c, new THREE.Quaternion(), r));
-  return tint(g, color);
+  return tint(g, part, color);
+}
+
+function slab(w: number, h: number, d: number, at: THREE.Vector3, part: number, color: number, rx = 0) {
+  const g = new THREE.BoxGeometry(w, h, d);
+  g.applyMatrix4(new THREE.Matrix4().compose(at, new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, 0, 0)), new THREE.Vector3(1, 1, 1)));
+  return tint(g, part, color);
+}
+
+/** An open skirt that hangs in folds: every other gore is drawn in and shaded, and the hem is darker and uneven. */
+function skirt(top: number, hem: number, len: number, gores: number, part: number, shade: number) {
+  const g = tint(new THREE.CylinderGeometry(top, hem, len, gores * 2, 1, true), part, shade);
+  const pos = g.getAttribute("position"), col = g.getAttribute("color");
+  const row = gores * 2 + 1;
+  for (let i = 0; i < pos.count; i++) {
+    const low = i >= row, inner = (i % row) % 2 === 1;
+    if (low) {
+      const k = inner ? 0.86 : 1.03;
+      pos.setXYZ(i, pos.getX(i) * k, pos.getY(i) + (inner ? 0.02 : 0), pos.getZ(i) * k);
+    }
+    const c = shade * (inner ? 0.62 : 1) * (low ? 0.82 : 1);
+    col.setXYZ(i, c, c, c);
+  }
+  g.computeVertexNormals();
+  return g;
 }
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+const HIP = 0.93, KNEE = 0.5, SHOULDER = 1.44, ELBOW = 1.16, WRIST = 0.91, SX = 0.195, HX = 0.092;
 
-/** The parts of one costume at 1.75 m, in metres, facing +z, feet on y = 0. */
+/** The parts of one costume at 1.75 m, in metres, facing +z, feet on y = 0. Tools are built around the hands at 0,0,0. */
 function parts(c: Costume): Part[] {
   const out: Part[] = [];
-  const add = (geo: THREE.BufferGeometry, kind: Part["kind"], pivot = V(0, 0, 0)) => out.push({ geo, pivot, kind });
-  const hipY = 0.93, shY = 1.44, sx = 0.2, hx = 0.092;
-  // legs: thigh and shin, boots over the foot
-  for (const [s, kind] of [[-1, "legL"], [1, "legR"]] as const) {
-    const hip = V(s * hx, hipY, 0);
-    const knee = V(s * hx * 0.95, 0.5, 0.012);
-    const ankle = V(s * hx * 0.9, 0.09, 0);
-    if (c.cut !== "dress") {
-      add(limb(hip, knee, 0.074, 0.058, c.bottom), kind, hip);
-      add(limb(knee, ankle, 0.056, 0.042, c.bottom), kind, hip);
-    } else {
-      add(limb(hip, knee, 0.066, 0.05, c.skin), kind, hip);
-      add(limb(knee, ankle, 0.05, 0.04, c.skin), kind, hip);
-    }
-    const boot = new THREE.BoxGeometry(0.085, 0.085, 0.2);
-    boot.applyMatrix4(new THREE.Matrix4().makeTranslation(s * hx * 0.9, 0.043, 0.04));
-    add(tint(boot, c.boots), kind, hip);
+  const add = (geo: THREE.BufferGeometry, kind: Kind) => out.push({ geo, kind });
+  const LINEN = 0x9c8b6a, WOOD = 0x8a6a42;
+  // legs: thigh and shin, a boot over the foot and calf
+  for (const [s, leg, shin] of [[-1, "legL", "shinL"], [1, "legR", "shinR"]] as const) {
+    const hip = V(s * HX, HIP, 0), knee = V(s * HX * 0.95, KNEE, 0.012), ankle = V(s * HX * 0.9, 0.07, 0);
+    // under a long skirt only the shins and boots ever show
+    if (c.cut === "tunic") add(limb(hip, knee, 0.08, 0.06, BOTTOM, 1), leg);
+    add(limb(knee, ankle, 0.058, 0.044, c.cut === "dress" ? SKIN : BOTTOM, 1), shin);
+    if (c.cut !== "dress") add(limb(V(s * HX * 0.93, 0.3, 0.006), ankle, 0.062, 0.05, FIXED, c.boots), shin);
+    add(slab(0.09, 0.085, 0.22, V(s * HX * 0.9, 0.043, 0.045), FIXED, c.boots), shin);
   }
-  // torso: a tapered body from hip to shoulder, shirt over it, a belt at the waist
+  // torso: a tapered body from hip to shoulder, a belt at the waist, and cloth below it
   const lean = c.cut === "cloak" ? 0.12 : 0;
-  const body = new THREE.CylinderGeometry(0.172, 0.138, 0.56, 9, 1);
-  body.scale(1.12, 1, 0.74);
-  body.applyMatrix4(new THREE.Matrix4().compose(V(0, 1.17, lean * 0.1), new THREE.Quaternion().setFromEuler(new THREE.Euler(lean, 0, 0)), V(1, 1, 1)));
-  add(tint(body, c.top), "torso");
-  const belt = new THREE.CylinderGeometry(0.15, 0.15, 0.05, 9, 1);
-  belt.scale(1.1, 1, 0.76);
-  belt.applyMatrix4(new THREE.Matrix4().makeTranslation(0, 0.96, 0));
-  add(tint(belt, c.cut === "dress" ? c.bottom : c.boots), "torso");
-  // arms: sleeve then hand
-  for (const [s, kind] of [[-1, "armL"], [1, "armR"]] as const) {
-    const sh = V(s * sx, shY, 0);
-    const el = V(s * (sx + 0.025), 1.14, 0.015);
-    const wr = V(s * (sx + 0.03), 0.9, 0.05);
-    add(limb(sh, el, 0.052, 0.042, c.top, 6), kind, sh);
-    add(limb(el, wr, 0.042, 0.032, c.top, 6), kind, sh);
-    add(ball(V(s * (sx + 0.032), 0.85, 0.06), V(0.032, 0.05, 0.026), c.skin, 6, 5), kind, sh);
+  const body = new THREE.CylinderGeometry(0.168, 0.142, 0.52, 9, 1, true);
+  body.scale(1.14, 1, 0.76);
+  body.applyMatrix4(new THREE.Matrix4().compose(V(0, 1.19, lean * 0.1), new THREE.Quaternion().setFromEuler(new THREE.Euler(lean, 0, 0)), V(1, 1, 1)));
+  add(tint(body, TOP, 1), "torso");
+  // the yoke: slopes from the neck out over both shoulder joints, so the arms grow out of the body
+  add(ball(V(0, SHOULDER - 0.015, lean * 0.12), V(0.225, 0.075, 0.115), TOP, 1, 8, 4), "torso");
+  const belt = new THREE.CylinderGeometry(0.156, 0.158, 0.055, 9, 1, true);
+  belt.scale(1.12, 1, 0.82);
+  belt.translate(0, 0.965, 0);
+  add(tint(belt, FIXED, c.boots), "torso");
+  // arms: shoulder cap, upper sleeve, forearm in rolled shirt linen, hand
+  for (const [s, arm, fore] of [[-1, "armL", "foreL"], [1, "armR", "foreR"]] as const) {
+    const sh = V(s * SX, SHOULDER - 0.01, 0), el = V(s * (SX + 0.02), ELBOW, 0), wr = V(s * (SX + 0.025), WRIST, 0.02);
+    add(ball(sh, V(0.06, 0.058, 0.062), TOP, 1, 6, 3), arm);
+    add(limb(sh, el, 0.057, 0.048, TOP, 0.94, 6), arm);
+    add(limb(V(s * (SX + 0.02), ELBOW + 0.02, 0), wr, 0.044, 0.033, c.cut === "cloak" ? TOP : FIXED, c.cut === "cloak" ? 0.9 : LINEN, 6), fore);
+    add(ball(V(s * (SX + 0.027), WRIST - 0.05, 0.028), V(0.032, 0.052, 0.03), SKIN, 0.96, 5, 4), fore);
   }
-  // skirt or cloak skirt: a flared cone over the legs
   if (c.cut === "dress") {
-    const sk = new THREE.CylinderGeometry(0.15, 0.3, 0.84, 11, 1, true);
+    const sk = skirt(0.155, 0.3, 0.86, 8, BOTTOM, 1);
     sk.scale(1, 1, 0.9);
-    sk.applyMatrix4(new THREE.Matrix4().makeTranslation(0, 0.56, 0));
-    add(tint(sk, c.bottom), "static");
+    sk.translate(0, 0.55, 0);
+    add(sk, "static");
+    add(slab(0.2, 0.6, 0.012, V(0, 0.66, 0.212), FIXED, LINEN, -0.155), "static");
   } else if (c.cut === "cloak") {
-    const sk = new THREE.CylinderGeometry(0.19, 0.34, 1.0, 11, 1, true);
+    const sk = skirt(0.19, 0.34, 1.0, 8, TOP, 0.92);
     sk.scale(1, 1, 0.9);
-    sk.applyMatrix4(new THREE.Matrix4().makeTranslation(0, 0.78, -0.03));
-    add(tint(sk, c.top), "static");
+    sk.translate(0, 0.78, -0.03);
+    add(sk, "static");
+  } else {
+    // the tunic's skirt to mid thigh: without it the hips read as a stick figure's
+    const sk = skirt(0.158, 0.21, 0.32, 7, TOP, 0.95);
+    sk.scale(1.1, 1, 0.86);
+    sk.translate(0, 0.8, 0);
+    add(sk, "static");
   }
   // neck and head: a head 0.23 m tall on a 1.75 m body is 7.5 heads
-  const headY = shY + 0.165 + lean * 0.12;
-  add(limb(V(0, shY + 0.03, 0.01), V(0, headY - 0.07, 0.02), 0.05, 0.045, c.skin, 6), "head", V(0, shY, 0));
-  add(ball(V(0, headY, 0.02 + lean * 0.14), V(0.088, 0.115, 0.1), c.skin, 10, 8), "head", V(0, shY, 0));
-  add(ball(V(0, headY + 0.03, -0.005 + lean * 0.14), V(0.093, 0.1, 0.105), c.hair, 10, 7), "head", V(0, shY, 0));
-  if (c.cut === "cloak") add(ball(V(0, headY + 0.01, -0.02 + lean * 0.14), V(0.125, 0.15, 0.14), c.top, 10, 8), "head", V(0, shY, 0));
-  if (c.hat === "straw") {
-    const brim = new THREE.CylinderGeometry(0.2, 0.2, 0.012, 14, 1);
-    brim.applyMatrix4(new THREE.Matrix4().makeTranslation(0, headY + 0.085, 0.02));
-    add(tint(brim, 0xb89c5a), "head", V(0, shY, 0));
-    const crown = new THREE.CylinderGeometry(0.075, 0.095, 0.075, 10, 1);
-    crown.applyMatrix4(new THREE.Matrix4().makeTranslation(0, headY + 0.125, 0.02));
-    add(tint(crown, 0xa98a4c), "head", V(0, shY, 0));
-  } else if (c.hat === "cap") {
-    add(ball(V(0, headY + 0.07, 0), V(0.1, 0.05, 0.112), c.top, 10, 5), "head", V(0, shY, 0));
+  const headY = SHOULDER + 0.165 + lean * 0.12, hz = 0.02 + lean * 0.14;
+  add(limb(V(0, SHOULDER - 0.01, 0.01), V(0, headY - 0.07, hz), 0.056, 0.048, SKIN, 0.9, 6), "head");
+  add(ball(V(0, headY, hz), V(0.088, 0.115, 0.1), SKIN, 1, 8, 6), "head");
+  add(slab(0.022, 0.04, 0.03, V(0, headY - 0.008, hz + 0.1), SKIN, 0.92, -0.25), "head");
+  for (const s of [-1, 1]) add(slab(0.02, 0.014, 0.012, V(s * 0.034, headY + 0.022, hz + 0.091), FIXED, 0x1d1712), "head");
+  if (c.cut === "cloak") {
+    // the hood sits back off the face so the face is seen
+    add(ball(V(0, headY + 0.012, hz - 0.045), V(0.122, 0.145, 0.128), TOP, 1, 8, 6), "head");
+  } else {
+    add(ball(V(0, headY + 0.034, hz - 0.028), V(0.095, 0.1, 0.1), HAIR, 1, 8, 5), "head");
+    if (c.cut === "dress") add(ball(V(0, headY + 0.045, hz - 0.125), V(0.046, 0.046, 0.042), HAIR, 0.9, 5, 3), "head");
   }
+  if (c.hat === "straw") {
+    const brim = new THREE.CylinderGeometry(0.2, 0.215, 0.014, 12, 1);
+    brim.translate(0, headY + 0.085, 0.02);
+    add(tint(brim, FIXED, 0xb89c5a), "head");
+    const crown = new THREE.CylinderGeometry(0.075, 0.1, 0.08, 9, 1);
+    crown.translate(0, headY + 0.128, 0.02);
+    add(tint(crown, FIXED, 0xa98a4c), "head");
+  } else if (c.hat === "cap") {
+    add(ball(V(0, headY + 0.075, 0), V(0.104, 0.052, 0.114), BOTTOM, 1, 8, 3), "head");
+  }
+  // tools, each around the point between the two hands
+  add(limb(V(0, 0.34, 0), V(0, -0.86, 0), 0.014, 0.014, FIXED, WOOD, 5), "broom");
+  add(limb(V(0, -0.8, 0), V(0, -1.08, 0), 0.035, 0.1, FIXED, 0xb89c5a, 6), "broom");
+  add(limb(V(0, 0.3, 0), V(0, -0.98, 0), 0.015, 0.015, FIXED, WOOD, 5), "hoe");
+  add(slab(0.13, 0.02, 0.17, V(0, -0.97, -0.08), FIXED, 0x6a6c70, 0.25), "hoe");
+  const basket = new THREE.CylinderGeometry(0.19, 0.145, 0.17, 9, 1, true);
+  basket.translate(0, -0.01, 0.03);
+  add(tint(basket, FIXED, 0x9a7440), "basket");
+  add(slab(0.24, 0.02, 0.24, V(0, 0.04, 0.03), FIXED, 0x4a3a26), "basket");
+  for (const [x, z, c] of [[-0.06, 0, 0x8a4630], [0.06, 0.04, 0x9a7a3a]] as const) add(ball(V(x, 0.075, 0.03 + z), V(0.066, 0.06, 0.066), FIXED, c, 5, 3), "basket");
   return out;
 }
 
-function rotAbout(p: THREE.Vector3, pivot: THREE.Vector3, ax: number, ay: number, az: number) {
-  const e = new THREE.Euler(ax, ay, az);
-  p.sub(pivot).applyEuler(e).add(pivot);
+type Pose = {
+  legL: number; legR: number; kneeL: number; kneeR: number;
+  armL: number; armR: number; elbL: number; elbR: number;
+  /** how far the arms swing in toward each other */
+  hug: number;
+  pitch: number; yaw: number; sway: number; bob: number;
+  nod: number; turn: number;
+  tool?: "broom" | "hoe" | "basket";
+  toolTilt: number;
+};
+
+/** One frame of a clip; `ph` runs 0..2π over the clip. Negative x swings a limb forward. */
+function poseAt(clip: Clip, ph: number, stride: number): Pose {
+  const s = Math.sin(ph), co = Math.cos(ph);
+  const p: Pose = { legL: 0, legR: 0, kneeL: 0, kneeR: 0, armL: s * 0.02, armR: -s * 0.02, elbL: -0.16, elbR: -0.16, hug: -0.05, pitch: 0, yaw: 0, sway: s * 0.012, bob: s * 0.004, nod: 0, turn: 0, toolTilt: 0 };
+  if (clip === "walk" || clip === "carry") {
+    p.legL = -s * SWING * stride;
+    p.legR = s * SWING * stride;
+    p.kneeL = 0.06 + 0.62 * stride * Math.max(0, co);
+    p.kneeR = 0.06 + 0.62 * stride * Math.max(0, -co);
+    p.armL = s * 0.42 * stride;
+    p.armR = -s * 0.42 * stride;
+    p.elbL = p.elbR = -0.32;
+    p.bob = Math.abs(co) * 0.022 - 0.012;
+    p.sway = s * 0.03;
+    p.yaw = s * 0.07;
+    p.pitch = 0.04;
+  }
+  switch (clip) {
+    case "talk":
+      // one hand makes the point, the weight goes over to the other foot, and the head follows
+      p.armR = -0.5 - 0.22 * s;
+      p.elbR = -1.15 - 0.4 * Math.sin(ph * 2);
+      p.armL = -0.12 - 0.06 * s;
+      p.elbL = -0.55;
+      p.sway = s * 0.035;
+      p.yaw = s * 0.08;
+      p.nod = 0.07 * Math.sin(ph * 2);
+      p.turn = 0.12 * s;
+      break;
+    case "sweep":
+      p.armL = -0.5;
+      p.armR = -0.62;
+      p.elbL = -0.35;
+      p.elbR = -0.75;
+      p.hug = 0.34;
+      p.pitch = 0.3;
+      p.yaw = s * 0.45;
+      p.sway = s * 0.04;
+      p.nod = 0.26;
+      p.tool = "broom";
+      p.toolTilt = -0.3;
+      break;
+    case "hoe": {
+      // up slowly, down fast
+      const lift = Math.pow(0.5 - 0.5 * co, 1.6);
+      p.armL = p.armR = -0.5 - 1.0 * lift;
+      p.elbL = p.elbR = -0.45;
+      p.hug = 0.3;
+      p.pitch = 0.42 - 0.34 * lift;
+      p.legL = -0.16;
+      p.legR = 0.14;
+      p.kneeL = 0.16;
+      p.nod = 0.22 - 0.12 * lift;
+      p.sway = 0;
+      p.tool = "hoe";
+      p.toolTilt = -0.62 - 1.1 * lift;
+      break;
+    }
+    case "carry":
+    case "hold":
+      p.armL = p.armR = -0.12;
+      p.elbL = p.elbR = -1.15;
+      p.hug = 0.06;
+      p.pitch = -0.03;
+      p.tool = "basket";
+      break;
+  }
+  return p;
+}
+
+const euler = new THREE.Euler();
+function rotAbout(p: THREE.Vector3, x: number, y: number, z: number, ax: number, ay: number, az: number) {
+  p.x -= x; p.y -= y; p.z -= z;
+  p.applyEuler(euler.set(ax, ay, az));
+  p.x += x; p.y += y; p.z += z;
+}
+
+/** an arm point through elbow and shoulder, before the torso moves; `s` is -1 for the left arm */
+function armPoint(p: THREE.Vector3, s: -1 | 1, fore: boolean, k: Pose) {
+  if (fore) rotAbout(p, s * (SX + 0.02), ELBOW, 0, s < 0 ? k.elbL : k.elbR, 0, 0);
+  rotAbout(p, s * SX, SHOULDER, 0, s < 0 ? k.armL : k.armR, 0, -s * k.hug);
 }
 
 export type Baked = {
-  /** rest geometry: position, normal, color, indexed */
+  /** rest geometry: position, normal, color, aPart, indexed */
   geometry: THREE.BufferGeometry;
   /** RGBA32F, one column per vertex and one row per frame */
   vat: THREE.DataTexture;
   triangles: number;
 };
 
-/** Build one costume's body and bake its idle and walk frames. */
+/** Build one costume's body and bake every clip's frames. */
 export function bakeCostume(c: Costume): Baked {
   const ps = parts(c);
-  const k = c.height / 1.75;
+  const scale = c.height / 1.75;
   // positions of the merged geometry are in part order; frames are computed per part, in the same order
   const geos = ps.map((p) => p.geo);
   const merged = mergeGeometries(geos, false)!;
@@ -154,32 +299,38 @@ export function bakeCostume(c: Costume): Baked {
   const n = pos.count;
   if (n > 4096) throw new Error(`crowd body has ${n} vertices; the baked frames take at most 4096`);
   const data = new Float32Array(n * ROWS * 4);
-  const tmp = new THREE.Vector3();
+  const tmp = new THREE.Vector3(), hands = new THREE.Vector3(), other = new THREE.Vector3();
   const stride = c.cut === "cloak" ? 0.7 : 1;
   for (let row = 0; row < ROWS; row++) {
-    const walk = row >= FRAMES;
-    const ph = ((row % FRAMES) / FRAMES) * Math.PI * 2;
-    // walk: opposite legs and arms swing; the body rises twice a cycle. idle: a slow breath and weight shift
-    const leg = walk ? Math.sin(ph) * 0.5 * stride : 0;
-    const arm = walk ? Math.sin(ph) * 0.38 * stride : Math.sin(ph) * 0.02;
-    const bob = walk ? Math.abs(Math.cos(ph)) * 0.022 : Math.sin(ph) * 0.004;
-    const sway = walk ? Math.sin(ph) * 0.03 : Math.sin(ph) * 0.012;
-    const yaw = walk ? Math.sin(ph) * 0.06 : 0;
+    const k = poseAt(CLIPS[Math.floor(row / FRAMES)], ((row % FRAMES) / FRAMES) * Math.PI * 2, stride);
+    armPoint(hands.set(-(SX + 0.027), WRIST - 0.06, 0.03), -1, true, k);
+    armPoint(other.set(SX + 0.027, WRIST - 0.06, 0.03), 1, true, k);
+    hands.add(other).multiplyScalar(0.5);
     let i = 0;
     for (const p of ps) {
       const cnt = p.geo.getAttribute("position").count;
+      const tool = p.kind === "broom" || p.kind === "hoe" || p.kind === "basket";
       for (let j = 0; j < cnt; j++, i++) {
         tmp.fromBufferAttribute(pos, i);
+        let upper = true;
         switch (p.kind) {
-          case "legL": rotAbout(tmp, p.pivot, -leg, 0, 0); break;
-          case "legR": rotAbout(tmp, p.pivot, leg, 0, 0); break;
-          case "armL": rotAbout(tmp, p.pivot, arm, 0, 0.04); break;
-          case "armR": rotAbout(tmp, p.pivot, -arm, 0, -0.04); break;
-          case "torso": rotAbout(tmp, V(0, 0.93, 0), 0, yaw, sway * 0.5); break;
-          case "head": rotAbout(tmp, p.pivot, 0, -yaw * 0.6, 0); break;
+          case "shinL": rotAbout(tmp, -HX, KNEE, 0, k.kneeL, 0, 0); // falls through: the shin follows the thigh
+          case "legL": rotAbout(tmp, -HX, HIP, 0, k.legL, 0, 0); upper = false; break;
+          case "shinR": rotAbout(tmp, HX, KNEE, 0, k.kneeR, 0, 0); // falls through
+          case "legR": rotAbout(tmp, HX, HIP, 0, k.legR, 0, 0); upper = false; break;
+          case "armL": case "foreL": armPoint(tmp, -1, p.kind === "foreL", k); break;
+          case "armR": case "foreR": armPoint(tmp, 1, p.kind === "foreR", k); break;
+          case "head": rotAbout(tmp, 0, SHOULDER, 0, k.nod - k.pitch * 0.5, k.turn - k.yaw * 0.6, 0); break;
+          case "static": upper = false; break;
+          case "broom": case "hoe": case "basket":
+            // a tool nobody is using folds to a point inside the chest
+            if (k.tool === p.kind) { rotAbout(tmp, 0, 0, 0, k.toolTilt, 0, 0); tmp.add(hands); } else tmp.set(0, 1.2, 0);
+            break;
         }
-        tmp.y += bob;
-        tmp.multiplyScalar(k);
+        if (upper) rotAbout(tmp, 0, HIP, 0, k.pitch, k.yaw, k.sway * 0.5);
+        tmp.y += k.bob;
+        if (tool && tmp.y < 0.01) tmp.y = 0.01;
+        tmp.multiplyScalar(scale);
         const o = (row * n + i) * 4;
         data[o] = tmp.x;
         data[o + 1] = tmp.y;
@@ -189,7 +340,7 @@ export function bakeCostume(c: Costume): Baked {
     }
   }
   const rest = merged.clone();
-  rest.scale(k, k, k);
+  rest.scale(scale, scale, scale);
   const tex = new THREE.DataTexture(data, n, ROWS, THREE.RGBAFormat, THREE.FloatType);
   tex.minFilter = THREE.NearestFilter;
   tex.magFilter = THREE.NearestFilter;
@@ -200,93 +351,149 @@ export function bakeCostume(c: Costume): Baked {
   return { geometry: rest, vat: tex, triangles: (merged.index ? merged.index.count : n) / 3 };
 }
 
-/** GLSL for one costume's instanced mesh: per-instance phase, clip and speed pick two baked frames and blend. */
+/** seconds a person takes to go from one clip to the next */
+const FADE = 0.35;
+
+/**
+ * GLSL for one costume's instanced mesh. aAnim is (phase, first row, cycles a second) of the clip being played and
+ * aFrom (first row, cycles a second, time of the change) the one before it: two baked frames of each, blended.
+ */
 function patch(shader: { uniforms: Record<string, THREE.IUniform>; vertexShader: string }, uniforms: Record<string, THREE.IUniform>) {
   Object.assign(shader.uniforms, uniforms);
   shader.vertexShader = shader.vertexShader
-    .replace("#include <common>", `#include <common>\nattribute vec3 aAnim;\nuniform highp sampler2D uVat;\nuniform float uTime;`)
+    .replace(
+      "#include <common>",
+      `#include <common>
+      attribute vec3 aAnim;
+      attribute vec3 aFrom;
+      uniform highp sampler2D uVat;
+      uniform float uTime;
+      vec3 vatAt(float row, float rate) {
+        float cyc = fract(uTime * rate + aAnim.x) * ${FRAMES}.0;
+        int f0 = int(floor(cyc)) % ${FRAMES};
+        int f1 = (f0 + 1) % ${FRAMES};
+        int base = int(row);
+        return mix(texelFetch(uVat, ivec2(gl_VertexID, base + f0), 0).xyz, texelFetch(uVat, ivec2(gl_VertexID, base + f1), 0).xyz, fract(cyc));
+      }`
+    )
     .replace(
       "#include <begin_vertex>",
-      `float cyc = fract(uTime * aAnim.z + aAnim.x) * ${FRAMES}.0;
-      int f0 = int(floor(cyc));
-      int f1 = (f0 + 1) % ${FRAMES};
-      int rowBase = int(aAnim.y);
-      vec3 p0 = texelFetch(uVat, ivec2(gl_VertexID, rowBase + f0), 0).xyz;
-      vec3 p1 = texelFetch(uVat, ivec2(gl_VertexID, rowBase + f1), 0).xyz;
-      vec3 transformed = mix(p0, p1, cyc - floor(cyc));`
+      `vec3 transformed = vatAt(aAnim.y, aAnim.z);
+      float since = (uTime - aFrom.z) / ${FADE};
+      if (since < 1.0) transformed = mix(vatAt(aFrom.x, aFrom.y), transformed, smoothstep(0.0, 1.0, since));`
     );
 }
 
-export type Person = { x: number; z: number; y: number; yaw: number; scale: number; walking: boolean; phase: number; show: boolean; shade: THREE.Color };
+/** The person's own colours over the parts that take them (colour pass only). */
+function patchOutfit(shader: { vertexShader: string }) {
+  shader.vertexShader = shader.vertexShader
+    .replace("#include <common>", `#include <common>\nattribute float aPart;\nattribute vec3 aSkin;\nattribute vec3 aHair;\nattribute vec3 aTop;\nattribute vec3 aBottom;`)
+    .replace(
+      "#include <color_vertex>",
+      `#include <color_vertex>
+      if (aPart > 3.5) vColor.rgb *= aBottom;
+      else if (aPart > 2.5) vColor.rgb *= aTop;
+      else if (aPart > 1.5) vColor.rgb *= aHair;
+      else if (aPart > 0.5) vColor.rgb *= aSkin;`
+    );
+}
+
+export type Person = { x: number; z: number; y: number; yaw: number; scale: number; clip: Clip; phase: number; show: boolean; outfit: Outfit };
+
+const UP = new THREE.Vector3(0, 1, 0);
 
 /** One costume's instanced mesh and the buffers its people write each frame. */
 export class CrowdBatch {
   readonly mesh: THREE.InstancedMesh;
   private anim: THREE.InstancedBufferAttribute;
+  private from: THREE.InstancedBufferAttribute;
   private uniforms: Record<string, THREE.IUniform>;
   private baked: Baked;
   private mat: THREE.MeshStandardMaterial;
   private depth: THREE.MeshDepthMaterial | null = null;
   private m = new THREE.Matrix4();
   private q = new THREE.Quaternion();
-  private lastWalk: Uint8Array;
+  private at = new THREE.Vector3();
+  private size = new THREE.Vector3();
+  private last: (Clip | null)[];
   private lastSpeed: Float32Array;
   private dirtyAnim = false;
 
   readonly count: number;
 
-  constructor(costume: Costume, count: number, shadows: boolean) {
+  constructor(costume: Costume, people: Outfit[], shadows: boolean) {
+    const count = people.length;
     this.count = count;
     this.baked = bakeCostume(costume);
     this.uniforms = { uVat: { value: this.baked.vat }, uTime: { value: 0 } };
-    this.mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.94, metalness: 0 });
-    this.mat.onBeforeCompile = (s) => patch(s, this.uniforms);
-    this.mat.customProgramCacheKey = () => "crowd-vat";
-    this.mesh = new THREE.InstancedMesh(this.baked.geometry, this.mat, count);
+    this.mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.94, metalness: 0, side: THREE.DoubleSide });
+    this.mat.onBeforeCompile = (s) => {
+      patch(s, this.uniforms);
+      patchOutfit(s);
+    };
+    this.mat.customProgramCacheKey = () => "crowd-vat2";
+    const geo = this.baked.geometry;
+    this.mesh = new THREE.InstancedMesh(geo, this.mat, count);
     this.mesh.name = "crowd";
     this.mesh.frustumCulled = false;
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    this.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(count * 3).fill(1), 3);
+    const c = new THREE.Color();
+    for (const [name, key] of [["aSkin", "skin"], ["aHair", "hair"], ["aTop", "top"], ["aBottom", "bottom"]] as const) {
+      const col = new Float32Array(count * 3);
+      people.forEach((o, i) => c.set(o[key]).toArray(col, i * 3));
+      geo.setAttribute(name, new THREE.InstancedBufferAttribute(col, 3));
+    }
     this.anim = new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3);
+    this.from = new THREE.InstancedBufferAttribute(new Float32Array(count * 3).fill(-9), 3);
     this.anim.setUsage(THREE.DynamicDrawUsage);
-    this.baked.geometry.setAttribute("aAnim", this.anim);
-    this.lastWalk = new Uint8Array(count).fill(255);
+    this.from.setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute("aAnim", this.anim);
+    geo.setAttribute("aFrom", this.from);
+    this.last = new Array(count).fill(null);
     this.lastSpeed = new Float32Array(count).fill(NaN);
     this.mesh.castShadow = shadows;
     this.mesh.receiveShadow = false;
     if (shadows) {
       this.depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
       this.depth.onBeforeCompile = (s) => patch(s, this.uniforms);
-      this.depth.customProgramCacheKey = () => "crowd-vat-depth";
+      this.depth.customProgramCacheKey = () => "crowd-vat2-depth";
       this.mesh.customDepthMaterial = this.depth;
     }
     this.mesh.count = 0;
   }
 
-  /** write person `i` (0-based within this batch); `used` is how many are live */
+  /** write person `i` (0-based within this batch) */
   set(i: number, p: Person, walkSpeed: number) {
     const s = p.show ? p.scale : 0;
-    this.q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, p.yaw);
-    this.m.compose(new THREE.Vector3(p.x, p.y, p.z), this.q, new THREE.Vector3(s, s, s));
+    this.q.setFromAxisAngle(UP, p.yaw);
+    this.m.compose(this.at.set(p.x, p.y, p.z), this.q, this.size.set(s, s, s));
     this.mesh.setMatrixAt(i, this.m);
-    this.mesh.setColorAt(i, p.shade);
-    const w = p.walking ? 1 : 0;
+    const walks = p.clip === "walk" || p.clip === "carry";
     // rewrite on pace change too: members move at their own speed (and faster
     // stepping aside), and a fixed cycle rate makes their feet slide
-    if (this.lastWalk[i] !== w || (w && this.lastSpeed[i] !== walkSpeed)) {
-      this.lastWalk[i] = w;
-      this.lastSpeed[i] = walkSpeed;
-      this.anim.setXYZ(i, p.phase, w ? FRAMES : 0, w ? walkSpeed : 0.22);
-      this.dirtyAnim = true;
+    if (this.last[i] === p.clip && (!walks || this.lastSpeed[i] === walkSpeed)) return;
+    const now = this.uniforms.uTime.value as number;
+    const rate = walks ? walkSpeed / (STRIDE * p.scale) : RATE[p.clip];
+    let phase = p.phase;
+    if (this.last[i] !== p.clip) {
+      // the clip before this one carries on under the fade
+      if (this.last[i]) this.from.setXYZ(i, this.anim.getY(i), this.anim.getZ(i), now);
+      this.last[i] = p.clip;
+    } else {
+      // same clip at a new rate: move the phase so the stride does not jump
+      phase = (this.anim.getX(i) + now * (this.anim.getZ(i) - rate)) % 1;
+      if (phase < 0) phase += 1;
     }
+    this.lastSpeed[i] = walkSpeed;
+    this.anim.setXYZ(i, phase, CLIPS.indexOf(p.clip) * FRAMES, rate);
+    this.dirtyAnim = true;
   }
 
   flush(time: number, used: number) {
     this.uniforms.uTime.value = time;
     this.mesh.count = used;
     this.mesh.instanceMatrix.needsUpdate = true;
-    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
-    if (this.dirtyAnim) this.anim.needsUpdate = true;
+    if (this.dirtyAnim) this.anim.needsUpdate = this.from.needsUpdate = true;
     this.dirtyAnim = false;
   }
 

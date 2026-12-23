@@ -11,6 +11,7 @@ import { CACHE_DEFS, MOB_SPAWNS, NODE_DEFS } from "../../data/world.ts";
 import { MINE_ENTRANCE, SEAMS } from "../../data/mining";
 import { zoneNodes } from "../nodes";
 import { banditSack, buildBanditFire } from "../bandit-fire";
+import { banditCrate } from "../bandit-crate";
 import { banditTent, bed } from "../bandit-tent";
 import { bunArch, burgerSign } from "../burger-kit";
 import { BURGER_GATE, BURGER_PROTECTION, BURGER_TRACK, WAYFARERS_REST, burgerPlaceAt } from "../burgerPlaces";
@@ -1082,7 +1083,10 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
       col.box(W(bx), bz, 1.2, 0.8, 0.25);
       anchors.strongbox = new THREE.Vector3(W(sb.x), hL(sb.x, sb.z), sb.z);
     }
-    for (const [x, z] of [[100.4, -80.2], [101.2, -79.6], [89.4, -86.6]] as const) crate(ctx, W(x), z, 0.7, x);
+    for (const [x, z, how] of [[100.4, -80.2, "open"], [101.2, -79.6, "roped"], [89.4, -86.6, "ajar"]] as const) {
+      banditCrate(put, ctx, F(x, z, x), how);
+      col.circle(W(x), z, 0.42);
+    }
     for (const [x, z] of [[99.2, -86.4], [84.6, -74.2]] as const) barrel(ctx, W(x), z);
     for (const [x, z, lean] of [[93.8, -74.2, 0.1], [90.2, -76.4, -0.24]] as const) banditSack(put, ctx, F(x, z, x * 3), lean);
     // a stolen cart of quarry stone, and the stone they took as toll

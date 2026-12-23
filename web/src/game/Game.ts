@@ -100,7 +100,7 @@ import { WASTE_NPCS } from "./world/zones/waste_npcs";
 import { RemotePlayer, type NetPlayer } from "./play/remote";
 import { TerrainPickups } from "./play/terrain-pickups";
 import { Woodcutting } from "./woodcutting";
-import { weaponModel } from "./play/weapons";
+import { weaponModel, shieldCode } from "./play/weapons";
 import { Exchange } from "../net/exchange";
 import type { BossJson, CharacterJson, EnterJson, HeartbeatJson, QuestJson, Realm, StackJson } from "../net/realm";
 import type { SoloBackend } from "../net/solo";
@@ -1642,13 +1642,19 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         playerActor.handL.add(heldOff);
       } else (playerSkin?.holder("foreL") ?? playerRig.bones.foreL).add(heldOff);
       const held = heldOff;
-      // MESHY-18: any equipped shield-moveset item gets the round wooden shield visual.
+      // MESHY-18: the wooden shields wear the modelled round shield.
       const shield18 = resolveMeshy18Held({ id: shield.def, family: ITEMS[shield.def]?.family ?? "", moveset: ITEMS[shield.def]?.moveset ?? "" });
       if (shield18) void loadModel(meshy18Url(`${shield18.key}.glb`)).then((tpl) => {
         if (serial !== heldVisualSerial || heldOff !== held) return;
-        const model = tpl.scene.clone(true);
+        // the model is 0.8 m across with its origin at the bottom rim: a 0.56 m shield whose holder is its centre,
+        // so whoever places the holder (the arm here, the first-person hand) places the shield's middle
+        const face = tpl.scene.clone(true);
+        face.scale.setScalar(0.7);
+        face.position.y = -0.4 * 0.7;
+        const model = new THREE.Group().add(face);
         model.scale.setScalar(1 / (playerActor?.root.scale.x ?? 1));
         model.rotation.set(0, Math.PI / 2, 0);
+        model.position.copy(held.position);
         model.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
         held.parent?.remove(held);
         heldOff = model;
@@ -7981,7 +7987,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     return {
       x: r2(P.x), z: r2(P.z), y: r2(P.y), yw: r2(P.yaw), a: P.action, at: r2(P.action === "dead" ? P.at : P.at / P.dur), du: r2(P.dur), ac: actionCount,
       mv: r2(P.speed), sp: P.sprint ? 1 : 0, b: P.blocking ? 1 : 0, d: P.dead ? 1 : 0, zn: P.zone, cm: P.calm ? 1 : 0,
-      hp: Math.ceil(P.hp), mh: P.maxHp, w: mainWeapon().id, sh: P.shield ? 1 : 0, ar: wornCode,
+      hp: Math.ceil(P.hp), mh: P.maxHp, w: mainWeapon().id, sh: P.shield ? shieldCode(items.find((s) => s.equipped && ITEMS[s.def]?.moveset === "shield")?.def) : 0, ar: wornCode,
     };
   }
 

@@ -108,7 +108,7 @@ test("boss and hero are capped at one instance each", () => {
 
 test("wolf and warlord are Meshy rigs with their own clips; everything else is static", () => {
   const rigged = MESHY19.filter((a) => a.rig === "meshy").map((a) => [a.key, a.skins, a.animations]);
-  assert.deepEqual(rigged, [["shared_mob_wolf_a", 1, 1], ["shared_boss_warlord_ironclad", 1, 4]]);
+  assert.deepEqual(rigged, [["shared_mob_wolf_a", 1, 1], ["shared_boss_warlord_ironclad", 1, 8]]);
   for (const a of MESHY19.filter((x) => x.rig === "none")) assert.deepEqual([a.key, a.skins, a.animations], [a.key, 0, 0]);
 });
 

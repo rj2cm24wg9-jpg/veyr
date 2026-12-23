@@ -24,9 +24,9 @@ const shot = async (s) => {
 const look = async (away, pitch = 0.42) => { const b = await boss(), p = await me(); await V("face", Math.atan2(b.x - p.x, b.z - p.z) + (away ? Math.PI : 0), pitch); };
 /** six metres off on the line that keeps furthest from the altar and both rings of stones: they stop his charge */
 const stones = [{ x: 40, z: 114, r: 1.2 }, ...[[6, 4.5, 0.5], [8, 9.5, 0]].flatMap(([n, r, turn]) => Array.from({ length: n }, (_, i) => ({ x: 40 + Math.cos((i / n) * 2 * Math.PI - turn) * r, z: 114 + Math.sin((i / n) * 2 * Math.PI - turn) * r, r: 0.55 })))];
-const roomOn = (b, yaw, far = 7) => {
+const roomOn = (b, yaw) => {
   let room = 9;
-  for (let t = 0.5; t <= far; t += 0.5) for (const q of stones) room = Math.min(room, Math.hypot(b.x + Math.sin(yaw) * t - q.x, b.z + Math.cos(yaw) * t - q.z) - q.r);
+  for (let t = 0.5; t <= 7; t += 0.5) for (const q of stones) room = Math.min(room, Math.hypot(b.x + Math.sin(yaw) * t - q.x, b.z + Math.cos(yaw) * t - q.z) - q.r);
   return room;
 };
 const clearOf = (b) => Array.from({ length: 32 }, (_, i) => {
@@ -34,9 +34,20 @@ const clearOf = (b) => Array.from({ length: 32 }, (_, i) => {
   const eye = Math.hypot(b.x + Math.sin(yaw) * 10 - 40, b.z + Math.cos(yaw) * 10 - 114); // the camera stands behind you: not in the bushes
   return { x, z, room: Math.min(0.9, roomOn(b, yaw)) * 100 - Math.max(0, eye - 8) };
 }).sort((p, q) => q.room - p.room)[0];
+/** of these headings, the one with the longest clear walk (to six metres) by the game's own collision, the whole width of you; toward the open glade when several serve */
+const openWay = async (from, ways) => {
+  const free = await page.evaluate(([x, z, ways]) => ways.map((a) => {
+    for (let t = 0.5; t <= 6; t += 0.25) for (const o of [-0.35, 0, 0.35]) if (window.__veyr.solid(x + Math.sin(a) * t + Math.cos(a) * o, z + Math.cos(a) * t - Math.sin(a) * o)) return t;
+    return 6;
+  }), [from.x, from.z, ways]);
+  const off = (a) => Math.hypot(from.x + Math.sin(a) * 5 - 40, from.z + Math.cos(a) * 5 - 114);
+  const best = ways.map((a, i) => ({ a, free: free[i] })).sort((p, q) => q.free - p.free || off(p.a) - off(q.a))[0];
+  console.log(name, "way out clear for", best.free, "m");
+  return best.a;
+};
 /** plays on until he winds up for the slam, kept at the range he leaps from */
 const slam = async (tell = "leaptell") => {
-  for (let i = 0, was = ""; i < 400; i++) {
+  for (let i = 0, was = ""; i < 800; i++) {
     const b = await boss(), p = await me();
     if (b.st === tell && (tell !== "chargetell" || (was !== tell && roomOn(b, Math.atan2(p.x - b.x, p.z - b.z)) > 0.75))) return;
     was = b.st;
@@ -80,22 +91,24 @@ try {
   if (process.argv.includes("--charge")) {
     await slam("chargetell"); await look(false, 0.5); await V("step", 14); await shot("c1-turning");
     await V("step", 30); await look(false, 0.5); await shot("c2-fixed");
-    for (const go of [false, true]) {
+    for (const go of [false, true]) for (let tries = 1; ; tries++) {
       await V("god", true);
       for (let i = 0; i < 120 && ["chargetell", "charge"].includes((await boss()).st); i++) await V("step", 1); // the last one is over
       await slam("chargetell"); await V("heal"); await V("god", false);
       await V("step", 40); // a breath after the lane has stopped turning
-      const p0 = await me(), b0 = await boss(); let took = 0;
+      const p0 = await me(), b0 = await boss(); let took = 0, bitten = p0.action === "hurt";
       assert.equal(b0.st, "chargetell", "still winding up");
-      const way = [], side = [1, -1].map((k) => b0.yaw + (k * Math.PI) / 2).sort((a, c) => roomOn(p0, c, 4) - roomOn(p0, a, 4))[0]; // the side with no stone in the way
+      const way = [], side = go && await openWay(p0, [1, -1].map((k) => b0.yaw + (k * Math.PI) / 2));
       if (go) { await V("face", side, 0.42); await page.keyboard.down("KeyW"); }
-      for (let i = 0; i < 90 && ["chargetell", "charge"].includes((await boss()).st); i++) { const at = await me(), was = at.hp; if (i % 8 === 0) way.push(+Math.hypot(at.x - p0.x, at.z - p0.z).toFixed(2)); await V("step", 1); if ((await boss()).st !== "chargetell") took = Math.max(took, was - (await me()).hp); }
+      for (let i = 0; i < 90 && ["chargetell", "charge"].includes((await boss()).st); i++) { const at = await me(), was = at.hp; if (i % 8 === 0) way.push(+Math.hypot(at.x - p0.x, at.z - p0.z).toFixed(2)); await V("step", 1); if ((await boss()).st !== "chargetell") took = Math.max(took, was - (await me()).hp); else bitten ||= (await me()).hp < was - 0.5; }
       if (go) await page.keyboard.up("KeyW");
       await V("god", true);
       const p1 = await me(), dx = p1.x - b0.x, dz = p1.z - b0.z;
       console.log(name, "charge:", go ? "walks aside" : "stays", JSON.stringify({ took: Math.round(took), moved: +Math.hypot(p1.x - p0.x, p1.z - p0.z).toFixed(2), aside: +(dx * Math.cos(b0.yaw) - dz * Math.sin(b0.yaw)).toFixed(2), ran: +Math.hypot((await boss()).x - b0.x, (await boss()).z - b0.z).toFixed(1), way }));
+      if (go && took >= 20 && bitten && tries < 5) { console.log(name, "bitten on the way: again"); await V("step", 40); continue; }
       if (go) assert.ok(took < 20, "beside the lane: not his"); else assert.ok(took > 20, "in the lane: struck");
       await V("step", 40);
+      break;
     }
     assert.deepEqual(h.errors, []);
     process.exit(0);
@@ -106,12 +119,12 @@ try {
   await until("leap"); await V("step", 10); await shot("3-in-the-air");
   await until("slam"); await shot("4-lands");
   if (process.argv.includes("--look")) process.exit(0);
-  for (const go of [false, true]) {
+  for (const go of [false, true]) for (let tries = 1; ; tries++) {
     await V("god", true); await slam(); await V("heal"); await V("god", false);
     await V("step", 38); // a breath after the second stroke
     const p0 = await me(), way = []; let hp = p0.hp, took = 0;
-    // out toward the open glade, on the real key, from the very middle; what the goblin or the roots do is not the slam's
-    if (go) { await V("face", Math.atan2(40 - p0.x, 108 - p0.z), 0.42); await page.keyboard.down("KeyW"); }
+    // out by the way with no stone in it, on the real key, from the very middle; what the goblin or the roots do is not the slam's
+    if (go) { const to = await openWay(p0, Array.from({ length: 16 }, (_, i) => (i * Math.PI) / 8)); await V("face", to, 0.42); await page.keyboard.down("KeyW"); }
     for (let i = 0; i < 90 && (await boss()).st !== "slam"; i++) {
       hp = (await me()).hp; await V("step", 1);
       const p = await me(); if (i % 10 === 0) way.push(+Math.hypot(p.x - p0.x, p.z - p0.z).toFixed(2));
@@ -119,9 +132,12 @@ try {
     if (go) await page.keyboard.up("KeyW");
     const p1 = await me(); await V("god", true); took = Math.round(hp - p1.hp);
     console.log(name, go ? "walks out" : "stays", JSON.stringify({ took, moved: +Math.hypot(p1.x - p0.x, p1.z - p0.z).toFixed(2), way }));
+    // a wolf's bite staggers you for a third of a second: that walk says nothing of the ring, so walk again (and fail if none is clean)
+    if (go && took && tries < 5 && (hp < p0.hp - 0.5 || p0.action === "hurt")) { console.log(name, "bitten on the way: again"); await V("step", 60); continue; }
     if (go) assert.equal(took, 0, "past the gap: unhurt"); else assert.ok(took > 20, "in the ring: struck");
     if (go) await shot("5-walked-out");
     await V("step", 60);
+    break;
   }
   assert.deepEqual(h.errors, []);
 } finally {

@@ -1076,6 +1076,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   // and the black holds until it is. fadeHold is the longest it may still hold, in seconds.
   let lightCut = false;
   let clockAsked = false; // the realm has been asked for the hour and has not answered yet
+  let sleptAt = 0; // when the realm last told a rest its hour: news of the clock asked for before that is old
   let restAsk = 0; // the latest rest asked for: a slow answer to an earlier one must not open the eyes on a later one
   let fadeHold = 0;
   let hurtAt = 0;
@@ -3536,6 +3537,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
               if (online !== o || ask !== restAsk) return;
               cutClock(r.hour);
               o.day = r.day;
+              sleptAt = Date.now();
               if (!r.slept) say("Others are about. The world's clock keeps its own time.");
             })
             .catch(() => {})
@@ -4657,6 +4659,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       applyRole(true);
     }
     if (mode === "play") preloadAdjacent(z);
+    lightCut = true; // a waystone moves you in plain view: the picture cuts to the new land, so its light must too
     cutClock(); // arriving through the black, this land's own light and air are there at first sight
   }
 
@@ -6516,6 +6519,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     fog.density += (density - fog.density) * (lightCut ? 1 : Math.min(1, rdt * 1.5));
     renderer.toneMappingExposure += (exposure - renderer.toneMappingExposure) * (lightCut ? 1 : Math.min(1, rdt * 2));
     if (lightCut) post.settleGrade();
+    const cutNow = lightCut;
     lightCut = false;
     sky.set({ sunDir, sunColor: sun.color, night: 1 - dayK, time: wallT(), cloud: cover, storm: wx.storm });
     // environment light. Medium/High outdoors: the sky overhead (it darkens and colours itself with the hour, the
@@ -6630,7 +6634,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const dim = mode === "title" || mode === "select" || mode === "create" ? 0 : ZONES[P.zone].indoor ? (openSky ? 0.7 : 1) : night * 0.45;
     // while a boss is being shown, the same light keys it from the camera so it is not a silhouette
     const keyed = introCam > 0.4;
-    lantern.intensity += ((keyed ? 55 : dim * 7) - lantern.intensity) * Math.min(1, rdt * 3);
+    lantern.intensity += ((keyed ? 55 : dim * 7) - lantern.intensity) * (cutNow ? 1 : Math.min(1, rdt * 3));
     lantern.distance = keyed ? 26 : 13;
     if (keyed) lantern.position.set(camera.position.x, camera.position.y + 0.8, camera.position.z);
     else lantern.position.set(P.x, P.y + 2.1, P.z);
@@ -8524,11 +8528,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         if (online !== o) return;
         // PROG-01: the realm now holds this position, so it can record the zone as walked
         if (realmMarks && zoneToNote(h, P.zone, realmZones)) markNote("zone");
-        let dh = h.hour - hour;
-        if (dh > 12) dh -= 24;
-        if (dh < -12) dh += 24;
-        if (Math.abs(dh) > 0.08) hour = h.hour;
-        o.day = h.day;
+        // asked before the eyes opened, answered after: the hour in it is the night just slept through
+        if (sent >= sleptAt) {
+          let dh = h.hour - hour;
+          if (dh > 12) dh -= 24;
+          if (dh < -12) dh += 24;
+          if (Math.abs(dh) > 0.08) hour = h.hour;
+          o.day = h.day;
+        }
         for (const [f, on] of Object.entries(h.flags ?? {})) if (on) applyWorldFlag(f);
         for (const [id, st] of Object.entries(h.boss ?? {})) {
           if (!st) continue;

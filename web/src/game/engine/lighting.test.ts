@@ -139,6 +139,10 @@ test("lighting: a night slept is over when the eyes open", () => {
   assert.match(cut, /if \(fadeHold <= 0\) fadeHold = 1;/, "the wait for the hour and the wait for its sky must not add up");
   const zone = game.slice(game.indexOf("  function setZone(z: ZoneId) {"), game.indexOf("  const chapterShut ="));
   assert.match(zone, /cutClock\(\);[^\n]*\n  \}/, "a land reached through the black must be lit as itself at first sight");
+  assert.match(zone, /\n    lightCut = true;/, "a waystone's jump has no black: the light must cut with the picture");
+  assert.match(game, /if \(sent >= sleptAt\) \{\s*let dh = h\.hour - hour;/, "a clock asked for before the eyes opened must not bring the night back");
+  assert.match(game, /cutClock\(r\.hour\);\s*o\.day = r\.day;\s*sleptAt = Date\.now\(\);/, "the realm's answer to a rest dates the clock");
+  assert.match(game, /lantern\.intensity\) \* \(cutNow \? 1/, "the hand lantern must be lit, or out, at first sight");
   assert.match(game, /if \(online !== o \|\| ask !== restAsk\) return;\s*cutClock\(r\.hour\);/, "the realm's answer to a rest must cut the light");
   assert.match(game, /\.finally\(\(\) => \{\s*if \(ask === restAsk\) clockAsked = false;/, "a failed rest must not hold the black, nor an older one release it");
   assert.match(game, /fade === 1 && !fadeCb && fadeHold > 0 && \(clockAsked \|\| lightCut \|\| \(!ZONES\[P\.zone\]\.indoor && skyEnv\?\.waiting\)\)/, "the black holds for the hour and its sky, for a bounded time, and never over another transition");

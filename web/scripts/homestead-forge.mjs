@@ -58,10 +58,10 @@ try {
   // pick the copper in the backpack, then store one at a time, waiting for each to land
   await tap(page, /^Copper( ×\d+)? in your backpack$/);
   for (let n = 1; n <= 4; n++) {
-    await tap(page, "Store 1");
+    await tap(page, /^Store 1 /);
     await storage.getByRole("button", { name: n === 1 ? "Copper in the chest" : `Copper ×${n} in the chest` }).waitFor();
   }
-  await tap(page, "Close chest");
+  await tap(page, "Close Storage chest");
   await V("teleport", 13, -36.1, "over");
   await V("aim", 13, -38);
   await render();

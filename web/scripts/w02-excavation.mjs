@@ -1,6 +1,3 @@
-// Dig-anywhere mining in Single Player, in both views, on desktop and touch.
-//   npx vite --host 127.0.0.1 --port 5192 --strictPort        (the dev server: it has the funding hook)
-//   node scripts/w02-excavation.mjs [--url ...] [--out dir] [--only desktop-first] [--screenshots]
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { arg, open } from "./lib/harness.mjs";
@@ -9,144 +6,155 @@ const out = arg("out", "w02-evidence");
 const url = arg("url", "http://127.0.0.1:5192/");
 mkdirSync(out, { recursive: true });
 
-const EAST = Math.PI / 2;
-const SPOT = [-70, 20];
-const VILLAGE_SPOT = [12, 0];
-
 async function verify(width, height, touch, first) {
   const label = `${touch ? "mobile" : "desktop"}-${first ? "first" : "third"}`;
   if (arg("only", label) !== label) return;
-  const h = await open({ url, width, height, touch, seed: 41, serviceWorkers: "block", query: "?bench=1&weather=zone&tier=low",
+  const measureOnly = process.argv.includes("--measure-only");
+  const h = await open({ url, width, height, touch, seed: 41, serviceWorkers: "block", query: "?bench=1&w02=1&weather=zone&tier=low",
     storage: { "veyrmarch.view": JSON.stringify({ first, bob: 0 }) } });
   const { V, page } = h;
-  // software rendering is slow: draw rarely except when a frame is being looked at
   await page.addInitScript(() => {
     const timer = setInterval(() => {
       if (!window.__veyr) return;
-      window.__veyr.renderMin(60);
+      window.__veyr.renderMin(24);
       clearInterval(timer);
     }, 50);
   });
-  const dug = () => V("excavation");
-  const count = async () => (await dug()).blocks.length;
+  const wait = (fn, arg) => page.waitForFunction(fn, arg, { timeout: 30000 });
   const state = () => V("state");
-  const face = async (yaw, pitch) => {
-    const eyes = first || (await dug()).snug;
-    await V("face", yaw, eyes || pitch <= 0.55 ? pitch : (pitch + 0.92 * 0.55) / 1.92);
-    await h.settle(3);
-  };
-  /** Holds the dig button until a block changes; false when nothing does. */
-  const hold = async (timeout = 90000) => {
-    if (!(await dug()).target) return false; // nothing in view: no need to wait for it
-    const n = await count();
-    await V("press", "workDown");
-    let changed = true;
-    try {
-      await page.waitForFunction((n) => window.__veyr.excavation().blocks.length > n, n, { timeout });
-    } catch {
-      changed = false;
+  const stats = () => V("excavation");
+  const aim = (yaw, pitch) => V("face", yaw, first || pitch <= 0.55 ? pitch : (pitch + 0.92 * 0.55) / 1.92);
+  const interact = async () => {
+    if (touch) {
+      const box = await page.locator(".vm-prompt").boundingBox();
+      assert.ok(box, "touch interaction control is visible");
+      await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
     }
-    await V("press", "workUp");
-    await h.settle(3);
-    return changed;
+    else await V("press", "interact");
   };
-  const walk = async (ms) => {
-    await page.keyboard.down("KeyW");
-    await page.waitForTimeout(ms);
-    await page.keyboard.up("KeyW");
-    await h.settle(3);
-  };
-  const shot = async (name) => {
-    if (!process.argv.includes("--screenshots")) return;
-    await V("renderMin", 1);
-    await h.settle(3);
-    await page.screenshot({ path: `${out}/${label}-${name}.png`, timeout: 90000 });
-    await V("renderMin", 60);
-  };
-  const cost = async () => {
+  const frameStats = async () => {
     await V("renderMin", 1);
     await h.settle(12);
-    const { passes, triangles, rebuildMs } = await dug();
-    await V("renderMin", 60);
-    return { passes, triangles, rebuildMs };
+    assert.equal((await V("benchFrame")).tier, "low");
+    return stats();
+  };
+  const walk = async (yaw, x) => {
+    await aim(yaw, 0.45);
+    await page.keyboard.down("KeyW");
+    try {
+      await wait(({ x, yaw }) => yaw > 0 ? window.__veyr.state().x > x : window.__veyr.state().x < x, { x, yaw });
+    } finally {
+      await page.keyboard.up("KeyW");
+    }
+    await h.settle(10);
+  };
+  const costs = [];
+  const cut = async (count) => {
+    await V("wield", "wpn_stone_pick");
+    await wait(() => window.__veyr.prompt() === "Excavate rock");
+    await interact();
+    try {
+      await wait((n) => window.__veyr.excavation().edits.length === n && window.__veyr.state().action === "none", count);
+    } catch (error) {
+      console.error(label, "cut", count, "prompt", await V("prompt"), "state", await state(), "edits", (await stats()).edits);
+      throw error;
+    }
+    costs.push((await stats()).rebuildMs);
+    return (await stats()).edits.at(-1);
   };
   try {
+    console.log(label, "entering Single Player");
     await h.enter("Quarry");
+    console.log(label, "entered Single Player");
+    assert.equal(await page.getByRole("button", { name: "First-person view" }).getAttribute("aria-pressed"), String(first));
     await V("god", true);
+    await V("teleport", -71, 21, "over");
     await V("setHour", 15);
-    await V("teleport", ...SPOT, "over");
-    await h.settle(4);
-    const top = (await state()).y;
-
-    // by hand: soft ground gives way, rock names the pick it needs
-    await V("teleport", SPOT[0], SPOT[1] - 10, "over");
-    await h.settle(4);
-    let by = 0;
-    for (; by < 12; by++) {
-      await face(EAST, 1.5);
-      await h.settle(8);
-      if (/needs .*Pick/.test(String(await V("prompt")))) break;
-      assert.ok(await hold(), `a hand-dug block gives way (${by})`);
+    await aim(Math.PI / 2, 0.58);
+    const before = await frameStats();
+    console.log(JSON.stringify({ label, uncutLow: before.passes }));
+    if (process.argv.includes("--attribute")) {
+      const { byCat, byOwner, heaviest: draws } = await V("attribution", 2000);
+      const heaviest = draws.slice(0, 12);
+      const props = draws.filter((row) => row.pass === "main" && row.cat === "prop")
+        .sort((a, b) => b.calls - a.calls);
+      console.log(JSON.stringify({ label, byCat, byOwner, heaviest, props }));
     }
-    assert.ok(by >= 1 && by < 12, `bare hands dig soft ground and stop at rock (${by} blocks)`);
-    assert.match(String(await V("prompt")), /needs .*Pick/, "the prompt names the pick");
-    await V("press", "climbOut");
-    await h.settle(12);
-    await V("teleport", ...SPOT, "over");
-    await h.settle(4);
-
-    await V("homesteadTestFund", [["wpn_iron_pick", 1], ["mat_wood", 4], ["mat_fibre", 4]]);
-    await page.keyboard.press("Digit1");
-    await h.settle(4);
-    const before = await cost();
-
-    for (const pitch of [1.4, 0.75, 1.5, 1.5, 1.5, 1.5]) await face(EAST, pitch).then(() => hold());
-    assert.ok((await count()) >= by + 4, "a shaft was cut downward");
-    assert.ok((await state()).y < top - 2.5, "feet follow the shaft floor down");
-
-    for (let step = 0; step < 6; step++) {
-      for (const pitch of [0.05, 0.6]) await face(EAST, pitch).then(() => hold());
-      await walk(900);
-      if (process.argv.includes("--trace")) console.log("step", step, JSON.stringify(await state().then((s) => [s.x, s.y, s.z])), JSON.stringify((await dug()).target));
+    if (process.argv.includes("--screenshots")) await page.screenshot({ path: `${out}/${label}-uncut.png`, timeout: 90000 });
+    if (measureOnly) {
+      assert.deepEqual(h.errors, []);
+      return;
     }
-    assert.ok((await state()).x > -63.9, "the tunnel runs east across the 16 m seam at x = -64");
-    assert.ok((await dug()).snug, "the camera comes in under a roof");
-    await face(EAST, 0.1);
-    await shot("tunnel");
-
-    await V("press", "climbOut");
-    await page.waitForFunction((top) => window.__veyr.state().y > top - 1.2, top, { timeout: 60000 });
-    assert.ok(!(await dug()).under, "climbing out ends on open ground");
-
-    // one block down, then walk out over its edge: a single step is climbed
-    await V("teleport", SPOT[0], SPOT[1] + 10, "over");
-    await h.settle(4);
-    const rim = (await state()).y;
-    await face(EAST, 1.5);
-    assert.ok(await hold(), "a shallow block was cut");
-    await h.settle(12);
-    assert.ok((await state()).y < rim - 0.6, "standing in the cut");
-    await walk(1500);
-    assert.ok((await state()).y > rim - 0.5, "walking steps back up onto the ground");
-    await shot("surface");
-
-    const kept = (await dug()).blocks;
-    const after = await cost();
-
-    await V("teleport", ...VILLAGE_SPOT, "over");
-    await h.settle(4);
-    await face(EAST, 1.4);
-    assert.equal(await hold(6000), false, "the village ground cannot be dug");
-
+    await V("renderMin", 24);
+    await V("teleport", -69, 21, "over");
+    await V("setHour", 15);
+    await aim(Math.PI / 2, 1.51);
+    const baseline = await state();
+    await wait(() => window.__veyr.prompt() === "Equip a Stone Pick to excavate");
+    await interact();
+    assert.equal((await stats()).edits.length, 0, "bare hands cannot excavate");
+    assert.deepEqual(await cut(1), [-35, 10, 0]);
+    assert.deepEqual(await cut(2), [-35, 10, 1]);
+    assert.deepEqual(await cut(3), [-35, 10, 2]);
+    console.log(label, "three downward cuts");
+    assert.ok((await state()).y < baseline.y - 1.4, "feet follow the excavated shaft floor");
+    await aim(Math.PI / 2, 0.47);
+    const side = await cut(4);
+    assert.deepEqual(side.slice(0, 2), [-34, 10], "sideways strike removes the adjoining column, not the floor");
+    assert.ok(side[2] === 0 || side[2] === 1, "sideways strike carves one of the two shallow layers");
+    console.log(label, "sideways cut", side);
+    await V("teleport", -67, 21, "over");
+    await aim(Math.PI / 2, 1.51);
+    assert.deepEqual(await cut(5), [-34, 10, 1 - side[2]]);
+    await V("teleport", -65, 21, "over");
+    await aim(Math.PI / 2, 1.51);
+    assert.deepEqual(await cut(6), [-33, 10, 0]);
+    await V("teleport", -69, 21, "over");
+    const pit = await state();
+    await walk(Math.PI / 2, -67.65);
+    const step = await state();
+    assert.ok(step.y > pit.y + 0.25, "walking across the cut climbs a block");
+    await walk(Math.PI / 2, -65.65);
+    assert.ok((await state()).y > step.y + 0.25, "walking climbs the shallowest layer");
+    await walk(Math.PI / 2, -63.65);
+    const rim = await state();
+    assert.ok(rim.y > step.y + 0.65, "walking steps out onto the original terrain");
+    await V("teleport", -63, 21, "over");
+    await aim(Math.PI / 2, 1.51);
+    assert.deepEqual(await cut(7), [-32, 10, 0], "cut joins the adjoining column across the chunk seam");
+    await V("teleport", -71, 21, "over");
+    await aim(Math.PI / 2, 0.58);
+    const after = await frameStats();
+    await page.screenshot({ path: `${out}/${label}-cut.png`, timeout: 90000 });
+    await V("renderMin", 24);
+    const deny = async (edits) => {
+      await V("teleport", -61, 21, "over");
+      await aim(Math.PI / 2, 1.51);
+      await wait(() => window.__veyr.prompt() === "This ground is protected.");
+      await interact();
+      await h.settle(6);
+      assert.deepEqual((await stats()).edits, edits, "protected return lane rejects excavation");
+    };
+    await deny(after.edits);
     await V("soloPlace");
     await h.settle(20);
     await h.enter("Quarry");
-    await page.waitForFunction((n) => window.__veyr.excavation().blocks.length === n, kept.length, { timeout: 60000 });
-    assert.deepEqual((await dug()).blocks.map(String).sort(), kept.map(String).sort(), "every changed block survived the reload");
-
+    assert.deepEqual((await stats()).edits, after.edits, "all saved blocks survived reload");
+    const saved = await state();
+    await V("teleport", -69, 21, "over");
+    assert.ok((await state()).y < baseline.y - 1.4, "reloaded excavation still has floor collision");
+    await aim(Math.PI / 2, 0);
+    await wait(() => window.__veyr.prompt() === "Climb out of the starter cut");
+    await interact();
+    await wait(() => Math.abs(window.__veyr.state().x + 73) < 0.5);
+    const landing = await state();
+    assert.ok(Math.abs(landing.y - (await V("ground", landing.x, landing.z)).y) < 0.05, "backup exit lands on intact terrain");
+    await V("wield", "wpn_stone_pick");
+    await deny(after.edits);
+    assert.equal(saved.mode, "play");
     assert.deepEqual(h.errors, []);
-    console.log(`ok ${label}: pick gate, shaft, tunnel across the seam, climb out, step up, protected village, reload; page errors: none`);
-    console.log(JSON.stringify({ label, blocks: kept.length, before, after }));
+    console.log(`ok ${label}: pick gate, down, sideways, seam, climb, reload, backup exit, protection before and after reload; browser errors: []`);
+    console.log(JSON.stringify({ label, before, after, rebuildMs: costs }));
   } finally {
     if (h.errors.length) console.error(label, "browser errors:", h.errors);
     await h.browser.close();

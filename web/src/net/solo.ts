@@ -12,6 +12,7 @@ import { RealmError, type Backend, type Channel, type ChannelStatus, type Presen
 import { type BuildAction, piecePoint } from "../game/systems/homestead";
 import { atHomesteadBench, changeHomestead, craftAtHomestead, homesteadBed, loadHomestead } from "./homestead-save";
 import { changeGround, type GroundChange, type GroundResult, type GroundSave, loadGround } from "./dig-save";
+import { loadEarth, commitEarth } from "./earthworks-save";
 import { eatRawFood } from "./food-save";
 
 /**
@@ -45,6 +46,9 @@ function hash(s: string) {
 export type SoloBackend = Backend & {
   loadGround: (world: string) => Promise<GroundSave>;
   changeGround: (char: string, world: string, change: GroundChange) => Promise<GroundResult>;
+  loadExcavation: (world: string) => Promise<unknown>;
+  loadEarth: (world: string, char: string) => ReturnType<typeof loadEarth>;
+  commitEarth: (world: string, char: string, plan: Parameters<typeof commitEarth>[3]) => ReturnType<typeof commitEarth>;
   loadHomestead: (char: string) => ReturnType<typeof loadHomestead>;
   changeHomestead: (char: string, actor: { x: number; z: number }, action: BuildAction) => ReturnType<typeof changeHomestead>;
   craftAtHomestead: (char: string, world: string, recipe: string) => ReturnType<typeof craftAtHomestead>;
@@ -361,6 +365,12 @@ export function soloBackend(): Promise<SoloBackend> {
       kind: "solo",
       loadGround: (world) => queue(() => loadGround(pg, world)),
       changeGround: (char, world, change) => run(() => pg.transaction((tx) => changeGround(tx, char, world, change))),
+      loadExcavation: (world) => queue(async () => {
+        const { rows: [row] } = await pg.query<{ v: string }>("select v from vm_solo_meta where k = $1", ["excavation.v1." + world]);
+        try { return row ? JSON.parse(row.v) : undefined; } catch { return undefined; }
+      }),
+      loadEarth: (world, char) => queue(() => loadEarth(pg, world, char)),
+      commitEarth: (world, char, plan) => run(() => pg.transaction(tx => commitEarth(tx, world, char, plan))),
       loadHomestead: (char) => run(() => loadHomestead(pg, char)),
       changeHomestead: (char, actor, action) => run(() => pg.transaction((tx) => changeHomestead(tx, char, actor, action))),
       craftAtHomestead: (char, world, recipe) => run(() => pg.transaction((tx) => craftAtHomestead(tx, char, world, recipe))),

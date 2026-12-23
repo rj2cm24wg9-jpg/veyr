@@ -57,10 +57,10 @@ export type Overworld = {
   groundAt: (x: number, z: number) => number;
 };
 
-export function buildOverworld(M: Mats, state: { gate: () => boolean; diggable?: boolean; dugNear?: (x: number, z: number) => boolean }): Overworld {
+export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExcavation?: boolean; diggable?: boolean; dugNear?: (x: number, z: number) => boolean }): Overworld {
   const root = new THREE.Group();
   root.name = "overworld";
-  const terrain = buildTerrain(state.diggable);
+  const terrain = buildTerrain(state.starterExcavation, state.diggable);
   root.add(terrain.mesh);
   const col = new Colliders();
   const batch = new Batch();

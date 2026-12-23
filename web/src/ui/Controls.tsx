@@ -178,7 +178,7 @@ export function Controls({ api, hud }: { api: GameApi; hud: Hud }) {
   const held = btn("workDown", "workUp");
   const work = { ...held, onPointerDown: (e: RPE) => { mining.current = true; held.onPointerDown(e); } };
   const bandages = hud.items.filter((i) => isHeal(i.id)).reduce((n, i) => n + i.count, 0);
-  const prompt = hud.home?.building || hud.home?.chest ? "" : hud.prompt;
+  const prompt = hud.home?.building || hud.home?.chest || hud.earth?.open ? "" : hud.prompt;
   // the button goes when there is nothing left to work, taking its own release handler with it
   useEffect(() => {
     if (!prompt && mining.current) {
@@ -211,7 +211,7 @@ export function Controls({ api, hud }: { api: GameApi; hud: Hud }) {
         </div>
       )}
       <div className="vm-prompt-announcement" aria-live="polite" aria-atomic="true">{hud.hold ? prompt.split(" · ")[0] : prompt}</div>
-      {!hud.home?.building && !hud.home?.chest && <div className="vm-cluster">
+      {!hud.home?.building && !hud.home?.chest && !hud.earth?.open && <div className="vm-cluster">
         {prompt && (
           <button type="button" className="vm-btn vm-prompt" {...(hud.hold || mining.current ? work : {})} onClick={() => { if (mining.current) mining.current = false; else api.press("interact"); }}>
             <Glyph name={promptIcon as "hand"} size={22} />

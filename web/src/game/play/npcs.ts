@@ -6,7 +6,6 @@ import type { ModelActor } from "../engine/models";
 import { dressNpc, dressMeshy, type Dressed, type MeshyClips } from "../engine/npcdress";
 import { planNpc } from "./npcplan";
 import type { ZoneId } from "../data/zones";
-import { WIFE } from "../data/second-bell";
 import { selectDisposable, type DisposeLater } from "../engine/dispose";
 import { npcMoveSpeed } from "./npc-movement";
 import { NPC_PACE_REF } from "../engine/gait";
@@ -138,7 +137,7 @@ export const NPCS: NpcDef[] = [
     // The Second Bell: she stands at her own table, west house, with the bell in view (data/second-bell.ts)
     id: "miners_wife", name: "The miner's wife", role: "West house",
     look: { skin: 0xd8b8a0, hair: 0x5a4636, hairStyle: "tied", shirt: 0xbfae94, coat: 0x4c5560, coatLong: true, trousers: 0x3a3434, boots: 0x2a2018, apron: 0xa8987c, height: 1.68, frame: 0.92 },
-    stops: [{ x: WIFE.x, z: WIFE.z, wait: 4, act: "none", face: WIFE.face }],
+    stops: [{ x: -15.15, z: 0.11, wait: 4, act: "none", face: 1.72 }], // as WIFE in data/second-bell.ts: the seed reads these as text
     night: { x: -15.6, z: -1.4 },
     speed: 0.9,
     // the Village Maiden, rigged for free in Blender; on Low too, where she is one draw and the dressed body two

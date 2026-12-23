@@ -91,6 +91,6 @@ test("the digging is on dry ground, clear of the road and of the creek", () => {
 test("she is one of Hearthfen's people, and stands where her table is", () => {
   const src = readFileSync(new URL("../play/npcs.ts", import.meta.url), "utf8");
   assert.ok(src.includes(`id: "${WIFE.id}"`));
-  assert.ok(src.includes("x: WIFE.x, z: WIFE.z"));
+  assert.ok(src.includes(`stops: [{ x: ${WIFE.x}, z: ${WIFE.z}, wait: 4, act: "none", face: ${WIFE.face} }]`));
   assert.ok(FIRST_TOLL > 5);
 });

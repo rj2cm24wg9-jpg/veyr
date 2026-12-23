@@ -306,6 +306,8 @@ export class ContactShadows {
       }
       this.wet = damp(this.wet, walk.rain ?? 0, Math.min(1, Math.max(0, now - this.at)));
       this.at = now;
+      StrikeScars.wet.value.set(this.wet, walk.rain ?? 0);
+      for (const s of StrikeScars.slams.splice(0)) for (const b of kick({ x: s.x, z: s.z, yaw: 0, speed: 0, r: s.size, under: walk.under(s.x, s.z), end: false, slam: true }, this.wet, this.roll)) this.toss(b, groundAt(s.x, s.z), now, false);
       for (const p of this.tracks.step(bodies, now, walk.under, groundAt)) {
         const i = MAX + p.slot;
         this.lay(i, p.x, groundAt(p.x, p.z), p.z, p.yaw, p.wide, p.long, 0.025, groundAt);
@@ -358,6 +360,8 @@ export class ContactShadows {
 
   dispose() {
     StrikeScars.ground = null;
+    StrikeScars.slams.length = 0;
+    StrikeScars.wet.value.set(0, 0);
     this.mesh.parent?.remove(this.mesh);
     this.mesh.geometry.dispose();
     this.mat.dispose();

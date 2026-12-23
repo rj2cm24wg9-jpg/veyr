@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { CLOD, damp, kick, MUDDY, PUFF, SPRAY, STEPPED, TINT } from "./spray.ts";
 import { PRINTS, Tracks, type Slide, type Underfoot, type Walker } from "./tracks.ts";
 import { ContactShadows } from "./dusk.ts";
+import { StrikeScars } from "./scars.ts";
 
 const flat = () => 0;
 const on = (u: Underfoot) => () => u;
@@ -119,4 +120,35 @@ test("a pack on the run never takes a blow's share, and wet ground stays behind 
   for (let i = 0; i < 300; i++) { for (const w of pack) w.z += 0.1; look(0); }
   assert.ok(!kinds(0, STEPPED).includes(TINT.mud));
   c.dispose();
+});
+
+test("a slam rolls out dust in the dry and a crown of water and mud in the wet, all round it", () => {
+  const slam = (wet: number, under: Underfoot = "dirt") => kick(slide({ slam: true, r: 2.4, under }), wet, dice());
+  assert.ok(slam(0).every((b) => b.mark === PUFF && b.tint === TINT.earth));
+  assert.ok([TINT.water, TINT.mud].every((t) => slam(1).some((b) => b.mark === CLOD && b.tint === t)));
+  assert.ok(slam(1, "stone").every((b) => b.tint === TINT.water));
+  for (const wet of [0, 1]) for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) assert.ok(slam(wet).some((b) => b.vx * sx > 0 && b.vz * sz > 0 && b.x * b.vx > 0));
+  assert.equal(slam(1, "wood").length, 0);
+});
+
+test("a scar hears of the rain from whoever draws the ground, and its slam is thrown up once", () => {
+  const time = { value: 5 };
+  const root = new THREE.Group();
+  const scars = new StrikeScars(root, time);
+  const c = new ContactShadows(root);
+  const look = (rain: number) => { time.value += 0.1; c.update([], flat, 0.7, { now: time.value, day: 1, rain, under: on("dirt") }); };
+  look(0);
+  assert.deepEqual(StrikeScars.wet.value.toArray(), [0, 0]);
+  scars.add({ x: 0, z: 0, yaw: 0, shape: 0, size: 2.4, width: 0, half: 0 } as Parameters<StrikeScars["add"]>[0], 0, 0xd9663a);
+  scars.add({ x: 3, z: 0, yaw: 0, shape: 2, size: 5, width: 1, half: 0 } as Parameters<StrikeScars["add"]>[0], 0, 0xd9663a);
+  assert.equal(StrikeScars.slams.length, 1, "a charge is not a slam");
+  look(0);
+  assert.equal(c.mesh.count, 40 + PRINTS + STEPPED + 9);
+  assert.equal(StrikeScars.slams.length, 0);
+  for (let i = 0; i < 80; i++) look(1);
+  assert.deepEqual(StrikeScars.wet.value.toArray(), [1, 1]);
+  for (let i = 0; i < 300; i++) look(0);
+  assert.ok(StrikeScars.wet.value.x < 0.7 && StrikeScars.wet.value.y === 0, "it drains");
+  c.dispose();
+  assert.equal(StrikeScars.wet.value.x, 0);
 });

@@ -7,6 +7,9 @@ import { tag } from "./tag.ts";
  * went, a great swing scores it; earth is thrown out, falls back by gravity, hops once and lies there until the scar
  * fades. A picture only: who is struck is still judged by the Mark alone, and nothing here is saved or sent.
  *
+ * RAIN-ON-SCARS: in the wet, what is broken turns dark, fills with rainwater that the drops ring, and drains as the
+ * ground dries (how wet it is comes from engine/dusk.ts, as the height of the ground does).
+ *
  * Everything is one mesh and one draw call, and there is none while no scar is showing. Each scar is a small sheet laid
  * over the terrain when it is made; after that the shader does the moving, so a frame costs no work on the CPU.
  */
@@ -95,6 +98,10 @@ const bodily = (c: THREE.Color) => c.r > 0.35 && c.g < 0.32 && c.b < 0.2;
 export class StrikeScars {
   /** The height of the ground, given each frame by whoever draws bodies on it (engine/dusk.ts). */
   static ground: GroundAt | null = null;
+  /** x: how wet the ground is, 0..1; y: how hard it rains now. */
+  static readonly wet = { value: new THREE.Vector2() };
+  /** Slams landed since they were last asked for, for what they throw up (engine/spray.ts). */
+  static readonly slams: { x: number; z: number; size: number }[] = [];
   readonly mesh: THREE.Mesh;
   private time: { value: number };
   private ends = new Float64Array(SCARS).fill(-Infinity);
@@ -157,6 +164,7 @@ export class StrikeScars {
     this.got[s] = m.shape === 2 ? 0 : 1;
     this.ends[s] = now + SCAR_LIFE;
     this.lay(s, m, y, color, now, Math.floor(dice(m.x + serial, m.z) * 64));
+    if (m.shape === 0 && StrikeScars.slams.length < 8) StrikeScars.slams.push({ x: m.x, z: m.z, size: m.size });
     this.mesh.visible = true;
     this.rest();
     return serial;
@@ -261,6 +269,7 @@ function scarMaterial(time: { value: number }) {
   const mat = new THREE.MeshLambertMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uNow = time;
+    sh.uniforms.uWet = StrikeScars.wet;
     sh.vertexShader = sh.vertexShader
       .replace("#include <common>", /* glsl */ `#include <common>
         uniform float uNow;
@@ -291,6 +300,7 @@ function scarMaterial(time: { value: number }) {
     sh.fragmentShader = sh.fragmentShader
       .replace("#include <common>", /* glsl */ `#include <common>
         varying vec4 vL; varying vec4 vShape; varying vec3 vWhen; varying vec4 vGlow;
+        uniform vec2 uWet; uniform float uNow;
         float h21( vec2 p ) { p = fract( p * vec2( 123.34, 456.21 ) ); p += dot( p, p + 45.32 ); return fract( p.x * p.y ); }
         float vn( vec2 p ) {
           vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f );
@@ -355,8 +365,22 @@ function scarMaterial(time: { value: number }) {
           // a pale broken lip stands along every edge the ground has split on
           float raised = smoothstep( 0.02, 0.22, g.x ) * ( 1.0 - smoothstep( 0.3, 0.62, g.x ) );
           diffuseColor.rgb = mix( mix( earth * ( 0.6 + 0.9 * grain ), lip, raised * smoothstep( 0.2, 0.9, grain ) ), soot, smoothstep( 0.25, 0.8, g.x ) );
+          float pool = 0.0;
+          if ( uWet.x > 0.01 ) {
+            diffuseColor.rgb *= 1.0 - 0.45 * uWet.x;
+            // it runs into the deepest first and rises
+            float level = uWet.x * smoothstep( 0.4, 2.8, vWhen.x );
+            pool = smoothstep( 1.0 - 0.75 * level, 1.12 - 0.75 * level, g.x );
+            float ring = 0.0;
+            vec2 c = vL.xy * 1.9 + seed;
+            float tick = uNow * 1.6 + h21( floor( c ) + 0.5 ) * 7.0;
+            vec2 o = fract( c ) - 0.5 - ( vec2( h21( floor( c ) + floor( tick ) ), h21( floor( c ) - floor( tick ) ) ) - 0.5 ) * 0.4;
+            ring = ( 1.0 - smoothstep( 0.0, 0.05, abs( length( o ) - fract( tick ) * 0.45 ) ) ) * ( 1.0 - fract( tick ) ) * uWet.y * step( 0.55, h21( floor( c ) + floor( tick ) * 1.3 ) );
+            float sky = 0.5 + 0.5 * vn( vL.xy * 1.4 + vec2( uNow * 0.12, seed ) );
+            diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.15, 0.165, 0.195 ) * ( 0.45 + 1.1 * sky ) + vec3( 0.2, 0.21, 0.23 ) * ring, pool * 0.9 );
+          }
           diffuseColor.a = clamp( max( smoothstep( 0.0, 0.5, g.x ) * 0.92, g.y * 0.78 ), 0.0, 1.0 ) * vL.z * vWhen.z;
-          hot = vGlow.w > 0.0 ? smoothstep( 0.35, 1.0, g.x ) * pow( max( 0.0, 1.0 - vWhen.x / vGlow.w ), 1.6 ) : 0.0;
+          hot = vGlow.w > 0.0 ? smoothstep( 0.35, 1.0, g.x ) * pow( max( 0.0, 1.0 - vWhen.x / vGlow.w ), 1.6 ) * ( 1.0 - pool ) : 0.0;
           if ( diffuseColor.a < 0.01 ) discard;
         }`)
       .replace("#include <emissivemap_fragment>", "totalEmissiveRadiance += vGlow.rgb * hot * 1.3;");

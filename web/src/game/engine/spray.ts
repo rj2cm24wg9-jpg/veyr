@@ -35,6 +35,7 @@ export const GRAVITY = 9.8;
 export function kick(s: Slide, wet: number, roll: () => number): Bit[] {
   if (s.under === "wood") return [];
   if (s.step) return tread(s, wet, roll);
+  if (s.slam) return crash(s, wet, roll);
   const muddy = wet >= MUDDY;
   const hard = Math.min(1, s.speed / 7);
   const big = Math.min(1.7, Math.max(0.7, s.r / 0.5));
@@ -89,6 +90,28 @@ function tread(s: Slide, wet: number, roll: () => number): Bit[] {
     const vy = (heavy || charging ? 2 : 1.4) + 0.9 * roll();
     const water = muddy && (stone || i % 2 === 1);
     out.push({ mark: CLOD, tint: water ? TINT.water : muddy ? TINT.mud : s.under === "grass" && roll() < 0.6 ? TINT.turf : TINT.earth, x: s.x, y: 0.05, z: s.z, vx: fx * back + fz * side, vy, vz: fz * back - fx * side, size: (water ? 0.04 : charging ? 0.085 : 0.055) * big * (0.7 + 0.7 * roll()), grow: 0, lasts: (2 * vy) / GRAVITY + 0.03, seed: roll() });
+  }
+  return out;
+}
+
+/** A slam: dust rolls out low all round it, or water and mud jump in a crown. From its rim: the mark and the scar are drawn over what is inside. */
+function crash(s: Slide, wet: number, roll: () => number): Bit[] {
+  const muddy = wet >= MUDDY;
+  const stone = s.under === "stone";
+  const out: Bit[] = [];
+  const at = (i: number, n: number) => ((i + 0.7 * roll()) / n) * 6.283;
+  for (let i = 0; i < 9; i++) {
+    const a = at(i, 9);
+    const size = (muddy ? 0.24 : 0.3) * (0.8 + 0.4 * roll());
+    const v = muddy ? 1.2 : 2.6;
+    out.push({ mark: PUFF, tint: muddy ? TINT.water : stone ? TINT.stone : TINT.earth, x: s.x + Math.sin(a) * s.r * 0.95, y: size * 0.7, z: s.z + Math.cos(a) * s.r * 0.95, vx: Math.sin(a) * v, vy: muddy ? 0.8 : 0.2, vz: Math.cos(a) * v, size, grow: size * 1.3, lasts: muddy ? 0.4 : 0.8 + 0.4 * roll(), seed: roll() });
+  }
+  for (let i = 0; muddy && i < 18; i++) {
+    const a = at(i, 18);
+    const v = 0.8 + 1.4 * roll();
+    const vy = 3.6 + 2 * roll();
+    const water = stone || i % 3 > 0;
+    out.push({ mark: CLOD, tint: water ? TINT.water : TINT.mud, x: s.x + Math.sin(a) * s.r * 0.9, y: 0.05, z: s.z + Math.cos(a) * s.r * 0.9, vx: Math.sin(a) * v, vy, vz: Math.cos(a) * v, size: (water ? 0.085 : 0.12) * (0.7 + 0.7 * roll()), grow: 0, lasts: (2 * vy) / GRAVITY + 0.03, seed: roll() });
   }
   return out;
 }

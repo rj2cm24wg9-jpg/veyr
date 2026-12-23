@@ -4,9 +4,10 @@ import * as THREE from "three";
 import { FibreStands, bundleAt, flaxGeo, regrown, type FibreNode } from "./fibre.ts";
 
 const node = (id: string, x: number): FibreNode => ({ id, x, y: 2, z: 0, max: 3, mesh: new THREE.Group() });
+/** what still stands, tall or cut: the bundles on their way to the hand are drawn after them */
 const heights = (f: FibreStands) => {
   const m = new THREE.Matrix4(), out: number[] = [];
-  for (let i = 0; i < f.mesh.count; i++) { f.mesh.getMatrixAt(i, m); out.push(new THREE.Vector3().setFromMatrixColumn(m, 1).length()); }
+  for (let i = 0; i < f.mesh.count - f.falling.length; i++) { f.mesh.getMatrixAt(i, m); out.push(new THREE.Vector3().setFromMatrixColumn(m, 1).length()); }
   return out;
 };
 function field(...nodes: FibreNode[]) {
@@ -71,7 +72,7 @@ test("flax: every stand in sight is one draw, and none is made when there are no
   for (const x of [0, 20]) assert.ok(f.mesh.boundingSphere!.containsPoint(new THREE.Vector3(x, 3, 0)));
   run(0.1, 200);
   assert.equal(f.mesh.visible, false);
-  assert.ok(flaxGeo().index!.count / 3 <= 100);
+  assert.ok(flaxGeo().index!.count / 3 <= 85);
 });
 
 test("flax: it shudders when taken hold of, and not when the game sizes the node back up", () => {
@@ -86,4 +87,50 @@ test("flax: it shudders when taken hold of, and not when the game sizes the node
   n.mesh.scale.setScalar(1);
   run(0.1);
   assert.ok(upright());
+});
+
+test("flax: the bundles of a stand stand clear of one another and differ in height, so what is left can be counted", () => {
+  const box = new THREE.Box3().setFromBufferAttribute(flaxGeo().getAttribute("position") as THREE.BufferAttribute);
+  for (const x of [8, 25, -30, -6.5]) {
+    const n = { x, z: x * 3 + 1, max: 3 }, b = [0, 1, 2].map((i) => bundleAt(n, i));
+    for (const [i, j] of [[0, 1], [1, 2], [0, 2]]) {
+      const wide = ((box.max.x - box.min.x) / 2) * (b[i].size + b[j].size);
+      assert.ok(Math.hypot(b[i].x - b[j].x, b[i].z - b[j].z) > wide, "their heads do not meet");
+      assert.ok(Math.abs(b[i].size - b[j].size) > 0.1);
+    }
+  }
+});
+
+test("flax: a cut bundle sets off as the one that stood there, with no jump in place, size or facing", () => {
+  const n = node("a", 1), { f, left, run } = field(n), was = new THREE.Matrix4(), now = new THREE.Matrix4();
+  run(0.1);
+  f.mesh.getMatrixAt(2, was);
+  left.set("a", 2);
+  f.update(1e-4, () => 2, () => 75, 75, { x: 0, y: 2, z: 0 }, () => 1);
+  f.mesh.getMatrixAt(f.mesh.count - 1, now);
+  was.elements.forEach((v, i) => assert.ok(Math.abs(v - now.elements[i]) < 0.01, `element ${i}: ${v} then ${now.elements[i]}`));
+});
+
+test("flax: petals fold exactly on to the heart of their flower, and nothing else moves with them", () => {
+  const g = flaxGeo(), at = g.getAttribute("position"), petal = g.getAttribute("aPetal"), hearts = new Set<string>();
+  let petals = 0;
+  for (let i = 0; i < at.count; i++) {
+    const off = Math.hypot(petal.getX(i), petal.getY(i), petal.getZ(i));
+    if (g.getAttribute("color").getZ(i) < 0.5) { assert.equal(off, 0); continue; }
+    if (!off) continue; // the heart itself
+    petals++;
+    hearts.add([at.getX(i) - petal.getX(i), at.getY(i) - petal.getY(i), at.getZ(i) - petal.getZ(i)].map((v) => v.toFixed(3)).join());
+  }
+  assert.ok(petals >= 25);
+  assert.equal(hearts.size, petals / 5);
+});
+
+test("flax: height is the stand's own to set, so a bundle does not change size as it moves, and its stems curve", () => {
+  const mat = new FibreStands(flaxGeo()).mesh.material as THREE.Material, sh = { uniforms: {} as Record<string, { value: unknown }>, vertexShader: "#include <common>\n#include <begin_vertex>\n#include <project_vertex>", fragmentShader: "" };
+  mat.onBeforeCompile(sh as never, {} as never);
+  assert.equal(sh.uniforms.uWindVary.value, 0);
+  assert.match(sh.vertexShader, /mix\(1\.0, 0\.78 \+ 0\.5 \* ph, uWindVary\)/);
+  assert.match(sh.vertexShader, /attribute vec3 aPetal/);
+  assert.equal(sh.uniforms.uWindCurl.value, 1);
+  assert.match(sh.vertexShader, /mix\(k, k \* k, uWindCurl\)/);
 });

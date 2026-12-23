@@ -107,8 +107,11 @@ vec3 vTurn(float front, float wind) { return 0.94 + vec3(0.95, 0.9, 0.72) * fron
 `;
 
 /** Inject a wind sway into a material. Vertices above `from` metres bend downwind, more with height; instanced plants also vary in height and tone. */
-export function windy<T extends THREE.Material>(mat: T, strength: number, from: number, scale = 10): T {
+/** `vary`: how much instances differ in height by where they stand; 0 for ones that move, which would jump in size as they went. `curl`: 1 for a stem that is firm at the foot and gives most at the tip. */
+export function windy<T extends THREE.Material>(mat: T, strength: number, from: number, scale = 10, vary = 1, curl = 0): T {
   const uniforms = {
+    uWindVary: { value: vary },
+    uWindCurl: { value: curl },
     uWindStrength: { value: Number(strength.toFixed(3)) },
     uWindFrom: { value: Number(from.toFixed(2)) },
     uWindScale: { value: Number(scale.toFixed(2)) },
@@ -120,7 +123,7 @@ export function windy<T extends THREE.Material>(mat: T, strength: number, from: 
     shader.uniforms.uStir = brush.stir;
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nuniform float uTime; uniform float uWind; uniform float uWindStrength; uniform float uWindFrom; uniform float uWindScale;\n" + WIND_GLSL + GUST_GLSL + BRUSH_GLSL)
+      .replace("#include <common>", "#include <common>\nuniform float uTime; uniform float uWind; uniform float uWindStrength; uniform float uWindFrom; uniform float uWindScale; uniform float uWindVary; uniform float uWindCurl;\n" + WIND_GLSL + GUST_GLSL + BRUSH_GLSL)
       .replace(
         "#include <begin_vertex>",
         `#include <begin_vertex>
@@ -136,14 +139,14 @@ export function windy<T extends THREE.Material>(mat: T, strength: number, from: 
             // no two clumps alike: height by plant, and drifts of moss and straw across the sward
             float ph = fract(sin(dot(floor(wo.xz * 8.0), vec2(12.9898, 78.233)) * 0.01) * 43758.5453);
             float drift = 0.5 + 0.3 * sin(wo.x * 0.19 + wo.z * 0.11) + 0.2 * sin(wo.z * 0.31 - wo.x * 0.07);
-            transformed.y *= 0.78 + 0.5 * ph;
+            transformed.y *= mix(1.0, 0.78 + 0.5 * ph, uWindVary);
             #ifdef USE_COLOR
               vColor.rgb *= mix(vec3(1.0), mix(vec3(0.8, 0.94, 0.78), vec3(1.28, 1.06, 0.68), clamp(drift * 0.75 + ph * 0.25, 0.0, 1.0)), min(1.0, k * 1.4));
             #endif
           #endif
           vec2 at = wo.xz + (wm * position).xz;
           float front = vFront(at, uTime);
-          float bend = uWindStrength * k * uWind * (0.4 + 8.5 * front + (0.3 + 1.4 * front) * sin(uTime * 1.9 + at.x * 0.31 + at.y * 0.23) + (0.15 + 1.3 * front) * sin(uTime * 6.3 + at.x * 2.1 + at.y * 1.7));
+          float bend = uWindStrength * mix(k, k * k, uWindCurl) * uWind * (0.4 + 8.5 * front + (0.3 + 1.4 * front) * sin(uTime * 1.9 + at.x * 0.31 + at.y * 0.23) + (0.15 + 1.3 * front) * sin(uTime * 6.3 + at.x * 2.1 + at.y * 1.7));
           #ifdef USE_COLOR
             vColor.rgb *= mix(vec3(1.0), vTurn(front, uWind), min(1.0, k * 1.4));
           #endif

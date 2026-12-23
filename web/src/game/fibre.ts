@@ -11,22 +11,25 @@ const MAX_BUNDLES = 60;
 /** a stand has one bundle for each cut it gives, up to this many */
 const PER_STAND = 5;
 const STUBBLE = 0.13;
+/** Metres from the middle of a stand to each bundle: far enough apart to count from across a yard. */
+const SPREAD = 0.52;
 /** Seconds the plant shudders for when the player takes hold of it. */
 const TUG = 0.4;
 
 /** One bundle of flax a metre tall: thin stems that part toward the top, narrow leaves, and blue flowers the player can look for. */
 export function flaxGeo() {
-  const pos: number[] = [], col: number[] = [], idx: number[] = [], r = rng(0x1f1a);
-  const v = (x: number, y: number, z: number, c: readonly number[], k = 1) => (pos.push(x, y, z), col.push(c[0] * k, c[1] * k, c[2] * k), pos.length / 3 - 1);
+  const pos: number[] = [], petal: number[] = [], col: number[] = [], idx: number[] = [], r = rng(0x1f1a);
+  const v = (x: number, y: number, z: number, c: readonly number[], k = 1) => (pos.push(x, y, z), petal.push(0, 0, 0), col.push(c[0] * k, c[1] * k, c[2] * k), pos.length / 3 - 1);
   const FOOT = [0.1, 0.12, 0.03], STEM = [0.32, 0.42, 0.1], LEAF = [0.2, 0.33, 0.08], PETAL = [0.1, 0.13, 0.72], HEART = [0.3, 0.3, 0.7];
-  for (let i = 0; i < 10; i++) {
-    const a = i * 2.4 + r() * 0.5, d = 0.03 + r() * 0.16, h = 0.72 + r() * 0.3, out = 0.1 + r() * 0.2, turn = r() * Math.PI, wx = Math.cos(turn) * 0.022, wz = Math.sin(turn) * 0.022;
+  for (let i = 0; i < 9; i++) {
+    const a = i * 2.4 + r() * 0.5, d = 0.02 + r() * 0.08, h = 0.8 + r() * 0.24, out = 0.05 + r() * 0.12, turn = r() * Math.PI, wx = Math.cos(turn) * 0.022, wz = Math.sin(turn) * 0.022;
     const at = (t: number): [number, number, number] => [Math.sin(a) * (d + out * t * t), h * t, Math.cos(a) * (d + out * t * t)];
-    const [bx, , bz] = at(0), [tx, ty, tz] = at(1);
-    const s = [v(bx - wx, 0, bz - wz, FOOT), v(bx + wx, 0, bz + wz, FOOT), v(tx + wx * 0.6, ty, tz + wz * 0.6, STEM), v(tx - wx * 0.6, ty, tz - wz * 0.6, STEM)];
-    idx.push(s[0], s[1], s[2], s[0], s[2], s[3]);
-    for (let l = 0; l < 3; l++) {
-      const [x, y, z] = at(0.24 + l * 0.2 + r() * 0.08), b = a + l * 2.3 + r(), len = 0.26 - l * 0.04, k = 0.8 + r() * 0.45, lx = Math.sin(b), lz = Math.cos(b);
+    const [bx, , bz] = at(0), [jx, jy, jz] = at(0.55), [tx, ty, tz] = at(1);
+    // jointed part way up, so that the wind can curve it
+    const s = [v(bx - wx, 0, bz - wz, FOOT), v(bx + wx, 0, bz + wz, FOOT), v(jx + wx * 0.8, jy, jz + wz * 0.8, STEM), v(jx - wx * 0.8, jy, jz - wz * 0.8, STEM), v(tx + wx * 0.6, ty, tz + wz * 0.6, STEM), v(tx - wx * 0.6, ty, tz - wz * 0.6, STEM)];
+    idx.push(s[0], s[1], s[2], s[0], s[2], s[3], s[3], s[2], s[4], s[3], s[4], s[5]);
+    for (let l = 0; l < 2; l++) {
+      const [x, y, z] = at(0.28 + l * 0.28 + r() * 0.08), b = a + l * 2.3 + r(), len = 0.17 - l * 0.03, k = 0.8 + r() * 0.45, lx = Math.sin(b), lz = Math.cos(b);
       idx.push(v(x - lz * 0.034, y, z + lx * 0.034, LEAF, k), v(x + lz * 0.034, y, z - lx * 0.034, LEAF, k), v(x + lx * len, y + 0.13, z + lz * len, STEM, k * 1.15));
     }
     if (i % 3 === 2) continue;
@@ -34,6 +37,7 @@ export function flaxGeo() {
     for (let p = 0; p < n; p++) {
       const b = (p / n) * Math.PI * 2 + a;
       rim.push(v(tx + Math.sin(b) * R, ty + 0.035, tz + Math.cos(b) * R, PETAL, 0.85 + (p % 2) * 0.3));
+      petal.splice(rim[p] * 3, 3, Math.sin(b) * R, 0.047, Math.cos(b) * R);
     }
     for (let p = 0; p < n; p++) idx.push(mid, rim[p], rim[(p + 1) % n]);
   }
@@ -44,29 +48,30 @@ export function flaxGeo() {
   }
   g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute("aPetal", new THREE.Float32BufferAttribute(petal, 3)); // from the heart of its flower
   g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
   g.setIndex(idx);
   return g;
 }
 
-/** Where bundle `i` of a stand grows, from the middle of the stand. */
+/** Where bundle `i` of a stand grows, from the middle of the stand; no two alike in height, so one behind another still shows. */
 export function bundleAt(n: { x: number; z: number; max: number }, i: number) {
-  const of = Math.min(n.max, PER_STAND), a = (i / of) * Math.PI * 2 + plantHash(n.x, n.z, 7) * 6.3, d = of > 1 ? 0.24 : 0;
-  return { x: n.x + Math.sin(a) * d, z: n.z + Math.cos(a) * d, turn: plantHash(n.x + i, n.z, 8) * 6.3, size: 1.3 + plantHash(n.x, n.z + i, 9) * 0.25 };
+  const of = Math.min(n.max, PER_STAND), a = (i / of) * Math.PI * 2 + plantHash(n.x, n.z, 7) * 6.3, d = of > 1 ? SPREAD : 0;
+  return { x: n.x + Math.sin(a) * d, z: n.z + Math.cos(a) * d, turn: plantHash(n.x + i, n.z, 8) * 6.3, size: 1.22 + ((i % 3) - 1) * 0.2 + plantHash(n.x, n.z + i, 9) * 0.08 };
 }
 
 /** How tall a cut bundle stands with `regrow` of `of` seconds still to go: stubble, then shoots, never quite ready to cut. */
 export const regrown = (regrow: number, of: number) => STUBBLE + 0.42 * Math.min(1, Math.max(0, 1 - regrow / of));
 
-/** Only a grown bundle flowers: on stubble and shoots the flower heads (the only blue in the plant) fold away to nothing. */
+/** Only a grown bundle flowers: the petals are folded to nothing on stubble and shoots, and open as it comes to its full height. */
 function flowering<T extends THREE.Material>(mat: T): T {
   const prev = mat.onBeforeCompile, key = mat.customProgramCacheKey;
   mat.onBeforeCompile = (shader, renderer) => {
     prev.call(mat, shader, renderer);
-    shader.vertexShader = shader.vertexShader.replace(
+    shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nattribute vec3 aPetal;").replace(
       "#include <project_vertex>",
       `#ifdef USE_INSTANCING
-        if (color.b > 0.4 && length(instanceMatrix[1].xyz) < 0.75 * length(instanceMatrix[0].xyz)) transformed = vec3(0.0);
+        transformed -= aPetal * (1.0 - smoothstep(0.6, 0.98, length(instanceMatrix[1].xyz) / max(1e-4, length(instanceMatrix[0].xyz))));
       #endif
       #include <project_vertex>`,
     );
@@ -78,14 +83,15 @@ function flowering<T extends THREE.Material>(mat: T): T {
 type Stand = { node: FibreNode; left: number; tug: number; scale: number; tall: number[] };
 
 /** A cut bundle on its way: it tips off its stubble, and comes to hand if the hero is the one standing over it. */
-type Sheaf = { t: number; floor: number; mine: boolean; x: number; y: number; z: number; vx: number; vy: number; vz: number; spin: number };
+type Sheaf = { t: number; floor: number; mine: boolean; x: number; y: number; z: number; vx: number; vy: number; vz: number; spin: number; turn: number; size: number };
 
 /** Seconds a bundle lies before it comes to hand, takes to get there, and lies for when someone else cut it. */
 const LIE = 0.6, HOP = 0.38, LEFT = 5;
 const ease = (v: number) => { const x = Math.min(1, Math.max(0, v)); return x * x * (3 - 2 * x); };
 
 const STRAW = new THREE.Color(0.95, 0.72, 0.42), GREEN = new THREE.Color(1, 1, 1);
-const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), e = new THREE.Euler(), c = new THREE.Color();
+const UP = new THREE.Vector3(0, 1, 0);
+const m = new THREE.Matrix4(), q = new THREE.Quaternion(), twist = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), e = new THREE.Euler(), c = new THREE.Color();
 
 /**
  * Stands of flax in place of the plain tufts at fibre nodes. The realm owns the count, the fibre it gives and when it
@@ -98,7 +104,7 @@ export class FibreStands {
   readonly falling: Sheaf[] = [];
 
   constructor(geo: THREE.BufferGeometry) {
-    const mat = flowering(leafLit(painted(windy(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.95 }), 0.1, 0.04, 1), 0.4)));
+    const mat = flowering(leafLit(painted(windy(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.95 }), 0.1, 0.04, 1, 0, 1), 0.4)));
     this.mesh = tag(new THREE.InstancedMesh(geo, mat, MAX_BUNDLES), "foliage", "shared");
     this.mesh.name = "fibre-stands";
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -152,10 +158,11 @@ export class FibreStands {
       if (f.t >= (f.mine ? LIE + HOP : LEFT) || k >= MAX_BUNDLES) { this.falling.splice(i, 1); continue; }
       f.vy -= 11 * dt;
       f.x += f.vx * dt; f.y += f.vy * dt; f.z += f.vz * dt;
-      if (f.y < f.floor) { f.y = f.floor; f.vy = 0; f.vx *= 0.45; f.vz *= 0.45; }
-      const hop = f.mine ? ease((f.t - LIE) / HOP) : 0, big = 0.85 * (f.mine ? 1 - hop * 0.6 : 1 - ease(f.t - LEFT + 1));
+      if (f.vy < 0 && f.y < f.floor) { f.y = f.floor; f.vy = 0; f.vx *= 0.45; f.vz *= 0.45; }
+      const hop = f.mine ? ease((f.t - LIE) / HOP) : 0, big = (f.size + (0.85 - f.size) * ease(f.t / 0.35)) * (f.mine ? 1 - hop * 0.6 : 1 - ease(f.t - LEFT + 1));
       p.set(f.x + (hero.x - f.x) * hop, f.y + (hero.y + 1.05 - f.y) * hop + Math.sin(hop * Math.PI) * 0.5, f.z + (hero.z - f.z) * hop);
-      m.compose(p, q.setFromEuler(e.set(Math.min(1.45, f.t * 5), f.spin, 0, "YXZ")), s.setScalar(big));
+      // it starts as the bundle that stood there, the same way round and the same size
+      m.compose(p, q.setFromEuler(e.set(Math.min(1.45, f.t * 5), f.spin, 0, "YXZ")).multiply(twist.setFromAxisAngle(UP, f.turn - f.spin)), s.setScalar(big));
       this.mesh.setMatrixAt(k, m);
       this.mesh.setColorAt(k++, GREEN);
       if (ball.isEmpty()) ball.set(p, 0);
@@ -168,8 +175,9 @@ export class FibreStands {
     this.mesh.instanceMatrix.needsUpdate = true;
     this.mesh.instanceColor!.needsUpdate = true;
   }
-  private fall(at: { x: number; z: number }, ground: number, hero: { x: number; z: number }) {
+
+  private fall(at: { x: number; z: number; turn: number; size: number }, ground: number, hero: { x: number; z: number }) {
     const dx = at.x - hero.x, dz = at.z - hero.z, d = Math.hypot(dx, dz) || 1, vx = (dz / d) * 0.9, vz = (-dx / d) * 0.9;
-    this.falling.push({ t: 0, floor: ground + 0.16, mine: d < 2.8, x: at.x, y: ground + STUBBLE, z: at.z, vx, vy: 1.9, vz, spin: Math.atan2(vx, vz) });
+    this.falling.push({ t: 0, floor: ground + 0.16, mine: d < 2.8, x: at.x, y: ground - 0.02, z: at.z, vx, vy: 1.9, vz, spin: Math.atan2(vx, vz), turn: at.turn, size: at.size });
   }
 }

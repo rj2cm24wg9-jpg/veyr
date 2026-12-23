@@ -233,8 +233,8 @@ export function buildPiece(f: DigField, piece: Piece, lawnAt: (x: number, z: num
  * - all three sides, always, by plain reads: explicit gradients cost far more than skipping the unseen sides saves, so the reads inside branches name their level instead
  * - where two walls meet back to back their normals can cancel out: never divide by that
  * - nothing in the ground is ruled straight: the shapes are read through a slow bend
- * - the same shapes again at a third of the size, for a wall at arm's length; gone before they could shimmer, and not read at all beyond that
  * - slabs are drawn shorter than in the picture, or they run toward the eye as streaks along a tunnel; much shorter and the picture needs twice the reads
+ * - the same shapes again at a third of the size, for a wall at arm's length; gone before they could shimmer, and not read at all beyond that
  * - the texture without its pebbles, for the faces of stones
  * - the beds lie level but not flat, and their edges are ragged
  * - each bed is as thick as its own number says, the next one filling what it leaves
@@ -243,11 +243,11 @@ export function buildPiece(f: DigField, piece: Piece, lawnAt: (x: number, z: num
  * - the line wanders, and goes round a stone, never through one; it must not follow the slabs, or soil rings each of them
  * - stones shrink away as the rock takes over, small ones and boulders alike, so that nothing is ever cut through; gravel is 0.35 rock by itself and keeps all of its own
  * - (the picture fades every slab to dark at its edge, split or not: that is divided out again, or it reads as mortar)
- * - hewn faces: the distance to a crack climbs evenly to a ridge, so its slope is a flat plane that turns sharply at each ridge, as rock broken by a pick does; read a little way uphill, large and small, for the screen's own slopes come in blocks of four pixels and draw stairs; some of the wall stays calm
+ * - hewn faces: the distance to a crack climbs evenly to a ridge, so its slope is a flat plane that turns sharply at each ridge, as rock broken by a pick does; read a little way up the wall, large and small, always on one side (a blend of sides has no slope), for the screen's own slopes come in blocks of four pixels and draw stairs; some of the wall stays calm
  * - a pixel is worked out as earth or as rock, both only along the join (what takes a derivative stays outside the two)
- * - farther off, where those are gone, each slab still leans its own way, so lamplight finds broken faces down a tunnel; quiet near soil, gone before a far face could flicker
  * - earth: dark loam, ochre and pale silt, with stones lying in the stonier beds
  * - soft clods, broken strokes where the spade came down, and grit
+ * - each slab leans its own way too, less at arm's length, so lamplight finds broken faces far down a tunnel; quiet near soil, gone before a far face could flicker
  * - rock: beds of cool and warm stone, split in some places and whole in others; some cracks gape and run on; of the lesser ones that meet at a corner, one or two die out, so no slab is ringed
  * - thin leaves of the bed, broken and wandering, carry the stone where nothing has split it
  * - stepped ledges: a worn lip that takes the light and shade beneath it, broken from slab to slab (no pebbled picture here, or it punches holes)
@@ -255,7 +255,7 @@ export function buildPiece(f: DigField, piece: Piece, lawnAt: (x: number, z: num
  * - a slab is shaded into its crack: all round on floors and roofs, which are rubble, but on walls only where the crack lives
  * - lamplight on the worn lip beside each crack, and shade that deepens toward its floor
  * - chips the pick has struck off: short scattered strokes, for a whole net of them turns rock into paving
- * - light painted on the hewn faces from above: the lamp is at the eye, and shows no shape on a wall straight ahead
+ * - light painted on the hewn faces, from above on walls and from one side on floors and roofs: the lamp is at the eye, and shows no shape on a wall straight ahead
  * - a boulder came from elsewhere: it has its own colour, not that of the blocks behind it
  * - loose earth is greyer than its block's own colour, so that lamplight does not turn it orange
  * - the deepest rock is nearly black: give it enough of its own to be read by
@@ -290,10 +290,11 @@ export function digMaterial(lamp: { value: THREE.Vector4 }) {
         vec4 k = digSides(uDigCut, w, bent, vec2(1.33, 0.96), vec2(1.25, 0.9));
         vec2 near = digPlane(vDigW, w) * vec2(1.7, 1.2) + 0.19, dx = digPlane(px3, w) * 1.3, dy = digPlane(py3, w) * 1.3;
         float spread = max(length(dx), length(dy));
+        float foot = max(length(dx * vec2(1.31, 0.92)), length(dy * vec2(1.31, 0.92)));
         vec4 f = vec4(0.5), crumb = vec4(0.5);
         if (spread < 0.014) {
-          f = textureLod(uDigCut, near, log2(max(spread * 380.0, 1.0)));
-          crumb = textureLod(uDigSoil, near * 2.6, log2(max(spread * 2.6 * float(textureSize(uDigSoil, 0).x), 1.0)));
+          f = textureLod(uDigCut, near, log2(max(foot * 512.0, 1.0)));
+          crumb = textureLod(uDigSoil, near * 2.6, log2(max(foot * 2.6 * float(textureSize(uDigSoil, 0).x), 1.0)));
         }
         float grain = min(crumb.r, 0.54);
         float close = 1.0 - smoothstep(0.004, 0.014, spread), fp = max(spread * 1.6, 0.012);
@@ -321,9 +322,10 @@ export function digMaterial(lamp: { value: THREE.Vector4 }) {
         float seen = 1.0 - smoothstep(0.014, 0.035, spread), facing = smoothstep(0.5, 0.8, max(w.x, max(w.y, w.z)));
         if (rock * seen * facing > 0.0) {
           vec2 by = w.y > max(w.x, w.z) ? vec2(1.25, 0.9) : vec2(1.33, 0.96);
-          float climb = textureLod(uDigCut, digPlane(bent, w) * by + vec2(0.002, 0.006), log2(max(spread * 150.0, 1.0))).b - k.b;
+          vec2 here = digPlane(bent, w) * by;
+          float level = log2(max(spread * 200.0, 1.0)), climb = textureLod(uDigCut, here + vec2(0.002, 0.006), level).b - textureLod(uDigCut, here, level).b;
           climb *= -10.0;
-          if (close > 0.0) climb -= (textureLod(uDigCut, near + vec2(0.002, 0.006), log2(max(spread * 380.0, 1.0))).b - f.b) * 7.0 * close;
+          if (close > 0.0) climb -= (textureLod(uDigCut, near + vec2(0.002, 0.006), log2(max(foot * 512.0, 1.0))).b - f.b) * 7.0 * close;
           climb *= rock * seen * facing * (0.4 + 0.6 * smoothstep(0.5, 1.0, vDig.x)) * (0.35 + 0.65 * smoothstep(-0.8, 0.4, calm)) / (1.0 + abs(climb));
           cut = w.y > max(w.x, w.z) ? vec3(0.3, 0.0, 0.9) * climb : vec3(0.3 * (1.0 - w.x), 0.9, 0.3 * w.x) * climb;
         }
@@ -388,7 +390,7 @@ export function digMaterial(lamp: { value: THREE.Vector4 }) {
         reflectedLight.indirectDiffuse += diffuseColor.rgb * lit;
       }`);
   };
-  mat.customProgramCacheKey = () => "dug-ground-55";
+  mat.customProgramCacheKey = () => "dug-ground-56";
   return mat;
 }
 

@@ -242,15 +242,18 @@ export function buildPiece(f: DigField, piece: Piece, lawnAt: (x: number, z: num
  * - the line wanders, and goes round a stone, never through one; it must not follow the slabs, or soil rings each of them
  * - stones shrink away as the rock takes over, small ones and boulders alike, so that nothing is ever cut through; gravel is 0.35 rock by itself and keeps all of its own
  * - (the picture fades every slab to dark at its edge, split or not: that is divided out again, or it reads as mortar)
+ * - a pixel is worked out as earth or as rock, both only along the join (what takes a derivative stays outside the two)
  * - earth: dark loam, ochre and pale silt, with stones lying in the stonier beds
  * - soft clods, broken strokes where the spade came down, and grit
  * - rock: beds of cool and warm stone, split in some places and whole in others; some cracks gape and run on; of the lesser ones that meet at a corner, one or two die out, so no slab is ringed
  * - thin leaves of the bed, broken and wandering, carry the stone where nothing has split it
  * - closing toward earth
+ * - stepped ledges: a worn lip that takes the light and shade beneath it, broken from slab to slab (no pebbled picture here, or it punches holes)
  * - its edges are chipped, which only the near layers are fine enough to show
  * - lamplight on the worn lip beside each crack, and shade that deepens toward its floor
  * - chips the pick has struck off: short scattered strokes, for a whole net of them turns rock into paving
  * - a boulder came from elsewhere: it has its own colour, not that of the blocks behind it
+ * - each slab of rock leans its own way, so lamplight finds broken faces far down a tunnel, where painted detail has long faded; near soil and at arm's length it stays quiet
  * - loose earth is greyer than its block's own colour, so that lamplight does not turn it orange
  * - the deepest rock is nearly black: give it enough of its own to be read by
  * - the dark is violet, never black; flame is amber
@@ -274,7 +277,8 @@ export function digMaterial(lamp: { value: THREE.Vector4 }) {
       }`)
       .replace("#include <color_fragment>", `#include <color_fragment>
       {
-        vec3 w = pow(abs(vDigN / max(length(vDigN), 0.001)), vec3(8.0));
+        vec3 w = vDigN / max(length(vDigN), 0.001);
+        w *= w; w *= w; w *= w;
         w /= max(w.x + w.y + w.z, 0.001);
         vec4 e = digSides(uDigSoil, w, vDigW * 0.45, 0.0);
         vec4 k = digSides(uDigCut, w, (vDigW + 0.07 * sin(vDigW.yzx * 3.1) + 0.025 * sin(vDigW.zxy * 9.7)) * 0.4, 0.37);
@@ -303,41 +307,51 @@ export function digMaterial(lamp: { value: THREE.Vector4 }) {
         float held = max(smoothstep(-0.06, 0.02, deep), smoothstep(-0.05, 0.0, bite) * close), slab = clamp(0.16 + (k.a - 0.16) / clamp(k.b * 5.0, 0.2, 1.0), 0.44, 0.76);
         float edge = mix(mix(vDig.x, vDig.w, itself) + (e.a - 0.4) * 0.12 + (grain - 0.47) * 0.1 * close + sin(vDigW.x * 6.1 + vDigW.y * 7.9 + vDigW.z * 5.3 + 2.0 * sin(vDigW.y * 4.3 - vDigW.x * 2.7 + vDigW.z * 3.7)) * 0.06, 0.0, held) - 0.5, ep = max(fwidth(edge), 0.006);
         float rock = smoothstep(-ep, ep, edge);
-
-        vec3 earth = mix(mix(vec3(0.68, 0.7, 0.9), vec3(1.2, 1.16, 1.06), smoothstep(0.15, 0.4, tone)), vec3(1.85, 1.86, 1.84), smoothstep(0.62, 0.85, tone));
-        earth *= (0.6 + 0.8 * e.r) * (1.0 - seam * 0.35);
-        float grit1 = smoothstep(-fp, fp, bite) * close;
-        float along = vDigW.x + vDigW.z, stroke = sin(vDigW.y * 74.0 + along * 9.0 + e.a * 16.0 + sin(along * 5.0) * 2.0);
-        stroke = smoothstep(0.25, 0.85, stroke) * smoothstep(0.42, 0.62, e.a + (e.r - 0.5) * 0.6);
-        float press = smoothstep(-0.07, 0.0, bite) * (1.0 - smoothstep(-fp, fp, bite));
-        earth *= 1.0 + ((e.a - 0.4) * 0.3 + (crumb.r - 0.5) * 1.5 - stroke * 0.24 - press * 0.4) * close;
-        earth = mix(earth, mix(vec3(0.7, 0.74, 0.95), vec3(2.0, 1.95, 1.9), f.g), grit1);
-        float stone = smoothstep(-px, px, deep), under = smoothstep(-0.08, 0.0, deep) * (1.0 - stone);
-        vec3 pebble = mix(vec3(0.62, 0.68, 0.98), vec3(2.4, 2.4, 2.45), k.g) * (0.66 + 0.4 * smoothstep(0.0, 0.1, deep)) * (1.0 + (grain - 0.47) * 2.6 * close);
-        earth = mix(earth * (1.0 - under * 0.32) * (1.0 - 0.25 * smoothstep(-0.05, 0.0, edge) * (1.0 - grit1)), pebble, stone);
-
-        float strain = e.a + 0.35 * sin(vDigW.x * 1.9 + vDigW.y * 2.7 + vDigW.z * 2.3), torn = smoothstep(0.5, 0.78, strain + 0.3 * sin(vDigW.x * 5.3 - vDigW.y * 6.1 + vDigW.z * 4.7) + (f.a - 0.48) * 0.5 * close);
-        float wide = smoothstep(0.5, 0.85, strain), arm = smoothstep(0.0, 0.9, sin(vDigW.x * 12.1 + vDigW.y * 5.3 - vDigW.z * 3.1) + sin(vDigW.z * 11.3 - vDigW.y * 13.7 + vDigW.x * 2.9));
-        arm = max(arm, smoothstep(0.7, 1.0, wide));
-        torn *= arm;
-        wide *= arm;
-        vec3 cliff = mix(vec3(0.7, 0.78, 0.98), vec3(1.2, 1.2, 1.14), tone) * (0.4 + 1.2 * mix(0.5, slab, 0.32 + 0.28 * torn));
-        float leaf = (vDigW.y + roll * 0.6 + sin(along * 1.3) * 0.05) * 21.0 + e.a * 2.5 + f.a * 1.2 * close;
-        cliff *= (0.75 + 0.62 * min(e.r, 0.5)) * (1.0 - 0.3 * smoothstep(-0.2, 1.0, sin(leaf)) * (1.0 - smoothstep(0.008, 0.035, spread)) * (1.0 - w.y) * (1.2 - torn));
-        float gape = (0.026 * torn + 0.055 * wide) * (1.0 + (f.a - 0.48) * 1.6 * close) * smoothstep(0.0, 0.3, edge);
+        float stone = smoothstep(-px, px, deep), along = vDigW.x + vDigW.z;
+        float shelf = (vDigW.y + roll * 0.8 + sin(along * 2.1) * 0.06) * 3.1 + sin(along * 7.3 + vDigW.y * 3.0) * 0.07 + (slab - 0.6) * 0.9 + sin(along * 0.9 + vDigW.y) * 0.4, sp = clamp(fwidth(shelf), 0.02, 0.5);
         float cleft = k.b + ((f.a - 0.48) * 0.05 + (grain - 0.47) * 0.14) * close + (e.a - 0.4) * 0.05, cp = max(fwidth(cleft) * 0.7, 0.003);
-        float crack = 1.0 - smoothstep(gape - cp, gape + cp, cleft);
-        cliff *= 1.0 - seam * 0.35;
-        cliff *= 1.0 + (0.15 * torn + 0.25 * wide) * crackLip(cleft - gape, cp);
-        cliff *= 1.0 + ((max(f.a, 0.46) - 0.53) * (0.4 + 0.7 * torn) + (grain - 0.47) * 2.4) * close;
-        cliff *= 1.0 - (1.0 - smoothstep(0.05, 0.06 + fp * 2.0, f.b)) * 0.4 * close * smoothstep(0.35, 0.8, e.a + 0.45 * sin(vDigW.x * 7.3 + vDigW.y * 9.1 - vDigW.z * 6.7));
-        cliff *= mix(vec3(1.0), mix(vec3(0.2, 0.17, 0.27), vec3(0.45, 0.41, 0.52), smoothstep(gape * 0.3, gape + 0.001, cleft)), crack * torn * (0.35 + 0.65 * wide));
-
+        float solid = smoothstep(0.7, 1.0, vDig.x) * (1.0 - 0.4 * close);
+        vec3 earth = vec3(0.0), cliff = vec3(0.0);
+        if (rock < 1.0) {
+          earth = mix(mix(vec3(0.68, 0.7, 0.9), vec3(1.2, 1.16, 1.06), smoothstep(0.15, 0.4, tone)), vec3(1.85, 1.86, 1.84), smoothstep(0.62, 0.85, tone));
+          earth *= (0.6 + 0.8 * e.r) * (1.0 - seam * 0.35);
+          float grit1 = smoothstep(-fp, fp, bite) * close;
+          float stroke = sin(vDigW.y * 74.0 + along * 9.0 + e.a * 16.0 + sin(along * 5.0) * 2.0);
+          stroke = smoothstep(0.25, 0.85, stroke) * smoothstep(0.42, 0.62, e.a + (e.r - 0.5) * 0.6);
+          float press = smoothstep(-0.07, 0.0, bite) * (1.0 - smoothstep(-fp, fp, bite));
+          earth *= 1.0 + ((e.a - 0.4) * 0.3 + (crumb.r - 0.5) * 1.5 - stroke * 0.24 - press * 0.4) * close;
+          earth = mix(earth, mix(vec3(0.7, 0.74, 0.95), vec3(2.0, 1.95, 1.9), f.g), grit1);
+          float under = smoothstep(-0.08, 0.0, deep) * (1.0 - stone);
+          vec3 pebble = mix(vec3(0.62, 0.68, 0.98), vec3(2.4, 2.4, 2.45), k.g) * (0.66 + 0.4 * smoothstep(0.0, 0.1, deep)) * (1.0 + (grain - 0.47) * 2.6 * close);
+          earth = mix(earth * (1.0 - under * 0.32) * (1.0 - 0.25 * smoothstep(-0.05, 0.0, edge) * (1.0 - grit1)), pebble, stone);
+        }
+        if (rock > 0.0) {
+          float strain = e.a + 0.35 * sin(vDigW.x * 1.9 + vDigW.y * 2.7 + vDigW.z * 2.3), torn = smoothstep(0.5, 0.78, strain + 0.3 * sin(vDigW.x * 5.3 - vDigW.y * 6.1 + vDigW.z * 4.7) + (f.a - 0.48) * 0.5 * close);
+          float wide = smoothstep(0.5, 0.85, strain), arm = smoothstep(0.0, 0.9, sin(vDigW.x * 12.1 + vDigW.y * 5.3 - vDigW.z * 3.1) + sin(vDigW.z * 11.3 - vDigW.y * 13.7 + vDigW.x * 2.9));
+          arm = max(arm, smoothstep(0.7, 1.0, wide));
+          torn *= arm;
+          wide *= arm;
+          cliff = mix(vec3(0.7, 0.78, 0.98), vec3(1.2, 1.2, 1.14), tone) * (0.4 + 1.2 * mix(0.5, slab, 0.32 + 0.28 * torn));
+          float leaf = (vDigW.y + roll * 0.6 + sin(along * 1.3) * 0.05) * 21.0 + e.a * 2.5 + f.a * 1.2 * close;
+          cliff *= (0.75 + 0.62 * min(e.r, 0.5)) * (1.0 - 0.3 * smoothstep(-0.2, 1.0, sin(leaf)) * (1.0 - smoothstep(0.008, 0.035, spread)) * (1.0 - w.y) * (1.2 - torn));
+          float step01 = fract(shelf);
+          float jut = solid * smoothstep(-0.5, 0.7, sin(along * 1.7 - vDigW.y * 2.9)) * (1.0 - w.y) * (1.0 - smoothstep(0.2, 0.5, sp));
+          cliff *= 1.0 + jut * (smoothstep(0.55, 0.95, step01) * (1.0 - smoothstep(1.0 - sp, 1.0, step01)) * 0.3 - (1.0 - step01) * (1.0 - step01) * smoothstep(0.0, sp, step01) * 0.5);
+          float gape = (0.026 * torn + 0.055 * wide) * (1.0 + (f.a - 0.48) * 1.6 * close) * smoothstep(0.0, 0.3, edge);
+          float crack = 1.0 - smoothstep(gape - cp, gape + cp, cleft);
+          cliff *= (1.0 - seam * 0.35) * (1.0 - 0.38 * solid * (1.0 - smoothstep(0.02, 0.16, k.b)));
+          cliff *= 1.0 + (0.15 * torn + 0.25 * wide) * crackLip(cleft - gape, cp);
+          cliff *= 1.0 + ((max(f.a, 0.46) - 0.53) * (0.4 + 0.7 * torn) + (grain - 0.47) * 2.4) * close;
+          cliff *= 1.0 - (1.0 - smoothstep(0.05, 0.06 + fp * 2.0, f.b)) * 0.4 * close * smoothstep(0.35, 0.8, e.a + 0.45 * sin(vDigW.x * 7.3 + vDigW.y * 9.1 - vDigW.z * 6.7));
+          cliff *= mix(vec3(1.0), mix(vec3(0.2, 0.17, 0.27), vec3(0.45, 0.41, 0.52), smoothstep(gape * 0.3, gape + 0.001, cleft)), crack * torn * (0.35 + 0.65 * wide));
+        }
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.145, 0.108, 0.08), stone * (1.0 - rock));
         diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15))), diffuseColor.rgb, mix(0.5, 0.7, rock));
         diffuseColor.rgb = (diffuseColor.rgb + vec3(0.035, 0.032, 0.05) * rock) * mix(earth, cliff, rock);
         vec2 b = (e.gb - 0.5) * 2.0 * mix(0.6 - stone * 0.45, 0.16, rock)
           + (crumb.gb - 0.5) * close * mix(1.2 * (1.0 - stone), 0.12, rock);
+        float lean = slab * 15.0;
+        b += vec2(sin(lean), cos(lean)) * 0.45 * smoothstep(0.02, 0.13, k.b) * solid * rock;
         digBump = vec3(0.0, b.y, b.x) * w.x + vec3(b.x, 0.0, b.y) * w.y + vec3(b.x, b.y, 0.0) * w.z;
       }`)
       .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal += (viewMatrix * vec4(digBump, 0.0)).xyz * 0.9;\nnormal = dot(normal, normal) > 0.0001 ? normalize(normal) : vec3(0.0, 0.0, 1.0);")
@@ -355,7 +369,7 @@ export function digMaterial(lamp: { value: THREE.Vector4 }) {
         reflectedLight.indirectDiffuse += diffuseColor.rgb * lit;
       }`);
   };
-  mat.customProgramCacheKey = () => "dug-ground-37";
+  mat.customProgramCacheKey = () => "dug-ground-44";
   return mat;
 }
 

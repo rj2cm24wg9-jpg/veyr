@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { surface } from "../engine/surface.ts";
 import { tag } from "../engine/tag";
 import { flatten, flowerGeo, grassGeo, mushroomGeo, prep, rockGeo, stumpGeo, tint, treeGeo } from "../engine/kit";
 import type { Mats } from "../engine/materials";
@@ -14,7 +15,7 @@ type NodeSpot = { id: string; item: string; tier: number; seal: string | null; x
 export type SeamNode = NodeSpot & { kind: Ore; seam: Seam; showDamage: (left: number) => void; growTree?: undefined };
 export type NodeDef = SeamNode | (NodeSpot & { kind: NodeKind; seam?: undefined; mesh: THREE.Object3D; growTree?: (left: number, dt: number) => void });
 
-const nodeMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+const nodeMat = surface({ vertexColors: true });
 
 /**
  * Builds one node's mesh at world (x, z). Shared by every zone builder so a coal seam looks

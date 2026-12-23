@@ -49,6 +49,7 @@ test("starter flow does not point at the forge before the recipe's level, and as
 
 test("starter flow steps aside: castle found, away from Hearthfen, past the level cap, already armed, quests not on offer", () => {
   assert.equal(starterBeat({ q_bell: done, q_cookie: live(1) }, ctx()), null);
+  assert.equal(starterBeat({ q_bell: done, q_cookie: live(1) }, ctx({ entered: true })), null);
   assert.equal(starterBeat({ q_bell: done, q_cookie: done }, ctx()), null);
   assert.equal(starterBeat(afterBell, ctx({ zone: "castle" })), null);
   assert.equal(starterBeat(afterBell, ctx({ level: STARTER_LEVEL_CAP })), null);
@@ -66,4 +67,9 @@ test("craft lines name what is missing, then where to make it", () => {
   const ready = starterBeat(book, ctx({ level: 2, items: { mat_flint: 9, mat_wood: 2, mat_fibre: 1 } }));
   assert.ok(ready?.kind === "craft");
   assert.deepEqual(craftLines(ready, "Workbench"), { text: "Make a Stone Pick", sub: "Workbench · you have everything" });
+});
+
+test("friends opening the castle do not end a newcomer's guidance; walking in does", () => {
+  for (const s of [1, 2, 3]) assert.equal(starterBeat({ q_bell: done, q_cookie: live(s) }, ctx({ entered: false }))?.id, "sera", `carried to step ${s}`);
+  assert.equal(starterBeat({ q_bell: done, q_cookie: done }, ctx({ entered: false })), null, "the quest itself is over");
 });

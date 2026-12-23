@@ -260,6 +260,18 @@ export function price(kind: PieceKind, salvage = false): Stock[] {
 
 /** Max height variation (metres) a piece tolerates across its footprint. */
 export const MAX_GROUND_VARIATION = 0.8;
+export const WOOD_DECK_TOP = 0.16;
+export const WOOD_DECK_BOTTOM = -0.095;
+
+/** Fit the existing wooden deck vertically, leaving its plan and facing unchanged. */
+export function woodDeckFit(samples: readonly number[]) {
+  const centre = samples[0];
+  const high = Math.min(Math.max(...samples), centre + MAX_GROUND_VARIATION);
+  const low = Math.max(Math.min(...samples), high - MAX_GROUND_VARIATION);
+  const top = high + WOOD_DECK_TOP;
+  const scale = 1 + (high - low) / (WOOD_DECK_TOP - WOOD_DECK_BOTTOM);
+  return { top, scale, origin: top - WOOD_DECK_TOP * scale };
+}
 
 export const TERRAIN_SAMPLE_COUNT = 5;
 /**

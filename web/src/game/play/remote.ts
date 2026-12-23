@@ -1,4 +1,4 @@
-import type * as THREE from "three";
+import * as THREE from "three";
 import { Poser, buildRealisticHuman, poseHuman, type HumanAction, type HumanLook, type Rig } from "../engine/rig";
 import type { PlayerState } from "./env";
 import type { ZoneId } from "../data/zones";
@@ -34,6 +34,49 @@ export type NetPlayer = {
   ar?: string;
 };
 
+/** Metres: a name is plain to read up to the first and gone by the second. */
+const NAME_NEAR = 9;
+const NAME_FAR = 16;
+/** They wave to someone who comes this close, and again only after a real parting: this far off, or this many seconds on. */
+const GREET = 7;
+const PARTED = 20;
+const GREET_AGAIN = 45;
+/** seconds a wave lasts, and how long the hands must have been idle before it */
+const WAVE = 2.6;
+const IDLE = 1.2;
+
+const _d = new THREE.Vector3();
+const _t = new THREE.Vector3();
+const _q = new THREE.Quaternion();
+const _p = new THREE.Quaternion();
+const _s = new THREE.Vector3();
+
+/** Turns `bone` until `tip`, further down the limb, lies the way of (x, y, z) in the frame of `body`; `k` is how much of the way. */
+function aim(bone: THREE.Object3D, tip: THREE.Object3D, body: THREE.Object3D, x: number, y: number, z: number, k: number) {
+  tip.updateWorldMatrix(true, false);
+  _d.setFromMatrixPosition(tip.matrixWorld).sub(_t.setFromMatrixPosition(bone.matrixWorld)).normalize();
+  _t.set(x, y, z).transformDirection(body.matrixWorld);
+  _q.setFromUnitVectors(_d, _t);
+  bone.parent!.matrixWorld.decompose(_s, _p, _s);
+  // the turn is found in the world; the bone wants it in its parent's frame
+  _q.multiply(_p).premultiply(_p.invert()).multiply(bone.quaternion);
+  bone.quaternion.slerp(_q, k);
+}
+
+/**
+ * Where this client's own player stands. Game keeps one hand-lantern light on them wherever they are, lit or not,
+ * and it is the only one of its falloff in the scene; so nothing new has to be handed in here.
+ */
+let own: THREE.Object3D | null = null;
+function viewer(from: THREE.Object3D) {
+  if (own?.parent) return own.position;
+  let top = from;
+  while (top.parent) top = top.parent;
+  own = top.children.find((c) => (c as THREE.PointLight).isPointLight && (c as THREE.PointLight).decay === 1.3) ?? null;
+  return own?.position ?? null;
+}
+
+type Arm = { upper: THREE.Object3D; fore: THREE.Object3D; hand: THREE.Object3D; rest: THREE.Quaternion[]; side: number };
 type Sample = { t: number; x: number; z: number; y: number; yaw: number };
 
 /**
@@ -61,6 +104,17 @@ export class RemotePlayer {
   private off: THREE.Object3D | null = null;
   private armour = "";
   private actor: ModelActor | null = null;
+  /** a greeting is due; seconds into the wave (-1: none), since the last one, and since the hands last did anything */
+  private owed = true;
+  private wave = -1;
+  private since = GREET_AGAIN;
+  private idle = 0;
+  /** how far the arm is up, 0..1, and the arm it is */
+  private lift = 0;
+  private arm: Arm | null = null;
+  /** how plainly the name shows, 0..1, and what was last written to the page */
+  private near = 0;
+  private shown = -1;
 
   constructor(public cid: string, public charId: string, public name: string, private look: HumanLook, private body: number, private parent: (zone: ZoneId) => THREE.Object3D | null, overlay: HTMLElement) {
     this.rig = buildRealisticHuman(look);
@@ -85,6 +139,7 @@ export class RemotePlayer {
     this.actor?.root.parent?.remove(this.actor.root);
     this.actor?.dispose();
     this.actor = null;
+    this.arm = null;
     const kaykit = () => {
       dressAdventurer(this.body, this.look, armourFromCode(this.armour || undefined)).then((a) => {
         if (this.rig !== rig) { a.dispose(); return; }
@@ -216,6 +271,61 @@ export class RemotePlayer {
     return b[b.length - 1];
   }
 
+  /** Names belong to people near enough to talk to. Someone who is down keeps theirs at any distance, so that help can find them. */
+  private showName(d: number, dt: number) {
+    const to = this.state.dead ? 1 : 1 - THREE.MathUtils.smoothstep(d, NAME_NEAR, NAME_FAR);
+    this.near += (to - this.near) * Math.min(1, dt * 6);
+    const o = Math.round(this.near * 25) / 25;
+    if (o !== this.shown) (this.plate.firstChild as HTMLElement).style.opacity = String((this.shown = o));
+  }
+
+  /** Two people who meet greet each other: each client sees the other one wave, once, when their hands are free and they face this way. */
+  private greet(d: number, at: THREE.Vector3, busy: boolean, dt: number) {
+    this.idle = busy ? 0 : this.idle + dt;
+    this.since += dt;
+    if (d > PARTED && this.since > GREET_AGAIN) this.owed = true;
+    const s = this.state;
+    const facing = d < 0.5 || ((at.x - s.x) * Math.sin(s.yaw) + (at.z - s.z) * Math.cos(s.yaw)) / d > 0.3;
+    if (this.owed && d < GREET && facing && this.idle > IDLE) {
+      this.owed = false;
+      this.wave = this.since = 0;
+    }
+    if (this.wave >= 0) {
+      this.wave += dt;
+      // cut off before it could be read as a wave, it is still due
+      if (busy && this.wave < 1) this.owed = true;
+      if (busy || this.wave > WAVE) this.wave = -1;
+    }
+    this.lift += ((this.wave >= 0 && this.wave < WAVE - 0.35 ? 1 : 0) - this.lift) * Math.min(1, dt * (busy ? 20 : 7));
+    if (this.lift < 0.01) this.lift = 0;
+  }
+
+  /** The hero carries no waving clip, so the arm is raised over whatever the body is doing. */
+  private raise(a: ModelActor) {
+    if (!this.arm) {
+      // the hand that holds nothing: a shield or a bow is carried in the left
+      const left = !this.net?.sh && !/bow/.test(this.net?.w ?? "");
+      const bone = (n: string) => a.root.getObjectByName("mixamorig" + (left ? "Left" : "Right") + n);
+      const upper = bone("Arm"), fore = bone("ForeArm"), hand = bone("Hand");
+      if (!upper || !fore || !hand) return;
+      this.arm = { upper, fore, hand, rest: [upper.quaternion.clone(), fore.quaternion.clone()], side: left ? 1 : -1 };
+    }
+    const { upper, fore, hand, rest, side } = this.arm;
+    rest[0].copy(upper.quaternion);
+    rest[1].copy(fore.quaternion);
+    const k = this.lift * this.lift * (3 - 2 * this.lift);
+    aim(upper, fore, this.rig.group, 0.82 * side, 0.42, 0.25, k);
+    aim(fore, hand, this.rig.group, (0.12 + 0.5 * Math.sin(this.wave * 9.5)) * side, 1, 0.12, k);
+  }
+
+  /** Puts the arm back as the clip left it: a clip only writes the bones it moves. */
+  private lower() {
+    if (!this.arm) return;
+    this.arm.upper.quaternion.copy(this.arm.rest[0]);
+    this.arm.fore.quaternion.copy(this.arm.rest[1]);
+    if (!this.lift) this.arm = null;
+  }
+
   update(dt: number, now: number, time: number, localZone: ZoneId) {
     const n = this.net;
     const g = this.rig.group;
@@ -235,7 +345,14 @@ export class RemotePlayer {
     // the zone may have been built here after this player went into it
     if (!g.parent && n.zn === localZone) this.parent(n.zn)?.add(g);
     g.visible = n.zn === localZone && !!g.parent;
-    if (!g.visible) return;
+    if (!g.visible) {
+      // out of sight is parted too
+      this.near = 0;
+      this.wave = -1;
+      if (this.since > GREET_AGAIN) this.owed = true;
+      this.since += dt;
+      return;
+    }
     g.position.set(s.x, s.y, s.z);
     g.rotation.y = s.yaw;
     const speed = dt > 0 ? Math.min(9, Math.hypot(s.x - ox, s.z - oz) / dt) : 0;
@@ -245,12 +362,22 @@ export class RemotePlayer {
       this.at = Math.min(1, this.at + dt / this.dur);
       if (this.at >= 1 && this.action !== "charge") this.action = "none";
     }
+    const me = viewer(g);
+    if (me) {
+      const d = Math.hypot(me.x - s.x, me.z - s.z);
+      this.showName(d, dt);
+      this.greet(d, me, this.action !== "none" || !!n.b || !!n.d || speed > 4.5, dt);
+    }
+    const waving = this.wave >= 0;
+    const hero = !!this.actor?.meshy;
     const hp = {
-      t: time, move: (speed / 4.2) * (n.sp ? 1.45 : 1), phase: this.phase, action: this.action, at: this.at,
+      t: time, move: (speed / 4.2) * (n.sp ? 1.45 : 1), phase: this.phase, action: waving && !hero ? "cheer" as const : this.action, at: waving && !hero ? this.wave / WAVE : this.at,
       block: !!n.b && this.action === "none", armed: !!n.w && n.w !== "wpn_fists",
     };
+    if (hero) this.lower();
     if (this.actor) (this.actor.meshy ? poseMeshyPlayer : poseAdventurer)(this.actor, hp, dt);
     else poseHuman(this.poser, hp, dt);
+    if (hero && this.lift) this.raise(this.actor!);
   }
 
   remove() {

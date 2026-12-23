@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { FLAME, FLAME_RED, flicker } from "./candlelight.ts";
+import { FLAME, FLAME_RED } from "./candlelight.ts";
 import { tag } from "../engine/tag.ts";
 import { homesteadBed, pieceKey, piecePoint, type Homestead, type Piece } from "../systems/homestead.ts";
 
@@ -72,43 +72,35 @@ export const homeBedGeometry = () => merged([
   flame(),
 ]);
 
-const BRIGHT = 1.5;
-/** The light is cast from above the flame, or it would only skim a blanket that lies level with it. */
-const CAST = 0.4;
-
-/** Shows which bed is home, and lights its candle. Nothing is made or drawn until the player has chosen one. */
-export function createHomeBed(root: THREE.Object3D, material: THREE.Material, yOf: (p: Piece) => number, candle: { value: THREE.Vector4 }) {
-  let mesh: THREE.Mesh | null = null;
-  let home = "";
+/** Shows which bed is home, made up and with its candle lit. Nothing is made or drawn until the player has chosen one. */
+export function createHomeBed(root: THREE.Object3D, material: THREE.Material, yOf: (p: Piece) => number) {
+  // one instance, so it shares the program every other homestead piece is drawn with
+  let mesh: THREE.InstancedMesh | null = null;
+  let home: Piece | undefined;
   return {
     refresh(plot: Homestead) {
-      const bed = homesteadBed(plot);
-      home = bed ? pieceKey(bed) : "";
-      if (mesh) mesh.visible = !!bed;
-      if (!bed) {
-        candle.value.w = 0;
-        return;
-      }
+      home = homesteadBed(plot);
+      if (mesh) mesh.visible = !!home;
+      if (!home) return;
       if (!mesh) {
-        mesh = tag(new THREE.Mesh(homeBedGeometry(), material), "building", "homestead");
+        mesh = tag(new THREE.InstancedMesh(homeBedGeometry(), material, 1), "building", "homestead");
         mesh.name = "Homestead home bed";
-        // every homestead piece in view shares this material, so the next frame has it
-        mesh.onBeforeRender = () => { candle.value.w = BRIGHT * flicker(performance.now() / 1000); };
         root.add(mesh);
       }
-      const { x, z } = piecePoint(bed);
-      mesh.position.set(x, yOf(bed), z);
-      mesh.rotation.y = bed.turn * Math.PI / 2;
+      const { x, z } = piecePoint(home);
+      mesh.position.set(x, yOf(home), z);
+      mesh.rotation.y = home.turn * Math.PI / 2;
       mesh.updateMatrixWorld(true);
-      const at = mesh.localToWorld(FLAME.clone());
-      candle.value.set(at.x, at.y + CAST, at.z, BRIGHT);
     },
+    /** What a salvage aim can strike besides the bed itself: the candle and its stand are outside the bed's own frame. */
+    target: () => mesh && home ? { mesh, piece: home } : null,
     /** The bed aimed at for salvage shows its own highlight, which the blanket would cover. */
     uncover(aimed: Piece | null) {
-      if (mesh && home) mesh.visible = !aimed || pieceKey(aimed) !== home;
+      if (mesh && home) mesh.visible = !aimed || pieceKey(aimed) !== pieceKey(home);
     },
     dispose() {
       mesh?.geometry.dispose();
+      mesh?.dispose();
     },
   };
 }

@@ -3,7 +3,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { tag } from "../engine/tag";
 import { BUILD, BUILD_LIMIT, isWall, PLOT, pieceKinds, piecePoint, type Homestead, type Piece, type PieceKind } from "../systems/homestead";
 import { bedrollGeometry, createHomeBed } from "./bedroll";
-import { candlelit } from "./candlelight";
+import { candlelit, kindle } from "./candlelight";
 import type { Colliders } from "./collide";
 
 const timber = 0x805033;
@@ -100,7 +100,7 @@ export function createHomesteadView(col: Colliders, groundAt: (x: number, z: num
   function geometry(kind: PieceKind) {
     let geo = geos.get(kind);
     if (!geo) {
-      geo = BUILD[kind].geometry?.() ?? builtin(kind);
+      geo = kindle(kind, BUILD[kind].geometry?.() ?? builtin(kind));
       geos.set(kind, geo);
     }
     return geo;
@@ -121,7 +121,8 @@ export function createHomesteadView(col: Colliders, groundAt: (x: number, z: num
     const ground = groundAt(at.x, at.z);
     return ground + (BUILD[p.kind].footprint === "prop" && floorCells.has(`${p.i}:${p.j}`) && p.kind !== "stairs" ? deckY : 0);
   }
-  const homeBed = createHomeBed(root, solid, yOf, candlelit(solid));
+  const fires = candlelit(solid);
+  const homeBed = createHomeBed(root, solid, yOf);
   return {
     root,
     refresh(plot: Homestead, enabled: boolean) {
@@ -160,12 +161,15 @@ export function createHomesteadView(col: Colliders, groundAt: (x: number, z: num
         batch.mesh.computeBoundingSphere();
       }
       homeBed.refresh(plot);
+      fires.refresh(plot, yOf);
     },
     aim(camera: THREE.Camera, ndc: THREE.Vector2, remove: boolean) {
       ray.setFromCamera(ndc, camera);
       if (remove) {
-        const results = ray.intersectObjects([...batches.values()].filter((b) => b.mesh.count).map((b) => b.mesh), false);
+        const made = homeBed.target();
+        const results = ray.intersectObjects([...[...batches.values()].filter((b) => b.mesh.count).map((b) => b.mesh), ...(made ? [made.mesh] : [])], false);
         const first = results[0];
+        if (made && first?.object === made.mesh) return { point: first.point, piece: made.piece };
         const batch = first && [...batches.values()].find((b) => b.mesh === first.object);
         if (batch && first.instanceId !== undefined) return { point: first.point, piece: batch.pieces[first.instanceId] };
       }

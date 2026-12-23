@@ -1,0 +1,9 @@
+# Ore seams: handover
+
+Branch `claude/ore-seam-strikes`, off main. No PR: the coordinator assigns the slot. Live check is still owed after merge.
+
+- **Owns:** `web/src/game/world/{mining,seam-*}.ts`, `web/scripts/seam-strikes.mjs`, `tools/asset-pipeline/ore_seam.py`. Nothing else; strike sparks and dust belong to `claude/festive-cannon-hlbe59` (`play/miningfx.ts`, `Game.ts`).
+- **How it works:** `Game.ts` calls `showDamage(left)` on every seam each frame. `seam-state.ts` turns a change into a look (lumps, stage, when); `seam-rock.ts` draws it all in the shader, one instanced mesh a shape and zone. `seam-memory.ts` keeps when each seam broke, per character on the device, so sprouts resume after a reload. It is a picture only: the realm alone decides hits, yield and respawn.
+- **Meshes:** edit `ore_seam.py`, never `seam-meshes.ts`. `blender --background --python tools/asset-pipeline/ore_seam.py -- web/src/game/world/seam-meshes.ts`. Limit 180 triangles a rock (tested).
+- **Play it:** Vite dev server on 5173, then `node scripts/seam-strikes.mjs --out shots [--phone] [--dpr 2]` from `web/`. It holds the drawing clock to photograph short moments and moves the respawn row on instead of waiting 150 s.
+- **Known:** `scripts/mining.mjs` stops at an old prompt wording on main too. A seam broken on another device sprouts from the start. Untested: real phone, live realm, both strike-effect branches together.

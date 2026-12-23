@@ -109,10 +109,12 @@ export class GuardView {
       const k = w.kick * w.kick * g;
       const swept = parry * parry * (reduced ? 0.4 : 1);
       // held low and to the left: the foe's face and weapon show over the rim, or no blow could be timed
-      L.position.lerp(this.at.set(-0.32 * side, -0.45 - 0.1 * narrow, -0.69), g);
+      L.position.lerp(this.at.set(-0.36 * side, -0.41 - 0.08 * narrow, -0.56), g);
       L.rotation.x += (-0.3 - L.rotation.x) * g;
       L.rotation.y += (0.45 - L.rotation.y) * g;
       L.rotation.z += (0.3 - L.rotation.z) * g;
+      // every shield model is held by its middle: slide it up the arm, so the fist is behind the lower rim, not over the boss
+      this.shield.position.set(0.03 * g, 0.22 * g, 0);
       // the sword waits on its own side instead of passing through the boards
       R.position.lerp(this.at.set(1.08 * side, -0.18 - 0.12 * narrow, -0.5), g);
       R.rotation.x += (-0.56 - R.rotation.x) * g;
@@ -143,7 +145,7 @@ export class GuardView {
     }
     if (ev) {
       // where the shield (or the bare blade) met it
-      if (armed) this.at.set(L.position.x - 0.02, L.position.y + 0.42, L.position.z);
+      if (armed) this.at.set(L.position.x - 0.02, L.position.y + 0.32, L.position.z);
       else this.at.set(0, R.position.y + 0.25, -0.6);
       if (ev === "parry") this.burst(20, 1.5, 0.1, 0.42);
       else if (ev === "break") this.burst(14, 1.0, 0.07, 0.4);

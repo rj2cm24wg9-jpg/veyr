@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
+import { weaponModel } from "../play/weapons.ts";
 import { GuardView, GuardWatch, type GuardInput } from "./blocking.ts";
 
 const DT = 1 / 60;
@@ -97,4 +98,25 @@ test("with no shield the hands keep their own guard", () => {
   const { left, frame } = rig(false);
   for (let i = 0; i < 30; i++) frame(up(100));
   assert.equal(left.position.x, -0.36);
+});
+
+test("each shield the game can hand you is in view when raised, and leaves the foe's face clear", () => {
+  const eye = new THREE.PerspectiveCamera(62, 16 / 9, 0.015, 5);
+  eye.updateMatrixWorld(true);
+  for (const id of ["shield", "arm_iron_shield", "arm_steel_kite", "arm_gi_shield"]) {
+    const { left, frame } = rig(true);
+    // as FirstPerson.gear hangs it on the hand
+    const disc = weaponModel(id);
+    disc.rotation.set(0, -0.45, 0);
+    disc.position.set(-0.06, -0.035, -0.075);
+    disc.scale.setScalar(0.83);
+    left.children[0].add(disc);
+    for (let i = 0; i < 60; i++) frame(up(100));
+    left.updateMatrixWorld(true);
+    const middle = disc.getWorldPosition(new THREE.Vector3()).project(eye);
+    const box = new THREE.Box3().setFromObject(disc);
+    const top = new THREE.Vector3(0, box.max.y, (box.min.z + box.max.z) / 2).project(eye);
+    assert.ok(middle.y > -0.75 && middle.x > -0.8 && middle.x < 0, `${id}: middle at ${middle.x.toFixed(2)}, ${middle.y.toFixed(2)}`);
+    assert.ok(top.y > -0.2 && top.y < 0.55, `${id}: top at ${top.y.toFixed(2)}`);
+  }
 });

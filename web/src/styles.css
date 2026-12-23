@@ -4200,6 +4200,23 @@ html.vm-sheet-page body {
    and objective fit beside that panel, under the hotbar. Keep the compass
    in its old lane for solo play and the original third-person layout. */
 @media (orientation: landscape) and (min-width: 701px) and (max-height: 460px) and (pointer: coarse) {
+  /* Reserve the boss title and health bar between the vitals and menu.
+     Keep the homestead control accessible below the menu in both cameras. */
+  .vm-home-entry.vm-home-toggle:has(~ .vm-hud .vm-boss) {
+    top: calc(60px + var(--sat));
+    right: calc(12px + var(--sar));
+  }
+  .vm-hud:has(.vm-boss:not(.has-party)) ~ .vm-tip {
+    left: calc(114px + var(--sal));
+    top: calc(142px + var(--sat));
+    width: 208px;
+  }
+  .vm-hud .vm-boss:not(.has-party) {
+    left: calc(212px + var(--sal));
+    right: calc(276px + var(--sar)); /* the HP readout ends before the five menu buttons */
+    width: auto;
+    transform: none;
+  }
   .vm-reticle ~ .vm-hud .vm-top.has-party {
     left: calc(212px + var(--sal));
     top: calc(108px + var(--sat));

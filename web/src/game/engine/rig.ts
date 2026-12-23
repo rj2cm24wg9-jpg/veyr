@@ -5,6 +5,7 @@ import { BRONZE_COL, BRONZE_LEATHER, bronzeParts } from "./bronze-armour.ts";
 import { SILVER_COL, silverParts } from "./silver-armour.ts";
 import { GOLD_COL, goldParts } from "./gold-armour.ts";
 import { circletParts } from "./circlet-armour.ts";
+import { HIDE_COL, hardenedParts } from "./hardened-armour.ts";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 /**
@@ -250,9 +251,9 @@ export const characterMaterial = charMat;
 
 /** Armour sets with a look of their own (the item's `set`). */
 export type ArmourStyle = "leather" | "iron" | "steel" | "hound" | "bk" | "grave" | "bronze" | "silver" | "gold";
-export type ArmourLook = Partial<Record<"chest" | "hands" | "legs" | "feet", ArmourStyle>> & { head?: ArmourStyle | "circlet" };
+export type ArmourLook = Partial<Record<"hands" | "legs" | "feet", ArmourStyle>> & { head?: ArmourStyle | "circlet"; chest?: ArmourStyle | "hardened" };
 export const ARMOUR_STYLES: ArmourStyle[] = ["leather", "iron", "steel", "hound", "bk", "grave", "bronze", "silver", "gold"];
-export const ARM_COL: Record<ArmourStyle, { base: number; trim: number; accent: number }> = {
+export const ARM_COL: Record<ArmourStyle | "hardened", { base: number; trim: number; accent: number }> = {
   leather: { base: 0x6e4c2e, trim: 0x3e2a1a, accent: 0x9a8458 },
   iron: { base: 0x868f9e, trim: 0x585f6c, accent: 0x9a8458 },
   steel: { base: 0xb4b9c2, trim: 0x707682, accent: 0xb08a3e },
@@ -263,6 +264,7 @@ export const ARM_COL: Record<ArmourStyle, { base: number; trim: number; accent: 
   bronze: BRONZE_COL,
   silver: SILVER_COL,
   gold: GOLD_COL,
+  hardened: HIDE_COL,
 };
 
 export type HumanLook = {
@@ -691,7 +693,7 @@ function armourParts(b: RigBuilder, a: ArmourLook, f: number) {
       }
     }
   }
-  if (a.chest) {
+  if (a.chest && a.chest !== "hardened") {
     const c = ARM_COL[a.chest], metal = metalFor(a.chest);
     // a waist band on the spine bone: the chest plate (spine2) and the hip skirt (hips) leave the hero's belly and
     // quiver straps uncovered between them (y 1.13 to 1.31 on the hero), which showed through as a band of cloth
@@ -850,6 +852,7 @@ function armourParts(b: RigBuilder, a: ArmourLook, f: number) {
   silverParts({ add, panel, lathe: closedLathe }, a, f);
   goldParts({ add, panel, lathe: closedLathe }, a, f);
   circletParts({ add, panel, lathe: closedLathe }, a);
+  hardenedParts({ add, panel, lathe: closedLathe }, a, f);
 }
 
 /**

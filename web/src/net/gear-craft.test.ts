@@ -33,7 +33,7 @@ const worn = async () => (await equipped()).map((id) => PLAY_ITEMS[id]);
 
 test("each early set piece and the circlet can be crafted at a homestead, is equipped, and shows its own look", async () => {
   for (const [out, style] of [
-    ["arm_home_bronze_chest", "bronze"], ["arm_home_silver_chest", "silver"], ["arm_home_gold_chest", "gold"], ["arm_home_gold_circlet", "circlet"],
+    ["arm_home_bronze_chest", "bronze"], ["arm_home_silver_chest", "silver"], ["arm_home_gold_chest", "gold"], ["arm_home_gold_circlet", "circlet"], ["arm_home_hardened_vest", "hardened"],
   ] as const) {
     const recipe = BASE_RECIPES.find((r) => r.out === out)!;
     // world coordinates on the piece, as a current save writes them
@@ -50,7 +50,7 @@ test("each early set piece and the circlet can be crafted at a homestead, is equ
     assert.equal(look[PLAY_ITEMS[out].slot as "chest"], style, out);
     assert.deepEqual(armourFromCode(armourCode(look)), look, "other players are told the same");
   }
-  assert.deepEqual(armourLook(await worn()), { head: "circlet", chest: "gold" });
+  assert.deepEqual(armourLook(await worn()), { head: "circlet", chest: "hardened" });
 });
 
 test("the Amethyst Staff can be crafted at an enchanter and is equipped", async () => {

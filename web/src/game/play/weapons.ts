@@ -37,8 +37,8 @@ function blade(len: number, w: number, color: number, shininess = 70) {
 }
 
 /** What other players are told about a shield: 1 wood, 2 iron, 3 steel, 4 grave iron (any non-zero still reads as "has a shield"). */
-const SHIELD_SENT = ["shield", "shield", "arm_iron_shield", "arm_steel_kite", "arm_gi_shield", "arm_home_bronze_shield", "arm_home_silver_shield"];
-export const shieldCode = (id: string | undefined) => (id === "arm_home_silver_shield" ? 6 : id === "arm_home_bronze_shield" ? 5 : id === "arm_gi_shield" ? 4 : id === "arm_steel_kite" ? 3 : id === "arm_iron_shield" ? 2 : 1);
+const SHIELD_SENT = ["shield", "shield", "arm_iron_shield", "arm_steel_kite", "arm_gi_shield", "arm_home_bronze_shield", "arm_home_silver_shield", "arm_home_band_shield"];
+export const shieldCode = (id: string | undefined) => (id === "arm_home_band_shield" ? 7 : id === "arm_home_silver_shield" ? 6 : id === "arm_home_bronze_shield" ? 5 : id === "arm_gi_shield" ? 4 : id === "arm_steel_kite" ? 3 : id === "arm_iron_shield" ? 2 : 1);
 export const shieldSent = (code: number) => SHIELD_SENT[code] ?? "shield";
 
 export function weaponModel(id: string): THREE.Group {

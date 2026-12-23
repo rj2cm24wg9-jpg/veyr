@@ -512,3 +512,8 @@ test("starter: every edge The Bell Rang accepts is an edge to Tanic, the castle 
   assert.equal(holdsEdge([{ uid: "i1", def: "mat_flint", count: 2, equipped: false }]), false);
   assert.equal(holdsEdge([{ uid: "i1", def: "wpn_fists", count: 1, equipped: false }]), false);
 });
+
+test("no side quest below level 5 walks the player into a boss's arena", () => {
+  for (const q of QUESTS) if (!q.main && q.level < 5) for (const s of q.steps) if (s.k === "reach" && s.x !== undefined && s.z !== undefined)
+    for (const b of Object.values(BOSSES)) if (b.zone === s.zone) assert.ok(Math.hypot(s.x - b.x, s.z - b.z) - (s.r ?? 10) > b.r, `${q.id}: "${s.text}" can be done outside ${b.id}'s ring`);
+});

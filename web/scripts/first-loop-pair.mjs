@@ -192,13 +192,12 @@ async function craftBeat() {
   for (const flag of ["slab", "nursery"]) await stack.dev("flag", { world: A.world, flag });
   await A.reopen(); await B.reopen();
   for (const p of [A, B]) { await p.V("god", true); await p.V("setHour", 11); }
-  await expect(B, "Defeat Cookie"); await expect(A, "Defeat Cookie"); const a0 = await see(A);
+  await expect(B, "Gather flint"); await expect(A, "Defeat Cookie"); const a0 = await see(A);
   const own = async (why) => { const n = await see(A); check(`Ash's tracker, record and shelf are untouched ${why}`, n.title === a0.title && n.needs === a0.needs && n.hung.join() === a0.hung.join() && !Object.keys(n.kept).some((k) => /^Bryn/.test(k)), n); };
   const over = async (what, x, z) => { await B.V("renderMin", 1); await B.frames(4); const m = (await see(B)).mark; check(`Bryn's marker stands over ${what}`, near(m, x, z, 1.5), m); await B.V("renderMin", 12); };
 
-  // the pick, from nothing
-  await openBoard(B); await pick(B, /Copper for Mara/i); await closeBoard(B);
-  await expect(B, "Gather flint", "Flint 0/3, Wood 0/2, Fibre 0/1"); await shot(B, "s1-put-back");
+  // the pick, from nothing: Ash's castle has not moved Bryn off the starter path
+  await expect(B, "Gather flint", "Flint 0/3, Wood 0/2, Fibre 0/1"); await shot(B, "s1-still-on-path");
   await gather(B, "flint", "mat_flint", 3); await gather(B, "wood", "mat_wood", 2); await gather(B, "fibre", "mat_fibre", 1);
   await expect(B, "Make a Stone Pick"); await B.teleport("over", 6, 6); await over("the workbench", 6.6, 14.3);
   await B.teleport("over", 7.6, 13); await craft(B, "Stone Pick", "wpn_stone_pick");
@@ -211,11 +210,11 @@ async function craftBeat() {
   await gather(B, "copper", "mat_copper", 4); await expect(B, "Return to Mara"); await talk(B, "mara"); await expect(B, "Third notice done"); await own("when Mara pays Bryn");
   check("Mara's lantern hangs for Bryn", (await until(async () => (await see(B)).hung.includes("lantern"), { timeout: 15000 })).ok, await see(B));
 
-  // the sword: nobody's quest, so only the board can bring it back
+  // the sword comes next by itself
   await openBoard(B); check("the castle's notice asks for the sword first", /Make a Copper Sword/.test(await B.page.locator(".vm-nb-note", { hasText: /Caller Cookie/i }).innerText()));
-  await pick(B, /Caller Cookie/i); await B.page.evaluate(() => [...document.querySelectorAll(".vm-nb-note")].find((n) => /Caller Cookie/.test(n.textContent)).scrollIntoView({ block: "center" })); await shot(B, "s3-sword-notice"); await closeBoard(B);
+  await B.page.evaluate(() => [...document.querySelectorAll(".vm-nb-note")].find((n) => /Caller Cookie/.test(n.textContent)).scrollIntoView({ block: "center" })); await shot(B, "s3-sword-notice"); await closeBoard(B);
   await expect(B, "Gather copper"); await B.closeTab(); await B.reopen(); await B.V("god", true); await B.V("setHour", 11);
-  await expect(B, "Gather copper"); // the choice outlives a reload
+  await expect(B, "Gather copper"); // and outlives a reload
   await gather(B, "copper", "mat_copper", 5); if (!(await count(B, "mat_wood"))) await gather(B, "wood", "mat_wood", 1); if (!(await count(B, "mat_flint"))) await gather(B, "flint", "mat_flint", 1);
   await expect(B, "Make a Copper Sword", "Copper 5/5, Wood 1/1, Flint 1/1"); await B.teleport("over", 0, 0); await over("Mara's forge again", 9.4, 7.4);
   await B.teleport("over", 8.4, 4.4); await craft(B, "Copper Sword", "wpn_copper_sword"); await expect(B, "Armed for the road"); await shot(B, "s4-armed");
@@ -321,9 +320,8 @@ async function castle() {
   const hung = (await Promise.all([see(A), see(B), see(C)])).map((s) => [...s.hung].sort().join());
   check("the hat hangs for Ash (who read the board, so with Sera's hide and Mara's lantern, long earned) and Bryn, only the shelf for Cole", hung[0] === "hat,hide,lantern" && hung[1] === "hat" && hung[2] === "honey", hung);
   await shot(A, "c2-board"); await shot(C, "c2-board");
-  // the realm's shared doors read as Cole's own steps (systems/starter.ts), which takes Sera's work off the line: the board puts it back
+  // the realm's shared doors move Cole's quest on, but not the starter path: Cole has not been to the castle (systems/starter.ts)
   await A.teleport("over", 6, -8); await B.teleport("over", 8, -8); // out of Cole's way
-  await expect(C, "Defeat Cookie"); await openBoard(C); await pick(C, /Wolves at Dusk/i); await closeBoard(C);
   await expect(C, "Speak to Sera"); await talk(C, "sera"); await expect(C, "Thin the wolves", "Wolves 0/5");
   check("Ash's and Bryn's trackers do not move for Cole's work", !(await see(A)).kept["Ash.wolves"]?.match(/new|read/) && !/wolves|Sera/i.test((await see(B)).title ?? ""), [await see(A), await see(B)]);
 
@@ -332,9 +330,12 @@ async function castle() {
   await Promise.all([A, C].map(async (p) => { await p.closeTab(); await p.reopen(); }));
   await until(async () => (await see(A)).hung.length && (await see(C)).hung.length, { timeout: 20000 });
   const back = (await Promise.all([see(A), see(C)])).map((s) => [...s.hung].sort().join()); check("after a reload Ash has all three and Cole only the shelf", back[0] === "hat,hide,lantern" && back[1] === "honey", back);
-  await expect(C, "Thin the wolves", "Wolves 0/5"); // the choice outlives the reload
-  // a late comer, with Cookie already down in this world
-  await C.teleport("castle", 0, 90); await nap(6000); console.log(T(), "note: Cole at the castle after Cookie fell:", JSON.stringify({ ...(await see(C)), objective: await C.V("objective"), cookie: (await C.V("bossState", "cookie"))?.st }));
+  await expect(C, "Thin the wolves", "Wolves 0/5");
+  // a late comer, with Cookie already down in this world: walking in is enough for the road, and the prize stays with those who fought
+  await C.teleport("castle", 0, 90);
+  check("Cole walks in where Cookie fell, and the road goes on", (await until(async () => (await quests(C)).q_cookie?.done, { timeout: 40000 })).ok, (await quests(C)).q_cookie);
+  check("but Cookie's prize is not Cole's", (await count(C, "wpn_cookie_blade")) === 0 && (await count(C, "key_cookie_core")) === 0);
+  await shot(C, "c3-late");
   finish([A, B, C]);
 }
 try { await (arg("beat", "") === "castle" ? castle() : arg("beat", "") === "cap" ? capBeat() : arg("beat", "") === "sword" ? craftBeat() : loops());

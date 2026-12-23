@@ -61,7 +61,7 @@ export function FirstLoopOr({ api, hud, onCraft, children }: { api: GameApi; hud
     objective: hud.objective, ember: hud.ember, read: state !== "" && state !== "new", begun: state !== "" && state !== "over",
     count,
   }) : null;
-  // put back on the objective line from the board, because friends' progress had taken it off: the game's own goal is elsewhere then
+  // put back on the objective line from the board, because an early walk to the castle had taken it off: the game's own goal is elsewhere then
   const line = (work: LostWork, on: BoardRead) => (on === "read" ? lostLine(work, count) : work === "copper" ? copperLine(hud.objective, count) : hud.objective);
   const place = (c: LoopCard | null, work: LostWork, on: BoardRead) => (c?.mark === "goal" && line(work, on) !== hud.objective ? { ...c, mark: lostMark(work, c.stage) } : c);
   const wolves = here ? place(wolfLoop({ objective: line("wolves", hunt), sub: hud.objectiveSub, answered: hunt === "done", sheathed: blade?.name }), "wolves", hunt) : null;

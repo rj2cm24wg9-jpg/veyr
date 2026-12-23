@@ -896,7 +896,13 @@ begin
   elsif v_k = 'flag' then
     return coalesce((select (flags->>(p_step->>'flag'))::boolean from vm_worlds where id = p_world), false);
   elsif v_k = 'boss' then
-    return exists (select 1 from vm_grants where world_id = p_world and boss = p_step->>'boss' and character_id = p_char);
+    if exists (select 1 from vm_grants where world_id = p_world and boss = p_step->>'boss' and character_id = p_char) then return true; end if;
+    -- it fell in this world before they came and will not rise again: whoever walks to where it lay may go on. The quest
+    -- passes; the boss's own prize stays with those who fought it.
+    return exists (select 1 from vm_bosses b join vm_worlds w on w.id = p_world
+                     join vm_members m on m.world_id = w.id and m.character_id = p_char and m.left_at is null
+                   where b.id = p_step->>'boss' and coalesce((w.flags->>b.flag)::boolean, false)
+                     and m.zone = b.zone and m.last_seen > now() - interval '40 seconds');
   elsif v_k = 'level' then
     return vm_level_of(v_c.xp) >= v_n;
   end if;

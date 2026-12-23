@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { copperLoop } from "./copper-loop.ts";
 import { firstTen } from "./first-ten.ts";
-import { LOST, copperLine, lostLine, lostMark, lostTaken, pathLost } from "./lost-path.ts";
+import { LOST, copperLine, guided, lostLine, lostMark, lostTaken, pathLost } from "./lost-path.ts";
 import { QUESTS } from "../data/quests.ts";
 import { swordLoop } from "./sword-loop.ts";
 import { wolfLoop } from "./wolf-loop.ts";
@@ -52,4 +52,9 @@ test("the board offers the sword on the castle's notice, however far friends hav
   assert.equal(n.steps[3].text, "Make a Copper Sword");
   assert.equal(read(4, 2, { wpn_stone_pick: 1 }).arm, "", "the forge will not take the order yet");
   assert.equal(read(4, 3, { wpn_copper_sword: 1 }).arm, "");
+});
+
+test("nothing is offered back while the game still gives the work itself", () => {
+  for (const line of ["Speak to Sera", "Speak to Mara", "Gather for a Stone Pick", "Make a Stone Pick", "Gather for a Copper Sword", "Make a Copper Sword"]) assert.ok(guided(line), line);
+  for (const line of ["", "Defeat Cookie", "Speak to Tanic", "Make a Stone Knife"]) assert.ok(!guided(line), line);
 });

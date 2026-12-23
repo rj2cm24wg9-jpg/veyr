@@ -5,7 +5,7 @@ import type { LoopCard } from "./first-loop.ts";
  * Captain Bramble's errand, "Timber over Stone", taken off the noticeboard whenever the player likes: speak to them, walk
  * the east road to the Broken Kingsbridge, come back and say how the timber holds. Nothing to gather or fight for.
  * Off the starter path like Penn's: until Bramble has been spoken to only the board's choice says it is wanted.
- * (Not Old Mabry's walk: its second stop is the ruined shrine, and Bram wakes there.)
+ * (Not Old Mabry's walk: it passes close to Bram's stones.)
  */
 export type BrambleView = {
   /** the game's own objective line */

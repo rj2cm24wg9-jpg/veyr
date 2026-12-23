@@ -5,7 +5,7 @@ import { boardTally, firstTen, type Notice } from "../game/systems/first-ten.ts"
 import { capTime, sparePiece, wornPiece } from "../game/systems/cap-loop.ts";
 import { CASTLE_ID } from "../game/systems/castle-loop.ts";
 import { BRAMBLE_ID } from "../game/systems/bramble-loop.ts";
-import { LOST, pathLost } from "../game/systems/lost-path.ts";
+import { LOST, guided, pathLost } from "../game/systems/lost-path.ts";
 import { PENN_ID } from "../game/systems/penn-loop.ts";
 import { SWORD_ID } from "../game/systems/sword-loop.ts";
 import { REACH, canRead } from "../game/world/noticeboard-sight";
@@ -91,9 +91,9 @@ function Noticeboard({ api, hud, onJournal }: { api: GameApi; hud: Hud; onJourna
   const walked = notices.some((n) => n.id === BRAMBLE_ID && n.state === "done");
   const [seventh] = useState(() => walked && ["new", "read", "done"].includes(boardRead(brambleOf(who))));
   const errand: Record<string, ReturnType<typeof useBoardRead>> = { [PENN_ID]: useBoardRead(pennOf(who)), [BRAMBLE_ID]: useBoardRead(brambleOf(who)), q_wolves: useBoardRead(wolvesOf(who)), q_mara: useBoardRead(copperOf(who)), [CASTLE_ID]: useBoardRead(swordOf(who)) };
-  const lost = pathLost(hud.journal);
+  const lost = pathLost(hud.journal) && !guided(hud.objective);
   // Tanic's knife comes before any errand; after that, each can be picked once it is open, one at a time. Sera's and Mara's work, and the sword,
-  // are on the objective line by itself, until friends open the castle: then it can be put back from here
+  // are on the objective line by itself, until the player has been to the castle: then it can be put back from here
   const pick = (n: Notice) => {
     // the first armour comes by itself, and can be put back and taken up again
     if (n.arm === "cap") return { on: cap.state === "new" || cap.state === "read", set: (on: boolean) => cap.mark(on ? "new" : "over") };

@@ -6,7 +6,7 @@
 // --beat castle starts armed (handed the sword): the forest road, the brass weight, the rocking horse, Cookie, and the board again.
 // --beat penn is Old Penn's errand, picked off the board as soon as Tanic is answered: the hives, four fibre, and the shelf of honey.
 // --beat bramble is Captain Bramble's errand, picked off the board: the bridge, and the watch-fire at the board's foot.
-// --beat lost is the starter path taken away by a castle already opened, and put back from the board: Sera, Mara's pick and copper, then the sword.
+// --beat lost is the starter path standing while friends open the castle, ended by the player's own walk there, and put back from the board: Sera, Mara's pick and copper, then the sword.
 // Every material is gathered where the gold marker stands; nothing is handed over in the first loop.
 //   VITE_MP_TEST=1 npx vite build --outDir <dir>, serve it, then
 //   node scripts/first-loop.mjs --url http://127.0.0.1:4173/ --only desktop|mobile|portrait --out <dir> [--before 1]
@@ -400,6 +400,11 @@ async function playLost() {
   await V("teleport", 1200, d.weightHome.z - 6, "castle"); await V("soloPlace"); await V("step", 12);
   await until(async () => { await V("beat"); return ((await V("objective")).quests?.q_cookie?.s ?? 0) > 0; }, "the realm has the step", 20);
   await V("teleport", BOARD.x + FRONT.x * 3.4, BOARD.z + FRONT.z * 3.4, "over"); await V("face", Math.atan2(-FRONT.x, -FRONT.z)); await V("soloPlace"); await V("step", 20);
+  if (!before) {
+    await V("step", 20); assert.match((await V("objective")).text, /Sera/, "friends' progress leaves the starter path where it was"); await quiet(); await shot("l0-friends");
+    await V("travel", "over_castle"); await until(async () => { await V("step", 4); return (await V("state")).zone === "castle"; }, "through the castle door", 60); await V("step", 20);
+    await V("teleport", BOARD.x + FRONT.x * 3.4, BOARD.z + FRONT.z * 3.4, "over"); await V("face", Math.atan2(-FRONT.x, -FRONT.z)); await V("soloPlace"); await V("step", 20);
+  }
   await until(async () => /brass weight/.test((await V("objective")).text ?? ""), "the castle has the objective line"); await quiet(); await shot("l0-lost");
   if (before) return;
   const pick = async (title, name) => {

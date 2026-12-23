@@ -3,8 +3,8 @@ import { QUESTS } from "../data/quests.ts";
 import type { LoopMark, LoopStage } from "./first-loop.ts";
 
 /**
- * In a shared world, friends who have opened the castle carry a newcomer's main road straight to Cookie, and the game's
- * own guidance to Sera's wolves and Mara's copper stops there (systems/starter.ts). The work is still there to be had, so
+ * A player who has walked to the castle early has ended the game's own guidance to Sera's wolves and Mara's copper
+ * (systems/starter.ts); friends opening it does not. The work is still there to be had, so
  * the board offers to put it back on the objective line. These are the lines the game would have shown until its giver
  * has been spoken to; after that the quest itself is followed. The Copper Sword has no quest: its line stands until it is made.
  */
@@ -13,6 +13,9 @@ const PICKS = Object.values(ITEMS).filter((i) => i.kind === "weapon" && i.movese
 
 /** The main road has gone past the castle's gate, whoever opened it. `stepN` counts from one. */
 export const pathLost = (journal: readonly { id: string; done: boolean; stepN: number }[]) => journal.some((j) => j.id === COOKIE && (j.done || j.stepN > 1));
+
+/** The game's own guidance is still giving this work, so nothing has to be put back. */
+export const guided = (objective: string) => /^(Speak to (Sera|Mara)|(Make|Gather for) a (Stone Pick|Copper Sword))$/.test(objective);
 
 export type LostWork = "wolves" | "copper" | "sword";
 /** By the notice it is offered on: the sword is what "Caller Cookie" asks for first. */

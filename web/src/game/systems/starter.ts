@@ -44,12 +44,13 @@ function work(book: QuestBook, ctx: QuestCtx, id: string, talk: "sera" | "mara",
 
 /**
  * The beat the objective should show now, or null when the starter flow has nothing to say (before Tanic has seen
- * the knife, once the castle is found, away from Hearthfen's land, or when everything on the list is done).
+ * the knife, once the player has found the castle themselves, away from Hearthfen's land, or when everything on the list is done).
  */
 export function starterBeat(book: QuestBook, ctx: QuestCtx): StarterBeat | null {
   if (!isDone(book, "q_bell") || ctx.zone !== "over" || ctx.level >= STARTER_LEVEL_CAP) return null;
   const cookie = book.q_cookie;
-  if (cookie && (cookie.done || cookie.s > 0)) return null;
+  // friends in a shared world carry this quest along with them: only the player's own walk to the castle ends the guidance
+  if (cookie && (cookie.done || (cookie.s > 0 && ctx.entered !== false))) return null;
   if (BETTER_EDGES.some((id) => ctx.count(id) > 0)) return null; // already armed: the castle is fair game
 
   const wolves = work(book, ctx, "q_wolves", "sera", "wolves");

@@ -12,6 +12,8 @@ import { Colliders } from "./collide";
 import { NODE_DEFS } from "../data/world";
 import { treeNodes } from "./nodes";
 import { pointInPlot } from "../systems/homestead";
+import { placeLoopMark } from "./loop-mark";
+import { placeNoticeboard } from "./noticeboard";
 import {
   BELL, BOUNDS, BRIDGE, CASTLE_DOOR, CLEARINGS, CREEK, GATE, HILL, IRON, PATH_EAST, PATH_MAIN, RIVER, RIVER_X, VILLAGE, VOSS,
 } from "./layout";
@@ -113,6 +115,7 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
   trough(ctx, 4.2, 9.5, Math.PI / 2);
   bench(ctx, -6.2, 5.8, 0.2);
   bench(ctx, 3.8, -9.5, -0.4);
+  placeNoticeboard(root, M, col, h);
   for (const [x, z] of [[19, -12.5], [21, -14], [22.6, -11.6], [20.2, -15.8]]) skep(ctx, x, z);
   cabbages(ctx, -21, 6, 4, 5);
   cabbages(ctx, 17, 15.5, 4.5, 3.5);
@@ -1092,6 +1095,7 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
     return y;
   };
   nodes.push(...seamNodes(root, "over", groundAt, col));
+  placeLoopMark(root, nodes, groundAt);
   void glowTex;
   void smoothstep;
   return {

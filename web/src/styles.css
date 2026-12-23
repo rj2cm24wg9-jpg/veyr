@@ -1196,23 +1196,35 @@ button.vm-store-slot:hover:not(:disabled) { border-color: rgba(var(--gold-rgb), 
 .vm-store-news { min-height: 1.4em; margin: -2px 0 6px; text-align: center; color: #f3d98f; font-size: var(--fs-body-s); animation: vm-store-news 0.35s ease-out; }
 @keyframes vm-store-news { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
 @media (max-width: 620px), (max-height: 520px) {
-  .vm-storage { padding: 10px; max-height: 96dvh; }
+  /* every slot is a touch target: 44px is the floor, and the columns follow the width */
+  .vm-storage { padding: 10px 8px; max-height: 96dvh; }
   .vm-store-panes { grid-template-columns: 1fr; gap: 8px; }
   .vm-store-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
-  .vm-store-chest { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+  .vm-store-bag .vm-store-slot { aspect-ratio: 1.2; }
+  .vm-store-chest { grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); }
   .vm-store-name { display: none; }
-  .vm-store-actions button { min-height: 44px; }
+  .vm-store-actions button { min-height: 44px; padding: 4px 10px; white-space: nowrap; }
+  .vm-store-actions em { flex-basis: 100%; }
+  .vm-store-sel { flex: 1 1 0; min-width: 0; }
+  .vm-store-sel b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .vm-store-sel svg { flex: none; }
+  .vm-store-hot { padding: 8px 4px; }
+  .vm-store-hotrow { gap: 3px; }
 }
 @media (max-height: 520px) and (min-width: 621px) {
   /* landscape phones: both grids side by side and small enough that the actions and hotbar stay in view */
-  .vm-storage header { margin-bottom: 4px; }
-  .vm-storage h2 { font-size: var(--fs-h4); }
+  .vm-storage { padding: 5px 8px; max-height: calc(100dvh - 8px); }
+  .vm-storage header { margin-bottom: 3px; align-items: center; }
+  .vm-storage header small, .vm-store-hot h3 { display: none; } /* the section keeps its "Hotbar" label */
+  .vm-storage h2 { margin: 0; font-size: var(--fs-h4); }
+  .vm-storage h3 { margin-bottom: 3px; }
+  .vm-store-news { margin: 0 0 2px; }
   .vm-store-panes { grid-template-columns: 1fr 1fr; }
   .vm-store-pane, .vm-store-hot { padding: 5px; }
-  .vm-store-grid { grid-template-columns: repeat(10, minmax(0, 1fr)); }
-  .vm-store-chest { grid-template-columns: repeat(8, minmax(0, 1fr)); }
-  .vm-store-actions { margin: 5px 0 2px; padding: 3px 6px; min-height: 40px; }
-  .vm-store-actions button { min-height: 40px; }
+  .vm-store-grid { grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); }
+  .vm-store-bag .vm-store-slot { aspect-ratio: 1; }
+  .vm-store-actions { margin: 4px 0 1px; padding: 2px 6px; }
+  .vm-store-actions em { flex-basis: auto; }
   .vm-store-hotrow { grid-template-columns: repeat(7, minmax(0, 44px)); }
   .vm-store-hot small { display: none; }
 }

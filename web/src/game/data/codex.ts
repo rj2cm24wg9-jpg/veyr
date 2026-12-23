@@ -105,6 +105,8 @@ export type Codex = {
   nd?: string[];
   /** ore walls broken open */
   mg?: string[];
+  /** beats of The Second Bell this character has lived (see data/second-bell.ts) */
+  sb?: string[];
   /** recipes and building pieces whose ingredients have been in hand (see systems/recipe-book.ts) */
   rc?: string[];
   /** SURVIVAL-01: this character's hunger meter, 0 to 100 (see systems/hunger.ts) */

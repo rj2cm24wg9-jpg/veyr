@@ -2118,7 +2118,7 @@ input {
 }
 /* on a phone held sideways: between the vitals and the prompt, not across them */
 @media (orientation: landscape) and (max-height: 460px) {
-  .vm-banner div { font-size: clamp(18px, 3.3vw, 30px); letter-spacing: 0.14em; }
+  .vm-banner div { font-size: clamp(16px, 3vw, 28px); letter-spacing: 0.08em; padding-inline: 20px; }
   .vm-banner small { max-width: 36vw; }
   .vm-banner.fell div { max-width: 50vw; font-size: clamp(18px, 3.3vw, 30px); }
 }

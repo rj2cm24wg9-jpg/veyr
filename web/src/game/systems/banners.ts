@@ -10,7 +10,7 @@ export type Banner = { title: string; sub: string; at: number; kind?: BannerKind
 
 /** seconds on screen, and how much less when another is waiting */
 export const HOLD = 5.2;
-export const HOLD_BUSY = 3;
+export const HOLD_BUSY = 3.8;
 /** the last of them, while it fades */
 export const FADE = 0.6;
 /** shown for less than this, it has not been read */

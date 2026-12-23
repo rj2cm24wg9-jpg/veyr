@@ -107,6 +107,14 @@ try {
       return el?.textContent ?? "";
     }, def.name), { timeout: 8000 });
     log(`P${i + 1} bestiary:`, (line.value ?? "nothing").slice(0, 160));
+    // found in the page is not seen on the screen: the panel has to have come all the way in, and the words to have gone
+    const open = await until(() => p.page.evaluate(() => {
+      const el = document.querySelector(".vm-panel");
+      let o = el ? 1 : 0;
+      for (let e = el; e; e = e.parentElement) o *= Number(getComputedStyle(e).opacity);
+      return o > 0.95 && !document.querySelector(".vm-banner");
+    }), { timeout: 15000 });
+    assert.ok(open.ok, "the journal is on the screen, with no banner over it");
     await shot(p, i, "4-journal");
     assert.ok(line.ok, "the bestiary has it");
   });

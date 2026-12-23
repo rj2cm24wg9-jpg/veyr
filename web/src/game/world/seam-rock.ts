@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { SEAM_RESPAWN_SECONDS } from "../data/mining.ts";
 import { SEAM_MESHES } from "./seam-meshes.ts";
 import { noteBreak, sinceBreak } from "./seam-memory.ts";
-import { changed, LUMPS, settled, SPENT_PLAYED, struck, type SeamLook } from "./seam-state.ts";
+import { changed, HEAP_GROWN, HEAP_LOW, LUMPS, settled, SPENT_PLAYED, struck, type SeamLook } from "./seam-state.ts";
 
 export type SeamShape = keyof typeof SEAM_MESHES;
 
@@ -36,8 +36,8 @@ const VERTEX_HEAD = /* glsl */ `
   attribute vec4 aLump;
   attribute vec4 aLook;  // lumps now, lumps before, when it changed, 1 while spent
   attribute vec3 aKind;  // ore the break pays, hits gone 0..1, 1 for a gem
-  uniform float uClock;
-  varying float vPart, vCrack, vHot;
+  uniform float uClock, uTop; // the clock, and how tall the whole rock stands
+  varying float vPart, vCrack, vHot, vLive;
   varying vec3 vRock, vOre;
   float rise(float t) { t = clamp(t, 0.0, 1.0) - 1.0; return 1.0 + t * t * (2.7 * t + 1.7); } // overshoots, then settles
   vec3 spun(vec3 p, float a, float tilt) {
@@ -50,21 +50,28 @@ const VERTEX_HEAD = /* glsl */ `
 const VERTEX_BODY = /* glsl */ `
   float id = aLump.w, age = uClock - aLook.z;
   bool spent = aLook.w > 0.5, struck = !spent && aLook.x < aLook.y, reborn = !spent && aLook.y < 0.5;
-  float up = reborn ? mix(0.12, 1.0, rise(age / 0.8)) : 1.0;
-  vPart = id; vOre = instanceColor; vRock = transformed; vCrack = spent ? 1.0 : aKind.y;
+  // regrowth goes in ${LUMPS} steps, a sprout to each (heapAt says the same to the tests)
+  float turns = max(0.0, (age - ${SPENT_PLAYED.toFixed(1)}) / ${((SEAM_RESPAWN_SECONDS - SPENT_PLAYED) / LUMPS).toFixed(3)});
+  float grown = min(1.0, (floor(turns) + smoothstep(0.0, 0.2, fract(turns))) / ${LUMPS.toFixed(1)});
+  float heapUp = mix(${HEAP_LOW.toFixed(2)}, ${HEAP_GROWN.toFixed(2)}, grown) / uTop;
+  float up = reborn ? mix(${HEAP_GROWN.toFixed(2)} / uTop, 1.0, rise(age / 0.8)) : 1.0, wide = reborn ? mix(0.8, 1.0, rise(age / 0.8)) : 1.0;
+  vLive = spent ? mix(1.0, grown, smoothstep(0.2, 1.4, age)) : 1.0; // how far up the rock the life has climbed
+  vPart = id; vOre = instanceColor; vRock = transformed; vCrack = spent ? mix(1.0, 0.4 * (1.0 - grown), smoothstep(0.2, 1.4, age)) : aKind.y;
   vHot = struck ? 0.55 * exp(-age * 7.0) : reborn ? 0.5 * exp(-max(0.0, age - 0.3) * 3.0) : 0.0;
   if (id < 0.5) {
     if (spent) {
       // the rock drops into a low heap of its own facets
-      float fall = smoothstep(0.0, 0.26, age), heap = 0.09 + 0.09 * fract(sin(dot(floor(position.xz * 3.1), vec2(12.9, 78.2))) * 437.5);
+      float fall = smoothstep(0.0, 0.26, age), heap = heapUp * (0.8 + 0.4 * fract(sin(dot(floor(position.xz * 3.1), vec2(12.9, 78.2))) * 437.5));
       transformed.y *= mix(1.0, heap, fall);
-      transformed.xz *= mix(1.0, 0.72, fall);
+      transformed.xz *= mix(1.0, 0.72 + 0.08 * grown, fall);
+      // the last sprout is out: it stirs, about to rise
+      transformed.xz += 0.012 * sin(uClock * 31.0 + position.y * 9.0) * step(7.0, turns) * step(0.8, fract(uClock * 0.7));
       vHot = 0.5 * exp(-age * 5.0);
     } else {
       // a blow rocks it back and it rings
       float ring = struck ? exp(-age * 10.0) * cos(age * 46.0) : 0.0;
       transformed.y *= up * (1.0 - 0.07 * ring);
-      transformed.xz *= 1.0 + 0.05 * ring;
+      transformed.xz *= wide * (1.0 + 0.05 * ring);
     }
   } else {
     vec3 shape = position - aLump.xyz, at = aLump.xyz, out2 = vec3(normalize(aLump.xz + 0.001), 0.0);
@@ -88,14 +95,16 @@ const VERTEX_BODY = /* glsl */ `
       vHot = 0.7 * exp(-age * 3.0);
     } else if (spent) {
       // the ore comes back one sprout at a time, so the heap says how long is left
-      float turn = (age - ${SPENT_PLAYED.toFixed(1)}) / ${((SEAM_RESPAWN_SECONDS - SPENT_PLAYED) / LUMPS).toFixed(3)} - (id - 1.0);
-      at = vec3(aLump.x * 0.92, 0.12 + 0.08 * fract(id * 0.61), aLump.z * 0.92); // round the foot of the heap, in the open
-      size = 0.62 * rise(turn * 6.0) * step(0.0, turn);
-      vHot = 0.16 + 0.5 * exp(-max(0.0, turn) * 18.0);
+      float turn = turns - (id - 1.0);
+      at *= vec3(0.74 + 0.08 * grown, heapUp, 0.74 + 0.08 * grown); // on the face of the heap, and up with it
+      size = (0.55 + 0.25 * clamp(turn / 3.0, 0.0, 1.0)) * rise(turn * 6.0) * step(0.0001, turn);
+      vHot = 0.2 + 0.5 * exp(-max(0.0, turn) * 18.0);
     } else if (id < aLook.x + 0.5) {
-      at.y *= up;
-      size = reborn ? rise((age - 0.25 - id * 0.06) / 0.35) * step(0.25 + id * 0.06, age) : 1.0;
-      vHot += 0.07 + 0.05 * sin(uClock * 1.3 + id * 2.4);
+      at *= vec3(wide, up, wide);
+      size = reborn ? mix(0.8, 1.0, rise((age - 0.25 - id * 0.06) / 0.35)) : 1.0;
+      // ready to work: a gleam climbs the ore, each rock in its own time
+      float gleam = aLump.y / uTop + 0.35 - 2.6 * fract(uClock / 4.6 + instanceMatrix[3].x * 0.137 + instanceMatrix[3].z * 0.211);
+      vHot += 0.07 + 0.3 * exp(-gleam * gleam * 22.0);
     }
     // a camera backed into a gallery wall must not be filled by ore: a lump gives way when the lens is on it, or behind it
     mat4 toEye = modelViewMatrix * instanceMatrix;
@@ -106,6 +115,7 @@ const VERTEX_BODY = /* glsl */ `
   }`;
 
 const FRAGMENT_COLOR = /* glsl */ `
+  float edge = 0.0;
   if (vPart > 0.5) {
     diffuseColor.rgb *= vOre;
   } else {
@@ -117,7 +127,12 @@ const FRAGMENT_COLOR = /* glsl */ `
     float b = abs(p.y - 0.9 - 0.4 * sin(u * 3.0) - 0.1 * sin(u * 17.0));
     float fissure = min(a, vCrack > 0.45 ? b * 1.6 : 1.0);
     float crack = step(0.01, vCrack) * (1.0 - smoothstep(0.03, 0.06 + vCrack * 0.1, fissure));
-    diffuseColor.rgb *= mix(mix(vec3(0.25, 0.21, 0.21), vOre, thread * 0.7), vec3(0.021, 0.014, 0.013), crack * 0.92);
+    // spent rock is cold ash; life climbs it from the foot, with a warm ember of the ore along its edge
+    float over = p.y / uTop + 0.05 * sin(u * 5.0) + 0.025 * sin(u * 13.0) - vLive * 1.12;
+    float live = 1.0 - smoothstep(-0.03, 0.03, over);
+    edge = step(0.004, vLive) * step(vLive, 0.996) * exp(-abs(over) * 13.0);
+    vec3 stone = mix(vec3(0.115, 0.12, 0.165), mix(vec3(0.25, 0.21, 0.21), vOre, thread * 0.7), live);
+    diffuseColor.rgb *= mix(stone, vec3(0.021, 0.014, 0.013), crack * 0.92);
   }`;
 
 /** One draw a shape and zone, as before; all the motion is in the shader. */
@@ -127,15 +142,19 @@ export function seamMesh(shape: SeamShape, count: number) {
   const kinds = new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3).setUsage(THREE.DynamicDrawUsage);
   geo.setAttribute("aLook", looks);
   geo.setAttribute("aKind", kinds);
+  const rock = geo.getAttribute("position"), part = geo.getAttribute("aLump");
+  let top = 0;
+  for (let i = 0; i < rock.count; i++) if (!part.getW(i)) top = Math.max(top, rock.getY(i));
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uClock = clock;
+    shader.uniforms.uTop = { value: top };
     shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>" + VERTEX_HEAD).replace("#include <begin_vertex>", "#include <begin_vertex>" + VERTEX_BODY);
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying float vPart, vCrack, vHot;\nvarying vec3 vRock, vOre;")
+      .replace("#include <common>", "#include <common>\nuniform float uTop;\nvarying float vPart, vCrack, vHot, vLive;\nvarying vec3 vRock, vOre;")
       // vertex colour is the baked shade; instance colour is the ore's, and only the ore wears it
       .replace("#include <color_fragment>", "diffuseColor.rgb *= vShade;" + FRAGMENT_COLOR)
-      .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n totalEmissiveRadiance += mix(vec3(1.0, 0.62, 0.3), vOre, step(0.5, vPart)) * vHot * (vPart > 0.5 ? 1.0 : 0.22);")
+      .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n totalEmissiveRadiance += mix(vec3(1.0, 0.62, 0.3), vOre, step(0.5, vPart)) * vHot * (vPart > 0.5 ? 1.0 : 0.22) + mix(vOre, vec3(1.0, 0.55, 0.22), 0.45) * edge * 0.17;")
       .replace("varying float vPart", "varying vec3 vShade;\nvarying float vPart");
     shader.vertexShader = shader.vertexShader.replace("varying float vPart", "varying vec3 vShade;\n  varying float vPart").replace("vPart = id;", "vShade = color; vPart = id;");
   };

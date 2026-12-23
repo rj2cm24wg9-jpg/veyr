@@ -40,3 +40,13 @@ export function changed(look: SeamLook, from: number, to: number, max: number, n
 /** Sprouts showing in the rubble `age` seconds after the break, of a seam that takes `respawn` seconds: 0 to 8. */
 export const sproutsAt = (age: number, respawn: number) =>
   age < SPENT_PLAYED ? 0 : Math.min(LUMPS, Math.floor(((age - SPENT_PLAYED) / (respawn - SPENT_PLAYED)) * LUMPS) + 1);
+
+/** The rubble's height in metres: just broken, and fully regrown. Nobody is stopped by it, so it stays below the waist. */
+export const HEAP_LOW = 0.42, HEAP_GROWN = 0.95;
+
+/** How high the rubble stands `age` seconds after the break: a step up with every sprout. */
+export function heapAt(age: number, respawn: number): number {
+  const turns = Math.max(0, (age - SPENT_PLAYED) / ((respawn - SPENT_PLAYED) / LUMPS)), into = Math.min(1, (turns % 1) / 0.2);
+  const grown = Math.min(1, (Math.floor(turns) + into * into * (3 - 2 * into)) / LUMPS);
+  return HEAP_LOW + (HEAP_GROWN - HEAP_LOW) * grown;
+}

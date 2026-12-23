@@ -1,8 +1,7 @@
 // The ore seams, played in Single Player: strike copper until it breaks, see the ore leap out and be paid, watch the
 // heap sprout, have it return and strike it again, all in Lanternvein; then a loose rock above ground. HEADLESS: counts are counts, never frame rate.
-//   node scripts/seam-strikes.mjs --url http://127.0.0.1:5173/ --out shots [--phone] [--dpr 2] [--before] [--film] [--ores] [--time]
+//   node scripts/seam-strikes.mjs --url http://127.0.0.1:5173/ --out shots [--phone] [--dpr 2] [--before] [--film] [--ores]
 // --phone also reloads the page on a half-mined seam. --film takes four strikes, the break, the sweep and the return at true speed: the whole game steps 1/60 s a frame, a picture every other frame (seam-*.mp4, needs ffmpeg).
-// --time stands at a seam on Low and on High and reads counts and the software renderer's cost a frame: to set one build against another, never a frame rate.
 // --ores takes only a blow and the break on coal, iron, grave iron and ruby, side by side.
 // --before takes the same views on a build from before this change. Needs a Vite dev server (it arranges a pick).
 import assert from "node:assert/strict";
@@ -13,13 +12,12 @@ import { arg, open } from "./lib/harness.mjs";
 
 const phone = process.argv.includes("--phone"), before = process.argv.includes("--before");
 const ores = process.argv.includes("--ores");
-const timing = process.argv.includes("--time"), tier = arg("tier", "low");
 const filming = process.argv.includes("--film");
 const out = arg("out", "seam-shots"), tag = (before ? "before-" : "") + (phone ? "phone-" : "");
 mkdirSync(out, { recursive: true });
 const { browser, ctx, page, V, settle, enter, errors } = await open({
-  url: arg("url", "http://127.0.0.1:5173/"), width: phone ? 844 : 960, height: phone ? 390 : 540, touch: phone, dpr: +arg("dpr", 1), seed: 31, quality: tier,
-  query: `?bench=1&weather=zone&tier=${tier}&seed=31`,
+  url: arg("url", "http://127.0.0.1:5173/"), width: phone ? 844 : 960, height: phone ? 390 : 540, touch: phone, dpr: +arg("dpr", 1), seed: 31,
+  query: "?bench=1&weather=zone&tier=low&seed=31",
 });
 page.setDefaultTimeout(90000);
 // the drawing clock can be held, so a moment that lasts half a second can be photographed on a software renderer
@@ -130,32 +128,6 @@ try {
     await settle(3);
   };
   await wallAt(id);
-  if (timing) {
-    const cost = async (view) => {
-      await V("renderMin", 1);
-      await settle(tier === "low" ? 6 : 2);
-      const n = tier === "low" ? 40 : 10; // the higher tiers take seconds a frame in software
-      const ms = await page.evaluate((n) => new Promise((done) => {
-        const all = []; let last;
-        const step = (t) => { if (last) all.push(t - last); last = t; if (all.length < n) requestAnimationFrame(step); else done(all.sort((a, b) => a - b)); };
-        requestAnimationFrame(step);
-      }), n);
-      const { passes } = await V("excavation"), { tier: ran } = await V("bench");
-      log(`tier ${ran}`, view, JSON.stringify(passes), `software ms a frame: median ${ms[n / 2].toFixed(0)}, slowest tenth ${ms[n * 0.9].toFixed(0)}`);
-    };
-    await cost("whole seam");
-    await V("renderMin", 24);
-    for (let i = 0; i < 3; i++) await strike(id);
-    await page.waitForTimeout(1500);
-    await cost("one blow left");
-    await V("renderMin", 24);
-    await strike(id);
-    await page.waitForTimeout(2500);
-    await cost("spent");
-    log("PASS");
-    await browser.close();
-    process.exit(0);
-  }
   if (filming) {
     const paid = await count("mat_copper");
     await film("strikes", 14, async (t) => {

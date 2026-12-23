@@ -43,4 +43,51 @@ body:has(.vm-guard-read.is-open) .vm-attack { box-shadow: 0 0 0 3px #ffa62e, 0 0
   .vm-guard-read:is(.is-open, .is-won, .is-flee) strong { font-size: var(--fs-h3); }
   .vm-guard-read:is(.is-open, .is-flee) span { display: none; } /* the lit button says the rest */
 }
+/* a deed's banner crosses the middle of the screen for five seconds: it thins while the next blow is on its way */
+body:has(.vm-cue-live) .vm-banner { opacity: 0.15 !important; }
+
+/* Phones: the star, the plaque, the hint and the interaction button each have a lane (scripts/ui-layout.mjs sizes).
+   Landscape: the hint hangs under the vitals, the plaque sits between the button and the item bar. */
+@media (orientation: landscape) and (max-height: 460px) and (min-width: 601px) and (pointer: coarse) {
+  .vm-guard-read { bottom: calc(58px + var(--sab)); gap: 3px; padding: 4px 12px 5px; }
+  #root:not(:has(.vm-boss)) .vm-tip {
+    top: calc(106px + var(--sat));
+    left: calc(107px + var(--sal));
+    width: 190px;
+    box-sizing: border-box;
+    padding: 6px 10px;
+  }
+  /* a party lengthens the vitals: the hint stands beside them */
+  #root:has(.vm-party):not(:has(.vm-boss)) .vm-tip { left: calc(272px + var(--sal)); width: 150px; }
+}
+/* a second row of items takes the plaque's lane: it moves over beside the stick, or under the vitals */
+@media (orientation: landscape) and (max-height: 460px) and (min-width: 800px) and (pointer: coarse) {
+  #root:has(.vm-hot-slot:nth-child(9 of :not(.is-empty))) .vm-guard-read { left: calc(166px + var(--sal)); bottom: calc(108px + var(--sab)); transform: none; }
+}
+@media (orientation: landscape) and (max-height: 460px) and (min-width: 601px) and (max-width: 799px) and (pointer: coarse) {
+  #root:has(.vm-hot-slot:nth-child(6 of :not(.is-empty))) .vm-guard-read { left: calc(12px + var(--sal)); top: calc(106px + var(--sat)); bottom: auto; transform: none; }
+  #root:has(.vm-guard-read):has(.vm-hot-slot:nth-child(6 of :not(.is-empty))) .vm-tip { top: calc(168px + var(--sat)); left: calc(127px + var(--sal)); width: 230px; padding: 4px 8px; }
+  #root:has(.vm-guard-read):has(.vm-hot-slot:nth-child(6 of :not(.is-empty))) .vm-tip b { display: inline; margin-right: 6px; }
+}
+/* Portrait: one lane over the buttons. The plaque has it first and the hint moves up for it. */
+@media (orientation: portrait) and (max-width: 600px) and (pointer: coarse) {
+  .vm-guard-read { bottom: calc(246px + var(--sab)); gap: 3px; padding: 4px 12px 5px; }
+  .vm-guard-read:is(.is-open, .is-won, .is-flee) strong { font-size: var(--fs-h3); }
+  #root .vm-tip {
+    top: auto;
+    bottom: calc(252px + var(--sab));
+    width: min(340px, calc(100vw - 32px));
+    max-width: none;
+    box-sizing: border-box;
+    padding: 5px 12px;
+  }
+  #root .vm-tip b { display: inline; margin-right: 6px; }
+  #root:has(.vm-guard-read) .vm-tip { bottom: calc(312px + var(--sab)); }
+  #root:has(.vm-guard-read):has(.vm-toast) .vm-tip,
+  #root:has(:is(.vm-guard-read, .vm-tip)) .vm-rotate { visibility: hidden; }
+}
+@media (orientation: portrait) and (max-width: 600px) and (min-height: 720px) and (pointer: coarse) {
+  /* a message keeps above the lane too, wherever the notch would have pushed it */
+  #root:has(:is(.vm-guard-read, .vm-tip)) .vm-toast:not(.vm-build-toast) { top: auto; bottom: calc(316px + var(--sab)); }
+}
 @media (prefers-reduced-motion: reduce) { .vm-guard-read b { transition: none !important; } }

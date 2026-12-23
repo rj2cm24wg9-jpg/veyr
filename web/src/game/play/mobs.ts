@@ -1,5 +1,6 @@
 import { rng } from "../engine/rng";
 import * as THREE from "three";
+import { surface } from "../engine/surface";
 import type { Decal, Shape } from "../engine/fx";
 import {
   Poser, buildHuman, buildQuad, buildRockingHorse, characterMaterial, poseHorse, poseHuman, poseQuad, type HumanAction, type QuadAction, type Rig,
@@ -363,10 +364,10 @@ function critterRig(g: THREE.Group, height: number): Rig {
 /** A wild rabbit: brown back, pale belly, long ears that stand up when it listens and lie flat when it hides. */
 function rabbitBody(): THREE.Group {
   const v = 0.9 + rng() * 0.2;
-  const fur = new THREE.MeshLambertMaterial({ color: new THREE.Color(0x8a7258).multiplyScalar(v) });
-  const pale = new THREE.MeshLambertMaterial({ color: 0xd8ccb8 });
-  const pink = new THREE.MeshLambertMaterial({ color: 0xc89a8a });
-  const dark = new THREE.MeshLambertMaterial({ color: 0x1a1410 });
+  const fur = surface({ color: new THREE.Color(0x8a7258).multiplyScalar(v) });
+  const pale = surface({ color: 0xd8ccb8 });
+  const pink = surface({ color: 0xc89a8a });
+  const dark = surface({ color: 0x1a1410 });
   const g = new THREE.Group();
   g.name = "rabbit";
   const body = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), fur);
@@ -415,8 +416,8 @@ function rabbitBody(): THREE.Group {
   return g;
 }
 
-function makeRig(kind: MobKind, seed: number): { rig: Rig; mat: THREE.MeshLambertMaterial; mouse?: THREE.Group; rabbit?: boolean } {
-  const mat = characterMaterial.clone() as THREE.MeshLambertMaterial;
+function makeRig(kind: MobKind, seed: number): { rig: Rig; mat: THREE.MeshStandardMaterial; mouse?: THREE.Group; rabbit?: boolean } {
+  const mat = characterMaterial.clone() as THREE.MeshStandardMaterial;
   let rig: Rig;
   // Asset Upgrade 4: wildlife are seeded individuals — the wolf/deer coat shade and the deer's
   // antlers come from the mob id, so the same world always shows the same animals. Visuals
@@ -435,20 +436,20 @@ function makeRig(kind: MobKind, seed: number): { rig: Rig; mat: THREE.MeshLamber
   else if (kind !== "mouse") rig = buildNew(kind);
   else {
     const g = new THREE.Group();
-    const body = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), new THREE.MeshLambertMaterial({ color: 0x8a8580 }));
+    const body = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), surface({ color: 0x8a8580 }));
     body.scale.set(0.9, 0.75, 1.4);
     body.position.y = 0.2;
-    const head = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.3, 8), new THREE.MeshLambertMaterial({ color: 0x9a948e }));
+    const head = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.3, 8), surface({ color: 0x9a948e }));
     head.rotation.x = Math.PI / 2;
     head.position.set(0, 0.22, 0.38);
-    const ear = new THREE.Mesh(new THREE.CircleGeometry(0.08, 10), new THREE.MeshLambertMaterial({ color: 0xc8a8a0, side: THREE.DoubleSide }));
+    const ear = new THREE.Mesh(new THREE.CircleGeometry(0.08, 10), surface({ color: 0xc8a8a0, side: THREE.DoubleSide }));
     ear.position.set(0.1, 0.38, 0.26);
     const ear2 = ear.clone();
     ear2.position.x = -0.1;
-    const key = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.025, 5, 10), new THREE.MeshPhongMaterial({ color: 0xb5893a }));
+    const key = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.025, 5, 10), surface({ color: 0xd8a850, roughness: 0.4, metalness: 0.9 }));
     key.position.set(0, 0.42, -0.1);
     key.name = "key";
-    const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.015, 0.5, 4), new THREE.MeshLambertMaterial({ color: 0xc8a8a0 }));
+    const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.015, 0.5, 4), surface({ color: 0xc8a8a0 }));
     tail.rotation.x = Math.PI / 2 + 0.4;
     tail.position.set(0, 0.15, -0.5);
     g.add(body, head, ear, ear2, key, tail);
@@ -462,7 +463,7 @@ function makeRig(kind: MobKind, seed: number): { rig: Rig; mat: THREE.MeshLamber
   if (kind === "redcap") rig.sockets.gripR.add(weaponModel("bigclub"));
   if (kind === "soldier") {
     rig.sockets.gripR.add(weaponModel("musket"));
-    const key = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.03, 5, 10), new THREE.MeshPhongMaterial({ color: 0xb5893a, shininess: 80 }));
+    const key = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.03, 5, 10), surface({ color: 0xd8a850, roughness: 0.34, metalness: 0.9 }));
     key.position.z = -0.08;
     key.name = "key";
     rig.sockets.back.add(key);
@@ -925,7 +926,7 @@ export class Mob {
   cfg: Cfg;
   rig: Rig;
   poser: Poser | null;
-  mat: THREE.MeshLambertMaterial;
+  mat: THREE.MeshStandardMaterial;
   mouse?: THREE.Group;
   x: number;
   z: number;

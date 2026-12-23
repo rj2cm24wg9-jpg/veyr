@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { surface } from "../engine/surface";
 import { Frame, put, type Ctx } from "./props";
 
 /**
@@ -106,7 +107,7 @@ export function burgerSign(ctx: Ctx, f: Frame, lines: [string, string?], w = 3.2
   }
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, 1.3), new THREE.MeshLambertMaterial({ map: tex }));
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, 1.3), surface({ map: tex }));
   m.position.copy(f.at(0, 2.2, 0.045));
   m.rotation.y = f.rot;
   return m;

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { surface } from "./surface.ts";
 import { ARM_COL, type HumanLook, type HumanAction } from "./rig.ts";
 import { tag } from "./tag.ts";
 import type { Family } from "../data/items.ts";
@@ -81,7 +82,7 @@ export class FirstPerson {
   private camera = new THREE.PerspectiveCamera(62, 1, .015, 5);
   private key = new THREE.DirectionalLight();
   private ambient = new THREE.HemisphereLight();
-  private material = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 12, specular: 0x18140f });
+  private material = surface({ vertexColors: true, roughness: 0.72 });
   private hand: THREE.BufferGeometry;
   private sleeve: THREE.BufferGeometry;
   private left = new THREE.Group();
@@ -112,6 +113,7 @@ export class FirstPerson {
   private sway = 0;
   private yaw = 0;
   private inverse = new THREE.Quaternion();
+  private envTurn = new THREE.Quaternion();
 
   constructor(look: HumanLook) {
     this.hand = sculpt(look, false);
@@ -299,6 +301,8 @@ export class FirstPerson {
     this.key.color.copy(sun.color);
     this.key.intensity = sun.intensity + .5;
     this.key.position.copy(sun.position).sub(sun.target.position).normalize().applyQuaternion(this.inverse.copy(camera.quaternion).invert());
+    // this scene turns with the camera, so the surroundings its metal mirrors have to turn back
+    this.scene.environmentRotation.setFromQuaternion(this.inverse.multiply(this.envTurn.setFromEuler(world.environmentRotation)));
     const clear = renderer.autoClear;
     try {
       renderer.autoClear = false;

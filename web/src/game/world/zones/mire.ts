@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { surface } from "../../engine/surface.ts";
 import { tag } from "../../engine/tag";
 import { watery, Batch, ChunkBatch, Scatter, boxUV, grassGeo, logGeo, merge, mushroomGeo, place, rockGeo, stumpGeo, tint, treeGeo, type Cullable } from "../../engine/kit";
 import { fbm, lerp, noise2, rng, smoothPath, smoothstep } from "../../engine/noise";
@@ -1298,7 +1299,7 @@ export function buildMire(env: ZoneEnv): ZoneBuild {
   const placedLandmarks = buildPlacedLandmarks("mire", { M, col, h: groundAt }, X);
   if (placedLandmarks) root.add(placedLandmarks);
   if (bannerGeos.length) {
-    const m = new THREE.Mesh(merge(bannerGeos), new THREE.MeshLambertMaterial({ map: keepBannerTex(), side: THREE.DoubleSide, vertexColors: true, alphaTest: 0.4 }));
+    const m = new THREE.Mesh(merge(bannerGeos), surface({ map: keepBannerTex(), side: THREE.DoubleSide, vertexColors: true, alphaTest: 0.4 }));
     m.castShadow = true;
     root.add(m);
   }

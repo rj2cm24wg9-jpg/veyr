@@ -1,13 +1,15 @@
 import * as THREE from "three";
 import { flatten } from "../engine/kit.ts";
+import { vertexPbr } from "../engine/surface.ts";
 import { PLAY_ITEMS as ITEMS } from "../data/items.ts";
 
-const heldMat = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 50, specular: 0x444444 });
+/** One draw per weapon: steel, brass, wood and hide keep their own shine through a per-vertex attribute. */
+const heldMat = vertexPbr(new THREE.MeshStandardMaterial({ vertexColors: true }));
 
 /** Held-item models. Built along +y from the grip; the hand socket turns +y forward. */
 
-const phong = (color: number, shininess = 40) => new THREE.MeshPhongMaterial({ color, shininess, specular: 0x444444 });
-const lam = (color: number) => new THREE.MeshLambertMaterial({ color });
+const phong = (color: number, shininess = 40) => new THREE.MeshStandardMaterial({ color, metalness: 0.85, roughness: 0.62 - shininess / 270 });
+const lam = (color: number) => new THREE.MeshStandardMaterial({ color, metalness: 0, roughness: 0.84 });
 
 function mesh(g: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
   const o = new THREE.Mesh(g, m);
@@ -35,7 +37,7 @@ export function weaponModel(id: string): THREE.Group {
   const out = new THREE.Group();
   if (GLB_HELD[id]) wearGlb(out, id);
   if (!raw.children.length) return out;
-  const m = flatten(raw, heldMat);
+  const m = flatten(raw, heldMat, true);
   m.castShadow = true;
   out.add(m);
   if (id === "hammer") meshyHammer(out, m);
@@ -270,7 +272,7 @@ function loadHeldGeometry(url: string) {
   if (!p) {
     // the loader pulls in the whole engine: it is imported when first needed, so that this file stays light for its tests
     p = import("../engine/models").then(({ loadModel }) => loadModel(url)).then(
-      (tpl) => flatten(tpl.scene, heldMat).geometry,
+      (tpl) => flatten(tpl.scene, heldMat, true).geometry,
       () => null,
     );
     glbGeo.set(url, p);

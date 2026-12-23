@@ -203,7 +203,8 @@ export class ModelActor {
       if (!mine) {
         mine = src.clone();
         mine.color.multiply(new THREE.Color(tint));
-        mine.roughness = Math.max(mine.roughness, 0.85);
+        // flat-colour atlases ship too glossy; a body with a real roughness map knows better
+        if (!mine.roughnessMap) mine.roughness = Math.max(mine.roughness, 0.85);
         own.set(src, mine);
         this.allMats.push(mine);
         if (!src.emissiveMap && src.emissive.getHex() === 0) this.mats.push(mine);
@@ -367,7 +368,7 @@ export class ModelActor {
       if (!mat) {
         mat = from.clone();
         mat.color.multiply(new THREE.Color(tint));
-        mat.roughness = Math.max(mat.roughness, 0.85);
+        if (!mat.roughnessMap) mat.roughness = Math.max(mat.roughness, 0.85);
         own.set(from, mat);
         this.allMats.push(mat);
         this.mats.push(mat);

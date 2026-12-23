@@ -89,3 +89,14 @@ export function stationHint(kind: string, here?: ZoneId): string | null {
   const name = station.name === STATION_NAMES[station.kind as Station] ? `the ${station.name}` : station.name.replace(/^The /, "the ");
   return `${name} in ${at(station.zone)}`;
 }
+
+/**
+ * A recipe made at a piece the player builds, and they are not at one. `need` is "Home Forge · Tier 2";
+ * `upgradable` names the Tier 1 pieces within reach, which the crafting list offers to upgrade.
+ */
+export function homesteadHint(need: string, upgradable: readonly string[]): string {
+  const [piece, tier] = need.split(" · Tier ");
+  if (tier !== "1" && upgradable.includes(piece)) return `Upgrade this ${piece} to Tier ${tier}: it is in the list`;
+  const which = tier === "1" ? piece : `Tier ${tier} ${piece}`;
+  return `Craft this at your ${which} in ${at("over")}. None yet? Open Homestead`;
+}

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { materialHint, stationHint } from "./materialHint.ts";
+import { homesteadHint, materialHint, stationHint } from "./materialHint.ts";
 import { BASE_RECIPES, RECIPES } from "../game/data/items.ts";
 
 test("every ingredient of every recipe says where to get it", () => {
@@ -36,4 +36,11 @@ test("every station a recipe asks for says where to walk, the one in this land f
   assert.equal(stationHint("forge", "kingdom"), "Holt's Forge in the Medieval Kingdom");
   assert.equal(stationHint("bench"), "the Workbench in Hearthfen");
   assert.equal(stationHint("hand"), null);
+});
+
+test("a homestead recipe names the piece and where, or the upgrade when the piece is underfoot", () => {
+  assert.equal(homesteadHint("Home Forge · Tier 1", []), "Craft this at your Home Forge in Hearthfen. None yet? Open Homestead");
+  assert.equal(homesteadHint("Home Forge · Tier 2", []), "Craft this at your Tier 2 Home Forge in Hearthfen. None yet? Open Homestead");
+  assert.equal(homesteadHint("Home Forge · Tier 2", ["Home Forge"]), "Upgrade this Home Forge to Tier 2: it is in the list");
+  assert.equal(homesteadHint("Home Forge · Tier 1", ["Home Forge"]), "Craft this at your Home Forge in Hearthfen. None yet? Open Homestead");
 });

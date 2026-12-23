@@ -15,10 +15,11 @@ import {
   BELL, BOUNDS, BRIDGE, CASTLE_DOOR, CLEARINGS, CREEK, GATE, HILL, IRON, PATH_EAST, PATH_MAIN, RIVER, RIVER_X, VILLAGE, VOSS,
 } from "./layout";
 import {
-  Frame, barrel, bellFrame, bench, cabbages, cart, cottage, crate, fence, hay, lamp, palisade, put, sack, signpost, skep, smithy, toyBlock, trough, well, woodpile, workbench, type Ctx, type Glow,
+  Frame, barrel, bellFrame, bench, cabbages, cart, cottage, crate, fence, hay, lamp, palisade, put, sack, signpost, skep, smithy, toyBlock, trough, woodpile, workbench, type Ctx, type Glow,
 } from "./props";
 import { buildVillageHouse } from "./village-kit";
 import { MARKET, buildMarket, buildSigns } from "./hearthfen-market";
+import { buildWell } from "./hearthfen-well";
 import { buildPlacedLandmarks } from "./landmark-kit";
 
 export type NodeKind = "flint" | "wood" | "fibre" | "stone" | "copper" | "iron";
@@ -87,7 +88,7 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
   const bell = bellFrame(ctx, BELL.x - 6.5, BELL.z, 0.2);
   root.add(bell);
   anchors.bell = new THREE.Vector3(BELL.x - 6.5, 0, BELL.z);
-  well(ctx, -3.6, -6);
+  const wellYard = buildWell(ctx);
   anchors.well = new THREE.Vector3(-3.6, 0, -6);
   const market = buildMarket(ctx);
   crate(ctx, 6.17, -2.62, 0.6, MARKET.stall.yaw);
@@ -280,7 +281,7 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
     if (r() > keep) continue;
     if (fbm(x * 0.15, z * 0.15, 2) < 0.38) continue;
     const s = 0.75 + r() * 0.55;
-    if (market.covers(x, z)) { r(); r(); continue; }
+    if (market.covers(x, z) || wellYard.covers(x, z)) { r(); r(); continue; }
     grassSets[i % 2].add(x, h(x, z) - 0.02, z, r() * 6, s, s * (0.8 + r() * 0.5));
   }
   for (let i = 0; i < 30000; i++) {
@@ -292,7 +293,7 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
     for (const c of CLEARINGS) if (Math.hypot(x - c.x, z - c.z) < c.r + 4) keep = 0.95;
     if (r() > keep) continue;
     const s = 0.8 + r() * 0.6;
-    if (market.covers(x, z)) { r(); r(); continue; }
+    if (market.covers(x, z) || wellYard.covers(x, z)) { r(); r(); continue; }
     meadow.add(x, h(x, z) - 0.015, z, r() * 6, s, s * (0.7 + r() * 0.7));
   }
 

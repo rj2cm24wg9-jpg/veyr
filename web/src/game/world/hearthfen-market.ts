@@ -41,7 +41,7 @@ export const PAPERS = [
 ] as const;
 const SHEET = { w: 1024, h: 512 };
 
-/** Reads what tools/asset-pipeline/hearthfen_market.py wrote: shared points, then per face three corners, a colour and three shades. */
+/** Reads what tools/asset-pipeline/hearthfen_kit.py packed: shared points, then per face three corners, a colour and three shades. */
 export function unpackMarket(packed: string, low = false) {
   const raw = atob(packed);
   const bytes = Uint8Array.from(raw, (c) => c.charCodeAt(0));
@@ -68,10 +68,10 @@ export function unpackMarket(packed: string, low = false) {
 }
 
 type Spot = { x: number; z: number; yaw: number };
-const frame = (ctx: Ctx, s: Spot) => new Matrix4().makeRotationY(s.yaw).setPosition(s.x, ctx.h(s.x, s.z), s.z);
+export const frame = (ctx: Ctx, s: Spot) => new Matrix4().makeRotationY(s.yaw).setPosition(s.x, ctx.h(s.x, s.z), s.z);
 
 /** A hanging lantern: iron cap and foot, glass from the village's window material (it lights at dusk with the houses), and a warm pool of light. */
-function lantern(ctx: Ctx, m: Matrix4, x: number, y: number, z: number) {
+export function lantern(ctx: Ctx, m: Matrix4, x: number, y: number, z: number) {
   const iron = (g: BufferGeometry, dy: number) => ctx.batch.add("flat", ctx.M.flat, tint(g.translate(x, y + dy, z).applyMatrix4(m), 0x3c3a3a), false);
   iron(new ConeGeometry(0.17, 0.13, 4).rotateY(Math.PI / 4), 0.19);
   iron(new BoxGeometry(0.2, 0.03, 0.2), -0.14);

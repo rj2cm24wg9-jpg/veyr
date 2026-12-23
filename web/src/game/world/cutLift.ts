@@ -1,0 +1,387 @@
+import * as THREE from "three";
+import { CAVE_SKETCHES, CUT_LANTERNS, CUT_LIFT, CUT_RING, CUT_SIGNS, CUT_TALLY, CUT_WAY_LENGTH, cutWayAt, cutWayPoint, inSight } from "../data/caveSketch";
+import type { CaveLayout } from "../data/caves";
+import type { Audio } from "../engine/audio";
+import { painted, WATER } from "../engine/kit";
+import { loadModel } from "../engine/models";
+import { surface } from "../engine/surface";
+import { tag } from "../engine/tag";
+import { selfLit, type CaveLight, type CaveShell } from "./cave";
+import { Dressing, pieces } from "./caveKit";
+import type { Colliders } from "./collide";
+import type { Glow } from "./props";
+import type { ZoneInteract } from "./zone";
+
+/**
+ * The old haulage in the Smugglers' Cut (data/caveSketch.ts says where it all stands). A cable hung with lanterns runs in from the
+ * mouth to a pit head in the Cart Gallery, and something is still winding it: every few seconds a pull runs down the
+ * cable, and at the far end the lift cage knocks. Come close and the cage shows what the Shift Below will do with it
+ * (play/bosses/shift-below.ts): three knocks, a ring that fills, and the drop. Nobody is hurt by it here.
+ */
+const KIT = { landing: "/models/shared_prop_cutlift_a.glb", cage: "/models/shared_shift_cage_a.glb" } as const;
+const LAMP = 0xffa55a, PALE = 0xffd2a0, IRON = new THREE.Color(0x4a4442), ROPE = new THREE.Color(0x8a6c48);
+/** Seconds between pulls, how fast one runs down the cable, and how near you have to be to hear it. */
+const EVERY = 9, RUN = 15, EAR = 17;
+/** The cage: how high it hangs and how low it drops, and the beats of a drop. The ring takes as long to fill as the boss's own. */
+const HANG = 1.75, DOWN = 0.2, KNOCKS = 1.1, HOIST = 1.3, FALL = 0.2, REST = 2.2, WIND = 4;
+/** How near sets it off, and how far off you go before it will do it again. */
+const NEAR = 6.6, AWAY = 13;
+
+export function cutLift(ox: number, L: CaveLayout, low: boolean, col: Colliders, audio: Audio, say: (text: string) => void, shake: (k: number) => void) {
+  const sketch = CAVE_SKETCHES.find((s) => s.id === "farlanding")!, P = CUT_LIFT, floor = L.floor(P.x, P.z);
+  const lights: CaveLight[] = [];
+  const fx = Math.sin(P.yaw), fz = Math.cos(P.yaw);
+  col.circle(ox + P.x, P.z, CUT_RING.pit);
+  for (const s of [-0.5, 0, 0.5]) col.circle(ox + CUT_TALLY.x + fz * s, CUT_TALLY.z - fx * s, 0.3);
+  for (const s of CUT_SIGNS) col.circle(ox + s.x, s.z, 0.18);
+  /** the cable keeps to one side of the way until it swings in over the pit */
+  const hang = (s: number): [number, number] => {
+    const [x, z] = cutWayPoint(s), [a, b] = cutWayPoint(Math.max(0, s - 0.8)), [c, d] = cutWayPoint(Math.min(CUT_WAY_LENGTH, s + 0.8));
+    const len = Math.hypot(c - a, d - b) || 1;
+    let off = 1.1 * Math.min(1, (CUT_WAY_LENGTH - s) / 6);
+    while (off > 0.1 && !L.inside(x + (d - b) / len * (off + 0.5), z - (c - a) / len * (off + 0.5))) off -= 0.1;
+    return [x + (d - b) / len * off, z - (c - a) / len * off];
+  };
+  // the light has to be in the rock before the rock is built: the roof is not known yet, but the headroom is
+  for (const s of CUT_LANTERNS) {
+    const [x, z] = hang(s), y = L.floor(x, z) + Math.min(2.7, L.headroom(x, z) - 0.9);
+    lights.push({ x: ox + x, y, z, color: LAMP, reach: 6.5, power: 0.95 });
+  }
+  lights.push({ x: ox + P.x + fx * 1.2, y: floor + 2.6, z: P.z + fz * 1.2, color: PALE, reach: 8, power: 1.05 });
+
+  const uPull = { value: -99 }, uFill = { value: 0 }, uHot = { value: 0 }, uDust = { value: 9 };
+  let cage: THREE.Mesh | null = null, drum: THREE.Mesh | null = null, spin = 0;
+  const axle = new THREE.Vector3(Math.cos(P.yaw), 0, -Math.sin(P.yaw));
+  let last = 0, beat = -1, ready = true, passed = 0, knocked = 0, drop = -1, landed = false;
+
+  const near = (x: number, z: number) => Math.max(0, 1 - Math.hypot(x - P.x, z - P.z) / EAR);
+  const knock = (k: number) => {
+    if (k <= 0) return;
+    audio.tone(196, 0.16, "triangle", 0.2 * k, { to: 120 });
+    audio.tone(1240, 0.3, "sine", 0.035 * k, { attack: 0.002 });
+    audio.hiss(0.04, 1500, 0.12 * k, { q: 1.2 });
+  };
+
+  return {
+    sketch, lights,
+    // what else the room holds stands clear of the pit, and of the view of it from the way in
+    spots: [[P.x, P.z], [P.x + 1.8, P.z + 0.6], [P.x + 1.6, P.z - 0.9], [P.x - 1.4, P.z - 1.8], [-1.0, 68], [-1.6, 70], [-2.4, 72], [-3.4, 73.6], [CUT_TALLY.x, CUT_TALLY.z], ...CUT_SIGNS.map((s) => [s.x, s.z])] as [number, number][],
+    inSight: (x: number, z: number) => inSight(sketch, x, z),
+    interacts: [{
+      x: ox + CUT_TALLY.x + fx * 0.8, z: CUT_TALLY.z + fz * 0.8, r: 2.2, label: () => "Read the tally board",
+      act: () => say("\"Lanternvein lift, far landing.\" Eighteen strokes for eighteen men, and one more scratched beneath. \"When she knocks, stand clear of the ring.\""),
+    }] as ZoneInteract[],
+
+    build(root: THREE.Object3D, shell: CaveShell, glows: Glow[]) {
+      const roof = (x: number, z: number) => shell.roofAt(x, z) - 0.4;
+      const top = Math.min(roof(P.x, P.z) - 0.1, floor + 4.9), line = run(ox, hang, roof, top, low);
+      for (const s of CUT_LANTERNS) { const p = heightAt(line, s); glows.push({ x: p.x, y: p.y - 0.4, z: p.z, size: 1.7, color: LAMP }); }
+      glows.push({ x: ox + P.x + fx * 0.5, y: floor + HANG + 1.35, z: P.z + fz * 0.5, size: 2.6, color: LAMP });
+      root.add(ring(ox, L, uFill, uHot), dust(ox + P.x, floor + 0.3, P.z, uDust, low ? 14 : 26));
+      void Promise.all([loadModel(KIT.landing), loadModel(KIT.cage)]).then(([a, b]) => {
+        const kit = pieces(a.scene), lift = pieces(b.scene), one = new THREE.Vector3(1, 1, 1);
+        // the lantern stands on its foot in the file; here it hangs from its ring
+        for (const k of ["lantern", "glass"]) kit.get(k)?.translate(0, -0.5, 0);
+        const need = (m: Map<string, THREE.BufferGeometry>, k: string) => { const g = m.get(k); if (!g) throw new Error(`cut lift: missing piece ${k}`); return colours(g); };
+        const at = (x: number, y: number, z: number, yaw: number) => new THREE.Matrix4().compose(new THREE.Vector3(ox + x, y, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw), one);
+        const mat = selfLit(painted(surface({ vertexColors: true }), 0.7));
+        const add = (d: Paint, g: THREE.BufferGeometry, m: THREE.Matrix4) => d.piece(g, m, shell.lightAt);
+        const hold = (m: THREE.Mesh, name: string) => { m.name = name; m.castShadow = m.receiveShadow = true; root.add(m); return m; };
+
+        const still = new Paint();
+        add(still, need(kit, "kerb"), at(P.x, floor - 0.17, P.z, P.yaw));
+        for (const s of CUT_SIGNS) add(still, need(kit, "signpost"), at(s.x, L.floor(s.x, s.z) - 0.04, s.z, s.yaw));
+        add(still, need(kit, "tally"), at(CUT_TALLY.x, L.floor(CUT_TALLY.x, CUT_TALLY.z) - 0.02, CUT_TALLY.z, CUT_TALLY.yaw));
+        const hole = new THREE.PlaneGeometry(1.96, 1.96).rotateX(-Math.PI / 2).toNonIndexed();
+        still.piece(colours(hole, 0.012), at(P.x, floor + 0.06, P.z, P.yaw), shell.lightAt);
+        hold(still.done(mat), "cut-landing");
+
+        // the cage and the drum move, so each is a mesh of its own about its own middle, lit where it hangs
+        const moving = (g: THREE.BufferGeometry, y: number, extra?: (d: Paint) => void) => {
+          const d = new Paint();
+          add(d, g, at(P.x, y, P.z, P.yaw));
+          extra?.(d);
+          const m = d.done(mat);
+          m.geometry.translate(-ox - P.x, -y, -P.z);
+          m.geometry.computeBoundingSphere();
+          m.position.set(ox + P.x, y, P.z);
+          return m;
+        };
+        cage = hold(moving(need(lift, "cage_b"), floor + HANG, (d) => {
+          const rope = new THREE.BoxGeometry(0.05, 5, 0.05).translate(0, 2.7 + 2.5, 0).toNonIndexed();
+          d.piece(colours(rope, 0.2), at(P.x, floor + HANG, P.z, P.yaw), shell.lightAt);
+          const lamp = at(P.x + fx * 0.35, floor + HANG + 1.75, P.z + fz * 0.35, P.yaw);
+          add(d, need(kit, "lantern"), lamp);
+          d.piece(need(kit, "glass"), lamp, (_x, _y, _z, out) => out.setRGB(3.2, 1.5, 0.45));
+        }), "cut-cage");
+        const wheel = need(lift, "drum");
+        wheel.computeBoundingBox();
+        const c = wheel.boundingBox!.getCenter(new THREE.Vector3());
+        wheel.translate(-c.x, -c.y, -c.z);
+        drum = hold(moving(wheel, top), "cut-drum");
+
+        root.add(cable(ox, line, shell, need(kit, "lantern"), need(kit, "glass"), uPull), lettering(ox, L, shell));
+        for (const g of [...kit.values(), ...lift.values()]) g.dispose();
+      }, (err) => console.warn("cave_smugglers: the lift failed to load", err));
+    },
+
+    /** Local player, cave-local. */
+    update(x: number, z: number) {
+      const t = WATER.uWTime.value, dt = Math.min(0.1, Math.max(0, t - last)), off = Math.hypot(x - P.x, z - P.z), here = cutWayAt(x, z);
+      last = t;
+      // the pull: heard as it passes over you, and answered from the far end
+      const n = Math.floor(t / EVERY), run = (t - n * EVERY) * RUN;
+      if (n !== beat) { beat = n; passed = 0; knocked = 0; }
+      uPull.value = run;
+      if (!passed && here >= 0 && run > here) { passed = 1; audio.tone(92, 0.7, "sawtooth", 0.028, { to: 70, attack: 0.12 }); audio.hiss(0.5, 620, 0.03, { to: 380 }); }
+      if (drop < 0 && knocked < 3 && run > CUT_WAY_LENGTH + knocked * 0.36 * RUN) { knocked++; knock(near(x, z) * 0.7); }
+      let jolt = drop < 0 && run > CUT_WAY_LENGTH ? Math.exp(-(run - CUT_WAY_LENGTH) / RUN * 2.4) : 0;
+
+      // the drop: three knocks, the ring fills while the cage is hauled up, and down it comes
+      if (off > AWAY) ready = true;
+      if (drop < 0 && ready && off < NEAR && cage && inSight(sketch, x, z)) { drop = 0; ready = false; landed = false; knocked = 0; }
+      let y = HANG, wind = jolt * 2;
+      if (drop >= 0) {
+        drop += dt;
+        const k = drop - KNOCKS, fallen = k - HOIST, back = fallen - FALL - REST;
+        if (k < 0) { if (knocked < 3 && drop > knocked * 0.36) { knocked++; knock(1); } jolt = Math.exp(-(drop % 0.36) * 9) * 0.6; }
+        uFill.value = Math.max(0, Math.min(1, k / HOIST));
+        uHot.value = fallen < 0 ? uFill.value : Math.max(0, 1 - (fallen - FALL) * 1.4);
+        if (fallen >= FALL) uFill.value = uHot.value > 0 ? 1 : 0;
+        if (k > 0 && fallen < 0) { y = HANG + 0.45 * uFill.value; wind = 5; }
+        else if (fallen >= 0 && fallen < FALL) y = HANG + 0.45 + (DOWN - HANG - 0.45) * (fallen / FALL) ** 2;
+        else if (fallen >= FALL) y = back < 0 ? DOWN : DOWN + (HANG - DOWN) * Math.min(1, back / WIND);
+        if (back > 0) wind = -2;
+        if (!landed && fallen >= FALL) {
+          landed = true;
+          uDust.value = 0;
+          audio.thud();
+          audio.tone(330, 1.6, "triangle", 0.07, { to: 290, attack: 0.002 });
+          shake(0.22);
+        }
+        if (back > WIND) { drop = -1; knocked = 3; uFill.value = uHot.value = 0; }
+      }
+      uDust.value = Math.min(9, uDust.value + dt);
+      spin += wind * dt;
+      if (cage) {
+        cage.position.y = floor + y + jolt * 0.05 * Math.sin(t * 46);
+        cage.rotation.set(Math.sin(t * 1.1) * 0.012 + jolt * 0.03 * Math.sin(t * 31), 0, Math.sin(t * 0.83) * 0.016);
+      }
+      drum?.quaternion.setFromAxisAngle(axle, spin);
+    },
+  };
+}
+
+/** Vertex-painted pieces, each lit by the cave where it stands, merged. Dressing keeps one tint a piece; these carry their own paint. */
+class Paint extends Dressing {
+  private paint: number[] = [];
+  private static WHITE = new THREE.Color(1, 1, 1);
+  piece(g: THREE.BufferGeometry, m: THREE.Matrix4, lightAt: (x: number, y: number, z: number, out: THREE.Color) => THREE.Color) {
+    const c = g.getAttribute("color");
+    this.add(g, m, Paint.WHITE, lightAt);
+    for (let i = 0; i < c.count; i++) this.paint.push(c.getX(i), c.getY(i), c.getZ(i));
+  }
+  done(mat: THREE.Material) {
+    const mesh = this.mesh(mat, "cut-lift");
+    mesh.geometry.setAttribute("color", new THREE.Float32BufferAttribute(this.paint, 3));
+    return mesh;
+  }
+}
+
+/** A geometry with a plain three-part colour on every vertex: `grey` where it has none of its own. */
+function colours(g: THREE.BufferGeometry, grey = 1) {
+  const c = g.getAttribute("color"), n = g.getAttribute("position").count, out = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) out.set(c ? [c.getX(i), c.getY(i), c.getZ(i)] : [grey, grey, grey], i * 3);
+  g.setAttribute("color", new THREE.Float32BufferAttribute(out, 3));
+  return g;
+}
+
+type Line = { p: THREE.Vector3; s: number }[];
+
+/** Where the cable hangs: drawn tight from one low point of the roof to the next, never through the rock. */
+function run(ox: number, hang: (s: number) => [number, number], roof: (x: number, z: number) => number, top: number, low: boolean): Line {
+  const count = Math.ceil(CUT_WAY_LENGTH / (low ? 1.4 : 0.9)), line: Line = [];
+  for (let i = 0; i <= count; i++) {
+    const s = CUT_WAY_LENGTH * i / count, [x, z] = hang(s);
+    line.push({ s, p: new THREE.Vector3(ox + x, i === count ? top : roof(x, z), z) });
+  }
+  for (let k = 0; k < 3; k++) for (let i = 1; i < count; i++) line[i].p.y = Math.min(line[i].p.y, (line[i - 1].p.y + line[i + 1].p.y) / 2 + 0.05);
+  return line;
+}
+function heightAt(line: Line, s: number) {
+  const f = s / CUT_WAY_LENGTH * (line.length - 1), i = Math.min(line.length - 2, Math.floor(f));
+  return line[i].p.clone().lerp(line[i + 1].p, f - i);
+}
+
+/** The cable along the roof and the lanterns on it, in one draw call. A pull lifts it, swings what hangs from it and wakes the lamps as it passes. */
+function cable(ox: number, line: Line, shell: CaveShell, lantern: THREE.BufferGeometry, glass: THREE.BufferGeometry, uPull: { value: number }) {
+  const pos: number[] = [], tint: number[] = [], way: number[] = [], light = new THREE.Color(), n = new THREE.Vector3(), e = new THREE.Vector3(), f = new THREE.Vector3();
+  /** `s` metres in, `drop` how far below the cable, `lit` 1 for what burns */
+  const tri = (p: THREE.Vector3[], c: THREE.Color[], s: number[], drop: number[], lit: number) => {
+    n.crossVectors(e.subVectors(p[1], p[0]), f.subVectors(p[2], p[0])).normalize();
+    const face = 0.62 + 0.38 * Math.abs(n.x * 0.5 + n.y * 0.4 + n.z * 0.7);
+    p.forEach((v, i) => {
+      shell.lightAt(v.x, v.y, v.z, light);
+      pos.push(v.x, v.y, v.z);
+      tint.push(...(lit ? [1, 0.55, 0.16] : [c[i].r * light.r * face, c[i].g * light.g * face, c[i].b * light.b * face]));
+      way.push(s[i], drop[i], lit);
+    });
+  };
+  const count = line.length - 1, white = new THREE.Color(1, 1, 1);
+  const corner = (o: { p: THREE.Vector3; s: number }, k: number) => o.p.clone().add(new THREE.Vector3(Math.cos(k * 2.094) * 0.045, Math.sin(k * 2.094) * 0.045, 0));
+  for (let i = 0; i < count; i++) for (let k = 0; k < 3; k++) {
+    const [a, b] = [line[i], line[i + 1]], q = [corner(a, k), corner(b, k), corner(b, k + 1), corner(a, k + 1)], c = [ROPE, ROPE, ROPE];
+    tri([q[0], q[1], q[2]], c, [a.s, b.s, b.s], [0, 0, 0], 0);
+    tri([q[0], q[2], q[3]], c, [a.s, b.s, a.s], [0, 0, 0], 0);
+  }
+  for (const s of CUT_LANTERNS) {
+    const p = heightAt(line, s), up = Math.min(shell.roofAt(p.x - ox, p.z) + 0.2, p.y + 1.6), size = 1.25;
+    for (const [g, lit] of [[lantern, 0], [glass, 1]] as const) {
+      const v = g.getAttribute("position"), c = g.getAttribute("color");
+      for (let i = 0; i < v.count; i += 3) {
+        const ps = [0, 1, 2].map((k) => new THREE.Vector3().fromBufferAttribute(v, i + k)), cs = [0, 1, 2].map((k) => lit ? white : new THREE.Color(c.getX(i + k), c.getY(i + k), c.getZ(i + k)));
+        const drops = ps.map((o) => -o.y * size);
+        tri(ps.map((o) => o.multiplyScalar(size).add(p)), cs, [s, s, s], drops, lit);
+      }
+    }
+    // the iron it hangs from
+    const iron = new THREE.BoxGeometry(0.05, up - p.y, 0.05).translate(p.x, (up + p.y) / 2, p.z).toNonIndexed(), v = iron.getAttribute("position");
+    for (let i = 0; i < v.count; i += 3) tri([0, 1, 2].map((k) => new THREE.Vector3().fromBufferAttribute(v, i + k)), [IRON, IRON, IRON], [s, s, s], [0, 0, 0], 0);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("aTint", new THREE.Float32BufferAttribute(tint, 3));
+  g.setAttribute("aWay", new THREE.Float32BufferAttribute(way, 3));
+  const mesh = tag(new THREE.Mesh(g, new THREE.ShaderMaterial({
+    side: THREE.DoubleSide, uniforms: { uWTime: WATER.uWTime, uPull },
+    vertexShader: `attribute vec3 aTint; attribute vec3 aWay; uniform float uWTime; uniform float uPull; varying vec3 vTint; varying float vLit; varying float vFar; varying float vNow;
+      void main(){
+        float d = uPull - aWay.x, now = d > 0.0 ? exp(-d * 0.09) : exp(d * 1.2);
+        vec3 p = position;
+        p.y += 0.07 * now * sin(d * 1.7) * (1.0 - step(0.001, aWay.y) * 0.4);
+        float swing = aWay.y * (0.05 * sin(uWTime * 1.2 + aWay.x) + 0.42 * now * sin(uWTime * 6.0 + aWay.x));
+        p.x += swing; p.z += swing * 0.6;
+        vTint = aTint; vLit = aWay.z; vNow = now;
+        vec4 v = modelViewMatrix * vec4(p, 1.0); vFar = -v.z; gl_Position = projectionMatrix * v;
+      }`,
+    fragmentShader: `varying vec3 vTint; varying float vLit; varying float vFar; varying float vNow;
+      void main(){
+        if (vFar < 3.2) discard; // the camera rides near the roof: never a rope across the lens
+        vec3 c = vTint * mix(exp(-vFar * 0.03), 1.15 + 2.4 * vNow, vLit);
+        gl_FragColor = vec4(c + vLit * vNow * vec3(0.5, 0.4, 0.25), 1.0);
+      }`,
+  })), "prop");
+  mesh.name = "cut-cable";
+  return mesh;
+}
+
+/** The ring painted round the pit. It fills from the pit outward, amber into red, for as long as the cage is on its way up. */
+function ring(ox: number, L: CaveLayout, uFill: { value: number }, uHot: { value: number }) {
+  const pos: number[] = [], k: number[] = [], index: number[] = [], turns = 48, bands = 4, P = CUT_LIFT;
+  for (let j = 0; j <= bands; j++) for (let i = 0; i <= turns; i++) {
+    const a = i / turns * Math.PI * 2, r = CUT_RING.pit - 0.3 + (CUT_RING.r - CUT_RING.pit + 0.3) * j / bands, x = P.x + Math.cos(a) * r, z = P.z + Math.sin(a) * r;
+    pos.push(ox + x, L.floor(x, z) + 0.07, z);
+    k.push(j / bands, a);
+    if (j < bands && i < turns) { const n = j * (turns + 1) + i; index.push(n, n + 1, n + turns + 2, n, n + turns + 2, n + turns + 1); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("aK", new THREE.Float32BufferAttribute(k, 2));
+  g.setIndex(index);
+  const mesh = tag(new THREE.Mesh(g, new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uFill, uHot },
+    vertexShader: "attribute vec2 aK; varying vec2 vK; void main(){ vK = aK; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+    fragmentShader: `uniform float uFill; uniform float uHot; varying vec2 vK;
+      void main(){
+        // worn paint at rest: a broken red line that says where not to stand
+        float worn = 0.55 + 0.45 * sin(vK.y * 9.0 + sin(vK.y * 23.0) * 1.7), line = smoothstep(0.86, 0.9, vK.x) * smoothstep(1.0, 0.97, vK.x);
+        vec3 heat = mix(vec3(1.0, 0.52, 0.1), vec3(1.0, 0.13, 0.05), smoothstep(0.35, 1.0, uFill));
+        float on = smoothstep(0.0, 0.1, uFill), fill = step(vK.x, uFill) * 0.42 * uHot + smoothstep(0.08, 0.0, abs(vK.x - uFill)) * 0.4 * on * uHot;
+        float a = max(line * mix(0.4 * worn, 0.95, on), fill);
+        gl_FragColor = vec4(mix(vec3(0.42, 0.09, 0.05), heat, on), a);
+      }`,
+  })), "fx");
+  mesh.name = "cut-ring";
+  mesh.renderOrder = 3;
+  return mesh;
+}
+
+/** Dust thrown out from under the cage when it lands, and gone again in two seconds. */
+function dust(x: number, y: number, z: number, uDust: { value: number }, puffs: number) {
+  const pos: number[] = [], corner: number[] = [], index: number[] = [];
+  for (let i = 0; i < puffs; i++) {
+    const n = i * 4;
+    for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { pos.push(x, y, z); corner.push(u, v, i / puffs * 6.283 + Math.sin(i * 7.3) * 0.2); }
+    index.push(n, n + 1, n + 2, n, n + 2, n + 3);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("aC", new THREE.Float32BufferAttribute(corner, 3));
+  g.setIndex(index);
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(x, y, z), 5);
+  const mesh = tag(new THREE.Mesh(g, new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, uniforms: { uDust },
+    vertexShader: `attribute vec3 aC; uniform float uDust; varying vec2 vC; varying float vA;
+      void main(){
+        float t = clamp(uDust / 1.8, 0.0, 1.0), out_ = 1.0 - pow(1.0 - t, 3.0);
+        vec3 p = position + vec3(cos(aC.z), 0.0, sin(aC.z)) * (1.0 + 1.5 * out_); p.y += 0.5 * out_ * (0.6 + 0.4 * sin(aC.z * 5.0));
+        vec4 v = modelViewMatrix * vec4(p, 1.0); v.xy += aC.xy * (0.25 + 0.75 * out_);
+        vC = aC.xy; vA = 0.34 * (1.0 - t); gl_Position = projectionMatrix * v;
+      }`,
+    fragmentShader: "varying vec2 vC; varying float vA; void main(){ gl_FragColor = vec4(0.42, 0.34, 0.27, vA * smoothstep(1.0, 0.2, length(vC))); }",
+  })), "fx");
+  mesh.name = "cut-dust";
+  mesh.renderOrder = 5;
+  return mesh;
+}
+
+/** What is painted on the boards: the way on, and the shift's tally. */
+function lettering(ox: number, L: CaveLayout, shell: CaveShell) {
+  const c = document.createElement("canvas");
+  c.width = 1024; c.height = 1024;
+  const g = c.getContext("2d")!;
+  const word = (t: string, x: number, y: number, size: number, a = 0.92) => { g.fillStyle = `rgba(236,220,186,${a})`; g.font = `700 ${size}px Georgia, "Times New Roman", serif`; g.fillText(t, x, y); };
+  g.textAlign = "center"; g.textBaseline = "middle";
+  word("LANTERNVEIN", 512, 68, 122, 1);
+  word("LIFT", 430, 256, 214, 1);
+  // the arrow: straight on
+  g.strokeStyle = "rgba(236,220,186,0.92)"; g.lineCap = "round"; g.lineWidth = 26;
+  g.beginPath(); g.moveTo(790, 336); g.lineTo(790, 176); g.moveTo(728, 236); g.lineTo(790, 170); g.lineTo(852, 236); g.stroke();
+  // the tally: eighteen in fives, and one more, lower and not in the same hand
+  word("LANTERNVEIN  \u00b7  FAR LANDING", 512, 448, 56);
+  word("MEN DOWN", 512, 520, 52, 0.8);
+  g.lineWidth = 11;
+  const stroke = (x: number, y: number, h: number, lean: number) => { g.beginPath(); g.moveTo(x - lean, y - h / 2); g.lineTo(x + lean, y + h / 2); g.stroke(); };
+  for (let i = 0, x = 176; i < 18; i++) {
+    if (i % 5 === 4) { g.beginPath(); g.moveTo(x - 4 * 36 - 14, 676); g.lineTo(x - 22, 584); g.stroke(); x += 34; }
+    else { stroke(x, 630, 100, Math.sin(i * 5.1) * 5); x += 36; }
+  }
+  g.strokeStyle = "rgba(226,120,84,0.95)"; g.lineWidth = 9;
+  stroke(520, 790, 124, 15);
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  const pos: number[] = [], uv: number[] = [], col: number[] = [], index: number[] = [], light = new THREE.Color(), v = new THREE.Vector3();
+  const board = (at: { x: number; z: number; yaw: number }, w: number, h: number, y: number, out: number, lean: number, v0: number, v1: number) => {
+    const n = pos.length / 3, turn = new THREE.Matrix4().makeRotationY(at.yaw), tilt = new THREE.Matrix4().makeRotationX(lean);
+    for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      v.set(a * w / 2, b * h / 2, out).applyMatrix4(tilt);
+      v.y += y;
+      v.applyMatrix4(turn);
+      const p: [number, number, number] = [ox + at.x + v.x, L.floor(at.x, at.z) + v.y, at.z + v.z];
+      shell.lightAt(...p, light);
+      pos.push(...p); uv.push((a + 1) / 2, b > 0 ? 1 - v0 : 1 - v1); col.push(light.r * 0.7 + 0.35, light.g * 0.7 + 0.33, light.b * 0.7 + 0.3);
+    }
+    index.push(n, n + 1, n + 2, n, n + 2, n + 3);
+  };
+  for (const s of CUT_SIGNS) board(s, 1.5, 0.6, 1.58, 0.1, 0, 0, 0.375);
+  board(CUT_TALLY, 1.46, 0.82, 0.96, 0.012, -0.16, 0.39, 0.86);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  geo.setIndex(index);
+  const mesh = tag(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map, vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })), "prop");
+  mesh.name = "cut-lettering";
+  return mesh;
+}

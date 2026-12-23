@@ -9,6 +9,7 @@ import { loadModel } from "../../engine/models";
 import { rng } from "../../engine/noise";
 import { tag } from "../../engine/tag";
 import { buildCaveShell, selfLit, type CaveLight } from "../cave";
+import { cutLift } from "../cutLift";
 import { Dressing, caveWater, pieces } from "../caveKit";
 import { glowcapGrotto } from "../glowcapGrotto";
 import { rimeGate } from "../rimeGate";
@@ -178,6 +179,9 @@ function buildCave(def: CaveDef, { M, col, players, hurt, say, shake, audio, fou
   /** and past that, where the light ends */
   const hollow = gate && warmHollow(X, L, low, col, audio, found, uHome);
   if (gate) usedSpots.push(...gate.spots, ...deeper!.spots, ...hollow!.spots);
+  /** the haulage that leads to the far landing of the Lanternvein lift */
+  const lift = def.id === "cave_smugglers" ? cutLift(X, L, low, col, audio, say, shake) : null;
+  if (lift) usedSpots.push(...lift.spots);
   /** the cave's own sight, for its place title and journal page */
   const sight = grotto ?? gate;
   const freeAt = (x: number, z: number, d = 1.6) => !nearSeam(x, z, d) && !usedSpots.some(([a, b]) => Math.hypot(a - x, b - z) < d) && !L.tight(x, z);
@@ -345,6 +349,7 @@ function buildCave(def: CaveDef, { M, col, players, hurt, say, shake, audio, fou
     lights.push({ x: X + s.x, y, z: s.z, color: s.color, reach: 3.2, power: 0.8 });
     ctx.glows.push({ x: X + s.x, y, z: s.z, size: 1.3, color: s.color });
   }
+  if (lift) lights.push(...lift.lights);
   for (const v of [sight, deeper, hollow]) if (v) { lights.push(...v.lights); ctx.glows.push(...v.glows); }
   for (const p of ctx.lamps) lights.push({ x: p.x, y: p.y, z: p.z, color: LAMP, reach: 12, power: 1.7 });
   // lakes: the water's own light (molten rock lights the whole room)
@@ -364,6 +369,7 @@ function buildCave(def: CaveDef, { M, col, players, hurt, say, shake, audio, fou
   sight?.build(root, shell);
   deeper?.build(root, shell);
   hollow?.build(root, shell);
+  lift?.build(root, shell, ctx.glows);
   // solid rock all round: where the camera is pressed into a wall it sees dark stone, not the open sky
   {
     const b = Z.bounds, w = b.maxX - b.minX + 60, d = b.maxZ - b.minZ + 60;
@@ -517,12 +523,12 @@ function buildCave(def: CaveDef, { M, col, players, hurt, say, shake, audio, fou
   for (const o of rooms) regions[`r${o.i}`] = o.role === "mouth"
     ? [def.name, `${CAVE_TIERS[def.tier].name} · ${levelText(def)}`]
     : [o.name, def.name];
-  for (const v of [grotto, deeper]) if (v) regions[`r${v.sketch.room}`] = [v.sketch.title, "Sketched in your journal"];
+  for (const v of [grotto, deeper, lift]) if (v) regions[`r${v.sketch.room}`] = [v.sketch.title, "Sketched in your journal"];
   if (hollow) regions[`r${hollow.sketch.room}`] = [hollow.sketch.title, "Where the light was going"];
   if (gate) regions.outer = ["Out of the ash-wind", regions.r0[1]];
   void tierColor;
   return {
-    root, groundAt, ceiling, nodes, anchors: {},
+    root, groundAt, ceiling, nodes, anchors: {}, interacts: lift?.interacts,
     // ore stands to the roof as far as the camera goes: it comes in front of a deposit, never behind one
     rock: { floor: (x, z) => (oreAt(x, z) ? Infinity : groundAt(x, z)), roof: (x, z) => overhead(x - X, z) },
     blocked: caveWall((x, z) => L.inside(x - X, z), here),
@@ -532,7 +538,7 @@ function buildCave(def: CaveDef, { M, col, players, hurt, say, shake, audio, fou
     regionAt: (x, z) => {
       const i = L.roomAt(x - X, z).i;
       if (sight && i === sight.sketch.room && !sight.inSight(x - X, z)) return gate ? "outer" : "r0";
-      if (deeper && i === deeper.sketch.room && !deeper.inSight(x - X, z)) return `r${i - 1}`;
+      for (const v of [deeper, lift]) if (v && i === v.sketch.room && !v.inSight(x - X, z)) return `r${i - 1}`;
       return `r${i}`;
     },
     regions,
@@ -541,7 +547,7 @@ function buildCave(def: CaveDef, { M, col, players, hurt, say, shake, audio, fou
     update: (dt) => {
       hazardT = Math.max(0, hazardT - dt);
       const p = players().find((pl) => !pl.dead);
-      if (p && p.zone === def.id) { sight?.update(p.x - X, p.z); deeper?.update(p.x - X, p.z); hollow?.update(p.x - X, p.z, deeper!.full()); }
+      if (p && p.zone === def.id) { sight?.update(p.x - X, p.z); deeper?.update(p.x - X, p.z); hollow?.update(p.x - X, p.z, deeper!.full()); lift?.update(p.x - X, p.z); }
       if (!p || hazardT > 0 || p.zone !== def.id) return;
       const lx = p.x - X;
       if (look.burns && L.water(lx, p.z) > 0.2) {

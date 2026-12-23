@@ -2,9 +2,9 @@
 // node --experimental-strip-types scripts/rimefall-hollow.mjs --url http://127.0.0.1:4173/ --out <folder>   (phone, touch, Low, damage on)
 import { mkdirSync } from "node:fs";
 import { arg, open } from "./lib/harness.mjs";
+import { caveWalker } from "./lib/caveWalk.mjs";
 import { CAVE_BY_ID } from "../src/game/data/caves.ts";
 import { CAVE_SKETCHES, HOLLOW_WAY, RIME_WAY, STILLED_FALL } from "../src/game/data/caveSketch.ts";
-import { toWorld } from "../src/game/data/zones.ts";
 
 const out = arg("out", "scripts/mp/.build/rimefall-hollow");
 mkdirSync(out, { recursive: true });
@@ -14,90 +14,8 @@ const { V, page } = h;
 let bad = 0;
 const check = (ok, what) => { if (!ok) bad++; console.log(`${String(Math.round((Date.now() - t0) / 1000)).padStart(4)}s ${ok ? "ok  " : "FAIL"} ${what}`); };
 const shot = (n) => page.screenshot({ path: `${out}/${n}.png` });
-const state = () => V("state");
 const sketch = CAVE_SKETCHES.find((s) => s.id === "warmhollow"), c = CAVE_BY_ID[sketch.cave];
-const X = toWorld(c.id, 0, 0).x;
-const local = async () => { const s = await state(); return [s.x - X, s.z]; };
-/** A middling sword for the level, no armour, no healing. The realm's bag sync takes a test's sword back, so it is held on to. */
-const SWORD = "wpn_steel_sword";
-const fights = { most: 0, killed: 0, low: 1 };
-/** Every creature in the cave that is up and after you, nearest first. */
-const awake = async () => {
-  const s = await state(), x = s.x - X, z = s.z;
-  if (fights.max) fights.low = Math.min(fights.low, s.hp / fights.max);
-  return (await V("zoneMobs", c.id)).filter((m) => m.alive && m.st !== "idle" && m.st !== "return").map((m) => ({ ...m, x: m.x - X, d: Math.hypot(m.x - X - x, m.z - z) })).sort((a, b) => a.d - b.d);
-};
-/** Fights what has come close as a careful player would: out of the way of a blow being wound up, and in when it is spent. */
-const fight = async () => {
-  const end = Date.now() + 75_000;
-  let foes, moving = false, rolled = 0;
-  const go = async (on) => { if (on !== moving) { moving = on; await page.keyboard[on ? "down" : "up"]("w"); } };
-  const all = async () => (await V("zoneMobs", c.id)).filter((m) => m.alive).length, before = await all();
-  while ((foes = (await awake()).filter((m) => m.d < 11)).length) {
-    const m = foes[0], [x, z] = await local(), s = await state();
-    fights.most = Math.max(fights.most, foes.length);
-    if (!s.items.some((i) => i.startsWith(SWORD))) await V("wield", SWORD);
-    if (s.hp <= 0) throw new Error(`killed by the ${m.k}`);
-    if (Date.now() > end) break;
-    await V("face", Math.atan2(m.x - x, m.z - z), 0.15);
-    if (m.st === "tell" && (m.d < 4 || m.k === "ghost") && Date.now() - rolled > 900) { rolled = Date.now(); await page.keyboard.press("k"); }
-    else if (m.d < 2.2) { await go(false); await page.keyboard.press("j"); }
-    else await go(true);
-    if (!fights.shot && m.st === "tell" && m.d < 5) { fights.shot = true; await shot("2-the-fight"); }
-    await page.waitForTimeout(50);
-  }
-  await go(false);
-  fights.killed += before - await all();
-};
-/** Walks on the W key through cave-local points, turning toward each; true when the last is reached. Getting no nearer (a fight can end behind a spur of rock), it steps aside, one way and then the other. */
-const walk = async (pts, each) => {
-  await page.keyboard.down("w");
-  let ok = true;
-  for (const [tx, tz] of pts) {
-    let end = Date.now() + 60_000, best = Infinity, since = Date.now(), side = 1;
-    for (;;) {
-      const [x, z] = await local(), off = Math.hypot(tx - x, tz - z);
-      if (off < 0.9) break;
-      if (Date.now() > end) { ok = false; break; }
-      if ((await awake()).some((m) => m.d < 11)) { const t = Date.now(); await page.keyboard.up("w"); await fight(); await page.keyboard.down("w"); end += Date.now() - t; best = Infinity; }
-      if (off < best - 0.2) { best = off; since = Date.now(); }
-      else if (Date.now() - since > 2500) { await V("face", Math.atan2(tx - x, tz - z) + side * 1.9, 0.15); await page.waitForTimeout(900); side = -side; best = Infinity; since = Date.now(); continue; }
-      await V("face", Math.atan2(tx - x, tz - z), 0.15);
-      if (await each?.(x, z)) { await page.keyboard.up("w"); return true; }
-      await page.waitForTimeout(60);
-    }
-  }
-  await page.keyboard.up("w");
-  return ok;
-};
-/** Opens the map from its button and reads the journal's pages as a player sees them. */
-const journal = async (name) => {
-  await page.evaluate(() => [...document.querySelectorAll("button")].find((b) => /map/i.test(b.getAttribute("aria-label") || ""))?.click());
-  await page.waitForSelector(".vm-chart-pin", { state: "attached", timeout: 30_000 });
-  const pages = await page.evaluate(() => [...document.querySelectorAll(".vm-sketch")].map((f) => {
-    f.scrollIntoView({ block: "center" });
-    const b = f.getBoundingClientRect(), cap = f.querySelector("figcaption");
-    return { title: f.querySelector("b").textContent, fits: b.left >= 0 && b.right <= innerWidth && b.top >= 0 && b.bottom <= innerHeight && cap.scrollWidth <= cap.clientWidth + 1 };
-  }));
-  await page.waitForTimeout(300);
-  if (name) await shot(name);
-  await page.evaluate(() => [...document.querySelectorAll("button")].find((b) => b.offsetParent && /close/i.test(b.getAttribute("aria-label") || ""))?.click());
-  await page.waitForFunction(() => window.__veyr.state().mode === "play", null, { timeout: 30_000 });
-  return pages;
-};
-/** Reloads the page and goes on as the same character. h.enter would make a second one if the list is slow to load. */
-const resume = async () => {
-  await page.reload();
-  await page.waitForSelector(".vm-title");
-  await h.click("^Single Player");
-  const end = Date.now() + 120_000;
-  while (!(await page.evaluate(() => window.__veyr?.state?.()?.mode === "play").catch(() => false))) {
-    if (Date.now() > end) throw new Error("never got back into play");
-    await h.click("^(Continue|Play)$");
-    await page.waitForTimeout(1000);
-  }
-  await h.settle(4);
-};
+const { X, SWORD, state, fights, awake, walk, journal, resume } = caveWalker(h, c.id, shot);
 /** the character on screen, and how many there are */
 const who = () => page.evaluate(() => Object.keys(localStorage).filter((k) => /codex/i.test(k)).length + " journals, " + (document.body.innerText.match(/Delver( II)?/i)?.[0] ?? "nobody"));
 const says = (t) => page.waitForFunction((t) => document.body.innerText.toLowerCase().includes(t), t.toLowerCase(), { timeout: 15_000 }).then(() => true, () => false);
@@ -140,6 +58,9 @@ try {
   await V("face", Math.atan2(f.x - HOLLOW_WAY[4][0], f.z - HOLLOW_WAY[4][1]), 0.05); await page.waitForTimeout(1500);
   await shot("4-hollow");
   await budget("in the hollow");
+  // the way ends at the edge of the ring: step in to the cache, as anyone would who wants it
+  { const [x, z] = HOLLOW_WAY[4], d = Math.hypot(f.x - x, f.z - z); await walk([[f.x + (x - f.x) / d, f.z + (z - f.z) / d]]); }
+  await V("face", Math.atan2(f.x - HOLLOW_WAY[4][0], f.z - HOLLOW_WAY[4][1]), 0.05);
   check(!f.got && await says("Open the cache"), "the cache can be opened");
   check(fights.killed >= 1 && fights.most === 1, `every fight on the way was with one foe (${fights.killed} beaten, at most ${fights.most} at once, never under ${Math.round(fights.low * 100)}% health)`);
   await page.keyboard.press("e");

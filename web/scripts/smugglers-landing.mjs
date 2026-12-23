@@ -1,0 +1,85 @@
+// The Smugglers' Cut on foot from the mouth: along the lantern cable to the far landing, the lift's warning and drop, the tally board, the journal page and a page reload, on a production build:
+// node --experimental-strip-types scripts/smugglers-landing.mjs --url http://127.0.0.1:4173/ --out <folder>   (phone, touch, Low, damage on)
+import { mkdirSync } from "node:fs";
+import { arg, open } from "./lib/harness.mjs";
+import { caveWalker } from "./lib/caveWalk.mjs";
+import { CAVE_BY_ID } from "../src/game/data/caves.ts";
+import { CAVE_SKETCHES, CUT_LIFT, CUT_TALLY, CUT_WAY } from "../src/game/data/caveSketch.ts";
+
+const out = arg("out", "scripts/mp/.build/smugglers-landing");
+mkdirSync(out, { recursive: true });
+const t0 = Date.now();
+const h = await open({ url: arg("url", "http://127.0.0.1:4173/"), width: +arg("w", 844), height: +arg("h", 390), quality: "low", touch: true, query: "?bench=1&seed=7&tier=low" });
+const { V, page } = h;
+let bad = 0;
+const check = (ok, what) => { if (!ok) bad++; console.log(`${String(Math.round((Date.now() - t0) / 1000)).padStart(4)}s ${ok ? "ok  " : "FAIL"} ${what}`); };
+const shot = (n) => page.screenshot({ path: `${out}/${n}.png` });
+const sketch = CAVE_SKETCHES.find((s) => s.id === "farlanding"), c = CAVE_BY_ID[sketch.cave];
+const { X, SWORD, state, local, fights, awake, walk, journal, resume } = caveWalker(h, c.id, shot);
+const says = (t) => page.waitForFunction((t) => document.body.innerText.toLowerCase().includes(t), t.toLowerCase(), { timeout: 15_000 }).then(() => true, () => false);
+const look = async (x, z) => { const [a, b] = await local(); await V("face", Math.atan2(x - a, z - b), 0.05); };
+const budget = async (where) => {
+  const p = (await V("benchFrame")).passes;
+  check(p.main.calls <= 120 && p.main.tris <= 250_000 && p.shadow.tris === 0, `${where}: inside the Low budget (${p.main.calls} calls, ${p.main.tris} triangles, ${p.shadow.tris} shadow)`);
+};
+try {
+  await h.enter("Delver");
+  await V("god", true); // only until you stand in the mouth
+  await V("soloXp", c.level[0]);
+  await V("wield", SWORD);
+  await V("loadZone", c.id);
+  for (let k = 0; k < 2; k++) { await V("teleport", X, 3, c.id); await V("soloPlace"); await h.settle(3); }
+  await V("face", 0, 0.05);
+  await V("heal");
+  fights.max = (await state()).hp;
+  await V("god", false);
+  await page.waitForTimeout(2500);
+  await shot("0-mouth");
+  await budget("at the mouth");
+  check(await walk(CUT_WAY.slice(1, 3)), "down the cable to the first hall");
+  await look(CUT_WAY[3][0], CUT_WAY[3][1]); await page.waitForTimeout(1200);
+  await shot("1-first-sign");
+  check(await walk(CUT_WAY.slice(3, 5)), "past the first sign to the Old Workings");
+  await look(CUT_WAY[5][0], CUT_WAY[5][1]); await page.waitForTimeout(1200);
+  await shot("2-fork");
+  check(!(await journal()).length, "the page is not in the journal yet");
+  check(await walk([...CUT_WAY.slice(5, 7), [-0.9, 67.6]]), "through the Echoing Hall to the gallery");
+  check(fights.killed >= 2, `fought through on foot (${fights.killed} beaten, at most ${fights.most} at once, never under ${Math.round(fights.low * 100)}% health)`);
+  check(await walk([[-1.9, 70.2]]) && await says(sketch.title), "the landing is named as it opens up");
+  const hp = (await state()).hp;
+  await look(CUT_LIFT.x, CUT_LIFT.z);
+  let hunted = 0;
+  for (let i = 0; i < 8; i++) { hunted = Math.max(hunted, (await awake()).length); await page.waitForTimeout(500); }
+  await shot("3-first-sight");
+  check(!hunted && (await state()).hp >= hp, `nothing hunts you while you look (${hunted} awake)`);
+  await budget("at first sight");
+  await walk([[-4.2, 74.4]]);
+  await look(CUT_LIFT.x, CUT_LIFT.z);
+  // the warning is drawn on a clock, so the shots are a strip through it
+  for (let i = 0; i < 9; i++) { await shot(`4-drop-${i}`); await page.waitForTimeout(250); }
+  check((await state()).hp >= hp, "the drop hurts nobody");
+  await budget("under the cage");
+  await walk([[-5.6, 76.7]]);
+  await look(CUT_TALLY.x, CUT_TALLY.z); await page.waitForTimeout(900);
+  check(await says("Read the tally board"), "the board can be read");
+  await shot("5-board");
+  await page.keyboard.press("e");
+  check(await says("stand clear of the ring"), "it says what the knocking means");
+  await shot("6-read");
+  await page.waitForTimeout(1500);
+  let j = await journal("7-journal");
+  check(j.at(-1)?.title === sketch.title && j.every((p) => p.fits), `the journal has the page, whole on the phone (${j.map((p) => p.title).join(", ") || "no pages"})`);
+  check((await walk([[-4.1, 77.5], [-4.1, 84.5]])) && (await state()).hp > 0, `on past it to the pool, on ${Math.round((await state()).hp)} of ${fights.max} health (${fights.killed} beaten, at most ${fights.most} at once)`);
+  await V("soloPlace");
+  await page.waitForTimeout(3000);
+  await resume();
+  j = await journal();
+  check(j.at(-1)?.title === sketch.title, `after a reload the page is still there (${j.map((p) => p.title).join(", ") || "no pages"})`);
+  check(!h.errors.length, `no page errors (${h.errors.slice(0, 3).join("; ")})`);
+} catch (e) {
+  check(false, String(e).split("\n")[0]);
+  await shot("crash").catch(() => {});
+}
+await h.browser.close();
+console.log(bad ? `${bad} failed` : "all ok");
+process.exit(bad ? 1 : 0);

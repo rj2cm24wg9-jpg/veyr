@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { CAPLETS, CAVE_SKETCHES, CRAWL_AT, curtainTip, DRIPS, GLOWCAPS, HOLLOW_BLOOMS, HOLLOW_CAPLETS, HOLLOW_CAPS, HOLLOW_WAY, hollowWayAt, inSight, RIME_BLOOMS, RIME_COLUMNS, RIME_CURTAIN, RIME_WAY, RIME_WAY_LENGTH, rimeWayAt, sketchesSeen, STILLED_FALL } from "./caveSketch.ts";
+import { CAPLETS, CAVE_SKETCHES, CRAWL_AT, curtainTip, CUT_LANTERNS, CUT_LIFT, CUT_RING, CUT_SIGNS, CUT_TALLY, CUT_WAY, CUT_WAY_LENGTH, cutWayAt, cutWayPoint, DRIPS, GLOWCAPS, HOLLOW_BLOOMS, HOLLOW_CAPLETS, HOLLOW_CAPS, HOLLOW_WAY, hollowWayAt, inSight, RIME_BLOOMS, RIME_COLUMNS, RIME_CURTAIN, RIME_WAY, RIME_WAY_LENGTH, rimeWayAt, sketchesSeen, STILLED_FALL } from "./caveSketch.ts";
 import { CAVE_BY_ID, caveFinds, caveLayout, caveSeams, caveSpawns, caveWays } from "./caves.ts";
 import { chartOf, type ChartInput } from "./chart.ts";
 import { revealSurvey, type Discovery } from "./discovery.ts";
@@ -179,5 +179,56 @@ test("the foes past the fall leave the view alone and are met one at a time", ()
   // standing them by hand moves nothing else
   const bare = { ...def, posts: undefined };
   assert.deepEqual(caveSeams(def), caveSeams(bare));
+  assert.deepEqual(foes.map((f) => [f.key, f.kind]), caveSpawns(bare).map((f) => [f.key, f.kind]));
+});
+
+const landing = CAVE_SKETCHES.find((v) => v.id === "farlanding")!, cutDef = CAVE_BY_ID[landing.cave], C = caveLayout(cutDef);
+
+test("the cable leads from the mouth to the lift, a lantern always in view, and the landing is named as it opens up", () => {
+  assert.deepEqual(CUT_WAY[0], [C.rooms[0].x, C.rooms[0].z]);
+  assert.ok(CUT_LANTERNS[0] < 6 && CUT_WAY_LENGTH - CUT_LANTERNS.at(-1)! < 9);
+  const survey: Discovery = {};
+  let at: [number, number] | null = null;
+  // over the whole way as walked: up to the pit head, not into it
+  for (let s = 0; s < CUT_WAY_LENGTH - CUT_RING.r; s += 0.25) {
+    const [x, z] = cutWayPoint(s);
+    assert.ok(C.inside(x, z), `the cable runs into the rock at ${s.toFixed(1)} m`);
+    assert.ok(Math.abs(cutWayAt(x, z) - s) < 0.01, "a pull would pass you out of turn");
+    revealSurvey(survey, landing.cave, toWorld(landing.cave, x, z).x, z);
+    if (inSight(landing, x, z)) at ??= [x, z];
+    assert.equal(sketchesSeen(landing.cave, survey[landing.cave]).length, at ? 1 : 0, `title and journal disagree at ${s.toFixed(1)} m`);
+  }
+  const room = C.rooms[landing.room], edge = Math.hypot(at![0] - room.x, at![1] - room.z) - room.r;
+  assert.ok(edge > 0 && edge < 2.5, `first sight is ${edge.toFixed(1)} m short of the gallery`);
+});
+
+test("the side ways off the cable do not give the landing away", () => {
+  const survey: Discovery = {}, ways = caveWays(cutDef).filter((w) => w.at(-1)![1] < 60);
+  for (const w of ways) for (const [x, z] of w) revealSurvey(survey, landing.cave, toWorld(landing.cave, x, z).x, z);
+  assert.deepEqual(sketchesSeen(landing.cave, survey[landing.cave]), []);
+});
+
+test("the landing, its board and the signs leave every way, deposit and find free", () => {
+  const ways = caveWays(cutDef), things = [...caveSeams(cutDef), ...caveFinds(cutDef)];
+  for (const [o, r] of [[CUT_LIFT, CUT_RING.pit], [CUT_TALLY, 0.8], ...CUT_SIGNS.map((s) => [s, 0.2])] as [{ x: number; z: number }, number][]) {
+    assert.ok(C.inside(o.x, o.z) && !C.water(o.x, o.z));
+    // a player is 0.42 m round
+    for (const w of ways) assert.ok(distToPolyline(o.x, o.z, w) - r > 0.42 + 0.2, `in the way at ${o.x}, ${o.z}`);
+    for (const t of things) assert.ok(Math.hypot(t.x - o.x, t.z - o.z) - r > 0.95 + 0.42, `crowds what stands at ${t.x}, ${t.z}`);
+  }
+});
+
+test("nobody comes for you while you look at the landing, and the foes past it do not wake each other", () => {
+  const foes = caveSpawns(cutDef), NOTICE: Record<string, number> = { bandit: 13, deserter: 14, cave_spider: 11, cave_bat: 10 }, RALLY = 8;
+  // where you stop: under the first view of it, and at the board
+  for (const [x, z] of [[-1.7, 69.7], [CUT_TALLY.x + 0.4, CUT_TALLY.z - 1]]) for (const f of foes) {
+    if (f.z < 65) continue; // met and beaten in the halls before it
+    assert.ok(Math.hypot(f.x - x, f.z - z) > NOTICE[f.kind] + 0.5, `${f.key} would come for you at ${x}, ${z}`);
+  }
+  const at = (n: number) => foes.find((f) => f.key === `cv_smugglers_${n}`)!, off = (a: number, b: number) => Math.hypot(at(a).x - at(b).x, at(a).z - at(b).z);
+  assert.ok(off(3, 2) > RALLY + 3 && off(3, 10) > RALLY + 3 && off(2, 4) > RALLY + 2);
+  for (const n of [2, 3, 10]) assert.ok(C.inside(at(n).x, at(n).z) && !C.water(at(n).x, at(n).z), `${at(n).key} stands on dry ground`);
+  const bare = { ...cutDef, posts: undefined };
+  assert.deepEqual(caveSeams(cutDef), caveSeams(bare));
   assert.deepEqual(foes.map((f) => [f.key, f.kind]), caveSpawns(bare).map((f) => [f.key, f.kind]));
 });

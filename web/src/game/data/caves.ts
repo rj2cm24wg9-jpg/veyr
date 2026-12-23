@@ -132,6 +132,8 @@ export const CAVES = [
     tier: "intermediate", level: [6, 9], biome: "mine", size: "large", seed: 2237, flag: "bram",
     shut: "Thorn roots as thick as a man choke the cut. They move when you touch them. Whatever grows them lives in the Giant Forest.",
     rooms: ["mine", "hall", "mine", "lake", "treasure"], branches: ["crystal", "nest"], ores: [["iron", 3], ["silver", 3], ["gold", 2], ["coal", 2], ["amethyst", 1]], mobs: [["bandit", 3], ["deserter", 2], ["cave_spider", 3], ["cave_bat", 3]],
+    // the far landing is a view to walk into, not a fight: its deserter waits past it, and nobody wakes the next
+    posts: { 2: [4.2, 105.4], 3: [-3.6, 91.5], 10: [5.6, 106.5] },
     secret: [["wpn_silkfang", 1], ["mat_gold", 2], ["coin_crown", 60]],
     hoard: [["mat_gold", 3], ["mat_silver", 3], ["cons_stew", 1], ["coin_crown", 120]],
     lore: "\"Tithe nothing. Tell no one. The Castellan takes his share in silver, and his share is everything.\"",

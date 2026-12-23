@@ -11,7 +11,7 @@ import { decodeSurvey, pointRevealed, SURVEY_SIZE } from "./discovery.ts";
 import { ZONES } from "./zones.ts";
 
 export type CaveSketch = {
-  id: "glowcaps" | "rimefall" | "stilledfall" | "warmhollow";
+  id: "glowcaps" | "rimefall" | "stilledfall" | "warmhollow" | "farlanding";
   cave: CaveId;
   title: string;
   /** what the delver wrote under the drawing */
@@ -40,6 +40,10 @@ export const CAVE_SKETCHES: readonly CaveSketch[] = [
   {
     id: "warmhollow", cave: "cave_rimefall", title: "The Warm Hollow", room: 9, find: "c_cave_rimefall_secret",
     note: "Every lamp that ever went cold in Rimefall went cold for this. They have grown fat on it. I took what the last delver left, and the light walked me home.",
+  },
+  {
+    id: "farlanding", cave: "cave_smugglers", title: "The Far Landing", room: 4, cell: [11, 24],
+    note: "The cable comes in from the Lanternvein lift, two hundred paces east, and it is still hauling. Eighteen strokes on the board, and one more scratched underneath. When it knocked, I stood clear of the ring.",
   },
 ];
 
@@ -199,3 +203,37 @@ export const HOLLOW_CAPLETS: readonly { x: number; z: number; s: number; at: num
   }
   return out;
 })();
+
+// ------------------------------------------------------------------ the old haulage in the Smugglers' Cut, cave-local metres
+
+/** The pit head in the Cart Gallery where the lift cage hangs, and the way it faces: toward whoever comes in. */
+export const CUT_LIFT = { x: -6.5, z: 79.4, yaw: Math.atan2(0.44, -0.9) } as const;
+/** The hauling cable: in at the mouth, along the way through every room, and up over the cage. */
+export const CUT_WAY: readonly (readonly [number, number])[] = (() => {
+  const def = CAVE_BY_ID.cave_smugglers, L = caveLayout(def), ways = caveWays(def), out: [number, number][] = [[0, 6]];
+  for (let i = 0; i < 4; i++) {
+    const [a, b] = [L.rooms[i], L.rooms[i + 1]];
+    out.push(...ways.find((w) => w[0][0] === a.x && w[0][1] === a.z && w[w.length - 1][0] === b.x && w[w.length - 1][1] === b.z)!.slice(1));
+  }
+  out[out.length - 1] = [CUT_LIFT.x, CUT_LIFT.z];
+  return out;
+})();
+const cutLegs = legsOf(CUT_WAY);
+export const CUT_WAY_LENGTH = cutLegs.reduce((n, l) => n + l.len, 0);
+/** How far along the cable a point is, or -1 off it. */
+export const cutWayAt = (x: number, z: number) => along(cutLegs, 7, x, z);
+/** Where the cable is, `s` metres in. */
+export function cutWayPoint(s: number): [number, number] {
+  let k = 0;
+  while (k < cutLegs.length - 1 && s > cutLegs[k].len) s -= cutLegs[k++].len;
+  const l = cutLegs[k];
+  return [l.a + l.dx * s / l.len, l.b + l.dz * s / l.len];
+}
+/** The tally board, in front of the pit where you stop to look at it. */
+export const CUT_TALLY = { x: -6.1, z: 77.6, yaw: CUT_LIFT.yaw } as const;
+/** The ring the cage comes down in: how wide, and how much of it the fenced pit takes up. */
+export const CUT_RING = { r: 2.4, pit: 1.4 } as const;
+/** Lanterns on the cable, metres in: close enough that the next is always in view. */
+export const CUT_LANTERNS: readonly number[] = Array.from({ length: 9 }, (_, i) => 4 + i * 8.2);
+/** The signposts: one where the first hall goes on, one at the fork in the Old Workings, each facing whoever comes from the mouth. */
+export const CUT_SIGNS: readonly { x: number; z: number; yaw: number }[] = [{ x: -3.2, z: 28.6, yaw: Math.PI - 0.25 }, { x: 5.4, z: 45.4, yaw: Math.PI + 0.3 }];

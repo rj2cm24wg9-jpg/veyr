@@ -85,6 +85,28 @@ const DRAWINGS: Record<Sketch["id"], { alt: string; lines: React.ReactNode }> = 
       </>
     ),
   },
+  farlanding: {
+    alt: "A sketch of a lift cage hanging on a cable over a fenced pit, with lanterns along the cable and a tally board in front",
+    lines: (
+      <>
+        <ellipse cx="104" cy="58" rx="88" ry="46" fill="#e2a044" fillOpacity="0.2" stroke="none" />
+        <path d="M6 66Q14 16 56 9T150 8T194 60M9 70Q5 90 12 104M191 64Q196 86 189 102" />
+        <path d="M10 34Q40 26 66 24T112 17" strokeWidth="1.4" />
+        <path d="M26 30v7M60 25v7M90 21v7" strokeWidth="0.8" />
+        <path d="M23 37h6v8h-6ZM57 32h6v8h-6ZM87 28h6v8h-6Z" fill="#e2a044" fillOpacity="0.75" strokeWidth="0.9" />
+        <path d="M100 12h26M104 17a4 4 0 1 0 8 0a4 4 0 1 0-8 0M113 17h10M113 21v16" />
+        <path d="M100 37h27v36h-27ZM100 55h27M106 37v36M113 37v36M120 37v36M98 37h31M98 73h31" fill="#8a6a44" fillOpacity="0.3" strokeWidth="1" />
+        <path d="M110 47h6v8h-6Z" fill="#e2a044" fillOpacity="0.8" strokeWidth="0.8" />
+        <path d="M92 92L98 82H130L137 92ZM92 92v6h45v-6" fill="#3a2a1c" fillOpacity="0.45" />
+        <path d="M92 96V76M98 82V68M130 82V68M137 96V76M98 70h32" strokeWidth="1.2" />
+        <ellipse cx="114" cy="93" rx="40" ry="13" stroke="#8c3a22" strokeDasharray="7 3" strokeWidth="1.3" />
+        <path d="M52 78h34v24h-34ZM55 102l-3 8M83 102l3 8" fill="#8a6a44" fillOpacity="0.5" />
+        <path d="M57 84v7M60 84v7M63 84v7M66 84v7M55.5 90l12-5M71 84v7M74 84v7M77 84v7M80 84v7M69.5 90l12-5" strokeWidth="0.7" />
+        <path d="M68 94l1.5 6" stroke="#8c3a22" strokeWidth="1" />
+        <path d="M18 108q20 3 32 1M146 106q20 3 34-1" strokeWidth="0.8" />
+      </>
+    ),
+  },
 };
 
 /** A page of the cave journal: the delver's own drawing of a sight, and a line under it. */

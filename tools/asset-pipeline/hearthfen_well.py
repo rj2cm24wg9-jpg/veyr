@@ -15,37 +15,44 @@ LICHEN = (0x6b, 0x76, 0x44)
 FLAG = ((0x6e, 0x69, 0x58), (0x62, 0x62, 0x4e), (0x74, 0x6b, 0x56), (0x5c, 0x5a, 0x4c))   # trodden, damp, a little green
 
 
-def bucket(p, at, r=0.17, h=0.3, water=DAMP):
+def bucket(p, at, r=0.17, h=0.3, water=DAMP, hoop=True):
     p.lathe(at, [(0, r * 0.8), (h, r)], PALE, 7, water)
-    p.lathe((at[0], at[1] + h * 0.62, at[2]), [(0, r * 0.95), (0.045, r * 0.98)], IRON, 7)
+    if hoop: p.lathe((at[0], at[1] + h * 0.62, at[2]), [(0, r * 0.95), (0.045, r * 0.98)], IRON, 7)
     for a, b in (((-r, h, 0), (0, h * 1.75, 0)), ((0, h * 1.75, 0), (r, h, 0))):
         p.rod([at[k] + a[k] for k in range(3)], [at[k] + b[k] for k in range(3)], 0.012, IRON)
 
 
 # ---- the well: a worn ring of capstones, a windlass with its rope wound on, a bucket; its roof is the village's own shingle
-w = Piece(5)
+w, pail = Piece(5), Piece(6)                                                                    # the pail swings on its rope: the game moves it
 w.lathe((0, 0, 0), [(0.36, 0.78)], DAMP, 10, DAMP)                                              # black water
 n = 11
 for i in range(n):
     a = 2 * math.pi * (i + 0.5) / n
-    w.box((math.cos(a) * 0.95, 0.93 + 0.012 * math.sin(i * 2.4), math.sin(a) * 0.95), (0.42, 0.17, 0.52), LIME[i % 4], (0, -a, 0), 0.022, 0.95, skip=("bottom",))
+    worn = i in (2, 3)                                                                          # where every bucket has been hauled over: dipped, and polished pale
+    w.box((math.cos(a) * 0.95, (0.885 if worn else 0.93) + 0.012 * math.sin(i * 2.4), math.sin(a) * 0.95), (0.44 if worn else 0.42, 0.17, 0.52), (0xc6, 0xba, 0x9e) if worn else LIME[i % 4], (0, -a, 0.09 if worn else 0), 0.022, 0.95, skip=("bottom",))
 w.lathe((0, 0.36, 0), [(0.54, 0.72), (0, 0.76)], (0x5a, 0x57, 0x50), 9)                          # the shaft's inside
 for a, r, y in ((0.5, 1.08, 0.05), (2.3, 1.06, 0.12), (4.1, 1.09, 0.04), (5.2, 1.07, 0.2)):       # moss climbing out of the damp
     w.ball((math.cos(a) * r, y, math.sin(a) * r), 0.24, LICHEN, 0.6, 0)
 for s in (-1, 1):
     w.box((s * 1.0, 1.28, 0), (0.17, 2.5, 0.19), DARK, (0, 0, s * 0.02), 0.01, skip=("bottom",))
-    w.rod((s * 0.98, 1.85, 0.03), (s * 0.95, 2.28, 0.46), 0.045, DARK)
-    w.rod((s * 0.98, 1.85, -0.03), (s * 0.95, 2.28, -0.46), 0.045, DARK)
+    w.rod((s * 0.42, 2.74, 0), (s * 0.42, 2.72, 0.95), 0.024, IRON)                              # the arms its sign swings from
 w.lathe((-1.12, 1.66, 0), [(0, 0.06), (0.75, 0.06)], OAK, 6, rot=(0, 0, -math.pi / 2))
 w.lathe((-0.37, 1.66, 0), [(0, 0.09), (0.04, 0.135), (0.62, 0.135), (0.66, 0.09)], ROPE, 7, rot=(0, 0, -math.pi / 2))
 w.lathe((0.29, 1.66, 0), [(0, 0.06), (0.86, 0.06)], OAK, 6, OAK, rot=(0, 0, -math.pi / 2))
 w.box((1.2, 1.5, 0.0), (0.05, 0.4, 0.07), IRON)                                                 # the crank
 w.rod((1.2, 1.32, 0), (1.42, 1.32, 0), 0.03, PALE)
-w.rod((0.1, 1.62, 0.12), (0.1, 1.5, 0.12), 0.016, ROPE)
-bucket(w, (0.1, 0.98, 0.12))
+pail.rod((0.1, 1.64, 0.13), (0.1, 1.28, 0.13), 0.034, (0x86, 0x68, 0x3c))
+bucket(pail, (0.1, 0.77, 0.13), 0.19)
+w.box((0.12, 0.07, 1.42), (0.95, 0.15, 0.42), FLAG[2], (0, 0.06, 0.012), 0.02, 0.93, skip=("bottom",))   # the step, hollowed by feet
+hooks = Piece(8)                                                                                # two iron straps a sign hangs by, from 0 down to -0.1
+for x in (-0.42, 0.42):
+    hooks.sheet([(x - 0.016, -0.12, 0), (x + 0.016, -0.12, 0), (x + 0.016, 0.02, 0), (x - 0.016, 0.02, 0)], [(0, 1, 2, 3)], IRON)
 w.box((0, 2.73, 0), (2.8, 0.09, 0.14), DARK, skip=("bottom",))
 w.box((-1.3, 2.3, 0), (0.62, 0.05, 0.05), IRON)                                                 # the lantern's arm
+w.near, pail.near = [pail], [w]
 w.detail = True
+for s in (-1, 1):                                                                               # braces under the eaves
+    for t in (-1, 1): w.rod((s * 0.98, 1.85, t * 0.03), (s * 0.95, 2.28, t * 0.46), 0.045, DARK)
 for a, r, y in ((1.2, 1.1, 0.06), (3.2, 1.08, 0.08), (3.5, 1.05, 0.34)): w.ball((math.cos(a) * r, y, math.sin(a) * r), 0.18, MOSS, 0.6, 0)
 
 # ---- round it: trodden flags, the water carrier's yoke, and a wash hung out to dry
@@ -57,8 +64,8 @@ for i, (a, r, s) in enumerate(((-2.75, 1.5, 0.34), (-2.2, 1.62, 0.4), (-1.65, 1.
     pts = [(p[0], p[1], p[2]) if k < 6 else (pts[k - 6][0] * 0.94 + c[0] * 0.06, 0.02, pts[k - 6][2] * 0.94 + c[2] * 0.06) for k, p in enumerate(pts)]
     y.add(pts, [tuple(range(11, 5, -1))] + [(6 + k, 6 + (k + 1) % 6, (k + 1) % 6, k) for k in range(6)], FLAG[i % 4], 0.05)
 y.detail = False
-bucket(y, (-1.15, 0, -1.9))                                                                     # yoke and two full pails, clear of the walk round the well
-bucket(y, (-0.5, 0, -2.16))
+bucket(y, (-1.15, 0, -1.9), hoop=False)                                                                     # yoke and two full pails, clear of the walk round the well
+bucket(y, (-0.5, 0, -2.16), hoop=False)
 y.rod((-1.15, 0.55, -1.9), (-0.82, 0.6, -2.07), 0.045, OAK)
 y.rod((-0.82, 0.6, -2.07), (-0.5, 0.55, -2.16), 0.045, OAK)
 # the washing line, west of the well: forked poles, a slack rope, a sheet, a shirt and an apron
@@ -96,13 +103,14 @@ y.sheet([(x, top, z0), (x, top, z1), (x + 0.1, top - 0.68, z1 - 0.03), (x + 0.1,
 # tub, washboard and stool under it
 T = (-2.05, 0, -2.1)
 y.lathe(T, [(0, 0.36), (0.36, 0.43)], OAK, 9, (0x8d, 0x9a, 0x92))
-y.lathe((T[0], 0.22, T[2]), [(0, 0.405), (0.05, 0.415)], (0x9a, 0x62, 0x34), 9)
 y.box((T[0] - 0.08, 0.44, T[2] + 0.12), (0.34, 0.6, 0.04), PALE, (-0.35, 0.5, 0), skip=("bottom",))
 y.lathe((-1.62, 0, -2.75), [(0, 0.12), (0.3, 0.16), (0.35, 0.17)], DARK, 6, PALE)
 y.detail = True
+y.lathe((T[0], 0.22, T[2]), [(0, 0.405), (0.05, 0.415)], (0x9a, 0x62, 0x34), 9)
+for x, z in ((-1.15, -1.9), (-0.5, -2.16)): y.lathe((x, 0.186, z), [(0, 0.1615), (0.045, 0.1666)], IRON, 7)
 y.box((-1.62, 0.39, -2.75), (0.27, 0.08, 0.2), BONE, (0, 0.4, 0), 0.012, skip=("bottom",))
 y.ball((T[0] + 0.1, 0.36, T[2] - 0.12), 0.17, BONE, 0.45)
 for x, z in ((-2.6, 0.32), (-2.9, 0.35), (-3.08, -2.42), (-2.72, -2.72)):                       # weeds at the foot of the poles
     for k in range(3): y.rod((x, 0, z), (x + 0.1 * math.sin(k * 2.1), 0.3 + 0.07 * k, z + 0.1 * math.cos(k * 2.1)), 0.02, MOSS if k else GOLD)
 
-write(sys.argv[sys.argv.index("--") + 1], "hearthfen_well.py", (("WELL", w, "the well, without its textured stone drum"), ("YARD", y, "flags, pails, washing line and tub")))
+write(sys.argv[sys.argv.index("--") + 1], "hearthfen_well.py", (("WELL", w, "the well, without its textured stone drum"), ("PAIL", pail, "its bucket, on the rope"), ("HOOKS", hooks, "the straps a sign swings on"), ("YARD", y, "flags, pails, washing line and tub")))

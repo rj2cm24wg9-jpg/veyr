@@ -10,31 +10,38 @@ const heights = (f: FibreStands) => {
   return out;
 };
 function field(...nodes: FibreNode[]) {
-  const left = new Map(nodes.map((n) => [n.id, 3])), cuts: { x: number }[] = [];
+  const left = new Map(nodes.map((n) => [n.id, 3]));
   let regrow = 75;
-  const f = new FibreStands(flaxGeo(), (at) => void cuts.push(at)), count = (n: FibreNode) => left.get(n.id)!;
+  const f = new FibreStands(flaxGeo()), count = (n: FibreNode) => left.get(n.id)!;
   f.enter(nodes, count);
-  const run = (s: number, x = 0) => { for (let t = 0; t < s; t += 1 / 30) f.update(1 / 30, count, () => regrow, 75, { x, z: 0 }, (away) => (away < 50 ? 1 : 0)); };
-  return { f, left, cuts, run, wait: (s: number) => void (regrow = s) };
+  const run = (s: number, x = 0) => { for (let t = 0; t < s; t += 1 / 30) f.update(1 / 30, count, () => regrow, 75, { x, y: 2, z: 0 }, (away) => (away < 50 ? 1 : 0)); };
+  return { f, left, run, wait: (s: number) => void (regrow = s) };
 }
 
 test("flax: one bundle goes for each cut the realm counts, and the stand never gives or takes one itself", () => {
-  const n = node("a", 1), { f, left, cuts, run } = field(n);
+  const n = node("a", 1), { f, left, run } = field(n);
   run(0.1);
   assert.equal(f.mesh.count, 3);
-  assert.ok(heights(f).every((h) => h > 1) && !cuts.length);
+  assert.ok(heights(f).every((h) => h > 1) && !f.falling.length);
   for (const now of [2, 1, 0]) {
     left.set("a", now);
-    run(0.2);
+    run(0.01);
     assert.equal(heights(f).filter((h) => h > 1).length, now);
-    assert.equal(cuts.length, 3 - now);
-    assert.ok(Math.abs(cuts.at(-1)!.x - bundleAt(n, now).x) < 1e-6, "the bundle that fell is the one that is gone");
+    assert.equal(f.falling.length, 1);
+    const at = bundleAt(n, now), fell = f.falling[0];
+    assert.ok(Math.hypot(fell.x - at.x, fell.z - at.z) < 0.05, "the bundle that fell is the one that is gone");
+    assert.ok(fell.mine, "and it comes to the hero standing over it");
+    run(1.2);
+    assert.equal(f.falling.length, 0);
+    assert.equal(f.mesh.count, 3);
   }
 });
 
 test("flax: a spent stand grows back as its wait runs down, and stands ripe only once the realm says so", () => {
   const { f, left, run, wait } = field(node("a", 1));
+  run(0.1);
   left.set("a", 0);
+  run(1.2);
   let was = 0;
   for (const s of [75, 40, 10, 0]) {
     wait(s);
@@ -50,9 +57,10 @@ test("flax: a spent stand grows back as its wait runs down, and stands ripe only
 });
 
 test("flax: arriving at a stand someone already cut shows it cut, with nothing falling", () => {
-  const n = node("a", 1), f = new FibreStands(flaxGeo(), () => assert.fail("nothing was cut now"));
+  const n = node("a", 1), f = new FibreStands(flaxGeo());
   f.enter([n], () => 1);
-  f.update(1 / 30, () => 1, () => 0, 75, { x: 0, z: 0 }, () => 1);
+  f.update(1 / 30, () => 1, () => 0, 75, { x: 0, y: 2, z: 0 }, () => 1);
+  assert.equal(f.falling.length, 0);
   assert.equal(heights(f).filter((h) => h > 1).length, 1);
 });
 

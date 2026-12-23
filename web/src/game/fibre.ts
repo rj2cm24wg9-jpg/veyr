@@ -77,6 +77,13 @@ function flowering<T extends THREE.Material>(mat: T): T {
 
 type Stand = { node: FibreNode; left: number; tug: number; scale: number; tall: number[] };
 
+/** A cut bundle on its way: it tips off its stubble, and comes to hand if the hero is the one standing over it. */
+type Sheaf = { t: number; floor: number; mine: boolean; x: number; y: number; z: number; vx: number; vy: number; vz: number; spin: number };
+
+/** Seconds a bundle lies before it comes to hand, takes to get there, and lies for when someone else cut it. */
+const LIE = 0.6, HOP = 0.38, LEFT = 5;
+const ease = (v: number) => { const x = Math.min(1, Math.max(0, v)); return x * x * (3 - 2 * x); };
+
 const STRAW = new THREE.Color(0.95, 0.72, 0.42), GREEN = new THREE.Color(1, 1, 1);
 const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), e = new THREE.Euler(), c = new THREE.Color();
 
@@ -88,10 +95,9 @@ const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3
 export class FibreStands {
   readonly mesh: THREE.InstancedMesh;
   private stands: Stand[] = [];
-  private readonly onCut: (at: { x: number; y: number; z: number }) => void;
+  readonly falling: Sheaf[] = [];
 
-  constructor(geo: THREE.BufferGeometry, onCut: (at: { x: number; y: number; z: number }) => void) {
-    this.onCut = onCut;
+  constructor(geo: THREE.BufferGeometry) {
     const mat = flowering(leafLit(painted(windy(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.95 }), 0.1, 0.04, 1), 0.4)));
     this.mesh = tag(new THREE.InstancedMesh(geo, mat, MAX_BUNDLES), "foliage", "shared");
     this.mesh.name = "fibre-stands";
@@ -104,6 +110,7 @@ export class FibreStands {
   }
 
   enter(nodes: readonly FibreNode[], left: (n: FibreNode) => number) {
+    this.falling.length = 0;
     this.stands = nodes.map((node) => {
       const have = left(node);
       return { node, left: have, tug: 9, scale: 1, tall: Array.from({ length: Math.min(node.max, PER_STAND) }, (_, i) => (i < have ? 1 : STUBBLE)) };
@@ -111,7 +118,7 @@ export class FibreStands {
   }
 
   /** `size`: how large a stand that far from the hero shows, 0 for not at all. */
-  update(dt: number, left: (n: FibreNode) => number, regrow: (id: string) => number, regrowOf: number, hero: { x: number; z: number }, size: (away: number) => number) {
+  update(dt: number, left: (n: FibreNode) => number, regrow: (id: string) => number, regrowOf: number, hero: { x: number; y: number; z: number }, size: (away: number) => number) {
     let k = 0;
     const ball = this.mesh.boundingSphere!.makeEmpty();
     for (const t of this.stands) {
@@ -124,7 +131,7 @@ export class FibreStands {
         if (i < have) t.tall[i] = Math.min(1, was + dt * 0.7);
         else if (i < t.left) {
           t.tall[i] = STUBBLE;
-          if (show > 0.99) this.onCut({ ...bundleAt(n, i), y: n.y });
+          if (show > 0.99) this.fall(bundleAt(n, i), n.y, hero);
         } else if (have <= 0) t.tall[i] = Math.max(was, regrown(regrow(n.id), regrowOf));
       });
       t.left = have;
@@ -132,12 +139,27 @@ export class FibreStands {
       const shake = t.tug < TUG ? Math.sin(t.tug * 42) * 0.16 * (1 - t.tug / TUG) : 0;
       for (let i = 0; i < t.tall.length && k < MAX_BUNDLES; i++) {
         const b = bundleAt(n, i), tall = t.tall[i], ripe = Math.min(1, (tall - STUBBLE) / (0.55 - STUBBLE)), wide = b.size * (0.8 + 0.2 * ripe) * show;
-        m.compose(p.set(b.x, n.y - 0.02, b.z), q.setFromEuler(e.set(shake, b.turn, shake * 0.6)), s.set(wide, b.size * tall * show, wide));
+        m.compose(p.set(b.x, n.y - 0.02, b.z), q.setFromEuler(e.set(shake, b.turn, shake * 0.6, "XYZ")), s.set(wide, b.size * tall * show, wide));
         this.mesh.setMatrixAt(k, m);
         this.mesh.setColorAt(k++, c.lerpColors(STRAW, GREEN, ripe));
       }
-      if (ball.isEmpty()) ball.set(p.set(n.x, n.y + 0.6, n.z), 2.5);
-      else { ball.expandByPoint(p.set(n.x, n.y + 0.6, n.z)); }
+      if (ball.isEmpty()) ball.set(p.set(n.x, n.y + 0.6, n.z), 0);
+      else ball.expandByPoint(p.set(n.x, n.y + 0.6, n.z));
+    }
+    for (let i = this.falling.length - 1; i >= 0; i--) {
+      const f = this.falling[i];
+      f.t += dt;
+      if (f.t >= (f.mine ? LIE + HOP : LEFT) || k >= MAX_BUNDLES) { this.falling.splice(i, 1); continue; }
+      f.vy -= 11 * dt;
+      f.x += f.vx * dt; f.y += f.vy * dt; f.z += f.vz * dt;
+      if (f.y < f.floor) { f.y = f.floor; f.vy = 0; f.vx *= 0.45; f.vz *= 0.45; }
+      const hop = f.mine ? ease((f.t - LIE) / HOP) : 0, big = 0.85 * (f.mine ? 1 - hop * 0.6 : 1 - ease(f.t - LEFT + 1));
+      p.set(f.x + (hero.x - f.x) * hop, f.y + (hero.y + 1.05 - f.y) * hop + Math.sin(hop * Math.PI) * 0.5, f.z + (hero.z - f.z) * hop);
+      m.compose(p, q.setFromEuler(e.set(Math.min(1.45, f.t * 5), f.spin, 0, "YXZ")), s.setScalar(big));
+      this.mesh.setMatrixAt(k, m);
+      this.mesh.setColorAt(k++, GREEN);
+      if (ball.isEmpty()) ball.set(p, 0);
+      else ball.expandByPoint(p);
     }
     this.mesh.count = k;
     this.mesh.visible = k > 0;
@@ -145,5 +167,9 @@ export class FibreStands {
     ball.radius += 2.5;
     this.mesh.instanceMatrix.needsUpdate = true;
     this.mesh.instanceColor!.needsUpdate = true;
+  }
+  private fall(at: { x: number; z: number }, ground: number, hero: { x: number; z: number }) {
+    const dx = at.x - hero.x, dz = at.z - hero.z, d = Math.hypot(dx, dz) || 1, vx = (dz / d) * 0.9, vz = (-dx / d) * 0.9;
+    this.falling.push({ t: 0, floor: ground + 0.16, mine: d < 2.8, x: at.x, y: ground + STUBBLE, z: at.z, vx, vy: 1.9, vz, spin: Math.atan2(vx, vz) });
   }
 }

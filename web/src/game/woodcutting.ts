@@ -22,6 +22,9 @@ export const MARK_RANGE = 38;
  * seam 90 m), where it is a few pixels tall. It grows in over the last fifth of the way, so it never appears at full size.
  */
 export const GATHER_SIGHT = 45;
+/** a stand of flax, as gatherSize measures it: gone by 54 m */
+const FIBRE_RADIUS = 1.2;
+type Patch = { x: number; z: number; body: THREE.Mesh; radius: number };
 export const gatherSize = (away: number, radius: number) => Math.min(1, Math.max(0, (1 - away / (radius * GATHER_SIGHT)) * 5));
 /** The realm's own wait before a cut tree stands again (vm_gather). */
 export const REGROW_SECONDS = 75;
@@ -157,12 +160,7 @@ type Tree = {
   /** which way the axe came from, and which way it goes over */
   dx: number; dz: number; landed: boolean; moved: boolean;
 };
-/** a stand of flax, as gatherSize measures it: gone by 54 m */
-const FIBRE_RADIUS = 1.2;
-
-type Patch = { x: number; z: number; body: THREE.Mesh; radius: number };
-/** a cut log or a bundle of flax: how long it lies before it comes to hand, and its size */
-type Log = { t: number; floor: number; rest: number; size: number; mine: boolean; x: number; y: number; z: number; vx: number; vy: number; vz: number; spin: number };
+type Log = { t: number; tree: Tree; mine: boolean; x: number; y: number; z: number; vx: number; vy: number; vz: number; spin: number };
 
 type Left = (n: unknown) => number;
 const NONE: readonly object[] = [];
@@ -186,10 +184,7 @@ export class Woodcutting {
   private readonly shoots: number[] = [];
   private readonly logIds: number[] = [];
   private readonly paint: number[];
-  private readonly logGeo: number;
-  private readonly sheafGeo: number;
-  private readonly fibre: FibreStands;
-  private hero = { x: 0, y: 0, z: 0 };
+  private readonly fibre = new FibreStands(flaxGeo());
   private readonly logs: (Log | null)[] = Array(MAX_LOGS).fill(null);
   private from: readonly unknown[] | null = null;
   private trees: Tree[] = [];
@@ -198,7 +193,7 @@ export class Woodcutting {
 
   constructor(fx: ChopFx) {
     this.fx = fx;
-    const parts = [...PAINT.map(markGeo), notchGeo(), logGeometry(), shootGeo(), flaxGeo().scale(0.7, 0.75, 0.7).translate(0, -0.35, 0).rotateZ(Math.PI / 2)];
+    const parts = [...PAINT.map(markGeo), notchGeo(), logGeometry(), shootGeo()];
     const verts = parts.reduce((n, g) => n + g.getAttribute("position").count, 0), index = parts.reduce((n, g) => n + g.index!.count, 0);
     const mat = surface({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.92 });
     this.root = tag(new THREE.BatchedMesh(MAX_TREES * 3 + MAX_LOGS, verts, index, mat), "prop", "shared");
@@ -208,8 +203,6 @@ export class Woodcutting {
     this.root.frustumCulled = false;
     const ids = parts.map((g) => { const id = this.root.addGeometry(g); g.dispose(); return id; });
     this.paint = ids.slice(0, 3);
-    [this.logGeo, this.sheafGeo] = [ids[4], ids[6]];
-    this.fibre = new FibreStands(flaxGeo(), (at) => this.sheaf(at));
     const add = (geo: number) => { const id = this.root.addInstance(geo); this.root.setVisibleAt(id, false); return id; };
     for (let i = 0; i < MAX_TREES; i++) { this.marks.push(add(ids[0])); this.notches.push(add(ids[3])); this.shoots.push(add(ids[5])); }
     for (let i = 0; i < MAX_LOGS; i++) this.logIds.push(add(ids[4]));
@@ -219,7 +212,6 @@ export class Woodcutting {
   /** `chopping`: this player's own cut is with the realm, so the next log that comes off nearby is theirs. */
   update<N extends object>(dt: number, nodes: readonly N[] = NONE as readonly N[], left: (n: N) => number, regrow: (id: string) => number, hero: { x: number; y: number; z: number }, chopping: boolean) {
     stepBrush(dt, hero); // the undergrowth parts round the woodcutter as they walk
-    this.hero = hero;
     if (nodes !== this.from) this.enter(nodes, left as unknown as Left);
     if (this.fibre.mesh.parent !== this.root.parent) this.root.parent?.add(this.fibre.mesh);
     this.mine = chopping ? 0 : this.mine + dt;
@@ -349,31 +341,19 @@ export class Woodcutting {
   }
 
   private drop(tree: Tree, mine: boolean) {
-    const i = this.slot(this.logGeo), n = tree.node, side = i % 2 ? 1 : -1;
-    // off to one side of the cut, where the player can see it land
-    const sx = tree.dx * 0.6 + tree.dz * side, sz = tree.dz * 0.6 - tree.dx * side;
-    this.logs[i] = { t: 0, floor: n.y + 0.12, rest: 1.15, size: tree.size > 1 ? 1.25 : 1, mine, x: n.x + sx * 0.25, y: n.y + 0.85 * tree.size, z: n.z + sz * 0.25, vx: sx * 1.5, vy: 2.4, vz: sz * 1.5, spin: Math.atan2(sx, sz) };
-  }
-
-  /** A free place for something cut, or the one that has lain longest. */
-  private slot(geo: number) {
     let i = this.logs.indexOf(null);
     if (i < 0) i = this.logs.reduce((a, l, k) => (l!.t > this.logs[a]!.t ? k : a), 0);
-    this.root.setGeometryIdAt(this.logIds[i], geo);
-    return i;
-  }
-
-  /** A bundle of flax, cut at the foot: it tips off its stubble, and comes to hand if the hero is the one standing over it. */
-  private sheaf(at: { x: number; y: number; z: number }) {
-    const dx = at.x - this.hero.x, dz = at.z - this.hero.z, d = Math.hypot(dx, dz) || 1;
-    this.logs[this.slot(this.sheafGeo)] = { t: 0, floor: at.y + 0.16, rest: 0.6, size: 1.2, mine: d < 2.8, x: at.x, y: at.y + 0.5, z: at.z, vx: (dz / d) * 0.9, vy: 1.9, vz: (-dx / d) * 0.9, spin: Math.atan2(dz, -dx) };
+    const n = tree.node, side = i % 2 ? 1 : -1;
+    // off to one side of the cut, where the player can see it land
+    const sx = tree.dx * 0.6 + tree.dz * side, sz = tree.dz * 0.6 - tree.dx * side;
+    this.logs[i] = { t: 0, tree, mine, x: n.x + sx * 0.25, y: n.y + 0.85 * tree.size, z: n.z + sz * 0.25, vx: sx * 1.5, vy: 2.4, vz: sz * 1.5, spin: Math.atan2(sx, sz) };
   }
 
   private log(i: number, dt: number, hero: { x: number; y: number; z: number }) {
     const l = this.logs[i], id = this.logIds[i];
     if (!l) return false;
     l.t += dt;
-    const floor = l.floor, REST = l.rest, HOP = 0.38, end = l.mine ? REST + HOP : 5;
+    const floor = l.tree.node.y + 0.12, REST = 1.15, HOP = 0.38, end = l.mine ? REST + HOP : 5;
     if (l.t >= end) { this.logs[i] = null; this.root.setVisibleAt(id, false); return false; }
     l.vy -= 11 * dt;
     l.x += l.vx * dt; l.y += l.vy * dt; l.z += l.vz * dt;
@@ -383,7 +363,7 @@ export class Woodcutting {
     pos.set(l.x + (hero.x - l.x) * hop, l.y + (hero.y + 1.05 - l.y) * hop + Math.sin(hop * Math.PI) * 0.5, l.z + (hero.z - l.z) * hop);
     quat.setFromAxisAngle(UP, l.spin).multiply(yaw.setFromAxisAngle(axis.set(1, 0, 0), roll));
     const size = l.mine ? 1 - hop * 0.6 : 1 - smooth((l.t - 4) / 1);
-    m4.compose(pos, quat, scale.setScalar(size * l.size));
+    m4.compose(pos, quat, scale.setScalar(size * (l.tree.size > 1 ? 1.25 : 1)));
     this.put(id, true);
     return true;
   }

@@ -78,6 +78,8 @@ void main() {
   vec3 rgb = abs(tone.rgb);
   if (kind == 0.0 && tone.x < 0.0) { near = 0.15; power = max(uI, 0.6) * flick * level; }
   if (kind == 1.0) { power = 1.05 * gust * level; near = 0.16; size *= 0.7 + 0.3 * level + 0.8 * level * (1.0 - level); }
+  // flame halos spread as the dark deepens
+  if (kind == 0.0) size *= 1.0 + 0.28 * step(rgb.b * 2.0, rgb.r) * smoothstep(0.3, 0.95, night);
   if (kind == 2.0) { power = 0.8 * night * gust * level; near = 0.3; rgb = vec3(1.0, 0.5, 0.17); }
   if (kind == 3.0) {
     float a = uTime * (1.3 + fract(seed) * 1.1) + seed * 5.0;

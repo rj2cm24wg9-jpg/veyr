@@ -8,6 +8,7 @@ import { starterScatter } from "../engine/lowTier";
 import { distToPolyline, fbm, rng, smoothstep } from "../engine/noise";
 import { DOOR_H, buildTerrain, rawHeight, type Terrain } from "../engine/terrain";
 import { bannerTex, blockTex, glowTex, shaftTex, signTex, waterNormalTex } from "../engine/textures";
+import { beds } from "../engine/reeds";
 import { Ford } from "../engine/ford";
 import { River, stations } from "../engine/river";
 import { haunts, RiverLife } from "../engine/riverlife";
@@ -381,10 +382,29 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
   terrain.waterAt = (x, z) => (ford.on(x, z) ? Math.min(0.25, waterAt(x, z)) : waterAt(x, z));
   terrain.pathAt = (x, z) => (ford.on(x, z) ? 1 : pathAt(x, z));
   const stream = new River(root, [creek, river], { x: RIVER_X - 9, z: 0, gap: 6, count: 4 }, waterNormalTex(), WATER, rawHeight, ford);
+  // flint and copper lie along the creek, and reeds must not hide them
+  const creekAt = (x: number, off: number): [number, number] => {
+    let best: [number, number] = [x, 45];
+    let bd = 1e9;
+    for (const [cx, cz] of CREEK) {
+      const d = Math.abs(cx - x);
+      if (d < bd) {
+        bd = d;
+        best = [cx, cz + off];
+      }
+    }
+    return best;
+  };
+  const flintSpots = [creekAt(-6, -3.2), creekAt(13, 3.4), creekAt(-24, -3.4), creekAt(30, -3.2)];
+  const copperSpots = [creekAt(0, 2.3), creekAt(-31, 2.8), creekAt(22, -2.9), creekAt(46, 3)];
+  const reach = (x: number, z: number, [px, pz]: [number, number]) => Math.hypot(x - px, z - pz);
+  const reedy = (x: number, z: number) =>
+    pathAt(x, z) < 0.12 && reach(x, z, [ford.at.x, ford.at.z]) > 6.5 && reach(x, z, [fbx, fbz]) > 6 && reach(x, z, [RIVER_X, 0]) > 15 && [...flintSpots, ...copperSpots].every((p) => reach(x, z, p) > 2.4);
   const riverLife = new RiverLife(
     root,
     [...haunts(bed, 9, 3.3, 100, 0.8), ...haunts(stations(river, rawHeight), 11, 8.5, 500, 5)],
     stream, WATER, terrain.waterAt, ford,
+    [...beds(bed, 4.2, 6.5, 900, rawHeight, reedy), ...beds(stations(river, rawHeight), 12.5, 13, 1300, rawHeight, reedy)],
   );
 
   // Broken Kingsbridge
@@ -583,19 +603,6 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
     col.circle(x, z, kind === "stone" ? 1.0 : kind === "iron" ? 1.6 : kind === "fibre" ? 0.2 : 0.5);
     nodes.push({ id, kind, item, tier, seal, x, z, y, max, mesh: gNode });
   };
-  const creekAt = (x: number, off: number): [number, number] => {
-    let best: [number, number] = [x, 45];
-    let bd = 1e9;
-    for (const [cx, cz] of CREEK) {
-      const d = Math.abs(cx - x);
-      if (d < bd) {
-        bd = d;
-        best = [cx, cz + off];
-      }
-    }
-    return best;
-  };
-  const flintSpots = [creekAt(-6, -3.2), creekAt(13, 3.4), creekAt(-24, -3.4), creekAt(30, -3.2)];
   flintSpots.forEach(([x, z], i) => mkNode("flint_" + i, "flint", x, z, 3));
   mkNode("wood_0", "wood", -9, 35, 3);
   const wood = NODE_DEFS.filter((d) => d.zone === "over" && d.kind === "wood" && d.x === undefined).slice(1);
@@ -609,7 +616,6 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
   ]));
   for (const [i, [x, z]] of ([[-6.5, 31.5], [-16, 52], [11, 76], [25, 92], [-30, 102], [8, 24]] as [number, number][]).entries()) mkNode("fibre_" + i, "fibre", x, z, 3);
   for (const [i, [x, z]] of ([[15, 55], [-25, 75], [35, 121]] as [number, number][]).entries()) mkNode("stone_" + i, "stone", x, z, 3);
-  const copperSpots = [creekAt(0, 2.3), creekAt(-31, 2.8), creekAt(22, -2.9), creekAt(46, 3)];
   copperSpots.forEach(([x, z], i) => mkNode("copper_" + i, "copper", x, z, 3));
   mkNode("iron_0", "iron", IRON.x, IRON.z, 4);
   mkNode("iron_1", "iron", IRON.x - 3, IRON.z + 30, 4);

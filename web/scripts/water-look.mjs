@@ -23,7 +23,7 @@ const VIEWS = [
   ["creek", 9, 40, 0.75, 0.3, 17.2, 4.5], ["bridge", 3, 36, 0.15, 0.42, 10, 5], ["river", 71, 16, 0.9, 0.3, 17.2, 5],
   ["span", 82, 0, 0.1, 0.35, 11, 5], ["wade", 24, 48.4, 1.4, 0.45, 12, 4.5], ["night", 9, 40, 0.75, 0.3, 22.5, 4.5],
   ["leap", 24, 45, 0.15, 0.42, 12, 2.5], ["ford", -18.5, 37.4, 0.55, 0.34, 17.2, 3.6], ["cross", -14.4, 37.2, 0, 0.5, 12, 3.6],
-  ["rain", 24, 48.4, 1.4, 0.45, 12, 4.5],
+  ["reeds", 0, 0, 0, 0.3, 17.2, 4], ["flush", 0, 0, 0, 0.32, 10, 4.5], ["rain", 24, 48.4, 1.4, 0.45, 12, 4.5],
 ];
 let feeding = true;
 try {
@@ -68,6 +68,35 @@ try {
         }
         await step(8);
       }
+    }
+    // from the bank to the nearest reed bed of --at (x,z), through it, and on toward its moorhen (an older build has neither)
+    if (name === "reeds" || name === "flush") {
+      const [ax, az] = arg("at", "30,44").split(",").map(Number);
+      await V("teleport", ax, az, "over");
+      await step(40);
+      const by = await V("river").catch(() => null);
+      const near = (l) => (l ?? []).slice().sort((p, q) => Math.hypot(p.x - ax, p.z - az) - Math.hypot(q.x - ax, q.z - az))[0];
+      const bed = near(by?.beds) ?? { x: ax, z: az, side: az < 47 ? -1 : 1 };
+      // a moorhen is walked up to from the bank it keeps to
+      const hen = name === "flush" && near(by?.hens);
+      if (hen) Object.assign(bed, { x: hen.x, z: hen.z, side: near(by.beds.slice().sort((p, q) => Math.hypot(p.x - hen.x, p.z - hen.z) - Math.hypot(q.x - hen.x, q.z - hen.z)).slice(0, 1)).side });
+      const back = bed.side * (name === "reeds" ? 2.6 : 7);
+      await V("teleport", bed.x + (name === "reeds" ? -0.8 : 0), bed.z + back, "over");
+      await V("face", bed.side > 0 ? Math.PI : 0, pitch);
+      await step(40);
+      await page.screenshot({ path: `${out}/${tag}-${phone ? "phone-" : ""}${quality}-${name}-0.png` });
+      log[name] = [bed];
+      let up = 0;
+      await page.keyboard.down("KeyW");
+      for (let k = 0; k < (name === "reeds" ? 9 : 24); k++) {
+        await V("renderMin", 100000);
+        await V("step", 6);
+        const r = await V("river").catch(() => null), s = await V("state");
+        log[name].push({ x: +s.x.toFixed(2), z: +s.z.toFixed(2), pressed: r?.pressed, hens: r?.hens?.map((h) => [+h.x.toFixed(1), +h.y.toFixed(2), +h.z.toFixed(1), +h.wing.toFixed(1)]) });
+        if (r?.hens?.some((h) => h.wing > 0.9) && ++up > 2) break;
+      }
+      await page.keyboard.up("KeyW");
+      await step(1);
     }
     // hold W over the creek by the hunters' ford and write down how it went; the still is taken in midstream
     if (name === "cross") {

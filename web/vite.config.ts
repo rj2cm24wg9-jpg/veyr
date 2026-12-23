@@ -69,7 +69,7 @@ export default defineConfig({
           // Game-*.js stays under the 900 kB budget; still a static dependency, loaded with the game.
           if (/\/src\/game\/world\/hearthfen-[^/]+\.ts$/.test(id)) return "hearthfen";
           // the creek and river: mostly shader text, and Game-*.js has no room to spare for it
-          if (/\/src\/game\/engine\/(river|riverlife|ford)\.ts$/.test(id)) return "water";
+          if (/\/src\/game\/engine\/(river|riverlife|ford|reeds)\.ts$/.test(id)) return "water";
           if (id.includes("node_modules/three/examples/jsm/loaders/KTX2Loader") || id.includes("node_modules/three/examples/jsm/libs/zstddec")) return "three-ktx2";
           if (id.includes("node_modules/three/")) return "three";
         },

@@ -1,3 +1,4 @@
+import { homePaneColor } from "../engine/home-windows";
 import * as THREE from "three";
 import { boxUV } from "../engine/kit";
 import type { Ctx } from "./props";
@@ -77,8 +78,8 @@ export function doorModule(ctx: Ctx, f: Frame, x: number, z: number, plinth: num
   return f.at(x, 0, z + 1.2);
 }
 
-export function windowModule(ctx: Ctx, f: Frame, x: number, z: number, y: number, rot = 0) {
-  put(ctx, "window", new THREE.BoxGeometry(0.76, 0.64, 0.08), f, x, y, z, 0, rot, 0, 0xffffff, false);
+export function windowModule(ctx: Ctx, f: Frame, x: number, z: number, y: number, rot = 0, glass: THREE.ColorRepresentation = 0xffffff) {
+  put(ctx, "window", new THREE.BoxGeometry(0.76, 0.64, 0.08), f, x, y, z, 0, rot, 0, glass, false);
   put(ctx, "flat", boxUV(0.94, 0.1, 0.18), f, x, y - 0.37, z, 0, rot, 0, WOOD);
   put(ctx, "flat", boxUV(0.08, 0.68, 0.12), f, x, y, z, 0, rot, 0, WOOD);
   for (const side of [-1, 1]) put(ctx, "flat", boxUV(0.08, 0.68, 0.12), f, x + (rot === 0 ? side * 0.44 : 0), y, z + (rot === 0 ? 0 : side * 0.44), 0, rot, 0, WOOD, false);
@@ -104,7 +105,7 @@ export function buildVillageHouse(ctx: Ctx, x: number, z: number, w: number, d: 
   const door = doorModule(ctx, f, dx, d / 2 + 0.08, plinth);
   for (const [wx, wz, wr] of [[-w / 2 + 1.1, d / 2 + 0.06, 0], [w / 2 - 1.1, d / 2 + 0.06, 0], [0, -d / 2 - 0.06, Math.PI]]) {
     if (Math.abs(wx - dx) < 1.25 && wr === 0) continue;
-    windowModule(ctx, f, wx, wz, plinth + 1.55, wr);
+    windowModule(ctx, f, wx, wz, plinth + 1.55, wr, homePaneColor(spec.seed ?? 0));
     const p = f.at(wx, plinth + 1.55, wz);
     ctx.glows.push({ x: p.x, y: p.y, z: p.z, size: 2.2, color: 0xffa040 });
   }

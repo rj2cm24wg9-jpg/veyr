@@ -1,0 +1,38 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import * as THREE from "three";
+import { homeLightsAt, homePaneColor, homeTurn, homeWindows } from "./home-windows.ts";
+
+/** the seeds of the Hearthfen houses (world/overworld.ts) */
+const HOMES = [1, 2, 3, 4, 5, 6, 8];
+
+test("homes take their turns at different moments, the same for everyone", () => {
+  const turns = HOMES.map(homeTurn).sort();
+  for (const t of turns) assert.ok(t >= 0 && t < 1);
+  assert.ok(turns[turns.length - 1] - turns[0] > 0.7, "spread over the evening");
+  for (let i = 1; i < turns.length; i++) assert.ok(turns[i] - turns[i - 1] > 0.05, "no two together");
+});
+
+test("every home is dark without lamps and fully lit when they are", () => {
+  for (const turn of [0, 0.5, 1]) {
+    const [from, to] = homeLightsAt(turn);
+    assert.ok(from > 0 && to > from && to <= 1);
+  }
+});
+
+test("a home's pane is told apart from lantern glass and other windows by its colour", () => {
+  const c = homePaneColor(1);
+  assert.equal(c.r, 1);
+  assert.equal(c.g, 0);
+  assert.notEqual(new THREE.Color(0xffffff).g, 0);
+  assert.notEqual(new THREE.Color(0xdfeaff).g, 0);
+});
+
+test("the shader hooks land in three's own standard material", () => {
+  const mat = homeWindows(new THREE.MeshStandardMaterial());
+  const lib = THREE.ShaderLib.standard;
+  const shader = { vertexShader: lib.vertexShader, fragmentShader: lib.fragmentShader } as Parameters<THREE.Material["onBeforeCompile"]>[0];
+  mat.onBeforeCompile(shader, undefined as unknown as THREE.WebGLRenderer);
+  assert.match(shader.vertexShader, /vPane = vec4/);
+  assert.match(shader.fragmentShader, /totalEmissiveRadiance = mix/);
+});

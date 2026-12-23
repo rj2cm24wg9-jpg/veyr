@@ -1,3 +1,4 @@
+import { homeWindows } from "./home-windows.ts";
 import * as THREE from "three";
 import { leafLit, painted, windy, windyBaked } from "./kit.ts";
 import { withRelief } from "./surface.ts";
@@ -34,7 +35,7 @@ export function makeMaterials() {
     flagstone: R(flagstoneTex(), 0.92, { depth: 3.4, wear: 1 }),
     flat: L({}, 1),
     metal: new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.85, roughness: 0.24 }),
-    window: new THREE.MeshStandardMaterial({ color: 0x2a2018, emissive: 0xffb050, emissiveIntensity: 0, roughness: 0.28 }),
+    window: homeWindows(new THREE.MeshStandardMaterial({ color: 0x2a2018, emissive: 0xffb050, emissiveIntensity: 0, roughness: 0.28 })),
     ember: new THREE.MeshBasicMaterial({ color: 0xff7a2a }),
     bark: R(barkTex(false), 1, { depth: 4, wear: 0.3 }),
     fern: fernMaterial(),

@@ -64,6 +64,8 @@ try {
   ok("whole for both", [(await seam(a)).left, (await seam(b)).left], [4, 4]);
 
   ok("Aldith strikes", await strike(a), 3);
+  await sleep(700);
+  await shots("0-sounded");
   await sleep(3000);
   ok("Bertil's rock is untouched, on screen and in the realm", [(await seam(b)).left, await saved(a), await saved(b)], [4, 3, null]);
   ok("both strike at once", await Promise.all([strike(a), strike(b)]), [2, 3]);

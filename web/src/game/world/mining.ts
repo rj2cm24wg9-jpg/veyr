@@ -3,12 +3,15 @@ import { mineCenter, ORES, SEAMS } from "../data/mining";
 import { ZONES, type ZoneId } from "../data/zones";
 import type { Colliders } from "./collide";
 import type { SeamNode } from "./nodes";
-import { seamMesh, slopeAt, type SeamShape } from "./seam-rock";
+import { GLANCE, nextDig, proven, prospector, WALK, type Dig } from "./seam-prospect";
+import { lens, seamMesh, slopeAt, type SeamShape } from "./seam-rock";
+import { struck } from "./seam-state";
 
 /** An instanced mesh for each shape a zone uses: loose rocks and tall deposits, or a mine's own walls. */
 export function seamNodes(root: THREE.Object3D, zone: ZoneId, ground: (x: number, z: number) => number, col?: Colliders): SeamNode[] {
   const out: SeamNode[] = [];
   const at = SEAMS.filter((s) => s.zone === zone);
+  const digs: Dig[] = [], sounding = at.length > 1 ? prospector(root, ground, zone === "mine" ? ZONES.mine.ox : null) : null;
   for (const face of [false, true]) {
     const seams = at.filter((s) => s.face === face);
     if (!seams.length) continue;
@@ -28,9 +31,18 @@ export function seamNodes(root: THREE.Object3D, zone: ZoneId, ground: (x: number
       mesh.setMatrixAt(i, transform.matrix);
       mesh.setColorAt(i, new THREE.Color(data.color));
       const show = seam(s.id, i, data.hits, data.yield, data.item.startsWith("gem_"), slopeAt(transform.matrix, ground));
-      let shown: number = data.hits;
-      const showDamage = (left: number) => { shown = left; show(left); };
-      col?.circle(x, z, face ? 1.35 : 1, () => shown > 0);
+      const dig: Dig = { id: s.id, ore: s.ore, x, y, z, left: data.hits };
+      digs.push(dig);
+      const showDamage = (left: number) => {
+        const was = dig.left;
+        dig.left = left;
+        show(left);
+        // a blow, not a saved seam read in from across the land: it sounds the rock
+        if (!sounding || !struck(was, left) || Math.hypot(lens.x - x, lens.z - z) > 14) return;
+        const to = nextDig(digs, dig, proven(data.tier, was - left));
+        if (to) sounding.sound(dig, to, left > 0 ? GLANCE : WALK);
+      };
+      col?.circle(x, z, face ? 1.35 : 1, () => dig.left > 0);
       out.push({ id: s.id, item: data.item, kind: s.ore, tier: data.tier, max: data.hits, seal: null, x, y, z, seam: s, showDamage });
     }
     mesh.computeBoundingSphere();

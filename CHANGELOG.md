@@ -11,6 +11,8 @@
 - Ore knocked loose lies at the foot of the rock, so the work done is there to count. The blow that breaks the seam sweeps it all up, and what the seam pays leaps from where it lay.
 - Each blow makes the stone round the wound jump. The last one bursts the rock apart in chunks that tumble into the heap, and when the seam returns they climb back from the foot up and lock together. A reload keeps the wound where it was struck.
 - A spent seam is a heap of cold ash. Ore then sprouts on it a lump at a time over the respawn, while the heap swells and its colour climbs from the foot, so how far along it is shows at a glance. When it is ready it heaves back up, and a slow gleam passes over ore that can be worked. A reload finds the sprouts where they were (kept with the character on the device).
+- Every blow sounds the rock, and the nearest seam your pick can work answers: sparks of its ore's colour run over the ground toward it, more of them abreast for richer ore, and it beats like a struck bell with motes rising over it. Break a seam and the trail stays long enough to walk by. If all are spent, it points to the one due back first.
+- A renewing seam now begins with glints that wink in the rubble before they swell into ore.
 - Ore on a gallery wall no longer fills the screen when the camera backs into it.
 - Hits, yields, respawn time and saves are unchanged. Same draws as before and no more triangles. The rocks are original work (`tools/asset-pipeline/ore_seam.py`).
 

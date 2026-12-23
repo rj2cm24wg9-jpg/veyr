@@ -45,7 +45,7 @@ try {
     await p.V("god", true);
   }
   log(`${count} in the world at level ${level}, 20 XP short of ${level + 1}`);
-  for (const [i, p] of P.entries()) await p.teleport(def.zone, def.x + (i ? 4 : -1), def.z - 7);
+  for (const [i, p] of P.entries()) await p.teleport(def.zone, def.x + (i ? 4 : -1), def.z - Math.min(7, def.r * 0.7));
   const seen = await until(async () => (await Promise.all(P.map((p) => p.V("bossState", id)))).every((b) => b && !["dormant", "intro"].includes(b.st)), { timeout: 60000 });
   if (!seen.ok) for (const p of P) log("not woken:", JSON.stringify({ boss: await p.V("bossState", id), me: await p.state().then(({ x, z, zone, mode, hp, frameN }) => ({ x, z, zone, mode, hp, frameN })) }));
   assert.ok(seen.ok, "the fight starts");
@@ -87,9 +87,11 @@ try {
     await until(async () => (await p.V("bossState", id)).st === "dead", { timeout: 90000, every: 100 });
     await shot(p, i, "1-fallen");
     log(`P${i + 1} at the fall:`, JSON.stringify({ boss: await p.V("bossState", id), me: await p.state().then((s) => ({ x: s.x, z: s.z, act: s.action })), body: await p.V("bossOnScreen", id) }));
-    const seen = await p.V("bossOnScreen", id, true);
-    log(`P${i + 1} in front of the body:`, seen?.front ?? "nothing");
+    const seen = (await until(async () => { const s = await p.V("bossOnScreen", id, true); return s?.met !== null && s; }, { timeout: 8000, every: 150 })).value || null;
+    log(`P${i + 1} in front of the body:`, seen?.front ?? "nothing", "| its body fills", seen?.met, "% of the picture");
     if (!measure) assert.ok(seen && !seen.front, `P${i + 1} has a clear view of the body`);
+    // on a phone the seven bodies fill 0.74 to 4.9 % where they lie in plain sight, and one sunk under the floor 0
+    if (!measure) assert.ok(seen.met >= 0.3, `P${i + 1} sees a body where the boss fell, not bare floor`);
     const prize = await until(async () => (await mode()) === "reward", { timeout: 60000, every: 100 });
     assert.ok(prize.ok, "the prize screen opens");
     await shot(p, i, "2-prize");

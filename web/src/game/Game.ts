@@ -1095,7 +1095,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const INTRO_CAM = 3.2;
   let introCam = 0;
   /** the fallen boss has the screen: the view leaves the hero for the body, and waits on it behind the prize (seconds in, seconds since it lay still, and how far the shot has let go) */
-  let fallShot: { b: Boss; t: number; down: number; prize: boolean; out: number; view: FallView } | null = null;
+  let fallShot: { b: Boss; t: number; down: number; prize: boolean; out: number; view: FallView; ax: number; az: number } | null = null;
   const FALL_IN = 0.7;
   const FALL_HOLD = 2.6;
   let introBoss: { x: number; y: number; z: number; def: BossDef } | null = null;
@@ -6122,13 +6122,16 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         const w = Math.min(1, f.t / FALL_IN) * (1 - f.out);
         const e = w * w * (3 - 2 * w);
         const { side, rad, up } = f.view;
+        const lies = bodyMiddle(b);
+        f.ax += (lies.x - f.ax) * Math.min(1, rdt * 3);
+        f.az += (lies.z - f.az) * Math.min(1, rdt * 3);
         const a0 = Math.atan2(P.x - b.x, P.z - b.z) + side + f.t * 0.02;
         const fx = b.x + Math.sin(a0) * rad;
         const fz = b.z + Math.cos(a0) * rad;
         const fy = Math.max(groundAt(fx, fz) + 0.8, b.y + up);
         const here = camera.position.clone();
         camera.position.set(here.x + (fx - here.x) * e, here.y + (fy - here.y) * e, here.z + (fz - here.z) * e);
-        camera.lookAt(x + (b.x - x) * e, camTgt.y + (b.y + 0.7 - camTgt.y) * e, z + (b.z - z) * e);
+        camera.lookAt(x + (f.ax - x) * e, camTgt.y + (b.y + 0.7 - camTgt.y) * e, z + (f.az - z) * e);
       }
     }
     void dt;
@@ -6986,12 +6989,28 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     void rdt;
   }
 
+  let probeDepth: THREE.MeshDepthMaterial | null = null;
+  /** The middle of a boss's body as it lies (its bones; a boss without any is where it stands), at most 2 from its feet. */
+  function bodyMiddle(b: Boss) {
+    let x = 0, z = 0, n = 0;
+    const p = new THREE.Vector3();
+    (b as { rig?: { group?: THREE.Object3D } }).rig?.group?.traverseVisible((o) => {
+      if (!(o as THREE.Bone).isBone) return;
+      p.setFromMatrixPosition(o.matrixWorld);
+      x += p.x, z += p.z, n++;
+    });
+    if (!n) return { x: b.x, z: b.z };
+    const dx = x / n - b.x, dz = z / n - b.z;
+    const k = Math.min(1, 2 / Math.max(1e-6, Math.hypot(dx, dz)));
+    return { x: b.x + dx * k, z: b.z + dz * k };
+  }
+
   /** The moment a boss goes down: its name is said, and the view turns to it from the side nothing stands in. */
   function bossFell(b: Boss) {
     showBanner(b.def.name.split(",")[0], "has fallen", "fell");
     if (FREEZE || CALM_FLASH) return;
     const a0 = Math.atan2(P.x - b.x, P.z - b.z);
-    fallShot = { b, t: 0, down: 0, prize: false, out: 0, view: fallView((x, z, pad) => env.col.hit(x, z, pad), b.x, b.z, a0, b.y > groundAt(b.x, b.z) + 1, (at) => !!b.hidden?.(at)) };
+    fallShot = { b, t: 0, down: 0, prize: false, out: 0, ax: b.x, az: b.z, view: fallView((x, z, pad) => env.col.hit(x, z, pad), b.x, b.z, a0, b.yaw, b.y > groundAt(b.x, b.z) + 1, (at) => !!b.hidden?.(at)) };
   }
 
   function finishCookie() {
@@ -9752,22 +9771,56 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const b = bosses.get(id);
       return b ? bossHit(b, dmg, true, false) : 0;
     },
-    /** where a boss's body stands on this screen (0..1 across and down), or null when it is not in the picture; `ray` also asks what is drawn in front of it (slow) */
+    /** where a boss's body stands on this screen (0..1 across and down), or null when it is not in the picture; `ray` also asks what is drawn in front of it, and how much of the picture its body fills (percent, slow; null: ask again) */
     bossOnScreen: (id: string, ray = false) => {
       const b = bosses.get(id);
       if (!b || b.def.zone !== P.zone) return null;
-      const at = new THREE.Vector3(b.x, b.y + 0.6, b.z);
+      const mid = bodyMiddle(b);
+      const at = new THREE.Vector3(mid.x, b.y + 0.6, mid.z);
       let front: string | null = null;
+      let met: number | null = null;
       if (ray) {
         const d = at.distanceTo(camera.position);
         const cast = new THREE.Raycaster(camera.position.clone(), at.clone().sub(camera.position).normalize(), 0.1, Math.max(0.2, d - 1.8));
         cast.camera = camera;
         const shown = (o: THREE.Object3D | null): boolean => !o || (o.visible && shown(o.parent));
-        const hit = cast.intersectObject(scene, true).find((h) => (h.object as THREE.Mesh).isMesh && shown(h.object));
-        if (hit) front = `${hit.object.name || hit.object.parent?.name || hit.object.type} at ${hit.distance.toFixed(1)} of ${d.toFixed(1)}`;
+        const first = () => cast.intersectObject(scene, true).find((h) => (h.object as THREE.Mesh).isMesh && shown(h.object));
+        const hit = first();
+        // how near everything is, drawn small with its body and without it: what changes is what can be seen of it
+        const own = b as { rig?: { group?: THREE.Object3D }; group?: THREE.Object3D };
+        const body = own.rig?.group ?? own.group;
+        if (body) {
+          const w = 211, h = 98;
+          const rt = new THREE.WebGLRenderTarget(w, h);
+          const depth = (probeDepth ??= new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide }));
+          const draw = (on: boolean) => {
+            const was = body.visible;
+            body.visible = on;
+            const px = new Uint8Array(w * h * 4);
+            const old = renderer.getRenderTarget();
+            const over = scene.overrideMaterial;
+            scene.overrideMaterial = depth;
+            renderer.setRenderTarget(rt);
+            renderer.clear();
+            renderer.render(scene, camera);
+            scene.overrideMaterial = over;
+            renderer.readRenderTargetPixels(rt, 0, 0, w, h, px);
+            renderer.setRenderTarget(old);
+            body.visible = was;
+            return px;
+          };
+          const p0 = draw(false), p1 = draw(true);
+          rt.dispose();
+          // a frame with nothing at all in it is one the shader was not ready for, and says nothing
+          if (p1.some((v, k) => k % 4 < 3 && v > 0)) {
+            let n = 0;
+            for (let k = 0; k < p0.length; k += 4) if (p0[k] !== p1[k] || p0[k + 1] !== p1[k + 1] || p0[k + 2] !== p1[k + 2]) n++;
+            met = Math.round((10000 * n) / (w * h)) / 100;
+          }
+        }
       }
       const v = at.project(camera);
-      return v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1 ? { x: (v.x + 1) / 2, y: (1 - v.y) / 2, shot: !!fallShot, front } : null;
+      return v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1 ? { x: (v.x + 1) / 2, y: (1 - v.y) / 2, shot: !!fallShot, front, met } : null;
     },
     bossState: (id: string) => {
       const b = bosses.get(id);

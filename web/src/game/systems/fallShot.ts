@@ -22,23 +22,38 @@ function near(hit: Solid, x: number, z: number, r: number) {
 /** Whether what a boss lies on hides it from a view at this bearing. */
 export type Hides = (bearing: number) => boolean;
 
-/** `toHero`: the bearing from the body to the hero. `raised`: it lies on top of something, which is under the view and not in its way. */
-export function fallView(hit: Solid, x: number, z: number, toHero: number, raised = false, hides?: Hides): FallView {
-  let best = SIDES[0];
-  let bestN = -1;
+/** how far the head or the feet may lie from where it stood */
+const LENGTH = 2;
+
+/** Nothing solid on the straight line between two points, but for the last stretch at the body's end. */
+function sees(hit: Solid, x0: number, z0: number, x1: number, z1: number) {
+  const len = Math.hypot(x1 - x0, z1 - z0);
+  for (let s = 0; s < len - 0.4; s += 0.25) if (hit(x0 + ((x1 - x0) * s) / len, z0 + ((z1 - z0) * s) / len, 0.3)) return false;
+  return true;
+}
+
+/**
+ * `toHero`: the bearing from the body to the hero. `yaw`: the way it faced; it lies along that line, forwards or back.
+ * `raised`: it lies on top of something, which is under the view and not in its way.
+ */
+export function fallView(hit: Solid, x: number, z: number, toHero: number, yaw: number, raised = false, hides?: Hides): FallView {
   const start = raised ? 3.4 : 1.5;
   const all = Math.floor((RAD + 0.4 - start) / STEP) + 1;
+  let best = SIDES[0];
+  let bestN = -1;
   for (const side of SIDES) {
     if (hides?.(toHero + side)) continue;
+    const sin = Math.sin(toHero + side);
+    const cos = Math.cos(toHero + side);
     let n = 0;
     for (; n < all; n++) {
       const s = start + n * STEP;
-      const px = x + Math.sin(toHero + side) * s;
-      const pz = z + Math.cos(toHero + side) * s;
-      if (s > 2.4 ? near(hit, px, pz, ROOM) : hit(px, pz, 0.3)) break;
+      if (s > 2.4 ? near(hit, x + sin * s, z + cos * s, ROOM) : hit(x + sin * s, z + cos * s, 0.3)) break;
     }
-    if (n === all) return { side, rad: RAD, up: 2.1 };
+    // head and feet each in plain sight count for more than any side's room short of that
+    if (n === all && !raised) for (const k of [-LENGTH, LENGTH]) if (sees(hit, x + sin * RAD, z + cos * RAD, x + Math.sin(yaw) * k, z + Math.cos(yaw) * k)) n++;
+    if (n === all + (raised ? 0 : 2)) return { side, rad: RAD, up: 2.1 };
     if (n > bestN) (best = side), (bestN = n);
   }
-  return { side: best, rad: 3.4, up: 6 };
+  return bestN >= all ? { side: best, rad: RAD, up: 2.1 } : { side: best, rad: 3.4, up: 6 };
 }

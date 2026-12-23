@@ -2,7 +2,8 @@ import * as THREE from "three";
 import { GUARD_BREAK_STAGGER, RIPOSTE_WINDOW } from "../systems/combat/riposte.ts";
 import { tag } from "../engine/tag.ts";
 import { CRACK, CRACKS, EMBER, SOOT } from "./blocking.ts";
-import { heroParries, heroStamina } from "./hero-stamina.ts";
+import { heroGuard } from "./hero-guard.ts";
+import { ParryCue } from "./parry-cue.ts";
 
 /**
  * CB-04 seen from behind: a guard about to go sags and cracks, a broken one throws your own hero
@@ -20,7 +21,9 @@ export class Stagger {
   strain = 0;
   /** seconds since a parry, while its riposte is there to take; -1 when there is none */
   turned = -1;
-  private parries = heroParries.n;
+  private parries = heroGuard.parries;
+  private cue = new ParryCue();
+  private dt = 0;
   private guarded = false;
   private last = 0;
   private long = false;
@@ -28,12 +31,13 @@ export class Stagger {
 
   /** Once a frame, with the pose's own clock (`at`, 0 to 1 through the action). */
   step(action: string, at: number, block: boolean, dt: number) {
+    heroGuard.clock += this.dt = dt;
     if (this.turned >= 0 && ((this.turned += dt) >= RIPOSTE_WINDOW || SPENT.has(action))) this.turned = -1;
-    if (heroParries.n !== this.parries) {
-      this.parries = heroParries.n;
+    if (heroGuard.parries !== this.parries) {
+      this.parries = heroGuard.parries;
       this.turned = 0;
     }
-    this.strain = block || (this.guarded && action === "hurt") ? THREE.MathUtils.clamp(1 - heroStamina.share / CRACKS, 0, 1) : 0;
+    this.strain = block || (this.guarded && action === "hurt") ? THREE.MathUtils.clamp(1 - heroGuard.stamina / CRACKS, 0, 1) : 0;
     if (action !== "hurt") {
       this.guarded = block;
       this.long = false;
@@ -65,6 +69,7 @@ export class Stagger {
   /** The crack that runs across the shield in first person, beside the arm that holds it, or a glint
    *  over the drawn sword that dwindles as the riposte runs out. One draw, only while there is something to say. */
   show(hero: THREE.Object3D) {
+    this.cue.step(hero, this.dt);
     const broke = this.at >= 0, riposte = !broke && this.turned >= 0, grown = broke ? CRACK.length : Math.ceil(Math.sqrt(this.strain) * CRACK.length);
     if (!grown && !riposte) {
       if (this.mark) this.mark.visible = false;

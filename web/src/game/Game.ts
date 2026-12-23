@@ -681,7 +681,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const fireflies = createFireflies(quality === "low" ? 36 : 90, pxScale);
   scene.add(fireflies.points);
   scene.add(dust.points, sparks.points);
-  const woodcutting = new Woodcutting({ burst: (...a) => dust.burst(...a), landed: (at) => audio.thud(nodeAt(at)) });
+  const woodcutting = new Woodcutting({
+    burst: (...a) => dust.burst(...a), landed: (at) => audio.thud(nodeAt(at)),
+    dropped: (at) => audio.thud({ ...nodeAt(at), vol: 0.5 }),
+    ground: (x, z) => groundAt(x, z), solid: (x, z, r) => world?.col.resolve(x, z, r) ?? { x, z },
+  });
   scene.add(woodcutting.root);
   scene.add(weather.root);
   const decals = new DecalPool(scene, shared.time);

@@ -5,7 +5,8 @@ import { registerHooks } from "node:module";
 import type { NodeDef } from "./world/nodes.ts";
 import { treeGeo } from "./engine/kit.ts";
 import { NODE_DEFS } from "./data/world.ts";
-import { FALL_SECONDS, MARK_RANGE, Woodcutting, fallAngle, markGeo, notchGeo } from "./woodcutting.ts";
+import { setLowTierModels } from "./engine/lowTier.ts";
+import { FALL_SECONDS, GATHER_SIGHT, MARK_RANGE, Woodcutting, fallAngle, gatherSize, markGeo, notchGeo } from "./woodcutting.ts";
 
 registerHooks({
   resolve(specifier, context, nextResolve) {
@@ -117,4 +118,27 @@ test("woodcutting: the fall only goes over, and paint and cut sit just proud of 
       assert.ok(gap > 0.001 && gap < 0.05, `gap ${gap}`);
     }
   }
+});
+
+test("Low: a rock to gather shrinks away in the distance and is whole again up close, whatever its count did to its size", () => {
+  const body = new THREE.Mesh(new THREE.SphereGeometry(1), new THREE.MeshBasicMaterial()), holder = new THREE.Group();
+  holder.add(body);
+  holder.scale.setScalar(0.35); // spent: the game sizes the holder
+  const node = { id: "stone", tier: 0, x: 0, y: 0, z: 0, max: 3, mesh: holder };
+  const w = new Woodcutting({ burst() {}, landed() {} });
+  const at = (x: number) => { w.update(1 / 30, [node], () => 3, () => 0, { x, y: 0, z: 0 }, false); return body.visible ? body.scale.x : 0; };
+  setLowTierModels(() => true);
+  try {
+    const list = [node];
+    const walk = (x: number) => { w.update(1 / 30, list, () => 3, () => 0, { x, y: 0, z: 0 }, false); return body.visible ? body.scale.x : 0; };
+    assert.equal(walk(GATHER_SIGHT * 1.1), 0);
+    let was = 0;
+    for (let x = GATHER_SIGHT * 1.1; x > 2; x -= 0.25) { const now = walk(x); assert.ok(now - was < 0.05 && now >= was); was = now; }
+    assert.equal(was, 1);
+    assert.equal(holder.scale.x, 0.35);
+    assert.ok(gatherSize(60, 2) > gatherSize(60, 1), "bigger ones show from further off");
+  } finally {
+    setLowTierModels(() => false);
+  }
+  assert.equal(at(500), 1, "other tiers always show it");
 });

@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { distToPolyline, rng } from "../engine/noise";
-import { fernGeo } from "../engine/kit";
+import { fernGeo, type Gathered } from "../engine/kit";
 import { fernMaterial } from "../engine/materials";
 import { tag } from "../engine/tag";
 import { CLEARINGS, PATH_MAIN, PATH_SHRINE } from "./layout";
@@ -8,7 +8,7 @@ import { CLEARINGS, PATH_MAIN, PATH_SHRINE } from "./layout";
 /**
  * The ferns that have grown in along the road to the old oath grove, where Bram keeps his watch. They crowd the verge
  * and the grove's edge but never the road or the fighting ground, and part for whoever wades in (engine/brush.ts).
- * One draw, on every tier, and none from beyond the wood.
+ * One draw, and none from beyond the wood; on Low they join the one draw that wood's other ferns already make.
  */
 const GROVE = CLEARINGS.find((c) => c.name === "shrine")!;
 export const VERGE = { near: 1.9, far: 4.3, along: 105, ring: 34, sight: 58 } as const;
@@ -40,12 +40,15 @@ export function vergeFerns(clear: (x: number, z: number) => boolean): Fern[] {
 export function buildOathVerge(parent: THREE.Object3D, groundAt: (x: number, z: number) => number, clear: (x: number, z: number) => boolean) {
   const ferns = vergeFerns(clear);
   if (!ferns.length) return;
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), p = new THREE.Vector3(), s = new THREE.Vector3();
+  const at = (f: Fern, x: number, y: number, z: number) => m.compose(p.set(f.x - x, groundAt(f.x, f.z) - y - 0.04, f.z - z), q.setFromAxisAngle(up, f.yaw), s.setScalar(f.size));
+  const wood = parent.children.find((o) => o.userData.gathered)?.userData.gathered as Gathered | undefined;
+  if (wood) return wood.add(ferns.map((f) => at(f, 0, 0, 0).clone()));
   const cx = ferns.reduce((s, f) => s + f.x, 0) / ferns.length, cz = ferns.reduce((s, f) => s + f.z, 0) / ferns.length, cy = groundAt(cx, cz);
   const mesh = new THREE.InstancedMesh(fernGeo(), fernMaterial(), ferns.length);
   mesh.name = "oath-verge";
   mesh.receiveShadow = true;
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), p = new THREE.Vector3(), s = new THREE.Vector3();
-  ferns.forEach((f, i) => mesh.setMatrixAt(i, m.compose(p.set(f.x - cx, groundAt(f.x, f.z) - cy - 0.04, f.z - cz), q.setFromAxisAngle(up, f.yaw), s.setScalar(f.size))));
+  ferns.forEach((f, i) => mesh.setMatrixAt(i, at(f, cx, cy, cz)));
   mesh.computeBoundingSphere();
   const lod = tag(new THREE.LOD(), "foliage", "over");
   lod.position.set(cx, cy, cz);

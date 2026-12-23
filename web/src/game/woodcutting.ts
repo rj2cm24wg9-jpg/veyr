@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { stepBrush } from "./engine/brush.ts";
+import { lowTier } from "./engine/lowTier.ts";
 import { rng } from "./engine/noise.ts";
 import { surface } from "./engine/surface.ts";
 import { tag } from "./engine/tag.ts";
@@ -15,6 +16,12 @@ export type ChopFx = {
 
 /** Marks show from this far off; past it the wood reads as woods. */
 export const MARK_RANGE = 38;
+/**
+ * Low: a rock or plant to gather shows out to this many times its own size (a flint patch 40 m, a boulder 60 m, an iron
+ * seam 90 m), where it is a few pixels tall. It grows in over the last fifth of the way, so it never appears at full size.
+ */
+export const GATHER_SIGHT = 45;
+export const gatherSize = (away: number, radius: number) => Math.min(1, Math.max(0, (1 - away / (radius * GATHER_SIGHT)) * 5));
 /** The realm's own wait before a cut tree stands again (vm_gather). */
 export const REGROW_SECONDS = 75;
 export const FALL_SECONDS = 1.7;
@@ -149,6 +156,7 @@ type Tree = {
   /** which way the axe came from, and which way it goes over */
   dx: number; dz: number; landed: boolean; moved: boolean;
 };
+type Patch = { x: number; z: number; body: THREE.Mesh; radius: number };
 type Log = { t: number; tree: Tree; mine: boolean; x: number; y: number; z: number; vx: number; vy: number; vz: number; spin: number };
 
 type Left = (n: unknown) => number;
@@ -176,6 +184,7 @@ export class Woodcutting {
   private readonly logs: (Log | null)[] = Array(MAX_LOGS).fill(null);
   private from: readonly unknown[] | null = null;
   private trees: Tree[] = [];
+  private patches: Patch[] = [];
   private mine = 9;
 
   constructor(fx: ChopFx) {
@@ -201,6 +210,12 @@ export class Woodcutting {
     stepBrush(dt, hero); // the undergrowth parts round the woodcutter as they walk
     if (nodes !== this.from) this.enter(nodes, left as unknown as Left);
     this.mine = chopping ? 0 : this.mine + dt;
+    const low = lowTier();
+    for (const p of this.patches) {
+      const k = low ? gatherSize(Math.hypot(p.x - hero.x, p.z - hero.z), p.radius) : 1;
+      p.body.visible = k > 0;
+      if (k > 0) p.body.scale.setScalar(k);
+    }
     let any = false;
     for (const t of this.trees) any = this.tree(t, dt, (left as unknown as Left)(t.node), regrow(t.node.id), hero) || any;
     for (let i = 0; i < MAX_LOGS; i++) any = this.log(i, dt, hero) || any;
@@ -215,8 +230,16 @@ export class Woodcutting {
     this.from = nodes;
     const seen = new Map<THREE.Object3D, number>();
     this.trees = [];
+    this.patches = [];
     for (const n of nodes as readonly (ChopTree & { growTree?: unknown })[]) {
-      if (!n.growTree) continue;
+      if (!n.growTree) {
+        // the node's own holder shrinks as it is spent, so this sizes the one mesh inside it
+        const body = n.mesh?.children[0] as THREE.Mesh | undefined;
+        if (!body?.isMesh) continue;
+        if (!body.geometry.boundingSphere) body.geometry.computeBoundingSphere();
+        this.patches.push({ x: n.x, z: n.z, body, radius: body.geometry.boundingSphere!.radius });
+        continue;
+      }
       const i = seen.get(n.mesh) ?? 0;
       seen.set(n.mesh, i + 1);
       const slot = this.trees.length;

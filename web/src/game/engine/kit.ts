@@ -295,13 +295,47 @@ const LOD_STEP = 2;
 /** Moved this far (m) since a chunk was last chosen, or first seen: choose it at once (a teleport, a new zone). */
 const LOD_JUMP = 12;
 
+/** A plant in the wind, or pushed aside, stays within this (m) of where it was planted. */
+const SWAY_ROOM = 1.5;
+/** A tree is measured in slices this tall (m): a crown that hangs over the camera is not in view because its trunk's box would be. */
+const SLICE = 6;
+const tri = new THREE.Box3();
+const corner = new THREE.Vector3();
+
+/** The space a plant takes up, as a stack of boxes. */
+function plantBoxes(shapes: THREE.BufferGeometry[]) {
+  const whole = new THREE.Box3();
+  for (const g of shapes) {
+    g.computeBoundingBox();
+    whole.union(g.boundingBox!);
+  }
+  const base = whole.min.y, n = Math.max(1, Math.floor((whole.max.y - base) / SLICE));
+  if (n === 1) return [whole.expandByScalar(SWAY_ROOM)];
+  const boxes = Array.from({ length: n }, () => new THREE.Box3());
+  const slice = (y: number) => Math.min(n - 1, Math.floor((y - base) / SLICE));
+  for (const g of shapes) {
+    const pos = g.getAttribute("position"), idx = g.index!;
+    for (let i = 0; i < idx.count; i += 3) {
+      tri.makeEmpty();
+      for (let k = 0; k < 3; k++) tri.expandByPoint(corner.fromBufferAttribute(pos, idx.getX(i + k)));
+      for (let k = slice(tri.min.y); k <= slice(tri.max.y); k++) boxes[k].union(tri);
+    }
+  }
+  // a triangle that crosses slices is in each of them, so each can stop at its own floor and ceiling
+  boxes.forEach((b, k) => {
+    b.min.y = Math.max(b.min.y, base + k * SLICE);
+    if (k < n - 1) b.max.y = Math.min(b.max.y, base + (k + 1) * SLICE);
+  });
+  return boxes.filter((b) => !b.isEmpty()).map((b) => b.expandByScalar(SWAY_ROOM));
+}
+
 /**
  * Low's woodland: one mesh per chunk that holds every plant's near and far shape, and an index listing the one shape
  * each plant shows now. Detail follows the distance to the plant instead of to its 64 m chunk, for the same one call.
  */
 class PlantLod {
   readonly geo = new THREE.BufferGeometry();
-  private readonly plants: { x: number; z: number; reach: number; runs: ([number, number] | null)[] }[] = [];
+  private readonly plants: { x: number; z: number; reach: number; boxes: THREE.Box3[]; runs: ([number, number] | null)[] }[] = [];
   /** every shape's triangles, back to back; the drawn index copies runs out of it */
   private readonly source: Uint16Array | Uint32Array;
   private readonly shown: Uint8Array; // 0 nothing, 1 near, 2 far, 3 distant
@@ -325,7 +359,8 @@ class PlantLod {
       const near = run(p.near);
       const far = p.far === null ? null : p.far ? run(p.far) : near;
       const runs = [null, near, far, p.distant ? run(p.distant) : far];
-      this.plants.push({ x: p.x, z: p.z, reach: p.reach, runs });
+      const boxes = plantBoxes([p.near, p.far, p.distant].filter((g) => !!g));
+      this.plants.push({ x: p.x, z: p.z, reach: p.reach, boxes, runs });
       most += Math.max(...runs.map((r) => r?.[1] ?? 0));
     }
     const all = merge(list);
@@ -337,6 +372,11 @@ class PlantLod {
     this.geo.computeBoundingSphere();
     this.geo.setDrawRange(0, 0);
     this.shown = new Uint8Array(this.plants.length);
+  }
+
+  /** Whether any plant it shows now is in view. */
+  inView(view: THREE.Frustum) {
+    return this.plants.some((p, i) => this.shown[i] > 0 && p.boxes.some((b) => view.intersectsBox(b)));
   }
 
   /** Choose every plant's shape for a camera at (px, pz). Returns whether there is anything to draw. */
@@ -369,8 +409,30 @@ class PlantLod {
   }
 }
 
+const seen = new THREE.Matrix4();
+const view = new THREE.Frustum();
+
+/**
+ * Holds Low's chunks. One sphere round 64 m of wood crosses the view when none of its plants do, even with all of them
+ * behind the camera, so each chunk in range is asked plant by plant before it is drawn. The renderer updates a THREE.LOD
+ * with its camera before it looks at the children.
+ */
+class WoodView extends THREE.LOD {
+  private readonly chunks: readonly WoodChunk[];
+  constructor(chunks: readonly WoodChunk[]) {
+    super();
+    this.name = "wood-view";
+    this.chunks = chunks;
+  }
+  override update(camera: THREE.Camera) {
+    const all = !lowTier(); // built on Low, then switched up: a tree out of view still casts its shadow
+    view.setFromProjectionMatrix(seen.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
+    for (const c of this.chunks) if (c.lod) c.mesh.visible = c.on && (all || c.lod.inView(view));
+  }
+}
+
 /** One chunk of a ChunkBatch; the last four say where, and for what distances, its plants were last chosen. */
-type WoodChunk = { mesh: THREE.Mesh; lod?: PlantLod; cx: number; cz: number; drawn: boolean; px: number; pz: number; near: number; lim: number };
+type WoodChunk = { mesh: THREE.Mesh; lod?: PlantLod; cx: number; cz: number; drawn: boolean; /** in range, with something to show */ on: boolean; px: number; pz: number; near: number; lim: number };
 
 /**
  * Static scatter baked into one mesh per chunk per material. All tree species share one
@@ -417,6 +479,11 @@ export class ChunkBatch implements Cullable {
     else b.geos.push(bake(geo));
   }
   build(parent: THREE.Object3D) {
+    if ([...this.buckets.values()].some((b) => b.planted.length)) {
+      const wood = new WoodView(this.meshes);
+      parent.add(wood);
+      parent = wood;
+    }
     for (const b of this.buckets.values()) {
       const lod = b.planted.length ? new PlantLod(b.planted) : undefined;
       const g = lod?.geo ?? mergeGeometries(b.geos, false);
@@ -428,7 +495,7 @@ export class ChunkBatch implements Cullable {
       mesh.name = b.key;
       tag(mesh, this.cat);
       parent.add(mesh);
-      this.meshes.push({ mesh, lod, cx: b.cx, cz: b.cz, px: Infinity, pz: Infinity, near: 0, lim: 0, drawn: true });
+      this.meshes.push({ mesh, lod, cx: b.cx, cz: b.cz, px: Infinity, pz: Infinity, near: 0, lim: 0, drawn: true, on: true });
     }
     this.buckets.clear();
   }
@@ -454,7 +521,7 @@ export class ChunkBatch implements Cullable {
     }
     stale.sort((a, b) => b.d - a.d);
     for (const s of stale.slice(0, 2)) choose(s.m);
-    for (const m of this.meshes) m.mesh.visible = ranged(m) && m.drawn;
+    for (const m of this.meshes) m.mesh.visible = m.on = ranged(m) && m.drawn;
   }
 }
 
@@ -875,8 +942,10 @@ const grassBladeIndices = 18;
  */
 export class Gathered {
   readonly mesh: THREE.InstancedMesh;
-  private readonly all: Float32Array;
-  private readonly n: number;
+  private all: Float32Array;
+  /** how far each shows, as a share of the distance asked for */
+  private reach: Float32Array;
+  private n: number;
   private x = Infinity;
   private z = Infinity;
   private dist = -1;
@@ -884,11 +953,26 @@ export class Gathered {
     this.n = plants.length;
     this.all = new Float32Array(this.n * 16);
     plants.forEach((m, i) => m.toArray(this.all, i * 16));
+    this.reach = Float32Array.from(plants, (m) => 0.45 + 0.55 * plantHash(m.elements[12], m.elements[14], 5));
     this.mesh = new THREE.InstancedMesh(part.geo, part.mat, this.n);
+    this.mesh.userData.gathered = this;
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.count = 0;
     this.mesh.receiveShadow = part.receive !== false;
     this.mesh.boundingSphere = new THREE.Sphere();
+  }
+  /** More of the same plant, sown along something the player follows: these all show the whole way out. */
+  add(plants: THREE.Matrix4[]) {
+    const all = new Float32Array((this.n + plants.length) * 16), reach = new Float32Array(this.n + plants.length).fill(1);
+    all.set(this.all);
+    reach.set(this.reach);
+    plants.forEach((m, i) => m.toArray(all, (this.n + i) * 16));
+    this.all = all;
+    this.reach = reach;
+    this.n = reach.length;
+    this.mesh.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(all.length), 16).setUsage(THREE.DynamicDrawUsage);
+    this.mesh.count = 0;
+    this.dist = -1;
   }
   cull(px: number, pz: number, dist: number) {
     if (dist <= 0) return void (this.mesh.visible = false);
@@ -900,7 +984,7 @@ export class Gathered {
     for (let i = 0; i < this.n; i++) {
       const o = i * 16, x = this.all[o + 12], z = this.all[o + 14], d = Math.hypot(x - px, z - pz);
       if (d >= dist) continue;
-      const grown = Math.min(1, (dist * (0.45 + 0.55 * plantHash(x, z, 5)) - d) / 7);
+      const grown = Math.min(1, (dist * this.reach[i] - d) / 7);
       if (grown <= 0) continue;
       for (let c = 0; c < 16; c++) out[k * 16 + c] = this.all[o + c] * (c < 12 ? grown : 1);
       lo = Math.min(lo, this.all[o + 13]); hi = Math.max(hi, this.all[o + 13]);

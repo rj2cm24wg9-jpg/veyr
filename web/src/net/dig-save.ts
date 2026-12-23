@@ -1,3 +1,4 @@
+import { LOAD_LIMIT } from "../game/rules.ts";
 import type { Query } from "./solo-db-port";
 import type { StackJson } from "./realm.ts";
 import type { DigSave } from "../game/world/digField.ts";
@@ -53,8 +54,8 @@ export async function changeGround(db: Query, char: string, world: string, c: Gr
       const { rows: [pile] } = await db.query<{ id: string }>(
         `update vm_ground set count = count + $5, dropped_at = now(), expires_at = now() + interval '1 day'
            where id = (select id from vm_ground where world_id = $1 and dropper = $2 and zone = 'over' and def = $3 and mod is null
-             and claimed_at is null and expires_at > now() and count + $5 <= 99 and abs(x - $4::real) < 4 and abs(z - $6::real) < 4 limit 1)
-           returning id`, [world, char, id, c.x, dropped, c.z]);
+             and claimed_at is null and expires_at > now() and count + $5 <= $7::int and abs(x - $4::real) < 4 and abs(z - $6::real) < 4 limit 1)
+           returning id`, [world, char, id, c.x, dropped, c.z, LOAD_LIMIT - ORE_ROOM]);
       const drop = pile ?? (await db.query<{ id: string }>(
         "insert into vm_ground (world_id, zone, x, z, def, count, dropper, expires_at) values ($1, 'over', $2, $3, $4, $5, $6, now() + interval '1 day') returning id", [world, c.x, c.z, id, dropped, char])).rows[0];
       await db.query("insert into vm_xchg_log (world_id, kind, ref, def, n) values ($1, 'drop', $2, $3, $4)", [world, drop.id, id, dropped]);

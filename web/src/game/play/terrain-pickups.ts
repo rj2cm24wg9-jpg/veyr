@@ -29,7 +29,8 @@ export class TerrainPickups {
   /** The heap of spoil, once its model has loaded. */
   setHeap(geometry: THREE.BufferGeometry) {
     this.geometry.dispose();
-    this.geometry = geometry;
+    this.geometry = geometry.translate(0, -0.35, 0); // markers sit 0.35 up; the heap sits on the floor
+    this.material.color.set(0x8a6a48);
     for (const drop of this.drops.values()) drop.marker.geometry = geometry;
   }
 

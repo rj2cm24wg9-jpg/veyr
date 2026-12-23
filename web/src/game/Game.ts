@@ -2343,11 +2343,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     // mining is its own chunk: fetched with the world, not with the title screen
     const mining = await import("./play/digging");
     if (disposed) return;
-    void loadModel("/models/over_rock_spoil_a.glb").then((t) => { if (!disposed) terrainPickups.setHeap(mining.plainGeometry(t.scene, false)); }, () => {});
+    if (soloSession()) void loadModel("/models/over_rock_spoil_a.glb").then((t) => { if (!disposed) terrainPickups.setHeap(mining.plainGeometry(t.scene, false)); }, () => {});
     if (world.terrain.dig) digging = new mining.Digging({
       root: world.root, ground: world.terrain.dig, heightAt: world.terrain.heightAt, lawnMaterial: world.terrain.mesh.material as THREE.Material, low: quality === "low",
       groundAt, dust, sparks,
-      standing: (x, z) => !!world?.col.hit(x, z, 0.45),
+      standing: (x, z) => !!world?.col.hit(x, z, 0.45) || piecesNear(homestead, null, { x, z }, 1.5).length > 0,
       clear: (x, z) => world!.col.resolve(x, z, 0.42),
       count: (id) => countOf(items, id),
       tall: () => eyeStature + 0.12,
@@ -3759,7 +3759,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         return;
       }
       for (const drop of terrainPickups.nearby(P.x, P.z)) {
-        if (drop.zone !== P.zone || Math.hypot(drop.x - P.x, drop.z - P.z) > 1.1 || Math.abs(drop.marker.position.y - P.y) > 1.6 || !roomFor(items, drop.def)) continue;
+        if (drop.zone !== P.zone || Math.hypot(drop.x - P.x, drop.z - P.z) > 1.1 || !roomFor(items, drop.def)) continue;
+        if (item(drop.def).kind === "mat" && packLoad(items) + drop.count > LOAD_LIMIT) continue;
         prompt = `Pick up ${drop.count} × ${item(drop.def).name}`;
         promptAct = () => void claimTerrain(drop.id);
         return;
@@ -3826,6 +3827,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       else {
         buildIssue = placementIssue(homestead, candidate, (id) => countOf(items, id)) ?? "";
         if (!buildIssue) buildIssue = terrainIssue(candidate.kind, loc, candidate.turn, (x, z) => groundAt(x, z)) ?? "";
+        if (!buildIssue && digging?.active && [loc, ...footprintPoints(candidate)].some((p) => digging!.field.floor(p.x, groundAt(p.x, p.z), p.z) < groundAt(p.x, p.z) - 0.3))
+          buildIssue = "The ground here has been dug away.";
         if (!buildIssue && world && (world.col.hit(loc.x, loc.z, 0.3) || footprintPoints(candidate).some((p) => world!.col.hit(p.x, p.z, 0.05, "homestead"))))
           buildIssue = "Something is in the way.";
         if (!buildIssue && atEye) {
@@ -5116,6 +5119,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function castEmber() {
     if (mode !== "play" || P.dead || !flags.ember) return;
     if (P.action !== "none") return;
+    // blows cannot reach a miner deep in the rock, so fire cannot leave it either
+    if (P.zone === "over" && digging?.deep(P)) return say("No room to cast Ember down here");
     // MAGE-01: a staff in the main hand makes Ember cheaper and quicker (none: 8 breath, 0.6 s, as before)
     const cast = emberCast(mainWeapon().id);
     if (P.mana < cast.cost) {
@@ -5980,7 +5985,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       stride += (Math.min(1, P.speed / SPEEDS.walk) - stride) * (1 - Math.exp(-rdt * 10));
       const bob = motion * stride * Math.sin(P.phase * 2) * (P.sprint ? 0.045 : 0.026);
       const ceiling = ZONES[P.zone].indoor ? zones.get(P.zone)?.ceiling?.(P.x, P.z) ??
-        (P.zone === "castle" && P.z > DUN.galleryZ1 + 6 ? Infinity : 6.6) : digging?.near(P) ? digging.ceiling(P) : Infinity;
+        (P.zone === "castle" && P.z > DUN.galleryZ1 + 6 ? Infinity : 6.6) : P.zone === "over" && digging?.near(P) ? digging.ceiling(P) : Infinity;
       // Stay on the resolved player centre, never advance the lens through
       // a wall or interpolate across a corner. Clamp separately for stairs.
       const y = eyeHeight(P.y, excavatedFloor(P.x, P.z, P.y), ceiling, eyeStature, riding && steed ? steed.seat : null, bob);
@@ -7207,7 +7212,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         if (bossLine && performance.now() - bossLine.at > 4200) bossLine = null;
         updateLockRing();
         terrainPickups.bind(online?.exchange ?? null, zones.get(P.zone)?.root ?? null);
-        void terrainPickups.poll(P.zone, (x, z, was) => excavatedFloor(x, z, was ?? P.y + 0.5), performance.now(), !soloSession());
+        void terrainPickups.poll(P.zone, (x, z, was) => {
+          // a heap first seen from afar lies in the hole it came out of, not on the grass above
+          const here = !!digging?.under(P) && Math.hypot(x - P.x, z - P.z) < 6;
+          return was !== undefined || here ? excavatedFloor(x, z, was ?? P.y + 0.5) : digging?.field.sunk(x, z) ?? excavatedFloor(x, z, P.y + 0.5);
+        }, performance.now(), !soloSession());
         nearestInteract();
         if (working && digPrompt && P.action === "none" && mode === "play") swingPick();
         edgePortals();
@@ -7474,7 +7483,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         if (mode !== "play" || P.dead) return;
         if (riding) return dismount();
         // below ground there is nothing to fight and every blow is for the rock
-        if (P.zone === "over" && digging?.deep(P)) return press("workDown");
+        if (P.zone === "over" && digging?.deep(P)) {
+          working = true;
+          return press("interact");
+        }
         if (P.action === "none" || P.action.startsWith("light")) {
           P.holding = true;
           P.holdT = 0;
@@ -7531,8 +7543,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         return;
       }
       case "workDown":
-        // holding the key keeps the pick swinging; anything that is not rock is one press, as before
-        working = mode === "play" && !P.dead;
+        // holding the key keeps the pick swinging; a lamp, a heap or anything else offered is one press, as before
+        working = false;
+        if (mode === "play" && !P.dead) {
+          nearestInteract();
+          working = digPrompt;
+        }
         return press("interact");
       case "workUp":
         working = false;
@@ -8723,8 +8739,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   // ------------------------------------------------------------ gamepad
-  const PAD_DOWN: Record<number, Press> = { 0: "dodge", 2: "attackDown", 5: "attackDown", 7: "attackDown", 4: "blockDown", 3: "interact", 6: "ember", 12: "heal", 13: "steed", 8: "bag", 11: "lock" };
-  const PAD_UP: Record<number, Press> = { 2: "attackUp", 5: "attackUp", 7: "attackUp", 4: "blockUp" };
+  const PAD_DOWN: Record<number, Press> = { 0: "dodge", 2: "attackDown", 5: "attackDown", 7: "attackDown", 4: "blockDown", 3: "workDown", 14: "putBack", 15: "nextEarth", 6: "ember", 12: "heal", 13: "steed", 8: "bag", 11: "lock" };
+  const PAD_UP: Record<number, Press> = { 3: "workUp", 2: "attackUp", 5: "attackUp", 7: "attackUp", 4: "blockUp" };
   function pollPad(rdt: number) {
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
     let gp: Gamepad | null = null;
@@ -8776,6 +8792,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (i === 9) press(chestKey ? "close" : mode === "play" ? "pause" : mode === "pause" ? "resume" : "close");
       else if (i === 1) press(mode === "play" ? "dodge" : "close");
       else if (i === 0 && mode !== "play") press(mode === "reward" ? "rewardClose" : mode === "end" ? "endClose" : mode === "dead" ? "wake" : "interact");
+      else if (i === 13 && mode === "play" && digging?.under(P)) press("climbOut"); // no whistling for a steed down a hole
       else if (PAD_DOWN[i]) press(PAD_DOWN[i]);
     }
     if (any && !padOn) {

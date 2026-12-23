@@ -272,6 +272,9 @@ export class DigView {
   readonly rockMaterial = digMaterial(this.lamp);
   private slots = new Map<string, Slot>();
   private queue = new Map<string, Piece>();
+  /** 2 m squares the digging has opened, and those whose terrain is hidden just now. */
+  private open = new Map<string, readonly [number, number]>();
+  private hidden = new Set<string>();
   private lumps: THREE.InstancedMesh | null = null;
   private lumpsStale = false;
   rebuildMs = 0;
@@ -300,7 +303,7 @@ export class DigView {
   /** Marks what one changed block alters. Light carries further than shape, so its pieces follow behind. */
   touch(c: Cell) {
     const f = this.field, a0 = Math.floor(c[0] / 2), b0 = Math.floor(c[2] / 2);
-    for (let a = a0 - 1; a <= a0 + 1; a++) for (let b = b0 - 1; b <= b0 + 1; b++) this.opts.hide(a, b, squareOpen(f, a, b));
+    for (let a = a0 - 1; a <= a0 + 1; a++) for (let b = b0 - 1; b <= b0 + 1; b++) this.square(a, b);
     const first = new Map<string, Piece>();
     for (const r of [3, LIGHT_REACH]) for (const i of [-r, 0, r]) for (const j of [-r, 0, r]) for (const l of [-r, 0, r]) {
       const p = pieceOf([c[0] + i, c[1] + j, c[2] + l]), id = pid(p);
@@ -320,13 +323,31 @@ export class DigView {
       this.touch(c);
     }
     // two blocks share a square of touches; make sure the odd one out still hides its grass
-    for (const [k] of this.field.cells()) { const [i, , l] = this.field.cellOf(k); this.opts.hide(Math.floor(i / 2), Math.floor(l / 2), squareOpen(this.field, Math.floor(i / 2), Math.floor(l / 2))); }
+    for (const [k] of this.field.cells()) { const [i, , l] = this.field.cellOf(k); this.square(Math.floor(i / 2), Math.floor(l / 2)); }
+  }
+  private square(a: number, b: number) {
+    const key = a + "," + b;
+    if (squareOpen(this.field, a, b)) this.open.set(key, [a, b]);
+    else {
+      this.open.delete(key);
+      if (this.hidden.delete(key)) this.opts.hide(a, b, false);
+    }
+  }
+  /** Hides terrain only where the skin that replaces it is built and near enough to be drawn. */
+  private settle(far: (i: number, l: number) => boolean) {
+    const waiting = new Set([...this.queue.values()].map(([i, , l]) => i + "," + l));
+    for (const [key, [a, b]] of this.open) {
+      const i = Math.floor(a * 2 / PIECE), l = Math.floor(b * 2 / PIECE), away = far(i, l);
+      if (away ? this.hidden.delete(key) : !waiting.has(i + "," + l) && !this.hidden.has(key) && !!this.hidden.add(key)) this.opts.hide(a, b, !away);
+    }
   }
   /** Drops everything drawn and gives the grass back. */
   reset() {
     for (const s of this.slots.values()) this.free(s);
     this.slots.clear();
     this.queue.clear();
+    this.open.clear();
+    this.hidden.clear();
     this.opts.hide(NaN, NaN, false);
     if (this.lumps) this.lumps.count = 0;
     this.lumpsStale = true;
@@ -362,7 +383,7 @@ export class DigView {
   }
 
   /** One frame's work: at most `most` pieces, plus the hollows around a player who is underground. */
-  update(x: number, y: number, z: number, most = 2) {
+  update(x: number, y: number, z: number, most = 2, reach = 96) {
     if (!this.field.size && !this.slots.size) return;
     const under = this.field.below(x, y, z);
     if (under && this.queue.size < 2) {
@@ -381,7 +402,13 @@ export class DigView {
       done++;
     }
     if (done) this.rebuildMs = performance.now() - start;
-    for (const s of this.slots.values()) if (s.rock) s.rock.visible = under || s.changed;
+    const far = (i: number, l: number) => Math.hypot((i + 0.5) * PIECE - x, (l + 0.5) * PIECE - z) > reach;
+    for (const [id, s] of this.slots) {
+      const [i, , l] = id.split(",").map(Number), near = !far(i, l);
+      if (s.rock) s.rock.visible = near && (under || s.changed);
+      if (s.lawn) s.lawn.visible = near;
+    }
+    this.settle(far);
     if (this.lumpsStale && !this.queue.size) this.setLumps(x, y, z);
   }
 

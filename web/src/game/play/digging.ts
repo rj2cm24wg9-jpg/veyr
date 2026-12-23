@@ -7,7 +7,7 @@ import { DigField } from "../world/digField.ts";
 import { landRefusal } from "../world/digProtection.ts";
 import { pointInPlot } from "../systems/homestead.ts";
 import type { GroundChange, GroundResult, GroundSave } from "../../net/dig-save.ts";
-import { type Aim, type Cell, LAMP, regionOf } from "../world/digField.ts";
+import { type Aim, type Cell, LAMP, regionOf, STEP } from "../world/digField.ts";
 
 /** Mining by hand: what the player aims at, each blow, putting ground back, lamps, and moving about below the grass. */
 export const REACH = 3.4;
@@ -217,16 +217,28 @@ export class Digging {
   near(p: Body) { return this.active && (this.field.near(p.x, p.z) || this.under(p)); }
 
   walk(px: number, pz: number, p: Body) {
-    const w = this.field.walk(px, pz, p.x, p.z, this.stance(p), this.host.tall());
+    const y = this.stance(p), tall = this.host.tall(), w = this.field.walk(px, pz, p.x, p.z, y, tall);
     p.x = w.x;
     p.z = w.z;
+    const up = this.field.reachFloor(w.x, y, w.z);
+    if (up > y + 0.3 && up <= y + STEP && !this.field.fits(w.x, y, w.z, tall)) {
+      this.feet = up;
+      this.shown = p.y;
+      this.perch = true;
+      this.fall = 0;
+    }
   }
+  /** Held up by the edge being stepped onto, until the body's middle is over it too. */
+  private perch = false;
   private stance(p: Body) { return this.feet !== null && p.y === this.shown ? this.feet : p.y; }
   /** The height to draw the player at: a stride up a block is eased, a drop falls. */
   stand(p: Body, dt: number) {
     let feet = this.stance(p);
     const eased = p.y === this.shown, col = this.field.near(p.x, p.z, 0) || this.field.below(p.x, feet, p.z);
-    const floor = col ? this.field.floor(p.x, feet, p.z) : this.host.groundAt(p.x, p.z);
+    let floor = col ? this.field.floor(p.x, feet, p.z) : this.host.groundAt(p.x, p.z);
+    const edge = this.perch && eased && floor < feet - 0.3 ? this.field.reachFloor(p.x, feet, p.z) : -Infinity;
+    if (edge >= feet - 0.3) floor = edge;
+    else this.perch = false;
     if (floor >= feet - 0.3) { feet = floor; this.fall = 0; }
     else {
       this.fall = Math.min(24, this.fall + GRAVITY * dt);
@@ -298,7 +310,7 @@ export class Digging {
     const m = this.field.matter(...a.cell);
     if (!m) return;
     const d = MATTER[m], worth = blow(m, power), key = a.cell.join(), at = this.face(a);
-    if (!worth) return;
+    if (!worth || this.waiting(key)) return;
     if (this.wear?.key !== key) this.wear = { key, hits: 0 };
     this.wear.hits += worth;
     const chips = this.wear.hits >= d.hits ? 22 : 9;
@@ -340,6 +352,7 @@ export class Digging {
       this.host.failed(e);
     });
   }
+  private waiting(cell: string) { return this.unsaved.some((u) => u.c.join() === cell); }
   private redraw(c: Cell) {
     this.view.touch(c);
     if (Math.abs(this.field.depth(...c)) < 1.6) this.clearPlants(c);
@@ -415,7 +428,7 @@ export class Digging {
   }
   /** The frame comes back; its wick is spent. */
   unhang(c: Cell) {
-    if (!this.store || !this.field.unhang(c)) return;
+    if (!this.store || this.waiting(c.join()) || !this.field.unhang(c)) return;
     this.redraw(c);
     this.commit(c, LAMP, { tier: 0, x: c[0] + 0.5, z: c[2] + 0.5, give: { id: LAMP_COST[0][0], n: LAMP_COST[0][1], rubble: false } });
   }
@@ -446,7 +459,7 @@ export class Digging {
     const tight = this.cramped(p);
     this.snugT = tight === this.snug ? 0 : this.snugT + dt;
     if (this.snugT > (tight ? 0.12 : 0.4)) { this.snug = tight; this.snugT = 0; }
-    this.view.update(p.x, p.y, p.z, this.host.low ? 1 : 2);
+    this.view.update(p.x, p.y, p.z, this.host.low ? 1 : 2, this.host.low ? 48 : 96);
     const lamp = this.view.lamp.value, sky = under && !this.field.sky(Math.floor(p.x), Math.floor(p.y + 1), Math.floor(p.z)) ? 1 : 0;
     lamp.set(p.x, p.y + 1.7, p.z, lamp.w + (sky * (0.94 + Math.sin(t * 9) * 0.03 + Math.sin(t * 23) * 0.02) - lamp.w) * (1 - Math.exp(-dt * 5)));
     this.dark.visible = under;

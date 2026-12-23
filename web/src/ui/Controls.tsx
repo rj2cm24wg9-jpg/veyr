@@ -179,6 +179,14 @@ export function Controls({ api, hud }: { api: GameApi; hud: Hud }) {
   const work = { ...held, onPointerDown: (e: RPE) => { mining.current = true; held.onPointerDown(e); } };
   const bandages = hud.items.filter((i) => isHeal(i.id)).reduce((n, i) => n + i.count, 0);
   const prompt = hud.home?.building || hud.home?.chest ? "" : hud.prompt;
+  // the button goes when there is nothing left to work, taking its own release handler with it
+  useEffect(() => {
+    if (!prompt && mining.current) {
+      mining.current = false;
+      api.press("workUp");
+    }
+  }, [prompt, api]);
+  useEffect(() => () => { if (mining.current) api.press("workUp"); }, [api]);
   const promptIcon = hud.prompt.startsWith("Talk") ? "speak" : hud.prompt.startsWith("Gather") ? "gather" : /Enter|Leave|Out|door|Gate/i.test(hud.prompt) ? "door" : "hand";
 
   return (

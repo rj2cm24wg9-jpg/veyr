@@ -194,6 +194,14 @@ export class DigField {
     }
     return h - DEPTH;
   }
+  /** The floor of the deepest hole cut in this column, or null where none has been. */
+  sunk(x: number, z: number) {
+    const i = Math.floor(x), l = Math.floor(z);
+    if (!this.touched(i, l)) return null;
+    const h = Math.floor(this.height(x, z));
+    for (let j = h - DEPTH; j <= h + RISE; j++) if (this.change(i, j, l) === 0) return this.floor(x, j, z);
+    return null;
+  }
   /** The underside of whatever is overhead, or Infinity under open sky. */
   roof(x: number, y: number, z: number, reach = 8) {
     const i = Math.floor(x), l = Math.floor(z);
@@ -229,7 +237,7 @@ export class DigField {
     return { x, z };
   }
   /** The highest floor under any part of the body, so a stride up starts when the toe meets the block. */
-  private reachFloor(x: number, y: number, z: number) {
+  reachFloor(x: number, y: number, z: number) {
     let f = this.floor(x, y, z);
     for (const [a, b] of [[RADIUS, 0], [-RADIUS, 0], [0, RADIUS], [0, -RADIUS]]) f = Math.max(f, this.floor(x + a, y, z + b));
     return f;

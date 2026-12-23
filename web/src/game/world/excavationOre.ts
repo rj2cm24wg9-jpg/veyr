@@ -17,7 +17,7 @@ const buried = new Map(POCKETS.flatMap(({ ore, blocks }) => blocks.map((b) => [b
 export const oreAt = (b: Block): Ore => buried.get(b.join(",")) ?? "stone";
 export const blockYield = (ore: Ore): [item: string, count: number] => [ORES[ore].item, ore === "stone" ? 1 : 2];
 
-export type Nugget = { ore: Ore; at: Vec; size: number; turn: number };
+export type Nugget = { ore: Ore; host: boolean; at: Vec; size: number; turn: number };
 const NUGGETS_PER_FACE = 7;
 export const MAX_NUGGETS = buried.size * 6 * NUGGETS_PER_FACE;
 
@@ -42,7 +42,9 @@ export function exposedNuggets(field: Excavation): Nugget[] {
         else if (dj) v = dj > 0 ? 1 : 0;
         else depth = dk > 0 ? 1 : 0;
         const x = (b[0] + u) * BLOCK_WIDTH, z = (b[1] + v) * BLOCK_WIDTH;
-        out.push({ ore, at: [x, field.height(x, z) - (b[2] + depth) * BLOCK_DEPTH, z], size: 0.09 + 0.1 * r(4), turn: r(5) * 6.28 });
+        // every third lump is the rock the ore sits in
+        const host = n % 3 === 1;
+        out.push({ ore, host, at: [x, field.height(x, z) - (b[2] + depth) * BLOCK_DEPTH, z], size: (host ? 0.17 : 0.08) + 0.09 * r(4), turn: r(5) * 6.28 });
       }
     });
   }

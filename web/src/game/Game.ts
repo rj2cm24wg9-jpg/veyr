@@ -3390,7 +3390,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function sight(x: number, z: number, height: number, radius: number) {
     const dx = x - P.x, dz = z - P.z, d = Math.hypot(dx, dz);
     const eye = P.y + (riding && steed ? steed.seat + 0.76 : eyeStature - 0.13);
-    const score = aimScore(dx, dz, camYaw, camPitch, eye - groundAt(x, z), height, radius);
+    const score = aimScore(dx, dz, camYaw, camPitch, eye - excavatedFloor(x, z, Infinity), height, radius);
     if (!Number.isFinite(score)) return Infinity;
     // Targets such as trees, ore and doors have their own collider. Stop
     // the visibility test at the near face, not the centre, of that volume.

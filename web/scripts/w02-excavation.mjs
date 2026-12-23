@@ -13,13 +13,6 @@ async function verify(width, height, touch, first) {
   const h = await open({ url, width, height, touch, seed: 41, serviceWorkers: "block", query: "?bench=1&w02=1&weather=zone&tier=low",
     storage: { "veyrmarch.view": JSON.stringify({ first, bob: 0 }) } });
   const { V, page } = h;
-  await page.addInitScript(() => {
-    const timer = setInterval(() => {
-      if (!window.__veyr) return;
-      window.__veyr.renderMin(24);
-      clearInterval(timer);
-    }, 50);
-  });
   const wait = (fn, arg) => page.waitForFunction(fn, arg, { timeout: 30000 });
   const state = () => V("state");
   const stats = () => V("excavation");
@@ -57,6 +50,7 @@ async function verify(width, height, touch, first) {
   const costs = [];
   const cut = async (count) => {
     await arm("wpn_stone_pick");
+    await V("soloPlace"); // a test teleport outruns the realm's movement check, which the save's reach rule relies on
     await wait(() => window.__veyr.prompt() === "Excavate rock");
     await interact();
     try {
@@ -147,6 +141,7 @@ async function verify(width, height, touch, first) {
     await V("soloPlace");
     await h.settle(20);
     await h.enter("Quarry");
+    await V("renderMin", 24);
     assert.deepEqual((await stats()).edits, after.edits, "all saved blocks survived reload");
     assert.equal(await paid("mat_stone"), 7, "the stone survived reload with them");
     const saved = await state();

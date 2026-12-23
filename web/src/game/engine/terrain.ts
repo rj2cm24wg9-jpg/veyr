@@ -236,7 +236,7 @@ export function buildTerrain(starterExcavation = false): Terrain {
         at.scale.set(n.size * 1.3, n.size * 0.8, n.size);
         at.updateMatrix();
         lumps.setMatrixAt(i, at.matrix);
-        lumps.setColorAt(i, oreColor.setHex(ORES[n.ore].color));
+        lumps.setColorAt(i, n.host ? COL.rock : oreColor.setHex(ORES[n.ore].color).lerp(COL.rock, 0.42));
       });
       lumps.count = nuggets.length;
       lumps.visible = nuggets.length > 0;

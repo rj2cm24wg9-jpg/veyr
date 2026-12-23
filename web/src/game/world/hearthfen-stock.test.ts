@@ -196,7 +196,7 @@ describe("buying from Corrin", () => {
     assert.equal(s.tail("mat_iron"), "");
     const game = readFileSync(new URL("../Game.ts", import.meta.url), "utf8");
     const sell = game.slice(game.indexOf("  function sell("), game.indexOf("  function onlineHud("));
-    assert.match(sell, /shopId === "hf_corrin"/);
+    assert.ok(sell.indexOf('shopId === "hf_corrin"') < sell.indexOf('"vm_sell"'), "which shop is noted when the sale is sent");
     assert.match(sell, /setItems\(r\.items\);[^]*corrinStock\.bought\(s\.def, n, hour\)/);
   });
   it("is what the game's buy() asks, and tells, for Corrin's stall alone", () => {

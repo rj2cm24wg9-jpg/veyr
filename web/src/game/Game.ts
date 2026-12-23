@@ -9234,12 +9234,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   function sell(uid: string, n: number) {
     if (!shopId) return;
-    const s = items.find((x) => x.uid === uid);
+    const s = items.find((x) => x.uid === uid), corrin = shopId === "hf_corrin";
     rpc<{ items: StackJson[]; crowns: number }>("vm_sell", { p_shop: shopId, p_uid: uid, p_n: n })
       .then((r) => {
         setItems(r.items);
         audio.pickup();
-        if (s && shopId === "hf_corrin") corrinStock.bought(s.def, n, hour); // back out on his counter
+        if (s && corrin) corrinStock.bought(s.def, n, hour); // back out on his counter
         if (s) say(`Sold ${n > 1 ? n + " " : ""}${item(s.def).name}`);
       })
       .catch(netError);

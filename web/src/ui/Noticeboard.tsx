@@ -84,10 +84,10 @@ function Noticeboard({ api, hud, onJournal }: { api: GameApi; hud: Hud; onJourna
   const [fourth] = useState(() => armed && ["new", "read", "done"].includes(boardRead(swordOf(who))));
   const cap = useBoardRead(capOf(who));
   const [dressed] = useState(() => !!worn && ["new", "read", "done"].includes(boardRead(capOf(who))));
-  // the morning after the first supper: Sera's notice is new, and taken from here
+  // the morning after the first supper: the castle notice is new, and taken from here
   const morning = useBoardRead(dawnOf(who));
-  const [fresh] = useState(() => ["new", "read"].includes(boardRead(dawnOf(who))) && notices.some((n) => n.id === "q_wolves" && n.state === "now" && !n.taken));
-  const take = () => { morning.mark("done"); api.press("close"); };
+  const [fresh] = useState(() => ["new", "read"].includes(boardRead(dawnOf(who))) && quiet && notices.some((n) => n.id === CASTLE_ID && n.state !== "done"));
+  const take = () => { morning.mark("done"); api.follow(CASTLE_ID); api.press("close"); };
   const beaten = notices.some((n) => n.id === CASTLE_ID && n.state === "done");
   const [sixth] = useState(() => beaten && ["new", "done"].includes(boardRead(castleOf(who))));
   const smoked = notices.some((n) => n.id === PENN_ID && n.state === "done");
@@ -143,7 +143,7 @@ function Noticeboard({ api, hud, onJournal }: { api: GameApi; hud: Hud; onJourna
         {won && <p className="vm-nb-won" role="status"><b>{won[1]}</b> {won[2]}{next && ` Next: ${next.title}, for ${next.giver}.`}</p>}
         <p className="vm-nb-lead">{done === of ? "Every notice here is answered. The road is yours." : `Work for a newcomer, in the order it is best done. ${done} of ${of} done.`}</p>
         <ol className="vm-nb-list vm-scroll">
-          {notices.map((n) => <Pinned key={n.id} n={n} onFollow={() => api.follow(n.id)} pick={pick(n)} take={fresh && n.id === "q_wolves" ? take : undefined} />)}
+          {notices.map((n) => <Pinned key={n.id} n={n} onFollow={() => api.follow(n.id)} pick={pick(n)} take={fresh && n.id === CASTLE_ID ? take : undefined} />)}
         </ol>
         <button type="button" className="vm-mbtn vm-nb-journal" onClick={onJournal}>Open the Journal</button>
       </div>

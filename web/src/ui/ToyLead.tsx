@@ -11,7 +11,7 @@ import { Glyph } from "./icons";
 import "./toy-lead.css";
 
 /** A newcomer's side leads, one card at a time: the chest by the home door, and the soldier on the road with the box it points to. */
-/** `busy`: Mara's copper, the sword or the armour is being asked for, and one thing asks for a pick at a time. */
+/** `busy`: Sera's wolves (once taken), Mara's copper, the sword or the armour is in hand, and one task shows at a time. */
 export function ToyLead({ api, hud, busy }: { api: GameApi; hud: Hud; busy: boolean }) {
   const who = `${hud.online?.code ?? ""}.${hud.name}`;
   const { state: kept, mark } = useBoardRead(toyOf(who));

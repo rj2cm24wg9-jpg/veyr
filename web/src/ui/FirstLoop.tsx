@@ -11,6 +11,7 @@ import { copperLine, lostLine, lostMark, lostTaken, type LostWork } from "../gam
 import { PENN_ID, pennLoop, pennTaken } from "../game/systems/penn-loop.ts";
 import { SWORD_ID, swordLoop } from "../game/systems/sword-loop.ts";
 import { questAnswered, wolfLoop } from "../game/systems/wolf-loop.ts";
+import { pathLost } from "../game/systems/lost-path.ts";
 import { setHung, setLoopGoal, setLoopMark, type Keepsake } from "../game/world/loop-mark-spot";
 import { capOf, castleOf, copperOf, dawnOf, brambleOf, pennOf, swordOf, useBoardRead, wolvesOf, type BoardRead } from "./boardRead";
 import { Glyph, ItemIcon } from "./icons";
@@ -82,12 +83,13 @@ export function FirstLoopOr({ api, hud, onCraft, children }: { api: GameApi; hud
   const road = wolves && wolves.stage !== "speak" ? wolves : first ?? wolves ?? copper ?? sword ?? cover ?? castle;
   // the errands are only ever here by the player's own choice: the one under way, else good news, else the one still to be asked for
   const errands = [penn, bramble].filter((c) => c !== null), rank = (c: LoopCard) => (c.stage === "speak" ? 2 : c.stage === "done" ? 1 : 0);
-  // the morning after the first supper stands in front of everything while Sera is still to be spoken to
-  const seraWaiting = wolves?.stage === "speak";
-  const morning = here && seraWaiting ? dawnCard({ state: dawn, night: hud.night }) : null;
+  // the morning after the first supper points up the castle road; work still in hand comes before it
+  const castleAhead = !pathLost(hud.journal);
+  const free = !road || road === castle || road.stage === "done";
+  const morning = here && castleAhead && free ? dawnCard({ state: dawn, night: hud.night }) : null;
   const card = morning ?? errands.sort((a, b) => rank(a) - rank(b))[0] ?? road;
   const ate = hud.meal?.stage === "done";
-  useEffect(() => { if (dawnBegins(dawn, ate, seraWaiting)) markDawn("new"); }, [dawn, ate, seraWaiting, markDawn]);
+  useEffect(() => { if (dawnBegins(dawn, ate, castleAhead)) markDawn("new"); }, [dawn, ate, castleAhead, markDawn]);
   // slept: the board is next even if the shared clock would not move for one sleeper
   const slept = dawn === "new" && hud.toast === RESTED_TOAST;
   useEffect(() => { if (slept) markDawn("read"); }, [slept, markDawn]);
@@ -96,8 +98,8 @@ export function FirstLoopOr({ api, hud, onCraft, children }: { api: GameApi; hud
     const t = setTimeout(() => markDawn("over"), TAKEN_MS);
     return () => clearTimeout(t);
   }, [dawn, markDawn]);
-  // Sera found without the board: nothing left to show
-  const passed = dawn !== "" && dawn !== "over" && !!wolves && !seraWaiting;
+  // the castle found without the board: nothing left to show
+  const passed = dawn !== "" && dawn !== "over" && !castleAhead;
   useEffect(() => { if (passed) markDawn("over"); }, [passed, markDawn]);
   const stage = first?.stage;
   useBeat(questAnswered("q_wolves", hud.banner), hunt, markHunt, hunt === "read" ? undefined : wolves?.stage, "hide");
@@ -140,7 +142,7 @@ export function FirstLoopOr({ api, hud, onCraft, children }: { api: GameApi; hud
   useEffect(() => { setLoopMark(target); }, [target]);
   useEffect(() => { if (target === "goal" && hud.bearing !== null) setLoopGoal({ ang: hud.bearing + hud.camYaw, dist: hud.dist }); }, [target, hud]);
   useEffect(() => () => setLoopMark(null), []);
-  if (!card) return <>{children}<ToyLead api={api} hud={hud} busy={!!(copper ?? sword ?? cover)} /></>;
+  if (!card) return <>{children}<ToyLead api={api} hud={hud} busy={!!((wolves?.stage === "speak" ? null : wolves) ?? copper ?? sword ?? cover)} /></>;
   const done = card.stage === "done";
   return (
     <>
@@ -176,7 +178,7 @@ export function FirstLoopOr({ api, hud, onCraft, children }: { api: GameApi; hud
       </div>
       <span className="vm-loop-sr" role="status">{done ? card.title : `Step ${card.step} of ${card.of}: ${card.title}`}</span>
     </div>
-    <ToyLead api={api} hud={hud} busy={!!(copper ?? sword ?? cover)} />
+    <ToyLead api={api} hud={hud} busy={!!((wolves?.stage === "speak" ? null : wolves) ?? copper ?? sword ?? cover)} />
     </>
   );
 }

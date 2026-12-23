@@ -13,6 +13,8 @@ export type MealTick = {
   key: string; level: number; bellDone: boolean; hunger: number;
   /** something else comes first: no card, mark or prompt yet (mealHeld) */
   held: boolean;
+  /** no room for another healing item */
+  full: boolean;
   count: (item: string) => number;
   /** metres from the fire, or null in another zone */
   away: number | null;
@@ -67,7 +69,7 @@ export function createCampMeal(scene: THREE.Object3D, at: THREE.Vector3, ground:
   root.add(mark);
 
   let key = "", kept: Kept = {}, stage: MealStage | null = null, away: number | null = null;
-  let t = 0, flare = 0, doneFor = 0;
+  let t = 0, flare = 0, doneFor = 0, full = false;
   const keep = (v: Kept) => { kept = { ...kept, ...v }; try { localStorage.setItem("veyr.meal." + key, JSON.stringify(kept)); } catch { /* private browsing: it lasts the session */ } };
 
   return {
@@ -75,6 +77,7 @@ export function createCampMeal(scene: THREE.Object3D, at: THREE.Vector3, ground:
       if (f.key !== key) { key = f.key; kept = read(key); stage = null; doneFor = flare = 0; }
       t += dt;
       away = f.away;
+      full = f.full;
       const facts = { meat: f.count("mat_meat"), wood: f.count("mat_wood"), roast: f.count("cons_roast"), lit: !!kept.lit };
       if (doneFor > 0) doneFor -= dt;
       if (kept.done) stage = doneFor > 0 ? "done" : null;
@@ -119,7 +122,7 @@ export function createCampMeal(scene: THREE.Object3D, at: THREE.Vector3, ground:
       flare = 2.5;
     },
     hud(): MealHud | null {
-      return stage && { stage, ...mealLine(stage), away: away !== null && (stage === "light" || stage === "cook") ? Math.round(away) : null };
+      return stage && { stage, ...mealLine(stage, full), away: away !== null && (stage === "light" || stage === "cook") ? Math.round(away) : null };
     },
   };
 }

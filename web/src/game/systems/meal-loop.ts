@@ -38,7 +38,9 @@ export function mealBegins(f: { level: number; bellDone: boolean; hunger: number
 export const mealHeld = (f: { level: number; armoured: boolean; castleBegun: boolean }) => f.level <= MEAL_LEVEL && !f.armoured && !f.castleBegun;
 
 export type MealLine = { title: string; sub: string };
-export function mealLine(stage: MealStage): MealLine {
+export function mealLine(stage: MealStage, full = false): MealLine {
+  // a roast is a healing item, and only four can be carried: the realm will not cook a fifth
+  if (stage === "cook" && full) return { title: "Make room for the roast", sub: "You carry four healing items already. Use a bandage when you are hurt, then roast the meat." };
   switch (stage) {
     case "meat": return { title: "Catch your supper", sub: "A rabbit will do: they keep to the field edges. Walk, don't run." };
     case "wood": return { title: "Fetch a stick of wood", sub: "For the fire. Any fallen wood or tree will give it." };

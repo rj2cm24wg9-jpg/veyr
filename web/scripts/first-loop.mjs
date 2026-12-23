@@ -493,18 +493,20 @@ async function until(ok, what, steps = 8) {
   for (let i = 0; i < 90; i++) { if (await ok()) return; await V("step", steps); await page.waitForTimeout(90); }
   assert.fail(what);
 }
+const FIRE = { x: -11, z: 53 };
 const trail = () => page.evaluate(() => [...document.querySelectorAll(".vm-toy")].map((c) => c.textContent).join(" "));
 /** A player who opens the chest, leaves the pick for later and goes after the wolves first. */
 async function playNewcomer() {
   // supper waits for the armour: note any sight of its card until the cap is on
-  await page.evaluate(() => new MutationObserver(() => { if (document.querySelector(".vm-meal")) window.__supper = true; }).observe(document.body, { childList: true, subtree: true }));
+  await page.evaluate(() => new MutationObserver(() => { if (document.querySelector(".vm-meal")) window.__supper = true; const t = document.querySelector(".vm-loop b")?.textContent ?? ""; if (/wolves|wolf|Return to Sera/i.test(t) && document.querySelector(".vm-toy b")?.textContent === "A stone pick") window.__twoAsks = t; }).observe(document.body, { childList: true, subtree: true }));
   await playWolves(async () => {
     await V("teleport", -7, -14.3, "over"); await V("face", -Math.PI / 2 - 0.5); await V("step", 40);
     await until(async () => (await V("prompt")) === "Open your chest", "the chest can be opened", 30);
     await page.waitForTimeout(6000); await V("step", 10); await V("interact"); await V("step", 10);
     await until(async () => (await count("mat_fibre")) === 2, "the chest is opened", 30);
-    await until(async () => /stone pick/i.test(await trail()), "the pick trail starts", 60); note("ok: pick trail started");
+    await until(async () => /A stone pick/.test(await trail()), "the pick trail starts", 60); note("ok: pick trail started");
   });
+  assert.equal(await page.evaluate(() => window.__twoAsks ?? ""), "", "no pick card while the wolves are in hand");
   await until(async () => /Stone Pick/.test((await V("objective")).text ?? ""), "Mara's errand asks for the pick");
   await until(async () => !/pick/i.test(await trail()), "the trail stands down", 30);
   assert.equal(await page.locator(".vm-loop").count(), 1); await quiet(); await shot("n1-one-ask"); note("ok: one ask for the pick");
@@ -514,6 +516,74 @@ async function playNewcomer() {
   await capOn({ before: async () => { assert.ok((await count("mat_meat")) > 0, "there is meat for supper"); assert.equal(await page.evaluate(() => !!window.__supper), false, "no supper card before the armour"); note("ok: no supper card up to the cap"); } });
   await until(async () => (await page.locator(".vm-meal").count()) === 1, "supper is put to them once dressed", 30);
   await quiet(); await shot("n2-supper"); note("ok: supper once dressed", await page.locator(".vm-meal").innerText());
+  await supper();
+  await firstDawn();
+}
+/** The supper step by step, then the night and the morning after (systems/first-dawn.ts). */
+async function supper() {
+  const meal = (t) => until(async () => (await page.evaluate(() => document.querySelector(".vm-meal-title")?.textContent)) === t, `supper says "${t}"`, 8).then(() => note("ok:", t));
+  if (!(await count("mat_wood"))) await gather("wood", "mat_wood", 1);
+  if ((await V("state")).mode === "bag") await V("press", "bag");
+  const atFire = async () => { await V("teleport", FIRE.x - 1.7, FIRE.z - 1.6, "over"); await V("face", 0.35); await V("step", 30); };
+  await meal("Stir up the hunters' fire"); await atFire(); await V("interact"); await V("step", 30);
+  // the chest's bandages and Mara's fill the pouch: nothing more to carry until one is used on a wound
+  await meal("Make room for the roast"); await shot("d0-full");
+  await V("god", false);
+  const hurt = async () => { const p = await V("state"); return p.hp < 100; };
+  for (let i = 0; i < 60 && !(await hurt()); i++) {
+    const w = (await wild()).find((m) => m.alive); assert.ok(w, "a wolf is about");
+    await V("teleport", w.x, w.z - 1.5, "over"); await V("step", 90); await page.waitForTimeout(150);
+  }
+  assert.ok(await hurt(), "a wolf has bitten");
+  await V("god", true);
+  const bandages = await count("cons_bandage");
+  await V("press", "heal"); await V("step", 20);
+  await until(async () => (await count("cons_bandage")) === bandages - 1, "a bandage is used", 20);
+  await atFire(); await meal("Roast the meat"); await V("interact"); await page.waitForSelector(".vm-panel.bag");
+  const tab = (re) => page.evaluate((r) => [...document.querySelectorAll(".vm-panel.bag button, .vm-tabs button")].find((b) => new RegExp(r).test(b.textContent.trim()))?.click(), re);
+  await tab("^Craft");
+  const cook = 'button[aria-label^="Craft Roast Meat"]:not([disabled])';
+  await page.waitForSelector(cook, { timeout: 60000 });
+  // as in craft(): the realm is slow to believe a jump across the map, so ask again until it has
+  for (let i = 0; i < 100 && !(await count("cons_roast")); i++) { if (i % 10 === 0) await page.evaluate((q) => document.querySelector(q)?.click(), cook); await page.waitForTimeout(150); }
+  assert.equal(await count("cons_roast"), 1, "the roast is cooked");
+  await V("press", "bag"); await V("step", 10); await meal("Eat while it's hot");
+  await V("press", "bag"); await page.waitForSelector(".vm-panel.bag"); await tab("^Backpack$");
+  await page.getByRole("button", { name: "Roast Meat", exact: true }).first().evaluate((e) => e.click());
+  await page.evaluate(() => [...document.querySelectorAll(".vm-panel.bag button")].find((b) => b.textContent.trim() === "Eat")?.click());
+  await until(async () => (await count("cons_roast")) === 0, "the roast is eaten");
+  await V("press", "bag"); await V("step", 10);
+}
+async function firstDawn() {
+  const title = () => page.evaluate(() => document.querySelector(".vm-loop b")?.textContent ?? "");
+  const says = async (t) => { for (let i = 0; i < 150 && (await title()) !== t; i++) { await V("step", 4); await page.waitForTimeout(80); } assert.equal(await title(), t); note("ok:", t); };
+  // the realm owns the clock and puts its own hour back within seconds, so the night is laid on again at each look
+  for (let i = 0; i < 60 && (await title()) !== "Sleep till first light"; i++) { await V("setHour", 22); await V("step", 4); await page.waitForTimeout(60); }
+  await says("Sleep till first light"); await V("setHour", 22); await shot("d1-night");
+  await V("teleport", -7.4, -10.9, "over"); await V("face", Math.PI); await V("step", 20);
+  assert.match(await V("prompt"), /bedroll/); await V("interact");
+  await until(async () => (await page.locator(".vm-panel").count()) > 0 || (await title()) === "First dawn", "the night passes", 30);
+  await V("step", 40); await page.waitForTimeout(1200);
+  if (await page.locator(".vm-panel").count()) { await V("press", "close"); await V("step", 10); }
+  await says("First dawn"); await V("setHour", 6.6); await V("teleport", 1.5, -30, "over"); await V("face", 0); await V("step", 40); await shot("d2-dawn");
+  await V("teleport", BOARD.x + FRONT.x * 1.9, BOARD.z + FRONT.z * 1.9, "over"); await V("face", Math.atan2(-FRONT.x, -FRONT.z)); await V("step", 12); await V("renderMin", 1); await V("step", 3);
+  const read = page.locator(".vm-nb-cluster button");
+  await until(async () => (await read.count()) > 0, "the board can be read"); await read.evaluate((e) => e.click());
+  await page.waitForSelector(".vm-nb .is-fresh");
+  assert.match(await page.locator(".vm-nb .is-fresh").innerText(), /New this morning/i);
+  assert.match(await page.locator(".vm-nb .is-fresh").innerText(), /Caller Cookie/i);
+  await page.waitForTimeout(700);
+  const seen = await page.locator(".vm-nb-take").evaluate((e) => { const a = e.getBoundingClientRect(), o = e.closest(".vm-scroll").getBoundingClientRect(); return a.top >= o.top && a.bottom <= o.bottom + 1 && a.height >= 40; });
+  assert.ok(seen, "the take button is on screen");
+  await page.screenshot({ path: `${out}/${only}-newcomer-d3-board.png` }); note("ok: the castle notice is new");
+  await V("renderMin", 12);
+  await page.locator(".vm-nb-take").evaluate((e) => e.click()); await V("step", 10);
+  await says("The castle road is yours"); await page.waitForTimeout(900);
+  assert.equal(await page.locator(".vm-dawn-won").count(), 1);
+  await page.screenshot({ path: `${out}/${only}-newcomer-d4-taken.png` });
+  await page.waitForTimeout(10_000); await V("step", 10);
+  await says("Find Cookie's Castle");
+  assert.match((await V("objective")).text, /Castle/);
 }
 let ok = false;
 try {

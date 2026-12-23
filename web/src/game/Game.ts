@@ -5940,6 +5940,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const at = world.anchors.gladeCamp;
     meal.tick(dt, {
       key: codexId, level, hunger, bellDone: !!quests.q_bell?.done,
+      full: roomFor(items, "cons_roast") < 1,
       held: mealHeld({ level, armoured: items.some((s) => s.equipped && ITEMS[s.def]?.kind === "armour" && ITEMS[s.def].slot !== "off" && ITEMS[s.def].defence > 0), castleBegun: isDone(quests, "q_cookie") || (quests.q_cookie?.s ?? 0) > 0 }),
       count: (id) => countOf(items, id), away: P.zone === "over" ? Math.hypot(P.x - at.x, P.z - at.z) : null,
     });

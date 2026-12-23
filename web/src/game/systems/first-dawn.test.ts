@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { dawnBegins, dawnCard } from "./first-dawn.ts";
 
-test("the morning begins only after supper, while Sera is still to be spoken to, and only once", () => {
+test("the morning begins only after supper, while the castle is still ahead, and only once", () => {
   assert.equal(dawnBegins("", true, true), true);
   assert.equal(dawnBegins("", false, true), false);
   assert.equal(dawnBegins("", true, false), false);

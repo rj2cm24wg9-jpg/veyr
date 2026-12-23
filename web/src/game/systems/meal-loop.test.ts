@@ -34,3 +34,9 @@ test("supper waits for a newcomer's first armour, and for nobody past that", () 
   assert.equal(mealHeld(at), true);
   for (const why of [{ armoured: true }, { castleBegun: true }, { level: MEAL_LEVEL + 1 }]) assert.equal(mealHeld({ ...at, ...why }), false);
 });
+
+test("with no room for another healing item, the card says so instead of sending you to a grey button", () => {
+  assert.match(mealLine("cook", true).sub, /bandage/);
+  assert.notDeepEqual(mealLine("cook", true), mealLine("cook"));
+  for (const s of ["meat", "wood", "light", "eat", "done"] as const) assert.deepEqual(mealLine(s, true), mealLine(s));
+});

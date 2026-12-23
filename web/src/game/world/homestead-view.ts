@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { surface } from "../engine/surface";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { tag } from "../engine/tag";
 import { BUILD, BUILD_LIMIT, isWall, PLOT, pieceKey, pieceKinds, piecePoint, type Homestead, type Piece, type PieceKind } from "../systems/homestead";
@@ -91,9 +92,9 @@ function builtin(kind: PieceKind): THREE.BufferGeometry {
 export function createHomesteadView(col: Colliders, groundAt: (x: number, z: number) => number) {
   const root = new THREE.Group();
   root.name = "Hearthfen homestead";
-  const solid = tag(new THREE.MeshLambertMaterial({ vertexColors: true }), "building");
+  const solid = tag(surface({ vertexColors: true }), "building");
   // The ghost keeps the piece's own timber and stone under a tint, with its edges drawn, so its shape and facing read up close.
-  const preview = tag(new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.66, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), "building");
+  const preview = tag(surface({ vertexColors: true, transparent: true, opacity: 0.66, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), "building");
   const outline = tag(new THREE.LineBasicMaterial({ transparent: true, opacity: 0.9, depthTest: false }), "building");
   // A single 2 m cell outline that follows the ghost, showing the snap cell.
   const grid = tag(new THREE.LineSegments(new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute([

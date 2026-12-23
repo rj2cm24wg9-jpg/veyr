@@ -87,7 +87,7 @@ Bold = over the V5 Low budget (≤ 120 calls, ≤ 250k main-pass triangles). Sou
 | Foliage | Cards, instanced | Scanned or authored card trees with LODs + octahedral impostors, wind in vertex shader, GPU-instanced grass with distance fade | **Yes**; WebGPU compute would help density (§5) | High (asset-led) |
 | Character shading | Lambert + rim | Standard with skin (wrap/SSS approximation on High), hair cards with alpha-to-coverage, cloth sheen | **Mostly** (no true SSS) | Medium |
 | GI | None | Baked lightmaps for interiors/hero buildings; light probes for actors | **Yes** (baked offline in Blender) | High (pipeline) |
-| Anti-aliasing | MSAA on Medium/High | MSAA + FXAA/SMAA; TAA only if foliage shimmer demands it | Partly (TAA in WebGL is fragile) | Low–Medium |
+| Anti-aliasing | MSAA on Medium/High; TAA on High since 23 Dec 2026, because foliage did shimmer | MSAA + FXAA/SMAA; TAA only if foliage shimmer demands it | Partly (TAA in WebGL is fragile) | Low–Medium |
 | Streaming | Whole zone | Region packs, async KTX2 transcode in a worker, LOD streaming | **Yes** | Medium–High |
 | Mesh LOD | None | 3 LODs + impostor per asset (gltfpack/meshoptimizer simplify) | **Yes** | Medium |
 

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { surface } from "../../engine/surface.ts";
 import { Batch, boxUV, merge, place, prep, rootGeo, tint } from "../../engine/kit";
 import { fbm, noise2, rng } from "../../engine/noise";
 import { bannerTex } from "../../engine/textures";
@@ -327,8 +328,8 @@ export function buildKennel(env: ZoneEnv): ZoneBuild {
   }
 
   // marked plates (each sinks and glows red before it bites)
-  const markMat = new THREE.MeshLambertMaterial({ map: markTex(), color: 0xc8beb4 });
-  type Trap = { x: number; z: number; mesh: THREE.Mesh; mat: THREE.MeshLambertMaterial; arm: number; cd: number };
+  const markMat = surface({ map: markTex(), color: 0xc8beb4 });
+  type Trap = { x: number; z: number; mesh: THREE.Mesh; mat: THREE.MeshStandardMaterial; arm: number; cd: number };
   const traps: Trap[] = TRAPS.map(([lx, lz]) => {
     const mat = markMat.clone();
     mat.emissive = new THREE.Color(0x000000);
@@ -349,7 +350,7 @@ export function buildKennel(env: ZoneEnv): ZoneBuild {
   }
   let spikeT = 0;
   // the floor band under the log's arc: dark iron that reddens as the log winds back
-  const bandMat = new THREE.MeshLambertMaterial({ color: 0x2c2420, emissive: new THREE.Color(0x000000) });
+  const bandMat = surface({ roughness: 0.6, color: 0x2c2420, emissive: new THREE.Color(0x000000) });
   {
     const band = new THREE.Mesh(new THREE.BoxGeometry(7.1, 0.04, 3.0), bandMat);
     band.position.set(X, 0.02, LOG_Z);
@@ -472,7 +473,7 @@ export function buildKennel(env: ZoneEnv): ZoneBuild {
   placeCart();
   // the pressure plates and their lamps
   const plateMeshes = PLATES.map(([lx, lz]) => {
-    const m = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.25, 0.14, 20), new THREE.MeshPhongMaterial({ color: 0x6a5a44, shininess: 30, specular: 0x332a20 }));
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.25, 0.14, 20), surface({ color: 0x8a765a, roughness: 0.5, metalness: 0.7 }));
     m.position.set(X + lx, 0.07, lz);
     m.receiveShadow = true;
     root.add(m);
@@ -634,7 +635,7 @@ export function buildKennel(env: ZoneEnv): ZoneBuild {
     put(ctx, "flat", new THREE.CylinderGeometry(0.02, 0.02, 1.5, 4), f, 0.1, 1.9, 0.7, 0, 0, 0.05, 0xb59a70, false);
     const bm = new THREE.Mesh(
       new THREE.LatheGeometry([new THREE.Vector2(0.05, 0), new THREE.Vector2(0.17, 0.04), new THREE.Vector2(0.22, 0.28), new THREE.Vector2(0.33, 0.5), new THREE.Vector2(0.35, 0.55), new THREE.Vector2(0.0, 0.55)], 14),
-      new THREE.MeshPhongMaterial({ color: 0xa8743a, shininess: 70, specular: 0x886644 }),
+      surface({ color: 0xcc9450, roughness: 0.36, metalness: 0.9 }),
     );
     bm.rotation.x = Math.PI;
     bm.position.y = -0.02;
@@ -829,7 +830,7 @@ export function buildKennel(env: ZoneEnv): ZoneBuild {
   // ------------------------------------------------------------ finish
   if (bannerGeos.length) {
     const g = merge(bannerGeos);
-    const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: bannerTex(), side: THREE.DoubleSide, vertexColors: true }));
+    const m = new THREE.Mesh(g, surface({ map: bannerTex(), side: THREE.DoubleSide, vertexColors: true }));
     root.add(m);
   }
   batch.build(root);

@@ -65,6 +65,8 @@ function builtin(kind: PieceKind, bare = false): THREE.BufferGeometry {
       if (wall) {
         box(0, 2.31, 0, 2, 0.18, 0.25, timber);
         if (kind === "wall") {
+          // behind the boards, so the gaps between them read as grooves and not as slits onto the outdoors
+          box(0, 1.11, 0, 1.7, 2.22, 0.04, timber);
           for (let i = 0; i < 7; i++) box(0, 0.28 + i * 0.3, 0, 1.7, 0.28, 0.12, i % 2 ? 0xb8844e : oak);
           box(0, 1.25, 0.085, 2.18, 0.14, 0.09, timber, 0.82);
         } else {

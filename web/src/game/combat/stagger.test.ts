@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
 import { buildHuman, Poser, poseHuman, type HumanPose } from "../engine/rig.ts";
+import { heroStamina } from "./hero-stamina.ts";
 import { Stagger } from "./stagger.ts";
 
 const LOOK = { skin: 0xc9a07c, hair: 0x3a2a1a, hairStyle: "short", shirt: 0x555555, coat: 0x444444, trousers: 0x333333, boots: 0x222222 } as const;
@@ -59,4 +60,31 @@ test("the player's shield arm goes wide with one ember mark, and other people ar
   assert.equal(mark.visible, true);
   poseHuman(me.poser, me.base, DT);
   assert.equal(mark.visible, false, "gone when you can move");
+});
+
+test("a tiring guard sags and cracks further as stamina runs out, before anything breaks", () => {
+  const at = (share: number, block = true) => {
+    heroStamina.share = share;
+    const rig = buildHuman({ ...LOOK }), poser = new Poser(rig);
+    for (let i = 0; i < 40; i++) poseHuman(poser, { t: 1, move: 0, phase: 0, action: "none", at: 0, block, armed: true, plant: 0 }, DT);
+    heroStamina.share = 1;
+    const mark = rig.group.children.find((c) => c.renderOrder === 9 && c.visible) as THREE.Mesh | undefined;
+    return { slivers: mark ? mark.geometry.attributes.position.count : 0, chest: rig.bones.chest.rotation.x };
+  };
+  const fresh = at(0.6), some = at(0.25), last = at(0.02);
+  assert.equal(fresh.slivers, 0, "a sound guard shows nothing");
+  assert.ok(some.slivers > 0 && last.slivers > some.slivers);
+  assert.ok(last.chest > some.chest && some.chest > fresh.chest, "the shoulders come down");
+  assert.equal(at(0.02, false).slivers, 0, "tired with the guard down is no warning");
+});
+
+test("the crack does not blink out while a blocked blow lands", () => {
+  const s = new Stagger();
+  heroStamina.share = 0.1;
+  s.step("none", 0, true, DT);
+  const before = s.strain;
+  s.step("hurt", 0.1, false, DT);
+  heroStamina.share = 1;
+  assert.ok(before > 0);
+  assert.equal(s.strain, before);
 });

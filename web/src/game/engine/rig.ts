@@ -1266,6 +1266,11 @@ export function poseHuman(p: Poser, pose: HumanPose, dt: number) {
     armLz = 0.45;
     foreL = -1.35;
     chestY += 0.15;
+    // a guard about to go: the shield sinks and the shoulders come down over it
+    const s = stagger?.strain ?? 0;
+    armLx += 0.35 * s;
+    chestX += 0.3 * s;
+    headX += 0.2 * s;
   }
   // BOW-STAFF-01: a bow is drawn and loosed, a staff is raised and brought down, for every attack-like action
   const styled = !!pose.style && (action.startsWith("light") || action === "heavy" || action === "charge" || action === "cast" || action === "thrust");

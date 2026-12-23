@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type PointerEvent as RPE } from "react";
 import type { GameApi, Hud, Press } from "../game/Game";
 import { Glyph } from "./icons";
 import { codes, keyLabel } from "../game/bindings";
+import { heroStamina } from "../game/combat/hero-stamina";
 
 /**
  * Touch controls: a floating stick on the left half, drag-to-look on the right half,
@@ -18,6 +19,9 @@ export function Controls({ api, hud }: { api: GameApi; hud: Hud }) {
   const stick = useRef<{ id: number; ox: number; oy: number } | null>(null);
   const looks = useRef(new Map<number, { x: number; y: number; moved: number; mouse: boolean }>());
   const [knob, setKnob] = useState<{ ox: number; oy: number; kx: number; ky: number } | null>(null);
+
+  // the third-person hero shows a guard about to break (combat/stagger.ts)
+  useEffect(() => { heroStamina.share = hud.stam / (hud.maxStam || 1); }, [hud.stam, hud.maxStam]);
 
   const first = hud.view.first;
   const canLock = first && !hud.home?.chest;

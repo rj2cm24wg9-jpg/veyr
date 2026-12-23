@@ -14,7 +14,7 @@ export type GuardEvent = "block" | "parry" | "break" | null;
 /** Share of stamina under which the arm begins to tire. */
 const TIRED = 0.55;
 /** Share of stamina under which the shield begins to crack: a few more blows and the guard goes. */
-const CRACKS = 0.4;
+export const CRACKS = 0.4;
 
 /** What the guard has just been through, read from the player's own state once a frame. */
 export class GuardWatch {

@@ -42,6 +42,12 @@
 .vm-place-chip [data-do="place"] { min-width: 104px; padding: 0 12px; color: #161f10; background: #93bd7c; border-color: #b9d9a2; }
 .vm-place-chip[data-verdict="salvage"] [data-do="place"] { color: #241805; background: #d3a050; border-color: #ebc879; }
 .vm-place-chip [data-do="place"]:disabled { color: #ffb3a6; background: #3a1c18; border-color: #8f3f36; }
+/* Stacked, for the clear column beside a wall on an upright phone. Two lines are kept for the reason. */
+.vm-place-chip[data-form="tall"] { width: 124px; }
+.vm-place-chip[data-form="tall"] p { display: grid; place-items: center; min-height: 2.4em; margin-inline: 0; }
+.vm-place-chip[data-form="tall"] div { flex-wrap: wrap; }
+.vm-place-chip[data-form="tall"] button { flex: 1 1 46px; }
+.vm-place-chip[data-form="tall"] [data-do="place"] { order: -1; flex-basis: 100%; }
 .vm-place-chip svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
 .vm-place-chip [data-do="place"]:disabled [data-ok], .vm-place-chip [data-do="place"]:not(:disabled) [data-no] { display: none; }
 @media (prefers-reduced-motion: no-preference) {

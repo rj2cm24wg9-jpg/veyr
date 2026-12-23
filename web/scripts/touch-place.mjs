@@ -1,7 +1,7 @@
-// W10: a wall and a doorway confirmed by touch beside the ghost, on a phone both ways up, in the real game.
-//   npx vite --port 5173 &   node scripts/touch-place.mjs --size portrait|landscape --part Wall|Doorway|chip --out /tmp/w10 [--before 1]
+// W10: a wall, a doorway and a floor confirmed by touch beside the ghost, on a phone both ways up, in the real game.
+//   npx vite --port 5173 &   node scripts/touch-place.mjs --size portrait|landscape --part Wall|Doorway|Floor|chip --out /tmp/w10 [--before 1]
 // Each part is about a minute in software rendering and stands alone, so run them side by side.
-// Needs the dev server: the material fund is a dev-only hook. --before only takes the stills, for a build without the chip.
+// Needs the dev server: the material fund is a dev-only hook. --before only takes the stills, for an older build.
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { arg, open } from "./lib/harness.mjs";
@@ -9,7 +9,7 @@ import { arg, open } from "./lib/harness.mjs";
 const out = arg("out", "/tmp/w10");
 const size = arg("size", "portrait");
 const part = arg("part", "Wall");
-assert.ok(["Wall", "Doorway", "chip"].includes(part), "--part is Wall, Doorway or chip");
+assert.ok(["Wall", "Doorway", "Floor", "chip"].includes(part), "--part is Wall, Doorway, Floor or chip");
 const before = arg("before", "") === "1";
 const [width, height] = size === "landscape" ? [844, 390] : [390, 844];
 mkdirSync(out, { recursive: true });
@@ -49,9 +49,14 @@ try {
       const box = await chip.boundingBox();
       const clear = await page.evaluate((b) => { const p = document.querySelector(".vm-builder").getBoundingClientRect(); return b.x >= p.right || b.x + b.width <= p.left || b.y >= p.bottom || b.y + b.height <= p.top; }, box);
       assert.ok(clear, "the chip covers the build panel");
+      const onQuest = await page.evaluate((b) => [".vm-tracker-head", "#vm-tracker-details"].filter((q) => {
+        const r = document.querySelector(q)?.getBoundingClientRect();
+        return r && r.width && b.x < r.right && b.x + b.width > r.left && b.y < r.bottom && b.y + b.height > r.top;
+      }), box);
+      assert.deepEqual(onQuest, [], "the chip covers the quest");
       assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.width <= width && box.y + box.height <= height, "the chip is off screen");
       for (const b of await chip.locator("button:visible").all()) { const r = await b.boundingBox(); assert.ok(r.width >= 44 && r.height >= 44, "a chip button is under 44 px"); }
-      say(`${name}: green beside the tap (${Math.round(tap.x)},${Math.round(tap.y)}), clear of the panel, 44 px targets`);
+      say(`${name}: green beside the tap (${Math.round(tap.x)},${Math.round(tap.y)}), ${await chip.getAttribute("data-form")}, clear of the panel and the quest, 44 px targets`);
     }
     await shot(name.toLowerCase() + "-fits");
     if (before) continue;

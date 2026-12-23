@@ -31,36 +31,60 @@ const GAP = 30;
 const overlap = (a: Rect, b: Rect) =>
   Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
 
-/** Roughly how much of the screen a wall or doorway takes, standing up from the ground tapped, at the build camera. */
-const STANDS = { w: 104, h: 126 };
+/** Roughly the screen a piece takes around the ground tapped, at the build camera: a wall or doorway stands up from it,
+ *  a floor lies flat on it. */
+type Shape = { w: number; up: number; down: number };
+const STANDING: Shape = { w: 104, up: 126, down: 14 };
+const FLAT: Shape = { w: 104, up: 34, down: 28 };
+/** In salvage the panel names the piece picked, not the one aimed at, so allow for a tall one. */
+export const shapeOf = (aim: Pick<Aim, "piece" | "removing">): Shape => (aim.piece === "Floor" && !aim.removing ? FLAT : STANDING);
 
-/** Where the chip goes: under the tap first, then beside the piece, over it, or just clear of whatever is close by. It
- *  stays on screen and never trades the panel (`avoid`) for anything; after that it keeps off the piece being confirmed,
- *  and last off the rest of the HUD (`soft`). */
-export function chipSpot(tap: { x: number; y: number }, size: { w: number; h: number }, screen: { w: number; h: number }, avoid: Rect[], soft: Rect[] = []): { x: number; y: number } {
+export type Around = {
+  /** never covered: the build panel and the view button */
+  avoid: Rect[];
+  /** the quest title and its line */
+  quest?: Rect[];
+  /** the rest of the HUD, given up last */
+  soft?: Rect[];
+  shape?: Shape;
+};
+
+/** Where a chip of this size goes: under the tap first, then beside the piece, over it, or just clear of whatever is
+ *  close by. It stays on screen and never trades the panel for anything; after that it keeps off the quest, then the
+ *  piece being confirmed, and last the rest of the HUD. `cost` is 0 when it covers none of them. */
+export function chipSpot(tap: { x: number; y: number }, size: { w: number; h: number }, screen: { w: number; h: number }, { avoid, quest = [], soft = [], shape = STANDING }: Around): { x: number; y: number; cost: number } {
   const { w, h } = size;
-  const piece: Rect = { left: tap.x - STANDS.w / 2, right: tap.x + STANDS.w / 2, top: tap.y - STANDS.h, bottom: tap.y + 14 };
+  const piece: Rect = { left: tap.x - shape.w / 2, right: tap.x + shape.w / 2, top: tap.y - shape.up, bottom: tap.y + shape.down };
   const finger: Rect = { left: tap.x - 14, right: tap.x + 14, top: tap.y - 14, bottom: tap.y + 14 };
   const tries = [
-    [tap.x - w / 2, tap.y + GAP],
+    [tap.x - w / 2, tap.y + Math.max(GAP, shape.down + EDGE)],
     [piece.right + EDGE, tap.y - h],
     [piece.left - EDGE - w, tap.y - h],
     [tap.x - w / 2, piece.top - EDGE - h],
+    ...quest.flatMap((r) => [[piece.right + EDGE, r.bottom + EDGE], [piece.left - EDGE - w, r.bottom + EDGE]]),
     [tap.x + GAP, tap.y - h / 2],
     [tap.x - GAP - w, tap.y - h / 2],
     [tap.x - w / 2, tap.y - GAP - h],
     ...avoid.flatMap((r) => [[tap.x - w / 2, r.top - h - EDGE], [r.right + EDGE, tap.y - h / 2]]),
   ];
-  let best = { x: 0, y: 0 };
-  let least = Infinity;
+  let best = { x: 0, y: 0, cost: Infinity };
   for (const [tx, ty] of tries) {
     const x = Math.max(EDGE, Math.min(screen.w - w - EDGE, tx));
     const y = Math.max(EDGE, Math.min(screen.h - h - EDGE, ty));
     const box = { left: x, top: y, right: x + w, bottom: y + h };
     const over = (rects: Rect[]) => rects.reduce((sum, r) => sum + overlap(box, r), 0);
-    const cost = over([finger, ...avoid]) * 100 + over([piece]) * 3 + over(soft);
-    if (cost < least) { least = cost; best = { x, y }; }
+    const cost = over([finger, ...avoid]) * 100 + over(quest) * 10 + over([piece]) * 3 + over(soft);
+    if (cost < best.cost) best = { x, y, cost };
     if (!cost) break;
   }
   return best;
+}
+
+/** The chip lies wide, or stacks narrow where wide would cover something: beside a wall on an upright phone there is a
+ *  clear column on each side, but no clear row above or below. */
+export function chipLayout(tap: { x: number; y: number }, sizes: Record<"wide" | "tall", { w: number; h: number }>, screen: { w: number; h: number }, around: Around) {
+  const wide = { form: "wide" as const, ...chipSpot(tap, sizes.wide, screen, around) };
+  if (!wide.cost) return wide;
+  const tall = { form: "tall" as const, ...chipSpot(tap, sizes.tall, screen, around) };
+  return tall.cost < wide.cost ? tall : wide;
 }

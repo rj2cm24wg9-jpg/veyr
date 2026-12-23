@@ -1,8 +1,8 @@
 import "./placeConfirm.css";
-import { chipFor, chipSpot, isTap, VERDICT_HEX, type Aim, type Rect } from "./placeConfirm";
+import { chipFor, chipLayout, isTap, shapeOf, VERDICT_HEX, type Aim, type Rect } from "./placeConfirm";
 
 /**
- * W10: on a touch screen, confirm a wall or a doorway where it stands. Tapping the ground in build mode aims the ghost;
+ * W10: on a touch screen, confirm a wall, a doorway or a floor where it goes. Tapping the ground in build mode aims the ghost;
  * this puts Place, Rotate and a close button beside that tap, coloured as the ghost is and saying why a spot is refused.
  *
  * It presses the build panel's own buttons and reads the panel's own verdict, so what may be built, what it costs and
@@ -74,8 +74,15 @@ export function mountPlaceConfirm(doc: Document = document): () => void {
     rotate.hidden = aim.removing;
     if (!chip.hidden) return; // it stays where it opened: buttons that move get mis-tapped
     chip.hidden = false;
-    const spot = chipSpot(at, { w: chip.offsetWidth, h: chip.offsetHeight }, { w: win.innerWidth, h: win.innerHeight }, [...boxOf(panel()), ...boxOf(doc.querySelector(".vm-eye"))],
-      [".vm-vitals", ".vm-topright", ".vm-minimap"].flatMap((q) => boxOf(doc.querySelector(q))));
+    const sizeAs = (form: "wide" | "tall") => { chip.dataset.form = form; return { w: chip.offsetWidth, h: chip.offsetHeight }; };
+    const boxes = (...selectors: string[]) => selectors.flatMap((q) => boxOf(doc.querySelector(q)));
+    const spot = chipLayout(at, { wide: sizeAs("wide"), tall: sizeAs("tall") }, { w: win.innerWidth, h: win.innerHeight }, {
+      avoid: boxes(".vm-builder", ".vm-eye"),
+      quest: boxes(".vm-tracker-head", "#vm-tracker-details"),
+      soft: boxes(".vm-vitals", ".vm-topright", ".vm-minimap"),
+      shape: shapeOf(aim),
+    });
+    chip.dataset.form = spot.form;
     chip.style.transform = `translate(${Math.round(spot.x)}px, ${Math.round(spot.y)}px)`;
   }
   function open(x: number, y: number) {

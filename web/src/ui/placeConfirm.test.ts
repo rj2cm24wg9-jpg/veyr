@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { chipFor, chipSpot, isTap, VERDICT_HEX, type Aim, type Rect } from "./placeConfirm.ts";
+import { chipFor, chipLayout, chipSpot, isTap, shapeOf, VERDICT_HEX, type Aim, type Rect } from "./placeConfirm.ts";
 
 const aim = (a: Partial<Aim> = {}): Aim => ({ valid: true, busy: false, removing: false, piece: "Wall", status: "", ...a });
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
@@ -50,7 +50,7 @@ test("the chip stays on screen and off the panel wherever the ground is tapped, 
   ];
   for (const [name, screen, panel] of cases) for (let x = 4; x < screen.w; x += 20) for (let y = 4; y < screen.h; y += 20) {
     if (x > panel.left - 1 && x < panel.right + 1 && y > panel.top - 1 && y < panel.bottom + 1) continue; // that tap is the panel's
-    const s = chipSpot({ x, y }, size, screen, [panel]);
+    const s = chipSpot({ x, y }, size, screen, { avoid: [panel] });
     assert.ok(s.x >= 8 && s.y >= 8 && s.x + size.w <= screen.w - 8 && s.y + size.h <= screen.h - 8, `${name} ${x},${y} is off screen`);
     const clear = s.x >= panel.right || s.x + size.w <= panel.left || s.y >= panel.bottom || s.y + size.h <= panel.top;
     assert.ok(clear, `${name} ${x},${y} covers the panel`);
@@ -59,13 +59,42 @@ test("the chip stays on screen and off the panel wherever the ground is tapped, 
 });
 
 test("with room below, the chip hangs under the tap so the wall standing there stays in view", () => {
-  const s = chipSpot({ x: 200, y: 300 }, { w: 220, h: 84 }, { w: 390, h: 844 }, []);
+  const s = chipSpot({ x: 200, y: 300 }, { w: 220, h: 84 }, { w: 390, h: 844 }, { avoid: [] });
   assert.ok(s.y > 300);
 });
 
 test("on an upright phone the wall being confirmed is not hidden behind its own buttons", () => {
   // the case seen in the game: the tap lands just above the panel, with no room under it or to either side
   const tap = { x: 200, y: 427 }, size = { w: 220, h: 84 };
-  const s = chipSpot(tap, size, { w: 390, h: 844 }, [{ left: 8, top: 488, right: 378, bottom: 837 }]);
+  const s = chipSpot(tap, size, { w: 390, h: 844 }, { avoid: [{ left: 8, top: 488, right: 378, bottom: 837 }] });
   assert.ok(s.y + size.h <= tap.y - 130, `the chip at y ${s.y} is over the wall`);
+});
+
+const phone = { w: 390, h: 844 };
+const sizes = { wide: { w: 222, h: 84 }, tall: { w: 124, h: 150 } };
+const panel: Rect = { left: 8, top: 488, right: 378, bottom: 837 };
+const quest: Rect[] = [{ left: 50, top: 220, right: 215, bottom: 238 }, { left: 69, top: 238, right: 215, bottom: 252 }];
+const hits = (s: { x: number; y: number }, size: { w: number; h: number }, r: Rect) => s.x < r.right && s.x + size.w > r.left && s.y < r.bottom && s.y + size.h > r.top;
+
+test("upright, a wall's chip stacks beside it and covers neither the wall, the quest title nor the panel", () => {
+  const tap = { x: 200, y: 411 };
+  const s = chipLayout(tap, sizes, phone, { avoid: [panel], quest });
+  assert.equal(s.form, "tall");
+  for (const r of [...quest, panel, { left: 153, top: 288, right: 245, bottom: 408 }]) assert.ok(!hits(s, sizes.tall, r), `covers ${JSON.stringify(r)}`);
+});
+
+test("a floor lies flat, so its chip stays wide and close instead of climbing over a wall that is not there", () => {
+  const tap = { x: 200, y: 411 };
+  const s = chipLayout(tap, sizes, phone, { avoid: [panel], quest, shape: shapeOf(aim({ piece: "Floor" })) });
+  assert.equal(s.form, "wide");
+  assert.equal(s.cost, 0);
+  assert.ok(tap.y - (s.y + sizes.wide.h) < 60, "it is close to the floor");
+  assert.notDeepEqual(shapeOf(aim({ piece: "Floor", removing: true })), shapeOf(aim({ piece: "Floor" })), "salvage may be aimed at a wall");
+});
+
+test("wherever an upright phone is tapped, the quest title is never covered", () => {
+  for (const piece of ["Wall", "Floor"]) for (let x = 5; x < phone.w; x += 15) for (let y = 260; y < panel.top; y += 15) {
+    const s = chipLayout({ x, y }, sizes, phone, { avoid: [panel], quest, shape: shapeOf(aim({ piece })) });
+    for (const r of [...quest, panel]) assert.ok(!hits(s, sizes[s.form], r), `${piece} at ${x},${y} covers ${JSON.stringify(r)}`);
+  }
 });

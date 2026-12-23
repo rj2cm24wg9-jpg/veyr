@@ -9082,7 +9082,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       id: sh.id, name: sh.name, buys: sh.buys,
       stock: sh.stock.map(([it, price]) => {
         const p = price ?? ITEMS[it]?.value ?? 1;
-        return { id: it, name: item(it).name, price: p, ok: crowns >= p };
+        return { id: it, name: item(it).name, price: p, ok: crowns >= p && (sh.id !== "hf_corrin" || corrinStock.has(it, hour)) };
       }),
       sell: sh.buys
         ? items

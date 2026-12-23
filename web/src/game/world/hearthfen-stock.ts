@@ -71,6 +71,12 @@ export class Stock {
   }
   private night = false;
   private dirty = false;
+  /** Is there one left to buy: what the shop window greys its button by. */
+  has(item: string, hour: number) {
+    const done = this.hold(item, 1, hour);
+    done?.();
+    return done !== null;
+  }
   sold(item: string, n: number, hour?: number) {
     if (!(item in STOCK) || !(n > 0)) return;
     this.sync();

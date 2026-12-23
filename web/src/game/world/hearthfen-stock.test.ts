@@ -122,6 +122,16 @@ describe("buying from Corrin", () => {
     s.sold("wpn_hunting_bow", 1, 6.4);
     assert.ok(s.hold("wpn_hunting_bow", 1, 6.55));
   });
+  it("tells the shop window which buttons to grey, without holding anything back", () => {
+    const s = new Stock();
+    assert.ok(s.has("wpn_stone_pick", 10));
+    assert.ok(s.has("wpn_stone_pick", 10));
+    s.sold("wpn_stone_pick", 1, 10);
+    assert.equal(s.has("wpn_stone_pick", 11), false);
+    assert.ok(s.has("wpn_stone_pick", 7));
+    const game = readFileSync(new URL("../Game.ts", import.meta.url), "utf8");
+    assert.match(game.slice(game.indexOf("  function shopView("), game.indexOf("  function buy(")), /corrinStock\.has\(it, hour\)/);
+  });
   it("is what the game's buy() asks, and tells, for Corrin's stall alone", () => {
     const game = readFileSync(new URL("../Game.ts", import.meta.url), "utf8");
     const buy = game.slice(game.indexOf("  function buy("), game.indexOf("  function sell("));

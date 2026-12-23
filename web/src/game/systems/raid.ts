@@ -14,6 +14,8 @@ export const RAID = {
   leave: 40, patience: 6,
   /** seconds they will stand outside walls with no way through before giving it up */
   shut: 20,
+  /** blows a shut gate takes before its bar gives */
+  gate: 12,
 } as const;
 
 /** Who comes, by level. Never more than four at once. */

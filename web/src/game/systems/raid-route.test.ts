@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { clearLine, nextOnRoute, routeField, routeGrid } from "./raid-route.ts";
-import { snapPiece, wallBetween, type Piece } from "./homestead.ts";
+import { collisionOf, inGateway, readHomestead, snapPiece, wallBetween, type Piece } from "./homestead.ts";
 
 /** A 6 m square of palisade round 0,0; `gap` leaves out the middle of the south side. */
 const ring = (gap: boolean) => (x: number, z: number) => {
@@ -38,4 +38,21 @@ test("a wall stands between two sides of it, a doorway and a fence do not", () =
   const p = at("palisade")[0];
   assert.equal(wallBetween([p], p.x! - 3, p.z! - 1, p.x! - 3, p.z! + 1), false, "past its end");
   assert.equal(wallBetween([p], p.x!, p.z! + 0.6, p.x!, p.z! + 2), false, "both on one side");
+});
+test("a shut gate is a wall and an open one is not, whichever way it faces", () => {
+  for (const turn of [0, 1, 2, 3]) {
+    const g = snapPiece("gate", 1, -46, turn), side = turn % 2 === 1;
+    const across = (p: Piece, off = 0) => side ? wallBetween([p], p.x! - 1, p.z! + off, p.x! + 1, p.z! + off) : wallBetween([p], p.x! + off, p.z! - 1, p.x! + off, p.z! + 1);
+    assert.equal(across(g), true, "shut " + turn);
+    assert.equal(across({ ...g, open: true }), false, "open " + turn);
+    assert.equal(across({ ...g, open: true }, 0.93), true, "its post " + turn);
+    assert.equal(inGateway(g, g.x!, g.z!), true);
+    assert.equal(inGateway(g, g.x! + (side ? 0 : 1), g.z! + (side ? 1 : 0)), false);
+  }
+  // the leaves fold back to the side the piece faces, as its colliders do
+  assert.ok(collisionOf({ ...snapPiece("gate", 1, -46, 0), open: true }).length > 2);
+});
+test("an open gate is kept with the plot, and nothing else can be open", () => {
+  const plot = readHomestead({ pieces: [{ ...snapPiece("gate", 1, -46, 0), open: true }, { ...snapPiece("palisade", 3, -46, 0), open: true }], chests: {}, bed: null });
+  assert.deepEqual(plot.pieces.map((p) => p.open), [true, undefined]);
 });

@@ -2,10 +2,16 @@
 
 ## Unreleased
 
+### A gate for your walls
+
+- **Build a gate and use it.** Two leaves of palisade logs (8 wood, 1 iron) that open and shut with E or a tap. Shut, it stops everyone, you included; it stays as you left it.
+- **Shut raiders out and they come for the gate.** It takes 12 blows before the bar splits, so you have a few seconds to mend, and you know where they will come through. It is never broken: once that wave is down it shuts again.
+- Single player only, as all of the homestead is. Route: `web/scripts/homestead-gate.mjs [--touch]`.
+
 ### Hold the homestead
 
 - **Light a watchfire and they come.** Build one (6 wood, 6 stone, 2 iron) and light it after dark. Three waves of raiders come in from the side the banner names, and who they are grows with your level.
-- **Your walls count.** Raiders go round what you have built to find the way in, so a gate is where you meet them. No blow passes through a wall, theirs or yours, and they break nothing. Shut them out altogether and they give it up after a while, unpaid.
+- **Your walls count.** Raiders go round what you have built to find the way in, so a gate is where you meet them. No blow passes through a wall, theirs or yours, and they break nothing. Wall them out with no gate at all and they give it up after a while, unpaid.
 - **The fire shows who is coming.** A lit watchfire throws a wide warm light over the ground you fight on.
 - Hold all three waves for crowns and iron, once a night. Fall or walk away and the fire goes out; it can be lit again.
 - Raiders never come unless you light the fire, and never while you are away. Single player only. Routes: `web/scripts/homestead-watchfire.mjs [--touch]`, and a bot that fights it with real key presses or taps, `web/scripts/homestead-raid-fight.mjs`.

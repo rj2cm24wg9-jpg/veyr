@@ -125,7 +125,7 @@ import { emberCast, emberDamage } from "./systems/combat/staff.ts";
 import { craftLines, starterBeat } from "./systems/starter.ts";
 import { Coach, readCoach, type CoachEvent } from "./systems/combat/coach.ts";
 import { MARKS, RANK_NAMES, makerHeal, makerReconcile, markBonuses, markBoon, markRank, markVs, marksView, progressPayload, readRealmMarks, realmCodex, zoneToNote, type MarkView, type RealmMarks } from "./data/marks.ts";
-import { BUILD, BUILD_LIMIT, PLOT, edgePiece, isWall, emptyHomestead, homesteadBed, pieceKey, pieceKinds, piecePoint, pointInPlot, piecesNear, pieceTier, placementIssue, price, removalIssue, snapPiece, storageOf, terrainIssue, terrainSamples, type BuildAction, type Piece, type PieceKind, wallBetween } from "./systems/homestead";
+import { BUILD, BUILD_LIMIT, PLOT, edgePiece, inGateway, isWall, emptyHomestead, homesteadBed, pieceKey, pieceKinds, piecePoint, pointInPlot, piecesNear, pieceTier, placementIssue, price, removalIssue, snapPiece, storageOf, terrainIssue, terrainSamples, type BuildAction, type Piece, type PieceKind, wallBetween } from "./systems/homestead";
 import { BASE_STATION_REACH, baseStationForPiece } from "./data/base-stations";
 import { baseCraftLock, baseStationNeed, storedCount } from "./systems/base-craft";
 import { known as inBook, learn, learntLine, pieceKey as bookPiece, type Learnable } from "./systems/recipe-book";
@@ -134,6 +134,7 @@ import { interiorLabel, isNight } from "./systems/home-interior";
 import { createHomesteadView } from "./world/homestead-view";
 import { loadModel as loadPieceModel } from "./engine/models";
 import { pieceGeometry } from "./world/piece-model";
+import { createGateView } from "./world/gate-view";
 import { createQuintainView, type StandingQuintain } from "./world/quintain-view";
 import { RAID, arrivals, lightRaid, nightOf, raidPay, stepRaid, watchfireLabel, type Raid } from "./systems/raid";
 import { clearLine, nextOnRoute, routeField, routeGrid, type RouteField, type RouteGrid } from "./systems/raid-route";
@@ -1121,6 +1122,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let homestead = emptyHomestead();
   let homeView: ReturnType<typeof createHomesteadView> | null = null;
   let yard: ReturnType<typeof createQuintainView> | null = null;
+  let gateView: ReturnType<typeof createGateView> | null = null;
   let homeReady = false;
   let homeBusy = false;
   let building = false;
@@ -2322,6 +2324,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     homeView = createHomesteadView(world.col, (x, z) => groundAt(x, z));
     homeView.refresh(homestead, homeReady);
     yard = createQuintainView(homeView);
+    gateView = createGateView(homeView);
     world.root.add(homeView.root);
     heldModels.hammer = quality !== "low";
     buildMeshy20(world.root, world.groundAt, world.col, quality);
@@ -3530,15 +3533,17 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         const act = BUILD[piece.kind].interaction;
         if (!act) continue;
         const at = piecePoint(piece);
-        const d = view.first ? sight(at.x, at.z, 1.45, 0.8) : Math.hypot(P.x - at.x, P.z - at.z);
+        const d = view.first ? sight(at.x, at.z, BUILD[piece.kind].gate ? 2.4 : 1.45, 0.8) : Math.hypot(P.x - at.x, P.z - at.z);
         if (d >= best) continue;
         best = d;
-        prompt = piece.kind === "quintain" ? quintainLabel(codex.qr ?? 0)
+        prompt = BUILD[piece.kind].gate ? (piece.open ? "Shut the gate" : gateBlows.get(pieceKey(piece)) ? `Open the gate · holding ${RAID.gate - gateBlows.get(pieceKey(piece))!}/${RAID.gate}` : "Open the gate")
+          : piece.kind === "quintain" ? quintainLabel(codex.qr ?? 0)
           : piece.kind === "watchfire" ? watchfireLabel(raid && raidKey === pieceKey(piece) ? raid : null, raiders.filter((m) => m.alive).length, isNight(hour), heldTonight()) : interiorLabel(homestead, piece, pieceKey(piece), hour, act.label);
         promptAct = () => act.run({
           piece, say, openCraft: () => { craftFirst = true; openBag(); },
           openChest: () => { chestKey = pieceKey(piece); push(); },
           light: () => lightWatchfire(piece),
+          swing: () => swingGate(piece),
           steady: () => {
             const s = quintains().find((q) => q.key === pieceKey(piece));
             if (s) { s.q.spin = 0; s.q.run = 0; }
@@ -3608,7 +3613,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
   }
 
-  async function changePlot(action: BuildAction, message?: string) {
+  async function changePlot(action: BuildAction, message?: string, sound = () => audio.craft()) {
     const o = online;
     if (!o?.realm.solo || !homeReady || homeBusy || P.zone !== "over" || mode !== (action.type === "upgrade" ? "bag" : "play")) return;
     homeBusy = true;
@@ -3620,7 +3625,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       homestead = plot;
       homeView?.refresh(plot, true);
       setItems(bag);
-      audio.craft();
+      sound();
       if (message) say(message);
       const rise = tierRiseLine(tierBefore, settlementLedger(plot).tier);
       if (rise) say(rise);
@@ -3674,6 +3679,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
     }
     yard?.update();
+    if (homeReady && P.zone === "over") gateView?.update(homestead, dt);
   }
 
   // ------------------------------------------------------------ the watchfire (systems/raid.ts)
@@ -3706,6 +3712,57 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     dust.burst(8, (x + P.x) / 2, P.y + 1.2, (z + P.z) / 2, 1.4, 0x9a8468, 0.5, 0.3, { up: 0.6 });
     return false;
   }
+  // ---- gates: shut, they are a wall; raiders with no other way in batter one until its bar gives
+  /** blows each shut gate has taken this raid, and those forced, which will not shut again until the wave is down */
+  const gateBlows = new Map<string, number>();
+  const gateForced = new Set<string>();
+  function swingGate(piece: Piece) {
+    const key = pieceKey(piece), at = piecePoint(piece);
+    if (piece.open) {
+      if (raid && gateForced.has(key)) return say("The bar is split. It will not hold until this wave is down.");
+      if (inGateway(piece, P.x, P.z, 1, 0.75)) return say("Step out of the gateway first.");
+      if (mobs.some((m) => m.alive && m.zone === "over" && inGateway(piece, m.x, m.z, 1, 0.75))) return say("Something is standing in the gateway.");
+    }
+    void changePlot({ type: "gate", key, open: !piece.open }, undefined, () => audio.thud({ pos: { x: at.x, y: P.y + 1, z: at.z } }));
+  }
+  /** Sends raiders who have no other way to the nearest shut gate, and counts what they do to it. */
+  function batterGates(standing: Mob[], shutGates: Piece[]) {
+    raidForce ??= routeGrid(raid!.x, raid!.z, (x, z) => !blockedAt(x, z) && (!world!.col.hit(x, z, 0.5) || shutGates.some((g) => inGateway(g, x, z))));
+    if (raidRouteT === 0.35 || !raidForceField) raidForceField = routeField(raidForce, P.x, P.z);
+    let coming = false;
+    for (const m of standing) {
+      if (m.via || clearLine(raidGrid!, m.x, m.z, P.x, P.z)) continue;
+      m.via = nextOnRoute(raidForceField, m.x, m.z);
+      if (!m.via) continue;
+      coming = true;
+      const gate = shutGates.find((g) => inGateway(g, m.x, m.z, 1.1, 1.5));
+      if (!gate) continue;
+      m.batter = true;
+      m.via = piecePoint(gate);
+      const struck = m.state === "active" && !raidStruck.has(m);
+      if (m.state === "active") raidStruck.add(m);
+      else raidStruck.delete(m);
+      if (!struck) continue;
+      const key = pieceKey(gate), at = piecePoint(gate), n = (gateBlows.get(key) ?? 0) + 1;
+      gateBlows.set(key, n);
+      const y = groundAt(at.x, at.z);
+      audio.thud({ pos: { x: at.x, y: P.y + 1, z: at.z } });
+      dust.burst(10, at.x, y + 1.3, at.z, 1.5, 0x9a8468, 0.6, 0.3, { up: 0.6 });
+      if (n < RAID.gate) floater(`Gate ${RAID.gate - n}/${RAID.gate}`, at.x, y + 2.7, at.z, "info");
+    }
+    for (const g of shutGates) {
+      const key = pieceKey(g);
+      // asked again each frame until it is written: another change may be on its way
+      if ((gateBlows.get(key) ?? 0) < RAID.gate || homeBusy || mode !== "play") continue;
+      gateForced.add(key);
+      gateBlows.delete(key);
+      void changePlot({ type: "gate", key, open: true, forced: true }, "The bar splits. They are through the gate!", () => { audio.thud(); shake = Math.max(shake, 0.3); });
+    }
+    return coming;
+  }
+  let raidForce: RouteGrid | null = null;
+  let raidForceField: RouteField | null = null;
+  const raidStruck = new Set<Mob>();
   let raidGrid: RouteGrid | null = null;
   let raidGridFor = "";
   let raidField: RouteField | null = null;
@@ -3713,10 +3770,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   /** Leads each raider round whatever bars its straight line to the player. True when none of them can get there. */
   function routeRaiders(dt: number, standing: Mob[]): boolean {
     raidRouteT -= dt;
-    const built = raid!.wave + "|" + homestead.pieces.map(pieceKey).join();
+    const built = raid!.wave + "|" + homestead.pieces.map((p) => pieceKey(p) + (p.open ? "o" : "")).join();
     if (!raidGrid || raidGridFor !== built) {
       raidGrid = routeGrid(raid!.x, raid!.z, (x, z) => !blockedAt(x, z) && !world!.col.hit(x, z, 0.5));
       raidGridFor = built;
+      raidForce = raidForceField = null;
       raidRouteT = 0;
     }
     if (raidRouteT <= 0 || !raidField) {
@@ -3726,9 +3784,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     let shut = standing.length > 0;
     for (const m of standing) {
       const clear = clearLine(raidGrid, m.x, m.z, P.x, P.z);
+      m.batter = false;
       m.via = clear ? null : nextOnRoute(raidField, m.x, m.z);
       if (clear || m.via) shut = false;
     }
+    const shutGates = homestead.pieces.filter((p) => BUILD[p.kind].gate && !p.open);
+    if (shutGates.length && batterGates(standing, shutGates)) shut = false;
     return shut;
   }
   /** Ground a raider can stand on and come from: dry, clear, and not up or down a cliff from the fire. */
@@ -3774,7 +3835,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       fireCacheT = -1e4;
     }
     raid = null;
-    raidGrid = raidField = null;
+    raidGrid = raidField = raidForce = raidForceField = null;
+    gateBlows.clear();
+    gateForced.clear();
+    raidStruck.clear();
     raidKey = "";
     raiders = raiders.filter((m) => (keepFallen && !m.alive) || dropRaider(m));
   }
@@ -3801,9 +3865,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         raiders.push(m);
         mobs.push(m);
       }
-    } else if (step === "horn") soundHorn(raid);
+    } else if (step === "horn") {
+      soundHorn(raid);
+      gateForced.clear();
+    }
     else if (step === "lost") {
-      const why = gone ? "The fire is down. The raiders melt away." : P.dead ? "" : raid.shut > RAID.shut ? "They find no way in, and drift off. Leave a gate open if you want the fight." : "You leave the fire behind, and the raiders with it.";
+      const why = gone ? "The fire is down. The raiders melt away." : P.dead ? "" : raid.shut > RAID.shut ? "They find no way in, and drift off. Build a gate if you want the fight." : "You leave the fire behind, and the raiders with it.";
       endRaid();
       if (why) say(why);
     } else if (step === "held") {
@@ -8981,6 +9048,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       leaveOnline();
       terrainPickups.dispose();
       yard?.dispose();
+      gateView?.dispose();
       homeView?.dispose();
       canvas.removeEventListener("wheel", onWheel);
       window.removeEventListener("keydown", onKeyDown);
@@ -9918,7 +9986,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       /** the one defending, as a fight bot needs to see them; and a worn item by its id, as the bag would put it on */
       fighter: () => ({ x: P.x, z: P.z, hp: P.hp, max: P.maxHp, stam: P.stam, action: P.action, dead: P.dead, weapon: mainWeapon().id, reach: mainWeapon().range + 0.7, defence: gearDefence() }),
       wear: (id: string) => { const it = items.find((s) => s.def === id); if (it) api.equip(it.uid); return !!it; },
-      raid: () => raid && { wave: raid.wave + 1, phase: raid.phase, t: raid.t, from: raid.from, raiders: raiders.map((m) => ({ key: m.key, k: m.kind, x: m.x, z: m.z, hp: m.hp, alive: m.alive, st: m.state, left: m.t, via: !!m.via })) },
+      raid: () => raid && { wave: raid.wave + 1, phase: raid.phase, t: raid.t, from: raid.from, raiders: raiders.map((m) => ({ key: m.key, k: m.kind, x: m.x, z: m.z, hp: m.hp, alive: m.alive, st: m.state, left: m.t, via: !!m.via, batter: m.batter })), blows: Object.fromEntries(gateBlows) },
       quintains: () => quintains().map((s) => ({ x: s.x, z: s.z, yaw: s.yaw, ...s.q, best: codex.qr ?? 0, blow: codex.qb ?? 0 })),
       homesteadScreen: (x: number, z: number) => {
         const v = new THREE.Vector3(x, groundAt(x, z), z).project(camera);

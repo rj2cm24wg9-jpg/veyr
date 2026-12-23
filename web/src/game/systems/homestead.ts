@@ -15,7 +15,7 @@ export const WORLD_BOUNDS = { minX: -112, maxX: 236, minZ: -72, maxZ: 212 } as c
 export const PLOT = { x: 6, z: -53, cells: 10, step: 2, height: 2.4, reach: 7 } as const;
 export const BUILD_LIMIT = 240;
 export type PieceKind = string;
-export type PieceInteraction = { piece: Piece; say: (text: string) => void; openChest: () => void; rest: () => void; warmUp: () => void; openCraft: () => void; steady?: () => void; light?: () => void };
+export type PieceInteraction = { piece: Piece; say: (text: string) => void; openChest: () => void; rest: () => void; warmUp: () => void; openCraft: () => void; steady?: () => void; light?: () => void; swing?: () => void };
 export type PieceDef = {
   name: string;
   cost: readonly (readonly [id: string, n: number])[];
@@ -24,6 +24,8 @@ export type PieceDef = {
   collision?: readonly (readonly [offsetX: number, offsetZ: number, width: number, depth: number])[];
   /** a full-height wall: holds up a roof and blocks to the eaves */
   wall?: boolean;
+  /** opens and shuts: `collision` is what stands in the way while it is shut */
+  gate?: boolean;
   /** slots of storage (a chest, barrel or strongbox) */
   storage?: number;
   interaction?: { label: string; run: (context: PieceInteraction) => void };
@@ -127,6 +129,26 @@ const brickWall = (gap: boolean) => {
   }
   return parts;
 };
+/** `hinge` is how far each leaf hangs from the middle. */
+export const GATE = { hinge: 0.84 } as const;
+/** A gate's parts: a leaf hangs from its own origin along +x, the posts stand either side of the opening. */
+export function gateGeometry(part: "posts" | "leaf" | "whole"): BufferGeometry {
+  const posts: [BufferGeometry, number][] = [];
+  if (part !== "leaf") {
+    for (const x of [-0.93, 0.93]) posts.push([new CylinderGeometry(0.1, 0.12, 3.1, 7).translate(x, 1.55, 0), timber], [new ConeGeometry(0.11, 0.26, 7).translate(x, 3.22, 0), oak]);
+    posts.push([new CylinderGeometry(0.09, 0.09, 2.2, 7).rotateZ(Math.PI / 2).translate(0, 2.86, 0), timber]);
+  }
+  const leaf = (): [BufferGeometry, number][] => [
+    ...[0.115, 0.32, 0.525, 0.73].flatMap((x, i) => [[new CylinderGeometry(0.085, 0.095, 2.1 + (i % 2) * 0.12, 6).translate(x, 1.13 + (i % 2) * 0.06, 0), i % 2 ? 0x8d5b3a : timber],
+      [new ConeGeometry(0.085, 0.2, 6).translate(x, 2.28 + (i % 2) * 0.12, 0), oak]] as [BufferGeometry, number][]),
+    [box(0.82, 0.13, 0.25, 0.41, 0.55), 0x6a4128], [box(0.82, 0.13, 0.25, 0.41, 1.75), 0x6a4128], [box(1.32, 0.1, 0.23, 0, 0).rotateZ(1.0).translate(0.41, 1.15, 0), 0x6a4128],
+    [box(0.34, 0.07, 0.27, 0.17, 0.55), ironC], [box(0.34, 0.07, 0.27, 0.17, 1.75), ironC],
+  ];
+  if (part === "posts") return look(posts)();
+  if (part === "leaf") return look(leaf())();
+  const at = (g: BufferGeometry, side: number) => (side > 0 ? g.rotateY(Math.PI) : g).translate(GATE.hinge * side, 0, 0);
+  return look([...posts, ...[-1, 1].flatMap((side) => leaf().map(([g, c]) => [at(g, side), c] as [BufferGeometry, number]))])();
+}
 const STONE_PIECES: Record<string, PieceDef & { geometry: () => BufferGeometry }> = {
   stone_floor: { name: "Flagstone floor", footprint: "floor", cost: [["mat_brick", 3]], geometry: look([[box(1.98, 0.17, 1.98, 0, 0.0), dark],
     ...[-0.5, 0.5].flatMap((x) => [-0.5, 0.5].map((z) => [box(0.94, 0.1, 0.94, x, 0.12, z), (x + z) ? grey : 0xa3a190] as [BufferGeometry, number]))]) },
@@ -134,6 +156,9 @@ const STONE_PIECES: Record<string, PieceDef & { geometry: () => BufferGeometry }
   window: { name: "Window wall", footprint: "edge", cost: [["mat_brick", 4], ["mat_glass", 2]], collision: [[0, 0, 2, 0.28]], wall: true, geometry: look(brickWall(true)) },
   palisade: { name: "Palisade", footprint: "edge", cost: [["mat_wood", 6]], collision: [[0, 0, 2, 0.3]],
     geometry: look([-0.8, -0.4, 0, 0.4, 0.8].flatMap((x, i) => [[new CylinderGeometry(0.17, 0.19, 2.6 + (i % 2) * 0.3, 7).translate(x, 1.3 + (i % 2) * 0.15, 0), timber], [new ConeGeometry(0.17, 0.35, 7).translate(x, 2.77 + (i % 2) * 0.3, 0), oak]] as [BufferGeometry, number][])) },
+  /** Two leaves of the palisade's own logs under a beam. They open and shut (world/gate-view.ts); raiders force it rather than break it (systems/raid.ts). */
+  gate: { name: "Gate", footprint: "edge", cost: [["mat_wood", 8], ["mat_iron", 1]], collision: [[0, 0, 2, 0.3]], gate: true,
+    interaction: { label: "Open the gate", run: (c: PieceInteraction) => c.swing?.() }, geometry: () => gateGeometry("whole") },
   barrel: { name: "Barrel", footprint: "prop", cost: [["mat_plank", 4], ["mat_copper", 1]], storage: 12, collision: [[0, 0, 0.8, 0.8]],
     interaction: { label: "Open barrel", run: (c: PieceInteraction) => c.openChest() },
     geometry: look([[new CylinderGeometry(0.36, 0.36, 0.95, 12).translate(0, 0.48, 0), oak], [new CylinderGeometry(0.4, 0.4, 0.07, 12).translate(0, 0.2, 0), ironC], [new CylinderGeometry(0.4, 0.4, 0.07, 12).translate(0, 0.78, 0), ironC], [new CylinderGeometry(0.33, 0.33, 0.04, 12).translate(0, 0.96, 0), timber]]) },
@@ -191,14 +216,16 @@ export const pieceKinds = () => Object.keys(BUILD);
  * piece's world centre, written by snapPiece for every new placement; pieces saved
  * before world-anchored building have no x/z and are migrated in readHomestead.
  */
-export type Piece = { kind: PieceKind; i: number; j: number; turn: number; tier?: number; x?: number; z?: number };
+export type Piece = { kind: PieceKind; i: number; j: number; turn: number; tier?: number; x?: number; z?: number; /** a gate standing open */ open?: boolean };
 export const pieceTier = (p: Piece) => p.tier ?? 1;
 export type Stock = { id: string; n: number };
 export type Homestead = { pieces: Piece[]; chests: Record<string, Stock[]>; bed: string | null };
 export type BuildAction =
   | { type: "place"; piece: Piece; terrain?: readonly number[] }
   | { type: "remove" | "rest" | "upgrade"; key: string }
-  | { type: "deposit" | "withdraw"; key: string; id: string };
+  | { type: "deposit" | "withdraw"; key: string; id: string }
+  /** `forced`: raiders broke it open, wherever its owner is */
+  | { type: "gate"; key: string; open: boolean; forced?: boolean };
 export const emptyHomestead = (): Homestead => ({ pieces: [], chests: {}, bed: null });
 export const edgePiece = (kind: PieceKind) => BUILD[kind]?.footprint === "edge";
 export const pointInPlot = (x: number, z: number, margin = 0) =>
@@ -233,14 +260,27 @@ export function piecePoint(p: Piece) {
   };
 }
 
+/** A gate standing open: its posts, and the leaves folded back into the yard. */
+const OPEN_GATE: NonNullable<PieceDef["collision"]> = [[-0.93, 0, 0.14, 0.3], [0.93, 0, 0.14, 0.3], [-0.87, 0.45, 0.08, 0.74], [0.87, 0.45, 0.08, 0.74]];
+/** What of a standing piece is solid. */
+export const collisionOf = (p: Piece) => (p.open && BUILD[p.kind].gate ? OPEN_GATE : BUILD[p.kind].collision) ?? [];
+/** Whether x, z is in the opening of a gate: a strip through its middle, `reach` to either side of it. */
+export function inGateway(p: Piece, x: number, z: number, half = 0.3, reach = 1.1): boolean {
+  const at = piecePoint(p), side = p.turn % 2 === 1;
+  return Math.abs(side ? z - at.z : x - at.x) < half && Math.abs(side ? x - at.x : z - at.z) < reach;
+}
+
 /** Whether a built wall stands between two points, so that a blow from one does not reach the other. A fence is struck over. */
 export function wallBetween(pieces: readonly Piece[], ax: number, az: number, bx: number, bz: number): boolean {
   return pieces.some((p) => {
     if (!edgePiece(p.kind) || p.kind === "fence") return false;
     const at = piecePoint(p), side = p.turn % 2 === 1;
     if (Math.hypot(at.x - ax, at.z - az) > 8) return false;
-    return (BUILD[p.kind].collision ?? []).some(([ox, oz, w, d]) => {
-      const cx = at.x + (side ? oz : ox), cz = at.z + (side ? ox : oz), hx = (side ? d : w) / 2, hz = (side ? w : d) / 2;
+    return collisionOf(p).some(([ox0, oz0, w, d]) => {
+      // a piece's own offsets turned to the world, as its colliders are
+      const c = Math.round(Math.cos(p.turn * Math.PI / 2)), s = Math.round(Math.sin(p.turn * Math.PI / 2));
+      const ox = ox0 * c + oz0 * s, oz = oz0 * c - ox0 * s;
+      const cx = at.x + ox, cz = at.z + oz, hx = (side ? d : w) / 2, hz = (side ? w : d) / 2;
       // the part of the line from a to b that lies within the box, along each axis in turn
       let from = 0, to = 1;
       for (const [o, v, lo, hi] of [[ax, bx - ax, cx - hx, cx + hx], [az, bz - az, cz - hz, cz + hz]]) {
@@ -375,6 +415,7 @@ export function readHomestead(value: unknown): Homestead {
   if (Array.isArray(raw.pieces)) for (const p of raw.pieces) {
     if (!p || !BUILD[p.kind] || ![p.i, p.j, p.turn].every(Number.isInteger) || p.turn < 0 || p.turn >= 4) continue;
     const tier = Number.isSafeInteger(p.tier) && p.tier! > 0 ? { tier: p.tier } : {};
+    if (p.open === true && BUILD[p.kind].gate) Object.assign(tier, { open: true });
     let piece: Piece;
     let oldKey: string | null = null;
     if (typeof p.x === "number" && typeof p.z === "number" && Number.isFinite(p.x) && Number.isFinite(p.z)) {

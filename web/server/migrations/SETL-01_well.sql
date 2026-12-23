@@ -26,6 +26,7 @@ insert into vm_home_piece_defs (kind, name, footprint, wall, storage, cost, stat
   ('stone_wall', 'Stone wall', 'edge', true, 0, '[["mat_brick",6]]'::jsonb, null, null),
   ('window', 'Window wall', 'edge', true, 0, '[["mat_brick",4],["mat_glass",2]]'::jsonb, null, null),
   ('palisade', 'Palisade', 'edge', false, 0, '[["mat_wood",6]]'::jsonb, null, null),
+  ('gate', 'Gate', 'edge', false, 0, '[["mat_wood",8],["mat_iron",1]]'::jsonb, null, null),
   ('barrel', 'Barrel', 'prop', false, 12, '[["mat_plank",4],["mat_copper",1]]'::jsonb, null, null),
   ('strongbox', 'Strongbox', 'prop', false, 32, '[["mat_plank",6],["mat_steel",2],["mat_bronze_bar",2]]'::jsonb, null, null),
   ('table', 'Table', 'prop', false, 0, '[["mat_plank",4]]'::jsonb, null, null),

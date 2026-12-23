@@ -1,5 +1,5 @@
 import type { Query } from "./solo-db-port";
-import { type BuildAction, type Homestead, PLOT, WORLD_BOUNDS, pieceKey, piecePoint, pieceTier, placementIssue, price, readHomestead, removalIssue, storageOf, validateTerrainSamples } from "../game/systems/homestead.ts";
+import { BUILD, type BuildAction, type Homestead, PLOT, WORLD_BOUNDS, pieceKey, piecePoint, pieceTier, placementIssue, price, readHomestead, removalIssue, storageOf, validateTerrainSamples } from "../game/systems/homestead.ts";
 import { BASE_STATION_REACH, baseStationForPiece } from "../game/data/base-stations.ts";
 import { BASE_RECIPES, PLAY_ITEMS } from "../game/data/items.ts";
 import { baseCraftLock, storedCount } from "../game/systems/base-craft.ts";
@@ -67,7 +67,7 @@ export async function changeHomestead(db: Query, char: string, actor: { x: numbe
   const at = piecePoint(target);
   const distance = Math.hypot(actor.x - at.x, actor.z - at.z);
   const inWorld = actor.x >= WORLD_BOUNDS.minX && actor.x <= WORLD_BOUNDS.maxX && actor.z >= WORLD_BOUNDS.minZ && actor.z <= WORLD_BOUNDS.maxZ;
-  if (!inWorld || distance > (action.type === "place" || action.type === "remove" ? PLOT.reach : BASE_STATION_REACH))
+  if (!(action.type === "gate" && action.forced) && (!inWorld || distance > (action.type === "place" || action.type === "remove" ? PLOT.reach : BASE_STATION_REACH)))
     throw new Error("Move closer to that piece.");
   const count = (id: string) => bag.reduce((n, s) => n + (s.def === id ? s.count : 0), 0);
 
@@ -99,6 +99,10 @@ export async function changeHomestead(db: Query, char: string, actor: { x: numbe
     plot.pieces = plot.pieces.filter((p) => p !== target);
     delete plot.chests[key];
     if (plot.bed === key) plot.bed = null;
+  } else if (action.type === "gate") {
+    if (!BUILD[target.kind].gate) throw new Error("That does not open.");
+    if (action.open) target.open = true;
+    else delete target.open;
   } else if (action.type === "rest") {
     if (target.kind !== "bed") throw new Error("That is not a bedroll.");
     plot.bed = key;

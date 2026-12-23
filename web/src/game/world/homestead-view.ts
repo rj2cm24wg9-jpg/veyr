@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { tag } from "../engine/tag";
-import { BUILD, BUILD_LIMIT, isWall, PLOT, pieceKey, pieceKinds, piecePoint, type Homestead, type Piece, type PieceKind } from "../systems/homestead";
+import { BUILD, BUILD_LIMIT, collisionOf, isWall, PLOT, pieceKey, pieceKinds, piecePoint, type Homestead, type Piece, type PieceKind } from "../systems/homestead";
 import { groundAlongRay } from "../systems/build-site";
 import type { Colliders } from "./collide";
 
@@ -186,7 +186,7 @@ export function createHomesteadView(col: Colliders, groundAt: (x: number, z: num
           // colliders compare against the mover's world height, so the eaves are measured from the ground the wall stands on;
           // the same 0.3 m allowance as walkHeight lets somebody on a neighbouring roof cross where the ground slopes
           const top = isWall(p.kind) ? groundAt(at.x, at.z) + PLOT.height - 0.3 : undefined;
-          for (const [dx, dz, w, d] of BUILD[p.kind].collision ?? []) scoped.box(at.x + dx * Math.cos(yaw) + dz * Math.sin(yaw), at.z - dx * Math.sin(yaw) + dz * Math.cos(yaw), w, d, yaw, undefined, undefined, top);
+          for (const [dx, dz, w, d] of collisionOf(p)) scoped.box(at.x + dx * Math.cos(yaw) + dz * Math.sin(yaw), at.z - dx * Math.sin(yaw) + dz * Math.cos(yaw), w, d, yaw, undefined, undefined, top);
         }
         batch.mesh.instanceMatrix.needsUpdate = true;
         batch.mesh.computeBoundingSphere();

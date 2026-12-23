@@ -1,7 +1,7 @@
 // Needs a test build (VITE_MP_TEST=1 npx vite build), which lets it stand the pieces up at once.
 // A raid on the watchfire fought with real key presses (or taps), in steps of game time, to judge how hard it is.
 //   node scripts/homestead-raid-fight.mjs --out <dir> --level 3 --weapon wpn_copper_sword [--armour arm_x,arm_y]
-//     --play careful|mash|idle  [--walls ring|gap] [--by-wall] [--counts]
+//     --play careful|mash|idle  [--walls ring|gap|gate] [--by-wall] [--counts]
 //     --by-wall goes and stands against the wall where they are; a death is followed through to waking and lighting it again  [--touch] [--tier low|high] [--seed 41] [--shots]
 // careful rolls back as the red fills (never sooner than 0.2 s after it shows), strikes in the openings; mash walks in and swings; idle stands there.
 import assert from "node:assert/strict";
@@ -38,9 +38,10 @@ try {
   const pieces = [{ kind: "watchfire", turn: 0, x: at.x, z: at.z }];
   if (walls) for (const k of [-2, 0, 2]) {
     pieces.push({ kind: "palisade", turn: 0, x: at.x + k, z: at.z + 3 }, { kind: "palisade", turn: 1, x: at.x + 3, z: at.z + k }, { kind: "palisade", turn: 1, x: at.x - 3, z: at.z + k });
-    if (walls === "ring" || k) pieces.push({ kind: "palisade", turn: 0, x: at.x + k, z: at.z - 3 });
+    if (walls === "gate" && !k) pieces.push({ kind: "gate", turn: 0, x: at.x, z: at.z - 3 });
+    else if (walls === "ring" || k) pieces.push({ kind: "palisade", turn: 0, x: at.x + k, z: at.z - 3 });
   }
-  await V("homesteadReload", pieces.map((p) => ({ i: p.turn ? Math.round(p.x / 2) : Math.floor(p.x / 2), j: p.kind === "palisade" && !p.turn ? Math.round(p.z / 2) : Math.floor(p.z / 2), ...p })));
+  await V("homesteadReload", pieces.map((p) => ({ i: p.turn ? Math.round(p.x / 2) : Math.floor(p.x / 2), j: p.kind !== "watchfire" && !p.turn ? Math.round(p.z / 2) : Math.floor(p.z / 2), ...p })));
   assert.equal((await V("homesteadPieces")).length, pieces.length, "every piece stands");
   for (const id of [weapon, ...armour].filter(Boolean)) await V("give", id, 1);
   await V("refresh");
@@ -99,6 +100,9 @@ try {
       await step(4); t += 4; continue;
     }
     if (byWall) R.foesLost = Math.max(R.foesLost ?? 0, foeHp - foes.reduce((a, m) => a + m.hp, 0));
+    const blows = Object.values(s.r.blows)[0] ?? 0;
+    if (walls === "gate" && blows > (R.blows ?? 0)) { R.blows = blows; R.first ??= Math.round(t / 60); if (flag("shots") && (blows === 2 || blows === 7)) await shot("batter-" + blows); }
+    if (walls === "gate" && !R.forced && (await V("homesteadPieces")).some((p) => p.open)) { R.forced = Math.round(t / 60); if (flag("shots")) { await step(20); await shot("forced"); } }
     if (n) R.nearest = Math.min(R.nearest, n.d);
     if (flag("shots") && walls === "ring" && n?.d < 4.5 && !cut) { cut = 1; await shot("at-the-wall"); }
     if (n && play !== "idle") {
@@ -112,7 +116,7 @@ try {
       } else if (n.d < reach) {
         await hold("KeyW", false);
         if (s.f.action === "none" && s.f.stam > (play === "careful" ? 30 : 8)) { await act(".vm-attack", "KeyJ"); swing++; }
-      } else await hold("KeyW", n.d < 9 && !walls);
+      } else await hold("KeyW", n.d < 9 && (!walls || (walls === "gate" && !!R.forced && n.d < 4)));
       if (flag("shots") && n.d < 2.6 && cut < 2 && (s.f.action.startsWith("light") || n.st === "tell")) { cut++; await shot(`wave-${wave}-${cut}`); }
       if (flag("shots") && wave === 3 && cut === 2) { cut = 3; console.log(tag, "draws in wave 3", JSON.stringify(await draws())); }
     }
@@ -122,7 +126,7 @@ try {
   for (const c of [...held]) await hold(c, false);
   R.waves.push({ wave, seconds: Math.round((t - waveT) / 60), lost: Math.round(wound), hp: Math.round(last) });
   const end = await V("fighter");
-  console.log(JSON.stringify({ tag, weapon, armour: f0.defence, result: done, seconds: Math.round(t / 60), hp: `${Math.round(end.hp)}/${end.max}`, blowsTaken: R.hits, rolls: R.rolls, swings: swing, foesLost: R.foesLost, nearest: +R.nearest.toFixed(2), waves: R.waves.map((w) => `${w.seconds}s -${w.lost}hp`) }));
+  console.log(JSON.stringify({ tag, weapon, armour: f0.defence, result: done, seconds: Math.round(t / 60), hp: `${Math.round(end.hp)}/${end.max}`, blowsTaken: R.hits, rolls: R.rolls, swings: swing, foesLost: R.foesLost, gate: walls === "gate" ? { firstBlow: R.first, forced: R.forced, blowsSeen: R.blows } : undefined, nearest: +R.nearest.toFixed(2), waves: R.waves.map((w) => `${w.seconds}s -${w.lost}hp`) }));
   if (flag("shots")) await shot("end-" + done);
   if (done === "died") {
     await page.waitForTimeout(2500);

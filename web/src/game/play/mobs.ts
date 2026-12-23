@@ -937,6 +937,8 @@ export class Mob {
   t = 0;
   /** the next point on the way round to its target, while a straight line is barred (systems/raid-route.ts) */
   via: { x: number; z: number } | null = null;
+  /** its way is barred by a shut gate it is standing at: it strikes that */
+  batter = false;
   cd = 0;
   atk: Attack | null = null;
   decal: Decal | null = null;
@@ -1865,6 +1867,18 @@ export class Mob {
           wantX = this.via.x - this.x;
           wantZ = this.via.z - this.z;
           face(this.via.x, this.via.z, 7);
+          if (this.batter) {
+            want = 0;
+            if (this.cd > 0 || !canTransition(this.state, "tell")) break;
+            this.atk = cfg.attacks[0];
+            this.lastAtk = this.atk.name;
+            this.state = "tell";
+            this.t = this.atk.tell;
+            this.hitDone = false;
+            this.hitSet.clear();
+            this.aimX = this.via.x;
+            this.aimZ = this.via.z;
+          }
           break;
         }
         face(p.x, p.z, 7);

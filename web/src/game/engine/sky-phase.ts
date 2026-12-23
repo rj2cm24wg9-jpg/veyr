@@ -22,9 +22,10 @@ export function skyPhase(night: number, cloud = 0, morning = false) {
   const clear = 1 - Math.min(1, cloud * 1.3);
   return {
     /** opacity of the painted gradient over the physical atmosphere */
-    dome: ramp(night, 0.12, 0.75),
+    // sunrise holds the painted sky well into the morning, where the evening lets the day linger
+    dome: morning ? ramp(night, 0.02, 0.6) : ramp(night, 0.12, 0.75),
     /** warmth of the horizon: sunset and dawn only */
-    dusk: ramp(night, 0.1, 0.45) * (1 - ramp(night, 0.68, 1)),
+    dusk: (morning ? ramp(night, 0.02, 0.35) : ramp(night, 0.1, 0.45)) * (1 - ramp(night, 0.68, 1)),
     moon: ramp(night, 0.45, 0.9) * (1 - Math.min(1, cloud * 0.9)),
     stars: (morning ? ramp(night, 0.7, 1) : ramp(night, 0.55, 0.95)) * clear,
     /** only once it is properly dark, and gone before first light */

@@ -39,9 +39,10 @@ export function buildDome() {
       uDuskCool: color(0x6b5a8c),
       // sunrise is the same sky in rose and cooler violet, so morning does not read as evening
       uDawn: { value: 0 },
-      uDawnMid: color(0x8a6c98),
-      uDawnWarm: color(0xf3a48e),
-      uDawnCool: color(0x5b6596),
+      uDawnTop: color(0x5a6aa8),
+      uDawnMid: color(0xc4829a),
+      uDawnWarm: color(0xffb98a),
+      uDawnCool: color(0x8a78a8),
     },
     vertexShader: /* glsl */ `
       varying vec3 vDir;
@@ -51,7 +52,7 @@ export function buildDome() {
       }`,
     fragmentShader: /* glsl */ `
       uniform float uPhase, uAlpha, uDusk, uDawn, uMoon, uRiver, uCloud, uTime, uExposure;
-      uniform vec3 uDawnMid, uDawnWarm, uDawnCool;
+      uniform vec3 uDawnTop, uDawnMid, uDawnWarm, uDawnCool;
       uniform vec3 uSun, uMoonDir, uHaze, uNightTop, uNightMid, uNightLow, uDuskTop, uDuskMid, uDuskWarm, uDuskCool;
       varying vec3 vDir;
 
@@ -79,7 +80,8 @@ export function buildDome() {
 
         vec3 night = mix(mix(uNightLow, uNightMid, smoothstep(0.02, 0.24, y)), uNightTop, smoothstep(0.2, 0.75, y));
         vec3 low = mix(mix(uDuskCool, uDawnCool, uDawn), mix(uDuskWarm, uDawnWarm, uDawn), pow(toSun, 2.2));
-        vec3 dusk = mix(mix(low, mix(uDuskMid, uDawnMid, uDawn), smoothstep(0.03, 0.28, y)), uDuskTop, smoothstep(0.22, 0.7, y));
+        // trees and roofs hide the horizon from the village, so the morning's rose reaches higher than the evening's
+        vec3 dusk = mix(mix(low, mix(uDuskMid, uDawnMid, uDawn), smoothstep(0.03, mix(0.28, 0.42, uDawn), y)), mix(uDuskTop, uDawnTop, uDawn), smoothstep(mix(0.22, 0.45, uDawn), mix(0.7, 0.95, uDawn), y));
         vec3 col = mix(night, dusk, uDusk);
 
         // the sun going down, inside its warm corner

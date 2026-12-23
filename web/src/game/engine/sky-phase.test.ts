@@ -109,3 +109,15 @@ test("moonlight and the creek glint follow the phase at night and leave the day 
   assert.equal(waterLight(1, 0, false, 0).strength, 0);
   assert.equal(waterLight(0, 0, false, 0).strength, 1);
 });
+
+test("sunrise keeps its painted colour into the morning, after the evening would still be plain day", () => {
+  const am = skyPhase(0.4, 0, true), pm = skyPhase(0.4);
+  assert.ok(am.dome > pm.dome && am.dusk >= pm.dusk, "more dawn than dusk with the sun this high");
+  assert.ok(am.dome > 0.6 && am.dusk > 0.9);
+});
+
+test("the last stars of the morning are the brightest, and the lamps are out before the painted sky has gone", () => {
+  assert.ok(skyPhase(0.8, 0, true).stars > 0 && skyPhase(0.8, 0, true).stars < 0.5);
+  assert.equal(skyPhase(0.45, 0, true).lamps, 0);
+  assert.ok(skyPhase(0.45, 0, true).dome > 0.5);
+});

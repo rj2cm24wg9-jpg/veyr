@@ -1,0 +1,228 @@
+/**
+ * Ground that can be dug and built in any direction. World-aligned blocks one metre on a side; only blocks
+ * somebody changed are stored. How it is drawn lives in engine/digMesh.ts.
+ */
+import { hollowAt, MATTER, MATTER_BY_CODE, matterAt, type Earth, type Matter } from "../data/strata.ts";
+
+export type Cell = readonly [i: number, j: number, l: number];
+export type Bounds = { minX: number; maxX: number; minZ: number; maxZ: number };
+export type Aim = { cell: Cell; /** The empty block the ray came through: where a block would be put. */ before: Cell | null };
+export const DEPTH = 45;
+export const RISE = 12;
+export const MAX_CHANGES = 24000;
+/** One block up is walked, as a stride; two is a wall. */
+export const STEP = 1.08;
+const RADIUS = 0.3;
+
+export const cellKey = (i: number, j: number, l: number) => ((i + 512) * 1024 + (l + 512)) * 128 + (j + 64);
+export const keyCell = (k: number): Cell => {
+  const col = Math.floor(k / 128);
+  return [Math.floor(col / 1024) - 512, (k % 128) - 64, (col % 1024) - 512];
+};
+const colKey = (i: number, l: number) => (i + 512) * 1024 + (l + 512);
+
+export class DigField {
+  /** 0 is dug out; anything else is the code of the ground put there. */
+  private readonly changes = new Map<number, number>();
+  /** How many changed blocks each column holds, and which columns are near one. */
+  private readonly columns = new Map<number, number>();
+  readonly height: (x: number, z: number) => number;
+  readonly bounds: Bounds;
+  readonly refuse: (cell: Cell) => string | null;
+  readonly seed: number;
+
+  constructor(height: (x: number, z: number) => number, bounds: Bounds, refuse: (cell: Cell) => string | null = () => null, seed = 7) {
+    this.height = height;
+    this.bounds = bounds;
+    this.refuse = refuse;
+    this.seed = seed;
+  }
+
+  get size() { return this.changes.size; }
+  change(i: number, j: number, l: number) { return this.changes.get(cellKey(i, j, l)); }
+  /** Metres from the grass down to the middle of a block; negative is open sky. */
+  depth(i: number, j: number, l: number) { return this.height(i + 0.5, l + 0.5) - (j + 0.5); }
+
+  solid(i: number, j: number, l: number) {
+    const c = this.change(i, j, l);
+    if (c !== undefined) return c > 0;
+    const d = this.depth(i, j, l);
+    return d > 0 && !hollowAt(i, j, l, d, this.seed);
+  }
+  matter(i: number, j: number, l: number): Matter | null {
+    const c = this.change(i, j, l);
+    if (c !== undefined) return c > 0 ? MATTER_BY_CODE.get(c) ?? "soil" : null;
+    const d = this.depth(i, j, l);
+    return d > 0 && !hollowAt(i, j, l, d, this.seed) ? matterAt(i, j, l, d, this.seed) : null;
+  }
+
+  private outside([i, j, l]: Cell) {
+    const b = this.bounds;
+    return i < b.minX || i + 1 > b.maxX || l < b.minZ || l + 1 > b.maxZ || this.depth(i, j, l) > DEPTH || this.depth(i, j, l) < -RISE;
+  }
+  /** Why this block may not be dug, or null. */
+  digIssue(c: Cell): string | null {
+    if (!c.every(Number.isSafeInteger)) return "Nothing to dig there.";
+    if (!this.solid(...c)) return "Nothing to dig there.";
+    if (this.depth(...c) > DEPTH) return "The rock below has never been broken.";
+    if (this.outside(c)) return "The land ends here.";
+    const why = this.refuse(c);
+    if (why) return why;
+    return this.change(...c) === undefined && this.size >= MAX_CHANGES ? "This land can bear no more digging." : null;
+  }
+  placeIssue(c: Cell): string | null {
+    if (!c.every(Number.isSafeInteger) || this.solid(...c)) return "Something already fills that space.";
+    if (this.outside(c)) return "It can be piled no higher here.";
+    const why = this.refuse(c);
+    if (why) return why;
+    const [i, j, l] = c;
+    if (![[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]].some(([x, y, z]) => this.solid(i + x, j + y, l + z)))
+      return "It needs something to rest against.";
+    return this.change(...c) === undefined && this.size >= MAX_CHANGES ? "This land can bear no more building." : null;
+  }
+
+  private set([i, j, l]: Cell, v: number) {
+    const k = cellKey(i, j, l);
+    if (!this.changes.has(k)) this.columns.set(colKey(i, l), (this.columns.get(colKey(i, l)) ?? 0) + 1);
+    this.changes.set(k, v);
+  }
+  dig(c: Cell): Matter | null {
+    if (this.digIssue(c)) return null;
+    const m = this.matter(...c);
+    this.set(c, 0);
+    return m;
+  }
+  place(c: Cell, earth: Earth) {
+    if (this.placeIssue(c)) return false;
+    this.set(c, MATTER[earth].code);
+    return true;
+  }
+
+  /** Has anything within `r` blocks of here, in plan, been changed? */
+  near(x: number, z: number, r = 1) {
+    if (!this.size) return false;
+    const i = Math.floor(x), l = Math.floor(z);
+    for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) if (this.columns.has(colKey(i + a, l + b))) return true;
+    return false;
+  }
+  touched(i: number, l: number) { return this.columns.has(colKey(i, l)); }
+  below(x: number, y: number, z: number) { return y < this.height(x, z) - 0.6; }
+
+  /** First solid block along a ray, stepping block by block so a thin edge is never missed. */
+  aim(o: readonly number[], d: readonly number[], reach: number): Aim | null {
+    const len = Math.hypot(d[0], d[1], d[2]) || 1;
+    const dir = d.map((v) => v / len), at = o.map(Math.floor);
+    const step = dir.map((v) => (v > 0 ? 1 : -1));
+    const per = dir.map((v) => (v ? Math.abs(1 / v) : Infinity));
+    const next = dir.map((v, a) => (v ? (v > 0 ? at[a] + 1 - o[a] : o[a] - at[a]) * per[a] : Infinity));
+    let before: Cell | null = null;
+    for (let t = 0; t <= reach;) {
+      const cell: Cell = [at[0], at[1], at[2]];
+      if (this.solid(...cell)) return { cell, before };
+      before = cell;
+      const a = next[0] < next[1] ? (next[0] < next[2] ? 0 : 2) : next[1] < next[2] ? 1 : 2;
+      t = next[a];
+      next[a] += per[a];
+      at[a] += step[a];
+    }
+    return null;
+  }
+
+  /** Where the grass still stands at the top of a column, its exact height; otherwise the top of the block. */
+  private top(i: number, j: number, l: number, x: number, z: number) {
+    const lawn = this.change(i, j, l) === undefined && this.depth(i, j + 1, l) <= 0 && this.change(i, j + 1, l) === undefined;
+    return lawn ? this.height(x, z) : j + 1;
+  }
+  /** The standing surface under a point for something whose feet are at y. */
+  floor(x: number, y: number, z: number) {
+    const i = Math.floor(x), l = Math.floor(z), h = this.height(x, z);
+    if (!this.touched(i, l) && y >= h - 0.6) return h;
+    for (let j = Math.min(Math.floor(y + STEP), Math.floor(h) + RISE + 1); j > h - DEPTH - 3; j--) {
+      if (!this.solid(i, j, l) || this.solid(i, j + 1, l)) continue;
+      const top = this.top(i, j, l, x, z);
+      if (top <= y + STEP) return top;
+    }
+    return h - DEPTH;
+  }
+  /** The underside of whatever is overhead, or Infinity under open sky. */
+  roof(x: number, y: number, z: number, reach = 8) {
+    const i = Math.floor(x), l = Math.floor(z);
+    if (!this.touched(i, l) && y >= this.height(x, z) - 0.6) return Infinity;
+    for (let j = Math.floor(y + 0.05); j <= y + reach; j++) if (j > y && this.solid(i, j, l)) return j;
+    return Infinity;
+  }
+  /** Room for a body: nothing solid between knee and crown, all round. */
+  fits(x: number, feet: number, z: number, tall: number) {
+    for (const [a, b] of [[0, 0], [RADIUS, 0], [-RADIUS, 0], [0, RADIUS], [0, -RADIUS]]) {
+      const i = Math.floor(x + a), l = Math.floor(z + b);
+      if (!this.touched(i, l) && feet >= this.height(x + a, z + b) - 0.9) continue;
+      for (let j = Math.floor(feet + 0.35); j < feet + tall - 0.05; j++)
+        if (this.solid(i, j, l) && this.top(i, j, l, x + a, z + b) > feet + 0.35) return false;
+    }
+    return true;
+  }
+  /** Moves a body from (x, z) toward (nx, nz), sliding along what it meets and stepping up one block. */
+  walk(x: number, z: number, nx: number, nz: number, y: number, tall: number) {
+    const can = (ax: number, az: number) => {
+      const f = this.reachFloor(ax, y, az);
+      return f <= y + STEP && this.fits(ax, Math.max(f, y), az, tall) && (f <= y + 0.3 || this.fits(x, f, z, tall));
+    };
+    if (can(nx, nz)) return { x: nx, z: nz };
+    if (can(nx, z)) return { x: nx, z };
+    if (can(x, nz)) return { x, z: nz };
+    return { x, z };
+  }
+  /** The highest floor under any part of the body, so a stride up starts when the toe meets the block. */
+  private reachFloor(x: number, y: number, z: number) {
+    let f = this.floor(x, y, z);
+    for (const [a, b] of [[RADIUS, 0], [-RADIUS, 0], [0, RADIUS], [0, -RADIUS]]) f = Math.max(f, this.floor(x + a, y, z + b));
+    return f;
+  }
+  /** The top of the ground as seen from the sky: for creatures and dropped goods. */
+  surface(x: number, z: number) { return this.near(x, z, 0) ? this.floor(x, this.height(x, z) + RISE, z) : this.height(x, z); }
+
+  cells(): [number, number][] { return [...this.changes].sort((a, b) => a[0] - b[0]); }
+  clear() { this.changes.clear(); this.columns.clear(); }
+
+  /** Sorted block numbers as gaps, grouped by what fills them: about four characters a block. */
+  save(): DigSave {
+    const by = new Map<number, number[]>();
+    for (const [k, v] of this.cells()) { const list = by.get(v) ?? []; list.push(k); by.set(v, list); }
+    return { v: 2, blocks: Object.fromEntries([...by].map(([v, ks]) => [v, ks.map((k, n) => (k - (n ? ks[n - 1] : 0)).toString(36)).join(",")])) };
+  }
+  /** Loads a save. Anything unreadable, out of bounds or now protected is left as natural ground; returns how many were. */
+  load(raw: unknown): number {
+    this.clear();
+    const s = raw as Partial<DigSave> | null | undefined;
+    if (!s || s.v !== 2 || typeof s.blocks !== "object" || !s.blocks) return 0;
+    let lost = 0;
+    for (const [v, text] of Object.entries(s.blocks)) {
+      const code = Number(v);
+      if (typeof text !== "string" || !text || (code !== 0 && !MATTER_BY_CODE.has(code))) { lost++; continue; }
+      let k = 0;
+      for (const part of text.split(",")) {
+        const gap = parseInt(part, 36);
+        if (!Number.isSafeInteger(gap) || gap < 0) { lost++; break; }
+        k += gap;
+        const c = keyCell(k);
+        if (this.size >= MAX_CHANGES || this.outside(c) || this.refuse(c)) lost++;
+        else this.set(c, code);
+      }
+    }
+    return lost;
+  }
+  /** Holes from the first starter cut (2 m wide, half-metre slabs measured from the grass) opened in this ground. */
+  loadStarterCut(raw: unknown) {
+    if (!Array.isArray(raw)) return;
+    const slabs = new Set(raw.filter((b) => Array.isArray(b) && b.length === 3 && b.every(Number.isSafeInteger)).map((b: number[]) => b.join()));
+    for (const s of slabs) {
+      const [a, b, k] = s.split(",").map(Number);
+      for (let i = a * 2; i < a * 2 + 2; i++) for (let l = b * 2; l < b * 2 + 2; l++) {
+        const h = this.height(i + 0.5, l + 0.5);
+        for (let j = Math.floor(h - (k + 1) * 0.5); j <= Math.floor(h - k * 0.5); j++)
+          if (slabs.has([a, b, Math.floor((h - j - 0.5) / 0.5)].join())) this.dig([i, j, l]);
+      }
+    }
+  }
+}
+export type DigSave = { v: 2; blocks: Record<string, string> };

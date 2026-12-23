@@ -66,7 +66,8 @@ import { Poser, buildRealisticHuman, poseHuman, type ArmourLook, type HumanActio
 import { advanceHumanGait, newGait, stepGait, strideAmp } from "./engine/procedural-locomotion";
 import { buildSky } from "./engine/sky";
 import { createFireflies } from "./engine/fireflies.ts";
-import { skyPhase } from "./engine/sky-phase.ts";
+import { skyPhase, waterLight } from "./engine/sky-phase.ts";
+import { MOON_DIR, MOON_GLINT } from "./engine/sky-dusk.ts";
 import { alignEnvironment, installIbl, iblIntensity, iblSpecular } from "./engine/ibl";
 import { blockTex } from "./engine/textures";
 import type { Dungeon } from "./world/dungeon";
@@ -6332,8 +6333,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     setAir(sunDir, airGlow, 0.7 * dayK * lowSun * (1 - 0.8 * cover) * litEased.sky, litEased.sky, spec);
     alignEnvironment(scene, sunDir);
     WATER.uWTime.value = wallT();
-    WATER.uWSun.value.copy(sunDir);
-    WATER.uWSunCol.value.copy(sun.color);
+    const glint = waterLight(1 - dayK, cover); // after sunset the creek mirrors the moon
+    WATER.uWSun.value.copy(glint.moon ? MOON_DIR : sunDir);
+    WATER.uWSunCol.value.copy(glint.moon ? MOON_GLINT : sun.color).multiplyScalar(glint.moon && ZONES[P.zone]?.indoor ? 0 : glint.strength);
     WATER.uWZenith.value.copy(zen);
     sky.mesh.position.copy(camera.position);
     // light shafts: only under an open sky, and only while the sun is in front of the lens

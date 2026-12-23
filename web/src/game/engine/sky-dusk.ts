@@ -7,6 +7,8 @@ import * as THREE from "three";
 
 /** Where the moon hangs: low enough to sit in a third-person frame, just left of north. */
 export const MOON_DIR = new THREE.Vector3(0.21, 0.31, 0.93).normalize();
+/** the silver the water mirrors back from that moon */
+export const MOON_GLINT = new THREE.Color(0.32, 0.4, 0.62);
 
 const color = (hex: number) => ({ value: new THREE.Color(hex) });
 

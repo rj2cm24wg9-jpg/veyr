@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { skyPhase } from "./sky-phase.ts";
+import { skyPhase, waterLight } from "./sky-phase.ts";
 import { createFireflies, wrapAround, FIREFLY_REACH } from "./fireflies.ts";
 
 test("daylight draws none of the night sky", () => {
@@ -37,4 +37,11 @@ test("fireflies hover just over the ground they are on, and hide by day", () => 
     assert.ok(Math.abs(p.getX(i) - 500) < FIREFLY_REACH + 2);
     assert.ok(p.getY(i) > 5 && p.getY(i) < 7.5);
   }
+});
+
+test("water mirrors the sun by day and the moon at night, dark at the hand-over, and clouds hide the moon", () => {
+  assert.deepEqual(waterLight(0), { moon: false, strength: 1 });
+  assert.deepEqual(waterLight(1), { moon: true, strength: 1 });
+  assert.ok(waterLight(0.77).strength < 0.05);
+  assert.ok(waterLight(1, 1).strength < 0.2);
 });

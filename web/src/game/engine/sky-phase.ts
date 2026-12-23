@@ -7,6 +7,15 @@ const ramp = (x: number, a: number, b: number) => {
   return t * t * (3 - 2 * t);
 };
 
+/**
+ * Which light the water mirrors: the sun until it has set, then the drawn moon. The glint fades
+ * to nothing between the two, so it never jumps across the creek.
+ */
+export function waterLight(night: number, cloud = 0) {
+  const k = ramp(night, 0.68, 0.86);
+  return k < 0.5 ? { moon: false, strength: 1 - 2 * k } : { moon: true, strength: (2 * k - 1) * skyPhase(night, cloud).moon };
+}
+
 export function skyPhase(night: number, cloud = 0) {
   const clear = 1 - Math.min(1, cloud * 1.3);
   return {

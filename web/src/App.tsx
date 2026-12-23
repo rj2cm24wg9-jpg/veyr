@@ -1613,7 +1613,7 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
 }
 
 function Talk({ api, hud }: { api: GameApi; hud: Hud }) {
-  const { name, role, text, shop, more, trades } = hud.talk!;
+  const { name, role, text, shop, more, trades, choices } = hud.talk!;
   const [shown, setShown] = useState(0);
   useEffect(() => {
     setShown(0);
@@ -1638,6 +1638,15 @@ function Talk({ api, hud }: { api: GameApi; hud: Hud }) {
             </button>
           </div>
         )}
+        {!!choices?.length && done && (
+          <div className="vm-replies" onClick={(e) => e.stopPropagation()}>
+            {choices.map((c) => (
+              <button key={c.i} className="vm-mbtn small vm-reply" onClick={() => api.choose(c.i)}>
+                {c.text}
+              </button>
+            ))}
+          </div>
+        )}
         {trades.length > 0 && done && (
           <div className="vm-trades" onClick={(e) => e.stopPropagation()}>
             {trades.map((tr) => (
@@ -1647,7 +1656,7 @@ function Talk({ api, hud }: { api: GameApi; hud: Hud }) {
             ))}
           </div>
         )}
-        <div className="vm-talk-more">{done ? (more ? "Tap to continue" : "Tap to close") : ""}</div>
+        <div className="vm-talk-more">{done ? (more ? "Tap to continue" : choices?.length ? "Choose a reply" : "Tap to close") : ""}</div>
       </div>
     </div>
   );

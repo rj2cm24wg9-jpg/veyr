@@ -117,7 +117,14 @@ update vm_recipes r set level = v.level from (values
   ('recipe_oak_longbow', 4),
   ('recipe_horn_recurve', 6),
   ('recipe_ironwood_warbow', 8),
-  ('recipe_ember_bow', 10)
+  ('recipe_ember_bow', 10),
+  ('recipe_silk_bandage', 3),
+  ('recipe_nightwatch', 8),
+  ('recipe_bear_stew', 6),
+  ('recipe_warg_cure', 7),
+  ('recipe_bear_cure', 9),
+  ('recipe_ashen_cure', 12),
+  ('recipe_wraith_rites', 14)
 ) v(id, level) where r.id = v.id and r.level is distinct from v.level;
 
 commit;

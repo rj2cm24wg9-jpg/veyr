@@ -33,7 +33,7 @@ import { retierSurfaces, surface } from "./engine/surface.ts";
 import { CACHE_DEFS, CACHES, DESCRIPTIONS, ITEMS, MOB_SPAWNS, MORE_LINES, RECIPES, SET_BONUS, SPEEDS, TRADES, type ItemDef } from "./content";
 import { BASE_RECIPES, MODIFIERS, moddedName } from "./data/items.ts";
 import { WORLD_FLAGS, lootKinds, nodeTool } from "./data/world.ts";
-import { BOSSES, type BossDef } from "./data/bosses.ts";
+import { BOSSES, bossHp, type BossDef } from "./data/bosses.ts";
 import { buriedProgress, resolveKillerName, resolveWakeTarget, type BuriedProgress, type WakeKind } from "./data/death.ts";
 import { LEVEL_XP, armourCut, levelOf, statsFor } from "./data/progression.ts";
 import { QUEST_BY_ID, type QuestStep } from "./data/quests.ts";
@@ -47,7 +47,7 @@ import { TRACKS, type TrackId } from "../audio/manifest";
 import { armourCode, armourLook } from "./play/gear";
 import { Beam, DecalPool, Flashes, Trail } from "./engine/fx";
 import { evictUnusedModels, loadModel, ModelActor, modelsLoading, poseAdventurer, setModelRenderer } from "./engine/models";
-import { setLowTierModels } from "./engine/lowTier";
+import { lowTier, setLowTierModels } from "./engine/lowTier";
 import { batchStarterProp } from "./engine/staticProps";
 import { meshy19Url } from "./engine/meshy19";
 import { toolkitUrl } from "./engine/toolkit";
@@ -85,7 +85,10 @@ import type { Cookie } from "./play/boss";
 import { BOSS_FACTORIES, type Boss, type BossEnv, type Hazard } from "./play/bossapi";
 import "./play/bosses/index";
 import type { Env, HurtOpts, PlayerState } from "./play/env";
-import { MOBS, Mob, type MobKind, type MobSnap } from "./play/mobs";
+import { MOBS, MOB_KINDS, Mob, summoner, type MobKind, type MobSnap } from "./play/mobs";
+import { NIGHT_SLOTS, REALM_KNOWS_NIGHT, type NightSlot } from "./data/night";
+import { buildHaunts } from "./world/haunts";
+import { nightRoll, plan as nightPlan, LOST_AT as NIGHT_LOST_AT } from "./systems/night/director";
 import { NPCS, Npc, VOSS_NPCS, npcQuality, type NpcDef } from "./play/npcs";
 import { ambientRemark, firstTime, newTalkMemory, nextLine, speakerPick } from "./play/npc-dialogue";
 import { TROPHY_REMARKS, latestBossNews } from "./data/npc-reactions";
@@ -104,7 +107,7 @@ import { REALM_API } from "../net/api";
 import { Room, type Bundle, type Ev } from "../net/room";
 import { StageA } from "./systems/net";
 import { EngageQueue, mpB } from "./systems/net/engage";
-import { ClaimQueue, DownWatch, EncounterJoiner, ParryGate, ReviveChannel, REVIVE, partyDmg, standHp } from "./systems/net/events";
+import { BossSizer, ClaimQueue, DownWatch, EncounterJoiner, ParryGate, ReviveChannel, REVIVE, partyDmg, standHp } from "./systems/net/events";
 import type { DownAnswer } from "./systems/net/events";
 import { HARVEST, isWild } from "./systems/wildlife/species";
 import { uniqueKillHeal, uniqueOnHit } from "./systems/combat/uniques";
@@ -116,11 +119,13 @@ import { TECH, TECHNIQUES, cleanFocus, disciplinesView, focusSlots, openTechniqu
 import { createTechniques } from "./systems/techniques.ts";
 import { BOUNTIES, FINDS, pickBounties, type Find } from "./data/explore";
 import { ENCOUNTERS, type EncounterDef } from "./data/encounters";
-import { encounterLabel, encounterVisible, tollOutcome, travellerOutcome, type EncounterCtx } from "./systems/encounters";
+import { encounterLabel, encounterVisible, isNightHour, tollOutcome, travellerOutcome, type EncounterCtx } from "./systems/encounters";
 import { ORES, SEAM_REACH, VEINS, broken, pickFor, seamDamage, seamInFront, veinRefusal, type SeamState, type Vein } from "./data/mining";
 import type { Block } from "./world/excavation";
 import { GRAVES, NAME_ALL, NAME_CROWNS, canName, graveLabel, laid, namesLeft } from "./data/naming";
 import { BEASTS, DEEDS, TIPS, freshCodex, loadCodex, nextTip, saveCodex, type Codex } from "./data/codex";
+import { DIALOGUES } from "./data/dialogues";
+import { choose as chooseNode, show as showNode, startOf, type DialogueCtx, type Effect as TalkEffect, type Graph } from "./systems/dialogue/dialogue";
 import { REMATCH, RUMOURS, rematchCrowns, cardView, charmKey, charms, trophies, trophyLines, nextRumour, placesView, remark, studyNext, studyNotes, studyRank } from "./data/renown.ts";
 import type { Card, Charm, PlaceView } from "./data/renown.ts";
 import { emberCast, emberDamage } from "./systems/combat/staff.ts";
@@ -207,7 +212,7 @@ export type Hud = {
   placeBoss: boolean;
   toast: string;
   toastId: number;
-  talk: { name: string; role: string; text: string; more: boolean; trades: { id: string; label: string; ok: boolean }[]; shop: string | null } | null;
+  talk: { name: string; role: string; text: string; more: boolean; trades: { id: string; label: string; ok: boolean }[]; shop: string | null; /** NPC-03: the player's replies, on the last line */ choices?: { i: number; text: string }[] } | null;
   /** level, experience inside it (0..1), and the numbers behind it */
   level: number;
   xp: number;
@@ -321,6 +326,8 @@ export type GameApi = {
   /** at the enchanter's lectern: set a modifier on a piece you carry */
   enchant: (uid: string, mod: string) => void;
   trade: (id: string) => void;
+  /** NPC-03: pick a reply in a conversation */
+  choose: (i: number) => void;
   openShop: (id: string) => void;
   buy: (item: string, n: number) => void;
   sell: (uid: string, n: number) => void;
@@ -591,6 +598,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   /** one frame's drawing: every caller (the frame loop, the method-validation scene) goes through the same counters */
   let shadowTick = 0;
   const grassProjection = new THREE.Matrix4();
+  const mobView = new THREE.Frustum(), mobViewM = new THREE.Matrix4(), mobBall = new THREE.Sphere(new THREE.Vector3(), 6);
   const grassView = { frustum: new THREE.Frustum(), focalPixels: 0 };
   const draw = (rdt: number) => {
     if (quality === "medium" && world) {
@@ -1189,6 +1197,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const revChan = new ReviveChannel();
   let downed = false;
   const encJoin = new EncounterJoiner();
+  const bossSizer = new BossSizer();
+  let wasInArena = false;
   const parryGate = new ParryGate();
   let reviveBusy = false;
   let lastBossSt = "";
@@ -2334,6 +2344,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     );
     buildMeshyNpc02(world.root, world.groundAt, world.col, quality, "over");
     buildMeshyEnv01(world.root, world.groundAt, world.col, quality);
+    // NIGHT-01: where the night's creatures come from, readable by day
+    buildHaunts("over", M, world.col, world.groundAt, world.root);
     zones.set("over", { root: world.root, groundAt: world.groundAt, blocked: world.inRiver, fires: world.fires, lamps: world.lamps, glows: [], nodes: world.nodes, anchors: world.anchors });
     await spawnZoneBosses("over", world.root);
     loading = 0.6;
@@ -2499,6 +2511,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           b.root.add(gl.points);
           zoneGlowTimes.set(z, gl.time);
         }
+        // NIGHT-01: where the night's creatures come from, readable by day
+        buildHaunts(z, mats!, world!.col.scoped(z), b.groundAt, b.root);
         zones.set(z, b);
         lastZonePresent.set(z, simNow());
         npcQuality.detail = quality === "low" ? 0 : 1;
@@ -2583,6 +2597,119 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
   }
 
+  // ------------------------------------------------------------ NIGHT-01: the night director's foes
+  // The runner (or a solo player) asks the director once a second which night slots stand; other players see
+  // them as puppets made from the runner's snapshots. Brood and split spawns ("sum-" keys) are made the same way.
+  const nightMobs = new Map<string, Mob>();
+  const nightDied = new Map<string, number>();
+  const nightSeen = new Map<string, number>();
+  const NIGHT_BY_KEY = new Map(NIGHT_SLOTS.map((s) => [s.key, s]));
+  let nightT = 0;
+  let dusks = 0;
+  let wasNight = isNightHour(hour);
+  let summons = 0;
+
+  function addFoe(key: string, kind: MobKind, x: number, z: number, zone: ZoneId, puppet: boolean) {
+    const m = new Mob(kind, x, z, zone, env, true);
+    m.key = key;
+    // the director brings a night foe back, not the foe's own timer
+    m.respawns = false;
+    m.puppet = puppet;
+    own(tag(m.rig.group, "actor"), zone);
+    mobs.push(m);
+    mobKey.set(m, key);
+    mobByKey.set(key, m);
+    nightMobs.set(key, m);
+    return m;
+  }
+  function wakeNight(s: NightSlot, puppet: boolean) {
+    if (!zones.has(s.zone) || mobByKey.has(s.key)) return;
+    const w = toWorld(s.zone, s.x, s.z);
+    addFoe(s.key, s.kind, w.x, w.z, s.zone, puppet);
+  }
+  function restNight(key: string) {
+    const m = nightMobs.get(key);
+    nightMobs.delete(key);
+    nightSeen.delete(key);
+    if (!m) return;
+    if (mobByKey.get(key) === m) mobByKey.delete(key);
+    mobKey.delete(m);
+    const i = mobs.indexOf(m);
+    if (i >= 0) mobs.splice(i, 1);
+    m.dispose(deferDispose);
+  }
+  summoner.spawn = (kind, x, z, zone, by) => {
+    if (by.puppet || !zones.has(zone) || env.blocked(x, z)) return null;
+    const m = addFoe(`sum-${by.key}-${summons++}`, kind, x, z, zone, false);
+    m.state = "chase";
+    m.aggro = true;
+    return m;
+  };
+  /** A puppet for a night foe or a summoned one this client has not made yet (other players' runners send them). */
+  function nightPuppet(sn: MobSnap): Mob | undefined {
+    const key = sn[0];
+    const s = NIGHT_BY_KEY.get(key);
+    if (s) wakeNight(s, true);
+    else if (key.startsWith("sum-")) {
+      const kind = MOB_KINDS[sn[8]];
+      if (kind) addFoe(key, kind, sn[1], sn[2], P.zone, true);
+    }
+    const m = mobByKey.get(key);
+    if (m) nightSeen.set(key, performance.now());
+    return m;
+  }
+  /** Night foes stand only where a kill counts: always in single player, in a shared realm once it has their spawns. */
+  const nightHere = () => REALM_KNOWS_NIGHT || !sharedNow();
+  function tendNight(dt: number) {
+    const night = isNightHour(hour);
+    if (night && !wasNight) dusks++;
+    wasNight = night;
+    nightT -= dt;
+    if (nightT > 0) return;
+    nightT = 1;
+    if (!nightHere()) {
+      for (const key of [...nightMobs.keys()]) restNight(key);
+      return;
+    }
+    const now = performance.now() / 1000;
+    // the fallen leave after their death has played out; a slot remembers when, and rests before it wakes again
+    for (const [key, m] of [...nightMobs]) {
+      if (!mobs.includes(m)) {
+        nightMobs.delete(key);
+        continue;
+      }
+      if (!m.alive && m.deadT > 8) {
+        if (NIGHT_BY_KEY.has(key)) nightDied.set(key, now);
+        restNight(key);
+      }
+    }
+    const runs = !online || online.room.isRunner;
+    if (!runs) {
+      // a puppet the runner has stopped sending has been put to rest there
+      for (const [key, t] of nightSeen) if (performance.now() - t > 4000) restNight(key);
+      return;
+    }
+    if (mode !== "play" && mode !== "dead") return;
+    const active = new Map<string, boolean>();
+    // fighting means near the player and on them: a foe the player has left behind (fled, travelled) is not
+    for (const [key, m] of nightMobs) {
+      if (!NIGHT_BY_KEY.has(key) || !m.alive) continue;
+      const engaged = m.state !== "idle" && m.state !== "return";
+      active.set(key, engaged && m.zone === P.zone && Math.hypot(m.x - P.x, m.z - P.z) < NIGHT_LOST_AT);
+    }
+    const night_ = Math.floor(Date.now() / 864e5) * 64 + dusks;
+    const p = nightPlan(NIGHT_SLOTS, {
+      hour, zone: P.zone, x: P.x - ZONES[P.zone].ox, z: P.z, now, active, died: nightDied,
+      roll: (g) => nightRoll(night_, g),
+      open: (zone, x, z) => {
+        const w = toWorld(zone, x, z);
+        return !env.blocked(w.x, w.z);
+      },
+    });
+    for (const key of p.rest) restNight(key);
+    for (const s of p.wake) wakeNight(s, false);
+  }
+
   function findMob(key: unknown): Mob | undefined {
     if (typeof key !== "string") return undefined;
     return mobByKey.get(key) ?? allAdds().find((t) => t.key === key);
@@ -2616,11 +2743,16 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const be = o?.realm.backend as { exec?: (sql: string, params?: unknown[]) => Promise<unknown[]> } | undefined;
     if (!o || !be?.exec) return loot(list);
     lootDrops(list.map(([item, n]) => ({ item, n })));
+    // The solo realm answers in order, one query at a time, and a save snapshot can hold that queue for a while:
+    // queue the writes and the bag read together, so the reward shows after one wait, not one per item.
+    const adds = list.map(([def, n]) => be.exec!("select vm_add_item($1::uuid, $2, $3)", [o.charId, def, n]));
+    const bag = be.exec!("select vm_char_json($1::uuid) as r", [o.charId]) as Promise<{ r: { items: StackJson[] } }[]>;
     (async () => {
-      for (const [def, n] of list) await be.exec!("select vm_add_item($1::uuid, $2, $3)", [o.charId, def, n]);
-      const rows = (await be.exec!("select vm_char_json($1::uuid) as r", [o.charId])) as { r: { items: StackJson[] } }[];
+      await Promise.all(adds);
+      const rows = await bag;
       if (rows[0]?.r?.items && online === o) setItems(rows[0].r.items);
     })().catch(netError);
+    void bag.catch(() => {}); // an add that fails is reported once, by the block above
   }
   const findMeshes = new Map<string, { root: THREE.Group; glow: THREE.Mesh; lid?: THREE.Object3D; x: number; z: number }>();
   const findColliders = new Set<string>();
@@ -3036,7 +3168,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     for (const m of mobs) {
       if (m.zone !== z) continue;
       const key = mobKey.get(m);
-      if (key && !m.alive && !deadMobs.has(key)) {
+      if (key && !m.alive && !deadMobs.has(key) && !nightMobs.has(key)) {
         deadLeft.set(key, m.respawnT);
         if (Number.isFinite(m.respawnT)) unloadedMobKeys.add(key);
       }
@@ -3845,9 +3977,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   // ------------------------------------------------------------ talking
-  function openTalkLines(nm: string, role: string, lines: string[], end?: () => void, trades = false) {
+  function openTalkLines(nm: string, role: string, lines: string[], end?: () => void, trades = false, choices: { i: number; text: string }[] = []) {
     talkQueue = [...lines];
-    talk = { name: nm, role, text: talkQueue.shift() ?? "", more: talkQueue.length > 0, trades: trades ? tradeList() : [], shop: talkShop };
+    talkChoices = choices;
+    if (!choices.length) dlg = null;
+    talk = { name: nm, role, text: talkQueue.shift() ?? "", more: talkQueue.length > 0, trades: trades && !talkQueue.length ? tradeList() : [], shop: talkShop, choices: talkQueue.length ? [] : choices };
     talkTrades = trades;
     onTalkEnd = end ?? null;
     mode = "talk";
@@ -3860,11 +3994,18 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function advanceTalk() {
     if (!talk) return;
     if (talkQueue.length) {
-      talk = { ...talk, text: talkQueue.shift()!, more: talkQueue.length > 0, trades: talkTrades && !talkQueue.length ? tradeList() : [], shop: talkShop };
+      talk = { ...talk, text: talkQueue.shift()!, more: talkQueue.length > 0, trades: talkTrades && !talkQueue.length ? tradeList() : [], shop: talkShop, choices: talkQueue.length ? [] : talkChoices };
       audio.ui();
       push();
       return;
     }
+    // a conversation waiting on the player's reply does not close on a tap
+    if (talkChoices.length) return;
+    closeTalk();
+  }
+  function closeTalk() {
+    talkChoices = [];
+    dlg = null;
     talk = null;
     if (talkNpc) talkNpc.talkT = 0.5;
     talkNpc = null;
@@ -3876,6 +4017,68 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   let talkShop: string | null = null;
+  // ------------------------------------------------------------ NPC-03: conversations with replies
+  let talkChoices: { i: number; text: string }[] = [];
+  let dlg: { g: Graph; node: string; name: string; role: string } | null = null;
+  const dlgSaid = (m: string) => (codex.dl ?? []).includes(m);
+  const dlgCtx = (): DialogueCtx => ({
+    flag: (f) => (f === "night_foes" ? nightHere() : false) || !!(flags as Record<string, boolean>)[f] || !!worldFlags[f],
+    said: dlgSaid,
+    questDone: (id) => isDone(quests, id),
+    questActive: (id) => isActive(quests, id),
+    night: isNightHour(hour),
+    count: (i) => countOf(items, i),
+    kills: (k) => codex.k[k] ?? 0,
+    level,
+  });
+  function talkEffect(e: TalkEffect | undefined) {
+    if (!e) return;
+    // a gift is given once: when every memory it carries is already held, it has been given
+    const fresh = !e.remember?.length || !e.remember.every(dlgSaid);
+    if (e.remember?.length) {
+      codex.dl = [...new Set([...(codex.dl ?? []), ...e.remember])];
+      saveCodex(codexId, codex);
+    }
+    if (e.give?.length && fresh) {
+      grant(e.give);
+      audio.reward();
+    }
+    if (e.take?.length && fresh) for (const [id, n] of e.take) {
+      const next = consume(items, id, n);
+      if (next) items = next;
+    }
+    if (e.note) say(e.note);
+  }
+  function dlgNode(id: string, prefix: string[] = [], trades = false) {
+    const d = dlg;
+    if (!d) return;
+    const s = showNode(d.g, id, dlgCtx());
+    if (!s) return closeTalk();
+    d.node = id;
+    talkEffect(s.effect);
+    openTalkLines(d.name, d.role, [...prefix, ...s.lines], undefined, trades, s.choices);
+    dlg = d;
+  }
+  function chooseReply(i: number) {
+    const d = dlg;
+    if (!d || !talk || talkQueue.length) return;
+    const r = chooseNode(d.g, d.node, i, dlgCtx());
+    if (!r) return;
+    talkEffect(r.effect);
+    audio.ui();
+    if (r.to) dlgNode(r.to);
+    else {
+      talkChoices = [];
+      advanceTalk();
+    }
+  }
+  function openDialogue(npc: Npc, g: Graph, prefix: string[], trades: boolean) {
+    const start = startOf(g, dlgCtx());
+    if (!start) return false;
+    dlg = { g, node: start, name: npc.def.name, role: npc.def.role };
+    dlgNode(start, prefix, trades);
+    return true;
+  }
 
   function talkTo(npc: Npc) {
     talkNpc = npc;
@@ -3918,6 +4121,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         openTalkLines(npc.def.name, npc.def.role, [`${step.text}. You have ${have} of ${step.n ?? 1}.`]);
         return;
       }
+    }
+    // NPC-03: someone with a conversation of their own speaks it, opening with a remark about the hour or the sky
+    const graph = DIALOGUES[id];
+    if (graph) {
+      const r2 = ambientRemark(talkMem, id, { hour, weather: wxLabel, hurt: P.hp < P.maxHp / 3, roofed: !!WX_LAND[P.zone] || !!dun });
+      if (openDialogue(npc, graph, r2 ? [r2] : [], id === "corrin")) return;
     }
     const L = MORE_LINES;
     // NPC-02: a villager works through their lines before repeating one, and never says the same one twice running
@@ -6542,6 +6751,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const arena = (q: PlayerState) => q.zone === zb.def.zone && !q.dead && Math.hypot(q.x - A.x, q.z - A.z) < A.r - 1.5;
       const inArena = online ? env.players().some(arena) : arena(P);
       const runs = !online || online.room.isRunner;
+      // the realm sizes the boss from saved places: save ours the moment we step in, not at the next heartbeat
+      const stepped = arena(P);
+      if (stepped && !wasInArena && online && !online.realm.solo) void heartbeat();
+      wasInArena = stepped;
       // MP-30: tell the realm we are inside this arena (it locks the party size and lets it grow for 20 s)
       if (online && mpB() && !online.realm.solo && !rematch) {
         const here = !P.dead && !worldFlags[zb.def.flag] && arena(P);
@@ -6567,17 +6780,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (runs && inArena && (!worldFlags[zb.def.flag] || rematch === zb.def.id) && zb.st === "dormant") {
         zb.startIntro();
         // a new fight, sized for whoever is in the arena: the server picks the health
-        if (online && !rematch)
-          rpc<Record<string, BossJson>>("vm_boss_reset", { p_boss: zb.def.id })
-            .then((all) => {
-              const st = all?.[zb.def.id];
-              if (!online || !st) return;
-              online.boss[zb.def.id] = st;
-              parryGate.reset(zb.def.id);
-              zb.setMax(st.max);
-              online.room.event({ k: "bmax", b: zb.def.id, m: st.max }, true);
-            })
-            .catch(() => {});
+        if (online && !rematch) {
+          bossSizer.start();
+          sizeBoss(zb);
+        }
+      } else if (online && !online.realm.solo && runs && !rematch && !mpB() && zb.fighting) {
+        // friends who came in a step behind the first: the realm counts again until the first blow lands
+        const wants = bossHp(zb.def, env.players().filter(arena).length);
+        if (bossSizer.due(dt * 1000, zb.st === "intro", wants, online.boss[zb.def.id]?.max ?? 0, zb.hp < zb.max)) sizeBoss(zb);
       }
       if (zb.st === "intro" && lastBossSt !== "intro") {
         introSeen = true;
@@ -6851,6 +7061,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
             } else deadLeft.set(key, next);
           }
         }
+        // Low tier: an animated foe's own bounds cannot be trusted for culling (PERF-01), so every foe within 110 m was
+        // drawn, even behind the camera. A sphere wider than any foe is safe, and Low casts no shadows to lose.
+        const cull = lowTier();
+        if (cull) mobView.setFromProjectionMatrix(mobViewM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
         const nearAny = (m: Mob) => everyone.some((q) => q.zone === m.zone && (ZONES[m.zone].indoor || Math.hypot(m.x - q.x, m.z - q.z) <= 110));
         for (const m of mobs) {
           const localNear = m.zone === P.zone && (ZONES[m.zone].indoor || Math.hypot(m.x - P.x, m.z - P.z) <= 110);
@@ -6864,6 +7078,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           if (!localNear) m.rig.group.visible = false;
           else if (m.bodyShown) m.rig.group.visible = true;
           m.update(dt);
+          if (cull && localNear && m.rig.group.visible) {
+            mobBall.center.set(m.x, m.y + 1, m.z);
+            if (!mobView.intersectsSphere(mobBall)) m.rig.group.visible = false; // shown again at the top of the next frame
+          }
           if (!coach.done && m.state === "tell" && m.atk && Math.hypot(m.x - P.x, m.z - P.z) < m.atk.size + 1.5) coachNote("tell");
           const key = mobKey.get(m);
           if (m.alive && key) reloadedTimers.delete(key);
@@ -6894,6 +7112,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         }
         nanCheck("mobs");
         tendCarcasses();
+        tendNight(dt);
         updateBolts(dt);
         updateArrows(dt);
         updateHazards(dt);
@@ -7463,6 +7682,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   function netError(e: unknown) {
     const msg = String((e as Error)?.message ?? e);
+    // a toast is not drawn while a talk or a menu is open: keep the reason in the console too
+    console.warn("[realm]", msg);
     if (/Failed to fetch|NetworkError|not running|did not answer|Load failed/i.test(msg)) say("The realm is not answering. Your last change may not have saved.");
     else if (msg === "materials") say("Missing materials.");
     else if (msg === "station") say("Stand at the bench or the forge for that.");
@@ -7792,8 +8013,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (b.w && b.wz === P.zone && !o.room.isRunner) {
       const w = b.w as WorldSnap;
       for (const sn of w.m) {
-        const m = mobByKey.get(sn[0]);
-        if (m && m.puppet) m.applySnap(sn);
+        const m = mobByKey.get(sn[0]) ?? nightPuppet(sn);
+        if (m && m.puppet) {
+          m.applySnap(sn);
+          if (nightMobs.has(sn[0])) nightSeen.set(sn[0], performance.now());
+        }
       }
       const zb = zoneBoss();
       if (w.b && zb && zb.puppet && (w.bi ?? "cookie") === zb.def.id && !(worldFlags[zb.def.flag] && zb.st === "dead")) zb.applySnap(w.b);
@@ -8011,6 +8235,22 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       .catch(() => {
         /* a missed beat: the next one retries */
       });
+  }
+
+  /** Ask the realm to size this boss for the fighters it counts in the arena, and tell everyone the answer. */
+  function sizeBoss(b: Boss) {
+    const o = online!, id = b.def.id;
+    rpc<Record<string, BossJson>>("vm_boss_reset", { p_boss: id })
+      .then((all) => {
+        const st = all?.[id];
+        if (online !== o || !st) return;
+        o.boss[id] = st;
+        parryGate.reset(id);
+        b.setMax(st.max);
+        o.room.event({ k: "bmax", b: id, m: st.max }, true);
+      })
+      .catch(() => {})
+      .finally(() => bossSizer.done());
   }
 
   /** The runner resets an abandoned fight so the next attempt starts fresh, for everyone. */
@@ -8865,6 +9105,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         .catch(netError);
     },
     trade: doTrade,
+    choose: chooseReply,
     openShop,
     buy,
     sell,
@@ -9281,6 +9522,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         await (o.realm.backend as SoloBackend).exec("select vm_put_item($1, $2, $3)", [o.charId, id, n]);
       }
     },
+    /** Solo only: the character's bag as this device's realm database holds it (null elsewhere), to tell a reward
+     *  that was never written from one that was written and not yet shown. */
+    realmBag: async () => {
+      const o = online;
+      if (!o?.realm.solo) return null;
+      const rows = (await (o.realm.backend as SoloBackend).exec("select def, count from vm_items where character_id = $1", [o.charId])) as { def: string; count: number }[];
+      return rows.map((r) => r.def + ":" + r.count);
+    },
     wield: (def: string) => {
       items = addItem(items, def, 1, uid);
       const it = items.find((i) => i.def === def);
@@ -9419,7 +9668,19 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       nearestInteract();
     },
     setHour: (h: number) => (hour = h),
-    mobs: () => mobs.filter((m) => m.alive && m.zone === P.zone).map((m) => ({ k: m.kind, x: m.x, z: m.z, hp: m.hp })),
+    mobs: () => mobs.filter((m) => m.alive && m.zone === P.zone).map((m) => ({ k: m.kind, x: m.x, z: m.z, hp: m.hp, body: !!m.actor })), // body: it wears its real model, not the stand-in
+    /** NPC-03: talk to an NPC of this zone by id, wherever they stand; then talkView() and choose(i) */
+    talkNpc: (id: string) => {
+      const n = npcs.find((q) => q.def.id === id && q.zone === P.zone);
+      if (!n) return false;
+      talkTo(n);
+      return true;
+    },
+    talkView: () => (talk ? { mode, name: talk.name, text: talk.text, more: talk.more, choices: talk.choices ?? [] } : null),
+    talkNext: () => advanceTalk(),
+    choose: (i: number) => chooseReply(i),
+    /** NIGHT-01: the night director's foes standing now, with their state and distance from the player */
+    night: () => [...nightMobs].map(([key, m]) => ({ key, kind: m.kind, state: m.state, alive: m.alive, puppet: m.puppet, d: Math.round(Math.hypot(m.x - P.x, m.z - P.z)) })),
     toys: () => (cookie ? cookie.toys.filter((m) => m.alive).map((m) => ({ k: m.kind, x: m.x, z: m.z, hp: m.hp, st: m.state })) : []),
     heal: () => {
       P.hp = P.maxHp;

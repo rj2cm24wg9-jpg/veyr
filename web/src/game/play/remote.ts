@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { doing } from "./doing";
+import { doing, gotUp, tagSays } from "./doing";
 import { Poser, buildRealisticHuman, poseHuman, type HumanAction, type HumanLook, type Rig } from "../engine/rig";
 import type { PlayerState } from "./env";
 import type { ZoneId } from "../data/zones";
@@ -55,6 +55,9 @@ const RING_AMBER = 0xffb257;
 const RING_DOWN = 0xd9533a;
 /** seconds the tag of a job stays after its last swing, so that it does not flicker between presses */
 const DOING_LINGER = 1.2;
+/** seconds "Up again" and the ring's swell last after someone has been helped up, and the colour of it */
+const UP_FOR = 3;
+const RING_UP = 0xffe6b0;
 
 /**
  * One ring, soft at both edges, with a notch ahead of it for the way its owner faces: flat on the ground, +z forward, 1 draw.
@@ -101,12 +104,82 @@ function ring() {
     const grow = THREE.MathUtils.smoothstep(d, RING_GROW_FROM, RING_GROW_TO);
     m.opacity = THREE.MathUtils.lerp(down ? 0.9 : 0.7, 0.95, grow) * (1 - THREE.MathUtils.smoothstep(d, down ? RING_FADE_DOWN : RING_FADE, down ? RING_FAR_DOWN : RING_FAR));
     // this frame's matrix is read after this hook, so the new size shows at once
-    mesh.scale.set(1 + RING_GROW * grow, 1, 1 + RING_GROW * grow);
+    // and it swells, easing back, when they have just been helped up
+    const size = (1 + RING_GROW * grow) * (1 + 0.45 * (mesh.userData.pulse ?? 0));
+    mesh.scale.set(size, 1, size);
     mesh.updateMatrixWorld();
   };
   return mesh;
 }
 
+/** Metres: a name is plain to read up to the first and gone by the second. */
+const NAME_NEAR = 9;
+const NAME_FAR = 16;
+/** They wave to someone who comes this close, and again only after a real parting: this far off, or this many seconds on. */
+const GREET = 7;
+const PARTED = 20;
+const GREET_AGAIN = 45;
+/** seconds a wave lasts, and how long the hands must have been idle before it */
+const WAVE = 2.6;
+const IDLE = 1.2;
+
+const _d = new THREE.Vector3();
+const _t = new THREE.Vector3();
+const _q = new THREE.Quaternion();
+const _p = new THREE.Quaternion();
+const _s = new THREE.Vector3();
+
+/** Turns `bone` until `tip`, further down the limb, lies the way of (x, y, z) in the frame of `body`; `k` is how much of the way. */
+function aim(bone: THREE.Object3D, tip: THREE.Object3D, body: THREE.Object3D, x: number, y: number, z: number, k: number) {
+  tip.updateWorldMatrix(true, false);
+  _d.setFromMatrixPosition(tip.matrixWorld).sub(_t.setFromMatrixPosition(bone.matrixWorld)).normalize();
+  _t.set(x, y, z).transformDirection(body.matrixWorld);
+  _q.setFromUnitVectors(_d, _t);
+  bone.parent!.matrixWorld.decompose(_s, _p, _s);
+  // the turn is found in the world; the bone wants it in its parent's frame
+  _q.multiply(_p).premultiply(_p.invert()).multiply(bone.quaternion);
+  bone.quaternion.slerp(_q, k);
+}
+
+/**
+ * Where this client's own player stands. Game keeps one hand-lantern light on them wherever they are, lit or not,
+ * and it is the only one of its falloff in the scene; so nothing new has to be handed in here.
+ */
+let own: THREE.Object3D | null = null;
+function viewer(from: THREE.Object3D) {
+  if (own?.parent) return own.position;
+  let top = from;
+  while (top.parent) top = top.parent;
+  own = top.children.find((c) => (c as THREE.PointLight).isPointLight && (c as THREE.PointLight).decay === 1.3) ?? null;
+  return own?.position ?? null;
+}
+
+/**
+ * Kneeling to someone, or to a fallen animal: the right knee on the ground, the back bent over, both hands reaching down.
+ * Each line is a bone, the point further along it, and the way it should lie from the body; parents come first.
+ */
+const KNEEL: [string, string, number, number, number][] = [
+  ["spine", "head", 0, 0.82, 0.57],
+  ["thighL", "shinL", 0.16, -0.12, 1], ["shinL", "footL", 0, -1, 0.05],
+  ["thighR", "shinR", -0.1, -1, 0.22], ["shinR", "footR", -0.05, -0.08, -1],
+  ["armL", "foreL", 0.14, -0.62, 0.77], ["foreL", "handL", -0.16, -0.7, 0.7],
+  ["armR", "foreR", -0.14, -0.62, 0.77], ["foreR", "handR", 0.16, -0.7, 0.7],
+];
+/** how far the hips come down, metres */
+const KNEEL_DROP = 0.42;
+/** the hero's names for the same bones; "head" is the top of the back */
+const HERO: Record<string, string> = {
+  spine: "Spine", head: "Neck", thighL: "LeftUpLeg", shinL: "LeftLeg", footL: "LeftFoot", thighR: "RightUpLeg", shinR: "RightLeg", footR: "RightFoot",
+  armL: "LeftArm", foreL: "LeftForeArm", handL: "LeftHand", armR: "RightArm", foreR: "RightForeArm", handR: "RightHand",
+};
+
+/**
+ * Which jobs are done on the knees, told by how long they last, which is all that is sent: a helping hand to a downed friend
+ * or the dressing of a kill (1.1 s), and the longer held revive. Mining and chopping never take these times.
+ */
+export const kneels = (action: HumanAction, dur: number) => action === "gather" && (Math.abs(dur - 1.1) < 0.005 || dur >= 2.5);
+
+type Arm = { upper: THREE.Object3D; fore: THREE.Object3D; hand: THREE.Object3D; rest: THREE.Quaternion[]; side: number };
 type Sample = { t: number; x: number; z: number; y: number; yaw: number };
 
 /**
@@ -141,6 +214,25 @@ export class RemotePlayer {
   /** the tag above the nameplate naming the job they are at, and the seconds it has left */
   private tag = document.createElement("em");
   private busy = 0;
+  private job = "";
+  /** where they were last seen down, and the seconds left of having been helped up */
+  private fell: { x: number; z: number } | null = null;
+  private up = 0;
+  /** a greeting is due; seconds into the wave (-1: none), since the last one, and since the hands last did anything */
+  private owed = true;
+  private wave = -1;
+  private since = GREET_AGAIN;
+  private idle = 0;
+  /** how far the arm is up, 0..1, and the arm it is */
+  private lift = 0;
+  private arm: Arm | null = null;
+  /** how far down on one knee, 0..1; the bones that takes, and how the body's own pose left them */
+  private down = 0;
+  private legs: { bone: THREE.Object3D; tip: THREE.Object3D; x: number; y: number; z: number; rest: THREE.Quaternion }[] | null = null;
+  private bent = false;
+  /** how plainly the name shows, 0..1, and what was last written to the page */
+  private near = 0;
+  private shown = -1;
 
   constructor(public cid: string, public charId: string, public name: string, private look: HumanLook, private body: number, private parent: (zone: ZoneId) => THREE.Object3D | null, overlay: HTMLElement) {
     this.rig = buildRealisticHuman(look);
@@ -171,6 +263,9 @@ export class RemotePlayer {
     this.actor?.root.parent?.remove(this.actor.root);
     this.actor?.dispose();
     this.actor = null;
+    this.arm = null;
+    this.legs = null;
+    this.bent = false;
     this.skin?.dispose();
     this.skin = null;
     if (/[a-z]/.test(this.armour) && realSkinOn()) {
@@ -225,6 +320,7 @@ export class RemotePlayer {
       this.held = null;
       if (n.w && n.w !== "wpn_fists") {
         this.held = weaponModel(n.w);
+        this.held.name = "peer-held";
         this.held.scale.multiplyScalar(k);
         (this.actor?.handR ?? this.rig.sockets.gripR).add(this.held);
       }
@@ -274,7 +370,7 @@ export class RemotePlayer {
       this.dur = Math.max(0.05, n.du);
       const job = doing(this.action, this.dur);
       if (job) {
-        this.tag.textContent = job;
+        this.job = job;
         this.busy = this.dur + DOING_LINGER;
       } else if (this.action === "none") this.busy = Math.min(this.busy, DOING_LINGER); // done, or broken off
       else this.busy = 0; // they have turned to something else
@@ -328,6 +424,89 @@ export class RemotePlayer {
     return b[b.length - 1];
   }
 
+  /** Names belong to people near enough to talk to. Someone who is down keeps theirs at any distance, so that help can find them. */
+  private showName(d: number, dt: number) {
+    const to = this.state.dead ? 1 : 1 - THREE.MathUtils.smoothstep(d, NAME_NEAR, NAME_FAR);
+    this.near += (to - this.near) * Math.min(1, dt * 6);
+    const o = Math.round(this.near * 25) / 25;
+    if (o !== this.shown) (this.plate.firstChild as HTMLElement).style.opacity = String((this.shown = o));
+  }
+
+  /** Two people who meet greet each other: each client sees the other one wave, once, when their hands are free and they face this way. */
+  private greet(d: number, at: THREE.Vector3, busy: boolean, dt: number) {
+    this.idle = busy ? 0 : this.idle + dt;
+    this.since += dt;
+    if (d > PARTED && this.since > GREET_AGAIN) this.owed = true;
+    const s = this.state;
+    const facing = d < 0.5 || ((at.x - s.x) * Math.sin(s.yaw) + (at.z - s.z) * Math.cos(s.yaw)) / d > 0.3;
+    if (this.owed && d < GREET && facing && this.idle > IDLE) {
+      this.owed = false;
+      this.wave = this.since = 0;
+    }
+    if (this.wave >= 0) {
+      this.wave += dt;
+      // cut off before it could be read as a wave, it is still due
+      if (busy && this.wave < 1) this.owed = true;
+      if (busy || this.wave > WAVE) this.wave = -1;
+    }
+    this.lift += ((this.wave >= 0 && this.wave < WAVE - 0.35 ? 1 : 0) - this.lift) * Math.min(1, dt * (busy ? 20 : 7));
+    if (this.lift < 0.01) this.lift = 0;
+  }
+
+  /** Neither the hero nor the code-built body under an armoured skin has a waving pose, so the arm is raised over whatever the body is doing. */
+  private raise() {
+    const a = this.actor;
+    if (!this.arm) {
+      // the hand that holds nothing: a shield or a bow is carried in the left
+      const left = !this.net?.sh && !/bow/.test(this.net?.w ?? "");
+      const bone = (n: string) => a?.root.getObjectByName("mixamorig" + (left ? "Left" : "Right") + n);
+      const side = left ? "L" : "R";
+      const upper = a ? bone("Arm") : this.rig.bones["arm" + side];
+      const fore = a ? bone("ForeArm") : this.rig.bones["fore" + side];
+      const hand = a ? bone("Hand") : this.rig.sockets["grip" + side];
+      if (!upper || !fore || !hand) return;
+      this.arm = { upper, fore, hand, rest: [upper.quaternion.clone(), fore.quaternion.clone()], side: left ? 1 : -1 };
+    }
+    const { upper, fore, hand, rest, side } = this.arm;
+    rest[0].copy(upper.quaternion);
+    rest[1].copy(fore.quaternion);
+    const k = this.lift * this.lift * (3 - 2 * this.lift);
+    aim(upper, fore, this.rig.group, 0.82 * side, 0.42, 0.25, k);
+    aim(fore, hand, this.rig.group, (0.12 + 0.5 * Math.sin(this.wave * 9.5)) * side, 1, 0.12, k);
+  }
+
+  /** Puts the arm back as the clip left it: a clip only writes the bones it moves. */
+  private lower() {
+    if (!this.arm) return;
+    this.arm.upper.quaternion.copy(this.arm.rest[0]);
+    this.arm.fore.quaternion.copy(this.arm.rest[1]);
+    if (!this.lift) this.arm = null;
+  }
+
+  private kneel() {
+    const a = this.actor;
+    if (!this.legs) {
+      const find = (n: string) => (a ? a.root.getObjectByName("mixamorig" + HERO[n]) : n === "spine" ? this.rig.bones.chest : n === "head" ? this.rig.bones.head : n.startsWith("hand") ? this.rig.sockets["grip" + n.slice(-1)] : this.rig.bones[n]);
+      this.legs = [];
+      for (const [from, to, x, y, z] of KNEEL) {
+        const bone = find(from), tip = find(to);
+        if (bone && tip) this.legs.push({ bone, tip, x, y, z, rest: new THREE.Quaternion() });
+      }
+    }
+    const k = this.down * this.down * (3 - 2 * this.down);
+    for (const l of this.legs) l.rest.copy(l.bone.quaternion);
+    this.rig.group.position.y -= KNEEL_DROP * k;
+    for (const l of this.legs) aim(l.bone, l.tip, this.rig.group, l.x, l.y, l.z, k);
+    this.bent = true;
+  }
+
+  /** Puts the knees, back and arms back as the body's own pose left them. */
+  private stand() {
+    if (!this.bent) return;
+    for (const l of this.legs ?? []) l.bone.quaternion.copy(l.rest);
+    this.bent = false;
+  }
+
   update(dt: number, now: number, time: number, localZone: ZoneId) {
     const n = this.net;
     const g = this.rig.group;
@@ -350,13 +529,32 @@ export class RemotePlayer {
     g.visible = n.zn === localZone && !!g.parent;
     this.ring.visible = g.visible;
     this.busy = Math.max(0, this.busy - dt);
-    const doingNow = this.busy > 0 && !this.state.dead;
-    this.tag.style.display = doingNow ? "" : "none";
-    // it thins and goes with distance just as the ring under them does
-    const eye = this.ring.userData.eye as THREE.Camera | undefined;
-    const off = eye ? _eye.setFromMatrixPosition(eye.matrixWorld).distanceTo(_at.set(s.x, s.y, s.z)) : 0;
-    if (doingNow) this.tag.style.opacity = (1 - THREE.MathUtils.smoothstep(off, RING_FADE, RING_FAR)).toFixed(2);
-    if (!g.visible) return;
+    this.up = Math.max(0, this.up - dt);
+    // down, and then up again in the same place: someone pulled them up (where they are now is the newest word, not the
+    // smoothed one, which is still on its way)
+    if (this.state.dead) this.fell ??= { x: n.x, z: n.z };
+    else if (this.fell) {
+      this.up = gotUp(this.fell.x, this.fell.z, n.x, n.z) ? UP_FOR : 0;
+      this.fell = null;
+    }
+    const says = tagSays(this.state.dead, this.up, this.busy, this.job);
+    this.tag.style.display = says ? "" : "none";
+    if (says) {
+      if (this.tag.textContent !== says) this.tag.textContent = says;
+      this.tag.style.borderColor = this.state.dead ? "rgba(217,83,58,.95)" : this.up > 0 ? "#ffe6b0" : "rgba(201,160,90,.6)";
+      // it thins and goes with distance just as the ring under them does
+      const eye = this.ring.userData.eye as THREE.Camera | undefined;
+      const off = eye ? _eye.setFromMatrixPosition(eye.matrixWorld).distanceTo(_at.set(s.x, s.y, s.z)) : 0;
+      this.tag.style.opacity = (1 - THREE.MathUtils.smoothstep(off, this.state.dead ? RING_FADE_DOWN : RING_FADE, this.state.dead ? RING_FAR_DOWN : RING_FAR)).toFixed(2);
+    }
+    if (!g.visible) {
+      // out of sight is parted too
+      this.near = 0;
+      this.wave = -1;
+      if (this.since > GREET_AGAIN) this.owed = true;
+      this.since += dt;
+      return;
+    }
     g.position.set(s.x, s.y, s.z);
     g.rotation.y = s.yaw;
     if (this.ring.parent !== g.parent) g.parent!.add(this.ring);
@@ -364,7 +562,8 @@ export class RemotePlayer {
     this.ring.position.set(s.x, s.y + 0.06, s.z);
     this.ring.rotation.y = s.yaw;
     this.ring.userData.down = this.state.dead;
-    (this.ring.material as THREE.MeshBasicMaterial).color.setHex(this.state.dead ? RING_DOWN : RING_AMBER);
+    (this.ring.material as THREE.MeshBasicMaterial).color.setHex(this.state.dead ? RING_DOWN : this.up > 0 ? RING_UP : RING_AMBER);
+    this.ring.userData.pulse = this.up / UP_FOR;
     const speed = dt > 0 ? Math.min(9, Math.hypot(s.x - ox, s.z - oz) / dt) : 0;
     this.phase += (speed / (n.sp ? 1.6 : 1.15)) * dt * Math.PI;
     if (this.action === "dead") this.at += dt;
@@ -372,12 +571,30 @@ export class RemotePlayer {
       this.at = Math.min(1, this.at + dt / this.dur);
       if (this.at >= 1 && this.action !== "charge") this.action = "none";
     }
+    const me = viewer(g);
+    if (me) {
+      const d = Math.hypot(me.x - s.x, me.z - s.z);
+      this.showName(d, dt);
+      this.greet(d, me, this.action !== "none" || !!n.b || !!n.d || speed > 4.5, dt);
+    }
+    const waving = this.wave >= 0;
+    // the KayKit stand-in, worn only if the hero failed to load, has its own cheer
+    const own = !this.actor || this.actor.meshy;
+    const knee = kneels(this.action, this.dur);
+    this.down += ((knee ? 1 : 0) - this.down) * Math.min(1, dt * 9);
+    if (this.down < 0.01) this.down = 0;
+    // both hands are on the one they are helping
+    if (this.held) this.held.visible = this.down < 0.3;
     const hp = {
-      t: time, move: (speed / 4.2) * (n.sp ? 1.45 : 1), phase: this.phase, action: this.action, at: this.at,
-      block: !!n.b && this.action === "none", armed: !!n.w && n.w !== "wpn_fists",
+      t: time, move: (speed / 4.2) * (n.sp ? 1.45 : 1), phase: this.phase, action: knee ? "none" as const : waving && !own ? "cheer" as const : this.action, at: waving && !own ? this.wave / WAVE : this.at,
+      block: !!n.b && this.action === "none" && !knee, armed: !!n.w && n.w !== "wpn_fists",
     };
+    this.lower();
+    this.stand();
     if (this.actor) (this.actor.meshy ? poseMeshyPlayer : poseAdventurer)(this.actor, hp, dt);
     else poseHuman(this.poser, hp, dt);
+    if (own && this.lift) this.raise();
+    if (own && this.down) this.kneel();
     this.skin?.sync();
   }
 

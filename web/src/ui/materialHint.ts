@@ -24,27 +24,52 @@ const withTool = (tool: string | null | undefined) => (tool ? ` with ${/^[AEIOU]
 /** A tool made from the very material: no way to get the first of it. */
 const needsItself = (tool: string | null | undefined, id: string) => !!tool && RECIPES.some((r) => ITEMS[r.out]?.name === tool && r.inputs.some((i) => i.id === id));
 
+/** Where the player stands and what they carry, when the screen knows. */
+export type Seeker = { zone: ZoneId; items: readonly { id: string; equipped: boolean }[] };
+
+/** This land's if it has one, else the earliest. */
+const nearest = <T extends { zone: ZoneId }>(list: readonly T[], here?: ZoneId) => list.find((x) => x.zone === here) ?? earliest(list);
+
+/**
+ * The verb and the tool: "Mine in Hearthfen with your Stone Pick", or what to do first. A node only asks
+ * for the tool in the bag; a seam wants it in hand.
+ */
+function work(verb: string, land: string, axe: boolean, tier: number, seam: boolean, tool: string | null | undefined, seeker?: Seeker) {
+  if (!seeker) return `${verb} in ${land}${withTool(tool)}`;
+  const owned = seeker.items
+    .flatMap((i) => (ITEMS[i.id] && ITEMS[i.id].tier >= tier && (axe ? ITEMS[i.id].family === "axe" : ITEMS[i.id].moveset.includes("pick")) ? [{ ...ITEMS[i.id], equipped: i.equipped }] : []))
+    .sort((a, b) => Number(b.equipped) - Number(a.equipped) || b.tier - a.tier)[0];
+  if (!owned) {
+    if (!tool) return `${verb} in ${land}`;
+    const make = RECIPES.some((r) => ITEMS[r.out]?.name === tool);
+    return `First ${make ? "make" : "get"} ${/^[AEIOU]/.test(tool) ? "an" : "a"} ${tool}, then ${verb.toLowerCase()} in ${land}`;
+  }
+  return seam && !owned.equipped ? `Equip your ${owned.name}, then ${verb.toLowerCase()} in ${land}` : `${verb} in ${land} with your ${owned.name}`;
+}
+
 /** Mined or gathered, or null when there is nowhere to, or the tool that does it is made of this. */
-function dug(id: string): string | null {
+function dug(id: string, seeker?: Seeker): string | null {
   const nodes = NODE_DEFS.filter((n) => n.item === id);
-  const node = earliest(nodes.filter((n) => !n.seal)) ?? earliest(nodes);
+  const node = nearest(nodes.filter((n) => !n.seal), seeker?.zone) ?? nearest(nodes, seeker?.zone);
   if (node) {
     if (node.tier < 2) return `Gather in ${at(node.zone)}`;
     const tool = node.kind === "wood" ? axeFor(node.tier) : pickFor(node.tier);
-    return needsItself(tool, id) ? null : `${node.kind === "wood" ? "Chop" : "Mine"} in ${at(node.zone)}${withTool(tool)}`;
+    return needsItself(tool, id) ? null : work(node.kind === "wood" ? "Chop" : "Mine", at(node.zone), node.kind === "wood", node.tier, false, tool, seeker);
   }
   const ores = Object.entries(ORES).filter(([, o]) => o.item === id).map(([k]) => k);
-  const seam = earliest(SEAMS.filter((s) => ores.includes(s.ore)));
+  const seam = nearest(SEAMS.filter((s) => ores.includes(s.ore)), seeker?.zone);
   if (!seam) return null;
   const tool = pickFor(ORES[seam.ore].tier);
-  return needsItself(tool, id) ? null : `Mine a seam in ${at(seam.zone)}${withTool(tool)}`;
+  if (needsItself(tool, id)) return null;
+  const line = work("Mine", at(seam.zone), false, ORES[seam.ore].tier, true, tool, seeker);
+  return line.replace(/(Mine|mine) in /, "$1 a seam in ");
 }
 
 /**
  * Who drops it, best first: creatures that stand about by day before the night's, the nearer land first,
  * then where the most of it walks (a herd of deer before the one redcap or the cave bear).
  */
-function hunts(id: string) {
+function hunts(id: string, here?: ZoneId) {
   const found = new Map<string, { kind: string; zone: ZoneId; night: boolean; placed: boolean; worth: number }>();
   const all = [...MOB_SPAWNS.map(([, kind, , , zone]) => ({ kind: kind as string, zone, night: false, placed: true })),
     ...NIGHT_SLOTS.map((s) => ({ kind: s.kind as string, zone: s.zone, night: s.when === "night", placed: false }))];
@@ -55,26 +80,26 @@ function hunts(id: string) {
       found.set(key, { ...s, worth: (found.get(key)?.worth ?? 0) + n * chance });
     }
   }
-  return [...found.values()].sort((a, b) => Number(b.placed) - Number(a.placed) || order.indexOf(a.zone) - order.indexOf(b.zone) || b.worth - a.worth);
+  return [...found.values()].sort((a, b) => Number(b.placed) - Number(a.placed) || Number(b.zone === here) - Number(a.zone === here) || order.indexOf(a.zone) - order.indexOf(b.zone) || b.worth - a.worth);
 }
 
 /** Every other way: made, dropped or won. */
-function otherwise(id: string): string | null {
+function otherwise(id: string, here?: ZoneId): string | null {
   const made = RECIPES.find((r) => r.out === id);
   if (made) return made.station === "hand" ? "Make it from your bag" : `Make it at the ${STATION_NAMES[made.station].toLowerCase()}`;
   if (BASE_RECIPES.some((r) => r.out === id)) return "Make it at your homestead";
-  const hunt = hunts(id)[0];
+  const hunt = hunts(id, here)[0];
   if (hunt) return `Dropped by ${BEASTS[hunt.kind]?.name ?? hunt.kind}${hunt.night ? " at night" : ""} in ${at(hunt.zone)}`;
   const boss = earliest(Object.values(BOSSES).filter((b) => b.rewards.some(([i]) => i === id)));
   return boss ? `Won from ${boss.name.split(",")[0]}` : null;
 }
 
-export function materialHint(id: string): string | null {
-  const shop = earliest(SHOPS.filter((s) => s.stock.some(([i]) => i === id)));
+export function materialHint(id: string, seeker?: Seeker): string | null {
+  const shop = nearest(SHOPS.filter((s) => s.stock.some(([i]) => i === id)), seeker?.zone);
   const tool = NODE_DEFS.filter((n) => n.item === id && n.tier >= 2).map((n) => (n.kind === "wood" ? axeFor(n.tier) : pickFor(n.tier)))[0];
   // ore you cannot dig yet, but can buy: send them to the counter, not to a fight
   if (shop && needsItself(tool, id)) return `Sold at ${shop.name}`;
-  const found = dug(id) ?? otherwise(id);
+  const found = dug(id, seeker) ?? otherwise(id, seeker?.zone);
   if (!shop) return found;
   if (!found) return `Sold at ${shop.name}`;
   // a counter in another land is no help while there is a way to it here

@@ -44,3 +44,12 @@ test("a homestead recipe names the piece and where, or the upgrade when the piec
   assert.equal(homesteadHint("Home Forge · Tier 2", ["Home Forge"]), "Upgrade this Home Forge to Tier 2: it is in the list");
   assert.equal(homesteadHint("Home Forge · Tier 1", ["Home Forge"]), "Craft this at your Home Forge in Hearthfen. None yet? Open Homestead");
 });
+
+const carrying = (zone: "over" | "kingdom" | "hunt", ...items: [string, boolean][]) => ({ zone, items: items.map(([id, equipped]) => ({ id, equipped })) });
+
+test("a hint looks in this land first, and says what to do when the tool is missing or yours", () => {
+  assert.equal(materialHint("mat_wood", carrying("kingdom")), "Gather in the Medieval Kingdom · also sold at Harrenvale Market");
+  assert.equal(materialHint("mat_wood", carrying("over")), "Gather in Hearthfen");
+  assert.match(materialHint("mat_copper", carrying("over")) ?? "", /^First make a Stone Pick, then mine in Hearthfen/);
+  assert.match(materialHint("mat_copper", carrying("over", ["wpn_stone_pick", false])) ?? "", /^Mine in Hearthfen with your Stone Pick/);
+});

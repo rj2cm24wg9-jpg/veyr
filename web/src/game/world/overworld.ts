@@ -384,7 +384,7 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
   const riverLife = new RiverLife(
     root,
     [...haunts(bed, 9, 3.3, 100, 0.8), ...haunts(stations(river, rawHeight), 11, 8.5, 500, 5)],
-    stream, WATER.uWTime, terrain.waterAt, ford,
+    stream, WATER, terrain.waterAt, ford,
   );
 
   // Broken Kingsbridge

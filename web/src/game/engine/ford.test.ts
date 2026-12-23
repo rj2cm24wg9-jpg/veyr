@@ -3,7 +3,7 @@ import { test } from "node:test";
 import * as THREE from "three";
 import { Ford, STONES } from "./ford.ts";
 import { River, stations, type Course } from "./river.ts";
-import { haunts, RiverLife, type Scene } from "./riverlife.ts";
+import { DRY, haunts, lifeGeometry, RiverLife, type Scene } from "./riverlife.ts";
 
 /** A straight ditch along +x, 1.25 m deep in the middle, its water's edge 3.2 m out. */
 const ditch = (_x: number, z: number) => Math.min(0.6, (Math.abs(z) / 3.2) * 1.25 - 1.25);
@@ -53,13 +53,67 @@ test("crossing slaps up splashes and rings on the wet stones only; no trout lies
   const root = new THREE.Group(), time = { value: 0 };
   const shared = { uWTime: time, uWSun: { value: new THREE.Vector3(0, 1, 0) }, uWSunCol: { value: new THREE.Color() }, uWZenith: { value: new THREE.Color() } };
   const river = new River(root, [course], { x: 0, z: 0, gap: 6, count: 4 }, new THREE.Texture(), shared as never, ditch, ford);
-  const life = new RiverLife(root, haunts(line, 4, 3, 100, 0.8), river, time, () => 1, ford);
+  const life = new RiverLife(root, haunts(line, 4, 3, 100, 0.8), river, shared as never, () => 1, ford);
   const body = { ...way[0] };
   const scene: Scene = { now: 1000, dt: 1 / 60, eye: { x: 30, z: 300 }, bodies: [body], dark: 0, foul: 0, quality: "low" };
   const wet: boolean[] = [];
   for (const p of way) { Object.assign(body, p); life.update(scene, (x, _y, z) => wet.push(ford.awash(x, z))); }
   assert.ok(wet.length >= 3 && wet.every(Boolean), `${wet.length} splashes`);
-  assert.equal(river.live(), wet.length);
+  assert.ok(river.live() >= wet.length, "and a ring from every stone");
   life.update({ ...scene, now: 1010, eye: { x: 30, z: 0 }, bodies: [] }, () => {});
   for (const f of life.shown().at) if (!f.fly) assert.ok(Math.hypot(f.x - 30, f.z) > 1.5);
+});
+
+const world = () => {
+  const root = new THREE.Group(), v = { value: new THREE.Vector3(0, 1, 0) };
+  const shared = { uWTime: { value: 0 }, uWSun: v, uWSunCol: { value: new THREE.Color() }, uWZenith: { value: new THREE.Color() } };
+  const river = new River(root, [course], { x: 0, z: 0, gap: 6, count: 4 }, new THREE.Texture(), shared as never, ditch, ford);
+  const body = { ...way[0] };
+  const life = new RiverLife(root, haunts(line, 4, 3, 100, 0.8), river, shared as never, (_x, z) => (Math.abs(z) < 3 ? 1 : 0), ford);
+  const scene: Scene = { now: 1000, dt: 1 / 60, eye: { x: 30, z: 0 }, bodies: [body], dark: 0, foul: 0, quality: "low" };
+  return { river, life, body, scene };
+};
+
+test("wet feet leave dry stones wet, less with each, and the stones dry again", () => {
+  const { life, body, scene } = world();
+  life.update(scene, () => {});
+  for (const p of way) { Object.assign(body, p); life.update(scene, () => {}); }
+  Object.assign(body, ford.stones[STONES - 1]);
+  life.update(scene, () => {});
+  const wet = life.shown().wet!;
+  assert.equal(wet[0], 0, "dry-shod onto the first");
+  assert.equal(wet[1], 0, "and the second, before any water");
+  assert.ok(wet[3] > 0.8 && wet[5] > 0.8, "wet after an awash one");
+  assert.ok(wet[8] > 0.5 && wet[8] < wet[7], "less on the second dry one running");
+  for (let t = 0; t < DRY * 60 + 60; t++) life.update({ ...scene, bodies: [] }, () => {});
+  assert.ok(life.shown().wet!.every((w) => w === 0));
+});
+
+test("standing on a stone is quiet; standing in the stream is not", () => {
+  const { river, life, body, scene } = world();
+  Object.assign(body, ford.stones[4]);
+  const stand = () => { for (let i = 1; i <= 300; i++) { river.update(1 / 60, 0); life.update({ ...scene, eye: { x: 30, z: 500 }, now: (scene.now += 1 / 60) }, () => {}); } };
+  stand();
+  assert.equal(river.live(), 0);
+  Object.assign(body, { x: 33, z: 1 });
+  stand();
+  assert.ok(river.live() >= 1);
+});
+
+test("rain wets every stone; the sheen costs few triangles", () => {
+  const { life, scene } = world();
+  life.update({ ...scene, foul: 1, rain: 1 }, () => {});
+  assert.ok(life.shown().wet!.every((w) => w > 0.9));
+  assert.ok((lifeGeometry(ford).getIndex()!.count - lifeGeometry().getIndex()!.count) / 3 <= 6 * 27, "six dry stones, 27 each");
+});
+
+test("a walk on the bank dries the feet before the stones", () => {
+  const { life, body, scene } = world();
+  Object.assign(body, { x: 33, z: 1 });
+  life.update(scene, () => {});
+  life.update(scene, () => {});
+  for (const [z, frames] of [[4, 1], [6, 60 * 7]] as const) { body.z = z; for (let i = 0; i < frames; i++) life.update(scene, () => {}); }
+  Object.assign(body, ford.stones[STONES - 1]);
+  life.update(scene, () => {});
+  assert.equal(life.shown().wet![STONES - 1], 0);
 });

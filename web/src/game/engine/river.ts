@@ -127,9 +127,9 @@ export class River {
     parent.add(this.mesh);
   }
 
-  /** A ring spreads from here; `strength` 1 is a leaping fish. The oldest makes way. */
-  ring(x: number, z: number, strength: number) {
-    this.rings[this.next].set(x, z, 0, strength);
+  /** A ring spreads from here, already `out` metres wide; `strength` 1 is a leaping fish. The oldest makes way. */
+  ring(x: number, z: number, strength: number, out = 0) {
+    this.rings[this.next].set(x, z, Math.max(0, out - 0.12) / 0.85, strength);
     this.next = (this.next + 1) % RINGS;
   }
 

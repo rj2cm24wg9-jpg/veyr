@@ -10,7 +10,8 @@
  */
 import * as THREE from "three";
 import { tag } from "./tag.ts";
-import type { Ford } from "./ford.ts";
+import { film, type Ford, STONES } from "./ford.ts";
+import type { WATER } from "./kit.ts";
 import type { River, Station } from "./river.ts";
 
 /** Most drawn at once, by quality. */
@@ -23,6 +24,14 @@ export const SEEN = 38;
 export const LEAP = { time: 0.78, up: 0.72, on: 1.5 };
 /** How near a body comes before a trout bolts, and before a dragonfly gives way. */
 export const SHY = { fish: 3.4, fly: 2.2 };
+
+/** Seconds for a stone to dry, and how much wetter than the last a foot leaves each dry stone it treads. */
+export const DRY = 16;
+const CARRY = 0.72;
+/** What the terrain's own `waterAt` says where the creek's face meets its bank. */
+const WATERLINE = 0.4;
+/** Seconds between the rings that spread from somebody standing in the stream. */
+const LAP = 1.3;
 
 export type Body = { x: number; z: number };
 export type Haunt = { x: number; y: number; z: number; /** upstream */ ux: number; uz: number; /** metres to where the flies keep, off the middle */ bank: number; seed: number };
@@ -109,6 +118,8 @@ export type Scene = {
   dark: number;
   /** 0 dry, 1 pouring */
   foul: number;
+  /** 0 dry, 1 pouring: what wets the stones, where `foul` is any bad weather */
+  rain?: number;
   quality: "low" | "medium" | "high";
 };
 /** `hard` 1 is a trout falling back from a leap. */
@@ -123,14 +134,16 @@ export class RiverLife {
   private scanned = -1;
   private trout: Trout = { x: 0, y: 0, z: 0, pitch: 0, air: -1, rises: 0, leaps: false };
   private fly = { x: 0, y: 0, z: 0, yaw: 0, dips: -1 };
-  private waded = new WeakMap<object, { x: number; z: number }>();
+  private waded = new WeakMap<object, { x: number; z: number; /** the stone underfoot, or -1 */ stone: number; /** 0..1, how wet the feet are */ feet: number; /** when the water last rang */ rang: number }>();
+  /** 0..1 for each stone of the ford: what feet and rain have left on it */
+  private wet = new Array<number>(STONES).fill(0);
   private spots: readonly Haunt[];
   private river: River;
   private depthAt: (x: number, z: number) => number;
   private ford?: Ford;
 
-  /** `time` is the water's own clock. `depthAt` is 0..1, how much of a place is water (the terrain's own `waterAt`). */
-  constructor(parent: THREE.Object3D, spots: readonly Haunt[], river: River, time: { value: number }, depthAt: (x: number, z: number) => number, ford?: Ford) {
+  /** `shared` is the water's own clock and light. `depthAt` is 0..1, how much of a place is water (the terrain's own `waterAt`). */
+  constructor(parent: THREE.Object3D, spots: readonly Haunt[], river: River, shared: typeof WATER, depthAt: (x: number, z: number) => number, ford?: Ford) {
     // no trout lies among the stones people cross by
     this.spots = ford ? spots.filter((h) => Math.hypot(h.x - ford.at.x, h.z - ford.at.z) > 3) : spots;
     this.ford = ford;
@@ -138,12 +151,12 @@ export class RiverLife {
     this.depthAt = depthAt;
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, side: THREE.DoubleSide });
     mat.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, { uA: { value: this.a }, uB: { value: this.b }, uWTime: time });
+      Object.assign(shader.uniforms, { uA: { value: this.a }, uB: { value: this.b }, uWet: { value: this.wet }, ...shared });
       shader.vertexShader = shader.vertexShader.replace("#include <common>", VERTEX_HEAD).replace("#include <beginnormal_vertex>", VERTEX_POSE).replace("#include <begin_vertex>", "vec3 transformed = lp;");
-      shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec2 vShow;").replace("#include <opaque_fragment>", FRAGMENT_SUNK);
+      shader.fragmentShader = shader.fragmentShader.replace("#include <common>", FRAGMENT_HEAD).replace("#include <opaque_fragment>", FRAGMENT_SUNK);
     };
-    mat.customProgramCacheKey = () => "riverlife1";
-    this.mesh = tag(new THREE.Mesh(lifeGeometry(), mat), "fx");
+    mat.customProgramCacheKey = () => "riverlife2";
+    this.mesh = tag(new THREE.Mesh(lifeGeometry(ford), mat), "fx");
     this.mesh.name = "riverlife";
     this.mesh.userData.poses = this.a;
     this.mesh.frustumCulled = false; // placed in the shader; hidden below when nothing is near
@@ -155,11 +168,12 @@ export class RiverLife {
   /** How many are on show, for tests and the debug hook. */
   shown() {
     const live = (v: THREE.Vector4) => v.w > 0;
-    return { ford: this.ford?.stones, fish: this.a.slice(0, FISH).filter(live).length, flies: this.a.slice(FISH).filter(live).length, at: this.a.map((v, i) => ({ x: v.x, y: v.y, z: v.z, fly: i >= FISH, up: v.w > 0 && this.b[i].w === 1 })).filter((_, i) => live(this.a[i])), aloft: this.b.slice(0, FISH).filter((v, i) => live(this.a[i]) && v.w > 0).length };
+    return { ford: this.ford?.stones, wet: this.ford && [...this.wet], fish: this.a.slice(0, FISH).filter(live).length, flies: this.a.slice(FISH).filter(live).length, at: this.a.map((v, i) => ({ x: v.x, y: v.y, z: v.z, fly: i >= FISH, up: v.w > 0 && this.b[i].w === 1 })).filter((_, i) => live(this.a[i])), aloft: this.b.slice(0, FISH).filter((v, i) => live(this.a[i]) && v.w > 0).length };
   }
 
   update(s: Scene, splash: Splash) {
     this.wade(s, splash);
+    for (let i = 0; i < STONES; i++) this.wet[i] = Math.max(this.wet[i] - s.dt / DRY, Math.min(1, s.foul * 1.2) * (s.rain ?? 0));
     if (Math.abs(s.now - this.scanned) > 0.5) {
       this.scanned = s.now;
       const off = (h: Haunt) => (h.x - s.eye.x) ** 2 + (h.z - s.eye.z) ** 2;
@@ -175,22 +189,44 @@ export class RiverLife {
 
   /** The water bends away from whoever walks in it. Foam and spray are the ground-effects lane's (FORD-01). */
   private wade(s: Scene, splash: Splash) {
+    const ford = this.ford;
     for (const b of s.bodies) {
       const was = this.waded.get(b);
-      if (!was) { this.waded.set(b, { x: b.x, z: b.z }); continue; }
+      if (!was) { this.waded.set(b, { x: b.x, z: b.z, stone: -1, feet: 0, rang: s.now }); continue; }
       const gone = Math.hypot(b.x - was.x, b.z - was.z);
-      const awash = this.ford?.awash(b.x, b.z);
-      if (gone < (awash ? 0.7 : 1.1)) continue;
+      if (gone > 4) { was.x = b.x; was.z = b.z; was.stone = -1; continue; } // carried off, not walked
+      const on = ford ? ford.stoneAt(b.x, b.z) : -1;
+      if (ford && on >= 0) {
+        was.x = b.x;
+        was.z = b.z;
+        if (on === was.stone) continue;
+        was.stone = on;
+        was.rang = s.now;
+        const stone = ford.stones[on];
+        if (stone.top < 0) {
+          // ankle deep: a footfall slaps the sheet of water off the stone
+          was.feet = 1;
+          this.river.ring(stone.x, stone.z, 0.75, stone.r);
+          splash(b.x, ford.face, b.z, 0.45);
+        } else {
+          // a dry one takes the wet off the feet, and shivers the water it stands in
+          if (was.feet > 0.05) this.wet[on] = Math.max(this.wet[on], was.feet);
+          was.feet *= CARRY;
+          this.river.ring(stone.x, stone.z, 0.4, stone.r);
+        }
+        continue;
+      }
+      was.stone = -1;
+      const deep = this.depthAt(b.x, b.z) > WATERLINE;
+      was.feet = deep ? 1 : Math.max(0, was.feet - s.dt / 6); // the grass dries them
+      // the stream breaks round whoever stands in it, and rings at every stride of whoever walks
+      if (gone < 1.1 && !(deep && s.now - was.rang > LAP)) continue;
+      if (deep) {
+        this.river.ring(b.x, b.z, gone < 0.3 ? 0.35 : 0.65);
+        was.rang = s.now;
+      }
       was.x = b.x;
       was.z = b.z;
-      if (gone > 4) continue;
-      if (this.ford?.on(b.x, b.z)) {
-        // ankle deep: a footfall slaps the sheet of water off the stone
-        if (awash) {
-          this.river.ring(b.x, b.z, 0.6);
-          splash(b.x, this.ford.face, b.z, 0.45);
-        }
-      } else if (this.depthAt(b.x, b.z) > 0.3) this.river.ring(b.x, b.z, 0.5);
     }
   }
 
@@ -259,8 +295,8 @@ export class RiverLife {
   }
 }
 
-/** One trout and one dragonfly, repeated for every slot. Nose toward +z. */
-export function lifeGeometry(): THREE.BufferGeometry {
+/** One trout and one dragonfly, repeated for every slot, nose toward +z; then the wet tops of a ford's dry stones, in place. */
+export function lifeGeometry(ford?: Ford): THREE.BufferGeometry {
   const pos: number[] = [], nor: number[] = [], col: number[] = [], slot: number[] = [], idx: number[] = [];
   const put = (i: number, p: number[], n: number[], c: number[]) => { pos.push(...p); nor.push(...n); col.push(...c); slot.push(i); return slot.length - 1; };
   const fin = (i: number, pts: number[][], n: number[], c: number[]) => {
@@ -292,6 +328,12 @@ export function lifeGeometry(): THREE.BufferGeometry {
     }
     for (const s of [-1, 1]) for (const [z, sweep] of [[0.032, 0.012], [0.008, -0.022]]) fin(i, [[0, 0.01, z], [s * 0.075, 0.013, z + sweep + 0.012], [s * 0.1, 0.013, z + sweep], [s * 0.07, 0.012, z + sweep - 0.014]], [0, 1, 0], wing);
   }
+  ford?.stones.forEach((s, i) => {
+    if (s.top < 0) return; // awash: the river's own shader wets it
+    const f = film(s, ford.face, i);
+    const v = f.at.map(([x, y, z, w]) => put(FISH + FLIES + i, [x, y, z], [0, 1, 0], [1, 1, 1, w]));
+    idx.push(...f.idx.map((k) => v[k]));
+  });
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
@@ -302,15 +344,22 @@ export function lifeGeometry(): THREE.BufferGeometry {
 }
 
 const VERTEX_HEAD = /* glsl */ `#include <common>
-attribute float aSlot; uniform vec4 uA[${FISH + FLIES}]; uniform vec4 uB[${FISH + FLIES}]; uniform float uWTime;
+attribute float aSlot; uniform vec4 uA[${FISH + FLIES}]; uniform vec4 uB[${FISH + FLIES}]; uniform float uWTime; uniform float uWet[${STONES}];
+varying vec3 vFilm; varying vec3 vAt; // wetness of a stone, how far in from its rim, whether it is one
 varying vec2 vShow; // how far under the water it is; how squarely the eye looks down on it
 vec3 lp;`;
 
 const VERTEX_POSE = /* glsl */ `
 int si = int(aSlot + 0.5);
-vec4 pA = uA[si], pB = uB[si];
 lp = position;
 vec3 objectNormal = normal;
+vFilm = vec3(0.0);
+vShow = vec2(0.0);
+if (si >= ${FISH + FLIES}) {
+  vFilm = vec3(uWet[si - ${FISH + FLIES}], color.a, 1.0);
+  if (vFilm.x <= 0.0) lp = vec3(0.0, -999.0, 0.0);
+} else {
+vec4 pA = uA[si], pB = uB[si];
 if (pB.w < 1.5) {
   // a trout swims from the shoulders back, harder when it bolts or leaps
   float tail = clamp(0.2 - position.z, 0.0, 0.6);
@@ -328,8 +377,27 @@ lp.xz = vec2(lp.x * cy + lp.z * sy, lp.z * cy - lp.x * sy);
 objectNormal.xz = vec2(objectNormal.x * cy + objectNormal.z * sy, objectNormal.z * cy - objectNormal.x * sy);
 lp += pA.xyz;
 vShow = vec2(pB.w < 0.5 ? 1.0 : 0.0, clamp(normalize(cameraPosition - lp).y, 0.0, 1.0));
+}
+vAt = lp;
 `;
+
+const FRAGMENT_HEAD = /* glsl */ `#include <common>
+varying vec2 vShow; varying vec3 vFilm; varying vec3 vAt;
+uniform vec3 uWSun; uniform vec3 uWSunCol; uniform vec3 uWZenith;`;
 
 /** Under water only a dark shape shows, and only to someone looking down on it. */
 const FRAGMENT_SUNK = /* glsl */ `if (vShow.x > 0.5) { outgoingLight *= vec3(0.3, 0.36, 0.3); diffuseColor.a *= 0.72 * smoothstep(0.14, 0.5, vShow.y); }
+if (vFilm.z > 0.5) {
+  // wet stone is darker and takes the sky; it dries in from the rim, in patches
+  float patchy = sin(vAt.x * 17.0 + sin(vAt.z * 11.0) * 1.7) * sin(vAt.z * 15.0 + 1.3) * 0.16;
+  float damp = smoothstep(0.0, 0.3, vFilm.y * 0.55 + patchy + vFilm.x * 1.25 - 0.62) * smoothstep(0.0, 0.12, vFilm.x);
+  vec3 V = normalize(cameraPosition - vAt);
+  vec3 N = normalize(vec3(patchy * 0.5, 1.0, cos(vAt.x * 13.0) * 0.06));
+  float up = max(dot(N, V), 0.0);
+  float sheen = 0.035 + 0.55 * pow(1.0 - up, 3.5);
+  vec3 sky = mix(vec3(dot(uWZenith, vec3(0.3, 0.5, 0.2))) * vec3(1.06, 1.0, 0.92), uWZenith, 0.25); // overcast by the trees
+  vec3 glint = uWSunCol * pow(max(dot(reflect(-V, N), normalize(uWSun)), 0.0), 60.0) * 1.3 * step(0.0, uWSun.y);
+  outgoingLight = vec3(0.012, 0.011, 0.012) + sky * sheen + glint;
+  diffuseColor.a = damp * clamp(0.5 + sheen * 0.4 + dot(glint, vec3(0.3)), 0.0, 0.92);
+}
 #include <opaque_fragment>`;

@@ -6739,6 +6739,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       riverScene.eye = P;
       riverScene.dark = env.sky?.dark ?? 0;
       riverScene.foul = env.sky?.foul ?? 0;
+      riverScene.rain = env.sky ? wx.precip : 0;
       riverScene.quality = quality;
       world.stream.update(dt, env.sky ? wx.precip : 0);
       world.riverLife.update(riverScene, riverSplash);

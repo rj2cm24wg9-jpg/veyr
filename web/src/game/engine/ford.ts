@@ -62,6 +62,14 @@ export class Ford {
     return this.tread(x, z) !== null;
   }
 
+  /** Which stone is underfoot, or -1. */
+  stoneAt(x: number, z: number): number {
+    if (!this.on(x, z)) return -1;
+    let best = 0;
+    this.stones.forEach((s, i) => { const b = this.stones[best]; if (Math.hypot(x - s.x, z - s.z) < Math.hypot(x - b.x, z - b.z)) best = i; });
+    return best;
+  }
+
   /** On the stones with the water over them. */
   awash(x: number, z: number): boolean {
     const t = this.tread(x, z);
@@ -74,17 +82,40 @@ export class Ford {
   }
 }
 
+/** Rings of a slab, as shares of its width: the worn crown and its rounded rim, then the shoulder and the foot. */
+const CROWN = 0.62, RIM = 0.93, SIDES = 9;
+/** The outline is worn, not round. */
+const edge = (s: Stone, seed: number, i: number, out: number): [number, number] => {
+  const a = (i / SIDES) * Math.PI * 2 + seed;
+  const r = s.r * out * (1 + 0.13 * Math.sin(a * 2 + seed * 2.1) + 0.06 * Math.sin(a * 5 + seed));
+  return [s.x + Math.cos(a) * r, s.z + Math.sin(a) * r];
+};
+
+/** The top of a slab again, a hair higher, for the wet that feet carry onto it; `w` is 1 in the middle and 0 at the rim. */
+export function film(s: Stone, face: number, seed: number): { at: [number, number, number, number][]; idx: number[] } {
+  const top = face + s.top + 0.007;
+  const at: [number, number, number, number][] = [[s.x, top + 0.008, s.z, 1]], idx: number[] = [];
+  [[CROWN, top, 0.6], [RIM, top - 0.025, 0]].forEach(([out, y, w], k) => {
+    for (let i = 0; i < SIDES; i++) {
+      const [x, z] = edge(s, seed, i, out);
+      at.push([x, y, z, w]);
+      const j = (i + 1) % SIDES, here = 1 + k * SIDES, up = here - SIDES;
+      if (k === 0) idx.push(0, here + j, here + i);
+      else idx.push(up + i, up + j, here + i, up + j, here + j, here + i);
+    }
+  });
+  return { at, idx };
+}
+
 function slab(s: Stone, face: number, foot: number, seed: number): THREE.BufferGeometry {
-  const SIDES = 9;
   const top = face + s.top;
   // out from the middle and down: the worn crown, its rounded rim, the shoulder, the foot
-  const rings: [number, number][] = [[0.62, top], [0.93, top - 0.025], [1.05, top - 0.11], [1.18, foot]];
+  const rings: [number, number][] = [[CROWN, top], [RIM, top - 0.025], [1.05, top - 0.11], [1.18, foot]];
   const pos = [s.x, top + 0.008, s.z], idx: number[] = [];
   rings.forEach(([out, y], k) => {
     for (let i = 0; i < SIDES; i++) {
-      const a = (i / SIDES) * Math.PI * 2 + seed;
-      const r = s.r * out * (1 + 0.13 * Math.sin(a * 2 + seed * 2.1) + 0.06 * Math.sin(a * 5 + seed));
-      pos.push(s.x + Math.cos(a) * r, y, s.z + Math.sin(a) * r);
+      const [x, z] = edge(s, seed, i, out);
+      pos.push(x, y, z);
       const j = (i + 1) % SIDES, here = 1 + k * SIDES, up = here - SIDES;
       if (k === 0) idx.push(0, here + j, here + i);
       else idx.push(up + i, up + j, here + i, up + j, here + j, here + i);

@@ -54,7 +54,7 @@ const make = () => {
   const shared = { uWTime: time, uWSun: { value: new THREE.Vector3(0, 1, 0) }, uWSunCol: { value: new THREE.Color() }, uWZenith: { value: new THREE.Color() } };
   const river = new River(root, [c], { x: 0, z: 0, gap: 6, count: 4 }, new THREE.Texture(), shared as never, ditch);
   const spots = haunts(stations(c, ditch), 9, 3, 100, 0.8);
-  const life = new RiverLife(root, spots, river, time, (_x, z) => (Math.abs(z) < 3 ? 1 : 0));
+  const life = new RiverLife(root, spots, river, shared as never, (_x, z) => (Math.abs(z) < 3 ? 1 : 0));
   return { root, river, spots, life };
 };
 const scene = (over: Partial<Scene> = {}): Scene => ({ now: 1000, dt: 1 / 60, eye: { x: 50, z: 0 }, bodies: [], dark: 0, foul: 0, quality: "high", ...over });

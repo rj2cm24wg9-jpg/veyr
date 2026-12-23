@@ -87,6 +87,10 @@ try {
         if (s.z > 46) break;
       }
       await page.keyboard.up("KeyW");
+      // and look back over the stones just trodden, from halfway up the bank
+      await V("teleport", b.x + 2.6, b.z + 0.6, "over");
+      await V("face", yaw + Math.PI + 0.75, 0.5);
+      await step(20);
     }
     const p = `${out}/${tag}-${phone ? "phone-" : ""}${quality}-${name}.png`;
     await page.screenshot({ path: p });

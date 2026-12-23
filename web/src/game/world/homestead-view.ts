@@ -2,13 +2,13 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { tag } from "../engine/tag";
 import { BUILD, BUILD_LIMIT, isWall, PLOT, pieceKinds, piecePoint, type Homestead, type Piece, type PieceKind } from "../systems/homestead";
+import { bedrollGeometry, createHomeBed } from "./bedroll";
 import type { Colliders } from "./collide";
 
 const timber = 0x805033;
 const oak = 0xc89152;
 const iron = 0x454d50;
 const stone = 0x8f8e7d;
-const cloth = 0x286a64;
 const radians = (p: Piece) => p.turn * Math.PI / 2;
 const deckY = 0.16;
 const stairSteps = 8;
@@ -33,6 +33,7 @@ function model(draw: (box: (x: number, y: number, z: number, w: number, h: numbe
 }
 
 function builtin(kind: PieceKind): THREE.BufferGeometry {
+  if (kind === "bed") return bedrollGeometry();
   return model((box, cylinder) => {
     if (kind === "floor" || kind === "roof") {
       const y = kind === "roof" ? PLOT.height : deckY - 0.1;
@@ -71,12 +72,6 @@ function builtin(kind: PieceKind): THREE.BufferGeometry {
       box(0, 0.16, 0, 0.15, 0.1, 0.6, timber);
       cylinder(0, 0.37, 0, 0, 0.24, 0.59, 0xef701c, 5, 0.17);
       cylinder(-0.08, 0.3, 0.08, 0, 0.105, 0.39, 0xffd261, 5, -0.24);
-    } else if (kind === "bed") {
-      box(0, 0.15, 0, 1.1, 0.17, 1.8, timber);
-      box(0, 0.27, 0, 1.0, 0.17, 1.73, 0xb7a784);
-      box(0, 0.36, -0.23, 1.04, 0.1, 1.24, cloth);
-      box(0, 0.39, 0.61, 0.79, 0.11, 0.34, 0xe9d5ac);
-      box(0, 0.42, -0.62, 1.04, 0.03, 0.15, 0xd8a84e);
     } else if (kind === "bench") {
       for (const x of [-0.6, 0.6]) for (const z of [-0.22, 0.22]) box(x, 0.44, z, 0.13, 0.88, 0.13, timber);
       box(0, 0.39, 0.06, 1.32, 0.1, 0.55, timber);
@@ -125,6 +120,7 @@ export function createHomesteadView(col: Colliders, groundAt: (x: number, z: num
     const ground = groundAt(at.x, at.z);
     return ground + (BUILD[p.kind].footprint === "prop" && floorCells.has(`${p.i}:${p.j}`) && p.kind !== "stairs" ? deckY : 0);
   }
+  const homeBed = createHomeBed(root, solid, yOf);
   return {
     root,
     refresh(plot: Homestead, enabled: boolean) {
@@ -162,6 +158,7 @@ export function createHomesteadView(col: Colliders, groundAt: (x: number, z: num
         batch.mesh.instanceMatrix.needsUpdate = true;
         batch.mesh.computeBoundingSphere();
       }
+      homeBed.refresh(plot);
     },
     aim(camera: THREE.Camera, ndc: THREE.Vector2, remove: boolean) {
       ray.setFromCamera(ndc, camera);
@@ -175,6 +172,7 @@ export function createHomesteadView(col: Colliders, groundAt: (x: number, z: num
       return point ? { point, piece: undefined } : null;
     },
     preview(p: Piece | null, ok: boolean, removing = false) {
+      homeBed.uncover(removing ? p : null);
       grid.visible = !!p;
       ghost.visible = !!p;
       if (!p) return;
@@ -212,6 +210,7 @@ export function createHomesteadView(col: Colliders, groundAt: (x: number, z: num
       grid.material.dispose();
       for (const batch of batches.values()) batch.mesh.dispose();
       for (const geo of geos.values()) geo.dispose();
+      homeBed.dispose();
       solid.dispose();
       preview.dispose();
     },

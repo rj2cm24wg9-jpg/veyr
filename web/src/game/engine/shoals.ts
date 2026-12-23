@@ -19,14 +19,14 @@ export const SHOALS = 3;
 /** How near somebody comes to a shoal before it goes; how fast; how far from home it will be driven. */
 export const BOLT = { shy: 3.9, speed: 6.2, reach: 7 };
 /** Metres under the face the uppermost swim. */
-const UNDER = 0.2;
+export const UNDER = 0.2;
 /** Seconds a fish takes to come up and go down again, and when in that it breaks the face. */
 const RISE = { time: 1.5, at: 0.7 };
 
 export type Pool = { /** metres down the course */ along: number; /** metres off its middle */ across: number; x: number; z: number; deep: number; seed: number; line: readonly Station[] };
 export type Fish = { x: number; y: number; z: number; yaw: number };
 
-const hash = (n: number) => {
+export const hash = (n: number) => {
   const s = Math.sin(n * 57.3 + 19.1) * 35193.713;
   return s - Math.floor(s);
 };
@@ -51,6 +51,22 @@ export function pools(line: readonly Station[], outs: readonly number[], gap: nu
     if (best) out.push(best);
   }
   return out;
+}
+
+/** Where a fish hangs in its shoal, metres along and across: a loose lens of them, longer than it is wide. */
+export function lens(clock: number, i: number, q: number) {
+  const turn = i * 2.39996, out = Math.sqrt((i + 0.5) / DACE);
+  return {
+    a: Math.cos(turn) * out * 1.15 + Math.sin(clock * (0.4 + hash(i + q) * 0.3) + i * 1.9) * 0.13,
+    b: Math.sin(turn) * out * 0.62 + Math.sin(clock * (0.5 + hash(i * 3 + q) * 0.35) + i * 2.7) * 0.09,
+  };
+}
+
+/** Which fish is on its way up, how far (0..1), and how many times one has broken the face: the same for everybody. */
+export function surfacing(clock: number, every: number, q: number) {
+  const t = clock + hash(q + 2) * every, n = Math.floor(t / every), u = t - n * every;
+  const k = u >= RISE.time ? 0 : u < RISE.at ? u / RISE.at : 1 - (u - RISE.at) / (RISE.time - RISE.at);
+  return { n, up: u >= RISE.at ? n : n - 1, lift: k * k * (3 - 2 * k), riser: Math.floor(hash(q + (n % 997) * 1.7) * DACE_LOW) };
 }
 
 export class Shoal {
@@ -95,27 +111,20 @@ export class Shoal {
     if (this.haste < 0.03 && this.calm <= 0 && home) this.off -= Math.sign(this.off) * Math.min(Math.abs(this.off), dt * 0.5);
 
     // which fish is up, if any: the same for everybody
-    const every = 6 + hash(q + 1) * 7, t = clock + hash(q + 2) * every;
-    const n = Math.floor(t / every), u = t - n * every, riser = Math.floor(hash(q + (n % 997) * 1.7) * DACE_LOW);
+    const { up, lift, riser } = surfacing(clock, 6 + hash(q + 1) * 7, q);
     const quiet = this.haste < 0.03 && this.calm <= 0;
 
     const drift = Math.sin(clock * 0.11 + q) * 1.3, sway = Math.sin(clock * 0.17 + q * 2) * 0.35;
     const loose = 1 + this.haste * 0.9;
     let cx = 0, cz = 0;
     this.fish.forEach((f, i) => {
-      // a loose lens of them, longer than it is wide
-      const turn = i * 2.39996, out = Math.sqrt((i + 0.5) / DACE);
-      const a = Math.cos(turn) * out * 1.15 + Math.sin(clock * (0.4 + hash(i + q) * 0.3) + i * 1.9) * 0.13;
-      const b = Math.sin(turn) * out * 0.62 + Math.sin(clock * (0.5 + hash(i * 3 + q) * 0.35) + i * 2.7) * 0.09;
+      const { a, b } = lens(clock, i, q);
       const s = downstream(p.line, p.along + this.off + drift + a * loose);
       const across = p.across + sway + b * loose;
       f.x = s.x - s.tz * across;
       f.z = s.z + s.tx * across;
       f.y = s.y - UNDER - hash(i * 5 + q) * 0.16;
-      if (quiet && i === riser && u < RISE.time) {
-        const k = u < RISE.at ? u / RISE.at : 1 - (u - RISE.at) / (RISE.time - RISE.at);
-        f.y += (s.y - 0.03 - f.y) * k * k * (3 - 2 * k);
-      }
+      if (quiet && i === riser) f.y += (s.y - 0.03 - f.y) * lift;
       // nose to the stream at ease, and the way it is going when it is going
       const go = this.haste > 0.12 && this.run > 0 ? 1 : -1;
       f.yaw = Math.atan2(s.tx * go, s.tz * go) + Math.sin(clock * 0.7 + i * 2.1) * 0.16 + (hash(i + 40) - 0.5) * this.haste * 0.7;
@@ -124,7 +133,6 @@ export class Shoal {
     });
     this.at.x = cx / DACE;
     this.at.z = cz / DACE;
-    const up = u >= RISE.at ? n : n - 1;
     if (up !== this.rises) {
       // (a shoal only now come into sight has nothing to catch up on)
       if (quiet && up === this.rises + 1) ring(this.fish[riser].x, this.fish[riser].z);

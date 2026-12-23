@@ -13,6 +13,7 @@ import * as THREE from "three";
 import { tag } from "./tag.ts";
 import { Crossing, LAMPS, LEAVES } from "./crossing.ts";
 import { film, type Ford, STONES } from "./ford.ts";
+import { FordShoal } from "./fordshoal.ts";
 import { Dragonfly, type Perch } from "./dragonfly.ts";
 import { Heron, HERON, HERON_POSE, HERON_SEEN, HERONS, heronShape, stances } from "./heron.ts";
 import type { WATER } from "./kit.ts";
@@ -179,9 +180,12 @@ export class RiverLife {
   private flits: (Haunt | undefined)[] = [];
   /** the clock the reeds sway by */
   private time: { value: number };
-  private shoals: Shoal[];
+  private shoals: (Shoal | FordShoal)[];
   private herons: Heron[];
-  private seen: Shoal[] = [];
+  private seen: (Shoal | FordShoal)[] = [];
+  /** water under each shoal fish, looked up for one in turn at a time */
+  private deep = new WeakMap<object, number>();
+  private turn = 0;
   private dace = Array.from({ length: SHOALS * DACE }, () => new THREE.Vector4(0, -999, 0, 0));
   /** how hard each shoal swims */
   private haste = new Array<number>(SHOALS).fill(0);
@@ -198,6 +202,10 @@ export class RiverLife {
   constructor(parent: THREE.Object3D, spots: readonly Haunt[], river: River, shared: typeof WATER, depthAt: (x: number, z: number) => number, ford?: Ford, beds: readonly Bed[] = [], pools: readonly Pool[] = []) {
     this.time = shared.uWTime;
     this.shoals = pools.map((p) => new Shoal(p));
+    if (ford) {
+      const { line, along } = river.courseBy(ford.at.x, ford.at.z);
+      this.shoals.push(new FordShoal(ford, line, along, river.bedAt));
+    }
     this.herons = stances(pools, depthAt, (x, z) => (!ford || Math.hypot(x - ford.at.x, z - ford.at.z) > 11) && beds.every((b) => Math.hypot(b.x - x, b.z - z) > 2.8)).map((at) => new Heron(at));
     // no trout lies among the stones people cross by
     this.spots = ford ? spots.filter((h) => Math.hypot(h.x - ford.at.x, h.z - ford.at.z) > 3) : spots;
@@ -213,8 +221,8 @@ export class RiverLife {
       shader.vertexShader = shader.vertexShader.replace("#include <common>", VERTEX_HEAD).replace("#include <beginnormal_vertex>", VERTEX_POSE).replace("#include <begin_vertex>", "vec3 transformed = lp;");
       shader.fragmentShader = shader.fragmentShader.replace("#include <common>", FRAGMENT_HEAD).replace("#include <color_fragment>", FRAGMENT_REED).replace("#include <normal_fragment_begin>", FRAGMENT_LEAF).replace("#include <opaque_fragment>", FRAGMENT_SUNK);
     };
-    mat.customProgramCacheKey = () => "riverlife8";
-    this.mesh = tag(new THREE.Mesh(lifeGeometry(ford, beds, Math.min(SHOALS, pools.length), Math.min(HERONS, this.herons.length)), mat), "fx");
+    mat.customProgramCacheKey = () => "riverlife9";
+    this.mesh = tag(new THREE.Mesh(lifeGeometry(ford, beds, Math.min(SHOALS, this.shoals.length), Math.min(HERONS, this.herons.length)), mat), "fx");
     this.mesh.name = "riverlife";
     this.whole = Uint32Array.from(this.mesh.geometry.getIndex()!.array);
     this.mesh.userData.poses = this.a;
@@ -227,7 +235,7 @@ export class RiverLife {
   /** How many are on show, for tests and the debug hook. */
   shown() {
     const live = (v: THREE.Vector4) => v.w > 0;
-    return { crossing: this.crossing && { lamps: this.crossing.lamps.map((l) => ({ ...l })), leaves: this.crossing.leaves.map((l) => ({ ...l })), crossed: this.crossing.crossed }, ford: this.ford?.stones, wet: this.ford && [...this.wet], fish: this.a.slice(0, FISH).filter(live).length, flies: this.a.slice(FISH, FISH + FLIES).filter(live).length, darters: this.flits.flatMap((h, i) => { const d = h && this.darters.get(h); return d ? [{ x: d.now.x, y: d.now.y, z: d.now.z, still: d.now.still, perches: d.perches.length, hx: d.home.x, hz: d.home.z, slot: i }] : []; }), hurls: this.hurls.map((h) => ({ t: h.t, skips: h.flight.skips, ashore: h.flight.ashore, touches: h.flight.legs.map((l) => ({ t: l.t + l.dur, x: l.x, y: l.y, z: l.z })), ...stoneAt(h.flight, h.t, { x: 0, y: 0, z: 0 }) })), herons: this.a.slice(STALKS, HURLED).map((v, i) => ({ x: v.x, y: v.y, z: v.z, yaw: this.b[STALKS + i].x, stab: this.b[STALKS + i].y, wing: this.b[STALKS + i].z, live: v.w > 0 })).filter((h) => h.live), hens: this.a.slice(FISH + FLIES, STALKS).map((v, i) => ({ x: v.x, y: v.y, z: v.z, wing: this.b[FISH + FLIES + i].z, live: v.w > 0 })).filter((h) => h.live), shoals: this.seen.map((s) => ({ x: s.at.x, z: s.at.z, haste: s.haste, side: Math.sign(s.pool.across), fish: s.fish.map((f) => ({ ...f })) })), beds: this.nearBeds.map((b) => ({ x: b.x, z: b.z, side: b.side })), pressed: this.presses.at.filter((p) => p.w > 0).length, tris: this.mesh.geometry.drawRange.count / 3, at: this.a.map((v, i) => ({ x: v.x, y: v.y, z: v.z, fly: i >= FISH && i < FISH + FLIES, hen: i >= FISH + FLIES && i < STALKS, heron: i >= STALKS && i < HURLED, up: v.w > 0 && this.b[i].w === 1 })).filter((_, i) => live(this.a[i])), aloft: this.b.slice(0, FISH).filter((v, i) => live(this.a[i]) && v.w > 0).length };
+    return { crossing: this.crossing && { lamps: this.crossing.lamps.map((l) => ({ ...l })), leaves: this.crossing.leaves.map((l) => ({ ...l })), crossed: this.crossing.crossed }, ford: this.ford?.stones, wet: this.ford && [...this.wet], fish: this.a.slice(0, FISH).filter(live).length, flies: this.a.slice(FISH, FISH + FLIES).filter(live).length, darters: this.flits.flatMap((h, i) => { const d = h && this.darters.get(h); return d ? [{ x: d.now.x, y: d.now.y, z: d.now.z, still: d.now.still, perches: d.perches.length, hx: d.home.x, hz: d.home.z, slot: i }] : []; }), hurls: this.hurls.map((h) => ({ t: h.t, skips: h.flight.skips, ashore: h.flight.ashore, touches: h.flight.legs.map((l) => ({ t: l.t + l.dur, x: l.x, y: l.y, z: l.z })), ...stoneAt(h.flight, h.t, { x: 0, y: 0, z: 0 }) })), herons: this.a.slice(STALKS, HURLED).map((v, i) => ({ x: v.x, y: v.y, z: v.z, yaw: this.b[STALKS + i].x, stab: this.b[STALKS + i].y, wing: this.b[STALKS + i].z, live: v.w > 0 })).filter((h) => h.live), hens: this.a.slice(FISH + FLIES, STALKS).map((v, i) => ({ x: v.x, y: v.y, z: v.z, wing: this.b[FISH + FLIES + i].z, live: v.w > 0 })).filter((h) => h.live), shoals: this.seen.map((s) => ({ x: s.at.x, z: s.at.z, haste: s.haste, side: Math.sign(s.pool.across), ford: s instanceof FordShoal, gathered: s instanceof FordShoal ? s.gathered : 0, fish: s.fish.map((f) => ({ ...f })) })), beds: this.nearBeds.map((b) => ({ x: b.x, z: b.z, side: b.side })), pressed: this.presses.at.filter((p) => p.w > 0).length, tris: this.mesh.geometry.drawRange.count / 3, at: this.a.map((v, i) => ({ x: v.x, y: v.y, z: v.z, fly: i >= FISH && i < FISH + FLIES, hen: i >= FISH + FLIES && i < STALKS, heron: i >= STALKS && i < HURLED, up: v.w > 0 && this.b[i].w === 1 })).filter((_, i) => live(this.a[i])), aloft: this.b.slice(0, FISH).filter((v, i) => live(this.a[i]) && v.w > 0).length };
   }
 
   /** Open water, for a stone: not the ford's dry tops. */
@@ -320,9 +328,15 @@ export class RiverLife {
     for (let i = 0; i < HENS; i++) this.swim(FISH + FLIES + i, i < hens ? this.hens[i] : undefined, s, splash);
     this.stalk(s, splash);
     this.seen.forEach((shoal, k) => {
-      shoal.update(s.now, s.dt, s.bodies, (x, z) => { this.river.ring(x, z, 0.5); splash(x, shoal.fish[0].y, z, 0, "rise"); });
+      shoal.update(s.now, s.dt, s.bodies, (x: number, z: number, cue?: "dart") => { this.river.ring(x, z, cue ? 0.9 : 0.5); splash(x, shoal.fish[0].y, z, 0, cue ?? "rise"); });
       this.haste[k] = shoal.haste;
-      shoal.fish.forEach((f, i) => this.dace[k * DACE + i].set(f.x, f.y, f.z, f.yaw));
+      const next = this.turn++ % DACE;
+      shoal.fish.forEach((f, i) => {
+        let deep = this.deep.get(f);
+        if (deep === undefined || i === next) this.deep.set(f, (deep = Math.min(3, Math.max(0, f.y - this.river.bedAt(f.x, f.z)))));
+        // the depth rides on the heading, in turns of 8 (see VERTEX_POSE): a phone has few uniforms to spare
+        this.dace[k * DACE + i].set(f.x, f.y, f.z, Math.atan2(Math.sin(f.yaw), Math.cos(f.yaw)) + 8 * Math.round(deep * 32));
+      });
     });
     this.pick(s.quality === "low");
     this.mesh.visible = this.near.length > 0 || this.seen.length > 0 || this.nearBeds.length > 0 || this.a[STALKS].w > 0 || this.hurls.length > 0 || this.fordNear;
@@ -621,7 +635,10 @@ export function lifeGeometry(ford?: Ford, beds: readonly Bed[] = [], shoals = 0,
     let few = 0;
     for (let n = 0; n < DACE; n++) {
       if (n === DACE_LOW) few = idx.length - from;
-      const size = 1.45 + hash(n + 0.5) * 0.45, me = [k * DACE + n, 0, 0, 0];
+      const size = 1.45 + hash(n + 0.5) * 0.45, me = [k * DACE + n, 0, 0, 0], shade = [k * DACE + n, 1, 0, 0];
+      // its shadow on the bed, first, so that the fish is laid over it
+      const [head, r0, r1, l1, l0, tail] = [[0, 0.17], [0.04, 0.06], [0.03, -0.08], [-0.03, -0.08], [-0.04, 0.06], [0, -0.2]].map(([x, z]) => put(SHOALED + k, [x * size * 1.25, 0, z * size * 1.1], [0, 1, 0], [0.004, 0.006, 0.005, 0.62], shade));
+      idx.push(head, l0, r0, l0, r1, r0, l0, l1, r1, l1, tail, r1);
       const at = (x: number, y: number, z: number, c: number[]) => put(SHOALED + k, [x * size, y * size, z * size], [x * 9, 0.7, 0], c, me);
       const back = [0.12, 0.13, 0.1, 1], flank = [0.42, 0.43, 0.36, 1];
       const nose = at(0, 0, 0.17, back), root = at(0, 0, -0.12, back);
@@ -629,7 +646,7 @@ export function lifeGeometry(ford?: Ford, beds: readonly Bed[] = [], shoals = 0,
       const [sh, hip] = [[0.07, 0.027, 0.036], [-0.03, 0.022, 0.03]].map(([z, w, h]) => [at(0, h, z, back), at(w, 0, z, flank), at(0, -h, z, flank), at(-w, 0, z, flank)]);
       for (let j = 0; j < 4; j++) { const i = (j + 1) % 4; idx.push(nose, sh[j], sh[i], sh[j], hip[j], sh[i], sh[i], hip[j], hip[i], hip[j], root, hip[i]); }
       // a forked tail, canted so that it shows from above
-      for (const s of [-1, 1]) idx.push(root, at(s * 0.032, s * 0.036, -0.2, back), at(0, 0, -0.155, back));
+      for (const s of [-1, 1]) idx.push(at(-s * 0.009, 0, -0.07, back), at(s * 0.034, s * 0.036, -0.19, back), at(0, 0, -0.145, back));
     }
     spans[SHOALED + k] = [from, idx.length - from, few];
   }
@@ -677,7 +694,7 @@ function sprout(slot: number, r: Reed, deep: number, put: (i: number, p: number[
 
 const VERTEX_HEAD = /* glsl */ `#include <common>
 attribute float aSlot; attribute vec4 aRoot; uniform vec4 uA[${MOVERS}]; uniform vec4 uB[${MOVERS}]; uniform vec4 uPress[${PRESSES}]; uniform vec4 uView; uniform vec4 uDace[${SHOALS * DACE}]; uniform float uHaste[${SHOALS}]; uniform float uWTime; uniform float uWet[${STONES}];
-varying vec3 vFilm; varying vec3 vAt; // wetness of a stone, how far in from its rim, whether it is one
+uniform vec3 uWSun; varying vec3 vFilm; varying vec3 vAt; // wetness of a stone, how far in from its rim, whether it is one
 varying vec2 vShow; // how far under the water it is; how squarely the eye looks down on it
 vec3 lp;`;
 
@@ -712,10 +729,17 @@ if (si >= ${GROWN}) {
   vec4 me = uDace[int(aRoot.x + 0.5)];
   float haste = uHaste[si - ${SHOALED}], tail = clamp(0.1 - position.z, 0.0, 0.3);
   lp.x += sin(uWTime * (6.0 + 18.0 * haste) + aRoot.x * 2.4 + position.z * 6.0) * tail * (0.12 + 0.14 * haste);
-  float cm = cos(me.w), sm = sin(me.w);
+  float turns = floor((me.w + 4.0) / 8.0), head = me.w - 8.0 * turns, below = turns / 32.0;
+  float cm = cos(head), sm = sin(head);
   lp.xz = vec2(lp.x * cm + lp.z * sm, lp.z * cm - lp.x * sm);
   objectNormal = normalize(vec3(objectNormal.x * cm, objectNormal.y, -objectNormal.x * sm));
   lp += me.xyz;
+  if (aRoot.y > 0.5) {
+    // cast away from the sun, short of the bed so that no rise in it hides them, and lost in deep water or poor light
+    lp.y -= below * 0.85;
+    lp.xz -= uWSun.xz / max(uWSun.y, 0.45) * below * 0.5;
+    vColor.a *= smoothstep(0.02, 0.3, uWSun.y) * exp(-below * 0.35);
+  }
   // a flank turns to the light as they go
   vColor.rgb *= 1.0 + 7.0 * haste * smoothstep(0.75, 1.0, sin(uWTime * 11.0 + aRoot.x * 5.1));
   vShow = vec2(1.0, clamp(normalize(cameraPosition - lp).y, 0.0, 1.0));

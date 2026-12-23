@@ -1,0 +1,78 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { Ford } from "./ford.ts";
+import { FordShoal, POOL, WARY } from "./fordshoal.ts";
+import { type Course, stations } from "./river.ts";
+
+const ditch = (_x: number, z: number) => Math.min(0.6, (Math.abs(z) / 3.2) * 1.25 - 1.25);
+const course: Course = { pts: Array.from({ length: 61 }, (_, i) => [i, 0] as [number, number]), depth: 1.25, half: 4.2, strips: 8, speed: 1 };
+const line = stations(course, ditch), ford = new Ford(line[30], 3.5);
+const shoal = () => new FordShoal(ford, line, 30, ditch);
+type Who = { x: number; z: number };
+type Mark = { x: number; z: number; cue?: string; t: number };
+const run = (s: FordShoal, from: number, secs: number, who: Who[], each: (t: number) => void = () => {}, fps = 60) => {
+  const marks: Mark[] = [];
+  for (let i = 1; i <= secs * fps; i++) { const t = i / fps; each(t); s.update(from + t, 1 / fps, who, (x, z, cue) => marks.push({ x, z, cue, t })); }
+  return marks;
+};
+const nearest = (s: FordShoal, b: Who) => Math.min(...s.fish.map((f) => Math.hypot(f.x - b.x, f.z - b.z)));
+
+test("left alone it keeps to the pool below the stones, alike for everybody whenever they came", () => {
+  const a = shoal(), b = shoal(), ra = run(a, 500, 60, []), rb = run(b, 530, 30, [], undefined, 20);
+  a.fish.forEach((f, i) => assert.ok(Math.hypot(f.x - b.fish[i].x, f.y - b.fish[i].y, f.z - b.fish[i].z) < 0.02 && Math.abs(f.yaw - b.fish[i].yaw) < 0.05));
+  assert.ok(Math.abs(a.at.x - 30 - POOL.mid) < 1.2 && a.haste === 0);
+  assert.ok(ra.length >= 6 && ra.length <= 12, `${ra.length} rises in a minute`);
+  assert.ok(Math.abs(ra.filter((m) => m.t > 31).length - rb.filter((m) => m.t > 1).length) <= 0);
+  assert.ok([...ra, ...rb].every((m) => !m.cue));
+});
+
+test("it bursts apart round a wader, to either side, with one swirl, and never leaves its water", () => {
+  const s = shoal(), who = { x: 33, z: -5 };
+  run(s, 0, 2, []);
+  const was = s.fish.map((f) => ({ ...f }));
+  let most = 0, left = 0, right = 0;
+  const marks = run(s, 2, 5, [who], () => {
+    who.z += 0.035;
+    most = Math.max(most, s.haste);
+    left = Math.max(left, s.fish.filter((f) => f.x < who.x - 0.5).length);
+    right = Math.max(right, s.fish.filter((f) => f.x > who.x + 0.5).length);
+    s.fish.forEach((f, i) => {
+      assert.ok(Math.hypot(f.x - was[i].x, f.z - was[i].z) < 0.14, "swims, and does not jump");
+      assert.ok(f.x > 30 + POOL.from - 0.01 && f.x < 30 + POOL.to + 0.01 && f.y - ditch(f.x, f.z) > 0.15 && f.y < -0.02, "in the water");
+      Object.assign(was[i], f);
+    });
+  });
+  assert.ok(most > 0.4, `${most}`);
+  assert.ok(left >= 3 && right >= 3, `${left} one way and ${right} the other`);
+  assert.equal(marks.filter((m) => m.cue === "dart").length, 1);
+  run(s, 7, 14, []);
+  assert.ok(Math.abs(s.at.x - 30 - POOL.mid) < 1.3 && s.haste < 0.05, "and it closes up when they have gone");
+});
+
+test("to somebody who stands still it comes back, gathers at their feet and rises there; a step sends it off", () => {
+  const who = { x: 30, z: 0.2 }, s = shoal();
+  run(s, 100, 2, [who]);
+  assert.ok(nearest(s, who) > 1.5, "not at first");
+  const calls = run(s, 102, 24, [who]);
+  assert.equal(s.gathered, 1);
+  assert.ok(nearest(s, who) > WARY.still * 0.8 && nearest(s, who) < 1.7, `${nearest(s, who)}`);
+  assert.ok(Math.hypot(s.at.x - who.x, s.at.z - who.z) < 2.3);
+  const late = calls.filter((m) => m.t > 12 && !m.cue);
+  assert.ok(late.length >= 3 && late.every((m) => Math.hypot(m.x - who.x, m.z - who.z) < 3.4), `${late.length} rises by them`);
+  const off = run(s, 126, 1.2, [who], () => { who.x += 0.02; });
+  assert.ok(off.some((m) => m.cue === "dart"));
+  assert.equal(s.gathered, 0);
+});
+
+test("somebody on the bank or standing far off is nothing to it", () => {
+  const s = shoal();
+  run(s, 0, 20, [{ x: 45, z: 0 }, { x: 33, z: 7 }]);
+  assert.equal(s.gathered, 0);
+  assert.ok(Math.abs(s.at.x - 30 - POOL.mid) < 1.2);
+});
+
+test("a slow screen or a crowd does it no harm", () => {
+  const s = shoal(), who = Array.from({ length: 6 }, (_, i) => ({ x: 31 + i, z: i % 2 ? 1 : -1 }));
+  run(s, 0, 20, who, (t) => who.forEach((w, i) => { w.x = 31 + i + Math.sin(t + i); }), 4);
+  for (const f of s.fish) assert.ok(Number.isFinite(f.x + f.y + f.z + f.yaw) && Math.abs(f.z) < 2.2);
+});

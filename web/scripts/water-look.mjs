@@ -23,7 +23,7 @@ const VIEWS = [
   ["creek", 9, 40, 0.75, 0.3, 17.2, 4.5], ["bridge", 3, 36, 0.15, 0.42, 10, 5], ["river", 71, 16, 0.9, 0.3, 17.2, 5],
   ["span", 82, 0, 0.1, 0.35, 11, 5], ["wade", 24, 48.4, 1.4, 0.45, 12, 4.5], ["night", 9, 40, 0.75, 0.3, 22.5, 4.5],
   ["leap", 24, 45, 0.15, 0.42, 12, 2.5], ["ford", -18.5, 37.4, 0.55, 0.34, 17.2, 3.6], ["cross", -14.4, 37.2, 0, 0.5, 12, 3.6],
-  ["reeds", 0, 0, 0, 0.3, 17.2, 4], ["flush", 0, 0, 0, 0.32, 10, 4.5], ["shoal", 0, 0, 0, 0.62, 12, 4], ["rise", 0, 0, 0, 0.62, 12, 4], ["dart", 0, 0, 0, 0.62, 12, 4], ["heron", 0, 0, 0, 0.2, 17.2, 4], ["stab", 0, 0, 0, 0.2, 10, 4], ["heronup", 0, 0, 0, 0.12, 10, 4], ["settled", 0, 0, 0, 0.04, 12, 4], ["scatter", 0, 0, 0, 0.04, 12, 4], ["resettled", 0, 0, 0, 0.04, 12, 4], ["skim", 0, 0, 0, 0.16, 17.2, 4], ["arrive", 0, 0, 0, 0.2, 17.2, 4], ["night2", 24, 54, 3.14, 0.45, 22.5, 4], ["rain", 24, 48.4, 1.4, 0.45, 12, 4.5],
+  ["reeds", 0, 0, 0, 0.3, 17.2, 4], ["flush", 0, 0, 0, 0.32, 10, 4.5], ["shoal", 0, 0, 0, 0.62, 12, 4], ["rise", 0, 0, 0, 0.62, 12, 4], ["dart", 0, 0, 0, 0.62, 12, 4], ["heron", 0, 0, 0, 0.2, 17.2, 4], ["stab", 0, 0, 0, 0.2, 10, 4], ["heronup", 0, 0, 0, 0.12, 10, 4], ["settled", 0, 0, 0, 0.04, 12, 4], ["scatter", 0, 0, 0, 0.04, 12, 4], ["resettled", 0, 0, 0, 0.04, 12, 4], ["skim", 0, 0, 0, 0.16, 17.2, 4], ["arrive", 0, 0, 0, 0.2, 17.2, 4], ["pool", 0, 0, 0, 0.62, 12, 4], ["night2", 24, 54, 3.14, 0.45, 22.5, 4], ["rain", 24, 48.4, 1.4, 0.45, 12, 4.5],
 ];
 let feeding = true;
 try {
@@ -218,6 +218,35 @@ try {
       } else await step(2);
     }
     // hold W over the creek by the hunters' ford and write down how it went; the still is taken in midstream
+    // the pool by the ford by real input: met from the bank, walked in on, and stood still beside
+    if (name === "pool") {
+      const a = { x: -14.28, z: 37.86 }, b = { x: -15.51, z: 44.71 }, yaw = Math.atan2(b.x - a.x, b.z - a.z);
+      const shot = async (k) => { await step(1); await page.screenshot({ path: `${out}/${tag}-${phone ? "phone-" : ""}${quality}-pool-${k}.png` }); };
+      const read = async (k) => { const r = await V("river"), f = r.shoals.find((q) => q.ford), s = await V("state"); (log.pool ??= []).push({ k, x: +s.x.toFixed(2), z: +s.z.toFixed(2), haste: +(f?.haste ?? -1).toFixed(2), gathered: f?.gathered, near: f && +Math.min(...f.fish.map((q) => Math.hypot(q.x - s.x, q.z - s.z))).toFixed(2), heard: { ...r.heard }, tris: r.tris }); return f; };
+      await V("teleport", a.x - 0.3, a.z - 0.6, "over");
+      await V("face", yaw + 0.55, pitch);
+      await V("renderMin", 100000);
+      await V("step", 90);
+      await read("near"); await shot("near");
+      // over the stones, looking down into the pool: forward and a little to the left of where one looks
+      const cdp = phone && (await page.context().newCDPSession(page)), thumb = (type, x, y) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y, id: 1 }] });
+      await V("face", yaw, pitch);
+      if (phone) { await thumb("touchStart", 96, 294); for (const y of [280, 262, 244]) await thumb("touchMove", 96, y); } else await page.keyboard.down("KeyW");
+      let most = 0;
+      for (let k = 0; k < 120; k++) {
+        await V("renderMin", 100000);
+        await V("step", 3);
+        const s = await V("state"), f = (await V("river")).shoals.find((q) => q.ford);
+        if (f && f.haste > most) most = f.haste;
+        if (s.z > 40.9) break;
+      }
+      if (phone) await thumb("touchEnd"); else await page.keyboard.up("KeyW");
+      await V("face", yaw + 1.35, pitch);
+      await read("scatter"); log.pool.push({ most }); await shot("scatter");
+      await V("renderMin", 100000);
+      for (let k = 0; k < 24; k++) await V("step", 40);
+      await read("still"); await shot("still");
+    }
     // the whole way over the ford by real input: coming up to it, midstream, and as the far lamp catches
     if (name === "arrive") {
       const [a, b] = [{ x: -14.28, z: 37.86 }, { x: -15.51, z: 44.71 }], yaw = Math.atan2(b.x - a.x, b.z - a.z);

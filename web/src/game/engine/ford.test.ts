@@ -67,7 +67,7 @@ test("crossing slaps up splashes and rings on the wet stones only; no trout lies
   const body = { ...way[0] };
   const scene: Scene = { now: 1000, dt: 1 / 60, eye: { x: 30, z: 300 }, bodies: [body], dark: 0, foul: 0, quality: "low" };
   const wet: boolean[] = [];
-  for (const p of way) { Object.assign(body, p); life.update(scene, (x, _y, z, _hard, cue) => { if (cue !== "kindle") wet.push(ford.awash(x, z)); }); }
+  for (const p of way) { Object.assign(body, p); life.update(scene, (x, _y, z, hard) => { if (hard > 0) wet.push(ford.awash(x, z)); }); }
   assert.ok(wet.length >= 3 && wet.every(Boolean), `${wet.length} splashes`);
   assert.ok(river.live() >= wet.length, "and a ring from every stone");
   life.update({ ...scene, now: 1010, eye: { x: 30, z: 0 }, bodies: [] }, () => {});

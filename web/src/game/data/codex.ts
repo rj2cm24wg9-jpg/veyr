@@ -80,6 +80,8 @@ export type Codex = {
   /** quintain practice: most clean rolls in a row, and the hardest blow (see systems/quintain.ts) */
   qr?: number;
   qb?: number;
+  /** the watchfire: raids held, and the last night one was held (see systems/raid.ts) */
+  wf?: { held: number; world: string; night: number };
   /** Techniques held in focus (see data/disciplines.ts) */
   fo?: string[];
   /** Techniques already announced as open */

@@ -4,6 +4,7 @@ import { tag } from "../engine/tag";
 import { loadModel } from "../engine/models";
 import { piecePoint, pieceKey, type Homestead, type Piece } from "../systems/homestead";
 import { restingQuintain, type Quintain } from "../systems/quintain";
+import { pieceGeometry } from "./piece-model";
 import type { createHomesteadView } from "./homestead-view";
 
 const MODEL = "/models/shared_prop_quintain_a.glb";
@@ -21,22 +22,10 @@ export function createQuintainView(home: ReturnType<typeof createHomesteadView>)
 
   /** A part's meshes as one geometry in the homestead's own material: flat colours become vertex colours. */
   function part(scene: THREE.Object3D, name: string) {
-    const geos: THREE.BufferGeometry[] = [];
     const holder = scene.getObjectByName(name)!;
     // `post` loads as a group of one mesh per colour; `arm` has the sack below it, which is a part of its own
     const meshes = (holder as THREE.Mesh).isMesh ? [holder as THREE.Mesh] : holder.children.filter((o): o is THREE.Mesh => (o as THREE.Mesh).isMesh && o.name !== "sack");
-    for (const mesh of meshes) {
-      const g = new THREE.BufferGeometry();
-      g.setIndex(mesh.geometry.index);
-      for (const a of ["position", "normal"]) g.setAttribute(a, mesh.geometry.getAttribute(a));
-      const flat = g.toNonIndexed();
-      const c = (mesh.material as THREE.MeshStandardMaterial).color;
-      const n = flat.getAttribute("position").count, rgb = new Float32Array(n * 3);
-      for (let i = 0; i < n; i++) c.toArray(rgb, i * 3);
-      flat.setAttribute("color", new THREE.BufferAttribute(rgb, 3));
-      geos.push(flat);
-    }
-    return mergeGeometries(geos);
+    return pieceGeometry(meshes);
   }
   async function load() {
     const { scene } = await loadModel(MODEL);

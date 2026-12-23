@@ -9,6 +9,7 @@ Branches: `claude/first-person-building` (done, no PR: slots are full) and `clau
 - Save: `src/net/homestead-save.ts` writes `homestead.<character>` in `vm_solo_meta`. Single player only; a shared homestead needs a database change that is not approved.
 - `Game.ts`: `updateBuild`, `build`, `changePlot`, and the homestead block of `nearestInteract`.
 - Quintain: rules in `systems/quintain.ts`, moving arm and bag in `world/quintain-view.ts`, `updateQuintains` in `Game.ts`. Branch `claude/homestead-quintain`, on top of the interior. A shared realm would need `vm_home_piece_defs` reseeded, which is not approved.
+- Watchfire: rules in `systems/raid.ts` (waves, pay, the night it belongs to), the rest under "the watchfire" in `Game.ts`. Opt-in, never offline, never destructive, as the roadmap asks. It does not settle B08: shared raids, damage and repair, and offline rules are still open. A raid under way is not saved, so a reload puts the fire out unpaid. Branch `claude/homestead-watchfire`, on top of the quintain.
 
 **Known**
 - Collider `top` is a world height, so measure it from the ground.

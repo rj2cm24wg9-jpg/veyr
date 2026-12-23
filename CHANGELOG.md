@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Hold the homestead
+
+- **Light a watchfire and they come.** Build one (6 wood, 6 stone, 2 iron) and light it after dark. Three waves of raiders come in from the side the banner names, and who they are grows with your level.
+- **Your walls count.** Raiders are stopped by what you have built, and they break nothing.
+- Hold all three waves for crowns and iron, once a night. Fall or walk away and the fire goes out; it can be lit again.
+- Raiders never come unless you light the fire, and never while you are away. Single player only. Route: `web/scripts/homestead-watchfire.mjs [--touch]`.
+
 ### A quintain for your yard
 
 - **Something at home to hit.** Build a Quintain (8 wood, 4 fibre, 1 iron) and strike the post with any weapon or arrow. The arm swings round, faster for a harder blow, and brings a sandbag behind it.

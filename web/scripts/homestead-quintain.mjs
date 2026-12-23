@@ -9,6 +9,8 @@ mkdirSync(out, { recursive: true });
 const h = await open({ url: arg("url", "http://127.0.0.1:4184/"), width: touch ? 844 : 1280, height: touch ? 390 : 720, touch, seed: 41, serviceWorkers: "block",
   query: `?bench=1&weather=zone&tier=${arg("tier", "low")}`, storage: { "veyrmarch.view": JSON.stringify({ first: true, bob: 0 }) } });
 const { V, page } = h;
+/** The harness can wait ten minutes for the name field of a creator that has just closed; half a minute lets it look again. */
+const enter = async (name) => { page.setDefaultTimeout(30000); await h.enter(name); page.setDefaultTimeout(600000); };
 const wait = (fn, a, timeout = 45000) => page.waitForFunction(fn, a, { timeout });
 const shot = async (name) => { await V("renderMin", 1); await h.settle(3); await page.screenshot({ path: `${out}/${label}-${name}.png`, timeout: 90000 }); await V("renderMin", 24); };
 const arm = async () => (await V("quintains"))[0];
@@ -29,7 +31,7 @@ const strike = async () => {
   throw new Error("the blow never turned the arm");
 };
 try {
-  await h.enter("Quintain Check");
+  await enter("Quintain Check");
   await V("setHour", 11);
   await V("renderMin", 24);
   at = await page.evaluate(() => {
@@ -136,7 +138,7 @@ try {
 
   await page.waitForTimeout(6000);
   await page.reload();
-  await h.enter("Quintain Check");
+  await enter("Quintain Check");
   await V("renderMin", 24);
   await V("setHour", 11);
   await beside(3.4);

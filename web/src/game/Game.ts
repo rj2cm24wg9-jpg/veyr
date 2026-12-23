@@ -132,7 +132,10 @@ import { known as inBook, learn, learntLine, pieceKey as bookPiece, type Learnab
 import { facingTurn, footprintPoints, siteIssue } from "./systems/build-site";
 import { interiorLabel, isNight } from "./systems/home-interior";
 import { createHomesteadView } from "./world/homestead-view";
+import { loadModel as loadPieceModel } from "./engine/models";
+import { pieceGeometry } from "./world/piece-model";
 import { createQuintainView, type StandingQuintain } from "./world/quintain-view";
+import { arrivals, lightRaid, nightOf, raidPay, stepRaid, watchfireLabel, type Raid } from "./systems/raid";
 import { QUINTAIN, quintainLabel, quintainTally, strikeQuintain, swingRoomIssue, turnQuintain } from "./systems/quintain";
 import { settlementLedger, tierRiseLine, type Ledger } from "./systems/settlement";
 import { HUNGER_RESPAWN, clampHunger, drainHunger, foodOf, hungerEffects, hungerName, hungerState, isRawFood, planEat, readHunger, starveHp, type HungerState } from "./systems/hunger";
@@ -3528,10 +3531,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         const d = view.first ? sight(at.x, at.z, 1.45, 0.8) : Math.hypot(P.x - at.x, P.z - at.z);
         if (d >= best) continue;
         best = d;
-        prompt = piece.kind === "quintain" ? quintainLabel(codex.qr ?? 0) : interiorLabel(homestead, piece, pieceKey(piece), hour, act.label);
+        prompt = piece.kind === "quintain" ? quintainLabel(codex.qr ?? 0)
+          : piece.kind === "watchfire" ? watchfireLabel(raid && raidKey === pieceKey(piece) ? raid : null, raiders.filter((m) => m.alive).length, isNight(hour), heldTonight()) : interiorLabel(homestead, piece, pieceKey(piece), hour, act.label);
         promptAct = () => act.run({
           piece, say, openCraft: () => { craftFirst = true; openBag(); },
           openChest: () => { chestKey = pieceKey(piece); push(); },
+          light: () => lightWatchfire(piece),
           steady: () => {
             const s = quintains().find((q) => q.key === pieceKey(piece));
             if (s) { s.q.spin = 0; s.q.run = 0; }
@@ -3667,6 +3672,112 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
     }
     yard?.update();
+  }
+
+  // ------------------------------------------------------------ the watchfire (systems/raid.ts)
+  let raid: Raid | null = null;
+  let raidKey = "";
+  /** the night the fire was lit on: a raid held after sunrise still belongs to it */
+  let raidNight = 0;
+  let raidFire: Fire | null = null;
+  let raiders: Mob[] = [];
+  let watchfireAsked = false;
+  const heldTonight = () => !!online && codex.wf?.world === online.worldId && codex.wf.night === nightOf(online.day, hour);
+  /** Fetches the watchfire's model the first time one is standing or about to be. */
+  function dressWatchfire() {
+    if (watchfireAsked || !homeView) return;
+    watchfireAsked = true;
+    loadPieceModel("/models/shared_prop_watchfire_a.glb").then(({ scene: s }) => {
+      const meshes: THREE.Mesh[] = [];
+      s.traverse((o) => { if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh); });
+      const g = pieceGeometry(meshes);
+      homeView?.dress("watchfire", g, g.clone());
+    }).catch(() => {}); // the plain shape stands in for it
+  }
+  /** Ground a raider can stand on and come from: dry, clear, and not up or down a cliff from the fire. */
+  const openForRaid = (r: Raid) => (x: number, z: number) => !blockedAt(x, z) && !world!.col.hit(x, z, 0.9)
+    && Math.abs(groundAt(x, z) - groundAt(r.x, r.z)) < 3.5 && Math.hypot(x - P.x, z - P.z) > 7;
+  function lightWatchfire(piece: Piece) {
+    if (raid || !world || !homeView || !soloSession() || P.dead) return;
+    if (!isNight(hour)) return say("Raiders keep off by day. Light it after dark.");
+    if (heldTonight()) return say("You have held the fire tonight. They will not try you again before tomorrow's dark.");
+    if (combatT > 0) return say("Not while something is hunting you.");
+    const at = piecePoint(piece);
+    const next = lightRaid(at.x, at.z, level, rng() * Math.PI * 2);
+    if (!arrivals(next, openForRaid(next)).length) return say("There is no open ground round this fire to fight on.");
+    raid = next;
+    raidKey = pieceKey(piece);
+    raidNight = nightOf(online!.day, hour);
+    const fire = fireLayer.add({ type: "brazier", position: [at.x, homeView.heightOf(piece) + 0.92, at.z], shadow: false, lights: true });
+    world.root.add(fire);
+    fireEntries.push({ anchor: new THREE.Vector3(at.x, homeView.heightOf(piece) + 0.92, at.z), fire, zone: "over" });
+    raidFire = fire;
+    fireCacheT = -1e4;
+    soundHorn(raid);
+  }
+  function soundHorn(r: Raid) {
+    const winds = ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"];
+    const wind = winds[((Math.round(r.from / (Math.PI / 4)) % 8) + 8) % 8];
+    audio.bell(0.3, 131);
+    audio.bell(0.2, 196);
+    showBanner(r.wave ? `WAVE ${r.wave + 1} OF ${r.waves.length}` : "WATCHFIRE LIT", `Raiders from the ${wind}.`);
+  }
+  function dropRaider(m: Mob) {
+    const i = mobs.indexOf(m);
+    if (i >= 0) mobs.splice(i, 1);
+    m.remove();
+  }
+  /** Puts the fire out and clears away whoever it called. */
+  function endRaid(keepFallen = false) {
+    if (raidFire) {
+      const i = fireEntries.findIndex((e) => e.fire === raidFire);
+      if (i >= 0) fireEntries.splice(i, 1);
+      fireLayer.remove(raidFire);
+      raidFire = null;
+      fireCacheT = -1e4;
+    }
+    raid = null;
+    raidKey = "";
+    raiders = raiders.filter((m) => (keepFallen && !m.alive) || dropRaider(m));
+  }
+  function updateRaid(dt: number) {
+    if (P.zone === "over" && homeReady && (building && buildKind === "watchfire" || homestead.pieces.some((p) => p.kind === "watchfire"))) dressWatchfire();
+    // the fallen lie a while, as any foe does, and are then gone: nobody called by a fire comes back
+    if (raiders.some((m) => !m.alive && m.deadT > 5)) raiders = raiders.filter((m) => m.alive || m.deadT <= 5 || dropRaider(m));
+    if (!raid || !dt) return;
+    const standing = raiders.filter((m) => m.alive);
+    const gone = !homestead.pieces.some((p) => pieceKey(p) === raidKey);
+    const step = stepRaid(raid, dt, standing.length, P.zone === "over" ? Math.hypot(P.x - raid.x, P.z - raid.z) : Infinity, P.dead || gone);
+    // they came for this fire: one that has wandered or gone home to it looks up again
+    for (const m of standing) if (m.state === "idle" && !P.dead) m.state = "chase";
+    if (step === "arrive") {
+      for (const [i, at] of arrivals(raid, openForRaid(raid)).entries()) {
+        const m = new Mob(raid.waves[raid.wave][i], raid.x, raid.z, "over", env, false);
+        m.x = at.x;
+        m.z = at.z;
+        m.y = groundAt(at.x, at.z);
+        m.yaw = Math.atan2(raid.x - at.x, raid.z - at.z);
+        m.key = `raid-${raid.wave}-${i}`;
+        m.state = "chase";
+        own(tag(m.rig.group, "actor"), "over");
+        raiders.push(m);
+        mobs.push(m);
+      }
+    } else if (step === "horn") soundHorn(raid);
+    else if (step === "lost") {
+      const why = gone ? "The fire is down. The raiders melt away." : P.dead ? "" : "You leave the fire behind, and the raiders with it.";
+      endRaid();
+      if (why) say(why);
+    } else if (step === "held") {
+      const pay = raidPay(raid.waves);
+      codex.wf = { held: (codex.wf?.held ?? 0) + 1, world: online!.worldId, night: raidNight };
+      saveCodex(codexId, codex);
+      grant([["coin_crown", pay], ["mat_iron", 1]]);
+      endRaid(true);
+      audio.reward();
+      showBanner("RAID HELD", codex.wf.held > 1 ? `${codex.wf.held} raids held so far.` : "The homestead stands. Your first.");
+      push();
+    }
   }
 
   function updateBuild() {
@@ -7011,6 +7122,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
       }
       updateQuintains(sim ? dt : 0);
+      updateRaid(sim ? dt : 0);
       worldUpdate(sim ? dt : rdt * 0.5, rdt);
       nanCheck("world");
       dust.update(rdt);
@@ -8736,6 +8848,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     homeReady = building = removing = homeBusy = false;
     chestKey = null;
     homeView?.refresh(homestead, false);
+    endRaid();
     const o = online;
     if (!o) return;
     void rpc("vm_heartbeat", { p_x: r2(P.x), p_z: r2(P.z), p_yaw: r2(P.yaw), p_dungeon: P.zone === "castle", p_zone: P.zone, p_hp: Math.max(1, Math.round(P.hp)), p_play: Math.floor(o.playAcc) })
@@ -9432,6 +9545,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       await be.exec("update vm_members set x = $2, z = $3, zone = $4, pos_at = now(), last_seen = now() where character_id = $1::uuid and left_at is null", [online.charId, P.x, P.z, P.zone]);
       return true;
     },
+    /** single player only: set the clock in the device's own world, so the realm's next answer agrees */
+    soloHour: async (h: number) => {
+      const be = online?.realm.backend as { exec?: (sql: string, params?: unknown[]) => Promise<unknown[]> } | undefined;
+      if (!online?.realm.solo || !be?.exec) return false;
+      await be.exec("update vm_worlds set hour = $2, clock_at = now() where id = $1::uuid", [online.worldId, h]);
+      hour = h;
+      return true;
+    },
     /** single player only: write experience into the device's own world, so it survives a reload */
     soloXp: async (n: number) => {
       const be = online?.realm.backend as { exec?: (sql: string, params?: unknown[]) => Promise<unknown[]> } | undefined;
@@ -9755,6 +9876,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       },
       buildCommand: (command: Parameters<GameApi["build"]>[0]) => build(command),
       homesteadPieces: () => homestead.pieces.map((p) => ({ ...p })),
+      watchfires: () => homestead.pieces.filter((p) => p.kind === "watchfire").map(piecePoint),
+      raid: () => raid && { wave: raid.wave + 1, phase: raid.phase, t: raid.t, from: raid.from, raiders: raiders.map((m) => ({ k: m.kind, x: m.x, z: m.z, hp: m.hp, alive: m.alive, st: m.state })) },
       quintains: () => quintains().map((s) => ({ x: s.x, z: s.z, yaw: s.yaw, ...s.q, best: codex.qr ?? 0, blow: codex.qb ?? 0 })),
       homesteadScreen: (x: number, z: number) => {
         const v = new THREE.Vector3(x, groundAt(x, z), z).project(camera);

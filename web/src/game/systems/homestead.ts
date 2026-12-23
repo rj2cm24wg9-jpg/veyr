@@ -15,7 +15,7 @@ export const WORLD_BOUNDS = { minX: -112, maxX: 236, minZ: -72, maxZ: 212 } as c
 export const PLOT = { x: 6, z: -53, cells: 10, step: 2, height: 2.4, reach: 7 } as const;
 export const BUILD_LIMIT = 240;
 export type PieceKind = string;
-export type PieceInteraction = { piece: Piece; say: (text: string) => void; openChest: () => void; rest: () => void; warmUp: () => void; openCraft: () => void; steady?: () => void };
+export type PieceInteraction = { piece: Piece; say: (text: string) => void; openChest: () => void; rest: () => void; warmUp: () => void; openCraft: () => void; steady?: () => void; light?: () => void };
 export type PieceDef = {
   name: string;
   cost: readonly (readonly [id: string, n: number])[];
@@ -171,6 +171,10 @@ const STONE_PIECES: Record<string, PieceDef & { geometry: () => BufferGeometry }
     interaction: { label: "Steady the quintain", run: (c: PieceInteraction) => c.steady?.() },
     geometry: look([[box(0.24, 2.8, 0.24, 0, 1.4), timber], [box(1.3, 0.14, 0.14, 0, 0.07), timber], [box(0.14, 0.14, 1.3, 0, 0.07), timber],
       [box(2.9, 0.14, 0.14, 0.15, 2.87), oak], [box(0.4, 1.2, 0.4, -1.3, 2.1), 0xb59a6a]]) },
+  /** Lit after dark, it calls raiders to the homestead (systems/raid.ts). This plain shape stands in until its model has loaded. */
+  watchfire: { name: "Watchfire", footprint: "prop", cost: [["mat_wood", 6], ["mat_stone", 6], ["mat_iron", 2]], collision: [[0, 0, 0.7, 0.7]],
+    interaction: { label: "Light the watchfire", run: (c: PieceInteraction) => c.light?.() },
+    geometry: look([[box(0.12, 0.8, 0.12, 0, 0.4), ironC], [box(0.8, 0.1, 0.8, 0, 0.05), ironC], [box(0.7, 0.3, 0.7, 0, 0.85), ironC], [box(0.5, 0.12, 0.5, 0, 1), timber]]) },
 };
 for (const [kind, def] of Object.entries(STONE_PIECES)) registerPiece(kind, def);
 

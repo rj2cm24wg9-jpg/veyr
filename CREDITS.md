@@ -92,11 +92,13 @@ https://3dassets.dev/packs/swords-shields-and-melee-arms.
 ## 3dassets.dev, "Medieval Tournament and Jousting Ground" (CC0 1.0)
 
 Not required by the licence; credited anyway. AI-generated model, asset page licence "CC0 1.0 Universal",
-https://3dassets.dev/assets/medieval-tournament-and-jousting-ground-quintain-9452f23b.
+https://3dassets.dev/assets/medieval-tournament-and-jousting-ground-quintain-9452f23b and
+https://3dassets.dev/assets/medieval-tournament-and-jousting-ground-brazier-e42a7f2c.
 
 | File in `web/public/models` | Model | Used as |
 | --- | --- | --- |
 | `shared_prop_quintain_a.glb` | Quintain, sack recoloured | the homestead Quintain |
+| `shared_prop_watchfire_a.glb` | Brazier, fuel recoloured | the homestead Watchfire |
 
 ## 3D models — Meshy (CC BY 4.0) — batch MESHY-20
 

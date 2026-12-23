@@ -67,7 +67,7 @@ import { Poser, buildRealisticHuman, poseHuman, type ArmourLook, type HumanActio
 import { advanceHumanGait, newGait, stepGait, strideAmp } from "./engine/procedural-locomotion";
 import { buildSky } from "./engine/sky";
 import { createFireflies } from "./engine/fireflies.ts";
-import { gloomLamps, skyPhase, waterLight } from "./engine/sky-phase.ts";
+import { gloomLamps, moonlight, moonPhase, skyPhase, waterLight } from "./engine/sky-phase.ts";
 import { MOON_DIR, MOON_GLINT } from "./engine/sky-dusk.ts";
 import { alignEnvironment, installIbl, iblIntensity, iblSpecular } from "./engine/ibl";
 import { blockTex } from "./engine/textures";
@@ -6348,6 +6348,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     /** the authored grey of an open court already is an overcast sky; only the open lands are dimmed */
     const wxLit = wxOpen && !ZONES[P.zone].indoor;
     const cover = wxLit ? wx.cloud : 0;
+    // the moon's shape and light follow the world's day; wxWraps covers midnights the server has not sent yet
+    const moon = moonPhase((online?.day ?? 0) + wxWraps, h);
+    if (wxLit) {
+      const m = moonlight(moon.lit, 1 - dayK);
+      sun.intensity *= m.key;
+      hemi.intensity *= m.fill;
+    }
     if (cover > 0.01) {
       const k = cover * (0.45 + 0.55 * dayK);
       wxGrey.setHex(0x8d959f).lerp(cA.setHex(0x4b5159), wx.storm).multiplyScalar(0.12 + 0.88 * dayK);
@@ -6420,7 +6427,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     fog.color.lerp(fogC, Math.min(1, rdt * 2));
     fog.density += (density - fog.density) * Math.min(1, rdt * 1.5);
     renderer.toneMappingExposure += (exposure - renderer.toneMappingExposure) * Math.min(1, rdt * 2);
-    sky.set({ sunDir, sunColor: sun.color, night: 1 - dayK, time: wallT(), cloud: cover, storm: wx.storm, haze: fog.color, exposure: renderer.toneMappingExposure, morning });
+    sky.set({ sunDir, sunColor: sun.color, night: 1 - dayK, time: wallT(), cloud: cover, storm: wx.storm, haze: fog.color, exposure: renderer.toneMappingExposure, morning, moonAngle: moon.angle });
     // fireflies keep to the green lands, after dark and out of the rain
     const flyLand = !menu && (P.zone === "over" || P.zone === "kingdom" || P.zone === "hunt" || P.zone === "mire");
     fireflies.update(wallT(), P.x, P.z, flyLand ? skyPhase(1 - dayK, 0, morning).fireflies * (1 - Math.min(1, wx.precip * 3)) : 0, zones.get(P.zone)?.groundAt ?? (() => P.y));
@@ -6435,7 +6442,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     setAir(sunDir, airGlow, 0.7 * dayK * lowSun * (1 - 0.8 * cover) * litEased.sky, litEased.sky, spec);
     alignEnvironment(scene, sunDir);
     WATER.uWTime.value = wallT();
-    const glint = waterLight(1 - dayK, cover, morning); // after sunset the creek mirrors the moon
+    const glint = waterLight(1 - dayK, cover, morning, moon.lit); // after sunset the creek mirrors the moon
     WATER.uWSun.value.copy(glint.moon ? MOON_DIR : sunDir);
     WATER.uWSunCol.value.copy(glint.moon ? MOON_GLINT : sun.color).multiplyScalar(glint.moon && ZONES[P.zone]?.indoor ? 0 : glint.strength);
     WATER.uWZenith.value.copy(zen);

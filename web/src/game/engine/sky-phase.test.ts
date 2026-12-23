@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { gloomLamps, skyPhase, underlight, waterLight } from "./sky-phase.ts";
+import { gloomLamps, MOON_MONTH, moonlight, moonPhase, skyPhase, underlight, waterLight } from "./sky-phase.ts";
 import { createFireflies, wrapAround, FIREFLY_REACH } from "./fireflies.ts";
 
 test("daylight draws none of the night sky", () => {
@@ -91,4 +91,21 @@ test("cloud is lit from underneath only by a low sun, and a storm smothers it", 
 test("cloud takes the sun off the creek", () => {
   assert.ok(waterLight(0, 1).strength < 0.15);
   assert.equal(waterLight(0, 0).strength, 1);
+});
+
+test("the moon waxes and wanes over its month, is full on a new world's first night and holds through midnight", () => {
+  assert.equal(moonPhase(1, 20).lit, 1);
+  assert.deepEqual(moonPhase(1, 23.9), moonPhase(2, 0.1));
+  const month = Array.from({ length: MOON_MONTH }, (_, i) => moonPhase(1 + i, 20).lit);
+  assert.equal(Math.min(...month), 0);
+  assert.ok(month[1] < month[0] && month[MOON_MONTH - 1] > month[MOON_MONTH - 2], "wanes after full, waxes back");
+  assert.deepEqual(moonPhase(1 + MOON_MONTH, 20), moonPhase(1, 20));
+});
+
+test("moonlight and the creek glint follow the phase at night and leave the day alone", () => {
+  assert.deepEqual(moonlight(0, 0), { key: 1, fill: 1 });
+  const dark = moonlight(0, 1), full = moonlight(1, 1);
+  assert.ok(dark.key < 0.5 && full.key > 1.2 && dark.fill >= 0.8 && full.fill > dark.fill);
+  assert.equal(waterLight(1, 0, false, 0).strength, 0);
+  assert.equal(waterLight(0, 0, false, 0).strength, 1);
 });

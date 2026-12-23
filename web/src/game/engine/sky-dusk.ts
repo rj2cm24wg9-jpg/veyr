@@ -27,6 +27,7 @@ export function buildDome() {
       uExposure: { value: 1 },
       uSun: { value: new THREE.Vector3(0, 0, 1) },
       uMoonDir: { value: MOON_DIR },
+      uPhase: { value: Math.PI },
       uHaze: color(0x141c30),
       // display colours: the shader undoes the tone curve so these reach the screen as written
       uNightTop: color(0x0d1434),
@@ -49,7 +50,7 @@ export function buildDome() {
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
       }`,
     fragmentShader: /* glsl */ `
-      uniform float uAlpha, uDusk, uDawn, uMoon, uRiver, uCloud, uTime, uExposure;
+      uniform float uPhase, uAlpha, uDusk, uDawn, uMoon, uRiver, uCloud, uTime, uExposure;
       uniform vec3 uDawnMid, uDawnWarm, uDawnCool;
       uniform vec3 uSun, uMoonDir, uHaze, uNightTop, uNightMid, uNightLow, uDuskTop, uDuskMid, uDuskWarm, uDuskCool;
       varying vec3 vDir;
@@ -104,10 +105,16 @@ export function buildDome() {
         float r = length(m);
         float disc = facing * (1.0 - smoothstep(0.94, 1.04, r));
         float away = acos(clamp(dot(dir, uMoonDir), -1.0, 1.0));
-        col += uMoon * (vec3(0.11, 0.14, 0.24) * exp(-away * 22.0) + vec3(0.03, 0.045, 0.1) * exp(-away * 5.0));
+        // the face is a ball lit from the side: the terminator waxes from the right and wanes to the left
+        float lit = (1.0 - cos(uPhase)) * 0.5;
+        vec3 ball = vec3(m, sqrt(max(1.0 - r * r, 0.0)));
+        float day = smoothstep(-0.06, 0.12, dot(ball, vec3(sin(uPhase), 0.0, -cos(uPhase))));
+        col += uMoon * lit * (vec3(0.11, 0.14, 0.24) * exp(-away * 22.0) + vec3(0.03, 0.045, 0.1) * exp(-away * 5.0));
         float sea = smoothstep(0.42, 0.72, fbm(m * 2.1 + 4.0));
         float shade = smoothstep(0.55, 1.5, length(m - vec2(-0.55, 0.3)));
         vec3 face = mix(vec3(0.86, 0.83, 0.72), vec3(0.5, 0.52, 0.56), sea * 0.75) * (1.0 - 0.45 * shade);
+        // the unlit part keeps a faint earthshine, so a thin moon still reads as round
+        face = mix(col + vec3(0.035, 0.04, 0.06), face, day);
         col = mix(col, face, disc * uMoon * (1.0 - wisp * 0.5));
 
         // the horizon melts into the same air the distant trees fade to

@@ -12,9 +12,9 @@ const ramp = (x: number, a: number, b: number) => {
  * nothing between the two, so it never jumps across the creek. At sunrise the moon holds on until
  * the sun is over the horizon, so the hand-over is seen rather than happening under the ground.
  */
-export function waterLight(night: number, cloud = 0, morning = false) {
+export function waterLight(night: number, cloud = 0, morning = false, lit = 1) {
   const k = morning ? ramp(night, 0.56, 0.84) : ramp(night, 0.68, 0.86);
-  return k < 0.5 ? { moon: false, strength: (1 - 2 * k) * (1 - Math.min(1, cloud * 0.9)) } : { moon: true, strength: (2 * k - 1) * skyPhase(night, cloud).moon };
+  return k < 0.5 ? { moon: false, strength: (1 - 2 * k) * (1 - Math.min(1, cloud * 0.9)) } : { moon: true, strength: (2 * k - 1) * skyPhase(night, cloud).moon * lit };
 }
 
 /** `morning` is the same sun coming up: the small lights give way sooner than they came on. */
@@ -42,4 +42,29 @@ export function gloomLamps(precip: number, storm = 0) {
 /** How much the low sun lights the cloud from underneath: only at sunset and sunrise, and a storm smothers it. */
 export function underlight(night: number, storm = 0) {
   return skyPhase(night).dusk * (1 - Math.min(1, storm) * 0.8);
+}
+
+/** Nights from one full moon to the next: short enough to be seen turning in an evening or two of play. */
+export const MOON_MONTH = 8;
+
+/**
+ * The moon over a world, from its day count and hour, so everyone in a shared world sees the same one.
+ * A night runs noon to noon, so the shape never changes at midnight, and a new world's first night is
+ * full. `angle` is 0 at new moon and pi at full; `lit` is the share of the face in sunlight.
+ */
+export function moonPhase(day: number, hour: number) {
+  const night = Math.floor(day) + (hour >= 12 ? 1 : 0);
+  const age = (((night + 2) % MOON_MONTH) + MOON_MONTH) % MOON_MONTH;
+  const angle = (age / MOON_MONTH) * Math.PI * 2;
+  return { angle, lit: (1 - Math.cos(angle)) / 2 };
+}
+
+/**
+ * What the moon does to the night's own light: factors for the key light and the sky fill. A new moon
+ * leaves the lamps to do the work, a full one is a little brighter than the old fixed night, and by
+ * day both are 1.
+ */
+export function moonlight(lit: number, night: number) {
+  const k = ramp(night, 0.6, 1);
+  return { key: 1 + k * (0.45 + 0.8 * lit - 1), fill: 1 + k * (0.8 + 0.25 * lit - 1) };
 }

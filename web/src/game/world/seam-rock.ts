@@ -8,10 +8,12 @@ import { changed, HEAP_GROWN, HEAP_LOW, LUMPS, settled, SPENT_PLAYED, struck, te
 export type SeamShape = keyof typeof SEAM_MESHES;
 
 /** Seconds on the drawing clock; every seam's shader reads it, so a rock costs nothing while nobody strikes it. */
-const clock = { value: 0 };
-const now = () => performance.now() / 1000;
+export const clock = { value: 0 };
+/** The seam that answers a sounding: where it stands, and from when until when (seam-prospect.ts sets it). */
+export const call = { value: new THREE.Vector4(0, 0, 0, -1) };
+export const now = () => performance.now() / 1000;
 /** Where the player last looked from: a blow comes from that side. */
-const lens = new THREE.Vector3();
+export const lens = new THREE.Vector3();
 
 function unpack(shape: SeamShape): THREE.BufferGeometry {
   const bytes = Uint8Array.from(atob(SEAM_MESHES[shape]), (c) => c.charCodeAt(0));
@@ -48,6 +50,7 @@ const VERTEX_HEAD = /* glsl */ `
   attribute vec3 aWound; // where the pick went in
   attribute vec4 aTurns; // the order the lumps fall in, nearest the wound first (seam-wound.ts packs it), and the slope of the ground
   attribute vec4 aKind;  // ore the break pays, hits gone 0..1, 1 for a gem, how hard the rock is (temper)
+  uniform vec4 uCall; // the seam that answers a sounding: x, z, from, until
   uniform float uClock, uTop; // the clock, and how tall the whole rock stands
   varying float vPart, vCrack, vHot, vLive, vOpen, vGlow;
   varying vec3 vRock, vOre, vWound;
@@ -160,8 +163,10 @@ const VERTEX_BODY = /* glsl */ `
       // the ore comes back one sprout at a time, so the heap says how long is left
       float turn = turns - (8.0 - id); // the struck side comes back first
       at *= vec3(0.74 + 0.08 * grown, heapUp, 0.74 + 0.08 * grown); // on the face of the heap, and up with it
-      size = (0.55 + 0.25 * clamp(turn / 3.0, 0.0, 1.0)) * rise(turn * 6.0) * step(0.0001, turn);
-      vHot = 0.2 + 0.5 * exp(-max(0.0, turn) * 18.0);
+      // first only a glint winking in the rubble, then it swells into ore
+      float swell = smoothstep(0.9, 2.2, turn), wink = pow(0.5 + 0.5 * sin(uClock * 2.6 + id * 2.4), 6.0);
+      size = mix(0.2 + 0.12 * wink, 0.55 + 0.25 * clamp(turn / 4.0, 0.0, 1.0), swell) * rise(turn * 6.0) * step(0.0001, turn);
+      vHot = mix(0.35 + 1.1 * wink, 0.2, swell) + 0.5 * exp(-max(0.0, turn) * 18.0);
     } else if (id < aLook.x + 0.5) {
       at = hollowed(at, 0.7 * worn);
       at *= vec3(wide, up, wide);
@@ -173,6 +178,8 @@ const VERTEX_BODY = /* glsl */ `
       // ready to work: a gleam climbs the ore, each rock in its own time
       float gleam = aLump.y / uTop + 0.35 - 2.6 * fract(uClock / 4.6 + instanceMatrix[3].x * 0.137 + instanceMatrix[3].z * 0.211);
       vHot += 0.07 + 0.3 * exp(-gleam * gleam * 22.0);
+      // the seam that answers a sounding beats like a struck bell
+      if (uClock < uCall.w && uClock > uCall.z && distance(instanceMatrix[3].xz, uCall.xy) < 0.1) vHot += 0.45 * exp(-3.0 * fract((uClock - uCall.z) * 0.9));
       // a gem rings: light runs out from the wound, crystal to crystal, and back
       float wave = distance(aLump.xyz, aWound) - 1.3 * abs(sin(age * 3.6));
       if (struck) vGlow = aKind.z * 0.85 * exp(-wave * wave * 7.0 - age * 1.4);
@@ -262,6 +269,7 @@ export function seamMesh(shape: SeamShape, count: number) {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uClock = clock;
+    shader.uniforms.uCall = call;
     shader.uniforms.uTop = { value: top };
     shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>" + VERTEX_HEAD).replace("#include <begin_vertex>", "#include <begin_vertex>" + VERTEX_BODY);
     shader.fragmentShader = shader.fragmentShader

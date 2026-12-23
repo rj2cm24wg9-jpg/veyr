@@ -79,3 +79,14 @@ test("each oak shield can be crafted at its bench and is equipped", async () => 
   await pg.transaction((t: Transaction) => craftAtHomestead(t, char, world, home.id));
   assert.ok((await equipped()).includes("arm_home_buckler"));
 });
+
+test("a helm crafted at the home anvil is equipped on the head", async () => {
+  const home = BASE_RECIPES.find((r) => r.out === "arm_home_bronze_head")!;
+  const cell: Piece = { kind: BASE_STATIONS[home.station].kind, i: 0, j: 0, turn: 0, tier: home.stationTier };
+  const piece: Piece = { ...cell, ...piecePoint(cell) };
+  await pg.query("insert into vm_solo_meta (k, v) values ($1, $2) on conflict (k) do update set v = excluded.v", ["homestead." + char, JSON.stringify({ pieces: [piece], chests: {}, bed: null })]);
+  await standAt(piecePoint(piece).x, piecePoint(piece).z);
+  await give(home.inputs);
+  await pg.transaction((t: Transaction) => craftAtHomestead(t, char, world, home.id));
+  assert.ok((await equipped()).includes("arm_home_bronze_head"));
+});

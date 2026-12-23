@@ -258,12 +258,29 @@ function transformPositions(source: ArrayLike<number>, matrix: THREE.Matrix4): F
   return result;
 }
 
+// the hero's head bone: face below 9.5 units, hood brim and peak above it (to 16)
+const HELM_HOOD = 0.34;
+const HELM_FACE_TOP = 9.5;
+const HELM_FORWARD = 0.045;
+
+/** True when the look code (rig.ts armourCode) has something on the head that covers it; the circlet does not. */
+export function wearsHelm(lookCode: string): boolean {
+  try {
+    const head = (JSON.parse(lookCode) as { armour?: { head?: string } }).armour?.head;
+    return !!head && head !== "circlet";
+  } catch {
+    return false;
+  }
+}
+
 export function shrinkHoodVertices(
   positions: Float32Array,
   skinIndex: THREE.BufferAttribute | THREE.InterleavedBufferAttribute,
   skinWeight: THREE.BufferAttribute | THREE.InterleavedBufferAttribute,
   headIndex: number,
   bindToHead: THREE.Matrix4,
+  amount = 0.12,
+  faceTop = 13,
 ): Float32Array {
   const result = positions.slice();
   const headToBind = bindToHead.clone().invert();
@@ -280,8 +297,8 @@ export function shrinkHoodVertices(
     }
     if (dominant !== headIndex || strength < 0.5) continue;
     point.fromArray(result, i * 3).applyMatrix4(bindToHead);
-    if (point.z > 3 && point.y > 2 && point.y < 13) continue;
-    point.lerp(centre, 0.12).applyMatrix4(headToBind).toArray(result, i * 3);
+    if (point.z > 3 && point.y > 2 && point.y < faceTop) continue;
+    point.lerp(centre, amount).applyMatrix4(headToBind).toArray(result, i * 3);
   }
   return result;
 }
@@ -466,7 +483,11 @@ export class RealSkin {
       const started = performance.now();
       const rootInverse = this.root.matrixWorld.clone().invert();
       const heroToRoot = rootInverse.clone().multiply(sm.bindMatrix);
-      const heroBindPositions = transformPositions(packedXYZ(position), heroToRoot);
+      // a full helm goes over the head, so the hood is drawn in first or it cuts through the metal
+      const head = wearsHelm(lookCode) ? sm.skeleton.bones.findIndex((b) => /Head$/.test(b.name)) : -1;
+      const local = head < 0 ? packedXYZ(position)
+        : shrinkHoodVertices(packedXYZ(position), skinIndex, skinWeight, head, sm.skeleton.boneInverses[head].clone().multiply(sm.bindMatrix), HELM_HOOD, HELM_FACE_TOP);
+      const heroBindPositions = transformPositions(local, heroToRoot);
       entry = {
         positions: tuckUnderArmour(
           heroBindPositions,
@@ -552,6 +573,7 @@ export class RealSkin {
 
   /** The armour pieces as one skinned mesh bound to the Meshy skeleton. */
   private wear(parts: NonNullable<Rig["armour"]>, skel: THREE.Skeleton, fit: Map<string, { d: THREE.Vector3; k: number; turn?: THREE.Quaternion }>) {
+    const helm = wearsHelm(this.rig.armourCode ?? "");
     const g = this.rig.group;
     g.updateMatrixWorld(true);
     _inv.copy(g.matrixWorld).invert();
@@ -566,7 +588,8 @@ export class RealSkin {
       _m.multiplyMatrices(_inv, pr.m.matrixWorld).decompose(pos, rq, sc);
       // across the bone a little wider than the procedural body; along it, to the Meshy limb's length
       const f = fit.get(part.bone);
-      const wide = part.bone === "head" ? 1.06 : 1.12;
+      // a full helm goes on a size up and further forward than on the code-built head, to sit over the hero's brow
+      const wide = part.bone === "head" ? (helm ? 1.12 : 1.06) : 1.12;
       const A = new THREE.Matrix4().makeScale(wide, wide, wide);
       if (f) {
         const d = f.d, t = f.k - wide;
@@ -576,6 +599,7 @@ export class RealSkin {
         e[1] += t * d.y * d.x; e[5] += t * d.y * d.y; e[9] += t * d.y * d.z;
         e[2] += t * d.z * d.x; e[6] += t * d.z * d.y; e[10] += t * d.z * d.z;
       }
+      if (helm && part.bone === "head") A.setPosition(0, -0.008, HELM_FORWARD);
       // bone-local L = S^-1 rest^-1 A v; the shader gives bone.matrixWorld * boneInverse * bind * v'
       const M = bindInv.clone()
         .multiply(skel.boneInverses[bi].clone().invert())

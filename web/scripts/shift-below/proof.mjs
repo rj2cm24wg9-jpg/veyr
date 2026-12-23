@@ -157,12 +157,14 @@ try {
   await V("face", 1.1, 0.3);
   await step(20);
   await shot("6-hand-crank");
-  await step(50);
-  const pinnedAt = await boss();
-  await V("teleport", OX.mine - 2.6, 57, "mine");
-  await V("face", 0.18, -0.05);
-  await shot("7-second-cage-pinned");
-  ok("crank turned by standing at it", { boss: pinnedAt.st });
+  let pinned = false;
+  for (let i = 0; i < 40 && !pinned; i++) {
+    await step(2, true);
+    pinned = await page.evaluate(() => /second cage pinned/i.test(document.body.textContent));
+  }
+  assert.ok(pinned, "the game says the second cage is pinned");
+    await shot("7-second-cage-pinned");
+  ok("standing at the crank pins the second cage");
 
   // ---- phase three
   await until("can be struck", (b) => b.st === "rest", 900, 1);
@@ -189,9 +191,17 @@ try {
   await step(30);
   await shot("10-falls");
   await until("dead", (b) => b.st === "dead", 600);
-  await page.waitForTimeout(1500); await step(30);
-  const got = (await V("state")).items;
+  await shot("11-wreck");
   const silver = (l) => l.filter((s) => s.startsWith("mat_silver:")).reduce((n, s) => n + Number(s.split(":")[1]), 0);
+  // the prize is handed over a few seconds after the fall; its card then holds the game, so a step may never return
+  await V("renderMin", 1);
+  let got = had;
+  for (let i = 0; i < 60 && silver(got) === silver(had); i++) {
+    await Promise.race([V("step", 15), page.waitForTimeout(1500)]);
+    got = (await V("state")).items;
+  }
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: join(out, `${tag}-12-reward.png`), timeout: 120000 });
   assert.equal(silver(got) - silver(had), 3, `paid once: ${had} -> ${got}`);
   ok("paid 3 silver by the realm");
   if (!mobile) {

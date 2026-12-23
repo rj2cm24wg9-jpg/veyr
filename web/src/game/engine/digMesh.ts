@@ -247,13 +247,13 @@ export function buildPiece(f: DigField, piece: Piece, lawnAt: (x: number, z: num
  * - soft clods, broken strokes where the spade came down, and grit
  * - rock: beds of cool and warm stone, split in some places and whole in others; some cracks gape and run on; of the lesser ones that meet at a corner, one or two die out, so no slab is ringed
  * - thin leaves of the bed, broken and wandering, carry the stone where nothing has split it
- * - closing toward earth
  * - stepped ledges: a worn lip that takes the light and shade beneath it, broken from slab to slab (no pebbled picture here, or it punches holes)
- * - its edges are chipped, which only the near layers are fine enough to show
+ * - cracks close toward earth, and their edges are chipped, which only the near layers are fine enough to show
+ * - a slab is shaded into its crack: all round on floors and roofs, which are rubble, but on walls only where the crack lives
  * - lamplight on the worn lip beside each crack, and shade that deepens toward its floor
  * - chips the pick has struck off: short scattered strokes, for a whole net of them turns rock into paving
  * - a boulder came from elsewhere: it has its own colour, not that of the blocks behind it
- * - each slab of rock leans its own way, so lamplight finds broken faces far down a tunnel, where painted detail has long faded; near soil and at arm's length it stays quiet
+ * - each slab of rock leans its own way, so lamplight finds broken faces far down a tunnel, where painted detail has long faded; quiet near soil, less at arm's length, gone before a far face could flicker
  * - loose earth is greyer than its block's own colour, so that lamplight does not turn it orange
  * - the deepest rock is nearly black: give it enough of its own to be read by
  * - the dark is violet, never black; flame is amber
@@ -339,7 +339,7 @@ export function digMaterial(lamp: { value: THREE.Vector4 }) {
           cliff *= 1.0 + jut * (smoothstep(0.55, 0.95, step01) * (1.0 - smoothstep(1.0 - sp, 1.0, step01)) * 0.3 - (1.0 - step01) * (1.0 - step01) * smoothstep(0.0, sp, step01) * 0.5);
           float gape = (0.026 * torn + 0.055 * wide) * (1.0 + (f.a - 0.48) * 1.6 * close) * smoothstep(0.0, 0.3, edge);
           float crack = 1.0 - smoothstep(gape - cp, gape + cp, cleft);
-          cliff *= (1.0 - seam * 0.35) * (1.0 - 0.38 * solid * (1.0 - smoothstep(0.02, 0.16, k.b)));
+          cliff *= (1.0 - seam * 0.35) * (1.0 - 0.38 * solid * mix(0.25, 1.0, max(arm, w.y)) * (1.0 - smoothstep(0.02, 0.16, k.b)));
           cliff *= 1.0 + (0.15 * torn + 0.25 * wide) * crackLip(cleft - gape, cp);
           cliff *= 1.0 + ((max(f.a, 0.46) - 0.53) * (0.4 + 0.7 * torn) + (grain - 0.47) * 2.4) * close;
           cliff *= 1.0 - (1.0 - smoothstep(0.05, 0.06 + fp * 2.0, f.b)) * 0.4 * close * smoothstep(0.35, 0.8, e.a + 0.45 * sin(vDigW.x * 7.3 + vDigW.y * 9.1 - vDigW.z * 6.7));
@@ -351,7 +351,7 @@ export function digMaterial(lamp: { value: THREE.Vector4 }) {
         vec2 b = (e.gb - 0.5) * 2.0 * mix(0.6 - stone * 0.45, 0.16, rock)
           + (crumb.gb - 0.5) * close * mix(1.2 * (1.0 - stone), 0.12, rock);
         float lean = slab * 15.0;
-        b += vec2(sin(lean), cos(lean)) * 0.45 * smoothstep(0.02, 0.13, k.b) * solid * rock;
+        b += vec2(sin(lean), cos(lean)) * 0.45 * smoothstep(0.02, 0.13, k.b) * (1.0 - smoothstep(0.05, 0.12, spread)) * solid * rock;
         digBump = vec3(0.0, b.y, b.x) * w.x + vec3(b.x, 0.0, b.y) * w.y + vec3(b.x, b.y, 0.0) * w.z;
       }`)
       .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal += (viewMatrix * vec4(digBump, 0.0)).xyz * 0.9;\nnormal = dot(normal, normal) > 0.0001 ? normalize(normal) : vec3(0.0, 0.0, 1.0);")
@@ -369,7 +369,7 @@ export function digMaterial(lamp: { value: THREE.Vector4 }) {
         reflectedLight.indirectDiffuse += diffuseColor.rgb * lit;
       }`);
   };
-  mat.customProgramCacheKey = () => "dug-ground-44";
+  mat.customProgramCacheKey = () => "dug-ground-45";
   return mat;
 }
 

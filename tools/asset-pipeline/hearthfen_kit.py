@@ -88,6 +88,20 @@ def basket(p, at, r, h):
     p.lathe((at[0], at[1] + h - 0.03, at[2]), [(0, r * 1.02), (0.05, r * 1.06), (0.05, r * 0.86)], (0x8a, 0x62, 0x34), 8)
 
 
+def visible(tree, a, b, c, reach=0.6):
+    """False for a face buried in another part or the ground: every line out of it, from every part of it, stops short."""
+    n = (b - a).cross(c - a).normalized()
+    q = Vector((0, 1, 0)).rotation_difference(n)
+    for i in range(7):
+        for j in range(7 - i):
+            u, v = 0.02 + 0.94 * i / 6, 0.02 + 0.94 * j / 6
+            o = a * (1 - u - v) + b * u + c * v + n * 0.002
+            for k in range(33):
+                t, f = math.acos(1 - (k + 0.5) / 33.5), k * 2.399963
+                if tree.ray_cast(o, q @ Vector((math.sin(t) * math.cos(f), math.cos(t), math.sin(t) * math.sin(f))), reach)[0] is None: return True
+    return False
+
+
 def shade(p):
     """Sky light per corner: how much of a cone round the normal is open, ground included."""
     tris, cols, low = [], [], []
@@ -97,6 +111,8 @@ def shade(p):
             if (p.v[t[1]] - p.v[t[0]]).cross(p.v[t[2]] - p.v[t[0]]).length < 1e-7: continue
             tris.append(t); cols.append(col); low.append(l)
     tree = BVHTree.FromPolygons([tuple(v) for v in p.v] + [(-9, 0, -9), (9, 0, -9), (9, 0, 9), (-9, 0, 9)], tris + [(len(p.v), len(p.v) + 3, len(p.v) + 2, len(p.v) + 1)])
+    seen = [visible(tree, *(p.v[i] for i in t)) for t in tris]                                     # nobody can see it: do not ship it
+    tris, cols, low = ([q for q, s in zip(part, seen) if s] for part in (tris, cols, low))
     rays = [Vector((math.sin(a) * math.cos(q), math.cos(a), math.sin(a) * math.sin(q))) for a, n in ((0.15, 1), (0.7, 5), (1.2, 7)) for q in [2 * math.pi * k / n for k in range(n)]]
     out = []
     for t in tris:

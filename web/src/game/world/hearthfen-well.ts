@@ -3,6 +3,7 @@ import { boxUV } from "../engine/kit.ts";
 import { lowTier } from "../engine/lowTier.ts";
 import { frame, lantern, unpackMarket } from "./hearthfen-market.ts";
 import { WELL_MESH, YARD_MESH } from "./hearthfen-well-meshes.ts";
+import { buildWorkshop } from "./hearthfen-workshop.ts";
 import type { Ctx } from "./props";
 
 /**
@@ -16,7 +17,7 @@ const TUB = [-2.05, -2.1, 0.44] as const, STOOL = [-1.62, -2.75, 0.18] as const;
 const LINE = { x: -2.83, z: -1.1, w: 0.2, d: 3.15, yaw: 0.067 } as const;
 
 /** `covers` is true on the flags and under the washing, so no grass grows through them. */
-export function buildWell(ctx: Ctx) {
+export function buildWellYard(ctx: Ctx) {
   const low = lowTier(), at = frame(ctx, WELL), yard = frame(ctx, { ...WELL, yaw: 0 });
   ctx.batch.add("stone", ctx.M.stone, new CylinderGeometry(1, 1.05, 0.9, low ? 12 : 16, 1, true).translate(0, 0.45, 0).applyMatrix4(at));
   ctx.batch.add("flat", ctx.M.flat, unpackMarket(WELL_MESH, low).applyMatrix4(at));
@@ -33,4 +34,10 @@ export function buildWell(ctx: Ctx) {
     return Math.hypot(dx, dz) < (dz < 0.4 ? 2.1 : 1.2) || (dx > -3.2 && dx < -1.4 && dz > -3 && dz < 0.7);
   };
   return { covers };
+}
+
+/** The well and Tanic's workshop across the green: the lived-in ground west of the road. */
+export function buildWell(ctx: Ctx) {
+  const yards = [buildWellYard(ctx), buildWorkshop(ctx)];
+  return { covers: (x: number, z: number) => yards.some((y) => y.covers(x, z)) };
 }

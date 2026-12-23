@@ -5,12 +5,12 @@ import type { BufferGeometry } from "three";
 import { Colliders } from "./collide.ts";
 import { unpackMarket } from "./hearthfen-market.ts";
 import { WELL_MESH, YARD_MESH } from "./hearthfen-well-meshes.ts";
-import { WELL, buildWell } from "./hearthfen-well.ts";
+import { WELL, buildWellYard } from "./hearthfen-well.ts";
 
 function build() {
   const keys: string[] = [];
   const ctx = { batch: { add: (k: string) => void keys.push(k) }, M: {}, col: new Colliders(), h: () => 0, glows: [], smoke: [], fires: [], lamps: [] };
-  return { keys, ctx, yard: buildWell(ctx as never) };
+  return { keys, ctx, yard: buildWellYard(ctx as never) };
 }
 const tris = (g: BufferGeometry) => g.getAttribute("position").count / 3;
 const free = (col: Colliders, x: number, z: number, r = 0.4) => { const p = col.resolve(x, z, r); return Math.hypot(p.x - x, p.z - z) < 1e-6; };

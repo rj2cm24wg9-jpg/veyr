@@ -7,6 +7,7 @@ import { starterScatter } from "../engine/lowTier";
 import { distToPolyline, fbm, rng, smoothstep } from "../engine/noise";
 import { DOOR_H, buildTerrain, rawHeight, type Terrain } from "../engine/terrain";
 import { bannerTex, blockTex, glowTex, shaftTex, signTex, waterNormalTex } from "../engine/textures";
+import { Ford } from "../engine/ford";
 import { River, stations } from "../engine/river";
 import { haunts, RiverLife } from "../engine/riverlife";
 import { Colliders } from "./collide";
@@ -370,11 +371,20 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
   // one mesh for the creek and the river it runs into (engine/river.ts); the creek thins out over the river's own water
   const creek = { pts: CREEK, depth: 1.25, half: 4.2, strips: 8, speed: 0.75, keep: (x: number, z: number) => smoothstep(4.5, 8.5, distToPolyline(x, z, RIVER)) };
   const river = { pts: RIVER, depth: 2.6, half: 12.5, strips: 12, speed: 1 };
-  const stream = new River(root, [creek, river], { x: RIVER_X - 9, z: 0, gap: 6, count: 4 }, waterNormalTex(), WATER, rawHeight);
+  // the hunters' ford: stepping stones from the village's west side to the campfire in the glade
+  const bed = stations(creek, rawHeight);
+  const ford = new Ford(bed.reduce((p, q) => (Math.abs(q.x + 15) < Math.abs(p.x + 15) ? q : p)), 3.5);
+  for (const g of ford.geometries(rawHeight)) batch.add("flat", M.flat, g);
+  anchors.ford = new THREE.Vector3(ford.at.x, ford.face, ford.at.z);
+  // stones carry a walker at full pace, and sound of hard ground rather than grass
+  const { waterAt, pathAt } = terrain;
+  terrain.waterAt = (x, z) => (ford.on(x, z) ? Math.min(0.25, waterAt(x, z)) : waterAt(x, z));
+  terrain.pathAt = (x, z) => (ford.on(x, z) ? 1 : pathAt(x, z));
+  const stream = new River(root, [creek, river], { x: RIVER_X - 9, z: 0, gap: 6, count: 4 }, waterNormalTex(), WATER, rawHeight, ford);
   const riverLife = new RiverLife(
     root,
-    [...haunts(stations(creek, rawHeight), 9, 3.3, 100, 0.8), ...haunts(stations(river, rawHeight), 11, 8.5, 500, 5)],
-    stream, WATER.uWTime, terrain.waterAt,
+    [...haunts(bed, 9, 3.3, 100, 0.8), ...haunts(stations(river, rawHeight), 11, 8.5, 500, 5)],
+    stream, WATER.uWTime, terrain.waterAt, ford,
   );
 
   // Broken Kingsbridge
@@ -1044,7 +1054,7 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
   const groundAt = (x: number, z: number) => {
     let y = terrain.heightAt(x, z);
     for (const d of decks) if (x >= d.minX && x <= d.maxX && z >= d.minZ && z <= d.maxZ) y = Math.max(y, d.y);
-    return y;
+    return Math.max(y, ford.heightAt(x, z));
   };
   nodes.push(...seamNodes(root, "over", groundAt, col));
   void glowTex;

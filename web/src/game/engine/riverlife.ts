@@ -10,6 +10,7 @@
  */
 import * as THREE from "three";
 import { tag } from "./tag.ts";
+import type { Ford } from "./ford.ts";
 import type { River, Station } from "./river.ts";
 
 /** Most drawn at once, by quality. */
@@ -126,10 +127,13 @@ export class RiverLife {
   private spots: readonly Haunt[];
   private river: River;
   private depthAt: (x: number, z: number) => number;
+  private ford?: Ford;
 
   /** `time` is the water's own clock. `depthAt` is 0..1, how much of a place is water (the terrain's own `waterAt`). */
-  constructor(parent: THREE.Object3D, spots: readonly Haunt[], river: River, time: { value: number }, depthAt: (x: number, z: number) => number) {
-    this.spots = spots;
+  constructor(parent: THREE.Object3D, spots: readonly Haunt[], river: River, time: { value: number }, depthAt: (x: number, z: number) => number, ford?: Ford) {
+    // no trout lies among the stones people cross by
+    this.spots = ford ? spots.filter((h) => Math.hypot(h.x - ford.at.x, h.z - ford.at.z) > 3) : spots;
+    this.ford = ford;
     this.river = river;
     this.depthAt = depthAt;
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, side: THREE.DoubleSide });
@@ -151,11 +155,11 @@ export class RiverLife {
   /** How many are on show, for tests and the debug hook. */
   shown() {
     const live = (v: THREE.Vector4) => v.w > 0;
-    return { fish: this.a.slice(0, FISH).filter(live).length, flies: this.a.slice(FISH).filter(live).length, at: this.a.map((v, i) => ({ x: v.x, y: v.y, z: v.z, fly: i >= FISH, up: v.w > 0 && this.b[i].w === 1 })).filter((_, i) => live(this.a[i])), aloft: this.b.slice(0, FISH).filter((v, i) => live(this.a[i]) && v.w > 0).length };
+    return { ford: this.ford?.stones, fish: this.a.slice(0, FISH).filter(live).length, flies: this.a.slice(FISH).filter(live).length, at: this.a.map((v, i) => ({ x: v.x, y: v.y, z: v.z, fly: i >= FISH, up: v.w > 0 && this.b[i].w === 1 })).filter((_, i) => live(this.a[i])), aloft: this.b.slice(0, FISH).filter((v, i) => live(this.a[i]) && v.w > 0).length };
   }
 
   update(s: Scene, splash: Splash) {
-    this.wade(s);
+    this.wade(s, splash);
     if (Math.abs(s.now - this.scanned) > 0.5) {
       this.scanned = s.now;
       const off = (h: Haunt) => (h.x - s.eye.x) ** 2 + (h.z - s.eye.z) ** 2;
@@ -170,15 +174,23 @@ export class RiverLife {
   }
 
   /** The water bends away from whoever walks in it. Foam and spray are the ground-effects lane's (FORD-01). */
-  private wade(s: Scene) {
+  private wade(s: Scene, splash: Splash) {
     for (const b of s.bodies) {
       const was = this.waded.get(b);
       if (!was) { this.waded.set(b, { x: b.x, z: b.z }); continue; }
       const gone = Math.hypot(b.x - was.x, b.z - was.z);
-      if (gone < 1.1) continue;
+      const awash = this.ford?.awash(b.x, b.z);
+      if (gone < (awash ? 0.7 : 1.1)) continue;
       was.x = b.x;
       was.z = b.z;
-      if (gone < 4 && this.depthAt(b.x, b.z) > 0.3) this.river.ring(b.x, b.z, 0.5);
+      if (gone > 4) continue;
+      if (this.ford?.on(b.x, b.z)) {
+        // ankle deep: a footfall slaps the sheet of water off the stone
+        if (awash) {
+          this.river.ring(b.x, b.z, 0.6);
+          splash(b.x, this.ford.face, b.z, 0.45);
+        }
+      } else if (this.depthAt(b.x, b.z) > 0.3) this.river.ring(b.x, b.z, 0.5);
     }
   }
 

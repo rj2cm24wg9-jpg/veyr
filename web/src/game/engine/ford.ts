@@ -1,0 +1,110 @@
+/**
+ * WATER-01: a ford of stepping stones. Some stand dry and some lie awash, so whoever crosses keeps their pace and wets
+ * their feet. The stones say how high the going is, whether it is under water there, and where the river's face
+ * (engine/river.ts) should break against them. Everything follows from where the ford is laid, so every player has the
+ * same one and nothing is saved.
+ */
+import * as THREE from "three";
+import type { Station } from "./river.ts";
+
+/** Most stones one ford may have: the size of the shader's list. */
+export const STONES = 9;
+/** How far to either side of the line of stones a foot still finds one. */
+const TREAD = 0.75;
+
+export type Stone = { x: number; z: number; r: number; /** its top against the water's face: below 0 it is awash */ top: number };
+
+export class Ford {
+  readonly stones: Stone[];
+  readonly face: number;
+  /** the middle, and how far out anything of the ford reaches */
+  readonly at: { x: number; z: number; r: number };
+
+  /** Laid square across the stream at a station; `reach` is how far from the middle the outermost stones lie. */
+  constructor(s: Station, reach: number) {
+    this.face = s.y;
+    this.stones = Array.from({ length: STONES }, (_, i) => {
+      const across = (i / (STONES - 1)) * 2 - 1;
+      const off = Math.sin(i * 2.4 + 0.6) * 0.17;
+      const edge = i === 0 || i === STONES - 1;
+      return {
+        x: s.x - s.tz * across * reach + s.tx * off,
+        z: s.z + s.tx * across * reach + s.tz * off,
+        r: 0.46 + 0.08 * Math.sin(i * 1.7 + 1),
+        top: edge ? 0.14 : i % 2 ? 0.07 : -0.09,
+      };
+    });
+    this.at = { x: s.x, z: s.z, r: reach + 2.6 };
+  }
+
+  /** How high the going is over the water's face, or null off the stones. A stride carries from one to the next. */
+  private tread(x: number, z: number): number | null {
+    if (Math.abs(x - this.at.x) > this.at.r || Math.abs(z - this.at.z) > this.at.r) return null;
+    let best = TREAD, top: number | null = null;
+    for (let i = 0; i + 1 < this.stones.length; i++) {
+      const a = this.stones[i], b = this.stones[i + 1];
+      const dx = b.x - a.x, dz = b.z - a.z;
+      const k = Math.min(1, Math.max(0, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz)));
+      const d = Math.hypot(x - a.x - dx * k, z - a.z - dz * k);
+      if (d < best) { best = d; top = a.top + (b.top - a.top) * k; }
+    }
+    return top;
+  }
+
+  /** The height to stand at, or -Infinity off the stones. */
+  heightAt(x: number, z: number): number {
+    const t = this.tread(x, z);
+    return t === null ? -Infinity : this.face + t;
+  }
+
+  /** On the stones, wet or dry. */
+  on(x: number, z: number): boolean {
+    return this.tread(x, z) !== null;
+  }
+
+  /** On the stones with the water over them. */
+  awash(x: number, z: number): boolean {
+    const t = this.tread(x, z);
+    return t !== null && t < 0;
+  }
+
+  /** One worn slab for each stone, in world space, standing on the bed. */
+  geometries(bedAt: (x: number, z: number) => number): THREE.BufferGeometry[] {
+    return this.stones.map((s, n) => slab(s, this.face, Math.min(bedAt(s.x, s.z) - 0.15, this.face + s.top - 0.3), n));
+  }
+}
+
+function slab(s: Stone, face: number, foot: number, seed: number): THREE.BufferGeometry {
+  const SIDES = 9;
+  const top = face + s.top;
+  // out from the middle and down: the worn crown, its rounded rim, the shoulder, the foot
+  const rings: [number, number][] = [[0.62, top], [0.93, top - 0.025], [1.05, top - 0.11], [1.18, foot]];
+  const pos = [s.x, top + 0.008, s.z], idx: number[] = [];
+  rings.forEach(([out, y], k) => {
+    for (let i = 0; i < SIDES; i++) {
+      const a = (i / SIDES) * Math.PI * 2 + seed;
+      const r = s.r * out * (1 + 0.13 * Math.sin(a * 2 + seed * 2.1) + 0.06 * Math.sin(a * 5 + seed));
+      pos.push(s.x + Math.cos(a) * r, y, s.z + Math.sin(a) * r);
+      const j = (i + 1) % SIDES, here = 1 + k * SIDES, up = here - SIDES;
+      if (k === 0) idx.push(0, here + j, here + i);
+      else idx.push(up + i, up + j, here + i, up + j, here + j, here + i);
+    }
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  const uv: number[] = [], col: number[] = [];
+  for (let i = 0; i < pos.length; i += 3) {
+    const [x, y, z] = [pos[i], pos[i + 1], pos[i + 2]];
+    uv.push(x * 0.5 + seed * 0.37, z * 0.5 + y * 0.5);
+    // pale where feet wear it, dark where the water keeps it wet, a little moss on the shoulders of the dry ones
+    const wet = Math.min(1, Math.max(0, (face + 0.09 - y) / 0.12));
+    const shade = (0.2 + 0.03 * Math.sin(seed * 3.3) + 0.03 * Math.sin(x * 7.3 + z * 5.1) + (i === 0 ? 0.03 : 0)) * (1 - 0.5 * wet);
+    const moss = s.top > 0 && i > 0 && y > face ? 0.35 + 0.3 * Math.sin(x * 9 + z * 7) : 0;
+    col.push(shade * (1 - moss * 0.45), shade * (0.95 - moss * 0.12), shade * (0.86 - moss * 0.5));
+  }
+  g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  return g;
+}

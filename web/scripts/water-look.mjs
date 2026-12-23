@@ -22,7 +22,8 @@ const step = async (n) => {
 const VIEWS = [
   ["creek", 9, 40, 0.75, 0.3, 17.2, 4.5], ["bridge", 3, 36, 0.15, 0.42, 10, 5], ["river", 71, 16, 0.9, 0.3, 17.2, 5],
   ["span", 82, 0, 0.1, 0.35, 11, 5], ["wade", 24, 48.4, 1.4, 0.45, 12, 4.5], ["night", 9, 40, 0.75, 0.3, 22.5, 4.5],
-  ["leap", 24, 45, 0.15, 0.42, 12, 2.5], ["rain", 24, 48.4, 1.4, 0.45, 12, 4.5],
+  ["leap", 24, 45, 0.15, 0.42, 12, 2.5], ["ford", -18.5, 37.4, 0.55, 0.34, 17.2, 3.6], ["cross", -14.4, 37.2, 0, 0.5, 12, 3.6],
+  ["rain", 24, 48.4, 1.4, 0.45, 12, 4.5],
 ];
 let feeding = true;
 try {
@@ -67,6 +68,25 @@ try {
         }
         await step(8);
       }
+    }
+    // hold W over the creek by the hunters' ford and write down how it went; the still is taken in midstream
+    if (name === "cross") {
+      const walk = (log.cross = []);
+      // (an older build has no stones: the same line is waded)
+      const [a, b] = [{ x: -14.28, z: 37.86 }, { x: -15.51, z: 44.71 }];
+      const yaw = Math.atan2(b.x - a.x, b.z - a.z);
+      await V("teleport", a.x - Math.sin(yaw), a.z - Math.cos(yaw), "over");
+      await V("face", yaw, pitch);
+      await page.keyboard.down("KeyW");
+      for (let k = 0, shot = false; k < 90; k++) {
+        await V("renderMin", 100000);
+        await V("step", 6);
+        const s = await V("state");
+        walk.push([+s.x.toFixed(2), +s.y.toFixed(2), +s.z.toFixed(2)]);
+        if (!shot && s.z > 41) { shot = true; await step(1); await page.screenshot({ path: `${out}/${tag}-${phone ? "phone-" : ""}${quality}-midstream.png` }); log.midstream = await V("river").catch(() => null); }
+        if (s.z > 46) break;
+      }
+      await page.keyboard.up("KeyW");
     }
     const p = `${out}/${tag}-${phone ? "phone-" : ""}${quality}-${name}.png`;
     await page.screenshot({ path: p });

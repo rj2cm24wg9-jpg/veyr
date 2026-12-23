@@ -10,6 +10,7 @@
  */
 import * as THREE from "three";
 import type { WATER } from "./kit.ts";
+import { type Ford, STONES } from "./ford.ts";
 import { tag } from "./tag.ts";
 
 /** Rings on the water at one time. */
@@ -98,7 +99,7 @@ export class River {
   private next = 0;
   private rain = { value: 0 };
 
-  constructor(parent: THREE.Object3D, courses: readonly Course[], piers: Piers, ripples: THREE.Texture, shared: typeof WATER, heightAt: (x: number, z: number) => number) {
+  constructor(parent: THREE.Object3D, courses: readonly Course[], piers: Piers, ripples: THREE.Texture, shared: typeof WATER, heightAt: (x: number, z: number) => number, ford?: Ford) {
     this.material = new THREE.MeshPhongMaterial({
       color: 0xffffff, specular: 0x000000, shininess: 10, transparent: true, depthWrite: false,
       normalMap: ripples, normalScale: new THREE.Vector2(0.001, 0.001), // sampled by the code below; the light sees flat water
@@ -106,6 +107,8 @@ export class River {
     const own = {
       uRing: { value: this.rings },
       uRain: this.rain,
+      uFord: { value: ford ? new THREE.Vector3(ford.at.x, ford.at.z, ford.at.r) : new THREE.Vector3(0, 0, -1) },
+      uStone: { value: Array.from({ length: STONES }, (_, i) => { const s = ford?.stones[i]; return s ? new THREE.Vector4(s.x, s.z, s.r, s.top) : new THREE.Vector4(0, 0, 0, 0); }) },
       uPiers: { value: new THREE.Vector4(piers.x, piers.z, piers.gap, piers.count) },
     };
     this.material.onBeforeCompile = (shader) => {
@@ -116,7 +119,7 @@ export class River {
         .replace("#include <color_fragment>", FRAGMENT_TINT)
         .replace("#include <opaque_fragment>", FRAGMENT_FACE);
     };
-    this.material.customProgramCacheKey = () => "river1";
+    this.material.customProgramCacheKey = () => "river2";
     this.mesh = tag(new THREE.Mesh(riverGeometry(courses, heightAt), this.material), "water");
     this.mesh.name = "river";
     this.mesh.receiveShadow = true;
@@ -153,6 +156,7 @@ const FRAGMENT_HEAD = /* glsl */ `#include <common>
 varying vec3 vRPos; varying vec2 vRUv; varying vec2 vRFlow; varying vec3 vRBed; varying float vRSpeed;
 uniform float uWTime; uniform vec3 uWSun; uniform vec3 uWSunCol; uniform vec3 uWZenith;
 uniform vec4 uRing[${RINGS}]; uniform float uRain; uniform vec4 uPiers;
+uniform vec3 uFord; uniform vec4 uStone[${STONES}];
 float rHash(vec2 p) { p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); }`;
 
 /** The water's own colour, before the light: silt over a near bed, bottle green over a far one. */
@@ -160,6 +164,20 @@ const FRAGMENT_TINT = /* glsl */ `#include <color_fragment>
 // the bank is not ruled with a straight edge: stones and roots push the shallows about
 vec2 rBank = texture2D(normalMap, vRPos.xz * 0.115).xy * 2.0 - 1.0, rNook = texture2D(normalMap, vRPos.zx * 0.43 + 0.3).xy * 2.0 - 1.0;
 float rBed = vRBed.x + (rBank.x * 0.22 + rNook.y * 0.12) * smoothstep(0.8, 0.1, vRBed.x);
+// a ford's stones: a thin sheet slides over those that lie awash, and the stream breaks in a collar round every one
+float rCollar = 0.0;
+if (distance(vRPos.xz, uFord.xy) < uFord.z) {
+  vec2 rRun = normalize(vRFlow);
+  for (int i = 0; i < ${STONES}; i++) {
+    vec4 s = uStone[i];
+    vec2 d = vRPos.xz - s.xy;
+    float down = dot(d, rRun), side = abs(dot(d, vec2(-rRun.y, rRun.x))), gap = length(d) - s.z;
+    if (s.w < 0.0) rBed = mix(-s.w, rBed, smoothstep(-0.05, 0.14, gap));
+    float lace = smoothstep(0.15, 0.02, abs(gap - 0.05 + rNook.x * 0.05)) * (0.75 + 0.25 * smoothstep(0.3, -0.3, down));
+    float tail = smoothstep(0.11, 0.0, abs(side - s.z * 0.7 - max(down, 0.0) * 0.1)) * smoothstep(0.0, 0.4, down) * exp(-max(down, 0.0) * 1.1);
+    rCollar = max(rCollar, max(lace, tail * 0.6));
+  }
+}
 float rDeep = 1.0 - exp(-max(rBed, 0.0) * 1.0);
 diffuseColor.rgb = mix(vec3(0.21, 0.17, 0.085), vec3(0.026, 0.074, 0.078), smoothstep(0.1, 0.85, rDeep));
 diffuseColor.a = mix(0.3, 0.86, rDeep);`;
@@ -249,6 +267,7 @@ const FRAGMENT_FACE = /* glsl */ `{
     float churn = smoothstep(1.5, 0.4, off) * step(0.0, past) * exp(-past * 0.5);
     foam += (arm * 0.9 + churn * 0.6) * smoothstep(0.34, 0.74, grain);
   }
+  foam += rCollar * smoothstep(0.3, 0.66, grain + rCollar * 0.12) * 0.62;
   foam = clamp(foam + crest * 0.4, 0.0, 0.9);
   vec3 froth = hor * 0.72 + uWSunCol * 0.2 * sunUp + vec3(0.02);
   outgoingLight = mix(outgoingLight, froth, foam);

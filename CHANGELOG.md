@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### An archery target for your yard
+
+- **Build a target and shoot at it.** 6 wood and 8 fibre, and any bow. Six arrows make an end, scored gold 10, inner 8, red 5, outer 2, and each one stands in the straw where it struck.
+- **Arrows fall.** Aim level from far back and they land low; hold higher, or draw fully for a flatter shot. The target tells you which way you were out.
+- Stand six paces off or more for it to count. Your best end and farthest gold are kept. Practice only: no experience, coin or marks.
+- Best in first person, where the height is yours to judge; over the shoulder it is found for you, with a less steady hand. Single player only. Route: `web/scripts/homestead-archery.mjs [--touch]`.
+
 ### A gate for your walls
 
 - **Build a gate and use it.** Two leaves of palisade logs (8 wood, 1 iron) that open and shut with E or a tap. Shut, it stops everyone, you included; it stays as you left it.

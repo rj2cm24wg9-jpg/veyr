@@ -15,7 +15,7 @@ export const WORLD_BOUNDS = { minX: -112, maxX: 236, minZ: -72, maxZ: 212 } as c
 export const PLOT = { x: 6, z: -53, cells: 10, step: 2, height: 2.4, reach: 7 } as const;
 export const BUILD_LIMIT = 240;
 export type PieceKind = string;
-export type PieceInteraction = { piece: Piece; say: (text: string) => void; openChest: () => void; rest: () => void; warmUp: () => void; openCraft: () => void; steady?: () => void; light?: () => void; swing?: () => void };
+export type PieceInteraction = { piece: Piece; say: (text: string) => void; openChest: () => void; rest: () => void; warmUp: () => void; openCraft: () => void; steady?: () => void; light?: () => void; swing?: () => void; pull?: () => void };
 export type PieceDef = {
   name: string;
   cost: readonly (readonly [id: string, n: number])[];
@@ -196,6 +196,11 @@ const STONE_PIECES: Record<string, PieceDef & { geometry: () => BufferGeometry }
     interaction: { label: "Steady the quintain", run: (c: PieceInteraction) => c.steady?.() },
     geometry: look([[box(0.24, 2.8, 0.24, 0, 1.4), timber], [box(1.3, 0.14, 0.14, 0, 0.07), timber], [box(0.14, 0.14, 1.3, 0, 0.07), timber],
       [box(2.9, 0.14, 0.14, 0.15, 2.87), oak], [box(0.4, 1.2, 0.4, -1.3, 2.1), 0xb59a6a]]) },
+  /** Six arrows to an end (systems/archery-target.ts). This plain shape stands in until its model has loaded (world/archery-target-view.ts). */
+  archery_target: { name: "Archery target", footprint: "prop", cost: [["mat_wood", 6], ["mat_fibre", 8]], collision: [[0, 0.05, 1.7, 0.6]],
+    interaction: { label: "Archery target", run: (c: PieceInteraction) => c.pull?.() },
+    geometry: look([[box(0.12, 1.95, 0.12, -0.7, 0.97), timber], [box(0.12, 1.95, 0.12, 0.7, 0.97), timber], [new CylinderGeometry(0.62, 0.62, 0.36, 18).rotateX(Math.PI / 2).translate(0, 1.32, 0.18), 0xb59a6a],
+      [new CylinderGeometry(0.4, 0.4, 0.03, 18).rotateX(Math.PI / 2).translate(0, 1.32, 0.375), 0x8a2f24], [new CylinderGeometry(0.1, 0.1, 0.03, 12).rotateX(Math.PI / 2).translate(0, 1.32, 0.39), 0xd4a755]]) },
   /** Lit after dark, it calls raiders to the homestead (systems/raid.ts). This plain shape stands in until its model has loaded. */
   watchfire: { name: "Watchfire", footprint: "prop", cost: [["mat_wood", 6], ["mat_stone", 6], ["mat_iron", 2]], collision: [[0, 0, 0.7, 0.7]],
     interaction: { label: "Light the watchfire", run: (c: PieceInteraction) => c.light?.() },
@@ -275,7 +280,7 @@ export function wallBetween(pieces: readonly Piece[], ax: number, az: number, bx
   return pieces.some((p) => {
     if (!edgePiece(p.kind) || p.kind === "fence") return false;
     const at = piecePoint(p), side = p.turn % 2 === 1;
-    if (Math.hypot(at.x - ax, at.z - az) > 8) return false;
+    if (Math.hypot(at.x - ax, at.z - az) > Math.max(8, Math.hypot(bx - ax, bz - az) + 2)) return false;
     return collisionOf(p).some(([ox0, oz0, w, d]) => {
       // a piece's own offsets turned to the world, as its colliders are
       const c = Math.round(Math.cos(p.turn * Math.PI / 2)), s = Math.round(Math.sin(p.turn * Math.PI / 2));

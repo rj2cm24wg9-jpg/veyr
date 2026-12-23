@@ -82,6 +82,8 @@ export type Codex = {
   qb?: number;
   /** the watchfire: raids held, and the last night one was held (see systems/raid.ts) */
   wf?: { held: number; world: string; night: number };
+  /** the archery target: the best end of six, and the farthest gold in metres (see systems/archery-target.ts) */
+  at6?: { best: number; gold: number };
   /** Techniques held in focus (see data/disciplines.ts) */
   fo?: string[];
   /** Techniques already announced as open */

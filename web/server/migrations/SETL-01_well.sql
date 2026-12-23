@@ -37,6 +37,7 @@ insert into vm_home_piece_defs (kind, name, footprint, wall, storage, cost, stat
   ('banner', 'Banner', 'prop', false, 0, '[["mat_plank",2],["mat_fibre",4]]'::jsonb, null, null),
   ('well', 'Well', 'prop', false, 0, '[["mat_stone",10],["mat_wood",4],["mat_iron",1]]'::jsonb, null, null),
   ('quintain', 'Quintain', 'prop', false, 0, '[["mat_wood",8],["mat_fibre",4],["mat_iron",1]]'::jsonb, null, null),
+  ('archery_target', 'Archery target', 'prop', false, 0, '[["mat_wood",6],["mat_fibre",8]]'::jsonb, null, null),
   ('watchfire', 'Watchfire', 'prop', false, 0, '[["mat_wood",6],["mat_stone",6],["mat_iron",2]]'::jsonb, null, null)
 on conflict (kind) do update set name = excluded.name, footprint = excluded.footprint, wall = excluded.wall, storage = excluded.storage, cost = excluded.cost, station = excluded.station, upgrade = excluded.upgrade;
 

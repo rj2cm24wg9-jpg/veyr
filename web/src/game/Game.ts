@@ -135,6 +135,8 @@ import { createHomesteadView } from "./world/homestead-view";
 import { loadModel as loadPieceModel } from "./engine/models";
 import { pieceGeometry } from "./world/piece-model";
 import { createGateView } from "./world/gate-view";
+import { createTargetView, type StandingTarget } from "./world/archery-target-view";
+import { TARGET, endOver, newEnd, score, shootTarget, shotWord, targetLabel, targetTally } from "./systems/archery-target";
 import { createQuintainView, type StandingQuintain } from "./world/quintain-view";
 import { RAID, arrivals, lightRaid, nightOf, raidPay, stepRaid, watchfireLabel, type Raid } from "./systems/raid";
 import { clearLine, nextOnRoute, routeField, routeGrid, type RouteField, type RouteGrid } from "./systems/raid-route";
@@ -1123,6 +1125,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let homeView: ReturnType<typeof createHomesteadView> | null = null;
   let yard: ReturnType<typeof createQuintainView> | null = null;
   let gateView: ReturnType<typeof createGateView> | null = null;
+  let targetView: ReturnType<typeof createTargetView> | null = null;
   let homeReady = false;
   let homeBusy = false;
   let building = false;
@@ -2325,6 +2328,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     homeView.refresh(homestead, homeReady);
     yard = createQuintainView(homeView);
     gateView = createGateView(homeView);
+    targetView = createTargetView(homeView, weapons01Url("shared_weapon_arrow_plain.glb"));
     world.root.add(homeView.root);
     heldModels.hammer = quality !== "low";
     buildMeshy20(world.root, world.groundAt, world.col, quality);
@@ -3537,6 +3541,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         if (d >= best) continue;
         best = d;
         prompt = BUILD[piece.kind].gate ? (piece.open ? "Shut the gate" : gateBlows.get(pieceKey(piece)) ? `Open the gate · holding ${RAID.gate - gateBlows.get(pieceKey(piece))!}/${RAID.gate}` : "Open the gate")
+          : piece.kind === "archery_target" ? targetLabel(archeryTargets().find((t) => t.key === pieceKey(piece))?.end ?? null, targetView?.stuck(pieceKey(piece)) ?? 0, codex.at6, mainWeapon().family === "bow")
           : piece.kind === "quintain" ? quintainLabel(codex.qr ?? 0)
           : piece.kind === "watchfire" ? watchfireLabel(raid && raidKey === pieceKey(piece) ? raid : null, raiders.filter((m) => m.alive).length, isNight(hour), heldTonight()) : interiorLabel(homestead, piece, pieceKey(piece), hour, act.label);
         promptAct = () => act.run({
@@ -3544,6 +3549,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           openChest: () => { chestKey = pieceKey(piece); push(); },
           light: () => lightWatchfire(piece),
           swing: () => swingGate(piece),
+          pull: () => pullArrows(piece),
           steady: () => {
             const s = quintains().find((q) => q.key === pieceKey(piece));
             if (s) { s.q.spin = 0; s.q.run = 0; }
@@ -3680,6 +3686,62 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
     yard?.update();
     if (homeReady && P.zone === "over") gateView?.update(homestead, dt);
+  }
+
+  // ------------------------------------------------------------ the archery target (systems/archery-target.ts)
+  const archeryTargets = (): StandingTarget[] => (homeReady && P.zone === "over" && targetView?.sync(homestead)) || [];
+  function pullArrows(piece: Piece) {
+    const s = archeryTargets().find((t) => t.key === pieceKey(piece));
+    if (!s) return;
+    const had = targetView!.stuck(s.key) > 0 || !!s.end;
+    targetView!.pull(s.key);
+    s.end = null;
+    if (had) audio.pickup();
+    say(had ? "Arrows pulled. A fresh end." : targetTally(codex.at6));
+  }
+  /** Looses at the target the archer is aiming at, if there is one and nothing built stands in the way. */
+  function shootAtTarget(full: boolean): boolean {
+    let best: { s: StandingTarget; shot: NonNullable<ReturnType<typeof shootTarget>> } | null = null;
+    const stray = [rng() * 2 - 1, rng() * 2 - 1] as const;
+    for (const s of archeryTargets()) {
+      const shot = shootTarget({ x: P.x - s.x, z: P.z - s.z, eye: P.y + eyeStature - 0.13 - s.y, yaw: view.first ? camYaw : P.yaw, pitch: camPitch }, s.yaw, full, view.first, stray);
+      const fx = s.x + Math.sin(s.yaw) * 0.7, fz = s.z + Math.cos(s.yaw) * 0.7;
+      if (shot && (!best || shot.d < best.shot.d) && !wallBetween(homestead.pieces, P.x, P.z, fx, fz)) best = { s, shot };
+    }
+    if (!best) return false;
+    const { s, shot } = best;
+    // an end that is over makes way for the next with its first arrow
+    if (s.end && endOver(s.end)) { s.end = null; targetView!.pull(s.key); }
+    const counts = shot.d >= TARGET.near;
+    const end = counts ? s.end ??= newEnd() : null;
+    if (end && endOver(end)) return true;
+    // counted as it is loosed, so a quick second arrow cannot slip in as a seventh; told as it lands
+    const last = end ? score(end, shot.points) : false;
+    const n = end?.shots.length ?? 0, total = end?.total ?? 0;
+    targetView!.loose(s, new THREE.Vector3(P.x + Math.sin(P.yaw) * 0.6, P.y + 1.35, P.z + Math.cos(P.yaw) * 0.6), shot, () => {
+      const y = s.y + TARGET.high + 0.9;
+      if (shot.points) {
+        audio.hit(shot.points === 10);
+        dust.burst(shot.points === 10 ? 12 : 6, s.x + Math.sin(s.yaw) * 0.5, s.y + TARGET.high, s.z + Math.cos(s.yaw) * 0.5, 1, 0xd8b46a, 0.4, 0.2, { up: 0.5 });
+      }
+      if (!end) return floater(shot.points ? "Too close to count" : "Miss", s.x, y, s.z, "info");
+      floater(`${shotWord(shot)}  ·  ${total} (${n}/${TARGET.arrows})`, s.x, y, s.z, shot.points === 10 ? "crit" : "info");
+      const was = codex.at6 ?? { best: 0, gold: 0 };
+      const gold = shot.points === 10 ? Math.max(was.gold, Math.floor(shot.d)) : was.gold;
+      const top = last && total > was.best;
+      if (top || gold > was.gold) {
+        codex.at6 = { best: top ? total : was.best, gold };
+        saveCodex(codexId, codex);
+      }
+      if (!last) return;
+      if (top) { audio.reward(); showBanner("BEST END", `${total} of ${TARGET.arrows * 10}`); }
+      else say(`End: ${total} of ${TARGET.arrows * 10}. Your best is ${was.best}.`);
+    });
+    return true;
+  }
+  function updateTargets(dt: number) {
+    if (archeryTargets().length || (building && buildKind === "archery_target")) targetView?.want();
+    targetView?.update(dt);
   }
 
   // ------------------------------------------------------------ the watchfire (systems/raid.ts)
@@ -4986,7 +5048,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const struck = arrowTargets(inLine, swingSlot);
       for (const t of struck) t.go();
       const last = struck[struck.length - 1];
-      looseArrow(last ? Math.hypot(last.x - P.x, last.z - P.z) : reach);
+      if (last || !shootAtTarget(heavy)) looseArrow(last ? Math.hypot(last.x - P.x, last.z - P.z) : reach);
     }
     // a bow shows its arrow in flight (looseArrow), not a blade's swing
     if (!atEye && !bwDef) flashes.arc(ax, P.y + 1.15, az, P.yaw, reach * 0.8, P.action === "light3" || heavy, w.id === "wpn_cookie_blade" ? 0xffb0a0 : 0xffe6b8, P.action === "light2");
@@ -7228,6 +7290,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
       updateQuintains(sim ? dt : 0);
       updateRaid(sim ? dt : 0);
+      updateTargets(sim ? dt : 0);
       worldUpdate(sim ? dt : rdt * 0.5, rdt);
       nanCheck("world");
       dust.update(rdt);
@@ -9049,6 +9112,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       terrainPickups.dispose();
       yard?.dispose();
       gateView?.dispose();
+      targetView?.dispose();
       homeView?.dispose();
       canvas.removeEventListener("wheel", onWheel);
       window.removeEventListener("keydown", onKeyDown);
@@ -9988,6 +10052,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       wear: (id: string) => { const it = items.find((s) => s.def === id); if (it) api.equip(it.uid); return !!it; },
       raid: () => raid && { wave: raid.wave + 1, phase: raid.phase, t: raid.t, from: raid.from, raiders: raiders.map((m) => ({ key: m.key, k: m.kind, x: m.x, z: m.z, hp: m.hp, alive: m.alive, st: m.state, left: m.t, via: !!m.via, batter: m.batter })), blows: Object.fromEntries(gateBlows) },
       quintains: () => quintains().map((s) => ({ x: s.x, z: s.z, yaw: s.yaw, ...s.q, best: codex.qr ?? 0, blow: codex.qb ?? 0 })),
+      targets: () => archeryTargets().map((s) => ({ x: s.x, z: s.z, yaw: s.yaw, y: s.y, eye: P.y + eyeStature - 0.13, shots: s.end?.shots ?? [], total: s.end?.total ?? 0, stuck: targetView!.stuck(s.key), best: codex.at6 ?? null })),
       homesteadScreen: (x: number, z: number) => {
         const v = new THREE.Vector3(x, groundAt(x, z), z).project(camera);
         const box = canvas.getBoundingClientRect();

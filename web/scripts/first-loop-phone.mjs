@@ -1,7 +1,7 @@
 // What the noticeboard and the loop cards cost a phone: draw calls and triangles (Docs/perf/README.md §3) at the views where
 // they show, with the marker and every keepsake up, on one tier. Frame times are printed too, but this is software
 // rendering: they only compare two builds on the same machine and are never a frame rate.
-//   node scripts/first-loop-phone.mjs --url http://127.0.0.1:4173/ --tier low|high --out <dir> [--label main] [--portrait 1]
+//   node scripts/first-loop-phone.mjs --url http://127.0.0.1:4173/ --tier low|high --out <dir> [--label main] [--portrait 1] [--view board|wake|hives|forge]
 import { writeFileSync } from "node:fs";
 import { arg, open } from "./lib/harness.mjs";
 
@@ -18,6 +18,7 @@ await page.evaluate(() => { const k = Object.keys(localStorage).find((x) => /^ve
 await h.enter("Phone"); await V("god", true);
 const rows = [];
 for (const [name, [x, z, yaw]] of Object.entries(VIEWS)) {
+  if (arg("view", name) !== name) continue;
   await page.evaluate(([x, z, yaw]) => { const g = window.__veyr; g.setHour(11); g.teleport(x, z, "over"); g.face(yaw, 0.18); g.arrive(); }, [x, z, yaw]);
   await page.waitForFunction(() => window.__veyr.bench().loading <= 0, null, { polling: 250 });
   await h.settle(tier === "high" ? 12 : 30);

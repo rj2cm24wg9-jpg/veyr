@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { GameApi, Hud } from "../game/Game";
 import { codes, keyLabel } from "../game/bindings";
 import { boardTally, firstTen, type Notice } from "../game/systems/first-ten.ts";
@@ -9,7 +9,7 @@ import { LOST, guided, pathLost } from "../game/systems/lost-path.ts";
 import { PENN_ID } from "../game/systems/penn-loop.ts";
 import { SWORD_ID } from "../game/systems/sword-loop.ts";
 import { REACH, canRead } from "../game/world/noticeboard-sight";
-import { boardRead, markBoard, nextRead, capOf, castleOf, copperOf, brambleOf, pennOf, swordOf, useBoardRead, wolvesOf } from "./boardRead";
+import { boardRead, markBoard, nextRead, capOf, castleOf, copperOf, dawnOf, brambleOf, pennOf, swordOf, useBoardRead, wolvesOf } from "./boardRead";
 import { Glyph, ItemIcon } from "./icons";
 import { usePanelFocus } from "./usePanelFocus";
 import "./noticeboard.css";
@@ -84,6 +84,10 @@ function Noticeboard({ api, hud, onJournal }: { api: GameApi; hud: Hud; onJourna
   const [fourth] = useState(() => armed && ["new", "read", "done"].includes(boardRead(swordOf(who))));
   const cap = useBoardRead(capOf(who));
   const [dressed] = useState(() => !!worn && ["new", "read", "done"].includes(boardRead(capOf(who))));
+  // the morning after the first supper: the castle notice is new, and taken from here
+  const morning = useBoardRead(dawnOf(who));
+  const [fresh] = useState(() => ["new", "read"].includes(boardRead(dawnOf(who))) && quiet && notices.some((n) => n.id === CASTLE_ID && n.state !== "done"));
+  const take = () => { morning.mark("done"); api.follow(CASTLE_ID); api.press("close"); };
   const beaten = notices.some((n) => n.id === CASTLE_ID && n.state === "done");
   const [sixth] = useState(() => beaten && ["new", "done"].includes(boardRead(castleOf(who))));
   const smoked = notices.some((n) => n.id === PENN_ID && n.state === "done");
@@ -139,7 +143,7 @@ function Noticeboard({ api, hud, onJournal }: { api: GameApi; hud: Hud; onJourna
         {won && <p className="vm-nb-won" role="status"><b>{won[1]}</b> {won[2]}{next && ` Next: ${next.title}, for ${next.giver}.`}</p>}
         <p className="vm-nb-lead">{done === of ? "Every notice here is answered. The road is yours." : `Work for a newcomer, in the order it is best done. ${done} of ${of} done.`}</p>
         <ol className="vm-nb-list vm-scroll">
-          {notices.map((n) => <Pinned key={n.id} n={n} onFollow={() => api.follow(n.id)} pick={pick(n)} />)}
+          {notices.map((n) => <Pinned key={n.id} n={n} onFollow={() => api.follow(n.id)} pick={pick(n)} take={fresh && n.id === CASTLE_ID ? take : undefined} />)}
         </ol>
         <button type="button" className="vm-mbtn vm-nb-journal" onClick={onJournal}>Open the Journal</button>
       </div>
@@ -148,14 +152,17 @@ function Noticeboard({ api, hud, onJournal }: { api: GameApi; hud: Hud; onJourna
 }
 
 /** `pick`: work off the main path, put on the objective line from here before its giver has been spoken to. */
-function Pinned({ n, onFollow, pick }: { n: Notice; onFollow: () => void; pick?: { on: boolean; set: (on: boolean) => void } }) {
+function Pinned({ n, onFollow, pick, take }: { n: Notice; onFollow: () => void; pick?: { on: boolean; set: (on: boolean) => void }; take?: () => void }) {
+  const at = useRef<HTMLLIElement>(null);
+  // under the answered notices on a small screen: bring the new one into view
+  useEffect(() => { if (take) at.current?.scrollIntoView({ block: "nearest" }); }, []);
   const live = n.state === "now" || n.begun || !!pick?.on;
   const step = n.steps.find((s) => s.state === "now");
   return (
-    <li className={`vm-nb-note is-${n.state}`} aria-current={n.state === "now" ? "step" : undefined}>
+    <li ref={at} className={`vm-nb-note is-${n.state}${take ? " is-fresh" : ""}`} aria-current={n.state === "now" ? "step" : undefined}>
       <div className="vm-nb-top">
         <b>{n.title}</b>
-        <em className="vm-nb-stamp">{pick?.on ? "Picked" : n.begun ? "Under way" : STAMP[n.state]}</em>
+        <em className="vm-nb-stamp">{take ? "New this morning" : pick?.on ? "Picked" : n.begun ? "Under way" : STAMP[n.state]}</em>
       </div>
       {n.state !== "done" && <q>{n.plea}</q>}
       {live && (
@@ -173,6 +180,7 @@ function Pinned({ n, onFollow, pick }: { n: Notice; onFollow: () => void; pick?:
           ))}
         </ol>
       )}
+      {take && <button type="button" className="vm-mbtn vm-nb-take" onClick={take}>Take this work</button>}
       {!live && n.state !== "done" && step && <p className="vm-nb-go">{n.gate || `${step.text}. ${step.where}`}</p>}
       <div className="vm-nb-foot">
         <span>{n.giver}</span>

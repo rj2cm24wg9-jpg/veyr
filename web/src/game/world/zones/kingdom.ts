@@ -10,6 +10,7 @@ import { ZONES } from "../../data/zones.ts";
 import { CACHE_DEFS, MOB_SPAWNS, NODE_DEFS } from "../../data/world.ts";
 import { MINE_ENTRANCE, SEAMS } from "../../data/mining";
 import { zoneNodes } from "../nodes";
+import { buildBanditFire } from "../bandit-fire";
 import { bunArch, burgerSign } from "../burger-kit";
 import { BURGER_GATE, BURGER_PROTECTION, BURGER_TRACK, WAYFARERS_REST, burgerPlaceAt } from "../burgerPlaces";
 import {
@@ -1050,12 +1051,14 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
       if (i % 2 === 0) col.circle(W(x), z, 0.4);
     }
   };
+  let campFire: ReturnType<typeof buildBanditFire>;
   {
     tent(105.5, -77, -Math.PI / 2 + 0.3, 2.6, 0x7a6a52);
     tent(88.4, -70.6, 0.4, 2.4, 0x6a5a48);
     tent(106.8, -91.6, -0.8, 2.6, 0x8a7a5a);
     tent(82.4, -86.2, Math.PI / 2 - 0.2, 2.2, 0x6e5e4a);
-    campfire(91.6, -79.4);
+    campFire = buildBanditFire(put, ctx, F(91.6, -79.4, r() * 6));
+    col.circle(W(91.6), -79.4, 0.8);
     stakes(CAMP.x - 1, CAMP.z + 1, 17, 200, 250, 5);
     stakes(CAMP.x - 1, CAMP.z + 1, 17, 285, 335, 6);
     stakes(CAMP.x - 1, CAMP.z + 1, 17, 20, 70, 7);
@@ -1607,8 +1610,8 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
     }
   }
 
-  // only some chimneys smoke (it is a town, not a kiln)
-  const smoke = ctx.smoke.filter((_, i) => i % 2 === 0);
+  // only some chimneys smoke (it is a town, not a kiln); the bandits' fire always does
+  const smoke = ctx.smoke.filter((s, i) => i % 2 === 0 || s === campFire.smoke);
 
   // ------------------------------------------------------------ places
   const regions: Record<string, [string, string]> = {
@@ -1671,6 +1674,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
   // ------------------------------------------------------------ per frame
   const update = (dt: number, t: number) => {
     sails.rotation.z -= dt * 0.55;
+    campFire.tend(root);
     if (bannerGeo && bannerBase && bannerTop) {
       const pos = bannerGeo.getAttribute("position") as THREE.BufferAttribute;
       const arr = pos.array as Float32Array;

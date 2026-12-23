@@ -44,6 +44,11 @@ describe("the market over a reload", () => {
     s.restock();
     assert.equal(stall().left.wpn_stone_pick, 1);
   });
+  it("remembers when the sale was, so a dawn after a reload still counts", () => {
+    stall().sold("wpn_stone_pick", 1, 10);
+    assert.equal(stall().hold("wpn_stone_pick", 1, 11), null);
+    assert.ok(stall().hold("wpn_stone_pick", 1, 7));
+  });
   it("is one character's own", () => {
     act(round(), 0);
     stall().sold("mat_fibre", 1);

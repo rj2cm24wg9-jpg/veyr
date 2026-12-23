@@ -1,0 +1,50 @@
+/* W10: the touch confirm chip beside a placement tap. Soot plate, antique gold, and the ghost's own green or red. */
+.vm-place-chip {
+  --verdict: #70ed9a;
+  position: fixed;
+  z-index: 9;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  width: 222px;
+  padding: 6px;
+  color: #f6ead0;
+  background: #17110be8;
+  border: 1px solid #6d5530;
+  border-top: 3px solid var(--verdict);
+  border-radius: 10px;
+  box-shadow: 0 6px 18px #0009;
+  font: 400 var(--fs-body-s, 13px) "Alegreya Sans", sans-serif;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.vm-place-chip[hidden], .vm-place-chip [hidden] { display: none; }
+.vm-place-chip p { margin: 0 4px 5px; text-align: center; line-height: 1.2; color: var(--verdict); }
+.vm-place-chip[data-verdict="blocked"] p { color: #ffb3a6; }
+.vm-place-chip div { display: flex; justify-content: center; gap: 6px; }
+.vm-place-chip button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 46px;
+  height: 46px;
+  padding: 0;
+  color: #ecd9b0;
+  background: #33271a;
+  border: 1px solid #7a6038;
+  border-radius: 8px;
+  font: 700 var(--fs-body-l, 15px) "Alegreya Sans", sans-serif;
+}
+.vm-place-chip button:active { transform: scale(0.96); }
+.vm-place-chip button:focus-visible { outline: 2px solid #ebc879; outline-offset: 2px; }
+.vm-place-chip [data-do="place"] { min-width: 104px; padding: 0 12px; color: #161f10; background: #93bd7c; border-color: #b9d9a2; }
+.vm-place-chip[data-verdict="salvage"] [data-do="place"] { color: #241805; background: #d3a050; border-color: #ebc879; }
+.vm-place-chip [data-do="place"]:disabled { color: #ffb3a6; background: #3a1c18; border-color: #8f3f36; }
+.vm-place-chip svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.vm-place-chip [data-do="place"]:disabled [data-ok], .vm-place-chip [data-do="place"]:not(:disabled) [data-no] { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .vm-place-chip:not([hidden]) { animation: vm-place-chip 120ms ease-out; }
+  @keyframes vm-place-chip { from { opacity: 0; } }
+}

@@ -9239,6 +9239,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       .then((r) => {
         setItems(r.items);
         audio.pickup();
+        if (s && shopId === "hf_corrin") corrinStock.bought(s.def, n, hour); // back out on his counter
         if (s) say(`Sold ${n > 1 ? n + " " : ""}${item(s.def).name}`);
       })
       .catch(netError);

@@ -182,6 +182,23 @@ describe("buying from Corrin", () => {
     assert.match(view, /corrinStock\.tail\(it\)/);
     assert.match(view, /corrinStock\.sign\(\)/);
   });
+  it("puts what you sell him back on his counter, up to what it holds", () => {
+    const s = new Stock();
+    for (let i = 0; i < 3; i++) s.sold("mat_leather", 1);
+    s.redraw();
+    s.bought("mat_leather", 1);
+    assert.equal(s.left.mat_leather, 1);
+    assert.ok(s.redraw(), "the sold-out tag comes down");
+    assert.equal(s.sign(), "");
+    s.bought("mat_leather", 40);
+    assert.equal(s.left.mat_leather, 3);
+    s.bought("mat_iron", 2); // not a thing he lays out
+    assert.equal(s.tail("mat_iron"), "");
+    const game = readFileSync(new URL("../Game.ts", import.meta.url), "utf8");
+    const sell = game.slice(game.indexOf("  function sell("), game.indexOf("  function onlineHud("));
+    assert.match(sell, /shopId === "hf_corrin"/);
+    assert.match(sell, /setItems\(r\.items\);[^]*corrinStock\.bought\(s\.def, n, hour\)/);
+  });
   it("is what the game's buy() asks, and tells, for Corrin's stall alone", () => {
     const game = readFileSync(new URL("../Game.ts", import.meta.url), "utf8");
     const buy = game.slice(game.indexOf("  function buy("), game.indexOf("  function sell("));

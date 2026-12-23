@@ -107,6 +107,16 @@ export class Stock {
     this.dirty = true;
     this.keep();
   }
+  /** What Corrin buys from you goes back out, if it is a thing he lays out and there is room. */
+  bought(item: string, n: number, hour?: number) {
+    if (hour !== undefined) this.tick(hour);
+    if (!(item in STOCK) || !(n > 0)) return;
+    this.sync();
+    const k = item as Item;
+    this.left[k] = Math.min(STOCK[k], this.left[k] + Math.floor(n));
+    this.dirty = true;
+    this.keep();
+  }
   restock(save = true) {
     this.left = { ...STOCK };
     this.night = false;

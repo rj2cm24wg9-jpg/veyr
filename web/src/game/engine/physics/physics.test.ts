@@ -185,7 +185,7 @@ describe("traps a body must get out of", () => {
   });
   it("is never lifted while it is falling", () => {
     const deck = open((_x, z, feet) => (z >= 1 && z < 6 && feet + 0.58 >= 2 ? 2 : 0));
-    for (const h of [3.5, 4, 4.5]) for (let s = 0; s < 40; s++) {
+    for (const h of [3, 3.5, 4]) for (let s = 0; s < 160; s++) {
       const b = newBody(0, h, -s / 40);
       b.grounded = false;
       b.vz = 6.4;

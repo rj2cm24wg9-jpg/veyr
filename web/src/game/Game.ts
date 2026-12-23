@@ -71,7 +71,7 @@ import { revealSurvey } from "./data/discovery";
 import { PORTALS, SHRINES, STATIONS, STATION_NAMES, ZONES, firstPortalToward, toWorld, zoneAt, type PortalDef, type Station, type ZoneId } from "./data/zones";
 import { buildOverworld, type NodeDef, type Overworld } from "./world/overworld";
 import { STARTER_EXIT } from "./world/excavationProtection";
-import { oreAt } from "./world/excavationOre";
+import { oreAt, POCKETS } from "./world/excavationOre";
 import { buildMeshy20 } from "./world/meshy20";
 import { buildBirchGroves } from "./world/birch_groves";
 import { buildMeshyNpc02 } from "./world/meshy-npc02";
@@ -116,8 +116,10 @@ import { createTechniques } from "./systems/techniques.ts";
 import { BOUNTIES, FINDS, pickBounties, type Find } from "./data/explore";
 import { ENCOUNTERS, type EncounterDef } from "./data/encounters";
 import { encounterLabel, encounterVisible, tollOutcome, travellerOutcome, type EncounterCtx } from "./systems/encounters";
-import { ORES, SEAM_REACH, SEAMS, VEINS, broken, pickFor, seamDamage, seamInFront, veinRefusal, type SeamState, type Vein } from "./data/mining";
+import { ORES, SEAM_REACH, SEAMS, VEINS, broken, pickFor, seamDamage, seamInFront, veinRefusal, type Ore, type SeamState, type Vein } from "./data/mining";
 import type { Block } from "./world/excavation";
+import { oreHidden, pocketFound, reading, readingText, STAKE_COST, STAKE_GAP, STAKE_LIMIT, STAKE_TIER, STAKE_UNLOCK, stakeIssue, type Stake } from "./world/prospect";
+import { createStakeView } from "./world/stakes";
 import { GRAVES, NAME_ALL, NAME_CROWNS, canName, graveLabel, laid, namesLeft } from "./data/naming";
 import { BEASTS, DEEDS, TIPS, freshCodex, loadCodex, nextTip, saveCodex, type Codex } from "./data/codex";
 import { REMATCH, RUMOURS, rematchCrowns, cardView, charmKey, charms, trophies, trophyLines, nextRumour, placesView, remark, studyNext, studyNotes, studyRank } from "./data/renown.ts";
@@ -1115,6 +1117,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let homeView: ReturnType<typeof createHomesteadView> | null = null;
   let homeReady = false;
   let stationFires: ReturnType<typeof createStationFires> | null = null;
+  /** W11: this character can set sounding stakes, and the stakes standing in this world */
+  let prospect: { unlocked: boolean; stakes: Stake[] } = { unlocked: false, stakes: [] };
+  let stakeView: ReturnType<typeof createStakeView> | null = null;
   let homeBusy = false;
   let building = false;
   let removing = false;
@@ -1969,6 +1974,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const w = toWorld("over", st.x, st.z);
       return { text: step.text, sub: step.sub, at: P.zone === "over" ? new THREE.Vector3(w.x, 0, w.z) : wayTo("over") };
     }
+    // tin and coal may lie under the starter cut: whoever can sound for them is sent there first (its rock is stone enough)
+    if (P.zone === "over" && (at.ore === "tin" || at.ore === "coal" || (at.ore === "stone" && inCut(P.x, P.z)))) {
+      const sound = soundingObjective(step.sub, at.short);
+      if (sound) return sound;
+    }
     const seams = SEAMS.filter((s) => s.ore === at.ore);
     const here = seams.filter((s) => s.zone === P.zone).map((s) => toWorld(s.zone, s.x, s.z)).sort((a, b) => Math.hypot(a.x - P.x, a.z - P.z) - Math.hypot(b.x - P.x, b.z - P.z))[0];
     return here
@@ -1976,11 +1986,41 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       : { text: step.text, sub: `${ZONES[seams[0].zone].name} · ${step.sub}`, at: wayTo(seams[0].zone) };
   }
 
+  const sentence = (text: string) => text[0].toUpperCase() + text.slice(1);
+  const stakeFound = (s: Stake) => {
+    const field = world?.terrain.excavation?.field;
+    return !!field && s.pocket >= 0 && pocketFound(field, s.pocket);
+  };
+
+  /** W11: dig out what a stake has found, follow one that has answered, or plant one. Null once the cut has nothing left to find. */
+  function soundingObjective(sub: string, short: readonly Ore[]): { text: string; sub: string; at: THREE.Vector3 } | null {
+    const field = world?.terrain.excavation?.field;
+    if (!field || !prospect.unlocked) return null;
+    for (const s of prospect.stakes) {
+      const vein = POCKETS[s.pocket];
+      const block = vein && short.includes(vein.ore) && stakeFound(s) ? vein.blocks.find((b) => !field.removed(b)) : undefined;
+      if (!block) continue;
+      const { min, max } = field.volume(block);
+      return { text: `Dig out the ${item(ORES[vein.ore].item).name.toLowerCase()}`, sub: `Your stake found it · ${sub}`, at: new THREE.Vector3((min[0] + max[0]) / 2, 0, (min[2] + max[2]) / 2) };
+    }
+    if (!oreHidden(field)) return null;
+    const answered = prospect.stakes.filter((s) => s.pocket >= 0 && !stakeFound(s));
+    const off = (s: Stake) => Math.hypot(s.x - P.x, s.z - P.z);
+    const stake = answered.sort((a, b) => off(a) - off(b))[0];
+    if (stake) {
+      const r = reading(stake)!;
+      return { text: r.bearing === "below" ? "Dig under the stake" : "Follow the pennant", sub: `${sentence(readingText(r))} · ${sub}`, at: new THREE.Vector3(stake.x, 0, stake.z) };
+    }
+    const { minX, maxX, minZ, maxZ } = field.patch;
+    return { text: "Sound the starter cut for ore", sub: `West of Hearthfen · a stake costs 1 ${item(STAKE_COST.id).name} · ${sub}`, at: new THREE.Vector3((minX + maxX) / 2, 0, (minZ + maxZ) / 2) };
+  }
+
   /** Beside your own furnace or forge, or an ore seam on the way to bronze: the refining step speaks over the road. */
   function atRefining(): boolean {
     // until the opening is told or a pick is in the bag, the opening keeps the line
     if (!isDone(quests, "q_bell") && !items.some((s) => item(s.def).moveset.includes("pick"))) return false;
     if (P.zone === "over" && piecesNear(homestead, null, P, 5).some((p) => isFireStation(p.kind))) return true;
+    if (P.zone === "over" && prospect.unlocked && inCut(P.x, P.z)) return true;
     return SEAMS.some((s) => {
       if (s.zone !== P.zone || (s.ore !== "copper" && s.ore !== "tin" && s.ore !== "coal")) return false;
       const w = toWorld(s.zone, s.x, s.z);
@@ -2355,6 +2395,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       audio.ember();
       made.forEach(([id, n], i) => floater(`+${n} ${item(id).name}`, mouth.x, mouth.y + 1.1 + i * 0.3, mouth.z, "heal"));
     });
+    if (W02) {
+      stakeView = createStakeView((x, z) => excavatedFloor(x, z, Infinity));
+      tagRest(stakeView.root, "prop");
+      world.root.add(stakeView.root);
+    }
     heldModels.hammer = quality !== "low";
     buildMeshy20(world.root, world.groundAt, world.col, quality);
     buildBirchGroves(
@@ -3603,8 +3648,78 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           miningSwing = true;
           pendingExcavation = block;
         };
-      }
+      } else if (prospect.unlocked && !field.belowSurface(P.x, P.y, P.z)) soundingPrompt(field);
     }
+  }
+
+  const inCut = (x: number, z: number) => {
+    const p = world?.terrain.excavation?.field.patch;
+    return !!p && x >= p.minX && x < p.maxX && z >= p.minZ && z < p.maxZ;
+  };
+
+  /** W11: looking level across the cut, plant a stake a step ahead and to the right, in sight past the character, or pull up the one you stand beside. */
+  function soundingPrompt(field: NonNullable<NonNullable<typeof world>["terrain"]["excavation"]>["field"]) {
+    const off = (s: Stake) => Math.hypot(s.x - P.x, s.z - P.z);
+    const near = prospect.stakes.filter((s) => off(s) < STAKE_GAP).sort((a, b) => off(a) - off(b))[0];
+    if (near) {
+      prompt = `Pull up stake · ${readingText(reading(near), stakeFound(near))}`;
+      promptAct = () => sound({ pull: near });
+      return;
+    }
+    if (!inCut(P.x, P.z)) return;
+    const x = P.x + Math.sin(P.yaw - 0.75) * 1.2, z = P.z + Math.cos(P.yaw - 0.75) * 1.2;
+    const pick = mainWeapon();
+    const issue = !pick.moveset.includes("pick") || pick.tier < STAKE_TIER ? `Equip a ${pickFor(STAKE_TIER)} or better.`
+      : stakeIssue(field, prospect.stakes, x, z)
+      ?? (countOf(items, STAKE_COST.id) < STAKE_COST.n ? `A stake takes ${STAKE_COST.n} ${item(STAKE_COST.id).name}.` : null);
+    prompt = prospect.stakes.length >= STAKE_LIMIT ? "No stakes left · Pull one up" : `Plant sounding stake · ${STAKE_COST.n} ${item(STAKE_COST.id).name}`;
+    promptAct = () => {
+      if (issue) {
+        audio.deny();
+        return say(issue);
+      }
+      sound({ x, z });
+    };
+  }
+
+  function sound(job: { x: number; z: number } | { pull: Stake }) {
+    if (P.action !== "none" || pendingSound || sounding) return;
+    const at = "pull" in job ? job.pull : job;
+    P.yaw = Math.atan2(at.x - P.x, at.z - P.z);
+    startAction("gather", 0.7, hitWindow("gather.mine").at);
+    miningSwing = !("pull" in job);
+    pendingSound = job;
+  }
+
+  function finishSound(job: NonNullable<typeof pendingSound>) {
+    const session = online;
+    if (!session?.realm.solo || P.zone !== "over" || sounding) return;
+    sounding = true;
+    const backend = session.realm.backend as SoloBackend;
+    const at = "pull" in job ? job.pull : job;
+    const y = excavatedFloor(at.x, at.z, Infinity);
+    audio.thud();
+    dust.burst(10, at.x, y + 0.1, at.z, 2, 0x9a8262, 0.5, 0.14, { up: 1.5, grav: 8 });
+    // the save checks reach against where the realm last saw the player
+    heartbeat().then(async () => {
+      if ("pull" in job) {
+        const stakes = await backend.pullStake(session.charId, session.worldId, at.x, at.z);
+        if (online !== session) return;
+        prospect.stakes = stakes;
+        stakeView?.show(stakes, stakeFound);
+        return;
+      }
+      const r = await backend.plantStake(session.charId, session.worldId, at.x, at.z);
+      if (online !== session) return;
+      setItems(r.items);
+      prospect.stakes = r.stakes;
+      stakeView?.show(r.stakes, stakeFound, r.planted);
+      const heard = reading(r.planted);
+      const text = readingText(heard);
+      floater(sentence(text), r.planted.x, y + 2, r.planted.z, heard ? "heal" : "info");
+      if (heard) audio.bell(0.16, heard.near ? 587 : 392);
+    }).catch((error) => { if (online === session) netError(error); })
+      .finally(() => { sounding = false; });
   }
 
   async function changePlot(action: BuildAction, message?: string) {
@@ -3745,6 +3860,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
   let pendingGather: NodeDef | null = null;
   let pendingExcavation: Block | null = null;
+  let pendingSound: { x: number; z: number } | { pull: Stake } | null = null;
+  let sounding = false;
   let digging = false;
   function exitExcavation() {
     if (P.action !== "none" || !world?.terrain.excavation?.field.belowSurface(P.x, P.y, P.z)) return;
@@ -3764,9 +3881,17 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const ore = oreAt(block);
     const { min, max } = excavation.field.volume(block);
     const x = (min[0] + max[0]) / 2, z = (min[2] + max[2]) / 2, y = (min[1] + max[1]) / 2;
+    const waiting = prospect.stakes.filter((s) => s.pocket >= 0 && !stakeFound(s));
     if (digging || !pick.moveset.includes("pick") || !seamDamage(ore, pick.tier) || !excavation.field.cut(block)) return;
     digging = true;
     excavation.rebuild();
+    stakeView?.show(prospect.stakes, stakeFound);
+    const struck = waiting.find(stakeFound);
+    if (struck) {
+      const at = excavatedFloor(struck.x, struck.z, Infinity);
+      floater(`${item(ORES[POCKETS[struck.pocket].ore].item).name} found`, struck.x, at + 2, struck.z, "heal");
+      audio.bell(0.16, 784);
+    }
     audio.thud();
     dust.burst(22, x, y, z, 4, ore === "stone" ? 0x9a8262 : ORES[ore].color, 0.75, 0.18, { up: 3, grav: 10 });
     const backend = session.realm.backend as SoloBackend;
@@ -3790,6 +3915,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (online !== session) return;
       excavation.field.restore(saved);
       excavation.rebuild();
+      stakeView?.show(prospect.stakes, stakeFound);
       netError(error);
     }).catch((error) => { if (online === session) netError(error); })
       .finally(() => { digging = false; });
@@ -4391,6 +4517,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     // a new action forgets what an interrupted gather or revive was aimed at
     pendingGather = null;
     pendingExcavation = null;
+    pendingSound = null;
     pendingRevive = null;
     pendingDress = null;
     actionCount++;
@@ -5429,6 +5556,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
             audio.quest();
             setTimeout(() => say("Show Tanic your knife."), 1800);
           }
+          if (id === STAKE_UNLOCK && stakeView && o.realm.solo && !prospect.unlocked) {
+            prospect.unlocked = true;
+            audio.quest();
+            setTimeout(() => say("You can set sounding stakes now. They hear buried ore in the starter cut."), 1800);
+          }
           return true;
         });
     }
@@ -6337,6 +6469,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           finishExcavation(pendingExcavation);
           pendingExcavation = null;
         }
+        if (P.action === "gather" && pendingSound) {
+          finishSound(pendingSound);
+          pendingSound = null;
+        }
         if (P.action === "gather" && pendingDress) {
           const m = pendingDress;
           pendingDress = null;
@@ -6687,6 +6823,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
     }
     if (P.zone === "over" && mode === "play") stationFires?.update(rdt);
+    if (P.zone === "over") stakeView?.update(rdt);
     // ambience particles
     smokeT -= dt;
     if (smokeT <= 0 && (P.zone === "over" || zones.get(P.zone)?.smoke?.length)) {
@@ -8710,6 +8847,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   function leaveOnline() {
     pendingExcavation = null;
+    pendingSound = null;
+    prospect = { unlocked: false, stakes: [] };
+    stakeView?.show([], stakeFound);
     const excavation = world?.terrain.excavation;
     if (excavation?.stats().addedTriangles) {
       excavation.field.restore(undefined);
@@ -8814,6 +8954,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       leaveOnline();
       terrainPickups.dispose();
       stationFires?.dispose();
+      stakeView?.dispose();
       homeView?.dispose();
       canvas.removeEventListener("wheel", onWheel);
       window.removeEventListener("keydown", onKeyDown);
@@ -9069,6 +9210,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         if (disposed || !isCurrent()) return;
         excavation.field.restore(edits);
         if (excavation.field.snapshot().length) excavation.rebuild();
+        const known = await (realm.backend as SoloBackend).loadProspect(c.id, w.id);
+        if (disposed || !isCurrent()) return;
+        prospect = known;
+        stakeView?.show(known.stakes, stakeFound);
       }
       name = c.name;
       look = c.look as Look;
@@ -9743,6 +9888,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           passes: passCounter.passes(),
         };
       },
+      prospect: () => ({ ...prospect, readings: prospect.stakes.map((s) => readingText(reading(s), stakeFound(s))), busy: sounding || digging }),
       homesteadScreen: (x: number, z: number) => {
         const v = new THREE.Vector3(x, 0, z).project(camera);
         const box = canvas.getBoundingClientRect();

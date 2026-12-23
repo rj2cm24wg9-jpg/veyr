@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Sounding stakes find buried ore (W11, preview: `?w02=1`)
+
+- Forge a Copper Pick of your own at Mara's and you can set sounding stakes in the starter cut west of Hearthfen (Single Player). Look level, press Interact, and for one Wood a stake is hammered in; its pennant hunts round and settles on the nearest buried ore. Amber is near, rust is far, hanging down is underfoot, and a bare stake heard nothing. It never says which ore.
+- Dig where it points. When the ore shows, the pennant flies green and the ore is named. Three stakes stand at a time; pull one up to move it.
+- The objective leads from the stake to the ore, and on to your furnace. Stakes are saved with the world.
+- A stake stays silent about ore too hard for your pick, too deep, already in sight, or behind protected ground. No new item, recipe or database change; the stake is original work (`tools/asset-pipeline/sounding_stake.py`).
+
 ### The homestead smelts
 
 - The Stone Furnace and Home Forge are modelled stations now: fieldstone, a clay stack or hood, bellows, a casting mould. Make something at either and, when the crafting panel closes, its fire is burning: flames, sparks, smoke and warm light on the ground for 40 seconds, and what you made rises from the mouth.

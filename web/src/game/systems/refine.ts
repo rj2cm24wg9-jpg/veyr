@@ -10,8 +10,8 @@ export type RefineStep = {
   id: "stone" | "ore" | "forge" | "furnace" | "smelt" | "bronze";
   text: string;
   sub: string;
-  /** what to walk to: ore in the ground, a village station, or your own homestead */
-  at: { ore: Ore } | { station: "bench" | "forge" } | { home: BaseStation };
+  /** what to walk to: ore in the ground (`short`: every ore still wanted), a village station, or your own homestead */
+  at: { ore: Ore; short: Ore[] } | { station: "bench" | "forge" } | { home: BaseStation };
 };
 
 type Need = { id: string; n: number };
@@ -36,7 +36,7 @@ export function refineStep({ count, pickTier, level, built }: RefineCtx): Refine
   const mine = (needs: readonly Need[], why: string): RefineStep | null => {
     const first = needs.find((i) => ORE_OF[i.id] && count(i.id) < i.n);
     if (!first) return null;
-    return { id: "ore", text: `Mine ${PLAY_ITEMS[first.id].name.toLowerCase()}`, sub: `${why} · ${list(needs)}`, at: { ore: ORE_OF[first.id] } };
+    return { id: "ore", text: `Mine ${PLAY_ITEMS[first.id].name.toLowerCase()}`, sub: `${why} · ${list(needs)}`, at: { ore: ORE_OF[first.id], short: needs.filter((i) => ORE_OF[i.id] && count(i.id) < i.n).map((i) => ORE_OF[i.id]) } };
   };
   if (pickTier > 3 || BRONZE.some((id) => count(id) > 0)) return null;
   if (pickTier < 2) return { id: "stone", text: "Make a Stone Pick", sub: `Workbench · ${list(STONE_PICK.inputs)}`, at: { station: "bench" } };

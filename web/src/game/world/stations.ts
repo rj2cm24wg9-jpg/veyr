@@ -5,7 +5,7 @@ export type FireStation = keyof typeof STATION_MESHES;
 export const isFireStation = (kind: string): kind is FireStation => Object.hasOwn(STATION_MESHES, kind);
 
 /** Unpacks what homestead_stations.py wrote: points in mm, triangles, a colour for every corner. Flat-shaded. */
-function unpack(packed: string): BufferGeometry {
+export function unpack(packed: string): BufferGeometry {
   const bytes = Uint8Array.from(atob(packed), (c) => c.charCodeAt(0));
   const view = new DataView(bytes.buffer);
   const points = view.getUint16(0, true), triangles = view.getUint16(2, true);

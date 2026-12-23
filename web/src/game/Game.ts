@@ -32,7 +32,7 @@ import * as THREE from "three";
 import { CACHE_DEFS, CACHES, DESCRIPTIONS, ITEMS, MOB_SPAWNS, MORE_LINES, RECIPES, SET_BONUS, SPEEDS, TRADES, type ItemDef } from "./content";
 import { BASE_RECIPES, MODIFIERS, moddedName } from "./data/items.ts";
 import { WORLD_FLAGS, lootKinds, nodeTool } from "./data/world.ts";
-import { BOSSES, type BossDef } from "./data/bosses.ts";
+import { BOSSES, bossHp, type BossDef } from "./data/bosses.ts";
 import { buriedProgress, resolveKillerName, resolveWakeTarget, type BuriedProgress, type WakeKind } from "./data/death.ts";
 import { LEVEL_XP, armourCut, levelOf, statsFor } from "./data/progression.ts";
 import { QUEST_BY_ID, type QuestStep } from "./data/quests.ts";
@@ -105,7 +105,7 @@ import { REALM_API } from "../net/api";
 import { Room, type Bundle, type Ev } from "../net/room";
 import { StageA } from "./systems/net";
 import { EngageQueue, mpB } from "./systems/net/engage";
-import { ClaimQueue, DownWatch, EncounterJoiner, ParryGate, ReviveChannel, REVIVE, partyDmg, standHp } from "./systems/net/events";
+import { BossSizer, ClaimQueue, DownWatch, EncounterJoiner, ParryGate, ReviveChannel, REVIVE, partyDmg, standHp } from "./systems/net/events";
 import type { DownAnswer } from "./systems/net/events";
 import { HARVEST, isWild } from "./systems/wildlife/species";
 import { uniqueKillHeal, uniqueOnHit } from "./systems/combat/uniques";
@@ -1182,6 +1182,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const revChan = new ReviveChannel();
   let downed = false;
   const encJoin = new EncounterJoiner();
+  const bossSizer = new BossSizer();
+  let wasInArena = false;
   const parryGate = new ParryGate();
   let reviveBusy = false;
   let lastBossSt = "";
@@ -6718,6 +6720,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const arena = (q: PlayerState) => q.zone === zb.def.zone && !q.dead && Math.hypot(q.x - A.x, q.z - A.z) < A.r - 1.5;
       const inArena = online ? env.players().some(arena) : arena(P);
       const runs = !online || online.room.isRunner;
+      // the realm sizes the boss from saved places: save ours the moment we step in, not at the next heartbeat
+      const stepped = arena(P);
+      if (stepped && !wasInArena && online && !online.realm.solo) void heartbeat();
+      wasInArena = stepped;
       // MP-30: tell the realm we are inside this arena (it locks the party size and lets it grow for 20 s)
       if (online && mpB() && !online.realm.solo && !rematch) {
         const here = !P.dead && !worldFlags[zb.def.flag] && arena(P);
@@ -6743,17 +6749,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (runs && inArena && (!worldFlags[zb.def.flag] || rematch === zb.def.id) && zb.st === "dormant") {
         zb.startIntro();
         // a new fight, sized for whoever is in the arena: the server picks the health
-        if (online && !rematch)
-          rpc<Record<string, BossJson>>("vm_boss_reset", { p_boss: zb.def.id })
-            .then((all) => {
-              const st = all?.[zb.def.id];
-              if (!online || !st) return;
-              online.boss[zb.def.id] = st;
-              parryGate.reset(zb.def.id);
-              zb.setMax(st.max);
-              online.room.event({ k: "bmax", b: zb.def.id, m: st.max }, true);
-            })
-            .catch(() => {});
+        if (online && !rematch) {
+          bossSizer.start();
+          sizeBoss(zb);
+        }
+      } else if (online && !online.realm.solo && runs && !rematch && !mpB() && zb.fighting) {
+        // friends who came in a step behind the first: the realm counts again until the first blow lands
+        const wants = bossHp(zb.def, env.players().filter(arena).length);
+        if (bossSizer.due(dt * 1000, zb.st === "intro", wants, online.boss[zb.def.id]?.max ?? 0, zb.hp < zb.max)) sizeBoss(zb);
       }
       if (zb.st === "intro" && lastBossSt !== "intro") {
         introSeen = true;
@@ -8193,6 +8196,22 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       .catch(() => {
         /* a missed beat: the next one retries */
       });
+  }
+
+  /** Ask the realm to size this boss for the fighters it counts in the arena, and tell everyone the answer. */
+  function sizeBoss(b: Boss) {
+    const o = online!, id = b.def.id;
+    rpc<Record<string, BossJson>>("vm_boss_reset", { p_boss: id })
+      .then((all) => {
+        const st = all?.[id];
+        if (online !== o || !st) return;
+        o.boss[id] = st;
+        parryGate.reset(id);
+        b.setMax(st.max);
+        o.room.event({ k: "bmax", b: id, m: st.max }, true);
+      })
+      .catch(() => {})
+      .finally(() => bossSizer.done());
   }
 
   /** The runner resets an abandoned fight so the next attempt starts fresh, for everyone. */

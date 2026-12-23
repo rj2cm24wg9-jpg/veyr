@@ -2,8 +2,9 @@
 //   node --experimental-strip-types --test src/game/play/crowd.test.ts
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CROWD_BUDGET, crowdSpots } from "./crowd.ts";
-import { FRAMES, ROWS, bakeCostume, type Costume } from "../engine/crowd.ts";
+import { COSTUMES, CROWD_BUDGET, crowdPlan, crowdSpots } from "./crowd.ts";
+import { HEARTHFEN_LIFE, outfit } from "./village-life.ts";
+import { CLIPS, FRAMES, ROWS, bakeCostume, type Costume } from "../engine/crowd.ts";
 
 const stops = [
   { x: 4.6, z: -4.2, wait: 20 }, { x: 4.8, z: -6.4, wait: 6 }, { x: -6.2, z: 9.5, wait: 14 }, { x: -6.6, z: 12.2, wait: 8 },
@@ -28,7 +29,7 @@ test("the budget falls with the tier and Low draws the fewest costumes", () => {
 
 test("no stops, no crowd", () => assert.deepEqual(crowdSpots([], 16), []));
 
-const base: Costume = { skin: 0xd8b8a0, hair: 0x333333, top: 0x886644, bottom: 0x444444, boots: 0x222222, cut: "tunic", height: 1.75 };
+const base: Costume = { boots: 0x222222, cut: "tunic", height: 1.75 };
 
 test("baked bodies are light, human-sized and animated", () => {
   for (const cut of ["tunic", "dress", "cloak"] as const) {
@@ -48,5 +49,301 @@ test("baked bodies are light, human-sized and animated", () => {
     const diff = (r0: number, r1: number) => { let d = 0; for (let i = 0; i < n; i++) d = Math.max(d, Math.abs(data[(r0 * n + i) * 4 + 2] - data[(r1 * n + i) * 4 + 2])); return d; };
     assert.ok(diff(FRAMES, FRAMES + FRAMES / 4) > 0.1, "walk swings the limbs");
     assert.ok(diff(0, FRAMES / 4) < 0.05, "idle is a breath, not a stride");
+  }
+});
+
+test("work clips move the arms, planted feet stay put, and a tool folds away when it is not in use", () => {
+  const b = bakeCostume(base);
+  const n = b.geometry.getAttribute("position").count;
+  const data = b.vat.image.data as Float32Array;
+  const at = (clip: (typeof CLIPS)[number], f: number, i: number) => { const o = ((CLIPS.indexOf(clip) * FRAMES + f) * n + i) * 4; return [data[o], data[o + 1], data[o + 2]]; };
+  for (const clip of ["talk", "sweep", "hoe"] as const) {
+    let hand = 0, foot = 0;
+    for (let i = 0; i < n; i++) for (let f = 1; f < FRAMES; f++) {
+      const p = at(clip, 0, i), q = at(clip, f, i), d = Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+      if (at("idle", 0, i)[1] < 0.1) foot = Math.max(foot, d);
+      else hand = Math.max(hand, d);
+    }
+    assert.ok(hand > 0.12, `${clip} moves ${hand}`);
+    assert.ok(foot < 0.03, `${clip} feet slide ${foot}`);
+  }
+  // nothing pokes through the ground, and only the sweeper's broom reaches out past arm's length at the floor
+  for (let i = 0; i < data.length; i += 4) assert.ok(data[i + 1] > -0.06, `below ground ${data[i + 1]}`);
+  const reach = (clip: (typeof CLIPS)[number]) => { let r = 0; for (let i = 0; i < n; i++) { const p = at(clip, 0, i); if (p[1] < 0.2) r = Math.max(r, Math.hypot(p[0], p[2])); } return r; };
+  assert.ok(reach("sweep") > 0.4 && reach("idle") < 0.35, `${reach("sweep")} ${reach("idle")}`);
+});
+
+test("colours are light enough to read: no villager is a silhouette", () => {
+  // the regression this guards: converting sRGB to linear twice left every cloth under 2% grey
+  const b = bakeCostume(base);
+  const col = b.geometry.getAttribute("color"), part = b.geometry.getAttribute("aPart");
+  let sum = 0, k = 0;
+  for (let i = 0; i < col.count; i++) if (part.getX(i) > 0) { sum += col.getX(i); k++; assert.ok(col.getX(i) > 0.4, "even a fold keeps the person's own colour"); }
+  assert.ok(sum / k > 0.8, `mean shade ${sum / k}`);
+});
+
+test("neighbours do not share an outfit", () => {
+  for (const cut of ["tunic", "dress", "cloak"] as const) {
+    const tops = new Set(Array.from({ length: 8 }, (_, i) => outfit(i, 1234, cut).top));
+    assert.equal(tops.size, 8);
+    for (let i = 0; i < 40; i++) assert.notEqual(outfit(i, 1234, "dress").top, outfit(i, 1234, "dress").bottom);
+  }
+});
+
+test("Hearthfen's rounds: every tier fits its budget, Low sees work, talk and walking, pairs face each other", () => {
+  for (const tier of ["low", "medium", "high"] as const) {
+    const plan = crowdPlan(crowdSpots(stops, CROWD_BUDGET[tier].people), HEARTHFEN_LIFE, tier, "crowd-over");
+    assert.ok(plan.length <= CROWD_BUDGET[tier].people);
+    assert.ok(plan.every((p) => p.k < CROWD_BUDGET[tier].costumes && p.k < COSTUMES.length));
+  }
+  const low = HEARTHFEN_LIFE.slice(0, CROWD_BUDGET.low.people);
+  const clips = new Set(low.flatMap((j) => j.stops.map((s) => s.clip)));
+  for (const c of ["sweep", "hoe", "talk"] as const) assert.ok(clips.has(c), c);
+  assert.ok(low.some((j) => j.gait === "carry"));
+  assert.equal(new Set(HEARTHFEN_LIFE.map((j) => j.id)).size, HEARTHFEN_LIFE.length);
+  const turns = HEARTHFEN_LIFE.filter((j) => j.turn !== undefined);
+  for (const a of turns) {
+    const b = turns.find((o) => o !== a && Math.hypot(o.stops[0].x - a.stops[0].x, o.stops[0].z - a.stops[0].z) < 2.2);
+    assert.ok(b && b.turn !== a.turn, a.id + " has somebody to talk to");
+    const want = Math.atan2(b!.stops[0].x - a.stops[0].x, b!.stops[0].z - a.stops[0].z), f = a.stops[0].face!;
+    assert.ok(Math.cos(want - f) > 0.9, `${a.id} faces ${b!.id}: ${want.toFixed(2)}`);
+  }
+});
+
+/** a round thing `r` across the middle that people are kept 0.38 m off, as the game does it */
+const post = (px: number, pz: number, r: number) => (x: number, z: number) => {
+  const d = Math.hypot(x - px, z - pz), min = r + 0.38;
+  return d >= min ? { x, z } : { x: px + ((x - px) / (d || 1)) * min, z: pz + ((z - pz) / (d || 1)) * min };
+};
+
+test("something stood on a round at the better tiers is walked round, never scraped along", async () => {
+  const { Crowd } = await import("./crowd.ts");
+  const THREE = await import("three");
+  // the stone well Medium and High put by the north road, then the same thing square in the way
+  for (const [px, pz] of [[-0.5, 8.5], [0.7, 8.5]]) {
+    const solid = post(px, pz, 1);
+    const c = new Crowd(new THREE.Group(), "over", [], "high", "crowd-over", () => 0.5, HEARTHFEN_LIFE);
+    const far = { x: 200, z: 200 }, cam = { x: 0, z: 0 }, at = new Set<number>();
+    let pushed = 0, widest = 0;
+    const resolve = (x: number, z: number) => solid(x, z);
+    for (let t = 0; t < 200; t += 0.05) {
+      c.update(0.05, false, true, () => 0, resolve, far, cam, 10, []);
+      const m = c.roll().find((q) => q.id === "north-walker")!;
+      at.add(m.at);
+      if (Math.hypot(m.x - px, m.z - pz) < 1.385) pushed++;
+      widest = Math.max(widest, Math.abs(m.x - 0.7));
+    }
+    assert.equal(pushed, 0, `well at ${px}: ${pushed} steps against it`);
+    assert.equal(at.size, 4, "the whole round");
+    assert.ok(widest < 2.2, `no wider of it than need be: ${widest.toFixed(1)} m`);
+    c.dispose();
+  }
+});
+
+test("stand on a corner of the way home and they still get home", async () => {
+  const { Crowd } = await import("./crowd.ts");
+  const THREE = await import("three");
+  const c = new Crowd(new THREE.Group(), "over", [], "low", "crowd-over", () => 0.5, HEARTHFEN_LIFE);
+  const cam = { x: 0, z: 0 };
+  // a long wall between the work and the houses beyond it
+  const solid = (x: number, z: number) => (Math.abs(z - 4) < 0.6 && x > -30 && x < 6 ? { x, z: z < 4 ? 3.4 : 4.6 } : { x, z });
+  let me = { x: 200, z: 200 };
+  const blocked = new Set<string>();
+  const targets = () => (c as unknown as { members: { job?: { id: string }; tx: number; tz: number; path: unknown[]; day: string }[] }).members;
+  for (let t = 0, hour = 17; t < 400; t += 0.05, hour = Math.min(19.4, hour + 0.05 / 90)) {
+    // always stood exactly where somebody means to turn next
+    const w = targets().find((q) => q.day === "going" && q.path.length);
+    if (w) { me = { x: w.tx, z: w.tz }; blocked.add(w.job!.id); }
+    c.update(0.05, false, true, () => 0, solid, me, cam, hour, []);
+  }
+  assert.ok(blocked.size > 0, "stood in somebody's way");
+  assert.deepEqual(c.roll().filter((q) => q.day !== "in").map((q) => q.id), [], `stood in the way of ${[...blocked]}`);
+  c.dispose();
+});
+
+test("a crowd member works, turns to a player who comes close, greets once, and walks the round", async () => {
+  const { Crowd } = await import("./crowd.ts");
+  const THREE = await import("three");
+  const c = new Crowd(new THREE.Group(), "over", [], "low", "crowd-over", () => 0, HEARTHFEN_LIFE);
+  const cam = { x: 0, z: 0 }, free = (x: number, z: number) => ({ x, z });
+  const step = (s: number, me: { x: number; z: number }) => { for (let i = 0; i < s * 20; i++) c.update(0.05, false, true, () => 0, free, me, cam); };
+  const said = () => { const out: string[] = []; c.eachSpeech((id) => out.push(id)); return out; };
+  step(2, { x: 60, z: 60 });
+  assert.equal(c.roll().find((m) => m.id === "south-bed")!.clip, "hoe");
+  assert.deepEqual(said(), []);
+  const g = c.roll().find((m) => m.id === "gossip-a")!;
+  step(1, { x: g.x, z: g.z - 2 });
+  assert.ok(said().includes("gossip-a"));
+  step(8, { x: g.x, z: g.z - 2 });
+  assert.ok(!said().includes("gossip-a"), "not over and over");
+  const seen = new Set<number>();
+  for (let i = 0; i < 200; i++) { step(1, { x: 60, z: 60 }); seen.add(c.roll().find((m) => m.id === "road-walker")!.at); }
+  assert.equal(seen.size, HEARTHFEN_LIFE.find((j) => j.id === "road-walker")!.stops.length);
+  c.update(0.05, true, true, () => 0, free, cam, cam);
+  assert.ok(c.roll().every((m) => !m.show), "indoors at night");
+});
+
+/** a house behind every front door in the village, with room to stand in front of it */
+const houses = async () => {
+  const { HOMES } = await import("./village-dusk.ts");
+  const walls = Object.values(HOMES).map(({ door }) => { const d = Math.hypot(door.x, door.z); return { x: door.x, z: door.z, nx: door.x / d, nz: door.z / d }; });
+  return (x: number, z: number) => {
+    for (const w of walls) {
+      const deep = (x - w.x) * w.nx + (z - w.z) * w.nz, along = (x - w.x) * w.nz - (z - w.z) * w.nx;
+      if (deep > 0.15 && deep < 3 && Math.abs(along) < 3) return { x: x - w.nx * (deep - 0.15), z: z - w.nz * (deep - 0.15) };
+    }
+    return { x, z };
+  };
+};
+
+test("dusk on every tier: they finish what they are at, stand a while by their own door, and go in through it one at a time", async () => {
+  const { Crowd } = await import("./crowd.ts");
+  const { EVENINGS, HOMES } = await import("./village-dusk.ts");
+  const THREE = await import("three");
+  const solid = await houses(), far = { x: 200, z: 200 }, cam = { x: 0, z: 0 };
+  for (const tier of ["low", "medium", "high"] as const) {
+    const c = new Crowd(new THREE.Group(), "over", [], tier, "crowd-over", () => 0, HEARTHFEN_LIFE);
+    const home = new Map<string, number>(), stood = new Map<string, number>(), last = new Map<string, { x: number; z: number }>(), stretched = new Set<string>(), was = new Map<string, string>();
+    for (let t = 0, hour = 17.6; hour < 20.95; t += 0.05, hour += 0.05 / 90) {
+      const before = new Map(c.roll().map((p) => [p.id, p]));
+      c.update(0.05, false, true, () => 0, solid, far, cam, hour, []);
+      for (const p of c.roll()) {
+        const door = HOMES[EVENINGS[p.id]?.home]?.door;
+        if (!door) continue;
+        if (was.get(p.id) === "out" && p.day === "going") { const b = before.get(p.id)!; if (["sweep", "hoe", "draw", "feed", "hammer", "weave", "stow"].includes(b.clip)) { assert.equal(p.clip, "wake", `${p.id} drops ${b.clip} and goes`); stretched.add(p.id); } }
+        const b = before.get(p.id)!;
+        if (p.day === "going" && Math.hypot(p.x - b.x, p.z - b.z) < 1e-3 && Math.hypot(p.x - door.x, p.z - door.z) < 3) stood.set(p.id, (stood.get(p.id) ?? 0) + 0.05);
+        if (p.day === "going") last.set(p.id, { x: p.x, z: p.z });
+        if (was.get(p.id) === "going" && p.day === "in") home.set(p.id, t);
+        was.set(p.id, p.day);
+      }
+    }
+    assert.ok(stretched.size > 0, `${tier}: ${stretched.size} were at work when the day ended`);
+    for (const [id, at] of last) {
+      const { door } = HOMES[EVENINGS[id].home], d = Math.hypot(door.x, door.z);
+      assert.ok(home.has(id), `${tier}: ${id} is in by night`);
+      assert.ok(((at.x - door.x) * door.x + (at.z - door.z) * door.z) / d > 0.6, `${tier}: ${id} is through the door before they are gone`);
+      assert.ok(stood.get(id)! > 12, `${tier}: ${id} stood ${stood.get(id)?.toFixed(0)} s by the door`);
+      for (const [o, t] of home) if (o < id && EVENINGS[o].home === EVENINGS[id].home) assert.ok(Math.abs(t - home.get(id)!) > 2, `${tier}: ${o} and ${id} in one doorway`);
+    }
+    c.dispose();
+  }
+});
+
+test("come up to somebody by their door: a word, and good night as they go in, wherever you stand", async () => {
+  const { Crowd } = await import("./crowd.ts");
+  const { HOMES } = await import("./village-dusk.ts");
+  const THREE = await import("three");
+  const solid = await houses(), cam = { x: 0, z: 0 }, door = HOMES.east.door, d = Math.hypot(door.x, door.z);
+  // a few steps off, right on the doorstep, and in the very place they mean to stand
+  for (const [out, side] of [[2.4, 0], [0.2, 0], [0.2, 1.1]]) {
+    const me = { x: door.x - (door.x / d) * out - (door.z / d) * side, z: door.z - (door.z / d) * out + (door.x / d) * side };
+    const c = new Crowd(new THREE.Group(), "over", [], "low", "crowd-over", () => 0, HEARTHFEN_LIFE), said: string[] = [];
+    let faced = 0;
+    for (let hour = 18.9; hour < 20.95; hour += 0.05 / 90) {
+      c.update(0.05, false, true, () => 0, solid, me, cam, hour, []);
+      c.eachSpeech((id, _x, _y, _z, text) => { if (id === "road-walker" && said.at(-1) !== text) said.push(text); });
+      const m = (c as unknown as { members: { job?: { id: string }; day: string; hail: number; p: { x: number; z: number; yaw: number } }[] }).members.find((q) => q.job?.id === "road-walker")!;
+      if (m.day === "going" && m.hail > 0) faced = Math.max(faced, Math.cos(m.p.yaw - Math.atan2(me.x - m.p.x, me.z - m.p.z)));
+    }
+    assert.ok(said.length >= 2, `at ${out}, ${side}: ${said}`);
+    assert.match(said.at(-1)!, /night|well/i, `at ${out}, ${side}: ${said}`);
+    assert.ok(faced > 0.95, "they turn to you to say it");
+    assert.equal(c.roll().find((q) => q.id === "road-walker")!.day, "in", `at ${out}, ${side}`);
+    c.dispose();
+  }
+});
+
+test("stand on somebody's way to their door: they come round you and still wait by the house, not where they met you", async () => {
+  const { Crowd } = await import("./crowd.ts");
+  const { EVENINGS, HOMES } = await import("./village-dusk.ts");
+  const THREE = await import("three");
+  const solid = await houses(), cam = { x: 0, z: 0 };
+  let met = 0;
+  for (const [home, { door }] of Object.entries(HOMES)) for (const out of [2.5, 4, 5.5]) for (const side of [-1.5, 0, 1.5]) {
+    const d = Math.hypot(door.x, door.z), me = { x: door.x - (door.x / d) * out - (door.z / d) * side, z: door.z - (door.z / d) * out + (door.x / d) * side };
+    const c = new Crowd(new THREE.Group(), "over", [], "medium", "crowd-over", () => 0, HEARTHFEN_LIFE), rest = new Map<string, number>(), at = new Map<string, { x: number; z: number }>();
+    for (let hour = 18.1; hour < 20.95; hour += 0.1 / 90) {
+      c.update(0.1, false, true, () => 0, solid, me, cam, hour, []);
+      for (const p of c.roll()) {
+        if (EVENINGS[p.id].home !== home || p.day !== "going") continue;
+        if (Math.hypot(p.x - me.x, p.z - me.z) < 1) met++;
+        const b = at.get(p.id);
+        // five seconds and more in one place is where they have settled
+        rest.set(p.id, b && Math.hypot(p.x - b.x, p.z - b.z) < 1e-3 ? rest.get(p.id)! + 0.1 : 0);
+        if (rest.get(p.id)! > 5) assert.ok(Math.hypot(p.x - door.x, p.z - door.z) < 3.2, `${p.id} settled ${Math.hypot(p.x - door.x, p.z - door.z).toFixed(1)} m from the door, you at ${out}, ${side}`);
+        at.set(p.id, { x: p.x, z: p.z });
+      }
+    }
+    assert.ok(c.roll().every((p) => p.day === "in"), `${home} ${out} ${side}`);
+    c.dispose();
+  }
+  assert.ok(met > 50, "nobody came past you");
+});
+
+test("dawn on every tier: out through the door, a stretch on their own side of the step, and then to work", async () => {
+  const { Crowd } = await import("./crowd.ts");
+  const { EVENINGS, HOMES } = await import("./village-dusk.ts");
+  const THREE = await import("three");
+  const solid = await houses(), far = { x: 200, z: 200 }, cam = { x: 0, z: 0 };
+  for (const tier of ["low", "medium", "high"] as const) {
+    const c = new Crowd(new THREE.Group(), "over", [], tier, "crowd-over", () => 0, HEARTHFEN_LIFE);
+    const first = new Map<string, number>(), stretch = new Map<string, number>(), stood = new Map<string, number>(), was = new Map<string, { x: number; z: number }>(), set = new Map<string, number>();
+    let t = 0;
+    for (let hour = 5.8; hour < 7.9; hour += 0.05 / 90, t += 0.05) {
+      c.update(0.05, false, true, () => 0, solid, far, cam, hour, []);
+      for (const p of c.roll()) {
+        const door = HOMES[EVENINGS[p.id]?.home]?.door;
+        if (!door) continue;
+        const d = Math.hypot(door.x, door.z), deep = ((p.x - door.x) * door.x + (p.z - door.z) * door.z) / d, b = was.get(p.id);
+        if (p.day === "up" && !first.has(p.id)) { first.set(p.id, deep); assert.ok(p.show); }
+        if (p.day === "up" && p.clip === "wake") {
+          stretch.set(p.id, (stretch.get(p.id) ?? 0) + 0.05);
+          assert.ok(deep <= 0.151, `${tier}: ${p.id} stretches outside the wall`);
+          assert.ok(Math.hypot(p.x - door.x, p.z - door.z) > 0.7, `${tier}: ${p.id} is not in the doorway`);
+        }
+        if (p.day === "up" && b && Math.hypot(p.x - b.x, p.z - b.z) < 1e-3) stood.set(p.id, (stood.get(p.id) ?? 0) + 0.05);
+        if (p.day === "out" && first.has(p.id) && !set.has(p.id)) set.set(p.id, t);
+        was.set(p.id, { x: p.x, z: p.z });
+      }
+    }
+    for (const j of HEARTHFEN_LIFE.slice(0, first.size)) {
+      assert.ok(first.get(j.id)! > 0.6, `${tier}: ${j.id} comes from inside`);
+      assert.ok(stretch.get(j.id)! > 2, `${tier}: ${j.id} stretches`);
+      if (!EVENINGS[j.id].lamps) assert.ok(stood.get(j.id)! > 6, `${tier}: ${j.id} looks the morning over`);
+      assert.ok(set.has(j.id), `${tier}: ${j.id} goes to work`);
+    }
+    assert.ok(first.size >= 6);
+    assert.ok(c.roll().every((p) => p.show && p.day !== "in"));
+    c.dispose();
+  }
+});
+
+test("by somebody's door of a morning: the stretch, then good morning to you, then a word as they go, wherever you stand", async () => {
+  const { Crowd } = await import("./crowd.ts");
+  const { HOMES, MORNING_LINES } = await import("./village-dusk.ts");
+  const THREE = await import("three");
+  const solid = await houses(), cam = { x: 0, z: 0 }, door = HOMES.east.door, d = Math.hypot(door.x, door.z);
+  for (const [out, side] of [[2.4, 0], [0.2, 0], [0.2, 1.1], [1.5, 1.2]]) {
+    const me = { x: door.x - (door.x / d) * out - (door.z / d) * side, z: door.z - (door.z / d) * out + (door.x / d) * side };
+    const c = new Crowd(new THREE.Group(), "over", [], "low", "crowd-over", () => 0, HEARTHFEN_LIFE), said: string[] = [], where = `at ${out}, ${side}`;
+    let faced = 0;
+    for (let hour = 5.8; hour < 7.6; hour += 0.05 / 90) {
+      c.update(0.05, false, true, () => 0, solid, me, cam, hour, []);
+      const p = c.roll().find((q) => q.id === "road-walker")!;
+      c.eachSpeech((id, _x, _y, _z, text) => {
+        if (id !== "road-walker" || said.at(-1) === text) return;
+        assert.notEqual(p.clip, "wake", `${where}: not in the middle of a stretch`);
+        said.push(text);
+      });
+      const m = (c as unknown as { members: { job?: { id: string }; hail: number; p: { x: number; z: number; yaw: number } }[] }).members.find((q) => q.job?.id === "road-walker")!;
+      if (m.hail > 0) faced = Math.max(faced, Math.cos(m.p.yaw - Math.atan2(me.x - m.p.x, me.z - m.p.z)));
+    }
+    assert.ok(MORNING_LINES.includes(said[0]), `${where}: ${said}`);
+    assert.match(said[1] ?? "", /Work|start|off|Right/, `${where}: ${said}`);
+    assert.ok(faced > 0.95, `${where}: they turn to you to say it`);
+    const p = c.roll().find((q) => q.id === "road-walker")!;
+    assert.ok(p.day === "out" && Math.hypot(p.x - door.x, p.z - door.z) > 4, `${where}: and away to work`);
+    c.dispose();
   }
 });

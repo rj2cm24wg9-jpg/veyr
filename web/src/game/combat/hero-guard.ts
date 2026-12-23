@@ -33,11 +33,11 @@ export const heroGuard = {
   roll: { have: -1, need: 12, rank: 0 },
   rollAt: -99,
   /** the last blow the cue called (parry-cue.ts): what it wants, when it was last in the air, how full its mark was */
-  call: { wants: "parry" as Answer, at: -99, progress: 0 },
+  call: { wants: "parry" as Answer, at: -99, progress: 0, aimed: false },
   raisedAt: -99,
   blockAt: -99,
   /** the last blow answered wrongly */
-  miss: { wants: "parry" as Answer, how: "struck" as "struck" | "early" | "blocked", at: -99 },
+  miss: { wants: "parry" as Answer, how: "struck" as "struck" | "early" | "blocked", at: -99, aimed: false },
   hp: 0,
 };
 
@@ -48,8 +48,8 @@ export function noteRolls(have: number, need: number, rank: number) {
 }
 
 /** A blow is in the air (parry-cue.ts, each frame of it): what was said of an earlier one is old advice. */
-export function noteCall(wants: Answer, progress: number) {
-  heroGuard.call = { wants, at: heroGuard.clock, progress };
+export function noteCall(wants: Answer, progress: number, aimed = false) {
+  heroGuard.call = { wants, at: heroGuard.clock, progress, aimed };
   if (heroGuard.clock - heroGuard.miss.at > 0.6) heroGuard.miss.at = -99;
 }
 
@@ -58,7 +58,7 @@ const called = () => {
   const { at, wants, progress } = heroGuard.call, since = heroGuard.clock - at;
   return since < LATE[wants] && (progress > 0.85 || since > 0.1);
 };
-const miss = (how: "struck" | "early" | "blocked") => { heroGuard.miss = { wants: heroGuard.call.wants, how, at: heroGuard.clock }; };
+const miss = (how: "struck" | "early" | "blocked") => { heroGuard.miss = { wants: heroGuard.call.wants, how, at: heroGuard.clock, aimed: heroGuard.call.aimed }; };
 
 /** A blow met your guard and was not parried. */
 export function noteBlock() {
@@ -97,11 +97,12 @@ const WHY = {
 
 /** What the plaque says now: dodge, strike, what your answer did, and how far it has brought the Mark it feeds. */
 export function guardLine(g: typeof heroGuard, window: number): GuardLine | null {
-  if (g.call.wants === "dodge" && g.clock - g.call.at < 0.12) return { tone: "flee", title: "Dodge", note: "This blow cannot be parried", fill: 1 - g.call.progress };
+  // the outcome is said at once: a clean roll slows the world, and this clock with it
+  if (g.call.wants === "dodge" && g.clock - g.call.at < 0.12 && g.call.at > Math.max(g.rollAt, g.miss.at)) return { tone: "flee", title: "Dodge", note: g.call.aimed ? "It falls where the ring is: roll or step out" : "This blow cannot be parried", fill: 1 - g.call.progress };
   const last = Math.max(g.parryAt, g.landAt, g.rollAt);
   if (g.miss.at > last && g.clock - g.miss.at < ERRED) {
     const [title, why] = WHY[g.miss.wants][g.miss.how];
-    return { tone: "miss", title, note: why, fill: 0 };
+    return { tone: "miss", title, note: g.miss.aimed ? "It falls where the ring is: roll or step out" : why, fill: 0 };
   }
   if (g.rollAt >= Math.max(g.parryAt, g.landAt) && g.clock - g.rollAt < TOLD) {
     const r = g.roll, name = `Ghoststep${r.rank ? ` ${"I".repeat(r.rank)}` : ""}`;

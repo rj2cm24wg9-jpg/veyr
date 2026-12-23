@@ -83,7 +83,6 @@ import { buildMeshyEnv01 } from "./world/meshy-env01";
 import { heldModels } from "./play/weapons";
 import type { SeamNode } from "./world/nodes";
 import { ZONE_BUILDERS, type ZoneBuild, type ZoneEnv } from "./world/zone";
-import { buildCaveMouths } from "./world/caveMouths";
 import "./world/zones/index";
 import type { Cookie } from "./play/boss";
 import { BOSS_FACTORIES, type Boss, type BossEnv, type Hazard } from "./play/bossapi";
@@ -2402,7 +2401,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     buildMeshyEnv01(world.root, world.groundAt, world.col, quality);
     // NIGHT-01: where the night's creatures come from, readable by day
     buildHaunts("over", M, world.col, world.groundAt, world.root);
-    world.root.add(buildCaveMouths("over", world.groundAt, mats, world.col, world.glows));
+    world.root.add((await import("./world/caveMouths")).buildCaveMouths("over", world.groundAt, mats, world.col, world.glows));
     zones.set("over", { root: world.root, groundAt: world.groundAt, blocked: world.inRiver, fires: world.fires, lamps: world.lamps, glows: [], nodes: world.nodes, anchors: world.anchors });
     await spawnZoneBosses("over", world.root);
     loading = 0.6;
@@ -2554,7 +2553,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (!p) {
       p = (async () => {
         zoneLoadStage.set(z, "chunk");
-        const builder = await load();
+        const [builder, { buildCaveMouths }] = await Promise.all([load(), import("./world/caveMouths")]);
         npcQuality.detail = quality === "low" ? 0 : 1; // zone builders read it too (mire_battlement.ts)
         zoneLoadStage.set(z, "build");
         const b = await builder(zoneEnv(z));

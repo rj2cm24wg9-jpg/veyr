@@ -28,8 +28,8 @@ try {
   /** What the renderer draws of a look: in the hand, or slung on the back. */
   const drawn = async (look) => (await V("heavy", 9000)).filter((m) => m.name.startsWith(look)).length;
   const drawnOnly = async (look) => { for (const a of ARMS) if ((await drawn(a.look) > 0) !== (a.look === look)) return false; return true; };
-  /** What the card on screen says is in hand; a phone has no hotbar to ask. */
-  const held = () => page.evaluate(() => document.querySelector(".vm-weapon")?.innerText.trim().split("\n")[0].trim() ?? "");
+  /** What the screen says is in hand: the item bar's marked slot, or the card where there is no bar. */
+  const held = () => page.evaluate(() => document.querySelector(".vm-hot-slot.is-equipped")?.getAttribute("aria-label").split(",")[0] ?? document.querySelector(".vm-weapon")?.innerText.trim().split("\n")[0].trim() ?? "");
   const frames = async (n) => { const f = (await V("state")).frameN; await until(async () => (await V("state")).frameN >= f + n, 90000, 20); };
   const shot = async (name) => {
     await V("renderMin", 1);
@@ -198,9 +198,9 @@ try {
   await has("and all three are still in their slots", inPlace);
   await shot("home-3-reloaded");
 
-  // put away: the axe is taken up, so the spear goes from the hand to the back; then the two not held are sold
+  // put away: the axe is taken up, so the spear leaves the hand; then the two not held are sold
   await swap(ARMS[1]);
-  await has("the hand shows the axe, and the spear, once, is on the back", async () => (await drawn("homeaxe")) === 1 && (await drawn("homespear")) === 1);
+  await has("the hand shows the axe, and the blade, first along the bar, is on the back", async () => (await drawn("homeaxe")) === 1 && (await drawn("homeblade")) === 1 && (await drawn("homespear")) === 0);
   await shot("home-4-put-away");
   const c = await V("npc", "corrin");
   await V("teleport", c.x - 1, c.z, "over");

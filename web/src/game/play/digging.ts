@@ -299,6 +299,8 @@ export class Digging {
     return { text: `${d.rock > 0.5 ? "Mine" : "Dig"} ${d.name.toLowerCase()}${done ? ` · ${Math.max(1, Math.ceil(left - done / blow(m, power)))} left` : ""}`, can: true };
   }
   get target() { return this.aimed; }
+  /** Nothing is aimed at until `look` finds a block again, so no block is put back where the player was looking earlier. */
+  forget() { this.aimed = null; }
 
   // ---------------------------------------------------------------- the blow
   private face(a: Aim) {

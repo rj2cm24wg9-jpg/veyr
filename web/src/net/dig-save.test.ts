@@ -95,10 +95,11 @@ test("the first starter cut is still read, and never overwritten", async () => {
   assert.equal((await pg.query<{ v: string }>("select v from vm_solo_meta where k = $1", [k])).rows[0].v, "[[-35,10,0],[-35,10,1]]");
 });
 
-test("a heap is offered only when it fits: rubble never into the room kept for ore", async () => {
+test("a heap is offered only when it fits, and rubble not once only the room kept for ore is left", async () => {
   const { heapFits } = await import("../game/data/strata.ts");
   assert.equal(heapFits("mat_soil", 2, 26, 40), true);
   assert.equal(heapFits("mat_soil", 1, 40 - ORE_ROOM, 40), false);
+  assert.equal(heapFits("mat_stone", 40 - ORE_ROOM, 8, 40), true, "a full pile can be fetched by someone carrying little");
   assert.equal(heapFits("mat_iron", 2, 40 - ORE_ROOM, 40), true);
   assert.equal(heapFits("mat_iron", 1, 40, 40), false);
 });

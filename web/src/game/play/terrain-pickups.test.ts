@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Group } from "three";
+import { BoxGeometry, Group, type Mesh, type MeshBasicMaterial } from "three";
 import type { GroundJson, PickupAnswer } from "../../net/exchange.ts";
 import { TerrainPickups } from "./terrain-pickups.ts";
 
@@ -50,5 +50,19 @@ test("a second press cannot claim, and an older ground poll cannot restore a cla
   assert.equal(root.children.length, 0);
   assert.equal(await pickups.claim(drop.id, before), undefined);
   assert.equal(claims, 1);
+  pickups.dispose();
+});
+
+test("drops are spoil heaps where the ground can be dug and stay bright markers in a shared realm", async () => {
+  const pickups = new TerrainPickups(), root = new Group();
+  const from = () => ({ ground: async () => ({ on: false, ground: [drop] }), pickup: async () => ({ ok: false, why: "gone" }) as PickupAnswer });
+  const look = () => { const m = root.children[0] as Mesh; return [m.geometry.type, (m.material as MeshBasicMaterial).color.getHex()]; };
+  pickups.bind(from(), root, true);
+  await pickups.poll("over", groundAt, 1000);
+  pickups.setHeap(new BoxGeometry());
+  assert.deepEqual(look(), ["BoxGeometry", 0x8a6a48], "a heap already lying there changes when the model arrives");
+  pickups.bind(from(), root);
+  await pickups.poll("over", groundAt, 1000);
+  assert.deepEqual(look(), ["OctahedronGeometry", 0xffbd68]);
   pickups.dispose();
 });

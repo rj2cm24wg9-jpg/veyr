@@ -98,6 +98,12 @@ async function verify(width, height, touch, first) {
     assert.match(String(await V("prompt")), /needs .*Pick/, "the prompt names the pick");
     await V("press", "climbOut");
     await h.settle(12);
+
+    // a pack with no room for more rubble: what the first block leaves lying must not stop the second
+    await V("homesteadTestFund", [["mat_stone", 28]]);
+    await V("teleport", SPOT[0], SPOT[1] - 14, "over");
+    await h.settle(4);
+    for (const pitch of [1.5, 0.95]) await cut(pitch);
     await V("teleport", ...SPOT, "over");
     await h.settle(4);
 
@@ -143,6 +149,13 @@ async function verify(width, height, touch, first) {
     await h.settle(4);
     await face(EAST, 1.4);
     assert.equal(await hold(6000), false, "the village ground cannot be dug");
+
+    // the noticeboard stands on village ground: a pick in hand and a tilted camera must not hide its button
+    await V("teleport", -2.1, -12.4, "over");
+    await h.settle(4);
+    await V("face", Math.PI, 0.6);
+    await page.waitForFunction(() => /noticeboard/i.test(document.querySelector(".vm-nb-cluster")?.textContent ?? ""), null, { timeout: 30000 })
+      .catch(async () => assert.fail(`the noticeboard can be read (prompt: ${await V("prompt")})`));
 
     await V("soloPlace");
     await h.settle(20);

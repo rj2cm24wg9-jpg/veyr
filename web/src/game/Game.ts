@@ -75,6 +75,7 @@ import { revealSurvey } from "./data/discovery";
 import { PORTALS, SHRINES, STATIONS, STATION_NAMES, ZONES, firstPortalToward, toWorld, zoneAt, type PortalDef, type Station, type ZoneId } from "./data/zones";
 import { buildOverworld, type NodeDef, type Overworld } from "./world/overworld";
 import { STARTER_EXIT } from "./world/excavationProtection";
+import { REACH as BOARD_REACH, canRead } from "./world/noticeboard-sight";
 import type { DigHud, Digging } from "./play/digging";
 import { buildMeshy20 } from "./world/meshy20";
 import { buildBirchGroves } from "./world/birch_groves";
@@ -2356,7 +2357,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     // mining is its own chunk: fetched with the world, not with the title screen
     const mining = await import("./play/digging");
     if (disposed) return;
-    if (soloSession()) void loadModel("/models/over_rock_spoil_a.glb").then((t) => { if (!disposed) terrainPickups.setHeap(mining.plainGeometry(t.scene, false)); }, () => {});
+    if (!W02) void loadModel("/models/over_rock_spoil_a.glb").then((t) => { if (!disposed) terrainPickups.setHeap(mining.plainGeometry(t.scene, false)); }, () => {});
     if (world.terrain.dig) digging = new mining.Digging({
       root: world.root, ground: world.terrain.dig, heightAt: world.terrain.heightAt, lawnMaterial: world.terrain.mesh.material as THREE.Material, low: quality === "low",
       groundAt, dust, sparks,
@@ -3629,6 +3630,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     prompt = "";
     promptAct = null;
     digPrompt = false;
+    if (!digSwing) digging?.forget(); // a blow on its way still lands where it was aimed
     const field = W02 && online?.realm.solo && P.zone === "over" && !riding ? world?.terrain.excavation?.field : undefined;
     if (field?.belowSurface(P.x, P.y, P.z) && camPitch <= 0.2) {
       prompt = "Climb out of the starter cut";
@@ -3674,7 +3676,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
     for (const drop of terrainPickups.nearby(P.x, P.z)) {
       if (drop.zone !== P.zone) continue;
-      if (canDig && camPitch > 0.38 && mainWeapon().moveset.includes("pick") && item(drop.def).kind === "mat" && !digging!.heapFits(drop.def, drop.count, packLoad(items), LOAD_LIMIT)) continue;
+      if (canDig && camPitch > (mainWeapon().moveset.includes("pick") ? 0.38 : 0.75) && item(drop.def).kind === "mat" && !digging!.heapFits(drop.def, drop.count, packLoad(items), LOAD_LIMIT)) continue;
       const score = view.first ? sight(drop.x, drop.z, 0.35, 0.28) : Math.hypot(drop.x - P.x, drop.z - P.z);
       if (!Number.isFinite(score) || score >= best) continue;
       best = score;
@@ -3781,8 +3783,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         };
       }
     }
-    if (canDig && !promptAct) digInteract();
-    else if (!promptAct && sharedNow() && P.zone === "over" && camPitch > 0.8 && mainWeapon().moveset.includes("pick")) {
+    // the noticeboard shows its own button while no prompt is up, and the ground it stands on is never dug
+    const board = P.zone === "over" && canRead(view.first ? BOARD_REACH.first : innerHeight > innerWidth ? BOARD_REACH.tall : BOARD_REACH.wide, performance.now());
+    if (canDig && !promptAct && !board) digInteract();
+    else if (!promptAct && !board && sharedNow() && P.zone === "over" && camPitch > 0.8 && mainWeapon().moveset.includes("pick")) {
       prompt = "The ground here can only be dug in Single Player";
       promptAct = () => audio.deny();
     }
@@ -7374,7 +7378,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         updateHazards(dt);
         if (bossLine && performance.now() - bossLine.at > 4200) bossLine = null;
         updateLockRing();
-        terrainPickups.bind(online?.exchange ?? null, zones.get(P.zone)?.root ?? null);
+        terrainPickups.bind(online?.exchange ?? null, zones.get(P.zone)?.root ?? null, soloSession());
         void terrainPickups.poll(P.zone, (x, z, was) => {
           // a heap first seen from afar lies in the hole it came out of, not on the grass above
           const here = !!digging?.under(P) && Math.hypot(x - P.x, z - P.z) < 6;
@@ -7723,7 +7727,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         push();
         return;
       case "nextEarth":
-        if (mode === "play" && P.zone === "over") digging?.cycle();
+        if (mode === "play" && P.zone === "over" && digging?.active) digging.cycle();
         push();
         return;
       case "climbOut":

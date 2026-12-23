@@ -163,7 +163,7 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
   const flat = (g: THREE.BufferGeometry, x: number, y: number, z: number, ry: number, sc: number, sy = sc) => clutter.add("flat", M.clutter, g, x, y, z, ry, sc, sy, false, undefined, farOf.get(g));
   scatters.push(fernSet);
   const cullStarterScatters = (x: number, z: number, distance: number, quality: string) => {
-    const detail = starterScatter(quality, !!state.dugNear?.(x, z));
+    const detail = starterScatter(quality, !!terrain.excavation || !!state.dugNear?.(x, z));
     forest.lodNear = clutter.lodNear = detail?.near ?? LOD_NEAR_LOW;
     forest.cull(x, z, Math.min(distance, detail?.forest ?? forest.maxDist));
     clutter.cull(x, z, Math.min(distance, detail?.clutter ?? clutter.maxDist));

@@ -5771,9 +5771,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const x = camTgt.x + dirX * s;
       const z = camTgt.z + dirZ * s;
       const mineWall = P.zone === "mine" && (z < 0.75 || z > 86.25 || blockedAt(x, z));
-      if (mineWall || env.col.hit(x, z, bossOn && camBoss.over ? 0.9 : 0.25)) {
-        dist = mineWall ? Math.max(0.25, s - 0.65) : Math.max(2.4, s - 0.35);
-        if (!mineWall) lift = (camDist - dist) * (bossOn ? camBoss.over ?? 0.55 : 0.55);
+      const rock = !!bossOn && !!camBoss.hides?.(x, camTgt.y + dirY * s, z); // this fight only: it may come nearer than 2.4 m
+      if (mineWall || rock || env.col.hit(x, z, 0.25)) {
+        dist = mineWall ? Math.max(0.25, s - 0.65) : Math.max(rock ? 1.3 : 2.4, s - 0.35);
+        if (!mineWall) lift = rock ? 0 : (camDist - dist) * 0.55;
         break;
       }
     }

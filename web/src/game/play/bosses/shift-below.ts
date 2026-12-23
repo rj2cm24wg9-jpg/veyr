@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { BossDef } from "../../data/bosses.ts";
+import { SEAMS } from "../../data/mining.ts";
 import { ZONES } from "../../data/zones.ts";
 import type { DisposeLater } from "../../engine/dispose.ts";
 import type { Decal } from "../../engine/fx.ts";
@@ -8,8 +9,9 @@ import { rng } from "../../engine/rng.ts";
 import type { Boss, BossEnv, BossFactory } from "../bossapi.ts";
 import { SILENT, type HurtOpts, type PlayerState } from "../env.ts";
 import type { Mob } from "../mobs.ts";
+import { mineFloor } from "../../world/mineLayout.ts";
 import { KIT, pieces } from "./shift-kit.ts";
-import { STORY_PARTS, ShiftStory, type StoryParts } from "./shift-story.ts";
+import { RACK, STORY_PARTS, ShiftStory, type StoryParts } from "./shift-story.ts";
 
 /**
  * The Shift Below (campaign boss 3, "One cage too many"): a mass of chained cages that climbs out of the abandoned
@@ -36,6 +38,27 @@ export const SHIFT_BELOW: BossDef = {
   id: "shift_below", name: "The Shift Below", title: "Eighteen on the board. Nineteen came up.", zone: "mine", x: -2.5, z: 61.4, r: 7.5, reach: 24,
   hp: 660, scale: 0.6, xp: 800, crowns: 170, rewards: [["mat_silver", 3]], flag: "shift_below", music: "boss_boe",
 };
+
+/** The tall ore round the landing, as world/mining.ts draws it (its size and turn go by its place in the list), with
+ *  room for the camera's step to the right shoulder. A rock already mined out still counts: the camera is only nearer. */
+const ORE = SEAMS.filter((s) => s.zone === SHIFT_BELOW.zone && s.face)
+  .map((s, i) => ({ x: s.x, y: mineFloor(s.x, s.z) + 0.95, z: s.z, size: 1.75 * (1 + (i % 5) * 0.035), c: Math.cos(0.18 * i), s: Math.sin(0.18 * i) }))
+  .filter((o) => Math.hypot(o.x - SHIFT_BELOW.x, o.z - SHIFT_BELOW.z) < 18);
+const ORE_PAD = 0.5;
+/** Is this point in one of those rocks? x is from the zone's own middle. */
+export function oreHides(x: number, y: number, z: number) {
+  return ORE.some((o) => {
+    const dx = x - o.x, dz = z - o.z;
+    const u = (dx * o.c - dz * o.s) / (o.size * 1.1 + ORE_PAD);
+    const v = (y - o.y) / (o.size * 2.1 * 0.8 + ORE_PAD);
+    const w = (dx * o.s + dz * o.c) / (o.size * 0.75 * 1.1 + ORE_PAD);
+    return u * u + v * v + w * w < 1;
+  });
+}
+/** The same for the tag rack, a board as wide as a cart. */
+export function rackHides(x: number, y: number, z: number) {
+  return Math.abs(x - RACK.x) < 1.45 && Math.abs(z - RACK.z - 0.15) < 0.65 && y < mineFloor(RACK.x, RACK.z) + 2.5;
+}
 
 type St =
   | "dormant" | "intro" | "haul" | "swaytell" | "sway" | "lashtell" | "lash" | "hoist" | "fall"
@@ -121,8 +144,11 @@ export class ShiftBelow implements Boss {
   hp = SHIFT_BELOW.hp;
   max = SHIFT_BELOW.hp;
   st: St = "sealed";
-  /** the camera's lift over whatever stands behind you: the ore round this landing is taller than a man */
-  readonly over = 0.95;
+  /** the ore round this landing is taller than a man and has no collider, nor has the tag rack: the camera has to be told */
+  hides(x: number, y: number, z: number) {
+    const lx = x - ZONES[SHIFT_BELOW.zone].ox;
+    return oreHides(lx, y, z) || rackHides(lx, y, z);
+  }
   readonly story: ShiftStory;
   t = 0;
   dur = 1;

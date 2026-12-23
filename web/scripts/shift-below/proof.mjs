@@ -1,6 +1,6 @@
 // Plays The Shift Below in the real game with real keys (desktop) or touches (mobile), and photographs every tell.
 // Needs the local proof build: see vite.proof.config.mjs.
-//   node scripts/shift-below/proof.mjs --out <dir> [--profile desktop|mobile] [--part errand|fight] [--url http://127.0.0.1:4191/]
+//   node scripts/shift-below/proof.mjs --out <dir> [--profile desktop|mobile] [--part errand|fight|camera] [--url http://127.0.0.1:4191/]
 // Real: spawn, waking, every tell, blow, dodge, block, walk, crank, phase, death, payout, reload.
 // Helped: after a few real blows with J, `strike` lands the rest while time stands still (the solo realm prices each one).
 import assert from "node:assert/strict";
@@ -123,9 +123,19 @@ try {
   }
   await until("wakes", (b) => b.st === "intro", 30);
   await step(40);
-  await shot("0-climbs-the-shaft");
+  if (part !== "camera") await shot("0-climbs-the-shaft");
 
-  if (part === "errand") {
+  // ---- the view from all round the landing, where the ore stands thickest, with the boss kept in front of you
+  if (part === "camera") {
+    await V("god", true);
+    await until("up", (b) => b.st !== "intro", 400);
+    const around = [["south", -0.6, 57], ["at-the-rack", 0.3, 55.2], ["south-east", 1, 58.6], ["east", 1.2, 61.4], ["north-east", 1, 65], ["north-west", -4.4, 64.8], ["west", -5.8, 61.4], ["south-west", -5, 58]];
+    for (const [name, x, z] of around) { await stand(x, z); await step(24); await look(); await step(20); await shot(`cam-${name}`); }
+  }
+
+  if (part === "camera") {
+    ok("photographed from all round the landing");
+  } else if (part === "errand") {
   // ---- what your own gear does
   const kit = async (...ids) => { for (const id of ids) { await V("give", id, 1); await V("wield", id); } };
   const five = (p) => ["head", "chest", "hands", "legs", "feet"].map((x) => p + x);

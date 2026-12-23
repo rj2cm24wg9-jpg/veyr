@@ -26,9 +26,10 @@ const hooks = registerHooks({
     }
   },
 });
-const { ShiftBelow, SHIFT, SHIFT_BELOW, CRANKS } = await import("./shift-below.ts");
+const { ShiftBelow, SHIFT, SHIFT_BELOW, CRANKS, oreHides, rackHides } = await import("./shift-below.ts");
 const { TAGS, PIN, RACK, PULL, FOOD, SEAM, EMPTY, STORY_PARTS } = await import("./shift-story.ts");
 const { KIT, kitOf, pieces } = await import("./shift-kit.ts");
+const { seamNodes } = await import("../../world/mining.ts");
 const { SHIFT_QUEST } = await import("./shift-below.register.ts").finally(() => hooks.deregister());
 
 const OX = ZONES.mine.ox;
@@ -535,4 +536,26 @@ test("the model has every piece, within the boss budget", () => {
   const tris = json.meshes.reduce((s: number, m: { primitives: { indices: number }[] }) => s + m.primitives.reduce((a, p) => a + json.accessors[p.indices].count / 3, 0), 0);
   assert.ok(tris < 12000, `${tris}`);
   for (const m of json.meshes) for (const p of m.primitives) assert.ok("COLOR_0" in p.attributes, "painted: without it the ironwork draws black");
+});
+
+/** The rocks round the landing exactly as the mine draws them, in the zone's own coordinates. */
+function drawnOre() {
+  const root = new THREE.Group();
+  seamNodes(root, "mine", (x, z) => mineFloor(x - OX, z));
+  const mesh = root.getObjectByName("mining-rock-faces") as THREE.InstancedMesh;
+  const p = mesh.geometry.getAttribute("position"), m = new THREE.Matrix4();
+  return SEAMS.filter((s) => s.zone === "mine" && s.face)
+    .map((s, i) => (mesh.getMatrixAt(i, m), { s, points: Array.from({ length: p.count }, (_, k) => new THREE.Vector3().fromBufferAttribute(p, k).applyMatrix4(m)) }))
+    .filter(({ s }) => Math.hypot(s.x - SHIFT_BELOW.x, s.z - SHIFT_BELOW.z) < SHIFT_BELOW.r + 5);
+}
+
+test("the camera knows where the drawn ore is", () => {
+  const ore = drawnOre();
+  assert.ok(ore.length >= 5, `${ore.length} rocks round the landing`);
+  let bare = 0, all = 0;
+  for (const { points } of ore) for (const v of points) { all++; if (!oreHides(v.x - OX, v.y, v.z)) bare++; }
+  assert.equal(bare, 0, `${bare} of ${all} drawn points stand outside what the camera avoids`);
+  assert.equal(oreHides(SHIFT_BELOW.x, mineFloor(SHIFT_BELOW.x, SHIFT_BELOW.z) + 1.5, SHIFT_BELOW.z), false, "the middle of the landing is open");
+  assert.ok(rackHides(RACK.x, mineFloor(RACK.x, RACK.z) + 1.5, RACK.z), "the tag rack");
+  assert.equal(rackHides(-0.6, mineFloor(-0.6, 57) + 1.5, 57), false, "but not the ground before it");
 });

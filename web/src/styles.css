@@ -3464,6 +3464,8 @@ html.vm-sheet-page body {
     bottom: 112px;
     max-width: min(250px, calc(100vw - 310px - var(--sal) - var(--sar)));
   }
+  /* it sits level with the first-person button, which ends 216px in */
+  .vm-prompt.is-long { max-width: clamp(170px, calc(100vw - 478px - var(--sal) - var(--sar)), 250px); }
   .vm-banner {
     top: 27%;
   }

@@ -2361,6 +2361,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       gate: () => flags.gate || (gateOpening && gateT > 0.8),
       starterExcavation: W02,
     });
+    world.yard.knocked = (at, vol) => audio.thud({ ...nodeAt(at), vol: 0.15 + vol * 0.45 });
     env.col = world.col;
     tagRest(world.root, "prop");
     scene.add(own(world.root, "over"));
@@ -6903,6 +6904,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       n.mesh.scale.setScalar(s);
     }
     woodcutting.update(dt, zones.get(P.zone)?.nodes, nodeLeft, (id) => nodeState.get(id)?.regrow ?? 0, P, chopping);
+    world.yard.update(dt, online?.room.cid ?? "me", P.zone === "over" && !P.dead ? P : null,
+      livePeers().filter((q) => q.zone === "over" && !q.dead).map((q) => ({ id: q.cid ?? "", x: q.x, y: q.y, z: q.z })),
+      online?.room.peers.size ? (ev) => online?.room.event(ev) : undefined);
     // water and gate
     world.gate.sealMat.uniforms.uTime.value = t;
     if (gateOpening) {
@@ -8409,6 +8413,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         }
         return;
       }
+      case "yd":
+        if (from !== me && !again) world?.yard.receive(ev, me);
+        return;
       case "wx":
         weightX = Math.max(weightX, Math.min(9, num(ev.v)));
         return;

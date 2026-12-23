@@ -38,7 +38,7 @@ async function tanic() {
 }
 const meal = () => page.evaluate(() => {
   const c = document.querySelector(".vm-meal"); if (!c) return null;
-  const a = c.getBoundingClientRect(), over = [".vm-stick", ".vm-minimap-button", ".vm-eye", ".vm-topright", ".vm-vitals", ".vm-compass", ".vm-tracker", ".vm-hotbar", ".vm-touch button"].filter((s) => [...document.querySelectorAll(s)].some((e) => { const o = e.getBoundingClientRect(); return o.width && a.left < o.right && o.left < a.right && a.top < o.bottom && o.top < a.bottom; }));
+  const a = c.getBoundingClientRect(), over = [".vm-stick", ".vm-minimap-button", ".vm-eye", ".vm-topright", ".vm-vitals", ".vm-compass", ".vm-tracker", ".vm-loop", ".vm-hotbar", ".vm-touch button"].filter((s) => [...document.querySelectorAll(s)].some((e) => { const o = e.getBoundingClientRect(); return o.width && a.left < o.right && o.left < a.right && a.top < o.bottom && o.top < a.bottom; }));
   return { title: c.querySelector(".vm-meal-title").textContent, off: a.left < 0 || a.right > innerWidth || a.bottom > innerHeight, over };
 });
 async function expect(title) {
@@ -52,7 +52,12 @@ const atFire = async () => { await V("teleport", FIRE.x - 1.7, FIRE.z - 1.6, "ov
 try {
   await h.enter("Newcomer"); await V("god", true); await V("setHour", 18.4);
   if (!before) assert.equal(await meal(), null, "nothing about supper before Tanic has seen the knife");
-  await tanic(); await V("give", "wpn_stone_knife", 1); await V("step", 10); await tanic();
+  await tanic();
+  // handed over, not made (first-loop.mjs plays the making): only once Tanic's work is taken, then worn from the card
+  await until(async () => !/Speak to Tanic/.test((await V("objective")).text ?? ""), "Tanic's work is taken");
+  await V("give", "wpn_stone_knife", 1);
+  if (!before) { const equip = page.locator(".vm-loop button", { hasText: "Equip it" }); await until(async () => (await equip.count()) > 0, "the card offers to equip the knife"); await equip.click(); await V("step", 10); }
+  await tanic();
   await V("hungerTest", 62);
   await expect("Catch your supper"); await V("teleport", 0, 8, "over"); await V("step", 20); await shot("1-hungry");
   await V("give", "mat_meat", 2);

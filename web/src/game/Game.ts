@@ -201,6 +201,8 @@ export type Hud = {
   hungerState: HungerState;
   /** the first hot meal, while there is a step to show (world/camp-meal.ts) */
   meal: MealHud | null;
+  /** the opening scene on the Kingsroad is playing: nothing about Hearthfen's errands belongs on screen */
+  prologue: boolean;
   ember: boolean;
   emberReady: boolean;
   /** the view is held on one foe */
@@ -2206,6 +2208,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       hp: Math.ceil(P.hp), maxHp: P.maxHp, stam: P.stam, maxStam: P.maxStam, mana: P.mana, maxMana: P.maxMana,
       hunger: Math.round(hunger), hungerState: hungerState(hunger),
       meal: meal?.hud() ?? null,
+      prologue: !!cold,
       ember: flags.ember, emberReady: P.mana >= 8 && P.emberCd <= 0, locked: !!lockOn,
       weapon: w.name, weaponId: w.id, shield: P.shield,
       prompt, objective: obj.text, objectiveSub: obj.sub, bearing, dist, camYaw,
@@ -8520,6 +8523,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     return {
       level, content: questContent(), zone: P.zone, x: P.x, z: P.z,
       act1Missions: online?.act1Missions ?? false,
+      entered: flags.entered,
       hostedQuestIds: online?.hostedQuestIds,
       count: (id) => countOf(items, id),
       charFlag: (f) => (f === "talked" ? flags.talked : f === "ember" ? flags.ember : false),

@@ -1,0 +1,25 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { materialHint } from "./materialHint.ts";
+import { BASE_RECIPES, RECIPES } from "../game/data/items.ts";
+
+test("every ingredient of every recipe says where to get it", () => {
+  const missing = [...new Set([...RECIPES, ...BASE_RECIPES].flatMap((r) => r.inputs.map((i) => i.id)))].filter((id) => !materialHint(id));
+  assert.deepEqual(missing, []);
+});
+
+test("the early ladder reads as the next step", () => {
+  assert.equal(materialHint("mat_flint"), "Gather in Hearthfen & the Giant Forest");
+  assert.equal(materialHint("mat_copper"), "Mine in Hearthfen & the Giant Forest with a Stone Pick");
+  assert.equal(materialHint("mat_oak"), "Chop in Hearthfen & the Giant Forest with a Stone Hatchet");
+  assert.equal(materialHint("wpn_stone_pick"), "Make it at the workbench · also sold at Corrin's Stall");
+  // iron ore wants an Iron Pick, which is made of iron: the first of it is bought
+  assert.equal(materialHint("mat_iron"), "Sold at Holt's Smithy");
+});
+
+test("hunting hints send you to the herd, not the bear or the night", () => {
+  assert.match(materialHint("mat_leather")!, /^Dropped by Deer in Hearthfen/);
+  assert.match(materialHint("mat_meat")!, /^Dropped by Deer in Hearthfen/);
+  assert.match(materialHint("mat_bone")!, /^Dropped by Forest Wolf in Hearthfen/);
+  assert.doesNotMatch(materialHint("mat_grave_dust")!, /at night/);
+});

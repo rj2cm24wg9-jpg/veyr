@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import * as THREE from "three";
+import { Dragonfly } from "./dragonfly.ts";
 import { Ford } from "./ford.ts";
-import { FordShoal, POOL, WARY } from "./fordshoal.ts";
-import { type Course, stations } from "./river.ts";
+import { drawnGround, FordShoal, Frog, FROG, FROGS, POOL, skimming, WARY } from "./fordshoal.ts";
+import { type Course, River, stations } from "./river.ts";
+import { haunts, RiverLife, type Scene } from "./riverlife.ts";
 
 const ditch = (_x: number, z: number) => Math.min(0.6, (Math.abs(z) / 3.2) * 1.25 - 1.25);
 const course: Course = { pts: Array.from({ length: 61 }, (_, i) => [i, 0] as [number, number]), depth: 1.25, half: 4.2, strips: 8, speed: 1 };
@@ -88,4 +91,88 @@ test("a slow screen or a crowd does it no harm", () => {
   const s = shoal(), who = Array.from({ length: 6 }, (_, i) => ({ x: 31 + i, z: i % 2 ? 1 : -1 }));
   run(s, 0, 20, who, (t) => who.forEach((w, i) => { w.x = 31 + i + Math.sin(t + i); }), 4);
   for (const f of s.fish) assert.ok(Number.isFinite(f.x + f.y + f.z + f.yaw) && Math.abs(f.z) < 2.2);
+});
+
+const frogs = () => { const s = shoal(); return { s, all: Array.from({ length: FROGS }, (_, n) => new Frog(s, n, ditch)) }; };
+/** Runs one frog, with stillness as the shoal reckons it. */
+const live = (s: FordShoal, f: Frog, from: number, secs: number, who: Who[], each: (t: number) => void = () => {}, fps = 60) => {
+  const marks: { into: boolean; t: number; x: number; z: number }[] = [];
+  for (let i = 1; i <= secs * fps; i++) { const t = i / fps; each(t); s.update(from + t, 1 / fps, who, () => {}); f.update(from + t, 1 / fps, who, (b) => s.stillness(b), (x, z, into) => marks.push({ into, t, x, z })); }
+  return marks;
+};
+
+test("frogs sit up on the drawn ground by the water, in the open above the stones, on both banks, facing it", () => {
+  const { all } = frogs();
+  assert.deepEqual([...new Set(all.map((f) => Math.sign(f.seat.z)))].sort(), [-1, 1]);
+  for (const f of all) {
+    assert.ok(Math.abs(f.seat.y - drawnGround(ditch, f.seat.x, f.seat.z)) < 1e-9);
+    assert.ok(f.seat.y > ford.face + 0.1 && f.seat.y < ford.face + 0.25 && f.seat.x < 30 - 2, `${f.seat.y}`);
+    assert.ok(Math.cos(f.now.yaw) * -Math.sign(f.seat.z) > 0.9);
+  }
+});
+
+test("a frog plops in once when somebody comes, hides, and climbs back when they stand still; a step sends it in again", () => {
+  const { s, all: [f] } = frogs(), who = { x: f.seat.x - 1, z: f.seat.z - 5 };
+  assert.equal(live(s, f, 0, 3, [who]).length, 0);
+  const state = (): string => f.state;
+  assert.equal(state(), "sits");
+  let was = { ...f.now }, high = 0;
+  const near = live(s, f, 3, 4, [who], () => {
+    if (Math.hypot(who.x - f.seat.x, who.z - f.seat.z) > 2) who.z += 0.03;
+    assert.ok(Math.hypot(f.now.x - was.x, f.now.y - was.y, f.now.z - was.z) < 0.12, "no jumps");
+    was = { ...f.now };
+    high = Math.max(high, f.now.y - f.seat.y);
+  });
+  assert.deepEqual(near.map((m) => m.into), [true]);
+  assert.ok(ditch(near[0].x, near[0].z) < ford.face - 0.1, "into water");
+  assert.ok(high > 0.2, "a leap");
+  assert.ok(state() === "down" && f.now.size === 0, "out of sight");
+  assert.ok(Math.hypot(who.x - f.seat.x, who.z - f.seat.z) < FROG.moving);
+  const back = live(s, f, 7, 14, [who]);
+  assert.deepEqual(back.map((m) => m.into), [false]);
+  assert.ok(state() === "sits" && Math.hypot(f.now.x - f.seat.x, f.now.y - f.seat.y, f.now.z - f.seat.z) < 1e-9);
+  const again = live(s, f, 21, 2, [who], () => { who.x += 0.01; });
+  assert.deepEqual(again.map((m) => m.into), [true]);
+});
+
+test("frogs left alone are alike for everybody, and quick on a slow screen", () => {
+  const a = frogs(), b = frogs();
+  live(a.s, a.all[1], 0, 60, []);
+  live(b.s, b.all[1], 40, 20, [], undefined, 15);
+  assert.ok(Math.abs(a.all[1].now.yaw - b.all[1].now.yaw) < 0.05);
+  const who = { x: b.all[0].seat.x, z: b.all[0].seat.z - 1.5 };
+  assert.equal(live(b.s, b.all[0], 60, 2, [who], undefined, 3).length, 1);
+});
+
+test("dragonflies skim the pool, touch it at the turns, and keep clear of the stones and banks", () => {
+  const h = { x: 33.4, y: 0, z: 0, ux: -1, uz: 0, bank: 0, seed: 61 }, f = { x: 0, y: 0, z: 0, yaw: 0, dips: -1 }, touched = new Set<number>();
+  let low = 0, n = 0;
+  for (let t = 0; t < 60; t += 1 / 30, n++) {
+    skimming(h, t, f);
+    assert.ok(f.y > 0 && f.y < 0.4 && f.x > 30 + POOL.from && Math.abs(f.z) < 1.3);
+    if (f.y < 0.15) low++;
+    if (f.dips >= 0) touched.add(f.dips);
+  }
+  assert.ok(touched.size > 12 && touched.size < 40, `${touched.size}`);
+  assert.ok(low / n > 0.1 && low / n < 0.6);
+  const d = new Dragonfly(h, []), who = { x: 33, z: -8 };
+  let off = 0, away = 0;
+  for (let t = 100; t < 106; t += 1 / 60) { if (t > 102 && who.z < -1) who.z += 0.06; if (d.update(t, 1 / 60, skimming(h, t, f), [who], t, 0, () => true).off) off++; away = Math.max(away, d.now.y); }
+  assert.ok(off === 1 && away > 1, "up and off when somebody comes");
+});
+
+test("in the river's one mesh: no more dragonflies than before, two frogs on a phone, none away from the ford", () => {
+  const root = new THREE.Group(), v = { value: new THREE.Vector3(0, 1, 0) };
+  const shared = { uWTime: { value: 0 }, uWSun: v, uWSunCol: { value: new THREE.Color() }, uWZenith: { value: new THREE.Color() } };
+  const river = new River(root, [course], { x: 0, z: 0, gap: 6, count: 4 }, new THREE.Texture(), shared as never, ditch, ford), had = root.children.length;
+  const cues: [string, number][] = [];
+  const look = (o: Partial<Scene>, f?: Ford) => { const g = new THREE.Group(), l = new RiverLife(g, haunts(line, 5, 3, 100, 0.8), river, shared as never, () => 0, f); l.update({ now: 50, dt: 1 / 60, eye: { x: 30, z: -6 }, bodies: [], dark: 0, foul: 0, quality: "low", ...o }, (_x, _y, _z, hard, cue) => cues.push([cue, hard])); assert.equal(g.children.length, 1); return l.shown(); };
+  const at = look({}, ford), plain = look({});
+  assert.equal(root.children.length, had);
+  assert.equal(at.flies, plain.flies);
+  assert.equal(at.skimmers.filter((q) => q.shown).length, 2);
+  assert.equal(look({ quality: "high" }, ford).flies, look({ quality: "high" }).flies);
+  assert.equal(at.frogs.length, FROGS);
+  assert.equal(look({ dark: 1 }, ford).flies, 0);
+  assert.ok(look({ eye: { x: 90, z: 0 } }, ford).tris < at.tris);
 });

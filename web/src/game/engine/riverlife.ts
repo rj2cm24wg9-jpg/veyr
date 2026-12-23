@@ -13,7 +13,7 @@ import * as THREE from "three";
 import { tag } from "./tag.ts";
 import { Crossing, LAMPS, LEAVES } from "./crossing.ts";
 import { film, type Ford, STONES } from "./ford.ts";
-import { FordShoal } from "./fordshoal.ts";
+import { FordShoal, Frog, FROGS, skimming } from "./fordshoal.ts";
 import { Dragonfly, type Perch } from "./dragonfly.ts";
 import { Heron, HERON, HERON_POSE, HERON_SEEN, HERONS, heronShape, stances } from "./heron.ts";
 import type { WATER } from "./kit.ts";
@@ -30,6 +30,8 @@ const HENS_SHOWN = { low: 2, medium: 3, high: 3 } as const;
 const FISH = 10;
 const FLIES = 6;
 const HENS = 3;
+/** Dragonflies that skim a ford's pool: they take the places of those furthest off, so no more are drawn than were. */
+const SKIMMERS = 2;
 /** Slots of `aSlot`: what is placed by uniforms, then the ford's stones, the shoals, and the reed beds. */
 const STALKS = FISH + FLIES + HENS;
 const HURLED = STALKS + HERONS;
@@ -38,7 +40,10 @@ export const HURLS = 3;
 /** What the stream carries past a ford, and the lamps on its cairns (engine/crossing.ts). */
 const ADRIFT = HURLED + HURLS;
 const LIT = ADRIFT + LEAVES;
-const MOVERS = LIT + LAMPS;
+/** The frogs of a ford's pool; a phone has two. */
+const FROGS_SHOWN = { low: 2, medium: FROGS, high: FROGS } as const;
+const CROAKERS = LIT + LAMPS;
+const MOVERS = CROAKERS + FROGS;
 /** Seconds a stone's touch goes on frightening what is near. */
 const STARTLE = 0.3;
 const SHOALED = MOVERS + STONES;
@@ -190,6 +195,11 @@ export class RiverLife {
   /** how hard each shoal swims */
   private haste = new Array<number>(SHOALS).fill(0);
   private crossing?: Crossing;
+  private pond?: FordShoal;
+  private frogs: Frog[] = [];
+  private skimmers: Haunt[] = [];
+  /** who moves by the pool: a dragonfly gets used to somebody who stands still */
+  private stirring: Body[] = [];
   private fordNear = false;
   private hurls: { flight: Flight; t: number; /** touches heard */ heard: number; done?: (f: Flight) => void }[] = [];
   private stone = { x: 0, y: 0, z: 0 };
@@ -204,7 +214,12 @@ export class RiverLife {
     this.shoals = pools.map((p) => new Shoal(p));
     if (ford) {
       const { line, along } = river.courseBy(ford.at.x, ford.at.z);
-      this.shoals.push(new FordShoal(ford, line, along, river.bedAt));
+      const pond = this.pond = new FordShoal(ford, line, along, river.bedAt);
+      this.shoals.push(pond);
+      this.frogs = Array.from({ length: FROGS }, (_, n) => new Frog(pond, n, river.bedAt));
+      const mid = pond.place(3.4, 0), s = line[0] && pond.pool.line.reduce((p, q) => (Math.abs(q.along - pond.pool.along) < Math.abs(p.along - pond.pool.along) ? q : p));
+      this.skimmers = Array.from({ length: SKIMMERS }, (_, n) => ({ ...mid, y: ford.face, ux: -s.tx, uz: -s.tz, bank: 0, seed: 61 + n }));
+      for (const h of this.skimmers) this.darters.set(h, new Dragonfly(h, []));
     }
     this.herons = stances(pools, depthAt, (x, z) => (!ford || Math.hypot(x - ford.at.x, z - ford.at.z) > 11) && beds.every((b) => Math.hypot(b.x - x, b.z - z) > 2.8)).map((at) => new Heron(at));
     // no trout lies among the stones people cross by
@@ -221,7 +236,7 @@ export class RiverLife {
       shader.vertexShader = shader.vertexShader.replace("#include <common>", VERTEX_HEAD).replace("#include <beginnormal_vertex>", VERTEX_POSE).replace("#include <begin_vertex>", "vec3 transformed = lp;");
       shader.fragmentShader = shader.fragmentShader.replace("#include <common>", FRAGMENT_HEAD).replace("#include <color_fragment>", FRAGMENT_REED).replace("#include <normal_fragment_begin>", FRAGMENT_LEAF).replace("#include <opaque_fragment>", FRAGMENT_SUNK);
     };
-    mat.customProgramCacheKey = () => "riverlife9";
+    mat.customProgramCacheKey = () => "riverlife10";
     this.mesh = tag(new THREE.Mesh(lifeGeometry(ford, beds, Math.min(SHOALS, this.shoals.length), Math.min(HERONS, this.herons.length)), mat), "fx");
     this.mesh.name = "riverlife";
     this.whole = Uint32Array.from(this.mesh.geometry.getIndex()!.array);
@@ -235,7 +250,7 @@ export class RiverLife {
   /** How many are on show, for tests and the debug hook. */
   shown() {
     const live = (v: THREE.Vector4) => v.w > 0;
-    return { crossing: this.crossing && { lamps: this.crossing.lamps.map((l) => ({ ...l })), leaves: this.crossing.leaves.map((l) => ({ ...l })), crossed: this.crossing.crossed }, ford: this.ford?.stones, wet: this.ford && [...this.wet], fish: this.a.slice(0, FISH).filter(live).length, flies: this.a.slice(FISH, FISH + FLIES).filter(live).length, darters: this.flits.flatMap((h, i) => { const d = h && this.darters.get(h); return d ? [{ x: d.now.x, y: d.now.y, z: d.now.z, still: d.now.still, perches: d.perches.length, hx: d.home.x, hz: d.home.z, slot: i }] : []; }), hurls: this.hurls.map((h) => ({ t: h.t, skips: h.flight.skips, ashore: h.flight.ashore, touches: h.flight.legs.map((l) => ({ t: l.t + l.dur, x: l.x, y: l.y, z: l.z })), ...stoneAt(h.flight, h.t, { x: 0, y: 0, z: 0 }) })), herons: this.a.slice(STALKS, HURLED).map((v, i) => ({ x: v.x, y: v.y, z: v.z, yaw: this.b[STALKS + i].x, stab: this.b[STALKS + i].y, wing: this.b[STALKS + i].z, live: v.w > 0 })).filter((h) => h.live), hens: this.a.slice(FISH + FLIES, STALKS).map((v, i) => ({ x: v.x, y: v.y, z: v.z, wing: this.b[FISH + FLIES + i].z, live: v.w > 0 })).filter((h) => h.live), shoals: this.seen.map((s) => ({ x: s.at.x, z: s.at.z, haste: s.haste, side: Math.sign(s.pool.across), ford: s instanceof FordShoal, gathered: s instanceof FordShoal ? s.gathered : 0, fish: s.fish.map((f) => ({ ...f })) })), beds: this.nearBeds.map((b) => ({ x: b.x, z: b.z, side: b.side })), pressed: this.presses.at.filter((p) => p.w > 0).length, tris: this.mesh.geometry.drawRange.count / 3, at: this.a.map((v, i) => ({ x: v.x, y: v.y, z: v.z, fly: i >= FISH && i < FISH + FLIES, hen: i >= FISH + FLIES && i < STALKS, heron: i >= STALKS && i < HURLED, up: v.w > 0 && this.b[i].w === 1 })).filter((_, i) => live(this.a[i])), aloft: this.b.slice(0, FISH).filter((v, i) => live(this.a[i]) && v.w > 0).length };
+    return { frogs: this.frogs.map((f) => ({ ...f.now, state: f.state, seat: f.seat })), skimmers: this.skimmers.map((h) => ({ ...this.darters.get(h)!.now, shown: this.flits.includes(h) })), crossing: this.crossing && { lamps: this.crossing.lamps.map((l) => ({ ...l })), leaves: this.crossing.leaves.map((l) => ({ ...l })), crossed: this.crossing.crossed }, ford: this.ford?.stones, wet: this.ford && [...this.wet], fish: this.a.slice(0, FISH).filter(live).length, flies: this.a.slice(FISH, FISH + FLIES).filter(live).length, darters: this.flits.flatMap((h, i) => { const d = h && this.darters.get(h); return d ? [{ x: d.now.x, y: d.now.y, z: d.now.z, still: d.now.still, perches: d.perches.length, hx: d.home.x, hz: d.home.z, slot: i }] : []; }), hurls: this.hurls.map((h) => ({ t: h.t, skips: h.flight.skips, ashore: h.flight.ashore, touches: h.flight.legs.map((l) => ({ t: l.t + l.dur, x: l.x, y: l.y, z: l.z })), ...stoneAt(h.flight, h.t, { x: 0, y: 0, z: 0 }) })), herons: this.a.slice(STALKS, HURLED).map((v, i) => ({ x: v.x, y: v.y, z: v.z, yaw: this.b[STALKS + i].x, stab: this.b[STALKS + i].y, wing: this.b[STALKS + i].z, live: v.w > 0 })).filter((h) => h.live), hens: this.a.slice(FISH + FLIES, STALKS).map((v, i) => ({ x: v.x, y: v.y, z: v.z, wing: this.b[FISH + FLIES + i].z, live: v.w > 0 })).filter((h) => h.live), shoals: this.seen.map((s) => ({ x: s.at.x, z: s.at.z, haste: s.haste, side: Math.sign(s.pool.across), ford: s instanceof FordShoal, gathered: s instanceof FordShoal ? s.gathered : 0, fish: s.fish.map((f) => ({ ...f })) })), beds: this.nearBeds.map((b) => ({ x: b.x, z: b.z, side: b.side })), pressed: this.presses.at.filter((p) => p.w > 0).length, tris: this.mesh.geometry.drawRange.count / 3, at: this.a.map((v, i) => ({ x: v.x, y: v.y, z: v.z, fly: i >= FISH && i < FISH + FLIES, hen: i >= FISH + FLIES && i < STALKS, heron: i >= STALKS && i < HURLED, up: v.w > 0 && this.b[i].w === 1 })).filter((_, i) => live(this.a[i])), aloft: this.b.slice(0, FISH).filter((v, i) => live(this.a[i]) && v.w > 0).length };
   }
 
   /** Open water, for a stone: not the ford's dry tops. */
@@ -267,6 +282,23 @@ export class RiverLife {
     c.lamps.forEach((l, i) => {
       this.a[LIT + i].set(l.x, l.y, l.z, near ? l.glow : 0);
       this.b[LIT + i].set(0, 0, 0, 6);
+    });
+  }
+
+  /** The frogs: only met with near the ford, and put back where they sat when nobody is. */
+  private sit(s: Scene, splash: Splash) {
+    const pond = this.pond;
+    if (!pond) return;
+    this.stirring = s.bodies.filter((b) => pond.stillness(b) < 4);
+    this.frogs.forEach((frog, i) => {
+      const A = this.a[CROAKERS + i];
+      if (!this.fordNear || i >= FROGS_SHOWN[s.quality]) { A.w = 0; return; }
+      const f = frog.update(s.now, s.dt, s.bodies, (b) => pond.stillness(b), (x, z, into) => {
+        this.river.ring(x, z, into ? 1 : 0.5);
+        splash(x, frog.now.y, z, 0, into ? "sink" : "rise");
+      });
+      A.set(f.x, f.y, f.z, f.size);
+      this.b[CROAKERS + i].set(f.yaw, f.pitch, f.sunk ? -1 - f.legs : f.legs, 7);
     });
   }
 
@@ -304,6 +336,7 @@ export class RiverLife {
     this.wade(scene, splash);
     this.hurl(scene, splash);
     this.cross(scene, splash);
+    this.sit(scene, splash);
     const s: Scene = this.hurls.length ? { ...scene, bodies: this.feared } : scene;
     for (let i = 0; i < STONES; i++) this.wet[i] = Math.max(this.wet[i] - s.dt / DRY, Math.min(1, s.foul * 1.2) * (s.rain ?? 0));
     // twice a second, and at once for somebody set down somewhere else
@@ -316,12 +349,12 @@ export class RiverLife {
       this.nearBeds = this.beds.filter((b) => off(b) < (far + 3) ** 2);
       this.seen = this.shoals.filter((p) => off(p.at) < SEEN * SEEN).sort((p, q) => off(p.at) - off(q.at)).slice(0, SHOALS_SHOWN[s.quality]);
       this.hens.sort((p, q) => off(p.bed) - off(q.bed));
-      for (const h of this.kept.keys()) if (!this.near.includes(h)) this.kept.delete(h);
+      for (const h of this.kept.keys()) if (!this.near.includes(h) && !this.skimmers.includes(h)) this.kept.delete(h);
     }
     const [fish, flies] = SHOWN[s.quality], hens = HENS_SHOWN[s.quality];
     const out = s.dark < 0.45 && s.foul < 0.35;
     for (let i = 0; i < FISH; i++) this.place(i, i < fish ? this.near[i] : undefined, s, splash);
-    for (let i = 0; i < FLIES; i++) this.flit(FISH + i, out && i < flies ? this.near[i] : undefined, s, splash);
+    for (let i = 0; i < FLIES; i++) this.flit(FISH + i, out && i < flies ? (this.fordNear && i >= flies - this.skimmers.length ? this.skimmers[i - flies + this.skimmers.length] : this.near[i]) : undefined, s, splash);
     const brushed = this.presses.update(s.dt, scene.bodies, (b) => this.nearBeds.some((d) => (d.x - b.x) ** 2 + (d.z - b.z) ** 2 < 20));
     if (brushed) splash(brushed.x, s.eyeY ?? 0, brushed.z, 0, "reeds");
     this.view.value.set(s.eye.x, s.eye.z, BEDS_SEEN[s.quality], Math.min(1, s.foul));
@@ -503,12 +536,14 @@ export class RiverLife {
     if (!d) this.darters.set(h, (d = new Dragonfly(h, this.perches(h))));
     // (they thin out as the light goes)
     this.flits[i - FISH] = h;
-    const f = flyAt(h, s.now, this.fly), [ex, ez, far] = [s.eye.x, s.eye.z, BEDS_SEEN[s.quality] - 6];
-    const at = d.update(s.now, s.dt, f, s.bodies, this.time.value, Math.min(1, s.foul), (p) => !p.reed || (p.x - ex) ** 2 + (p.z - ez) ** 2 < far * far);
+    const skims = this.skimmers.includes(h);
+    const f = (skims ? skimming : flyAt)(h, s.now, this.fly), [ex, ez, far] = [s.eye.x, s.eye.z, BEDS_SEEN[s.quality] - 6];
+    const at = d.update(s.now, s.dt, f, skims ? this.stirring : s.bodies, this.time.value, Math.min(1, s.foul), (p) => !p.reed || (p.x - ex) ** 2 + (p.z - ez) ** 2 < far * far);
     if (at.off) splash(at.x, at.y, at.z, 0, "whirr");
-    const k = this.kept.get(h);
+    let k = this.kept.get(h);
+    if (!k && skims) this.kept.set(h, (k = { rises: 0, aloft: false, dips: -1, ox: 0, oz: 0, vx: 0, vz: 0, calm: 0 }));
     if (k) {
-      if (f.dips >= 0 && f.dips !== k.dips && at.astray < 0.1 && at.y < h.y + 0.1) this.river.ring(at.x, at.z, 0.35);
+      if (f.dips >= 0 && f.dips !== k.dips && at.astray < (skims ? 0.4 : 0.1) && at.y < h.y + (skims ? 0.2 : 0.1)) this.river.ring(at.x, at.z, 0.35);
       k.dips = f.dips;
     }
     A.set(at.x, at.y, at.z, Math.max(0.05, Math.min(at.grown, (0.45 - s.dark) * 10)));
@@ -601,6 +636,28 @@ export function lifeGeometry(ford?: Ford, beds: readonly Bed[] = [], shoals = 0,
     rim.forEach((v, k) => { const n = rim[(k + 1) % 7]; idx.push(top, v, n, under, n, v); });
     spans[i] = [from, idx.length - from];
   }
+  for (let j = 0; j < FROGS; j++) {
+    // a frog, haunches up and eyes on top. `aRoot.x` is how far a point goes back when the legs are kicked out.
+    const i = CROAKERS + j, from = idx.length;
+    const back = [[0.13, 0.15, 0.025, 1], [0.1, 0.16, 0.03, 1], [0.2, 0.12, 0.03, 1]][j % 3], flank = [0.24, 0.23, 0.06, 1], pale = [0.6, 0.52, 0.3, 1], dark = [0.03, 0.022, 0.012, 1];
+    const ringAt = (z: number, y: number, w: number, h: number) => [0, 1, 2, 3].map((k) => { const a = (k / 4) * Math.PI * 2, s = Math.sin(a), c = Math.cos(a); return put(i, [s * w, y + c * h, z], [s, c + 0.3, 0.1], c > 0.2 ? back : c < -0.2 ? pale : flank); });
+    const nose = put(i, [0, 0.09, 0.19], [0, 0.6, 0.8], back), head = ringAt(0.07, 0.1, 0.092, 0.062), hips = ringAt(-0.07, 0.065, 0.085, 0.062), rump = put(i, [0, 0.03, -0.16], [0, 0.6, -0.8], back);
+    for (let k = 0; k < 4; k++) { const n = (k + 1) % 4; idx.push(nose, head[k], head[n], head[k], hips[k], head[n], head[n], hips[k], hips[n], hips[k], rump, hips[n]); }
+    for (const s of [-1, 1]) {
+      // an eye, a haunch with its knee up, a long foot, an arm
+      fin(i, [[s * 0.02, 0.135, 0.125], [s * 0.085, 0.105, 0.075], [s * 0.052, 0.185, 0.075]], [s * 0.4, 0.8, 0.5], dark);
+      const leg = (pts: number[][], c: number[]) => { const v = pts.map(([x, y, z, kick]) => put(i, [s * x, y, z], [s * 0.4, 0.9, 0], c, [kick, 0, 0, 0])); for (let k = 2; k < v.length; k++) idx.push(v[0], v[k - 1], v[k]); };
+      leg([[0.03, 0.1, -0.1, 0], [0.135, 0.115, 0.03, 0.2], [0.17, 0.005, -0.02, 0.24], [0.09, 0.0, -0.17, 0.12]], flank);
+      leg([[0.1, 0.014, -0.1, 0.2], [0.24, 0.014, 0.07, 0.42], [0.13, 0.014, 0.1, 0.42]], back);
+      leg([[0.03, 0.09, 0.1, 0], [0.095, 0.085, 0.03, 0.05], [0.13, 0.004, 0.13, 0.12]], flank);
+    }
+    // each face turned the way it is lit, or its light is taken from the wrong side
+    for (let k = from; k < idx.length; k += 3) {
+      const [a, b, c] = [idx[k], idx[k + 1], idx[k + 2]].map((v) => new THREE.Vector3().fromArray(pos, v * 3));
+      if (b.sub(a).cross(c.sub(a)).dot(new THREE.Vector3().fromArray(nor, idx[k] * 3).add(new THREE.Vector3().fromArray(nor, idx[k + 1] * 3))) < 0) [idx[k + 1], idx[k + 2]] = [idx[k + 2], idx[k + 1]];
+    }
+    spans[i] = [from, idx.length - from];
+  }
   if (ford) for (let j = 0; j < LEAVES; j++) {
     // a fallen leaf, a little cupped
     const i = ADRIFT + j, from = idx.length, c = [[0.5, 0.2, 0.05, 1], [0.55, 0.36, 0.07, 1], [0.34, 0.12, 0.05, 1]][j % 3];
@@ -637,14 +694,14 @@ export function lifeGeometry(ford?: Ford, beds: readonly Bed[] = [], shoals = 0,
       if (n === DACE_LOW) few = idx.length - from;
       const size = 1.45 + hash(n + 0.5) * 0.45, me = [k * DACE + n, 0, 0, 0], shade = [k * DACE + n, 1, 0, 0];
       // its shadow on the bed, first, so that the fish is laid over it
-      const [head, r0, r1, l1, l0, tail] = [[0, 0.17], [0.04, 0.06], [0.03, -0.08], [-0.03, -0.08], [-0.04, 0.06], [0, -0.2]].map(([x, z]) => put(SHOALED + k, [x * size * 1.25, 0, z * size * 1.1], [0, 1, 0], [0.004, 0.006, 0.005, 0.62], shade));
-      idx.push(head, l0, r0, l0, r1, r0, l0, l1, r1, l1, tail, r1);
+      const [head, r0, l0, tail] = [[0, 0.17], [0.045, 0.02], [-0.045, 0.02], [0, -0.2]].map(([x, z]) => put(SHOALED + k, [x * size * 1.25, 0, z * size * 1.1], [0, 1, 0], [0.004, 0.006, 0.005, 0.62], shade));
+      idx.push(head, l0, r0, l0, tail, r0);
       const at = (x: number, y: number, z: number, c: number[]) => put(SHOALED + k, [x * size, y * size, z * size], [x * 9, 0.7, 0], c, me);
       const back = [0.12, 0.13, 0.1, 1], flank = [0.42, 0.43, 0.36, 1];
       const nose = at(0, 0, 0.17, back), root = at(0, 0, -0.12, back);
-      // four round the shoulder, four round the hips
-      const [sh, hip] = [[0.07, 0.027, 0.036], [-0.03, 0.022, 0.03]].map(([z, w, h]) => [at(0, h, z, back), at(w, 0, z, flank), at(0, -h, z, flank), at(-w, 0, z, flank)]);
-      for (let j = 0; j < 4; j++) { const i = (j + 1) % 4; idx.push(nose, sh[j], sh[i], sh[j], hip[j], sh[i], sh[i], hip[j], hip[i], hip[j], root, hip[i]); }
+      // three round the shoulder, three round the hips: a ridge and two flanks
+      const [sh, hip] = [[0.07, 0.027, 0.036], [-0.03, 0.022, 0.03]].map(([z, w, h]) => [at(0, h, z, back), at(w, -h * 0.4, z, flank), at(-w, -h * 0.4, z, flank)]);
+      for (let j = 0; j < 3; j++) { const i = (j + 1) % 3; idx.push(nose, sh[j], sh[i], sh[j], hip[j], sh[i], sh[i], hip[j], hip[i], hip[j], root, hip[i]); }
       // a forked tail, canted so that it shows from above
       for (const s of [-1, 1]) idx.push(at(-s * 0.009, 0, -0.07, back), at(s * 0.034, s * 0.036, -0.19, back), at(0, 0, -0.145, back));
     }
@@ -752,6 +809,13 @@ if (pB.w < 1.5) {
   // a trout swims from the shoulders back, harder when it bolts or leaps
   float tail = clamp(0.2 - position.z, 0.0, 0.6);
   lp.x += sin(uWTime * (5.0 + 16.0 * max(pB.z, pB.w)) + aSlot * 2.4 + position.z * 9.0) * tail * tail * (0.28 + 0.4 * max(pB.z, pB.w));
+} else if (pB.w > 6.5) {
+  // a frog: its legs go back as they kick, and its throat goes while it sits
+  float legs = pB.z < 0.0 ? -1.0 - pB.z : pB.z;
+  lp.z -= aRoot.x * legs;
+  lp.x *= 1.0 - 0.35 * legs * step(0.01, aRoot.x);
+  lp.y *= 1.0 + 0.05 * sin(uWTime * 5.0 + aSlot * 2.0) * step(aRoot.x, 0.0) * (1.0 - legs);
+  lp *= 1.45;
 } else if (pB.w > 5.5) {
   // a flame leans and gutters; it and its glow keep facing the eye
   float up = max(lp.y, 0.0);
@@ -785,7 +849,7 @@ float cy = cos(pB.x), sy = sin(pB.x);
 lp.xz = vec2(lp.x * cy + lp.z * sy, lp.z * cy - lp.x * sy);
 objectNormal.xz = vec2(objectNormal.x * cy + objectNormal.z * sy, objectNormal.z * cy - objectNormal.x * sy);
 lp += pA.xyz;
-vShow = vec2(pB.w < 0.5 ? 1.0 : 0.0, clamp(normalize(cameraPosition - lp).y, 0.0, 1.0));
+vShow = vec2(pB.w < 0.5 || (pB.w > 6.5 && pB.z < -0.5) ? 1.0 : 0.0, clamp(normalize(cameraPosition - lp).y, 0.0, 1.0));
 }
 vAt = lp;
 `;

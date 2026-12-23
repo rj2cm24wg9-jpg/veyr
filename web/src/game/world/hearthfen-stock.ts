@@ -1,6 +1,7 @@
 import { BufferGeometry, Float32BufferAttribute, Matrix3, PlaneGeometry, Vector3, type BufferAttribute, type Matrix4 } from "three";
 import type { Closing } from "./hearthfen-closing.ts";
 import { note, recall } from "./hearthfen-memory.ts";
+import { whose } from "./seam-memory.ts";
 import { BOW_0_MESH, COIL_0_MESH, COIL_1_MESH, COIL_2_MESH, HIDE_0_MESH, HIDE_1_MESH, HIDE_2_MESH, PICK_0_MESH, ROLL_0_MESH, ROLL_1_MESH, ROLL_2_MESH } from "./hearthfen-market-meshes.ts";
 
 /**
@@ -28,9 +29,13 @@ export class Stock {
   /** `kept`: the name it is remembered by over a reload; none, and it is not. */
   private kept?: string;
   constructor(kept?: string) { this.kept = kept; }
+  private owner = "";
   private keep() { if (this.kept) note(this.kept, this.left); }
+  /** Another character may be playing in the same tab: theirs is another note. */
+  sync() { if (this.kept && this.owner !== whose()) this.load(); }
   /** As the character left it, unless a night has passed since. */
   load() {
+    this.owner = whose();
     this.restock(false); // full, without writing over the note
     const n = this.kept ? recall(this.kept) : undefined;
     if (!n || n.age > AWAY_MS) return;
@@ -44,6 +49,7 @@ export class Stock {
   private dirty = false;
   sold(item: string, n: number) {
     if (!(item in STOCK) || !(n > 0)) return;
+    this.sync();
     this.left[item as Item] = Math.max(0, this.left[item as Item] - Math.floor(n));
     this.dirty = true;
     this.keep();

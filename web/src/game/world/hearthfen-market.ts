@@ -284,6 +284,8 @@ export function buildSigns(ctx: Ctx) {
     sun ??= scene.children.find((o): o is DirectionalLight => (o as DirectionalLight).isDirectionalLight);
     const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000), you = sun?.target.position;
     if (!you || dt <= 0 || Math.hypot(you.x - FEED[0][0], you.z - FEED[0][1]) > 60) return;
+    corrinStock.sync();
+    windfall.sync();
     const night = (glow.uniforms.uI.value - 0.15) / 1.1;
     const moved = closing.step(dt, night, now - last > 3000);
     // a new morning's stall has a new windfall, once the last one is in

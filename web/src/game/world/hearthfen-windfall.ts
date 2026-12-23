@@ -5,6 +5,7 @@ import { BufferAttribute, BufferGeometry, Float32BufferAttribute, Matrix4, Plane
 import { APPLES_MESH, BASKET_MESH, HEAP_MESH } from "./hearthfen-market-meshes.ts";
 import { note, recall } from "./hearthfen-memory.ts";
 import { AWAY_MS } from "./hearthfen-stock.ts";
+import { whose } from "./seam-memory.ts";
 
 /** Where they fell (world x, z): clear of every other prompt. */
 export const APPLES = [[3.2, -2.2], [1.4, -4.6], [1.4, -8.2], [8.8, -6.8], [6.2, -0.4]] as const;
@@ -27,9 +28,13 @@ export class Windfall {
   private kept?: string;
   constructor(kept?: string) { this.kept = kept; }
 
+  private owner = "";
+  /** Another character may be playing in the same tab: theirs is another note. */
+  sync() { if (this.kept && this.owner !== whose()) this.load(); }
   private keep() { if (this.kept) note(this.kept, { taken: [...this.taken], given: this.given }); }
   /** As the character left it: what was gathered stays gathered; a finished round stands until a night has passed. */
   load() {
+    this.owner = whose();
     const n = this.kept ? recall(this.kept) : undefined, over = n?.v.given === true;
     const taken = n && Array.isArray(n.v.taken) && !(over && n.age > AWAY_MS) ? n.v.taken : [];
     this.taken = new Set(taken.filter((i): i is number => Number.isInteger(i) && i >= 0 && i < APPLES.length));
@@ -46,7 +51,7 @@ export class Windfall {
   /** The five apples and the barrow, for the game's Interact key and button. */
   uses(say: (text: string) => void) {
     const all = APPLES.length;
-    const prompt = (x: number, z: number, r: number, label: () => string | null, act: () => void) => ({ x, z, r, height: 0.8, radius: 0.6, fallback: () => true, label, act });
+    const prompt = (x: number, z: number, r: number, label: () => string | null, act: () => void) => ({ x, z, r, height: 0.8, radius: 0.6, fallback: () => true, label: () => { this.sync(); return label(); }, act: () => { this.sync(); act(); } });
     return [
       ...APPLES.map(([x, z], i) => prompt(x, z, 1.6, () => (this.lying(i) ? "Pick up the windfall" : null), () => {
         if (!this.lying(i)) return;
@@ -91,7 +96,7 @@ export function buildWindfall(unpack: (mesh: string) => BufferGeometry, uv: read
     return { g, uv: painted };
   };
   const faces = [0, Math.PI].flatMap((turn) => [
-    quad(CARD.stake, CARD.y - 0.9, (CARD.y + 0.9) / 2, turn, [0.09, 0.05, 0.025], () => uv),
+    quad(CARD.stake, CARD.y - CARD.h / 2 - 0.9, (CARD.y - CARD.h / 2 + 0.9) / 2, turn, [0.09, 0.05, 0.025], () => uv),
     quad(CARD.w, CARD.h, CARD.y, turn, [1, 1, 1], (u, v) => [card[0] + u * card[2], card[1] + v * card[3]]),
   ]);
   // one part for the card, so it folds away as one

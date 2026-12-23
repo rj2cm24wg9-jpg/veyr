@@ -51,6 +51,24 @@ describe("the market over a reload", () => {
     assert.equal(round().carried, 0);
     assert.equal(stall().left.mat_fibre, STOCK.mat_fibre);
   });
+  it("follows a change of character in the same tab, and never writes one's progress over the other's", () => {
+    const w = round(), s = stall();
+    act(w, 0); act(w, 1);
+    s.sold("mat_leather", 2);
+    as("bea");
+    w.sync(); s.sync();
+    assert.equal(w.carried, 0);
+    assert.equal(s.left.mat_leather, STOCK.mat_leather);
+    assert.ok(w.redraw() && s.redraw());
+    act(w, 4);
+    as("ann");
+    act(w, 2); // a press before the next frame still goes to whoever is playing
+    s.sold("mat_leather", 1);
+    assert.equal(w.carried, 3);
+    assert.equal(s.left.mat_leather, STOCK.mat_leather - 3);
+    as("bea");
+    assert.equal(round().carried, 1);
+  });
   it("shrugs off a spoiled or future note, and no storage at all", () => {
     for (const bad of ["nonsense", "null", '{"apples":{"at":1,"v":{"taken":[9,"x",-1],"given":"yes"}},"stall":{"at":9e15,"v":{"mat_leather":0}}}', `{"stall":{"at":${Date.now()},"v":{"mat_leather":99,"mat_fibre":-2}}}`]) {
       store.set("veyrmarch.market.ann", bad);

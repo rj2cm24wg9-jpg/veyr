@@ -103,6 +103,12 @@ describe("Corrin's windfall", () => {
     w.uses(() => {})[5].act();
     assert.equal(shown(), "00000111");
   });
+  it("stands the card on top of its stake, not through it", () => {
+    const made = buildWindfall((m) => unpackMarket(m), [0.5, 0.5], () => 0, new Matrix4(), new Matrix4(), (() => { const w = new Windfall(); w.given = true; return w; })());
+    const at = made.geo.getAttribute("position"), first = made.corners - CARD_CORNERS;
+    const ys = (from: number) => Array.from({ length: 6 }, (_, k) => at.getY(first + from + k));
+    for (const face of [0, 12]) assert.ok(Math.max(...ys(face)) <= Math.min(...ys(face + 6)) + 1e-6);
+  });
   it("is offered with the signs, and the market post says so while apples lie", () => {
     windfall.reset();
     const said: string[] = [], reads = signReads((t) => said.push(t), () => false);

@@ -143,8 +143,13 @@ def write(out, script, pieces):
         n_low = sum(low)
         raw = struct.pack("<HHH", len(used), len(tris), n_low)
         raw += b"".join(struct.pack("<3h", *(round(q * 1000) for q in p.v[i])) for i in used)
-        raw += b"".join(struct.pack("<3H", *(at[i] for i in tris[k])) for k in order)
-        raw += b"".join(bytes([*(int(q) for q in cols[k]), *ao[k]]) for k in order)
+        for k in order:                                                                           # a face's corners always lie close together in the list
+            a, b, c = (at[i] for i in tris[k])
+            raw += struct.pack("<Hbb", a, b - a, c - a)
+        for k in order:                                                                           # colour in 16 bits (5, 6, 5), then three shades of 5 bits
+            r, g, b = (round(q / 255 * m) for q, m in zip(cols[k], (31, 63, 31)))
+            x, y, z = (round(q / 255 * 31) for q in ao[k])
+            raw += struct.pack("<HH", r << 11 | g << 5 | b, x << 10 | y << 5 | z)
         lines += [f"/** {doc}: {len(tris)} triangles, {n_low} on Low */", f'export const {name}_MESH = "{base64.b64encode(raw).decode()}";', ""]
         print(name, len(tris), "triangles,", n_low, "on Low, lowest", round(min(v.y for v in p.v), 3))
     open(out, "w").write("\n".join(lines[:-1]) + "\n")

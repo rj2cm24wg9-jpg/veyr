@@ -41,21 +41,21 @@ export const PAPERS = [
 ] as const;
 const SHEET = { w: 1024, h: 512 };
 
-/** Reads what tools/asset-pipeline/hearthfen_kit.py packed: shared points, then per face three corners, a colour and three shades. */
+/** Reads what tools/asset-pipeline/hearthfen_kit.py packed: shared points, then per face a corner and the way to the other two, a 16-bit colour and three 5-bit shades. */
 export function unpackMarket(packed: string, low = false) {
   const raw = atob(packed);
   const bytes = Uint8Array.from(raw, (c) => c.charCodeAt(0));
   const view = new DataView(bytes.buffer);
   const points = view.getUint16(0, true), all = view.getUint16(2, true);
   const count = low ? view.getUint16(4, true) : all;
-  const faces = 6 + points * 6, paint = faces + all * 6;
+  const faces = 6 + points * 6, paint = faces + all * 4;
   const pos = new Float32Array(count * 9), col = new Float32Array(count * 9);
   const c = new Color();
   for (let t = 0; t < count; t++) {
-    const p = paint + t * 6;
-    c.setRGB(bytes[p] / 255, bytes[p + 1] / 255, bytes[p + 2] / 255, SRGBColorSpace);
+    const face = faces + t * 4, first = view.getUint16(face, true), rgb = view.getUint16(paint + t * 4, true), shades = view.getUint16(paint + t * 4 + 2, true);
+    c.setRGB((rgb >> 11) / 31, ((rgb >> 5) & 63) / 63, (rgb & 31) / 31, SRGBColorSpace);
     for (let k = 0; k < 3; k++) {
-      const v = 6 + view.getUint16(faces + t * 6 + k * 2, true) * 6, o = t * 9 + k * 3, shade = bytes[p + 3 + k] / 255;
+      const v = 6 + (first + (k ? view.getInt8(face + 1 + k) : 0)) * 6, o = t * 9 + k * 3, shade = ((shades >> (10 - k * 5)) & 31) / 31;
       for (let a = 0; a < 3; a++) pos[o + a] = view.getInt16(v + a * 2, true) / 1000;
       col[o] = c.r * shade; col[o + 1] = c.g * shade; col[o + 2] = c.b * shade;
     }

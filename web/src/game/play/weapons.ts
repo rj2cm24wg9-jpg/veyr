@@ -6,6 +6,7 @@ import { SILVER_COL } from "../engine/silver-armour.ts";
 import { silverShield } from "./silver-shield.ts";
 import { GOLD_COL, RUBY } from "../engine/gold-armour.ts";
 import { amethystStaff } from "./amethyst-staff.ts";
+import { oakBuckler, oakShield } from "./early-shields.ts";
 import { PLAY_ITEMS as ITEMS } from "../data/items.ts";
 
 const heldMat = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 50, specular: 0x444444 });
@@ -37,8 +38,8 @@ function blade(len: number, w: number, color: number, shininess = 70) {
 }
 
 /** What other players are told about a shield: 1 wood, 2 iron, 3 steel, 4 grave iron (any non-zero still reads as "has a shield"). */
-const SHIELD_SENT = ["shield", "shield", "arm_iron_shield", "arm_steel_kite", "arm_gi_shield", "arm_home_bronze_shield", "arm_home_silver_shield", "arm_home_band_shield"];
-export const shieldCode = (id: string | undefined) => (id === "arm_home_band_shield" ? 7 : id === "arm_home_silver_shield" ? 6 : id === "arm_home_bronze_shield" ? 5 : id === "arm_gi_shield" ? 4 : id === "arm_steel_kite" ? 3 : id === "arm_iron_shield" ? 2 : 1);
+const SHIELD_SENT = ["shield", "shield", "arm_iron_shield", "arm_steel_kite", "arm_gi_shield", "arm_home_bronze_shield", "arm_home_silver_shield", "arm_home_band_shield", "arm_oak_shield", "arm_home_buckler"];
+export const shieldCode = (id: string | undefined) => (id === "arm_oak_shield" ? 8 : id === "arm_home_buckler" ? 9 : id === "arm_home_band_shield" ? 7 : id === "arm_home_silver_shield" ? 6 : id === "arm_home_bronze_shield" ? 5 : id === "arm_gi_shield" ? 4 : id === "arm_steel_kite" ? 3 : id === "arm_iron_shield" ? 2 : 1);
 export const shieldSent = (code: number) => SHIELD_SENT[code] ?? "shield";
 
 export function weaponModel(id: string): THREE.Group {
@@ -80,6 +81,12 @@ function buildWeapon(id: string): THREE.Group {
   const g = new THREE.Group();
   const grip = lam(0x3c2a1c);
   switch (id) {
+    case "arm_oak_shield":
+      oakShield(g);
+      break;
+    case "arm_home_buckler":
+      oakBuckler(g);
+      break;
     case "wpn_stone_knife": {
       g.add(mesh(new THREE.CylinderGeometry(0.022, 0.026, 0.16, 6), lam(0x7a5e40), 0, 0.02, 0));
       g.add(mesh(new THREE.TorusGeometry(0.03, 0.01, 4, 8), lam(0xb59a55), 0, 0.08, 0, Math.PI / 2));

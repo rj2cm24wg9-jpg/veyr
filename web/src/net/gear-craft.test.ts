@@ -61,3 +61,21 @@ test("the Amethyst Staff can be crafted at an enchanter and is equipped", async 
   await call("vm_craft", { ...p, p_world: world, p_char: char, p_recipe: recipe.id, p_station: "enchanter" });
   assert.ok((await equipped()).includes("wpn_amethyst_staff"));
 });
+
+test("each oak shield can be crafted at its bench and is equipped", async () => {
+  const bench = RECIPES.find((r) => r.out === "arm_oak_shield")!;
+  const { rows: [at] } = await pg.query<{ x: number; z: number; zone: string }>("select x, z, zone from vm_stations where kind = 'bench' limit 1");
+  await pg.query("update vm_members set zone = $2, x = $3, z = $4 where character_id = $1", [char, at.zone, at.x, at.z]);
+  await give(bench.inputs);
+  await call("vm_craft", { ...p, p_world: world, p_char: char, p_recipe: bench.id, p_station: "bench" });
+  assert.ok((await equipped()).includes("arm_oak_shield"));
+
+  const home = BASE_RECIPES.find((r) => r.out === "arm_home_buckler")!;
+  const cell: Piece = { kind: BASE_STATIONS[home.station].kind, i: 0, j: 0, turn: 0, tier: home.stationTier };
+  const piece: Piece = { ...cell, ...piecePoint(cell) };
+  await pg.query("insert into vm_solo_meta (k, v) values ($1, $2) on conflict (k) do update set v = excluded.v", ["homestead." + char, JSON.stringify({ pieces: [piece], chests: {}, bed: null })]);
+  await standAt(piecePoint(piece).x, piecePoint(piece).z);
+  await give(home.inputs);
+  await pg.transaction((t: Transaction) => craftAtHomestead(t, char, world, home.id));
+  assert.ok((await equipped()).includes("arm_home_buckler"));
+});

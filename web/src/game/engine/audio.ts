@@ -684,6 +684,24 @@ export class Audio {
       this.hiss(0.9, 380, 0.08, { type: "lowpass", to: 700 });
     });
   }
+  /** EN-02: a crow over a kill: a recorded call when one is loaded, else two or three rough synthesised caws */
+  caw(at?: At) {
+    this.at(at, () => {
+      const take = at && this.spatial && this.samples?.has("crow") ? this.samples.take("crow") : null;
+      if (take) return void this.spatial!.play(take.buffer, at!.pos, { key: "crow", volume: 0.5 * take.trim * (at!.vol ?? 1), playbackRate: 0.92 + Math.random() * 0.16 });
+      const f = 560 + Math.random() * 130;
+      for (let i = 0; i < 2 + Math.floor(Math.random() * 2); i++) {
+        this.tone(f, 0.2, "sawtooth", 0.07, { to: f * 0.74, delay: i * 0.27, attack: 0.02 });
+        this.hiss(0.17, 1500, 0.05, { delay: i * 0.27, q: 2 });
+      }
+    });
+  }
+  /** EN-02: a handful of wings going up at once */
+  flush(at?: At) {
+    this.at(at, () => {
+      for (let i = 0; i < 9; i++) this.hiss(0.06, 700 + Math.random() * 500, 0.11, { type: "lowpass", delay: i * 0.055 + Math.random() * 0.03 });
+    });
+  }
   yelp(at?: At) {
     this.at(at, () => {
       this.tone(900, 0.18, "triangle", 0.12, { to: 500, attack: 0.01 });

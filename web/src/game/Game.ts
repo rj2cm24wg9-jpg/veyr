@@ -44,6 +44,7 @@ import { Audio } from "./engine/audio";
 import type { ThemeId } from "./engine/music";
 import { TRACKS, type TrackId } from "../audio/manifest";
 import { armourLook, wearsWool, wornGearCode } from "./play/gear";
+import { Crows, type Carrion } from "./play/crows";
 import { WOOL_COAT, drawnGear, skipHiddenBody, wearCloth } from "./play/cloth";
 import { Beam, DecalPool, Flashes, Trail } from "./engine/fx";
 import { evictUnusedModels, loadModel, ModelActor, modelsLoading, poseAdventurer, setModelRenderer } from "./engine/models";
@@ -772,6 +773,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const mobs: Mob[] = [];
   // wildlife (WILDLIFE-01): carcasses waiting to be dressed
   let carcasses = new Carcasses();
+  /** EN-02: crows that gather over them */
+  const crows = new Crows();
+  scene.add(crows.mesh);
   /** spawn keys whose animal lies dead here; a carcass entry is forgotten once its animal lives again */
   const lying = new Set<string>();
   let pendingDress: Mob | null = null;
@@ -2521,6 +2525,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     mobs.length = 0;
     carcasses = new Carcasses();
     lying.clear();
+    crows.clear();
     mobKey.clear();
     mobByKey.clear();
     for (const z of zones.keys()) spawnZoneMobs(z);
@@ -4154,6 +4159,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function setZone(z: ZoneId) {
     dismount();
     P.zone = z;
+    crows.clear();
     lastZonePresent.set(z, simNow());
     lockOn = null;
     for (const [id, b] of zones) b.root.visible = id === z;
@@ -6870,6 +6876,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         }
         nanCheck("mobs");
         tendCarcasses();
+        tendCrows(dt, everyone);
         updateBolts(dt);
         updateArrows(dt);
         updateHazards(dt);
@@ -7628,6 +7635,25 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         m?.strip();
       }
     }
+  }
+
+  /** EN-02: crows wheel over every fresh carcass here (their caws carry about 70 m, to lead a hunter in), stay up while a wolf guards it, and burst away from anyone who walks in. */
+  function tendCrows(dt: number, everyone: PlayerState[]) {
+    const carrion: Carrion[] = [];
+    const wolves: Mob[] = [];
+    if (!ZONES[P.zone].indoor)
+      for (const m of mobs) {
+        if (!m.wild || m.zone !== P.zone) continue;
+        if (m.carcass) carrion.push({ key: m.key || mobKey.get(m) || "", x: m.x, y: m.y, z: m.z });
+        else if (m.alive && m.kind === "wolf") wolves.push(m);
+      }
+    if (!carrion.length && !crows.flocks.length) return crows.clear();
+    crows.update(dt, {
+      carrion, wolves, me: P, dark: env.sky?.dark ?? 0, ground: groundAt,
+      players: everyone.filter((q) => q.zone === P.zone && !q.dead),
+      caw: (x, y, z) => audio.caw({ pos: { x, y, z }, vol: 4 }),
+      flush: (x, y, z) => audio.flush({ pos: { x, y, z }, vol: 3 }),
+    });
   }
 
   type LootJson = { items: StackJson[]; drops: { item: string; n: number }[]; full?: number; dup: boolean; xp_gained?: number; level?: number; xp?: number; shared?: number };
@@ -8714,6 +8740,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       perfHud.dispose();
       steed?.dispose();
       companion.dispose();
+      crows.dispose();
       leaveOnline();
       terrainPickups.dispose();
       homeView?.dispose();
@@ -9371,6 +9398,17 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       key: mobKey.get(m) ?? m.key, k: m.kind, x: m.x, z: m.z, hp: m.hp, alive: m.alive, st: m.state, ws: m.wild!.state, why: m.wild!.why,
       carcass: m.carcass, claim: carcasses.state(mobKey.get(m) ?? m.key), shown: m.rig.group.visible,
     })),
+    // EN-02: the crows over each carcass; `fell` pulls an animal down as a wolf would
+    crows: () => crows.flocks.map((f) => ({ key: f.key, mood: f.mood, startled: f.startled > 0, x: f.x, z: f.z, up: Math.max(...f.birds.map((b) => b.y)) - f.y, down: f.birds.filter((b) => b.down > 0.9).length, near: Math.min(...f.birds.map((b) => Math.hypot(b.x - f.x, b.z - f.z))) })),
+    crowDraw: (on: boolean) => crows.mesh.layers.set(on ? 0 : 31),
+    crowTime: (seconds: number) => {
+      for (let t = 0; t < seconds; t += 1 / 30) tendCrows(1 / 30, env.players());
+    },
+    fell: (key: string) => {
+      const m = mobs.find((x) => (mobKey.get(x) ?? x.key) === key);
+      if (m?.wild) m.taken();
+      return !!m?.wild;
+    },
     // LIVING-01: makes a wolf hungry now, so a check need not wait minutes for it to hunt
     hungry: (key: string) => {
       const m = mobs.find((x) => (mobKey.get(x) ?? x.key) === key);

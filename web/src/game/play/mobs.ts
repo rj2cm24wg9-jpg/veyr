@@ -1670,7 +1670,7 @@ export class Mob {
   private quarry: Mob | null = null;
 
   /** LIVING-01: a wolf pulled this animal down. Nobody is credited; its carcass lies where it fell. */
-  private taken() {
+  taken() {
     if (!this.alive) return;
     this.die();
   }

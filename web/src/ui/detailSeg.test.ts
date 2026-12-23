@@ -61,14 +61,14 @@ test("bag resolves carry load and overloaded once", () => {
 });
 
 // The bag walked hud.items four times per render (visible list, main
-// hand, worn lookup, set-bonus count); now one `all` const. The
-// visible list still drops arm_cloth, but equipped lookups keep the
-// full list, so behaviour is unchanged.
+// hand, worn lookup, set-bonus count); now one `all` const. Every
+// carried item is listed, the wool a new character wakes in included.
 test("bag resolves hud.items once", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.equal([...src.matchAll(/\bhud\.items\b/g)].length, 1, "hud.items must be read once");
   assert.ok(src.includes("const all = hud.items;"), "all const missing");
-  assert.ok(src.includes('if (i.id === "arm_cloth") continue;'), "visible list must derive from all");
+  assert.ok(src.includes("for (const i of all) {") && src.includes("items.push(i);"), "visible list must derive from all");
+  assert.ok(!src.includes('"arm_cloth"'), "the bag hides the wool again");
 });
 
 // The bag read hud.hunger twice per render (stats Food line, foot

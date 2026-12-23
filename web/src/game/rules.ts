@@ -151,6 +151,11 @@ export function equip(items: Stack[], uid: string): Stack[] {
   });
 }
 
+/** Puts a worn or held item back in the bag; everything else stays as it is. */
+export function takeOff(items: Stack[], uid: string): Stack[] {
+  return items.map((s) => (s.uid === uid ? { ...s, equipped: false } : { ...s }));
+}
+
 /** Faithful slice formula: skill, heavy, weakness, block, then diminishing defence. Minimum 1 if it connects. */
 export function strikeDamage(opts: {
   weapon: ItemDef;

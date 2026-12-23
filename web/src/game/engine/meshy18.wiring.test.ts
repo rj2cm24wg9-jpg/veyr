@@ -25,6 +25,8 @@ import { PLAY_ITEMS as ITEMS } from "../data/items.ts";
 const at = (rel: string) => fileURLToPath(new URL(rel, import.meta.url));
 // This file sits in web/src/game/engine/.
 const GAME_TS = readFileSync(at("../Game.ts"), "utf8");
+// what the hands hold, shared by the local player and everyone else
+const HELD_TS = readFileSync(at("../play/held.ts"), "utf8");
 
 // Guards "no new item ids": PLAY_ITEMS at f95c843 (J1-1) had 155 entries
 // (106 data ITEMS + 49 BASE_ITEMS); current main has 156 — the +1 is
@@ -37,7 +39,7 @@ for (const a of MESHY18) {
   test(`${a.key}: Game.ts loads its shipped URL`, () => {
     if (a.role.kind === "held") {
       // Held visuals load through the resolver, not a literal URL.
-      assert.ok(GAME_TS.includes("resolveMeshy18Held"), "Game.ts does not use resolveMeshy18Held");
+      assert.ok(HELD_TS.includes("resolveMeshy18Held(shield)") && GAME_TS.includes("loadShield({"), "Game.ts does not hold the shield through resolveMeshy18Held");
     } else {
       // Game.ts loads via meshy18Url("file.glb"); the literal /models/ URL is built by meshy18.ts.
       assert.ok(GAME_TS.includes(`meshy18Url("${a.file}")`), `${a.key} URL not loaded by Game.ts`);

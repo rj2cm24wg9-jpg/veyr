@@ -986,7 +986,6 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
       if (!wornBySlot.has(i.slot)) wornBySlot.set(i.slot, i);
       if (i.set) setCounts.set(i.set, (setCounts.get(i.set) ?? 0) + 1);
     }
-    if (i.id === "arm_cloth") continue;
     items.push(i);
     if (inBagCategory(cat, i.kind, i.id)) shown.push(i);
     const c = bagCategory(i.kind, i.id);
@@ -1111,6 +1110,11 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                       {selected.slot !== "none" && !selected.equipped && (
                         <button className="vm-mbtn primary small" aria-label={`Equip ${selected.name}`} onClick={() => api.equip(selected.uid)}>
                           Equip
+                        </button>
+                      )}
+                      {selected.equipped && (!hud.online || hud.online.solo) && (
+                        <button className="vm-mbtn small" aria-label={`Take off ${selected.name}`} onClick={() => api.unequip(selected.uid)}>
+                          Take off
                         </button>
                       )}
                     </div>

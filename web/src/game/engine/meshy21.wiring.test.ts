@@ -39,10 +39,12 @@ test("RealSkin points at the hero GLB", () => {
 });
 
 test("remote.ts dresses remote players as the Meshy hero, KayKit as fallback", () => {
-  assert.ok(REMOTE_TS.includes("loadMeshyPlayer()"), "remote.ts never loads the hero");
-  assert.ok(REMOTE_TS.includes("makeMeshyPlayer(tpl)"), "remote.ts never builds the hero actor");
+  // the same RealSkin the local player wears, so worn armour shows on other players too
+  assert.ok(REMOTE_TS.includes("loadGobkit(REAL_SKIN_URL)"), "remote.ts never loads the hero");
+  assert.ok(REMOTE_TS.includes("new RealSkin(rig, model)"), "remote.ts never wears the hero skin");
+  assert.ok(REMOTE_TS.includes("keepArmour: true"), "remote.ts builds rigs whose armour the skin cannot wear");
   assert.ok(REMOTE_TS.includes("}, kaykit);"), "remote.ts has no KayKit fallback for a failed hero load");
-  assert.ok(REMOTE_TS.includes("this.actor.meshy ? poseMeshyPlayer : poseAdventurer"), "remote.ts never branches on the hero actor");
+  assert.ok(REMOTE_TS.includes("this.skin?.sync()"), "remote.ts never syncs the hero skin");
 });
 
 test("every clip poseMeshyPlayer plays exists on the hero GLB", () => {

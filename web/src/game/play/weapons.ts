@@ -72,7 +72,7 @@ function buildWeapon(id: string): THREE.Group {
     case "wpn_stone_knife": {
       g.add(mesh(new THREE.CylinderGeometry(0.022, 0.026, 0.16, 6), lam(0x7a5e40), 0, 0.02, 0));
       g.add(mesh(new THREE.TorusGeometry(0.03, 0.01, 4, 8), lam(0xb59a55), 0, 0.08, 0, Math.PI / 2));
-      const b = blade(0.22, 0.06, 0x2e2d2b, 20);
+      const b = blade(0.22, 0.06, 0x77736a, 20);
       b.position.y = 0.1;
       g.add(b);
       break;

@@ -38,20 +38,22 @@ import { LEVEL_XP, armourCut, levelOf, statsFor } from "./data/progression.ts";
 import { QUEST_BY_ID, type QuestStep } from "./data/quests.ts";
 import { SELL_RATE, SHOPS } from "./data/shops.ts";
 import { autoStarts, carriesOn, followed, hostedQuestCatalogue, isActive, isDone, journal, levelWarning, nextWork, npcBusiness, OPTIONAL_BOSSES, questOpen, readyToStep, roadDone, tracked, type JournalEntry, type QuestBook, type QuestCtx } from "./systems/quests.ts";
-import { HEAL_CAP, HEAL_FULL, LOAD_LIMIT, addItem, canMine, chopSeconds, consume, countOf, craftList, equip, equipped, gateOpen, holdsEdge, grantUniques, healCount, isHeal, item, packLoad, recipeLevel, roomFor, strikeDamage, tryCraft, type Stack, uidMinter } from "./rules";
+import { HEAL_CAP, HEAL_FULL, LOAD_LIMIT, addItem, canMine, chopSeconds, consume, countOf, craftList, equip, equipped, gateOpen, holdsEdge, grantUniques, healCount, isHeal, item, packLoad, recipeLevel, roomFor, strikeDamage, takeOff, tryCraft, type Stack, uidMinter } from "./rules";
 import { HOTBAR_SIZE, assignHotbarSlot, clearHotbarSlot, decodeHotbarAssignment, deriveHotbar, encodeHotbarAssignment, reconcileHotbar, resolveHotbarSlot, stowedWeaponId } from "./systems/hotbar";
 import { Audio } from "./engine/audio";
 import type { ThemeId } from "./engine/music";
 import { TRACKS, type TrackId } from "../audio/manifest";
-import { armourCode, armourLook } from "./play/gear";
+import { armourLook, wearsWool, wornGearCode } from "./play/gear";
+import { WOOL_COAT, drawnGear, wearWool } from "./play/wool";
 import { Beam, DecalPool, Flashes, Trail } from "./engine/fx";
 import { evictUnusedModels, loadModel, ModelActor, modelsLoading, poseAdventurer, setModelRenderer } from "./engine/models";
 import { setLowTierModels } from "./engine/lowTier";
 import { batchStarterProp } from "./engine/staticProps";
 import { meshy19Url } from "./engine/meshy19";
 import { toolkitUrl } from "./engine/toolkit";
-import { resolveWeapons01Held, weapons01Url } from "./engine/weapons01";
-import { meshy18Url, resolveMeshy18Held } from "./engine/meshy18";
+import { dressWeapon, heldSide, loadShield } from "./play/held";
+import { weapons01Url } from "./engine/weapons01";
+import { meshy18Url } from "./engine/meshy18";
 import { initKtx2, ktx2Stats, sceneTextureStats } from "./engine/ktx2"; // GX-B02
 import { WATER, installHeightFog, rockGeo, shared } from "./engine/kit";
 import { makeMaterials } from "./engine/materials";
@@ -308,6 +310,8 @@ export type GameApi = {
   press: (p: Press) => void;
   companion: (action?: "feed" | "follow" | "stay" | "greet" | "playbow" | "sniff" | "dig") => { state: string; mode: string; trust: number };
   equip: (uid: string) => void;
+  /** takes a worn or held item off (a single player save only: a shared realm can swap, not strip) */
+  unequip: (uid: string) => void;
   use: (uid: string) => void;
   /** hotbar: select slot i (0-9), or cycle to the next/previous filled slot */
   hotbarSelect: (i: number) => void;
@@ -1496,27 +1500,6 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   type V3 = [number, number, number];
   const STOW = { at: [-0.18, 1.62, -0.22] as V3, rot: [0, 0, -2.6] as V3 };
 
-  function dressWeapon(placeholder: THREE.Object3D, w: ItemDef, isCurrent: () => boolean, onSwap: (model: THREE.Object3D) => void) {
-    const held01 = resolveWeapons01Held(w);
-    if (!held01) return;
-    void loadModel(weapons01Url(held01.file)).then((tpl) => {
-      if (!isCurrent()) return;
-      const parent = placeholder.parent;
-      if (!parent) return;
-      const model = new THREE.Group();
-      const body = tpl.scene.clone(true);
-      body.rotation.set(...held01.fit.rot);
-      body.scale.setScalar(held01.fit.scale);
-      body.position.set(...held01.fit.at);
-      body.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
-      model.add(body);
-      model.name = placeholder.name.startsWith("stowed:") ? "stowed:" + held01.key : "held:" + held01.key;
-      parent.remove(placeholder);
-      onSwap(model);
-      parent.add(model);
-    }, () => {});
-  }
-
   function stowSocket(): THREE.Object3D | null {
     if (!playerRig) return null;
     const bone = playerActor ? playerActor.root.getObjectByName("mixamorig:Spine2") : playerRig.bones.chest;
@@ -1566,7 +1549,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     P.calm = items.some((s) => s.equipped && s.def === "trk_hound_bell");
     if (!playerRig) return;
     // armour is part of the body mesh: a change of armour rebuilds the body (this runs again from there)
-    const code = armourCode(armourLook(equippedDefs()));
+    const code = wornGearCode(equippedDefs());
     if (code !== wornCode) {
       wornCode = code;
       buildPlayer();
@@ -1580,8 +1563,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (w.id !== "wpn_fists") {
       heldMain = weaponModel(w.id);
       measureBlade(heldMain);
-      // BOW-STAFF-01: a bow is held in the left hand (the right draws the string); everything else in the right
-      const side = resolveWeapons01Held(w)?.hand === "L" ? "L" : "R";
+      const side = heldSide(w);
       const actorHand = side === "L" ? playerActor?.handL : playerActor?.handR;
       if (actorHand) {
         const k = 1 / playerActor!.root.scale.x;
@@ -1618,32 +1600,34 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         playerActor.handL.add(heldOff);
       } else (playerSkin?.holder("foreL") ?? playerRig.bones.foreL).add(heldOff);
       const held = heldOff;
-      // MESHY-18: any equipped shield-moveset item gets the round wooden shield visual.
-      const shield18 = resolveMeshy18Held({ id: shield.def, family: ITEMS[shield.def]?.family ?? "", moveset: ITEMS[shield.def]?.moveset ?? "" });
-      if (shield18) void loadModel(meshy18Url(`${shield18.key}.glb`)).then((tpl) => {
-        if (serial !== heldVisualSerial || heldOff !== held) return;
-        const model = tpl.scene.clone(true);
+      void loadShield({ id: shield.def, family: ITEMS[shield.def]?.family ?? "", moveset: ITEMS[shield.def]?.moveset ?? "" }).then((model) => {
+        if (!model || serial !== heldVisualSerial || heldOff !== held) return;
         model.scale.setScalar(1 / (playerActor?.root.scale.x ?? 1));
-        model.rotation.set(0, Math.PI / 2, 0);
-        model.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
         held.parent?.remove(held);
         heldOff = model;
         // PR #48: the shield hangs off the skin holder when a realistic skin is active, else the rig bone.
         (playerActor?.handL ?? playerSkin?.holder("foreL") ?? playerRig?.bones.foreL)?.add(model);
-      }, () => {});
+      });
     }
     syncStowed();
   }
+
+  /** The creator's look with what is worn over it. */
+  const wornLook = () => {
+    const worn = equippedDefs();
+    const human = lookToHuman(look, armourLook(worn));
+    return wearsWool(wornGearCode(worn)) ? { ...human, coat: WOOL_COAT } : human;
+  };
 
   function buildPlayer() {
     if (!world) return;
     const pose = playerRig ? { p: playerRig.group.position.clone(), r: playerRig.group.rotation.y, v: playerRig.group.visible } : null;
     if (playerRig) playerRig.group.parent?.remove(playerRig.group);
-    wornCode = armourCode(armourLook(equippedDefs()));
+    wornCode = wornGearCode(equippedDefs());
     hands?.dispose();
     hands = null;
     eyeStature = lookToHuman(look).height ?? 1.8;
-    playerRig = buildRealisticHuman({ ...lookToHuman(look, armourLook(equippedDefs())), keepArmour: true });
+    playerRig = buildRealisticHuman({ ...wornLook(), keepArmour: true });
     if (pose) {
       playerRig.group.position.copy(pose.p);
       playerRig.group.rotation.y = pose.r;
@@ -1678,6 +1662,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           m.geometry.userData.owner = "shared";
           for (const mat of Array.isArray(m.material) ? m.material : [m.material]) mat.userData.owner = "shared";
         });
+        if (wearsWool(wornCode)) wearWool(model);
         playerSkin = new RealSkin(rig, model);
       }, () => {});
     }
@@ -5505,6 +5490,16 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       .finally(() => { rawEating = false; push(); });
   }
 
+  function unequip(id: string) {
+    const o = online;
+    if (o && !o.realm.solo) return say("Equip something else in its place.");
+    items = takeOff(items, id);
+    if (o) (o.realm.backend as SoloBackend).unequipItem(o.charId, id).then((r) => { if (online === o) setItems(r.items); }).catch(netError);
+    syncGear();
+    audio.ui();
+    push();
+  }
+
   function useItem(id: string) {
     const s = items.find((x) => x.uid === id);
     if (!s) return;
@@ -5689,7 +5684,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       camera.rotation.set(-camPitch + jolt, Math.PI + camYaw, 0, "YXZ");
       if (!building) {
         if (!hands) {
-          hands = new FirstPerson(lookToHuman(look, armourLook(equippedDefs())));
+          hands = new FirstPerson(wornLook());
           if (mainWeapon().family === "bow") prepareArrow(hands);
         }
         const weapon = mainWeapon();
@@ -8825,6 +8820,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       audio.ui();
       push();
     },
+    unequip,
     use: useItem,
     recall: recallHome,
     craft: doCraft,
@@ -9474,6 +9470,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
             kills,
           }
         : null,
+    /** what is drawn on this player, and on each other player here */
+    gear: () => ({
+      self: playerRig && { ...drawnGear(playerRig, heldMain), weapon: mainWeapon().id, code: wornCode, skin: !!playerSkin },
+      peers: Object.fromEntries([...(online?.remotes.values() ?? [])].map((r) => [r.name, r.drawn()])),
+    }),
     refresh: () => {
       // test hook: take the saved character as it now stands (bag, level, quest book)
       if (online)

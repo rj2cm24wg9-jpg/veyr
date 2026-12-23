@@ -55,7 +55,8 @@ test("KTX2 routing covers all six files", () => {
 });
 
 test("dressWeapon clones the loaded scene, preserves the held stale guard, and avoids flattening", () => {
-  const helper = GAME_TS.slice(GAME_TS.indexOf("function dressWeapon"), GAME_TS.indexOf("function stowSocket"));
+  const HELD_TS = readFileSync(new URL("../play/held.ts", import.meta.url), "utf8");
+  const helper = HELD_TS.slice(HELD_TS.indexOf("function dressWeapon"), HELD_TS.indexOf("function loadShield"));
   const held = GAME_TS.slice(GAME_TS.indexOf("function syncGear"), GAME_TS.indexOf("function buildPlayer"));
   assert.ok(helper.includes("loadModel(weapons01Url(held01.file))"));
   assert.ok(helper.includes("tpl.scene.clone(true)"), "the held model is not a scene clone");

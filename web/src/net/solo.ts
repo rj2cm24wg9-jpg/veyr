@@ -13,6 +13,7 @@ import { type BuildAction, piecePoint } from "../game/systems/homestead";
 import { atHomesteadBench, changeHomestead, craftAtHomestead, homesteadBed, loadHomestead } from "./homestead-save";
 import type { Block } from "../game/world/excavation";
 import { eatRawFood } from "./food-save";
+import { unequipItem } from "./gear-save";
 
 /**
  * Single player is a private world hosted inside the browser: the realm's own SQL
@@ -51,6 +52,8 @@ export type SoloBackend = Backend & {
   wakeAtHomestead: (char: string, world: string) => Promise<void>;
   /** Eats one raw or gathered food (a material vm_use does not take). */
   eatRawFood: (char: string, id: string, uid?: string) => ReturnType<typeof eatRawFood>;
+  /** Takes a worn or held item off. */
+  unequipItem: (char: string, uid: string) => ReturnType<typeof unequipItem>;
   /** The whole single player save (characters, worlds, codexes) as one file. */
   backup: () => Promise<Blob>;
   /** Replaces this device's single player save with a backup file. The page must be reloaded afterwards. */
@@ -370,6 +373,7 @@ export function soloBackend(): Promise<SoloBackend> {
       changeHomestead: (char, actor, action) => run(() => pg.transaction((tx) => changeHomestead(tx, char, actor, action))),
       craftAtHomestead: (char, world, recipe) => run(() => pg.transaction((tx) => craftAtHomestead(tx, char, world, recipe))),
       eatRawFood: (char, id, uid) => run(() => pg.transaction((tx) => eatRawFood(tx, char, id, uid))),
+      unequipItem: (char, uid) => run(() => pg.transaction((tx) => unequipItem(tx, char, uid))),
       rpc<T>(fn: string, args: Record<string, unknown>) {
         if (!API.has(fn)) return Promise.reject(new RealmError("Unknown function " + fn));
         const names = Object.keys(args).filter((k) => /^p_[a-z_]+$/.test(k));

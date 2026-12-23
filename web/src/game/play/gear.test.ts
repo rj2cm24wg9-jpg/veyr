@@ -1,18 +1,30 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { ITEMS } from "../content.ts";
-import { armourCode, armourFromCode, armourLook } from "./gear.ts";
+import { armourCode, armourFromCode, armourLook, wearsWool, wornGearCode } from "./gear.ts";
 
 const BODY = ["head", "chest", "hands", "legs", "feet"];
-// the hero's own tunic: wearing it adds nothing over the bare model
-const PLAIN = new Set(["arm_cloth"]);
+
+// cloth, drawn by recolouring the body's own clothes (wool.ts) and covered by the test below
+const CLOTH = new Set(["arm_cloth"]);
 
 test("every body armour piece has a visible style", () => {
   const missing = Object.values(ITEMS)
-    .filter((d) => d.kind === "armour" && BODY.includes(d.slot) && !PLAIN.has(d.id))
+    .filter((d) => d.kind === "armour" && BODY.includes(d.slot) && !CLOTH.has(d.id))
     .filter((d) => !armourLook([d])[d.slot as "head"])
     .map((d) => d.id);
   assert.deepEqual(missing, []);
+});
+
+test("the wool every new character wakes in is drawn, and other players receive it", () => {
+  assert.equal(wornGearCode([ITEMS.arm_cloth]), "-c---");
+  assert.ok(wearsWool("-c---"));
+  assert.deepEqual(armourFromCode("-c---"), {}, "wool adds no armour plates, on this client or an older one");
+  assert.equal(wornGearCode([]), "-----");
+  assert.ok(!wearsWool("-----") && !wearsWool("") && !wearsWool(undefined));
+  const leather = ITEMS.arm_leather_chest;
+  assert.equal(wornGearCode([leather]), armourCode(armourLook([leather])));
+  assert.equal(wornGearCode([ITEMS.arm_cloth, ITEMS.arm_leather_head]), "lc---");
 });
 
 test("homestead pieces survive the multiplayer armour code", () => {

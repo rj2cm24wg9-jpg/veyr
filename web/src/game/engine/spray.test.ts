@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
 import { CLOD, damp, kick, MUDDY, PUFF, SPRAY, STEPPED, TINT } from "./spray.ts";
-import { PRINTS, Tracks, type Slide, type Underfoot, type Walker } from "./tracks.ts";
+import { MARK, PRINTS, Tracks, type Slide, type Underfoot, type Walker } from "./tracks.ts";
 import { ContactShadows } from "./dusk.ts";
 import { StrikeScars } from "./scars.ts";
 
@@ -151,4 +151,57 @@ test("a scar hears of the rain from whoever draws the ground, and its slam is th
   assert.ok(StrikeScars.wet.value.x < 0.7 && StrikeScars.wet.value.y === 0, "it drains");
   c.dispose();
   assert.equal(StrikeScars.wet.value.x, 0);
+});
+
+/** A foe that dies at once, looked at 60 times a second for `s` seconds. */
+function dies(more: Partial<Walker> = {}, who: { kind?: string; def?: { id: string } } = {}, under: Underfoot = "dirt", s = 1.4, t = new Tracks()) {
+  const m = { alive: true, deadT: 0, ...who };
+  const w = foe({ who: m, thrown: false, ...more });
+  let now = 5;
+  const falls: { at: number; s: Slide }[] = [];
+  const marks: { mark: number; x: number; z: number; wide: number; long: number }[] = [];
+  const look = () => { marks.push(...t.step([w], now, on(under), flat).filter((p) => p.mark === MARK.fall)); falls.push(...t.slides.filter((q) => q.fall).map((q) => ({ at: m.deadT, s: { ...q } }))); now += 1 / 60; };
+  for (let i = 0; i < 10; i++) look();
+  m.alive = false; w.thrown = true; w.far = true;
+  for (; m.deadT < s; m.deadT += 1 / 60) look();
+  return { falls, marks, m, w, look, t };
+}
+
+test("a foe marks the ground once, as its body lands and not as it dies", () => {
+  const { falls, marks, m, look } = dies();
+  assert.equal(falls.length, 1);
+  assert.equal(marks.length, 1);
+  assert.ok(falls[0].at > 0.45 && falls[0].at < 0.65);
+  assert.ok(dies({}, { kind: "skeleton" }).falls[0].at > 0.65, "a skeleton comes apart more slowly");
+  assert.ok(dies({}, { def: { id: "boe" } }, "dirt", 3).falls[0].at > 1.5, "a boss dies in its own time");
+  m.alive = true; m.deadT = 0; look();
+  m.alive = false; m.deadT = 1; look();
+  assert.equal(falls.length, 2, "risen, it can fall again");
+});
+
+test("people fall on their backs, beasts roll to their side, each the length of its body", () => {
+  const man = dies().marks[0];
+  assert.ok(man.z < -0.4 && Math.abs(man.x - 5) < 1e-6 && man.long > man.wide);
+  const at = (kind: string) => dies({ foot: "hoof" }, { kind }).marks[0].x - 5;
+  assert.ok(at("deer") > 0.2 && at("boar") < -0.2);
+  assert.ok(dies({ r: 1 }).marks[0].long > man.long);
+});
+
+test("no hollow in stone or planks, in the air, or for one found already dead", () => {
+  assert.deepEqual([dies({}, {}, "stone").marks.length, dies({}, {}, "stone").falls.length], [0, 1]);
+  assert.equal(dies({}, {}, "wood").falls.flatMap((f) => kick(f.s, 0, dice())).length, 0);
+  assert.equal(dies({ y: 1 }).falls.length, 0);
+  const t = new Tracks();
+  const w = foe({ who: { alive: false, deadT: 1.2 } });
+  assert.equal([0, 1, 2].flatMap((i) => t.step([w], 5 + i / 60, on("dirt"), flat)).length, 0);
+});
+
+test("a landing body rolls dust out in the dry, and throws water and mud in the wet", () => {
+  const thud = (wet: number, under: Underfoot = "dirt") => kick(slide({ under, fall: { wide: 0.55, long: 0.8 } }), wet, dice());
+  assert.ok(thud(0).every((b) => b.tint === TINT.earth) && thud(0).some((b) => b.mark === PUFF));
+  assert.ok(thud(0, "grass").some((b) => b.tint === TINT.turf));
+  assert.ok(thud(0, "stone").every((b) => b.mark === PUFF && b.tint === TINT.stone));
+  assert.ok([TINT.water, TINT.mud].every((k) => thud(1).some((b) => b.mark === CLOD && b.tint === k)));
+  assert.ok(thud(1, "stone").every((b) => b.tint === TINT.water));
+  for (const wet of [0, 1]) assert.ok(thud(wet).length <= 20 && thud(wet).every((b) => b.x * b.vx + b.z * b.vz > 0), "outward, and few enough that a pack fits");
 });

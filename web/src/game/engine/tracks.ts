@@ -2,6 +2,7 @@
  * TRACKS-01: whoever walks on earth or grass leaves prints, each kind its own, and a wounded beast leaves blood between
  * them, so a deer that bolts can be followed to where it stopped. Only a picture: made on each screen from bodies it
  * already draws, never saved or sent. A body thrown back by a blow does not step, it scrapes: heels, or all of it.
+ * FALL-01: a body that dies leaves the hollow it fell in, and throws the ground up round it as it lands.
  * Dry ground keeps a mark until it wears off; rain washes it out sooner, blood first. Drawn by ContactShadows (engine/dusk.ts) in the draw call it already has.
  *
  * Pure: no scene, no clock.
@@ -10,7 +11,7 @@ export type Foot = "boot" | "hoof" | "shoe" | "paw" | "none";
 export type Underfoot = "grass" | "dirt" | "stone" | "wood";
 
 /** The number the shader knows a mark by; 0 is a contact shadow. */
-export const MARK = { boot: 1, hoof: 2, shoe: 3, paw: 4, blood: 5, skid: 6 } as const;
+export const MARK = { boot: 1, hoof: 2, shoe: 3, paw: 4, blood: 5, skid: 6, /** past the spray's own two (engine/spray.ts) */ fall: 9 } as const;
 
 /** Prints kept at once. Beasts have their own share, so a busy street never rubs out a trail. */
 export const PEOPLE = 96;
@@ -19,8 +20,8 @@ export const PRINTS = PEOPLE + BEASTS;
 /** Seconds a print can be seen on ground that stays dry. */
 export const LASTS = { people: 90, beast: 240 };
 /** Seconds of the hardest rain that wash a mark away; half as hard takes twice as long. Blood runs first, a scrape holds longest. */
-export const SOAK = { print: 26, blood: 16, skid: 34 };
-export const soakOf = (mark: number) => (mark === MARK.blood ? SOAK.blood : mark === MARK.skid ? SOAK.skid : SOAK.print);
+export const SOAK = { print: 26, blood: 16, skid: 34, fall: 90 };
+export const soakOf = (mark: number) => (mark === MARK.blood ? SOAK.blood : mark === MARK.skid ? SOAK.skid : mark === MARK.fall ? SOAK.fall : SOAK.print);
 
 /** What a creature walks on. */
 export function footOf(kind: string, fourLegged: boolean): Foot {
@@ -43,9 +44,17 @@ export type Print = { slot: number; mark: number; x: number; z: number; yaw: num
 
 /** A stretch of ground a thrown body has just slid over, going `yaw`; `end` where it came to rest, or where a charge
  * dug its feet in. With `step`, one footfall at a run instead: `light` for a person's. */
-export type Slide = { x: number; z: number; yaw: number; speed: number; r: number; under: Underfoot; end: boolean; step?: boolean; light?: boolean; /** a slam this wide (`r`) has landed */ slam?: boolean };
+export type Slide = { x: number; z: number; yaw: number; speed: number; r: number; under: Underfoot; end: boolean; step?: boolean; light?: boolean; /** a slam this wide (`r`) has landed */ slam?: boolean; /** a dead body has landed, lying along `yaw`, this far across and along (half) */ fall?: { wide: number; long: number } };
 
-type Gait = { x: number; z: number; at: number; gone: number; left: boolean; n: number; slid?: boolean; /** metres slid so far, the fastest it went, and which way */ run?: number; top?: number; way?: number; /** how fast it has been going of late, and seconds it has stood since */ pace?: number; still?: number };
+/** What a foe says of its own death, if it is one. */
+type Mortal = { alive?: boolean; deadT?: number; kind?: string; def?: { id: string } };
+/** Seconds from death until the body is down, as each one's own animation has it. */
+const LANDS: Record<string, number> = { skeleton: 0.7, boe: 1.6, cookie: 3.1, bram: 3.1, finlay: 3.1 };
+const DOWN = 0.52;
+/** Beasts roll over: to the right, or these to the left. The rest go straight down. */
+const ROLLS: Record<string, number> = { wolf: 1, deer: 1, blackwolf: 1, hound: 1, kennel_hound: 1, horse: 1, boar: -1, rabbit: -1 };
+
+type Gait = { /** dead, and down */ fell?: boolean; x: number; z: number; at: number; gone: number; left: boolean; n: number; slid?: boolean; /** metres slid so far, the fastest it went, and which way */ run?: number; top?: number; way?: number; /** how fast it has been going of late, and seconds it has stood since */ pace?: number; still?: number };
 
 /** Further than this between two looks is a door or a road taken, not a step. */
 const LEAP = 2.5;
@@ -78,8 +87,10 @@ export class Tracks {
     for (const b of bodies) {
       if (!b.who || !b.foot || b.foot === "none") continue;
       const g = this.gaits.get(b.who);
+      const m = b.who as Mortal;
+      const down = m.alive === false && (m.deadT ?? 0) >= (LANDS[m.def?.id ?? m.kind ?? ""] ?? DOWN);
       if (!g || now - g.at > 1 || Math.hypot(b.x - g.x, b.z - g.z) > LEAP) {
-        this.gaits.set(b.who, { x: b.x, z: b.z, at: now, gone: 0, left: g?.left ?? false, n: g?.n ?? 0 });
+        this.gaits.set(b.who, { x: b.x, z: b.z, at: now, gone: 0, left: g?.left ?? false, n: g?.n ?? 0, fell: down });
         continue;
       }
       const light = b.foot === "boot" && b.r < HEAVY;
@@ -90,6 +101,11 @@ export class Tracks {
       g.at = now;
       g.x = b.x;
       g.z = b.z;
+      if (!down) g.fell = false;
+      else if (!g.fell) {
+        g.fell = true;
+        this.fall(b, m, under, ground, out);
+      }
       if (dt <= 0) continue;
       if (g.run && (d / dt < FOOTING || !(b.thrown || g.slid))) {
         if (g.run > SHUFFLE && Math.abs(b.y - ground(b.x, b.z)) <= 0.2) this.slides.push({ x: b.x, z: b.z, yaw: g.way ?? 0, speed: g.top ?? 0, r: b.r, under: under(b.x, b.z), end: true });
@@ -150,6 +166,22 @@ export class Tracks {
       }
     }
     return out;
+  }
+
+  /** People go down on their backs, behind where they stood; beasts on their side. */
+  private fall(b: Walker, m: Mortal, under: (x: number, z: number) => Underfoot, ground: (x: number, z: number) => number, out: Print[]) {
+    const yaw = b.yaw ?? 0;
+    const back = b.foot === "boot" && !m.def ? 1.15 * b.r : 0;
+    const side = 0.6 * b.r * (ROLLS[m.kind ?? ""] ?? 0);
+    const x = b.x - Math.sin(yaw) * back + Math.cos(yaw) * side;
+    const z = b.z - Math.cos(yaw) * back - Math.sin(yaw) * side;
+    // off a ledge, or on something that is not the ground
+    if (Math.abs(b.y - ground(b.x, b.z)) > 0.3 || Math.abs(ground(x, z) - ground(b.x, b.z)) > 0.6) return;
+    const soft = under(x, z);
+    const wide = b.r * 1.1;
+    const long = b.r * 1.65;
+    this.slides.push({ x, z, yaw, speed: 0, r: b.r, under: soft, end: false, fall: { wide, long } });
+    if (soft === "grass" || soft === "dirt") out.push({ slot: this.slot("beast"), mark: MARK.fall, x, z, yaw, wide: wide * 1.25, long: long * 1.2, lasts: LASTS.people, seed: this.roll() });
   }
 
   /** The oldest of its share gives way. */

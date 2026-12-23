@@ -1,0 +1,18 @@
+HELD, not applied: for the owner of web/src/game/play/mobs.ts. Apply with `git apply` from the repository root.
+The shared wolf model (shared_mob_wolf_a.glb) has one clip, "Walk", so a killed wolf stands frozen on its feet, and as a
+carcass it stands there until it is dressed. This rolls any beast whose model has no "Death" clip onto its side.
+The Warlord (shared_boss_warlord_ironclad.glb) has no death clip either and also dies standing; he is not covered here.
+
+diff --git a/web/src/game/play/mobs.ts b/web/src/game/play/mobs.ts
+index c2075d27..2e03684c 100644
+--- a/web/src/game/play/mobs.ts
++++ b/web/src/game/play/mobs.ts
+@@ -1081,6 +1081,8 @@ export class Mob {
+     if (this.gob) return this.animateGob(a, dt, k);
+     if (this.beast) {
+       const bite = a.has("Attack") ? "Attack" : "Attack_Headbutt";
++      // a model without a Death clip (the shared wolf) is rolled onto its side instead of standing dead
++      a.root.rotation.z = this.state === "dead" && !a.has("Death") ? -1.45 * Math.min(1, (this.deadT / 0.52) ** 2) : 0;
+       if (this.state === "dead") a.pose("Death", dt, Math.min(1, this.deadT / a.duration("Death")), 1, 20);
+       else if (this.state === "stagger") a.pose("Idle_HitReact_Left", dt, Math.min(1, 1 - this.t / 0.7), 1, 20);
+       else if (this.state === "tell") a.pose(bite, dt, k * 0.35, 1, 14);

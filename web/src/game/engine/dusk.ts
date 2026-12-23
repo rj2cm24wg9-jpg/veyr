@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { StrikeScars } from "./scars.ts";
 import { type Bit, CLOD, damp, GRAVITY, kick, SLID, SPRAY, STEPPED } from "./spray.ts";
-import { PRINTS, SOAK, soakOf, Tracks, type Underfoot, type Walker } from "./tracks.ts";
+import { MARK, PRINTS, SOAK, soakOf, Tracks, type Underfoot, type Walker } from "./tracks.ts";
 
 /**
  * PAINTED-DUSK-01: the look of the light, for the pictures that have no post chain of their own.
@@ -172,7 +172,7 @@ export class ContactShadows {
     g.rotateX(-Math.PI / 2);
     g.setAttribute("aKind", this.kind);
     this.mat = new THREE.ShaderMaterial({
-      uniforms: { uA: { value: 0.6 }, uNow: { value: 0 }, uRain: { value: 0 }, uDay: { value: 1 } },
+      uniforms: { uA: { value: 0.6 }, uNow: { value: 0 }, uRain: { value: 0 }, uDay: { value: 1 }, uWet: StrikeScars.wet },
       vertexShader: /* glsl */ `
         attribute vec4 aKind; uniform float uNow; uniform float uRain;
         varying vec2 vP; varying float vFar; varying vec2 vKind; varying float vWash; varying vec3 vTint;
@@ -180,7 +180,7 @@ export class ContactShadows {
           vTint = vec3( 0.0 );
           vP = position.xz;
           vKind = vec2( floor( aKind.x ), fract( aKind.x ) );
-          if ( aKind.x > 6.5 ) {
+          if ( aKind.x > 6.5 && aKind.x < ${MARK.fall.toFixed(1)} ) {
             // the matrix of these holds no turn: how fast it was thrown, its size and growth, and where from
             float age = uNow - aKind.y;
             float t = age / aKind.z;
@@ -202,17 +202,33 @@ export class ContactShadows {
             return;
           }
           // 0 dry, 1 washed out; it spreads as it goes, blood the most
-          vWash = vKind.x < 0.5 ? 0.0 : clamp( ( uRain - aKind.w ) / ( vKind.x > 5.5 ? ${SOAK.skid.toFixed(1)} : vKind.x > 4.5 ? ${SOAK.blood.toFixed(1)} : ${SOAK.print.toFixed(1)} ), 0.0, 1.0 );
+          vWash = vKind.x < 0.5 ? 0.0 : clamp( ( uRain - aKind.w ) / ( vKind.x > 8.5 ? ${SOAK.fall.toFixed(1)} : vKind.x > 5.5 ? ${SOAK.skid.toFixed(1)} : vKind.x > 4.5 ? ${SOAK.blood.toFixed(1)} : ${SOAK.print.toFixed(1)} ), 0.0, 1.0 );
           vec4 v = viewMatrix * instanceMatrix * vec4( position.x * ( 1.0 + vWash * ( vKind.x > 4.5 && vKind.x < 5.5 ? 0.8 : 0.25 ) ), position.y, position.z * ( 1.0 + vWash * ( vKind.x > 4.5 && vKind.x < 5.5 ? 0.8 : 0.0 ) ), 1.0 );
           vFar = 1.0 - smoothstep( 22.0, 34.0, -v.z );
           if ( aKind.x > 0.5 ) vFar = ( 1.0 - smoothstep( 20.0, 32.0, -v.z ) ) * ( 1.0 - smoothstep( 0.75, 1.0, ( uNow - aKind.y ) / aKind.z ) ) * ( 1.0 - smoothstep( 0.1, 1.0, vWash ) );
           gl_Position = projectionMatrix * v;
         }`,
       fragmentShader: /* glsl */ `
-        uniform float uA; uniform float uDay; varying vec2 vP; varying float vFar; varying vec2 vKind; varying float vWash; varying vec3 vTint;
+        uniform float uA; uniform float uDay; uniform vec2 uWet; varying vec2 vP; varying float vFar; varying vec2 vKind; varying float vWash; varying vec3 vTint;
         // an oval pressed at c, r across and long: 1 inside, soft at the rim, and softer as rain works at it
         float dent( vec2 p, vec2 c, vec2 r ) { return 1.0 - smoothstep( 0.55 - 0.55 * vWash, 1.0, length( ( p - c ) / r ) ); }
         void main() {
+          if ( vKind.x > 8.5 ) {
+            // where a body fell: pressed dark in the middle, a broken pale lip pushed up round it; in the wet it holds water
+            float s = vKind.y * 6.2831853;
+            float a = atan( vP.y, vP.x );
+            float n = 0.09 * sin( a * 3.0 + s ) + 0.06 * sin( a * 7.0 + s * 2.0 ) + 0.04 * sin( a * 13.0 + s * 5.0 );
+            float d = length( vP ) + n;
+            float grain = 0.5 + 0.5 * sin( vP.x * 7.0 + s * 3.0 + 1.5 * sin( vP.y * 5.0 + s ) ) * sin( vP.y * 8.0 + s * 7.0 + 1.5 * sin( vP.x * 6.0 ) );
+            float hollow = 1.0 - smoothstep( 0.4, 0.8, d );
+            float lip = smoothstep( 0.5, 0.74, d ) * ( 1.0 - smoothstep( 0.74, 1.0, d ) ) * smoothstep( 0.15, 0.8, grain );
+            float pool = smoothstep( 0.35, 0.8, uWet.x ) * ( 1.0 - smoothstep( 0.4, 0.55, d + 0.08 * grain ) );
+            vec3 c = mix( vec3( 0.045, 0.03, 0.022 ) * ( 0.7 + 0.6 * grain ), vec3( 0.2, 0.135, 0.085 ) * ( 1.0 - 0.7 * uWet.x ), lip );
+            c = mix( c, vec3( 0.15, 0.165, 0.195 ) * ( 0.8 + 0.35 * sin( vP.y * 2.3 + s ) ), pool * 0.85 );
+            gl_FragColor = vec4( c * mix( 0.1, 1.0, uDay ), max( hollow * 0.66, max( lip * 0.62, pool * 0.85 ) ) * vFar );
+            #include <colorspace_fragment>
+            return;
+          }
           if ( vKind.x > 6.5 ) {
             vec2 p = vec2( vP.x, - vP.y );
             float s = vKind.y * 6.2831853;

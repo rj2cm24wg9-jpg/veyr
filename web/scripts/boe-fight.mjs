@@ -18,11 +18,12 @@ const h = await open({
 const { page, V } = h;
 await page.addInitScript(() => { const t = setInterval(() => { if (window.__veyr) { window.__veyr.renderMin(120); clearInterval(t); } }, 50); });
 
-let me = null, boss = null, rings = [];
+let me = null, boss = null, rings = [], won = false;
 const up = [usePosts, usePosts];
 const dist = (x, z) => Math.hypot(x - me.x, z - me.z);
 const see = async (n = 5) => {
-  [me, boss, rings] = await page.evaluate(async (k) => { const v = window.__veyr; await v.step(k); const bar = document.querySelector('[aria-label^="Stamina"]'); return [{ ...v.state(), stam: Number(bar?.getAttribute("aria-valuenow") ?? NaN) }, v.bossState("boe"), v.hazards()]; }, n);
+  // his rewards open over the game and stop its clock, so a step may never end: the panel is the end of the fight
+  [me, boss, rings, won] = await page.evaluate(async (k) => { const v = window.__veyr, over = () => [...document.querySelectorAll("button")].some((b) => /^Take them$/i.test(b.textContent.trim())); await Promise.race([v.step(k), new Promise((ok) => { const t = setInterval(() => { if (over()) { clearInterval(t); ok(); } }, 200); })]); const bar = document.querySelector('[aria-label^="Stamina"]'); return [{ ...v.state(), stam: Number(bar?.getAttribute("aria-valuenow") ?? NaN) }, v.bossState("boe"), v.hazards(), over()]; }, n);
 };
 const shots = new Set();
 async function shot(name) {
@@ -82,6 +83,13 @@ try {
   await page.keyboard.press("Digit1");
   await page.waitForTimeout(400);
   // the level the design gives a player who reaches him
+  // the realm's first answer can arrive late and empty the bag again: he is fought with the sword or not at all
+  for (let i = 0; i < 5 && !(await page.evaluate(() => /Steel Sword/i.test(document.body.innerText))); i++) {
+    await V("give", "wpn_steel_sword", 1);
+    await V("step", 30);
+    for (const k of ["Digit2", "Digit1"]) { await page.keyboard.press(k); await V("step", 20); await page.waitForTimeout(400); if (await page.evaluate(() => /Steel Sword/i.test(document.body.innerText))) break; }
+  }
+  assert.ok(await page.evaluate(() => /Steel Sword/i.test(document.body.innerText)), "no sword in hand");
   await V("setLevel", 8);
   await V("step", 60);
   await page.waitForTimeout(9000);
@@ -91,7 +99,7 @@ try {
 
   const seen = {}, log = { sheared: 0, loose: 0, seals: 0, hurt: 0, healed: 0 };
   let prev = boss.st, ticks = 0, hp = me.hp, frames = 0, rolled = false;
-  for (; frames < 60 * 330 && boss.st !== "dead"; frames += 5) {
+  for (; frames < 60 * 330 && boss.st !== "dead" && !won; frames += 5) {
     if (frames % 120 === 0) await V("soloPlace");
     if (boss.st !== prev) {
       seen[boss.st] = (seen[boss.st] ?? 0) + 1;
@@ -104,11 +112,13 @@ try {
       prev = boss.st;
     }
     ticks++;
+    if (process.argv.includes('--trace') && ticks % 60 === 0) console.log((frames / 60).toFixed(1), 'still', boss.st, ticks * 5 / 60, 'boe', (boss.x - CX).toFixed(1), boss.y.toFixed(1), (boss.z - CZ).toFixed(1), 'me', (me.x - CX).toFixed(1), (me.z - CZ).toFixed(1), me.mode);
     if (me.hp < hp) { log.hurt += hp - me.hp; console.log(label, "took", Math.round(hp - me.hp), "in", boss.st, "phase", boss.phase, "his hp", boss.hp); }
     hp = me.hp;
     assert.ok(me.hp > 0, "the player fell");
     if (me.hp < 60 && log.healed < 5) { log.healed++; await page.keyboard.press("KeyH"); }
     const d = dist(boss.x, boss.z), loose = usePosts && !up.some(Boolean);
+    if (boss.st === "land" && loose && ticks === 8) { log.seals++; await shot("8-the-seal"); }
     const ring = rings.find((r) => dist(r.x, r.z) < r.r + 0.5);
 
     if (ring) await flee(ring.x, ring.z, ring.r + 1.5);
@@ -143,7 +153,6 @@ try {
       if (!rolled && ticks * 5 / 60 * 8 + 0.8 > d - 1.5) { rolled = true; await V("face", Math.atan2(boss.x - me.x, boss.z - me.z)); await page.keyboard.press("Space"); }
     } else if (["dizzy", "land", "recover", "hurt", "roll", "drop"].includes(boss.st)) {
       if (boss.st === "recover" && loose && !log.loose && log.sheared === 2) { log.loose = 1; if (seen.recover) await V("step", 20); await see(1); await shot("6-the-whistle"); }
-      if (boss.st === "land" && loose && ticks === 6) { log.seals++; await shot("8-the-seal"); }
       await hit();
     } else if (boss.st === "lift" || boss.st === "fly") { if (boss.st === "fly" && ticks === 10) await shot("7-ear-wings"); if (await run(CX, CZ - 4, 1.5, false)) await stand(); }
     else {
@@ -158,11 +167,10 @@ try {
     }
     await see();
   }
-  assert.equal(boss.st, "dead");
+  assert.ok(won || boss.st === "dead", "he was not beaten in time");
   await stand();
-  await V("step", 90);
-  await see(1);
-  await shot("9-asleep");
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: `${out}/${label}-9-he-rests.png` });
   console.log(label, JSON.stringify({ seconds: Math.round(frames / 60), hp: Math.round(me.hp), ...log, seen }));
   if (usePosts) assert.ok(log.sheared === 2 && log.loose && log.seals >= 1, "both posts, the whistle and the seal were all played");
   assert.deepEqual(h.errors, []);

@@ -9,6 +9,7 @@ import type { CaveLight, CaveShell } from "./cave";
 import { caveAir, dripSounds, type Drop, type Mote } from "./caveAir";
 import type { Colliders } from "./collide";
 import type { Glow } from "./props";
+import { FROST, ICE, iceMaker } from "./rimeIce";
 
 /**
  * The way into Rimefall (data/caveSketch.ts says where the ice hangs): a curtain of dripping icicles
@@ -17,7 +18,6 @@ import type { Glow } from "./props";
  * you stand. Two draw calls on any tier: the ice, and the drops and ice-dust in the air.
  */
 
-const ICE = 0x9fd4f2, FROST = 0xdcecff;
 /** How fast the light runs through the frost, and how long before it has passed out of the chamber. */
 const RUN = 7.5, SPENT = 4;
 
@@ -39,36 +39,7 @@ export function rimeGate(ox: number, L: CaveLayout, low: boolean, col: Colliders
     inSight: (x: number, z: number) => inSight(sketch, x, z),
 
     build(root: THREE.Object3D, shell: CaveShell) {
-      const r = rng(7331), pos: number[] = [], ice: number[] = [], shine: number[] = [];
-      const bake = new THREE.Color(), tint = new THREE.Color(), a = new THREE.Vector3(), b = new THREE.Vector3(), n = new THREE.Vector3();
-      type P = [number, number, number];
-      /** One facet, lit by the cave and by the way it faces; `burn` is how much light the ice holds at each corner. */
-      const facet = (p: [P, P, P], color: THREE.Color, burn: P) => {
-        n.crossVectors(a.set(p[1][0] - p[0][0], p[1][1] - p[0][1], p[1][2] - p[0][2]), b.set(p[2][0] - p[0][0], p[2][1] - p[0][1], p[2][2] - p[0][2])).normalize();
-        const face = 0.5 + 0.5 * Math.abs(n.x * 0.55 + n.y * 0.35 - n.z * 0.75), spark = r();
-        p.forEach((v, i) => {
-          shell.lightAt(ox + v[0], v[1], v[2], bake);
-          pos.push(ox + v[0], v[1], v[2]);
-          ice.push(color.r * face * (bake.r * 0.6 + burn[i]), color.g * face * (bake.g * 0.6 + burn[i]), color.b * face * (bake.b * 0.6 + burn[i]));
-          shine.push(spark, burn[i]);
-        });
-      };
-      /** A tapering spike from `foot` (radius `w`) to `tip`, slightly swollen part way: an icicle down, a frost blade up. */
-      const spike = (foot: P, tip: P, w: number, sides: number, color: THREE.Color, burn: [number, number]) => {
-        const turn = r() * 6.28, mid = 0.45;
-        const ring = (k: number, rad: number): P[] => Array.from({ length: sides }, (_, i) => {
-          const t = turn + i / sides * Math.PI * 2;
-          return [foot[0] + (tip[0] - foot[0]) * k + Math.cos(t) * rad, foot[1] + (tip[1] - foot[1]) * k, foot[2] + (tip[2] - foot[2]) * k + Math.sin(t) * rad];
-        });
-        const f = ring(0, w), m = ring(mid, w * 0.62), mb = burn[0] + (burn[1] - burn[0]) * mid;
-        for (let i = 0; i < sides; i++) {
-          const j = (i + 1) % sides;
-          facet([f[i], f[j], m[i]], color, [burn[0], burn[0], mb]);
-          facet([f[j], m[j], m[i]], color, [burn[0], mb, mb]);
-          facet([m[i], m[j], tip], color, [mb, mb, burn[1]]);
-        }
-      };
-      const deep = tint.setHex(ICE).clone(), white = tint.setHex(FROST).clone();
+      const r = rng(7331), ice = iceMaker(ox, shell, r), spike = ice.spike, deep = ICE, white = FROST;
 
       // the curtain: two ranks of icicles, long at the sides and high over the way through
       const drops: Drop[] = [], hang = (x: number, z: number, lift: number, w: number) => {
@@ -103,11 +74,7 @@ export function rimeGate(ox: number, L: CaveLayout, low: boolean, col: Colliders
         spray(at[0], L.floor(at[0], at[1]) - 0.03, at[1], t + Math.PI, 0.28 + r() * 0.34, 1);
       }
 
-      const g = new THREE.BufferGeometry();
-      g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-      g.setAttribute("aIce", new THREE.Float32BufferAttribute(ice, 3));
-      g.setAttribute("aShine", new THREE.Float32BufferAttribute(shine, 2));
-      const mesh = tag(new THREE.Mesh(g, new THREE.ShaderMaterial({
+      const mesh = tag(new THREE.Mesh(ice.geometry(), new THREE.ShaderMaterial({
         side: THREE.DoubleSide,
         uniforms: { uWTime: WATER.uWTime, uRun, uFrom },
         vertexShader: `attribute vec3 aIce; attribute vec2 aShine; varying vec3 vIce; varying vec2 vShine; varying vec3 vAt;
@@ -129,7 +96,7 @@ export function rimeGate(ox: number, L: CaveLayout, low: boolean, col: Colliders
         if (L.inside(x, z)) motes.push({ x: ox + x, y: L.floor(x, z) + 0.3 + r() * 2.4, z, phase: r() * 40, period: 9 + r() * 7, size: 0.012 + r() * 0.014 });
       }
       sound = dripSounds(audio, drops, 980);
-      root.add(mesh, caveAir("rime-air", drops, motes, FROST));
+      root.add(mesh, caveAir("rime-air", drops, motes, FROST.getHex()));
     },
 
     /** Local player, cave-local: rings the ice as they pass under it, once each time they come in. */

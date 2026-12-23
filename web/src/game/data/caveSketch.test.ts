@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { CAPLETS, CAVE_SKETCHES, curtainTip, DRIPS, GLOWCAPS, inSight, RIME_COLUMNS, RIME_CURTAIN, sketchSeen } from "./caveSketch.ts";
-import { CAVE_BY_ID, caveFinds, caveLayout, caveSeams } from "./caves.ts";
+import { CAPLETS, CAVE_SKETCHES, curtainTip, DRIPS, GLOWCAPS, inSight, RIME_BLOOMS, RIME_COLUMNS, RIME_CURTAIN, RIME_WAY, RIME_WAY_LENGTH, rimeWayAt, sketchesSeen, STILLED_FALL } from "./caveSketch.ts";
+import { CAVE_BY_ID, caveFinds, caveLayout, caveSeams, caveWays } from "./caves.ts";
 import { chartOf, type ChartInput } from "./chart.ts";
 import { revealSurvey, type Discovery } from "./discovery.ts";
 import { distToPolyline } from "../engine/noise.ts";
 import { toWorld } from "./zones.ts";
 
+const sketchSeen = (cave: string, survey?: string) => sketchesSeen(cave, survey)[0];
 const s = CAVE_SKETCHES[0], def = CAVE_BY_ID[s.cave], L = caveLayout(def), room = L.rooms[s.room];
 /** the walk in, from where the mouth sets you down to the middle of the grotto */
 const walk: [number, number][] = [];
@@ -42,7 +43,7 @@ test("the journal shows the page from the saved survey in any land, and nothing 
   revealSurvey(survey, s.cave, toWorld(s.cave, room.x, room.z).x, room.z);
   const saved = JSON.parse(JSON.stringify(survey)) as Discovery;
   const base: ChartInput = { zone: "over", shrines: new Set<string>(), objective: null, allies: [], me: { x: 0, z: 0, yaw: 0 }, visited: ["over", s.cave] };
-  const page = (o: Partial<ChartInput>) => chartOf({ ...base, ...o }).caves.find((c) => c.id === s.cave)?.sketch?.id;
+  const page = (o: Partial<ChartInput>) => chartOf({ ...base, ...o }).caves.find((c) => c.id === s.cave)?.sketches[0]?.id;
   assert.equal(page({ zone: "over", surveys: saved }), "glowcaps");
   assert.equal(page({ zone: s.cave, survey: saved[s.cave], surveys: saved }), "glowcaps");
   assert.equal(page({ zone: "over", surveys: {} }), undefined);
@@ -85,5 +86,41 @@ test("the ice at Rimefall leaves head height and room to walk through, and stand
     assert.ok(R.inside(c.x, c.z));
     assert.ok(Math.abs(c.x) - 0.55 * c.s > 3, "a clear way through between the frozen falls");
     assert.ok(Math.hypot(c.x - stone.x, c.z - stone.z) > 2);
+  }
+});
+
+const fall = CAVE_SKETCHES.find((v) => v.id === "stilledfall")!;
+
+test("the frost leads all the way down from the ice to the pool, in reach of the eye from bloom to bloom, and never underfoot", () => {
+  assert.ok(RIME_BLOOMS[0].at < 5 && RIME_WAY_LENGTH - RIME_BLOOMS[RIME_BLOOMS.length - 1].at < 5, "it starts at the ice and ends at the water");
+  RIME_BLOOMS.forEach((b, i) => {
+    if (i) assert.ok(b.at - RIME_BLOOMS[i - 1].at < 5, `a gap before ${b.at.toFixed(1)} m`);
+    assert.ok(R.inside(b.x, b.z) && !R.water(b.x, b.z));
+    assert.ok(distToPolyline(b.x, b.z, RIME_WAY as [number, number][]) > 1, "in the middle of the way");
+    assert.ok(Math.abs(rimeWayAt(b.x, b.z) - b.at) < 1.5, "the light would reach it out of turn");
+  });
+  assert.equal(rimeWayAt(-18.5, 39.5), -1, "a side cave does not pull the light on");
+});
+
+test("the Stilled Fall is named and drawn as the pool opens up in front of you, and nowhere short of it", () => {
+  const survey: Discovery = {};
+  let at: [number, number] | null = null;
+  for (let i = 1; i < RIME_WAY.length; i++) for (let k = 0; k <= 60; k++) {
+    const [a, b] = RIME_WAY[i - 1], [c, d] = RIME_WAY[i], x = a + (c - a) * k / 60, z = b + (d - b) * k / 60;
+    revealSurvey(survey, fall.cave, toWorld(fall.cave, x, z).x, z);
+    const seen = sketchesSeen(fall.cave, survey[fall.cave]).some((s) => s.id === fall.id);
+    if (inSight(fall, x, z)) at ??= [x, z];
+    assert.equal(seen, !!at, `title and journal disagree at ${x.toFixed(1)}, ${z.toFixed(1)}`);
+  }
+  const pool = R.rooms[fall.room], edge = Math.hypot(at![0] - pool.x, at![1] - pool.z) - pool.r;
+  assert.ok(edge > 0 && edge < 2.5, `first sight is ${edge.toFixed(1)} m short of the room`);
+  assert.deepEqual(sketchesSeen(fall.cave, survey[fall.cave]).map((s) => s.id), ["rimefall", "stilledfall"]);
+});
+
+test("the fall stands clear of every way through the pool room", () => {
+  for (let u = -STILLED_FALL.half; u <= STILLED_FALL.half; u += 0.1) {
+    const x = STILLED_FALL.x + Math.cos(STILLED_FALL.yaw) * u, z = STILLED_FALL.z - Math.sin(STILLED_FALL.yaw) * u;
+    for (const w of caveWays(CAVE_BY_ID[fall.cave])) assert.ok(distToPolyline(x, z, w) > 0.35 + 0.42 + 0.3, `in the way at ${x.toFixed(1)}, ${z.toFixed(1)}`);
+    for (const s of caveSeams(CAVE_BY_ID[fall.cave])) assert.ok(Math.hypot(s.x - x, s.z - z) > 2);
   }
 });

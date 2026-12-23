@@ -2,13 +2,13 @@
 // revealed can be tested without the game. Positions are zone-local metres; nothing here moves anything.
 import { PORTALS, SHRINES, ZONES, ZONE_IDS, toLocal, zoneAt, type ZoneId } from "./zones.ts";
 import { decodeSurvey, exploredPercent, pointRevealed } from "./discovery.ts";
-import { sketchSeen, type CaveSketch } from "./caveSketch.ts";
+import { sketchesSeen, type CaveSketch } from "./caveSketch.ts";
 import { CAVES, CAVE_TIERS, isCave, levelText, type CaveTier } from "./caves.ts";
 import { BURGER_GATE, WAYFARERS_REST } from "../world/burgerPlaces.ts";
 
 export type ChartMark = { k: "shrine" | "way" | "goal" | "ally" | "npc" | "shop" | "place" | "cave"; x: number; z: number; label: string; tier?: CaveTier };
 /** A cave in the journal: one the player has seen the mouth of or been inside. */
-export type CaveNote = { id: string; name: string; land: string; tier: CaveTier; level: string; skulls: number; entered: boolean; here: boolean; sketch?: CaveSketch };
+export type CaveNote = { id: string; name: string; land: string; tier: CaveTier; level: string; skulls: number; entered: boolean; here: boolean; sketches: CaveSketch[] };
 export type Chart = {
   zone: ZoneId;
   name: string;
@@ -125,7 +125,7 @@ export function chartOf(i: ChartInput): Chart {
       skulls: CAVE_TIERS[c.tier].skulls,
       entered: i.visited.includes(c.id),
       here: c.id === i.zone,
-      sketch: sketchSeen(c.id, c.id === i.zone ? i.survey : i.surveys?.[c.id]),
+      sketches: sketchesSeen(c.id, c.id === i.zone ? i.survey : i.surveys?.[c.id]),
     })),
     lands: ZONE_IDS.map((id) => ({ id, name: ZONES[id].name, level: ZONES[id].level, here: id === i.zone, visited: id === i.zone || i.visited.includes(id) })),
   };

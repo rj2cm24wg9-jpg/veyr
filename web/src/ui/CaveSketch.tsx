@@ -47,6 +47,24 @@ const DRAWINGS: Record<Sketch["id"], { alt: string; lines: React.ReactNode }> = 
       </>
     ),
   },
+  stilledfall: {
+    alt: "A sketch of a great frozen waterfall broken off above a dark pool, with small frost blooms leading up to it",
+    lines: (
+      <>
+        <ellipse cx="104" cy="56" rx="90" ry="48" fill="#8fb4c8" fillOpacity="0.28" stroke="none" />
+        <path d="M5 60Q12 14 50 9T150 9T195 58M8 64Q4 84 10 100M192 62Q197 82 190 98" />
+        <path d="M66 9Q69 44 71 82Q74 46 77 9M75 9Q79 40 81 74Q84 42 87 9M85 9Q89 36 91 61Q94 38 97 9M95 9Q99 32 101 53Q104 34 107 9M105 9Q109 33 111 56Q114 34 117 9M115 9Q119 38 121 66Q124 40 127 9M125 9Q129 44 131 78Q134 44 138 9M135 9Q138 46 141 84Q144 48 148 10" fill="#cfe3ec" fillOpacity="0.8" strokeWidth="0.9" />
+        <path d="M71 14v30M91 14v20M111 14v18M131 14v28M82 16v22M121 16v24" strokeWidth="0.5" />
+        <path d="M70 86l2-15 3 15M79 87l3-11 2 11M130 87l3-12 3 12M140 86l3-15 2 15" fill="#cfe3ec" fillOpacity="0.7" strokeWidth="0.8" />
+        <path d="M101 58q-1.8 3 0 3.8q1.8-0.8 0-3.8ZM111 62q-1.8 3 0 3.8q1.8-0.8 0-3.8Z" fill="#5c8f93" fillOpacity="0.7" strokeWidth="0.7" />
+        <ellipse cx="108" cy="91" rx="62" ry="9" fill="#5c8f93" fillOpacity="0.4" />
+        <path d="M92 90a14 2.6 0 0 0 28 0M84 92a24 4.4 0 0 0 46 1" strokeWidth="0.6" />
+        <path d="M22 110l-5-6M22 110l-2-9M22 110l2-9M22 110l5-6M44 104l-4-5M44 104l-1-7M44 104l2-7M44 104l4-4M39 113l-4-5M39 113l0-8M39 113l4-5M60 107l-3-4M60 107l0-6M60 107l3-4" strokeWidth="0.8" />
+        <g fill="#e2a044" fillOpacity="0.45" stroke="none"><circle cx="22" cy="106" r="9" /><circle cx="44" cy="101" r="7" /><circle cx="39" cy="111" r="6" /><circle cx="60" cy="104" r="6" /><ellipse cx="106" cy="72" rx="34" ry="18" /></g>
+        <path d="M70 110l26 1M126 108l30-1" strokeWidth="0.8" />
+      </>
+    ),
+  },
 };
 
 /** A page of the cave journal: the delver's own drawing of a sight, and a line under it. */

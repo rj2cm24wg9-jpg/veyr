@@ -140,7 +140,7 @@ export function PaintedMap({ chart }: { chart: Chart }) {
               </li>
             ))}
           </ul>
-          {caves.map((c) => c.sketch && <CaveSketch key={c.sketch.id} sketch={c.sketch} />)}
+          {caves.flatMap((c) => c.sketches).map((s) => <CaveSketch key={s.id} sketch={s} />)}
         </div>
       )}
       <ol className="vm-lands" aria-label="Lands">

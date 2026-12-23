@@ -56,6 +56,8 @@ export interface Boss {
   readonly phaseNames: string[];
   /** a light that follows it during the fight, if it wants one */
   readonly stageLight?: boolean;
+  /** whether what it fell on hides its body from a view at this bearing (systems/fallShot.ts) */
+  hidden?(bearing: number): boolean;
   reset(): void;
   setDead(): void;
   startIntro(): void;

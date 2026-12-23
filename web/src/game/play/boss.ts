@@ -1,3 +1,4 @@
+import { lidHides } from "../systems/musicLid";
 import { rng } from "../engine/rng";
 import * as THREE from "three";
 import type { Decal } from "../engine/fx";
@@ -45,6 +46,9 @@ export class Cookie implements Boss {
   readonly def = BOSSES.cookie;
   readonly phaseNames = ["", "Peck and call", "The coat opens", "The music box"];
   readonly stageLight = true;
+  hidden(bearing: number) {
+    return this.onBox && lidHides(bearing);
+  }
   rig: Rig;
   poser: Poser;
   mat: THREE.MeshStandardMaterial;

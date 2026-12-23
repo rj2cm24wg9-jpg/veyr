@@ -19,13 +19,17 @@ function near(hit: Solid, x: number, z: number, r: number) {
   return false;
 }
 
+/** Whether what a boss lies on hides it from a view at this bearing. */
+export type Hides = (bearing: number) => boolean;
+
 /** `toHero`: the bearing from the body to the hero. `raised`: it lies on top of something, which is under the view and not in its way. */
-export function fallView(hit: Solid, x: number, z: number, toHero: number, raised = false): FallView {
+export function fallView(hit: Solid, x: number, z: number, toHero: number, raised = false, hides?: Hides): FallView {
   let best = SIDES[0];
   let bestN = -1;
   const start = raised ? 3.4 : 1.5;
   const all = Math.floor((RAD + 0.4 - start) / STEP) + 1;
   for (const side of SIDES) {
+    if (hides?.(toHero + side)) continue;
     let n = 0;
     for (; n < all; n++) {
       const s = start + n * STEP;

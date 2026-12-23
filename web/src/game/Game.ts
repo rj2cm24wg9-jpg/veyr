@@ -6991,7 +6991,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     showBanner(b.def.name.split(",")[0], "has fallen", "fell");
     if (FREEZE || CALM_FLASH) return;
     const a0 = Math.atan2(P.x - b.x, P.z - b.z);
-    fallShot = { b, t: 0, down: 0, prize: false, out: 0, view: fallView((x, z, pad) => env.col.hit(x, z, pad), b.x, b.z, a0, b.y > groundAt(b.x, b.z) + 1) };
+    fallShot = { b, t: 0, down: 0, prize: false, out: 0, view: fallView((x, z, pad) => env.col.hit(x, z, pad), b.x, b.z, a0, b.y > groundAt(b.x, b.z) + 1, (at) => !!b.hidden?.(at)) };
   }
 
   function finishCookie() {

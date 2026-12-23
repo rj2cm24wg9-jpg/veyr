@@ -38,13 +38,14 @@ const SHAPE: Record<Exclude<Foot, "none">, Shape> = {
   paw: { stride: 0.55, apart: 0.13, wide: 0.165, long: 0.185 },
 };
 
-export type Walker = { x: number; y: number; z: number; r: number; who?: object; foot?: Foot; hurt?: boolean; /** sliding from a blow, not walking */ thrown?: boolean; /** staggered in another player's game, which does not say how hard a blow threw it: told by how it moves */ led?: boolean; yaw?: number };
+export type Walker = { x: number; y: number; z: number; r: number; who?: object; foot?: Foot; hurt?: boolean; /** sliding from a blow, not walking */ thrown?: boolean; /** staggered in another player's game, which does not say how hard a blow threw it: told by how it moves */ led?: boolean; yaw?: number; /** too far off to see what it kicks up */ far?: boolean };
 export type Print = { slot: number; mark: number; x: number; z: number; yaw: number; wide: number; long: number; lasts: number; seed: number };
 
-/** A stretch of ground a thrown body has just slid over, going `yaw`; `end` where it came to rest. */
-export type Slide = { x: number; z: number; yaw: number; speed: number; r: number; under: Underfoot; end: boolean };
+/** A stretch of ground a thrown body has just slid over, going `yaw`; `end` where it came to rest, or where a charge
+ * dug its feet in. With `step`, one footfall at a run instead: `light` for a person's. */
+export type Slide = { x: number; z: number; yaw: number; speed: number; r: number; under: Underfoot; end: boolean; step?: boolean; light?: boolean };
 
-type Gait = { x: number; z: number; at: number; gone: number; left: boolean; n: number; slid?: boolean; /** metres slid so far, the fastest it went, and which way */ run?: number; top?: number; way?: number };
+type Gait = { x: number; z: number; at: number; gone: number; left: boolean; n: number; slid?: boolean; /** metres slid so far, the fastest it went, and which way */ run?: number; top?: number; way?: number; /** how fast it has been going of late, and seconds it has stood since */ pace?: number; still?: number };
 
 /** Further than this between two looks is a door or a road taken, not a step. */
 const LEAP = 2.5;
@@ -56,6 +57,12 @@ const FLUNG = 2.6;
 const FOOTING = 0.8;
 /** Slid less than this, it only shuffled. */
 const SHUFFLE = 0.6;
+/** Metres a second at which feet start to throw up ground: anyone's, and a body as heavy as a boss's. */
+const RUN = 3.8;
+const TREAD = 1.4;
+export const HEAVY = 0.8;
+/** A beast or a boss stopped short from this fast digs in. */
+export const CHARGE = 6.5;
 
 export class Tracks {
   private gaits = new WeakMap<object, Gait>();
@@ -75,6 +82,7 @@ export class Tracks {
         this.gaits.set(b.who, { x: b.x, z: b.z, at: now, gone: 0, left: g?.left ?? false, n: g?.n ?? 0 });
         continue;
       }
+      const light = b.foot === "boot" && b.r < HEAVY;
       const dx = b.x - g.x;
       const dz = b.z - g.z;
       const d = Math.hypot(dx, dz);
@@ -86,6 +94,16 @@ export class Tracks {
       if (g.run && (d / dt < FOOTING || !(b.thrown || g.slid))) {
         if (g.run > SHUFFLE && Math.abs(b.y - ground(b.x, b.z)) <= 0.2) this.slides.push({ x: b.x, z: b.z, yaw: g.way ?? 0, speed: g.top ?? 0, r: b.r, under: under(b.x, b.z), end: true });
         g.run = g.top = 0;
+      }
+      if (b.thrown || g.slid) g.pace = 0;
+      else if (d / dt > 1.5) {
+        g.pace = (g.pace ?? 0) + (d / dt - (g.pace ?? 0)) * Math.min(1, dt * 10);
+        g.still = 0;
+        g.way = Math.atan2(dx, dz);
+      } else if ((g.still = (g.still ?? 0) + dt) > 0.08) {
+        // a moment's standing, so that a late message about someone else's foe is not taken for one
+        if ((g.pace ?? 0) > CHARGE && !light && !b.far && Math.abs(b.y - ground(b.x, b.z)) <= 0.2) this.slides.push({ x: b.x, z: b.z, yaw: g.way ?? 0, speed: g.pace ?? 0, r: b.r, under: under(b.x, b.z), end: true });
+        g.pace = 0;
       }
       if (d < 1e-4) continue;
       g.gone += d;
@@ -122,6 +140,7 @@ export class Tracks {
       const yaw = Math.atan2(dx, dz);
       const side = (g.left ? 1 : -1) * s.apart * big;
       const share = b.foot === "boot" ? "people" : "beast";
+      if (!b.far && (g.pace ?? 0) > (b.r < HEAVY ? RUN : TREAD)) this.slides.push({ x: b.x + Math.cos(yaw) * side, z: b.z - Math.sin(yaw) * side, yaw, speed: g.pace ?? 0, r: b.r, under: soft, end: false, step: true, light });
       if (soft === "grass" || soft === "dirt")
         out.push({ slot: this.slot(share), mark: MARK[b.foot], x: b.x + Math.cos(yaw) * side, z: b.z - Math.sin(yaw) * side, yaw, wide: s.wide * big, long: s.long * big, lasts: LASTS[share], seed: this.roll() });
       // blood shows on any floor

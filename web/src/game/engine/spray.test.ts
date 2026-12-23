@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
-import { CLOD, damp, kick, MUDDY, PUFF, SPRAY, TINT } from "./spray.ts";
+import { CLOD, damp, kick, MUDDY, PUFF, SPRAY, STEPPED, TINT } from "./spray.ts";
 import { PRINTS, Tracks, type Slide, type Underfoot, type Walker } from "./tracks.ts";
 import { ContactShadows } from "./dusk.ts";
 
@@ -28,7 +28,9 @@ test("a thrown body kicks up ground all the way, and once more where it stops", 
 });
 
 test("walking, a shuffle and a body in the air throw up nothing", () => {
-  assert.equal(thrown(foe({ thrown: false }), 12).length, 0);
+  const onFoot = thrown(foe({ thrown: false }), 12);
+  assert.ok(onFoot.every((q) => q.step && !q.end), "it steps, it does not slide");
+  assert.equal(onFoot.flatMap((q) => kick(q, 0, dice())).length, 0);
   assert.equal(thrown(foe(), 2).filter((q) => q.end).length, 0);
   assert.equal(thrown(foe({ y: 1 }), 12).length, 0);
 });
@@ -64,5 +66,57 @@ test("it is drawn with the shadows, never more than its share, and is gone soon 
   now += 2;
   look();
   assert.ok(c.mesh.count <= 40 + PRINTS, "only the scrapes are left");
+  c.dispose();
+});
+
+/** Goes along +z at `speed` for a second, then stands. */
+function run(w: Walker, speed: number, under: Underfoot = "dirt") {
+  const t = new Tracks();
+  const out: Slide[] = [];
+  let now = 5;
+  for (let i = 0; i < 90; i++) { t.step([w], now, on(under), flat); out.push(...t.slides); if (i < 60) w.z += speed / 60; now += 1 / 60; }
+  return out;
+}
+const beast = (more: Partial<Walker> = {}) => foe({ thrown: false, foot: "paw", ...more });
+
+test("feet at a run kick up ground, at a walk only a boss's do", () => {
+  assert.ok(run(beast(), 6).length > 3 && run(beast(), 6).every((s) => s.step));
+  assert.equal(run(beast(), 2).length, 0);
+  assert.ok(run(beast({ r: 0.95 }), 2).length > 0, "a boss treads heavily");
+  assert.equal(run(beast({ far: true }), 6).length, 0, "too far off to see");
+  assert.ok(run(beast({ foot: "boot", r: 0.5 }), 6).every((s) => s.light));
+});
+
+test("a charge that stops short digs in once; a runner on two feet does not", () => {
+  const ends = (w: Walker, v: number) => run(w, v).filter((s) => s.end).length;
+  assert.equal(ends(beast(), 11), 1);
+  assert.equal(ends(beast(), 5), 0);
+  assert.equal(ends(beast({ foot: "boot", r: 0.5 }), 11), 0);
+});
+
+test("people raise no dust, but splash; a beast's turf flies up behind it", () => {
+  const step = (more: Partial<Slide>, wet = 0) => kick(slide({ step: true, ...more }), wet, dice());
+  assert.equal(step({ light: true }).length, 0);
+  assert.ok([TINT.mud, TINT.water].every((t) => step({ light: true }, 1).some((b) => b.tint === t)));
+  assert.ok(step({ light: true, under: "stone" }, 1).every((b) => b.tint === TINT.water));
+  assert.ok(step({ under: "grass" }).filter((b) => b.mark === CLOD).every((b) => b.vz < 0));
+  assert.equal(step({ under: "wood" }, 1).length, 0);
+  assert.ok(step({ r: 0.95, speed: 5 }).length > step({ speed: 5 }).length);
+  assert.ok(step({ speed: 10 }).length > step({ speed: 5 }).length, "a charge throws up more than a run");
+});
+
+test("a pack on the run never takes a blow's share, and wet ground stays behind at a door", () => {
+  const c = new ContactShadows(new THREE.Group());
+  const kinds = (from: number, to: number) => { const a = c.mesh.geometry.getAttribute("aKind"); const o: number[] = []; for (let i = 40 + PRINTS + from; i < 40 + PRINTS + to; i++) if (a.getX(i) > 6.5) o.push(a.getW(i)); return o; };
+  const pack = Array.from({ length: 10 }, (_, i) => ({ ...beast({ x: i }), yaw: 0 }));
+  let now = 1;
+  const look = (rain: number) => { now += 1 / 60; c.update(pack, flat, 0.7, { now, day: 1, rain, under: on("dirt") }); };
+  for (let i = 0; i < 300; i++) { for (const w of pack) w.z += 0.1; look(1); }
+  assert.equal(kinds(0, STEPPED).length, STEPPED);
+  assert.equal(kinds(STEPPED, SPRAY).length, 0);
+  assert.ok(kinds(0, STEPPED).includes(TINT.mud));
+  for (const w of pack) w.x += 2000;
+  for (let i = 0; i < 300; i++) { for (const w of pack) w.z += 0.1; look(0); }
+  assert.ok(!kinds(0, STEPPED).includes(TINT.mud));
   c.dispose();
 });

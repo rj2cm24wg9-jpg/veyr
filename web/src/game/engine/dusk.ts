@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { StrikeScars } from "./scars.ts";
-import { type Bit, CLOD, damp, GRAVITY, kick, SPRAY } from "./spray.ts";
+import { type Bit, CLOD, damp, GRAVITY, kick, SLID, SPRAY, STEPPED } from "./spray.ts";
 import { PRINTS, SOAK, soakOf, Tracks, type Underfoot, type Walker } from "./tracks.ts";
 
 /**
@@ -156,6 +156,8 @@ export class ContactShadows {
   private drowns = new Float64Array(PRINTS);
   private lands = new Float64Array(SPRAY);
   private thrown = 0;
+  private trod = 0;
+  private where = 0;
   private wet = 0;
   private dice = 0;
   private roll = () => {
@@ -190,7 +192,7 @@ export class ContactShadows {
             float turn = vKind.y * 6.2831853 + ( puff ? 0.0 : age * 9.0 );
             vP = position.xz;
             vWash = t;
-            vTint = aKind.w < 0.5 ? vec3( 0.36, 0.26, 0.16 ) : aKind.w < 1.5 ? vec3( 0.10, 0.13, 0.03 ) : aKind.w < 2.5 ? vec3( 0.34, 0.31, 0.29 ) : aKind.w < 3.5 ? vec3( 0.062, 0.046, 0.036 ) : vec3( 0.36, 0.40, 0.46 );
+            vTint = aKind.w < 0.5 ? vec3( 0.36, 0.26, 0.16 ) : aKind.w < 1.5 ? vec3( 0.10, 0.13, 0.03 ) : aKind.w < 2.5 ? vec3( 0.22, 0.195, 0.18 ) : aKind.w < 3.5 ? vec3( 0.062, 0.046, 0.036 ) : vec3( 0.17, 0.195, 0.23 );
             if ( ! puff && aKind.w < 0.5 ) vTint *= 0.35;
             vec4 b = viewMatrix * vec4( c, 1.0 );
             vec2 o = vec2( position.x, - position.z ) * size;
@@ -226,8 +228,10 @@ export class ContactShadows {
               vec3 c = vTint * mix( vec3( 0.55, 0.48, 0.66 ), vec3( 1.25, 1.12, 0.95 ), smoothstep( -0.6, 0.55, p.y + 0.25 * body ) );
               gl_FragColor = vec4( c * mix( 0.08, 1.0, uDay ), a * 0.52 * vFar );
             } else {
-              float d = length( p ) / ( 0.7 + 0.2 * sin( atan( p.y, p.x ) * 3.0 + s ) );
-              gl_FragColor = vec4( vTint * ( 0.8 + 0.5 * p.y ) * mix( 0.1, 1.0, uDay ), ( 1.0 - smoothstep( 0.75, 1.0, d ) ) * vFar );
+              // earth breaks in lumps, water in round drops you can see through
+              bool drop = vTint.b > vTint.r;
+              float d = drop ? length( p ) : length( p ) / ( 0.7 + 0.2 * sin( atan( p.y, p.x ) * 3.0 + s ) );
+              gl_FragColor = vec4( vTint * ( 0.8 + 0.5 * p.y ) * mix( 0.1, 1.0, uDay ), ( 1.0 - smoothstep( drop ? 0.3 : 0.75, 1.0, d ) ) * ( drop ? 0.65 : 1.0 ) * vFar );
             }
             #include <colorspace_fragment>
             return;
@@ -295,6 +299,11 @@ export class ContactShadows {
       this.mat.uniforms.uNow.value = now;
       this.mat.uniforms.uDay.value = walk.day;
       const fell = (this.mat.uniforms.uRain.value += Math.min(1, Math.max(0, now - this.at)) * (walk.rain ?? 0));
+      // through a door into another land: its ground is as wet as its own sky, not as the last one's
+      if (bodies.length) {
+        if (Math.abs(bodies[0].x - this.where) > 300) this.wet = (walk.rain ?? 0) > 0.02 ? 1 : 0;
+        this.where = bodies[0].x;
+      }
       this.wet = damp(this.wet, walk.rain ?? 0, Math.min(1, Math.max(0, now - this.at)));
       this.at = now;
       for (const p of this.tracks.step(bodies, now, walk.under, groundAt)) {
@@ -306,7 +315,7 @@ export class ContactShadows {
         at.addUpdateRange(i * 16, 16);
         this.kind.addUpdateRange(i * 4, 4);
       }
-      for (const s of this.tracks.slides) for (const b of kick(s, this.wet, this.roll)) this.toss(b, groundAt(s.x, s.z), now);
+      for (const s of this.tracks.slides) for (const b of kick(s, this.wet, this.roll)) this.toss(b, groundAt(s.x, s.z), now, !!s.step);
     }
     let n = 0;
     for (const b of bodies) {
@@ -327,8 +336,8 @@ export class ContactShadows {
     this.mat.uniforms.uA.value = strength;
   }
 
-  private toss(b: Bit, y: number, now: number) {
-    const slot = this.thrown++ % SPRAY;
+  private toss(b: Bit, y: number, now: number, step: boolean) {
+    const slot = step ? this.trod++ % STEPPED : STEPPED + (this.thrown++ % SLID);
     const i = MAX + PRINTS + slot;
     this.mesh.instanceMatrix.array.set([b.vx, b.vy, b.vz, 0, b.size, b.grow, 0, 0, 0, 0, 0, 0, b.x, y + b.y, b.z, 1], i * 16);
     this.kind.setXYZW(i, b.mark + b.seed * 0.99, now, b.lasts, b.tint);

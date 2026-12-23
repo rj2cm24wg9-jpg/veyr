@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import type { GameApi, Hud } from "../game/Game";
+import { RESTED_TOAST, TAKEN_MS, dawnBegins, dawnCard } from "../game/systems/first-dawn.ts";
 import { firstLoop, type LoopCard } from "../game/systems/first-loop.ts";
 import { CASTLE_ID, castleLoop } from "../game/systems/castle-loop.ts";
 import { capLoop, capTime, castleStep, sparePiece, wornPiece } from "../game/systems/cap-loop.ts";
@@ -9,9 +11,11 @@ import { copperLine, lostLine, lostMark, lostTaken, type LostWork } from "../gam
 import { PENN_ID, pennLoop, pennTaken } from "../game/systems/penn-loop.ts";
 import { SWORD_ID, swordLoop } from "../game/systems/sword-loop.ts";
 import { questAnswered, wolfLoop } from "../game/systems/wolf-loop.ts";
+import { pathLost } from "../game/systems/lost-path.ts";
 import { setHung, setLoopGoal, setLoopMark, type Keepsake } from "../game/world/loop-mark-spot";
-import { capOf, castleOf, copperOf, brambleOf, pennOf, swordOf, useBoardRead, wolvesOf, type BoardRead } from "./boardRead";
+import { capOf, castleOf, copperOf, dawnOf, brambleOf, pennOf, swordOf, useBoardRead, wolvesOf, type BoardRead } from "./boardRead";
 import { Glyph, ItemIcon } from "./icons";
+import { ToyLead } from "./ToyLead";
 import "./first-loop.css";
 
 const OPEN_KEY = "veyrmarch.quest.open"; // the tracker's own choice, shared
@@ -52,8 +56,9 @@ export function FirstLoopOr({ api, hud, onCraft, children }: { api: GameApi; hud
   const { state: keep, mark: markKeep } = useBoardRead(castleOf(who));
   const { state: bees, mark: markBees } = useBoardRead(pennOf(who));
   const { state: walk, mark: markWalk } = useBoardRead(brambleOf(who));
+  const { state: dawn, mark: markDawn } = useBoardRead(dawnOf(who));
   const [open, setOpen] = useState(() => load(OPEN_KEY) !== "0");
-  const here = hud.zone === "over" && !!hud.online && !hud.home?.building;
+  const here = hud.zone === "over" && !!hud.online && !hud.home?.building && !hud.prologue;
   const blade = hud.weaponId === "wpn_fists" ? hud.items.filter((i) => i.kind === "weapon" && !i.equipped).sort((a, b) => b.dmg - a.dmg)[0] : undefined;
   const count = (id: string) => hud.items.reduce((n, i) => n + (i.id === id ? i.count : 0), 0);
   const first = here ? firstLoop({
@@ -78,7 +83,24 @@ export function FirstLoopOr({ api, hud, onCraft, children }: { api: GameApi; hud
   const road = wolves && wolves.stage !== "speak" ? wolves : first ?? wolves ?? copper ?? sword ?? cover ?? castle;
   // the errands are only ever here by the player's own choice: the one under way, else good news, else the one still to be asked for
   const errands = [penn, bramble].filter((c) => c !== null), rank = (c: LoopCard) => (c.stage === "speak" ? 2 : c.stage === "done" ? 1 : 0);
-  const card = errands.sort((a, b) => rank(a) - rank(b))[0] ?? road;
+  // the morning after the first supper points up the castle road; work still in hand comes before it
+  const castleAhead = !pathLost(hud.journal);
+  const free = !road || road === castle || road.stage === "done";
+  const morning = here && castleAhead && free ? dawnCard({ state: dawn, night: hud.night }) : null;
+  const card = morning ?? errands.sort((a, b) => rank(a) - rank(b))[0] ?? road;
+  const ate = hud.meal?.stage === "done";
+  useEffect(() => { if (dawnBegins(dawn, ate, castleAhead)) markDawn("new"); }, [dawn, ate, castleAhead, markDawn]);
+  // slept: the board is next even if the shared clock would not move for one sleeper
+  const slept = dawn === "new" && hud.toast === RESTED_TOAST;
+  useEffect(() => { if (slept) markDawn("read"); }, [slept, markDawn]);
+  useEffect(() => {
+    if (dawn !== "done") return;
+    const t = setTimeout(() => markDawn("over"), TAKEN_MS);
+    return () => clearTimeout(t);
+  }, [dawn, markDawn]);
+  // the castle found without the board: nothing left to show
+  const passed = dawn !== "" && dawn !== "over" && !castleAhead;
+  useEffect(() => { if (passed) markDawn("over"); }, [passed, markDawn]);
   const stage = first?.stage;
   useBeat(questAnswered("q_wolves", hud.banner), hunt, markHunt, hunt === "read" ? undefined : wolves?.stage, "hide");
   useBeat(questAnswered("q_mara", hud.banner), ore, markOre, ore === "read" ? undefined : copper?.stage, "lantern");
@@ -120,9 +142,11 @@ export function FirstLoopOr({ api, hud, onCraft, children }: { api: GameApi; hud
   useEffect(() => { setLoopMark(target); }, [target]);
   useEffect(() => { if (target === "goal" && hud.bearing !== null) setLoopGoal({ ang: hud.bearing + hud.camYaw, dist: hud.dist }); }, [target, hud]);
   useEffect(() => () => setLoopMark(null), []);
-  if (!card) return <>{children}</>;
+  if (!card) return <>{children}<ToyLead api={api} hud={hud} busy={!!((wolves?.stage === "speak" ? null : wolves) ?? copper ?? sword ?? cover)} /></>;
   const done = card.stage === "done";
   return (
+    <>
+    {morning && done && createPortal(<div className="vm-dawn-won" aria-hidden="true"><small>First dawn</small><b>Notice taken</b></div>, document.body)}
     <div className={`vm-objective vm-tracker vm-loop${open ? "" : " is-collapsed"}${done ? " is-done" : ""}`}>
       <button type="button" className="vm-tracker-head" aria-expanded={open} aria-label={`${card.title}. ${done ? "Complete" : `Step ${card.step} of ${card.of}`}. ${open ? "Hide" : "Show"} the details`}
         onClick={() => { setOpen(!open); save(OPEN_KEY, open ? "0" : "1"); }}>
@@ -154,5 +178,7 @@ export function FirstLoopOr({ api, hud, onCraft, children }: { api: GameApi; hud
       </div>
       <span className="vm-loop-sr" role="status">{done ? card.title : `Step ${card.step} of ${card.of}: ${card.title}`}</span>
     </div>
+    <ToyLead api={api} hud={hud} busy={!!((wolves?.stage === "speak" ? null : wolves) ?? copper ?? sword ?? cover)} />
+    </>
   );
 }

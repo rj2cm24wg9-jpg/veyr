@@ -104,7 +104,7 @@ export const MESHY19: readonly Meshy19Asset[] = [
     key: 'shared_boss_warlord_ironclad', file: 'shared_boss_warlord_ironclad.glb', gateClass: 'boss', tris: 30234,
     sourceFile: '07-bosses-elites/browser-download-20261208T104920.971370150Z-14-Meshy_AI_Ironclad_Orc_Warlord_20261117_animate.glb',
     role: { kind: 'encounter', slot: 'boss_or_elite' },
-    skins: 1, animations: 4, rig: RIG, maxInstances: 1, ...LIC,
+    skins: 1, animations: 8, rig: RIG, maxInstances: 1, ...LIC,
   },
   {
     key: 'over_rock_boulder_weathered', file: 'over_rock_boulder_weathered.glb', gateClass: 'rock', tris: 2180,

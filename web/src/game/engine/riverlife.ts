@@ -15,6 +15,7 @@ import { film, type Ford, STONES } from "./ford.ts";
 import type { WATER } from "./kit.ts";
 import { type Bed, BEDS_SEEN, Moorhen, PRESSES, Presses, type Reed, SPRING } from "./reeds.ts";
 import { DACE, DACE_LOW, type Pool, Shoal, SHOALS } from "./shoals.ts";
+import type { RiverCue } from "./riversound.ts";
 import type { River, Station } from "./river.ts";
 
 /** Most drawn at once, by quality. */
@@ -123,6 +124,8 @@ export type Scene = {
   now: number;
   dt: number;
   eye: { x: number; z: number };
+  /** how high the listener stands, for what is heard rather than seen */
+  eyeY?: number;
   bodies: readonly Body[];
   /** 0 by day, 1 at night */
   dark: number;
@@ -132,8 +135,8 @@ export type Scene = {
   rain?: number;
   quality: "low" | "medium" | "high";
 };
-/** `hard` 1 is a trout falling back from a leap. */
-export type Splash = (x: number, y: number, z: number, hard: number) => void;
+/** `hard` 1 is a trout falling back from a leap, and 0 throws up no water: it is only heard. */
+export type Splash = (x: number, y: number, z: number, hard: number, cue: RiverCue) => void;
 
 export class RiverLife {
   readonly mesh: THREE.Mesh;
@@ -215,11 +218,12 @@ export class RiverLife {
     const out = s.dark < 0.45 && s.foul < 0.35;
     for (let i = 0; i < FISH; i++) this.place(i, i < fish ? this.near[i] : undefined, s, splash);
     for (let i = 0; i < FLIES; i++) this.flit(FISH + i, out && i < flies ? this.near[i] : undefined, s);
-    this.presses.update(s.dt, s.bodies, (b) => this.nearBeds.some((d) => (d.x - b.x) ** 2 + (d.z - b.z) ** 2 < 20));
+    const brushed = this.presses.update(s.dt, s.bodies, (b) => this.nearBeds.some((d) => (d.x - b.x) ** 2 + (d.z - b.z) ** 2 < 20));
+    if (brushed) splash(brushed.x, s.eyeY ?? 0, brushed.z, 0, "reeds");
     this.view.value.set(s.eye.x, s.eye.z, BEDS_SEEN[s.quality], Math.min(1, s.foul));
     for (let i = 0; i < HENS; i++) this.swim(FISH + FLIES + i, i < hens ? this.hens[i] : undefined, s, splash);
     this.seen.forEach((shoal, k) => {
-      shoal.update(s.now, s.dt, s.bodies, (x, z) => this.river.ring(x, z, 0.5));
+      shoal.update(s.now, s.dt, s.bodies, (x, z) => { this.river.ring(x, z, 0.5); splash(x, shoal.fish[0].y, z, 0, "rise"); });
       this.haste[k] = shoal.haste;
       shoal.fish.forEach((f, i) => this.dace[k * DACE + i].set(f.x, f.y, f.z, f.yaw));
     });
@@ -256,7 +260,8 @@ export class RiverLife {
     if (h.mark) {
       const down = h.mark === "land";
       this.river.ring(h.x, h.z, down ? 0.9 : 0.4);
-      splash(h.x, h.y, h.z, down ? 0.5 : 0.25);
+      splash(h.x, h.y, h.z, down ? 0.5 : 0.25, h.mark);
+      if (h.mark === "patter" && h.off) splash(h.x, h.y, h.z, 0, "call");
     }
     A.set(h.x, h.y, h.z, 1.3);
     B.set(h.yaw, 0, h.wing, 3);
@@ -282,7 +287,7 @@ export class RiverLife {
           // ankle deep: a footfall slaps the sheet of water off the stone
           was.feet = 1;
           this.river.ring(stone.x, stone.z, 0.75, stone.r);
-          splash(b.x, ford.face, b.z, 0.45);
+          splash(b.x, ford.face, b.z, 0.45, "foot");
         } else {
           // a dry one takes the wet off the feet, and shivers the water it stands in
           if (was.feet > 0.05) this.wet[on] = Math.max(this.wet[on], was.feet);
@@ -322,7 +327,7 @@ export class RiverLife {
       k.vz = h.uz * way * 6.5;
       k.calm = 5;
       this.river.ring(x, z, 0.8);
-      splash(x, h.y, z, 0.35);
+      splash(x, h.y, z, 0.35, "rise");
     }
     if (k.calm > 0) {
       k.calm -= s.dt;
@@ -345,9 +350,12 @@ export class RiverLife {
       k.aloft = aloft;
       if (!away) {
         this.river.ring(x, z, 1);
-        splash(x, h.y, z, aloft ? 0.6 : 1);
+        splash(x, h.y, z, aloft ? 0.6 : 1, aloft ? "leap" : "fall");
       }
-    } else if (f.rises !== k.rises && !f.leaps && !away) this.river.ring(x, z, 0.6); // only took a fly
+    } else if (f.rises !== k.rises && !f.leaps && !away) { // only took a fly
+      this.river.ring(x, z, 0.6);
+      splash(x, h.y, z, 0, "rise");
+    }
     k.rises = f.rises;
     A.set(x, f.air >= 0 && !aloft ? h.y - 0.24 : f.y, z, 1.15 + hash(h.seed + 3) * 0.6);
     B.set(yaw, aloft ? f.pitch : 0, haste, aloft ? 1 : 0);

@@ -52,6 +52,7 @@ export type Overworld = {
   shafts: THREE.Mesh[];
   stream: River;
   riverLife: RiverLife;
+  ford: Ford;
   decks: Deck[];
   bell: THREE.Object3D;
   gate: { doorL: THREE.Object3D; doorR: THREE.Object3D; seal: THREE.Mesh; sealMat: THREE.ShaderMaterial };
@@ -1076,7 +1077,7 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
   return {
     root, terrain, col, cullStarterScatters, grass: grassSets, nodes, anchors,
     glows: ctx.glows, smoke: ctx.smoke, fires: ctx.fires, lamps: ctx.lamps,
-    shafts, stream, riverLife, decks, bell, gate: { doorL, doorR, seal, sealMat }, key, sails, banners, toyBlocks, hazeMats,
+    shafts, stream, riverLife, ford, decks, bell, gate: { doorL, doorR, seal, sealMat }, key, sails, banners, toyBlocks, hazeMats,
     inRiver, groundAt,
   };
 }

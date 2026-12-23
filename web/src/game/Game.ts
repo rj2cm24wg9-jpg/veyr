@@ -74,6 +74,7 @@ import { HOME, mayRecall } from "./data/home";
 import { revealSurvey } from "./data/discovery";
 import { PORTALS, SHRINES, STATIONS, STATION_NAMES, ZONES, firstPortalToward, toWorld, zoneAt, type PortalDef, type Station, type ZoneId } from "./data/zones";
 import type { Scene as RiverScene } from "./engine/riverlife";
+import type { RiverCue } from "./engine/riversound";
 import { buildOverworld, type NodeDef, type Overworld } from "./world/overworld";
 import { STARTER_EXIT } from "./world/excavationProtection";
 import { buildMeshy20 } from "./world/meshy20";
@@ -674,8 +675,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const riverScene: RiverScene = { now: 0, dt: 0, eye: { x: 0, z: 0 }, bodies: riverBodies, dark: 0, foul: 0, quality: "low" };
   // the time of day, so that everyone on a bank sees the same leap
   const riverClock = () => (FREEZE || FIXED ? wallT() : Date.now() / 1000);
-  const riverSplash = (x: number, y: number, z: number, hard: number) =>
-    dust.burst(Math.round(4 + hard * 8), x, y + 0.05, z, 0.5 + hard * 0.7, 0xc4d0cc, 0.45, 0.07, { up: 1 + hard * 1.5, grav: 9, a: 0.75, spread: 0.4 });
+  const riverSplash = (x: number, y: number, z: number, hard: number, cue: RiverCue) => {
+    audio.river(cue, { pos: { x, y, z } });
+    if (hard > 0) dust.burst(Math.round(4 + hard * 8), x, y + 0.05, z, 0.5 + hard * 0.7, 0xc4d0cc, 0.45, 0.07, { up: 1 + hard * 1.5, grav: 9, a: 0.75, spread: 0.4 });
+  };
   const weather = new WeatherScaffold(quality);
   scene.add(dust.points, sparks.points);
   const woodcutting = new Woodcutting({ burst: (...a) => dust.burst(...a), landed: (at) => audio.thud(nodeAt(at)) });
@@ -849,6 +852,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (zone !== "over") return zones.get(zone)?.surfaceAt?.(x, z) ?? "stone";
     if (!world) return "grass";
     if (world.decks.some((d) => x >= d.minX && x <= d.maxX && z >= d.minZ && z <= d.maxZ)) return "wood";
+    if (world.ford.on(x, z)) return "stone";
     return world.terrain.pathAt(x, z) > 0.3 ? "dirt" : "grass";
   }
   function blockedAt(x: number, z: number) {
@@ -6830,6 +6834,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       riverScene.now = riverClock();
       riverScene.dt = dt;
       riverScene.eye = P;
+      riverScene.eyeY = P.y;
       riverScene.dark = env.sky?.dark ?? 0;
       riverScene.foul = env.sky?.foul ?? 0;
       riverScene.rain = env.sky ? wx.precip : 0;
@@ -9668,7 +9673,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     combatLog: () => combatLog.slice(),
     /** ARCHERY-02: arrows now in the air or stuck where they struck */
     arrows: () => arrows.filter((a) => a.mesh.visible).map((a) => ({ x: a.mesh.position.x, z: a.mesh.position.z, flying: a.left > 0 })),
-    river: () => world && { ...world.riverLife.shown(), rings: world.stream.live() },
+    river: () => world && { ...world.riverLife.shown(), rings: world.stream.live(), heard: { ...audio.riverHeard } },
     fixed: () => ({ fixed: FIXED, hold: HOLD, simMs }),
     /** with ?fixed=1&hold=1: run exactly n simulation frames, then stand still again */
     step: (n: number) => new Promise<void>((res) => (HOLD ? ((stepLeft = Math.max(1, Math.floor(n))), (stepDone = res)) : res())),

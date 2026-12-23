@@ -92,8 +92,9 @@ export class Presses {
 
   constructor(slots: { x: number; y: number; z: number; w: number }[]) { this.at = slots; }
 
-  /** The nearest few bodies hold reeds aside where they are, and leave a wake that closes after them. */
-  update(dt: number, bodies: readonly { x: number; z: number }[], near: (b: { x: number; z: number }) => boolean) {
+  /** Gives somebody who took a stride through them, if anybody did. The nearest few bodies hold reeds aside where they are, and leave a wake that closes after them. */
+  update(dt: number, bodies: readonly { x: number; z: number }[], near: (b: { x: number; z: number }) => boolean): { x: number; z: number } | undefined {
+    let brushed: { x: number; z: number } | undefined;
     for (const p of this.at) { p.z += dt; if (p.z > SPRING) p.w = 0; }
     this.live = 0;
     for (const b of bodies) {
@@ -106,10 +107,12 @@ export class Presses {
         this.next = (this.next + 1) % (PRESSES - HELD);
         was.x = b.x;
         was.z = b.z;
+        brushed = b;
       }
       if (this.live < HELD) Object.assign(this.at[this.live++], { x: b.x, y: b.z, z: 0, w: 1 });
     }
     for (let i = this.live; i < HELD; i++) this.at[i].w = 0;
+    return brushed;
   }
 }
 
@@ -118,12 +121,13 @@ export type Hen = {
   /** 0 afloat, 1 in full flight */ wing: number;
   /** what it did this frame, for the water to answer: a foot on the face, or coming down */
   mark: "" | "patter" | "land";
+  /** and whether this frame is the one it was put up in */ off: boolean;
 };
 type Mood = { /** metres down the stream from home */ off: number; from: number; to: number; /** seconds into a flight, or -1 */ up: number; calm: number; feet: number };
 
 /** One moorhen. By the clock it only swims about its bed; flight comes of whoever this screen sees near it. */
 export class Moorhen {
-  readonly now: Hen = { x: 0, y: 0, z: 0, yaw: 0, wing: 0, mark: "" };
+  readonly now: Hen = { x: 0, y: 0, z: 0, yaw: 0, wing: 0, mark: "", off: false };
   private m: Mood = { off: 0, from: 0, to: 0, up: -1, calm: 0, feet: 0 };
   readonly bed: Bed;
 
@@ -132,6 +136,7 @@ export class Moorhen {
   update(clock: number, dt: number, bodies: readonly { x: number; z: number }[]): Hen {
     const h = this.now, m = this.m, b = this.bed;
     h.mark = "";
+    h.off = false;
     m.calm = Math.max(0, m.calm - dt);
     // about its own patch: a slow figure of eight, the same on every screen
     const t = clock * 0.16 + b.seed * 2.3;
@@ -167,7 +172,7 @@ export class Moorhen {
       lift = 0.95 * Math.sin(Math.PI * Math.min(1, Math.max(0, (k - 0.16) / 0.84))) ** 1.3;
       h.wing = Math.min(1, k * 9, (1 - k) * 7);
       swim = Math.sign(m.to - m.from);
-      if (k < 0.34 && m.up > m.feet * 0.17) { m.feet++; h.mark = "patter"; }
+      if (k < 0.34 && m.up > m.feet * 0.17) { m.feet++; h.mark = "patter"; h.off = m.feet === 1; }
       if (k >= 1) { m.up = -1; h.mark = "land"; }
     }
     const p = b.open(m.off + drift);

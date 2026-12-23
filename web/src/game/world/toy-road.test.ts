@@ -18,7 +18,7 @@ const { BENT, RUN, RUN_LENGTH, TOYS, trodden } = await import("./toy-road-line.t
 const { TOY_KIT } = await import("./toy-road.ts");
 const THREE = await import("three");
 const { PULSE, living, pulseAt, seen } = await import("./warden-door.ts");
-const { makeWay } = await import("./make-way.ts");
+const { makeWay, roomy } = await import("./make-way.ts");
 const { createHomesteadView } = await import("./homestead-view.ts");
 const { emptyHomestead, snapPiece } = await import("../systems/homestead.ts");
 const { Colliders } = await import("./collide.ts");
@@ -97,10 +97,10 @@ test("a homestead that already stands on the road is left alone: the root dives 
   const world = new THREE.Group(), col = new Colliders(), home = createHomesteadView(col, () => 0), toy = TOYS[1], far = TOYS[4];
   world.add(home.root);
   const way = makeWay(world);
-  for (const p of [toy, far]) col.circle(p.x, p.z, p.r, way.solid(p, p.r));
+  for (const p of [toy, far]) col.circle(p.x, p.z, p.r, way.solid(roomy(p)));
   // three points standing for the toy, then the root's own line
   const g = new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute([...[0, 1, 2].flatMap((y) => [toy.x, y, toy.z]), ...RUN.flatMap((p) => [p.x, 0.3, p.z])], 3));
-  const settle = way.settle(g, [{ count: 3, way: toy }, { count: RUN.length, way: "strand" }]), y = (i: number) => g.getAttribute("position").getY(i);
+  const settle = way.settle(g, [{ count: 3, way: roomy(toy) }, { count: RUN.length, way: "strand" }]), y = (i: number) => g.getAttribute("position").getY(i);
   const on = RUN.reduce((a, p, i) => (gap(p, toy) < gap(RUN[a], toy) ? i : a), 0), start = 3;
   settle();
   assert.equal(y(0), 0);

@@ -1,5 +1,5 @@
 // Two real players on the road from Cookie to Bram together, one at a desk and one on a phone, in one world on the local realm.
-//   npm run mp:build && node scripts/w10/road-two.mjs --out <dir> [--tier low|high] [--realm-port 8791] [--web-port 4191]
+//   npm run mp:build && node scripts/w10/road-two.mjs --out <dir> [--tier low|high] [--part road|arches] [--realm-port 8791] [--web-port 4191]
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -7,11 +7,12 @@ import { arg } from "../lib/harness.mjs";
 import { launch, newPlayer, sleep, startStack, until } from "../mp/driver.mjs";
 import { PATH_MAIN } from "../../src/game/world/layout.ts";
 import { TOYS } from "../../src/game/world/toy-road-line.ts";
-import { WAKE_S, toShrine } from "../../src/game/world/warden-line.ts";
+import { GATE, GATE_S, along } from "../../src/game/world/warband-line.ts";
+import { DOOR, WAKE_S, toShrine } from "../../src/game/world/warden-line.ts";
 
 const PULSE = { gap: 22, speed: 9 }; // warden-door.ts, which only a bundler can load
 
-const out = arg("out", "/tmp/w10"), tier = arg("tier", "low");
+const out = arg("out", "/tmp/w10"), tier = arg("tier", "low"), part = arg("part", "road");
 mkdirSync(out, { recursive: true });
 const stack = await startStack({ realmPort: Number(arg("realm-port", "8791")), webPort: Number(arg("web-port", "4191")) });
 const browser = await launch();
@@ -56,6 +57,23 @@ try {
   B = await newPlayer(phone, "Bel", { code: A.code });
   await both((p) => p.V("god", true));
   await both((p) => p.V("setHour", 16.5));
+
+  if (part === "arches") {
+    // through the root door and through the Warband's gate, abreast; neither has a homestead near it in a shared realm
+    for (const [name, at, way, len] of [["gate", GATE, along, GATE_S], ["door", DOOR, toShrine, WAKE_S - 3]]) {
+      await both((p, i) => { const s = way(len - 5, i ? 1 : -1); return p.teleport("over", s.x, s.z); });
+      const back = way(len - 9), near = way(len - 6, 1.2);
+      for (const [p, q, who] of [[A, B, "desktop"], [B, A, "mobile"]]) {
+        await p.teleport("over", back.x, back.z); await q.teleport("over", near.x, near.z);
+        await face(p, at); await together("before the " + name); await face(p, at);
+        await shot(p, who, name + "-arch");
+      }
+      await both((p, i) => { const s = way(len - 4, i ? 1 : -1); return p.teleport("over", s.x, s.z); });
+      const went = await both((p, i) => { const s = way(len + 1.6, i ? 1 : -1); return p.walkTo(s.x, s.z, { near: 0.8, timeout: 30000 }); });
+      assert.ok(went.every((w) => w.ok), `both through the ${name}: ${JSON.stringify(went)}`);
+      console.log("abreast through the", name + ", each sees the other within", await together("past the " + name), "m");
+    }
+  } else {
   await both((p, i) => p.teleport("over", road(158).x + (i ? 1 : -1), 158));
   console.log("at Cookie's step, each sees the other within", await together("at the step"), "m");
 
@@ -103,6 +121,7 @@ try {
   const woke = await until(async () => (await bram()).every((b) => b.st !== "dormant"), { timeout: 30000 });
   assert.ok(woke.ok, "he wakes for both");
   console.log("Bram slept through the walk and woke for both");
+  }
   for (const p of [A, B]) { assert.deepEqual(p.errors, [], p.name); assert.deepEqual(p.rpcFails, [], p.name); }
   console.log("ok:", tier, "no page errors, no refused calls");
 } finally {

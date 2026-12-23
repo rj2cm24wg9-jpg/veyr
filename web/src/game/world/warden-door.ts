@@ -4,7 +4,7 @@ import { painted } from "../engine/kit";
 import { loadModel } from "../engine/models";
 import { tag } from "../engine/tag";
 import type { Colliders } from "./collide";
-import { makeWay } from "./make-way";
+import { makeWay, roomy, row } from "./make-way";
 import { clawWay, toyRoad, type Part } from "./toy-road";
 import { CLAWS, CREEPERS, DOOR, FOOT, GROVE, WATCHPOST, within, type Spot } from "./warden-line";
 
@@ -170,19 +170,19 @@ function stain(terrain: THREE.Mesh) {
   c.needsUpdate = true;
 }
 
-export function buildWardenDoor(parent: THREE.Object3D, h: Ground, col: Colliders, quality: "low" | "medium" | "high") {
+export function buildWardenDoor(parent: THREE.Object3D, h: Ground, col: Colliders, quality: "low" | "medium" | "high", way = makeWay(parent)) {
   const low = quality === "low";
   // asked before any collider of ours exists: what stands in the way of a tree or a stone stays out
   const claws = CLAWS.filter((p) => !low && !col.hit(p.x, p.z, 0.5)); // (none on Low)
   const local = (p: Spot, x: number, z: number) => ({ x: p.x + Math.cos(p.yaw) * x + Math.sin(p.yaw) * z, z: p.z - Math.sin(p.yaw) * x + Math.cos(p.yaw) * z });
-  for (const u of [-1, 1]) {
-    const q = local(DOOR, u * (FOOT + 0.15), 0);
-    col.circle(q.x, q.z, 0.75);
-  }
-  const way = makeWay(parent), post = { x: WATCHPOST.x, z: WATCHPOST.z, r: 1.6 }, posted = way.solid(post, post.r);
-  for (const p of claws) col.circle(p.x, p.z, 0.35 * p.size, way.solid(p, clawWay(p).r));
-  col.box(WATCHPOST.x, WATCHPOST.z, 2.7, 0.6, WATCHPOST.yaw, posted);
+  // where a player has built, all of this makes way (make-way.ts): the door as one, from foot to foot, and the post with its stump and staff
+  const feet = [-1, 1].map((u) => ({ ...local(DOOR, u * (FOOT + 0.15), 0), r: 0.75 }));
+  const arch = [...roomy(...feet), ...row(feet[0], feet[1], 0.6)], arched = way.solid(arch);
+  for (const q of feet) col.circle(q.x, q.z, q.r, arched);
   const stump = local(WATCHPOST, 2.35, 0.35), staff = local(WATCHPOST, -1.9, -0.35);
+  const post = roomy(...row(local(WATCHPOST, -1.15, 0), local(WATCHPOST, 1.15, 0), 0.36, 5), { ...stump, r: 0.6 }, { ...staff, r: 0.2 }), posted = way.solid(post);
+  for (const p of claws) col.circle(p.x, p.z, 0.35 * p.size, way.solid(clawWay(p)));
+  col.box(WATCHPOST.x, WATCHPOST.z, 2.7, 0.6, WATCHPOST.yaw, posted);
   col.circle(stump.x, stump.z, 0.6, posted);
   col.circle(staff.x, staff.z, 0.2, posted);
 
@@ -207,7 +207,7 @@ export function buildWardenDoor(parent: THREE.Object3D, h: Ground, col: Collider
     const place = (name: string, p: Spot, size = 1, sink = 0) =>
       (t.scene.getObjectByName(name) as THREE.Mesh).geometry.clone().applyMatrix4(m.compose(new THREE.Vector3(p.x, h(p.x, p.z) - DEEP * size - sink, p.z), new THREE.Quaternion().setFromAxisAngle(up, p.yaw), new THREE.Vector3(size, size, size)));
     const parts: Part[] = [
-      { g: living(place("door", DOOR)) }, { g: living(place("door_sap", DOOR), 1, 1) },
+      { g: living(place("door", DOOR)), way: arch }, { g: living(place("door_sap", DOOR), 1, 1), way: arch },
       { g: living(place("post", WATCHPOST)), way: post }, { g: living(place("post_lit", WATCHPOST), 2.4), way: post },
       ...claws.flatMap((p) => [living(place("claw", p, p.size, 0.1)), living(place("claw_sap", p, p.size, 0.1), 1, 1)].map((g) => ({ g, way: clawWay(p) }))),
       ...CREEPERS.filter((_, i) => !low || i !== 1).flatMap((c) => creeper(c, h, low)).map((g) => ({ g, way: "strand" as const })), // Low: one strand to the ring

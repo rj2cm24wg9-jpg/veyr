@@ -5,6 +5,7 @@ import { loadModel } from "../engine/models";
 import { tag } from "../engine/tag";
 import type { Colliders } from "./collide";
 import { BONES, GATE, MARK, POST, STAKES, STAND, STANDARD, WATCH, lineNear, signed, type Spot } from "./warband-line";
+import { makeWay, roomy, row, type Way } from "./make-way";
 import { buildWardenDoor } from "./warden-door";
 import { trodden } from "./toy-road-line";
 import { barren } from "./warden-line";
@@ -18,7 +19,7 @@ import { barren } from "./warden-line";
  * Medium and High draw it in four calls (wood and bone, cloth, flame, ground). Low is already over its budget in this
  * forest, so there it has to pay its way: one call that takes over the forest's fire-stones, the scorch stained into the
  * terrain's own colours, and nothing at all from further than FAR. On every tier nothing grows on the burnt ground, which
- * gives back the triangles.
+ * gives back the triangles. Where a player has built, whatever would crowd it is gone, collider and all (make-way.ts).
  */
 export const WARBAND_KIT = "/models/over_prop_warband_a.glb";
 
@@ -197,7 +198,8 @@ export function buildWarbandApproach(parent: THREE.Object3D, h: (x: number, z: n
   lod.addLevel(new THREE.Object3D(), low ? FAR.low : FAR.high);
   parent.add(lod);
   burn(parent, (x, z) => signed(x, z) > -1 || Math.hypot(x - STAND.x, z - STAND.z) < 3.6 || barren(x, z, low ? 6.5 : 0) || trodden(x, z, low ? 32 : 0)); // once for all of it: it can only be done once
-  buildWardenDoor(parent, h, col, quality); // the other end of the walk: Bram's ground
+  const way = makeWay(parent);
+  buildWardenDoor(parent, h, col, quality, way); // the other end of the walk: Bram's ground
 
   // what stands in the way of a tree or a rock stays out; asked before any of our own colliders exist
   const open = (p: Spot, r: number) => !col.hit(p.x, p.z, r);
@@ -205,16 +207,23 @@ export function buildWarbandApproach(parent: THREE.Object3D, h: (x: number, z: n
   const stakes = STAKES.filter((p) => open(p, 0.9) && (!low || Math.hypot(p.x - GATE.x, p.z - GATE.z) < 11));
   const bones = BONES.filter((p) => open(p, 0.3));
   const local = (p: Spot, x: number, z: number) => ({ x: p.x + Math.cos(p.yaw) * x + Math.sin(p.yaw) * z, z: p.z - Math.sin(p.yaw) * x + Math.cos(p.yaw) * z });
-  for (const u of [-1, 1]) {
-    const q = local(GATE, u * POST, 0);
-    col.circle(q.x, q.z, 0.32);
-  }
-  for (const p of stakes) col.circle(p.x, p.z, 0.5);
-  col.circle(MARK.x, MARK.z, 0.2);
-  col.circle(STANDARD.x, STANDARD.z, 0.45);
-  col.circle(STAND.x, STAND.z, 0.42);
-  const cord = local(STAND, 1.15, 0);
-  col.box(cord.x, cord.z, 1.4, 1, STAND.yaw);
+  const cord = local(STAND, 1.15, 0), posts = [-1, 1].map((u) => ({ ...local(GATE, u * POST, 0), r: 0.32 }));
+  // the gate goes as one, from post to post; the standard is as wide as its cloth; the stand has its cordwood beside it
+  const ways = {
+    gate: [...roomy(...posts), ...row(posts[0], posts[1], 0.6)],
+    stakes: (p: Spot) => roomy({ ...p, r: 0.5 }),
+    mark: roomy({ ...MARK, r: 0.2 }),
+    standard: [...roomy({ ...STANDARD, r: 0.45 }), ...row(local(STANDARD, -1.9, 0), local(STANDARD, 1.9, 0), 0.5)],
+    stand: roomy({ ...STAND, r: 0.42 }, ...row(local(STAND, 0.8, 0), local(STAND, 1.5, 0), 0.62, 3)),
+    bones: (p: Spot) => [{ x: p.x, z: p.z, r: 0.8 }],
+  };
+  const gated = way.solid(ways.gate), standing = way.solid(ways.stand);
+  for (const q of posts) col.circle(q.x, q.z, q.r, gated);
+  for (const p of stakes) col.circle(p.x, p.z, 0.5, way.solid(ways.stakes(p)));
+  col.circle(MARK.x, MARK.z, 0.2, way.solid(ways.mark));
+  col.circle(STANDARD.x, STANDARD.z, 0.45, way.solid(ways.standard));
+  col.circle(STAND.x, STAND.z, 0.42, standing);
+  col.box(cord.x, cord.z, 1.4, 1, STAND.yaw, standing);
 
   const terrain = parent.children.find((o) => o.name === "terrain") as THREE.Mesh | undefined;
   if (low && terrain) stain(terrain);
@@ -247,41 +256,50 @@ export function buildWarbandApproach(parent: THREE.Object3D, h: (x: number, z: n
       const q = local(p, x, z);
       return (low ? ember : flame)(q.x, h(p.x, p.z) - sink + y, q.z, w, tall);
     };
-    const fires = [
-      fire(GATE, 0.2, -POST, 2.05, 0.75, 0.3, 1.15), fire(GATE, 0.2, POST, 2.05, 0.75, 0.3, 1.15),
-      fire(STANDARD, 0.25, -1.35, 6.33, 0.12, 0.26, 0.9), fire(STANDARD, 0.25, 1.35, 6.33, 0.12, 0.26, 0.9),
-      fire(STAND, 0, -0.74, 1.54, 0.16, 0.07, 0.24),
+    type Part = { g: THREE.BufferGeometry; way?: Way };
+    const fires: Part[] = [
+      { g: fire(GATE, 0.2, -POST, 2.05, 0.75, 0.3, 1.15), way: ways.gate }, { g: fire(GATE, 0.2, POST, 2.05, 0.75, 0.3, 1.15), way: ways.gate },
+      { g: fire(STANDARD, 0.25, -1.35, 6.33, 0.12, 0.26, 0.9), way: ways.standard }, { g: fire(STANDARD, 0.25, 1.35, 6.33, 0.12, 0.26, 0.9), way: ways.standard },
+      { g: fire(STAND, 0, -0.74, 1.54, 0.16, 0.07, 0.24), way: ways.stand },
     ];
-    const built = [
-      place("mark", MARK, 0.1), place("gate", GATE, 0.2), place("standard", STANDARD, 0.25), place("stand", STAND),
-      ...stakes.map((p) => place("stakes", p, 0.12)),
+    const built: Part[] = [
+      { g: place("mark", MARK, 0.1), way: ways.mark }, { g: place("gate", GATE, 0.2), way: ways.gate }, { g: place("standard", STANDARD, 0.25), way: ways.standard }, { g: place("stand", STAND), way: ways.stand },
+      ...stakes.map((p) => ({ g: place("stakes", p, 0.12), way: ways.stakes(p) })),
     ];
-    const hung = [cloth("mark_cloth", MARK, 0.1), cloth("gate_cloth", GATE, 0.2), cloth("standard_cloth", STANDARD, 0.25)];
+    const hung: Part[] = [{ g: cloth("mark_cloth", MARK, 0.1), way: ways.mark }, { g: cloth("gate_cloth", GATE, 0.2), way: ways.gate }, { g: cloth("standard_cloth", STANDARD, 0.25), way: ways.standard }];
+    /** One geometry of them all, and what to call when it is drawn. */
+    const merged = (parts: Part[]) => {
+      const g = mergeGeometries(parts.map((q) => q.g))!;
+      return { g, settle: way.settle(g, parts.map((q) => ({ count: q.g.getAttribute("position").count, way: q.way }))) };
+    };
     if (low) {
       // one mesh, one call, and it takes the place of the forest's fire-stones, which had a call to themselves
       const stones = parent.children.find((o) => o.name === "stoneDark") as THREE.Mesh | undefined;
-      const parts = [...built, ...hung, ...fires, daub(h), ...(stones ? [painting(stones.geometry.clone(), () => [0.06, 0.055, 0.065])] : [])].map((g) => {
+      const parts = [...built, ...hung, ...fires, { g: daub(h), way: "strand" as const }, ...(stones ? [{ g: painting(stones.geometry.clone(), () => [0.06, 0.055, 0.065]) }] : [])].map(({ g, way }: Part) => {
         const flat = g.index ? g.toNonIndexed() : g;
         for (const name of Object.keys(flat.attributes)) if (!["position", "normal", "color"].includes(name)) flat.deleteAttribute(name);
         const c = flat.getAttribute("color"); // three or four numbers, of whatever kind: make them alike
-        return painting(flat, ((i) => () => [c.getX(i), c.getY(i), c.getZ(i++)])(0));
+        return { g: painting(flat, ((i) => () => [c.getX(i), c.getY(i), c.getZ(i++)])(0)), way };
       });
-      const all = tag(new THREE.Mesh(mergeGeometries(parts)!, painted(shining(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide })))), "prop", "over");
+      const low = merged(parts), all = tag(new THREE.Mesh(low.g, painted(shining(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide })))), "prop", "over");
       all.name = "warband-low";
+      all.onBeforeRender = low.settle;
       if (stones) parent.remove(stones);
       root.add(all);
       return;
     }
-    const wood = tag(new THREE.Mesh(mergeGeometries([
-      ...built, ...bones.map((p) => place("bones", p)),
-    ])!, painted(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 }))), "prop", "over");
+    const timber = merged([...built, ...bones.map((p) => ({ g: place("bones", p), way: ways.bones(p) }))]), hangings = merged(hung), burning = merged(fires);
+    const wood = tag(new THREE.Mesh(timber.g, painted(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 }))), "prop", "over");
     wood.name = "warband-wood";
-    const rags = tag(new THREE.Mesh(mergeGeometries(hung)!, painted(windyBaked(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide }), 0.22))), "prop", "over");
+    const rags = tag(new THREE.Mesh(hangings.g, painted(windyBaked(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide }), 0.22))), "prop", "over");
     rags.name = "warband-cloth";
+    wood.onBeforeRender = timber.settle;
+    rags.onBeforeRender = hangings.settle;
     for (const o of [wood, rags]) o.castShadow = o.receiveShadow = true;
-    const flames = tag(new THREE.Mesh(mergeGeometries(fires)!, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })), "fx", "over");
+    const flames = tag(new THREE.Mesh(burning.g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })), "fx", "over");
     flames.name = "warband-flames";
     flames.onBeforeRender = (_r, _s, camera) => {
+      burning.settle();
       const s = performance.now() / 1000;
       const near = flare(Math.hypot(camera.position.x - GATE.x, camera.position.z - GATE.z));
       (flames.material as THREE.MeshBasicMaterial).color.setScalar((0.55 + near * 1.05) * (0.88 + 0.12 * Math.sin(s * 11) * Math.sin(s * 7.3)));

@@ -1,3 +1,4 @@
+import { MealCard } from "./ui/MealCard";
 import { Earthworks } from "./ui/Earthworks";
 import { codes, keyLabel } from "./game/bindings";
 import { VIEW_RANGES } from "./game/perspective";
@@ -27,6 +28,7 @@ import { zoneArtUrl } from "./ui/zoneArt";
 import { xpFill, xpLabel } from "./ui/xpLabel";
 import { compassLabel } from "./ui/compassLabel";
 import { bagItemLabel } from "./ui/bagItemLabel";
+import { GearCompare } from "./ui/GearCompare";
 import { ZoneLoading } from "./ui/ZoneLoading";
 import { usePanelFocus } from "./ui/usePanelFocus";
 import { Homestead } from "./ui/Homestead";
@@ -755,6 +757,7 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
       <div className={`vm-vignette ${hurt ? "hurt" : ""} ${low ? "low" : ""}`} />
       {showControls && <Controls api={api} hud={hud} />}
       {showControls && !building && !home?.chest && <Hotbar api={api} hud={hud} />}
+      {showControls && !building && hud.meal && <MealCard meal={hud.meal} />}
       {showControls && <NoticeboardPrompt api={api} hud={hud} />}
       {showControls && hud.earth && <Earthworks api={api} state={hud.earth} />}
       {showControls && hud.dig && !home?.chest && <Mining dig={hud.dig} api={api} pad={hud.pad} />}
@@ -1119,6 +1122,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                       <dt>Quantity</dt><dd>{selected.count}</dd>
                       {selected.equipped && <><dt>Status</dt><dd>Equipped</dd></>}
                     </dl>
+                    {!selected.equipped && <GearCompare id={selected.id} held={all} uid={selected.uid} />}
                     {selected.modText && <p className="vm-passive">{selected.modText}</p>}
                     {selected.passive && <p className="vm-passive">{selected.passive}</p>}
                     {setBonus && <p className="vm-sub">Set: {setBonus.name}, {setBonus.pieces} pieces. {setBonus.text}</p>}
@@ -1220,6 +1224,7 @@ const SLOTS = Object.entries(SLOT_LABEL) as [Exclude<Slot, "none">, string][];
 function Shop({ api, hud }: { api: GameApi; hud: Hud }) {
   const { name, buys, stock, sell } = hud.shop!;
   const { crowns } = hud;
+  const { items: carried } = hud;
   const [tab, setTab] = useState<"buy" | "sell">("buy");
   const closeRef = usePanelFocus<HTMLButtonElement>();
   return (
@@ -1254,6 +1259,7 @@ function Shop({ api, hud }: { api: GameApi; hud: Hud }) {
                   <div className="vm-craft-text">
                     <b>{it.name}</b>
                     <span>{price}</span>
+                    <GearCompare id={it.id} held={carried} tier />
                   </div>
                   <button className="vm-mbtn small primary" disabled={!it.ok} aria-label={`Buy ${it.name} for ${price}${it.price > crowns ? ", not enough crowns" : ""}`} onClick={() => api.buy(it.id, 1)}>
                     Buy

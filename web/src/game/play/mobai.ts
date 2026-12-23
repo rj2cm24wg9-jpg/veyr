@@ -319,11 +319,13 @@ export function patrolPoint(hx: number, hz: number, r: number, i: number, phase:
 export const RISE_TELL = 1;
 export const RISE_UP = 0.35;
 export const RISE_T = RISE_TELL + RISE_UP;
+/** Fully under, waiting or bubbling: not drawn at all, so no hood or snout taller than its set height pokes out of the mud. */
+export const lurkHidden = (under: boolean, riseLeft: number) => under && (riseLeft <= 0 || riseLeft > RISE_UP);
 /** How far below its footing a lurker sits, given the seconds left of its rise (0 = risen, or never sunk when `under` is false). */
 export function lurkDepth(under: boolean, riseLeft: number, height: number): number {
   const full = height + 0.15;
   if (!under) return 0;
-  if (riseLeft <= 0 || riseLeft > RISE_UP) return full;
+  if (lurkHidden(under, riseLeft)) return full;
   return full * (riseLeft / RISE_UP);
 }
 

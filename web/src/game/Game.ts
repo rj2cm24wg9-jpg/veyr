@@ -9401,7 +9401,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
       return h;
     },
-    mobs: () => mobs.filter((m) => m.alive && m.zone === P.zone).map((m) => ({ key: m.key, k: m.kind, x: m.x, z: m.z, hp: m.hp, st: m.state, lost: m.lostT, under: m.under, rise: m.riseT })),
+    mobs: () => mobs.filter((m) => m.alive && m.zone === P.zone).map((m) => ({ key: m.key, k: m.kind, x: m.x, z: m.z, hp: m.hp, st: m.state, lost: m.lostT, under: m.under, rise: m.riseT, shown: m.rig.group.visible })),
     toys: () => (cookie ? cookie.toys.filter((m) => m.alive).map((m) => ({ k: m.kind, x: m.x, z: m.z, hp: m.hp, st: m.state })) : []),
     heal: () => {
       P.hp = P.maxHp;

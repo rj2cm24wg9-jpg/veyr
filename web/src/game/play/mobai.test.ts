@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   PROFILES, approachDist, assessDelay, attackGate, canTransition, chaseIntent, flankSide, meleeReach, pickAttack, pickTarget, profileOf, retreatDecision, retreatTime,
   spacingPush, backTurned, cooldownRate, firstStrikeDelay, moraleOnDeath, nightReach, noticeRange, notices, patrolPoint, playerNoise, retreatHeading, VIEW_HALF, type StateName,
-  losBudget, LOS_PER_FRAME, lurkDepth, lurkSnap, readLurkSnap, RISE_T, RISE_TELL, RISE_UP,
+  losBudget, LOS_PER_FRAME, lurkDepth, lurkHidden, lurkSnap, readLurkSnap, RISE_T, RISE_TELL, RISE_UP,
 } from "./mobai.ts";
 
 const STATES: StateName[] = ["idle", "chase", "tell", "active", "recover", "stagger", "flee", "dead", "return"];
@@ -290,6 +290,14 @@ test("EN-02 ambush: crocs and the drowned lurk until 6 m; the rise gives at leas
     assert.ok(y <= last && y >= 0, `rising with ${t.toFixed(2)} s left: ${y.toFixed(3)}`);
     last = y;
   }
+});
+
+test("EN-02 ambush: a lurker is not drawn while waiting or bubbling, and is drawn from the moment it starts up", () => {
+  assert.equal(lurkHidden(false, 0), false, "in the open");
+  assert.equal(lurkHidden(true, 0), true, "lying sunk");
+  assert.equal(lurkHidden(true, RISE_T), true, "bubbling");
+  assert.equal(lurkHidden(true, RISE_UP), false, "coming up");
+  assert.equal(lurkHidden(true, 0.01), false, "almost up");
 });
 
 test("EN-02 line-of-sight budget: a frame gives LOS_PER_FRAME checks, and the next frame gives them again", () => {

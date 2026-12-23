@@ -22,7 +22,7 @@ import { GOB, GOB_MORE, groundActor, loadGobkit, gobkitReady } from "./gobkit";
 import {
   approachDist, attackGate, canTransition, chaseIntent, flankSide, pickAttack, pickTarget, profileOf, retreatDecision, retreatTime, spacingPush, type Profile,
   backTurned, CHASE_REACH, cooldownRate, patrolPoint, firstStrikeDelay, moraleOnDeath, noticeRange, notices, retreatHeading, SEARCH_T,
-  losBudget, lurkDepth, lurkSnap, readLurkSnap, RISE_T, RISE_UP,
+  losBudget, lurkDepth, lurkHidden, lurkSnap, readLurkSnap, RISE_T, RISE_UP,
 } from "./mobai";
 /** EN-02: every foe's line-of-sight checks share one budget a frame (LOS_PER_FRAME) */
 const LOS = losBudget();
@@ -1156,7 +1156,7 @@ export class Mob {
 
   /** Whether its body (alive, or a carcass not yet dressed) should be drawn when someone is near. */
   get bodyShown() {
-    if (this.state !== "dead") return true;
+    if (this.state !== "dead") return !lurkHidden(this.under, this.riseT);
     return this.wild ? !this.stripped || this.sinkT < 1.5 : this.deadT < 5;
   }
 
@@ -2265,7 +2265,10 @@ export class Mob {
   animate(dt: number) {
     const g = this.rig.group;
     g.position.set(this.x, this.state === "dead" && this.deadT > 3.5 ? g.position.y : this.y, this.z);
-    if (this.under) g.position.y -= lurkDepth(true, this.riseT, this.cfg.height);
+    if (this.under) {
+      g.position.y -= lurkDepth(true, this.riseT, this.cfg.height);
+      if (lurkHidden(true, this.riseT)) g.visible = false;
+    }
     g.rotation.y = this.yaw;
     // CB-05: lean away from the blow, over whatever pose the foe is in (cleared the moment it ends)
     if (this.react) {

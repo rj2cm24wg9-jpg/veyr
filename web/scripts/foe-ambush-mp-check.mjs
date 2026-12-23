@@ -59,6 +59,7 @@ try {
   const [ra, rb] = [await croc(a), await croc(b)];
   check(ra.under && ra.rise === 0, `still sunk for Fen (${ra.st})`);
   check(rb.under && rb.rise === 0, `and sunk for Rowan (${rb.st}, under ${rb.under})`);
+  check(!rb.shown, "and nothing of it is drawn on Rowan's screen");
   await shot(b, "1-viewer-waiting");
 
   // Rowan walks into its reach: the runner springs it on Rowan, and Rowan must get the whole tell

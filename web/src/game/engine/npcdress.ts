@@ -9,7 +9,7 @@ import { shade, type ClassicBody, type GobKey, type NpcPlan, type Prop } from ".
 import { ff } from "../../ui/flags.ts";
 import type { HumanLook } from "./rig.ts";
 import { lowTier } from "./lowTier.ts";
-import { mergeSkinnedParts } from "./partmerge.ts";
+import { cullOutOfView, mergeSkinnedParts } from "./partmerge.ts";
 import { retargetClip } from "./retarget.ts";
 import { clipGroundSpeed, gaitPick, NPC_PACE_REF } from "./gait.ts";
 
@@ -235,6 +235,7 @@ export function dressMeshy(url: string, height: number, clips: MeshyClips): Prom
     const rootSpeeds = await meshGaitSpeed(url, body, animationNames, template.clips);
     const a = new ModelActor(template, 1);
     a.fit(height);
+    if (lowTier()) cullOutOfView(a);
     const fitScale = a.root.scale.y;
     const walkV = rootSpeeds.walk * fitScale;
     const runV = rootSpeeds.run === undefined ? undefined : rootSpeeds.run * fitScale;
@@ -319,7 +320,10 @@ function dress1(plan: NpcPlan, look: HumanLook, detail: 0 | 1): Promise<Dressed>
     const textures: THREE.Texture[] = [];
     paint(a, look, textures, pixels);
     fit(a, plan, detail, owned);
-    if (lowTier()) mergeSkinnedParts(a);
+    if (lowTier()) {
+      mergeSkinnedParts(a);
+      cullOutOfView(a);
+    }
     return {
       actor: a,
       pose: (p: NpcPose, dt: number) => poseAdventurer(a, p, dt),

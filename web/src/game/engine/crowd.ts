@@ -571,6 +571,8 @@ export class CrowdBatch {
   private last: (Clip | null)[];
   private lastSpeed: Float32Array;
   private dirtyAnim = false;
+  /** Low: the people showing this frame, so the batch is skipped when all of them are out of view */
+  private shown = new THREE.Box3();
 
   readonly count: number;
 
@@ -589,7 +591,8 @@ export class CrowdBatch {
     const geo = this.baked.geometry;
     this.mesh = new THREE.InstancedMesh(geo, this.mat, count);
     this.mesh.name = "crowd";
-    this.mesh.frustumCulled = false;
+    this.mesh.frustumCulled = !shadows;
+    this.mesh.boundingSphere = new THREE.Sphere();
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     const c = new THREE.Color();
     for (const [name, key] of [["aSkin", "skin"], ["aHair", "hair"], ["aTop", "top"], ["aBottom", "bottom"]] as const) {
@@ -622,6 +625,7 @@ export class CrowdBatch {
     this.q.setFromAxisAngle(UP, p.yaw);
     this.m.compose(this.at.set(p.x, p.y, p.z), this.q, this.size.set(s, s, s));
     this.mesh.setMatrixAt(i, this.m);
+    if (p.show) this.shown.expandByPoint(this.at.set(p.x, p.y + 1, p.z));
     const walks = p.clip === "walk" || p.clip === "carry";
     // rewrite on pace change too: members move at their own speed (and faster
     // stepping aside), and a fixed cycle rate makes their feet slide
@@ -648,6 +652,9 @@ export class CrowdBatch {
   flush(time: number, used: number) {
     this.uniforms.uTime.value = time;
     this.mesh.count = used;
+    this.shown.getBoundingSphere(this.mesh.boundingSphere!);
+    this.mesh.boundingSphere!.radius += 2.5; // room for the bodies themselves
+    this.shown.makeEmpty();
     this.mesh.instanceMatrix.needsUpdate = true;
     if (this.dirtyAnim) this.anim.needsUpdate = this.from.needsUpdate = true;
     this.dirtyAnim = false;

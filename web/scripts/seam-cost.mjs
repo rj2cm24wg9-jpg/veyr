@@ -1,11 +1,12 @@
 // What a seam costs to draw, one build against another, on the same machine and in the same minute.
-//   node scripts/seam-cost.mjs --a http://127.0.0.1:5174/ --b http://127.0.0.1:5173/ [--frames 30]
+//   node scripts/seam-cost.mjs --a http://127.0.0.1:5174/ --b http://127.0.0.1:5173/ [--frames 30] [--deep]
+// --deep stands at the tip on the deep line instead, with the heap full and the tub in sight.
 // Both builds stand at the same copper seam in a phone's viewport, frozen; frames are drawn one at a time, a build in turn,
 // each timed until the picture is finished. On a machine with no GPU this is a software renderer: a ratio between two
 // builds and nothing else, never a frame rate (Docs/perf/README.md).
 import { arg, open, tap } from "./lib/harness.mjs";
 
-const frames = +arg("frames", 30), id = "seam_mine_copper_0";
+const frames = +arg("frames", 30), id = "seam_mine_copper_0", deep = process.argv.includes("--deep");
 const load = async (name, url) => {
   const h = await open({ url, width: 844, height: 390, touch: true, seed: 31, query: "?bench=1&weather=zone&tier=low&seed=31" });
   await h.ctx.addInitScript(() => {
@@ -28,19 +29,21 @@ const load = async (name, url) => {
   await V("god", true);
   await V("renderMin", 24);
   await page.waitForFunction(() => window.__veyr.mining().available);
+  if (deep) await page.evaluate(() => localStorage.setItem("veyrmarch.tub." + localStorage.getItem("veyrmarch.char"), JSON.stringify({ z: 74, loads: ["gold", "gold", "silver", "iron"], heap: ["iron", "gold", "sapphire", "graveiron"] })));
   await V("loadZone", "mine");
   await V("teleport", 17004, 12, "mine");
   await settle(6);
   const s = (await V("mining")).nodes.find((n) => n.id === id), dx = -Math.sign(s.x - 17004) * 2.6;
   await V("teleport", s.x + dx, s.z - 1, "mine");
   await V("face", Math.atan2(-dx, 1), 0.24);
+  if (deep) { await V("teleport", 16999, 69, "mine"); await V("face", 0, 0.3); }
   await V("camDistance", 5);
   await settle(6);
   console.log(name, "at the seam");
   return { name, ...h };
 };
 const mid = (a) => [...a].sort((x, y) => x - y)[a.length >> 1];
-const builds = await Promise.all([load("a", arg("a")), load("b", arg("b"))]);
+const builds = [await load("a", arg("a")), await load("b", arg("b"))]; // in turn: two at once can starve each other at the menus
 for (const tier of ["Low", "High"]) {
   for (const { page, V, settle, name } of builds) {
     await V("renderMin", 1);

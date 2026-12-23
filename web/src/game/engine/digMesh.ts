@@ -243,28 +243,21 @@ export function digMaterial(lamp: { value: THREE.Vector4 }) {
       vec3 digBump = vec3(0.0);
       float digHash(float n) { return fract(sin(mod(n, 97.0) * 12.9898 + 4.1) * 437.585); }
       float crackLip(float d, float p) { return smoothstep(0.0, p + 0.008, d) * (1.0 - smoothstep(0.012, 0.05 + p, d)); }
-      // one side of the wall is nearly always all there is to see: the other two are read only where the wall turns
-      vec4 digSides(sampler2D t, vec3 w, vec3 p, vec3 dx, vec3 dy, float lift) {
-        vec4 c = vec4(0.0);
-        if (w.x > 0.0) c += textureGrad(t, p.zy, dx.zy, dy.zy) * w.x;
-        if (w.y > 0.0) c += textureGrad(t, p.xz + lift, dx.xz, dy.xz) * w.y;
-        if (w.z > 0.0) c += textureGrad(t, p.xy, dx.xy, dy.xy) * w.z;
-        return c;
+      // all three sides, always: skipping the unseen ones needs explicit gradients, which cost far more than they save
+      vec4 digSides(sampler2D t, vec3 w, vec3 p, float lift) {
+        return texture2D(t, p.zy) * w.x + texture2D(t, p.xz + lift) * w.y + texture2D(t, p.xy) * w.z;
       }`)
       .replace("#include <color_fragment>", `#include <color_fragment>
       {
         // where two walls meet back to back their normals can cancel out: never divide by that
         vec3 w = pow(abs(vDigN / max(length(vDigN), 0.001)), vec3(8.0));
         w /= max(w.x + w.y + w.z, 0.001);
-        w *= smoothstep(0.02, 0.14, w); // eased out, or the wall would show a crease where a side stops being read
-        w /= max(w.x + w.y + w.z, 0.001);
-        vec3 stepX = dFdx(vDigW), stepY = dFdy(vDigW);
-        vec4 e = digSides(uDigSoil, w, vDigW * 0.45, stepX * 0.45, stepY * 0.45, 0.0);
-        vec4 k = digSides(uDigCut, w, vDigW * 0.4, stepX * 0.4, stepY * 0.4, 0.37);
+        vec4 e = digSides(uDigSoil, w, vDigW * 0.45, 0.0);
+        vec4 k = digSides(uDigCut, w, vDigW * 0.4, 0.37);
         // the same shapes again at a third of the size, for a wall at arm's length; gone before they could shimmer
         bool sideX = w.x > w.z;
         vec2 near = (w.y > max(w.x, w.z) ? vDigW.xz : sideX ? vDigW.zy : vDigW.xy) * 1.3 + 0.19;
-        vec3 gx = stepX * 1.3, gy = stepY * 1.3;
+        vec3 gx = dFdx(vDigW) * 1.3, gy = dFdy(vDigW) * 1.3;
         vec2 dx = w.y > max(w.x, w.z) ? gx.xz : sideX ? gx.zy : gx.xy, dy = w.y > max(w.x, w.z) ? gy.xz : sideX ? gy.zy : gy.xy;
         vec4 f = textureGrad(uDigCut, near, dx, dy);
         vec4 crumb = textureGrad(uDigSoil, near * 2.6, dx * 2.6, dy * 2.6);
@@ -340,7 +333,7 @@ export function digMaterial(lamp: { value: THREE.Vector4 }) {
         reflectedLight.indirectDiffuse += diffuseColor.rgb * lit;
       }`);
   };
-  mat.customProgramCacheKey = () => "dug-ground-15";
+  mat.customProgramCacheKey = () => "dug-ground-16";
   return mat;
 }
 

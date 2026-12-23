@@ -13,10 +13,32 @@
 - **Quick Nock** (level 14, Deadeye II): rolling through an attack readies your next arrow; loosed within 3 seconds, it is a certain critical. It is spent with the arrow, whether or not it lands.
 - Both take a focus slot like any other Technique, so a character still chooses what kind of fighter to be today.
 
-### A boss is sized for everyone who walks in (MPT-06)
+### Building through your own eyes (B01)
 
-- A party that entered an arena together could meet a boss with health for only two or three of them, because the realm counts saved places and a client saves its place only every few seconds. Each player's place is now saved as they cross in, and for the first moments of a fight the realm is asked again while the pool is smaller than the party. Once a blow has landed the size stands, as before. No database change.
+- Building now works properly in first person. Press B, look at the ground and click: the mouse keeps turning your head, the wheel picks a piece, R or right click turns it, X salvages. Before, build mode let go of the mouse and the piece followed the cursor.
+- The preview lands where you are looking on any hill. It used to aim at sea level, so on high ground it slid away from the crosshair.
+- The preview shows the real piece, tinted green or red with its edges drawn, and says why a spot is refused beside the crosshair. A piece starts out facing you, a chest goes in front of a wall and not behind it, and nothing can be placed out of sight.
+- Walls are solid wherever they stand. A wall on ground higher than 2.4 m could be walked straight through.
+- Roads, the castle door, shrines and other protected places refuse new pieces, and so does a tree or rock anywhere under a piece. Everything already built stays, can be salvaged, and the old homestead plot is as free as before.
+- On a phone held sideways the build panel is smaller, so the piece being placed is in view.
 
+### Ore seams show what is left in them
+
+- Every ore seam is a new rock studded with eight lumps of its ore. Each blow rocks it and knocks lumps off, so what is left can be counted at a glance; gems stand as crystals.
+- The last blow drops the rock into a heap and throws up exactly the ore it paid, which hangs turning before it is gathered.
+- The pick opens the rock where it lands: a hollow that deepens with every blow, with cracks running out from it and the nearest ore falling first. The ore sprouts again from that side, and the hollow closes as the seam returns.
+- Each ore answers the pick in its own way. Loose stone and coal jump and crumble; iron and harder hold fast, glow in the wound and burst wide; gems ring, light running from crystal to crystal.
+- Ore knocked loose lies at the foot of the rock, so the work done is there to count. The blow that breaks the seam sweeps it all up, and what the seam pays leaps from where it lay.
+- Each blow makes the stone round the wound jump. The last one bursts the rock apart in chunks that tumble into the heap, and when the seam returns they climb back from the foot up and lock together. A reload keeps the wound where it was struck.
+- A spent seam is a heap of cold ash. Ore then sprouts on it a lump at a time over the respawn, while the heap swells and its colour climbs from the foot, so how far along it is shows at a glance. When it is ready it heaves back up, and a slow gleam passes over ore that can be worked. A reload finds the sprouts where they were (kept with the character on the device).
+- Ore on a gallery wall no longer fills the screen when the camera backs into it.
+- Hits, yields, respawn time and saves are unchanged. Same draws as before and no more triangles. The rocks are original work (`tools/asset-pipeline/ore_seam.py`).
+### Light, surfaces and air (rendering upgrade)
+
+- Every tier: nearly everything in the world is now a physically based material, so brass, steel, wet stone, wood and cloth each answer the light in their own way. The image-based light turns with the game's sun, so highlights agree with the shadows. Haze follows true distance, turns bluer far off and warms toward a low sun. On Low, matt surfaces still use the cheap lighting program and no draw call is added.
+- Medium and High: stone, planks, plaster, shingle, thatch, bark and flagstone have relief and uneven shine, made on load from the textures the game already ships (nothing new to download).
+- High: contact shadows where things meet the ground, reflections of the real scene in water and polished surfaces, temporal anti-aliasing (the shimmer in distant leaves is gone) and motion blur that follows both camera and moving bodies. Settings has a Motion blur switch, and it stays off when your device asks for reduced motion.
+- Known limits: swaying leaves, crowds and the companion dog blur with the camera only, and first-person hands are drawn after these effects, as before.
 ### The realm keeps Ember-Touched, Trail-Counted and Deadeye (MARKS-02)
 
 - In a realm, the three newest Marks are now counted by the realm, as the others are, instead of by the device alone. Foes burned by Ember and arrows landed are reported as they happen, at most once every 0.3 s each, so they do not crowd out a parry or a roll. A gather by hand counts only once the realm has granted it, and only once per gather.

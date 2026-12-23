@@ -137,18 +137,24 @@ test("Game staggers a boss on a parry only when the realm grants it, with mpB (M
   assert.ok(g.includes("if (pb) pb.parry(t);"), "the old path is kept for the flag off");
 });
 
-test("PoolSizer asks again only early in a fight and only while the pool is short of the party (MPT-06)", async () => {
-  const { PoolSizer, POOL_SIZE } = await import("./events.ts");
-  const p = new PoolSizer();
-  assert.equal(p.due(POOL_SIZE.everyMs, true), false, "no fight has begun");
-  p.begin();
-  assert.equal(p.due(POOL_SIZE.everyMs - 1, true), false, "not at once");
-  assert.equal(p.due(1, true), true);
-  assert.equal(p.due(POOL_SIZE.everyMs, false), false, "a pool of the right size is left alone");
+test("BossSizer asks again for fighters who came in late, never after a blow, never for a smaller pool (MPT-06)", async () => {
+  const { BossSizer } = await import("./events.ts");
+  const s = new BossSizer();
+  s.start();
+  assert.equal(s.due(1000, true, 2016, 1584, false), false, "the first answer is still on its way");
+  s.done();
+  assert.equal(s.due(0, true, 2016, 1584, false), true, "the realm counted three and four are here");
+  assert.equal(s.due(1000, true, 2016, 1584, false), false, "one question at a time");
+  s.done();
+  assert.equal(s.due(BossSizer.EVERY, true, 2016, 2016, false), false, "sized right");
+  assert.equal(s.due(BossSizer.EVERY, true, 720, 2016, false), false, "someone stepped out: it never shrinks");
+  assert.equal(s.due(BossSizer.EVERY, true, 2016, 1584, true), false, "a blow has landed");
+  assert.equal(s.due(BossSizer.EVERY, false, 2016, 1584, false), true, "just after the intro still counts");
+  s.done();
+  assert.equal(s.due(BossSizer.AFTER, false, 2016, 1584, false), false, "the fight is on");
+  s.start();
+  s.done();
   let asked = 0;
-  for (let i = 0; i < 50; i++) if (p.due(POOL_SIZE.everyMs, true)) asked++;
-  assert.equal(asked, POOL_SIZE.tries - 2, "then it stops for good");
-  p.begin();
-  p.stop();
-  assert.equal(p.due(POOL_SIZE.everyMs, true), false, "never after a blow has landed");
+  for (let i = 0; i < 100; i++) if (s.due(BossSizer.EVERY, true, 2016, 1584, false)) { asked++; s.done(); }
+  assert.equal(asked, BossSizer.TRIES, "a realm that never agrees is not asked for ever");
 });

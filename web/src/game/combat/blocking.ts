@@ -1,0 +1,187 @@
+import * as THREE from "three";
+import { GUARD_BREAK_STAGGER, RIPOSTE_WINDOW } from "../systems/combat/riposte.ts";
+
+/**
+ * CB-04 in first person: the shield loop made visible. Raise, meet a blow, tire, break; or meet it on the
+ * beat, turn it aside and answer. The rules (0.22 s parry, stamina a blow costs, break at 0, 0.8 s riposte)
+ * are Game.ts's and riposte.ts's; nothing here decides or changes a blow, so other players and saves never
+ * depend on it.
+ */
+
+export type GuardInput = { blocking: boolean; action: string; stam?: number; maxStam?: number };
+export type GuardEvent = "block" | "parry" | "break" | null;
+
+/** Share of stamina under which the arm begins to tire. */
+const TIRED = 0.55;
+
+/** What the guard has just been through, read from the player's own state once a frame. */
+export class GuardWatch {
+  /** 1 as a blow lands on the shield, back to 0 in a quarter of a second; bigger blows start higher (to 1.6) */
+  kick = 0;
+  /** 0 fresh to 1 spent, while the guard is up */
+  tired = 0;
+  /** seconds left of a broken guard, and of the opening a parry made */
+  broken = 0;
+  open = 0;
+  private was: GuardInput | null = null;
+  private lastParry = 0;
+
+  /** `parry` is the caller's parry pulse: it jumps up on the frame a blow is turned aside. */
+  step(p: GuardInput, parry: number, dt: number): GuardEvent {
+    const was = this.was;
+    const stam = p.stam ?? 1, max = p.maxStam || 1;
+    this.kick = Math.max(0, this.kick - dt * 4.5);
+    this.broken = Math.max(0, this.broken - dt);
+    this.open = Math.max(0, this.open - dt);
+    let ev: GuardEvent = null;
+    if (parry > this.lastParry) {
+      this.open = RIPOSTE_WINDOW;
+      ev = "parry";
+    } else if (was?.blocking) {
+      const lost = (was.stam ?? 1) - stam;
+      if (!p.blocking && p.action === "hurt" && stam <= 0.01) {
+        this.broken = GUARD_BREAK_STAGGER;
+        this.open = 0;
+        ev = "break";
+      } else if (p.blocking && lost > 0.5 && (p.action === "none" || p.action === "hurt" || p.action === "charge")) {
+        // only a blow met drains a raised guard; a roll or a swing spends stamina under its own action
+        this.kick = Math.min(1.6, 0.8 + lost / max * 2.5);
+        ev = "block";
+      }
+    }
+    // the answer has been given
+    if (p.action.startsWith("light") || p.action === "heavy" || p.action === "dodge") this.open = 0;
+    const want = p.blocking ? THREE.MathUtils.clamp(1 - stam / max / TIRED, 0, 1) : 0;
+    this.tired += (want - this.tired) * (1 - Math.exp(-dt * 6));
+    this.lastParry = parry;
+    this.was = { blocking: p.blocking, action: p.action, stam };
+    return ev;
+  }
+}
+
+const CAP = 26;
+type Mote = { x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; life: number; size: number };
+
+/** Moves the two first-person hands for a shield, and throws the sparks. One extra draw, only while sparks fly. */
+export class GuardView {
+  readonly watch = new GuardWatch();
+  readonly sparks: THREE.InstancedMesh;
+  private motes: Mote[] = [];
+  private up = 0;
+  private clock = 0;
+  private m = new THREE.Matrix4();
+  private q = new THREE.Quaternion();
+  private at = new THREE.Vector3();
+  private size = new THREE.Vector3();
+  private axis = new THREE.Vector3(0, 0, 1);
+  private left: THREE.Object3D;
+  private right: THREE.Object3D;
+  private weapon: THREE.Object3D;
+  private shield: THREE.Object3D;
+
+  constructor(scene: THREE.Object3D, left: THREE.Object3D, right: THREE.Object3D, weapon: THREE.Object3D, shield: THREE.Object3D) {
+    this.left = left; this.right = right; this.weapon = weapon; this.shield = shield;
+    const g = new THREE.CircleGeometry(0.5, 4); // a sliver of light once stretched
+    this.sparks = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ color: 0xffa648, transparent: true, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false }), CAP);
+    this.sparks.frustumCulled = false;
+    this.sparks.renderOrder = 9;
+    this.sparks.count = 0;
+    this.sparks.visible = false;
+    scene.add(this.sparks);
+  }
+
+  private burst(n: number, speed: number, size: number, life: number) {
+    for (let i = 0; i < n && this.motes.length < CAP - 2; i++) {
+      const a = Math.random() * Math.PI * 2, v = speed * (0.35 + Math.random() * 0.65);
+      this.motes.push({ x: this.at.x, y: this.at.y, z: this.at.z, vx: Math.cos(a) * v, vy: Math.sin(a) * v + speed * 0.25, vz: -Math.random() * speed * 0.3, t: 0, life: life * (0.6 + Math.random() * 0.4), size: size * (0.6 + Math.random() * 0.6) });
+    }
+  }
+
+  /** After the hands have their ordinary pose. `side` and `narrow` are the caller's screen fit. */
+  pose(p: GuardInput, parry: number, dt: number, side: number, narrow: number, reduced: boolean) {
+    const armed = this.shield.visible && this.shield.children.length > 0;
+    const w = this.watch, ev = w.step(p, parry, dt);
+    const L = this.left, R = this.right;
+    this.clock += dt;
+    this.up += ((p.blocking && armed ? 1 : 0) - this.up) * (1 - Math.exp(-dt * 20));
+    if (armed) {
+      const g = this.up, tremble = reduced ? 0 : Math.sin(this.clock * 31) * 0.004 * w.tired * g;
+      const k = w.kick * w.kick * g;
+      const swept = parry * parry * (reduced ? 0.4 : 1);
+      // held low and to the left: the foe's face and weapon show over the rim, or no blow could be timed
+      L.position.lerp(this.at.set(-0.32 * side, -0.45 - 0.1 * narrow, -0.69), g);
+      L.rotation.x += (-0.3 - L.rotation.x) * g;
+      L.rotation.y += (0.45 - L.rotation.y) * g;
+      L.rotation.z += (0.3 - L.rotation.z) * g;
+      // the sword waits on its own side instead of passing through the boards
+      R.position.lerp(this.at.set(1.08 * side, -0.18 - 0.12 * narrow, -0.5), g);
+      R.rotation.x += (-0.56 - R.rotation.x) * g;
+      R.rotation.y += (0.2 - R.rotation.y) * g;
+      R.rotation.z += (-0.2 - R.rotation.z) * g;
+      // a blow drives it back at you; a tired arm lets it sink; a parry throws it out and across
+      L.position.z += k * 0.09;
+      L.position.y += -k * 0.035 - w.tired * 0.13 * g + tremble + swept * 0.09;
+      L.position.x += swept * side * 0.55;
+      L.position.z -= swept * 0.14;
+      L.rotation.x += k * 0.2 - w.tired * 0.12 * g;
+      L.rotation.z += -k * 0.1 - w.tired * 0.3 * g - swept * 0.55 + tremble * 3;
+      if (w.broken > 0) {
+        // flung wide and down, slow to come back
+        const b = Math.sin(Math.min(1, w.broken / GUARD_BREAK_STAGGER) * Math.PI * 0.5);
+        L.position.x -= b * side * 0.55;
+        L.position.y -= b * 0.2;
+        L.rotation.z += b * 0.9;
+        R.position.y -= b * 0.07;
+      }
+    }
+    // the opening: the sword draws back, ready, until the window shuts
+    const ready = Math.min(1, w.open / 0.2) * (1 - parry * 0.6);
+    if (w.open > 0) {
+      R.position.y += ready * 0.05;
+      R.position.z += ready * 0.05;
+      R.rotation.x += ready * 0.22;
+    }
+    if (ev) {
+      // where the shield (or the bare blade) met it
+      if (armed) this.at.set(L.position.x - 0.02, L.position.y + 0.42, L.position.z);
+      else this.at.set(0, R.position.y + 0.25, -0.6);
+      if (ev === "parry") this.burst(20, 1.5, 0.1, 0.42);
+      else if (ev === "break") this.burst(14, 1.0, 0.07, 0.4);
+      else this.burst(7, 0.8, 0.06, 0.28);
+    }
+    this.fly(dt, ready);
+  }
+
+  private fly(dt: number, ready: number) {
+    let n = 0;
+    for (let i = this.motes.length - 1; i >= 0; i--) {
+      const o = this.motes[i];
+      if ((o.t += dt) >= o.life) { this.motes.splice(i, 1); continue; }
+      o.vy -= dt * 3.2;
+      o.x += o.vx * dt; o.y += o.vy * dt; o.z += o.vz * dt;
+      const left = 1 - o.t / o.life;
+      this.put(n++, o.x, o.y, o.z, Math.atan2(o.vy, o.vx), o.size * (0.5 + left * 0.5), 0.014 * left);
+    }
+    if (ready > 0.05) {
+      // a glint near the point of the blade for as long as the riposte is there to take
+      this.right.updateMatrixWorld(true);
+      this.at.set(0, 0.5, 0).applyMatrix4(this.weapon.matrixWorld);
+      const { x, y, z } = this.at, s = ready * (0.75 + 0.25 * Math.sin(this.clock * 18));
+      this.put(n++, x, y, z, 0.3, 0.12 * s, 0.014 * s);
+      this.put(n++, x, y, z, 0.3 + Math.PI / 2, 0.07 * s, 0.012 * s);
+    }
+    this.sparks.count = n;
+    this.sparks.visible = n > 0;
+    if (n) this.sparks.instanceMatrix.needsUpdate = true;
+  }
+
+  private put(i: number, x: number, y: number, z: number, roll: number, long: number, wide: number) {
+    this.sparks.setMatrixAt(i, this.m.compose(this.at.set(x, y, z), this.q.setFromAxisAngle(this.axis, roll), this.size.set(long, wide, 1)));
+  }
+
+  dispose() {
+    this.sparks.geometry.dispose();
+    (this.sparks.material as THREE.Material).dispose();
+    this.sparks.dispose();
+  }
+}

@@ -11,7 +11,7 @@ import { REALM_API } from "./api";
 import { RealmError, type Backend, type Channel, type ChannelStatus, type PresenceMeta } from "./backend";
 import { type BuildAction, piecePoint } from "../game/systems/homestead";
 import { atHomesteadBench, changeHomestead, craftAtHomestead, homesteadBed, loadHomestead } from "./homestead-save";
-import type { Block } from "../game/world/excavation";
+import { loadEarth, commitEarth } from "./earthworks-save";
 import { eatRawFood } from "./food-save";
 
 /**
@@ -44,7 +44,8 @@ function hash(s: string) {
 
 export type SoloBackend = Backend & {
   loadExcavation: (world: string) => Promise<unknown>;
-  saveExcavation: (world: string, edits: Block[]) => Promise<void>;
+  loadEarth: (world: string, char: string) => ReturnType<typeof loadEarth>;
+  commitEarth: (world: string, char: string, plan: Parameters<typeof commitEarth>[3]) => ReturnType<typeof commitEarth>;
   loadHomestead: (char: string) => ReturnType<typeof loadHomestead>;
   changeHomestead: (char: string, actor: { x: number; z: number }, action: BuildAction) => ReturnType<typeof changeHomestead>;
   craftAtHomestead: (char: string, world: string, recipe: string) => ReturnType<typeof craftAtHomestead>;
@@ -367,9 +368,8 @@ export function soloBackend(): Promise<SoloBackend> {
         const { rows: [row] } = await pg.query<{ v: string }>("select v from vm_solo_meta where k = $1", ["excavation.v1." + world]);
         try { return row ? JSON.parse(row.v) : undefined; } catch { return undefined; }
       }),
-      saveExcavation: (world, edits) => run(async () => {
-        await pg.query(upsert, ["excavation.v1." + world, JSON.stringify(edits)]);
-      }),
+      loadEarth: (world, char) => queue(() => loadEarth(pg, world, char)),
+      commitEarth: (world, char, plan) => run(() => pg.transaction(tx => commitEarth(tx, world, char, plan))),
       loadHomestead: (char) => run(() => loadHomestead(pg, char)),
       changeHomestead: (char, actor, action) => run(() => pg.transaction((tx) => changeHomestead(tx, char, actor, action))),
       craftAtHomestead: (char, world, recipe) => run(() => pg.transaction((tx) => craftAtHomestead(tx, char, world, recipe))),

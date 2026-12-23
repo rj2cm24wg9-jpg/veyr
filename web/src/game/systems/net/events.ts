@@ -362,40 +362,6 @@ export class EncounterJoiner {
 }
 
 /**
- * MPT-06: a fight begun by a party that walked in together could be sized for fewer than stand there. The realm counts
- * the places it has saved, and a client saves its place only every few seconds. So each client saves its place as it
- * crosses in, and the runner, for the first moments of a fight, asks again while the pool is smaller than the fighters
- * it sees in the arena. The realm refuses once a blow has landed, so a fight under way is never reset. Pure.
- */
-export const POOL_SIZE = { everyMs: 600, tries: 4 };
-
-export class PoolSizer {
-  private left = 0;
-  private waited = 0;
-
-  /** a fight has just begun */
-  begin() {
-    this.left = POOL_SIZE.tries;
-    this.waited = 0;
-  }
-
-  /** advance by `dtMs`; true when the realm should be asked to size the pool again */
-  due(dtMs: number, short: boolean): boolean {
-    if (this.left <= 0) return false;
-    this.waited += dtMs;
-    if (this.waited < POOL_SIZE.everyMs) return false;
-    this.waited = 0;
-    this.left--;
-    return short;
-  }
-
-  /** the fight is over, or a blow has landed */
-  stop() {
-    this.left = 0;
-  }
-}
-
-/**
  * MP-31 (veyrmarch.ff.mpB): the boss's damage in a party, and who it fights. The size and the multiplier are the
  * realm's (n_locked and dmg in the boss JSON, MP-30); the runner applies the multiplier to what it sends.
  * Solo and n = 1 never reach this: the multiplier is exactly 1.
@@ -493,5 +459,42 @@ export class ParryGate {
   reset(boss: string) {
     this.until.delete(boss);
     this.asked.delete(boss);
+  }
+}
+
+/**
+ * MPT-06: when the zone's runner asks the realm to size a boss again. The boss wakes for the first fighter in, but
+ * the realm counts saved places, so friends one step behind (or whose place is not saved yet) were left out and the
+ * pool stayed small. The runner asks again while it sees more fighters than were counted, during the intro and a
+ * short while after it. Nothing can hurt the boss before then, and the realm refuses once a blow has landed, so the
+ * pool only ever grows and only before the fight's first hit.
+ */
+export class BossSizer {
+  static EVERY = 400;
+  static AFTER = 2000;
+  static TRIES = 10;
+  private busy = false;
+  private since = 0;
+  private after = 0;
+  private tries = 0;
+
+  /** The boss has just woken and the first request is on its way. */
+  start() {
+    this.busy = true;
+    this.since = this.after = this.tries = 0;
+  }
+  /** `open`: in its intro. `wants`: the pool for the fighters seen. `has`: the realm's pool. `struck`: a blow has landed. */
+  due(ms: number, open: boolean, wants: number, has: number, struck: boolean): boolean {
+    this.since += ms;
+    this.after = open ? 0 : this.after + ms;
+    if (this.busy || struck || this.after > BossSizer.AFTER || this.tries >= BossSizer.TRIES) return false;
+    if (!(has > 0) || wants <= has || this.since < BossSizer.EVERY) return false;
+    this.busy = true;
+    this.since = 0;
+    this.tries++;
+    return true;
+  }
+  done() {
+    this.busy = false;
   }
 }

@@ -1,5 +1,6 @@
 import { rng } from "../../engine/rng";
 import * as THREE from "three";
+import { surface } from "../../engine/surface.ts";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { BOSSES } from "../../data/bosses.ts";
 import { Pressure } from "../../data/bosstune.ts";
@@ -284,7 +285,7 @@ function buildCollar() {
   if (!geo) throw new Error("boe: collar merge failed");
   geo.rotateX(0.5);
   geo.translate(0, 0.035, 0.025);
-  const mat = rimmed(new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0xff2410, emissiveIntensity: 0 }));
+  const mat = rimmed(surface({ vertexColors: true, emissive: 0xff2410, emissiveIntensity: 0 }));
   const mesh = tagCat(new THREE.Mesh(geo, mat), "actor");
   mesh.castShadow = true;
   return { mesh, mat };
@@ -543,7 +544,7 @@ class Boe implements Boss {
   readonly adds: Mob[] = [];
   rig: Rig;
   poser: Poser;
-  mat: THREE.MeshLambertMaterial;
+  mat: THREE.MeshStandardMaterial;
   x = HOME.x;
   y = 0;
   z = HOME.z;
@@ -591,18 +592,18 @@ class Boe implements Boss {
   private net: { x: number; z: number; y: number; yaw: number } | null = null;
   // meshes
   private collar: THREE.Mesh;
-  private collarMat: THREE.MeshLambertMaterial;
+  private collarMat: THREE.MeshStandardMaterial;
   private collarHome: { p: THREE.Vector3; q: THREE.Quaternion; s: THREE.Vector3 };
   private collarFall: { vx: number; vy: number; vz: number; spin: number; rest: boolean } | null = null;
   private ring: THREE.Mesh;
   private ringMat: THREE.MeshBasicMaterial;
   private stickGeo = buildStickGeo();
-  private stickMat = new THREE.MeshLambertMaterial({ color: 0x7a5634 });
+  private stickMat = surface({ color: 0x7a5634 });
   private mouthStick: THREE.Mesh;
   private disposed = false;
 
   constructor(private env: BossEnv, private parent: THREE.Object3D) {
-    this.mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.FrontSide });
+    this.mat = surface({ vertexColors: true, side: THREE.FrontSide });
     this.rig = buildBoe(this.mat);
     this.poser = new Poser(this.rig);
     const c = buildCollar();

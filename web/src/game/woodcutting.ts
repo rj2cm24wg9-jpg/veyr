@@ -219,7 +219,7 @@ export class Woodcutting {
     let any = false;
     for (const t of this.trees) any = this.tree(t, dt, (left as unknown as Left)(t.node), regrow(t.node.id), hero) || any;
     if (this.logs.some(Boolean)) {
-      const loose = this.logs.flatMap((l) => (l && !(l.mine && l.t >= REST) ? [l.body] : []));
+      const loose = this.logs.flatMap((l) => (l ? [l.body] : []));
       this.pile.update(dt, loose, this.trees.flatMap((t) => (t.body ? [t.body] : [])), hero);
       for (let i = 0; i < MAX_LOGS; i++) any = this.log(i, dt, hero) || any;
     }
@@ -262,7 +262,7 @@ export class Woodcutting {
         const [fx, fz] = clearFall(n.x, n.z, t.size, -t.dx, -t.dz, this.fx.solid);
         t.body = new FallingTree({ x: n.x, y: n.y, z: n.z, size: t.size, fx, fz, side: t.i % 2 ? 1 : -1 }, this.ground, fallAngle, FALL_SECONDS);
       }
-    } else if (left > 0 && t.left <= 0) t.rise = 0;
+    } else if (left > 0 && t.left <= 0) { t.rise = 0; t.body = null; }
     t.left = left;
     t.cut += dt; t.fell += dt; t.rise += dt;
 

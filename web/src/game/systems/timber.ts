@@ -46,9 +46,9 @@ export function clearFall(x: number, z: number, size: number, dx: number, dz: nu
   for (const off of [0, 0.35, -0.35, 0.7, -0.7, 1.05, -1.05, 1.4, -1.4]) {
     const c = Math.cos(off), s = Math.sin(off), ux = dx * c - dz * s, uz = dx * s + dz * c;
     let cost = Math.abs(off) * 0.3;
-    for (let d = 1; d <= CROWN; d += 0.9) {
+    for (let d = 0.65; d <= CROWN; d += 0.5) { // closer together than they are wide: a wall is thin
       const px = x + ux * d * size, pz = z + uz * d * size, out = solid(px, pz, 0.3 * size);
-      if (Math.hypot(out.x - px, out.z - pz) > 0.02) cost += 1;
+      if (Math.hypot(out.x - px, out.z - pz) > 0.02) cost += 0.55;
     }
     if (cost < least - 1e-6) { least = cost; best = [ux, uz]; }
   }
@@ -195,8 +195,14 @@ export class FallingTree {
   private rest() {
     const { a, b, at } = this, size = at.size, dx = b.x - a.x, dz = b.z - a.z, flat = dx * dx + dz * dz || 1;
     const u = clamp(((at.x - a.x) * dx + (at.z - a.z) * dz) / flat, 0, 1);
-    if (Math.hypot(a.x + dx * u - at.x, a.z + dz * u - at.z) > STUMP_R * size) return false;
-    return this.lift(u, at.y + (STUMP_TOP + trunkRadius(u * CROWN)) * size);
+    const ox = a.x + dx * u - at.x, oz = a.z + dz * u - at.z, off = Math.hypot(ox, oz), top = at.y + (STUMP_TOP + trunkRadius(u * CROWN)) * size;
+    if (off > STUMP_R * size) return false;
+    if (!this.buttHit && a.y + (b.y - a.y) * u > top - 0.1 * size) return this.lift(u, top);
+    // once down beside the stump it leans on its flank; it cannot get back on top
+    const gap = Math.min(STUMP_R * size - off, 0.008), l = Math.sqrt(flat), side = ox * dz - oz * dx < 0 ? -1 : 1;
+    const mx = (dz / l) * side * gap, mz = (-dx / l) * side * gap;
+    a.x += mx; a.z += mz; b.x += mx; b.z += mz;
+    return false;
   }
 }
 

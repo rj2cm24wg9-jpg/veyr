@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { FALL_SECONDS, fallAngle } from "../woodcutting.ts";
+import { Colliders } from "../world/collide.ts";
 import { CROWN, CUSHION, FallingTree, LOG_HALF, LOG_R, LogPile, STUMP_R, STUMP_TOP, TRUNK, clearFall, newLog, trunkRadius, type Ground, type LogBody } from "./timber.ts";
 
 const LANDS: Record<string, Ground> = {
@@ -54,6 +55,22 @@ test("timber: the same tree lies in the same place at 20, 30, 60 and 144 frames 
   for (const t of at) assert.ok(Math.hypot(t.a.x - at[2].a.x, t.a.y - at[2].a.y, t.a.z - at[2].a.z) < 1e-6);
 });
 
+test("timber: whichever way it falls, a tree never jumps, and never climbs back on its stump", () => {
+  const lands: Ground[] = [LANDS.flat, LANDS["broken ground"], ...[0.15, 0.2, 0.3, 0.4].map((k): Ground => (x) => 2 + x * k)];
+  for (const [g, ground] of lands.entries()) for (const size of [1, 1.5, 1.9]) for (let way = 0; way < 24; way++) for (const side of [1, -1]) {
+    const k = (way / 24) * Math.PI * 2, t = new FallingTree({ x: 0, y: ground(0, 0), z: 0, size, fx: Math.cos(k), fz: Math.sin(k), side }, ground, fallAngle, FALL_SECONDS);
+    let rise = 0, slip = 0;
+    for (let i = 0; i < 600 && !t.asleep; i++) {
+      const { x, y, z } = t.a;
+      t.update(1 / 120);
+      rise = Math.max(rise, t.a.y - y); slip = Math.max(slip, Math.hypot(t.a.x - x, t.a.z - z));
+    }
+    const what = `land ${g}, size ${size}, way ${way}, side ${side}`;
+    assert.ok(t.asleep, `${what}: it stops`);
+    assert.ok(rise < 0.06 * size && slip < 0.06 * size, `${what}: the butt jumps ${rise.toFixed(2)} up, ${slip.toFixed(2)} along`);
+  }
+});
+
 test("timber: on a side slope the tree rolls to the low side", () => {
   const { t } = fell(LANDS["a side slope"]);
   assert.ok((t.a.z + t.b.z) / 2 < -0.05, `it lies ${((t.a.z + t.b.z) / 2).toFixed(2)} m to the side`);
@@ -65,6 +82,16 @@ test("timber: the fall turns aside from a wall and otherwise goes straight away 
   assert.deepEqual(clearFall(0, 0, 1, 1, 0, (x, z) => ({ x, z })), [1, 0]);
   const [x, z] = clearFall(0, 0, 1, 1, 0, wall);
   assert.ok(Math.abs(z) > 0.6 && x > -0.2, `went ${x.toFixed(2)}, ${z.toFixed(2)}`);
+});
+
+test("timber: a trunk does not come down through a thin wall, wherever along it the wall stands", () => {
+  for (const size of [1, 1.5, 1.9]) for (let at = 1.2; at < 5.5; at += 0.07) {
+    const col = new Colliders();
+    col.box(at * size, 0, 0.17, 2.5);
+    const [x, z] = clearFall(0, 0, size, 1, 0, (px, pz, r) => col.resolve(px, pz, r));
+    const across = (at * size) / Math.max(x, 1e-6) * z;
+    assert.ok(Math.abs(across) > 1.2, `size ${size}, wall at ${(at * size).toFixed(2)} m: it goes through`);
+  }
 });
 
 const settle = (logs: LogBody[], ground: Ground, fps = 60, seconds = 5, solid?: ConstructorParameters<typeof LogPile>[1]) => {

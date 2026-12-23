@@ -94,6 +94,7 @@ import { MIRE_NPCS } from "./world/zones/mire_npcs";
 import { WASTE_NPCS } from "./world/zones/waste_npcs";
 import { RemotePlayer, type NetPlayer } from "./play/remote";
 import { TerrainPickups } from "./play/terrain-pickups";
+import { Woodcutting } from "./woodcutting";
 import { weaponModel } from "./play/weapons";
 import { Exchange } from "../net/exchange";
 import type { BossJson, CharacterJson, EnterJson, HeartbeatJson, QuestJson, Realm, StackJson } from "../net/realm";
@@ -638,6 +639,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const sparks = new Particles(700, true, pxScale);
   const weather = new WeatherScaffold(quality);
   scene.add(dust.points, sparks.points);
+  const woodcutting = new Woodcutting({ burst: (...a) => dust.burst(...a), landed: (at) => audio.thud(nodeAt(at)) });
+  scene.add(woodcutting.root);
   scene.add(weather.root);
   const decals = new DecalPool(scene, shared.time);
   const flashes = new Flashes(scene);
@@ -6423,6 +6426,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const s = n.mesh.scale.x + (target - n.mesh.scale.x) * Math.min(1, dt * 6);
       n.mesh.scale.setScalar(s);
     }
+    woodcutting.update(dt, zones.get(P.zone)?.nodes, nodeLeft, (id) => nodeState.get(id)?.regrow ?? 0, P, chopping);
     // water and gate
     world.gate.sealMat.uniforms.uTime.value = t;
     if (gateOpening) {

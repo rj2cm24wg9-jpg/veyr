@@ -218,7 +218,7 @@ if (uGrWet > 0.001) {
   float n = grNoise(gu * 0.34) * 0.64 + grNoise(gu * 1.05 + 19.0) * 0.36;
   float flat_ = smoothstep(0.93, 0.99, vGrUp);
   float level = mix(0.9, 0.7, uGrWet) - gw.y * 0.09 + gw.z * 0.12;
-  grPud = smoothstep(level, level + 0.07, n) * flat_ * smoothstep(0.15, 0.6, uGrWet);
+  grPud = smoothstep(level, level + 0.1, n) * flat_ * smoothstep(0.15, 0.6, uGrWet);
   // soaked earth is darker and richer; turf less so than soil
   float soak = uGrWet * (gw.x * 0.2 + gw.y * 0.36 + gw.z * 0.28);
   diffuseColor.rgb *= 1.0 - soak;
@@ -237,13 +237,13 @@ if (uGrWet > 0.001) {
   vec3 grNn = normalize(mix(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), grPud));
   float fres = pow(1.0 - clamp(dot(grNn, grV), 0.0, 1.0), 3.0);
   #ifdef USE_FOG
-  vec3 grSkyC = fogColor * vec3(0.34, 0.37, 0.52) + vec3(0.008, 0.008, 0.022);
+  vec3 grSkyC = fogColor * vec3(0.24, 0.27, 0.42) + vec3(0.008, 0.008, 0.022);
   #else
   vec3 grSkyC = vec3(0.22, 0.24, 0.3);
   #endif
   // the far bank of a puddle shows darker shapes than the open sky above it
   float grShape = 0.45 + 1.1 * grNoise(vGrW.xz * vec2(1.3, 0.7) + 3.0);
-  outgoingLight = mix(outgoingLight, grSkyC * grShape, grPud * clamp(0.2 + 0.6 * fres, 0.0, 0.6));
+  outgoingLight = mix(outgoingLight, grSkyC * grShape, grPud * clamp(0.14 + 0.52 * fres, 0.0, 0.5));
   outgoingLight += grSkyC * fres * uGrWet * 0.08 * (1.0 - grPud);
   #if NUM_DIR_LIGHTS > 0
   float glint = pow(max(dot(reflect(-grV, grNn), directionalLights[0].direction), 0.0), 40.0);

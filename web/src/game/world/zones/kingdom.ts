@@ -16,6 +16,7 @@ import { BURGER_GATE, BURGER_PROTECTION, BURGER_TRACK, WAYFARERS_REST, burgerPla
 import {
   Frame, barrel, bench, cabbages, cart, cottage, crate, fence, hay, lamp, put, sack, signpost, smithy, stall, trough, well, woodpile, workbench, type Ctx,
 } from "../props";
+import { buildTollLight } from "../toll-light";
 import type { ZoneBuild, ZoneEnv } from "../zone";
 import { KINGDOM_NPCS } from "./kingdom_npcs";
 
@@ -1352,6 +1353,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
     col.circle(W(x), z, 0.35);
   }
   for (const [x, z, a] of [[-49.5, -4.6, Math.PI / 2], [-49.5, 4.6, Math.PI / 2], [4.6, 49.5, Math.PI], [-4.6, -49.5, 0]] as const) lamp(ctx, W(x), z, a);
+  const tollLight = buildTollLight(put, ctx, F(-102.5, 5.7, Math.PI + 0.45), root);
   // scarecrows in the wheat
   for (const [x, z] of [[-74, -36], [44, -70], [-122, -20]] as const) {
     const f = F(x, z, r() * 3);
@@ -1675,6 +1677,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
   const update = (dt: number, t: number) => {
     sails.rotation.z -= dt * 0.55;
     campFire.tend(root);
+    tollLight.update(t);
     if (bannerGeo && bannerBase && bannerTop) {
       const pos = bannerGeo.getAttribute("position") as THREE.BufferAttribute;
       const arr = pos.array as Float32Array;

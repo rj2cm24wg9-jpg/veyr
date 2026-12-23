@@ -146,7 +146,7 @@ const HANDS = 6;
  * The fires the player has built, worked out by the homestead's own material. Real lights would be paid for by every lit
  * surface on screen; these cost no draw and touch only the materials told to catch them. Walls stop them; furniture does not.
  */
-export function candlelit(material: THREE.MeshLambertMaterial) {
+export function candlelit(material: THREE.Material) {
   const half = new Uint16Array(BINS * SLOTS * 4), row = new Float32Array(BINS * 4);
   const map = new THREE.DataTexture(half, BINS, SLOTS, THREE.RGBAFormat, THREE.HalfFloatType);
   map.wrapS = THREE.RepeatWrapping;
@@ -246,14 +246,15 @@ uniform highp sampler2D uWalls;`);
     return sum;
   }
   const burning = { reaching };
-  material.addEventListener("dispose", () => {
-    map.dispose();
-    for (const f of undo) f();
-    if (hearths === burning) hearths = null;
-  });
   hearths = burning;
   return {
     aim, light, reaching, uLamp, uHearth, map,
+    /** When the homestead itself is gone. Not tied to a material's dispose: changing quality calls that and keeps the material. */
+    dispose() {
+      map.dispose();
+      for (const f of undo) f();
+      if (hearths === burning) hearths = null;
+    },
     /** After anything is built, taken down or chosen as home. A fire that is still there burns on; one that is gone is out. */
     refresh(plot: Homestead, yOf: (p: Piece) => number) {
       lamps = lampsOf(plot, yOf);

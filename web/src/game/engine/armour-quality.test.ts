@@ -2,8 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
 import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { ARMOUR_STYLES, buildHuman, buildRealisticHuman, type ArmourLook, type ArmourStyle, type Rig } from "./rig.ts";
+import { ARMOUR_STYLES, ARM_COL, buildHuman, buildRealisticHuman, type ArmourLook, type ArmourStyle, type Rig } from "./rig.ts";
 import * as realskin from "./realskin.ts";
+import { armourCode, armourFromCode, armourLook } from "../play/gear.ts";
+import type { ItemDef } from "../data/items.ts";
 
 function fakeMeshy(): THREE.Group {
   const scene = new THREE.Group();
@@ -167,7 +169,7 @@ test("every armour style stays within the triangle budget and each piece is clos
 });
 
 test("the merged hero armour carries per-vertex PBR values for leather and steel", () => {
-  for (const [style, expectedMetalness] of [["leather", 0], ["steel", 0.85]] as const) {
+  for (const [style, expectedMetalness] of [["leather", 0], ["iron", 0], ["steel", 0.45]] as const) {
     const { skin } = setup(style);
     const mesh = skin.armour!;
     assert.ok(mesh, `${style} armour is merged`);
@@ -366,3 +368,41 @@ test("every chest armour carries a waist band on the spine bone, closing the gap
   }
 });
 
+test("leg armour is a short skirt over separate legs, not a gown to the shins", () => {
+  for (const style of ARMOUR_STYLES) {
+    const { rig, skin } = setup(style);
+    const hips = rig.armour!.filter((part) => part.bone === "hips").map((part) => partBounds(rig, part)).reduce((all, box) => all.union(box), new THREE.Box3());
+    const thigh = partBounds(rig, rig.armour!.find((part) => part.bone === "thighL")!);
+    assert.ok(hips.min.y > thigh.min.y + 0.05, `${style} skirt ends ${(hips.min.y - thigh.min.y).toFixed(2)} above the knee end of the thigh plate`);
+    for (const side of ["L", "R"]) assert.ok(rig.armour!.some((part) => part.bone === `shin${side}`), `${style} covers shin${side}`);
+    skin.dispose();
+  }
+});
+
+test("iron reads in dim light: lighter than leather, still well below steel", () => {
+  const light = (hex: number) => 0.2126 * ((hex >> 16) & 255) + 0.7152 * ((hex >> 8) & 255) + 0.0722 * (hex & 255);
+  assert.ok(light(ARM_COL.iron.base) > 135 && light(ARM_COL.iron.base) > light(ARM_COL.leather.base) + 30);
+  assert.ok(light(ARM_COL.steel.base) - light(ARM_COL.iron.base) > 30);
+});
+
+
+test("black iron is dark but not a silhouette: below iron, with edges and gold that stand out", () => {
+  const light = (hex: number) => 0.2126 * ((hex >> 16) & 255) + 0.7152 * ((hex >> 8) & 255) + 0.0722 * (hex & 255);
+  const { base, trim, accent } = ARM_COL.bk;
+  assert.ok(light(base) > 60 && light(ARM_COL.iron.base) - light(base) > 50, "a charcoal, well under iron");
+  assert.ok((base & 255) > ((base >> 16) & 255), "cool violet, not brown");
+  assert.ok(light(trim) - light(base) > 25 && light(accent) - light(base) > 70, "edges and gold read against it");
+});
+
+test("grave iron is its own armour: moss iron and bone, not the Black Knight's charcoal and gold", () => {
+  const worn = (slot: string) => ({ id: `arm_gi_${slot}`, kind: "armour", slot }) as ItemDef;
+  const look = armourLook(["head", "chest", "hands", "legs", "feet"].map(worn));
+  assert.deepEqual(look, { head: "grave", chest: "grave", hands: "grave", legs: "grave", feet: "grave" });
+  assert.deepEqual(armourFromCode(armourCode(look)), look, "and other players receive it");
+  const { base, trim } = ARM_COL.grave;
+  assert.ok(((base >> 8) & 255) > ((base >> 16) & 255) && ((base >> 8) & 255) > (base & 255), "green iron");
+  assert.ok(((trim >> 16) & 255) > 170, "bone trim");
+  const LOOK = { skin: 0xc9a07c, hair: 0x3a2a1a, hairStyle: "short", shirt: 0x555555, coat: 0x444444, trousers: 0x333333, boots: 0x222222 } as const;
+  const parts = (l: ArmourLook) => buildHuman({ ...LOOK, armour: l, keepArmour: true }).armour!.length;
+  assert.ok(parts(look) !== parts({ head: "bk", chest: "bk", hands: "bk", legs: "bk", feet: "bk" }), "its own shape");
+});

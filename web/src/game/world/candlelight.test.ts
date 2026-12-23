@@ -115,7 +115,7 @@ test("firelight is whole at night and faint at noon", () => {
 });
 
 test("the ground and the grass catch the same light, keep what they already did, and give it back", () => {
-  const solid = new MeshLambertMaterial(), fires = candlelit(solid);
+  const solid = new MeshLambertMaterial(), fires = candlelit(solid), restored: (() => void)[] = [];
   for (const [mat, lib] of [[new MeshLambertMaterial(), ShaderLib.lambert], [new MeshStandardMaterial(), ShaderLib.standard]] as const) {
     let own = 0;
     const compile = () => { own++; }, key = () => "ground";
@@ -128,9 +128,12 @@ test("the ground and the grass catch the same light, keep what they already did,
     assert.ok(shader.fragmentShader.includes("uHearth.w") && !shader.fragmentShader.includes("vColor.r > 1.5"), "no painted ground can burn");
     assert.ok(mat.customProgramCacheKey().startsWith("ground|"));
     mat.addEventListener("dispose", () => assert.fail("not ours to dispose"));
-    solid.addEventListener("dispose", () => assert.deepEqual([mat.onBeforeCompile, mat.customProgramCacheKey], [compile, key]));
+    restored.push(() => assert.deepEqual([mat.onBeforeCompile, mat.customProgramCacheKey], [compile, key]));
   }
-  solid.dispose();
+  solid.dispose(); // a change of quality disposes the material and keeps using it
+  assert.notEqual(solid.onBeforeCompile, new MeshLambertMaterial().onBeforeCompile, "still lit");
+  fires.dispose();
+  restored.forEach((check) => check());
 });
 
 test("the ball round the fires holds all they reach, and is nothing when they are out", () => {
@@ -145,7 +148,7 @@ test("the ball round the fires holds all they reach, and is nothing when they ar
 });
 
 test("hands warm by a fire, from its side, not through a wall, and cool when it is gone", () => {
-  const solid = new MeshLambertMaterial(), fires = candlelit(solid), torch = snapPiece("torch", 1, 1, 0), at = piecePoint(torch);
+  const fires = candlelit(new MeshLambertMaterial()), torch = snapPiece("torch", 1, 1, 0), at = piecePoint(torch);
   const hands = new DirectionalLight(), camera = new PerspectiveCamera();
   const stand = (x: number, plot = plotOf(torch)) => {
     camera.position.set(x, 1.7, at.z); // looks along -z, so +x is to the right
@@ -164,7 +167,7 @@ test("hands warm by a fire, from its side, not through a wall, and cool when it 
   assert.equal(stand(at.x + 3, plotOf(torch, snapPiece("wall", at.x + 1, at.z, 1))), 0, "a wall between");
   assert.equal(stand(at.x + 1.5, plotOf()), 0);
   stand(at.x + 1.5);
-  solid.dispose();
+  fires.dispose();
   warmHands(hands, camera);
   assert.equal(hands.intensity, 0, "nor by a homestead that has been left");
 });

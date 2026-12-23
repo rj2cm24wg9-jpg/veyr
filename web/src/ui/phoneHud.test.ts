@@ -1,0 +1,30 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+
+const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
+
+test("the phone HUD sheet loads after styles.css, so its lanes win", () => {
+  const main = read("../main.tsx");
+  assert.ok(main.indexOf('import "./styles.css"') >= 0);
+  assert.ok(main.indexOf('import "./ui/phoneHud.css"') > main.indexOf('import "./styles.css"'));
+});
+
+test("every phone HUD rule is limited to small touch screens", () => {
+  const css = read("./phoneHud.css").replace(/\/\*[\s\S]*?\*\//g, "");
+  const heads = css.split("\n}").map((b) => b.trim().split("{")[0].trim()).filter(Boolean);
+  assert.ok(heads.length > 0);
+  for (const head of heads) {
+    assert.match(head, /^@media /, `rule outside a media query: ${head}`);
+    for (const query of head.slice(7).split(",")) {
+      assert.match(query, /\(pointer: coarse\)/, query);
+      assert.match(query, /\(max-height: (460|360)px\)|\(orientation: portrait\) and \(max-width: 600px\)/, query);
+    }
+  }
+});
+
+test("the quest details start folded only on landscape phones, and a kept choice wins", () => {
+  const src = read("./HudParts.tsx");
+  assert.match(src, /SHORT_PHONE = "\(orientation: landscape\) and \(max-height: 460px\) and \(pointer: coarse\)"/);
+  assert.match(src, /kept === null \? !window\.matchMedia\(SHORT_PHONE\)\.matches : kept !== "0"/);
+});

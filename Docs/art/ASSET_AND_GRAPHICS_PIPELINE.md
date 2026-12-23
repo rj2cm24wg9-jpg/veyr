@@ -259,24 +259,26 @@ Costs are **targets** until measured on the reference phones (P0-09).
 | Shadows | Directional | Blob decals under actors | CSM 2 cascades @1024 | CSM 3 @2048 | CSM 4 @4096 | Medium: +1 shadow pass ≈ +40–60% of opaque draw calls | Draw-call delta |
 | Ambient occlusion | Contact darkening | Baked vertex AO only | Baked | Baked + GTAO/N8AO half res | Full res | 1.5–3 ms High desktop | Frame log |
 | Bloom | Glow on emissives | — | Half-res, 3 mips | Full chain | Same | 0.8–1.5 ms Medium phone | Device |
-| Fog / scattering | Height fog + sun in-scatter | Height fog | + in-scatter | + light shafts (screen-space, fog-gated) | Same | Shafts 1 ms High | Screenshot at 09:00 forest |
+| Fog / scattering | Height fog + sun in-scatter (`engine/shading.ts`) | Height fog + in-scatter | Same | + light shafts (screen-space, fog-gated) | Same | Shafts 1 ms High | Screenshot at 09:00 forest |
 | Water | Existing shader + depth tint | No glitter, opaque edge | Normal | + depth fade | + planar reflection in two hero spots | Reflection doubles scene cost in view; hero spots only | Device |
 | Vegetation wind | Vertex shader sway | ✓ (cheap) | ✓ | ✓ | ✓ | Negligible | Visual |
 | Grass ring | Instanced blades | Off | 25 m | 45 m | 60 m | Medium ≤ 40k blades | Count |
 | Weather | Rain, wetness, ash | Rain particles near camera only; wetness uniform | Same + puddle decals | + splashes | Same | ≤ 1 ms | Device |
-| Anti-aliasing | MSAA from renderer (exists) | Off (pixel ratio 1) | MSAA 4× | MSAA 4× | SMAA + MSAA | — | Edge screenshot |
+| Anti-aliasing | MSAA, and a temporal resolve on High (`engine/temporal.ts`) | Off (pixel ratio 1) | MSAA 2× | MSAA 2× + TAA over 16 positions | Same | — | Edge screenshot |
+| Contact shadows | Short march toward the sun through last frame's depth | — | — | ✓ | ✓ | Unmeasured on a real GPU | Before/after screenshot |
+| Screen reflections | Smooth surfaces and water march last frame's picture, falling back to the HDR environment | — (environment only) | — (environment only) | ✓ | ✓ | Unmeasured on a real GPU | Before/after screenshot |
+| Motion blur | Per-object velocity, a fixed 1/110 s shutter; Settings switch, off with reduced motion | — | — | ✓ | ✓ | Unmeasured on a real GPU | Before/after screenshot |
 | Pixel ratio cap | — | 1.0 | 1.5 | 2.0 | Device | — | — |
 | Draw distance | — | 100 m + impostors | 150 m | 200 m | 260 m | — | Benchmark |
 
 **Not adopted:**
 
 - real-time global illumination;
-- screen-space reflections;
 - volumetric fog with ray marching;
 - WebGPU as the only path;
 - a new engine.
 
-None of these are justified on phones at this scale.
+None of these are justified on phones at this scale. Screen-space reflections were on this list until 23 Dec 2026; the owner asked for them, and they run on High only.
 
 ### 4.3 Budgets per tier and per render pass (V5)
 

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { surface } from "../engine/surface";
 import { Batch, boxUV, prep } from "../engine/kit";
 import type { Mats } from "../engine/materials";
 import { rng } from "../engine/noise";
@@ -87,7 +88,7 @@ export function buildDungeon(M: Mats, col: Colliders, state: { slab: () => boole
     glows.push({ x: p.x, y: p.y, z: p.z, size: 4, color: 0xffa050 });
     fires.push(p);
   };
-  const blockMats = ["A", "B", "C", "D"].map((L, i) => new THREE.MeshLambertMaterial({ map: blockTex(L, ["#8e2f2f", "#b5893a", "#cdbba6", "#5e6b45"][i]) }));
+  const blockMats = ["A", "B", "C", "D"].map((L, i) => surface({ roughness: 0.62, map: blockTex(L, ["#8e2f2f", "#b5893a", "#cdbba6", "#5e6b45"][i]) }));
   const block = (x: number, y: number, z: number, s: number, ry: number, rx = 0, solid = true) => {
     const m = new THREE.Mesh(new THREE.BoxGeometry(s, s, s), blockMats[Math.floor(r() * 4)]);
     m.position.set(x, y, z);
@@ -123,7 +124,7 @@ export function buildDungeon(M: Mats, col: Colliders, state: { slab: () => boole
   sconce(X - 3.6, 22, Math.PI / 2);
   sconce(X + 3.6, 30, -Math.PI / 2);
   const tiles: Dungeon["tiles"] = [];
-  const tileMat = new THREE.MeshLambertMaterial({ color: 0x8e2f2f });
+  const tileMat = surface({ color: 0x8e2f2f });
   const safe = new Set(["-2,0", "-2,1", "-1,1", "-1,2", "0,2", "0,3", "1,3", "1,4", "2,4", "2,5", "1,5", "1,6", "0,6", "0,7"]);
   for (let i = -2; i <= 2; i++)
     for (let j = 0; j < 8; j++) {
@@ -151,7 +152,7 @@ export function buildDungeon(M: Mats, col: Colliders, state: { slab: () => boole
   sconce(X + 7.6, 50, -Math.PI / 2);
   // rails for the weight to run on
   for (const zz of [43.2, 44.8]) put(ctx, "metal", new THREE.BoxGeometry(12, 0.08, 0.12), new Frame(X, 0, zz, 0), 0, 0.04, 0, 0, 0, 0, 0x6a5a40, false);
-  const brass = new THREE.MeshPhongMaterial({ color: 0x8a6428, shininess: 80, specular: 0xb08850 });
+  const brass = surface({ color: 0xb88a40, roughness: 0.34, metalness: 0.9 });
   const weight = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 1.0, 1.8, 10), brass);
   weight.position.set(X - 4.5, 0.9, 44);
   weight.castShadow = true;
@@ -162,7 +163,7 @@ export function buildDungeon(M: Mats, col: Colliders, state: { slab: () => boole
     ring.rotation.x = Math.PI / 2;
     weight.add(ring);
   }
-  const plate = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.3, 0.12, 16), new THREE.MeshLambertMaterial({ color: 0x9a7a3a }));
+  const plate = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.3, 0.12, 16), surface({ color: 0xb8934a, roughness: 0.45, metalness: 0.8 }));
   plate.position.set(X + 4.5, 0.06, 44);
   plate.receiveShadow = true;
   root.add(plate);

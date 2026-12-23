@@ -17,14 +17,14 @@ test("post keeps the opaque finite-RGB input before bloom and grades to screen",
   } as unknown as THREE.WebGLRenderer;
   const post = createPost(renderer, scene, new THREE.PerspectiveCamera());
   const passes = new Map(post.passes());
-  assert.deepEqual([...passes.keys()], ["input", "gtao", "bloom", "grade"]);
+  assert.deepEqual([...passes.keys()], ["input", "gtao", "velocity", "taa", "motion", "bloom", "grade"]);
   const input = passes.get("input") as ShaderPass;
   const grade = passes.get("grade") as ShaderPass;
   assert.match(input.material.fragmentShader, /c >= 0\.0 && c <= 65504\.0 \? c : 0\.0/);
   assert.match(input.material.fragmentShader, /vec4\(finiteRGB\(c.r\), finiteRGB\(c.g\), finiteRGB\(c.b\), 1.0\)/);
   assert.match(grade.material.fragmentShader, /ACESFilmicToneMapping/);
   assert.match(grade.material.fragmentShader, /sRGBTransferOETF/);
-  for (const name of ["gtao", "bloom", "grade"]) (passes.get(name) as Pass).render = () => {};
+  for (const name of ["gtao", "velocity", "taa", "motion", "bloom", "grade"]) (passes.get(name) as Pass).render = () => {};
 
   assert.equal(grade.uniforms.uSharp.value, 0.35);
   post.setLite(true);
@@ -41,8 +41,9 @@ test("post keeps the opaque finite-RGB input before bloom and grades to screen",
   assert.equal(disposeCount, 0);
   post.setLite(false);
   assert.equal(grade.uniforms.uSharp.value, 0.35);
-  assert.equal(sceneRT.samples, 4);
-  assert.equal(disposeCount, 1);
+  // both tiers now multisample twice (High's resolve pass adds sixteen positions over time), so nothing is rebuilt
+  assert.equal(sceneRT.samples, 2);
+  assert.equal(disposeCount, 0);
   assert.equal(input.needsSwap, true);
 
   let intermediateDisposals = 0;
@@ -61,4 +62,6 @@ test("post keeps the opaque finite-RGB input before bloom and grades to screen",
   assert.equal(input.uniforms.tDiffuse.value, sceneRT.texture);
   post.setLite(true);
   assert.equal(intermediateDisposals, 1);
+  const on = [...passes].filter(([, p]) => (p as Pass).enabled).map(([name]) => name);
+  assert.deepEqual(on, ["input", "bloom", "grade"], "Medium keeps the short chain");
 });

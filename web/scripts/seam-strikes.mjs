@@ -1,29 +1,39 @@
 // The ore seams, played in Single Player: strike copper until it breaks, see the ore leap out and be paid, watch the
 // heap sprout, have it return and strike it again, all in Lanternvein; then a loose rock above ground. HEADLESS: counts are counts, never frame rate.
-//   node scripts/seam-strikes.mjs --url http://127.0.0.1:5173/ --out shots [--phone] [--dpr 2] [--before] [--film] [--ores]
-// --phone also reloads the page on a half-mined seam. --film takes only a blow, the break and the return, a frame every 50 ms of the seam's own time.
+//   node scripts/seam-strikes.mjs --url http://127.0.0.1:5173/ --out shots [--phone] [--dpr 2] [--before] [--film] [--ores] [--time]
+// --phone also reloads the page on a half-mined seam. --film takes four strikes, the break, the sweep and the return at true speed: the whole game steps 1/60 s a frame, a picture every other frame (seam-*.mp4, needs ffmpeg).
+// --time stands at a seam on Low and on High and reads counts and the software renderer's cost a frame: to set one build against another, never a frame rate.
 // --ores takes only a blow and the break on coal, iron, grave iron and ruby, side by side.
 // --before takes the same views on a build from before this change. Needs a Vite dev server (it arranges a pick).
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { arg, open } from "./lib/harness.mjs";
 
 const phone = process.argv.includes("--phone"), before = process.argv.includes("--before");
 const ores = process.argv.includes("--ores");
+const timing = process.argv.includes("--time"), tier = arg("tier", "low");
 const filming = process.argv.includes("--film");
 const out = arg("out", "seam-shots"), tag = (before ? "before-" : "") + (phone ? "phone-" : "");
 mkdirSync(out, { recursive: true });
 const { browser, ctx, page, V, settle, enter, errors } = await open({
-  url: arg("url", "http://127.0.0.1:5173/"), width: phone ? 844 : 960, height: phone ? 390 : 540, touch: phone, dpr: +arg("dpr", 1), seed: 31,
-  query: "?bench=1&weather=zone&tier=low&seed=31",
+  url: arg("url", "http://127.0.0.1:5173/"), width: phone ? 844 : 960, height: phone ? 390 : 540, touch: phone, dpr: +arg("dpr", 1), seed: 31, quality: tier,
+  query: `?bench=1&weather=zone&tier=${tier}&seed=31`,
 });
 page.setDefaultTimeout(90000);
 // the drawing clock can be held, so a moment that lasts half a second can be photographed on a software renderer
 await ctx.addInitScript(() => {
   const real = performance.now.bind(performance), date = Date.now.bind(Date);
   window.__real = real; window.__hold = null; window.__later = 0;
-  performance.now = () => window.__hold ?? real();
+  window.__virtual = null;
+  performance.now = () => window.__hold ?? window.__virtual ?? real();
+  // while filming, frames come only when asked for, 1/60 s apart, so everything in the game keeps its true speed
+  const raf = requestAnimationFrame.bind(window);
+  let queue = [];
+  window.requestAnimationFrame = (f) => (window.__virtual === null ? raf((t) => (window.__virtual === null ? f(t) : queue.push(f))) : queue.push(f));
+  window.__tick = (n) => { for (; n > 0; n--) { window.__virtual += 1000 / 60; const now = queue; queue = []; for (const f of now) f(window.__virtual); } };
+  window.__roll = (on) => { window.__virtual = on ? real() : null; if (!on) { const now = queue; queue = []; for (const f of now) raf(f); } };
   Date.now = () => date() + window.__later;
 });
 const t0 = Date.now();
@@ -60,18 +70,21 @@ const strike = async (id) => {
   await until(([id, left]) => { const ok = window.__veyr.mining().nodes.find((n) => n.id === id).left < left; if (ok) window.__at = window.__real(); return ok; }, [id, left]);
   return (await seam(id)).left;
 };
-const film = async (name, ms) => {
+/** Films `seconds` of the game; `each` runs before every picture and may act. */
+const film = async (name, seconds, each = async () => {}) => {
   await V("renderMin", 1);
-  await page.evaluate(() => { clearInterval(window.__hour); window.__hour = setInterval(() => window.__veyr.setHour(10), 30); });
-  for (let t = 0; t <= ms; t += 50) {
-    await hold(t);
-    await settle(2);
-    await page.screenshot({ path: join(out, `film-${name}-${String(t).padStart(4, "0")}.jpg`), type: "jpeg", quality: 88, clip: { x: 200, y: 30, width: 520, height: 400 } });
+  await page.evaluate(() => window.__roll(true));
+  await page.waitForTimeout(400); // the last real frame hands over to the queue
+  const n = Math.round(seconds * 30);
+  for (let i = 0; i < n; i++) {
+    await each(i / 30);
+    await page.evaluate(() => window.__tick(2));
+    await page.screenshot({ path: join(out, `film-${name}-${String(i).padStart(4, "0")}.jpg`), type: "jpeg", quality: 90 });
   }
-  await page.evaluate(() => clearInterval(window.__hour));
+  await page.evaluate(() => window.__roll(false));
   await V("renderMin", 24);
-  await hold(null);
-  log("filmed", name);
+  execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-framerate", "30", "-i", join(out, `film-${name}-%04d.jpg`), "-pix_fmt", "yuv420p", "-crf", "20", join(out, `seam-${name}.mp4`)]);
+  log("filmed", name, n, "pictures");
 };
 try {
   await enter("Quarrier");
@@ -117,9 +130,51 @@ try {
     await settle(3);
   };
   await wallAt(id);
+  if (timing) {
+    const cost = async (view) => {
+      await V("renderMin", 1);
+      await settle(tier === "low" ? 6 : 2);
+      const n = tier === "low" ? 40 : 10; // the higher tiers take seconds a frame in software
+      const ms = await page.evaluate((n) => new Promise((done) => {
+        const all = []; let last;
+        const step = (t) => { if (last) all.push(t - last); last = t; if (all.length < n) requestAnimationFrame(step); else done(all.sort((a, b) => a - b)); };
+        requestAnimationFrame(step);
+      }), n);
+      const { passes } = await V("excavation"), { tier: ran } = await V("bench");
+      log(`tier ${ran}`, view, JSON.stringify(passes), `software ms a frame: median ${ms[n / 2].toFixed(0)}, slowest tenth ${ms[n * 0.9].toFixed(0)}`);
+    };
+    await cost("whole seam");
+    await V("renderMin", 24);
+    for (let i = 0; i < 3; i++) await strike(id);
+    await page.waitForTimeout(1500);
+    await cost("one blow left");
+    await V("renderMin", 24);
+    await strike(id);
+    await page.waitForTimeout(2500);
+    await cost("spent");
+    log("PASS");
+    await browser.close();
+    process.exit(0);
+  }
+  if (filming) {
+    const paid = await count("mat_copper");
+    await film("strikes", 14, async (t) => {
+      const { left } = await seam(id), st = await V("state");
+      if (left > 0 && t > 0.5 && st.action === "none" && /^Mine /.test((await V("prompt")) ?? "")) await V("interact");
+    });
+    assert.equal((await seam(id)).left, 0, "broken on film");
+    assert.equal(await count("mat_copper"), paid + 3);
+    // the seam returns when the realm's clock says so: move this page's clock on, and film the return
+    await page.evaluate(() => { window.__later = 151000; });
+    await film("return", 2.5);
+    assert.equal((await seam(id)).left, 4, "whole again on film");
+    assert.deepEqual(errors, []);
+    log("PASS");
+    await browser.close();
+    process.exit(0);
+  }
   await shot("1-whole");
   assert.equal(await strike(id), 3);
-  if (filming) await film("1-blow", 1100);
   await hold(130);
   await shot("2a-blow-lands");
   await hold(220);
@@ -149,7 +204,6 @@ try {
   await wallAt(id);
   const had = await count("mat_copper");
   assert.equal(await strike(id), 0);
-  if (filming) await film("2-break", 1800);
   for (const ms of [140, 280, 420]) { await hold(ms); await shot(`4a-break-${ms}`); }
   await hold(800);
   await shot("4-yield");
@@ -160,7 +214,7 @@ try {
   await wallAt(id);
   await hold(80000);
   await shot("5-sprouting");
-  if (!before && !phone && !filming) {
+  if (!before && !phone) {
     // 80 seconds on: the realm's row and the note of the break are both moved back, then the page is really reloaded
     await sql("update vm_mine_state set regrow_at = regrow_at - interval '80 seconds' where character_id = $1::uuid", [char]);
     await page.evaluate((id) => {
@@ -185,7 +239,6 @@ try {
   await until((id) => window.__veyr.mining().nodes.find((n) => n.id === id).left === 4, id);
   await settle(2); // the rock is told on the next frame
   await page.evaluate(() => { window.__at = window.__real(); });
-  if (filming) { await film("3-return", 1300); log("PASS"); await browser.close(); process.exit(0); }
   await hold(350);
   await shot("6-returning");
   await hold(620);

@@ -871,7 +871,7 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
       {mode === "journal" && <Journal api={api} hud={hud} />}
       {mode === "map" && hud.map && <TravelMap api={api} hud={hud} />}
       {banner && mode !== "title" && (
-        <div className="vm-banner" key={banner.at} role="status">
+        <div className={`vm-banner${banner.kind ? " " + banner.kind : ""}${banner.out ? " out" : ""}`} key={banner.at} role="status">
           <div>{banner.title}</div>
           <small>{banner.sub}</small>
         </div>

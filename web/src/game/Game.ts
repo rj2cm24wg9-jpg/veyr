@@ -73,6 +73,7 @@ import { buildOverworld, type NodeDef, type Overworld } from "./world/overworld"
 import { STARTER_EXIT } from "./world/excavationProtection";
 import { buildMeshy20 } from "./world/meshy20";
 import { createOathgrove, type Oathgrove } from "./play/oathgrove";
+import { Banners, type Banner, type BannerKind } from "./systems/banners.ts";
 import { buildBirchGroves } from "./world/birch_groves";
 import { buildMeshyNpc02 } from "./world/meshy-npc02";
 import { buildMeshyEnv01 } from "./world/meshy-env01";
@@ -218,7 +219,7 @@ export type Hud = {
   waystoneNote: string;
   defence: number;
   /** a full-screen announcement (KINGDOM UNLOCKED, a level, a finished quest) */
-  banner: { title: string; sub: string; at: number } | null;
+  banner: Banner | null;
   journal: JournalEntry[];
   /** shrines for fast travel: open while resting at one */
   map: { here: string | null; shrines: { id: string; name: string; zone: string; zoneName: string; known: boolean; here: boolean }[]; chart: Chart } | null;
@@ -407,6 +408,9 @@ const REWARD_TEXT: Record<string, { title: string; sub: string; seal: string }> 
   bram: { title: "Bram falls", sub: "The warden kneels among the old stones. The trees lean back, and let go.", seal: "The thorn maul · The shrine is quiet again." },
   stevie: { title: "Stevie is flipped", sub: "He sits down on the bun, winded. The grill hisses on without him.", seal: "Stevie's Flipper · Burger Land is yours to wander." },
   grave_king: { title: "The Grave King falls", sub: "The court stops kneeling. One by one, the dead lie down.", seal: "The crown is broken · A shard points south-west, toward the salt road." },
+  hollow_bear: { title: "The Hollow Bear falls", sub: "It lies down among the roots, slowly, like something going back to sleep.", seal: "The hollow oak is only a tree again." },
+  broodmother: { title: "The Broodmother falls", sub: "Her legs fold. All through the silk, the small ones stop moving.", seal: "The webs hang slack. Nothing in the Mire is listening to them now." },
+  tuskgrave: { title: "Tuskgrave falls", sub: "The last of the herd goes down in the ash that took the others.", seal: "The ground has stopped shaking." },
 };
 
 export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): GameApi {
@@ -890,7 +894,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   /** quest calls in flight, or resting after a "not yet": id -> when it may be asked again */
   const questWait = new Map<string, number>();
   let questT = 0;
-  let banner: Hud["banner"] = null;
+  const banners = new Banners();
+  let bannerAt = -1e9;
   let codex: Codex = freshCodex();
   let codexId = "local";
   /**
@@ -1062,6 +1067,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   /** the camera leaves the shoulder to show a boss as it wakes */
   const INTRO_CAM = 3.2;
   let introCam = 0;
+  /** the fallen boss has the screen: the view leaves the hero for the body, and waits on it behind the prize (seconds in, seconds since it lay still, and how far the shot has let go) */
+  let fallShot: { b: Boss; t: number; down: number; out: number; side: number } | null = null;
+  const FALL_IN = 0.7;
+  const FALL_HOLD = 2.6;
   let introBoss: { x: number; y: number; z: number; def: BossDef } | null = null;
   let stationNear: Station = "hand";
   let prompt = "";
@@ -2150,7 +2159,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
             : [],
         };
       }),
-      level, xp, xpLo, xpHi, crowns: countOf(items, "coin_crown"), load: soloSession() ? packLoad(items) : null, homeTravel: homeTravelEnabled, waystoneNote, defence: gearDefence(), banner,
+      level, xp, xpLo, xpHi, crowns: countOf(items, "coin_crown"), load: soloSession() ? packLoad(items) : null, homeTravel: homeTravelEnabled, waystoneNote, defence: gearDefence(), banner: banners.view,
       journal: online && (mode === "journal" || mode === "pause") ? journal(quests, questCtx(), followQuest) : [],
       shop: mode === "shop" && shopId ? shopView(shopId) : null,
       map: mode === "map" ? mapView() : null,
@@ -5845,6 +5854,29 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       camera.position.set(here.x + (ix - here.x) * e, here.y + (iy - here.y) * e, here.z + (iz - here.z) * e);
       camera.lookAt(x + (bx - x) * e, camTgt.y + (introBoss.y + size * 0.85 - camTgt.y) * e, z + (bz - z) * e);
     } else introCam = 0;
+    if (fallShot) {
+      const f = fallShot;
+      const b = f.b;
+      f.t += rdt;
+      // the fall keeps the game's time and the view the frame's: on a slow machine only the boss knows when it is down
+      if (b.st === "dead") f.down += rdt;
+      // it holds on the body until the prize is taken. Once the last blows are over, being struck, a dodge or a swing gives the view straight back
+      const stay = mode === "reward" || (mode === "play" && f.down < FALL_HOLD && b.hp <= 0 && (f.t < 1.2 || P.action === "none") && Math.hypot(P.x - b.x, P.z - b.z) < 30);
+      if (!stay || f.out > 0) f.out += rdt / 0.5;
+      if (f.out >= 1 || P.dead || P.zone !== b.def.zone) fallShot = null;
+      else {
+        const w = Math.min(1, f.t / FALL_IN) * (1 - f.out);
+        const e = w * w * (3 - 2 * w);
+        const rad = 5;
+        const a0 = Math.atan2(P.x - b.x, P.z - b.z) + f.side + f.t * 0.02;
+        const fx = b.x + Math.sin(a0) * rad;
+        const fz = b.z + Math.cos(a0) * rad;
+        const fy = Math.max(groundAt(fx, fz) + 0.8, b.y + 2.1);
+        const here = camera.position.clone();
+        camera.position.set(here.x + (fx - here.x) * e, here.y + (fy - here.y) * e, here.z + (fz - here.z) * e);
+        camera.lookAt(x + (b.x - x) * e, camTgt.y + (b.y + 0.7 - camTgt.y) * e, z + (b.z - z) * e);
+      }
+    }
     void dt;
   }
 
@@ -6136,13 +6168,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       // fades from zero where the shafts appear (dayK 0.5), so they do not pop in at a fixed hour
       ((world.shafts[0].material as THREE.MeshBasicMaterial).opacity = 0.1 * THREE.MathUtils.smoothstep(dayK, 0.5, 0.8) * (reg === "forest" ? 1 : 0.5));
     const litBoss = zoneBoss();
-    const bossLit = litBoss && litBoss.stageLight && litBoss.active && litBoss.st !== "dead";
+    const bossLit = litBoss && litBoss.stageLight && ((litBoss.active && litBoss.st !== "dead") || fallShot?.b === litBoss);
     stage.intensity += ((bossLit ? 60 : 0) - stage.intensity) * Math.min(1, rdt * 2);
     if (litBoss) stage.position.set(litBoss.x, litBoss.y + 6.5, litBoss.z - 1.5);
     // a hand lantern's worth of warm light around the player where there is no sky
     const dim = mode === "title" || mode === "select" || mode === "create" ? 0 : ZONES[P.zone].indoor ? (openSky ? 0.7 : 1) : night * 0.45;
     // while a boss is being shown, the same light keys it from the camera so it is not a silhouette
-    const keyed = introCam > 0.4;
+    const keyed = introCam > 0.4 || !!fallShot;
     lantern.intensity += ((keyed ? 55 : dim * 7) - lantern.intensity) * Math.min(1, rdt * 3);
     lantern.distance = keyed ? 26 : 13;
     if (keyed) lantern.position.set(camera.position.x, camera.position.y + 0.8, camera.position.z);
@@ -6599,6 +6631,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         placeName = zb.def.name;
         placeSub = zb.def.title;
       }
+      if (zb.st === "dying" && lastBossSt !== "dying" && lastBossSt !== "dead" && !P.dead && Math.hypot(P.x - zb.x, P.z - zb.z) < 30) bossFell(zb);
       lastBossSt = zb.st;
       zb.update(dt, inArena);
       if (zb.st === "dead" && !bossFinished.has(zb.def.id) && bossDoneT < 0) {
@@ -6690,6 +6723,21 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     void rdt;
   }
 
+  /** The moment a boss goes down: its name is said, and the view turns to it from the side nothing stands in. */
+  function bossFell(b: Boss) {
+    showBanner(b.def.name.split(",")[0], "has fallen", "fell");
+    if (FREEZE || CALM_FLASH) return;
+    const a0 = Math.atan2(P.x - b.x, P.z - b.z);
+    const open = (side: number) => {
+      let n = 0;
+      for (let s = 1.5; s <= 5.4; s += 0.4, n++) if (env.col.hit(b.x + Math.sin(a0 + side) * s, b.z + Math.cos(a0 + side) * s, 0.3)) break;
+      return n;
+    };
+    // beside the hero rather than behind: the body is what is looked at
+    const sides = [1, -1, 1.4, -1.4, 1.9, -1.9, 2.4, -2.4];
+    fallShot = { b, t: 0, down: 0, out: 0, side: sides.reduce((best, x) => (open(x) > open(best) ? x : best), sides[0]) };
+  }
+
   function finishCookie() {
     if (online) return void finishBoss("cookie");
     flags.cookie = true;
@@ -6741,6 +6789,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     frames++;
     frameN++;
     perfHud.frame(real);
+    if (banners.tick(Math.min(0.05, real), !!loadingZone || (mode !== "play" && mode !== "talk"))) push();
     fpsT += real;
     if (fpsT > 1) {
       fps = frames / fpsT;
@@ -7287,7 +7336,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       case "rewardClose":
         reward = null;
         mode = "play";
-        say(rewardBoss === "cookie" ? "The toys go still. Cookie's Core ticks against your ribs." : rewardBoss === "boe" ? "Boe's collar is light in your hand. Elspeth is in Harrenvale." : "The Keep is quiet.");
+        say(rewardBoss === "cookie" ? "The toys go still. Cookie's Core ticks against your ribs." : rewardBoss === "boe" ? "Boe's collar is light in your hand. Elspeth is in Harrenvale." : rewardBoss === "finlay" ? "The Keep is quiet." : REWARD_TEXT[rewardBoss]?.seal ?? "It is over.");
         push();
         return;
       case "endClose":
@@ -8090,10 +8139,6 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       questT = 1;
       questTick();
     }
-    if (banner && performance.now() - banner.at > 5200) {
-      banner = null;
-      push();
-    }
   }
 
   // ------------------------------------------------------------ progression, quests and shops
@@ -8112,8 +8157,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     };
   }
 
-  function showBanner(title: string, sub: string) {
-    banner = { title, sub, at: performance.now() };
+  function showBanner(title: string, sub: string, kind?: BannerKind) {
+    banners.show(title, sub, kind);
+    bannerAt = performance.now();
     push();
   }
 
@@ -8230,16 +8276,16 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     // a boss reveal has the middle of the screen to itself
     if (introCam > 0 || performance.now() - placeAt < 4200) {
       /* wait */
-    } else if (deedQueue.length && deedT <= 0 && (!banner || performance.now() - banner.at > 4000)) {
+    } else if (deedQueue.length && deedT <= 0 && (!banners.view || performance.now() - bannerAt > 4000)) {
       showBanner("DEED DONE", deedQueue.shift()!);
       audio.quest();
       deedT = 4.5;
-    } else if (markQueue.length && deedT <= 0 && (!banner || performance.now() - banner.at > 4000)) {
+    } else if (markQueue.length && deedT <= 0 && (!banners.view || performance.now() - bannerAt > 4000)) {
       const [name, boon] = markQueue.shift()!;
       showBanner("THE MARCH MARKS YOU", `${name} · ${boon}`);
       audio.quest();
       deedT = 5.5;
-    } else if (techQueue.length && deedT <= 0 && (!banner || performance.now() - banner.at > 4000)) {
+    } else if (techQueue.length && deedT <= 0 && (!banners.view || performance.now() - bannerAt > 4000)) {
       const id = techQueue.shift()!;
       const t = TECHNIQUES.find((q) => q.id === id);
       if (t) showBanner("A TECHNIQUE OPENS", `${t.name} · take it into focus in the journal`);
@@ -8441,7 +8487,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       P.stam = P.maxStam;
       sparks.burst(40, P.x, P.y + 1.2, P.z, 3, 0xffd86a, 1.2, 0.22, { up: 3, grav: -0.5 });
       audio.reward();
-      showBanner("Level " + level, `Health ${P.maxHp} · Stamina ${P.maxStam}` + (talentFree(level, talents) > 0 ? " · A talent point to spend in the journal" : ""));
+      showBanner("Level " + level, `Health ${P.maxHp} · Stamina ${P.maxStam}` + (talentFree(level, talents) > 0 ? " · A talent point to spend in the journal" : ""), "level");
     }
     push();
   }
@@ -9107,7 +9153,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       pendingTips.clear();
       quests = {};
       questWait.clear();
-      banner = null;
+      banners.clear();
+      fallShot = null;
       level = c.level ?? 1;
       applyChar(c, false);
       // DISC-01: with the level known, settle which Techniques are open. A save from before Techniques hears of them once, together.
@@ -9364,7 +9411,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     },
     talents: () => ({ ...talents, free: talentFree(level, talents), maxHp: P.maxHp, maxStam: P.maxStam }),
     /** DISC-01: what is open, what is in focus, and what the focused Techniques would do right now */
-    techniques: () => ({ open: openTechniques(level, { c: markCodex(), deaths }), focus: [...focus], slots: focusSlots(level), rush: tech.rush(playTime), kindled: tech.kindled(playTime), speedMul: tech.speedMul(playTime), standWait: tech.standWait(playTime), shock: tech.shockRadius(), glint: tech.glintRange(), queued: techQueue.length, ready: techReady, banner: banner?.title ?? "" }),
+    techniques: () => ({ open: openTechniques(level, { c: markCodex(), deaths }), focus: [...focus], slots: focusSlots(level), rush: tech.rush(playTime), kindled: tech.kindled(playTime), speedMul: tech.speedMul(playTime), standWait: tech.standWait(playTime), shock: tech.shockRadius(), glint: tech.glintRange(), queued: techQueue.length, ready: techReady, banner: banners.view?.title ?? "" }),
     /** test hook: counts toward a codex tally a Mark reads (parries, dodges, falls, em, ga, crafts), then re-reads Marks and Techniques */
     tally: (k: "parries" | "dodges" | "falls" | "em" | "ga" | "crafts", n: number) => {
       codex[k] = (codex[k] ?? 0) + n;
@@ -9392,6 +9439,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     strike: (id: string, dmg: number) => {
       const b = bosses.get(id);
       return b ? bossHit(b, dmg, true, false) : 0;
+    },
+    /** where a boss's body stands on this screen (0..1 across and down), or null when it is not in the picture */
+    bossOnScreen: (id: string) => {
+      const b = bosses.get(id);
+      if (!b || b.def.zone !== P.zone) return null;
+      const v = new THREE.Vector3(b.x, b.y + 0.6, b.z).project(camera);
+      return v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1 ? { x: (v.x + 1) / 2, y: (1 - v.y) / 2, shot: !!fallShot } : null;
     },
     bossState: (id: string) => {
       const b = bosses.get(id);

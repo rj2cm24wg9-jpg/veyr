@@ -37,7 +37,10 @@ export class Particles {
         void main() {
           vC = pcolor;
           vec4 mv = modelViewMatrix * vec4(position, 1.0);
-          gl_PointSize = min(256.0, psize * uScale / max(0.1, -mv.z));
+          float d = max(0.1, -mv.z);
+          // at arm's length a spark must not cover the foe behind it, and nothing should sit on the lens
+          gl_PointSize = min(256.0, uScale * min(psize / d, ${additive ? "mix(0.025, 1.0, smoothstep(1.5, 8.0, d))" : "1.0"}));
+          vC.a *= smoothstep(0.25, 0.9, d);
           gl_Position = projectionMatrix * mv;
         }`,
       fragmentShader: /* glsl */ `

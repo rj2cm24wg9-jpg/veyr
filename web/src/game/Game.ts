@@ -69,7 +69,7 @@ import { chartOf, type Chart } from "./data/chart";
 import { HOME, mayRecall } from "./data/home";
 import { revealSurvey } from "./data/discovery";
 import { PORTALS, SHRINES, STATIONS, STATION_NAMES, ZONES, firstPortalToward, toWorld, zoneAt, type PortalDef, type Station, type ZoneId } from "./data/zones";
-import { CAVE_BY_ID, CAVE_TIERS, caveWarning, isCave, levelText } from "./data/caves";
+import { CAVE_DAYLIGHT_Z, CAVE_BY_ID, CAVE_TIERS, caveWarning, isCave, levelText } from "./data/caves";
 import { buildOverworld, type NodeDef, type Overworld } from "./world/overworld";
 import { STARTER_EXIT } from "./world/excavationProtection";
 import { buildMeshy20 } from "./world/meshy20";
@@ -5783,7 +5783,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     for (let s = 0.6; s <= camDist && !FREEZE; s += 0.3) {
       const x = camTgt.x + dirX * s;
       const z = camTgt.z + dirZ * s;
-      const mineWall = (P.zone === "mine" && (z < 0.75 || z > 86.25 || blockedAt(x, z))) || (isCave(P.zone) && blockedAt(x, z));
+      const mineWall = (P.zone === "mine" && (z < 0.75 || z > 86.25 || blockedAt(x, z))) || (isCave(P.zone) && (z < CAVE_DAYLIGHT_Z + 0.6 || blockedAt(x, z)));
       if (mineWall || env.col.hit(x, z, 0.25)) {
         dist = mineWall ? Math.max(0.25, s - 0.65) : Math.max(2.4, s - 0.35);
         if (!mineWall) lift = (camDist - dist) * 0.55;

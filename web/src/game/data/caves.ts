@@ -264,6 +264,9 @@ function wobble(seed: number) {
 
 const layouts = new Map<string, CaveLayout>();
 
+/** Where the daylight hangs in every cave's way out (cave-local z). Nothing is built beyond it, so the camera stops short of it. */
+export const CAVE_DAYLIGHT_Z = -1.2;
+
 /** The cave's rooms and tunnels, from its seed. Cached: everything asks for the same one. */
 export function caveLayout(def: CaveDef): CaveLayout {
   const hit = layouts.get(def.id);

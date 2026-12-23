@@ -87,6 +87,8 @@ try {
     await h.settle(4);
     const prompt = await h.V("prompt");
     if (!c.flag && !c.vein) check(String(prompt).includes(c.name) && String(prompt).includes(t.name), `${c.id}: the prompt names it and its danger ("${prompt}")`);
+    const cut = await h.page.evaluate(() => { const s = document.querySelector(".vm-prompt span"); if (!s) return null; const a = s.getBoundingClientRect(), b = s.parentElement.getBoundingClientRect(); return s.scrollWidth > s.clientWidth + 1 || a.top < b.top - 1 || a.bottom > b.bottom + 1 || b.left < 0 || b.right > innerWidth; });
+    check(cut === false, `${c.id}: the whole prompt can be read on screen`);
     // the picture is taken from where you stand when you climb out, looking at the mouth
     step("to the viewpoint");
     await go(w.x - Math.sin(c.yaw) * 3, w.z - Math.cos(c.yaw) * 3, c.host);
@@ -144,8 +146,11 @@ try {
       check(back && back.open, `${c.id}: the way out is open`);
       await waitZone(c.host);
     } else {
-      const exit = PORTALS.find((p) => p.id === `${c.id}_${c.host}`);
-      check(exit && exit.from === c.id && exit.to === c.host, `${c.id}: a way out leads back to ${c.host}`);
+      await go(caveOx(CAVES.indexOf(c)), 1, c.id);
+      const say = String(await h.V("prompt"));
+      await h.V("interact");
+      const outside = await waitZone(c.host).then(() => true, () => false);
+      check(/^Climb out/.test(say) && outside, `${c.id}: "${say}" leads back to ${c.host}`);
     }
   }
   check(h.errors.length === 0, `no page errors (${h.errors.slice(0, 3).join(" | ")})`);

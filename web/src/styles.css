@@ -1327,6 +1327,19 @@ input {
   border-radius: var(--r-sm);
 }
 .vm-prompt svg { flex-shrink: 0; }
+/* a cave's name, danger and warning: all of it is read before going in, so it wraps and is never cut */
+.vm-prompt.is-long {
+  width: max-content;
+  height: auto;
+  min-height: 46px;
+  padding: 6px 14px 6px 12px;
+  border-radius: 16px;
+  font-size: var(--fs-body-s);
+  line-height: 1.25;
+  white-space: normal;
+  text-align: left;
+}
+.vm-prompt.is-long span { overflow: visible; }
 .vm-prompt-announcement {
   position: absolute;
   width: 1px;

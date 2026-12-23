@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { CAVE_BY_ID, CAVE_TIERS, caveLayout, levelText, onRoomWall, type CaveBiome, type CaveDef, type CaveId, type Room } from "../../data/caves";
+import { CAVE_BY_ID, CAVE_DAYLIGHT_Z, CAVE_TIERS, caveLayout, levelText, onRoomWall, type CaveBiome, type CaveDef, type CaveId, type Room } from "../../data/caves";
 import { ORES, SEAMS, oreGlows } from "../../data/mining";
 import { ZONES } from "../../data/zones";
 import { Batch, WATER, boxUV, painted } from "../../engine/kit";
@@ -171,7 +171,7 @@ function buildCave(def: CaveDef, { M, col, players, hurt, say, shake }: ZoneEnv)
     const f = new Frame(X, groundAt(X, 0.5), 0.4, 0);
     for (const s of [-1, 1]) box(def.biome === "ruin" ? "stoneGrey" : "planksDark", f, 0.4, 3.6, 0.5, s * 1.7, 1.8, 0, def.biome === "ruin" ? 0x9a948c : 0x8c6750);
     box(def.biome === "ruin" ? "stoneGrey" : "planksDark", f, 4.2, 0.4, 0.55, 0, 3.7, 0, def.biome === "ruin" ? 0x9a948c : 0x8c6750);
-    put(ctx, "window", new THREE.BoxGeometry(3.0, 3.5, 0.08), f, 0, 1.75, -1.6, 0, 0, 0, 0xdfeaff, false);
+    put(ctx, "window", new THREE.BoxGeometry(3.0, 3.5, 0.08), f, 0, 1.75, CAVE_DAYLIGHT_Z - 0.4, 0, 0, 0, 0xdfeaff, false);
     ctx.glows.push({ x: X, y: 2.2, z: -0.8, size: 7, color: 0xcfe0ff });
     lights.push({ x: X, y: 2.4, z: -0.6, color: 0xcfe0f4, reach: 13, power: 1.4 });
   }

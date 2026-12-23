@@ -38,9 +38,9 @@ export function buildDome() {
       uDuskWarm: color(0xf09a55),
       uDuskCool: color(0x6b5a8c),
       // the late afternoon, before the rose comes
-      uGoldTop: color(0xb08a5c),
-      uGoldMid: color(0xf0ac3c),
-      uGoldWarm: color(0xffc232),
+      uGoldTop: color(0xac9450),
+      uGoldMid: color(0xeec232),
+      uGoldWarm: color(0xffd628),
       uGoldCool: color(0xb89472),
       // sunrise is the same sky in rose and cooler violet, so morning does not read as evening
       uDawn: { value: 0 },

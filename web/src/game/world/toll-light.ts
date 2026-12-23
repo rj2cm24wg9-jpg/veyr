@@ -23,9 +23,9 @@ const SHAFT = 0, HALO = 1, POOL = 2, MOTE = 3, LAMP = 4;
 
 /** Where each shaft lands, in the bell-house's own directions (+z the road, +x the yard), and how wide it has grown. */
 export const SHAFTS: readonly (readonly [x: number, z: number, wide: number, power: number])[] = [
-  [-2.9, 5.4, 1.5, 0.8], [0.3, 6.6, 1.9, 1], [3.3, 5.2, 1.4, 0.85],
-  [6.2, 2.0, 1.6, 0.9], [6.4, -1.9, 1.4, 0.75],
-  [-5.4, 0.7, 1.5, 0.7], [0.6, -5.2, 1.5, 0.6],
+  [-2.7, 5.2, 1.7, 0.7], [0.4, 6.4, 2.3, 1], [3.2, 4.8, 1.6, 0.8],
+  [5.2, 1.8, 1.9, 0.6], [5.0, -1.9, 1.6, 0.45],
+  [-5.0, 0.7, 1.8, 0.55], [0.6, -4.8, 1.7, 0.5],
 ];
 
 const VERT = /* glsl */ `
@@ -58,7 +58,9 @@ void main() {
     mv = vec4(p + side / max(face, 1e-3) * position.x * mix(a.w, b.w, s), 1.0);
     vS = vec2(s, seed);
   } else if (kind.x > 1.5 && kind.x < 2.5) {  // a pool, laid along the slope
-    at += vec3(position.x, position.x * b.x - position.y * b.y, -position.y) * a.w;
+    // drawn out the way its shaft falls, so that the two read as one stroke
+    vec2 way = vec2(cos(kind.w), sin(kind.w)), q = way * position.x * 1.5 + vec2(-way.y, way.x) * position.y * 0.85;
+    at += vec3(q.x, q.x * b.x + q.y * b.y, q.y) * a.w;
     mv = viewMatrix * vec4(at, 1.0);
   } else {
     if (kind.x > 2.5) { // dust, drifting up a shaft and round
@@ -75,7 +77,7 @@ void main() {
   // the air takes it with distance, and no veil is drawn over a player who walks through it
   vPow *= exp(-d * 0.013) * smoothstep(${SEEN}.0, ${SEEN - 25}.0, d);
   if (kind.x < 0.5 || kind.x > 2.5) vPow *= smoothstep(0.8, 3.5, d);
-  vPow *= kind.x < 0.5 ? mix(0.72, 0.5, uNight) : kind.x < 1.5 ? mix(0.95, 0.9, uNight) : kind.x < 2.5 ? mix(0.3, 0.5, uNight) : mix(0.7, 1.0, uNight);
+  vPow *= kind.x < 0.5 ? mix(0.52, 0.5, uNight) : kind.x < 1.5 ? mix(0.95, 0.9, uNight) : kind.x < 2.5 ? mix(0.26, 0.32, uNight) : mix(0.7, 1.0, uNight);
   gl_Position = projectionMatrix * mv;
 }`;
 const FRAG = /* glsl */ `
@@ -85,9 +87,9 @@ void main() {
   if (vKind < 0.5) {
     float x = abs(vP.x);
     // two soft strokes laid over each other, a little off, as a brush would leave them
-    float core = exp(-x * x * 9.0) * 0.7, wash = (1.0 - x) * (1.0 - x) * 0.5;
-    float grain = 0.86 + 0.14 * sin(vP.x * 7.0 + vS.y * 9.0);
-    f = (core + wash) * grain * (1.0 - x * x) * smoothstep(0.0, 0.06, vS.x) * pow(1.0 - vS.x, 0.9);
+    float core = exp(-x * x * 7.0) * 0.5, wash = (1.0 - x) * (1.0 - x) * 0.6;
+    float grain = 0.8 + 0.2 * sin(vP.x * 5.0 + vS.y * 9.0) * sin(vS.x * 6.0 + vS.y * 5.0);
+    f = (core + wash) * grain * (1.0 - x * x) * smoothstep(0.0, 0.06, vS.x) * pow(1.0 - vS.x, 1.35) * 1.25;
     rgb = mix(vec3(1.0, 0.5, 0.15), vec3(1.0, 0.34, 0.07), vS.x);
   } else {
     float r = dot(vP, vP);
@@ -121,8 +123,8 @@ export function buildTollLight(put: typeof Put, ctx: Ctx, f: Frame, root: Object
   ctx.lamps.push(f.at(0, HEART, 1.6));
 
   const a: number[] = [], b: number[] = [], kind: number[] = [];
-  const add = (p: Vector3, size: number, to: Vector3, wide: number, what: number, power: number) => {
-    a.push(p.x, p.y, p.z, size); b.push(to.x, to.y, to.z, wide); kind.push(what, power, r(), 0);
+  const add = (p: Vector3, size: number, to: Vector3, wide: number, what: number, power: number, way = 0) => {
+    a.push(p.x, p.y, p.z, size); b.push(to.x, to.y, to.z, wide); kind.push(what, power, r(), way);
   };
   const none = new Vector3();
   for (const [x, z, wide, power] of SHAFTS) {
@@ -130,13 +132,13 @@ export function buildTollLight(put: typeof Put, ctx: Ctx, f: Frame, root: Object
     to.y = ctx.h(to.x, to.z) - 0.1;
     add(from, 0.3, to, wide, SHAFT, power);
     const slope = (dx: number, dz: number) => (ctx.h(to.x + dx, to.z + dz) - ctx.h(to.x - dx, to.z - dz)) / (2 * (dx + dz));
-    const lit = to.clone().lerp(from, 0.06);
+    const lit = to.clone().lerp(from, 0.16);
     lit.y = ctx.h(lit.x, lit.z) + 0.07;
-    add(lit, wide * 1.25, new Vector3(slope(1, 0), slope(0, 1), 0), 0, POOL, power);
+    add(lit, wide * 1.25, new Vector3(slope(1, 0), slope(0, 1), 0), 0, POOL, power, Math.atan2(to.z - from.z, to.x - from.x));
     for (let k = 0; k < 3; k++) add(from.clone().lerp(to, 0.25 + r() * 0.5), 0.028 + r() * 0.02, none, 0, MOTE, power);
   }
   add(f.at(0, HEART + 0.25, 0), 1.5, new Vector3(0.7, 0, 0), 0, HALO, 1);
-  add(f.at(0, HEART, 0), 2.6, new Vector3(-1, 0, 0), 0, HALO, 0.28);
+  add(f.at(0, HEART, 0), 2.6, new Vector3(-1, 0, 0), 0, HALO, 0.16);
 
   const geo = new InstancedBufferGeometry();
   geo.setAttribute("position", new Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));

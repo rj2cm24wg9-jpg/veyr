@@ -13,7 +13,7 @@ from hearthfen_kit import DARK, GOLD, IRON, MOSS, Piece, write
 ASHLAR = ((0x9a, 0x92, 0x82), (0x86, 0x7f, 0x72), (0xa6, 0x9c, 0x88), (0x7a, 0x74, 0x6a))
 BRICK = ((0x7c, 0x4b, 0x38), (0x6c, 0x40, 0x32), (0x88, 0x55, 0x3e), (0x5e, 0x3a, 0x30))        # the doorway they walled up
 SLATE = ((0x4c, 0x50, 0x56), (0x42, 0x46, 0x4c), (0x57, 0x5a, 0x5c))
-COPPER, VERDIGRIS = (0xa8, 0x68, 0x38), (0x5c, 0x7c, 0x68)
+COPPER, VERDIGRIS = (0x74, 0x48, 0x2a), (0x5c, 0x7c, 0x68)
 
 p = Piece(41)
 p.box((0, 0.2, 0), (2.7, 0.9, 2.7), ASHLAR[3], (0, 0.02, 0), 0.03, 0.95, skip=("bottom",))         # deep enough for the verge's slope
@@ -63,6 +63,7 @@ p.lathe((0, 5.86, 0), [(0, 0.2), (0.12, 0.17), (0.2, 0.05), (0.62, 0.02), (0.7, 
 
 # the bell, with a green lip where the rain runs off it, and its clapper
 p.lathe((0, 3.06, 0), [(0, 0.47), (0.07, 0.45), (0.2, 0.36), (0.5, 0.28), (0.72, 0.25), (0.84, 0.15), (0.88, 0)], COPPER, 10)
+p.lathe((0, 3.27, 0), [(0, 0.375), (0.05, 0.36)], GOLD, 10)
 p.lathe((0, 3.04, 0), [(0, 0.49), (0.05, 0.49)], VERDIGRIS, 10)
 p.rod((0, 3.9, 0), (0, 4.22, 0), 0.06, IRON)
 p.ball((0, 3.0, 0), 0.09, IRON, 1.2, 0)

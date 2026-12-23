@@ -67,7 +67,7 @@ export default defineConfig({
         manualChunks(id) {
           // Hearthfen market set pieces (packed mesh data + builders) get their own cached chunk so
           // Game-*.js stays under the 900 kB budget; still a static dependency, loaded with the game.
-          if (/\/src\/game\/(world\/hearthfen-[^/]+|(world|data)\/second-bell)\.ts$/.test(id)) return "hearthfen";
+          if (/\/src\/game\/(world\/hearthfen-[^/]+|(world|data)\/second-bell|systems\/timber)\.ts$/.test(id)) return "hearthfen";
           // its people: their rounds, their evening, their name plates and their bodies
           if (/\/src\/game\/(play\/(village-[^/]+|npc-plates)|engine\/crowd)\.ts$/.test(id)) return "hearthfen";
           // The ore seams' packed rocks and spoil tub: data alone, for the same reason.

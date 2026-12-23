@@ -50,3 +50,6 @@ export function heapAt(age: number, respawn: number): number {
   const grown = Math.min(1, (Math.floor(turns) + into * into * (3 - 2 * into)) / LUMPS);
   return HEAP_LOW + (HEAP_GROWN - HEAP_LOW) * grown;
 }
+
+/** How hard a rock is, 0 to 1, from the blows it takes: loose stone 0, the deepest ores 1. */
+export const temper = (hits: number) => Math.max(0, Math.min(1, (hits - 3) / 4));

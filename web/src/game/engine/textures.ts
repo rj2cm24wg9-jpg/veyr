@@ -31,6 +31,72 @@ function make(key: string, w: number, h: number, paint: Paint, opts: { repeat?: 
   return t;
 }
 
+/** How a painted texture becomes relief. `depth` is the strength; `darkProud` for paint where the dark parts stand out (beams). */
+export type ReliefOptions = { depth: number; darkProud?: boolean; wear?: number };
+
+/** RGBA pixels (canvas order) to a relief map in texture order: tangent-space normal in RGB, a roughness multiplier in A. */
+export function reliefPixels(src: ArrayLike<number>, w: number, h: number, o: ReliefOptions) {
+  const n = w * h;
+  const raw = new Float32Array(n);
+  let mean = 0;
+  for (let i = 0; i < n; i++) {
+    const l = (src[i * 4] * 0.2126 + src[i * 4 + 1] * 0.7152 + src[i * 4 + 2] * 0.0722) / 255;
+    raw[i] = o.darkProud ? 1 - l : l;
+    mean += raw[i];
+  }
+  mean /= n;
+  // soften single-pixel speckle, which is paint rather than shape
+  const hgt = new Float32Array(n);
+  for (let y = 0; y < h; y++) {
+    const u = ((y + h - 1) % h) * w, c = y * w, d = ((y + 1) % h) * w;
+    for (let x = 0; x < w; x++) {
+      const l = (x + w - 1) % w, r = (x + 1) % w;
+      hgt[c + x] = raw[c + x] * 0.36 + (raw[c + l] + raw[c + r] + raw[u + x] + raw[d + x]) * 0.16;
+    }
+  }
+  const out = new Uint8Array(n * 4);
+  const wear = o.wear ?? 0.5;
+  for (let y = 0; y < h; y++) {
+    const u = ((y + h - 1) % h) * w, c = y * w, d = ((y + 1) % h) * w;
+    const row = (h - 1 - y) * w; // a canvas starts at the top, a texture at the bottom
+    for (let x = 0; x < w; x++) {
+      const nx = (hgt[c + ((x + w - 1) % w)] - hgt[c + ((x + 1) % w)]) * o.depth;
+      const ny = (hgt[d + x] - hgt[u + x]) * o.depth;
+      const len = Math.hypot(nx, ny, 1);
+      const i = (row + x) * 4;
+      out[i] = (nx / len * 0.5 + 0.5) * 255;
+      out[i + 1] = (ny / len * 0.5 + 0.5) * 255;
+      out[i + 2] = (0.5 / len + 0.5) * 255;
+      // raised parts are rubbed smooth, joints and hollows stay rough
+      out[i + 3] = Math.min(1, Math.max(0.55, 0.9 - (hgt[c + x] - mean) * wear)) * 255;
+    }
+  }
+  return out;
+}
+
+const reliefCache = new Map<THREE.Texture, THREE.DataTexture | null>();
+/** The relief map for one of this file's painted textures; null where the canvas cannot be read. */
+export function reliefTex(map: THREE.Texture, o: ReliefOptions): THREE.DataTexture | null {
+  const hit = reliefCache.get(map);
+  if (hit !== undefined) return hit;
+  const c = map.image as HTMLCanvasElement;
+  const src = c.getContext("2d")?.getImageData(0, 0, c.width, c.height)?.data;
+  let t: THREE.DataTexture | null = null;
+  if (src) {
+    t = new THREE.DataTexture(reliefPixels(src, c.width, c.height, o), c.width, c.height);
+    t.wrapS = map.wrapS;
+    t.wrapT = map.wrapT;
+    t.magFilter = THREE.LinearFilter;
+    t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.generateMipmaps = true;
+    t.anisotropy = map.anisotropy;
+    t.userData.owner = "shared";
+    t.needsUpdate = true;
+  }
+  reliefCache.set(map, t);
+  return t;
+}
+
 const rgb = (r: number, g: number, b: number, a = 1) => `rgba(${r | 0},${g | 0},${b | 0},${a})`;
 
 function speckle(g: CanvasRenderingContext2D, w: number, h: number, r: Rand, n: number, lo: number, hi: number, size: number, alpha = 1) {

@@ -745,7 +745,7 @@ The design bible’s 150 ms figure is withdrawn.
 
 URP mobile-friendly asset. Forward. One main directional. Baked GI for Hearthfen. Light probes for characters. Reflection probes only in High hero interiors. Fog is a linear or exponential volume, not volumetric on Low/Medium. Volumetrics High only, and never required for a tell.
 
-Post: color grade and a cheap vignette. Bloom High only. Motion blur off. Water: opaque plane plus normal. Terrain: tiled, painted materials, no 4 km terrain component. Vegetation: indirect instancing. Sky: static or simple cycle. Weather: material and fog preset.
+Post: color grade and a cheap vignette. Bloom High only. Motion blur on High only, with a switch in Settings, and off when the device asks for reduced motion (owner's request, 23 Dec 2026; it was off everywhere before). Water: opaque plane plus normal. Terrain: tiled, painted materials, no 4 km terrain component. Vegetation: indirect instancing. Sky: static or simple cycle. Weather: material and fog preset.
 
 ---
 

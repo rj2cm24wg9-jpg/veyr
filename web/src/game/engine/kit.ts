@@ -173,6 +173,7 @@ export function painted<T extends THREE.Material>(mat: T, amount = 1): T {
         "#include <common>",
         `#include <common>
         varying vec3 vPaintW;
+        float pMottle = 0.5;
         float pHash(vec2 p) { p = mod(p, 289.0); return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
         float pNoise(vec2 p) {
           vec2 i = floor(p), f = fract(p);
@@ -192,9 +193,19 @@ export function painted<T extends THREE.Material>(mat: T, amount = 1): T {
           float n3 = pNoise(pu * 7.0 + 51.0);
           float m = n1 * 0.55 + n2 * 0.3 + n3 * 0.15;
           float k = uPaintAmount;
+          pMottle = m;
           diffuseColor.rgb *= 1.0 + (m - 0.5) * 0.3 * k;
           diffuseColor.rgb += (n1 - 0.5) * vec3(0.018, 0.004, -0.022) * k;
         }`,
+      )
+      // no surface is evenly worn (Standard materials only: Lambert has no such chunk, so this does nothing there)
+      .replace(
+        "#include <roughnessmap_fragment>",
+        `#include <roughnessmap_fragment>
+        #ifdef VK_RELIEF
+          roughnessFactor *= texture2D(normalMap, vNormalMapUv).a;
+        #endif
+        roughnessFactor = clamp(roughnessFactor + (pMottle - 0.5) * 0.22, 0.04, 1.0);`,
       )
       .replace(
         "#include <opaque_fragment>",
@@ -851,51 +862,35 @@ export class Batch {
   }
 }
 
-/** Bake a group of meshes into one mesh with vertex colours: one draw call instead of hundreds. */
-export function flatten(group: THREE.Object3D, mat: THREE.Material) {
+/**
+ * Bake a group of meshes into one mesh with vertex colours: one draw call instead of hundreds. With `pbr`, each part's
+ * roughness and metalness go into a vertex attribute too, for a material made with `vertexPbr` (engine/surface.ts).
+ */
+export function flatten(group: THREE.Object3D, mat: THREE.Material, pbr = false) {
   group.updateMatrixWorld(true);
   const geos: THREE.BufferGeometry[] = [];
+  const shine: number[] = [];
   group.traverse((o) => {
     const m = o as THREE.Mesh;
     if (!m.isMesh) return;
     const g = m.geometry.clone();
     g.applyMatrix4(m.matrixWorld);
     if (!g.getAttribute("color")) {
-      const c = (m.material as THREE.MeshLambertMaterial).color ?? new THREE.Color(0xffffff);
+      const c = (m.material as THREE.MeshStandardMaterial).color ?? new THREE.Color(0xffffff);
       tint(g, c);
     }
     geos.push(prep(g));
+    if (pbr) {
+      const s = m.material as THREE.MeshStandardMaterial;
+      for (let i = g.getAttribute("position").count; i > 0; i--) shine.push(s.roughness ?? 0.85, s.metalness ?? 0);
+    }
   });
-  return new THREE.Mesh(merge(geos), mat);
+  const geo = merge(geos);
+  if (pbr) geo.setAttribute("pbr", new THREE.Float32BufferAttribute(shine, 2));
+  return new THREE.Mesh(geo, mat);
 }
 
 export const rand = { range, rng };
-
-/**
- * Height fog for every fogged material: air thickens below eye level and thins above it,
- * so mist pools in hollows while hilltops, towers and treetops stand clear of it.
- */
-export function installHeightFog() {
-  THREE.ShaderChunk.fog_pars_vertex = `#ifdef USE_FOG
-	varying float vFogDepth;
-	varying float vFogRise;
-#endif`;
-  THREE.ShaderChunk.fog_vertex = `#ifdef USE_FOG
-	vFogDepth = - mvPosition.z;
-	vFogRise = dot(mvPosition.xyz, vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]));
-#endif`;
-  THREE.ShaderChunk.fog_pars_fragment = THREE.ShaderChunk.fog_pars_fragment.replace("varying float vFogDepth;", "varying float vFogDepth;\n\tvarying float vFogRise;");
-  THREE.ShaderChunk.fog_fragment = `#ifdef USE_FOG
-	#ifdef FOG_EXP2
-		float fogH = mix(0.62, 1.45, exp(-max(0.0, vFogRise * 0.5 + 4.0) * 0.16));
-		float fogD = vFogDepth * fogH;
-		float fogFactor = 1.0 - exp( - fogDensity * fogDensity * fogD * fogD );
-	#else
-		float fogFactor = smoothstep( fogNear, fogFar, vFogDepth );
-	#endif
-	gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );
-#endif`;
-}
 
 /** Shared by every water surface; the game sets these once a frame. */
 export const WATER = {
@@ -956,7 +951,7 @@ export function watery<T extends THREE.Material>(mat: T, o: { flow?: [number, nu
         vec3 wN = normalize(vec3(rip.x * 0.32, 1.0, rip.y * 0.32));
         vec3 wV = normalize(cameraPosition - vWPos);
         float cosV = clamp(dot(wN, wV), 0.0, 1.0);
-        float wf = 0.03 + 0.97 * pow(1.0 - cosV, 4.0);
+        float wf = 0.02 + 0.98 * pow(1.0 - cosV, 5.0); // Schlick, for water's index of 1.33
         vec3 wR = reflect(-wV, wN);
         #ifdef USE_FOG
           vec3 hor = fogColor;
@@ -964,6 +959,11 @@ export function watery<T extends THREE.Material>(mat: T, o: { flow?: [number, nu
           vec3 hor = uWZenith;
         #endif
         vec3 skyC = mix(hor * 0.92, uWZenith, pow(clamp(wR.y, 0.0, 1.0), 0.55));
+        #ifdef USE_SHADOWMAP
+          // banks, reeds and walls where last frame's picture shows them; the sky everywhere else
+          vec4 wSsr = vkReflect(-vViewPosition, normalize((viewMatrix * vec4(wN, 0.0)).xyz), normalize(vViewPosition), 0.05);
+          skyC = mix(skyC, wSsr.rgb, wSsr.a);
+        #endif
         float sunUp = smoothstep(-0.05, 0.15, uWSun.y);
         float sd = max(dot(wR, normalize(uWSun)), 0.0);
         vec3 glit = uWSunCol * (pow(sd, 420.0) * 3.0 + pow(sd, 36.0) * 0.22) * sunUp;

@@ -2,7 +2,10 @@ import * as THREE from "three";
 import { Poser, buildRealisticHuman, poseHuman, type HumanAction, type HumanLook, type Rig } from "../engine/rig";
 import type { PlayerState } from "./env";
 import type { ZoneId } from "../data/zones";
-import { weaponModel } from "./weapons";
+import { shieldSent, weaponModel } from "./weapons";
+import { REAL_SKIN_URL, RealSkin, realSkinOn } from "../engine/realskin";
+import { clone as cloneSkinnedModel } from "three/examples/jsm/utils/SkeletonUtils.js";
+import { loadGobkit } from "./gobkit";
 import { armourFromCode } from "./gear";
 import { type ModelActor, dressAdventurer, loadMeshyPlayer, makeMeshyPlayer, poseAdventurer, poseMeshyPlayer } from "../engine/models";
 
@@ -99,7 +102,9 @@ export class RemotePlayer {
   private ac = -1;
   private phase = 0;
   private weapon = "";
-  private shield = false;
+  private shield = 0;
+  /** the hero worn over the armoured body; a plain hero model would hide the armour */
+  private skin: RealSkin | null = null;
   private held: THREE.Object3D | null = null;
   private off: THREE.Object3D | null = null;
   private armour = "";
@@ -140,6 +145,23 @@ export class RemotePlayer {
     this.actor?.dispose();
     this.actor = null;
     this.arm = null;
+    this.skin?.dispose();
+    this.skin = null;
+    if (/[a-z]/.test(this.armour) && realSkinOn()) {
+      // as the local player is dressed (Game.ts buildPlayer): weapon and shield stay on the rig, the skin adopts them
+      void loadGobkit(REAL_SKIN_URL).then((t) => {
+        if (this.rig !== rig) return;
+        const model = cloneSkinnedModel(t.scene);
+        model.traverse((o) => {
+          const m = o as THREE.Mesh;
+          if (!m.isMesh) return;
+          m.geometry.userData.owner = "shared";
+          for (const mat of Array.isArray(m.material) ? m.material : [m.material]) mat.userData.owner = "shared";
+        });
+        this.skin = new RealSkin(rig, model);
+      }, () => {});
+      return;
+    }
     const kaykit = () => {
       dressAdventurer(this.body, this.look, armourFromCode(this.armour || undefined)).then((a) => {
         if (this.rig !== rig) { a.dispose(); return; }
@@ -150,7 +172,7 @@ export class RemotePlayer {
         this.off?.parent?.remove(this.off);
         this.held = this.off = null;
         this.weapon = "";
-        this.shield = false;
+        this.shield = 0;
         if (this.net) this.gear(this.net);
       }, () => {});
     };
@@ -164,7 +186,7 @@ export class RemotePlayer {
       this.off?.parent?.remove(this.off);
       this.held = this.off = null;
       this.weapon = "";
-      this.shield = false;
+      this.shield = 0;
       if (this.net) this.gear(this.net);
     }, kaykit);
   }
@@ -181,19 +203,20 @@ export class RemotePlayer {
         (this.actor?.handR ?? this.rig.sockets.gripR).add(this.held);
       }
     }
-    if (!!n.sh !== this.shield) {
-      this.shield = !!n.sh;
+    const sh = n.sh ? n.sh : 0;
+    if (sh !== this.shield) {
+      this.shield = sh;
       if (this.off) this.off.parent?.remove(this.off);
       this.off = null;
-      if (this.shield) {
-        this.off = weaponModel("shield");
+      if (sh) {
+        this.off = weaponModel(shieldSent(sh));
         this.off.rotation.set(0, Math.PI / 2, 0);
         if (this.actor?.handL) {
           this.off.scale.multiplyScalar(k);
           this.actor.handL.add(this.off);
         } else {
           this.off.position.set(0.06, 0.05, -0.1);
-          this.rig.bones.foreL.add(this.off);
+          (this.skin?.holder("foreL") ?? this.rig.bones.foreL).add(this.off);
         }
       }
     }
@@ -228,7 +251,7 @@ export class RemotePlayer {
       // armour is part of the body mesh: rebuild it, then hang the weapon and shield again
       this.armour = n.ar ?? "";
       const old = this.rig.group;
-      this.rig = buildRealisticHuman({ ...this.look, armour: armourFromCode(n.ar) });
+      this.rig = buildRealisticHuman({ ...this.look, armour: armourFromCode(n.ar), keepArmour: true });
       this.poser = new Poser(this.rig);
       this.rig.group.position.copy(old.position);
       this.rig.group.rotation.y = old.rotation.y;
@@ -237,7 +260,7 @@ export class RemotePlayer {
       old.parent?.remove(old);
       this.held = this.off = null;
       this.weapon = "";
-      this.shield = false;
+      this.shield = 0;
       this.dress();
     }
     this.gear(n);
@@ -300,13 +323,17 @@ export class RemotePlayer {
     if (this.lift < 0.01) this.lift = 0;
   }
 
-  /** The hero carries no waving clip, so the arm is raised over whatever the body is doing. */
-  private raise(a: ModelActor) {
+  /** Neither the hero nor the code-built body under an armoured skin has a waving pose, so the arm is raised over whatever the body is doing. */
+  private raise() {
+    const a = this.actor;
     if (!this.arm) {
       // the hand that holds nothing: a shield or a bow is carried in the left
       const left = !this.net?.sh && !/bow/.test(this.net?.w ?? "");
-      const bone = (n: string) => a.root.getObjectByName("mixamorig" + (left ? "Left" : "Right") + n);
-      const upper = bone("Arm"), fore = bone("ForeArm"), hand = bone("Hand");
+      const bone = (n: string) => a?.root.getObjectByName("mixamorig" + (left ? "Left" : "Right") + n);
+      const side = left ? "L" : "R";
+      const upper = a ? bone("Arm") : this.rig.bones["arm" + side];
+      const fore = a ? bone("ForeArm") : this.rig.bones["fore" + side];
+      const hand = a ? bone("Hand") : this.rig.sockets["grip" + side];
       if (!upper || !fore || !hand) return;
       this.arm = { upper, fore, hand, rest: [upper.quaternion.clone(), fore.quaternion.clone()], side: left ? 1 : -1 };
     }
@@ -369,18 +396,22 @@ export class RemotePlayer {
       this.greet(d, me, this.action !== "none" || !!n.b || !!n.d || speed > 4.5, dt);
     }
     const waving = this.wave >= 0;
-    const hero = !!this.actor?.meshy;
+    // the KayKit stand-in, worn only if the hero failed to load, has its own cheer
+    const own = !this.actor || this.actor.meshy;
     const hp = {
-      t: time, move: (speed / 4.2) * (n.sp ? 1.45 : 1), phase: this.phase, action: waving && !hero ? "cheer" as const : this.action, at: waving && !hero ? this.wave / WAVE : this.at,
+      t: time, move: (speed / 4.2) * (n.sp ? 1.45 : 1), phase: this.phase, action: waving && !own ? "cheer" as const : this.action, at: waving && !own ? this.wave / WAVE : this.at,
       block: !!n.b && this.action === "none", armed: !!n.w && n.w !== "wpn_fists",
     };
-    if (hero) this.lower();
+    this.lower();
     if (this.actor) (this.actor.meshy ? poseMeshyPlayer : poseAdventurer)(this.actor, hp, dt);
     else poseHuman(this.poser, hp, dt);
-    if (hero && this.lift) this.raise(this.actor!);
+    if (own && this.lift) this.raise();
+    this.skin?.sync();
   }
 
   remove() {
+    this.skin?.dispose();
+    this.skin = null;
     this.rig.group.parent?.remove(this.rig.group);
     this.plate.remove();
   }

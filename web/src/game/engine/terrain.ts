@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { surface } from "./surface.ts";
 import { tag } from "./tag";
 import { clamp, distToPolyline, fbm, lerp, smoothstep } from "./noise";
 import { painted } from "./kit";
@@ -193,7 +194,7 @@ export function buildTerrain(starterExcavation = false): Terrain {
   geo.setAttribute("splat", new THREE.BufferAttribute(splat, 3));
   geo.setIndex(idx);
   geo.computeVertexNormals();
-  const mat = groundy(painted(new THREE.MeshLambertMaterial({ vertexColors: true }), 0.85));
+  const mat = groundy(painted(surface({ vertexColors: true, roughness: 0.95 }), 0.85));
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true;
   mesh.name = "terrain";
@@ -338,7 +339,7 @@ export function buildFieldTerrain(o: { ox: number; bounds: { minX: number; maxX:
   geo.setAttribute("splat", new THREE.BufferAttribute(splat, 3));
   geo.setIndex(idx);
   geo.computeVertexNormals();
-  const mesh = new THREE.Mesh(geo, groundy(painted(new THREE.MeshLambertMaterial({ vertexColors: true }), 0.85)));
+  const mesh = new THREE.Mesh(geo, groundy(painted(surface({ vertexColors: true, roughness: 0.95 }), 0.85)));
   mesh.receiveShadow = true;
   mesh.name = "terrain";
   tag(mesh, "terrain");

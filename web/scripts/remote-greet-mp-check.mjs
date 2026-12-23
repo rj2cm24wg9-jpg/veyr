@@ -1,6 +1,6 @@
 // Two players meet: the other one's name fades in as they come near enough to talk and out again beyond it, and they wave, once,
 // with a free hand and only when they have one. All of it is read from what Fen's own page draws. Temporary local realm; no outside requests.
-//   npm run mp:build && node scripts/remote-greet-mp-check.mjs [--shots <folder>] [--port 8787]
+//   npm run mp:build && node scripts/remote-greet-mp-check.mjs [--armoured] [--shots <folder>] [--port 8787]
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { launch, newPlayer, startStack, until } from "./mp/driver.mjs";
@@ -70,9 +70,15 @@ const session = { stack, browser, players: [], size: [844, 390], renderEvery: 12
 try {
   const b = await newPlayer(session, "Rowan");
   await b.V("god", true);
-  const wood = (await b.V("nodes", "wood")).find((n) => n.id === "wood_1");
-  const X = wood.x - 5, Z = wood.z + 1;
+  // inside Hearthfen's wall, where no wolf walks between the two
+  const well = (await b.V("anchors")).well;
+  const X = well.x + 3.6, Z = well.z;
   await b.teleport("over", X, Z); // away from where Fen will arrive, or they would have met already
+  // --armoured: Rowan wears iron, so is drawn as the hero skin over the game's own skeleton
+  if (process.argv.includes("--armoured")) {
+    await stack.dev("give", { char: b.char, def: "arm_iron_chest", n: 1, equip: true });
+    await b.V("refresh");
+  }
   const a = await newPlayer(session, "Fen", { code: b.code });
   await a.V("god", true);
   await a.V("setHour", 12);
@@ -115,7 +121,7 @@ try {
   check(w.waves === 0, "someone turned away does not wave", tell(w));
   await name("the name is plain near by", 5.5, (o) => o > 0.95);
 
-  await b.page.evaluate(() => { window.__fight = setInterval(() => window.__veyr.swing(false), 350); });
+  await b.page.keyboard.down("f"); // a guard held up: the hands are certainly busy, and no stamina runs out
   await meet(4);
   await follow();
   await a.page.waitForTimeout(2200);
@@ -123,7 +129,7 @@ try {
   check(w.l < 0.1, "busy hands do not wave", tell(w));
   if (shots) await a.V("renderMin", 1);
   await follow(!!shots);
-  await b.page.evaluate(() => clearInterval(window.__fight));
+  await b.page.keyboard.up("f");
   await a.page.waitForTimeout(shots ? 7000 : 5000);
   w = await stop();
   check(w.waves === 1 && w.l > 0.15 && w.r < 0.1, "face to face and at rest they wave once, with the free left hand", tell(w));

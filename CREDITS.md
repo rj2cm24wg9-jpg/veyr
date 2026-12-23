@@ -39,6 +39,7 @@ Licence basis: recorded under the Meshy library's published policy and Terms of 
 - shared_mob_wolf_a.glb — modified: embedded textures capped at 1024 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres; animation clip renamed from "Armature|Unreal Take|baselayer" to "Walk"
 - shared_npc_guardian_mossmound.glb — modified: embedded textures capped at 1024 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres; rescaled to 3
 - shared_boss_warlord_ironclad.glb — modified: embedded textures capped at 1024 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres
+- shared_boss_warlord_ironclad_lod1.glb — modified: the same model with fewer triangles (30234 to 7497), shown on the Low graphics setting
 - over_rock_boulder_weathered.glb — modified: embedded textures capped at 1024 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres; rescaled to 1.5
 - shared_prop_drum_a.glb — modified: embedded textures capped at 1024 px and re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres; rescaled to 0.6
 

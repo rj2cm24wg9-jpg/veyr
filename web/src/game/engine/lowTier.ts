@@ -3,6 +3,7 @@ import { meshy19Url } from "./meshy19.ts";
 /** PERF-02: Low-tier stand-ins: same rig, clips and KTX2 texture as the base model, fewer triangles. */
 export const LOW_TIER_MODELS: Readonly<Record<string, string>> = {
   [meshy19Url("shared_mob_wolf_a.glb")]: meshy19Url("shared_mob_wolf_a_lod1.glb"),
+  [meshy19Url("shared_boss_warlord_ironclad.glb")]: meshy19Url("shared_boss_warlord_ironclad_lod1.glb"),
 };
 
 let isLow: () => boolean = () => false;

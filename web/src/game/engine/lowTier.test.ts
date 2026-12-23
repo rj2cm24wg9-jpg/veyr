@@ -77,6 +77,23 @@ for (const [baseUrl, lowUrl] of Object.entries(LOW_TIER_MODELS)) {
   });
 }
 
+test("the Low warlord moves on the same skeleton and clips, at a quarter of the triangles", () => {
+  const url = "/models/shared_boss_warlord_ironclad.glb";
+  const files = [url, LOW_TIER_MODELS[url]!].map((u) => MODELS_DIR + u.split("/").pop());
+  assert.ok(readGlb(files[1]!).tris <= 7600);
+  type Rigged = { nodes: { name?: string; children?: number[] }[]; skins: { joints: number[] }[]; animations: { channels: { target: { node: number; path: string } }[] }[] };
+  const [base, low] = files.map((f) => {
+    const j = readGlbJson(f) as unknown as Rigged;
+    const name = (i: number) => j.nodes[i]!.name;
+    return {
+      joints: j.skins[0]!.joints.map(name),
+      tree: Object.fromEntries(j.nodes.map((n) => [n.name, (n.children ?? []).map(name).sort()])),
+      tracks: j.animations.map((a) => a.channels.map((c) => `${name(c.target.node)}.${c.target.path}`).sort()),
+    };
+  });
+  assert.deepEqual(low, base);
+});
+
 test("tierModelUrl selects Low stand-ins only on the Low tier", () => {
   const [baseUrl, lowUrl] = Object.entries(LOW_TIER_MODELS)[0]!;
   try {

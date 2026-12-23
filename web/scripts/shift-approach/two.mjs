@@ -1,0 +1,108 @@
+// Two real players on the way down to the Shift Below, one at a desk and one on a phone, in one world on the local realm.
+//   npm run mp:build && node scripts/shift-approach/two.mjs --out <dir> [--tier low|high] [--realm-port 8791] [--web-port 4191]
+import assert from "node:assert/strict";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { OX, arg } from "../lib/harness.mjs";
+import { launch, newPlayer, sleep, startStack, until } from "../mp/driver.mjs";
+import { mineCenter } from "../../src/game/data/mining.ts";
+import { GROVE } from "../../src/game/world/warden-line.ts";
+import { LANDING } from "../../src/game/world/shift-approach-run.ts";
+
+const out = arg("out", "/tmp/shift-approach"), tier = arg("tier", "low");
+mkdirSync(out, { recursive: true });
+const stack = await startStack({ realmPort: Number(arg("realm-port", "8791")), webPort: Number(arg("web-port", "4191")) });
+const browser = await launch();
+/** The driver's browser with this player's screen and tier, and a note of the line's state as the graphics card is given it. */
+const seat = (size, ctxOpts) => ({
+  stack, players: [], renderEvery: 8, size,
+  browser: { newContext: async (o) => {
+    const ctx = await browser.newContext({ ...o, ...ctxOpts });
+    await ctx.addInitScript((t) => {
+      try { localStorage.setItem("veyrmarch.quality", t); } catch {}
+      const gl = WebGL2RenderingContext.prototype, where = gl.getUniformLocation, set = gl.uniform1f, ours = new WeakMap();
+      window.__line = { uLit: 0, uRed: 0, uSeal: 0 }; window.__reds = 0;
+      gl.getUniformLocation = function (p, n) { const l = where.call(this, p, n); if (l && n in window.__line) ours.set(l, n); return l; };
+      gl.uniform1f = function (l, v) { const n = l && ours.get(l); if (n) { if (n === "uRed" && v > 0 && window.__line.uRed === 0) window.__reds++; window.__line[n] = v; } return set.call(this, l, v); };
+    }, tier);
+    return ctx;
+  } },
+});
+const both = (f) => Promise.all([A, B].map(f));
+const line = (p) => p.page.evaluate(() => ({ ...window.__line, reds: window.__reds }));
+const says = (p, re, timeout = 15000) => until(async () => re.test(await p.page.evaluate(() => document.body.innerText)), { timeout, every: 60 });
+const go = (p, x, z) => p.teleport("mine", x, z);
+const face = (p, pitch = 0.12) => p.state().then((s) => p.V("face", Math.atan2(OX.mine + LANDING.x - s.x, LANDING.z - s.z), pitch));
+const shot = async (p, who, name) => {
+  await p.page.evaluate(() => window.__veyr.renderMin(1)); await p.frames(3, 90000);
+  await p.page.screenshot({ path: join(out, `two-${who}-${tier}-${name}.png`), timeout: 120000 });
+  await p.page.evaluate(() => window.__veyr.renderMin(8));
+};
+const HALL = [mineCenter(38), 38], BACK = [mineCenter(50) - 0.4, 50], NEAR = [0.6, LANDING.z - 4], BESIDE = [-2.2, LANDING.z - 5.2];
+let A, B;
+
+try {
+  A = await newPlayer(seat([1280, 720], {}), "Ada");
+  B = await newPlayer(seat([390, 844], { isMobile: true, hasTouch: true, deviceScaleFactor: 2 }), "Bel", { code: A.code });
+  await both((p) => p.V("god", true));
+  await go(A, ...NEAR); await go(B, ...BESIDE); await both((p) => p.frames(4, 60000));
+  assert.ok((await both(line)).every((l) => l.uSeal === 1 && l.uLit === 0 && l.reds === 0), "held down and dark for both while Bram stands");
+
+  // Ada goes and beats Bram with her own blade; Bel is still down here, and sees the roots let go
+  await go(B, ...BACK);
+  await stack.dev("give", { char: A.char, def: "wpn_grave_blade", n: 1, equip: true });
+  await A.teleport("over", GROVE.x - 3, GROVE.z - 2);
+  const bram = () => A.V("bossState", "bram");
+  assert.ok((await until(async () => !["dormant", "intro"].includes((await bram()).st), { timeout: 40000 })).ok, "he wakes");
+  assert.ok((await until(async () => { await A.V("strike", "bram", 50); return ["dying", "dead"].includes((await bram()).st); }, { timeout: 90000, every: 280 })).ok, "beaten: " + JSON.stringify(await bram()));
+  assert.ok((await until(async () => { await A.clearModals(); return (await line(B)).uSeal === 0; }, { timeout: 30000 })).ok, "the roots let go for Bel: " + JSON.stringify(await line(B)));
+  await until(async () => { await both((p) => p.clearModals()); return (await both((p) => p.state())).every((q) => q.mode === "play"); });
+  await go(B, ...HALL); await go(A, ...BACK);
+  assert.ok((await until(async () => (await both(line)).every((l) => l.uLit > 0.3), { timeout: 20000 })).ok, "Ada's walk lights the lamps for Bel, back in the hall");
+  console.log("the roots let go for both, and one player's lamps are lit for the other");
+  await sleep(5000);
+
+  // Ada goes in, Bel watches from the line; Ada turns back, and it is called off for both
+  const before = await both(line);
+  await go(B, ...BACK); await go(A, ...BESIDE);
+  assert.ok((await until(async () => (await both(line)).every((l, i) => l.reds > before[i].reds), { timeout: 6000, every: 50 })).ok, "the bells light the line red for both");
+  const back = go(A, ...BACK);
+  assert.ok((await says(A, /The bells stop/)).ok, "called off"); await back;
+  await sleep(1500); assert.ok((await both(line)).every((l) => l.uRed === 0));
+  console.log("bells for both; called off when she turned back");
+
+  // both go in; the picture is of the bells, and then of the cage
+  await both((p) => p.frames(2, 60000));
+  await Promise.all([go(A, ...BESIDE), go(B, ...NEAR)]); await both((p) => face(p));
+  for (const p of [A, B]) assert.ok((await says(p, /Look in the cage|clear of the red/)).ok, p.name + " is told");
+  await sleep(4500);
+  await both(async (p) => { await p.clearModals(); await face(p); });
+  await shot(A, "desktop", "landed"); await shot(B, "mobile", "landed");
+  const reds = (await both(line)).map((l) => l.reds);
+  await sleep(4000);
+  assert.deepEqual((await both(line)).map((l) => l.reds), reds, "it stays down while they are there");
+  for (const p of [A, B]) {
+    await p.V("teleport", OX.mine + LANDING.x + (p === A ? -1 : 1), LANDING.z - 1.3, "mine"); await p.frames(3, 60000);
+    await p.V("interact"); assert.ok((await says(p, /Empty\. The bar/)).ok, p.name + " looks in");
+  }
+  console.log("down for both, and each can look into it");
+
+  // Bel closes the game beside it and comes back: it is down, and falls on nobody
+  await B.V("god", false); await B.V("beat"); await sleep(1500);
+  await B.closeTab(); await B.reopen(); 
+  // a shared realm wakes you in Hearthfen after a reload in the mine (Game.ts asks whether it can be mined only later), so she comes back down
+  await go(B, ...NEAR); await B.V("god", false); await sleep(4000);
+  const l = await line(B); assert.deepEqual([l.uSeal, l.reds], [0, 0], "still free of the roots, and no bells over a cage that is down");
+  console.log("reloaded, and back beside Ada: still down, no blow, health", (await B.state()).hp);
+
+  // both leave: hauled up; back in: it rings again for both
+  await B.V("god", true); await both((p) => go(p, ...HALL)); 
+  assert.ok((await until(async () => (await both(line)).every((q) => q.uLit === 0), { timeout: 40000 })).ok, "the lamps go out behind them");
+  await sleep(8000); // software frames run slower than the clock: time for the haul to end
+  const r0 = await both(line);
+  await both((p, i) => go(p, ...(i ? NEAR : BESIDE)));
+  assert.ok((await until(async () => (await both(line)).every((q, i) => q.reds > r0[i].reds), { timeout: 8000, every: 50 })).ok, "and rings again for both");
+  console.log("hauled up when both had gone, and rang again when they came back");
+  for (const p of [A, B]) { assert.deepEqual(p.errors, [], p.name); assert.deepEqual(p.rpcFails, [], p.name); }
+  console.log("ok:", tier, "no page errors, no refused calls");
+} catch (e) { for (const [p, n] of [[A, "a"], [B, "b"]]) { console.log(n, JSON.stringify(p && (await line(p).catch(() => 0)))); await p?.page.screenshot({ path: join(out, `two-failed-${tier}-${n}.png`) }).catch(() => {}); } throw e; } finally { await browser.close(); stack.stop(); }

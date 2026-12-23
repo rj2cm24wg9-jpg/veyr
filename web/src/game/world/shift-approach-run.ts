@@ -1,0 +1,147 @@
+/**
+ * The way down to the Shift Below, as plain rules: where the haulage line runs, how far its lamps have lit, and what the
+ * cage is doing. No drawing and no browser, so the tests can walk it. shift-approach.ts draws it.
+ *
+ * Everything follows from two things every client already has: whether Bram has fallen (the world's own saved flag) and
+ * where the players stand. So nothing new is saved or sent, a reload finds it as it was, and friends see the same thing.
+ */
+
+export type Spot = { x: number; z: number };
+
+/** Local to the mine. The landing is where the Shift Below comes up (bosses/shift-below.ts, SHIFT_BELOW.x and .z). */
+export const LANDING = { x: -2.5, z: 61.4 } as const;
+
+export const SHAFT = {
+  /** the line starts here, just past the Cart Hall */
+  from: 47,
+  /** the lamps wake this far ahead of whoever walks furthest down */
+  ahead: 5,
+  /** nearer than this brings the cage; further than `leave` lets it go again */
+  near: 6.2,
+  leave: 9,
+  /** the ring on the floor, as big as the fight's own (SHIFT.drop.r) */
+  r: 2.5,
+  /** three bells, this far apart, and then it falls */
+  stroke: 0.8,
+  tell: 2.5,
+  fall: 0.2,
+  /** how long it waits, with nobody by, before it is hauled up, and how long that takes */
+  linger: 1.5,
+  rise: 3,
+  dmg: 10,
+} as const;
+
+/** sealed: held down by Bram's roots. up: hanging. tell: bells. fall. down: at rest. rise: hauled up. */
+export type CageState = "sealed" | "up" | "tell" | "fall" | "down" | "rise";
+export type ShaftEvent = "wake" | "bell" | "slack" | "land" | "haul";
+
+const away = (p: Spot) => Math.hypot(p.x - LANDING.x, p.z - LANDING.z);
+/** How far down the line somebody has come: 0 at its start, 1 at the landing. Beyond the landing is all of it. */
+export const along = (z: number) => Math.max(0, Math.min(1, (z - SHAFT.from) / (LANDING.z - SHAFT.from)));
+
+export class ShaftRun {
+  st: CageState = "sealed";
+  t = 0;
+  /** 0 the cage is on the floor, 1 it hangs at the top */
+  lift = 0;
+  /** 1: Bram's roots hold it; 0: they have let go */
+  seal = 1;
+  /** how far along the line the lamps are lit, 0..1 */
+  lit = 0;
+  /** where the haul up started from */
+  private base = 0;
+  private bells = 0;
+  private seen = false;
+
+  /** Forget the visit (the zone was left): the next look finds the world as it stands, without playing it through. */
+  leave() {
+    this.seen = false;
+  }
+
+  /** `open`: Bram has fallen. `players`: everybody alive in the mine, in its own coordinates. */
+  step(dt: number, open: boolean, players: readonly Spot[]): ShaftEvent[] {
+    const out: ShaftEvent[] = [];
+    const near = players.some((p) => away(p) < SHAFT.near);
+    const by = players.some((p) => away(p) < SHAFT.leave);
+    const first = !this.seen;
+    this.seen = true;
+    if (first) {
+      this.seal = open ? 0 : 1;
+      this.bells = 0;
+      // somebody is already beside it (a friend, or you after a reload): it is down already, and falls on nobody
+      this.go(!open ? "sealed" : near ? "down" : "up");
+      this.lift = this.st === "up" ? 1 : 0;
+      this.lit = 0;
+    }
+    this.t += dt;
+
+    // called back for a rematch or another world: the roots take it again
+    if (!open && this.st !== "sealed") {
+      this.go("sealed");
+      this.lift = 0;
+    }
+    this.seal = Math.max(open ? 0 : 1, this.seal - dt / 1.6);
+
+    const deep = players.reduce((a, p) => Math.max(a, p.z), -Infinity);
+    const goal = open && deep > SHAFT.from - SHAFT.ahead ? along(deep + SHAFT.ahead) : 0;
+    const was = this.lit;
+    // the lamps run ahead of you quickly and go out behind you slowly
+    this.lit = goal > was ? Math.min(goal, was + dt * 0.55) : Math.max(goal, was - dt * 0.3);
+    if (was === 0 && this.lit > 0) out.push("wake");
+
+    if (this.st === "sealed" && open && this.seal <= 0) this.haul(out);
+    else if (this.st === "up" && near) {
+      this.go("tell");
+      this.bells = 0;
+    }
+    if (this.st === "tell") {
+      if (!by) {
+        out.push("slack");
+        this.go("up");
+      } else {
+        while (this.bells < 3 && this.t >= this.bells * SHAFT.stroke) {
+          this.bells++;
+          out.push("bell");
+        }
+        if (this.t >= SHAFT.tell) this.go("fall");
+      }
+    } else if (this.st === "fall") {
+      this.lift = Math.max(0, 1 - (this.t / SHAFT.fall) ** 2);
+      if (this.lift === 0) {
+        out.push("land");
+        this.go("down");
+      }
+    } else if (this.st === "down") {
+      if (by) this.t = 0;
+      else if (this.t > SHAFT.linger) this.haul(out);
+    } else if (this.st === "rise") {
+      const k = Math.min(1, this.t / SHAFT.rise);
+      this.lift = this.base + (1 - this.base) * k * k * (3 - 2 * k);
+      if (k === 1) this.go("up");
+    }
+    return out;
+  }
+
+  /** 0..1: how near the fall is, for the ring on the floor */
+  get warn() {
+    return this.st === "tell" ? Math.min(1, this.t / SHAFT.tell) : this.st === "fall" ? 1 : 0;
+  }
+  /** on the floor, so it is in your way and can be looked into */
+  get landed() {
+    return this.st === "down" || this.st === "sealed";
+  }
+  private go(st: CageState) {
+    this.st = st;
+    this.t = 0;
+  }
+  private haul(out: ShaftEvent[]) {
+    this.base = this.lift;
+    out.push("haul");
+    this.go("rise");
+  }
+}
+
+/** Is this spot under the cage as it lands? */
+export const under = (p: Spot) => away(p) < SHAFT.r;
+/** A warning, never a death: it leaves the last of your health alone. */
+export const blow = (hp: number) => Math.max(0, Math.min(SHAFT.dmg, Math.ceil(hp) - 1));

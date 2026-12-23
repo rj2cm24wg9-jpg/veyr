@@ -133,7 +133,7 @@ export class River {
         .replace("#include <color_fragment>", FRAGMENT_TINT)
         .replace("#include <opaque_fragment>", FRAGMENT_FACE);
     };
-    this.material.customProgramCacheKey = () => "river2";
+    this.material.customProgramCacheKey = () => "river3";
     this.mesh = tag(new THREE.Mesh(riverGeometry(courses, heightAt), this.material), "water");
     this.mesh.name = "river";
     this.mesh.receiveShadow = true;
@@ -249,6 +249,8 @@ const FRAGMENT_FACE = /* glsl */ `{
     float w = sin((r - front) * 17.0) * exp(-abs(r - front + 0.18) * 3.6) * left * left * g.w;
     n += d / max(r, 0.05) * w * 0.55;
     crest += max(w, 0.0);
+    // a pale rim runs out in front, no thinner than can be seen from where one stands
+    crest += smoothstep(0.05 + dist * 0.006, 0.0, abs(r - front + 0.1)) * left * left * min(g.w, 1.0) * 0.75;
   }
   // rain: a drop in every cell, each to its own time
   if (uRain > 0.02 && dist < 34.0) {

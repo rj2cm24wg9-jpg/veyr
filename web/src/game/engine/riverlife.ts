@@ -87,7 +87,10 @@ export function haunts(line: readonly Station[], gap: number, bank: number, seed
   return out;
 }
 
-export type Trout = { x: number; y: number; z: number; pitch: number; /** 0..1 through a leap; -1 when in the water */ air: number; /** how many times it has come up, so that each is met once */ rises: number; leaps: boolean };
+export type Trout = { x: number; y: number; z: number; pitch: number; /** 0..1 through a leap; -1 when in the water */ air: number; /** how many times it has come up, so that each is met once */ rises: number; leaps: boolean; /** 0..1 as it comes up under a fly, its back out of the water at 1 */ up?: number };
+
+/** A rise to a fly: seconds coming up, and going down again. */
+export const RISE = { up: 0.45, down: 0.95 };
 
 /** Where the trout of a haunt is at a moment, if nobody troubles it. */
 export function troutAt(h: Haunt, now: number, out: Trout): Trout {
@@ -103,8 +106,19 @@ export function troutAt(h: Haunt, now: number, out: Trout): Trout {
   out.y = h.y - 0.24;
   out.pitch = 0;
   out.air = -1;
-  out.rises = n;
-  out.leaps = leaps;
+  // whatever it did first, it takes a fly somewhere about the middle of its round
+  const fly = every * (0.42 + 0.2 * hash(h.seed * 1.7 + (n % 991)));
+  out.rises = n * 2 + (u >= fly ? 1 : 0);
+  out.leaps = leaps && u < fly;
+  // it is up at the fly at the very moment that the rings start, so it sets out before then
+  const next = u > every - RISE.up, v = next ? u - every : u > fly - RISE.up ? u - fly : u;
+  out.up = 0;
+  if (v < RISE.down && !(next ? hash(h.seed * 3.1 + ((n + 1) % 997)) < 0.62 : out.leaps && v >= 0)) {
+    const k = v < 0 ? 1 + v / RISE.up : 1 - v / RISE.down;
+    out.up = k * k * (3 - 2 * k);
+    out.y += 0.22 * out.up;
+    out.pitch = v < 0 ? 0.42 * out.up : -0.3 * Math.sin(Math.PI * k);
+  }
   if (leaps && u < LEAP.time) {
     const k = u / LEAP.time;
     out.air = k;
@@ -251,7 +265,7 @@ export class RiverLife {
   /** How many are on show, for tests and the debug hook. */
   shown() {
     const live = (v: THREE.Vector4) => v.w > 0;
-    return { frogs: this.frogs.map((f) => ({ ...f.now, state: f.state, seat: f.seat })), skimmers: this.skimmers.map((h) => ({ ...this.darters.get(h)!.now, shown: this.flits.includes(h) })), crossing: this.crossing && { lamps: this.crossing.lamps.map((l) => ({ ...l })), leaves: this.crossing.leaves.map((l) => ({ ...l })), crossed: this.crossing.crossed }, ford: this.ford?.stones, wet: this.ford && [...this.wet], fish: this.a.slice(0, FISH).filter(live).length, flies: this.a.slice(FISH, FISH + FLIES).filter(live).length, darters: this.flits.flatMap((h, i) => { const d = h && this.darters.get(h); return d ? [{ x: d.now.x, y: d.now.y, z: d.now.z, still: d.now.still, perches: d.perches.length, hx: d.home.x, hz: d.home.z, slot: i }] : []; }), hurls: this.hurls.map((h) => ({ t: h.t, skips: h.flight.skips, ashore: h.flight.ashore, touches: h.flight.legs.map((l) => ({ t: l.t + l.dur, x: l.x, y: l.y, z: l.z })), ...stoneAt(h.flight, h.t, { x: 0, y: 0, z: 0 }) })), herons: this.a.slice(STALKS, HURLED).map((v, i) => ({ x: v.x, y: v.y, z: v.z, yaw: this.b[STALKS + i].x, stab: this.b[STALKS + i].y, wing: this.b[STALKS + i].z, live: v.w > 0 })).filter((h) => h.live), hens: this.a.slice(FISH + FLIES, STALKS).map((v, i) => ({ x: v.x, y: v.y, z: v.z, wing: this.b[FISH + FLIES + i].z, live: v.w > 0 })).filter((h) => h.live), shoals: this.seen.map((s) => ({ x: s.at.x, z: s.at.z, haste: s.haste, side: Math.sign(s.pool.across), ford: s instanceof FordShoal, gathered: s instanceof FordShoal ? s.gathered : 0, fish: s.fish.map((f) => ({ ...f })) })), beds: this.nearBeds.map((b) => ({ x: b.x, z: b.z, side: b.side })), pressed: this.presses.at.filter((p) => p.w > 0).length, tris: this.mesh.geometry.drawRange.count / 3, at: this.a.map((v, i) => ({ x: v.x, y: v.y, z: v.z, fly: i >= FISH && i < FISH + FLIES, hen: i >= FISH + FLIES && i < STALKS, heron: i >= STALKS && i < HURLED, up: v.w > 0 && this.b[i].w === 1 })).filter((_, i) => live(this.a[i])), aloft: this.b.slice(0, FISH).filter((v, i) => live(this.a[i]) && v.w > 0).length };
+    return { frogs: this.frogs.map((f) => ({ ...f.now, state: f.state, seat: f.seat })), skimmers: this.skimmers.map((h) => ({ ...this.darters.get(h)!.now, shown: this.flits.includes(h) })), crossing: this.crossing && { lamps: this.crossing.lamps.map((l) => ({ ...l })), leaves: this.crossing.leaves.map((l) => ({ ...l })), crossed: this.crossing.crossed }, ford: this.ford?.stones, wet: this.ford && [...this.wet], fish: this.a.slice(0, FISH).filter(live).length, flies: this.a.slice(FISH, FISH + FLIES).filter(live).length, darters: this.flits.flatMap((h, i) => { const d = h && this.darters.get(h); return d ? [{ x: d.now.x, y: d.now.y, z: d.now.z, still: d.now.still, perches: d.perches.length, hx: d.home.x, hz: d.home.z, slot: i }] : []; }), hurls: this.hurls.map((h) => ({ t: h.t, skips: h.flight.skips, ashore: h.flight.ashore, touches: h.flight.legs.map((l) => ({ t: l.t + l.dur, x: l.x, y: l.y, z: l.z })), ...stoneAt(h.flight, h.t, { x: 0, y: 0, z: 0 }) })), herons: this.a.slice(STALKS, HURLED).map((v, i) => ({ x: v.x, y: v.y, z: v.z, yaw: this.b[STALKS + i].x, stab: this.b[STALKS + i].y, wing: this.b[STALKS + i].z, live: v.w > 0 })).filter((h) => h.live), hens: this.a.slice(FISH + FLIES, STALKS).map((v, i) => ({ x: v.x, y: v.y, z: v.z, wing: this.b[FISH + FLIES + i].z, live: v.w > 0 })).filter((h) => h.live), shoals: this.seen.map((s) => ({ x: s.at.x, z: s.at.z, haste: s.haste, side: Math.sign(s.pool.across), ford: s instanceof FordShoal, gathered: s instanceof FordShoal ? s.gathered : 0, fish: s.fish.map((f) => ({ ...f })) })), beds: this.nearBeds.map((b) => ({ x: b.x, z: b.z, side: b.side })), pressed: this.presses.at.filter((p) => p.w > 0).length, tris: this.mesh.geometry.drawRange.count / 3, at: this.a.map((v, i) => ({ x: v.x, y: v.y, z: v.z, fly: i >= FISH && i < FISH + FLIES, hen: i >= FISH + FLIES && i < STALKS, heron: i >= STALKS && i < HURLED, up: v.w > 0 && this.b[i].w === 1 })).filter((_, i) => live(this.a[i])), aloft: this.b.slice(0, FISH).filter((v, i) => live(this.a[i]) && v.w === 1).length };
   }
 
   /** Open water, for a stone: not the ford's dry tops. */
@@ -522,12 +536,14 @@ export class RiverLife {
         splash(x, h.y, z, aloft ? 0.6 : 1, aloft ? "leap" : "fall");
       }
     } else if (f.rises !== k.rises && !f.leaps && !away) { // only took a fly
-      this.river.ring(x, z, 0.6);
-      splash(x, h.y, z, 0, "rise");
+      this.river.ring(x, z, 0.9);
+      splash(x, h.y, z, 0.15, "rise");
     }
     k.rises = f.rises;
-    A.set(x, f.air >= 0 && !aloft ? h.y - 0.24 : f.y, z, 1.15 + hash(h.seed + 3) * 0.6);
-    B.set(yaw, aloft ? f.pitch : 0, haste, aloft ? 1 : 0);
+    const up = away || aloft ? 0 : f.up ?? 0;
+    A.set(x, (f.air >= 0 && !aloft) || away ? h.y - 0.24 : f.y, z, 1.15 + hash(h.seed + 3) * 0.6);
+    // over a half, it is seen as what is out of the water is
+    B.set(yaw, aloft || up ? f.pitch : 0, haste, aloft ? 1 : up * 0.7);
   }
 
   private flit(i: number, h: Haunt | undefined, s: Scene, splash: Splash) {

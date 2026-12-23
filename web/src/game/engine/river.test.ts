@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as THREE from "three";
 import { River, riverGeometry, RING_LIFE, RINGS, stations, type Course } from "./river.ts";
-import { flyAt, haunts, LEAP, lifeGeometry, RiverLife, SEEN, SHY, SHOWN, troutAt, type Body, type Scene } from "./riverlife.ts";
+import { flyAt, haunts, LEAP, lifeGeometry, RISE, RiverLife, SEEN, SHY, SHOWN, troutAt, type Body, type Scene } from "./riverlife.ts";
 import { CREEK, RIVER } from "../world/layout.ts";
 
 /** A straight ditch along +x, 1 m deep in the middle and dry 4 m out, falling half a metre between x = 40 and 41. */
@@ -142,4 +142,19 @@ test("wading leaves rings; walking the bank does not", () => {
   assert.equal(river.live(), 0);
   walk(1);
   assert.ok(river.live() >= 3);
+});
+
+test("a trout that takes a fly brings its back up out of the water, just as the rings start, without a jump", () => {
+  const h = make().spots[0], at = (now: number) => troutAt(h, now, { x: 0, y: 0, z: 0, pitch: 0, air: -1, rises: 0, leaps: false });
+  let was = at(0), n = was.rises, seen = 0, last = 0;
+  for (let t = 1 / 60; t < 900; t += 1 / 60) {
+    const f = at(t);
+    if (f.rises !== n && !f.leaps) { seen++; assert.ok(t - last < 40, `${t - last} s without one`); last = t; assert.ok(f.up! > 0.95 && f.y > h.y - 0.05, `${f.up}`); }
+    if (f.air >= 0) assert.equal(f.up, 0);
+    else if (was.air < 0 && f.rises === n) assert.ok(Math.abs(f.y - was.y) < 0.02);
+    if (f.up === 0 && f.air < 0) assert.ok(Math.abs(f.y - (h.y - 0.24)) < 1e-9);
+    [was, n] = [f, f.rises];
+  }
+  assert.ok(seen > 30 && seen < 140, `${seen} rises`);
+  assert.ok(RISE.up + RISE.down < 2);
 });

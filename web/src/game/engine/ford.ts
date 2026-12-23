@@ -160,7 +160,9 @@ function slab(s: Stone, face: number, foot: number, seed: number, spread = 0.7):
     uv.push(x * 0.5 + seed * 0.37, z * 0.5 + y * 0.5);
     // pale where feet wear it, dark where the water keeps it wet, a little moss on the shoulders of the dry ones
     const wet = Math.min(1, Math.max(0, (face + 0.09 - y) / 0.12));
-    const shade = (0.2 + 0.03 * Math.sin(seed * 3.3) + 0.03 * Math.sin(x * 7.3 + z * 5.1) + (i === 0 ? 0.03 : 0)) * (1 - 0.5 * wet) * Math.exp(-3 * Math.max(0, face - 0.12 - y));
+    // (the crowns of a ford's stones are trodden pale: that is what shows the way over from the bank)
+    const trodden = spread < 1 && i / 3 <= SIDES ? (s.top > 0 ? 0.36 : 0.3) : 0;
+    const shade = (0.2 + trodden + 0.03 * Math.sin(seed * 3.3) + 0.03 * Math.sin(x * 7.3 + z * 5.1) + (i === 0 ? 0.03 : 0)) * (1 - 0.5 * wet) * Math.exp(-3 * Math.max(0, face - 0.12 - y));
     const moss = s.top > 0 && i > 0 && y > face ? 0.35 + 0.3 * Math.sin(x * 9 + z * 7) : 0;
     col.push(shade * (1 - moss * 0.45), shade * (0.95 - moss * 0.12), shade * (0.86 - moss * 0.5));
   }

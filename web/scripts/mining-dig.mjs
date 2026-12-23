@@ -55,7 +55,12 @@ async function verify(width, height, touch, first) {
     await face(EAST, pitch);
     const { target } = await dug();
     if (process.argv.includes("--trace")) console.log("cut", pitch, JSON.stringify(target), await V("prompt"), JSON.stringify(await state().then((s) => [s.x, s.y, s.z, s.mode])));
-    if (target) assert.ok(await hold(), `one hold breaks ${target.cell} (prompt: ${await V("prompt")})`);
+    if (!target) return;
+    const from = await dug();
+    if (await hold()) return;
+    const now = await dug();
+    await shot("stuck");
+    assert.fail(`one hold breaks ${target.cell}: ${JSON.stringify({ prompt: await V("prompt"), was: from.blocks.length, now: now.blocks.length, target: now.target, hud: now.hud, state: await state() })}`);
   };
   /** Holds forward until the state asked for is reached; a real obstacle runs out the time and fails the check after it. */
   const walk = async (there, arg) => {

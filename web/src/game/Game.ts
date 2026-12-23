@@ -78,6 +78,8 @@ import { PORTALS, SHRINES, STATIONS, STATION_NAMES, ZONES, firstPortalToward, to
 import { signReads } from "./world/hearthfen-market";
 import { corrinStock } from "./world/hearthfen-stock";
 import { buildOverworld, type NodeDef, type Overworld } from "./world/overworld";
+import { createCampMeal, type CampMeal, type MealHud } from "./world/camp-meal";
+import { mealHeld } from "./systems/meal-loop.ts";
 import { SecondBell } from "./world/second-bell";
 import { NURSERY_HAND, WIFE, WORDS as BELL_WORDS, answers, storyView, wifeLines, type StoryEntry } from "./data/second-bell";
 import { STARTER_EXIT } from "./world/excavationProtection";
@@ -207,7 +209,13 @@ export type Hud = {
   /** SURVIVAL-01: this character's own hunger meter (0 to 100) and its state */
   hunger: number;
   hungerState: HungerState;
+  /** the first hot meal, while there is a step to show (world/camp-meal.ts) */
+  meal: MealHud | null;
+  /** the opening scene on the Kingsroad is playing: nothing about Hearthfen's errands belongs on screen */
+  prologue: boolean;
   ember: boolean;
+  /** this character has opened the chest by the home door */
+  homeChest: boolean;
   emberReady: boolean;
   /** the view is held on one foe */
   locked: boolean;
@@ -716,6 +724,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let loading = 0;
   let loadingZone: ZoneId | null = null;
   let world: Overworld | null = null;
+  let meal: CampMeal | null = null;
   let dun: Dungeon | null = null;
   let cookie: Cookie | null = null;
   /** every boss built so far (one per zone at most), by id */
@@ -2248,7 +2257,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       mode, ending, loading, loadingZone, name,
       hp: Math.ceil(P.hp), maxHp: P.maxHp, stam: P.stam, maxStam: P.maxStam, mana: P.mana, maxMana: P.maxMana,
       hunger: Math.round(hunger), hungerState: hungerState(hunger),
-      ember: flags.ember, emberReady: P.mana >= 8 && P.emberCd <= 0, locked: !!lockOn,
+      meal: meal?.hud() ?? null,
+      prologue: !!cold,
+      ember: flags.ember, homeChest: flags.chest, emberReady: P.mana >= 8 && P.emberCd <= 0, locked: !!lockOn,
       weapon: w.name, weaponId: w.id, shield: P.shield,
       prompt, objective: obj.text, objectiveSub: obj.sub, bearing, dist, camYaw,
       place: placeName, placeSub, placeAt, placeBoss, toast, toastId, talk,
@@ -2393,6 +2404,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     env.col = world.col;
     tagRest(world.root, "prop");
     scene.add(own(world.root, "over"));
+    const camp = world.anchors.gladeCamp;
+    meal = createCampMeal(world.root, camp, groundAt(camp.x, camp.z), meshy19Url("over_prop_roast_a.glb"));
     // MESHY-19 world props reuse existing node positions and anchors; they have no interaction of their own.
     const woods = world.nodes.filter((n) => n.kind === "wood").slice(0, 3);
     for (const n of woods) loadWorldProp(meshy19Url("over_tree_birch_a.glb"), world.root, new THREE.Vector3(n.x, n.y, n.z), 1, n.x * 0.37);
@@ -3518,7 +3531,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     for (const st of STATIONS) {
       if (!zones.has(st.zone)) continue;
       const w = toWorld(st.zone, st.x, st.z);
-      interacts.push({ x: w.x, z: w.z, r: Math.min(2.8, st.r), zone: st.zone, label: () => st.name, act: () => openBag() });
+      const fire = st.id === "glade_camp";
+      interacts.push({ x: w.x, z: w.z, r: Math.min(2.8, st.r), zone: st.zone, label: () => (fire && meal?.prompt()) || st.name, act: () => { if (fire && meal?.use()) { audio.craft(); push(); } else openBag(); } });
     }
     for (const [zid, zb] of zones) for (const it of zb.interacts ?? []) interacts.push({ ...it, zone: zid });
     secondBellPrompts();
@@ -5966,7 +5980,19 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
   }
 
+  function tickMeal(dt: number) {
+    if (!meal || !world) return;
+    const at = world.anchors.gladeCamp;
+    meal.tick(dt, {
+      key: codexId, level, hunger, bellDone: !!quests.q_bell?.done,
+      full: roomFor(items, "cons_roast") < 1,
+      held: mealHeld({ level, armoured: items.some((s) => s.equipped && ITEMS[s.def]?.kind === "armour" && ITEMS[s.def].slot !== "off" && ITEMS[s.def].defence > 0), castleBegun: isDone(quests, "q_cookie") || (quests.q_cookie?.s ?? 0) > 0 }),
+      count: (id) => countOf(items, id), away: P.zone === "over" ? Math.hypot(P.x - at.x, P.z - at.z) : null,
+    });
+  }
+
   function tickHunger(dt: number, inCombat: boolean) {
+    tickMeal(dt);
     setHunger(drainHunger(hunger, dt, inCombat));
     P.hp = starveHp(P.hp, P.maxHp, hunger, dt);
     if ((hungerSaveT += dt) >= 30) setHunger(hunger, true);
@@ -5975,6 +6001,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   /** Fill the meter after the bag has given the food up (never before, so nothing is eaten twice or for free). */
   function fed(nourish: number, name: string, healed: number) {
     setHunger(hunger + nourish, true);
+    if (!name.endsWith(" raw")) meal?.ate();
     if (nourish > 0) floater("+" + Math.round(nourish) + " food", P.x, P.y + 2.4, P.z, "info");
     say(`Ate ${name}.` + (healed > 0 ? ` +${healed} health.` : "") + ` ${hungerName(hunger)}.`);
   }

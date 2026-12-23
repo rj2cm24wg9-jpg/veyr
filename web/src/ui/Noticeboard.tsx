@@ -1,0 +1,119 @@
+import { useEffect, useState, type ReactNode } from "react";
+import type { GameApi, Hud } from "../game/Game";
+import { codes, keyLabel } from "../game/bindings";
+import { boardTally, firstTen, type Notice } from "../game/systems/first-ten.ts";
+import { REACH, canRead } from "../game/world/noticeboard-sight";
+import { Glyph, ItemIcon } from "./icons";
+import { usePanelFocus } from "./usePanelFocus";
+import "./noticeboard.css";
+
+/**
+ * Hearthfen's noticeboard. It opens as the Journal does (the same game mode, so the same quest data and the same close),
+ * and draws the first ten minutes instead of the full book.
+ */
+const ask = { board: false };
+function read(api: GameApi) {
+  ask.board = true;
+  api.journal();
+}
+
+/** The gold button (and the Interact key) while standing up to the board with nothing else in reach. */
+export function NoticeboardPrompt({ api, hud }: { api: GameApi; hud: Hud }) {
+  const [near, setNear] = useState(false);
+  const first = !!hud.view.first;
+  const there = hud.zone === "over" && !!hud.online;
+  useEffect(() => {
+    if (!there) return setNear(false);
+    const t = setInterval(() => setNear(canRead(first ? REACH.first : innerHeight > innerWidth ? REACH.tall : REACH.wide, performance.now())), 150);
+    return () => clearInterval(t);
+  }, [there, first]);
+  const show = near && there && !hud.prompt && !hud.combat && !hud.home?.building && !hud.home?.chest;
+  useEffect(() => {
+    if (!show) return;
+    const key = (e: KeyboardEvent) => {
+      if (e.repeat || !codes("interact").includes(e.code) || (e.target as HTMLElement)?.closest?.("input, textarea")) return;
+      read(api);
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [show, api]);
+  if (!show) return null;
+  return (
+    <div className="vm-cluster vm-nb-cluster">
+      <button type="button" className="vm-btn vm-prompt" onClick={() => read(api)}>
+        <Glyph name="book" size={22} />
+        <span>Read the noticeboard</span>
+        {!hud.pad && <kbd aria-hidden="true">{keyLabel(codes("interact")[0])}</kbd>}
+      </button>
+    </div>
+  );
+}
+
+/** In the Journal's place: the board if that is what was opened, otherwise the Journal passed in. */
+export function NoticeboardOr({ api, hud, children }: { api: GameApi; hud: Hud; children: ReactNode }) {
+  const [board, setBoard] = useState(() => ask.board);
+  useEffect(() => { ask.board = false; }, []);
+  return board ? <Noticeboard api={api} hud={hud} onJournal={() => setBoard(false)} /> : <>{children}</>;
+}
+
+const STAMP: Record<Notice["state"], string> = { done: "Done", now: "Start here", open: "Open", later: "Later" };
+
+function Noticeboard({ api, hud, onJournal }: { api: GameApi; hud: Hud; onJournal: () => void }) {
+  const closeRef = usePanelFocus<HTMLButtonElement>();
+  const notices = firstTen({ journal: hud.journal, level: hud.level, count: (id) => hud.items.reduce((n, i) => n + (i.id === id ? i.count : 0), 0) });
+  const { done, of } = boardTally(notices);
+  return (
+    <div className="vm-panel-screen">
+      <div className="vm-panel wide vm-game-menu vm-nb" role="dialog" aria-modal="true" aria-label="Hearthfen noticeboard">
+        <div className="vm-panel-head">
+          <h2>Hearthfen noticeboard</h2>
+          <button ref={closeRef} className="vm-icon" onClick={() => api.press("close")} aria-label="Close">
+            <Glyph name="close" size={22} />
+          </button>
+        </div>
+        <p className="vm-nb-lead">{done === of ? "Every notice here is answered. The road is yours." : `Work for a newcomer, in the order it is best done. ${done} of ${of} done.`}</p>
+        <ol className="vm-nb-list vm-scroll">
+          {notices.map((n) => <Pinned key={n.id} n={n} onFollow={() => api.follow(n.id)} />)}
+        </ol>
+        <button type="button" className="vm-mbtn vm-nb-journal" onClick={onJournal}>Open the Journal</button>
+      </div>
+    </div>
+  );
+}
+
+function Pinned({ n, onFollow }: { n: Notice; onFollow: () => void }) {
+  const live = n.state === "now" || n.begun;
+  const step = n.steps.find((s) => s.state === "now");
+  return (
+    <li className={`vm-nb-note is-${n.state}`} aria-current={n.state === "now" ? "step" : undefined}>
+      <div className="vm-nb-top">
+        <b>{n.title}</b>
+        <em className="vm-nb-stamp">{n.begun ? "Under way" : STAMP[n.state]}</em>
+      </div>
+      {n.state !== "done" && <q>{n.plea}</q>}
+      {live && (
+        <ol className="vm-nb-steps">
+          {n.steps.map((s) => (
+            <li key={s.text} className={`is-${s.state}`}>
+              <span>{s.text}{s.progress && <i>{s.progress}</i>}<span className="vm-nb-sr">{s.state === "done" ? ", done" : ""}</span></span>
+              {s.state === "now" && <small>{s.where}</small>}
+              {s.state === "now" && n.needs.length > 0 && (
+                <span className="vm-nb-needs">
+                  {n.needs.map((i) => <span key={i.id} className={i.have >= i.n ? "is-got" : ""}><ItemIcon id={i.id} size={22} />{i.name} {i.have}/{i.n}</span>)}
+                </span>
+              )}
+            </li>
+          ))}
+        </ol>
+      )}
+      {!live && n.state !== "done" && step && <p className="vm-nb-go">{n.gate || `${step.text}. ${step.where}`}</p>}
+      <div className="vm-nb-foot">
+        <span>{n.giver}</span>
+        <span>{n.pay}</span>
+      </div>
+      {live && n.taken && (n.tracked
+        ? <span className="vm-nb-track">On your objective line</span>
+        : <button type="button" className="vm-mbtn small vm-nb-follow" onClick={onFollow}>Show on objective line</button>)}
+    </li>
+  );
+}

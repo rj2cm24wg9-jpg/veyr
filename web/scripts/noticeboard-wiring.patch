@@ -1,0 +1,70 @@
+Puts the noticeboard in Hearthfen and lets it be read. Not applied: it edits shared files.
+
+  git apply web/scripts/noticeboard-wiring.patch      (from the repository root)
+
+App.tsx: one import, the prompt, and the board in the Journal's place when the board was what was opened.
+overworld.ts: one import and one line that stands it by the road. The model moves from Docs/art/staged to web/public/models
+with its register row. Game.ts, the compass, quests, the seed and saves are untouched.
+
+diff --git a/Docs/art/ASSET_REGISTER.csv b/Docs/art/ASSET_REGISTER.csv
+index 5c79774d..b2eb7321 100644
+--- a/Docs/art/ASSET_REGISTER.csv
++++ b/Docs/art/ASSET_REGISTER.csv
+@@ -411,3 +411,4 @@ models/shared_mob_minion_b_a.glb,https://gobkit.com/freebies/minion/minion-b01.g
+ models/shared_mob_minion_c_a.glb,https://gobkit.com/freebies/minion/minion-c01.glb,CC0-1.0,Gobkit,2026-12-17,"Renamed; colour atlas re-encoded from PNG to KTX2 (ETC1S) by tools/asset-pipeline/gobkit-mobs.mjs; rig, clips and geometry unchanged",y,"DRIVE-01: from the owner's Drive library (VEYRMARCH — MASTER ASSET LIBRARY catalogue, gobkit_minion_c01.glb, Drive id 1SAs-KK_GdkFbdi0EhNeq9Yz3X8DcWL-F); 240 tris; catalogue notes AI/procedural provenance per Gobkit",creature,yes,,near
+ models/shared_mob_minion_d_a.glb,https://gobkit.com/freebies/minion/minion-d01.glb,CC0-1.0,Gobkit,2026-12-17,"Renamed; colour atlas re-encoded from PNG to KTX2 (ETC1S) by tools/asset-pipeline/gobkit-mobs.mjs; rig, clips and geometry unchanged",y,"DRIVE-01: from the owner's Drive library (VEYRMARCH — MASTER ASSET LIBRARY catalogue, gobkit_minion_d01.glb, Drive id 1YquIhyjOmtR7nlvZ6nQdVS_vXb2qUAMv); 240 tris; catalogue notes AI/procedural provenance per Gobkit",creature,yes,,near
+ models/shared_npc_tanic_a.glb,"unknown (Meshy Character Skins: Tanic, owner's Google Drive 'Meshy stuff' folder; asset branch muse/tanic-skin-asset commit 6b45037; no source URL recorded)",CC-BY-4.0,Meshy (author unknown),2026-12-18,"Blender decimated 19174 to 10999 tris; rigged for free in Blender (web/scripts/blender/rig-meshy-npc.py with rigs/tanic.json: Mixamo-named skeleton from shared_player_archer_a moved onto the A-pose body, nearest-bone skin weights; no Meshy rigging or credits); only the base colour map kept, re-encoded to 1024 KTX2 (ETC1S) and embedded; 1.90 m standing on y=0; Meshopt-compressed, by web/scripts/build-meshy-npc.mjs",y,"Model created with Meshy – CC BY 4.0 License. Evidence: policy decision + Terms, no per-file proof (owner decision 11 Dec 2026 14:38, option 2). Tanic (armoured knight): walking visual on Tanic, Workshop lane, Hearthfen (existing def, no gameplay change); 1 skin, no own clips (Walking/Running/Idle_11 retargeted from shared_player_archer_a, Talk from shared_npc_anim_talk at load). 10999 tris, 1024 KTX2. library-plus-Terms; NOT per-file proof.",npc,confirmed,Docs/art/evidence/meshy-licence-decision-2026-12-11.md,near
++models/over_prop_noticeboard_a.glb,this repository,project,Veyrmarch,2026-12-23,"Modelled from nothing by web/scripts/assets/build-noticeboard.py (Blender 5.3); packed by tools/asset-pipeline/noticeboard.mjs",y,"Hearthfen noticeboard: 1242 tris, vertex-painted, no texture",hero_prop,yes,Docs/art/RIGHTS_NOTICEBOARD.md,near
+diff --git a/web/src/App.tsx b/web/src/App.tsx
+index f9f25600..427a791c 100644
+--- a/web/src/App.tsx
++++ b/web/src/App.tsx
+@@ -29,6 +29,7 @@ import { bagItemLabel } from "./ui/bagItemLabel";
+ import { ZoneLoading } from "./ui/ZoneLoading";
+ import { usePanelFocus } from "./ui/usePanelFocus";
+ import { Homestead } from "./ui/Homestead";
++import { NoticeboardOr, NoticeboardPrompt } from "./ui/Noticeboard";
+ import { Glyph, IconDefs, ItemIcon } from "./ui/icons";
+ import { Online, PlayerKey, copyText, hasJoinLink } from "./ui/Online";
+ import { TitleBackdrop } from "./ui/TitleBackdrop";
+@@ -737,6 +738,7 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
+       <div className={`vm-vignette ${hurt ? "hurt" : ""} ${low ? "low" : ""}`} />
+       {showControls && <Controls api={api} hud={hud} />}
+       {showControls && !building && !home?.chest && <Hotbar api={api} hud={hud} />}
++      {showControls && <NoticeboardPrompt api={api} hud={hud} />}
+       {showControls && home && <Homestead api={api} home={home} pad={hud.pad} />}
+       <div className="vm-hud">
+         <div className="vm-vitals">
+@@ -868,7 +870,7 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
+       {mode === "bag" && <Bag api={api} hud={hud} />}
+       {mode === "talk" && hud.talk && <Talk api={api} hud={hud} />}
+       {mode === "shop" && hud.shop && <Shop api={api} hud={hud} />}
+-      {mode === "journal" && <Journal api={api} hud={hud} />}
++      {mode === "journal" && <NoticeboardOr api={api} hud={hud}><Journal api={api} hud={hud} /></NoticeboardOr>}
+       {mode === "map" && hud.map && <TravelMap api={api} hud={hud} />}
+       {banner && mode !== "title" && (
+         <div className="vm-banner" key={banner.at} role="status">
+diff --git a/web/src/game/world/overworld.ts b/web/src/game/world/overworld.ts
+index ced534c8..453debbd 100644
+--- a/web/src/game/world/overworld.ts
++++ b/web/src/game/world/overworld.ts
+@@ -11,6 +11,7 @@ import { Colliders } from "./collide";
+ import { NODE_DEFS } from "../data/world";
+ import { treeNodes } from "./nodes";
+ import { pointInPlot } from "../systems/homestead";
++import { placeNoticeboard } from "./noticeboard";
+ import {
+   BELL, BOUNDS, BRIDGE, CASTLE_DOOR, CLEARINGS, CREEK, GATE, HILL, IRON, PATH_EAST, PATH_MAIN, RIVER, RIVER_X, VILLAGE, VOSS,
+ } from "./layout";
+@@ -104,6 +105,7 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
+   trough(ctx, 4.2, 9.5, Math.PI / 2);
+   bench(ctx, -6.2, 5.8, 0.2);
+   bench(ctx, 3.8, -9.5, -0.4);
++  placeNoticeboard(root, M, col, h);
+   for (const [x, z] of [[19, -12.5], [21, -14], [22.6, -11.6], [20.2, -15.8]]) skep(ctx, x, z);
+   cabbages(ctx, -21, 6, 4, 5);
+   cabbages(ctx, 17, 15.5, 4.5, 3.5);
+diff --git a/Docs/art/staged/over_prop_noticeboard_a.glb b/web/public/models/over_prop_noticeboard_a.glb
+similarity index 100%
+rename from Docs/art/staged/over_prop_noticeboard_a.glb
+rename to web/public/models/over_prop_noticeboard_a.glb

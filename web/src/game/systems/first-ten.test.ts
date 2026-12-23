@@ -1,0 +1,66 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { QUESTS } from "../data/quests.ts";
+import { BOARD, REACH, canRead, sightBoard } from "../world/noticeboard-sight.ts";
+import { FIRST_TEN, boardTally, firstTen, type BoardView } from "./first-ten.ts";
+
+const view = (journal: Partial<BoardView["journal"][number]>[] = [], level = 1, bag: Record<string, number> = {}) =>
+  firstTen({ journal: journal.map((j) => ({ id: "", done: false, tracked: false, stepN: 1, progress: "", ...j })), level, count: (id) => bag[id] ?? 0 });
+const states = (n: ReturnType<typeof view>) => Object.fromEntries(n.map((x) => [x.id, x.state]));
+const DONE = (id: string) => ({ id, done: true });
+
+test("a newcomer is led to Tanic, and told what everything else waits for", () => {
+  const n = view();
+  assert.deepEqual(states(n), { q_bell: "now", q_wolves: "later", q_penn: "open", q_mara: "later", q_cookie: "later" });
+  assert.equal(n[0].steps[0].text, "Speak to Tanic");
+  assert.equal(n[0].steps[0].state, "now");
+  assert.equal(n[1].gate, "After Tanic's work");
+});
+
+test("the knife step lists what is still to gather", () => {
+  const [bell] = view([{ id: "q_bell", stepN: 2 }], 1, { mat_flint: 5 });
+  assert.deepEqual(bell.steps.map((s) => s.state), ["done", "now", "next"]);
+  assert.deepEqual(bell.needs.map((i) => [i.id, i.have, i.n]), [["mat_flint", 2, 2], ["mat_wood", 0, 1]]);
+  assert.deepEqual(view([{ id: "q_bell", stepN: 3 }])[0].needs, []);
+});
+
+test("one notice leads at a time, in the order the work is best done", () => {
+  const after = view([DONE("q_bell"), { id: "q_cookie", tracked: true }]);
+  assert.deepEqual(states(after), { q_bell: "done", q_wolves: "now", q_penn: "open", q_mara: "later", q_cookie: "open" });
+  assert.deepEqual([after[4].taken, after[4].begun], [true, false], "the castle road opens by itself; it is not under way yet");
+  assert.equal(after[1].steps[0].text, "Speak to Sera");
+  assert.equal(after[3].gate, "When you reach level 2");
+  const hunting = view([DONE("q_bell"), { id: "q_wolves", progress: "2/5" }], 2);
+  assert.deepEqual(hunting[1].steps.map((s) => [s.state, s.progress]), [["done", ""], ["now", "2/5"], ["next", ""]]);
+  assert.equal(hunting[3].state, "open");
+  for (let k = 0; k <= FIRST_TEN.length; k++) {
+    const n = view(FIRST_TEN.slice(0, k).map(DONE), 9);
+    assert.equal(n.filter((x) => x.state === "now").length, k < FIRST_TEN.length ? 1 : 0);
+    assert.deepEqual(boardTally(n), { done: k, of: 5 });
+  }
+});
+
+test("notices say what the quests say", () => {
+  for (const n of view()) {
+    const q = QUESTS.find((x) => x.id === n.id)!;
+    assert.ok(q && n.title === q.name && n.pay.startsWith(`${q.rewards.xp} XP`));
+    assert.deepEqual(n.steps.slice(-q.steps.length).map((s) => s.text), q.steps.map((s) => s.text));
+    assert.equal(n.giver.toLowerCase().endsWith(q.giver), true, `${n.id} is signed by its giver`);
+  }
+});
+
+test("the board can be read only when standing up to it and looking at it", () => {
+  /** the eye `back` metres south of the board, looking north turned by `yaw` */
+  const look = (back: number, yaw = 0, side = 0) => {
+    const m = new Array(16).fill(0);
+    m[8] = -Math.sin(yaw); m[10] = -Math.cos(yaw); m[12] = BOARD.x + side; m[14] = BOARD.z - back;
+    sightBoard(m, 1000);
+  };
+  look(7); assert.ok(canRead(REACH.wide, 1100)); assert.ok(!canRead(REACH.first, 1100), "first person: too far");
+  look(2.5); assert.ok(canRead(REACH.first, 1100));
+  look(8.9); assert.ok(!canRead(REACH.wide, 1100)); assert.ok(canRead(REACH.tall, 1100), "an upright phone's camera stands further back");
+  look(12); assert.ok(!canRead(REACH.wide, 1100), "too far");
+  look(7, Math.PI); assert.ok(!canRead(REACH.wide, 1100), "behind the eye");
+  look(7, 0, 4); assert.ok(!canRead(REACH.wide, 1100), "off to the side");
+  look(7); assert.ok(!canRead(REACH.wide, 3000), "not drawn lately");
+});

@@ -1,8 +1,10 @@
 // The ore seams, played in Single Player: strike copper until it breaks, see the ore leap out and be paid, watch the
 // heap sprout, have it return and strike it again, all in Lanternvein; then a loose rock above ground. HEADLESS: counts are counts, never frame rate.
-//   node scripts/seam-strikes.mjs --url http://127.0.0.1:5173/ --out shots [--phone] [--dpr 2] [--before] [--film] [--ores]
+//   node scripts/seam-strikes.mjs --url http://127.0.0.1:5173/ --out shots [--phone] [--dpr 2] [--before] [--film] [--ores] [--loop] [--tub [--deep]]
 // --phone also reloads the page on a half-mined seam. --film takes four strikes, the break, the sweep and the return at true speed: the whole game steps 1/60 s a frame, a picture every other frame (seam-*.mp4, needs ffmpeg).
 // --ores takes only a blow and the break on coal, iron, grave iron and ruby, side by side.
+// --loop films the round: sound a rock, break it, walk where it points, work that one out, and see the first renew (seam-round.mp4 and stills).
+// --tub films the spoil tub: two seams broken into a tub three loads full, which goes out, is tipped and comes back (seam-tub.mp4); with --deep, the same on the deep line (seam-deep-tub.mp4).
 // --before takes the same views on a build from before this change. Needs a Vite dev server (it arranges a pick).
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -12,6 +14,8 @@ import { arg, open } from "./lib/harness.mjs";
 
 const phone = process.argv.includes("--phone"), before = process.argv.includes("--before");
 const ores = process.argv.includes("--ores");
+const looping = process.argv.includes("--loop");
+const tubbing = process.argv.includes("--tub"), deep = process.argv.includes("--deep");
 const filming = process.argv.includes("--film");
 const out = arg("out", "seam-shots"), tag = (before ? "before-" : "") + (phone ? "phone-" : "");
 mkdirSync(out, { recursive: true });
@@ -75,7 +79,7 @@ const film = async (name, seconds, each = async () => {}) => {
   await page.waitForTimeout(400); // the last real frame hands over to the queue
   const n = Math.round(seconds * 30);
   for (let i = 0; i < n; i++) {
-    await each(i / 30);
+    if (await each(i / 30)) break;
     await page.evaluate(() => window.__tick(2));
     await page.screenshot({ path: join(out, `film-${name}-${String(i).padStart(4, "0")}.jpg`), type: "jpeg", quality: 90 });
   }
@@ -128,6 +132,113 @@ try {
     await settle(3);
   };
   await wallAt(id);
+  if (tubbing) {
+    // the deep line with --deep: the same round at the bottom of the mine, tipped in sight on a heap one tip high
+    const [first, second, beside, was, pick, side, film_, shot_] = deep
+      ? ["seam_mine_gold_1", "seam_mine_graveiron_1", "seam_mine_silver_2", { z: 67.4, loads: ["silver", "blackiron", "gold"], heap: ["iron"] }, "wpn_soulbreaker_pick", -1, "deep-tub", "t2-deep"]
+      : [id, "seam_mine_stone_1", "seam_mine_copper_1", { z: 9.7, loads: ["stone", "tin", "copper"] }, "wpn_stone_pick", -1, "tub", "t1-beside-a-left-wall"];
+    const note = () => page.evaluate(() => JSON.parse(localStorage.getItem(`veyrmarch.tub.${localStorage.getItem("veyrmarch.char") ?? "local"}`)));
+    // three loads in it already, as a reload would find it
+    await V("beat");
+    await page.evaluate((was) => localStorage.setItem(`veyrmarch.tub.${localStorage.getItem("veyrmarch.char") ?? "local"}`, JSON.stringify(was)), was);
+    await enter("Quarrier");
+    await V("god", true);
+    await V("renderMin", 24);
+    await until(() => window.__veyr.mining().available);
+    // the save is a snapshot written behind the game, so a reload this soon can come up from before the pick was given
+    const kept = await count(pick);
+    log("pick after the reload:", kept);
+    if (!kept) await sql("select vm_add_item($1::uuid, $2, 1)", [char, pick]);
+    await sql("select vm_equip_def($1::uuid, $2)", [char, pick]);
+    await V("refresh");
+    await descend();
+    const look = async (z) => {
+      const st = await V("state");
+      const [x, tz] = await page.evaluate(async (z) => { const { berth } = await import("/src/game/world/seam-tub.ts"), { railAt } = await import("/src/game/world/seam-line.ts"); return [17000 + railAt(berth(z)).x, berth(z)]; }, z);
+      await V("face", Math.atan2(x - st.x, tz - st.z), 0.3);
+    };
+    // no wolf walks through the picture
+    for (let i = 0; i < 40; i++) { const foe = (await V("mobs"))[0]; if (!foe) break; await V("hitMob", foe.k, 9999); await page.waitForTimeout(100); }
+    const near = await seam(beside);
+    await stand("mine", near, 2.3, 0.4);
+    await strike(near.id);
+    await page.waitForTimeout(8000); // it rolls up in its own time
+    await shot(shot_);
+    const a = await seam(first), b = await seam(second);
+    await stand("mine", b, 2.2 * side, 0.3);
+    while (await strike(b.id) > 1);
+    await stand("mine", a, 2.2 * side, 0.3);
+    while (await strike(a.id) > 1);
+    await page.waitForTimeout(6000);
+    let stage = "first", since = 0;
+    await film(film_, 32, async (t) => {
+      const st = await V("state");
+      const go = async (next) => { stage = next; since = t; log(t.toFixed(1) + "s", next, JSON.stringify(await note())); };
+      const swing = async () => { if (st.action === "none" && /^Mine /.test((await V("prompt")) ?? "")) await V("interact"); };
+      if (stage === "first") { if ((await seam(a.id)).left) await swing(); else { await look(a.z); await go("load"); } }
+      else if (stage === "load") { if (t - since > 2.6) {
+        // nothing may be waited for while filming: the frames come only when asked for
+        await V("teleport", b.x + 2.2 * side, b.z + 0.3, "mine"); await V("face", Math.atan2(-2.2 * side, -0.3), 0.24); await go("second");
+      } }
+      else if (stage === "second") { if ((await seam(b.id)).left) { if (t - since > 0.8) await swing(); } else { await look(b.z); await go("full"); } }
+      else if (stage === "full" && t - since > 3.2) {
+        if (deep) { await V("teleport", 16999, 69, "mine"); await V("camDistance", 4); await V("face", Math.atan2(0, 1), 0.3); } // up the line from the tip, as it comes in
+        else await V("face", Math.atan2(17000 - st.x, -st.z), 0.2);
+        await go("away");
+      }
+      return stage === "away" && t - since > (deep ? 9 : 13);
+    });
+    assert.equal(stage, "away");
+    assert.deepEqual((await note()).loads, [], "it was tipped");
+    if (deep) assert.equal((await note()).heap.length, 2, "on the heap");
+    assert.deepEqual(errors, []);
+    log("PASS");
+    await browser.close();
+    process.exit(0);
+  }
+  if (looping) {
+    // the seam that answered the last sounding, read from the game's own module
+    const answer = () => page.evaluate(async () => {
+      const { call } = await import("/src/game/world/seam-rock.ts"), v = call.value;
+      return window.__veyr.mining().nodes.find((n) => Math.hypot(n.x - v.x, n.z - v.y) < 0.1) ?? null;
+    });
+    const nearest = async (from, tier) => {
+      const TIER = { stone: 2, copper: 2, tin: 2 };
+      return (await V("mining")).nodes.filter((n) => n.id !== from.id && n.left > 0 && TIER[n.ore] <= tier).sort((a, b) => Math.hypot(a.x - from.x, a.z - from.z) - Math.hypot(b.x - from.x, b.z - from.z))[0];
+    };
+    let at = await seam(id), stage = "sound", since = 0, pace = 0;
+    const first = at, seen = [];
+    const heard = async () => { const said = await answer(); seen.push([said, await nearest(at, 2)]); return said; };
+    await film("round", 40, async (t) => {
+      const st = await V("state"), left = (await seam(at.id)).left;
+      const swing = async () => { if (t > 0.5 && st.action === "none" && /^Mine /.test((await V("prompt")) ?? "")) await V("interact"); };
+      const go = (next) => { stage = next; since = t; log(t.toFixed(1) + "s", next, at.id); };
+      if (stage === "sound") { if (left === at.hits) await swing(); else go("look"); }
+      else if (stage === "look") {
+        if (t - since > 1 && !pace) { pace = 1; log("while sounding", JSON.stringify((await V("excavation")).passes.main)); }
+        if (t - since > 3.2) { await heard(); go("break"); }
+      }
+      else if (stage === "break") { if (left > 0) await swing(); else go("gather"); }
+      else if (stage === "gather") { if (t - since > 1.6) { at = await heard(); go("walk"); } }
+      else if (stage === "walk") {
+        const dx = at.x - st.x, dz = at.z - st.z;
+        await V("face", Math.atan2(dx, dz), 0.24);
+        if (Math.hypot(dx, dz) > 2.3) await page.keyboard.down("KeyW"); else { await page.keyboard.up("KeyW"); go("work"); }
+      }
+      else if (stage === "work") { if (left > 0) await swing(); else go("done"); }
+      return stage === "done" && t - since > 3;
+    });
+    await page.keyboard.up("KeyW");
+    assert.equal(stage, "done", "the round was finished on film");
+    await heard();
+    assert.equal(seen.length, 3);
+    for (const [said, near] of seen) assert.equal(said?.id, near?.id, "each sounding pointed to the nearest seam the pick can break");
+    assert.notEqual(at.id, first.id);
+    assert.equal((await seam(at.id)).left, 0);
+    log("PASS");
+    await browser.close();
+    process.exit(0);
+  }
   if (filming) {
     const paid = await count("mat_copper");
     await film("strikes", 14, async (t) => {
@@ -240,6 +351,14 @@ try {
     await V("face", Math.atan2(-0.7, 2.4), 0.24);
     await settle(3);
     while (await strike("seam_over_stone_1") > 0);
+    // look the way it points: its nearest neighbour is across the water
+    const from = await seam("seam_over_stone_1"), to = await seam("seam_over_stone_0"), me = await V("state");
+    await hold(6000);
+    await V("face", Math.atan2(to.x - me.x, to.z - me.z), 0.3);
+    await settle(3);
+    await shot("8c-sounded-over-water");
+    await V("face", Math.atan2(from.x - me.x, from.z - me.z), 0.24);
+    await settle(3);
     await hold(88000);
     await shot("9-loose-rock-sprouting");
     await hold(null);

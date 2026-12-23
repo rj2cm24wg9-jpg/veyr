@@ -124,7 +124,8 @@ export function Crafting({ api, hud }: { api: GameApi; hud: Hud }) {
           </>
         ) : (
           <>
-            <div className="vm-craft-info vm-scroll">
+            {/* short of something, the panel closes up so two sources fit a phone */}
+            <div className="vm-craft-info vm-scroll" style={sel.c.ok ? undefined : { gap: 4, paddingBlock: 6 }}>
               <div className="vm-detail-head">
                 <div className="vm-detail-art" style={{ borderColor: PLAY_ITEMS[sel.c.out] && PLAY_ITEMS[sel.c.out].rarity !== "common" ? RARITY_COLOR[PLAY_ITEMS[sel.c.out].rarity as Rarity] : undefined }}>
                   <ItemIcon id={sel.c.out} size={84} />
@@ -180,7 +181,7 @@ function MaterialSummary({ inputs }: { inputs: Inputs }) {
 
 function Needs({ inputs, quantity = 1 }: { inputs: Inputs; quantity?: number }) {
   return (
-    <div className="vm-needs">
+    <div className="vm-needs" style={inputs.some((i) => i.have < i.n * quantity) ? { paddingBlock: 3 } : undefined}>
       <p className="vm-needs-title">Required materials</p>
       <ul>
         {/* what is missing comes first, so every "where to get it" sits together at the top */}

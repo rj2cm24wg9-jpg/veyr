@@ -143,6 +143,16 @@ function buildWeapon(id: string): THREE.Group {
       g.add(mesh(new THREE.SphereGeometry(0.08, 6, 5), lam(0xd8ccb4), 0, 0.66, 0));
       break;
     }
+    case "cudgel": {
+      // the bandits' own: a forearm of knotted oak, bound in iron where it lands
+      const oak = new THREE.CylinderGeometry(0.036, 0.018, 0.56, 7, 4), p = oak.getAttribute("position");
+      for (let i = 0; i < p.count; i++) p.setX(i, p.getX(i) + Math.sin((p.getY(i) + 0.28) * 7) * 0.012);
+      g.add(mesh(oak, lam(0x8c6843), 0, 0.2, 0));
+      g.add(mesh(new THREE.CylinderGeometry(0.024, 0.023, 0.13, 7), grip, 0, 0, 0));
+      for (const [y, r] of [[0.37, 0.037], [0.45, 0.04]] as const) g.add(mesh(new THREE.CylinderGeometry(r, r, 0.022, 7), phong(0x7a7f86, 80), 0.004, y, 0));
+      g.add(mesh(new THREE.IcosahedronGeometry(0.02, 0), lam(0x6b4d30), 0.032, 0.29, 0.012));
+      break;
+    }
     case "bigclub": {
       g.add(mesh(new THREE.CylinderGeometry(0.11, 0.04, 1.2, 7), lam(0x5b4632), 0, 0.5, 0));
       for (let i = 0; i < 4; i++) g.add(mesh(new THREE.ConeGeometry(0.03, 0.12, 4), lam(0x55595e), Math.cos(i * 1.6) * 0.1, 0.9, Math.sin(i * 1.6) * 0.1, 0, 0, Math.cos(i * 1.6) * -1.5));

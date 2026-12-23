@@ -23,7 +23,7 @@
 - Every blow sounds the rock, and the nearest seam your pick can work answers: sparks of its ore's colour run over the ground toward it, more of them abreast for richer ore, and it beats like a struck bell with motes rising over it. Break a seam and the trail stays long enough to walk by. If all are spent, it points to the one due back first.
 - A renewing seam now begins with glints that wink in the rubble before they swell into ore.
 - Lanternvein has its spoil tub back on the rails. It rolls up to the seam you are working and the waste rock of every seam you break goes in, flecked with that ore. The fifth load fills it: it runs out to daylight, is tipped, and comes back empty. The rails now go on past the Deep Gallery to the last seam in the mine: a tub filled down there is turned over at a tip in the Violet Lode, and the heap beside the rails grows with every tub until it is full. Tub, heap and buffer stop are solid: you walk round them, and a rolling tub shoulders you off the rails. It is a picture of the work done; what a seam pays goes to your bag as before.
-- Ore on a gallery wall no longer fills the screen when the camera backs into it.
+- Ore on a gallery wall no longer fills the screen when the camera backs into it. Nor does the camera jump up among the stalactites when you stand with your back to the end of the rails.
 - Hits, yields, respawn time and saves are unchanged. Same draws as before and no more triangles. The rocks are original work (`tools/asset-pipeline/ore_seam.py`).
 
 ### Light, surfaces and air (rendering upgrade)

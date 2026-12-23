@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { SEAMS } from "../data/mining.ts";
 import { Colliders } from "./collide.ts";
+import { lowPost } from "./seam-low.ts";
 import { mineFloor, mineInside } from "./mineLayout.ts";
 import { DEEP, railAt, TIP } from "./seam-line.ts";
 import { tubSound, type Voice } from "./seam-sound.ts";
@@ -202,4 +203,18 @@ test("another character in the same mine finds their own tub and heap, and leave
   store.set("veyrmarch.char", "new"); // one who has never been down here
   step();
   assert.deepEqual([tub.state().loads, tub.state().heap, tub.state().due], [0, 0, 0]);
+});
+
+test("a low post stops feet from every side and is nothing to the camera", () => {
+  const col = new Colliders(), r = 0.29;
+  lowPost(col, 100, 50, r);
+  for (let a = 0; a < 6.28; a += 0.05) {
+    let at = { x: 100 + 2 * Math.cos(a), z: 50 + 2 * Math.sin(a) }, near = 9;
+    for (let i = 0; i < 90; i++) {
+      at = col.resolve(at.x - 0.1 * Math.cos(a), at.z - 0.1 * Math.sin(a), ME);
+      near = Math.min(near, Math.hypot(at.x - 100, at.z - 50));
+      assert.ok(!col.hit(100 + (i / 45) * Math.cos(a), 50 + (i / 45) * Math.sin(a), 0.25));
+    }
+    assert.ok(near > ME - 0.01, `${near.toFixed(2)} from the middle, coming from ${a.toFixed(2)}`);
+  }
 });

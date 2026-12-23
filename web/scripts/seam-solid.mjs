@@ -1,17 +1,17 @@
 // The spoil tub as a solid thing, in the real game: walks a player into the parked tub, the heap and the buffer stop, stands in
 // the way of the rolling tub, and mines the seam beside it; with --sound, renders a whole tip through the game's own audio
 // engine to a WAV (needs the audio line in zones/mine.ts, see Docs/ORE_SEAMS_HANDOVER.md).
-//   node scripts/seam-solid.mjs --url http://127.0.0.1:5173/ --out shots [--phone] [--sound]        needs a Vite dev server
+//   node scripts/seam-solid.mjs --url http://127.0.0.1:5173/ --out shots [--phone] [--tier medium] [--sound]        needs a Vite dev server
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { arg, open } from "./lib/harness.mjs";
 
-const phone = process.argv.includes("--phone"), out = arg("out", "seam-solid"), tag = phone ? "phone-" : "";
+const phone = process.argv.includes("--phone"), out = arg("out", "seam-solid"), tier = arg("tier", "low"), tag = phone ? "phone-" : "";
 mkdirSync(out, { recursive: true });
 const { browser, page, V, settle, enter, errors } = await open({
   url: arg("url", "http://127.0.0.1:5173/"), width: phone ? 844 : 960, height: phone ? 390 : 540, touch: phone, dpr: +arg("dpr", 1), seed: 31,
-  query: "?bench=1&weather=zone&tier=low&seed=31",
+  query: `?bench=1&weather=zone&tier=${tier}&seed=31`,
 });
 const t0 = Date.now(), log = (...a) => console.log(tag || "desk", `${Math.round((Date.now() - t0) / 1000)}s`, ...a);
 const where = () => page.evaluate(async () => {
@@ -93,12 +93,28 @@ try {
   await against("3-tub", 17000 + p.at74.x + 2.4, 74, -Math.PI / 2, (near) => { const d = near(17000 + p.at74.x, 74); log("nearest the middle of the tub", d.toFixed(2)); assert.ok(d > 0.79 && d < 1.3); });
   // back against the stop, looking up the gallery: the camera stays inside the mine, as it would with nothing there
   await V("teleport", 17000 + p.stop.x, 84.5, "mine"); await V("face", Math.PI, 0.3); await V("camDistance", 5.4); await page.waitForTimeout(3000); // it eases into place
-  const { eye, open } = await page.evaluate(async () => {
-    const { mineInside } = await import("/src/game/world/mineLayout.ts"), { eye } = window.__veyr.perspective();
-    return { eye, open: mineInside(eye[0] - 17000, eye[2]) };
+  const { eye, open, hung } = await page.evaluate(async () => {
+    const three = performance.getEntriesByType("resource").find((r) => /\/deps\/three\.js/.test(r.name)).name;
+    const { mineInside } = await import("/src/game/world/mineLayout.ts"), T = await import(three);
+    // the game keeps its scene to itself: take the one the cave is in as it is next drawn
+    const was = T.Object3D.prototype.updateMatrixWorld;
+    const cave = await new Promise((done) => { T.Object3D.prototype.updateMatrixWorld = function (f) { if (this.isScene) { const c = this.getObjectByName("cave-dressing"); if (c) done(c); } return was.call(this, f); }; });
+    T.Object3D.prototype.updateMatrixWorld = was;
+    // how much of the view has a stalactite nearer than the player
+    const { eye } = window.__veyr.perspective(), s = window.__veyr.state(), cam = new T.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 100), ray = new T.Raycaster();
+    cam.position.set(...eye); cam.lookAt(s.x, s.y + 1.55, s.z); cam.updateMatrixWorld();
+    ray.layers.enableAll();
+    let hung = 0;
+    for (let i = -7; i <= 7; i++) for (let j = -4; j <= 4; j++) {
+      ray.setFromCamera(new T.Vector2(i / 7.5, j / 4.5), cam);
+      ray.far = 0.7 * Math.hypot(eye[0] - s.x, eye[1] - s.y - 1.2, eye[2] - s.z);
+      if (ray.intersectObject(cave, false).length) hung++;
+    }
+    return { eye, open: mineInside(eye[0] - 17000, eye[2]), hung: hung / 135 };
   });
-  log("camera at z", eye[2].toFixed(2));
+  log("camera at z", eye[2].toFixed(2), "behind stalactites", (hung * 100).toFixed(1) + "%");
   assert.ok(open && eye[2] > 80, "the camera is in the rock");
+  assert.ok(hung < 0.02, "the camera is up among the stalactites");
   await shot("4-back-to-the-stop");
   assert.deepEqual(errors, []);
   log("PASS");

@@ -27,3 +27,8 @@ export function lowLine(col: Colliders, x: number, z: number, reach: number, on?
     },
   };
 }
+
+/** Something narrow that stands still, as thick as `r`: feet stop at it from every side, and the camera passes. */
+export function lowPost(col: Colliders, x: number, z: number, r: number) {
+  for (const yaw of [0, Math.PI / 2]) lowLine(col, x, z, r + PAST).set(x, z, yaw, r);
+}

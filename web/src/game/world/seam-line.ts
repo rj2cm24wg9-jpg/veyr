@@ -21,7 +21,9 @@ export const SIDE = -1;
 export const HEAP = 4;
 /** How far out the heap reaches after each tip. */
 const WIDE = [0, 0.72, 1.08, 1.12, 1.16];
-const TURNOUT = 57.5, CLEAR = 63.2, END = 85.2, STEP = 1.7;
+const TURNOUT = 57.5, CLEAR = 63.2, STEP = 1.7;
+/** Where the last rails end, at the buffer stop. */
+export const END = 85.2;
 
 const railX = (z: number) => mineCenter(z) - 1 + 1.2 * smoothstep(TURNOUT, CLEAR, z);
 /** The rail bed at a point along the gallery, local to the mine: the old rails as zones/mine.ts lays them, then the line. */

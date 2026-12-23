@@ -21,6 +21,8 @@ export const keyCell = (k: number): Cell => {
   const col = Math.floor(k / 128);
   return [Math.floor(col / 1024) - 512, (k % 128) - 64, (col % 1024) - 512];
 };
+/** Saves are kept by 32 m squares of land. */
+export const regionOf = ([i, , l]: Cell) => Math.floor(i / 32) + "," + Math.floor(l / 32);
 const colKey = (i: number, l: number) => (i + 512) * 1024 + (l + 512);
 
 export class DigField {
@@ -30,7 +32,7 @@ export class DigField {
   private readonly columns = new Map<number, number>();
   readonly height: (x: number, z: number) => number;
   readonly bounds: Bounds;
-  readonly refuse: (cell: Cell) => string | null;
+  refuse: (cell: Cell) => string | null;
   readonly seed: number;
 
   constructor(height: (x: number, z: number) => number, bounds: Bounds, refuse: (cell: Cell) => string | null = () => null, seed = 7) {
@@ -106,6 +108,14 @@ export class DigField {
     const k = cellKey(i, j, l);
     if (!this.changes.has(k)) this.columns.set(colKey(i, l), (this.columns.get(colKey(i, l)) ?? 0) + 1);
     this.changes.set(k, v);
+  }
+  /** Puts one block back to what it was before a change that could not be saved. */
+  revert(c: Cell, was: number | undefined) {
+    if (was !== undefined) return this.set(c, was);
+    const col = colKey(c[0], c[2]);
+    if (!this.changes.delete(cellKey(...c))) return;
+    const n = (this.columns.get(col) ?? 1) - 1;
+    if (n > 0) this.columns.set(col, n); else this.columns.delete(col);
   }
   dig(c: Cell): Matter | null {
     if (this.digIssue(c)) return null;
@@ -213,15 +223,25 @@ export class DigField {
   cells(): [number, number][] { return [...this.changes].sort((a, b) => a[0] - b[0]); }
   clear() { this.changes.clear(); this.columns.clear(); }
 
-  /** Sorted block numbers as gaps, grouped by what fills them: about four characters a block. */
-  save(): DigSave {
+  /**
+   * Sorted block numbers as gaps, grouped by what fills them: about four characters a block. With a region, only
+   * that part of the land, so one swing of a pick writes a few hundred characters however much has been dug.
+   */
+  save(region?: string): DigSave {
     const by = new Map<number, number[]>();
-    for (const [k, v] of this.cells()) { const list = by.get(v) ?? []; list.push(k); by.set(v, list); }
+    for (const [k, v] of this.cells()) {
+      if (region !== undefined && regionOf(keyCell(k)) !== region) continue;
+      const list = by.get(v) ?? [];
+      list.push(k);
+      by.set(v, list);
+    }
     return { v: 2, blocks: Object.fromEntries([...by].map(([v, ks]) => [v, ks.map((k, n) => (k - (n ? ks[n - 1] : 0)).toString(36)).join(",")])) };
   }
-  /** Loads a save. Anything unreadable, out of bounds or now protected is left as natural ground; returns how many were. */
+  /**
+   * Adds a save. Digging is permanent, so ground that has since become protected keeps the holes it had; only what
+   * cannot be read or lies outside the land is left as nature made it. Returns how many entries that was.
+   */
   load(raw: unknown): number {
-    this.clear();
     const s = raw as Partial<DigSave> | null | undefined;
     if (!s || s.v !== 2 || typeof s.blocks !== "object" || !s.blocks) return 0;
     let lost = 0;
@@ -234,7 +254,7 @@ export class DigField {
         if (!Number.isSafeInteger(gap) || gap < 0) { lost++; break; }
         k += gap;
         const c = keyCell(k);
-        if (this.size >= MAX_CHANGES || this.outside(c) || this.refuse(c)) lost++;
+        if (this.size >= MAX_CHANGES || this.outside(c)) lost++;
         else this.set(c, code);
       }
     }
@@ -249,7 +269,7 @@ export class DigField {
       for (let i = a * 2; i < a * 2 + 2; i++) for (let l = b * 2; l < b * 2 + 2; l++) {
         const h = this.height(i + 0.5, l + 0.5);
         for (let j = Math.floor(h - (k + 1) * 0.5); j <= Math.floor(h - k * 0.5); j++)
-          if (slabs.has([a, b, Math.floor((h - j - 0.5) / 0.5)].join())) this.dig([i, j, l]);
+          if (slabs.has([a, b, Math.floor((h - j - 0.5) / 0.5)].join()) && this.solid(i, j, l) && !this.outside([i, j, l])) this.set([i, j, l], 0);
       }
     }
   }

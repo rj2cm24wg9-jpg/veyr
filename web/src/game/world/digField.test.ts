@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { blowsFor, isOre, LAYERS, layerAt, MATTER, matterAt, type Matter } from "../data/strata.ts";
 import { ORES } from "../data/mining.ts";
-import { type Cell, cellKey, DigField, keyCell } from "./digField.ts";
+import { type Cell, cellKey, DigField, keyCell, regionOf } from "./digField.ts";
 
 const bounds = { minX: -100, maxX: 100, minZ: -100, maxZ: 100 };
 const flat = (refuse?: (c: Cell) => string | null) => new DigField(() => 0, bounds, refuse);
@@ -72,7 +72,7 @@ test("a refusal gives its reason and changes nothing", () => {
   assert.match(f.digIssue([-101, -1, 0])!, /ends/);
 });
 
-test("a save keeps every block; damage or new protection costs only the blocks it covers", () => {
+test("a save keeps every block, by region too; damage costs only what it covers and protection costs nothing", () => {
   const f = slope();
   for (let i = -8; i < 8; i++) for (let l = 0; l < 6; l++) { const t = Math.floor(f.height(i + 0.5, l + 0.5) - 0.5); f.dig([i, t, l]); f.dig([i, t - 1, l]); }
   f.place([0, Math.floor(f.height(0.5, 0.5) - 0.5), 0], "sand");
@@ -82,8 +82,12 @@ test("a save keeps every block; damage or new protection costs only the blocks i
   assert.deepEqual(g.cells(), f.cells());
   assert.ok(JSON.stringify(raw).length < f.size * 7 + 60);
   const guarded = new DigField(f.height, bounds, ([i]) => (i < 0 ? "no" : null));
-  assert.equal(guarded.load(raw), f.cells().filter(([k]) => keyCell(k)[0] < 0).length);
-  for (const bad of [null, 4, "x", [], { v: 1 }, { v: 2 }, { v: 2, blocks: { 0: "!!", 99: "a", 5: 3 } }]) { g.load(bad); assert.equal(g.size, 0); }
+  assert.equal(guarded.load(raw), 0);
+  assert.deepEqual(guarded.cells(), f.cells(), "holes are permanent, even where digging is no longer allowed");
+  const parts = slope();
+  for (const r of new Set(f.cells().map(([k]) => regionOf(keyCell(k))))) parts.load(f.save(r));
+  assert.deepEqual(parts.cells(), f.cells());
+  for (const bad of [null, 4, "x", [], { v: 1 }, { v: 2 }, { v: 2, blocks: { 0: "!!", 99: "a", 5: 3 } }]) { g.clear(); g.load(bad); assert.equal(g.size, 0); }
 });
 
 test("holes from the first starter cut are still holes", () => {
@@ -125,4 +129,31 @@ test("hidden hollows exist, join up, and never break the grass", () => {
   }
   const share = open / (80 * 80 * 38);
   assert.ok(share > 0.01 && share < 0.12, `hollow share ${share.toFixed(3)}`);
+});
+
+test("a change that could not be saved is taken back exactly", () => {
+  const f = flat();
+  f.dig([0, -1, 0]);
+  f.dig([0, -2, 0]);
+  f.revert([0, -2, 0], undefined);
+  assert.ok(f.solid(0, -2, 0));
+  f.place([0, -1, 0], "sand");
+  f.revert([0, -1, 0], 0);
+  assert.equal(f.solid(0, -1, 0), false);
+  f.revert([0, -1, 0], undefined);
+  assert.equal(f.size, 0);
+  assert.equal(f.near(0.5, 0.5), false);
+});
+
+test("a lamp hangs in the open, lets a body through, and survives a save", () => {
+  const f = flat();
+  f.dig([0, -1, 0]);
+  assert.ok(f.hang([0, -1, 0]));
+  assert.equal(f.solid(0, -1, 0), false);
+  assert.match(f.lampIssue([0, -1, 0])!, /already/);
+  const g = flat();
+  g.load(f.save());
+  assert.deepEqual(g.lamps(), [[0, -1, 0]]);
+  assert.ok(g.unhang([0, -1, 0]));
+  assert.deepEqual(g.lamps(), []);
 });

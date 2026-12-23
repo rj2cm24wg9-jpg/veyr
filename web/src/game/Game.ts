@@ -67,7 +67,7 @@ import { FireLayer, type Fire } from "./vendor/patch-fire/index.js";
 import { Poser, buildRealisticHuman, poseHuman, type ArmourLook, type HumanAction, type HumanLook, type Rig } from "./engine/rig";
 import { advanceHumanGait, newGait, stepGait, strideAmp } from "./engine/procedural-locomotion";
 import { buildSky } from "./engine/sky";
-import { alignEnvironment, installIbl, iblIntensity, iblSpecular } from "./engine/ibl";
+import { alignEnvironment, createSkyEnv, HDR_SUN_AZIMUTH, iblIntensity, iblSpecular, installIbl, skyEnvGain, skyEnvLift, type SkyCapture } from "./engine/ibl";
 import { blockTex } from "./engine/textures";
 import type { Dungeon } from "./world/dungeon";
 import { DUN, GATE, REGION_TITLE, SPAWN, regionAt } from "./world/layout";
@@ -76,6 +76,7 @@ import { HOME, mayRecall } from "./data/home";
 import { revealSurvey } from "./data/discovery";
 import { PORTALS, SHRINES, STATIONS, STATION_NAMES, ZONES, firstPortalToward, toWorld, zoneAt, type PortalDef, type Station, type ZoneId } from "./data/zones";
 import { signReads } from "./world/hearthfen-market";
+import { corrinStock } from "./world/hearthfen-stock";
 import { buildOverworld, type NodeDef, type Overworld } from "./world/overworld";
 import { createCampMeal, type CampMeal, type MealHud } from "./world/camp-meal";
 import { mealHeld } from "./systems/meal-loop.ts";
@@ -102,6 +103,9 @@ import { NPCS, Npc, VOSS_NPCS, npcQuality, type NpcDef } from "./play/npcs";
 import { ambientRemark, firstTime, newTalkMemory, nextLine, speakerPick } from "./play/npc-dialogue";
 import { TROPHY_REMARKS, latestBossNews } from "./data/npc-reactions";
 import { Crowd, CROWD_BUDGET, crowdSpots } from "./play/crowd";
+import { HEARTHFEN_LIFE } from "./play/village-life";
+import { NpcPlates, type Label } from "./play/npc-plates";
+import "./play/npc-plates.css";
 import { setNpcRenderer } from "./engine/npcdress";
 import { KINGDOM_NPCS } from "./world/zones/kingdom_npcs";
 import { MIRE_NPCS } from "./world/zones/mire_npcs";
@@ -669,7 +673,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   scene.add(sky.mesh);
   // The HDR is local and filtered once into a PMREM; failure is non-fatal so a
   // device with an unusual HDR decoder still gets the physical sky and lights.
-  void installIbl(renderer, scene).catch((error) => console.warn("IBL unavailable; continuing with sky lighting", error));
+  // hdrEnv: the sunset HDR (Low, interiors, and until the first sky render); skyEnv: the live sky (Medium/High outdoors)
+  let hdrEnv: THREE.Texture | null = null;
+  let skyEnv: ReturnType<typeof createSkyEnv> | null = null;
+  let envGain = 1; // test hook (setEnvGain): scales the sky environment for calibration runs
+  void installIbl(renderer, scene).then((env) => (hdrEnv = env)).catch((error) => console.warn("IBL unavailable; continuing with sky lighting", error));
 
   const audio = new Audio();
   audio.setMuted(localStorage.getItem("veyrmarch.muted") === "1");
@@ -833,7 +841,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const addCrowd = (z: ZoneId, defs: NpcDef[], parent: THREE.Object3D) => {
     if (crowds.has(z)) return;
     const spots = crowdSpots(defs.flatMap((d) => d.stops), CROWD_BUDGET[quality].people);
-    crowds.set(z, new Crowd(parent, z, spots, quality, "crowd-" + z, groundAt));
+    crowds.set(z, new Crowd(parent, z, spots, quality, "crowd-" + z, groundAt, z === "over" ? HEARTHFEN_LIFE : []));
   };
   const fakePeers: RemotePlayer[] = [];
 
@@ -1082,6 +1090,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let fade = 0;
   let fadeTarget = 0;
   let fadeCb: (() => void) | null = null;
+  // a clock moved on purpose (a night slept, a world entered) while the screen is black: the light is there at once,
+  // and the black holds until it is. fadeHold is the longest it may still hold, in seconds.
+  let lightCut = false;
+  let clockAsked = false; // the realm has been asked for the hour and has not answered yet
+  let clockSeq = 0; // counts questions to the realm about the hour, and the answers to a rest
+  let sleptSeq = 0; // the last rest answered: news of the clock asked for before that is old
+  let restAsk = 0; // the latest rest asked for: a slow answer to an earlier one must not open the eyes on a later one
+  let fadeHold = 0;
   let hurtAt = 0;
   let combatT = 0;
   // the steed (data/steed.ts): whistled for, then ridden across the open lands; built once, kept while the game lives
@@ -1486,7 +1502,20 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     return { x: (v3.x * 0.5 + 0.5) * canvas.clientWidth, y: (-v3.y * 0.5 + 0.5) * canvas.clientHeight };
   }
 
+  const npcPlates = new NpcPlates(overlay);
+  const npcLabels: Label[] = [];
+  /** names over the people near you, and whatever they are calling out (play/npc-plates.ts) */
+  function updateNpcPlates(dt: number) {
+    npcLabels.length = 0;
+    if (mode === "play" && world) {
+      for (const n of npcs) if (n.zone === P.zone && n.rig.group.visible) npcLabels.push({ id: n.def.id, x: n.x, y: n.y + (n.def.look.height ?? 1.75), z: n.z, name: n.def.name, role: n.def.role, say: n.hail });
+      crowds.get(P.zone)?.eachSpeech((id, x, y, z, say) => npcLabels.push({ id: "crowd:" + id, x, y, z, name: "", role: "", say }));
+    }
+    npcPlates.update(dt, npcLabels, P, camera.position, project, (x, z) => world!.col.hit(x, z, 0));
+  }
+
   function updateOverlay(dt: number) {
+    updateNpcPlates(dt);
     for (let i = floaters.length - 1; i >= 0; i--) {
       const f = floaters[i];
       f.life -= dt;
@@ -3530,22 +3559,28 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
     interacts.push({
       x: a.bed.x, z: a.bed.z, r: 2.0, zone: "over", label: () => "Rest (your bedroll)",
-      act: () => fadeThen(() => {
+      act: () => !(fade > 0 || fadeTarget) && fadeThen(() => { // eyes already shut: a second tap must not sleep twice
         if (!online) {
-          if (hour > 18 || hour < 6) hour = 6.6;
-          else hour += 2;
+          cutClock(hour > 18 || hour < 6 ? 6.6 : hour + 2);
         } else {
           // the world's clock moves on only if nobody else is here (it belongs to everyone)
           const o = online;
+          const ask = ++restAsk;
+          clockAsked = true;
+          fadeHold = 1.5; // eyes stay shut until the world says what hour it is; a slow realm does not keep them shut
           heartbeat()
             .then(() => rpc<{ hour: number; day: number; slept: boolean }>("vm_rest"))
             .then((r) => {
-              if (online !== o) return;
-              hour = r.hour;
+              if (online !== o || ask !== restAsk) return;
+              cutClock(r.hour);
               o.day = r.day;
+              sleptSeq = ++clockSeq;
               if (!r.slept) say("Others are about. The world's clock keeps its own time.");
             })
-            .catch(() => {});
+            .catch(() => {})
+            .finally(() => {
+              if (ask === restAsk) clockAsked = false;
+            });
         }
         P.hp = P.maxHp;
         P.stam = P.maxStam;
@@ -4469,6 +4504,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     fadeCb = cb;
   }
 
+  /** The hour jumps to `h`, or another land's sky begins. Behind a black screen the light cuts to it; in view it eases. */
+  function cutClock(h = hour) {
+    hour = h;
+    if (fade < 1) return;
+    lightCut = true;
+    if (fadeHold === 0) fadeHold = 1; // a wait already counting, or run out (-1), keeps its own limit: two waits never add up
+  }
+
   function restAtShrine(id: string, x: number, z: number) {
     const sh = SHRINES.find((s) => s.id === id);
     if (!sh) return;
@@ -4653,6 +4696,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       applyRole(true);
     }
     if (mode === "play") preloadAdjacent(z);
+    lightCut = true; // a waystone moves you in plain view: the picture cuts to the new land, so its light must too
+    cutClock(); // arriving through the black, this land's own light and air are there at first sight
   }
 
   // a chapter's roads open in a shared world only once the realm carries that chapter (solo restores skip the check)
@@ -5620,7 +5665,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     P.z = at.z;
     P.yaw = Math.PI / 2;
     P.y = groundAt(P.x, P.z);
-    hour = 23.5;
+    cutClock(23.5);
     const k = world.col.resolve(g.x - 4, g.z, 0.7);
     const m = new Mob("undead_knight", k.x, k.z, "over", env, true);
     m.key = "cold_open";
@@ -5653,7 +5698,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       P.iframe = 0;
       P.action = "none";
       P.kx = P.kz = 0;
-      hour = 7.5;
+      cutClock(7.5);
       camYaw = P.yaw;
       snapCam();
       mode = "play";
@@ -6320,6 +6365,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const shadowUp = new THREE.Vector3();
   const shadowUpW = new THREE.Vector3(0, 1, 0);
   const shadowFocus = new THREE.Vector3();
+  let sunGap = 0;
   const litEased = { ready: false, zone: "" as string, sunI: 0, hemiI: 0, sky: 1, sunC: new THREE.Color(), hemiC: new THREE.Color(), hemiG: new THREE.Color(), zen: new THREE.Color(), hor: new THREE.Color(), dir: new THREE.Vector3(0, 1, 0) };
   // PERF-01: updateLighting ran a linear child scan, a fresh grade object and a fresh sorted
   // light-candidate list on every frame. The window mesh is looked up once, the night grade is one
@@ -6335,6 +6381,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let lightCandsZone: ZoneId | null = null;
   let lightCandsNight = false;
   const airGlow = new THREE.Color();
+  const envGround = new THREE.Color();
   function lerpHex(a: number, b: number, t: number, out: THREE.Color) {
     return out.copy(cA.setHex(a)).lerp(cB.setHex(b), t);
   }
@@ -6349,8 +6396,6 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const t = Math.min(1, Math.max(0, (h - a.h) / (b.h - a.h)));
     const el = THREE.MathUtils.lerp(a.el, b.el, t);
     const dayK = THREE.MathUtils.clamp((el + 4) / 14, 0, 1);
-    // the environment light is a sunset HDR; without this it kept lighting every surface at full strength all night
-    if (scene.environment) scene.environmentIntensity = iblIntensity(dayK, !!ZONES[P.zone]?.indoor);
     const azi = ((h - 6) / 14) * Math.PI;
     const elR = THREE.MathUtils.degToRad(el);
     sunDir.set(Math.cos(azi) * Math.cos(elR), Math.sin(elR), -Math.sin(azi) * Math.cos(elR) - 0.25);
@@ -6443,6 +6488,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     // a sky held by a script is there at once; only the world's own weather drifts in
     if (menu || !live) Object.assign(wx, CLEAR);
     else if (requestedWeather !== "live") Object.assign(wx, wxTo);
+    else if (lightCut) Object.assign(wx, wxTo); // hours have gone by unseen: the front has already arrived
     else stepToward(wx, wxTo, rdt);
     /** under the sky itself: the open lands, and the roofless courts of the Keep */
     const wxOpen = live && !menu && (!ZONES[P.zone].indoor || openSky);
@@ -6471,7 +6517,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     // a new zone, the menus and the frozen benchmark views still take them at once. The weather's cloud cover above is
     // part of what is eased; its lightning below is added after, so a flash stays a flash.
     {
-      const snapLit = !litEased.ready || litEased.zone !== P.zone || mode === "title" || mode === "create" || BENCH || FREEZE;
+      const snapLit = !litEased.ready || litEased.zone !== P.zone || mode === "title" || mode === "create" || lightCut || BENCH || FREEZE;
       const k = snapLit ? 1 : 1 - Math.exp(-rdt * 3);
       litEased.sky += ((!ZONES[P.zone].indoor || openSky || mode === "title" ? 1 : 0) - litEased.sky) * k;
       litEased.ready = true;
@@ -6485,6 +6531,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       hemi.groundColor.copy(litEased.hemiG.lerp(hemi.groundColor, k));
       zen.copy(litEased.zen.lerp(zen, k));
       hor.copy(litEased.hor.lerp(hor, k));
+      sunGap = snapLit ? 0 : litEased.dir.angleTo(sunDir); // how far the eased sun still is from this hour's
       sunDir.copy(litEased.dir.lerp(sunDir, k).normalize());
     }
     // lightning: a flash on the lens and across the land, then the thunder some seconds behind it
@@ -6518,10 +6565,33 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
     } else wxLabel = weatherLabel(wx);
     const fog = scene.fog as THREE.FogExp2;
-    fog.color.lerp(fogC, Math.min(1, rdt * 2));
-    fog.density += (density - fog.density) * Math.min(1, rdt * 1.5);
-    renderer.toneMappingExposure += (exposure - renderer.toneMappingExposure) * Math.min(1, rdt * 2);
+    fog.color.lerp(fogC, lightCut ? 1 : Math.min(1, rdt * 2));
+    fog.density += (density - fog.density) * (lightCut ? 1 : Math.min(1, rdt * 1.5));
+    renderer.toneMappingExposure += (exposure - renderer.toneMappingExposure) * (lightCut ? 1 : Math.min(1, rdt * 2));
+    if (lightCut) post.settleGrade();
+    const cutNow = lightCut;
+    lightCut = false;
     sky.set({ sunDir, sunColor: sun.color, night: 1 - dayK, time: wallT(), cloud: cover, storm: wx.storm });
+    // environment light. Medium/High outdoors: the sky overhead (it darkens and colours itself with the hour, the
+    // zone sky and the cloud deck). Low and interiors: the sunset HDR, dimmed with the sun so it does not light the night.
+    const indoorNow = !!ZONES[P.zone]?.indoor;
+    const hdrMean = hdrEnv?.userData.meanLum as number | undefined;
+    let liveSky: SkyCapture | null = null;
+    if (quality !== "low" && !indoorNow && hdrMean) {
+      skyEnv ??= createSkyEnv(renderer, sky.dome, sky.deck);
+      envGround.copy(hemi.groundColor).multiplyScalar(litEased.hemiI); // the eased level: a lightning flash must not be captured
+      liveSky = skyEnv.update({ hour: h, key: `${P.zone}|${mode === "title" || mode === "select" || mode === "create"}|${Math.round(cover * 6)}`, dayK, sunDir, ground: envGround, settled: sunGap < 0.02 });
+    }
+    if (liveSky && hdrMean) {
+      scene.environment = liveSky.texture;
+      // same overall level as the HDR the lighting was tuned on (and #132's sun-down curve); colour and direction from the
+      // sky. The level follows the clock, not the capture, or dusk would dim in steps
+      scene.environmentIntensity = iblIntensity(dayK, false) * skyEnvGain(hdrMean, liveSky.meanLum) * skyEnvLift(dayK) * envGain;
+    } else {
+      scene.environment = hdrEnv;
+      scene.environmentIntensity = iblIntensity(dayK, indoorNow);
+    }
+    if (quality === "low" && skyEnv) { skyEnv.dispose(); skyEnv = null; }
     // LIVING-02: the wild animals read the same sky
     const wild = (env.sky ??= { dark: 0, foul: 0 });
     wild.dark = 1 - dayK;
@@ -6531,7 +6601,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     airGlow.copy(fog.color).lerp(sun.color, 0.7).multiplyScalar(1.15);
     const spec = THREE.MathUtils.lerp(iblSpecular(true, fog.color), iblSpecular(false, fog.color), litEased.sky);
     setAir(sunDir, airGlow, 0.7 * dayK * lowSun * (1 - 0.8 * cover) * litEased.sky, litEased.sky, spec);
-    alignEnvironment(scene, sunDir);
+    alignEnvironment(scene, sunDir, liveSky ? liveSky.sunAzimuth : HDR_SUN_AZIMUTH);
     WATER.uWTime.value = wallT();
     WATER.uWSun.value.copy(sunDir);
     WATER.uWSunCol.value.copy(sun.color);
@@ -6615,7 +6685,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const dim = mode === "title" || mode === "select" || mode === "create" ? 0 : ZONES[P.zone].indoor ? (openSky ? 0.7 : 1) : night * 0.45;
     // while a boss is being shown, the same light keys it from the camera so it is not a silhouette
     const keyed = introCam > 0.4;
-    lantern.intensity += ((keyed ? 55 : dim * 7) - lantern.intensity) * Math.min(1, rdt * 3);
+    lantern.intensity += ((keyed ? 55 : dim * 7) - lantern.intensity) * (cutNow ? 1 : Math.min(1, rdt * 3));
     lantern.distance = keyed ? 26 : 13;
     if (keyed) lantern.position.set(camera.position.x, camera.position.y + 0.8, camera.position.z);
     else lantern.position.set(P.x, P.y + 2.1, P.z);
@@ -7159,7 +7229,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const vis = n.zone === P.zone && Math.hypot(n.x - camera.position.x, n.z - camera.position.z) < (quality === "low" && n.def.id === WIFE.id ? 26 : 70);
       n.update(dt, t, night, groundAt, (x, z) => world!.col.resolve(x, z, 0.38), P, vis);
     }
-    for (const c of crowds.values()) c.update(dt, night, c.zone === P.zone, groundAt, (x, z) => world!.col.resolve(x, z, 0.38), P, camera.position);
+    for (const c of crowds.values()) c.update(dt, night, c.zone === P.zone, groundAt, (x, z) => world!.col.resolve(x, z, 0.38), P, camera.position, hour, c.zone === "over" ? world!.lamps : undefined);
     unloadIdleZones();
     void rdt;
   }
@@ -7266,7 +7336,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (done) requestAnimationFrame(() => done());
     }
     env.time += dt;
-    if (fade !== fadeTarget) {
+    if (fade === 1 && !fadeCb && fadeHold > 0 && (clockAsked || lightCut || (!ZONES[P.zone].indoor && skyEnv?.waiting))) {
+      if (!still) fadeHold -= FREEZE || FIXED ? 1 / 60 : real;
+      if (fadeHold <= 0) fadeHold = -1;
+    } else if (fade !== fadeTarget || fadeCb) {
       // Transitions run on wall-clock time, not capped frame time: on slow
       // hardware a frame can take seconds, and advancing by rdt (capped at
       // 0.05s) would stretch a ~0.3s fade over tens of seconds, delaying
@@ -7275,6 +7348,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       fade += Math.sign(fadeTarget - fade) * fadeDt * 3.2;
       if (fade >= 1) {
         fade = 1;
+        fadeHold = 0;
         fadeCb?.();
         fadeCb = null;
         fadeTarget = 0;
@@ -7292,6 +7366,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
       if (sim) {
         hour = (hour + dt / 90) % 24;
+        corrinStock.tick(hour); // a new morning fills Corrin's counter
         playTime += rdt;
         combatT = Math.max(0, combatT - dt);
       }
@@ -8501,16 +8576,20 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const play = Math.floor(o.playAcc);
     o.playAcc -= play;
     const sent = Date.now();
+    const asked = ++clockSeq;
     return rpc<HeartbeatJson>("vm_heartbeat", { p_x: r2(P.x), p_z: r2(P.z), p_yaw: r2(P.yaw), p_dungeon: P.zone === "castle", p_zone: P.zone, p_hp: Math.max(1, Math.round(P.hp)), p_play: play })
       .then((h) => {
         if (online !== o) return;
         // PROG-01: the realm now holds this position, so it can record the zone as walked
         if (realmMarks && zoneToNote(h, P.zone, realmZones)) markNote("zone");
-        let dh = h.hour - hour;
-        if (dh > 12) dh -= 24;
-        if (dh < -12) dh += 24;
-        if (Math.abs(dh) > 0.08) hour = h.hour;
-        o.day = h.day;
+        // asked before the eyes opened, answered after: the hour in it is the night just slept through
+        if (asked > sleptSeq) {
+          let dh = h.hour - hour;
+          if (dh > 12) dh -= 24;
+          if (dh < -12) dh += 24;
+          if (Math.abs(dh) > 0.08) hour = h.hour;
+          o.day = h.day;
+        }
         for (const [f, on] of Object.entries(h.flags ?? {})) if (on) applyWorldFlag(f);
         for (const [id, st] of Object.entries(h.boss ?? {})) {
           if (!st) continue;
@@ -9112,7 +9191,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       id: sh.id, name: sh.name, buys: sh.buys,
       stock: sh.stock.map(([it, price]) => {
         const p = price ?? ITEMS[it]?.value ?? 1;
-        return { id: it, name: item(it).name, price: p, ok: crowns >= p };
+        return { id: it, name: item(it).name, price: p, ok: crowns >= p && (sh.id !== "hf_corrin" || corrinStock.has(it, hour)) };
       }),
       sell: sh.buys
         ? items
@@ -9139,13 +9218,18 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   function buy(itemId: string, n: number) {
     if (!shopId || healFull(itemId, n)) return;
+    // Corrin sells only what is on the counter (hearthfen-stock.ts)
+    const corrin = shopId === "hf_corrin", answered = corrin ? corrinStock.hold(itemId, n, hour) : undefined;
+    if (answered === null) return say("Corrin: “Sold out. There’s more at dawn.”");
     rpc<{ items: StackJson[]; crowns: number }>("vm_buy", { p_shop: shopId, p_item: itemId, p_n: n })
       .then((r) => {
         setItems(r.items);
         audio.pickup();
+        if (corrin) corrinStock.sold(itemId, n, hour);
         say(`Bought ${n > 1 ? n + " " : ""}${item(itemId).name}`);
       })
-      .catch(netError);
+      .catch(netError)
+      .finally(() => answered?.());
   }
 
   function sell(uid: string, n: number) {
@@ -9285,6 +9369,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       window.removeEventListener("wheel", onHotbarWheel);
       window.removeEventListener("blur", onBlur);
       document.removeEventListener("visibilitychange", onVis);
+      skyEnv?.dispose();
       renderer.dispose();
       delete window.__veyr;
     },
@@ -10029,13 +10114,28 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       });
       return out;
     },
-    lights: () => ({ intro: introCam, sun: sun.intensity, hemi: hemi.intensity, exp: renderer.toneMappingExposure, fog: (scene.fog as THREE.FogExp2).density, fogC: (scene.fog as THREE.FogExp2).color.getHexString(), lantern: lantern.intensity }),
+    /** calibration only: scale the Medium/High sky environment light (1 = as shipped) */
+    setEnvGain: (g: number) => { envGain = g; },
+    lights: () => ({ intro: introCam, sun: sun.intensity, hemi: hemi.intensity, exp: renderer.toneMappingExposure, fog: (scene.fog as THREE.FogExp2).density, fogC: (scene.fog as THREE.FogExp2).color.getHexString(), lantern: lantern.intensity, env: scene.environment?.name ?? null, envI: scene.environmentIntensity, skyMean: skyEnv?.current?.meanLum ?? null, envHour: skyEnv?.current?.hour ?? null, hdrMean: (hdrEnv?.userData.meanLum as number | undefined) ?? null }),
     perf: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures, progs: renderer.info.programs?.length ?? 0, fps }),
     cookiePos: () => (cookie ? { x: cookie.x, z: cookie.z, yaw: cookie.yaw, st: cookie.st } : null),
     npc: (id: string) => {
       const n = npcs.find((x) => x.def.id === id);
       return n ? { x: n.x, z: n.z } : null;
     },
+    /** background villagers of this zone: who, where, doing what */
+    villagers: () => crowds.get(P.zone)?.roll() ?? [],
+    /** let the villagers live `seconds` of the day at once, clock and all, against the real walls */
+    villagePass: (seconds: number) => {
+      for (let t = 0; t < seconds; t += 0.05) {
+        hour = (hour + 0.05 / 90) % 24;
+        crowds.get("over")?.update(0.05, hour >= 21 || hour < 5.6, P.zone === "over", groundAt, (x, z) => world!.col.resolve(x, z, 0.38), P, camera.position, hour, world!.lamps);
+      }
+    },
+    /** where a lantern is burning in the overworld */
+    lampsLit: () => world?.lamps.map((l) => [l.x, l.z]) ?? [],
+    /** true where a person cannot stand in Hearthfen (a wall, a post, a fence) */
+    solid: (x: number, z: number) => world?.col.hit(x, z, 0.3) ?? false,
     nodes: (kind: string) => (world ? world.nodes.filter((n) => !n.seam && n.kind === kind).map((n) => ({ id: n.id, x: n.x, z: n.z, left: nodeLeft(n) })) : []),
     anchors: () => (world ? { ...Object.fromEntries(Object.entries(world.anchors).map(([k, v]) => [k, { x: v.x, z: v.z }])), dun: dun ? Object.fromEntries(Object.entries(dun.anchors).map(([k, v]) => [k, { x: v.x, z: v.z }])) : null } : null),
     swing: (heavy: boolean) => {

@@ -17,6 +17,24 @@ export function iblIntensity(dayK: number, indoor: boolean) {
   return IBL_DAY * (IBL_NIGHT_SHARE + (1 - IBL_NIGHT_SHARE) * k);
 }
 
+/** Where the sun sits in the HDR (measured from its brightest pixel), as an angle from +x toward +z. */
+export const HDR_SUN_AZIMUTH = 0.684;
+/** Turn the environment so its sun stands where the game's does: highlights and reflections then agree with the shadows. */
+export function alignEnvironment(scene: THREE.Scene, sunDir: THREE.Vector3) {
+  if (Math.abs(sunDir.x) + Math.abs(sunDir.z) < 1e-3) return;
+  scene.environmentRotation.y = HDR_SUN_AZIMUTH - Math.atan2(sunDir.z, sunDir.x);
+}
+/**
+ * The diffuse share of the HDR is held low (IBL_DAY) because the hemisphere light already fills the shade. A mirror
+ * direction has no such stand-in, so under the open sky reflections get the light back. The HDR is a bright sunset, so
+ * they follow the brightness of the air really there: a storm or the Keep's black court must not have shining puddles.
+ */
+export function iblSpecular(roofed: boolean, air: THREE.Color) {
+  if (roofed) return 1;
+  const light = air.r * 0.2126 + air.g * 0.7152 + air.b * 0.0722;
+  return 2.4 * THREE.MathUtils.clamp(light / 0.3, 0.2, 1);
+}
+
 const HDR_URL = new URL("../assets/toposcope_sunset_1k.hdr", import.meta.url).href;
 
 /** Installs a filtered HDR environment for MeshStandardMaterial without replacing the physical sky backdrop. */

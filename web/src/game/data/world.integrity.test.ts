@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { MOB_LOOT, MOB_SPAWNS, lootKinds, RESPAWN_SECONDS, NODE_DEFS, nodeTool, CACHE_DEFS, CACHES, WORLD_FLAGS } from "./world.ts";
+import { NIGHT_SLOTS } from "./night.ts";
 import { ITEMS } from "./items.ts";
 import { ZONES, type ZoneId } from "./zones.ts";
 import { BOSSES } from "./bosses.ts";
@@ -40,6 +42,18 @@ test("MOB_SPAWNS has unique keys, valid kinds, and coords inside zone bounds", (
     assert.ok(Number.isFinite(x) && Number.isFinite(z), `spawn ${key} non-finite coords`);
     assert.ok(inside(zone, x, z), `spawn ${key} (${x},${z}) outside ${zone} bounds`);
   }
+  // NIGHT-01: the night director's slots are spawns too, and are held to the same rules
+  for (const { key, kind, zone, x, z } of NIGHT_SLOTS) {
+    assert.ok(!keys.has(key), `duplicate spawn key ${key}`);
+    keys.add(key);
+    assert.ok(kind in MOB_LOOT, `night slot ${key} kind ${kind} has no MOB_LOOT entry`);
+    spawnedKinds.add(kind);
+    assert.ok(zone in ZONES, `night slot ${key} zone ${zone} unknown`);
+    assert.ok(inside(zone, x, z), `night slot ${key} (${x},${z}) outside ${zone} bounds`);
+  }
+  // spiderlings and oozelings are only ever bred in a fight: read the calls that breed them
+  const mobs = readFileSync(new URL("../play/mobs.ts", import.meta.url), "utf8");
+  for (const [, kind] of mobs.matchAll(/summoner\.spawn\?\.\("(\w+)"/g)) spawnedKinds.add(kind);
   for (const kind of Object.keys(MOB_LOOT)) {
     assert.ok(spawnedKinds.has(kind), `MOB_LOOT kind ${kind} is never spawned`);
   }

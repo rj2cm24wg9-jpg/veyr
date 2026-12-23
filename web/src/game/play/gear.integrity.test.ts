@@ -17,12 +17,12 @@ function mkArmour(id: string, slot: string, set?: string): ItemDef {
 /*  ARMOUR_STYLES constant invariants                                 */
 /* ================================================================== */
 describe("ARMOUR_STYLES constant", () => {
-  it("has exactly 5 entries matching the letter code length", () => {
-    assert.equal(ARMOUR_STYLES.length, 5);
+  it("has exactly 6 entries matching the letter code length", () => {
+    assert.equal(ARMOUR_STYLES.length, 6);
   });
 
-  it("contains leather, iron, steel, hound, bk in that order", () => {
-    assert.deepStrictEqual([...ARMOUR_STYLES], ["leather", "iron", "steel", "hound", "bk"]);
+  it("contains leather, iron, steel, hound, bk, grave in that order", () => {
+    assert.deepStrictEqual([...ARMOUR_STYLES], ["leather", "iron", "steel", "hound", "bk", "grave"]);
   });
 
   it("entries are all unique", () => {
@@ -172,9 +172,9 @@ describe("armourLook", () => {
     assert.deepStrictEqual(armourLook([item]), { hands: "leather" });
   });
 
-  it("maps gi → bk via STYLE_OF", () => {
+  it("maps gi → grave via STYLE_OF", () => {
     const item = mkArmour("arm_gi_head", "head");
-    assert.deepStrictEqual(armourLook([item]), { head: "bk" });
+    assert.deepStrictEqual(armourLook([item]), { head: "grave" });
   });
 
   it("ignores armour with unrecognised slot", () => {
@@ -209,7 +209,7 @@ describe("armourLook", () => {
       mkArmour("arm_gi_feet", "feet"),
     ];
     const result = armourLook(items);
-    assert.deepStrictEqual(result, { head: "leather", chest: "iron", hands: "steel", legs: "hound", feet: "bk" });
+    assert.deepStrictEqual(result, { head: "leather", chest: "iron", hands: "steel", legs: "hound", feet: "grave" });
   });
 });
 

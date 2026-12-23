@@ -15,7 +15,7 @@ args = sys.argv[sys.argv.index("--") + 1:]
 STONE = [(0x8d, 0x86, 0x78), (0x7a, 0x74, 0x6c), (0x9b, 0x91, 0x7f), (0x6f, 0x6b, 0x6a), (0x84, 0x7a, 0x6a)]
 CLAY, SOOT, OAK, DARK_OAK = (0x8e, 0x78, 0x5e), (0x2a, 0x25, 0x24), (0x7c, 0x63, 0x45), (0x55, 0x45, 0x34)
 LEATHER, IRON, COPPER, MOSS = (0x63, 0x48, 0x35), (0x4a, 0x4d, 0x50), (0xb8, 0x6a, 0x3c), (0x66, 0x70, 0x3e)
-COALS = [(0xff, 0x8a, 0x2c), (0xff, 0xc2, 0x5a), (0xe0, 0x4a, 0x18), (0xff, 0x6a, 0x1e)]
+COALS = [(0xb0, 0x30, 0x10), (0xd8, 0x48, 0x14), (0x8c, 0x22, 0x0c)]
 
 
 class Mesh:
@@ -79,6 +79,17 @@ class Mesh:
         self.add([m @ Vector((x * r, y * r * squash, z * r)) + Vector(at) for x, y, z in t], [(0, 2, 1), (0, 3, 2), (0, 1, 3)], color, 0.12)
 
 
+def flames(m, at, spread, tall):
+    """Upright tongues, the deep ones behind, amber before them, a pale core in front: a fire at any size."""
+    for x, z, w, h, c in [(-0.62, -0.5, 0.5, 0.72, (0xd8, 0x46, 0x10)), (0.0, -0.6, 0.62, 1.0, (0xe4, 0x54, 0x12)), (0.62, -0.45, 0.5, 0.64, (0xd8, 0x46, 0x10)),
+                          (-0.24, 0.1, 0.42, 0.62, (0xff, 0x92, 0x26)), (0.3, 0.15, 0.4, 0.7, (0xff, 0x86, 0x20)), (0.03, 0.55, 0.3, 0.42, (0xff, 0xd8, 0x80))]:
+        cx, cz, r, h = at[0] + x * spread, at[2] + z * spread * 0.5, w * spread * 0.62, h * tall
+        lean = m.r.uniform(-0.25, 0.25) * r
+        vs = [(cx - r * 0.7, at[1], cz), (cx, at[1], cz + r * 0.5), (cx + r * 0.7, at[1], cz), (cx - r + lean * 0.3, at[1] + h * 0.34, cz), (cx, at[1] + h * 0.3, cz + r * 0.6),
+              (cx + r + lean * 0.3, at[1] + h * 0.34, cz), (cx + lean * 2, at[1] + h, cz)]
+        m.add(vs, [(0, 1, 4, 3), (1, 2, 5, 4), (3, 4, 6), (4, 5, 6)], c)
+
+
 def wall_ring(m, y, h, hw, hd, gap=None, inward=0.0, depth=0.16):
     """One course of stones round a rectangle, joints broken by the course above. gap = half-width left open in front."""
     for side in range(4):
@@ -138,21 +149,22 @@ def furnace():
                            ((0, 0.38, -0.2), (0.6, 0.76, 0.2), ("left", "right", "back", "bottom")), ((0, 0.07, 0.12), (0.46, 0.14, 0.62), ("left", "right", "back", "bottom"))]:
         m.box(at, size, SOOT, skip=skip)
     # the arch: a ring of wedge stones, its keystone proud
-    for k in range(5):
-        a = math.pi * (0.1 + 0.8 * k / 4)
-        c = (math.cos(a) * 0.3, 0.44 + math.sin(a) * 0.3, 0.43 + (0.03 if k == 2 else 0))
-        w = 0.19
+    for k in range(7):
+        a = math.pi * (0.06 + 0.88 * k / 6)
+        c = (math.cos(a) * 0.3, 0.44 + math.sin(a) * 0.3, 0.44 + (0.03 if k == 3 else 0))
+        w = 0.135
         rot = Matrix.Rotation(a - math.pi / 2, 4, "Z")
         vs = []
         for z in (-0.1, 0.1):
             for x, y in ((-w * 0.38, -0.1), (w * 0.38, -0.1), (w * 0.56, 0.1), (-w * 0.56, 0.1)):
                 p = rot @ Vector((x, y, 0))
                 vs.append((c[0] + p.x, c[1] + p.y, c[2] + z + m.r.uniform(-0.012, 0.012)))
-        m.add(vs, [(4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)], STONE[2] if k == 2 else m.r.choice(STONE), 0.06)
+        m.add(vs, [(4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)], (0xb2, 0x9c, 0x7e) if k == 3 else STONE[2 if k % 2 else 0], 0.04)
     # shoulder and shaft, daubed with clay between two stone collars
     wall_ring(m, 0.76, 0.2, 0.5, 0.42, depth=0.2)
     m.box((0, 1.03, -0.02), (0.84, 0.2, 0.7), CLAY, wobble=0.02, taper=0.72, skip=("bottom",))
-    m.tube((0, 1.1, -0.04), 0.31, 0.235, 0.62, CLAY, 9, 0.012, cap=False)
+    for y, r in ((1.1, 0.33), (1.31, 0.295), (1.52, 0.26)):
+        m.tube((0, y, -0.04), r, r - 0.022, 0.215, CLAY, 8, 0.006)
     for k in range(7):
         a = 2 * math.pi * k / 7 + 0.2
         m.stone((math.sin(a) * 0.2, 1.75, -0.04 + math.cos(a) * 0.2), (0.21, 0.17, 0.15), a)
@@ -168,8 +180,9 @@ def furnace():
         m.lump((0.72 + m.r.uniform(-0.12, 0.12), 0.05 + (0.08 if k > 6 else 0), 0.3 + m.r.uniform(-0.16, 0.16)), 0.09, SOOT)
     for x in range(-2, 3):
         for z in range(3):
-            hot.lump((x * 0.085 + hot.r.uniform(-0.02, 0.02), 0.17 + (2 - z) * 0.02, 0.05 + z * 0.12), 0.085, hot.r.choice(COALS))
-    return m, hot, lambda p: math.exp(-((p.x / 0.3) ** 2 + ((p.y - 0.85) / 0.3) ** 2)) * (p.z > 0.2) + 0.7 * max(0, (p.y - 1.45) / 0.4)
+            hot.lump((x * 0.085 + hot.r.uniform(-0.02, 0.02), 0.16, 0.05 + z * 0.12), 0.08, hot.r.choice(COALS))
+    flames(hot, (0, 0.17, 0.2), 0.2, 0.42)
+    return m, hot, lambda p: math.exp(-((p.x / 0.3) ** 2 + ((p.y - 0.95) / 0.22) ** 2)) * (p.z > 0.2) * 0.6 + 0.5 * max(0, (p.y - 1.6) / 0.3)
 
 
 def forge():
@@ -209,6 +222,7 @@ def forge():
     for k in range(17):
         a, r = hot.r.uniform(0, 6.3), math.sqrt(hot.r.random())
         hot.lump((math.cos(a) * r * 0.27, 0.72 + (1 - r) * 0.05, 0.02 + math.sin(a) * r * 0.2), 0.085, hot.r.choice(COALS))
+    flames(hot, (0, 0.74, 0.06), 0.25, 0.36)
     return m, hot, lambda p: 0.85 * math.exp(-((p.x / 0.4) ** 2 + ((p.y - 1.1) / 0.35) ** 2)) * (p.z < 0) + 0.6 * max(0, (p.y - 1.8) / 0.3)
 
 
@@ -240,7 +254,7 @@ def bake(m, soot):
                 total += w
                 hit = tree.ray_cast(p, q, 0.7)
                 open_ += w * (1 if hit[0] is None else min(1, hit[3] / 0.7) ** 0.8)
-            ao = 0.34 + 0.66 * (open_ / total)
+            ao = 0.46 + 0.54 * (open_ / total)
             v = m.v[i]
             rgb = Vector(c)
             s = min(0.85, soot(v))

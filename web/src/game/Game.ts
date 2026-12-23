@@ -2350,7 +2350,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     homeView = createHomesteadView(world.col, (x, z) => groundAt(x, z));
     homeView.refresh(homestead, homeReady);
     world.root.add(homeView.root);
-    stationFires = createStationFires(homeView.root, world.fires, dust, sparks, (mouth, made) => {
+    stationFires = createStationFires(homeView.root, dust, sparks, (mouth, made) => {
       audio.ember();
       made.forEach(([id, n], i) => floater(`+${n} ${item(id).name}`, mouth.x, mouth.y + 1.1 + i * 0.3, mouth.z, "heal"));
     });
@@ -6188,6 +6188,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const zb = zones.get(P.zone);
       lightCands = [];
       for (const p of zb?.fires ?? []) lightCands.push({ p, fire: true });
+      if (P.zone === "over") for (const p of stationFires?.mouths ?? []) lightCands.push({ p, fire: true });
       if (lampsNow) for (const p of zb?.lamps ?? []) lightCands.push({ p, fire: false });
       lightCands.sort((u, v) => u.p.distanceToSquared(camTgt) - v.p.distanceToSquared(camTgt));
     }

@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { arg, open, tap } from "./lib/harness.mjs";
+import { snapPiece } from "../src/game/systems/homestead.ts";
 
 const flag = (k) => process.argv.includes("--" + k);
 const out = arg("out", "homestead-smelt-shots"), phone = flag("phone"), first = flag("first"), measure = flag("measure-only");
@@ -37,27 +38,31 @@ try {
   await stand(12.9, -35, 13.5, Math.PI, 0.55, 10);
   await counts("empty plot");
   await V("homesteadTestFund", [["mat_stone", 30], ["mat_coal", 6], ["mat_copper", 14], ["mat_wood", 20], ["mat_tin", 3]]);
-  await page.keyboard.press("KeyB");
-  await page.getByRole("region", { name: "Homestead building" }).waitFor();
-  const place = async (name, x, z, n) => {
-    await tap(page, new RegExp("^" + name));
-    for (let i = 0; i < 6; i++) {
-      const p = await V("homesteadScreen", x, z);
-      await page.mouse.move(p.x, p.y);
-      await settle(2);
-      if (await page.evaluate(() => document.querySelector(".vm-builder")?.getAttribute("data-valid") === "true")) break;
-    }
-    const status = await page.locator(".vm-build-status").innerText();
-    log(name, status);
-    if (!/ready/i.test(status)) { await shot("fail-place"); throw new Error(`${name} at ${x},${z}: ${status}`); }
-    await tap(page, new RegExp("^Place " + name));
-    await until((k) => document.querySelector(".vm-builder")?.getAttribute("data-piece-count") === String(k), n);
-  };
-  await place("Stone Furnace", 13, -38, 1);
-  await place("Home Forge", 10, -38, 2);
-  await place("Sawmill", 16, -38, 3);
-  await place("Home Workbench", 16, -35, 4);
-  await tap(page, "Exit build mode");
+  // a phone aims by touch, which is the builder's own test; here its stations are simply stood in place
+  if (phone) await V("homesteadReload", [["base_furnace", 13, -38], ["base_forge", 10, -38], ["base_sawmill", 16, -38], ["bench", 16, -35]].map(([kind, x, z]) => snapPiece(kind, x, z, 0)));
+  else {
+    await page.keyboard.press("KeyB");
+    await page.getByRole("region", { name: "Homestead building" }).waitFor();
+    const place = async (name, x, z, n) => {
+      await tap(page, new RegExp("^" + name));
+      for (let i = 0; i < 6; i++) {
+        const p = await V("homesteadScreen", x, z);
+        await page.mouse.move(p.x, p.y);
+        await settle(2);
+        if (await page.evaluate(() => document.querySelector(".vm-builder")?.getAttribute("data-valid") === "true")) break;
+      }
+      const status = await page.locator(".vm-build-status").innerText();
+      log(name, status);
+      if (!/ready/i.test(status)) { await shot("fail-place"); throw new Error(`${name} at ${x},${z}: ${status}`); }
+      await tap(page, new RegExp("^Place " + name));
+      await until((k) => document.querySelector(".vm-builder")?.getAttribute("data-piece-count") === String(k), n);
+    };
+    await place("Stone Furnace", 13, -38, 1);
+    await place("Home Forge", 10, -38, 2);
+    await place("Sawmill", 16, -38, 3);
+    await place("Home Workbench", 16, -35, 4);
+    await tap(page, "Exit build mode");
+  }
   await stand(11.6, -34.4, 13.5, Math.PI, 0.3, 4);
   await counts("stations, cold");
   await shot("1-stations-day");

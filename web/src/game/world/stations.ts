@@ -46,11 +46,11 @@ type Lit = { kind: FireStation; mesh: Mesh<BufferGeometry, MeshBasicMaterial>; m
 
 /**
  * The fires of the homestead's furnace and forge. A craft lights the one it was made at: its coals show, the zone's
- * own light pool and embers pick the mouth up as a fire, and smoke leaves the vent until it dies down. Nothing is
+ * own light pool takes the mouth as a fire, and embers and smoke leaves the vent until it dies down. Nothing is
  * drawn or updated while every station is cold. The crafting panel covers the world, so the flare, and the word of
  * what was made, wait for the first update after it closes.
  */
-export function createStationFires(root: Object3D, fires: Vector3[], dust: Emitter, sparks: Emitter, onFlare: (mouth: Vector3, made: [item: string, count: number][]) => void = () => {}) {
+export function createStationFires(root: Object3D, dust: Emitter, sparks: Emitter, onFlare: (mouth: Vector3, made: [item: string, count: number][]) => void = () => {}) {
   const lit = new Map<string, Lit>();
   const coals = new Map<FireStation, BufferGeometry>();
   function out(key: string) {
@@ -59,15 +59,13 @@ export function createStationFires(root: Object3D, fires: Vector3[], dust: Emitt
     lit.delete(key);
     s.mesh.removeFromParent();
     s.mesh.material.dispose();
-    const i = fires.indexOf(s.mouth);
-    if (i >= 0) fires.splice(i, 1);
   }
   function flare(s: Lit) {
     const dx = Math.sin(s.yaw), dz = Math.cos(s.yaw);
     for (let i = 0; i < 26; i++) sparks.emit({
       x: s.mouth.x + (Math.random() - 0.5) * 0.3, y: s.mouth.y, z: s.mouth.z + (Math.random() - 0.5) * 0.3,
       vx: dx * (0.4 + Math.random() * 1.4) + (Math.random() - 0.5) * 1.2, vy: 1.2 + Math.random() * 2.2, vz: dz * (0.4 + Math.random() * 1.4) + (Math.random() - 0.5) * 1.2,
-      life: 0.6 + Math.random() * 0.7, size: 0.09, color: Math.random() < 0.4 ? 0xffd27a : 0xff8a34, grav: 4, drag: 0.6,
+      life: 0.6 + Math.random() * 0.7, size: 0.03 + Math.random() * 0.03, color: Math.random() < 0.4 ? 0xffd27a : 0xff8a34, grav: 4, drag: 0.6,
     });
     onFlare(s.mouth, [...s.made]);
     s.made.clear();
@@ -87,7 +85,6 @@ export function createStationFires(root: Object3D, fires: Vector3[], dust: Emitt
         const place = (p: [number, number, number]) => new Vector3(...p).applyAxisAngle(new Vector3(0, 1, 0), yaw).add(mesh.position);
         s = { kind, mesh, mouth: place(FIRE[kind].mouth), vent: place(FIRE[kind].vent), yaw, left: 0, puff: 0, made: new Map() };
         lit.set(key, s);
-        fires.push(s.mouth);
       }
       s.left = LIT_SECONDS;
       s.made.set(made, (s.made.get(made) ?? 0) + count);
@@ -103,6 +100,7 @@ export function createStationFires(root: Object3D, fires: Vector3[], dust: Emitt
         s.puff -= dt;
         if (s.puff > 0) continue;
         s.puff = 0.28;
+        if (Math.random() < heat) sparks.emit({ x: s.mouth.x + (Math.random() - 0.5) * 0.25, y: s.mouth.y, z: s.mouth.z + (Math.random() - 0.5) * 0.12, vx: (Math.random() - 0.5) * 0.5, vy: 0.9 + Math.random() * 0.7, vz: (Math.random() - 0.5) * 0.5, life: 0.7, size: 0.03 + Math.random() * 0.02, color: Math.random() < 0.5 ? 0xff9a40 : 0xe0501c, grav: -0.3, drag: 0.5 });
         dust.emit({ x: s.vent.x + (Math.random() - 0.5) * 0.12, y: s.vent.y, z: s.vent.z + (Math.random() - 0.5) * 0.12, vx: 0.22 + Math.random() * 0.15, vy: 0.9 + Math.random() * 0.3, vz: 0.1, life: 3, size: 0.32, grow: 1.5, color: 0x877f7a, a: 0.2 * heat, drag: 0.2, grav: -0.05 });
       }
     },
@@ -110,6 +108,8 @@ export function createStationFires(root: Object3D, fires: Vector3[], dust: Emitt
     keep(stands: (key: string) => boolean) {
       for (const key of [...lit.keys()]) if (!stands(key)) out(key);
     },
+    /** the lit mouths, for the light pool */
+    get mouths() { return [...lit.values()].map((s) => s.mouth); },
     get lit() { return [...lit.keys()]; },
     dispose() {
       for (const key of [...lit.keys()]) out(key);

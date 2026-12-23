@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### The homestead smelts
+
+- The Stone Furnace and Home Forge are modelled stations now: fieldstone, a clay stack or hood, bellows, a casting mould. Make something at either and, when the crafting panel closes, its fire is burning: flames, sparks, smoke and warm light on the ground for 40 seconds, and what you made rises from the mouth.
+- In Single Player the objective names the next step from ore to bronze, with what you have and still need: Stone Pick, Copper Pick, tin and coal, Stone Furnace, Bronze Bars, planks, Bronze Pick. It speaks beside your furnace or forge, beside a copper, tin or coal seam, and when no quest is waiting. The opening quests and a quest you follow keep the line.
+- A rock too hard for your pick now asks for the Copper Pick, not the Bronze Pick, which needs that same coal to make.
+- Recipes, costs and saves are unchanged. Both models are original work (`tools/asset-pipeline/homestead_stations.py`).
+
 ### The realm keeps Ember-Touched, Trail-Counted and Deadeye (MARKS-02)
 
 - In a realm, the three newest Marks are now counted by the realm, as the others are, instead of by the device alone. Foes burned by Ember and arrows landed are reported as they happen, at most once every 0.3 s each, so they do not crowd out a parry or a roll. A gather by hand counts only once the realm has granted it, and only once per gather.

@@ -16,6 +16,7 @@ export const SCALE_Z = 8;
 export const PAN_X = 5.5;
 export const SQUARE_HALF = 1.6;
 
+const BRICK = [0x7a6152, 0x71594b, 0x84695a, 0x695345];
 const BEAM_Y = 5.4;
 const TILT = 0.29;
 const ROPE = 3.35;
@@ -35,6 +36,13 @@ const tinted = (g: THREE.BufferGeometry, hex: number) => {
 };
 const box = (w: number, h: number, d: number, x: number, y: number, z: number, hex: number, ry = 0, rz = 0) =>
   tinted(new THREE.BoxGeometry(w, h, d).rotateZ(rz).rotateY(ry).translate(x, y, z), hex);
+/** A walling block: a box without the top and bottom nobody sees between its courses. */
+const block = (w: number, h: number, d: number, x: number, y: number, z: number, hex: number, ry: number) => {
+  const g = new THREE.BoxGeometry(w, h, d);
+  const all = [...g.index!.array];
+  g.setIndex([...all.slice(0, 12), ...all.slice(24)]);
+  return tinted(g.rotateY(ry).translate(x, y, z), hex);
+};
 const cyl = (r0: number, r1: number, h: number, seg: number, x: number, y: number, z: number, hex: number) =>
   tinted(new THREE.CylinderGeometry(r0, r1, h, seg).translate(x, y, z), hex);
 const merged = (parts: THREE.BufferGeometry[]) => {
@@ -79,7 +87,7 @@ export class TollScale {
   private gold = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0xc07a18, emissiveIntensity: 0.35 });
   private warn = new THREE.MeshBasicMaterial({ color: 0xe0562a, transparent: true, opacity: 0.2, depthWrite: false });
   private warnFill = new THREE.MeshBasicMaterial({ color: 0xff7a3a, transparent: true, opacity: 0.4, depthWrite: false });
-  private safe = new THREE.MeshBasicMaterial({ color: 0xbfe6ff, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide });
+  private safe = new THREE.MeshBasicMaterial({ color: 0xbfe6ff, vertexColors: true, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide });
   private draped: THREE.Mesh[] = [];
   private walls: [number, number, number][] = [];
   private laid = false;
@@ -95,16 +103,20 @@ export class TollScale {
     this.root.position.set(cx, 0, cz);
     this.root.name = "keeper-yard";
 
-    // the floor: worn flags over dark joints
+    // the floor: worn flags laid in courses, no two joints in line, over dark joints
     const flags: [number, number, number, number, number, number][] = [];
-    const S = 1.5, tones = [0x6f675b, 0x7d7466, 0x655e54, 0x74705f];
-    for (let i = -9; i < 9; i++)
-      for (let j = -9; j < 9; j++) {
-        const mx = (i + 0.5) * S, mz = (j + 0.5) * S;
-        if (Math.hypot(mx, mz) > r - 0.2) continue;
-        flags.push([i * S, i * S + S, j * S, j * S + S, 0.03, 0x37322b]);
-        if (cell(i, j) > 0.07) flags.push([i * S + 0.05, i * S + S - 0.05, j * S + 0.05, j * S + S - 0.05, 0.05, tones[Math.floor(cell(j, i) * 4)]]);
+    const D = 1.15, J = 0.02, tones = [0x827868, 0x8a7f6c, 0x7d7466, 0x857d69, 0x776d5f];
+    for (let j = -Math.ceil(r / D); j < r / D; j++) {
+      const z0 = j * D, z1 = z0 + D, far = Math.max(Math.abs(z0), Math.abs(z1));
+      const half = Math.sqrt(Math.max(0, r * r - far * far));
+      if (half < 1) continue;
+      for (let x = -half, k = 0; x < half - 0.2; k++) {
+        const x1 = Math.min(half, x + 1.05 + cell(j, k) * 0.95);
+        flags.push([x, x1, z0, z1, 0.03, 0x3d372f]);
+        flags.push([x + J, x1 - J, z0 + J, z1 - J, 0.05, tones[Math.floor(cell(k, j) * 5)]]);
+        x = x1;
       }
+    }
     this.lay(quads(flags), this.solid).receiveShadow = true;
 
     // the wall that bricked the yard up, broken open on the road side (south)
@@ -115,23 +127,32 @@ export class TollScale {
       if (z < -r * 0.55) continue;
       const h = 1.1 + cell(k, 3) * 1.7;
       this.walls.push([x, z, a]);
-      wall.push(box(2.55, h, 0.6, x, h / 2 - 0.3, z, k % 3 ? 0x7a5140 : 0x6b4839, a), box(2.6, 0.18, 0.75, x, h - 0.28, z, 0x8a8172, a));
+      // big blocks in staggered courses, weathered toward soot at the foot
+      const rows = Math.max(2, Math.round(h / 0.42)), tall = h / rows, ax = Math.cos(a), az = -Math.sin(a);
+      for (let i = 0; i < rows; i++) {
+        const cut = (i % 2 ? 0.42 : -0.42) + (cell(k, i) - 0.5) * 0.3;
+        for (const [u0, u1] of [[-1.275, cut], [cut, 1.275]]) {
+          const u = (u0 + u1) / 2;
+          wall.push(block(u1 - u0 - 0.05, tall - 0.04, 0.56 + cell(i, k + u0) * 0.08, x + ax * u, (i + 0.5) * tall - 0.3, z + az * u, i ? BRICK[Math.floor(cell(i, k + u1) * 4)] : 0x4a4239, a));
+        }
+      }
+      wall.push(box(2.6, 0.16, 0.75, x, h - 0.26, z, cell(k, 9) > 0.6 ? 0x5f624a : 0x756d60, a));
     }
     for (const s of [-1, 1]) wall.push(box(1.1, 3.4, 1.1, s * 9.6, 1.4, -r * 0.62, 0x6f675b), box(1.4, 0.3, 1.4, s * 9.6, 3.2, -r * 0.62, 0x8a8172));
-    this.lay(merged(wall), this.solid).castShadow = true;
 
     // the post, its braces and the weighing block
-    this.lay(merged([
+    wall.push(
       box(0.55, BEAM_Y + 0.6, 0.55, 0, BEAM_Y / 2, SCALE_Z + 1.2, 0x4a3a2a),
       box(0.24, 3.2, 0.24, -1.1, 1.3, SCALE_Z + 1.2, 0x3e3124, 0, -0.62), box(0.24, 3.2, 0.24, 1.1, 1.3, SCALE_Z + 1.2, 0x3e3124, 0, 0.62),
       box(3.4, 0.5, 1.7, 0, 0.2, SCALE_Z + 1.2, 0x5d564c),
-      cyl(0.5, 0.5, 0.75, 10, 0, 0.8, SCALE_Z + 0.7, 0xa9843a),
-    ]), this.solid).castShadow = true;
+      cyl(0.5, 0.5, 0.75, 12, 0, 0.8, SCALE_Z + 0.7, 0x6e5630),
+    );
+    this.lay(merged(wall), this.solid).castShadow = true;
 
     this.beam.position.set(0, BEAM_Y, SCALE_Z + 0.75);
     const bar = new THREE.Mesh(merged([
-      box(PAN_X * 2 + 0.5, 0.34, 0.3, 0, 0, 0, 0x5a4632), box(0.5, 0.75, 0.42, 0, 0, 0, 0xa9843a),
-      box(0.3, 0.46, 0.4, -PAN_X, 0, 0, 0xa9843a), box(0.3, 0.46, 0.4, PAN_X, 0, 0, 0xa9843a), box(0.1, 1.1, 0.12, 0, 0.75, 0, 0xc79a48),
+      box(PAN_X * 2 + 0.5, 0.34, 0.3, 0, 0, 0, 0x5a4632), box(0.5, 0.75, 0.42, 0, 0, 0, 0x86683a),
+      box(0.3, 0.46, 0.4, -PAN_X, 0, 0, 0x86683a), box(0.3, 0.46, 0.4, PAN_X, 0, 0, 0x86683a), box(0.1, 1.1, 0.12, 0, 0.75, 0, 0xc79a48),
     ]), this.solid);
     bar.castShadow = true;
     this.beam.add(bar);
@@ -139,7 +160,7 @@ export class TollScale {
 
     const pan = (side: Side) => {
       const g = new THREE.Group();
-      const parts = [cyl(1.25, 0.8, 0.26, 14, 0, -ROPE, 0, 0x9a7434), cyl(1.32, 1.32, 0.09, 14, 0, -ROPE + 0.15, 0, 0xc79a48)];
+      const parts = [cyl(1.25, 0.8, 0.26, 14, 0, -ROPE, 0, 0x5e4726), cyl(1.32, 1.32, 0.09, 14, 0, -ROPE + 0.15, 0, 0x7d6032)];
       for (let k = 0; k < 3; k++) {
         const a = (k / 3) * Math.PI * 2 + 0.5;
         const len = Math.hypot(1.2, ROPE);
@@ -189,14 +210,22 @@ export class TollScale {
     };
     this.halves = { [-1]: half(-1), 1: half(1) } as Record<Side, { rim: THREE.Mesh; fill: THREE.Mesh }>;
 
-    // the passenger square: a pale plate and four short walls of light
+    // the passenger square: a pale plate inside four low walls of light that fade upward
     const H = SQUARE_HALF;
-    const plate = quads([[-H, H, -H, H, 0.18, 0xffffff]]);
-    const veil: THREE.BufferGeometry[] = [plate];
-    for (const [x, z, ry] of [[0, -H, 0], [0, H, 0], [-H, 0, Math.PI / 2], [H, 0, Math.PI / 2]])
-      veil.push(tinted(new THREE.PlaneGeometry(H * 2, 1.1).rotateY(ry).translate(x, 0.7, z), 0x7fb6d8));
-    for (const g of veil) g.deleteAttribute("uv");
-    this.square = new THREE.Mesh(merged(veil), this.safe);
+    const at: number[] = [], glow: number[] = [];
+    const quad = (c: [number, number, number, number][]) => {
+      for (const k of [0, 1, 2, 0, 2, 3]) {
+        at.push(c[k][0], c[k][1], c[k][2]);
+        glow.push(1, 1, 1, c[k][3]);
+      }
+    };
+    quad([[-H, 0.18, -H, 0.45], [-H, 0.18, H, 0.45], [H, 0.18, H, 0.45], [H, 0.18, -H, 0.45]]);
+    for (const [x0, z0, x1, z1] of [[-H, -H, H, -H], [H, -H, H, H], [H, H, -H, H], [-H, H, -H, -H]])
+      quad([[x0, 0.18, z0, 0.9], [x1, 0.18, z1, 0.9], [x1, 1.2, z1, 0], [x0, 1.2, z0, 0]]);
+    const light = new THREE.BufferGeometry();
+    light.setAttribute("position", new THREE.Float32BufferAttribute(at, 3));
+    light.setAttribute("color", new THREE.Float32BufferAttribute(glow, 4));
+    this.square = new THREE.Mesh(light, this.safe);
     this.square.renderOrder = 5;
     this.square.visible = false;
     this.root.add(this.square);
@@ -269,7 +298,7 @@ export class TollScale {
     this.square.visible = !!at;
     if (!at) return;
     this.square.position.set(at.x - this.cx, y - this.root.position.y, at.z - this.cz);
-    this.safe.opacity = 0.5 + 0.3 * pulse;
+    this.safe.opacity = 0.7 + 0.3 * pulse;
   }
 
   dispose(defer?: DisposeLater) {

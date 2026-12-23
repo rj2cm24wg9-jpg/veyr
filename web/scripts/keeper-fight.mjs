@@ -20,8 +20,12 @@ const shots = new Set();
 async function shot(name, turnTo) {
   if (shots.has(name)) return;
   shots.add(name);
-  if (turnTo) await V("face", Math.atan2(turnTo[0] - me.x, turnTo[1] - me.z));
-  await V("renderMin", 1); await V("step", 2); await page.waitForTimeout(150);
+  // he is in the picture unless the shot asks for something farther off
+  const [tx, tz] = turnTo && dist(...turnTo) > 5 ? turnTo : [boss.x, boss.z];
+  await V("face", Math.atan2(tx - me.x, tz - me.z));
+  // standing still while the camera comes round
+  await stand();
+  await V("step", 11); await V("renderMin", 1); await V("step", 1); await page.waitForTimeout(150);
   await page.screenshot({ path: `${out}/${only}-${name}.png` });
   const perf = await V("perf");
   console.log(only, "shot", name, "calls", perf.calls, "tris", perf.tris);
@@ -68,7 +72,10 @@ try {
   await page.waitForTimeout(400);
   // the level a player brings to chapter 4 (after the realm's own answer to the hotbar, which knows him as new)
   await V("setLevel", 8);
-  await V("step", 30);
+  // the level-up banner and its hints clear first
+  await V("step", 60);
+  await page.waitForTimeout(9000);
+  await V("step", 600);
   await see();
   assert.equal(boss.st, "dormant");
   assert.ok(me.stam > 0, "the stamina bar can be read");
@@ -99,14 +106,14 @@ try {
     const ring = rings.find((r) => dist(r.x, r.z) < r.r + 0.4);
 
     if (boss.st === "levy") {
-      if (ticks === 26) await shot("6-final-charge", square);
+      if (ticks === 8) await shot("6-final-charge", [CX, CZ + 8]);
       if (await run(...square, 0.6)) await stand();
     } else if (boss.st === "weigh") {
       if (ticks === 14) await shot("3-beam", [CX, CZ + 8]);
       // the pan that is up now comes down: be on the other side of the yard
       if (await run(CX + side * 3, CZ + 1, 0.8)) await stand();
     } else if (boss.st === "maultell") {
-      if (ticks === 6) await shot(boss.phase === 2 ? "4b-mace-at-the-pan" : "4-mace");
+      if (ticks === 2) await shot(boss.phase === 2 ? "4b-mace-at-the-pan" : "4-mace");
       const a = Math.atan2(me.x - circle[0], me.z - circle[1]) || 0;
       const away = [circle[0] + Math.sin(a) * 4, circle[1] + Math.cos(a) * 4];
       if (await run(...(Math.hypot(away[0] - CX, away[1] - CZ) < 10.5 ? away : [CX, CZ]), 0.4)) await stand();
@@ -116,8 +123,8 @@ try {
       const a = Math.atan2(CX - ring.x, CZ - ring.z);
       await run(ring.x + Math.sin(a) * 4, ring.z + Math.cos(a) * 4, 0.4);
     } else if (["tell", "swing", "thrusttell", "thrust"].includes(boss.st)) {
-      if (boss.st === "tell" && ticks === 5) await shot("2-sword");
-      if (boss.st === "thrusttell" && ticks === 6) await shot("2b-lunge");
+      if (boss.st === "tell" && ticks === 2) await shot("2-sword");
+      if (boss.st === "thrusttell" && ticks === 3) await shot("2b-lunge");
       await stand();
       await V("aim", boss.x, boss.z);
       // every other combo is met late, for the parry

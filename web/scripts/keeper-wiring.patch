@@ -1,0 +1,104 @@
+Wires the Keeper of Tolls into the game. NOT applied: vm_bosses is seeded from data/bosses.ts, so this ships only with
+an approved realm migration. For a local proof: git apply web/scripts/keeper-wiring.patch && (cd web && npm run seed)
+
+Still owed before he can ship (the unit tests name each of these once the patch is on):
+  - bosstune.ts: his party tuning row (and a poise row, if he is to have one)
+  - marks: "boss_keeper_tolls" in one kill list; renown.ts: a peg on the trophy rack
+  - quests.ts: the chapter 4 step that names him (else he counts as an optional boss), and the boss before him as his gate
+  - items.ts: his own rewards, the Counterweight Hammer and the public toll seal (two draughts stand in)
+
+diff --git a/web/src/game/data/bosses.ts b/web/src/game/data/bosses.ts
+index 44c38e6c..143d640c 100644
+--- a/web/src/game/data/bosses.ts
++++ b/web/src/game/data/bosses.ts
+@@ -39,6 +39,10 @@ export const BOSSES: Record<string, BossDef> = {
+     id: "bram", name: "Bram, Warden of the Giant Forest", title: "The trees lean in. He was a man once.", zone: "over", x: 40, z: 114, r: 10, reach: 30,
+     hp: 600, scale: 0.6, xp: 700, crowns: 150, rewards: [["wpn_bram_maul", 1], ["mat_bram_heartwood", 1]], flag: "bram", music: "boss_boe",
+   },
++  keeper_tolls: {
++    id: "keeper_tolls", name: "The Keeper of Tolls", title: "One crossing, two receipts. He has kept both.", zone: "kingdom", x: -113, z: 16, r: 12, reach: 31,
++    hp: 690, scale: 0.6, xp: 850, crowns: 185, rewards: [["cons_greater_draught", 2]], flag: "keeper_tolls", music: "boss_boe",
++  },
+   finlay: {
+     id: "finlay", name: "Finlay, Captain of the March", title: "He is already here. He is furious you are late.", zone: "keep", x: 0, z: 124, r: 16, reach: 36,
+     hp: 1500, scale: 0.65, xp: 2500, crowns: 600,
+diff --git a/web/src/game/play/bosses/index.ts b/web/src/game/play/bosses/index.ts
+index e59a44dc..75ab0cb2 100644
+--- a/web/src/game/play/bosses/index.ts
++++ b/web/src/game/play/bosses/index.ts
+@@ -6,3 +6,4 @@ registerBoss("finlay", () => import("./finlay").then((m) => m.createFinlay));
+ registerBoss("bram", () => import("./bram").then((m) => m.createBram));
+ registerBoss("grave_king", () => import("./graveking").then((m) => m.createGraveKing));
+ registerBoss("stevie", () => import("./stevie").then((m) => m.createStevie));
++registerBoss("keeper_tolls", () => import("./keeper").then((m) => m.createKeeper));
+diff --git a/web/src/game/play/bosses/keeper.ts b/web/src/game/play/bosses/keeper.ts
+index 1e6ff7f6..9c432856 100644
+--- a/web/src/game/play/bosses/keeper.ts
++++ b/web/src/game/play/bosses/keeper.ts
+@@ -6,7 +6,7 @@ import { retargetClip } from "../../engine/retarget.ts";
+ import type { DisposeLater } from "../../engine/dispose.ts";
+ import type { Decal } from "../../engine/fx.ts";
+ import { Poser, buildHuman, characterMaterial, poseHuman, type HumanAction, type HumanLook, type Rig } from "../../engine/rig.ts";
+-import type { BossDef } from "../../data/bosses.ts";
++import { BOSSES, type BossDef } from "../../data/bosses.ts";
+ import { ZONES } from "../../data/zones.ts";
+ import type { Boss, BossEnv } from "../bossapi.ts";
+ import { SILENT, type HurtOpts, type PlayerState } from "../env.ts";
+@@ -24,17 +24,9 @@ import { PAN_X, SCALE_Z, SQUARE_HALF, TollScale, type Side } from "./keeper-scal
+  *  3. The final charge: the whole yard, unless somebody stands on the empty passenger square and tips the platform.
+  *
+  * Colour is the rule: amber can be guarded, red-orange must be left or rolled through, pale blue is safe. The weights use
+  * the ring every boss hazard has (green).
+- *
+- * NOT WIRED YET. `KEEPER` belongs in data/bosses.ts, but that table seeds the realm's vm_bosses, so it lands with an
+- * approved migration. The draughts stand in for his own rewards (Counterweight Hammer, public toll seal), which are not
+- * items yet; the list must never be empty, or no world can be entered (Game.ts reads every boss's first reward).
+- * See scripts/keeper-wiring.patch.
+  */
+-export const KEEPER: BossDef = {
+-  id: "keeper_tolls", name: "The Keeper of Tolls", title: "One crossing, two receipts. He has kept both.", zone: "kingdom", x: -113, z: 16, r: 12, reach: 31,
+-  hp: 690, scale: 0.6, xp: 850, crowns: 185, rewards: [["cons_greater_draught", 2]], flag: "keeper_tolls", music: "boss_boe",
+-};
++export const KEEPER: BossDef = BOSSES.keeper_tolls;
+ 
+ type St =
+   | "dormant" | "intro" | "stalk" | "tell" | "swing" | "thrusttell" | "thrust" | "maultell" | "maul"
+diff --git a/web/src/game/play/bosses/keeper.test.ts b/web/src/game/play/bosses/keeper.test.ts
+index 03d5f740..17fc6ebc 100644
+--- a/web/src/game/play/bosses/keeper.test.ts
++++ b/web/src/game/play/bosses/keeper.test.ts
+@@ -53,13 +53,12 @@ function inPhase(w: ReturnType<typeof world>, n: 2 | 3) {
+   w.hurts.length = 0;
+ }
+ 
+-test("he stands between Bram and Boe for every party, and is not registered until his migration is approved", () => {
++test("he stands between Bram and Boe for every party", () => {
+   for (const n of [1, 2, 3, 4]) {
+     assert.ok(bossHp(BOSSES.bram, n) < bossHp(KEEPER, n) && bossHp(KEEPER, n) < bossHp(BOSSES.boe, n));
+   }
+   assert.ok(BOSSES.bram.xp < KEEPER.xp && KEEPER.xp < BOSSES.boe.xp);
+   assert.ok(BOSSES.bram.crowns < KEEPER.crowns && KEEPER.crowns < BOSSES.boe.crowns);
+-  assert.equal(BOSSES[KEEPER.id], undefined);
+   assert.ok(KEEPER.rewards.length && KEEPER.rewards.every(([id]) => ITEMS[id]), "the game reads every boss's first reward");
+ });
+ 
+diff --git a/web/src/game/world/zones/kingdom.ts b/web/src/game/world/zones/kingdom.ts
+index 2a1a4f44..1bc45d08 100644
+--- a/web/src/game/world/zones/kingdom.ts
++++ b/web/src/game/world/zones/kingdom.ts
+@@ -5,6 +5,7 @@ import { watery, ChunkBatch, Batch, Scatter, boxUV, bushGeo, flowerGeo, grassGeo
+ import { clamp, distToPolyline, fbm, lerp, noise2, rng, smoothPath, smoothstep } from "../../engine/noise";
+ import { buildFieldTerrain } from "../../engine/terrain";
+ import { bannerTex, signTex, waterNormalTex } from "../../engine/textures";
++import { BOSSES } from "../../data/bosses.ts";
+ import { ZONES } from "../../data/zones.ts";
+ import { CACHE_DEFS, MOB_SPAWNS, NODE_DEFS } from "../../data/world.ts";
+ import { MINE_ENTRANCE, SEAMS } from "../../data/mining";
+@@ -316,6 +317,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
+   keepClear.push([MINE_ENTRANCE.x, MINE_ENTRANCE.z, 5]);
+   keepClear.push([BURGER_GATE.x, BURGER_GATE.z, BURGER_PROTECTION.anchor.radius], [WAYFARERS_REST.x, WAYFARERS_REST.z, 6]);
+   for (const s of MOB_SPAWNS) if (s[4] === "kingdom") keepClear.push([s[2], s[3], 3.5]);
++  keepClear.push([BOSSES.keeper_tolls.x, BOSSES.keeper_tolls.z, BOSSES.keeper_tolls.r + 5]);
+   for (const c of CACHE_DEFS) if (c.zone === "kingdom") keepClear.push([c.x, c.z, 4]);
+   const clearOf = (x: number, z: number, pad = 0) => keepClear.every(([cx, cz, rr]) => Math.hypot(x - cx, z - cz) > rr + pad);
+ 

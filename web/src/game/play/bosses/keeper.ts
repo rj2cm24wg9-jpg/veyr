@@ -23,7 +23,8 @@ import { PAN_X, SCALE_Z, SQUARE_HALF, TollScale, type Side } from "./keeper-scal
  *     the pan that is down and let him strike it. Each one broken leaves him reeling.
  *  3. The final charge: the whole yard, unless somebody stands on the empty passenger square and tips the platform.
  *
- * Colour is the rule: amber can be guarded, red-orange must be left or rolled through, pale blue is safe.
+ * Colour is the rule: amber can be guarded, red-orange must be left or rolled through, pale blue is safe. The weights use
+ * the ring every boss hazard has (green).
  *
  * NOT WIRED YET. `KEEPER` belongs in data/bosses.ts, but that table seeds the realm's vm_bosses, so it lands with an
  * approved migration. The draughts stand in for his own rewards (Counterweight Hammer, public toll seal), which are not

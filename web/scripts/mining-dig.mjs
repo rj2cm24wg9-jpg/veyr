@@ -95,7 +95,7 @@ async function verify(width, height, touch, first) {
       const { groundIs } = window.__veyr, top = Math.floor(window.__veyr.state().y);
       for (let l = z; l < z + 9; l++) {
         let whole = true;
-        for (let i = x - 1; i <= x + 9; i++) for (let j = top - 9; j <= top - 2; j++) if (!groundIs(i, j, l)) whole = false;
+        for (let i = x - 1; i <= x + 9; i++) for (let j = top - 11; j <= top - 4; j++) if (!groundIs(i, j, l)) whole = false;
         if (whole) return l;
       }
       return null;
@@ -134,7 +134,7 @@ async function verify(width, height, touch, first) {
     await h.settle(4);
     const before = await cost();
 
-    for (const pitch of [1.4, 0.75, 1.5, 1.5, 1.5, 1.5]) await cut(pitch);
+    for (const pitch of [1.4, 0.75, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5]) await cut(pitch); // deep enough to pass under the roots of trees
     assert.ok((await count()) >= by + 4, "a shaft was cut downward");
     assert.ok((await state()).y < top - 2.5, "feet follow the shaft floor down");
 

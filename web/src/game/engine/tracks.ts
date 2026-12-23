@@ -43,7 +43,7 @@ const SHAPE: Record<Exclude<Foot, "none">, Shape> = {
   paw: { stride: 0.55, apart: 0.13, wide: 0.165, long: 0.185 },
 };
 
-export type Walker = { x: number; y: number; z: number; r: number; who?: object; foot?: Foot; hurt?: boolean; /** sliding from a blow, not walking */ thrown?: boolean; /** staggered in another player's game, which does not say how hard a blow threw it: told by how it moves */ led?: boolean; yaw?: number; /** too far off to see what it kicks up */ far?: boolean; /** how deep it stands in water, and whether its feet have gone from under it (engine/wade.ts) */ wade?: number; slip?: boolean };
+export type Walker = { x: number; y: number; z: number; r: number; who?: object; foot?: Foot; hurt?: boolean; /** sliding from a blow, not walking */ thrown?: boolean; /** staggered in another player's game, which does not say how hard a blow threw it: told by how it moves */ led?: boolean; yaw?: number; /** too far off to see what it kicks up */ far?: boolean; /** how deep it stands in water, and whether its feet have gone from under it (engine/wade.ts) */ wade?: number; slip?: boolean; /** seen out of: it leaves marks, but has no body to cast a shadow */ eye?: boolean };
 export type Print = { slot: number; mark: number; x: number; z: number; yaw: number; wide: number; long: number; lasts: number; seed: number };
 
 /** A stretch of ground a thrown body has just slid over, going `yaw`; `end` where it came to rest, or where a charge

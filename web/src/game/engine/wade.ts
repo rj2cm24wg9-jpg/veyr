@@ -21,7 +21,7 @@ export const WAKES = 72;
 export const DAMPS = 56;
 export const DROPS = 72;
 
-export type Mark = { mark: number; x: number; z: number; yaw: number; wide: number; long: number; lasts: number; seed: number; /** a ring a moving body leaves: only its flanks show, and a run of them makes the V of a wake */ flank?: boolean };
+export type Mark = { mark: number; x: number; z: number; yaw: number; wide: number; long: number; lasts: number; seed: number; /** a ring a moving body leaves: only its flanks show, and a run of them makes the V of a wake */ flank?: boolean; /** not to be laid where the water ends */ afloat?: boolean };
 
 /** Deeper than this is wading; any less is a puddle. */
 export const WADES = 0.06;
@@ -91,6 +91,7 @@ export class Wading {
           const side = (s.left ? 1 : -1) * 0.12 * big;
           const reach = Math.min(1.7, (0.5 + v * 0.17) * big);
           out.push({ mark: RING, x: b.x, z: b.z, yaw, wide: reach, long: reach, lasts: 1.2 + v * 0.14, seed: this.roll(), flank: true });
+          if (b.eye) this.bow(b, yaw, v, reach, out);
           out.push({ mark: FOAM, x: b.x - Math.sin(yaw) * 0.25, z: b.z - Math.cos(yaw) * 0.25, yaw, wide: 0.42 * big, long: 0.5 * big, lasts: 1.2 + 0.7 * this.roll(), seed: this.roll() });
           if (v > 2.2) this.kick(b.x + Math.cos(yaw) * side, b.z - Math.sin(yaw) * side, yaw, v, big);
         } else if (s.idle > 1.5) {
@@ -123,8 +124,14 @@ export class Wading {
         const side = (s.left ? 1 : -1) * 0.13 * big;
         const x = b.x + Math.cos(yaw) * side;
         const z = b.z - Math.sin(yaw) * side;
-        out.push({ mark: RING, x, z, yaw: 0, wide: 0.3 * big, long: 0.3 * big, lasts: 0.55, seed: this.roll() });
-        if (v > HASTE) this.drip(x, z, big);
+        // your own foot comes down below your sight: show where it is about to
+        const on = b.eye ? 0.9 + v * 0.2 : 0;
+        const rx = x + Math.sin(yaw) * on;
+        const rz = z + Math.cos(yaw) * on;
+        if (!on || Math.abs(ground(rx, rz) - b.y) < 0.3) {
+          out.push({ mark: RING, x: rx, z: rz, yaw: 0, wide: 0.3 * big, long: 0.3 * big, lasts: 0.55, seed: this.roll() });
+          if (v > HASTE) this.drip(rx, rz, big);
+        }
       }
       this.slip(b, m, s, { dt, vx: dx / dt, vz: dz / dt }, hard && !aloft && !down && (wet >= MUDDY || since < TREACHEROUS), now, ground, out);
       if (s.slip > now) b.slip = true;
@@ -160,6 +167,7 @@ export class Wading {
           m.kx = (m.kx ?? 0) + ux * Math.min(5.4, c * 0.85);
           m.kz = (m.kz ?? 0) + uz * Math.min(5.4, c * 0.85);
           this.smear(s.fx, s.fz, ux, uz, (b.x - s.fx) * ux + (b.z - s.fz) * uz + 0.6, c, out);
+          if (b.eye && [1.5, 2.2, 2.9].every((k) => Math.abs(ground(b.x + ux * k, b.z + uz * k) - b.y) < 0.3)) this.sheet(b, ux, uz, c, out);
         }
       }
     }
@@ -174,6 +182,30 @@ export class Wading {
     const long = Math.max(0.35, Math.min(0.8, far / 2));
     out.push({ mark: SLICK, x: x + ux * (far - long), z: z + uz * (far - long), yaw: Math.atan2(ux, uz), wide: 0.26, long, lasts: 9, seed: this.roll() });
     this.kick(x + ux * far * 0.6, z + uz * far * 0.6, Math.atan2(ux, uz), c, 0.9);
+  }
+
+  /** Out of your own eyes the ground nearer than two metres is below the view, and the wake with it: what the shins push ahead is not. */
+  private bow(b: Walker, yaw: number, v: number, reach: number, out: Mark[]) {
+    const fx = Math.sin(yaw);
+    const fz = Math.cos(yaw);
+    const on = 0.8 + v * 0.18;
+    const arm = (this.roll() < 0.5 ? -1 : 1) * (0.75 + 0.3 * this.roll());
+    out.push({ mark: RING, x: b.x + fx * on, z: b.z + fz * on, yaw, wide: reach * 1.15, long: reach * 1.3, lasts: 0.7 + v * 0.05, seed: this.roll(), flank: true, afloat: true });
+    // it parts round you: foam to either hand, between the wake's two edges and open water
+    out.push({ mark: FOAM, x: b.x + fx * (on + 0.5) + fz * arm, z: b.z + fz * (on + 0.5) - fx * arm, yaw, wide: 0.42, long: 0.6, lasts: 0.9, seed: this.roll(), afloat: true });
+    if (v > 2.2) for (let i = 0; i < 4; i++) {
+      const side = (i % 2 ? 1 : -1) * (0.5 + 0.9 * this.roll());
+      this.drop(b.x + fx * 1.2 + fz * side * 0.4, b.z + fz * 1.2 - fx * side * 0.4, fx * v * 1.1 + fz * side, 1.8 + 1.3 * this.roll(), fz * v * 1.1 - fx * side, 0.035);
+    }
+  }
+
+  /** The same for a slide: the film the feet drive before them. */
+  private sheet(b: Walker, ux: number, uz: number, c: number, out: Mark[]) {
+    out.push({ mark: SLICK, x: b.x + ux * 2, z: b.z + uz * 2, yaw: Math.atan2(ux, uz), wide: 0.3, long: 0.9, lasts: 2.5, seed: this.roll() });
+    for (let i = 0; i < 8; i++) {
+      const side = (i % 2 ? 1 : -1) * (0.3 + 1.2 * this.roll());
+      this.drop(b.x + ux * 1.1 + uz * side * 0.3, b.z + uz * 1.1 - ux * side * 0.3, ux * c * 0.6 + uz * side, 1.2 + 1.2 * this.roll(), uz * c * 0.6 - ux * side, 0.035);
+    }
   }
 
   /** A leg comes through the water: a sheet thrown forward, and drops off it. */

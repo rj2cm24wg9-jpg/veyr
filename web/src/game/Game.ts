@@ -658,7 +658,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (off < (long > 1 ? 70 : 34)) standing.push({ x: o.x, y, z: o.z, yaw: o.yaw, r, long, who: o, foot, hurt, thrown, led, far: fallen || off >= 34 });
     };
     if (mode !== "loading") {
-      if (!atEye && playerRig?.group.visible) add(P, P.y, riding ? 0.62 : 0.5, riding ? 2 : 1, riding ? "shoe" : "boot");
+      if (atEye || playerRig?.group.visible) {
+        add(P, P.y, riding ? 0.62 : 0.5, riding ? 2 : 1, riding ? "shoe" : "boot");
+        if (standing.length) standing[0].eye = atEye;
+      }
       for (const n of npcs) if (n.zone === P.zone && n.rig.group.visible) add(n, n.y, 0.5);
       if (online) for (const r of online.remotes.values()) if (r.state.zone === P.zone && r.rig.group.visible) add(r.state, r.state.y, 0.5);
       for (const m of mobs) if (m.zone === P.zone && m.rig.group.visible && (m.alive || m.deadT < 1.5)) add(m, m.y, m.cfg.radius * (m.fourLegged ? 0.95 : 1.15), m.fourLegged ? 1.7 : 1, footOf(m.kind, m.fourLegged), m.fourLegged && m.hp < m.max * 0.75, !m.alive || thrownBack(m), !m.alive, m.puppet && m.state === "stagger");

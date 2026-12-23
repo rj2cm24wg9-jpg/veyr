@@ -94,6 +94,30 @@ test("another player held up by the line and then caught up has not slipped, and
   assert.ok(Math.abs(real[0].z - at.z) < 1, "where they came to rest");
 });
 
+test("out of your own eyes the wake runs on ahead, where it can be seen; everyone else's is as it was", () => {
+  const seen = (eye: boolean) => { const b = body({ who: me(), eye }); const r = go(b, [[4.4, 1]], { deep: () => 0.4 }); return r.marks.filter((m) => m.z > b.z + 1).length; };
+  assert.equal(seen(false), 0);
+  assert.ok(seen(true) >= 2);
+  const other = go(body({ who: { cid: "b" } }), [[4.4, 1]], { deep: () => 0.4 }).marks;
+  assert.ok(other.every((m) => !m.afloat));
+});
+
+test("your own slide lays its mark ahead of you, but not out over an edge, and carries you no further for it", () => {
+  const slide = (eye: boolean, edge = 99) => { const who = me(); const r = go(body({ who, eye }), [[6.4, 1], [0, 1]], { wet: 1, ground: (_x, z) => (z > edge ? -1 : 0) }); return { n: r.of(SLICK).length, kz: who.kz }; };
+  const [third, first] = [slide(false), slide(true)];
+  assert.deepEqual([third.n, first.n], [1, 2]);
+  assert.equal(first.kz, third.kz);
+  const ledge = slide(true, 8.2);
+  assert.equal(ledge.n, 1);
+  assert.equal(ledge.kz, third.kz, "the slide itself is the same");
+});
+
+test("wet steps splash in view on planks, and never past their end", () => {
+  const ahead = (edge: number) => { const b = body({ who: me(), eye: true }); return go(b, [[4, 1]], { wet: 1, under: "wood", ground: (_x, z) => (z > edge ? -1 : 0) }).of(RING); };
+  assert.ok(ahead(99).some((m) => m.z > 4.5));
+  assert.ok(ahead(4.2).every((m) => m.z <= 4.2));
+});
+
 test("water keeps no footprint", () => {
   const t = new Tracks();
   const w = body({ wade: 0.4 });
@@ -140,6 +164,11 @@ test("the wake costs a draw call only while it shows", () => {
   now += 20;
   look();
   assert.ok(!wakes.visible);
+  // in first person there is no body to throw a shadow
+  const shadow = () => [...(scene.children[1] as THREE.InstancedMesh).instanceMatrix.array.slice(0, 16)].some((v) => v !== 0);
+  assert.ok(shadow());
+  c.update([{ ...w, eye: true }], flat, 0.7, { now, day: 1, rain: 0, under: () => "dirt" });
+  assert.ok(!shadow());
   c.dispose();
   assert.equal(scene.children.length, 1);
 });

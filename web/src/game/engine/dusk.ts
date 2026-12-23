@@ -513,7 +513,7 @@ export class ContactShadows {
     }
     let n = 0;
     for (const b of bodies) {
-      if (b.far || n === MAX) continue;
+      if (b.far || b.eye || n === MAX) continue;
       this.lay(n++, b.x, b.y, b.z, b.yaw, b.r, b.r * (b.long ?? 1), 0.035, groundAt);
     }
     at.array.fill(0, n * 16, Math.max(n, this.shown) * 16); // whoever has gone takes their shadow along
@@ -537,7 +537,7 @@ export class ContactShadows {
     if (!over) return;
     // on the water's face, or the floor if that is higher
     const face = (x: number, z: number) => Math.max(this.shallows.at(x, z), groundAt(x, z));
-    for (const p of marks) over.lay(p, face(p.x, p.z), now);
+    for (const p of marks) if (!p.afloat || this.shallows.at(p.x, p.z) > groundAt(p.x, p.z)) over.lay(p, face(p.x, p.z), now);
     for (const b of this.wading.bits) over.toss(b, face(b.x, b.z), now);
     over.show(now);
   }

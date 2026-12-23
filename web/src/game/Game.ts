@@ -78,6 +78,7 @@ import { PORTALS, SHRINES, STATIONS, STATION_NAMES, ZONES, firstPortalToward, to
 import type { Scene as RiverScene } from "./engine/riverlife";
 import { told } from "./engine/skim.ts";
 import type { RiverCue } from "./engine/riversound";
+import { signReads } from "./world/hearthfen-market";
 import { buildOverworld, type NodeDef, type Overworld } from "./world/overworld";
 import { SecondBell } from "./world/second-bell";
 import { NURSERY_HAND, WIFE, WORDS as BELL_WORDS, answers, storyView, wifeLines, type StoryEntry } from "./data/second-bell";
@@ -690,7 +691,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   };
   const weather = new WeatherScaffold(quality);
   scene.add(dust.points, sparks.points);
-  const woodcutting = new Woodcutting({ burst: (...a) => dust.burst(...a), landed: (at) => audio.thud(nodeAt(at)) });
+  const woodcutting = new Woodcutting({
+    burst: (...a) => dust.burst(...a), landed: (at) => audio.thud(nodeAt(at)),
+    dropped: (at) => audio.thud({ ...nodeAt(at), vol: 0.5 }),
+    ground: (x, z) => groundAt(x, z), solid: (x, z, r) => world?.col.resolve(x, z, r) ?? { x, z },
+  });
   scene.add(woodcutting.root);
   scene.add(weather.root);
   const decals = new DecalPool(scene, shared.time);
@@ -2428,7 +2433,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     buildMeshyEnv01(world.root, world.groundAt, world.col, quality);
     // NIGHT-01: where the night's creatures come from, readable by day
     buildHaunts("over", M, world.col, world.groundAt, world.root);
-    zones.set("over", { root: world.root, groundAt: world.groundAt, blocked: world.inRiver, fires: world.fires, lamps: world.lamps, glows: [], nodes: world.nodes, anchors: world.anchors });
+    zones.set("over", { root: world.root, groundAt: world.groundAt, blocked: world.inRiver, fires: world.fires, lamps: world.lamps, glows: [], nodes: world.nodes, anchors: world.anchors, interacts: signReads(say, () => !!flags.gate) });
     await spawnZoneBosses("over", world.root);
     loading = 0.6;
     push();

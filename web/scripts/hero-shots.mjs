@@ -24,7 +24,8 @@ const cam = async (turn, dist = 2.6, pitch = 0.12) => { await V("face", 0.6, pit
 const FRONT = Math.PI, QUARTER = Math.PI - 0.7, SIDE = Math.PI / 2, BACK = 0;
 const key = (k, on) => page.keyboard[on ? "down" : "up"](k);
 try {
-  page.setDefaultTimeout(30000); // the harness's ten minutes would sit out a name box that closed as it was being filled
+  const fill = page.fill.bind(page); // a name box that closes as it is being filled must not hold the run for the harness's ten minutes
+  page.fill = (at, text) => fill(at, text, { timeout: 5000 });
   await h.enter("Orin");
   console.log(((Date.now() - t0) / 1000).toFixed(0) + "s in the world");
   await page.addStyleTag({ content: ".vm-root > *:not(canvas){visibility:hidden!important}" });
@@ -48,7 +49,7 @@ try {
   await still("bare");
   // another player, standing 2 m in front of us and facing back
   if (wants("remote")) {
-    const acts = [["remote-bare", "-----", "wpn_iron_sword", "none"], ["remote-iron", "iiiii", "wpn_iron_sword", "none"], ["remote-attack", "iiiii", "wpn_iron_sword", "light1"], ["remote-block", "iiiii", "wpn_iron_sword", "block"], ["remote-bow", "lllll", "wpn_hunting_bow", "none"]];
+    const acts = [["remote-bare", "-----", "wpn_iron_sword", "none"], ["remote-iron", "iiiii", "wpn_iron_sword", "none"], ["remote-attack", "iiiii", "wpn_iron_sword", "light1"], ["remote-bow", "lllll", "wpn_hunting_bow", "none"]];
     for (let i = 0; i < acts.length; i++) {
       const [n, ar, w, a] = acts[i];
       if (!wants(n)) continue;

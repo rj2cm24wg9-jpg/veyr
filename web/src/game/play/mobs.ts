@@ -935,6 +935,8 @@ export class Mob {
   alive = true;
   state: "idle" | "chase" | "tell" | "active" | "recover" | "stagger" | "flee" | "dead" | "return" = "idle";
   t = 0;
+  /** the next point on the way round to its target, while a straight line is barred (systems/raid-route.ts) */
+  via: { x: number; z: number } | null = null;
   cd = 0;
   atk: Attack | null = null;
   decal: Decal | null = null;
@@ -1857,6 +1859,14 @@ export class Mob {
           break;
         }
         if (p === env.player) env.combat(true);
+        if (this.via) {
+          // something stands between them: round it first, and no blow until the way is clear
+          want = cfg.run;
+          wantX = this.via.x - this.x;
+          wantZ = this.via.z - this.z;
+          face(this.via.x, this.via.z, 7);
+          break;
+        }
         face(p.x, p.z, 7);
         // AI-02: an opportunist comes in sooner on a target that has turned its back
         if (this.cd > 0 && this.ai.opportunist > 0 && backTurned(p, this)) this.cd -= dt * (cooldownRate(this.ai, true) - 1);

@@ -233,6 +233,26 @@ export function piecePoint(p: Piece) {
   };
 }
 
+/** Whether a built wall stands between two points, so that a blow from one does not reach the other. A fence is struck over. */
+export function wallBetween(pieces: readonly Piece[], ax: number, az: number, bx: number, bz: number): boolean {
+  return pieces.some((p) => {
+    if (!edgePiece(p.kind) || p.kind === "fence") return false;
+    const at = piecePoint(p), side = p.turn % 2 === 1;
+    if (Math.hypot(at.x - ax, at.z - az) > 8) return false;
+    return (BUILD[p.kind].collision ?? []).some(([ox, oz, w, d]) => {
+      const cx = at.x + (side ? oz : ox), cz = at.z + (side ? ox : oz), hx = (side ? d : w) / 2, hz = (side ? w : d) / 2;
+      // the part of the line from a to b that lies within the box, along each axis in turn
+      let from = 0, to = 1;
+      for (const [o, v, lo, hi] of [[ax, bx - ax, cx - hx, cx + hx], [az, bz - az, cz - hz, cz + hz]]) {
+        if (Math.abs(v) < 1e-9) { if (o < lo || o > hi) return false; continue; }
+        from = Math.max(from, Math.min((lo - o) / v, (hi - o) / v));
+        to = Math.min(to, Math.max((lo - o) / v, (hi - o) / v));
+      }
+      return from <= to;
+    });
+  });
+}
+
 export function pieceKey(p: Piece) {
   const slot = edgePiece(p.kind) ? (p.turn % 2 ? "e" : "n") : BUILD[p.kind].footprint;
   return `${slot}:${p.i}:${p.j}`;

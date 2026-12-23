@@ -12,29 +12,33 @@ export const RAID = {
   ring: 17,
   /** farther than this from the fire, for this long, is leaving it */
   leave: 40, patience: 6,
-  /** crowns for each raider of a held raid (they carry nothing themselves) */
-  crowns: 6,
+  /** seconds they will stand outside walls with no way through before giving it up */
+  shut: 20,
 } as const;
 
 /** Who comes, by level. Never more than four at once. */
 const BANDS: readonly { level: number; waves: readonly (readonly MobKind[])[] }[] = [
   { level: 1, waves: [["goblin", "goblin"], ["goblin", "goblin", "goblin"], ["goblin", "goblin", "bandit"]] },
+  { level: 3, waves: [["goblin", "goblin", "goblin"], ["goblin", "goblin", "bandit"], ["bandit", "bandit", "goblin"]] },
   { level: 6, waves: [["goblin", "goblin", "bandit"], ["bandit", "bandit", "goblin"], ["bandit", "bandit", "redcap"]] },
   { level: 14, waves: [["bandit", "bandit", "goblin", "goblin"], ["bandit", "bandit", "deserter"], ["deserter", "deserter", "redcap", "bandit"]] },
 ];
 export const wavesFor = (level: number) => BANDS.filter((b) => level >= b.level).at(-1)?.waves ?? BANDS[0].waves;
-export const raidPay = (waves: readonly (readonly MobKind[])[]) => waves.reduce((n, w) => n + w.length, 0) * RAID.crowns;
+/** Crowns for each raider of a held raid (they carry nothing themselves): more for the ones that are harder to put down. */
+const CROWNS: Partial<Record<MobKind, number>> = { goblin: 6, bandit: 7, deserter: 10, redcap: 10 };
+export const raidPay = (waves: readonly (readonly MobKind[])[]) => waves.flat().reduce((n, k) => n + (CROWNS[k] ?? 6), 0);
 
-export type Raid = { x: number; z: number; waves: readonly (readonly MobKind[])[]; wave: number; phase: "horn" | "fight"; t: number; away: number; from: number };
+export type Raid = { x: number; z: number; waves: readonly (readonly MobKind[])[]; wave: number; phase: "horn" | "fight"; t: number; away: number; shut: number; from: number };
 /** `from` is the bearing the first wave comes on, in radians from +z towards +x. */
 export const lightRaid = (x: number, z: number, level: number, from: number): Raid =>
-  ({ x, z, waves: wavesFor(level), wave: 0, phase: "horn", t: RAID.first, away: 0, from });
+  ({ x, z, waves: wavesFor(level), wave: 0, phase: "horn", t: RAID.first, away: 0, shut: 0, from });
 
 export type RaidStep = "arrive" | "horn" | "held" | "lost";
-/** Moves a raid on by `dt`. `left` is how many of this wave still stand; `far` is the defender's distance from the fire. */
-export function stepRaid(r: Raid, dt: number, left: number, far: number, dead: boolean): RaidStep | null {
+/** Moves a raid on by `dt`. `left` is how many of this wave still stand; `far` is the defender's distance from the fire; `shut` that none of them can get to the defender. */
+export function stepRaid(r: Raid, dt: number, left: number, far: number, dead: boolean, shut = false): RaidStep | null {
   r.away = far > RAID.leave ? r.away + dt : 0;
-  if (dead || r.away > RAID.patience) return "lost";
+  r.shut = shut && r.phase === "fight" ? r.shut + dt : 0;
+  if (dead || r.away > RAID.patience || r.shut > RAID.shut) return "lost";
   if (r.phase === "horn") {
     r.t -= dt;
     if (r.t > 0) return null;

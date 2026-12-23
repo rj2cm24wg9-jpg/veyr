@@ -5,9 +5,10 @@
 ### Hold the homestead
 
 - **Light a watchfire and they come.** Build one (6 wood, 6 stone, 2 iron) and light it after dark. Three waves of raiders come in from the side the banner names, and who they are grows with your level.
-- **Your walls count.** Raiders are stopped by what you have built, and they break nothing.
+- **Your walls count.** Raiders go round what you have built to find the way in, so a gate is where you meet them. No blow passes through a wall, theirs or yours, and they break nothing. Shut them out altogether and they give it up after a while, unpaid.
+- **The fire shows who is coming.** A lit watchfire throws a wide warm light over the ground you fight on.
 - Hold all three waves for crowns and iron, once a night. Fall or walk away and the fire goes out; it can be lit again.
-- Raiders never come unless you light the fire, and never while you are away. Single player only. Route: `web/scripts/homestead-watchfire.mjs [--touch]`.
+- Raiders never come unless you light the fire, and never while you are away. Single player only. Routes: `web/scripts/homestead-watchfire.mjs [--touch]`, and a bot that fights it with real key presses or taps, `web/scripts/homestead-raid-fight.mjs`.
 
 ### A quintain for your yard
 

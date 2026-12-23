@@ -125,7 +125,7 @@ import { emberCast, emberDamage } from "./systems/combat/staff.ts";
 import { craftLines, starterBeat } from "./systems/starter.ts";
 import { Coach, readCoach, type CoachEvent } from "./systems/combat/coach.ts";
 import { MARKS, RANK_NAMES, makerHeal, makerReconcile, markBonuses, markBoon, markRank, markVs, marksView, progressPayload, readRealmMarks, realmCodex, zoneToNote, type MarkView, type RealmMarks } from "./data/marks.ts";
-import { BUILD, BUILD_LIMIT, PLOT, edgePiece, isWall, emptyHomestead, homesteadBed, pieceKey, pieceKinds, piecePoint, pointInPlot, piecesNear, pieceTier, placementIssue, price, removalIssue, snapPiece, storageOf, terrainIssue, terrainSamples, type BuildAction, type Piece, type PieceKind } from "./systems/homestead";
+import { BUILD, BUILD_LIMIT, PLOT, edgePiece, isWall, emptyHomestead, homesteadBed, pieceKey, pieceKinds, piecePoint, pointInPlot, piecesNear, pieceTier, placementIssue, price, removalIssue, snapPiece, storageOf, terrainIssue, terrainSamples, type BuildAction, type Piece, type PieceKind, wallBetween } from "./systems/homestead";
 import { BASE_STATION_REACH, baseStationForPiece } from "./data/base-stations";
 import { baseCraftLock, baseStationNeed, storedCount } from "./systems/base-craft";
 import { known as inBook, learn, learntLine, pieceKey as bookPiece, type Learnable } from "./systems/recipe-book";
@@ -135,7 +135,8 @@ import { createHomesteadView } from "./world/homestead-view";
 import { loadModel as loadPieceModel } from "./engine/models";
 import { pieceGeometry } from "./world/piece-model";
 import { createQuintainView, type StandingQuintain } from "./world/quintain-view";
-import { arrivals, lightRaid, nightOf, raidPay, stepRaid, watchfireLabel, type Raid } from "./systems/raid";
+import { RAID, arrivals, lightRaid, nightOf, raidPay, stepRaid, watchfireLabel, type Raid } from "./systems/raid";
+import { clearLine, nextOnRoute, routeField, routeGrid, type RouteField, type RouteGrid } from "./systems/raid-route";
 import { QUINTAIN, quintainLabel, quintainTally, strikeQuintain, swingRoomIssue, turnQuintain } from "./systems/quintain";
 import { settlementLedger, tierRiseLine, type Ledger } from "./systems/settlement";
 import { HUNGER_RESPAWN, clampHunger, drainHunger, foodOf, hungerEffects, hungerName, hungerState, isRawFood, planEat, readHunger, starveHp, type HungerState } from "./systems/hunger";
@@ -1345,6 +1346,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     hurtPlayer: (d, sx, sz, o) => hurtPlayer(d, sx, sz, o),
     players: () => (online ? [P as PlayerState, ...livePeers()] : [P]),
     hurt: (q, d, sx, sz, o) => {
+      if (q === P && o?.source instanceof Mob && walledOff(sx, sz)) return thudOnWall(sx, sz);
       const sent = scaled(o?.src, d, q.cid ?? "self");
       return q === P ? env.hurtPlayer(sent, sx, sz, o) : netHurt(q, sent, sx, sz, o);
     },
@@ -3682,6 +3684,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let raidFire: Fire | null = null;
   let raiders: Mob[] = [];
   let watchfireAsked = false;
+  /** a brazier's light is for a hall; this one has to show who is coming over a dark field */
+  const RAID_GLOW = 10;
   const heldTonight = () => !!online && codex.wf?.world === online.worldId && codex.wf.night === nightOf(online.day, hour);
   /** Fetches the watchfire's model the first time one is standing or about to be. */
   function dressWatchfire() {
@@ -3693,6 +3697,39 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const g = pieceGeometry(meshes);
       homeView?.dress("watchfire", g, g.clone());
     }).catch(() => {}); // the plain shape stands in for it
+  }
+  /** A built wall stops a blow, theirs and the player's own. */
+  const walledOff = (x: number, z: number) => P.zone === "over" && homestead.pieces.length > 0 && Math.hypot(x - P.x, z - P.z) < 7
+    && wallBetween(homestead.pieces, P.x, P.z, x, z);
+  function thudOnWall(x: number, z: number) {
+    audio.block();
+    dust.burst(8, (x + P.x) / 2, P.y + 1.2, (z + P.z) / 2, 1.4, 0x9a8468, 0.5, 0.3, { up: 0.6 });
+    return false;
+  }
+  let raidGrid: RouteGrid | null = null;
+  let raidGridFor = "";
+  let raidField: RouteField | null = null;
+  let raidRouteT = 0;
+  /** Leads each raider round whatever bars its straight line to the player. True when none of them can get there. */
+  function routeRaiders(dt: number, standing: Mob[]): boolean {
+    raidRouteT -= dt;
+    const built = raid!.wave + "|" + homestead.pieces.map(pieceKey).join();
+    if (!raidGrid || raidGridFor !== built) {
+      raidGrid = routeGrid(raid!.x, raid!.z, (x, z) => !blockedAt(x, z) && !world!.col.hit(x, z, 0.5));
+      raidGridFor = built;
+      raidRouteT = 0;
+    }
+    if (raidRouteT <= 0 || !raidField) {
+      raidRouteT = 0.35;
+      raidField = routeField(raidGrid, P.x, P.z);
+    }
+    let shut = standing.length > 0;
+    for (const m of standing) {
+      const clear = clearLine(raidGrid, m.x, m.z, P.x, P.z);
+      m.via = clear ? null : nextOnRoute(raidField, m.x, m.z);
+      if (clear || m.via) shut = false;
+    }
+    return shut;
   }
   /** Ground a raider can stand on and come from: dry, clear, and not up or down a cliff from the fire. */
   const openForRaid = (r: Raid) => (x: number, z: number) => !blockedAt(x, z) && !world!.col.hit(x, z, 0.9)
@@ -3708,7 +3745,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     raid = next;
     raidKey = pieceKey(piece);
     raidNight = nightOf(online!.day, hour);
-    const fire = fireLayer.add({ type: "brazier", position: [at.x, homeView.heightOf(piece) + 0.92, at.z], shadow: false, lights: true });
+    const fire = fireLayer.add({ type: "brazier", position: [at.x, homeView.heightOf(piece) + 0.92, at.z], light: RAID_GLOW, shadow: false, lights: true });
     world.root.add(fire);
     fireEntries.push({ anchor: new THREE.Vector3(at.x, homeView.heightOf(piece) + 0.92, at.z), fire, zone: "over" });
     raidFire = fire;
@@ -3737,6 +3774,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       fireCacheT = -1e4;
     }
     raid = null;
+    raidGrid = raidField = null;
     raidKey = "";
     raiders = raiders.filter((m) => (keepFallen && !m.alive) || dropRaider(m));
   }
@@ -3747,7 +3785,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (!raid || !dt) return;
     const standing = raiders.filter((m) => m.alive);
     const gone = !homestead.pieces.some((p) => pieceKey(p) === raidKey);
-    const step = stepRaid(raid, dt, standing.length, P.zone === "over" ? Math.hypot(P.x - raid.x, P.z - raid.z) : Infinity, P.dead || gone);
+    const step = stepRaid(raid, dt, standing.length, P.zone === "over" ? Math.hypot(P.x - raid.x, P.z - raid.z) : Infinity, P.dead || gone, !P.dead && P.zone === "over" && routeRaiders(dt, standing));
     // they came for this fire: one that has wandered or gone home to it looks up again
     for (const m of standing) if (m.state === "idle" && !P.dead) m.state = "chase";
     if (step === "arrive") {
@@ -3765,7 +3803,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
     } else if (step === "horn") soundHorn(raid);
     else if (step === "lost") {
-      const why = gone ? "The fire is down. The raiders melt away." : P.dead ? "" : "You leave the fire behind, and the raiders with it.";
+      const why = gone ? "The fire is down. The raiders melt away." : P.dead ? "" : raid.shut > RAID.shut ? "They find no way in, and drift off. Leave a gate open if you want the fight." : "You leave the fire behind, and the raiders with it.";
       endRaid();
       if (why) say(why);
     } else if (step === "held") {
@@ -4870,7 +4908,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (ang > arc && d > r + 0.4) return;
       inLine.push({ d: Math.max(0, d - r), x, z, go });
     };
-    for (const m of mobs) if (m.alive && m.zone === P.zone) strike(m.x, m.z, m.cfg.radius, () => tryHit(m.x, m.z, m.cfg.radius, (d) => foeBlow(m, d), opening(m), m.key || m.kind, m, m.cfg.height));
+    for (const m of mobs) if (m.alive && m.zone === P.zone && !walledOff(m.x, m.z)) strike(m.x, m.z, m.cfg.radius, () => tryHit(m.x, m.z, m.cfg.radius, (d) => foeBlow(m, d), opening(m), m.key || m.kind, m, m.cfg.height));
     const zb = zoneBoss();
     if (zb) {
       if (zb.fighting) strike(zb.x, zb.z, 1.1, () => tryHit(zb.x, zb.z, 1.1, (d) => bossHit(zb, marked(d, "boss_" + zb.def.id, heavy), heavy, false), false, "boss_" + zb.def.id, zb, 1.8));
@@ -9877,7 +9915,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       buildCommand: (command: Parameters<GameApi["build"]>[0]) => build(command),
       homesteadPieces: () => homestead.pieces.map((p) => ({ ...p })),
       watchfires: () => homestead.pieces.filter((p) => p.kind === "watchfire").map(piecePoint),
-      raid: () => raid && { wave: raid.wave + 1, phase: raid.phase, t: raid.t, from: raid.from, raiders: raiders.map((m) => ({ k: m.kind, x: m.x, z: m.z, hp: m.hp, alive: m.alive, st: m.state })) },
+      /** the one defending, as a fight bot needs to see them; and a worn item by its id, as the bag would put it on */
+      fighter: () => ({ x: P.x, z: P.z, hp: P.hp, max: P.maxHp, stam: P.stam, action: P.action, dead: P.dead, weapon: mainWeapon().id, reach: mainWeapon().range + 0.7, defence: gearDefence() }),
+      wear: (id: string) => { const it = items.find((s) => s.def === id); if (it) api.equip(it.uid); return !!it; },
+      raid: () => raid && { wave: raid.wave + 1, phase: raid.phase, t: raid.t, from: raid.from, raiders: raiders.map((m) => ({ key: m.key, k: m.kind, x: m.x, z: m.z, hp: m.hp, alive: m.alive, st: m.state, left: m.t, via: !!m.via })) },
       quintains: () => quintains().map((s) => ({ x: s.x, z: s.z, yaw: s.yaw, ...s.q, best: codex.qr ?? 0, blow: codex.qb ?? 0 })),
       homesteadScreen: (x: number, z: number) => {
         const v = new THREE.Vector3(x, groundAt(x, z), z).project(camera);
@@ -9888,7 +9929,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         const o = online;
         if (!o?.realm.solo) return;
         const backend = o.realm.backend as SoloBackend;
-        if (import.meta.env.DEV && pieces) {
+        if ((import.meta.env.DEV || import.meta.env.VITE_MP_TEST === "1") && pieces) {
           for (const id of ["mat_wood", "mat_stone", "mat_iron", "mat_fibre", "mat_copper"])
             await backend.exec("select vm_add_item($1, $2, 40)", [o.charId, id]);
           await backend.exec("insert into vm_solo_meta (k, v) values ($1, $2) on conflict (k) do update set v = excluded.v",

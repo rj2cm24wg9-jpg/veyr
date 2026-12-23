@@ -10,6 +10,7 @@ Branches: `claude/first-person-building` (done, no PR: slots are full) and `clau
 - `Game.ts`: `updateBuild`, `build`, `changePlot`, and the homestead block of `nearestInteract`.
 - Quintain: rules in `systems/quintain.ts`, moving arm and bag in `world/quintain-view.ts`, `updateQuintains` in `Game.ts`. Branch `claude/homestead-quintain`, on top of the interior. A shared realm would need `vm_home_piece_defs` reseeded, which is not approved.
 - Watchfire: rules in `systems/raid.ts` (waves, pay, the night it belongs to), the rest under "the watchfire" in `Game.ts`. Opt-in, never offline, never destructive, as the roadmap asks. It does not settle B08: shared raids, damage and repair, and offline rules are still open. A raid under way is not saved, so a reload puts the fire out unpaid. Branch `claude/homestead-watchfire`, on top of the quintain.
+- Raid balance (`claude/homestead-raid-balance`): judged by `scripts/homestead-raid-fight.mjs`, which fights in fixed steps of game time. Health left by a player who never rolls: level 1, stone knife 53%; level 3, copper sword 58 to 89%; level 6, iron sword and 8 defence 50 to 59%; level 14, steel sword and 30 defence 63 to 66%. Standing still is death in the first wave. The way round walls is `systems/raid-route.ts` (a half-metre grid 24 m each way); `wallBetween` in `homestead.ts` stops blows, fences excepted. Four raiders in view add 12 draws on Low.
 
 **Known**
 - Collider `top` is a world height, so measure it from the ground.

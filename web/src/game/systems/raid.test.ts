@@ -29,7 +29,7 @@ test("falling loses it at once; leaving loses it only after a while", () => {
 
 test("waves grow with level, stay at four or fewer, and pay by the raider", () => {
   let last = 0;
-  for (const level of [1, 6, 14]) {
+  for (const level of [1, 3, 6, 14]) {
     const w = wavesFor(level);
     assert.equal(w.length, 3);
     assert.ok(w.every((x) => x.length <= 4));
@@ -61,4 +61,13 @@ test("the prompt says what the fire will do", () => {
   assert.equal(watchfireLabel(null, 0, false, false), "Watchfire · light it after dark");
   assert.equal(watchfireLabel(null, 0, true, false), "Light the watchfire");
   assert.equal(watchfireLabel({ ...lightRaid(0, 0, 1, 0), phase: "fight" }, 2, true, false), "Wave 1 of 3 · 2 left");
+});
+
+test("raiders shut out for long enough give it up, but not if a way opens first", () => {
+  const r = lightRaid(0, 0, 1, 0);
+  assert.equal(stepRaid(r, RAID.first + 0.1, 0, 1, false), "arrive");
+  assert.equal(stepRaid(r, RAID.shut - 1, 2, 1, false, true), null);
+  assert.equal(stepRaid(r, 0.1, 2, 1, false, false), null);
+  assert.equal(stepRaid(r, RAID.shut - 1, 2, 1, false, true), null);
+  assert.equal(stepRaid(r, 2, 2, 1, false, true), "lost");
 });

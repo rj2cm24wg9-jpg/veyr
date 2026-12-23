@@ -68,8 +68,8 @@ export default defineConfig({
           // Hearthfen market set pieces (packed mesh data + builders) get their own cached chunk so
           // Game-*.js stays under the 900 kB budget; still a static dependency, loaded with the game.
           if (/\/src\/game\/(world\/hearthfen-[^/]+|(world|data)\/second-bell|systems\/timber)\.ts$/.test(id)) return "hearthfen";
-          // The ore seams' packed rocks and spoil tub: data alone, for the same reason.
-          if (/\/src\/game\/world\/seam-(tub-mesh|meshes)\.ts$/.test(id)) return "seams";
+          // The ore seams' packed rocks, and the spoil tub with its rails and stops, for the same reason.
+          if (/\/src\/game\/world\/seam-(tub|tub-mesh|meshes|ride|line|halts|sound)\.ts$/.test(id)) return "seams";
           if (id.includes("node_modules/three/examples/jsm/loaders/KTX2Loader") || id.includes("node_modules/three/examples/jsm/libs/zstddec")) return "three-ktx2";
           if (id.includes("node_modules/three/")) return "three";
         },

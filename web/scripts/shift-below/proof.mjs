@@ -1,6 +1,6 @@
 // Plays The Shift Below in the real game with real keys (desktop) or touches (mobile), and photographs every tell.
 // Needs the local proof build: see vite.proof.config.mjs.
-//   node scripts/shift-below/proof.mjs --out <dir> [--profile desktop|mobile] [--url http://127.0.0.1:4191/]
+//   node scripts/shift-below/proof.mjs --out <dir> [--profile desktop|mobile] [--part errand|fight] [--url http://127.0.0.1:4191/]
 // Real: spawn, waking, every tell, blow, dodge, block, walk, crank, phase, death, payout, reload.
 // Helped: after a few real blows with J, `strike` lands the rest while time stands still (the solo realm prices each one).
 import assert from "node:assert/strict";
@@ -10,7 +10,9 @@ import { arg, open, OX } from "../lib/harness.mjs";
 
 const out = arg("out", "/tmp/shift-below");
 const mobile = arg("profile", "desktop") === "mobile";
-const tag = mobile ? "mobile" : "desktop";
+// two halves that need nothing from each other, so they can run side by side
+const part = arg("part", "errand");
+const tag = `${mobile ? "mobile" : "desktop"}`;
 mkdirSync(out, { recursive: true });
 const h = await open({
   url: arg("url", "http://127.0.0.1:4191/"), width: mobile ? 844 : 1280, height: mobile ? 390 : 720, touch: mobile, serviceWorkers: "block",
@@ -43,13 +45,14 @@ const walk = async (toX, toZ, frames) => {
 };
 const hp = async () => (await V("state")).hp;
 /** Blows until its health is at `to` (0..1) of full. The realm sets every blow's price and pace; time stands still between them. */
-const hit = async (to) => {
+const hit = async (to, id = ID) => {
   let n = 0;
+  const boss = () => V("bossState", id);
   await V("beat");
   for (let b = await boss(); b.hp > b.max * to; b = await boss()) {
     if (++n > 220) throw new Error(`blows do not count: ${JSON.stringify(b)}`);
     if (n % 40 === 0) await V("beat");
-    if (!(await V("strike", ID, 5))) await step(3);
+    if (!(await V("strike", id, 5))) await step(3);
     await page.waitForTimeout(265);
   }
   return n;
@@ -69,16 +72,91 @@ try {
   await V("teleport", CX, CZ - 12, "mine");
   await V("beat");
   await step(6);
-  assert.equal((await boss()).st, "dormant");
-  ok("sleeps until someone steps onto the landing");
+  assert.equal((await boss()).st, "sealed");
   await V("renderMin", 1); await step(2); const quiet = await V("perf"); await V("renderMin", 1e6);
-
   await V("hitMob", "blackwolf", 9999); // the mine's own wolves are not on trial here
-  await stand(-2.8, 57);
+  const says = (re) => page.evaluate((r) => new RegExp(r, "i").test(document.body.textContent), re);
+  /** stands at a spot of the errand, looking at it, until the game says so */
+  const visit = async (name, x, z, yaw, frames, re, picture) => {
+    await V("teleport", OX.mine + x, z, "mine"); await V("face", yaw, 0.22);
+    let heard = false;
+    for (let i = 0; i < frames; i += 3) {
+      await step(3, true); heard ||= await says(re);
+      if (picture && i >= picture.at && !picture.done) { picture.done = true; await shot(picture.name); }
+    }
+    assert.ok(heard, `${name}: the game says "${re}"`);
+    ok(name, { st: (await boss()).st });
+  };
+  if (part === "errand") await visit("sealed while Bram stands, even for someone who comes in by the tunnel", 0.4, 52.3, 0.1, 18, "Bram.s", { at: 9, name: "a-sealed-by-bram" });
+  // so go and beat him: his fall is the only thing that opens the lift
+  await V("god", true);
+  await V("teleport", 0, -12, "over"); await V("beat");
+  await V("teleport", 40, 109, "over"); await V("beat");
+  for (let i = 0; i < 400 && ["dormant", "intro"].includes((await V("bossState", "bram"))?.st ?? "dormant"); i += 5) await step(5);
+  await hit(0, "bram");
+  await V("renderMin", 1);
+  for (let i = 0; i < 80 && (await V("state")).mode !== "reward"; i++) await Promise.race([V("step", 15), page.waitForTimeout(1200)]);
+  await page.getByRole("button", { name: /take them/i }).click();
+  await V("renderMin", 1e6);
+  await V("god", false);
+  ok("Bram falls first, by blows the realm priced");
+  await V("teleport", 0, -12, "over"); await V("beat");
+  await V("teleport", OX.mine, 2, "mine"); await V("beat");
+  if (part === "errand") {
+  await V("teleport", OX.mine + 1.4, 1.6, "mine"); await V("face", 0.35, 0.2); await step(4, true);
+  await shot("b-tag-at-the-pithead");
+  if (mobile) await V("teleport", OX.mine + 2.4, 4, "mine"); else await walk(OX.mine + 2.6, 4.6, 30);
+  await step(4, true);
+  assert.ok(await says("Punched tag 1 of 3"), "walked up to the first tag");
+  ok("first tag picked up", { by: mobile ? "teleport" : "walking" });
+  await visit("the board says what is missing", 0.4, 52.4, 0.1, 156, "missing", { at: 150, name: "c-the-board" });
+  await visit("tag in the Lantern Room", 4.2, 11.4, 0, 9, "2 of 3");
+  await visit("tag in the Abandoned Cut", -6.6, 25.6, 0, 9, "3 of 3");
+  await visit("the spare pin", 8, 44.2, 0.1, 9, "shift pin", { at: 6, name: "d-spare-pin" });
+  await visit("the tags are hung", 0.5, 52.3, 0.05, 45, "Three tags", { at: 33, name: "e-tags-hung" });
+  await visit("the first pull: an empty cage", -4.9, 56.2, 0.42, 60, "Something is coming up", { at: 54 + 0, name: "f-first-pull" });
+  await until("empty cage gone", () => true, 0);
+  for (let i = 0; i < 150 && (await boss()).st === "sealed"; i += 3) { await step(3); if (i === 45) { await V("face", 0.42, 0.12); await shot("g-comes-up-empty"); } }
+  ok("the second pull brings it up", { st: (await boss()).st });
+  } else {
+    for (const [x, z, n] of [[2.6, 4.6, 3], [4.2, 12.4, 3], [-6.6, 26.6, 3], [8.2, 45.4, 3], [0.6, 53, 40], [-4.6, 56.8, 40]]) { await V("teleport", OX.mine + x, z, "mine"); await step(n); }
+    for (let i = 0; i < 200 && (await boss()).st === "sealed"; i += 5) await step(5);
+  }
   await until("wakes", (b) => b.st === "intro", 30);
   await step(40);
   await shot("0-climbs-the-shaft");
 
+  if (part === "errand") {
+  // ---- what your own gear does
+  const kit = async (...ids) => { for (const id of ids) { await V("give", id, 1); await V("wield", id); } };
+  const five = (p) => ["head", "chest", "hands", "legs", "feet"].map((x) => p + x);
+  await kit(...five("arm_steel_"));
+  await until("chain at steel", (b) => b.st === "lashtell");
+  { const b = await boss(); await V("teleport", b.x + 0.6, b.z - 3, "mine"); }
+  await V("heal"); let before = await hp();
+  await until("chain on the plate", (b) => b.st === "rest", 90, 1);
+  await shot("4b-steel-holds");
+  assert.equal(await hp(), before, "five pieces of steel swallow one chain");
+  ok("steel takes a chain strike whole");
+  await kit("wpn_bram_maul");
+  await until("a blow to break", (b) => b.st === "swaytell");
+  { const b = await boss(); await V("teleport", b.x + 0.4, b.z - 2.4, "mine"); await look(0.2); }
+  await V("strike", ID, 20);
+  await page.waitForTimeout(400);
+  await step(3);
+  assert.equal((await boss()).st, "stagger", "the maul staggers it out of its hook");
+  await shot("4c-maul-staggers");
+  ok("a heavy blow with Bram's Maul staggers the cage");
+  if (!mobile) {
+    await kit(...five("arm_home_silver_"));
+    await page.keyboard.press("Space"); await step(3);
+    await page.keyboard.down("KeyW"); await step(24, true);
+    const v = (await V("state")).speed; await page.keyboard.up("KeyW");
+    report.silverPace = v;
+    ok("silver: pace after a dodge", { speed: v });
+  }
+
+  } else {
   // ---- phase one
   await until("hook tell", (b) => b.st === "swaytell");
   await stand(-1.6, 59.2);
@@ -192,6 +270,8 @@ try {
   await shot("10-falls");
   await until("dead", (b) => b.st === "dead", 600);
   await shot("11-wreck");
+  await V("teleport", OX.mine - 2, 58.4, "mine"); await V("face", 0.1, 0.2); await step(30);
+  await shot("11b-food-lift-and-blue-ore");
   const silver = (l) => l.filter((s) => s.startsWith("mat_silver:")).reduce((n, s) => n + Number(s.split(":")[1]), 0);
   // the prize is handed over a few seconds after the fall; its card then holds the game, so a step may never return
   await V("renderMin", 1);
@@ -211,18 +291,20 @@ try {
     await V("teleport", CX, CZ - 3, "mine");
     await step(30);
     assert.equal((await boss()).st, "dead");
+    await V("teleport", CX + 0.6, CZ - 4, "mine"); await V("face", 0.1, 0.2); await step(4); await shot("13-after-reload");
     assert.equal(silver((await V("state")).items), silver(got));
     ok("after a reload it stays down and the silver is still there");
+  }
   }
   assert.deepEqual(h.errors, [], "no page errors");
   ok("no page errors");
 } catch (e) {
   report.failed = String(e.stack ?? e);
   report.errors = h.errors;
-  await page.screenshot({ path: join(out, `${tag}-FAILED.png`), timeout: 60000 }).catch(() => {});
+  await page.screenshot({ path: join(out, `${tag}-${part}-FAILED.png`), timeout: 60000 }).catch(() => {});
   console.error(e);
   process.exitCode = 1;
 } finally {
-  writeFileSync(join(out, `${tag}-report.json`), JSON.stringify(report, null, 1));
+  writeFileSync(join(out, `${tag}-${part}-report.json`), JSON.stringify(report, null, 1));
   await h.browser.close();
 }

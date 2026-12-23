@@ -8,6 +8,8 @@ import { rng } from "../../engine/rng.ts";
 import type { Boss, BossEnv, BossFactory } from "../bossapi.ts";
 import { SILENT, type HurtOpts, type PlayerState } from "../env.ts";
 import type { Mob } from "../mobs.ts";
+import { KIT, pieces } from "./shift-kit.ts";
+import { STORY_PARTS, ShiftStory, type StoryParts } from "./shift-story.ts";
 
 /**
  * The Shift Below (campaign boss 3, "One cage too many"): a mass of chained cages that climbs out of the abandoned
@@ -18,6 +20,9 @@ import type { Mob } from "../mobs.ts";
  *  2. The second cage: every drop is followed by another. Turn either hand crank (stand at it) to pin that cage.
  *  3. The drum will not stop: hook, hook, drop, over and over with hardly a pause. Turn a crank to stop the drum and
  *     open the axle for good long seconds. Left alone, the drum slips by itself in the end, for less.
+ *
+ * It does not wake by itself: it is `sealed` until the errand in shift-story.ts calls the lift up twice, and that errand
+ * opens only once Bram has fallen. What steel, silver and Bram's Maul do here is in shift-kit.ts.
  *
  * Cranks are worked by standing in their ring, so the runner sees any player do it from their position alone.
  */
@@ -34,12 +39,12 @@ export const SHIFT_BELOW: BossDef = {
 
 type St =
   | "dormant" | "intro" | "haul" | "swaytell" | "sway" | "lashtell" | "lash" | "hoist" | "fall"
-  | "jam" | "stopped" | "stagger" | "rest" | "surge" | "dying" | "dead";
+  | "jam" | "stopped" | "stagger" | "rest" | "surge" | "dying" | "dead" | "sealed";
 
 /** Network order of ShiftBelow.st. */
 const STATES: St[] = [
   "dormant", "intro", "haul", "swaytell", "sway", "lashtell", "lash", "hoist", "fall",
-  "jam", "stopped", "stagger", "rest", "surge", "dying", "dead",
+  "jam", "stopped", "stagger", "rest", "surge", "dying", "dead", "sealed",
 ];
 /** The axle is open: blows count for more. */
 const OPEN: St[] = ["jam", "stopped", "stagger"];
@@ -77,6 +82,7 @@ const LIFT = 4;
 const DANGER = 0xd8452a; // the coach teaches "red on the ground is a blow coming"
 const HELP = 0x4fbf9a; // verdigris: a ring you want to stand in
 const MODEL = "/models/shared_shift_cage_a.glb";
+const STORY_MODEL = "/models/shared_shift_story_a.glb";
 const PARTS = ["frame", "lamps", "drum", "hook", "chain", "cage_b", "crank_post", "crank_wheel"] as const;
 type PartName = (typeof PARTS)[number];
 export type ShiftParts = Record<PartName, { geo: THREE.BufferGeometry; at: THREE.Vector3 }>;
@@ -92,6 +98,8 @@ export type ShiftSnap = {
   pin: number;
   /** each crank: how far turned (0..1), seconds until it can be turned again */
   c: [number, number, number, number];
+  /** the errand: what is done, how far the ring is turned, seconds left of the empty cage's trip */
+  q?: [number, number, number];
 };
 
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -112,7 +120,10 @@ export class ShiftBelow implements Boss {
   yaw = Math.PI;
   hp = SHIFT_BELOW.hp;
   max = SHIFT_BELOW.hp;
-  st: St = "dormant";
+  st: St = "sealed";
+  /** the camera's lift over whatever stands behind you: the ore round this landing is taller than a man */
+  readonly over = 0.95;
+  readonly story: ShiftStory;
   t = 0;
   dur = 1;
   phaseN = 1;
@@ -157,11 +168,17 @@ export class ShiftBelow implements Boss {
   private shudder = 0;
   private tilt = 0;
   private lift = 0;
+  private maulCool = 0;
+  private plate = new Map<PlayerState, number>();
+  private quickT = 0;
+  private quickBy = 1;
+  private streak = 0;
   private disposed = false;
   private env: BossEnv;
 
-  constructor(env: BossEnv, parent: THREE.Object3D, parts: ShiftParts) {
+  constructor(env: BossEnv, parent: THREE.Object3D, parts: ShiftParts, story: StoryParts) {
     this.env = env;
+    this.story = new ShiftStory(env, parent, story);
     const lambert = () => new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x000000 });
     this.iron = lambert();
     this.prop = lambert();
@@ -204,7 +221,7 @@ export class ShiftBelow implements Boss {
   // ------------------------------------------------------------ the Boss surface
 
   get active() {
-    return this.st !== "dormant" && this.st !== "dead";
+    return this.st !== "sealed" && this.st !== "dormant" && this.st !== "dead";
   }
   get fighting() {
     return this.active && this.st !== "dying";
@@ -245,7 +262,46 @@ export class ShiftBelow implements Boss {
     this.flash = 0.12;
     this.shudder = heavy ? 0.3 : 0.16;
     this.env.sparks.burst(fire ? 6 : OPEN.includes(this.st) ? 16 : 8, this.x + (fromX - this.x) * 0.4, this.y + 1.2, this.z + (fromZ - this.z) * 0.4, 4, 0xffc070, 0.4, 0.14, { up: 1, grav: 6 });
-    if (this.hp <= 0 && !this.puppet) this.beginDeath();
+    if (this.puppet) return;
+    if (this.hp <= 0) return this.beginDeath();
+    // Bram's Maul was made to move heavier things than this
+    if (heavy && !fire && who?.main === KIT.maul.id && this.maulCool <= 0 && !OPEN.includes(this.st) && this.canTakeHit()) {
+      this.maulCool = KIT.maul.cool;
+      this.env.floater("The maul staggers the cage!", this.x, this.y + 3.4, this.z, "crit");
+      this.rounds = 0;
+      this.go("stagger", KIT.maul.stagger);
+    }
+  }
+
+  /** Silver favours footwork: how fast this client's own player moves just now. */
+  footing(): number {
+    return this.fighting && this.quickT > 0 ? this.quickBy : 1;
+  }
+
+  private footwork(dt: number) {
+    this.quickT = Math.max(0, this.quickT - dt);
+    const me = this.env.player;
+    const n = pieces(me, "v");
+    if (!n || !this.fighting || me.action !== "dodge") return;
+    const w = n === 5 ? KIT.silver.five : KIT.silver.two;
+    if (this.quickT < w.t * 0.5) this.env.floater("Silver-footed", me.x, me.y + 2.4, me.z, "info");
+    this.quickT = w.t;
+    this.quickBy = w.pace;
+    this.env.sparks.burst(2, me.x, me.y + 0.2, me.z, 1.2, 0xdfe8ff, 0.5, 0.1, { up: 0.6 });
+  }
+
+  /** Steel takes the chain on the plate. Returns what is left of the blow. */
+  private onPlate(q: PlayerState, dmg: number): number {
+    const n = pieces(q, "s");
+    if (!n) return dmg;
+    if (n === 5 && this.env.time >= (this.plate.get(q) ?? -1)) {
+      this.plate.set(q, this.env.time + KIT.steel.cool);
+      this.env.floater("Steel holds!", q.x, q.y + 2.4, q.z, "crit");
+      this.env.sparks.burst(18, q.x, q.y + 1.1, q.z, 5, 0xffe0a0, 0.4, 0.14, { up: 1, grav: 6 });
+      this.sfx.parry();
+      return 0;
+    }
+    return Math.round(dmg * KIT.steel.cut);
   }
 
   /** Only the hook can be turned aside; a falling cage cannot. */
@@ -263,7 +319,12 @@ export class ShiftBelow implements Boss {
 
   reset() {
     this.clearTells();
-    this.st = "dormant";
+    // a lost fight costs no second summoning, nor does calling it back once it has fallen; another world starts over
+    const again = this.story.ready || this.env.flag?.(this.def.flag) === true;
+    if (!again) this.story.forget();
+    this.st = again ? "dormant" : "sealed";
+    this.maulCool = this.quickT = 0;
+    this.plate.clear();
     this.t = 0;
     this.hp = this.max;
     this.phaseN = 1;
@@ -310,8 +371,9 @@ export class ShiftBelow implements Boss {
     this.clearTells();
     this.group.removeFromParent();
     this.extras.removeFromParent();
+    const kept = this.story.dispose();
     // the model's geometry is the loader's, shared by every visit; only what was made here is let go
-    for (const r of [this.iron, this.prop, this.axle, this.lampMat, this.cable.material as THREE.Material, this.cableGeo]) {
+    for (const r of [this.iron, this.prop, this.axle, this.lampMat, this.cable.material as THREE.Material, this.cableGeo, ...kept] as (THREE.Material | THREE.BufferGeometry)[]) {
       if (defer) defer(r);
       else r.dispose();
     }
@@ -324,7 +386,7 @@ export class ShiftBelow implements Boss {
       s: STATES.indexOf(this.st), t: r(Math.max(0, this.t)), d: r(this.dur), x: r(this.x), z: r(this.z), yw: r(this.yaw), hp: this.hp, ph: this.phaseN,
       tx: r(this.tx), tz: r(this.tz), sd: this.side, bt: this.step,
       b: this.second ? [r(this.second.t), r(this.second.x), r(this.second.z)] : 0,
-      pin: r(this.pinned), c: [r(a.turned), r(a.cool), r(b.turned), r(b.cool)],
+      pin: r(this.pinned), c: [r(a.turned), r(a.cool), r(b.turned), r(b.cool)], q: this.story.snap(),
     };
   }
 
@@ -362,6 +424,7 @@ export class ShiftBelow implements Boss {
       if (this.second.t < 0.3) this.crash(this.second.x, this.second.z);
       this.second = null;
     }
+    this.story.applySnap(sn.q);
     this.pinned = Number.isFinite(sn.pin) ? sn.pin : 0;
     if (Array.isArray(sn.c) && sn.c.length === 4 && sn.c.every(Number.isFinite)) {
       this.cranks.forEach((c, i) => {
@@ -375,6 +438,13 @@ export class ShiftBelow implements Boss {
     void inArena;
     this.flash = Math.max(0, this.flash - dt);
     this.shudder = Math.max(0, this.shudder - dt);
+    this.maulCool = Math.max(0, this.maulCool - dt);
+    this.footwork(dt);
+    if (this.st === "sealed" && !this.puppet) {
+      this.story.think(dt);
+      // the game wakes a dormant boss as soon as someone stands on its landing
+      if (this.story.ready) this.st = "dormant";
+    }
     if (this.puppet) this.puppetUpdate(dt);
     else {
       // took over a fight whose last blow landed while this client was a puppet
@@ -418,6 +488,7 @@ export class ShiftBelow implements Boss {
   }
 
   private clearTells() {
+    this.story.clear();
     for (const d of [this.decal, this.decalB, ...this.crankDecals]) this.env.decals.release(d);
     this.decal = this.decalB = null;
     this.crankDecals = [null, null];
@@ -439,6 +510,9 @@ export class ShiftBelow implements Boss {
         this.sfx.swing(true);
         break;
       case "lashtell":
+        this.sfx.charge();
+        word("The chain!", "info");
+        break;
       case "hoist":
         this.sfx.charge();
         break;
@@ -476,11 +550,12 @@ export class ShiftBelow implements Boss {
     if (this.env.heard(x, z, this.def.zone, 30)) this.env.shake(0.45);
   }
 
-  private strike(test: (q: PlayerState) => boolean, dmg: number, x: number, z: number, o: HurtOpts) {
+  private strike(test: (q: PlayerState) => boolean, dmg: number, x: number, z: number, o: HurtOpts, plate = false) {
     for (const q of this.foes()) {
       if (this.struck.has(q) || !test(q)) continue;
       this.struck.add(q);
-      this.env.hurt(q, dmg, x, z, { ...o, src: this.def.id });
+      const left = plate && q.iframe <= 0 ? this.onPlate(q, dmg) : dmg;
+      if (left > 0) this.env.hurt(q, left, x, z, { ...o, src: this.def.id });
     }
   }
 
@@ -582,7 +657,7 @@ export class ShiftBelow implements Boss {
           const b = q.z - this.z;
           const along = a * Math.sin(this.yaw) + b * Math.cos(this.yaw);
           return along > 0 && along <= reach && Math.abs(a * Math.cos(this.yaw) - b * Math.sin(this.yaw)) <= w.w + 0.2;
-        }, w.dmg, this.x, this.z, { knock: 1.4 });
+        }, w.dmg, this.x, this.z, { knock: 1.4 }, true);
         if (this.t <= 0) this.go("rest", 0.9);
         break;
       }
@@ -759,7 +834,8 @@ export class ShiftBelow implements Boss {
     const g = this.ground(this.x, this.z);
     const soft = (rate: number) => (dt ? Math.min(1, dt * rate) : 1);
 
-    this.lift = st === "hoist" ? LIFT * ease(Math.min(1, k * 1.25)) : st === "fall" ? LIFT * (1 - k * k) : st === "dormant" ? -2.6 : st === "intro" ? -2.6 * (1 - ease(k)) : 0;
+    const asleep = st === "dormant" || st === "sealed";
+    this.lift = st === "hoist" ? LIFT * ease(Math.min(1, k * 1.25)) : st === "fall" ? LIFT * (1 - k * k) : asleep ? -2.6 : st === "intro" ? -2.6 * (1 - ease(k)) : 0;
     this.y = g + Math.max(0, this.lift);
     const open = OPEN.includes(st);
     const down = st === "dying" || st === "dead";
@@ -769,10 +845,10 @@ export class ShiftBelow implements Boss {
     this.group.position.set(this.x + (rng() - 0.5) * shake, g + this.lift, this.z + (rng() - 0.5) * shake);
     this.group.rotation.set(this.tilt, this.yaw, this.tilt * 0.6 + (st === "haul" ? Math.sin(env.time * 3.1) * 0.03 : 0), "YXZ");
     // down in the shaft it is not there at all
-    this.group.visible = st !== "dormant";
+    this.group.visible = !asleep;
 
     // the drum tells you what the machine is doing: turning, racing, or stopped with its axle glowing
-    const spin = open || down || st === "dormant" ? 0 : st === "hoist" ? -11 : st === "fall" ? 26 : this.phaseN === 3 ? 9 : 2.5;
+    const spin = open || down || asleep ? 0 : st === "hoist" ? -11 : st === "fall" ? 26 : this.phaseN === 3 ? 9 : 2.5;
     this.drum.rotation.x += spin * dt;
     const glow = open ? 0.75 + 0.25 * Math.sin(env.time * 9) : 0;
     this.axle.emissive.setRGB(1 * glow, 0.36 * glow, 0.07 * glow);
@@ -795,14 +871,27 @@ export class ShiftBelow implements Boss {
     this.hook.scale.setScalar(st === "sway" ? 1.3 : 1);
 
     this.chain.visible = st === "lash" || (st === "lashtell" && k > 0.15);
-    this.chain.scale.z = st === "lash" ? Math.min(1, 0.12 + k * 1.6) : 0.12;
+    // it pays out along its line before it whips: the floor shows where, and so does the iron
+    this.chain.scale.z = st === "lash" ? Math.min(1, 0.4 + k * 1.4) : 0.12 + 0.28 * k;
+    this.chain.position.y = st === "lash" ? 0.35 : 0;
 
     // red: get out, or guard
     if (st === "swaytell") {
       // the cone decal points along local -Z; the hook swings toward +Z
       (this.decal ??= env.decals.get()).show(1, this.x, g, this.z, this.yaw + Math.PI, SHIFT.sway.r, k, { half: SHIFT.sway.half, color: DANGER });
     } else if (st === "lashtell") {
-      (this.decal ??= env.decals.get()).show(2, this.x, g, this.z, this.yaw, SHIFT.lash.len, k, { w: SHIFT.lash.w, color: DANGER });
+      (this.decal ??= env.decals.get()).show(2, this.x, g, this.z, this.yaw, SHIFT.lash.len, Math.max(0.3, k), { w: SHIFT.lash.w, color: DANGER });
+      // sparks run down both edges, so the line reads from behind a boulder or your own back
+      this.streak -= dt;
+      if (this.streak <= 0 && dt > 0) {
+        this.streak = 0.05;
+        const along = SHIFT.lash.len * ((k * 2.4) % 1);
+        for (const s of [-1, 1]) {
+          const px = this.x + Math.sin(this.yaw) * along + Math.cos(this.yaw) * s * SHIFT.lash.w;
+          const pz = this.z + Math.cos(this.yaw) * along - Math.sin(this.yaw) * s * SHIFT.lash.w;
+          env.sparks.burst(3, px, this.ground(px, pz) + 0.15, pz, 1.1, 0xff5a30, 0.45, 0.16, { up: 1.6, grav: 4 });
+        }
+      }
     } else if (st === "hoist" || st === "fall") {
       const all = SHIFT.drop.hoist + SHIFT.drop.fall;
       const p = st === "hoist" ? (k * SHIFT.drop.hoist) / all : (SHIFT.drop.hoist + k * SHIFT.drop.fall) / all;
@@ -811,7 +900,8 @@ export class ShiftBelow implements Boss {
 
     // the second cage: hanging in the roof, coming down, or pinned out of reach
     const b = this.second;
-    this.cageB.visible = !!b || (this.phaseN >= 2 && this.fighting);
+    const rise = this.story.rise;
+    this.cageB.visible = !!b || rise > 0 || (this.phaseN >= 2 && this.fighting);
     if (b) {
       const by = this.ground(b.x, b.z);
       this.cageB.position.set(b.x, by + (b.t > 0.2 ? LIFT + 0.4 : (LIFT + 0.4) * (1 - (1 - b.t / 0.2) ** 2)), b.z);
@@ -819,7 +909,8 @@ export class ShiftBelow implements Boss {
     } else {
       env.decals.release(this.decalB);
       this.decalB = null;
-      this.cageB.position.set(this.cx + 1.2, this.ground(this.cx, this.cz) + LIFT + 0.6, this.cz + 2.6);
+      if (rise > 0) this.cageB.position.set(this.cx, this.ground(this.cx, this.cz) - 2.6 + 3.4 * Math.min(1, rise * 1.25), this.cz);
+      else this.cageB.position.set(this.cx + 1.2, this.ground(this.cx, this.cz) + LIFT + 0.6, this.cz + 2.6);
       this.cageB.rotation.y = this.pinned > 0 ? 0 : Math.sin(env.time * 0.8) * 0.3;
     }
 
@@ -827,6 +918,7 @@ export class ShiftBelow implements Boss {
     this.cable.position.set(this.x, g + this.lift + 3.4, this.z);
     this.cable.scale.y = Math.max(0.1, 8 - this.lift - 3.4);
 
+    this.story.present(st === "sealed", down, dt);
     this.cranks.forEach((c, i) => {
       this.wheels[i].rotation.z += ((c.turned > 0 ? c.turned * 7 : 0) - this.wheels[i].rotation.z) * soft(8);
       if (this.crankReady(i)) {
@@ -850,8 +942,20 @@ export function shiftParts(scene: THREE.Object3D): ShiftParts {
   return out;
 }
 
-/** registerBoss("shift_below", () => import("./shift-below").then((m) => m.loadShiftBelow())) */
+export function storyParts(scene: THREE.Object3D): StoryParts {
+  const out = {} as StoryParts;
+  for (const n of STORY_PARTS) {
+    const o = scene.getObjectByName(n) as THREE.Mesh | undefined;
+    if (!o?.geometry) throw new Error(`shift story: missing piece ${n}`);
+    out[n] = o.geometry;
+  }
+  return out;
+}
+
+/** Called from shift-below.register.ts */
 export async function loadShiftBelow(): Promise<BossFactory> {
-  const parts = shiftParts((await loadModel(MODEL)).scene);
-  return (env, parent) => new ShiftBelow(env, parent, parts);
+  const [cage, story] = await Promise.all([loadModel(MODEL), loadModel(STORY_MODEL)]);
+  const parts = shiftParts(cage.scene);
+  const props = storyParts(story.scene);
+  return (env, parent) => new ShiftBelow(env, parent, parts, props);
 }

@@ -32,6 +32,8 @@ export type NetPlayer = {
   sh: number;
   /** worn armour (play/gear.ts armourCode) */
   ar?: string;
+  /** pieces that matter to a boss (bosses/shift-kit.ts) */
+  kt?: string;
 };
 
 type Sample = { t: number; x: number; z: number; y: number; yaw: number };
@@ -192,6 +194,8 @@ export class RemotePlayer {
     s.dead = !!n.d;
     s.zone = n.zn;
     s.calm = !!n.cm;
+    s.main = n.w;
+    s.kit = n.kt;
     s.blocking = !!n.b;
     s.shield = !!n.sh;
   }

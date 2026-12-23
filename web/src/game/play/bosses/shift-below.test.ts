@@ -6,12 +6,15 @@ import * as THREE from "three";
 import { BOSSES, bossHp } from "../../data/bosses.ts";
 import { PRESS_MIN_TELL } from "../../data/bosstune.ts";
 import { SEAMS } from "../../data/mining.ts";
-import { ITEMS } from "../../data/items.ts";
+import { ITEMS, PLAY_ITEMS } from "../../data/items.ts";
 import { ZONES } from "../../data/zones.ts";
 import { mineFloor, mineHeadroom, mineInside } from "../../world/mineLayout.ts";
 import type { BossEnv } from "../bossapi";
 import type { HurtOpts, PlayerState } from "../env";
+import { QUESTS } from "../../data/quests.ts";
+import { BEASTS } from "../../data/codex.ts";
 import type { ShiftParts } from "./shift-below";
+import type { StoryParts } from "./shift-story";
 
 const hooks = registerHooks({
   resolve(specifier, context, nextResolve) {
@@ -23,21 +26,27 @@ const hooks = registerHooks({
     }
   },
 });
-const { ShiftBelow, SHIFT, SHIFT_BELOW, CRANKS } = await import("./shift-below.ts").finally(() => hooks.deregister());
+const { ShiftBelow, SHIFT, SHIFT_BELOW, CRANKS } = await import("./shift-below.ts");
+const { TAGS, PIN, RACK, PULL, FOOD, SEAM, EMPTY, STORY_PARTS } = await import("./shift-story.ts");
+const { KIT, kitOf, pieces } = await import("./shift-kit.ts");
+const { SHIFT_QUEST } = await import("./shift-below.register.ts").finally(() => hooks.deregister());
 
 const OX = ZONES.mine.ox;
 const DT = 1 / 30;
 type Hurt = { q: PlayerState; dmg: number; x: number; z: number; o: HurtOpts };
 type Show = { shape: number; x: number; z: number; yaw: number; r: number; p: number; color?: number };
 
-function world(at: [number, number][] = [[-2.5, 63.9]]) {
+/** `sealed`: as a player first finds it, with the errand still to do. Otherwise the lift has been called. */
+function world(at: [number, number][] = [[-2.5, 63.9]], sealed = false) {
+  const flags: Record<string, boolean> = { bram: true };
   const hurts: Hurt[] = [];
   const words: string[] = [];
   const shows: Show[] = [];
   let out = 0; // decals not given back
-  const foes = at.map(([x, z]) => ({ x: OX + x, z, zone: "mine", dead: false }) as unknown as PlayerState);
+  const foes = at.map(([x, z]) => ({ x: OX + x, z, y: 0, zone: "mine", dead: false, iframe: 0 }) as unknown as PlayerState);
   const quiet = new Proxy({}, { get: () => () => undefined });
   const env = {
+    flag: (f: string) => !!flags[f],
     time: 0, player: foes[0], players: () => foes, heard: () => true, audio: quiet, dust: quiet, sparks: quiet, flashes: quiet, shake: () => {},
     speak: (t: string) => words.push(t), floater: (t: string) => words.push(t),
     decals: {
@@ -52,7 +61,11 @@ function world(at: [number, number][] = [[-2.5, 63.9]]) {
   const parent = new THREE.Group();
   const piece = () => ({ geo: new THREE.BufferGeometry(), at: new THREE.Vector3() });
   const parts = Object.fromEntries(["frame", "lamps", "drum", "hook", "chain", "cage_b", "crank_post", "crank_wheel"].map((n) => [n, piece()])) as ShiftParts;
-  const boss = new ShiftBelow(env as unknown as BossEnv, parent, parts);
+  const boss = new ShiftBelow(env as unknown as BossEnv, parent, parts, Object.fromEntries(STORY_PARTS.map((n) => [n, new THREE.BufferGeometry()])) as StoryParts);
+  if (!sealed) {
+    boss.story.pulls = 2;
+    boss.reset();
+  }
   const tick = (n = 1) => {
     for (let i = 0; i < n; i++) {
       env.time += DT;
@@ -76,7 +89,7 @@ function world(at: [number, number][] = [[-2.5, 63.9]]) {
     hit(Math.floor(boss.max * (n === 2 ? 0.6 : 0.3)));
     until(() => boss.phaseN === n && boss.st === "haul");
   };
-  return { boss, env, foes, hurts, words, shows, parent, tick, until, hit, toPhase, held: () => out };
+  return { boss, env, flags, foes, hurts, words, shows, parent, tick, until, hit, toPhase, held: () => out };
 }
 
 test("data: sits between Bram and Boe, pays items that exist, and is not registered by this change", () => {
@@ -348,6 +361,170 @@ test("an empty landing: it goes home and waits", () => {
   w.tick(200);
   assert.equal(w.boss.st, "haul");
   assert.ok(Math.hypot(w.boss.x - w.boss.cx, w.boss.z - w.boss.cz) < 0.3);
+});
+
+const go = (w: ReturnType<typeof world>, at: { x: number; z: number }, seconds: number, i = 0) => {
+  w.foes[i].x = OX + at.x;
+  w.foes[i].z = at.z;
+  w.tick(Math.ceil(seconds / DT));
+};
+
+test("the errand: sealed until Bram falls, even for someone who walks straight in", () => {
+  const w = world([[0, 4]], true);
+  w.flags.bram = false;
+  for (const t of TAGS) go(w, t, 0.2);
+  go(w, PIN, 0.2);
+  go(w, RACK, 3);
+  go(w, PULL, 5);
+  assert.deepEqual([w.boss.st, w.boss.story.tags, w.boss.story.pin, w.boss.story.pulls], ["sealed", 0, false, 0]);
+  assert.ok(w.words.some((t) => t.includes("Bram")), "it says why");
+  assert.equal(w.boss.active, false);
+  assert.equal(w.boss.canTakeHit(), false);
+});
+
+test("the errand: three tags and a pin, the rack, an empty lift, then the second pull wakes it", () => {
+  const w = world([[0, 20]], true);
+  go(w, RACK, 2);
+  assert.ok(w.words.some((t) => t.includes("the pithead") && t.includes("the Cart Hall")), "the board says where to look");
+  go(w, PULL, 3);
+  assert.equal(w.boss.story.pulls, 0, "nothing runs without the tags");
+  for (const t of [TAGS[2], TAGS[0]]) go(w, t, 0.1);
+  go(w, PIN, 0.1);
+  go(w, RACK, 2);
+  assert.equal(w.boss.story.hung, false);
+  go(w, TAGS[1], 0.1);
+  go(w, RACK, 1.2);
+  assert.equal(w.boss.story.hung, true);
+  go(w, PULL, 1.2);
+  assert.equal(w.boss.story.pulls, 1);
+  assert.equal(w.boss.st, "sealed", "the first time it is empty");
+  w.tick(Math.ceil(EMPTY / DT));
+  w.until(() => w.boss.st === "dormant", 2);
+  // a lost fight: no second summoning
+  w.boss.startIntro();
+  w.until(() => w.boss.st === "haul");
+  w.boss.reset();
+  assert.equal(w.boss.st, "dormant");
+  // another world, where Bram still stands
+  w.flags.bram = false;
+  w.boss.reset();
+  assert.deepEqual([w.boss.st, w.boss.story.tags, w.boss.story.pulls], ["sealed", 0, 0]);
+  w.boss.dispose();
+  assert.equal(w.held(), 0);
+});
+
+test("the errand is shared: a watcher sees each step, and can finish it", () => {
+  const a = world([[0, 20], [0, 20]], true);
+  const b = world([[0, 20]], true);
+  b.boss.setPuppet(true);
+  go(a, TAGS[0], 0.1);
+  go(a, TAGS[1], 0.1, 1);
+  b.boss.applySnap(JSON.parse(JSON.stringify(a.boss.snap())));
+  assert.equal(b.boss.story.tags, 3);
+  assert.equal(b.words.filter((t) => t.startsWith("Punched tag")).length, 2);
+  b.tick(5);
+  assert.equal(b.boss.st, "sealed");
+  b.boss.setPuppet(false);
+  go(b, TAGS[2], 0.1);
+  assert.equal(b.boss.story.tags, 7);
+});
+
+test("every stop of the errand is on open floor, out of the ore and off the landing's cranks", () => {
+  for (const p of [...TAGS, PIN, RACK, PULL, FOOD, SEAM]) {
+    assert.ok(mineInside(p.x, p.z), JSON.stringify(p));
+    for (const s of SEAMS.filter((q) => q.zone === "mine")) assert.ok(Math.hypot(s.x - p.x, s.z - p.z) > 2, `${JSON.stringify(p)} in ${s.id}`);
+    for (const c of CRANKS) assert.ok(Math.hypot(c.x - p.x, c.z - p.z) > 2);
+  }
+  assert.ok(Math.hypot(PULL.x - SHIFT_BELOW.x, PULL.z - SHIFT_BELOW.z) < SHIFT_BELOW.r - 1.5, "whoever pulls it is on the landing when it comes");
+});
+
+test("Bram's Maul: a heavy swing staggers the cage out of its blow, then needs a while; nothing else does", () => {
+  const w = world();
+  w.boss.startIntro();
+  w.until(() => w.boss.st === "swaytell");
+  const swing = (main: string, heavy = true) => {
+    w.foes[0].main = main;
+    w.boss.netHit(w.boss.hp - 5, w.foes[0].x, w.foes[0].z, heavy, false);
+  };
+  swing("wpn_iron_mace");
+  swing(KIT.maul.id, false);
+  assert.equal(w.boss.st, "swaytell");
+  swing(KIT.maul.id);
+  assert.equal(w.boss.st, "stagger");
+  assert.ok(w.boss.hitFlags().dizzy, "the axle is open");
+  assert.equal(w.hurts.length, 0);
+  w.until(() => w.boss.st === "swaytell" || w.boss.st === "lashtell");
+  const st = w.boss.st;
+  swing(KIT.maul.id);
+  assert.equal(w.boss.st, st, "not twice running");
+});
+
+test("steel takes the chain on the plate; it is no help against the hook or a falling cage", () => {
+  const lash = (kit?: string) => {
+    const w = world();
+    w.foes[0].kit = kit;
+    w.boss.startIntro();
+    w.until(() => w.boss.st === "lash");
+    w.foes[0].x = w.boss.x + Math.sin(w.boss.yaw) * 2;
+    w.foes[0].z = w.boss.z + Math.cos(w.boss.yaw) * 2;
+    w.hurts.length = 0;
+    w.until(() => w.boss.st === "rest");
+    return w;
+  };
+  assert.deepEqual(lash().hurts.map((h) => h.dmg), [18]);
+  assert.deepEqual(lash("s2").hurts.map((h) => h.dmg), [11]);
+  const w = lash("s5");
+  assert.equal(w.hurts.length, 0);
+  assert.ok(w.words.includes("Steel holds!"));
+  w.until(() => w.boss.st === "fall");
+  w.foes[0].x = w.boss.x;
+  w.foes[0].z = w.boss.z;
+  w.until(() => w.hurts.some((h) => h.o.unblockable));
+  assert.equal(w.hurts.at(-1)!.dmg, 28);
+});
+
+test("silver is quick after a dodge, only in the fight and only for a moment", () => {
+  const w = world();
+  w.foes[0].kit = "v5";
+  w.foes[0].action = "dodge";
+  w.tick(2);
+  assert.equal(w.boss.footing(), 1, "asleep");
+  w.boss.startIntro();
+  w.tick(2);
+  assert.equal(w.boss.footing(), KIT.silver.five.pace);
+  w.foes[0].action = "none";
+  w.tick(Math.ceil(KIT.silver.five.t / DT) + 1);
+  assert.equal(w.boss.footing(), 1);
+});
+
+test("the kit is read from the real items: body pieces only, two at least, and mixing works", () => {
+  const worn = (...ids: string[]) => ids.map((id) => (assert.ok(PLAY_ITEMS[id], id), PLAY_ITEMS[id]));
+  const five = (p: string) => ["head", "chest", "hands", "legs", "feet"].map((s) => p + s);
+  assert.equal(kitOf(worn(...five("arm_steel_"))), "s5");
+  assert.equal(kitOf(worn(...five("arm_home_silver_"), "arm_steel_kite")), "v5");
+  assert.equal(kitOf(worn("arm_steel_head", "arm_steel_feet", "arm_home_silver_chest", "arm_home_silver_legs", "arm_home_silver_hands")), "s2v3");
+  assert.equal(kitOf(worn("arm_steel_head", "arm_steel_kite")), undefined);
+  assert.deepEqual([pieces({ kit: "s2v3" }, "s"), pieces({ kit: "s2v3" }, "v"), pieces({}, "s")], [2, 2, 0]);
+  assert.ok(ITEMS[KIT.maul.id]);
+});
+
+test("release data: ready but not in the game, and it asks for nothing that is not there", () => {
+  assert.equal(BEASTS.boss_shift_below, undefined, "a page nobody can fill would close the Naturalist deed");
+  assert.ok(!QUESTS.some((q) => q.id === SHIFT_QUEST.id));
+  for (const r of SHIFT_QUEST.requires) assert.ok(QUESTS.some((q) => q.id === r), r);
+  assert.ok(QUESTS.some((q) => q.giver === SHIFT_QUEST.giver));
+  assert.equal(SHIFT_QUEST.steps[0].flag, BOSSES.bram.flag);
+  assert.equal(SHIFT_QUEST.steps[2].boss, SHIFT_BELOW.id);
+});
+
+test("the props are painted and light", () => {
+  const buf = readFileSync(new URL("../../../../public/models/shared_shift_story_a.glb", import.meta.url));
+  const json = JSON.parse(buf.toString("utf8", 20, 20 + buf.readUInt32LE(12)));
+  const names = new Set(json.nodes.map((n: { name: string }) => n.name));
+  for (const n of STORY_PARTS) assert.ok(names.has(n), n);
+  const tris = json.meshes.reduce((s: number, m: { primitives: { indices: number }[] }) => s + m.primitives.reduce((a, p) => a + json.accessors[p.indices].count / 3, 0), 0);
+  assert.ok(tris < 6000, `${tris}`);
+  for (const m of json.meshes) for (const p of m.primitives) assert.ok("COLOR_0" in p.attributes);
 });
 
 test("the model has every piece, within the boss budget", () => {

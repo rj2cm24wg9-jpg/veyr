@@ -56,6 +56,10 @@ export interface Boss {
   readonly phaseNames: string[];
   /** a light that follows it during the fight, if it wants one */
   readonly stageLight?: boolean;
+  /** how far the camera climbs when something stands behind the player (0.55 when absent) */
+  readonly over?: number;
+  /** the local player's pace in this fight (1 when absent) */
+  footing?(): number;
   reset(): void;
   setDead(): void;
   startIntro(): void;

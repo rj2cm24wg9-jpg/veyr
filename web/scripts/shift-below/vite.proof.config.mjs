@@ -5,6 +5,7 @@
 import { readFileSync } from "node:fs";
 import { mergeConfig } from "vite";
 import base from "../../vite.config.ts";
+import { SHIFT_QUEST } from "../../src/game/play/bosses/shift-below.register.ts";
 
 const shiftBelow = () => ({
   name: "shift-below-proof",
@@ -17,17 +18,16 @@ const shiftBelow = () => ({
     const at = sql.indexOf("  ('cookie', 'Evil Toy Penguin Caller Cookie'");
     if (at < 0) throw new Error("shift-below proof: vm_bosses rows not found");
     // The realm refuses a member who appears in the mine without passing a door. The road there is a long quest away,
-    // so this build has a door by the bedroll; the rule itself is left alone.
-    const door = `\ninsert into vm_portals (id, from_zone, x, z, r, to_zone, tx, tz, flag) values ('proof_mine', 'over', 0, -16, 20, 'mine', 17000, 4, null);\n`;
+    // so this build has a door by the bedroll, and one back; the rule itself is left alone.
+    const door = `\ninsert into vm_portals (id, from_zone, x, z, r, to_zone, tx, tz, flag) values ('proof_mine', 'over', 0, -16, 20, 'mine', 17000, 4, null), ('proof_back', 'mine', 17000, 30, 60, 'over', 0, -16, null);\n`
+      + `insert into vm_quests (id, def) values ('q_shift_below', '${JSON.stringify(SHIFT_QUEST).replaceAll("'", "''")}'::jsonb);\n`;
     return `export default ${JSON.stringify(sql.slice(0, at) + row + sql.slice(at) + door)}`;
   },
   transform(code, id) {
     if (!id.endsWith("/src/game/play/bosses/index.ts")) return null;
     return `${code}
-import { BOSSES } from "../../data/bosses";
-import { SHIFT_BELOW } from "./shift-below";
-BOSSES.shift_below = SHIFT_BELOW;
-registerBoss("shift_below", () => import("./shift-below").then((m) => m.loadShiftBelow()));
+import { registerShiftBelow } from "./shift-below.register";
+registerShiftBelow();
 `;
   },
 });

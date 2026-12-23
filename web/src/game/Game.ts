@@ -137,11 +137,12 @@ import { emberCast, emberDamage } from "./systems/combat/staff.ts";
 import { craftLines, starterBeat } from "./systems/starter.ts";
 import { Coach, readCoach, type CoachEvent } from "./systems/combat/coach.ts";
 import { MARKS, RANK_NAMES, makerHeal, makerReconcile, markBonuses, markBoon, markRank, markVs, marksView, progressPayload, readRealmMarks, realmCodex, zoneToNote, type MarkView, type RealmMarks } from "./data/marks.ts";
-import { BUILD, BUILD_LIMIT, PLOT, isWall, emptyHomestead, homesteadBed, pieceKey, pieceKinds, piecePoint, pointInPlot, piecesNear, pieceTier, placementIssue, price, removalIssue, snapPiece, storageOf, terrainIssue, terrainSamples, type BuildAction, type Piece, type PieceKind } from "./systems/homestead";
+import { BUILD, BUILD_LIMIT, PLOT, edgePiece, isWall, emptyHomestead, homesteadBed, pieceKey, pieceKinds, piecePoint, pointInPlot, piecesNear, pieceTier, placementIssue, price, removalIssue, snapPiece, storageOf, terrainIssue, terrainSamples, type BuildAction, type Piece, type PieceKind } from "./systems/homestead";
 import { BASE_STATION_REACH, baseStationForPiece } from "./data/base-stations";
 import { baseCraftLock, baseStationNeed, storedCount } from "./systems/base-craft";
 import { known as inBook, learn, learntLine, pieceKey as bookPiece, type Learnable } from "./systems/recipe-book";
 import { facingTurn, footprintPoints, siteIssue } from "./systems/build-site";
+import { interiorLabel, isNight } from "./systems/home-interior";
 import { createHomesteadView } from "./world/homestead-view";
 import { settlementLedger, tierRiseLine, type Ledger } from "./systems/settlement";
 import { HUNGER_RESPAWN, clampHunger, drainHunger, foodOf, hungerEffects, hungerName, hungerState, isRawFood, planEat, readHunger, starveHp, type HungerState } from "./systems/hunger";
@@ -244,6 +245,8 @@ export type Hud = {
   crafts: { id: string; name: string; out: string; ok: boolean; inputs: CraftInput[]; limit?: number; station: string; can: boolean; level: number; locked: boolean; stationNeed?: string; stationLock?: string }[];
   stationUpgrades: { key: string; name: string; tier: number; ok: boolean; inputs: CraftInput[] }[];
   station: Station;
+  /** the bag was opened from a homestead station: start on Craft */
+  craftFirst: boolean;
   hour: number;
   night: boolean;
   reward: { id: string; name: string; desc: string }[] | null;
@@ -1154,6 +1157,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let buildTurn = 0;
   /** the last protected-site answer: the ghost asks every frame, the ground only changes with the spot */
   const buildSeen = new THREE.Vector3();
+  /** a homestead station was used to open the bag, so it opens at Craft; read by the bag as it mounts */
+  let craftFirst = false;
   let buildSite = { spot: "", issue: "" };
   let buildPiece: Piece | null = null;
   let buildIssue = "";
@@ -2249,6 +2254,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         }];
       }) : [],
       station: stationNear,
+      craftFirst: craftFirst && mode === "bag",
       hour, night: hour >= 20.5 || hour < 5.5,
       reward, fade, stats: { time: playTime, deaths, kills }, hurtAt, view, quality, muted: audio.muted, musicMuted: audio.musicMuted, nowPlaying: nowPlaying(), perfHud: perfHud.on, motionBlur: motionBlurOn, vol: audio.volume,
       combat: combatT > 0, charge: P.holding ? Math.min(1, P.holdT / 0.35) : 0,
@@ -3713,11 +3719,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         const d = view.first ? sight(at.x, at.z, 1.45, 0.8) : Math.hypot(P.x - at.x, P.z - at.z);
         if (d >= best) continue;
         best = d;
-        prompt = act.label;
+        prompt = interiorLabel(homestead, piece, pieceKey(piece), hour, act.label);
         promptAct = () => act.run({
-          piece, say, openCraft: openBag,
+          piece, say, openCraft: () => { craftFirst = true; openBag(); },
           openChest: () => { chestKey = pieceKey(piece); push(); },
-          rest: () => void changePlot({ type: "rest", key: pieceKey(piece) }, "Home respawn set."),
+          rest: () => {
+            if (combatT > 0) return say("Not while something is hunting you.");
+            fadeThen(() => void sleepAtHome(pieceKey(piece)));
+          },
           warmUp: () => {
             if (combatT > 0 || performance.now() - warmedAt < 12000) return say("Give the campfire a moment.");
             if (P.hp >= P.maxHp) return say("The fire keeps the chill away.");
@@ -3752,6 +3761,31 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
   }
 
+  async function sleepAtHome(key: string) {
+    const o = online;
+    if (!o?.realm.solo || !homeReady || homeBusy || P.dead) return;
+    homeBusy = true;
+    try {
+      const slept = await (o.realm.backend as SoloBackend).sleepAtHomestead(o.charId, o.worldId, { x: P.x, z: P.z }, key);
+      if (online !== o) return;
+      homestead = slept.plot;
+      if (slept.issue) say(`Home respawn set. To sleep here the bed needs ${slept.issue}.`);
+      else {
+        const night = isNight(hour);
+        hour = slept.hour!;
+        o.day = slept.day!;
+        P.hp = P.maxHp;
+        P.stam = P.maxStam;
+        P.mana = P.maxMana;
+        say(night ? "Morning, under your own roof. Mended." : "You rest under your own roof. Mended.");
+      }
+    } catch (error) {
+      if (online === o) netError(error);
+    } finally {
+      if (online === o) { homeBusy = false; push(); }
+    }
+  }
+
   async function changePlot(action: BuildAction, message?: string) {
     const o = online;
     if (!o?.realm.solo || !homeReady || homeBusy || P.zone !== "over" || mode !== (action.type === "upgrade" ? "bag" : "play")) return;
@@ -3782,7 +3816,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       return;
     }
     if (atEye) camera.updateMatrixWorld();
-    const aim = homeView.aim(camera, buildAim ?? homeNdc, removing, atEye);
+    const aim = homeView.aim(camera, buildAim ?? homeNdc, removing, atEye, edgePiece(buildKind));
     // at eye level a piece 3 m off fills the view, so looking out past reach holds the ghost further away
     const ahead = atEye ? 4.6 : 3.1;
     const fallback = { x: P.x + Math.sin(camYaw) * ahead, z: P.z + Math.cos(camYaw) * ahead };
@@ -3798,7 +3832,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       else {
         buildIssue = placementIssue(homestead, candidate, (id) => countOf(items, id)) ?? "";
         if (!buildIssue) buildIssue = terrainIssue(candidate.kind, loc, candidate.turn, (x, z) => excavatedFloor(x, z, Infinity)) ?? "";
-        if (!buildIssue && world && (world.col.hit(loc.x, loc.z, 0.3) || footprintPoints(candidate).some((p) => world!.col.hit(p.x, p.z, 0.05, "homestead"))))
+        // furniture does not refuse the wall beside it, the floor under it or the roof above it; furniture on the wall line itself does
+        const edge = edgePiece(candidate.kind), pastOwn = edge || candidate.kind === "roof" || BUILD[candidate.kind].footprint === "floor" ? "homestead" : undefined;
+        if (!buildIssue && world && (world.col.hit(loc.x, loc.z, 0.3, pastOwn) || (edge && world.col.hit(loc.x, loc.z, 0.05)) || footprintPoints(candidate).some((p) => world!.col.hit(p.x, p.z, 0.05, "homestead"))))
           buildIssue = "Something is in the way.";
         if (!buildIssue && atEye) {
           const seen = buildSeen.set(loc.x, groundAt(loc.x, loc.z) + (isWall(candidate.kind) ? 1.2 : 0.1), loc.z).project(camera);
@@ -5644,7 +5680,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   // ------------------------------------------------------------ inventory
   function openBag() {
-    if (mode !== "play") return;
+    if (mode !== "play") { craftFirst = false; return; }
     waystoneNote = "";
     mode = "bag";
     audio.ui();
@@ -7630,7 +7666,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         if (mode === "play" || mode === "bag") quickHeal();
         return;
       case "bag":
-        if (mode === "play") openBag();
+        if (mode === "play") { craftFirst = false; openBag(); }
         else if (mode === "bag") {
           mode = "play";
           push();
@@ -9740,7 +9776,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
       return m ? { dealt: onMobHit(m, dmg, false), alive: m.alive, kind: m.kind } : null;
     },
-    ground: (x: number, z: number) => ({ y: groundAt(x, z), blocked: blockedAt(x, z) }),
+    ground: (x: number, z: number) => ({ y: groundAt(x, z), blocked: blockedAt(x, z), solid: env.col.hit(x, z, 0.3) }),
     veins: () => VEINS.map((v) => ({ id: v.id, zone: v.zone, tier: v.tier, broken: broken(codex.mg, v.id), at: findMeshes.get(v.id) ? { x: findMeshes.get(v.id)!.x, z: findMeshes.get(v.id)!.z } : null })),
     graves: () => GRAVES.map((g) => ({ id: g.id, name: g.name, laid: laid(codex.nd, g.id), carried: carried === g.id, at: findMeshes.get(g.id) ? { x: findMeshes.get(g.id)!.x, z: findMeshes.get(g.id)!.z } : null })),
     finds: () => FINDS.map((f) => ({ id: f.id, zone: f.zone, kind: f.kind, got: found(f.id), at: findMeshes.get(f.id) ? { x: findMeshes.get(f.id)!.x, z: findMeshes.get(f.id)!.z } : null })),
@@ -10118,6 +10154,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           passes: passCounter.passes(),
         };
       },
+      buildCommand: (command: Parameters<GameApi["build"]>[0]) => build(command),
       homesteadPieces: () => homestead.pieces.map((p) => ({ ...p })),
       homesteadScreen: (x: number, z: number) => {
         const v = new THREE.Vector3(x, groundAt(x, z), z).project(camera);

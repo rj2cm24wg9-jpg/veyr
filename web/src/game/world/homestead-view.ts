@@ -213,14 +213,16 @@ export function createHomesteadView(col: Colliders, groundAt: (x: number, z: num
       fires.refresh(plot, yOf);
     },
     /** What the player is pointing at. `atEye` stops the sight line at pieces already standing, so a chest goes in front of a wall and not behind it. */
-    aim(camera: THREE.Camera, ndc: THREE.Vector2, remove: boolean, atEye = false) {
+    aim(camera: THREE.Camera, ndc: THREE.Vector2, remove: boolean, atEye = false, edge = false) {
       ray.setFromCamera(ndc, camera);
       let wall: THREE.Vector3 | undefined;
       let wallAt = Infinity;
+      // a wall is aimed past the furniture in front of it; everything else stops at whatever stands in the way
+      const stops = (kind: PieceKind) => remove || BUILD[kind].footprint === "edge" || (BUILD[kind].footprint !== "floor" && !edge);
       if (remove || atEye) {
         // the home bed's candle and stand lie outside its own frame, so they can be aimed at for salvage too
         const made = remove ? homeBed.target() : null;
-        const standing = [...batches].filter(([kind, b]) => b.mesh.count && (remove || BUILD[kind].footprint !== "floor")).map(([, b]) => b.mesh);
+        const standing = [...batches].filter(([kind, b]) => b.mesh.count && stops(kind)).map(([, b]) => b.mesh);
         const results = ray.intersectObjects(made ? [...standing, made.mesh] : standing, false);
         const first = results[0];
         if (made && first?.object === made.mesh) return { point: first.point, piece: made.piece };

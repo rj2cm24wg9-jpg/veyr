@@ -10,6 +10,7 @@ import { QUESTS } from "../src/game/data/quests.ts";
 import { LEVEL_XP } from "../src/game/data/progression.ts";
 import { hostedQuestCatalogue } from "../src/game/systems/quests.ts";
 import { emptyHomestead, PLOT, snapPiece, pieceKey, pieceTier } from "../src/game/systems/homestead.ts";
+import { sleepAtHomestead } from "../src/net/homestead-rest.ts";
 import { changeHomestead, craftAtHomestead, loadHomestead } from "../src/net/homestead-save.ts";
 
 const dir = new URL("./fixtures/e2e/", import.meta.url);
@@ -236,6 +237,38 @@ test("an old solo backup defaults to an empty plot; plot, bed and chest round-tr
   t.after(() => restored.close());
   assert.deepEqual(await loadHomestead(restored, id), { pieces: [chest, bed], bed: pieceKey(bed), chests: { [pieceKey(chest)]: [{ id: "mat_wood", n: 1 }] } });
   assert.equal((await restored.query("select vm_count($1, 'mat_wood') as n", [id])).rows[0].n, start - 8);
+});
+
+test("a built bed only sets home in the open; inside four walls and a roof it mends and brings the morning", async (t) => {
+  const { PGlite } = await import("@electric-sql/pglite");
+  const raw = readFileSync(new URL("solo/" + soloFiles[0], dir));
+  const pg = new PGlite({ loadDataDir: new Blob([raw.subarray(raw.indexOf(10, 9) + 1)]) });
+  t.after(() => pg.close());
+  await pg.exec(readFileSync(new URL("./schema.sql", import.meta.url), "utf8"));
+  const [{ id }] = (await pg.query("select id from vm_characters")).rows;
+  const [{ world }] = (await pg.query("select world_id as world from vm_members where character_id = $1", [id])).rows;
+  for (const item of ["mat_wood", "mat_fibre"]) await pg.query("select vm_put_item($1, $2, 40)", [id, item]);
+  const x = PLOT.x + 5, z = PLOT.z + 5, actor = { x, z }; // the middle of a cell
+  const place = (kind, dx, dz, turn) => pg.transaction((tx) => changeHomestead(tx, id, actor, { type: "place", piece: snapPiece(kind, x + dx, z + dz, turn), terrain: [0, 0, 0, 0, 0] }));
+  const sleep = (key) => pg.transaction((tx) => sleepAtHomestead(tx, id, world, actor, key));
+  const state = async () => (await pg.query("select w.hour, w.day, c.hp, c.max_hp from vm_worlds w, vm_characters c where w.id = $1 and c.id = $2", [world, id])).rows[0];
+  const bed = pieceKey(snapPiece("bed", x, z, 0));
+  await place("bed", 0, 0, 0);
+  await pg.query("update vm_worlds set hour = 22, day = 3, clock_at = now() where id = $1", [world]);
+  await pg.query("update vm_characters set hp = 5, last_hp_at = clock_timestamp() where id = $1", [id]);
+  const out = await sleep(bed);
+  assert.equal(out.issue, "a roof overhead");
+  assert.equal((await loadHomestead(pg, id)).bed, bed, "home is set all the same");
+  assert.ok((await state()).hour > 21 && (await state()).hp < 20, "no sleep in the open");
+  for (const [dx, dz, turn] of [[0, -1, 0], [0, 1, 0], [-1, 0, 1], [1, 0, 1]]) await place("wall", dx, dz, turn);
+  await place("roof", 0, 0, 0);
+  const slept = await sleep(bed);
+  assert.equal(slept.issue, null);
+  const after = await state();
+  assert.ok(Math.abs(after.hour - 6.6) < 0.01);
+  assert.equal(after.day, 4);
+  assert.equal(after.hp, after.max_hp);
+  await assert.rejects(sleep("prop:0:0"), /no longer there/);
 });
 
 test("solo station tiers, chest ingredients and crafted items survive a backup; a rejected craft rolls back", async (t) => {

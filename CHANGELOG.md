@@ -12,6 +12,12 @@
 - **Steady Draw** (level 8, Deadeye I): a full draw carries 4 metres further and lands 25% harder. Quick loosing is unchanged.
 - **Quick Nock** (level 14, Deadeye II): rolling through an attack readies your next arrow; loosed within 3 seconds, it is a certain critical. It is spent with the arrow, whether or not it lands.
 - Both take a focus slot like any other Technique, so a character still chooses what kind of fighter to be today.
+### A room you can live in
+
+- **Sleep in your own bed.** Under a roof with walls all round, a built bed mends you and moves the clock on: to morning by night, two hours by day. In the open it still sets your home, and says what the room lacks.
+- **Prompts say what will happen.** The bed says whether you will sleep or rest, the chest how full it is, and a homestead bench opens the bag at Craft.
+- **Finish a furnished room.** A bench or chest no longer refuses the wall beside it or the roof above it, and a wall is aimed past the furniture in front of it.
+- Single player only, with no change to saved homesteads. Route: `web/scripts/homestead-interior.mjs [--touch]`.
 
 ### Building through your own eyes (B01)
 

@@ -12,6 +12,7 @@ import { RealmError, type Backend, type Channel, type ChannelStatus, type Presen
 import { type BuildAction, piecePoint } from "../game/systems/homestead";
 import { atHomesteadBench, changeHomestead, craftAtHomestead, homesteadBed, loadHomestead } from "./homestead-save";
 import { loadEarth, commitEarth } from "./earthworks-save";
+import { sleepAtHomestead } from "./homestead-rest";
 import { eatRawFood } from "./food-save";
 
 /**
@@ -48,6 +49,7 @@ export type SoloBackend = Backend & {
   commitEarth: (world: string, char: string, plan: Parameters<typeof commitEarth>[3]) => ReturnType<typeof commitEarth>;
   loadHomestead: (char: string) => ReturnType<typeof loadHomestead>;
   changeHomestead: (char: string, actor: { x: number; z: number }, action: BuildAction) => ReturnType<typeof changeHomestead>;
+  sleepAtHomestead: (char: string, world: string, actor: { x: number; z: number }, key: string) => ReturnType<typeof sleepAtHomestead>;
   craftAtHomestead: (char: string, world: string, recipe: string) => ReturnType<typeof craftAtHomestead>;
   wakeAtHomestead: (char: string, world: string) => Promise<void>;
   /** Eats one raw or gathered food (a material vm_use does not take). */
@@ -372,6 +374,7 @@ export function soloBackend(): Promise<SoloBackend> {
       commitEarth: (world, char, plan) => run(() => pg.transaction(tx => commitEarth(tx, world, char, plan))),
       loadHomestead: (char) => run(() => loadHomestead(pg, char)),
       changeHomestead: (char, actor, action) => run(() => pg.transaction((tx) => changeHomestead(tx, char, actor, action))),
+      sleepAtHomestead: (char, world, actor, key) => run(() => pg.transaction((tx) => sleepAtHomestead(tx, char, world, actor, key))),
       craftAtHomestead: (char, world, recipe) => run(() => pg.transaction((tx) => craftAtHomestead(tx, char, world, recipe))),
       eatRawFood: (char, id, uid) => run(() => pg.transaction((tx) => eatRawFood(tx, char, id, uid))),
       rpc<T>(fn: string, args: Record<string, unknown>) {

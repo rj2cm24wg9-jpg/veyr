@@ -13,13 +13,6 @@ async function verify(width, height, touch, first) {
   const h = await open({ url, width, height, touch, seed: 41, serviceWorkers: "block", query: "?bench=1&w02=1&weather=zone&tier=low",
     storage: { "veyrmarch.view": JSON.stringify({ first, bob: 0 }) } });
   const { V, page } = h;
-  await page.addInitScript(() => {
-    const timer = setInterval(() => {
-      if (!window.__veyr) return;
-      window.__veyr.renderMin(24);
-      clearInterval(timer);
-    }, 50);
-  });
   const wait = (fn, arg) => page.waitForFunction(fn, arg, { timeout: 30000 });
   const state = () => V("state");
   const stats = () => V("excavation");
@@ -48,9 +41,16 @@ async function verify(width, height, touch, first) {
     }
     await h.settle(10);
   };
+  // the save itself checks the equipped pick, so the character has to own the one it swings
+  const arm = async (def) => {
+    if (!(await state()).items.some((i) => i.startsWith(def + ":"))) await V("give", def, 1);
+    await V("equipOwned", def);
+  };
+  const paid = async (def) => (await state()).items.reduce((n, i) => i.startsWith(def + ":") ? n + Number(i.split(":")[1]) : n, 0);
   const costs = [];
   const cut = async (count) => {
-    await V("wield", "wpn_stone_pick");
+    await arm("wpn_stone_pick");
+    await V("soloPlace"); // a test teleport outruns the realm's movement check, which the save's reach rule relies on
     await wait(() => window.__veyr.prompt() === "Excavate rock");
     await interact();
     try {
@@ -122,6 +122,8 @@ async function verify(width, height, touch, first) {
     await V("teleport", -63, 21, "over");
     await aim(Math.PI / 2, 1.51);
     assert.deepEqual(await cut(7), [-32, 10, 0], "cut joins the adjoining column across the chunk seam");
+    await page.waitForFunction(() => window.__veyr.state().items.includes("mat_stone:7"), null, { timeout: 30000 });
+    assert.equal(await paid("mat_stone"), 7, "seven rock cuts pay seven stone");
     await V("teleport", -71, 21, "over");
     await aim(Math.PI / 2, 0.58);
     const after = await frameStats();
@@ -139,7 +141,9 @@ async function verify(width, height, touch, first) {
     await V("soloPlace");
     await h.settle(20);
     await h.enter("Quarry");
+    await V("renderMin", 24);
     assert.deepEqual((await stats()).edits, after.edits, "all saved blocks survived reload");
+    assert.equal(await paid("mat_stone"), 7, "the stone survived reload with them");
     const saved = await state();
     await V("teleport", -69, 21, "over");
     assert.ok((await state()).y < baseline.y - 1.4, "reloaded excavation still has floor collision");
@@ -149,7 +153,7 @@ async function verify(width, height, touch, first) {
     await wait(() => Math.abs(window.__veyr.state().x + 73) < 0.5);
     const landing = await state();
     assert.ok(Math.abs(landing.y - (await V("ground", landing.x, landing.z)).y) < 0.05, "backup exit lands on intact terrain");
-    await V("wield", "wpn_stone_pick");
+    await arm("wpn_stone_pick");
     await deny(after.edits);
     assert.equal(saved.mode, "play");
     assert.deepEqual(h.errors, []);

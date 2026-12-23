@@ -9,7 +9,7 @@ export type Block = [column: number, row: number, layer: number];
 export type Vec = [number, number, number];
 export type Volume = { min: Vec; max: Vec };
 export type ProtectedVolumeCheck = (volume: Volume) => boolean;
-type Face = { block: Block; corners: [Vec, Vec, Vec, Vec]; top: boolean };
+type Face = { block: Block; solid: Block; corners: [Vec, Vec, Vec, Vec]; top: boolean };
 type Patch = { minX: number; maxX: number; minZ: number; maxZ: number };
 
 export const intersects = (a: Volume, b: Volume) =>
@@ -18,6 +18,7 @@ export const intersects = (a: Volume, b: Volume) =>
 const key = (b: Block) => b.join(",");
 const chunkKey = ([i, j]: Block) => `${Math.floor(i / CHUNK_WIDTH)},${Math.floor(j / CHUNK_WIDTH)}`;
 const offsets: Block[] = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+export const neighbours = ([i, j, k]: Block) => offsets.map(([di, dj, dk]): Block => [i + di, j + dj, k + dk]);
 
 export class Excavation {
   private readonly chunks = new Map<string, Map<string, Block>>();
@@ -36,7 +37,7 @@ export class Excavation {
     this.protectedVolume = protectedVolume;
   }
 
-  private removed(b: Block) {
+  removed(b: Block) {
     return this.chunks.get(chunkKey(b))?.has(key(b)) ?? false;
   }
 
@@ -158,9 +159,9 @@ export class Excavation {
       const a = p(0, 0, k), d = p(0, w, k), e = p(w, w, k), c = p(w, 0, k);
       const A = p(0, 0, k + 1), D = p(0, w, k + 1), E = p(w, w, k + 1), C = p(w, 0, k + 1);
       const faces: Face["corners"][] = [[e, c, E, C], [a, d, A, D], [d, e, D, E], [c, a, C, A], [A, D, C, E], [c, e, a, d]];
-      offsets.forEach(([dx, dz, dy], f) => {
-        if (k + dy >= 0 && !this.removed([i + dx, j + dz, k + dy]))
-          visitor({ block: b, corners: faces[f], top: f === 4 });
+      neighbours(b).forEach((solid, f) => {
+        if (solid[2] >= 0 && !this.removed(solid))
+          visitor({ block: b, solid, corners: faces[f], top: f === 4 });
       });
     }
   }

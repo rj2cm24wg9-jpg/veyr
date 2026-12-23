@@ -1,4 +1,5 @@
 import { Axe, Hammer, RotateCw, X } from "lucide-react";
+import { PantryPanel } from "./PantryPanel";
 import { BUILD_GLYPHS } from "./homesteadGlyphs";
 import { capacityLabel, costLabel, pieceLabel, settlementLabel, undiscoveredLabel } from "./buildHelp";
 import { PLAY_ITEMS } from "../game/data/items";
@@ -19,11 +20,13 @@ function Capacity({ count, limit, unit }: { count: number; limit: number; unit: 
 
 
 export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; api: GameApi; pad: boolean }) {
+  if (home.pantry) return <PantryPanel home={home} api={api} />;
   if (home.chest) return <ChestPanel home={home} api={api} />;
   if (!home.enabled) return <aside className="vm-home-entry">Personal homesteads are available in Single Player and do not sync to online realms.</aside>;
+  if (!home.building && home.shared) return <button className="vm-home-entry vm-home-toggle" aria-label="Build a shared pantry shelf" onClick={() => api.build("toggle")}><Hammer size={17} /> Pantry <kbd>{pad ? "L3" : key("build")}</kbd></button>;
   if (!home.building) return <button className="vm-home-entry vm-home-toggle" aria-label="Open homestead building" onClick={() => api.build("toggle")}><Hammer size={17} /> Homestead <kbd>{pad ? "L3" : key("build")}</kbd></button>;
   const { removing, valid, busy, status, kind: selected, count, limit, known, cost } = home;
-  const kinds = pieceKinds();
+  const kinds = pieceKinds().filter((k) => !home.shared || k === "pantry");
   const knownSet = new Set(known);
   const undiscovered = undiscoveredLabel(kinds.length, known.length);
   const piece = BUILD[selected].name;
@@ -34,7 +37,7 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
       <div className="vm-home-reticle" aria-hidden="true" />
       <section className="vm-home-panel vm-builder" aria-label="Homestead building" data-piece-count={count} data-valid={valid}>
         <header>
-          <div><small>VEYRMARCH · HOMESTEAD</small><h2>Homestead <Capacity count={count} limit={limit} unit="pieces placed" /></h2></div>
+          <div><small>VEYRMARCH · HOMESTEAD</small><h2>{home.shared ? "Shared pantry" : <>Homestead <Capacity count={count} limit={limit} unit="pieces placed" /></>}</h2></div>
           <button aria-label="Exit build mode" onClick={() => api.build("toggle")}><X size={18} /></button>
         </header>
         <div className="vm-build-picker" role="group" aria-label="Building pieces">
@@ -45,11 +48,11 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
               onClick={() => api.build("select", kind)}><Glyph size={17} /><span>{def.name}</span></button>;
           })}
         </div>
-        <div className="vm-settlement" role="img" aria-label={settlementLabel(settlement.name, next?.name ?? null, next?.needs ?? [])} data-tier={settlement.tier}>
+        {home.shared ? <small className="vm-build-help">Everyone in this world can fill it and eat from it. One shelf each.</small> : <div className="vm-settlement" role="img" aria-label={settlementLabel(settlement.name, next?.name ?? null, next?.needs ?? [])} data-tier={settlement.tier}>
           <strong>{settlement.name}</strong>
           {next && <span>Next: {next.name} · {next.needs.map((n) =>
             <em key={n.label} className={n.have >= n.need ? "is-met" : ""}>{n.label} {Math.min(n.have, n.need)}/{n.need}</em>)}</span>}
-        </div>
+        </div>}
         {undiscovered && <small className="vm-build-help">{undiscovered}</small>}
         <div className="vm-build-pricing" role="group" aria-label={removing ? "Salvage returns" : `${piece} cost`} title={removing ? "Half of each material, rounded down" : "Available / needed"}>
           <strong>{removing ? "Salvage" : piece}</strong>

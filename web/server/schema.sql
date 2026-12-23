@@ -3001,6 +3001,117 @@ update vm_characters set max_hp = 100 + 9 * (vm_level_of(xp) - 1),
   where vm_cfg('level_xp') is not null
     and (max_hp <> 100 + 9 * (vm_level_of(xp) - 1) or (mana_max > 0 and mana_max <> 30 + 2 * (vm_level_of(xp) - 1)));
 
+-- PANTRY begin
+-- HOME-02: the pantry shelf of an online world. A member builds one; everyone in the world sees its jars of potted meat,
+-- and anyone standing at it may add a jar, take one, or put up a batch at its crock. Costs and the recipe are read from
+-- the homestead tables (vm_home_piece_defs, vm_home_recipes), so single player and the realm share one set of numbers.
+create table if not exists vm_pantries (
+  id uuid primary key default gen_random_uuid(),
+  world_id uuid not null references vm_worlds on delete cascade,
+  owner uuid not null references vm_characters on delete cascade,
+  key text not null,
+  i int not null, j int not null, turn int not null check (turn between 0 and 3),
+  x double precision not null, z double precision not null,
+  jars int not null default 0 check (jars between 0 and 12),
+  created_at timestamptz not null default now(),
+  unique (world_id, key), unique (world_id, owner)
+);
+alter table vm_pantries enable row level security;
+revoke all on vm_pantries from public;
+do $$
+begin
+  if exists (select 1 from pg_roles where rolname = 'anon') then revoke all on vm_pantries from anon; end if;
+  if exists (select 1 from pg_roles where rolname = 'authenticated') then revoke all on vm_pantries from authenticated; end if;
+end $$;
+
+create or replace function vm_pantry_json(p_world uuid, p_char uuid) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'i', p.i, 'j', p.j, 'turn', p.turn, 'x', p.x, 'z', p.z,
+    'jars', p.jars, 'mine', p.owner = p_char, 'by', c.name) order by p.created_at, p.id), '[]'::jsonb)
+  from vm_pantries p join vm_characters c on c.id = p.owner where p.world_id = p_world
+$$;
+
+create or replace function vm_pantry_list(p_player uuid, p_secret text, p_world uuid, p_char uuid) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+begin
+  perform vm_own_char(p_player, p_secret, p_char);
+  perform vm_member(p_world, p_char);
+  return vm_pantry_json(p_world, p_char);
+end $$;
+
+-- p_act: 'place' (p_i, p_j, p_turn), or 'remove', 'cook', 'deposit', 'withdraw' on shelf p_id.
+create or replace function vm_pantry(p_player uuid, p_secret text, p_world uuid, p_char uuid, p_act text,
+  p_id uuid default null, p_i int default null, p_j int default null, p_turn int default null) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_m vm_members; v_s vm_pantries; v_at record; v_r record; v_row record; v_n int; v_reach double precision; v_jar constant text := 'cons_home_preserve';
+begin
+  perform vm_own_char(p_player, p_secret, p_char);
+  v_m := vm_member(p_world, p_char);
+  if v_m.x is null or v_m.zone is distinct from 'over' then raise exception 'Move closer to the shelf.'; end if;
+  if vm_is_downed(v_m) then raise exception 'Not while you are down'; end if;
+  perform vm_lock_char(p_char);
+  -- the member row may be a moment old: allow what a sprint covers since, as vm_pickup does
+  v_reach := 9.5 * least(extract(epoch from now() - v_m.pos_at), 2);
+
+  if p_act = 'place' then
+    -- one builder at a time in a world, so the limits below hold
+    perform pg_advisory_xact_lock(hashtextextended('pantry' || p_world::text, 0));
+    if p_i is null or p_j is null or p_turn is null or not vm_home_inside('pantry', p_i, p_j, p_turn) then raise exception 'That is beyond the edge of the world.'; end if;
+    select x, z into v_at from vm_home_point('pantry', p_i, p_j, p_turn);
+    if vm_dist(v_m.x, v_m.z, v_at.x, v_at.z) > 7 + v_reach then raise exception 'Move closer to that snap point.'; end if;
+    if exists (select 1 from vm_pantries where world_id = p_world and owner = p_char) then raise exception 'You already keep a pantry shelf in this world.'; end if;
+    if (select count(*) from vm_pantries where world_id = p_world) >= 8 then raise exception 'This world has all the pantry shelves it needs.'; end if;
+    if exists (select 1 from vm_pantries where world_id = p_world and key = vm_home_key('pantry', p_i, p_j, p_turn)) then raise exception 'That snap point is occupied.'; end if;
+    -- nobody may wall off a way through, a shrine or a town workplace
+    if exists (select 1 from vm_portals where from_zone = 'over' and vm_dist(x, z, v_at.x, v_at.z) < r + 3)
+       or exists (select 1 from vm_shrines where zone = 'over' and vm_dist(x, z, v_at.x, v_at.z) < 4)
+       or exists (select 1 from vm_stations where zone = 'over' and vm_dist(x, z, v_at.x, v_at.z) < r + 1.5) then
+      raise exception 'Too close to a way through or a workplace.';
+    end if;
+    for v_row in select c ->> 0 as id, (c ->> 1)::int as n from vm_home_piece_defs d, jsonb_array_elements(d.cost) c where d.kind = 'pantry' loop
+      perform vm_take_item(p_char, v_row.id, v_row.n);
+    end loop;
+    insert into vm_pantries (world_id, owner, key, i, j, turn, x, z)
+      values (p_world, p_char, vm_home_key('pantry', p_i, p_j, p_turn), p_i, p_j, p_turn, v_at.x, v_at.z);
+    return jsonb_build_object('items', vm_items_json(p_char), 'shelves', vm_pantry_json(p_world, p_char));
+  end if;
+
+  -- two hands on the last jar take turns here
+  select * into v_s from vm_pantries where id = p_id and world_id = p_world for update;
+  if not found then raise exception 'That shelf is no longer there.'; end if;
+  if vm_dist(v_m.x, v_m.z, v_s.x, v_s.z) > (case when p_act = 'remove' then 7 else 2.8 end) + v_reach then raise exception 'Move closer to the shelf.'; end if;
+
+  if p_act = 'remove' then
+    if v_s.owner <> p_char then raise exception 'Only the one who built this shelf can take it down.'; end if;
+    if v_s.jars > 0 then raise exception 'Take the jars off the shelf first.'; end if;
+    delete from vm_pantries where id = v_s.id;
+    for v_row in select c ->> 0 as id, (c ->> 1)::int / 2 as n from vm_home_piece_defs d, jsonb_array_elements(d.cost) c where d.kind = 'pantry' loop
+      perform vm_add_item(p_char, v_row.id, v_row.n);
+    end loop;
+  elsif p_act = 'cook' then
+    select * into v_r from vm_home_recipes where out_item = v_jar;
+    if v_s.jars + v_r.n > 12 then raise exception 'No room on the shelf.'; end if;
+    for v_row in select item, n from vm_home_recipe_inputs where recipe = v_r.id order by item loop
+      perform vm_take_item(p_char, v_row.item, v_row.n);
+    end loop;
+    update vm_pantries set jars = jars + v_r.n where id = v_s.id;
+  elsif p_act = 'deposit' then
+    if v_s.jars >= 12 then raise exception 'No room on the shelf.'; end if;
+    perform vm_take_item(p_char, v_jar, 1);
+    update vm_pantries set jars = jars + 1 where id = v_s.id;
+  elsif p_act = 'withdraw' then
+    if v_s.jars < 1 then raise exception 'The shelf is empty.'; end if;
+    perform vm_need_room(p_char, v_jar, 1);
+    v_n := vm_add_item(p_char, v_jar, 1);
+    if v_n <> 1 then raise exception 'Your bag has no room for that item.'; end if;
+    update vm_pantries set jars = jars - 1 where id = v_s.id;
+  else
+    raise exception 'Unknown act';
+  end if;
+  return jsonb_build_object('items', vm_items_json(p_char), 'shelves', vm_pantry_json(p_world, p_char));
+end $$;
+-- PANTRY end
+
 -- ------------------------------------------------------------------ MP-60: trading and dropping between players
 -- Nothing here moves an item on a client's word. A trade is a row both sides can see; each side sets what it
 -- offers, any change bumps the version and clears both acceptances, and an acceptance must name the version it
@@ -3408,7 +3519,8 @@ declare f record; api text[] := array['vm_register','vm_profile','vm_create_char
   'vm_world_flag','vm_char_flag','vm_member_flag','vm_boss_hit','vm_boss_reset','vm_died','vm_leave_world','vm_kick','vm_rest','vm_delete_world','vm_enchant',
   'vm_quest','vm_quest_sync','vm_buy','vm_sell','vm_travel','vm_shrine_rest','vm_mine','vm_claim_runner','vm_peer_sessions','vm_mob_engage','vm_mob_killed','vm_mob_reward','vm_boss_rules','vm_down','vm_revive_start','vm_revive_finish','vm_revive_cancel','vm_down_status','vm_encounter_join','vm_parry','vm_content',
   'vm_xchg_open','vm_xchg_offer','vm_xchg_accept','vm_xchg_cancel','vm_xchg_status','vm_drop','vm_pickup','vm_ground_near',
-  'vm_talent','vm_mark_note','vm_progress_sync'];
+  'vm_talent','vm_mark_note','vm_progress_sync',
+  'vm_pantry_list','vm_pantry'];
 begin
   for f in select p.oid::regprocedure as sig, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
            where n.nspname = 'public' and p.proname like 'vm\_%' loop

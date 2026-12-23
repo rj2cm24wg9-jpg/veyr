@@ -3,6 +3,7 @@ import { type BuildAction, type Homestead, PLOT, WORLD_BOUNDS, pieceKey, piecePo
 import { BASE_STATION_REACH, baseStationForPiece } from "../game/data/base-stations.ts";
 import { BASE_RECIPES, PLAY_ITEMS } from "../game/data/items.ts";
 import { baseCraftLock, storedCount } from "../game/systems/base-craft.ts";
+import { PANTRY, PANTRY_JARS, PRESERVE, cookIssue, jarStock, jarsOn, preserveRecipe } from "../game/systems/pantry.ts";
 import type { StackJson } from "./realm.ts";
 
 const field = (char: string) => "homestead." + char;
@@ -102,12 +103,22 @@ export async function changeHomestead(db: Query, char: string, actor: { x: numbe
   } else if (action.type === "rest") {
     if (target.kind !== "bed") throw new Error("That is not a bedroll.");
     plot.bed = key;
+  } else if (action.type === "cook") {
+    if (target.kind !== PANTRY) throw new Error("There is no crock there.");
+    const issue = cookIssue(count);
+    if (issue) throw new Error(issue);
+    const jars = jarsOn(plot, key) + (preserveRecipe.n ?? 1);
+    if (jars > PANTRY_JARS) throw new Error("No room on the shelf.");
+    for (const { id, n } of preserveRecipe.inputs) await db.query("select vm_take_item($1, $2, $3)", [char, id, n]);
+    plot.chests[key] = jarStock(jars);
   } else if (action.type === "deposit" || action.type === "withdraw") {
     const slots = storageOf(target.kind);
     if (!slots) throw new Error("That is not a chest.");
     const stock = plot.chests[key] ??= [];
     const slot = stock.find((s) => s.id === action.id);
     if (action.type === "deposit") {
+      if (target.kind === PANTRY && action.id !== PRESERVE) throw new Error("Only jars of potted meat go on this shelf.");
+      if (target.kind === PANTRY && jarsOn(plot, key) >= PANTRY_JARS) throw new Error("No room on the shelf.");
       const stack = bag.find((s) => s.def === action.id && !s.equipped && !s.mod);
       if (!stack) throw new Error("You are not carrying a storable item of that type.");
       const { rows: defs } = await db.query<{ allowed: boolean }>("select not soulbound and kind <> 'key' as allowed from vm_item_defs where id = $1", [action.id]);

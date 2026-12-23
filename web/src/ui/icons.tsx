@@ -673,6 +673,15 @@ function generic(id: string) {
           <circle cx="33" cy="24" r="1.4" fill="#a87038" stroke="none" />
         </g>
       );
+    if (id === "cons_home_preserve")
+      return (
+        <g {...S}>
+          <path d="M15 19 C8 25 9 39 16 41 H32 C39 39 40 25 33 19 Z" fill="#a8683a" />
+          <path d="M10.6 28 H37.4 V33 H10.6 Z" fill="#d8c49a" />
+          <path d="M13 18 C14 9 34 9 35 18 L32 21 H16 Z" fill="#e6d3a4" />
+          <path d="M14 17.5 H34" stroke="#6e4a26" strokeWidth={2.4} />
+        </g>
+      );
     if (id === "cons_marrow_pie" || id === "cons_home_miner_pie")
       return (
         <g {...S}>

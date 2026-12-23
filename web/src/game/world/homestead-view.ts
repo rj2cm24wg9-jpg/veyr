@@ -127,6 +127,16 @@ export function createHomesteadView(col: Colliders, groundAt: (x: number, z: num
   }
   return {
     root,
+    material: solid,
+    heightOf: yOf,
+    /** Gives a kind its loaded look. */
+    dress(kind: PieceKind, geo: THREE.BufferGeometry) {
+      const batch = batches.get(kind);
+      if (batch) batch.mesh.geometry = geo;
+      if (ghost.geometry === geos.get(kind)) ghost.geometry = geo;
+      geos.get(kind)?.dispose();
+      geos.set(kind, geo);
+    },
     refresh(plot: Homestead, enabled: boolean) {
       active = enabled;
       root.visible = enabled;

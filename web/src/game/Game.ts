@@ -96,6 +96,9 @@ import { RemotePlayer, type NetPlayer } from "./play/remote";
 import { TerrainPickups } from "./play/terrain-pickups";
 import { weaponModel } from "./play/weapons";
 import { Exchange } from "../net/exchange";
+import { PantryShelves } from "../net/pantry";
+import { PANTRY, PANTRY_JARS, PRESERVE, type PantryJson, cookIssue, jarsOn, pantryPlot, preserveRecipe } from "./systems/pantry";
+import { createPantryView } from "./world/pantry-view";
 import type { BossJson, CharacterJson, EnterJson, HeartbeatJson, QuestJson, Realm, StackJson } from "../net/realm";
 import type { SoloBackend } from "../net/solo";
 import { REALM_API } from "../net/api";
@@ -280,7 +283,11 @@ export type Hud = {
     /** piece kinds whose materials have been in hand, so they show in the build picker */
     known: PieceKind[];
     /** SETL-01: camp → village ledger for this homestead */
-    settlement: Ledger } | null;
+    settlement: Ledger;
+    /** an online world, where only the shared pantry shelf is built */
+    shared: boolean;
+    /** the open pantry shelf (HOME-02): `cook` says what stops a batch, or is empty; `by` names a builder who is not you */
+    pantry: { jars: number; room: number; carried: number; /** the bag already holds all the healing items it may */ handsFull: boolean; id: string; heal: number; by: string | null; makes: number; needs: { name: string; n: number; have: number }[]; cook: string } | null } | null;
   /** item hotbar: 10 slots assigned over the inventory, with the selected slot */
   hotbar: { slots: { uid: string | null; id: string; name: string; count: number; equipped: boolean; kind: string; selected: boolean }[]; selected: number };
   /** the steed: `has` once it can be called here (level, single player), `riding` in the saddle, `calling` after the whistle */
@@ -336,7 +343,8 @@ export type GameApi = {
   upgradeStation: (key: string) => void;
   build: (command: "toggle" | "rotate" | "place" | "removal" | "next" | "previous" | "select" | "closeChest", kind?: PieceKind) => void;
   aimBuild: (x: number, y: number) => void;
-  chest: (type: "deposit" | "withdraw", id: string) => void;
+  /** `cook` puts up a batch at the open pantry shelf; `eat` takes one jar off it and eats it there */
+  chest: (type: "deposit" | "withdraw" | "cook" | "eat", id: string) => void;
   setView: (change: Partial<View>) => void;
   setQuality: (q: Quality) => void;
   setPerfHud: (on: boolean) => void;
@@ -1077,6 +1085,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   type Online = {
     realm: Realm;
     exchange: Exchange;
+    /** HOME-02: this world's shared pantry shelves; `at` by piece key, null until the realm has answered that it keeps them */
+    pantry: PantryShelves;
+    pantryAt: Map<string, PantryJson> | null;
     room: Room;
     worldId: string;
     code: string;
@@ -1110,6 +1121,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let online: Online | null = null;
   let homestead = emptyHomestead();
   let homeView: ReturnType<typeof createHomesteadView> | null = null;
+  let pantryView: ReturnType<typeof createPantryView> | null = null;
   let homeReady = false;
   let homeBusy = false;
   let building = false;
@@ -2211,6 +2223,18 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         cost: building ? price(removing && buildPiece ? buildPiece.kind : buildKind, removing).map(({ id, n }) => ({ name: item(id).name, n, have: countOf(items, id) })) : [],
         known: knownPieces(),
         settlement: settlementLedger(homestead),
+        shared: !!online && !online.realm.solo,
+        pantry: (() => {
+          const piece = chestKey ? homestead.pieces.find((q) => pieceKey(q) === chestKey) : undefined;
+          if (!chestKey || piece?.kind !== PANTRY) return null;
+          const shelf = online?.pantryAt?.get(chestKey);
+          const have = (id: string) => countOf(items, id), jars = jarsOn(homestead, chestKey);
+          return {
+            jars, room: PANTRY_JARS, carried: have(PRESERVE), handsFull: healCount(items) >= HEAL_CAP, id: PRESERVE, heal: item(PRESERVE).heal, by: shelf && !shelf.mine ? shelf.by : null,
+            makes: preserveRecipe.n ?? 1, needs: preserveRecipe.inputs.map(({ id, n }) => ({ name: item(id).name, n, have: have(id) })),
+            cook: cookIssue(have) ?? (jars + (preserveRecipe.n ?? 1) > PANTRY_JARS ? "No room on the shelf." : ""),
+          };
+        })(),
         chest: chestKey ? {
           name: (() => { const p = homestead.pieces.find((q) => pieceKey(q) === chestKey); return p && p.kind !== "chest" ? BUILD[p.kind].name : "Storage chest"; })(),
           slots: (() => { const p = homestead.pieces.find((q) => pieceKey(q) === chestKey); return p ? storageOf(p.kind) : 16; })(),
@@ -2303,6 +2327,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     addFireAnchors("over", world.root, world.fires);
     homeView = createHomesteadView(world.col, (x, z) => groundAt(x, z));
     homeView.refresh(homestead, homeReady);
+    pantryView = createPantryView(homeView);
+    pantryView.sync(homestead);
     world.root.add(homeView.root);
     heldModels.hammer = quality !== "low";
     buildMeshy20(world.root, world.groundAt, world.col, quality);
@@ -3514,7 +3540,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         const d = view.first ? sight(at.x, at.z, 1.45, 0.8) : Math.hypot(P.x - at.x, P.z - at.z);
         if (d >= best) continue;
         best = d;
-        prompt = act.label;
+        const jars = piece.kind === PANTRY ? jarsOn(homestead, pieceKey(piece)) : 0;
+        prompt = piece.kind === PANTRY ? `Pantry shelf · ${jars ? jars + (jars > 1 ? " jars" : " jar") : "empty"}` : act.label;
         promptAct = () => act.run({
           piece, say, openCraft: openBag,
           openChest: () => { chestKey = pieceKey(piece); push(); },
@@ -3553,10 +3580,64 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
   }
 
+  // ---- HOME-02: an online world's pantry shelves, which everyone in it shares
+  /** Raised by every answer taken, so a list asked for before a change cannot undo it on screen. */
+  let shelfRev = 0, shelfPollAt = 0;
+  function takeShelves(o: Online, shelves: PantryJson[]) {
+    shelfRev++;
+    const { plot, at } = pantryPlot(shelves);
+    const same = o.pantryAt && JSON.stringify([...o.pantryAt.values()]) === JSON.stringify(shelves);
+    o.pantryAt = at;
+    homeReady = true;
+    if (same) return;
+    homestead = plot;
+    if (chestKey && !at.has(chestKey)) chestKey = null;
+    homeView?.refresh(plot, true);
+    push();
+  }
+  function pollShelves(now = 0) {
+    const o = online;
+    if (!o || o.realm.solo || homeBusy) return;
+    if (!now) shelfPollAt = 0;
+    else if (now < shelfPollAt || !o.pantryAt) return;
+    shelfPollAt = performance.now() + 6000;
+    const rev = shelfRev;
+    o.pantry.list().then((shelves) => {
+      // a realm without the shelves (HOME-02 not run there) refuses this once, on joining, and is not asked again
+      if (online === o && rev === shelfRev && Array.isArray(shelves)) takeShelves(o, shelves);
+    }).catch(() => {});
+  }
+  async function changeShelf(o: Online, action: BuildAction, message?: string) {
+    if (!o.pantryAt || homeBusy || P.zone !== "over" || mode !== "play") return;
+    if (action.type === "rest" || action.type === "upgrade") return;
+    if (action.type === "place" && action.piece.kind !== PANTRY) return;
+    const id = action.type === "place" ? "" : o.pantryAt.get(action.key)?.id;
+    if (id === undefined) return;
+    homeBusy = true;
+    push();
+    try {
+      await heartbeat();
+      const { items: bag, shelves } = action.type === "place" ? await o.pantry.place(action.piece) : await o.pantry.act(action.type, id);
+      if (online !== o) return;
+      setItems(bag);
+      takeShelves(o, shelves);
+      o.room.event({ k: "pantry", w: action.type }, true);
+      audio.craft();
+      if (message) say(message);
+      return true;
+    } catch (error) {
+      if (online === o) netError(error);
+    } finally {
+      if (online === o) { homeBusy = false; pollShelves(); push(); }
+    }
+  }
+
   async function changePlot(action: BuildAction, message?: string) {
     const o = online;
+    if (o && !o.realm.solo) return changeShelf(o, action, message);
     if (!o?.realm.solo || !homeReady || homeBusy || P.zone !== "over" || mode !== (action.type === "upgrade" ? "bag" : "play")) return;
     homeBusy = true;
+    let worked = false;
     push();
     try {
       const { plot, items: bag } = await (o.realm.backend as SoloBackend).changeHomestead(o.charId, { x: P.x, z: P.z }, action);
@@ -3567,6 +3648,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       setItems(bag);
       audio.craft();
       if (message) say(message);
+      worked = true;
       const rise = tierRiseLine(tierBefore, settlementLedger(plot).tier);
       if (rise) say(rise);
     } catch (error) {
@@ -3574,9 +3656,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     } finally {
       if (online === o) { homeBusy = false; push(); }
     }
+    return worked;
   }
 
   function updateBuild() {
+    pantryView?.sync(homestead, building && buildKind === PANTRY);
     if (building && (mode !== "play" || P.zone !== "over")) building = false;
     if (!building || !homeView) {
       homeView?.preview(null, false);
@@ -3597,6 +3681,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       else {
         buildIssue = placementIssue(homestead, candidate, (id) => countOf(items, id)) ?? "";
         if (!buildIssue) buildIssue = terrainIssue(candidate.kind, loc, candidate.turn, (x, z) => groundAt(x, z)) ?? "";
+        if (online?.pantryAt && [...online.pantryAt.values()].some((p) => p.mine)) buildIssue = "You already keep a pantry shelf in this world.";
         if (!buildIssue && world && world.col.hit(loc.x, loc.z, 0.3)) buildIssue = "Something is in the way.";
         if (!buildIssue && BUILD[candidate.kind].collision?.length) {
           const yaw = candidate.turn * Math.PI / 2;
@@ -3610,6 +3695,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     homeView.preview(candidate ?? null, !buildIssue, removing);
   }
 
+  /** What may be built here: everything in single player; in an online world, the shelf it shares. */
+  const kindsHere = () => (online && !online.realm.solo ? [PANTRY] : pieceKinds());
   function build(command: Parameters<GameApi["build"]>[0], kind?: PieceKind) {
     if (command === "closeChest") { chestKey = null; push(); return; }
     if (mode !== "play" || P.dead) return;
@@ -3617,6 +3704,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (!homeReady) { say("Homesteads are personal to Single Player and do not sync to online realms."); return; }
       if (!building && P.zone !== "over") { say("Build in the open world, within reach."); return; }
       building = !building;
+      if (!kindsHere().includes(buildKind)) buildKind = kindsHere()[0];
       buildAim = null;
       removing = false;
       chestKey = null;
@@ -3627,7 +3715,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (command === "rotate") buildTurn = (buildTurn + 1) % 4;
       if (command === "removal") removing = !removing;
       if ((command === "next" || command === "previous") && !kind) {
-        const kinds = pieceKinds();
+        const kinds = kindsHere();
         buildKind = kinds[(kinds.indexOf(buildKind) + kinds.length + (command === "next" ? 1 : -1)) % kinds.length];
         removing = false;
       }
@@ -5390,7 +5478,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     return [...RECIPES, ...BASE_RECIPES].filter((r) => inBook(codex, { key: r.id, needs: r.inputs.map((i) => i.id) })).map((r) => r.id);
   }
   function knownPieces(): PieceKind[] {
-    return pieceKinds().filter((k) => inBook(codex, { key: bookPiece(k), needs: BUILD[k].cost.map(([id]) => id) }));
+    return kindsHere().filter((k) => inBook(codex, { key: bookPiece(k), needs: BUILD[k].cost.map(([id]) => id) }));
   }
   /** Learn what the bag and chests now allow (only when either changed); quiet just after a load. */
   let bookQuietUntil = 0;
@@ -6876,6 +6964,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         if (bossLine && performance.now() - bossLine.at > 4200) bossLine = null;
         updateLockRing();
         terrainPickups.bind(online?.exchange ?? null, zones.get(P.zone)?.root ?? null);
+        if (P.zone === "over") pollShelves(performance.now());
         void terrainPickups.poll(P.zone, groundAt, performance.now(), !soloSession());
         nearestInteract();
         edgePortals();
@@ -7877,6 +7966,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       case "say":
         if (typeof ev.t === "string") speak(ev.t.slice(0, 120), false);
         return;
+      case "pantry": {
+        // someone built, filled or took from a shelf: only a hint, the realm says what stands on it
+        pollShelves();
+        const who = o.remotes.get(from)?.name, near = homestead.pieces.find((p) => p.kind === PANTRY && Math.hypot(piecePoint(p).x - P.x, piecePoint(p).z - P.z) < 12);
+        const line = { place: "built a pantry shelf", withdraw: "took a jar from the shelf", deposit: "left a jar on the shelf", cook: "put up a batch of potted meat" }[String(ev.w)];
+        if (from !== me && !again && who && line && P.zone === "over" && (near || ev.w === "place")) say(`${who} ${line}.`);
+        return;
+      }
       case "flag":
         applyWorldFlag(String(ev.f));
         return;
@@ -8704,7 +8801,19 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       updateBuild();
     },
     chest(type, id) {
-      if (chestKey) void changePlot({ type, key: chestKey, id });
+      const key = chestKey;
+      if (!key) return;
+      if (type === "deposit" || type === "withdraw") void changePlot({ type, key, id });
+      else if (type === "cook") void changePlot({ type, key }, "Two jars of potted meat, sealed and shelved.");
+      else {
+        // eaten at the shelf: one jar comes off it and goes straight down. Say so before a jar is moved for nothing.
+        const plan = planEat(id, hunger, P.hp < P.maxHp, true);
+        if (!plan.ok) return say("You are too full to eat.");
+        void changePlot({ type: "withdraw", key, id }).then((ok) => {
+          const jar = ok && items.find((s) => s.def === id);
+          if (jar) useItem(jar.uid);
+        });
+      }
     },
     dispose() {
       disposed = true;
@@ -8715,6 +8824,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       companion.dispose();
       leaveOnline();
       terrainPickups.dispose();
+      pantryView?.dispose();
       homeView?.dispose();
       canvas.removeEventListener("wheel", onWheel);
       window.removeEventListener("keydown", onKeyDown);
@@ -9122,7 +9232,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const room = new Room(realm.backend, w.id, { id: c.id, name: c.name, look: c.look }, P.zone, e.session
         ? { cid: e.session, read: () => realm.call<PeerSession[]>("vm_peer_sessions", { p_world: w.id, p_char: c.id }) } : undefined);
       online = {
-        realm, exchange: new Exchange(realm, w.id, c.id), room, worldId: w.id, code: w.code, worldName: w.name, charId: c.id, day: w.day, remotes: new Map(), tickT: 0, beatT: 5, playAcc: 0,
+        realm, exchange: new Exchange(realm, w.id, c.id), pantry: new PantryShelves(realm, w.id, c.id), pantryAt: null, room, worldId: w.id, code: w.code, worldName: w.name, charId: c.id, day: w.day, remotes: new Map(), tickT: 0, beatT: 5, playAcc: 0,
         boss: Object.fromEntries(Object.entries(w.boss ?? {}).filter(([, v]) => !!v)) as Record<string, BossJson>, arenaEmptyT: 0, wxSent: weightX, runner: false, lastBeat: 0, sa: room.stageA ? new StageA(room, rpc, P.zone) : null, eng: mpB() && !realm.solo ? new EngageQueue() : null, claims: mpB() && !realm.solo && room.stageA ? new ClaimQueue() : null, reported: new Set<string>(),
         names: new Set(w.members.filter((m) => m.online && m.character_id !== c.id).map((m) => m.character_id)),
         act1Missions: realm.solo,
@@ -9167,6 +9277,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         homeView?.refresh(plot, true);
         push();
       }).catch(netError);
+      pollShelves();
       room.onBundle = onBundle;
       room.onPeers = syncPeers;
       room.onStatus = () => push();
@@ -9520,6 +9631,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
             for (const [id, n] of materials) await backend.exec("select vm_add_item($1, $2, $3)", [o.charId, id, n]);
             setItems((await o.realm.character(o.charId)).items);
           },
+          /** HOME-02: the pantry shelves known here, and how many jars are drawn on them */
+          pantry: () => ({
+            ready: homeReady, busy: homeBusy, drawn: pantryView?.drawn() ?? 0, issue: buildIssue, building,
+            shelves: homestead.pieces.filter((p) => p.kind === PANTRY).map((p) => ({ key: pieceKey(p), ...piecePoint(p), turn: p.turn, jars: jarsOn(homestead, pieceKey(p)) })),
+          }),
           /** the last blows that connected, as `HitEvent`s (CB-00) */
           hits: () => hitEvents.map((e) => ({ ...e, at: { ...e.at } })),
           mining: () => ({

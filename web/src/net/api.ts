@@ -12,4 +12,5 @@ export const REALM_API = [
   "vm_content",
   "vm_xchg_open", "vm_xchg_offer", "vm_xchg_accept", "vm_xchg_cancel", "vm_xchg_status", "vm_drop", "vm_pickup", "vm_ground_near",
   "vm_talent", "vm_mark_note", "vm_progress_sync",
+  "vm_pantry_list", "vm_pantry",
 ];

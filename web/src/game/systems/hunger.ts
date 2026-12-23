@@ -86,6 +86,7 @@ export const FOODS: Readonly<Record<string, Food>> = {
   cons_roast: { nourish: 28, kind: "cooked" },
   cons_bread: { nourish: 24, kind: "cooked" },
   cons_home_flatbread: { nourish: 18, kind: "cooked" },
+  cons_home_preserve: { nourish: 30, kind: "cooked" },
   // meals
   cons_stew: { nourish: 45, kind: "meal" },
   cons_home_miner_pie: { nourish: 40, kind: "meal" },

@@ -14,7 +14,7 @@ describe("REALM_API", () => {
   });
 
   it("has the exact expected length", () => {
-    assert.equal(REALM_API.length, 60);
+    assert.equal(REALM_API.length, 62);
   });
 
   it("contains only strings", () => {

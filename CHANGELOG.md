@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### A pantry shelf to share (HOME-02)
+
+- Build a pantry shelf (6 wood, 2 fibre, 2 stone). Two raw meat and a marigold put up two jars of Potted Meat at its crock, and the jars stand on the shelf where you can count them, twelve at most.
+- Eat a jar where you stand (up to 40 health, and it fills you), take one with you, or leave one for later. The bag still holds four healing items in all; the shelf is where the rest can wait. Potted Meat can also be cooked at a home campfire.
+- In single player the shelf is one more homestead piece and its jars are part of the save. In an online world it is the first thing a player can build there: one each, eight to a world, and everyone in the world can fill it and eat from it. The realm decides who gets the last jar.
+- Online worlds need `web/server/migrations/HOME-02_pantry.sql` (generated, safe to run twice; run `GP-homesteads.sql` first). **Not run on the live realm.** Until it is, online worlds stay as they are.
+
 ### The realm keeps Ember-Touched, Trail-Counted and Deadeye (MARKS-02)
 
 - In a realm, the three newest Marks are now counted by the realm, as the others are, instead of by the device alone. Foes burned by Ember and arrows landed are reported as they happen, at most once every 0.3 s each, so they do not crowd out a parry or a roll. A gather by hand counts only once the realm has granted it, and only once per gather.

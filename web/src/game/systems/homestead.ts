@@ -152,6 +152,12 @@ const STONE_PIECES: Record<string, PieceDef & { geometry: () => BufferGeometry }
     geometry: look([[box(1.2, 0.4, 0.5, 0, 0.2), timber], [box(1.1, 0.06, 0.42, 0, 0.4), 0x4a3424], ...[-0.4, -0.13, 0.13, 0.4].map((x, i) => [new ConeGeometry(0.12, 0.3, 6).translate(x, 0.56, 0), i % 2 ? 0xe8a83a : 0xd96a2b] as [BufferGeometry, number])]) },
   banner: { name: "Banner", footprint: "prop", cost: [["mat_plank", 2], ["mat_fibre", 4]],
     geometry: look([[box(0.1, 2.6, 0.1, 0, 1.3), timber], [box(0.8, 0.06, 0.06, 0, 2.5), timber], [box(0.7, 1.2, 0.03, 0, 1.85, 0.04), 0x7a2a2a], [box(0.3, 0.3, 0.035, 0, 1.95, 0.05), 0xd4a755]]) },
+  /** HOME-02: jars of potted meat, put up at its own crock and kept where everyone can see them. The loaded model (world/pantry-view.ts) replaces this shape. */
+  pantry: { name: "Pantry shelf", footprint: "prop", cost: [["mat_wood", 6], ["mat_fibre", 2], ["mat_stone", 2]], storage: 1, collision: [[0, 0, 1.4, 0.46]],
+    interaction: { label: "Open the pantry shelf", run: (c: PieceInteraction) => c.openChest() },
+    geometry: look([[box(1.3, 1.6, 0.03, 0, 0.96, -0.2), timber], ...[-0.655, 0.655].map((x) => [box(0.09, 1.84, 0.42, x, 0.92), timber] as [BufferGeometry, number]),
+      ...[0.17, 0.66, 1.05, 1.44].map((y) => [box(1.3, 0.045, 0.38, 0, y - 0.022), oak] as [BufferGeometry, number]),
+      [new CylinderGeometry(0.16, 0.12, 0.3, 10).translate(-0.36, 0.34, 0), 0x9a5a34]]) },
   /** SETL-01: a village needs a well (design bible §17.1). A stone ring, two posts, a windlass and a little roof. */
   well: { name: "Well", footprint: "prop", cost: [["mat_stone", 10], ["mat_wood", 4], ["mat_iron", 1]], collision: [[0, 0, 1.5, 1.5]],
     interaction: { label: "Draw water from the well", run: (c: PieceInteraction) => c.say("Cold, clean water. A village can grow around this.") },
@@ -188,7 +194,7 @@ export type Stock = { id: string; n: number };
 export type Homestead = { pieces: Piece[]; chests: Record<string, Stock[]>; bed: string | null };
 export type BuildAction =
   | { type: "place"; piece: Piece; terrain?: readonly number[] }
-  | { type: "remove" | "rest" | "upgrade"; key: string }
+  | { type: "remove" | "rest" | "upgrade" | "cook"; key: string }
   | { type: "deposit" | "withdraw"; key: string; id: string };
 export const emptyHomestead = (): Homestead => ({ pieces: [], chests: {}, bed: null });
 export const edgePiece = (kind: PieceKind) => BUILD[kind]?.footprint === "edge";
@@ -329,7 +335,7 @@ export function placementIssue(plot: Homestead, p: Piece, count?: (id: string) =
 }
 
 export function removalIssue(plot: Homestead, p: Piece) {
-  if (plot.chests[pieceKey(p)]?.length) return "Empty the chest before removing it.";
+  if (plot.chests[pieceKey(p)]?.length) return p.kind === "pantry" ? "Take the jars off the shelf first." : "Empty the chest before removing it.";
   if (plot.pieces.some((q) => q.kind === "roof" && supports(p, q) && !plot.pieces.some((wall) => wall !== p && supports(wall, q))))
     return "Remove the supported roof first.";
   return null;

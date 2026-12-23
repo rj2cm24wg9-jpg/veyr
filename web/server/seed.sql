@@ -186,7 +186,8 @@ insert into vm_item_defs (id, name, kind, stack, damage, tier, slot, moveset, he
   ('cons_home_miner_pie', 'Miner''s Pie', 'consumable', 20, 0, 0, 'none', '', 55, false, 0, 'common', 14, ''),
   ('cons_home_flatbread', 'Campfire Flatbread', 'consumable', 20, 0, 0, 'none', '', 18, false, 0, 'common', 4, ''),
   ('cons_home_spit_haunch', 'Spit-Roast Haunch', 'consumable', 20, 0, 0, 'none', '', 70, false, 0, 'uncommon', 26, ''),
-  ('cons_home_hearth_feast', 'Hearthkeeper''s Feast', 'consumable', 20, 0, 0, 'none', '', 110, false, 0, 'rare', 60, '')
+  ('cons_home_hearth_feast', 'Hearthkeeper''s Feast', 'consumable', 20, 0, 0, 'none', '', 110, false, 0, 'rare', 60, ''),
+  ('cons_home_preserve', 'Potted Meat', 'consumable', 20, 0, 0, 'none', '', 40, false, 0, 'common', 6, '')
 on conflict (id) do update set name = excluded.name, kind = excluded.kind, stack = excluded.stack, damage = excluded.damage, tier = excluded.tier, slot = excluded.slot, moveset = excluded.moveset, heal = excluded.heal, soulbound = excluded.soulbound, defence = excluded.defence, rarity = excluded.rarity, value = excluded.value, family = excluded.family;
 
 insert into vm_recipes (id, out_item, station, n, level) values
@@ -1083,6 +1084,7 @@ insert into vm_home_piece_defs (kind, name, footprint, wall, storage, cost, stat
   ('lantern', 'Lantern post', 'prop', false, 0, '[["mat_plank",2],["mat_iron",1],["mat_glass",1]]'::jsonb, null, null),
   ('planter', 'Flower planter', 'prop', false, 0, '[["mat_plank",2],["herb_marigold",2]]'::jsonb, null, null),
   ('banner', 'Banner', 'prop', false, 0, '[["mat_plank",2],["mat_fibre",4]]'::jsonb, null, null),
+  ('pantry', 'Pantry shelf', 'prop', false, 1, '[["mat_wood",6],["mat_fibre",2],["mat_stone",2]]'::jsonb, null, null),
   ('well', 'Well', 'prop', false, 0, '[["mat_stone",10],["mat_wood",4],["mat_iron",1]]'::jsonb, null, null)
 on conflict (kind) do update set name = excluded.name, footprint = excluded.footprint, wall = excluded.wall, storage = excluded.storage, cost = excluded.cost, station = excluded.station, upgrade = excluded.upgrade;
 
@@ -1140,6 +1142,7 @@ insert into vm_home_recipes (id, out_item, n, station, station_tier, level) valu
   ('recipe_home_miner_pie', 'cons_home_miner_pie', 2, 'base_furnace', 1, 1),
   ('recipe_home_camp_roast', 'cons_roast', 1, 'base_campfire', 1, 1),
   ('recipe_home_flatbread', 'cons_home_flatbread', 2, 'base_campfire', 1, 1),
+  ('recipe_home_preserve', 'cons_home_preserve', 2, 'base_campfire', 1, 1),
   ('recipe_home_camp_stew', 'cons_stew', 1, 'base_campfire', 2, 5),
   ('recipe_home_spit_haunch', 'cons_home_spit_haunch', 1, 'base_campfire', 2, 5),
   ('recipe_home_hearth_feast', 'cons_home_hearth_feast', 1, 'base_furnace', 2, 8)
@@ -1264,6 +1267,8 @@ insert into vm_home_recipe_inputs (recipe, item, n) values
   ('recipe_home_miner_pie', 'mat_meat', 1),
   ('recipe_home_camp_roast', 'mat_meat', 1),
   ('recipe_home_flatbread', 'mat_wheat', 2),
+  ('recipe_home_preserve', 'mat_meat', 2),
+  ('recipe_home_preserve', 'herb_marigold', 1),
   ('recipe_home_camp_stew', 'mat_meat', 2),
   ('recipe_home_camp_stew', 'mat_wheat', 1),
   ('recipe_home_camp_stew', 'herb_marigold', 1),

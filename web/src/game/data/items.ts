@@ -287,6 +287,8 @@ export const BASE_ITEMS = [
   food("cons_home_flatbread", "Campfire Flatbread", 18, 4),
   food("cons_home_spit_haunch", "Spit-Roast Haunch", 70, 26, { rarity: "uncommon" }),
   food("cons_home_hearth_feast", "Hearthkeeper's Feast", 110, 60, { rarity: "rare" }),
+  // ---- HOME-02: put up at the pantry shelf's own crock (or a home campfire), and kept there to share
+  food("cons_home_preserve", "Potted Meat", 40, 6),
 ];
 
 export const PLAY_ITEMS = { ...ITEMS, ...Object.fromEntries(BASE_ITEMS.map((d) => [d.id, d])) };
@@ -347,6 +349,7 @@ export const BASE_RECIPES: readonly BaseRecipe[] = [
   // SURVIVAL-01 cooking: a plain fire, a spit (campfire tier 2), and a feast baked in the furnace
   { id: "recipe_home_camp_roast", name: "Roast Meat", out: "cons_roast", station: "base_campfire", stationTier: 1, inputs: [{ id: "mat_meat", n: 1 }] },
   { id: "recipe_home_flatbread", name: "Campfire Flatbread", out: "cons_home_flatbread", station: "base_campfire", stationTier: 1, n: 2, inputs: [{ id: "mat_wheat", n: 2 }] },
+  { id: "recipe_home_preserve", name: "Potted Meat", out: "cons_home_preserve", station: "base_campfire", stationTier: 1, n: 2, inputs: [{ id: "mat_meat", n: 2 }, { id: "herb_marigold", n: 1 }] },
   { id: "recipe_home_camp_stew", name: "Hunter's Stew", out: "cons_stew", station: "base_campfire", stationTier: 2, level: 5, inputs: [{ id: "mat_meat", n: 2 }, { id: "mat_wheat", n: 1 }, { id: "herb_marigold", n: 1 }] },
   { id: "recipe_home_spit_haunch", name: "Spit-Roast Haunch", out: "cons_home_spit_haunch", station: "base_campfire", stationTier: 2, level: 5, inputs: [{ id: "mat_boar_haunch", n: 1 }, { id: "herb_marigold", n: 1 }] },
   { id: "recipe_home_hearth_feast", name: "Hearthkeeper's Feast", out: "cons_home_hearth_feast", station: "base_furnace", stationTier: 2, level: 8, inputs: [{ id: "mat_boar_haunch", n: 1 }, { id: "mat_meat", n: 2 }, { id: "mat_wheat", n: 2 }, { id: "herb_marigold", n: 2 }] },
@@ -529,6 +532,7 @@ export const DESCRIPTIONS: Record<string, string> = {
   cons_rot_tonic: "Restores 25 health and clears rot.",
   cons_bread: "Restores 30 health.",
   cons_home_flatbread: "Wheat pressed flat and charred on a campfire stone. Restores 18 health.",
+  cons_home_preserve: "Meat and marigold cooked down under wax. Keeps on a pantry shelf for whoever is hungry. Restores 40 health.",
   cons_home_spit_haunch: "Boar turned slowly over a spit with marigold. Restores 70 health and fills you well.",
   cons_home_hearth_feast: "Boar, meat, bread and herbs from the furnace. Restores 110 health and keeps you fed for a long road.",
   cons_roast: "Restores 42 health.",

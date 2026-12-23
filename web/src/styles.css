@@ -1145,6 +1145,25 @@ input {
 .vm-storage-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .vm-storage h3 { margin: 4px 0; }
 .vm-storage-columns button { width: 100%; justify-content: space-between; padding: 5px 8px; margin: 3px 0; text-align: left; }
+.vm-pantry { width: min(430px, calc(100vw - 28px)); }
+.vm-pantry-jars { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; margin: 10px 0; }
+.vm-pantry-jars span { display: grid; place-items: center; height: 38px; border-bottom: 3px solid #6b4a2b; background: rgba(12, 8, 5, 0.35); }
+.vm-pantry-jars .is-full { background: rgba(214, 142, 62, 0.16); border-color: #b98a4a; }
+.vm-pantry-acts { display: grid; gap: 6px; }
+.vm-pantry-acts button { display: flex; justify-content: space-between; align-items: center; min-height: 44px; padding: 6px 12px; }
+.vm-pantry-acts span { opacity: 0.78; font-size: var(--fs-micro); }
+.vm-pantry-cook { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(201, 162, 94, 0.28); }
+.vm-pantry-cook button { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 6px 12px; }
+.vm-pantry-cook p { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 0; }
+.vm-pantry-cook .is-short { color: #e59a7c; }
+.vm-pantry-cook small { flex-basis: 100%; }
+/* a phone on its side: everything in view at once, close button included */
+@media (max-height: 460px) {
+  .vm-pantry { width: min(600px, calc(100vw - 28px)); max-height: calc(100dvh - 16px); }
+  .vm-pantry-jars { grid-template-columns: repeat(12, 1fr); margin: 6px 0; }
+  .vm-pantry-acts { grid-template-columns: repeat(3, 1fr); }
+  .vm-pantry-acts button { flex-direction: column; align-items: flex-start; justify-content: center; }
+}
 @media (pointer: coarse), (max-width: 620px) {
   .vm-builder { left: calc(8px + var(--sal)); right: calc(8px + var(--sar)); bottom: calc(7px + var(--sab)); width: auto; max-width: 370px; padding: 8px; }
   .vm-toast.vm-build-toast { bottom: calc(35% + var(--sab)); }

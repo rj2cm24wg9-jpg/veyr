@@ -182,6 +182,7 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
   const target = { ...DEFAULT_GRADE };
   const tint = new THREE.Color();
   let flash = 0;
+  let settle = false;
   let rays = 0;
   let bloomScale: number = POST_TIERS.full.bloomScale;
   let overlay: ((color: THREE.Texture, depth: THREE.DepthTexture, camera: THREE.Camera, target: THREE.WebGLRenderTarget) => boolean) | null = null;
@@ -246,12 +247,17 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
     setWeatherGrade(g: WeatherGrade) {
       weather = g;
     },
+    /** Take the grade at once on the next frame instead of easing to it (the clock was moved behind a black screen). */
+    settleGrade() {
+      settle = true;
+    },
     flash(color: number, amount: number) {
       u.uFlashColor.value.setHex(color);
       flash = Math.max(flash, amount);
     },
     render(dt: number) {
-      const k = Math.min(1, dt * 1.5);
+      const k = settle ? 1 : Math.min(1, dt * 1.5);
+      settle = false;
       u.uTint.value.lerp(tint.setHex(weather.tint ?? target.tint), k);
       u.uSat.value += (target.sat - u.uSat.value) * k;
       u.uContrast.value += (target.contrast - u.uContrast.value) * k;

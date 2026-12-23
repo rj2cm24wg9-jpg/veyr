@@ -63,6 +63,30 @@ test("the ring's jewel and silk stand off the outer side of the wrist and face t
   assert.ok(new THREE.Box3().setFromObject(trinketMesh("trk_home_amethyst_ring", true)!).max.x < 0.03, "the ring on the first-person hand stays a ring");
 });
 
+/** Square centimetres of the trinket turned to a camera behind the hero, counting the faces `want` picks by colour and middle. */
+function facingBack(id: string, want: (r: number, g: number, b: number, mid: THREE.Vector3) => boolean) {
+  const geo = trinketMesh(id)!.geometry, p = geo.getAttribute("position"), n = geo.getAttribute("normal"), c = geo.getAttribute("color");
+  let seen = 0;
+  for (let i = 0; i < p.count; i += 3) {
+    const [a, b, d] = [0, 1, 2].map((k) => new THREE.Vector3().fromBufferAttribute(p, i + k));
+    if (want(c.getX(i), c.getY(i), c.getZ(i), a.clone().add(b).add(d).divideScalar(3))) seen += Math.max(0, -n.getZ(i)) * b.sub(a).cross(d.sub(a)).length() * 5000;
+  }
+  return seen;
+}
+
+test("an amulet's jewel and silk hang behind the open left shoulder, clear of the quiver", () => {
+  const jewel = { trk_home_ruby_amulet: (r: number, g: number, b: number) => r > g * 2 && r > b * 1.5, trk_home_sapphire_amulet: (r: number, g: number, b: number) => b > r * 1.5 && b > g };
+  for (const [id, own] of Object.entries(jewel)) {
+    const seen = facingBack(id, (r, g, b, mid) => own(r, g, b) && mid.x > 0.02 && mid.z < 0);
+    assert.ok(seen > 90, `${id}: ${seen.toFixed(0)} cm2 of its colour faces back on the left`);
+  }
+});
+
+test("the hound bell is big enough to know from behind", () => {
+  const seen = facingBack("trk_hound_bell", (r, g, b) => r > b * 1.5 && g > b);
+  assert.ok(seen > 150, `${seen.toFixed(0)} cm2 of brass faces back`);
+});
+
 test("it follows the hero onto a rebuilt body (a change of armour) and onto the skin when that loads", () => {
   const w = new TrinketWear(), a = body(), b = body();
   w.update(wear("trk_hound_bell"), a, null, 0.016);

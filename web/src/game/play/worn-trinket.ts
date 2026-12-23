@@ -26,7 +26,7 @@ const GEMS: Record<string, [gem: P, lit: P, metal: P]> = {
 /** Metres in the bone's own frame: +x the hero's left, +z ahead. */
 // The bell hangs outside the cloak: any closer to the hip and the player, who sees the hero from behind, never sees it.
 const PLACES: Record<string, Place> = {
-  trk_hound_bell: { bone: "hips", at: [0.245, 0.07, -0.12], swings: true },
+  trk_hound_bell: { bone: "hips", at: [0.265, 0.07, -0.13], swings: true },
   trk_home_sapphire_amulet: { bone: "chest", at: [0, 0, 0] },
   trk_home_ruby_amulet: { bone: "chest", at: [0, 0, 0] },
   trk_home_amethyst_ring: { bone: "handR", at: [0, 0, 0] },
@@ -59,9 +59,9 @@ function shape(id: string, bare = false): number[] {
   const s = new Shapes();
   if (id === "trk_hound_bell") {
     // Boe's red leather, a brass ring and the bell, hung from the belt at the origin: he was a very large hound
-    s.strap([0, 14, 0], [0, -66, 0], [0, 0, 1], 42, 12, RED);
-    s.strap([0, -54, 0], [0, -72, 0], [0, 0, 1], 52, 20, GOLD);
-    houndBell(s, 0, -58, 0, 60, 8);
+    s.strap([0, 14, 0], [0, -66, 0], [0, 0, 1], 60, 14, RED);
+    s.strap([0, -54, 0], [0, -72, 0], [0, 0, 1], 70, 24, GOLD);
+    houndBell(s, 0, -58, 0, 82, 8);
     return dusk(s.rows);
   }
   const [gem, lit, metal] = GEMS[id];
@@ -83,7 +83,7 @@ function shape(id: string, bare = false): number[] {
 
 /** A livery collar: links of metal and enamel round the shoulders, over the cloak, the amulet before and its fellow stone behind. */
 function collar(s: Shapes, gem: P, lit: P, metal: P) {
-  const N = 14, wide = 19, enamel = gem.map((c) => c * 0.62) as unknown as P; // enamel is duller than the stone it matches
+  const N = 12, wide = 29, enamel = gem.map((c) => c * 0.62) as unknown as P; // enamel is duller than the stone it matches
   const at = (k: number): P => { const a = (2 * Math.PI * k) / N, front = Math.cos(a); return [Math.sin(a) * 178, 138 - 62 * front * front - (front < 0 ? 0 : 10 * front), front > 0 ? front * 172 : front * 196]; };
   const out = (k: number): P => { const a = (2 * Math.PI * k) / N; return unit([Math.sin(a) * 0.45, 0.25 + 0.9 * Math.sin(a) ** 2, Math.cos(a)]); };
   const edge = (k: number, side: number, up: number): P => { const t = unit([0, 1, 2].map((i) => at(k + 1)[i] - at(k - 1)[i]) as unknown as P), n = out(k); return along(at(k), [unit(cross(n, t)), side * wide], [n, up]); };
@@ -92,10 +92,12 @@ function collar(s: Shapes, gem: P, lit: P, metal: P) {
     s.quad(edge(k, -1, 0), edge(k + 1, -1, 0), edge(k + 1, 0, 12), edge(k, 0, 12), paint);
     s.quad(edge(k, 0, 12), edge(k + 1, 0, 12), edge(k + 1, 1, 0), edge(k, 1, 0), paint);
   }
-  for (const [k, w, h] of [[0, 40, 50], [N / 2, 34, 44]] as const) {
+  // the quiver lies down the middle of the back and the bow across the right: the jewel behind hangs on the open left shoulder
+  for (const [k, w, h] of [[0, 40, 50], [N / 2 - 1, 54, 64]] as const) {
     const n = out(k), low = along(at(k), [[0, -1, 0], h + 6], [n, 6]);
     stone(s, low, n, 6, w * 1.3, h * 1.25, 9, metal, metal);
     stone(s, along(low, [n, 9]), n, 6, w * 0.95, h * 0.95, 16, gem, lit);
+    if (k) s.strap(along(low, [[0, -1, 0], h]), along(low, [[0, -1, 0], h + 120], [[0, 0, -1], 26]), [1, 0, 0], 58, 6, gem);
   }
 }
 

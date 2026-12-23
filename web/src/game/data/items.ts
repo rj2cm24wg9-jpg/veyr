@@ -492,6 +492,7 @@ export const DESCRIPTIONS: Record<string, string> = {
   cons_last_rites: "Restores 160 health. Tastes of smoke and myrrh.",
   wpn_graveiron_sword: "A long, cold blade. Undead hesitate before it.",
   wpn_graveiron_axe: "Heavy enough to end an argument with a skeleton.",
+  wpn_bram_maul: "The Warden's own maul, still in thorn. Now and then the roots hold what it strikes.",
   wpn_stevie_flipper: "A grill flipper the size of a shovel, still warm. It has turned ten thousand burgers and one adventurer.",
   wpn_grave_blade: "The Grave King's own blade. It drinks what it cuts.",
   wpn_soulbreaker_pick: "A pick with a priest's blessing on the haft. Grave iron splits under it.",

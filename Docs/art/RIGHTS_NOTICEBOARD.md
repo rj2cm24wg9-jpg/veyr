@@ -36,3 +36,11 @@
   (Blender 5.3), packed by the same script. No textures.
 - Checked first: the Drive library's `mint_black-silk-top-hat.glb` (Drive id `1xI8f1jv-hF_N-VYMagowxQRHasYSaII-`). It was looked at and
   not used: 18,744 triangles, and neither the file nor the repository records a licence for it. Nothing of it is in this model.
+
+## Its sister: the lantern road to Bram's stones
+
+- File: `over_prop_bramlantern_a.glb`. Source: "Post Lantern" by Kay Lousberg, in the owner's Drive library as
+  `pp_post-lantern_kay-lousberg.glb` (Drive id `1Pr28s-fKzFIOrL-CETHdnbWpQr4Irw98`).
+- Licence: CC0 1.0, from the same pack as the copper lantern above (the file's own mesh and material names match it: `HalloweenBits`).
+- Changed by `web/scripts/assets/build-bramlantern.py` (Blender 5.3): texture dropped, repainted on the vertices as oak and iron, foot
+  stones and a separate paw board modelled and added, then packed by the same script. 668 and 132 triangles, no textures.

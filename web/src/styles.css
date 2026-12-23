@@ -1945,7 +1945,7 @@ input {
   justify-content: center;
   gap: 10px;
   padding: calc(10px + var(--sat)) 16px calc(10px + var(--sab));
-  background: radial-gradient(ellipse at center, rgba(60, 40, 20, 0.55), rgba(10, 8, 6, 0.9));
+  background: radial-gradient(ellipse at center, rgba(44, 29, 15, 0.8), rgba(10, 8, 6, 0.95));
   animation: vm-in 0.8s ease;
 }
 .vm-reward-title {
@@ -1973,7 +1973,7 @@ input {
   padding: 12px 10px;
   border-radius: var(--r-2xl);
   text-align: center;
-  background: linear-gradient(180deg, rgba(70, 50, 24, 0.9), rgba(30, 22, 14, 0.9));
+  background: linear-gradient(180deg, rgb(78, 55, 27), rgb(33, 24, 15));
   border: 1px solid rgba(var(--gold-rgb), 0.6);
   box-shadow: 0 0 30px rgba(var(--gold-rgb), 0.25);
   opacity: 0;
@@ -1988,6 +1988,12 @@ input {
   font-size: var(--fs-small);
   color: #cfc4b0;
   line-height: 1.3;
+}
+@keyframes vm-reward-take {
+  from {
+    opacity: 0;
+    pointer-events: none;
+  }
 }
 @keyframes vm-card {
   from {
@@ -2009,9 +2015,41 @@ input {
   color: #9fb070;
   margin-right: 6px;
 }
+.vm-seal {
+  text-align: center;
+}
+/* a whole suit of armour on a phone: one row held sideways, small cards held upright, and the button always in reach */
+.vm-reward {
+  justify-content: safe center;
+  overflow-y: auto;
+}
+@media (max-height: 480px) {
+  .vm-reward-items:has(> :nth-child(4)) {
+    flex-wrap: nowrap;
+    gap: 8px;
+    width: 100%;
+  }
+  .vm-reward-items:has(> :nth-child(4)) > .vm-reward-card {
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: 190px;
+    padding: 6px;
+    gap: 2px;
+    align-content: start;
+  }
+  .vm-reward:has(.vm-reward-card:nth-child(4)) {
+    gap: 5px;
+  }
+  .vm-reward:has(.vm-reward-card:nth-child(4)) .vm-reward-title {
+    font-size: 26px;
+    line-height: 1.2;
+  }
+}
+/* it comes up after the cards: a blow still being tapped out cannot throw the prize away unread */
 .vm-reward .vm-mbtn {
   align-items: center;
   min-width: 180px;
+  animation: vm-reward-take 0.4s ease 1.4s backwards;
 }
 .vm-panel.ending {
   width: min(600px, 100%);

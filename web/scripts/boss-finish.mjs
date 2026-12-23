@@ -134,6 +134,9 @@ try {
     await shot(p, i, "2-prize");
     // read it for as long as a person would
     await new Promise((r) => setTimeout(r, 6000));
+    await shot(p, i, "2-prize-read");
+    const off = await p.page.evaluate(() => [...document.querySelectorAll(".vm-reward > *")].filter((e) => { const r = e.getBoundingClientRect(); return r.top < 0 || r.bottom > innerHeight || r.left < 0 || r.right > innerWidth; }).map((e) => e.className));
+    if (!measure) assert.deepEqual(off, [], `P${i + 1}: the whole prize is on the screen, and the button that takes it`);
     await p.V("press", "rewardClose");
     await until(async () => /^Level /.test(await p.page.evaluate(() => (window.__finish.at(-1).o > 0.9 ? window.__finish.at(-1).words : ""))), { timeout: 12000, every: 50 });
     await shot(p, i, "3-level");

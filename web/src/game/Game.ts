@@ -86,6 +86,8 @@ import { fallView, type FallView } from "./systems/fallShot.ts";
 import { FallBrush } from "./systems/fallBrush.ts";
 import { toppleTurn } from "./systems/fallClear.ts";
 import { buildBirchGroves } from "./world/birch_groves";
+import { buildBramRoad, type BramRoad } from "./world/bram-road";
+import { BOARD_LINES, HILL_LINE } from "./systems/bramRoad";
 import { buildMeshyNpc02 } from "./world/meshy-npc02";
 import { buildMeshyEnv01 } from "./world/meshy-env01";
 import { heldModels } from "./play/weapons";
@@ -432,7 +434,7 @@ const OBJ_RANGE = 4.2;
 
 /** What the reward screen says when each boss falls. */
 const REWARD_TEXT: Record<string, { title: string; sub: string; seal: string }> = {
-  cookie: { title: "Cookie is defeated", sub: "The music box winds down. The toys go still.", seal: "Seal broken · The Green Gate answers the Core." },
+  cookie: { title: "Cookie is defeated", sub: "The music box winds down. The toys go still.", seal: "Seal broken · The Green Gate answers the Core · Lanterns wake on the forest road." },
   boe: { title: "Boe rests", sub: "The collar goes dark. He licks your hand, once, and lies down.", seal: "The red collar · Elspeth will want it back." },
   finlay: { title: "Finlay falls", sub: "The captain of the March kneels in the black rain and does not get up.", seal: "The Black Keep is silent. Beyond the ring, a stair runs down into ash." },
   bram: { title: "Bram falls", sub: "The warden kneels among the old stones. The trees lean back, and let go.", seal: "The thorn maul · The shrine is quiet again." },
@@ -2448,6 +2450,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     for (const d of VOSS_NPCS) npcs.push(new Npc(d, world.root));
     addCrowd("over", NPCS, world.root);
     secondBell = buildSecondBell(world, M.flat);
+    bramRoad = buildBramRoad(world.root, M.flat, world.groundAt, world.col, (x, z) => world!.terrain.pathAt(x, z) <= 0.3 && world!.terrain.waterAt(x, z) <= 0.1,
+      (x, y, z) => sparks.burst(14, x, y, z, 1.6, 0xffb860, 0.8, 0.14, { up: 1.6, grav: -0.4 }));
     spawnMobs();
     buildPlayer();
     loading = 0.9;
@@ -2858,6 +2862,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   };
   // ------------------------------------------------------------ The Second Bell (world/second-bell.ts)
   let secondBell: SecondBell | null = null;
+  let bramRoad: BramRoad | null = null;
   const beatLived = (id: string) => !!codex.sb?.includes(id);
   const liveBeat = (id: string) => {
     if (beatLived(id)) return;
@@ -3508,6 +3513,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
     for (const [zid, zb] of zones) for (const it of zb.interacts ?? []) interacts.push({ ...it, zone: zid });
     secondBellPrompts();
+    if (bramRoad) interacts.push({ ...bramRoad.board, r: 2.8, zone: "over", height: 1.6, radius: 0.7, label: () => "Read the paw board", act: () => say(BOARD_LINES[!cookieDown() ? "dark" : worldFlags.bram ? "fallen" : "stands"]) });
     // caches beyond Hearthfen: once per character per world (the server checks you stand by it)
     for (const c of CACHE_DEFS) {
       if (c.zone === "over" || !zones.has(c.zone)) continue;
@@ -4732,7 +4738,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       memberFlag("entered");
       audio.quest();
     }
-    if (from === "castle" && flags.cookie) say("The toys are still. The box has nothing left to call.");
+    if (from === "castle" && flags.cookie) say(worldFlags.bram ? "The toys are still. The box has nothing left to call." : HILL_LINE);
     region = null;
   }
 
@@ -6988,6 +6994,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     world.gate.seal.visible = !flags.gate;
     // bell, sails, key, banners, toy blocks
     secondBell?.update(dt, { who: codexId, zone: P.zone, x: P.x, z: P.z, camX: camera.position.x, camZ: camera.position.z, hour, playing: mode === "play", cookie: cookieDown() });
+    bramRoad?.update(dt, { lit: cookieDown(), here: P.zone === "over" && mode !== "loading", still: reducedMotion.matches, x: P.x, z: P.z });
     if (ringT > 0) ringT -= dt;
     world.bell.rotation.x = ringT > 0 ? Math.sin(t * 7) * 0.45 * (ringT / 3) : Math.sin(t * 0.6) * 0.02;
     world.sails.rotation.z += dt * 0.5;
@@ -10040,6 +10047,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       return b ? bossHit(b, dmg, true, false) : 0;
     },
     /** where a boss's body stands on this screen (0..1 across and down), or null when it is not in the picture; `ray` also asks what is drawn in front of it, and how much of the picture its body fills and how much of the body, and of what is round its head, nothing but the ground covers (percent, slow; null: ask again) */
+    bramRoad: () => bramRoad?.state() ?? null,
     bossOnScreen: (id: string, ray = false) => {
       const b = bosses.get(id);
       if (!b || b.def.zone !== P.zone) return null;

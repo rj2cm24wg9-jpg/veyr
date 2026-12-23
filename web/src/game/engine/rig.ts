@@ -1,3 +1,4 @@
+import { ironCuirass } from "./iron-cuirass.ts";
 import { trinketParts, type TrinketLook } from "./trinkets.ts";
 import * as THREE from "three";
 import { tag } from "./tag.ts";
@@ -506,7 +507,7 @@ export function buildHuman(look: HumanLook): Rig {
     }
   }
   const a0 = b.parts.length;
-  if (look.armour) armourParts(b, look.armour, f);
+  if (look.armour) armourParts(b, look.armour, f, !!look.keepArmour);
   if (look.soldier) soldierParts(b, look.soldier, f, hs, look);
   // build() bakes the parts in place, so the kept copy is taken first
   const kept = look.keepArmour ? b.parts.slice(a0).map((p) => ({ bone: p.bone, geo: p.geo.clone(), color: p.color.clone(), metal: p.metal })) : undefined;
@@ -586,7 +587,7 @@ export const SOLE_THICK = 0.012, SOLE_SHADE = 0.45;
 const SOLE_OUTLINE = [[-0.034, -0.021], [0.034, -0.021], [0.047, 0.06], [0.028, 0.146], [-0.028, 0.146], [-0.047, 0.06]] as const;
 
 /** Armour as rigid parts of the body mesh: each piece sits just outside what it covers. */
-function armourParts(b: RigBuilder, a: ArmourLook, f: number) {
+function armourParts(b: RigBuilder, a: ArmourLook, f: number, worn = false) {
   // iron is left matte: fully metallic with nothing to reflect, it rendered near black. Steel is the shiny step up.
   const metalFor = (style: ArmourStyle) => style === "steel" || style === "bk" || style === "grave";
   // the two late plate sets share their greaves, gauntlets and sabatons
@@ -696,7 +697,11 @@ function armourParts(b: RigBuilder, a: ArmourLook, f: number) {
       }
     }
   }
-  if (a.chest && a.chest !== "hardened") {
+  // On the hero (players: kept armour) the iron chest is a modelled cuirass; the lathe-built torso below read
+  // as a barrel there. Soldiers and NPCs keep the lathe one, which fits their code-built bodies.
+  const cuirass = worn && a.chest === "iron";
+  if (cuirass) for (const p of ironCuirass()) add(p.bone, p.geo, p.color, p.metal);
+  if (a.chest && a.chest !== "hardened" && !cuirass) {
     const c = ARM_COL[a.chest], metal = metalFor(a.chest);
     // a waist band on the spine bone: the chest plate (spine2) and the hip skirt (hips) leave the hero's belly and
     // quiver straps uncovered between them (y 1.13 to 1.31 on the hero), which showed through as a band of cloth

@@ -4465,12 +4465,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     fadeCb = cb;
   }
 
-  /** The hour jumps to `h` (or a new world's sky begins). Behind a black screen the light cuts to it; in view it eases. */
+  /** The hour jumps to `h`, or another land's sky begins. Behind a black screen the light cuts to it; in view it eases. */
   function cutClock(h = hour) {
     hour = h;
     if (fade < 1) return;
     lightCut = true;
-    fadeHold = Math.max(fadeHold, 1);
+    if (fadeHold <= 0) fadeHold = 1; // a rest already counting keeps its own limit: the two waits never add up
   }
 
   function restAtShrine(id: string, x: number, z: number) {
@@ -4657,6 +4657,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       applyRole(true);
     }
     if (mode === "play") preloadAdjacent(z);
+    cutClock(); // arriving through the black, this land's own light and air are there at first sight
   }
 
   // a chapter's roads open in a shared world only once the realm carries that chapter (solo restores skip the check)
@@ -9769,7 +9770,6 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const enter = () =>
         fadeThen(() => {
           beginPlay();
-          cutClock(); // from the title's morning to this world's own hour
           if (coldDue) startCold();
           surveyHere();
           placeAt = performance.now();

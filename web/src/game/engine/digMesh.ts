@@ -21,7 +21,11 @@ const FADE = 0.74;
 
 export type Lawn = { color: readonly [number, number, number]; splat: readonly [number, number, number] };
 export type Built = {
-  rock: { position: number[]; normal: number[]; color: number[]; dig: number[]; index: number[] };
+  /**
+   * color and dig.x are what a corner's neighbours come to between them, the same whichever block asks, so they run on
+   * across a join; own and dig.w are the one block's. at is each corner odd or even, from which a face knows its middle.
+   */
+  rock: { position: number[]; normal: number[]; color: number[]; own: number[]; dig: number[]; at: number[]; index: number[] };
   lawn: { position: number[]; normal: number[]; color: number[]; splat: number[]; index: number[] };
   /** Exposed ore: where a lump sits, which way it faces, and what it is. */
   ore: { x: number; y: number; z: number; nx: number; ny: number; nz: number; matter: Matter; light: number; key: number }[];
@@ -94,7 +98,7 @@ const tintOf = (m: Matter) => {
 
 export function buildPiece(f: DigField, piece: Piece, lawnAt: (x: number, z: number) => Lawn): Built {
   const i0 = piece[0] * PIECE - 1, j0 = piece[1] * PIECE - 1, l0 = piece[2] * PIECE - 1;
-  const out: Built = { rock: { position: [], normal: [], color: [], dig: [], index: [] }, lawn: { position: [], normal: [], color: [], splat: [], index: [] }, ore: [] };
+  const out: Built = { rock: { position: [], normal: [], color: [], own: [], dig: [], at: [], index: [] }, lawn: { position: [], normal: [], color: [], splat: [], index: [] }, ore: [] };
   const solid = new Uint8Array(N * N * N), plain = new Uint8Array(N * N * N);
   const n3 = (a: number, b: number, c: number) => (a * N + b) * N + c;
   let filled = 0;
@@ -156,7 +160,7 @@ export function buildPiece(f: DigField, piece: Piece, lawnAt: (x: number, z: num
   };
 
   const rockIds = new Map<number, number>(), lawnIds = new Map<number, number>();
-  /** The corner as the block `own` shows it: smooth in shape, but leaning to that block's colour, so stone looks like stone beside soil. */
+  /** The corner as the block `own` shows it: one shape and one shared colour, and beside it the block's own, so stone looks like stone beside soil. */
   const onRock = (a: number, b: number, c: number, own: Matter) => {
     const id = n3(a, b, c) * 64 + MATTER[own].code, known = rockIds.get(id);
     if (known !== undefined) return known;
@@ -175,9 +179,11 @@ export function buildPiece(f: DigField, piece: Piece, lawnAt: (x: number, z: num
     const nook = 0.55 + 0.45 * Math.min(1, air / 4);
     const n = g.position.length / 3;
     g.position.push(...v.p); g.normal.push(...v.n);
-    const mine = tintOf(own), lean = (all: number, one: number) => all / ground * 0.65 + one * 0.35;
-    g.color.push(lean(r, mine.r) * shade, lean(gr, mine.g) * shade, lean(bl, mine.b) * shade);
-    g.dig.push(lean(rocky, MATTER[own].rock), sun / air * nook, glow / air * nook);
+    const mine = tintOf(own);
+    g.color.push(r / ground * shade, gr / ground * shade, bl / ground * shade);
+    g.own.push(mine.r * shade, mine.g * shade, mine.b * shade);
+    g.dig.push(rocky / ground, sun / air * nook, glow / air * nook, MATTER[own].rock);
+    g.at.push((i0 + a) & 1, (j0 + b) & 1, (l0 + c) & 1);
     rockIds.set(id, n);
     return n;
   };
@@ -229,24 +235,35 @@ export function digMaterial(lamp: { value: THREE.Vector4 }) {
   const cut = cutTexture(); // painted while the world loads, not at the first blow of the pick
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, { uDigSoil: { value: groundTexture("soil") }, uDigCut: { value: cut }, uDigLamp: lamp });
-    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute vec3 dig;\nvarying vec3 vDig;\nvarying vec3 vDigW;\nvarying vec3 vDigN;")
-      .replace("#include <project_vertex>", "#include <project_vertex>\nvDig = dig;\nvDigW = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvDigN = normal;");
+    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute vec4 dig;\nattribute vec3 own;\nattribute vec3 at;\nvarying vec4 vDig;\nvarying vec3 vDigOwn;\nvarying vec3 vDigAt;\nvarying vec3 vDigW;\nvarying vec3 vDigN;")
+      .replace("#include <project_vertex>", "#include <project_vertex>\nvDig = dig;\nvDigOwn = own;\nvDigAt = at;\nvDigW = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvDigN = normal;");
     s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>
       uniform sampler2D uDigSoil; uniform sampler2D uDigCut; uniform vec4 uDigLamp;
-      varying vec3 vDig; varying vec3 vDigW; varying vec3 vDigN;
+      varying vec4 vDig; varying vec3 vDigOwn; varying vec3 vDigAt; varying vec3 vDigW; varying vec3 vDigN;
       vec3 digBump = vec3(0.0);
-      float digHash(float n) { return fract(sin(mod(n, 97.0) * 12.9898 + 4.1) * 437.585); }`)
+      float digHash(float n) { return fract(sin(mod(n, 97.0) * 12.9898 + 4.1) * 437.585); }
+      float crackLip(float d, float p) { return smoothstep(0.0, p + 0.008, d) * (1.0 - smoothstep(0.012, 0.05 + p, d)); }
+      // one side of the wall is nearly always all there is to see: the other two are read only where the wall turns
+      vec4 digSides(sampler2D t, vec3 w, vec3 p, vec3 dx, vec3 dy, float lift) {
+        vec4 c = vec4(0.0);
+        if (w.x > 0.0) c += textureGrad(t, p.zy, dx.zy, dy.zy) * w.x;
+        if (w.y > 0.0) c += textureGrad(t, p.xz + lift, dx.xz, dy.xz) * w.y;
+        if (w.z > 0.0) c += textureGrad(t, p.xy, dx.xy, dy.xy) * w.z;
+        return c;
+      }`)
       .replace("#include <color_fragment>", `#include <color_fragment>
       {
         // where two walls meet back to back their normals can cancel out: never divide by that
         vec3 w = pow(abs(vDigN / max(length(vDigN), 0.001)), vec3(8.0));
-        w = w / max(w.x + w.y + w.z, 0.001);
-        vec4 e = texture2D(uDigSoil, vDigW.zy * 0.45) * w.x + texture2D(uDigSoil, vDigW.xz * 0.45) * w.y + texture2D(uDigSoil, vDigW.xy * 0.45) * w.z;
-        vec4 k = texture2D(uDigCut, vDigW.zy * 0.4) * w.x + texture2D(uDigCut, vDigW.xz * 0.4 + 0.37) * w.y + texture2D(uDigCut, vDigW.xy * 0.4) * w.z;
+        w = max(w / max(w.x + w.y + w.z, 0.001) - 0.05, 0.0);
+        w /= max(w.x + w.y + w.z, 0.001);
+        vec3 stepX = dFdx(vDigW), stepY = dFdy(vDigW);
+        vec4 e = digSides(uDigSoil, w, vDigW * 0.45, stepX * 0.45, stepY * 0.45, 0.0);
+        vec4 k = digSides(uDigCut, w, vDigW * 0.4, stepX * 0.4, stepY * 0.4, 0.37);
         // the same shapes again at a third of the size, for a wall at arm's length; gone before they could shimmer
         bool sideX = w.x > w.z;
         vec2 near = (w.y > max(w.x, w.z) ? vDigW.xz : sideX ? vDigW.zy : vDigW.xy) * 1.3 + 0.19;
-        vec3 gx = dFdx(vDigW) * 1.3, gy = dFdy(vDigW) * 1.3;
+        vec3 gx = stepX * 1.3, gy = stepY * 1.3;
         vec2 dx = w.y > max(w.x, w.z) ? gx.xz : sideX ? gx.zy : gx.xy, dy = w.y > max(w.x, w.z) ? gy.xz : sideX ? gy.zy : gy.xy;
         vec4 f = textureGrad(uDigCut, near, dx, dy);
         vec4 crumb = textureGrad(uDigSoil, near * 2.6, dx * 2.6, dy * 2.6);
@@ -261,7 +278,12 @@ export function digMaterial(lamp: { value: THREE.Vector4 }) {
         float over = smoothstep(split - soft, split + soft, in01);
         float tone = mix(digHash(n), digHash(n + 1.0), over), stony = mix(digHash(n + 57.0), digHash(n + 58.0), over);
         float seam = 1.0 - smoothstep(0.0, 0.05 + soft, abs(in01 - split));
-        float edge = vDig.x + (e.a - 0.4) * 0.4 + (f.a - 0.48) * 0.4 - 0.5, ep = max(fwidth(edge), 0.02);
+        // a block is itself in the middle and shares its rim with its neighbours, so two kinds of ground meet in a ragged line and not along a ruler
+        vec3 rim = min(vDigAt, 1.0 - vDigAt);
+        float inner = rim.x + rim.y + rim.z - max(rim.x, max(rim.y, rim.z));
+        float itself = 0.75 * smoothstep(0.0, 0.3, inner * (1.0 + (e.a - 0.4) * 1.6 + (f.a - 0.48) * close));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vDigOwn, itself);
+        float edge = mix(vDig.x, vDig.w, itself) + (e.a - 0.4) * 0.4 + (f.a - 0.48) * 0.4 - 0.5, ep = max(fwidth(edge), 0.02);
         float rock = smoothstep(-ep, ep, edge);
 
         // earth: dark loam, ochre and pale silt, with stones lying in the stonier beds
@@ -281,15 +303,17 @@ export function digMaterial(lamp: { value: THREE.Vector4 }) {
 
         // rock: beds of cool and warm stone split into faces lit from above; some cracks gape, others nearly close
         vec3 cliff = mix(vec3(0.7, 0.78, 0.98), vec3(1.2, 1.2, 1.14), tone) * (0.4 + 1.2 * k.a);
-        float gape = 0.02 + 0.07 * smoothstep(0.25, 0.6, e.a + 0.35 * sin(vDigW.x * 1.9 + vDigW.y * 2.7 + vDigW.z * 2.3)), cp = max(fwidth(k.b), 0.012);
-        float crack = 1.0 - smoothstep(gape - cp, gape + cp, k.b);
+        float wide = smoothstep(0.3, 0.75, e.a + 0.35 * sin(vDigW.x * 1.9 + vDigW.y * 2.7 + vDigW.z * 2.3)), gape = 0.045 + 0.06 * wide;
+        // its edges are chipped, which only the near layers are fine enough to show
+        float cleft = k.b + ((f.a - 0.48) * 0.05 + (grain - 0.47) * 0.14) * close, cp = max(fwidth(cleft) * 0.7, 0.003);
+        float crack = 1.0 - smoothstep(gape - cp, gape + cp, cleft);
         cliff *= 1.0 - seam * 0.35;
-        // lamplight on the worn lip beside each crack
-        cliff *= 1.0 + 0.3 * smoothstep(gape, gape + 0.03, k.b) * (1.0 - smoothstep(gape + 0.03, gape + 0.12, k.b));
+        // lamplight on the worn lip beside each crack, and shade that deepens toward its floor
+        cliff *= 1.0 + (0.15 + 0.25 * wide) * crackLip(cleft - gape, cp);
         // chips the pick has struck off each face
         cliff *= 1.0 + ((f.a - 0.48) * 0.8 + (grain - 0.47) * 1.6) * close;
         cliff *= 1.0 - (1.0 - smoothstep(0.05, 0.06 + fp * 2.0, f.b)) * 0.4 * close * step(0.45, k.a + tone * 0.4);
-        cliff = mix(cliff, cliff * vec3(0.3, 0.28, 0.42), crack * smoothstep(0.0, 0.05, gape));
+        cliff *= mix(vec3(1.0), mix(vec3(0.2, 0.17, 0.27), vec3(0.45, 0.41, 0.52), smoothstep(gape * 0.3, gape, cleft)), crack * (0.45 + 0.55 * wide));
 
         // loose earth is greyer than its block's own colour, so that lamplight does not turn it orange
         diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15))), diffuseColor.rgb, mix(0.5, 0.7, rock));
@@ -315,7 +339,7 @@ export function digMaterial(lamp: { value: THREE.Vector4 }) {
         reflectedLight.indirectDiffuse += diffuseColor.rgb * lit;
       }`);
   };
-  mat.customProgramCacheKey = () => "dug-ground-8";
+  mat.customProgramCacheKey = () => "dug-ground-11";
   return mat;
 }
 
@@ -422,11 +446,11 @@ export class DigView {
     slot.built = b;
     slot.changed = this.field.near((p[0] + 0.5) * PIECE, (p[2] + 0.5) * PIECE, PIECE / 2 + 2);
     this.slots.set(id, slot);
-    const mesh = (g: { position: number[]; normal: number[]; color: number[]; index: number[] }, extra: [string, number[]], mat: THREE.Material) => {
+    const mesh = (g: { position: number[]; normal: number[]; color: number[]; index: number[] }, extra: [string, number[], number][], mat: THREE.Material) => {
       if (!g.index.length) return undefined;
       const geo = new THREE.BufferGeometry();
-      for (const [name, list] of [["position", g.position], ["normal", g.normal], ["color", g.color], extra] as [string, number[]][])
-        geo.setAttribute(name, new THREE.Float32BufferAttribute(list, 3));
+      for (const [name, list, size] of [["position", g.position, 3], ["normal", g.normal, 3], ["color", g.color, 3], ...extra] as [string, number[], number][])
+        geo.setAttribute(name, new THREE.Float32BufferAttribute(list, size));
       geo.setIndex(g.index);
       const m = new THREE.Mesh(geo, mat);
       m.receiveShadow = true;
@@ -434,8 +458,8 @@ export class DigView {
       this.group.add(m);
       return m;
     };
-    slot.rock = mesh(b.rock, ["dig", b.rock.dig], this.rockMaterial);
-    slot.lawn = mesh(b.lawn, ["splat", b.lawn.splat], this.opts.lawnMaterial);
+    slot.rock = mesh(b.rock, [["dig", b.rock.dig, 4], ["own", b.rock.own, 3], ["at", b.rock.at, 3]], this.rockMaterial);
+    slot.lawn = mesh(b.lawn, [["splat", b.lawn.splat, 3]], this.opts.lawnMaterial);
     this.lumpsStale = true;
   }
 

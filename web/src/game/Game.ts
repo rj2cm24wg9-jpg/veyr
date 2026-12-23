@@ -6585,8 +6585,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const cutNow = lightCut;
     lightCut = false;
     sky.set({ sunDir, sunColor: sun.color, night: 1 - dayK, time: wallT(), cloud: cover, storm: wx.storm, haze: fog.color, exposure: renderer.toneMappingExposure, morning, moonAngle: moon.angle });
-    // fireflies keep to the green lands, after dark and out of the rain
-    const flyLand = !menu && (P.zone === "over" || P.zone === "kingdom" || P.zone === "hunt" || P.zone === "mire");
+    // fireflies keep to the green lands, after dark and out of the rain; Low goes without their draw call
+    const flyLand = !menu && quality !== "low" && (P.zone === "over" || P.zone === "kingdom" || P.zone === "hunt" || P.zone === "mire");
     fireflies.update(wallT(), P.x, P.z, flyLand ? skyPhase(1 - dayK, 0, morning).fireflies * (1 - Math.min(1, wx.precip * 3)) : 0, zones.get(P.zone)?.groundAt ?? (() => P.y));
     // environment light. Medium/High outdoors: the sky overhead (it darkens and colours itself with the hour, the
     // zone sky and the cloud deck). Low and interiors: the sunset HDR, dimmed with the sun so it does not light the night.

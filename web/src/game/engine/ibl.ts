@@ -156,6 +156,8 @@ export function createSkyEnv(renderer: THREE.WebGLRenderer, dome: THREE.Mesh, de
   const faces = Array.from({ length: 6 }, () => new Uint16Array(4 * 4 * 4));
   let shown: { rt: THREE.WebGLRenderTarget; cap: SkyCapture } | null = null;
   let pending = false;
+  let waiting = false;
+  let failed = false;
   let dead = false;
   const mean = () => {
     let sum = 0;
@@ -166,10 +168,15 @@ export function createSkyEnv(renderer: THREE.WebGLRenderer, dome: THREE.Mesh, de
     get current(): SkyCapture | null {
       return shown?.cap ?? null;
     },
+    /** The sky has moved on and its capture is not in hand yet. */
+    get waiting() {
+      return waiting;
+    },
     /** The current capture (null until the first is ready), starting a new one if it is stale. `key` names the zone sky
      *  and cloud state. settled: false while the sky is still easing towards a new sun (after a clock jump); the old
      *  capture is kept until it settles, so the light never holds a half-moved sun. */
     update({ hour, key, dayK, sunDir, ground: groundColor, settled }: SkyNow): SkyCapture | null {
+      waiting = !failed && skyEnvStale(shown?.cap ?? null, hour, key, skyEnvStep(dayK));
       if (!pending && settled && skyEnvStale(shown?.cap ?? null, hour, key, skyEnvStep(dayK))) {
         pending = true;
         envDeck.visible = deck.visible;
@@ -188,7 +195,7 @@ export function createSkyEnv(renderer: THREE.WebGLRenderer, dome: THREE.Mesh, de
             pending = false;
             old?.rt.dispose();
           },
-          () => rt.dispose(), // a device that cannot read it back stays on the HDR (pending is left set: no retry every frame)
+          () => { failed = true; rt.dispose(); }, // a device that cannot read it back stays on the HDR (pending is left set: no retry every frame)
         );
       }
       return shown?.cap ?? null;

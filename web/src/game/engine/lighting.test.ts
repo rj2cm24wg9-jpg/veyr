@@ -131,3 +131,14 @@ test("lighting: moonlight holds the night's level under the gain cap, and is gon
   assert.ok(c.b > c.r && c.r > c.g, "cool violet, not grey or green");
   assert.deepEqual(moonlight(1, new THREE.Color()).toArray(), [0, 0, 0]);
 });
+
+test("lighting: a night slept is over when the eyes open", () => {
+  const game = read("src/game/Game.ts");
+  const cut = game.slice(game.indexOf("function cutClock("), game.indexOf("function restAtShrine("));
+  assert.match(cut, /if \(fade < 1\) return;/, "in view the light must ease, not jump");
+  assert.match(game, /if \(online !== o \|\| ask !== restAsk\) return;\s*cutClock\(r\.hour\);/, "the realm's answer to a rest must cut the light");
+  assert.match(game, /\.finally\(\(\) => \{\s*if \(ask === restAsk\) clockAsked = false;/, "a failed rest must not hold the black, nor an older one release it");
+  assert.match(game, /fade === 1 && !fadeCb && fadeHold > 0 && \(clockAsked \|\| lightCut \|\| \(!ZONES\[P\.zone\]\.indoor && skyEnv\?\.waiting\)\)/, "the black holds for the hour and its sky, for a bounded time, and never over another transition");
+  for (const part of ["fog.color.lerp(fogC, lightCut ? 1", "(density - fog.density) * (lightCut ? 1", "renderer.toneMappingExposure) * (lightCut ? 1", "if (lightCut) post.settleGrade();", "|| lightCut || BENCH"])
+    assert.ok(game.includes(part), `the wake cut leaves something easing: ${part}`);
+});

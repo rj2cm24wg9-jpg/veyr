@@ -1067,6 +1067,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let fade = 0;
   let fadeTarget = 0;
   let fadeCb: (() => void) | null = null;
+  // a clock moved on purpose (a night slept, a world entered) while the screen is black: the light is there at once,
+  // and the black holds until it is. fadeHold is the longest it may still hold, in seconds.
+  let lightCut = false;
+  let clockAsked = false; // the realm has been asked for the hour and has not answered yet
+  let restAsk = 0; // the latest rest asked for: a slow answer to an earlier one must not open the eyes on a later one
+  let fadeHold = 0;
   let hurtAt = 0;
   let combatT = 0;
   // the steed (data/steed.ts): whistled for, then ridden across the open lands; built once, kept while the game lives
@@ -3459,20 +3465,25 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       x: a.bed.x, z: a.bed.z, r: 2.0, zone: "over", label: () => "Rest (your bedroll)",
       act: () => fadeThen(() => {
         if (!online) {
-          if (hour > 18 || hour < 6) hour = 6.6;
-          else hour += 2;
+          cutClock(hour > 18 || hour < 6 ? 6.6 : hour + 2);
         } else {
           // the world's clock moves on only if nobody else is here (it belongs to everyone)
           const o = online;
+          const ask = ++restAsk;
+          clockAsked = true;
+          fadeHold = 1.5; // eyes stay shut until the world says what hour it is; a slow realm does not keep them shut
           heartbeat()
             .then(() => rpc<{ hour: number; day: number; slept: boolean }>("vm_rest"))
             .then((r) => {
-              if (online !== o) return;
-              hour = r.hour;
+              if (online !== o || ask !== restAsk) return;
+              cutClock(r.hour);
               o.day = r.day;
               if (!r.slept) say("Others are about. The world's clock keeps its own time.");
             })
-            .catch(() => {});
+            .catch(() => {})
+            .finally(() => {
+              if (ask === restAsk) clockAsked = false;
+            });
         }
         P.hp = P.maxHp;
         P.stam = P.maxStam;
@@ -4382,6 +4393,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function fadeThen(cb: () => void) {
     fadeTarget = 1;
     fadeCb = cb;
+  }
+
+  /** The hour jumps to `h` (or a new world's sky begins). Behind a black screen the light cuts to it; in view it eases. */
+  function cutClock(h = hour) {
+    hour = h;
+    if (fade < 1) return;
+    lightCut = true;
+    fadeHold = Math.max(fadeHold, 1);
   }
 
   function restAtShrine(id: string, x: number, z: number) {
@@ -5535,7 +5554,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     P.z = at.z;
     P.yaw = Math.PI / 2;
     P.y = groundAt(P.x, P.z);
-    hour = 23.5;
+    cutClock(23.5);
     const k = world.col.resolve(g.x - 4, g.z, 0.7);
     const m = new Mob("undead_knight", k.x, k.z, "over", env, true);
     m.key = "cold_open";
@@ -5568,7 +5587,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       P.iframe = 0;
       P.action = "none";
       P.kx = P.kz = 0;
-      hour = 7.5;
+      cutClock(7.5);
       camYaw = P.yaw;
       snapCam();
       mode = "play";
@@ -6340,6 +6359,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     // a sky held by a script is there at once; only the world's own weather drifts in
     if (menu || !live) Object.assign(wx, CLEAR);
     else if (requestedWeather !== "live") Object.assign(wx, wxTo);
+    else if (lightCut) Object.assign(wx, wxTo); // hours have gone by unseen: the front has already arrived
     else stepToward(wx, wxTo, rdt);
     /** under the sky itself: the open lands, and the roofless courts of the Keep */
     const wxOpen = live && !menu && (!ZONES[P.zone].indoor || openSky);
@@ -6368,7 +6388,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     // a new zone, the menus and the frozen benchmark views still take them at once. The weather's cloud cover above is
     // part of what is eased; its lightning below is added after, so a flash stays a flash.
     {
-      const snapLit = !litEased.ready || litEased.zone !== P.zone || mode === "title" || mode === "create" || BENCH || FREEZE;
+      const snapLit = !litEased.ready || litEased.zone !== P.zone || mode === "title" || mode === "create" || lightCut || BENCH || FREEZE;
       const k = snapLit ? 1 : 1 - Math.exp(-rdt * 3);
       litEased.sky += ((!ZONES[P.zone].indoor || openSky || mode === "title" ? 1 : 0) - litEased.sky) * k;
       litEased.ready = true;
@@ -6382,7 +6402,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       hemi.groundColor.copy(litEased.hemiG.lerp(hemi.groundColor, k));
       zen.copy(litEased.zen.lerp(zen, k));
       hor.copy(litEased.hor.lerp(hor, k));
-      sunGap = litEased.dir.angleTo(sunDir); // how far the eased sun still is from this hour's
+      sunGap = snapLit ? 0 : litEased.dir.angleTo(sunDir); // how far the eased sun still is from this hour's
       sunDir.copy(litEased.dir.lerp(sunDir, k).normalize());
     }
     // lightning: a flash on the lens and across the land, then the thunder some seconds behind it
@@ -6416,9 +6436,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
     } else wxLabel = weatherLabel(wx);
     const fog = scene.fog as THREE.FogExp2;
-    fog.color.lerp(fogC, Math.min(1, rdt * 2));
-    fog.density += (density - fog.density) * Math.min(1, rdt * 1.5);
-    renderer.toneMappingExposure += (exposure - renderer.toneMappingExposure) * Math.min(1, rdt * 2);
+    fog.color.lerp(fogC, lightCut ? 1 : Math.min(1, rdt * 2));
+    fog.density += (density - fog.density) * (lightCut ? 1 : Math.min(1, rdt * 1.5));
+    renderer.toneMappingExposure += (exposure - renderer.toneMappingExposure) * (lightCut ? 1 : Math.min(1, rdt * 2));
+    if (lightCut) post.settleGrade();
+    lightCut = false;
     sky.set({ sunDir, sunColor: sun.color, night: 1 - dayK, time: wallT(), cloud: cover, storm: wx.storm });
     // environment light. Medium/High outdoors: the sky overhead (it darkens and colours itself with the hour, the
     // zone sky and the cloud deck). Low and interiors: the sunset HDR, dimmed with the sun so it does not light the night.
@@ -7182,7 +7204,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (done) requestAnimationFrame(() => done());
     }
     env.time += dt;
-    if (fade !== fadeTarget) {
+    if (fade === 1 && !fadeCb && fadeHold > 0 && (clockAsked || lightCut || (!ZONES[P.zone].indoor && skyEnv?.waiting))) {
+      if (!still) fadeHold -= FREEZE || FIXED ? 1 / 60 : real;
+    } else if (fade !== fadeTarget || fadeCb) {
       // Transitions run on wall-clock time, not capped frame time: on slow
       // hardware a frame can take seconds, and advancing by rdt (capped at
       // 0.05s) would stretch a ~0.3s fade over tens of seconds, delaying
@@ -7191,6 +7215,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       fade += Math.sign(fadeTarget - fade) * fadeDt * 3.2;
       if (fade >= 1) {
         fade = 1;
+        fadeHold = 0;
         fadeCb?.();
         fadeCb = null;
         fadeTarget = 0;
@@ -9659,6 +9684,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const enter = () =>
         fadeThen(() => {
           beginPlay();
+          cutClock(); // from the title's morning to this world's own hour
           if (coldDue) startCold();
           surveyHere();
           placeAt = performance.now();

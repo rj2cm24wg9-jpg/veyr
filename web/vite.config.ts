@@ -68,6 +68,8 @@ export default defineConfig({
           // Hearthfen market set pieces (packed mesh data + builders) get their own cached chunk so
           // Game-*.js stays under the 900 kB budget; still a static dependency, loaded with the game.
           if (/\/src\/game\/world\/hearthfen-[^/]+\.ts$/.test(id)) return "hearthfen";
+          // The burnt road and Bram's door (W10), for the same reason and in the same way.
+          if (/\/src\/game\/world\/(warband-approach|warband-line|warden-door|warden-line|toy-road|toy-road-line|make-way|bram-rest)\.ts$/.test(id)) return "warden-road";
           if (id.includes("node_modules/three/examples/jsm/loaders/KTX2Loader") || id.includes("node_modules/three/examples/jsm/libs/zstddec")) return "three-ktx2";
           if (id.includes("node_modules/three/")) return "three";
         },

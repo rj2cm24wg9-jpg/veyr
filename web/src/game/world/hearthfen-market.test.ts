@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import type { BufferGeometry } from "three";
 import { Colliders } from "./collide.ts";
 import { SHOPS } from "../data/shops.ts";
-import { HANGING_NOTICE, MARKET, PAPERS, SIGNS, SIGN_BOARD, buildMarket, signLayout, unpackMarket } from "./hearthfen-market.ts";
+import { signReads, HANGING_NOTICE, MARKET, PAPERS, SIGNS, SIGN_BOARD, buildMarket, signLayout, unpackMarket } from "./hearthfen-market.ts";
 import { BARROW_MESH, BOARD_MESH, STALL_MESH } from "./hearthfen-market-meshes.ts";
 
 function build() {
@@ -141,4 +141,33 @@ describe("the signboards are out of the villagers' way", () => {
 
 it("hangs the noticeboard's sign at the painted cell's own 2:1", () => {
   assert.equal(HANGING_NOTICE.w / HANGING_NOTICE.h, 2);
+});
+
+// P06 (opening hour) and Direction Review §6 "next minute": a signpost says what you can do where it points.
+describe("reading a signpost", () => {
+  const said: string[] = [];
+  let open = false;
+  const reads = signReads((t) => said.push(t), () => open);
+  const read = (mark: string) => { const it = reads[SIGNS.findIndex((s) => s[3] === mark)]; it.act(); return { it, text: said.at(-1)! }; };
+  it("offers one reading at the foot of every post, giving way to anything else in reach", () => {
+    assert.equal(reads.length, SIGNS.length);
+    reads.forEach((it, i) => {
+      assert.deepEqual([it.x, it.z], [SIGNS[i][0], SIGNS[i][1]]);
+      assert.equal(it.fallback?.(), true);
+      assert.match(it.label()!, /^Read the sign · /);
+    });
+  });
+  it("says it in one short message", () => {
+    for (const [, , , mark] of SIGNS) assert.ok(read(mark).text.length <= 80, read(mark).text);
+  });
+  it("tells the truth about the bench, the forge and the east road", () => {
+    const recipes = readFileSync(new URL("../data/items.ts", import.meta.url), "utf8");
+    assert.match(recipes, /recipe_stone_pick".*station: "bench", inputs: \[\{ id: "mat_flint", n: 3 \}, \{ id: "mat_wood", n: 2 \}, \{ id: "mat_fibre", n: 1 \}\]/);
+    assert.match(read("bench").text, /3 flint, 2 wood and 1 fibre/);
+    assert.match(recipes, /recipe_copper_pick".*station: "forge"/);
+    assert.match(read("anvil").text, /copper/);
+    assert.match(read("east").text, /barred/);
+    open = true;
+    assert.doesNotMatch(read("east").text, /barred/);
+  });
 });

@@ -74,6 +74,7 @@ import { chartOf, type Chart } from "./data/chart";
 import { HOME, mayRecall } from "./data/home";
 import { revealSurvey } from "./data/discovery";
 import { PORTALS, SHRINES, STATIONS, STATION_NAMES, ZONES, firstPortalToward, toWorld, zoneAt, type PortalDef, type Station, type ZoneId } from "./data/zones";
+import { signReads } from "./world/hearthfen-market";
 import { buildOverworld, type NodeDef, type Overworld } from "./world/overworld";
 import { STARTER_EXIT } from "./world/excavationProtection";
 import { buildMeshy20 } from "./world/meshy20";
@@ -2405,7 +2406,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     buildMeshyEnv01(world.root, world.groundAt, world.col, quality);
     // NIGHT-01: where the night's creatures come from, readable by day
     buildHaunts("over", M, world.col, world.groundAt, world.root);
-    zones.set("over", { root: world.root, groundAt: world.groundAt, blocked: world.inRiver, fires: world.fires, lamps: world.lamps, glows: [], nodes: world.nodes, anchors: world.anchors });
+    zones.set("over", { root: world.root, groundAt: world.groundAt, blocked: world.inRiver, fires: world.fires, lamps: world.lamps, glows: [], nodes: world.nodes, anchors: world.anchors, interacts: signReads(say, () => !!flags.gate) });
     await spawnZoneBosses("over", world.root);
     loading = 0.6;
     push();

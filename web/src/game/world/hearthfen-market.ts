@@ -57,6 +57,26 @@ const WORDS: Record<Mark, string> = {
 };
 const MARKS = Object.keys(WORDS) as Mark[];
 
+/** What reading each post tells you: who or what is that way, and what you can do there. */
+const READS: Record<Exclude<Mark, "notice">, (open: boolean) => string> = {
+  anvil: () => "Mara's Forge: work your copper and iron into blades and picks.",
+  bench: () => "Workbench: a Stone Pick takes 3 flint, 2 wood and 1 fibre.",
+  hive: () => "Old Penn's hives, and the lean-to where the honey is pressed.",
+  bed: () => "Home. Beat a warden and its trophy hangs by your door.",
+  north: () => "North Gate: the long road to Cookie's Castle.",
+  east: (open) => open ? "East Road: the Kingsroad, on to the Kingdom." : "East Road: the Kingsroad, barred until the Green Gate opens.",
+  trade: () => "Market: Corrin trades here. News is pinned to the noticeboard.",
+};
+
+/** The signposts as things to press. A reading gives way to any person, station or find in reach. */
+export function signReads(say: (text: string) => void, gateOpen: () => boolean) {
+  return SIGNS.map(([x, z, , mark]) => ({
+    x, z, r: 1.8, fallback: () => true,
+    label: () => `Read the sign · ${WORDS[mark].toLowerCase().replace(/(^| )./g, (c) => c.toUpperCase())}`,
+    act: () => say(READS[mark as keyof typeof READS](gateOpen())),
+  }));
+}
+
 /** A signpost's board, in metres. It has the painted cell's 2:1. */
 export const SIGN_BOARD = { w: 1.5, h: 0.75 } as const;
 /** The one that swings over the noticeboard: the same 2:1. */

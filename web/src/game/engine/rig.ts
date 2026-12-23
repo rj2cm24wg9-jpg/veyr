@@ -251,8 +251,10 @@ export const characterMaterial = charMat;
 
 /** Armour sets with a look of their own (the item's `set`). */
 export type ArmourStyle = "leather" | "iron" | "steel" | "hound" | "bk" | "grave" | "bronze" | "silver" | "gold";
-export type ArmourLook = Partial<Record<"hands" | "legs" | "feet", ArmourStyle>> & { head?: ArmourStyle | "circlet"; chest?: ArmourStyle | "hardened" };
+export type ArmourLook = Partial<Record<"legs", ArmourStyle>> & { hands?: ArmourStyle | "studded"; feet?: ArmourStyle | "trail"; head?: ArmourStyle | "circlet"; chest?: ArmourStyle | "hardened" };
 export const ARMOUR_STYLES: ArmourStyle[] = ["leather", "iron", "steel", "hound", "bk", "grave", "bronze", "silver", "gold"];
+const BONE_STUD = 0xe6dab4;
+const TRAIL_COL = { base: 0x7a7040, trim: 0xd9c48a, accent: 0xd9c48a };
 export const ARM_COL: Record<ArmourStyle | "hardened", { base: number; trim: number; accent: number }> = {
   leather: { base: 0x6e4c2e, trim: 0x3e2a1a, accent: 0x9a8458 },
   iron: { base: 0x868f9e, trim: 0x585f6c, accent: 0x9a8458 },
@@ -779,7 +781,17 @@ function armourParts(b: RigBuilder, a: ArmourLook, f: number) {
       }
     }
   }
-  if (a.hands) {
+  if (a.hands === "studded") {
+    // Bone-Studded Bracers: a long leather forearm guard with bone studs; the fingers stay bare
+    for (const side of ["L", "R"]) {
+      const sx = side === "L" ? 1 : -1;
+      band("fore" + side, 0.062 / 1.12, 0.075 / 1.12, 0.17, -0.22, 1, ARM_COL.leather.base, false, 8);
+      for (const y of [-0.17, -0.22, -0.27]) {
+        add("fore" + side, new THREE.SphereGeometry(0.014, 6, 4).translate(0, y, 0.072), BONE_STUD, false);
+        add("fore" + side, new THREE.SphereGeometry(0.014, 6, 4).translate(sx * 0.072, y, 0), BONE_STUD, false);
+      }
+    }
+  } else if (a.hands) {
     const c = ARM_COL[a.hands];
     const gloveColor = a.hands === "iron" ? ARM_COL.leather.base : c.base;
     for (const side of ["L", "R"]) {
@@ -809,10 +821,19 @@ function armourParts(b: RigBuilder, a: ArmourLook, f: number) {
     }
   }
   if (a.feet) {
-    const c = ARM_COL[a.feet];
+    const trail = a.feet === "trail";
+    const c = a.feet === "trail" ? TRAIL_COL : ARM_COL[a.feet];
+    const style: ArmourStyle = a.feet === "trail" ? "leather" : a.feet; // for what is metal
     const bootColor = a.feet === "iron" ? ARM_COL.leather.base : c.base;
     for (const side of ["L", "R"]) {
-      if (a.feet !== "steel" && !heavy(a.feet)) {
+      if (trail) {
+        // Trailrunner Boots: cut low at the ankle and lashed, not the tall shaft of the other boots
+        const low = closedLathe([
+          [0, -0.36], [0.043, -0.36], [0.052, -0.31], [0.06, -0.23], [0.048, -0.23], [0.043, -0.32], [0, -0.36],
+        ], 10, 1.14).translate(0, 0, 0.03);
+        add("shin" + side, low, bootColor, false);
+        for (const y of [-0.25, -0.3]) band("shin" + side, 0.056, 0.058, 0.016, y, 1.14, c.trim, false, 10);
+      } else if (a.feet !== "steel" && !heavy(style)) {
         const shaft = closedLathe([
           [0, -0.36], [0.043, -0.36], [0.05, -0.31], [0.058, -0.16], [0.065, -0.045],
           [0.071, 0.025], [0.064, 0.045], [0.054, 0.02], [0.05, -0.19], [0.043, -0.32], [0, -0.36],
@@ -823,7 +844,7 @@ function armourParts(b: RigBuilder, a: ArmourLook, f: number) {
       const shoe = closedLathe([
         [0, -0.023], [0.052, 0.002], [0.055, 0.05], [0.05, 0.103], [0.027, 0.148], [0, -0.023],
       ], 8, 1.25).rotateX(Math.PI / 2).translate(0, -0.035, 0);
-      const shoeMetal = a.feet === "steel" || heavy(a.feet);
+      const shoeMetal = a.feet === "steel" || heavy(style);
       add("foot" + side, shoe, bootColor, shoeMetal);
       // the sole: a flat welt under the shoe, wider than the rounded underside it sits against and in a darker
       // leather, so the boot reads against the ground. It ends where the shoe ends: the feet stand as before.
@@ -840,7 +861,7 @@ function armourParts(b: RigBuilder, a: ArmourLook, f: number) {
           plate.rotateX(Math.PI / 2).translate(0, 0.064, z + 0.015);
           add("foot" + side, plate, c.base, true);
         }
-        if (heavy(a.feet)) {
+        if (heavy(style)) {
           const gilt = curvedPlate([[-0.015, -0.008], [0, 0.014], [0.015, -0.008]], 0.003, 0, 0.003);
           gilt.rotateX(Math.PI / 2).translate(0, 0.069, 0.157);
           add("foot" + side, gilt, c.accent, true);

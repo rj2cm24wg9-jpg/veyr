@@ -90,3 +90,25 @@ test("a helm crafted at the home anvil is equipped on the head", async () => {
   await pg.transaction((t: Transaction) => craftAtHomestead(t, char, world, home.id));
   assert.ok((await equipped()).includes("arm_home_bronze_head"));
 });
+
+test("boots and gloves can be crafted, worn, taken off and put back on, and stay on", async () => {
+  const feet = "arm_leather_feet", hands = "arm_leather_hands";
+  for (const def of [hands, feet]) {
+    const bench = RECIPES.find((r) => r.out === def)!;
+    const { rows: [at] } = await pg.query<{ x: number; z: number; zone: string }>("select x, z, zone from vm_stations where kind = 'bench' limit 1");
+    await pg.query("update vm_members set zone = $2, x = $3, z = $4 where character_id = $1", [char, at.zone, at.x, at.z]);
+    await give(bench.inputs);
+    await call("vm_craft", { ...p, p_world: world, p_char: char, p_recipe: bench.id, p_station: "bench" });
+  }
+  const on = await equipped();
+  assert.ok(on.includes(hands) && on.includes(feet), on.join());
+  // there is no "take off": a slot is swapped. Swap to the bracers and back with the player's own equip call
+  const uid = async (def: string) => (await pg.query<{ uid: string }>("select uid from vm_items where character_id = $1 and def = $2 limit 1", [char, def])).rows[0].uid;
+  await give([{ id: "arm_hunter_hands", n: 1 }]);
+  await call("vm_equip", { ...p, p_char: char, p_uid: await uid("arm_hunter_hands") });
+  assert.equal(armourLook(await worn()).hands, "studded");
+  await call("vm_equip", { ...p, p_char: char, p_uid: await uid(hands) });
+  const after = armourLook(await worn());
+  assert.equal(after.hands, "leather");
+  assert.equal(after.feet, "leather");
+});

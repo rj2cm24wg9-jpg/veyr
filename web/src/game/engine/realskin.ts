@@ -410,7 +410,13 @@ export class RealSkin {
           k = THREE.MathUtils.clamp(md.length() / e.tip.len, 0.6, 1.8);
           md.normalize();
         }
-        fit.set(e.p, { d: pd, k, turn: new THREE.Quaternion().setFromUnitVectors(pd, md), reach: tc ? undefined : e.tip.m === "" ? mb.name : undefined });
+        if (tc) fit.set(e.p, { d: pd, k, turn: new THREE.Quaternion().setFromUnitVectors(pd, md) });
+        else {
+          // a hand has no child to aim at: swing its bind (T-pose, fingers out sideways) down with the forearm, or the
+          // hands and any glove on them stick out from the wrists. Held items hang on anchors and do not turn with this.
+          rest.premultiply(new THREE.Quaternion().setFromUnitVectors(md, pd));
+          fit.set(e.p, { d: pd, k, reach: mb.name });
+        }
       }
       this.pairs.push({ p: pb, m: mb, rest, restLocal: mb.quaternion.clone() });
     }

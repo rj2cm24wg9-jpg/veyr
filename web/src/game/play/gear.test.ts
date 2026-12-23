@@ -21,3 +21,11 @@ test("homestead pieces survive the multiplayer armour code", () => {
   assert.equal(Object.keys(look).length, 5);
   assert.deepEqual(armourFromCode(armourCode(look)), look);
 });
+
+test("studded bracers and trail boots look unlike leather gloves and houndhide boots, here and on another player", () => {
+  const look = (id: string) => armourLook([ITEMS[id]]);
+  for (const [mine, theirs] of [["arm_hunter_hands", "arm_leather_hands"], ["arm_home_hound_boots", "arm_hound_feet"]]) {
+    assert.notEqual(armourCode(look(mine)), armourCode(look(theirs)), mine);
+    assert.deepEqual(armourFromCode(armourCode(look(mine))), look(mine), mine);
+  }
+});

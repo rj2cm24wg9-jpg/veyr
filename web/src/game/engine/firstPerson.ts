@@ -30,8 +30,9 @@ function sculpt(look: HumanLook, sleeve: boolean) {
     }
   }
   const glove = look.armour?.hands, coat = look.armour?.chest;
-  const cuff = glove ? ARM_COL[glove] : null;
-  const skin = glove === "iron" ? ARM_COL.leather.base : cuff?.base ?? look.skin;
+  // studded bracers leave the fingers bare and dress only the forearm, in leather
+  const cuff = glove === "studded" ? ARM_COL.leather : glove ? ARM_COL[glove] : null;
+  const skin = glove === "iron" ? ARM_COL.leather.base : glove === "studded" ? look.skin : cuff?.base ?? look.skin;
   if (sleeve) {
     const band = (color: number, z: number, length: number, r: number) =>
       sweep(color, [[0,0,z,r-.005,r], [0,0,z+.003,r,r+.005], [0,0,z+length,r,r+.005], [0,0,z+length+.003,r-.006,r-.002]], 14);

@@ -23,6 +23,8 @@ export function armourLook(worn: ItemDef[]): ArmourLook {
     const slot = ORDER.find((s) => s === it.slot);
     if (it.id === "arm_home_gold_circlet") { out.head = "circlet"; continue; }
     if (it.id === "arm_home_hardened_vest") { out.chest = "hardened"; continue; }
+    if (it.id === "arm_hunter_hands") { out.hands = "studded"; continue; }
+    if (it.id === "arm_home_hound_boots") { out.feet = "trail"; continue; }
     if (slot && style && (ARMOUR_STYLES as string[]).includes(style)) out[slot] = style as ArmourStyle;
   }
   return out;
@@ -31,7 +33,7 @@ export function armourLook(worn: ItemDef[]): ArmourLook {
 export function armourCode(a: ArmourLook): string {
   return ORDER.map((s) => {
     const st = a[s];
-    return st === "circlet" ? "o" : st === "hardened" ? "d" : st ? LETTERS[ARMOUR_STYLES.indexOf(st)] : "-";
+    return st === "circlet" ? "o" : st === "hardened" ? "d" : st === "studded" ? "u" : st === "trail" ? "t" : st ? LETTERS[ARMOUR_STYLES.indexOf(st)] : "-";
   }).join("");
 }
 
@@ -41,6 +43,8 @@ export function armourFromCode(code: string | undefined): ArmourLook {
   ORDER.forEach((s, i) => {
     if (s === "head" && code[i] === "o") { out.head = "circlet"; return; }
     if (s === "chest" && code[i] === "d") { out.chest = "hardened"; return; }
+    if (s === "hands" && code[i] === "u") { out.hands = "studded"; return; }
+    if (s === "feet" && code[i] === "t") { out.feet = "trail"; return; }
     const k = LETTERS.indexOf(code[i] ?? "-");
     if (k >= 0) out[s] = ARMOUR_STYLES[k];
   });

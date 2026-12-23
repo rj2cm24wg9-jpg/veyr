@@ -168,8 +168,12 @@ describe("armourLook", () => {
   });
 
   it("maps hunter → leather via STYLE_OF", () => {
-    const item = mkArmour("arm_hunter_hands", "hands");
-    assert.deepStrictEqual(armourLook([item]), { hands: "leather" });
+    const item = mkArmour("arm_hunter_feet", "feet");
+    assert.deepStrictEqual(armourLook([item]), { feet: "leather" });
+  });
+
+  it("gives the hunter bracers their own studded look", () => {
+    assert.deepStrictEqual(armourLook([mkArmour("arm_hunter_hands", "hands")]), { hands: "studded" });
   });
 
   it("maps gi → grave via STYLE_OF", () => {

@@ -24,6 +24,7 @@ const cam = async (turn, dist = 2.6, pitch = 0.12) => { await V("face", 0.6, pit
 const FRONT = Math.PI, QUARTER = Math.PI - 0.7, SIDE = Math.PI / 2, BACK = 0;
 const key = (k, on) => page.keyboard[on ? "down" : "up"](k);
 try {
+  page.setDefaultTimeout(30000); // the harness's ten minutes would sit out a name box that closed as it was being filled
   await h.enter("Orin");
   console.log(((Date.now() - t0) / 1000).toFixed(0) + "s in the world");
   await page.addStyleTag({ content: ".vm-root > *:not(canvas){visibility:hidden!important}" });
@@ -45,6 +46,19 @@ try {
     if (wants(`${tag}-block`)) { await cam(QUARTER); await key("f", true); await shot(`${tag}-block`, 8); await key("f", false); await settle(4); }
   };
   await still("bare");
+  // another player, standing 2 m in front of us and facing back
+  if (wants("remote")) {
+    const acts = [["remote-bare", "-----", "wpn_iron_sword", "none"], ["remote-iron", "iiiii", "wpn_iron_sword", "none"], ["remote-attack", "iiiii", "wpn_iron_sword", "light1"], ["remote-block", "iiiii", "wpn_iron_sword", "block"], ["remote-bow", "lllll", "wpn_hunting_bow", "none"]];
+    for (let i = 0; i < acts.length; i++) {
+      const [n, ar, w, a] = acts[i];
+      if (!wants(n)) continue;
+      const x = spot[0] - 5 * i, z = spot[1] - 1.5 * i; // apart, so one ghost never stands in another's picture
+      await V("teleport", x, z, "over"); await V("face", 0.6, 0.12, 0.6);
+      await V("ghost", LOOK, ar, w, a); await settle(20);
+      await V("camDistance", 1.2); await V("face", 0.6 + 0.9, 0.1, 0.6);
+      await page.keyboard.press("v"); await V("face", 0.6, 0.12, 0.6); await shot(n, 16); await page.keyboard.press("v"); await settle(6);
+    }
+  }
   await V("wield", "wpn_iron_sword"); await V("wield", "arm_oak_shield"); await settle(10);
   await still("armed"); await move("armed"); await fight("armed");
   if (wants("first")) {
@@ -56,18 +70,5 @@ try {
   await still("iron"); await move("iron"); await fight("iron");
   if (wants("first")) { await page.keyboard.press("v"); await shot("first-iron", 14); await page.keyboard.press("v"); await settle(10); }
   if (wants("bow")) { await V("wield", "wpn_hunting_bow"); await settle(12); await cam(QUARTER); await shot("bow-quarter"); await cam(BACK); await shot("bow-back"); }
-  // another player, standing 2 m in front of us and facing back
-  if (wants("remote")) {
-    const acts = [["remote-bare", "-----", "wpn_iron_sword", "none"], ["remote-iron", "iiiii", "wpn_iron_sword", "none"], ["remote-attack", "iiiii", "wpn_iron_sword", "light1"], ["remote-block", "iiiii", "wpn_iron_sword", "block"], ["remote-bow", "lllll", "wpn_hunting_bow", "none"]];
-    for (let i = 0; i < acts.length; i++) {
-      const [n, ar, w, a] = acts[i];
-      if (!wants(n)) continue;
-      const x = spot[0] + 9 * (i + 1), z = spot[1] + 6 * i; // apart, so one ghost never stands in another's picture
-      await V("teleport", x, z, "over"); await V("face", 0.6, 0.12, 0.6);
-      await V("ghost", LOOK, ar, w, a); await settle(20);
-      await V("camDistance", 1.2); await V("face", 0.6 + 0.9, 0.1, 0.6);
-      await page.keyboard.press("v"); await V("face", 0.6, 0.12, 0.6); await shot(n, 16); await page.keyboard.press("v"); await settle(6);
-    }
-  }
   console.log("errors", h.errors.length, h.errors.slice(0, 4).join(" | "));
 } finally { writeFileSync(`${out}/counts.json`, JSON.stringify(counts, null, 1)); await h.browser.close(); }

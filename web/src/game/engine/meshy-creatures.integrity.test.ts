@@ -266,7 +266,7 @@ describe('pinned shipped values', () => {
     assert.equal(a.wiring, 'variant');
     assert.equal(a.rig, 'meshy');
     assert.equal(a.skins, 1);
-    assert.equal(a.animations, 3);
+    assert.equal(a.animations, 7);
   });
 });
 

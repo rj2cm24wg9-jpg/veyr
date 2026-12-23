@@ -1,12 +1,12 @@
-// The boar and the hounds in the kingdom, the crocodile in the Mire, the skeletons on the ash road: each wears its own body, moves, strikes and
-// falls.   node scripts/beast-check.mjs --url http://127.0.0.1:4173/ --out /tmp/beasts [--only boar,croc,hound,skeleton] [--quality low]
+// The boar and the hounds in the kingdom, the crocodile in the Mire, the skeletons on the ash road, the bandits and the orc warlord: each wears its own body, moves, strikes and
+// falls.   node scripts/beast-check.mjs --url http://127.0.0.1:4173/ --out /tmp/beasts [--only boar,croc,hound,skeleton,bandit,warlord] [--quality low]
 import { mkdirSync } from "node:fs";
 import { arg, open, OX } from "./lib/harness.mjs";
 
 const out = arg("out", "/tmp/beasts"); mkdirSync(out, { recursive: true });
 const only = arg("only", "boar,croc").split(",");
 const h = await open({ url: arg("url", "http://127.0.0.1:4173/"), width: 844, height: 390, quality: arg("quality", "low"), touch: true, query: "?bench=1" });
-const PLACES = { boar: [OX.kingdom - 60, 72, "kingdom"], croc: [OX.mire + 60, 10, "mire"], hound: [OX.kingdom - 96, -66, "kingdom"], skeleton: [OX.waste - 8, -120, "waste"] };
+const PLACES = { boar: [OX.kingdom - 60, 72, "kingdom"], croc: [OX.mire + 60, 10, "mire"], hound: [OX.kingdom - 96, -66, "kingdom"], skeleton: [OX.waste - 8, -120, "waste"], bandit: [OX.kingdom + 94, -84, "kingdom"], warlord: [-52, 102, "over"] };
 let failed = 0;
 const check = (ok, what) => { console.log((ok ? "ok   " : "FAIL ") + what); if (!ok) failed++; };
 const stand = [];

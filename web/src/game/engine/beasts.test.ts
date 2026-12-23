@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { ANIMAL_BODIES, BEAST_CLIPS, BEAST_MODELS, beastLow, RAIDER_BODY, RAIDER_CLIPS } from "./beasts.ts";
+import { ANIMAL_BODIES, BANDIT_BODY, BANDIT_CLIPS, BEAST_CLIPS, BEAST_MODELS, beastLow, clipsOf, RAIDER_BODY, RAIDER_CLIPS, WARLORD_BODY } from "./beasts.ts";
 import { LOW_TIER_MODELS } from "./lowTier.ts";
 
 const web = new URL("../../../", import.meta.url);
@@ -27,9 +27,9 @@ test("mobs.ts wears them all", () => {
 });
 
 test("each, and its Low copy, is skinned, one draw, and has every clip the game asks its kind for", () => {
-  for (const url of BEAST_MODELS.flatMap((u) => [u, beastLow(u)])) {
+  for (const [url, clips] of BEAST_MODELS.flatMap((u) => [[u, clipsOf(u)], [beastLow(u), clipsOf(u)]] as const)) {
     const g = gltf(url);
-    assert.deepEqual(g.animations?.map((a) => a.name).sort(), url.includes("raider") ? RAIDER_CLIPS : BEAST_CLIPS, url);
+    assert.deepEqual(g.animations?.map((a) => a.name).sort(), clips, url);
     assert.equal(g.skins?.length, 1, url);
     assert.equal(g.meshes.flatMap((m) => m.primitives).length, 1, url);
     assert.ok("JOINTS_0" in g.meshes[0].primitives[0].attributes, url);
@@ -43,10 +43,10 @@ test("the clips are the ones play/mobs.ts plays", () => {
   for (const clip of BEAST_CLIPS) assert.ok(block.includes(`"${clip}"`), clip);
 });
 
-test("Low takes the light copy: at most 3,000 triangles", () => {
+test("Low takes the light copy: at most 3,000 triangles, 5,500 for the one warlord", () => {
   for (const url of BEAST_MODELS) {
     assert.equal(LOW_TIER_MODELS[url], beastLow(url));
-    assert.ok(tris(gltf(beastLow(url))) <= 3000, url);
+    assert.ok(tris(gltf(beastLow(url))) <= (url === WARLORD_BODY ? 5500 : 3000), url);
     assert.ok(tris(gltf(beastLow(url))) < tris(gltf(url)), url);
   }
 });
@@ -62,4 +62,15 @@ test("the hound's two bodies are asked for the same clips", () => {
   const husky = gltf("/models/animal_husky.glb").animations?.map((a) => a.name) ?? [];
   assert.ok(ANIMAL_BODIES.some((u) => u.includes("amberfang")));
   for (const clip of BEAST_CLIPS) assert.ok(husky.includes(clip), clip);
+});
+
+test("the bandit has every clip a Gobkit body is asked for, and hands for its weapon", () => {
+  const src = text("src/game/play/mobs.ts"), from = src.indexOf("private animateGob(");
+  const block = src.slice(from, src.indexOf("\n  }", from));
+  for (const clip of BANDIT_CLIPS) assert.ok(block.includes(`"${clip}"`), clip);
+  for (const url of [BANDIT_BODY, beastLow(BANDIT_BODY)]) for (const slot of ["handslot.r", "handslot.l"]) assert.ok(gltf(url).nodes?.some((n) => n.name === slot), `${url} ${slot}`);
+});
+
+test("the warlord idles, reels and falls by the shared names", () => {
+  for (const url of [WARLORD_BODY, beastLow(WARLORD_BODY)]) for (const clip of ["Idle", "Idle_Combat", "Hit_A", "Death_A"]) assert.ok(gltf(url).animations?.some((a) => a.name === clip), `${url} ${clip}`);
 });

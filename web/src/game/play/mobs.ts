@@ -1107,8 +1107,8 @@ const MODELS: Partial<Record<MobKind, Worn>> = {
 /** Meshy-named clips: the Warlord's GLB carries its own clip names (Running, Walking,
  *  Attack, Axe_Spin_Attack), not the shared adventurer set — and the shared clips
  *  target a Blender rig the Warlord does not have, so `adv` cannot animate it.
- *  Death/Hit/Idle have no Warlord equivalent: those states hold the last pose
- *  (the corpse sinks after 3.5 s, as for every mob).
+ *  Idle, Idle_Combat, Hit_A and Death_A carry the shared names, so they need no
+ *  alias (scripts/beasts/men.py).
  *  The skeletons, the Raider included, are unaffected: their files carry the shared names. */
 const CLIP_ALIAS: Partial<Record<MobKind, Partial<Record<string, string>>>> = {
   warlord: {
@@ -1387,7 +1387,7 @@ export class Mob {
     else if (this.state === "active") a.pose(this.atk?.tellPose === "cast" && a.has("Special") ? "Special" : hit, dt, 0.35 + k * 0.45, 1, 30);
     else if (this.speed > this.cfg.run * 0.75) a.pose(clip("Run", "Walk", "idle"), dt, undefined, Math.max(0.7, this.speed / 4.2));
     else if (this.speed > 0.25) a.pose(clip("Walk", "idle"), dt, undefined, Math.max(0.7, this.speed / 1.4));
-    else a.pose(clip("Idle", "idle"), dt, undefined, 1, 5);
+    else a.pose(clip(this.aggro ? "Idle_Combat" : "Idle", "Idle", "idle"), dt, undefined, 1, 5);
   }
 
   get max() {

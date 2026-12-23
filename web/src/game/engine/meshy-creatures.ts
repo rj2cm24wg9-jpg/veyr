@@ -75,6 +75,6 @@ export const MESHY_CREATURES: readonly MeshyCreaturesAsset[] = [
     key: 'shared_mob_pathfinder_a', file: 'shared_mob_pathfinder_a.glb', gateClass: 'creature', tris: 10215,
     sourceFile: '05-mammals-wildlife/browser-download-20261208T134612.325234608Z-32-Meshy_AI_Arctic_Pathfinder_20260925_animate.glb',
     mobKind: 'bandit', wiring: 'variant',
-    skins: 1, animations: 3, rig: RIG, ...LIC,
+    skins: 1, animations: 7, rig: RIG, ...LIC, // clips and coat: scripts/beasts/men.py
   },
 ];

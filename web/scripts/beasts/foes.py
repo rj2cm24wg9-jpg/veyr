@@ -12,7 +12,7 @@ In Blender both face -Y, with +X on their left.
 """
 import bpy, math, os, sys
 import numpy as np
-from mathutils import Matrix, Vector
+from mathutils import Matrix, Quaternion, Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from animate import FPS, OUT, SRC, TAU, bake, bump, ease, export, light_copy, sin, tris
@@ -143,48 +143,43 @@ for side, s in (("Left", "l"), ("Right", "r")):
 FROM["Bone_020"], FROM["Bone_025"] = "hand.l", "hand.r"  # a second pair of hand bones, beside the named ones
 
 
-def raider():
-    arm, (mesh,) = fresh("shared_mob_raider_a")
-    kit, parts = bring("skeleton_warrior")
-    for o in parts:
-        bpy.data.objects.remove(o)
-    slots = {s: kit.matrix_world @ kit.data.bones[f"handslot.{s}"].matrix_local for s in "lr"}
-    grip = {s: slots[s].translation - kit.matrix_world @ kit.data.bones[f"hand.{s}"].head_local for s in "lr"}
-    bpy.context.view_layer.objects.active = arm
-    bpy.ops.object.mode_set(mode="EDIT")
-    inv = arm.matrix_world.inverted()
-    for s, side in (("l", "Left"), ("r", "Right")):
-        eb = arm.data.edit_bones
-        b = eb.new(f"handslot.{s}")
-        b.head, b.tail = (0, 0, 0), (0, .1, 0)
-        hand = eb[M + side + "Hand"]
-        place = slots[s].to_3x3().normalized().to_4x4()
-        place.translation = arm.matrix_world @ hand.head + Vector((grip[s].x * 1.3, grip[s].y, -.03))
-        b.matrix = inv @ place
-        b.parent = hand
-    bpy.ops.object.mode_set(mode="OBJECT")
+def level_arms(arm):
+    """What turns each arm bone from a lowered rest pose to the stock skeleton's level one."""
+    at = lambda b: arm.matrix_world @ arm.data.bones[b].head_local
+    turn = {}
+    for side, x in (("Left", 1), ("Right", -1)):
+        chain = [M + side + b for b in ("Arm", "ForeArm", "Hand", "HandMiddle4")]
+        for a, b in zip(chain, chain[1:]):
+            turn[a] = (at(b) - at(a)).rotation_difference(Vector((x, 0, 0)))
+    return turn
 
+
+def retarget(arm, mesh, kit, clips, scale, level=False, spread=0):
+    """Plays the stock skeleton's clips ({its name: ours}) on another body and keys the result. `scale`: leg length over the skeleton's."""
+    inv = arm.matrix_world.inverted()
     source = {a.name.split("|")[-1]: a for a in bpy.data.actions}
-    arm.animation_data_clear()
-    arm.animation_data_create()
+    if not arm.animation_data:
+        arm.animation_data_create()
+    for tr in arm.animation_data.nla_tracks:
+        tr.mute = True
     kit.animation_data_create()
     for tr in list(kit.animation_data.nla_tracks):
         kit.animation_data.nla_tracks.remove(tr)
     rot = lambda m: m.to_3x3().normalized().to_quaternion()
     kw, aw = rot(kit.matrix_world), rot(arm.matrix_world)
     rest = lambda o, w, b: w @ rot(o.data.bones[b].matrix_local)
-    scale = 1.75  # leg length, raider over stock skeleton
+    flat = level_arms(arm) if level else {}
     order = [b.name for b in arm.data.bones]
     hips = M + "Hips"
     sc = bpy.context.scene
-    for clip in CLIPS:
+    for clip, called in clips.items():
         src = source[clip]
         kit.animation_data.action = src
         if hasattr(kit.animation_data, "action_slot") and src.slots:
             kit.animation_data.action_slot = src.slots[0]
         first, last = src.frame_range
         n = max(6, round((last - first) / 2))
-        act = bpy.data.actions.new("raider_" + clip)
+        act = bpy.data.actions.new(f"{arm.name}_{called}")
         act.use_fake_user = True
         for i in range(n + 1):
             f = first + (last - first) * i / n
@@ -198,7 +193,9 @@ def raider():
                 mine = rest(arm, aw, name)
                 if name in FROM:
                     k = FROM[name]
-                    q = kw @ rot(kit.pose.bones[k].matrix) @ rest(kit, kw, k).inverted() @ mine
+                    q = kw @ rot(kit.pose.bones[k].matrix) @ rest(kit, kw, k).inverted() @ flat.get(name, Quaternion()) @ mine
+                    if spread and any(name.endswith(e) for e in ("Arm", "Hand")):  # arms clear of a broad chest
+                        q = Quaternion((0, 1, 0), math.radians(-spread if "Left" in name else spread)) @ q
                 elif bone.parent:
                     q = world[bone.parent.name] @ rest(arm, aw, bone.parent.name).inverted() @ mine
                 else:
@@ -225,12 +222,37 @@ def raider():
                     arm.pose.bones[name].keyframe_insert("rotation_quaternion", frame=1 + f - first)
             root.keyframe_insert("location", frame=1 + f - first)
         tr = arm.animation_data.nla_tracks.new()
-        tr.name = clip
-        tr.strips.new(clip, 1, act)
+        tr.name = called
+        tr.strips.new(called, 1, act)
         tr.mute = True
     arm.animation_data.action = None
     for pb in arm.pose.bones:
         pb.matrix_basis = Matrix()
+
+
+def raider():
+    arm, (mesh,) = fresh("shared_mob_raider_a")
+    kit, parts = bring("skeleton_warrior")
+    for o in parts:
+        bpy.data.objects.remove(o)
+    slots = {s: kit.matrix_world @ kit.data.bones[f"handslot.{s}"].matrix_local for s in "lr"}
+    grip = {s: slots[s].translation - kit.matrix_world @ kit.data.bones[f"hand.{s}"].head_local for s in "lr"}
+    bpy.context.view_layer.objects.active = arm
+    bpy.ops.object.mode_set(mode="EDIT")
+    inv = arm.matrix_world.inverted()
+    for s, side in (("l", "Left"), ("r", "Right")):
+        eb = arm.data.edit_bones
+        b = eb.new(f"handslot.{s}")
+        b.head, b.tail = (0, 0, 0), (0, .1, 0)
+        hand = eb[M + side + "Hand"]
+        place = slots[s].to_3x3().normalized().to_4x4()
+        place.translation = arm.matrix_world @ hand.head + Vector((grip[s].x * 1.3, grip[s].y, -.03))
+        b.matrix = inv @ place
+        b.parent = hand
+    bpy.ops.object.mode_set(mode="OBJECT")
+
+    arm.animation_data_clear()
+    retarget(arm, mesh, kit, {c: c for c in CLIPS}, 1.75)
     bpy.data.objects.remove(kit)
     mesh.data.materials.clear()
     export(f"{OUT}/raider.glb")
@@ -241,5 +263,6 @@ def raider():
     print("FOE raider light", tris(low))
 
 
-hound()
-raider()
+if __name__ == "__main__":
+    hound()
+    raider()

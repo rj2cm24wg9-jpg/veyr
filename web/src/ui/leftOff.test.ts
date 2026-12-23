@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
-import { dayPart, follow, lastSeen, leftOff } from "./leftOff.ts";
+import { dayPart, follow, lastSeen, leftOff, resumeAt } from "./leftOff.ts";
 
 const kept = new Map<string, string>();
 Object.defineProperty(globalThis, "localStorage", { configurable: true, value: { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) } });
@@ -17,6 +17,12 @@ test("played on another device since, or in another world, or never noted here: 
   assert.deepEqual(leftOff({ last_world: "w", play_seconds: 5000 }, [world], seen), realm);
   assert.deepEqual(leftOff({ last_world: "w", play_seconds: 590 }, [world], { ...seen, code: "ZZZ999" }), realm);
   assert.deepEqual(leftOff({ last_world: "w", play_seconds: 590 }, [world], null), realm);
+});
+test("going back is to that world as it is now, at the place they stood", () => {
+  const r = resumeAt({ last_world: "w", play_seconds: 590 }, [{ ...world, id: "other" }, world], seen);
+  assert.equal(r?.world, world);
+  assert.equal(r?.place, "The Giant Forest");
+  assert.equal(resumeAt({ last_world: null, play_seconds: 0 }, [world], null), null);
 });
 test("nobody who has not set out, or whose world is gone, left off anywhere", () => {
   assert.equal(leftOff({ last_world: null, play_seconds: 0 }, [world], null), null);

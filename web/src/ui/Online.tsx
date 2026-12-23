@@ -3,7 +3,7 @@ import type { GameApi } from "../game/Game";
 import { ITEMS } from "../game/data/items";
 import { importLegacySolo, importLocalSaves } from "../net/migrate";
 import { Realm, normalizeCode, type CharacterJson, type EnterJson, type Profile, type WorldCard } from "../net/realm";
-import { HeroJourney } from "./HeroJourney";
+import { HeroJourney, HeroPlate } from "./HeroJourney";
 import { forget, setOut } from "./heroJourney.ts";
 import { Glyph } from "./icons";
 import { follow, forgetSeen, lastSeen, leftOff } from "./leftOff.ts";
@@ -238,7 +238,7 @@ export function Online({ api, back, newCharacter, editLook, solo = false }: { ap
   const zoom = useRef(0);
   const zoomTo = (z: number) => api.zoomPreview((zoom.current = clampZoom(z)));
   const onDragDown = (e: React.PointerEvent) => {
-    if ((e.target as HTMLElement).closest("button, input, a, .vm-select-panel")) return;
+    if ((e.target as HTMLElement).closest("button, input, a, .vm-select-panel, .vm-select-plate")) return;
     table.current.down({ id: e.pointerId, x: e.clientX, y: e.clientY });
   };
   const onDragMove = (e: React.PointerEvent) => {
@@ -565,7 +565,7 @@ export function Online({ api, back, newCharacter, editLook, solo = false }: { ap
                 </div>
                 <div className="vm-card-actions">
                   <button
-                    className="vm-mbtn small primary"
+                    className={`vm-mbtn small ${c.id === charId ? "" : "primary"}`}
                     onClick={(e) => {
                       e.stopPropagation();
                       pick(c);
@@ -622,6 +622,10 @@ export function Online({ api, back, newCharacter, editLook, solo = false }: { ap
           </div>
           {solo && realm && <SaveFile realm={realm} setErr={setErr} />}
         </div>
+        {char && (
+          <HeroPlate c={char} worlds={profile?.worlds ?? []} seen={lastSeen(char.id)} join={code.length === 6 ? code : ""} onChoose={() => pick(char)}
+            onResume={(w) => void enter(`Entering ${w.name}…`, () => realm!.enter(w.id, char.id), "chars")} />
+        )}
       </div>
       </>
     );

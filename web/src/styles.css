@@ -857,6 +857,38 @@ input {
   color: rgba(var(--parch-rgb), 0.55);
   text-shadow: 0 1px 6px rgba(0, 0, 0, 0.8);
 }
+@media (orientation: portrait) {
+  /* upright: the hero and their controls above, the choices below, and Create always in reach */
+  .vm-creator.vm-heroes {
+    background: linear-gradient(0deg, rgba(10, 8, 6, 0.96) 48%, rgba(10, 8, 6, 0) 58%);
+  }
+  .vm-heroes .vm-hero-panel {
+    width: 100%;
+    height: 50%;
+    padding-bottom: 0;
+  }
+  .vm-hero-blurb {
+    display: none;
+  }
+  .vm-hero-panel .vm-creator-actions {
+    position: sticky;
+    bottom: 0;
+    padding: 8px 0 10px;
+    background: rgb(12, 10, 8);
+  }
+  .vm-hero-stage {
+    position: absolute;
+    inset: var(--sat) 0 50%;
+  }
+  .vm-hero-light {
+    left: 8px;
+    right: auto;
+  }
+  .vm-hero-light button,
+  .vm-hero-zoom {
+    min-height: 44px;
+  }
+}
 @media (max-height: 460px) {
   .vm-hero-blurb {
     min-height: 0;
@@ -2907,6 +2939,75 @@ input {
 .vm-select {
   /* drags on the empty half turn the hero; the panel keeps its own scrolling */
   touch-action: none;
+}
+.vm-select-plate {
+  /* in the open beside the hero, clear of the panel and of their cloak */
+  position: absolute;
+  right: calc(14px + var(--sar));
+  bottom: calc(14px + var(--sab));
+  width: min(250px, 27vw);
+  padding: 12px 14px 14px;
+  border: 1px solid rgba(var(--gold-rgb), 0.45);
+  border-radius: var(--r-xl);
+  background: linear-gradient(180deg, rgba(44, 32, 40, 0.86), rgba(20, 14, 18, 0.9));
+}
+.vm-select-plate .vm-mbtn {
+  width: 100%;
+  min-height: 46px;
+  margin-top: 4px;
+  display: block;
+  white-space: normal;
+  text-align: center;
+}
+.vm-plate-when b {
+  display: block;
+  color: var(--bone);
+  font-family: var(--font-display);
+  font-size: var(--fs-body-l);
+  font-weight: 600;
+}
+.vm-plate-when span {
+  display: block;
+  overflow-wrap: anywhere;
+}
+@media (orientation: portrait) {
+  /* The menu camera stands the hero right of centre, for the panel on the left. Upright there is no left: the
+     picture is made wider than the screen and slid over, so they stand whole in the middle of its upper half. */
+  .vm-root:has(.vm-select, .vm-heroes) .vm-canvas {
+    top: 0;
+    left: -27vh;
+    width: calc(100vw + 27vh);
+    height: 50vh;
+  }
+  .vm-select .vm-select-panel {
+    height: 31%;
+  }
+  .vm-select .vm-select-panel .vm-sub {
+    display: none;
+  }
+  .vm-select-panel .vm-panel-head h2 {
+    font-size: var(--fs-body);
+    white-space: nowrap;
+  }
+  .vm-select .vm-select-cards {
+    flex: none;
+    overflow: visible;
+  }
+  .vm-select-plate {
+    left: calc(12px + var(--sal));
+    right: calc(12px + var(--sar));
+    bottom: calc(31% + 8px);
+    width: auto;
+    padding: 10px 14px 12px;
+  }
+  .vm-plate-when {
+    display: flex;
+    gap: 10px;
+    align-items: baseline;
+  }
+  .vm-select-light {
+    background: radial-gradient(ellipse 60% 30% at 50% 23%, #92795c 0%, #74604a 45%, #282036 82%, #1a1628 100%);
+  }
 }
 .vm-select-panel {
   /* room for the card rows; portrait keeps the creator's bottom-sheet rule */

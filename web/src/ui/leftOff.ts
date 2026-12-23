@@ -12,13 +12,20 @@ const SLACK = 120;
 
 export const dayPart = (h: number) => (h >= 20.5 || h < 5.5 ? "night" : h < 7.5 ? "dawn" : h < 12 ? "morning" : h < 17.5 ? "afternoon" : "dusk");
 
-/** One line for the card, or null for someone who has not set out yet (or whose world is gone). */
-export function leftOff(c: Pick<CharacterJson, "last_world" | "play_seconds">, worlds: Pick<WorldCard, "id" | "code" | "name" | "day" | "hour">[], seen: Seen | null): { place: string; when: string } | null {
-  const w = worlds.find((x) => x.id === c.last_world);
-  if (!w) return null;
-  const mine = seen && seen.code === w.code && c.play_seconds <= seen.play + SLACK ? seen : null;
-  const at = mine ?? w;
-  return { place: mine?.place ?? w.name, when: `Day ${at.day}, ${dayPart(at.hour)}` };
+type Card = Pick<WorldCard, "id" | "code" | "name" | "day" | "hour">;
+type Who = Pick<CharacterJson, "last_world" | "play_seconds">;
+/** The world a character goes back to and what to call the spot, or null for someone who has not set out yet (or whose world is gone). */
+export function resumeAt<W extends Card>(c: Who, worlds: W[], seen: Seen | null): { world: W; place: string; seen: Seen | null } | null {
+  const world = worlds.find((x) => x.id === c.last_world);
+  if (!world) return null;
+  const mine = seen && seen.code === world.code && c.play_seconds <= seen.play + SLACK ? seen : null;
+  return { world, place: mine?.place ?? world.name, seen: mine };
+}
+
+/** One line for the card: the place, and when that was. */
+export function leftOff(c: Who, worlds: Card[], seen: Seen | null): { place: string; when: string } | null {
+  const r = resumeAt(c, worlds, seen), at = r && (r.seen ?? r.world);
+  return at && { place: r.place, when: `Day ${at.day}, ${dayPart(at.hour)}` };
 }
 
 const key = (id: string) => `veyrmarch.leftoff.${id}`;

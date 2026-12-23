@@ -1,13 +1,13 @@
 // A hero's progress, there and back: pick, turn and confirm a hero, enter the world as them, play Tanic's first
 // errand to its reward, save and quit, and find that progress on the character list, also after a reload.
-// Menus are pressed with a real mouse, or real touches with --phone 1; the walking between places is skipped.
-//   node scripts/hero-journey.mjs --url http://127.0.0.1:4173/ --out DIR [--phone 1]
+// Menus are pressed with a real mouse, or real touches at the two phone sizes; the walking between places is skipped.
+//   node scripts/hero-journey.mjs --url http://127.0.0.1:4173/ --out DIR [--size desktop|phone|portrait]
 import { mkdirSync } from "node:fs";
 import { arg, open } from "./lib/harness.mjs";
 
 const out = arg("out", "/tmp/hero-journey"), url = arg("url", "http://127.0.0.1:4173/"); mkdirSync(out, { recursive: true });
-const phone = !!arg("phone", ""), tag = phone ? "phone" : "desktop";
-const h = await open({ url, width: phone ? 844 : 1280, height: phone ? 390 : 720, quality: "low", touch: phone });
+const size = arg("size", "desktop"), phone = size !== "desktop", tag = size;
+const h = await open({ url, width: { desktop: 1280, phone: 844, portrait: 390 }[size], height: { desktop: 720, phone: 390, portrait: 844 }[size], quality: "low", touch: phone });
 const { page: p, V, settle } = h, t0 = Date.now();
 p.setDefaultTimeout(60000);
 let failed = 0;
@@ -27,7 +27,19 @@ const press = async (sel, timeout = 60000) => {
 };
 const button = (t) => press(`button:text-matches("^${t}", "i")`);
 const until = async (ok, what, tries = 90) => { for (let i = 0; i < tries; i++) { if (await ok()) return; await p.waitForTimeout(400); } throw new Error("never: " + what); };
-const journey = () => p.locator(".vm-card.sel .vm-journey").innerText();
+const journey = async () => (await p.locator(".vm-card.sel .vm-journey").innerText()) + "\n" + (await p.locator(".vm-select-plate").innerText());
+/** The plate beside the hero: whole, on screen, clear of the list, and its action a full-size target with nothing over it. */
+const plate = async (when) => {
+  const bad = await p.evaluate(() => {
+    const r = (q) => document.querySelector(q).getBoundingClientRect(), a = r(".vm-select-plate"), l = r(".vm-select-panel"), b = r(".vm-select-plate .vm-mbtn"), bad = [];
+    if (a.left < 0 || a.top < 0 || a.right > innerWidth || a.bottom > innerHeight) bad.push("off screen");
+    if (a.left < l.right && l.left < a.right && a.top < l.bottom && l.top < a.bottom) bad.push("over the list");
+    if (b.height < 44 || b.width < 120) bad.push(`action ${b.width}x${b.height}`);
+    if (!document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)?.closest(".vm-select-plate .vm-mbtn")) bad.push("action covered");
+    return bad;
+  });
+  check(bad.length === 0, `${when}: the plate fits beside the hero and its action can be pressed (${bad})`);
+};
 const count = async (id) => Number((await V("state")).items.find((s) => s.startsWith(id + ":"))?.split(":")[1] ?? 0);
 async function talkTanic() {
   await until(async () => {
@@ -47,7 +59,7 @@ async function gather(kind, id, n) {
   }, `${n} ${id}`, 40);
 }
 /** Nothing in the panel is cut off sideways or drawn outside the screen. */
-const fits = () => p.evaluate(() => [...document.querySelectorAll(".vm-left-off, .vm-journey, .vm-journey *, .vm-card.sel button, .vm-hero-panel .vm-mbtn")]
+const fits = () => p.evaluate(() => [...document.querySelectorAll(".vm-left-off, .vm-select-plate, .vm-journey, .vm-journey *:not(button), .vm-card.sel button, .vm-hero-panel .vm-mbtn")]
   .filter((e) => { const r = e.getBoundingClientRect(); return r.width && (r.left < 0 || r.right > innerWidth + 0.5 || e.closest(".vm-journey") && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== "inline"); }).map((e) => e.className || e.tagName));
 try {
   await p.goto(url); await p.waitForSelector(".vm-title");
@@ -62,8 +74,8 @@ try {
   check(!(await p.locator(".vm-left-off").count()), "someone who has not set out has left off nowhere");
   check(/Aldric/.test(fresh) && /0 \/ [\d,]+ XP to level 2/.test(fresh) && /Speak to Tanic/.test(fresh) && !/since you set out/i.test(fresh), "the list names the hero, an empty level bar and the first step, with no news yet");
   check((await fits()).length === 0, `it fits (${await fits()})`); await settle(3); await shot("2-list-new");
-  check(await p.evaluate(() => [".vm-card.sel .vm-mbtn.primary", ".vm-card.sel .vm-journey"].every((q) => { const r = document.querySelector(q).getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })), "Play and the progress show without scrolling");
-  await press(".vm-card.sel .vm-mbtn.primary"); await button("(New World|Create)"); await button("Create");
+  await plate("new hero"); check(/begin in hearthfen/i.test(fresh), "a new hero's action names where they begin");
+  await press(".vm-select-plate .vm-mbtn"); await button("(New World|Create)"); await button("Create");
   await until(async () => (await p.evaluate(() => window.__veyr?.state?.().mode)) === "play", "in the world", 600);
   await settle(6); await shot("3-world");
   const objective = (await V("objective")).text;
@@ -78,6 +90,10 @@ try {
   await talkTanic();
   await until(async () => /Sera/.test((await V("objective")).text ?? ""), "Tanic pays and Sera is next");
   await V("renderMin", 1); await settle(4); await shot("4-rewarded"); check(true, "Tanic's errand is done in the world");
+  // leave from somewhere other than the start, so that going back there means something
+  for (let i = 1; i <= 3; i++) { await V("teleport", 6, 9.5 + i * 14, "over"); await settle(4); await V("beat"); await p.waitForTimeout(3500); }
+  const stood = await V("state"), stoodIn = await p.evaluate(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => k.startsWith("veyrmarch.leftoff."))) ?? "{}").place);
+  check(stoodIn === "The Giant Forest", `they leave from ${stoodIn}`);
   if (phone) await press('[aria-label="Menu"]'); else await p.keyboard.press("Escape");
   await p.waitForSelector(".vm-game-menu"); await button("Save and quit");
   const back = async (when) => {
@@ -85,15 +101,16 @@ try {
     const j = await journey();
     check(/since you set out/i.test(j) && /The Bell Rang finished/.test(j) && /\+\d+ XP/.test(j) && /\+10 crowns/.test(j), `${when}: the list tells what the visit earned`);
     check(/1 quest done/.test(j) && /Speak to Sera/.test(j) && !/\b0 \/ /.test(j), `${when}: the bar has moved and Sera is next`);
+    await plate(when); check(/Day 1, morning/.test(j) && /continue in the giant forest/i.test(j), `${when}: the plate tells the world's hour and names where they resume`);
     const left = await p.locator(".vm-card.sel .vm-left-off").innerText();
-    check(/left off\s*Hearthfen · Day 1, morning/i.test(left), `${when}: the card tells where and when they left off (${left})`);
+    check(/left off\s*The Giant Forest · Day 1, morning/i.test(left), `${when}: the card tells where and when they left off (${left})`);
     console.log("     " + j.replace(/\n+/g, " | "));
     check((await fits()).length === 0, `${when}: it fits (${await fits()})`);
   };
   await back("on return"); await p.locator(".vm-card.sel").scrollIntoViewIfNeeded(); await settle(3); await shot("5-list-progress");
   await p.goto(url); await p.waitForSelector(".vm-title"); await button("Single Player"); await back("after a reload");
   // the list's preview is the picker's turntable: turn, then come in close
-  const [x, y] = phone ? [640, 200] : [900, 380];
+  const [x, y] = { desktop: [900, 380], phone: [540, 150], portrait: [195, 200] }[size];
   if (phone) {
     const cdp = await p.context().newCDPSession(p), touch = (type, pts) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
     await touch("touchStart", [[x, y]]); for (let i = 1; i <= 6; i++) await touch("touchMove", [[x + i * 15, y]]); await touch("touchEnd", []); await settle(4); await shot("6-turned");
@@ -107,8 +124,12 @@ try {
   await button("New Character"); await p.waitForSelector(".vm-heroes"); await p.locator(".vm-heroes input").fill("Second"); await button("Create$");
   await p.waitForFunction(() => document.querySelector(".vm-card.sel b")?.textContent === "Second"); await p.waitForTimeout(2500); await shot("8-two-heroes");
   const others = await p.evaluate(() => [...document.querySelectorAll(".vm-select-cards .vm-card")].map((e) => `${e.querySelector("b").textContent}: ${e.querySelector(".vm-left-off")?.textContent ?? "-"}`));
-  check(others.length === 2 && others.some((o) => /^Tester: Left off Hearthfen/.test(o)) && others.includes("Second: -"), `every returning hero's card tells it (${others.join("; ")})`);
-  await press(".vm-card:not(.sel) .vm-mbtn.primary"); await p.waitForSelector("text=/Playing as/"); check(true, "Play still answers after turning and zooming");
+  check(others.length === 2 && others.some((o) => /^Tester: Left off The Giant Forest/.test(o)) && others.includes("Second: -"), `every returning hero's card tells it (${others.join("; ")})`);
+  await press(".vm-card:not(.sel) .vm-card-main"); await p.waitForFunction(() => /continue in/i.test(document.querySelector(".vm-select-plate .vm-mbtn")?.textContent)); await p.waitForTimeout(1500);
+  await press(".vm-select-plate .vm-mbtn");
+  await until(async () => (await p.evaluate(() => window.__veyr?.state?.().mode)) === "play", "back in the world", 600);
+  await settle(6); const again = await V("state"); await shot("9-resumed");
+  check(Math.hypot(again.x - stood.x, again.z - stood.z) < 6 && again.zone === stood.zone, `one press takes them back to where they stood (${stood.x.toFixed(0)},${stood.z.toFixed(0)} to ${again.x.toFixed(0)},${again.z.toFixed(0)})`);
   check(h.errors.length === 0, `no page errors (${h.errors.slice(0, 3).join(" | ")})`);
 } catch (e) { check(false, e.message.slice(0, 500)); await shot("fail").catch(() => {}); } finally { await h.browser.close(); }
 process.exit(failed ? 1 : 0);

@@ -1,7 +1,8 @@
 import { useMemo } from "react";
 import { heroOf } from "../game/heroes";
-import type { CharacterJson } from "../net/realm";
+import type { CharacterJson, WorldCard } from "../net/realm";
 import { earned, journeyOf, lastSetOut, markOf, newJourney, type NextStep } from "./heroJourney.ts";
+import { dayPart, resumeAt, type Seen } from "./leftOff.ts";
 
 const Next = ({ label, next }: { label: string; next: NextStep }) => (
   <p className="vm-journey-next">
@@ -12,7 +13,7 @@ const Next = ({ label, next }: { label: string; next: NextStep }) => (
   </p>
 );
 
-/** The chosen character's progress on the character list: what the last visit earned, the level, and what comes next. */
+/** The chosen character's progress on the character list: what the last visit earned, the level and the tally. What comes next is beside the hero (HeroPlate). */
 export function HeroJourney({ c }: { c: CharacterJson }) {
   const j = useMemo(() => journeyOf(c), [c]);
   const news = useMemo(() => earned(lastSetOut(c.id), markOf(c)), [c]);
@@ -29,8 +30,22 @@ export function HeroJourney({ c }: { c: CharacterJson }) {
         </div>
       )}
       <p className="vm-journey-tally">{tally}</p>
-      {j.next && <Next label="Next" next={j.next} />}
     </div>
+  );
+}
+
+/** Beside the chosen hero: their world and its hour, their next step, and the one press that takes them back to it. */
+export function HeroPlate({ c, worlds, seen, join, onResume, onChoose }: { c: CharacterJson; worlds: WorldCard[]; seen: Seen | null; /** an invitation in hand comes first */ join: string; onResume: (w: WorldCard) => void; onChoose: () => void }) {
+  const next = useMemo(() => journeyOf(c).next, [c]);
+  const at = join ? null : resumeAt(c, worlds, seen);
+  return (
+    <section className="vm-journey vm-select-plate" aria-label={`${c.name}: where they are`}>
+      {at && <p className="vm-plate-when"><b>Day {at.world.day}, {dayPart(at.world.hour)}</b><span>{at.world.name}</span></p>}
+      {next && <Next label={at ? "Next" : `Starts at level ${c.level}`} next={next} />}
+      <button className="vm-mbtn primary" onClick={() => (at ? onResume(at.world) : onChoose())}>
+        {at ? `Continue in ${at.place}` : join ? `Join world ${join}` : "Begin in Hearthfen"}
+      </button>
+    </section>
   );
 }
 

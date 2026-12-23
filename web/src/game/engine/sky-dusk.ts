@@ -37,6 +37,11 @@ export function buildDome() {
       uDuskMid: color(0x7d567e),
       uDuskWarm: color(0xf09a55),
       uDuskCool: color(0x6b5a8c),
+      // the late afternoon, before the rose comes
+      uGoldTop: color(0x8c86a0),
+      uGoldMid: color(0xeaa650),
+      uGoldWarm: color(0xffbc44),
+      uGoldCool: color(0xcc9a68),
       // sunrise is the same sky in rose and cooler violet, so morning does not read as evening
       uDawn: { value: 0 },
       uDawnTop: color(0x5a6aa8),
@@ -52,7 +57,7 @@ export function buildDome() {
       }`,
     fragmentShader: /* glsl */ `
       uniform float uPhase, uAlpha, uDusk, uDawn, uMoon, uRiver, uCloud, uTime, uExposure;
-      uniform vec3 uDawnTop, uDawnMid, uDawnWarm, uDawnCool;
+      uniform vec3 uDawnTop, uDawnMid, uDawnWarm, uDawnCool, uGoldTop, uGoldMid, uGoldWarm, uGoldCool;
       uniform vec3 uSun, uMoonDir, uHaze, uNightTop, uNightMid, uNightLow, uDuskTop, uDuskMid, uDuskWarm, uDuskCool;
       varying vec3 vDir;
 
@@ -79,9 +84,13 @@ export function buildDome() {
         float toSun = dot(normalize(dir.xz + 1e-5), normalize(uSun.xz + 1e-5)) * 0.5 + 0.5;
 
         vec3 night = mix(mix(uNightLow, uNightMid, smoothstep(0.02, 0.24, y)), uNightTop, smoothstep(0.2, 0.75, y));
-        vec3 low = mix(mix(uDuskCool, uDawnCool, uDawn), mix(uDuskWarm, uDawnWarm, uDawn), pow(toSun, 2.2));
-        // trees and roofs hide the horizon from the village, so the morning's rose reaches higher than the evening's
-        vec3 dusk = mix(mix(low, mix(uDuskMid, uDawnMid, uDawn), smoothstep(0.03, mix(0.28, 0.42, uDawn), y)), mix(uDuskTop, uDawnTop, uDawn), smoothstep(mix(0.22, 0.45, uDawn), mix(0.7, 0.95, uDawn), y));
+        // evening starts gold and deepens to rose and violet as the gradient closes over the day sky
+        float gold = (1.0 - uDawn) * (1.0 - smoothstep(0.3, 0.9, uAlpha));
+        vec3 low = mix(mix(mix(uDuskCool, uGoldCool, gold), uDawnCool, uDawn), mix(mix(uDuskWarm, uGoldWarm, gold), uDawnWarm, uDawn), pow(toSun, 2.2));
+        // trees and roofs hide the horizon from the village, so both ends of the day reach up past them
+        vec3 mid = mix(mix(uDuskMid, uGoldMid, gold), uDawnMid, uDawn);
+        vec3 top = mix(mix(uDuskTop, uGoldTop, gold), uDawnTop, uDawn);
+        vec3 dusk = mix(mix(low, mid, smoothstep(0.03, 0.42, y)), top, smoothstep(0.45, 0.95, y));
         vec3 col = mix(night, dusk, uDusk);
 
         // the sun going down, inside its warm corner

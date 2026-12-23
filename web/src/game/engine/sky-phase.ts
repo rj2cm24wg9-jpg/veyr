@@ -22,16 +22,16 @@ export function skyPhase(night: number, cloud = 0, morning = false) {
   const clear = 1 - Math.min(1, cloud * 1.3);
   return {
     /** opacity of the painted gradient over the physical atmosphere */
-    // sunrise holds the painted sky well into the morning, where the evening lets the day linger
-    dome: morning ? ramp(night, 0.02, 0.6) : ramp(night, 0.12, 0.75),
+    // it comes in early at both ends of the day: gold in the late afternoon, rose well into the morning
+    dome: morning ? ramp(night, 0.02, 0.6) : ramp(night, 0.02, 0.62),
     /** warmth of the horizon: sunset and dawn only */
-    dusk: (morning ? ramp(night, 0.02, 0.35) : ramp(night, 0.1, 0.45)) * (1 - ramp(night, 0.68, 1)),
+    dusk: (morning ? ramp(night, 0.02, 0.35) : ramp(night, 0.02, 0.4)) * (1 - ramp(night, 0.68, 1)),
     moon: ramp(night, 0.45, 0.9) * (1 - Math.min(1, cloud * 0.9)),
     stars: (morning ? ramp(night, 0.7, 1) : ramp(night, 0.55, 0.95)) * clear,
     /** only once it is properly dark, and gone before first light */
     fireflies: morning ? ramp(night, 0.84, 1) : ramp(night, 0.6, 0.92),
-    /** what lamps and windows burn at: at dawn they are put out as the sun clears the trees */
-    lamps: morning ? Math.min(night, ramp(night, 0.45, 0.95)) : night,
+    /** what lamps and windows burn at: lit as the gold leaves the sky, put out as the sun clears the trees */
+    lamps: morning ? Math.min(night, ramp(night, 0.45, 0.95)) : ramp(night, 0.25, 0.8),
   };
 }
 

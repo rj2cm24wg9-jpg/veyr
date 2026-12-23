@@ -121,3 +121,12 @@ test("the last stars of the morning are the brightest, and the lamps are out bef
   assert.equal(skyPhase(0.45, 0, true).lamps, 0);
   assert.ok(skyPhase(0.45, 0, true).dome > 0.5);
 });
+
+test("evening arrives in order: painted gold, then lamps, then the first stars", () => {
+  const golden = skyPhase(0.2), rose = skyPhase(0.45), late = skyPhase(0.65);
+  assert.ok(golden.dome > 0 && golden.dusk > 0, "the sky is already warming");
+  assert.equal(golden.lamps, 0, "no lamps under a gold sky");
+  assert.equal(golden.stars, 0);
+  assert.ok(rose.lamps > 0.2 && rose.stars === 0, "lamps before stars");
+  assert.ok(late.lamps > 0.7 && late.stars > 0);
+});

@@ -17,7 +17,11 @@ registerHooks({
 const { BENT, RUN, RUN_LENGTH, TOYS, trodden } = await import("./toy-road-line.ts");
 const { TOY_KIT } = await import("./toy-road.ts");
 const THREE = await import("three");
-const { PULSE, living, seen } = await import("./warden-door.ts");
+const { PULSE, living, pulseAt, seen } = await import("./warden-door.ts");
+const { makeWay } = await import("./make-way.ts");
+const { createHomesteadView } = await import("./homestead-view.ts");
+const { emptyHomestead, snapPiece } = await import("../systems/homestead.ts");
+const { Colliders } = await import("./collide.ts");
 const { CREEPERS, GROVE, WATCHPOST } = await import("./warden-line.ts");
 const { CASTLE_DOOR, PATH_MAIN, PATH_SHRINE } = await import("./layout.ts");
 const { MOB_SPAWNS, NODE_DEFS, CACHE_DEFS } = await import("../data/world.ts");
@@ -81,4 +85,50 @@ test("Low leaves out only what lies in the earth or faces it", () => {
   assert.equal(count(-2), 0, "buried");
   assert.equal(count(0.5), 10, "standing: all but its underside");
   assert.equal(count(4), 12, "overhead: whole");
+});
+
+test("two players on the road see the same pulse, always running towards Bram", () => {
+  const now = 1_798_000_000_000, away = Math.abs(pulseAt(now + 1000) - pulseAt(now) + PULSE.gap) % PULSE.gap;
+  assert.ok(Math.abs(away - PULSE.speed) < 1e-3, "nine metres on, a second later, whatever the page's age");
+  assert.ok(pulseAt(now) >= 0 && pulseAt(now) < PULSE.gap);
+});
+
+test("a homestead that already stands on the road is left alone: the root dives under it, the toy and its collider go, and both come back", () => {
+  const world = new THREE.Group(), col = new Colliders(), home = createHomesteadView(col, () => 0), toy = TOYS[1], far = TOYS[4];
+  world.add(home.root);
+  const way = makeWay(world);
+  for (const p of [toy, far]) col.circle(p.x, p.z, p.r, way.solid(p, p.r));
+  // three points standing for the toy, then the root's own line
+  const g = new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute([...[0, 1, 2].flatMap((y) => [toy.x, y, toy.z]), ...RUN.flatMap((p) => [p.x, 0.3, p.z])], 3));
+  const settle = way.settle(g, [{ count: 3, way: toy }, { count: RUN.length, way: "strand" }]), y = (i: number) => g.getAttribute("position").getY(i);
+  const on = RUN.reduce((a, p, i) => (gap(p, toy) < gap(RUN[a], toy) ? i : a), 0), start = 3;
+  settle();
+  assert.equal(y(0), 0);
+  assert.ok(col.hit(toy.x, toy.z, 0.3));
+
+  const floors = [toy, RUN[on]].map((p) => snapPiece("floor", p.x, p.z, 0));
+  home.refresh({ ...emptyHomestead(), pieces: floors }, true);
+  settle();
+  assert.ok(y(2) < 0, "all of the toy is under the ground");
+  assert.ok(y(start + on) < -0.5, "the root is under the floor");
+  assert.ok(Math.abs(y(start) - 0.3) < 1e-6 && Math.abs(y(start + RUN.length - 1) - 0.3) < 1e-6, "and nowhere else");
+  assert.ok(!col.hit(toy.x, toy.z, 0.3), "nothing unseen to walk into");
+  assert.ok(col.hit(far.x, far.z, 0.3));
+
+  home.refresh(emptyHomestead(), true);
+  settle();
+  assert.equal(y(2), 2);
+  assert.ok(Math.abs(y(start + on) - 0.3) < 1e-6);
+  assert.ok(col.hit(toy.x, toy.z, 0.3));
+});
+
+test("a wall beside a toy only moves what it touches, whichever way it is turned", () => {
+  for (const turn of [0, 1]) {
+    const world = new THREE.Group(), home = createHomesteadView(new Colliders(), () => 0);
+    world.add(home.root);
+    home.refresh({ ...emptyHomestead(), pieces: [{ ...snapPiece("wall", 0, 0, turn), x: 0, z: 0 }] }, true);
+    const { covered } = makeWay(world), at = (along: number, off: number) => (turn ? covered(off, along, 0.6) : covered(along, off, 0.6));
+    assert.ok(at(0, 0.7) && at(1.5, 0));
+    assert.ok(!at(0, 0.8) && !at(1.7, 0));
+  }
 });

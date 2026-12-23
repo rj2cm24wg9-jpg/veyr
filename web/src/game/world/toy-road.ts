@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { loadModel } from "../engine/models";
 import type { Colliders } from "./collide";
+import type { makeWay, Way } from "./make-way";
 import { BENT, RUN, TOYS } from "./toy-road-line";
 import { creeper, living } from "./warden-door";
 import type { Spot } from "./warden-line";
@@ -12,17 +13,22 @@ import type { Spot } from "./warden-line";
  *
  * Scenery and small colliders only, the same for every player. It is drawn in warden-door.ts's one mesh, so it adds no
  * draw call; on Low it leaves out the bent roots and one horse, and the ferns along the root pay for the rest.
+ * Where a player has built, the root goes under and the toys are gone (make-way.ts).
  */
 export const TOY_KIT = "/models/over_prop_toy_road_a.glb";
 
 type Root = (name: string, p: Spot, size: number) => THREE.BufferGeometry;
+export type Part = { g: THREE.BufferGeometry; way?: Way };
+
+/** How far from its foot a bent root reaches. */
+export const clawWay = (p: Spot & { size: number }) => ({ x: p.x, z: p.z, r: 1.1 * p.size });
 
 /** Sets the colliders down now; the pieces themselves once the kit is in (none of the toys if it never comes). */
-export async function toyRoad(h: (x: number, z: number) => number, col: Colliders, low: boolean): Promise<(root: Root) => THREE.BufferGeometry[]> {
+export async function toyRoad(h: (x: number, z: number) => number, col: Colliders, low: boolean, way: ReturnType<typeof makeWay>): Promise<(root: Root) => Part[]> {
   const toys = TOYS.filter((p, i) => !(low && i === 3) && !col.hit(p.x, p.z, p.r));
   const bent = BENT.filter((p) => !low && !col.hit(p.x, p.z, 0.4));
-  for (const p of toys) col.circle(p.x, p.z, p.r);
-  for (const p of bent) col.circle(p.x, p.z, 0.35 * p.size);
+  for (const p of toys) col.circle(p.x, p.z, p.r, way.solid(p, p.r));
+  for (const p of bent) col.circle(p.x, p.z, 0.35 * p.size, way.solid(p, clawWay(p).r));
   // on the slope it stands on, tipped and sunk as far as the roots have it
   const standing = (p: (typeof TOYS)[number]) => {
     const sx = Math.sin(p.yaw) * 0.6, cz = Math.cos(p.yaw) * 0.6, back = h(p.x - sx, p.z - cz), front = h(p.x + sx, p.z + cz), left = h(p.x + cz, p.z - sx), right = h(p.x - cz, p.z + sx);
@@ -31,10 +37,8 @@ export async function toyRoad(h: (x: number, z: number) => number, col: Collider
   };
   const kit = await loadModel(TOY_KIT).catch(() => null);
   return (root) => [
-    ...creeper({ pts: RUN, heave: 0 }, h, low),
-    ...bent.flatMap((p) => [living(root("claw", p, p.size)), living(root("claw_sap", p, p.size), 1, 1)]),
-    ...(kit ? toys.map((p) => living((kit.scene.getObjectByName(p.part) as THREE.Mesh).geometry.clone().applyMatrix4(
-      standing(p),
-    ))) : []),
+    ...creeper({ pts: RUN, heave: 0 }, h, low).map((g) => ({ g, way: "strand" as const })),
+    ...bent.flatMap((p) => [living(root("claw", p, p.size)), living(root("claw_sap", p, p.size), 1, 1)].map((g) => ({ g, way: clawWay(p) }))),
+    ...(kit ? toys.map((p) => ({ g: living((kit.scene.getObjectByName(p.part) as THREE.Mesh).geometry.clone().applyMatrix4(standing(p))), way: p })) : []),
   ];
 }

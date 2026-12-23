@@ -182,3 +182,101 @@ test("a crowd member works, turns to a player who comes close, greets once, and 
   c.update(0.05, true, true, () => 0, free, cam, cam);
   assert.ok(c.roll().every((m) => !m.show), "indoors at night");
 });
+
+/** a house behind every front door in the village, with room to stand in front of it */
+const houses = async () => {
+  const { HOMES } = await import("./village-dusk.ts");
+  const walls = Object.values(HOMES).map(({ door }) => { const d = Math.hypot(door.x, door.z); return { x: door.x, z: door.z, nx: door.x / d, nz: door.z / d }; });
+  return (x: number, z: number) => {
+    for (const w of walls) {
+      const deep = (x - w.x) * w.nx + (z - w.z) * w.nz, along = (x - w.x) * w.nz - (z - w.z) * w.nx;
+      if (deep > 0.15 && deep < 3 && Math.abs(along) < 3) return { x: x - w.nx * (deep - 0.15), z: z - w.nz * (deep - 0.15) };
+    }
+    return { x, z };
+  };
+};
+
+test("dusk on every tier: they finish what they are at, stand a while by their own door, and go in through it one at a time", async () => {
+  const { Crowd } = await import("./crowd.ts");
+  const { EVENINGS, HOMES } = await import("./village-dusk.ts");
+  const THREE = await import("three");
+  const solid = await houses(), far = { x: 200, z: 200 }, cam = { x: 0, z: 0 };
+  for (const tier of ["low", "medium", "high"] as const) {
+    const c = new Crowd(new THREE.Group(), "over", [], tier, "crowd-over", () => 0, HEARTHFEN_LIFE);
+    const home = new Map<string, number>(), stood = new Map<string, number>(), last = new Map<string, { x: number; z: number }>(), stretched = new Set<string>(), was = new Map<string, string>();
+    for (let t = 0, hour = 17.6; hour < 20.95; t += 0.05, hour += 0.05 / 90) {
+      const before = new Map(c.roll().map((p) => [p.id, p]));
+      c.update(0.05, false, true, () => 0, solid, far, cam, hour, []);
+      for (const p of c.roll()) {
+        const door = HOMES[EVENINGS[p.id]?.home]?.door;
+        if (!door) continue;
+        if (was.get(p.id) === "out" && p.day === "going") { const b = before.get(p.id)!; if (["sweep", "hoe", "draw", "feed", "hammer", "weave", "stow"].includes(b.clip)) { assert.equal(p.clip, "wake", `${p.id} drops ${b.clip} and goes`); stretched.add(p.id); } }
+        const b = before.get(p.id)!;
+        if (p.day === "going" && Math.hypot(p.x - b.x, p.z - b.z) < 1e-3 && Math.hypot(p.x - door.x, p.z - door.z) < 3) stood.set(p.id, (stood.get(p.id) ?? 0) + 0.05);
+        if (p.day === "going") last.set(p.id, { x: p.x, z: p.z });
+        if (was.get(p.id) === "going" && p.day === "in") home.set(p.id, t);
+        was.set(p.id, p.day);
+      }
+    }
+    assert.ok(stretched.size > 0, `${tier}: ${stretched.size} were at work when the day ended`);
+    for (const [id, at] of last) {
+      const { door } = HOMES[EVENINGS[id].home], d = Math.hypot(door.x, door.z);
+      assert.ok(home.has(id), `${tier}: ${id} is in by night`);
+      assert.ok(((at.x - door.x) * door.x + (at.z - door.z) * door.z) / d > 0.6, `${tier}: ${id} is through the door before they are gone`);
+      assert.ok(stood.get(id)! > 12, `${tier}: ${id} stood ${stood.get(id)?.toFixed(0)} s by the door`);
+      for (const [o, t] of home) if (o < id && EVENINGS[o].home === EVENINGS[id].home) assert.ok(Math.abs(t - home.get(id)!) > 2, `${tier}: ${o} and ${id} in one doorway`);
+    }
+    c.dispose();
+  }
+});
+
+test("come up to somebody by their door: a word, and good night as they go in, wherever you stand", async () => {
+  const { Crowd } = await import("./crowd.ts");
+  const { HOMES } = await import("./village-dusk.ts");
+  const THREE = await import("three");
+  const solid = await houses(), cam = { x: 0, z: 0 }, door = HOMES.east.door, d = Math.hypot(door.x, door.z);
+  // a few steps off, right on the doorstep, and in the very place they mean to stand
+  for (const [out, side] of [[2.4, 0], [0.2, 0], [0.2, 1.1]]) {
+    const me = { x: door.x - (door.x / d) * out - (door.z / d) * side, z: door.z - (door.z / d) * out + (door.x / d) * side };
+    const c = new Crowd(new THREE.Group(), "over", [], "low", "crowd-over", () => 0, HEARTHFEN_LIFE), said: string[] = [];
+    let faced = 0;
+    for (let hour = 18.9; hour < 20.95; hour += 0.05 / 90) {
+      c.update(0.05, false, true, () => 0, solid, me, cam, hour, []);
+      c.eachSpeech((id, _x, _y, _z, text) => { if (id === "road-walker" && said.at(-1) !== text) said.push(text); });
+      const m = (c as unknown as { members: { job?: { id: string }; day: string; hail: number; p: { x: number; z: number; yaw: number } }[] }).members.find((q) => q.job?.id === "road-walker")!;
+      if (m.day === "going" && m.hail > 0) faced = Math.max(faced, Math.cos(m.p.yaw - Math.atan2(me.x - m.p.x, me.z - m.p.z)));
+    }
+    assert.ok(said.length >= 2, `at ${out}, ${side}: ${said}`);
+    assert.match(said.at(-1)!, /night|well/i, `at ${out}, ${side}: ${said}`);
+    assert.ok(faced > 0.95, "they turn to you to say it");
+    assert.equal(c.roll().find((q) => q.id === "road-walker")!.day, "in", `at ${out}, ${side}`);
+    c.dispose();
+  }
+});
+
+test("stand on somebody's way to their door: they come round you and still wait by the house, not where they met you", async () => {
+  const { Crowd } = await import("./crowd.ts");
+  const { EVENINGS, HOMES } = await import("./village-dusk.ts");
+  const THREE = await import("three");
+  const solid = await houses(), cam = { x: 0, z: 0 };
+  let met = 0;
+  for (const [home, { door }] of Object.entries(HOMES)) for (const out of [2.5, 4, 5.5]) for (const side of [-1.5, 0, 1.5]) {
+    const d = Math.hypot(door.x, door.z), me = { x: door.x - (door.x / d) * out - (door.z / d) * side, z: door.z - (door.z / d) * out + (door.x / d) * side };
+    const c = new Crowd(new THREE.Group(), "over", [], "medium", "crowd-over", () => 0, HEARTHFEN_LIFE), rest = new Map<string, number>(), at = new Map<string, { x: number; z: number }>();
+    for (let hour = 18.1; hour < 20.95; hour += 0.1 / 90) {
+      c.update(0.1, false, true, () => 0, solid, me, cam, hour, []);
+      for (const p of c.roll()) {
+        if (EVENINGS[p.id].home !== home || p.day !== "going") continue;
+        if (Math.hypot(p.x - me.x, p.z - me.z) < 1) met++;
+        const b = at.get(p.id);
+        // five seconds and more in one place is where they have settled
+        rest.set(p.id, b && Math.hypot(p.x - b.x, p.z - b.z) < 1e-3 ? rest.get(p.id)! + 0.1 : 0);
+        if (rest.get(p.id)! > 5) assert.ok(Math.hypot(p.x - door.x, p.z - door.z) < 3.2, `${p.id} settled ${Math.hypot(p.x - door.x, p.z - door.z).toFixed(1)} m from the door, you at ${out}, ${side}`);
+        at.set(p.id, { x: p.x, z: p.z });
+      }
+    }
+    assert.ok(c.roll().every((p) => p.day === "in"), `${home} ${out} ${side}`);
+    c.dispose();
+  }
+  assert.ok(met > 50, "nobody came past you");
+});

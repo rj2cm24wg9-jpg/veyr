@@ -119,6 +119,8 @@ type Member = {
   /** corners still to walk round before they are where they are going */
   path: Pt[];
   hop: { x: number; z: number; d: number; rise: number } | null;
+  /** of an evening: where they stand by their own door, which way the house is, seconds before they go in (null once they are), and whether they have got there */
+  porch: { x: number; z: number; nx: number; nz: number; left: number | null; here: boolean } | null;
 };
 
 /** seconds one of a pair speaks before the other answers */
@@ -146,6 +148,13 @@ export function crowdPlan(spots: Spot[], jobs: Job[], tier: CrowdTier, seed: str
     for (let i = 0; i < spot.n && plan.length < people; i++) plan.push({ spot, job: null, k: (hash(seed + plan.length) >>> 3) % shapes.length });
   return plan;
 }
+
+/** hours before LEAVE that those without a lantern to light start for home, so there is light to see them by;
+ * seconds spent by the door once there; and the hour by which everybody turns in */
+const EARLY = 0.7, LINGER = 20, TURN_IN = 20.5;
+/** to whoever comes by as they stand there, and over the shoulder as they go in. Plain words: no quest or story news. */
+const DOORSTEP_LINES = ["That's me home. Good evening.", "Good to be off my feet.", "Lanterns look well tonight.", "Get yourself somewhere warm.", "Quiet evening. I like them quiet."];
+const NIGHT_LINES = ["Good night.", "Good night to you.", "Sleep well.", "That's me. Good night."];
 
 /** lamplighters step out: the round will not wait for them */
 const LAMP_PACE = 1.5;
@@ -227,10 +236,11 @@ export class Crowd {
         said: "",
         heard: 0,
         eve: (job && EVENINGS[job.id]) ?? null,
-        leaves: job && EVENINGS[job.id]?.lamps ? DUSK : LEAVE + LEAVE_SPREAD * ((hash(seed + i) >>> 5) % 100) / 100,
+        leaves: job && EVENINGS[job.id]?.lamps ? DUSK : LEAVE - EARLY + LEAVE_SPREAD * ((hash(seed + i) >>> 5) % 100) / 100,
         wakes: job && EVENINGS[job.id]?.lamps ? RISE + i * 0.02 : WAKE + WAKE_SPREAD * ((hash(seed + i) >>> 9) % 100) / 100,
         day: "out",
         yawn: 0,
+        porch: null,
         place: (job && PLACES[job.id]) ?? null,
         late: NOON_SPREAD * ((hash(seed + i) >>> 13) % 100) / 100,
         sat: false,
@@ -331,7 +341,7 @@ export class Crowd {
         m.hail = HAIL;
         m.rest = HAIL_REST;
         const early = isMorning(hour), late = isEvening(hour);
-        const lines = m.day === "noon" ? NOON_LINES : early ? (m.lamp ? DOUSE_LINES : MORNING_LINES) : late ? (m.lamp ? LAMP_LINES : EVENING_LINES) : task?.say ?? m.job.lines;
+        const lines = m.day === "noon" ? NOON_LINES : early ? (m.lamp ? DOUSE_LINES : MORNING_LINES) : late ? (m.lamp ? LAMP_LINES : m.porch?.here ? DOORSTEP_LINES : EVENING_LINES) : task?.say ?? m.job.lines;
         m.said = lines[(m.heard++ + (early || late || m.day === "noon" ? this.members.indexOf(m) : 1)) % lines.length];
       }
       if (seated) {
@@ -355,7 +365,11 @@ export class Crowd {
         let ax = (p.x - player.x) / (dpl || 1), az = (p.z - player.z) / (dpl || 1);
         const then = m.path[0];
         if (stop && !stop.wait && dist < 1.6) this.next(m, clear); // stood on the corner they were turning at: near enough
-        else if (then && !then.hop && !then.step && dist < 1.6) this.corner(m);
+        else if (m.porch && !then && dist < 1.6) {
+          // you are stood in their place by the door: beside you will do
+          m.tx = p.x;
+          m.tz = p.z;
+        } else if (then && !then.hop && !then.step && dist < 1.6) this.corner(m);
         else if (dist > near) {
           // on their way somewhere: round the player on the side that gets them there, not back and forth
           const side = az * dx - ax * dz < 0 ? -1 : 1;
@@ -397,7 +411,7 @@ export class Crowd {
         }
         turnTo(p, Math.atan2(dx, dz), dt * 4);
       } else if (m.day === "going" || m.day === "up") {
-        this.arrive(m, dt, clear);
+        this.arrive(m, dt, dpl, toPlayer, clear);
       } else if (m.day === "noon") {
         this.settle(m, dt, dpl);
       } else if (m.job) {
@@ -452,11 +466,14 @@ export class Crowd {
 
   /** the working day is over: lanterns first for those who see to them, then home */
   private leave(m: Member, clear: (x: number, z: number) => boolean) {
-    const eve = m.eve!;
+    // caught at work rather than between two jobs: they straighten up from it and stretch before they go
+    const done = !m.path.length && !["idle", "walk", "carry", "hold", "talk"].includes(m.p.clip);
     m.day = "going";
+    m.rest = 0;
     const at = this.stand(m);
     // over the rail only if they are still inside it: from there no way round exists
     this.onward(m, this.over(m, at, clear), clear);
+    if (done) m.yawn = STRETCH;
   }
 
   /** drop whatever way they were on; the way starts from the side of their seat if they are in one */
@@ -538,15 +555,53 @@ export class Crowd {
     }
     if (up) return this.setOut(m, clear);
     const { door } = HOMES[eve.home];
-    m.path.push(...(wayHome(from, door, clear) ?? [door]));
+    m.porch = this.doorstep(m, clear);
+    m.path.push(...(wayHome(from, m.porch, clear) ?? wayHome(from, door, clear) ?? [door]));
+    this.corner(m);
+  }
+
+  /** a place of their own by the door they live behind: beside it, not in the way of it, and not on anybody's toes */
+  private doorstep(m: Member, clear: (x: number, z: number) => boolean): NonNullable<Member["porch"]> {
+    const { home } = m.eve!, { door } = HOMES[home];
+    let nx = 0, nz = 0;
+    for (let a = 0; a < Math.PI * 2; a += Math.PI / 8) if (!clear(door.x + Math.sin(a) * 0.9, door.z + Math.cos(a) * 0.9)) { nx += Math.sin(a); nz += Math.cos(a); }
+    if (Math.hypot(nx, nz) < 0.5) { nx = door.x; nz = door.z; }
+    const n = Math.hypot(nx, nz);
+    nx /= n;
+    nz /= n;
+    const left = LINGER + this.rand() * 10;
+    for (const side of [1.1, -1.1, 2, -2]) for (const out of [0.2, 0.6, 1]) {
+      const x = door.x - nx * out - nz * side, z = door.z - nz * out + nx * side;
+      if (clear(x, z) && !this.members.some((o) => o !== m && o.porch && Math.hypot(o.porch.x - x, o.porch.z - z) < 0.8)) return { x, z, nx, nz, left, here: false };
+    }
+    return { x: door.x - nx * 0.6, z: door.z - nz * 0.6, nx, nz, left, here: false };
+  }
+
+  /** home for the night: by the door until the last of the household is back, a word between them, then in, one at a time */
+  private atDoor(m: Member, dt: number, dpl: number, toPlayer: number) {
+    const { home } = m.eve!, { door } = HOMES[home], s = m.porch!;
+    if (s.left === null) return this.indoors(m);
+    if (!s.here) { s.here = true; m.rest = 0; } // home: they have a word for you again
+    s.left -= dt;
+    const mate = this.members.find((o) => o !== m && o.porch?.here && o.porch.left !== null && o.eve!.home === home && Math.hypot(o.p.x - m.p.x, o.p.z - m.p.z) < 3.4);
+    m.p.clip = mate && Math.floor(this.clock / TURN) % 2 === (m.slot < mate.slot || (m.slot === mate.slot && m.batch < mate.batch) ? 0 : 1) ? "talk" : m.job!.gait === "carry" && !m.eve!.lamps ? "hold" : "idle";
+    // out at the evening, half turned to whoever is beside them
+    const fx = -s.nx + (mate ? (mate.p.x - m.p.x) / 2.4 : 0), fz = -s.nz + (mate ? (mate.p.z - m.p.z) / 2.4 : 0);
+    turnTo(m.p, dpl < 4 ? toPlayer : Math.atan2(fx, fz), dt * 3);
+    const waiting = this.members.some((o) => o !== m && o.eve?.home === home && (o.day === "out" || (o.day === "going" && !o.porch?.here)));
+    if (((s.left > 0 || waiting) && this.hour < TURN_IN) || m.hail > 0 || this.clock - (this.doors.get(home) ?? -DOOR_GAP) < DOOR_GAP) return;
+    this.doors.set(home, this.clock);
+    if (dpl < 9) this.say(m, NIGHT_LINES);
+    s.left = null;
+    m.path = [{ x: door.x, z: door.z, step: true }, { x: door.x + s.nx, z: door.z + s.nz, step: true }];
     this.corner(m);
   }
 
   /** at a lantern: reach up until it has caught (or gone out), then on to the next, or home; at the door: in */
-  private arrive(m: Member, dt: number, clear: (x: number, z: number) => boolean) {
+  private arrive(m: Member, dt: number, dpl: number, toPlayer: number, clear: (x: number, z: number) => boolean) {
     m.hop = null;
     const l = m.lamp, up = m.day === "up";
-    if (!l) return up ? this.setOut(m, clear) : this.indoors(m);
+    if (!l) return up ? this.setOut(m, clear) : this.atDoor(m, dt, dpl, toPlayer);
     const turn = up ? l.out : l.due;
     turnTo(m.p, Math.atan2(l.x - m.p.x, l.z - m.p.z), dt * 5);
     // hands up a few seconds before its turn; waiting under it until then
@@ -566,6 +621,7 @@ export class Crowd {
     m.path = [];
     m.lamp = null;
     m.hop = null;
+    m.porch = null;
     m.sat = false;
     m.wick = m.hail = m.yawn = 0;
   }
@@ -587,6 +643,7 @@ export class Crowd {
     const stop = m.job!.stops[0], hop = m.eve!.hop;
     const at = this.stand(m);
     m.day = "out";
+    m.porch = null;
     m.at = 0;
     m.wait = stop.wait;
     m.wick = 0;

@@ -3,12 +3,13 @@ import type { GameApi, Look } from "../game/Game";
 import type { StackJson } from "../net/realm";
 import { PICKABLE, heroOf } from "../game/heroes";
 import { ARCHER_GREEN, BODY_NAMES, COATS, HAIRS, HAIR_STYLES, SKINS, heroLook } from "../game/look";
+import { Turntable, clampZoom, wheelZoom } from "./turntable";
 
 /**
  * CHAR-HEROES: the hero selection screen. The chosen hero stands as the live 3D model on the
  * title scene (Game.create / preview: the same rig the world draws, so what is picked here is
  * what walks into Hearthfen and what other players see). Previous and next step through the
- * roster; drag anywhere off the panel to turn the hero. Appearance only: every hero levels,
+ * roster; off the panel, drag turns the hero and the wheel or a pinch zooms. Appearance only: every hero levels,
  * fights and wears armour alike.
  *
  * `edit` changes an existing character's look (their gear stays on the preview and on the
@@ -51,11 +52,18 @@ export function HeroPicker({
   const [busy, setBusy] = useState(false);
   const [localErr, setLocalErr] = useState("");
   const [zoom, setZoom] = useState(0);
+  // several moves can land before a redraw, so the live value is kept outside the state
+  const zoomAt = useRef(0);
   const zoomTo = (z: number) => {
-    const c = Math.max(0, Math.min(1, z));
-    setZoom(c);
-    api.zoomPreview(c);
+    zoomAt.current = clampZoom(z);
+    setZoom(zoomAt.current);
+    api.zoomPreview(zoomAt.current);
   };
+  const [light, setLight] = useState<"day" | "dusk">("day");
+  useEffect(() => {
+    api.lightPreview(light);
+    return () => api.lightPreview("day");
+  }, [api, light]);
   const title = mode === "new" ? "Choose your hero" : `Appearance · ${charName}`;
   const confirmText = mode === "new" ? "Create" : "Save appearance";
   const needsName = mode === "new" && !name.trim();
@@ -97,21 +105,17 @@ export function HeroPicker({
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  /** Drag the hero (anywhere but the panel and buttons) to turn them. */
-  const dragX = useRef<number | null>(null);
+  const table = useRef(new Turntable());
   const onDown = (e: React.PointerEvent) => {
     if ((e.target as HTMLElement).closest("button, input, a, .vm-hero-panel")) return;
-    dragX.current = e.clientX;
+    table.current.down({ id: e.pointerId, x: e.clientX, y: e.clientY });
   };
   const onMove = (e: React.PointerEvent) => {
-    if (dragX.current === null) return;
-    const dx = e.clientX - dragX.current;
-    dragX.current = e.clientX;
-    api.spinPreview(dx * 0.01);
+    const m = table.current.move({ id: e.pointerId, x: e.clientX, y: e.clientY });
+    if (m?.turn) api.spinPreview(m.turn);
+    if (m?.zoom) zoomTo(zoomAt.current + m.zoom);
   };
-  const onUp = () => {
-    dragX.current = null;
-  };
+  const onUp = (e: React.PointerEvent) => table.current.up(e.pointerId);
 
   const confirm = async () => {
     if (needsName) {
@@ -135,7 +139,7 @@ export function HeroPicker({
       aria-label={title}
       onWheel={(e) => {
         if ((e.target as HTMLElement).closest(".vm-hero-panel")) return;
-        zoomTo(zoom - e.deltaY * 0.0015);
+        zoomTo(wheelZoom(zoomAt.current, e.deltaY));
       }}
       onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onPointerLeave={onUp}>
       <div className="vm-creator-panel vm-scroll vm-hero-panel">
@@ -244,10 +248,17 @@ export function HeroPicker({
         <button className="vm-hero-arrow next" onClick={() => go(1)} aria-label="Next hero">
           ›
         </button>
+        <div className="vm-hero-light" role="group" aria-label="Preview light">
+          {(["day", "dusk"] as const).map((l) => (
+            <button key={l} aria-pressed={light === l} onClick={() => setLight(l)}>
+              {l === "day" ? "Daylight" : "Dusk"}
+            </button>
+          ))}
+        </div>
         <button className="vm-hero-zoom" onClick={() => zoomTo(zoom > 0.5 ? 0 : 1)} aria-pressed={zoom > 0.5}>
           {zoom > 0.5 ? "Full figure" : "Close-up"}
         </button>
-        <div className="vm-hero-hint">Drag to turn · scroll to zoom · ← → to browse</div>
+        <div className="vm-hero-hint">{window.matchMedia("(pointer: coarse)").matches ? "Drag to turn · pinch to zoom" : "Drag to turn · scroll to zoom · ← → to browse"}</div>
       </div>
     </div>
   );

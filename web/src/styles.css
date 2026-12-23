@@ -580,6 +580,7 @@ input {
 
 /* ------------------------------------------------ hero selection (CHAR-HEROES) */
 .vm-heroes {
+  touch-action: none;
   background:
     radial-gradient(ellipse 46% 70% at 64% 58%, rgba(0, 0, 0, 0) 0%, rgba(8, 6, 5, 0.35) 100%),
     linear-gradient(90deg, rgba(10, 8, 6, 0.92) 0%, rgba(10, 8, 6, 0.7) 30%, rgba(10, 8, 6, 0) 50%);
@@ -726,14 +727,24 @@ input {
 .vm-hero-arrow.next {
   right: 4%;
 }
-.vm-hero-zoom {
+.vm-hero-light {
   pointer-events: auto;
   position: absolute;
   top: 8px;
-  right: 8px;
+  right: 142px;
+  display: flex;
+}
+.vm-hero-light button:first-child {
+  border-radius: var(--r-xl) 0 0 var(--r-xl);
+}
+.vm-hero-light button:last-child {
+  border-radius: 0 var(--r-xl) var(--r-xl) 0;
+  margin-left: -1px;
+}
+.vm-hero-light button,
+.vm-hero-zoom {
   min-height: 36px;
   padding: 0 14px;
-  border-radius: var(--r-xl);
   border: 1px solid rgba(var(--gold-rgb), 0.4);
   background: rgba(14, 12, 10, 0.8);
   color: var(--bone);
@@ -741,6 +752,20 @@ input {
   font-size: var(--fs-small);
   letter-spacing: 0.14em;
   text-transform: uppercase;
+}
+.vm-hero-light button[aria-pressed="true"] {
+  position: relative;
+  border-color: var(--gold);
+  color: var(--gold);
+}
+.vm-hero-zoom {
+  pointer-events: auto;
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 128px;
+  padding: 0;
+  border-radius: var(--r-xl);
 }
 .vm-hero-zoom[aria-pressed="true"] {
   border-color: var(--gold);
@@ -770,6 +795,10 @@ input {
   .vm-hero-arrow {
     width: 44px;
     height: 44px;
+  }
+  .vm-hero-light button,
+  .vm-hero-zoom {
+    min-height: 44px;
   }
 }
 

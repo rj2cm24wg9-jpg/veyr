@@ -323,6 +323,8 @@ export type GameApi = {
   spinPreview: (dx: number) => void;
   /** Selection camera: 0 shows the whole figure, 1 the face (wheel or the close-up button). */
   zoomPreview: (z: number) => void;
+  /** Hero picker: light the preview by day or at dusk. The world's own clock is untouched. */
+  lightPreview: (light: "day" | "dusk") => void;
   toTitle: () => void;
   cancelMouse: (attack: boolean, block: boolean) => void;
   setStick: (x: number, y: number) => void;
@@ -914,6 +916,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   /** CHAR-HEROES: how close the selection camera is, 0 the whole figure to 1 the face; eased */
   let previewZoom = 0;
   let previewZoomShown = 0;
+  /** the hour the menus are lit at */
+  const MENU_HOUR = { day: 8.2, dusk: 19 };
+  let previewLight: keyof typeof MENU_HOUR = "day";
   /** Selection and creator framing: stand in front of the character, aimed a little to its right so it
    *  sits right of the panel; zooming walks the camera in toward the face along the same line. */
   function previewCam() {
@@ -6272,7 +6277,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   function updateLighting(rdt: number) {
     if (!world) return;
-    const h = mode === "title" || mode === "select" || mode === "create" ? 8.2 : hour;
+    const h = mode === "title" || mode === "select" || mode === "create" ? MENU_HOUR[previewLight] : hour;
     let i = 0;
     while (i < TIME_KEYS.length - 2 && TIME_KEYS[i + 1].h <= h) i++;
     const a = TIME_KEYS[i];
@@ -6285,6 +6290,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const azi = ((h - 6) / 14) * Math.PI;
     const elR = THREE.MathUtils.degToRad(el);
     sunDir.set(Math.cos(azi) * Math.cos(elR), Math.sin(elR), -Math.sin(azi) * Math.cos(elR) - 0.25);
+    // the hero on the picker faces the morning, so the evening sun would leave them a silhouette: it comes from in front
+    if (mode === "create" && previewLight === "dusk") sunDir.set(0.3, 0.3, -0.95);
     sunDir.normalize();
     lerpHex(a.sun, b.sun, t, sun.color);
     sun.intensity = THREE.MathUtils.lerp(a.si, b.si, t);
@@ -9252,6 +9259,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     zoomPreview(z) {
       previewZoom = Math.max(0, Math.min(1, z));
     },
+    lightPreview(light) {
+      previewLight = light;
+    },
     spinPreview(dx) {
       if (mode !== "select" && mode !== "create") return;
       previewSpin = (previewSpin + dx) % (Math.PI * 2);
@@ -9260,6 +9270,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       leaveOnline();
       previewSpin = 0;
       previewZoom = previewZoomShown = 0;
+      previewLight = "day";
       mode = "title";
       talk = null;
       reward = null;

@@ -14,7 +14,7 @@ const h = await open({
   quality: arg("tier", "low"), query: `?bench=1&tier=${arg("tier", "low")}&seed=41&fixed=1&hold=1&batchSteps=1`,
 });
 const { page, V } = h;
-await page.addInitScript(() => { const t = setInterval(() => { if (window.__veyr) { window.__veyr.renderMin(12); clearInterval(t); } }, 50); });
+await page.addInitScript(() => { const t = setInterval(() => { if (window.__veyr) { window.__veyr.renderMin(120); clearInterval(t); } }, 50); });
 
 const shots = new Set();
 async function shot(name, turnTo) {
@@ -25,13 +25,13 @@ async function shot(name, turnTo) {
   await page.screenshot({ path: `${out}/${only}-${name}.png` });
   const perf = await V("perf");
   console.log(only, "shot", name, "calls", perf.calls, "tris", perf.tris);
-  await V("renderMin", 12);
+  await V("renderMin", 120);
 }
 const down = new Set();
 const key = async (k, on) => { if (on === down.has(k)) return; on ? down.add(k) : down.delete(k); await page.keyboard[on ? "down" : "up"](k); };
 let me = null, boss = null, rings = [];
 const see = async (n = 5) => {
-  [me, boss, rings] = await page.evaluate(async (k) => { const v = window.__veyr; await v.step(k); return [v.state(), v.bossState("keeper_tolls"), v.hazards()]; }, n);
+  [me, boss, rings] = await page.evaluate(async (k) => { const v = window.__veyr; await v.step(k); const bar = document.querySelector('[aria-label^="Stamina"]'); return [{ ...v.state(), stam: Number(bar?.getAttribute("aria-valuenow") ?? NaN) }, v.bossState("keeper_tolls"), v.hazards()]; }, n);
 };
 const dist = (x, z) => Math.hypot(x - me.x, z - me.z);
 /** Runs toward a spot; true once there. */
@@ -48,37 +48,30 @@ async function hit() {
   if (!(await run(boss.x, boss.z, 2.1))) return;
   await stand();
   await V("aim", boss.x, boss.z);
-  await page.keyboard.press("KeyJ");
+  // enough breath is kept back to guard the next combo
+  if (me.stam > 45) await page.keyboard.press("KeyJ");
 }
 
-const t0 = Date.now(), mark = (s) => process.env.TRACE && console.log(only, s, ((Date.now() - t0) / 1000).toFixed(1));
 let ok = false;
 try {
   await h.enter("Toll Payer");
   page.setDefaultTimeout(60000);
-  mark("enter");
   await V("setHour", 16.5);
-  mark('setHour');
-  await V("setLevel", 8);
-  mark('setLevel');
   await V("give", "wpn_steel_sword", 1);
-  mark('give');
   await V("give", "cons_draught", 5);
-  mark('give');
-  await V("wield", "wpn_steel_sword");
-  mark('wield');
   await V("loadZone", "kingdom");
-  mark('loadZone');
   await V("teleport", CX, CZ - 17, "kingdom");
-  mark('teleport');
   await V("face", 0);
-  mark('face');
   await V("step", 60);
-  mark('step');
   await V("soloPlace");
-  mark('soloPlace');
+  await page.keyboard.press("Digit1");
+  await page.waitForTimeout(400);
+  // the level a player brings to chapter 4 (after the realm's own answer to the hotbar, which knows him as new)
+  await V("setLevel", 8);
+  await V("step", 30);
   await see();
   assert.equal(boss.st, "dormant");
+  assert.ok(me.stam > 0, "the stamina bar can be read");
   await shot("1-yard");
 
   let side = -1, prev = boss.st, ticks = 0, combos = 0, circle = null, square = null, healed = 0, panLeft = { [-1]: true, 1: true };

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import * as THREE from "three";
 import { seedRng } from "../../engine/rng.ts";
 import { BOSSES, bossHp } from "../../data/bosses.ts";
+import { ITEMS } from "../../data/items.ts";
 import { SPEEDS } from "../../content.ts";
 import type { BossEnv } from "../bossapi";
 import type { PlayerState } from "../env";
@@ -59,6 +60,7 @@ test("he stands between Bram and Boe for every party, and is not registered unti
   assert.ok(BOSSES.bram.xp < KEEPER.xp && KEEPER.xp < BOSSES.boe.xp);
   assert.ok(BOSSES.bram.crowns < KEEPER.crowns && KEEPER.crowns < BOSSES.boe.crowns);
   assert.equal(BOSSES[KEEPER.id], undefined);
+  assert.ok(KEEPER.rewards.length && KEEPER.rewards.every(([id]) => ITEMS[id]), "the game reads every boss's first reward");
 });
 
 test("the sword is parryable and blockable, after a full warning, and a parry leaves him reeling", () => {

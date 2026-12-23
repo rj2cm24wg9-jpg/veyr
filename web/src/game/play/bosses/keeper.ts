@@ -1,6 +1,8 @@
 import * as THREE from "three";
+import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { rng } from "../../engine/rng.ts";
-import { ADV, ADV_ANIMS, ModelActor, loadModel } from "../../engine/models.ts";
+import { ModelActor, loadMeshyPlayer, type ModelTemplate } from "../../engine/models.ts";
+import { retargetClip } from "../../engine/retarget.ts";
 import type { DisposeLater } from "../../engine/dispose.ts";
 import type { Decal } from "../../engine/fx.ts";
 import { Poser, buildHuman, characterMaterial, poseHuman, type HumanAction, type HumanLook, type Rig } from "../../engine/rig.ts";
@@ -8,6 +10,7 @@ import type { BossDef } from "../../data/bosses.ts";
 import { ZONES } from "../../data/zones.ts";
 import type { Boss, BossEnv } from "../bossapi.ts";
 import { SILENT, type HurtOpts, type PlayerState } from "../env.ts";
+import { groundActor, loadGobkit } from "../gobkit.ts";
 import type { Mob } from "../mobs.ts";
 import { weaponModel } from "../weapons.ts";
 import { PAN_X, SCALE_Z, SQUARE_HALF, TollScale, type Side } from "./keeper-scale.ts";
@@ -23,11 +26,13 @@ import { PAN_X, SCALE_Z, SQUARE_HALF, TollScale, type Side } from "./keeper-scal
  * Colour is the rule: amber can be guarded, red-orange must be left or rolled through, pale blue is safe.
  *
  * NOT WIRED YET. `KEEPER` belongs in data/bosses.ts, but that table seeds the realm's vm_bosses, so it lands with an
- * approved migration and its rewards (Counterweight Hammer, public toll seal). See scripts/keeper-wiring.patch.
+ * approved migration. The draughts stand in for his own rewards (Counterweight Hammer, public toll seal), which are not
+ * items yet; the list must never be empty, or no world can be entered (Game.ts reads every boss's first reward).
+ * See scripts/keeper-wiring.patch.
  */
 export const KEEPER: BossDef = {
   id: "keeper_tolls", name: "The Keeper of Tolls", title: "One crossing, two receipts. He has kept both.", zone: "kingdom", x: -113, z: 16, r: 12, reach: 31,
-  hp: 690, scale: 0.6, xp: 850, crowns: 185, rewards: [], flag: "keeper_tolls", music: "boss_boe",
+  hp: 690, scale: 0.6, xp: 850, crowns: 185, rewards: [["cons_greater_draught", 2]], flag: "keeper_tolls", music: "boss_boe",
 };
 
 type St =
@@ -827,36 +832,57 @@ export class Keeper implements Boss {
   }
 
   private poseModel(a: ModelActor, dt: number, action: HumanAction, at: number) {
-    const pick = (...n: string[]) => n.find((x) => a.has(x)) ?? "Idle";
-    if (this.st === "dying" || this.st === "dead") return a.pose("Death_A", dt, this.st === "dead" ? 0.95 : Math.min(0.95, (1 - this.t / this.dur) * 1.4), 1, 10);
-    if (this.st === "weigh" || this.st === "turn") return a.pose(pick("Spellcast_Raise", "Idle"), dt, 0.5 + Math.sin(this.env.time * 3) * 0.1, 1, 10);
+    if (this.st === "dying" || this.st === "dead") return a.pose("Dead", dt, this.st === "dead" ? 0.98 : Math.min(0.98, (1 - this.t / this.dur) * 1.2), 1, 10);
+    // both arms up: he calls the beam down
+    if (this.st === "weigh" || this.st === "turn") return a.pose("Double_Combo_Attack", dt, 0.49 + Math.sin(this.env.time * 3) * 0.015, 1, 8);
     switch (action) {
-      case "light1": return a.pose(pick("1H_Melee_Attack_Slice_Diagonal"), dt, 0.1 + at * 0.6, 1, 26);
-      case "light2": return a.pose(pick("1H_Melee_Attack_Slice_Horizontal", "1H_Melee_Attack_Slice_Diagonal"), dt, 0.1 + at * 0.6, 1, 26);
-      case "thrust": return a.pose(pick("1H_Melee_Attack_Stab"), dt, 0.1 + at * 0.65, 1, 26);
-      case "windup": return a.pose(pick("2H_Melee_Attack_Chop"), dt, at * 0.3, 1, 14);
-      case "heavy": return a.pose(pick("2H_Melee_Attack_Chop"), dt, 0.05 + at * 0.7, 1, 26);
-      case "hurt": return a.pose(pick("Hit_A"), dt, at * 0.8, 1, 24);
+      case "light1": return a.pose("Right_Hand_Sword_Slash", dt, 0.12 + at * 0.4, 1, 26);
+      case "light2": return a.pose("Left_Slash", dt, 0.12 + at * 0.4, 1, 26);
+      // the point levelled at you, then the arm thrown out
+      case "thrust": return a.pose("Double_Combo_Attack", dt, 0.04 + at * 0.22, 1, 26);
+      case "windup": return a.pose("Double_Combo_Attack", dt, 0.35 + at * 0.14, 1, 10);
+      case "heavy": return a.pose("Double_Combo_Attack", dt, 0.02 + at * 0.25, 1, 26);
+      case "hurt": return a.pose("Dead", dt, 0.04 + at * 0.12, 1, 18);
     }
-    if (this.mv > 0.2) return a.pose(pick("Walking_A"), dt, undefined, Math.max(0.6, this.mv / 1.6));
-    a.pose(this.fighting ? pick("Idle_Combat", "Idle") : "Idle", dt, undefined, 1, 6);
+    if (this.mv > 0.2) return a.pose("Walking", dt, undefined, Math.max(0.6, this.mv / 1.9));
+    a.pose("Idle_11", dt, undefined, 1, 6);
   }
 
-  /** Swaps the code-built body for a modelled one once it has loaded; if it cannot be fetched the first body stays. */
-  wear(url: string, anim: string, tint: number) {
-    Promise.all([loadModel(url), loadModel(anim)]).then(([tpl, clips]) => {
+  /** Swaps the code-built body for the modelled one once it has loaded; if it cannot be fetched the first body stays. */
+  wear(body: Promise<ModelTemplate>) {
+    body.then((tpl) => {
       if (this.disposed) return;
       for (const c of this.rig.group.children) c.visible = false;
-      const a = new ModelActor(tpl, TALL / 1.72, 0.62, tint, clips).emptyHands();
-      if (a.handR) {
-        this.holder.scale.multiplyScalar(1.72 / TALL);
-        a.handR.add(this.holder);
+      const a = new ModelActor(tpl, 1, 1, 0xd9c7a6);
+      this.rig.group.add(a.root);
+      groundActor(a, TALL);
+      const hand = a.root.getObjectByName("mixamorigRightHand");
+      if (hand) {
+        this.holder.scale.setScalar(1.25 / hand.getWorldScale(new THREE.Vector3()).x);
+        hand.add(this.holder);
         a.ownGeometry(this.holder);
       }
-      this.rig.group.add(a.root);
       this.actor = a;
-    }, () => {});
+    }).catch(() => {});
   }
+}
+
+const BODY = "/models/shared_npc_exorcist_silent.glb";
+const BORROWED = ["Right_Hand_Sword_Slash", "Left_Slash", "Double_Combo_Attack", "Idle_11", "Dead"];
+let dressed: Promise<ModelTemplate> | null = null;
+/** The robed clerk's body only walks: his blows, his rest and his fall are the hero's own clips, fitted to him once. */
+function keeperBody(): Promise<ModelTemplate> {
+  dressed ??= Promise.all([loadGobkit(BODY), loadMeshyPlayer()]).then(([body, hero]) => {
+    const donor = cloneSkinned(hero.scene), target = cloneSkinned(body.scene), clips = new Map(body.clips);
+    for (const name of BORROWED) {
+      const clip = hero.clips.get(name);
+      if (!clip) throw new Error(`the hero has no clip ${name}`);
+      clips.set(name, retargetClip(donor, clip, target, { fps: 20, name }));
+    }
+    return { scene: body.scene, clips };
+  });
+  dressed.catch(() => (dressed = null));
+  return dressed;
 }
 
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -864,6 +890,6 @@ const ease = (x: number) => x * x * (3 - 2 * x);
 
 export function createKeeper(env: BossEnv, parent: THREE.Object3D): Boss {
   const b = new Keeper(env, parent);
-  b.wear(ADV.hooded, ADV_ANIMS, 0x9a8c62);
+  b.wear(keeperBody());
   return b;
 }

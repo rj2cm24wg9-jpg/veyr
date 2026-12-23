@@ -275,10 +275,13 @@ test("the charge lane covers the damage radius on either side and past the endpo
     // Start after tracking locks, facing due south along the negative Z axis.
     w.bram.applySnap({ ...w.bram.snap(), s: 5, t: 0.2, d: 0.9, yw: Math.PI });
     step(w, 1, 1 / 60);
-    const lane = w.calls.find(c => c.kind === "decal" && c.shape === 2);
-    assert.ok(lane);
-    assert.equal((lane.o as { w: number }).w, 1.6);
-    assert.equal(lane.len, 12.6);
+    const lane = w.parent.children.find((o) => o.name === "bram-lane") as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+    assert.ok(lane.visible && lane.material.uniforms.uFixed.value === 1);
+    assert.ok(lane.material.fragmentShader.includes("W = 1.60, L = 12.60;"), "painted as wide and as long as it strikes");
+    lane.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(lane);
+    assert.ok(Math.abs(box.min.z - (w.bram.z - 12.6)) < 0.01 && box.max.z <= w.bram.z + 0.01, "the way he will run");
+    assert.ok(box.min.x < w.bram.x - 1.85 && box.max.x > w.bram.x + 1.85, "with its safe lines beside it");
     step(w, 40, 1 / 60);
     assert.equal(w.calls.filter(c => c.kind === "hurt").length, Math.abs(offset) < 1.6 ? 1 : 0);
   }
@@ -358,6 +361,31 @@ test("the roots and the bell take turns: never two circles on the ground at once
   }
   seedRng(null);
   assert.ok(leaps > 5 && roots > 5, `both still come: ${leaps} leaps, ${roots} roots`);
+});
+
+test("the charge: the lane turns with you, then not at all, and a friend sees it lie the same way", () => {
+  const w = makeWorld({ x: 46, z: 116.5 }), peer = makeWorld({ x: 47, z: 110 });
+  const laneOf = (q: ReturnType<typeof makeWorld>) => q.parent.children.find((o) => o.name === "bram-lane") as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  w.bram.applySnap({ ...w.bram.snap(), s: 5, t: 1.25, d: 1.25, yw: Math.PI / 2 });
+  peer.bram.setPuppet(true);
+  let fixed: number | null = null, turned = false;
+  const from = laneOf(w).rotation.y;
+  for (let i = 0; i < 80 && w.bram.st === "chargetell"; i++) {
+    w.foe.z += 0.05;
+    step(w, 1, 1 / 60);
+    peer.bram.applySnap(w.bram.snap());
+    step(peer, 1, 1 / 60);
+    const mine = laneOf(w);
+    if (!mine.visible) break;
+    if (!mine.material.uniforms.uFixed.value) { turned ||= mine.rotation.y !== from; continue; }
+    fixed ??= mine.rotation.y;
+    assert.equal(mine.rotation.y, fixed, "it no longer turns");
+    if (w.bram.t < 0.3) assert.ok(Math.abs(laneOf(peer).rotation.y - fixed) < 0.03 && laneOf(peer).material.uniforms.uFixed.value === 1);
+  }
+  assert.ok(turned && fixed !== null && w.bram.st === "charge");
+  assert.ok(!laneOf(w).visible);
+  w.bram.dispose();
+  assert.equal(laneOf(w), undefined);
 });
 
 test("phase-two reinforcements spawn once, mirror on puppets, and retire on handoff, death and reset", () => {

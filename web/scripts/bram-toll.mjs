@@ -1,6 +1,6 @@
 // Bram's bell slam in his own glade on Low: the ring follows, then lies still; stand in it and it strikes, walk out past the gap from its
 // middle at the second stroke and it does not. Shoots each part, with the draws as it does.
-// --counts: only the draws, from set places all round the glade.
+// --charge: his charge the same way. --counts: only the draws, from set places all round the glade.
 //   npx vite preview --host 127.0.0.1 --port 5191 --strictPort &   node scripts/bram-toll.mjs --url http://127.0.0.1:5191/ --out <dir> [--profile mobile]
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -22,12 +22,31 @@ const shot = async (s) => {
   console.log(name, s, JSON.stringify({ calls: i.calls, tris: i.tris }));
 };
 const look = async (away, pitch = 0.42) => { const b = await boss(), p = await me(); await V("face", Math.atan2(b.x - p.x, b.z - p.z) + (away ? Math.PI : 0), pitch); };
+/** six metres off on the line that keeps furthest from the altar and both rings of stones: they stop his charge */
+const stones = [{ x: 40, z: 114, r: 1.2 }, ...[[6, 4.5, 0.5], [8, 9.5, 0]].flatMap(([n, r, turn]) => Array.from({ length: n }, (_, i) => ({ x: 40 + Math.cos((i / n) * 2 * Math.PI - turn) * r, z: 114 + Math.sin((i / n) * 2 * Math.PI - turn) * r, r: 0.55 })))];
+const roomOn = (b, yaw, far = 7) => {
+  let room = 9;
+  for (let t = 0.5; t <= far; t += 0.5) for (const q of stones) room = Math.min(room, Math.hypot(b.x + Math.sin(yaw) * t - q.x, b.z + Math.cos(yaw) * t - q.z) - q.r);
+  return room;
+};
+const clearOf = (b) => Array.from({ length: 32 }, (_, i) => {
+  const yaw = (i * Math.PI) / 16, x = b.x + Math.sin(yaw) * 6, z = b.z + Math.cos(yaw) * 6;
+  const eye = Math.hypot(b.x + Math.sin(yaw) * 10 - 40, b.z + Math.cos(yaw) * 10 - 114); // the camera stands behind you: not in the bushes
+  return { x, z, room: Math.min(0.9, roomOn(b, yaw)) * 100 - Math.max(0, eye - 8) };
+}).sort((p, q) => q.room - p.room)[0];
 /** plays on until he winds up for the slam, kept at the range he leaps from */
-const slam = async () => {
-  for (let i = 0; i < 400; i++) {
-    const b = await boss();
-    if (b.st === "leaptell") return;
-    if (b.st === "stalk") { const s = b.x > 40 ? -1 : 1; await V("teleport", b.x + s * 6, 117, "over"); await look(); }
+const slam = async (tell = "leaptell") => {
+  for (let i = 0, was = ""; i < 400; i++) {
+    const b = await boss(), p = await me();
+    if (b.st === tell && (tell !== "chargetell" || (was !== tell && roomOn(b, Math.atan2(p.x - b.x, p.z - b.z)) > 0.75))) return;
+    was = b.st;
+    if (b.st === "stalk") {
+      // for the charge a place is kept while it serves, so that he has turned to you before he winds up
+      const far = Math.hypot(p.x - b.x, p.z - b.z), kept = tell === "chargetell" && far > 5.2 && far < 7.5 && roomOn(b, Math.atan2(p.x - b.x, p.z - b.z)) > 0.9;
+      const to = kept ? p : tell === "chargetell" ? clearOf(b) : { x: b.x + (b.x > 40 ? -6 : 6), z: 117 };
+      if (!kept) await V("teleport", to.x, to.z, "over");
+      await look();
+    }
     await V("step", 3);
   }
   throw new Error("he never leapt: " + JSON.stringify([await boss(), (await me()).hp]));
@@ -43,7 +62,7 @@ try {
   await page.waitForTimeout(1500);
   await V("god", true);
   const b = await boss();
-  await V("strike", "bram", Math.ceil(b.hp * 0.51));
+  if (!process.argv.includes("--charge")) await V("strike", "bram", Math.ceil(b.hp * 0.51)); // the charge is his from the first, before his wolves come
   if (process.argv.includes("--counts")) {
     // the same places and headings each time, across the glade from its rim and its middle: the heaviest first, and what is in it
     const seen = [];
@@ -56,6 +75,29 @@ try {
     seen.sort((a, b) => b.tris - a.tris);
     for (const s of seen.slice(0, 10)) console.log(name, s.x, s.z, s.k, `${s.calls}/${s.tris}`);
     writeFileSync(join(out, `${name}-counts.json`), JSON.stringify(seen));
+    process.exit(0);
+  }
+  if (process.argv.includes("--charge")) {
+    await slam("chargetell"); await look(false, 0.5); await V("step", 14); await shot("c1-turning");
+    await V("step", 30); await look(false, 0.5); await shot("c2-fixed");
+    for (const go of [false, true]) {
+      await V("god", true);
+      for (let i = 0; i < 120 && ["chargetell", "charge"].includes((await boss()).st); i++) await V("step", 1); // the last one is over
+      await slam("chargetell"); await V("heal"); await V("god", false);
+      await V("step", 40); // a breath after the lane has stopped turning
+      const p0 = await me(), b0 = await boss(); let took = 0;
+      assert.equal(b0.st, "chargetell", "still winding up");
+      const way = [], side = [1, -1].map((k) => b0.yaw + (k * Math.PI) / 2).sort((a, c) => roomOn(p0, c, 4) - roomOn(p0, a, 4))[0]; // the side with no stone in the way
+      if (go) { await V("face", side, 0.42); await page.keyboard.down("KeyW"); }
+      for (let i = 0; i < 90 && ["chargetell", "charge"].includes((await boss()).st); i++) { const at = await me(), was = at.hp; if (i % 8 === 0) way.push(+Math.hypot(at.x - p0.x, at.z - p0.z).toFixed(2)); await V("step", 1); if ((await boss()).st !== "chargetell") took = Math.max(took, was - (await me()).hp); }
+      if (go) await page.keyboard.up("KeyW");
+      await V("god", true);
+      const p1 = await me(), dx = p1.x - b0.x, dz = p1.z - b0.z;
+      console.log(name, "charge:", go ? "walks aside" : "stays", JSON.stringify({ took: Math.round(took), moved: +Math.hypot(p1.x - p0.x, p1.z - p0.z).toFixed(2), aside: +(dx * Math.cos(b0.yaw) - dz * Math.sin(b0.yaw)).toFixed(2), ran: +Math.hypot((await boss()).x - b0.x, (await boss()).z - b0.z).toFixed(1), way }));
+      if (go) assert.ok(took < 20, "beside the lane: not his"); else assert.ok(took > 20, "in the lane: struck");
+      await V("step", 40);
+    }
+    assert.deepEqual(h.errors, []);
     process.exit(0);
   }
   await slam();

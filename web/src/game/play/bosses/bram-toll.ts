@@ -57,6 +57,83 @@ const frag = /* glsl */ `
     #include <colorspace_fragment>
   }`;
 
+/** The charge: how far he runs and how wide he strikes, the pale lines past the gap; wind-up, how long before its end the lane stops turning, and the run. */
+export const RUN = { long: 11, wide: 1.6, safe: 1.85, out: 2.25, tell: 1.25, lock: 0.65, time: 0.5 } as const;
+const REACH = RUN.long + RUN.wide;
+
+const laneFrag = /* glsl */ `
+  uniform float uAt, uFixed, uTime;
+  varying vec2 vP;
+  float n2(vec2 p) { return sin(p.x * 3.1 + sin(p.y * 2.3)) * sin(p.y * 3.7 + sin(p.x * 1.9)); }
+  void main() {
+    float r = abs(vP.x), y = vP.y, W = ${RUN.wide.toFixed(2)}, L = ${REACH.toFixed(2)};
+    float brush = n2(vP * 2.2) * 0.5 + n2(vP * 6.0 + 3.0) * 0.25;
+    float hit = step(r, W) * step(y, L);
+    float rim = max(smoothstep(W - 0.34 + brush * 0.1, W - 0.2 + brush * 0.1, r), smoothstep(L - 0.34 + brush * 0.1, L - 0.2 + brush * 0.1, y)) * hit;
+    float broken = step(0.0, sin(y * 4.0 - uTime * 5.0));                 // following: a broken line, running the way he will
+    float fill = smoothstep(uAt * L + 0.08, uAt * L - 0.08, y + brush * 0.2 * (1.0 - uAt)) * hit;
+    float front = exp(-pow((y - uAt * L) * 3.0, 2.0)) * hit;
+    vec3 red = mix(vec3(0.42, 0.022, 0.014), vec3(0.86, 0.2, 0.03), clamp(front + rim * 0.35, 0.0, 1.0));
+    float danger = mix(rim * broken * 0.8 + hit * 0.1, rim * 0.95 + hit * 0.2 + fill * (0.42 + brush * 0.12) + front * 0.35, uFixed);
+    float w = (r - ${RUN.safe.toFixed(2)}) / ${(RUN.out - RUN.safe).toFixed(2)};
+    float line = smoothstep(-0.08, 0.05, w) * smoothstep(0.5, 0.3, w + brush * 0.12);
+    float worn = step(0.0, w) * (1.0 - w) * smoothstep(-0.1, 0.5, brush) * 0.4;
+    float safe = step(W, r) * max(line, worn) * mix(0.3, 0.85, uFixed) * smoothstep(L, L - 1.0, y);
+    float al = clamp(max(danger, safe), 0.0, 0.9) * (0.86 + 0.14 * n2(vP * 14.0)) * smoothstep(0.0, 0.9, y);
+    if (al < 0.02) discard;
+    gl_FragColor = vec4(mix(red, vec3(0.68, 0.6, 0.46), step(W, r)), al);
+    #include <colorspace_fragment>
+  }`;
+
+/** Where his charge will run, from his feet; laid over the ground as the ring is. */
+export class BramLane {
+  readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  private flat: Float32Array;
+  private laid = { x: NaN, z: NaN, yaw: NaN };
+  constructor(parent: THREE.Object3D) {
+    const g = new THREE.PlaneGeometry(RUN.out * 2, REACH, 4, 14);
+    g.rotateX(Math.PI / 2).translate(0, 0, REACH / 2); // along +Z, the way he faces
+    const p = g.getAttribute("position"), uv = g.getAttribute("uv");
+    for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i), p.getZ(i));
+    this.flat = (p.array as Float32Array).slice();
+    this.mesh = tag(new THREE.Mesh(g, new THREE.ShaderMaterial({
+      uniforms: { uAt: { value: 0 }, uFixed: { value: 0 }, uTime: { value: 0 } }, vertexShader: vert, fragmentShader: laneFrag,
+      transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4,
+    })), "fx");
+    this.mesh.name = "bram-lane";
+    this.mesh.renderOrder = 4;
+    this.mesh.visible = this.mesh.frustumCulled = false;
+    parent.add(this.mesh);
+  }
+  /** `left`: what remains of the wind-up. */
+  show(x: number, z: number, yaw: number, ground: (x: number, z: number) => number, left: number, time: number) {
+    const u = this.mesh.material.uniforms;
+    u.uAt.value = Math.max(0, Math.min(1, 1 - left / RUN.tell));
+    u.uFixed.value = left <= RUN.lock ? 1 : 0;
+    u.uTime.value = time;
+    this.mesh.visible = true;
+    if (Math.hypot(x - this.laid.x, z - this.laid.z) < 0.02 && Math.abs(yaw - this.laid.yaw) < 0.002) return;
+    this.laid = { x, z, yaw };
+    const p = this.mesh.geometry.getAttribute("position"), y = ground(x, z), s = Math.sin(yaw), c = Math.cos(yaw);
+    for (let i = 0; i < p.count; i++) {
+      const lx = this.flat[i * 3], lz = this.flat[i * 3 + 2];
+      p.setY(i, ground(x + lx * c + lz * s, z - lx * s + lz * c) - y + 0.12);
+    }
+    p.needsUpdate = true;
+    this.mesh.position.set(x, y, z);
+    this.mesh.rotation.y = yaw;
+  }
+  hide() {
+    this.mesh.visible = false;
+    this.laid.x = NaN;
+  }
+  dispose() {
+    this.mesh.removeFromParent();
+    this.mesh.geometry.dispose();
+    this.mesh.material.dispose();
+  }
+}
+
 export class BramToll {
   private ring: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private bell: THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial> | null = null;

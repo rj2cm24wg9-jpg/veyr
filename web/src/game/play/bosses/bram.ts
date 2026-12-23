@@ -15,7 +15,7 @@ import type { Boss, BossEnv } from "../bossapi.ts";
 import { SILENT, type HurtOpts, type PlayerState } from "../env.ts";
 import { Mob, MOB_KINDS, type MobSnap } from "../mobs.ts";
 import { weaponModel } from "../weapons.ts";
-import { BramToll, FIXED, LEAP, TOLL, tolled } from "./bram-toll.ts";
+import { BramLane, BramToll, FIXED, LEAP, RUN, TOLL, tolled } from "./bram-toll.ts";
 
 /**
  * Bram, Warden of the Giant Forest (the first memorable boss: the ruined shrine
@@ -42,10 +42,6 @@ const LEAPS: St[] = ["leaptell", "leap"];
 /** States a blow cannot interrupt. */
 const COMMITTED: St[] = ["intro", "enrage", "leap", "slam", "charge", "dying", "dead", "dormant"];
 
-const CHARGE_LEN = 11;
-const CHARGE_RADIUS = 1.6;
-const CHARGE_T = 0.5;
-const CHARGE_TELL = 0.9;
 
 export type BramSnap = {
   s: number; t: number; d: number; x: number; z: number; y: number; yw: number; hp: number; ph: number;
@@ -117,6 +113,7 @@ export class Bram implements Boss {
   hitDone = false;
   decal: Decal | null = null;
   private toll: BramToll;
+  private lane: BramLane;
   /** how far through the leap's warning it was, for the stroke as the ring is fixed; and the leaps told in words in this fight */
   private tolledTo = 0;
   private told = 0;
@@ -157,6 +154,7 @@ export class Bram implements Boss {
     this.poser = new Poser(this.rig);
     parent.add(this.rig.group);
     this.toll = new BramToll(parent, this.holder);
+    this.lane = new BramLane(parent);
     this.place();
     this.pose(1, "none", 0);
   }
@@ -188,6 +186,7 @@ export class Bram implements Boss {
 
   private clearFight() {
     this.toll.hide();
+    this.lane.hide();
     this.told = this.tolledTo = this.rootsT = 0;
     this.env.decals.release(this.decal);
     this.decal = null;
@@ -226,6 +225,7 @@ export class Bram implements Boss {
     this.clearAdds(defer);
     this.clearFight();
     this.toll.dispose();
+    this.lane.dispose();
     const actor = this.actor;
     actor?.dispose(defer);
     this.actor = null;
@@ -538,11 +538,12 @@ export class Bram implements Boss {
   private enter(st: St, prev: St) {
     const env = this.env;
     if (LEAPS.includes(prev) && !LEAPS.includes(st)) this.toll.hide();
+    if (prev === "chargetell" && st !== prev) this.lane.hide();
     if (TELLS.includes(prev)) {
       env.decals.release(this.decal);
       this.decal = null;
     }
-    if (TELLS.includes(st) && !LEAPS.includes(st) && !this.decal) this.decal = env.decals.get();
+    if (st === "tell" && !this.decal) this.decal = env.decals.get();
     switch (st) {
       case "swing":
         this.sfx.swing(this.comboI >= 2);
@@ -649,6 +650,7 @@ export class Bram implements Boss {
     this.env.decals.release(this.decal);
     this.decal = null;
     this.toll.hide();
+    this.lane.hide();
     this.clearAdds();
     this.kx = this.kz = 0;
     this.mv = 0;
@@ -709,7 +711,7 @@ export class Bram implements Boss {
           if (d > 5 && d < 14 && r < 0.45) {
             this.tx = p.x;
             this.tz = p.z;
-            this.go("chargetell", CHARGE_TELL);
+            this.go("chargetell", RUN.tell);
             break;
           }
           if (this.phaseN >= 2 && this.rootsT <= 0 && d > 3.5 && d < 13 && r >= 0.45 && r < 0.8) {
@@ -758,13 +760,13 @@ export class Bram implements Boss {
           else if (this.phaseN >= 2 && rng() < (this.phaseN === 3 ? 0.5 : 0.35) && p && d > 4) {
             this.tx = p.x;
             this.tz = p.z;
-            this.go("chargetell", CHARGE_TELL);
+            this.go("chargetell", RUN.tell);
           } else this.go("recover", this.phaseN === 3 ? 0.25 : this.phaseN === 2 ? 0.35 : 0.6);
         }
         break;
       }
       case "chargetell":
-        if (p && k < 0.65) {
+        if (p && this.t > RUN.lock) {
           this.faceTo(p.x, p.z, 4, dt);
           this.tx = p.x;
           this.tz = p.z;
@@ -772,11 +774,11 @@ export class Bram implements Boss {
         if (this.t <= 0) {
           this.sx = this.x;
           this.sz = this.z;
-          this.go("charge", CHARGE_T);
+          this.go("charge", RUN.time);
         }
         break;
       case "charge": {
-        const sp = CHARGE_LEN / CHARGE_T;
+        const sp = RUN.long / RUN.time;
         const nx = this.x + Math.sin(this.yaw) * sp * dt;
         const nz = this.z + Math.cos(this.yaw) * sp * dt;
         const s = env.col.resolve(nx, nz, 0.7);
@@ -784,7 +786,7 @@ export class Bram implements Boss {
         this.x = s.x;
         this.z = s.z;
         if (rng() < 0.6) env.dust.emit({ x: this.x, y: this.y + 0.15, z: this.z, vx: rng() - 0.5, vy: 0.8, vz: rng() - 0.5, life: 0.5, size: 0.35, color: 0x4a4438, a: 0.5, grav: 1 });
-        this.strike((q) => Math.hypot(q.x - this.x, q.z - this.z) < CHARGE_RADIUS, 22 + (Math.min(this.phaseN, 2) - 1) * 2, { knock: 3 });
+        this.strike((q) => Math.hypot(q.x - this.x, q.z - this.z) < RUN.wide, 22 + (Math.min(this.phaseN, 2) - 1) * 2, { knock: 3 });
         if (this.t <= 0 || bumped) this.go("recover", 0.7);
         break;
       }
@@ -950,7 +952,7 @@ export class Bram implements Boss {
       case "chargetell":
         action = "thrust";
         at = 0.35 * ease(k);
-        this.decal?.show(2, this.x, this.y, this.z, this.yaw, CHARGE_LEN + CHARGE_RADIUS, k, { w: CHARGE_RADIUS, color: danger });
+        this.lane.show(this.x, this.z, this.yaw, (x, z) => this.ground(x, z), Math.max(0, this.t), env.time);
         break;
       case "charge":
         action = "thrust";

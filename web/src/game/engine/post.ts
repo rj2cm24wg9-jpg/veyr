@@ -3,6 +3,8 @@ import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer
 import { GTAOPass } from "three/examples/jsm/postprocessing/GTAOPass.js";
 import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
+import { beginScreen, endScreen } from "./shading.ts";
+import { createTemporal } from "./temporal.ts";
 
 /** How a region's light is graded after tone mapping. */
 export type Grade = { tint: number; sat: number; contrast: number; vignette: number; bloom: number; lift: number };
@@ -12,7 +14,8 @@ export const DEFAULT_GRADE: Grade = { tint: 0xffffff, sat: 1.08, contrast: 1.06,
 
 /** Per-tier post settings, shared by construction and setLite so the two cannot drift apart. */
 const POST_TIERS = {
-  full: { samples: 4, bloomScale: 0.5, sharp: 0.35 },
+  // two samples, not four: the resolve pass gathers sixteen sub-pixel positions over time on top of them
+  full: { samples: 2, bloomScale: 0.5, sharp: 0.35 },
   lite: { samples: 2, bloomScale: 0.25, sharp: 0.2 },
 } as const;
 
@@ -96,10 +99,16 @@ const GradeShader = {
     }`,
 };
 
+/** How dark a contact shadow gets, and how far screen-space reflections replace the environment map. */
+const CONTACT = 0.72;
+const REFLECTION = 0.9;
+
 /**
- * Bloom, colour grade, vignette and a soft damage flash for Medium and High.
+ * Medium: bloom, tone mapping, colour grade, vignette and a soft damage flash.
+ * High adds ambient occlusion, velocity, temporal anti-aliasing and motion blur, and hands the resolved picture back to
+ * the next frame's materials for contact shadows and reflections (engine/temporal.ts, engine/shading.ts).
  */
-export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) {
+export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
   const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType }));
   // the scene is drawn once into its own multisampled target, whose depth feeds the ambient occlusion
   const depth = new THREE.DepthTexture(1, 1);
@@ -130,6 +139,8 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
   ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 8 });
   ao.blendIntensity = 0.85;
   composer.addPass(ao);
+  const temporal = createTemporal(scene, camera, depth);
+  for (const pass of [temporal.velocity, temporal.resolve, temporal.shutter]) composer.addPass(pass);
   const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), DEFAULT_GRADE.bloom, 0.55, 0.95);
   composer.addPass(bloom);
   const grade = new ShaderPass(GradeShader);
@@ -147,8 +158,10 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
   return {
     enabled: false,
     /** the composer's passes in order, named for the per-pass counter (engine/perfhud.ts) */
-    passes: (): [string, object][] => [["input", input], ["gtao", ao], ["bloom", bloom], ["grade", grade]],
-    /** Medium runs a lighter chain: quarter-res bloom, no light shafts, no ambient occlusion. */
+    passes: (): [string, object][] => [
+      ["input", input], ["gtao", ao], ["velocity", temporal.velocity], ["taa", temporal.resolve], ["motion", temporal.shutter], ["bloom", bloom], ["grade", grade],
+    ],
+    /** Medium runs a lighter chain: quarter-res bloom, no light shafts, no ambient occlusion, nothing kept between frames. */
     setLite(lite: boolean) {
       const tier = lite ? POST_TIERS.lite : POST_TIERS.full;
       const samples = tier.samples;
@@ -156,14 +169,22 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
         sceneRT.dispose();
         sceneRT.samples = samples;
       }
-      if (lite && !this.lite) composer.writeBuffer.dispose();
-      ao.enabled = !lite;
+      if (lite && !this.lite) {
+        composer.writeBuffer.dispose();
+        temporal.release();
+      }
+      ao.enabled = temporal.velocity.enabled = temporal.resolve.enabled = temporal.shutter.enabled = !lite;
+      temporal.cut();
       input.needsSwap = !lite;
       bloomScale = tier.bloomScale;
       u.uSharp.value = tier.sharp;
       this.lite = lite;
     },
     lite: false,
+    /** The camera jumped: do not blend the old place into the new one. */
+    cut: () => temporal.cut(),
+    /** 0 (off) to 1; High only. */
+    setMotionBlur: (amount: number) => temporal.setMotionBlur(amount),
     /** Where the sun is on screen (0..1) and how strongly its shafts should show. */
     setSun(x: number, y: number, strength: number, color: THREE.Color) {
       u.uSun.value.set(x, y);
@@ -176,6 +197,7 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
       bloom.setSize(Math.max(1, Math.floor(w * pr * bloomScale * 2)), Math.max(1, Math.floor(h * pr * bloomScale * 2)));
       sceneRT.setSize(Math.floor(w * pr), Math.floor(h * pr));
       overlayRT.setSize(Math.floor(w * pr), Math.floor(h * pr));
+      temporal.setSize(Math.floor(w * pr), Math.floor(h * pr));
       ao.setSize(Math.floor(w * pr * 0.5), Math.floor(h * pr * 0.5));
       u.uPx.value.set(1 / (w * pr), 1 / (h * pr));
     },
@@ -205,14 +227,23 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
       u.uFlash.value = flash;
       u.uRays.value += (rays - u.uRays.value) * Math.min(1, dt * 3);
       u.uTime.value = (u.uTime.value + dt) % 100;
-      renderer.setRenderTarget(sceneRT);
-      renderer.render(scene, camera);
-      input.uniforms.tDiffuse.value = sceneRT.texture;
-      if (overlay?.(sceneRT.texture, depth, camera, overlayRT)) {
-        input.uniforms.tDiffuse.value = overlayRT.texture;
+      const full = !this.lite;
+      if (full) temporal.begin(dt);
+      try {
+        renderer.setRenderTarget(sceneRT);
+        if (full && temporal.ready) beginScreen(renderer, temporal.history, CONTACT, REFLECTION);
+        renderer.render(scene, camera);
+        endScreen();
+        input.uniforms.tDiffuse.value = sceneRT.texture;
+        if (overlay?.(sceneRT.texture, depth, camera, overlayRT)) {
+          input.uniforms.tDiffuse.value = overlayRT.texture;
+        }
+        renderer.setRenderTarget(null);
+        composer.render(dt);
+      } finally {
+        endScreen();
+        temporal.end();
       }
-      renderer.setRenderTarget(null);
-      composer.render(dt);
     },
   };
 }

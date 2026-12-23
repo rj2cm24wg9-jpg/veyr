@@ -136,3 +136,25 @@ test("Game staggers a boss on a parry only when the realm grants it, with mpB (M
   assert.match(g, /if \(pb && mpB\(\) && !o\.realm\.solo\) \{[\s\S]{0,700}"vm_parry"[\s\S]{0,400}if \(!a\?\.granted\) return;\s*\n\s*parryGate\.granted\(id, Date\.now\(\)\);\s*\n\s*pb\.parry\(t\);/);
   assert.ok(g.includes("if (pb) pb.parry(t);"), "the old path is kept for the flag off");
 });
+
+test("BossSizer asks again for fighters who came in late, never after a blow, never for a smaller pool (MPT-06)", async () => {
+  const { BossSizer } = await import("./events.ts");
+  const s = new BossSizer();
+  s.start();
+  assert.equal(s.due(1000, true, 2016, 1584, false), false, "the first answer is still on its way");
+  s.done();
+  assert.equal(s.due(0, true, 2016, 1584, false), true, "the realm counted three and four are here");
+  assert.equal(s.due(1000, true, 2016, 1584, false), false, "one question at a time");
+  s.done();
+  assert.equal(s.due(BossSizer.EVERY, true, 2016, 2016, false), false, "sized right");
+  assert.equal(s.due(BossSizer.EVERY, true, 720, 2016, false), false, "someone stepped out: it never shrinks");
+  assert.equal(s.due(BossSizer.EVERY, true, 2016, 1584, true), false, "a blow has landed");
+  assert.equal(s.due(BossSizer.EVERY, false, 2016, 1584, false), true, "just after the intro still counts");
+  s.done();
+  assert.equal(s.due(BossSizer.AFTER, false, 2016, 1584, false), false, "the fight is on");
+  s.start();
+  s.done();
+  let asked = 0;
+  for (let i = 0; i < 100; i++) if (s.due(BossSizer.EVERY, true, 2016, 1584, false)) { asked++; s.done(); }
+  assert.equal(asked, BossSizer.TRIES, "a realm that never agrees is not asked for ever");
+});

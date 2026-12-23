@@ -133,13 +133,32 @@ export class Colliders {
     return { x: px, z: pz };
   }
 
-  /** True if the point is inside any active box or circle (for camera pull-in). */
-  hit(x: number, z: number, pad = 0.2) {
+  /** W02's 2m cells align with bucket boundaries. Test the square itself,
+   * including the separating axes of rotated boxes, without a corner halo. */
+  occupiesCell(x: number, z: number) {
     const v = this.grid.get(this.key(Math.floor(x / CELL), Math.floor(z / CELL)));
     if (!v) return false;
-    for (const c of v.c) if ((!c.on || c.on()) && Math.hypot(x - c.x, z - c.z) < c.r + pad) return true;
+    for (const c of v.c) {
+      if (c.on && !c.on()) continue;
+      if (Math.hypot(Math.max(0, Math.abs(x - c.x) - 1), Math.max(0, Math.abs(z - c.z) - 1)) < c.r) return true;
+    }
     for (const b of v.b) {
       if (b.on && !b.on()) continue;
+      const dx = x - b.x, dz = z - b.z, c = Math.abs(b.c), s = Math.abs(b.s);
+      if (Math.abs(dx) < 1 + c * b.hx + s * b.hz && Math.abs(dz) < 1 + s * b.hx + c * b.hz &&
+          Math.abs(dx * b.c - dz * b.s) < b.hx + c + s && Math.abs(dx * b.s + dz * b.c) < b.hz + c + s) return true;
+    }
+    return false;
+  }
+
+  /** True if the point is inside any active box or circle (for camera pull-in). `except` leaves out what one owner added. */
+  hit(x: number, z: number, pad = 0.2, except?: string) {
+    const v = this.grid.get(this.key(Math.floor(x / CELL), Math.floor(z / CELL)));
+    if (!v) return false;
+    const skip = except === undefined ? undefined : this.owned.get(except);
+    for (const c of v.c) if (!skip?.has(c) && (!c.on || c.on()) && Math.hypot(x - c.x, z - c.z) < c.r + pad) return true;
+    for (const b of v.b) {
+      if (skip?.has(b) || (b.on && !b.on())) continue;
       const dx = x - b.x;
       const dz = z - b.z;
       const lx = dx * b.c - dz * b.s;

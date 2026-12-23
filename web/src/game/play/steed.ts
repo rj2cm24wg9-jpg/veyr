@@ -4,6 +4,7 @@
  * while ridden, so it costs nothing on foot.
  */
 import * as THREE from "three";
+import { surface } from "../engine/surface";
 import { ModelActor, loadModel, modelReady, type ModelTemplate } from "../engine/models";
 import type { DisposeLater } from "../engine/dispose";
 import { STEED_HEIGHT, SADDLE_Y, STEED_SPEED } from "../data/steed";
@@ -63,7 +64,7 @@ export class SteedBody {
 
   constructor(blanket = 0x7a2a2a) {
     this.group.name = "steed";
-    this.saddle = new THREE.Mesh(saddleGeometry(blanket), new THREE.MeshLambertMaterial({ vertexColors: true }));
+    this.saddle = new THREE.Mesh(saddleGeometry(blanket), surface({ vertexColors: true, roughness: 0.68 }));
     this.saddle.position.y = SADDLE_Y;
     this.group.add(this.saddle);
     const tpl = modelReady(URL);

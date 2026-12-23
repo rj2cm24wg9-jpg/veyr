@@ -114,6 +114,8 @@ type Member = {
   /** seconds left of a breather from their work, and who they have turned to */
   beat: number;
   to: Person | null;
+  /** when they may next stop for somebody they meet on the way */
+  met: number;
   /** seconds left of a stretch on the doorstep, or at their work */
   yawn: number;
   /** the lantern they are going to or reaching up to, and seconds left there once it burns */
@@ -183,6 +185,10 @@ const SPELL = 16, BEAT = 5, CALL = 8;
 /** called across to whoever is working nearby, and back. Plain words: no quest or story news. */
 const CALL_LINES = ["How goes it?", "Warm work, this.", "All well?", "Nearly done?"];
 const ANSWER_LINES = ["Getting there.", "Can't complain.", "Slow but sure.", "Ask me at supper."];
+
+/** how near two people pass before they stop for a word, seconds before either does so again, and how it opens */
+const MEET = 2.2, MEET_REST = 45;
+const MEET_LINES = ["Busy day?", "Off again?", "How are you keeping?"];
 
 /** the way round the houses from one place to another, or straight there when there is none */
 const way = (m: Member, from: Pt, to: Pt, clear: (x: number, z: number) => boolean) => {
@@ -276,6 +282,7 @@ export class Crowd {
         yawn: 0,
         beat: 0,
         to: null,
+        met: 0,
         porch: null,
         place: (job && PLACES[job.id]) ?? null,
         late: NOON_SPREAD * part(13),
@@ -411,9 +418,9 @@ export class Crowd {
         put(p, s);
         p.clip = walk;
         turnTo(p, Math.atan2(ax, az), dt * 8);
-      } else if (task && m.beat > 0) {
-        // work stops for a word with a neighbour: whoever is speaking has their hands going
-        p.clip = m.hail > 1 ? "talk" : "idle";
+      } else if (m.beat > 0 && m.day === "out") {
+        // work, or the walk, stops for a word: whoever is speaking has their hands going, if there is no basket in them
+        p.clip = !task && walk === "carry" ? "hold" : m.hail > 1 ? "talk" : "idle";
         turnTo(p, bearing(p, m.to!), dt * 4);
       } else if (m.hail > HAIL - HAIL_STILL && dpl < 5 && !m.hop && m.yawn <= 0 && p.clip !== "light") {
         // a word with whoever has come up to them, then back to it
@@ -441,6 +448,14 @@ export class Crowd {
           }
         }
         turnTo(p, ahead, dt * 4);
+        if (m.job && m.day === "out" && !m.hop && dist > 0.6 && dpl > MEET && this.clock > m.met) {
+          const o = this.near(m, MEET);
+          // somebody they are coming up to, not somebody they are leaving
+          if (o && this.clock > o.met && Math.cos(bearing(p, o.p) - ahead) > 0.6) {
+            m.met = o.met = this.clock + MEET_REST;
+            this.word(m, o, MEET_LINES);
+          }
+        }
       } else if (m.day === "going" || m.day === "up") {
         this.arrive(m, dt, dpl, toPlayer, clear);
       } else if (m.day === "noon") {
@@ -565,21 +580,28 @@ export class Crowd {
 
   /** a pause in the work: a word with the nearest neighbour in sight who is at theirs, or a stretch if there is none */
   private breather(m: Member, clear: (x: number, z: number) => boolean) {
-    let mate: Member | undefined, near = CALL;
+    const mate = this.near(m, CALL, true);
+    if (mate && !around(m.p, mate.p, clear).length) this.word(m, mate, CALL_LINES);
+    else m.yawn = STRETCH;
+  }
+
+  /** the nearest of the others out and about who is not in the middle of anything else, or only of those stood at their place */
+  private near(m: Member, reach: number, still = false) {
+    let mate: Member | undefined;
     for (const o of this.members) {
       const d = gap(o.p, m.p);
-      // stood at their work, and not in the middle of anything else
-      if (o !== m && o.job && d < near && o.day === "out" && !o.path.length && Math.max(o.hail, o.yawn, o.beat) <= 0 && Math.hypot(o.tx - o.p.x, o.tz - o.p.z) < 0.3) { mate = o; near = d; }
+      if (o !== m && o.job && d < reach && o.day === "out" && Math.max(o.hail, o.yawn, o.beat) <= 0 && (!still || (!o.path.length && Math.hypot(o.tx - o.p.x, o.tz - o.p.z) < 0.3))) { mate = o; reach = d; }
     }
-    if (!mate || around(m.p, mate.p, clear).length) {
-      m.yawn = STRETCH;
-      return;
-    }
+    return mate;
+  }
+
+  /** both stop and turn to each other: one speaks, the other answers */
+  private word(m: Member, mate: Member, lines: string[]) {
     m.beat = mate.beat = BEAT;
     m.to = mate.p;
     mate.to = m.p;
     mate.answer = 1.8;
-    this.say(m, CALL_LINES);
+    this.say(m, lines);
   }
 
   private say(m: Member, lines: string[]) {

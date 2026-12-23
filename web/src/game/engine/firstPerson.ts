@@ -3,6 +3,7 @@ import { surface } from "./surface.ts";
 import { ARM_COL, type HumanLook, type HumanAction } from "./rig.ts";
 import { tag } from "./tag.ts";
 import type { Family } from "../data/items.ts";
+import { GuardView } from "../combat/blocking.ts";
 
 type Ring = [x: number, y: number, z: number, width: number, height: number];
 
@@ -71,7 +72,7 @@ function sculpt(look: HumanLook, sleeve: boolean) {
 
 type Motion = {
   action: HumanAction; at: number; dur: number; hitAt: number; phase: number;
-  blocking: boolean; blockT: number; holding: boolean; holdT: number; sprint: boolean;
+  stam?: number; maxStam?: number; blocking: boolean; blockT: number; holding: boolean; holdT: number; sprint: boolean;
 };
 const smooth = (t: number) => THREE.MathUtils.smoothstep(t, 0, 1);
 
@@ -114,6 +115,7 @@ export class FirstPerson {
   private yaw = 0;
   private inverse = new THREE.Quaternion();
   private envTurn = new THREE.Quaternion();
+  private guardView = new GuardView(this.scene, this.left, this.right, this.weapon, this.shield);
 
   constructor(look: HumanLook) {
     this.hand = sculpt(look, false);
@@ -288,6 +290,7 @@ export class FirstPerson {
     this.weapon.rotation.set(bow ? 0 : -.32, bow ? Math.PI : tool ? -.6 : .28, 0);
     if (this.arrow) this.arrow.visible = false;
     if (bow && this.string.visible) this.drawBow(pull, p.holding || (swing && t < peak));
+    this.guardView.pose(p, parry, dt, side, narrow, reduced);
     this.reach(this.left, this.armL, -1);
     this.reach(this.right, this.armR, 1);
   }
@@ -317,6 +320,7 @@ export class FirstPerson {
     this.hand.dispose();
     this.sleeve.dispose();
     this.material.dispose();
+    this.guardView.dispose();
     this.scene.clear();
   }
 }

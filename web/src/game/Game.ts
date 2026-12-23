@@ -1037,7 +1037,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const INTRO_CAM = 3.2;
   let introCam = 0;
   /** the fallen boss has the screen: the view leaves the hero for the body, and waits on it behind the prize (seconds in, seconds since it lay still, and how far the shot has let go) */
-  let fallShot: { b: Boss; t: number; down: number; out: number; side: number } | null = null;
+  let fallShot: { b: Boss; t: number; down: number; prize: boolean; out: number; side: number } | null = null;
   const FALL_IN = 0.7;
   const FALL_HOLD = 2.6;
   let introBoss: { x: number; y: number; z: number; def: BossDef } | null = null;
@@ -5551,8 +5551,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       f.t += rdt;
       // the fall keeps the game's time and the view the frame's: on a slow machine only the boss knows when it is down
       if (b.st === "dead") f.down += rdt;
-      // it holds on the body until the prize is taken. Once the last blows are over, being struck, a dodge or a swing gives the view straight back
-      const stay = mode === "reward" || (mode === "play" && f.down < FALL_HOLD && b.hp <= 0 && (f.t < 1.2 || P.action === "none") && Math.hypot(P.x - b.x, P.z - b.z) < 30);
+      if (mode === "reward") f.prize = true;
+      // it holds on the body until the prize is taken. Once the last blows are over, being struck, a dodge or a swing gives the view straight back, and so does walking once it lies still
+      const stay = mode === "reward" || (mode === "play" && !f.prize && f.down < FALL_HOLD && b.hp <= 0 && !(f.down > 0 && Math.hypot(P.vx, P.vz) > 0.5) && (f.t < 1.2 || P.action === "none") && Math.hypot(P.x - b.x, P.z - b.z) < 30);
       if (!stay || f.out > 0) f.out += rdt / 0.5;
       if (f.out >= 1 || P.dead || P.zone !== b.def.zone) fallShot = null;
       else {
@@ -6414,12 +6415,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const a0 = Math.atan2(P.x - b.x, P.z - b.z);
     const open = (side: number) => {
       let n = 0;
-      for (let s = 1.5; s <= 5.4; s += 0.4, n++) if (env.col.hit(b.x + Math.sin(a0 + side) * s, b.z + Math.cos(a0 + side) * s, 0.3)) break;
+      for (let s = 1.5; s <= 5.4; s += 0.4, n++) if (env.col.hit(b.x + Math.sin(a0 + side) * s, b.z + Math.cos(a0 + side) * s, s > 2.4 ? 0.9 : 0.3)) break;
       return n;
     };
     // beside the hero rather than behind: the body is what is looked at
     const sides = [1, -1, 1.4, -1.4, 1.9, -1.9, 2.4, -2.4];
-    fallShot = { b, t: 0, down: 0, out: 0, side: sides.reduce((best, x) => (open(x) > open(best) ? x : best), sides[0]) };
+    fallShot = { b, t: 0, down: 0, prize: false, out: 0, side: sides.reduce((best, x) => (open(x) > open(best) ? x : best), sides[0]) };
   }
 
   function finishCookie() {

@@ -22,7 +22,7 @@ export class FixedStep {
       this.left -= STEP;
       n++;
     }
-    if (this.left >= STEP) this.left %= STEP;
+    if (this.left >= STEP - 1e-9) this.left = 0;
     return n;
   }
   /** after a teleport, a zone change or a respawn */

@@ -9845,6 +9845,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     ground: (x: number, z: number) => ({ y: groundAt(x, z), blocked: blockedAt(x, z) }),
     /** test hook: where The Second Bell stands (world/second-bell.ts) */
     secondBell: () => secondBell?.state() ?? null,
+    yard: () => world?.yard.tumble.bodies.map((b) => [...b.p, ...b.q].map((v) => Math.round(v * 1000) / 1000)) ?? null,
     veins: () => VEINS.map((v) => ({ id: v.id, zone: v.zone, tier: v.tier, broken: broken(codex.mg, v.id), at: findMeshes.get(v.id) ? { x: findMeshes.get(v.id)!.x, z: findMeshes.get(v.id)!.z } : null })),
     graves: () => GRAVES.map((g) => ({ id: g.id, name: g.name, laid: laid(codex.nd, g.id), carried: carried === g.id, at: findMeshes.get(g.id) ? { x: findMeshes.get(g.id)!.x, z: findMeshes.get(g.id)!.z } : null })),
     finds: () => FINDS.map((f) => ({ id: f.id, zone: f.zone, kind: f.kind, got: found(f.id), at: findMeshes.get(f.id) ? { x: findMeshes.get(f.id)!.x, z: findMeshes.get(f.id)!.z } : null })),

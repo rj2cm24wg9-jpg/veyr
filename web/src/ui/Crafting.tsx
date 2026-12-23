@@ -140,10 +140,10 @@ export function Crafting({ api, hud }: { api: GameApi; hud: Hud }) {
                 </div>
               </div>
               {/* short of something: what to fetch comes above the flavour text, where a phone can see it */}
-              {walkFirst && <p className="vm-craft-where need">Needs {sel.station} · go to {goTo}</p>}
+              {walkFirst && <p className="vm-craft-where need">Craft this at {goTo}</p>}
               <Needs inputs={sel.c.inputs} quantity={n} />
               {DESCRIPTIONS[sel.c.out] && <p className="vm-detail-desc">{DESCRIPTIONS[sel.c.out]}</p>}
-              {!walkFirst && <p className={`vm-craft-where${sel.c.can ? "" : " need"}`}>{sel.c.station === "hand" ? STATION_NAMES.hand : `${sel.c.can ? "At" : "Needs"} ${sel.station}`}{goTo && ` · go to ${goTo}`}</p>}
+              {!walkFirst && <p className={`vm-craft-where${sel.c.can ? "" : " need"}`}>{sel.c.station === "hand" ? STATION_NAMES.hand : goTo ? `Craft this at ${goTo}` : `${sel.c.can ? "At" : "Needs"} ${sel.station}`}</p>}
               {selLock && <p className="vm-craft-where need">{selLock}</p>}
               {sel.c.locked && <p className="vm-craft-where need">Unlocks at level {sel.c.level}</p>}
               {sel.c.limit === 0 && <p className="vm-craft-where need">Not enough room for more healing items.</p>}

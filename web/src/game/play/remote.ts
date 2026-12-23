@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { doing, gotUp, tagSays } from "./doing";
+import { bearing, cueSays, doing, gotUp, tagSays } from "./doing";
 import { Poser, buildRealisticHuman, poseHuman, type HumanAction, type HumanLook, type Rig } from "../engine/rig";
 import type { PlayerState } from "./env";
 import type { ZoneId } from "../data/zones";
@@ -58,6 +58,18 @@ const DOING_LINGER = 1.2;
 /** seconds "Up again" and the ring's swell last after someone has been helped up, and the colour of it */
 const UP_FOR = 3;
 const RING_UP = 0xffe6b0;
+/** the camera, as last seen drawing a ring: it is what "off screen" and "which way" are measured from */
+let eyeCam: THREE.Camera | null = null;
+/** a partner nearer than this needs no marker */
+const CUE_NEAR = 4;
+/**
+ * Where it sits: on a ring round a point a little above the middle, as shares of the screen, kept well in from the edges so
+ * that on a phone it is clear of the status panel to the left, the buttons either side and the messages below.
+ */
+const CUE_X = 0.16;
+const CUE_Y = 0.23;
+const CUE_MID = 0.43;
+const _fwd = new THREE.Vector3();
 
 /**
  * One ring, soft at both edges, with a notch ahead of it for the way its owner faces: flat on the ground, +z forward, 1 draw.
@@ -97,9 +109,10 @@ function ring() {
   const m = new THREE.MeshBasicMaterial({ color: RING_AMBER, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   const mesh = new THREE.Mesh(ringGeometry, m);
   mesh.name = "peer-ring";
+  mesh.frustumCulled = false; // so the hook below hands over the camera even when this player is behind you
   mesh.onBeforeRender = (_r, _s, camera) => {
     const d = _eye.setFromMatrixPosition(camera.matrixWorld).distanceTo(_at.setFromMatrixPosition(mesh.matrixWorld));
-    mesh.userData.eye = camera; // kept: this hook only runs while the ring is on screen, the tag needs the distance always
+    eyeCam = camera;
     const down = !!mesh.userData.down;
     const grow = THREE.MathUtils.smoothstep(d, RING_GROW_FROM, RING_GROW_TO);
     m.opacity = THREE.MathUtils.lerp(down ? 0.9 : 0.7, 0.95, grow) * (1 - THREE.MathUtils.smoothstep(d, down ? RING_FADE_DOWN : RING_FADE, down ? RING_FAR_DOWN : RING_FAR));
@@ -218,6 +231,11 @@ export class RemotePlayer {
   /** where they were last seen down, and the seconds left of having been helped up */
   private fell: { x: number; z: number } | null = null;
   private up = 0;
+  /** seconds left of counting them as in a fight, or on the move */
+  private fight = 0;
+  private travel = 0;
+  /** the marker at the edge of the view that says which way, how far and what, while they cannot be seen */
+  private cue = document.createElement("div");
   /** a greeting is due; seconds into the wave (-1: none), since the last one, and since the hands last did anything */
   private owed = true;
   private wave = -1;
@@ -252,6 +270,11 @@ export class RemotePlayer {
     this.plate.insertBefore(this.tag, this.plate.lastChild);
     this.plate.style.display = "none";
     overlay.appendChild(this.plate);
+    this.cue.className = "vm-peer-cue";
+    this.cue.style.cssText = "display:none;position:absolute;left:0;top:0;text-align:center;pointer-events:none;white-space:pre;padding:2px 9px 3px;" +
+      "border-radius:10px;border:1px solid rgba(201,160,90,.6);background:rgba(24,19,14,.82);color:#f0d9a0;font-size:12px;line-height:1.35";
+    this.cue.innerHTML = `<b style="display:block;font-size:13px;line-height:1">&#9650;</b><span></span>`;
+    overlay.appendChild(this.cue);
     this.dress();
   }
 
@@ -513,6 +536,7 @@ export class RemotePlayer {
     if (!n || !this.live(now)) {
       g.visible = false;
       this.ring.visible = false;
+      this.cue.style.display = "none";
       return;
     }
     const s = this.sample(now);
@@ -543,11 +567,12 @@ export class RemotePlayer {
       if (this.tag.textContent !== says) this.tag.textContent = says;
       this.tag.style.borderColor = this.state.dead ? "rgba(217,83,58,.95)" : this.up > 0 ? "#ffe6b0" : "rgba(201,160,90,.6)";
       // it thins and goes with distance just as the ring under them does
-      const eye = this.ring.userData.eye as THREE.Camera | undefined;
+      const eye = eyeCam;
       const off = eye ? _eye.setFromMatrixPosition(eye.matrixWorld).distanceTo(_at.set(s.x, s.y, s.z)) : 0;
       this.tag.style.opacity = (1 - THREE.MathUtils.smoothstep(off, this.state.dead ? RING_FADE_DOWN : RING_FADE, this.state.dead ? RING_FAR_DOWN : RING_FAR)).toFixed(2);
     }
     if (!g.visible) {
+      this.cue.style.display = "none"; // another zone: the party list says where
       // out of sight is parted too
       this.near = 0;
       this.wave = -1;
@@ -591,6 +616,9 @@ export class RemotePlayer {
     };
     this.lower();
     this.stand();
+    this.fight = /^(light|heavy|charge|cast)/.test(this.action) ? 2.5 : Math.max(0, this.fight - dt);
+    this.travel = speed > 2.5 ? 1 : Math.max(0, this.travel - dt);
+    this.point(s);
     if (this.actor) (this.actor.meshy ? poseMeshyPlayer : poseAdventurer)(this.actor, hp, dt);
     else poseHuman(this.poser, hp, dt);
     if (own && this.lift) this.raise();
@@ -598,11 +626,41 @@ export class RemotePlayer {
     this.skin?.sync();
   }
 
+  /** Shows, moves and words the marker: only for a partner outside the view and more than a few steps off. */
+  private point(s: { x: number; y: number; z: number }) {
+    const eye = eyeCam;
+    let seen = true;
+    if (eye) {
+      _at.set(s.x, s.y + 1.1, s.z).project(eye);
+      seen = _at.z < 1 && Math.abs(_at.x) < 0.95 && Math.abs(_at.y) < 0.95;
+      _eye.setFromMatrixPosition(eye.matrixWorld);
+    }
+    const far = eye ? Math.hypot(s.x - _eye.x, s.z - _eye.z) : 0;
+    if (!eye || seen || far < CUE_NEAR) {
+      this.cue.style.display = "none";
+      return;
+    }
+    eye.getWorldDirection(_fwd);
+    const a = bearing(s.x - _eye.x, s.z - _eye.z, _fwd.x, _fwd.z);
+    const says = cueSays(tagSays(this.state.dead, this.up, this.busy, this.job), this.fight > 0, this.travel > 0);
+    const name = (this.plate.firstChild as HTMLElement).textContent;
+    const line = `${name} \u00b7 ${Math.round(far)} m${says ? `\n${says}` : ""}`; // the job on its own line keeps it narrow
+    const words = this.cue.lastChild as HTMLElement;
+    if (words.textContent !== line) words.textContent = line;
+    (this.cue.firstChild as HTMLElement).style.transform = `rotate(${a.toFixed(2)}rad)`;
+    this.cue.style.borderColor = this.state.dead ? "rgba(217,83,58,.95)" : "rgba(201,160,90,.6)";
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    this.cue.style.transform = `translate3d(${Math.round(w * (0.5 + CUE_X * Math.sin(a)))}px, ${Math.round(h * (CUE_MID - CUE_Y * Math.cos(a)))}px, 0) translate(-50%, -50%)`;
+    this.cue.style.display = "";
+  }
+
   remove() {
     this.skin?.dispose();
     this.skin = null;
     this.rig.group.parent?.remove(this.rig.group);
     this.plate.remove();
+    this.cue.remove();
     this.ring.parent?.remove(this.ring);
     (this.ring.material as THREE.Material).dispose();
   }

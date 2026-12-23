@@ -17,3 +17,9 @@ export const tagSays = (down: boolean, upFor: number, busyFor: number, job: stri
 
 /** True when someone who was down at (fx, fz) has risen there, so was helped up, not woken somewhere else. */
 export const gotUp = (fx: number | null, fz: number | null, x: number, z: number) => fx !== null && fz !== null && Math.hypot(x - fx, z - fz) < 3;
+
+/** Radians from the way the camera looks (fx, fz) to someone (dx, dz) away: 0 ahead, positive to the right. */
+export const bearing = (dx: number, dz: number, fx: number, fz: number) => Math.atan2(dz * fx - dx * fz, dx * fx + dz * fz);
+
+/** What the marker for a partner out of sight says: their tag if they have one, else whether they are in a fight or on the move. */
+export const cueSays = (tag: string, fighting: boolean, moving: boolean) => tag || (fighting ? "Fighting" : moving ? "Travelling" : "");

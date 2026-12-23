@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { doing, gotUp, tagSays } from "./doing.ts";
+import { bearing, cueSays, doing, gotUp, tagSays } from "./doing.ts";
 
 // What others are told a player is doing comes only from the action and its length, which is all that is sent.
 test("each job is named by the length Game gives it", () => {
@@ -27,4 +27,22 @@ test("rising where they fell is being helped up; waking somewhere else is not", 
   assert.equal(gotUp(10, 5, 10.4, 5.2), true);
   assert.equal(gotUp(10, 5, 0, -6), false);
   assert.equal(gotUp(null, null, 10, 5), false); // never seen down
+});
+
+// The marker for a partner you cannot see: which way they are from where you look, and the one thing most worth knowing.
+test("the bearing is measured from the way the camera looks: ahead 0, right a quarter turn, behind a half", () => {
+  const near = (got: number, want: number) => assert.ok(Math.abs(got - want) < 1e-6, `${got} is not ${want}`);
+  near(bearing(0, -5, 0, -1), 0); // looking north (-z), they are north
+  near(bearing(5, 0, 0, -1), Math.PI / 2); // east is to the right
+  near(bearing(-5, 0, 0, -1), -Math.PI / 2);
+  near(Math.abs(bearing(0, 5, 0, -1)), Math.PI);
+  near(bearing(5, 0, 1, 0), 0); // turned to face east, they are ahead
+});
+
+test("the marker says the most pressing thing first", () => {
+  assert.equal(cueSays("Needs help", true, true), "Needs help");
+  assert.equal(cueSays("Mining", true, true), "Mining"); // the tag over their head, when they have one
+  assert.equal(cueSays("", true, true), "Fighting");
+  assert.equal(cueSays("", false, true), "Travelling");
+  assert.equal(cueSays("", false, false), "");
 });

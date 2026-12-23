@@ -5,6 +5,7 @@
  * block, parry) the effects/sfx layer should use, how long the local hit-stop runs, and whether a
  * repeat of the same event may play feedback again. It never reads or writes damage.
  */
+import { heroParries } from "../../combat/hero-stamina.ts";
 import { hitFeedback, type HitFeedback } from "./cues.ts";
 import type { HitEvent } from "./types.ts";
 
@@ -29,6 +30,12 @@ export type Reaction = {
  * (hit-stop 0.12, shake 0.15); a block shows only a faint shake and never freezes the frame.
  */
 export function guardFeedback(outcome: "block" | "parry"): { hitStop: number; shake: number } {
+  // your own guard only: the third-person hero answers it (combat/stagger.ts)
+  if (outcome === "parry") heroParries.n++;
+  return guardNumbers(outcome);
+}
+
+function guardNumbers(outcome: "block" | "parry") {
   return outcome === "parry" ? { hitStop: 0.12, shake: 0.15 } : { hitStop: 0, shake: 0.03 };
 }
 
@@ -54,7 +61,7 @@ export function reactionFor(e: HitEvent, o: { from: Vec2; to: Vec2; weight?: num
   const fb: HitFeedback = hitFeedback(e);
   if (o.outcome) {
     // a blocked or parried blow shows no damage reaction: no flinch, no push, no hit-stop of a hit
-    const g = guardFeedback(o.outcome);
+    const g = guardNumbers(o.outcome);
     return { kind: "none", dir, knock: 0, outcome: o.outcome, hitStop: clampHitStop(g.hitStop), shake: g.shake };
   }
   const heavy = isHeavy(e);

@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
 import { buildHuman, Poser, poseHuman, type HumanPose } from "../engine/rig.ts";
+import { guardFeedback } from "../systems/combat/impact.ts";
 import { heroStamina } from "./hero-stamina.ts";
 import { Stagger } from "./stagger.ts";
 
@@ -87,4 +88,37 @@ test("the crack does not blink out while a blocked blow lands", () => {
   heroStamina.share = 1;
   assert.ok(before > 0);
   assert.equal(s.strain, before);
+});
+
+test("a parry sweeps the shield, then holds the sword ready for as long as the riposte lasts", () => {
+  const s = new Stagger();
+  s.step("none", 0, true, DT);
+  assert.equal(s.ready, 0);
+  guardFeedback("block");
+  s.step("none", 0, true, DT);
+  assert.equal(s.turned, -1, "a blocked blow is no parry");
+  guardFeedback("parry");
+  let swept = 0, held = 0;
+  for (let t = 0; t < 1.2; t += DT) {
+    s.step("none", 0, true, DT);
+    swept = Math.max(swept, s.sweep);
+    if (s.ready > 0.9) held = t;
+  }
+  assert.equal(swept, 1);
+  assert.ok(Math.abs(held - 0.8) < 0.05, `${held}`);
+});
+
+test("striking takes the riposte, and other people never show yours", () => {
+  const me = new Poser(buildHuman({ ...LOOK })), other = new Poser(buildHuman({ ...LOOK }));
+  const base: HumanPose = { t: 1, move: 0, phase: 0, action: "none", at: 0, block: true, armed: true };
+  const both = (p: Partial<HumanPose>) => { poseHuman(me, { ...base, ...p, plant: 0 }, DT); poseHuman(other, { ...base, ...p }, DT); };
+  const glints = (p: Poser) => p.rig.group.children.filter((c) => c.renderOrder === 9 && c.visible).length;
+  both({});
+  guardFeedback("parry");
+  for (let i = 0; i < 20; i++) both({});
+  assert.equal(glints(me), 1);
+  assert.equal(glints(other), 0);
+  assert.ok(Math.abs(me.rig.bones.armR.rotation.x - other.rig.bones.armR.rotation.x) > 0.5, "the sword is drawn back");
+  both({ action: "light1", at: 0.05, block: false });
+  assert.equal(glints(me), 0);
 });

@@ -1209,7 +1209,7 @@ export function poseHuman(p: Poser, pose: HumanPose, dt: number) {
   const stagger = pose.plant === undefined ? undefined : (p.stagger ??= new Stagger());
   stagger?.step(action, at, pose.block, dt);
   stagger?.show(p.rig.group);
-  p.begin(dt, action === "dodge" || action.startsWith("light") || action === "heavy" ? 26 : 13);
+  p.begin(dt, action === "dodge" || action.startsWith("light") || action === "heavy" || stagger?.sweep ? 26 : 13);
   const run = Math.min(1, Math.max(0, move - 1) / 0.6);
   const amp = Math.min(1, move) * (0.55 + run * 0.35);
   const sw = Math.sin(phase);
@@ -1271,6 +1271,19 @@ export function poseHuman(p: Poser, pose: HumanPose, dt: number) {
     armLx += 0.35 * s;
     chestX += 0.3 * s;
     headX += 0.2 * s;
+  }
+  if (stagger && stagger.turned >= 0 && action === "none") {
+    // a parry: the shield throws the blow up and aside, then the sword is drawn back over the shoulder to answer
+    const w = stagger.sweep, r = stagger.ready;
+    armRx = lerp(armRx, -2.3, r);
+    armRz = lerp(armRz, -0.55, r);
+    foreR = lerp(foreR, -0.9, r);
+    chestY = lerp(chestY, -0.35, r);
+    armLx = lerp(armLx, -1.9, w);
+    armLz = lerp(armLz, 1.35, w);
+    foreL = lerp(foreL, -0.3, w);
+    chestY = lerp(chestY, 0.7, w);
+    lean += 0.12 * w;
   }
   // BOW-STAFF-01: a bow is drawn and loosed, a staff is raised and brought down, for every attack-like action
   const styled = !!pose.style && (action.startsWith("light") || action === "heavy" || action === "charge" || action === "cast" || action === "thrust");

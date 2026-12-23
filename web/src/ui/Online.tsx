@@ -3,7 +3,10 @@ import type { GameApi } from "../game/Game";
 import { ITEMS } from "../game/data/items";
 import { importLegacySolo, importLocalSaves } from "../net/migrate";
 import { Realm, normalizeCode, type CharacterJson, type EnterJson, type Profile, type WorldCard } from "../net/realm";
+import { HeroJourney } from "./HeroJourney";
+import { forget, setOut } from "./heroJourney.ts";
 import { Glyph } from "./icons";
+import { Turntable, clampZoom, wheelZoom } from "./turntable";
 
 /**
  * Online play: My Characters → Worlds → Create World (shows the code) / Join World (enter a code).
@@ -228,20 +231,22 @@ export function Online({ api, back, newCharacter, editLook, solo = false }: { ap
     api.previewCharacter(c.look, c.items);
   };
 
-  /** Drag the hero (anywhere but the panel) to turn them. */
-  const dragX = useRef<number | null>(null);
+  /** Off the panel: drag turns the hero, the wheel or a pinch zooms (the hero picker's turntable). */
+  const table = useRef(new Turntable());
+  const zoom = useRef(0);
+  const zoomTo = (z: number) => api.zoomPreview((zoom.current = clampZoom(z)));
   const onDragDown = (e: React.PointerEvent) => {
     if ((e.target as HTMLElement).closest("button, input, a, .vm-select-panel")) return;
-    dragX.current = e.clientX;
+    table.current.down({ id: e.pointerId, x: e.clientX, y: e.clientY });
   };
   const onDragMove = (e: React.PointerEvent) => {
-    if (dragX.current === null) return;
-    const dx = e.clientX - dragX.current;
-    dragX.current = e.clientX;
-    api.spinPreview(dx * 0.01);
+    const m = table.current.move({ id: e.pointerId, x: e.clientX, y: e.clientY });
+    if (m?.turn) api.spinPreview(m.turn);
+    if (m?.zoom) zoomTo(zoom.current + m.zoom);
   };
-  const onDragEnd = () => {
-    dragX.current = null;
+  const onDragEnd = (e: React.PointerEvent) => table.current.up(e.pointerId);
+  const onWheel = (e: React.WheelEvent) => {
+    if (!(e.target as HTMLElement).closest(".vm-select-panel")) zoomTo(wheelZoom(zoom.current, e.deltaY));
   };
 
   /** Back to the main menu restores the title camera. */
@@ -265,6 +270,8 @@ export function Online({ api, back, newCharacter, editLook, solo = false }: { ap
 
   const enter = async (label: string, go: () => Promise<EnterJson>, from: Phase) => {
     if (!realm) return;
+    // what they have now, to tell on their return what this visit earned
+    if (char) setOut(char.id, char);
     setBusyText(label);
     setErr("");
     setPhase("busy");
@@ -316,6 +323,7 @@ export function Online({ api, back, newCharacter, editLook, solo = false }: { ap
     if (!realm) return;
     try {
       setProfile(await realm.deleteCharacter(id));
+      forget(id);
       setConfirmDel("");
     } catch (e) {
       setErr(errText(e));
@@ -501,7 +509,7 @@ export function Online({ api, back, newCharacter, editLook, solo = false }: { ap
   // framing as the creator); drag anywhere but the panel to turn them.
   if (phase === "chars")
     return (
-      <div className="vm-creator vm-select" onPointerDown={onDragDown} onPointerMove={onDragMove} onPointerUp={onDragEnd} onPointerCancel={onDragEnd} onPointerLeave={onDragEnd}>
+      <div className="vm-creator vm-select" onWheel={onWheel} onPointerDown={onDragDown} onPointerMove={onDragMove} onPointerUp={onDragEnd} onPointerCancel={onDragEnd} onPointerLeave={onDragEnd}>
         <div className="vm-creator-panel vm-scroll vm-select-panel">
           <div className="vm-panel-head">
             <h2>{solo ? "My Characters · Single Player" : "My Characters · Online"}</h2>
@@ -509,7 +517,7 @@ export function Online({ api, back, newCharacter, editLook, solo = false }: { ap
               <Glyph name="close" size={22} />
             </button>
           </div>
-          <p className="vm-sub">Choose your hero. Drag them to turn them around.</p>
+          <p className="vm-sub">Choose your hero. Drag to turn them, scroll or pinch to come closer.</p>
           {imported > 0 && (
             <p className="vm-note">
               {solo
@@ -586,6 +594,7 @@ export function Online({ api, back, newCharacter, editLook, solo = false }: { ap
                     </button>
                   )}
                 </div>
+                {c.id === charId && <HeroJourney c={c} />}
               </div>
             ))}
           </div>

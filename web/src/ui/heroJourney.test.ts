@@ -1,0 +1,47 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { QUEST_BY_ID } from "../game/data/quests.ts";
+import { earned, journeyOf, markOf, newJourney, pays } from "./heroJourney.ts";
+
+const item = (def: string, count = 1) => ({ uid: def, def, count, equipped: false }) as never;
+const done = { s: 9, b: 0, done: true };
+
+test("a new hero starts at level 1 with Tanic to see, and is told what he pays", () => {
+  const j = newJourney();
+  assert.equal(j.level, 1);
+  assert.equal(j.next?.text, "Speak to Tanic");
+  const { xp, crowns } = QUEST_BY_ID.q_bell.rewards;
+  assert.equal(j.next?.pays, `${xp} XP · ${crowns} crowns · the ember`);
+  assert.deepEqual([j.done, j.foes, j.crowns], [[], [], 0]);
+});
+
+test("after Tanic the next step is Sera, as in the world, and the level bar moves", () => {
+  const j = journeyOf({ level: 1, items: [item("wpn_stone_knife")], flags: { ember: true }, xp: 80, xp_lo: 0, xp_hi: 100, crowns: 10, quests: { q_bell: done, q_cookie: { s: 0, b: 0, done: false } } });
+  assert.deepEqual(j.xp, { part: 0.8, have: 80, need: 100 });
+  assert.deepEqual(j.done, ["q_bell"]);
+  assert.equal(j.next?.text, "Speak to Sera");
+  assert.equal(j.next?.pays, pays(QUEST_BY_ID.q_wolves));
+});
+
+test("a hunt under way shows its count", () => {
+  const j = journeyOf({ level: 1, items: [item("wpn_stone_knife")], flags: {}, quests: { q_bell: done, q_wolves: { s: 0, b: 1, done: false } }, kill_counts: { wolf: 3 } });
+  assert.match(j.next!.sub, /2\/5$/);
+});
+
+test("foes are listed in campaign order, whatever order they fell in", () => {
+  const marks = { k: { boss_boe: 1, boss_bram: 1, boss_cookie: 1, wolf: 9 }, parries: 0, dodges: 0, falls: 0, crafts: 0, z: [] };
+  assert.deepEqual(journeyOf({ level: 9, items: [], flags: {}, marks }).foes, ["Cookie", "Bram", "Boe"]);
+});
+
+test("at the level cap, or on a realm that sends no experience, there is no bar", () => {
+  assert.equal(journeyOf({ level: 100, items: [], flags: {}, xp: 5, xp_lo: 5, xp_hi: 5 }).xp, null);
+  assert.equal(journeyOf({ level: 3, items: [], flags: {} }).xp, null);
+});
+
+test("coming back tells only what was gained since setting out", () => {
+  const was = markOf({ level: 1, items: [], flags: {}, xp: 0, crowns: 12 });
+  const now = markOf({ level: 2, items: [], flags: {}, xp: 1200, crowns: 10, quests: { q_bell: done } });
+  assert.deepEqual(earned(was, now), ["Reached level 2", "The Bell Rang finished", "+1,200 XP"]);
+  assert.deepEqual(earned(now, now), []);
+  assert.deepEqual(earned(null, now), []);
+});

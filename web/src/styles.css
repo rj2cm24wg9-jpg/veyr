@@ -693,6 +693,67 @@ input {
   font-size: var(--fs-small);
   line-height: 1.45;
 }
+/* a character's progress: under the chosen card, and the first step in the hero picker */
+.vm-journey {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(var(--gold-rgb), 0.25);
+  text-align: left;
+  font-size: var(--fs-small);
+  color: var(--muted);
+}
+.vm-journey p {
+  margin: 0;
+}
+.vm-journey i {
+  display: block;
+  font-family: var(--font-display);
+  font-style: normal;
+  font-size: var(--fs-caption);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+.vm-journey-hero {
+  font-style: italic;
+}
+.vm-journey-news {
+  padding: 6px 8px;
+  border-radius: var(--r-md);
+  background: rgba(var(--gold-rgb), 0.14);
+  color: var(--bone);
+}
+.vm-journey-xp u {
+  display: block;
+  height: 6px;
+  margin-bottom: 3px;
+  border-radius: var(--r-sm);
+  overflow: hidden;
+  background: rgba(var(--shade-rgb), 0.6);
+  text-decoration: none;
+}
+.vm-journey-xp s {
+  display: block;
+  height: 100%;
+  background: var(--gold);
+}
+.vm-journey-next b {
+  display: block;
+  color: var(--bone);
+  font-family: var(--font-display);
+  font-size: var(--fs-body);
+  font-weight: 600;
+}
+.vm-journey-next span,
+.vm-journey-next em {
+  display: block;
+  font-style: normal;
+}
+.vm-journey-next em {
+  color: var(--gold);
+}
 .vm-hero-stage {
   position: relative;
   flex: 1 1 auto;
@@ -2838,6 +2899,29 @@ input {
   max-height: none;
   flex: 1 1 auto;
   min-height: 0;
+  align-content: start;
+}
+.vm-select-cards .vm-card {
+  text-align: left;
+}
+@media (orientation: landscape) and (max-height: 480px) {
+  /* a short screen: the whole panel scrolls, so the chosen card and its progress show in full */
+  .vm-select-panel .vm-sub {
+    display: none;
+  }
+  .vm-select-panel .vm-panel-head h2 {
+    font-size: var(--fs-body);
+    white-space: nowrap;
+  }
+  .vm-select-cards {
+    flex: none;
+    overflow: visible;
+  }
+  .vm-select-cards .vm-card {
+    margin: 0;
+    padding: 8px 12px;
+    gap: 6px;
+  }
 }
 .vm-card.sel {
   border-color: var(--gold);

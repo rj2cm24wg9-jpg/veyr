@@ -3,6 +3,7 @@ import type { GameApi, Look } from "../game/Game";
 import type { StackJson } from "../net/realm";
 import { PICKABLE, heroOf } from "../game/heroes";
 import { ARCHER_GREEN, BODY_NAMES, COATS, HAIRS, HAIR_STYLES, SKINS, heroLook } from "../game/look";
+import { FirstStep } from "./HeroJourney";
 import { Turntable, clampZoom, wheelZoom } from "./turntable";
 
 /**
@@ -230,6 +231,7 @@ export function HeroPicker({
             <input id="vm-creator-name" value={name} maxLength={18} placeholder="Name your character" onChange={(e) => setName(e.target.value)} />
           </div>
         )}
+        {mode === "new" && <FirstStep />}
         <p className="vm-hero-note">Appearance only. Everyone levels, fights and wears armour the same way, and you can change it later from your character list.</p>
         <div className="vm-creator-actions">
           <button className="vm-mbtn" onClick={back}>

@@ -216,6 +216,11 @@ export const WORLD_FLAGS: WorldFlagRule[] = [
   { flag: "slab" },
   { flag: "nursery", needsMob: "dh" },
   { flag: "gate", needsFlag: "cookie" },
+  // Bram's oath: the three carved hands lock in order, then the oak shows the belt (data/oath-hands.ts)
+  { flag: "hand_castle", needsFlag: "cookie" },
+  { flag: "hand_mine", needsFlag: "hand_castle" },
+  { flag: "hand_kennel", needsFlag: "hand_mine" },
+  { flag: "bram_belt", needsFlag: "hand_kennel" },
   // the kennels: two pressure plates (a friend, or the feed cart), then the bell gate
   { flag: "kennel_plates" },
   { flag: "kennel_gate", needsMob: "knm" },

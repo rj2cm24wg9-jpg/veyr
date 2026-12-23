@@ -173,7 +173,7 @@ test("Harrenvale commissions open in mid-game and keep deliveries personal", () 
     ["q_holt_rivets", "holt", "q_gate", 6, false],
     ["q_voss_lamps", "voss", "q_oath", 6, true],
   ] as const;
-  const book = done("q_gate", "q_oath", "q_stew", "q_coal");
+  const book = done("q_gate", "q_bram", "q_oath", "q_stew", "q_coal");
   for (const [id, giver, required, level, shared] of commissions) {
     const q = QUEST_BY_ID[id];
     assert.equal(q.main, false, id);
@@ -218,7 +218,7 @@ test("waiting Harrenvale deliveries leave room for the related commissions", () 
 
 test("only advertised Harrenvale quests surface on hosted realms", async () => {
   const book = done("q_gate", "q_oath", "q_stew", "q_coal");
-  const known = ["q_wenna_road", "q_odo_board", "q_holt_rivets", "q_voss_lamps"];
+  const known = ["q_bram", "q_wenna_road", "q_odo_board", "q_holt_rivets", "q_voss_lamps"];
   const oldIds = await hostedQuestCatalogue("supabase", async () => { throw Error("Unknown quest"); });
   const old = ctx({ zone: "kingdom", level: 9, hostedQuestIds: oldIds });
   const onlyCommissionsOpen = done(...QUESTS.filter((q) => !known.includes(q.id)).map((q) => q.id));
@@ -301,7 +301,7 @@ test("between quests: after the Green Gate, the Castellan's work in Harrenvale c
 });
 
 test("between quests: below the advised level the main road is still offered, with its warning (CP-08)", () => {
-  const book = done("q_bell", "q_cookie", "q_gate", "q_wolves", "q_mara", "q_penn", "q_first_hearth", "q_stilt_camp", "q_bridge_timber");
+  const book = done("q_bell", "q_cookie", "q_gate", "q_bram", "q_wolves", "q_mara", "q_penn", "q_first_hearth", "q_stilt_camp", "q_bridge_timber");
   const w = nextWork(book, ctx({ level: 3, zone: "kingdom" }), home);
   assert.equal(w?.kind, "talk");
   assert.equal(w?.quest.id, "q_collar");
@@ -325,7 +325,7 @@ test("CP-08: q_keep advises 10 and q_wasteland 14; side quests still refuse belo
 });
 
 test("between quests: Hearthfen's side work is offered when nothing else can be taken", () => {
-  const w = nextWork(done("q_bell", "q_cookie", "q_gate"), ctx({ level: 3, zone: "kingdom" }), home);
+  const w = nextWork(done("q_bell", "q_cookie", "q_gate", "q_bram"), ctx({ level: 3, zone: "kingdom" }), home);
   assert.equal(w?.kind, "talk");
   assert.equal(home(w!.quest.giver), "over");
 });

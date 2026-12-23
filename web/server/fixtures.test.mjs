@@ -136,8 +136,8 @@ test("a pre-commission Harrenvale checkpoint can start new work without replacin
   const rpc = rpcOn(db.pg);
   const auth = { ...p, p_char: char, p_world: world };
   const catalogue = async () => [...await hostedQuestCatalogue("supabase", (fn, args) => rpc(fn, { ...auth, ...args }))].sort();
-  assert.deepEqual(await catalogue(), ids, "fresh schema and seed");
-  await db.pg.query("delete from vm_quests where id = any($1::text[])", [ids]);
+  assert.deepEqual(await catalogue(), ["q_bram", ...ids], "fresh schema and seed");
+  await db.pg.query("delete from vm_quests where id = any($1::text[])", [["q_bram", ...ids]]);
   const start = { ...auth, p_quest: "q_wenna_road", p_op: "start" };
   assert.deepEqual(await catalogue(), [], "older realm");
   await assert.rejects(rpc("vm_quest", start), /Unknown quest/);
@@ -146,6 +146,15 @@ test("a pre-commission Harrenvale checkpoint can start new work without replacin
   await db.pg.exec(migration);
   await db.pg.exec(readFileSync(new URL("./schema.sql", import.meta.url), "utf8"));
   assert.deepEqual(await catalogue(), ids, "migration and reapplied schema");
+  // Bram's road has its own migration: its quest and the four flags its hands and belt set
+  const hands = ["hand_castle", "hand_mine", "hand_kennel", "bram_belt"];
+  await db.pg.query("delete from vm_world_flag_rules where flag = any($1::text[])", [hands]);
+  const road = readFileSync(new URL("./migrations/GP-bram-road.sql", import.meta.url), "utf8");
+  await db.pg.exec(road);
+  await db.pg.exec(road);
+  assert.deepEqual(await catalogue(), ["q_bram", ...ids], "Bram's road migrated");
+  assert.deepEqual((await db.pg.query("select def from vm_quests where id = 'q_bram'")).rows[0].def, QUESTS.find((q) => q.id === "q_bram"));
+  assert.equal((await db.pg.query("select 1 from vm_world_flag_rules where flag = any($1::text[])", [hands])).rows.length, 4);
   const { rows } = await db.pg.query("select def from vm_quests where id = any($1::text[]) order by id", [ids]);
   assert.deepEqual(rows.map((row) => row.def), ids.map((id) => QUESTS.find((q) => q.id === id)));
   const r = await rpc("vm_quest", start);

@@ -36,7 +36,7 @@ import { buriedProgress, resolveKillerName, resolveWakeTarget, type BuriedProgre
 import { LEVEL_XP, armourCut, levelOf, levelUnlocks, levelUpLine, statsFor } from "./data/progression.ts";
 import { QUEST_BY_ID, type QuestStep } from "./data/quests.ts";
 import { SELL_RATE, SHOPS } from "./data/shops.ts";
-import { autoStarts, carriesOn, followed, hostedQuestCatalogue, isActive, isDone, journal, levelWarning, nextWork, npcBusiness, OPTIONAL_BOSSES, questOpen, readyToStep, roadDone, tracked, type JournalEntry, type QuestBook, type QuestCtx } from "./systems/quests.ts";
+import { autoStarts, carriesOn, followed, hostedQuestCatalogue, isActive, isDone, journal, levelWarning, nextWork, npcBusiness, OPTIONAL_BOSSES, questHosted, questOpen, readyToStep, roadDone, tracked, type JournalEntry, type QuestBook, type QuestCtx } from "./systems/quests.ts";
 import { HEAL_FULL, LOAD_LIMIT, addItem, canMine, chopSeconds, consume, countOf, craftList, equip, equipped, gatherFits, gateOpen, holdsEdge, grantUniques, isHeal, item, packLoad, recipeHint, recipeLevel, roomFor, strikeDamage, tryCraft, type Stack, uidMinter } from "./rules";
 import { HOTBAR_SIZE, assignHotbarSlot, clearHotbarSlot, decodeHotbarAssignment, deriveHotbar, encodeHotbarAssignment, reconcileHotbar, resolveHotbarSlot, stowedWeaponId } from "./systems/hotbar";
 import { Audio } from "./engine/audio";
@@ -69,6 +69,7 @@ import { revealSurvey } from "./data/discovery";
 import { PORTALS, SHRINES, STATIONS, STATION_NAMES, ZONES, toWorld, zoneAt, type PortalDef, type Station, type ZoneId } from "./data/zones";
 import { buildOverworld, type NodeDef, type Overworld } from "./world/overworld";
 import { buildMeshy20 } from "./world/meshy20";
+import { createOathgrove, type Oathgrove } from "./play/oathgrove";
 import { buildBirchGroves } from "./world/birch_groves";
 import { buildMeshyNpc02 } from "./world/meshy-npc02";
 import { buildMeshyEnv01 } from "./world/meshy-env01";
@@ -1075,6 +1076,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let online: Online | null = null;
   let homestead = emptyHomestead();
   let homeView: ReturnType<typeof createHomesteadView> | null = null;
+  /** the road from Cookie to Bram: the hands, the belt, the waystone and the grove lamps (play/oathgrove.ts) */
+  let oathgrove: Oathgrove | null = null;
   let homeReady = false;
   let homeBusy = false;
   let building = false;
@@ -2257,6 +2260,34 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     world.root.add(homeView.root);
     heldModels.hammer = quality !== "low";
     buildMeshy20(world.root, world.groundAt, world.col, quality);
+    oathgrove = createOathgrove({
+      parent: world.root, groundAt: world.groundAt, col: world.col, low: quality === "low",
+      home: { x: world.anchors.home.x, y: world.anchors.home.y, z: world.anchors.home.z, yaw: Math.PI / 2 + 0.25 },
+      flag: (f) => !!worldFlags[f] || !!(flags as Record<string, boolean>)[f],
+      setFlag: async (f) => {
+        if (worldFlags[f]) return true;
+        try {
+          return !!online && (await worldFlag(f))[f] === true && (worldFlags[f] = true);
+        } catch {
+          return false;
+        }
+      },
+      open: () => !!online && questHosted("q_bram", online.hostedQuestIds),
+      say,
+      talk: (name, role, lines, end) => {
+        talkNpc = null;
+        talkShop = null;
+        openTalkLines(name, role, [...lines], end);
+      },
+      banner: showBanner,
+      sound: (k, at) => {
+        if (k === "turn") audio.step("stone", { pos: at });
+        else if (k === "stiff") audio.deny();
+        else if (k === "lock") audio.thud({ pos: at });
+        else audio.quest();
+      },
+      dust: (x, y, z) => dust.emit({ x: x + (Math.random() - 0.5) * 1.6, y, z: z + (Math.random() - 0.5) * 1.6, vx: (Math.random() - 0.5) * 0.8, vy: 0.5 + Math.random() * 0.5, vz: (Math.random() - 0.5) * 0.8, life: 1.3, size: 0.4, grow: 0.6, color: 0x9a8a70, a: 0.4, grav: 0 }),
+    });
     buildBirchGroves(
       world.root,
       world.groundAt,
@@ -3159,6 +3190,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const label = p.id === "castle_over_gate" ? () => (flags.cookie && bossDoneT < 0 && mode === "play" ? p.label : null) : () => p.label;
       interacts.push({ x: w.x, z: w.z, r: p.r, zone: p.from, label, act: () => travel(p) });
     }
+    if (oathgrove) for (const it of oathgrove.interacts) interacts.push({ ...it, zone: "over" });
     interacts.push({
       x: a.bed.x, z: a.bed.z, r: 2.0, zone: "over", label: () => "Rest (your bedroll)",
       act: () => fadeThen(() => {
@@ -3707,6 +3739,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         const after = () =>
           questCall(q.id, "step", false, (r) => {
             if (r.done && q.thanks.length) openTalkLines(npc.def.name, npc.def.role, q.thanks);
+            // a quest that ends in front of someone with more to say carries straight on (the Green Gate into Bram's road)
+            else if (r.done && mode === "play" && Math.hypot(P.x - npc.x, P.z - npc.z) < 5 && npcBusiness(quests, id, level, questCtx())?.kind === "offer") talkTo(npc);
           });
         if (lines.length) openTalkLines(npc.def.name, npc.def.role, lines, after);
         else {
@@ -6320,6 +6354,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         sparks.emit({ x: P.x + (Math.random() - 0.5) * 20, y: 1 + Math.random() * 6, z: P.z + (Math.random() - 0.5) * 20, vy: -0.2, life: 4, size: 0.08, color: 0xffd8a0, a: 0.6, grav: 0, drag: 0 });
       }
     }
+    oathgrove?.update(dt, P, P.zone !== "over" || !!bosses.get("bram")?.fighting);
     // npcs
     const night = hour >= 21 || hour < 5.6;
     for (const n of npcs) {
@@ -8367,6 +8402,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       companion.dispose();
       leaveOnline();
       homeView?.dispose();
+      oathgrove?.dispose();
       canvas.removeEventListener("wheel", onWheel);
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
@@ -8893,6 +8929,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     },
     /** build a zone now (as walking toward it would) */
     loadZone: (z: ZoneId) => ensureZone(z),
+    /** `hide` takes the props out of the scene, to count what they cost */
+    oathgrove: (hide?: boolean) => oathgrove?.state(hide) ?? null,
     /** test hook (S6): zone builds still pending, each with the step it waits on, and the zone a travel waits for */
     zoneLoads: () => ({ pending: Object.fromEntries(zoneLoadStage), travelWaits: loadingZone, built: [...zones.keys()] }),
     /** test hook: lands a blow on the nearest living foe of a kind in this zone */

@@ -58,9 +58,9 @@ describe("Tanic's workshop", () => {
     for (let x = -8; x < -1; x += 0.2) { const p = out(x, 3.4); assert.ok(free(ctx.col, p.x, p.z), `past the horses at ${x.toFixed(1)}`); }
   });
 
-  it("is built with the well, and keeps grass off both", () => {
+  it("is built with the well and the supper table, and keeps grass off them", () => {
     const { made, ctx } = build(buildWell);
-    assert.equal(ctx.lamps.length, 2);
+    assert.equal(ctx.lamps.length, 3);
     const bench = out(-2.5, 0.7), green = out(0, 5);
     assert.ok(made.covers(bench.x, bench.z) && made.covers(-3.6, -7.6) && !made.covers(green.x, green.z));
   });

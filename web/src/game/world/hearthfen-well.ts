@@ -3,6 +3,7 @@ import { boxUV } from "../engine/kit.ts";
 import { lowTier } from "../engine/lowTier.ts";
 import { frame, lantern, unpackMarket } from "./hearthfen-market.ts";
 import { WELL_MESH, YARD_MESH } from "./hearthfen-well-meshes.ts";
+import { buildSupper } from "./hearthfen-supper.ts";
 import { buildWorkshop } from "./hearthfen-workshop.ts";
 import type { Ctx } from "./props";
 
@@ -36,8 +37,8 @@ export function buildWellYard(ctx: Ctx) {
   return { covers };
 }
 
-/** The well and Tanic's workshop across the green: the lived-in ground west of the road. */
+/** The village's lived-in ground beyond the market stall: the well, Tanic's workshop, and the supper table by the gate. */
 export function buildWell(ctx: Ctx) {
-  const yards = [buildWellYard(ctx), buildWorkshop(ctx)];
+  const yards = [buildWellYard(ctx), buildWorkshop(ctx), buildSupper(ctx)];
   return { covers: (x: number, z: number) => yards.some((y) => y.covers(x, z)) };
 }
